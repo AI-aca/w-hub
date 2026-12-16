@@ -85,7 +85,7 @@ function table(app: App, L: Alert[], showT: boolean): TemplateResult {
   const after = () => { A.dirty = ""; app.redraw(); };
   return html`<div class="card tbox" style="overflow:auto"><table class="t fu"><thead><tr><th>회차</th><th>학생</th><th>과목</th><th>경보 사유</th><th class="c">상태</th><th>조치 기록</th><th></th></tr></thead>
     <tbody>${L.map((a) => html`<tr class=${a.st === "over" ? "warnrow" : ""}>
-      <td style="white-space:nowrap"><b>${md(a.date)}</b> <span class="note">${a.week_label === a.date ? `${a.week}회` : a.week_label}</span></td>
+      <td style="white-space:nowrap"><b>${md(a.date)}</b> <span class="note">${a.week_label === a.date ? `${a.week}회차` : a.week_label}</span></td>
       <td style="white-space:nowrap"><b>${toStudent ? html`<a href=${stuHref(app.ws, "class", a.student_id)} data-sheet=${a.student_id} title="학생 요약 보기">${a.name}</a>` : a.name}</b> <span class="note">${className(a.class_id)}</span></td>
       <td style="white-space:nowrap">${subjName(a.subject_id)}${showT ? html` <span class="note">${staffName(a.staff_id)}</span>` : nothing}</td>
       <td>${reasons(a)}</td><td class="c">${stChip(a)}</td><td>${logLines(app, a.logs.slice(0, 2), after)}</td>

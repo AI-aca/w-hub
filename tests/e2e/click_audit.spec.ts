@@ -20,7 +20,7 @@ import { resolve } from "../local/db_local.mjs";
 import { ADMIN_MENU, MENUS } from "../../web/src/shared/core/menu";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API } from "./urls";
-import { calm, markBg, raceCheck, readBg, RECORDER, type RaceOut } from "./audit_lib";
+import { calm, markBg, pickLive, raceCheck, readBg, RECORDER, type RaceOut } from "./audit_lib";
 import { call, type J, OWNER, ROLES, seedBase, seedMany, seedNormal, token } from "./click_audit_seed";
 
 test.skip(!process.env.CLICK_AUDIT, "CLICK_AUDIT=1 일 때만(npm run audit:click)");
@@ -160,7 +160,7 @@ const menuSeg = (h: string) => h.replace(/^#\/?/, "").split("?")[0].split("/")[1
 const NO_SIDE = new Set(["home", "students"]);
 
 // ---------- 누르기 하나 재기 ----------
-type Spec = { by: "href"; scope: "header" | "aside" | "main"; href: string } | { by: "tab"; idx: number } | { by: "row" } | { by: "rowlink" } | { by: "rowbtn"; idx: number };
+type Spec = { by: "href"; scope: "header" | "aside" | "main"; href: string; text?: string } | { by: "tab"; idx: number } | { by: "row" } | { by: "rowlink" } | { by: "rowbtn"; idx: number };
 function loc(page: Page, s: Spec): Locator {
   if (s.by === "href") return page.locator(`${s.scope === "header" ? "header nav" : s.scope} a[href="${s.href}"]`).first();
   if (s.by === "tab") return page.locator("main [role=tab]").nth(s.idx);
@@ -171,12 +171,14 @@ function loc(page: Page, s: Spec): Locator {
 type Ctx = { ds: string; ws: string; role: string; page: Page; tr: Tracker; deep: boolean; shots: boolean };
 type Mode = { delay?: number; fail?: Ctl["fail"]; dbl?: boolean; shot?: string };
 
-/** 앞서 읽어 둔 주소(반·회차 번호가 붙음)가 지금 화면에 없으면 같은 모양(keyOf 가 같은) 주소의 링크를 쓴다 — 번호는 화면이 그때그때 고른다(누름 점검 다시 돌리기 3abb43b: 수업 현황 왼쪽 줄 3곳) */
+/** 앞서 읽어 둔 주소(반·회차 번호가 붙음)가 지금 화면에 없으면 같은 모양(keyOf 가 같은) 주소의 링크를 쓴다 — 번호는 화면이 그때그때 고른다(누름 점검 다시 돌리기 3abb43b: 수업 현황 왼쪽 줄 3곳).
+ *  모양도 다르면(번호 마디가 화면을 다녀온 뒤에야 붙는 줄) 같은 이름의 링크를 쓴다(audit_lib pickLive) */
 async function liveSpec(page: Page, spec: Spec): Promise<Spec> {
   if (spec.by !== "href" || await loc(page, spec).count()) return spec;
   const scope = spec.scope === "header" ? "header nav" : spec.scope;
-  const hs = await page.locator(`${scope} a[href^="#/"]`).evaluateAll((els) => els.map((e) => e.getAttribute("href") ?? "")).catch(() => [] as string[]);
-  const same = hs.find((x) => keyOf(x) === keyOf(spec.href));
+  const ls = await page.locator(`${scope} a[href^="#/"]`).evaluateAll((els) => els.map((e) => ({ href: e.getAttribute("href") ?? "", text: (e.textContent ?? "").replace(/\s+/g, " ").trim() })))
+    .catch(() => [] as { href: string; text: string }[]);
+  const same = pickLive(ls, spec.href, spec.text, keyOf);
   return same ? { ...spec, href: same } : spec;
 }
 
@@ -595,7 +597,9 @@ async function crawl(browser: Browser, ds: string, me: J, ws: string, role: { ke
     const menuHash = await page.evaluate(() => location.hash);
     await visit(c, trigs, explored, 0);
     if (deep) { await goHash(c, menuHash); await condRace(c, keyOf(menuHash)); }
-    const readSides = async () => [...new Set(await page.locator("aside a[href^='#/']").evaluateAll((els) => els.map((e) => e.getAttribute("href") ?? "")))];
+    // 왼쪽 줄 = 주소 + 보이는 이름(이름은 주소 모양이 바뀌었을 때 다시 찾는 데 씀 — liveSpec)
+    const readSides = async () => [...new Map((await page.locator("aside a[href^='#/']").evaluateAll((els) => els.map((e) => ({ href: e.getAttribute("href") ?? "", text: (e.textContent ?? "").replace(/\s+/g, " ").trim() }))))
+      .map((l) => [l.href, l] as const)).values()];
     let sides = await readSides();
     // 왼쪽 줄이 하나도 없으면(NO_SIDE 메뉴 말고는 늘 있다) 메뉴 첫 화면을 다시 열어 한 번 더 보고, 그래도 없으면 '닿지 못함'(점검 실패 — #167 검수 9).
     //   열쇠는 메뉴 마디로 견준다(keyOf 는 '작업공간 A/home' 이라 'home' 과 같을 수 없었다 — 홈·학생이 닿지 못함으로 셈, 3abb43b).
@@ -607,12 +611,13 @@ async function crawl(browser: Browser, ds: string, me: J, ws: string, role: { ke
       if (dead) R.unreachable.push({ ds: c.ds, ws: c.ws, role: c.role, what: `메뉴 ${keyOf(mh)} 의 왼쪽 목록`, why: `왼쪽 줄 ${dead}개가 보이지만 모두 갈 곳 없음(href="#") — 눌러도 아무 일 없음(화면 흠)`, hard: false, dead: true, url: hide(new URL(page.url()).hash) });
       else if (!sides.length) await missEvidence(c, `메뉴 ${keyOf(mh)} 의 왼쪽 목록`, "왼쪽 줄이 하나도 보이지 않음(다시 열어도)");
     }
-    for (const sh of sides) {
+    for (const { href: sh, text } of sides) {
       await goHash(c, menuHash);
-      const s = (await measure(c, { by: "href", scope: "aside", href: sh }, "왼쪽 목록"))
-        ?? await retryOrMiss(c, menuHash, { by: "href", scope: "aside", href: sh }, "왼쪽 목록", `왼쪽 줄 ${keyOf(sh)}`, "메뉴 첫 화면에서 보이지 않음");
+      const sp: Spec = { by: "href", scope: "aside", href: sh, text };
+      const s = (await measure(c, sp, "왼쪽 목록"))
+        ?? await retryOrMiss(c, menuHash, sp, "왼쪽 목록", `왼쪽 줄 ${keyOf(sh)}`, "메뉴 첫 화면에서 보이지 않음");
       if (!s) continue;
-      trigs.push({ from: menuHash, spec: { by: "href", scope: "aside", href: sh }, kind: "왼쪽 목록", reqs: s.reqs.length, key: keyOf(sh) });
+      trigs.push({ from: menuHash, spec: sp, kind: "왼쪽 목록", reqs: s.reqs.length, key: keyOf(sh) });
       const sHash = await page.evaluate(() => location.hash);
       await visit(c, trigs, explored, 0);
       if (deep) { await goHash(c, sHash); await condRace(c, keyOf(sHash)); }

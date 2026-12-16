@@ -166,7 +166,7 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
   <div class="kpis k5">
     <div class="kpi"><div class="k">${cname} 인원</div><div class="v">${d.rows.length}<small>명</small></div><div class="s">성적 기록 ${list.length}명</div></div>
     <div class="kpi"><div class="k">최종 종합 평균</div><div class="v">${f1(st.final)}</div><div class="s">수학 ${cw["수학"] ?? 60} · 과학 ${cw["과학"] ?? 40}</div></div>
-    <div class="kpi"><div class="k">${EV} 환산 총점 평균</div><div class="v">${f1(st.mockRecent)}<small>/200</small></div><div class="s">최근 3회 · 수학·과학 같은 비율${nPart ? ` · 일부 과목 ${nPart}명 포함` : ""}</div></div>
+    <div class="kpi"><div class="k">${EV} 환산 총점 평균</div><div class="v">${f1(st.mockRecent)}<small>/200</small></div><div class="s">최근 3개 회차 · 수학·과학 같은 비율${nPart ? ` · 일부 과목 ${nPart}명 포함` : ""}</div></div>
     <div class="kpi"><div class="k">1지망 안전선 통과</div><div class="v">${pass}<small>명</small></div><div class="s">근접 ${near}명 · 안전선 −10점 이내</div></div>
     <div class="kpi"><div class="k">노트 미흡 평균</div><div class="v">${f1(st.note)}<small>회</small></div><div class="s">오답 ${f1(st.ntM)} · 이론 ${f1(st.ntS)}</div></div>
   </div>
@@ -218,8 +218,8 @@ function detail(app: App, d: EvResp, r: EvRow, subj: (id: number | null) => stri
   const now = today();
   const weeks = d.weeks.filter((w) => w.from <= now); // 지난 주차까지
   const mini = (l: string, v: number | null, a: number | null) => html`<div><span>${l}</span><b>${f1(v)}</b><em>${v != null && a != null ? sg(v - a) : ""}</em></div>`;
-  return html`<div class="mini4">${mini("최종 종합", r.final, st.final)}${mini("수학", r.math, st.math)}${mini("과학", r.sci, st.sci)}${mini(`${EV} 환산 (최근 3회 · 200)`, r.mockRecent, st.mockRecent)}</div>
-    <p class="note" style="margin:4px 0 12px">작은 숫자는 반 평균과의 차이${r.mockPart?.length ? html` · 최근 3회에 안 본 과목이 있는 회차(${r.mockPart.map((m) => `${m}회 ${r.trend.find((t) => t.round === m)?.part?.join("·") ?? ""} 안 봄`).join(", ")})가 있어 그 회차는 본 과목만으로 계산했습니다${partTag(r.mockPart, r.trend)}` : nothing}</p>
+  return html`<div class="mini4">${mini("최종 종합", r.final, st.final)}${mini("수학", r.math, st.math)}${mini("과학", r.sci, st.sci)}${mini(`${EV} 환산 (최근 3개 회차 · 200)`, r.mockRecent, st.mockRecent)}</div>
+    <p class="note" style="margin:4px 0 12px">작은 숫자는 반 평균과의 차이${r.mockPart?.length ? html` · 최근 3개 회차에 안 본 과목이 있는 회차(${r.mockPart.map((m) => `${m}회차 ${r.trend.find((t) => t.round === m)?.part?.join("·") ?? ""} 안 봄`).join(", ")})가 있어 그 회차는 본 과목만으로 계산했습니다${partTag(r.mockPart, r.trend)}` : nothing}</p>
     <div class="hope"><label>1지망 ${schoolSel(app, d, r, "hope1", ed)}</label><label>2지망 ${schoolSel(app, d, r, "hope2", ed)}</label>
       <div class="rec"><span class="note">우리 판단 · 지원 가능 (안전선 기준)</span>
         <b>${r.rec ? html`${r.rec.gname} <span class="chip ${pvClass(r.rec.pv)}">${r.rec.pv}</span>` : "커트라인 입력 후 표시"}</b>

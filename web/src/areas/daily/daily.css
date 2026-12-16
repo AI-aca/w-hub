@@ -59,6 +59,8 @@ table.g.daily-g td.inp.num input{text-align:center}
 .daily-addm{align-self:flex-start;margin-top:var(--sp-2)}
 .daily-form .note{font-weight:400}
 @media (max-width:767px){.daily-form{grid-template-columns:minmax(0,1fr)}}
+/* 휴대폰: 주별·월별의 보는 기간(이 주 … · 이 달 …)은 날짜 칸 아래 줄로 — 한 줄에 두면 390 에서 화면 밖으로 잘렸다(둘러보기 12-17) */
+@media (max-width:767px){.daily-date{flex-wrap:wrap}.daily-period{flex-basis:100%;margin-left:0}}
 /* 종이(인쇄 보기)에서는 표 칸 좌우 여백을 줄여 종이 폭 안에 들게 한다(주별 요일별 표). */
 .daily-paper table.t :is(th,td){padding-left:var(--sp-1);padding-right:var(--sp-1)}
 /* 종이 안 단추·링크는 누를 수 없음(inert) — 단추 모양 대신 글자로 */
