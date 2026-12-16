@@ -7,6 +7,7 @@ import { testDb } from "./test_db";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { audit } from "./uiux_audit";
+import { menuPaper, stuPaper } from "./print_engines";
 import { API, SIGN, WEB } from "./urls";
 
 test.describe.configure({ mode: "serial" });
@@ -197,6 +198,17 @@ test("최종 제출: 빈 문항이면 거부 → 두 번 확인 → 먼저 저�
   await clean(page, "뷰어");
   await shot(page, "07_뷰어");
   expect(errs, "학생 링크 최종 제출·뷰어: 콘솔 오류 0건").toEqual([]);
+  // 인쇄: 글이 종이 폭을 채움 — 학생 화면(.stu-main 세로 flex) 안에서 내용 폭으로 줄어 가운데 좁은 칸이 되지 않음(출력물 둘러보기 둘째 차례)
+  await page.emulateMedia({ media: "print" });
+  expect(await page.locator(".adm-ev").evaluate((e) => [Math.round(e.getBoundingClientRect().width), Math.round(e.closest(".stu-main")!.getBoundingClientRect().width)])).toEqual(await page.locator(".stu-main").evaluate((m) => [Math.round(m.getBoundingClientRect().width), Math.round(m.getBoundingClientRect().width)]));
+  await page.emulateMedia({ media: "screen" });
+  // [인쇄·PDF로 저장] = 공용 종이 틀(출력물 둘러보기 12-17 결정 (가)): 제목 · 누구 것(이름 · 학교) · 만든 날 · 머리 작업공간 자리 = 센터 이름 · 로고 없음
+  const t1 = await stuPaper(page, page.getByRole("button", { name: "인쇄·PDF로 저장" }), "자기소개서", "가상링학생 · 가상중", async (pp) => {
+    await expect(pp.locator(".paper-org"), "머리 작업공간 자리 = 학생 화면 자료의 센터 이름").not.toHaveText("");
+    await expect(pp).toContainText("가상 탐구 글입니다.");
+    await expect(pp.locator("button")).toHaveCount(0);
+  });
+  expect(t1).toMatch(/^\[자소서\] 가상링학생\(/);
 });
 
 test("예상질문 연습: 연습하기 → 답 쓰기 → 바뀐 질문 표시 → 저장 확인 → 저장 · 콘솔 오류 0", async ({ page }) => {
@@ -220,6 +232,13 @@ test("예상질문 연습: 연습하기 → 답 쓰기 → 바뀐 질문 표시 
   await sizes(page, "예상질문 연습");
   await shot(page, "08_예상질문_연습");
   expect(errs, "학생 링크 예상질문 연습: 콘솔 오류 0건").toEqual([]);
+  // [인쇄·PDF] = 공용 종이 틀: 질문(꼬리 질문) | 학생 답 — 출제 의도는 넣지 않음(원본 PDF 와 같음)
+  await menuPaper(page, "자소서 기반 예상 면접 질문"); // 브라우저 메뉴 인쇄(Ctrl+P)도 같은 종이(연습 화면 글은 모두 noprint 라 종이가 없으면 빈 쪽)
+  await stuPaper(page, page.getByRole("button", { name: "인쇄·PDF" }), "자소서 기반 예상 면접 질문", "가상링학생 · 가상중", async (pp) => {
+    await expect(pp.locator("tbody tr")).toHaveCount(2);
+    await expect(pp).toContainText("가상 학생 면접 답입니다.");
+    await expect(pp).toContainText("지원학교");
+  });
 });
 
 const ans = async () => (await db`select answer from admission.interview_answers where track_id = ${S.t} and kind = 'ps'`).map((r) => r.answer);
