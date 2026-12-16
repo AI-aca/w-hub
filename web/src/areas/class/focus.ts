@@ -2,6 +2,7 @@
 // 반별 = 반마다 최종 종합 하위 5명(담임), 교사별 = 강사가 맡은 반·과목마다 과목 종합 하위 3명. 기록은 그 리포트 뒤 다음 리포트 전까지만 센다.
 // 리포트 차수·(교사별) 교사 = 무엇을 볼지 → 조건 줄(화면_기준 3-0). 학생 이름을 누르면 학생 › 학생 상세.
 import { html, nothing, type TemplateResult } from "lit-html";
+import { stuHref } from "../../shared/core/sturoute";
 import { api } from "../../shared/core/api";
 import { dt, errMsg } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
@@ -68,7 +69,7 @@ function rows(app: App, d: Resp, items: Item[], extra: (r: Item) => TemplateResu
   const toStudent = can(app, "students", "viewer"); // 학생 이름 → 학생 상세(화면_기준 1-8)
   return items.map((r) => {
     const L = d.follows.filter((f) => f.student_id === r.student_id && (sub == null || f.subject_id === sub));
-    return html`<tr><td style="white-space:nowrap"><b>${toStudent ? html`<a href=${href(app.ws, "students", r.student_id)} title="학생 상세로">${r.name}</a>` : r.name}</b>${showCls ? html` <span class="note">${showCls}</span>` : nothing}</td>${scoreTd(r.score, r.avg)}${extra(r)}
+    return html`<tr><td style="white-space:nowrap"><b>${toStudent ? html`<a href=${stuHref(app.ws, "class", r.student_id)} title="학생 상세로">${r.name}</a>` : r.name}</b>${showCls ? html` <span class="note">${showCls}</span>` : nothing}</td>${scoreTd(r.score, r.avg)}${extra(r)}
       <td class="c">${stChip(L.length)}</td><td>${logLines(app, L, () => reload(app))}</td>
       <td class="c">${ed ? html`<button class="btn sm" @click=${() => openFu({ student_id: r.student_id, name: r.name, subject_id: sub, staff_id: who, from: d.win.from, hint: "내용 (예: 오답 유형 보충 40분, 학부모 전화 상담 15분 등)" }, () => reload(app))}>+ 기록</button>` : nothing}</td></tr>`;
   });

@@ -150,7 +150,7 @@ test("반편성: 한국어 칸 이름 · 학생 상세 링크 · 칸 길 저장 
   const got = spy(page);
   await owner(page, "roster");
   const ga = page.locator("table.roster tbody tr", { hasText: "가상학생가" });
-  await expect(ga.getByRole("link", { name: "가상학생가" })).toHaveAttribute("href", new RegExp(`students/${S["가상학생가"]}$`));
+  await expect(ga.getByRole("link", { name: "가상학생가" })).toHaveAttribute("href", new RegExp(`class/${S["가상학생가"]}$`));
   await expect(page.getByLabel("alg")).toHaveCount(0);
   await ga.getByLabel("가상학생가 대수").fill("30");
   await ga.getByLabel("가상학생가 대수").press("Enter");

@@ -47,7 +47,7 @@ export async function seedBase(rq: APIRequestContext): Promise<{ owner: string; 
   return { owner, me: await call(rq, owner, "me") };
 }
 
-/** 보통: 수업·모의고사·내신·문항 분석·입시(A·B) */
+/** 보통: 수업(진도 주차·경보 하나 포함)·모의고사·내신·문항 분석(A·B)·입시(A·B) */
 export async function seedNormal(rq: APIRequestContext, owner: string, me: J): Promise<J> {
   const [wsA, wsB] = (me.workspaces as J[]).map((w) => w.id as string);
   const cen = (ws: string) => (me.centers as J[]).filter((c) => c.workspace_id === ws).sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0))[0].id as number;
@@ -94,11 +94,15 @@ export async function seedNormal(rq: APIRequestContext, owner: string, me: J): P
       stu[k].push(s.id); ids.push(s.id);
     }
   }
-  for (const x of past) for (const [ci, k] of cls.entries()) {
-    await c("recordsPaste", { session_id: x.math, class_id: k, field: "mock", rows: stu[k].map((sid, j) => ({ student_id: sid, value: 30 - ci * 3 - j * 4 })) });
+  // 경보 하나: 첫 반 첫 학생의 실전 모의(수학)를 마지막 지난 회차에 뚝 떨어뜨린다(30 → 5, 반 평균 대비 위치가 기준 15점보다 크게 내려감 — 찾기 시험 4-1 cl-alerts)
+  const drop = (xi: number, ci: number, j: number, v: number) => (xi === past.length - 1 && ci === 0 && j === 0 ? 5 : v);
+  for (const [xi, x] of past.entries()) for (const [ci, k] of cls.entries()) {
+    await c("recordsPaste", { session_id: x.math, class_id: k, field: "mock", rows: stu[k].map((sid, j) => ({ student_id: sid, value: drop(xi, ci, j, 30 - ci * 3 - j * 4) })) });
     await c("recordsPaste", { session_id: x.sci, class_id: k, field: "mock", rows: stu[k].map((sid, j) => ({ student_id: sid, value: 25 - ci * 2 - j * 3 })) });
     await c("recordsPaste", { session_id: x.math, class_id: k, field: "test", rows: stu[k].map((sid, j) => ({ student_id: sid, value: 90 - ci * 7 - j * 10 })) });
   }
+  // 진도 주차(수학·과학 하나씩 — 찾기 시험 4-1 cl-plan: 주차가 없어 진도 표가 그려지지 않던 것)
+  for (const category of ["수학", "과학"]) await c("weekSave", { term_id: term, category, label: "가상 1주차" });
   // 모의고사 1개(문항 4개씩), 응시 6명
   const mid = (await c("mockCreate", { school_year: year, round: 1, title: "가상 모의고사" })).id;
   let g = await c("mockGet", { id: mid });
@@ -144,6 +148,22 @@ export async function seedNormal(rq: APIRequestContext, owner: string, me: J): P
   const idsB: string[] = [];
   for (let j = 1; j <= 3; j++) idsB.push((await c("studentSave", { name: `가상B학생${j}`, center_id: cB, school_name: "가상중학교", entry_year: year - 1 }, wsB)).id);
   sql(`insert into people.student_tracks (student_id, track, school_year, status) select id, 'foreign', ${year + 1}, 'active' from people.students where id in (${idsB.map((x) => `'${x}'`).join(",")})`);
+  // 작업공간 B 내신·문항 분석: A 와 같은 모양을 작게(찾기 시험 4-1 ns-input-b·ns-honor-b·qa-list — 과목·학교·점수가 없어 일 칸이 그려지지 않던 것)
+  const cb = (action: string, body: J = {}) => c(action, body, wsB);
+  await cb("naesinSubjectSave", { center_id: cB, name: "수학", layout: "basic" });
+  sql(`insert into org.schools (workspace_id, center_id, name, level) values ('${wsB}', ${cB}, '가상B중', '중')`);
+  const eB = (await cb("naesinExamEnsure", { center_id: cB, school_year: year, semester: 1, period: "중간", subject: "수학" })).id;
+  const sidB = `(select id from org.schools where name = '가상B중' and workspace_id = '${wsB}')`;
+  sql(`insert into assess.attempts (assessment_id, student_id, center_id, school_id, grade_at, score, status, teacher_name, updated_by) values
+    (${eB}, '${idsB[0]}', ${cB}, ${sidB}, '중2', 95, '정상', '담당C', 'owner@test.kr'), (${eB}, '${idsB[1]}', ${cB}, ${sidB}, '중2', 80, '정상', '담당C', 'owner@test.kr'),
+    (${eB}, '${idsB[2]}', ${cB}, ${sidB}, '중2', 72.5, '정상', '담당C', 'owner@test.kr')`);
+  for (const [kind, names] of [["form", ["객관식", "서술형"]], ["qtype", ["계산", "추론"]], ["difficulty", ["상", "중", "하"]], ["unit", ["[중2] 수와 식 (22개정)"]]] as [string, string[]][]) {
+    await cb("anaCodesSave", { kind, subject: "수학", level: "중", names });
+  }
+  const bootB = await cb("naesinBoot", { area: "analysis" });
+  const keyB = { school_id: (bootB.schools as J[]).find((x) => x.name === "가상B중")!.id, school_year: year, subject: "수학", grade: 2, semester: 1, period: "중간" };
+  const stB = await cb("anaStamp", keyB);
+  await cb("anaSave", { ...keyB, base: stB.ver, author: "가상T", comment: "가상 총평", questions: [{ no: "1", form: "객관식", qtype: "계산", unit: "[중2] 수와 식", difficulty: "중", content: "가상 문항 1" }] });
   return { wsA, wsB, cA, cB, ids, idsB, term, mock: mid };
 }
 

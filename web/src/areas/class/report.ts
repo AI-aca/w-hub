@@ -6,6 +6,7 @@
 // 종이 머리·꼬리 = 출력물 공용 틀(paper.ts). 학원 이름은 코드에 적지 않고 서버가 준 작업공간 이름(wsName — 공개 저장소 규칙).
 // 주소: #/weiz/class/<학기>/report/<반 id>/<차수>[?o=<학생> — 보기 창, 뒤로 가기 = 닫기, 새로 고침·공유 = 같은 창]
 import { html, nothing, type TemplateResult } from "lit-html";
+import { stuHref } from "../../shared/core/sturoute";
 import { api } from "../../shared/core/api";
 import { live } from "lit-html/directives/live.js";
 import { go, href, markQ, qChanged, withQ } from "../../shared/core/route";
@@ -141,7 +142,7 @@ function body(app: App, d: Resp, cid: number, kq: number): TemplateResult {
     <tbody>${d.students.map((s) => { const r = d.reports.find((x) => x.student_id === s.student_id);
       return html`<tr data-stu=${s.student_id} class=${s.student_id === R.sid ? "pick" : ""}>
         <td class="c">${r ? html`<input type="checkbox" aria-label=${`${s.name} 고르기`} .checked=${V.pick.has(s.student_id)} @change=${(e: Event) => toggle(s.student_id, (e.target as HTMLInputElement).checked)}>` : nothing}</td>
-        <td>${r ? html`<button class="pv-open" @click=${() => open(s.student_id)}>${s.name}</button>` : s.name}${stuOk ? html` <a class="note" href=${href(app.ws, "students", s.student_id)} title="학생 상세로">상세</a>` : nothing}</td>
+        <td>${r ? html`<button class="pv-open" @click=${() => open(s.student_id)}>${s.name}</button>` : s.name}${stuOk ? html` <a class="note" data-name=${s.name} href=${stuHref(app.ws, "class", s.student_id)} title="학생 상세로">상세</a>` : nothing}</td>
         <td>${r ? `${k}차 3쪽` : html`<span class="note">${EV} 성적 없음</span>`}</td>
         <td>${r?.hope1 || "-"}</td><td>${r?.hope2 || "-"}</td>
         <td>${r ? (r.summary.saved ? html`<span class="chip info">저장된 총평</span>` : html`<span class="note">자동 문안</span>`) : "-"}</td>

@@ -38,6 +38,8 @@ const POLL_WHY = {
   admJobGet: "생기부 작업이 끝날 때까지 3초마다 진행 확인(admission/flow.ts)",
 };
 const withWhy = (d) => { const a = d.split("×")[0]; return POLL_WHY[a] ? `${d}(주기 확인일 수 있음: ${POLL_WHY[a]})` : d; };
+// 이름 목록(POLL)에 없는 주기 확인: spec 이 2초 넘는 타이머 안에서 나간 요청에 bg 표시를 붙이고(tests/e2e/audit_lib.ts RECORDER), 그 되풀이는 bgDup 에 따로 적는다(예: 모의고사 추이 화면의 10초마다 시험 목록 mockList — 5절 1번)
+const bgWhy = (d) => `${d}(주기 확인: 타이머 안에서 나감)`;
 
 const menuOf = (key) => MENU[(key ?? "").split("/")[1] ?? ""] ?? (key ?? "").split("/")[1] ?? "?";
 // 줄 이름: 학생 이름처럼 자료에서 온 글자는 묶을 때 빼고(첫 줄·옆 건 명단) 단추 글자는 남긴다
@@ -61,7 +63,7 @@ function add(type, c, val, extra = {}) {
 }
 for (const c of clicks) {
   const reqs = c.reqs ?? [];
-  const own = reqs.filter((q) => !POLL.has(q.a));
+  const own = reqs.filter((q) => !POLL.has(q.a) && !q.bg);
   // 1. 무반응: 누른 뒤 200ms 안에 눈에 보이는 변화가 없음(주소·DOM·불러오는 표시 모두 없음)
   if (!c.fail && !(c.wasOn && !c.urlChanged) && (c.first === null || c.first > NO_RESPONSE_MS)) add("무반응", c, `첫 변화 ${ms(c.first)}${c.delay ? `(응답 ${c.delay / 1000}초 늦춤)` : ""}`);
   // 2. 불러오는 표시 없음: 응답을 늦춘 동안(0.25초~) 불러오는 표시가 한 번도 없음
@@ -83,7 +85,7 @@ for (const c of clicks) {
   const isPoll = (d) => POLL.has(d.split("×")[0]);
   const wDup = (c.dup ?? []).filter((d) => !isPoll(d) && kindOf(d.split("×")[0]) !== "읽기"), rDup = (c.dup ?? []).filter((d) => !isPoll(d) && kindOf(d.split("×")[0]) === "읽기"), pDup = (c.dup ?? []).filter(isPoll);
   if (c.dbl && wDup.length) add("두 번 눌림", c, wDup.join(", "));
-  if (c.dbl && pDup.length) add("주기 확인 두 번", c, pDup.map(withWhy).join(", "));
+  if (c.dbl && (pDup.length || c.bgDup?.length)) add("주기 확인 두 번", c, [...pDup.map(withWhy), ...(c.bgDup ?? []).map(bgWhy)].join(", "));
   if (c.dbl && rDup.length) add("두 번 누르면 읽기 두 번", c, rDup.join(", "));
   // 같은 요청 되풀이(한 번 눌렀는데)
   if (!c.dbl && !c.fail && c.dup?.length) add("같은 요청 되풀이", c, c.dup.join(", "));
@@ -113,7 +115,7 @@ for (const s of R.save ?? []) {
   const dups = s.dup ?? [], poll = (d) => POLL.has(d.split("×")[0]);
   const wd = dups.filter((d) => !poll(d) && kindOf(d.split("×")[0]) !== "읽기"), rd = dups.filter((d) => !poll(d) && kindOf(d.split("×")[0]) === "읽기"), pd = dups.filter(poll);
   if (wd.length) add("두 번 눌림", c, wd.join(", ") + (s.confirm ? ` — 확인 창 [${s.confirm}]을 두 번 누름` : "") + (s.edited ? ` (${s.edited} 칸 하나 고친 뒤)` : ""));
-  if (pd.length) add("주기 확인 두 번", c, pd.map(withWhy).join(", "));
+  if (pd.length || s.bgDup?.length) add("주기 확인 두 번", c, [...pd.map(withWhy), ...(s.bgDup ?? []).map(bgWhy)].join(", "));
   if (rd.length) add("두 번 누르면 읽기 두 번", c, rd.join(", "));
 }
 // 목록(race_map.json)에 없는 서버 동작: 쓰기인지 알 수 없어 점검이 실패로 끝난다
@@ -164,7 +166,7 @@ L.push("");
 L.push(`- 범위: 위 띠 메뉴 · 왼쪽 목록 · 화면 안 탭(8개까지) · 목록 첫 줄 · 첫 줄 단추(6개까지, 지우기·보내기 같은 단추 뺌) · 옆 건 명단 한 줄. 사이트의 모든 단추가 아니다 — 건너뛴 수는 '닿지 못한 것'.`);
 L.push(`- 쓰기·읽기 가름: tests/server/race_map.json(읽기 ${READS.size} · 저장 ${WRITES.size}). 저장 두 번 시험 ${saveN.all}곳 — 판단함 ${saveN.judged} · 요청 없음(판단 못 함) ${saveN.none} · 확인 창이 뜸 ${saveN.dialog}`);
 L.push(`- 기준 커밋: \`${R.head || "?"}\` · 시작 ${R.started} · 자료 ${(R.sets ?? []).join(" / ")} · 깊이 재기 자료 ${R.deep} (관리 역할)`);
-L.push(`- 그 밖에 본 것: 갈 곳 없는 왼쪽 줄 ${n("갈 곳 없는 왼쪽 줄")} · 다시 시도 없음 ${n("다시 시도 없음")} · 배경 확인 실패 안내 없음 ${n("배경 확인 실패 안내 없음")} · 두 번 누르면 읽기 두 번 ${n("두 번 누르면 읽기 두 번")} · 같은 요청 되풀이 ${n("같은 요청 되풀이")} · 늦은 응답이 덮음 ${n("늦은 응답이 덮음")}(시험 ${(R.race ?? []).length}) · 새로 고침 다름 ${n("새로 고침 다름")}(시험 ${(R.reload ?? []).length}) · 뒤로 가기 다름 ${n("뒤로 가기 다름")}(시험 ${(R.back ?? []).length}) · 끝나지 않음 ${n("끝나지 않음")}`);
+L.push(`- 그 밖에 본 것: 갈 곳 없는 왼쪽 줄 ${n("갈 곳 없는 왼쪽 줄")} · 다시 시도 없음 ${n("다시 시도 없음")} · 배경 확인 실패 안내 없음 ${n("배경 확인 실패 안내 없음")} · 두 번 누르면 읽기 두 번 ${n("두 번 누르면 읽기 두 번")} · 같은 요청 되풀이 ${n("같은 요청 되풀이")} · 늦은 응답이 덮음 ${n("늦은 응답이 덮음")}(시험 ${(R.race ?? []).length} · 그 가운데 재지 못함 ${(R.race ?? []).filter((r) => r.skip).length}${(R.race ?? []).some((r) => r.skip) ? `: ${[...new Set((R.race ?? []).filter((r) => r.skip).map((r) => r.skip))].join(" · ")}` : ""}) · 새로 고침 다름 ${n("새로 고침 다름")}(시험 ${(R.reload ?? []).length}) · 뒤로 가기 다름 ${n("뒤로 가기 다름")}(시험 ${(R.back ?? []).length}) · 끝나지 않음 ${n("끝나지 않음")}`);
 L.push(`- 흠으로 세지 않은 것: 주기 확인 두 번 ${n("주기 확인 두 번")}(누른 것과 상관없이 몇 초마다 나가는 확인 — ${[...POLL].join(", ")})`);
 L.push(`- 한 번 누른 것(늦춤 없음) 기준 첫 변화: 가운데 ${median(base.map((c) => c.first).filter((x) => x !== null))}ms · 가장 늦은 것 ${Math.max(0, ...base.map((c) => c.first ?? 0))}ms · 다 뜰 때까지 가운데 ${median(base.map((c) => c.settle).filter((x) => x >= 0))}ms`);
 L.push("");

@@ -7,9 +7,9 @@
 //   이름: 늘 가림(김O현). '실제 이름 확인'(화면만)은 관리 권한만(원본은 누구나 — '일부러 다름' D-09, Q-03). 실제 이름일 때 이름을 누르면 학생 화면.
 //   홈페이지 규격은 기준이 '90점 이상' 또는 '만점'뿐이다(서버 naesinPushHonorsList 가 그 밖의 값은 거절) → 기준 점수가 90·100 이 아니면 보내기 단추를 막고 까닭을 보인다.
 import { html, nothing, type TemplateResult } from "lit-html";
+import { stuHref } from "../../../shared/core/sturoute";
 import { f1, HONOR_GROUPS, type HonorGroup, honorGroups, honorListPreview, maskName, nameDisp, type QRow } from "../../../shared/core/naesin_calc";
 import { api } from "../../../shared/core/api";
-import { href } from "../../../shared/core/route";
 import { kpiGrid } from "../../../shared/ui/kpi";
 import { openHonorsListPushModal, type PushOutcome } from "../../../shared/ui/homepage_push";
 import { toast } from "../../../shared/ui/ui";
@@ -87,7 +87,7 @@ export function honorMain(app: App): TemplateResult {
   const nameCell = (r: QRow) => {
     if (!real) return maskName(r.name);
     const t = nameDisp(r.name, r.name_no);
-    return r.student_id ? html`<a href=${href(app.ws, "students", r.student_id)}>${t}</a>` : t;
+    return r.student_id ? html`<a href=${stuHref(app.ws, "naesin", r.student_id)}>${t}</a>` : t;
   };
   const quick = (v: number, label: string) => html`<button class=${H.cut === v ? "on" : ""} aria-pressed=${H.cut === v ? "true" : "false"}
     @click=${() => { H.cut = v; app.redraw(); }}>${label}</button>`;

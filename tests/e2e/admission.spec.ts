@@ -179,10 +179,12 @@ test("목록 위 큰 창: 진단 결과표 [학부모용] → 교사용 · 점�
   await expect(page.getByRole("heading", { name: "생기부 진단" })).toBeVisible();
 });
 
-test("학생 한 명: 학생 정보(읽기만)·업로드한 생기부·진단 이력(직전 대비)·결과 요약", async ({ page }) => {
+test("학생 한 명([생기부] 탭): 업로드한 생기부·진단 이력(직전 대비)·결과 요약", async ({ page }) => {
   await open(page, "owner@test.kr");
   await page.locator(".content table tr", { hasText: "가상가" }).click();
-  await expect(page.getByLabel("학생 정보")).toContainText("가상 메모");
+  // 학생 한 명 화면은 사이트에 하나(차례 4-2): 생기부 목록에서 열면 [생기부] 탭. 학생 정보(메모)는 [학생 정보] 탭에
+  await expect(page.locator(".head .tabs a[data-tab=record]")).toHaveClass(/\bon\b/);
+  await expect(page.getByLabel("학생 정보", { exact: true })).toHaveCount(0);
   await expect(page.getByLabel("업로드한 생기부").locator("tbody tr")).toHaveCount(2);
   const hist = page.getByLabel("진단 이력").locator("tbody tr");
   await expect(hist).toHaveCount(2);
@@ -336,7 +338,9 @@ test("권한: 다래만 맡은 열람 계정에게 소라 학생은 목록에도
   await expect(t.getByText("가상나")).toBeVisible();
   await expect(t.getByText("가상가"), "다른 센터 학생은 안 보임").toHaveCount(0);
   await p3.goto(`/#/weiz/record/${S.A}`);
-  await expect(p3.locator(".content .empty")).toBeVisible();
+  // 학생 권한(전 센터)이 있는 계정은 학생 한 명 화면(사이트에 하나, 차례 4-2)이 열리고, [생기부] 탭 본문은 "볼 수 없습니다" 카드
+  await expect(p3.getByTestId("stu-tab-hidden")).toContainText("입시 기록을 볼 수 없습니다");
+  await expect(p3.getByLabel("업로드한 생기부")).toHaveCount(0);
   await shot(p3, "10_다른센터_막힘");
 });
 
@@ -436,7 +440,8 @@ test("주소 검사(6-A): 진단 결과표·점수 근거 번호가 틀리거나
   expect(bad400, "400 응답 없음").toBe(0);
   // 바른 주소는 그대로 열림(점수 근거는 번호 없이 = 가장 최근)
   await page.goto(`/#/weiz/record/${S.A}/basis`);
-  await expect(page.getByRole("tab", { name: "점수 근거" })).toHaveAttribute("aria-selected", "true");
+  // 학생 한 명 화면(차례 4-2): [생기부] 탭 안의 고르기 '점수 근거'가 켜짐
+  await expect(page.getByRole("group", { name: "생기부 보기" }).getByRole("button", { name: "점수 근거" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByTestId("denied")).toHaveCount(0);
   // 작업공간 B 입시(시험 DB 에서만 잠깐 켬): 7-B 부터 입시 목록이 열림(자세한 시험은 admission_yonsei.spec.ts)
   sql(`update core.workspace_areas set ready = true where workspace_id = 'yonsei' and area = 'admission'`);
