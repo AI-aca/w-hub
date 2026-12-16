@@ -37,7 +37,8 @@ export function monthSheets(m: MonthResp): Sheet[] {
     ...m.rows.map((e) => [e.day, TYPE_KO[e.type], e.course ? COURSE_KO[e.course] : "", e.student_name, e.school_name, e.grade ?? "", e.class_name, e.amount ?? "", e.memo]),
   ];
   const exps: Sheet["rows"] = [["날짜", "구분", "금액", "내용"], ...m.expenses.map((x) => [x.day, x.method, x.amount, x.note])];
-  return [{ name: "총계", rows: total }, { name: "날짜별", rows: byDay }, { name: "모든 줄", rows }, { name: "비용 지출", rows: exps }];
+  // 머리 줄 하나(굵게 · 틀 고정). 총계는 여러 덩어리를 쌓은 짜임 시트라 꾸미지 않음
+  return [{ name: "총계", rows: total }, { name: "날짜별", rows: byDay, head: 1 }, { name: "모든 줄", rows, head: 1 }, { name: "비용 지출", rows: exps, head: 1 }];
 }
 export const monthFileName = (m: MonthResp): string => `월별 보고_${m.month.slice(0, 7)}.xlsx`;
 export const exportMonth = (m: MonthResp): void => downloadXlsx(monthFileName(m), monthSheets(m));
@@ -72,7 +73,7 @@ export function weekSheets(w: WeekResp): Sheet[] {
     one("가등록(명)", (d) => (d ? d.pre : r.pre)),
     one("비용 지출(원)", (d) => (d ? d.expense : r.expense)),
   ];
-  return [{ name: "총계", rows: total }, { name: "요일별", rows: byDay }];
+  return [{ name: "총계", rows: total }, { name: "요일별", rows: byDay, head: 1 }];
 }
 export const weekFileName = (w: WeekResp): string => `주별 보고_${w.from}.xlsx`;
 export const exportWeek = (w: WeekResp): void => downloadXlsx(weekFileName(w), weekSheets(w));

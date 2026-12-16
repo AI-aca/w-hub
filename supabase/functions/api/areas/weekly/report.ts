@@ -269,7 +269,7 @@ export default [
         { name: `${EV} 만점`, rows: [["회차", ...W.subjects.map((s) => s.name)], ...W.mockWeeks.map((w) => [`${w.round}회`, ...W.subjects.map((s) => W.max(w.round!)[s.id] ?? "")])] },
       ];
       await log(tx, me.email, "엑셀 백업", { term: t.id, sheets: sheets.map((s) => `${s.name}:${s.rows.length - 1}`) }, ws, "scores_weekly");
-      return { ok: true, term: term?.name ?? "", sheets };
+      return { ok: true, term: term?.name ?? "", sheets: sheets.map((s) => ({ ...s, head: 1 })) }; // 시트마다 머리 줄 하나(화면 xlsx.ts 가 굵게 · 틀 고정)
     },
   }),
 ];

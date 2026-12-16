@@ -311,7 +311,15 @@ test("엑셀 백업(관리, 품질 1차): 설정 탭 단추 → 확인 창(연�
   expect(sheets[0].rows[0]).not.toContain("연락처");
   expect(sheets[0].rows.length, "학생 줄").toBeGreaterThan(1);
   // 칸 너비(공용 xlsx.ts): 가장 넓은 값에 맞춰 8 ~ 50. 압축하지 않는 zip 이라 첫 <cols> 가 첫 시트(학생) 것
-  const cols = /<cols>(.*?)<\/cols>/.exec(readFileSync(await dl.path()).toString("utf8"))?.[1] ?? "";
+  const raw = readFileSync(await dl.path()).toString("utf8");
+  const cols = /<cols>(.*?)<\/cols>/.exec(raw)?.[1] ?? "";
+  // 머리 줄(서버 head = 1): 굵게 + 틀 고정. 다시 읽기(readXlsx, 위)는 꾸밈과 상관없이 같은 칸
+  expect(/<sheetView[^>]*><pane ySplit="1" topLeftCell="A2"[^>]*state="frozen"/.test(raw), "학생 시트 머리 줄 고정").toBe(true);
+  const hs = /<c r="A1" s="(\d+)"/.exec(raw)?.[1], ds = /<c r="A2"( s="\d+")?/.exec(raw)?.[1] ?? "";
+  const xf = [...(/<cellXfs[^>]*>(.*?)<\/cellXfs>/.exec(raw)?.[1] ?? "").matchAll(/<xf [^>]*>/g)].map((m) => m[0]);
+  expect(xf[Number(hs)], "머리 칸 = 굵은 글꼴").toContain('fontId="1"');
+  expect(ds, "첫 학생 줄은 꾸밈 없음").toBe("");
+  expect(raw).toContain('<font><b/><sz val="11"/>');
   const w = new Map([...cols.matchAll(/<col min="(\d+)"[^>]*width="(\d+)"/g)].map((m) => [Number(m[1]), Number(m[2])]));
   expect(w.size, "학생 시트 칸마다 너비").toBe((sheets[0].rows[0] as unknown[]).length);
   expect(w.get(8), "'영재학교 지원학교' 머리 글자가 잘리지 않음(한글 2 · 빈칸 1 + 여유 2)").toBeGreaterThanOrEqual(19);
