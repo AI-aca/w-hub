@@ -1,7 +1,7 @@
 // 모의고사·내신·실전특강 둘러보기(항목 117, 처음 보는 선생님 눈) 고침 넷 — 가상 자료(사용 안내 시험 seed, 작업공간·센터 가명)
 //   1 모의고사 설정 끝에 '다음 할 일' → 성적 입력(+ 학생 넣기)으로 이어짐
 //   2 기출 시험 목록: 학교를 고르기 전에는 목록이 센터 전체 → 범위 칸도 '센터 전체 학교'(앞 둘은 고를 수 없음), 학교를 고르면 '고른 학교·학년'
-//   3·4 390 폭: 학생·반편성의 반 칸 · 성적 입력의 출결 칸이 글자를 자르지 않을 만큼 넓음
+//   3·4 학생·반편성의 반 칸(1440·390) · 성적 입력의 출결 칸(390)이 글자를 자르지 않을 만큼 넓음
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { NS, OWNER, seed, WS } from "./guide_steps";
@@ -48,12 +48,15 @@ test("2 기출 시험 목록: 학교를 고르기 전에는 범위 칸이 '센�
   await expect(scope.locator("option[value=school]")).toBeEnabled();
 });
 
-test("3·4 390: 학생·반편성 반 칸 · 성적 입력 출결 칸이 글자를 자르지 않음", async ({ page }) => {
+test("3·4 학생·반편성 반 칸(1440·390) · 성적 입력 출결 칸(390)이 글자를 자르지 않음", async ({ page }) => {
   await open(page, `/#/${WS}/class`);
   await calm(page);
   await page.locator("aside.side").getByRole("link", { name: "학생·반편성", exact: true }).click();
   await expect(page.locator("main h1")).toHaveText("학생·반편성");
   const roster = page.url();
+  // 1440: 칸이 글자 폭보다 좁아져 반 이름이 잘려 보이던 곳
+  const c0 = await fits(page.getByLabel(/ 반$/).first());
+  expect(c0.need, `1440 반 칸 '${c0.text}'`).toBeLessThanOrEqual(c0.have);
   await page.locator("aside.side").getByRole("link", { name: "성적 입력", exact: true }).click();
   await expect(page.locator("main h1")).toHaveText("성적 입력");
   const input = page.url();
