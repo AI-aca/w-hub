@@ -80,7 +80,9 @@ function recentPart(app: App, recent: Recent[]): TemplateResult {
 
 export function homeView(app: App): View {
   load(app);
-  const title = head({ title: `${app.me.user.name || "선생님"}님, 안녕하세요` });
+  // 이름이 비면 '선생님님'이 되던 것(처음 들어오는 길 둘러보기 12-17): 이름이 있으면 '이름님', 없으면 '선생님'
+  const name = app.me.user.name;
+  const title = head({ title: `${name ? `${name}님` : "선생님"}, 안녕하세요` });
   const d = H.ws === app.ws ? H.data : null;
   if (H.ws === app.ws && H.err) {
     return { main: html`${title}<div class="content"><div class="card"><div class="cb home-none" role="alert">홈 자료를 불러오지 못했습니다. ${H.err}
