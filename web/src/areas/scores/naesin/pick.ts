@@ -3,7 +3,7 @@
 // 늦게 온 찾기 응답은 버린다(찾기 번호). 목록은 마우스를 누를 때 고르게 해(mousedown) 칸에서 커서가 떠나기 전에 처리한다.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api, ApiError } from "../../../shared/core/api";
-import { errMsg, openDialog } from "../../../shared/ui/ui";
+import { errMsg, openDialog, savingLeave } from "../../../shared/ui/ui";
 import type { App } from "../../../shell/app";
 import { can } from "../../../shell/app";
 import { examId, N } from "./state";
@@ -75,5 +75,5 @@ function newStudent(app: App, o: { school: number; grade: string; onPick: (p: Pi
           const r = await api<{ student: { id: string; name: string; name_no: number } }>("naesinStudentAdd", { ...unit(), name: f.name, school_id: o.school, grade_at: o.grade });
           close(); o.onPick({ id: r.student.id, label: lab(r.student), entry_year: null });
         } catch (e) { f.err = e instanceof ApiError ? e.message : errMsg(e); f.busy = false; redraw(); }
-      }}>만들고 고르기</button></div>`);
+      }}>만들고 고르기</button></div>`, { leave: savingLeave(() => f.busy) });
 }

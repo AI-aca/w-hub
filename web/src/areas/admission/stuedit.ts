@@ -75,7 +75,7 @@ function history(d: Resp, it: Item, w: boolean): TemplateResult {
     const sel = e.target as HTMLSelectElement, r = list.find((x) => String(x.id) === sel.value);
     sel.value = "";
     if (!r) return;
-    if (!w) { openDialog(`과거 버전 — ${ymdhm(r.saved_at)}`, () => html`<div class="db"><div class="ps-read">${(r.content ?? "").split(SPLIT).join("\n\n")}</div></div>`); return; }
+    if (!w) { openDialog(`과거 버전 — ${ymdhm(r.saved_at)}`, () => html`<div class="db"><div class="ps-read">${(r.content ?? "").split(SPLIT).join("\n\n")}</div></div>`, { leave: null }); return; }
     if (await ask("과거 버전 불러오기", html`${nw(ymdhm(r.saved_at))} 에 저장한 글로 칸을 바꾸시겠습니까? [저장하기]를 눌러야 최신본이 됩니다.`, "불러오기")) { P.texts[it.key] = r.content ?? ""; redraw(); }
   }}><option value="">과거 버전 ${list.length}개</option>
     ${list.map((r, i) => html`<option value=${String(r.id)}>${ymdhm(r.saved_at)}${r.writer === "선생님" ? " · 선생님 저장" : ""}${i === 0 ? " (최신)" : ""}</option>`)}</select>`;

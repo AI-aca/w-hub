@@ -40,7 +40,9 @@ export function dailyView(app: App): View {
   const scr = (want || "day") as Scr;
   const admin = can(app, AREA, "admin");
   NAV.setup = admin ? href(app.ws, "daily", "settings") : "";
-  const nav = screenNav([{ items: DAILY_SCREENS.filter((s) => s.key !== "settings" || admin).map((s) => ({ href: withQ(href(app.ws, "daily", s.key), D.day ? { d: D.day } : {}), label: s.label, icon: s.icon, on: s.key === scr })) }], { label: "일일보고 화면" });
+  // 왼쪽 줄은 고른 날짜(?d=)를 이어 간다. 설정 화면은 날짜를 읽지 않으므로, 거기서 새로 고쳐도 주소의 날짜를 그대로 잇는다(누름 점검 '새로 고침 다름')
+  const navDay = D.day || (isDay(app.route.q.d) ? app.route.q.d : "");
+  const nav = screenNav([{ items: DAILY_SCREENS.filter((s) => s.key !== "settings" || admin).map((s) => ({ href: withQ(href(app.ws, "daily", s.key), navDay ? { d: navDay } : {}), label: s.label, icon: s.icon, on: s.key === scr })) }], { label: "일일보고 화면" });
   const missing = unknownScreen("일일보고", want, DAILY_SCREENS.map((s) => s.key), { href: href(app.ws, "daily"), label: "‘일별 보고’ 화면으로 가기" });
   if (missing) return { side: nav, main: missing };
   if (want === "settings") {

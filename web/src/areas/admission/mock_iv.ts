@@ -8,7 +8,7 @@ import { live } from "lit-html/directives/live.js";
 import { api, ApiError } from "../../shared/core/api";
 import { sendKeys } from "../../shared/core/resend";
 import { admHref } from "../../shared/core/route";
-import { ask, errMsg, nw, openDialog, toast } from "../../shared/ui/ui";
+import { ask, errMsg, nw, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { saveState, type SaveSt } from "../../shared/ui/save_state";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
@@ -150,5 +150,5 @@ function dayDialog(app: App, x: Day | null): void {
         M.st = "saved"; M.msg = "날짜를 저장했습니다."; toast("저장했습니다.", "ok"); close(); await load(app);
       } catch (e) { f.err = errMsg(e); if (e instanceof ApiError && e.status === 409) void load(app); }
       f.busy = false; redraw();
-    }}>저장</button></div>`);
+    }}>저장</button></div>`, { leave: savingLeave(() => f.busy) });
 }

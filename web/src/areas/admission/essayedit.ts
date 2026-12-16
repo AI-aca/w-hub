@@ -159,7 +159,7 @@ function history(app: App, it: Item, canEdit: boolean): TemplateResult {
     ${list.map((r, i) => html`<option value=${String(r.id)}>${ymdhm(r.saved_at)} · ${r.writer === "학생" ? "학생" : r.writer === "선생님" ? `선생님${r.by_name ? `(${r.by_name})` : ""}` : "옮겨 온 글"} 저장${i === 0 ? " (최신)" : ""}</option>`)}</select>`;
 }
 const showOld = (r: { saved_at: string; content: string | null }) => openDialog(`과거 버전 — ${ymdhm(r.saved_at)}`, () =>
-  html`<div class="db"><div class="ps-read">${(r.content ?? "").split(SPLIT).join("\n\n")}</div></div>`);
+  html`<div class="db"><div class="ps-read">${(r.content ?? "").split(SPLIT).join("\n\n")}</div></div>`, { leave: null });
 
 async function lockToggle(app: App): Promise<void> {
   const d = E.data!;
@@ -171,7 +171,7 @@ async function lockToggle(app: App): Promise<void> {
   openDialog("선생님 잠금", (close) => html`<div class="db"><p style="margin-top:0">잠그면 학생은 자소서를 읽기만 할 수 있고 저장·최종 제출을 할 수 없습니다(선생님은 고칠 수 있습니다).</p>
     <label class="note" for="ps-lock-note">학생에게 보일 메모(선택, 300자까지)</label>
     <textarea ${grow()} id="ps-lock-note" class="ps-ta" maxlength="300" @input=${(e: Event) => { note = (e.target as HTMLTextAreaElement).value; }}></textarea></div>
-    <div class="df"><button class="btn" @click=${close}>취소</button><button class="btn pri" @click=${() => { close(); void lockSend(app, true, note); }}>잠그기</button></div>`);
+    <div class="df"><button class="btn" @click=${close}>취소</button><button class="btn pri" @click=${() => { close(); void lockSend(app, true, note); }}>잠그기</button></div>`, { leave: null });
 }
 async function lockSend(app: App, lock: boolean, note: string): Promise<void> {
   E.busy = "lock"; app.redraw();

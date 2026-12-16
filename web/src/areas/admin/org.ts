@@ -1,7 +1,7 @@
 // 관리 › 센터·학교·강사: 지금 작업공간의 명부 세 카드 · 편집 창(동시 수정 [새로 불러오기] SV2 · 칸별 거절 안내 SV5)
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api, ApiError } from "../../shared/core/api";
-import { errMsg, openDialog, toast } from "../../shared/ui/ui";
+import { errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import { grow } from "../../shared/ui/textbox";
 import type { App } from "../../shell/app";
@@ -105,5 +105,5 @@ function editOrg(app: App, kind: OrgKind, cur: OrgCenter | OrgSchool | OrgStaff 
       <label class="fld"><span>사용</span><span style="display:flex;gap:6px;align-items:center;height:34px"><input type="checkbox" .checked=${f.active !== false}
         @change=${(e: Event) => { f.active = (e.target as HTMLInputElement).checked; }}>사용 중</span></label>
     </div></div>
-    <div class="df"><button class="btn" @click=${cancel}>취소</button><button class="btn pri" ?disabled=${busy} @click=${() => save(close, redraw)}>저장</button></div>`, { dirty: () => JSON.stringify(f) !== snap });
+    <div class="df"><button class="btn" @click=${cancel}>취소</button><button class="btn pri" ?disabled=${busy} @click=${() => save(close, redraw)}>저장</button></div>`, { dirty: () => JSON.stringify(f) !== snap, leave: savingLeave(() => busy) });
 }

@@ -6,7 +6,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api, ApiError, putFile } from "../../shared/core/api";
 import { filePick } from "../../shared/ui/file_pick";
-import { ask, errMsg, nw, openDialog, toast, ymd } from "../../shared/ui/ui";
+import { ask, errMsg, nw, openDialog, savingLeave, toast, ymd } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
@@ -104,14 +104,16 @@ async function archive(app: App, m: Mat): Promise<void> {
 }
 function editDialog(app: App, m: Mat): void {
   const f = { name: m.file_name, school: m.school_name, err: "" };
+  const sv = { busy: false }; // 저장 응답을 기다리는 동안(닫거나 옮기면 '저장은 끝까지 됩니다' — leave) 저장 단추를 막음
   openDialog("파일 고치기", (close, redraw) => html`<div class="db" style="display:grid;gap:10px;min-width:min(420px,80vw)">
     <label class="fld"><span>파일 이름</span><input aria-label="파일 이름" maxlength="200" .value=${f.name} @input=${(e: Event) => { f.name = (e.target as HTMLInputElement).value; }}></label>
     <label class="fld"><span>학교(비우면 파일 이름에서 찾음)</span><select class="sel" aria-label="자료 학교" .value=${f.school} @change=${(e: Event) => { f.school = (e.target as HTMLSelectElement).value; }}>
       <option value="">(파일 이름에서)</option>${schoolOpts(f.school)}</select></label>
     ${f.err ? html`<div class="note" role="alert" style="color:var(--bad)">${f.err}</div>` : nothing}</div>
-    <div class="df"><button class="btn" @click=${close}>닫기</button><button class="btn pri" @click=${async () => {
-      try { await api("admMatSave", { id: m.id, file_name: f.name, school: f.school }); toast("저장했습니다.", "ok"); close(); void load(app); } catch (e) { f.err = errMsg(e); redraw(); }
-    }}>저장</button></div>`);
+    <div class="df"><button class="btn" @click=${close}>닫기</button><button class="btn pri" ?disabled=${sv.busy} @click=${async () => {
+      sv.busy = true; redraw();
+      try { await api("admMatSave", { id: m.id, file_name: f.name, school: f.school }); toast("저장했습니다.", "ok"); close(); void load(app); } catch (e) { f.err = errMsg(e); } finally { sv.busy = false; redraw(); }
+    }}>저장</button></div>`, { leave: savingLeave(() => sv.busy) });
 }
 
 function uploadCard(app: App): TemplateResult {
