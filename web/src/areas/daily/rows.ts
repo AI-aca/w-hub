@@ -75,7 +75,7 @@ export function addExpenseRow(app: App): void {
 
 function entryRow(app: App, r: ERow, i: number, ed: boolean, toStu: boolean): TemplateResult {
   const v = curE(r), m = r.meta, fee = D.data?.settings.diag_fee ?? 20000;
-  const lab = (f: string) => `${i + 1}째 줄 ${f}`;
+  const lab = (f: string) => `${i + 1}번째 줄 ${f}`;
   const miss = entryMissing(v);
   const legacyType = v.type === "in" || v.type === "out";
   const lockedPre = !!m?.linked_id; // 등록으로 바꾼 가등록: 구분·삭제 잠금(이어진 등록 줄을 먼저 삭제)
@@ -125,7 +125,7 @@ function entryRow(app: App, r: ERow, i: number, ed: boolean, toStu: boolean): Te
     ${txt("memo", 8, "기록")}
     <td class="act">${m?.linked_day ? html`<span class="chip info" title="이 가등록을 등록으로 바꾼 날">등록 ${mdw(m.linked_day)}</span>` : nothing}
       ${m?.pre_day ? html`<span class="chip" title="가등록한 날">가등록 ${mdw(m.pre_day)}</span>` : nothing}
-      ${ed ? html`<button class="btn sm bad" ?disabled=${lockedPre || fixed} title=${lockedPre ? "이어진 등록 줄을 먼저 삭제하세요" : fixed ? chain : ""} aria-label=${`${i + 1}째 줄 삭제`}
+      ${ed ? html`<button class="btn sm bad" ?disabled=${lockedPre || fixed} title=${lockedPre ? "이어진 등록 줄을 먼저 삭제하세요" : fixed ? chain : ""} aria-label=${`${i + 1}번째 줄 삭제`}
         @click=${() => void deleteEntry(app, r)}>삭제</button>` : nothing}</td>
   </tr>${waitingE(r) ? html`<tr class="daily-wait-row"><td colspan="9" class=${`daily-wait ${r.id == null ? "soft" : ""}`} role="note" data-testid="daily-wait">${waitWhy(r, i + 1)}</td></tr>` : nothing}`;
 }
@@ -157,15 +157,15 @@ function expRow(app: App, r: XRow, i: number, ed: boolean): TemplateResult {
   const g = 100 + i; // 그날 줄 표와 다른 줄 번호(화살표 이동이 섞이지 않게)
   const mv = (c: number) => (e: KeyboardEvent) => gridMove(e, g, c);
   return html`<tr data-row=${r.key}>
-    <td class=${cellCls("inp", r, "x")}><select aria-label=${`비용 ${i + 1}째 줄 구분`} ?disabled=${!ed} data-gr=${g} data-gc=${1} @keydown=${mv(1)}
+    <td class=${cellCls("inp", r, "x")}><select aria-label=${`비용 ${i + 1}번째 줄 구분`} ?disabled=${!ed} data-gr=${g} data-gc=${1} @keydown=${mv(1)}
       @change=${(e: Event) => editExpense(app, r, { method: (e.target as HTMLSelectElement).value })}>
       ${opts.map((m) => html`<option value=${m} ?selected=${v.method === m}>${m}</option>`)}</select></td>
-    <td class=${cellCls(`inp amt ${v.amount == null ? "need" : ""}`, r, "x")}><input aria-label=${`비용 ${i + 1}째 줄 금액`} inputmode="numeric" ?disabled=${!ed} data-gr=${g} data-gc=${2}
+    <td class=${cellCls(`inp amt ${v.amount == null ? "need" : ""}`, r, "x")}><input aria-label=${`비용 ${i + 1}번째 줄 금액`} inputmode="numeric" ?disabled=${!ed} data-gr=${g} data-gc=${2}
       placeholder=${v.amount == null ? "금액을 넣으세요" : ""} .value=${da.v} @input=${da.input} @blur=${da.blur} @keydown=${mv(2)}
       @change=${(e: Event) => { const el = e.target as HTMLInputElement, n = num(el.value); if (Number.isNaN(n)) { el.value = money(v.amount); toast("금액은 숫자(원 단위)로 넣으세요.", "bad"); return; } editExpense(app, r, { amount: n }); }}></td>
-    <td class=${cellCls("inp l", r, "x")}><input aria-label=${`비용 ${i + 1}째 줄 내용`} ?disabled=${!ed} data-gr=${g} data-gc=${3} .value=${dn.v} @input=${dn.input} @blur=${dn.blur} @keydown=${mv(3)}
+    <td class=${cellCls("inp l", r, "x")}><input aria-label=${`비용 ${i + 1}번째 줄 내용`} ?disabled=${!ed} data-gr=${g} data-gc=${3} .value=${dn.v} @input=${dn.input} @blur=${dn.blur} @keydown=${mv(3)}
       @change=${(e: Event) => editExpense(app, r, { note: (e.target as HTMLInputElement).value.trim() })}></td>
-    <td class="act">${ed ? html`<button class="btn sm bad" aria-label=${`비용 ${i + 1}째 줄 삭제`} @click=${() => void deleteExpense(app, r)}>삭제</button>` : nothing}</td>
+    <td class="act">${ed ? html`<button class="btn sm bad" aria-label=${`비용 ${i + 1}번째 줄 삭제`} @click=${() => void deleteExpense(app, r)}>삭제</button>` : nothing}</td>
   </tr>`;
 }
 export function expenseGrid(app: App, ed: boolean): TemplateResult {
