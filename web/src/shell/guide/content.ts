@@ -1,8 +1,8 @@
 // 사용 안내 글(뼈대 11절): 설명 글이 아니라 '하려는 일' 목록. 일 하나 = 단계 3~5개, 단계 하나 = 글 한 줄 + 움직이는 그림(clip) + [그 화면으로 가기](go).
 //   전체 사용법 = 처음 쓰는 분이 읽는 한 쪽(위 띠·왼쪽 목록·조건 줄·창·학생 한 명 찾기). 예시는 메뉴마다 한 벌(GENERAL_BY_MENU) —
 //   이 계정·작업공간 위 띠에 보이는 메뉴 가운데 맨 앞 메뉴의 한 벌을 보이고, 한 벌도 없으면 어느 메뉴에도 매이지 않은 공통 글(GENERAL_BASE, 그림은 조건 줄 첫 단계 하나).
-//   메뉴별 사용법은 그 메뉴를 새로 만들 때 채운다(지금은 모의고사·실전특강·내신·일일보고). 입시 네 메뉴는 옛 입시 사용 안내 글을 '이 메뉴 사용법'에 그대로 연다(guide.ts).
-// 일에 권한(need)이 있으면 그 권한이 있는 분에게만 보인다(guide.ts 가 can() 으로 거름).
+//   메뉴별 사용법은 그 메뉴를 새로 만들 때 채운다(지금은 모의고사·실전특강·내신·일일보고·학생·홈·관리). 입시 네 메뉴는 옛 입시 사용 안내 글을 '이 메뉴 사용법'에 그대로 연다(guide.ts).
+// 일에 권한(need)이 있으면 그 권한이 있는 분에게만 보인다(guide.ts 가 can() 으로 거름). owner 가 붙은 일은 원장 계정에게만.
 // 글 속 [ ] 안의 이름 = 그 단계가 누르는 화면 요소 이름. 누르는 동작(tests/e2e/guide_steps.ts)은 이름을 따로 적지 않고 ui() 로 이 글에서 꺼내 쓴다 —
 //   글의 이름을 바꾸면 동작도 같이 바뀌고, 화면에 그 이름이 없으면 시험(guide.spec)이 실패한다. 글에 적었는데 동작이 쓰지 않은 이름도 실패.
 // 그림은 손으로 찍지 않는다: guide_steps.ts 가 단계마다(clip 이름) 가상 자료 화면을 실제로 눌러 찍고, 그때 화면 뼈대 지문(clips/prints.json)도 남긴다(npm run guide:clips).
@@ -18,7 +18,8 @@ export interface GuideStep {
   /** [그 화면으로 가기] 주소(지금 주소를 보고 만든다). 없으면 단추를 두지 않는다 */
   go?: (cur: Route) => { menu: string; href: string };
 }
-export interface GuideTask { id: string; title: string; steps: GuideStep[]; need?: Need }
+/** owner = 원장 계정에게만(관리 메뉴의 일 — 관리 메뉴는 원장 계정만 씀) */
+export interface GuideTask { id: string; title: string; steps: GuideStep[]; need?: Need; owner?: true }
 export interface MenuGuide { name: string; tasks: GuideTask[] }
 
 const to = (menu: string, ...parts: string[]) => (cur: Route) => ({ menu, href: href(cur.ws, menu, ...parts) });
@@ -262,6 +263,53 @@ export const BY_MENU: Record<string, MenuGuide> = {
       { text: "[월별 보고]에서 조건 줄의 ◀ ▶([앞 달]·[다음 달])로 마감할 달을 고릅니다.", clip: "d-close-1", go: day("month") },
       { text: "머리의 [이 달 마감]을 누르고 창에서 [마감]을 누릅니다. 마감한 달은 줄·비용·기준값을 넣거나 고칠 수 없습니다.", clip: "d-close-2", go: day("month") },
       { text: "고쳐야 할 때는 머리의 [마감 풀기]를 누르고 창에서 한 번 더 [마감 풀기]를 누릅니다.", clip: "d-close-3", go: day("month") },
+    ] },
+    { id: "d-set", title: "학생수 기준값·입력 도움 정하기", need: { area: DAILY, role: "admin" }, steps: [
+      { text: "왼쪽 목록의 [일일보고 설정]을 누릅니다. 맨 위 '학생수 기준값' 표의 첫 줄이 시작 기준값입니다.", clip: "d-set-1", go: day("settings") },
+      { text: "실제 학생수가 다르면 머리의 [+ 학생수 보정]을 누르고 날짜와 정규·특강·별도 학생수를 씁니다. 창에 그 날 지금 센 학생수가 나옵니다.", clip: "d-set-2", go: day("settings") },
+      { text: "[넣기]를 누르면 표에 '학생수 보정' 줄이 생기고 그 날부터 새 기준이 됩니다. 마감한 달에는 넣을 수 없습니다.", clip: "d-set-3", go: day("settings") },
+      { text: "'일별 보고 입력 도움'의 [진단비 기본 금액]을 고치고 칸을 벗어나면 저장됩니다. 일별 보고에서 '진단'을 고르면 이 금액이 미리 들어갑니다.", clip: "d-set-4", go: day("settings") },
+      { text: "비용 구분은 [+ 구분 더하기]로 줄을 더해 이름을 쓰면 저장됩니다. ↑ ↓ 로 차례를 바꾸고, 맨 위 구분이 새 비용 줄에 먼저 들어갑니다.", clip: "d-set-5", go: day("settings") },
+    ] },
+  ] },
+  // 홈(항목 117 ②): 할 일 카드·줄에서 그 일로 가기 + 보기 권한뿐인 분의 '현황(보기만)'. 카드·할 일은 서버가 권한으로 골라 준다
+  home: { name: "홈", tasks: [
+    { id: "h-todo", title: "할 일 카드에서 바로 일하러 가기", steps: [
+      { text: "위 띠의 [홈]을 누르면 '오늘 챙길 숫자' 카드와 '지금 바로 할 일'이 나옵니다. 내 권한으로 할 수 있는 일만 보입니다.", clip: "h-todo-1", go: to("home") },
+      { text: "숫자 카드(예: [처리할 과목 경보])를 누르면 그 일을 하는 화면으로 바로 갑니다.", clip: "h-todo-2", go: to("home") },
+      { text: "'지금 바로 할 일'의 줄을 누르면 그 학생·그 일로 가고, 묶음 아래 [모두 보기]는 그 묶음 전체 화면으로 갑니다.", clip: "h-todo-3", go: to("home") },
+      { text: "오른쪽 '이어서 하기'에는 최근 30일 동안 내가 고친 것이 나옵니다. 누르면 그 화면에서 이어 합니다.", clip: "h-todo-4", go: to("home") },
+    ] },
+    { id: "h-view", title: "보기 권한만 있는 일 보기 — 현황(보기만)", steps: [
+      { text: "보기 권한만 있는 일은 '지금 바로 할 일'이 아니라 그 아래 '현황(보기만)'에 나옵니다. 숫자·줄은 같고, 고치지는 못합니다.", clip: "h-view-1", go: to("home") },
+      { text: "현황의 줄이나 [모두 보기]를 누르면 그 화면이 보기로 열립니다. 입력 칸·저장 단추는 없습니다.", clip: "h-view-2", go: to("home") },
+      { text: "내 권한은 오른쪽 위 [내 계정]을 누르면 '내 권한'에 나옵니다. 더 필요하면 원장님께 요청합니다.", clip: "h-view-3", go: to("home") },
+    ] },
+  ] },
+  // 관리(항목 117 ②): 원장 계정만 보이는 메뉴라 일마다 owner(원장 계정에게만 — guide.ts). 되돌리기는 관리 변경 기록에 없고 메뉴마다 [바뀐 내역]에 있다
+  admin: { name: "관리", tasks: [
+    { id: "a-users", title: "계정 승인하고 권한 주기", owner: true, steps: [
+      { text: "위 띠 오른쪽 [관리]를 누르면 [계정·권한]이 열립니다. 처음 로그인한 선생님은 '승인 대기'로 들어옵니다.", clip: "a-user-1", go: to("admin", "users") },
+      { text: "승인 대기 줄을 누르면 '계정 편집' 창이 뜹니다. [상태]를 '승인'으로 둡니다.", clip: "a-user-2", go: to("admin", "users") },
+      { text: "작업공간마다 영역 줄에서 권한(없음·[열람]·입력·관리)을 누릅니다. 센터를 쓰는 영역은 [전체 센터] 또는 센터를 골라 그 센터 학생만 보게 합니다.", clip: "a-user-3", go: to("admin", "users") },
+      { text: "[저장]을 누르면 목록에 상태와 권한이 나옵니다. 그 선생님은 다음 접속부터 바뀐 권한으로 씁니다.", clip: "a-user-4", go: to("admin", "users") },
+    ] },
+    { id: "a-org", title: "센터·학교·강사 넣고 고치기", owner: true, steps: [
+      { text: "관리의 왼쪽 목록에서 [센터·학교·강사]를 누릅니다. 지금 작업공간의 센터·학교·강사가 세 칸에 나옵니다.", clip: "a-org-1", go: to("admin", "org") },
+      { text: "새로 넣을 때는 그 칸 머리의 [+ 추가]를 누르고(예: 강사) 이름을 쓰고 [소속 센터]·과목을 고르거나 적습니다.", clip: "a-org-2", go: to("admin", "org") },
+      { text: "[저장]을 누르면 그 칸에 바로 나옵니다.", clip: "a-org-3", go: to("admin", "org") },
+      { text: "고칠 때는 그 줄을 누릅니다. 그만 쓰는 것은 '사용 중'을 끄고 저장하면 지우지 않고 '사용 안 함'으로 남습니다. 고치지 않고 닫을 때는 [취소].", clip: "a-org-4", go: to("admin", "org") },
+    ] },
+    { id: "a-logs", title: "변경 기록 찾아보기·되돌리기", owner: true, steps: [
+      { text: "관리의 왼쪽 목록에서 [변경 기록]을 누릅니다. 모든 작업공간에서 누가·언제·무엇을 바꿨는지 새것부터 나옵니다.", clip: "a-log-1", go: to("admin", "logs") },
+      { text: "[검색] 칸에 이름·이메일·내용을 쓰면 그 줄만 남습니다.", clip: "a-log-2", go: to("admin", "logs") },
+      { text: "[종류]·[작업공간]과 기간(시작·끝 날짜)으로 더 좁힙니다.", clip: "a-log-3", go: to("admin", "logs") },
+      { text: "되돌리기는 변경 기록이 아니라 그 메뉴 화면 머리의 [바뀐 내역]에서 합니다(예: 위 띠 [모의고사]의 성적 입력).", clip: "a-log-4", go: mock("input") },
+    ] },
+    { id: "a-settings", title: "로고 바꾸기 — 관리 설정", owner: true, steps: [
+      { text: "왼쪽 목록 맨 아래 [관리 설정]을 누릅니다. '로고'에 작업공간마다 자리 셋(위 띠·큰 로고·탭 그림)과 센터별 출력물 로고가 있습니다.", clip: "a-set-1", go: to("admin", "settings") },
+      { text: "자리의 [올리기]를 누르고 PNG·WebP 그림을 고릅니다. 올릴 때 자리에 맞게 줄여 보내고, 위 띠·탭 그림에는 바로 보입니다.", clip: "a-set-2", go: to("admin", "settings") },
+      { text: "[삭제]를 누르고 창에서 한 번 더 [삭제]를 누르면 글자 표시(W · W-HUB)로 돌아갑니다.", clip: "a-set-3", go: to("admin", "settings") },
     ] },
   ] },
   // 학생(항목 117 뼈대 9절·11절): 학생 한 명 화면의 탭마다 하는 일 + 창(등록·고치기·결과표 큰 창)·옆 창(바뀐 내역·학생 요약) 여는 법.
