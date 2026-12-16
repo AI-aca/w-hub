@@ -100,7 +100,7 @@ export function stageIn(v: unknown): NewStage {
 /** 선택 기준 시각(base_at): 생략(undefined)이면 검사 안 함, 문자열 외 타입은 400 거절. 빈 문자열("")은 미저장(null)과 일치 */
 export function baseAtOpt(v: unknown): string | undefined {
   if (v === undefined) return undefined;
-  if (typeof v !== "string") return fail("수정 확인 시각(base_at) 형식이 올바르지 않습니다.");
+  if (typeof v !== "string") return fail("수정 확인 시각 형식이 올바르지 않습니다. 화면을 새로 열고 다시 해 주세요.");
   return v.trim();
 }
 

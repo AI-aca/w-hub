@@ -100,7 +100,7 @@ function editPane(app: App, it: Item, canEdit: boolean): TemplateResult {
   return html`<div class="card ps-main" aria-label="자소서 쓰는 칸"><div class="cb">
     <div class="ps-row">
       <select class="sel" aria-label="문항" .value=${it.key} @change=${(e: Event) => { E.key = (e.target as HTMLSelectElement).value; E.hist = ""; E.sel = null; app.redraw(); }}>
-        ${all.map((i) => html`<option value=${i.key} ?selected=${i.key === it.key}>${i.old ? `(구) [${i.school}] ${i.label}` : `${i.school} · ${i.label}`}${E.texts[i.key] !== undefined && E.texts[i.key] !== saved(i.key) ? " (고침)" : ""}</option>`)}
+        ${all.map((i) => html`<option value=${i.key} ?selected=${i.key === it.key}>${i.old ? `(지금 문항에 없음) [${i.school}] ${i.label}` : `${i.school} · ${i.label}`}${E.texts[i.key] !== undefined && E.texts[i.key] !== saved(i.key) ? " (고침)" : ""}</option>`)}
       </select>
       ${history(app, it, canEdit)}
     </div>

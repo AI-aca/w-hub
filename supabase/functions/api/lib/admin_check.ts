@@ -75,7 +75,7 @@ export function boolOpt(v: unknown, def: boolean, label: string): boolean {
 /** 선택 stamp: 미전달은 undefined, 문자열 외 타입은 400 거절 */
 export function stampOpt(v: unknown): string | undefined {
   if (v === undefined) return undefined;
-  if (typeof v !== "string") return fail("수정 확인 값(stamp) 형식이 올바르지 않습니다.");
+  if (typeof v !== "string") return fail("수정 확인 값 형식이 올바르지 않습니다. 화면을 새로 열고 다시 해 주세요.");
   return v;
 }
 

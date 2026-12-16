@@ -118,7 +118,7 @@ async function save(app: App): Promise<void> {
   if (!e) return;
   const labels = e.qs.map((q) => q.label.trim().replace(/\s+/g, " "));
   const gone = e.old.filter((l) => !labels.includes(l));
-  if (gone.length && !await ask("항목명 확인", `항목명이 바뀌거나 빠진 문항이 있습니다: ${gone.join(", ")}\n학생이 이미 쓴 자소서는 옛 항목명에 남고, 새 항목명에는 이어지지 않습니다. 저장할까요?`, "저장")) return;
+  if (gone.length && !await ask("항목명 확인", `항목명이 바뀌거나 빠진 문항이 있습니다: ${gone.join(", ")}\n학생이 이미 쓴 자소서는 바뀌기 전 항목명에 남고('지금 문항에 없음'으로 보임), 새 항목명에는 이어지지 않습니다. 저장할까요?`, "저장")) return;
   Q.busy = true; Q.msg = ""; svSet("saving"); rd(app);
   try {
     await api("admEssaySchoolSave", {

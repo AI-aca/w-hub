@@ -13,7 +13,7 @@ import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { classes, S, today } from "./state";
-import { classCond, classPicker, EVC } from "./cond";
+import { classCond, classPicker, EVC, setupGo } from "./cond";
 import { type EvResp, type EvRow, f1, partTag, pvClass, schoolLabel, sg, strengths } from "./evaltext";
 import { subjectBars, trendChart } from "./charts";
 import { weeklyDirty } from "./weekly";
@@ -37,7 +37,7 @@ async function load(app: App, key: string, classId: number): Promise<void> {
 export function dashMain(app: App, cPart?: string, sPart?: string): TemplateResult {
   const cls = classes();
   const k = cls.find((c) => c.id === Number(cPart)) ?? cls.find((c) => c.id === EVC.cls) ?? cls[0];
-  if (!k) return html`${head({ cond: classCond(app), title: "평가 대시보드" })}<div class="content"><div class="empty">반이 없습니다.</div></div>`;
+  if (!k) return html`${head({ cond: classCond(app), title: "평가 대시보드" })}<div class="content"><div class="empty">반이 없습니다.${setupGo(app, "반")}</div></div>`;
   EVC.cls = k.id;
   const key = `${S.termId}:${k.id}`;
   if (D.key !== key || D.dirty !== weeklyDirty.n) void load(app, key, k.id);

@@ -24,7 +24,7 @@ interface BasisResp {
   basis: { id: number; engine: string; stage: Stage; total: number | null; missing_terms: boolean; created_at: string; report: string; cards: Card[]; missing: string[]; recomputed: boolean } | null;
 }
 /** 결과 고르기 한 줄의 이름: 날짜 · 반영 학기 · 점수 · 어디서 채점 */
-const optLabel = (x: BasisResp["list"][number]) => `${ymdhm(x.created_at)} · ${x.engine === "sci" ? "옛 과학고 채점" : TERM_UP[x.stage] ?? x.stage} · ${x.total ?? "-"}점${x.missing_terms ? " 🚨" : ""}`;
+const optLabel = (x: BasisResp["list"][number]) => `${ymdhm(x.created_at)} · ${x.engine === "sci" ? "옮겨 온 채점 결과" : TERM_UP[x.stage] ?? x.stage} · ${x.total ?? "-"}점${x.missing_terms ? " 🚨" : ""}`;
 // key = 지금 보는(불러오는) 학생|진단 열쇠. 바뀌면 앞 요청을 기다리지 않고 바로 부르고, 늦게 온 앞 응답은 버린다(검수 Es150 — 예전에는 표시 하나로 앞 요청이 끝날 때까지 막힘)
 export const newBasis = () => ({ key: "", data: null as BasisResp | null, err: "" });
 export type BasisState = ReturnType<typeof newBasis>;
@@ -63,16 +63,16 @@ export function basisBody(app: App, sid: string, id: number, pick: (id: string) 
   const b = d.basis, target = L.data?.rows.find((r) => r.student_id === sid && r.track_status === "active")?.target_school ?? "";
   const old = b.engine === "sci";
   return box(html`
-    <p class="note" style="margin:0 0 8px">${old ? "옛 과학고 사이트에서 채점한 결과입니다(읽기만)." : html`${STAGE_KO[b.stage] ?? b.stage} 생기부로 진단한 결과입니다(읽기만).`}
+    <p class="note" style="margin:0 0 8px">${old ? "옮겨 온 채점 결과입니다(읽기만)." : html`${STAGE_KO[b.stage] ?? b.stage} 생기부로 진단한 결과입니다(읽기만).`}
       진단이 여러 번이면 아래에서 고릅니다.</p>
     ${d.list.length > 1 ? html`<div class="ps-top"><span>채점 결과</span><select class="sel" style="width:auto" aria-label="채점 결과 고르기" .value=${String(b.id)}
       @change=${(e: Event) => pick((e.target as HTMLSelectElement).value)}>
       ${d.list.map((x) => html`<option value=${String(x.id)} ?selected=${x.id === b.id}>${optLabel(x)}</option>`)}</select></div>` : nothing}
     ${b.missing.length || b.recomputed ? html`<div class="callout al-in" role="status">${b.missing.map((m) => html`<div>${m}</div>`)}${b.recomputed
-      ? html`<div>이 결과에는 항목별 점수가 저장돼 있지 않아(옛 생기부분석에서 옮긴 결과) 저장된 근거로 같은 반영 학기 계산을 다시 돌린 점수를 보여 줍니다.</div>` : nothing}</div>` : nothing}
+      ? html`<div>이 결과에는 항목별 점수가 저장돼 있지 않아(옮겨 온 결과) 저장된 근거로 같은 반영 학기 계산을 다시 돌린 점수를 보여 줍니다.</div>` : nothing}</div>` : nothing}
     <div class="card" style="margin-bottom:12px" aria-label="채점 요약"><div class="cb" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
       <div style="flex:1;min-width:220px"><h3 style="margin:0 0 4px;font-size:14px">${s ? label(s) : ""} 학생 (${s ? sch(s.school_name) || "학교 미입력" : ""} / 지원: ${target || "미정"})</h3>
-        <span class="note">평가일시: ${ymdhm(b.created_at)}</span> <span class="chip">${old ? "옛 과학고 채점" : `반영 학기 ${TERM_UP[b.stage] ?? b.stage}`}</span></div>
+        <span class="note">평가일시: ${ymdhm(b.created_at)}</span> <span class="chip">${old ? "옮겨 온 채점 결과" : `반영 학기 ${TERM_UP[b.stage] ?? b.stage}`}</span></div>
       <div style="text-align:right"><b style="font-size:22px;color:var(--accent)">${b.total ?? 0}점${b.missing_terms ? " 🚨" : ""}</b>
         ${b.missing_terms ? html`<div class="note">🚨 성적이 빠진 학기를 만점으로 본 점수입니다</div>` : nothing}</div>
     </div></div>

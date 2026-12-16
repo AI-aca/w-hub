@@ -391,7 +391,7 @@ test("뒤 달이 마감이면 앞 날짜의 학생수만 잠김(PR #147 검수 �
   await page.goto(dayUrl("2026-02-28"));
   await expect(page.getByTestId("daily-chain-lock")).toContainText(why);
   await expect(page.getByTestId("daily-lock")).toHaveCount(0);
-  await expect(page.locator(".head").getByRole("button", { name: "+ 1줄" })).toBeVisible();
+  await expect(page.locator(".head").getByRole("button", { name: "+ 그날 줄" })).toBeVisible();
   const ty = page.getByLabel("1째 줄 구분");
   await expect(ty).toHaveValue("new");
   await expect(ty.locator('option[value="re"]')).toBeEnabled(); // 신규 ↔ 재등록은 학생수 그대로

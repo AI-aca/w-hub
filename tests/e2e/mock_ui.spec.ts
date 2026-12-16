@@ -140,12 +140,12 @@ test("모의고사 설정: 칸마다 자동 저장 + 거절 세 가지(배점 �
   await dlg.getByRole("button", { name: "삭제", exact: true }).click();
   await expect(toasts).toContainText("점수 8개를 삭제했습니다");
   await expect.poll(async () => (await call(request, S.owner, "mockGet", { id: S.e2 })).items.math.length).toBe(2);
-  // + 1줄·↑↓·커트라인 새 줄
-  await page.locator(".card", { has: page.locator("h3", { hasText: "과학 문항" }) }).getByRole("button", { name: "+ 1줄" }).click();
+  // + 문항·↑↓·커트라인 새 줄
+  await page.locator(".card", { has: page.locator("h3", { hasText: "과학 문항" }) }).getByRole("button", { name: "+ 문항" }).click();
   await expect.poll(async () => (await call(request, S.owner, "mockGet", { id: S.e2 })).items.sci.map((x: J) => x.no).join(",")).toBe("1,2,3");
   await page.getByRole("button", { name: "과학 3번 위로" }).click();
   await expect.poll(async () => (await call(request, S.owner, "mockGet", { id: S.e2 })).items.sci.map((x: J) => x.no).join(",")).toBe("1,3,2");
-  await page.locator(".card", { hasText: "학교별 합격 커트라인" }).getByRole("button", { name: "+ 1줄" }).click();
+  await page.locator(".card", { hasText: "학교별 합격 커트라인" }).getByRole("button", { name: "+ 커트라인" }).click();
   await page.getByLabel("새 커트라인 줄 이름").fill("가상 과학고"); await page.getByLabel("새 커트라인 줄 이름").blur();
   await expect.poll(async () => (await call(request, S.owner, "mockGet", { id: S.e2 })).cutoffs.map((c: J) => c.name).join(",")).toBe("가상 영재학교,가상 과학고");
   await expect(page.getByRole("button", { name: "설정 저장" })).toHaveCount(0);
@@ -160,7 +160,7 @@ test("모의고사 설정: 칸마다 자동 저장 + 거절 세 가지(배점 �
   await dlg.getByRole("button", { name: "삭제", exact: true }).click();
   await expect(toasts).toContainText("과학 3번 문항과 점수 2개를 삭제했습니다");
   // ⑤ 저장 안 한 커트라인 새 줄은 시험을 바꾸면 사라짐(다른 모의고사 설정에 따라가지 않음)
-  await page.locator(".card", { hasText: "학교별 합격 커트라인" }).getByRole("button", { name: "+ 1줄" }).click();
+  await page.locator(".card", { hasText: "학교별 합격 커트라인" }).getByRole("button", { name: "+ 커트라인" }).click();
   await expect(page.locator("tr.mk-new")).toHaveCount(1);
   await page.goto(`/#/weiz/mock/${S.e1}/settings`);
   await expect(page.getByLabel("시험 이름", { exact: true })).toHaveValue("가상 1차 모의고사");

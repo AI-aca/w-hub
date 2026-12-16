@@ -123,7 +123,7 @@ export default [
       if (b.id == null || b.id === "") {
         const name = str(b.name, 20), layout = String(b.layout);
         if (!name) fail("과목 이름을 입력하세요.");
-        if (layout !== "basic" && layout !== "english") fail("입력 형식은 단원·난이도형(basic) 또는 출처·유형형(english)입니다.");
+        if (layout !== "basic" && layout !== "english") fail("입력 형식은 단원·난이도형 또는 출처·유형형입니다.");
         const [d] = await tx`select 1 from exam_analysis.subjects where center_id = ${cid} and name = ${name}`;
         if (d) fail("같은 이름의 과목이 이미 있습니다.", 409, "conflict");
         const [n] = await tx`insert into exam_analysis.subjects (workspace_id, center_id, name, layout, sort, active)

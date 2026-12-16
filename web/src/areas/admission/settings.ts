@@ -242,7 +242,7 @@ function elsewhereCard(app: App): TemplateResult {
       <li><b>학생 보관·끝낸 학생</b>: 생기부 목록에서만 숨긴 학생은 아래 '숨긴 학생' 표에서 다시 보이게 합니다. W-HUB 전체에서 빼는 보관은 <a href=${href(app.ws, "students")}>학생</a> › 학생 한 명의 [보관]·[보관 해제](완전 삭제 대신 보관), 입시 관리를 끝낸 학생은 입시 목록 조건 줄의 '끝낸(지난 학년도) 학생도 보기'로 봅니다.</li>
       <li><b>비밀번호 변경</b>: 없습니다. 구글 계정으로 로그인합니다.</li>
       <li><b>AI 키·모델</b>: 원장님이 서버 설정에 직접 넣습니다(화면에서 받지도 보이지도 않습니다).</li>
-      <li><b>예전 '설정' 화면에 같이 있던 것</b>: 자소서 문항·글자수와 자소서 AI 지시문은 <a href=${href(app.ws, "essay", "settings")}>자소서 설정</a>, 예상질문 AI 지시문${app.ws === "yonsei" ? "·공통면접질문" : ""}은 <a href=${href(app.ws, "interview", "settings")}>면접 설정</a>,${app.ws === "yonsei" ? html` 공통과제는 면접 › <a href=${href(app.ws, "interview", "assign")}>공통과제</a>,` : nothing} 엑셀 백업·나눠 내려받기·문자 추가 안내는 <a href=${href(app.ws, "apply", "settings")}>지원·합격 설정</a>에 있습니다.</li>
+      <li><b>다른 설정 화면에 있는 것</b>: 자소서 문항·글자수와 자소서 AI 지시문은 <a href=${href(app.ws, "essay", "settings")}>자소서 설정</a>, 예상질문 AI 지시문${app.ws === "yonsei" ? "·공통면접질문" : ""}은 <a href=${href(app.ws, "interview", "settings")}>면접 설정</a>,${app.ws === "yonsei" ? html` 공통과제는 면접 › <a href=${href(app.ws, "interview", "assign")}>공통과제</a>,` : nothing} 엑셀 백업·나눠 내려받기·문자 추가 안내는 <a href=${href(app.ws, "apply", "settings")}>지원·합격 설정</a>에 있습니다.</li>
     </ul>
   </div></div>`;
 }
@@ -264,7 +264,7 @@ function promptCard(app: App): TemplateResult {
     }}>${myPrompts().map((x) => html`<option value=${x.key} ?selected=${x.key === S.key}>${x.name} (${x.version ? `${x.version}번째 버전` : "아직 없음"})</option>`)}</select>
     ${S.pErr && p ? html`<div style="margin-top:8px">${failHere(S.pErr, () => void loadPrompt(app, wantKey || S.key), true)}</div>` : nothing}
     ${p ? html`
-      ${old ? html`<div class="callout al-in" role="status" style="margin-top:10px">${p.version}번째 버전(옛 버전)을 보고 있습니다. 지금 쓰는 것은 ${p.current}번째 버전입니다.
+      ${old ? html`<div class="callout al-in" role="status" style="margin-top:10px">${p.version}번째 버전(이전 버전)을 보고 있습니다. 지금 쓰는 것은 ${p.current}번째 버전입니다.
         <button class="btn sm" @click=${() => loadPrompt(app, S.key)}>지금 버전 보기</button>
         <button class="btn sm" ?disabled=${S.pBusy} @click=${() => restore(app, p.version)}>이 버전으로 되돌리기</button></div>` : nothing}
       ${!p.current ? html`<div class="callout al-in" role="status" style="margin-top:10px">아직 이 지시문이 없습니다. 없으면 ${p.key === "advice" ? "조언은 건너뜁니다." : p.key === "fo_report" ? "종합 총평만 건너뜁니다." : "생기부 업로드·진단을 시작할 수 없습니다."} 내용을 넣고 저장하면 1번째 버전이 됩니다.</div>` : nothing}
@@ -280,7 +280,7 @@ function promptCard(app: App): TemplateResult {
         <div class="tbox"><table class="t" aria-label="지시문 버전 이력"><thead><tr><th>버전</th><th>저장한 때</th><th>저장한 사람</th><th style="text-align:right">글자 수</th><th>메모</th><th></th></tr></thead><tbody>
           ${p.history.map((h) => html`<tr><td>${h.version}번째${h.version === p.current ? html` <span class="chip ok">지금 씀</span>` : nothing}</td><td>${dtcell(h.created_at)}</td><td>${h.by_name || "이름 없음"}</td>
             <td style="text-align:right">${h.chars.toLocaleString()}</td><td class="note">${h.note}</td>
-            <td style="white-space:nowrap">${h.version !== p.version ? html`<button class="btn sm" @click=${async () => { if (!dirty() || await ask("옛 버전 보기", "저장하지 않은 글이 있습니다. 옛 버전을 열면 고친 글은 사라집니다. 계속할까요?")) void loadPrompt(app, S.key, h.version); }}>보기</button>` : html`<span class="note">보는 중</span>`}</td></tr>`)}
+            <td style="white-space:nowrap">${h.version !== p.version ? html`<button class="btn sm" @click=${async () => { if (!dirty() || await ask("이전 버전 보기", "저장하지 않은 글이 있습니다. 이전 버전을 열면 고친 글은 사라집니다. 계속할까요?")) void loadPrompt(app, S.key, h.version); }}>보기</button>` : html`<span class="note">보는 중</span>`}</td></tr>`)}
         </tbody></table></div>` : nothing}` : S.pErr
       // 처음 받기가 실패하면 그 자리에 까닭 + [다시 시도](#161 — 실패한 지시문을 다시 부름)
       ? html`<div style="margin-top:8px">${failHere(S.pErr, () => void loadPrompt(app, wantKey || S.key))}</div>` : html`<div class="note" style="margin-top:8px">불러오는 중…</div>`}

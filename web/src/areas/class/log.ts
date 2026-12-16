@@ -190,7 +190,7 @@ export function openClassLog(app: App, screen: LogScreen, after: () => Promise<v
     get note() { return box.note; },
     load: async (): Promise<HistoryRow[]> => {
       const r = await api<{ ready: boolean; rows: LogRow[] }>("classLog", { ...(byCourse ? { course_id: S.courseId } : { term_id: S.termId }), screen: SERVER_SCREEN[screen], ...where, limit: 100 });
-      if (!r.ready) box.note = "이 서버에는 바뀐 내역 저장이 아직 켜지지 않아, 반 이동 내역만 보입니다.";
+      if (!r.ready) box.note = "바뀐 내역 저장을 아직 쓸 수 없어 반 이동 내역만 보입니다.";
       return r.rows.map((l) => ({
         id: l.id, at: l.at, who: l.by_name || "-", action: l.kind_ko,
         target: [l.target_ko, l.label, l.name].filter(Boolean).join(" · "),

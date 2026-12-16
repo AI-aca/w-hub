@@ -57,7 +57,7 @@ export function uploadCard(app: App, sid: string): TemplateResult {
     <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
       ${admin ? html`<button class="btn pri" ?disabled=${!!u.busy} @click=${() => run(app, sid, true)}>업로드하고 진단하기</button>` : nothing}
       <button class=${admin ? "btn" : "btn pri"} ?disabled=${!!u.busy} @click=${() => run(app, sid, false)}>${admin ? "업로드만(글자로 바꾸기까지)" : "업로드"}</button>
-      <button class="btn" ?disabled=${!!u.busy} @click=${() => { Object.assign(u, { open: false, stage: "", file: null, err: "" }); app.redraw(); }}>닫기</button>
+      <button class="btn" ?disabled=${!!u.busy} @click=${() => { Object.assign(u, { open: false, stage: "", file: null, err: "" }); app.redraw(); }}>업로드 닫기</button>
     </div>
     <p class="note" style="margin:8px 0 0">${admin ? "진단에는 2~5분 걸립니다." : "진단은 관리 권한이 있는 선생님이 합니다. 업로드하면 글자로 바꾸기까지 합니다."}
       파일을 업로드하는 동안에는 창을 닫지 마세요. 진단 중에 창을 닫으면 진단이 지금 단계에서 쉬고, 이 학생 화면을 다시 열면 이어집니다.</p>
@@ -75,7 +75,7 @@ function foUploadCard(app: App, sid: string): TemplateResult {
     ${u.busy ? html`<div class="note" role="status" style="margin-top:8px">${u.busy}</div>` : nothing}
     <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
       <button class="btn" ?disabled=${!!u.busy} @click=${() => run(app, sid, false)}>업로드</button>
-      <button class="btn" ?disabled=${!!u.busy} @click=${() => { Object.assign(u, { open: false, stage: "", file: null, err: "" }); app.redraw(); }}>닫기</button>
+      <button class="btn" ?disabled=${!!u.busy} @click=${() => { Object.assign(u, { open: false, stage: "", file: null, err: "" }); app.redraw(); }}>업로드 닫기</button>
     </div>
     <p class="note" style="margin:8px 0 0">업로드하면 글자로 바꾸기까지 합니다(1~2분). 진단은 관리 권한이 있는 선생님이 [진단]으로 합니다. 파일을 업로드하는 동안에는 창을 닫지 마세요.</p>
   </div>`;
@@ -235,7 +235,7 @@ export function jobCard(app: App): TemplateResult {
       <b>${j.status === "failed" ? j.error || j.message : j.message}</b>
       ${!end && since ? html`<span class="note">${Math.floor(since / 60)}분 ${since % 60}초 지남</span>` : nothing}
       <div class="sp" style="flex:1"></div>
-      ${end ? html`<button class="btn sm" @click=${() => { D.job = null; app.redraw(); }}>닫기</button>` : nothing}
+      ${end ? html`<button class="btn sm" @click=${() => { D.job = null; app.redraw(); }}>진행 표시 닫기</button>` : nothing}
     </div>
     <progress aria-label="진행 정도" max="100" .value=${Math.round(pct * 100)} style="width:100%;margin-top:10px"></progress>
     ${end ? nothing : html`<div class="note">단계 ${Math.min(j.step + 1, j.steps)} / ${j.steps} · 창을 닫으면 진단이 지금 단계에서 쉽니다. 이 학생 화면을 다시 열면 이어집니다.</div>`}

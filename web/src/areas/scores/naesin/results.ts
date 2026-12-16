@@ -62,7 +62,7 @@ export function schoolMain(app: App): TemplateResult {
   const all = qRows(app, true);
   if (!all) return loading;
   const t = schoolTrend(all, { school: N.school, schoolName: schoolName(), grade: N.grade, level: N.level });
-  if (!t.labels.length) return wrap(html`<div class="card"><div class="empty">기록이 없습니다</div></div>`);
+  if (!t.labels.length) return wrap(html`<div class="card"><div class="empty">기록이 없습니다. 점수는 [성적 입력]에서 넣습니다.</div></div>`);
   return wrap(html`
     <div class="card"><div class="ch"><h3>평균 점수</h3><span class="note">${N.school ? schoolName() : "기록 많은 학교 8곳 · 센터 전체"}</span></div><div class="cb">${lines(t.labels, t.avg)}</div></div>
     <div class="card nr-mt"><div class="ch"><h3>90점 이상 비율 (%)</h3></div><div class="cb">${lines(t.labels, t.p90, "%")}</div></div>

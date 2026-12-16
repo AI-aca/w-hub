@@ -21,7 +21,7 @@ import { barsChart, trendFromSeries } from "./charts";
 import { type Adm, f1, partTag, pvClass, schoolLabel, sg } from "./evaltext";
 import { cellSave, classLogButton, saveView } from "./log";
 import { classes, mdText, S } from "./state";
-import { classCond, classPicker, EVC } from "./cond";
+import { classCond, classPicker, EVC, setupGo } from "./cond";
 import { weeklyDirty } from "./weekly";
 import { mockFromScores } from "./mockread";
 import { EV } from "../../shared/core/class_words";
@@ -63,7 +63,7 @@ const printReps = (app: App, d: Resp, cname: string, reps: Rep[]) => printPapers
 export function reportMain(app: App, cPart?: string, kPart?: string): TemplateResult {
   const cls = classes();
   const c = cls.find((x) => x.id === Number(cPart)) ?? cls.find((x) => x.id === EVC.cls) ?? cls[0];
-  if (!c) return html`${head({ cond: classCond(app), title: "학생 리포트" })}<div class="content"><div class="empty">반이 없습니다.</div></div>`;
+  if (!c) return html`${head({ cond: classCond(app), title: "학생 리포트" })}<div class="content"><div class="empty">반이 없습니다.${setupGo(app, "반")}</div></div>`;
   EVC.cls = c.id;
   const kq = Number(kPart) || 0;
   const key = `${S.termId}:${c.id}:${kq}`;
@@ -131,7 +131,7 @@ function body(app: App, d: Resp, cid: number, kq: number): TemplateResult {
   const w = d.win!, k = d.k;
   const ed = can(app, "scores_weekly", "editor");
   const stuOk = can(app, "students", "viewer");
-  if (!d.students.length) return html`<div class="card"><div class="empty">이 반에 수강생이 없습니다.</div></div>`;
+  if (!d.students.length) return html`<div class="card"><div class="empty">이 반에 수강생이 없습니다.${can(app, "class", "editor") ? html` <a href=${href(app.ws, "class", String(S.termId), "roster")}>학생·반편성</a>에서 반에 넣습니다.` : nothing}</div></div>`;
   const open = (sid: string) => { V.open = sid; V.pushed = true; location.hash = reportHref(app, cid, kq, sid); };
   const toggle = (sid: string, on: boolean) => { if (on) V.pick.add(sid); else V.pick.delete(sid); app.redraw(); };
   const allOn = d.reports.length > 0 && d.reports.every((r) => V.pick.has(r.student_id));

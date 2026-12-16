@@ -81,7 +81,7 @@ export function statsMain(app: App): TemplateResult {
       { k: "총 문항 수", v: String(r.total) },
       { k: `${centerName()} · ${f.year}학년도 · ${LEVEL_NAME(f.level)}`, v: A.subject },
     ])}
-    <div class="an-charts">${charts.map((c) => html`<div class="an-chart"><h4>${c.title}</h4>${r.total ? statsChart(c.t, c.data, r.total) : html`<div class="empty">기록이 없습니다</div>`}</div>`)}</div>`;
+    <div class="an-charts">${charts.map((c) => html`<div class="an-chart"><h4>${c.title}</h4>${r.total ? statsChart(c.t, c.data, r.total) : html`<div class="empty">기록이 없습니다. 문항은 [문항 입력]에서 넣습니다.</div>`}</div>`)}</div>`;
 }
 
 /** 기출 시험 목록: 공용 table.t, 범위는 조건 줄(A.listScope). 줄을 누르면 그 시험의 문항 입력으로 */
@@ -106,6 +106,6 @@ export function listMain(app: App, open: (p: PaperItem) => void): TemplateResult
   return html`<div class="card"><div class="cb flush">${table(rows, LIST_COLS, LST, {
     onRow: open,
     redraw: () => app.redraw(),
-    empty: `${A.year}학년도 ${centerName()} ${A.subject} 기록이 없습니다.`,
+    empty: `${A.year}학년도 ${centerName()} ${A.subject} 기록이 없습니다. 문항은 [문항 입력]에서 넣습니다.`,
   })}</div></div>`;
 }
