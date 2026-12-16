@@ -57,8 +57,9 @@ function openPaper(app: App): void {
   if (!r || !r.total) return;
   const school = f.school_id ? schoolsOf().find((s) => s.id === f.school_id)?.name ?? "" : "";
   const sv = statsImageView(r, f, layoutOf(), A.subject, school, centerName(), (k) => codesOf(k, A.subject, f.level));
-  const pages = () => paperSheet({ ws: app.ws, org: wsName(app), title: "출제 통계", info: sv.title }, html`<div class="ana-paper light">${statsImage(sv, r, f.year, A.subject, centerName())}</div>`, { page: 1, pages: 1, cls: "ana-sheet flow" });
-  openPaperOne({ title: "출제 통계", label: sv.title, pages });
+  const info = [sv.title, centerName()].filter(Boolean).join(" · "); // 센터는 머리 사실 줄에 한 번(안쪽 머리·꼬리는 종이에서 뺌)
+  const pages = () => paperSheet({ ws: app.ws, org: wsName(app), title: "출제 통계", info }, html`<div class="ana-paper light">${statsImage(sv, r, f.year, A.subject, centerName())}</div>`, { page: 1, pages: 1, cls: "ana-sheet flow" });
+  openPaperOne({ title: "출제 통계", label: info, pages });
 }
 /** 출제 통계 머리 보조 단추(보기·인쇄) */
 export const statsPaperBtn = (app: App): TemplateResult => html`<button class="btn" ?disabled=${ST.busy || !ST.r?.total} @click=${() => openPaper(app)}>보기·인쇄</button>`;

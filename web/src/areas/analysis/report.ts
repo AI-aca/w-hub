@@ -63,7 +63,7 @@ async function save(app: App, kind: "png" | "pdf"): Promise<void> {
 /** [보기·인쇄](공용 틀, paper-rest-117): 저장 그림(흰 배경, rp-* 그대로)을 공용 종이(머리 로고·기관 이름·꼬리) 안에 담아 보기 창으로.
  *  이미지·PDF 저장(흰/검은 배경)은 그대로 둔다(총괄 결정 — 바꾸지 않고 나란히). 길면 이어지는 종이 한 장(인쇄는 표 줄 사이에서 쪽이 넘어감) */
 function openPaper(app: App): void {
-  const h = head(), info = `${h.school} ${A.grade}학년 ${A.sem}학기 ${A.period}고사 · ${A.subject}`;
+  const h = head(), info = [`${h.school} ${A.grade}학년 ${A.sem}학기 ${A.period}고사`, A.subject, h.center].filter(Boolean).join(" · "); // 센터는 머리 사실 줄에 한 번(안쪽 머리·꼬리는 종이에서 뺌)
   const pages = () => paperSheet({ ws: app.ws, org: wsName(app), title: "문항 리포트", info }, html`<div class="ana-paper light">${reportExport(view(), R.qs, h)}</div>`, { page: 1, pages: 1, cls: "ana-sheet flow" });
   openPaperOne({ title: "문항 리포트", label: info, pages });
 }
