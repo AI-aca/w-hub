@@ -62,12 +62,13 @@ test("준비: 가상 계정·과정·학기·반·시간표·학생을 서버 �
   await call(request, "rosterSave", { course_id: S.course, student_id: s.id, ver: r.ver, class_id: S.cls });
 });
 
-test("원장 홈: 카드 4개(승인 대기 먼저)·할 일·이어서 하기, 누르면 그 화면으로", async ({ page }) => {
+test("원장 홈: 카드 4개(차례는 위 띠 차례 — 승인 대기는 관리라 맨 뒤)·할 일·이어서 하기, 누르면 그 화면으로", async ({ page }) => {
   await login(page, "owner@test.kr", "원장");
   const kpis = page.locator(".home .kpis a.kpi");
   await expect(kpis).toHaveCount(4);
-  await expect(kpis.first()).toContainText("승인 대기 계정");
-  await expect(kpis.first()).toContainText("1개");
+  // 카드 차례 = 갈 곳 메뉴의 위 띠 차례(menu.ts, 12-16 차례 고침 — 관리는 맨 뒤). 서버가 고른 카드는 그대로
+  await expect(kpis.last()).toContainText("승인 대기 계정");
+  await expect(kpis.last()).toContainText("1개");
   expect(await cardHref(page, "승인 대기 계정")).toBe("#/weiz/admin/users");
   expect(await cardHref(page, "실전특강 성적 미입력")).toBe(`#/weiz/class/${S.term}/status?only=0`); // 원장 = 모든 칸(홈이 센 범위를 주소에, 누름 점검 #10)
   expect(await cardHref(page, "처리할 과목 경보")).toBe(`#/weiz/class/${S.term}/alerts/all`); // 강사 연결 없는 원장 → 전체 현황(누름 점검 #10)
@@ -106,8 +107,9 @@ test("선생님 홈: 내 담당 숫자·학생 카드 → 학생 명단 연도 �
   await login(page, TEACHER, "가상강사오");
   const kpis = page.locator(".home .kpis a.kpi");
   await expect(kpis).toHaveCount(4);
-  await expect(kpis.first()).toContainText("실전특강 성적 미입력");
-  await expect(kpis.first()).toContainText("내 담당");
+  // 카드 차례 = 갈 곳 메뉴의 위 띠 차례(menu.ts, 12-16 차례 고침): 학생 카드가 실전특강 카드보다 앞
+  await expect(kpis.first().locator(".k")).toHaveText("학생");
+  await expect(kpis.filter({ hasText: "실전특강 성적 미입력" })).toContainText("내 담당");
   await expect(page.locator(".home .kpi", { hasText: "승인 대기" })).toHaveCount(0);
   await expect(page.locator('.ht-g[data-key="weekly_missing"] .ht-list a')).toHaveAttribute("href", `#/weiz/class/${S.term}/input/${S.sess}/${S.cls}`);
   await shot(page, "03_선생님_홈_1440");
@@ -136,12 +138,14 @@ test("선생님 홈: 내 담당 숫자·학생 카드 → 학생 명단 연도 �
   await expect(page).toHaveURL(/[?&]y=none/);
 });
 
-test("작업공간 B 홈: 실전특강·모의고사·입시 카드 없음(원장 → 내신·기출·학생 차례)", async ({ page }) => {
+test("작업공간 B 홈: 실전특강·모의고사·입시 카드 없음(원장 — 차례는 위 띠 차례: 학생 · 내신·기출 · 승인 대기는 관리라 맨 뒤)", async ({ page }) => {
   await login(page, "owner@test.kr", "원장", "/#/yonsei/home");
   const labels = await page.locator(".home .kpis .kpi .k").allInnerTexts();
   expect(labels.length).toBeGreaterThan(0);
   expect(labels.length).toBeLessThanOrEqual(4);
-  expect(labels[0]).toBe("승인 대기 계정");
+  expect(labels.at(-1)).toBe("승인 대기 계정");
+  const rank = (l: string) => ["학생", "내신 성적 입력", "기출 분석", "승인 대기 계정"].indexOf(l);
+  expect(labels.map(rank), "카드 차례 = 위 띠 차례(menu.ts)").toEqual(labels.map(rank).sort((a, b) => a - b));
   for (const l of labels) expect(["승인 대기 계정", "내신 성적 입력", "기출 분석", "학생"], l).toContain(l);
   for (const h of await page.locator(".home a.kpi").evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""))) expect(h).toMatch(/^#\/yonsei\//);
   await expect(page.locator(".main")).not.toContainText("실전특강");
@@ -215,7 +219,9 @@ test("go → 새 주소: 서버가 주는 모든 갈 곳을 지금 화면 주소
   await expect(page.locator(".ht-list a")).toHaveCount(cases.length);
   const got = await page.locator(".ht-list a").evaluateAll((as) => as.map((a) => a.getAttribute("href")));
   expect(got).toEqual(cases.map(([, h]) => h));
-  expect(await page.locator(".home a.kpi").evaluateAll((as) => as.map((a) => a.getAttribute("href")))).toEqual(cases.slice(0, 4).map(([, h]) => h));
+  // 숫자 카드는 갈 곳 메뉴의 위 띠 차례로 선다(menu.ts — 같은 메뉴끼리는 받은 차례)
+  const rk = (h: string) => ["home", "students", "naesin", "mock", "record", "essay", "interview", "apply", "class", "daily", "admin"].indexOf(h.replace(/^#\/?/, "").split(/[/?]/)[1] ?? "");
+  expect(await page.locator(".home a.kpi").evaluateAll((as) => as.map((a) => a.getAttribute("href")))).toEqual(cases.slice(0, 4).map(([, h]) => h).sort((x, y) => rk(x) - rk(y)));
   expect(await page.locator(".hr-list a").evaluateAll((as) => as.map((a) => a.getAttribute("href")))).toEqual(cases.slice(0, 3).map(([, h]) => h));
   await expect(page.locator(".ht-more")).toHaveText("모두 보기 ›"); // 줄을 다 보였으면 '더' 없음
   // 빈 묶음: 할 일 없음 · 이어서 하기 없음 → 쉬운 안내

@@ -56,7 +56,7 @@ function calls(page: Page): string[] {
 }
 const BUNDLES = ["studentScores", "studentClass", "studentAdmission"];
 const tabOf = (page: Page, k: string) => page.locator(`.head .tabs a[data-tab=${k}]`);
-const ALL = ["학생 정보", "모의고사", "내신", "실전특강", "생기부", "자소서", "면접", "지원·합격"];
+const ALL = ["학생 정보", "내신", "모의고사", "생기부", "자소서", "면접", "지원·합격", "실전특강"]; // 위 띠 차례(menu.ts MENUS)
 const open = async (page: Page, email: string, path: string) => { await prepare(page); await page.goto("/"); await loginAs(page, email); await page.goto(path); };
 const one = (id: string, tab = "") => `/#/${WS}/students/${id}${tab ? `/${tab}` : ""}`;
 

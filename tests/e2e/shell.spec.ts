@@ -46,7 +46,8 @@ test("원장: 홈 · 작업공간 전환", async ({ page }) => {
   // 홈 = homeData 세 묶음(화면_기준 1-9): 숫자 카드(최대 4개, 차례는 서버) · 지금 바로 할 일 · 이어서 하기. 옛 '내 업무' 권한 표는 없음
   await expect(page.locator(".home .kpis .kpi").first()).toBeVisible();
   expect(await page.locator(".home .kpis .kpi").count(), "숫자 카드 최대 4개").toBeLessThanOrEqual(4);
-  await expect(page.locator(".home .kpi").first()).toContainText("승인 대기 계정"); // 원장 카드 차례 1
+  // 카드 차례 = 갈 곳 메뉴의 위 띠 차례(menu.ts — 관리는 맨 뒤, 12-16 차례 고침). 서버가 고른 카드는 그대로
+  await expect(page.locator(".home .kpi").last()).toContainText("승인 대기 계정");
   await expect(page.locator(".card", { hasText: "지금 바로 할 일" })).toBeVisible();
   await expect(page.locator(".card", { hasText: "이어서 하기" })).toBeVisible();
   await expect(page.locator(".main")).not.toContainText("내 업무");

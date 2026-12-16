@@ -1,9 +1,11 @@
 // 홈(첫 화면): 서버 조회 하나(homeData, docs/홈화면_조회.md)로 세 묶음을 그린다.
 //   ① 오늘 챙길 숫자 카드(최대 4개, 공용 kpiGrid) ② 지금 바로 할 일(묶음마다 최대 5줄 + 모두 보기) ③ 이어서 하기(최근 내가 고친 것 3건).
-// 어느 카드·할 일을 보일지는 서버가 권한·열림으로 정해 차례대로 준다(화면은 고르지 않고 받은 차례대로 그린다).
+// 어느 카드·할 일을 보일지는 서버가 권한·열림으로 정해 준다(화면은 고르지 않는다). 보이는 차례는 갈 곳 메뉴의 위 띠 차례(menu.ts 한 곳 — 뼈대 확정 1절),
+//   같은 메뉴끼리는 서버가 준 차례 그대로.
 // 내 권한 목록은 오른쪽 위 내 계정 메뉴로 옮겼다(myperm.ts, 화면_기준 1-9).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
+import { menuRank } from "../../shared/core/menu";
 import { kpiGrid } from "../../shared/ui/kpi";
 import { dt, ymdhm } from "../../shared/ui/ui";
 import type { App, View } from "../../shell/app";
@@ -32,9 +34,13 @@ function load(app: App): void {
 /** 홈에 다시 들어올 때마다 새로 받는다(다른 화면에서 고친 숫자가 바로 보이게, main.ts). 보낸 요청의 응답은 버린다 */
 export const resetHome = (): void => { Object.assign(H, { ws: "", data: null, err: "", busy: "", seq: H.seq + 1 }); };
 
+/** 갈 곳의 메뉴 차례(입시는 page 로 네 메뉴 가운데 하나, 없으면 생기부) */
+const goRank = (g: Go): number => menuRank(g.menu === "admission" ? String(g.params?.page ?? "") || "record" : g.menu);
+const byMenu = <T,>(xs: T[], go: (x: T) => Go): T[] => [...xs].sort((a, b) => goRank(go(a)) - goRank(go(b)));
+
 function cardsPart(app: App, cards: Card[]): TemplateResult | typeof nothing {
   if (!cards.length) return nothing;
-  return html`<section aria-label="오늘 챙길 숫자">${kpiGrid(cards.map((c) => ({
+  return html`<section aria-label="오늘 챙길 숫자">${kpiGrid(byMenu(cards, (c) => c.go).map((c) => ({
     k: c.label, v: html`${c.value.toLocaleString()}<small>${c.unit}</small>`, s: dt(c.note), href: goHref(app.ws, c.go),
   })))}</section>`;
 }
@@ -51,7 +57,7 @@ function todoGroup(app: App, t: Todo): TemplateResult {
 function todosPart(app: App, todos: Todo[]): TemplateResult {
   return html`<div class="card home-todo">
     <div class="ch"><h3>지금 바로 할 일</h3>${todos.length ? html`<span class="note">눌러서 바로 처리할 화면으로 갑니다.</span>` : nothing}</div>
-    ${todos.length ? html`<div class="cb ht-grid">${todos.map((t) => todoGroup(app, t))}</div>`
+    ${todos.length ? html`<div class="cb ht-grid">${byMenu(todos, (t) => t.more).map((t) => todoGroup(app, t))}</div>`
       : html`<div class="cb home-none">지금 바로 처리할 일이 없습니다.</div>`}
   </div>`;
 }

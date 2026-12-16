@@ -28,14 +28,17 @@ export function visibleMenus(app: App): MenuDef[] {
 
 /* 위 띠 메뉴 줄. 같은 group 이 붙은 메뉴(입시 넷)는 한 상자(옅은 바탕·가는 테두리·맨 앞 작은 이름표)로 묶는다(뼈대 확정 1절).
    휴대폰(767px 아래)은 상자 대신 이름표 한 칸('입시')만 두고, 누르면 마지막에 쓴 그 묶음 메뉴가 열린다. 그 묶음 안에 있을 때만 띠 아래에 네 칸 줄(.msub).
-   넓은 화면·휴대폰 모양은 CSS 가 고른다(둘 다 그려 두고 하나만 보임). 마지막에 쓴 묶음 메뉴는 브라우저에 기억 */
+   넓은 화면·휴대폰 모양은 CSS 가 고른다(둘 다 그려 두고 하나만 보임). 마지막에 쓴 묶음 메뉴는 브라우저에 기억.
+   관리(ADMIN_MENU)는 메뉴 줄(.mlist — 넘치면 이것만 옆으로 민다)과 떨어져 같은 nav 의 오른쪽 끝에 선다(뼈대 확정 1절 '(빈 칸) · 관리').
+   밀리는 줄 밖이라 어느 폭에서도 숨지 않고, 글 차례(Tab)도 보이는 차례와 같다. 휴대폰(767 아래)은 둘째 줄 메뉴 칸의 맨 끝 */
 const LAST_KEY = "whub.lastGroupMenu.";
-function menuBar(app: App, menus: MenuDef[]): { bar: TemplateResult; sub: TemplateResult | typeof nothing } {
+function menuBar(app: App, menus: MenuDef[]): { bar: TemplateResult; adm: TemplateResult | typeof nothing; sub: TemplateResult | typeof nothing } {
   const on = app.route.menu;
-  const link = (m: MenuDef) => html`<a href=${href(app.ws, m.key)} class=${m.key === on ? "on" : ""} aria-current=${m.key === on ? "page" : "false"}>${m.name}</a>`;
+  const link = (m: MenuDef, cls = "") => html`<a href=${href(app.ws, m.key)} class=${[cls, m.key === on ? "on" : ""].filter(Boolean).join(" ")} aria-current=${m.key === on ? "page" : "false"}>${m.name}</a>`;
   const out: TemplateResult[] = [];
-  let sub: TemplateResult | typeof nothing = nothing;
+  let sub: TemplateResult | typeof nothing = nothing, adm: TemplateResult | typeof nothing = nothing;
   for (let i = 0; i < menus.length; i++) {
+    if (menus[i].key === ADMIN_MENU.key) { adm = link(menus[i], "madm"); continue; }
     const g = menus[i].group;
     if (!g) { out.push(link(menus[i])); continue; }
     let n = i;
@@ -46,11 +49,11 @@ function menuBar(app: App, menus: MenuDef[]): { bar: TemplateResult; sub: Templa
     let last = "";
     try { if (here) localStorage.setItem(LAST_KEY + g, on); last = localStorage.getItem(LAST_KEY + g) ?? ""; } catch { /* 저장 불가 브라우저 */ }
     const first = ms.find((m) => m.key === last) ?? ms[0];
-    out.push(html`<span class="mgrp" role="group" aria-label=${g} title=${g}><span class="mgl" aria-hidden="true">${g}</span>${ms.map(link)}</span><a class="mfold ${here ? "on" : ""}" href=${href(app.ws, first.key)} aria-current=${here ? "page" : "false"}>${g}</a>`);
-    if (here) sub = html`<nav class="msub" aria-label=${`${g} 묶음`} @click=${(e: Event) => menuTap(app, e)}>${ms.map(link)}</nav>`;
+    out.push(html`<span class="mgrp" role="group" aria-label=${g} title=${g}><span class="mgl" aria-hidden="true">${g}</span>${ms.map((m) => link(m))}</span><a class="mfold ${here ? "on" : ""}" href=${href(app.ws, first.key)} aria-current=${here ? "page" : "false"}>${g}</a>`);
+    if (here) sub = html`<nav class="msub" aria-label=${`${g} 묶음`} @click=${(e: Event) => menuTap(app, e)}>${ms.map((m) => link(m))}</nav>`;
   }
   document.body.classList.toggle("msub-on", sub !== nothing);
-  return { bar: html`${out}`, sub };
+  return { bar: html`${out}`, adm, sub };
 }
 
 let popOpen = false;
@@ -62,16 +65,18 @@ function fitWs(): void {
   const top = document.querySelector<HTMLElement>("header.top");
   if (!top) return;
   if (!wideMq?.matches) { top.classList.remove("ws-fold"); return; }
-  const menu = top.querySelector<HTMLElement>(":scope > nav.menu"), sp = top.querySelector<HTMLElement>(":scope > .sp");
+  const menu = top.querySelector<HTMLElement>(":scope > nav.menu"), list = menu?.querySelector<HTMLElement>(":scope > .mlist");
   const full = top.querySelector<HTMLElement>(":scope > .ws-switch, :scope > .chip.wsname");
-  if (!menu || !full) return;
-  const m = menu.getBoundingClientRect();
-  const kids = [...menu.children].filter((k) => (k as HTMLElement).offsetParent !== null);
-  const used = kids.length ? Math.max(...kids.map((k) => k.getBoundingClientRect().right)) + menu.scrollLeft - m.left + parseFloat(getComputedStyle(menu).paddingRight) : 0;
-  const over = menu.scrollWidth > menu.clientWidth + 1 || used > menu.clientWidth + 1;
+  if (!menu || !list || !full) return;
+  // 밀리는 메뉴 줄(.mlist)이 다 들어가는지 잰다. 관리(.madm)는 줄 밖 오른쪽 끝이라 그 사이 빈 칸이 남는 자리
+  const m = list.getBoundingClientRect();
+  const kids = [...list.children].filter((k) => (k as HTMLElement).offsetParent !== null);
+  const used = kids.length ? Math.max(...kids.map((k) => k.getBoundingClientRect().right)) + list.scrollLeft - m.left + parseFloat(getComputedStyle(list).paddingRight) : 0;
+  const over = list.scrollWidth > list.clientWidth + 1 || used > list.clientWidth + 1;
   if (!top.classList.contains("ws-fold")) { if (over) { wsFull = full.offsetWidth; top.classList.add("ws-fold"); } return; }
   const fold = top.querySelector<HTMLElement>(":scope > .ws-pick, :scope > .chip.wsname");
-  const free = (sp?.offsetWidth ?? 0) + Math.max(0, menu.clientWidth - used);
+  const adm = menu.querySelector<HTMLElement>(":scope > .madm");
+  const free = menu.clientWidth - Math.max(used, list.offsetWidth) - (adm?.offsetWidth ?? 0);
   if (!over && free - 4 >= wsFull - (fold?.offsetWidth ?? 0)) top.classList.remove("ws-fold");
 }
 let fitQueued = false;
@@ -201,7 +206,7 @@ export function layout(app: App, view: View, onLogout: () => void): TemplateResu
         @click=${() => { location.hash = href(w.id, "home"); }}>${w.name}</button>`)}</div>${pickMenu({ id: "ws-pick", name: "작업공간 바꾸기", cls: "ws-pick",
         items: wss.map((w) => ({ key: w.id, label: w.name })), on: app.ws, onPick: (k) => { location.hash = href(k, "home"); }, redraw: () => app.redraw() })}`
       : html`<span class="chip wsname" title=${wss[0]?.name ?? ""}>${wss[0]?.name}</span>`}
-    <nav class="menu" aria-label="메뉴" @click=${(e: Event) => menuTap(app, e)}>${mb.bar}</nav>
+    <nav class="menu" aria-label="메뉴" @click=${(e: Event) => menuTap(app, e)}><div class="mlist">${mb.bar}</div>${mb.adm}</nav>
     <div class="sp"></div>
     ${guideBtn(app)}
     <div class="me">
