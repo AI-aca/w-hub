@@ -26,6 +26,8 @@ async function add(page: Page, card: string, fill: Record<string, string>, selec
   await expect(dlg(page)).toHaveCount(0, { timeout: 10_000 }).catch(async (e) => {
     throw new Error(`${card} 대화상자가 안 닫힘. 그때 알림: ${JSON.stringify(await page.locator(".toast").allTextContents())}\n${String(e)}`);
   });
+  // 저장 뒤 주소를 바꾸는 창(새 과정 · 지운 학기)도 '저장 중' 물음 없이 닫힘(항목 117 — 응답을 받으면 바쁨을 끈 뒤 옮김)
+  await expect(page.getByRole("dialog", { name: "화면을 옮길까요?" })).toHaveCount(0);
 }
 
 test("원장: 수업 설정 — 과정·학기·과목·반", async ({ page }) => {
@@ -49,7 +51,9 @@ test("시간표 요약 → 주차 일괄 생성 → 상세", async ({ page }) =>
   await dlg(page).getByLabel("요일").selectOption({ label: "토요일" });
   await dlg(page).getByLabel("시작").fill("18:30");
   await dlg(page).getByLabel("끝").fill("21:30");
-  await dlg(page).getByRole("button", { name: "저장" }).click();
+  // 바쁨 값이 없던 저장 창(항목 117 leave 꼭 받기): [저장] 두 번 눌러도 요청 하나 · 저장 중 닫기 물음 · 닫힌 뒤 커서는 연 단추로
+  const slotBtn = () => page.getByRole("button", { name: "+ 시간대 추가" });
+  await saveChecks(page, { name: "시간대 추가", open: () => slotBtn().click(), opener: slotBtn, save: () => dlg(page).getByRole("button", { name: "저장" }), action: "slotSave" });
   await page.locator("table.tt tbody tr").first().locator("td").nth(1).click();
   await dlg(page).getByLabel("과목").selectOption({ label: "🧮 대수" });
   await dlg(page).getByRole("button", { name: "저장" }).click();
@@ -106,8 +110,9 @@ async function planAligned(page: Page, what: string): Promise<void> {
 test("진도 수학: 주차 추가·칸 자동 저장 / 업무 일정은 없앰", async ({ page }) => {
   await owner(page);
   await side(page).getByRole("link", { name: "진도" }).click();
-  await page.getByRole("button", { name: "+ 주차 추가" }).click();
-  await dlg(page).getByRole("button", { name: "저장" }).click();
+  const weekBtn = () => page.getByRole("button", { name: "+ 주차 추가" });
+  await weekBtn().click();
+  await saveChecks(page, { name: "주차 추가", open: () => weekBtn().click(), opener: weekBtn, save: () => dlg(page).getByRole("button", { name: "저장" }), action: "weekSave" }); // 항목 117 leave 꼭 받기
   const cell = page.getByLabel("1주차 P반(Photon)");
   const saved = page.waitForResponse((r) => isAction(r.request(), "currSave"));
   await cell.fill("S-Core 1 (Sec.1 Challenge)");

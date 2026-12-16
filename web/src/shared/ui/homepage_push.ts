@@ -3,7 +3,11 @@
 //   우수자 명단(exam_honors_list): 가린 이름·학교·학년·점수 표로 미리 보고, 동의를 체크해야 보낸다. 묶음 200명·모두 500명을 넘으면 막는다.
 //   우수자 그림 보내기(exam_honors)는 그만둠(원장님 결정 2026-12-14): W-HUB 는 가린 명단 자료만 보내고 글·표는 홈페이지가 만든다.
 import { html, nothing } from "lit-html";
+import type { LeaveAsk } from "./dialog";
 import { openDialog, toast } from "./ui";
+
+const sendLeave = (busy: () => boolean) => (how: "close" | "move"): LeaveAsk | null => (busy()
+  ? { msg: `보내는 중입니다. ${how === "close" ? "닫아도" : "옮겨도"} 보내기는 끝까지 됩니다.`, go: how === "close" ? "닫기" : "옮기기", stay: "기다리기" } : null);
 
 /** 서버가 돌려주는 보내기 결과(받는 쪽 응답 중 화면에 쓰는 것만) */
 export interface PushOutcome { deduplicated?: boolean; review_url?: string | null }
@@ -41,7 +45,7 @@ export function openAnalysisPushModal(info: AnalysisPushInfo, send: () => Promis
         busy = true; err = ""; redraw();
         try { done = await send(); toast(done.deduplicated ? "이미 보낸 분석입니다." : "홈페이지로 보냈습니다.", "ok"); } catch (e) { err = errText(e); toast(err, "bad"); }
         busy = false; redraw();
-      }}>${busy ? "보내는 중…" : "보내기"}</button></div>`);
+      }}>${busy ? "보내는 중…" : "보내기"}</button></div>`, { leave: sendLeave(() => busy) });
   void d;
 }
 
@@ -94,5 +98,5 @@ export function openHonorsListPushModal(info: HonorsListInfo, send: (a: HonorsLi
         } catch (e) { err = errText(e); toast(err, "bad"); }
         busy = false; redraw();
       }}>${busy ? "보내는 중…" : "보내기"}</button></div>`;
-  });
+  }, { leave: sendLeave(() => busy) });
 }

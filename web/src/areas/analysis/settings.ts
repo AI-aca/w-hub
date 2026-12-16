@@ -120,7 +120,7 @@ async function saveCodes(app: App, raw: string, fromList: string[], force = fals
         <div class="df">
           <button class="btn" @click=${() => { close(); app.redraw(); }}>그대로 두기</button>
           <button class="btn pri" @click=${() => { close(); void saveCodes(app, raw, r.names ?? [], true); }}>내 목록으로 바꾸기</button>
-        </div>`);
+        </div>`, { leave: null });
       return;
     }
     SG.cText = null;
@@ -144,7 +144,7 @@ async function saveCenterName(app: App, raw: string, fromVal: string, force = fa
         <div class="df">
           <button class="btn" @click=${() => { close(); app.redraw(); }}>그대로 두기</button>
           <button class="btn pri" @click=${() => { close(); void saveCenterName(app, v, r.display_name, true); }}>내 이름으로 바꾸기</button>
-        </div>`);
+        </div>`, { leave: null });
       return;
     }
     SG.center = null;

@@ -40,7 +40,7 @@ function conflictAsk(label: string, diffs: [string, string, string][]): Promise<
       <div class="tbox"><table class="t"><thead><tr><th>칸</th><th>다른 분이 넣은 값</th><th>내가 넣은 값</th></tr></thead>
       <tbody>${diffs.map(([f, a, b]) => html`<tr><td>${f}</td><td>${a}</td><td><b>${b}</b></td></tr>`)}</tbody></table></div></div>
       <div class="df"><button class="btn" @click=${() => fin(false, close)}>그대로 두기</button>
-        <button class="btn pri" @click=${() => fin(true, close)}>내 값으로 바꾸기</button></div>`);
+        <button class="btn pri" @click=${() => fin(true, close)}>내 값으로 바꾸기</button></div>`, { leave: null });
     document.querySelector("[data-testid=daily-conflict]")?.closest("dialog")?.addEventListener("close", () => { if (!done) { done = true; ok(false); } });
   });
 }

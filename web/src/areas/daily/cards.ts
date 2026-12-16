@@ -10,7 +10,7 @@ import { downloadUrl, imageName, pngOf } from "../../shared/ui/image_save";
 import { paperSheet } from "../../shared/ui/paper";
 import { openPaperOne } from "../../shared/ui/paper_one";
 import { grow } from "../../shared/ui/textbox";
-import { dt, errMsg, mdw, nw, openDialog, openHelp, toast } from "../../shared/ui/ui";
+import { dt, errMsg, mdw, nw, openDialog, openHelp, savingLeave, toast } from "../../shared/ui/ui";
 import { type App, wsName } from "../../shell/app";
 import { chainWhy, mko, sideOf } from "./period";
 import { closePre, convertPre, restoreEntry, restoreExpense } from "./save";
@@ -167,7 +167,7 @@ export function pasteDialog(app: App, first = ""): void {
     ${chainBad() ? html`<div class="daily-errs" role="alert" data-testid="daily-paste-chain">${chain} 붙여 넣은 줄에 신규·재등록·퇴원·휴원이 있어 넣을 수 없습니다(진단·가등록 줄만 됩니다).</div>` : nothing}
     ${st.errors.length ? html`<div class="daily-errs" role="alert"><b>넣지 않았습니다. 고칠 곳 ${st.errors.length}개:</b><ul>${st.errors.slice(0, 20).map((x) =>
       html`<li>${x.row}째 줄${x.field_ko ? ` ${x.field_ko}` : ""}: ${x.error}</li>`)}</ul></div>` : nothing}</div>
-    <div class="df"><button class="btn" @click=${close}>취소</button><button class="btn pri" ?disabled=${st.busy || !st.text.trim() || chainBad()} @click=${() => void go(close, redraw)}>넣기</button></div>`);
+    <div class="df"><button class="btn" @click=${close}>취소</button><button class="btn pri" ?disabled=${st.busy || !st.text.trim() || chainBad()} @click=${() => void go(close, redraw)}>넣기</button></div>`, { leave: savingLeave(() => st.busy) });
 }
 
 export function helpDialog(): void {
