@@ -12,7 +12,7 @@ import { bulkDirty, bulkForm, bulkNew } from "./bulkadd";
 
 function openRegDialog(app: App, r: StudentRegOpt): void {
   let tab: "one" | "many" = r.tab ?? "one";
-  const opt = { sci: r.sci, work: r.work, year: r.year };
+  const opt = { sci: r.sci, work: r.work, year: r.year, schools: r.schools };
   const st = { one: bulkNew(app, { ...opt, one: true }), many: bulkNew(app, opt) };
   // 창 안의 칸은 창만 다시 그린다(칸이 부르는 app.redraw 를 창 다시 그리기로 바꾼 사본)
   const sub = Object.create(app) as App;
@@ -27,6 +27,7 @@ function openRegDialog(app: App, r: StudentRegOpt): void {
     const enter = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
       if (tab !== "one" || e.key !== "Enter" || e.isComposing || e.shiftKey || !(t instanceof HTMLInputElement) || t.type === "checkbox" || t.type === "radio") return;
+      if (t.getAttribute("list")) return; // 목록이 달린 칸(지원학교)의 Enter 는 목록에서 고르기만(#207 검수 A)
       e.preventDefault(); f.submit();
     };
     return html`<div class="db" @keydown=${enter}>
