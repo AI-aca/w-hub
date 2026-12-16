@@ -184,14 +184,14 @@ export function editStudentBtn(app: App, r: Row, o: { dirty: () => boolean; clos
 /** [입시 정보] 창 */
 export function editDialog(app: App, r: Row): void {
   const admin = can(app, "admission", "admin");
-  const f = { gifted: r.gifted_school, target: r.target_school, math: r.math_teacher, sci: r.science_teacher, ref: r.is_reference, year: String(r.school_year), busy: false, err: "" };
+  const f = { gifted: r.gifted_school, target: r.target_school, math: r.math_teacher, sci: r.science_teacher, ref: r.is_reference, year: String(r.school_year), busy: false, saving: false, err: "" }; // busy = 저장·[정보 고치기] 받기 모두(단추 막기), saving = 저장만(닫기·옮기기 물음)
   const dirty = () => f.gifted !== r.gifted_school || f.target !== r.target_school || f.math !== r.math_teacher || f.sci !== r.science_teacher || f.ref !== r.is_reference || f.year !== String(r.school_year);
   const schools = [...new Set([...(L.data?.schools ?? []), ...[r.gifted_school, r.target_school].filter(Boolean)])];
   const reload = () => { L.data = null; void loadList(app); };
   const run = async (fn: () => Promise<void>, redraw: () => void) => {
-    f.busy = true; f.err = ""; redraw();
+    f.busy = f.saving = true; f.err = ""; redraw();
     try { await fn(); } catch (e) { f.err = errMsg(e); }
-    f.busy = false; redraw();
+    f.busy = f.saving = false; redraw();
   };
   const inp = (lab: string, v: string, set: (x: string) => void, o: { max?: number; list?: string } = {}) => html`<label class="fld"><span>${lab}</span>
     <input aria-label=${lab} maxlength=${o.max ?? 40} list=${o.list ?? ""} .value=${v} @input=${(e: Event) => set((e.target as HTMLInputElement).value)}></label>`;
@@ -231,5 +231,5 @@ export function editDialog(app: App, r: Row): void {
         science_teacher: f.sci, is_reference: f.ref, ...(admin ? { school_year: f.year === "" ? r.school_year : Number(f.year) } : {}) });
       toast(res.unchanged ? "바뀐 것이 없습니다." : "저장했습니다.", "ok"); close(); reload();
     }, redraw)}>저장</button>
-  </div>`, { leave: savingLeave(() => f.busy) });
+  </div>`, { leave: savingLeave(() => f.saving) });
 }

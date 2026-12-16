@@ -65,14 +65,14 @@ async function askTarget(from: string, to: string): Promise<boolean> {
 /** [입시 정보] 창(작업공간 B) */
 export function foEditDialog(app: App, r: Row): void {
   const admin = can(app, "admission", "admin"), was = foTarget(r.target_school);
-  const f = { target: was, teacher: r.teacher_name ?? "", cls: r.class_group ?? "", ref: r.is_reference, year: String(r.school_year), busy: false, err: "" };
+  const f = { target: was, teacher: r.teacher_name ?? "", cls: r.class_group ?? "", ref: r.is_reference, year: String(r.school_year), busy: false, saving: false, err: "" }; // busy = 저장·[정보 고치기] 받기 모두(단추 막기), saving = 저장만(닫기·옮기기 물음)
   const dirty = () => f.target !== was || f.teacher !== (r.teacher_name ?? "") || f.cls !== (r.class_group ?? "") || f.ref !== r.is_reference || f.year !== String(r.school_year);
   const schools = [...new Set([...(L.data?.schools ?? []), ...[was].filter(Boolean)])];
   const reload = () => { L.data = null; void loadList(app); };
   const run = async (fn: () => Promise<void>, redraw: () => void) => {
-    f.busy = true; f.err = ""; redraw();
+    f.busy = f.saving = true; f.err = ""; redraw();
     try { await fn(); } catch (e) { f.err = errMsg(e); }
-    f.busy = false; redraw();
+    f.busy = f.saving = false; redraw();
   };
   const sel = (lab: string, v: string, opts: [string, string][], set: (x: string) => void) => html`<label class="fld"><span>${lab}</span>
     <select class="sel" aria-label=${lab} .value=${v} @change=${(e: Event) => set((e.target as HTMLSelectElement).value)}>${opts.map(([val, t]) => html`<option value=${val} ?selected=${v === val}>${t}</option>`)}</select></label>`;
@@ -111,5 +111,5 @@ export function foEditDialog(app: App, r: Row): void {
         class_group: f.cls, is_reference: f.ref, ...(admin ? { school_year: f.year === "" ? r.school_year : Number(f.year) } : {}) });
       toast(res.unchanged ? "바뀐 것이 없습니다." : "저장했습니다.", "ok"); close(); reload();
     }, redraw)}>저장</button>
-  </div>`, { leave: savingLeave(() => f.busy) });
+  </div>`, { leave: savingLeave(() => f.saving) });
 }

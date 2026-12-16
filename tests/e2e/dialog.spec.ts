@@ -437,7 +437,7 @@ for (const [w, h] of [[1440, 900], [390, 844]] as const) {
     await expect(base, "Esc 는 맨 위(고르기 창)만 닫음").toBeVisible();
     expect(errs.filter((e) => e.includes("창 위에 보통 창"))).toEqual([]);
     // 규칙을 어기는 코드(보통 창 위에 보통 창)는 개발 중 오류로 드러난다
-    await page.evaluate(() => import("/src/shared/ui/dialog.ts").then((m) => { m.openDialog("가상 겹친 창", () => "가상 본문" as never); }));
+    await page.evaluate(() => import("/src/shared/ui/dialog.ts").then((m) => { m.openDialog("가상 겹친 창", () => "가상 본문" as never, { leave: null }); }));
     await expect(page.getByRole("dialog", { name: "가상 겹친 창" })).toBeVisible();
     await expect.poll(() => errs.filter((e) => e.includes("창 위에 보통 창을 열었습니다(가상 겹친 창)")).length).toBe(1);
   });
