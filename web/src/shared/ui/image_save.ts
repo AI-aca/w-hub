@@ -24,7 +24,7 @@ export function askTheme(title: string): Promise<Theme | null> {
     const last = lastTheme();
     const d = openChoice(title, (close) => html`<div class="db">어느 배경으로 저장할까요?</div>
       <div class="df"><button class="btn" @click=${() => fin(null, close)}>취소</button>
-        ${(["light", "dark"] as Theme[]).map((t) => html`<button class="btn ${t === last ? "pri" : ""}" @click=${() => fin(t, close)}>${t === "light" ? "흰 배경" : "검은 배경"}</button>`)}</div>`);
+        ${(["light", "dark"] as Theme[]).map((t) => html`<button class="btn ${t === last ? "pri" : ""}" @click=${() => fin(t, close)}>${t === "light" ? "흰 배경" : "검은 배경"}</button>`)}</div>`, { leave: null });
     void d;
   });
 }

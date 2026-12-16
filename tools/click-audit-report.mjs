@@ -7,7 +7,10 @@ import { dirname, join } from "node:path";
 const [, , inPath, outPath, causePath] = process.argv;
 if (!inPath || !outPath) { console.error("쓰는 법: node tools/click-audit-report.mjs <results.json[,…]> <report.md> [까닭.json]"); process.exit(2); }
 // 여러 번 나눠 돌린 결과는 쉼표로 이어 준다(예: a/results.json,b/results.json) — 배열은 이어 붙이고 화면은 합친다
-const R = inPath.split(",").map((f) => JSON.parse(readFileSync(f, "utf8"))).reduce((a, b) => {
+const PARTS = inPath.split(",").map((f) => JSON.parse(readFileSync(f, "utf8")));
+// 거른 범위(spec 의 R.scope: 작업공간·역할·메뉴, 다 돌면 빈 글자). 나눠 돌린 것을 합치면 범위들을 이어 붙인 것 — 누른 수 기준은 같은 범위의 앞 실행끼리만 맞댄다
+const SCOPE = [...new Set(PARTS.map((p) => p.scope ?? ""))].sort().join(" + ");
+const R = PARTS.reduce((a, b) => {
   for (const k of ["clicks", "unreachable", "reload", "back", "race", "save", "server", "notes"]) a[k] = [...(a[k] ?? []), ...(b[k] ?? [])];
   a.screens = { ...b.screens, ...a.screens };
   a.sets = [...new Set([...(a.sets ?? []), ...(b.sets ?? [])])];
@@ -148,6 +151,7 @@ const hard = (R.unreachable ?? []).filter((u) => u.hard);
 // 역할·자료마다 누른 곳 수(누른 횟수) — 기준보다 20% 넘게 줄면 눈에 띄게(흠 수가 줄어든 것이 덜 눌러서인지 고쳐서인지 표만 보고 가리게).
 //   기준 = 지금까지 돈 실행들(같은 폴더 counts-history.json 또는 CLICK_AUDIT_HISTORY, 그리고 results.prev.json 또는 CLICK_AUDIT_PREV) 가운데 그 역할·자료의 가장 큰 값.
 //   바로 앞 실행 하나만 보면 15%씩 이어 줄거나 앞 실행이 일부만 돌았을 때 못 잡는다(#167 검수 14). 이번 값은 끝에 기록에 더한다.
+//   같은 범위(SCOPE)의 앞 실행만 기준으로 쓴다 — 작업공간 B 만 돈 묶음이 앞 작업공간 A 묶음을 기준으로 'A 409→0' 경고를 내던 것(cb0021d). 범위 기록이 없는 옛 기록은 다 돈 실행(빈 범위)으로 본다.
 const perRole = (rs) => { const m = new Map(); for (const c of rs) { const k = `${c.ds}/${c.ws}/${c.role}`; m.set(k, (m.get(k) ?? 0) + 1); } return m; };
 const cur = perRole(clicks);
 const outDir = dirname(inPath.split(",")[0]);
@@ -155,7 +159,11 @@ const histPath = process.env.CLICK_AUDIT_HISTORY ?? join(outDir, "counts-history
 const prevPath = process.env.CLICK_AUDIT_PREV ?? join(outDir, "results.prev.json");
 let history = [];
 try { if (existsSync(histPath)) history = JSON.parse(readFileSync(histPath, "utf8")); } catch { history = []; }
-try { if (existsSync(prevPath)) history = [...history, { at: "results.prev.json", counts: Object.fromEntries(perRole(JSON.parse(readFileSync(prevPath, "utf8")).clicks ?? [])) }]; } catch { /* 앞 결과를 못 읽으면 기록만 쓴다 */ }
+try {
+  if (existsSync(prevPath)) { const pr = JSON.parse(readFileSync(prevPath, "utf8")); history = [...history, { at: "results.prev.json", scope: pr.scope ?? "", counts: Object.fromEntries(perRole(pr.clicks ?? [])) }]; }
+} catch { /* 앞 결과를 못 읽으면 기록만 쓴다 */ }
+const allHistory = history;
+history = history.filter((h) => (h.scope ?? "") === SCOPE);
 const prev = history.length ? new Map() : null;
 for (const h of history) for (const [k, v] of Object.entries(h.counts ?? {})) if (v > (prev.get(k) ?? 0)) prev.set(k, v);
 const drops = prev ? [...prev.entries()].filter(([k, p]) => p >= 10 && (cur.get(k) ?? 0) < p * 0.8).map(([k, p]) => ({ k, p, c: cur.get(k) ?? 0 })) : [];
@@ -195,7 +203,7 @@ else {
   L.push("가장 느린 10개(1초 아래 포함): " + top.map((s) => `${s.action} ${s.med}ms`).join(" · "));
 }
 L.push("");
-L.push("## 역할·자료마다 누른 횟수" + (prev ? `(기준 = 앞 실행 ${history.length}번 가운데 가장 많이 누른 값)` : "(앞 실행 기록 없음)"));
+L.push("## 역할·자료마다 누른 횟수" + (prev ? `(기준 = 같은 범위(${SCOPE || "전부"}) 앞 실행 ${history.length}번 가운데 가장 많이 누른 값)` : `(같은 범위(${SCOPE || "전부"}) 앞 실행 기록 없음)`));
 L.push("");
 L.push(prev ? "| 자료/작업공간/역할 | 이번 | 기준 | 바뀜 |" : "| 자료/작업공간/역할 | 이번 |");
 L.push(prev ? "|---|---|---|---|" : "|---|---|");
@@ -216,9 +224,9 @@ for (const x of new Set(R.notes ?? [])) L.push(`- ${x}`);
 writeFileSync(outPath, L.join("\n") + "\n");
 // 이번 값을 기록에 더한다(같은 실행의 표를 다시 만들 때는 더하지 않음 — 시작 시각으로 가림)
 const stamp = R.started ?? "";
-if (cur.size && !history.some((h) => h.at === stamp && stamp)) {
+if (cur.size && !allHistory.some((h) => h.at === stamp && stamp)) {
   const own = existsSync(histPath) ? JSON.parse(readFileSync(histPath, "utf8")) : [];
-  writeFileSync(histPath, JSON.stringify([...own, { at: stamp, head: R.head ?? "", counts: Object.fromEntries(cur) }], null, 1));
+  writeFileSync(histPath, JSON.stringify([...own, { at: stamp, head: R.head ?? "", scope: SCOPE, counts: Object.fromEntries(cur) }], null, 1));
 }
 console.log(L[0]);
 if (unknown.length) { console.error(`목록(tests/server/race_map.json)에 없는 서버 동작: ${unknown.join(", ")} — 점검 실패`); process.exitCode = 3; }

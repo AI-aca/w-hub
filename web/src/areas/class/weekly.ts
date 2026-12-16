@@ -12,7 +12,7 @@ import { api, ApiError } from "../../shared/core/api";
 import { go, href, replaceHash } from "../../shared/core/route";
 import { cellQueue, type Held } from "../../shared/ui/cell_queue";
 import { drafts } from "../../shared/ui/drafts";
-import { errMsg, openChoice, openDialog, toast } from "../../shared/ui/ui";
+import { busyFlag, errMsg, openChoice, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can, wsName } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
@@ -152,7 +152,7 @@ async function conflict(q: Q, here: boolean): Promise<void> {
       <p style="margin:0 0 8px"><b>${q.label}</b> 칸을 내가 고치는 사이에 다른 분이 먼저 바꿨습니다. 어느 값으로 둘지 골라 주세요.</p>
       <p style="margin:0">다른 분이 넣은 값: <b>${t}</b><br>내가 넣은 값: <b>${mine}</b></p></div>
       <div class="df"><button class="btn" @click=${() => { ok("theirs"); close(); }}>다른 분 값(${t}) 그대로 두기</button>
-        <button class="btn pri" @click=${() => { ok("mine"); close(); }}>내 값(${mine})으로 바꾸기</button></div>`);
+        <button class="btn pri" @click=${() => { ok("mine"); close(); }}>내 값(${mine})으로 바꾸기</button></div>`, { leave: null });
     // 닫기(✕·Esc)로 닫으면 '그대로 두기'(덮지 않는 쪽)
     document.querySelector("[data-testid=weekly-conflict]")?.closest("dialog")?.addEventListener("close", () => ok("theirs"));
   }))) as string;
@@ -343,6 +343,7 @@ function pasteDialog(app: App, sid: number, cid: number): void {
   const sh = W.key === cellKey(sid, cid) ? W.sheet : null;
   if (!sh) return;
   W.pmsg = ""; W.pt = "";
+  const sv = busyFlag();
   openDialog("엑셀에서 붙여넣기", (close, redraw) => {
     const fields: [Field, string][] = [["test", "위클리테스트 점수"], ...(sh.info.mock ? [["mock", `${EV} 원점수`] as [Field, string]] : []),
       ["hw", "과제 (A~D)"], ["act", "발표 횟수"], ["beh", "태도 지적"], ["nt", "노트 미흡"], ["att", "출결 (출석/지각/결석)"]];
@@ -367,7 +368,9 @@ function pasteDialog(app: App, sid: number, cid: number): void {
       else if (!rows.length) W.pmsg = "읽을 수 있는 값이 없습니다. 한 줄에 점수 하나, 또는 '이름 점수' 형식으로 붙여넣어 주세요.";
       else {
         try {
-          W.sheet = await track(api<Sheet>("recordsPaste", { session_id: sid, class_id: cid, field: W.pf, rows }));
+          const got = await sv.run(redraw, () => track(api<Sheet>("recordsPaste", { session_id: sid, class_id: cid, field: W.pf, rows })));
+          if (!got) return; // 앞 붙여넣기를 보내는 중(겹친 요청은 보내지 않음)
+          W.sheet = got;
           weeklyDirty.n++;
           W.pmsg = `${rows.length}명에게 넣었습니다${byName ? "(이름으로 맞춤)" : "(표 순서대로)"}.`;
           W.pt = "";
@@ -385,6 +388,6 @@ function pasteDialog(app: App, sid: number, cid: number): void {
           .value=${live(W.pt)} @input=${(e: Event) => { W.pt = (e.target as HTMLTextAreaElement).value; }}></textarea>
       </div>
       ${W.pmsg ? html`<div class="note" style="margin-top:8px"><b>${W.pmsg}</b></div>` : nothing}
-    </div><div class="df"><button class="btn" @click=${close}>닫기</button><button class="btn pri" @click=${apply}>넣기</button></div>`;
-  });
+    </div><div class="df"><button class="btn" @click=${close}>닫기</button><button class="btn pri" ?disabled=${sv.busy} @click=${apply}>넣기</button></div>`;
+  }, { leave: savingLeave(() => sv.busy) });
 }

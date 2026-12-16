@@ -93,7 +93,7 @@ function sheetSync(): void {
     className: "ev-sheet",
     subtitle: () => { const x = SH.ctx, rr = x?.d.rows.find((y) => y.student_id === SH.sid); return x && rr ? html`<b>${x.link(rr)}</b> · ${x.cname} · ${rr.rank}위 / ${x.d.rows.filter((y) => y.final != null).length}명` : ""; },
     // 1지망·2지망 칸은 바꾸면 바로 저장(cellSave — 머리 저장 표시·충돌 창)이라 창에 '고친 것'이 남지 않고, 닫아도 저장은 끝까지 된다
-    dirty: () => false, leave: () => null,
+    dirty: () => false, leave: null,
     keep: (now) => at(now) && !!parseRoute(now).parts[3],
     // 넘기지 않고 닫으면 누른 것(줄·칩)으로. 넘긴 뒤나 주소로 바로 연 창은 지금 학생의 줄로
     returnTo: () => {

@@ -6,7 +6,7 @@ import { api } from "../../shared/core/api";
 import { sendKeys } from "../../shared/core/resend";
 import { go, href } from "../../shared/core/route";
 import { EV } from "../../shared/core/class_words";
-import { ask, nw, openChoice, openDialog, toast } from "../../shared/ui/ui";
+import { ask, busyFlag, nw, openChoice, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can, wsName } from "../../shell/app";
 import { head } from "../../shell/layout";
@@ -16,7 +16,7 @@ import { innerTabs } from "./inner";
 import { classLogButton, conflictAsk, saveErr, saveOnce, saveView } from "./log";
 
 const wrap = (app: App) => <T,>(fn: () => Promise<T>) => saveOnce(app, "timetable", fn);
-const call = (app: App, action: string, body: Record<string, unknown>, okMsg: Parameters<typeof termCall>[3] = "") => termCall(app, action, body, okMsg, wrap(app));
+const call = (app: App, action: string, body: Record<string, unknown>, okMsg: Parameters<typeof termCall>[3] = "", sent?: () => void) => termCall(app, action, body, okMsg, wrap(app), sent);
 /** [바뀐 내역]: 시간표 줄·칸 기록(보기만). 되돌리기가 없으니 닫은 뒤에도 화면 자료는 그대로 — after 는 학기 자료 다시 받기 */
 const logBtn = (app: App) => classLogButton(app, "timetable", () => loadTerm(app, S.termId));
 
@@ -106,23 +106,24 @@ function editCell(title: string, cur: Cell | undefined, classId: number, onSave:
   </div></div><div class="df">
     <button class="btn bad" ?disabled=${st.busy} @click=${() => run(null, close, redraw)}>칸 비우기</button><div class="sp"></div>
     <button class="btn" @click=${close}>취소</button>
-    <button class="btn pri" ?disabled=${st.busy} @click=${() => run({ ...f }, close, redraw)}>${st.busy ? "저장 중…" : "저장"}</button></div>`);
+    <button class="btn pri" ?disabled=${st.busy} @click=${() => run({ ...f }, close, redraw)}>${st.busy ? "저장 중…" : "저장"}</button></div>`, { leave: savingLeave(() => st.busy) });
 }
 
 function editSlot(app: App, s: Slot | null): void {
   const f = { weekday: s?.weekday ?? 6, start_t: s?.start_t ?? "", end_t: s?.end_t ?? "" };
-  openDialog(s ? "시간대 고치기" : "시간대 추가", (close) => html`<div class="db"><div class="form">
+  const sv = busyFlag();
+  openDialog(s ? "시간대 고치기" : "시간대 추가", (close, redraw) => html`<div class="db"><div class="form">
     <label class="fld"><span>요일</span><select @change=${(e: Event) => { f.weekday = Number((e.target as HTMLSelectElement).value); }}>
       ${ORDER.map((d) => html`<option value=${String(d)} ?selected=${d === f.weekday}>${WD[d]}요일</option>`)}</select></label><div></div>
     <label class="fld"><span>시작</span><input type="time" .value=${f.start_t} @input=${(e: Event) => { f.start_t = (e.target as HTMLInputElement).value; }}></label>
     <label class="fld"><span>끝</span><input type="time" .value=${f.end_t} @input=${(e: Event) => { f.end_t = (e.target as HTMLInputElement).value; }}></label>
   </div></div><div class="df">
-    ${s ? html`<button class="btn bad" @click=${async () => { if (await ask("시간대 삭제", `${WD[s.weekday]} ${s.start_t}~${s.end_t} 줄을 삭제할까요?`, "삭제") && await call(app, "slotDelete", { id: s.id }, "삭제했습니다.")) close(); }}>삭제</button>` : nothing}
+    ${s ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => { if (await ask("시간대 삭제", `${WD[s.weekday]} ${s.start_t}~${s.end_t} 줄을 삭제할까요?`, "삭제") && await sv.run(redraw, (sent) => call(app, "slotDelete", { id: s.id }, "삭제했습니다.", sent))) close(); }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
-    <button class="btn pri" @click=${async () => {
+    <button class="btn pri" ?disabled=${sv.busy} @click=${async () => {
       const b = { id: s?.id, ver: s?.ver, ...f, cells: s?.cells ?? [] };
-      if (await call(app, "slotSave", s ? b : { ...b, client_key: KEYS.of(b) }, "저장했습니다.")) { KEYS.done(b); close(); }
-    }}>저장</button></div>`);
+      if (await sv.run(redraw, (sent) => call(app, "slotSave", s ? b : { ...b, client_key: KEYS.of(b) }, "저장했습니다.", sent))) { KEYS.done(b); close(); }
+    }}>저장</button></div>`, { leave: savingLeave(() => sv.busy) });
 }
 
 /** 새 시간대·새 회차의 다시 보내기 열쇠(항목 128): 응답을 못 받아 다시 눌러도 같은 내용이면 서버가 또 만들지 않는다 */
@@ -138,15 +139,16 @@ function batchCreate(app: App): void {
   if (!days.length) { toast("먼저 시간표 › 요일 틀에 시간대를 하나 이상 넣으세요.", "bad"); return; }
   const labels = S.term!.sessions.map((s) => Number(s.week_label.replace(/\D/g, ""))).filter((n) => n > 0);
   const f = { week_label: `${(labels.length ? Math.max(...labels) : 0) + 1}주차`, dates: {} as Record<string, string> };
-  openDialog("주차 일괄 생성", (close) => html`<div class="db">
+  const sv = busyFlag();
+  openDialog("주차 일괄 생성", (close, redraw) => html`<div class="db">
     <p class="note" style="margin-top:0">시간표 › 요일 틀을 고른 날짜에 그대로 복사해 날짜별 회차에 회차를 만듭니다.</p>
     <div class="form"><label class="fld full"><span>주차 이름</span><input .value=${f.week_label} @input=${(e: Event) => { f.week_label = (e.target as HTMLInputElement).value; }}></label>
     ${days.map((d) => html`<label class="fld"><span>${WD[d]}요일 날짜</span><input type="date" @input=${(e: Event) => { f.dates[String(d)] = (e.target as HTMLInputElement).value; }}></label>`)}
   </div></div><div class="df"><button class="btn" @click=${close}>취소</button>
-    <button class="btn pri" @click=${async () => {
+    <button class="btn pri" ?disabled=${sv.busy} @click=${async () => {
       if (days.some((d) => !f.dates[String(d)])) { toast("모든 요일의 날짜를 고르세요.", "bad"); return; }
-      if (await call(app, "sessionsFromSlots", f, (r) => weekMsg(f.week_label, Number(r.created ?? 0), Number(r.existed ?? 0), Number(r.filled ?? 0)))) { close(); go(app.ws, "class", String(S.termId), "detail"); }
-    }}>복사 생성하기</button></div>`);
+      if (await sv.run(redraw, (sent) => call(app, "sessionsFromSlots", f, (r) => weekMsg(f.week_label, Number(r.created ?? 0), Number(r.existed ?? 0), Number(r.filled ?? 0)), sent))) { close(); go(app.ws, "class", String(S.termId), "detail"); }
+    }}>복사 생성하기</button></div>`, { leave: savingLeave(() => sv.busy) });
 }
 
 /** [주차 일괄 생성] — 요일 틀이 비어 있으면 누르면 늘 실패하므로 잠그고 옆에 까닭과 갈 곳을 적는다(요일 틀 화면에서는 바로 옆 [+ 시간대 추가]) */
@@ -173,7 +175,8 @@ export function summaryMain(app: App): TemplateResult {
 
 function editSession(app: App, s: Session | null, kind: "class" | "holiday"): void {
   const f = { on_date: s?.on_date ?? "", start_t: s?.start_t ?? "", end_t: s?.end_t ?? "", week_label: s?.week_label ?? "", note: s?.note ?? "", important: s?.important ?? kind === "holiday", kind: s?.kind ?? kind, mock: s?.mock ?? false };
-  openDialog(s ? "회차 고치기" : kind === "holiday" ? "휴강 추가" : "회차 추가", (close) => html`<div class="db"><div class="form">
+  const sv = busyFlag();
+  openDialog(s ? "회차 고치기" : kind === "holiday" ? "휴강 추가" : "회차 추가", (close, redraw) => html`<div class="db"><div class="form">
     <label class="fld"><span>날짜</span><input type="date" .value=${f.on_date} @input=${(e: Event) => { f.on_date = (e.target as HTMLInputElement).value; }}></label>
     <label class="fld"><span>주차</span><input placeholder="예: 3주차" .value=${f.week_label} @input=${(e: Event) => { f.week_label = (e.target as HTMLInputElement).value; }}></label>
     ${f.kind === "class" ? html`
@@ -183,13 +186,13 @@ function editSession(app: App, s: Session | null, kind: "class" | "holiday"): vo
     <label class="full" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${f.important} @change=${(e: Event) => { f.important = (e.target as HTMLInputElement).checked; }}>중요 표시</label>
     ${f.kind === "class" ? html`<label class="full" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${f.mock} @change=${(e: Event) => { f.mock = (e.target as HTMLInputElement).checked; }}>${EV} 회차(성적 입력에 ‘${EV} 원점수’ 칸이 생깁니다. ${wsName(app)} 모의고사는 모의고사에서 넣습니다)</label>` : nothing}
   </div></div><div class="df">
-    ${s ? html`<button class="btn bad" @click=${async () => { if (await ask("회차 삭제", `${dlabel(s.on_date)} ${s.start_t} 줄을 삭제할까요?`, "삭제") && await call(app, "sessionDelete", { id: s.id }, "삭제했습니다.")) close(); }}>삭제</button>` : nothing}
+    ${s ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => { if (await ask("회차 삭제", `${dlabel(s.on_date)} ${s.start_t} 줄을 삭제할까요?`, "삭제") && await sv.run(redraw, (sent) => call(app, "sessionDelete", { id: s.id }, "삭제했습니다.", sent))) close(); }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
-    <button class="btn pri" @click=${async () => { if (await saveSession(app, s, f)) close(); }}>저장</button></div>`);
+    <button class="btn pri" ?disabled=${sv.busy} @click=${async () => { if (await saveSession(app, s, f, (fn) => sv.run(redraw, fn))) close(); }}>저장</button></div>`, { leave: savingLeave(() => sv.busy) });
 }
 
 /** 회차 저장. 주차 이름을 바꿨고 같은 주차의 다른 회차가 있으면 같이 바꿀지 묻는다(평가는 주차 이름으로 한 주를 묶음 — 한 줄만 바뀌면 같은 주가 둘로 갈라짐). */
-async function saveSession(app: App, s: Session | null, f: Record<string, unknown> & { week_label: string }): Promise<boolean> {
+async function saveSession(app: App, s: Session | null, f: Record<string, unknown> & { week_label: string }, send: (fn: (sent: () => void) => Promise<boolean>) => Promise<boolean | undefined> = (fn) => fn(() => {})): Promise<boolean> {
   const old = s?.week_label ?? "";
   const now = f.week_label.trim();
   const same = s && old.trim() && now !== old.trim() ? S.term!.sessions.filter((x) => x.id !== s.id && x.week_label === old) : [];
@@ -200,8 +203,8 @@ async function saveSession(app: App, s: Session | null, f: Record<string, unknow
     rename = pick;
   }
   const b = { id: s?.id, ver: s?.ver, ...f, cells: s?.cells ?? [], rename_week: rename };
-  const ok = await call(app, "sessionSave", s ? b : { ...b, client_key: KEYS.of(b) },
-    rename ? `저장했습니다. 같은 주차 회차 ${same.length}개도 '${now || "(빈 이름)"}'(으)로 바꿨습니다.` : "저장했습니다.");
+  const ok = !!await send((sent) => call(app, "sessionSave", s ? b : { ...b, client_key: KEYS.of(b) }, // 바쁨은 보내는 동안만(주차 이름 물음은 빼고)
+    rename ? `저장했습니다. 같은 주차 회차 ${same.length}개도 '${now || "(빈 이름)"}'(으)로 바꿨습니다.` : "저장했습니다.", sent));
   if (ok) KEYS.done(b);
   return ok;
 }
@@ -215,7 +218,7 @@ function renameAsk(old: string, now: string, n: number): Promise<boolean | null>
       같은 '${old}' 주차의 다른 회차 <b>${n}개</b>도 같이 바꿀까요? 평가는 주차 이름으로 한 주를 묶으므로, 이 회차만 바꾸면 다른 주로 계산됩니다.</div>
       <div class="df"><button class="btn" @click=${() => fin(null, close)}>취소</button><div class="sp"></div>
       <button class="btn" @click=${() => fin(false, close)}>이 회차만</button>
-      <button class="btn pri" @click=${() => fin(true, close)}>${n}개도 같이 바꾸기</button></div>`);
+      <button class="btn pri" @click=${() => fin(true, close)}>${n}개도 같이 바꾸기</button></div>`, { leave: null });
   });
 }
 

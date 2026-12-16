@@ -8,7 +8,7 @@ import { repeat } from "lit-html/directives/repeat.js";
 import { drafts } from "../../shared/ui/drafts";
 import { api } from "../../shared/core/api";
 import { gridMove, inputGrid } from "../../shared/ui/grid";
-import { errMsg, openDialog, toast } from "../../shared/ui/ui";
+import { errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { can, centersOf } from "../../shell/app";
@@ -87,7 +87,7 @@ function addDialog(app: App): void {
         S.roster = (await saveOnce(app, "roster", () => api<{ rows: Enr[] }>("rosterAdd", { course_id: S.courseId, student_ids: [...st.pick] }))).rows;
         toast(`${st.pick.size}명을 넣었습니다.`, "ok"); close(); app.redraw();
       } catch (e) { toast(errMsg(e), "bad"); st.busy = false; redraw(); }
-    }}>넣기</button></div>`);
+    }}>넣기</button></div>`, { leave: savingLeave(() => st.busy) });
   void search(d.redraw);
 }
 

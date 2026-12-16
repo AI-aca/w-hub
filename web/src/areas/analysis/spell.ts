@@ -3,7 +3,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api, ApiError } from "../../shared/core/api";
 import { applyFix, fieldsOf, spellCtx, spellTargets, type SpellTarget } from "../../shared/core/paper_calc";
-import { errMsg, openDialog, toast } from "../../shared/ui/ui";
+import { errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { applySheetRes, E, ensurePaper, openEditor, type PaperRow, type SheetQ } from "./editor";
 import { A } from "./state";
@@ -88,7 +88,7 @@ export async function spellCheck(app: App): Promise<void> {
           if (st.fixes.every((x) => x.choice)) void applyAll(close);
         }}>${c === "fix" ? "정정" : "그대로 두기"}</button>`)}</div></div>`)}
     </div>${btns}`;
-  });
+  }, { leave: savingLeave(() => st.applying) });
 
   try {
     const r = await api<{ disabled?: boolean; fixes: Fix[] }>("anaSpell", { items: targets.map((t) => ({ id: t.id, text: t.text, honor: !!t.honor })) });

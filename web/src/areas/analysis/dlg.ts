@@ -8,6 +8,6 @@ export function confirmP(title: string, msg: string, okLabel = "확인"): Promis
     const fin = (v: boolean, close: () => void) => { if (!done) { done = true; close(); resolve(v); } };
     openChoice(title, (close) => html`<div class="db" style="white-space:pre-line;max-width:560px">${msg}</div>
       <div class="df"><button class="btn" @click=${() => fin(false, close)}>취소</button>
-      <button class="btn pri" @click=${() => fin(true, close)}>${okLabel}</button></div>`);
+      <button class="btn pri" @click=${() => fin(true, close)}>${okLabel}</button></div>`, { leave: null });
   });
 }
