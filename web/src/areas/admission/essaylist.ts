@@ -36,12 +36,13 @@ export async function loadEssayList(app: App, withDone: boolean): Promise<void> 
   EL.loading = false;
   app.redraw();
 }
-const of = (r: Row) => EL.data?.get(r.track_id);
+/** 참고용 학생(합격 사례 등 비교용)은 자소서 칸이 모두 '-'이고 숫자 칩에도 세지 않는다(원본 과학고 대시보드 — 문서 52 399줄, 항목 116 E8) */
+const of = (r: Row) => (r.is_reference ? undefined : EL.data?.get(r.track_id));
 
 /** 빠른 거름 칩(항목 117 — 통계 상자 대신, 같은 셈): 작성전 · 작성중 · 최종제출 · 첨삭 대기 · 선생님 잠금.
  *  첨삭 대기 = 서버 admEssayList 의 review_wait(최종제출 + 학생 마지막 저장 뒤 선생님 글·피드백·첨삭 없음) — 홈 할 일 '자소서 · 첨삭 대기'와 같은 판정(주소 f=rw) */
 export const essayChips = (): QChip<Row>[] => [
-  ...(["작성전", "작성중", "최종제출"] as const).map((s) => ({ key: s, label: s, test: (r: Row) => (of(r)?.essay_status ?? "작성전") === s })),
+  ...(["작성전", "작성중", "최종제출"] as const).map((s) => ({ key: s, label: s, test: (r: Row) => !r.is_reference && (of(r)?.essay_status ?? "작성전") === s })),
   { key: "rw", label: "첨삭 대기", test: (r: Row) => !!of(r)?.review_wait, title: "최종제출한 뒤 학생이 마지막으로 저장한 다음 선생님 첨삭·피드백이 없는 학생" },
   { key: "lock", label: "선생님 잠금", test: (r: Row) => !!of(r)?.locked },
 ];
