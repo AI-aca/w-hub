@@ -43,41 +43,41 @@ export function uploadCard(app: App, sid: string): TemplateResult {
   const u = D.up, admin = can(app, "admission", "admin");
   // 처음 열 때 반영 학기를 학교 구분으로 미리 골라 둔다(네 단계 모두 고를 수 있음 — stagepick.ts 한 곳)
   if (!u.stage) u.stage = defaultStage(L.data?.rows.find((r) => r.student_id === sid && r.track_status === "active"));
-  return html`<div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--line)" aria-label="생기부 업로드">
+  return html`<div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--line)" aria-label="생기부 올리기">
     <div class="form" style="grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))">
-      <label class="fld"><span>업데이트할 학기 (생기부가 어디까지 쓰였나요?)</span>
+      <label class="fld"><span>올릴 생기부의 학기 (생기부가 어디까지 쓰였나요?)</span>
         <select aria-label="반영 학기" .value=${u.stage} @change=${(e: Event) => { u.stage = (e.target as HTMLSelectElement).value as Stage; app.redraw(); }}>
           <option value="">고르세요</option>${STAGES_A.map((k) => html`<option value=${k} ?selected=${u.stage === k}>${STAGE_KO[k]} (${TERM_UP[k]})</option>`)}</select></label>
-      <div class="fld"><span>업데이트할 생기부 PDF</span>
+      <div class="fld"><span>올릴 생기부 PDF</span>
         <div>${filePick({ name: "생기부 PDF", accept: "application/pdf,.pdf", disabled: !!u.busy, label: u.file ? "다른 파일 고르기" : "PDF 고르기",
           hint: u.file ? `${u.file.name} (${(u.file.size / 1024 / 1024).toFixed(1)}MB)` : "18MB까지", onFiles: (fs) => { u.file = fs[0]; u.err = ""; app.redraw(); } })}</div></div>
     </div>
     ${u.err ? html`<div class="note" role="alert" style="color:var(--bad);margin-top:8px">${u.err}</div>` : nothing}
     ${u.busy ? html`<div class="note" role="status" style="margin-top:8px">${u.busy}</div>` : nothing}
     <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
-      ${admin ? html`<button class="btn pri" ?disabled=${!!u.busy} @click=${() => run(app, sid, true)}>업로드하고 진단하기</button>` : nothing}
-      <button class=${admin ? "btn" : "btn pri"} ?disabled=${!!u.busy} @click=${() => run(app, sid, false)}>${admin ? "업로드만(글자로 바꾸기까지)" : "업로드"}</button>
-      <button class="btn" ?disabled=${!!u.busy} @click=${() => { Object.assign(u, { open: false, stage: "", file: null, err: "" }); app.redraw(); }}>업로드 닫기</button>
+      ${admin ? html`<button class="btn pri" ?disabled=${!!u.busy} @click=${() => run(app, sid, true)}>올리고 진단하기</button>` : nothing}
+      <button class=${admin ? "btn" : "btn pri"} ?disabled=${!!u.busy} @click=${() => run(app, sid, false)}>${admin ? "올리기만(글자로 바꾸기까지)" : "올리기"}</button>
+      <button class="btn" ?disabled=${!!u.busy} @click=${() => { Object.assign(u, { open: false, stage: "", file: null, err: "" }); app.redraw(); }}>올리기 닫기</button>
     </div>
-    <p class="note" style="margin:8px 0 0">${admin ? "진단에는 2~5분 걸립니다." : "진단은 관리 권한이 있는 선생님이 합니다. 업로드하면 글자로 바꾸기까지 합니다."}
-      파일을 업로드하는 동안에는 창을 닫지 마세요. 진단 중에 창을 닫으면 진단이 지금 단계에서 쉬고, 이 학생 화면을 다시 열면 이어집니다.</p>
+    <p class="note" style="margin:8px 0 0">${admin ? "진단에는 2~5분 걸립니다." : "진단은 관리 권한이 있는 선생님이 합니다. 올리면 글자로 바꾸기까지 합니다."}
+      파일을 올리는 동안에는 창을 닫지 마세요. 진단 중에 창을 닫으면 진단이 지금 단계에서 쉬고, 이 학생 화면을 다시 열면 이어집니다.</p>
   </div>`;
 }
 
 function foUploadCard(app: App, sid: string): TemplateResult {
   const u = D.up;
   // 카드 본문 맨 위에 열리므로 윗줄 대신 아랫줄로 파일 표와 나눈다(카드 머리 밑줄과 겹쳐 보이지 않게, 검수 참고)
-  return html`<div style="padding-bottom:12px;border-bottom:1px solid var(--line)" aria-label="생기부 업로드">
+  return html`<div style="padding-bottom:12px;border-bottom:1px solid var(--line)" aria-label="생기부 올리기">
     <div class="fld"><span>생기부 PDF (3학년 1학기까지의 성적·출결이 들어간 최종 생기부)</span>
       <div>${filePick({ name: "생기부 PDF", accept: "application/pdf,.pdf", disabled: !!u.busy, label: u.file ? "다른 파일 고르기" : "PDF 고르기",
         hint: u.file ? `${u.file.name} (${(u.file.size / 1024 / 1024).toFixed(1)}MB)` : "18MB까지", onFiles: (fs) => { u.file = fs[0]; u.err = ""; app.redraw(); } })}</div></div>
     ${u.err ? html`<div class="note" role="alert" style="color:var(--bad);margin-top:8px">${u.err}</div>` : nothing}
     ${u.busy ? html`<div class="note" role="status" style="margin-top:8px">${u.busy}</div>` : nothing}
     <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
-      <button class="btn" ?disabled=${!!u.busy} @click=${() => run(app, sid, false)}>업로드</button>
-      <button class="btn" ?disabled=${!!u.busy} @click=${() => { Object.assign(u, { open: false, stage: "", file: null, err: "" }); app.redraw(); }}>업로드 닫기</button>
+      <button class="btn" ?disabled=${!!u.busy} @click=${() => run(app, sid, false)}>올리기</button>
+      <button class="btn" ?disabled=${!!u.busy} @click=${() => { Object.assign(u, { open: false, stage: "", file: null, err: "" }); app.redraw(); }}>올리기 닫기</button>
     </div>
-    <p class="note" style="margin:8px 0 0">업로드하면 글자로 바꾸기까지 합니다(1~2분). 진단은 관리 권한이 있는 선생님이 [진단]으로 합니다. 파일을 업로드하는 동안에는 창을 닫지 마세요.</p>
+    <p class="note" style="margin:8px 0 0">올리면 글자로 바꾸기까지 합니다(1~2분). 진단은 관리 권한이 있는 선생님이 [진단]으로 합니다. 파일을 올리는 동안에는 창을 닫지 마세요.</p>
   </div>`;
 }
 
@@ -85,12 +85,12 @@ function foUploadCard(app: App, sid: string): TemplateResult {
 async function run(app: App, sid: string, diagnose: boolean): Promise<void> {
   const u = D.up, fo = app.ws === "yonsei";
   u.err = "";
-  if (!fo && !u.stage) { u.err = "업데이트할 학기를 고르세요."; app.redraw(); return; }
+  if (!fo && !u.stage) { u.err = "올릴 생기부의 학기를 고르세요."; app.redraw(); return; }
   if (!u.file) { u.err = "PDF 파일을 고르세요."; app.redraw(); return; }
   if (u.file.size > MAX) { u.err = "파일이 18MB를 넘습니다."; app.redraw(); return; }
   if (!/\.pdf$/i.test(u.file.name) && u.file.type !== "application/pdf") { u.err = "PDF 파일만 올릴 수 있습니다."; app.redraw(); return; }
   const stage = fo ? "ALL" : u.stage, file = u.file;
-  u.busy = "원본 업로드 중…"; uploading = true; app.redraw();
+  u.busy = "원본 올리는 중…"; uploading = true; app.redraw();
   try {
     if (!(sent && sent.file === file && sent.sid === sid && sent.stage === stage && sent.diagnose === diagnose)) {
       const p = await api<{ path: string; url: string }>("admUploadUrl", { student_id: sid, stage, size: file.size, diagnose });
@@ -138,7 +138,7 @@ export function noDiagActs(app: App, r: Row): TemplateResult {
   const up = (t: string, cls: string) => html`<button class=${cls} ?disabled=${!ai} title=${why} @click=${(e: Event) => { e.stopPropagation(); openUploadDialog(app, r.student_id, label(r)); }}>${t}</button>`;
   if (!r.files) return up("생기부 올리기", "btn sm");
     return html`${can(app, "admission", "admin") ? html`<button class="btn sm" ?disabled=${!ai || !!r.job} title=${why || (r.job ? "진단 중입니다" : "올려 둔 생기부로 바로 진단합니다")}
-    @click=${(e: Event) => { e.stopPropagation(); void diagLatest(app, r.student_id); }}>진단하기</button>` : nothing}${up("다시 올리기", "btn sm")}`;
+    @click=${(e: Event) => { e.stopPropagation(); void diagLatest(app, r.student_id); }}>진단하기</button>` : nothing}${up("생기부 다시 올리기", "btn sm")}`;
 }
 
 /** 목록의 [진단하기](검수 Rv162 ②): 이 학생이 올린 생기부 가운데 아직 진단하지 않은 가장 최근 파일로 바로 진단을 시작하고 학생 화면으로 간다

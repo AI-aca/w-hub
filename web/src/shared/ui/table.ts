@@ -27,7 +27,22 @@ export function sortRows<T>(rows: T[], cols: Col<T>[], st: TableState): T[] {
     : rows;
 }
 
-export function table<T>(rows: T[], cols: Col<T>[], st: TableState, opt: { onRow?: (r: T) => void; redraw: () => void; empty?: string }): TemplateResult {
+const narrowMq = typeof matchMedia === "function" ? matchMedia("(max-width:767px)") : null;
+let narrowRedraw: (() => void) | null = null;
+narrowMq?.addEventListener("change", () => narrowRedraw?.());
+/** 좁은 폭 차례(opt.narrow = 칸 열쇠 차례): 좁은 화면(767px 아래)이면 그 칸들을 그 차례로 맨 앞에, 나머지 칸은 본래 차례로 뒤에.
+ *  줄 끝 단추가 그 줄의 주된 일인 목록에서 이름 다음에 단추가 보이게(옆으로 밀지 않고). CSS order 가 아니라 그리는 차례 자체를 바꿔 Tab 차례도 보이는 차례와 같다.
+ *  넓은 화면은 그대로. 폭이 바뀌면 그 표를 다시 그린다 */
+function narrowOrder<T>(cols: Col<T>[], keys: string[] | undefined, redraw: () => void): Col<T>[] {
+  if (!keys?.length) return cols;
+  narrowRedraw = redraw;
+  if (!narrowMq?.matches) return cols;
+  const first = keys.map((k) => cols.find((c) => c.key === k)).filter((c): c is Col<T> => !!c);
+  return [...first, ...cols.filter((c) => !first.includes(c))];
+}
+
+export function table<T>(rows: T[], allCols: Col<T>[], st: TableState, opt: { onRow?: (r: T) => void; redraw: () => void; empty?: string; narrow?: string[] }): TemplateResult {
+  const cols = narrowOrder(allCols, opt.narrow, opt.redraw);
   const sorted = sortRows(rows, cols, st);
   const click = (k: string) => { st.desc = st.sort === k ? !st.desc : false; st.sort = k; opt.redraw(); };
   // 표 상자(.tbox): 좁은 화면에서 이 상자 안에서만 옆으로 밀린다(화면_기준 4-3)

@@ -75,7 +75,7 @@
    ".value·.checked 묶음에 live 없음": 5
   },
   "web/src/areas/admission/common_iq.ts": {
-   ".value·.checked 묶음에 live 없음": 3
+   ".value·.checked 묶음에 live 없음": 2
   },
   "web/src/areas/admission/essayedit.ts": {
    ".value·.checked 묶음에 live 없음": 2
@@ -87,16 +87,16 @@
    ".value·.checked 묶음에 live 없음": 10
   },
   "web/src/areas/admission/foreign_pass.ts": {
-   ".value·.checked 묶음에 live 없음": 4
+   ".value·.checked 묶음에 live 없음": 3
   },
   "web/src/areas/admission/materials.ts": {
    ".value·.checked 묶음에 live 없음": 5
   },
   "web/src/areas/admission/mock_iv.ts": {
-   ".value·.checked 묶음에 live 없음": 5
+   ".value·.checked 묶음에 live 없음": 4
   },
   "web/src/areas/admission/scilist.ts": {
-   ".value·.checked 묶음에 live 없음": 3
+   ".value·.checked 묶음에 live 없음": 2
   },
   "web/src/areas/admission/stuedit.ts": {
    ".value·.checked 묶음에 live 없음": 1
@@ -108,7 +108,7 @@
    ".value·.checked 묶음에 live 없음": 2
   },
   "web/src/areas/admission/view.ts": {
-   ".value·.checked 묶음에 live 없음": 11
+   ".value·.checked 묶음에 live 없음": 10
   },
   "web/src/areas/class/followup.ts": {
    ".value·.checked 묶음에 live 없음": 2
