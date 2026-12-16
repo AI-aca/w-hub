@@ -37,7 +37,7 @@ export function iqMain(app: App, sid: string, tid: number): TemplateResult {
   return html`${head({
     crumb: admCrumb(app), title: label(d.student),
     chips: html`<span class="chip info">${d.school_year}학년도 입시</span>${d.student.school_name ? html`<span class="chip">${sch(d.student.school_name)}</span>` : nothing}
-      ${d.target === UNASSIGNED ? html`<span class="chip bad">지원학교 미지정</span>` : html`<span class="chip">지원학교 ${d.target || "미정"}</span>`}
+      <span class="chip">지원학교 ${d.target === UNASSIGNED || !d.target ? "미정" : d.target}</span>
       ${workCtl(app, sid, "interview", tid)}`,
     tabs: essayTabs(app, sid, tid), tab: "interview", save: annotSave(),
     // 주 단추 하나 = (관리) [만들기/다시 만들기] · 보조 = [인쇄·PDF] · (관리) [전체 초기화](삭제 단추)
