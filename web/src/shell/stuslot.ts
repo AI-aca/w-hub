@@ -6,7 +6,7 @@ import type { nothing, TemplateResult } from "lit-html";
 import type { App } from "./app";
 
 /** 생기부 탭 본문과 머리에 더할 것 */
-export interface StuPart { body: TemplateResult; chips?: TemplateResult | typeof nothing; save?: TemplateResult | typeof nothing; primary?: TemplateResult }
+export interface StuPart { body: TemplateResult; chips?: TemplateResult | typeof nothing; save?: TemplateResult | typeof nothing; primary?: TemplateResult; actions?: TemplateResult }
 /** 명단 한 줄(이름 + 작은 글 하나, 칩 없음). archived = 보관된 학생(이름 뒤 작은 흐린 글 '보관') */
 export interface StuItem { id: string; name: string; note?: string; archived?: boolean }
 /** 처음 연 목록. list = 그때 그 화면의 학생 명단(없으면 null — 학생 목록을 쓴다) */

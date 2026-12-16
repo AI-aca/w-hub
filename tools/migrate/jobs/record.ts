@@ -190,8 +190,8 @@ ${FILL_SCHOOL("_st", BY)}
 for v_rec in select okey, x, cen from _st where act = 'new' order by okey loop
   with ins as (
     insert into people.students (workspace_id, name, center_id, school_name, memo, status, created_by, updated_by)
-    values ('${WS}', v_rec.x->>'name', v_rec.cen, v_rec.x->>'school', v_rec.x->>'memo',
-            case when (v_rec.x->>'archived')::boolean then 'archived' else 'active' end, '${BY}', '${BY}') returning id)
+    -- 옛 숨김(is_archived)은 학생 보관이 아니라 생기부 목록에서만 숨김(아래 입시 칸 diag_hidden_at, 0030 · 항목 116 71번) — 자소서·면접·다른 메뉴에서는 빠지지 않게
+    values ('${WS}', v_rec.x->>'name', v_rec.cen, v_rec.x->>'school', v_rec.x->>'memo', 'active', '${BY}', '${BY}') returning id)
   update _st set sid = (select id from ins) where okey = v_rec.okey;
 end loop;
 insert into people.student_aliases (student_id, source, source_key) select sid, 'record', okey from _st where act in ('new', 'link') on conflict do nothing;
@@ -199,8 +199,8 @@ insert into people.student_tracks (student_id, track, school_year, created_by, u
   select sid, 'sci', yr, '${BY}', '${BY}' from _st where act in ('new', 'link', 'link_alias') on conflict do nothing;
 -- 따라잡기 판단(입시 칸·자료를 넣기 전에 — 미리 보기와 같은 결과). 부딪힘·W-HUB 에서 지움 줄은 넣지도 고치지도 않고, 대조는 원본 값으로 센다
 create temp table _cu on commit drop as ${CU("_st")};
-insert into admission.profiles (track_id, teacher_name, created_by, updated_by)
-  select t.id, left(s.x->>'teacher', 40), '${BY}', '${BY}' from _st s join people.student_tracks t on t.student_id = s.sid and t.track = 'sci' and t.school_year = s.yr
+insert into admission.profiles (track_id, teacher_name, diag_hidden_at, created_by, updated_by)
+  select t.id, left(s.x->>'teacher', 40), case when (s.x->>'archived')::boolean then now() end, '${BY}', '${BY}' from _st s join people.student_tracks t on t.student_id = s.sid and t.track = 'sci' and t.school_year = s.yr
   where s.act in ('new', 'link', 'link_alias') on conflict (track_id) do nothing;
 update admission.profiles p set teacher_name = left(s.x->>'teacher', 40), ver = p.ver + 1, updated_at = now()
   from _st s join people.student_tracks t on t.student_id = s.sid and t.track = 'sci' and t.school_year = s.yr, _cu c

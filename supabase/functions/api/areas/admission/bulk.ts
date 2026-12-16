@@ -48,7 +48,8 @@ export default [
           and (f.stage in ('A', 'B', 'C') or (f.stage = 'ALL' and f.legacy_key is null))
           and not exists (select 1 from admission.diagnoses d where d.record_file_id = f.id and d.status = 'active')
           and s.workspace_id = ${ws} and s.status = 'active'
-          and exists (select 1 from people.student_tracks t where t.student_id = s.id and t.track = 'sci' and t.status = 'active')
+          and exists (select 1 from people.student_tracks t left join admission.profiles p on p.track_id = t.id
+                      where t.student_id = s.id and t.track = 'sci' and t.status = 'active' and p.diag_hidden_at is null) -- 생기부 목록에서 숨긴 줄은 빼고(0030 · 항목 116 71번)
           and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))
         order by f.uploaded_at, f.id
         limit 500`;

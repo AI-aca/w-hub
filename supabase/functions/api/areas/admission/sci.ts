@@ -9,15 +9,13 @@
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import type { Tx } from "../../lib/db.ts";
-import type { AreaAccess } from "../../lib/perm.ts";
 import { sameVer } from "../../lib/scope.ts";
-import { fail, str } from "../../lib/util.ts";
-import { AREA, centerIds, isForeign, onlyWeizAdm, trackOfWs } from "../../lib/admission_scope.ts";
+import { fail } from "../../lib/util.ts";
+import { AREA, isForeign, onlyWeizAdm, trackOfWs } from "../../lib/admission_scope.ts";
 import { mustManage, WORK_KO, workCounts } from "../../lib/admission_work.ts";
 import { type PassKey, passCascade, type PassValue } from "../../lib/admission_essay.ts";
 import { KIND_KO, kindOf, PASS_KEYS, PASS_KO, SCI_SKIPPED, SMS_NOTICE_MAX } from "../../lib/admission_sci.ts";
 import { essayToken, expireLinks, lockLink } from "../../lib/admission_link.ts";
-import { restatusForTarget, UNASSIGNED } from "../../lib/admission_essaysave.ts";
 
 /** 문자 추가 안내 설정 키(작업공간 A — 6단계 그대로) */
 export const SMS_KEY = "admission_sms_notice";
@@ -28,36 +26,9 @@ export const SMS_HEAD_MAX = 40;
 /** 외고·국제고 합불 칸 이름(화면 2열) */
 const FOREIGN_PASS_KO: Partial<Record<PassKey, string>> = { result_1st: "서류 1단계 합불", result_final: "최종 2단계 합불" };
 
-export interface TrackRow { id: number; student_id: string; school_year: number; status: string; ver: number; student_status: string; center_id: number | null }
-
-/** 입시 등록 줄 하나(작업공간·센터 확인, 잠금). 없으면 404 */
-export async function trackOf(tx: Tx, ws: string, access: AreaAccess, id: unknown): Promise<TrackRow> {
-  const track = trackOfWs(ws);
-  const n = Number(id);
-  if (!Number.isSafeInteger(n) || n <= 0) fail("학생을 고르세요.");
-  const ids = centerIds(access);
-  const [t] = await tx`select t.id::int as id, t.student_id::text as student_id, t.school_year, t.status, t.ver, s.status as student_status, s.center_id::int as center_id
-    from people.student_tracks t join people.students s on s.id = t.student_id
-    where t.id = ${n} and t.track = ${track} and s.workspace_id = ${ws} and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))
-    for update of t`;
-  if (!t) fail("입시 관리 학생이 아닙니다(등록하지 않았거나 맡은 센터가 아닙니다).", 404, "not_found");
-  return t as unknown as TrackRow;
-}
-
-/** 입시 칸 고치기(없으면 만듦). ver 가 다르면 409. 새 ver 를 돌려줌 */
-export async function saveProfile(tx: Tx, trackId: number, ver: unknown, by: string, set: Record<string, unknown>): Promise<number> {
-  const [p] = await tx`select ver from admission.profiles where track_id = ${trackId} for update`;
-  if (p) {
-    sameVer(p.ver, ver);
-    const [r] = await tx`update admission.profiles set ${tx(set as never)}, ver = ver + 1, updated_at = now(), updated_by = ${by} where track_id = ${trackId} returning ver`;
-    return r.ver as number;
-  }
-  sameVer(0, ver);
-  const [r] = await tx`insert into admission.profiles ${tx({ track_id: trackId, ...set, created_by: by, updated_by: by } as never)}
-    on conflict (track_id) do nothing returning ver`;
-  if (!r) fail("다른 사람이 먼저 고쳤습니다. 새로 불러온 뒤 다시 하세요.", 409, "conflict");
-  return r.ver as number;
-}
+// 등록 줄 찾기·입시 칸 저장은 lib 한 곳(학생 등록 창 입시 줄도 같이 씀 — 대조표 118·142). 이 파일을 거쳐 쓰던 곳(diaghide 등)은 그대로
+import { admInfoPlan, saveProfile, trackOf, type TrackRow } from "../../lib/admission_info.ts";
+export { saveProfile, trackOf, type TrackRow };
 
 /** 입시 관리 표시 바꾸기(admProfileSave 의 work_manage 갈래). 입력 이상(동작의 who)·맡은 센터(trackOf)·끝낸 등록 줄·보관 학생 거부·ver 확인·감사 기록.
  *  끄면 자료는 그대로이고 목록에서만 빠지며, 그 등록 줄로는 학생 링크가 열리지 않는다(링크 값은 만료하지 않아 다시 켜면 같은 링크가 열림). */
@@ -120,23 +91,9 @@ export default [
       const t = await trackOf(tx, ws, access!, b.track_id);
       // 입시 관리 표시만 바꾸기(0025 · 항목 116, 작업공간 A): body.work_manage 가 있으면 이 일만 하고 다른 칸은 건드리지 않는다
       if (b.work_manage !== undefined) return await saveWork(tx, ws, t, me.email, b);
-      const fo = isForeign(ws), target = str(b.target_school, 60), ref = b.is_reference === true;
-      if (fo && target === UNASSIGNED) fail(`'${UNASSIGNED}'은 고를 수 있는 학교가 아닙니다. 아직 정하지 않았으면 지원학교를 비워 두세요.`);
-      const [old] = await tx`select p.math_teacher, p.science_teacher, p.is_reference, p.gifted_school, p.teacher_name, p.class_group,
-          (select x.school_name from admission.targets x where x.track_id = ${t.id} order by x.sort, x.id limit 1) as target
-        from (select 1) one left join admission.profiles p on p.track_id = ${t.id}`;
-      const changed: string[] = [];
-      // 작업공간마다 고치는 칸: A = 수학·과학 담당·영재학교 지원학교, B = 담당 1칸·학급(보내지 않은 칸은 그대로)
-      const keep = (k: string, v: unknown, n: number) => (v === undefined ? String(old?.[k] ?? "") : str(v, n));
-      const set: Record<string, unknown> = fo
-        ? { teacher_name: keep("teacher_name", b.teacher_name, 40), class_group: keep("class_group", b.class_group, 20), is_reference: ref }
-        : { math_teacher: str(b.math_teacher, 40), science_teacher: str(b.science_teacher, 40), is_reference: ref, gifted_school: keep("gifted_school", b.gifted_school, 60) };
-      const KO: Record<string, string> = { gifted_school: "영재학교 지원학교", math_teacher: "수학 담당", science_teacher: "과학 담당", teacher_name: "담당", class_group: "학급" };
-      const diff = (k: string) => { if (k in set && String(old?.[k] ?? "") !== set[k]) changed.push(KO[k]); };
-      diff("gifted_school"); // 6단계 기록 차례 그대로: 영재학교 지원학교 → 지원학교 → 담당들 → 참고용
-      if ((old?.target ?? "") !== target) changed.push("지원학교");
-      for (const k of Object.keys(KO).slice(1)) diff(k);
-      if ((old?.is_reference ?? false) !== ref) changed.push("참고용 학생");
+      // 지원학교·담당·참고용은 lib 한 곳(admInfoPlan — 학생 등록 창 입시 줄과 같은 규칙). 기록 차례: 그 칸들 → 입시 학년도
+      const plan = await admInfoPlan(tx, ws, t, b);
+      const changed = [...plan.changed];
       let year = t.school_year, trackVer = t.ver;
       if (b.school_year != null && Number(b.school_year) !== t.school_year) {
         if (access!.role !== "admin" && access!.role !== "owner") fail("입시 학년도는 관리 권한이 있어야 바꿀 수 있습니다.", 403, "forbidden");
@@ -150,19 +107,7 @@ export default [
         changed.push("입시 학년도");
       }
       if (!changed.length) return { ok: true, unchanged: true };
-      // 지원학교만 바꿀 때도 입시 칸 번호(ver)로 덮어쓰기를 막는다(PR #55 검수 낮음 4)
-      if (changed.some((c) => c !== "입시 학년도")) await saveProfile(tx, t.id, b.ver, me.email, set);
-      let essay: { from: string; to: string } | undefined, giftedEssay: { from: string; to: string } | undefined;
-      if (changed.includes("지원학교")) {
-        // 지원학교는 한 곳(원본과 같음): 다른 이름 줄을 지우고 새 이름을 첫 줄로
-        await tx`delete from admission.targets where track_id = ${t.id} and school_name <> ${target}`;
-        if (target) await tx`insert into admission.targets (track_id, school_name, sort, created_by) values (${t.id}, ${target}, 0, ${me.email}) on conflict (track_id, school_name) do nothing`;
-        // 새 학교 글 기준으로 그 학교 자소서 상태 다시 계산(최종제출 풀림 — 외고 원본). 같은 트랜잭션 — 실패하면 위 지원학교 변경도 함께 되돌아감.
-        //   작업공간 A 도 같게(항목 116 검수 낮음 1): 상태가 학교마다 따로라(0026) 새 학교가 옛 학교의 '최종제출'을 이어받지 않게
-        essay = await restatusForTarget(tx, t.id, ws, target, me.email);
-      }
-      // 영재학교 지원학교를 바꿔도 그 학교 자소서 상태를 다시 계산(과학고와 같게). 옛 학교 글은 지우지 않는다(화면의 '(구)' 문항)
-      if (changed.includes("영재학교 지원학교")) giftedEssay = await restatusForTarget(tx, t.id, ws, String(set.gifted_school ?? ""), me.email, "gifted");
+      const { essay, giftedEssay } = plan.changed.length ? await plan.save(b.ver, me.email) : {};
       const ver = Number((await tx`select ver from admission.profiles where track_id = ${t.id}`)[0]?.ver ?? 0);
       await log(tx, me.email, "입시 정보 고치기", { track_id: t.id, changes: changed, ...(year !== t.school_year ? { school_year: [t.school_year, year] } : {}),
         ...(essay && essay.from !== essay.to ? { essay_status: [essay.from, essay.to] } : {}),

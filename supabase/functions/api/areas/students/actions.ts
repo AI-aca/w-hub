@@ -11,6 +11,7 @@ import { isForeign, trackOfWs } from "../../lib/admission_scope.ts";
 import { Fail, fail, str } from "../../lib/util.ts";
 import { phoneIn, schoolName } from "../../lib/contact.ts";
 import { areaOpen } from "../../lib/area_open.ts";
+import { admInfoAllowed, admInfoForNew, admInfoOf } from "../../lib/admission_info.ts";
 import { enrollHistory, enrollLog, STATUS_KO } from "../../lib/class_log.ts";
 import { expireLinks, lockLink } from "../../lib/admission_link.ts";
 import { loadOne } from "../../lib/student_one.ts";
@@ -282,9 +283,8 @@ export default [
         if (!Number.isInteger(y) || y < 2000 || y > 2100) fail("입시 학년도를 확인하세요(예: 2028).");
       }
       const isRow = (r: unknown): r is Record<string, unknown> => !!r && typeof r === "object" && !Array.isArray(r);
-      // 같은 이름 잠금(sameStudent 와 같은 열쇠)을 줄을 돌기 전에 '정렬한 순서'로 모두 잡는다.
-      // 줄 순서대로 잡으면 두 사람이 같은 이름들을 반대 순서로 동시에 보낼 때 서로 물려(교착) 한쪽이 서버 오류가 났다(검수 Tz4K 2-2).
-      // 잡은 뒤 sameStudent 가 같은 잠금을 다시 잡아도 바로 통과한다.
+      const admAcc = rows.some((r) => isRow(r) && r.adm != null) ? await areaOpen(tx, me, ws, "admission", "editor") : null; // 입시 칸(row.adm: 지원학교·참고용, B 는 + 담당·학급 — 대조표 118·142)은 입시 영역 고치기(입력) 권한으로. 없으면 그 칸을 보낸 줄 전체가 까닭과 함께 실패
+      // 같은 이름 잠금(sameStudent 와 같은 열쇠)을 줄을 돌기 전에 '정렬한 순서'로 모두 잡는다. 줄 순서대로 잡으면 두 사람이 같은 이름들을 반대 순서로 동시에 보낼 때 서로 물려(교착) 한쪽이 서버 오류가 났다(검수 Tz4K 2-2). 잡은 뒤 sameStudent 가 같은 잠금을 다시 잡아도 바로 통과한다.
       const keys = new Set<string>();
       for (const r of rows) {
         if (!isRow(r)) continue;
@@ -305,15 +305,15 @@ export default [
           try {
             out.push(await tx.savepoint(async (sp) => {
               const c: Ctx = { tx: sp as unknown as Tx, ws, access: access!, me };
+              const info = admInfoOf(ws, r.adm), adm = info && admInfoAllowed(admAcc, sci); // 학생을 만들기 전에 거절(줄 전체 실패)
               const existing = str(r.existing_id, 40);
               const id = existing ? String((await loadOne(c.tx, ws, existing, access!)).id) : (await newStudent(c, r)).id;
               let reg = false;
               if (sci) {
                 // 이미 그 학년도 등록 줄이 있으면(관리 중·끝냄) 그대로 둔다 — 끝낸 등록을 다시 관리하려면 학생 화면에서
                 const [cur] = await c.tx`select 1 from people.student_tracks where student_id = ${id} and track = ${trackOfWs(ws)} and school_year = ${Number(body.school_year)}`;
-                if (!cur) {
-                  await saveSciTrack(c, id, { school_year: body.school_year, adm_work: admWork }); reg = true;
-                }
+                if (!cur) { await saveSciTrack(c, id, { school_year: body.school_year, adm_work: admWork }); reg = true; }
+                if (info) await admInfoForNew(c.tx, ws, adm!, id, Number(body.school_year), info, me.email, reg); // 같은 savepoint — 실패하면 이 줄 전체가 되돌아감
               }
               return { key, result: existing ? "existing" : "saved", id, sci: reg } as BulkResult;
             }));
