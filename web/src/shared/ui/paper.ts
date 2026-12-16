@@ -52,18 +52,32 @@ export function markOver(root: HTMLElement): number {
   for (const p of root.querySelectorAll<HTMLElement>(".paper")) { const over = cut(p) || cut(p.querySelector(":scope > .paper-b")); p.classList.toggle("over", over); if (over) n++; }
   return n;
 }
+let mbox: boolean | undefined;
+/** 이 브라우저가 쪽 여백 칸(@page 안 @top-left · @bottom-*)을 읽는지: 시험 쪽 규칙을 읽혀 여백 칸 규칙이 남는지 본다.
+ *  2026-12-17 로컬 확인 — Chrome · Edge 159 는 남음(CSSMarginRule), Firefox 159 · Safari(WebKit 26.6)는 버림(@page 가 빈 채로 남음).
+ *  못 읽는 브라우저에서는 종이 안 꼬리를 그대로 인쇄한다(여백 칸이 안 찍혀 꼬리가 통째로 사라지지 않게) */
+export function marginBoxes(): boolean {
+  if (mbox !== undefined) return mbox;
+  try {
+    const sh = new CSSStyleSheet();
+    sh.replaceSync("@page{@bottom-center{content:counter(page)}}");
+    mbox = ((sh.cssRules[0] as CSSRule & { cssRules?: CSSRuleList } | undefined)?.cssRules?.length ?? 0) > 0;
+  } catch { mbox = false; }
+  return mbox;
+}
 /** 흐르는 종이(.paper.flow)의 인쇄 쪽 꾸밈: 종이마다 이름 붙은 쪽(@page)을 만들어 여백 칸에 찍는다 — 둘째 쪽부터 위에 짧은 머리(출력물 이름 · 사실 줄),
  *  모든 쪽 아래에 만든 날 · n / 전체 쪽 · 작업공간(꼬리 글 그대로). 표 머리 줄은 쪽마다 되풀이(paper.css thead). 공용 틀 한곳(화면마다 따로 만들지 않음).
  *  돌려준 style 은 인쇄가 끝나면 지운다 */
 export function flowPages(root: HTMLElement): HTMLStyleElement | null {
   const flows = [...root.querySelectorAll<HTMLElement>(".paper.flow")];
-  if (!flows.length) return null;
+  if (!flows.length || !marginBoxes()) return null; // 여백 칸을 못 그리면 종이 안 꼬리 그대로(paper.css 는 .mbox 일 때만 꼬리를 뺌)
   const q = (v: string) => JSON.stringify(v.replace(/\s+/g, " ").trim()); // CSS 글자(따옴표·역빗금 처리는 JSON 과 같음)
   const txt = (e: Element | null | undefined) => e?.textContent ?? "";
   const box = "font-size:var(--p-fs-1);color:var(--p-mute);font-family:inherit";
   const rules = flows.map((p, i) => {
     const name = `paper-flow-${i}`;
     p.style.setProperty("page", name);
+    p.classList.add("mbox");
     const head = [txt(p.querySelector(".paper-title")), txt(p.querySelector(".paper-info"))].map((x) => x.trim()).filter(Boolean).join(" · ");
     const foot = [...p.querySelectorAll(":scope > .paper-f > span")].map((x) => txt(x));
     return `@page ${name}{size:A4 ${p.classList.contains("land") ? "landscape" : "portrait"};margin:14mm 0 12mm;`

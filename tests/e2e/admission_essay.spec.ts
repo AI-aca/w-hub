@@ -6,6 +6,7 @@ import { mkdirSync } from "node:fs";
 import { testDb } from "./test_db";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { noMarginBoxes } from "./print_engines";
 import { audit } from "./uiux_audit";
 import { API, SIGN, WEB } from "./urls";
 import { annotPieces, layoutAnnots, pickQuote } from "../../web/src/areas/admission/annot_layout";
@@ -239,6 +240,7 @@ test("뷰어·인쇄: 지원학교 문항마다 저장된 글(세부 문항은 �
   await expect(pp.locator(".ev-q").nth(0)).toContainText(ED);
   await expect(pp.locator(".noprint, button")).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => (window as unknown as { __pt: string[] }).__pt)).toEqual([`[자소서] 가상자갑(${SCH})`]);
+  await expect(pp, "여백 칸을 그리는 브라우저(Chrome): 쪽 여백 칸에 꼬리 · 종이 안 꼬리는 인쇄에서 뺌").toHaveClass(/\bmbox\b/);
   await page.evaluate(() => dispatchEvent(new Event("afterprint")));
   await expect(page.locator("#paper-print")).toHaveCount(0);
   await page.emulateMedia({ media: "print" });
@@ -246,6 +248,20 @@ test("뷰어·인쇄: 지원학교 문항마다 저장된 글(세부 문항은 �
   await expect(page.locator(".head")).toBeHidden();
   await shot(page, "05_뷰어_인쇄");
   await page.emulateMedia({ media: "screen" });
+  // 쪽 여백 칸을 못 그리는 브라우저(Firefox·Safari 흉내): 흐르는 종이는 쪽 이름 · 여백 칸 꾸밈 없이 종이 안 꼬리 그대로 인쇄
+  await page.addInitScript(noMarginBoxes);
+  await page.reload();
+  await page.evaluate(() => { const w = window as unknown as { __pt: string[] }; w.__pt = []; window.print = () => { w.__pt.push(document.title); }; });
+  await page.locator(".head").getByRole("button", { name: "인쇄·PDF로 저장" }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __pt: string[] }).__pt.length)).toBe(1);
+  await expect(pp).not.toHaveClass(/\bmbox\b/);
+  expect(await pp.evaluate((e) => (e as HTMLElement).style.getPropertyValue("page")), "쪽 이름 없음").toBe("");
+  expect(await page.evaluate(() => [...document.querySelectorAll("head style")].some((x) => (x.textContent ?? "").includes("@page paper-flow-"))), "여백 칸 꾸밈 없음").toBe(false);
+  await page.emulateMedia({ media: "print" });
+  await expect(pp.locator(".paper-f"), "종이 안 꼬리(만든 날 · 작업공간)가 인쇄에 남음").toBeVisible();
+  await page.emulateMedia({ media: "screen" });
+  await page.evaluate(() => dispatchEvent(new Event("afterprint")));
+  await expect(page.locator("#paper-print")).toHaveCount(0);
 });
 
 test("권한: 열람은 읽기만(저장·잠금·AI 단추 없음) · 맡지 않은 센터 학생은 열 수 없음 · 반려는 관리", async ({ page, browser }) => {

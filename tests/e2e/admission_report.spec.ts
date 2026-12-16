@@ -11,6 +11,7 @@ import { deflateSync } from "node:zlib";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { audit } from "./uiux_audit";
+import { noMarginBoxes } from "./print_engines";
 import { API, SIGN, WEB } from "./urls";
 import * as O0 from "../server/wadmission/report_original.js";
 import { DEFAULT_SCORING, gateByStage, scoreByStage } from "../../supabase/functions/api/lib/admission_score";
@@ -204,6 +205,7 @@ test("학부모용: 인쇄(확인 → 문서 제목 = 파일 이름) · PDF 내�
   await expect(page.locator(".dg-tabs")).toBeHidden();
   await shot(page, "08_인쇄모양_학부모용");
   // 쪽 꼬리는 쪽 여백 칸에(둘러보기 12-17 결정 4): 종이 안 꼬리는 인쇄에서 숨김 · 여백 칸 = '생활기록부 진단 · 이름' + n / 전체 쪽
+  await expect(page.locator("body"), "여백 칸을 그리는 브라우저(Chrome)에서 [인쇄]로 찍을 때만 종이 안 꼬리를 숨김").toHaveClass(/\bdg-mbox\b/);
   await expect(page.locator(".dg .dg-pf").first()).toBeHidden();
   expect(await page.evaluate(() => [...document.querySelectorAll("head style")].map((x) => x.textContent ?? "").find((t) => t.includes("@page dg{@bottom-left")) ?? "")).toContain("@bottom-left{content:\"생활기록부 진단 · 가상가\"");
   // 이름 줄 = 이름 한 줄 + 칩 한 줄: 긴 이름(영문 섞어 20자쯤)·긴 학교여도 높이(본문 높이)가 그대로 — 이름 길이가 쪽 수를 바꾸지 않음. 줄어드는 것은 이름뿐, 칩은 잘리지 않음
@@ -250,6 +252,20 @@ test("학부모용: 인쇄(확인 → 문서 제목 = 파일 이름) · PDF 내�
   }, buf.subarray(s, e).toString("base64"));
   expect(ink, "PDF 첫 쪽이 비어 있지 않음").toBeGreaterThan(0.03);
   await expect(page.getByRole("button", { name: "PDF로 저장" })).toBeEnabled();
+});
+
+test("쪽 여백 칸을 못 그리는 브라우저(Firefox·Safari 흉내): [인쇄]는 종이 안 꼬리 그대로 · 여백 칸 꾸밈 없음", async ({ page }) => {
+  await page.addInitScript(noMarginBoxes);
+  await open(page, "rp-vw@test.kr", rep(S.id1, "parent"));
+  await page.evaluate(() => { const w = window as unknown as J; w.__printed = []; window.print = () => { w.__printed.push(document.title); }; });
+  await page.getByRole("button", { name: "인쇄", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "인쇄" }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as J).__printed.length)).toBe(1);
+  await expect(page.locator("body")).not.toHaveClass(/\bdg-mbox\b/);
+  expect(await page.evaluate(() => [...document.querySelectorAll("head style")].some((x) => (x.textContent ?? "").includes("@page dg{@bottom-left"))), "여백 칸 꾸밈을 넣지 않음").toBe(false);
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator(".dg .dg-pf span").first(), "종이 안 꼬리(이름 · 쪽)가 인쇄에 남음").toBeVisible();
+  await page.emulateMedia({ media: "screen" });
 });
 
 test("관리: 조언 다시 만들기(확인 → 만드는 중 → 끝나면 새로 읽음, 가짜 작업 응답) · 좁은 화면", async ({ page }) => {
