@@ -1339,6 +1339,22 @@
    ]
   },
   {
+   "action": "admRecordListHide",
+   "area": "admission",
+   "does": "생기부 목록에서만 숨기기·다시 보이기(입력 이상, 센터 범위, 입시 칸 ver 대조, 감사 기록) — 0030 diag_hidden_at",
+   "from": [
+    "생기부 진단 archiveStudent/restoreStudent"
+   ]
+  },
+  {
+   "action": "admRecordListHidden",
+   "area": "admission",
+   "does": "생기부 설정의 숨긴 학생 표(입력 이상, 센터 범위)",
+   "from": [
+    "생기부 진단 listArchived"
+   ]
+  },
+  {
    "action": "admSettings",
    "area": "admission",
    "does": "설정 화면: 목표·구간 + 지시문마다 지금 버전(관리)",
@@ -3636,8 +3652,9 @@
   {
    "site": "생기부 진단",
    "feature": "기능:listArchived",
-   "to": "core 로그인·관리",
-   "status": "완료"
+   "to": "입시 › 생기부 설정 › 숨긴 학생",
+   "status": "완료",
+   "note": "admRecordListHidden + [다시 보이기](diaghidden.ts)"
   },
   {
    "site": "생기부 진단",
@@ -3953,8 +3970,8 @@
    "site": "생기부 진단",
    "feature": "버튼:이 학생 목록에서 숨기기",
    "to": "입시 › 생기부 진단",
-   "status": "완료",
-   "note": "합쳐짐: [입시 정보] › [입시 관리 끝내기](등록 줄 '끝냄' + 학생 링크 막음, 카드 중복 정리 3) (6-8)"
+   "status": "예정",
+   "note": "생기부 목록에서만 숨기기(admRecordListHide, 0030) — 단추는 학생 화면 생기부 탭 맨 아래, #193 뒤에 넣음(지금은 서버·설정 표만)"
   },
   {
    "site": "생기부 진단",
