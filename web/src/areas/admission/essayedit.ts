@@ -13,7 +13,7 @@ import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { qSetupGo } from "./sciset";
-import { label, openStudent, sch } from "./state";
+import { label, openStudent } from "./state";
 import { isManage, regOf, workCtl, workOffPage } from "./work";
 import { blank, count, cur, curSchool, dirty, E, type Item, items, limitOf, load, pickSchool, retry, save, saved, schools, SPLIT, splitParts, text, toSave } from "./essaystate";
 import { failView, loadingView } from "./loading";
@@ -27,6 +27,7 @@ import { layoutAnnots, mayMove, movedNote, pickQuote, segsOf } from "./annot_lay
 import { annotField, annotSync } from "./annot_field";
 import { UNASSIGNED } from "./fowords";
 import { admCrumb, admList } from "./crumb";
+import { stuHead } from "./stuhead";
 
 export const STATUS_CLS: Record<string, string> = { 작성전: "chip", 작성중: "chip info", 최종제출: "chip ok" };
 
@@ -59,9 +60,11 @@ export function essayMain(app: App, sid: string, tid: number): TemplateResult {
   if (!d || d.track_id !== tid) return loadingView(app, sid, "자소서", tid);
   const ed = can(app, "admission", "editor"), admin = can(app, "admission", "admin"), p = d.profile, open = d.track_status === "active" && d.student_status === "active";
   const it = cur(), st = statusOf(curSchool(), p.essay_status); // 최종 제출·반려는 학교마다(지금 보는 학교)
+  // 머리 = 학생 한 명 화면 꼴(항목 117 E9): 이름 + 사실 한 줄(글자) · 칩은 상태(입시 학년도 · 지원학교 · 제출 상태 · 잠금)에만 · [← ○○ 목록]
+  const sh = stuHead(app, sid, d.student.school_name);
   return html`${head({
     crumb: admCrumb(app), title: label(d.student),
-    chips: html`<span class="chip info">${d.school_year}학년도 입시</span>${d.student.school_name ? html`<span class="chip">${sch(d.student.school_name)}</span>` : nothing}
+    chips: html`${sh.facts}<span class="chip info">${d.school_year}학년도 입시</span>
       ${d.target === UNASSIGNED ? html`<span class="chip">지원학교 미정</span>` : schools().length > 1 ? nothing : schoolChips(schools())}
       ${statusChips(schools(), p.essay_status, STATUS_CLS)}${p.essay_teacher_lock ? html`<span class="chip warn">🔒 선생님 잠금</span>` : nothing}
       ${workCtl(app, sid, "essay", tid)}`,
@@ -69,7 +72,7 @@ export function essayMain(app: App, sid: string, tid: number): TemplateResult {
     // 저장 표시(공용): 저장한 뒤 다시 고치면 '저장됨'을 지운다(아래 안내 띠가 '저장하지 않은 고친 글'을 알림)
     save: ed ? saveState(E.st === "saved" && dirty() ? "" : E.st, { detail: E.stMsg, retry: E.st === "failed" ? () => void save(app) : undefined }) : nothing,
     primary: ed ? html`<button class="btn pri" ?disabled=${!!E.busy || !open || !dirty()} @click=${() => save(app)}>${E.busy === "save" ? "저장 중…" : "저장하기"}</button>` : undefined,
-    actions: html`<a class="btn" href=${admHref(app.ws, sid, "essay", String(tid), "view")}>보기·PDF</a>
+    actions: html`${sh.back}<a class="btn" href=${admHref(app.ws, sid, "essay", String(tid), "view")}>보기·PDF</a>
       ${ed ? html`<button class="btn" ?disabled=${!!E.busy || !open} @click=${() => lockToggle(app)}>${p.essay_teacher_lock ? "잠금 풀기" : "선생님 잠금"}</button>` : nothing}
       ${admin && st === "최종제출" ? html`<button class="btn" title="학생이 다시 고칠 수 있게" ?disabled=${!!E.busy} @click=${() => unlockFinal(app)}>${schools().length > 1 ? `${curSchool()?.name ?? ""} ` : ""}최종 제출 반려</button>` : nothing}`,
   })}<div class="content">

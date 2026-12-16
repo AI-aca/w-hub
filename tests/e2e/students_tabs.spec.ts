@@ -573,7 +573,7 @@ test("#193-1 처음 연 목록은 그 학생의 입시 세부 화면(자소서 �
 });
 
 // 항목 117 E9: 같은 학생은 한 틀 — 생기부 목록에서 연 학생 화면과 자소서 목록에서 연 자소서 편집 화면의 탭 줄이 같다(켜진 탭만 다름, 점수 근거는 탭이 아님)
-test("E9 같은 학생 한 틀: 생기부 목록·자소서 목록에서 열어도 같은 탭 줄 · 켜진 탭만 다름 (1440·390)", async ({ page, request }) => {
+test("E9 같은 학생 한 틀: 생기부 목록·자소서 목록에서 열어도 같은 탭 줄·머리(이름 + 사실 한 줄 · ← 처음 연 목록) · 켜진 탭만 다름 (1440·390)", async ({ page, request }) => {
   const tr = (await call(request, "admEssayList")).rows.find((r: J) => r.name === "탭가").track_id;
   await open(page, "owner@test.kr", `/#/${WS}/home`);
   for (const w of [1440, 390]) {
@@ -586,6 +586,13 @@ test("E9 같은 학생 한 틀: 생기부 목록·자소서 목록에서 열어�
       await expect.poll(() => labels(tabs(page))).toEqual(ALL);
       await expect(tabOf(page, on)).toHaveClass(/\bon\b/);
       await expect(tabs(page).filter({ hasText: "점수 근거" })).toHaveCount(0);
+      // 머리도 같은 꼴: 이름 + 사실 한 줄(글자, 학교 칩 없음) · [← ○○ 목록] = 처음 연 목록(학생 화면은 왼쪽 위, 자소서 화면은 왼쪽 칸이 없어 머리에)
+      await expect(page.locator(".head h1")).toHaveText("탭가");
+      await expect(page.getByTestId("stu-facts")).toHaveText(/가상중/);
+      await expect(page.locator(".head .chip", { hasText: /^가상중$/ })).toHaveCount(0);
+      const back = menu === "record" ? page.locator(".side .s1 a.btn") : page.locator(".head a.btn", { hasText: "←" });
+      await expect(back).toHaveText(`← ${menu === "record" ? "생기부" : "자소서"} 목록`);
+      await expect(back).toHaveAttribute("href", new RegExp(`#/${WS}/${menu}(\\?[^/]*)?$`));
       await shot(page, `E9_${menu === "record" ? "생기부" : "자소서"}목록에서_${w}`);
     }
   }

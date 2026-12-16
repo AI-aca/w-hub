@@ -26,7 +26,10 @@ export const stuSlot: {
   /** 학생 한 명 화면의 탭 줄(학생 영역 students/stutabs.ts 가 건다). 같은 학생의 입시 화면(자소서 편집·보기·예상질문)이 같은 줄을 쓴다(항목 117 E9).
    *  on = 켜진 탭 키. 그 학생을 아직 받지 않았거나 학생 권한으로 못 여는 학생이면 null */
   tabs: ((app: App, sid: string, on: string) => Tab[] | null) | null;
-} = { record: null, origin: null, list: null, changed: null, away: new Set(), tabs: null };
+  /** 학생 한 명 화면의 머리 조각(학생 영역 students/stutabs.ts 가 건다): facts = 사실 한 줄 "학년 | 학교 | 센터"(그 학생을 아직 받지 않았으면 null) ·
+   *  archived = 보관된 학생 · back = [← ○○ 목록](처음 연 목록). 같은 학생의 입시 화면 머리가 학생 화면 머리와 같은 꼴이 되게(항목 117 E9) */
+  head: ((app: App, sid: string) => { facts: string | null; archived: boolean; back: { href: string; label: string } }) | null;
+} = { record: null, origin: null, list: null, changed: null, away: new Set(), tabs: null, head: null };
 
 /** 화면에 보이는 학생 이름 링크를 차례대로(같은 학생은 한 번). 명단을 내주지 않은 화면(실전특강·모의고사·내신 표 등)에서 학생을 열 때 쓴다.
  *  이름 = data-name(이름 글자가 없는 링크 — 일일보고 '→'·성적표 '상세') · 링크 안 굵은 글(홈 할 일 줄 '<b>이름</b><span>입시 … 진단 전</span>' — 뒤 설명까지 이름으로 잡지 않게) · 링크 글자 */
