@@ -9,6 +9,8 @@
 #   CLICK_AUDIT_PART=이름: 나눠 돌리기 — 이 실행의 결과를 CLICK_AUDIT_OUT/parts/이름/ 에 두고, 끝나면 parts/ 아래 모든 결과를 합쳐
 #     CLICK_AUDIT_OUT/report.md 를 다시 만든다(사진은 CLICK_AUDIT_OUT/shots/ 로 모음). 한 번에 역할 하나씩 돌려 한 명령이 2시간을 넘지 않게 한다. 예:
 #     WHUB_TEST_SLOT=1 CLICK_AUDIT_SETS=normal CLICK_AUDIT_WS=A CLICK_AUDIT_ROLES=관리 CLICK_AUDIT_PART=normal-A-관리 npm run audit:click
+#     역할 하나가 2시간을 넘으면 메뉴로 더 나눈다(PART 이름만 다르게 — 합치면 한 표). 메뉴 열쇠: web/src/shared/core/menu.ts 의 key. 예:
+#     … CLICK_AUDIT_MENUS=home,students,mock,naesin CLICK_AUDIT_PART=normal-A-관리-1 · … CLICK_AUDIT_MENUS=daily,class,record,essay,interview,apply,admin CLICK_AUDIT_PART=normal-A-관리-2
 #   범위: 위 띠 메뉴 · 왼쪽 목록 · 화면 안 탭(8개까지) · 목록 첫 줄 · 첫 줄 단추(6개까지) · 옆 건 명단 한 줄. 지우기·보내기 같은 단추(DENY)와
 #   첫 줄 밖의 줄은 누르지 않는다 — 건너뛴 수는 보고서 '닿지 못한 것'에 적는다. 사이트의 모든 단추를 누르는 것은 아니다.
 # 자리(WHUB_TEST_SLOT, 1~7)를 꼭 준다. 없거나 0 이면 멈춘다(자리 0 = DB 5433 은 다른 일꾼·전체 시험이 쓰는 기본 자리).

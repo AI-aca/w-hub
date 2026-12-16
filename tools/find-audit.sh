@@ -5,7 +5,7 @@
 #   실행 뼈대는 누름 점검(tools/click-audit.sh)과 같다: 포트 확인 → DB 비우기 → 시험 서버 켜기 → 시험 하나만 → 표 → 서버 끄기.
 #   결과: test-results/find-audit/ (results.json · report.md · shots/ 닿지 못한 일의 가장 가까운 화면 사진). 끝 코드 = 흠이 있는 일 수(250 에서 멈춤, 기준선 없음).
 #   바꿀 수 있는 것: FIND_AUDIT_WIDTHS(1440,390) · FIND_AUDIT_DEPTH(4, 이 수까지 눌러 닿는 화면을 모음) · FIND_AUDIT_ONLY(일 id 몇 개) · FIND_AUDIT_OUT.
-#   FIND_AUDIT_HEAD(표에 적을 기준 커밋).
+#   FIND_AUDIT_HEAD(표에 적을 기준 커밋) · FIND_AUDIT_PREV(앞 회차 results.json — 주면 표에 나란히 적고, 모은 화면이 그 70% 아래인 묶음은 '재지 않음').
 # 자리(WHUB_TEST_SLOT, 1~7)를 꼭 준다. 없거나 0 이면 멈춘다(자리 0 = DB 5433 은 다른 일꾼·전체 시험이 쓰는 기본 자리).
 #   DB 는 그 자리의 자료 폴더에서 켠 것(WHUB_TEST_SLOT=n npm run setup:win)만 쓴다. 그 포트에 다른 DB 가 떠 있거나, 그 DB 에 다른 접속이 있으면 붙지 않고 멈춘다.
 #   그 DB 는 통째로 지우고 새로 만든다(db_reset). 끝난 뒤 시험 DB 안의 가상 자료는 지우지 않는다(다음 db_reset 이나 setup:win 이 지운다).
@@ -53,6 +53,6 @@ rc=0
 npx playwright test -c tests/e2e/playwright.config.ts find_audit.spec.ts --reporter=list --output "$FIND_AUDIT_OUT/pw" > "$FIND_AUDIT_OUT/playwright.log" 2>&1 || rc=$?
 grep -E "✓|✘|ok [0-9]|x [0-9]|passed|failed|Error" "$FIND_AUDIT_OUT/playwright.log" | tail -20 || true
 [ "$rc" = 0 ] || { echo "찾기 시험이 끝까지 돌지 못했습니다(기록: $FIND_AUDIT_OUT/playwright.log)." >&2; exit 254; }
-node tools/find-audit-report.mjs "$FIND_AUDIT_OUT/results.json" "$FIND_AUDIT_OUT/report.md" || rc=$?
+node tools/find-audit-report.mjs "$FIND_AUDIT_OUT/results.json${FIND_AUDIT_PREV:+,$FIND_AUDIT_PREV}" "$FIND_AUDIT_OUT/report.md" ${FIND_AUDIT_PREV:+"앞 회차"} || rc=$?
 echo "== 결과: $FIND_AUDIT_OUT/report.md (흠 $rc)"
 exit "$rc"
