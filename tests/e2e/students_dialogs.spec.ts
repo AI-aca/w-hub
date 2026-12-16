@@ -21,8 +21,13 @@ const AY = Y + 2; // 입시 학년도(가상)
 const OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/students_dialogs`;
 // 창이 열리는 움직임이 끝난 뒤 찍음(반쯤 비친 사진이 되지 않게)
 const shot = async (page: Page, name: string) => {
+  // 열림 효과가 끝난 뒤 찍는다(끝없이 도는 효과 — 불러오는 중 표시 등 — 는 2초까지만 기다리고 이름을 남김)
   mkdirSync(OUT, { recursive: true }); await page.mouse.move(1, 1);
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
+  const left = await page.evaluate(() => Promise.race([
+    Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))).then(() => ""),
+    new Promise<string>((ok) => setTimeout(() => ok(document.getAnimations().map((a) => `${(a as CSSAnimation).animationName ?? "transition"}@${(a.effect as KeyframeEffect)?.target?.nodeName}.${(a.effect as KeyframeEffect)?.target?.className}`).join(" ")), 2_000)),
+  ]));
+  if (left) console.log(`[사진 ${name}] 2초 넘게 도는 효과: ${left}`);
   await page.screenshot({ path: `${OUT}/${name}.png` });
 };
 const WIDTHS = [[1440, 900], [390, 844]] as const;
