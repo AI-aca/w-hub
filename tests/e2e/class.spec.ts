@@ -484,7 +484,7 @@ test("평가 대시보드 학생 상세 옆 창: 넘기기·기록·주소·새�
   await expect(sheet, "닫은 뒤 다시 열리지 않음").toHaveCount(0);
   // 명단에 없는 학생 id → 창 없이 학생을 빼고 알림
   await page.goto(`${base}${cls}/00000000-0000-0000-0000-000000000000`);
-  await expect(page.locator("#toasts")).toContainText("이 반 명단에 없는 학생입니다");
+  await expect(page.locator("#toasts")).toContainText("이 반 평가 명단에 없는 학생입니다(성적이 아직 없으면 보이지 않습니다)");
   await expect(page).toHaveURL(`${base}${cls}`);
   await expect(sheet).toHaveCount(0);
   // 열린 채 반이 바뀌면(주소) 옆 창은 닫힘

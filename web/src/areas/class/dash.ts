@@ -64,7 +64,7 @@ export function dashMain(app: App, cPart?: string, sPart?: string): TemplateResu
   // 그린 뒤에(그리는 중에 주소·창을 바꾸지 않게): 반 칸이 바른 모양이 아니면 바꿔 적고, 자료를 받았는데 명단에 없는 학생이면 학생을 빼고 알림. 그다음 옆 창을 맞춤
   queueMicrotask(() => {
     if (cPart !== undefined && cPart !== String(k.id)) replaceHash(sPart && (!d || found) ? `${base}/${encodeURIComponent(sPart)}` : base);
-    else if (d && !D.err && sPart && !found) { replaceHash(base); toast("이 반 명단에 없는 학생입니다.", "bad"); }
+    else if (d && !D.err && sPart && !found) { replaceHash(base); toast("이 반 평가 명단에 없는 학생입니다(성적이 아직 없으면 보이지 않습니다).", "bad"); }
     sheetSync();
   });
   return html`${head({ cond: classCond(app, { summary: k.name, body: classPicker(k.id, false, (c) => to(c)) }), title: "평가 대시보드", save: saveView(app, "dash"),
@@ -102,8 +102,9 @@ function sheetSync(): void {
       row?.scrollIntoView({ block: "nearest" });
       return row;
     },
-    // 사람이 닫음(주소에 아직 학생이 있음): 눌러 연 창은 연 기록 칸을 되돌리고, 주소로 연 창은 학생만 뺀다. 주소가 바뀌어 닫힌 것이면 그대로
-    onClose: () => { SH.h = null; if (urlStu()) { if (SH.byClick) history.back(); else replaceHash(c.base); } }, // byClick 은 returnTo(닫은 뒤 부름)가 보므로 여기서 지우지 않음 — 열 때마다 새로 정함
+    // 사람이 닫음(주소가 아직 이 창의 학기·반·학생): 눌러 연 창은 연 기록 칸을 되돌리고, 주소로 연 창은 학생만 뺀다.
+    //   주소가 바뀌어 닫힌 것(다른 반·학기의 학생 주소로 옮김 — 즐겨찾기·붙여넣기·뒤로 가기)이면 그 이동을 건드리지 않는다
+    onClose: () => { SH.h = null; if (at(location.hash) && urlStu() === SH.last) { if (SH.byClick) history.back(); else replaceHash(c.base); } }, // byClick 은 returnTo(닫은 뒤 부름)가 보므로 여기서 지우지 않음 — 열 때마다 새로 정함
   });
 }
 

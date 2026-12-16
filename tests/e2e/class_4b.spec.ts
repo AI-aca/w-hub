@@ -246,6 +246,30 @@ test("평가 대시보드: 커트라인 표 없음·설정 바로가기 · 지�
   await expect(page).toHaveURL(new RegExp(`class/${S.stu["가상가일"]}$`));
 });
 
+// #203 확인 검수: 옆 창이 열린 채 다른 반 학생 주소로 옮기면(즐겨찾기·주소 붙여넣기·뒤로 가기) 닫히는 창이 그 이동을 무르지 않음 — 눌러 연 창·주소로 연 창 둘 다
+test("평가 대시보드 옆 창이 열린 채 다른 반 학생 주소로: 주소는 그대로 그 반 학생 · 그 반 창이 열림(눌러 연 창 · 주소로 연 창)", async ({ page }) => {
+  const sheet = page.locator("dialog.ev-sheet"), sub = sheet.locator(".dh .note");
+  const toB = `#/weiz/class/${S.term}/dash/${S.B}/${S.stu["가상나일"]}`;
+  const atB = new RegExp(`/dash/${S.B}/${S.stu["가상나일"]}$`);
+  // 눌러 연 창
+  await owner(page, `dash/${S.A}`);
+  await page.locator("table.ev tbody tr").filter({ hasText: "가상가이" }).click();
+  await expect(sub).toContainText("가상가이");
+  await page.evaluate((h) => { location.hash = h; }, toB);
+  await expect(sub).toContainText("가상나일");
+  await page.waitForTimeout(500); // 되돌리는 이동(뒤로)이 있었다면 여기서 났을 것
+  await expect(page, "눌러 연 창이 닫혀도 옮긴 주소 그대로").toHaveURL(atB);
+  await expect(sub).toContainText("가상나일");
+  // 주소로 연 창
+  await page.goto(`/#/weiz/class/${S.term}/dash/${S.A}/${S.stu["가상가이"]}`);
+  await expect(sub).toContainText("가상가이");
+  await page.evaluate((h) => { location.hash = h; }, toB);
+  await expect(sub).toContainText("가상나일");
+  await page.waitForTimeout(500);
+  await expect(page, "주소로 연 창이 닫혀도 옮긴 주소 그대로(앞 반 목록 주소로 덮지 않음)").toHaveURL(atB);
+  await expect(sub).toContainText("가상나일");
+});
+
 test("학생 리포트: 반·차수는 조건 줄 · 학생은 목록 → 보기 창(작업공간 이름·출력물 틀) · 고치러 가기 = 총평 옆 창 · 총평 칸 저장(from)·충돌 창", async ({ page, request }) => {
   const got = spy(page);
   await owner(page, `report/${S.A}/1`);
