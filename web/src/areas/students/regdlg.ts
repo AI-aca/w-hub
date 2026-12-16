@@ -27,6 +27,7 @@ function openRegDialog(app: App, r: StudentRegOpt): void {
     const enter = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
       if (tab !== "one" || e.key !== "Enter" || e.isComposing || e.shiftKey || !(t instanceof HTMLInputElement) || t.type === "checkbox" || t.type === "radio") return;
+      if (t.getAttribute("list")) return; // 목록이 달린 칸(지원학교)의 Enter 는 목록에서 고르기만(#207 검수 A)
       e.preventDefault(); f.submit();
     };
     return html`<div class="db" @keydown=${enter}>
