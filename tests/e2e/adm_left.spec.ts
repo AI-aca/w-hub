@@ -142,3 +142,42 @@ test("167 작업공간 B 지원·합격 [연락처·담당] 표: 학급·학생�
   await expect(c.nth(5)).toHaveText("010-0000-7777");
   await shot(page, "167_B_연락처담당_표");
 });
+
+test("71 학생 화면 [생기부] 탭 머리 보조 단추: [생기부 목록에서 숨기기](확인 창) → 목록에서 빠짐 → [생기부 목록에 다시 보이기] → 목록에 돌아옴 · 열람 계정은 단추 없음", async ({ page }) => {
+  test.setTimeout(120_000);
+  await open(page, "owner@test.kr", "/#/weiz/record");
+  await row(page, "가상남갑").locator("td").first().click(); // 줄을 누르면 학생 화면 [생기부] 탭
+  const hideB = page.getByRole("button", { name: "생기부 목록에서 숨기기" });
+  await expect(hideB).toBeVisible({ timeout: 15_000 });
+  await expect(hideB, "보조 단추(주 단추 아님)").not.toHaveClass(/pri/);
+  await expect(page.locator(".btn.pri"), "주 단추는 화면에 하나").toHaveCount(1);
+  await shot(page, "71_학생화면_숨기기단추");
+  await hideB.click();
+  const d = page.getByRole("dialog", { name: "생기부 목록에서 숨기기" });
+  await expect(d).toContainText("자소서·면접·지원·합격과 학생 링크, 진단 기록은 그대로입니다");
+  await d.getByRole("button", { name: "숨기기" }).click();
+  await expect(page.locator("#toasts")).toContainText("생기부 목록에서 숨겼습니다.");
+  const showB = page.getByRole("button", { name: "생기부 목록에 다시 보이기" });
+  await expect(showB).toBeVisible();
+  const back = page.url();
+  await page.goto("/#/weiz/record");
+  await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
+  await expect(row(page, "가상남참고")).toHaveCount(1);
+  await expect(row(page, "가상남갑"), "생기부 목록에서 빠짐(새로 고침 없이)").toHaveCount(0);
+  await page.goto(back);
+  await showB.click();
+  await expect(page.locator("#toasts")).toContainText("생기부 목록에 다시 보이게 했습니다.");
+  await expect(hideB).toBeVisible();
+  await page.goto("/#/weiz/record");
+  await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
+  await expect(row(page, "가상남갑"), "다시 보임").toHaveCount(1);
+});
+
+test("71 열람 계정: 학생 화면 [생기부] 탭에 숨기기 단추 없음(서버도 403 — 서버 시험 admission_left_test ①)", async ({ page }) => {
+  await open(page, "al-vw@test.kr", "/#/weiz/record");
+  await row(page, "가상남갑").locator("td").first().click();
+  await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
+  await expect(page.getByRole("heading", { level: 1 }), "학생 화면이 열림").toContainText("가상남갑", { timeout: 15_000 });
+  await shot(page, "71_열람_학생화면");
+  await expect(page.getByRole("button", { name: /생기부 목록에서 숨기기|생기부 목록에 다시 보이기/ }), "열람은 단추 없음").toHaveCount(0);
+});

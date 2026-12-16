@@ -36,7 +36,7 @@ export interface Row {
 /** 입시 관리 자료 개수(끌 때 확인 글 — 서버 lib/admission_work.ts workCounts) */
 export interface WorkCounts { essays: number; interviews: number; answers: number; targets: number; results: number; link: boolean }
 /** 학생 한 명의 입시 등록 줄. 작업공간 A 는 입시 관리 표시·입시 칸 번호(ver)도 온다 */
-export interface Reg { id: number; school_year: number; status: "active" | "done"; work_manage?: boolean; ver?: number }
+export interface Reg { id: number; school_year: number; status: "active" | "done"; work_manage?: boolean; ver?: number; diag_hidden?: boolean }
 export interface ListResp { rows: Row[]; years: { school_year: number; active: number; all: number }[]; target: number; ai: boolean; schools: string[] }
 export interface FileRow { id: number; stage: Stage; file_name: string; file_size: number; uploaded_at: string; has_file: boolean; has_text: boolean; parsed_at: string | null; by_name: string; diagnosed: number }
 export interface DiagRow { id: number; stage: Stage; total: number | null; gate: Gate; created_at: string; engine: string; record_file_id: number | null; has_advice: boolean; by_name: string }

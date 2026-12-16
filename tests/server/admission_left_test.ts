@@ -100,6 +100,8 @@ Deno.test({ name: "① 숨기기 권한·검사: 열람 403 · 맡지 않은 센
   ok((await sql`select diag_hidden_at from admission.profiles where track_id = ${K["갑"]}`)[0].diag_hidden_at instanceof Date, "숨긴 때가 남음");
   eq(ok200(await hide(T.ed, "갑", true, v0 + 1)).unchanged, true, "이미 숨김 → 바꾸지 않음");
   eq(await ver("갑"), v0 + 1, "번호도 그대로");
+  const reg = (ok200(await W(T.vw, "admStudent", { student_id: S["갑"] })).regs as J[])[0];
+  eq([reg.diag_hidden, reg.ver], [true, v0 + 1], "학생 화면(admStudent)도 숨김·번호를 알려 줌 — [생기부] 탭 머리 단추가 씀");
   const [lg] = await sql`select email, detail from core.audit_log where action = '생기부 목록에서 숨기기' order by id desc limit 1`;
   eq([lg.email, lg.detail.track_id], ["heso@test.kr", K["갑"]], "기록: 누가·어느 등록 줄");
 }});
