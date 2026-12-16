@@ -48,6 +48,8 @@ export function qChanged(key: string, q: Record<string, string>): boolean {
   seenQ[key] = s;
   return true;
 }
+/** 읽은 조건을 잊는다 — 같은 조건 주소로 다른 목록에 들어올 때도 다시 읽게(입시 목록: 자소서 f=rw → 면접 f=rw) */
+export function forgetQ(key: string): void { delete seenQ[key]; }
 /** 지금 상태를 주소 조건으로 적고(keepQ) 읽은 것으로 기억 */
 export function markQ(key: string, q: Record<string, string | number>): void { seenQ[key] = qStr(q); keepQ(q); }
 /** 지금 주소의 조건만 바꿔 적는다(화면을 다시 그리지 않고, 뒤로 가기 기록도 늘리지 않음) */
