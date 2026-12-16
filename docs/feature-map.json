@@ -7253,8 +7253,8 @@
    "site": "일일보고서(운영실 시트)",
    "feature": "칸:유형 안내 글(정규·특강·별도가 무엇인지)",
    "to": "작업공간 B › 일일보고서 › 일일보고서 설정",
-   "status": "예정",
-   "note": "대조표 docs/인수인계/65_일일보고서_원본대조표.md 2-5. 사람 이름이 들어가 코드가 아닌 daily.settings.type_help 에 둠. 서버 D-2: dailySettingsGet·dailySettingsSave"
+   "status": "완료",
+   "note": "대조표 docs/인수인계/65_일일보고서_원본대조표.md 2-5. 사람 이름이 들어가 코드가 아닌 daily.settings.type_help 에 둠. 서버 D-2: dailySettingsGet·dailySettingsSave. 화면: web/src/areas/daily/settings.ts helpCard(유형 안내 글 칸, 1000자) · web/src/areas/daily/view.ts(일별 보고 그날 줄 표 위에 여러 줄 그대로, 비우면 사라짐). 시험 tests/e2e/daily_setup.spec.ts 207 · 339"
   },
   {
    "site": "일일보고서(운영실 시트)",
