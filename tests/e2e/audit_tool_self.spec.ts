@@ -36,7 +36,8 @@ function track(page: Page) {
   });
   const end = (r: { url: () => string }) => { if (r.url() === API_URL) { t.inflight--; t.last = Date.now(); } };
   page.on("requestfinished", end); page.on("requestfailed", end);
-  const quiet = async (max: number) => { const s = Date.now(); while (Date.now() - s < max && !(t.inflight <= 0 && Date.now() - t.last >= 400)) await page.waitForTimeout(100); };
+  // 누름 점검 settle 과 같이: 누른 뒤 요청이 나갈 틈(150ms)을 먼저 준다
+  const quiet = async (max: number) => { await page.waitForTimeout(150); const s = Date.now(); while (Date.now() - s < max && !(t.inflight <= 0 && Date.now() - t.last >= 400)) await page.waitForTimeout(100); };
   return { t, quiet };
 }
 

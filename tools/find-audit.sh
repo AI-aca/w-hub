@@ -35,11 +35,15 @@ echo "== 자리 $WHUB_TEST_SLOT 의 시험 DB 를 지우고 새로 채웁니다 
 export FIND_AUDIT_DB_OK="$PGPORT"
 SERVE_PID=""
 cleanup() {
-  [ -z "$SERVE_PID" ] && return
-  if [ -n "$WIN" ]; then MSYS_NO_PATHCONV=1 taskkill /F /T /PID "$(cat "/proc/$SERVE_PID/winpid" 2>/dev/null || echo 0)" >/dev/null 2>&1 || true
-  else kill "$SERVE_PID" 2>/dev/null || true; fi
+  if [ -n "$SERVE_PID" ]; then
+    if [ -n "$WIN" ]; then MSYS_NO_PATHCONV=1 taskkill /F /T /PID "$(cat "/proc/$SERVE_PID/winpid" 2>/dev/null || echo 0)" >/dev/null 2>&1 || true
+    else kill "$SERVE_PID" 2>/dev/null || true; fi
+  fi
+  # 끊긴 실행이 남긴 화면 서버·브라우저(이 자리 포트만 — tests/local/slot.sh slot_kill_left)
+  slot_kill_left
 }
 trap cleanup EXIT
+trap 'exit 130' INT TERM
 bash tests/local/db_reset.sh
 mkdir -p "$FIND_AUDIT_OUT"
 rm -f "$FIND_AUDIT_OUT/results.json" # 앞 번 결과로 표를 만들지 않게(시험이 중간에 멈추면 표가 없어야 함)

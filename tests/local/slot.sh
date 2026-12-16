@@ -47,3 +47,16 @@ slot_busy() {
     return 1
   }
 }
+
+# slot_kill_left → 이 묶음의 화면·시험 서버 포트(E2E_WEB_PORT · E2E_API_PORT · E2E_SIGN_PORT · E2E_JWKS_PORT)를 듣고 있는 것과
+#   이 묶음의 화면 포트에 붙어 있는 브라우저를 끈다(점검 도구가 시간 한도 등으로 끊겨 화면 서버·브라우저가 남는 것을 정리 — 1번째 묶음 958e511 에서 남음).
+#   다른 묶음의 포트·DB 는 건드리지 않는다. Windows(Git Bash) 전용 — 그 밖에서는 아무것도 하지 않는다.
+slot_kill_left() {
+  case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) ;; *) return 0 ;; esac
+  local pids p
+  pids="$(MSYS_NO_PATHCONV=1 netstat -ano 2>/dev/null | awk -v ports=" $E2E_WEB_PORT $E2E_API_PORT $E2E_SIGN_PORT $E2E_JWKS_PORT " -v web="$E2E_WEB_PORT" '
+    $1 == "TCP" { n = split($2, a, ":"); lp = a[n]; m = split($3, b, ":"); rp = b[m]
+      if ($4 == "LISTENING" && index(ports, " " lp " ")) print $5
+      else if ($4 == "ESTABLISHED" && rp == web) print $5 }' | tr -d '\r' | sort -u | grep -v '^0$')" || true
+  for p in $pids; do MSYS_NO_PATHCONV=1 taskkill /F /T /PID "$p" >/dev/null 2>&1 || true; done
+}

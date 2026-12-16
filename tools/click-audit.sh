@@ -5,7 +5,7 @@
 #   결과: test-results/click-audit/ (results.json · report.md · shots/ · 앞 실행은 results.prev.json — 보고서가 역할·자료마다 누른 곳 수를 맞댐). 끝 코드: 3 목록에 없는 서버 동작 · 4 닿지 못함(있어야 할 메뉴·왼쪽 줄이 다시 열어도 안 보임, 사진 shots/miss_*). 바꿀 수 있는 것: CLICK_AUDIT_SETS(empty,normal,many) · CLICK_AUDIT_DEEP(normal) ·
 #   CLICK_AUDIT_SERVER(many) · CLICK_AUDIT_ROLES(관리,입력,열람,원장 중 일부) · CLICK_AUDIT_WS(A 또는 B — 작업공간 하나만) · CLICK_AUDIT_OUT(결과 폴더) ·
 #   CLICK_AUDIT_MENUS(위 띠 메뉴 열쇠 일부만, 예: scores,daily) · CLICK_AUDIT_MAX_MENUS(앞에서 n개 메뉴만) ·
-#   CLICK_AUDIT_ONLY_RACE=1(빠른 두 번 '늦은 응답이 덮음' 시험만 — 늦춤·실패·새로 고침·저장 두 번은 건너뜀).
+#   CLICK_AUDIT_ONLY_RACE=1(빠른 두 번 '늦은 응답이 덮음' 시험만 — 늦춤·실패·새로 고침·저장 두 번은 건너뜀) · CLICK_AUDIT_LIMIT_MIN(시험 시간 한도, 기본 110분).
 #   CLICK_AUDIT_PART=이름: 나눠 돌리기 — 이 실행의 결과를 CLICK_AUDIT_OUT/parts/이름/ 에 두고, 끝나면 parts/ 아래 모든 결과를 합쳐
 #     CLICK_AUDIT_OUT/report.md 를 다시 만든다(사진은 CLICK_AUDIT_OUT/shots/ 로 모음). 한 번에 역할 하나씩 돌려 한 명령이 2시간을 넘지 않게 한다. 예:
 #     WHUB_TEST_SLOT=1 CLICK_AUDIT_SETS=normal CLICK_AUDIT_WS=A CLICK_AUDIT_ROLES=관리 CLICK_AUDIT_PART=normal-A-관리 npm run audit:click
@@ -63,10 +63,13 @@ cleanup() {
     if [ -n "$WIN" ]; then MSYS_NO_PATHCONV=1 taskkill /F /T /PID "$(cat "/proc/$SERVE_PID/winpid" 2>/dev/null || echo 0)" >/dev/null 2>&1 || true
     else kill "$SERVE_PID" 2>/dev/null || true; fi
   fi
+  # 끊긴 실행이 남긴 화면 서버·브라우저(이 자리 포트만 — tests/local/slot.sh slot_kill_left)
+  slot_kill_left
   node tests/local/sql.mjs -c "alter system reset log_min_duration_statement" >/dev/null 2>&1 || true
   node tests/local/sql.mjs -c "select pg_reload_conf()" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
+trap 'exit 130' INT TERM
 node tests/local/sql.mjs -c "alter system set log_min_duration_statement = 200"
 node tests/local/sql.mjs -c "select pg_reload_conf()"
 bash tests/local/db_reset.sh
@@ -80,7 +83,9 @@ rc=0
 # 앞 실행 결과는 results.prev.json 으로 남긴다 — 보고서가 역할·자료마다 누른 곳 수를 맞대어 20% 넘게 줄면 머리 줄에 알린다
 [ -f "$CLICK_AUDIT_OUT/results.json" ] && mv -f "$CLICK_AUDIT_OUT/results.json" "$CLICK_AUDIT_OUT/results.prev.json"
 # 화면 콘솔 글이 많아 기록 파일로 보내고 끝만 보여 준다. 시험 도구의 산출 폴더는 따로(기본 test-results 를 통째로 비우면 이 결과·기록도 지워진다)
-npx playwright test -c tests/e2e/playwright.config.ts click_audit.spec.ts --reporter=list --output "$CLICK_AUDIT_OUT/pw" > "$CLICK_AUDIT_OUT/playwright.log" 2>&1 || rc=$?
+# 시간 한도: 시험 하나가 CLICK_AUDIT_LIMIT_MIN 분(기본 110)을 넘으면 Playwright 가 스스로 멈추고 화면 서버·브라우저를 닫는다(바깥에서 2시간에 죽이면 남는다).
+#   멈춰도 results.json 은 그때까지 적힌 것이 남는다 — 메뉴로 나눠(CLICK_AUDIT_MENUS) 한 실행이 한도 안에 끝나게 한다.
+npx playwright test -c tests/e2e/playwright.config.ts click_audit.spec.ts --reporter=list --global-timeout "$(( ${CLICK_AUDIT_LIMIT_MIN:-110} * 60000 ))" --output "$CLICK_AUDIT_OUT/pw" > "$CLICK_AUDIT_OUT/playwright.log" 2>&1 || rc=$?
 grep -E "✓|✘|ok [0-9]|x [0-9]|passed|failed|Error" "$CLICK_AUDIT_OUT/playwright.log" | tail -20 || true
 node tools/click-audit-report.mjs "$CLICK_AUDIT_OUT/results.json" "$CLICK_AUDIT_OUT/report.md" || rc=$?
 if [ -n "${CLICK_AUDIT_PART:-}" ]; then
