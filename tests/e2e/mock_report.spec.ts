@@ -491,6 +491,7 @@ test("고른 학생 인쇄: 체크한 학생만 · 학생마다 새 쪽(성적�
   await page.evaluate(() => { window.print = () => {}; });
   await page.getByRole("button", { name: "고른 학생 인쇄 (3명)" }).click();
   await expect(page.locator("#paper-print .mrp")).toHaveCount(6);
+  await expect(page, "인쇄 창 PDF 파일 이름 = 시험·학생 수(둘러보기 12-17)").toHaveTitle(/ 결과표 3명$/);
   // 흑백: 인쇄 종이 그래프를 흑백으로 찍어 밝기·무늬로 갈래가 갈리는지 눈으로(사진)
   if (shots) {
     await page.locator("#paper-print").evaluate((e) => { e.style.cssText = "position:absolute;left:0;top:0;z-index:9999;filter:grayscale(1);background:#fff"; });

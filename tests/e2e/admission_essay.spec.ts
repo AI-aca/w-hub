@@ -185,8 +185,13 @@ test("편집창(입력): 문항·세부 문항·글자 수 · 저장(확인 창)
   const res = page.getByLabel("AI 도움받기 결과");
   await expect(res.locator("h4")).toHaveText("가상 AI 결과");
   await expect(res.locator("li b")).toHaveText("가상 굵은 조언");
-  await page.locator(".ps-side").getByRole("button", { name: "AI 도움받기" }).click();
-  await expect(page.locator(".toast").last()).toContainText("AI 지시문이 아직 없습니다(자소서 AI 도움받기)");
+  // 지시문이 없으면 단추를 잠그고 까닭 한 줄(공용 ailock.ts — 서버가 응답 ready 에 시작할 때와 같은 판정을 실음). 입력 권한은 설정 링크 없음(설정은 관리 화면)
+  await expect(page.locator(".ps-side").getByRole("button", { name: "AI 도움받기" })).toBeDisabled();
+  const why = page.locator(".ps-side [data-ai-block=prompt_missing]");
+  await expect(why).toContainText("AI 지시문이 아직 없습니다(자소서 AI 도움받기)");
+  await expect(why.getByRole("link")).toHaveCount(0);
+  // 서버도 그대로 멈춤(잠금을 건너뛰고 보내도 AI 를 부르지 않음)
+  await expect(call(page.request, "admEssayAi", { track_id: S.tA, kind: "help", school: SCH, label: Q1, text: ED, req: "lock-check" }, S.owner)).rejects.toThrow("AI 지시문이 아직 없습니다(자소서 AI 도움받기)");
   expect((await db`select count(*)::int as n from core.jobs where kind like 'essay_%'`)[0].n, "작업을 만들지 않음").toBe(0);
   await clean(page, "편집창");
   await shot(page, "02_편집창_AI");
@@ -229,6 +234,18 @@ test("뷰어·인쇄: 지원학교 문항마다 저장된 글(세부 문항은 �
   await clean(page, "뷰어");
   await sizes(page, "뷰어");
   await shot(page, "04_뷰어");
+  // [인쇄·PDF로 저장] = 공용 종이 틀(둘러보기 12-17 결정 3): 머리 제목 '자기소개서' · 누구 것인지 한 줄 · 글 그대로 · 학교 고르기 단추는 종이에 없음 · 인쇄 창 파일 이름 = [자소서] 이름(학교)
+  await page.evaluate(() => { const w = window as unknown as { __pt: string[] }; w.__pt = []; window.print = () => { w.__pt.push(document.title); }; });
+  await page.locator(".head").getByRole("button", { name: "인쇄·PDF로 저장" }).click();
+  const pp = page.locator("#paper-print .paper");
+  await expect(pp).toHaveCount(1);
+  await expect(pp.locator(".paper-title")).toHaveText("자기소개서");
+  await expect(pp.locator(".paper-info")).toHaveText(`가상자갑 · 지원학교 ${SCH} · ${await page.locator(".ev-meta").first().evaluate((e) => /(\d{4})학년도/.exec(e.textContent ?? "")?.[1])}학년도 입시`);
+  await expect(pp.locator(".ev-q").nth(0)).toContainText(ED);
+  await expect(pp.locator(".noprint, button")).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __pt: string[] }).__pt)).toEqual([`[자소서] 가상자갑(${SCH})`]);
+  await page.evaluate(() => dispatchEvent(new Event("afterprint")));
+  await expect(page.locator("#paper-print")).toHaveCount(0);
   await page.emulateMedia({ media: "print" });
   await expect(page.locator(".top")).toBeHidden();
   await expect(page.locator(".head")).toBeHidden();

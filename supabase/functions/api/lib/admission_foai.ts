@@ -69,7 +69,7 @@ export async function foScore(ws: string, t: { student_id: string; record_file_i
     if (done) return { done };
     const [r] = await tx`select parsed_text from admission.record_files where id = ${t.record_file_id}`;
     const text = String(r?.parsed_text ?? "");
-    if (text.trim().length < FO_MIN_TEXT) fail("글자로 바꾼 생기부가 없거나 너무 짧습니다. 생기부 PDF를 다시 업로드해 주세요.");
+    if (text.trim().length < FO_MIN_TEXT) fail("글자로 바꾼 생기부가 없거나 너무 짧습니다. 생기부 PDF를 다시 올려 주세요.");
     const key = await aiKey(tx), p = await promptsOf(tx, ws, [...FO_KEYS, "fo_report"]);
     if (!key) fail("AI 키가 없습니다.");
     const miss = missingPrompts(p, FO_KEYS);

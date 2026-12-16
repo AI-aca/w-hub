@@ -6,6 +6,7 @@
 // 기관 이름·작업공간 이름은 코드에 적지 않는다 — 부르는 쪽이 서버가 준 이름(wsName)을 넘긴다(공개 저장소 규칙). 로고는 서버(brandGet)가 준 것.
 import { html, nothing, render, type TemplateResult } from "lit-html";
 import { brandSettled, paperLogo } from "../core/brand";
+import { safeName } from "../core/pdf";
 export * from "./chart";
 
 export interface PaperMeta {
@@ -31,12 +32,15 @@ export function paperHead(m: PaperMeta): TemplateResult {
   return html`<header class="paper-h">${docLogo(m.ws, "paper-logo", m.center)}<span class="paper-org">${m.org}</span>
     <div class="paper-tt"><h2 class="paper-title">${m.title}</h2>${m.info ? html`<div class="paper-info">${m.info}</div>` : nothing}</div></header>`;
 }
+/** 꼬리. pages = 0 이면 쪽 번호 칸을 비운다(흐르는 종이 — 인쇄에서 쪽마다 번호를 따로 찍음, flowPages) */
 export function paperFoot(m: PaperMeta, page: number, pages: number): TemplateResult {
-  return html`<footer class="paper-f"><span>만든 날 ${madeText(m.made)}</span><span class="paper-pg">${page} / ${pages}</span><span>${m.wsLabel ?? m.org}</span></footer>`;
+  return html`<footer class="paper-f"><span>만든 날 ${madeText(m.made)}</span><span class="paper-pg">${pages ? `${page} / ${pages}` : ""}</span><span>${m.wsLabel ?? m.org}</span></footer>`;
 }
-/** 종이 한 장. cls = 그 출력물 class(예: rp-page), land = A4 가로 */
+/** 종이 한 장. cls = 그 출력물 class(예: rp-page), land = A4 가로. cls 에 flow(이어지는 종이)가 있으면 꼬리의 쪽 번호는 비운다 —
+ *  한 장이 인쇄에서 몇 쪽이 될지 화면에서는 모르므로('1 / 1' 이 마지막 쪽에만 찍히던 틀린 글, 둘러보기 12-17 결정 1) 인쇄 때 쪽마다 찍는다(flowPages) */
 export function paperSheet(m: PaperMeta, body: TemplateResult, o: { page: number; pages: number; cls?: string; land?: boolean }): TemplateResult {
-  return html`<section class=${["paper", o.land ? "land" : "", o.cls ?? ""].filter(Boolean).join(" ")}>${paperHead(m)}<div class="paper-b">${body}</div>${paperFoot(m, o.page, o.pages)}</section>`;
+  const flow = (o.cls ?? "").split(" ").includes("flow");
+  return html`<section class=${["paper", o.land ? "land" : "", o.cls ?? ""].filter(Boolean).join(" ")}>${paperHead(m)}<div class="paper-b">${body}</div>${paperFoot(m, o.page, flow ? 0 : o.pages)}</section>`;
 }
 
 const frame = () => new Promise<void>((res) => requestAnimationFrame(() => res()));
@@ -48,10 +52,37 @@ export function markOver(root: HTMLElement): number {
   for (const p of root.querySelectorAll<HTMLElement>(".paper")) { const over = cut(p) || cut(p.querySelector(":scope > .paper-b")); p.classList.toggle("over", over); if (over) n++; }
   return n;
 }
+/** 흐르는 종이(.paper.flow)의 인쇄 쪽 꾸밈: 종이마다 이름 붙은 쪽(@page)을 만들어 여백 칸에 찍는다 — 둘째 쪽부터 위에 짧은 머리(출력물 이름 · 사실 줄),
+ *  모든 쪽 아래에 만든 날 · n / 전체 쪽 · 작업공간(꼬리 글 그대로). 표 머리 줄은 쪽마다 되풀이(paper.css thead). 공용 틀 한곳(화면마다 따로 만들지 않음).
+ *  돌려준 style 은 인쇄가 끝나면 지운다 */
+export function flowPages(root: HTMLElement): HTMLStyleElement | null {
+  const flows = [...root.querySelectorAll<HTMLElement>(".paper.flow")];
+  if (!flows.length) return null;
+  const q = (v: string) => JSON.stringify(v.replace(/\s+/g, " ").trim()); // CSS 글자(따옴표·역빗금 처리는 JSON 과 같음)
+  const txt = (e: Element | null | undefined) => e?.textContent ?? "";
+  const box = "font-size:var(--p-fs-1);color:var(--p-mute);font-family:inherit";
+  const rules = flows.map((p, i) => {
+    const name = `paper-flow-${i}`;
+    p.style.setProperty("page", name);
+    const head = [txt(p.querySelector(".paper-title")), txt(p.querySelector(".paper-info"))].map((x) => x.trim()).filter(Boolean).join(" · ");
+    const foot = [...p.querySelectorAll(":scope > .paper-f > span")].map((x) => txt(x));
+    return `@page ${name}{size:A4 ${p.classList.contains("land") ? "landscape" : "portrait"};margin:14mm 0 12mm;`
+      + `@top-left{content:${q(head)};${box};padding-left:var(--p-pad-x);vertical-align:bottom}`
+      + `@bottom-left{content:${q(foot[0] ?? "")};${box};padding-left:var(--p-pad-x)}`
+      + `@bottom-center{content:counter(page) " / " counter(pages);${box}}`
+      + `@bottom-right{content:${q(foot[2] ?? "")};${box};padding-right:var(--p-pad-x)}}`
+      + `@page ${name}:first{@top-left{content:none}}`;
+  });
+  const st = document.createElement("style");
+  st.textContent = `@media print{${rules.join("")}}`;
+  document.head.appendChild(st);
+  return st;
+}
 let printing = false;
 /** 넘긴 종이만 인쇄 창으로(브라우저 인쇄 → 'PDF로 저장'도 여기서). after = 그린 뒤 쪽 맞추기 등.
+ *  name = 인쇄하는 동안의 문서 제목(인쇄 창 'PDF로 저장'의 파일 이름 — 없으면 모든 종이가 'W-HUB.pdf' 로 저장됐다, 출력물 둘러보기 12-17). 끝나면 되돌린다
  *  종이는 함수로 받아 로고 받기가 끝난 뒤에 그린다(brandSettled — 머리 로고가 글자 W 로 찍히지 않게, #181 검수 1) */
-export async function printPapers(t: () => TemplateResult, after?: (root: HTMLElement) => void): Promise<void> {
+export async function printPapers(t: () => TemplateResult, after?: (root: HTMLElement) => void, name?: string): Promise<void> {
   if (printing) return;
   printing = true;
   await brandSettled();
@@ -62,12 +93,15 @@ export async function printPapers(t: () => TemplateResult, after?: (root: HTMLEl
   await frame();
   after?.(root);
   markOver(root);
+  const pageCss = flowPages(root);
   // 끝: afterprint. 그것이 오지 않는 브라우저(인쇄 창을 못 연 경우 등)를 위해 인쇄 창이 닫힌 뒤 처음 화면을 다시 만지면(커서·누름·글쇠)도 끝으로 본다 —
   //   printing 이 true 로 남아 [인쇄]가 조용히 아무것도 안 하는 일이 없게(#158 검수 낮음 4). 끝은 한 번만
   const ENDS = ["afterprint", "focus", "pointerdown", "keydown"] as const;
-  const done = () => { if (!root.isConnected) return; for (const e of ENDS) removeEventListener(e, done, true); document.body.classList.remove("pr-paper"); root.remove(); printing = false; };
+  const ot = document.title;
+  const done = () => { if (!root.isConnected) return; for (const e of ENDS) removeEventListener(e, done, true); document.body.classList.remove("pr-paper"); root.remove(); pageCss?.remove(); document.title = ot; printing = false; };
   addEventListener("afterprint", done, true);
   document.body.classList.add("pr-paper");
+  if (name) document.title = safeName(name);
   window.print();
   for (const e of ENDS.slice(1)) addEventListener(e, done, true);
 }

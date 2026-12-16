@@ -21,6 +21,7 @@ import "./iq.css";
 import { UNASSIGNED } from "./fowords";
 import { asgTeacherCard } from "./assignments";
 import { admCrumb } from "./crumb";
+import { type AiBlock, aiWhy } from "./ailock";
 
 export function iqMain(app: App, sid: string, tid: number): TemplateResult {
   const off = workOffPage(app, sid, tid);
@@ -36,7 +37,7 @@ export function iqMain(app: App, sid: string, tid: number): TemplateResult {
   return html`${head({
     crumb: admCrumb(app), title: label(d.student),
     chips: html`<span class="chip info">${d.school_year}학년도 입시</span>${d.student.school_name ? html`<span class="chip">${sch(d.student.school_name)}</span>` : nothing}
-      ${d.target === UNASSIGNED ? html`<span class="chip bad">지원학교 미지정</span>` : html`<span class="chip">지원학교 ${d.target || "미정"}</span>`}
+      <span class="chip">지원학교 ${d.target === UNASSIGNED || !d.target ? "미정" : d.target}</span>
       ${workCtl(app, sid, "interview", tid)}`,
     tabs: essayTabs(app, sid, tid), tab: "interview", save: annotSave(),
     // 주 단추 하나 = (관리) [만들기/다시 만들기] · 보조 = [인쇄·PDF] · (관리) [전체 초기화](삭제 단추)
@@ -60,7 +61,7 @@ export function iqMain(app: App, sid: string, tid: number): TemplateResult {
       </div>
       <div class="note noprint" style="margin-top:8px">${dt(ymdhm(s.created_at))}에 ${s.by_name || "관리자"}가 만들었습니다. 학생 답은 학생이 링크 화면에서 씁니다. 선생님 화면에서는 읽기만 합니다.</div>
       ${printPage(d.student, d.target, k, qs)}`
-      : html`<div class="card"><div class="empty">아직 만든 ${setKo(k)} 기반 예상질문이 없습니다(미생성).${can(app, "admission", "admin") ? " 위 [만들기]를 누르면 AI 가 만듭니다." : " 관리 권한이 있는 선생님이 만들 수 있습니다."}</div></div>`}
+      : html`<div class="card"><div class="empty">아직 만든 ${setKo(k)} 기반 예상질문이 없습니다(미생성).${can(app, "admission", "admin") ? ` ${emptyWhy(app, k)}` : " 관리 권한이 있는 선생님이 만들 수 있습니다."}</div></div>`}
   </div>`;
 }
 
@@ -97,7 +98,7 @@ function makeBtn(app: App, k: IqKind): TemplateResult | undefined {
   const d = Q.data!, s = setOf(k), run = !!Q.jobs[jobKey(k, bOf(k))], why = readyWhy(k);
   // 지시문은 종류마다 따로(서버 이름 = "예상질문(자소서 기반)" 등)
   // 작업공간 B 지원학교 미정: 자소서 기반 예상질문은 막힘(생기부 기반은 됨) — 서버 409 target_unset 과 같은 규칙
-  const off = !!Q.busy || run || !open() || !!why || !d.ai_ready || (k === "ps" && d.target === UNASSIGNED) || d.missing.some((n) => n.includes(`${IQ_KO[k]} 기반`));
+  const off = !!Q.busy || run || !open() || !!why || !!iqBlock(k) || (k === "ps" && d.target === UNASSIGNED);
   return html`<button class="btn pri" ?disabled=${off} @click=${() => start(app, k)}>${run ? "만드는 중…" : s ? "다시 만들기" : "만들기"}</button>`;
 }
 function resetBtn(app: App, k: IqKind): TemplateResult | typeof nothing {
@@ -106,15 +107,30 @@ function resetBtn(app: App, k: IqKind): TemplateResult | typeof nothing {
   return html`<button class="btn bad" ?disabled=${!!Q.busy || !!Q.jobs[key] || !open()} @click=${() => reset(app, k)}>${Q.busy === `reset-${key}` ? "삭제 중…" : `${setKo(k)} 예상질문 전체 초기화`}</button>`;
 }
 
+/** AI 키 없음 · 이 종류의 지시문 없음(서버 응답 ai_ready · missing) → 공용 까닭 줄(ailock.ts — 이 화면의 꼴을 공용으로 올림) */
+function iqBlock(k: IqKind): AiBlock | null {
+  const d = Q.data!, miss = d.missing.filter((n) => n.includes(`${IQ_KO[k]} 기반`));
+  if (!d.ai_ready) return { code: "ai_off", msg: "" };
+  return miss.length ? { code: "prompt_missing", msg: `AI 지시문이 아직 없습니다(${miss.join(", ")}). 원장님이 면접 › 면접 설정 › AI 지시문에서 넣으면 만들 수 있습니다.`, keys: ["iq_ps"] } : null;
+}
+/** 아직 만든 예상질문이 없을 때 빈 자리 글(관리): [만들기]가 꺼져 있으면 꺼진 까닭에 맞게(자세한 까닭·링크는 위 안내 줄) */
+function emptyWhy(app: App, k: IqKind): string {
+  const d = Q.data!, b = iqBlock(k);
+  if (!open()) return "입시 관리를 끝낸 학생이거나 보관한 학생이라 만들 수 없습니다.";
+  if (k === "ps" && d.target === UNASSIGNED) return "지원학교를 정하면 만들 수 있습니다.";
+  if (readyWhy(k)) return "위 안내의 준비가 끝나면 [만들기]로 만들 수 있습니다.";
+  if (b?.code === "ai_off") return app.me.user.is_owner ? "서버 설정에 AI 키를 넣으면 만들 수 있습니다." : "AI 키가 들어오면 만들 수 있습니다(원장님이 서버 설정에 넣습니다).";
+  if (b) return "AI 지시문을 넣으면 만들 수 있습니다(위 안내의 링크).";
+  return "위 [만들기]를 누르면 AI 가 만듭니다.";
+}
 function callouts(app: App, k: IqKind): TemplateResult {
-  const d = Q.data!, admin = can(app, "admission", "admin"), j = Q.jobs[jobKey(k, bOf(k))], miss = d.missing.filter((n) => n.includes(`${IQ_KO[k]} 기반`)), why = readyWhy(k);
+  const d = Q.data!, admin = can(app, "admission", "admin"), j = Q.jobs[jobKey(k, bOf(k))], why = readyWhy(k);
   return html`
     ${k === "ps" && d.target === UNASSIGNED ? html`<div class="callout al-in noprint" role="status">지원학교가 정해지지 않아 자소서 기반 예상질문을 만들 수 없습니다(생기부 기반은 만들 수 있습니다). 지원·합격 › 합격·링크 › [입시 정보]에서 지원학교를 먼저 정해 주세요.</div>` : nothing}
     ${!open() ? html`<div class="callout al-in noprint" role="status">입시 관리를 끝낸 학생이거나 보관한 학생입니다. 예상질문은 볼 수만 있습니다(다시 관리하면 만들거나 지울 수 있습니다).</div>` : nothing}
     ${j ? html`<div class="callout al-in noprint" role="status"><b>${j.msg}</b> 1~2분쯤 걸립니다. 다른 화면에 가도 서버에서 계속 만듭니다.</div>` : nothing}
     ${admin && open() && why ? html`<div class="callout al-in noprint" role="status">${why}</div>` : nothing}
-    ${admin && !d.ai_ready ? html`<div class="callout al-in noprint" role="status">AI 키가 아직 없어 만들 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.</div>` : nothing}
-    ${admin && miss.length ? html`<div class="callout al-in noprint" role="status">AI 지시문이 아직 없습니다(${miss.join(", ")}). 원장님이 면접 › 면접 설정 › AI 지시문에서 넣으면 만들 수 있습니다.</div>` : nothing}`;
+    ${admin ? aiWhy(app, iqBlock(k), "AI 키가 아직 없어 만들 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.") : nothing}`;
 }
 
 function detail(app: App, k: IqKind, q: IqQ): TemplateResult {

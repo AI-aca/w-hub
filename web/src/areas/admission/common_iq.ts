@@ -77,7 +77,8 @@ async function save(app: App): Promise<void> {
 }
 
 // ── ② 보기 창(입력 권한 이상) ────────────────────────────────────────────────
-export function ciqViewDialog(): void {
+/** edit = 관리 권한일 때만: 면접 설정 › [공통면접질문] 갈래로 가는 링크(주소 + 갈래를 고르는 일) */
+export function ciqViewDialog(edit?: { href: string; go: () => void }): void {
   const v = { year: defYear(), school: "", data: null as Resp | null, err: "" };
   let redrawRef = () => {};
   let seq = 0; // 학년도·학교를 빨리 바꾸면 늦게 온 앞 응답은 버린다(설정 탭 load 와 같은 까닭)
@@ -99,7 +100,7 @@ export function ciqViewDialog(): void {
         : !v.school ? html`<div class="note">학교를 고르면 그 학교 학생이 받는 공통면접질문이 나옵니다(학교 질문 + '전체' 공통 질문).</div>`
         : list.length ? html`<ol style="margin:0;padding-left:22px;line-height:1.7">${list.map((q) => html`<li style="white-space:pre-wrap">${q.question} ${q.school_name === ALL ? html`<span class="chip">전체 공통</span>` : nothing}</li>`)}</ol>`
         : html`<div class="empty">${v.school} 공통면접질문이 없습니다.</div>`}</div>
-      <div class="df"><button class="btn" @click=${close}>닫기</button></div>`;
+      <div class="df">${edit ? html`<a class="btn" href=${edit.href} @click=${() => { edit.go(); close(); }}>공통 질문 고치기</a>` : nothing}<button class="btn" @click=${close}>닫기</button></div>`;
   }, { leave: null });
   void get();
 }

@@ -5,6 +5,7 @@ import { errMsg, toast } from "../../shared/ui/ui";
 import type { TableState } from "../../shared/ui/table";
 import { stillHere } from "../../shared/core/sturoute";
 import type { App } from "../../shell/app";
+import type { AiBlock } from "./ailock";
 
 export type Stage = "A" | "B" | "C" | "ALL";
 export type Gate = "pass" | "warn" | "fail" | "";
@@ -37,13 +38,15 @@ export interface Row {
 export interface WorkCounts { essays: number; interviews: number; answers: number; targets: number; results: number; link: boolean }
 /** 학생 한 명의 입시 등록 줄. 작업공간 A 는 입시 관리 표시·입시 칸 번호(ver)도 온다 */
 export interface Reg { id: number; school_year: number; status: "active" | "done"; work_manage?: boolean; ver?: number; diag_hidden?: boolean }
-export interface ListResp { rows: Row[]; years: { school_year: number; active: number; all: number }[]; target: number; ai: boolean; schools: string[] }
+/** 생기부 AI 작업 판정(서버 recordReady): parse = 글자로 바꾸기(올리기 포함) · diag = 글자가 있는 파일의 진단(B: 자동 채점). 옛 서버는 없음 */
+export interface RecordReady { parse: AiBlock | null; diag: AiBlock | null }
+export interface ListResp { rows: Row[]; years: { school_year: number; active: number; all: number }[]; target: number; ai: boolean; schools: string[]; ready?: RecordReady }
 export interface FileRow { id: number; stage: Stage; file_name: string; file_size: number; uploaded_at: string; has_file: boolean; has_text: boolean; parsed_at: string | null; by_name: string; diagnosed: number }
 export interface DiagRow { id: number; stage: Stage; total: number | null; gate: Gate; created_at: string; engine: string; record_file_id: number | null; has_advice: boolean; by_name: string }
 export interface StudentResp {
   student: { id: string; name: string; name_no: number; center_id: number | null; school_name: string; memo: string; status: string };
   regs: Reg[]; work?: Record<number, WorkCounts>;
-  files: FileRow[]; diagnoses: DiagRow[]; hidden: number; job_id: string | null; target: number; ai: boolean;
+  files: FileRow[]; diagnoses: DiagRow[]; hidden: number; job_id: string | null; target: number; ai: boolean; ready?: RecordReady;
 }
 export interface Job { id: string; kind: string; status: "queued" | "running" | "done" | "failed" | "stopped"; step: number; steps: number; message: string; error: string | null; result: Record<string, unknown> | null; created_at: string; started_at: string | null; finished_at: string | null; now: string }
 export interface Diag {

@@ -24,7 +24,9 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16
+        # 공식 postgres 16 이미지를 Docker Hub 가 아니라 AWS 공개 거울에서 받는다(같은 공식 이미지).
+        # 2026-12-17 새벽 Docker Hub 에서 받기가 'authentication required' 로 되풀이 실패해 검사가 14초 만에 끝나던 일 때문.
+        image: public.ecr.aws/docker/library/postgres:16
         env:
           POSTGRES_HOST_AUTH_METHOD: trust
         ports: ["5433:5432"]

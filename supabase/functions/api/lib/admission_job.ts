@@ -16,7 +16,7 @@ import { errLog } from "./errlog.ts";
 import { Fail, fail } from "./util.ts";
 import { log } from "./audit.ts";
 import { download, sha256Bytes } from "./storage.ts";
-import { aiKey, geminiJson, geminiPdf, missingPrompts, type PromptKey, promptsOf, stepDeadline } from "./admission_ai.ts";
+import { type AiBlock, aiBlock, aiKey, geminiJson, geminiPdf, missingPrompts, type PromptKey, promptsOf, softBlock, stepDeadline } from "./admission_ai.ts";
 import { gateByStage, scoreByStage, type Stage, STAGES } from "./admission_score.ts";
 import { adviceOf, advicePrep, advicePrompt, type Scores } from "./admission_advice.ts";
 import { AREA, isForeign, RECORD_BUCKET, scoringOf } from "./admission_scope.ts";
@@ -70,14 +70,21 @@ export async function runningJob(tx: Tx, ws: string, studentId: string) {
   return j?.id as string | undefined;
 }
 
-/** 작업을 시작할 수 있는지(AI 키·필요한 지시문) — 파일을 올리기 전에도 불러 미리 알린다. 돌려줌 = 돌 단계 */
-export async function jobReady(tx: Tx, ws: string, diagnose: boolean, hasText: boolean): Promise<Step[]> {
-  if (!(await aiKey(tx))) fail("AI 키가 아직 없습니다. 원장님이 서버 설정에 직접 넣은 뒤 다시 해 주세요.", 409, "ai_off");
+const stop = (b: AiBlock | null) => { if (b) fail(b.msg, 409, b.code); };
+/** 생기부 작업(글자로 바꾸기·진단·B 자동 채점)을 시작할 수 없는 까닭 */
+export function jobBlock(tx: Tx, ws: string, diagnose: boolean, hasText: boolean): Promise<AiBlock | null> {
   const fo = isForeign(ws), steps = stepsOf({ diagnose }, hasText, fo);
   const need: PromptKey[] = [...(steps.includes("parse") ? ["pdf" as PromptKey] : []), ...(diagnose ? (fo ? FO_KEYS : EXTRACT_KEYS) : [])];
-  const miss = missingPrompts(await promptsOf(tx, ws, need), need);
-  if (miss.length) fail(`AI 지시문이 아직 없습니다(${miss.join(", ")}). ${fo ? FO_PROMPT_WHERE : "원장님이 지시문을 넣은 뒤 다시 해 주세요."}`, 409, "prompt_missing");
-  return steps;
+  return aiBlock(tx, ws, need, fo ? FO_PROMPT_WHERE : "원장님이 지시문을 넣은 뒤 다시 해 주세요.");
+}
+/** 화면 응답에 싣는 생기부 작업 판정: parse = 글자로 바꾸기(올리기 포함) · diag = 글자가 있는 파일의 진단(B: 자동 채점) */
+export async function recordReady(tx: Tx, ws: string): Promise<{ parse: AiBlock | null; diag: AiBlock | null }> {
+  return { parse: await softBlock(jobBlock(tx, ws, false, false)), diag: await softBlock(jobBlock(tx, ws, true, true)) };
+}
+/** 작업을 시작할 수 있는지(AI 키·필요한 지시문) — 파일을 올리기 전에도 불러 미리 알린다. 돌려줌 = 돌 단계 */
+export async function jobReady(tx: Tx, ws: string, diagnose: boolean, hasText: boolean): Promise<Step[]> {
+  stop(await jobBlock(tx, ws, diagnose, hasText));
+  return stepsOf({ diagnose }, hasText, isForeign(ws));
 }
 
 /** 잡은 단계: 작업 번호 · 단계 번호 · 이 실행의 표 */
@@ -216,7 +223,7 @@ async function parse(ws: string, t: JobTarget, by: string, until: number) {
   });
   const buf = await download(prep.bucket, prep.path, RECORD_BUCKET.maxBytes);
   // 내용이 정말 PDF 인지(파일 첫 글자 '%PDF-') — 저장소 형식 제한은 브라우저가 보낸 표시만 보므로, AI 를 부르기 전에 서버가 확인한다(검수 낮음 5)
-  if (new TextDecoder().decode(buf.subarray(0, 1024)).indexOf("%PDF-") < 0) fail("업로드한 파일이 PDF가 아닙니다. 생기부 PDF 파일을 다시 업로드해 주세요.");
+  if (new TextDecoder().decode(buf.subarray(0, 1024)).indexOf("%PDF-") < 0) fail("올린 파일이 PDF가 아닙니다. 생기부 PDF 파일을 다시 올려 주세요.");
   const hash = await sha256Bytes(buf);
   const { text } = await geminiPdf(prep.key, buf, prep.prompt, until);
   await db(async (tx) => {
@@ -232,7 +239,7 @@ async function extract(ws: string, t: JobTarget, jobId: string, by: string, unti
     const [done] = await tx`select id::int as id, total::float8 as total, gate_status from admission.diagnoses where job_id = ${jobId} limit 1`;
     if (done) return { done };
     const [r] = await tx`select parsed_text from admission.record_files where id = ${t.record_file_id}`;
-    if (!r?.parsed_text) fail("글자로 바꾼 생기부가 없습니다. 먼저 업로드해 주세요.");
+    if (!r?.parsed_text) fail("글자로 바꾼 생기부가 없습니다. 먼저 올려 주세요.");
     const key = await aiKey(tx), p = await promptsOf(tx, ws, EXTRACT_KEYS);
     if (!key) fail("AI 키가 없습니다.");
     const miss = missingPrompts(p, EXTRACT_KEYS);
@@ -346,11 +353,10 @@ export async function newExJob(tx: Tx, ws: string, by: string, fileId: number, k
 }
 
 /** 합격 사례 작업을 시작할 수 있는지(AI 키·필요한 지시문 — 올리기 전에도 불러 미리 알린다). 거르기 지시문(ex_keep)은 없어도 됨 */
+export const exBlock = (tx: Tx, ws: string, kind: "ex_parse" | "ex_extract"): Promise<AiBlock | null> =>
+  aiBlock(tx, ws, kind === "ex_parse" ? ["pdf"] : EX_KEYS, "원장님이 지시문을 넣은 뒤 다시 해 주세요.");
 export async function exReady(tx: Tx, ws: string, kind: "ex_parse" | "ex_extract"): Promise<void> {
-  if (!(await aiKey(tx))) fail("AI 키가 아직 없습니다. 원장님이 서버 설정에 직접 넣은 뒤 다시 해 주세요.", 409, "ai_off");
-  const need: PromptKey[] = kind === "ex_parse" ? ["pdf"] : EX_KEYS;
-  const miss = missingPrompts(await promptsOf(tx, ws, need), need);
-  if (miss.length) fail(`AI 지시문이 아직 없습니다(${miss.join(", ")}). 원장님이 지시문을 넣은 뒤 다시 해 주세요.`, 409, "prompt_missing");
+  stop(await exBlock(tx, ws, kind));
 }
 
 /** 올린 합격 사례 파일 등록 + 글자로 바꾸기 작업(브라우저가 저장소에 올리고 서버가 크기를 확인한 뒤, 트랜잭션 하나). 합격자 이름은 display_name 칸에만 */
