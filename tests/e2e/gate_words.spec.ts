@@ -31,15 +31,19 @@ test("로그인 → 승인 대기 → 영역 없음 → 첫 화면: 글마다 �
   await loginAs(page, EMAIL, NAME);
   await expect(page.getByRole("heading", { name: "승인 대기 중" })).toBeVisible();
   await expect(box).toContainText("원장님께 이 이메일을 알리고 승인을 요청하세요.");
-  await expect(box).toContainText("승인된 뒤 다시 로그인하면 쓸 수 있습니다."); // 새로 고치면 로그인 화면(대기에는 로그인 토큰이 없음)
-  await expect(box).not.toContainText("바로 쓸 수");
+  await expect(box).toContainText("승인되면 이 화면에서 바로 들어갑니다.");
+  await expect(box).toContainText("창을 닫았으면 다시 로그인하세요."); // 새로 고치면 로그인 화면(대기에는 로그인 토큰이 없음)
+  await expect(page.getByTestId("pending-check")).toHaveText("이 화면이 30초마다 승인을 확인합니다.");
   await fits(page);
   await shot(page, "승인대기");
-  // 승인됐지만 영역 없음: 글이 가리키는 대로 다시 로그인하면 '영역 없음'
+  // 아직이면 [다시 확인]은 글 한 줄만 바꾼다(알림 창 없음)
+  await box.getByRole("button", { name: "다시 확인" }).click();
+  await expect(page.getByTestId("pending-check")).toContainText("에 확인했습니다 — 아직 승인 전입니다.");
+  await expect(page.locator(".toast, dialog[open]")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "승인 대기 중" })).toBeVisible();
+  // 승인됐지만 영역 없음: [다시 확인]을 누르면 다시 로그인 없이 '영역 없음'
   await ownerCall(request, "userSave", { email: EMAIL, status: "approved", memberships: [] });
-  await box.getByRole("button", { name: "로그인 화면으로" }).click();
-  await expect(page.getByRole("heading", { name: "로그인", exact: true })).toBeVisible();
-  await loginAs(page, EMAIL, NAME);
+  await box.getByRole("button", { name: "다시 확인" }).click();
   await expect(page.getByRole("heading", { name: "아직 맡은 업무가 없습니다" })).toBeVisible();
   await expect(box).toContainText("원장님께 쓸 영역(학생·모의고사·내신·실전특강…)을 정해 달라고 요청하세요.");
   await expect(box).toContainText("정해진 뒤 이 화면을 새로 고치면 메뉴가 나타납니다.");
@@ -50,4 +54,36 @@ test("로그인 → 승인 대기 → 영역 없음 → 첫 화면: 글마다 �
   await page.reload();
   await expect(page.getByRole("navigation", { name: "메뉴" })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "메뉴" }).getByRole("link", { name: "학생", exact: true })).toBeVisible();
+});
+
+// 총괄 결정 D1(12-17): 승인 대기 화면이 스스로 다시 확인 — 30초마다 · 탭이 다시 보이면 곧바로. 다시 로그인하지 않는다.
+test("승인 대기에서 기다리기만 하면(30초 확인) 승인 뒤 다시 로그인 없이 첫 화면", async ({ page, request }) => {
+  test.setTimeout(90_000);
+  const email = "gate-wait@test.kr";
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, email, "가상기다림");
+  await expect(page.getByRole("heading", { name: "승인 대기 중" })).toBeVisible();
+  let logins = 0;
+  page.on("request", (rq) => { if (rq.url().startsWith(SIGN)) logins++; }); // 새 구글 토큰을 받으면 다시 로그인한 것
+  await ownerCall(request, "userSave", { email, status: "approved", memberships: [{ workspace_id: "weiz", area: "students", role: "editor", center_ids: null }] });
+  await expect(page.getByRole("navigation", { name: "메뉴" })).toBeVisible({ timeout: 45_000 });
+  expect(logins).toBe(0);
+});
+
+test("탭이 다시 보이면 곧바로 확인 — 차단되면 그 글로 바뀌고 확인을 멈춤", async ({ page, request }) => {
+  const email = "gate-block@test.kr";
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, email, "가상차단");
+  await expect(page.getByRole("heading", { name: "승인 대기 중" })).toBeVisible();
+  await ownerCall(request, "userSave", { email, status: "blocked", memberships: [] });
+  let calls = 0;
+  page.on("request", (rq) => { if (rq.url() === API && /"action":"login"/.test(rq.postData() ?? "")) calls++; });
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(page.getByRole("heading", { name: "사용할 수 없는 계정" })).toBeVisible();
+  expect(calls).toBe(1);
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); // 대기 화면을 떠났으니 더 부르지 않는다
+  await page.waitForTimeout(500);
+  expect(calls).toBe(1);
 });
