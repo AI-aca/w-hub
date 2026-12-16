@@ -69,6 +69,8 @@ async function weekly(tx: Tx, ws: string, me: Me, acc: AreaAccess, today: string
   // 과목 경보 화면은 보기(교사별·전체 현황)를 주소로 받는다(web class/alerts.ts). 카드 수와 같은 보기로 연다(항목 117 누름 점검 #10):
   //   강사로 연결·담당이면 교사별(그 교사 자동 선택) · 아니면 전체 현황(원장·실전특강 관리자만 열 수 있음 — 그 밖의 연결 없는 계정은 화면이 교사별로 되돌림)
   const AV = { ...P, view: mineA ? "teacher" : "all" };
+  //   집중관리도 같은 꼴(같은 꼴 2): 화면 처음 보기는 반별이라, 내 담당(편집까지만인 담당 강사)의 '내 과목 하위 3명' 수는 교사별 보기(그 강사 자동 선택)로 연다
+  const FV = { ...P, view: mine ? "teacher" : "class" };
   // ① 입력 현황 화면의 '미입력' = 오늘까지의 수업 칸 중 수강생이 있고 아무도 입력하지 않은 칸(web class/status.ts 와 같은 조건)
   const rows = (await statusRows(tx, t)).filter((r) => (!mine || r.staff_id === mine) && r.on_date <= today && r.total > 0);
   const none = rows.filter((r) => r.filled === 0).sort((a, b) => `${b.on_date}${b.start_t}`.localeCompare(`${a.on_date}${a.start_t}`));
@@ -95,8 +97,8 @@ async function weekly(tx: Tx, ws: string, me: Me, acc: AreaAccess, today: string
       text: `${a.name} · ${sub.get(a.subject_id) ?? ""}`, sub: `${cls.get(a.class_id) ?? ""} · ${a.st === "over" ? "기한 경과" : "대응 대기"}`,
       go: { menu: "class", screen: "alerts", params: AV } })) },
     focus: { n: fo.length, pend: pend.length, items: pend.slice(0, MAX_ITEMS).map((x): Item => ({
-      text: x.sub ? `${x.name} · ${x.sub}` : x.name, sub: `${x.cls} · 미조치`, go: { menu: "class", screen: "focus", params: P } })) },
-    go: (screen: string): Go => ({ menu: "class", screen, params: screen === "alerts" ? AV : P }),
+      text: x.sub ? `${x.name} · ${x.sub}` : x.name, sub: `${x.cls} · 미조치`, go: { menu: "class", screen: "focus", params: FV } })) },
+    go: (screen: string): Go => ({ menu: "class", screen, params: screen === "alerts" ? AV : screen === "focus" ? FV : P }),
   };
 }
 

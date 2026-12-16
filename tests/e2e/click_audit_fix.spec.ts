@@ -321,4 +321,30 @@ test("10. 홈 '처리할 과목 경보' 카드: 강사 연결 없는 관리자·
   finally { sql(`update org.staff set email = null where name = '가상수학' and workspace_id = '${ws}'`); }
 });
 
+test("같은 꼴 2. 홈 '집중관리 학생' 카드: 강사로 연결된 담당 강사(편집)는 교사별(내 과목 하위 3명), 그 밖은 반별 — 카드 수 = 열린 화면의 대상 줄 수", async ({ browser }) => {
+  test.setTimeout(180_000);
+  const ws = S.wss[0], EDITOR = ROLES[1];
+  const run = async (who: { key: string; email: string; name: string }, view: string) => {
+    const ctx = await browser.newContext();
+    const page = await ctx.newPage();
+    try {
+      await prepare(page);
+      await page.goto("/");
+      await loginAs(page, who.email, who.name);
+      const c = await homeCard(page, ws, "집중관리 학생");
+      expect(c.n, `${who.key}: 집중관리 대상이 있어야 시험이 뜻이 있다`).toBeGreaterThan(0);
+      await page.locator(".home a.kpi", { has: page.locator(".k", { hasText: /^집중관리 학생$/ }) }).click();
+      await expect(page.locator("main table.fu").first()).toBeVisible({ timeout: 20_000 });
+      expect.soft(await page.locator("main table.fu > tbody > tr").count(), `${who.key} → ${view}: 대상 줄 수`).toBe(c.n);
+      expect.soft(page.url(), `${who.key} 주소`).toMatch(new RegExp(`/focus/${view}$`));
+      // 가상 자료는 반마다 3명이라 반별(반마다 하위 5명 → 3명씩)과 교사별(맡은 과목마다 하위 3명) 줄 수가 우연히 같다 → 어느 보기인지 제목으로도 본다
+      if (view === "teacher") await expect.soft(page.locator("main h3", { hasText: "가상수학 선생님 대상 학생" }), `${who.key} 교사별(내 과목)`).toBeVisible();
+    } finally { await ctx.close(); }
+  };
+  await run(ADMIN, "class");
+  sql(`update org.staff set email = '${EDITOR.email}' where name = '가상수학' and workspace_id = '${ws}'`);
+  try { await run(EDITOR, "teacher"); }
+  finally { sql(`update org.staff set email = null where name = '가상수학' and workspace_id = '${ws}'`); }
+});
+
 test.afterAll(() => { sql(`update core.workspace_areas set ready = false`); });
