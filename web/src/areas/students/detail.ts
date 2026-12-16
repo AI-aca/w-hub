@@ -1,5 +1,5 @@
 // 학생 한 명 화면: 머리(이름 + 사실 한 줄 "학년 | 학교 | 센터"(글자, 작업공간 B 는 센터 1곳이라 센터 뺌) · 칩은 상태(보관됨)만, 저장 표시, [보관]) + 탭(뼈대 확정 3절 — 위 띠와 같은 이름·차례):
-//   [학생 정보]·[모의고사]·[내신]·[실전특강]·〔입시: [생기부]·[자소서]·[면접]·[지원·합격]〕. [바뀐 내역]은 학생 정보 탭 맨 아래 펼침.
+//   [학생 정보]·[내신]·[모의고사]·〔입시: [생기부]·[자소서]·[면접]·[지원·합격]〕·[실전특강](위 띠 차례). [바뀐 내역]은 학생 정보 탭 맨 아래 펼침.
 // 탭 이름 아래 한 줄 = 그 일의 지금 상태(tabline.ts — studentGet 의 summary 하나로, 화면을 열 때 탭 조회 셋을 다 부르지 않음). 1024 아래는 이름만(CSS).
 // 위 띠에 없는 메뉴·요약이 null(= 그 영역을 볼 수 없음)이면 그 탭을 숨기고, 기록이 없으면 자리를 지키며 흐리게(기록 없음·대상 아님).
 // 탭 묶음(studentScores·studentClass·studentAdmission)은 그 탭을 열 때 부른다. 바뀐 내역·마지막 수정의 시스템 계정(migrate:…)은 '옛 자료 옮김'으로.
@@ -28,11 +28,12 @@ import { ADM, tabLine, type TabKey } from "./tabline";
 import { thisYear, trackCard, yearsCard } from "./tracks";
 import { gradeOf } from "../../shared/core/grade";
 
-/** 탭 = 위 띠와 같은 이름·같은 차례(뼈대 확정 3절): 학생 정보 · 모의고사 · 내신 · 실전특강 · 〔입시: 생기부 · 자소서 · 면접 · 지원·합격〕.
- *  위 띠에 없는 메뉴(권한이 없거나 그 작업공간에 없는 영역 — 작업공간 B 는 모의고사·실전특강 없음)의 탭은 숨긴다. 차례는 학생마다 바꾸지 않는다. */
-export const TAB_KEYS: readonly TabKey[] = ["info", "mock", "naesin", "class", "record", "essay", "interview", "apply"];
 /** 탭마다 부를 묶음 */
 const BUNDLE: Partial<Record<TabKey, TabBundle>> = { mock: "scores", naesin: "scores", class: "cls", record: "adm", essay: "adm", interview: "adm", apply: "adm" };
+/** 탭 = 위 띠와 같은 이름·같은 차례(뼈대 확정 3절): 학생 정보 · 내신 · 모의고사 · 〔입시: 생기부 · 자소서 · 면접 · 지원·합격〕 · 실전특강.
+ *  차례는 위 띠 메뉴 표(shared/core/menu.ts MENUS) 그대로 받는다 — 여기 따로 적지 않는다.
+ *  위 띠에 없는 메뉴(권한이 없거나 그 작업공간에 없는 영역 — 작업공간 B 는 모의고사·실전특강 없음)의 탭은 숨긴다. 차례는 학생마다 바꾸지 않는다. */
+export const TAB_KEYS: readonly TabKey[] = ["info", ...MENUS.map((m) => m.key).filter((k): k is TabKey => k in BUNDLE)];
 /** 옛 탭 주소 → 새 탭(즐겨찾기·옛 링크). 바뀐 내역은 학생 정보 안 펼침으로 */
 const OLD: Record<string, TabKey> = { scores: "mock", admission: "record", history: "info" };
 /** 옛 …/history 로 왔으면 바꿔 적은 뒤 바뀐 내역을 펼친 채 연다(그 학생) */
@@ -101,7 +102,7 @@ export function detailMain(app: App, cn: (id: number | null) => string): Templat
     // 사실 한 줄(학년 | 학교 | 센터)은 글자로, 칩은 상태(보관됨)에만(뼈대 확정 3절). 구분(입시 관리·실전특강·내신)은 학생 정보 탭의 구분 카드에
     chips: html`${facts.length ? html`<span class="hfacts" data-testid="stu-facts">${facts.join(" | ")}</span>` : nothing}${s.status === "archived" ? html`<span class="chip warn">보관됨</span>` : nothing}${part?.chips ?? nothing}`,
     save: part?.save, primary: part?.primary,
-    actions: can(app, "students", "admin") ? html`<button class="btn" @click=${() => void archive(app, s, s.status !== "archived")}>${s.status === "archived" ? "보관 해제" : "보관"}</button>` : undefined,
+    actions: can(app, "students", "admin") || part?.actions ? html`${part?.actions ?? nothing}${can(app, "students", "admin") ? html`<button class="btn" @click=${() => void archive(app, s, s.status !== "archived")}>${s.status === "archived" ? "보관 해제" : "보관"}</button>` : nothing}` : undefined, // 탭 보조 단추(입시 [생기부] 숨기기 등) + 보관
     tabs, tab,
   })}<div class="content">${body}</div>`;
 }

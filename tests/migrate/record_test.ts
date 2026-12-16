@@ -133,7 +133,10 @@ Deno.test("생기부분석 → W-HUB 입시 옮기기(6-7)", async (t) => {
     ok(!hasName(JSON.stringify(r)), "결과에 이름 없음");
     const n = await one(`select s.name, c.name as center, s.school_name, s.memo, s.status from people.students s join org.centers c on c.id = s.center_id
       join people.student_aliases a on a.student_id = s.id where a.source = 'record' and a.source_key = '${O.hidden}'`);
-    eq(n, { name: "가상숨김", center: "달빛(지역)", school_name: "가상달빛중", memo: "", status: "archived" }, "옛 숨김 → 보관, 센터 '달빛' → 달빛(지역)");
+    eq(n, { name: "가상숨김", center: "달빛(지역)", school_name: "가상달빛중", memo: "", status: "active" }, "옛 숨김은 학생 보관이 아님(0030 · 항목 116 71번), 센터 '달빛' → 달빛(지역)");
+    eq((await sql`select a.source_key, p.diag_hidden_at is not null as hidden from people.student_aliases a join people.student_tracks t on t.student_id = a.student_id and t.track = 'sci'
+      join admission.profiles p on p.track_id = t.id where a.source = 'record' and a.source_key in (${O.hidden}, ${O.new1}) order by a.source_key = ${O.hidden}`)
+      .map((x) => x.hidden), [false, true], "옛 숨김 → 생기부 목록에서만 숨김(입시 칸 diag_hidden_at) · 숨기지 않은 학생은 그대로 보임");
     eq(await one(`select s.memo, (select count(*) from people.students where name = '가상잇기')::int as n from people.students s join people.student_aliases a on a.student_id = s.id
       where a.source_key = '${O.link}'`), { memo: "가상 W-HUB 메모", n: 1 }, "목록의 학생에 잇기 — 새로 만들지 않고 메모도 덮지 않음");
     eq((await sql`select t.school_year, p.teacher_name from people.student_tracks t join admission.profiles p on p.track_id = t.id where t.created_by = ${BY} order by t.school_year`)

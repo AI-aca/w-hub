@@ -1,7 +1,7 @@
 // 입시 › 생기부 진단 설정(관리만). 6-5.
 // 원본: 생기부분석(7f88baf index.html 1199~1256) viewSettings — 카드 이름·안내 문구는 원본을 따른다(다르게 한 곳은 52번 4-6).
 //   ① 목표 점수와 구간 기준(이미 만든 진단은 안 바뀌고 새 진단부터) ② AI 지시문 편집(저장 = 새 버전, 이전 버전으로 되돌리기 + 버전 이력).
-//   원본의 센터 목록·숨긴 학생·비밀번호 변경은 W-HUB 의 다른 곳에 있어 안내만 한다.
+//   원본의 센터 목록·비밀번호 변경은 W-HUB 의 다른 곳에 있어 안내만 한다. 숨긴 학생 표는 diaghidden.ts(생기부 목록에서만 숨김, 0030 · 항목 116 71번).
 //   품질 1차: 머리의 [엑셀로 내보내기 (백업)] = 옛 과학고 CSV 백업(표 9종) — 서버 admBackup 이 시트 자료를 주고 공용 xlsx.ts 로 파일을 만든다(수업 영역 백업과 같은 장치·같은 단추 말).
 //   6-8: 과학고 사이트 설정의 '과학고별 자소서 문항 및 글자수'·'문자 추가 안내' 카드를 이 화면 아래에 붙인다(sciset.ts — 설정 화면은 하나).
 // 지시문 글은 이 화면에서만 받는다(관리 권한, 서버도 관리만). 고치는 중에 다른 화면으로 가면 저장하지 않은 글은 사라진다고 알린다.
@@ -21,6 +21,7 @@ import { head } from "../../shell/layout";
 import { rejected, sciSetCards, setSaveState, svSet } from "./sciset";
 import { grow } from "../../shared/ui/textbox";
 import { ciqSettingsTab } from "./common_iq";
+import { hiddenReset, hiddenStudentsCard } from "./diaghidden";
 
 interface Cut { min: number | null; label: string }
 interface PromptRow { key: string; name: string; version: number; created_at: string | null; chars: number; by_name: string }
@@ -149,7 +150,7 @@ export function settingsMain(app: App): TemplateResult {
   if (S.ws !== app.ws) { Object.assign(S, { ws: app.ws, data: null, err: "", p: null, part: "" }); B.split = null; svSet(""); }
   // 다른 갈래로 옮기면 그 갈래의 첫 지시문을 연다(고치던 글이 있으면 옮기기 전에 위 hashchange 가 묻는다)
   if (S.part !== part) {
-    S.part = part; S.tab = "base"; S.p = null; S.pMsg = ""; svSet("");
+    S.part = part; S.tab = "base"; S.p = null; S.pMsg = ""; svSet(""); hiddenReset();
     const first = myPrompts()[0]?.key;
     if (first) { S.key = first; if (S.data) void loadPrompt(app, first); }
   }
@@ -176,6 +177,7 @@ export function settingsMain(app: App): TemplateResult {
       ${fo ? nothing : scoringCard(app)}
       ${elsewhereCard(app)}
     </div>
+    ${hiddenStudentsCard(app)}
     ${prompts}
   </div>`;
 }
@@ -237,7 +239,7 @@ function elsewhereCard(app: App): TemplateResult {
     <h2 style="font-size:14px;margin:0 0 6px">다른 곳에 있는 설정</h2>
     <ul class="note" style="margin:0;padding-left:18px;line-height:1.9">
       <li><b>센터 목록</b>: 관리 › <a href=${href(app.ws, "admin")}>센터·학교·강사</a>에서 고칩니다(학생 등록의 센터 고르기 목록).</li>
-      <li><b>숨긴 학생·복구</b>: <a href=${href(app.ws, "students")}>학생</a> › 학생 한 명의 [보관]·[보관 해제]로 합니다(완전 삭제 대신 보관). 입시 관리를 끝낸 학생은 입시 목록 조건 줄의 '끝낸(지난 학년도) 학생도 보기'로 봅니다.</li>
+      <li><b>학생 보관·끝낸 학생</b>: 생기부 목록에서만 숨긴 학생은 아래 '숨긴 학생' 표에서 다시 보이게 합니다. W-HUB 전체에서 빼는 보관은 <a href=${href(app.ws, "students")}>학생</a> › 학생 한 명의 [보관]·[보관 해제](완전 삭제 대신 보관), 입시 관리를 끝낸 학생은 입시 목록 조건 줄의 '끝낸(지난 학년도) 학생도 보기'로 봅니다.</li>
       <li><b>비밀번호 변경</b>: 없습니다. 구글 계정으로 로그인합니다.</li>
       <li><b>AI 키·모델</b>: 원장님이 서버 설정에 직접 넣습니다(화면에서 받지도 보이지도 않습니다).</li>
       <li><b>예전 '설정' 화면에 같이 있던 것</b>: 자소서 문항·글자수와 자소서 AI 지시문은 <a href=${href(app.ws, "essay", "settings")}>자소서 설정</a>, 예상질문 AI 지시문${app.ws === "yonsei" ? "·공통면접질문" : ""}은 <a href=${href(app.ws, "interview", "settings")}>면접 설정</a>,${app.ws === "yonsei" ? html` 공통과제는 면접 › <a href=${href(app.ws, "interview", "assign")}>공통과제</a>,` : nothing} 엑셀 백업·나눠 내려받기·문자 추가 안내는 <a href=${href(app.ws, "apply", "settings")}>지원·합격 설정</a>에 있습니다.</li>

@@ -410,7 +410,9 @@ test("권한: 입력·열람에게는 숨기기 단추와 숨긴 것 카드가 �
     const ctx = await browser.newContext(), page = await ctx.newPage();
     await open(page, who, `/#/weiz/record/${S.A}`);
     await expect(page.getByLabel("진단 이력").locator("tbody tr").first()).toBeVisible();
-    await expect(page.getByRole("button", { name: /숨기기$/ }), who).toHaveCount(0);
+    // 원본 PDF·진단 숨기기(관리만)는 없음. '생기부 목록에서 숨기기'(71 · 0030)는 입력 이상이 쓰는 다른 단추라 따로 셈 — 입력은 1, 열람은 0
+    await expect(page.getByRole("button", { name: /숨기기$/ }).filter({ hasNotText: "생기부 목록에서 숨기기" }), who).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "생기부 목록에서 숨기기", exact: true }), who).toHaveCount(who === "adm-ed@test.kr" ? 1 : 0);
     await expect(page.getByLabel("숨긴 생기부·진단"), who).toHaveCount(0);
     await ctx.close();
   }
