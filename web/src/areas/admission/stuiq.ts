@@ -15,7 +15,8 @@ import { type Home, isFoHome, redraw, rowCard, sapi, ST } from "./studentpage";
 import { retryable, stuFail } from "./stufail";
 import { stuAsgOpen } from "./assignments";
 import { iqFileName } from "./print";
-import { stuPrint, stuWho } from "./stupaper";
+import { stuJob, stuWho } from "./stupaper";
+import { menuPrint, type PaperJob, printJob } from "../../shared/ui/paper";
 import { annotList, type AnnotView, layoutAnnots, segsOf } from "./annot_layout";
 import { annotField, annotGoTo, annotSync } from "./annot_field";
 import "./iq.css";
@@ -97,12 +98,13 @@ async function close(): Promise<void> {
 function practice(): TemplateResult {
   const top = html`<div class="ps-top noprint"><button class="btn sm" @click=${() => close()}>← 닫기</button><span class="sp"></span>
     ${saveState(Q.st === "saved" && iqDirty() ? "" : Q.st, { detail: Q.stMsg, retry: Q.st === "failed" && !Q.conflict && !Q.qchg ? () => void save() : undefined })}
-    ${Q.data && qs().length ? html`<button class="btn sm" @click=${() => void printIq(Q.data!, qs())}>인쇄·PDF</button>
+    ${Q.data && qs().length ? html`<button class="btn sm" @click=${() => void printJob(iqJob(Q.data!, qs()))}>인쇄·PDF</button>
       <button class="btn pri" ?disabled=${Q.busy || Q.conflict} @click=${() => save()}>${Q.busy ? "저장 중…" : "답변 저장하기"}</button>` : nothing}</div>`;
   if (Q.err) return html`${top}<div class="card">${stuFail(Q.err, Q.again && Q.kind ? () => void open(Q.kind!, Q.basis) : null)}</div>`;
   if (!Q.data) return html`${top}<div class="loading">불러오는 중…</div>`;
   const list = qs(), q = list.find((x) => x.title === Q.sel) ?? list[0];
   if (!q) return html`${top}<div class="card"><div class="empty">${setName()} 기반 예상질문이 아직 없습니다.</div></div>`;
+  menuPrint("body.stu-body .iq-grid", () => (Q.data && qs().length ? iqJob(Q.data, qs()) : null)); // 브라우저 메뉴 인쇄(Ctrl+P)도 같은 종이
   const ch = list.filter((x) => isChanged(x.title)).map((x) => short(x.title)), un = list.filter((x) => !isChanged(x.title)).map((x) => short(x.title));
   return html`${top}
     <h1 class="stu-h noprint">${Q.data.student.name} 학생 ${setName()} 기반 예상 면접 질문 연습</h1>
@@ -198,10 +200,10 @@ async function save(): Promise<void> {
   } finally { Q.busy = false; redraw(); }
 }
 
-/** [인쇄·PDF] = 공용 종이 틀(stupaper.ts — 만든 날 · 쪽 번호 · 누구 것). 원본 PDF 짜임: 왼쪽 질문·꼬리 질문, 오른쪽 답. 출제 의도는 넣지 않음 */
-function printIq(d: Resp, list: IqQ[]): Promise<void> {
+/** [인쇄·PDF] · 메뉴 인쇄 = 공용 종이 틀(stupaper.ts — 만든 날 · 쪽 번호 · 누구 것). 원본 PDF 짜임: 왼쪽 질문·꼬리 질문, 오른쪽 답. 출제 의도는 넣지 않음 */
+function iqJob(d: Resp, list: IqQ[]): PaperJob {
   const info = [stuWho(ST.home, d.student.name || "이름없음"), `지원학교 ${d.target || "미정"}`].join(" · ");
-  return stuPrint(ST.home, `${setName()} 기반 예상 면접 질문`, info, html`<div class="tbox"><table class="sp-t"><thead><tr><th>질문</th><th>학생 답</th></tr></thead><tbody>
+  return stuJob(ST.home, `${setName()} 기반 예상 면접 질문`, info, html`<div class="tbox"><table class="sp-t"><thead><tr><th>질문</th><th>학생 답</th></tr></thead><tbody>
       ${list.map((q) => html`<tr><td><b>${q.title}</b><div>${q.mainQuestion}</div>${q.tailQuestions.length ? html`<ul>${q.tailQuestions.map((t) => html`<li>${t}</li>`)}</ul>` : nothing}</td>
         <td>${draft(q.title)}</td></tr>`)}
     </tbody></table></div>`, iqFileName(setName(), d.student.name || "이름없음", d.student.school_name));

@@ -29,3 +29,21 @@ export async function stuPaper(page: Pg, btn: import("@playwright/test").Locator
   await expect(page.locator("#paper-print")).toHaveCount(0);
   return t;
 }
+/** 브라우저 메뉴 인쇄(Ctrl+P): 인쇄 창이 열리기 직전(beforeprint)에 [인쇄·PDF]와 같은 종이가 들어가고, 인쇄 모양에서 종이 밖 화면(위 띠 · 목록 · 단추)은
+ *  찍히지 않으며, 끝(afterprint)에 종이 · 문서 제목이 되돌아간다 */
+export async function menuPaper(page: Pg, title: string): Promise<void> {
+  const { expect } = await import("@playwright/test");
+  const before = await page.evaluate(() => document.title);
+  await page.evaluate(() => dispatchEvent(new Event("beforeprint")));
+  const pp = page.locator("#paper-print .paper.flow");
+  await expect(pp).toHaveCount(1);
+  await expect(pp.locator(".paper-title")).toHaveText(title);
+  await page.emulateMedia({ media: "print" });
+  await expect(pp).toBeVisible();
+  expect(await page.evaluate(() => [...document.body.children].filter((e) => e.id !== "paper-print" && e.getBoundingClientRect().height > 0).map((e) => e.tagName + "." + e.className)), "인쇄 모양: 종이 밖 화면은 안 찍힘").toEqual([]);
+  await page.emulateMedia({ media: null });
+  await page.evaluate(() => dispatchEvent(new Event("afterprint")));
+  await expect(page.locator("#paper-print")).toHaveCount(0);
+  await expect(page.locator("body.pr-paper")).toHaveCount(0);
+  expect(await page.evaluate(() => document.title), "끝나면 문서 제목 되돌림").toBe(before);
+}

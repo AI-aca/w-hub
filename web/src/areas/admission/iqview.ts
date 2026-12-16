@@ -13,7 +13,7 @@ import { label, sch } from "./state";
 import { essayTabs } from "./essayedit";
 import { workCtl, workOffPage } from "./work";
 import { iqFileName } from "./print";
-import { paperSheet, printPapers } from "../../shared/ui/paper";
+import { menuPrint, type PaperJob, paperSheet, printJob } from "../../shared/ui/paper";
 import { stuHead } from "./stuhead";
 import { annotsOf, answered, answerOf, BASIS_KO, bOf, IQ_KO, type IqKind, type IqQ, jobKey, load, open, Q, readyWhy, reset, retry, setKo, setOf, split, start } from "./iqstate";
 import { failView, loadingView } from "./loading";
@@ -36,6 +36,7 @@ export function iqMain(app: App, sid: string, tid: number): TemplateResult {
   const k = Q.kind, s = setOf(k), qs = s?.questions ?? [];
   const sel = qs.find((q) => q.title === Q.sel) ?? qs[0];
   const sh = stuHead(app, sid, d.student.school_name);
+  if (s) menuPrint("body:not(.stu-body) .iq-grid", () => (Q.data ? iqJob(app, k, qs) : null)); // 브라우저 메뉴 인쇄(Ctrl+P)도 같은 종이(위 띠 · 목록 · 단추가 찍히지 않게)
   // 머리 = 학생 한 명 화면 꼴(항목 117 E9 — 자소서 보기와 같이): 사실 줄(학교 · 센터 등) · 목록으로 돌아가기
   return html`${head({
     crumb: admCrumb(app), title: label(d.student),
@@ -45,7 +46,7 @@ export function iqMain(app: App, sid: string, tid: number): TemplateResult {
     tabs: essayTabs(app, sid, tid), tab: "interview", save: annotSave(),
     // 주 단추 하나 = (관리) [만들기/다시 만들기] · 보조 = [인쇄·PDF] · (관리) [전체 초기화](삭제 단추)
     primary: makeBtn(app, k),
-    actions: html`${sh.back}${s ? html`<button class="btn" @click=${() => void printIq(app, k, qs)}>인쇄·PDF</button>` : nothing}${resetBtn(app, k)}`,
+    actions: html`${sh.back}${s ? html`<button class="btn" @click=${() => void printJob(iqJob(app, k, qs))}>인쇄·PDF</button>` : nothing}${resetBtn(app, k)}`,
   })}<div class="content">
     <div class="ps-top noprint">
       <div class="seg" role="tablist" aria-label="예상질문 종류">${(["ps", "record"] as const).map((x) => html`<button role="tab" aria-selected=${k === x ? "true" : "false"} class=${k === x ? "on" : ""}
@@ -147,14 +148,14 @@ function detail(app: App, k: IqKind, q: IqQ): TemplateResult {
   </div></div>`;
 }
 
-/** [인쇄·PDF] = 공용 종이 틀(흐르는 종이 — 로고 · 작업공간 · 만든 날 · 쪽 번호 · 누구 것, 출력물 둘러보기 12-17 결정 3).
+/** [인쇄·PDF] · 메뉴 인쇄 = 공용 종이 틀(흐르는 종이 — 로고 · 작업공간 · 만든 날 · 쪽 번호 · 누구 것, 출력물 둘러보기 12-17 결정 3).
  *  원본 PDF 와 같은 짜임: 왼쪽 질문·꼬리 질문, 오른쪽 학생 답. 출제 의도는 원본처럼 넣지 않음 */
-function printIq(app: App, k: IqKind, qs: IqQ[]): Promise<void> {
+function iqJob(app: App, k: IqKind, qs: IqQ[]): PaperJob {
   const d = Q.data!, target = d.target === UNASSIGNED || !d.target ? "미정" : d.target;
   const info = [label(d.student), sch(d.student.school_name), `지원학교 ${target}`].filter(Boolean).join(" · ");
-  return printPapers(() => paperSheet({ ws: app.ws, org: wsName(app), title: `${setKo(k)} 기반 예상 면접 질문`, info, center: d.student.center_id },
+  return { t: () => paperSheet({ ws: app.ws, org: wsName(app), title: `${setKo(k)} 기반 예상 면접 질문`, info, center: d.student.center_id },
     html`<div class="tbox"><table class="sp-t"><thead><tr><th>질문</th><th>학생 답</th></tr></thead><tbody>
       ${qs.map((q) => html`<tr><td><b>${q.title}</b><div>${q.mainQuestion}</div>${q.tailQuestions.length ? html`<ul>${q.tailQuestions.map((t) => html`<li>${t}</li>`)}</ul>` : nothing}</td>
         <td>${answerOf(k, q.title)?.answer || ""}</td></tr>`)}
-    </tbody></table></div>`, { page: 1, pages: 1, cls: "flow" }), undefined, iqFileName(setKo(k), label(d.student), sch(d.student.school_name)));
+    </tbody></table></div>`, { page: 1, pages: 1, cls: "flow" }), name: iqFileName(setKo(k), label(d.student), sch(d.student.school_name)) };
 }

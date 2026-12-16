@@ -93,30 +93,67 @@ export function flowPages(root: HTMLElement): HTMLStyleElement | null {
   document.head.appendChild(st);
   return st;
 }
+/** 인쇄에 내보낼 종이: t = 종이(그릴 때 부름), after = 그린 뒤 쪽 맞추기 등, name = 인쇄 창 'PDF로 저장' 파일 이름 */
+export interface PaperJob { t: () => TemplateResult; after?: (root: HTMLElement) => void; name?: string }
+/** 종이를 #paper-print 에 그린다(아직 인쇄 모양은 아님) */
+function place(t: () => TemplateResult): HTMLElement {
+  const root = document.createElement("div");
+  root.id = "paper-print";
+  document.body.appendChild(root);
+  render(t(), root);
+  return root;
+}
+/** 그린 종이를 인쇄 모양으로(넘침 표시 · 쪽 꾸밈 · body.pr-paper · 문서 제목). 되돌리는 함수를 돌려준다 */
+function dress(root: HTMLElement, j: PaperJob): () => void {
+  j.after?.(root);
+  markOver(root);
+  const pageCss = flowPages(root);
+  const ot = document.title;
+  document.body.classList.add("pr-paper");
+  if (j.name) document.title = safeName(j.name);
+  return () => { document.body.classList.remove("pr-paper"); root.remove(); pageCss?.remove(); document.title = ot; };
+}
 let printing = false;
+let menuUndo: (() => void) | null = null;
 /** 넘긴 종이만 인쇄 창으로(브라우저 인쇄 → 'PDF로 저장'도 여기서). after = 그린 뒤 쪽 맞추기 등.
  *  name = 인쇄하는 동안의 문서 제목(인쇄 창 'PDF로 저장'의 파일 이름 — 없으면 모든 종이가 'W-HUB.pdf' 로 저장됐다, 출력물 둘러보기 12-17). 끝나면 되돌린다
  *  종이는 함수로 받아 로고 받기가 끝난 뒤에 그린다(brandSettled — 머리 로고가 글자 W 로 찍히지 않게, #181 검수 1) */
 export async function printPapers(t: () => TemplateResult, after?: (root: HTMLElement) => void, name?: string): Promise<void> {
   if (printing) return;
   printing = true;
+  menuUndo?.(); menuUndo = null;
   await brandSettled();
-  const root = document.createElement("div");
-  root.id = "paper-print";
-  document.body.appendChild(root);
-  render(t(), root);
+  const root = place(t);
   await frame();
-  after?.(root);
-  markOver(root);
-  const pageCss = flowPages(root);
+  const undo = dress(root, { t, after, name });
   // 끝: afterprint. 그것이 오지 않는 브라우저(인쇄 창을 못 연 경우 등)를 위해 인쇄 창이 닫힌 뒤 처음 화면을 다시 만지면(커서·누름·글쇠)도 끝으로 본다 —
   //   printing 이 true 로 남아 [인쇄]가 조용히 아무것도 안 하는 일이 없게(#158 검수 낮음 4). 끝은 한 번만
   const ENDS = ["afterprint", "focus", "pointerdown", "keydown"] as const;
-  const ot = document.title;
-  const done = () => { if (!root.isConnected) return; for (const e of ENDS) removeEventListener(e, done, true); document.body.classList.remove("pr-paper"); root.remove(); pageCss?.remove(); document.title = ot; printing = false; };
+  const done = () => { if (!root.isConnected) return; for (const e of ENDS) removeEventListener(e, done, true); undo(); printing = false; };
   addEventListener("afterprint", done, true);
-  document.body.classList.add("pr-paper");
-  if (name) document.title = safeName(name);
   window.print();
   for (const e of ENDS.slice(1)) addEventListener(e, done, true);
+}
+export const printJob = (j: PaperJob): Promise<void> => printPapers(j.t, j.after, j.name);
+
+/** 브라우저 메뉴 인쇄(Ctrl+P · 파일 › 인쇄)도 [인쇄·PDF]와 같은 공용 종이로: sel 이 화면에 있는 동안 인쇄 창이 열리기 직전(beforeprint)에
+ *  job() 의 종이를 그려 넣고 인쇄가 끝나면(afterprint) 치운다. 화면 글(목록 · 단추 · 위 띠)은 찍히지 않는다.
+ *  화면을 그릴 때마다 불러도 된다(같은 sel 은 마지막 것으로 바뀜). job() 이 null 이면 화면 그대로 인쇄.
+ *  beforeprint 안에서는 기다릴 수 없어 로고는 이미 받은 것을 쓴다(아직이면 글자 W) */
+const menuJobs = new Map<string, () => PaperJob | null>();
+export function menuPrint(sel: string, job: () => PaperJob | null): void {
+  if (!menuJobs.size) {
+    addEventListener("beforeprint", () => {
+      if (printing) return; // [인쇄·PDF] 단추가 연 인쇄 창 — 종이는 이미 있음
+      menuUndo?.(); menuUndo = null;
+      for (const [s, f] of menuJobs) {
+        if (!document.querySelector(s)) continue;
+        const j = f();
+        if (j) menuUndo = dress(place(j.t), j);
+        return;
+      }
+    });
+    addEventListener("afterprint", () => { if (!printing) { menuUndo?.(); menuUndo = null; } });
+  }
+  menuJobs.set(sel, job);
 }

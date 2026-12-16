@@ -9,7 +9,7 @@ import { mkdirSync } from "node:fs";
 import { testDb } from "./test_db";
 import { expect, test, type APIRequestContext, type Locator, type Page, type Route } from "@playwright/test";
 import { loginAs, prepare, resetDb, rosterOneLine } from "./fixtures";
-import { stuPaper } from "./print_engines";
+import { menuPaper, stuPaper } from "./print_engines";
 import { audit } from "./uiux_audit";
 import { API, SIGN, WEB } from "./urls";
 import { addPromptsSql, dropPromptsSql, PROMPTS_B } from "./ai_prompts";
@@ -724,14 +724,19 @@ test("학생 링크: 메뉴 4개 · 공통과제 답 저장 · 생기부 기반 
   await expect.poll(async () => (await db`select answer from admission.assignment_answers where track_id = ${S.tF1}`).map((r) => r.answer)).toContain("가상 학생 공통과제 답");
   await widths(page, "학생 공통과제", "21_학생_공통과제");
   // [인쇄·PDF] = 공용 종이 틀(출력물 둘러보기 12-17 결정 (가)): 과제 | 내 답 · 누구 것 · 만든 날 · 로고 없음
+  await menuPaper(page, "공통과제"); // 브라우저 메뉴 인쇄(Ctrl+P)도 같은 종이
   await stuPaper(page, page.getByRole("button", { name: "인쇄·PDF" }), "공통과제", "가상외가", async (pp) => {
     await expect(pp.locator("tbody tr")).toHaveCount(2);
     await expect(pp).toContainText("가상 학생 공통과제 답");
   });
   await page.getByRole("button", { name: "← 닫기" }).click();
+  await page.evaluate(() => dispatchEvent(new Event("beforeprint"))); // 연습 창을 닫은 첫 화면: 메뉴 인쇄는 화면 그대로(종이를 넣지 않음)
+  await expect(page.locator("#paper-print")).toHaveCount(0);
+  await page.evaluate(() => dispatchEvent(new Event("afterprint")));
   await page.getByLabel("내 과제 및 예상질문 연습").getByRole("button", { name: "연습하기" }).nth(1).click();
   await expect(page.getByText("첨삭 1").first()).toBeVisible();
   await widths(page, "학생 생기부 기반 연습", "22_학생_첨삭");
+  await menuPaper(page, "생기부 기반 예상 면접 질문");
   await stuPaper(page, page.getByRole("button", { name: "인쇄·PDF" }), "생기부 기반 예상 면접 질문", "가상외가", async (pp) => {
     await expect(pp.locator("tbody tr")).toHaveCount(1);
     await expect(pp).toContainText("가상 외고 학생 답 하나");

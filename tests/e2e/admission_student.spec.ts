@@ -7,7 +7,7 @@ import { testDb } from "./test_db";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { audit } from "./uiux_audit";
-import { stuPaper } from "./print_engines";
+import { menuPaper, stuPaper } from "./print_engines";
 import { API, SIGN, WEB } from "./urls";
 
 test.describe.configure({ mode: "serial" });
@@ -233,6 +233,7 @@ test("예상질문 연습: 연습하기 → 답 쓰기 → 바뀐 질문 표시 
   await shot(page, "08_예상질문_연습");
   expect(errs, "학생 링크 예상질문 연습: 콘솔 오류 0건").toEqual([]);
   // [인쇄·PDF] = 공용 종이 틀: 질문(꼬리 질문) | 학생 답 — 출제 의도는 넣지 않음(원본 PDF 와 같음)
+  await menuPaper(page, "자소서 기반 예상 면접 질문"); // 브라우저 메뉴 인쇄(Ctrl+P)도 같은 종이(연습 화면 글은 모두 noprint 라 종이가 없으면 빈 쪽)
   await stuPaper(page, page.getByRole("button", { name: "인쇄·PDF" }), "자소서 기반 예상 면접 질문", "가상링학생 · 가상중", async (pp) => {
     await expect(pp.locator("tbody tr")).toHaveCount(2);
     await expect(pp).toContainText("가상 학생 면접 답입니다.");

@@ -9,6 +9,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { audit } from "./uiux_audit";
 import { API, SIGN, WEB } from "./urls";
+import { menuPaper } from "./print_engines";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -221,6 +222,7 @@ test("인쇄: [인쇄·PDF] = 공용 종이 틀(로고 · 작업공간 · 만든
   await db`insert into admission.interviews (track_id, kind, questions_json, base_version, model, created_by) values (${S.tA}, 'ps', ${db.json(QS)}, '자소서 최신버전', 'test-model', 'owner@test.kr')`;
   await db`insert into admission.interview_answers (track_id, kind, question_title, answer) values (${S.tA}, 'ps', ${T1}, ${ANS})`;
   await open(page, "iq-vw@test.kr", iqUrl());
+  await menuPaper(page, "자소서 기반 예상 면접 질문"); // 브라우저 메뉴 인쇄(Ctrl+P)도 같은 종이(위 띠 · 목록 · 단추가 찍히지 않게)
   const printOnce = async () => {
     await page.evaluate(() => { const w = window as unknown as { __pt: string[] }; w.__pt = []; window.print = () => { w.__pt.push(document.title); }; });
     await page.locator(".head").getByRole("button", { name: "인쇄·PDF" }).click();
