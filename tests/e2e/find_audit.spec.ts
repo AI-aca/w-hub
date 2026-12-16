@@ -17,7 +17,8 @@ const DEPTH = Number(process.env.FIND_AUDIT_DEPTH ?? 4);
 const WIDTHS = (process.env.FIND_AUDIT_WIDTHS ?? "1440,390").split(",").map(Number);
 const ONLY = (process.env.FIND_AUDIT_ONLY ?? "").split(",").filter(Boolean);
 interface Task { id: string; say: string; why?: string; ws: "A" | "B"; role: string; at: string; tab?: string; or?: { at: string; tab?: string }[]; do?: string; doSel?: string; note?: string }
-const ALL = (JSON.parse(readFileSync(`${import.meta.dirname}/../../tools/find-audit/tasks.json`, "utf8")) as { tasks: Task[] }).tasks;
+const LIST = JSON.parse(readFileSync(`${import.meta.dirname}/../../tools/find-audit/tasks.json`, "utf8")) as { tasks: Task[]; menus?: Record<string, string[]> };
+const ALL = LIST.tasks;
 const TASKS = ALL.filter((t) => !ONLY.length || ONLY.includes(t.id));
 /** 이름 판정 낱말: say 를 띄어 쓴 낱말마다 끝의 조사·'하기'를 떼고 두 글자 넘는 것만, 넓은 낱말(새·반·학생·관리·보기·기록)은 뺀다 */
 const BROAD = new Set(["새", "반", "학생", "관리", "보기", "기록"]);
@@ -31,6 +32,9 @@ export function words(say: string): string[] {
   }
   return [...out];
 }
+/** 메뉴 낱말(tasks.json menus): 주소 첫 마디 → 그 메뉴를 가리키는 말에서 나온 낱말 */
+const MENU_WORDS = new Map(Object.entries(LIST.menus ?? {}).map(([k, v]) => [k, new Set(words(v.join(" ")))]));
+const menuOf = (path?: string) => (path ?? "").split("/")[0];
 
 test.describe.configure({ mode: "serial" });
 test.skip(!ON, "찾기 시험은 npm run audit:find 로만 돈다");
@@ -40,7 +44,7 @@ test.skip(!ON, "찾기 시험은 npm run audit:find 로만 돈다");
 // ---------- 일마다 재기 ----------
 const hit = (e: { label: string; text: boolean }, keys: string[]) => e.text && keys.some((k) => e.label.includes(k));
 const cost = (e: Edge) => (e.push ? 2 : 1);
-interface Step { label: string; where: string; named: boolean; push: boolean; confuse: string[]; confuseTo?: string[]; shortcut?: string[]; next?: string; from?: string; to?: string }
+interface Step { label: string; where: string; named: boolean; push: boolean; confuse: string[]; confuseTo?: string[]; shortcut?: string[]; menuSkip?: string[]; next?: string; from?: string; to?: string }
 function judge(g: Graph, t: Task): { found: boolean; clicks: number; steps: Step[]; goal: string; viaTab: boolean; words: string[] } {
   const keys = words(t.say);
   // 닿음 자리: at(+tab) 또는 or 의 하나(입시 새 뼈대 주소 #160 처럼 주소가 바뀌는 중인 일)
@@ -87,11 +91,17 @@ function judge(g: Graph, t: Task): { found: boolean; clicks: number; steps: Step
   for (const st of w.steps) {
     const k = st.from!, d = dist.get(k)!, depth = g.nodes.get(k)!.depth;
     const fresh = keys.filter((x) => !used.has(x));
-    const pool = (g.edges.get(k) ?? []).filter((o) => o.label !== st.label && o.to !== k && (dist.get(o.to) ?? 99) >= d &&
+    const pool0 = (g.edges.get(k) ?? []).filter((o) => o.label !== st.label && o.to !== k && (dist.get(o.to) ?? 99) >= d &&
       (g.nodes.get(o.to)?.depth ?? 99) >= depth && hit(o, fresh));
+    // 메뉴 낱말(총괄 결정 12-17): 고른 길과 같은 메뉴 안으로 가는 후보는 그 메뉴를 가리키는 낱말을 빼고 다시 본다 — 남는 낱말이 없으면 후보에서 뺀다(menuSkip 에 적음)
+    const nm = menuOf(st.to && g.nodes.get(st.to)?.path), mw = MENU_WORDS.get(nm);
+    const sameMenu = (o: Edge) => !!mw && menuOf(g.nodes.get(o.to)?.path) === nm;
+    const pool = pool0.filter((o) => !sameMenu(o) || hit(o, fresh.filter((x) => !mw!.has(x))));
     const samePlace = (o: Edge) => !!st.to && g.nodes.get(o.to)?.path === g.nodes.get(st.to)?.path;
     const away = (o: Edge) => !samePlace(o) && (dist.get(o.to) ?? Infinity) > d;
     const conf = pool.filter(away), cut = pool.filter((o) => !away(o));
+    // 이 규칙이 없었으면 헷갈림으로 셌을 후보만(보고서가 '메뉴 낱말로 뺀 줄'로 따로 센다)
+    st.menuSkip = [...new Set(pool0.filter((o) => !pool.includes(o) && away(o)).map((o) => `${o.label} → ${o.to}`))];
     st.confuse = [...new Set(conf.map((o) => o.label))];
     st.confuseTo = st.confuse.map((l) => conf.find((o) => o.label === l)!.to);
     st.shortcut = [...new Set(cut.map((o) => `${o.label} → ${o.to}`))];
