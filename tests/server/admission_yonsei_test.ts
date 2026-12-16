@@ -1,7 +1,7 @@
 // 7-A-2 서버 시험(1): 작업공간 B(외고·국제고) 입시 — 권한·작업공간 격리·160점 채점 저장·지원학교 미정 4가지 막음·지원학교 바꾸면 자소서 상태 다시 계산(실패하면 되돌림)
 //   ·옛 9자 링크(ysie)·예상질문 답 첨삭(iv_annot) 공유. 공통과제·공통면접질문·모의면접은 admission_yonsei_ops_test.ts.
 //   7-D: 생기부 PDF 올리기(학기 없이 '생기부 전체')·원본 10분 주소·파싱 원문·AI 자동 채점(가짜 AI → 서버가 160점·동점자·🚨 다시 계산)·권한 403·학생 링크 401·다른 작업공간 404.
-// 자료는 모두 지어낸 가상 자료(학교 이름도 가상: 별빛국제고·대전외고). 로컬 Postgres(db_reset 후, 이 파일이 만든 줄만 봄).
+// 자료는 모두 지어낸 가상 자료(학교 이름도 가상: 별빛국제고·다솜외고). 로컬 Postgres(db_reset 후, 이 파일이 만든 줄만 봄).
 // 실제 AI 는 부르지 않는다(가짜 응답 — 아래 AI). 저장소도 가짜(fake_storage.ts).
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
@@ -66,7 +66,7 @@ const A = (token: string, action: string, b: J = {}) => call({ action, token, ws
 const P = (action: string, link: string, b: J = {}) => call({ action, link, ...b });
 const ok200 = (r: { status: number; json: J }) => { eq(r.status, 200, JSON.stringify(r.json)); return r.json; };
 const T: Record<string, string> = {}, S: Record<string, string> = {}, K: Record<string, number> = {}, L: Record<string, string> = {};
-const SCH1 = "별빛국제고", SCH2 = "대전외고", Q1 = "가상 지원 동기", Q2 = "가상 학업 계획", UN = "지원학교 미정";
+const SCH1 = "별빛국제고", SCH2 = "다솜외고", Q1 = "가상 지원 동기", Q2 = "가상 학업 계획", UN = "지원학교 미정";
 const CLOSED = { status: 404, code: "link_closed" };
 const closed = (r: { status: number; json: J }) => ({ status: r.status, code: r.json.code });
 /** 작업공간 B 목록의 이 파일 학생(이름 → 줄) */

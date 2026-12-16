@@ -2,7 +2,7 @@
 //   ·모의면접 칸(끝 시각을 넘는 칸 없음·학생 든 칸을 없애는 날짜 고치기 거절·다른 작업공간 학생 거절·같은 칸 동시 배정 409·확인 필요·숨긴 학생).
 // 동시 시험 회수: 각 3회(같은 지문·ver 로 두 번 부름 → 하나만 성공. 연결 3개라 두 부름은 늘 겹친다 — admission_sci_test 와 같은 근거).
 //   검수 M-2(날짜 고치기 × 칸 넣기)는 6회: 서로 다른 두 동작이라 출발 순서를 홀짝으로 뒤집어 양쪽이 먼저인 경우를 3회씩 본다.
-// 자료는 모두 지어낸 가상 자료(학교 이름도 가상: 별빛국제고·충남외고·경기외고). 로컬 Postgres(db_reset 후, 이 파일이 만든 줄만 봄).
+// 자료는 모두 지어낸 가상 자료(학교 이름도 가상: 별빛국제고·초록외고·가람외고). 로컬 Postgres(db_reset 후, 이 파일이 만든 줄만 봄).
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
 import { race, same, watch } from "./race.ts";
@@ -45,7 +45,7 @@ const Y = (token: string, action: string, b: J = {}) => call({ action, token, ws
 const P = (action: string, link: string, b: J = {}) => call({ action, link, ...b });
 const ok200 = (r: { status: number; json: J }) => { eq(r.status, 200, JSON.stringify(r.json)); return r.json; };
 const T: Record<string, string> = {}, S: Record<string, string> = {}, K: Record<string, number> = {}, L: Record<string, string> = {};
-const YR = 2028, SA = "별빛국제고", SB = "충남외고", SC = "경기외고";
+const YR = 2028, SA = "별빛국제고", SB = "초록외고", SC = "가람외고";
 /** 시험 DB 에만 잠시 다는 실패 장치: when 이 참인 줄을 넣으면 DB 가 오류를 낸다 */
 async function failOn<R>(table: string, when: string, f: () => Promise<R>): Promise<R> {
   await sql.unsafe(`create or replace function admission.t7a2_fail() returns trigger language plpgsql as $$ begin
