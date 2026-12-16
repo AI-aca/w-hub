@@ -169,7 +169,9 @@ const fromNav = directive(FromNav);
 const watched = new WeakSet<HTMLElement>();
 export function markMore(box: HTMLElement): void {
   const set = () => {
-    const max = box.scrollWidth - box.clientWidth;
+    // 옆으로 굴릴 수 있는 상자만(넓은 화면의 표 상자처럼 굴림이 없는 상자는 넘쳐도 흐리지 않음 — 굴려 볼 수 없으므로)
+    const ox = getComputedStyle(box).overflowX;
+    const max = ox === "auto" || ox === "scroll" ? box.scrollWidth - box.clientWidth : 0;
     const v = max <= 1 ? "" : `${box.scrollLeft > 1 ? "l" : ""}${box.scrollLeft < max - 1 ? "r" : ""}`;
     if (v) box.dataset.more = v; else delete box.dataset.more;
   };
@@ -179,6 +181,15 @@ export function markMore(box: HTMLElement): void {
     if (typeof ResizeObserver !== "undefined") new ResizeObserver(set).observe(box);
   }
   set();
+}
+/** 화면 어디든 가로로 넘치는 줄(탭 줄·단추 묶음 .seg·좁은 위 띠의 입시 보조 메뉴·표 상자)에 '더 있음' 표시(항목 117 2절 표 25~28).
+ *  본문·창(dialog)이 바뀌면 다음 그림 때 한 번 모아서 단다(속성 바뀜은 보지 않아 data-more 를 다는 것으로 다시 불리지 않음). main.ts 가 처음 한 번 켠다 */
+const MORE_SEL = ".tabs, .seg, .top .msub, .tbox, .gridwrap";
+export function watchMore(root: HTMLElement = document.body): void {
+  let queued = false;
+  const run = () => { queued = false; for (const el of root.querySelectorAll<HTMLElement>(MORE_SEL)) markMore(el); };
+  new MutationObserver(() => { if (!queued) { queued = true; requestAnimationFrame(run); } }).observe(root, { childList: true, subtree: true, characterData: true });
+  run();
 }
 /** 탭 줄이 넘쳐 옆으로 밀릴 때 켜진 탭이 보이게(뼈대 확정 3절 — 좁은 화면). 그릴 때마다 켜진 탭이 상자 밖이면 그만큼만 민다.
  *  넘치면 끝을 흐려 더 있음을 보인다(markMore — 탭 줄 부품을 쓰는 모든 화면) */
