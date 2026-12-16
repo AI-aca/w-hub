@@ -16,7 +16,9 @@ export const stuSlot: {
   record: ((app: App, sid: string, sub: string[]) => StuPart) | null;
   origin: StuOrigin | null;
   list: (() => StuItem[]) | null;
-} = { record: null, origin: null, list: null };
+  /** 입시 영역이 학생의 입시 자료를 바꾼 뒤(입시 관리 켜기·끄기 등) 부른다 — 학생 화면이 탭 상태 한 줄·입시 탭을 새로 받는다 */
+  changed: ((sid: string) => void) | null;
+} = { record: null, origin: null, list: null, changed: null };
 
 /** 화면에 보이는 학생 이름 링크를 차례대로(같은 학생은 한 번). 명단을 내주지 않은 화면(실전특강·모의고사·내신 표 등)에서 학생을 열 때 쓴다.
  *  이름 = data-name(이름 글자가 없는 링크 — 일일보고 '→'·성적표 '상세') 또는 링크 글자 */

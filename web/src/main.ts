@@ -117,7 +117,8 @@ function drawNow(): void {
   applyIcon(r.ws);
   const allowed = visibleMenus(app).map((m) => m.key);
   // 못 여는 메뉴(권한 없음·없는 주소·준비 중)는 홈으로 말없이 보내지 않고 까닭과 갈 곳을 보인다(품질 97 재검수 X-2)
-  if (!allowed.includes(r.menu) || !VIEWS[r.menu]) { render(layout(app, { main: menuDenied(app, r.menu) }, logout), root); return; }
+  // 학생 한 명 화면은 학생 권한으로 연다 — 볼 수 없는 메뉴의 탭 주소(옛 주소를 바꿔 적은 것 등)는 그 탭 자리에 '볼 수 없음' 안내(students/detail.ts)
+  if (!one && (!allowed.includes(r.menu) || !VIEWS[r.menu])) { render(layout(app, { main: menuDenied(app, r.menu) }, logout), root); return; }
   render(layout(app, (one ? studentsView : VIEWS[r.menu])(app), logout), root);
 }
 

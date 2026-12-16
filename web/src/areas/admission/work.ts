@@ -14,6 +14,7 @@ import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { D, L, label, loadList, openStudent, type Reg, type WorkCounts } from "./state";
 import { admCrumb } from "./crumb";
+import { stuSlot } from "../../shell/stuslot";
 
 /** 화면 이름(입시·학생 메뉴 모두 같은 말) */
 export const WORK_KO = { manage: "입시 관리", record: "생기부 분석만" } as const;
@@ -78,6 +79,7 @@ async function save(app: App, sid: string, reg: Reg, on: boolean, here: string):
     // 자소서·면접 탭에서 껐으면 그 탭이 없어지므로 생기부 진단 탭으로
     if (!on && (here === "essay" || here === "interview")) admGo(app.ws, sid);
     if (L.data) void loadList(app);
+    stuSlot.changed?.(sid); // 학생 한 명 화면(사이트에 하나)의 자소서·면접 탭 '대상 아님' 등을 새로
   } catch (e) {
     W.st = "failed"; W.err = errMsg(e); W.retry = () => void save(app, sid, reg, on, here);
     toast(W.err, "bad");

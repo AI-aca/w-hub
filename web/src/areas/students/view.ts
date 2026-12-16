@@ -21,7 +21,7 @@ import { bulkForm } from "./bulkadd";
 import "./regdlg"; // [+ 학생 등록] 창을 shell/studentreg.ts 자리에 걸어 둔다(입시 왼쪽 위 칸이 부름, 항목 117)
 import { detailMain } from "./detail";
 import { formBody } from "./info";
-import { byCenter, inYearRows, label, leaveDetail, loadDetail, loadList, qOf, type Row, S, toList, toOne, toTab } from "./state";
+import { byCenter, inYearRows, label, leaveDetail, loadDetail, loadList, qOf, refreshSummary, type Row, S, toList, toOne, toTab } from "./state";
 import { countPicks, countYears, inPick, TRACKS, lastYear, type Pick, pickLabel, pickSelect, savePick, tracksIn, trackChips, yearLabel, type YearPick, yearSelect } from "./tracks";
 
 function applyQ(app: App, q: Record<string, string>): void {
@@ -46,6 +46,7 @@ export function studentsView(app: App): View {
     Object.assign(S, { ws: app.ws, rows: [], loaded: false, center: "", q: "", pick: "", year: "", yearNote: "", tracked: false, detailId: "", detail: null, form: null, conflict: null, saveBusy: false });
   }
   if (!S.loaded && !S.loading && !S.err) void loadList(app);
+  stuSlot.changed = (id) => { if (id === S.detailId) void refreshSummary(app, id); };
   const sel = app.route.parts[0] ?? "";
   if (sel && sel !== "new" && sel !== S.detailId) void loadDetail(app, sel);
   if (sel === "new" && S.detailId !== "new") {

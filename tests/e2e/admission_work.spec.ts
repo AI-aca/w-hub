@@ -154,17 +154,17 @@ test("입시 목록: 등록 안 한 학생은 없음 · 생기부 분석만은 �
   await shot(page, "04b_여러명등록_생기부분석만");
 });
 
-test("학생 한 명: 생기부 분석만이면 자소서·면접 탭 없음 · 켜면 생김 · 끌 때 확인 글(자료는 남음·링크 닫힘)", async ({ page }) => {
+test("학생 한 명: 생기부 분석만이면 자소서·면접 탭은 흐리게 '대상 아님' · 켜면 풀림 · 끌 때 확인 글(자료는 남음·링크 닫힘)", async ({ page }) => {
   await open(page, `/#/weiz/record/${S.RN}`);
-  const tabs = page.locator(".head");
-  await expect(tabs.getByRole("tab", { name: "점수 근거" })).toBeVisible();
-  await expect(tabs.getByRole("tab", { name: "자소서" })).toHaveCount(0);
-  await expect(tabs.getByRole("tab", { name: "면접" })).toHaveCount(0);
+  // 학생 한 명 화면은 사이트에 하나(차례 4-2): 탭은 자리를 지키고 흐리게(뼈대 확정 3절), 점수 근거는 [생기부] 탭 안의 보기
+  const tab = (k: string) => page.locator(`.head .tabs a[data-tab=${k}]`);
+  await expect(page.getByRole("group", { name: "생기부 보기" }).getByRole("button", { name: "점수 근거" })).toBeVisible();
+  for (const k of ["essay", "interview"]) { await expect(tab(k)).toHaveClass(/\bdim\b/); await expect(tab(k)).toContainText("대상 아님"); }
   await shot(page, "05_학생_생기부만_탭");
   const box = page.getByRole("checkbox", { name: /입시 관리/ });
   await expect(box).not.toBeChecked();
   await box.check();
-  await expect(tabs.getByRole("tab", { name: "자소서" })).toBeVisible();
+  for (const k of ["essay", "interview"]) await expect(tab(k)).not.toContainText("대상 아님"); // 켠 뒤 학생 화면 요약을 새로 받음
   await expect(page.locator(".head")).toContainText("저장");
   // 끌 때: 확인 창 글(자료 n건은 그대로 남고 목록에서만 빠짐 · 학생 링크도 닫힘) → 취소하면 그대로
   await page.goto(`/#/weiz/record/${S.MN}`);
@@ -180,7 +180,7 @@ test("학생 한 명: 생기부 분석만이면 자소서·면접 탭 없음 · 
   await page.goto(`/#/weiz/record/${S.RN}`);
   await page.getByRole("checkbox", { name: /입시 관리/ }).uncheck();
   await page.getByRole("dialog", { name: "입시 관리 끄기" }).getByRole("button", { name: "생기부 분석만으로" }).click();
-  await expect(page.locator(".head").getByRole("tab", { name: "자소서" })).toHaveCount(0);
+  await expect(tab("essay")).toContainText("대상 아님");
 });
 
 test("3학년 1학기까지 진단: 진단 결과표(학부모용·교사용)에 '남은 학기( )'·'+0점' 같은 깨진 칸 없음 · 점수 근거 30카드 · 올리기 기본 = 3-1까지(과학고)", async ({ page }) => {

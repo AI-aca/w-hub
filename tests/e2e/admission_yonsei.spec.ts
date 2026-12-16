@@ -717,15 +717,44 @@ test("작업공간 B 150% 확대(960×600): 입시 화면마다 넘침·겹침 �
   await page.setViewportSize({ width: 1360, height: 860 });
 });
 
+// 차례 4-2(작업공간 B): 학생 한 명 화면은 하나 — 입시 목록·학생 목록 어디서 열어도 같은 화면, 켜진 탭 = 위 띠 메뉴
+test("작업공간 B 학생 한 명 화면은 하나: 생기부·자소서·지원·합격·학생 목록에서 열면 그 탭 · 위 띠·경로가 탭을 따름 · [← ○○ 목록]", async ({ page }) => {
+  const topOn = page.locator(".top .menu a.on").first(), crumb = page.locator(".head .crumb"), back = page.locator(".side .s1 a.btn");
+  const at = (menu: string) => expect(page).toHaveURL(new RegExp(`#/${WS}/${menu}/${S.F1}(\\?[^?]*)?$`));
+  for (const [menu, top] of [["record", "생기부"], ["apply", "지원·합격"]] as const) {
+    await open(page, "ys-ad@test.kr", `/#/${WS}/${menu}?y=all`);
+    await rows(page).filter({ hasText: "가상외가" }).first().locator("td").first().click(); // 이름 칸(줄 안의 고르기 칸을 누르지 않게)
+    await at(menu);
+    await expect(topOn).toHaveText(top);
+    await expect(crumb).toHaveText(top);
+    await expect(page.locator(`.head .tabs a[data-tab=${menu}]`)).toHaveClass(/\bon\b/);
+    await expect(back).toHaveText(`← ${top} 목록`);
+    await expect(page.locator(".side nav.s2 .chip")).toHaveCount(0);
+  }
+  // 생기부 탭 = 160점 채점 본문(작업공간 B 는 점수 근거 고르기 없음)
+  await page.locator(".head .tabs a[data-tab=record]").click();
+  await at("record");
+  await expect(page.getByLabel("지금 점수")).toBeVisible();
+  await expect(page.getByRole("group", { name: "생기부 보기" })).toHaveCount(0);
+  await expect(back).toHaveText("← 지원·합격 목록"); // 처음 연 목록 그대로
+  // 학생 정보 탭 → 위 띠 '학생'
+  await page.locator(".head .tabs a[data-tab=info]").click();
+  await expect(page).toHaveURL(new RegExp(`#/${WS}/students/${S.F1}(\\?[^?]*)?$`));
+  await expect(topOn).toHaveText("학생");
+  await expect(crumb).toHaveText("학생");
+  await shot(page, "26_하나로_학생정보탭");
+});
+
 test("학생 한 명 [입시] 탭: 지원학교·담당·학급 · 서류 전형·최종 합격 · 생기부 진단(160점 점수)", async ({ page }) => {
   // 옛 [입시] 주소는 [생기부] 탭으로 바꿔 적음(뼈대 확정 3절 — 입시 넷이 탭)
   await open(page, "ys-ad@test.kr", `/#/${WS}/students/${S.F1}/admission`);
-  await expect(page).toHaveURL(new RegExp(`/students/${S.F1}/record(\\?[^?]*)?$`));
+  await expect(page).toHaveURL(new RegExp(`/record/${S.F1}(\\?[^?]*)?$`));
   await expect(page.locator(".head .tabs a")).toHaveText(["학생 정보", "생기부", "자소서", "면접", "지원·합격"].map((x) => new RegExp(`^${x}`)));
+  // [생기부] 탭 = 입시 화면의 생기부 진단 본문(160점 채점 · 점수 근거 카드, 학생 화면은 사이트에 하나 — 차례 4-2)
+  await expect(page.getByLabel("지금 점수")).toContainText("생기부 점수");
   const t = page.getByTestId("stu-adm-track");
-  await expect(t).toContainText("생기부 진단");
-  await expect(t).not.toContainText("진단 전");
   await page.locator(".head .tabs a[data-tab=apply]").click();
+  await expect(page).toHaveURL(new RegExp(`/apply/${S.F1}(\\?[^?]*)?$`));
   await expect(t).toContainText(SCH1);
   await expect(t).toContainText("담당 가상 담당");
   await expect(t).toContainText("학급 A반");

@@ -3,7 +3,7 @@
 // 탭 묶음([모의고사]·[내신] studentScores · [실전특강] studentClass · 입시 넷 studentAdmission)은 그 탭을 열 때 부른다. 보관 시 수강 중인 반(active_classes)은 studentGet 이 준다.
 import { api } from "../../shared/core/api";
 import { href, withQ } from "../../shared/core/route";
-import { type StuTab, stuTabHref } from "../../shared/core/sturoute";
+import { stillHere, type StuTab, stuTabHref } from "../../shared/core/sturoute";
 import { errMsg } from "../../shared/ui/ui";
 import type { TableState } from "../../shared/ui/table";
 import type { App } from "../../shell/app";
@@ -114,7 +114,8 @@ export async function loadDetail(app: App, id: string): Promise<void> {
   S.tabs = { id, scores: {}, cls: {}, adm: {} };
   try {
     const d = await api<Detail>("studentGet", { id });
-    if (S.detailId !== id) return;
+    if (S.detailId !== id || d.student.id !== id) return; // 늦게 온 앞 학생 응답은 버림
+    if (!stillHere(id)) { S.detailId = ""; return; } // 주소가 다른 학생으로: 버리고, 다시 열면 새로 받게
     S.detail = d;
     S.form = { ...d.student };
   } catch (e) { if (S.detailId === id) S.detailErr = errMsg(e); } // 목록으로 말없이 돌아가지 않고 그 자리에 까닭과 [다시 시도](화면_기준 4-10)
@@ -139,9 +140,21 @@ export function loadTab(app: App, id: string, key: TabBundle): void {
     let v: Load<unknown>;
     try { v = { data: await api(BUNDLE_ACTION[key], { id }) }; } catch (e) { v = { err: errMsg(e) }; }
     if (S.tabs.id !== id) return;
+    if (!stillHere(id)) { S.tabs = { id: "", scores: {}, cls: {}, adm: {} }; return; }
     (S.tabs as Record<string, unknown>)[key] = v;
     app.redraw();
   })();
+}
+
+/** 입시 영역이 입시 자료를 바꾼 뒤(shell/stuslot.ts changed): 화면을 비우지 않고 탭 상태 한 줄(요약)·구분 카드·입시 탭 묶음만 새로 */
+export async function refreshSummary(app: App, id: string): Promise<void> {
+  try {
+    const d = await api<Detail>("studentGet", { id });
+    if (S.detailId !== id || !S.detail || !stillHere(id)) return;
+    S.detail.summary = d.summary; S.detail.tracks = d.tracks;
+    if (S.tabs.id === id) S.tabs.adm = {};
+    app.redraw();
+  } catch { /* 못 받아도 다음에 열 때 새로 받음 */ }
 }
 
 /** 실패한 탭 묶음 다시 부르기([다시 시도]) */

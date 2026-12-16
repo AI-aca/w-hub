@@ -89,15 +89,13 @@ test("연도·구분: 처음에는 올해, 지난 해·연도 없음·전체는 
   await expect(page.locator(".head .chip")).toHaveCount(0);
   await cleanShot(page, "42_학생상세_구분_겹침");
   // 한 명 화면에는 목록용 조건 줄이 없다(미리 훑기 ③): 목록으로 돌아가 구분을 고른 뒤 다시 연다
-  await page.locator(".side").getByRole("link", { name: "← 목록으로" }).click();
+  await page.locator(".side").getByRole("link", { name: "← 학생 목록" }).click();
   await pick(page).selectOption("manage");
   await row(page, "실전001").click();
   await expect(side(page)).toContainText("입시 관리 2명");
   await expect(side(page).locator(".item")).toHaveCount(2);
-  const both = side(page).getByRole("link", { name: /실전001/ });
-  await expect(both.getByLabel("입시 관리")).toBeVisible();
-  await expect(both.getByLabel("실전특강")).toBeVisible();
-  await expect(side(page).getByRole("link", { name: /영과만/ }).getByLabel("실전특강")).toHaveCount(0);
+  // 왼쪽 명단은 한 줄, 칩 없음(뼈대 확정 3절 · 차례 4-2) — 구분은 학생 정보 탭의 구분 카드에
+  await expect(side(page).locator(".chip")).toHaveCount(0);
   await page.goto("/#/weiz/students");
   await shot(page, "43_학생_구분_영재학교과학고_겹침");
   // 지난 해: 고르면 그 해 학생(지난학생 = Y−2년 영재학교·과학고)
@@ -134,7 +132,7 @@ test("연도·구분: 처음에는 올해, 지난 해·연도 없음·전체는 
   await card.getByRole("button", { name: "끝냄" }).click();
   await expect(card).toContainText("끝냄");
   await expect(card.locator(".ch")).toContainText(new RegExp(`${Y}년\\s*입시 관리\\s*실전특강`));
-  await expect(side(page).getByRole("link", { name: /실전001/ }).getByLabel("입시 관리")).toBeVisible();
+  await expect(side(page).getByRole("link", { name: /실전001/ })).toBeVisible(); // 명단에는 남음(칩 없이 한 줄)
   // 한 명 화면에는 연도 고르기가 없고(미리 훑기 ③) 목록에서 고른 연도가 주소(?y=)로 와 머리를 정한다 — 다른 해 주소면 머리도 그 해 기준
   const one = page.url();
   await page.goto(one.replace(/([?&]y=)[^&]*/, `$1${Y - 2}`));
@@ -273,7 +271,7 @@ test("미리 훑기 ③④: 학생 한 명·등록 화면에는 목록용 조건
   await expect(page).toHaveURL(/students\/[^/?]+\?.*k=special/);
   await expect(page.locator(".head .cond")).toHaveCount(0);
   await expect(page.getByRole("navigation", { name: "학생 명단" })).toBeVisible();
-  await page.locator(".side").getByRole("link", { name: "← 목록으로" }).click();
+  await page.locator(".side").getByRole("link", { name: "← 학생 목록" }).click();
   await expect(pick(page)).toHaveValue("special");
   await page.getByRole("link", { name: "+ 학생 등록" }).click();
   await expect(page.getByRole("heading", { name: "학생 등록" })).toBeVisible();
