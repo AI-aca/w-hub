@@ -37,7 +37,7 @@ function daysCard(app: App, m: MonthResp): TemplateResult {
       <td>${tot(d.prev)}</td><td>${n(d.inc.total)}</td><td>${n(d.dec.total)}</td><td>${tot(d.cur)}</td><td>${n(d.diag)}</td><td>${n(d.pre)}</td><td>${n(d.expense)}</td></tr>`)}
     <tr class="sum"><td>계</td><td>${tot(r.prev)}</td><td>${n(r.inc.total)}</td><td>${n(r.dec.total)}</td><td>${tot(r.cur)}</td><td>${n(r.diag)}</td><td>${n(r.pre)}</td><td>${n(r.expense)}</td></tr>`
     : html`<tr><td colspan="8" class="empty">이 달 넣은 줄이 없습니다. 일별 보고에서 줄을 넣으면 여기에 날마다 보입니다.</td></tr>`;
-  return html`<div class="card"><div class="ch"><h3>날짜별</h3><span class="note">학생수는 계(정규·특강·별도 합) · 날짜를 누르면 그 날 일별 보고로 갑니다</span></div>
+  return html`<div class="card"><div class="ch"><h3>날짜별</h3><span class="note">학생수는 계(정규·특강·별도 합)<span class="noprint"> · 날짜를 누르면 그 날 일별 보고로 갑니다</span></span></div>
     <div class="cb"><div class="tbox"><table class="t rep" aria-label="날짜별">
       <thead><tr><th>날짜</th><th>전일</th><th>신규 및 재등록</th><th>퇴원 및 휴원</th><th>당일</th><th>진단</th><th>가등록</th><th>비용 지출</th></tr></thead>
       <tbody>${body}</tbody></table></div></div></div>`;
