@@ -90,6 +90,23 @@ test("22 정보 고치기 창: 연락처는 전화 칸 + 예시 글", async ({ p
   }
 });
 
+test("20 범위 밖 학년도(2020)는 [입시 정보] 창 고르기에 남고, 다른 칸만 고쳐 저장해도 학년도는 그대로", async ({ page, request }) => {
+  await call(request, "studentTrackSave", { student_id: I.m1, school_year: 2020, status: "active" });
+  await open(page, `/#/${WS}/apply`);
+  await calm(page);
+  await page.locator(".side").getByLabel("입시 학년도", { exact: true }).selectOption("");
+  await page.getByRole("button", { name: "칸모양일 입시 정보" }).click();
+  const d = page.getByRole("dialog", { name: "입시 정보" });
+  const yr = d.getByLabel("입시 학년도");
+  await expect(yr).toHaveValue("2020");
+  expect(await yr.locator("option").allInnerTexts()).toContain("2020학년도");
+  await d.getByLabel("과학고 지원학교").fill("가상범위과고");
+  await d.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(d).toHaveCount(0, { timeout: 15_000 });
+  const regs = ((await call(request, "studentGet", { id: I.m1 })).tracks as J).sci_regs as J[];
+  expect(regs.map((g) => g.school_year)).toEqual([2020]);
+});
+
 test("끝: 시험 DB 영역 다시 끄기", () => {
   sql(`update core.workspace_areas set ready = false where workspace_id = '${WS}' and area = 'admission'`);
 });

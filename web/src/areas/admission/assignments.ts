@@ -17,6 +17,7 @@ import { type App, can } from "../../shell/app";
 import { admHref } from "../../shared/core/route";
 import { deniedMain } from "../../shell/denied";
 import { head } from "../../shell/layout";
+import { admYears } from "../../shared/ui/admyear";
 import { printAs } from "./print";
 import { retryable, stuFail } from "./stufail";
 import "./iq.css";
@@ -62,7 +63,8 @@ export function asgSettingsTab(app: App): TemplateResult {
   if (A.ws !== app.ws) { Object.assign(A, { ws: app.ws, data: null, err: "" }); void loadSettings(app); }
   if (A.err) return failHere(A.err, () => { A.err = ""; void loadSettings(app); });
   if (!A.data) return html`<div class="loading">불러오는 중…</div>`;
-  const years = [...new Set([...A.data.sets.map((s) => String(s.school_year)), A.year])].sort().reverse();
+  // 고를 학년도 = 공용 입시 학년도 범위(올해 학년도 ~ 3년 뒤) + 과제가 있는 학년도 + 지금 값(#216 검수 4 — 새 학년도 숫자 칸 대신)
+  const years = admYears(A.data.sets.map((s) => s.school_year), A.year).reverse();
   const set = () => { A.dirty = true; app.redraw(); };
   return html`<div class="card" aria-label="공통과제"><div class="cb" style="display:grid;gap:10px">
     <h2 style="font-size:14px;margin:0">공통과제</h2>
@@ -73,8 +75,6 @@ export function asgSettingsTab(app: App): TemplateResult {
         if (A.dirty && !await ask("학년도 바꾸기", "저장하지 않은 공통과제가 있습니다. 다른 학년도를 열면 고친 내용은 사라집니다. 계속할까요?")) { app.redraw(); return; }
         pickYear(y); app.redraw();
       }}>${years.map((y) => html`<option value=${y} ?selected=${y === A.year}>${y}학년도 입시</option>`)}</select>
-      <input class="sel" type="number" style="width:140px" aria-label="새 학년도" placeholder="새 학년도" ?disabled=${A.busy} @change=${(e: Event) => {
-        const v = (e.target as HTMLInputElement).value; if (/^\d{4}$/.test(v)) { pickYear(v); (e.target as HTMLInputElement).value = ""; app.redraw(); } }}>
       <span class="note">과제 ${A.rows.length}개 / ${A.data.max}개</span></div>
     ${A.rows.length ? A.rows.map((r, i) => html`<div class="card" style="box-shadow:none" aria-label=${`${i + 1}번째 공통과제`}><div class="cb" style="display:grid;gap:6px">
       <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">

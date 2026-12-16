@@ -78,25 +78,38 @@ export function mockMain(app: App): TemplateResult {
 /** 저장 글자('10/18'·'10.18'·'10월 18일' — 서버 parseMD 와 같은 읽기) → 날짜 칸 값(입시 학년도 앞 해 = 면접을 보는 해). 못 읽으면 "" */
 const mdIso = (t: string, schoolYear: number): string => {
   const m = /(\d{1,2})\s*[\/.월]\s*(\d{1,2})/.exec(t);
-  return m && +m[1] >= 1 && +m[1] <= 12 && +m[2] >= 1 && +m[2] <= 31 ? `${schoolYear - 1}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}` : "";
+  if (!m) return "";
+  // 그 달에 없는 날('2/30'·'9/31')은 날짜가 아님 — 만든 날짜를 다시 읽어 월·일이 그대로일 때만(#216 검수 1)
+  const y = schoolYear - 1, mo = +m[1], da = +m[2], d = new Date(y, mo - 1, da);
+  return d.getFullYear() === y && d.getMonth() === mo - 1 && d.getDate() === da ? `${y}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}` : "";
 };
 /** 날짜 칸 값 → 저장 글자('10/18'). 서버의 확인 필요 셈(parseMD, 원본과 같은 읽기)이 그대로 읽는 꼴이라 DB·서버는 그대로 */
 const isoMd = (v: string): string => { const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(v); return m ? `${+m[1]}/${+m[2]}` : ""; };
 
-/** 학교별 실제 면접일: 날짜 칸(2절 표 21). 칸을 바꾸면 저장 — 모의면접이 실제 면접일 당일이거나 뒤면 '확인 필요'에 나온다.
- *  날짜로 읽히지 않는 저장 글자(예: '10월 말')는 칸 옆에 글자 그대로 보이고, 날짜를 고르면 그 날짜로 바뀐다 */
+/** 학교별 실제 면접일: 날짜 칸(2절 표 21). 칸을 떠나거나 Enter 를 누르면 저장 — 모의면접이 실제 면접일 당일이거나 뒤면 '확인 필요'에 나온다.
+ *  키보드로 칠 때 브라우저는 숫자 하나마다 change 를 내므로(치는 중 '10/1' 이 먼저 저장됨) change 로는 저장하지 않는다(#216 검수 7).
+ *  저장 글자가 날짜 칸 값('10/18')과 글자까지 같지 않으면(날짜로 못 읽는 '10월 말' · 뒤에 글이 붙은 '10/18 오후 2시') 칸 옆에 저장된 글 그대로 보이고,
+ *  날짜로 읽힌 경우엔 새 날짜를 저장하면 붙은 글이 사라진다는 것도 함께 적는다(#216 검수 2) */
 function schoolsCard(app: App, d: Resp): TemplateResult {
   const names = [...new Set([...d.school_names, ...d.schools.map((s) => s.school_name)])];
   if (!names.length) return html`${nothing}`;
   return html`<div class="card" style="margin-bottom:12px" aria-label="실제 면접일"><div class="ch"><h3>학교별 실제 면접일</h3><span class="note">모의면접이 이날이거나 뒤면 '확인 필요'에 나옵니다.</span></div>
     <div class="tbox"><table class="t"><thead><tr><th>지원학교</th><th>실제 면접일</th></tr></thead><tbody>
-      ${names.map((n) => { const s = d.schools.find((x) => x.school_name === n), saved = s?.actual_date ?? "", iso = mdIso(saved, d.school_year); return html`<tr><td>${nw(n)}</td>
+      ${names.map((n) => { const s = d.schools.find((x) => x.school_name === n), saved = s?.actual_date ?? "", iso = mdIso(saved, d.school_year);
+        // 칸 값이 화면에 그린 값과 같거나 방금 보낸 값이면 보내지 않음(Enter 뒤 칸을 떠날 때 두 번 저장하지 않게). 비우면 비운 값으로 저장
+        const commit = (el: HTMLInputElement) => {
+          if (M.busy || el.value === iso || el.value === el.dataset.sent) return;
+          el.dataset.sent = el.value;
+          // 저장하지 못하면 칸을 서버 값으로 되돌린다 — 그사이 학년도를 바꿨으면 그 칸은 다른 해 칸이라 건드리지 않음(#163 확인 검수 N5). 저장 중 칸은 고른 날짜 그대로
+          void run(app, () => api("admMockSchoolSave", { school_year: d.school_year, school_name: n, actual_date: isoMd(el.value), ver: s?.ver ?? 0 }), `${n} 실제 면접일을 저장했습니다.`)
+            .then((ok) => { if (!ok) { el.dataset.sent = ""; if (M.data?.school_year === d.school_year) el.value = mdIso(M.data.schools.find((x) => x.school_name === n)?.actual_date ?? "", d.school_year); } });
+        };
+        return html`<tr><td>${nw(n)}</td>
         <td><input class="sel" type="date" style="max-width:220px" aria-label=${`${n} 실제 면접일`} .value=${iso} ?disabled=${M.busy}
-          @change=${(e: Event) => { const el = e.target as HTMLInputElement, v = isoMd(el.value);
-            // 저장하지 못하면 칸을 서버 값으로 되돌린다 — 그사이 학년도를 바꿨으면 그 칸은 다른 해 칸이라 건드리지 않음(#163 확인 검수 N5)(다시 받은 값이 전과 같으면 lit 가 칸을 고치지 않아 저장 안 된 글이 남던 것). 저장 중 칸은 고른 날짜 그대로(live 를 쓰면 저장 중에 앞 값으로 깜빡임)
-            void run(app, () => api("admMockSchoolSave", { school_year: d.school_year, school_name: n, actual_date: v, ver: s?.ver ?? 0 }), `${n} 실제 면접일을 저장했습니다.`)
-              .then((ok) => { if (!ok && M.data?.school_year === d.school_year) el.value = mdIso(M.data.schools.find((x) => x.school_name === n)?.actual_date ?? "", d.school_year); }); }}>
-          ${saved && !iso ? html`<span class="note" style="margin-left:6px">저장된 글: ${saved}</span>` : nothing}</td></tr>`; })}
+          @keydown=${(e: KeyboardEvent) => { if (e.key === "Enter") { e.preventDefault(); commit(e.target as HTMLInputElement); } }}
+          @blur=${(e: Event) => commit(e.target as HTMLInputElement)}>
+          ${saved && isoMd(iso) !== saved.trim() ? html`<span class="note" style="margin-left:6px">저장된 글: ${saved}${iso ? " — 날짜를 새로 저장하면 날짜만 남습니다" : ""}</span>` : nothing}</td></tr>`; })}
+
     </tbody></table></div></div>`;
 }
 
