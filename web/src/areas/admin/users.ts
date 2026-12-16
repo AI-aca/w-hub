@@ -10,7 +10,6 @@ import { type Col, table, type TableState } from "../../shared/ui/table";
 import type { App } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { BAD, changedBox, fieldMsg, type FormErr, formErr, showChanged, showErr, topMsg } from "./form";
-import { narrowOrder } from "./narrow";
 import "./admin.css";
 
 interface Mem { workspace_id: string; area: string; role: Exclude<Role, "owner">; center_ids: number[] | null }
@@ -60,7 +59,7 @@ export function usersMain(app: App): TemplateResult {
         ${open ? ms.map((m) => html`<span class="chip" style="margin:1px">${wname(ws)} ${aname(m)} ${ROLE_KO[m.role]}</span>`) : nothing}</div>`;
     })}`;
   };
-  const cols: Col<User>[] = narrowOrder([
+  const cols: Col<User>[] = [
     { key: "status", label: "상태", value: (u) => ({ pending: 0, approved: 1, blocked: 2 })[u.status],
       cell: (u) => html`<span class="chip ${u.status === "pending" ? "warn" : u.status === "blocked" ? "bad" : "ok"}">${STATUS_KO[u.status]}</span>` },
     { key: "name", label: "이름", left: true, value: (u) => u.name, cell: (u) => html`<b>${u.name || "(이름 없음)"}</b>${u.is_owner ? html` <span class="chip info">원장</span>` : nothing}` },
@@ -68,12 +67,13 @@ export function usersMain(app: App): TemplateResult {
     { key: "perm", label: "권한", wrap: true, value: (u) => u.memberships.length,
       cell: (u) => u.is_owner ? "전체" : u.memberships.length ? permCell(u) : html`<span class="note">없음</span>` },
     { key: "seen", label: "최근 접속", value: (u) => u.last_seen ?? "", cell: (u) => dtcell(u.last_seen) },
-  ], ["name", "perm"], app.redraw); // 좁은 화면: 이름(고정 칸) 다음 권한(H5)
+  ];
+  const narrow = ["name", "perm"]; // 좁은 폭 차례(공용 표 opt.narrow): 이름(고정 칸) 다음 권한(H5)
   // 주 단추는 화면에 하나 — 머리의 주 단추 자리(primary, 화면_기준 3-3)
   return html`${head({ title: "계정·권한", primary: html`<button class="btn pri" @click=${() => editUser(app, null)}>+ 계정 추가</button>` })}
     <div class="content">
       <p class="note" style="margin-top:0">처음 로그인한 선생님은 '승인 대기'로 들어옵니다. 눌러서 승인하고, 쓸 영역(학생·모의고사·내신·실전특강…)과 권한 단계를 정하세요. 한 사람이 여러 영역을 가질 수 있습니다.</p>
-      <div class="card" style="overflow:auto">${d ? table(d.users, cols, S.t, { redraw: app.redraw, onRow: (u) => editUser(app, u) }) : S.err ? failHere(S.err, () => { S.err = ""; app.redraw(); }) : html`<div class="loading">불러오는 중…</div>`}</div>
+      <div class="card" style="overflow:auto">${d ? table(d.users, cols, S.t, { redraw: app.redraw, narrow, onRow: (u) => editUser(app, u) }) : S.err ? failHere(S.err, () => { S.err = ""; app.redraw(); }) : html`<div class="loading">불러오는 중…</div>`}</div>
     </div>`;
 }
 
