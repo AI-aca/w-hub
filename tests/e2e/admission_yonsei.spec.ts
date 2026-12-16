@@ -472,10 +472,24 @@ test("모의면접 일정(입력): 날짜 추가 → 칸에 학생 고르면 저
   let saves = 0;
   const count = (r: { url(): string; postDataJSON(): unknown }) => { if (r.url() === API && (r.postDataJSON() as J | null)?.action === "admMockSchoolSave") saves++; };
   page.on("request", count);
-  await f.click({ position: { x: 14, y: 12 } }); // 연도 칸(ko-KR: 연도. 월. 일.)
+  // 날짜 칸 구획 차례는 로캘을 따른다(한국어 연·월·일, 검사 서버 리눅스는 시험 로캘 ko-KR 이어도 월/일/연) — 시험이 차례에 기대지 않게
+  //   첫 구획부터 ↑ 로 값의 어디가 바뀌는지 보고 ↓ 로 되돌려 차례를 알아낸 뒤, 월·일 구획으로 가서 친다(↑↓ 는 change 만 — 저장은 칸을 떠날 때)
+  const first = () => f.click({ position: { x: 14, y: 12 } });
+  await first();
   const yy = (await f.inputValue()).slice(0, 4); // 칸의 해 = 입시 학년도 앞 해(면접 보는 해) — 그대로 두고 월·일만 친다
-  await page.keyboard.press("Tab"); // 연도 → 월
-  await page.keyboard.type("1018", { delay: 60 });
+  const order: string[] = [];
+  for (let i = 0; i < 2; i++) {
+    const a = await f.inputValue();
+    await page.keyboard.press("ArrowUp");
+    const b = await f.inputValue();
+    await page.keyboard.press("ArrowDown");
+    order.push(a.slice(0, 4) !== b.slice(0, 4) ? "y" : a.slice(5, 7) !== b.slice(5, 7) ? "m" : "d");
+    if (i === 0) await page.keyboard.press("Tab");
+  }
+  order.push(["y", "m", "d"].find((k) => !order.includes(k))!);
+  const seg = async (k: string, s: string) => { await first(); for (let i = 0; i < order.indexOf(k); i++) await page.keyboard.press("Tab"); await page.keyboard.type(s, { delay: 60 }); };
+  await seg("m", "10");
+  await seg("d", "18");
   await expect(f).toHaveValue(`${yy}-10-18`);
   await page.waitForTimeout(300);
   expect(saves, "치는 동안 저장 없음").toBe(0);
