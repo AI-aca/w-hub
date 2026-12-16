@@ -10,7 +10,7 @@ import { errMsg, nw, toast, ymd } from "../../shared/ui/ui";
 import { type App, wsName } from "../../shell/app";
 import { paperSheet } from "../../shared/ui/paper";
 import { openPaperOne } from "../../shared/ui/paper_one";
-import { A, centerName, codesOf, layoutOf, loadList, type PaperItem, schoolsOf } from "./state";
+import { A, centerName, codesOf, layoutOf, loadList, type PaperItem, schoolsOf, statsLevel } from "./state";
 import { statsChart, statsImage } from "./paper_view";
 import { savePaperPng } from "./paper_export";
 
@@ -19,7 +19,7 @@ const ST = { key: "", f: null as null | StatsArgs, r: null as StatsResult | null
 function ensure(app: App): StatsArgs {
   const key = `${A.center}|${A.subject}|${A.year}|${A.level}|${A.school}|${A.grade}|${A.sem}|${A.period}`;
   if (ST.key !== key || !ST.f) {
-    const lv = schoolsOf().some((s) => s.level === A.level) ? A.level : schoolsOf().some((s) => s.level === "중") ? "중" : schoolsOf()[0]?.level ?? "중";
+    const lv = statsLevel(); // 조건 줄 학교급 칸에 보이는 값과 같은 규칙(보이는 학교 = 쓰는 학교 + 이 학년도 시험지가 있는 사용 안 함 학교 + 고른 학교)
     ST.key = key;
     ST.f = { year: A.year, level: lv, school_id: A.school || null, grade: A.grade || null, semester: A.sem || null, term: A.period || null };
     void load(app);

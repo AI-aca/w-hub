@@ -7,7 +7,7 @@ import { go, href, withQ } from "../../shared/core/route";
 import type { App, View } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
-import { A, activeSubjects, centerName, keyStr, loadBoot, loadList, loadMarks, type PaperItem, picked, resetA, savePick, schoolOf, schoolsOf } from "./state";
+import { A, activeSubjects, centerName, keyStr, loadBoot, loadList, loadMarks, type PaperItem, picked, resetA, savePick, schoolOf, schoolsOf, shownSchools } from "./state";
 import { clearPaperQueue, deletePaper, E, ensureStamp, openEditor, paperSave } from "./editor";
 import { openPaperLog } from "./log";
 import { inputMain } from "./input";
@@ -55,7 +55,7 @@ export async function paperPick(app: App, fn: () => void): Promise<void> {
 /** 덜 골랐을 때 본문 안내 한 가지 모양 */
 function guide(): TemplateResult {
   if (!activeSubjects().length) return html`<div class="card"><div class="empty">이 센터에 사용 중인 과목이 없습니다. 왼쪽 아래 [내신 설정](관리 권한)에서 과목을 추가해 주세요.</div></div>`;
-  if (!schoolsOf().some((s) => s.active)) return html`<div class="card"><div class="empty">이 센터에 등록된 학교가 없습니다. 관리 › [센터·학교·강사]에서 학교를 추가해 주세요.</div></div>`;
+  if (!shownSchools().length) return html`<div class="card"><div class="empty">이 센터에 등록된 학교가 없습니다. 관리 › [센터·학교·강사]에서 학교를 추가해 주세요.</div></div>`;
   return html`<div class="card"><div class="empty">조건 줄에서 학교·학년·시험을 고르세요.</div></div>`;
 }
 
