@@ -735,7 +735,9 @@ test("작업공간 B 학생 한 명 화면은 하나: 생기부·자소서·지�
   const topOn = page.locator(".top .menu a.on").first(), crumb = page.locator(".head .crumb"), back = page.locator(".side .s1 a.btn");
   const at = (menu: string) => expect(page).toHaveURL(new RegExp(`#/${WS}/${menu}/${S.F1}(\\?[^?]*)?$`));
   for (const [menu, top] of [["record", "생기부"], ["apply", "지원·합격"]] as const) {
-    await open(page, "ys-ad@test.kr", `/#/${WS}/${menu}?y=all`);
+    // 로그인은 처음 한 번(두 번째 open 은 이미 로그인된 화면이라 로그인 단추가 없음)
+    if (menu === "record") await open(page, "ys-ad@test.kr", `/#/${WS}/${menu}?y=all`);
+    else { await page.goto(`/#/${WS}/${menu}?y=all`); await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 }); }
     await rows(page).filter({ hasText: "가상외가" }).first().locator("td").first().click(); // 이름 칸(줄 안의 고르기 칸을 누르지 않게)
     await at(menu);
     await expect(topOn).toHaveText(top);
