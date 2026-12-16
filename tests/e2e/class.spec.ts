@@ -354,15 +354,167 @@ test("평가 대시보드: 반 명단·석차·학생 상세·그래프", async 
   await expect(rows.first().locator("td").nth(2)).toHaveText(kim.toFixed(1));
   await expect(rows.nth(1).locator("td").nth(2)).toHaveText(lee.toFixed(1));
   await rows.nth(1).click();
-  await expect(page.locator(".card .ch b", { hasText: "학생 상세 · 이두리" })).toBeVisible();
-  await expect(page.locator("svg[aria-label='과목별 종합 점수']")).toBeVisible();
+  const sheet = page.locator("dialog.ev-sheet");
+  await expect(sheet.locator(".dh .note")).toContainText("이두리");
+  await expect(sheet.locator("svg[aria-label='과목별 종합 점수']")).toBeVisible();
+  await page.waitForFunction(() => !document.querySelector("dialog.ev-sheet")?.getAnimations().length);
+  await shot(page, "22_학생_상세");
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
   await page.locator("table.ev th", { hasText: "최종" }).click();
   await expect(rows.first()).toContainText("김하나");
   await page.locator("table.ev th", { hasText: "최종" }).click();
   await expect(rows.first()).toContainText("이두리");
   await shot(page, "21_평가_대시보드");
-  await page.locator("svg[aria-label='과목별 종합 점수']").scrollIntoViewIfNeeded();
-  await shot(page, "22_학생_상세");
+});
+
+// 뼈대 9절 ③: 학생 상세는 옆 창 — 표는 뒤에 그대로, 다른 학생은 창 안의 [앞 학생]·[다음 학생](표 정렬 차례, 주소를 바꿔 적고 같은 창), 새로 고침·주소로 들어와도 같은 창,
+//   닫으면 눌러 연 창은 연 기록을 되돌리고(뒤로 한 번 = 들어오기 전 화면) 커서는 연 것으로(넘긴 뒤·주소로 연 창은 지금 학생의 줄로), 화면 읽기 알림(#203 검수 M1·M3·M5·L2·L3·L6)
+test("평가 대시보드 학생 상세 옆 창: 넘기기·기록·주소·새로 고침·닫으면 커서·읽기 알림·반 바뀜·390", async ({ page }) => {
+  test.setTimeout(120_000);
+  await owner(page);
+  await expect(page).toHaveURL(/\/class\/\d+\/\w+/); // 첫 화면 주소가 자리 잡은 뒤(학기·화면을 붙여 바꿔 적음)
+  const before = page.url(); // 대시보드에 들어오기 전 화면
+  await side(page).getByRole("link", { name: "평가 대시보드" }).click();
+  const rows = page.locator("table.ev tbody tr"), sheet = page.locator("dialog.ev-sheet"), sub = sheet.locator(".dh .note");
+  const nextBtn = sheet.getByRole("button", { name: /다음 학생/ }), prevBtn = sheet.getByRole("button", { name: /앞 학생/ });
+  const settle = () => page.waitForFunction(() => !document.querySelector("dialog.ev-sheet")?.getAnimations().length);
+  await expect(rows).toHaveCount(2);
+  const dashUrl = page.url();
+  await expect(sheet, "학생을 고르기 전에는 옆 창이 없음").toHaveCount(0);
+  const n0 = (await rows.nth(0).locator("td.l b").innerText()).trim(), n1 = (await rows.nth(1).locator("td.l b").innerText()).trim();
+  await expect(rows.nth(0), "줄에 누를 수 있다는 이름").toHaveAttribute("aria-label", `${n0} 학생 상세 열기`);
+  // 열기 → 읽기 알림: 머리 아래 줄(이름·반·석차)이 창 설명이고 바뀌면 알림
+  await rows.nth(0).click();
+  await expect(sub).toContainText(n0);
+  await expect(page).toHaveURL(/\/dash\/\d+\/[^/]+$/);
+  await expect(sub).toHaveAttribute("aria-live", "polite");
+  expect(await sheet.getAttribute("aria-describedby"), "창 설명 = 머리 아래 줄").toBe(await sub.getAttribute("id"));
+  await expect(rows.nth(0), "표는 뒤에 그대로 보임").toBeVisible();
+  await expect(rows.nth(0)).toHaveClass(/pick/);
+  await expect(sheet.locator(".db h4").first(), "소제목은 카드와 같은 모양").toHaveCSS("font-size", await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--fs-m").trim()));
+  // 넘기기: 같은 창 · 주소만 바뀜 · 끝 단추는 아무 일 없음 · 앞 학생
+  const first = await sheet.elementHandle();
+  await expect(prevBtn, "첫 학생").toHaveAttribute("aria-disabled", "true");
+  const u0 = page.url();
+  await settle();
+  await prevBtn.click({ force: true }); // 흐린(aria-disabled) 단추도 눌러 봄 — 아무 일 없어야 함
+  expect(page.url(), "첫 학생에서 [앞 학생]은 주소 그대로").toBe(u0);
+  await nextBtn.click();
+  await expect(sub).toContainText(n1);
+  expect(page.url(), "학생마다 주소가 바뀜").not.toBe(u0);
+  expect(await first!.evaluate((d) => d.isConnected), "창을 닫고 다시 열지 않고 내용만 바꿈").toBe(true);
+  await expect(rows.nth(1)).toHaveClass(/pick/);
+  await expect(nextBtn, "끝 학생").toHaveAttribute("aria-disabled", "true");
+  const u1 = page.url();
+  await nextBtn.click({ force: true });
+  expect(page.url(), "끝 학생에서 [다음 학생]은 주소 그대로").toBe(u1);
+  await expect(sub).toContainText(n1);
+  await expect(nextBtn).toBeFocused();
+  await prevBtn.click();
+  await expect(sub).toContainText(n0);
+  await nextBtn.click(); // 세 번 넘김
+  await expect(sub).toContainText(n1);
+  // 닫기: 눌러 연 창 → 기록을 되돌림(넘긴 만큼 쌓이지 않음) · 넘긴 뒤라 커서는 지금 학생(n1)의 줄
+  await settle();
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+  await expect(page, "닫으면 주소에서 학생이 빠짐").toHaveURL(dashUrl);
+  await expect(rows.nth(1), "넘긴 뒤 닫으면 지금 학생의 줄로").toBeFocused();
+  await page.goBack();
+  await expect(page, "[뒤로] 한 번이면 들어오기 전 화면").toHaveURL(before);
+  await page.goForward();
+  await expect(rows).toHaveCount(2);
+  // 첫 학생에서 [뒤로] → 닫힘(넘긴 뒤에도 한 번)
+  await rows.nth(0).click();
+  await expect(sub).toContainText(n0);
+  await nextBtn.click();
+  await expect(sub).toContainText(n1);
+  await settle();
+  await page.goBack();
+  await expect(sheet).toHaveCount(0);
+  await expect(page).toHaveURL(dashUrl);
+  // 넘기지 않고 닫으면 연 것으로: 줄 → 그 줄, 집중관리 칩 → 그 칩
+  await rows.nth(1).click();
+  await expect(sub).toContainText(n1);
+  await settle();
+  await sheet.getByRole("button", { name: "닫기" }).click();
+  await expect(rows.nth(1), "닫으면 누른 줄로 커서").toBeFocused();
+  await expect(page).toHaveURL(dashUrl); // 닫으며 되돌린 기록(뒤로)이 끝난 뒤 다음을 누름
+  const chip = page.locator(".fcs button.fc").first();
+  await chip.click();
+  await expect(sheet).toHaveCount(1);
+  await settle();
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(dashUrl);
+  await expect(chip, "칩으로 열면 닫은 뒤 칩으로").toBeFocused();
+  // 줄에서 Enter 로 열기
+  await rows.nth(1).focus();
+  await page.keyboard.press("Enter");
+  await expect(sub).toContainText(n1);
+  await settle();
+  await page.keyboard.press("Escape");
+  // 정렬 뒤 차례: 최종 내림차순 → 표 첫 줄이 차례 1, [다음 학생]은 표 둘째 줄
+  await page.locator("table.ev th", { hasText: "최종" }).click();
+  const s0 = (await rows.nth(0).locator("td.l b").innerText()).trim(), s1 = (await rows.nth(1).locator("td.l b").innerText()).trim();
+  await rows.nth(0).click();
+  await expect(sheet.locator(".ev-nav")).toContainText("표 차례 1 / 2");
+  await expect(sub).toContainText(s0);
+  await nextBtn.click();
+  await expect(sub).toContainText(s1);
+  await expect(sheet.locator(".ev-nav")).toContainText("표 차례 2 / 2");
+  // 새로 고쳐도 같은 옆 창 · 주소로 연 창은 닫으면 학생만 빠지고 커서는 그 줄
+  await page.reload();
+  await expect(sub, "새로 고쳐도 같은 옆 창").toContainText(s1);
+  await settle();
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+  await expect(page, "주소로 연 창은 닫으면 학생만 빠짐").toHaveURL(/\/dash\/\d+$/);
+  await expect(rows.filter({ hasText: s1 }), "주소로 열린 창도 닫으면 그 학생 줄로 커서").toBeFocused();
+  // 반 칸이 바른 모양이 아니면(앞 0) 바른 주소로 바꿔 적고, 닫은 뒤 창이 저절로 다시 열리지 않음
+  const [, base, cls] = /^(.*\/dash\/)(\d+)$/.exec(page.url())!;
+  const sid = (await rows.nth(0).getAttribute("data-sid"))!;
+  await page.goto(`${base}0${cls}/${sid}`);
+  await expect(sheet).toHaveCount(1);
+  await expect(page).toHaveURL(`${base}${cls}/${sid}`);
+  await settle();
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(`${base}${cls}`);
+  await page.waitForTimeout(500);
+  await expect(sheet, "닫은 뒤 다시 열리지 않음").toHaveCount(0);
+  // 명단에 없는 학생 id → 창 없이 학생을 빼고 알림
+  await page.goto(`${base}${cls}/00000000-0000-0000-0000-000000000000`);
+  await expect(page.locator("#toasts")).toContainText("이 반 평가 명단에 없는 학생입니다(성적이 아직 없으면 보이지 않습니다)");
+  await expect(page).toHaveURL(`${base}${cls}`);
+  await expect(sheet).toHaveCount(0);
+  // 열린 채 반이 바뀌면(주소) 옆 창은 닫힘
+  const clsTab = (nm: string) => page.getByRole("tablist", { name: "반", exact: true }).getByRole("tab", { name: nm, exact: true });
+  await clsTab("Q반(Quantum)").click();
+  await expect(page).not.toHaveURL(`${base}${cls}`);
+  const qUrl = page.url();
+  await clsTab("P반(Photon)").click();
+  await expect(rows).toHaveCount(2);
+  await rows.nth(0).click();
+  await expect(sheet).toHaveCount(1);
+  await page.evaluate((h) => { location.hash = h; }, new URL(qUrl).hash);
+  await expect(sheet, "반이 바뀌면 닫힘").toHaveCount(0);
+  await expect(page).toHaveURL(qUrl);
+  await page.goto(`${base}${cls}`);
+  await expect(rows).toHaveCount(2);
+  for (const w of [1440, 390]) {
+    await page.setViewportSize({ width: w, height: w > 767 ? 900 : 844 });
+    await rows.nth(0).click();
+    await expect(sheet).toHaveCount(1);
+    await settle();
+    const box = (await sheet.boundingBox())!;
+    if (w <= 767) expect(Math.round(box.width), "390 은 화면 가득").toBe(w);
+    else expect(box.x, "1440 은 오른쪽에서 나옴(표가 왼쪽에 보임)").toBeGreaterThan(w / 3);
+    expect(await sheet.locator(".db").evaluate((el) => el.scrollWidth - el.clientWidth), `${w} 옆으로 넘치지 않음`).toBeLessThanOrEqual(1);
+    await shot(page, `22b_학생_상세_옆창_${w}`);
+    await page.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
 });
 
 test("집중관리·과목 경보: 담임 지정, 사후관리 기록, 경보 조치, 성적 입력 경보", async ({ page }) => {
