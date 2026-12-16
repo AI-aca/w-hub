@@ -12,6 +12,9 @@
 //   · 누른 사람이 기다리던 요청이 실패했는데 화면이 아무것도 알리지 않았으면 실패 띠. 읽기는 [다시 시도](같은 주소를 다시 불러옴),
 //     저장은 [닫기]만(새로 고침은 저장을 다시 하지 않고 쓰던 칸만 잃는다 — 낮음 2). 저장됐는지 모르는 실패(시간 넘김·연결 끊김·8초 넘김)는 화면이 알렸어도 띠를 띄운다.
 //   · 주기 확인(every 안에서 부른 요청)은 띠를 켜지 않고, 세 번 잇달아 실패할 때만 '연결이 끊겼습니다' 한 줄.
+//   · 화면을 처음 그리는 요청(새로 고침·주소로 바로 들어옴 — 누름이 없음)도 주소를 바꾼 읽기(nav)와 같이 띠·8초 안내·실패 띠를 켠다(항목 117 #11:
+//     시작 요청 config 가 12초 늦으면 12초 동안 빈 화면에 아무 표시가 없었다). 시작(initNet)부터 처음 조용해질 때(idle)까지의 요청이 그것이다.
+//     로고 받기(brandGet)처럼 없어도 화면이 되는 받기(QUIET)는 그 때도 조용히 둔다.
 //   · 창이 열려 있으면 이 자리(#net)가 맨 위 창 안, 머리 줄(제목·✕) 바로 아래에 붙는다 — 알림 상자와 같은 길(dialog.ts raiseToasts, 중간 1).
 //   · 화면 읽기 프로그램: 8초 안내·연결 끊김은 처음부터 있는 빈 알림 자리(role=status)의 글만 바꿔 읽힌다(낮음 4). 실패 띠는 role=alert.
 //   · 본문 자리는 로그인한 화면(main.main)과 학생 링크 화면(main.stu-main) 둘(낮음 3).
@@ -32,6 +35,8 @@ export function failHere(msg: string, retry: () => void, old = false): TemplateR
   return html`<div class="net-band net-here" role="alert"><span>${old ? "새로 불러오지 못했습니다(앞 자료를 보고 있습니다)" : "불러오지 못했습니다"}: ${msg}</span><button type="button" class="btn sm" @click=${retry}>다시 시도</button></div>`;
 }
 
+/** 없어도 화면이 되는 받기 — 기다림·실패 표시를 켜지 않는다(로고: brand.ts 가 실패를 삼키고 글자 표시로 둔다) */
+const QUIET: ReadonlySet<string> = new Set(["brandGet"]);
 /** 누른 뒤 이 안에 시작한 요청이 그 누름의 요청이다 */
 const ARM_MS = 1000;
 /** 이보다 빨리 오면 띠를 켜지 않는다(번쩍이지 않게) */
@@ -52,6 +57,8 @@ const live = new Set<Req>();
 /** 바쁜 요소 → 기다리는 요청 수. stop = 다시 누름을 막는 요소(쓰기 단추 등, kind press). 길잡이(링크·탭·조건 칸·◀ ▶)는 바쁜 모양만 — 빨리 두 번 넘기기를 막지 않는다 */
 const busyEls = new Map<Element, { n: number; stop: boolean }>();
 let lastKind: Kind = "press", lastEl: Element | null = null, lastEnd = -1, lastSave = false;
+/** 시작(initNet)부터 처음 조용해질 때(idle)까지 — 그 사이 누름 없이 시작한 요청은 화면을 처음 그리는 요청이다(nav) */
+let booting = false;
 let cancelShow: (() => void) | null = null, cancelLong: (() => void) | null = null, cancelIdle: (() => void) | null = null;
 let bgFails = 0;
 const now = () => performance.now();
@@ -68,11 +75,14 @@ function arm(target: EventTarget | null, kind?: Kind): void {
 export function begin(abort: () => void, action = ""): Req | null {
   if (inLoop()) return null;
   const t = now(), read = READS.has(action);
+  if (QUIET.has(action)) return { el: null, kind: "quiet", read, abort, at: t };
   let r: Req | null = null;
   if (armed && t - armed.at < ARM_MS) { r = { el: armed.el, kind: armed.kind, read, abort, at: t }; lastSave = false; }
   // 이어받기(누른 뒤 이어지는 요청): 읽기는 이어받는다. 저장은 앞 사슬에 저장이 있었을 때만 — 누름과 상관없는 칸 저장이 우연히 60ms 안에 시작했다고
   //   누름의 종류(띠·8초 안내·실패 띠)를 얻지 않게(#161 두 번째 확인 검수 그 밖 2)
   else if ((live.size || t - lastEnd < CHAIN_MS) && (read || lastSave)) r = { el: lastEl, kind: lastKind, read, abort, at: t };
+  // 화면을 처음 그리는 요청(새로 고침·주소로 바로 들어옴): 주소를 바꾼 읽기와 같이 띠·8초 안내·실패 띠(#11)
+  else if (booting) r = { el: null, kind: "nav", read, abort, at: t };
   if (!r) return { el: null, kind: "quiet", read, abort, at: t }; // 누름과 상관없는 요청(칸 저장 등): 띠·실패 띠를 켜지 않는다(그 부품이 스스로 알린다 — cell_queue 의 [다시 보내기])
   live.add(r);
   lastKind = r.kind; lastEl = r.el; if (saving(r)) lastSave = true;
@@ -97,6 +107,7 @@ function release(r: Req | null): void {
   cancelIdle = after(CHAIN_MS, () => { cancelIdle = null; if (!live.size) idle(); });
 }
 function idle(): void {
+  booting = false;
   cancelShow?.(); cancelShow = null; cancelLong?.(); cancelLong = null;
   if (ui.long) say("");
   ui.bar?.remove(); ui.bar = null; ui.long?.remove(); ui.long = null;
@@ -138,7 +149,8 @@ export function fail(r: Req | null, msg: string, code = ""): void {
 }
 function shownSomewhere(msg: string): boolean {
   const key = msg.slice(0, 24);
-  for (const el of document.querySelectorAll<HTMLElement>("#toasts .toast.bad, main, dialog[open]")) if (el.innerText.includes(key)) return true;
+  // .gatepage = 시작·로그인 틀(시작 요청이 실패하면 그 화면이 까닭과 [다시 시도]를 보인다 — 띠를 겹치지 않게)
+  for (const el of document.querySelectorAll<HTMLElement>("#toasts .toast.bad, main, dialog[open], .gatepage")) if (el.innerText.includes(key)) return true;
   return false;
 }
 
@@ -184,7 +196,7 @@ function place(): void {
     const r = m.getBoundingClientRect();
     b.style.left = `${r.left}px`; b.style.width = `${r.width}px`;
     m.style.paddingTop = shown ? `${Math.ceil(b.getBoundingClientRect().height)}px` : "";
-  }
+  } else { b.style.left = "0px"; b.style.width = "100%"; } // 본문이 아직 없음(시작 화면): 맨 위 온 폭
 }
 function btn(label: string, fn: () => void): HTMLButtonElement {
   const x = document.createElement("button");
@@ -272,6 +284,7 @@ function showConn(): void {
 
 /** 시작할 때 한 번(main.ts). 화면 그리기(hashchange)보다 먼저 듣도록 가장 먼저 부른다 */
 export function initNet(): void {
+  booting = true;
   document.addEventListener("pointerdown", (e) => arm(e.target), true);
   document.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") arm(e.target); }, true);
   document.addEventListener("change", (e) => arm(e.target), true);
