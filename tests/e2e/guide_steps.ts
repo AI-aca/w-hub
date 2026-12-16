@@ -801,7 +801,7 @@ export const TASKS: Task[] = [
       await click(p, dlg(p).getByRole("tab", { name: ui("s-rep-2", 2), exact: true }));
       await rest(p, 600);
       await click(p, dlg(p).getByRole("tab", { name: ui("s-rep-2", 3), exact: true }));
-      await expect(dlg(p).getByLabel("채점 요약")).toBeVisible(LOAD);
+      await expect(dlg(p).getByLabel("진단 요약")).toBeVisible(LOAD);
     },
     "s-rep-3": async (p) => {
       await point(p, dlg(p).getByRole("link", { name: ui("s-rep-3"), exact: true }));

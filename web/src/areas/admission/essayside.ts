@@ -12,6 +12,7 @@ import { md } from "./mdview";
 import { checklistView } from "./checklist";
 import { UNASSIGNED } from "./fowords";
 import { grow } from "../../shared/ui/textbox";
+import { aiWhy, blockOf } from "./ailock";
 import { live } from "lit-html/directives/live.js";
 import { annotMarks, layoutAnnots } from "./annot_layout";
 import { annotGoTo } from "./annot_field";
@@ -37,7 +38,7 @@ export function sidePane(app: App, it: Item, canEdit: boolean, admin: boolean): 
 
 function fbPane(app: App, it: Item, canEdit: boolean): TemplateResult {
   const f = fbOf(it.key);
-  return html`<p class="note" style="margin:8px 0">이 문항에 대한 선생님 피드백입니다. 학생 화면에 보입니다. [저장하기]를 눌러야 저장됩니다(비우기도 됩니다).</p>
+  return html`<p class="note" style="margin:8px 0">이 문항에 대한 선생님 피드백입니다. 학생 화면에 보입니다.${canEdit ? " [저장하기]를 눌러야 저장됩니다(비우기도 됩니다)." : ""}</p>
     <textarea ${grow()} class="ps-ta" aria-label="문항별 선생님 피드백" ?readonly=${!canEdit} .value=${live(fbText(it.key))}
       @input=${(e: Event) => { E.fbs[it.key] = (e.target as HTMLTextAreaElement).value; app.redraw(); }}></textarea>
     ${f ? html`<div class="note">마지막 저장 ${dt(ymdhm(f.updated_at))}${f.by_name ? ` · ${f.by_name}` : ""}</div>` : nothing}`;
@@ -49,15 +50,16 @@ function aiPane(app: App, it: Item, kind: AiKind, canEdit: boolean, admin: boole
   const undecided = d.target === UNASSIGNED;
   const r = d.ai.find((x) => x.kind === kind && x.school_name === it.school && x.question_label === it.label);
   const what = kind === "help" ? "AI 도움받기" : "항목별 체크리스트";
+  const off = blockOf(d.ready && [d.ready[kind]], d.ai_ready); // 잠금 = 서버 판정(AI 키 · 이 종류의 지시문) — ailock.ts
   return html`<p class="note" style="margin:8px 0">${kind === "help" ? "지금 칸의 글을 AI 가 읽고 고칠 점을 알려 줍니다. 학생에게는 보이지 않습니다."
       : "지금 칸의 글이 문항의 세부 요구조건을 지켰는지 AI 가 확인합니다."} 문항 제한 글자 수의 60% 이상 써야 받을 수 있습니다. 학생 이름은 AI 에 보내지 않습니다.</p>
     <div class="ps-row">
-      ${canEdit ? html`<button class="btn sm" ?disabled=${!!job || !!E.busy || !d.ai_ready || undecided} @click=${() => startAi(app, kind, it)}>${kind === "help" ? "AI 도움받기" : "체크리스트 확인"}</button>` : nothing}
+      ${canEdit ? html`<button class="btn sm" ?disabled=${!!job || !!E.busy || !!off || undecided} @click=${() => startAi(app, kind, it)}>${kind === "help" ? "AI 도움받기" : "체크리스트 확인"}</button>` : nothing}
       ${admin && r ? html`<button class="btn sm" ?disabled=${!!job} @click=${() => reset(app, kind, it, what)}>초기화</button>` : nothing}
       ${changed(it.key) ? html`<span class="note">저장하지 않은 고친 글로 받습니다.</span>` : nothing}
     </div>
     ${undecided ? html`<div class="note" role="status" style="color:var(--bad)">지원학교가 정해지지 않아 ${what}을(를) 받을 수 없습니다. 지원·합격 › 합격·링크 › [입시 정보]에서 지원학교를 먼저 정해 주세요.</div>` : nothing}
-    ${d.ai_ready ? nothing : html`<div class="note">AI 키가 아직 없어 쓸 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.</div>`}
+    ${aiWhy(app, off, "AI 키가 아직 없어 쓸 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.")}
     ${job ? html`<div class="callout al-in" role="status">${job.msg} 이 창을 닫아도 계속 만들어집니다.</div>` : nothing}
     ${r ? html`<div class="ps-ai" aria-label=${`${what} 결과`}>${kind === "checklist" ? checklistView(r.body, app.ws === "yonsei") : md(r.body)}<div class="note">${dt(ymdhm(r.created_at))} 결과</div></div>`
       : job ? nothing : html`<div class="empty">아직 받은 결과가 없습니다.</div>`}`;
