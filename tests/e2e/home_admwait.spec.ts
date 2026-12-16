@@ -9,6 +9,7 @@ import { mkdirSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Page, type Route } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
+import { addPromptsSql, PROMPTS_A } from "./ai_prompts";
 
 test.describe.configure({ mode: "serial" });
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
@@ -16,6 +17,7 @@ test.beforeAll(() => {
   resetDb();
   sql(`update core.workspace_areas set ready = true where area = 'admission' and workspace_id in ('weiz', 'yonsei')`);
   sql(`insert into core.settings (key, value) values ('gemini_key', '"test-fake"'::jsonb), ('gemini_model', '"test-model"'::jsonb)`); // 가짜 AI 키(진단 단추가 켜지게 — 진단 시작은 page.route 가짜 응답)
+  sql(addPromptsSql("weiz", PROMPTS_A)); // AI 잠금(키 + 지시문)을 푸는 지어낸 지시문 — 다른 시험 파일에 기대지 않게
 });
 test.afterAll(() => sql(`update core.workspace_areas set ready = false where area = 'admission' and workspace_id in ('weiz', 'yonsei')`));
 // deno-lint-ignore no-explicit-any
