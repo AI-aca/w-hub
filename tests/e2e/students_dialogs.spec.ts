@@ -366,7 +366,7 @@ test("밖에서 연 고치기 창: 동시 수정(409) 고르기 상자 · 저장
   expect((await call(request, "studentGet", { id: I.가 })).student.school_name).toBe("가상늦은중");
 });
 
-test("예전 입시 학생 화면(학생 권한의 센터 밖 학생): [정보 고치기] 단추 없음(그 학생은 받을 수 없음)", async ({ page, request }) => {
+test("예전 입시 학생 화면(학생 권한의 센터 밖 학생): [정보 고치기] 단추·학생 화면 링크 없이 까닭 한 줄 · 입시 정보 창도 같게", async ({ page, request }) => {
   const cs = ((await call(request, "me")).centers as J[]).filter((c) => c.workspace_id === WS);
   I.다 = (await call(request, "studentSave", { name: "창다", center_id: cs[1].id, school_name: "가상중" })).id;
   await call(request, "studentTrackSave", { student_id: I.다, school_year: AY, status: "active", adm_work: "manage" });
@@ -377,6 +377,15 @@ test("예전 입시 학생 화면(학생 권한의 센터 밖 학생): [정보 �
   await page.locator(".main table tbody tr", { hasText: "창다" }).locator("td").first().click();
   await expect(page.getByLabel("학생 정보")).toBeVisible();
   await expect(page.getByLabel("학생 정보").getByRole("button", { name: "정보 고치기" })).toHaveCount(0);
+  // 학생 화면도 열 수 없는 학생: 링크 대신 그 까닭 한 줄(총괄 지시 — 옆 창 가지)
+  await expect(page.getByLabel("학생 정보").getByRole("link", { name: "학생 화면에서 보기" })).toHaveCount(0);
+  await expect(page.getByLabel("학생 정보")).toContainText("담당 센터 밖 학생이라 학생 화면은 열 수 없습니다");
+  // 입시 정보 창도 같은 규칙: [정보 고치기]·학생 화면 링크 없이 까닭 한 줄
+  await page.goto(`/#/${WS}/apply?y=${AY}`);
+  await page.getByRole("button", { name: "창다 입시 정보" }).click();
+  await expect(info(page).getByTestId("adm-away")).toHaveText("담당 센터 밖 학생이라 학생 화면은 열 수 없습니다");
+  await expect(info(page).getByRole("button", { name: "정보 고치기" })).toHaveCount(0);
+  await expect(info(page).getByRole("link")).toHaveCount(0);
 });
 
 test("작업공간 B 입시 정보 창 → [정보 고치기] → 저장 뒤 입시 정보 창을 새 값으로 다시 엶", async ({ page, request }) => {
