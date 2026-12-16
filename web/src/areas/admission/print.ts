@@ -17,5 +17,5 @@ export async function printAs(fname: string): Promise<void> {
 /** 자소서 뷰어 파일 이름: [자소서] 이름(지원학교) */
 export const essayFileName = (name: string, target: string | null | undefined): string => `[자소서] ${name}(${target || "지원학교 미정"})`;
 
-/** 예상질문 파일 이름: [자소서_예상질문] 이름(학교) */
-export const iqFileName = (kind: string, name: string, school: string | null | undefined): string => `[${kind}_예상질문] ${name}(${school || "소속미상"})`;
+/** 예상질문 파일 이름: [자소서_예상질문] 이름(학교). 학교가 비어 있으면 "학교 미입력"(출력물 둘러보기 12-17 결정 7 — 예전 "소속미상") */
+export const iqFileName = (kind: string, name: string, school: string | null | undefined): string => `[${kind}_예상질문] ${name}(${school || "학교 미입력"})`;

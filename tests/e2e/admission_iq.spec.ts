@@ -217,18 +217,42 @@ test("전체 초기화(관리): 지울 질문·답 개수를 보이는 확인 �
   await expect(row(page, "가상질갑").locator("td").nth(5)).toContainText("미생성");
 });
 
-test("인쇄: 위·버튼 숨기고 질문·꼬리 질문 | 학생 답 표 한 장", async ({ page }) => {
+test("인쇄: [인쇄·PDF] = 공용 종이 틀(로고 · 작업공간 · 만든 날 · 누구 것) · 질문·꼬리 질문 | 학생 답 표 · 파일 이름(학교가 비면 \"학교 미입력\")", async ({ page }) => {
   await db`insert into admission.interviews (track_id, kind, questions_json, base_version, model, created_by) values (${S.tA}, 'ps', ${db.json(QS)}, '자소서 최신버전', 'test-model', 'owner@test.kr')`;
   await db`insert into admission.interview_answers (track_id, kind, question_title, answer) values (${S.tA}, 'ps', ${T1}, ${ANS})`;
   await open(page, "iq-vw@test.kr", iqUrl());
+  const printOnce = async () => {
+    await page.evaluate(() => { const w = window as unknown as { __pt: string[] }; w.__pt = []; window.print = () => { w.__pt.push(document.title); }; });
+    await page.locator(".head").getByRole("button", { name: "인쇄·PDF" }).click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __pt: string[] }).__pt.length)).toBe(1);
+    return page.evaluate(() => (window as unknown as { __pt: string[] }).__pt[0]);
+  };
+  const t = await printOnce();
+  const pp = page.locator("#paper-print .paper.flow");
+  await expect(pp).toHaveCount(1);
+  await expect(pp.locator(".paper-title")).toHaveText("자소서 기반 예상 면접 질문");
+  await expect(pp.locator(".paper-info")).toContainText("가상질갑");
+  await expect(pp.locator(".paper-info")).toContainText("지원학교");
+  await expect(pp.locator(".paper-logo, .paper-mark"), "선생님 화면 종이는 로고 자리 있음").toHaveCount(1);
+  await expect(pp.locator(".paper-f span").first()).toContainText("만든 날");
+  await expect(pp.locator("tbody tr")).toHaveCount(3);
+  await expect(pp).toContainText(ANS);
+  await expect(pp, "출제 의도는 인쇄에 넣지 않음(원본 PDF 와 같음)").not.toContainText("가상 출제 의도");
+  expect(t).toMatch(/^\[자소서_예상질문\] 가상질갑\(/);
   await page.emulateMedia({ media: "print" });
-  await expect(page.locator(".iq-print")).toBeVisible();
-  await expect(page.locator(".iq-print tbody tr")).toHaveCount(3);
-  await expect(page.locator(".iq-print")).toContainText(ANS);
-  await expect(page.locator(".iq-print"), "출제 의도는 인쇄에 넣지 않음(원본 PDF 와 같음)").not.toContainText("가상 출제 의도");
-  for (const s of [".iq-grid", ".top", ".head"]) await expect(page.locator(s).first()).toBeHidden();
+  for (const x of [".iq-grid", ".top", ".head"]) await expect(page.locator(x).first()).toBeHidden();
   await shot(page, "07_인쇄");
   await page.emulateMedia({ media: "screen" });
+  await page.evaluate(() => dispatchEvent(new Event("afterprint")));
+  await expect(page.locator("#paper-print")).toHaveCount(0);
+  // 학교가 비어 있으면 파일 이름 = (학교 미입력) — 예전 소속미상(출력물 둘러보기 12-17 결정 7)
+  const sch0 = (await db`select school_name from people.students where id = ${S.A}`)[0].school_name;
+  await db`update people.students set school_name = '' where id = ${S.A}`;
+  try {
+    await page.reload();
+    expect(await printOnce()).toMatch(/^\[자소서_예상질문\] 가상질갑\(학교 미입력\)$/);
+    await page.evaluate(() => dispatchEvent(new Event("afterprint")));
+  } finally { await db`update people.students set school_name = ${sch0} where id = ${S.A}`; }
 });
 
 // 6-14(예상질문 답 첨삭, 문서 65): 선생님이 학생 답에서 문장을 골라 색·메모 달기 → 고치기 → 다른 선생님이 먼저 고침(409) → 삭제 · 열람은 보기만.

@@ -1,5 +1,5 @@
 /* 입시 › 예상질문 탭·점수 근거 탭(6-10). 색은 W-HUB 공통 색 토큰만, 길이는 px 만.
-   넓은 화면: 왼쪽 질문 목록(+ 그 아래 첨삭 메모 상자, 6-14) + 오른쪽 고른 질문, 좁은 화면(900px 아래): 질문 목록 → 고른 질문 → 첨삭 메모 차례로 한 칸. 인쇄: .iq-print 한 장만. */
+   넓은 화면: 왼쪽 질문 목록(+ 그 아래 첨삭 메모 상자, 6-14) + 오른쪽 고른 질문, 좁은 화면(900px 아래): 질문 목록 → 고른 질문 → 첨삭 메모 차례로 한 칸. 인쇄: [인쇄·PDF] = 공용 종이 틀(iqview printIq · 학생 링크 stupaper.ts, 표는 아래 .sp-t). */
 .ps-top .seg{flex:0 1 auto;max-width:100%;min-width:0}
 .ps-top .seg button{padding:var(--sp-dense) var(--sp-3);font-size:var(--fs-m);white-space:nowrap;min-width:0;gap:var(--sp-dense)}
 /* 좁은 화면(#153 검수 낮음 3): 종류 단추의 개수 글('영재학교용 n개 · 과학고용 n개')은 단추 안 둘째 줄로, 글이 길면 줄바꿈 — 화면 밖으로 넘치지 않게 */
@@ -33,8 +33,7 @@
 .iq-txt{white-space:pre-wrap}
 .iq-ans{border-top:1px solid var(--line);padding-top:var(--sp-3)}
 .iq-ans .iq-txt{background:var(--neutral-soft);border-radius:var(--r-m);padding:var(--sp-2) var(--sp-3);margin-top:var(--sp-1)}
-.iq-print{display:none}
-/* 학생 링크 인쇄 종이(stupaper.ts, 공용 종이 틀 안): 왼쪽 질문·과제, 오른쪽 답 — 반반 · 줄바꿈 그대로 */
+/* 예상질문 · 공통과제 인쇄 종이(공용 종이 틀 안 — 선생님 iqview · 학생 링크 stupaper.ts): 왼쪽 질문·과제, 오른쪽 답 — 반반 · 줄바꿈 그대로 */
 .paper .sp-t{table-layout:fixed}
 .paper .sp-t :is(th,td){padding:var(--sp-dense) var(--sp-2); vertical-align:top; text-align:left; white-space:pre-wrap; font-size:var(--fs-m); line-height:1.45}
 .paper .sp-t ul{margin:var(--sp-1) 0 0; padding-left:var(--sp-4)}
@@ -47,16 +46,3 @@
 .bs-rep{font-size:var(--fs-m);line-height:1.7}
 .bs-rep h4{font-size:var(--fs-m);margin:var(--sp-3) 0 var(--sp-dense)}
 .bs-rep p{margin:0 0 var(--sp-dense)}
-@media print{
-  body:has(.iq-print) :is(.top,.side,.head,.noprint,#toasts,.callout){display:none!important}
-  body:has(.iq-print){background:var(--panel)}
-  body:has(.iq-print) .body{position:static;display:block}
-  body:has(.iq-print) :is(.main,.content){display:block;overflow:visible;padding:0}
-  .iq-print{display:block}
-  .iq-print h1{font-size:20px;margin:0 0 4px}
-  .iq-print .iq-pm{font-size:13px;color:var(--mute);margin-bottom:12px}
-  .iq-print table{width:100%;border-collapse:collapse;font-size:12px;line-height:1.5}
-  .iq-print th,.iq-print td{border:1px solid var(--line);padding:6px 8px;vertical-align:top;text-align:left;width:50%;white-space:pre-wrap}
-  .iq-print tr{break-inside:avoid-page}
-  .iq-print ul{margin:4px 0 0;padding-left:16px}
-}
