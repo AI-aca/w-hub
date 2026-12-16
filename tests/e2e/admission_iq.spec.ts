@@ -344,7 +344,9 @@ test("6-14 답 첨삭(관리): 문장 골라 색·메모 달기 · 목록·칩·
 test("점수 근거 탭: 관리 = 점수/배점·설명 · 열람 = 근거 문장만 · 요약(🚨) · 리포트(관리자 전용·SYSTEM_DATA 지움) · 진단 이력에서 열기", async ({ page, browser }) => {
   await open(page, "iq-ad@test.kr", `/#/weiz/record/${S.A}`);
   await page.getByRole("link", { name: "점수 근거" }).first().click();
-  await expect(page).toHaveURL(new RegExp(`/${S.A}/basis(/\\d+)?(\\?.*)?$`));
+  // 진단 이력의 [점수 근거] = 학생 화면 위 큰 겹침(항목 117 뼈대 9절 6번) — 주소엔 ?v=b.… 만
+  await expect(page).toHaveURL(new RegExp(`/record/${S.A}\\?(.*&)?v=b\\.${S.A}\\.\\d+(&|$)`));
+  await expect(page.getByRole("dialog", { name: "점수 근거" })).toBeVisible();
   await expect(page.getByLabel("채점 요약")).toContainText("301점 🚨");
   await expect(page.getByLabel("채점 요약")).toContainText(`지원: ${SCH}`);
   const rep = page.getByLabel("AI 종합 평가 리포트");

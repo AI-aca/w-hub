@@ -294,10 +294,35 @@ test("학생 화면의 진단 결과표 단추(관리자용은 관리만) · 목
   const hist = page.getByLabel("진단 이력");
   await expect(hist.getByRole("link", { name: "교사용" }).first()).toBeVisible();
   await expect(hist.getByRole("link", { name: "관리자용" }), "열람은 관리자용 단추 없음").toHaveCount(0);
-  await hist.getByRole("link", { name: "학부모용" }).first().click();
-  await expect(page.locator(".dg .dg-page").first()).toBeVisible();
-  await expect(page).toHaveURL(new RegExp(`/report/${S.id2}/parent(\\?.*)?$`));
-  await clean(page, "학생 화면 → 진단 결과표");
+  // 학생 화면 쪽 진단 결과표 = 화면을 옮기지 않고 입시 목록과 같은 큰 겹침(bigView, 항목 117 뼈대 9절 6번) — 주소에 ?v= 만 붙음
+  const pv = hist.getByRole("link", { name: "학부모용" }).first();
+  await pv.click();
+  const bv = page.getByRole("dialog", { name: "진단 결과표" });
+  await expect(bv.locator(".dg .dg-page").first()).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/record/${S.A}\\?(.*&)?v=r\\.${S.A}\\.${S.id2}\\.parent(&|$)`));
+  await expect(hist).toBeVisible(); // 뒤 학생 화면 그대로
+  await expect(bv.getByRole("button", { name: "인쇄" })).toBeVisible();
+  await expect(bv.getByRole("button", { name: "PDF로 저장" })).toBeVisible();
+  await expect(bv.getByRole("link", { name: "고치러 가기" })).toHaveAttribute("href", new RegExp(`/record/${S.A}/report/${S.id2}/parent$`)); // 예전 결과표 화면 주소는 그대로 산다
+  await clean(page, "학생 화면 → 진단 결과표 겹침");
+  // 새로 고쳐도 같은 겹침
+  await page.reload();
+  await expect(page.getByRole("dialog", { name: "진단 결과표" }).locator(".dg .dg-page").first()).toBeVisible();
+  // 점수 근거 탭 → 같은 겹침 안 점수 근거, 뒤로 가기 = 닫기
+  await page.getByRole("dialog", { name: "진단 결과표" }).getByRole("tab", { name: "점수 근거" }).click();
+  await expect(page.getByRole("dialog", { name: "점수 근거" }).getByLabel("채점 요약")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog.bv")).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/record/${S.A}(\\?(?!.*v=).*)?$`));
+  // 연 단추로 커서: 다시 열고 Esc
+  await page.getByLabel("진단 이력").getByRole("link", { name: "교사용" }).first().click();
+  await expect(page.getByRole("dialog", { name: "진단 결과표" }).locator(".dg-warn")).toContainText("교사용 보기");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog.bv")).toHaveCount(0);
+  await expect(page.getByLabel("진단 이력").getByRole("link", { name: "교사용" }).first()).toBeFocused();
+  // 볼 권한이 없는 종류(열람의 관리자용)는 주소로 와도 예전 화면과 같은 말로 막힘
+  await page.goto(`/#/weiz/record/${S.A}?v=r.${S.A}.${S.id2}.admin`);
+  await expect(page.getByRole("dialog", { name: "진단 결과표" })).toContainText("관리자용 진단 결과표는 관리 권한이 있어야 볼 수 있습니다.");
 });
 
 // 머리 로고(항목 117 총괄 결정 2 — 센터별 출력물 로고, 0029): 그 학생 센터 로고 → 작업공간 출력물 로고 → 글자 상자(성적표와 같은 차례).

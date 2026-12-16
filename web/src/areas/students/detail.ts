@@ -21,7 +21,7 @@ import { can } from "../../shell/app";
 import { head, type Tab, visibleMenus } from "../../shell/layout";
 import { unknownScreen } from "../../shell/denied";
 import { infoCard, who } from "./info";
-import { label, loadDetail, loadList, type Load, loadTab, retryTab, S, type Student, type TabBundle, toList, toTab } from "./state";
+import { type Detail, label, loadDetail, loadList, type Load, loadTab, retryTab, S, type Student, type TabBundle, toList, toTab } from "./state";
 import { classTab } from "./tab_class";
 import { mockTab, naesinTab } from "./tab_scores";
 import { admissionTab, type AdmPart } from "./tab_admission";
@@ -123,11 +123,14 @@ const KIND: Record<string, string> = { students: "학생 정보", class: "실전
  *  한 번에 여러 칸을 고친 줄은 칸마다 한 줄. 값은 studentGet 이 준 것(학생 화면이 받아 둔 것 — 새로 부르지 않음). 옛 …/history 주소로 오면 연 채로 */
 function openHistory(app: App): void {
   const val = (v: unknown) => String(v ?? "") || "(없음)";
+  const id = S.detail?.student.id ?? "";
+  // 열 때마다(거르기 포함) 새로 받는다 — 고치기 창 [저장] 직후에 열어도 방금 바뀐 줄이 보이게(화면의 학생 응답을 기다리지 않음)
+  const fresh = async () => (await api<Detail>("studentGet", { id })).history;
   openHistoryDrawer({
     title: "바뀐 내역", subtitle: S.detail ? label(S.detail.student) : "",
     filters: [{ key: "", label: "전체" }, { key: "students", label: KIND.students }, { key: "class", label: KIND.class }],
     empty: "아직 바뀐 내역이 없습니다.",
-    load: async ({ filter }) => (S.detail?.history ?? []).filter((h) => !filter || (h.area ?? "students") === filter).flatMap((h, i): HistoryRow[] => {
+    load: async ({ filter }) => (await fresh()).filter((h) => !filter || (h.area ?? "students") === filter).flatMap((h, i): HistoryRow[] => {
       const area = h.area ?? "students";
       const course = area === "class" ? String(h.detail.course ?? "") : "";
       const one = { at: h.at, who: who(app, h.email, h.name), action: h.action, target: [KIND[area] ?? area, course].filter(Boolean).join(" · "), undoable: false };

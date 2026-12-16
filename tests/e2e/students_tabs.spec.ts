@@ -38,6 +38,12 @@ const ACCTS: [string, string, J[]][] = [
 const tabs = (page: Page) => page.locator(".head .tabs a");
 /** [바뀐 내역] 옆 창(공용 history_drawer — 머리 보조 단추, 항목 117 뼈대 9절) */
 const hist = (page: Page) => page.getByRole("dialog", { name: "바뀐 내역" });
+/** 표의 학생 이름 = 학생 요약 옆 창(항목 117 뼈대 9절 5번) → [학생 화면 열기] */
+const viaSheet = async (page: Page, link: Locator) => {
+  await link.click();
+  await expect(page.getByTestId("stu-sheet")).toBeVisible();
+  await page.getByRole("link", { name: "학생 화면 열기" }).click();
+};
 /** 탭 이름만(아래 작은 한 줄 — 지금 상태·'기록 없음'·'대상 아님' — 을 뺀 글자). 작은 한 줄은 탭마다 small 로 따로 단언한다(#185·#186 검수 L5) */
 const labels = (l: Locator) => l.evaluateAll((as) => as.map((a) => { const t = a.textContent ?? "", s = a.querySelector("small")?.textContent ?? ""; return (s && t.endsWith(s) ? t.slice(0, -s.length) : t).trim(); }));
 /** 학생 화면이 부른 서버 동작 이름(탭 묶음을 그 탭을 열 때만 부르는지 보기) */
@@ -222,229 +228,7 @@ test("권한 조합(학생 + 수업): [실전특강] 탭과 학생 정보 안 �
   await expect.poll(() => labels(tabs(page))).toEqual(["학생 정보", "실전특강"]);
   // 옛 [바뀐 내역] 주소 → 학생 정보 탭, 바뀐 내역 옆 창을 연 채
   await page.goto(one(I.탭가, "history"));
-  await expect(page).toHaveURL(new RegExp(`/students/${I.탭가}(\\?[^?]*)?// 5회차 PR 5-A 화면 시험 → 차례 4-1(뼈대 확정 3절): 학생 한 명 화면 탭 = 위 띠와 같은 이름·차례 [학생 정보]·[모의고사]·[내신]·[실전특강]·〔입시: [생기부]·[자소서]·[면접]·[지원·합격]〕 (docs/학생화면_탭_조회.md).
-//   권한 조합별 탭 숨김/표시(위 띠에 없거나 묶음 null = 숨김) · 기록 없는 탭은 자리를 지키고 흐리게(기록 없음·대상 아님) · 옛 탭 주소(scores·admission·history) → 새 탭 ·
-//   모의고사·내신 줄 → 그 화면 이동 · 실전특강 평가 요약 · 입시 학년도 카드(탭마다 그 일의 줄) · 학생 정보 안 [바뀐 내역] 펼침의 반 이동(A1반 → A2반)과 과정 이름 ·
-//   모르는 탭 주소 안내 · 학생 정보 자동 저장 · 동시 수정(409) 고르기 · 보관 때 실전특강 반에서 함께 빼기.
-//   자료는 모두 가상(이름·학교·반). 센터는 이름 대신 작업공간 A 의 첫 운영 센터 번호를 쓴다(공개 저장소).
-import { execFileSync } from "node:child_process";
-import { expect, test, type APIRequestContext, type Page, type Locator } from "@playwright/test";
-import { loginAs, prepare, resetDb } from "./fixtures";
-import { API, SIGN, WEB } from "./urls";
-
-test.describe.configure({ mode: "serial" });
-test.beforeAll(resetDb);
-const shots = process.env.SHOTS_DIR;
-const shot = async (page: Page, name: string) => { if (shots) await page.screenshot({ path: `${shots}/${name}.png` }); };
-const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
-// deno-lint-ignore no-explicit-any
-type J = Record<string, any>;
-const Y = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
-const WS = "weiz";
-const I: J = {};
-
-async function token(rq: APIRequestContext, email: string, name = email): Promise<string> {
-  const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(name)}`)).text();
-  return (await (await rq.post(API, { headers: { origin: WEB }, data: { action: "login", credential: cred } })).json()).token;
-}
-async function call(rq: APIRequestContext, action: string, body: J = {}, tk = I.owner): Promise<J> {
-  const j = await (await rq.post(API, { headers: { origin: WEB }, data: { action, token: tk, ws: WS, ...body } })).json();
-  if (j.ok === false) throw new Error(`${action}: ${j.error}`);
-  return j;
-}
-const m = (area: string, role: string) => ({ workspace_id: WS, area, role, center_ids: null });
-/** 권한 조합: 학생만 / 학생 + 내신 / 학생 + 수업 */
-const ACCTS: [string, string, J[]][] = [
-  ["tab-v@test.kr", "학생만", [m("students", "viewer")]],
-  ["tab-n@test.kr", "내신만", [m("students", "viewer"), m("scores_naesin", "viewer")]],
-  ["tab-c@test.kr", "수업만", [m("students", "viewer"), m("class", "viewer")]],
-];
-const tabs = (page: Page) => page.locator(".head .tabs a");
-/** [바뀐 내역] 옆 창(공용 history_drawer — 머리 보조 단추, 항목 117 뼈대 9절) */
-const hist = (page: Page) => page.getByRole("dialog", { name: "바뀐 내역" });
-/** 탭 이름만(아래 작은 한 줄 — 지금 상태·'기록 없음'·'대상 아님' — 을 뺀 글자). 작은 한 줄은 탭마다 small 로 따로 단언한다(#185·#186 검수 L5) */
-const labels = (l: Locator) => l.evaluateAll((as) => as.map((a) => { const t = a.textContent ?? "", s = a.querySelector("small")?.textContent ?? ""; return (s && t.endsWith(s) ? t.slice(0, -s.length) : t).trim(); }));
-/** 학생 화면이 부른 서버 동작 이름(탭 묶음을 그 탭을 열 때만 부르는지 보기) */
-function calls(page: Page): string[] {
-  const out: string[] = [];
-  page.on("request", (r) => { if (r.url().endsWith("/api")) { try { out.push(String((r.postDataJSON() as J).action)); } catch { /* 몸 없음 */ } } });
-  return out;
-}
-const BUNDLES = ["studentScores", "studentClass", "studentAdmission"];
-const tabOf = (page: Page, k: string) => page.locator(`.head .tabs a[data-tab=${k}]`);
-const ALL = ["학생 정보", "모의고사", "내신", "실전특강", "생기부", "자소서", "면접", "지원·합격"];
-const open = async (page: Page, email: string, path: string) => { await prepare(page); await page.goto("/"); await loginAs(page, email); await page.goto(path); };
-const one = (id: string, tab = "") => `/#/${WS}/students/${id}${tab ? `/${tab}` : ""}`;
-
-test("준비: 영역 켜기 · 가상 학생 · 실전특강 과정(반 이동) · 모의고사 · 내신 · 입시 등록 · 권한 조합 계정", async ({ request }) => {
-  I.owner = await token(request, "owner@test.kr", "원장");
-  sql(`update core.workspace_areas set ready = true where workspace_id = '${WS}' and area in ('scores_mock', 'scores_naesin', 'class', 'scores_weekly', 'admission')`);
-  I.center = (await call(request, "me")).centers.find((c: J) => c.workspace_id === WS).id;
-  for (const n of ["탭가", "탭나", "탭다"]) I[n] = (await call(request, "studentSave", { name: n, center_id: I.center, school_name: "가상중" })).id;
-  // 실전특강: 과정 · 올해 학기 · 반 둘. 탭가를 A1반에 넣었다가 A2반으로 옮긴다(바뀐 내역: 반 이동)
-  await call(request, "classSetup", { kind: "course", name: "가상 실전특강반" });
-  let meta = await call(request, "classMeta");
-  I.course = meta.courses[0].id;
-  await call(request, "classSetup", { kind: "term", course_id: I.course, name: "올해 학기", starts_on: `${Y}-01-01`, ends_on: `${Y}-12-31` });
-  for (const name of ["A1반", "A2반"]) await call(request, "classSetup", { kind: "class", course_id: I.course, name });
-  meta = await call(request, "classMeta");
-  I.term = meta.terms[0].id;
-  const cls = (n: string) => meta.classes.find((c: J) => c.name === n).id;
-  await call(request, "rosterAdd", { course_id: I.course, student_ids: [I.탭가, I.탭다] });
-  for (const k of ["A1반", "A2반"]) {
-    const e = (await call(request, "rosterList", { course_id: I.course })).rows.find((r: J) => r.student_id === I.탭가);
-    await call(request, "rosterSave", { course_id: I.course, student_id: I.탭가, ver: e.ver, class_id: cls(k), scores: e.scores, note: e.note, status: e.status });
-  }
-  // 모의고사 하나에 응시, 내신 수학 두 시험(88 → 91)
-  I.mock = (await call(request, "mockCreate", { school_year: Y + 2, round: 1, title: "가상 모의" })).id;
-  await call(request, "mockTakerAdd", { id: I.mock, student_ids: [I.탭가] });
-  await call(request, "naesinSubjectSave", { center_id: I.center, name: "수학", layout: "basic" });
-  sql(`insert into org.schools (workspace_id, center_id, name, level, sort) values ('${WS}', ${I.center}, '가상중', '중', 1) on conflict do nothing`);
-  const ex = async (sem: number, per: string) => (await call(request, "naesinExamEnsure", { center_id: I.center, school_year: Y, semester: sem, period: per, subject: "수학" })).id;
-  I.n1 = await ex(1, "중간"); I.n2 = await ex(1, "기말");
-  sql(`insert into assess.attempts (assessment_id, student_id, center_id, school_id, grade_at, score, status)
-       select a, '${I.탭가}', ${I.center}, (select id from org.schools where workspace_id = '${WS}' and name = '가상중' limit 1), '중2', s, '정상'
-       from (values (${I.n1}, 88), (${I.n2}, 91)) v(a, s)`);
-  // 입시: 영재학교·과학고 입시 Y+2학년도 등록
-  await call(request, "studentTrackSave", { student_id: I.탭가, school_year: Y + 2 });
-  for (const [email, name, ms] of ACCTS) {
-    await token(request, email, name);
-    await call(request, "userSave", { email, status: "approved", memberships: ms });
-  }
-});
-
-test("원장: 탭 여덟(위 띠 이름·차례, 입시 넷은 상자) · 모의고사 · 내신 · 실전특강 · 입시 넷 · 학생 정보 안 바뀐 내역의 반 이동과 과정 이름 · 기록 없는 탭은 흐리게", async ({ page }) => {
-  const sent = calls(page);
-  await open(page, "owner@test.kr", one(I.탭가));
-  await expect(page.getByRole("heading", { name: "탭가" })).toBeVisible();
-  await expect.poll(() => labels(tabs(page))).toEqual(ALL);
-  // 머리: 이름 + 사실 한 줄(학년 | 학교 | 센터)을 글자로 — 학년을 모르면 뺌. 구분 칩 없음(칩은 상태에만)
-  await expect(page.getByTestId("stu-facts")).toHaveText(/^가상중 \| \S+$/);
-  await expect(page.locator(".head .hrow .chip")).toHaveCount(0);
-  // 탭 이름 아래 한 줄 = 그 일의 지금 상태(학생 기본 응답 studentGet 의 요약 하나로)
-  await expect(tabOf(page, "mock").locator("small")).toHaveText("1회 응시");
-  await expect(tabOf(page, "naesin").locator("small")).toHaveText(`${Y} 1학기 기말`);
-  await expect(tabOf(page, "class").locator("small")).toHaveText("가상 실전특강반 · A2반");
-  // 학생 정보 탭으로 열면 탭 묶음 셋을 부르지 않는다(원장님 결정 — 요약은 studentGet 에)
-  expect(sent.filter((a) => BUNDLES.includes(a)), "학생 정보만 열었을 때 탭 묶음 조회 없음").toEqual([]);
-  await expect.poll(() => labels(page.locator(".head .tabs .tgrp a"))).toEqual(["생기부", "자소서", "면접", "지원·합격"]); // 입시 넷은 한 상자
-  await expect(page.locator(".head .tabs .tgrp .tgl")).toHaveText("입시");
-  // 탭가: 입시 등록만(생기부 파일·자소서·면접·결과 없음) → 입시 넷은 자리를 지키고 흐리게 '기록 없음', 기록 있는 탭은 흐리지 않음
-  for (const k of ["record", "essay", "interview", "apply"]) { await expect(tabOf(page, k)).toHaveClass(/\bdim\b/); await expect(tabOf(page, k).locator("small")).toHaveText("기록 없음"); }
-  for (const k of ["info", "mock", "naesin", "class"]) await expect(tabOf(page, k)).not.toHaveClass(/\bdim\b/);
-  // 학생 정보: 읽는 모양(칸 없음) + [정보 고치기](뼈대 확정 3절)
-  await expect(page.getByRole("button", { name: "저장", exact: true })).toHaveCount(0);
-  await expect(page.getByTestId("stu-info").getByRole("button", { name: "정보 고치기" })).toBeVisible();
-  await expect(page.getByTestId("stu-last")).toContainText("마지막 수정");
-  await shot(page, "5a_01_기본정보_1440");
-  await tabOf(page, "mock").click();
-  await expect(page.getByTestId("stu-mock")).toContainText(`${Y + 2}학년도 1차`);
-  expect(sent.filter((a) => BUNDLES.includes(a)), "모의고사 탭을 열면 그 묶음만").toEqual(["studentScores"]);
-  await expect(page.getByTestId("stu-naesin"), "모의고사 탭에는 모의고사만").toHaveCount(0);
-  await shot(page, "5a_02_모의고사_1440");
-  await tabOf(page, "naesin").click();
-  const nae = page.getByTestId("stu-naesin");
-  await expect(nae).toContainText("2회");
-  await expect(nae.locator(".kpi", { hasText: "평균 점수" })).toContainText("89.5");
-  await expect(nae).toContainText("88");
-  await expect(nae).toContainText("91");
-  await shot(page, "5a_02_내신_1440");
-  // 내신 줄 → 내신 성적 입력(센터·학년도·과목·시험 조건이 주소에)
-  await nae.locator("tbody tr").first().click();
-  await expect(page).toHaveURL(new RegExp(`#/${WS}/naesin/input\\?.*c=${I.center}.*e=1-`));
-  // 옛 [성적] 주소는 [모의고사] 탭으로 바꿔 적음
-  await page.goto(one(I.탭가, "scores"));
-  await expect(page).toHaveURL(new RegExp(`/mock/${I.탭가}(\\?[^?]*)?$`));
-  await page.getByTestId("stu-mock").locator("tbody tr").first().click();
-  await expect(page).toHaveURL(new RegExp(`#/${WS}/mock/${I.mock}/input`));
-  // 실전특강
-  await page.goto(one(I.탭가, "class"));
-  const c = page.getByTestId("stu-course");
-  await expect(c).toContainText("가상 실전특강반");
-  await expect(c).toContainText("A2반");
-  await expect(c.locator(".chip.ok")).toHaveText("수강 중");
-  await expect(c.getByRole("link", { name: "실전특강 화면에서 보기" })).toHaveAttribute("href", `#/${WS}/class/${I.term}/roster`);
-  await shot(page, "5a_03_실전특강_1440");
-  // 입시 넷: [생기부] 탭 = 입시 화면의 생기부 진단 본문(학생 화면은 사이트에 하나, 차례 4-2) — 머리에 입시 등록 칩·입시 관리 켜기
-  await tabOf(page, "record").click();
-  await expect(page.getByLabel("업로드한 생기부")).toBeVisible();
-  await expect(page.getByLabel("진단 이력")).toBeVisible();
-  await expect(page.locator(".head .hrow")).toContainText(`${Y + 2}학년도 입시`);
-  await expect(page.locator(".head .hrow").getByRole("checkbox", { name: /입시 관리/ })).toBeChecked();
-  await shot(page, "5a_04_생기부_1440");
-  // 나머지 셋: 학년도 카드에 그 일의 줄만
-  const adm = page.getByTestId("stu-adm-track");
-  await tabOf(page, "apply").click();
-  await expect(adm).toContainText(`${Y + 2}학년도 입시`);
-  await expect(adm).toContainText("관리 중");
-  await expect(adm).toContainText("지원·합격");
-  await expect(adm).not.toContainText("자소서");
-  await tabOf(page, "essay").click();
-  await expect(adm).toContainText("자소서");
-  await tabOf(page, "interview").click();
-  await expect(adm).toContainText("면접");
-  // 바뀐 내역(머리 보조 단추 → 옆 창): 실전특강 줄은 대상 '실전특강 · 과정 이름' + 반 A1반 → A2반, 거르기로 학생 정보 줄과 갈림
-  await tabOf(page, "info").click();
-  await page.locator(".head").getByRole("button", { name: "바뀐 내역" }).click();
-  const h = hist(page);
-  const move = h.locator("tbody tr", { hasText: "반 이동" }).first();
-  await expect(move).toContainText("실전특강 · 가상 실전특강반");
-  await expect(move).toContainText("A1반 → A2반");
-  await expect(move.locator("td").nth(4)).toHaveText("반");
-  await shot(page, "5a_05_바뀐내역_1440");
-  await h.getByRole("group", { name: "바뀐 내역 거르기" }).getByRole("button", { name: "학생 정보" }).click();
-  await expect(h.locator("tbody tr", { hasText: "반 이동" })).toHaveCount(0);
-  await expect(h.locator("tbody tr").first()).toContainText("학생 정보");
-  await page.keyboard.press("Escape");
-  await expect(h).toHaveCount(0);
-  await expect(page.locator(".head").getByRole("button", { name: "바뀐 내역" })).toBeFocused(); // 닫으면 연 단추로 커서
-  // 기록이 없는 학생: 탭은 자리를 지키고 흐리게(모의고사·내신·실전특강 '기록 없음', 입시 넷 '대상 아님') · 본문은 빈 안내, 입시는 미등록 안내
-  await page.goto(one(I.탭나, "mock"));
-  await expect(page.getByTestId("stu-mock")).toContainText("아직 모의고사 기록이 없습니다.");
-  await expect.poll(() => labels(tabs(page))).toEqual(ALL);
-  for (const k of ["mock", "naesin", "class"]) await expect(tabOf(page, k).locator("small")).toHaveText("기록 없음");
-  for (const k of ["record", "essay", "interview", "apply"]) await expect(tabOf(page, k).locator("small")).toHaveText("대상 아님");
-  await expect(tabOf(page, "mock")).toHaveClass(/\bon\b/); // 흐린 탭도 열 수 있음
-  await shot(page, "5a_05b_기록없음_흐린탭_1440");
-  await page.goto(one(I.탭나, "naesin"));
-  await expect(page.getByTestId("stu-naesin")).toContainText("아직 내신 기록이 없습니다.");
-  await page.goto(one(I.탭나, "class"));
-  await expect(page.locator(".main")).toContainText("아직 실전특강 수강 기록이 없습니다.");
-  await page.goto(one(I.탭나, "admission"));
-  await expect(page).toHaveURL(new RegExp(`/record/${I.탭나}(\\?[^?]*)?$`));
-  await expect(page.getByTestId("stu-adm-none")).toContainText("입시 관리에 등록되지 않았습니다");
-});
-
-test("권한 조합(학생만): 볼 수 없는 영역의 탭은 숨김(흐리게 두지 않음), 주소로 들어오면 안내", async ({ page }) => {
-  await open(page, "tab-v@test.kr", one(I.탭가));
-  await expect(page.getByRole("heading", { name: "탭가" })).toBeVisible();
-  await expect.poll(() => labels(tabs(page))).toEqual(["학생 정보"]);
-  await expect(page.locator(".main")).not.toContainText("준비 중");
-  await page.goto(one(I.탭가, "mock"));
-  await expect(page.getByTestId("stu-tab-hidden")).toContainText("모의고사 기록을 볼 수 없습니다");
-  await page.goto(one(I.탭가, "record"));
-  await expect(page.getByTestId("stu-tab-hidden")).toContainText("기록을 볼 수 없습니다");
-  // 수업 권한이 없으면 바뀐 내역에 실전특강 줄이 없다
-  await page.goto(one(I.탭가, "history"));
-  await expect(hist(page).locator("tbody tr").first()).toContainText("학생 정보");
-  await expect(hist(page).locator("tbody tr", { hasText: "실전특강" })).toHaveCount(0);
-});
-
-test("권한 조합(학생 + 내신): [내신] 탭만 · 옛 [성적] 주소는 모의고사가 없으니 내신으로", async ({ page }) => {
-  await open(page, "tab-n@test.kr", one(I.탭가));
-  await expect.poll(() => labels(tabs(page))).toEqual(["학생 정보", "내신"]);
-  await tabOf(page, "naesin").click();
-  await expect(page.getByTestId("stu-naesin")).toBeVisible();
-  await expect(page.getByTestId("stu-mock")).toHaveCount(0);
-  await page.goto(one(I.탭가, "scores"));
-  await expect(page).toHaveURL(new RegExp(`/naesin/${I.탭가}(\\?[^?]*)?$`));
-  await expect(page.getByTestId("stu-naesin")).toBeVisible();
-});
-
-test("권한 조합(학생 + 수업): [실전특강] 탭과 학생 정보 안 바뀐 내역의 반 이동", async ({ page }) => {
-  await open(page, "tab-c@test.kr", one(I.탭가));
-  await expect.poll(() => labels(tabs(page))).toEqual(["학생 정보", "실전특강"]);
-));
+  await expect(page).toHaveURL(new RegExp(`/students/${I.탭가}(\\?[^?]*)?$`));
   await expect(hist(page).locator("tbody tr", { hasText: "반 이동" }).first()).toContainText("A1반 → A2반");
   await expect(page.getByTestId("stu-info")).toBeVisible(); // 뒤 학생 정보 탭이 그대로 보임
 });
@@ -639,7 +423,7 @@ test("학생 한 명 화면은 하나: 메뉴마다 그 탭이 켜진 채 열림
   // ② 실전특강 › 학생·반편성에서: 실전특강 탭 · [← 실전특강 목록] = 그 화면 · 왼쪽 = 그 화면의 학생(탭가·탭다), 칩 없음
   const roster = `/#/${WS}/class/${I.term}/roster`;
   await page.goto(roster);
-  await page.locator(".main").getByRole("link", { name: "탭가", exact: true }).click();
+  await viaSheet(page, page.locator(".main").getByRole("link", { name: "탭가", exact: true }));
   await at("class", I.탭가);
   await on("class", "실전특강", "class");
   await expect(page.getByRole("heading", { name: "탭가" })).toBeVisible();
@@ -668,7 +452,7 @@ test("학생 한 명 화면은 하나: 메뉴마다 그 탭이 켜진 채 열림
   await call(request, "mockConfigSave", { id: I.mock, ver: g.exam.ver, revs: g.exam.revs, school_year: Y + 2, round: 1, title: g.exam.title, date: "", conv: g.exam.conv, memo: "",
     areas: g.exam.areas, in_mock_total: true, class_session_id: null, items: { math: [{ id: null, no: "1", area: "대수", max: 10 }], sci: [] }, cutoffs: [] });
   await page.goto(`/#/${WS}/mock/${I.mock}/input`);
-  await page.locator(".main").getByRole("link", { name: "탭가" }).first().click();
+  await viaSheet(page, page.locator(".main").getByRole("link", { name: "탭가" }).first());
   await at("mock", I.탭가);
   await on("mock", "모의고사", "mock");
   await expect(back).toHaveText("← 모의고사 목록");
@@ -699,7 +483,7 @@ test("학생 한 명 화면은 하나: 메뉴마다 그 탭이 켜진 채 열림
   await at("naesin", I.탭가);
   await page.getByTestId("stu-naesin").locator("tbody tr").first().click();
   await expect(page).toHaveURL(new RegExp(`#/${WS}/naesin/input\\?`));
-  await page.getByRole("link", { name: "탭가 학생 상세" }).first().click();
+  await viaSheet(page, page.getByRole("link", { name: "탭가 학생 요약" }).first());
   await at("naesin", I.탭가);
   await on("naesin", "내신", "naesin");
   await expect(back).toHaveText("← 내신 목록");
@@ -717,7 +501,7 @@ test("학생 한 명 화면은 하나: 메뉴마다 그 탭이 켜진 채 열림
 // 늦은 응답(누름 점검 흠): 왼쪽 명단을 빠르게 두 번 누르면 앞 학생 응답이 뒤에 와도 지금 학생 화면을 덮지 않음 — 받은 학생 번호를 지금 주소의 학생과 대조
 test("왼쪽 명단 빠르게 두 번: 앞 학생(탭가) 응답을 늦춰도 화면은 나중에 누른 학생(탭다) · 생기부 탭(입시 학생 응답)도 같음", async ({ page }) => {
   await open(page, "owner@test.kr", `/#/${WS}/class/${I.term}/roster`);
-  await page.locator(".main").getByRole("link", { name: "탭다", exact: true }).click();
+  await viaSheet(page, page.locator(".main").getByRole("link", { name: "탭다", exact: true }));
   await expect(page.getByRole("heading", { name: "탭다" })).toBeVisible();
   const items = page.locator(".side nav.s2 a.item");
   let held = 0, done = 0;
