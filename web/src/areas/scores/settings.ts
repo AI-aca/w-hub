@@ -5,7 +5,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { fmax, parseRatio } from "../../shared/core/mock_calc";
-import { go } from "../../shared/core/route";
+import { go, href } from "../../shared/core/route";
 import { gridMove } from "../../shared/ui/grid";
 import { grow } from "../../shared/ui/textbox";
 import { ask, errMsg, personName, toast } from "../../shared/ui/ui";
@@ -103,5 +103,6 @@ export function settingsMain(app: App, s: Sheet): TemplateResult {
     ${basic(app, s)}
     <div class="mk-cols" style="margin-top:12px">${itemTable(app, s, "math")}${itemTable(app, s, "sci")}</div>
     ${cutTable(app, s)}
+    <p class="note" style="margin-top:12px">다음 할 일: 문항·배점을 다 넣었으면 <a href=${href(app.ws, "mock", String(e.id), "input")}>성적 입력</a>에서 [+ 학생 넣기]로 응시 학생을 넣고 점수를 넣습니다.</p>
   </div>`;
 }
