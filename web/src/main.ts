@@ -5,7 +5,8 @@ import { render } from "lit-html";
 import { api, ApiError, setExpiredHandler, token } from "./shared/core/api";
 import { googleSignOut } from "./shared/core/google";
 import { href, legacyRoute, parseRoute, replaceHash, type Route, routeHash } from "./shared/core/route";
-import { stuTabOf } from "./shared/core/sturoute";
+import { isStuId, stuTabOf } from "./shared/core/sturoute";
+import { isAdmMenu } from "./shared/core/admroute";
 import { setCurrentWs } from "./shared/core/ws";
 import type { MeResp } from "./shared/core/types";
 import { errMsg, holdToasts, reloadPage, replayToasts, stopLoops, toast } from "./shared/ui/ui";
@@ -15,6 +16,7 @@ import { can } from "./shell/app";
 import { stuSlot, visibleStudents } from "./shell/stuslot";
 import { renderGate } from "./shell/gate";
 import { layout, visibleMenus } from "./shell/layout";
+import { MENUS } from "./shared/core/menu";
 import { menuDenied } from "./shell/denied";
 import { homeView, resetHome } from "./areas/home/view";
 import { studentsView } from "./areas/students/view";
@@ -108,9 +110,15 @@ function drawNow(): void {
   if (r.menu === "home" && (app.route.menu !== "home" || app.ws !== r.ws)) resetHome();
   // 학생 한 명 화면은 사이트에 하나(뼈대 확정 3절 · shared/core/sturoute.ts): 어느 메뉴의 학생 주소든 학생 영역이 그린다(켜진 탭 = 그 메뉴).
   //   학생 권한이 없는 입시 계정은 학생 화면의 자료(studentGet)를 받을 수 없어 예전 입시 학생 화면을 그대로 쓴다(입시 영역이 그림)
-  const one = !!stuTabOf(r) && can({ ...app, ws: r.ws }, "students", "viewer");
-  if (one && (!stuTabOf(app.route) || app.route.ws !== r.ws)) noteOrigin(app.route, r.ws);
-  else if (!one) stuSlot.origin = null;
+  //   학생 메뉴가 이 계정에 보이고 그 탭의 메뉴가 이 작업공간에 있을 때만(작업공간 B 의 mock/<학생> 등은 '못 여는 메뉴' 안내 — #193 검수 4).
+  //   메뉴는 있는데 권한만 없으면 학생 화면이 그 탭 자리에 '볼 수 없음' 안내(students/detail.ts hiddenTab).
+  //   학생 권한 센터 밖의 학생(입시 목록이 미리 알림·주소로 들어와 403)은 예전 입시 학생 화면으로(#193 검수 2, stuSlot.away)
+  const one = !!stuTabOf(r) && oneOk(r);
+  // 그 학생의 입시 세부 화면(자소서·면접 편집, 진단 결과표 — 입시 메뉴의 <학생>/…): 학생 화면에서 들렀다 돌아오는 곳이라 처음 연 목록을 지우지도 바꾸지도 않는다(#193 검수 1)
+  const sub = !one && isAdmMenu(r.menu) && isStuId(r.parts[0]);
+  const wasIn = (!!stuTabOf(app.route) || (isAdmMenu(app.route.menu) && isStuId(app.route.parts[0]))) && app.route.ws === r.ws;
+  if ((one || sub) && !wasIn) noteOrigin(app.route, r.ws);
+  else if (!one && !sub) stuSlot.origin = null;
   stuSlot.list = null; // 그릴 화면이 명단을 내주면 다시 건다
   app.ws = r.ws; app.route = r; setCurrentWs(r.ws);
   document.body.classList.toggle("yonsei", r.ws === "yonsei");
@@ -120,6 +128,14 @@ function drawNow(): void {
   // 학생 한 명 화면은 학생 권한으로 연다 — 볼 수 없는 메뉴의 탭 주소(옛 주소를 바꿔 적은 것 등)는 그 탭 자리에 '볼 수 없음' 안내(students/detail.ts)
   if (!one && (!allowed.includes(r.menu) || !VIEWS[r.menu])) { render(layout(app, { main: menuDenied(app, r.menu) }, logout), root); return; }
   render(layout(app, (one ? studentsView : VIEWS[r.menu])(app), logout), root);
+}
+
+/** 이 학생 주소를 학생 한 명 화면으로 여는가(아니면 그 메뉴 화면 — 입시는 예전 입시 학생 화면, 그 밖은 '못 여는 메뉴') */
+function oneOk(r: Route): boolean {
+  const a = { ...app!, ws: r.ws };
+  const ready = new Set(a.me.areas.filter((x) => x.workspace_id === r.ws && x.ready).map((x) => x.area));
+  const inWs = r.menu === "students" || !!MENUS.find((m) => m.key === r.menu)?.areas.some((x) => ready.has(x));
+  return can(a, "students", "viewer") && visibleMenus(a).some((m) => m.key === "students") && inWs && !(isAdmMenu(r.menu) && stuSlot.away.has(r.parts[0]));
 }
 
 /** 학생 화면으로 들어올 때, 떠나온 화면을 처음 연 목록으로 적는다([← ○○ 목록]·왼쪽 명단). 명단 = 그 화면이 내준 것, 없으면 그 화면에 보이던 학생 링크들.

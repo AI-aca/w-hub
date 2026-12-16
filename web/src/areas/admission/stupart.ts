@@ -5,7 +5,7 @@
 import { html } from "lit-html";
 import { go } from "../../shared/core/route";
 import { stuSlot, type StuItem, type StuPart } from "../../shell/stuslot";
-import type { App } from "../../shell/app";
+import { accessOf, type App } from "../../shell/app";
 import { basisBody } from "./basis";
 import { recordPart } from "./student";
 import { workCtl, workSave } from "./work";
@@ -13,9 +13,12 @@ import { L, loadList } from "./state";
 
 export { studentMain } from "./student"; // 학생 권한이 없는 입시 계정의 예전 입시 학생 화면(view.ts 가 부름)
 
-/** 입시 목록 화면이 그릴 때 건다: 이 목록에서 학생을 열면 그 학생 화면의 왼쪽 명단 = 지금 이 목록(뼈대 확정 3절 — 처음 연 목록 그대로, 같은 학생은 한 줄) */
-export function offerList(rows: () => StuItem[]): void {
-  stuSlot.list = () => rows().filter((r, i, a) => a.findIndex((x) => x.id === r.id) === i);
+/** 입시 목록 화면이 그릴 때 건다: 이 목록에서 학생을 열면 그 학생 화면의 왼쪽 명단 = 지금 이 목록(뼈대 확정 3절 — 처음 연 목록 그대로, 같은 학생은 한 줄).
+ *  학생 권한의 센터 밖 학생은 학생 화면(studentGet 403)이 아니라 예전 입시 학생 화면으로 연다 — 목록 줄이 센터를 알고 있으니 여기서 적어 둔다(#193 검수 2) */
+export function offerList(app: App, rows: () => (StuItem & { center: number | null })[]): void {
+  const ids = accessOf(app, "students")?.center_ids;
+  if (ids) for (const r of rows()) if (r.center == null || !ids.includes(r.center)) stuSlot.away.add(r.id);
+  stuSlot.list = () => rows().filter((r, i, a) => a.findIndex((x) => x.id === r.id) === i).map(({ center: _c, ...x }) => x);
 }
 
 /** 생기부 진단 ↔ 점수 근거(작업공간 A 만) */

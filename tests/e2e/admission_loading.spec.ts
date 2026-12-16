@@ -147,7 +147,7 @@ test("면접·학생 화면: 앞 학생 요청이 걸려 있어도 다른 학생
   await expect(page.locator(".loading")).toHaveCount(0);
   await go(page, `#/weiz/record/${S.A}`);
   // 학생 한 명 화면(사이트에 하나, 차례 4-2)의 [생기부] 탭 본문 자리에 '불러오는 중'
-  await expect(page.getByRole("status").filter({ hasText: "생기부 불러오는 중…" })).toBeVisible({ timeout: 5_000 });
+  await expect(page.getByRole("status").filter({ hasText: "생기부 불러오는 중…" })).toBeVisible({ timeout: 1_000 });
   await shot(page, "03_학생화면_불러오는중");
   const stB = sent(page, "admStudent", (b) => b.student_id === S.B);
   await go(page, `#/weiz/record/${S.B}`);

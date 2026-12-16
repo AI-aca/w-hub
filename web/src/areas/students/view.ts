@@ -55,7 +55,8 @@ export function studentsView(app: App): View {
   }
   if (!sel && S.detailId) leaveDetail();
   // 주소 조건은 학생 메뉴 주소일 때만 읽는다(다른 메뉴의 학생 주소에 붙은 그 메뉴 조건 — 예: 입시 목록의 q 검색 — 이 학생 목록을 바꾸지 않게)
-  if (app.route.menu === "students") applyQ(app, app.route.q);
+  // 다른 메뉴의 학생 주소는 학생 화면이 만든 주소(표시 sl=1 — state.ts toTab)일 때만 읽는다(#193 검수 3)
+  if (app.route.menu === "students" || app.route.q.sl === "1") applyQ(app, app.route.q);
 
   const cens = myCenters(app, "students");
   const oneCenter = centersOf(app).length <= 1;
@@ -83,7 +84,7 @@ export function studentsView(app: App): View {
     ${S.yearNote ? html`<span class="note" role="status">${S.yearNote}</span>` : nothing}` });
   // 등록 화면은 ← 목록으로만(미리 훑기 ④). 한 학생을 열었으면 왼쪽 = 처음 연 목록(sideOne)
   const side = sel === "new" ? html`<div class="s1"><a class="btn wide" href=${toList(app)}>← 목록으로</a></div>`
-    : sel ? sideOne(app, sel, list.map((r) => ({ id: r.id, name: label(r), note: r.school_name || cn(r.center_id) })), grp, emptyMsg) : undefined;
+    : sel ? sideOne(app, sel, list.map((r) => ({ id: r.id, name: label(r), note: r.school_name || cn(r.center_id), archived: r.status === "archived" })), grp, emptyMsg) : undefined;
   if (S.loaded && app.route.menu === "students") markQ("students", qOf());
 
   let main: TemplateResult;
@@ -114,7 +115,7 @@ function sideOne(app: App, sel: string, own: StuItem[], grp: string, empty: stri
       <input class="sel" type="search" data-find placeholder="명단에서 찾기" aria-label="명단에서 찾기" .value=${S.find} @input=${(e: Event) => { S.find = (e.target as HTMLInputElement).value; app.redraw(); }}></div>
     <nav class="s2" aria-label="학생 명단">
       <div class="grp">${fromList && o.list ? `${name} 명단 ${items.length}명` : grp}</div>
-      ${near.slice(0, 400).map((r) => html`<a class="item stu ${r.id === sel ? "on" : ""}" href=${toTab(app, r.id, tab)} aria-current=${r.id === sel ? "page" : "false"}>${r.name}${r.note ? html`<small>${r.note}</small>` : nothing}</a>`)}
+      ${near.slice(0, 400).map((r) => html`<a class="item stu ${r.id === sel ? "on" : ""}" href=${toTab(app, r.id, tab)} aria-current=${r.id === sel ? "page" : "false"}>${r.name}${r.archived ? html` <span class="note stu-arch">보관</span>` : nothing}${r.note ? html`<small>${r.note}</small>` : nothing}</a>`)}
       ${near.length > 400 ? html`<div class="note side-empty">앞의 400명만 보입니다. 찾기로 좁혀 주세요.</div>` : nothing}
       ${!near.length && (S.loaded || fromList) ? html`<div class="note side-empty">${f ? "찾는 학생이 없습니다." : empty}</div>` : nothing}
     </nav>`;

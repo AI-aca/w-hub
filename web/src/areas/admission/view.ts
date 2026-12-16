@@ -83,7 +83,7 @@ export function admissionView(app: App): View {
     page0 = sel;
     L.v = app.route.q.v ?? "";
     if (L.data) { applyQ(app, app.route.q); markQ("admission", qOf(true)); }
-    offerList(() => filtered().map((r) => ({ id: r.student_id, name: label(r), note: sch(r.school_name) || cn(app, r.center_id) })));
+    offerList(app, () => filtered().map((r) => ({ id: r.student_id, name: label(r), note: sch(r.school_name) || cn(app, r.center_id), archived: r.student_status === "archived", center: r.center_id })));
     return { side: admNav(app, sel, navTop(app)), main: listMain(app, LIST_PAGES[sel].label) };
   }
   if (!sel) page0 = "";

@@ -490,29 +490,113 @@ test("왼쪽 명단 빠르게 두 번: 앞 학생(탭가) 응답을 늦춰도 �
   await page.locator(".main").getByRole("link", { name: "탭다", exact: true }).click();
   await expect(page.getByRole("heading", { name: "탭다" })).toBeVisible();
   const items = page.locator(".side nav.s2 a.item");
-  let held = 0;
+  let held = 0, done = 0;
   await page.route(API, async (r) => {
     const b = r.request().postDataJSON() as J | null;
-    if (b && (b.id === I.탭가 || b.student_id === I.탭가)) { held++; await new Promise((w) => setTimeout(w, 1500)); }
-    await r.continue();
+    const hold = !!b && (b.id === I.탭가 || b.student_id === I.탭가);
+    if (hold) { held++; await new Promise((w) => setTimeout(w, 1500)); }
+    await r.continue().catch(() => undefined);
+    if (hold) done++;
   });
   for (const tab of ["class", "record"]) {
     await tabOf(page, tab).click();
     await expect(page).toHaveURL(new RegExp(`/${tab}/${I.탭다}`));
     await items.filter({ hasText: "탭가" }).click();
     await items.filter({ hasText: "탭다" }).click();
-    await page.waitForTimeout(2000); // 앞 학생 응답이 다 온 뒤
+    await expect.poll(() => done, { timeout: 10_000 }).toBe(held); // 늦춘 앞 학생 응답이 다 온 뒤
     await expect(page).toHaveURL(new RegExp(`/${tab}/${I.탭다}`));
     await expect(page.getByRole("heading", { name: "탭다" })).toBeVisible();
+    await expect(page.locator(".side nav.s2 a.item.on")).toHaveText(/^탭다/);
     await expect(page.getByRole("heading", { name: "탭가" })).toHaveCount(0);
     await expect(page.locator(".loading")).toHaveCount(0);
   }
   expect(held, "앞 학생 요청을 실제로 늦췄음").toBeGreaterThan(0);
+  // 주소가 다른 학생의 입시 세부 화면(자소서 편집 essay/<탭가>/<등록>)으로 옮겨 간 뒤 앞 학생(탭다) 응답이 옴 → 그 화면은 탭가 그대로
+  await page.unroute(API);
+  const tr = (await (await page.request.post(API, { headers: { origin: WEB }, data: { action: "admEssayList", token: I.owner, ws: WS } })).json()).rows.find((r: J) => r.name === "탭가").track_id;
+  let held2 = 0, done2 = 0;
+  await page.route(API, async (r) => {
+    const b = r.request().postDataJSON() as J | null;
+    const hold = !!b && (b.id === I.탭다 || b.student_id === I.탭다);
+    if (hold) { held2++; await new Promise((w) => setTimeout(w, 1500)); }
+    await r.continue().catch(() => undefined);
+    if (hold) done2++;
+  });
+  await page.goto(`/#/${WS}/record/${I.탭다}`);
+  await page.evaluate((h) => { location.hash = h; }, `#/${WS}/essay/${I.탭가}/${tr}`);
+  await expect.poll(() => done2, { timeout: 10_000 }).toBe(held2);
+  expect(held2).toBeGreaterThan(0);
+  await expect(page.locator(".head")).toContainText("탭가");
+  await expect(page.locator(".head")).not.toContainText("탭다");
+  await page.locator(".head").getByRole("link", { name: "생기부 진단" }).click();
+  await expect(page.getByRole("heading", { name: "탭가" })).toBeVisible();
+  await expect(page.getByLabel("업로드한 생기부")).toBeVisible();
   await page.unroute(API);
   // 늦춘 학생을 다시 열면 새로 받아 열림(버린 응답 때문에 '불러오는 중'에 머물지 않음)
   await items.filter({ hasText: "탭가" }).click();
   await expect(page.getByRole("heading", { name: "탭가" })).toBeVisible();
   await expect(page.locator(".loading")).toHaveCount(0);
+});
+
+// ── #193 독립 검수 지적 1~4 재현 시험(고치기 전 실패 확인) ──
+test("#193-1 처음 연 목록은 그 학생의 입시 세부 화면(자소서 편집)에 들렀다 와도 그대로 — 머리 탭 링크를 명단으로 잡지 않음", async ({ page, request }) => {
+  const tr = (await call(request, "admEssayList")).rows.find((r: J) => r.name === "탭가").track_id;
+  await open(page, "owner@test.kr", `/#/${WS}/essay`);
+  await page.locator(".main table tbody tr", { hasText: "탭가" }).locator("td").first().click();
+  await expect(page).toHaveURL(new RegExp(`#/${WS}/essay/${I.탭가}/${tr}`));
+  await page.locator(".head").getByRole("link", { name: "생기부 진단" }).click();
+  await expect(page).toHaveURL(new RegExp(`#/${WS}/record/${I.탭가}(\\?[^?]*)?$`));
+  const back = page.locator(".side .s1 a.btn");
+  await expect(back).toHaveText("← 자소서 목록");
+  await expect(back).toHaveAttribute("href", new RegExp(`#/${WS}/essay(\\?[^/]*)?$`));
+  await expect(page.locator(".side nav.s2 a.item").first()).toHaveText(/^탭가/);
+  await expect(page.locator(".side nav.s2")).not.toContainText("생기부 진단");
+});
+
+test("#193-2 학생 권한 센터 밖 학생: 입시 목록에서 눌러도·주소로 바로 들어와도 예전 입시 학생 화면(오류 화면 아님)", async ({ page, request }) => {
+  const c2 = (await call(request, "me")).centers.filter((c: J) => c.workspace_id === WS)[1].id;
+  const id = (await call(request, "studentSave", { name: "탭센", center_id: c2, school_name: "가상중" })).id;
+  await call(request, "studentTrackSave", { student_id: id, school_year: Y + 2 });
+  await token(request, "tab-x@test.kr", "센터하나");
+  await call(request, "userSave", { email: "tab-x@test.kr", status: "approved", memberships: [{ workspace_id: WS, area: "students", role: "viewer", center_ids: [I.center] }, m("admission", "viewer")] });
+  const old = async () => {
+    await expect(page).toHaveURL(new RegExp(`#/${WS}/record/${id}`));
+    await expect(page.getByLabel("업로드한 생기부")).toBeVisible();
+    await expect(page.locator(".head .tabs a[data-tab=info]"), "학생 화면 탭이 아님").toHaveCount(0);
+    await expect(page.getByText("담당 센터의 학생이 아닙니다")).toHaveCount(0);
+  };
+  await open(page, "tab-x@test.kr", `/#/${WS}/record?y=${Y + 2}`);
+  await page.locator(".main table tbody tr", { hasText: "탭센" }).locator("td").first().click();
+  await old();
+  // 주소로 바로(새로 고침 — 목록이 미리 알린 것 없음): 서버 403 → 예전 입시 학생 화면으로 바꿔 엶
+  await page.goto(`/#/${WS}/home`);
+  await page.reload();
+  await page.goto(`/#/${WS}/record/${id}`);
+  await old();
+  // 담당 센터 학생은 학생 화면
+  await page.goto(`/#/${WS}/record/${I.탭가}`);
+  await expect(page.locator(".head .tabs a[data-tab=info]")).toBeVisible();
+});
+
+test("#193-3 탭 주소에서도 학생 목록 조건(y 등)을 읽음 — 새로 고쳐도 왼쪽 명단·다음 탭 링크가 같은 조건", async ({ page }) => {
+  await open(page, "owner@test.kr", `/#/${WS}/students?y=all`);
+  await page.locator(".main table tbody tr", { hasText: "탭가" }).click();
+  const grp = page.locator(".side nav.s2 .grp");
+  const g = (await grp.textContent())!.trim();
+  await tabOf(page, "mock").click();
+  await expect(page).toHaveURL(/y=all/);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "탭가" })).toBeVisible();
+  await expect(grp).toHaveText(g);
+  await expect(tabOf(page, "class")).toHaveAttribute("href", /y=all/);
+});
+
+test("#193-4 작업공간 B 에 없는 메뉴의 학생 주소(mock/<학생>)는 '못 여는 메뉴' 안내", async ({ page, request }) => {
+  const yc = (await call(request, "me")).centers.find((c: J) => c.workspace_id === "yonsei").id;
+  const y = await (await request.post(API, { headers: { origin: WEB }, data: { action: "studentSave", token: I.owner, ws: "yonsei", name: "탭비", center_id: yc, school_name: "가상고" } })).json();
+  await open(page, "owner@test.kr", `/#/yonsei/mock/${y.id}`);
+  await expect(page.getByTestId("denied")).toBeVisible();
+  await expect(page.locator(".head .tabs a[data-tab=mock]")).toHaveCount(0);
 });
 
 test("작업공간 B 보관 창: 자소서 링크 닫힘 문구도 나옴(7-B, 서버가 B 링크도 닫음)", async ({ page, request }) => {

@@ -13,6 +13,8 @@ import type { StuPart } from "../../shell/stuslot";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { sendKeys } from "../../shared/core/resend";
+import { parseRoute } from "../../shared/core/route";
+import { guardLeave } from "../../shared/ui/dialog";
 
 import { ask, dt, dtcell, errMsg, toast, ymdhm } from "../../shared/ui/ui";
 import { saveState, type SaveSt } from "../../shared/ui/save_state";
@@ -45,6 +47,14 @@ const B = {
   /** 이미 반영한 AI 자동 채점 작업(끝난 작업마다 한 번만 다시 읽는다) */
   doneJob: "",
 };
+// 채점 입력 칸에 저장하지 않은 고침을 두고 다른 학생으로 옮기면(왼쪽 명단·다른 메뉴 — 학생 한 명 화면이 하나가 되며 쉬워짐) 먼저 묻는다(#193 검수 4 답).
+//   같은 학생의 다른 탭으로 옮기는 것은 고친 칸이 그대로 남으니 묻지 않는다
+guardLeave({
+  dirty: () => !!B.sid && B.dirty,
+  leaves: (_old, now) => parseRoute(now).parts[0] !== B.sid,
+  discard: () => { B.dirty = false; B.form = null; },
+  msg: "채점 입력에 저장하지 않은 고침이 있습니다. 다른 학생으로 옮기면 고친 내용이 없어집니다.",
+});
 const emptyForm = (src?: Input, report = "") => ({
   g: Object.fromEntries(SUBJ.map(([k]) => [k, { ...((src?.[k] as Grades | undefined) ?? {}) }])),
   att: Object.fromEntries(ATT.map(([k]) => [k, String(src?.attendance?.[k] ?? "")])),

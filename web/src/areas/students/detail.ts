@@ -82,7 +82,8 @@ export function detailMain(app: App, cn: (id: number | null) => string): Templat
   if (tab === "mock") body = pending(sc, "모의고사", retry) ?? mockTab(app, sc.data!) ?? hiddenTab("모의고사", back);
   else if (tab === "naesin") body = pending(sc, "내신", retry) ?? naesinTab(app, sc.data!) ?? hiddenTab("내신", back);
   else if (tab === "class") body = pending(S.tabs.cls, "실전특강", retry) ?? classTab(app, S.tabs.cls.data!) ?? hiddenTab("실전특강", back);
-  else if (tab === "record" && stuSlot.record && adm.data?.admission?.registered) {
+  // 입시 등록 여부는 학생 응답의 요약으로 먼저 안다 — 입시 탭 묶음을 기다리지 않고 바로 입시 영역이 받기 시작(앞 학생 요청이 걸려 있어도 곧바로, #193 검수 8)
+  else if (tab === "record" && stuSlot.record && (adm.data?.admission?.registered ?? d.summary?.admission?.registered)) {
     // 생기부 탭 = 입시 영역의 생기부 진단(+ 점수 근거). 머리에 입시 등록 칩·입시 관리 켜기·그 저장 표시를 더한다
     part = stuSlot.record(app, s.id, app.route.parts.slice(1));
     body = part.body;

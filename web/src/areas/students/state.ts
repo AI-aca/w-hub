@@ -1,8 +1,10 @@
 // 학생 화면 상태 하나(목록·한 명·탭 조회·[정보 고치기] 창). 화면 조각(view·info·tab_*)이 같이 쓴다.
 // 탭 조회(docs/학생화면_탭_조회.md): 한 명을 열면 studentGet 하나만 부르고(탭 상태 한 줄·흐린 탭·숨긴 탭은 그 summary 로),
 // 탭 묶음([모의고사]·[내신] studentScores · [실전특강] studentClass · 입시 넷 studentAdmission)은 그 탭을 열 때 부른다. 보관 시 수강 중인 반(active_classes)은 studentGet 이 준다.
-import { api } from "../../shared/core/api";
-import { href, withQ } from "../../shared/core/route";
+import { api, ApiError } from "../../shared/core/api";
+import { href, parseRoute, withQ } from "../../shared/core/route";
+import { isAdmMenu } from "../../shared/core/admroute";
+import { stuSlot } from "../../shell/stuslot";
 import { stillHere, type StuTab, stuTabHref } from "../../shared/core/sturoute";
 import { errMsg } from "../../shared/ui/ui";
 import type { TableState } from "../../shared/ui/table";
@@ -118,7 +120,15 @@ export async function loadDetail(app: App, id: string): Promise<void> {
     if (!stillHere(id)) { S.detailId = ""; return; } // 주소가 다른 학생으로: 버리고, 다시 열면 새로 받게
     S.detail = d;
     S.form = { ...d.student };
-  } catch (e) { if (S.detailId === id) S.detailErr = errMsg(e); } // 목록으로 말없이 돌아가지 않고 그 자리에 까닭과 [다시 시도](화면_기준 4-10)
+  } catch (e) {
+    if (S.detailId !== id) return;
+    // 입시 메뉴 주소로 바로 들어왔는데 학생 권한으로는 못 여는 학생(담당 센터 밖 403·학생 영역 꺼짐): 오류 대신 예전 입시 학생 화면으로(#193 검수 2)
+    const r = parseRoute();
+    if (e instanceof ApiError && (e.status === 403 || e.code === "area_closed") && isAdmMenu(r.menu) && r.parts[0] === id) {
+      stuSlot.away.add(id); S.detailId = ""; app.redraw(); return;
+    }
+    S.detailErr = errMsg(e); // 목록으로 말없이 돌아가지 않고 그 자리에 까닭과 [다시 시도](화면_기준 4-10)
+  }
   app.redraw();
 }
 
@@ -149,10 +159,12 @@ export function loadTab(app: App, id: string, key: TabBundle): void {
 /** 입시 영역이 입시 자료를 바꾼 뒤(shell/stuslot.ts changed): 화면을 비우지 않고 탭 상태 한 줄(요약)·구분 카드·입시 탭 묶음만 새로 */
 export async function refreshSummary(app: App, id: string): Promise<void> {
   try {
-    const d = await api<Detail>("studentGet", { id });
+    // 입시 탭 묶음은 비우지 않고 새로 받아 바꾼다(비우면 받는 동안 [생기부] 탭 본문이 '불러오는 중'이 되고 머리의 입시 관리 칸이 잠깐 사라짐 — #193 검수 6)
+    const had = S.tabs.id === id && !!S.tabs.adm.data;
+    const [d, adm] = await Promise.all([api<Detail>("studentGet", { id }), had ? api<AdmResp>("studentAdmission", { id }).catch(() => null) : null]);
     if (S.detailId !== id || !S.detail || !stillHere(id)) return;
     S.detail.summary = d.summary; S.detail.tracks = d.tracks;
-    if (S.tabs.id === id) S.tabs.adm = {};
+    if (S.tabs.id === id) S.tabs.adm = adm ? { data: adm } : had ? S.tabs.adm : {};
     app.redraw();
   } catch { /* 못 받아도 다음에 열 때 새로 받음 */ }
 }
@@ -171,6 +183,7 @@ export const inYearRows = (rows: Row[]): Row[] => rows.filter((r) => inYear(r, S
 export const qOf = () => ({ y: S.year, k: S.pick, c: S.center, q: S.q.trim(), ar: S.archived ? 1 : 0 });
 export const toList = (app: App) => withQ(href(app.ws, "students"), qOf());
 export const toOne = (app: App, id: string, ...more: string[]) => withQ(href(app.ws, "students", id, ...more), qOf());
-/** 학생 한 명 화면의 탭 주소(켜진 탭의 메뉴 — shared/core/sturoute.ts). 학생 목록 조건(?y=…)은 붙여 둔다(새로 고쳐도 왼쪽 명단·구분 머리가 같게) */
-export const toTab = (app: App, id: string, tab: StuTab, ...more: string[]) => withQ(stuTabHref(app.ws, id, tab, ...more), qOf());
+/** 학생 한 명 화면의 탭 주소(켜진 탭의 메뉴 — shared/core/sturoute.ts). 학생 목록 조건(?y=…)은 붙여 둔다(새로 고쳐도 왼쪽 명단·구분 머리가 같게).
+ *  다른 메뉴 주소에는 표시 sl=1 을 더한다 — 그 주소의 y·k 가 그 메뉴 목록의 조건(예: 입시 목록의 y = 입시 학년도)이 아니라 학생 목록 조건임을 학생 화면이 알게(#193 검수 3) */
+export const toTab = (app: App, id: string, tab: StuTab, ...more: string[]) => withQ(stuTabHref(app.ws, id, tab, ...more), tab === "info" ? qOf() : { ...qOf(), sl: 1 });
 export const label = (r: { name: string; name_no: number }) => r.name + (r.name_no ? ` (${r.name_no})` : "");
