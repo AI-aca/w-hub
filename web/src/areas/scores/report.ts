@@ -14,7 +14,7 @@ import type { App } from "../../shell/app";
 import { mockHref, type Opt, stuPick } from "./cond";
 import { calcOf, labelOf, M, qOf, type Sheet, shown, stuKey, toCalc, visible } from "./state";
 import { avgBar, fitPages, reportPages } from "./report_view";
-import { RP, saveImages, savePdf, whoOf, zipAll } from "./report_export";
+import { pdfName, RP, saveImages, savePdf, whoOf, zipAll } from "./report_export";
 import "./report.css";
 
 type P = Opt & { i: number };
@@ -48,7 +48,8 @@ const pagesOf = (s: Sheet, i: number): TemplateResult => {
   const ex = toCalc(s), k = calcOf(s);
   return reportPages(ex, k, i, avgList(ex, k, i, RP.mode, RP.sel), whoOf(s, i));
 };
-const printKeys = (s: Sheet, idx: number[]): Promise<void> => printPapers(() => html`${idx.map((i) => pagesOf(s, i))}`, fitPages);
+const printKeys = (s: Sheet, idx: number[]): Promise<void> => printPapers(() => html`${idx.map((i) => pagesOf(s, i))}`, fitPages,
+  idx.length === 1 ? pdfName(s, idx[0]).replace(/\.pdf$/, "") : `${s.exam.title} [${s.exam.round}차] 결과표 ${idx.length}명`);
 
 function viewerSpec(app: App, s: Sheet): ViewerSpec {
   const at = (key: string) => people(s).list.find((p) => p.key === key) ?? people(s).all.find((p) => p.key === key);

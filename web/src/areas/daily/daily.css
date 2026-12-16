@@ -63,5 +63,13 @@ table.g.daily-g td.inp.num input{text-align:center}
 @media (max-width:767px){.daily-date{flex-wrap:wrap}.daily-period{flex-basis:100%;margin-left:0}}
 /* 종이(인쇄 보기)에서는 표 칸 좌우 여백을 줄여 종이 폭 안에 들게 한다(주별 요일별 표). */
 .daily-paper table.t :is(th,td){padding-left:var(--sp-1);padding-right:var(--sp-1)}
+/* 그림 저장(cards.ts saveImage): 화면 밖 사본 · 맨 위 제목 줄 · 누르는 안내는 빼기 */
+.daily-img-hold{position:fixed;left:-10000px;top:0}
+.daily-img{padding:var(--sp-3);background:var(--panel)}
+.daily-img-h{font-size:var(--fs-l);font-weight:700;color:var(--ink);margin-bottom:var(--sp-2)}
+.daily-img .noprint{display:none}
+/* 종이에는 화면에서 누르는 안내(바로 바뀜·요일 누르기)를 싣지 않는다 — 보기 창도 종이와 같게. 학생수 세 표는 종이 폭에서도 한 줄(줄바꿈하면 셋째 표가 아래로 내려가 쪽이 넘침, 출력물 둘러보기 12-17) */
+.daily-paper .noprint{display:none}
+.daily-paper .daily-rep{flex-wrap:nowrap}
 /* 종이 안 단추·링크는 누를 수 없음(inert) — 단추 모양 대신 글자로 */
 .daily-paper :is(a,button){display:inline;height:auto;min-height:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:inherit;font:inherit;text-decoration:none;cursor:default}

@@ -3,8 +3,10 @@
 import type { Page } from "@playwright/test";
 
 // ---------- 화면 상태 ----------
-/** 상태 = 주소 경로(숫자·긴 id 는 묶음) + 고른 본문 탭 + (좁은 화면) 왼쪽 서랍이 열렸는지 */
-export interface St { key: string; path: string; hash: string; tab: string; drawer: boolean; title: string }
+/** 상태 = 주소 경로(숫자·긴 id 는 묶음) + 고른 본문 탭 + (좁은 화면) 왼쪽 서랍이 열렸는지.
+ *  side = 이 화면에 왼쪽 칸(aside.side)이 있는가 — 학생 목록·자소서 편집창·예상질문 화면처럼 왼쪽 칸을 일부러 두지 않는 화면을
+ *  '왼쪽 목록을 읽지 못함'으로 적지 않게(총괄 결정 3, 12-17) */
+export interface St { key: string; path: string; hash: string; tab: string; drawer: boolean; title: string; side: boolean }
 const norm = (h: string) => h.replace(/^#\/?/, "").split("?")[0].split("/").filter(Boolean).slice(1)
   .map((x) => decodeURIComponent(x)).map((x) => (/^\d+$/.test(x) ? ":n" : /^[0-9a-f-]{20,}$/i.test(x) ? ":id" : x)).join("/");
 export async function state(page: Page): Promise<St> {
@@ -14,10 +16,10 @@ export async function state(page: Page): Promise<St> {
     const side = document.querySelector("aside.side");
     return { hash: location.hash, tab: (tab?.textContent ?? "").trim().replace(/\s+/g, " ").replace(/\s*\d+$/, ""),
       drawer: !!side && vis(side) && !side.classList.contains("mini") && innerWidth < 768,
-      title: (document.querySelector("main h1")?.textContent ?? "").trim() };
+      title: (document.querySelector("main h1")?.textContent ?? "").trim(), side: !!side };
   });
   const path = norm(s.hash);
-  return { key: `${path}|${s.tab}${s.drawer ? "|서랍" : ""}`, path, hash: s.hash, tab: s.tab, drawer: s.drawer, title: s.title };
+  return { key: `${path}|${s.tab}${s.drawer ? "|서랍" : ""}`, path, hash: s.hash, tab: s.tab, drawer: s.drawer, title: s.title, side: s.side };
 }
 /** 누를 수 있는 길(보이는 것만): 위 띠 메뉴 · 왼쪽 목록 · [화면 목록] · 본문 탭 · 본문 머리·카드의 링크 · 표 첫 줄 */
 /** href = 그 길이 링크(#주소)면 그 주소 — 같은 주소는 한 번만 열어 보고 다음부터는 그 결과를 쓴다(누른 것과 같은 결과, 시간을 줄임) */
@@ -50,6 +52,8 @@ export async function cands(page: Page): Promise<Cand[]> {
     add("왼쪽", "aside a.item");
     add("화면 목록", "main .sidebtn");
     add("탭", "main [role=tab]");
+    // 본문 위 작은 고르기(.seg — 생기부 진단 ↔ 점수 근거처럼 보기를 바꾸는 단추). 앞에는 읽지 않아 그 보기로 가는 길을 다른 메뉴로 돌아 찾았다(12-17 adm-basis)
+    add("고르기", "main .seg button", 6);
     add("본문 링크", "main a[href^='#']:not(tbody a):not([role=tab])", 30);
     add("표 첫 줄", "main tbody tr.click", 1);
     add("표 첫 줄 링크", "main tbody tr:first-child a[href^='#']", 1);

@@ -45,8 +45,12 @@ const rows = all.filter((x) => !x.skip), skipped = all.filter((x) => x.skip);
 const bad = rows.filter((x) => x.why.length);
 const otherOf = (r) => O?.results.find((x) => x.id === r.id && x.w === r.w);
 
+/** 지름길(총괄 결정 2, 12-17): 낱말이 겹친 후보 가운데 고른 길과 같은 곳으로 가거나 눌러도 목표에서 멀어지지 않아 헷갈림으로 세지 않은 것 */
+const cutOf = (r) => (r.steps ?? []).flatMap((s, i) => (s.shortcut ?? []).map((c) => `${i + 1}단계 '${s.label}' 옆 '${c}'`));
+const cutRows = rows.filter((x) => cutOf(x.r).length);
+const cutN = cutRows.reduce((a, x) => a + cutOf(x.r).length, 0);
 const L = [];
-const tasks = new Set(R.results.map((r) => r.id)).size;
+const tasks =new Set(R.results.map((r) => r.id)).size;
 const badIds = new Set(bad.map((x) => x.r.id));
 const n = (re) => rows.filter((x) => x.why.some((w) => re.test(w))).length;
 L.push(`일 ${tasks}개 × 너비 ${[...new Set(R.results.map((r) => r.w))].join("·")} = 판정 ${rows.length}건, 통과 ${rows.length - bad.length} · 흠 ${bad.length}(일 ${badIds.size}개)` +
@@ -54,10 +58,11 @@ L.push(`일 ${tasks}개 × 너비 ${[...new Set(R.results.map((r) => r.w))].join
   ` (3번 넘음 ${n(/3번 넘음/)} · 닿지 못함 ${n(/닿지 못함|길 모으기 실패/)} · 헷갈림 ${n(/^헷갈림/)}` +
   ` · 밀어야 보임 ${n(/^밀어야 보임|: 밀어야 보임/)} · 첫 화면에 안 보임 ${n(/^일을 하는 칸/)} · 재지 않음 ${n(/^재지 않음/)})` +
   ` · 참고: 이름 낱말 없음 ${rows.filter((x) => unnamed(x.r) !== "-").length}` +
+  ` · 지름길(헷갈림으로 세지 않은 후보) ${cutN}개(판정 ${cutRows.length}건)` +
   (R.head ? ` — 기준 ${R.head}` : "") + (O ? "" : " — 앞 회차 결과를 주지 않아 모은 화면 수(70%)는 견주지 않음"));
 L.push("", "# 찾기 시험 결과(항목 117)", "");
 L.push(`- 모은 화면: ${R.graphs.map((g) => `${g.ws}/${g.role}/${g.w} ${g.nodes}개(${g.sec}초${g.skipped ? `, 돌아가지 못해 건너뛴 상태 ${g.skipped}` : ""})${thin.has(gk(g)) ? " ⚠ 앞 회차의 70% 아래" : ""}`).join(" · ")} — 홈에서 ${R.depth ?? 4}번 누름까지`);
-L.push("- 판정: 통과 = 3번 안(밀어야 보이면 한 번 더) · 헷갈림 없음(홈의 할 일 카드가 고른 길의 다음 화면과 같은 곳으로 가면 헷갈림으로 치지 않음) · 일을 하는 칸이 첫 화면(밀기 전)에 보임. 재지 않음은 통과로 치지 않는다. 숨음(⑤)과 '참고: 이름 낱말 없음'(누른 것의 글자에 say 의 낱말이 없는 단계 — 조사를 뗀 두 글자 넘는 낱말, 넓은 낱말 새·반·학생·관리·보기·기록 뺌, 그림 단추의 aria-label·title 은 이름으로 치지 않음)은 따로 적고 판정에는 넣지 않는다.");
+L.push("- 판정: 통과 = 3번 안(밀어야 보이면 한 번 더) · 헷갈림 없음(일의 낱말을 가진 다른 후보가 다른 곳으로 가고, 누르면 목표까지 남은 거리가 늘어날 때만 헷갈림. 고른 길의 다음 화면과 같은 곳으로 가거나 멀어지지 않는 후보는 '지름길'로 따로 적음) ·일을 하는 칸이 첫 화면(밀기 전)에 보임. 재지 않음은 통과로 치지 않는다. 숨음(⑤)과 '참고: 이름 낱말 없음'(누른 것의 글자에 say 의 낱말이 없는 단계 — 조사를 뗀 두 글자 넘는 낱말, 넓은 낱말 새·반·학생·관리·보기·기록 뺌, 그림 단추의 aria-label·title 은 이름으로 치지 않음)은 따로 적고 판정에는 넣지 않는다.");
 for (const g of R.graphs) {
   if (g.crash) L.push(`- 길 모으기 실패: ${g.ws}/${g.role}/${g.w} — ${g.crash}`);
   if (g.emptySide?.length) L.push(`- 왼쪽 목록을 읽지 못한 화면(${g.ws}/${g.role}/${g.w}): ${g.emptySide.join(", ")}`);
@@ -68,6 +73,23 @@ for (const { r, why, skip } of all) {
   const o = O ? otherOf(r) : null;
   const ov = o ? (verdict(o, O.depth).length ? `흠: ${verdict(o, O.depth).join(" / ")}` : `통과(${o.clicks}번)`) : "";
   L.push(`| ${r.say} _[${(r.words ?? []).join("·")}]_${r.note ? ` _(${r.note})_` : ""} | ${r.ws}·${r.role} | ${r.w} | ${r.found ? r.clicks : "-"} | ${path(r)} | ${skip ? "재지 않음" : why.length ? "흠" : "통과"} | ${skip || why.join(" / ") || "-"} | ${hidden(r)} | ${unnamed(r)} |${O ? ` ${o ? ov : "(없음)"} |` : ""}`);
+}
+// 남은 헷갈림: 사람이 말한 낱말 / 화면에 보인 후보 / 각 후보가 가는 곳 — 이름이 문제인지 사람이 보고 가르게(총괄 결정 2)
+const esc = (s) => String(s).replace(/\|/g, "\\|");
+const confRows = rows.flatMap(({ r }) => (r.steps ?? []).flatMap((s, i) => s.confuse.map((c, j) => ({ r, i, s, c, to: s.confuseTo?.[j] ?? "?" }))));
+if (confRows.length) {
+  L.push("", "## 남은 헷갈림", "", "| 일 | 작업공간·역할·너비 | 단계 | 사람이 말한 낱말 | 고른 길 → 가는 곳 | 화면에 보인 후보 → 가는 곳 |", "|---|---|---|---|---|---|");
+  for (const { r, i, s, c, to } of confRows) L.push(`| ${esc(r.say)} | ${r.ws}·${r.role}·${r.w} | ${i + 1} | ${(r.words ?? []).filter((w) => c.includes(w)).join("·") || "-"} | '${esc(s.label)}' → ${esc(s.next ?? "?")} | '${esc(c)}' → ${esc(to)} |`);
+}
+if (cutRows.length) {
+  L.push("", "## 지름길(헷갈림으로 세지 않은 후보)", "", "| 일 | 작업공간·역할·너비 | 후보 → 가는 곳 |", "|---|---|---|");
+  for (const { r } of cutRows) L.push(`| ${esc(r.say)} | ${r.ws}·${r.role}·${r.w} | ${esc(cutOf(r).join(" / "))} |`);
+}
+// 밀어야 보임 잰 값: 일을 하는 칸의 맨 위가 화면 위에서 몇 px · 창 높이 · 그 위에 쌓인 덩어리(높이 px) · 사진(로컬)
+const pushed = rows.filter(({ r }) => r.push);
+if (pushed.length) {
+  L.push("", "## 밀어야 보임 잰 값", "", "| 일 | 작업공간·역할·너비 | 일을 하는 칸 | 맨 위(px) / 창 높이 | 위에 쌓인 것(높이 px) | 사진 |", "|---|---|---|---|---|---|");
+  for (const { r } of pushed) L.push(`| ${esc(r.say)} | ${r.ws}·${r.role}·${r.w} | ${esc(r.push.target ?? "?")} | ${r.push.top ?? "?"} / ${r.push.vh ?? "?"} | ${esc((r.push.above ?? []).map((a) => `${a.what} ${a.h}`).join(" · ") || "-")} | ${r.push.shot} |`);
 }
 writeFileSync(outPath, L.join("\n") + "\n");
 console.log(L[0]);

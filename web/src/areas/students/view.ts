@@ -21,6 +21,7 @@ import "./sheet"; // 학생 요약 옆 창을 shell/studentreg.ts 자리에 걸�
 import "./regdlg"; // [학생 등록] 창을 shell/studentreg.ts 자리에 걸어 둔다(학생 목록·입시 왼쪽 위 칸·옛 등록 주소가 부름, 항목 117)
 import { studentReg } from "../../shell/studentreg";
 import { detailMain } from "./detail";
+import { stuBack } from "./stutabs";
 import { byCenter, centerName, inYearRows, label, leaveDetail, loadDetail, loadList, qOf, refreshSummary, type Row, S, toList, toOne, toTab } from "./state";
 import "../../shared/ui/qchips.css";
 import { countPicks, countYears, inPick, TRACKS, TRACKS_SHOWN, lastYear, type Pick, pickLabel, pickSelect, savePick, tracksIn, trackChips, yearLabel, type YearPick, yearSelect } from "./tracks";
@@ -92,7 +93,7 @@ export function studentsView(app: App): View {
   // 한 건 화면(상세)은 목록용 조건 줄을 두지 않는다. 고른 조건은 주소(?…)에 남아 [← 목록으로]·경로로 돌아가면 그대로(미리 훑기 ③)
   else if (!S.detail && S.detailErr) main = html`${head({ crumb: html`<a href=${toList(app)}>학생</a>`, title: "학생" })}<div class="content">${failHere(S.detailErr, () => void loadDetail(app, sel))}</div>`;
   else if (!S.detail) main = html`<div class="loading">불러오는 중…</div>`;
-  else main = detailMain(app, cn); // 고른 연도는 주소에 남아 구분 머리·왼쪽 명단을 정한다
+  else main = detailMain(app); // 고른 연도는 주소에 남아 구분 머리·왼쪽 명단을 정한다
   return { side, main };
 }
 
@@ -103,7 +104,7 @@ function sideOne(app: App, sel: string, own: StuItem[], grp: string, empty: stri
   const o = stuSlot.origin, fromList = !!o && o.menu !== "students";
   const items = fromList && o.list ? o.list : own;
   const name = fromList ? MENUS.find((m) => m.key === o.menu)?.name ?? "" : "학생";
-  const back = fromList ? { href: o.hash, label: o.menu === "home" ? "← 홈" : `← ${name} 목록` } : { href: toList(app), label: "← 학생 목록" };
+  const back = stuBack(app); // 입시 화면(자소서·면접) 머리와 같은 곳에서(stutabs.ts)
   const f = S.find.trim();
   const near = f ? items.filter((r) => r.name.includes(f) || (r.note ?? "").includes(f)) : items;
   return html`
