@@ -2,7 +2,7 @@
 # 검증 명령 하나: 타입 → 구조 검사 → 서버 시험 → 화면 시험(캡처 저장)
 # 로컬 Postgres(:5433)가 없으면 먼저: Linux 는 tests/local/db_up.sh, Windows 는 npm run setup:win
 # 화면 시험 결과(캡처·결과 JSON)는 끝날 때 verify-archive/<날짜>_<브랜치>/ 에도 복사해 다음 실행에 덮어써지지 않게 한다.
-# 같은 PC 에서 전체 시험을 동시에 여럿: 저장소 사본(작업 폴더)마다 WHUB_TEST_SLOT=1·2·3 을 주고 setup:win → verify (포트 묶음은 tests/local/slot.sh). 없으면 지금과 같다.
+# 같은 PC 에서 전체 시험을 동시에 여럿: 저장소 사본(작업 폴더)마다 WHUB_TEST_SLOT=1·2·3 을 주고 setup:win → verify (포트 묶음은 tests/local/slot.sh). 이 PC 에서는 값이 꼭 있어야 한다(기본 자리도 WHUB_TEST_SLOT=0 — 없으면 slot.sh 가 멈춤). CI 는 값 없이 0.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$PWD"
@@ -11,7 +11,7 @@ WIN=""; case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) WIN=1; export PGHOST="${PGHO
 SERVE_PID=""; STAGE=""
 # Windows 에서는 npx deno(node_modules/.bin/deno.cmd)가 하위 폴더에서 "지정된 경로를 찾을 수 없습니다"로 실패한다(%~dp0 문제) → deno.exe 를 바로 부른다.
 if [ -n "$WIN" ]; then DENO=("$ROOT/node_modules/deno/deno.exe"); else DENO=(npx deno); fi
-# 포트 묶음(WHUB_TEST_SLOT, tests/local/slot.sh): 없거나 0 이면 지금과 같은 포트. 1·2·3 이면 모든 포트를 옮겨 같은 PC 에서 전체 시험을 동시에 돌린다.
+# 포트 묶음(WHUB_TEST_SLOT, tests/local/slot.sh): 0 이면 지금과 같은 포트(이 PC 에서 값이 없으면 멈춤, CI 는 없으면 0). 1·2·3 이면 모든 포트를 옮겨 같은 PC 에서 전체 시험을 동시에 돌린다.
 # shellcheck source=../tests/local/slot.sh
 source "$ROOT/tests/local/slot.sh"
 # 포트는 환경 변수로 바꿀 수 있다(같은 PC 의 다른 시험과 겹치지 않게): 화면 시험 서버 E2E_API_PORT(기본 8000), DB 는 PGPORT·SUPABASE_DB_URL.
