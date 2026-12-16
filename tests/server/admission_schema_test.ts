@@ -17,7 +17,7 @@ const MIG26 = new URL("../../supabase/migrations/0026_admission_gifted_essay_sta
 /** 기대하는 표와 칸(이 목록과 DB 가 한 칸이라도 다르면 실패) */
 const TABLES: Record<string, string[]> = {
   "admission.profiles": ["track_id", "is_reference", "math_teacher", "science_teacher", "teacher_name", "result_1st", "result_2nd", "result_final", "gifted_school", "gifted_1st", "gifted_2nd", "gifted_final", "essay_status",
-    "student_memo", "essay_teacher_lock", "essay_lock_note", "essay_locked_at", "ver", "created_at", "created_by", "updated_at", "updated_by", "class_group", "work_manage", "gifted_essay_status"], // gifted_essay_status = 0026(영재학교 자소서 상태)
+    "student_memo", "essay_teacher_lock", "essay_lock_note", "essay_locked_at", "ver", "created_at", "created_by", "updated_at", "updated_by", "class_group", "work_manage", "gifted_essay_status", "diag_hidden_at"], // gifted_essay_status = 0026(영재학교 자소서 상태) · diag_hidden_at = 0030(생기부 목록에서만 숨김, 항목 116)
   "admission.targets": ["id", "track_id", "school_name", "sort", "created_at", "created_by"],
   "admission.record_files": ["id", "student_id", "stage", "storage_bucket", "storage_path", "file_name", "file_size", "sha256", "parsed_text", "parsed_at", "via_bulk",
     "status", "legacy_key", "uploaded_by", "uploaded_at"],
