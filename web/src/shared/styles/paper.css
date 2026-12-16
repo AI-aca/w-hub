@@ -30,8 +30,11 @@
 .paper-h .paper-info{font-size:var(--fs-s); color:var(--p-mute)}
 .paper-b{flex:1; min-height:0; display:flex; flex-direction:column; gap:var(--sp-2)}
 .paper-f{margin-top:auto; display:flex; justify-content:space-between; gap:var(--sp-2); font-size:var(--fs-xs); color:var(--p-mute); border-top:1px solid var(--p-line2); padding-top:var(--sp-1)}
-/* 종이 안 표: 선으로 구별(배경색이 빠져도 읽힘) */
+/* 종이 안 표: 선으로 구별(배경색이 빠져도 읽힘) · 종이(또는 표를 담은 상자) 폭을 채움(화면마다 따로 고치지 않음 — 둘러보기 12-17) */
 .paper table{border-collapse:collapse}
+.paper .paper-b table{width:100%} /* 화면 표 규칙(table.t 의 width:auto 등)보다 앞서게 .paper-b 를 붙임 */
+.paper :is(.tbox,.gridwrap){overflow:visible} /* 종이에는 옆 밀기가 없다: 상자가 표 바깥 선을 자르지 않게 */
+.paper :is(.tbox,.gridwrap)[data-more]::after{content:none} /* 화면의 "옆에 더 있음" 흐림도 종이에는 없음 */
 .paper :is(th,td){border:1px solid var(--p-line2)}
 .paper thead th{color:var(--p-th-ink); border-bottom:2px solid var(--p-line)}
 

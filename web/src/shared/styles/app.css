@@ -734,7 +734,7 @@ table.mk .mk-tag{font-size:var(--fs-xs);font-weight:600;margin-left:var(--sp-hai
 table.mk .mk-tag.warn{color:var(--warn)} table.mk .mk-tag.info{color:var(--info)}
 /* 실전특강 성적표 종이(공용 틀 A4 가로, class/mocksheet.ts): 한 쪽에 20줄이 들어가게 칸 안 여백을 줄임 */
 .mk-paper table.mk :is(th,td){height:auto;padding:var(--sp-hair) var(--sp-2);line-height:1.25}
-.mk-paper table.mk{width:100%;font-size:var(--fs-m)} /* 종이 폭을 채우고 글자는 칸 수에 따라(mocksheet.ts paperFs — 종이 안 --fs-* = 종이 글자 크기) */
+.mk-paper table.mk{font-size:var(--fs-m)} /* 폭은 공용 종이 규칙(paper.css)이 채움 · 글자는 칸 수에 따라(mocksheet.ts paperFs — 종이 안 --fs-* = 종이 글자 크기) */
 .mk-paper table.mk.pf-l{font-size:var(--fs-l)} .mk-paper table.mk.pf-s{font-size:var(--fs-s)}
 .mk-paper table.mk :is(th,td){font-size:inherit}
 td.pc{color:var(--mute)}

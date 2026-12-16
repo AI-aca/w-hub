@@ -41,6 +41,7 @@ async function paperSame(page: import("@playwright/test").Page, src: string, tit
   expect(await txt("dialog.pv .paper table")).toEqual(screen);
   await expect(pv.locator(".paper.over")).toHaveCount(0);
   expect(await pv.locator(".paper .paper-b").evaluateAll((bs) => bs.filter((b) => b.scrollWidth > b.clientWidth + 1).length), "종이 옆으로 넘친 것 없음").toBe(0);
+  expect(await pv.locator(".paper table").evaluateAll((ts) => ts.filter((t) => { const p = t.parentElement!, cs = getComputedStyle(p); return (t as HTMLElement).offsetWidth < p.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 1; }).length), "종이 안 표는 담은 상자 폭을 채움(공용 paper.css)").toBe(0);
   // 옮겨 담은 카드는 inert(눌러도 아무 일 없는 단추가 눌리는 것처럼 보이지 않게) · 단추·링크는 글자 모양 · 초점도 가지 않음
   await expect(pv.locator(".daily-paper")).toHaveAttribute("inert", "");
   expect(await pv.locator(".daily-paper :is(a,button)").evaluateAll((es) => es.filter((e) => { const c = getComputedStyle(e); return parseFloat(c.borderTopWidth) > 0 || c.backgroundColor !== "rgba(0, 0, 0, 0)" || c.textDecorationLine !== "none" || c.cursor === "pointer"; }).length), "종이 안 단추·링크는 글자 모양").toBe(0);
