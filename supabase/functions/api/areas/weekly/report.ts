@@ -116,7 +116,7 @@ export default [
       else await tx`insert into class.reports (term_id, student_id, k, body, updated_by) values (${t.id}, ${sid}, ${k}, ${text}, ${me.email})
                     on conflict (term_id, student_id, k) do update set body = excluded.body, updated_by = excluded.updated_by, updated_at = now()`;
       await log(tx, me.email, "리포트 총평 저장", { term: t.id, k, reset: !text }, ws, "scores_weekly");
-      if (cur !== text) await logChanges(tx, ws, me.email, [{ course_id: t.course_id, term_id: t.id, target: "report", kind: "edit", field: "body", student_id: sid, ref_id: k, before: cur, after: text, label: `${k}차` }]);
+      if (cur !== text) await logChanges(tx, ws, me.email, [{ course_id: t.course_id, term_id: t.id, target: "report", kind: "edit", field: "body", student_id: sid, ref_id: k, before: cur, after: text, label: `리포트 ${k}차` }]);
       return { ok: true, saved: !!text, ...(cell ? { body: text } : {}) };
     },
   }),
