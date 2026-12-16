@@ -166,6 +166,41 @@ test("390: 작업공간 B 입시 → 면접 → 모의면접 일정 3번", async
   expect(taps, "홈에서 누른 횟수").toBe(3);
 });
 
+// 사람이 펼친 목록은 화면이 자료를 받아 다시 그려도 닫히지 않는다(닫는 것은 줄 고르기·목록 밖 누름·Esc·다른 메뉴로 옮김뿐).
+//   화면 틀([화면 목록] 단추)이 그려진 뒤에 화면이 서버에 묻는 것을 붙잡아 둔 채 목록을 펴고, 답을 놓아 화면이 다 그려진 뒤에도 펼쳐져 있는지 잰다
+//   — 메뉴 셋(틀을 먼저 그리고 받으며 주소를 고쳐 쓰는 화면: 합격 사례 · 실전특강 첫 화면 · 모의면접 일정)
+// 작업공간 A 입시(합격 사례)는 이 파일 준비에서 켜지 않으므로 그 시험 안에서만 켜고 끝나면 끈다(합격 사례 시험과 같은 방식)
+for (const [ws, path, navName, area] of [["weiz", "record/exemplars", "입시 화면", "admission"], ["weiz", "class", "실전특강 화면", ""], ["yonsei", "interview/mock", "입시 화면", ""]] as const) {
+  test(`390: 받는 중에 편 화면 목록은 답이 온 뒤에도 펼쳐져 있음 — ${ws} ${path}`, async ({ page }) => {
+    if (area) sql(`update core.workspace_areas set ready = true where workspace_id = '${ws}' and area = '${area}'`);
+    try {
+      await home(page, 390, ws);
+      let release: () => void = () => {};
+      const gate = new Promise<void>((r) => { release = r; });
+      let held = 0;
+      const open = page.getByRole("button", { name: "화면 목록" });
+      await page.route(API, async (r) => {
+        // 틀이 그려지기 전 물음(틀을 그리는 데 드는 것)은 그대로 보낸다 — 틀이 그려진 뒤 물음만 붙잡음
+        if (r.request().method() !== "POST" || !(await open.isVisible().catch(() => false))) return r.continue();
+        held++;
+        await gate;
+        await r.continue().catch(() => {});
+      });
+      await page.evaluate((h) => { location.hash = h; }, `#/${ws}/${path}`);
+      await expect(open).toBeVisible(LOAD);
+      await open.click();
+      await expect(nav(page, navName)).toBeVisible();
+      await expect.poll(() => held, "화면이 서버에 물은 것이 붙잡혀 있음").toBeGreaterThan(0);
+      release();
+      await expect(page.locator("main.main[aria-busy=true], main.main .loading")).toHaveCount(0, LOAD);
+      await page.waitForTimeout(500); // 답을 받고 다시 그린 뒤(주소를 고쳐 쓰는 화면 포함)
+      await expect(nav(page, navName), "답이 온 뒤에도 사람이 편 목록은 그대로").toBeVisible();
+      await expect(page.locator("aside.side.over")).toHaveCount(1);
+      await page.unroute(API);
+    } finally { if (area) sql(`update core.workspace_areas set ready = false where workspace_id = '${ws}' and area = '${area}'`); }
+  });
+}
+
 for (const w of [768, 1024]) {
   test(`${w}: 메뉴를 골라도 펼치지 않음(접힌 아이콘 줄에서 바로) — 홈 → 모의고사 → 성적표 2번`, async ({ page }) => {
     await home(page, w);
