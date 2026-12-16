@@ -31,6 +31,9 @@ export interface DialogOpt {
 }
 /** 창이 스스로 정하는 닫기·옮기기 물음(제목은 공용 — 닫을까요?·화면을 옮길까요?) */
 export interface LeaveAsk { msg: string; go: string; stay: string }
+/** 저장하는 창의 leave(공용 글): 저장 응답을 기다리는 동안(busy) 닫거나 옮기면 '저장은 끝까지 됩니다'라고 묻는다. 기다리지 않을 때는 보통 물음 */
+export const savingLeave = (busy: () => boolean) => (how: "close" | "move"): LeaveAsk | null => (busy()
+  ? { msg: `저장하는 중입니다. ${how === "close" ? "닫아도" : "옮겨도"} 저장은 끝까지 됩니다.`, go: how === "close" ? "닫기" : "옮기기", stay: "기다리기" } : null);
 /** body 에 넘기는 것: close(바로 닫기 — 저장 뒤 등), redraw(다시 그리기), cancel(사람이 닫기 — 바뀐 것이 있으면 묻는다) */
 export type DialogBody = (close: () => void, redraw: () => void, cancel: () => void) => TemplateResult;
 export interface DialogHandle { close: () => void; redraw: () => void; cancel: () => void }

@@ -1,7 +1,7 @@
 // 사용 안내 글(뼈대 11절): 설명 글이 아니라 '하려는 일' 목록. 일 하나 = 단계 3~5개, 단계 하나 = 글 한 줄 + 움직이는 그림(clip) + [그 화면으로 가기](go).
 //   전체 사용법 = 처음 쓰는 분이 읽는 한 쪽(위 띠·왼쪽 목록·조건 줄·창·학생 한 명 찾기). 예시는 메뉴마다 한 벌(GENERAL_BY_MENU) —
 //   이 계정·작업공간 위 띠에 보이는 메뉴 가운데 맨 앞 메뉴의 한 벌을 보이고, 한 벌도 없으면 어느 메뉴에도 매이지 않은 공통 글(GENERAL_BASE, 그림은 조건 줄 첫 단계 하나).
-//   메뉴별 사용법은 그 메뉴를 새로 만들 때 채운다(지금은 모의고사·실전특강). 입시 네 메뉴는 옛 입시 사용 안내 글을 '이 메뉴 사용법'에 그대로 연다(guide.ts).
+//   메뉴별 사용법은 그 메뉴를 새로 만들 때 채운다(지금은 모의고사·실전특강·내신·일일보고). 입시 네 메뉴는 옛 입시 사용 안내 글을 '이 메뉴 사용법'에 그대로 연다(guide.ts).
 // 일에 권한(need)이 있으면 그 권한이 있는 분에게만 보인다(guide.ts 가 can() 으로 거름).
 // 글 속 [ ] 안의 이름 = 그 단계가 누르는 화면 요소 이름. 누르는 동작(tests/e2e/guide_steps.ts)은 이름을 따로 적지 않고 ui() 로 이 글에서 꺼내 쓴다 —
 //   글의 이름을 바꾸면 동작도 같이 바뀌고, 화면에 그 이름이 없으면 시험(guide.spec)이 실패한다. 글에 적었는데 동작이 쓰지 않은 이름도 실패.
@@ -35,6 +35,17 @@ const cls = (screen: string) => (cur: Route) => {
   return { menu: "class", href: href(cur.ws, "class", t, screen) };
 };
 const CLASS = "class", WEEKLY = "scores_weekly";
+/** 주소 조건(?…)을 그대로 붙인다 — 같은 메뉴를 보고 있을 때만 */
+const keepQ = (menu: string, cur: Route, h: string) => {
+  const q = cur.menu === menu ? new URLSearchParams(cur.q).toString() : "";
+  return { menu, href: h + (q ? `?${q}` : "") };
+};
+/** 내신 한 화면: 지금 내신을 보고 있으면 고른 조건(센터·학년도·과목·학교·학년·시험) 그대로 */
+const nsn = (screen: string) => (cur: Route) => keepQ("naesin", cur, href(cur.ws, "naesin", screen));
+const NAESIN = "scores_naesin", PAPER = "analysis";
+/** 일일보고 한 화면: 지금 일일보고를 보고 있으면 고른 날짜 그대로 */
+const day = (screen: string) => (cur: Route) => keepQ("daily", cur, href(cur.ws, "daily", screen));
+const DAILY = "daily";
 
 /** 전체 사용법 공통 글(어느 메뉴에도 매이지 않음, 그림은 b-cond 첫 단계 하나 — 왼쪽 위 칸과 조건 줄의 자리): 예시 한 벌이 있는 메뉴가 위 띠에 하나도 없을 때 */
 export const GENERAL_BASE: GuideTask[] = [
@@ -122,6 +133,52 @@ export const BY_MENU: Record<string, MenuGuide> = {
       { text: "왼쪽 목록의 [평가 대시보드]를 누르고 조건 줄의 [반] 단추로 반을 고릅니다.", clip: "c-dash-1", go: cls("dash") },
       { text: "'반 명단' 표의 머리(예: [석차])를 누르면 그 순서로 정렬됩니다. 한 번 더 누르면 거꾸로입니다.", clip: "c-dash-2", go: cls("dash") },
       { text: "학생 줄을 누르면 오른쪽 '학생 상세' 옆 창에 그 학생의 강점·보완과 그래프가 나옵니다. 옆 창의 [다음 학생]·[앞 학생]으로 표 차례대로 넘겨 봅니다. '집중관리 대상' 칩을 눌러도 됩니다.", clip: "c-dash-3", go: cls("dash") },
+    ] },
+  ] },
+  // 내신: 옛 내신 사이트에는 사용법 글이 없었다(53번 D-15). 화면 안 [사용법 안내](naesin/help.ts · analysis/help.ts)는 W-HUB 가 새로 쓴 글이라 그대로 둔다.
+  //   작업공간 B 는 조건 줄에 센터 칸이 없을 뿐 화면 이름이 같다 — 글에 센터 칸을 누르는 단계를 두지 않는다
+  naesin: { name: "내신", tasks: [
+    { id: "n-input", title: "성적 입력", need: { area: NAESIN, role: "editor" }, steps: [
+      { text: "위 띠의 [내신]을 누르면 [성적 입력] 화면이 열리고, 성적이 들어 있는 가장 최근 시험이 먼저 골라져 있습니다.", clip: "n-input-1", go: to("naesin") },
+      { text: "조건 줄에서 [학년도]·[과목]·[시험]을 고릅니다. 시험 단추의 점은 성적이 이미 들어 있다는 표시입니다.", clip: "n-input-2", go: nsn("input") },
+      { text: "표 아래 [+ 1줄]을 누르면 앞 줄의 학교·학년이 채워진 새 줄이 생깁니다. [새 줄 이름]에 이름을 쓰고 명부 학생을 고르면 그 줄이 저장됩니다.", clip: "n-input-3", go: nsn("input") },
+      { text: "그 줄의 점수 칸에 점수를 쓰고 칸을 떠나면 그 칸만 바로 저장됩니다(머리 오른쪽 '저장됨'). 위 숫자(응시·평균·만점·90점 이상)도 바로 바뀝니다.", clip: "n-input-4", go: nsn("input") },
+    ] },
+    { id: "n-paper", title: "문항 입력", need: { area: PAPER, role: "editor" }, steps: [
+      { text: "왼쪽 목록 '기출 분석' 묶음의 [문항 입력]을 누릅니다. 조건 줄은 성적 화면에서 고른 값을 그대로 씁니다.", clip: "n-paper-1", go: nsn("qinput") },
+      { text: "조건 줄에서 [학교]·[학년]·[시험]을 고르면 그 시험의 문항 표가 열립니다.", clip: "n-paper-2", go: nsn("qinput") },
+      { text: "표 아래 [+ 1문항]으로 줄을 더하고 번호·형태·문항 내용 같은 칸을 씁니다. 칸을 벗어나면 바로 저장됩니다(번호만 있는 줄은 저장되지 않음).", clip: "n-paper-3", go: nsn("qinput") },
+      { text: "아래 [문항 분석 총평]에 총평을 씁니다. 다 쓰면 [문항 리포트]에서 요약·난이도 분포·문항 표를 봅니다.", clip: "n-paper-4", go: nsn("qreport") },
+    ] },
+    { id: "n-honor", title: "우수자 명단", need: { area: NAESIN, role: "viewer" }, steps: [
+      { text: "왼쪽 목록의 [우수자 명단]을 누릅니다. 학교·학년과 상관없이 고른 시험의 센터 전체가 대상이고, 이름은 늘 가려집니다(예: 김O현).", clip: "n-honor-1", go: nsn("honor") },
+      { text: "[기준 점수]에 점수를 쓰거나 [만점만]·[90점 이상]을 누릅니다.", clip: "n-honor-2", go: nsn("honor") },
+      { text: "[넣을 묶음]에서 뺄 묶음(중1·중2·중3·고등학교)을 끕니다. '학교별' 표의 줄을 누르면 명단이 그 학교만으로 좁혀집니다.", clip: "n-honor-3", go: nsn("honor") },
+    ] },
+    { id: "n-trend", title: "학교별·학생별 추이 보기", need: { area: NAESIN, role: "viewer" }, steps: [
+      { text: "왼쪽 목록의 [학교별 추이]를 누르면 모든 학년도의 시험이 이어진 평균 그래프가 나옵니다. 학교를 고르지 않으면 기록이 많은 학교 8곳과 센터 전체(점선)입니다.", clip: "n-trend-1", go: nsn("school") },
+      { text: "조건 줄의 [학교]를 고르면 그 학교만 봅니다.", clip: "n-trend-2", go: nsn("school") },
+      { text: "[학생별 추이]에서 [학생] 칸으로 학생을 고르면 그 학생의 점수와 같은 학교·학년 평균이 나옵니다.", clip: "n-trend-3", go: nsn("student") },
+      { text: "◀ ▶ 단추([앞 학생]·[다음 학생])로 옆 학생으로 갑니다.", clip: "n-trend-4", go: nsn("student") },
+    ] },
+  ] },
+  // 일일보고(작업공간 B): 옛 운영 시트에는 사용법 글이 없었다(유형마다 붙은 짧은 안내는 사람 이름이 들어 있어 DB 설정에 둠). 화면 안 [사용법 안내]는 W-HUB 글
+  daily: { name: "일일보고", tasks: [
+    { id: "d-day", title: "오늘 보고 적기", need: { area: DAILY, role: "editor" }, steps: [
+      { text: "위 띠의 [일일보고]를 누르면 오늘 날짜의 [일별 보고]가 열립니다. 위 '당일 학생수' 표는 저장한 줄로 바로 다시 셉니다.", clip: "d-day-1", go: to("daily") },
+      { text: "머리의 [+ 1줄]을 누르고 구분(신규·재등록·퇴원·휴원·진단·가등록)과 유형(정규·특강·별도)을 고릅니다.", clip: "d-day-2", go: day("day") },
+      { text: "학생 칸에 이름을 쓰면 그 줄이 저장됩니다. 이어서 수강료·기록을 쓰고 칸을 떠나면 그 칸만 바로 저장됩니다(머리 오른쪽 '저장됨').", clip: "d-day-3", go: day("day") },
+      { text: "엑셀 표는 머리의 [엑셀에서 붙여넣기]로 한 번에 넣습니다. 한 줄이라도 틀리면 아무것도 넣지 않고 틀린 곳을 알려 줍니다.", clip: "d-day-4", go: day("day") },
+    ] },
+    { id: "d-view", title: "주별·월별 보고 보기", need: { area: DAILY, role: "viewer" }, steps: [
+      { text: "왼쪽 목록의 [주별 보고]를 누르면 고른 날이 든 주(월~일)의 보고가 나옵니다.", clip: "d-view-1", go: day("week") },
+      { text: "조건 줄의 ◀ ▶([앞 주]·[다음 주])로 한 주씩 옮기고, [날짜] 칸으로 날을 바로 고릅니다.", clip: "d-view-2", go: day("week") },
+      { text: "[월별 보고]는 그 날이 든 달을 봅니다. 머리의 [엑셀로 내보내기]·[이미지로 저장]으로 내보냅니다.", clip: "d-view-3", go: day("month") },
+    ] },
+    { id: "d-close", title: "달 마감하기", need: { area: DAILY, role: "admin" }, steps: [
+      { text: "[월별 보고]에서 조건 줄의 ◀ ▶([앞 달]·[다음 달])로 마감할 달을 고릅니다.", clip: "d-close-1", go: day("month") },
+      { text: "머리의 [이 달 마감]을 누르고 창에서 [마감]을 누릅니다. 마감한 달은 줄·비용·기준값을 넣거나 고칠 수 없습니다.", clip: "d-close-2", go: day("month") },
+      { text: "고쳐야 할 때는 머리의 [마감 풀기]를 누르고 창에서 한 번 더 [마감 풀기]를 누릅니다.", clip: "d-close-3", go: day("month") },
     ] },
   ] },
 };

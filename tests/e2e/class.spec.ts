@@ -1,6 +1,7 @@
 import { expect, test, type Page, type Request } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API } from "./urls";
+import { closeChecks, type DlgCase, noOverflow, saveChecks } from "./dlg_checks";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -438,12 +439,31 @@ test("집중관리·과목 경보: 담임 지정, 사후관리 기록, 경보 �
   const card = page.locator(".card", { hasText: "P반(Photon) 집중관리 대상" });
   await expect(card).toContainText("담임 소속선생 · 조치 0 / 2명");
   await expect(card.locator("tbody tr").first()).toContainText("이두리");
-  await card.getByRole("button", { name: "+ 기록" }).first().click();
-  await expect(card.getByLabel("작성 교사").locator("option:checked")).toHaveText("소속선생");
-  await card.getByLabel("조치 유형").selectOption("학부모 상담");
-  await card.getByLabel("내용").fill("전화 상담 15분");
-  await card.getByRole("button", { name: "저장", exact: true }).click();
+  // [+ 기록] → 조치 기록 창(뼈대 9절). 창 제목은 그 줄의 학생, 저장은 그 학생 번호로만 간다
+  const fu1 = card.locator("tbody tr").first();
+  const who1 = (await fu1.locator("td").first().locator("a").getAttribute("href"))!.split("/").pop()!;
+  const fuBtn = () => fu1.getByRole("button", { name: "+ 기록" });
+  const fuCase: DlgCase = { name: "조치 기록 — 이두리", open: () => fuBtn().click(), opener: fuBtn, edit: () => dlg(page).getByLabel("내용").fill("가상 버릴 글"),
+    save: () => dlg(page).getByRole("button", { name: "저장", exact: true }), action: "followupSave" };
+  await closeChecks(page, fuCase); // Esc·바깥 누름·고친 뒤 물음(끝나면 고친 채 열려 있음)
+  // [버리고 닫기]면 적던 글을 지운다(물음 글 그대로) — 다시 열면 빈 칸
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog", { name: "닫을까요?" }).getByRole("button", { name: "버리고 닫기" }).click();
+  await expect(dlg(page)).toHaveCount(0);
+  await fuBtn().click();
+  await expect(dlg(page)).toHaveAttribute("aria-label", "조치 기록 — 이두리");
+  await expect(dlg(page).getByLabel("내용"), "버리고 닫은 글은 남지 않음").toHaveValue("");
+  await expect(dlg(page).getByLabel("작성 교사").locator("option:checked")).toHaveText("소속선생");
+  await dlg(page).getByLabel("조치 유형").selectOption("학부모 상담");
+  await dlg(page).getByLabel("내용").fill("전화 상담 15분");
+  { const vp = page.viewportSize()!; for (const w of [1440, 390]) { await page.setViewportSize({ width: w, height: 844 }); await page.evaluate(() => Promise.all(document.getAnimations().filter((x) => x.timeline instanceof DocumentTimeline && x.effect?.getComputedTiming().iterations !== Infinity).map((x) => x.finished.catch(() => undefined)))); await shot(page, `dlg_fu_${w}`); } await page.setViewportSize(vp); } // 창 사진 1440·390(열리는 움직임이 끝난 뒤)
+  { const vp = page.viewportSize()!; await page.setViewportSize({ width: 390, height: 844 }); await noOverflow(dlg(page), "조치 기록 창 390"); await page.setViewportSize(vp); }
+  const sent1 = page.waitForRequest((r) => r.url() === API && r.postDataJSON()?.action === "followupSave");
+  await saveChecks(page, fuCase); // 두 번 눌러도 요청 하나 · 저장 중 닫기 물음 · 닫힌 뒤 커서는 [+ 기록]
+  expect((await sent1).postDataJSON()).toMatchObject({ student_id: who1, kind: "학부모 상담", body: "전화 상담 15분" });
+  await expect(dlg(page)).toHaveCount(0);
   await expect(card).toContainText("조치 1 / 2명");
+  await expect(card.locator(".lg-line.row-in"), "방금 적은 기록 줄만 나타나는 움직임").toHaveCount(1);
   await expect(card.locator(".lg-line")).toContainText("학부모 상담");
   await shot(page, "23_집중관리_반별");
   await page.getByRole("tab", { name: "교사별" }).click();
@@ -468,9 +488,13 @@ test("집중관리·과목 경보: 담임 지정, 사후관리 기록, 경보 �
   await expect(page.getByRole("button", { name: "경보 요약 복사" })).toBeEnabled();
   await shot(page, "24_과목_경보");
   await row.getByRole("button", { name: "+ 조치" }).click();
-  await page.getByLabel("내용").fill("과제 재제출 받음");
-  await page.getByLabel("조치 유형").selectOption("과제 재제출");
-  await page.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(dlg(page)).toHaveAttribute("aria-label", "조치 기록 — 김하나");
+  await dlg(page).getByLabel("내용").fill("과제 재제출 받음");
+  await dlg(page).getByLabel("조치 유형").selectOption("과제 재제출");
+  const sent2 = page.waitForRequest((r) => r.url() === API && r.postDataJSON()?.action === "followupSave");
+  await dlg(page).getByRole("button", { name: "저장", exact: true }).click();
+  expect((await sent2).postDataJSON(), "경보 줄의 학생으로 저장").toMatchObject({ student_id: kim, kind: "과제 재제출" });
+  await expect(dlg(page)).toHaveCount(0);
   await expect(page.getByRole("tab", { name: "처리할 경보 0" })).toBeVisible();
   await page.getByRole("tab", { name: /전체 1/ }).click();
   await expect(page.locator("table.fu tbody tr", { hasText: "김하나" })).toContainText("늦은 조치");
