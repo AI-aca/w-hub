@@ -20,7 +20,7 @@ export function trendTable(rows: TRow[]): TemplateResult {
   return html`<div class="gridwrap tbox" style="margin-bottom:16px"><table class="t mk-tr" aria-label="학생 성적 추이"><thead>
       <tr><th rowspan="2">차수</th>${TG.map(([, l]) => html`<th colspan="3" class="grp">${l}</th>`)}</tr>
       <tr class="r2">${TG.map(() => html`<th class="num">점수</th><th class="num">석차</th><th class="num">백분위</th>`)}</tr></thead>
-      <tbody>${rows.length ? rows.map((r) => html`<tr><td><b>${r.round}차</b></td>${TG.map(([g]) => cell(r, g))}</tr>`) : html`<tr><td colspan="13" class="empty">응시 기록이 없습니다. 점수는 [성적 입력]에서 넣습니다.</td></tr>`}</tbody></table></div>`;
+      <tbody>${rows.length ? rows.map((r) => html`<tr><td><b>${r.round}차</b></td>${TG.map(([g]) => cell(r, g))}</tr>`) : html`<tr><td colspan="13" class="empty">응시 기록이 없습니다.</td></tr>`}</tbody></table></div>`;
 }
 
 /** 그래프 값(원본 L1535~L1537·L1541): 점수 = 점수(0~만점), 석차 = 석차(1~가장 큰 응시 인원, 위가 1등), 백분위 = ×100 소수 1자리(0~100, 위가 상위) */
