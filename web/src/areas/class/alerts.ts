@@ -8,7 +8,7 @@ import { errMsg, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
-import { type Fu, fuDirty, fuForm, logLines, md } from "./followup";
+import { type Fu, fuDirty, logLines, md, openFu } from "./followup";
 import { classes, className, S, staffName, subjName, subjects } from "./state";
 import { classCond } from "./cond";
 import { weeklyDirty } from "./weekly";
@@ -22,7 +22,7 @@ export interface Alert {
 interface Cfg { drop: number; gap: number; rep: number; days: number }
 interface Resp { alerts: Alert[]; cfg: Cfg; today: string; assign: { class_id: number; subject_id: number; staff_id: string }[]; me_staff: string | null }
 
-const A = { key: "", dirty: "", data: null as Resp | null, err: "", mode: "t" as "t" | "c" | "a", t: null as string | null, c: 0, f: "open" as "open" | "done" | "all", open: "" };
+const A = { key: "", dirty: "", data: null as Resp | null, err: "", mode: "t" as "t" | "c" | "a", t: null as string | null, c: 0, f: "open" as "open" | "done" | "all" };
 export const isOpen = (a: Alert) => a.st === "wait" || a.st === "over";
 
 async function load(app: App, key: string): Promise<void> {
@@ -80,16 +80,14 @@ function table(app: App, L: Alert[], showT: boolean): TemplateResult {
   if (!L.length) return html`<div class="card"><div class="empty">해당하는 경보가 없습니다.</div></div>`;
   const ed = can(app, "scores_weekly", "editor");
   const toStudent = can(app, "students", "viewer"); // 학생 이름 → 학생 상세(화면_기준 1-8)
-  const after = () => { A.dirty = ""; A.open = ""; app.redraw(); };
+  const after = () => { A.dirty = ""; app.redraw(); };
   return html`<div class="card tbox" style="overflow:auto"><table class="t fu"><thead><tr><th>회차</th><th>학생</th><th>과목</th><th>경보 사유</th><th class="c">상태</th><th>조치 기록</th><th></th></tr></thead>
     <tbody>${L.map((a) => html`<tr class=${a.st === "over" ? "warnrow" : ""}>
       <td style="white-space:nowrap"><b>${md(a.date)}</b> <span class="note">${a.week_label === a.date ? `${a.week}회` : a.week_label}</span></td>
       <td style="white-space:nowrap"><b>${toStudent ? html`<a href=${href(app.ws, "students", a.student_id)} title="학생 상세로">${a.name}</a>` : a.name}</b> <span class="note">${className(a.class_id)}</span></td>
       <td style="white-space:nowrap">${subjName(a.subject_id)}${showT ? html` <span class="note">${staffName(a.staff_id)}</span>` : nothing}</td>
       <td>${reasons(a)}</td><td class="c">${stChip(a)}</td><td>${logLines(app, a.logs.slice(0, 2), after)}</td>
-      <td class="c">${ed ? html`<button class="btn sm" @click=${() => { A.open = A.open === a.id ? "" : a.id; app.redraw(); }}>+ 조치</button>` : nothing}</td></tr>
-      ${A.open === a.id ? fuForm({ student_id: a.student_id, subject_id: a.subject_id, staff_id: a.staff_id, from: a.date, alert_key: a.id, hint: "내용 (예: 오답 유형 보충 40분, 학부모 전화 15분)" }, 7,
-        () => { A.open = ""; app.redraw(); }, after) : nothing}`)}</tbody></table></div>`;
+      <td class="c">${ed ? html`<button class="btn sm" @click=${() => openFu({ student_id: a.student_id, name: a.name, subject_id: a.subject_id, staff_id: a.staff_id, from: a.date, alert_key: a.id, hint: "내용 (예: 오답 유형 보충 40분, 학부모 전화 15분)" }, after)}>+ 조치</button>` : nothing}</td></tr>`)}</tbody></table></div>`;
 }
 
 /** 주소의 보기 칸 ↔ 보기(한 화면 안의 갈래라 머리 탭 줄, 미리 훑기 ⑥) */
@@ -100,7 +98,7 @@ export function alertsMain(app: App, mPart?: string): TemplateResult {
   const d = ensure(app);
   const adm = can(app, "scores_weekly", "admin");
   const want = MODE_OF[mPart ?? ""];
-  if (want && A.mode !== want) { A.mode = want; A.open = ""; }
+  if (want && A.mode !== want) { A.mode = want; }
   if (A.mode === "a" && !adm) A.mode = "t";
   const modes: [typeof A.mode, string][] = [["t", "교사별"], ["c", "반별 (담임)"], ...(adm ? [["a", "전체 현황"] as [typeof A.mode, string]] : [])];
   // 고른 보기에서 무엇을 볼지(교사·반)와 요약 복사 단추를 먼저 정한다 → 머리(조건 줄·오른쪽 단추)에 놓음
@@ -109,7 +107,7 @@ export function alertsMain(app: App, mPart?: string): TemplateResult {
     const staffIds = [...new Set(d.assign.map((x) => x.staff_id))].sort((a, b) => staffName(a).localeCompare(staffName(b), "ko"));
     const T = A.t && staffIds.includes(A.t) ? A.t : mine(d);
     more = { summary: T ? staffName(T) : "교사 고르기", body: cf(html`<select class="sel" style="width:auto" aria-label="교사"
-      @change=${(e: Event) => { A.t = (e.target as HTMLSelectElement).value || null; A.open = ""; app.redraw(); }}><option value="" ?selected=${!T}>교사 고르기</option>
+      @change=${(e: Event) => { A.t = (e.target as HTMLSelectElement).value || null; app.redraw(); }}><option value="" ?selected=${!T}>교사 고르기</option>
       ${staffIds.map((id) => html`<option value=${id} ?selected=${id === T}>${staffName(id)}</option>`)}</select>`, "교사") };
     L = T ? d.alerts.filter((a) => a.staff_id === T) : [];
     title = T ? staffName(T) : "";
@@ -120,7 +118,7 @@ export function alertsMain(app: App, mPart?: string): TemplateResult {
     if (k) {
       const hr = staffName(k.homeroom_staff_id) || "미정";
       more = { summary: `${k.name} · 담임 ${hr}`, body: html`${cf(html`<div class="seg" role="tablist" aria-label="반">${cls.map((x) => html`<button role="tab" class=${x.id === k.id ? "on" : ""}
-        aria-selected=${x.id === k.id ? "true" : "false"} @click=${() => { A.c = x.id; A.open = ""; app.redraw(); }}>${x.name}</button>`)}</div>`)}<span class="note">담임 ${hr}</span>` };
+        aria-selected=${x.id === k.id ? "true" : "false"} @click=${() => { A.c = x.id; app.redraw(); }}>${x.name}</button>`)}</div>`)}<span class="note">담임 ${hr}</span>` };
       L = d.alerts.filter((a) => a.class_id === k.id);
       title = `${k.name} (담임 ${hr})`;
     } else pickFirst = "반이 없습니다. 실전특강 설정 › 과정·반에서 반을 먼저 넣으세요.";

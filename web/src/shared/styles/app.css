@@ -379,10 +379,11 @@ table.g td select{border:0;background:transparent;height:100%;width:100%;outline
 .hgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp-3)}
 .todo li{padding:var(--sp-2) 0;border-bottom:1px solid var(--line2);display:flex;gap:var(--sp-2);align-items:center}
 .empty{padding:var(--sp-7) var(--sp-4);text-align:center;color:var(--mute)}
-/* 빈 상태 그림(뼈대 10절): 빈 상자 하나. 색은 글자색 토큰을 따르는 가림판(mask)이라 작업공간 색·어두운 바탕에서도 같은 규칙 */
-.empty::before,.home-none::before{content:"";display:block;width:40px;height:40px;margin:0 auto var(--sp-2);background:var(--mute);opacity:.5;
+/* 빈 상태 그림(뼈대 10절): 빈 상자 하나. 화면 본문 한가운데 서는 빈 상태(div.empty·홈의 home-none)에만 — 표 칸(td.empty)과 창·옆 창 안에는 넣지 않는다(10절 '표와 입력 화면에는 넣지 않는다').
+   색은 글자색 토큰을 따르는 가림판(mask)이라 작업공간 색·어두운 바탕에서도 같은 규칙 */
+div.empty:not(dialog div.empty)::before,.home-none::before{content:"";display:block;width:40px;height:40px;margin:0 auto var(--sp-2);background:var(--mute);opacity:.5;
   -webkit-mask:var(--pic-empty) center/contain no-repeat;mask:var(--pic-empty) center/contain no-repeat}
-.empty:empty::before{display:none}
+div.empty:empty::before{display:none}
 /* ---- W-HUB 앱 공통(시안 외 추가) ---- */
 body{font-family:"Pretendard","Noto Sans KR",system-ui,-apple-system,"Malgun Gothic",sans-serif}
 a{color:inherit}
@@ -679,8 +680,6 @@ table.t tr.warnrow td{background:var(--bad-soft)}
 .lg-x{color:var(--ink)}
 .lg-del{border:0;background:none;color:var(--mute);cursor:pointer;font-size:var(--fs-m);line-height:1;padding:0 var(--sp-hair)}
 .lg-del:hover{color:var(--bad)}
-tr.fu-form td{background:var(--brand-soft)}
-.fu-f{display:flex;gap:var(--sp-2);flex-wrap:wrap;align-items:center}
 .al-rs{display:flex;flex-direction:column;gap:var(--sp-hair)}
 .al-r{font-size:var(--fs-s);border-left:3px solid var(--line);padding-left:var(--sp-dense)}
 .al-r.al-mock{border-color:var(--bad)} .al-r.al-test{border-color:var(--warn)} .al-r.al-hw{border-color:var(--info)} .al-r.al-nt{border-color:var(--accent)} .al-r.al-att{border-color:var(--brand)}

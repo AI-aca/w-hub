@@ -214,14 +214,20 @@ test("③ 저장된 사례(관리): 분류·구분·검색 → 고치기(겹침 
   await saved.getByLabel("내용 검색").press("Enter");
   await expect(saved.locator("tbody tr")).toHaveCount(1);
   await expect(saved.locator("tbody tr")).toContainText("빛의 굴절");
+  // [수정] → 사례 고치기 창(뼈대 9절). 저장은 그 줄의 사례 번호로만 간다
+  const [{ id: lightId }] = await db`select id::int as id from admission.exemplars where workspace_id = 'weiz' and content like ${"%빛의 굴절%"}`;
   await saved.locator("tbody tr").getByRole("button", { name: "수정" }).click();
-  await saved.getByLabel("고칠 내용").fill("가상 기존 요약 문장으로 자석을 탐구함");
-  await saved.getByRole("button", { name: "저장" }).click();
-  await expect(saved.getByRole("alert")).toHaveText("같은 내용이 이미 있습니다.");
-  await saved.getByLabel("고칠 내용").fill("가상 탐구 문장으로 빛의 굴절을 다시 실험함");
+  const ed = dlg(page, "사례 고치기");
+  await ed.getByLabel("고칠 내용").fill("가상 기존 요약 문장으로 자석을 탐구함");
+  await ed.getByRole("button", { name: "저장" }).click();
+  await expect(ed.getByRole("alert").filter({ hasText: "같은 내용이 이미 있습니다." }).first()).toBeVisible();
+  await ed.getByLabel("고칠 내용").fill("가상 탐구 문장으로 빛의 굴절을 다시 실험함");
   await clean(page, "사례 고치기");
   await shot(page, "05_사례_고치기");
-  await saved.getByRole("button", { name: "저장" }).click();
+  const sentEx = page.waitForRequest((r) => r.url() === API && r.postDataJSON()?.action === "admExUpdate");
+  await ed.getByRole("button", { name: "저장" }).click();
+  expect((await sentEx).postDataJSON(), "창을 연 그 사례로 저장").toMatchObject({ id: lightId, content: "가상 탐구 문장으로 빛의 굴절을 다시 실험함" });
+  await expect(ed).toHaveCount(0);
   await expect(saved.locator("tbody tr")).toHaveCount(1);
   await expect(saved.locator("tbody tr")).toContainText("가상 탐구 문장으로 빛의 굴절을 다시 실험함");
   await saved.getByLabel("내용 검색").fill("");
@@ -268,21 +274,23 @@ test("③ 고치기 충돌(409, 6-C): 그새 다른 선생님이 고쳤으면 �
   await saved.getByLabel("내용 검색").press("Enter");
   await expect(rows).toHaveCount(1);
   await rows.getByRole("button", { name: "수정" }).click();
-  await saved.getByLabel("고칠 내용").fill("가상 내가 고친 빛의 굴절 글(거절될 글)");
+  const ed = dlg(page, "사례 고치기");
+  await ed.getByLabel("고칠 내용").fill("가상 내가 고친 빛의 굴절 글(거절될 글)");
   const OTHER = "가상 다른 선생님이 먼저 고친 빛의 굴절 글";
   await db`update admission.exemplars set content = ${OTHER}, ver = ver + 1 where workspace_id = 'weiz' and content = ${"가상 탐구 문장으로 빛의 굴절을 다시 실험함"}`;
-  await saved.getByRole("button", { name: "저장" }).click();
+  await ed.getByRole("button", { name: "저장" }).click();
   await expect(saved.getByRole("alert")).toHaveText("다른 선생님이 이 사례를 먼저 고쳤습니다. 덮어쓰지 않고 최신 내용을 다시 불러왔습니다. 확인한 뒤 다시 고쳐 주세요.");
-  await expect(saved.getByLabel("고칠 내용"), "편집 칸이 닫혀 거절된 글이 남지 않음").toHaveCount(0);
+  await expect(ed, "고치기 창이 닫혀 거절된 글이 남지 않음").toHaveCount(0);
   await expect(rows).toHaveText([new RegExp(OTHER.replace(/[()]/g, "\\$&"))]);
   await expect(page.locator(".head .hsave")).toHaveText("저장 안 됨");
   expect((await db`select count(*)::int as n from admission.exemplars where content like ${"%거절될 글%"}`)[0].n).toBe(0);
   await clean(page, "사례 고치기 충돌");
   await shot(page, "07_사례_고치기_충돌409");
   await rows.getByRole("button", { name: "수정" }).click();
-  await expect(saved.getByLabel("고칠 내용")).toHaveValue(OTHER);
-  await saved.getByLabel("고칠 내용").fill("가상 다시 고친 빛의 굴절 글");
-  await saved.getByRole("button", { name: "저장" }).click();
+  await expect(ed.getByLabel("고칠 내용")).toHaveValue(OTHER);
+  await ed.getByLabel("고칠 내용").fill("가상 다시 고친 빛의 굴절 글");
+  await ed.getByRole("button", { name: "저장" }).click();
+  await expect(ed).toHaveCount(0);
   await expect(rows).toHaveText([/가상 다시 고친 빛의 굴절 글/]);
   await expect(page.locator(".head .hsave")).toHaveText("저장됨");
   await expect(saved.getByRole("alert")).toHaveCount(0);
@@ -307,7 +315,13 @@ test("좁은 화면(390px): 합격 사례 탭이 넘치지 않음", async ({ pag
   // 좁은 화면의 본문 폭(공용 옆 칸)은 셸 쪽 일(52번 4-5) — 일괄 화면 시험과 같이 페이지가 가로로 넘치지 않는지만 본다(표는 칸 안에서 가로 스크롤)
   const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(over, "좁은 화면에서 가로로 넘치지 않음").toBeLessThanOrEqual(0);
+  // 화면이 다 받은 뒤에 목록을 편다(받는 중에 주소를 고쳐 쓰면 펼친 목록이 닫혀, 이 PR 전에도 로컬에서 4번 중 2번 걸리던 흔들림)
+  await expect(page.getByLabel("저장된 합격 사례").getByRole("status")).toContainText("저장된 사례");
+  await expect(page.locator("main.main[aria-busy=true]")).toHaveCount(0);
   await page.getByRole("button", { name: "화면 목록" }).click();
+  // 펼친 목록이 그려진 뒤에 잰다(누르자마자 all() 이 접힌 목록의 숨은 줄을 잡으면 크기가 없음)
+  await expect(page.locator("aside.side.over nav[aria-label='입시 화면']")).toBeVisible();
+  await expect(tabs(page).first()).toBeVisible();
   for (const t of await tabs(page).all()) expect((await t.boundingBox())!.x + (await t.boundingBox())!.width, `${await t.textContent()} 탭이 화면 안에 다 보임`).toBeLessThanOrEqual(390);
   await shot(page, "08_좁은화면");
 });

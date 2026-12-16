@@ -1,0 +1,52 @@
+// 입시 › 합격 사례 ③ 저장된 사례의 [수정] → 사례 고치기 창(뼈대 9절). exemplars.ts 가 상태(X)와 다시 읽기를 넘긴다(파일 400줄 규칙으로 나눔).
+import { html, nothing, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
+import { api, ApiError } from "../../shared/core/api";
+import type { DialogHandle } from "../../shared/ui/dialog";
+import type { SaveSt } from "../../shared/ui/save_state";
+import { grow } from "../../shared/ui/textbox";
+import { errMsg, openDialog, toast } from "../../shared/ui/ui";
+import { CAT_KO, CAT_NAME, CAT_TEXT } from "./exwords";
+import { flow } from "./flow";
+
+export interface ExRow { id: number; category: string; kind: string; outcome: string; content: string; file_id: number | null; file_name: string; school_name: string; created_at: string; ver: number }
+/** 고치기에 쓰는 상태(exemplars.ts 의 X 가 이 모양을 가진다) */
+export interface ExEdit { edit: number; editCat: string; editText: string; editErr: string; clash: string; sv: SaveSt; svMsg: string; rows: ExRow[] }
+
+/** 사례 고치기 창(뼈대 9절 — 한 줄 고치고 목록으로 돌아오는 짧은 일). 저장은 창을 연 그 사례(x.id)로만 간다 */
+let exDlg: DialogHandle | null = null;
+let X: ExEdit, reload: () => Promise<void>;
+const rdx = () => { exDlg?.redraw(); flow.redraw(); };
+export function openExEdit(x: ExRow, st: ExEdit, load: () => Promise<void>): void {
+  X = st; reload = load;
+  X.edit = x.id; X.editCat = x.category; X.editText = x.content; X.editErr = ""; X.clash = "";
+  exDlg = openDialog("사례 고치기", () => editBox(x), { onClose: () => { exDlg = null; X.edit = 0; X.editErr = ""; flow.redraw(); } });
+  flow.redraw();
+}
+/** 고치기 저장(SV2 낙관적 잠금): 읽은 ver 를 보낸다. 그새 다른 선생님이 고쳤으면(409) 덮어쓰지 않고 최신 목록을 다시 읽어 알리며, 거절된 글은 칸에 남기지 않는다(편집 칸을 닫고 서버 글을 보임).
+ *  409 중 '같은 내용이 이미 있음'은 ver 가 그대로라 고치던 글을 둔다 */
+async function saveEdit(x: ExRow): Promise<void> {
+  X.sv = "saving"; X.svMsg = ""; X.clash = ""; X.editErr = ""; rdx();
+  try {
+    const r = await api<{ ver: number }>("admExUpdate", { id: x.id, ver: x.ver, category: X.editCat, content: X.editText });
+    x.ver = r.ver; exDlg?.close(); X.sv = "saved"; X.svMsg = "사례를 고쳤습니다."; toast("고쳤습니다.", "ok"); await reload();
+  } catch (e) {
+    const st = e instanceof ApiError ? e.status : 0, msg = errMsg(e);
+    X.sv = "failed"; X.svMsg = msg;
+    if (st === 409 || st === 403) await reload().catch(() => {});
+    if (st === 403 || (st === 409 && X.rows.find((r) => r.id === x.id)?.ver !== x.ver)) {
+      exDlg?.close(); X.clash = st === 403 ? msg : "다른 선생님이 이 사례를 먼저 고쳤습니다. 덮어쓰지 않고 최신 내용을 다시 불러왔습니다. 확인한 뒤 다시 고쳐 주세요.";
+    } else X.editErr = msg;
+    rdx();
+  }
+}
+function editBox(x: ExRow): TemplateResult {
+  return html`<div class="db"><div class="form">
+    <label class="fld full"><span>분류</span><select aria-label="고칠 분류" .value=${live(X.editCat)} @change=${(e: Event) => { X.editCat = (e.target as HTMLSelectElement).value; }}>
+      ${[...CAT_TEXT, ...CAT_NAME].map((c) => html`<option value=${c} ?selected=${X.editCat === c}>${CAT_KO[c]}</option>`)}</select></label>
+    <label class="fld full"><span>내용</span><textarea ${grow()} aria-label="고칠 내용" .value=${live(X.editText)} @input=${(e: Event) => { X.editText = (e.target as HTMLTextAreaElement).value; }}></textarea></label>
+    ${X.editErr ? html`<div class="note full" role="alert" style="color:var(--bad)">${X.editErr}</div>` : nothing}
+  </div></div>
+  <div class="df"><div class="sp"></div><button class="btn" @click=${() => exDlg?.cancel()}>취소</button>
+    <button class="btn pri" ?disabled=${X.sv === "saving"} @click=${() => saveEdit(x)}>저장</button></div>`;
+}

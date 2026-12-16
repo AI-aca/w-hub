@@ -274,10 +274,11 @@ test("엑셀(CSV)로 올리기: 미리보기 → 적용(anaUpload) → [바뀐 �
     `문항중,${year}학년도 1학기,기말,2,1,객관식,계산,[중2] 일차함수,하,다른 시험 행`,
     `문항중,${year}학년도 1학기,중간,2,3,객관식,개념,[중2] 일차함수,하,세 번째`, "", "총평,업로드한 총평입니다."].join("\n");
   await page.locator(".head").getByLabel("엑셀 파일 고르기").setInputFiles({ name: "문항.csv", mimeType: "text/csv", buffer: Buffer.from("\uFEFF" + csv, "utf8") });
-  const box = main.getByLabel("엑셀로 올리기");
+  const box = page.getByRole("dialog", { name: "엑셀로 올리기" }); // 미리보기는 창(뼈대 9절)
   await expect(box).toContainText("문항 3개");
   await expect(box).toContainText("총평 있음");
   await box.getByRole("button", { name: "적용" }).click();
+  await expect(box, "적용하면 창이 닫힘").toHaveCount(0);
   await expect(main.locator(".head .chip")).toContainText("3문항");
   await expect(main.getByLabel("2번째 줄 문항 내용")).toHaveValue("그래프 해석");
   await expect(main.getByLabel("문항 분석 총평")).toHaveValue("업로드한 총평입니다.");
