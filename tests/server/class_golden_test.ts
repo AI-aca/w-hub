@@ -1,7 +1,7 @@
 // 실전특강 계산 고정 + 속도 (서버 바탕 5). 가상 자료(class_world.ts: 과정 2 · 반 8 · 학생 160 · 회차 40 · 과목 6)에서
 // 지금 화면이 쓰는 조회의 응답을 글자 그대로(시각만 뺀 JSON 의 sha256) 고정한다. 기준값(class_golden.json)은 고치기 전 코드(99cfe4e)로 만들었다.
 //   평가 규칙(반마다 과목이 다름 · 안 본 과목은 빼고 본 과목만으로 합계·등수 · 등수는 그 시험을 본 학생 모두 기준)이 그대로인지를 이것으로 지킨다.
-//   응답에 칸을 더한 동작(weeklyStatus)은 옛 칸만 골라 비교한다(더하기만 했는지).
+//   응답에 칸을 더한 동작(weeklyStatus · homeData 갈 곳의 보기·범위 칸 view·t·f·k·only — 항목 117 누름 점검 #10)은 옛 칸만 골라 비교한다(더하기만 했는지).
 // 기준값 다시 만들기(계산을 일부러 바꿀 때만): CLASS_GOLDEN=write 로 돌린다.
 // 속도: classTerm · weeklyStatus · alertsTerm · homeData(원장·담당 강사)를 5번씩 재어 가운데 값을 적는다.
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
@@ -36,6 +36,9 @@ const T: Record<string, string> = {};
 let w: World;
 const W = (u: string, action: string, b: J = {}) => call({ action, token: T[u], ws: "weiz", ...b });
 const GOLD = new URL("./class_golden.json", import.meta.url);
+/** homeData: 갈 곳(go·more·할 일 줄 go)의 params 에 더한 칸(view·t·f·k·only)만 빼고 나머지는 그대로 비교 */
+const NEW_GO = ["view", "t", "f", "k", "only"];
+const oldGo = (j: J): unknown => JSON.parse(JSON.stringify(j), (k: string, v: unknown) => (k === "params" && v && typeof v === "object" ? Object.fromEntries(Object.entries(v).filter(([x]) => !NEW_GO.includes(x))) : v));
 const WRITE = Deno.env.get("CLASS_GOLDEN") === "write";
 
 /** 시각(만든·고친 때·오늘)은 비교에서 뺀다. 나머지는 글자 그대로.
@@ -90,8 +93,8 @@ function calls(): [string, string, string, J, ((j: J) => unknown)?][] {
     ["alertsTerm P 칸", "t1", "alertsTerm", { term_id: tP, session_id: w.sessions[0][6], class_id: w.classes[0][1] }],
     ["focusData P", "owner", "focusData", { term_id: tP }],
     ["focusData P k1", "t3", "focusData", { term_id: tP, k: 1 }],
-    ["homeData 원장", "owner", "homeData", {}],
-    ["homeData 강사", "t2", "homeData", {}],
+    ["homeData 원장", "owner", "homeData", {}, oldGo],
+    ["homeData 강사", "t2", "homeData", {}, oldGo],
     ["weeklyBackup P", "owner", "weeklyBackup", { term_id: tP }],
     ["weeklyBackup Q", "owner", "weeklyBackup", { term_id: tQ }],
   ];

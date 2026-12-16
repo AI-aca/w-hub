@@ -38,8 +38,7 @@ function filtered(): Row[] {
 
 export function studentsView(app: App): View {
   if (S.ws !== app.ws) {
-    Object.assign(S, { ws: app.ws, rows: [], loaded: false, center: "", q: "", pick: "", year: "", yearNote: "", tracked: false, detailId: "", detail: null, form: null, conflict: null, saveSt: "", saveErr: "" });
-    S.drafts.clear();
+    Object.assign(S, { ws: app.ws, rows: [], loaded: false, center: "", q: "", pick: "", year: "", yearNote: "", tracked: false, detailId: "", detail: null, form: null, conflict: null, saveBusy: false });
   }
   if (!S.loaded && !S.loading && !S.err) void loadList(app);
   const sel = app.route.parts[0] ?? "";
@@ -125,7 +124,7 @@ function formMain(app: App): TemplateResult {
   // 한 명 · 여러 명(원본 생기부분석 '학생 등록(여러 명)' — bulkadd.ts)
   const many = app.route.parts[1] === "many";
   const tabs = [{ key: "one", label: "한 명", href: toOne(app, "new") }, { key: "many", label: "여러 명", href: toOne(app, "new", "many") }];
-  return html`${head({ crumb: html`<a href=${toList(app)}>학생</a>`, title: "학생 등록", tabs, tab: many ? "many" : "one" })}<div class="content">${many ? bulkForm(app, (_n, sci, finished) => void bulkDone(app, sci, finished)) : formBody(app, null)}</div>`;
+  return html`${head({ crumb: html`<a href=${toList(app)}>학생</a>`, title: "학생 등록", tabs, tab: many ? "many" : "one" })}<div class="content">${many ? bulkForm(app, (_n, sci, finished) => void bulkDone(app, sci, finished)) : formBody(app)}</div>`;
 }
 
 /** 여러 명 등록 뒤: 명단을 새로 불러오고, 표가 다 비었으면 명단으로. 입시 등록을 하지 않은 새 학생은 자료가 없어 '연도 없음' 명단으로 넘긴다(한 명 등록과 같음) */

@@ -2,7 +2,8 @@
 //   위쪽 띠 = 어느 일인가(메뉴) · 왼쪽 = 이 메뉴의 화면 목록(screenNav) · 조건 줄 = 무엇을 볼지(condBar, 머리 안) · 본문 = 일하는 곳.
 //   화면이 하나뿐인 메뉴(홈·학생 목록)는 왼쪽이 없다. 한 건(학생 한 명)을 열었을 때만 왼쪽에 옆 건 명단(맨 위에 목록으로 가는 길).
 import { html, nothing, type TemplateResult } from "lit-html";
-import { Directive, directive } from "lit-html/directive.js";
+import { Directive, directive, type ElementPart, type PartInfo, PartType } from "lit-html/directive.js";
+import { noChange } from "lit-html";
 import { ADMIN_MENU, MENUS, type MenuDef } from "../shared/core/menu";
 import { href } from "../shared/core/route";
 import { icon, navItem } from "../shared/ui/icons";
@@ -46,7 +47,7 @@ function menuBar(app: App, menus: MenuDef[]): { bar: TemplateResult; sub: Templa
     try { if (here) localStorage.setItem(LAST_KEY + g, on); last = localStorage.getItem(LAST_KEY + g) ?? ""; } catch { /* 저장 불가 브라우저 */ }
     const first = ms.find((m) => m.key === last) ?? ms[0];
     out.push(html`<span class="mgrp" role="group" aria-label=${g} title=${g}><span class="mgl" aria-hidden="true">${g}</span>${ms.map(link)}</span><a class="mfold ${here ? "on" : ""}" href=${href(app.ws, first.key)} aria-current=${here ? "page" : "false"}>${g}</a>`);
-    if (here) sub = html`<nav class="msub" aria-label=${`${g} 묶음`}>${ms.map(link)}</nav>`;
+    if (here) sub = html`<nav class="msub" aria-label=${`${g} 묶음`} @click=${(e: Event) => menuTap(app, e)}>${ms.map(link)}</nav>`;
   }
   document.body.classList.toggle("msub-on", sub !== nothing);
   return { bar: html`${out}`, sub };
@@ -83,10 +84,13 @@ let mini = (() => { try { return localStorage.getItem(MINI_KEY) === "1"; } catch
 // 다른 화면으로 옮기면 다시 접힌다. 넓은 화면의 접기 선택(mini)은 따로 기억한다. 휴대폰(767px 아래)은 접으면 왼쪽을 아예 숨기고
 // 본문 위 [화면 목록] 단추 하나로 연다(본문을 아이콘 줄만큼도 좁히지 않게).
 const narrowMq = typeof matchMedia === "function" ? matchMedia("(max-width:1099px)") : null;
-let narrowOpen = "", lastApp: App | null = null; // narrowOpen = 펼친 때의 주소(주소가 바뀌면 접음)
+let narrowOpen = "", lastApp: App | null = null; // narrowOpen = 펼친 때의 화면 주소(화면이 바뀌면 접음)
+// 화면 주소 = 조건(?y=…)을 뺀 것: 화면이 조건을 주소에 적어도(keepQ — 이벤트 없이 replaceState) 펼친 목록이 닫히지 않게
+const screenOf = (h: string) => (h || "#").split("?")[0];
+const here = () => screenOf(location.hash);
 narrowMq?.addEventListener("change", () => { narrowOpen = ""; lastApp?.redraw(); });
 function toggleMini(app: App): void {
-  if (narrowMq?.matches) { narrowOpen = narrowOpen ? "" : location.hash || "#"; app.redraw(); return; }
+  if (narrowMq?.matches) { narrowOpen = narrowOpen ? "" : here(); arrive = ""; app.redraw(); return; }
   mini = !mini;
   try { localStorage.setItem(MINI_KEY, mini ? "1" : "0"); } catch { /* 저장 불가 브라우저 */ }
   app.redraw();
@@ -95,15 +99,50 @@ function toggleMini(app: App): void {
  *  그 칸의 고르기(실전특강 과정·학기)를 화면 조건 줄 맨 앞으로 옮기는 데 쓴다 — 같은 고르기가 두 곳에 있지 않게 */
 export function sideFolded(): boolean {
   if (!narrowMq?.matches) return mini;
-  return !narrowOpen || narrowOpen !== (location.hash || "#");
+  // 위 띠에서 막 고른 메뉴(휴대폰): 화면이 그 메뉴를 그리는 동안 이미 펼친 것으로 센다(본문이 먼저 그려지고 layout 이 펼침 — 그 사이 고르기가 조건 줄에 갔다 오지 않게)
+  if (arrive && phoneMq?.matches && menuOf(location.hash) === arrive) return false;
+  return !narrowOpen || narrowOpen !== here();
 }
 // 좁은 화면에서 펼친 왼쪽의 항목(a.item)을 고르면 저절로 닫는다(주소가 안 바뀌는 고르기도 본문을 가리지 않게). 넓은 화면은 그대로.
+/** 펼친 목록 닫기(목록 밖 본문 자리 누름 · Esc). 좁은 화면에서 펼쳐 있을 때만 */
+function closeOver(app: App): void {
+  if (!narrowMq?.matches || !narrowOpen) return;
+  narrowOpen = "";
+  arrive = "";
+  app.redraw();
+}
+// Esc: 창(dialog)이 떠 있으면 창이 먼저 받는다(창만 닫힘)
+if (typeof addEventListener === "function") addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || !lastApp || document.querySelector("dialog[open]")) return;
+  closeOver(lastApp);
+});
 function closeOnPick(app: App, ev: Event): void {
   if (!narrowMq?.matches || !narrowOpen) return;
   if (!(ev.target as Element | null)?.closest?.("a.item")) return;
   narrowOpen = "";
+  arrive = "";
   app.redraw();
 }
+/* 휴대폰(767px 아래)은 접힌 왼쪽이 아예 숨어, 위 띠에서 메뉴를 고른 뒤 [화면 목록]을 한 번 더 눌러야 화면을 골랐다(찾기 시험 390 '3번 넘음'의 네 번째 누름).
+   위 띠에서 메뉴를 고르면 그 메뉴의 화면 목록을 펼친 채 연다 — 홈 → 메뉴 → 줄 두 번. 줄을 고르면 곧 닫혀 본문이 보인다(closeOnPick).
+   768~1099 는 접혀도 아이콘 줄이 남아 바로 누를 수 있으므로 그대로. 메뉴가 처음 화면으로 주소를 바꿔 적어도(replaceHash — 코드가 쏜 hashchange 는 isTrusted 가 아님)
+   펼친 채 따라가고, 사람이 다른 메뉴로 옮기면 펼치기 예약을 지운다 */
+const phoneMq = typeof matchMedia === "function" ? matchMedia("(max-width:767px)") : null;
+let arrive = ""; // 위 띠에서 고른 메뉴(그 메뉴의 왼쪽 목록이 그려지면 펼침)
+const menuOf = (h: string) => h.replace(/^#\/?/, "").split(/[/?]/)[1] ?? "";
+function menuTap(app: App, ev: Event): void {
+  if (!phoneMq?.matches) return;
+  const a = (ev.target as Element | null)?.closest?.("a[href]");
+  if (!a) return;
+  const to = a.getAttribute("href") ?? "";
+  arrive = menuOf(to);
+  if (to === location.hash) app.redraw(); // 주소가 같으면 hashchange 가 없다 — 지금 그대로 펼친다
+}
+if (typeof addEventListener === "function") addEventListener("hashchange", (e) => {
+  const now = here();
+  if (!e.isTrusted) { if (narrowOpen && narrowOpen === screenOf(new URL(e.oldURL).hash)) narrowOpen = now; return; }
+  if (arrive && menuOf(now) !== arrive) arrive = "";
+});
 
 /* 머리의 경로·제목은 화면마다 손으로 쓰지 않고 왼쪽 화면 목록 정의 한 곳에서 나온다(화면_기준 3장 3번, 12-11 총괄 결정):
    제목(h1) = 왼쪽에서 켜진 화면 이름 · 경로 = 위 메뉴 이름(묶음이 있으면 '위 메뉴 › 묶음').
@@ -120,6 +159,24 @@ class FromNav extends Directive {
 }
 const fromNav = directive(FromNav);
 
+/** 탭 줄이 넘쳐 옆으로 밀릴 때 켜진 탭이 보이게(뼈대 확정 3절 — 좁은 화면). 그릴 때마다 켜진 탭이 상자 밖이면 그만큼만 민다 */
+class KeepOn extends Directive {
+  constructor(info: PartInfo) { super(info); if (info.type !== PartType.ELEMENT) throw new Error("keepOn: 요소에만"); }
+  render(_on: string | undefined) { return noChange; }
+  override update(part: ElementPart, [_on]: [string | undefined]) {
+    const box = part.element as HTMLElement;
+    requestAnimationFrame(() => {
+      const a = box.querySelector<HTMLElement>("a.on");
+      if (!a || box.scrollWidth <= box.clientWidth) return;
+      const b = box.getBoundingClientRect(), r = a.getBoundingClientRect();
+      if (r.left < b.left) box.scrollLeft += r.left - b.left - 8;
+      else if (r.right > b.right) box.scrollLeft += r.right - b.right + 8;
+    });
+    return noChange;
+  }
+}
+const keepOn = directive(KeepOn);
+
 export function layout(app: App, view: View, onLogout: () => void): TemplateResult {
   const menus = visibleMenus(app);
   const menuName = [...MENUS, ADMIN_MENU].find((m) => m.key === app.route.menu)?.name ?? "";
@@ -130,7 +187,9 @@ export function layout(app: App, view: View, onLogout: () => void): TemplateResu
   const u = app.me.user;
   lastApp = app;
   const narrow = !!narrowMq?.matches;
-  if (narrowOpen && narrowOpen !== (location.hash || "#")) narrowOpen = "";
+  if (narrowOpen && narrowOpen !== here()) narrowOpen = "";
+  // 위 띠에서 고른 메뉴의 화면 목록이 그려지면 펼친 채(휴대폰만 — 위 menuTap)
+  if (arrive && phoneMq?.matches && view.side && app.route.menu === arrive) { narrowOpen = here(); arrive = ""; }
   const folded = narrow ? !narrowOpen : mini;
   const mb = menuBar(app, menus);
   queueFit();
@@ -142,7 +201,7 @@ export function layout(app: App, view: View, onLogout: () => void): TemplateResu
         @click=${() => { location.hash = href(w.id, "home"); }}>${w.name}</button>`)}</div>${pickMenu({ id: "ws-pick", name: "작업공간 바꾸기", cls: "ws-pick",
         items: wss.map((w) => ({ key: w.id, label: w.name })), on: app.ws, onPick: (k) => { location.hash = href(k, "home"); }, redraw: () => app.redraw() })}`
       : html`<span class="chip wsname" title=${wss[0]?.name ?? ""}>${wss[0]?.name}</span>`}
-    <nav class="menu" aria-label="메뉴">${mb.bar}</nav>
+    <nav class="menu" aria-label="메뉴" @click=${(e: Event) => menuTap(app, e)}>${mb.bar}</nav>
     <div class="sp"></div>
     ${guideBtn(app)}
     <div class="me">
@@ -159,6 +218,7 @@ export function layout(app: App, view: View, onLogout: () => void): TemplateResu
         aria-label=${folded ? "화면 목록 펼치기" : "화면 목록 접기"} aria-expanded=${!folded}>${icon("panel")}</button></div>
       ${view.side}</aside>` : nothing}
     <main class="main">${view.side && narrow && folded ? html`<button class="sidebtn" @click=${() => toggleMini(app)} aria-expanded="false">${icon("panel")}<span>화면 목록</span></button>` : nothing}${view.main}</main>
+    ${view.side && narrow && !folded ? html`<div class="side-scrim" aria-hidden="true" @click=${() => closeOver(app)}></div>` : nothing}
   </div>`;
 }
 
@@ -211,7 +271,7 @@ export interface Tab {
 /** 탭 줄: 같은 group 이 이어지면 한 상자로 묶는다 */
 function tabRow(tabs: Tab[], on: string | undefined): TemplateResult[] {
   const a = (t: Tab) => html`<a role="tab" href=${t.href ?? "#"} class=${[t.key === on ? "on" : "", t.dim ? "dim" : ""].join(" ").trim()} aria-selected=${t.key === on}
-    data-tab=${t.key}>${t.label}${t.sub ? html`<small>${t.sub}</small>` : nothing}</a>`;
+    data-tab=${t.key} title=${t.sub ?? nothing}>${t.label}${t.sub ? html`<small>${t.sub}</small>` : nothing}</a>`;
   const out: TemplateResult[] = [];
   for (let i = 0; i < tabs.length; i++) {
     const g = tabs[i].group;
@@ -230,6 +290,6 @@ export function head(o: { crumb?: string | TemplateResult; title: string | Templ
     ${fromNav("crumb", o.crumb)}
     <div class="hrow"><h1 class="title">${fromNav("title", o.title)}</h1>${o.chips ?? nothing}<div class="sp"></div>${o.save && o.save !== nothing ? html`<span class="hsave">${o.save}</span>` : nothing}${o.primary ?? nothing}${o.actions ?? nothing}</div>
     ${o.cond ?? nothing}
-    ${tabs.length ? html`<div class="tabs" role="tablist">${tabRow(tabs, o.tab)}</div>` : nothing}
+    ${tabs.length ? html`<div class="tabs" role="tablist" ${keepOn(o.tab)}>${tabRow(tabs, o.tab)}</div>` : nothing}
   </div>`;
 }

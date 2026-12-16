@@ -3,7 +3,7 @@
 // 교사·반 = 무엇을 볼지 → 조건 줄(화면_기준 3-0), 요약 복사 = 머리 오른쪽 보조 단추, 상태(처리할 경보·조치 완료·전체)는 목록 바로 위 거르기. 학생 이름 → 학생 상세.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
-import { href } from "../../shared/core/route";
+import { href, markQ, parseRoute, qChanged } from "../../shared/core/route";
 import { errMsg, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
@@ -95,21 +95,31 @@ function table(app: App, L: Alert[], showT: boolean): TemplateResult {
 /** 주소의 보기 칸 ↔ 보기(한 화면 안의 갈래라 머리 탭 줄, 미리 훑기 ⑥) */
 const MODE_KEY = { t: "teacher", c: "class", a: "all" } as const;
 const MODE_OF: Record<string, typeof A.mode> = { teacher: "t", class: "c", all: "a" };
+/** 화면 안에서 교사·상태를 바꾸면 주소 조건도 그 값으로 — 홈 카드를 다시 누르면(다른 조건) 홈이 센 범위로 다시 연다 */
+const Q_KEY = "class-alerts";
+const keepQ = () => markQ(Q_KEY, A.mode === "t" ? { t: A.t ?? "", f: A.f } : { f: A.f });
 
 export function alertsMain(app: App, mPart?: string): TemplateResult {
   const d = ensure(app);
   const adm = can(app, "scores_weekly", "admin");
   const want = MODE_OF[mPart ?? ""];
   if (want && A.mode !== want) { A.mode = want; A.open = ""; }
-  if (A.mode === "a" && !adm) A.mode = "t";
-  const modes: [typeof A.mode, string][] = [["t", "교사별"], ["c", "반별 (담임)"], ...(adm ? [["a", "전체 현황"] as [typeof A.mode, string]] : [])];
+  // 홈에서 연 길(주소 ?t=교사&f=상태 — home/go.ts)은 이 창이 기억한 고름보다 앞선다. 왼쪽 목록·탭(조건 없음)으로 들어오면 기억 그대로(항목 117 누름 점검 #10)
+  const q = parseRoute().q, qq = Object.fromEntries(Object.entries({ t: q.t ?? "", f: q.f ?? "" }).filter(([, v]) => v));
+  if (qChanged(Q_KEY, qq)) {
+    if (q.t) { A.t = q.t; A.open = ""; }
+    if (q.f === "open" || q.f === "done" || q.f === "all") A.f = q.f;
+  }
+  // 전체 현황(읽기)은 실전특강 경보를 볼 수 있는 계정 모두(총괄 결정: 교사별 보기에서 교사를 하나씩 골라 모든 교사의 경보를 이미 읽음 — 서버 alertsTerm 은 열람부터 전부 줌).
+  // 조치 기록 단추·경보 기준 안내는 지금 권한 그대로(편집·관리)
+  const modes: [typeof A.mode, string][] = [["t", "교사별"], ["c", "반별 (담임)"], ["a", "전체 현황"]];
   // 고른 보기에서 무엇을 볼지(교사·반)와 요약 복사 단추를 먼저 정한다 → 머리(조건 줄·오른쪽 단추)에 놓음
   let L: Alert[] = [], title = "", more: { summary: string; body: TemplateResult } | undefined, copyBtn: TemplateResult | typeof nothing = nothing, pickFirst = "";
   if (d && A.mode === "t") {
     const staffIds = [...new Set(d.assign.map((x) => x.staff_id))].sort((a, b) => staffName(a).localeCompare(staffName(b), "ko"));
     const T = A.t && staffIds.includes(A.t) ? A.t : mine(d);
     more = { summary: T ? staffName(T) : "교사 고르기", body: cf(html`<select class="sel" style="width:auto" aria-label="교사"
-      @change=${(e: Event) => { A.t = (e.target as HTMLSelectElement).value || null; A.open = ""; app.redraw(); }}><option value="" ?selected=${!T}>교사 고르기</option>
+      @change=${(e: Event) => { A.t = (e.target as HTMLSelectElement).value || null; A.open = ""; keepQ(); app.redraw(); }}><option value="" ?selected=${!T}>교사 고르기</option>
       ${staffIds.map((id) => html`<option value=${id} ?selected=${id === T}>${staffName(id)}</option>`)}</select>`, "교사") };
     L = T ? d.alerts.filter((a) => a.staff_id === T) : [];
     title = T ? staffName(T) : "";
@@ -141,7 +151,7 @@ export function alertsMain(app: App, mPart?: string): TemplateResult {
   const filt = A.f === "open" ? L.filter(isOpen) : A.f === "done" ? L.filter((a) => !isOpen(a)) : L;
   return html`${hd}<div class="content">${rule}${tiles(s, c)}
     <div class="pickbar"><div class="seg" role="tablist" aria-label="상태">${([["open", `처리할 경보 ${s.open}`], ["done", `조치 완료 ${s.done}`], ["all", `전체 ${s.n}`]] as [typeof A.f, string][])
-      .map(([v, l]) => html`<button role="tab" class=${A.f === v ? "on" : ""} aria-selected=${A.f === v ? "true" : "false"} @click=${() => { A.f = v; app.redraw(); }}>${l}</button>`)}</div></div>
+      .map(([v, l]) => html`<button role="tab" class=${A.f === v ? "on" : ""} aria-selected=${A.f === v ? "true" : "false"} @click=${() => { A.f = v; keepQ(); app.redraw(); }}>${l}</button>`)}</div></div>
     ${table(app, filt, A.mode === "c")}</div>`;
 }
 

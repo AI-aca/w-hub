@@ -15,6 +15,7 @@ import { enrollHistory, enrollLog, STATUS_KO } from "../../lib/class_log.ts";
 import { expireLinks, lockLink } from "../../lib/admission_link.ts";
 import { loadOne } from "../../lib/student_one.ts";
 import records from "./records.ts";
+import { tabSummary } from "../../lib/student_summary.ts";
 
 const COLS = ["name", "name_no", "center_id", "school_name", "entry_year", "student_phone", "parent_phone", "memo"] as const;
 const KO: Record<string, string> = {
@@ -216,7 +217,9 @@ export default [
       // years = 연도별 구분(두 작업공간 같음, 작업공간 B는 구분 없이 해만 — 검수 L-5). 학생 화면은 목록과 같은 이 값으로 상세를 보인다(M-3)
       const years = (await yearsOf(tx, ws, [String(s.id)])).get(String(s.id)) ?? {};
       return { ok: true, student: { ...s, updated_by_name: who?.name ?? "" }, aliases, history, years, tracks: await trackDetailOf(tx, ws, String(s.id)),
-        ...(isForeign(ws) ? { adm_regs: await admRegsOf(tx, ws, String(s.id)) } : {}), active_classes };
+        ...(isForeign(ws) ? { adm_regs: await admRegsOf(tx, ws, String(s.id)) } : {}), active_classes,
+        // 탭 상태 한 줄·흐린 탭(뼈대 확정 3절). 볼 수 없는 묶음은 null — 화면은 그 탭을 숨긴다(lib/student_summary.ts)
+        summary: await tabSummary(tx, me, ws, String(s.id), (s.center_id ?? null) as number | null) };
     },
   }),
 
@@ -244,8 +247,10 @@ export default [
         if (!Object.keys(changes).length) return { ok: true, id: before.id, ver: before.ver };
         if (before.status === "active" && (changes[KO.name] || changes[KO.name_no] || changes[KO.center_id] || changes[KO.school_name])
             && await sameStudent(tx, ws, v, String(before.id))) fail(DUP);
+        // 번호 비교와 고치기를 한 문장으로(읽은 뒤 고치기 전에 다른 저장이 끼어들면 여기서 0줄 → 409). 따로 하면 동시 저장 둘이 모두 통과해 앞 저장이 말없이 덮였다(#185·#186 검수 확인 6-①)
         const [r] = await tx`update people.students set ${tx(v)}, ver = ver + 1, updated_at = now(), updated_by = ${me.email}
-                             where id = ${before.id} returning id, ver`;
+                             where id = ${before.id} and ver = ${before.ver} returning id, ver`;
+        if (!r) fail("다른 사람이 먼저 고쳤습니다. 새로 불러온 뒤 다시 저장하세요.", 409, "conflict");
         await log(tx, me.email, "학생 변경", { id: r.id, name: v.name, changes }, ws, "students");
         return { ok: true, id: r.id, ver: r.ver };
       } catch (e) {

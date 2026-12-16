@@ -93,18 +93,3 @@ export function admissionTab(app: App, sid: string, d: AdmResp, part: AdmPart): 
   const tracks = [...a.tracks].sort((x, y) => y.school_year - x.school_year);
   return html`${tracks.map((t) => trackCard(app, sid, t, part))}`;
 }
-
-/** 탭이 흐린 까닭(뼈대 확정 3절: 기록이 없는 탭은 자리를 지키고 흐리게). 기록이 있으면 "" */
-export function admDim(app: App, d: AdmResp, part: AdmPart): "" | "기록 없음" | "대상 아님" {
-  const a = d.admission;
-  if (!a) return "";
-  if (!a.registered || !a.tracks.length) return "대상 아님";
-  const ts = a.tracks;
-  if (part === "record") return ts.some((t) => t.last_diag || t.files > 0) ? "" : "기록 없음";
-  const mine = ts.filter((t) => !recOnly(app, t));
-  if (!mine.length) return "대상 아님";
-  if (part === "essay") return mine.some((t) => t.essay && (t.essay.status !== "작성전" || !!t.essay.last_at || (t.essay.progress?.written ?? 0) > 0)) ? "" : "기록 없음"; // 서버는 트랙마다 '작성전' 줄을 준다
-  if (part === "interview") return mine.some((t) => t.interview?.sets) ? "" : "기록 없음";
-  const r = (t: AdmTrack) => Object.values(t.results).some(Boolean) || (!!t.target_school && t.target_school !== UNSET);
-  return mine.some(r) ? "" : "기록 없음";
-}
