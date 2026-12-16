@@ -37,12 +37,12 @@ export function infoMode(app: App, ok: boolean, withDone: boolean): boolean {
   if (on && (INFO.ws !== app.ws || INFO.done !== withDone || (!INFO.data && !INFO.loading)) && !INFO.err) void loadContacts(app, withDone);
   return on;
 }
-/** 표 고르기 [합불·링크 | 연락처·담당](입력 이상 — 학생 한 명 화면의 '학생 정보' 탭과 헷갈리지 않게 이 이름) + 합불·링크면 학교 구분(kind), 연락처·담당이면 연락처를 받지 못했을 때 알림 */
+/** 표 고르기 [합격·링크 | 연락처·담당](입력 이상 — 학생 한 명 화면의 '학생 정보' 탭과 헷갈리지 않게 이 이름) + 합격·링크면 학교 구분(kind), 연락처·담당이면 연락처를 받지 못했을 때 알림 */
 export function infoBar(app: App, withDone: boolean, kind: TemplateResult | typeof nothing): TemplateResult | typeof nothing {
   if (!can(app, "admission", "editor")) return kind;
   const b = (on: boolean, l: string) => html`<button role="tab" aria-selected=${INFO.on === on ? "true" : "false"} class=${INFO.on === on ? "on" : ""}
       @click=${() => { INFO.on = on; L.tbl.sort = ""; app.redraw(); }}>${l}</button>`;
-  return html`<div class="seg" role="tablist" aria-label="지원·합격 표" style="margin-bottom:8px">${b(false, "합불·링크")}${b(true, "연락처·담당")}</div>
+  return html`<div class="seg" role="tablist" aria-label="지원·합격 표" style="margin-bottom:8px">${b(false, "합격·링크")}${b(true, "연락처·담당")}</div>
     ${!INFO.on ? kind : INFO.err ? failHere(INFO.err, () => { INFO.err = ""; void loadContacts(app, withDone); }) : nothing}`;
 }
 

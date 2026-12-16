@@ -87,7 +87,7 @@ for (const [i, run] of RUNS.entries()) {
     const up = page.getByRole("dialog", { name: `${NAME} 생기부 올리기` });
     await up.getByLabel("반영 학기").selectOption(run.stage);
     await up.getByLabel("생기부 PDF").setInputFiles({ name: `가상_${run.stage}.pdf`, mimeType: "application/pdf", buffer: Buffer.from(`%PDF-1.4 가상 생기부 ${run.stage}`) });
-    await up.getByRole("button", { name: "업로드하고 진단하기" }).click();
+    await up.getByRole("button", { name: "올리고 진단하기" }).click();
     await expect(up).toHaveCount(0, { timeout: 30_000 });
     // 진단은 서버 작업 단계(글자 바꾸기 → 근거·채점 → 조언)를 화면의 진행 확인(3초마다)이 차례로 돌린다
     await expect(await scoreCell(page, NAME), "목록 점수 = 6-2 계산").toHaveText(String(want), { timeout: 90_000 });

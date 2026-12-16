@@ -40,7 +40,7 @@ test.skip(!ON, "찾기 시험은 npm run audit:find 로만 돈다");
 // ---------- 일마다 재기 ----------
 const hit = (e: { label: string; text: boolean }, keys: string[]) => e.text && keys.some((k) => e.label.includes(k));
 const cost = (e: Edge) => (e.push ? 2 : 1);
-interface Step { label: string; where: string; named: boolean; push: boolean; confuse: string[]; from?: string; to?: string }
+interface Step { label: string; where: string; named: boolean; push: boolean; confuse: string[]; confuseTo?: string[]; shortcut?: string[]; next?: string; from?: string; to?: string }
 function judge(g: Graph, t: Task): { found: boolean; clicks: number; steps: Step[]; goal: string; viaTab: boolean; words: string[] } {
   const keys = words(t.say);
   // 닿음 자리: at(+tab) 또는 or 의 하나(입시 새 뼈대 주소 #160 처럼 주소가 바뀌는 중인 일)
@@ -77,16 +77,25 @@ function judge(g: Graph, t: Task): { found: boolean; clicks: number; steps: Step
     return top;
   };
   const w = walk(g.start);
-  // 헷갈림(③): 고른 길을 앞에서부터 따라가며, 같은 화면의 다른 누를 것 가운데 일의 낱말을 가진 것(목표에 가까워지지 않는 것).
-  //   앞 단계에서 이미 쓴 낱말(예: 1단계 '모의고사' 뒤 2단계 옆의 '모의고사 설정')과 위로 돌아가는 것(앞 화면·메뉴 첫 화면)은 뺀다.
-  //   홈의 본문 링크(할 일 카드)가 고른 길의 다음 화면과 같은 주소 경로로 가면 같은 곳으로 가는 지름길이라 뺀다(총괄 결정 3).
-  const sameAsNext = (k: string, o: Edge, st: Step) => g.nodes.get(k)?.path === "home" && o.where === "본문 링크" && !!st.to && g.nodes.get(o.to)?.path === g.nodes.get(st.to)?.path;
+  // 헷갈림(③): 고른 길을 앞에서부터 따라가며, 같은 화면의 다른 누를 것 가운데 일의 낱말을 가진 것(후보).
+  //   앞 단계에서 이미 쓴 낱말(예: 1단계 '모의고사' 뒤 2단계 옆의 '모의고사 설정')과 위로 돌아가는 것(앞 화면·메뉴 첫 화면)은 후보에서 뺀다.
+  //   후보 가운데 헷갈림으로 세는 것은 "다른 곳으로 가고, 누르면 일이 끝나는 화면에서 멀어지는 것"뿐이다(총괄 결정 2, 12-17):
+  //     - 고른 길의 다음 화면과 같은 주소 경로로 가면(홈 할 일 카드 → 그 메뉴의 그 화면 등) 같은 곳 → 지름길
+  //     - 눌러도 목표까지 남은 거리가 지금(d)보다 늘지 않으면(한 번 더 누르면 같은 거리로 돌아옴) → 지름길
+  //   지름길은 판정에 넣지 않고 shortcut 에 '이름 → 가는 곳'으로 적는다(보고서가 따로 센다). confuseTo = 헷갈림 후보가 가는 곳(같은 차례).
   const used = new Set<string>();
   for (const st of w.steps) {
     const k = st.from!, d = dist.get(k)!, depth = g.nodes.get(k)!.depth;
     const fresh = keys.filter((x) => !used.has(x));
-    st.confuse = [...new Set((g.edges.get(k) ?? []).filter((o) => o.label !== st.label && o.to !== k && (dist.get(o.to) ?? 99) >= d &&
-      (g.nodes.get(o.to)?.depth ?? 99) >= depth && hit(o, fresh) && !sameAsNext(k, o, st)).map((o) => o.label))];
+    const pool = (g.edges.get(k) ?? []).filter((o) => o.label !== st.label && o.to !== k && (dist.get(o.to) ?? 99) >= d &&
+      (g.nodes.get(o.to)?.depth ?? 99) >= depth && hit(o, fresh));
+    const samePlace = (o: Edge) => !!st.to && g.nodes.get(o.to)?.path === g.nodes.get(st.to)?.path;
+    const away = (o: Edge) => !samePlace(o) && (dist.get(o.to) ?? Infinity) > d;
+    const conf = pool.filter(away), cut = pool.filter((o) => !away(o));
+    st.confuse = [...new Set(conf.map((o) => o.label))];
+    st.confuseTo = st.confuse.map((l) => conf.find((o) => o.label === l)!.to);
+    st.shortcut = [...new Set(cut.map((o) => `${o.label} → ${o.to}`))];
+    st.next = st.to; // 고른 길이 가는 곳(보고서의 헷갈림 표에서 후보가 가는 곳과 나란히 적음)
     for (const x of keys) if (st.label.includes(x)) used.add(x);
     delete st.from; delete st.to;
   }
@@ -122,6 +131,27 @@ async function doCheck(page: Page, t: Task): Promise<string> {
     };
     return vis.some(onScreen) ? "첫 화면에 보임" : "밀어야 보임";
   }, { re: t.do ?? "", sel: t.doSel ?? "" });
+}
+/** 밀어야 보임일 때 잴 것(총괄 결정 4, 12-17): 일을 하는 칸 가운데 가장 위의 것이 화면 맨 위에서 몇 px 아래인가(top) · 창 높이(vh) ·
+ *  그 위에 쌓인 덩어리(본문 안에서 그 칸의 조상마다 앞 형제 — 무엇 · 높이 px). 사진은 로컬에만(가상 자료지만 작업공간 이름이 보임) */
+async function pushInfo(page: Page, t: Task, shot: string): Promise<J> {
+  const m = await page.evaluate(({ re, sel }) => {
+    const els = (sel ? [...document.querySelectorAll(sel)] : [...document.querySelectorAll("main button, main a, main label, main th, main summary, main [role=tab], main input[type=button]")]
+      .filter((e) => new RegExp(re).test(((e as HTMLElement).innerText || e.getAttribute("aria-label") || e.getAttribute("title") || "").trim())))
+      .filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; });
+    if (!els.length) return null;
+    const el = els.reduce((a, b) => (a.getBoundingClientRect().top <= b.getBoundingClientRect().top ? a : b));
+    const what = (e: Element) => {
+      const head = e.querySelector("h1, h2, h3")?.textContent?.trim() || e.getAttribute("aria-label") || ((e as HTMLElement).innerText ?? "").trim().split("\n")[0];
+      return `${e.tagName.toLowerCase()}${e.classList.length ? "." + [...e.classList].join(".") : ""}${head ? ` '${head.slice(0, 30)}'` : ""}`;
+    };
+    const above: { what: string; h: number }[] = [];
+    for (let e: Element | null = el; e && e.tagName !== "MAIN" && e !== document.body; e = e.parentElement)
+      for (let p = e.previousElementSibling; p; p = p.previousElementSibling) { const h = Math.round(p.getBoundingClientRect().height); if (h > 0) above.unshift({ what: what(p), h }); }
+    return { top: Math.round(el.getBoundingClientRect().top), vh: innerHeight, target: what(el), above };
+  }, { re: t.do ?? "", sel: t.doSel ?? "" }).catch(() => null);
+  await page.screenshot({ path: `${OUT}/${shot}` }).catch(() => {});
+  return { ...(m ?? {}), shot };
 }
 
 test("찾기 시험", async ({ page, request }) => {
@@ -161,14 +191,19 @@ test("찾기 시험", async ({ page, request }) => {
       let g: Graph | null = null, crash = "";
       try { g = await explore(page, `#/${wsId[ws]}/home`, DEPTH, (l) => appendFileSync(`${OUT}/progress.log`, `${new Date().toISOString().slice(11, 19)} ${l}\n`)); } catch (e) { crash = String((e as Error)?.message ?? e).split("\n")[0].slice(0, 200); }
       // 왼쪽 목록이 빈 메뉴 화면(홈 밖, 넓은 화면만 — 좁은 화면은 서랍 안)— 길 모으기가 왼쪽 목록을 못 읽었을 수 있어 보고서에 따로 적는다(일 판정에는 넣지 않음)
-      const emptySide = g && w >= 768 ? [...g.nodes.values()].filter((x) => x.path && x.path !== "home" && !x.drawer && (g!.edges.get(x.key)?.length ?? 0) > 0 && g!.edges.get(x.key)!.every((e) => e.where !== "왼쪽")).map((x) => x.key) : [];
+      //   왼쪽 칸(aside.side)을 일부러 두지 않는 화면(학생 목록·자소서 편집창·예상질문 등)은 빼고, 왼쪽 칸이 있는데 그 줄을 못 읽은 화면만 적는다
+      const emptySide = g && w >= 768 ? [...g.nodes.values()].filter((x) => x.path && x.path !== "home" && !x.drawer && x.side && (g!.edges.get(x.key)?.length ?? 0) > 0 && g!.edges.get(x.key)!.every((e) => e.where !== "왼쪽")).map((x) => x.key) : [];
       graphs.push({ w, ws, role, crash, nodes: g?.nodes.size ?? 0, edges: g ? [...g.edges.values()].reduce((a, e) => a + e.length, 0) : 0, sec: Math.round((Date.now() - t0) / 1000), skipped: g?.skipped.length ?? 0, skippedKeys: g?.skipped ?? [],
         screens: g ? [...g.nodes.values()].map((x) => ({ key: x.key, title: x.title, depth: x.depth })) : [], emptySide });
       for (const t of TASKS.filter((x) => x.ws === ws && x.role === role)) {
         if (!g) { results.push({ id: t.id, say: t.say, ws, role, w, note: t.note ?? "", found: false, clicks: -1, steps: [], goal: "", viaTab: false, words: words(t.say), look: `길 모으기 실패: ${crash}`, crash: true }); continue; }
         const j = judge(g, t);
-        let look = "닿지 못함", near: J | undefined;
-        if (j.found) { await reach(page, g, j.goal).catch(() => {}); look = await doCheck(page, t).catch(() => "못 찾음"); }
+        let look = "닿지 못함", near: J | undefined, push: J | undefined;
+        if (j.found) {
+          await reach(page, g, j.goal).catch(() => {});
+          look = await doCheck(page, t).catch(() => "못 찾음");
+          if (look === "밀어야 보임") push = await pushInfo(page, t, `shots/find_${t.id}_${w}_push.png`);
+        }
         else {
           // 가장 가까이 간 화면 · 거기서 보인 이름 · 사진(사진은 로컬에만 — 가상 자료지만 작업공간 이름이 보여 공유하지 않음)
           const nk = nearest(g, t);
@@ -177,7 +212,7 @@ test("찾기 시험", async ({ page, request }) => {
           await page.screenshot({ path: `${OUT}/${shot}` }).catch(() => {});
           near = { key: nk, title: g.nodes.get(nk)?.title ?? "", seen: [...new Set((await cands(page).catch(() => [])).map((c) => c.label))].slice(0, 40), shot };
         }
-        results.push({ id: t.id, say: t.say, ws, role, w, note: t.note ?? "", ...j, look, near });
+        results.push({ id: t.id, say: t.say, ws, role, w, note: t.note ?? "", ...j, look, near, push });
       }
       writeFileSync(`${OUT}/results.json`, JSON.stringify({ head: process.env.FIND_AUDIT_HEAD ?? "", depth: DEPTH, graphs, results }, null, 1));
     }
