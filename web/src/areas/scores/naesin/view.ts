@@ -35,7 +35,7 @@ export function naesinView(app: App, tab: string, cond: () => TemplateResult): V
   const subs = subjectsOf(N.center);
   if (!subs.some((s) => s.name === N.subject)) N.subject = subs[0]?.name ?? "";
   if (N.school && !schoolsOf(N.center).some((s) => s.id === N.school)) N.school = 0;
-  if (N.listKey !== `${N.center}|${N.year}`) void loadList(app);
+  if (N.listKey !== `${N.center}|${N.year}`) void loadList(app, false);
   if (N.subject && N.marksKey !== `${N.center}|${N.year}|${N.subject}`) void loadMarks(app);
   // 첫 화면은 기록이 있는 가장 최근 시험으로(덧붙임 9-8): 이 학년도 기록 점을 받을 때까지 시험 한 장을 받지 않는다(빈 시험을 먼저 그리지 않음)
   if (N.auto && N.subject) {

@@ -281,6 +281,10 @@ button.savest.bad{cursor:pointer;box-shadow:inset 0 0 0 1px var(--bad)}
 .chip{display:inline-flex;align-items:center;gap:var(--sp-1);font-size:var(--fs-xs);font-weight:600;border-radius:var(--r-pill);padding:var(--sp-hair) var(--sp-2);background:var(--neutral-soft);color:var(--ink2)}
 .chip.ok{background:var(--ok-soft);color:var(--ok)} .chip.warn{background:var(--warn-soft);color:var(--warn)} .chip.bad{background:var(--bad-soft);color:var(--bad)} .chip.info{background:var(--info-soft);color:var(--info)}
 .tabs{display:flex;gap:var(--sp-hair);margin-top:var(--sp-3);overflow-x:auto;scrollbar-width:thin}
+/* 넘치는 가로 줄의 '더 있음'(layout.ts markMore): 숨은 쪽 끝 32px 를 흐리게 */
+[data-more="r"]{-webkit-mask-image:linear-gradient(90deg,var(--ink) calc(100% - 32px),transparent);mask-image:linear-gradient(90deg,var(--ink) calc(100% - 32px),transparent)}
+[data-more="l"]{-webkit-mask-image:linear-gradient(90deg,transparent,var(--ink) 32px);mask-image:linear-gradient(90deg,transparent,var(--ink) 32px)}
+[data-more="lr"]{-webkit-mask-image:linear-gradient(90deg,transparent,var(--ink) 32px,var(--ink) calc(100% - 32px),transparent);mask-image:linear-gradient(90deg,transparent,var(--ink) 32px,var(--ink) calc(100% - 32px),transparent)}
 .tabs a{flex:none;white-space:nowrap;padding:var(--sp-2) var(--sp-3);color:var(--ink2);font-weight:600;text-decoration:none;border-bottom:2px solid transparent;cursor:pointer}
 .tabs a.on{color:var(--accent);border-color:var(--accent)}
 /* 탭 묶음(학생 한 명의 입시 넷, 뼈대 확정 3절): 위 띠 묶음과 같은 모양 — 옅은 바탕 + 가는 테두리 + 맨 앞 작은 이름표(누를 수 없음) */

@@ -203,7 +203,7 @@ test("새로 등록한 학생은 바로 보임: 명단이 이번만 '연도 없�
   const reg = page.getByRole("dialog", { name: "학생 등록" });
   await page.locator(".head").getByRole("button", { name: "+ 학생 등록" }).click();
   await reg.getByLabel("1번째 줄 이름", { exact: true }).fill("새로온");
-  await reg.getByLabel("기본 센터").selectOption({ label: "송도" });
+  await reg.getByLabel("센터", { exact: true }).selectOption({ label: "송도" });
   await reg.getByRole("button", { name: "등록", exact: true }).click();
   await expect(reg).toHaveCount(0);
   await expect(page.getByRole("status").filter({ hasText: "'연도 없음'에 있어 명단을 바꿨습니다" })).toBeVisible();
@@ -218,7 +218,7 @@ test("새로 등록한 학생은 바로 보임: 명단이 이번만 '연도 없�
   await yearSel(page).selectOption("all");
   await page.locator(".head").getByRole("button", { name: "+ 학생 등록" }).click();
   await reg.getByLabel("1번째 줄 이름", { exact: true }).fill("또새로");
-  await reg.getByLabel("기본 센터").selectOption({ label: "송도" });
+  await reg.getByLabel("센터", { exact: true }).selectOption({ label: "송도" });
   await reg.getByRole("button", { name: "등록", exact: true }).click();
   await expect(reg).toHaveCount(0);
   await expect(page.getByRole("status").filter({ hasText: "구분이 없어 명단을 '구분 없음'으로 바꿨습니다" })).toBeVisible();
