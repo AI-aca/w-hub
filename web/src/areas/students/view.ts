@@ -7,20 +7,19 @@
 // 구분은 명단·표·건수·학생 상세 머리·구분 카드 머리 모두 '고른 연도의 구분' 한 가지로 보인다(검수 M-3).
 // 센터가 하나뿐인 작업공간(작업공간 B)은 센터 고르기를 보이지 않는다(57번 4절).
 import { html, nothing, type TemplateResult } from "lit-html";
-import { markQ, qChanged } from "../../shared/core/route";
+import { markQ, parseRoute, qChanged, replaceHash } from "../../shared/core/route";
 import { MENUS } from "../../shared/core/menu";
 import { stuTabOf } from "../../shared/core/sturoute";
 import { stuSlot, type StuItem } from "../../shell/stuslot";
-import { nw, ymd } from "../../shared/ui/ui";
+import { nw, toast, ymd } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import { type Col, table } from "../../shared/ui/table";
 import type { App, View } from "../../shell/app";
 import { can, centersOf, myCenters } from "../../shell/app";
 import { cf, condBar, head } from "../../shell/layout";
-import { bulkForm } from "./bulkadd";
-import "./regdlg"; // [+ 학생 등록] 창을 shell/studentreg.ts 자리에 걸어 둔다(입시 왼쪽 위 칸이 부름, 항목 117)
+import "./regdlg"; // [학생 등록] 창을 shell/studentreg.ts 자리에 걸어 둔다(학생 목록·입시 왼쪽 위 칸·옛 등록 주소가 부름, 항목 117)
+import { studentReg } from "../../shell/studentreg";
 import { detailMain } from "./detail";
-import { formBody } from "./info";
 import { byCenter, inYearRows, label, leaveDetail, loadDetail, loadList, qOf, refreshSummary, type Row, S, toList, toOne, toTab } from "./state";
 import { countPicks, countYears, inPick, TRACKS, lastYear, type Pick, pickLabel, pickSelect, savePick, tracksIn, trackChips, yearLabel, type YearPick, yearSelect } from "./tracks";
 
@@ -49,11 +48,9 @@ export function studentsView(app: App): View {
   stuSlot.changed = (id) => { if (id === S.detailId) void refreshSummary(app, id); };
   const sel = app.route.parts[0] ?? "";
   if (sel && sel !== "new" && sel !== S.detailId) void loadDetail(app, sel);
-  if (sel === "new" && S.detailId !== "new") {
-    leaveDetail("new");
-    S.form = { name: "", name_no: 0, center_id: myCenters(app, "students")[0]?.id ?? null, school_name: "", entry_year: null, student_phone: "", parent_phone: "", memo: "" };
-  }
-  if (!sel && S.detailId) leaveDetail();
+  if ((!sel || sel === "new") && S.detailId) leaveDetail();
+  // 옛 등록 주소(students/new · students/new/many): 목록 위에 [학생 등록] 창을 그 탭으로 연다(화면은 목록 — 뼈대 9절). 닫으면 목록 주소로
+  if (sel === "new") openNewFromUrl(app); else regAt = "";
   // 주소 조건은 학생 메뉴 주소일 때만 읽는다(다른 메뉴의 학생 주소에 붙은 그 메뉴 조건 — 예: 입시 목록의 q 검색 — 이 학생 목록을 바꾸지 않게)
   // 다른 메뉴의 학생 주소는 학생 화면이 만든 주소(표시 sl=1 — state.ts toTab)일 때만 읽는다(#193 검수 3)
   if (app.route.menu === "students" || app.route.q.sl === "1") applyQ(app, app.route.q);
@@ -82,18 +79,14 @@ export function studentsView(app: App): View {
     ${cf(html`<label class="chk"><input type="checkbox" .checked=${S.archived}
         @change=${(e: Event) => { S.archived = (e.target as HTMLInputElement).checked; markQ("students", qOf()); void loadList(app); }}>보관한 학생도 보기</label>`)}
     ${S.yearNote ? html`<span class="note" role="status">${S.yearNote}</span>` : nothing}` });
-  // 등록 화면은 ← 목록으로만(미리 훑기 ④). 한 학생을 열었으면 왼쪽 = 처음 연 목록(sideOne)
-  const side = sel === "new" ? html`<div class="s1"><a class="btn wide" href=${toList(app)}>← 목록으로</a></div>`
-    : sel ? sideOne(app, sel, list.map((r) => ({ id: r.id, name: label(r), note: r.school_name || cn(r.center_id), archived: r.status === "archived" })), grp, emptyMsg) : undefined;
+  // 한 학생을 열었으면 왼쪽 = 처음 연 목록(sideOne)
+  const side = sel && sel !== "new" ? sideOne(app, sel, list.map((r) => ({ id: r.id, name: label(r), note: r.school_name || cn(r.center_id), archived: r.status === "archived" })), grp, emptyMsg) : undefined;
   if (S.loaded && app.route.menu === "students") markQ("students", qOf());
 
   let main: TemplateResult;
   if (S.err) main = html`${head({ title: "학생" })}<div class="content">${failHere(S.err, () => { S.err = ""; app.redraw(); })}</div>`;
-  else if (!sel) main = listMain(app, list, cn, cond, grp, searching ? "학생이 없습니다." : emptyMsg);
-  // 주소(#/…/students/new)로 들어와도 입력 권한이 없으면 빈 등록 칸을 보이지 않는다(첫 점검 M13, 서버도 저장을 막음)
-  // 한 건 화면(상세·등록)은 목록용 조건 줄을 두지 않는다. 고른 조건은 주소(?…)에 남아 [← 목록으로]·경로로 돌아가면 그대로(미리 훑기 ③④)
-  else if (sel === "new") main = can(app, "students", "editor") ? formMain(app)
-    : html`${head({ crumb: html`<a href=${toList(app)}>학생</a>`, title: "학생 등록" })}<div class="content"><div class="empty">학생 등록 권한이 없습니다. 원장님께 요청하세요.</div></div>`;
+  else if (!sel || sel === "new") main = listMain(app, list, cn, cond, grp, searching ? "학생이 없습니다." : emptyMsg);
+  // 한 건 화면(상세)은 목록용 조건 줄을 두지 않는다. 고른 조건은 주소(?…)에 남아 [← 목록으로]·경로로 돌아가면 그대로(미리 훑기 ③)
   else if (!S.detail && S.detailErr) main = html`${head({ crumb: html`<a href=${toList(app)}>학생</a>`, title: "학생" })}<div class="content">${failHere(S.detailErr, () => void loadDetail(app, sel))}</div>`;
   else if (!S.detail) main = html`<div class="loading">불러오는 중…</div>`;
   else main = detailMain(app, cn); // 고른 연도는 주소에 남아 구분 머리·왼쪽 명단을 정한다
@@ -133,24 +126,37 @@ function listMain(app: App, list: Row[], cn: (id: number | null) => string, cond
     { key: "upd", label: "마지막 수정", value: (r) => r.updated_at, cell: (r) => nw(ymd(r.updated_at)) },
   ];
   return html`${head({ title: "학생", chips: html`<span class="chip info" data-testid="stu-what">${what}</span>`, cond,
-    primary: can(app, "students", "editor") ? html`<a class="btn pri" href=${toOne(app, "new")}>+ 학생 등록</a>` : undefined })}
+    primary: can(app, "students", "editor") ? html`<button class="btn pri" @click=${() => openReg(app, "one")}>+ 학생 등록</button>` : undefined })}
     <div class="content"><div class="card" style="overflow:auto">
       ${S.loading && !S.loaded ? html`<div class="loading">불러오는 중…</div>` : table(list, cols, S.tbl, { redraw: app.redraw, onRow: (r) => { location.hash = toOne(app, r.id); }, empty })}
     </div></div>`;
 }
 
-function formMain(app: App): TemplateResult {
-  // 한 명 · 여러 명(원본 생기부분석 '학생 등록(여러 명)' — bulkadd.ts)
-  const many = app.route.parts[1] === "many";
-  const tabs = [{ key: "one", label: "한 명", href: toOne(app, "new") }, { key: "many", label: "여러 명", href: toOne(app, "new", "many") }];
-  return html`${head({ crumb: html`<a href=${toList(app)}>학생</a>`, title: "학생 등록", tabs, tab: many ? "many" : "one" })}<div class="content">${many ? bulkForm(app, (_n, sci, finished) => void bulkDone(app, sci, finished)) : formBody(app)}</div>`;
+/** [학생 등록] 창(입시와 같은 창 하나 — regdlg.ts). 등록하면 보던 목록 그대로 명단만 새로 읽고, 새 학생 줄이 보이게 명단을 맞춘다 */
+function openReg(app: App, tab: "one" | "many", closed?: () => void): void {
+  studentReg.open?.(app, { tab, done: (_n, sci) => void regDone(app, sci), closed });
 }
 
-/** 여러 명 등록 뒤: 명단을 새로 불러오고, 표가 다 비었으면 명단으로. 입시 등록을 하지 않은 새 학생은 자료가 없어 '연도 없음' 명단으로 넘긴다(한 명 등록과 같음) */
-async function bulkDone(app: App, sci: boolean, finished: boolean): Promise<void> {
+/** 옛 등록 주소로 들어왔을 때 창을 한 번만 연다(다시 그릴 때마다 열지 않게). 등록 권한이 없으면 목록 + 알림(서버도 저장을 막음 — 첫 점검 M13) */
+//   열었는지는 주소의 경로로 본다(목록 조건 ?y=… 가 주소에 붙어도 다시 열지 않게)
+let regAt = "";
+function openNewFromUrl(app: App): void {
+  const at = `${app.ws}/${app.route.parts.join("/")}`;
+  if (regAt === at || !S.loaded) return;
+  regAt = at;
+  const here = () => { const r = parseRoute(); return `${r.ws}/${r.parts.join("/")}` === at && r.menu === "students"; };
+  const back = () => { if (regAt === at) regAt = ""; if (here()) replaceHash(toList(app)); };
+  if (!can(app, "students", "editor")) { toast("학생 등록 권한이 없습니다. 원장님께 요청하세요.", "bad"); back(); return; }
+  queueMicrotask(() => openReg(app, app.route.parts[1] === "many" ? "many" : "one", back));
+}
+
+/** 등록 뒤: 명단을 새로 읽고, 새 학생이 지금 명단에 안 보이면(자료가 없어 고른 연도·구분 밖) 이번만 '연도 없음'(구분 없음)으로 바꿔 알린다(고른 구분 기억은 그대로) */
+async function regDone(app: App, sci: boolean): Promise<void> {
   await loadList(app);
-  if (!finished) return;
-  if (!sci && !S.q.trim()) { S.year = "none"; S.yearNote = ""; if (S.tracked) S.pick = "none"; }
+  if (S.q.trim()) return;
+  if (!sci && S.year !== "none" && S.year !== "all") { S.year = "none"; S.yearNote = "새 학생은 수업·성적·입시 관리 자료가 생기기 전까지 '연도 없음'에 있어 명단을 바꿨습니다."; if (S.tracked) S.pick = "none"; }
+  else if (!sci && S.tracked && S.pick && S.pick !== "none" && S.pick !== "all") { S.pick = "none"; S.yearNote = "새 학생은 구분이 없어 명단을 '구분 없음'으로 바꿨습니다."; }
   else if (sci && S.tracked) S.pick = "all";
-  location.hash = toList(app);
+  markQ("students", qOf());
+  app.redraw();
 }

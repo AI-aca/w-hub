@@ -128,12 +128,13 @@ test("성적 입력: 같은 칸을 응답 전에 또 고쳐도(서버가 반올�
 
 test("학생 등록: 연락처 자동 형식·학교 이름 정리, 같은 학생 보관 해제는 쉬운 말로 거절", async ({ page, request }) => {
   await owner(page);
-  await page.goto("/#/weiz/students/new");
-  await page.locator('input[name="name"]').fill("가상연락");
-  await page.locator('input[name="school_name"]').fill("  가상   중학교 ");
-  await page.locator('input[name="student_phone"]').fill("01012345678");
-  await page.locator('input[name="parent_phone"]').fill("0212345678");
-  await page.getByRole("button", { name: "저장" }).click();
+  await page.goto("/#/weiz/students/new"); // 옛 등록 주소 = 목록 위 [학생 등록] 창의 [한 명] 탭(항목 117)
+  const reg = page.getByRole("dialog", { name: "학생 등록" });
+  await reg.getByLabel("1번째 줄 이름", { exact: true }).fill("가상연락");
+  await reg.getByLabel("1번째 줄 학교", { exact: true }).fill("  가상   중학교 ");
+  await reg.getByLabel("학생 연락처", { exact: true }).fill("01012345678");
+  await reg.getByLabel("학부모 연락처", { exact: true }).fill("0212345678");
+  await reg.getByRole("button", { name: "등록", exact: true }).click();
   await expect.poll(async () => (await call(request, "studentList")).rows.some((r: J) => r.name === "가상연락")).toBe(true);
   const id = (await call(request, "studentList")).rows.find((r: J) => r.name === "가상연락").id;
   const g = (await call(request, "studentGet", { id })).student;
