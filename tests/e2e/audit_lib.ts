@@ -157,5 +157,7 @@ export async function raceCheck(page: Page, o: RaceOps): Promise<RaceOut> {
   if (!(await o.pressB())) return none("기대를 찍으려는 누름 못 함");
   await o.quiet(8000);
   const want = await calm(page);
-  return { skip: "", ok: got.hash === want.hash && got.sig === want.sig, urlOk: got.hash === want.hash, want, got };
+  // 판정은 본문(sig)으로: 본문이 같고 주소만 다른 것은 화면이 기억한 고름(예: 실전특강 왼쪽 [평가 대시보드]가 앞서 본 반을 주소에 붙임 — …/dash ↔ …/dash/1)이라
+  //   늦은 응답이 덮은 것이 아니다(항목 117 #6 재현: 끝 화면 = 나중에 누른 화면). 주소 차이는 urlOk 로 남긴다
+  return { skip: "", ok: got.sig === want.sig, urlOk: got.hash === want.hash, want, got };
 }

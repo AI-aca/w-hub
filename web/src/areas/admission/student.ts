@@ -7,6 +7,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { admHref, href } from "../../shared/core/route";
 import { ask, dtcell, errMsg, nw, toast, ymdhm } from "../../shared/ui/ui";
+import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { can, centersOf } from "../../shell/app";
 import { head } from "../../shell/layout";
@@ -19,7 +20,8 @@ import { foPart, foStudentMain } from "./foreign_basis";
 import { failView, loadingView } from "./loading";
 import { jobBusy, openOriginal, showText } from "./recview";
 import { admCrumb } from "./crumb";
-import type { StuPart } from "../../shell/stuslot";
+import { stuSlot, type StuPart } from "../../shell/stuslot";
+import { studentEdit } from "../../shell/studentreg";
 
 /** 학생 한 명 화면을 연다 — state.ts 한 곳(자소서·면접 탭도 탭 줄·입시 관리 표시 때문에 같이 씀). 여기서 다시 내보냄 */
 export { openStudent };
@@ -88,10 +90,23 @@ export function recordPart(app: App, id: string): StuPart {
   };
 }
 
+/** [정보 고치기]: 학생을 받는 중(단추 막음) */
+let editWait = false;
+async function editHere(app: App, id: string, btn: HTMLElement): Promise<void> {
+  if (editWait) return;
+  editWait = true; app.redraw();
+  await studentEdit.open?.(app, id, { ready: () => btn.isConnected && !document.querySelector("dialog[open]"), closed: () => void loadStudent(app, id) });
+  editWait = false; app.redraw();
+}
+
 function infoCard(app: App, s: { id: string; name: string; school_name: string; memo: string }): TemplateResult {
   return html`<div class="card" style="margin-bottom:12px" aria-label="학생 정보"><div class="ch"><h3>학생 정보</h3>
-      <span class="note">학생 화면의 정보를 그대로 보여 줍니다. 고치기는 학생 화면에서 합니다.</span><div class="sp"></div>
-      ${can(app, "students", "viewer") ? html`<a class="btn sm" href=${href(app.ws, "students", s.id)}>학생 화면에서 보기·고치기</a>` : nothing}</div>
+      <span class="note">학생 화면의 정보를 그대로 보여 줍니다.</span><div class="sp"></div>
+      ${can(app, "students", "editor") && studentEdit.open && !stuSlot.away.has(s.id) // 학생 권한의 센터 밖 학생(이 예전 화면으로 온 까닭)은 학생 정보를 받을 수 없어 단추를 두지 않음
+        // 화면을 옮기지 않고 같은 [학생 정보 고치기] 창(뼈대 9절). 받는 동안 단추를 막고, 받는 사이 다른 창이 떴으면 열지 않음. 닫히면 이 화면을 새 값으로
+        ? html`<button class="btn sm" ?disabled=${editWait} @click=${(e: Event) => void editHere(app, s.id, e.currentTarget as HTMLElement)}>${editWait ? "여는 중…" : "정보 고치기"}</button>`
+        : nothing}
+      ${can(app, "students", "viewer") ? html`<a class="btn sm" href=${href(app.ws, "students", s.id)}>학생 화면에서 보기</a>` : nothing}</div>
     <div class="cb tbox"><table class="t"><tbody>
       <tr><th style="width:120px;text-align:left">학교</th><td>${s.school_name || html`<span class="note">학교 미입력</span>`}</td></tr>
       <tr><th style="text-align:left">메모</th><td style="white-space:pre-wrap">${s.memo || html`<span class="note">없음</span>`}</td></tr>
@@ -190,7 +205,7 @@ function hiddenCard(app: App, sid: string, n: number): TemplateResult {
   return html`<div class="card" style="margin-bottom:12px" aria-label="숨긴 생기부·진단"><div class="ch"><h3>숨긴 생기부·진단</h3>
       <span class="note">관리 권한만 보입니다. 숨긴 것은 지우지 않고 남아 있습니다.</span><div class="sp"></div>
       <button class="btn sm" aria-expanded=${H.open} @click=${toggle}>${H.open ? "접기" : `숨긴 것 보기 (${n})`}</button></div>
-    ${!H.open ? nothing : H.err ? html`<div class="cb"><div class="empty">${H.err}</div></div>` : !H.data ? html`<div class="loading">불러오는 중…</div>` : html`<div class="tbox"><table class="t">
+    ${!H.open ? nothing : H.err ? html`<div class="cb">${failHere(H.err, () => void loadHidden(app))}</div>` : !H.data ? html`<div class="loading">불러오는 중…</div>` : html`<div class="tbox"><table class="t">
       <thead><tr><th>종류</th><th>날짜</th><th>반영 학기</th><th>내용</th><th></th></tr></thead><tbody>
       ${H.data.files.map((f) => html`<tr><td>생기부</td><td>${dtcell(f.uploaded_at)}</td><td><span class="chip">${STAGE_KO[f.stage as keyof typeof STAGE_KO] ?? f.stage}</span></td><td>${f.file_name}</td>
         <td style="text-align:right"><button class="btn sm" aria-label=${`${f.file_name} 다시 보이기`} @click=${() => setHidden(app, "admRecordHide", { record_file_id: f.id }, false)}>다시 보이기</button></td></tr>`)}

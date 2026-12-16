@@ -91,7 +91,7 @@ export function mockView(app: App): View {
   const centers = s ? [...new Set(s.takers.filter(visible).map((t) => t.center).filter(Boolean))] : [];
   const past = !!s?.takers.some(isPast);
   const body: TemplateResult = tab === "trend" ? trendMain(app) : tab === "manage" ? manageMain(app)
-    : M.sheetErr && M.loadingId === id ? html`<div class="content"><div class="card"><div class="empty">${M.sheetErr}</div></div></div>`
+    : M.sheetErr && M.loadingId === id ? html`<div class="content">${failHere(M.sheetErr, () => { M.loadingId = 0; M.sheetErr = ""; app.redraw(); })}</div>`
     : !s ? html`<div class="loading">불러오는 중…</div>`
     : tab === "total" ? totalMain(app, s) : tab === "rank" ? rankMain(app, s) : tab === "report" ? reportMain(app, s) : tab === "settings" ? settingsMain(app, s) : inputMain(app, s);
   const label = TABS.find((t) => t.key === tab)!.label;

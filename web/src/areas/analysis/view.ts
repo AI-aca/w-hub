@@ -11,12 +11,13 @@ import { A, activeSubjects, centerName, keyStr, loadBoot, loadList, loadMarks, t
 import { clearPaperQueue, deletePaper, E, ensureStamp, openEditor, paperSave } from "./editor";
 import { openPaperLog } from "./log";
 import { inputMain } from "./input";
-import { uploadButton } from "./upload";
+import { uploadButton, uploadGuard } from "./upload";
 import { spellCheck } from "./spell";
 import { reportMain, staleReport } from "./report";
 import { listMain, statsMain, statsPaperBtn, statsPrimary } from "./stats";
 import { settingsMain, settingsSave, staleSettings } from "./settings";
 import { analysisHelp } from "./help";
+import { failHere } from "../../shared/ui/net";
 import "./analysis.css";
 
 /** 화면 이름(왼쪽 [기출 분석] 묶음과 같은 순서). key = 이 파일의 탭 키, 주소 키는 route.ts PAPER_KEYS(q…) */
@@ -27,7 +28,8 @@ export const PAPER_SCREENS = [{ key: "input", label: "문항 입력" }, { key: "
 export function analysisView(app: App, want: string, cond: (tab: string) => TemplateResult): View {
   if (A.ws !== app.ws) { if (A.ws) clearPaperQueue("작업공간을 바꿔"); resetA(app.ws); }
   const empty = (msg: string) => ({ main: html`${head({ title: "기출 분석" })}<div class="content"><div class="card"><div class="empty">${msg}</div></div></div>` });
-  if (A.err && !A.boot) return empty(A.err);
+  // 시작 자료(naesinPick·anaCodes)를 받지 못함: 까닭 + [다시 시도](항목 117 누름 점검 내신 — 글만 보이고 다시 받을 길이 없었다)
+  if (A.err && !A.boot) return { main: html`${head({ title: "기출 분석" })}<div class="content">${failHere(A.err, () => { A.err = ""; app.redraw(); })}</div>` };
   if (!A.boot) { void loadBoot(app); return { main: html`<div class="loading">불러오는 중…</div>` }; }
   const b = A.boot;
   if (!b.centers.length) return empty("볼 수 있는 센터가 없습니다. 원장님께 담당 센터를 요청하세요.");
@@ -58,6 +60,7 @@ function guide(): TemplateResult {
 }
 
 function main(app: App, tab: string, cond: TemplateResult): TemplateResult {
+  uploadGuard(); // 어느 화면을 그리든 먼저: 엑셀 창이 연 뒤 시험이 바뀌었으면 닫는다(입력 화면이 아닌 곳으로 옮겨도)
   const ed = can(app, "analysis", "editor"), adm = can(app, "analysis", "admin");
   const isPicked = picked();
   const savedCount = E.rows.filter((r) => r.id > 0).length;

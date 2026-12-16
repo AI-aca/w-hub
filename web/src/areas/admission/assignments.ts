@@ -9,6 +9,7 @@ import { live } from "lit-html/directives/live.js";
 import { ref } from "lit-html/directives/ref.js";
 import { api, ApiError } from "../../shared/core/api";
 import { ask, errMsg, leavingPage, toast, ymd } from "../../shared/ui/ui";
+import { failHere } from "../../shared/ui/net";
 import { guardLeave } from "../../shared/ui/dialog";
 import { saveState, type SaveSt } from "../../shared/ui/save_state";
 import { grow } from "../../shared/ui/textbox";
@@ -58,7 +59,7 @@ export function asgMain(app: App): TemplateResult {
 /** 위 화면의 본문(학년도 고르기·과제 칸·저장) */
 export function asgSettingsTab(app: App): TemplateResult {
   if (A.ws !== app.ws) { Object.assign(A, { ws: app.ws, data: null, err: "" }); void loadSettings(app); }
-  if (A.err) return html`<div class="card"><div class="empty">${A.err}</div></div>`;
+  if (A.err) return failHere(A.err, () => { A.err = ""; void loadSettings(app); });
   if (!A.data) return html`<div class="loading">불러오는 중…</div>`;
   const years = [...new Set([...A.data.sets.map((s) => String(s.school_year)), A.year])].sort().reverse();
   const set = () => { A.dirty = true; app.redraw(); };

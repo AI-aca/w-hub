@@ -9,8 +9,8 @@ import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { whubTmp } from "../../tools/tmp.mjs";
-import { CURSOR, OWNER, S, TASKS, USERS, WS, seed, setPace, skeleton, unusedUi } from "./guide_steps";
-import { allClips, BY_MENU, clipTasks, GENERAL_BASE, GENERAL_BY_MENU } from "../../web/src/shell/guide/content";
+import { CURSOR, DAY0, NS, OWNER, S, TASKS, USERS, WS, WSB, seed, setPace, skeleton, unusedUi } from "./guide_steps";
+import { allClips, BY_MENU, clipTasks, GENERAL_BASE, GENERAL_BY_MENU, uiNames } from "../../web/src/shell/guide/content";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -54,7 +54,7 @@ test("단계 = 글 한 줄 + 누르는 동작 하나 + 그림 하나(300KB 이�
 test.describe(() => {
   test.use({ viewport: { width: 1280, height: 800 } });
   test(`단계마다 실제 화면을 끝까지 눌러 봄(단추가 없어지면 실패, 화면 뼈대가 달라지면 다시 찍어야 함)${REC ? " + 영상 찍기" : ""}`, async ({ page }, info) => {
-    test.setTimeout(REC ? 900_000 : 240_000);
+    test.setTimeout(REC ? 1_800_000 : 300_000);
     await prepare(page);
     if (REC) await page.addInitScript(CURSOR);
     setPace(REC ? 1 : 0);
@@ -85,6 +85,12 @@ test.describe(() => {
   });
 });
 
+/** 이미 로그인한 쪽에서 다른 주소로(다시 로그인하지 않음 — 로그인 단추가 없어 기다리다 멈춤) */
+async function goTo(page: Page, path: string, w = 1440, h = 900): Promise<void> {
+  await page.setViewportSize({ width: w, height: h });
+  await page.goto(path);
+  await expect(page.locator(".main .loading")).toHaveCount(0, { timeout: 15_000 });
+}
 async function open(page: Page, path: string, w = 1440, h = 900, who: { email: string; name: string } = OWNER): Promise<void> {
   await page.setViewportSize({ width: w, height: h });
   await prepare(page);
@@ -261,6 +267,83 @@ test("실전특강 '이 메뉴 사용법': 하려는 일 셋(과정·학기 고�
     await open(p, `/#/${WS}/class/${S.tA2}/dash`, 1440, 900, { email, name: email });
     await topBtn(p).click();
     await expect(titles(p), email).toHaveText(cls.filter((t) => (ids as readonly string[]).includes(t.id)).map((t) => t.title));
+    await p.context().close();
+  }
+});
+
+/** '이 메뉴 사용법'의 하려는 일마다 단계 수 = 글 단계 수, 그림 = 단계마다 하나 */
+async function eachTask(page: Page, tasks: { title: string; steps: unknown[] }[]): Promise<void> {
+  await expect(titles(page)).toHaveText(tasks.map((t) => t.title));
+  for (const t of tasks) {
+    await titles(page).filter({ hasText: t.title }).click();
+    await expect(guide(page).locator(".gd-step"), t.title).toHaveCount(t.steps.length);
+    await expect(guide(page).locator(".gd-step video"), t.title).toHaveCount(t.steps.length);
+  }
+}
+
+test("내신·일일보고 '이 메뉴 사용법': 하려는 일·단계·그림 · 권한으로 거름 · [그 화면으로 가기]는 지금 조건(센터·학년도·시험 / 날짜) 그대로 · 작업공간 B 내신도 같은 글(센터 칸 없음) · 1440·390", async ({ browser, page }) => {
+  test.skip(REC, "그림을 찍을 때는 창 시험을 건너뜀");
+  test.setTimeout(120_000);
+  const ns = BY_MENU.naesin.tasks, dl = BY_MENU.daily.tasks;
+  const q = `c=${S.nc}&y=${NS.year}&s=${encodeURIComponent(NS.subject)}&e=${encodeURIComponent("1-기말")}`;
+  // 내신(작업공간 A): 성적 통계에서 열어 우수자 명단으로 — 센터·학년도·시험이 그대로
+  await open(page, `/#/${WS}/naesin/stats?${q}`);
+  await topBtn(page).click();
+  await expect(guide(page).getByRole("tab", { name: "이 메뉴 사용법 · 내신" })).toHaveAttribute("aria-selected", "true");
+  await eachTask(page, ns);
+  await titles(page).filter({ hasText: ns[2].title }).click();
+  await snap(page, "g13_사용안내_내신_1440");
+  await guide(page).locator(".gd-step").first().getByRole("link", { name: "그 화면으로 가기" }).click();
+  await expect(guide(page)).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`#/${WS}/naesin/honor\\?.*c=${S.nc}&y=${NS.year}`));
+  await expect(page.getByRole("heading", { level: 1, name: "우수자 명단" })).toBeVisible();
+  await expect(page.locator(".head .cond").getByLabel("학년도", { exact: true })).toHaveValue(String(NS.year));
+  await expect(page.locator(".head .cond").getByRole("group", { name: "시험", exact: true }).getByRole("button", { name: "1학기 기말" })).toHaveAttribute("aria-pressed", "true");
+  // 390: 창이 화면 가득, 넘침 없음
+  await page.setViewportSize({ width: 390, height: 844 });
+  await topBtn(page).click();
+  await guide(page).evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished)));
+  expect(await guide(page).evaluate((e) => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
+  await snap(page, "g13b_사용안내_내신_390");
+  await page.keyboard.press("Escape");
+  // 일일보고(작업공간 B): 일별 보고 3월 10일에서 주별 보고로 — 날짜 그대로
+  await goTo(page, `/#/${WSB}/daily/day?d=${DAY0}`);
+  await topBtn(page).click();
+  await expect(guide(page).getByRole("tab", { name: "이 메뉴 사용법 · 일일보고" })).toHaveAttribute("aria-selected", "true");
+  await eachTask(page, dl);
+  await titles(page).filter({ hasText: dl[1].title }).click();
+  await snap(page, "g14_사용안내_일일보고_1440");
+  await guide(page).locator(".gd-step").first().getByRole("link", { name: "그 화면으로 가기" }).click();
+  await expect(guide(page)).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`#/${WSB}/daily/week\\?d=${DAY0}$`));
+  await expect(page.getByRole("heading", { level: 1, name: "주별 보고" })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await topBtn(page).click();
+  await guide(page).evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished)));
+  expect(await guide(page).evaluate((e) => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
+  await snap(page, "g14b_사용안내_일일보고_390");
+  await page.keyboard.press("Escape");
+  // 작업공간 B 내신: 조건 줄에 센터 칸이 없고 하려는 일은 같다(글에 센터 칸을 누르는 단계 없음)
+  await goTo(page, `/#/${WSB}/naesin/input`);
+  await expect(page.locator(".head .cond").getByLabel("센터", { exact: true })).toHaveCount(0);
+  await topBtn(page).click();
+  await expect(titles(page)).toHaveText(ns.map((t) => t.title));
+  expect(ns.flatMap((t) => t.steps.flatMap((s) => uiNames(s.text))), "내신 글에 [센터] 없음").not.toContain("센터");
+  await page.keyboard.press("Escape");
+  // 권한: 열람 = 우수자 명단·추이 / 주별·월별 보기, 입력 = 성적·문항 입력까지 / 오늘 보고 적기까지(달 마감은 관리만)
+  for (const [email, nIds, dIds] of [
+    [USERS.viewer, ["n-honor", "n-trend"], ["d-view"]],
+    [USERS.editor, ["n-input", "n-paper", "n-honor", "n-trend"], ["d-day", "d-view"]],
+  ] as const) {
+    const p = await (await browser.newContext({ baseURL: test.info().project.use.baseURL })).newPage();
+    await open(p, `/#/${WS}/naesin/stats?${q}`, 1440, 900, { email, name: email });
+    await topBtn(p).click();
+    await expect(titles(p), `${email} 내신`).toHaveText(ns.filter((t) => (nIds as readonly string[]).includes(t.id)).map((t) => t.title));
+    await p.keyboard.press("Escape");
+    await p.goto(`/#/${WSB}/daily/day?d=${DAY0}`);
+    await expect(p.locator(".main .loading")).toHaveCount(0, { timeout: 15_000 });
+    await topBtn(p).click();
+    await expect(titles(p), `${email} 일일보고`).toHaveText(dl.filter((t) => (dIds as readonly string[]).includes(t.id)).map((t) => t.title));
     await p.context().close();
   }
 });

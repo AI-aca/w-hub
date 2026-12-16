@@ -6,6 +6,7 @@ import { type Question, reportFileBase, reportView } from "../../shared/core/pap
 import { askTheme } from "../../shared/ui/image_save";
 import { openAnalysisPushModal, type PushOutcome } from "../../shared/ui/homepage_push";
 import { errMsg, toast } from "../../shared/ui/ui";
+import { failHere } from "../../shared/ui/net";
 import { type Band, f1, pc, type Stat } from "../../shared/core/naesin_calc";
 import { href, withQ } from "../../shared/core/route";
 import { can, type App, wsName } from "../../shell/app";
@@ -70,7 +71,7 @@ function openPaper(app: App): void {
 export function reportMain(app: App): TemplateResult {
   const key = keyStr();
   if (R.key !== key) void load(app, key);
-  if (R.err) return html`<div class="card"><div class="empty">${R.err}</div></div>`;
+  if (R.err) return failHere(R.err, () => { R.key = ""; R.err = ""; app.redraw(); });
   if (R.loading || R.key !== key) return html`<div class="loading">불러오는 중…</div>`;
   return html`<div class="an-tools"><span class="sp"></span>
       ${canPush(app) ? html`<button class="btn" ?disabled=${R.busy || !R.qs.length || !PUSH_SUBJECTS.includes(A.subject)}

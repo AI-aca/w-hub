@@ -10,6 +10,7 @@ import { expect, test, type APIRequestContext, type Page, type Route } from "@pl
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { audit } from "./uiux_audit";
 import { API, SIGN, WEB } from "./urls";
+import { closeChecks, type DlgCase, noOverflow, saveChecks } from "./dlg_checks";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -375,8 +376,20 @@ test("설정(관리): 과학고별 자소서 문항(문항·상세 추가 → �
   await expect(page.getByRole("heading", { name: "자소서 설정" })).toBeVisible();
   const card = page.getByLabel("과학고별 자소서 문항 및 글자수");
   await expect(card.locator("tbody tr")).toHaveText([/가상과학고\s*기본\s*포함\s*1개/]);
-  await card.getByRole("button", { name: "+ 새로운 과학고 추가하기" }).click();
+  const addBtn = () => card.getByRole("button", { name: "+ 새로운 과학고 추가하기" });
   const ed = page.getByLabel("자소서 문항 고치기");
+  const sciCase: DlgCase = { name: "자소서 문항 고치기", open: () => addBtn().click(), opener: addBtn, edit: () => ed.getByLabel("과학고명").fill("가상 버릴 이름"),
+    save: () => ed.getByRole("button", { name: "자소서 문항 저장" }), action: "admEssaySchoolSave" };
+  await closeChecks(page, sciCase); // Esc·바깥 누름·고친 뒤 물음(끝나면 고친 채 열려 있음)
+  const discard = async () => { await page.keyboard.press("Escape"); await page.getByRole("dialog", { name: "닫을까요?" }).getByRole("button", { name: "버리고 닫기" }).click(); await expect(ed).toHaveCount(0); };
+  await discard();
+  // 칸 글이 아니라 문항 더하기·빼기만 해도 고친 것(연 때의 값과 댐) — 닫으면 묻는다
+  await addBtn().click();
+  await ed.getByRole("button", { name: "+ 문항 추가" }).click();
+  await expect(ed.getByLabel("2번 항목명")).toBeVisible();
+  await discard();
+  await addBtn().click();
+  await expect(ed.getByLabel("2번 항목명"), "버리고 닫은 문항 추가는 남지 않음").toHaveCount(0);
   await ed.getByLabel("과학고명").fill("가상둘째과학고");
   await ed.getByLabel("적용 학년도").fill("2028");
   await ed.getByLabel("1번 항목명").fill("가상 탐구 경험");
@@ -386,7 +399,9 @@ test("설정(관리): 과학고별 자소서 문항(문항·상세 추가 → �
   await ed.getByLabel("1번 소문항 1 글자수").fill("500");
   await clean(page, "자소서 문항 고치기");
   await shot(page, "06_설정_자소서문항");
-  await ed.getByRole("button", { name: "자소서 문항 저장" }).click();
+  { const vp = page.viewportSize()!; for (const w of [1440, 390]) { await page.setViewportSize({ width: w, height: 844 }); await page.evaluate(() => Promise.all(document.getAnimations().filter((x) => x.timeline instanceof DocumentTimeline && x.effect?.getComputedTiming().iterations !== Infinity).map((x) => x.finished.catch(() => undefined)))); await shot(page, `dlg_sci_${w}`); } await page.setViewportSize(vp); } // 창 사진 1440·390(열리는 움직임이 끝난 뒤)
+  { const vp = page.viewportSize()!; await page.setViewportSize({ width: 390, height: 844 }); await noOverflow(ed, "자소서 문항 고치기 창 390"); await page.setViewportSize(vp); }
+  await saveChecks(page, sciCase); // 두 번 눌러도 요청 하나 · 저장 중 닫기 물음 · 닫힌 뒤 커서는 [+ 새로운 과학고 추가하기]
   await expect(ed).toHaveCount(0);
   await expect(card.locator("tbody tr")).toHaveCount(2);
   await card.getByRole("tablist", { name: "적용 학년도 거르기" }).getByRole("tab", { name: "2028학년도" }).click();
