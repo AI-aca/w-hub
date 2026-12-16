@@ -443,7 +443,7 @@ for (const [w, h] of [[1440, 900], [390, 844]] as const) {
   });
 }
 
-test("움직임 빈 자리(뼈대 10절): 탭·왼쪽 목록·저장 표시·좁은 목록·조건 줄·홈 숫자 카드 · 빈 상태 그림 — 변수 시간, 움직임 줄이기면 꺼짐", async ({ page }) => {
+test("움직임 빈 자리(뼈대 10절): 탭·왼쪽 목록·저장 표시·좁은 목록·조건 줄·홈 숫자 카드 · 빈 상태 그림(표 칸에는 없음) — 변수 시간, 움직임 줄이기면 꺼짐", async ({ page }) => {
   await owner(page, `/#/weiz/class/${term}/overview`);
   await expect(page.locator(".head h1")).toHaveText("수업 현황");
   // 실제 화면: 왼쪽 화면 목록의 켜진 줄
@@ -455,21 +455,24 @@ test("움직임 빈 자리(뼈대 10절): 탭·왼쪽 목록·저장 표시·좁
     const host = document.createElement("div");
     host.innerHTML = `<div class="tabs"><a class="on">가</a></div><span class="savest ok">저장됨</span><span class="savest bad">실패</span><span class="savest ing">저장 중</span>
       <aside class="side over"></aside><div class="cond open"><div class="cond-f"></div></div><div class="row-in"></div>
-      <div class="home"><div class="kpis"><div class="kpi"></div><div class="kpi"></div><div class="kpi"></div><div class="kpi"></div></div></div><div class="empty">자료가 없습니다.</div>`;
+      <div class="home"><div class="kpis"><div class="kpi"></div><div class="kpi"></div><div class="kpi"></div><div class="kpi"></div></div></div><div class="empty">자료가 없습니다.</div>
+      <table><tbody><tr><td class="empty">자료가 없습니다.</td></tr></tbody></table><div class="empty e0"></div><dialog><div class="empty">창 안 빈 상태</div></dialog>`;
     host.style.cssText = "position:absolute;left:-9999px;top:0";
     document.body.appendChild(host);
     const a = (sel: string) => { const cs = getComputedStyle(host.querySelector(sel)!); return `${cs.animationName} ${cs.animationDuration} ${cs.animationDelay}`; };
     const out = {
       tab: a(".tabs a.on"), ok: a(".savest.ok"), bad: a(".savest.bad"), ing: a(".savest.ing"), side: a(".side.over"), cond: a(".cond.open .cond-f"), row: a(".row-in"),
       kpi1: a(".kpi:nth-child(1)"), kpi4: a(".kpi:nth-child(4)"),
-      empty: getComputedStyle(host.querySelector(".empty")!, "::before").maskImage.includes("svg"),
+      // 그림이 실제로 그려지는가(숨김 규칙 display:none 이 이기는지까지)
+      ...(() => { const pic = (sel: string) => { const cs = getComputedStyle(host.querySelector(sel)!, "::before"); return cs.display !== "none" && cs.maskImage.includes("svg"); };
+        return { empty: pic("div.empty"), emptyTd: pic("td.empty"), emptyBlank: pic("div.empty.e0"), emptyDlg: pic("dialog div.empty") }; })(),
     };
     host.remove();
     return out;
   });
   expect(await probe()).toEqual({
     tab: "tab-on 0.2s 0s", ok: "st-ok 0.2s 0s", bad: "st-bad 0.2s 0s", ing: "breathe 0.96s 0s", side: "side-in 0.2s 0s", cond: "unfold 0.2s 0s", row: "unfold 0.2s 0s",
-    kpi1: "kpi-in 0.32s 0s", kpi4: "kpi-in 0.32s 0.18s", empty: true,
+    kpi1: "kpi-in 0.32s 0s", kpi4: "kpi-in 0.32s 0.18s", empty: true, emptyTd: false, emptyBlank: false, emptyDlg: false, // 그림은 글이 있는 본문 빈 상태에만(표 칸·글 없는 칸·창 안에는 없음)
   });
   await page.emulateMedia({ reducedMotion: "reduce" });
   const r = await probe();
