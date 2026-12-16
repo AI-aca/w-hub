@@ -302,7 +302,7 @@ test("끈 학생의 자소서·면접 주소 = 안내와 [학생 화면으로]�
   await expect(page.locator(".loading")).toHaveCount(0);
   await card.getByRole("button", { name: "입시 등록", exact: true }).click(); // 구분 카드 [입시 등록] → 작은 창(항목 117 뼈대 9절)
   const tdg = page.getByRole("dialog", { name: "입시 등록" });
-  await tdg.getByLabel("영재학교·과학고 입시 학년도").fill(String(Y + 1));
+  await tdg.getByLabel("영재학교·과학고 입시 학년도").selectOption(String(Y + 1));
   await tdg.getByRole("combobox", { name: "입시 구분" }).selectOption("record");
   await shot(page, "15_한명등록_구분");
   await tdg.getByRole("button", { name: "입시 등록", exact: true }).click();

@@ -256,8 +256,8 @@ function fields(app: App, f: Partial<Student>, o: FieldOpt): TemplateResult {
       ${center}
       <label class="fld"><span>학교</span><input name="school_name" maxlength="40" .value=${live(String(f.school_name ?? ""))} ?disabled=${ro} ?readonly=${busy} @input=${set("school_name")}></label>
       ${grade}
-      <label class="fld"><span>학생 연락처</span><input name="student_phone" maxlength="30" .value=${live(String(f.student_phone ?? ""))} ?disabled=${ro} ?readonly=${busy} @input=${set("student_phone")}></label>
-      <label class="fld"><span>학부모 연락처</span><input name="parent_phone" maxlength="30" .value=${live(String(f.parent_phone ?? ""))} ?disabled=${ro} ?readonly=${busy} @input=${set("parent_phone")}></label>
+      <label class="fld"><span>학생 연락처</span><input name="student_phone" type="tel" placeholder="010-0000-0000" maxlength="30" .value=${live(String(f.student_phone ?? ""))} ?disabled=${ro} ?readonly=${busy} @input=${set("student_phone")}></label>
+      <label class="fld"><span>학부모 연락처</span><input name="parent_phone" type="tel" placeholder="010-0000-0000" maxlength="30" .value=${live(String(f.parent_phone ?? ""))} ?disabled=${ro} ?readonly=${busy} @input=${set("parent_phone")}></label>
       <label class="fld full"><span>메모</span><textarea ${grow()} name="memo" maxlength="2000" .value=${live(String(f.memo ?? ""))} ?disabled=${ro} ?readonly=${busy} @input=${set("memo")}></textarea></label>
     </form>`;
 }

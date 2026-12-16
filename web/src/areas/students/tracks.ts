@@ -4,6 +4,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { menuRank } from "../../shared/core/menu";
+import { admYearOf, admYearSel } from "../../shared/ui/admyear";
 import { ask, errMsg, nw, openDialog, personName, toast, ymd } from "../../shared/ui/ui";
 
 //   영재학교·과학고 입시 등록은 그 등록 줄의 입시 관리 표시(0025 · 항목 116)로 두 구분으로 보인다 — 입시 관리(생기부 + 자소서·면접·합불·링크) · 생기부 분석만.
@@ -111,7 +112,9 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
   /** 새 입시 등록의 구분 처음 값(온 곳 — 학생 목록에서 '생기부 분석만'을 골라 왔으면 그것, 검수 낮음 3) */
   work?: "manage" | "record";
   /** 실전특강 반이 없을 때 반편성으로 가는 주소(수업 입력 권한일 때만, 2절 표 8) */
-  classGo?: string }): TemplateResult {
+  classGo?: string;
+  /** 학생의 중1 입학 연도 — 입시 등록 창의 학년도 처음 값(2절 표 30) */
+  entryYear?: number | null }): TemplateResult {
   const setWork = async (g: SciReg, on: boolean) => {
     if (o.busy) return;
     if (!on && !await ask("입시 관리 끄기", `입시 ${g.school_year}학년도를 '${TRACK_KO.record}'으로 바꿀까요? 자소서·면접·합불 자료는 그대로 남고 입시의 [자소서]·[면접] 목록과 합격·링크 보기에서만 빠집니다. ${linkOff(g, d.sci_regs)} 생기부 진단은 그대로 씁니다.`, "생기부 분석만으로")) { o.setBusy(false); return; } // 취소: 다시 그려 칸을 켬으로 되돌림(live)
@@ -142,7 +145,7 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
   };
   // [입시 등록] 작은 창(뼈대 9절 — 본문에 늘 펼쳐 두던 입력을 단추 + 창으로). 칸·안내 글은 전과 같음
   const addDialog = () => {
-    const f = { year: "", work: o.work === "record" ? "record" : "manage", busy: false };
+    const f = { year: admYearOf(o.entryYear), work: o.work === "record" ? "record" : "manage", busy: false };
     openDialog("입시 등록", (close, redraw, cancel) => {
       const go = async (e?: Event) => {
         e?.preventDefault();
@@ -155,8 +158,7 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
         if (ok) close(); else redraw();
       };
       return html`<form class="db" style="display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:var(--sp-3)" @submit=${go}>
-          <label class="fld"><span>입시 학년도</span><input name="school_year" type="number" min="2000" max="2100" placeholder="예: 2028" aria-label="영재학교·과학고 입시 학년도"
-            .value=${live(f.year)} ?readonly=${f.busy} @input=${(e: Event) => { f.year = (e.target as HTMLInputElement).value; }}></label>
+          <label class="fld"><span>입시 학년도 <small class="note">처음 값은 학생 학년으로(중3 = 다음 학년도 입시)</small></span>${admYearSel({ value: f.year, label: "영재학교·과학고 입시 학년도", have: d.sci_regs.map((g) => g.school_year), disabled: f.busy, onChange: (v) => { f.year = v; } })}</label>
           <label class="fld"><span>입시 구분</span><select class="sel" name="adm_work" aria-label="입시 구분" ?disabled=${f.busy} @change=${(e: Event) => { f.work = (e.target as HTMLSelectElement).value; }}>
             <option value="manage" ?selected=${f.work !== "record"}>입시 관리(생기부 + 자소서·면접·합불·링크)</option>
             <option value="record" ?selected=${f.work === "record"}>생기부 분석만</option></select></label>

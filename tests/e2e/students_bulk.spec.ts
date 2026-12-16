@@ -77,7 +77,7 @@ test("여러 명(관리): 3줄 → + 5줄 → 한 번에 등록 · 이름 비어
   await row(page, 3, "이름").fill("벌크나");
   await row(page, 3, "센터").selectOption({ label: "청라" });
   await form(page).getByLabel("영재학교·과학고 입시 등록까지 함께").check();
-  await form(page).getByLabel("입시 학년도").fill(String(Y + 2));
+  await form(page).getByLabel("입시 학년도").selectOption(String(Y + 2));
   await expect(form(page)).toContainText("실전특강은 [실전특강]에서 반에 넣을 때, 내신은 성적을 넣을 때 저절로 붙습니다.");
   await clean(page, "여러 명 등록");
   await shot(page, "01_여러명_입력");
