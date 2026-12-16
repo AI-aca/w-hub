@@ -7,7 +7,7 @@ import { readXlsx } from "../../shared/core/xlsx_read";
 import { type Extracted, extractExam, FIELD_LABEL, parseDelimited, type Sheet, toQuestions, uploadRequired } from "../../shared/core/paper_calc";
 import { filePick } from "../../shared/ui/file_pick";
 import { type DialogHandle, openDialog } from "../../shared/ui/dialog";
-import { errMsg, openChoice, toast } from "../../shared/ui/ui";
+import { errMsg, openChoice, savingLeave, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { A, keyStr, loadList, loadMarks, schoolOf } from "./state";
 import { applySheetRes, E, ensurePaper, openEditor, type PaperRow, type SheetQ } from "./editor";
@@ -36,7 +36,8 @@ async function pick(app: App, files: File[]): Promise<void> {
   if (!f) return;
   const key = keyStr();
   Object.assign(UP, { open: true, name: f.name, info: "읽는 중…", err: "", plan: null, key });
-  if (!dlg) dlg = openDialog("엑셀로 올리기", () => uploadBody(app), { onClose: () => { dlg = null; Object.assign(UP, { open: false, plan: null, info: "", err: "", key: "" }); app.redraw(); } });
+  // 적용(저장) 중에 닫으면 '저장은 끝까지 됩니다'라고 묻는다. 고른 파일 칸은 고친 칸으로 세지 않는다(file_pick data-nodirty)
+  if (!dlg) dlg = openDialog("엑셀로 올리기", () => uploadBody(app), { leave: savingLeave(() => E.busy), onClose: () => { dlg = null; Object.assign(UP, { open: false, plan: null, info: "", err: "", key: "" }); app.redraw(); } });
   redraw(app);
   try {
     const r = extractExam(await readSheets(f), { layout: E.layout, level: E.level, schoolName: schoolOf()?.name ?? "", grade: A.grade, year: A.year, sem: A.sem, period: A.period });
@@ -48,9 +49,11 @@ async function pick(app: App, files: File[]): Promise<void> {
   redraw(app);
 }
 
-async function apply(app: App, force = false): Promise<void> {
-  const p = UP.plan;
-  if (!p || E.busy || UP.key !== keyStr()) return;
+/** 적용. 계획(p)·그 계획의 시험(key)은 인자로 받는다 — 적용 중 창을 닫아 UP 가 비어도 [그래도 올리기]가 그때의 계획으로 올린다.
+ *  시험이 그새 바뀌었으면 올리지 않고 까닭을 알린다(말없이 끝나는 길 없음) */
+async function apply(app: App, force = false, p = UP.plan, key = UP.key): Promise<void> {
+  if (!p || E.busy) return;
+  if (key !== keyStr()) { toast("고른 시험이 바뀌어 올리지 않았습니다. 그 시험을 다시 고른 뒤 파일을 올려 주세요.", "bad"); return; }
   E.busy = true; redraw(app);
   try {
     const id = await ensurePaper(app);
@@ -60,6 +63,7 @@ async function apply(app: App, force = false): Promise<void> {
     if (p.author) body.author = p.author;
     const r = await api<{ paper: PaperRow | null; questions: SheetQ[]; ver: number }>("anaUpload", body);
     applySheetRes(r);
+    E.busy = false; // 바쁨을 끈 뒤 닫는다(닫힌 뒤 연 단추로 커서가 돌아가게)
     shut();
     E.saved = `자동 저장됨 ${new Date().toTimeString().slice(0, 5)}`; E.failed = false;
     void loadMarks(app, true); void loadList(app, true, false);
@@ -71,7 +75,7 @@ async function apply(app: App, force = false): Promise<void> {
         <div class="db">이 시험을 연 뒤에 다른 분이 수정했습니다. 최신 내용을 불러오거나, 그래도 올릴 수 있습니다(올리기 전 내용은 [바뀐 내역]에서 되돌릴 수 있습니다).</div>
         <div class="df">
           <button class="btn" @click=${close}>취소</button>
-          <button class="btn" @click=${() => { close(); void apply(app, true); }}>그래도 올리기</button>
+          <button class="btn" @click=${() => { close(); void apply(app, true, p, key); }}>그래도 올리기</button>
           <button class="btn pri" @click=${() => { close(); shut(); void openEditor(app, true); }}>최신 불러오기</button>
         </div>`);
       return;
@@ -101,6 +105,6 @@ function uploadBody(app: App): TemplateResult {
         <br><span class="note">읽은 시트: ${p.used.join(", ")}</span>${p.errors.length ? html`<br><span style="color:var(--warn)">${p.errors.join("\n")}</span>` : nothing}` : nothing}</div>
     <div class="an-tools" style="margin:10px 0 0">${uploadButton(app, "다른 파일 고르기", E.busy)}</div>
   </div>
-  <div class="df"><div class="sp"></div><button class="btn" ?disabled=${E.busy} @click=${() => shut()}>닫기</button>
+  <div class="df"><div class="sp"></div><button class="btn" ?disabled=${E.busy} @click=${() => dlg?.cancel()}>닫기</button>
     <button class="btn pri" ?disabled=${!p || E.busy} @click=${() => void apply(app)}>적용</button></div>`;
 }

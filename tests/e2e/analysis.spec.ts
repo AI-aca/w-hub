@@ -4,9 +4,10 @@
 //   내신 설정(과목 순서 ↑↓·선택 목록 자동 저장·학원 표시 이름 자동 저장) · 열람 권한 · 영역 꺼짐.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { expect, test, type APIRequestContext, type Download, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Download, type Locator, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
+import { closeChecks, type DlgCase, saveChecks } from "./dlg_checks";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -273,12 +274,28 @@ test("엑셀(CSV)로 올리기: 미리보기 → 적용(anaUpload) → [바뀐 �
     `문항중,${year}학년도 1학기,중간,2,2,서술형,추론,[중2] 일차함수,특별,그래프 해석`,
     `문항중,${year}학년도 1학기,기말,2,1,객관식,계산,[중2] 일차함수,하,다른 시험 행`,
     `문항중,${year}학년도 1학기,중간,2,3,객관식,개념,[중2] 일차함수,하,세 번째`, "", "총평,업로드한 총평입니다."].join("\n");
-  await page.locator(".head").getByLabel("엑셀 파일 고르기").setInputFiles({ name: "문항.csv", mimeType: "text/csv", buffer: Buffer.from("\uFEFF" + csv, "utf8") });
+  const file = { name: "문항.csv", mimeType: "text/csv", buffer: Buffer.from("\uFEFF" + csv, "utf8") };
   const box = page.getByRole("dialog", { name: "엑셀로 올리기" }); // 미리보기는 창(뼈대 9절)
-  await expect(box).toContainText("문항 3개");
+  const pickBtn = () => page.locator(".head").getByRole("button", { name: "엑셀로 올리기" });
+  const choose = async (btn: Locator) => { const [fc] = await Promise.all([page.waitForEvent("filechooser"), btn.click()]); await fc.setFiles(file); await expect(box).toContainText("문항 3개"); };
+  const upCase: DlgCase = { name: "엑셀로 올리기", open: () => choose(pickBtn()), opener: pickBtn, save: () => box.getByRole("button", { name: "적용" }), action: "anaUpload" };
+  await closeChecks(page, upCase); // 고칠 칸이 없는 창: Esc·바깥 누름(끝나면 열려 있음)
+  // 창 안에서 파일을 다시 골라도 '고친 것'이 아님 → Esc 로 묻지 않고 닫힘(파일 칸 data-nodirty)
+  await choose(box.getByRole("button", { name: "다른 파일 고르기" }));
+  await page.keyboard.press("Escape");
+  await expect(box, "파일만 다시 골랐으면 묻지 않고 닫힘").toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "닫을까요?" })).toHaveCount(0);
+  // 창이 열린 채 주소의 ? 뒤(시험)만 바뀌면 창을 닫는다(uploadGuard — 앞 시험 미리보기가 새 시험에 들어가지 않게)
+  await choose(pickBtn());
+  const swap = (a: string, b: string) => page.evaluate(([a, b]) => { const [h, q] = location.hash.split("?"); const sp = new URLSearchParams(q); for (const [k, v] of [...sp]) if (v.includes(a)) sp.set(k, v.replace(a, b)); location.hash = `${h}?${sp}`; }, [a, b]);
+  await swap("중간", "기말");
+  await expect(box, "시험이 바뀌면 엑셀 창이 닫힘").toHaveCount(0);
+  await swap("기말", "중간");
+  await expect(main.locator(".head .chip")).toContainText("1문항");
+  await choose(pickBtn());
   await expect(box).toContainText("총평 있음");
   { const vp = page.viewportSize()!; for (const w of [1440, 390]) { await page.setViewportSize({ width: w, height: 844 }); await page.evaluate(() => Promise.all(document.getAnimations().filter((x) => x.timeline instanceof DocumentTimeline && x.effect?.getComputedTiming().iterations !== Infinity).map((x) => x.finished.catch(() => undefined)))); await shot(page, `dlg_upload_${w}`); } await page.setViewportSize(vp); } // 창 사진 1440·390(열리는 움직임이 끝난 뒤)
-  await box.getByRole("button", { name: "적용" }).click();
+  await saveChecks(page, upCase); // [적용] 두 번 눌러도 요청 하나 · 적용 중 닫기 물음 · 닫힌 뒤 커서는 [엑셀로 올리기]
   await expect(box, "적용하면 창이 닫힘").toHaveCount(0);
   await expect(main.locator(".head .chip")).toContainText("3문항");
   await expect(main.getByLabel("2번째 줄 문항 내용")).toHaveValue("그래프 해석");

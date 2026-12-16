@@ -11,6 +11,7 @@ import { expect, test, type APIRequestContext, type Page, type Route } from "@pl
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { audit } from "./uiux_audit";
 import { API, SIGN, WEB } from "./urls";
+import { closeChecks, type DlgCase, saveChecks } from "./dlg_checks";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -216,8 +217,11 @@ test("③ 저장된 사례(관리): 분류·구분·검색 → 고치기(겹침 
   await expect(saved.locator("tbody tr")).toContainText("빛의 굴절");
   // [수정] → 사례 고치기 창(뼈대 9절). 저장은 그 줄의 사례 번호로만 간다
   const [{ id: lightId }] = await db`select id::int as id from admission.exemplars where workspace_id = 'weiz' and content like ${"%빛의 굴절%"}`;
-  await saved.locator("tbody tr").getByRole("button", { name: "수정" }).click();
+  const fixBtn = () => saved.locator("tbody tr").getByRole("button", { name: "수정" });
   const ed = dlg(page, "사례 고치기");
+  const exCase: DlgCase = { name: "사례 고치기", open: () => fixBtn().click(), opener: fixBtn, edit: () => ed.getByLabel("고칠 내용").fill("가상 버릴 글"),
+    save: () => ed.getByRole("button", { name: "저장" }), action: "admExUpdate" };
+  await closeChecks(page, exCase); // Esc·바깥 누름·고친 뒤 물음(끝나면 고친 채 열려 있음)
   await ed.getByLabel("고칠 내용").fill("가상 기존 요약 문장으로 자석을 탐구함");
   await ed.getByRole("button", { name: "저장" }).click();
   await expect(ed.getByRole("alert").filter({ hasText: "같은 내용이 이미 있습니다." }).first()).toBeVisible();
@@ -226,7 +230,7 @@ test("③ 저장된 사례(관리): 분류·구분·검색 → 고치기(겹침 
   await shot(page, "05_사례_고치기");
   { const vp = page.viewportSize()!; for (const w of [1440, 390]) { await page.setViewportSize({ width: w, height: 844 }); await page.evaluate(() => Promise.all(document.getAnimations().filter((x) => x.timeline instanceof DocumentTimeline && x.effect?.getComputedTiming().iterations !== Infinity).map((x) => x.finished.catch(() => undefined)))); await shot(page, `dlg_exedit_${w}`); } await page.setViewportSize(vp); } // 창 사진 1440·390(열리는 움직임이 끝난 뒤)
   const sentEx = page.waitForRequest((r) => r.url() === API && r.postDataJSON()?.action === "admExUpdate");
-  await ed.getByRole("button", { name: "저장" }).click();
+  await saveChecks(page, exCase); // 두 번 눌러도 요청 하나 · 저장 중 닫기 물음(닫은 뒤 다시 열어 옛 판으로 저장하는 길도 막힘) · 닫힌 뒤 커서는 [수정]
   expect((await sentEx).postDataJSON(), "창을 연 그 사례로 저장").toMatchObject({ id: lightId, content: "가상 탐구 문장으로 빛의 굴절을 다시 실험함" });
   await expect(ed).toHaveCount(0);
   await expect(saved.locator("tbody tr")).toHaveCount(1);

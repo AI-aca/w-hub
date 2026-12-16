@@ -10,7 +10,7 @@ import { live } from "lit-html/directives/live.js";
 import { api, ApiError } from "../../shared/core/api";
 import { saveState, type SaveSt } from "../../shared/ui/save_state";
 import type { DialogHandle } from "../../shared/ui/dialog";
-import { ask, dtcell, errMsg, openDialog, toast } from "../../shared/ui/ui";
+import { ask, dtcell, errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { smsText } from "./sciwords";
 import { grow } from "../../shared/ui/textbox";
@@ -76,12 +76,15 @@ function openEdit(app: App, s: School | null): void {
     id: s.id, ver: s.ver, name: s.school_name, year: s.school_year == null ? "" : String(s.school_year), spaces: s.include_spaces, old: s.questions.map((q) => q.label),
     qs: s.questions.map((q) => ({ label: q.label, content: q.content, limit: lim(q.limit_chars), details: q.details.map((d) => ({ title: d.title, limit: lim(d.limit_chars) })) })),
   } : { id: null, ver: 0, name: "", year: "", spaces: true, old: [], qs: [{ label: "", content: "", limit: "", details: [] }] };
-  dh = openDialog("자소서 문항 고치기", () => editor(app), { size: "l", onClose: () => { dh = null; Q.edit = null; Q.msg = ""; app.redraw(); } });
+  // 고친 것 = 연 때의 값과 다름(칸 글뿐 아니라 문항·소문항 더하기·빼기까지). 저장 중 닫기는 '저장은 끝까지 됩니다'
+  const snap = JSON.stringify(Q.edit);
+  dh = openDialog("자소서 문항 고치기", () => editor(app), { size: "l", dirty: () => !!Q.edit && JSON.stringify(Q.edit) !== snap, leave: savingLeave(() => Q.busy),
+    onClose: () => { dh = null; Q.edit = null; Q.msg = ""; app.redraw(); } });
 }
 function editor(app: App): TemplateResult {
   const e = Q.edit;
   const txt = (lab: string, v: string, set: (x: string) => void, o: { max?: number; w?: string; type?: string } = {}) => html`<input aria-label=${lab} placeholder=${lab}
-    type=${o.type ?? "text"} maxlength=${o.max ?? 40} style=${o.w ? `width:${o.w}` : "flex:1 1 160px;min-width:0"} .value=${live(v)} @input=${(ev: Event) => set((ev.target as HTMLInputElement).value)}>`;
+    type=${o.type ?? "text"} maxlength=${o.max ?? 40} class=${o.w ? "" : "sci-in"} style=${o.w ? `width:${o.w}` : ""} .value=${live(v)} @input=${(ev: Event) => set((ev.target as HTMLInputElement).value)}>`;
   if (!e) return html`<div class="db"></div>`;
   return html`<div class="db" style="display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-content:start">
     <b>${e.id ? `${e.name} 문항 고치기` : `새로운 ${K()}`}</b>
@@ -121,7 +124,7 @@ async function save(app: App): Promise<void> {
       ...(e.id ? { id: e.id, ver: e.ver } : {}), school_name: e.name, school_year: e.year.trim() === "" ? null : Number(e.year), include_spaces: e.spaces,
       questions: e.qs.map((q) => ({ label: q.label, content: q.content, limit_chars: num(q.limit), details: q.details.map((d) => ({ title: d.title, limit_chars: num(d.limit) })) })),
     });
-    toast("자소서 문항을 저장했습니다.", "ok"); svSet("saved", "자소서 문항을 저장했습니다."); dh?.close(); await load(app);
+    Q.busy = false; toast("자소서 문항을 저장했습니다.", "ok"); svSet("saved", "자소서 문항을 저장했습니다."); dh?.close(); await load(app); // 바쁨을 끈 뒤 닫기
   } catch (err) { Q.msg = errMsg(err); svSet("failed", Q.msg); }
   Q.busy = false; rd(app);
 }

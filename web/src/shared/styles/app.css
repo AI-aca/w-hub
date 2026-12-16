@@ -386,7 +386,7 @@ table.g td select{border:0;background:transparent;height:100%;width:100%;outline
    색은 글자색 토큰을 따르는 가림판(mask)이라 작업공간 색·어두운 바탕에서도 같은 규칙 */
 div.empty:not(dialog div.empty)::before,.home-none::before{content:"";display:block;width:40px;height:40px;margin:0 auto var(--sp-2);background:var(--mute);opacity:.5;
   -webkit-mask:var(--pic-empty) center/contain no-repeat;mask:var(--pic-empty) center/contain no-repeat}
-div.empty:empty::before{display:none}
+div.empty:not(dialog div.empty):empty::before{display:none} /* 위 규칙과 같은 특이도 + :empty — 글 없는 빈 칸에는 그림 없음 */
 /* ---- W-HUB 앱 공통(시안 외 추가) ---- */
 body{font-family:"Pretendard","Noto Sans KR",system-ui,-apple-system,"Malgun Gothic",sans-serif}
 a{color:inherit}

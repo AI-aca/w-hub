@@ -5,7 +5,7 @@ import { api, ApiError } from "../../shared/core/api";
 import type { DialogHandle } from "../../shared/ui/dialog";
 import type { SaveSt } from "../../shared/ui/save_state";
 import { grow } from "../../shared/ui/textbox";
-import { errMsg, openDialog, toast } from "../../shared/ui/ui";
+import { errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { CAT_KO, CAT_NAME, CAT_TEXT } from "./exwords";
 import { flow } from "./flow";
 
@@ -20,7 +20,8 @@ const rdx = () => { exDlg?.redraw(); flow.redraw(); };
 export function openExEdit(x: ExRow, st: ExEdit, load: () => Promise<void>): void {
   X = st; reload = load;
   X.edit = x.id; X.editCat = x.category; X.editText = x.content; X.editErr = ""; X.clash = "";
-  exDlg = openDialog("사례 고치기", () => editBox(x), { onClose: () => { exDlg = null; X.edit = 0; X.editErr = ""; flow.redraw(); } });
+  // 저장 중에 닫으면 '저장은 끝까지 됩니다'라고 묻는다(닫은 뒤 같은 줄을 다시 열어 옛 판으로 저장하는 길도 이 물음으로 막음)
+  exDlg = openDialog("사례 고치기", () => editBox(x), { leave: savingLeave(() => X.sv === "saving"), onClose: () => { exDlg = null; X.edit = 0; X.editErr = ""; flow.redraw(); } });
   flow.redraw();
 }
 /** 고치기 저장(SV2 낙관적 잠금): 읽은 ver 를 보낸다. 그새 다른 선생님이 고쳤으면(409) 덮어쓰지 않고 최신 목록을 다시 읽어 알리며, 거절된 글은 칸에 남기지 않는다(편집 칸을 닫고 서버 글을 보임).
@@ -29,7 +30,7 @@ async function saveEdit(x: ExRow): Promise<void> {
   X.sv = "saving"; X.svMsg = ""; X.clash = ""; X.editErr = ""; rdx();
   try {
     const r = await api<{ ver: number }>("admExUpdate", { id: x.id, ver: x.ver, category: X.editCat, content: X.editText });
-    x.ver = r.ver; exDlg?.close(); X.sv = "saved"; X.svMsg = "사례를 고쳤습니다."; toast("고쳤습니다.", "ok"); await reload();
+    x.ver = r.ver; X.sv = "saved"; X.svMsg = "사례를 고쳤습니다."; exDlg?.close(); toast("고쳤습니다.", "ok"); await reload(); // 바쁨을 끈 뒤 닫기
   } catch (e) {
     const st = e instanceof ApiError ? e.status : 0, msg = errMsg(e);
     X.sv = "failed"; X.svMsg = msg;

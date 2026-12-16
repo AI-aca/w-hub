@@ -2,7 +2,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { sendKeys } from "../../shared/core/resend";
-import { ask, errMsg, mdw, openDialog, toast } from "../../shared/ui/ui";
+import { ask, errMsg, mdw, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { type App, can } from "../../shell/app";
 import { track } from "./busy";
 import { S, today } from "./state";
@@ -32,7 +32,8 @@ export function logLines(app: App, L: Fu[], after: () => void): TemplateResult {
 
 export interface FormOpt { student_id: string; name: string; subject_id: number | null; staff_id: string | null; from?: string; alert_key?: string | null; hint: string }
 /** 조치 기록 적기 창(뼈대 9절 — 30초 일, 끝나면 보던 표로 돌아옴). 날짜·유형·작성 교사·내용. 저장되면 done().
- *  창을 닫았다가 같은 학생·과목·경보로 다시 열면 적던 것이 남아 있다(F.key). 저장은 창을 연 그 학생(o.student_id)으로만 간다 */
+ *  고친 것이 있는 채 닫으면 묻고, [버리고 닫기]면 적던 것을 지운다(물음 글 그대로). 묻지 않고 닫힌 것(고친 것 없음)은 남겨 같은 학생·과목·경보로 다시 열면 그대로(F.key).
+ *  저장 중에 닫으면 '저장은 끝까지 됩니다'라고 묻는다(savingLeave). 저장은 창을 연 그 학생(o.student_id)으로만 간다 */
 const F = { key: "", on_date: "", kind: KINDS[0], staff_id: "", body: "" };
 /** 다시 보내기 열쇠(항목 128): 응답을 못 받아 [저장]을 다시 눌러도 같은 내용이면 같은 열쇠 — 서버가 두 번 남기지 않는다 */
 const KEYS = sendKeys();
@@ -42,6 +43,8 @@ export function openFu(o: FormOpt, done: () => void): void {
   const f = F;
   const staff = (S.meta?.staff ?? []).filter((s) => s.active || s.id === o.staff_id);
   const st = { busy: false };
+  const b0 = { ...F }; // 연 때의 값 — 이것과 달라야 고친 것
+  const dirty = () => F.key === key && (f.on_date !== b0.on_date || f.kind !== b0.kind || f.staff_id !== b0.staff_id || f.body !== b0.body);
   const save = async (close: () => void, redraw: () => void) => {
     if (st.busy) return;
     if (!f.on_date || !f.body.trim()) { document.querySelector<HTMLInputElement>("dialog[open] .fu-body")?.focus(); toast("날짜와 내용을 넣어 주세요.", "bad"); return; }
@@ -55,18 +58,21 @@ export function openFu(o: FormOpt, done: () => void): void {
       fuDirty.n++;
       toast("기록했습니다.", "ok");
       F.key = "";
+      st.busy = false; // 바쁨을 끈 뒤 닫는다(닫힌 뒤 연 단추로 커서가 돌아가게)
       close();
       done();
+      return;
     } catch (e) { toast(errMsg(e), "bad"); }
     st.busy = false; redraw();
   };
-  openDialog(`조치 기록 — ${o.name}`, (close, redraw) => html`<div class="db"><div class="form">
+  openDialog(`조치 기록 — ${o.name}`, (close, redraw, cancel) => html`<div class="db"><div class="form">
     <label class="fld"><span>날짜</span><input type="date" .value=${f.on_date} @change=${(e: Event) => { f.on_date = (e.target as HTMLInputElement).value; }}></label>
     <label class="fld"><span>조치 유형</span><select @change=${(e: Event) => { f.kind = (e.target as HTMLSelectElement).value; }}>${KINDS.map((k) => html`<option ?selected=${k === f.kind}>${k}</option>`)}</select></label>
     <label class="fld full"><span>작성 교사</span><select @change=${(e: Event) => { f.staff_id = (e.target as HTMLSelectElement).value; }}>
       <option value="">교사 선택</option>${staff.map((s) => html`<option value=${s.id} ?selected=${s.id === f.staff_id}>${s.name}</option>`)}</select></label>
     <label class="fld full"><span>내용</span><input class="fu-body" maxlength="500" placeholder=${o.hint} .value=${f.body}
       @input=${(e: Event) => { f.body = (e.target as HTMLInputElement).value; }} @keydown=${(e: KeyboardEvent) => { if (e.key === "Enter" && !e.isComposing) void save(close, redraw); }}></label>
-  </div></div><div class="df"><div class="sp"></div><button class="btn" @click=${close}>취소</button>
-    <button class="btn pri" ?disabled=${st.busy} @click=${() => save(close, redraw)}>${st.busy ? "저장 중…" : "저장"}</button></div>`);
+  </div></div><div class="df"><div class="sp"></div><button class="btn" @click=${cancel}>취소</button>
+    <button class="btn pri" ?disabled=${st.busy} @click=${() => save(close, redraw)}>${st.busy ? "저장 중…" : "저장"}</button></div>`,
+  { dirty, leave: savingLeave(() => st.busy), onClose: () => { if (!st.busy && dirty()) F.key = ""; } }); // 고친 채 닫힘 = [버리고 닫기]를 고른 것
 }
