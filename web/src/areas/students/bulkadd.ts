@@ -20,10 +20,9 @@ import { href } from "../../shared/core/route";
 import { errMsg, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { accessOf, can, centersOf, myCenters } from "../../shell/app";
-import { thisYear } from "./tracks";
 import { gradeYear } from "../../shared/core/grade";
 import { grow } from "../../shared/ui/textbox";
-import { admYearSel } from "../../shared/ui/admyear";
+import { admYearOf, admYearSel } from "../../shared/ui/admyear";
 import { FO_CLASSES } from "../../shared/core/adm_fields";
 
 /** 학년 고르기(빈칸 = 모름). 값 = 올해 기준 학년 */
@@ -87,7 +86,7 @@ export interface BulkOpt { one?: boolean; sci?: boolean; work?: "manage" | "reco
 export function bulkNew(app: App, o: BulkOpt = {}): BulkState {
   const center = String(myCenters(app, "students")[0]?.id ?? "");
   return { one: !!o.one, lines: fresh({ one: !!o.one, center }), center,
-    sci: !!o.sci && admWs(app) && can(app, "students", "admin"), year: o.year || String(Number(thisYear()) + 1),
+    sci: !!o.sci && admWs(app) && can(app, "students", "admin"), year: o.year || admYearOf(null),
     work: app.ws === "yonsei" ? "manage" : o.work ?? (app.route.q.w === "record" ? "record" : "manage"), busy: false, note: "", alive: true, schools: o.schools ?? [] };
 }
 /** 쓴 것이 있는가(닫기 물음 — 두 탭 어느 쪽이든). 입시 칸은 입시 등록을 켜 칸이 보일 때만 센다(검수 7) */

@@ -43,8 +43,9 @@ test("준비: 중3 · 중1 · 학년 모름 학생(가상)", async ({ request })
   I.none = (await call(request, "studentSave", { name: "칸모양모름", center_id: c, school_name: "가상중" })).id;
 });
 
-const regDialog = async (page: Page, sid: string) => {
-  await open(page, `/#/${WS}/students/${sid}`);
+/** 처음이면 로그인, 이미 로그인한 쪽이면 주소만 옮김(같은 시험 안에서 학생을 바꿀 때) */
+const regDialog = async (page: Page, sid: string, again = false) => {
+  if (again) await page.goto(`/#/${WS}/students/${sid}`); else await open(page, `/#/${WS}/students/${sid}`);
   await calm(page);
   await page.getByLabel("학생 구분").getByRole("button", { name: "입시 등록", exact: true }).click();
   return page.getByRole("dialog", { name: "입시 등록" });
@@ -60,9 +61,9 @@ test("20·30 입시 등록 창: 학년도는 고르기, 처음 값은 학생 학
   await d.getByRole("button", { name: "입시 등록", exact: true }).click();
   await expect(d).toHaveCount(0);
   await expect(page.getByLabel("학생 구분")).toContainText(`입시 ${GY + 1}학년도`);
-  d = await regDialog(page, I.m1);
+  d = await regDialog(page, I.m1, true);
   await expect(d.getByLabel("영재학교·과학고 입시 학년도")).toHaveValue(String(GY + 3));
-  d = await regDialog(page, I.none);
+  d = await regDialog(page, I.none, true);
   await expect(d.getByLabel("영재학교·과학고 입시 학년도")).toHaveValue(String(GY + 1));
 });
 
@@ -87,6 +88,23 @@ test("22 정보 고치기 창: 연락처는 전화 칸 + 예시 글", async ({ p
     await expect(d.locator(`input[name="${n}"]`)).toHaveAttribute("type", "tel");
     await expect(d.locator(`input[name="${n}"]`)).toHaveAttribute("placeholder", "010-0000-0000");
   }
+});
+
+test("20 범위 밖 학년도(2020)는 [입시 정보] 창 고르기에 남고, 다른 칸만 고쳐 저장해도 학년도는 그대로", async ({ page, request }) => {
+  await call(request, "studentTrackSave", { student_id: I.m1, school_year: 2020, status: "active" });
+  await open(page, `/#/${WS}/apply`);
+  await calm(page);
+  await page.locator(".side").getByLabel("입시 학년도", { exact: true }).selectOption("");
+  await page.getByRole("button", { name: "칸모양일 입시 정보" }).click();
+  const d = page.getByRole("dialog", { name: "입시 정보" });
+  const yr = d.getByLabel("입시 학년도");
+  await expect(yr).toHaveValue("2020");
+  expect(await yr.locator("option").allInnerTexts()).toContain("2020학년도");
+  await d.getByLabel("과학고 지원학교").fill("가상범위과고");
+  await d.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(d).toHaveCount(0, { timeout: 15_000 });
+  const regs = ((await call(request, "studentGet", { id: I.m1 })).tracks as J).sci_regs as J[];
+  expect(regs.map((g) => g.school_year)).toEqual([2020]);
 });
 
 test("끝: 시험 DB 영역 다시 끄기", () => {
