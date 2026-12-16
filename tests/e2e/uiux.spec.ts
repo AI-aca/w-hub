@@ -180,6 +180,9 @@ const pickYear = (v: string) => async (page: Page) => { await openCond(page); aw
 const toMockRead = async (page: Page) => {
   const first = page.locator(".rp-list button.pv-open").first();
   if (await first.count()) { await first.click(); await expect(page.locator("dialog.pv .rp-page").first()).toBeVisible({ timeout: 15_000 }); }
+  // 평가 대시보드: 모의고사 칸은 학생 상세 옆 창 안 — 첫 줄을 눌러 연다
+  const ev = page.locator("main table.ev tbody tr").first();
+  if (await ev.count()) { await ev.click(); await expect(page.locator("dialog.ev-sheet")).toBeVisible({ timeout: 15_000 }); }
   const box = page.locator(".mr").first();
   if (!(await box.count())) return; // 모의고사 열람 권한이 없는 계정은 칸이 없다
   await expect(box.locator("table, p.note").first()).toBeVisible({ timeout: 15_000 });

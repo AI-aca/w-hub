@@ -121,13 +121,14 @@ test("커트라인·1지망: 실전특강 설정에서 커트라인을 넣고 �
   await page.goto(`/#/weiz/class/${S.term}/dash/${S.cls}`);
   await expect(page.getByRole("heading", { name: "평가 대시보드" })).toBeVisible();
   await expect(page.getByLabel(/커트라인$/)).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "커트라인 입력(설정)" })).toHaveAttribute("href", new RegExp(`/class/${S.term}/rules$`));
-  // 학생 상세에서 1지망 고르기 → 표의 '1지망 판단' 칸·KPI
+  // 학생 상세 옆 창에서 1지망 고르기 → 뒤 표의 '1지망 판단' 칸·KPI
   const rows = page.locator("table.ev tbody tr");
+  const sheet = page.locator("dialog.ev-sheet");
   await expect(rows).toHaveCount(6);
   // 이준호: 최근 3회 평균 약 150 → 그룹0 안전선 평균 155 보다 5점 모자라 '근접', 그룹1(140, 6회만)은 안전 → 우리 판단 = 인천·대구
   await rows.filter({ hasText: "이준호" }).click();
-  await expect(page.locator(".card .ch b", { hasText: "학생 상세 · 이준호" })).toBeVisible();
+  await expect(sheet.locator(".dh .note")).toContainText("이준호");
+  await expect(sheet.getByRole("link", { name: "커트라인 입력(설정)" })).toHaveAttribute("href", new RegExp(`/class/${S.term}/rules$`));
   await page.getByLabel("1지망").selectOption({ label: "서울과학고" });
   await page.getByLabel("2지망").selectOption({ label: "대구과학고" });
   const row = rows.filter({ hasText: "이준호" });
@@ -137,16 +138,21 @@ test("커트라인·1지망: 실전특강 설정에서 커트라인을 넣고 �
   await expect(page.locator(".rec")).toContainText("1지망 서울과학고 → 근접");
   await expect(page.locator(".rec")).toContainText("2지망 대구과학고 → 안전");
   await shot(page, "32_학생_상세_지원가능");
+  await page.keyboard.press("Escape"); // 옆 창이 열린 동안 뒤 표는 누를 수 없다(모달) — 닫고 다른 줄
+  await expect(sheet).toHaveCount(0);
   await rows.filter({ hasText: "강나래" }).click();
-  await expect(page.locator(".card .ch b", { hasText: "학생 상세 · 강나래" })).toBeVisible(); // 상세가 바뀐 뒤에 고른다
+  await expect(sheet.locator(".dh .note")).toContainText("강나래"); // 상세가 바뀐 뒤에 고른다
   await page.getByLabel("1지망").selectOption({ label: "경기과학고" });
   await expect(rows.filter({ hasText: "강나래" }).locator("td").last().locator(".chip")).toHaveText("안전");
   await expect(page.locator(".kpi", { hasText: "1지망 안전선 통과" })).toContainText("1명");
   await expect(page.locator("table.t", { hasText: "커트라인 그룹 (영재학교)" })).toBeVisible();
   await page.locator(".content").evaluate((el) => { el.scrollTop = 0; });
   await shot(page, "31_커트라인_1지망_판단");
-  // 새로고침해도 남아 있음(DB 저장)
+  // 새로고침해도 남아 있음(DB 저장) — 주소에 학생이 있어 같은 옆 창(강나래)이 다시 열림
   await page.reload();
+  await expect(sheet.locator(".dh .note")).toContainText("강나래");
+  await expect(page.getByLabel("1지망")).toHaveValue("경기과학고");
+  await page.keyboard.press("Escape");
   await page.locator("table.ev tbody tr").filter({ hasText: "이준호" }).click();
   await expect(page.getByLabel("1지망")).toHaveValue("서울과학고");
   await page.goto(`/#/weiz/class/${S.term}/rules`);
@@ -317,9 +323,9 @@ test("성적 보기 권한만: 커트라인 바로가기 없음·지망 칸 잠�
   await expect(page.getByRole("heading", { name: "평가 대시보드" })).toBeVisible();
   await expect(page.locator("table.ev tbody tr").first()).toBeVisible();
   await expect(page.getByLabel(/커트라인$/)).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "커트라인 입력(설정)" })).toHaveCount(0);
   await page.locator("table.ev tbody tr").first().click();
   await expect(page.getByLabel("1지망")).toBeDisabled();
+  await expect(page.getByRole("link", { name: "커트라인 입력(설정)" })).toHaveCount(0); // 옆 창이 열린 뒤에 봄(바로가기는 옆 창 안)
 });
 
 test("입력 권한 선생님: 지망은 고치고 커트라인은 못 고침", async ({ page }) => {

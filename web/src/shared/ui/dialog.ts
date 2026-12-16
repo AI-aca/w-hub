@@ -36,7 +36,7 @@ export type DialogBody = (close: () => void, redraw: () => void, cancel: () => v
 export interface DialogHandle { close: () => void; redraw: () => void; cancel: () => void }
 
 /** 열린 창(연 차례) — 뒤 화면 멈춤·알림 자리·Esc 는 늘 이 목록에서 계산한다(켜고 끄는 셈이 어긋나 멈춤이 남지 않게 — #156 검수 H-1) */
-interface Live { d: HTMLDialogElement; cancel: () => void; close: () => void; err: (m: string) => void; clean: () => void; dirty: () => boolean; plain: boolean; sheet: boolean; leave?: (how: "close" | "move") => LeaveAsk | null }
+interface Live { d: HTMLDialogElement; cancel: () => void; close: () => void; err: (m: string) => void; clean: () => void; dirty: () => boolean; plain: boolean; sheet: boolean; leave?: (how: "close" | "move") => LeaveAsk | null; keep?: (now: string) => boolean }
 const OPEN: Live[] = [];
 const top = (): Live | undefined => OPEN[OPEN.length - 1];
 function sync(): void {
@@ -107,8 +107,8 @@ export const dialogDirty = (): boolean => OPEN.some((x) => x.dirty());
 export function dialogSaved(): void { top()?.clean(); }
 const pathOf = (h: string) => h.split("?")[0];
 const hashOf = (url: string) => { const i = url.indexOf("#"); return i < 0 ? "" : url.slice(i); };
-/** 주소가 old → now 로 바뀔 때 닫히는 창: 가운데 창은 화면(경로)이 바뀔 때, 옆 창은 주소가 바뀌면 늘 */
-const closing = (old: string, now: string) => OPEN.filter((x) => (x.sheet ? old !== now : x.plain && pathOf(old) !== pathOf(now)));
+/** 주소가 old → now 로 바뀔 때 닫히는 창: 가운데 창은 화면(경로)이 바뀔 때, 옆 창은 주소가 바뀌면 늘(그 옆 창이 keep 으로 '이 주소면 그대로'라 한 주소는 빼고) */
+const closing = (old: string, now: string) => OPEN.filter((x) => (x.sheet ? old !== now && !x.keep?.(now) : x.plain && pathOf(old) !== pathOf(now)));
 /** 화면 본문의 '고친 것'(창이 아닌 칸 — 예: 입시 설정의 AI 지시문). leaves(old, now) = 이 주소 바뀜에서 고친 것이 사라지는가 · discard = [버리고 옮기기] 때 상태를 버림 · msg = 물음 글 */
 export interface LeaveGuard { dirty: () => boolean; leaves: (old: string, now: string) => boolean; discard: () => void; msg: string }
 const GUARDS: LeaveGuard[] = [];
@@ -194,7 +194,7 @@ function ghost(d: HTMLDialogElement, sheet: boolean): void {
 
 /** 창 위에 보통 창을 여는가(뼈대 9절 — 겹쳐도 되는 것은 확인 창·고르기 창뿐). 화면 코드가 규칙을 어기면 개발 중 오류로 알린다(시험 로그에 남음) */
 const stackBad = (kind: "dialog" | "sheet", opt: { confirm?: boolean; choice?: boolean }): boolean => kind === "dialog" && !opt.confirm && !opt.choice && OPEN.some((x) => !x.sheet && x.d.isConnected);
-function mount(kind: "dialog" | "sheet", title: string, head: () => TemplateResult, body: DialogBody, opt: DialogOpt & { confirm?: boolean; choice?: boolean; className?: string; onClose?: () => void }): DialogHandle & { el: HTMLDialogElement } {
+function mount(kind: "dialog" | "sheet", title: string, head: () => TemplateResult, body: DialogBody, opt: DialogOpt & SheetOnly & { confirm?: boolean; choice?: boolean; className?: string; onClose?: () => void }): DialogHandle & { el: HTMLDialogElement } {
   if (stackBad(kind, opt)) console.error(`창 위에 보통 창을 열었습니다(${title}) — 겹쳐도 되는 것은 확인 창(ask)·고르기 창(openChoice)뿐입니다`);
   const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const d = document.createElement("dialog");
@@ -221,7 +221,8 @@ function mount(kind: "dialog" | "sheet", title: string, head: () => TemplateResu
     d.remove();
     if (d.open) d.close();
     opt.onClose?.();
-    if (opener?.isConnected) opener.focus({ preventScroll: true });
+    const back = opt.returnTo?.() ?? opener;
+    if (back?.isConnected) back.focus({ preventScroll: true });
   };
   // 고친 칸(열린 뒤 바뀐 본문 입력 칸). 그 칸이 다시 그려져 없어졌으면(저장 뒤 '끝' 화면 등), 손대기 전 값으로 돌아갔으면 고친 것으로 치지 않는다.
   //   손대기 전 값은 커서가 들어오거나 누를 때 적어 둔다(못 적은 칸은 바뀐 것으로 친다). 저장이 성공하면(clean) 누른 그때의 값을 손대기 전 값으로 삼는다(확인 검수 L-B·낮음 3)
@@ -291,7 +292,7 @@ function mount(kind: "dialog" | "sheet", title: string, head: () => TemplateResu
   d.addEventListener("click", (e) => { if (e.target === d && downOut) cancel(); downOut = false; });
   redraw();
   d.showModal();
-  OPEN.push({ d, cancel, close, err: setErr, clean, dirty: isDirty, plain: kind === "dialog" && !opt.confirm && !opt.ownRoute, sheet: kind === "sheet", leave: opt.leave });
+  OPEN.push({ d, cancel, close, err: setErr, clean, dirty: isDirty, plain: kind === "dialog" && !opt.confirm && !opt.ownRoute, sheet: kind === "sheet", leave: opt.leave, keep: opt.keep });
   sync();
   // 처음 커서: 본문의 첫 입력 칸(없으면 브라우저 기본 = 창 안 첫 단추)
   d.querySelector<HTMLElement>(".db :is(input:not([type=checkbox]):not([disabled]),select:not([disabled]),textarea:not([disabled]))")?.focus();
@@ -324,8 +325,15 @@ export function openChoice(title: string, body: DialogBody, opt: { size?: Dialog
 /** 사용 안내 창: 큰 창 + 머리에 그 작업공간의 출력물 로고(있을 때) */
 export const openHelp = (title: string, body: DialogBody): DialogHandle => openDialog(title, body, { size: "l", logo: true });
 
-/** 옆 창(오른쪽에서 나옴, 폭 하나). head 는 제목 아래 작은 글(subtitle)까지. 주소가 바뀌면 닫는다 */
-export function openSheet(title: string, body: DialogBody, opt: { subtitle?: () => TemplateResult | string; dirty?: () => boolean; className?: string } = {}): DialogHandle {
+/** 옆 창만 받는 것 */
+interface SheetOnly {
+  /** 주소가 now 로 바뀌어도 닫지 않을 때 true — 주소가 곧 '연 줄'인 옆 창(평가 대시보드 학생 상세: …/dash/<반>/<학생>). 내용은 화면이 redraw 로 바꿔 그린다 */
+  keep?: (now: string) => boolean;
+  /** 닫은 뒤 커서를 돌려줄 곳(없거나 화면에 없으면 연 단추). 주소로 바로 열린 옆 창은 연 단추가 없어서 */
+  returnTo?: () => HTMLElement | null;
+}
+/** 옆 창(오른쪽에서 나옴, 폭 하나). head 는 제목 아래 작은 글(subtitle — 다시 그릴 때마다 새로)까지. 주소가 바뀌면 닫는다(keep 이 true 인 주소는 빼고) */
+export function openSheet(title: string, body: DialogBody, opt: SheetOnly & Pick<DialogOpt, "dirty" | "leave" | "onClose" | "className"> & { subtitle?: () => TemplateResult | string } = {}): DialogHandle {
   let h: DialogHandle | null = null;
   const m = mount("sheet", title, () => html`<div class="dh"><div><h2>${title}</h2>${opt.subtitle ? html`<div class="note">${opt.subtitle()}</div>` : ""}</div>
     <div class="sp"></div>${closeBtn(() => h?.cancel())}</div>`, body, opt);

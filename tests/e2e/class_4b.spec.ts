@@ -220,11 +220,12 @@ test("평가 대시보드: 커트라인 표 없음·설정 바로가기 · 지�
   const got = spy(page);
   await owner(page, `dash/${S.A}`);
   await expect(page.getByRole("heading", { name: "평가 대시보드" })).toBeVisible();
-  await expect(page.locator(".card", { hasText: "커트라인 그룹" }).locator("input")).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "커트라인 입력(설정)" })).toHaveAttribute("href", new RegExp(`/class/${S.term}/rules$`));
   const rows = page.locator("table.ev tbody tr");
+  const sheet = page.locator("dialog.ev-sheet");
   await rows.filter({ hasText: "가상가이" }).click();
-  await expect(page.locator(".card .ch b", { hasText: "학생 상세 · 가상가이" })).toBeVisible();
+  await expect(sheet.locator(".dh .note")).toContainText("가상가이");
+  await expect(sheet.locator(".tbox", { hasText: "커트라인 그룹" }).locator("input")).toHaveCount(0);
+  await expect(sheet.getByRole("link", { name: "커트라인 입력(설정)" })).toHaveAttribute("href", new RegExp(`/class/${S.term}/rules$`));
   await page.getByLabel("1지망").selectOption({ label: "서울과학고" });
   await expect(savest(page)).toHaveText("저장됨");
   expect(got.find((b) => b.action === "hopeSave")).toMatchObject({ field: "hope1", value: "서울과학고", from: "" });
@@ -235,10 +236,12 @@ test("평가 대시보드: 커트라인 표 없음·설정 바로가기 · 지�
   await expect(conflictBox(page)).toContainText("경기과학고");
   await conflictBox(page).getByRole("button", { name: "그대로 두기" }).click();
   await expect(page.getByLabel("1지망")).toHaveValue("경기과학고");
+  await page.keyboard.press("Escape"); // 머리의 [바뀐 내역]은 옆 창을 닫은 뒤(옆 창 위에 옆 창을 띄우지 않음)
+  await expect(sheet).toHaveCount(0);
   await page.getByRole("button", { name: "바뀐 내역" }).click();
   await expect(page.locator("dialog.drawer tbody")).toContainText("1지망");
   await page.locator("dialog.drawer").getByRole("button", { name: "닫기", exact: true }).click();
-  // 이름 링크는 학생 상세로(줄 누르기 = 상세 바꾸기와 따로)
+  // 이름 링크는 학생 화면으로(줄 누르기 = 학생 상세 옆 창과 따로)
   await rows.filter({ hasText: "가상가일" }).getByRole("link", { name: "가상가일" }).click();
   await expect(page).toHaveURL(new RegExp(`class/${S.stu["가상가일"]}$`));
 });

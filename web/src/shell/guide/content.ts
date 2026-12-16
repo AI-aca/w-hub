@@ -121,7 +121,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
     { id: "c-dash", title: "평가 대시보드에서 학생 찾기", need: { area: WEEKLY, role: "viewer" }, steps: [
       { text: "왼쪽 목록의 [평가 대시보드]를 누르고 조건 줄의 [반] 단추로 반을 고릅니다.", clip: "c-dash-1", go: cls("dash") },
       { text: "'반 명단' 표의 머리(예: [석차])를 누르면 그 순서로 정렬됩니다. 한 번 더 누르면 거꾸로입니다.", clip: "c-dash-2", go: cls("dash") },
-      { text: "학생 줄을 누르면 아래 '학생 상세'에 그 학생의 강점·보완과 그래프가 나옵니다. '집중관리 대상' 칩을 눌러도 됩니다.", clip: "c-dash-3", go: cls("dash") },
+      { text: "학생 줄을 누르면 오른쪽 '학생 상세' 옆 창에 그 학생의 강점·보완과 그래프가 나옵니다. 옆 창의 [다음 학생]·[앞 학생]으로 표 차례대로 넘겨 봅니다. '집중관리 대상' 칩을 눌러도 됩니다.", clip: "c-dash-3", go: cls("dash") },
     ] },
   ] },
 };

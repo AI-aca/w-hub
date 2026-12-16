@@ -270,9 +270,11 @@ export const TASKS: Task[] = [
     },
     "c-dash-2": async (p) => { const th = p.locator(".main table.ev th", { hasText: new RegExp(`^${ui("c-dash-2")}`) }); await click(p, th); await click(p, th); },
     "c-dash-3": async (p) => {
-      await click(p, p.locator(".main table.ev tbody tr").nth(1));
-      await point(p, p.locator(".main .card", { hasText: "학생 상세" })); await rest(p, 600);
-      await click(p, p.locator(".main .fcs button.fc").first());
+      await click(p, p.locator(".main table.ev tbody tr").first());
+      const sh = p.locator("dialog.ev-sheet");
+      await point(p, sh.locator(".mini4")); await rest(p, 600);
+      await click(p, sh.getByRole("button", { name: ui("c-dash-3", 0) }));
+      await click(p, sh.getByRole("button", { name: ui("c-dash-3", 1) }));
     },
   } },
   // 공통 글 b-cond 첫 단계(그림 하나): 메뉴 전체 고르기는 왼쪽 위 칸, 화면 조건(회차·반)은 조건 줄
