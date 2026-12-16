@@ -42,11 +42,11 @@ export function openNaesinLog(app: App): void {
         };
       });
     },
-    onUndo: ed ? async (row) => {
+    onUndo: ed ? async (row, send) => {
       const what = row.undoLabel ?? "되돌리기";
       if (!(await ask(what, `${row.target} — 이 변경을 ${what === "되살리기" ? "되살릴" : "되돌릴"}까요?`, what))) return false;
       try {
-        await api("naesinUndo", { id, log_id: row.id });
+        await send(() => api("naesinUndo", { id, log_id: row.id }));
         toast(`${what === "되살리기" ? "되살렸" : "되돌렸"}습니다.`, "ok");
         await loadSheet(app, true);
         void loadMarks(app, true);

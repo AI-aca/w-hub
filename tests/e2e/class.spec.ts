@@ -26,6 +26,8 @@ async function add(page: Page, card: string, fill: Record<string, string>, selec
   await expect(dlg(page)).toHaveCount(0, { timeout: 10_000 }).catch(async (e) => {
     throw new Error(`${card} 대화상자가 안 닫힘. 그때 알림: ${JSON.stringify(await page.locator(".toast").allTextContents())}\n${String(e)}`);
   });
+  // 저장 뒤 주소를 바꾸는 창(새 과정 · 지운 학기)도 '저장 중' 물음 없이 닫힘(항목 117 — 응답을 받으면 바쁨을 끈 뒤 옮김)
+  await expect(page.getByRole("dialog", { name: "화면을 옮길까요?" })).toHaveCount(0);
 }
 
 test("원장: 수업 설정 — 과정·학기·과목·반", async ({ page }) => {

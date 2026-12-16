@@ -25,7 +25,8 @@ export function openHistoryDrawer(o: {
   subtitle?: string;
   /** f.filter = 고른 거르기 key(filters 가 없으면 ''), f.more = [더 보기](앞에 받은 줄 뒤를 이어서) */
   load: (f: { filter: string; more: boolean }) => Promise<HistoryPage>;
-  onUndo?: (r: HistoryRow) => Promise<boolean>;
+  /** 되돌리기. 서버에 쓰는 부름만 send 로 감싼다 — 그 동안만 닫기·옮기기에 '저장 중' 물음(확인 창·뒤의 다시 읽기는 빼고) */
+  onUndo?: (r: HistoryRow, send: <T>(p: () => Promise<T>) => Promise<T>) => Promise<boolean>;
   note?: string;
   empty?: string;
   /** 거르기 단추(첫 것이 처음 고른 것, 보통 '전체') */
@@ -74,10 +75,10 @@ export function openHistoryDrawer(o: {
   };
   const undo = async (r: HistoryRow) => {
     if (!o.onUndo || st.busy) return;
-    st.busy = st.saving = true; redraw();
+    const send = async <T>(p: () => Promise<T>): Promise<T> => { st.saving = true; redraw(); try { return await p(); } finally { st.saving = false; redraw(); } };
+    st.busy = true; redraw();
     try {
-      const done = await o.onUndo(r);
-      st.saving = false; // 되돌리기(서버 쓰기)는 끝 — 뒤의 다시 읽기 동안은 닫아도 묻지 않음
+      const done = await o.onUndo(r, send);
       if (done) await reload();
     } finally { st.busy = st.saving = false; redraw(); }
   };

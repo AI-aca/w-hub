@@ -199,10 +199,10 @@ export function openClassLog(app: App, screen: LogScreen, after: () => Promise<v
         undoable: edit && l.can_undo,
       }));
     },
-    onUndo: edit && undoable ? async (row) => {
+    onUndo: edit && undoable ? async (row, send) => {
       if (!(await ask("되돌리기", `${row.target} ${row.field}: ${row.diff} — 이 변경을 되돌릴까요?`, "되돌리기"))) return false;
       try {
-        await track(api("classUndo", { log_id: row.id }));
+        await send(() => track(api("classUndo", { log_id: row.id })));
         toast("되돌렸습니다.", "ok");
       } catch (e) {
         if (isCode(e, "not_latest")) toast("그 칸을 그 뒤에 다시 고친 기록이 있어 되돌리지 않았습니다. 가장 최근 기록부터 되돌려 주세요. 목록과 화면을 다시 불러왔습니다.", "bad");
