@@ -147,8 +147,11 @@ test("3. 예상질문(자소서 기반): [만들기] → 가짜 AI → 질문이
   await request.delete(AI_CALLS);
   await open(page, "owner@test.kr", iqUrl());
   await page.getByRole("button", { name: "만들기", exact: true }).click();
+  const mk = dlg(page, "자소서 예상질문 만들기");
+  await expect(mk, "처음 만들 때도 요금 확인 창").toContainText("AI 요금이 듭니다");
+  await mk.getByRole("button", { name: "만들기" }).click();
   await expect(page.getByText("가상 AI 면접 질문 1").first()).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText("가상 AI 면접 질문 2").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: /Q2\. \[가상 대분류 - 가상 AI 중분류 2\] 가상 AI 소제목 2/ }), "둘째 질문도 목록에").toBeVisible();
   await shot(page, "3_예상질문_만듦");
   await page.getByRole("button", { name: "다시 만들기" }).click();
   const d = dlg(page, "자소서 예상질문 다시 만들기");
@@ -165,7 +168,7 @@ test("4. 열람 계정: 첨삭·AI·만들기 단추가 없고, 서버에 직접
   test.setTimeout(120_000);
   await request.delete(AI_CALLS);
   await open(page, VW, edUrl());
-  await expect(page.getByRole("textbox", { name: "자소서 글" })).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "자소서 글" }), "글은 읽기만(essayedit.ts readonly)").not.toBeEditable();
   await expect(page.getByRole("button", { name: "저장하기" })).toHaveCount(0);
   await page.getByRole("tab", { name: /첨삭/ }).click();
   await expect(page.getByRole("button", { name: "색·메모 달기" })).toHaveCount(0);
