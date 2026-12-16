@@ -1,6 +1,6 @@
 // 사용 안내 창 하나(뼈대 11절): 위 띠 오른쪽 [사용 안내](어느 폭·어느 화면에서나 내 계정 단추 바로 앞)에서 연다. 왼쪽 목록 맨 아래 '사용 안내' 줄은 덧붙임(공용 큰 창 openHelp).
 //   위 갈래 = '이 메뉴 사용법'(지금 메뉴, 있으면 먼저 열림) · '전체 사용법'. 갈래 안 = 왼쪽 '하려는 일' 목록 → 고른 일의 단계(글 한 줄 + 움직이는 그림 + [그 화면으로 가기]).
-//   일은 이 분의 권한(can)으로 거른다. 전체 사용법 예시는 위 띠에 보이는 메뉴 가운데 예시 한 벌이 있는 맨 앞 메뉴의 것(없으면 공통 글).
+//   일은 이 분의 권한(can)으로 거른다(owner 가 붙은 관리 일은 원장 계정만). 전체 사용법 예시는 위 띠에 보이는 메뉴 가운데 예시 한 벌이 있는 맨 앞 메뉴의 것(없으면 공통 글).
 //   입시 네 메뉴의 '이 메뉴 사용법' = 옛 입시 사용 안내 글(areas/admission/guide.ts)을 그대로(머리 줄의 제목만 빼고, 권한 범위 칩은 남김).
 //   모의고사의 '이 메뉴 사용법' = 하려는 일(단계·그림) 아래에 옛 모의고사 사용법 글(areas/scores/guide_text.ts)을 그대로(검수 Cf164 H1).
 //   그림은 WebM 영상(소리 없음, 재생·멈춤 단추 있음): 처음엔 첫 장면 정보만 받고, 창 안에 보이는 그림만 받아 재생한다(안 보이면 멈춤).
@@ -49,7 +49,7 @@ export const guideBtn = (app: App): TemplateResult => {
 /** 왼쪽 화면 목록 맨 아래 줄(접어도 그림으로 남음) */
 export const guideRow = (): TemplateResult => html`<button class="item nav gd-row" title="사용 안내" @click=${openGuide}>${icon("help")}<span class="tx">사용 안내</span></button>`;
 
-const allowed = (t: GuideTask): boolean => !t.need || (!!A && can(A, t.need.area, t.need.role));
+const allowed = (t: GuideTask): boolean => (!t.owner || !!A?.me.user.is_owner) && (!t.need || (!!A && can(A, t.need.area, t.need.role)));
 /** 위 띠에 보이는 메뉴(권한 있고 완성된 메뉴) — 띠 차례 그대로 */
 const shownMenus = (): string[] => [...new Set([...document.querySelectorAll<HTMLAnchorElement>("header.top nav.menu a")].map((a) => parseRoute(a.getAttribute("href") ?? "").menu))];
 
