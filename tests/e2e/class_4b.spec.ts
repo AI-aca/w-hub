@@ -241,9 +241,14 @@ test("평가 대시보드: 커트라인 표 없음·설정 바로가기 · 지�
   await page.getByRole("button", { name: "바뀐 내역" }).click();
   await expect(page.locator("dialog.drawer tbody")).toContainText("1지망");
   await page.locator("dialog.drawer").getByRole("button", { name: "닫기", exact: true }).click();
-  // 이름 링크는 학생 화면으로(줄 누르기 = 학생 상세 옆 창과 따로)
+  // 이름 링크는 학생 요약 옆 창(다른 메뉴 표와 같음, #204 검수 6) — 줄 누르기(학생 상세 옆 창)와 따로, 주소 그대로 · 거기서 [학생 화면 열기]
+  const url = page.url();
   await rows.filter({ hasText: "가상가일" }).getByRole("link", { name: "가상가일" }).click();
-  await expect(page).toHaveURL(new RegExp(`class/${S.stu["가상가일"]}$`));
+  await expect(page.getByTestId("stu-sheet")).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "학생 상세" })).toHaveCount(0);
+  expect(page.url()).toBe(url);
+  await page.getByRole("dialog").getByRole("link", { name: "학생 화면 열기" }).click();
+  await expect(page).toHaveURL(new RegExp(`/${S.stu["가상가일"]}`));
 });
 
 // #203 확인 검수: 옆 창이 열린 채 다른 반 학생 주소로 옮기면(즐겨찾기·주소 붙여넣기·뒤로 가기) 닫히는 창이 그 이동을 무르지 않음 — 눌러 연 창·주소로 연 창 둘 다

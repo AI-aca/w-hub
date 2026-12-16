@@ -148,9 +148,10 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
     return D.desc ? -c : c;
   });
   const sortBy = (k: string) => { D.desc = D.sort === k ? !D.desc : !["rank", "name", "ntM", "ntS"].includes(k); D.sort = k; redraw(); };
-  // 학생 이름 → 학생 화면(학생 열람 권한이 있을 때만). 줄을 누르면 학생 상세 옆 창이 열리는 것과 겹치지 않게 누름을 줄로 올리지 않는다
+  // 학생 이름 → 학생 요약 옆 창(data-sheet — 다른 메뉴 표와 같게, main.ts sheetClick. 학생 열람 권한이 있을 때만, 검수 6).
+  //   줄을 누르면 여는 학생 상세 옆 창과 겹치지 않게 줄은 이름(링크) 누름을 받지 않는다. 학생 상세 옆 창(dialog) 안의 이름은 sheetClick 이 가로채지 않아 학생 화면으로 바로 간다
   const toStudent = can(app, "students", "viewer");
-  const link = (r: EvRow) => toStudent ? html`<a href=${stuHref(app.ws, "class", r.student_id)} title="학생 화면으로" @click=${(e: Event) => e.stopPropagation()}>${r.name}</a>` : r.name;
+  const link = (r: EvRow) => toStudent ? html`<a href=${stuHref(app.ws, "class", r.student_id)} data-sheet=${r.student_id} title="학생 요약">${r.name}</a>` : r.name;
   SH.order = rows.map((r) => r.student_id);
   const base = href(app.ws, "class", String(S.termId), "dash", cls);
   // 옆 창 안에서 넘기기는 주소를 바꿔 적음(기록 칸을 늘리지 않음 — 20명을 넘겨도 [뒤로] 한 번)
@@ -174,7 +175,7 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
       <b>${r.name}</b> <span class="note">${r.rank}위</span><div class="sc">${f1(r.final)}</div><div class="note">취약 ${subj(r.weak)}${r.note ? ` · 노트 미흡 ${r.note}회` : ""}</div></button>`)}</div></div>
   <div class="card" style="margin-bottom:12px;overflow:auto"><div class="ch"><b>반 명단</b><span class="note">머리글을 누르면 정렬 · 줄을 누르면 학생 상세</span></div>
     <div class="tbox"><table class="t ev"><thead><tr>${cols.map((c) => html`<th class=${c.num ? "num" : c.k === "name" ? "l" : ""} @click=${() => sortBy(c.k)} style="cursor:pointer;user-select:none">${c.l}${D.sort === c.k ? html` <span class="sort-ar">${D.desc ? "▼" : "▲"}</span>` : nothing}</th>`)}</tr></thead>
-    <tbody>${rows.map((r) => html`<tr class="click ${r.student_id === pick ? "pick" : ""}" tabindex="0" aria-label=${`${r.name} 학생 상세 열기`} data-sid=${r.student_id} @click=${(e: Event) => choose(r.student_id, e.currentTarget as HTMLElement)} @keydown=${(e: KeyboardEvent) => key(e, r.student_id)}>${cols.map((c) => {
+    <tbody>${rows.map((r) => html`<tr class="click ${r.student_id === pick ? "pick" : ""}" tabindex="0" aria-label=${`${r.name} 학생 상세 열기`} data-sid=${r.student_id} @click=${(e: Event) => { if ((e.target as Element).closest("a")) return; choose(r.student_id, e.currentTarget as HTMLElement); }} @keydown=${(e: KeyboardEvent) => key(e, r.student_id)}>${cols.map((c) => {
       const v = c.v(r);
       if (c.k === "name") return html`<td class="l"><b>${link(r)}</b>${fset.has(r.student_id) ? html` <span class="chip warn">집중</span>` : nothing}</td>`;
       if (c.k === "rank") return html`<td class="num">${v}</td>`;
