@@ -3,7 +3,7 @@
 // 늦은 응답은 route 로 만든다: 앞 요청은 서버 응답을 받은 뒤 몇 초 늦게 돌려주고(r.fetch → 늦춤 → fulfill), 나중 요청은 바로 — 앞 응답이 뒤에 닿는다.
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
-import { call, type J, ROLES, seedBase, seedNormal, sql, token } from "./click_audit_seed";
+import { call, type J, OWNER, ROLES, seedBase, seedNormal, sql, token } from "./click_audit_seed";
 import { API } from "./urls";
 
 test.describe.configure({ mode: "serial" });
@@ -272,6 +272,53 @@ test("같은 꼴 1. 입시 공통면접질문 설정: 학년도를 빠르게 두
   console.log("[같은 꼴 1] 요청", JSON.stringify(w.log));
   await expect(sel).toHaveValue(first);
   await expect(ciq.getByLabel("1번째 질문", { exact: true }), "칸 = 고른 학년도의 질문").toHaveValue(`가상 ${first} 공통 질문`);
+});
+
+/** 홈 카드 하나: 센 수 · 누르면 갈 주소 */
+async function homeCard(page: Page, ws: string, label: string): Promise<{ n: number; href: string }> {
+  await page.goto(`/#/${ws}/home`);
+  const card = page.locator(".home a.kpi", { has: page.locator(".k", { hasText: new RegExp(`^${label}$`) }) });
+  await expect(card).toBeVisible({ timeout: 20_000 });
+  return { n: Number((await card.locator(".v").innerText()).replace(/[^0-9]/g, "")), href: String(await card.getAttribute("href")) };
+}
+/** 과목 경보 화면에서 지금 보이는 '처리할 경보' 수(숫자 칸)와 표 줄 수 */
+async function alertsShown(page: Page): Promise<{ tile: number; rows: number }> {
+  const tile = page.locator("main .kpi", { has: page.locator(".k", { hasText: /^처리할 경보$/ }) });
+  await expect(tile, "처리할 경보 숫자 칸(교사를 고르라는 빈 화면이면 없음)").toBeVisible({ timeout: 20_000 });
+  return { tile: Number((await tile.locator(".v").innerText()).replace(/[^0-9]/g, "")), rows: await page.locator("main table.fu > tbody > tr").count() };
+}
+
+test("10. 홈 '처리할 과목 경보' 카드: 강사 연결 없는 관리자·원장은 전체 현황, 연결된 사람은 그 교사 — 카드 수 = 열린 화면의 처리할 경보 수", async ({ browser }) => {
+  test.setTimeout(180_000);
+  const ws = S.wss[0];
+  // 보통 자료의 실전특강 기록(모의·테스트 점수)으로는 경보가 0 → 지난 수업마다 반의 첫 학생을 결석으로(결석 최근 3회 중 2회 = 경보, 두 강사 모두에게 생김)
+  sql(`insert into class.records (session_id, class_id, student_id, att, updated_by)
+    select session_id, class_id, student_id, case when k = 1 then '결석' else '출석' end, 'owner@test.kr' from (
+      select sc.session_id, sc.class_id, e.student_id, row_number() over (partition by sc.session_id, sc.class_id order by e.student_id) as k
+      from class.session_cells sc join class.sessions s on s.id = sc.session_id join class.enrollments e on e.class_id = sc.class_id and e.status = 'active'
+      where s.on_date <= current_date) x on conflict (session_id, class_id, student_id) do update set att = excluded.att`);
+  /** 새 창(계정마다 따로)에서 로그인 → 홈 카드 수 → 카드 누름 → 경보 화면 수 */
+  const run = async (who: { key: string; email: string; name: string }, view: string) => {
+    const ctx = await browser.newContext();
+    const page = await ctx.newPage();
+    try {
+      await prepare(page);
+      await page.goto("/");
+      await loginAs(page, who.email, who.name);
+      const c = await homeCard(page, ws, "처리할 과목 경보");
+      expect(c.n, `${who.key}: 가상 자료에 처리할 경보가 있어야 시험이 뜻이 있다`).toBeGreaterThan(0);
+      await expect(page.locator('.ht-g[data-key="weekly_alerts"] a.ht-more'), "할 일 '모두 보기'도 같은 곳").toHaveAttribute("href", c.href);
+      await page.locator(".home a.kpi", { has: page.locator(".k", { hasText: /^처리할 과목 경보$/ }) }).click();
+      expect(await alertsShown(page), `${who.key} → ${view}`).toEqual({ tile: c.n, rows: c.n });
+      expect(page.url()).toMatch(new RegExp(`/alerts/${view}$`));
+    } finally { await ctx.close(); }
+  };
+  await run(ADMIN, "all");
+  await run(OWNER, "all");
+  // 관리자를 강사 '가상수학'과 연결 → 카드·화면 모두 그 교사 것만
+  sql(`update org.staff set email = '${ADMIN.email}' where name = '가상수학' and workspace_id = '${ws}'`);
+  try { await run(ADMIN, "teacher"); }
+  finally { sql(`update org.staff set email = null where name = '가상수학' and workspace_id = '${ws}'`); }
 });
 
 test.afterAll(() => { sql(`update core.workspace_areas set ready = false`); });

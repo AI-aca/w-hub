@@ -2,6 +2,7 @@
 // lib/home_recent.ts (docs/홈화면_조회.md 1절 표). 서버가 주는 go 의 모든 경우를 여기 한 곳에서 지금 화면 주소로 바꾼다.
 //   admin     users                                    → #/ws/admin/users
 //   class     status·alerts·focus {term_id}            → #/ws/class/:term/:screen
+//   class     alerts {term_id, view}                   → #/ws/class/:term/alerts/:view (view = teacher·all — 홈 카드 수와 같은 보기, 항목 117 #10)
 //   class     input {term_id, session_id, class_id}    → #/ws/class/:term/input/:session/:class (그 반·과목·회차 칸)
 //   class     (없음) {term_id}                          → #/ws/class/:term (그 학기 첫 화면) · 학기 없음 → #/ws/class
 //   mock      input {id}                               → #/ws/mock/:id/input · 시험 없음 → #/ws/mock
@@ -16,6 +17,8 @@ import { admHref, href, withQ } from "../../shared/core/route";
 
 /** 홈 입시 할 일이 여는 목록(위 띠 입시 메뉴 중 생기부 말고 셋) */
 const ADM_PAGES = new Set(["essay", "interview", "apply"]);
+/** 과목 경보 보기(web class/alerts.ts MODE_OF 의 주소 칸) */
+const ALERT_VIEWS = new Set(["teacher", "class", "all"]);
 
 export interface Go { menu: string; screen?: string; params?: Record<string, string | number> }
 
@@ -31,6 +34,7 @@ export function goHref(ws: string, g: Go): string {
       const term = s(p.term_id);
       if (!term) return href(ws, "class");
       if (g.screen === "input" && s(p.session_id) && s(p.class_id)) return href(ws, "class", term, "input", s(p.session_id), s(p.class_id));
+      if (g.screen === "alerts" && ALERT_VIEWS.has(s(p.view))) return href(ws, "class", term, "alerts", s(p.view));
       return g.screen ? href(ws, "class", term, g.screen) : href(ws, "class", term);
     }
     case "mock":

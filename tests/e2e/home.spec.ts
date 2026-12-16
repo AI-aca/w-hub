@@ -70,7 +70,7 @@ test("원장 홈: 카드 4개(승인 대기 먼저)·할 일·이어서 하기, 
   await expect(kpis.first()).toContainText("1개");
   expect(await cardHref(page, "승인 대기 계정")).toBe("#/weiz/admin/users");
   expect(await cardHref(page, "실전특강 성적 미입력")).toBe(`#/weiz/class/${S.term}/status`);
-  expect(await cardHref(page, "처리할 과목 경보")).toBe(`#/weiz/class/${S.term}/alerts`);
+  expect(await cardHref(page, "처리할 과목 경보")).toBe(`#/weiz/class/${S.term}/alerts/all`); // 강사 연결 없는 원장 → 전체 현황(누름 점검 #10)
   expect(await cardHref(page, "집중관리 학생")).toBe(`#/weiz/class/${S.term}/focus`);
   await expect(page.locator(".home a.kpi", { hasText: "실전특강 성적 미입력" })).toContainText("1건");
   // 할 일: 승인 대기(신청자 이름) · 성적 미입력(그 반·과목·회차 칸으로 바로)
@@ -166,6 +166,9 @@ test("go → 새 주소: 서버가 주는 모든 갈 곳을 지금 화면 주소
     [{ menu: "admin", screen: "users" }, "#/weiz/admin/users"],
     [{ menu: "class", screen: "status", params: { term_id: 7 } }, "#/weiz/class/7/status"],
     [{ menu: "class", screen: "alerts", params: { term_id: 7 } }, "#/weiz/class/7/alerts"],
+    [{ menu: "class", screen: "alerts", params: { term_id: 7, view: "all" } }, "#/weiz/class/7/alerts/all"],
+    [{ menu: "class", screen: "alerts", params: { term_id: 7, view: "teacher" } }, "#/weiz/class/7/alerts/teacher"],
+    [{ menu: "class", screen: "alerts", params: { term_id: 7, view: "nope" } }, "#/weiz/class/7/alerts"],
     [{ menu: "class", screen: "focus", params: { term_id: 7 } }, "#/weiz/class/7/focus"],
     [{ menu: "class", screen: "input", params: { term_id: 7, session_id: 31, class_id: 4 } }, "#/weiz/class/7/input/31/4"],
     [{ menu: "class", params: { term_id: 7 } }, "#/weiz/class/7"],
