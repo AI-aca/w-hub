@@ -1,9 +1,16 @@
 #!/usr/bin/env bash
 # 시험 포트 묶음(슬롯). tools/verify.sh · tests/local/win_up.sh 가 source 한다(tests/local/ports.mjs 와 같은 규칙).
-#   WHUB_TEST_SLOT 이 없거나 0 → 지금과 똑같은 포트(DB 5433 · 시험 서버 8000/8099/8098 · 화면 5199 · 가짜 서버 8090~8104).
+#   WHUB_TEST_SLOT=0(CI 는 값이 없어도 0) → 지금과 똑같은 포트(DB 5433 · 시험 서버 8000/8099/8098 · 화면 5199 · 가짜 서버 8090~8104).
 #   WHUB_TEST_SLOT=1~7       → 모든 포트를 슬롯×200 만큼 옮긴다(예: 슬롯 1 = DB 5633 · 8200/8299/8298 · 5399 · 8290~8304).
 #   4~7 은 화면 시험·점검 도구(npm run audit:click 등)용이다. 서버 시험의 가짜 서버 포트(tests/local/ports.mjs)는 아직 0~3 만 받는다.
 # 이미 환경 변수로 준 포트(PGPORT 등)는 그대로 둔다.
+# 이 PC(CI 표시가 없음)에서는 WHUB_TEST_SLOT 이 비어 있으면 자리 0 으로 떨어지지 않고 멈춘다 — 자리 0 은 남이 쓰는 기본 자리라
+#   값을 빠뜨린 실행이 남의 시험 DB 를 지울 수 있다(항목 117 사고). 자리 0 을 쓰려면 WHUB_TEST_SLOT=0 을 적는다. CI(CI 표시 있음)는 값 없이 0.
+#   Playwright 쪽 같은 규칙: tests/e2e/urls.ts
+if [ -z "${WHUB_TEST_SLOT:-}" ] && [ -z "${CI:-}" ]; then
+  echo "자리 값이 없습니다: WHUB_TEST_SLOT(0~7)을 주세요(예: WHUB_TEST_SLOT=1). 기본 자리 0 을 쓰려면 WHUB_TEST_SLOT=0 을 적습니다." >&2
+  case $- in *i*) return 1 ;; *) exit 1 ;; esac
+fi
 WHUB_TEST_SLOT="${WHUB_TEST_SLOT:-0}"
 case "$WHUB_TEST_SLOT" in 0|1|2|3|4|5|6|7) ;; *) echo "WHUB_TEST_SLOT 은 0~7 중 하나여야 합니다(지금: $WHUB_TEST_SLOT)." >&2; exit 1 ;; esac
 export WHUB_TEST_SLOT
@@ -51,12 +58,17 @@ slot_busy() {
 # slot_kill_left → 이 묶음의 화면·시험 서버 포트(E2E_WEB_PORT · E2E_API_PORT · E2E_SIGN_PORT · E2E_JWKS_PORT)를 듣고 있는 것과
 #   이 묶음의 화면 포트에 붙어 있는 브라우저를 끈다(점검 도구가 시간 한도 등으로 끊겨 화면 서버·브라우저가 남는 것을 정리 — 1번째 묶음 958e511 에서 남음).
 #   다른 묶음의 포트·DB 는 건드리지 않는다. Windows(Git Bash) 전용 — 그 밖에서는 아무것도 하지 않는다.
+#   브라우저는 상대 주소가 이 PC(127.0.0.1 · [::1])일 때만 고른다 — 바깥 서버의 같은 번호 포트에 붙은 다른 프로그램은 끄지 않는다.
 slot_kill_left() {
   case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) ;; *) return 0 ;; esac
   local pids p
-  pids="$(MSYS_NO_PATHCONV=1 netstat -ano 2>/dev/null | awk -v ports=" $E2E_WEB_PORT $E2E_API_PORT $E2E_SIGN_PORT $E2E_JWKS_PORT " -v web="$E2E_WEB_PORT" '
-    $1 == "TCP" { n = split($2, a, ":"); lp = a[n]; m = split($3, b, ":"); rp = b[m]
-      if ($4 == "LISTENING" && index(ports, " " lp " ")) print $5
-      else if ($4 == "ESTABLISHED" && rp == web) print $5 }' | tr -d '\r' | sort -u | grep -v '^0$')" || true
+  pids="$(MSYS_NO_PATHCONV=1 netstat -ano 2>/dev/null | slot_left_pids)" || true
   for p in $pids; do MSYS_NO_PATHCONV=1 taskkill /F /T /PID "$p" >/dev/null 2>&1 || true; done
+}
+# slot_left_pids < netstat -ano 출력 → 끌 PID(한 줄에 하나). 자기 시험(audit_tool_self.spec.ts)이 netstat 견본으로 부른다
+slot_left_pids() {
+  awk -v ports=" $E2E_WEB_PORT $E2E_API_PORT $E2E_SIGN_PORT $E2E_JWKS_PORT " -v web="$E2E_WEB_PORT" '
+    $1 == "TCP" { n = split($2, a, ":"); lp = a[n]; m = split($3, b, ":"); rp = b[m]; rh = substr($3, 1, length($3) - length(rp) - 1)
+      if ($4 == "LISTENING" && index(ports, " " lp " ")) print $5
+      else if ($4 == "ESTABLISHED" && rp == web && (rh == "127.0.0.1" || rh == "[::1]")) print $5 }' | tr -d '\r' | sort -u | grep -v '^0$'
 }
