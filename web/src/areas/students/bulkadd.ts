@@ -81,7 +81,8 @@ export function bulkForm(app: App, done: (saved: number, sci: boolean, finished:
   return html`<div class="card" aria-label="여러 명 등록" style="max-width:980px"><div class="cb">
     ${opt.one ? nothing : html`<p class="note" style="margin:0 0 10px">한 명이든 여러 명이든 아래 표에 입력하고 한 번에 등록합니다. 이름만 꼭 넣으면 됩니다. 빈 줄은 건너뜁니다.</p>`}
     <div style="display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-bottom:10px">
-      ${oneCenter ? nothing : html`<label style="display:flex;gap:6px;align-items:center"><b style="white-space:nowrap">기본 센터</b>
+      ${oneCenter ? html`<label style="display:flex;gap:6px;align-items:center"><b style="white-space:nowrap">센터</b>
+        <input aria-label="센터" style="max-width:200px;margin:0" .value=${live(cn(M.center ? Number(M.center) : null))} disabled></label>` : html`<label style="display:flex;gap:6px;align-items:center"><b style="white-space:nowrap">기본 센터</b>
         <select class="sel" aria-label="기본 센터" style="max-width:200px;margin:0" .value=${live(M.center)} @change=${(e: Event) => { M.center = (e.target as HTMLSelectElement).value; }}>
           ${cens.length === centersOf(app).length ? html`<option value="">(센터 없음)</option>` : nothing}
           ${cens.map((c) => html`<option value=${String(c.id)}>${c.name}</option>`)}</select></label>

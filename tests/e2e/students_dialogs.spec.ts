@@ -19,7 +19,12 @@ const I: J = {};
 const Y = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
 const AY = Y + 2; // 입시 학년도(가상)
 const OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/students_dialogs`;
-const shot = async (page: Page, name: string) => { mkdirSync(OUT, { recursive: true }); await page.mouse.move(1, 1); await page.screenshot({ path: `${OUT}/${name}.png` }); };
+// 창이 열리는 움직임이 끝난 뒤 찍음(반쯤 비친 사진이 되지 않게)
+const shot = async (page: Page, name: string) => {
+  mkdirSync(OUT, { recursive: true }); await page.mouse.move(1, 1);
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
+  await page.screenshot({ path: `${OUT}/${name}.png` });
+};
 const WIDTHS = [[1440, 900], [390, 844]] as const;
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 

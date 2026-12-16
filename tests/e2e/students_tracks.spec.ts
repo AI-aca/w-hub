@@ -243,7 +243,7 @@ test("해가 바뀐 직후: 올해 학생이 0명이면 자료가 있는 가장 
   await expect(page.getByRole("status").filter({ hasText: "자료가 아직 없어" })).toHaveCount(0);
 });
 
-test("작업공간 B: 구분 고르기·센터 고르기 없음(센터 하나), 등록 화면도 센터 고정", async ({ page }) => {
+test("작업공간 B: 구분 고르기·센터 고르기 없음(센터 하나), 등록 창도 센터 고정", async ({ page }) => {
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "owner@test.kr");
@@ -252,11 +252,15 @@ test("작업공간 B: 구분 고르기·센터 고르기 없음(센터 하나), 
   await expect(pick(page)).toHaveCount(0);
   await expect(page.getByRole("combobox", { name: "센터" })).toHaveCount(0);
   await shot(page, "47_작업공간 B_학생_고르기없음");
-  await page.getByRole("link", { name: "+ 학생 등록" }).click();
-  await expect(page.locator('select[name="center_id"]')).toHaveCount(0);
-  await expect(page.getByLabel("센터")).toHaveValue("세종");
-  await page.locator('input[name="name"]').fill("B학생");
-  await page.getByRole("button", { name: "저장" }).click();
+  // [+ 학생 등록] = 목록 위 창(항목 117 뼈대 9절). 센터는 고르기 없이 보여 주기만
+  await page.locator(".head").getByRole("button", { name: "+ 학생 등록" }).click();
+  const reg = page.getByRole("dialog", { name: "학생 등록" });
+  await expect(reg.getByRole("combobox", { name: /센터/ })).toHaveCount(0);
+  await expect(reg.getByLabel("센터", { exact: true })).toHaveValue("세종");
+  await reg.getByLabel("1번째 줄 이름", { exact: true }).fill("B학생");
+  await reg.getByRole("button", { name: "등록", exact: true }).click();
+  await expect(reg).toHaveCount(0);
+  await page.locator(".main table tbody tr", { hasText: "B학생" }).click();
   await expect(page.getByRole("heading", { name: "B학생" })).toBeVisible();
   await expect(page.locator(".head .chip", { hasText: "세종" }), "작업공간 B 는 센터 1곳이라 머리에 센터 칩 없음(7단계 마감 E3)").toHaveCount(0);
   await expect(page.getByTestId("stu-facts"), "사실 한 줄에도 센터 없음 — 학교·학년도 없는 B 학생은 한 줄이 비어 그리지 않음").toHaveCount(0); // 경로는 목록으로 가는 "학생"
@@ -265,7 +269,7 @@ test("작업공간 B: 구분 고르기·센터 고르기 없음(센터 하나), 
   await expect(page.getByLabel("학생 연도")).toContainText("연도 없음");
 });
 
-test("미리 훑기 ③④: 학생 한 명·등록 화면에는 목록용 조건 줄이 없고(등록 왼쪽은 ← 목록으로만), 목록으로 돌아가면 고른 조건 그대로", async ({ page }) => {
+test("미리 훑기 ③④: 학생 한 명 화면에는 목록용 조건 줄이 없고, 목록으로 돌아가면 고른 조건 그대로 · 등록은 목록 위 창이라 조건 줄·목록이 그대로", async ({ page }) => {
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "owner@test.kr");
@@ -277,11 +281,12 @@ test("미리 훑기 ③④: 학생 한 명·등록 화면에는 목록용 조건
   await expect(page.getByRole("navigation", { name: "학생 명단" })).toBeVisible();
   await page.locator(".side").getByRole("link", { name: "← 학생 목록" }).click();
   await expect(pick(page)).toHaveValue("special");
-  await page.getByRole("link", { name: "+ 학생 등록" }).click();
-  await expect(page.getByRole("heading", { name: "학생 등록" })).toBeVisible();
-  await expect(page.locator(".head .cond")).toHaveCount(0);
+  // 등록은 화면이 아니라 목록 위 창(항목 117 뼈대 9절): 닫으면 고른 조건 그대로 목록
+  await page.locator(".head").getByRole("button", { name: "+ 학생 등록" }).click();
+  const reg = page.getByRole("dialog", { name: "학생 등록" });
+  await expect(reg).toBeVisible();
   await expect(page.getByRole("navigation", { name: "학생 명단" })).toHaveCount(0);
-  await expect(page.getByLabel("명단에서 찾기")).toHaveCount(0);
-  await page.locator(".head .crumb").getByRole("link", { name: "학생" }).click(); // 경로도 목록으로(조건 그대로)
+  await reg.getByRole("button", { name: "닫기" }).first().click();
+  await expect(reg).toHaveCount(0);
   await expect(pick(page)).toHaveValue("special");
 });

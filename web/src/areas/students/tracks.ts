@@ -145,7 +145,7 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
         f.busy = false;
         if (ok) close(); else redraw();
       };
-      return html`<form class="db form" style="display:grid;gap:var(--sp-3)" @submit=${go}>
+      return html`<form class="db" style="display:grid;grid-template-columns:minmax(0,1fr);gap:var(--sp-3)" @submit=${go}>
           <label class="fld"><span>입시 학년도</span><input name="school_year" type="number" min="2000" max="2100" placeholder="예: 2028" aria-label="영재학교·과학고 입시 학년도"
             .value=${live(f.year)} ?readonly=${f.busy} @input=${(e: Event) => { f.year = (e.target as HTMLInputElement).value; }}></label>
           <label class="fld"><span>입시 구분</span><select class="sel" name="adm_work" aria-label="입시 구분" ?disabled=${f.busy} @change=${(e: Event) => { f.work = (e.target as HTMLSelectElement).value; }}>
