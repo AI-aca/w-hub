@@ -219,7 +219,7 @@ export function setupMain(app: App): TemplateResult {
   const hd = head({
     title: "일일보고 설정", save: saveState(ST.sv, { retry: setupRetry, detail: ST.svMsg }),
     primary: html`<button class="btn pri" ?disabled=${!s} @click=${() => baseDialog(app)}>${s && !s.baselines.length ? "시작 기준값 넣기" : "+ 학생수 보정"}</button>`,
-    actions: html`<button class="btn" @click=${() => openLog({ setup: true })}>바뀐 내역</button><button class="btn" @click=${setupHelp}>사용법 안내</button>`,
+    actions: html`<button class="btn" @click=${setupHelp}>사용법 안내</button><button class="btn" @click=${() => openLog({ setup: true })}>바뀐 내역</button>`,
   });
   if (ST.err && !s) return html`${hd}<div class="content"><div class="card"><div class="empty" role="alert">${ST.err}
     <div style="margin-top:10px"><button class="btn" @click=${() => { ST.err = ""; void loadSetup(app); }}>다시 불러오기</button></div></div></div></div>`;

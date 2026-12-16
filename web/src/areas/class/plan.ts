@@ -118,6 +118,7 @@ export function planMain(app: App, cat: Cat): TemplateResult {
     });
   return html`${head({ cond, title: "진도", tabs: innerTabs(app, "plan"), tab: cat === "수학" ? "math" : "science", chips: html`<span class="chip">${weeks.length}주</span>`,
     save: saveView(app, "plan"),
-    actions: html`${classLogButton(app, "plan", () => loadTerm(app, S.termId))}${ed ? html`<button class="btn pri" @click=${() => editWeek(app, cat, null)}>+ 주차 추가</button>` : nothing}` })}
+    primary: ed ? html`<button class="btn pri" @click=${() => editWeek(app, cat, null)}>+ 주차 추가</button>` : undefined,
+    actions: classLogButton(app, "plan", () => loadTerm(app, S.termId)) })}
   <div class="content">${grid}<div class="note" style="margin-top:8px">${ed ? "칸에 쓰고 다른 곳을 누르면 그 칸만 저장됩니다. Enter·화살표로 칸을 옮기고, 줄을 바꾸려면 Shift+Enter 를 누르세요. 주차 이름을 누르면 바꾸거나 삭제할 수 있습니다." : "보기 전용입니다. 진도는 수업 입력 권한이 있는 선생님이 넣습니다."}</div></div>`;
 }

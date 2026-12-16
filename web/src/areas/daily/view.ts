@@ -132,7 +132,7 @@ function dayMain(app: App, c: TemplateResult): TemplateResult {
       ${ed ? html`<button class="btn" @click=${() => pasteDialog(app)}>엑셀에서 붙여넣기</button>` : nothing}
       <button class="btn" ?disabled=${!d} @click=${() => void saveCountImage()}>이미지로 저장</button>
       <button class="btn" ?disabled=${!d} title="학생수 표를 종이 모양으로 보고 인쇄(인쇄 창에서 PDF로 저장도 됨)" @click=${() => openDailyPaper(app, { title: "일별 보고", info: `${D.day} · 학생수`, id: "daily-count", base: `일별 보고_${D.day}` })}>보기·인쇄</button>
-      <button class="btn" @click=${() => openLog({ day: D.day })}>바뀐 내역</button><button class="btn" @click=${helpDialog}>사용법 안내</button>`,
+      <button class="btn" @click=${helpDialog}>사용법 안내</button><button class="btn" @click=${() => openLog({ day: D.day })}>바뀐 내역</button>`,
   });
   if (D.err && !d) return html`${hd}<div class="content"><div class="card"><div class="empty" role="alert">${D.err}
     <div style="margin-top:10px"><button class="btn" @click=${() => void loadDay(app)}>다시 불러오기</button></div></div></div></div>`;

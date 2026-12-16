@@ -200,7 +200,7 @@ export function markMore(box: HTMLElement): void {
 }
 /** 화면 어디든 가로로 넘치는 줄(탭 줄·단추 묶음 .seg·좁은 위 띠의 입시 보조 메뉴·표 상자)에 '더 있음' 표시(항목 117 2절 표 25~28).
  *  본문·창(dialog)이 바뀌면 다음 그림 때 한 번 모아서 단다(속성 바뀜은 보지 않아 data-more 를 다는 것으로 다시 불리지 않음). main.ts 가 처음 한 번 켠다 */
-const MORE_SEL = ".tabs, .seg, .top .msub, .tbox, .gridwrap";
+const MORE_SEL = ".tabs, .seg, .top .msub, .tbox, .gridwrap, .hacts, .hchips";
 export function watchMore(root: HTMLElement = document.body): void {
   let queued = false;
   const run = () => { queued = false; for (const el of root.querySelectorAll<HTMLElement>(MORE_SEL)) markMore(el); };
@@ -309,7 +309,7 @@ export function condBar(app: App, o: { summary: string; body?: TemplateResult; l
 export const cf = (ctl: TemplateResult, label = ""): TemplateResult => html`<div class="cf">${label ? html`<span class="cf-l">${label}</span>` : nothing}${ctl}</div>`;
 
 /** 화면 머리 하나(docs/화면_기준.md 3-3): 1줄 경로(위 메뉴 › 화면 이름) · 2줄 제목(h1 하나) + 건수·상태 칩 + 오른쪽 끝에 저장 표시(save) · 주 단추 하나(primary, .btn.pri) ·
- *  보조 단추(actions, 사용법 포함) · 3줄 조건 줄(cond, 있을 때만) · 4줄 한 화면 안의 갈래 탭(있을 때만). 아직 만들지 않은 탭(off)은 그리지 않는다(1-6). */
+ *  보조 단추(actions, 사용법 포함 — 767 아래는 줄바꿈 없이 한 줄(.hacts)로 두고 넘치면 옆으로 민다. 감추지 않음. 칩(.hchips)도 같게) · 3줄 조건 줄(cond, 있을 때만) · 4줄 한 화면 안의 갈래 탭(있을 때만). 아직 만들지 않은 탭(off)은 그리지 않는다(1-6). */
 export interface Tab {
   key: string; label: string; href?: string; off?: boolean;
   /** 같은 group 이 이어진 탭은 위 띠의 묶음처럼 한 상자(옅은 바탕·가는 테두리·맨 앞 작은 이름표) — 학생 한 명의 입시 넷(뼈대 확정 3절) */
@@ -339,7 +339,7 @@ export function head(o: { crumb?: string | TemplateResult; title: string | Templ
   const tabs = (o.tabs ?? []).filter((t) => !t.off);
   return html`<div class="head ${tabs.length ? "" : "notabs"}">
     ${fromNav("crumb", o.crumb)}
-    <div class="hrow"><h1 class="title">${fromNav("title", o.title)}</h1>${o.chips ?? nothing}<div class="sp"></div>${o.save && o.save !== nothing ? html`<span class="hsave">${o.save}</span>` : nothing}${o.primary ?? nothing}${o.actions ?? nothing}</div>
+    <div class="hrow"><h1 class="title">${fromNav("title", o.title)}</h1>${o.chips ? html`<div class="hchips">${o.chips}</div>` : nothing}<div class="sp"></div>${o.save && o.save !== nothing ? html`<span class="hsave">${o.save}</span>` : nothing}${o.primary ?? nothing}${o.actions ? html`<div class="hacts" role="group" aria-label="화면 단추">${o.actions}</div>` : nothing}</div>
     ${o.cond ?? nothing}
     ${tabs.length ? html`<div class="tabs" role="tablist" ${keepOn(o.tab)}>${tabRow(tabs, o.tab)}</div>` : nothing}
   </div>`;

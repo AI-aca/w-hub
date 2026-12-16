@@ -88,7 +88,7 @@ export function monthMain(app: App, cond: TemplateResult): TemplateResult {
       <button class="btn" ?disabled=${!m} title="보고를 종이 모양으로 보고 인쇄(인쇄 창에서 PDF로 저장도 됨)" @click=${() => m && openDailyPaper(app, { title: "월별 보고", info: monthTitle(m.month), id: "daily-month", base: `월별 보고_${D.day.slice(0, 7)}` })}>보기·인쇄</button>
       ${m?.can.admin ? (m.closed ? html`<button class="btn" @click=${() => void openMonth(app, reload)}>마감 풀기</button>`
         : html`<button class="btn" @click=${() => void closeMonth(app, reload)}>이 달 마감</button>`) : nothing}
-      <button class="btn" @click=${() => openLog({ month: D.day.slice(0, 7) })}>바뀐 내역</button><button class="btn" @click=${monthHelp}>사용법 안내</button>`,
+      <button class="btn" @click=${monthHelp}>사용법 안내</button><button class="btn" @click=${() => openLog({ month: D.day.slice(0, 7) })}>바뀐 내역</button>`,
   });
   // 못 받았으면 그 자리에 까닭과 [다시 시도] — 앞 자료가 있으면 앞 자료 위에(화면_기준 4-10)
   if (R.err && !m) return html`${hd}<div class="content">${failHere(R.err, reload)}</div>`;
