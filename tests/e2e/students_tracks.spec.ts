@@ -83,8 +83,10 @@ test("연도·구분: 처음에는 올해, 지난 해·연도 없음·전체는 
   await expect(card).toContainText(`${Y}년·${Y + 1}년 학생`);
   await expect(card).toContainText(`${Y + 1}년(입시 관리) · ${Y}년(입시 관리·실전특강)`);
   await expect(card).toContainText(new RegExp(`반 등록: 2028 영재학교반\\s*수강 중\\s*${Y}년 학생`));
-  await expect(page.locator(".head")).toContainText("입시 관리");
-  await expect(page.locator(".head")).toContainText("실전특강");
+  // 구분은 칩이 아니라 학생 정보 탭의 구분 카드 머리에(뼈대 확정 3절 — 화면 머리의 칩은 상태에만)
+  await expect(card.locator(".ch")).toContainText("입시 관리");
+  await expect(card.locator(".ch")).toContainText("실전특강");
+  await expect(page.locator(".head .chip")).toHaveCount(0);
   await cleanShot(page, "42_학생상세_구분_겹침");
   // 한 명 화면에는 목록용 조건 줄이 없다(미리 훑기 ③): 목록으로 돌아가 구분을 고른 뒤 다시 연다
   await page.locator(".side").getByRole("link", { name: "← 목록으로" }).click();
@@ -131,12 +133,12 @@ test("연도·구분: 처음에는 올해, 지난 해·연도 없음·전체는 
   await row(page, "실전001").click();
   await card.getByRole("button", { name: "끝냄" }).click();
   await expect(card).toContainText("끝냄");
-  await expect(page.locator(".head")).toContainText(new RegExp(`${Y}년\\s*입시 관리\\s*실전특강`));
+  await expect(card.locator(".ch")).toContainText(new RegExp(`${Y}년\\s*입시 관리\\s*실전특강`));
   await expect(side(page).getByRole("link", { name: /실전001/ }).getByLabel("입시 관리")).toBeVisible();
   // 한 명 화면에는 연도 고르기가 없고(미리 훑기 ③) 목록에서 고른 연도가 주소(?y=)로 와 머리를 정한다 — 다른 해 주소면 머리도 그 해 기준
   const one = page.url();
   await page.goto(one.replace(/([?&]y=)[^&]*/, `$1${Y - 2}`));
-  await expect(page.locator(".head")).toContainText(new RegExp(`${Y - 2}년\\s*구분 없음`));
+  await expect(card.locator(".ch")).toContainText(new RegExp(`${Y - 2}년\\s*구분 없음`));
   await page.goto(one);
   await page.locator("details.stu-hist > summary").click(); // 바뀐 내역은 '학생 정보' 탭 맨 아래 펼침
   await expect(page.getByTestId("stu-history")).toContainText(`영재학교·과학고: 입시 ${Y + 2}학년도 관리 중 → 입시 ${Y + 2}학년도 끝냄`);
@@ -254,7 +256,8 @@ test("작업공간 B: 구분 고르기·센터 고르기 없음(센터 하나), 
   await page.locator('input[name="name"]').fill("B학생");
   await page.getByRole("button", { name: "저장" }).click();
   await expect(page.getByRole("heading", { name: "B학생" })).toBeVisible();
-  await expect(page.locator(".head .chip", { hasText: "세종" }), "작업공간 B 는 센터 1곳이라 머리에 센터 칩 없음(7단계 마감 E3)").toHaveCount(0); // 경로는 목록으로 가는 "학생"
+  await expect(page.locator(".head .chip", { hasText: "세종" }), "작업공간 B 는 센터 1곳이라 머리에 센터 칩 없음(7단계 마감 E3)").toHaveCount(0);
+  await expect(page.getByTestId("stu-facts"), "사실 한 줄에도 센터 없음 — 학교·학년도 없는 B 학생은 한 줄이 비어 그리지 않음").toHaveCount(0); // 경로는 목록으로 가는 "학생"
   await expect(page.getByLabel("학생 구분")).toHaveCount(0);
   // 구분이 없는 작업공간도 학생 상세에 연도 한 줄(검수 L-5)
   await expect(page.getByLabel("학생 연도")).toContainText("연도 없음");

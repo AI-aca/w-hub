@@ -103,8 +103,9 @@ test("[학생] 메뉴: '입시 관리'·'생기부 분석만' 구분 · 내신�
   await expect(t.locator("tr", { hasText: "가상생기부만" }).getByLabel("생기부 분석만")).toBeVisible();
   await shot(page, "01_학생_구분_내신");
   await page.goto(`/#/weiz/students/${S.RN}`);
-  await expect(page.locator(".head")).toContainText("생기부 분석만");
-  await expect(page.locator(".head")).toContainText("내신");
+  // 구분은 학생 정보 탭의 구분 카드 머리에(화면 머리의 칩은 상태에만 — 뼈대 확정 3절)
+  await expect(page.getByLabel("학생 구분").locator(".ch")).toContainText("생기부 분석만");
+  await expect(page.getByLabel("학생 구분").locator(".ch")).toContainText("내신");
   await page.goto(`/#/weiz/students/${S.RN}/apply`); // 생기부 분석만: 지원·합격 탭은 '대상 아님'
   await expect(page.locator(".head .tabs a[data-tab=apply]")).toHaveClass(/\bdim\b/);
   await expect(page.locator(".head .tabs a[data-tab=apply]")).toContainText("대상 아님");

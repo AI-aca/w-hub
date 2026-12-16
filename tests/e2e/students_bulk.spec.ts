@@ -18,6 +18,8 @@ const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../loca
 // deno-lint-ignore no-explicit-any
 type J = Record<string, any>;
 const Y = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+/** 학년 해(3월부터 — web/src/shared/core/grade.ts gradeYear 와 같은 셈). 1~2월에는 Y − 1 */
+const GY = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", month: "numeric" }).format(new Date())) >= 3 ? Y : Y - 1;
 
 async function token(rq: APIRequestContext, email: string, name = email): Promise<string> {
   const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(name)}`)).text();
@@ -82,7 +84,7 @@ test("여러 명(관리): 3줄 → + 5줄 → 한 번에 등록 · 이름 비어
   await expect(form(page).getByRole("row")).toContainText("이름 비어 있음");
   await shot(page, "02_여러명_남은줄");
   const [ga] = await people(request, "벌크가"), [na] = await people(request, "벌크나");
-  expect([ga.entry_year, ga.school_name, centerName(ga.center_id), centerName(na.center_id)]).toEqual([Y - 1, "가상중", "송도", "청라"]);
+  expect([ga.entry_year, ga.school_name, centerName(ga.center_id), centerName(na.center_id)]).toEqual([GY - 1, "가상중", "송도", "청라"]);
   // 입시 Y+2학년도 등록 → 연도 Y·Y+1 에 영재학교·과학고(설계 60번)
   expect([ga.years[String(Y)], na.years[String(Y + 1)]]).toEqual([["manage"], ["manage"]]);
   // 남은 줄에 이름을 넣고 다시 → 다 비면 명단으로
