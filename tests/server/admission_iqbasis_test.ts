@@ -173,7 +173,7 @@ Deno.test({ name: "④ 둘 다 지원: 영재학교용을 만들어도 과학고
   eq([nb.status, nb.json.code], [409, "basis_needed"]);
   ok200(await P("stuIqSave", L["둘다"], { kind: "record", basis: "gifted", items: [{ title: title(NEW[0]), answer: "가상 영재 답" }] }));
   const wrong = await P("stuIqSave", L["둘다"], { kind: "record", basis: "", items: [{ title: title(NEW[0]), answer: "가상" }] });
-  eq([wrong.status, wrong.json.code], [409, "conflict"], "과학고용 묶음에 없는 제목은 거부");
+  eq([wrong.status, wrong.json.code], [409, "questions_changed"], "과학고용 묶음에 없는 제목은 거부(질문이 바뀜과 같은 까닭)");
   const sg = ok200(await P("stuIqGet", L["둘다"]));
   eq(sg.answers.map((a: J) => [a.basis, a.answer]).sort(), [["", "가상 옛 답 둘다"], ["gifted", "가상 영재 답"]]);
   ok(sg.answers_updated_at.record_gifted && sg.answers_updated_at.record && sg.answers_updated_at.record_gifted !== sg.answers_updated_at.record, "저장 시각도 묶음마다 " + JSON.stringify(sg.answers_updated_at));

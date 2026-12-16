@@ -20,8 +20,10 @@ let again = (): void => {};
 export function markStale(): void { Q.stale = true; }
 export function resetResults(): void { Object.assign(Q, { key: "", rows: null, err: "", stale: true, person: "" }); }
 
-/** 원자료(한 센터·과목, all 이면 전 학년도). 받는 중이면 null */
+/** 원자료(한 센터·과목, all 이면 전 학년도). 받는 중이면 null. 센터·과목을 못 골랐으면(과목 없는 센터 등) 서버에 묻지 않고 빈 자료 —
+ *  조건 줄(shell/naesin.ts 학교 목록)이 본문보다 먼저 부르므로 여기서 막는다(누름 점검 항목 117: 빈 자료에서 naesinQuery 400 '과목을 고르세요') */
 export function qRows(app: App, all: boolean): QRow[] | null {
+  if (!N.center || !N.subject) return [];
   const key = `${N.center}|${N.subject}|${all ? "*" : N.year}`;
   again = () => { Q.stale = true; app.redraw(); };
   if (Q.key !== key || Q.stale) {
