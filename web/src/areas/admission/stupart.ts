@@ -4,12 +4,19 @@
 // 두 보기는 본문 맨 위의 작은 고르기(생기부 진단 · 점수 근거)로 오간다. 학생 권한이 없는 입시 계정은 예전 입시 학생 화면(student.ts studentMain)을 그대로 쓴다.
 import { html } from "lit-html";
 import { go } from "../../shared/core/route";
-import { stuSlot, type StuPart } from "../../shell/stuslot";
+import { stuSlot, type StuItem, type StuPart } from "../../shell/stuslot";
 import type { App } from "../../shell/app";
 import { basisBody } from "./basis";
 import { recordPart } from "./student";
 import { workCtl, workSave } from "./work";
 import { L, loadList } from "./state";
+
+export { studentMain } from "./student"; // 학생 권한이 없는 입시 계정의 예전 입시 학생 화면(view.ts 가 부름)
+
+/** 입시 목록 화면이 그릴 때 건다: 이 목록에서 학생을 열면 그 학생 화면의 왼쪽 명단 = 지금 이 목록(뼈대 확정 3절 — 처음 연 목록 그대로, 같은 학생은 한 줄) */
+export function offerList(rows: () => StuItem[]): void {
+  stuSlot.list = () => rows().filter((r, i, a) => a.findIndex((x) => x.id === r.id) === i);
+}
 
 /** 생기부 진단 ↔ 점수 근거(작업공간 A 만) */
 function views(app: App, sid: string, on: "record" | "basis") {
