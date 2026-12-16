@@ -41,3 +41,6 @@
 .myperm .mp-r{font-weight:700;color:var(--ink2);white-space:nowrap}
 .myperm .mp-r small{font-size:var(--fs-xs);font-weight:600;color:var(--mute);margin-left:var(--sp-1)}
 .myperm .mp-c{flex:1 1 100%;color:var(--mute)}
+
+/* 현황(보기만): 할 일 아래 둘째 머리 — 위 묶음과 줄로 가름(H3) */
+.home-todo .ht-view{border-top:1px solid var(--line2)}

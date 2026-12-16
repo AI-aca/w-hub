@@ -53,7 +53,7 @@ for (const [ws, want, all] of [["weiz", 2, 4], ["yonsei", 3, 4]] as [string, num
     await page.goto("/");
     await loginAs(page, "owner@test.kr", "원장");
     await page.goto(`/#/${ws}/home`);
-    await expect(todo(page)).toContainText(`${want}건`);
+    await expect(todo(page)).toContainText(`${want}명`); // 학생 수 = 위 카드와 같은 세는 말
     if (ws === "yonsei") {
       await expect(card(page).locator(".v")).toContainText(String(want));
       await expect(card(page)).toHaveAttribute("href", `#/${ws}/record?g=none&y=all`);

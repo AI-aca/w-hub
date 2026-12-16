@@ -13,6 +13,7 @@ import { admHref, href } from "../../shared/core/route";
 import { isAdmMenu } from "../../shared/core/admroute";
 import { ask, dtcell, errMsg, toast } from "../../shared/ui/ui";
 import { guardLeave } from "../../shared/ui/dialog";
+import { orgGo } from "../../shell/denied";
 import { failHere } from "../../shared/ui/net";
 import { downloadXlsx, type Sheet } from "../../shared/core/xlsx";
 import { type App, can } from "../../shell/app";
@@ -238,7 +239,7 @@ function elsewhereCard(app: App): TemplateResult {
   return html`<div class="card" aria-label="다른 곳에 있는 설정"><div class="cb">
     <h2 style="font-size:14px;margin:0 0 6px">다른 곳에 있는 설정</h2>
     <ul class="note" style="margin:0;padding-left:18px;line-height:1.9">
-      <li><b>센터 목록</b>: 관리 › <a href=${href(app.ws, "admin")}>센터·학교·강사</a>에서 고칩니다(학생 등록의 센터 고르기 목록).</li>
+      <li><b>센터 목록</b>: ${orgGo(app, "고칩니다", "센터 목록 고치기를")}(학생 등록의 센터 고르기 목록).</li>
       <li><b>학생 보관·끝낸 학생</b>: 생기부 목록에서만 숨긴 학생은 아래 '숨긴 학생' 표에서 다시 보이게 합니다. W-HUB 전체에서 빼는 보관은 <a href=${href(app.ws, "students")}>학생</a> › 학생 한 명의 [보관]·[보관 해제](완전 삭제 대신 보관), 입시 관리를 끝낸 학생은 입시 목록 조건 줄의 '끝낸(지난 학년도) 학생도 보기'로 봅니다.</li>
       <li><b>비밀번호 변경</b>: 없습니다. 구글 계정으로 로그인합니다.</li>
       <li><b>AI 키·모델</b>: 원장님이 서버 설정에 직접 넣습니다(화면에서 받지도 보이지도 않습니다).</li>
