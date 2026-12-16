@@ -1,0 +1,39 @@
+// 화면 시험용 가짜 AI(Gemini) — 시험 서버(serve.ts)의 서버 함수가 부르는 AI 주소를 이 PC 안에서 받는다. 실제 구글에는 아무것도 보내지 않는다.
+// 어떤 응답을 낼지는 지시문 안의 표지로 고른다(화면 시험이 시험 DB 의 ai.prompts 에 넣는다 — 서버 시험 admission_api_test.ts 와 같은 표지):
+//   PDF(inline_data) → 가상 생기부 글자 · <<A1>> <<A2>> <<A3>> <<GATE>> → 가상 근거(makeExtract 씨앗 63)를 넷으로 나눈 것 · ADVICE → 가상 조언.
+//   표지가 없으면 400 '가짜 AI: 이 시험이 정하지 않은 지시문'(밖으로 나가지 않음 — 예전에는 가짜 키로 실제 구글에 가서 400 을 받았다).
+// 부른 기록은 시험 서버의 가짜 구글 포트 /ai-calls(GET 보기 · DELETE 비우기)로 본다(serve.ts).
+import { makeExtract, rng } from "../server/wadmission/gen.ts";
+
+type J = Record<string, unknown>;
+export interface AiCall { kind: string; text: string }
+const AI_HOST = "https://generativelanguage.googleapis.com/";
+const FULL = makeExtract(rng(63), true);
+const keys = Object.keys(FULL), part = (i: number) => Object.fromEntries(keys.filter((_, k) => k % 4 === i).map((k) => [k, FULL[k]]));
+const ADVICE = { summary: "가상 종합 의견", itemAdvice: [], plan: [{ id: 1, what: "가상 할 일", how: "가상 방법" }], finalChecks: ["가상 점검"], penaltyWarnings: ["가상 주의"] };
+
+/** 이 표지들을 지시문으로 넣으면 진단 한 번(글자 바꾸기 → 근거 뽑기 넷 → 조언)이 가짜 AI 로 끝까지 돈다 */
+export const FAKE_PROMPTS: Record<string, string> = {
+  pdf: "PDF 지시문", common: "공통 지시문", area1: "<<A1>>", area2: "<<A2>>", area3: "<<A3>>", gate: "<<GATE>>", advice: "ADVICE {{PLAN}} 값={{PAYLOAD}}",
+};
+
+/** 전역 fetch 를 감싼다(서버 함수를 가져오기 전에 부른다). 기록 목록을 돌려준다 */
+export function installFakeAi(): AiCall[] {
+  const calls: AiCall[] = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
+    const url = u instanceof Request ? u.url : String(u);
+    if (!url.startsWith(AI_HOST)) return real(u, init);
+    let parts: J[] = [];
+    try { parts = (JSON.parse(String(init?.body)).contents?.[0]?.parts ?? []) as J[]; } catch { /* 아래에서 모르는 지시문 */ }
+    const text = parts.map((p) => String(p.text ?? "")).join("");
+    const kind = parts[0]?.inline_data ? "pdf" : (text.match(/<<(A1|A2|A3|GATE)>>/)?.[1] ?? (text.startsWith("ADVICE") ? "advice" : "?"));
+    calls.push({ kind, text: text.slice(0, 200) });
+    if (kind === "?") return new Response(JSON.stringify({ error: { message: "가짜 AI: 이 시험이 정하지 않은 지시문" } }), { status: 400 });
+    const out = kind === "pdf" ? "가상 생기부 글자: 1학년 1학기 수학 A"
+      : kind === "advice" ? JSON.stringify(ADVICE)
+      : JSON.stringify(part({ A1: 0, A2: 1, A3: 2, GATE: 3 }[kind as "A1"]));
+    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: out }] } }] }), { headers: { "content-type": "application/json" } });
+  }) as typeof fetch;
+  return calls;
+}
