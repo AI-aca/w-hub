@@ -21,7 +21,7 @@ import "./sheet"; // 학생 요약 옆 창을 shell/studentreg.ts 자리에 걸�
 import "./regdlg"; // [학생 등록] 창을 shell/studentreg.ts 자리에 걸어 둔다(학생 목록·입시 왼쪽 위 칸·옛 등록 주소가 부름, 항목 117)
 import { studentReg } from "../../shell/studentreg";
 import { detailMain } from "./detail";
-import { byCenter, inYearRows, label, leaveDetail, loadDetail, loadList, qOf, refreshSummary, type Row, S, toList, toOne, toTab } from "./state";
+import { byCenter, centerName, inYearRows, label, leaveDetail, loadDetail, loadList, qOf, refreshSummary, type Row, S, toList, toOne, toTab } from "./state";
 import { countPicks, countYears, inPick, TRACKS, lastYear, type Pick, pickLabel, pickSelect, savePick, tracksIn, trackChips, yearLabel, type YearPick, yearSelect } from "./tracks";
 
 function applyQ(app: App, q: Record<string, string>): void {
@@ -58,7 +58,7 @@ export function studentsView(app: App): View {
 
   const cens = myCenters(app, "students");
   const oneCenter = centersOf(app).length <= 1;
-  const cn = (id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "—";
+  const cn = (id: number | null) => centerName(app, id);
   const list = filtered();
   const searching = !!S.q.trim();
   const pick = S.pick || "all";

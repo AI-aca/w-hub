@@ -120,17 +120,19 @@ const hiddenTab = (what: string, back: () => TemplateResult) => html`<div class=
 const KIND: Record<string, string> = { students: "학생 정보", class: "실전특강" };
 /** [바뀐 내역] 옆 창(공용 history_drawer — 다른 다섯 메뉴와 같은 모양, 항목 117 뼈대 9절). 머리의 보조 단추로 연다.
  *  학생 정보와 실전특강 수강(반 이동 W2반 → W3반 등)을 한 목록에: 대상 = 구분(학생 정보 / 실전특강 · 그때 과정 이름), 거르기 단추로 가른다.
- *  한 번에 여러 칸을 고친 줄은 칸마다 한 줄. 값은 studentGet 이 준 것(학생 화면이 받아 둔 것 — 새로 부르지 않음). 옛 …/history 주소로 오면 연 채로 */
+ *  한 번에 여러 칸을 고친 줄은 칸마다 한 줄. 값은 열 때 studentGet 으로 한 번 새로 받는다(고치기 창 [저장] 직후에 열어도 방금 바뀐 줄이 보이게) —
+ *  거르기는 받아 둔 것을 다시 쓴다(실패했으면 [다시 시도]에서 다시 받음, #204 검수 9). 실전특강 거르기는 실전특강 메뉴가 보일 때만(검수 10). 옛 …/history 주소로 오면 연 채로 */
 function openHistory(app: App): void {
   const val = (v: unknown) => String(v ?? "") || "(없음)";
   const id = S.detail?.student.id ?? "";
-  // 열 때마다(거르기 포함) 새로 받는다 — 고치기 창 [저장] 직후에 열어도 방금 바뀐 줄이 보이게(화면의 학생 응답을 기다리지 않음)
-  const fresh = async () => (await api<Detail>("studentGet", { id })).history;
+  let got: Promise<Detail["history"]> | null = null;
+  const hist = () => (got ??= api<Detail>("studentGet", { id }).then((d) => d.history, (e: unknown) => { got = null; throw e; }));
+  const cls = visibleMenus(app).some((m) => m.key === "class");
   openHistoryDrawer({
     title: "바뀐 내역", subtitle: S.detail ? label(S.detail.student) : "",
-    filters: [{ key: "", label: "전체" }, { key: "students", label: KIND.students }, { key: "class", label: KIND.class }],
+    filters: [{ key: "", label: "전체" }, { key: "students", label: KIND.students }, ...(cls ? [{ key: "class", label: KIND.class }] : [])],
     empty: "아직 바뀐 내역이 없습니다.",
-    load: async ({ filter }) => (await fresh()).filter((h) => !filter || (h.area ?? "students") === filter).flatMap((h, i): HistoryRow[] => {
+    load: async ({ filter }) => (await hist()).filter((h) => !filter || (h.area ?? "students") === filter).flatMap((h, i): HistoryRow[] => {
       const area = h.area ?? "students";
       const course = area === "class" ? String(h.detail.course ?? "") : "";
       const one = { at: h.at, who: who(app, h.email, h.name), action: h.action, target: [KIND[area] ?? area, course].filter(Boolean).join(" · "), undoable: false };

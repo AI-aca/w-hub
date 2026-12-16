@@ -12,6 +12,7 @@ import { can } from "../../../shell/app";
 import { N, schoolsOf } from "./state";
 import { lines, personTable, statsBody, studentTable, table } from "./result_view";
 import "./result.css";
+import { stuSees } from "../../../shell/studentreg";
 
 const Q = { key: "", rows: null as QRow[] | null, err: "", stale: true, person: "" };
 /** 원자료를 다시 받기([다시 불러오기] 단추). 마지막으로 받은 화면(app)으로 다시 그린다 */
@@ -76,7 +77,7 @@ export function studentMain(app: App): TemplateResult {
   const people = peopleOf(all, N.year), inSchool = inSchoolOf(people, N.school, N.grade);
   const stuIdOf = new Map<string, string>();
   for (const r of all) if (r.student_id) stuIdOf.set(personKey(r), r.student_id);
-  const stuHref = (key: string) => { const id = stuIdOf.get(key); return id ? oneHref(app.ws, "naesin", id) : ""; };
+  const stuHref = (key: string) => { const id = stuIdOf.get(key); return id && stuSees(app, N.center) ? oneHref(app.ws, "naesin", id) : ""; };
   if (Q.person && !people.some((p) => p.key === Q.person)) Q.person = "";
   const me = people.find((p) => p.key === Q.person);
   const list = inSchool.length ? inSchool : people;

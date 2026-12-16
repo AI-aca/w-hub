@@ -325,6 +325,13 @@ test("학생 화면의 진단 결과표 단추(관리자용은 관리만) · 목
   // 볼 권한이 없는 종류(열람의 관리자용)는 주소로 와도 예전 화면과 같은 말로 막힘
   await page.goto(`/#/weiz/record/${S.A}?v=r.${S.A}.${S.id2}.admin`);
   await expect(page.getByRole("dialog", { name: "진단 결과표" })).toContainText("관리자용 진단 결과표는 관리 권한이 있어야 볼 수 있습니다.");
+  // 점수 근거 화면 주소에 점수 근거 겹침(?v=b.…)을 붙여 바로 들어와도 받기가 멈춤 — 본문과 겹침이 상태를 따로 둠(#204 검수 3: 예전엔 admSciBasis 를 끝없이 부름)
+  let n = 0;
+  page.on("request", (rq) => { try { if (rq.url() === API && rq.postDataJSON()?.action === "admSciBasis") n++; } catch { /* JSON 아닌 요청 */ } });
+  await page.goto(`/#/weiz/record/${S.A}/basis?v=b.${S.A}.${S.id2}`);
+  await expect(page.getByRole("dialog", { name: "점수 근거" }).getByLabel("채점 요약")).toBeVisible();
+  await page.waitForTimeout(3_000);
+  expect(n, "점수 근거 받기 수(본문 하나 + 겹침 하나, 넉넉히 4)").toBeLessThanOrEqual(4);
 });
 
 // 머리 로고(항목 117 총괄 결정 2 — 센터별 출력물 로고, 0029): 그 학생 센터 로고 → 작업공간 출력물 로고 → 글자 상자(성적표와 같은 차례).

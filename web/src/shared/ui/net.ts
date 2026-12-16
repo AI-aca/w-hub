@@ -71,11 +71,19 @@ function arm(target: EventTarget | null, kind?: Kind): void {
   armed = { el, kind: nav, at: now() };
 }
 
+/** f 안에서 (동기로) 시작한 요청을 조용한 요청으로 — 방금 누름·이어받기(앞 읽기 사슬) 모두 무시. 누른 곳이 스스로 기다림·실패를 보이는 조용한 읽기일 때(main.ts 학생 요약 옆 창: 이름의 '여는 중' + 실패 알림 한 줄).
+ *  그 요청은 띠·본문 옅게·8초 안내·실패 띠를 켜지 않는다(#204 검수 5 — 누름만 지우면 앞 읽기가 막 끝났을 때 이어받기로 실패 띠가 났다) */
+let hush = false;
+export function quietly<T>(f: () => T): T {
+  armed = null; hush = true;
+  try { return f(); } finally { hush = false; }
+}
+
 /** 요청 하나를 시작할 때(api.ts). action = 서버 동작 이름. 돌려받은 값을 done/fail 에 넘긴다. null = 배경 확인 */
 export function begin(abort: () => void, action = ""): Req | null {
   if (inLoop()) return null;
   const t = now(), read = READS.has(action);
-  if (QUIET.has(action)) return { el: null, kind: "quiet", read, abort, at: t };
+  if (hush || QUIET.has(action)) return { el: null, kind: "quiet", read, abort, at: t };
   let r: Req | null = null;
   if (armed && t - armed.at < ARM_MS) { r = { el: armed.el, kind: armed.kind, read, abort, at: t }; lastSave = false; }
   // 이어받기(누른 뒤 이어지는 요청): 읽기는 이어받는다. 저장은 앞 사슬에 저장이 있었을 때만 — 누름과 상관없는 칸 저장이 우연히 60ms 안에 시작했다고

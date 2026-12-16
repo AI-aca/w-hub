@@ -103,10 +103,10 @@ function body(app: App, d: Resp, cname: string): TemplateResult {
     ? html` <span class="note" title=${`${r.cm == null ? "수학" : "과학"}을 안 봐서 ${r.cm == null ? "과학" : "수학"} 점수 비율(만점 대비 %) × 2로 200점에 맞췄습니다`}>${r.cm == null ? "과학" : "수학"}만 ×2</span>` : nothing;
   // 알림은 한 줄(칩 + 짧은 말), 자세한 설명은 눌러서 펼치기(검수 L-2)
   const has = mix || parts.length || waits.length || noMax;
-  // 학생 이름 → 학생 › 학생 상세(학생 열람 권한이 있을 때만, 화면_기준 1-8)
+  // 학생 이름 → 학생 요약 옆 창(학생 열람 권한이 있을 때만, 화면_기준 1-8)
   const toStudent = can(app, "students", "viewer");
   const who = (r: Row) => toStudent ? html`<a href=${stuHref(app.ws, "class", r.student_id)} data-sheet=${r.student_id} title="학생 요약 보기">${r.name}</a>` : r.name;
-  // 표 하나(화면 = 모든 줄 · 이름은 학생 상세로, 종이 = 그 쪽 줄만 · 이름 글자만). 만점·평균 줄은 쪽마다 되풀이
+  // 표 하나(화면 = 모든 줄 · 이름은 학생 요약 옆 창, 종이 = 그 쪽 줄만 · 이름 글자만). 만점·평균 줄은 쪽마다 되풀이
   const table = (rows: Row[], link: boolean) => html`<div class="tbox"><table class="t mk"><thead><tr><th>학생</th>${math.map(sub)}<th class="num">수학</th><th class="num">상위 %</th>${sci.map(sub)}<th class="num">과학</th><th class="num">상위 %</th>
     <th class="num">총점</th><th class="num">환산 수학</th><th class="num">환산 과학</th><th class="num">환산 총점</th><th class="num">상위 %</th><th class="num">석차</th></tr></thead>
   <tbody>
