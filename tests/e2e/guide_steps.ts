@@ -197,7 +197,10 @@ const at: { x: number; y: number } = { x: 640, y: 400 };
 /** 마우스를 그 칸 가운데로 천천히 옮긴다(없으면 실패 — 단계의 단추가 화면에서 사라짐) */
 async function point(page: Page, el: Locator): Promise<void> {
   await expect(el, "사용 안내 단계의 화면 요소").toBeVisible({ timeout: 10_000 });
-  await el.scrollIntoViewIfNeeded();
+  // 찾은 뒤 화면이 그 단추를 새로 그리면(조건 줄 자리 맞춤 등) 붙잡은 요소가 떨어진다 — 같은 이름으로 다시 찾아 잰다(CI d-view-2)
+  for (let i = 0; ; i++) {
+    try { await el.scrollIntoViewIfNeeded({ timeout: 5_000 }); break; } catch (e) { if (i >= 2 || !String(e).includes("not attached")) throw e; await expect(el).toBeVisible({ timeout: 10_000 }); }
+  }
   const b = (await el.boundingBox())!;
   const x = b.x + Math.min(b.width / 2, 40), y = b.y + b.height / 2;
   await page.mouse.move(x, y, { steps: pace ? 18 : 1 });
