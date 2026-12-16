@@ -103,7 +103,8 @@ async function call<T>(action: string, body: Record<string, unknown>, stop: Abor
   try { text = await res.text(); } catch {
     if (stop.signal.aborted && !limit.fired()) { limit.clear(); throw new ApiError("기다리기를 그만두었습니다.", "cancel", 0); }
     if (limit.fired()) throw new ApiError("서버가 60초 동안 응답을 끝내지 않았습니다. 저장됐을 수 있으니 새로 고침해 확인한 뒤 다시 해 주세요.", "timeout", 0);
-    /* 몸을 못 읽음 — 아래 빈 응답과 같이 */
+    // 몸을 받는 중 연결이 끊김 등: 빈 몸(읽기는 됐고 글자 없음)과 다르다 — 200 이어도 성공으로 넘기지 않는다(저장됐는지 모름)
+    throw new ApiError("서버 응답을 끝까지 받지 못했습니다. 저장됐을 수 있으니 새로 고침해 확인한 뒤 다시 해 주세요.", "bad_body", res.status);
   } finally {
     limit.clear();
   }
