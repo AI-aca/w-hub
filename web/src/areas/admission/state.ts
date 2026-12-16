@@ -3,6 +3,7 @@
 import { api } from "../../shared/core/api";
 import { errMsg, toast } from "../../shared/ui/ui";
 import type { TableState } from "../../shared/ui/table";
+import { stillHere } from "../../shared/core/sturoute";
 import type { App } from "../../shell/app";
 
 export type Stage = "A" | "B" | "C" | "ALL";
@@ -96,12 +97,14 @@ export async function loadStudent(app: App, id: string): Promise<void> {
   D.id = id;
   try {
     const d = await api<StudentResp>("admStudent", { student_id: id });
-    if (D.id !== id) return;
+    // 지금 연 학생(D.id)·받은 학생(d.student.id)·지금 주소의 학생이 모두 같을 때만 쓴다(늦게 온 앞 학생 응답은 버림)
+    if (D.id !== id || d.student.id !== id) return;
+    if (!stillHere(id)) { D.id = ""; return; } // 주소가 다른 학생으로 옮겨 감: 버리고, 다시 이 학생을 열면 새로 받게
     D.data = d; D.err = "";
     const first = D.data.diagnoses[0]?.id ?? 0;
     if (!D.data.diagnoses.some((d) => d.id === D.diag)) { D.diag = first; D.diagData = null; }
     if (D.diag && D.diagData?.id !== D.diag) void loadDiag(app, D.diag);
-  } catch (e) { if (D.id !== id) return; D.err = errMsg(e); }
+  } catch (e) { if (D.id !== id) return; if (!stillHere(id)) { D.id = ""; return; } D.err = errMsg(e); }
   app.redraw();
 }
 

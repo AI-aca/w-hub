@@ -3,6 +3,7 @@
 // 0점은 0, 미응시는 빈칸(빈칸은 평균·순위에서 빠짐). 자동 계산 열(영역 점수·과목 합계·총계)은 계산 파일(서버와 같은 파일)로 낸다.
 // 만점을 넘는 글은 쓰는 동안 칸이 빨갛게(td.inp.over) 보이고 저장하지 않는다. 저장 중인 칸은 td.inp.saving.
 import { html, nothing, type TemplateResult } from "lit-html";
+import { stuHref } from "../../shared/core/sturoute";
 import { live } from "lit-html/directives/live.js";
 import { guard } from "lit-html/directives/guard.js";
 import { api } from "../../shared/core/api";
@@ -125,7 +126,7 @@ function row(app: App, s: Sheet, t: Taker, r: number, ri: number, can2: boolean,
   areaCols: { sb: Subj; ai: number }[], aval: (sb: Subj, ai: number, ri: number) => number | null, both: boolean, ed: boolean): TemplateResult {
   const k = calcOf(s);
   const name = labelOf(t);
-  const nameEl = t.student_id ? html`<a href=${href(app.ws, "students", t.student_id)} title=${`${name} 학생 상세`}><b>${name}</b></a>` : html`<b>${name}</b>`;
+  const nameEl = t.student_id ? html`<a href=${stuHref(app.ws, "mock", t.student_id)} title=${`${name} 학생 상세`}><b>${name}</b></a>` : html`<b>${name}</b>`;
   return html`<tr class=${isPast(t) ? "past" : ""}>
     <td class="fx c" style="left:0">${r + 1}</td>
     <td class="fx" style="left:40px" title=${name}>${nameEl}${t.keep ? html` <span class="chip" title="다른 센터의 과거 응시자 — 명부 학생이 아니고 어떤 구분에도 들어가지 않습니다">보존용</span>` : nothing}</td>

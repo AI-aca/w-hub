@@ -3,9 +3,9 @@
 // 여기서는 그리기만 한다(result_view.ts). 사이드바의 학교·학년·학교급·시험을 그대로 쓴다(원본과 같음).
 // 다른 탭(성적 입력)에 다녀오면 새로 받는다(원본은 탭을 옮길 때 다시 계산). 담당자별 통계는 관리 권한만(원본 '관리자만', Q-03).
 import { html, nothing, type TemplateResult } from "lit-html";
+import { stuHref as oneHref } from "../../../shared/core/sturoute";
 import { examName, gradeTxt, inSchoolOf, peopleOf, personKey, personView, type QRow, schoolTable, schoolTrend, statsView } from "../../../shared/core/naesin_calc";
 import { api } from "../../../shared/core/api";
-import { href } from "../../../shared/core/route";
 import { errMsg, toast } from "../../../shared/ui/ui";
 import type { App } from "../../../shell/app";
 import { can } from "../../../shell/app";
@@ -76,7 +76,7 @@ export function studentMain(app: App): TemplateResult {
   const people = peopleOf(all, N.year), inSchool = inSchoolOf(people, N.school, N.grade);
   const stuIdOf = new Map<string, string>();
   for (const r of all) if (r.student_id) stuIdOf.set(personKey(r), r.student_id);
-  const stuHref = (key: string) => { const id = stuIdOf.get(key); return id ? href(app.ws, "students", id) : ""; };
+  const stuHref = (key: string) => { const id = stuIdOf.get(key); return id ? oneHref(app.ws, "naesin", id) : ""; };
   if (Q.person && !people.some((p) => p.key === Q.person)) Q.person = "";
   const me = people.find((p) => p.key === Q.person);
   const list = inSchool.length ? inSchool : people;

@@ -3,9 +3,15 @@
 // 탭 이름 아래 한 줄 = 그 일의 지금 상태(tabline.ts — studentGet 의 summary 하나로, 화면을 열 때 탭 조회 셋을 다 부르지 않음). 1024 아래는 이름만(CSS).
 // 위 띠에 없는 메뉴·요약이 null(= 그 영역을 볼 수 없음)이면 그 탭을 숨기고, 기록이 없으면 자리를 지키며 흐리게(기록 없음·대상 아님).
 // 탭 묶음(studentScores·studentClass·studentAdmission)은 그 탭을 열 때 부른다. 바뀐 내역·마지막 수정의 시스템 계정(migrate:…)은 '옛 자료 옮김'으로.
-// 탭 목록에 없는 주소(#/…/students/<id>/<모르는 키>)는 말없이 학생 정보로 보내지 않고 공용 안내(unknownScreen). 옛 탭 주소(scores·admission·history)는 새 탭 주소로 바꿔 적는다.
+// 이 화면은 사이트에 하나(차례 4-2): 주소 = #/…/<켜진 탭의 메뉴>/<학생>(shared/core/sturoute.ts) — 탭을 옮기면 위 띠·경로도 그 메뉴로. 경로 = 켜진 탭의 메뉴(누르면 그 메뉴 첫 화면).
+//   [생기부] 탭 본문은 입시 영역이 자리(shell/stuslot.ts record)에 건 것(생기부 진단 · 점수 근거). 입시 등록이 없으면 등록 안내(tab_admission.ts).
+// 옛 탭 주소(#/…/students/<id>/<탭> — scores·admission·history 와 4-1 의 탭 키)는 새 주소로 바꿔 적고, 모르는 키는 말없이 보내지 않고 공용 안내(unknownScreen).
 // 보관: 수강 중인 실전특강 반(active_classes)이 있으면 확인 창에서 그 반 목록을 보이고 '함께 빼기'를 고르게 한다(studentArchive leave_classes).
 import { html, nothing, type TemplateResult } from "lit-html";
+import { href, replaceHash } from "../../shared/core/route";
+import { MENUS } from "../../shared/core/menu";
+import { STU_TAB_MENU, stuTabOf } from "../../shared/core/sturoute";
+import { stuSlot } from "../../shell/stuslot";
 import { api } from "../../shared/core/api";
 import { errMsg, nw, openDialog, toast, ymdhm } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
@@ -14,7 +20,7 @@ import { can } from "../../shell/app";
 import { head, type Tab, visibleMenus } from "../../shell/layout";
 import { unknownScreen } from "../../shell/denied";
 import { infoCard, who } from "./info";
-import { type Hist, label, loadDetail, loadList, type Load, loadTab, retryTab, S, type Student, type TabBundle, toList, toOne } from "./state";
+import { type Hist, label, loadDetail, loadList, type Load, loadTab, retryTab, S, type Student, type TabBundle, toList, toTab } from "./state";
 import { classTab } from "./tab_class";
 import { mockTab, naesinTab } from "./tab_scores";
 import { admissionTab, type AdmPart } from "./tab_admission";
@@ -29,24 +35,29 @@ export const TAB_KEYS: readonly TabKey[] = ["info", "mock", "naesin", "class", "
 const BUNDLE: Partial<Record<TabKey, TabBundle>> = { mock: "scores", naesin: "scores", class: "cls", record: "adm", essay: "adm", interview: "adm", apply: "adm" };
 /** 옛 탭 주소 → 새 탭(즐겨찾기·옛 링크). 바뀐 내역은 학생 정보 안 펼침으로 */
 const OLD: Record<string, TabKey> = { scores: "mock", admission: "record", history: "info" };
+/** 옛 …/history 로 왔으면 바꿔 적은 뒤 바뀐 내역을 펼친 채 연다(그 학생) */
+let openHistFor = "";
 
 
 export function detailMain(app: App, cn: (id: number | null) => string): TemplateResult {
   const d = S.detail!;
   const s = d.student;
-  const base = (t: string) => toOne(app, s.id, t);
+  const base = (t: TabKey) => toTab(app, s.id, t);
   const menus = new Set(visibleMenus(app).map((m) => m.key));
-  let want = app.route.parts[1] ?? "";
-  let openHist = false;
-  if (OLD[want]) {
-    // 옛 주소는 새 탭 주소로 바꿔 적는다(기록 칸을 늘리지 않음). 옛 [성적]은 모의고사가 없으면 내신으로
-    openHist = want === "history";
-    want = want === "scores" && !menus.has("mock") ? "naesin" : OLD[want];
-    history.replaceState(history.state, "", base(want)); // toOne 이 조건(?y=…)까지 붙인다
+  // #/…/students/<학생>/<키>: 옛 탭 이름·4-1 의 탭 키는 새 주소(그 탭의 메뉴)로 바꿔 적는다(기록 칸을 늘리지 않음). 옛 [성적]은 모의고사가 없으면 내신으로
+  const want = app.route.menu === "students" ? app.route.parts[1] ?? "" : "";
+  if (want) {
+    const to: TabKey | undefined = OLD[want] ? (want === "scores" && !menus.has("mock") ? "naesin" : OLD[want]) : (TAB_KEYS as readonly string[]).includes(want) ? want as TabKey : undefined;
+    if (to) {
+      if (want === "history") openHistFor = s.id;
+      replaceHash(base(to));
+      return html`<div class="loading">불러오는 중…</div>`;
+    }
+    const missing = unknownScreen("학생", want, TAB_KEYS, { href: base("info"), label: "‘학생 정보’ 탭으로 가기" });
+    if (missing) return missing;
   }
-  const missing = unknownScreen("학생", want, TAB_KEYS, { href: base("info"), label: "‘학생 정보’ 탭으로 가기" });
-  if (missing) return missing;
-  const tab = (want || "info") as TabKey;
+  const openHist = openHistFor === s.id; // 다시 그려도 펼친 채(그 학생을 떠나면 다른 학생과 달라 풀림)
+  const tab: TabKey = stuTabOf(app.route) ?? "info";
   const LABEL: Record<TabKey, string> = { info: "학생 정보", mock: "모의고사", naesin: "내신", class: "실전특강", record: "생기부", essay: "자소서", interview: "면접", apply: "지원·합격" };
   const tabs: Tab[] = TAB_KEYS.map((k) => {
     const t = tabLine(app, d.summary, k);
@@ -60,10 +71,16 @@ export function detailMain(app: App, cn: (id: number | null) => string): Templat
   const back = () => html`<a class="btn" href=${base("info")}>‘학생 정보’ 탭으로</a>`;
   const sc = S.tabs.scores, adm = S.tabs.adm;
   let body: TemplateResult;
+  let part: ReturnType<NonNullable<typeof stuSlot.record>> | null = null;
   if (tab === "mock") body = pending(sc, "모의고사", retry) ?? mockTab(app, sc.data!) ?? hiddenTab("모의고사", back);
   else if (tab === "naesin") body = pending(sc, "내신", retry) ?? naesinTab(app, sc.data!) ?? hiddenTab("내신", back);
   else if (tab === "class") body = pending(S.tabs.cls, "실전특강", retry) ?? classTab(app, S.tabs.cls.data!) ?? hiddenTab("실전특강", back);
-  else if (ADM.includes(tab)) body = pending(adm, LABEL[tab], retry) ?? admissionTab(app, s.id, adm.data!, tab as AdmPart) ?? hiddenTab("입시", back);
+  // 입시 등록 여부는 학생 응답의 요약으로 먼저 안다 — 입시 탭 묶음을 기다리지 않고 바로 입시 영역이 받기 시작(앞 학생 요청이 걸려 있어도 곧바로, #193 검수 8)
+  else if (tab === "record" && stuSlot.record && (adm.data?.admission?.registered ?? d.summary?.admission?.registered)) {
+    // 생기부 탭 = 입시 영역의 생기부 진단(+ 점수 근거). 머리에 입시 등록 칩·입시 관리 켜기·그 저장 표시를 더한다
+    part = stuSlot.record(app, s.id, app.route.parts.slice(1));
+    body = part.body;
+  } else if (ADM.includes(tab)) body = pending(adm, LABEL[tab], retry) ?? admissionTab(app, s.id, adm.data!, tab as AdmPart) ?? hiddenTab("입시", back);
   else {
     const tracks = d.tracks
       ? trackCard(d.tracks, years, yr, {
@@ -78,10 +95,12 @@ export function detailMain(app: App, cn: (id: number | null) => string): Templat
   }
   const facts = [gradeOf(s.entry_year), s.school_name, s.center_id != null && app.ws !== "yonsei" ? cn(s.center_id) : ""].filter(Boolean);
   return html`${head({
-    crumb: html`<a href=${toList(app)}>학생</a>`, // 한 건을 연 화면: 경로 = 목록 화면(눌러서 돌아감), 제목 = 그 학생(화면_기준 3장 3번)
+    // 경로 = 켜진 탭의 메뉴(누르면 그 메뉴 첫 화면, 학생 정보 탭이면 학생 목록), 제목 = 그 학생(화면_기준 3장 3번 · 뼈대 확정 3절)
+    crumb: html`<a href=${tab === "info" ? toList(app) : href(app.ws, STU_TAB_MENU[tab])}>${MENUS.find((m) => m.key === STU_TAB_MENU[tab])?.name ?? "학생"}</a>`,
     title: html`${label(s)}`,
     // 사실 한 줄(학년 | 학교 | 센터)은 글자로, 칩은 상태(보관됨)에만(뼈대 확정 3절). 구분(입시 관리·실전특강·내신)은 학생 정보 탭의 구분 카드에
-    chips: html`${facts.length ? html`<span class="hfacts" data-testid="stu-facts">${facts.join(" | ")}</span>` : nothing}${s.status === "archived" ? html`<span class="chip warn">보관됨</span>` : nothing}`,
+    chips: html`${facts.length ? html`<span class="hfacts" data-testid="stu-facts">${facts.join(" | ")}</span>` : nothing}${s.status === "archived" ? html`<span class="chip warn">보관됨</span>` : nothing}${part?.chips ?? nothing}`,
+    save: part?.save, primary: part?.primary,
     actions: can(app, "students", "admin") ? html`<button class="btn" @click=${() => void archive(app, s, s.status !== "archived")}>${s.status === "archived" ? "보관 해제" : "보관"}</button>` : undefined,
     tabs, tab,
   })}<div class="content">${body}</div>`;

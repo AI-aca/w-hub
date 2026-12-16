@@ -108,7 +108,8 @@ test("자소서·면접·점수 근거·학생 화면: 실패 응답이면 끝�
     fail = true;
     await go(page, hash);
     await expect(page.getByRole("alert")).toContainText("가상 서버 오류입니다.");
-    await expect(page.locator(".head")).toContainText(what);
+    // 학생 화면(사이트에 하나, 차례 4-2)은 머리가 학생 이름이고 생기부 탭 본문 자리에 까닭을 보인다. 자소서·면접 편집 화면은 머리에
+    await expect(page.locator(what === "학생을 열 수 없습니다" ? ".main .content" : ".head")).toContainText(what);
     if (what === "자소서를 열 수 없습니다") { await expect(page.getByRole("link", { name: "목록으로", exact: true })).toBeVisible(); await shot(page, "02_자소서_실패_다시시도"); }
     fail = false;
     await page.getByRole("button", { name: "다시 시도" }).click();
@@ -145,12 +146,13 @@ test("면접·학생 화면: 앞 학생 요청이 걸려 있어도 다른 학생
   await go(page, "#/weiz/record");
   await expect(page.locator(".loading")).toHaveCount(0);
   await go(page, `#/weiz/record/${S.A}`);
-  await expect(page.getByRole("status").filter({ hasText: "가상느림갑 · 학생 화면 불러오는 중…" })).toBeVisible({ timeout: 1_000 });
+  // 학생 한 명 화면(사이트에 하나, 차례 4-2)의 [생기부] 탭 본문 자리에 '불러오는 중'
+  await expect(page.getByRole("status").filter({ hasText: "생기부 불러오는 중…" })).toBeVisible({ timeout: 1_000 });
   await shot(page, "03_학생화면_불러오는중");
   const stB = sent(page, "admStudent", (b) => b.student_id === S.B);
   await go(page, `#/weiz/record/${S.B}`);
   await stB;
-  await expect(page.locator(".head").getByRole("tab", { name: "생기부 진단" })).toBeVisible({ timeout: 5_000 });
+  await expect(page.getByLabel("업로드한 생기부")).toBeVisible({ timeout: 5_000 });
   await expect(page.locator(".head")).toContainText("가상느림을");
   await clean(page);
   await page.unrouteAll({ behavior: "ignoreErrors" });
