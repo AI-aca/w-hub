@@ -30,8 +30,8 @@ export const WSB = "yonsei", DAY0 = "2026-03-10";
 export const DSTU = ["가상학생01", "가상학생02", "가상학생03", "가상학생09"] as const;
 /** 권한마다 보이는 일을 보려는 가상 계정(모의고사 열람·입력 + 학생 열람 + 실전특강 수업 열람 · 평가 열람·입력 + 내신 성적·기출 분석 열람·입력 + 작업공간 B 일일보고 열람·입력) */
 export const USERS = { viewer: "gd-vw@test.kr", editor: "gd-ed@test.kr" } as const;
-/** 관리 사용법(a-users)에서 승인하는 가상 승인 대기 계정 */
-export const PEND = { email: "gd-new@test.kr", name: "가상 새 선생" } as const;
+/** 관리 사용법(a-users)에서 승인하는 가상 승인 대기 계정. 이름 = 이메일(영문) — 계정 표는 이름 차례라 한글 이름이면 DB 정렬 규칙(로컬·CI)에 따라 줄 차례가 달라 화면 뼈대가 어긋났다 */
+export const PEND = { email: "gd-new@test.kr", name: "gd-new@test.kr" } as const;
 
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 async function call(rq: APIRequestContext, tk: string, action: string, body: J = {}, ws = WS): Promise<J> {
