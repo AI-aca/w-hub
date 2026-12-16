@@ -7,6 +7,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { type DialogHandle, openDialog } from "./dialog";
 import { markOver } from "./paper";
+import { failHere } from "./net";
 
 export interface ViewerItem { key: string; label: string }
 export interface ViewerSpec {
@@ -122,7 +123,7 @@ export function openViewer(spec: ViewerSpec, key: string): void {
     const loading = c.shown !== c.key && !c.err;
     return html`<div class="db pv-db" aria-busy=${loading ? "true" : "false"}>
       <p class="pv-who">${who}${c.busy ? html` <span class="note" role="status">만드는 중…</span>` : nothing}</p>
-      ${c.err ? html`<div class="empty">${c.err}</div>` : c.body ? html`<div class="pv-pages ${loading ? "stale" : ""}" data-key=${c.shown}>${c.body}</div>`
+      ${c.err ? failHere(c.err, () => void show(c, c.key)) : c.body ? html`<div class="pv-pages ${loading ? "stale" : ""}" data-key=${c.shown}>${c.body}</div>`
         : html`<div class="loading">불러오는 중…</div>`}
       ${c.body && !c.err && c.spec.below ? html`<div class="pv-below no-print">${c.spec.below(c.shown)}</div>` : nothing}</div>`;
   }, { size: "l", className: "pv", tools, ownRoute: true, onClose: () => {

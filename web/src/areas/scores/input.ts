@@ -11,6 +11,7 @@ import { checkScore, f1, fmax } from "../../shared/core/mock_calc";
 import { href, withQ } from "../../shared/core/route";
 import { gridMove } from "../../shared/ui/grid";
 import { errMsg, openDialog, toast } from "../../shared/ui/ui";
+import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { accessOf, can } from "../../shell/app";
 import type { Tab } from "../../shell/layout";
@@ -152,10 +153,11 @@ interface Cand { id: string; name: string; name_no: number; center: string; trac
 const TK: Record<string, string> = { manage: "입시 관리", record: "생기부 분석만", special: "실전특강", naesin: "내신" }; // 학생 목록 칩과 같은 이름(줄이지 않음)
 /** 학생 넣기: 기본 목록 = 영재학교·과학고 ∪ 실전특강 지금 학생, 이름으로 찾으면 명부 전체(지난 학년도 학생 포함) */
 function addDialog(app: App): void {
-  const st = { q: "", rows: null as Cand[] | null, pick: new Set<string>(), err: "", busy: false, searched: false };
+  // ferr = 목록 받기 실패(그 자리에 까닭 + [다시 시도]) · err = 넣기(저장) 실패(아래 줄). 같은 칸을 쓰면 받기 실패에 '넣을 학생이 없습니다'가 같이 보였다
+  const st = { q: "", rows: null as Cand[] | null, pick: new Set<string>(), err: "", ferr: "", busy: false, searched: false };
   const load = async (redraw: () => void) => {
-    st.rows = null; redraw();
-    try { const r = await api<{ rows: Cand[]; searched: boolean }>("mockStudents", { id: M.id, q: st.q }); st.rows = r.rows; st.searched = r.searched; } catch (e) { st.err = errMsg(e); st.rows = []; }
+    st.rows = null; st.ferr = ""; redraw();
+    try { const r = await api<{ rows: Cand[]; searched: boolean }>("mockStudents", { id: M.id, q: st.q }); st.rows = r.rows; st.searched = r.searched; } catch (e) { st.ferr = errMsg(e); }
     redraw();
   };
   const d = openDialog("학생 넣기", (close, redraw) => html`<div class="db">
@@ -163,7 +165,7 @@ function addDialog(app: App): void {
         @input=${(e: Event) => { st.q = (e.target as HTMLInputElement).value; }} @keydown=${(e: KeyboardEvent) => { if (e.key === "Enter") void load(redraw); }}>
         <button class="btn" @click=${() => load(redraw)}>찾기</button></div>
       <p class="note">${st.searched ? "찾은 학생(명부 전체)" : "기본 목록: 영재학교·과학고·실전특강 지금 학생"} · 이미 넣은 학생은 빠져 있습니다.</p>
-      ${!st.rows ? html`<div class="loading">불러오는 중…</div>` : !st.rows.length ? html`<div class="empty" style="padding:20px">넣을 학생이 없습니다. 이름으로 찾아 [찾기]를 누르세요.</div>` : html`
+      ${st.ferr ? failHere(st.ferr, () => void load(redraw)) : !st.rows ? html`<div class="loading">불러오는 중…</div>` : !st.rows.length ? html`<div class="empty" style="padding:20px">넣을 학생이 없습니다. 이름으로 찾아 [찾기]를 누르세요.</div>` : html`
         <label class="note" style="display:flex;gap:6px;margin-bottom:6px"><input type="checkbox" .checked=${st.pick.size === st.rows.length}
           @change=${(e: Event) => { if ((e.target as HTMLInputElement).checked) st.rows!.forEach((r) => st.pick.add(r.id)); else st.pick.clear(); redraw(); }}> 모두 고르기</label>
         <div style="max-height:340px;overflow:auto">${st.rows.map((r) => html`<label class="item" style="cursor:pointer"><input type="checkbox" .checked=${st.pick.has(r.id)}
