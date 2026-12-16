@@ -232,10 +232,10 @@ test("검수 3·8: 입시 권한이 한 센터뿐이면 그 밖 센터를 고를
   const reg = page.getByRole("dialog", { name: "학생 등록" });
   await reg.getByLabel("영재학교·과학고 입시 등록까지 함께").check();
   const box = reg.getByRole("group", { name: "입시 정보" });
-  await reg.getByLabel("1번째 줄 센터").selectOption(S.c2);
+  await reg.getByLabel("센터", { exact: true }).selectOption(S.c2);
   await expect(box).toContainText("이 센터 학생의 입시 정보는 그 센터 입시 권한이 있는 선생님이 넣습니다.");
   await expect(box.getByRole("textbox")).toHaveCount(0);
-  await reg.getByLabel("1번째 줄 센터").selectOption(S.c1);
+  await reg.getByLabel("센터", { exact: true }).selectOption(S.c1);
   await expect(box.getByLabel("과학고 지원학교")).toBeVisible();
   // 학생 입력 권한만(관리 아님): 입시 등록 칸이 잠겨 있고 입시 정보 칸 없음
   const p2 = await page.context().browser()!.newPage();

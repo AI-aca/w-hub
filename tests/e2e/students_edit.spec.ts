@@ -115,6 +115,7 @@ test("(c) 409 뒤 칸을 더 고치고 [내 내용 유지]: 더 고친 칸도 �
   await d.getByRole("button", { name: "저장", exact: true }).click();
   await expect(box).toContainText("내가 고친 칸 — 학교: 학교하나");
   await expect(box).not.toContainText("중1 입학 연도");
+  await d.getByLabel("학년", { exact: true }).selectOption("x"); // 학년 고르기 밖(그 밖) → 입학 연도 직접
   await d.locator('input[name="entry_year"]').fill("2024");
   await expect(box).toContainText("내가 고친 칸 — 중1 입학 연도: 2024");
   await d.locator('input[name="school_name"]').fill("학교둘");

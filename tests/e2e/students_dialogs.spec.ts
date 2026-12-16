@@ -68,7 +68,7 @@ for (const [w, h] of WIDTHS) {
     await expect(reg(page).getByRole("tab")).toHaveText(["한 명", "여러 명"]);
     await expect(reg(page).getByRole("tab", { name: "한 명" })).toHaveAttribute("aria-selected", "true");
     // 꼭 쓸 칸(이름·학교·학년·센터)이 위, 나머지(연락처 둘·입학 연도·메모)가 아래 — 다 보임(접지 않음)
-    const top = ["1번째 줄 이름", "1번째 줄 학교", "1번째 줄 학년", "1번째 줄 센터"], low = ["학생 연락처", "학부모 연락처", "중1 입학 연도", "메모"];
+    const top = ["1번째 줄 이름", "1번째 줄 학교", "1번째 줄 학년", "센터"], low = ["학생 연락처", "학부모 연락처", "중1 입학 연도", "메모"];
     for (const l of [...top, ...low]) await expect(reg(page).getByLabel(l, { exact: true })).toBeVisible();
     const yOf = async (l: string) => (await reg(page).getByLabel(l, { exact: true }).boundingBox())!.y;
     expect(Math.max(...await Promise.all(top.map(yOf)))).toBeLessThan(Math.min(...await Promise.all(low.map(yOf))));

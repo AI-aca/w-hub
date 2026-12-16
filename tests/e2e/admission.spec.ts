@@ -358,8 +358,8 @@ test("숨기기(관리): 진단 숨기기 → 확인 창이 '지금 진단'이 �
   const nD = await hist.locator("tbody tr").count(), nF = await files.locator("tbody tr").count();
   await expect(page.getByLabel("숨긴 생기부·진단"), "숨긴 것이 없으면 카드도 없음").toHaveCount(0);
   // 가장 최근 진단 숨기기
-  await hist.locator("tbody tr").first().getByRole("button", { name: /진단 숨기기$/ }).click();
-  const ask = page.getByRole("dialog", { name: "진단 숨기기" });
+  await hist.locator("tbody tr").first().getByRole("button", { name: /이 진단 숨기기$/ }).click();
+  const ask = page.getByRole("dialog", { name: "이 진단 숨기기" });
   await expect(ask).toContainText("진단 이력·진단 결과표에서 빠집니다.");
   await expect(ask).toContainText(nD > 1 ? "학생 목록의 점수·내신 관문은 바로 앞 진단" : "'진단 전'");
   await expect(ask).toContainText("지우지는 않으며");
@@ -367,7 +367,7 @@ test("숨기기(관리): 진단 숨기기 → 확인 창이 '지금 진단'이 �
   expect(prev !== "", "확인 창에 앞 진단 점수").toBe(nD > 1);
   await clean(page, "진단 숨기기 확인 창");
   await shot(page, "q6_01_진단숨기기_확인");
-  await ask.getByRole("button", { name: "숨기기" }).click();
+  await ask.getByRole("button", { name: "이 진단 숨기기" }).click();
   await expect(page.locator(".toast").last()).toContainText("숨겼습니다.");
   await expect(hist.locator("tbody tr")).toHaveCount(Math.max(1, nD - 1));
   const card = page.getByLabel("숨긴 생기부·진단");
@@ -386,11 +386,11 @@ test("숨기기(관리): 진단 숨기기 → 확인 창이 '지금 진단'이 �
   await expect(page.locator(".toast").last()).toContainText("다시 보이게 했습니다.");
   await expect(hist.locator("tbody tr")).toHaveCount(nD);
   // 원본 PDF 숨기기 → 목록에서 빠지고 진단은 남음
-  await files.locator("tbody tr").first().getByRole("button", { name: /숨기기$/ }).click();
-  const fa = page.getByRole("dialog", { name: "생기부 숨기기" });
+  await files.locator("tbody tr").first().getByRole("button", { name: /이 파일 숨기기$/ }).click();
+  const fa = page.getByRole("dialog", { name: "이 파일 숨기기" });
   await expect(fa).toContainText("이 파일로 만든 진단");
   await shot(page, "q6_03_원본숨기기_확인");
-  await fa.getByRole("button", { name: "숨기기" }).click();
+  await fa.getByRole("button", { name: "이 파일 숨기기" }).click();
   await expect(files.locator("tbody tr")).toHaveCount(Math.max(1, nF - 1));
   await expect(hist.locator("tbody tr"), "그 파일로 만든 진단은 남음").toHaveCount(nD);
   await showHidden(page);

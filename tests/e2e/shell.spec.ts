@@ -116,7 +116,7 @@ test("선생님: 작업공간 A만 보이고, 담당 센터 학생만 등록", a
   // [+ 학생 등록] = 목록 위 창(항목 117 뼈대 9절). 담당 센터만 고를 수 있음. 등록 뒤 보던 목록에 새 줄 → 그 줄로 학생 화면
   await page.locator(".head").getByRole("button", { name: "+ 학생 등록" }).click();
   const reg = page.getByRole("dialog", { name: "학생 등록" });
-  await expect(reg.getByLabel("기본 센터").locator("option")).toHaveText(["송도"]);
+  await expect(reg.getByLabel("센터", { exact: true }).locator("option")).toHaveText(["송도"]);
   await reg.getByLabel("1번째 줄 이름", { exact: true }).fill("홍길동");
   await reg.getByLabel("1번째 줄 학교", { exact: true }).fill("소라고");
   await reg.getByLabel("중1 입학 연도", { exact: true }).fill("2026");

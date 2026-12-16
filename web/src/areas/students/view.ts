@@ -22,7 +22,8 @@ import "./regdlg"; // [학생 등록] 창을 shell/studentreg.ts 자리에 걸�
 import { studentReg } from "../../shell/studentreg";
 import { detailMain } from "./detail";
 import { byCenter, centerName, inYearRows, label, leaveDetail, loadDetail, loadList, qOf, refreshSummary, type Row, S, toList, toOne, toTab } from "./state";
-import { countPicks, countYears, inPick, TRACKS, lastYear, type Pick, pickLabel, pickSelect, savePick, tracksIn, trackChips, yearLabel, type YearPick, yearSelect } from "./tracks";
+import "../../shared/ui/qchips.css";
+import { countPicks, countYears, inPick, TRACKS, TRACKS_SHOWN, lastYear, type Pick, pickLabel, pickSelect, savePick, tracksIn, trackChips, yearLabel, type YearPick, yearSelect } from "./tracks";
 
 function applyQ(app: App, q: Record<string, string>): void {
   if (!S.loaded || !Object.keys(q).length || !qChanged("students", q)) return;
@@ -37,7 +38,8 @@ function applyQ(app: App, q: Record<string, string>): void {
 /** 검색어가 있으면 연도·구분과 상관없이 전체에서, 없으면 고른 연도 안의 고른 구분만 */
 function filtered(): Row[] {
   const q = S.q.trim();
-  if (q) return S.rows.filter((r) => byCenter(r) && (r.name.includes(q) || r.school_name.includes(q))).map((r) => ({ ...r, tracks: tracksIn(r, S.year) }));
+  // 구분 칩 = 줄에 붙는 해(그 학생의 가장 최근 연도)의 구분 — 고른 연도에 구분이 없는 학생도 칩이 보이게(둘러보기 1)
+  if (q) return S.rows.filter((r) => byCenter(r) && (r.name.includes(q) || r.school_name.includes(q))).map((r) => ({ ...r, tracks: tracksIn(r, lastYear(r) || "none") }));
   return inYearRows(S.rows.filter(byCenter)).filter((r) => !S.tracked || !S.pick || inPick(r, S.pick));
 }
 
@@ -86,7 +88,7 @@ export function studentsView(app: App): View {
 
   let main: TemplateResult;
   if (S.err) main = html`${head({ title: "학생" })}<div class="content">${failHere(S.err, () => { S.err = ""; app.redraw(); })}</div>`;
-  else if (!sel || sel === "new") main = listMain(app, list, cn, cond, grp, searching ? "학생이 없습니다." : emptyMsg);
+  else if (!sel || sel === "new") main = listMain(app, list, cn, cond, grp, searching ? "학생이 없습니다." : emptyMsg, searching || !S.loaded ? nothing : moreLine(app, pick, pc));
   // 한 건 화면(상세)은 목록용 조건 줄을 두지 않는다. 고른 조건은 주소(?…)에 남아 [← 목록으로]·경로로 돌아가면 그대로(미리 훑기 ③)
   else if (!S.detail && S.detailErr) main = html`${head({ crumb: html`<a href=${toList(app)}>학생</a>`, title: "학생" })}<div class="content">${failHere(S.detailErr, () => void loadDetail(app, sel))}</div>`;
   else if (!S.detail) main = html`<div class="loading">불러오는 중…</div>`;
@@ -115,7 +117,19 @@ function sideOne(app: App, sel: string, own: StuItem[], grp: string, empty: stri
     </nav>`;
 }
 
-function listMain(app: App, list: Row[], cn: (id: number | null) => string, cond: TemplateResult, what: string, empty: string): TemplateResult {
+/** 목록 아래 한 줄: 고른 구분 밖에 그 연도 학생이 더 있으면 수와 구분마다 바로 바꾸는 칩(둘러보기 1 — 처음 구분은 하나라 다른 학생이 숨음).
+ *  학생은 구분이 여럿일 수 있어 칩의 수를 더하면 '더 있음'보다 클 수 있다 */
+function moreLine(app: App, pick: Pick, pc: Record<Pick, number>): TemplateResult | typeof nothing {
+  const rest = pick === "all" || !S.tracked ? 0 : pc.all - pc[pick];
+  if (rest <= 0) return nothing;
+  const go = (p: Pick) => { S.pick = p; savePick(app.me.user.email, app.ws, p); markQ("students", qOf()); app.redraw(); };
+  const ks: Pick[] = [...TRACKS_SHOWN.filter((t) => t !== pick && pc[t] > 0), ...(pc.none > 0 && pick !== "none" ? ["none" as Pick] : [])];
+  return html`<div class="qchips stu-more" style="margin-top:var(--sp-3)" role="group" aria-label="다른 구분" data-testid="stu-more"><span class="qc-note">다른 구분에 ${rest}명이 더 있습니다</span>
+    ${ks.map((k) => html`<button type="button" class="qc" @click=${() => go(k)}>${pickLabel(k)}<b>${pc[k]}</b></button>`)}
+    <button type="button" class="qc" @click=${() => go("all")}>전체<b>${pc.all}</b></button></div>`;
+}
+
+function listMain(app: App, list: Row[], cn: (id: number | null) => string, cond: TemplateResult, what: string, empty: string, more: TemplateResult | typeof nothing = nothing): TemplateResult {
   const searching = !!S.q.trim();
   const cols: Col<Row>[] = [
     // 검색 중이면 그 학생의 가장 최근 연도, 보관한 학생은 '보관'(옛 왼쪽 명단에 있던 표시)
@@ -130,7 +144,7 @@ function listMain(app: App, list: Row[], cn: (id: number | null) => string, cond
     primary: can(app, "students", "editor") ? html`<button class="btn pri" @click=${() => openReg(app, "one")}>+ 학생 등록</button>` : undefined })}
     <div class="content"><div class="card" style="overflow:auto">
       ${S.loading && !S.loaded ? html`<div class="loading">불러오는 중…</div>` : table(list, cols, S.tbl, { redraw: app.redraw, onRow: (r) => { location.hash = toOne(app, r.id); }, empty })}
-    </div></div>`;
+    </div>${more}</div>`;
 }
 
 /** [학생 등록] 창(입시와 같은 창 하나 — regdlg.ts). 등록하면 보던 목록 그대로 명단만 새로 읽고, 새 학생 줄이 보이게 명단을 맞춘다 */
