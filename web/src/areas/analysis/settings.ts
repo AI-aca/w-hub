@@ -8,7 +8,7 @@ import { CODE_KINDS, type CodeKind, KIND_LABEL } from "../../shared/core/paper_c
 import { card } from "../../shared/ui/card";
 import { saveState, type SaveSt } from "../../shared/ui/save_state";
 import { grow } from "../../shared/ui/textbox";
-import { ask, errMsg, nw, openDialog, toast } from "../../shared/ui/ui";
+import { ask, errMsg, nw, openChoice, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import { accessOf, type App } from "../../shell/app";
 import { A, centerOf, codesOf, loadBoot, reloadCodes, schoolsOf, type Subject, subjectsOf } from "./state";
@@ -115,7 +115,7 @@ async function saveCodes(app: App, raw: string, fromList: string[], force = fals
     if (r.conflict) {
       SG.st = "failed"; SG.stMsg = "다른 분이 먼저 바꿨습니다";
       SG.cText = null;
-      openDialog("다른 분이 먼저 바꿨습니다", (close) => html`
+      openChoice("다른 분이 먼저 바꿨습니다", (close) => html`
         <div class="db">다른 분이 이 선택 목록을 먼저 바꿨습니다. 지금 저장된 목록을 그대로 두거나, 내가 적은 목록으로 바꿀 수 있습니다.</div>
         <div class="df">
           <button class="btn" @click=${() => { close(); app.redraw(); }}>그대로 두기</button>
@@ -139,7 +139,7 @@ async function saveCenterName(app: App, raw: string, fromVal: string, force = fa
     if (r.conflict) {
       SG.st = "failed"; SG.stMsg = "다른 분이 먼저 바꿨습니다";
       SG.center = null;
-      openDialog("다른 분이 먼저 바꿨습니다", (close) => html`
+      openChoice("다른 분이 먼저 바꿨습니다", (close) => html`
         <div class="db">다른 분이 학원 표시 이름을 "${r.display_name || "빈칸"}"(으)로 먼저 바꿨습니다.</div>
         <div class="df">
           <button class="btn" @click=${() => { close(); app.redraw(); }}>그대로 두기</button>
