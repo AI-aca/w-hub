@@ -6,6 +6,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { admHref } from "../../shared/core/route";
 import { errMsg, nw, ymd } from "../../shared/ui/ui";
+import { failHere } from "../../shared/ui/net";
 import type { QChip } from "../../shared/ui/qchips";
 import type { Col } from "../../shared/ui/table";
 import type { App } from "../../shell/app";
@@ -93,6 +94,8 @@ export async function loadAsgList(app: App): Promise<void> {
   } catch (e) { if (my !== AL.seq) return; AL.err = errMsg(e); }
   AL.loading = false; app.redraw();
 }
+/** 공통과제 상태 읽기 실패 자리(그 자리에 까닭 + [다시 시도] — 항목 117) */
+export const asgErr = (app: App): TemplateResult | typeof nothing => (AL.err ? failHere(AL.err, () => { AL.err = ""; void loadAsgList(app); }) : nothing);
 const asgOf = (r: Row) => AL.data?.get(r.track_id);
 function asgCell(app: App, r: Row): TemplateResult {
   const a = asgOf(r);

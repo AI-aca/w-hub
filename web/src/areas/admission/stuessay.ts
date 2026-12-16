@@ -11,6 +11,7 @@ import { editPage } from "./stuedit";
 import { essayFileName, printAs } from "./print";
 import type { SaveSt } from "../../shared/ui/save_state";
 import { activeSchool, currentItem, KIND_KO, type School, schoolItems, schoolsOf, schoolTabs, statusOf } from "./essayschools";
+import { retryable, stuFail } from "./stufail";
 import "./essay.css";
 
 export const SPLIT = SPLIT_MARK;
@@ -30,7 +31,7 @@ export interface Resp {
 type Conf = { includeSpaces: boolean; questions: Q[] };
 export interface Item { key: string; school: string; label: string; q: Q | null; old: boolean }
 /** 쓰는 창 상태: 고친 글(문항 열쇠 → 글)은 이 창 메모리에만, 메모 초안, 오른쪽 탭 */
-export const P = { data: null as Resp | null, err: "", key: "", school: "", texts: {} as Record<string, string>, memo: null as string | null, busy: "", side: "fb" as "fb" | "check" | "annot",
+export const P = { data: null as Resp | null, err: "", again: false, key: "", school: "", texts: {} as Record<string, string>, memo: null as string | null, busy: "", side: "fb" as "fb" | "check" | "annot",
   /** 저장 표시(공용 saveState): 서버가 답한 뒤에만 saved · 거절(잠금 등)·끊김이면 failed(고친 글은 화면에 남음) */
   st: "" as SaveSt, stMsg: "" };
 
@@ -62,7 +63,7 @@ export async function load(): Promise<void> {
     P.data = await sapi<Resp>("stuEssayGet"); P.err = "";
     if (P.school && !schools().some((s) => s.name === P.school)) P.school = "";
     if (!items().some((i) => i.key === P.key)) P.key = cur()?.key ?? "";
-  } catch (e) { if (P.data) toast(errMsg(e), "bad"); else P.err = errMsg(e); } // 이미 연 글이 있으면 끊겨도 쓰던 화면을 지우지 않는다
+  } catch (e) { if (P.data) toast(errMsg(e), "bad"); else { P.err = errMsg(e); P.again = retryable(e); } } // 이미 연 글이 있으면 끊겨도 쓰던 화면을 지우지 않는다
   redraw();
 }
 export function openPage(page: "edit" | "view"): void { ST.page = page; P.data = null; P.err = ""; P.st = ""; P.stMsg = ""; redraw(); scrollTo(0, 0); void load(); }
@@ -86,7 +87,7 @@ export function essayHome(h: Home): TemplateResult {
 }
 
 export function essayPage(): TemplateResult {
-  if (P.err && !P.data) return html`<div class="card"><div class="empty" role="alert">${P.err}</div></div>`;
+  if (P.err && !P.data) return html`<div class="card">${stuFail(P.err, P.again ? () => { P.err = ""; redraw(); void load(); } : null)}</div>`;
   if (!P.data) return html`<div class="loading">불러오는 중…</div>`;
   return ST.page === "view" ? viewer(P.data) : editPage(P.data);
 }

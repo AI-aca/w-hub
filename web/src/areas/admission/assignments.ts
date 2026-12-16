@@ -18,6 +18,7 @@ import { admHref } from "../../shared/core/route";
 import { deniedMain } from "../../shell/denied";
 import { head } from "../../shell/layout";
 import { printAs } from "./print";
+import { retryable, stuFail } from "./stufail";
 import "./iq.css";
 
 interface Item { label: string; content: string; answer: string; ver: number; updated_at: string | null }
@@ -122,8 +123,9 @@ export function asgTeacherCard(app: App, tid: number): TemplateResult {
     void api<Answers>("admAsgAnswers", { track_id: tid }).then((d) => { T.data = d; }, (e) => { T.err = errMsg(e); }).then(() => app.redraw());
   }
   const d = T.data;
-  return html`<details class="card noprint" style="margin-bottom:12px" aria-label="공통과제 답" ${cardOpen(tid)}><summary class="ch" style="cursor:pointer"><h3>공통과제 답</h3>
-      <span class="note">${T.err ? T.err : !d ? "불러오는 중…" : !d.generated ? `${d.school_year}학년도 공통과제 미생성` : `${d.items.filter((x) => x.answer.trim()).length}/${d.items.length}개 답함 · 눌러서 펼치기`}</span></summary>
+  // 읽기 실패는 접힌 카드 밖(위)에 까닭 + [다시 시도](항목 117) — 접혀 있으면 안에 둔 단추가 보이지 않는다
+  return html`${T.err ? html`<div style="margin-bottom:8px">${failHere(T.err, () => { T.tid = 0; app.redraw(); })}</div>` : nothing}<details class="card noprint" style="margin-bottom:12px" aria-label="공통과제 답" ${cardOpen(tid)}><summary class="ch" style="cursor:pointer"><h3>공통과제 답</h3>
+      <span class="note">${T.err ? "불러오지 못했습니다" : !d ? "불러오는 중…" : !d.generated ? `${d.school_year}학년도 공통과제 미생성` : `${d.items.filter((x) => x.answer.trim()).length}/${d.items.length}개 답함 · 눌러서 펼치기`}</span></summary>
     ${d?.generated ? html`<div class="cb" style="display:grid;gap:10px">${d.items.map((x) => html`<div><b>${x.label}</b>
       <div class="note" style="white-space:pre-wrap;margin:4px 0">${x.content}</div>
       <div style="white-space:pre-wrap;border:1px solid var(--line);border-radius:8px;padding:8px 10px">${x.answer || html`<span class="note">아직 답이 없습니다.</span>`}</div>
@@ -133,7 +135,7 @@ export function asgTeacherCard(app: App, tid: number): TemplateResult {
 
 // ── ③ 학생 링크: 공통과제 연습 ───────────────────────────────────────────────
 type Sapi = <R>(action: string, body?: Record<string, unknown>) => Promise<R>;
-const P = { open: false, data: null as Answers | null, err: "", drafts: {} as Record<string, string>, busy: false, st: "" as SaveSt, msg: "", conflict: false };
+const P = { open: false, data: null as Answers | null, err: "", again: false, drafts: {} as Record<string, string>, busy: false, st: "" as SaveSt, msg: "", conflict: false };
 const draftOf = (x: Item) => P.drafts[x.label] ?? x.answer;
 function stuDirty(): boolean { return P.open && !!P.data && P.data.items.some((x) => draftOf(x) !== x.answer); }
 
@@ -146,7 +148,7 @@ export function stuAsgPage(sapi: Sapi, redraw: () => void, name: string): Templa
     ${saveState(P.st === "saved" && stuDirty() ? "" : P.st, { detail: P.msg, retry: P.st === "failed" && !P.conflict ? () => void stuSave(sapi, redraw) : undefined })}
     ${P.data?.generated ? html`<button class="btn sm" @click=${() => void printAs(`[공통과제] ${name}`)}>인쇄·PDF</button>
       <button class="btn pri" ?disabled=${P.busy || P.conflict} @click=${() => stuSave(sapi, redraw)}>${P.busy ? "저장 중…" : "답 저장하기"}</button>` : nothing}</div>`;
-  if (P.err) return html`${top}<div class="card"><div class="empty" role="alert">${P.err}</div></div>`;
+  if (P.err) return html`${top}<div class="card">${stuFail(P.err, P.again ? () => { P.err = ""; redraw(); void stuLoad(sapi, redraw, false); } : null)}</div>`;
   if (!P.data) return html`${top}<div class="loading">불러오는 중…</div>`;
   if (!P.data.generated) return html`${top}<h1 class="stu-h">공통과제 연습</h1><div class="card"><div class="empty">${P.data.school_year}학년도 공통과제가 아직 만들어지지 않았습니다(미생성). 선생님께 말씀해 주세요.</div></div>`;
   return html`${top}<h1 class="stu-h noprint">공통과제 연습 <span class="note">${P.data.school_year}학년도</span></h1>
@@ -164,7 +166,7 @@ export function stuAsgPage(sapi: Sapi, redraw: () => void, name: string): Templa
         ${P.data.items.map((x) => html`<tr><td><b>${x.label}</b><div>${x.content}</div></td><td>${draftOf(x)}</td></tr>`)}</tbody></table></div></div>`;
 }
 async function stuLoad(sapi: Sapi, redraw: () => void, drop: boolean): Promise<void> {
-  try { P.data = await sapi<Answers>("stuAsgGet"); P.err = ""; if (drop) { P.drafts = {}; P.conflict = false; P.st = ""; } } catch (e) { P.err = errMsg(e); }
+  try { P.data = await sapi<Answers>("stuAsgGet"); P.err = ""; if (drop) { P.drafts = {}; P.conflict = false; P.st = ""; } } catch (e) { P.err = errMsg(e); P.again = retryable(e); }
   redraw();
 }
 export function stuAsgOpen(sapi: Sapi, redraw: () => void): void {

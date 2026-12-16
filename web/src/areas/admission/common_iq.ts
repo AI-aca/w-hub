@@ -94,7 +94,7 @@ export function ciqViewDialog(): void {
         <input class="sel" type="number" style="width:130px" aria-label="입시 학년도" .value=${v.year} @change=${(e: Event) => { v.year = (e.target as HTMLInputElement).value; void get(); }}>
         <select class="sel" style="width:auto" aria-label="지원학교" .value=${v.school} @change=${(e: Event) => { v.school = (e.target as HTMLSelectElement).value; void get(); }}>
           <option value="">학교를 고르세요</option>${(v.data?.groups ?? []).filter((g) => g.school_name !== ALL).map((g) => html`<option value=${g.school_name} ?selected=${g.school_name === v.school}>${g.school_name}</option>`)}</select></div>
-      ${v.err ? html`<div class="note" role="alert" style="color:var(--bad)">${v.err}</div>` : !v.data ? html`<div class="loading">불러오는 중…</div>`
+      ${v.err ? failHere(v.err, () => { v.err = ""; redrawRef(); void get(); }) : !v.data ? html`<div class="loading">불러오는 중…</div>`
         : !v.school ? html`<div class="note">학교를 고르면 그 학교 학생이 받는 공통면접질문이 나옵니다(학교 질문 + '전체' 공통 질문).</div>`
         : list.length ? html`<ol style="margin:0;padding-left:22px;line-height:1.7">${list.map((q) => html`<li style="white-space:pre-wrap">${q.question} ${q.school_name === ALL ? html`<span class="chip">전체 공통</span>` : nothing}</li>`)}</ol>`
         : html`<div class="empty">${v.school} 공통면접질문이 없습니다.</div>`}</div>
