@@ -190,7 +190,7 @@ test("우수자 명단(관리 권한): 기준 점수 직접 넣기 · 만점만 
   await expect(list).toContainText("결과가");
   await shot(page, "81_내신_우수자명단_관리_실제이름");
   await list.getByRole("link", { name: "결과가" }).click();
-  await expect(page).toHaveURL(/#\/weiz\/students\//);
+  await expect(page).toHaveURL(/#\/weiz\/naesin\/[0-9a-f-]{36}/); // 학생 한 명 화면의 [내신] 탭(차례 4-2)
 });
 
 test("우수자 명단: 기준 점수 칸 거절(빈 값·글자·음수·소수 둘째·1e2)·0 받음 · 주소 cut= 이 남아 새로 고쳐도 그대로 · 학교·학년 칸 없음 · 학교별 줄로 명단 거르기(hs=) · 센터를 바꾸면 90", async ({ page }) => {

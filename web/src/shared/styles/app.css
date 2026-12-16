@@ -33,6 +33,7 @@
   --z-sticky:20; --z-top:30; --z-pop:40; --z-modal:90;
   /* 움직임(뼈대 10절): 무엇이 어디서 나와 어디로 갔는지 알릴 때만. 시간 셋 + 가속 곡선 둘(나올 때 = 빠르게 시작해 천천히 멈춤, 들어갈 때 = 천천히 시작해 빠르게 사라짐).
      입력 자리(성적 입력 표·첨삭 칸)에는 쓰지 않는다. 기기의 '움직임 줄이기'를 켜면 아래 규칙이 모두 끈다 */
+  --pic-empty:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M6 22l5-12h18l5 12v9a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2z'/%3E%3Cpath d='M6 22h9l2 4h6l2-4h9'/%3E%3C/svg%3E");
   --dlg-s:480px; --dlg-m:760px; --dlg-l:1080px; --sheet-w:780px; --toast-w:420px; --toast-life:2500ms;
   --dur-fast:120ms; --dur-mid:200ms; --dur-slow:320ms; --ease-out:cubic-bezier(.2,.7,.1,1); --ease-in:cubic-bezier(.4,0,1,1);
   /* 그래프·점수 강조 공용 토큰(화면_기준 4-1) */
@@ -49,7 +50,7 @@ body.yonsei{ --accent:#2f5aa0; --accent-soft:#e8eef8; --gold:#2f5aa0; --gold-sof
 *{box-sizing:border-box}
 /* 움직임 줄이기(prefers-reduced-motion): 시간으로 도는 움직임·옮겨 감을 모두 끈다(한곳). 위쪽 메뉴 끝 흐림은 시간이 아니라 밀기 위치로 도는 표시라 뺀다 */
 @media (prefers-reduced-motion:reduce){
-  *:not(.top .menu),*::before,*::after{animation-duration:1ms !important;animation-iteration-count:1 !important;transition-duration:1ms !important;transition-delay:0ms !important;scroll-behavior:auto !important}
+  *:not(.top .menu),*::before,*::after{animation-duration:1ms !important;animation-iteration-count:1 !important;animation-delay:0ms !important;transition-duration:1ms !important;transition-delay:0ms !important;scroll-behavior:auto !important}
 }
 html,body{margin:0;height:100%}
 body{font-family:"Noto Sans KR",system-ui,-apple-system,"Malgun Gothic",sans-serif;font-size:var(--fs-m);color:var(--ink);background:var(--bg);-webkit-font-smoothing:antialiased}
@@ -285,6 +286,7 @@ button.savest.bad{cursor:pointer;box-shadow:inset 0 0 0 1px var(--bad)}
 .tabs a.dim{color:var(--mute);font-weight:400}
 @media (max-width:1099px){.tabs a small{display:none}} /* 좁은 폭: 탭 상태 줄 숨김, 이름만(뼈대 확정 3절의 '1024 아래' — 사이트 화면 폭 기준 1099 로). 넘치면 .tabs 가 옆으로 밀리고 켜진 탭은 화면이 보이게 옮김(layout.ts) */
 .hfacts{color:var(--ink2);font-size:var(--fs-s);white-space:nowrap} /* 학생 머리의 사실 한 줄(학년 | 학교 | 센터) — 칩이 아닌 글자 */
+.stu-views{display:inline-flex;margin-bottom:var(--sp-3)} .stu-views button{flex:none;padding:0 var(--sp-3)} /* 학생 한 명 화면 [생기부] 탭 안의 보기 고르기(생기부 진단 · 점수 근거, 차례 4-2) */
 .content{flex:1;overflow:auto;padding:var(--sp-4) var(--sp-5) var(--sp-6)}
 /* 본문 최대 폭: 아주 넓은 화면에서 카드 줄·표가 끝없이 늘지 않게(왼쪽 맞춤 그대로, 남는 폭은 오른쪽에 비움) */
 .content>*{max-width:1600px}
@@ -380,6 +382,10 @@ table.g td select{border:0;background:transparent;height:100%;width:100%;outline
 .hgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp-3)}
 .todo li{padding:var(--sp-2) 0;border-bottom:1px solid var(--line2);display:flex;gap:var(--sp-2);align-items:center}
 .empty{padding:var(--sp-7) var(--sp-4);text-align:center;color:var(--mute)}
+/* 빈 상태 그림(뼈대 10절): 빈 상자 하나. 색은 글자색 토큰을 따르는 가림판(mask)이라 작업공간 색·어두운 바탕에서도 같은 규칙 */
+.empty::before,.home-none::before{content:"";display:block;width:40px;height:40px;margin:0 auto var(--sp-2);background:var(--mute);opacity:.5;
+  -webkit-mask:var(--pic-empty) center/contain no-repeat;mask:var(--pic-empty) center/contain no-repeat}
+.empty:empty::before{display:none}
 /* ---- W-HUB 앱 공통(시안 외 추가) ---- */
 body{font-family:"Pretendard","Noto Sans KR",system-ui,-apple-system,"Malgun Gothic",sans-serif}
 a{color:inherit}
@@ -510,6 +516,29 @@ details[open]>:not(summary){animation:unfold var(--dur-mid) var(--ease-out)}
 /* 불러오는 동안의 자리 표시: 글자가 천천히 숨 쉬듯(느림 × 3) */
 .loading{animation:breathe calc(var(--dur-slow) * 3) var(--ease-in) infinite alternate}
 @keyframes breathe{to{opacity:.45}}
+/* 화면 탭·왼쪽 화면 목록: 새로 켜진 줄의 밑줄·왼쪽 막대가 나타남(위 메뉴의 켜짐 표시와 같은 길이) */
+.tabs a.on{animation:tab-on var(--dur-mid) var(--ease-out)}
+@keyframes tab-on{from{border-color:transparent}}
+.item.on{animation:item-on var(--dur-mid) var(--ease-out)}
+@keyframes item-on{from{box-shadow:inset 0 0 0 var(--gold);background-color:transparent}}
+/* 저장 표시: 저장 중은 숨 쉬듯, 저장됨·실패는 그 자리에서 살짝 커지며 바뀜(상태마다 이름이 달라 바뀔 때마다 다시 움직임) */
+.savest.ing{animation:breathe calc(var(--dur-slow) * 3) var(--ease-in) infinite alternate}
+.savest.ok{animation:st-ok var(--dur-mid) var(--ease-out)}
+.savest.bad{animation:st-bad var(--dur-mid) var(--ease-out)}
+@keyframes st-ok{from{transform:scale(.9);opacity:.5}}
+@keyframes st-bad{from{transform:scale(.9);opacity:.5}}
+/* 좁은 화면: 펼친 화면 목록은 왼쪽에서 밀려 나오고, 조건 줄을 펼치면 내용이 위에서 내려옴 */
+.side.over{animation:side-in var(--dur-mid) var(--ease-out)}
+@keyframes side-in{from{transform:translateX(-100%)}}
+.cond.open .cond-f{animation:unfold var(--dur-mid) var(--ease-out)}
+/* 줄이 더해짐: 화면이 새로 생긴 줄에 row-in 을 붙이면 살짝 내려오며 나타남(입력 표에는 쓰지 않는다 — 뼈대 10절) */
+.row-in{animation:unfold var(--dur-mid) var(--ease-out)}
+/* 홈 숫자 카드: 처음 뜰 때 차례로 올라옴(한 장씩 빠름의 절반 간격) */
+.home .kpis>.kpi{animation:kpi-in var(--dur-slow) var(--ease-out) both}
+.home .kpis>.kpi:nth-child(2){animation-delay:calc(var(--dur-fast) / 2)}
+.home .kpis>.kpi:nth-child(3){animation-delay:var(--dur-fast)}
+.home .kpis>.kpi:nth-child(4){animation-delay:calc(var(--dur-fast) * 1.5)}
+@keyframes kpi-in{from{opacity:0;transform:translateY(8px)}}
 /* 창이 열려 있는 동안 뒤 화면은 움직이지 않는다 */
 html.dlg-open{overflow:hidden}
 /* 좁은 화면: 창은 화면 가득(확인 창만 작은 상자 그대로 — 한 줄 물음을 화면 가득 띄우면 무엇을 묻는지 더 안 보인다) */

@@ -3,6 +3,7 @@
 // 지망 칸은 공용 칸 저장 줄(log.ts cellSave — from · 충돌 창 · 담당 강사 403 안내 · 머리 저장 표시). 학생 이름을 누르면 학생 › 학생 상세(줄 누르기와 따로).
 // 주소: #/weiz/class/<학기>/dash/<반 id>/<학생 id>
 import { html, nothing, type TemplateResult } from "lit-html";
+import { stuHref } from "../../shared/core/sturoute";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { go, href } from "../../shared/core/route";
@@ -92,7 +93,7 @@ function body(app: App, d: EvResp, cname: string, pick: string | undefined, choo
   const sel = list.find((r) => r.student_id === pick) ?? list[0];
   // 학생 이름 → 학생 상세(학생 열람 권한이 있을 때만). 줄을 누르면 상세로 바뀌는 것과 겹치지 않게 누름을 줄로 올리지 않는다
   const toStudent = can(app, "students", "viewer");
-  const link = (r: EvRow) => toStudent ? html`<a href=${href(app.ws, "students", r.student_id)} title="학생 상세로" @click=${(e: Event) => e.stopPropagation()}>${r.name}</a>` : r.name;
+  const link = (r: EvRow) => toStudent ? html`<a href=${stuHref(app.ws, "class", r.student_id)} title="학생 상세로" @click=${(e: Event) => e.stopPropagation()}>${r.name}</a>` : r.name;
   const h1 = (r: EvRow) => r.h1 && r.h1.pv ? html`<span class="chip ${pvClass(r.h1.pv)}">${r.h1.pv}</span> <span class="note">${r.hope1} ${sg(r.h1.m)}</span>${partTag(r.h1.part, r.trend)}` : html`<span class="note">-</span>`;
   const nPart = list.filter((r) => r.mockPart?.length).length;
   const pass = list.filter((r) => r.h1 && r.h1.m != null && r.h1.m >= 0).length;

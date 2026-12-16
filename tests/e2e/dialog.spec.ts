@@ -411,6 +411,73 @@ test("움직임: 열 때 변수 시간, 움직임 줄이기면 꺼짐(닫힐 때
   await page.emulateMedia({ reducedMotion: null });
 });
 
+for (const [w, h] of [[1440, 900], [390, 844]] as const) {
+  test(`겹침 ${w}: 창 위에는 확인·고르기 창만(뼈대 9절) — 고르기 창은 조용히 겹치고 좁은 화면에서도 가득 아님 · 보통 창을 겹치면 개발 오류`, async ({ page }) => {
+    await page.setViewportSize({ width: w, height: h });
+    const errs: string[] = [];
+    page.on("console", (m) => { if (m.type() === "error") errs.push(m.text()); });
+    await owner(page, "/#/weiz/admin/org");
+    await page.locator(".card", { has: page.getByRole("heading", { name: "학교", exact: true }) }).getByRole("button", { name: "+ 추가" }).click();
+    const base = page.getByRole("dialog", { name: "학교 추가" });
+    await expect(base).toBeVisible();
+    await expect(page.locator("html")).toHaveClass(/\bdlg-full\b/);
+    // 화면이 쓰는 고르기 창(출력물 저장 전 배경 고르기 = openChoice)을 같은 모듈로 연다
+    await page.evaluate(() => { void import("/src/shared/ui/image_save.ts").then((m) => m.askTheme("가상 배경 고르기")); }); // 고른 값을 기다리지 않음(Esc 로 닫는다)
+    const pick = page.getByRole("dialog", { name: "가상 배경 고르기" });
+    await expect(pick).toBeVisible();
+    await expect(pick).toHaveClass(/\bconfirm\b/);
+    await expect(page.locator("dialog[open]")).toHaveCount(2);
+    await expect(page.locator("html"), "맨 위가 고르기 창이면 가득 창 표시를 끈다").not.toHaveClass(/\bdlg-full\b/);
+    await settle(pick);
+    const box = (await pick.boundingBox())!;
+    expect(box.width, "고르기 창은 좁은 화면에서도 화면 가득이 아님").toBeLessThan(w);
+    await shot(page, `dlg_choice_over_${w}`);
+    await page.keyboard.press("Escape");
+    await expect(pick).toHaveCount(0);
+    await expect(base, "Esc 는 맨 위(고르기 창)만 닫음").toBeVisible();
+    expect(errs.filter((e) => e.includes("창 위에 보통 창"))).toEqual([]);
+    // 규칙을 어기는 코드(보통 창 위에 보통 창)는 개발 중 오류로 드러난다
+    await page.evaluate(() => import("/src/shared/ui/dialog.ts").then((m) => { m.openDialog("가상 겹친 창", () => "가상 본문" as never); }));
+    await expect(page.getByRole("dialog", { name: "가상 겹친 창" })).toBeVisible();
+    await expect.poll(() => errs.filter((e) => e.includes("창 위에 보통 창을 열었습니다(가상 겹친 창)")).length).toBe(1);
+  });
+}
+
+test("움직임 빈 자리(뼈대 10절): 탭·왼쪽 목록·저장 표시·좁은 목록·조건 줄·홈 숫자 카드 · 빈 상태 그림 — 변수 시간, 움직임 줄이기면 꺼짐", async ({ page }) => {
+  await owner(page, `/#/weiz/class/${term}/overview`);
+  await expect(page.locator(".head h1")).toHaveText("수업 현황");
+  // 실제 화면: 왼쪽 화면 목록의 켜진 줄
+  const on = page.locator("aside.side .item.on").first();
+  await expect(on).toBeVisible();
+  expect(await on.evaluate((el) => [getComputedStyle(el).animationName, getComputedStyle(el).animationDuration])).toEqual(["item-on", "0.2s"]);
+  // 같은 규칙을 쓰는 다른 자리(그 상태가 되기까지 긴 준비가 필요한 것): 같은 문서에 붙인 가상 요소로 CSS 규칙을 본다
+  const probe = () => page.evaluate(() => {
+    const host = document.createElement("div");
+    host.innerHTML = `<div class="tabs"><a class="on">가</a></div><span class="savest ok">저장됨</span><span class="savest bad">실패</span><span class="savest ing">저장 중</span>
+      <aside class="side over"></aside><div class="cond open"><div class="cond-f"></div></div><div class="row-in"></div>
+      <div class="home"><div class="kpis"><div class="kpi"></div><div class="kpi"></div><div class="kpi"></div><div class="kpi"></div></div></div><div class="empty">자료가 없습니다.</div>`;
+    host.style.cssText = "position:absolute;left:-9999px;top:0";
+    document.body.appendChild(host);
+    const a = (sel: string) => { const cs = getComputedStyle(host.querySelector(sel)!); return `${cs.animationName} ${cs.animationDuration} ${cs.animationDelay}`; };
+    const out = {
+      tab: a(".tabs a.on"), ok: a(".savest.ok"), bad: a(".savest.bad"), ing: a(".savest.ing"), side: a(".side.over"), cond: a(".cond.open .cond-f"), row: a(".row-in"),
+      kpi1: a(".kpi:nth-child(1)"), kpi4: a(".kpi:nth-child(4)"),
+      empty: getComputedStyle(host.querySelector(".empty")!, "::before").maskImage.includes("svg"),
+    };
+    host.remove();
+    return out;
+  });
+  expect(await probe()).toEqual({
+    tab: "tab-on 0.2s 0s", ok: "st-ok 0.2s 0s", bad: "st-bad 0.2s 0s", ing: "breathe 0.96s 0s", side: "side-in 0.2s 0s", cond: "unfold 0.2s 0s", row: "unfold 0.2s 0s",
+    kpi1: "kpi-in 0.32s 0s", kpi4: "kpi-in 0.32s 0.18s", empty: true,
+  });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const r = await probe();
+  for (const k of ["tab", "ok", "bad", "ing", "side", "cond", "row", "kpi1", "kpi4"] as const) expect(r[k], `움직임 줄이기: ${k}`).toMatch(/ 0\.001s 0s$/);
+  expect(await on.evaluate((el) => getComputedStyle(el).animationDuration)).toBe("0.001s");
+  await page.emulateMedia({ reducedMotion: null });
+});
+
 for (const [w, h] of WIDTHS) {
   test(`알림 ${w}: 한 자리 · 머리 줄 안 가림 · 같은 알림 합침 · 셋까지`, async ({ page }) => {
     await page.setViewportSize({ width: w, height: h });

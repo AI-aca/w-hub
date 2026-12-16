@@ -1,7 +1,7 @@
 // 공용 창 부품(화면_기준 4-6): 가운데 창(openDialog) · 옆 창(openSheet) · 확인 창(ask).
 // 셋 다 같은 규칙: [닫기]·Esc·바깥 누르기·아래 줄 [취소]로 닫힘 — 창 안 입력 칸을 고쳤으면 먼저 묻는다(화면이 dirty 를 넘기면 그것이 앞선다),
 // 커서는 창 안에만, 닫으면 연 단추로 커서가 돌아감, 뒤 화면은 안 움직임, 화면(주소의 경로)을 옮기면 닫힘,
-// 좁은 화면(767 이하)은 화면 가득, 움직임은 변수(--dur-*·--ease-*). 창 위에 겹칠 수 있는 것은 확인 창(ask)뿐이다.
+// 좁은 화면(767 이하)은 화면 가득, 움직임은 변수(--dur-*·--ease-*). 창 위에 겹칠 수 있는 것은 확인 창(ask)과 고르기 창(openChoice — 단추로 고르는 확인 창)뿐이다(뼈대 9절).
 // 알림(toast) 상자는 하나: 창이 열려 있으면 맨 위 창 안으로 옮겨 붙고(창 밖은 비활성이라 거기 두면 읽히지도 눌리지도 않음), 창이 닫히면 본문으로 돌아간다.
 // 기다림·실패 자리(#net, shared/ui/net.ts — 불러오는 띠·8초 안내·실패 띠)도 같은 길(raiseToasts)로 맨 위 창 안에 붙는다(#161 검수 중간 1).
 // 실패 알림은 그 창의 오류 줄에도 적는다(#156 검수 M-1, 확인 검수 M-A). 고친 창이 열린 채 화면을 옮기려 하면 옮기기 전에 묻는다(확인 검수 M-B).
@@ -192,10 +192,13 @@ function ghost(d: HTMLDialogElement, sheet: boolean): void {
   void an.finished.then(() => g.remove(), () => g.remove());
 }
 
-function mount(kind: "dialog" | "sheet", title: string, head: () => TemplateResult, body: DialogBody, opt: DialogOpt & { confirm?: boolean; className?: string; onClose?: () => void }): DialogHandle & { el: HTMLDialogElement } {
+/** 창 위에 보통 창을 여는가(뼈대 9절 — 겹쳐도 되는 것은 확인 창·고르기 창뿐). 화면 코드가 규칙을 어기면 개발 중 오류로 알린다(시험 로그에 남음) */
+const stackBad = (kind: "dialog" | "sheet", opt: { confirm?: boolean; choice?: boolean }): boolean => kind === "dialog" && !opt.confirm && !opt.choice && OPEN.some((x) => !x.sheet && x.d.isConnected);
+function mount(kind: "dialog" | "sheet", title: string, head: () => TemplateResult, body: DialogBody, opt: DialogOpt & { confirm?: boolean; choice?: boolean; className?: string; onClose?: () => void }): DialogHandle & { el: HTMLDialogElement } {
+  if (stackBad(kind, opt)) console.error(`창 위에 보통 창을 열었습니다(${title}) — 겹쳐도 되는 것은 확인 창(ask)·고르기 창(openChoice)뿐입니다`);
   const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const d = document.createElement("dialog");
-  d.className = [kind === "sheet" ? "sheet" : "dlg size-" + (opt.size ?? "m"), opt.confirm ? "confirm" : "", opt.className ?? ""].filter(Boolean).join(" ");
+  d.className = [kind === "sheet" ? "sheet" : "dlg size-" + (opt.size ?? "m"), opt.confirm || opt.choice ? "confirm" : "", opt.className ?? ""].filter(Boolean).join(" ");
   d.setAttribute("aria-label", title);
   d.setAttribute("closedby", "none"); // 브라우저가 Esc 로 직접 닫지 않게(Esc 는 위 keydown 에서 cancel)
   // lit 은 이 표 앞까지만 그린다 — 창이 열린 동안 뒤에 붙는 알림 상자(raiseToasts)를 다시 그릴 때 지우지 않게
@@ -305,6 +308,15 @@ export function openDialog(title: string, body: DialogBody, opt: DialogOpt = {})
   const lg = opt.logo ? logo(parseRoute().ws, "doc") : null;
   const m = mount("dialog", title, () => html`<div class="dh">${lg ? html`<img class="dlg-logo" src=${lg.url} alt="">` : nothing}<h2>${title}</h2><div class="sp"></div>${opt.tools
     ? html`${opt.tools()}<button class="btn" @click=${() => h?.cancel()}>닫기</button>` : closeBtn(() => h?.cancel())}</div>`, body, opt);
+  h = m;
+  return { close: m.close, redraw: m.redraw, cancel: m.cancel };
+}
+
+/** 고르기 창: 단추로 고르기만 하는 확인 창(다른 분이 먼저 바꿈 · 이 회차만/같이 · 배경 고르기 등). 확인 창과 같은 종류라 다른 창 위에 겹쳐도 되고
+ *  좁은 화면에서도 가득 채우지 않는다. 확인 창과 달리 화면(경로)을 옮기면 닫힌다(보통 창과 같음). 크기는 보통이 기본(두 값을 나란히 보이는 창이 있어서) */
+export function openChoice(title: string, body: DialogBody, opt: { size?: DialogSize; onClose?: () => void } = {}): DialogHandle {
+  let h: DialogHandle | null = null;
+  const m = mount("dialog", title, () => html`<div class="dh"><h2>${title}</h2><div class="sp"></div>${closeBtn(() => h?.cancel())}</div>`, body, { ...opt, choice: true });
   h = m;
   return { close: m.close, redraw: m.redraw, cancel: m.cancel };
 }

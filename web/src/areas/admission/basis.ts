@@ -46,19 +46,20 @@ export function basisMain(app: App, sid: string, id: number): TemplateResult {
 }
 
 /** 점수 근거 본문(머리 없이) — 학생 한 명 화면과 목록 위 큰 창(진단 결과표 창의 '점수 근거' 탭)이 같이 쓴다. pick = 다른 채점 결과를 고를 때 */
-export function basisBody(app: App, sid: string, id: number, pick: (id: string) => void): TemplateResult {
+export function basisBody(app: App, sid: string, id: number, pick: (id: string) => void, wrap = true): TemplateResult {
+  const box = (t: TemplateResult) => (wrap ? html`<div class="content">${t}</div>` : t); // wrap = false: 학생 화면 생기부 탭 안(그 화면의 본문 칸 안에 넣음)
   openStudent(app, sid);
   if (B.key !== `${sid}|${id}`) void loadBasis(app, sid, id);
   const s = D.data?.student.id === sid ? D.data.student : null;
   // 실패·시간 넘김: 오류 글 + [다시 시도](열쇠를 비우면 다시 그릴 때 다시 부름)
-  if (B.err) return html`<div class="content"><div class="card"><div class="empty" role="alert">${B.err}
-    <div style="margin-top:12px"><button class="btn pri" @click=${() => { B.key = ""; B.err = ""; app.redraw(); }}>다시 시도</button></div></div></div></div>`;
+  if (B.err) return box(html`<div class="card"><div class="empty" role="alert">${B.err}
+    <div style="margin-top:12px"><button class="btn pri" @click=${() => { B.key = ""; B.err = ""; app.redraw(); }}>다시 시도</button></div></div></div>`);
   const d = B.data;
   if (!d || B.key !== `${sid}|${id}`) return html`<div class="loading" role="status" aria-live="polite">${s ? `${label(s)} · ` : ""}점수 근거 불러오는 중…</div>`;
-  if (!d.basis) return html`<div class="content"><div class="card"><div class="empty">아직 진단 결과가 없습니다. [생기부 진단] 탭에서 생기부를 올리고 진단하면 여기에 30개 항목 점수 근거가 나옵니다.</div></div></div>`;
+  if (!d.basis) return box(html`<div class="card"><div class="empty">아직 진단 결과가 없습니다. [생기부 진단] 탭에서 생기부를 올리고 진단하면 여기에 30개 항목 점수 근거가 나옵니다.</div></div>`);
   const b = d.basis, target = L.data?.rows.find((r) => r.student_id === sid && r.track_status === "active")?.target_school ?? "";
   const old = b.engine === "sci";
-  return html`<div class="content">
+  return box(html`
     <p class="note" style="margin:0 0 8px">${old ? "옛 과학고 사이트에서 채점한 결과입니다(읽기만)." : html`${STAGE_KO[b.stage] ?? b.stage} 생기부로 진단한 결과입니다(읽기만).`}
       진단이 여러 번이면 아래에서 고릅니다.</p>
     ${d.list.length > 1 ? html`<div class="ps-top"><span>채점 결과</span><select class="sel" style="width:auto" aria-label="채점 결과 고르기" .value=${String(b.id)}
@@ -76,7 +77,7 @@ export function basisBody(app: App, sid: string, id: number, pick: (id: string) 
       <div class="cb bs-rep">${b.report.trim() ? b.report.split(/^\s*-{3,}\s*$/m).map((part, i) => html`${i ? html`<hr>` : nothing}${md(part)}`) : html`<span class="note">분석 리포트가 존재하지 않습니다.</span>`}</div></div>
     <div class="card" aria-label="30개 세부 항목별 채점 주요 근거"><div class="ch"><h3>30개 세부 항목별 채점 주요 근거</h3></div>
       <div class="cb">${b.cards.length ? html`<div class="bs-grid">${b.cards.map((c) => card(c, !!d.admin))}</div>` : html`<div class="empty">근거 자료를 읽지 못했습니다.</div>`}</div></div>
-  </div>`;
+  `);
 }
 
 /** 원본 renderScoreBasisCards 와 같은 짜임: '학기]'·'학년]' 줄은 ▶ 머리줄, 그 밑이 비면 '- 기재 내용 없음 -' */
