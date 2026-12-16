@@ -712,8 +712,9 @@ test("학생 링크: 메뉴 4개 · 공통과제 답 저장 · 생기부 기반 
 
 test("선생님 예상질문 탭: 공통과제 답 카드 · 답 첨삭 공유(iv_annot)", async ({ page }) => {
   await open(page, "ys-vw@test.kr", `/#/${WS}/interview/${S.F1}/${S.tF1}`);
-  await expect(page.locator(".head .tabs a")).toHaveText(["생기부 진단", "자소서", "면접"]);
-  await expect(page.locator(".head .tabs a.on")).toHaveText("면접");
+  // 예상질문 화면의 탭 줄 = 학생 한 명 화면의 탭 줄 그대로(항목 117 E9 — 열람은 학생 정보 탭도 볼 수 있는 계정)
+  await expect(page.locator(".head .tabs a")).toHaveText(["학생 정보", "생기부", "자소서", "면접", "지원·합격"].map((x) => new RegExp(`^${x}`)));
+  await expect(page.locator(".head .tabs a.on")).toHaveText(/^면접/);
   const c = page.getByLabel("공통과제 답");
   await expect(c).toContainText("1/2개 답함");
   await c.locator("summary").click();

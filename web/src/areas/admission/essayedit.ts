@@ -6,6 +6,8 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { admHref, href } from "../../shared/core/route";
+import { tabOfMenu } from "../../shared/core/sturoute";
+import { stuSlot } from "../../shell/stuslot";
 import { ask, dt, errMsg, nw, openDialog, toast, ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
@@ -28,17 +30,18 @@ import { admCrumb, admList } from "./crumb";
 
 export const STATUS_CLS: Record<string, string> = { 작성전: "chip", 작성중: "chip info", 최종제출: "chip ok" };
 
-/** 탭 줄(학생 한 명 화면과 같음): 생기부 진단 · 점수 근거(옛 과학고 채점, 6-10) · 자소서 · 면접(6-10 예상질문, 원장님 12-14 이름 통일) */
-//   작업공간 B(외고·국제고, 7단계): 첫 탭 = 생기부 진단(160점), 옛 과학고 점수 근거 탭 없음
-//   작업공간 A 의 '생기부 분석만' 학생(입시 관리 끔, 0025 · 항목 116)은 자소서·면접 탭을 내지 않는다(학생 정보를 아직 못 받았으면 낸다 — 받으면 다시 그림)
+/** 탭 줄 = 학생 한 명 화면의 탭 줄 그대로(학생 정보 · 내신 · 모의고사 · 〔입시: 생기부 · 자소서 · 면접 · 지원·합격〕 · 실전특강 — 항목 117 E9, 같은 학생은 한 틀).
+ *  켜진 탭 = 지금 메뉴(자소서 편집·보기 = 자소서, 예상질문 = 면접). 점수 근거는 탭이 아니라 [생기부] 탭 안. 주소는 그대로(자소서·면접 탭은 학생 화면의 그 탭으로).
+ *  학생 정보를 아직 받지 않았거나 학생 권한으로 못 여는 학생(stuSlot.away)은 입시 탭만: 생기부 · 자소서 · 면접(이 화면의 주소).
+ *  작업공간 A 의 '생기부 분석만' 학생(입시 관리 끔, 0025 · 항목 116)은 그때 자소서·면접 탭을 내지 않는다(학생 화면 줄은 '대상 아님'으로 흐리게) */
 export function essayTabs(app: App, sid: string, tid: number) {
   openStudent(app, sid);
+  const row = stuSlot.tabs?.(app, sid, tabOfMenu(app.route.menu) ?? "record");
+  if (row) return row;
   const manage = isManage(regOf(sid, tid));
-  // 생기부 진단·점수 근거는 [생기부] 메뉴 주소로(학생 한 명 화면의 생기부 탭 — 지금 켜진 자소서·면접 메뉴에 두면 그 메뉴 탭이 열림, 차례 4-2)
-  return [{ key: "record", label: "생기부 진단", href: href(app.ws, "record", sid) },
-    ...(app.ws === "yonsei" ? [] : [{ key: "basis", label: "점수 근거", href: href(app.ws, "record", sid, "basis") }]),
-    ...(manage ? [{ key: "essay", label: "자소서", href: admHref(app.ws, sid, "essay", String(tid)) },
-      { key: "interview", label: "면접", href: admHref(app.ws, sid, "interview", String(tid)) }] : [])];
+  return [{ key: "record", label: "생기부", href: href(app.ws, "record", sid), group: "입시" },
+    ...(manage ? [{ key: "essay", label: "자소서", href: admHref(app.ws, sid, "essay", String(tid)), group: "입시" },
+      { key: "interview", label: "면접", href: admHref(app.ws, sid, "interview", String(tid)), group: "입시" }] : [])];
 }
 
 export function essayMain(app: App, sid: string, tid: number): TemplateResult {

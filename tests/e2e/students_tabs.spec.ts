@@ -547,7 +547,7 @@ test("왼쪽 명단 빠르게 두 번: 앞 학생(탭가) 응답을 늦춰도 �
   await expect.poll(() => done2, { timeout: 10_000 }).toBe(held2);
   await expect(page.locator(".head")).toContainText("탭가");
   await expect(page.locator(".head")).not.toContainText("탭다");
-  await page.locator(".head").getByRole("tab", { name: "생기부 진단" }).click();
+  await page.locator(".head .tabs a[data-tab=record]").click(); // 자소서 편집 화면의 탭 줄 = 학생 화면 탭 줄(항목 117 E9)
   await expect(page.getByRole("heading", { name: "탭가" })).toBeVisible();
   await expect(page.getByLabel("업로드한 생기부")).toBeVisible();
   await page.unroute(API);
@@ -563,13 +563,33 @@ test("#193-1 처음 연 목록은 그 학생의 입시 세부 화면(자소서 �
   await open(page, "owner@test.kr", `/#/${WS}/essay`);
   await page.locator(".main table tbody tr", { hasText: "탭가" }).locator("td").first().click();
   await expect(page).toHaveURL(new RegExp(`#/${WS}/essay/${I.탭가}/${tr}`));
-  await page.locator(".head").getByRole("tab", { name: "생기부 진단" }).click();
+  await page.locator(".head .tabs a[data-tab=record]").click();
   await expect(page).toHaveURL(new RegExp(`#/${WS}/record/${I.탭가}(\\?[^?]*)?$`));
   const back = page.locator(".side .s1 a.btn");
   await expect(back).toHaveText("← 자소서 목록");
   await expect(back).toHaveAttribute("href", new RegExp(`#/${WS}/essay(\\?[^/]*)?$`));
   await expect(page.locator(".side nav.s2 a.item").first()).toHaveText(/^탭가/);
   await expect(page.locator(".side nav.s2")).not.toContainText("생기부 진단");
+});
+
+// 항목 117 E9: 같은 학생은 한 틀 — 생기부 목록에서 연 학생 화면과 자소서 목록에서 연 자소서 편집 화면의 탭 줄이 같다(켜진 탭만 다름, 점수 근거는 탭이 아님)
+test("E9 같은 학생 한 틀: 생기부 목록·자소서 목록에서 열어도 같은 탭 줄 · 켜진 탭만 다름 (1440·390)", async ({ page, request }) => {
+  const tr = (await call(request, "admEssayList")).rows.find((r: J) => r.name === "탭가").track_id;
+  await open(page, "owner@test.kr", `/#/${WS}/home`);
+  for (const w of [1440, 390]) {
+    await page.setViewportSize({ width: w, height: w > 400 ? 900 : 844 });
+    for (const [menu, url, on] of [["record", `record/${I.탭가}`, "record"], ["essay", `essay/${I.탭가}/${tr}`, "essay"]]) {
+      await page.goto(`/#/${WS}/${menu}`);
+      await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
+      await page.locator(".main table tbody tr", { hasText: "탭가" }).locator("td").first().click();
+      await expect(page).toHaveURL(new RegExp(`#/${WS}/${url}`));
+      await expect.poll(() => labels(tabs(page))).toEqual(ALL);
+      await expect(tabOf(page, on)).toHaveClass(/\bon\b/);
+      await expect(tabs(page).filter({ hasText: "점수 근거" })).toHaveCount(0);
+      await shot(page, `E9_${menu === "record" ? "생기부" : "자소서"}목록에서_${w}`);
+    }
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
 });
 
 test("#193-2 학생 권한 센터 밖 학생: 입시 목록에서 눌러도·주소로 바로 들어와도 예전 입시 학생 화면(오류 화면 아님)", async ({ page, request }) => {
