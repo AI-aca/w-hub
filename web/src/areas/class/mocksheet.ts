@@ -68,7 +68,7 @@ export function mockSheetMain(app: App, rPart?: string, cPart?: string): Templat
   const cname = cls ? classes().find((c) => c.id === cls)?.name ?? "" : "전체";
   M.open = null;
   const ready = !!d?.round && !M.err;
-  return html`${head({ title: "실전특강 성적표", primary: html`<button class="btn pri" ?disabled=${!ready || !d?.rows.length} title="종이 모양으로 보고 인쇄(인쇄 창에서 PDF로 저장도 됨)" @click=${() => M.open?.()}>보기·인쇄</button>`, cond: classCond(app, { summary: [d?.round ? `${d.round}회` : "", cname].filter(Boolean).join(" · "),
+  return html`${head({ title: "실전특강 성적표", primary: html`<button class="btn pri" ?disabled=${!ready || !d?.rows.length} title="종이 모양으로 보고 인쇄(인쇄 창에서 PDF로 저장도 됨)" @click=${() => M.open?.()}>보기·인쇄</button>`, cond: classCond(app, { summary: [d?.round ? `${d.round}회차` : "", cname].filter(Boolean).join(" · "),
     body: html`${rounds}${classPicker(cls ?? 0, true, (c) => to(round, c || null))}` }) })}
   <div class="content">${M.err ? failHere(M.err, () => { M.key = ""; M.err = ""; app.redraw(); }) : !d ? html`<div class="loading">계산 중…</div>` : body(app, d, cname)}</div>`;
 }

@@ -5,6 +5,7 @@
 //   5 (D1) 열람 계정은 모의고사·내신 첫 화면이 보는 화면(종합성적·성적 통계), 입력 화면을 열면 입력 방법 대신 '보기 전용' 한 줄. 입력 계정은 그대로
 //   6 (D3) 요일 틀이 비어 있으면 [주차 일괄 생성]이 잠기고 옆에 까닭 한 줄(날짜별 회차에서는 요일 틀로 가는 링크)
 //   7 (D2) 리포트 차수는 '리포트 n차'(묶음 이름 '리포트 차수'), 실전특강 성적표 회차는 'n회차'
+//   8 (독립 둘러보기 12-17) 열람에게 고치는 방법 글을 보이지 않음(시간표 · 날짜별 회차 · 수업 현황 · 출제 통계), 출제 통계 기록 없음은 한 번, 390 성적표 조건 요약 n회차
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { NS, OWNER, S, seed, USERS, WS } from "./guide_steps";
@@ -86,7 +87,7 @@ test("5 (D1) 열람 계정: 첫 화면 = 보는 화면 · 입력 화면은 '보�
   await expect(page.locator("main h1")).toHaveText("성적 입력");
   await expect(page.getByTestId("view-only")).toHaveText("보기 전용입니다. 점수는 입력 권한이 있는 분이 넣습니다.");
   await expect(page.locator("main")).not.toContainText("엑셀에서 여러 칸을 복사해");
-  await page.goto(`/#/${WS}/naesin`);
+  await page.goto(`/#/${WS}/naesin`); await calm(page); // 읽기가 끝난 뒤 누른다(읽는 중에 누르면 성적 통계에 머문 일이 두 번 — 까닭 미확인, 보고서에 적음)
   await expect(page.locator("main h1")).toHaveText("성적 통계");
   await expect(side("성적 통계")).toHaveAttribute("aria-current", "page");
   await side("성적 입력").click();
@@ -123,4 +124,33 @@ test("7 (D2) 리포트 차수 = '리포트 n차'(묶음 이름 '리포트 차수
   await expect(page.locator(".cf", { has: g }).locator(".cf-l")).toHaveText("리포트 차수");
   await page.goto(`/#/${WS}/class/${S.tA2}/mock`); await calm(page);
   await expect(page.getByRole("tablist", { name: "회차" }).getByRole("tab").first()).toHaveText(/^1회차/);
+});
+
+test("8 (독립 둘러보기 12-17) 열람: 고치는 방법 글은 고칠 수 있는 분에게만 · 출제 통계 기록 없음은 한 번 · 390 성적표 조건 요약도 'n회차'", async ({ page }) => {
+  await open(page, `/#/${WS}/class/${S.tA2}/summary`, USERS.viewer, USERS.viewer);
+  await calm(page);
+  await expect(page.locator("main h1")).toHaveText("시간표");
+  await expect(page.locator("main .content")).not.toContainText("칸을 누르면 과목·강사를 고칩니다");
+  await page.goto(`/#/${WS}/class/${S.tA2}/detail`); await calm(page);
+  await expect(page.locator("main .content")).not.toContainText("회차를 고치거나 지웁니다");
+  await page.goto(`/#/${WS}/class/${S.tA2}/overview`); await calm(page);
+  await expect(page.locator("main .content")).not.toContainText("[날짜별 회차]에서 넣습니다");
+  await page.goto(`/#/${WS}/naesin/qstats`); await calm(page);
+  await expect(page.locator("main h1")).toHaveText("출제 통계");
+  await expect(page.locator("main .empty")).toHaveCount(1); // 그림 칸마다 되풀이하지 않음
+  await expect(page.locator("main .empty")).toContainText("기록이 없습니다.");
+  await expect(page.locator("main .empty")).not.toContainText("[문항 입력]");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/#/${WS}/class/${S.tA2}/mock`); await calm(page);
+  await expect(page.locator("main .head")).toContainText(/\d+회차 · /);
+  await expect(page.locator("main .head")).not.toContainText(/\d+회 · /);
+});
+
+test("8-2 원장: 시간표 · 출제 통계 안내 글은 그대로", async ({ page }) => {
+  await open(page, `/#/${WS}/class/${S.tA2}/summary`);
+  await calm(page);
+  await expect(page.locator("main .content")).toContainText("칸을 누르면 과목·강사를 고칩니다");
+  await page.goto(`/#/${WS}/naesin/qstats`); await calm(page);
+  await expect(page.locator("main .empty")).toHaveCount(1);
+  await expect(page.locator("main .empty")).toContainText("문항은 [문항 입력]에서 넣습니다.");
 });
