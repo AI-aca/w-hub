@@ -138,6 +138,10 @@ Deno.test({ name: "학생: 동시 수정 막기·변경 이력·보관은 관리
   const d = (await call({ action: "studentGet", token: owner, ws: "weiz", id: studentId })).json;
   eq(d.history[0].action, "학생 변경");
   eq(d.history[0].detail.changes["메모"], ["", "물리 강함"]);
+  // 같은 번호(ver)로 동시에 둘: 하나만 저장, 뒤 것은 409(번호 비교와 고치기가 한 문장 — #185·#186 검수 확인 6-①). 회마다 두 값 모두 지금 값과 다르게
+  await race(["studentSave"], { rounds: 5, statuses: [200, 409],
+    setup: async (i) => ({ i, s: (await call({ action: "studentGet", token: owner, ws: "weiz", id: studentId })).json.student }),
+    calls: ["가", "나"].map((w) => ({ i, s }: { i: number; s: Record<string, unknown> }) => call({ action: "studentSave", token: owner, ws: "weiz", ...s, memo: `동시${i}${w}` })) });
   eq((await call({ action: "studentArchive", token: teacher, ws: "weiz", id: studentId })).status, 403);
   eq((await call({ action: "studentArchive", token: owner, ws: "weiz", id: studentId })).json.ok, true);
   eq((await call({ action: "studentList", token: owner, ws: "weiz" })).json.rows.length, 2);

@@ -505,7 +505,14 @@ test("합불 다시 보내기(PR #110 검수 중간): 저장 실패 뒤 그사�
 test("좁은 화면(390px): 합격·링크 보기·입학요강이 가로로 넘치지 않음", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, "sci-ed@test.kr");
+  // 휴대폰에서 위 띠 메뉴를 누르면 그 메뉴의 화면 목록이 펼쳐진다(#190) — 켜진 줄을 눌러 닫고 본문으로(사람이 누르는 차례 그대로)
+  const toPage = async () => {
+    await expect(page.locator("aside.side.over")).toBeVisible();
+    await page.locator("aside.side.over a[aria-current=page]").click();
+    await expect(page.locator("aside.side.over")).toHaveCount(0);
+  };
   await sciView(page);
+  await toPage();
   const over = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(await over(), "학생 목록").toBeLessThanOrEqual(0);
   // 위 메뉴가 세로로 깨지지 않음(품질 1차 점수표 E6): 머리띠는 정한 높이(560px 아래는 위 줄 + 메뉴 줄 = 92px, 남은 화면 일), 메뉴 글자도 한 줄(줄바꿈 없음)
@@ -517,9 +524,11 @@ test("좁은 화면(390px): 합격·링크 보기·입학요강이 가로로 넘
   const oneLine = async () => { for (const k of await chipsOf(page).getByRole("button").all()) expect((await k.boundingBox())!.height, (await k.textContent()) ?? "").toBeLessThanOrEqual(34); };
   await oneLine();
   await page.locator(".top").getByRole("link", { name: "생기부", exact: true }).click();
+  await toPage();
   await expect(chipsOf(page).getByRole("button", { name: /^진단 끝/ })).toBeVisible();
   await oneLine();
   await sciView(page);
+  await toPage();
   await shot(page, "07_좁은화면_목록");
   await kind(page, "영재학교");
   expect(await over(), "학생 목록(영재학교)").toBeLessThanOrEqual(0);

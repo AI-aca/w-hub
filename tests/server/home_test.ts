@@ -228,6 +228,9 @@ Deno.test({ name: "숫자마다 그 화면 조회가 주는 값과 같음(실전
     ok(card(h, "weekly_missing").note.includes(`일부만 ${s.part}`), `${u} 일부만`);
     ok(card(h, "weekly_focus").note.includes(`미조치 ${s.fp}`), `${u} 미조치`);
     eq(s.mine, u === "tw", `${u} 내 담당 여부`);
+    eq(card(h, "weekly_alerts").go.params.view, s.badge ? "teacher" : "all", `${u} 과목 경보 카드가 여는 보기(누름 점검 #10)`);
+    eq(card(h, "weekly_focus").go.params.view, s.mine ? "teacher" : "class", `${u} 집중관리 카드가 여는 보기(같은 꼴 2)`);
+    eq([card(h, "weekly_alerts").go.params.f, card(h, "weekly_missing").go.params.only], [s.badge ? "open" : undefined, s.mine ? "1" : "0"], `${u} 홈이 센 범위(처리할 상태·내 칸만)를 주소에 실음`);
   }
   const ow = await screenWeekly("owner"), t = await screenWeekly("tw");
   eq(ow.none, 2, "가상 자료: 최근 회차 W1·W3 두 칸 미입력"); eq(t.none, 1, "담당 강사는 맡은 W1 칸만"); ok(ow.part >= 1);
@@ -394,6 +397,8 @@ Deno.test({ name: "낮음-2: 원장·실전특강 관리자가 강사로도 연�
       eq([card(h, "weekly_missing").value, card(h, "weekly_alerts").value, card(h, "weekly_focus").value], [s.none, s.open, s.fn], `${u} 세 숫자`);
       eq([card(h, "weekly_missing").note.includes("내 담당"), card(h, "weekly_alerts").note.includes("내 담당"), card(h, "weekly_focus").note.includes("내 담당")],
         [s.mine, s.badge, s.mine], `${u} 내 담당 표시`);
+      eq(card(h, "weekly_alerts").go.params.view, s.badge ? "teacher" : "all", `${u} 과목 경보 카드가 여는 보기`);
+      eq(card(h, "weekly_focus").go.params.view, s.mine ? "teacher" : "class", `${u} 집중관리 카드가 여는 보기`);
     }
     const so = await screenWeekly("owner");
     eq([so.none, so.badge, so.mine], [2, true, false], "원장: 입력 현황은 전체 반(미입력 2칸), 과목 경보만 내 담당");
