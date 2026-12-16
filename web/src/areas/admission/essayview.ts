@@ -6,6 +6,7 @@ import { admHref } from "../../shared/core/route";
 import { dt, ymd } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { head } from "../../shell/layout";
+import { qSetupGo } from "./sciset";
 import { label } from "./state";
 import { curSchool, dirty, E, load, pickSchool, retry, saved, schools, SPLIT, splitParts } from "./essaystate";
 import { failView, loadingView } from "./loading";
@@ -74,6 +75,6 @@ function paper(app: App): TemplateResult {
         return html`<section class="ev-q"><h2>[${q.label}]</h2>${q.content ? html`<div class="ev-prompt">${q.content}</div>` : nothing}
           <div class="ev-ans">${!t.trim() ? html`<span class="note">내용 없음</span>` : parts ? parts.map((p, i) => html`<div class="ev-part"><b>[${q.details[i]?.title || `세부항목 ${i + 1}`}]</b><div class="ev-txt">${p.trim() || html`<span class="note">내용 없음</span>`}</div></div>`)
             : html`<div class="ev-txt">${t}</div>`}</div></section>`;
-      }) : html`<div class="empty">작성된 자소서 내용이 없습니다. 지원학교 문항이 아직 없습니다 — 원장님이 자소서 › 자소서 설정 › 학교별 자소서 문항에서 넣으면 씁니다.</div>`}
+      }) : html`<div class="empty">작성된 자소서 내용이 없습니다. 지원학교 문항이 아직 없습니다 — ${qSetupGo(app)}</div>`}
     </div>`;
 }

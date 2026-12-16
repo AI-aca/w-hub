@@ -13,6 +13,8 @@ import type { DialogHandle } from "../../shared/ui/dialog";
 import { ask, dtcell, errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
+import { can } from "../../shell/app";
+import { href } from "../../shared/core/route";
 import { smsText } from "./sciwords";
 import { grow } from "../../shared/ui/textbox";
 
@@ -25,6 +27,14 @@ interface Edit { id: number | null; ver: number; name: string; year: string; spa
 
 /** 작업공간 B(외고·국제고, 7단계)는 학교 낱말이 '학교', 문자 머리말 칸(sms_head)이 더 있다 */
 const K = () => (Q.ws === "yonsei" ? "학교" : "과학고");
+/** 문항이 없는 선생님 화면(자소서 쓰기·뷰어)의 안내(#215 검수 2 — 다른 빈 자리와 같은 방식): 자소서 설정을 열 수 있으면(입시 관리 권한) 그 화면 링크, 아니면 권한 있는 분께.
+ *  카드 이름은 이 파일이 그리는 카드 제목 그대로(작업공간마다 다름) */
+export function qSetupGo(app: App): TemplateResult {
+  const card = `${app.ws === "yonsei" ? "학교" : "과학고"}별 자소서 문항 및 글자수`;
+  return can(app, "admission", "admin")
+    ? html`<a href=${href(app.ws, "essay", "settings")}>자소서 설정</a>의 '${card}'에서 넣으면 씁니다.`
+    : html`자소서 설정 권한이 있는 분이 '${card}'에 넣으면 씁니다.`;
+}
 const Q = { ws: "", head: "", data: null as Resp | null, err: "", loading: false, year: "all", edit: null as Edit | null, busy: false, msg: "", notice: "", nBusy: false, nMsg: "", nBad: false };
 /** 설정 화면 저장 표시(머리 오른쪽 끝, 화면_기준 4-5): 마지막으로 누른 저장의 결과 */
 export const SV = { st: "" as SaveSt, msg: "" };

@@ -114,6 +114,29 @@ test("7 실전특강 반이 없는 학기: 평가 대시보드·학생 리포트
   await p2.close();
 });
 
+test("빈 자리 글이 가리키는 화면 이름 = 그 메뉴의 실제 왼쪽 줄·안쪽 탭·카드 이름(글자까지)", async ({ page }) => {
+  sql(`update core.workspace_areas set ready = true where (workspace_id = '${WS}' and area = 'analysis') or (workspace_id = 'yonsei' and area = 'admission')`);
+  const side = (name: string) => expect(page.locator(".side").getByRole("link", { name, exact: true }), `왼쪽 줄 '${name}'`).toBeVisible({ timeout: 15_000 });
+  // 모의고사: [시험 목록] · [성적 입력]
+  await open(page, `/#/${WS}/mock`);
+  await side("시험 목록"); await side("성적 입력");
+  // 내신: [성적 입력] · [문항 입력] · 왼쪽 아래 [내신 설정]
+  await page.goto(`/#/${WS}/naesin`);
+  await side("성적 입력"); await side("문항 입력"); await side("내신 설정");
+  // 실전특강: 시간표 › [날짜별 회차]
+  await page.goto(`/#/${WS}/class/${I.term}/summary`);
+  await side("시간표");
+  await expect(page.locator(".main").getByText("날짜별 회차", { exact: true }).first()).toBeVisible();
+  // 관리 › [센터·학교·강사]
+  await page.goto(`/#/${WS}/admin/users`);
+  await side("센터·학교·강사");
+  // 자소서 설정 카드(작업공간마다 이름이 다름 — 자소서 쓰기·뷰어의 빈 자리 글이 이 이름을 씀)
+  await page.goto(`/#/${WS}/essay/settings`);
+  await expect(page.getByRole("heading", { name: "과학고별 자소서 문항 및 글자수" })).toBeVisible({ timeout: 15_000 });
+  await page.goto(`/#/yonsei/essay/settings`);
+  await expect(page.getByRole("heading", { name: "학교별 자소서 문항 및 글자수" })).toBeVisible({ timeout: 15_000 });
+});
+
 test("끝: 시험 DB 영역 다시 끄기", () => {
-  sql(`update core.workspace_areas set ready = false where workspace_id = '${WS}' and area in ('admission', 'scores_mock', 'scores_naesin')`); // 실전특강(class)은 처음부터 켜져 있음(0004)
+  sql(`update core.workspace_areas set ready = false where (workspace_id = '${WS}' and area in ('admission', 'scores_mock', 'scores_naesin', 'analysis')) or (workspace_id = 'yonsei' and area = 'admission')`); // 실전특강(class)은 처음부터 켜져 있음(0004)
 });
