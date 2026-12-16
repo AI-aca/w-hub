@@ -68,14 +68,14 @@ test("관리: 시험 만들기 → 모의고사 설정(문항·배점·커트라
   await expect(page.getByRole("button", { name: "설정 저장" })).toHaveCount(0); // 통째 저장 단추 없음(칸마다 자동 저장)
   const id = Number(page.url().split("/mock/")[1].split("/")[0]);
   const saved = page.locator(".hsave .savest");
-  // + 1줄 = 문항 한 줄이 바로 서버에 생김(번호는 이어서)
-  for (let n = 1; n <= 4; n++) { await card("수학 문항").getByRole("button", { name: "+ 1줄" }).click(); await expect(card("수학 문항")).toContainText(`${n}문항`); }
+  // + 문항 = 문항 한 줄이 바로 서버에 생김(번호는 이어서)
+  for (let n = 1; n <= 4; n++) { await card("수학 문항").getByRole("button", { name: "+ 문항" }).click(); await expect(card("수학 문항")).toContainText(`${n}문항`); }
   for (const [no, area, max] of [["1", "대수", "10"], ["2", "대수", "10"], ["3", "기하", "5"], ["4", "기하", "5"]]) {
     await page.getByLabel(`수학 ${no}번 영역`).selectOption(area);
     await page.getByLabel(`수학 ${no}번 배점`).fill(max); await page.getByLabel(`수학 ${no}번 배점`).blur();
     await expect(saved).toHaveText("저장됨");
   }
-  for (let n = 1; n <= 2; n++) { await card("과학 문항").getByRole("button", { name: "+ 1줄" }).click(); await expect(card("과학 문항")).toContainText(`${n}문항`); }
+  for (let n = 1; n <= 2; n++) { await card("과학 문항").getByRole("button", { name: "+ 문항" }).click(); await expect(card("과학 문항")).toContainText(`${n}문항`); }
   for (const [no, area] of [["1", "물리"], ["2", "화학"]]) {
     await page.getByLabel(`과학 ${no}번 영역`).selectOption(area);
     await page.getByLabel(`과학 ${no}번 배점`).fill("10"); await page.getByLabel(`과학 ${no}번 배점`).blur();

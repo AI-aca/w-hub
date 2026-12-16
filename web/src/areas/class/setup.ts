@@ -175,7 +175,7 @@ const list = (app: App, kind: Kind, items: Record<string, unknown>[], sub: (x: R
     ${kind !== "course" && !S.courseId ? nothing : html`<button class="btn sm" @click=${() => edit(app, kind, null)}>+ 추가</button>`}</div>
     <div class="cb" style="padding:4px 8px">${items.length ? items.map((x) => html`<a class="item" @click=${() => edit(app, kind, x)}>
       ${String(x.name)}${x.active === false ? html`<span class="chip">숨김</span>` : nothing}<small>${dt(sub(x))}</small></a>`)
-      : html`<div class="note" style="padding:8px">${kind === "term" && S.courseId ? "이 과정에 아직 학기가 없습니다. [+ 추가]로 첫 학기를 넣으세요." : "없습니다."}</div>`}</div></div>`;
+      : html`<div class="note" style="padding:8px">${kind === "term" && S.courseId ? "이 과정에 아직 학기가 없습니다. [+ 추가]로 첫 학기를 넣으세요." : kind !== "course" && !S.courseId ? "없습니다." : `아직 없습니다. [+ 추가]로 넣으세요.`}</div>`}</div></div>`;
 
 async function move(app: App, id: number, d: -1 | 1): Promise<void> {
   const ids = classes(true).map((c) => c.id), i = ids.indexOf(id), j = i + d;
@@ -196,7 +196,7 @@ function classList(app: App): TemplateResult {
         ${k.active ? nothing : html`<span class="chip">숨김</span>`}<small>${[usageText(usageOf(k.id)), hr(k) ? `담임 ${hr(k)}` : ""].filter(Boolean).join(" · ")}</small></a>
       <button class="btn sm" aria-label=${`${k.name} 위로`} ?disabled=${i === 0} @click=${() => void move(app, k.id, -1)}>▲</button>
       <button class="btn sm" aria-label=${`${k.name} 아래로`} ?disabled=${i === ks.length - 1} @click=${() => void move(app, k.id, 1)}>▼</button></div>`)
-      : html`<div class="note" style="padding:8px">없습니다.</div>`}
+      : html`<div class="note" style="padding:8px">${S.courseId ? "아직 반이 없습니다. [+ 추가]로 넣으세요." : "없습니다."}</div>`}
       <div class="note" style="padding:6px 2px">반 이름을 바꾸면 시간표·진도·성적·리포트에 바로 바뀌어 보입니다. 수강 중 학생이 있는 반은 먼저 학생을 옮겨야 숨길 수 있고, 시간표·성적이 묶인 반은 삭제하지 않고 숨깁니다.</div></div></div>`;
 }
 

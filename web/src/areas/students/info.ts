@@ -21,7 +21,7 @@ import { changed, COL_KO, COLS, type Detail, loadList, S, type Student, toOne } 
 
 /** 고친 사람 이름. 옛 자료를 옮긴 시스템 계정(migrate:…)은 안쪽 글자 대신 '옛 자료 옮김'(뼈대 확정 3절) */
 export function who(app: App, email: string | null | undefined, name?: string | null): string {
-  return email?.startsWith("migrate:") && !name ? "옛 자료 옮김" : personName(email, name, app.me.user);
+  return email?.startsWith("migrate:") && !name ? "처음 옮겨 온 자료" : personName(email, name, app.me.user);
 }
 
 const show = (v: unknown) => (String(v ?? "").trim() ? String(v) : "(빈칸)");

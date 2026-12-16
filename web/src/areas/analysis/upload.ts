@@ -20,7 +20,7 @@ const shut = () => { Object.assign(UP, { open: false, plan: null, info: "", err:
 const redraw = (app: App) => { dlg?.redraw(); app.redraw(); };
 
 export async function readSheets(f: File): Promise<Sheet[]> {
-  if (/\.xls$/i.test(f.name)) throw new Error("옛 엑셀(.xls)은 열 수 없습니다. 엑셀에서 .xlsx 또는 CSV 로 다시 저장해 올려 주세요.");
+  if (/\.xls$/i.test(f.name)) throw new Error(".xls 파일(엑셀 97-2003 형식)은 열 수 없습니다. 엑셀에서 .xlsx 또는 CSV 로 다시 저장해 올려 주세요.");
   if (/\.xlsx$/i.test(f.name)) {
     const sheets = await readXlsx(new Uint8Array(await f.arrayBuffer()));
     return sheets.map((s) => ({ name: s.name, grid: s.rows.map((r) => r.map((c) => String(c ?? ""))) }));

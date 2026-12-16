@@ -33,6 +33,9 @@ const hasTerm = (courseId: number) => (S.meta?.terms ?? []).some((t) => t.course
 /** 실전특강 설정 화면 주소 = 지금 학기(없으면 지금 과정 c<과정 id>)의 설정 — 학기가 없는 과정도 그 과정이 골라진 채 열린다(#183 검수 2) */
 export const setupHref = (app: App, courseId = S.courseId): string =>
   href(app.ws, "class", S.termId && courseId === S.courseId ? String(S.termId) : courseId ? `c${courseId}` : "0", "setup");
+/** 빈 자리 뒤에 붙이는 다음 할 일(2절 표 7): 설정 권한이면 [실전특강 설정] 링크, 아니면 요청 안내 — setupLink 와 같은 말 */
+export const setupGo = (app: App, what: string): TemplateResult => (can(app, "class", "admin")
+  ? html` <a href=${setupHref(app)}>실전특강 설정</a>에서 ${what}을 넣습니다.` : html` 원장님께 요청하세요.`);
 /** 과정·학기를 만들 수 있는 분(실전특강 설정 = 수업 관리)에게만 그리로 가는 길 */
 const setupLink = (app: App, msg: string): TemplateResult => html`<p class="note mt-empty">${msg}${can(app, "class", "admin")
   ? html` <a href=${setupHref(app)}>실전특강 설정</a>에서 만듭니다.` : " 원장님께 요청하세요."}</p>`;

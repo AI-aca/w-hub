@@ -256,7 +256,7 @@ test("옮겨 온 옛 생기부분석 결과: 점수 근거에 다시 계산 알�
 test("끈 학생의 자소서·면접 주소 = 안내와 [학생 화면으로]만 · 파일 없는 학생은 '생기부 없음'(진단 전 아님) · 끌 때 링크 글 · 한 명 등록 구분", async ({ page }) => {
   await open(page, `/#/weiz/essay/${S.RN}/${S.tRN}`);
   const box = page.locator(".content");
-  await expect(box).toContainText("생기부 분석만 하는 학생입니다. 학생 화면 머리에서 입시 관리를 켜면 쓸 수 있습니다.");
+  await expect(box).toContainText("생기부 분석만 하는 학생입니다. 학생 화면 위쪽의 '입시 관리' 체크칸을 켜면 쓸 수 있습니다.");
   await expect(box.getByRole("button")).toHaveCount(0);
   await expect(box.getByRole("textbox")).toHaveCount(0);
   await clean(page, "끈 학생 자소서 주소");

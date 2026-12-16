@@ -58,7 +58,7 @@ function trackCard(app: App, sid: string, t: FoTrack, part: AdmPart): TemplateRe
         ? html`${STAGE_KO[d.stage] ?? d.stage} · 총점 ${d.total ?? "-"} ${g ? html`<span class="chip ${g[1]}">${g[0]}</span>` : nothing} <span class="note">${dt(ymd(d.created_at))}</span>${recBtn}`
         : html`<span class="note">진단 전 · 생기부 파일 ${t.files}개</span>${recBtn}`);
   } else if (rec) {
-    rows = line("대상 아님", html`<span class="note">생기부 분석만 하는 학생입니다(자소서·면접·합불·학생 링크 없음). [생기부] 탭 머리에서 입시 관리를 켜면 씁니다.</span>`);
+    rows = line("대상 아님", html`<span class="note">생기부 분석만 하는 학생입니다(자소서·면접·합불·학생 링크 없음). [생기부] 탭 위쪽의 '입시 관리' 체크칸을 켜면 씁니다.</span>`);
   } else if (part === "apply") {
     rows = fo
       ? html`${line("지원학교", html`${t.target_school && t.target_school !== UNSET ? t.target_school : html`<span class="chip bad">미지정</span>${applyGo}`}

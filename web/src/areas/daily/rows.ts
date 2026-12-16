@@ -94,7 +94,7 @@ function entryRow(app: App, r: ERow, i: number, ed: boolean, toStu: boolean): Te
   const ds = keep(r.key, "student_name", v.student_name), da = keep(r.key, "amount", money(v.amount));
   const amountBad = feeMissing(v);
   return html`<tr data-row=${r.key} class=${r.id == null ? "draft" : ""}>
-    <td class=${cellCls("inp", r, "e")}>${legacyType ? html`<span title="옛 자료의 묶인 구분">${TYPE_KO[v.type]}</span>` : html`
+    <td class=${cellCls("inp", r, "e")}>${legacyType ? html`<span title="옮겨 온 자료의 구분(지금은 고를 수 없음)">${TYPE_KO[v.type]}</span>` : html`
       <select aria-label=${lab("구분")} ?disabled=${!ed || lockedPre} data-gr=${i} data-gc=${1} @keydown=${mv(1)}
         title=${typeTitle}
         @change=${(e: Event) => editEntry(app, r, typePatch(v, (e.target as HTMLSelectElement).value as Type, fee))}>
@@ -140,7 +140,7 @@ export function entryGrid(app: App, ed: boolean): TemplateResult {
     <datalist id="daily-cls">${(h?.classes ?? []).map((c) => html`<option value=${c.class_name}></option>`)}</datalist>
     <datalist id="daily-amt">${(h?.amounts ?? []).map((a) => html`<option value=${a.toLocaleString()}></option>`)}</datalist>`;
   const body = rows.length ? html`${repeat(rows, (r) => r.key, (r, i) => entryRow(app, r, i, ed, toStu))}`
-    : html`<tr><td colspan="9" class="daily-empty">이 날 넣은 줄이 없습니다. ${ed ? html`<b>+ 1줄</b> 을 눌러 넣으세요.` : ""}</td></tr>`;
+    : html`<tr><td colspan="9" class="daily-empty">이 날 넣은 줄이 없습니다. ${ed ? html`<b>+ 그날 줄</b>을 눌러 넣으세요.` : ""}</td></tr>`;
   return html`${lists}${inputGrid({
     label: "그날 줄", cls: `daily-g full ${rows.length ? "daily-ent" : ""}`,
     cols: rows.length ? html`<colgroup><col style="width:92px"><col style="width:92px"><col style="width:150px"><col style="width:120px"><col style="width:80px">
