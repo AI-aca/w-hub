@@ -70,16 +70,16 @@ test("5. 일괄 업로드 → 서버 이름 확인(맞음·확인 필요) → [�
   await loginAs(page, "owner@test.kr", "원장");
   await page.goto("/#/weiz/record/bulk");
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
-  const card = page.getByLabel("생기부 일괄 업로드");
+  const card = page.getByLabel("생기부 일괄 올리기");
   await card.getByLabel("반영 학기").selectOption("B");
   const pdf = (name: string, text: string) => ({ name, mimeType: "application/pdf", buffer: Buffer.from(`%PDF-1.4 ${text}`) });
   // 갑: PDF 안에 이름·학교가 있음 → 완료 · 을: 파일명은 을인데 PDF 안에는 다른 이름 → 서버가 '확인 필요'
   await card.getByLabel("생기부 PDF 여러 개").setInputFiles([pdf(`[생기부] ${A} 가상묶중.pdf`, `성명 ${A} ${SCHOOL}`), pdf(`${B}.pdf`, `성명 가상다른이 ${SCHOOL}`)]);
-  await expect(card.getByRole("status")).toHaveText("파일 2개 · 업로드 대상 2명");
-  await card.getByRole("button", { name: "업로드 시작" }).click();
-  await dlg(page, "일괄 업로드").getByRole("button", { name: "확인" }).click();
-  const end = dlg(page, "업로드 끝");
-  await expect(end).toContainText("업로드가 끝났습니다. 완료 1건 · 실패 0건 · 확인 필요 1건.", { timeout: 90_000 });
+  await expect(card.getByRole("status")).toHaveText("파일 2개 · 올리기 대상 2명");
+  await card.getByRole("button", { name: "올리기 시작" }).click();
+  await dlg(page, "일괄 올리기").getByRole("button", { name: "확인" }).click();
+  const end = dlg(page, "올리기 끝");
+  await expect(end).toContainText("올리기가 끝났습니다. 완료 1건 · 실패 0건 · 확인 필요 1건.", { timeout: 90_000 });
   await end.getByRole("button", { name: "확인" }).click();
   const rows = card.locator("tbody tr");
   await expect(rows.nth(0)).toContainText("완료");
@@ -90,7 +90,7 @@ test("5. 일괄 업로드 → 서버 이름 확인(맞음·확인 필요) → [�
 
   await page.reload();
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
-  const dc = page.getByLabel("업로드한 생기부 진단");
+  const dc = page.getByLabel("올린 생기부 진단");
   await expect(dc.locator("tbody tr")).toHaveCount(2);
   await dc.getByRole("button", { name: "전체 선택" }).click();
   await dc.getByRole("button", { name: "선택한 2명 진단" }).click();

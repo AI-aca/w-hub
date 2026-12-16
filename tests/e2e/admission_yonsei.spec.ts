@@ -233,7 +233,7 @@ test("160점 근거 카드 4장: 열람은 근거 문장만 · 관리는 점수/
   await expect(p2.getByLabel("점수 근거 카드").locator(".fo-card")).toHaveCount(4);
   await expect(p2.getByLabel("점수 근거 카드"), "관리: 점수/배점").toContainText(/\/ \d+점/);
   await expect(p2.getByLabel("채점 입력")).toBeVisible();
-  await expect(p2.locator(".head .btn.pri")).toHaveText("채점 저장");
+  await expect(p2.locator(".head .btn.pri")).toHaveText("점수 저장");
   await widths(p2, "160점(관리)", "10_160점_관리");
   await p2.close();
 });
@@ -265,14 +265,14 @@ test("생기부 PDF(7-D): 입력 = 업로드·원본 보기 · 관리 = 바꾼 �
       }
       return r.continue();
     });
-    await card.getByRole("button", { name: "생기부 PDF 업로드" }).click();
+    await card.getByRole("button", { name: "생기부 올리기", exact: true }).click();
     const box = page.getByLabel("생기부 업로드");
     await expect(box.getByLabel("반영 학기"), "작업공간 B 는 학기 고르기 없음").toHaveCount(0);
     await box.getByRole("button", { name: "업로드", exact: true }).click();
     await expect(box.getByRole("alert")).toHaveText("PDF 파일을 고르세요.");
     await box.getByLabel("생기부 PDF").setInputFiles({ name: "가상.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 가상") });
     await expect(page.locator(".content .btn.pri"), "주 단추는 화면에 1개 이하").toHaveCount(0);
-    await widths(page, "생기부 PDF 업로드(입력)", "26_생기부PDF_업로드");
+    await widths(page, "생기부 올리기(입력)", "26_생기부PDF_업로드");
     await box.getByRole("button", { name: "업로드", exact: true }).click();
     await expect(page.getByLabel("작업 진행")).toContainText("글자로 바꾸기를 마쳤습니다.");
     expect(seen).toEqual(["url ALL false", "PUT application/pdf", `add ${S.F3}/9_ALL_test.pdf`]);
@@ -316,7 +316,7 @@ test("생기부 PDF(7-D): 입력 = 업로드·원본 보기 · 관리 = 바꾼 �
     await expect(p2.getByLabel("채점 이력")).toContainText("AI 진단");
     await expect(p2.getByLabel("채점 입력").getByLabel("영어 2-2"), "채점 입력 칸도 새 채점 값").toHaveValue("B");
     await expect(p2.getByLabel("채점 메모")).toHaveValue("가상 사정관 총평");
-    await expect(p2.locator(".btn.pri")).toHaveText(["채점 저장"]);
+    await expect(p2.locator(".btn.pri")).toHaveText(["점수 저장"]);
     await widths(p2, "생기부 PDF·AI 채점(관리)", "27_생기부PDF_AI채점");
     await p2.close();
   } finally {

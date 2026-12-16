@@ -100,7 +100,7 @@ export function foPart(app: App, id: string): StuPart {
     chips: html`${d.regs.map((r) => html`<span class=${r.status === "active" ? "chip info" : "chip"}>${r.school_year}학년도 입시${r.status === "done" ? " · 끝냄" : ""}</span>`)}`,
     save: admin ? saveState(B.st, { detail: B.msg, retry: B.st === "failed" ? () => void save(app, id) : undefined }) : undefined,
     actions: hideBtn(app, id), // 보조 단추: 생기부 목록에서만 숨기기 ↔ 다시 보이기(B 도 생기부 목록·홈이 숨긴 줄을 뺌 — PR #195 검수 10)
-    primary: admin ? html`<button class="btn pri" ?disabled=${B.busy || !B.form} @click=${() => save(app, id)}>${B.busy ? "저장 중…" : "채점 저장"}</button>` : undefined,
+    primary: admin ? html`<button class="btn pri" ?disabled=${B.busy || !B.form} @click=${() => save(app, id)}>${B.busy ? "저장 중…" : "점수 저장"}</button>` : undefined,
     body: html`
     <div class="callout al-in" role="note"><span>외고·국제고 생기부 점수는 <b>3학년 1학기까지</b>의 성적으로 매깁니다(160점 = 영어 4학기 성취도 − 출결 감점). 빈 학기는 같은 학년 다른 학기, 다른 학년 같은 학기 성적으로 채웁니다. 국어·사회는 점수에 넣지 않고 동점자 순서에만 씁니다.</span></div>
     ${B.err ? html`<div class="card"><div class="empty" role="alert">${B.err}<div style="margin-top:12px"><button class="btn pri" @click=${() => { B.err = ""; void load(app, id, B.pick); app.redraw(); }}>다시 시도</button></div></div></div>`
@@ -108,7 +108,7 @@ export function foPart(app: App, id: string): StuPart {
       <div class="card" style="margin-bottom:12px" aria-label="지금 점수"><div class="cb">
         <h2 style="margin:0;font-size:14px">${cur ? html`생기부 점수 <b>${B.data.list.find((x) => x.id === cur.id)?.text ?? cur.total}</b>` : "아직 채점 기록이 없습니다"}</h2>
         <div class="note" style="margin-top:4px">${cur ? html`${dt(ymdhm(cur.created_at))} 채점 · 괄호 안은 동점자 순서 앞 4칸(3학년 2학기 국어·사회, 3학년 1학기 국어·사회), 기록이 없으면 '미정'`
-          : admin ? "아래 채점 입력에 성적을 넣고 [채점 저장]을 누르세요." : "관리 권한이 있는 선생님이 채점하면 여기에 점수 근거가 나옵니다."}</div></div></div>
+          : admin ? "아래 채점 입력에 성적을 넣고 [점수 저장]을 누르세요." : "관리 권한이 있는 선생님이 채점하면 여기에 점수 근거가 나옵니다."}</div></div></div>
       ${cur?.missing_terms ? missingNote() : nothing}
       ${foRecordCard(app, id)}
       ${cur ? cardsView(cur.cards, B.data.admin === true) : nothing}

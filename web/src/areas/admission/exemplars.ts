@@ -18,6 +18,7 @@ import { type App, can } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { addLog, elapsed, flow, fmtDur, type LogLine, logBox, notice, pool, retry, sb, stopFlow, type Timed, tEnd, waitJob, wakeStopped } from "./flow";
 import { type ExRow, openExEdit } from "./exedit";
+import { type AiBlock, aiWhy, blockOf } from "./ailock";
 import { CAT_KO, CAT_NAME, CAT_TEXT, exDisplayName, exPerson, kindOf, OUT_KO, OUTCOMES } from "./exwords";
 const MAX = 18 * 1024 * 1024;
 export interface ExFile {
@@ -43,7 +44,13 @@ export const X = {
   sel: new Set<number>(), st: {} as Record<number, XSt>, logsX: [] as LogLine[], xPhase: "idle" as "idle" | "run" | "end", stopX: false, stoppingX: false, showAll: false,
   watching: new Set<number>(), f: { cat: "sci_research", out: "", q: "" }, rows: [] as ExRow[], more: false, total: 0, counts: {} as Record<string, number>, sLoaded: false, sErr: "",
   edit: 0, editCat: "", editText: "", editErr: "", newIds: new Set<number>(), sv: "" as SaveSt, svMsg: "", clash: "",
+  /** AI 작업 판정(admExFiles 응답 ready — ailock.ts): parse = 글자로 바꾸기(올리기 포함) · extract = 추출. 받기 전·옛 서버는 undefined = 잠그지 않음 */
+  ready: undefined as { parse: AiBlock | null; extract: AiBlock | null } | undefined,
 };
+const OFF_TEXT = "AI 키가 아직 없어 올리기·추출을 할 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.";
+const parseOff = () => blockOf(X.ready && [X.ready.parse]), extractOff = () => blockOf(X.ready && [X.ready.extract]);
+/** 까닭 줄의 링크·권한을 보려고 그리는 화면의 app 을 둔다(카드 함수들이 app 을 받지 않음) */
+let A: App | null = null;
 let tick: (() => void) | null = null;
 const busy = () => X.upPhase === "run" || X.xPhase === "run" || X.watching.size > 0;
 addEventListener("beforeunload", (e) => { if ((X.upPhase === "run" || X.xPhase === "run") && !leavingPage()) { e.preventDefault(); e.returnValue = ""; } });
@@ -52,8 +59,8 @@ function ticker(): void {
   tick = every(1000, () => { if (busy()) { flow.redraw(); return true; } tick = null; return false; });
 }
 async function loadFiles(): Promise<void> {
-  const [a, h] = await Promise.all([api<{ files: ExFile[] }>("admExFiles"), X.showHidden ? api<{ files: ExFile[] }>("admExFiles", { archived: true }) : Promise.resolve({ files: [] as ExFile[] })]);
-  X.files = a.files; X.hidden = h.files; X.loaded = true; X.loadErr = ""; // 받았으면 앞 실패 글을 지움(#161 두 번째 확인 검수 낮음 4)
+  const [a, h] = await Promise.all([api<{ files: ExFile[]; ready?: typeof X.ready }>("admExFiles"), X.showHidden ? api<{ files: ExFile[] }>("admExFiles", { archived: true }) : Promise.resolve({ files: [] as ExFile[] })]);
+  X.files = a.files; X.hidden = h.files; X.ready = a.ready; X.loaded = true; X.loadErr = ""; // 받았으면 앞 실패 글을 지움(#161 두 번째 확인 검수 낮음 4)
   // 창을 닫았다 다시 연 경우: 끝나지 않은 작업(글자로 바꾸기·추출)은 이 화면이 이어서 돌린다(진행 확인이 다음 단계를 연다)
   for (const f of X.files) if (f.job_id && !X.watching.has(f.id) && !X.st[f.id] && !X.up.some((u) => u.fileId === f.id && (u.state === "par" || u.state === "upl"))) void resume(f);
   flow.redraw();
@@ -70,7 +77,7 @@ async function loadSaved(append = false): Promise<void> {
 }
 const reloadAll = () => Promise.all([loadFiles().catch((e) => { X.loadErr = errMsg(e); }), loadSaved().catch((e) => { X.sErr = errMsg(e); })]);
 export function exemplarsMain(app: App): TemplateResult {
-  flow.redraw = app.redraw;
+  flow.redraw = app.redraw; A = app;
   wakeStopped();
   if (busy()) ticker();
   if (!can(app, "admission", "admin")) return deniedMain({ kind: "perm", msg: "‘합격 사례’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다. 필요하면 원장님께 권한을 요청해 주세요.", go: { href: admHref(app.ws), label: "학생 목록으로 가기" } });
@@ -106,6 +113,7 @@ function upCard(): TemplateResult {
   };
   return html`<div class="card" style="margin-bottom:14px" aria-label="합격자 생기부 업로드"><div class="cb">
     <h2 style="font-size:14px;margin:0 0 10px">① 합격자 생기부 업로드 (글자로 바꾸기까지만 진행)</h2>
+    ${A ? aiWhy(A, parseOff(), OFF_TEXT) : nothing}
     <div class="callout al-in" role="note"><b>합격 구분이 같은 파일끼리만 한 번에 업로드해 주세요.</b> 구분이 다르면(예: 과학고 서류 합격 / 최종 합격) 나눠서 여러 번 업로드합니다. 진행 중에는 이 창을 닫지 마세요.</div>
     <div class="form" style="grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))">
       <label class="fld"><span>합격 구분 *</span>
@@ -125,7 +133,7 @@ function upCard(): TemplateResult {
           <td style="font-size:13px;color:${u.state === "fail" ? "var(--bad)" : "var(--mute)"}">${u.msg}</td></tr>`;
       })}</tbody></table></div>` : nothing}
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px">
-      <button class="btn pri" ?disabled=${run} @click=${go}>업로드</button>
+      <button class="btn pri" ?disabled=${run || !!parseOff()} @click=${go}>업로드</button>
       ${run ? html`<button class="btn" ?disabled=${X.stopping} @click=${() => stopFlow("합격 사례 업로드", upInfo(), () => { X.stop = true; X.stopping = true; }, X.logsU)}>${X.stopping ? "중지 중…" : "중지"}</button>` : nothing}
       <span class="note">PDF 하나에 몇 분 걸릴 수 있습니다(경과 시간이 아래 로그에 표시됩니다). 합격자 이름은 파일명에서 읽으며, 업로드 전에 고칠 수 있습니다.</span></div>
     ${logBox(X.logsU, "업로드 로그", "업로드 로그")}
@@ -193,6 +201,7 @@ function extractCard(): TemplateResult {
   };
   return html`<div class="card" style="margin-bottom:14px" aria-label="추출할 파일 고르기"><div class="cb">
     <h2 style="font-size:14px;margin:0 0 10px">② 추출할 파일 고르기</h2>
+    ${A ? aiWhy(A, extractOff(), OFF_TEXT) : nothing}
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       <button class="btn sm" ?disabled=${run} @click=${() => { rows.filter(canPick).forEach((f) => X.sel.add(f.id)); flow.redraw(); }}>전체 고르기</button>
       <button class="btn sm" ?disabled=${run} @click=${() => { X.sel.clear(); flow.redraw(); }}>전체 해제</button>
@@ -208,7 +217,7 @@ function extractCard(): TemplateResult {
           <td style="white-space:nowrap">${stc}</td><td style="white-space:nowrap">${fmtDur(elapsed(s))}</td></tr>`;
       }) : !X.loaded ? html`<tr><td colspan="6" class="note" style="padding:14px">불러오는 중…</td></tr>` : html`<tr><td colspan="6" class="note" style="padding:14px">추출 대기 중인 파일이 없습니다. 먼저 ①에서 업로드해 주세요.</td></tr>`}</tbody></table></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px">
-      <button class="btn" ?disabled=${!selN || run} @click=${start}>고른 ${selN}건 추출</button>
+      <button class="btn" ?disabled=${!selN || run || !!extractOff()} @click=${start}>고른 ${selN}건 추출</button>
       ${run ? html`<button class="btn" ?disabled=${X.stoppingX} @click=${() => stopFlow("합격 사례 추출", xInfo(), () => { X.stopX = true; X.stoppingX = true; }, X.logsX)}>${X.stoppingX ? "중지 중…" : "중지"}</button>` : nothing}
       <span class="note">한 건에 몇 분 걸리며 2개씩 진행됩니다. 추출이 끝나면 고르는 단계 없이 바로 ③ 저장된 합격 사례에 저장됩니다(이미 있는 사례와 겹치는 문장은 건너뜀).</span></div>
     <div class="callout al-in" role="note" style="margin-top:10px">추출한 문장은 <b>사람이 고르지 않고 바로 저장</b>됩니다. 날짜 표기는 지우고, 학교 이름·날짜가 남은 문장과 생기부에 그대로 없는 문장은 빼고 저장하지만 학생 이름 등이 남을 수 있습니다. <b>저장된 뒤 ③에서 꼭 확인</b>하고, 맞지 않는 문장은 고치거나 삭제해 주세요.</div>
@@ -326,8 +335,8 @@ function filesCard(): TemplateResult {
         <td style="text-align:right;white-space:nowrap">
           <button class="btn sm" @click=${() => openPdf(f)}>생기부 보기</button>
           ${f.status === "active" ? html`
-            ${parseBad(f) ? html`<button class="btn sm" ?disabled=${!!f.job_id} @click=${() => reparse(f)}>글자로 다시 바꾸기</button>` : nothing}
-            ${canPick(f) ? html`<button class="btn sm" ?disabled=${X.xPhase === "run" || !!f.job_id} @click=${() => reextract(f)}>다시 추출</button>` : nothing}
+            ${parseBad(f) ? html`<button class="btn sm" ?disabled=${!!f.job_id || !!parseOff()} @click=${() => reparse(f)}>글자로 다시 바꾸기</button>` : nothing}
+            ${canPick(f) ? html`<button class="btn sm" ?disabled=${X.xPhase === "run" || !!f.job_id || !!extractOff()} @click=${() => reextract(f)}>다시 추출</button>` : nothing}
             <button class="btn sm" @click=${() => rename(f)}>이름·학교 고치기</button>
             <button class="btn sm" @click=${() => hide(f, true)}>숨기기</button>` : html`<button class="btn sm" @click=${() => hide(f, false)}>다시 보이기</button>`}
         </td></tr>`) : html`<tr><td colspan="6" class="note">${!X.loaded ? (X.loadErr ? "파일 목록을 받지 못했습니다(위 ②의 [다시 시도])" : "불러오는 중…") : X.showHidden ? "숨긴 파일이 없습니다." : "보관 중인 파일이 없습니다."}</td></tr>`}</tbody></table></div>

@@ -140,7 +140,7 @@ function splitCard(app: App): TemplateResult | typeof nothing {
 export type SetPart = "record" | "essay" | "interview" | "apply";
 export const SET_TITLE: Record<SetPart, string> = { record: "생기부 설정", essay: "자소서 설정", interview: "면접 설정", apply: "지원·합격 설정" };
 /** AI 지시문이 어느 설정에 사는가(자소서 도움·점검 = 자소서, 예상질문 = 면접, 나머지 = 생기부) */
-const partOf = (k: string): SetPart => (k.startsWith("essay_") ? "essay" : k.startsWith("iq_") ? "interview" : "record");
+export const partOf = (k: string): SetPart => (k.startsWith("essay_") ? "essay" : k.startsWith("iq_") ? "interview" : "record");
 const myPrompts = () => (S.data?.prompts ?? []).filter((x) => partOf(x.key) === S.part);
 
 export function settingsMain(app: App): TemplateResult {

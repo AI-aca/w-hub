@@ -9,7 +9,7 @@
 import type { Tx } from "../../lib/db.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { admStudent, admWs, AREA, centerIds, isForeign, onlyStudent, scoringOf, trackOfWs } from "../../lib/admission_scope.ts";
-import { runningJob } from "../../lib/admission_job.ts";
+import { recordReady, runningJob } from "../../lib/admission_job.ts";
 import { aiReady } from "../../lib/admission_ai.ts";
 import { UNASSIGNED } from "../../lib/admission_essaysave.ts";
 import { workCounts, type WorkCounts } from "../../lib/admission_work.ts";
@@ -58,7 +58,7 @@ export default [
             where s.workspace_id = ${ws} and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))) z
         group by name order by min(o), name`).map((r) => r.name as string).filter((n) => !(fo && n === UNASSIGNED));
       return {
-        ok: true, target: (await scoringOf(tx)).target, ai: await aiReady(tx), years, schools,
+        ok: true, target: (await scoringOf(tx)).target, ai: await aiReady(tx), ready: await recordReady(tx, ws), years, schools,
         rows: rows.map((r) => ({
           // 작업공간 B(외고·국제고): 학급·담당 1칸·160점 목록 칸(총점 = last.total, 동점자 글자·🚨) — 54번 E-2·E-9
           ...(fo ? { class_group: r.class_group, teacher_name: r.teacher_name,
@@ -103,7 +103,7 @@ export default [
       const [hid] = await tx`select (select count(*)::int from admission.record_files where student_id = ${s.id} and status = 'archived')
           + (select count(*)::int from admission.diagnoses where student_id = ${s.id} and status = 'archived') as n`;
       const jid = await runningJob(tx, ws, s.id);
-      return { ok: true, student: s, regs: fo ? regs.map((r) => ({ id: r.id, school_year: r.school_year, status: r.status, ver: r.ver, diag_hidden: r.diag_hidden })) : regs, ...(fo ? {} : { work }), files, diagnoses: diags, hidden: hid.n as number, job_id: jid ?? null, target: (await scoringOf(tx)).target, ai: await aiReady(tx) };
+      return { ok: true, student: s, regs: fo ? regs.map((r) => ({ id: r.id, school_year: r.school_year, status: r.status, ver: r.ver, diag_hidden: r.diag_hidden })) : regs, ...(fo ? {} : { work }), files, diagnoses: diags, hidden: hid.n as number, job_id: jid ?? null, target: (await scoringOf(tx)).target, ai: await aiReady(tx), ready: await recordReady(tx, ws) };
     },
   }),
 ];

@@ -232,7 +232,7 @@ test("업로드: 학기·PDF 고르기 → 업로드 중 → 진행 표시(단�
     }
     return r.continue();
   });
-  await page.getByRole("button", { name: "생기부 업데이트" }).click();
+  await page.getByRole("button", { name: "생기부 다시 올리기" }).click();
   const box = page.getByLabel("생기부 업로드");
   // 항목 116: 반영 학기는 처음부터 골라져 있음(과학고 → 3-1까지 · 영재학교만 → 2-2까지, stagepick.ts) — 네 가지 모두 고를 수 있음
   await expect(box.getByLabel("반영 학기")).not.toHaveValue("");
@@ -295,7 +295,7 @@ test("업로드 등록 실패: 5xx 는 같은 위치로 다시 등록 · 4xx 면
     }
     return r.continue();
   });
-  await page.getByRole("button", { name: "생기부 업데이트" }).click();
+  await page.getByRole("button", { name: "생기부 다시 올리기" }).click();
   const box = page.getByLabel("생기부 업로드");
   await box.getByLabel("반영 학기").selectOption("C");
   await box.getByLabel("생기부 PDF").setInputFiles({ name: "가상n7.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 가상 n7") });
@@ -313,7 +313,7 @@ test("업로드 등록 실패: 5xx 는 같은 위치로 다시 등록 · 4xx 면
 test("권한: 열람은 보기만(업로드·진단·바꾼 글자 단추 없음, 원본 보기는 있음)", async ({ page }) => {
   await open(page, "adm-vw@test.kr", `/#/weiz/record/${S.A}`);
   await expect(page.getByLabel("진단 이력").locator("tbody tr")).toHaveCount(2);
-  await expect(page.getByRole("button", { name: "생기부 업데이트" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "생기부 다시 올리기" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "다시 진단" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "바꾼 글자 보기" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "원본 보기" }).first()).toBeVisible();
@@ -323,7 +323,7 @@ test("권한: 열람은 보기만(업로드·진단·바꾼 글자 단추 없음
 
 test("권한: 입력은 업로드만(진단·바꾼 글자 단추 없음)", async ({ page: p2 }) => {
   await open(p2, "adm-ed@test.kr", `/#/weiz/record/${S.A}`);
-  await p2.getByRole("button", { name: "생기부 업데이트" }).click();
+  await p2.getByRole("button", { name: "생기부 다시 올리기" }).click();
   const box = p2.getByLabel("생기부 업로드");
   await expect(box.getByRole("button", { name: "업로드", exact: true })).toBeVisible();
   await expect(box.getByRole("button", { name: "업로드하고 진단하기" })).toHaveCount(0);

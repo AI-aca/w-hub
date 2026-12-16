@@ -12,7 +12,8 @@ import { sameVer } from "../../lib/scope.ts";
 import { fail, str } from "../../lib/util.ts";
 import { ensureBucket, fileSize, safePath, signUpload, signView } from "../../lib/storage.ts";
 import { AREA, onlyWeizAdm, VIEW_SECONDS } from "../../lib/admission_scope.ts";
-import { claimStep, type Claim, exReady, newExJob, registerExemplar, startStep } from "../../lib/admission_job.ts";
+import { claimStep, type Claim, exBlock, exReady, newExJob, registerExemplar, startStep } from "../../lib/admission_job.ts";
+import { softBlock } from "../../lib/admission_ai.ts";
 import { EX_DOC_MIN, EXEMPLAR_BUCKET } from "../../lib/admission_exemplar.ts";
 import { CAT_KO, EX_MAX, EX_MIN, exNorm, kindOf, OUTCOMES, schShort } from "../../lib/admission_exwords.ts";
 
@@ -125,7 +126,9 @@ export default [
                    order by x.target->>'exemplar_file_id', x.created_at desc) j on j.fid = f.id::text
         where f.workspace_id = ${ws} and f.status = ${status}
         order by f.created_at desc, f.id desc limit 500`;
-      return { ok: true, files: rows };
+      // 글자로 바꾸기(올리기 포함)·추출을 지금 시작할 수 없는 까닭(시작할 때 exReady 가 멈추는 판정과 같음 — 화면이 잠그고 까닭 한 줄)
+      const ready = { parse: await softBlock(exBlock(tx, ws, "ex_parse")), extract: await softBlock(exBlock(tx, ws, "ex_extract")) };
+      return { ok: true, files: rows, ready };
     },
   }),
 
