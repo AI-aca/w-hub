@@ -194,10 +194,11 @@ test("8초 넘는 누름(저장): [그만두기] 없이 '저장이 끝나는 대
 });
 
 // ── #161 확인 검수 N1·N2·N3 ──
-/** 실전특강 평가 대시보드의 1지망 고르기 칸(바꾸면 바로 hopeSave — cell_queue 를 거치지 않는 저장) */
+/** 실전특강 평가 대시보드 학생 상세 옆 창의 1지망 고르기 칸(바꾸면 바로 hopeSave — cell_queue 를 거치지 않는 저장) */
 async function hopeSel(page: Page) {
   await go(page, `#/${N.wsA}/class/${N.term}/dash`);
-  const sel = page.locator("main select[aria-label='1지망']:not([disabled])").first();
+  await page.locator("main table.ev tbody tr").first().click(); // 지망 칸은 학생 상세 옆 창 안
+  const sel = page.locator("dialog.ev-sheet select[aria-label='1지망']:not([disabled])").first();
   await expect(sel).toBeVisible({ timeout: 15_000 });
   const vals = await sel.locator("option").evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value).filter(Boolean));
   const cur = await sel.inputValue();
@@ -241,7 +242,7 @@ test("저장이 끝난 뒤의 다시 읽기는 저장 전에 시작한 같은 �
   test.setTimeout(60_000);
   const h = await open(page);
   const { sel, next } = await hopeSel(page);
-  const sel2 = page.locator("main select[aria-label='2지망']:not([disabled])").first();
+  const sel2 = page.locator("dialog.ev-sheet select[aria-label='2지망']:not([disabled])").first();
   const cur2 = await sel2.inputValue();
   const next2 = (await sel2.locator("option").evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value).filter(Boolean))).find((v) => v !== cur2)!;
   const reads = () => h.count.evalClass ?? 0, saves = () => h.count.hopeSave ?? 0;
@@ -259,8 +260,8 @@ test("저장이 끝난 뒤의 다시 읽기는 저장 전에 시작한 같은 �
   // 늦은 앞 읽기가 온 뒤(4초 + 여유)에도 2지망 칸은 고른 값 — 앞 읽기(2지망이 빠진 답)가 뒤 결과를 덮지 않음
   await page.waitForTimeout(5000);
   await expect(page.locator("main.main")).not.toHaveAttribute("aria-busy", "true");
-  await expect(page.locator("main select[aria-label='2지망']").first()).toHaveValue(next2);
-  await expect(page.locator("main select[aria-label='1지망']").first()).toHaveValue(next);
+  await expect(page.locator("dialog.ev-sheet select[aria-label='2지망']").first()).toHaveValue(next2);
+  await expect(page.locator("dialog.ev-sheet select[aria-label='1지망']").first()).toHaveValue(next);
 });
 
 // #161 세 번째 확인 검수 M1: 느린 읽기가 도는 중에 시작한 저장 — 8초에 느린 것이 읽기뿐이면 [그만두기]가 뜨지만, 누르면 읽기만 끊고 저장은 끝까지 간다
@@ -268,7 +269,7 @@ test("M1 느린 읽기와 저장이 겹쳐 8초에 [그만두기]: 안내에 '�
   test.setTimeout(90_000);
   const h = await open(page);
   const { sel, next } = await hopeSel(page);
-  const sel2 = page.locator("main select[aria-label='2지망']:not([disabled])").first();
+  const sel2 = page.locator("dialog.ev-sheet select[aria-label='2지망']:not([disabled])").first();
   const cur2 = await sel2.inputValue();
   const next2 = (await sel2.locator("option").evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value).filter(Boolean))).find((v) => v !== cur2)!;
   const reads = () => h.count.evalClass ?? 0, saves = () => h.count.hopeSave ?? 0;
