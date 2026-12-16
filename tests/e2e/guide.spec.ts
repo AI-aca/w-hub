@@ -85,6 +85,12 @@ test.describe(() => {
   });
 });
 
+/** 이미 로그인한 쪽에서 다른 주소로(다시 로그인하지 않음 — 로그인 단추가 없어 기다리다 멈춤) */
+async function goTo(page: Page, path: string, w = 1440, h = 900): Promise<void> {
+  await page.setViewportSize({ width: w, height: h });
+  await page.goto(path);
+  await expect(page.locator(".main .loading")).toHaveCount(0, { timeout: 15_000 });
+}
 async function open(page: Page, path: string, w = 1440, h = 900, who: { email: string; name: string } = OWNER): Promise<void> {
   await page.setViewportSize({ width: w, height: h });
   await prepare(page);
@@ -301,7 +307,7 @@ test("내신·일일보고 '이 메뉴 사용법': 하려는 일·단계·그림
   await snap(page, "g13b_사용안내_내신_390");
   await page.keyboard.press("Escape");
   // 일일보고(작업공간 B): 일별 보고 3월 10일에서 주별 보고로 — 날짜 그대로
-  await open(page, `/#/${WSB}/daily/day?d=${DAY0}`);
+  await goTo(page, `/#/${WSB}/daily/day?d=${DAY0}`);
   await topBtn(page).click();
   await expect(guide(page).getByRole("tab", { name: "이 메뉴 사용법 · 일일보고" })).toHaveAttribute("aria-selected", "true");
   await eachTask(page, dl);
@@ -318,7 +324,7 @@ test("내신·일일보고 '이 메뉴 사용법': 하려는 일·단계·그림
   await snap(page, "g14b_사용안내_일일보고_390");
   await page.keyboard.press("Escape");
   // 작업공간 B 내신: 조건 줄에 센터 칸이 없고 하려는 일은 같다(글에 센터 칸을 누르는 단계 없음)
-  await open(page, `/#/${WSB}/naesin/input`);
+  await goTo(page, `/#/${WSB}/naesin/input`);
   await expect(page.locator(".head .cond").getByLabel("센터", { exact: true })).toHaveCount(0);
   await topBtn(page).click();
   await expect(titles(page)).toHaveText(ns.map((t) => t.title));
