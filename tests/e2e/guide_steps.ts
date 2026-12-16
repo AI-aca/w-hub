@@ -86,12 +86,14 @@ async function seedAdmission(rq: APIRequestContext, tk: string, id: string): Pro
   const prep = advicePrep(sc, "B", ex, { clubs: ["가상탐구반"], sci_research: ["가상 빛 실험 탐구"] }, rng(7));
   const adv = adviceOf(prep, { summary: "가상 종합 의견입니다.", itemAdvice: prep.items.map((i) => ({ no: i.no, advice: "가상 보완 방법" })),
     plan: prep.plan.tasks.map((t) => ({ id: t.id, what: "", how: "가상 실행 방법" })), finalChecks: ["가상 점검"] });
+  // 시각을 못 박음: 진단 시각이 단추 이름([진단 숨기기])에 들어가 그림 뼈대(prints.json)가 찍을 때마다 달라지지 않게
+  const AT = "'2026-03-02 10:00:00+09'";
   const q = (v: unknown) => `'${JSON.stringify(v).replace(/'/g, "''")}'::jsonb`;
-  sql(`insert into admission.record_files (student_id, stage, storage_path, file_name, file_size, parsed_text, parsed_at, uploaded_by)
-       values ('${id}', 'B', '${id}/2_B_guide.pdf', '[생기부] 가상 2학년 1학기까지.pdf', 1000, '가상 생기부 글자', now(), '${OWNER.email}')`);
-  sql(`insert into admission.diagnoses (student_id, record_file_id, stage, total, gate_status, scores_json, advice_json, model, created_by, created_by_role)
+  sql(`insert into admission.record_files (student_id, stage, storage_path, file_name, file_size, parsed_text, parsed_at, uploaded_by, uploaded_at)
+       values ('${id}', 'B', '${id}/2_B_guide.pdf', '[생기부] 가상 2학년 1학기까지.pdf', 1000, '가상 생기부 글자', ${AT}, '${OWNER.email}', ${AT})`);
+  sql(`insert into admission.diagnoses (student_id, record_file_id, stage, total, gate_status, scores_json, advice_json, model, created_by, created_by_role, created_at)
        select '${id}', (select id from admission.record_files where student_id = '${id}' limit 1), 'B', ${sc.currentTotal}, '${sc.gate?.status ?? ""}', ${q(sc)},
-              ${q(adv)}, 'test-model', '${OWNER.email}', 'admin'`);
+              ${q(adv)}, 'test-model', '${OWNER.email}', 'admin', ${AT}`);
   sql(`update core.workspace_areas set ready = false where workspace_id = '${WS}' and area = 'admission'`);
 }
 
@@ -495,6 +497,7 @@ export const TASKS: Task[] = [
   // 학생(그림 s-*): 한별(NAMES[0]) 학생 화면 · 새 학생 가람(NEW) 등록 · 모의고사 성적 입력 표의 이름 → 요약 옆 창 · 생기부 탭 진단 이력 → 큰 창
   { id: "s-tabs", prep: (p) => go(p, `/#/${WS}/students`), steps: {
     "s-tab-1": async (p) => {
+      await p.getByLabel("학생 검색", { exact: true }).fill(""); // 앞 단계(목록 검색)의 글이 남아 있을 수 있음
       await type(p, p.getByLabel("학생 검색", { exact: true }), NAMES[0]); // 가상 학생은 올해 목록 밖일 수 있어 검색(연도와 상관없이 전체에서)
       await click(p, p.locator(".main table tbody tr", { hasText: NAMES[0] }).first());
       await expect(p.getByRole("heading", { name: NAMES[0] })).toBeVisible(LOAD);
@@ -537,9 +540,9 @@ export const TASKS: Task[] = [
     },
     "s-hist-3": async (p) => { await point(p, dlg(p).getByRole("button", { name: "닫기", exact: true }).last()); await p.keyboard.press("Escape"); await expect(p.locator("dialog[open]")).toHaveCount(0); await rest(p, 600); },
   } },
-  { id: "s-sheet", prep: (p) => go(p, mockUrl(S.e2, "total")), steps: {
+  { id: "s-sheet", prep: (p) => go(p, mockUrl(S.e2, "input")), steps: {
     "s-sheet-1": async (p) => {
-      await click(p, side(p, ui("s-sheet-1")));
+      await point(p, side(p, ui("s-sheet-1"))); // 성적 입력 화면에서 시작(화면을 옮기는 장면을 빼 그림 크기 300KB 안으로)
       await click(p, p.locator(".main table").getByRole("link", { name: NAMES[0], exact: true }).first());
       await expect(p.getByTestId("stu-sheet")).toBeVisible(LOAD);
     },
@@ -557,7 +560,7 @@ export const TASKS: Task[] = [
     },
   } },
   // 입시 영역은 이 일에서만 켠다(위 띠에 입시 메뉴가 보임) — 끝에서 다시 끈다(뒤 b-cond 그림의 위 띠가 그대로이게)
-  { id: "s-report", prep: async (p) => { sql(`update core.workspace_areas set ready = true where workspace_id = '${WS}' and area = 'admission'`); await go(p, `/#/${WS}/students/${S.hb}`); }, steps: {
+  { id: "s-report", prep: async (p) => { sql(`update core.workspace_areas set ready = true where workspace_id = '${WS}' and area = 'admission'`); await go(p, `/#/${WS}/students/${S.hb}`, true); }, steps: {
     "s-rep-1": async (p) => {
       await click(p, stuTab(p, ui("s-rep-1", 0)));
       const h = p.getByLabel("진단 이력");
@@ -566,10 +569,11 @@ export const TASKS: Task[] = [
       await expect(dlg(p).locator(".dg .dg-page").first()).toBeVisible(LOAD);
     },
     "s-rep-2": async (p) => {
-      await click(p, dlg(p).getByRole("tab", { name: ui("s-rep-2", 0), exact: true }));
-      await point(p, dlg(p).getByRole("button", { name: ui("s-rep-2", 2), exact: true }));
-      await point(p, dlg(p).getByRole("button", { name: ui("s-rep-2", 3), exact: true }));
-      await click(p, dlg(p).getByRole("tab", { name: ui("s-rep-2", 1), exact: true }));
+      await point(p, dlg(p).getByRole("button", { name: ui("s-rep-2", 0), exact: true }));
+      await point(p, dlg(p).getByRole("button", { name: ui("s-rep-2", 1), exact: true }));
+      await click(p, dlg(p).getByRole("tab", { name: ui("s-rep-2", 2), exact: true }));
+      await rest(p, 600);
+      await click(p, dlg(p).getByRole("tab", { name: ui("s-rep-2", 3), exact: true }));
       await expect(dlg(p).getByLabel("채점 요약")).toBeVisible(LOAD);
     },
     "s-rep-3": async (p) => {
@@ -580,7 +584,7 @@ export const TASKS: Task[] = [
     },
   } },
   // 공통 글 b-cond 첫 단계(그림 하나): 메뉴 전체 고르기는 왼쪽 위 칸, 화면 조건(회차·반)은 조건 줄
-  { id: "b-cond", prep: (p) => go(p, `/#/${WS}/class/c${S.cB}/summary`), steps: {
+  { id: "b-cond", prep: (p) => go(p, `/#/${WS}/class/c${S.cB}/summary`, true), steps: {
     "b-cond-1": async (p) => {
       await choose(p, mtop(p).getByLabel(ui("b-cond-1", 0), { exact: true }), String(S.cA));
       await point(p, mtop(p).getByRole("group", { name: ui("b-cond-1", 1), exact: true }));
@@ -629,9 +633,10 @@ export async function skeleton(page: Page): Promise<string[]> {
   return prev;
 }
 
-/** 시작 화면: 주소로 가서 그려질 때까지(불러오는 중이 없어질 때까지) */
-async function go(page: Page, url: string): Promise<void> {
+/** 시작 화면: 주소로 가서 그려질 때까지(불러오는 중이 없어질 때까지). fresh = 다시 읽기(영역을 켜고 끈 뒤 위 띠 메뉴를 새로 받게 — 주소 # 만 바꾸면 앞 메뉴가 남음) */
+async function go(page: Page, url: string, fresh = false): Promise<void> {
   await page.goto(url);
+  if (fresh) await page.reload();
   await expect(page.locator(".main .loading")).toHaveCount(0, { timeout: 15_000 });
   await page.mouse.move(at.x, at.y);
 }
