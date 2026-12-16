@@ -640,3 +640,28 @@ test("센터 로고: 성적표 머리는 그 학생의 센터 로고 · 고른 �
     await call(request, S.owner, "brandClear", { slot: "doc" });
   }
 });
+
+test("결과 엑셀(종합성적 · 순위): 점수는 화면처럼 소수 한 자리(값은 그대로) · 백분위 0.0% · 머리 줄 굵게 · 고정 · 다시 읽어도 같은 칸", async ({ page }) => {
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr", "원장");
+  for (const [tab, sheet, scoreCol] of [["total", "종합성적", 4], ["rank", "순위", 5]] as const) {
+    await page.goto(`/#/weiz/mock/${S.e1}/${tab}`);
+    const b = page.getByRole("button", { name: "결과 엑셀 내보내기" });
+    const [dl] = await Promise.all([page.waitForEvent("download"), b.click()]);
+    const bytes = new Uint8Array(readFileSync(await dl.path())), raw = Buffer.from(bytes).toString("utf8");
+    const [s] = await readXlsx(bytes);
+    expect(s.name).toBe(sheet);
+    expect(s.rows.length, `${sheet}: 머리 + 학생 줄`).toBeGreaterThan(2);
+    expect(typeof s.rows[1][scoreCol], `${sheet}: 점수는 숫자 칸`).toBe("number");
+    // 점수 칸 = 0.0 꼴, 백분위 칸 = 0.0% 꼴(styles.xml 의 표시 꼴)
+    const fmts = new Map([...raw.matchAll(/<numFmt numFmtId="(\d+)" formatCode="([^"]*)"/g)].map((m) => [m[1], m[2]]));
+    const xf = [...(/<cellXfs[^>]*>(.*?)<\/cellXfs>/.exec(raw)?.[1] ?? "").matchAll(/<xf [^>]*numFmtId="(\d+)"[^>]*>/g)].map((m) => fmts.get(m[1]) ?? "");
+    const styleAt = (ref: string) => xf[Number(new RegExp(`<c r="${ref}" s="(\\d+)"`).exec(raw)?.[1] ?? 0)];
+    const col = String.fromCharCode(65 + scoreCol);
+    expect(styleAt(`${col}2`), `${sheet}: 점수 칸 꼴`).toBe("0.0");
+    expect(styleAt(`${String.fromCharCode(65 + scoreCol + 2)}2`), `${sheet}: 백분위 칸 꼴`).toBe("0.0%");
+    expect(/<pane ySplit="1" topLeftCell="A2"[^>]*state="frozen"/.test(raw), `${sheet}: 머리 줄 고정`).toBe(true);
+    expect(/<c r="A1" s="\d+"/.test(raw), `${sheet}: 머리 칸 꾸밈`).toBe(true);
+  }
+});

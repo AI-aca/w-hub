@@ -9,12 +9,14 @@
 //     첨삭이 없으면 상자·색 모두 안 보임. 위치는 쓰는 중인 답(Q.drafts)으로 바로 다시 계산(못 찾으면 '원문 수정됨'). 학생은 첨삭을 바꾸는 동작이 없다(서버에도 없음).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
-import { ask, errMsg, leavingPage, toast, ymd } from "../../shared/ui/ui";
+import { ask, errMsg, leavingPage, toast } from "../../shared/ui/ui";
 import { saveState, type SaveSt } from "../../shared/ui/save_state";
-import { type Home, isFoHome, redraw, rowCard, sapi } from "./studentpage";
+import { type Home, isFoHome, redraw, rowCard, sapi, ST } from "./studentpage";
 import { retryable, stuFail } from "./stufail";
 import { stuAsgOpen } from "./assignments";
-import { iqFileName, printAs } from "./print";
+import { iqFileName } from "./print";
+import { stuJob, stuWho } from "./stupaper";
+import { menuPrint, type PaperJob, printJob } from "../../shared/ui/paper";
 import { annotList, type AnnotView, layoutAnnots, segsOf } from "./annot_layout";
 import { annotField, annotGoTo, annotSync } from "./annot_field";
 import "./iq.css";
@@ -96,12 +98,13 @@ async function close(): Promise<void> {
 function practice(): TemplateResult {
   const top = html`<div class="ps-top noprint"><button class="btn sm" @click=${() => close()}>← 닫기</button><span class="sp"></span>
     ${saveState(Q.st === "saved" && iqDirty() ? "" : Q.st, { detail: Q.stMsg, retry: Q.st === "failed" && !Q.conflict && !Q.qchg ? () => void save() : undefined })}
-    ${Q.data && qs().length ? html`<button class="btn sm" @click=${() => void printAs(iqFileName(setName(), Q.data!.student.name || "이름없음", Q.data!.student.school_name))}>인쇄·PDF</button>
+    ${Q.data && qs().length ? html`<button class="btn sm" @click=${() => void printJob(iqJob(Q.data!, qs()))}>인쇄·PDF</button>
       <button class="btn pri" ?disabled=${Q.busy || Q.conflict} @click=${() => save()}>${Q.busy ? "저장 중…" : "답변 저장하기"}</button>` : nothing}</div>`;
   if (Q.err) return html`${top}<div class="card">${stuFail(Q.err, Q.again && Q.kind ? () => void open(Q.kind!, Q.basis) : null)}</div>`;
   if (!Q.data) return html`${top}<div class="loading">불러오는 중…</div>`;
   const list = qs(), q = list.find((x) => x.title === Q.sel) ?? list[0];
   if (!q) return html`${top}<div class="card"><div class="empty">${setName()} 기반 예상질문이 아직 없습니다.</div></div>`;
+  menuPrint("body.stu-body .iq-grid", () => (Q.data && qs().length ? iqJob(Q.data, qs()) : null)); // 브라우저 메뉴 인쇄(Ctrl+P)도 같은 종이
   const ch = list.filter((x) => isChanged(x.title)).map((x) => short(x.title)), un = list.filter((x) => !isChanged(x.title)).map((x) => short(x.title));
   return html`${top}
     <h1 class="stu-h noprint">${Q.data.student.name} 학생 ${setName()} 기반 예상 면접 질문 연습</h1>
@@ -126,8 +129,7 @@ function practice(): TemplateResult {
             @input=${(e: Event) => { const v = (e.target as HTMLTextAreaElement).value; if (v === orig(q.title)) delete Q.drafts[q.title]; else Q.drafts[q.title] = v; redraw(); }}></textarea>`)}</div>
       </div></div>
       ${notes(q.title)}
-    </div>
-    ${printPage(Q.data, list)}`;
+    </div>`;
 }
 
 /** 내 답 한 칸(항목 116): 선생님 첨삭 색이 칸 안에(원본 iv_annot.js 학생 보기 — 칠한 곳을 누르면 메모). 답을 고치면 지금 글 기준으로 자리를 다시 찾는다 */
@@ -198,13 +200,11 @@ async function save(): Promise<void> {
   } finally { Q.busy = false; redraw(); }
 }
 
-/** 인쇄용 한 장(원본 PDF 짜임: 왼쪽 질문·꼬리 질문, 오른쪽 답. 출제 의도는 넣지 않음) — 화면에는 안 보이고 인쇄할 때만 */
-function printPage(d: Resp, list: IqQ[]): TemplateResult {
-  return html`<div class="iq-print" aria-hidden="true">
-    <h1>${d.student.name} 학생 ${setName()} 기반 예상 면접 질문</h1>
-    <div class="iq-pm">지원학교 ${d.target || "미정"} · ${ymd(new Date().toISOString())} 기준</div>
-    <div class="tbox"><table><thead><tr><th>질문</th><th>학생 답</th></tr></thead><tbody>
+/** [인쇄·PDF] · 메뉴 인쇄 = 공용 종이 틀(stupaper.ts — 만든 날 · 쪽 번호 · 누구 것). 원본 PDF 짜임: 왼쪽 질문·꼬리 질문, 오른쪽 답. 출제 의도는 넣지 않음 */
+function iqJob(d: Resp, list: IqQ[]): PaperJob {
+  const info = [stuWho(ST.home, d.student.name || "이름없음"), `지원학교 ${d.target || "미정"}`].join(" · ");
+  return stuJob(ST.home, `${setName()} 기반 예상 면접 질문`, info, html`<div class="tbox"><table class="sp-t"><thead><tr><th>질문</th><th>학생 답</th></tr></thead><tbody>
       ${list.map((q) => html`<tr><td><b>${q.title}</b><div>${q.mainQuestion}</div>${q.tailQuestions.length ? html`<ul>${q.tailQuestions.map((t) => html`<li>${t}</li>`)}</ul>` : nothing}</td>
         <td>${draft(q.title)}</td></tr>`)}
-    </tbody></table></div></div>`;
+    </tbody></table></div>`, iqFileName(setName(), d.student.name || "이름없음", d.student.school_name));
 }
