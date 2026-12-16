@@ -68,7 +68,14 @@ const save = () => {
 /** bg = 주기 작업(2초 넘는 타이머) 안에서 나간 요청(audit_lib RECORDER 표시) — 누른 것의 요청에서 뺀다 */
 type Req = { action: string; body: string; t: number; ms?: number; bytes?: number; status?: number; failed?: string; bg?: boolean };
 class Tracker {
-  inflight = 0; last = Date.now(); reqs: Req[] = []; logs: string[] = []; ds = ""; ws = "";
+  last = Date.now(); reqs: Req[] = []; logs: string[] = []; ds = ""; ws = "";
+  /** 아직 끝나지 않은 요청과 시작 시각. 끝·실패 소식이 끝내 오지 않는 요청(화면을 새로 열 때 버려진 것 등)이 하나라도 있으면
+   *  그 뒤 모든 누름이 '조용해지기'를 한도(15초)까지 기다렸다(1번째 묶음 958e511: 내신 메뉴 naesinPick 하나 뒤로 누름마다 15초 — 2시간에 끊긴 까닭).
+   *  그래서 30초 넘은 요청은 기다리지 않는다(그 요청은 reqs 에 ms -1 로 남아 보고서가 '끝나지 않음'으로 본다). */
+  private open = new Map<Request, number>();
+  get inflight(): number { const now = Date.now(); let n = 0; for (const t of this.open.values()) if (now - t < 30_000) n++; return n; }
+  /** 조용해지지 않을 때 까닭을 적으려고: 아직 열린 요청의 동작 이름과 흐른 시간 */
+  openList(): string { const now = Date.now(); return [...this.open.entries()].map(([r, t]) => `${this.map.get(r)?.action ?? "?"} ${Math.round((now - t) / 1000)}초`).join(", "); }
   private map = new Map<Request, Req>();
   attach(page: Page) {
     page.on("request", (r) => {
@@ -80,17 +87,17 @@ class Tracker {
       const b = BODIES.get(bk) ?? { ds: this.ds, action, body, ws: this.ws, screens: new Set<string>() };
       try { b.screens.add(keyOf(new URL(page.url()).hash)); } catch { /* 주소 없음 */ }
       BODIES.set(bk, b);
-      this.map.set(r, q); this.reqs.push(q); this.inflight++; this.last = Date.now();
+      this.map.set(r, q); this.reqs.push(q); this.open.set(r, Date.now()); this.last = Date.now();
     });
     page.on("requestfinished", async (r) => {
       const q = this.map.get(r); if (!q) return;
-      this.inflight--; this.last = Date.now();
+      this.open.delete(r); this.last = Date.now();
       q.ms = Math.round(r.timing().responseEnd);
       try { const res = await r.response(); q.status = res?.status(); q.bytes = (await res?.body())?.length ?? 0; } catch { q.bytes = -1; }
     });
     page.on("requestfailed", (r) => {
       const q = this.map.get(r); if (!q) return;
-      this.inflight--; this.last = Date.now(); q.failed = r.failure()?.errorText ?? "실패";
+      this.open.delete(r); this.last = Date.now(); q.failed = r.failure()?.errorText ?? "실패";
     });
     page.on("console", (m) => { if (m.type() === "error" || m.type() === "warning") this.logs.push(`[${m.type()}] ${m.text().slice(0, 200)}`); });
     page.on("pageerror", (e) => this.logs.push(`[화면 오류] ${e.message.slice(0, 200)}`));
@@ -127,6 +134,9 @@ async function settle(page: Page, tr: Tracker, max = 15_000): Promise<number> {
     }
     await page.waitForTimeout(100);
   }
+  // 한도까지 조용해지지 않음: 까닭(열린 요청 · 마지막 요청 뒤 흐른 시간 · 불러오는 표시)을 진행 기록에 남긴다
+  const st = await page.evaluate(() => (window as unknown as { __ca: { state: () => { loading: boolean } } }).__ca.state()).catch(() => ({ loading: false }));
+  progress(`  조용해지지 않음 ${max}ms: 열린 요청 [${tr.openList()}] · 마지막 요청 ${Date.now() - tr.last}ms 전 · 불러오는 표시 ${st.loading}`);
   return -1;
 }
 
@@ -285,10 +295,13 @@ async function visit(c: Ctx, trigs: Trig[], explored: Set<string>, depth: number
       trigs.push({ from: h, spec, kind: r.kind, reqs: r.reqs.length, key });
       if (r.urlChanged) {
         const inner = await page.evaluate(() => location.hash);
-        // 뒤로 가기: 앞 화면(목록)으로 가는가 — 들어간 바로 뒤에
-        await page.goBack(); await settle(page, c.tr);
-        const back = await page.evaluate(() => location.hash);
-        R.back.push({ ds: c.ds, ws: c.ws, role: c.role, from: keyOf(inner), expect: keyOf(h), got: keyOf(back), ok: back.split("?")[0] === h.split("?")[0] });
+        // 뒤로 가기: 앞 화면(목록)으로 가는가 — 들어간 바로 뒤에. 같은 화면의 조건(주소 ? 뒤)만 바뀐 것(거르기 등 — 화면이 주소를 바꿔 쓰기만 함)은 재지 않는다
+        //   (1번째 묶음: 내신 우수자 명단의 학교 줄 누르기 = 거르기 → 뒤로 가기가 앞 화면으로 간 것을 흠으로 셈)
+        if (keyOf(inner) !== keyOf(h)) {
+          await page.goBack(); await settle(page, c.tr);
+          const back = await page.evaluate(() => location.hash);
+          R.back.push({ ds: c.ds, ws: c.ws, role: c.role, from: keyOf(inner), expect: keyOf(h), got: keyOf(back), ok: back.split("?")[0] === h.split("?")[0] });
+        }
         await goHash(c, inner);
         await visit(c, trigs, explored, depth + 1);
         // 옆 건 명단(왼쪽)에서 다른 한 건
@@ -456,7 +469,9 @@ async function saveProbe(c: Ctx, key: string) {
     setCtl(page, { delay: 3000 });
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     await page.waitForTimeout(150);
-    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2).catch(() => {});
+    // 첫 누름에 확인 창이 떴으면 둘째 누름은 창 바깥(배경)을 눌러 창을 닫아 버린다(dialog.ts 배경 누르기 = 취소) — 1번째 묶음 입시 설정 '판단 못 함' 3.
+    //   그때는 둘째 누름을 하지 않고 아래에서 창의 주 단추를 두 번 누른다
+    if (!(await page.locator("dialog[open]").count())) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2).catch(() => {});
     await page.waitForTimeout(3300); await settle(page, tr, 10_000);
     setCtl(page, {});
     let reqs = await collect();
@@ -483,6 +498,9 @@ async function saveProbe(c: Ctx, key: string) {
     const own = reqs.filter((q) => !q.bg), bgr = reqs.filter((q) => q.bg), dup = dupOf(own);
     R.save.push({ ds: c.ds, ws: c.ws, role: c.role, key, label, actions: own.map((q) => q.action), dup, dupKind: dup.map((d) => kindOf(d.split("×")[0])), bgActions: bgr.map((q) => q.action), bgDup: dupOf(bgr), dialog: dlg > 0, nativeDialog: NATIVE_DLG.n - nd0, confirm, edited });
     await closeDialogs(page);
+    // 칸을 고쳤는데 저장이 안 나갔으면 화면에 '저장 안 한 고침'이 남아 다음 이동을 '떠나시겠습니까' 창이 막는다(1번째 묶음: 면접 설정에서 막혀 지원·합격 메뉴를 못 봄).
+    //   새로 열어 고침을 버린다(브라우저의 떠나기 창은 crawl 의 dialog 처리가 받아 준다)
+    if (edited) { await page.reload({ waitUntil: "domcontentloaded" }).catch(() => {}); await settle(page, tr, 20_000); }
     await goHash(c, home);
     break; // 화면마다 하나
   }
