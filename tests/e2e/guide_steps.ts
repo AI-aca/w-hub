@@ -6,6 +6,9 @@ import { execFileSync } from "node:child_process";
 import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { API, SIGN, WEB } from "./urls";
 import { clipTasks, uiNames } from "../../web/src/shell/guide/content";
+import { DEFAULT_SCORING, gateByStage, scoreByStage } from "../../supabase/functions/api/lib/admission_score";
+import { adviceOf, advicePrep } from "../../supabase/functions/api/lib/admission_advice";
+import { makeExtract, rng } from "../server/wadmission/gen";
 
 // deno-lint-ignore no-explicit-any
 type J = any;
@@ -14,7 +17,9 @@ export const OWNER = { email: "owner@test.kr", name: "가상 선생" };
 export const C1 = "달빛(지역)", C2 = "물빛(지역)";
 /** 응시자 4명 + 아직 안 넣은 2명(창·학생 넣기 단계에서 넣음) */
 export const NAMES = ["한별", "새솔", "온유", "다온", "시우", "하람"];
-export const S: { e1: number; e2: number; cA: number; cB: number; tA2: number; sess: number[]; nc: number; sc: Record<string, number> } = { e1: 0, e2: 0, cA: 0, cB: 0, tA2: 0, sess: [], nc: 0, sc: {} };
+export const S: { e1: number; e2: number; cA: number; cB: number; tA2: number; sess: number[]; nc: number; sc: Record<string, number>; hb: string } = { e1: 0, e2: 0, cA: 0, cB: 0, tA2: 0, sess: [], nc: 0, sc: {}, hb: "" };
+/** 학생 사용법(s-add)에서 새로 등록하는 가상 학생 */
+export const NEW = "가람";
 /** 실전특강 가상 자료 이름: 과정 셋(갑 = 학기 둘·자료 있음, 을 = 학기 둘, 병 = 학기 없음), 갑 과정의 반 둘 */
 export const K = { cA: "가상 과정 갑", cB: "가상 과정 을", cC: "가상 과정 병", k1: "가상 1반", k2: "가상 2반" } as const;
 /** 내신 가상 자료: 학교 셋(중 둘·고 하나), 과목 수학 하나, 2025학년도 중심. 일일보고(작업공간 B)는 2026년 3월에 줄 몇 개(지난 달 — 오늘 날짜와 상관없게) */
@@ -42,7 +47,7 @@ export async function seed(rq: APIRequestContext): Promise<void> {
   for (const [role, email] of Object.entries(USERS)) {
     const c = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(email)}`)).text();
     await rq.post(API, { headers: { origin: WEB }, data: { action: "login", credential: c } }); // 처음 로그인 = 계정 생김(승인 전)
-    await call(rq, tk, "userSave", { email, status: "approved", memberships: [{ workspace_id: WS, area: "scores_mock", role }, { workspace_id: WS, area: "students", role: "viewer" },
+    await call(rq, tk, "userSave", { email, status: "approved", memberships: [{ workspace_id: WS, area: "scores_mock", role }, { workspace_id: WS, area: "students", role },
       { workspace_id: WS, area: "class", role: "viewer" }, { workspace_id: WS, area: "scores_weekly", role },
       { workspace_id: WS, area: "scores_naesin", role }, { workspace_id: WS, area: "analysis", role }, { workspace_id: WSB, area: "daily", role }] });
   }
@@ -67,6 +72,29 @@ export async function seed(rq: APIRequestContext): Promise<void> {
   await seedClass(rq, tk, ids.slice(0, 4));
   await seedNaesin(rq, tk, ids);
   await seedDaily(rq, tk);
+  S.hb = ids[0];
+  await seedAdmission(rq, tk, ids[0]);
+}
+
+/** 입시 가상 자료(그림 s-rep-*): 한별(NAMES[0])에 영재학교·과학고 입시 구분 + 가상 진단 하나(점수는 서버 채점 함수로 만든 가상 값, AI 부르지 않음).
+ *  입시 영역은 넣을 때만 켰다가 끈다 — 다른 그림의 위 띠(입시 메뉴)가 바뀌지 않게. s-report 단계에서만 다시 켠다 */
+async function seedAdmission(rq: APIRequestContext, tk: string, id: string): Promise<void> {
+  sql(`update core.workspace_areas set ready = true where workspace_id = '${WS}' and area = 'admission'`);
+  await call(rq, tk, "studentTrackSave", { student_id: id, school_year: 2028 });
+  const ex = makeExtract(rng(117), true);
+  const sc = { ...scoreByStage(ex, "B", DEFAULT_SCORING), gate: gateByStage(ex, "B") };
+  const prep = advicePrep(sc, "B", ex, { clubs: ["가상탐구반"], sci_research: ["가상 빛 실험 탐구"] }, rng(7));
+  const adv = adviceOf(prep, { summary: "가상 종합 의견입니다.", itemAdvice: prep.items.map((i) => ({ no: i.no, advice: "가상 보완 방법" })),
+    plan: prep.plan.tasks.map((t) => ({ id: t.id, what: "", how: "가상 실행 방법" })), finalChecks: ["가상 점검"] });
+  // 시각을 못 박음: 진단 시각이 단추 이름([진단 숨기기])에 들어가 그림 뼈대(prints.json)가 찍을 때마다 달라지지 않게
+  const AT = "'2026-03-02 10:00:00+09'";
+  const q = (v: unknown) => `'${JSON.stringify(v).replace(/'/g, "''")}'::jsonb`;
+  sql(`insert into admission.record_files (student_id, stage, storage_path, file_name, file_size, parsed_text, parsed_at, uploaded_by, uploaded_at)
+       values ('${id}', 'B', '${id}/2_B_guide.pdf', '[생기부] 가상 2학년 1학기까지.pdf', 1000, '가상 생기부 글자', ${AT}, '${OWNER.email}', ${AT})`);
+  sql(`insert into admission.diagnoses (student_id, record_file_id, stage, total, gate_status, scores_json, advice_json, model, created_by, created_by_role, created_at)
+       select '${id}', (select id from admission.record_files where student_id = '${id}' limit 1), 'B', ${sc.currentTotal}, '${sc.gate?.status ?? ""}', ${q(sc)},
+              ${q(adv)}, 'test-model', '${OWNER.email}', 'admin', ${AT}`);
+  sql(`update core.workspace_areas set ready = false where workspace_id = '${WS}' and area = 'admission'`);
 }
 
 /** 내신 가상 자료(그림 n-*): 첫 센터에 학교 셋 · 2024학년도 2학기 기말 + 2025학년도 1학기 중간·기말·2학기 중간 성적(응시자 넷 + 하람).
@@ -229,6 +257,8 @@ async function findPick(p: Page, name: string, clip?: string): Promise<void> {
 const mockUrl = (id: number, screen: string, q = "") => `/#/${WS}/mock/${id}/${screen}${q}`;
 /** 화면 머리의 조건 줄 */
 const hcond = (page: Page) => page.locator(".head .cond");
+/** 학생 화면 위 탭(이름 아래 지금 상태 한 줄이 붙어 이름이 길다 — 앞 글자로) */
+const stuTab = (page: Page, name: string) => page.locator(".head .tabs a").filter({ hasText: new RegExp(`^\\s*${name}`) });
 /** 내신 한 화면을 가상 자료 조건(첫 센터 · 2025학년도 · 수학 · 시험)으로 */
 const naesinUrl = (screen: string, e: string) => `/#/${WS}/naesin/${screen}?c=${S.nc}&y=${NS.year}&s=${encodeURIComponent(NS.subject)}&e=${encodeURIComponent(e)}`;
 
@@ -464,8 +494,97 @@ export const TASKS: Task[] = [
       await expect(p.getByTestId("daily-closed")).toHaveCount(0, LOAD);
     },
   } },
+  // 학생(그림 s-*): 한별(NAMES[0]) 학생 화면 · 새 학생 가람(NEW) 등록 · 모의고사 성적 입력 표의 이름 → 요약 옆 창 · 생기부 탭 진단 이력 → 큰 창
+  { id: "s-tabs", prep: (p) => go(p, `/#/${WS}/students`), steps: {
+    "s-tab-1": async (p) => {
+      await p.getByLabel("학생 검색", { exact: true }).fill(""); // 앞 단계(목록 검색)의 글이 남아 있을 수 있음
+      await type(p, p.getByLabel("학생 검색", { exact: true }), NAMES[0]); // 가상 학생은 올해 목록 밖일 수 있어 검색(연도와 상관없이 전체에서)
+      await click(p, p.locator(".main table tbody tr", { hasText: NAMES[0] }).first());
+      await expect(p.getByRole("heading", { name: NAMES[0] })).toBeVisible(LOAD);
+      await point(p, stuTab(p, ui("s-tab-1")));
+      await point(p, p.getByTestId("stu-info"));
+    },
+    "s-tab-2": async (p) => { await click(p, stuTab(p, ui("s-tab-2"))); await expect(p.getByTestId("stu-mock")).toBeVisible(LOAD); await rest(p, 600); },
+    "s-tab-3": async (p) => {
+      await click(p, stuTab(p, ui("s-tab-3", 0))); await expect(p.getByTestId("stu-naesin")).toBeVisible(LOAD); await rest(p, 600);
+      await click(p, stuTab(p, ui("s-tab-3", 1))); await idle(p); await rest(p, 600);
+    },
+  } },
+  { id: "s-add", prep: (p) => go(p, `/#/${WS}/students`), steps: {
+    "s-add-1": async (p) => {
+      await click(p, p.locator(".head").getByRole("button", { name: ui("s-add-1", 0), exact: true }));
+      await click(p, dlg(p).getByRole("tab", { name: ui("s-add-1", 2), exact: true }));
+      await click(p, dlg(p).getByRole("tab", { name: ui("s-add-1", 1), exact: true }));
+    },
+    "s-add-2": async (p) => {
+      await type(p, dlg(p).getByLabel("1번째 줄 이름", { exact: true }), NEW);
+      await type(p, dlg(p).getByLabel("1번째 줄 학교", { exact: true }), NS.m1);
+    },
+    "s-add-3": async (p) => {
+      await click(p, dlg(p).locator(".df").getByRole("button", { name: ui("s-add-3", 0), exact: true }));
+      await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD);
+      await click(p, p.locator(".toast").getByRole("button", { name: ui("s-add-3", 1), exact: true }));
+      await expect(p.getByRole("heading", { name: NEW })).toBeVisible(LOAD);
+    },
+  } },
+  { id: "s-edit", prep: (p) => go(p, `/#/${WS}/students/${S.hb}`), steps: {
+    "s-edit-1": async (p) => { await point(p, stuTab(p, ui("s-edit-1", 0))); await click(p, p.getByTestId("stu-info").getByRole("button", { name: ui("s-edit-1", 1), exact: true })); },
+    "s-edit-2": (p) => type(p, dlg(p).getByLabel(ui("s-edit-2"), { exact: true }), "가상 메모"),
+    "s-edit-3": async (p) => { await click(p, dlg(p).getByRole("button", { name: ui("s-edit-3"), exact: true })); await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD); },
+  } },
+  { id: "s-hist", prep: (p) => go(p, `/#/${WS}/students/${S.hb}`), steps: {
+    "s-hist-1": async (p) => { await click(p, p.locator(".head").getByRole("button", { name: ui("s-hist-1"), exact: true })); await expect(dlg(p).locator("tbody tr").first()).toBeVisible(LOAD); },
+    "s-hist-2": async (p) => {
+      const g = dlg(p).getByRole("group", { name: "바뀐 내역 거르기" });
+      for (const n of [0, 1, 2]) { await click(p, g.getByRole("button", { name: ui("s-hist-2", n), exact: true })); await rest(p, 400); }
+    },
+    "s-hist-3": async (p) => { await point(p, dlg(p).getByRole("button", { name: "닫기", exact: true }).last()); await p.keyboard.press("Escape"); await expect(p.locator("dialog[open]")).toHaveCount(0); await rest(p, 600); },
+  } },
+  { id: "s-sheet", prep: (p) => go(p, mockUrl(S.e2, "input")), steps: {
+    "s-sheet-1": async (p) => {
+      await point(p, side(p, ui("s-sheet-1"))); // 성적 입력 화면에서 시작(화면을 옮기는 장면을 빼 그림 크기 300KB 안으로)
+      await click(p, p.locator(".main table").getByRole("link", { name: NAMES[0], exact: true }).first());
+      await expect(p.getByTestId("stu-sheet")).toBeVisible(LOAD);
+    },
+    "s-sheet-2": async (p) => {
+      await point(p, p.getByTestId("stu-sheet").getByLabel("일마다 지금 상태"));
+      await point(p, dlg(p).getByRole("button", { name: "닫기", exact: true }).last()); await p.keyboard.press("Escape");
+      await expect(p.locator("dialog[open]")).toHaveCount(0); await rest(p, 600);
+    },
+    "s-sheet-3": async (p) => {
+      await click(p, p.locator(".main table").getByRole("link", { name: NAMES[0], exact: true }).first());
+      await click(p, dlg(p).getByRole("link", { name: ui("s-sheet-3", 0), exact: true }));
+      await expect(p.getByRole("heading", { name: NAMES[0] })).toBeVisible(LOAD);
+      await click(p, p.locator("aside.side").getByRole("link", { name: ui("s-sheet-3", 1), exact: true }));
+      await expect(p.locator(".main table").first()).toBeVisible(LOAD);
+    },
+  } },
+  // 입시 영역은 이 일에서만 켠다(위 띠에 입시 메뉴가 보임) — 끝에서 다시 끈다(뒤 b-cond 그림의 위 띠가 그대로이게)
+  { id: "s-report", prep: async (p) => { sql(`update core.workspace_areas set ready = true where workspace_id = '${WS}' and area = 'admission'`); await go(p, `/#/${WS}/students/${S.hb}`, true); }, steps: {
+    "s-rep-1": async (p) => {
+      await click(p, stuTab(p, ui("s-rep-1", 0)));
+      const h = p.getByLabel("진단 이력");
+      await expect(h).toBeVisible(LOAD);
+      await click(p, h.getByRole("link", { name: ui("s-rep-1", 1), exact: true }).first());
+      await expect(dlg(p).locator(".dg .dg-page").first()).toBeVisible(LOAD);
+    },
+    "s-rep-2": async (p) => {
+      await point(p, dlg(p).getByRole("button", { name: ui("s-rep-2", 0), exact: true }));
+      await point(p, dlg(p).getByRole("button", { name: ui("s-rep-2", 1), exact: true }));
+      await click(p, dlg(p).getByRole("tab", { name: ui("s-rep-2", 2), exact: true }));
+      await rest(p, 600);
+      await click(p, dlg(p).getByRole("tab", { name: ui("s-rep-2", 3), exact: true }));
+      await expect(dlg(p).getByLabel("채점 요약")).toBeVisible(LOAD);
+    },
+    "s-rep-3": async (p) => {
+      await point(p, dlg(p).getByRole("link", { name: ui("s-rep-3"), exact: true }));
+      await p.keyboard.press("Escape");
+      await expect(p.locator("dialog[open]")).toHaveCount(0); await rest(p, 600);
+      sql(`update core.workspace_areas set ready = false where workspace_id = '${WS}' and area = 'admission'`);
+    },
+  } },
   // 공통 글 b-cond 첫 단계(그림 하나): 메뉴 전체 고르기는 왼쪽 위 칸, 화면 조건(회차·반)은 조건 줄
-  { id: "b-cond", prep: (p) => go(p, `/#/${WS}/class/c${S.cB}/summary`), steps: {
+  { id: "b-cond", prep: (p) => go(p, `/#/${WS}/class/c${S.cB}/summary`, true), steps: {
     "b-cond-1": async (p) => {
       await choose(p, mtop(p).getByLabel(ui("b-cond-1", 0), { exact: true }), String(S.cA));
       await point(p, mtop(p).getByRole("group", { name: ui("b-cond-1", 1), exact: true }));
@@ -480,11 +599,11 @@ export const TASKS: Task[] = [
  *  이름은 aria-label, 없으면 감싼 label 의 바로 아래 글자만(고르는 칸의 선택지 글자는 넣지 않음). 가상 자료 글자(학생·센터·작업공간·계정 이름)는 ＊ 로 바꿔 자료만 바뀌어서는 다르지 않게.
  *  그림을 찍을 때 단계마다 남기고(clips/prints.json), 늘(CI) 같은 단계 끝에서 다시 떠 비교한다 — 다르면 그림이 낡았다는 뜻(다시 찍어야 함).
  *  값(점수·날짜·표 제목의 소수 평균)·글 내용은 넣지 않는다(이름만). 그리는 중에 뜨지 않게 두 번 연달아 같을 때까지 기다린다 */
-const DATA = [...NAMES, C1, C2, OWNER.name, "작업공간 A", "작업공간 B"];
+const DATA = [...NAMES, NEW, C1, C2, OWNER.name, "작업공간 A", "작업공간 B"];
 export async function skeleton(page: Page): Promise<string[]> {
   const read = () => page.evaluate((data) => {
     const out: string[] = [];
-    const clean = (t: string) => { let x = t.replace(/\s+/g, " ").trim(); for (const d of data) x = x.split(d).join("＊"); return x.replace(/센터 \d+/g, "＊"); };
+    const clean = (t: string) => { let x = t.replace(/\s+/g, " ").trim(); for (const d of data) x = x.split(d).join("＊"); return x.replace(/센터 \d+/g, "＊").replace(/\d{4}-\d{2}-\d{2} \(.\) \d{2}:\d{2}/g, "＊"); }; // 날짜·시각은 값(브라우저 시간대에 따라 글자가 다름 — CI 는 UTC)
     const add = (k: string) => { if (!out.includes(k)) out.push(k); };
     for (const root of document.querySelectorAll("header.top, aside.side, main.main, dialog[open]")) {
       for (const el of root.querySelectorAll<HTMLElement>("button, a[href], input, select, textarea, [role=tab], h1, h2, h3, th")) {
@@ -514,9 +633,10 @@ export async function skeleton(page: Page): Promise<string[]> {
   return prev;
 }
 
-/** 시작 화면: 주소로 가서 그려질 때까지(불러오는 중이 없어질 때까지) */
-async function go(page: Page, url: string): Promise<void> {
+/** 시작 화면: 주소로 가서 그려질 때까지(불러오는 중이 없어질 때까지). fresh = 다시 읽기(영역을 켜고 끈 뒤 위 띠 메뉴를 새로 받게 — 주소 # 만 바꾸면 앞 메뉴가 남음) */
+async function go(page: Page, url: string, fresh = false): Promise<void> {
   await page.goto(url);
+  if (fresh) await page.reload();
   await expect(page.locator(".main .loading")).toHaveCount(0, { timeout: 15_000 });
   await page.mouse.move(at.x, at.y);
 }

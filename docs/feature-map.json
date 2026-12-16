@@ -787,7 +787,7 @@
    "area": "scores_naesin",
    "does": "내신 성적 결과(통계·학교별 추이·학생별 추이·우수자 명단) 원자료: 한 센터·과목(·학년도)의 삭제 안 된 줄. 계산은 화면(계산 파일). 열람 이상, 센터 범위",
    "from": [
-    "내신 resultQuery(S-35)"
+    "기능:resultQuery"
    ]
   },
   {
@@ -2808,7 +2808,8 @@
    "site": "내신(문항 분석·학생 성적)",
    "feature": "기능:resultQuery",
    "to": "내신 (성적 · 기출 분석)",
-   "status": "예정"
+   "status": "완료",
+   "note": "원본 S-35. naesinQuery(서버 areas/naesin/results.ts) — 성적 통계·학교별 추이·학생별 추이·우수자 명단의 원자료, 계산은 화면(계산 파일). 화면 areas/scores/naesin/results.ts qRows. 시험 tests/server/naesin_result_test.ts · naesin_access_test.ts, tests/e2e/naesin_result.spec.ts 61 · 81 · 93"
   },
   {
    "site": "내신(문항 분석·학생 성적)",
@@ -2972,7 +2973,8 @@
    "site": "내신(문항 분석·학생 성적)",
    "feature": "버튼:← 학교 표로",
    "to": "내신 (성적 · 기출 분석)",
-   "status": "예정"
+   "status": "완료",
+   "note": "학생별 추이 한 학생 아래 [← 학교 표로](areas/scores/naesin/results.ts studentMain). 시험 tests/e2e/naesin_result.spec.ts 120"
   },
   {
    "site": "내신(문항 분석·학생 성적)",
@@ -2999,7 +3001,8 @@
    "site": "내신(문항 분석·학생 성적)",
    "feature": "버튼:검은 배경 보기",
    "to": "내신 (성적 · 기출 분석)",
-   "status": "예정"
+   "status": "없앰",
+   "note": "우수자 그림 화면 보기용(B-63). 그림(명예의 전당 이미지)은 만들지 않음(원장님 결정 2026-12-14). 내신 › 우수자 명단에서 점수(90점 이상·만점)로 거른 가린 명단을 홈페이지로 보냄(naesinPushHonorsList). 시험 tests/e2e/naesin_result.spec.ts 169(배경 보기 없음)"
   },
   {
    "site": "내신(문항 분석·학생 성적)",
@@ -3032,14 +3035,16 @@
   {
    "site": "내신(문항 분석·학생 성적)",
    "feature": "버튼:들어가기",
-   "to": "내신 (성적 · 기출 분석)",
-   "status": "예정"
+   "to": "core 로그인·관리",
+   "status": "완료",
+   "note": "W-HUB 공통 구글 로그인·로그아웃(login·logout)으로 대신함"
   },
   {
    "site": "내신(문항 분석·학생 성적)",
    "feature": "버튼:로그아웃",
-   "to": "내신 (성적 · 기출 분석)",
-   "status": "예정"
+   "to": "core 로그인·관리",
+   "status": "완료",
+   "note": "W-HUB 공통 구글 로그인·로그아웃(login·logout)으로 대신함"
   },
   {
    "site": "내신(문항 분석·학생 성적)",
@@ -3136,7 +3141,8 @@
    "site": "내신(문항 분석·학생 성적)",
    "feature": "버튼:이미지 저장",
    "to": "내신 (성적 · 기출 분석)",
-   "status": "예정"
+   "status": "없앰",
+   "note": "우수자 그림 저장(B-65). 그림(명예의 전당 이미지)은 만들지 않음(원장님 결정 2026-12-14). 내신 › 우수자 명단에서 점수(90점 이상·만점)로 거른 가린 명단을 홈페이지로 보냄(naesinPushHonorsList). 시험 tests/e2e/naesin_result.spec.ts 169([이미지로 저장] 없음)"
   },
   {
    "site": "내신(문항 분석·학생 성적)",
@@ -3149,7 +3155,8 @@
    "site": "내신(문항 분석·학생 성적)",
    "feature": "버튼:전체 보기",
    "to": "내신 (성적 · 기출 분석)",
-   "status": "예정"
+   "status": "완료",
+   "note": "성적 입력 조건 줄의 '전체 학교'·학년 '전체'(shell/naesin.ts). 일부러 다름: 원본 [전체 보기] 단추(학교·학년 고름 풀기)가 고르기 값으로 바뀜. 시험 tests/e2e/naesin_result.spec.ts 148"
   },
   {
    "site": "내신(문항 분석·학생 성적)",
@@ -3176,7 +3183,8 @@
    "site": "내신(문항 분석·학생 성적)",
    "feature": "버튼:통계",
    "to": "내신 (성적 · 기출 분석)",
-   "status": "예정"
+   "status": "완료",
+   "note": "내신 › 성적 통계 — 왼쪽 [내신 성적] 묶음 줄(areas/scores/naesin/view.ts NAESIN_SCREENS). 시험 tests/e2e/naesin.spec.ts 77 · 150(줄 눌러 열기), tests/e2e/naesin_result.spec.ts 61"
   },
   {
    "site": "내신(문항 분석·학생 성적)",
@@ -3189,19 +3197,22 @@
    "site": "내신(문항 분석·학생 성적)",
    "feature": "버튼:학교별 추이",
    "to": "내신 (성적 · 기출 분석)",
-   "status": "예정"
+   "status": "완료",
+   "note": "내신 › 학교별 추이 — 왼쪽 [내신 성적] 묶음 줄(areas/scores/naesin/view.ts NAESIN_SCREENS). 시험 tests/e2e/left_nav.spec.ts 41(줄 있음), tests/e2e/naesin_result.spec.ts 81"
   },
   {
    "site": "내신(문항 분석·학생 성적)",
    "feature": "버튼:학생 성적",
    "to": "내신 (성적 · 기출 분석)",
-   "status": "예정"
+   "status": "완료",
+   "note": "위 메뉴 '내신' 의 [내신 성적] 묶음(areas/scores/naesin/view.ts). 일부러 다름: 원본 모드 전환 [문항 분석 | 학생 성적](B-05)이 메뉴 묶음으로 바뀜. 시험 tests/e2e/left_nav.spec.ts 41"
   },
   {
    "site": "내신(문항 분석·학생 성적)",
    "feature": "버튼:학생별 추이",
    "to": "내신 (성적 · 기출 분석)",
-   "status": "예정"
+   "status": "완료",
+   "note": "내신 › 학생별 추이 — 왼쪽 [내신 성적] 묶음 줄(areas/scores/naesin/view.ts NAESIN_SCREENS). 시험 tests/e2e/left_nav.spec.ts 41(줄 있음), tests/e2e/naesin_result.spec.ts 93 · 120"
   },
   {
    "site": "내신(문항 분석·학생 성적)",
@@ -3214,25 +3225,29 @@
    "site": "내신(문항 분석·학생 성적)",
    "feature": "버튼:흰 배경 보기",
    "to": "내신 (성적 · 기출 분석)",
-   "status": "예정"
+   "status": "없앰",
+   "note": "우수자 그림 화면 보기용(B-63). 그림(명예의 전당 이미지)은 만들지 않음(원장님 결정 2026-12-14). 내신 › 우수자 명단에서 점수(90점 이상·만점)로 거른 가린 명단을 홈페이지로 보냄(naesinPushHonorsList). 시험 tests/e2e/naesin_result.spec.ts 169(배경 보기 없음)"
   },
   {
    "site": "내신(문항 분석·학생 성적)",
    "feature": "화면:90점 이상 비율 (%)",
    "to": "내신 (성적 · 기출 분석)",
-   "status": "예정"
+   "status": "완료",
+   "note": "학교별 추이 둘째 카드(areas/scores/naesin/results.ts schoolMain). 시험 tests/e2e/naesin_result.spec.ts 81, tests/e2e/naesin_compare.spec.ts(원본 계산 대조)"
   },
   {
    "site": "내신(문항 분석·학생 성적)",
    "feature": "화면:… … · …학년` : me.entry + \"입학\"} · …",
    "to": "내신 (성적 · 기출 분석)",
-   "status": "예정"
+   "status": "완료",
+   "note": "학생별 추이 한 학생 머리 글 '학교 · 지금 n학년 · 과목'(1~3학년이 아니면 'n입학', areas/scores/naesin/results.ts studentMain). 시험 tests/e2e/naesin_result.spec.ts 120"
   },
   {
    "site": "내신(문항 분석·학생 성적)",
    "feature": "화면:… … 학생별 점수 …명 · 이름을 누르면 개인 추이",
    "to": "내신 (성적 · 기출 분석)",
-   "status": "예정"
+   "status": "완료",
+   "note": "학생별 추이 학교 표(areas/scores/naesin/results.ts studentMain · result_view.ts studentTable). 시험 tests/e2e/naesin_result.spec.ts 93 · 120"
   },
   {
    "site": "내신(문항 분석·학생 성적)",
@@ -3252,13 +3267,15 @@
    "site": "내신(문항 분석·학생 성적)",
    "feature": "화면:… 성적 통계",
    "to": "내신 (성적 · 기출 분석)",
-   "status": "예정"
+   "status": "완료",
+   "note": "내신 › 성적 통계(areas/scores/naesin/results.ts statsMain). 일부러 다름: 제목은 화면 이름 '성적 통계'만, 과목·시험은 조건 줄. 시험 tests/e2e/naesin_result.spec.ts 61"
   },
   {
    "site": "내신(문항 분석·학생 성적)",
    "feature": "화면:……",
    "to": "내신 (성적 · 기출 분석)",
-   "status": "예정"
+   "status": "예정",
+   "note": "원본 글자가 모두 값이라 어느 글인지 특정 못 함(대조표 53·기능 지도에 원본 파일·줄 번호 없음)"
   },
   {
    "site": "내신(문항 분석·학생 성적)",
@@ -3292,7 +3309,8 @@
    "site": "내신(문항 분석·학생 성적)",
    "feature": "화면:담당자별 관리자만 보임",
    "to": "내신 (성적 · 기출 분석)",
-   "status": "예정"
+   "status": "완료",
+   "note": "성적 통계 담당자별 카드, 관리 권한만(areas/scores/naesin/result_view.ts statsBody). 시험 tests/e2e/naesin_result.spec.ts 61 · 73, tests/e2e/naesin_compare.spec.ts(원본 계산 대조)"
   },
   {
    "site": "내신(문항 분석·학생 성적)",
@@ -3361,8 +3379,8 @@
    "site": "내신(문항 분석·학생 성적)",
    "feature": "화면:우수자 이미지 (명예의 전당)",
    "to": "내신 (성적 · 기출 분석)",
-   "status": "예정",
-   "note": "그림(명예의 전당 이미지)은 만들지 않음(원장님 결정 2026-12-14). 대상 고르기 화면은 내신 › 우수자 명단이고, 홈페이지에는 점수(90점 이상·만점)로 거른 가린 명단만 보냄"
+   "status": "없앰",
+   "note": "그림(명예의 전당 이미지)은 만들지 않음(원장님 결정 2026-12-14). 내신 › 우수자 명단에서 점수(90점 이상·만점)로 거른 가린 명단을 홈페이지로 보냄(naesinPushHonorsList)"
   },
   {
    "site": "내신(문항 분석·학생 성적)",
@@ -3389,7 +3407,8 @@
    "site": "내신(문항 분석·학생 성적)",
    "feature": "화면:점수 범위 분포",
    "to": "내신 (성적 · 기출 분석)",
-   "status": "예정"
+   "status": "완료",
+   "note": "성적 통계 원형 그래프(areas/scores/naesin/result_view.ts donut). 시험 tests/e2e/naesin_result.spec.ts 61, tests/e2e/naesin_compare.spec.ts(원본 계산 대조)"
   },
   {
    "site": "내신(문항 분석·학생 성적)",
@@ -3416,7 +3435,8 @@
    "site": "내신(문항 분석·학생 성적)",
    "feature": "화면:평균 점수",
    "to": "내신 (성적 · 기출 분석)",
-   "status": "예정"
+   "status": "완료",
+   "note": "학교별 추이 첫 카드(areas/scores/naesin/results.ts schoolMain). 시험 tests/e2e/naesin_result.spec.ts 81, tests/e2e/naesin_compare.spec.ts(원본 계산 대조)"
   },
   {
    "site": "내신(문항 분석·학생 성적)",
@@ -3443,7 +3463,8 @@
    "site": "내신(문항 분석·학생 성적)",
    "feature": "화면:학교·학년별",
    "to": "내신 (성적 · 기출 분석)",
-   "status": "예정"
+   "status": "완료",
+   "note": "성적 통계 표(areas/scores/naesin/result_view.ts statsBody). 시험 tests/e2e/naesin_result.spec.ts 61, tests/e2e/naesin_compare.spec.ts(원본 계산 대조)"
   },
   {
    "site": "내신(문항 분석·학생 성적)",
@@ -3456,7 +3477,8 @@
    "site": "내신(문항 분석·학생 성적)",
    "feature": "화면:학교별 재원생 평균 추이",
    "to": "내신 (성적 · 기출 분석)",
-   "status": "예정"
+   "status": "완료",
+   "note": "내신 › 학교별 추이(areas/scores/naesin/results.ts schoolMain). 일부러 다름: 제목 글자 '학교별 추이'. 시험 tests/e2e/naesin_result.spec.ts 81"
   },
   {
    "site": "내신(문항 분석·학생 성적)",
@@ -3476,7 +3498,8 @@
    "site": "내신(문항 분석·학생 성적)",
    "feature": "화면:학생별 점수 추이",
    "to": "내신 (성적 · 기출 분석)",
-   "status": "예정"
+   "status": "완료",
+   "note": "내신 › 학생별 추이(areas/scores/naesin/results.ts studentMain). 일부러 다름: 제목 글자 '학생별 추이'. 시험 tests/e2e/naesin_result.spec.ts 93 · 120"
   },
   {
    "site": "내신(문항 분석·학생 성적)",
@@ -3489,7 +3512,8 @@
    "site": "내신(문항 분석·학생 성적)",
    "feature": "화면:회차별 표 …` : `센터 전체`}",
    "to": "내신 (성적 · 기출 분석)",
-   "status": "예정"
+   "status": "완료",
+   "note": "학교별 추이 셋째 카드(학교 이름 또는 '센터 전체', areas/scores/naesin/results.ts schoolMain). 시험 tests/e2e/naesin_result.spec.ts 81, tests/e2e/naesin_compare.spec.ts(원본 계산 대조)"
   },
   {
    "site": "생기부 진단",
