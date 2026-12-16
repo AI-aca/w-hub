@@ -94,7 +94,9 @@ if [ -n "${CLICK_AUDIT_PART:-}" ]; then
   ALL=""
   for p in "$BASE_OUT"/parts/*/results.json; do
     [ -f "$p" ] || continue
-    ALL="${ALL:+$ALL,}$p"
+    # 쉼표로 이은 둘째 경로부터는 Git Bash 가 Windows 경로로 바꿔 주지 않는다(/c/… → C:\\c\\…) — 경로마다 직접 바꾼다
+    q="$p"; [ -n "$WIN" ] && q="$(cygpath -m "$p")"
+    ALL="${ALL:+$ALL,}$q"
     [ -d "$(dirname "$p")/shots" ] && cp -n "$(dirname "$p")"/shots/*.png "$BASE_OUT/shots/" 2>/dev/null || true
   done
   [ -n "$ALL" ] && { CLICK_AUDIT_PREV="$BASE_OUT/results.prev.json" node tools/click-audit-report.mjs "$ALL" "$BASE_OUT/report.md" || rc=$?; }

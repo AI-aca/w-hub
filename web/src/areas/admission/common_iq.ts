@@ -7,6 +7,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api, ApiError } from "../../shared/core/api";
 import { ask, errMsg, openDialog, toast } from "../../shared/ui/ui";
+import { failHere } from "../../shared/ui/net";
 import { grow } from "../../shared/ui/textbox";
 import type { App } from "../../shell/app";
 import { L } from "./state";
@@ -31,7 +32,7 @@ async function load(app: App): Promise<void> {
 }
 export function ciqSettingsTab(app: App): TemplateResult {
   if (C.ws !== app.ws) { Object.assign(C, { ws: app.ws, year: defYear(), data: null, err: "", school: ALL }); void load(app); }
-  if (C.err) return html`<div class="card"><div class="empty">${C.err}</div></div>`;
+  if (C.err) return failHere(C.err, () => { C.err = ""; void load(app); });
   if (!C.data) return html`<div class="loading">불러오는 중…</div>`;
   const guard = async () => !C.dirty || await ask("다른 목록 열기", "저장하지 않은 질문이 있습니다. 다른 목록을 열면 고친 내용은 사라집니다. 계속할까요?");
   const years = [...new Set([...(L.data?.years ?? []).map((y) => String(y.school_year)), C.year])].sort().reverse();

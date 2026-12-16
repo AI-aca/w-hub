@@ -2,8 +2,9 @@
 // 문구는 원본 진단 결과표(52번 4-2) 1쪽과 같게. 진단 결과표 3종(학부모용·교사용·관리자용)·30항목·조언·실행 계획은 진단 결과표 화면(report.ts, 6-4)에서.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { ymdhm } from "../../shared/ui/ui";
+import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
-import { D, GATE_CLS, STAGE_KO } from "./state";
+import { D, GATE_CLS, loadDiag, STAGE_KO } from "./state";
 import { reportLinks } from "./student";
 
 const AREA_KO = ["영역 1 · 학업역량", "영역 2 · 진로적합성", "영역 3 · 인성"];
@@ -20,7 +21,7 @@ function bar(name: string, cur: number, max: number, best: number | null): Templ
 }
 
 export function summaryCard(app: App): TemplateResult {
-  if (D.diagErr) return html`<div class="card"><div class="empty">${D.diagErr}</div></div>`;
+  if (D.diagErr) return failHere(D.diagErr, () => void loadDiag(app, D.diag));
   const d = D.diagData;
   if (!d || d.id !== D.diag) return html`<div class="card"><div class="loading">결과 요약 불러오는 중…</div></div>`;
   const s = d.scores, g = d.gate, cur = s.currentTotal ?? d.total ?? 0, best = s.bestCaseTotal ?? null, target = s.targetScore ?? null;

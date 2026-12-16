@@ -6,6 +6,7 @@ import { api } from "../../shared/core/api";
 import { f1, fmax, fp } from "../../shared/core/mock_calc";
 import { href } from "../../shared/core/route";
 import { errMsg } from "../../shared/ui/ui";
+import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { can, wsName } from "../../shell/app";
 
@@ -36,7 +37,7 @@ export function mockFromScores(app: App, sid: string, name: string): TemplateRes
   if (!g || Date.now() - g.at > FRESH_MS) void load(app, key, sid);
   const d = g?.data;
   return html`<div class="mr no-print">${title}
-    ${g?.err ? html`<p class="note">${g.err}</p>` : !d ? html`<div class="loading">불러오는 중…</div>`
+    ${g?.err ? failHere(g.err, () => { C.delete(key); app.redraw(); }) : !d ? html`<div class="loading">불러오는 중…</div>`
       : !d.exams.length ? html`<p class="note">${name} 학생이 본 모의고사가 아직 없습니다. 점수는 모의고사 › 성적 입력에서 넣습니다.</p>`
       : html`<div class="tbox" style="overflow:auto"><table class="t"><thead><tr><th>시험</th><th class="num">수학 합계</th><th class="num">과학 합계</th><th class="num">총점</th><th class="num">환산 점수</th><th class="num">환산 석차</th><th class="num">상위 %</th><th></th></tr></thead>
         <tbody>${d.exams.map((e) => {

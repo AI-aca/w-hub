@@ -11,6 +11,7 @@ import { api, ApiError } from "../../shared/core/api";
 import { saveState, type SaveSt } from "../../shared/ui/save_state";
 import type { DialogHandle } from "../../shared/ui/dialog";
 import { ask, dtcell, errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
+import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { smsText } from "./sciwords";
 import { grow } from "../../shared/ui/textbox";
@@ -44,7 +45,7 @@ async function load(app: App): Promise<void> {
 export function sciSetCards(app: App, which: "essay" | "sms"): TemplateResult {
   if (Q.ws !== app.ws) Object.assign(Q, { ws: app.ws, data: null, err: "", edit: null });
   if (!Q.data && !Q.loading && !Q.err) void load(app);
-  if (Q.err) return html`<div class="card"><div class="empty">${Q.err}</div></div>`;
+  if (Q.err) return failHere(Q.err, () => { Q.err = ""; app.redraw(); });
   if (!Q.data) return html`<div class="loading">불러오는 중…</div>`;
   return which === "essay" ? essayCard(app) : smsCard(app);
 }
