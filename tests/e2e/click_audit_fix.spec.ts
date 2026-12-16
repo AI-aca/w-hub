@@ -551,4 +551,26 @@ test("저장 응답 3. 학생 링크 답 저장: 머리 200 뒤 몸을 받는 �
   await expect(page.getByLabel("내 답"), "쓴 답은 칸에 그대로").toHaveValue(TXT);
 });
 
+test("저장 응답 4. 실패 응답(401)인데 몸을 받는 중 끊기면 '저장됐을 수 있음'이 아니라 로그인 만료 길(PR #195 검수 3)", async ({ page }) => {
+  test.setTimeout(120_000);
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, ADMIN.email, ADMIN.name);
+  // 로그인 뒤 모든 요청(login·me 빼고)을 '401 + 몸 일부 뒤 끊김'으로(서버에는 보내지 않음). 페이지를 다시 불러오면 감싼 것은 사라진다
+  await page.evaluate(() => {
+    const real = window.fetch.bind(window);
+    window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+      let action = "";
+      try { action = String(JSON.parse(String(init?.body ?? "{}")).action ?? ""); } catch { /* 없음 */ }
+      if (!action || action === "login" || action === "me") return real(input, init);
+      const body = new ReadableStream<Uint8Array>({ start(c) { c.enqueue(new TextEncoder().encode('{"ok":fal')); c.error(new TypeError("network error")); } });
+      return new Response(body, { status: 401, headers: { "Content-Type": "application/json" } });
+    };
+  });
+  await page.evaluate(() => { location.hash = "#/weiz/students"; });
+  await expect(page.locator("#toasts"), "로그인 만료 안내").toContainText("로그인이 만료되었습니다", { timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: "로그인", exact: true }), "로그인 화면으로").toBeVisible({ timeout: 15_000 });
+  await expect(page.locator("#toasts"), "'저장됐을 수 있음' 안내가 아님").not.toContainText("서버 응답을 끝까지 받지 못했습니다");
+});
+
 test.afterAll(() => { sql(`update core.workspace_areas set ready = false`); });

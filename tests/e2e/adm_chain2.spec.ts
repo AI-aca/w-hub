@@ -110,9 +110,10 @@ test("2-1. 첨삭 달 때 고친 글이 있으면 '함께 저장할까요?' — 
   await pickText(page, "가상 동아리");
   await page.getByRole("button", { name: "색·메모 달기" }).click();
   await dlg(page, "고친 자소서도 함께 저장할까요?").getByRole("button", { name: "저장" }).click();
-  const conf = dlg(page, "자소서 저장");
-  if (await conf.isVisible().catch(() => false)) await conf.getByRole("button", { name: "저장" }).click();
-  const a2 = dlg(page, "첨삭 달기");
+  const conf = dlg(page, "자소서 저장"), a2 = dlg(page, "첨삭 달기");
+  // 다음에 뜨는 창을 기다린 뒤 고름(PR #195 검수 11 — 보자마자 보면 아직 안 뜬 확인 창을 지나침): 글 저장 확인 창이 뜨면 [저장], 아니면 바로 색 창
+  await conf.or(a2).first().waitFor({ timeout: 10_000 });
+  if (await conf.isVisible()) await conf.getByRole("button", { name: "저장" }).click();
   await expect(a2, "글을 저장한 뒤 색 창이 열림").toBeVisible({ timeout: 10_000 });
   await a2.getByLabel("메모(2,000자까지)").fill("가상 글과 함께 단 첨삭");
   await a2.getByRole("button", { name: "저장" }).click();

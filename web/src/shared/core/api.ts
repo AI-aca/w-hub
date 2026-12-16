@@ -103,8 +103,10 @@ async function call<T>(action: string, body: Record<string, unknown>, stop: Abor
   try { text = await res.text(); } catch {
     if (stop.signal.aborted && !limit.fired()) { limit.clear(); throw new ApiError("기다리기를 그만두었습니다.", "cancel", 0); }
     if (limit.fired()) throw new ApiError("서버가 60초 동안 응답을 끝내지 않았습니다. 저장됐을 수 있으니 새로 고침해 확인한 뒤 다시 해 주세요.", "timeout", 0);
-    // 몸을 받는 중 연결이 끊김 등: 빈 몸(읽기는 됐고 글자 없음)과 다르다 — 200 이어도 성공으로 넘기지 않는다(저장됐는지 모름)
-    throw new ApiError("서버 응답을 끝까지 받지 못했습니다. 저장됐을 수 있으니 새로 고침해 확인한 뒤 다시 해 주세요.", "bad_body", res.status);
+    // 몸을 받는 중 연결이 끊김 등: 빈 몸(읽기는 됐고 글자 없음)과 다르다 — 200 이어도 성공으로 넘기지 않는다(저장됐는지 모름).
+    //   실패 응답(4xx·5xx)이면 '저장됐을 수 있음'이 아니므로 던지지 않고 빈 몸으로 아래 오류 처리에 넘긴다(401 이면 로그아웃 길 — PR #195 검수 3)
+    if (!res.ok) text = "";
+    else throw new ApiError("서버 응답을 끝까지 받지 못했습니다. 저장됐을 수 있으니 새로 고침해 확인한 뒤 다시 해 주세요.", "bad_body", res.status);
   } finally {
     limit.clear();
   }
@@ -120,7 +122,9 @@ async function call<T>(action: string, body: Record<string, unknown>, stop: Abor
     }
   }
   if (!res.ok || data.ok === false && data.error) {
-    const err = new ApiError(String(data.error ?? `요청에 실패했습니다 (${res.status})`), String(data.code ?? ""), res.status);
+    // 401 인데 몸을 못 읽었으면 세션 만료로 본다(서버의 401 은 로그인 확인 google_invalid 와 세션 no_session 둘뿐 — lib/auth.ts)
+    const code = String(data.code ?? (res.status === 401 && action !== "login" ? "no_session" : ""));
+    const err = new ApiError(String(data.error ?? `요청에 실패했습니다 (${res.status})`), code, res.status);
     if (res.status === 401 && err.code === "no_session" && action !== "me") onExpired();
     throw err;
   }

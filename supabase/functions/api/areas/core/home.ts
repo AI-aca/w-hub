@@ -191,7 +191,8 @@ async function admission(tx: Tx, ws: string, acc: AreaAccess) {
   const none = diag.filter((r) => !r.diag_id && (fo || r.files > 0));
   return {
     n: none.length, all: diag.length, items: none.slice(0, MAX_ITEMS).map((r) => item(r, "진단 전", { menu: "admission", screen: "student", params: { student_id: r.student_id } })),
-    essay: group(work.filter((r) => essay(r) === "최종제출" && rv.has(r.track_id)), "자소서 첨삭 대기", stu("essay")),
+    // 참고용 학생은 자소서 목록 칩(essaylist.ts — 자소서 칸 '-', 칩에 세지 않음)처럼 빼고 셈(PR #195 검수 2). 면접 답 확인 대기·합불 미입력·진단 전은 목록 칩도 참고용을 세므로 그대로
+    essay: group(work.filter((r) => !r.is_reference && essay(r) === "최종제출" && rv.has(r.track_id)), "자소서 첨삭 대기", stu("essay")),
     iq: group(work.filter((r) => ans.has(r.track_id)), "면접 답 확인 대기", stu("interview")),
     pass: group(work.filter((r) => passOpen(r, tgt(r), fo)), "최종 합불 미입력", stu("apply")),
   };

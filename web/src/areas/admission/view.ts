@@ -106,7 +106,7 @@ export function admissionView(app: App): View {
     : essay ? (p[3] === "view" ? essayViewMain(app, sel, Number(p[2])) : essayMain(app, sel, Number(p[2]))) : studentMain(app, sel)) };
 }
 
-/** 지금 연 목록 화면(왼쪽 [생기부]·[자소서]·[면접] = record·essays·interviews, '' = 옛 전체 목록 주소) — 일 기준 목록은 그 일을 하는 학생만 */
+/** 지금 연 목록 화면(왼쪽 [생기부]·[자소서]·[면접] = record·essays·interviews) — 일 기준 목록은 그 일을 하는 학생만. '' = 목록 아님(옛 전체 목록 주소는 route.ts legacyRoute 가 생기부 목록으로 넘겨 '' 로 목록을 그리는 길은 없음 — PR #195 검수 9) */
 let page0 = "";
 /** 목록마다 따로 기억하는 거름 값(위 ① 설명) */
 const mine: Record<string, { gate: string; stage: string; work: string; school: string }> = {};
@@ -114,7 +114,7 @@ const mine: Record<string, { gate: string; stage: string; work: string; school: 
 let yearWs = "";
 /** 이 목록에 나오는 줄인지(작업공간 A 학생 구분, 0025 · 항목 116 · 생기부 목록에서 숨긴 줄은 생기부 목록에서만 빠짐 0030):
  *  [자소서]·[면접] 목록과 합격·링크·자소서·면접 표 보기 = 입시 관리 학생만(생기부 분석만 학생은 그 일을 하지 않음).
- *  [생기부] 목록 = 입시 등록 학생 모두(생기부는 모두의 것). 옛 전체 목록 = 모두 + 조건 줄의 구분 거름 */
+ *  [생기부] 목록 = 입시 등록 학생 모두(생기부는 모두의 것) − 생기부 목록에서 숨긴 줄. 진단 보기(diag)는 생기부 목록에서만 쓰인다(옛 전체 목록 주소도 생기부 목록으로 감) */
 const inWork = (r: Row) => (L.view !== "diag" ? isManage(r) : !r.diag_hidden) && (page0 !== "record" || !L.work || (L.work === "manage") === isManage(r)); // 생기부 목록은 숨긴 줄 빼고(0030 · 71번)
 const cn = (app: App, id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "—";
 /** 끝나지 않은 작업 표시(재검수 낮음 3): 진단 중 / 진단 대기(창이 닫혀 다음 단계에서 쉬는 중 — 학생 화면을 열면 이어짐) */

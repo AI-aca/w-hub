@@ -177,4 +177,49 @@ Deno.test({ name: "⑤ 167 학생 정보 연락처: 열람 403 · 입력은 연�
   ok(!("student_phone" in row) && !("parent_phone" in row) && !JSON.stringify(row).includes("010-0000"), "학생 목록에는 연락처가 없음(열람도 보는 목록)");
 }});
 
+Deno.test({ name: "⑥ 두 학년도에 관리 중인 학생(PR #195 검수 1): 숨기기는 관리 중 줄 모두를 한 번에 · 하나만 보내면 409 · 한 줄 번호가 틀리면 모두 되돌림 · 다시 보이기도 모두 · 다른 학생 줄을 섞으면 400", ...opts, fn: async () => {
+  const sid = String(ok200(await W(T.owner, "studentSave", { name: "가상숨김쌍", center_id: HOME, school_name: "가상중학교" })).id);
+  for (const y of [2028, 2029]) ok200(await W(T.owner, "studentTrackSave", { student_id: sid, school_year: y }));
+  await sql`insert into admission.record_files (student_id, stage, file_name, parsed_text) values (${sid}, 'B', '가상.pdf', '가상 생기부 글')`;
+  const ids = (await sql`select id::int as id from people.student_tracks where student_id = ${sid} and track = 'sci' order by school_year`).map((r) => Number(r.id));
+  const vOf = async (id: number) => Number((await sql`select ver from admission.profiles where track_id = ${id}`)[0]?.ver ?? 0);
+  const hid = async () => (await sql`select count(*)::int as n from admission.profiles where track_id = any(${ids}::bigint[]) and diag_hidden_at is not null`)[0].n as number;
+  const H = (tk: string, hidden: boolean, tr: J[]) => W(tk, "admRecordListHide", { hidden, tracks: tr });
+  const home0 = (await homeAdm()).n;
+  eq(code(await W(T.ed, "admRecordListHide", { track_id: ids[0], hidden: true, ver: 0 })), [409, "conflict"], "한 줄만 숨기면 다른 학년도 줄이 목록에 대신 나오므로 거절");
+  eq(await hid(), 0, "아무것도 바뀌지 않음");
+  eq(code(await H(T.ed, true, [{ track_id: ids[0], ver: 0 }, { track_id: ids[1], ver: 7 }])), [409, "conflict"], "한 줄 번호가 틀림");
+  eq(await hid(), 0, "앞 줄도 되돌림(한 트랜잭션)");
+  eq((await H(T.ed, true, [{ track_id: ids[0], ver: 0 }, { track_id: K["갑"], ver: await ver("갑") }])).status, 400, "다른 학생 줄을 섞으면 거절");
+  eq(await hid(), 0);
+  const r = ok200(await H(T.ed, true, [{ track_id: ids[1], ver: 0 }, { track_id: ids[0], ver: 0 }]));
+  eq([r.hidden, (r.tracks as J[]).map((t) => [t.track_id, t.ver])], [true, [[ids[0], 1], [ids[1], 1]]], "둘 다 숨김 · 줄마다 새 번호");
+  eq(await hid(), 2);
+  ok(!(ok200(await W(T.ad, "admPending")).items as J[]).some((i) => i.student_id === sid), "일괄 진단 대상에서 빠짐");
+  eq((await homeAdm()).n, home0 - 1, "홈 '진단 전'에서 빠짐(학생 하나)");
+  eq((ok200(await W(T.ed, "admStudent", { student_id: sid })).regs as J[]).map((g) => g.diag_hidden), [true, true], "학생 화면 두 줄 모두 숨김");
+  const tbl = rowsOf(ok200(await W(T.ed, "admRecordListHidden"))).filter((x) => x.student_id === sid);
+  eq(tbl.length, 2, "숨긴 학생 표에 두 줄");
+  ok200(await H(T.ed, false, tbl.map((x) => ({ track_id: x.track_id, ver: x.ver }))));
+  eq(await hid(), 0, "다시 보이기도 두 줄 모두");
+  eq((await homeAdm()).n, home0, "홈 '진단 전'으로 돌아옴");
+  eq([await vOf(ids[0]), await vOf(ids[1])], [2, 2]);
+}});
+
+Deno.test({ name: "⑦ 작업공간 B(PR #195 검수 10): 숨기기·다시 보이기 · 학생 화면 등록 줄에 ver·diag_hidden · 목록 표시", ...opts, fn: async () => {
+  const C: Record<string, number> = {};
+  for (const c of ok200(await call({ action: "me", token: T.owner })).centers as J[]) C[`${c.workspace_id}:${c.name}`] = Number(c.id);
+  const yc = Object.entries(C).filter(([k]) => k.startsWith("yonsei:")).map(([, v]) => v)[0];
+  const sid = String(ok200(await W(T.owner, "studentSave", { name: "가상숨김외", center_id: yc, school_name: "가상중학교" }, "yonsei")).id);
+  ok200(await W(T.owner, "studentTrackSave", { student_id: sid, school_year: 2028 }, "yonsei"));
+  const reg0 = (ok200(await W(T.owner, "admStudent", { student_id: sid }, "yonsei")).regs as J[])[0];
+  eq([reg0.diag_hidden, reg0.ver], [false, 0], "B 등록 줄도 숨김·번호를 알려 줌(학생 화면 단추가 씀)");
+  const r = ok200(await W(T.owner, "admRecordListHide", { hidden: true, tracks: [{ track_id: reg0.id, ver: 0 }] }, "yonsei"));
+  eq(r.hidden, true);
+  const row = rowsOf(ok200(await W(T.owner, "admList", { include_done: true }, "yonsei"))).find((x) => x.student_id === sid);
+  eq(row?.diag_hidden, true, "B 목록 줄에 숨김 표시(생기부 목록이 거름)");
+  eq((ok200(await W(T.owner, "admStudent", { student_id: sid }, "yonsei")).regs as J[])[0].diag_hidden, true);
+  ok200(await W(T.owner, "admRecordListHide", { hidden: false, tracks: [{ track_id: reg0.id, ver: (r.tracks as J[])[0].ver }] }, "yonsei"));
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); } });

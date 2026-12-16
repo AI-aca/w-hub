@@ -3,6 +3,8 @@
 //   숨긴 줄이 빠지는 곳: 생기부 목록(화면 view.ts inWork) · 일괄 올리기 학생 고르기(화면 bulk.ts) · 일괄 진단 대상(bulk.ts admPending) · 홈 '진단 전 입시 학생'(core/home.ts).
 //   그대로인 곳: 자소서·면접·지원·합격 목록, 학생 링크, [학생] 화면 — 입시 관리 끝내기(sci.ts admHide)·학생 보관과 다른 일이다.
 //   권한: 숨기기·다시 보이기·숨긴 학생 표 = 입력 이상(옛 사이트 강사·관리자) · 맡은 센터만(trackOf) · 입시 칸 번호(ver)가 다르면 409 · 감사 기록에 남김.
+//   한 학생이 두 학년도에 관리 중이면 숨기기는 그 학생의 관리 중 등록 줄 모두에 한 번에(PR #195 검수 1): tracks = [{ track_id, ver }] 를 한 트랜잭션에서
+//   줄마다 ver 대조 — 하나라도 맞지 않으면 모두 되돌림. 숨길 때 관리 중 줄이 빠져 있으면 409(그사이 등록이 바뀜). 한 줄짜리 { track_id, ver } 도 받음.
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { sameVer } from "../../lib/scope.ts";
@@ -17,14 +19,30 @@ export default [
       admWs(ws);
       if (typeof b.hidden !== "boolean") fail("숨길지 다시 보일지 고르세요.");
       const hide = b.hidden as boolean;
-      const t = await trackOf(tx, ws, access!, b.track_id);
-      if (hide && (t.status !== "active" || t.student_status !== "active")) fail("입시 관리를 끝낸(또는 보관한) 학생은 이미 생기부 목록에 없습니다.", 409, "done");
-      const [cur] = await tx`select diag_hidden_at, ver from admission.profiles where track_id = ${t.id} for update`;
-      const was = !!cur?.diag_hidden_at;
-      if (was === hide) { sameVer(cur?.ver ?? 0, b.ver); return { ok: true, unchanged: true, ver: Number(cur?.ver ?? 0), hidden: hide }; }
-      const ver = await saveProfile(tx, t.id, b.ver, me.email, { diag_hidden_at: hide ? new Date() : null });
-      await log(tx, me.email, hide ? "생기부 목록에서 숨기기" : "생기부 목록에 다시 보이기", { track_id: t.id, school_year: t.school_year }, ws, AREA);
-      return { ok: true, ver, hidden: hide };
+      const list = Array.isArray(b.tracks) ? (b.tracks as unknown[]) : [{ track_id: b.track_id, ver: b.ver }];
+      if (!list.length || list.length > 20) fail("숨길 등록 줄을 고르세요.");
+      const one = (x: unknown) => (x && typeof x === "object" ? x as Record<string, unknown> : {});
+      // 같은 차례로 잠금(두 창이 같은 줄들을 반대 차례로 보내도 물리지 않게)
+      const want = list.map(one).sort((p, q) => Number(p.track_id) - Number(q.track_id));
+      const out: { track_id: number; ver: number }[] = [];
+      let sid = "", changed = 0;
+      for (const w of want) {
+        const t = await trackOf(tx, ws, access!, w.track_id);
+        if (sid && t.student_id !== sid) fail("한 학생의 등록 줄만 함께 바꿀 수 있습니다.");
+        sid = t.student_id;
+        if (hide && (t.status !== "active" || t.student_status !== "active")) fail("입시 관리를 끝낸(또는 보관한) 학생은 이미 생기부 목록에 없습니다.", 409, "done");
+        const [cur] = await tx`select diag_hidden_at, ver from admission.profiles where track_id = ${t.id} for update`;
+        if (!!cur?.diag_hidden_at === hide) { sameVer(cur?.ver ?? 0, w.ver); out.push({ track_id: t.id, ver: Number(cur?.ver ?? 0) }); continue; }
+        const ver = await saveProfile(tx, t.id, w.ver, me.email, { diag_hidden_at: hide ? new Date() : null });
+        await log(tx, me.email, hide ? "생기부 목록에서 숨기기" : "생기부 목록에 다시 보이기", { track_id: t.id, school_year: t.school_year }, ws, AREA);
+        out.push({ track_id: t.id, ver }); changed++;
+      }
+      if (hide) {
+        // 관리 중 등록 줄이 모두 왔는지(빠진 줄이 있으면 그 학년도 줄이 목록에 대신 나와 '숨겼는데 보임')
+        const act = await tx`select t.id::int as id from people.student_tracks t where t.student_id = ${sid} and t.track = ${trackOfWs(ws)} and t.status = 'active'`;
+        if (act.some((r) => !out.some((o) => o.track_id === r.id))) fail("그사이 이 학생의 입시 등록이 바뀌었습니다. 새로 고친 뒤 다시 누르세요.", 409, "conflict");
+      }
+      return { ok: true, hidden: hide, tracks: out, ...(out.length === 1 ? { ver: out[0].ver } : {}), ...(changed ? {} : { unchanged: true }) };
     },
   }),
 

@@ -88,7 +88,7 @@ export default [
           coalesce(p.ver, 0) as ver, p.diag_hidden_at is not null as diag_hidden
         from people.student_tracks t left join admission.profiles p on p.track_id = t.id
         where t.student_id = ${s.id} and t.track = ${trackOfWs(ws)} order by t.school_year desc`;
-      // 작업공간 A: 등록 줄마다 입시 관리 표시·입시 칸 번호(ver)와, 끌 때 확인 글에 쓸 자료 개수(lib/admission_work.ts). 작업공간 B 는 전과 같은 세 칸
+      // 작업공간 A: 등록 줄마다 입시 관리 표시·입시 칸 번호(ver)와, 끌 때 확인 글에 쓸 자료 개수(lib/admission_work.ts). 작업공간 B 는 전과 같은 세 칸 + 생기부 목록 숨기기에 쓰는 ver·diag_hidden(PR #195 검수 10)
       const work: Record<number, WorkCounts> = {};
       if (!fo) for (const r of regs) work[r.id as number] = await workCounts(tx, r.id as number, s.id);
       const files = await tx`select f.id::int as id, f.stage, f.file_name, f.file_size::float8 as file_size, f.uploaded_at, f.storage_path is not null as has_file,
@@ -103,7 +103,7 @@ export default [
       const [hid] = await tx`select (select count(*)::int from admission.record_files where student_id = ${s.id} and status = 'archived')
           + (select count(*)::int from admission.diagnoses where student_id = ${s.id} and status = 'archived') as n`;
       const jid = await runningJob(tx, ws, s.id);
-      return { ok: true, student: s, regs: fo ? regs.map((r) => ({ id: r.id, school_year: r.school_year, status: r.status })) : regs, ...(fo ? {} : { work }), files, diagnoses: diags, hidden: hid.n as number, job_id: jid ?? null, target: (await scoringOf(tx)).target, ai: await aiReady(tx) };
+      return { ok: true, student: s, regs: fo ? regs.map((r) => ({ id: r.id, school_year: r.school_year, status: r.status, ver: r.ver, diag_hidden: r.diag_hidden })) : regs, ...(fo ? {} : { work }), files, diagnoses: diags, hidden: hid.n as number, job_id: jid ?? null, target: (await scoringOf(tx)).target, ai: await aiReady(tx) };
     },
   }),
 ];

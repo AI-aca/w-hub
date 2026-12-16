@@ -134,6 +134,21 @@ Deno.test({ name: "③ 입시 등록 끈 채 입시 칸 · 모양 틀림 · 이�
   const bad = await bulk(T.ed, [{ key: "a", name: `${P}모양`, center_id: HOME, adm: "가상과학고" }]);
   eq([bad.a.result, bad.a.message], ["failed", "입시 칸 모양이 올바르지 않습니다."]);
   eq(await made("모양"), 0);
+  // 칸 값이 글자가 아니거나 길거나, 참고용이 참·거짓이 아니면 말없이 바꾸지 않고 어느 칸인지 알려 실패(PR #195 검수 5)
+  const typ = await bulk(T.ed, [
+    { key: "o", name: `${P}값객체`, center_id: HOME, adm: { target_school: { x: 1 } } },
+    { key: "l", name: `${P}값김`, center_id: HOME, adm: { gifted_school: "가".repeat(61) } },
+    { key: "r", name: `${P}값참`, center_id: HOME, adm: { is_reference: "true" } },
+    { key: "n", name: `${P}값숫자`, center_id: HOME, adm: { target_school: 7 } },
+    { key: "k", name: `${P}값끝`, center_id: HOME, adm: { target_school: "가".repeat(60) } },
+  ]);
+  eq([typ.o.result, typ.o.message], ["failed", "지원학교 칸에 글자가 아닌 값이 왔습니다."]);
+  eq([typ.l.result, typ.l.message], ["failed", "영재학교 지원학교은(는) 60자까지입니다. 줄여서 다시 등록하세요."]);
+  eq([typ.r.result, typ.r.message], ["failed", "참고용 학생은 켜기·끄기로만 보낼 수 있습니다."]);
+  eq([typ.n.result, typ.n.message], ["failed", "지원학교 칸에 글자가 아닌 값이 왔습니다."]);
+  eq(typ.k.result, "saved", "60자는 그대로");
+  eq((await listBy())["값끝"].target_school, "가".repeat(60));
+  for (const n of ["값객체", "값김", "값참", "값숫자"]) eq(await made(n), 0, `${n}: 학생도 만들지 않음`);
   // 이미 2028 에 등록된 학생(①의 '나')을 '이미 있는 학생으로' + 입시 칸 → 덮어쓰지 않고 실패(입시 정보 창에서 고침)
   const by = await listBy();
   const dup = await bulk(T.ed, [{ key: "a", existing_id: by["나"].student_id, name: `${P}나`, adm: { target_school: "가상과학고" } }]);

@@ -173,6 +173,56 @@ test("71 학생 화면 [생기부] 탭 머리 보조 단추: [생기부 목록�
   await expect(row(page, "가상남갑"), "다시 보임").toHaveCount(1);
 });
 
+test("71 두 학년도에 관리 중인 학생(PR #195 검수 1): [생기부 목록에서 숨기기] 한 번에 두 학년도 줄 모두 빠짐(전체 학년도·학년도마다) · 다시 보이기도 둘 다", async ({ page, request }) => {
+  test.setTimeout(120_000);
+  const cid = ((await call(request, "me")).centers as { workspace_id: string; id: number }[]).find((c) => c.workspace_id === "weiz")!.id;
+  const sid = (await call(request, "studentSave", { name: "가상남쌍", center_id: cid, school_name: "가상중학교" })).id;
+  for (const y of [2028, 2029]) await call(request, "studentTrackSave", { student_id: sid, school_year: y });
+  const list = async (y: string) => {
+    await page.goto(`/#/weiz/record?y=${y}`);
+    await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
+    await expect(row(page, "가상남갑"), `목록이 그려짐(${y})`).toHaveCount(y === "2029" ? 0 : 1);
+    return row(page, "가상남쌍");
+  };
+  await open(page, "owner@test.kr", "/#/weiz/record?y=all");
+  await row(page, "가상남쌍").locator("td").first().click();
+  const hideB = page.getByRole("button", { name: "생기부 목록에서 숨기기" });
+  await expect(hideB).toBeVisible({ timeout: 15_000 });
+  await hideB.click();
+  await page.getByRole("dialog", { name: "생기부 목록에서 숨기기" }).getByRole("button", { name: "숨기기" }).click();
+  await expect(page.locator("#toasts")).toContainText("생기부 목록에서 숨겼습니다.");
+  const back = page.url();
+  for (const y of ["all", "2028", "2029"]) await expect(await list(y), `${y}: 두 학년도 모두 빠짐`).toHaveCount(0);
+  await page.goto(back);
+  await page.getByRole("button", { name: "생기부 목록에 다시 보이기" }).click();
+  await expect(page.locator("#toasts")).toContainText("생기부 목록에 다시 보이게 했습니다.");
+  for (const y of ["all", "2028", "2029"]) await expect(await list(y), `${y}: 다시 보임`).toHaveCount(1);
+});
+
+test("71 작업공간 B(PR #195 검수 10): 학생 화면 [생기부] 탭에도 [생기부 목록에서 숨기기] → B 생기부 목록에서 빠짐 → 다시 보이기", async ({ page }) => {
+  test.setTimeout(120_000);
+  await open(page, "owner@test.kr", "/#/yonsei/record?y=all");
+  await row(page, "가상남외").locator("td").first().click();
+  const hideB = page.getByRole("button", { name: "생기부 목록에서 숨기기" });
+  await expect(hideB).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator(".btn.pri"), "주 단추는 화면에 하나(채점 저장)").toHaveCount(1);
+  await shot(page, "71_B_학생화면_숨기기단추");
+  await hideB.click();
+  await page.getByRole("dialog", { name: "생기부 목록에서 숨기기" }).getByRole("button", { name: "숨기기" }).click();
+  await expect(page.locator("#toasts")).toContainText("생기부 목록에서 숨겼습니다.");
+  const back = page.url();
+  await page.goto("/#/yonsei/record?y=all");
+  await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
+  await expect(page.locator(".content table.t tbody tr").first(), "목록이 그려짐").toBeVisible();
+  await expect(row(page, "가상남외"), "B 생기부 목록에서 빠짐").toHaveCount(0);
+  await page.goto(back);
+  await page.getByRole("button", { name: "생기부 목록에 다시 보이기" }).click();
+  await expect(page.locator("#toasts")).toContainText("생기부 목록에 다시 보이게 했습니다.");
+  await page.goto("/#/yonsei/record?y=all");
+  await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
+  await expect(row(page, "가상남외"), "다시 보임").toHaveCount(1);
+});
+
 test("71 열람 계정: 학생 화면 [생기부] 탭에 숨기기 단추 없음(서버도 403 — 서버 시험 admission_left_test ①)", async ({ page }) => {
   await open(page, "al-vw@test.kr", "/#/weiz/record");
   await row(page, "가상남갑").locator("td").first().click();

@@ -5,6 +5,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { errMsg } from "../../shared/ui/ui";
+import { failHere } from "../../shared/ui/net";
 import type { Col } from "../../shared/ui/table";
 import { type App, can, centersOf } from "../../shell/app";
 import { L, label, type Row, sch } from "./state";
@@ -31,6 +32,8 @@ export async function loadContacts(app: App, withDone: boolean): Promise<void> {
 /** 지금 [연락처·담당] 표인지(ok = 지원·합격 목록). 입력 이상만 — 맞으면 열쇠(작업공간·끝낸 학생 보기)가 바뀌었거나 아직 없을 때 연락처를 받는다 */
 export function infoMode(app: App, ok: boolean, withDone: boolean): boolean {
   const on = ok && INFO.on && can(app, "admission", "editor");
+  // 열쇠가 바뀌면 앞 실패는 지운다(다른 작업공간·끝낸 학생 보기로 옮겨도 앞 오류가 남아 다시 받지 않던 것 — PR #195 검수 4)
+  if (on && INFO.err && (INFO.ws !== app.ws || INFO.done !== withDone)) INFO.err = "";
   if (on && (INFO.ws !== app.ws || INFO.done !== withDone || (!INFO.data && !INFO.loading)) && !INFO.err) void loadContacts(app, withDone);
   return on;
 }
@@ -40,7 +43,7 @@ export function infoBar(app: App, withDone: boolean, kind: TemplateResult | type
   const b = (on: boolean, l: string) => html`<button role="tab" aria-selected=${INFO.on === on ? "true" : "false"} class=${INFO.on === on ? "on" : ""}
       @click=${() => { INFO.on = on; L.tbl.sort = ""; app.redraw(); }}>${l}</button>`;
   return html`<div class="seg" role="tablist" aria-label="지원·합격 표" style="margin-bottom:8px">${b(false, "합불·링크")}${b(true, "연락처·담당")}</div>
-    ${!INFO.on ? kind : INFO.err ? html`<div class="callout al-in" role="alert">${INFO.err} <button class="btn sm" @click=${() => { INFO.err = ""; void loadContacts(app, withDone); }}>다시 시도</button></div>` : nothing}`;
+    ${!INFO.on ? kind : INFO.err ? failHere(INFO.err, () => { INFO.err = ""; void loadContacts(app, withDone); }) : nothing}`;
 }
 
 const one = (t: TemplateResult | string) => html`<span style="white-space:nowrap">${t}</span>`;

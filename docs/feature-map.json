@@ -4351,14 +4351,14 @@
    "feature": "기능:rpc:admin_update_secrets",
    "to": "core 로그인·관리",
    "status": "없앰",
-   "note": "없앰 — AI 키는 화면에서 받지 않고 원장님이 서버 비밀 설정(core.settings gemini_key)에 직접 넣음(문서 52 S-16 · 결정 등록부 Q-12 · AGENTS.md 비밀번호·키는 원장님 직접)"
+   "note": "없앰 — AI 키는 화면에서 받지 않고 원장님이 서버 비밀 설정(core.settings gemini_key)에 직접 넣음(문서 52 S-16 · AGENTS.md 비밀번호·키는 원장님 직접)"
   },
   {
    "site": "2027 과학고",
    "feature": "기능:rpc:get_gemini_key",
    "to": "core 로그인·관리",
    "status": "없앰",
-   "note": "없앰 — AI 키는 화면에서 받지 않고 원장님이 서버 비밀 설정(core.settings gemini_key)에 직접 넣음(문서 52 S-16 · 결정 등록부 Q-12 · AGENTS.md 비밀번호·키는 원장님 직접)"
+   "note": "없앰 — AI 키는 화면에서 받지 않고 원장님이 서버 비밀 설정(core.settings gemini_key)에 직접 넣음(문서 52 S-16 · AGENTS.md 비밀번호·키는 원장님 직접)"
   },
   {
    "site": "2027 과학고",
@@ -4378,7 +4378,7 @@
    "feature": "버튼:API키 저장",
    "to": "core 로그인·관리",
    "status": "없앰",
-   "note": "없앰 — AI 키는 화면에서 받지 않고 원장님이 서버 비밀 설정(core.settings gemini_key)에 직접 넣음(문서 52 S-16 · 결정 등록부 Q-12 · AGENTS.md 비밀번호·키는 원장님 직접)"
+   "note": "없앰 — AI 키는 화면에서 받지 않고 원장님이 서버 비밀 설정(core.settings gemini_key)에 직접 넣음(문서 52 S-16 · AGENTS.md 비밀번호·키는 원장님 직접)"
   },
   {
    "site": "2027 과학고",
@@ -4665,7 +4665,7 @@
    "feature": "화면:Gemini API 키 (AI 첨삭·평가)",
    "to": "core 로그인·관리",
    "status": "없앰",
-   "note": "없앰 — AI 키는 화면에서 받지 않고 원장님이 서버 비밀 설정(core.settings gemini_key)에 직접 넣음(문서 52 S-16 · 결정 등록부 Q-12 · AGENTS.md 비밀번호·키는 원장님 직접)"
+   "note": "없앰 — AI 키는 화면에서 받지 않고 원장님이 서버 비밀 설정(core.settings gemini_key)에 직접 넣음(문서 52 S-16 · AGENTS.md 비밀번호·키는 원장님 직접)"
   },
   {
    "site": "2027 과학고",

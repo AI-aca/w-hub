@@ -89,12 +89,22 @@ export async function admInfoPlan(tx: Tx, ws: string, t: TrackRow, b: Record<str
 /** 학생 등록 창 입시 줄의 입시 칸(row.adm)에서 이 작업공간이 받는 칸 */
 const ADM_KEYS = (ws: string) => (isForeign(ws) ? ["target_school", "teacher_name", "class_group", "is_reference"] : ["target_school", "gifted_school", "is_reference"]);
 
-/** 등록 줄에 입시 칸이 있는가(빈 글자·참고용 꺼짐은 '보내지 않음'). 모양이 틀리면 그 줄 실패 */
+/** 칸마다 이름·최대 글자 수(입시 칸 DB 검사와 같음 — 0015·0017·0023) */
+const ADM_TEXT: Record<string, [string, number]> = { target_school: ["지원학교", 60], gifted_school: ["영재학교 지원학교", 60], teacher_name: ["담당 강사", 40], class_group: ["학급", 20] };
+
+/** 등록 줄에 입시 칸이 있는가(빈 글자·참고용 꺼짐은 '보내지 않음'). 모양이 틀리면 그 줄 실패 —
+ *  글자 칸에 글자가 아닌 값·최대 글자 수를 넘는 값, 참고용에 참·거짓이 아닌 값은 말없이 바꾸지 않고 어느 칸인지 알려 실패(PR #195 검수 5) */
 export function admInfoOf(ws: string, adm: unknown): Record<string, unknown> | null {
   if (adm === undefined || adm === null) return null;
   if (typeof adm !== "object" || Array.isArray(adm)) fail("입시 칸 모양이 올바르지 않습니다.");
   const a = adm as Record<string, unknown>;
-  const pick = Object.fromEntries(ADM_KEYS(ws).filter((k) => k in a).map((k) => [k, a[k]]));
+  const pick = Object.fromEntries(ADM_KEYS(ws).filter((k) => k in a && a[k] != null).map((k) => [k, a[k]]));
+  for (const [k, v] of Object.entries(pick)) {
+    if (k === "is_reference") { if (typeof v !== "boolean") fail("참고용 학생은 켜기·끄기로만 보낼 수 있습니다."); continue; }
+    const [ko, max] = ADM_TEXT[k];
+    if (typeof v !== "string") fail(`${ko} 칸에 글자가 아닌 값이 왔습니다.`);
+    if (str(v, Infinity).length > max) fail(`${ko}은(는) ${max}자까지입니다. 줄여서 다시 등록하세요.`);
+  }
   return Object.entries(pick).some(([k, v]) => (k === "is_reference" ? v === true : str(v, 1000) !== "")) ? pick : null;
 }
 
