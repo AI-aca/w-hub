@@ -282,5 +282,50 @@ Deno.test({ name: "모의면접: 칸 시각(끝을 넘는 칸 없음)·날짜 �
   d = (await get()).days.find((x: J) => x.id === d1.id);
   eq(ok200(await Y(T.ed, "admMockDayDelete", { id: d1.id, ver: d.ver })).slots_removed, 4, "날짜를 지우면 칸도 함께");
   eq((await call({ action: "admMockGet", ws: "yonsei", link: L.G1, school_year: YR })).status, 401, "학생 링크로 못 봄");
+}});
+
+Deno.test({ name: "모의면접 센터 범위(항목 116 검수): 센터가 정해진 편집자는 다른 센터 학생 칸 비우기·바꾸기·그 날짜 지우기 403 · 자기 센터 칸은 됨 · 전체 센터 계정은 됨", ...opts, fn: async () => {
+  // 가상 센터 하나를 더 만들고(작업공간 B), 그 센터 학생 하나 · 첫 센터만 맡은 편집자 하나
+  const yc = (await sql`select center_id::int as c from people.students where id = ${S.G1}`)[0].c as number;
+  ok200(await call({ action: "centerSave", token: T.owner, ws: "yonsei", name: "가상센터둘" }));
+  const c2 = ((await call({ action: "me", token: T.owner })).json.centers as J[]).find((c) => c.workspace_id === "yonsei" && c.name === "가상센터둘")!.id as number;
+  S.G4 = ok200(await Y(T.owner, "studentSave", { name: "가상운바", center_id: c2, school_name: "가상중학교" })).id;
+  ok200(await Y(T.owner, "studentTrackSave", { student_id: S.G4, school_year: YR }));
+  await login("oc1@test.kr", "외고운영센터");
+  ok200(await call({ action: "userSave", token: T.owner, email: "oc1@test.kr", status: "approved",
+    memberships: [{ workspace_id: "yonsei", area: "admission", role: "editor", center_ids: [yc] }] }));
+  T.c1 = await login("oc1@test.kr", "외고운영센터");
+  const day = { school_year: YR, day_date: "2028-10-20", category: "외고", start_time: "09:00", end_time: "10:00", slot_minutes: 30, breaks: [], interviewers: ["가", "나"] };
+  const d = ok200(await Y(T.ed, "admMockDaySave", day));
+  const put = (token: string, student_id: string, slot_time: string, interviewer: string) => {
+    return sql`select id::int as id, ver from admission.mock_interview_slots where day_id = ${d.id} and slot_time = ${slot_time} and interviewer = ${interviewer}`
+      .then(([c]) => Y(token, "admMockSlotSave", { day_id: d.id, slot_time, interviewer, student_id, slot_id: c?.id ?? "", ver: c?.ver ?? 0 }));
+  };
+  const at = async (t: string, w: string) => (await sql`select student_id::text as s from admission.mock_interview_slots where day_id = ${d.id} and slot_time = ${t} and interviewer = ${w}`)[0]?.s ?? null;
+  ok200(await put(T.ed, S.G4, "09:00", "가")); // 다른 센터 학생(편집자 c1 기준)
+  ok200(await put(T.ed, S.G2, "09:00", "나")); // 자기 센터 학생
+  const g = ok200(await Y(T.c1, "admMockGet", { school_year: YR }));
+  eq(g.students.find((x: J) => x.id === S.G4).other_center, true, "다른 센터 학생은 이름 없이 표시");
+  // 다른 센터 학생 칸: 비우기 · 바꾸기 · 그 날짜 지우기 모두 403, 칸은 그대로
+  for (const [want, why] of [["", "비우기"], [S.G1, "바꾸기"]]) {
+    const r = await put(T.c1, want, "09:00", "가");
+    eq([r.status, r.json.code], [403, "other_center"], why);
+  }
+  eq(await at("09:00", "가"), S.G4, "다른 센터 학생 칸은 그대로");
+  const dv = (await sql`select ver from admission.mock_interview_days where id = ${d.id}`)[0].ver;
+  const del = await Y(T.c1, "admMockDayDelete", { id: d.id, ver: dv });
+  eq([del.status, del.json.code], [403, "other_center"], "다른 센터 학생 칸이 있는 날짜 지우기");
+  ok(String(del.json.error).includes("다른 센터 학생이 든 칸이 1개"), JSON.stringify(del.json));
+  eq((await sql`select count(*)::int as n from admission.mock_interview_slots where day_id = ${d.id}`)[0].n, 2, "날짜·칸 그대로");
+  // 자기 센터 칸은 됨(바꾸기 · 비우기) · 빈 칸에 자기 센터 학생 넣기도 됨
+  ok200(await put(T.c1, S.G1, "09:00", "나"));
+  eq(await at("09:00", "나"), S.G1);
+  eq(ok200(await put(T.c1, "", "09:00", "나")).removed, true);
+  ok200(await put(T.c1, S.G2, "09:30", "나"));
+  // 전체 센터 계정은 됨: 다른 센터 학생 칸 바꾸기 → 되돌리기 → 날짜 지우기
+  ok200(await put(T.ed, S.G3, "09:00", "가"));
+  ok200(await put(T.ed, S.G4, "09:00", "가"));
+  const dv2 = (await sql`select ver from admission.mock_interview_days where id = ${d.id}`)[0].ver;
+  eq(ok200(await Y(T.ed, "admMockDayDelete", { id: d.id, ver: dv2 })).slots_removed, 2, "전체 센터 계정은 날짜와 칸을 함께 지움");
   await sql.end();
 }});

@@ -54,6 +54,8 @@ async function run(app: App, fn: () => Promise<unknown>, ok: string): Promise<bo
   } finally { M.busy = false; await load(app); }
 }
 
+/** 센터가 정해진 계정은 다른 센터 학생이 든 칸을 비우거나 바꾸거나 함께 지울 수 없다(서버 mock_iv.ts 와 같은 글) */
+const OTHER_CENTER = "다른 센터 학생이 든 칸은 그 센터 담당 선생님만 바꿀 수 있습니다.";
 const stuName = (s: Stu | undefined) => (!s ? "(알 수 없는 학생)" : s.other_center ? "(다른 센터 학생)" : `${label(s)}${s.hidden ? " (숨김)" : ""}`);
 
 export function mockMain(app: App): TemplateResult {
@@ -132,9 +134,10 @@ function dayCard(app: App, d: Resp, x: Day): TemplateResult {
     if (x.breaks.includes(t)) return html`<td><span class="chip">휴식</span></td>`;
     const s = slotAt(t, who), cur = s ? byId.get(s.student_id) : undefined;
     const opts = cur && !pick.includes(cur) ? [cur, ...pick] : pick;
+    const locked = !!cur?.other_center; // 다른 센터 학생 칸: 고를 수 없고, 칸에 올리면 까닭이 보임
     return html`<td style=${s && warn.has(s.id) ? "outline:2px solid var(--warn);outline-offset:-2px" : ""}>
-      <span style="display:inline-flex;gap:4px;align-items:center;white-space:nowrap">
-      <select class="sel" style="width:150px" aria-label=${`${dayLabel(x.day_date)} ${t} ${who} 학생`} ?disabled=${M.busy}
+      <span style="display:inline-flex;gap:4px;align-items:center;white-space:nowrap" title=${locked ? OTHER_CENTER : nothing}>
+      <select class="sel" style="width:150px" aria-label=${`${dayLabel(x.day_date)} ${t} ${who} 학생`} aria-description=${locked ? OTHER_CENTER : nothing} ?disabled=${M.busy || locked}
         @change=${(e: Event) => void run(app, () => api("admMockSlotSave", { day_id: x.id, slot_time: t, interviewer: who, slot_id: s?.id ?? "", ver: s?.ver ?? 0, student_id: (e.target as HTMLSelectElement).value }), "칸을 저장했습니다.")}>
         <option value="" ?selected=${!s}>빈 칸</option>
         ${opts.map((o) => html`<option value=${o.id} ?selected=${s?.student_id === o.id}>${stuName(o)}${o.target_school ? ` · ${o.target_school}` : ""}</option>`)}
@@ -153,6 +156,9 @@ function dayCard(app: App, d: Resp, x: Day): TemplateResult {
 
 async function delDay(app: App, d: Resp, x: Day): Promise<void> {
   const n = d.slots.filter((s) => s.day_id === x.id).length;
+  const other = new Set(d.students.filter((s) => s.other_center).map((s) => s.id));
+  const o = d.slots.filter((s) => s.day_id === x.id && other.has(s.student_id)).length;
+  if (o) { toast(`이 날짜에 다른 센터 학생이 든 칸이 ${o}개 있어 지울 수 없습니다. ${OTHER_CENTER}`, "bad"); return; }
   if (!await ask("모의면접 날짜 삭제", `${dayLabel(x.day_date)} 모의면접 날짜를 삭제할까요?${n ? ` 이 날 배정한 학생 칸 ${n}개도 함께 삭제됩니다.` : ""}`, "삭제")) return;
   await run(app, () => api("admMockDayDelete", { id: x.id, ver: x.ver }), "삭제했습니다.");
 }
