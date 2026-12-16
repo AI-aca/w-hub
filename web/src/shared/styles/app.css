@@ -241,6 +241,9 @@ img.brand-doc{display:block;width:auto;height:auto;max-height:64px;max-width:220
 .seg{display:flex;background:var(--neutral-soft);border-radius:var(--r-m);padding:var(--sp-hair);gap:var(--sp-hair)}
 .seg button{flex:1;border:0;background:transparent;border-radius:var(--r-m);height:30px;padding:0 var(--sp-2);font-size:var(--fs-s);font-weight:600;color:var(--ink2);display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
 .seg button.on{background:var(--panel);color:var(--accent);box-shadow:var(--sh-1)}
+/* 넓지 않은 화면(1099 아래): 단추 묶음은 조건 줄 안팎(카드 안 학교·학년도 갈래 등) 모두 카드 밖으로 밀리지 않고 옆으로 밀림 + 끝 흐림(layout.ts watchMore, 117 2절 표 25·26).
+   768~1099 에서도 왼쪽 목록이 있어 본문이 좁다. 굴림 상자라 초점 테두리는 안쪽으로(잘리지 않게) */
+@media (max-width:1099px){.seg{max-width:100%;min-width:0;overflow-x:auto;scrollbar-width:thin} .seg button:focus-visible{outline-offset:-2px}}
 /* 한 줄 칸(양식·고르기) 규격 하나: 높이 34px · 테두리 1px · 둥글기 8px · 글자 13.5px · 좌우 10px(화면_기준 4-2) */
 .sel{height:34px;border:1px solid var(--input-line);border-radius:var(--r-m);padding:0 var(--sp-2);background:var(--panel);width:100%;font-size:var(--fs-m)}
 .item{display:flex;align-items:center;gap:var(--sp-2);padding:var(--sp-2) var(--sp-2);border-radius:var(--r-m);color:var(--ink2);cursor:pointer;text-decoration:none}
@@ -906,7 +909,6 @@ table.g.st .stc{min-height:24px}
   .cond.open .cond-f{margin-top:var(--sp-2)}
   .cond .cf{max-width:100%}
   .cond .sel{max-width:100%}
-  .seg{max-width:100%;min-width:0;overflow-x:auto} /* 단추 묶음은 조건 줄 밖(카드 안 학교·학년도 갈래)도 카드 밖으로 밀리지 않고 옆으로 밀림 + 끝 흐림(117 2절 표 25·26) */
 }
 /* 휴대폰(767px 아래): 접힌 왼쪽은 아예 숨기고 본문 위 [화면 목록] 단추로 펼친다(펼치면 본문 위에 겹침) */
 .sidebtn{display:none}
