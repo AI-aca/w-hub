@@ -26,13 +26,17 @@ export interface DialogOpt {
   onClose?: () => void;
   /** 주소가 바뀔 때 닫기를 화면이 스스로 한다(출력물 보기 창 — 사람이 닫았는지 주소로 닫혔는지를 화면이 가려야 해서). 없으면 경로가 바뀌면 닫힘 */
   ownRoute?: boolean;
+  /** 지금 닫거나 옮기면 따로 물을 글(예: 저장 응답을 기다리는 중 — '옮겨도 저장은 끝까지 됩니다'). null 이면 보통 물음(고친 것이 있을 때만) */
+  leave?: (how: "close" | "move") => LeaveAsk | null;
 }
+/** 창이 스스로 정하는 닫기·옮기기 물음(제목은 공용 — 닫을까요?·화면을 옮길까요?) */
+export interface LeaveAsk { msg: string; go: string; stay: string }
 /** body 에 넘기는 것: close(바로 닫기 — 저장 뒤 등), redraw(다시 그리기), cancel(사람이 닫기 — 바뀐 것이 있으면 묻는다) */
 export type DialogBody = (close: () => void, redraw: () => void, cancel: () => void) => TemplateResult;
 export interface DialogHandle { close: () => void; redraw: () => void; cancel: () => void }
 
 /** 열린 창(연 차례) — 뒤 화면 멈춤·알림 자리·Esc 는 늘 이 목록에서 계산한다(켜고 끄는 셈이 어긋나 멈춤이 남지 않게 — #156 검수 H-1) */
-interface Live { d: HTMLDialogElement; cancel: () => void; close: () => void; err: (m: string) => void; clean: () => void; dirty: () => boolean; plain: boolean; sheet: boolean }
+interface Live { d: HTMLDialogElement; cancel: () => void; close: () => void; err: (m: string) => void; clean: () => void; dirty: () => boolean; plain: boolean; sheet: boolean; leave?: (how: "close" | "move") => LeaveAsk | null }
 const OPEN: Live[] = [];
 const top = (): Live | undefined => OPEN[OPEN.length - 1];
 function sync(): void {
@@ -112,12 +116,14 @@ const GUARDS: LeaveGuard[] = [];
 export function guardLeave(g: LeaveGuard): void { GUARDS.push(g); }
 const DLG_MSG = "창에서 고친 내용이 저장되지 않았습니다. 옮기면 고친 내용이 없어집니다.";
 /** 고친 것이 있는가(열린 창 + 화면 본문) — 새로 고침·탭 닫기·로그아웃 */
-export const leaveDirty = (): boolean => dialogDirty() || GUARDS.some((g) => g.dirty());
+export const leaveDirty = (): boolean => dialogDirty() || GUARDS.some((g) => g.dirty()) || !!leaveAsk(OPEN);
+/** 열린 창 가운데 스스로 물을 글이 있는 첫 창의 글 */
+const leaveAsk = (xs: Live[]): LeaveAsk | null => xs.map((x) => x.leave?.("move") ?? null).find(Boolean) ?? null;
 /** 이 사이트를 떠날 때(로그아웃): 고친 것이 있으면 같은 물음. [버리고 옮기기]면 고친 것을 버리고 true */
 export async function askLeave(): Promise<boolean> {
   if (!leaveDirty()) return true;
-  const g = GUARDS.find((x) => x.dirty());
-  if (!await ask("화면을 옮길까요?", g?.msg ?? DLG_MSG, "버리고 옮기기", "머무르기")) return false;
+  const g = GUARDS.find((x) => x.dirty()), la = leaveAsk(OPEN);
+  if (!await ask("화면을 옮길까요?", la?.msg ?? g?.msg ?? DLG_MSG, la?.go ?? "버리고 옮기기", la?.stay ?? "머무르기")) return false;
   for (const x of GUARDS) if (x.dirty()) x.discard();
   return true;
 }
@@ -143,8 +149,8 @@ if (typeof window !== "undefined") {
       if (back) { cur = idxOf() ?? cur; return; }
     }
     const old = hashOf(e.oldURL), now = location.hash, at = idxOf();
-    const shut = closing(old, now), gs = GUARDS.filter((g) => g.dirty() && g.leaves(old, now));
-    if (!shut.some((x) => x.dirty()) && !gs.length) { if (at == null) stamp(cur + 1); else cur = at; for (const x of shut.reverse()) x.close(); return; }
+    const shut = closing(old, now), gs = GUARDS.filter((g) => g.dirty() && g.leaves(old, now)), la = leaveAsk(shut);
+    if (!shut.some((x) => x.dirty()) && !gs.length && !la) { if (at == null) stamp(cur + 1); else cur = at; for (const x of shut.reverse()) x.close(); return; }
     e.stopImmediatePropagation();
     // 되돌리는 걸음: 링크로 새로 쌓인 칸이면 뒤로 한 칸, 뒤로·앞으로 가기면 온 만큼 반대로, 같은 칸을 바꿔 적었으면(replaceHash) 그 칸의 주소만 되돌림
     const r = at == null ? -1 : cur - at;
@@ -152,7 +158,7 @@ if (typeof window !== "undefined") {
     else { reverting = old; history.go(r); }
     if (leaving) return;
     leaving = true;
-    void ask("화면을 옮길까요?", gs[0]?.msg ?? DLG_MSG, "버리고 옮기기", "머무르기").then((go) => {
+    void ask("화면을 옮길까요?", la?.msg ?? gs[0]?.msg ?? DLG_MSG, la?.go ?? "버리고 옮기기", la?.stay ?? "머무르기").then((go) => {
       leaving = false;
       if (!go) return;
       for (const g of gs) g.discard();
@@ -235,9 +241,10 @@ function mount(kind: "dialog" | "sheet", title: string, head: () => TemplateResu
   let asking = false;
   const cancel = () => {
     if (shut || asking) return;
-    if (!isDirty()) { close(); return; }
+    const la = opt.leave?.("close") ?? null;
+    if (!la && !isDirty()) { close(); return; }
     asking = true;
-    void ask("닫을까요?", "고친 내용이 저장되지 않았습니다. 닫으면 고친 내용이 없어집니다.", "버리고 닫기").then((y) => { asking = false; if (y) close(); });
+    void ask("닫을까요?", la?.msg ?? "고친 내용이 저장되지 않았습니다. 닫으면 고친 내용이 없어집니다.", la?.go ?? "버리고 닫기", la?.stay ?? "취소").then((y) => { asking = false; if (y) close(); });
   };
   // 오류 줄은 본문을 다시 그리지 않고 글만 바꾼다(다시 그리면 live() 로 묶인 칸이 저장된 값으로 되돌아가 사람이 쓴 글이 없어짐 — 총평 3000자 넘김 등)
   //   창 본문이 같은 글을 이미 자기 알림(role=alert)으로 '보이고' 있으면 오류 줄은 숨긴다(같은 글 두 번 — 홈페이지 보내기 창 등). 숨은 본문 알림은 세지 않는다 — 둘 다 숨지 않게(확인 검수 L-A).
@@ -284,7 +291,7 @@ function mount(kind: "dialog" | "sheet", title: string, head: () => TemplateResu
   d.addEventListener("click", (e) => { if (e.target === d && downOut) cancel(); downOut = false; });
   redraw();
   d.showModal();
-  OPEN.push({ d, cancel, close, err: setErr, clean, dirty: isDirty, plain: kind === "dialog" && !opt.confirm && !opt.ownRoute, sheet: kind === "sheet" });
+  OPEN.push({ d, cancel, close, err: setErr, clean, dirty: isDirty, plain: kind === "dialog" && !opt.confirm && !opt.ownRoute, sheet: kind === "sheet", leave: opt.leave });
   sync();
   // 처음 커서: 본문의 첫 입력 칸(없으면 브라우저 기본 = 창 안 첫 단추)
   d.querySelector<HTMLElement>(".db :is(input:not([type=checkbox]):not([disabled]),select:not([disabled]),textarea:not([disabled]))")?.focus();

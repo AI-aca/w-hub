@@ -36,12 +36,15 @@ function dropToast(el: HTMLElement, now = false): void {
   el.addEventListener("animationend", end);
   setTimeout(end, cssMs("--dur-fast", 120) + 200);
 }
-export function toast(msg: string, kind: "" | "ok" | "bad" = ""): void {
+/** 알림 덧붙임: away = 지금 열린 창과 상관없는 알림(창을 닫거나 옮긴 뒤 늦게 온 저장 결과 등) — 그 창의 오류 줄에 적지 않고 '고친 것' 표시도 건드리지 않는다.
+ *  act = 알림 안 단추(실패 알림만 — 예: [다시 열기]). 누르면 알림을 닫고 부른다 */
+export interface ToastOpt { away?: boolean; act?: { label: string; run: () => void } }
+export function toast(msg: string, kind: "" | "ok" | "bad" = "", o: ToastOpt = {}): void {
   if (holding) { try { const a = JSON.parse(sessionStorage.getItem(HELD) ?? "[]") as unknown[]; a.push([msg, kind]); sessionStorage.setItem(HELD, JSON.stringify(a.slice(-5))); } catch { /* 저장 불가 브라우저 */ } }
   const box = document.getElementById("toasts");
   if (!box) return;
-  if (kind === "bad") dialogError(msg);
-  if (kind === "ok") dialogSaved();
+  if (kind === "bad" && !o.away) dialogError(msg);
+  if (kind === "ok" && !o.away) dialogSaved();
   if (!box.matches(":popover-open")) raiseToasts(); // 처음 한 번(맨 위 층에 올림)
   else placeToasts(); // 창 아래 단추 줄이 그 사이 움직였을 수 있어 자리만 다시 잼
   const live = [...box.querySelectorAll<HTMLElement>(".toast:not(.out)")];
@@ -61,6 +64,12 @@ export function toast(msg: string, kind: "" | "ok" | "bad" = ""): void {
     t.textContent = msg;
     el.appendChild(t);
     if (kind === "bad") {
+      if (o.act) {
+        const a = document.createElement("button"), act = o.act;
+        a.type = "button"; a.className = "toast-act"; a.textContent = act.label;
+        a.addEventListener("click", () => { dropToast(el); act.run(); });
+        el.appendChild(a);
+      }
       const x = document.createElement("button");
       x.type = "button"; x.className = "toast-x"; x.setAttribute("aria-label", "알림 닫기"); // 보이는 글 '닫기'는 CSS(::before) — 알림 글(textContent)에 섞이지 않게
       x.addEventListener("click", () => dropToast(el));

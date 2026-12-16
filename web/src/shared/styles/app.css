@@ -284,6 +284,8 @@ button.savest.bad{cursor:pointer;box-shadow:inset 0 0 0 1px var(--bad)}
 /* 탭 이름 아래 작은 줄(기록 없음·대상 아님) · 기록이 없는 탭은 자리를 지키고 흐리게 */
 .tabs a small{display:block;font-size:var(--fs-xs);font-weight:400;color:var(--mute)}
 .tabs a.dim{color:var(--mute);font-weight:400}
+@media (max-width:1099px){.tabs a small{display:none}} /* 좁은 폭: 탭 상태 줄 숨김, 이름만(뼈대 확정 3절의 '1024 아래' — 사이트 화면 폭 기준 1099 로). 넘치면 .tabs 가 옆으로 밀리고 켜진 탭은 화면이 보이게 옮김(layout.ts) */
+.hfacts{color:var(--ink2);font-size:var(--fs-s);white-space:nowrap} /* 학생 머리의 사실 한 줄(학년 | 학교 | 센터) — 칩이 아닌 글자 */
 .content{flex:1;overflow:auto;padding:var(--sp-4) var(--sp-5) var(--sp-6)}
 /* 본문 최대 폭: 아주 넓은 화면에서 카드 줄·표가 끝없이 늘지 않게(왼쪽 맞춤 그대로, 남는 폭은 오른쪽에 비움) */
 .content>*{max-width:1600px}
@@ -410,6 +412,8 @@ a{color:inherit}
 .toast-x{flex:none;min-height:44px;min-width:44px;border:1px solid var(--on-brand);background:transparent;color:var(--on-brand);border-radius:var(--r-m);padding:0 var(--sp-2);font:inherit;font-size:var(--fs-s);font-weight:600;cursor:pointer}
 .toast-x::before{content:"닫기"}
 .toast-x:focus-visible{outline:2px solid var(--on-brand);outline-offset:2px}
+.toast-act{flex:none;min-height:44px;border:1px solid var(--on-brand);background:var(--on-brand);color:var(--ink);border-radius:var(--r-m);padding:0 var(--sp-3);font:inherit;font-size:var(--fs-s);font-weight:700;cursor:pointer}
+.toast-act:focus-visible{outline:2px solid var(--on-brand);outline-offset:2px}
 .toast.again{animation:toast-again var(--dur-mid) var(--ease-out)}
 .toast.out{animation:toast-out var(--dur-fast) var(--ease-in) forwards}
 @keyframes toast-in{from{opacity:0;transform:translateY(8px)}}
@@ -907,5 +911,7 @@ table.g.st .stc{min-height:24px}
 .filepick input[type=file]{display:none}
 /* 좁은 화면(1100px 아래): 왼쪽은 저절로 접힌다(shell/layout.ts). 펼쳐도 본문 위에 겹쳐 보여 본문이 좁아지지 않는다 */
 @media (max-width:1099px){
-  .side.over{position:absolute;top:0;bottom:0;left:0;z-index:var(--z-sticky);box-shadow:var(--sh-pop)}
+  .side.over{position:absolute;top:0;bottom:0;left:0;z-index:var(--z-top);box-shadow:var(--sh-pop)}
+  /* 펼친 목록 밖(본문 자리)을 누르면 닫기만 한다 — 본문 단추가 눌리지 않게 본문 위를 덮는 빈 막(shell/layout.ts, 본문 뒤에 두어 같은 층의 본문 고정 머리보다 위) */
+  .side-scrim{position:absolute;inset:0;z-index:var(--z-sticky);background:transparent}
 }

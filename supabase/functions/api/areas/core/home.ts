@@ -66,6 +66,11 @@ async function weekly(tx: Tx, ws: string, me: Me, acc: AreaAccess, today: string
   const cls = new Map((await tx`select id::int as id, name from class.classes where course_id = ${t.course_id}`).map((r) => [r.id as number, String(r.name)]));
   const sub = new Map(pre.subjects.map((r) => [r.id as number, String(r.name)]));
   const P = { term_id: t.id };
+  // 홈에서 연 길은 그 창이 기억한 고름(다른 교사·상태 거름·내 칸만·리포트 구간)보다 앞선다 — 센 범위를 주소에 싣는다(항목 117 누름 점검 #10, 총괄 결정):
+  //   과목 경보: 강사로 연결·담당이면 교사별 + 그 교사 + 처리할 경보, 아니면 전체 현황(실전특강 경보를 볼 수 있는 계정 모두 — web class/alerts.ts)
+  const AV = mineA ? { ...P, view: "teacher", t: mineA, f: "open" } : { ...P, view: "all" };
+  //   입력 현황: 내 칸만 여부(only 1·0 — 화면의 처음 보기 규칙 weeklyStatus mine 과 같음)
+  const SV = { ...P, only: mine ? "1" : "0" };
   // ① 입력 현황 화면의 '미입력' = 오늘까지의 수업 칸 중 수강생이 있고 아무도 입력하지 않은 칸(web class/status.ts 와 같은 조건)
   const rows = (await statusRows(tx, t)).filter((r) => (!mine || r.staff_id === mine) && r.on_date <= today && r.total > 0);
   const none = rows.filter((r) => r.filled === 0).sort((a, b) => `${b.on_date}${b.start_t}`.localeCompare(`${a.on_date}${a.start_t}`));
@@ -83,6 +88,8 @@ async function weekly(tx: Tx, ws: string, me: Me, acc: AreaAccess, today: string
       student_id: String(i.student_id), name: String(i.name), cls: c.name as string, sub: "",
       done: f.follows.some((x) => x.student_id === i.student_id) })));
   const pend = fo.filter((x) => !x.done);
+  //   집중관리(같은 꼴 2): 화면 처음 보기는 반별이라, 내 담당(편집까지만인 담당 강사)은 교사별 + 그 교사로. 둘 다 센 리포트 구간(k)으로
+  const FV = mine ? { ...P, view: "teacher", t: mine, k: String(f.w.k) } : { ...P, view: "class", k: String(f.w.k) };
   return {
     t, mine: !!mine, mineA: !!mineA,
     missing: { n: none.length, part, items: none.slice(0, MAX_ITEMS).map((r): Item => ({
@@ -90,10 +97,10 @@ async function weekly(tx: Tx, ws: string, me: Me, acc: AreaAccess, today: string
       go: { menu: "class", screen: "input", params: { ...P, session_id: r.session_id, class_id: r.class_id } } })) },
     alerts: { n: al.length, over: al.filter((a) => a.st === "over").length, items: al.slice(0, MAX_ITEMS).map((a): Item => ({
       text: `${a.name} · ${sub.get(a.subject_id) ?? ""}`, sub: `${cls.get(a.class_id) ?? ""} · ${a.st === "over" ? "기한 경과" : "대응 대기"}`,
-      go: { menu: "class", screen: "alerts", params: P } })) },
+      go: { menu: "class", screen: "alerts", params: AV } })) },
     focus: { n: fo.length, pend: pend.length, items: pend.slice(0, MAX_ITEMS).map((x): Item => ({
-      text: x.sub ? `${x.name} · ${x.sub}` : x.name, sub: `${x.cls} · 미조치`, go: { menu: "class", screen: "focus", params: P } })) },
-    go: (screen: string): Go => ({ menu: "class", screen, params: P }),
+      text: x.sub ? `${x.name} · ${x.sub}` : x.name, sub: `${x.cls} · 미조치`, go: { menu: "class", screen: "focus", params: FV } })) },
+    go: (screen: string): Go => ({ menu: "class", screen, params: screen === "alerts" ? AV : screen === "focus" ? FV : screen === "status" ? SV : P }),
   };
 }
 

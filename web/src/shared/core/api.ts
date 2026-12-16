@@ -99,12 +99,24 @@ async function call<T>(action: string, body: Record<string, unknown>, stop: Abor
   }
   // 몸 읽기도 같은 60초 안에서(#161 확인 검수 N5): 머리만 오고 몸이 멈추면 끊고 '시간 넘김'(저장됐는지 모름 → [다시 불러오기])
   let data: Record<string, unknown> = {};
-  try { data = await res.json(); } catch {
+  let text = "";
+  try { text = await res.text(); } catch {
     if (stop.signal.aborted && !limit.fired()) { limit.clear(); throw new ApiError("기다리기를 그만두었습니다.", "cancel", 0); }
     if (limit.fired()) throw new ApiError("서버가 60초 동안 응답을 끝내지 않았습니다. 저장됐을 수 있으니 새로 고침해 확인한 뒤 다시 해 주세요.", "timeout", 0);
-    /* 빈 응답 */
+    /* 몸을 못 읽음 — 아래 빈 응답과 같이 */
   } finally {
     limit.clear();
+  }
+  // 빈 몸은 예전처럼 빈 값(서버 handler.ts 의 out(200, 결과) 는 결과가 없으면 빈 몸을 보낸다 — 그 동작은 그대로).
+  // 몸이 있는데 JSON 이 아니면(중간 장치의 HTML 오류 쪽 등) 200 이어도 성공으로 넘기지 않는다: 저장이 된 듯 보이고 쓴 글이 지워질 수 있음(항목 117)
+  if (text.trim()) {
+    try { data = JSON.parse(text); } catch {
+      if (res.ok) throw new ApiError("서버 응답을 읽지 못했습니다. 저장됐을 수 있으니 새로 고침해 확인한 뒤 다시 해 주세요.", "bad_body", res.status);
+    }
+    if (data === null || typeof data !== "object") {
+      if (res.ok) throw new ApiError("서버 응답을 읽지 못했습니다. 저장됐을 수 있으니 새로 고침해 확인한 뒤 다시 해 주세요.", "bad_body", res.status);
+      data = {};
+    }
   }
   if (!res.ok || data.ok === false && data.error) {
     const err = new ApiError(String(data.error ?? `요청에 실패했습니다 (${res.status})`), String(data.code ?? ""), res.status);
