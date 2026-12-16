@@ -8,7 +8,6 @@ import { grow } from "../../shared/ui/textbox";
 import { can, type App } from "../../shell/app";
 import { A, codesOf } from "./state";
 import { addBlankRows, cKey, commitBlank, D, deleteRow, E, moveRowUp, openEditor, pasteCells, savePaperField, saveQCell } from "./editor";
-import { uploadBox } from "./upload";
 
 const CODE: Partial<Record<QField, CodeKind>> = { form: "form", source: "source", qtype: "qtype", unit: "unit", difficulty: "difficulty", variant: "variant" };
 const COL_W: Record<QField, string> = {
@@ -65,7 +64,6 @@ export function inputMain(app: App): TemplateResult {
     : "보기 전용 — 입력 권한이 없습니다.";
   const ak = cKey(0, "author"), mk = cKey(0, "memo"), ck = cKey(0, "comment");
   return html`
-    ${uploadBox(app)}
     ${inputGrid({
       label: "문항 입력 표", cls: "full", style: "min-width:960px",
       cols: colgroup, head, body,

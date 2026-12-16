@@ -1,7 +1,7 @@
 // 공용 화면 조각: 알림, 대화상자, 날짜
 import { html, type TemplateResult } from "lit-html";
 // 창 부품은 dialog.ts 한곳(화면_기준 4-6). 옛 자리에서 부르던 화면이 그대로 쓰게 여기서도 내보낸다
-export { ask, openChoice, openDialog, openHelp, openSheet } from "./dialog";
+export { ask, openChoice, openDialog, openHelp, openSheet, savingLeave } from "./dialog";
 import { cssMs, dialogError, dialogSaved, leaveDirty, placeToasts, raiseToasts } from "./dialog";
 
 /** 로그아웃·만료로 화면을 다시 불러올 때 그 직전 알림(만료·버린 칸)을 다시 불러온 뒤에도 보이게 잠시 이 창(sessionStorage)에 맡긴다 */

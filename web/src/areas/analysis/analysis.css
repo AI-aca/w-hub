@@ -150,7 +150,7 @@
 .an-tools .sp{flex:1}
 .an-text{display:grid;grid-template-columns:200px minmax(0,1fr);gap:var(--sp-3)}
 .an-text .full{grid-column:1 / -1}
-.an-up{border:1px dashed var(--brand-line);border-radius:var(--r-l);padding:var(--sp-3) var(--sp-3);margin-bottom:var(--sp-3);background:var(--brand-tint);font-size:var(--fs-m)}
+.an-up{font-size:var(--fs-m)} /* 엑셀로 올리기 미리보기 창 본문(upload.ts) */
 .an-up .err{color:var(--bad);font-weight:700}
 .an-filters{display:flex;gap:var(--sp-2);flex-wrap:wrap;align-items:flex-end;margin-bottom:var(--sp-3)}
 .an-filters label{display:flex;flex-direction:column;gap:var(--sp-1);font-size:var(--fs-s);color:var(--ink2)}
