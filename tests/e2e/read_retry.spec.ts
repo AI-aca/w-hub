@@ -31,6 +31,8 @@ test.beforeAll(async ({ request }) => {
   const two = (st.files as J[]).find((f) => f.file_name === "가상 생기부 2.pdf")!;
   await call(request, owner, "admRecordHide", { record_file_id: two.id, hidden: true }, N.wsA);
   N.sid = sid; N.did = (st.diagnoses as J[])[0].id;
+  // 모의고사 응시자가 아닌 가상 학생 하나(시험 자료의 학생은 모두 응시자라 기본 목록이 비어 있다 — 이름으로 찾아 넣기 실패를 본다)
+  await call(request, owner, "studentSave", { name: "가상새학생", center_id: N.cA, school_name: "가상중학교", entry_year: new Date().getFullYear() - 1 }, N.wsA);
 });
 
 /** failOnce = 다음 한 번만 500 */
@@ -142,4 +144,58 @@ test("내신 기출 분석 시작: 기억한 센터·과목이 있으면 naesinP
   await page.waitForTimeout(2000);
   expect(calls.length, calls.join("\n")).toBe(1);
   expect(calls[0]).toContain("center_id");
+});
+
+// 수업·성적 쪽 남은 두 곳(항목 117 — shrimp 누름 점검 '다시 시도 없음'): 모의고사 성적 입력 › [+ 학생 넣기] 창의 목록 받기 · 출력물 보기 창(paper_viewer)의 종이 받기
+test("모의고사 [+ 학생 넣기] 창: 목록 받기 실패는 그 자리에 [다시 시도](넣을 학생이 없다는 글은 안 보임) · 넣기 실패는 아래 줄에 따로", async ({ page }) => {
+  const h = await open(page);
+  await page.goto(`/#/${N.wsA}/mock/${N.mock}/input`);
+  const add = page.getByRole("button", { name: "+ 학생 넣기" }).first();
+  await expect(add).toBeVisible({ timeout: 15_000 });
+  h.failOnce.add("mockStudents");
+  await add.click();
+  const d = page.locator("dialog[open]", { hasText: "학생 넣기" });
+  const band = d.locator(".net-here");
+  await expect(band).toContainText("불러오지 못했습니다");
+  await expect(d.getByText("넣을 학생이 없습니다"), "받기 실패를 '학생 없음'으로 보이지 않음").toHaveCount(0);
+  await shot(page, "mock_add_fail");
+  await band.getByRole("button", { name: "다시 시도" }).click();
+  await expect(band).toHaveCount(0);
+  await expect(d.getByText("넣을 학생이 없습니다"), "다시 시도로 목록을 받음(시험 자료의 학생은 모두 응시자라 빈 목록)").toBeVisible();
+  // 이름 찾기도 같은 받기 — 실패하면 그 자리에 [다시 시도]
+  await d.getByLabel("이름 찾기", { exact: true }).fill("가상새학생");
+  h.failOnce.add("mockStudents");
+  await d.getByRole("button", { name: "찾기", exact: true }).click();
+  await expect(band).toContainText("불러오지 못했습니다");
+  await band.getByRole("button", { name: "다시 시도" }).click();
+  const pick = d.locator("label.item", { hasText: "가상새학생" }).locator("input[type=checkbox]");
+  await expect(pick, "다시 시도로 찾은 학생").toBeVisible();
+  // 넣기(저장) 실패는 받기 실패 자리가 아니라 아래 줄 — 목록은 그대로
+  await pick.check();
+  h.failOnce.add("mockTakerAdd");
+  await d.getByRole("button", { name: /명 넣기$/ }).click();
+  await expect(d.locator(".note b").filter({ hasText: "가상 서버 오류" })).toBeVisible();
+  await expect(d.locator(".net-here")).toHaveCount(0);
+  await expect(pick).toBeVisible();
+  await d.getByRole("button", { name: "닫기", exact: true }).first().click();
+});
+
+test("출력물 보기 창: 종이를 받지 못하면 그 자리에 까닭 + [다시 시도] → 다시 받으면 종이", async ({ page }) => {
+  await open(page);
+  await page.goto(`/#/${N.wsA}/home`);
+  await expect(page.getByRole("navigation", { name: "메뉴" })).toBeVisible();
+  // 보기 창은 화면마다 받는 길이 달라(화면이 가진 자료로 그림) 공용 부품을 바로 불러 시험한다 — 첫 받기는 실패, 다음은 종이
+  await page.evaluate(() => import("/src/shared/ui/paper_viewer.ts").then((m) => {
+    let n = 0; // 종이는 글자 하나로(lit 은 글자도 그린다 — 브라우저 안에서 lit-html 을 따로 불러오지 않음)
+    m.openViewer({ title: "보기 시험", list: () => [{ key: "a", label: "가상 학생" }], width: 400,
+      load: () => { if (n++ === 0) throw new Error("가상 받기 실패(시험)"); return "가상 종이"; },
+      print: () => {}, pdf: () => {}, moved: () => {}, onClose: () => {} }, "a");
+  }));
+  const d = page.locator("dialog.pv");
+  const band = d.locator(".net-here");
+  await expect(band).toContainText("가상 받기 실패(시험)");
+  await expect(band.getByRole("button", { name: "다시 시도" })).toBeVisible();
+  await band.getByRole("button", { name: "다시 시도" }).click();
+  await expect(d.locator(".pv-pages")).toHaveText("가상 종이");
+  await expect(band).toHaveCount(0);
 });
