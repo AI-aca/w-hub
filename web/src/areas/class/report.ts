@@ -10,7 +10,7 @@ import { stuHref } from "../../shared/core/sturoute";
 import { api } from "../../shared/core/api";
 import { live } from "lit-html/directives/live.js";
 import { go, href, markQ, qChanged, withQ } from "../../shared/core/route";
-import { errMsg, openSheet, savingLeave, toast } from "../../shared/ui/ui";
+import { errMsg, openSheet, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import { backToRow, closeViewer, openViewer, viewerKey, type ViewerSpec } from "../../shared/ui/paper_viewer";
 import { type PaperMeta, paperSheet, printPapers } from "../../shared/ui/paper";
@@ -19,7 +19,7 @@ import { can, wsName } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
 import { barsChart, trendFromSeries } from "./charts";
 import { type Adm, f1, partTag, pvClass, schoolLabel, sg } from "./evaltext";
-import { cellSave, classLogButton, saveView, sendingCell } from "./log";
+import { cellSave, classLogButton, saveView } from "./log";
 import { classes, mdText, S } from "./state";
 import { classCond, classPicker, EVC } from "./cond";
 import { weeklyDirty } from "./weekly";
@@ -181,7 +181,7 @@ function summaryEditor(app: App, r: Rep, k: number): void {
       <div class="rp-tools"><span class="note">${r.summary.saved ? "저장된 총평 · 고치면 바로 저장" : "자동 문안 · 고치면 바로 저장"}</span>
         <button class="btn sm" @click=${() => { typed = null; save("", true, redraw); }}>자동 문안 다시 넣기</button></div></div>
       <p class="note">리포트 1쪽 맨 위 총평 칸에 들어갑니다. 비우고 저장하면 자동 문안으로 돌아갑니다.</p></div>`,
-    { subtitle: () => `${r.name} · ${k}차 리포트`, dirty: () => typed !== null && typed !== r.summary.text, leave: savingLeave(() => sendingCell(key)) });
+    { subtitle: () => `${r.name} · ${k}차 리포트`, dirty: () => typed !== null && typed !== r.summary.text, leave: null }); // 칸 저장 실패는 창 없이도 알림·저장 표시로 보임(dialog.ts leave 주석) — 학생 상세(dash)와 같게
 }
 
 const kpiCls = (v: number | null, c: number | null) => v == null || c == null ? "" : v - c >= 0 ? "p" : "n";

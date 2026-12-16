@@ -1,7 +1,7 @@
 // 공용 [바뀐 내역] 옆 창(docs/화면_기준.md 5-1): 성적 입력·문항 입력·모의고사가 같은 모양으로 쓴다.
 // 누가·언제·무엇을 무엇에서 무엇으로 + 한 건 되돌리기. 고를 것(filters: 예 점수·응시자·모의고사 설정)과 쪽 넘기기([더 보기])는 쓰는 화면만 넘긴다.
 import { html, nothing, type TemplateResult } from "lit-html";
-import { openSheet } from "./dialog";
+import { openSheet, savingLeave } from "./dialog";
 import { dtcell, errMsg } from "./ui";
 
 export interface HistoryRow {
@@ -31,7 +31,7 @@ export function openHistoryDrawer(o: {
   /** 거르기 단추(첫 것이 처음 고른 것, 보통 '전체') */
   filters?: { key: string; label: string }[];
 }): { close: () => void; reload: () => Promise<void> } {
-  const st = { loading: true, busy: false, err: "", rows: [] as HistoryRow[], more: false, filter: o.filters?.[0]?.key ?? "", moreBusy: false };
+  const st = { loading: true, busy: false, err: "", rows: [] as HistoryRow[], more: false, filter: o.filters?.[0]?.key ?? "", moreBusy: false, saving: false };
   const body = (): TemplateResult => {
     const filters = o.filters?.length ? html`<div class="seg hd-filter" role="group" aria-label="바뀐 내역 거르기" style="margin-bottom:10px;width:fit-content">${o.filters.map((f) =>
       html`<button class=${st.filter === f.key ? "on" : ""} aria-pressed=${st.filter === f.key ? "true" : "false"} @click=${() => { if (st.filter !== f.key) { st.filter = f.key; void reload(); } }}>${f.label}</button>`)}</div>` : nothing;
@@ -74,15 +74,16 @@ export function openHistoryDrawer(o: {
   };
   const undo = async (r: HistoryRow) => {
     if (!o.onUndo || st.busy) return;
-    st.busy = true; redraw();
+    st.busy = st.saving = true; redraw();
     try {
       const done = await o.onUndo(r);
+      st.saving = false; // 되돌리기(서버 쓰기)는 끝 — 뒤의 다시 읽기 동안은 닫아도 묻지 않음
       if (done) await reload();
-    } finally { st.busy = false; redraw(); }
+    } finally { st.busy = st.saving = false; redraw(); }
   };
 
   // 옆 창 부품(dialog.ts): 닫기·Esc·바깥 누르기·주소 바뀜에 닫힘, 커서 돌려주기, 뒤 화면 멈춤
-  const sh = openSheet(o.title ?? "바뀐 내역", () => html`<div class="db">${body()}</div>`, { subtitle: o.subtitle ? () => o.subtitle ?? "" : undefined, className: "drawer", leave: null });
+  const sh = openSheet(o.title ?? "바뀐 내역", () => html`<div class="db">${body()}</div>`, { subtitle: o.subtitle ? () => o.subtitle ?? "" : undefined, className: "drawer", leave: savingLeave(() => st.saving) }); // 창 안 [되돌리기]가 서버에 쓴다(독립 검수 1)
   const redraw = sh.redraw;
   void reload();
   return { close: sh.close, reload };

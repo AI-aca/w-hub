@@ -16,7 +16,7 @@ import { innerTabs } from "./inner";
 import { classLogButton, conflictAsk, saveErr, saveOnce, saveView } from "./log";
 
 const wrap = (app: App) => <T,>(fn: () => Promise<T>) => saveOnce(app, "timetable", fn);
-const call = (app: App, action: string, body: Record<string, unknown>, okMsg: Parameters<typeof termCall>[3] = "") => termCall(app, action, body, okMsg, wrap(app));
+const call = (app: App, action: string, body: Record<string, unknown>, okMsg: Parameters<typeof termCall>[3] = "", sent?: () => void) => termCall(app, action, body, okMsg, wrap(app), sent);
 /** [바뀐 내역]: 시간표 줄·칸 기록(보기만). 되돌리기가 없으니 닫은 뒤에도 화면 자료는 그대로 — after 는 학기 자료 다시 받기 */
 const logBtn = (app: App) => classLogButton(app, "timetable", () => loadTerm(app, S.termId));
 
@@ -118,11 +118,11 @@ function editSlot(app: App, s: Slot | null): void {
     <label class="fld"><span>시작</span><input type="time" .value=${f.start_t} @input=${(e: Event) => { f.start_t = (e.target as HTMLInputElement).value; }}></label>
     <label class="fld"><span>끝</span><input type="time" .value=${f.end_t} @input=${(e: Event) => { f.end_t = (e.target as HTMLInputElement).value; }}></label>
   </div></div><div class="df">
-    ${s ? html`<button class="btn bad" @click=${async () => { if (await ask("시간대 삭제", `${WD[s.weekday]} ${s.start_t}~${s.end_t} 줄을 삭제할까요?`, "삭제") && await sv.run(redraw, () => call(app, "slotDelete", { id: s.id }, "삭제했습니다."))) close(); }}>삭제</button>` : nothing}
+    ${s ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => { if (await ask("시간대 삭제", `${WD[s.weekday]} ${s.start_t}~${s.end_t} 줄을 삭제할까요?`, "삭제") && await sv.run(redraw, (sent) => call(app, "slotDelete", { id: s.id }, "삭제했습니다.", sent))) close(); }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
     <button class="btn pri" ?disabled=${sv.busy} @click=${async () => {
       const b = { id: s?.id, ver: s?.ver, ...f, cells: s?.cells ?? [] };
-      if (await sv.run(redraw, () => call(app, "slotSave", s ? b : { ...b, client_key: KEYS.of(b) }, "저장했습니다."))) { KEYS.done(b); close(); }
+      if (await sv.run(redraw, (sent) => call(app, "slotSave", s ? b : { ...b, client_key: KEYS.of(b) }, "저장했습니다.", sent))) { KEYS.done(b); close(); }
     }}>저장</button></div>`, { leave: savingLeave(() => sv.busy) });
 }
 
@@ -147,7 +147,7 @@ function batchCreate(app: App): void {
   </div></div><div class="df"><button class="btn" @click=${close}>취소</button>
     <button class="btn pri" ?disabled=${sv.busy} @click=${async () => {
       if (days.some((d) => !f.dates[String(d)])) { toast("모든 요일의 날짜를 고르세요.", "bad"); return; }
-      if (await sv.run(redraw, () => call(app, "sessionsFromSlots", f, (r) => weekMsg(f.week_label, Number(r.created ?? 0), Number(r.existed ?? 0), Number(r.filled ?? 0))))) { close(); go(app.ws, "class", String(S.termId), "detail"); }
+      if (await sv.run(redraw, (sent) => call(app, "sessionsFromSlots", f, (r) => weekMsg(f.week_label, Number(r.created ?? 0), Number(r.existed ?? 0), Number(r.filled ?? 0)), sent))) { close(); go(app.ws, "class", String(S.termId), "detail"); }
     }}>복사 생성하기</button></div>`, { leave: savingLeave(() => sv.busy) });
 }
 
@@ -180,13 +180,13 @@ function editSession(app: App, s: Session | null, kind: "class" | "holiday"): vo
     <label class="full" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${f.important} @change=${(e: Event) => { f.important = (e.target as HTMLInputElement).checked; }}>중요 표시</label>
     ${f.kind === "class" ? html`<label class="full" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${f.mock} @change=${(e: Event) => { f.mock = (e.target as HTMLInputElement).checked; }}>${EV} 회차(성적 입력에 ‘${EV} 원점수’ 칸이 생깁니다. ${wsName(app)} 모의고사는 모의고사에서 넣습니다)</label>` : nothing}
   </div></div><div class="df">
-    ${s ? html`<button class="btn bad" @click=${async () => { if (await ask("회차 삭제", `${dlabel(s.on_date)} ${s.start_t} 줄을 삭제할까요?`, "삭제") && await sv.run(redraw, () => call(app, "sessionDelete", { id: s.id }, "삭제했습니다."))) close(); }}>삭제</button>` : nothing}
+    ${s ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => { if (await ask("회차 삭제", `${dlabel(s.on_date)} ${s.start_t} 줄을 삭제할까요?`, "삭제") && await sv.run(redraw, (sent) => call(app, "sessionDelete", { id: s.id }, "삭제했습니다.", sent))) close(); }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
     <button class="btn pri" ?disabled=${sv.busy} @click=${async () => { if (await saveSession(app, s, f, (fn) => sv.run(redraw, fn))) close(); }}>저장</button></div>`, { leave: savingLeave(() => sv.busy) });
 }
 
 /** 회차 저장. 주차 이름을 바꿨고 같은 주차의 다른 회차가 있으면 같이 바꿀지 묻는다(평가는 주차 이름으로 한 주를 묶음 — 한 줄만 바뀌면 같은 주가 둘로 갈라짐). */
-async function saveSession(app: App, s: Session | null, f: Record<string, unknown> & { week_label: string }, send = (fn: () => Promise<boolean>) => fn()): Promise<boolean> {
+async function saveSession(app: App, s: Session | null, f: Record<string, unknown> & { week_label: string }, send: (fn: (sent: () => void) => Promise<boolean>) => Promise<boolean | undefined> = (fn) => fn(() => {})): Promise<boolean> {
   const old = s?.week_label ?? "";
   const now = f.week_label.trim();
   const same = s && old.trim() && now !== old.trim() ? S.term!.sessions.filter((x) => x.id !== s.id && x.week_label === old) : [];
@@ -197,8 +197,8 @@ async function saveSession(app: App, s: Session | null, f: Record<string, unknow
     rename = pick;
   }
   const b = { id: s?.id, ver: s?.ver, ...f, cells: s?.cells ?? [], rename_week: rename };
-  const ok = await send(() => call(app, "sessionSave", s ? b : { ...b, client_key: KEYS.of(b) }, // 바쁨은 보내는 동안만(주차 이름 물음은 빼고)
-    rename ? `저장했습니다. 같은 주차 회차 ${same.length}개도 '${now || "(빈 이름)"}'(으)로 바꿨습니다.` : "저장했습니다."));
+  const ok = !!await send((sent) => call(app, "sessionSave", s ? b : { ...b, client_key: KEYS.of(b) }, // 바쁨은 보내는 동안만(주차 이름 물음은 빼고)
+    rename ? `저장했습니다. 같은 주차 회차 ${same.length}개도 '${now || "(빈 이름)"}'(으)로 바꿨습니다.` : "저장했습니다.", sent));
   if (ok) KEYS.done(b);
   return ok;
 }

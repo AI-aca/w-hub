@@ -59,7 +59,7 @@ function patchMeta(kind: Kind, row: Record<string, unknown>): void {
 }
 
 /** 있는 항목 고치기: 바뀐 칸만 차례로 setupCell. 충돌이면 창으로 묻고, 내 값이면 지금 값을 from 으로 다시 */
-async function saveCells(app: App, kind: Kind, cur: Record<string, unknown>, f: Record<string, unknown>, close: () => void): Promise<boolean> {
+async function saveCells(app: App, kind: Kind, cur: Record<string, unknown>, f: Record<string, unknown>, close: () => void, sent?: () => void): Promise<boolean> {
   const changed = FIELDS[kind].filter((k) => norm(k, f[k]) !== norm(k, cur[k]));
   if (!changed.length) return true;
   let kept = 0, resort = false;
@@ -79,7 +79,9 @@ async function saveCells(app: App, kind: Kind, cur: Record<string, unknown>, f: 
       }
       return kept ? { conflict: true } : { ok: true };
     });
+    sent?.(); // 저장 끝 — 아래 목록 다시 받기(loadMeta)는 저장 중이 아님
   } catch (e) {
+    sent?.();
     if (isCode(e, "class_has_students")) await toRoster(app, errMsg(e), close, "숨기기");
     else toast(saveErr(e), "bad");
     app.redraw();
@@ -143,7 +145,7 @@ function edit(app: App, kind: Kind, cur: Record<string, unknown> | null): void {
   const save = async (close: () => void, redraw: () => void) => {
     if (st.busy) return;
     st.busy = true; redraw();
-    const ok = cur ? await saveCells(app, kind, cur, f, close) : await call(app, { kind, ...f, course_id: kind === "course" ? undefined : S.courseId }, "저장했습니다.", close, () => { st.busy = false; });
+    const ok = cur ? await saveCells(app, kind, cur, f, close, () => { st.busy = false; }) : await call(app, { kind, ...f, course_id: kind === "course" ? undefined : S.courseId }, "저장했습니다.", close, () => { st.busy = false; });
     st.busy = false;
     if (ok) close(); else redraw(); // 실패 알림은 call() 이 띄운다(창은 열어 두어 고쳐서 다시 저장)
   };
@@ -157,7 +159,7 @@ function edit(app: App, kind: Kind, cur: Record<string, unknown> | null): void {
     ${cur && kind !== "term" ? html`<label class="full" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${f.active !== false}
       @change=${(e: Event) => { f.active = (e.target as HTMLInputElement).checked; }}>목록에 보이기</label>` : nothing}
   </div></div><div class="df">
-    ${cur && kind !== "course" ? html`<button class="btn bad" @click=${async () => {
+    ${cur && kind !== "course" ? html`<button class="btn bad" ?disabled=${st.busy} @click=${async () => {
       // 지우는 동안도 바쁨(닫거나 옮기면 '저장은 끝까지 됩니다' 물음 — 확인 창(ask)에 답하는 동안은 빼고)
       const send: Send = (fn) => { st.busy = true; redraw(); const sent = () => { st.busy = false; }; return fn(sent).finally(() => { sent(); redraw(); }); };
       if (kind === "class") return void await removeClass(app, cur, close, send);

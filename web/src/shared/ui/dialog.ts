@@ -27,7 +27,10 @@ export interface DialogOpt {
   /** 주소가 바뀔 때 닫기를 화면이 스스로 한다(출력물 보기 창 — 사람이 닫았는지 주소로 닫혔는지를 화면이 가려야 해서). 없으면 경로가 바뀌면 닫힘 */
   ownRoute?: boolean;
   /** 지금 닫거나 옮기면 따로 물을 글(예: 저장 응답을 기다리는 중 — '옮겨도 저장은 끝까지 됩니다'). 함수가 null 을 주면 보통 물음(고친 것이 있을 때만).
-   *  꼭 넘긴다(빠뜨리면 타입 오류 — 항목 117): 서버에 저장하는 창은 savingLeave(바쁨 값), 서버에 쓰지 않는 창(보기·고르기·사용법·닫은 뒤 저장)은 null */
+   *  꼭 넘긴다(빠뜨리면 타입 오류 — 항목 117): 서버에 저장하는 창은 savingLeave(바쁨 값), 서버에 쓰지 않는 창(보기·고르기·사용법·닫은 뒤 저장)은 null.
+   *  잣대는 '닫으면 사람이 잃는 것이 있는가'. 바쁨은 서버 응답을 받을 때까지만(뒤의 다시 읽기·확인 창은 빼고).
+   *  칸 저장 줄(class/log.ts cellSave)로 쓰는 옆 창(평가 대시보드 학생 상세·반 총평)은 null: 창을 닫은 뒤 실패해도 알림·화면 머리 저장 표시([저장 안 됨] 다시 보내기)·충돌 창이
+   *  창 없이 보이고, 못 보낸 값은 줄에 보관되어 잃지 않는다. 쓰는 중이라 아직 보내지 않은 글은 dirty 로 묻는다 */
   leave: Leave;
 }
 /** 창의 닫기·옮기기 물음. null = 따로 묻지 않음(서버에 쓰지 않는 창) */
@@ -37,11 +40,13 @@ export interface LeaveAsk { msg: string; go: string; stay: string }
 /** 저장하는 창의 leave(공용 글): 저장 응답을 기다리는 동안(busy) 닫거나 옮기면 '저장은 끝까지 됩니다'라고 묻는다. 기다리지 않을 때는 보통 물음 */
 export const savingLeave = (busy: () => boolean) => (how: "close" | "move"): LeaveAsk | null => (busy()
   ? { msg: `저장하는 중입니다. ${how === "close" ? "닫아도" : "옮겨도"} 저장은 끝까지 됩니다.`, go: how === "close" ? "닫기" : "옮기기", stay: "기다리기" } : null);
-/** 바쁨 값이 따로 없는 저장 창의 바쁨: run(redraw, 보내기) 동안 busy. leave: savingLeave(() => b.busy) · 저장 단추 ?disabled=${b.busy} */
-export function busyFlag(): { busy: boolean; run: <T>(redraw: () => void, fn: () => Promise<T>) => Promise<T> } {
-  const b = { busy: false, run: async <T>(redraw: () => void, fn: () => Promise<T>): Promise<T> => {
+/** 바쁨 값이 따로 없는 저장 창의 바쁨: run(redraw, 보내기) 동안 busy. leave: savingLeave(() => b.busy) · 저장·삭제 단추 ?disabled=${b.busy}.
+ *  fn 이 sent() 를 부르면 그때 바쁨을 끈다(서버 응답을 받은 뒤의 다시 읽기 동안은 '저장 중'이 아님). 이미 바쁘면 새로 보내지 않고 undefined(겹친 요청 막기) */
+export function busyFlag(): { busy: boolean; run: <T>(redraw: () => void, fn: (sent: () => void) => Promise<T>) => Promise<T | undefined> } {
+  const b = { busy: false, run: async <T>(redraw: () => void, fn: (sent: () => void) => Promise<T>): Promise<T | undefined> => {
+    if (b.busy) return undefined;
     b.busy = true; redraw();
-    try { return await fn(); } finally { b.busy = false; redraw(); }
+    try { return await fn(() => { b.busy = false; }); } finally { b.busy = false; redraw(); }
   } };
   return b;
 }

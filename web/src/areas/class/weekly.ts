@@ -368,7 +368,9 @@ function pasteDialog(app: App, sid: number, cid: number): void {
       else if (!rows.length) W.pmsg = "읽을 수 있는 값이 없습니다. 한 줄에 점수 하나, 또는 '이름 점수' 형식으로 붙여넣어 주세요.";
       else {
         try {
-          W.sheet = await sv.run(redraw, () => track(api<Sheet>("recordsPaste", { session_id: sid, class_id: cid, field: W.pf, rows })));
+          const got = await sv.run(redraw, () => track(api<Sheet>("recordsPaste", { session_id: sid, class_id: cid, field: W.pf, rows })));
+          if (!got) return; // 앞 붙여넣기를 보내는 중(겹친 요청은 보내지 않음)
+          W.sheet = got;
           weeklyDirty.n++;
           W.pmsg = `${rows.length}명에게 넣었습니다${byName ? "(이름으로 맞춤)" : "(표 순서대로)"}.`;
           W.pt = "";
