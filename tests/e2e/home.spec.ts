@@ -228,7 +228,7 @@ test("go → 새 주소: 서버가 주는 모든 갈 곳을 지금 화면 주소
   await fakeHome(page, { cards: [{ key: "students", label: "학생", value: 0, unit: "명", note: "", go: { menu: "students", params: { year: "2026" } } }] });
   await page.goto("/#/weiz/students");
   await page.goto("/#/weiz/home");
-  await expect(page.locator(".home-todo")).toContainText("지금 바로 처리할 일이 없습니다.");
+  await expect(page.locator(".home-todo")).toContainText("지금 할 일이 없습니다.");
   await expect(page.locator(".home-recent")).toContainText("최근 30일 동안 고친 것이 없습니다.");
   // 권한이 하나도 없는 계정: 세 묶음 모두 빔
   await fakeHome(page, {});

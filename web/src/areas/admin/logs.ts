@@ -8,6 +8,7 @@ import { type Col, table, type TableState } from "../../shared/ui/table";
 import type { App } from "../../shell/app";
 import { cf, condBar, head } from "../../shell/layout";
 import { logDetail, logDetailText, logSearchTerms } from "./log_text";
+import { narrowOrder } from "./narrow";
 import "./admin.css";
 
 interface Log { id: number; at: string; email: string; name: string; workspace_id: string | null; area: string | null; action: string; detail: Record<string, unknown> }
@@ -70,13 +71,13 @@ async function loadLogs(app: App, more: boolean): Promise<void> {
 export function logsMain(app: App): TemplateResult {
   const rows = S.rows;
   const wsName = (id: string | null) => app.me.workspaces.find((w) => w.id === id)?.name ?? "";
-  const cols: Col<Log>[] = [
+  const cols: Col<Log>[] = narrowOrder([
     { key: "at", label: "시각", value: (r) => r.at, cell: (r) => dtcell(r.at) },
     // 누가: 계정 이름(이름이 없는 계정만 이메일). 이메일은 마우스를 올리면 보인다
     { key: "who", label: "누가", left: true, value: (r) => r.name || r.email, cell: (r) => html`<span class="log-who" title=${r.email}>${r.name || r.email}</span>` },
     { key: "action", label: "무엇을", value: (r) => r.action, cell: (r) => html`<b>${r.action}</b>${r.workspace_id && !S.ws ? html`<div class="log-ws">${wsName(r.workspace_id)}</div>` : nothing}` },
     { key: "detail", label: "내용", wrap: true, value: (r) => JSON.stringify(r.detail), cell: (r) => html`<span class="log-detail">${logDetail(r.detail, r.area, r.action, app.me)}</span>` },
-  ];
+  ], ["who", "action", "detail"], app.redraw); // 좁은 화면: 누가(고정 칸) 다음 무엇을·내용, 시각은 뒤로(H5 — 내용은 무엇을과 같이 읽어야 뜻이 됨)
   const pick = () => { markQ("adminLogs", cond()); S.rows = null; S.err = ""; void loadLogs(app, false); };
   const val = (e: Event) => (e.target as HTMLInputElement | HTMLSelectElement).value;
   const period = S.from || S.to ? `${S.from || "처음"} ~ ${S.to || "오늘"}` : "";

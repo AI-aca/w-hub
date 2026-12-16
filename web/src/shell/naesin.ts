@@ -11,7 +11,7 @@ import { paperMark, scoreMark } from "../shared/core/naesin_pick";
 import type { App, View } from "./app";
 import { can } from "./app";
 import { cf, condBar, head, screenNav } from "./layout";
-import { unknownScreen } from "./denied";
+import { orgGo, unknownScreen } from "./denied";
 import { NAESIN_SCREENS, naesinView } from "../areas/scores/naesin/view";
 import { loadMarks as loadNMarks, N, savePick as saveN, schoolsOf as nSchools, subjectsOf as nSubjects } from "../areas/scores/naesin/state";
 import { applyHonorQ, honorQ } from "../areas/scores/naesin/honor";
@@ -232,7 +232,7 @@ function cond(app: App, paper: boolean, tab: string): TemplateResult {
     ${subs.length ? cf(segBtns("과목", subs.map((s) => [s.name, s.name]), S.subject, (v) => pick(app, paper, both((s) => { s.subject = v; }))))
       : html`<span class="note">이 센터에 쓰는 과목이 없습니다 — 왼쪽 아래 [내신 설정](관리 권한)에서 넣습니다</span>`}
     ${centerWide ? nothing : html`${noLevel ? nothing : lvlSel}
-    ${allSchools.length ? cf(schoolSel) : html`<span class="note">등록된 학교가 없습니다 — 관리 › [센터·학교·강사]에서 넣습니다</span>`}
+    ${allSchools.length ? cf(schoolSel) : html`<span class="note">등록된 학교가 없습니다 — ${orgGo(app, "넣습니다", "학교 추가를")}</span>`}
     ${cf(segBtns("학년", grades, String(S.grade), (v) => pick(app, paper, both((s) => { s.grade = Number(v); }))))}`}
     ${scopeSel}` });
 }
