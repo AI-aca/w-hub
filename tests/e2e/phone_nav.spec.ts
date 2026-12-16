@@ -70,6 +70,29 @@ test("390: 홈 → 모의고사 → 성적표 2번 — 메뉴를 고르면 화�
   await expect(page.locator("aside.side.mini")).toHaveCount(1);
 });
 
+test("390: 메뉴의 첫 화면에서 하는 일(모의고사 성적 입력)은 2번 — 펼친 목록에서 이미 켜진 줄을 누르면 주소가 그대로여도 닫혀 본문", async ({ page }) => {
+  await home(page, 390);
+  await tap(topMenu(page, "모의고사"));
+  const on = nav(page, "모의고사 화면").getByRole("link", { name: "성적 입력", exact: true });
+  await expect(on).toBeVisible(LOAD);
+  await expect(on).toHaveAttribute("aria-current", "page");
+  await tap(on);
+  await expect(page.locator("main.main .head h1")).toHaveText("성적 입력", LOAD);
+  await bodyShown(page, 844);
+  expect(taps, "홈에서 누른 횟수").toBe(2);
+  // 주소가 바뀌지 않는 누름도 닫힘(closeOnPick): 실전특강은 첫 화면 주소(class/<학기>/overview)로 바꿔 적으므로 켜진 줄 '수업 현황'의 주소가 지금 주소와 같다
+  await topMenu(page, "실전특강").click();
+  const cur = nav(page, "실전특강 화면").getByRole("link", { name: "수업 현황", exact: true });
+  await expect(cur).toBeVisible(LOAD);
+  await expect(cur).toHaveAttribute("aria-current", "page");
+  const path = () => new URL(page.url()).hash.split("?")[0];
+  const before = path();
+  expect(await cur.getAttribute("href"), "켜진 줄의 주소 = 지금 화면 주소").toBe(before);
+  await cur.click();
+  expect(path(), "화면 주소는 그대로").toBe(before);
+  await bodyShown(page, 844);
+});
+
 test("390: 실전특강 → 실전특강 설정 → 평가·경보 기준 3번 · 펼친 왼쪽 위 칸에서 과정을 바꿔도 초점이 고르기 칸에", async ({ page }) => {
   await home(page, 390);
   await tap(topMenu(page, "실전특강"));
