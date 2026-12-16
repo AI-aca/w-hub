@@ -1,8 +1,10 @@
-// 항목 116 전수 대조 71·25·92 서버 시험: 생기부 목록에서만 숨기기·다시 보이기(0030 admission.profiles.diag_hidden_at · areas/admission/diaghide.ts).
+// 항목 116 전수 대조에서 남은 것 서버 시험.
+// 71·25·92: 생기부 목록에서만 숨기기·다시 보이기(0030 admission.profiles.diag_hidden_at · areas/admission/diaghide.ts).
 //   ① 권한: 열람 403 · 맡지 않은 센터 404 · 값 검사 400 · 입시 칸 번호(ver) 충돌 409 · 같은 값이면 바꾸지 않음 · 끝낸 등록은 숨기기 409 · 감사 기록
 //   ② 빠지는 곳: 일괄 진단 대상(admPending) · 홈 '진단 전 입시 학생'(homeData) — 목록(admList)은 줄을 그대로 주고 diag_hidden 표시(화면이 생기부 목록에서만 거름)
 //   ③ 그대로인 곳: 자소서·면접 목록(admEssayList·admIqList) · 학생 링크(stuHome)
-//   ④ 숨긴 학생 표(admDiagHiddenList): 입력 이상 · 센터 범위 · 다시 보이면 표에서 빠지고 ②가 돌아옴
+//   ④ 숨긴 학생 표(admRecordListHidden): 입력 이상 · 센터 범위 · 다시 보이면 표에서 빠지고 ②가 돌아옴
+// 167: 지원·합격 [학생 정보] 표의 연락처(admContacts): 입력 이상 · 센터 범위 · 끝낸 학생은 '끝낸 학생도 보기'일 때만 · 목록(admList)에는 연락처가 없음
 // 자료는 모두 지어낸 가상 자료. 로컬 Postgres(db_reset 후). AI 는 부르지 않는다.
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
@@ -145,6 +147,23 @@ Deno.test({ name: "동시 저장(틀): 두 창이 같은 번호로 숨기기 →
       calls: [T.ed, T.ad].map((tk) => (v: number) => hide(tk, "갑", hidden, v)),
       check: async () => { eq(!!(await sql`select diag_hidden_at from admission.profiles where track_id = ${K["갑"]}`)[0].diag_hidden_at, hidden); } });
   }
+}});
+
+Deno.test({ name: "⑤ 167 학생 정보 연락처: 열람 403 · 입력은 연락처 · 센터 범위 · 끝낸 등록은 끝낸 학생도 보기일 때만 · 목록에는 연락처 없음", ...opts, fn: async () => {
+  const sv = async (k: string, sp: string, pp: string) => {
+    const s = ok200(await W(T.owner, "studentGet", { id: S[k] })).student as J;
+    ok200(await W(T.owner, "studentSave", { id: S[k], ver: s.ver, name: s.name, center_id: s.center_id, school_name: s.school_name, student_phone: sp, parent_phone: pp }));
+  };
+  await sv("갑", "010-0000-1111", "010-0000-2222");
+  await sv("남", "010-0000-3333", "");
+  await sv("끝", "010-0000-4444", "010-0000-5555");
+  eq((await W(T.vw, "admContacts")).status, 403, "열람에게는 연락처를 보내지 않음");
+  const m = (j: J) => Object.fromEntries(rowsOf(j).filter((r) => Object.values(K).includes(Number(r.track_id))).map((r) => [Number(r.track_id), [r.parent_phone, r.student_phone]]));
+  eq(m(ok200(await W(T.ed, "admContacts"))), { [K["갑"]]: ["010-0000-2222", "010-0000-1111"], [K["남"]]: ["", "010-0000-3333"] }, "입력: 관리 중 학생의 학부모·학생 연락처(끝낸 등록은 빠짐)");
+  eq(m(ok200(await W(T.ed, "admContacts", { include_done: true })))[K["끝"]], ["010-0000-5555", "010-0000-4444"], "끝낸 학생도 보기");
+  eq(Object.keys(m(ok200(await W(T.eso, "admContacts")))).map(Number), [K["갑"]], "맡은 센터 학생만");
+  const row = rowsOf(ok200(await W(T.vw, "admList"))).find((r) => Number(r.track_id) === K["갑"])!;
+  ok(!("student_phone" in row) && !("parent_phone" in row) && !JSON.stringify(row).includes("010-0000"), "학생 목록에는 연락처가 없음(열람도 보는 목록)");
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); } });

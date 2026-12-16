@@ -1,0 +1,84 @@
+// 입시 › 지원·합격 › [연락처·담당] 표(항목 116 전수 대조 167 — 옛 과학고 사이트 학생정보 탭, 문서 52 105줄):
+//   학년도·센터·학생·현재 학교·영재학교/과학고 지원학교·수학/과학 담당·학부모/학생 연락처를 한 표에. 입력 이상만(서버 admContacts 도 입력 이상).
+//   담당·지원학교는 학생 목록(admList) 값, 연락처는 admContacts 를 등록 줄 번호로 붙인다. 고치기: 담당·지원학교는 [입시 정보], 연락처는 [학생](같은 정보를 두 곳에 두지 않음).
+//   요청 번호(seq): 작업공간·끝낸 학생 보기가 바뀌면 앞 요청을 기다리지 않고 부르고, 늦게 온 앞 응답은 버린다(essaylist.ts EL 과 같은 꼴).
+import { html, nothing, type TemplateResult } from "lit-html";
+import { api } from "../../shared/core/api";
+import { errMsg } from "../../shared/ui/ui";
+import type { Col } from "../../shared/ui/table";
+import { type App, can, centersOf } from "../../shell/app";
+import { L, label, type Row, sch } from "./state";
+import { editDialog } from "./scilist";
+import { foEditDialog } from "./foreign_pass";
+import { classCell, targetCell } from "./foreign_list";
+import { foTarget, isFo } from "./fowords";
+
+interface Contact { track_id: number; parent_phone: string; student_phone: string }
+export const INFO = { on: false, ws: "", done: false, data: null as Map<number, Contact> | null, loading: false, err: "", seq: 0 };
+
+export async function loadContacts(app: App, withDone: boolean): Promise<void> {
+  const my = ++INFO.seq;
+  if (INFO.ws !== app.ws || INFO.done !== withDone) INFO.data = null;
+  INFO.ws = app.ws; INFO.done = withDone; INFO.loading = true;
+  try {
+    const r = await api<{ rows: Contact[] }>("admContacts", { include_done: withDone });
+    if (my !== INFO.seq) return;
+    INFO.data = new Map(r.rows.map((x) => [x.track_id, x])); INFO.err = "";
+  } catch (e) { if (my !== INFO.seq) return; INFO.err = errMsg(e); }
+  INFO.loading = false;
+  app.redraw();
+}
+/** 지금 [연락처·담당] 표인지(ok = 지원·합격 목록). 입력 이상만 — 맞으면 열쇠(작업공간·끝낸 학생 보기)가 바뀌었거나 아직 없을 때 연락처를 받는다 */
+export function infoMode(app: App, ok: boolean, withDone: boolean): boolean {
+  const on = ok && INFO.on && can(app, "admission", "editor");
+  if (on && (INFO.ws !== app.ws || INFO.done !== withDone || (!INFO.data && !INFO.loading)) && !INFO.err) void loadContacts(app, withDone);
+  return on;
+}
+/** 표 고르기 [합불·링크 | 연락처·담당](입력 이상 — 학생 한 명 화면의 '학생 정보' 탭과 헷갈리지 않게 이 이름) + 합불·링크면 학교 구분(kind), 연락처·담당이면 연락처를 받지 못했을 때 알림 */
+export function infoBar(app: App, withDone: boolean, kind: TemplateResult | typeof nothing): TemplateResult | typeof nothing {
+  if (!can(app, "admission", "editor")) return kind;
+  const b = (on: boolean, l: string) => html`<button role="tab" aria-selected=${INFO.on === on ? "true" : "false"} class=${INFO.on === on ? "on" : ""}
+      @click=${() => { INFO.on = on; L.tbl.sort = ""; app.redraw(); }}>${l}</button>`;
+  return html`<div class="seg" role="tablist" aria-label="지원·합격 표" style="margin-bottom:8px">${b(false, "합불·링크")}${b(true, "연락처·담당")}</div>
+    ${!INFO.on ? kind : INFO.err ? html`<div class="callout al-in" role="alert">${INFO.err} <button class="btn sm" @click=${() => { INFO.err = ""; void loadContacts(app, withDone); }}>다시 시도</button></div>` : nothing}`;
+}
+
+const one = (t: TemplateResult | string) => html`<span style="white-space:nowrap">${t}</span>`;
+const dash = html`<span class="note">-</span>`;
+const phone = (r: Row, k: "parent_phone" | "student_phone") => {
+  const v = INFO.data?.get(r.track_id)?.[k];
+  return !INFO.data ? html`<span class="note">…</span>` : v ? one(v) : dash;
+};
+
+/** [연락처·담당] 표의 칸. 작업공간 B(외고·국제고, 문서 54 92줄 TABLE_COLUMNS.info): 센터 칸 없음(센터 1곳) · 학급 · 지원학교 1칸 · 담당자 1칸 */
+export function infoCols(app: App): Col<Row>[] {
+  const cn = (id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "—";
+  const txt = (v: string) => (v ? v : dash);
+  const fo = isFo(app.ws), contact: Col<Row>[] = [
+    { key: "pp", label: "학부모 연락처", value: (r) => INFO.data?.get(r.track_id)?.parent_phone || null, cell: (r) => phone(r, "parent_phone") },
+    { key: "sp", label: "학생 연락처", value: (r) => INFO.data?.get(r.track_id)?.student_phone || null, cell: (r) => phone(r, "student_phone") },
+  ];
+  if (fo) return [
+    { key: "y", label: "입시 학년도", value: (r) => r.school_year, num: true, cell: (r) => one(String(r.school_year)) },
+    { key: "cg", label: "학급", value: (r) => r.class_group || "~", cell: classCell },
+    { key: "n", label: "학생", value: (r) => (r.is_reference ? "1_" : "0_") + label(r), cell: (r) => one(html`<b>${r.is_reference ? html`<span class="chip">참고</span> ` : nothing}${label(r)}</b>${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing}`) },
+    { key: "s", label: "현재 학교", value: (r) => sch(r.school_name), cell: (r) => one(sch(r.school_name)) },
+    { key: "t", label: "지원학교", value: (r) => foTarget(r.target_school) || null, cell: (r) => one(targetCell(r)) },
+    { key: "tn", label: "담당 강사", value: (r) => r.teacher_name || null, cell: (r) => txt(r.teacher_name ?? "") },
+    ...contact,
+    { key: "m", label: "관리", value: () => null, cell: (r) => html`<button class="btn sm" aria-label=${`${label(r)} 입시 정보`} @click=${(e: Event) => { e.stopPropagation(); foEditDialog(app, r); }}>입시 정보</button>` },
+  ];
+  return [
+    { key: "y", label: "입시 학년도", value: (r) => r.school_year, num: true, cell: (r) => one(String(r.school_year)) },
+    { key: "c", label: "센터", value: (r) => cn(r.center_id), cell: (r) => one(cn(r.center_id)) },
+    { key: "n", label: "학생", value: (r) => (r.is_reference ? "1_" : "0_") + label(r),
+      cell: (r) => one(html`<b>${r.is_reference ? html`<span class="chip">참고</span> ` : nothing}${label(r)}</b>${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing}`) },
+    { key: "s", label: "현재 학교", value: (r) => sch(r.school_name), cell: (r) => one(sch(r.school_name)) },
+    { key: "tg", label: "영재학교 지원학교", value: (r) => r.gifted_school || null, cell: (r) => txt(r.gifted_school) },
+    { key: "ts", label: "과학고 지원학교", value: (r) => r.target_school || null, cell: (r) => txt(r.target_school) },
+    { key: "tm", label: "수학 담당", value: (r) => r.math_teacher || null, cell: (r) => txt(r.math_teacher) },
+    { key: "tc", label: "과학 담당", value: (r) => r.science_teacher || null, cell: (r) => txt(r.science_teacher) },
+    ...contact,
+    { key: "m", label: "관리", value: () => null, cell: (r) => html`<button class="btn sm" aria-label=${`${label(r)} 입시 정보`} @click=${(e: Event) => { e.stopPropagation(); editDialog(app, r); }}>입시 정보</button>` },
+  ];
+}

@@ -20,8 +20,8 @@ async function token(rq: APIRequestContext, email: string, name = email): Promis
   const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(name)}`)).text();
   return (await (await rq.post(API, { headers: { origin: WEB }, data: { action: "login", credential: cred } })).json()).token;
 }
-async function call(rq: APIRequestContext, action: string, body: J = {}, tk = String(S.owner)): Promise<J> {
-  const j = await (await rq.post(API, { headers: { origin: WEB }, data: { action, token: tk, ws: "weiz", ...body } })).json();
+async function call(rq: APIRequestContext, action: string, body: J = {}, tk = String(S.owner), ws = "weiz"): Promise<J> {
+  const j = await (await rq.post(API, { headers: { origin: WEB }, data: { action, token: tk, ws, ...body } })).json();
   if (j.ok === false) throw new Error(`${action}: ${j.error}`);
   return j;
 }
@@ -87,4 +87,58 @@ test("71·25·92 생기부 목록에서만 숨기기: 숨긴 학생은 생기부
   await page.goto("/#/weiz/record");
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
   await expect(row(page, "가상남갑"), "생기부 목록에 돌아옴").toHaveCount(1);
+});
+
+test("167 지원·합격 [연락처·담당] 표: 지원학교 둘·수학/과학 담당·학부모/학생 연락처 한 표(입력 이상) · 열람에게는 표 고르기 없음", async ({ page, request }) => {
+  const s = (await call(request, "studentGet", { id: S.A })).student as J;
+  await call(request, "studentSave", { id: S.A, ver: s.ver, name: s.name, center_id: s.center_id, school_name: s.school_name, student_phone: "010-0000-1111", parent_phone: "010-0000-2222" });
+  const rows = (await call(request, "admList")).rows as { track_id: number; ver: number }[];
+  await call(request, "admProfileSave", { track_id: S.tA, ver: rows.find((r) => r.track_id === S.tA)!.ver, target_school: SCH, gifted_school: "가상영재학교", math_teacher: "가상수학쌤", science_teacher: "가상과학쌤" });
+  await open(page, "owner@test.kr", "/#/weiz/apply");
+  const seg = page.getByRole("tablist", { name: "지원·합격 표" });
+  await seg.getByRole("tab", { name: "연락처·담당" }).click();
+  await expect(page.locator(".content table.t thead th")).toHaveText(["센터", "학생", "영재학교 지원학교", "과학고 지원학교", "수학 담당", "과학 담당", "학부모 연락처", "학생 연락처", "관리"]);
+  const a = row(page, "가상남갑").locator("td");
+  // 현재 학교는 학생 칸 아래(두 작업공간 같은 lean)
+  await expect(a.nth(1)).toContainText("가상중");
+  await expect(a.nth(2)).toHaveText("가상영재학교");
+  await expect(a.nth(3)).toHaveText(SCH);
+  await expect(a.nth(4)).toHaveText("가상수학쌤");
+  await expect(a.nth(5)).toHaveText("가상과학쌤");
+  await expect(a.nth(6)).toHaveText("010-0000-2222");
+  await expect(a.nth(7)).toHaveText("010-0000-1111");
+  await expect(row(page, "가상남참고").locator("td").nth(6)).toHaveText("-");
+  await shot(page, "167_학생정보_표");
+  await seg.getByRole("tab", { name: "합불·링크" }).click();
+  await expect(page.getByRole("tablist", { name: "학교 구분" })).toBeVisible();
+});
+
+test("167 열람 계정: 지원·합격에 표 고르기 없음 · 연락처가 화면에 없음(서버도 보내지 않음 — 서버 시험 admission_left_test ⑤)", async ({ page, request }) => {
+  await token(request, "al-vw@test.kr", "남은열람");
+  await call(request, "userSave", { email: "al-vw@test.kr", status: "approved", memberships: [{ workspace_id: "weiz", area: "admission", role: "viewer", center_ids: null }] });
+  await open(page, "al-vw@test.kr", "/#/weiz/apply");
+  await expect(row(page, "가상남갑")).toHaveCount(1);
+  await expect(page.getByRole("tablist", { name: "지원·합격 표" })).toHaveCount(0);
+  await expect(page.locator(".content")).not.toContainText("010-0000");
+});
+
+test("167 작업공간 B 지원·합격 [연락처·담당] 표: 학급·학생·지원학교·담당 강사·학부모/학생 연락처 한 표(옛 외고 학생정보 탭, 문서 54 92줄)", async ({ page, request }) => {
+  sql(`update core.workspace_areas set ready = true where area = 'admission' and workspace_id = 'yonsei'`);
+  const cid = ((await call(request, "me")).centers as { workspace_id: string; id: number }[]).find((c) => c.workspace_id === "yonsei")!.id;
+  const tk = String(S.owner), yo = (a: string, b: J = {}) => call(request, a, b, tk, "yonsei");
+  const sid = (await yo("studentSave", { name: "가상남외", center_id: cid, school_name: "가상중학교", student_phone: "010-0000-7777", parent_phone: "010-0000-8888" })).id;
+  await yo("studentTrackSave", { student_id: sid, school_year: 2028 });
+  const t = ((await yo("admList")).rows as { student_id: string; track_id: number }[]).find((r) => r.student_id === sid)!.track_id;
+  await yo("admEssaySchoolSave", { school_name: "가상남외고", school_year: "", include_spaces: true, questions: [{ label: "가상 동기", content: "가상", limit_chars: 500, details: [] }] });
+  await yo("admProfileSave", { track_id: t, target_school: "가상남외고", teacher_name: "가상담당", class_group: "가상반", ver: 0 });
+  await open(page, "owner@test.kr", "/#/yonsei/apply");
+  await page.getByRole("tablist", { name: "지원·합격 표" }).getByRole("tab", { name: "연락처·담당" }).click();
+  await expect(page.locator(".content table.t thead th")).toHaveText(["학급", "학생", "지원학교", "담당 강사", "학부모 연락처", "학생 연락처", "관리"]);
+  const c = row(page, "가상남외").locator("td");
+  await expect(c.nth(0)).toHaveText("가상반");
+  await expect(c.nth(2)).toHaveText("가상남외고");
+  await expect(c.nth(3)).toHaveText("가상담당");
+  await expect(c.nth(4)).toHaveText("010-0000-8888");
+  await expect(c.nth(5)).toHaveText("010-0000-7777");
+  await shot(page, "167_B_연락처담당_표");
 });

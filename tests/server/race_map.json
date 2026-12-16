@@ -17,6 +17,7 @@
     "admAsgList",
     "admAsgSettings",
     "admCiqGet",
+    "admContacts",
     "admEssayGet",
     "admEssayList",
     "admExFiles",
