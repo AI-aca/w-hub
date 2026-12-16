@@ -142,7 +142,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
   const head = html`<tr><th>번호</th><th>학교</th><th>학년</th><th>이름</th><th>점수</th><th>점수 범위</th>${hi ? html`<th>상세 과목</th><th>성취도</th><th>등급</th>` : nothing}<th>상태</th><th>담당자</th><th>비고</th><th>입력자</th><th></th></tr>`;
   const note = ed
     ? html`<span data-testid="naesin-fresh">칸을 벗어나면 바로 저장됩니다 · Enter·화살표로 이동 · 엑셀 붙여넣기 지원 · 이름은 명부에서 고릅니다${N.fresh ? ` · ${N.fresh}` : ""}</span>`
-    : "보기 전용 — 입력 권한이 없습니다.";
+    : "";
   return html`<div class="content">
     ${rowsAll.length || examId() ? kpiGrid([
       { k: "응시", v: html`${st.n}<small>명</small>`, s: `입력 ${st.all}명` },
@@ -154,7 +154,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
       label: "내신 성적", cls: "mk full", style: `min-width:${hi ? 1120 : 920}px`,
       cols, head, body: html`${body}`,
       add: ed ? { on1: () => { addRows(1, lastOf()); app.redraw(); }, on5: () => { addRows(5, lastOf()); app.redraw(); }, on10: () => { addRows(10, lastOf()); app.redraw(); } } : null,
-      note,
+      note, viewOnly: ed ? undefined : "점수는",
     })}
   </div>`;
 }

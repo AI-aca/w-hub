@@ -60,7 +60,7 @@ export function mockView(app: App): View {
   const list = M.list ?? [];
   const [idPart, want0] = app.route.parts;
   const id = Number(idPart) || 0;
-  const back = { href: href(app.ws, "mock"), label: "‘성적 입력’ 화면으로 가기" };
+  const back = { href: href(app.ws, "mock"), label: `‘${can(app, AREA, "editor") ? "성적 입력" : "종합성적"}’ 화면으로 가기` }; // 메뉴 첫 화면(열람은 종합성적)
   const missing = unknownScreen("모의고사", want0, [...TABS.map((t) => t.key), ...OLD_KEYS], back)
     ?? (idPart && !/^\d+$/.test(idPart) ? unknownScreen("모의고사", idPart, [], back) : null);
   if (missing) return { side: nav(app, "", id), main: missing };
@@ -71,14 +71,16 @@ export function mockView(app: App): View {
     return { side: nav(app, "", id), main: deniedMain({ kind: "perm", msg: `‘${def.label}’은(는) ${who} 권한이 있어야 열 수 있습니다. 필요하면 원장님께 권한을 요청해 주세요.`,
       go: { href: mockHref(app, id, "input"), label: "‘성적 입력’ 화면으로 가기" } }) };
   }
-  const tab = want0 === "log" || !want0 ? "input" : want0;
+  // 메뉴 첫 화면: 입력 권한이면 성적 입력, 아니면(열람) 보는 화면 종합성적 — 주소에 화면이 있으면 그대로
+  const home = can(app, AREA, "editor") ? "input" : "total";
+  const tab = want0 === "log" ? "input" : want0 || home;
   const ex = list.find((e) => e.id === id);
   if (!M.year) M.year = ex?.school_year ?? Math.max(thisYear(), ...list.map((e) => e.school_year));
   if (!ex && id && relisted !== id) { relisted = id; void loadList(app); return { side: nav(app, tab, id), main: html`<div class="loading">불러오는 중…</div>` }; } // 다른 분이 방금 만든 시험이면 목록을 한 번 새로 받음
   if (!ex) {
     const first = list.filter((e) => e.school_year === M.year).sort((a, b) => b.round - a.round)[0];
     // 메뉴 주소만(#/<ws>/mock)이면 첫 시험으로 바꿔 넣는다 — 방문 기록을 쌓으면 [뒤로]가 다시 여기로 와 갇힌다(미리 훑기 ①)
-    if (first) { replaceHash(mockHref(app, first.id, want0 || "input")); return { side: nav(app, tab, id), main: html`<div class="loading">불러오는 중…</div>` }; }
+    if (first) { replaceHash(mockHref(app, first.id, want0 || home)); return { side: nav(app, tab, id), main: html`<div class="loading">불러오는 중…</div>` }; }
     return noExam(app, tab);
   }
   if (M.year !== ex.school_year) M.year = ex.school_year;
