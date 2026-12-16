@@ -20,6 +20,7 @@ import { mockTab, naesinTab } from "./tab_scores";
 import { admissionTab, type AdmPart } from "./tab_admission";
 import { ADM, tabLine, type TabKey } from "./tabline";
 import { thisYear, trackCard, yearsCard } from "./tracks";
+import { gradeOf } from "../../shared/core/grade";
 
 /** 탭 = 위 띠와 같은 이름·같은 차례(뼈대 확정 3절): 학생 정보 · 모의고사 · 내신 · 실전특강 · 〔입시: 생기부 · 자소서 · 면접 · 지원·합격〕.
  *  위 띠에 없는 메뉴(권한이 없거나 그 작업공간에 없는 영역 — 작업공간 B 는 모의고사·실전특강 없음)의 탭은 숨긴다. 차례는 학생마다 바꾸지 않는다. */
@@ -29,14 +30,6 @@ const BUNDLE: Partial<Record<TabKey, TabBundle>> = { mock: "scores", naesin: "sc
 /** 옛 탭 주소 → 새 탭(즐겨찾기·옛 링크). 바뀐 내역은 학생 정보 안 펼침으로 */
 const OLD: Record<string, TabKey> = { scores: "mock", admission: "record", history: "info" };
 
-/** 학년(중1 입학 연도로 올해 기준). 모르면 "" */
-function gradeOf(entry: number | null): string {
-  if (entry == null) return "";
-  const n = Number(thisYear()) - entry + 1; // 중1 = 1
-  if (n <= 0) return n > -6 ? `초${n + 6}` : "";
-  if (n <= 3) return `중${n}`;
-  return n <= 6 ? `고${n - 3}` : "졸업";
-}
 
 export function detailMain(app: App, cn: (id: number | null) => string): TemplateResult {
   const d = S.detail!;

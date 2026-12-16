@@ -4,7 +4,7 @@
 //   모르는 탭 주소 안내 · 학생 정보 자동 저장 · 동시 수정(409) 고르기 · 보관 때 실전특강 반에서 함께 빼기.
 //   자료는 모두 가상(이름·학교·반). 센터는 이름 대신 작업공간 A 의 첫 운영 센터 번호를 쓴다(공개 저장소).
 import { execFileSync } from "node:child_process";
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page, type Locator } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 
@@ -36,8 +36,8 @@ const ACCTS: [string, string, J[]][] = [
   ["tab-c@test.kr", "수업만", [m("students", "viewer"), m("class", "viewer")]],
 ];
 const tabs = (page: Page) => page.locator(".head .tabs a");
-/** 탭 이름(아래 작은 한 줄 — 지금 상태·'기록 없음'·'대상 아님' — 은 붙어도 됨) */
-const names = (xs: string[]) => xs.map((x) => new RegExp(`^${x}`));
+/** 탭 이름만(아래 작은 한 줄 — 지금 상태·'기록 없음'·'대상 아님' — 을 뺀 글자). 작은 한 줄은 탭마다 small 로 따로 단언한다(#185·#186 검수 L5) */
+const labels = (l: Locator) => l.evaluateAll((as) => as.map((a) => { const t = a.textContent ?? "", s = a.querySelector("small")?.textContent ?? ""; return (s && t.endsWith(s) ? t.slice(0, -s.length) : t).trim(); }));
 /** 학생 화면이 부른 서버 동작 이름(탭 묶음을 그 탭을 열 때만 부르는지 보기) */
 function calls(page: Page): string[] {
   const out: string[] = [];
@@ -91,7 +91,7 @@ test("원장: 탭 여덟(위 띠 이름·차례, 입시 넷은 상자) · 모의
   const sent = calls(page);
   await open(page, "owner@test.kr", one(I.탭가));
   await expect(page.getByRole("heading", { name: "탭가" })).toBeVisible();
-  await expect(tabs(page)).toHaveText(names(ALL));
+  await expect.poll(() => labels(tabs(page))).toEqual(ALL);
   // 머리: 이름 + 사실 한 줄(학년 | 학교 | 센터)을 글자로 — 학년을 모르면 뺌. 구분 칩 없음(칩은 상태에만)
   await expect(page.getByTestId("stu-facts")).toHaveText(/^가상중 \| \S+$/);
   await expect(page.locator(".head .hrow .chip")).toHaveCount(0);
@@ -101,10 +101,10 @@ test("원장: 탭 여덟(위 띠 이름·차례, 입시 넷은 상자) · 모의
   await expect(tabOf(page, "class").locator("small")).toHaveText("가상 실전특강반 · A2반");
   // 학생 정보 탭으로 열면 탭 묶음 셋을 부르지 않는다(원장님 결정 — 요약은 studentGet 에)
   expect(sent.filter((a) => BUNDLES.includes(a)), "학생 정보만 열었을 때 탭 묶음 조회 없음").toEqual([]);
-  await expect(page.locator(".head .tabs .tgrp a")).toHaveText(names(["생기부", "자소서", "면접", "지원·합격"])); // 입시 넷은 한 상자
+  await expect.poll(() => labels(page.locator(".head .tabs .tgrp a"))).toEqual(["생기부", "자소서", "면접", "지원·합격"]); // 입시 넷은 한 상자
   await expect(page.locator(".head .tabs .tgrp .tgl")).toHaveText("입시");
   // 탭가: 입시 등록만(생기부 파일·자소서·면접·결과 없음) → 입시 넷은 자리를 지키고 흐리게 '기록 없음', 기록 있는 탭은 흐리지 않음
-  for (const k of ["record", "essay", "interview", "apply"]) { await expect(tabOf(page, k)).toHaveClass(/\bdim\b/); await expect(tabOf(page, k)).toContainText("기록 없음"); }
+  for (const k of ["record", "essay", "interview", "apply"]) { await expect(tabOf(page, k)).toHaveClass(/\bdim\b/); await expect(tabOf(page, k).locator("small")).toHaveText("기록 없음"); }
   for (const k of ["info", "mock", "naesin", "class"]) await expect(tabOf(page, k)).not.toHaveClass(/\bdim\b/);
   // 학생 정보: 읽는 모양(칸 없음) + [정보 고치기](뼈대 확정 3절)
   await expect(page.getByRole("button", { name: "저장", exact: true })).toHaveCount(0);
@@ -168,9 +168,9 @@ test("원장: 탭 여덟(위 띠 이름·차례, 입시 넷은 상자) · 모의
   // 기록이 없는 학생: 탭은 자리를 지키고 흐리게(모의고사·내신·실전특강 '기록 없음', 입시 넷 '대상 아님') · 본문은 빈 안내, 입시는 미등록 안내
   await page.goto(one(I.탭나, "mock"));
   await expect(page.getByTestId("stu-mock")).toContainText("아직 모의고사 기록이 없습니다.");
-  await expect(tabs(page)).toHaveText(names(ALL));
-  for (const k of ["mock", "naesin", "class"]) await expect(tabOf(page, k)).toContainText("기록 없음");
-  for (const k of ["record", "essay", "interview", "apply"]) await expect(tabOf(page, k)).toContainText("대상 아님");
+  await expect.poll(() => labels(tabs(page))).toEqual(ALL);
+  for (const k of ["mock", "naesin", "class"]) await expect(tabOf(page, k).locator("small")).toHaveText("기록 없음");
+  for (const k of ["record", "essay", "interview", "apply"]) await expect(tabOf(page, k).locator("small")).toHaveText("대상 아님");
   await expect(tabOf(page, "mock")).toHaveClass(/\bon\b/); // 흐린 탭도 열 수 있음
   await shot(page, "5a_05b_기록없음_흐린탭_1440");
   await page.goto(one(I.탭나, "naesin"));
@@ -185,7 +185,7 @@ test("원장: 탭 여덟(위 띠 이름·차례, 입시 넷은 상자) · 모의
 test("권한 조합(학생만): 볼 수 없는 영역의 탭은 숨김(흐리게 두지 않음), 주소로 들어오면 안내", async ({ page }) => {
   await open(page, "tab-v@test.kr", one(I.탭가));
   await expect(page.getByRole("heading", { name: "탭가" })).toBeVisible();
-  await expect(tabs(page)).toHaveText(names(["학생 정보"]));
+  await expect.poll(() => labels(tabs(page))).toEqual(["학생 정보"]);
   await expect(page.locator(".main")).not.toContainText("준비 중");
   await page.goto(one(I.탭가, "mock"));
   await expect(page.getByTestId("stu-tab-hidden")).toContainText("모의고사 기록을 볼 수 없습니다");
@@ -198,7 +198,7 @@ test("권한 조합(학생만): 볼 수 없는 영역의 탭은 숨김(흐리게
 
 test("권한 조합(학생 + 내신): [내신] 탭만 · 옛 [성적] 주소는 모의고사가 없으니 내신으로", async ({ page }) => {
   await open(page, "tab-n@test.kr", one(I.탭가));
-  await expect(tabs(page)).toHaveText(names(["학생 정보", "내신"]));
+  await expect.poll(() => labels(tabs(page))).toEqual(["학생 정보", "내신"]);
   await tabOf(page, "naesin").click();
   await expect(page.getByTestId("stu-naesin")).toBeVisible();
   await expect(page.getByTestId("stu-mock")).toHaveCount(0);
@@ -209,7 +209,7 @@ test("권한 조합(학생 + 내신): [내신] 탭만 · 옛 [성적] 주소는 
 
 test("권한 조합(학생 + 수업): [실전특강] 탭과 학생 정보 안 바뀐 내역의 반 이동", async ({ page }) => {
   await open(page, "tab-c@test.kr", one(I.탭가));
-  await expect(tabs(page)).toHaveText(names(["학생 정보", "실전특강"]));
+  await expect.poll(() => labels(tabs(page))).toEqual(["학생 정보", "실전특강"]);
   // 옛 [바뀐 내역] 주소 → 학생 정보 탭, 바뀐 내역을 펼친 채
   await page.goto(one(I.탭가, "history"));
   await expect(page).toHaveURL(new RegExp(`/students/${I.탭가}/info(\\?[^?]*)?$`));

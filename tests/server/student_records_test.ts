@@ -346,7 +346,7 @@ Deno.test({ name: "탭 상태 요약: 계정·학생·입시 영역 열림마다
         (sum.admission.tracks as J[]).forEach((t, i) => {
           const a = ad.admission.tracks[i];
           eq([t.school_year, t.files, t.diag_at ? new Date(t.diag_at).getTime() : null, t.iq_sets > 0, t.essay_at ? new Date(t.essay_at).getTime() : null, t.result_final, t.target],
-            [a.school_year, a.files, a.last_diag ? new Date(a.last_diag.created_at).getTime() : null, a.interview?.sets != null, a.essay?.last_at ? new Date(a.essay.last_at).getTime() : null, a.results.result_final ?? "", a.target_school ?? ""], `${tag}: 입시 줄 ${i}`);
+            [a.school_year, a.files, a.last_diag ? new Date(a.last_diag.created_at).getTime() : null, (Number(a.interview?.sets) || 0) > 0, a.essay?.last_at ? new Date(a.essay.last_at).getTime() : null, a.results.result_final ?? "", a.target_school ?? ""], `${tag}: 입시 줄 ${i}`);
         });
       }
       rows.push(`${tag}: 모의 ${sum.mock?.n ?? "-"} 내신 ${sum.naesin?.n ?? "-"} 실전 ${sum.class?.n ?? "-"} 입시 ${sum.admission ? sum.admission.tracks.length : "-"}`);

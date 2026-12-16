@@ -247,8 +247,10 @@ export default [
         if (!Object.keys(changes).length) return { ok: true, id: before.id, ver: before.ver };
         if (before.status === "active" && (changes[KO.name] || changes[KO.name_no] || changes[KO.center_id] || changes[KO.school_name])
             && await sameStudent(tx, ws, v, String(before.id))) fail(DUP);
+        // 번호 비교와 고치기를 한 문장으로(읽은 뒤 고치기 전에 다른 저장이 끼어들면 여기서 0줄 → 409). 따로 하면 동시 저장 둘이 모두 통과해 앞 저장이 말없이 덮였다(#185·#186 검수 확인 6-①)
         const [r] = await tx`update people.students set ${tx(v)}, ver = ver + 1, updated_at = now(), updated_by = ${me.email}
-                             where id = ${before.id} returning id, ver`;
+                             where id = ${before.id} and ver = ${before.ver} returning id, ver`;
+        if (!r) fail("다른 사람이 먼저 고쳤습니다. 새로 불러온 뒤 다시 저장하세요.", 409, "conflict");
         await log(tx, me.email, "학생 변경", { id: r.id, name: v.name, changes }, ws, "students");
         return { ok: true, id: r.id, ver: r.ver };
       } catch (e) {
