@@ -1,4 +1,4 @@
-// 엑셀(.xlsx) 파일 만들기(외부 도구 없이). 시트마다 글자·숫자 칸만 쓴다. 압축하지 않는 zip(store) 이라 크기는 크지만 엑셀·구글 시트·한글이 모두 연다.
+// 엑셀(.xlsx) 파일 만들기(외부 도구 없이). 시트마다 글자·숫자 칸과 칸 너비(가장 넓은 값에 맞춤)만 쓴다. 압축하지 않는 zip(store) 이라 크기는 크지만 엑셀·구글 시트·한글이 모두 연다.
 /** 칸 하나: 글자 · 숫자 · 표시 꼴을 붙인 숫자(값은 그대로, 엑셀에서 보이는 자리만 — 예 { n: 4.5192, fmt: "0.0" } 은 4.5 로 보임) */
 export type Cell = string | number | null | undefined | { n: number; fmt: string };
 export interface Sheet { name: string; rows: Cell[][] }
@@ -29,6 +29,27 @@ function sheetNames(names: string[]): string[] {
   });
 }
 
+/** 칸에 보이는 글자 너비(엑셀 칸 너비 단위 ≈ 숫자 한 자): 한글·한자·전각은 2, 나머지 1. 여러 줄이면 첫 줄, 긴 글은 앞 60자만 본다 */
+const WIDE = /[ᄀ-ᇿ⺀-꓏가-힣豈-﫿︰-﹏＀-｠￠-￦]/;
+function shownWidth(v: Cell): number {
+  if (v == null || v === "") return 0;
+  if (typeof v === "number") return Math.min(11, String(v).length); // 엑셀 '일반' 꼴은 11자까지
+  if (typeof v === "object") { const pct = v.fmt.endsWith("%"), dec = /\.(0+)/.exec(v.fmt)?.[1].length ?? 0; return (v.n * (pct ? 100 : 1)).toFixed(dec).length + (pct ? 1 : 0); }
+  let w = 0;
+  for (const ch of String(v).split("\n")[0].slice(0, 60)) w += WIDE.test(ch) ? 2 : 1;
+  return w;
+}
+/** 칸 너비: 칸마다 가장 넓은 값에 맞춘다(8 ~ 50). 값이 한 칸뿐인 줄(시트 제목 줄)은 옆 칸으로 넘쳐 보이므로 너비 계산에서 뺀다 */
+function colsXml(rows: Sheet["rows"]): string {
+  const w: number[] = [];
+  for (const r of rows) {
+    if (r.filter((v) => v != null && v !== "").length < 2) continue;
+    r.forEach((v, i) => { w[i] = Math.max(w[i] ?? 0, shownWidth(v)); });
+  }
+  const cols = [...w].map((x, i) => `<col min="${i + 1}" max="${i + 1}" width="${Math.min(50, Math.max(8, (x ?? 0) + 2))}" customWidth="1"/>`).join("");
+  return cols ? `<cols>${cols}</cols>` : "";
+}
+
 function sheetXml(rows: Sheet["rows"], styleOf: (fmt: string) => number): string {
   const out: string[] = [];
   rows.forEach((r, ri) => {
@@ -41,7 +62,7 @@ function sheetXml(rows: Sheet["rows"], styleOf: (fmt: string) => number): string
     }).join("");
     out.push(`<row r="${ri + 1}">${cells}</row>`);
   });
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${out.join("")}</sheetData></worksheet>`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${colsXml(rows)}<sheetData>${out.join("")}</sheetData></worksheet>`;
 }
 
 /** 압축하지 않는 zip(store) 파일 내용(성적표 일괄 PDF 묶음도 이것을 쓴다) */

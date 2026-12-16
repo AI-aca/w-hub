@@ -310,6 +310,13 @@ test("엑셀 백업(관리, 품질 1차): 설정 탭 단추 → 확인 창(연�
   expect(sheets.map((s) => s.name)).toEqual(["학생", "자소서", "피드백", "AI 결과", "첨삭", "예상질문", "예상질문 답", "예상질문 첨삭", "생기부 파일", "진단", "자소서 문항 설정"]);
   expect(sheets[0].rows[0]).not.toContain("연락처");
   expect(sheets[0].rows.length, "학생 줄").toBeGreaterThan(1);
+  // 칸 너비(공용 xlsx.ts): 가장 넓은 값에 맞춰 8 ~ 50. 압축하지 않는 zip 이라 첫 <cols> 가 첫 시트(학생) 것
+  const cols = /<cols>(.*?)<\/cols>/.exec(readFileSync(await dl.path()).toString("utf8"))?.[1] ?? "";
+  const w = new Map([...cols.matchAll(/<col min="(\d+)"[^>]*width="(\d+)"/g)].map((m) => [Number(m[1]), Number(m[2])]));
+  expect(w.size, "학생 시트 칸마다 너비").toBe((sheets[0].rows[0] as unknown[]).length);
+  expect(w.get(8), "'영재학교 지원학교' 머리 글자가 잘리지 않음(한글 2 · 빈칸 1 + 여유 2)").toBeGreaterThanOrEqual(19);
+  expect(Math.min(...w.values())).toBeGreaterThanOrEqual(8);
+  expect(Math.max(...w.values())).toBeLessThanOrEqual(50);
 });
 
 test("엑셀 백업 크기 한도(품질 2차): 크면 '학년도를 골라 나눠 내려받으세요' 카드 → 학년도·갈래 단추로 나눠 받음(넓은·390px 화면)", async ({ page }) => {
