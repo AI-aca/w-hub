@@ -20,6 +20,7 @@ const CLIPS = `${import.meta.dirname}/../../web/src/shell/guide/clips`;
 const PRINTS = `${CLIPS}/prints.json`;
 const REC = process.env.GUIDE_CLIPS === "1";
 const MAX = 300 * 1024;
+const CLIP_SIZE = { width: 720, height: 450 };
 const OUT = process.env.SHOTS_DIR;
 if (OUT) mkdirSync(OUT, { recursive: true });
 const snap = async (page: Page, name: string) => { if (OUT) await page.screenshot({ path: `${OUT}/${name}.png` }); };
@@ -57,6 +58,9 @@ test.describe(() => {
     test.setTimeout(REC ? 1_800_000 : 300_000);
     await prepare(page);
     if (REC) await page.addInitScript(CURSOR);
+    // 찍을 때는 움직임 줄이기(app.css 한곳에서 시간으로 도는 움직임을 끔): 서버를 기다리는 동안 도는 저장 막대·창 열림 움직임이 그림 크기를 키워
+    //   서버가 늦은 날 같은 단계가 250KB → 480KB 로 뛰었다(멈춘 화면은 1초에 약 15KB). 단계 글이 가르치는 것은 누르는 차례라 움직임이 없어도 같다
+    if (REC) await page.emulateMedia({ reducedMotion: "reduce" });
     setPace(REC ? 1 : 0);
     // 찍는 동안은 임시 폴더에 쓰고 다 찍은 뒤 한꺼번에 옮긴다 — clips 폴더(web/src)에 쓰면 개발 서버가 바뀐 파일로 보고 화면을 새로 불러 단계가 끊긴다
     const tmp = REC ? whubTmp("guide-clips") : ""; // 임시 자리 공용 규칙(tools/tmp.mjs)
@@ -67,7 +71,8 @@ test.describe(() => {
     for (const t of TASKS) {
       await t.prep(page);
       for (const [clip, act] of Object.entries(t.steps)) {
-        if (REC) { await page.screencast.start({ path: `${tmp}/${clip}.webm`, size: { width: 800, height: 500 } }); await page.waitForTimeout(500); }
+        // 찍는 크기 = 사용 안내 창에 보이는 크기(가로 720 · 8:5 — guide.css .gd-clip). 더 크게 찍으면 보이는 그림은 같고 파일만 커져 찍을 때마다 300KB 한도를 넘나들었다
+        if (REC) { await page.screencast.start({ path: `${tmp}/${clip}.webm`, size: CLIP_SIZE }); await page.waitForTimeout(500); }
         // 실패하면 그때 화면을 붙인다(어느 단계의 무엇이 없어졌는지 보이게)
         try { await act(page); } catch (e) { const shot = info.outputPath(`실패_${clip}.png`); await page.screenshot({ path: shot }); await info.attach(`실패_${clip}`, { path: shot, contentType: "image/png" }); throw e; }
         if (REC) { await page.waitForTimeout(500); await page.screencast.stop(); }
@@ -186,9 +191,11 @@ test("모의고사 옛 사용법 글 아홉 절이 '이 메뉴 사용법' 하려
   await expect(old).toBeVisible();
 });
 
-test("창: 사용법이 없는 메뉴(홈)는 전체 사용법이 먼저 · [그 화면으로 가기]는 창을 닫고 그 화면으로", async ({ page }) => {
+// 메뉴마다 사용법이 다 생겨(홈·관리까지) 사용법 없는 자리 = 없는 주소(위 띠는 그대로 보임)
+test("창: 사용법이 없는 화면(없는 주소)은 전체 사용법이 먼저 · [그 화면으로 가기]는 창을 닫고 그 화면으로", async ({ page }) => {
   test.skip(REC, "그림을 찍을 때는 창 시험을 건너뜀");
-  await open(page, `/#/${WS}/home`);
+  await open(page, `/#/${WS}/no-such-menu`);
+  await expect(page.getByText("주소가 잘못되었거나 없어진 화면입니다")).toBeVisible();
   await topBtn(page).click();
   const d = guide(page);
   await expect(d.getByRole("tab", { name: "전체 사용법" })).toHaveAttribute("aria-selected", "true");
@@ -200,6 +207,47 @@ test("창: 사용법이 없는 메뉴(홈)는 전체 사용법이 먼저 · [그
   await expect(guide(page)).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`#/${WS}/mock/\\d+/input`));
   await expect(page.getByRole("heading", { level: 1, name: "성적 입력" })).toBeVisible();
+});
+
+test("홈·관리 '이 메뉴 사용법': 하려는 일·단계·그림 · 관리 일은 원장 계정만(열람 계정은 관리 주소에서도 관리 일이 없음) · [그 화면으로 가기]", async ({ browser, page }) => {
+  test.skip(REC, "그림을 찍을 때는 창 시험을 건너뜀");
+  const home = BY_MENU.home.tasks, adm = BY_MENU.admin.tasks;
+  expect(home.map((t) => t.id)).toEqual(["h-todo", "h-view"]);
+  expect(adm.map((t) => t.id)).toEqual(["a-users", "a-org", "a-logs", "a-settings"]);
+  expect(adm.every((t) => t.owner), "관리 일은 모두 원장 계정만").toBe(true);
+  // 원장: 홈
+  await open(page, `/#/${WS}/home`);
+  await topBtn(page).click();
+  await expect(guide(page).getByRole("tab", { name: "이 메뉴 사용법 · 홈" })).toHaveAttribute("aria-selected", "true");
+  await eachTask(page, home);
+  await titles(page).first().click();
+  await snap(page, "g15_사용안내_홈_1440");
+  await page.keyboard.press("Escape");
+  // 원장: 관리 — 센터·학교·강사 일의 첫 단계에서 그 화면으로
+  await goTo(page, `/#/${WS}/admin/users`);
+  await topBtn(page).click();
+  await expect(guide(page).getByRole("tab", { name: "이 메뉴 사용법 · 관리" })).toHaveAttribute("aria-selected", "true");
+  await eachTask(page, adm);
+  await titles(page).filter({ hasText: adm[1].title }).click();
+  await snap(page, "g16_사용안내_관리_1440");
+  await guide(page).locator(".gd-step").first().getByRole("link", { name: "그 화면으로 가기" }).click();
+  await expect(guide(page)).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`#/${WS}/admin/org$`));
+  await expect(page.getByRole("heading", { level: 1, name: "센터·학교·강사" })).toBeVisible();
+  // 열람 계정: 홈 일은 둘 다(권한 없이 누구나), 관리 주소에서는 관리 일이 하나도 없음 → 전체 사용법이 먼저, '이 메뉴 사용법'은 아직 없다는 글
+  const p = await (await browser.newContext({ baseURL: test.info().project.use.baseURL })).newPage();
+  await open(p, `/#/${WS}/home`, 1440, 900, { email: USERS.viewer, name: USERS.viewer });
+  await topBtn(p).click();
+  await expect(titles(p)).toHaveText(home.map((t) => t.title));
+  await p.keyboard.press("Escape");
+  await goTo(p, `/#/${WS}/admin/users`);
+  await expect(p.getByText("이 화면은 원장님 계정만 씁니다")).toBeVisible();
+  await topBtn(p).click();
+  await expect(guide(p).getByRole("tab", { name: "전체 사용법" })).toHaveAttribute("aria-selected", "true");
+  await guide(p).getByRole("tab", { name: "이 메뉴 사용법 · 관리" }).click();
+  await expect(guide(p).locator(".gd-none")).toContainText("이 메뉴의 사용법은 아직 없습니다");
+  await expect(guide(p).getByRole("navigation", { name: "하려는 일" })).toHaveCount(0);
+  await p.context().close();
 });
 
 test("권한으로 거름: 열람은 '시험 열기'와 보기 일(종합성적·성적표·추이)만 · 입력은 '되돌리기'·'시험 설정'(관리)이 없음 · 전체 사용법의 창 예시(학생 넣기)는 입력부터", async ({ browser }) => {
@@ -225,6 +273,9 @@ test("전체 사용법 예시는 켜진 메뉴에 맞춤: 모의고사가 없는
   await open(page, `/#/yonsei/home`);
   await expect(page.locator("header.top nav.menu").getByRole("link", { name: "모의고사", exact: true })).toHaveCount(0);
   await topBtn(page).click();
+  // 홈에도 사용법이 생겨 '이 메뉴 사용법 · 홈'이 먼저 열린다 — 전체 사용법 갈래로 옮겨 본다
+  await expect(guide(page).getByRole("tab", { name: "이 메뉴 사용법 · 홈" })).toHaveAttribute("aria-selected", "true");
+  await guide(page).getByRole("tab", { name: "전체 사용법" }).click();
   await expect(titles(page)).toHaveText(GENERAL_BASE.map((t) => t.title));
   await expect(guide(page).locator(".gd-step video")).toHaveCount(0);
   await expect(guide(page).locator(".gd-note")).toHaveText("이 일은 그림 없이 글로만 안내합니다.");
@@ -332,7 +383,7 @@ test("내신·일일보고 '이 메뉴 사용법': 하려는 일·단계·그림
   await expect(titles(page)).toHaveText(ns.map((t) => t.title));
   expect(ns.flatMap((t) => t.steps.flatMap((s) => uiNames(s.text))), "내신 글에 [센터] 없음").not.toContain("센터");
   await page.keyboard.press("Escape");
-  // 권한: 열람 = 우수자 명단·추이 / 주별·월별 보기, 입력 = 성적·문항 입력까지 / 오늘 보고 적기까지(달 마감은 관리만)
+  // 권한: 열람 = 우수자 명단·추이 / 주별·월별 보기, 입력 = 성적·문항 입력까지 / 오늘 보고 적기까지(달 마감·일일보고 설정은 관리만)
   for (const [email, nIds, dIds] of [
     [USERS.viewer, ["n-honor", "n-trend", "n-stats", "n-qstats"], ["d-view"]],
     [USERS.editor, ["n-input", "n-paper", "n-honor", "n-trend", "n-stats", "n-qstats"], ["d-day", "d-view"]],
