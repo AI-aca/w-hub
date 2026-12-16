@@ -297,7 +297,7 @@ test("5. 실전특강 집중관리: 조건 줄 리포트 단추를 빠르게 두
   const sat = (n: number) => { const t = new Date(); t.setHours(0, 0, 0, 0); t.setDate(t.getDate() - ((t.getDay() + 1) % 7) + n * 7); return t; };
   for (let w = 2; w <= 7; w++) await c("sessionSave", { term_id: term.id, on_date: ymd(sat(w)), start_t: "18:30", end_t: "21:30", week_label: `가상${w + 4}주`, mock: true, cells });
   await classOpen(page, "focus");
-  const tabs = page.getByRole("tablist", { name: "리포트" }).getByRole("tab");
+  const tabs = page.getByRole("tablist", { name: "리포트 차수" }).getByRole("tab");
   await expect(tabs).toHaveCount(3);
   const on = await tabs.evaluateAll((els) => els.findIndex((e) => e.getAttribute("aria-selected") === "true"));
   const [i1, i2] = [0, 1, 2].filter((i) => i !== on);

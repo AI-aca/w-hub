@@ -280,7 +280,7 @@ test("학생 리포트: 반·차수는 조건 줄 · 학생은 목록 → 보기
   await owner(page, `report/${S.A}/1`);
   await expect(page.getByRole("heading", { name: "학생 리포트" })).toBeVisible();
   const cond = page.locator(".cond");
-  await expect(cond.getByRole("tab", { name: /^1차/ })).toHaveAttribute("aria-selected", "true");
+  await expect(cond.getByRole("tab", { name: /^리포트 1차/ })).toHaveAttribute("aria-selected", "true");
   await expect(cond.getByLabel("학생")).toHaveCount(0); // 학생은 목록에서 고른다
   await expect(page.locator(".head .btn.pri")).toHaveText("고른 학생 인쇄");
   await expect(page.locator(".head .btn.pri")).toBeDisabled();
@@ -369,7 +369,7 @@ test("학생 리포트 출력물 머리: 출력물 로고가 있으면 그림, �
 test("집중관리·과목 경보·실전특강 성적표: 고르기는 조건 줄 · 요약 복사는 머리 · 학생 이름 링크 · 그림 문자 없음", async ({ page }) => {
   await owner(page, "focus/class");
   await expect(page.getByRole("heading", { name: "집중관리" })).toBeVisible();
-  await expect(page.locator(".cond").getByRole("tab", { name: /1차 리포트 후/ })).toBeVisible();
+  await expect(page.locator(".cond").getByRole("tab", { name: /리포트 1차 후/ })).toBeVisible();
   await expect(page.locator(".content .pickbar")).toHaveCount(0);
   await expect(page.locator("table.fu").first().getByRole("link").first()).toHaveAttribute("href", /\/class\/[0-9a-f-]{36}$/); // 학생 한 명 화면의 [실전특강] 탭(차례 4-2)
   await page.getByRole("tab", { name: "교사별" }).click();
