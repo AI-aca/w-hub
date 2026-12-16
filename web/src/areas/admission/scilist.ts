@@ -8,7 +8,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api, ApiError } from "../../shared/core/api";
 import { href } from "../../shared/core/route";
-import { ask, errMsg, leavingPage, openDialog, toast, ymd } from "../../shared/ui/ui";
+import { ask, errMsg, leavingPage, openDialog, savingLeave, toast, ymd } from "../../shared/ui/ui";
 import { type SaveSt, saveState } from "../../shared/ui/save_state";
 import type { Col } from "../../shared/ui/table";
 import type { App } from "../../shell/app";
@@ -231,5 +231,5 @@ export function editDialog(app: App, r: Row): void {
         science_teacher: f.sci, is_reference: f.ref, ...(admin ? { school_year: f.year === "" ? r.school_year : Number(f.year) } : {}) });
       toast(res.unchanged ? "바뀐 것이 없습니다." : "저장했습니다.", "ok"); close(); reload();
     }, redraw)}>저장</button>
-  </div>`);
+  </div>`, { leave: savingLeave(() => f.busy) });
 }

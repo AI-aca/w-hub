@@ -34,7 +34,7 @@ export function conflictAsk(what: string, theirs: string, mine: string): Promise
       <p style="margin:0 0 8px"><b>${what}</b> 칸을 고치는 사이에 다른 분이 먼저 바꿨습니다. 어느 값으로 둘지 골라 주세요.</p>
       <p style="margin:0">다른 분이 넣은 값: <b>${theirs || "빈칸"}</b><br>내가 넣은 값: <b>${mine || "빈칸"}</b></p></div>
       <div class="df"><button class="btn" @click=${() => fin(false, close)}>그대로 두기</button>
-        <button class="btn pri" @click=${() => fin(true, close)}>내 값으로 바꾸기</button></div>`);
+        <button class="btn pri" @click=${() => fin(true, close)}>내 값으로 바꾸기</button></div>`, { leave: null });
     document.querySelector("[data-testid=class-conflict]")?.closest("dialog")?.addEventListener("close", () => { if (!done) { done = true; ok(false); } });
   }));
   chain = p;

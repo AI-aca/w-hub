@@ -4,7 +4,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { go, href, parseRoute, replaceHash } from "../../shared/core/route";
-import { ask, dt, errMsg, openDialog, toast } from "../../shared/ui/ui";
+import { ask, dt, errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { head } from "../../shell/layout";
@@ -119,7 +119,7 @@ async function call(app: App, body: Record<string, unknown>, msg: string, close?
 }
 
 /** 반 삭제: 건수를 새로 세어, 수강 중 학생이 있으면 막고, 묶인 자료가 있으면 숨기기, 없으면 삭제. 건수를 못 불러왔으면 서버 판단에 맡긴다. */
-async function removeClass(app: App, cur: Record<string, unknown>, close: () => void): Promise<void> {
+async function removeClass(app: App, cur: Record<string, unknown>, close: () => void, send: (fn: () => Promise<boolean>) => Promise<boolean>): Promise<void> {
   await loadUsage(app); // 반편성에서 학생을 옮기고 돌아왔을 수 있으니 판단 직전에 다시 센다
   const u = usageOf(cur.id), name = String(cur.name);
   if (U.ok && u && u.students > 0) return void await toRoster(app, `${name} 에 수강 중인 학생 ${u.students}명이 있습니다. 학생·반편성에서 먼저 다른 반으로 옮기세요.`, close, "삭제");
@@ -127,7 +127,7 @@ async function removeClass(app: App, cur: Record<string, unknown>, close: () => 
     ? ["반 삭제", `${name} 에 묶인 자료 건수를 불러오지 못했습니다. 계속하면 서버가 다시 확인해, 학생이 있으면 막고 자료가 묶여 있으면 삭제하지 않고 숨깁니다.`, "계속"]
     : usedAny(u) ? ["반 숨기기", `${name} 에 묶인 자료가 있습니다: ${usageText(u)}. 자료를 지키기 위해 삭제하지 않고 목록에서만 숨깁니다(나중에 '목록에 보이기'로 되살릴 수 있음).`, "숨기기"]
     : ["반 삭제", `${name} 에 묶인 학생·시간표·진도·성적·조치 기록이 없습니다. 완전히 삭제할까요?`, "삭제"];
-  if (await ask(title, msg, okLabel) && await call(app, { kind: "class", id: cur.id, remove: true }, "삭제했습니다.", close)) close();
+  if (await ask(title, msg, okLabel) && await send(() => call(app, { kind: "class", id: cur.id, remove: true }, "삭제했습니다.", close))) close();
 }
 
 function edit(app: App, kind: Kind, cur: Record<string, unknown> | null): void {
@@ -153,12 +153,14 @@ function edit(app: App, kind: Kind, cur: Record<string, unknown> | null): void {
       @change=${(e: Event) => { f.active = (e.target as HTMLInputElement).checked; }}>목록에 보이기</label>` : nothing}
   </div></div><div class="df">
     ${cur && kind !== "course" ? html`<button class="btn bad" @click=${async () => {
-      if (kind === "class") return void await removeClass(app, cur, close);
+      // 지우는 동안도 바쁨(닫거나 옮기면 '저장은 끝까지 됩니다' 물음 — 확인 창(ask)에 답하는 동안은 빼고)
+      const send = (fn: () => Promise<boolean>) => { st.busy = true; redraw(); return fn().finally(() => { st.busy = false; redraw(); }); };
+      if (kind === "class") return void await removeClass(app, cur, close, send);
       if (await ask(`${KO[kind]} 삭제`, `${String(cur.name)} 을(를) 삭제할까요? 시간표·진도·조치 기록에 쓰인 적이 있으면 삭제하지 않고 목록에서만 숨깁니다.`, "삭제")
-        && await call(app, { kind, id: cur.id, remove: true }, "삭제했습니다.")) close();
+        && await send(() => call(app, { kind, id: cur.id, remove: true }, "삭제했습니다."))) close();
     }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
-    <button class="btn pri" ?disabled=${st.busy} @click=${() => save(close, redraw)}>${st.busy ? "저장 중…" : "저장"}</button></div>`);
+    <button class="btn pri" ?disabled=${st.busy} @click=${() => save(close, redraw)}>${st.busy ? "저장 중…" : "저장"}</button></div>`, { leave: savingLeave(() => st.busy) });
 }
 
 const list = (app: App, kind: Kind, items: Record<string, unknown>[], sub: (x: Record<string, unknown>) => string) => html`

@@ -7,7 +7,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api, ApiError, putFile } from "../../shared/core/api";
 import { filePick } from "../../shared/ui/file_pick";
-import { ask, errMsg, every, leavingPage, openDialog, toast } from "../../shared/ui/ui";
+import { ask, errMsg, every, leavingPage, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { admGo } from "../../shared/core/route";
@@ -34,7 +34,7 @@ export function openUploadDialog(app: App, sid: string, name: string): void {
     sub.redraw = () => { redraw(); app.redraw(); };
     if (!D.up.open && !shut) { shut = true; queueMicrotask(close); if (L.data) void loadList(app); }
     return html`<div class="db" style="min-width:min(560px,86vw)">${D.up.open ? uploadCard(sub, sid) : nothing}</div>`;
-  });
+  }, { leave: savingLeave(() => !!D.up.busy) });
 }
 
 export function uploadCard(app: App, sid: string): TemplateResult {

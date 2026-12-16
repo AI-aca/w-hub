@@ -10,7 +10,7 @@ import { stuHref } from "../../shared/core/sturoute";
 import { api } from "../../shared/core/api";
 import { live } from "lit-html/directives/live.js";
 import { go, href, markQ, qChanged, withQ } from "../../shared/core/route";
-import { errMsg, openSheet, toast } from "../../shared/ui/ui";
+import { errMsg, openSheet, savingLeave, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import { backToRow, closeViewer, openViewer, viewerKey, type ViewerSpec } from "../../shared/ui/paper_viewer";
 import { type PaperMeta, paperSheet, printPapers } from "../../shared/ui/paper";
@@ -19,7 +19,7 @@ import { can, wsName } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
 import { barsChart, trendFromSeries } from "./charts";
 import { type Adm, f1, partTag, pvClass, schoolLabel, sg } from "./evaltext";
-import { cellSave, classLogButton, saveView } from "./log";
+import { cellSave, classLogButton, saveView, sendingCell } from "./log";
 import { classes, mdText, S } from "./state";
 import { classCond, classPicker, EVC } from "./cond";
 import { weeklyDirty } from "./weekly";
@@ -153,13 +153,15 @@ function body(app: App, d: Resp, cid: number, kq: number): TemplateResult {
 
 /** 총평 고치기(옆 창): 칸을 바꾸면 바로 저장(공용 칸 저장 줄 — from · 충돌 창 · 담당 강사 403 안내 · 저장 표시) */
 function summaryEditor(app: App, r: Rep, k: number): void {
+  const key = `report:${S.termId}:${r.student_id}:${k}`;
+  let typed: string | null = null; // 칸에 쓰는 중인 글(바꿈 change 로 저장을 보내기 전). 닫거나 옮기면 고친 것으로 묻는다
   // 총평 칸 저장. from = 보던 저장본(저장본이 없으면 "" — 자동 문안은 저장본이 아님). 빈 글 = 저장본을 지워 자동 문안으로
   const save = (text: string, reset = false, redraw?: () => void) => {
     // 3000자 넘으면 보내지 않고 알림. 칸의 글은 그대로 두어 줄여서 다시 저장할 수 있게(서버도 거절)
     if (!reset && text.trim().length > 3000) { toast(`총평은 3000자까지 쓸 수 있습니다. 지금 ${text.trim().length}자입니다. 줄여 주세요.`, "bad"); return; }
     const body = reset ? "" : text;
     void cellSave({
-      app, screen: "report", key: `report:${S.termId}:${r.student_id}:${k}`, label: `${r.name} ${k}차 총평`, raw: body, before: r.summary.saved ? r.summary.text : "",
+      app, screen: "report", key, label: `${r.name} ${k}차 총평`, raw: body, before: r.summary.saved ? r.summary.text : "",
       put: async (from) => {
         const x = await api<{ saved: boolean; body?: string; conflict?: boolean }>("reportTextSave", { term_id: S.termId, student_id: r.student_id, k, body, from: from ?? "" });
         if (x.conflict) return { conflict: x.body ?? "" };
@@ -174,11 +176,12 @@ function summaryEditor(app: App, r: Rep, k: number): void {
     });
   };
   openSheet(`${r.name} ${k}차 총평`, (_close, redraw) => html`<div class="db"><div class="rp-sum">
-      <textarea ${grow()} aria-label="총평" .value=${live(r.summary.text)} @change=${(e: Event) => save((e.target as HTMLTextAreaElement).value, false, redraw)}></textarea>
+      <textarea ${grow()} aria-label="총평" .value=${live(r.summary.text)} @input=${(e: Event) => { typed = (e.target as HTMLTextAreaElement).value; }}
+        @change=${(e: Event) => { typed = null; save((e.target as HTMLTextAreaElement).value, false, redraw); }}></textarea>
       <div class="rp-tools"><span class="note">${r.summary.saved ? "저장된 총평 · 고치면 바로 저장" : "자동 문안 · 고치면 바로 저장"}</span>
-        <button class="btn sm" @click=${() => save("", true, redraw)}>자동 문안 다시 넣기</button></div></div>
+        <button class="btn sm" @click=${() => { typed = null; save("", true, redraw); }}>자동 문안 다시 넣기</button></div></div>
       <p class="note">리포트 1쪽 맨 위 총평 칸에 들어갑니다. 비우고 저장하면 자동 문안으로 돌아갑니다.</p></div>`,
-    { subtitle: () => `${r.name} · ${k}차 리포트` });
+    { subtitle: () => `${r.name} · ${k}차 리포트`, dirty: () => typed !== null && typed !== r.summary.text, leave: savingLeave(() => sendingCell(key)) });
 }
 
 const kpiCls = (v: number | null, c: number | null) => v == null || c == null ? "" : v - c >= 0 ? "p" : "n";

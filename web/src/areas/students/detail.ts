@@ -13,7 +13,7 @@ import { MENUS } from "../../shared/core/menu";
 import { STU_TAB_MENU, stuTabOf } from "../../shared/core/sturoute";
 import { stuSlot } from "../../shell/stuslot";
 import { api } from "../../shared/core/api";
-import { errMsg, openDialog, toast } from "../../shared/ui/ui";
+import { errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import { openHistoryDrawer, type HistoryRow } from "../../shared/ui/history_drawer";
 import type { App } from "../../shell/app";
@@ -156,7 +156,7 @@ async function archive(app: App, s: Student, archived: boolean): Promise<void> {
         <p class="note" style="margin:6px 0 0">${leave ? "보관하면서 위 반 모두에서 '빠짐'으로 바꿉니다(실전특강 바뀐 내역에 남음)." : "반에는 그대로 남습니다. 나중에 실전특강 › 학생·반편성에서 뺄 수 있습니다."}</p>` : nothing}
     </div>
     <div class="df"><button class="btn" @click=${close}>취소</button>
-      <button class="btn pri" ?disabled=${busy} @click=${async () => { busy = true; redraw(); const ok = await runArchive(app, s, true, act.length > 0 && leave); busy = false; if (ok) close(); else redraw(); }}>${busy ? "보관 중…" : "보관"}</button></div>`);
+      <button class="btn pri" ?disabled=${busy} @click=${async () => { busy = true; redraw(); const ok = await runArchive(app, s, true, act.length > 0 && leave); busy = false; if (ok) close(); else redraw(); }}>${busy ? "보관 중…" : "보관"}</button></div>`, { leave: savingLeave(() => busy) });
 }
 
 async function runArchive(app: App, s: Student, archived: boolean, leave: boolean): Promise<boolean> {

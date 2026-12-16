@@ -26,20 +26,31 @@ export interface DialogOpt {
   onClose?: () => void;
   /** 주소가 바뀔 때 닫기를 화면이 스스로 한다(출력물 보기 창 — 사람이 닫았는지 주소로 닫혔는지를 화면이 가려야 해서). 없으면 경로가 바뀌면 닫힘 */
   ownRoute?: boolean;
-  /** 지금 닫거나 옮기면 따로 물을 글(예: 저장 응답을 기다리는 중 — '옮겨도 저장은 끝까지 됩니다'). null 이면 보통 물음(고친 것이 있을 때만) */
-  leave?: (how: "close" | "move") => LeaveAsk | null;
+  /** 지금 닫거나 옮기면 따로 물을 글(예: 저장 응답을 기다리는 중 — '옮겨도 저장은 끝까지 됩니다'). 함수가 null 을 주면 보통 물음(고친 것이 있을 때만).
+   *  꼭 넘긴다(빠뜨리면 타입 오류 — 항목 117): 서버에 저장하는 창은 savingLeave(바쁨 값), 서버에 쓰지 않는 창(보기·고르기·사용법·닫은 뒤 저장)은 null */
+  leave: Leave;
 }
+/** 창의 닫기·옮기기 물음. null = 따로 묻지 않음(서버에 쓰지 않는 창) */
+export type Leave = ((how: "close" | "move") => LeaveAsk | null) | null;
 /** 창이 스스로 정하는 닫기·옮기기 물음(제목은 공용 — 닫을까요?·화면을 옮길까요?) */
 export interface LeaveAsk { msg: string; go: string; stay: string }
 /** 저장하는 창의 leave(공용 글): 저장 응답을 기다리는 동안(busy) 닫거나 옮기면 '저장은 끝까지 됩니다'라고 묻는다. 기다리지 않을 때는 보통 물음 */
 export const savingLeave = (busy: () => boolean) => (how: "close" | "move"): LeaveAsk | null => (busy()
   ? { msg: `저장하는 중입니다. ${how === "close" ? "닫아도" : "옮겨도"} 저장은 끝까지 됩니다.`, go: how === "close" ? "닫기" : "옮기기", stay: "기다리기" } : null);
+/** 바쁨 값이 따로 없는 저장 창의 바쁨: run(redraw, 보내기) 동안 busy. leave: savingLeave(() => b.busy) · 저장 단추 ?disabled=${b.busy} */
+export function busyFlag(): { busy: boolean; run: <T>(redraw: () => void, fn: () => Promise<T>) => Promise<T> } {
+  const b = { busy: false, run: async <T>(redraw: () => void, fn: () => Promise<T>): Promise<T> => {
+    b.busy = true; redraw();
+    try { return await fn(); } finally { b.busy = false; redraw(); }
+  } };
+  return b;
+}
 /** body 에 넘기는 것: close(바로 닫기 — 저장 뒤 등), redraw(다시 그리기), cancel(사람이 닫기 — 바뀐 것이 있으면 묻는다) */
 export type DialogBody = (close: () => void, redraw: () => void, cancel: () => void) => TemplateResult;
 export interface DialogHandle { close: () => void; redraw: () => void; cancel: () => void }
 
 /** 열린 창(연 차례) — 뒤 화면 멈춤·알림 자리·Esc 는 늘 이 목록에서 계산한다(켜고 끄는 셈이 어긋나 멈춤이 남지 않게 — #156 검수 H-1) */
-interface Live { d: HTMLDialogElement; cancel: () => void; close: () => void; err: (m: string) => void; clean: () => void; dirty: () => boolean; plain: boolean; sheet: boolean; leave?: (how: "close" | "move") => LeaveAsk | null }
+interface Live { d: HTMLDialogElement; cancel: () => void; close: () => void; err: (m: string) => void; clean: () => void; dirty: () => boolean; plain: boolean; sheet: boolean; leave: Leave }
 const OPEN: Live[] = [];
 const top = (): Live | undefined => OPEN[OPEN.length - 1];
 function sync(): void {
@@ -306,7 +317,7 @@ const closeBtn = (cancel: () => void) => html`<button class="btn sm dlg-x" @clic
 
 /** 가운데 창 하나를 띄운다. body 는 열려 있는 동안 redraw() 로 다시 그린다.
  *  body 는 <div class="db">(본문 — 이것만 스크롤) 와 <div class="df">(아래 줄 — 주 단추 하나는 오른쪽 끝) 를 그린다. */
-export function openDialog(title: string, body: DialogBody, opt: DialogOpt = {}): DialogHandle {
+export function openDialog(title: string, body: DialogBody, opt: DialogOpt): DialogHandle {
   let h: DialogHandle | null = null;
   const lg = opt.logo ? logo(parseRoute().ws, "doc") : null;
   const m = mount("dialog", title, () => html`<div class="dh">${lg ? html`<img class="dlg-logo" src=${lg.url} alt="">` : nothing}<h2>${title}</h2><div class="sp"></div>${opt.tools
@@ -317,18 +328,18 @@ export function openDialog(title: string, body: DialogBody, opt: DialogOpt = {})
 
 /** 고르기 창: 단추로 고르기만 하는 확인 창(다른 분이 먼저 바꿈 · 이 회차만/같이 · 배경 고르기 등). 확인 창과 같은 종류라 다른 창 위에 겹쳐도 되고
  *  좁은 화면에서도 가득 채우지 않는다. 확인 창과 달리 화면(경로)을 옮기면 닫힌다(보통 창과 같음). 크기는 보통이 기본(두 값을 나란히 보이는 창이 있어서) */
-export function openChoice(title: string, body: DialogBody, opt: { size?: DialogSize; onClose?: () => void } = {}): DialogHandle {
+export function openChoice(title: string, body: DialogBody, opt: { size?: DialogSize; onClose?: () => void; leave: Leave }): DialogHandle {
   let h: DialogHandle | null = null;
   const m = mount("dialog", title, () => html`<div class="dh"><h2>${title}</h2><div class="sp"></div>${closeBtn(() => h?.cancel())}</div>`, body, { ...opt, choice: true });
   h = m;
   return { close: m.close, redraw: m.redraw, cancel: m.cancel };
 }
 
-/** 사용 안내 창: 큰 창 + 머리에 그 작업공간의 출력물 로고(있을 때) */
-export const openHelp = (title: string, body: DialogBody): DialogHandle => openDialog(title, body, { size: "l", logo: true });
+/** 사용 안내 창: 큰 창 + 머리에 그 작업공간의 출력물 로고(있을 때). 읽기만 하는 창이라 leave 는 null(저장하는 창은 openDialog 로) */
+export const openHelp = (title: string, body: DialogBody): DialogHandle => openDialog(title, body, { size: "l", logo: true, leave: null });
 
 /** 옆 창(오른쪽에서 나옴, 폭 하나). head 는 제목 아래 작은 글(subtitle)까지. 주소가 바뀌면 닫는다 */
-export function openSheet(title: string, body: DialogBody, opt: { subtitle?: () => TemplateResult | string; dirty?: () => boolean; className?: string } = {}): DialogHandle {
+export function openSheet(title: string, body: DialogBody, opt: { subtitle?: () => TemplateResult | string; dirty?: () => boolean; className?: string; leave: Leave }): DialogHandle {
   let h: DialogHandle | null = null;
   const m = mount("sheet", title, () => html`<div class="dh"><div><h2>${title}</h2>${opt.subtitle ? html`<div class="note">${opt.subtitle()}</div>` : ""}</div>
     <div class="sp"></div>${closeBtn(() => h?.cancel())}</div>`, body, opt);
@@ -346,7 +357,7 @@ export function ask(title: string, msg: string | TemplateResult, okLabel = "확�
     const m = mount("dialog", title, () => html`<div class="dh"><h2>${title}</h2><div class="sp"></div>${closeBtn(() => { fin(false); m.close(); })}</div>`,
       (close) => html`<div class="db" id=${id}>${msg}</div>
       <div class="df"><button class="btn" @click=${() => { fin(false); close(); }}>${cancelLabel}</button>
-      <button class="btn pri" @click=${() => { fin(true); close(); }}>${okLabel}</button></div>`, { size: "s", confirm: true, onClose: () => fin(false) });
+      <button class="btn pri" @click=${() => { fin(true); close(); }}>${okLabel}</button></div>`, { size: "s", confirm: true, onClose: () => fin(false), leave: null });
     m.el.setAttribute("aria-describedby", id); // 화면 읽기 프로그램이 제목과 함께 본문 설명도 읽게(#156 검수 L-4)
   });
 }

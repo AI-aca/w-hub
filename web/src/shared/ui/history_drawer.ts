@@ -82,7 +82,7 @@ export function openHistoryDrawer(o: {
   };
 
   // 옆 창 부품(dialog.ts): 닫기·Esc·바깥 누르기·주소 바뀜에 닫힘, 커서 돌려주기, 뒤 화면 멈춤
-  const sh = openSheet(o.title ?? "바뀐 내역", () => html`<div class="db">${body()}</div>`, { subtitle: o.subtitle ? () => o.subtitle ?? "" : undefined, className: "drawer" });
+  const sh = openSheet(o.title ?? "바뀐 내역", () => html`<div class="db">${body()}</div>`, { subtitle: o.subtitle ? () => o.subtitle ?? "" : undefined, className: "drawer", leave: null });
   const redraw = sh.redraw;
   void reload();
   return { close: sh.close, reload };

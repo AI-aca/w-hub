@@ -6,7 +6,7 @@
 //     지원학교를 바꾸면 서버가 자소서 상태를 새 학교 글 기준으로 다시 계산하고 최종 제출을 푼다(같은 트랜잭션) — 저장 전에 공용 확인 창으로 알린다.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
-import { ask, errMsg, openDialog, toast } from "../../shared/ui/ui";
+import { ask, errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import type { Col } from "../../shared/ui/table";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
@@ -111,5 +111,5 @@ export function foEditDialog(app: App, r: Row): void {
         class_group: f.cls, is_reference: f.ref, ...(admin ? { school_year: f.year === "" ? r.school_year : Number(f.year) } : {}) });
       toast(res.unchanged ? "바뀐 것이 없습니다." : "저장했습니다.", "ok"); close(); reload();
     }, redraw)}>저장</button>
-  </div>`);
+  </div>`, { leave: savingLeave(() => f.busy) });
 }
