@@ -221,6 +221,23 @@ test("유형 안내 글: 설정에 적으면 일별 보고 '그날 줄' 위에 �
   await expect(page.getByTestId("daily-typehelp")).toHaveCount(0);
 });
 
+// 누름 점검(항목 117) 작업공간 B 묶음 2 '새로 고침 다름': 설정 화면은 날짜를 읽지 않아, 거기서 새로 고치면 왼쪽 줄이 고른 날짜를 잃고 일별이 오늘로 열렸다
+test("설정에서 새로 고쳐도 고른 날짜를 이어 감: 일별에서 고른 날 → 설정 → 새로 고침 → 왼쪽 '일별 보고'가 그 날로 열림", async ({ page }) => {
+  await openAs(page, "ds-ad@test.kr", dayUrl(FIX));
+  await expect(page.getByLabel("날짜", { exact: true })).toHaveValue(FIX);
+  const side = page.locator(".side"), dayLink = side.getByRole("link", { name: "일별 보고" });
+  await side.getByRole("link", { name: "일일보고 설정" }).click();
+  await expect(page.locator("h1.title")).toHaveText("일일보고 설정");
+  await expect(dayLink).toHaveAttribute("href", new RegExp(`[?&]d=${FIX}$`));
+  await page.reload();
+  await expect(page.locator("h1.title")).toHaveText("일일보고 설정");
+  await expect(dayLink).toHaveAttribute("href", new RegExp(`[?&]d=${FIX}$`));
+  await expect(side.getByRole("link", { name: "월별 보고" })).toHaveAttribute("href", new RegExp(`[?&]d=${FIX}$`));
+  await dayLink.click();
+  await expect(page.locator("h1.title")).toHaveText("일별 보고");
+  await expect(page.getByLabel("날짜", { exact: true })).toHaveValue(FIX);
+});
+
 test("그사이 다른 분이 설정을 바꿈: 덮지 않고 두 값을 보여 묻기 · 끊김: 저장 안 됨 + 넣은 글은 칸에 그대로 → 눌러서 다시 보냄", async ({ page, request }) => {
   await openAs(page, "ds-ad@test.kr", SET);
   const s = await settings(request);
