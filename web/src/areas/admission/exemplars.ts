@@ -17,8 +17,8 @@ import { failHere } from "../../shared/ui/net";
 import { type App, can } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { addLog, elapsed, flow, fmtDur, type LogLine, logBox, notice, pool, retry, sb, stopFlow, type Timed, tEnd, waitJob, wakeStopped } from "./flow";
+import { type ExRow, openExEdit } from "./exedit";
 import { CAT_KO, CAT_NAME, CAT_TEXT, exDisplayName, exPerson, kindOf, OUT_KO, OUTCOMES } from "./exwords";
-import { grow } from "../../shared/ui/textbox";
 const MAX = 18 * 1024 * 1024;
 export interface ExFile {
   id: number; outcome: string; display_name: string; school_name: string; file_size: number; parse_status: "" | "parsing" | "done" | "failed"; status: string;
@@ -31,7 +31,6 @@ const didExtract = (f: ExFile) => f.cases > 0 || f.extracted;
 /** 글자로 바꾸는 중인데 돌고 있는 작업이 없음 = 서버가 끊겨 멈춘 것(PR #54 검수 중간) → 실패로 보고 [글자로 다시 바꾸기] */
 const parseStuck = (f: ExFile) => f.parse_status === "parsing" && !f.job_id;
 const parseBad = (f: ExFile) => f.parse_status === "failed" || parseStuck(f);
-interface ExRow { id: number; category: string; kind: string; outcome: string; content: string; file_id: number | null; file_name: string; school_name: string; created_at: string; ver: number }
 const nameOf = (f: ExFile) => exDisplayName(f.display_name, f.school_name, f.outcome);
 const mb = (n: number) => (n >= 1048576 ? (n / 1048576).toFixed(1) + "MB" : Math.max(1, Math.round(n / 1024)) + "KB");
 type UpState = "wait" | "upl" | "par" | "done" | "fail" | "skip";
@@ -302,36 +301,13 @@ function savedCard(): TemplateResult {
     <div class="tbox" style="margin-top:10px"><table class="t" style="font-size:14px"><thead><tr><th style="text-align:left">분류</th><th style="text-align:left">구분</th><th style="text-align:left">내용</th><th></th></tr></thead>
       <tbody>${X.rows.length ? X.rows.map((x) => html`<tr>
         <td style="width:140px;font-size:13px">${CAT_KO[x.category] ?? x.category}</td><td class="note" style="white-space:nowrap">${OUT_KO[x.outcome] ?? "기존 요약"}</td>
-        <td data-wrap style="font-size:13.5px">${X.edit === x.id ? editBox(x) : html`${X.newIds.has(x.id) ? html`<b style="color:var(--ok);font-size:12px">신규</b> ` : nothing}${x.content}`}</td>
-        <td style="width:130px;text-align:right;white-space:nowrap">${X.edit === x.id ? nothing : html`<button class="btn sm" @click=${() => { X.edit = x.id; X.editCat = x.category; X.editText = x.content; X.editErr = ""; X.clash = ""; flow.redraw(); }}>수정</button>
+        <td data-wrap style="font-size:13.5px">${X.newIds.has(x.id) ? html`<b style="color:var(--ok);font-size:12px">신규</b> ` : nothing}${x.content}</td>
+        <td style="width:130px;text-align:right;white-space:nowrap">${html`<button class="btn sm" @click=${() => openEx(x)}>수정</button>
           <button class="btn sm" @click=${() => del(x)}>삭제</button>`}</td></tr>`) : !X.sLoaded ? html`<tr><td colspan="4">${X.sErr ? failHere(X.sErr, () => { X.sErr = ""; X.sLoaded = false; flow.redraw(); }) : html`<span class="note">불러오는 중…</span>`}</td></tr>` : html`<tr><td colspan="4" class="note">없음</td></tr>`}</tbody></table></div>
     ${X.more ? html`<div style="margin-top:8px"><button class="btn sm" @click=${() => loadSaved(true).catch((e) => { X.sErr = errMsg(e); flow.redraw(); })}>150건 더 보기</button></div>` : nothing}
   </div></div>`;
 }
-/** 고치기 저장(SV2 낙관적 잠금): 읽은 ver 를 보낸다. 그새 다른 선생님이 고쳤으면(409) 덮어쓰지 않고 최신 목록을 다시 읽어 알리며, 거절된 글은 칸에 남기지 않는다(편집 칸을 닫고 서버 글을 보임).
- *  409 중 '같은 내용이 이미 있음'은 ver 가 그대로라 고치던 글을 둔다 */
-async function saveEdit(x: ExRow): Promise<void> {
-  X.sv = "saving"; X.svMsg = ""; X.clash = ""; X.editErr = ""; flow.redraw();
-  try {
-    const r = await api<{ ver: number }>("admExUpdate", { id: x.id, ver: x.ver, category: X.editCat, content: X.editText });
-    x.ver = r.ver; X.edit = 0; X.sv = "saved"; X.svMsg = "사례를 고쳤습니다."; toast("고쳤습니다.", "ok"); await loadSaved();
-  } catch (e) {
-    const st = e instanceof ApiError ? e.status : 0, msg = errMsg(e);
-    X.sv = "failed"; X.svMsg = msg;
-    if (st === 409 || st === 403) await loadSaved().catch(() => {});
-    if (st === 403 || (st === 409 && X.rows.find((r) => r.id === x.id)?.ver !== x.ver)) {
-      X.edit = 0; X.clash = st === 403 ? msg : "다른 선생님이 이 사례를 먼저 고쳤습니다. 덮어쓰지 않고 최신 내용을 다시 불러왔습니다. 확인한 뒤 다시 고쳐 주세요.";
-    } else X.editErr = msg;
-    flow.redraw();
-  }
-}
-function editBox(x: ExRow): TemplateResult {
-  return html`<select class="sel" aria-label="고칠 분류" style="margin-bottom:6px;max-width:220px" .value=${X.editCat} @change=${(e: Event) => { X.editCat = (e.target as HTMLSelectElement).value; }}>
-      ${[...CAT_TEXT, ...CAT_NAME].map((c) => html`<option value=${c} ?selected=${X.editCat === c}>${CAT_KO[c]}</option>`)}</select>
-    <textarea ${grow()} aria-label="고칠 내용" style="width:100%;font:inherit;border:1px solid var(--input-line);border-radius:var(--r-m);padding:var(--sp-dense) var(--sp-2)" .value=${X.editText} @input=${(e: Event) => { X.editText = (e.target as HTMLTextAreaElement).value; }}></textarea>
-    <div style="margin-top:6px;display:flex;gap:6px;align-items:center;flex-wrap:wrap"><button class="btn sm" ?disabled=${X.sv === "saving"} @click=${() => saveEdit(x)}>저장</button>
-      <button class="btn sm" @click=${() => { X.edit = 0; flow.redraw(); }}>취소</button>${X.editErr ? html`<span class="note" role="alert" style="color:var(--bad)">${X.editErr}</span>` : nothing}</div>`;
-}
+const openEx = (x: ExRow) => openExEdit(x, X, () => loadSaved());
 async function del(x: ExRow): Promise<void> {
   if (!await ask("사례 삭제", "이 사례를 삭제할까요? 삭제하면 되돌릴 수 없습니다.", "삭제")) return;
   try { await api("admExDelete", { id: x.id }); toast("삭제했습니다.", "ok"); await Promise.all([loadSaved(), loadFiles()]); } catch (e) { toast(errMsg(e), "bad"); }
