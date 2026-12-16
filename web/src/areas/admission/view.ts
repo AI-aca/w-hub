@@ -180,8 +180,8 @@ function yearSel(app: App): TemplateResult {
   const ys = L.data?.years ?? [];
   const n = (v: number) => (L.data ? v : "…");
   return html`<select class="sel" aria-label="입시 학년도" .value=${L.year} @change=${(e: Event) => { L.year = (e.target as HTMLSelectElement).value; saveYear(app, L.year); markQ("admission", qOf(true)); app.redraw(); }}>
-        <option value="" ?selected=${!L.year}>${L.withDone ? "전체 학년도" : "관리 중 전체"} ${n(new Set((L.data?.rows ?? []).map((r) => r.student_id)).size)}</option>
-        ${ys.map((y) => html`<option value=${String(y.school_year)} ?selected=${L.year === String(y.school_year)}>${y.school_year}학년도 입시 ${n(L.withDone ? y.all : y.active)}</option>`)}
+        <option value="" ?selected=${!L.year}>${L.withDone ? "전체 학년도" : "관리 중 전체"} (${n(new Set((L.data?.rows ?? []).map((r) => r.student_id)).size)}명)</option>
+        ${ys.map((y) => html`<option value=${String(y.school_year)} ?selected=${L.year === String(y.school_year)}>${y.school_year}학년도 입시 (${n(L.withDone ? y.all : y.active)}명)</option>`)}
         ${!L.data && L.year ? html`<option value=${L.year} selected>${L.year}학년도 입시 …</option>` : nothing}
       </select>`;
 }
