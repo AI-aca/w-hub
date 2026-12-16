@@ -203,7 +203,7 @@ function cutCard(app: App, ad: boolean): TemplateResult {
   const rounds = d ? d.weeks.filter((w) => w.mock && w.round != null) : [];
   const k = (round: number, gi: number) => `rules:cut:${d?.term ?? S.termId}:${round}:${gi}`;
   const body = (): TemplateResult => {
-    if (R.cutErr) return html`<div class="empty">${R.cutErr}</div>`;
+    if (R.cutErr) return failHere(R.cutErr, () => { R.cutTerm = 0; R.cutErr = ""; app.redraw(); });
     if (!classes().length) return html`<div class="empty">반이 없습니다. 과정·반 탭에서 반을 먼저 넣으세요.</div>`;
     if (!d) return html`<div class="loading">불러오는 중…</div>`;
     if (!rounds.length) return html`<div class="empty">이 학기에는 ${EV} 회차가 없습니다. 시간표 › 날짜별 회차에서 회차를 열고 ‘${EV} 회차’에 표시하면 여기에 나옵니다.</div>`;

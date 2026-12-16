@@ -6,6 +6,7 @@ import { stuHref } from "../../shared/core/sturoute";
 import { api } from "../../shared/core/api";
 import { href, markQ, parseRoute, qChanged } from "../../shared/core/route";
 import { errMsg, toast } from "../../shared/ui/ui";
+import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
@@ -138,7 +139,7 @@ export function alertsMain(app: App, mPart?: string): TemplateResult {
   if (d && A.mode === "a") copyBtn = html`<button class="btn" ?disabled=${!d.alerts.some(isOpen)} @click=${() => copy(summary(d.alerts, "전체", d.today))}>전체 요약 복사</button>`;
   const hd = head({ cond: classCond(app, more), title: "과목 경보", actions: copyBtn === nothing ? undefined : copyBtn,
     tabs: modes.map(([v, l]) => ({ key: v, label: l, href: href(app.ws, "class", String(S.termId), "alerts", MODE_KEY[v]) })), tab: A.mode });
-  if (A.err) return html`${hd}<div class="content"><div class="card"><div class="empty">${A.err}</div></div></div>`;
+  if (A.err) return html`${hd}<div class="content">${failHere(A.err, () => { A.key = ""; A.err = ""; app.redraw(); })}</div>`;
   if (!d) return html`${hd}<div class="content"><div class="loading">계산 중…</div></div>`;
   const c = d.cfg;
   const rule = html`<p class="lead note">점수를 저장할 때마다 회차별로 자동 계산합니다. 경보 조건: ${EV} 반 평균 대비 위치가 직전 ${EV}보다 ${c.drop}점 이상 내려가거나 반 평균보다 ${c.gap}점 이상 낮음(100점 환산, 시험 난이도 영향 제외)

@@ -5,6 +5,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { go, href, parseRoute, replaceHash } from "../../shared/core/route";
 import { ask, dt, errMsg, openDialog, toast } from "../../shared/ui/ui";
+import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { classes, type Klass, loadMeta, type Meta, S, setMeta, staffName, subjects, terms } from "./state";
@@ -14,13 +15,14 @@ import { classLogButton, conflictAsk, isCode, saveErr, saveOnce, saveView } from
 
 /** students = 수강 중(있으면 숨기기도 서버가 막음), left = 그만둔 학생 */
 interface Usage { id: number; students: number; left: number; slots: number; sessions: number; curriculum: number; records: number; followups: number }
-const U = { course: 0, rows: [] as Usage[], ok: false };
+/** err = 쓰임 수 읽기 실패 — 반 목록 자리에 까닭과 [다시 시도](항목 117 누름 점검: 알림만 뜨고 다시 받을 길이 없었다) */
+const U = { course: 0, rows: [] as Usage[], ok: false, err: "" };
 async function loadUsage(app: App): Promise<void> {
   // 과정을 빨리 바꾸면 늦게 온 앞 과정의 쓰임 수는 버린다(앞 과정 숫자로 새 과정 반을 숨기거나 지우는 판단을 하지 않게)
   const c = S.courseId;
-  U.course = c;
+  U.course = c; U.err = "";
   try { const rows = (await api<{ usage: Usage[] }>("classUsage", { course_id: c })).usage; if (U.course !== c) return; U.rows = rows; U.ok = true; }
-  catch (e) { if (U.course !== c) return; U.rows = []; U.ok = false; toast(errMsg(e), "bad"); }
+  catch (e) { if (U.course !== c) return; U.rows = []; U.ok = false; U.err = errMsg(e); }
   app.redraw();
 }
 const usageOf = (id: unknown) => U.rows.find((u) => u.id === id);
@@ -179,6 +181,7 @@ function classList(app: App): TemplateResult {
   const hr = (k: Klass) => S.meta?.staff.find((s) => s.id === k.homeroom_staff_id)?.name;
   return html`<div class="card"><div class="ch"><h3>반</h3><span class="chip">${ks.filter((k) => k.active).length}</span><div class="sp"></div>
     ${S.courseId ? html`<button class="btn sm" @click=${() => edit(app, "class", null)}>+ 추가</button>` : nothing}</div>
+    ${U.err ? html`<div class="cb">${failHere(`반마다 묶인 자료 수를 받지 못했습니다 — ${U.err}`, () => { U.course = 0; U.err = ""; app.redraw(); })}</div>` : nothing}
     <div class="cb" style="padding:4px 8px">${ks.length ? ks.map((k, i) => html`<div style="display:flex;align-items:center;gap:4px">
       <a class="item" style="flex:1;min-width:0;flex-wrap:wrap;row-gap:2px" @click=${() => edit(app, "class", k as unknown as Record<string, unknown>)}><span class="kn" style="display:inline-block;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis">${k.name}</span>${k.short ? html` <span class="chip">${k.short}</span>` : nothing}
         ${k.active ? nothing : html`<span class="chip">숨김</span>`}<small>${[usageText(usageOf(k.id)), hr(k) ? `담임 ${hr(k)}` : ""].filter(Boolean).join(" · ")}</small></a>
