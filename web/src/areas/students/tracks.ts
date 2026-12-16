@@ -21,6 +21,12 @@ export const TRACKS_SHOWN: Track[] = [...TRACKS].sort((a, b) => menuRank(TRACK_M
 const inOrder = (ts: Track[]): Track[] => [...ts].sort((a, b) => TRACKS_SHOWN.indexOf(a) - TRACKS_SHOWN.indexOf(b));
 /** 영재학교·과학고 입시 등록(구분 카드의 줄 이름) */
 export const SCI_KO = "영재학교·과학고 입시";
+/** 보관한 학생의 입시 등록 칸(#220 검수 5 — 서버도 보관한 학생의 새 등록·다시 관리는 받지 않음) */
+export const ARCHIVED_NOTE = "보관한 학생입니다. 보관을 풀면 입시에 등록할 수 있습니다.";
+/** [끝냄] 확인 창 글(#220 검수 4 — 두 작업공간 같음) */
+export const endAsk = (y: number): string => `입시 ${y}학년도 관리를 끝낼까요? 끝내면 입시 목록에서 빠집니다(지우지 않음 — 입시 메뉴 왼쪽 위 '끝낸 학생도 보기'로 다시 봄). 관리 중인 다른 학년도가 없으면 이 학생의 학생 링크가 닫힙니다.`;
+/** 끝낸 뒤 알림에 붙이는 닫은 학생 링크 수(0 이면 말하지 않음) */
+export const linksNote = (n: number | undefined): string => (n ? ` 학생 링크 ${n}개를 닫았습니다.` : "");
 const CLS: Record<Track, string> = { manage: "chip info", record: "chip info", special: "chip ok", naesin: "chip" };
 
 /**
@@ -114,7 +120,9 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
   /** 실전특강 반이 없을 때 반편성으로 가는 주소(수업 입력 권한일 때만, 2절 표 8) */
   classGo?: string;
   /** 학생의 중1 입학 연도 — 입시 등록 창의 학년도 처음 값(2절 표 30) */
-  entryYear?: number | null }): TemplateResult {
+  entryYear?: number | null;
+  /** 보관한 학생: [입시 등록]·[다시 관리] 대신 한 줄([끝냄]은 그대로, #220 검수 5) */
+  archived?: boolean }): TemplateResult {
   const setWork = async (g: SciReg, on: boolean) => {
     if (o.busy) return;
     if (!on && !await ask("입시 관리 끄기", `입시 ${g.school_year}학년도를 '${TRACK_KO.record}'으로 바꿀까요? 자소서·면접·합불 자료는 그대로 남고 입시의 [자소서]·[면접] 목록과 합격·링크 보기에서만 빠집니다. ${linkOff(g, d.sci_regs)} 생기부 진단은 그대로 씁니다.`, "생기부 분석만으로")) { o.setBusy(false); return; } // 취소: 다시 그려 칸을 켬으로 되돌림(live)
@@ -131,15 +139,16 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
   /** 저장했으면 true */
   const save = async (school_year: number, status: "active" | "done", ver?: number, work?: "manage" | "record"): Promise<boolean> => {
     if (o.busy) return false;
+    if (status === "done" && !work && !await ask("입시 관리 끝내기", endAsk(school_year), "끝내기")) return false;
     o.setBusy(true);
     let ok = false;
     try {
-      const r = await api<{ tracks: TrackDetail }>("studentTrackSave", { student_id: o.studentId, school_year, status, ver, ...(work ? { adm_work: work } : {}) });
+      const r = await api<{ tracks: TrackDetail; links_closed?: number }>("studentTrackSave", { student_id: o.studentId, school_year, status, ver, ...(work ? { adm_work: work } : {}) });
       toast(work ? `입시 ${school_year}학년도를 '${TRACK_KO[work]}'으로 등록했습니다.`
-        : status === "active" ? `입시 ${school_year}학년도 영재학교·과학고 관리 대상으로 두었습니다.` : `입시 ${school_year}학년도 관리를 끝냈습니다.`, "ok");
+        : status === "active" ? `입시 ${school_year}학년도 영재학교·과학고 관리 대상으로 두었습니다.` : `입시 ${school_year}학년도 관리를 끝냈습니다.${linksNote(r.links_closed)}`, "ok");
       o.done(r.tracks);
       ok = true;
-    } catch (e) { toast(errMsg(e), "bad"); }
+    } catch (e) { toast(errMsg(e), "bad"); o.reload?.(); } // 실패해도(409 등) 다시 읽어 다음 누름이 새 값으로(#220 검수 3)
     o.setBusy(false);
     return ok;
   };
@@ -183,12 +192,13 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
                 <span class="note">${g.work_manage === false ? "켜면 자소서·면접·지원·합격 목록에도 나옵니다." : "끄면 생기부 분석만 하고 자소서·면접·지원·합격 목록에서 빠집니다(자료는 지우지 않음)."}</span>`
               : html`<span class="chip info">${g.work_manage === false ? TRACK_KO.record : TRACK_KO.manage}</span>`}
             <span class="note">${yrs([g.school_year - 2, g.school_year - 1])} 학생 · ${nw(ymd(g.updated_at))} · ${personName(g.updated_by, g.updated_by_name, o.me)}</span>
-            ${o.admin ? html`<button class="btn sm" ?disabled=${o.busy} @click=${() => save(g.school_year, g.status === "active" ? "done" : "active", g.ver)}>
+            ${o.admin && !(o.archived && g.status !== "active") ? html`<button class="btn sm" ?disabled=${o.busy} @click=${() => save(g.school_year, g.status === "active" ? "done" : "active", g.ver)}>
               ${g.status === "active" ? "끝냄" : "다시 관리"}</button>
               <span class="note">${g.status === "active" ? "끝내면 입시 목록에서 빠집니다. 입시 메뉴 왼쪽 위 '끝낸 학생도 보기'로 다시 봅니다(지우지 않음)." : "다시 관리하면 입시 목록에 다시 나옵니다."}</span>` : nothing}</div>`)
           : html`<span class="note">영재학교·과학고 입시에 등록되지 않았습니다.</span>`}
         ${o.admin ? nothing : html`<div class="note" style="margin-top:6px">입시 등록·끝내기는 학생 관리 권한이 있는 분이 합니다.</div>`}
-        ${o.admin ? html`<div style="margin-top:6px"><button class="btn sm" ?disabled=${o.busy} @click=${addDialog}>${d.sci_regs.some((g) => g.status === "active") ? "다른 학년도 입시 등록" : "입시 등록"}</button></div>` : nothing}
+        ${o.admin && o.archived ? html`<div class="note" style="margin-top:6px">${ARCHIVED_NOTE}</div>` : nothing}
+        ${o.admin && !o.archived ? html`<div style="margin-top:6px"><button class="btn sm" ?disabled=${o.busy} @click=${addDialog}>${d.sci_regs.some((g) => g.status === "active") ? "다른 학년도 입시 등록" : "입시 등록"}</button></div>` : nothing}
       </td></tr>
       <tr><th class="l">${TRACK_KO.special}</th><td data-wrap>
         ${sp.length ? sp.map((c) => html`<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:2px 0">

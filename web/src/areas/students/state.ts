@@ -10,6 +10,7 @@ import { errMsg } from "../../shared/ui/ui";
 import type { TableState } from "../../shared/ui/table";
 import { type App, centersOf } from "../../shell/app";
 import { countPicks, countYears, firstPick, firstYear, inYear, type Pick, savedPick, type Track, type TrackDetail, tracksIn, type TrackRow, type YearPick } from "./tracks";
+import type { ForeignReg } from "./foreign_reg";
 
 export interface Row extends TrackRow { id: string; name: string; name_no: number; center_id: number | null; school_name: string; entry_year: number | null; status: string; updated_at: string }
 /** updated_by_name: 고친 사람 이름(서버가 줌). 없으면 이메일 */
@@ -19,6 +20,8 @@ export interface Hist { at: string; email: string; name?: string; action: string
 export interface ActiveClass { course_id: number; course: string; course_active: boolean; class_id: number | null; class_name: string }
 export interface Detail {
   student: Student; aliases: { source: string; source_key: string }[]; history: Hist[]; years?: Record<string, Track[]>; tracks: TrackDetail | null;
+  /** 작업공간 B 의 외고·국제고 입시 등록 줄(작업공간 A 는 없음 — 구분 카드 tracks 의 sci_regs) */
+  adm_regs?: ForeignReg[] | null;
   active_classes?: ActiveClass[];
   /** 탭 상태 한 줄 요약(서버 lib/student_summary.ts). 볼 수 없는 묶음은 null */
   summary?: TabSummary;
@@ -165,7 +168,7 @@ export async function refreshSummary(app: App, id: string): Promise<void> {
     const had = S.tabs.id === id && !!S.tabs.adm.data;
     const [d, adm] = await Promise.all([api<Detail>("studentGet", { id }), had ? api<AdmResp>("studentAdmission", { id }).catch(() => null) : null]);
     if (S.detailId !== id || !S.detail || !stillHere(id)) return;
-    S.detail.summary = d.summary; S.detail.tracks = d.tracks;
+    S.detail.summary = d.summary; S.detail.tracks = d.tracks; S.detail.adm_regs = d.adm_regs;
     if (S.tabs.id === id) S.tabs.adm = adm ? { data: adm } : had ? S.tabs.adm : {};
     app.redraw();
   } catch { /* 못 받아도 다음에 열 때 새로 받음 */ }
