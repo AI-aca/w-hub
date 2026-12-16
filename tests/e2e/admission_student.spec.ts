@@ -94,7 +94,7 @@ test("첫 화면: 메뉴 5개 · 경고 띠 · 자기 한 줄(원본 칸) · 학
   await expect(page.getByRole("navigation", { name: "학생 메뉴" }).getByRole("button")).toHaveText(["자기소개서", "예상질문 연습", "입학요강", "기출문제", "사용안내"]);
   await expect(page.getByRole("note")).toContainText("[기기 권장 및 보안 경고]");
   const card = page.getByLabel("내 자기소개서");
-  await expect(card.locator("dt")).toHaveText(["학년도", "센터명", "학생명", "현재 학교", "지원학교", "최종여부", "글자수 현황", "자소서 보기", "관리"]);
+  await expect(card.locator("dt")).toHaveText(["학년도", "센터명", "학생명", "현재 학교", "지원학교", "최종여부", "글자수 현황", "자소서 보기", "쓰기"]);
   await expect(card).toContainText("가상링학생");
   await expect(card).toContainText("0 / 200자");
   await clean(page, "첫 화면");

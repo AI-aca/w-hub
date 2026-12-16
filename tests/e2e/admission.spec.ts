@@ -96,7 +96,7 @@ test("학생 목록: 등록한 학생만·빠른 거름 칩(숫자)·거름·끝
   await expect(t.getByText("가상라"), "끝낸 학생은 처음엔 안 보임").toHaveCount(0);
   await expect(t.getByText("가상나"), "두 학년도에 등록돼도 학년도를 고르지 않으면 한 줄").toHaveCount(1);
   // 입시 학년도 = 왼쪽 위 칸(네 메뉴 같은 값, 항목 117)
-  await expect(page.locator(".side").getByLabel("입시 학년도", { exact: true }).locator("option").first()).toHaveText("관리 중 전체 2");
+  await expect(page.locator(".side").getByLabel("입시 학년도", { exact: true }).locator("option").first()).toHaveText("관리 중 전체 (2명)");
   // 첫 화면 학년도 = 지금 학년도(결과가 다 정해지지 않은 가장 이른 해 = 2028, 검수 Rv162 ⑤) — 학년도 칸은 '관리 중 전체'일 때만. 아래는 전체로 바꿔 봄
   await expect(page.locator(".side").getByLabel("입시 학년도", { exact: true })).toHaveValue("2028");
   await expect(page.locator(".content table.t thead th", { hasText: "입시 학년도" })).toHaveCount(0);

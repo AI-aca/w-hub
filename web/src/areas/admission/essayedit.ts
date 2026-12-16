@@ -82,6 +82,7 @@ export function essayMain(app: App, sid: string, tid: number): TemplateResult {
 function callouts(app: App, open: boolean): TemplateResult {
   const d = E.data!, p = d.profile, two = schools().length > 1, cs = curSchool();
   return html`
+    ${open && !can(app, "admission", "editor") ? html`<div class="callout al-in" role="note" data-testid="essay-viewer">보기만 할 수 있는 권한(열람)입니다. 글을 고치거나 피드백·첨삭을 쓰려면 원장님께 입력 권한을 요청하세요.</div>` : nothing}
     ${!open ? html`<div class="callout al-in" role="status">입시 관리를 끝낸 학생이거나 보관한 학생입니다. 글은 볼 수만 있습니다(다시 관리하면 고칠 수 있습니다).</div>` : nothing}
     ${p.essay_teacher_lock ? html`<div class="callout al-in" role="status"><b>선생님 잠금 중</b> — 학생은 읽기만 할 수 있고 저장·최종 제출을 할 수 없습니다. 선생님은 고칠 수 있습니다.
       ${p.essay_locked_at ? html`<span class="note">(${dt(ymdhm(p.essay_locked_at))})</span>` : nothing}${p.essay_lock_note ? html`<div class="note" style="white-space:pre-wrap;margin-top:4px">메모: ${p.essay_lock_note}</div>` : nothing}</div>` : nothing}
