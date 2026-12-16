@@ -6,12 +6,14 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { admHref, href } from "../../shared/core/route";
+import { tabOfMenu } from "../../shared/core/sturoute";
+import { stuSlot } from "../../shell/stuslot";
 import { ask, dt, errMsg, nw, openDialog, toast, ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { qSetupGo } from "./sciset";
-import { label, openStudent, sch } from "./state";
+import { label, openStudent } from "./state";
 import { isManage, regOf, workCtl, workOffPage } from "./work";
 import { blank, count, cur, curSchool, dirty, E, type Item, items, limitOf, load, pickSchool, retry, save, saved, schools, SPLIT, splitParts, text, toSave } from "./essaystate";
 import { failView, loadingView } from "./loading";
@@ -25,20 +27,22 @@ import { layoutAnnots, mayMove, movedNote, pickQuote, segsOf } from "./annot_lay
 import { annotField, annotSync } from "./annot_field";
 import { UNASSIGNED } from "./fowords";
 import { admCrumb, admList } from "./crumb";
+import { stuHead } from "./stuhead";
 
 export const STATUS_CLS: Record<string, string> = { 작성전: "chip", 작성중: "chip info", 최종제출: "chip ok" };
 
-/** 탭 줄(학생 한 명 화면과 같음): 생기부 진단 · 점수 근거(옛 과학고 채점, 6-10) · 자소서 · 면접(6-10 예상질문, 원장님 12-14 이름 통일) */
-//   작업공간 B(외고·국제고, 7단계): 첫 탭 = 생기부 진단(160점), 옛 과학고 점수 근거 탭 없음
-//   작업공간 A 의 '생기부 분석만' 학생(입시 관리 끔, 0025 · 항목 116)은 자소서·면접 탭을 내지 않는다(학생 정보를 아직 못 받았으면 낸다 — 받으면 다시 그림)
+/** 탭 줄 = 학생 한 명 화면의 탭 줄 그대로(학생 정보 · 내신 · 모의고사 · 〔입시: 생기부 · 자소서 · 면접 · 지원·합격〕 · 실전특강 — 항목 117 E9, 같은 학생은 한 틀).
+ *  켜진 탭 = 지금 메뉴(자소서 편집·보기 = 자소서, 예상질문 = 면접). 점수 근거는 탭이 아니라 [생기부] 탭 안. 주소는 그대로(자소서·면접 탭은 학생 화면의 그 탭으로).
+ *  학생 정보를 아직 받지 않았거나 학생 권한으로 못 여는 학생(stuSlot.away)은 입시 탭만: 생기부 · 자소서 · 면접(이 화면의 주소).
+ *  작업공간 A 의 '생기부 분석만' 학생(입시 관리 끔, 0025 · 항목 116)은 그때 자소서·면접 탭을 내지 않는다(학생 화면 줄은 '대상 아님'으로 흐리게) */
 export function essayTabs(app: App, sid: string, tid: number) {
   openStudent(app, sid);
+  const row = stuSlot.tabs?.(app, sid, tabOfMenu(app.route.menu) ?? "record");
+  if (row) return row;
   const manage = isManage(regOf(sid, tid));
-  // 생기부 진단·점수 근거는 [생기부] 메뉴 주소로(학생 한 명 화면의 생기부 탭 — 지금 켜진 자소서·면접 메뉴에 두면 그 메뉴 탭이 열림, 차례 4-2)
-  return [{ key: "record", label: "생기부 진단", href: href(app.ws, "record", sid) },
-    ...(app.ws === "yonsei" ? [] : [{ key: "basis", label: "점수 근거", href: href(app.ws, "record", sid, "basis") }]),
-    ...(manage ? [{ key: "essay", label: "자소서", href: admHref(app.ws, sid, "essay", String(tid)) },
-      { key: "interview", label: "면접", href: admHref(app.ws, sid, "interview", String(tid)) }] : [])];
+  return [{ key: "record", label: "생기부", href: href(app.ws, "record", sid), group: "입시" },
+    ...(manage ? [{ key: "essay", label: "자소서", href: admHref(app.ws, sid, "essay", String(tid)), group: "입시" },
+      { key: "interview", label: "면접", href: admHref(app.ws, sid, "interview", String(tid)), group: "입시" }] : [])];
 }
 
 export function essayMain(app: App, sid: string, tid: number): TemplateResult {
@@ -56,9 +60,11 @@ export function essayMain(app: App, sid: string, tid: number): TemplateResult {
   if (!d || d.track_id !== tid) return loadingView(app, sid, "자소서", tid);
   const ed = can(app, "admission", "editor"), admin = can(app, "admission", "admin"), p = d.profile, open = d.track_status === "active" && d.student_status === "active";
   const it = cur(), st = statusOf(curSchool(), p.essay_status); // 최종 제출·반려는 학교마다(지금 보는 학교)
+  // 머리 = 학생 한 명 화면 꼴(항목 117 E9): 이름 + 사실 한 줄(글자) · 칩은 상태(입시 학년도 · 지원학교 · 제출 상태 · 잠금)에만 · [← ○○ 목록]
+  const sh = stuHead(app, sid, d.student.school_name);
   return html`${head({
     crumb: admCrumb(app), title: label(d.student),
-    chips: html`<span class="chip info">${d.school_year}학년도 입시</span>${d.student.school_name ? html`<span class="chip">${sch(d.student.school_name)}</span>` : nothing}
+    chips: html`${sh.facts}<span class="chip info">${d.school_year}학년도 입시</span>
       ${d.target === UNASSIGNED ? html`<span class="chip">지원학교 미정</span>` : schools().length > 1 ? nothing : schoolChips(schools())}
       ${statusChips(schools(), p.essay_status, STATUS_CLS)}${p.essay_teacher_lock ? html`<span class="chip warn">🔒 선생님 잠금</span>` : nothing}
       ${workCtl(app, sid, "essay", tid)}`,
@@ -66,7 +72,7 @@ export function essayMain(app: App, sid: string, tid: number): TemplateResult {
     // 저장 표시(공용): 저장한 뒤 다시 고치면 '저장됨'을 지운다(아래 안내 띠가 '저장하지 않은 고친 글'을 알림)
     save: ed ? saveState(E.st === "saved" && dirty() ? "" : E.st, { detail: E.stMsg, retry: E.st === "failed" ? () => void save(app) : undefined }) : nothing,
     primary: ed ? html`<button class="btn pri" ?disabled=${!!E.busy || !open || !dirty()} @click=${() => save(app)}>${E.busy === "save" ? "저장 중…" : "저장하기"}</button>` : undefined,
-    actions: html`<a class="btn" href=${admHref(app.ws, sid, "essay", String(tid), "view")}>보기·PDF</a>
+    actions: html`${sh.back}<a class="btn" href=${admHref(app.ws, sid, "essay", String(tid), "view")}>보기·PDF</a>
       ${ed ? html`<button class="btn" ?disabled=${!!E.busy || !open} @click=${() => lockToggle(app)}>${p.essay_teacher_lock ? "잠금 풀기" : "선생님 잠금"}</button>` : nothing}
       ${admin && st === "최종제출" ? html`<button class="btn" title="학생이 다시 고칠 수 있게" ?disabled=${!!E.busy} @click=${() => unlockFinal(app)}>${schools().length > 1 ? `${curSchool()?.name ?? ""} ` : ""}최종 제출 반려</button>` : nothing}`,
   })}<div class="content">

@@ -100,7 +100,7 @@ export const GENERAL_BY_MENU: Record<string, GuideTask[]> = {
 export const BY_MENU: Record<string, MenuGuide> = {
   mock: { name: "모의고사", tasks: [
     { id: "m-open", title: "성적 넣을 시험 열기", need: { area: MOCK, role: "viewer" }, steps: [
-      { text: "위 띠의 [모의고사]를 누르면 가장 최근 시험의 성적 입력 화면이 열립니다.", clip: "m-open-1", go: to("mock") },
+      { text: "위 띠의 [모의고사]를 누르면 가장 최근 시험이 열립니다. 입력 권한이 있으면 성적 입력, 보기만 하면 종합성적 화면입니다.", clip: "m-open-1", go: to("mock") },
       { text: "다른 차수는 조건 줄 맨 앞의 [시험] 칸에서 고릅니다.", clip: "m-open-2", go: mock("input") },
       { text: "왼쪽 [시험 목록]에서는 지난 학년도 시험까지 보고 [열기]로 엽니다.", clip: "m-open-3", go: mock("manage") },
     ] },
@@ -114,6 +114,29 @@ export const BY_MENU: Record<string, MenuGuide> = {
       { text: "머리 오른쪽 [바뀐 내역]을 누릅니다.", clip: "m-undo-1", go: mock("input") },
       { text: "옆 창에서 누가 언제 어느 칸을 바꿨는지 봅니다.", clip: "m-undo-2", go: mock("input") },
       { text: "되돌릴 줄의 [되돌리기]를 누르고 확인합니다.", clip: "m-undo-3", go: mock("input") },
+    ] },
+    { id: "m-view", title: "종합성적·순위 보기", need: { area: MOCK, role: "viewer" }, steps: [
+      { text: "왼쪽 목록의 [종합성적]을 누르면 학생마다 문항·영역 점수와 석차·백분위가 나옵니다. 석차·백분위는 늘 전체 센터 기준입니다.", clip: "m-view-1", go: mock("total") },
+      { text: "[전체 접기]를 누르면 문항 칸이 접혀 합계만 보입니다. [전체 펼치기]로 다시 펼칩니다.", clip: "m-view-2", go: mock("total") },
+      { text: "[순위별 정리]에서 [기준](수학·과학·총점·환산 석차)을 고르면 그 차례로 줄을 세웁니다.", clip: "m-view-3", go: mock("rank") },
+      { text: "두 화면 모두 [결과 엑셀 내보내기]로 표를 엑셀 파일로 받습니다.", clip: "m-view-4", go: mock("rank") },
+    ] },
+    { id: "m-report", title: "성적표 보기·인쇄", need: { area: MOCK, role: "viewer" }, steps: [
+      { text: "왼쪽 목록의 [성적표]를 누릅니다. 성적표에 넣을 평균은 '성적표 평균' 줄에서 고르고, [기본값]을 켜 두면 학년 인원에 맞춰 저절로 고릅니다.", clip: "m-rep-1", go: mock("report") },
+      { text: "학생 이름을 누르면 성적표가 뽑히는 모양 그대로 큰 창에 뜹니다. [뒤 학생 ▶]으로 다음 학생을 봅니다.", clip: "m-rep-2", go: mock("report") },
+      { text: "창 머리의 [인쇄]·[PDF로 저장]으로 뽑습니다. ✕·Esc 로 닫으면 목록의 그 줄로 돌아옵니다.", clip: "m-rep-3", go: mock("report") },
+      { text: "여러 명은 줄 앞 칸을 고르고 [고른 학생 인쇄]를 누릅니다. [일괄 PDF (ZIP)]은 목록 전체를 한 번에 받습니다.", clip: "m-rep-4", go: mock("report") },
+    ] },
+    { id: "m-trend", title: "학생 성적 추이 보기", need: { area: MOCK, role: "viewer" }, steps: [
+      { text: "왼쪽 목록의 [성적 추이]를 누르고 [학생] 칸에서 학생을 고르면 차수마다 점수·석차·백분위가 나옵니다.", clip: "m-trend-1", go: mock("trend") },
+      { text: "[다음 학생]·[앞 학생]으로 옆 학생으로 갑니다.", clip: "m-trend-2", go: mock("trend") },
+      { text: "조건 줄의 [학년도]·센터·학년을 바꾸면 그 범위의 학생과 차수만 남습니다.", clip: "m-trend-3", go: mock("trend") },
+    ] },
+    { id: "m-set", title: "시험 설정 고치기", need: { area: MOCK, role: "admin" }, steps: [
+      { text: "왼쪽 목록 맨 아래 [모의고사 설정]을 누르면 지금 고른 시험의 설정이 열립니다.", clip: "m-set-1", go: mock("settings") },
+      { text: "[시행일]·환산 비율 같은 칸을 고치고 다른 칸으로 옮기면 그 칸만 바로 저장됩니다.", clip: "m-set-2", go: mock("settings") },
+      { text: "[+ 문항]으로 문항 줄을 더하고 영역·배점을 씁니다. 배점을 줄여 이미 넣은 점수가 넘치면 그 칸은 저장하지 않습니다.", clip: "m-set-3", go: mock("settings") },
+      { text: "새 시험은 [시험 목록]의 [+ 새 시험 만들기]로 만듭니다.", clip: "m-set-4", go: mock("manage") },
     ] },
   ] },
   class: { name: "실전특강", tasks: [
@@ -133,6 +156,51 @@ export const BY_MENU: Record<string, MenuGuide> = {
       { text: "왼쪽 목록의 [평가 대시보드]를 누르고 조건 줄의 [반] 단추로 반을 고릅니다.", clip: "c-dash-1", go: cls("dash") },
       { text: "'반 명단' 표의 머리(예: [석차])를 누르면 그 순서로 정렬됩니다. 한 번 더 누르면 거꾸로입니다.", clip: "c-dash-2", go: cls("dash") },
       { text: "학생 줄을 누르면 '학생 상세' 옆 창에 그 학생의 강점·보완과 그래프가 나옵니다. 옆 창의 [다음 학생]으로 표 차례대로 넘겨 봅니다(앞 학생 단추도 있습니다). '집중관리 대상' 칩을 눌러도 됩니다.", clip: "c-dash-3", go: cls("dash") },
+    ] },
+    { id: "c-time", title: "시간표 만들기", need: { area: CLASS, role: "editor" }, steps: [
+      { text: "왼쪽 목록의 [시간표]를 누릅니다. 요일 틀이 비어 있으면 [주차 일괄 생성]이 잠겨 있고 옆에 까닭이 적힙니다.", clip: "c-time-1", go: cls("summary") },
+      { text: "[+ 시간대 추가]를 누르고 창에서 [요일]·[시작]·[끝]을 정한 뒤 [저장]을 누릅니다.", clip: "c-time-2", go: cls("summary") },
+      { text: "[주차 일괄 생성]을 누르고 요일마다 날짜를 고른 뒤 [복사 생성하기]를 누르면 [날짜별 회차]에 회차가 생깁니다.", clip: "c-time-3", go: cls("summary") },
+      { text: "[수업 현황]에서 다음 수업·진행한 회차·반을 한눈에 봅니다.", clip: "c-time-4", go: cls("overview") },
+    ] },
+    { id: "c-plan", title: "진도 적기", need: { area: CLASS, role: "editor" }, steps: [
+      { text: "왼쪽 목록의 [진도]를 누르고 [과목별 보기]·[학급별 보기]로 표 모양을 고릅니다.", clip: "c-plan-1", go: cls("math") },
+      { text: "[+ 주차 추가]를 누르고 [주차 이름]을 쓴 뒤 [저장]을 누릅니다. 비우면 'N주차'가 됩니다.", clip: "c-plan-2", go: cls("math") },
+      { text: "표 칸에 진도를 쓰고 다른 곳을 누르면 그 칸만 저장됩니다. 주차 이름을 누르면 바꾸거나 삭제합니다.", clip: "c-plan-3", go: cls("math") },
+    ] },
+    { id: "c-roster", title: "수강생 넣기·반 정하기", need: { area: CLASS, role: "editor" }, steps: [
+      { text: "왼쪽 목록의 [학생·반편성]을 누르면 이 과정의 수강생과 반·반편성 점수가 나옵니다.", clip: "c-ros-1", go: cls("roster") },
+      { text: "[+ 학생 추가]를 누르고 [학생 찾기] 칸에 이름을 써서 [찾기]를 누릅니다.", clip: "c-ros-2", go: cls("roster") },
+      { text: "넣을 학생을 골라 [넣기]를 누릅니다.", clip: "c-ros-3", go: cls("roster") },
+      { text: "그 학생 줄의 반 칸에서 반을 고르면 바로 저장됩니다. 그만둔 학생은 줄 끝 상태 단추로 바꿉니다.", clip: "c-ros-4", go: cls("roster") },
+    ] },
+    { id: "c-status", title: "입력이 빠진 곳 찾기", need: { area: WEEKLY, role: "viewer" }, steps: [
+      { text: "왼쪽 목록의 [입력 현황]을 누르면 회차 × 반 표에 '넣은 학생 / 수강생' 수가 나옵니다. 지난 회차의 빈칸은 빨강, 일부만 넣은 칸은 주황입니다.", clip: "c-stat-1", go: cls("status") },
+      { text: "칸을 누르면 그 회차·그 반의 [성적 입력] 표로 갑니다.", clip: "c-stat-2", go: cls("status") },
+      { text: "[입력 현황]으로 돌아와 [다시 불러오기]를 누르면 다른 분이 넣은 것까지 다시 셉니다. [엑셀로 내보내기]로 표를 받습니다.", clip: "c-stat-3", go: cls("status") },
+    ] },
+    { id: "c-sheet", title: "실전특강 성적표 보기", need: { area: WEEKLY, role: "viewer" }, steps: [
+      { text: "왼쪽 목록의 [실전특강 성적표]를 누르고 회차 단추(예: [2회차])를 누릅니다.", clip: "c-sht-1", go: cls("mock") },
+      { text: "반 단추(예: [가상 2반])로 반을 고르면 그 반의 과목 점수·환산 점수·석차가 나옵니다. 전체는 모든 반입니다.", clip: "c-sht-2", go: cls("mock") },
+      { text: "[보기·인쇄]를 누르면 뽑히는 모양 그대로 큰 창이 뜹니다. 창에서 [인쇄]합니다.", clip: "c-sht-3", go: cls("mock") },
+    ] },
+    { id: "c-report", title: "학생 리포트 보기·뽑기", need: { area: WEEKLY, role: "viewer" }, steps: [
+      { text: "왼쪽 목록의 [학생 리포트]를 누르고 반과 [리포트 차수]를 고릅니다. 리포트 1차 = 실전특강 평가 1~3회차입니다.", clip: "c-rep-1", go: cls("report") },
+      { text: "학생 이름을 누르면 리포트가 큰 창으로 열립니다. [뒤 학생 ▶]으로 다음 학생을 봅니다.", clip: "c-rep-2", go: cls("report") },
+      { text: "창 머리의 [인쇄]·[PDF로 저장]으로 뽑습니다. ✕·Esc 로 닫으면 목록으로 돌아옵니다.", clip: "c-rep-3", go: cls("report") },
+      { text: "총평은 줄의 [총평 고치기]로 옆 창을 열어 씁니다. 칸을 떠나면 바로 저장됩니다(입력 권한).", clip: "c-rep-4", go: cls("report") },
+      { text: "여러 명은 줄 앞 칸을 고르고 [고른 학생 인쇄], 반 전체는 [반 전체 인쇄·PDF]를 누릅니다.", clip: "c-rep-5", go: cls("report") },
+    ] },
+    { id: "c-focus", title: "집중관리·과목 경보 보기", need: { area: WEEKLY, role: "viewer" }, steps: [
+      { text: "왼쪽 목록의 [집중관리]를 누르면 리포트 차수마다 반별 종합점수 하위 학생과 취약 과목이 나옵니다.", clip: "c-foc-1", go: cls("focus") },
+      { text: "조치를 했으면 그 줄의 [+ 기록]을 누릅니다(입력 권한).", clip: "c-foc-2", go: cls("focus") },
+      { text: "창에서 [내용]을 쓰고 [저장]을 누르면 '사후관리 기록' 칸에 나옵니다.", clip: "c-foc-3", go: cls("focus") },
+      { text: "[과목 경보]는 점수를 저장할 때마다 회차별로 계산됩니다. [반별 (담임)]·[전체 현황]으로 묶음을 바꿉니다.", clip: "c-foc-4", go: cls("alerts") },
+    ] },
+    { id: "c-set", title: "과정·반과 평가 기준 정하기", need: { area: CLASS, role: "admin" }, steps: [
+      { text: "왼쪽 목록 맨 아래 [실전특강 설정]을 누르면 [과정·반]이 열립니다.", clip: "c-set-1", go: cls("setup") },
+      { text: "과정·학기·과목·반마다 [+ 추가]를 누르고 창에서 이름을 써서 [저장]합니다.", clip: "c-set-2", go: cls("setup") },
+      { text: "[평가·경보 기준]에서 가중치·경보 칸을 고치고 [저장]을 누릅니다. 고친 것을 버리려면 [고친 것 취소]를 누릅니다.", clip: "c-set-3", go: cls("rules") },
     ] },
   ] },
   // 내신: 옛 내신 사이트에는 사용법 글이 없었다(53번 D-15). 화면 안 [사용법 안내](naesin/help.ts · analysis/help.ts)는 W-HUB 가 새로 쓴 글이라 그대로 둔다.
@@ -160,6 +228,21 @@ export const BY_MENU: Record<string, MenuGuide> = {
       { text: "조건 줄의 [학교]를 고르면 그 학교만 봅니다.", clip: "n-trend-2", go: nsn("school") },
       { text: "[학생별 추이]에서 [학생] 칸으로 학생을 고르면 그 학생의 점수와 같은 학교·학년 평균이 나옵니다.", clip: "n-trend-3", go: nsn("student") },
       { text: "◀ ▶ 단추([앞 학생]·[다음 학생])로 옆 학생으로 갑니다.", clip: "n-trend-4", go: nsn("student") },
+    ] },
+    { id: "n-stats", title: "성적 통계 보기", need: { area: NAESIN, role: "viewer" }, steps: [
+      { text: "왼쪽 목록의 [성적 통계]를 누르면 고른 시험의 응시·평균·만점·90점 이상과 점수 범위 분포가 나옵니다.", clip: "n-stat-1", go: nsn("stats") },
+      { text: "조건 줄의 [학교]와 학년 단추(예: [2학년])로 좁힙니다. 아래 '학교·학년별' 표도 같이 바뀝니다.", clip: "n-stat-2", go: nsn("stats") },
+      { text: "시험 단추(예: [1학기 중간])를 누르면 그 시험의 통계로 바뀝니다.", clip: "n-stat-3", go: nsn("stats") },
+    ] },
+    { id: "n-qstats", title: "출제 통계·기출 시험 목록 보기", need: { area: PAPER, role: "viewer" }, steps: [
+      { text: "왼쪽 목록 '기출 분석' 묶음의 [출제 통계]를 누르면 고른 범위의 형태·단원·난이도·유형 비율이 나옵니다.", clip: "n-qst-1", go: nsn("qstats") },
+      { text: "학년 단추(예: [2학년])로 범위를 좁힙니다. [보기·인쇄]·[이미지로 저장]으로 내보냅니다.", clip: "n-qst-2", go: nsn("qstats") },
+      { text: "[기출 시험 목록]에는 문항을 넣은 시험이 줄로 나옵니다. [범위]로 넓히거나 좁히고, 줄을 누르면 그 시험의 문항 입력으로 갑니다.", clip: "n-qst-3", go: nsn("qlist") },
+    ] },
+    { id: "n-set", title: "과목·선택 목록 정하기", need: { area: PAPER, role: "admin" }, steps: [
+      { text: "왼쪽 목록 맨 아래 [내신 설정]을 누릅니다.", clip: "n-set-1", go: nsn("qsettings") },
+      { text: "[새 과목 이름]을 쓰고 [+ 과목 추가]를 누르면 과목이 생깁니다. 사용을 끄면 조건 줄에서 빠집니다.", clip: "n-set-2", go: nsn("qsettings") },
+      { text: "'선택 목록'에서 [종류]를 고르고 [선택 목록] 칸에 한 줄에 하나씩 씁니다. 칸을 벗어나면 저장되고, 문항 입력의 고르기 칸에 나옵니다.", clip: "n-set-3", go: nsn("qsettings") },
     ] },
   ] },
   // 일일보고(작업공간 B): 옛 운영 시트에는 사용법 글이 없었다(유형마다 붙은 짧은 안내는 사람 이름이 들어 있어 DB 설정에 둠). 화면 안 [사용법 안내]는 W-HUB 글
