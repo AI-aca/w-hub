@@ -885,5 +885,7 @@ table.g.st .stc{min-height:24px}
 .filepick input[type=file]{display:none}
 /* 좁은 화면(1100px 아래): 왼쪽은 저절로 접힌다(shell/layout.ts). 펼쳐도 본문 위에 겹쳐 보여 본문이 좁아지지 않는다 */
 @media (max-width:1099px){
-  .side.over{position:absolute;top:0;bottom:0;left:0;z-index:var(--z-sticky);box-shadow:var(--sh-pop)}
+  .side.over{position:absolute;top:0;bottom:0;left:0;z-index:var(--z-top);box-shadow:var(--sh-pop)}
+  /* 펼친 목록 밖(본문 자리)을 누르면 닫기만 한다 — 본문 단추가 눌리지 않게 본문 위를 덮는 빈 막(shell/layout.ts, 본문 뒤에 두어 같은 층의 본문 고정 머리보다 위) */
+  .side-scrim{position:absolute;inset:0;z-index:var(--z-sticky);background:transparent}
 }
