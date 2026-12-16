@@ -16,7 +16,7 @@ import { can } from "./shell/app";
 import { stuSlot, visibleStudents } from "./shell/stuslot";
 import { studentSheet } from "./shell/studentreg";
 import { renderGate } from "./shell/gate";
-import { layout, visibleMenus } from "./shell/layout";
+import { layout, visibleMenus, watchMore } from "./shell/layout";
 import { MENUS } from "./shared/core/menu";
 import { menuDenied } from "./shell/denied";
 import { homeView, resetHome } from "./areas/home/view";
@@ -188,6 +188,7 @@ async function boot(): Promise<void> {
   token.onChange(() => { if (!token.get()) stopLoops(); }); // 로그아웃·만료: 5초 확인·다시 보내기 등 주기 작업을 모두 멈춤
   window.addEventListener("hashchange", draw);
   document.addEventListener("click", sheetClick);
+  watchMore(); // 가로로 넘치는 줄의 '더 있음' 표시(탭 줄 밖 단추 묶음·표 상자도, 117 2절 표 25~28)
   // 로고(로그인 없이 받음): 바뀌면 지금 화면을 다시 그린다 — 로그인 화면이면 로그인 화면을, 들어온 뒤면 위 띠를
   onBrand(() => { if (app) draw(); else if (lastGate) { gateKey = ""; gate(lastGate); } });
   void loadBrand();
