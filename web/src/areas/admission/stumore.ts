@@ -5,15 +5,16 @@ import { html, type TemplateResult } from "lit-html";
 import { errMsg, toast, ymd } from "../../shared/ui/ui";
 import { MAT_KIND_KO, MAT_SCHOOLS, type MatKind, matSchoolOf, matYearOf } from "./sciwords";
 import { redraw, sapi } from "./studentpage";
+import { retryable, stuFail } from "./stufail";
 
 interface Mat { id: number; school_name: string; file_name: string; file_size: number; created_at: string }
-const M = { kind: "" as MatKind | "", rows: null as Mat[] | null, err: "", year: "", school: "", fo: false };
+const M = { kind: "" as MatKind | "", rows: null as Mat[] | null, err: "", again: false, year: "", school: "", fo: false };
 /** 작업공간 B(외고·국제고)는 과학고 줄인 이름으로 찾지 않는다 — 올릴 때 고른 학교(없으면 '기타') */
 const schoolOf = (m: Mat) => m.school_name || (M.fo ? "" : matSchoolOf(m.file_name)) || "기타";
 const mb = (n: number) => `${(n / 1024 / 1024).toFixed(1)}MB`;
 
 async function load(kind: MatKind): Promise<void> {
-  try { M.rows = (await sapi<{ rows: Mat[] }>("stuMatList", { kind })).rows; M.err = ""; } catch (e) { M.err = errMsg(e); }
+  try { M.rows = (await sapi<{ rows: Mat[] }>("stuMatList", { kind })).rows; M.err = ""; } catch (e) { M.err = errMsg(e); M.again = retryable(e); }
   redraw();
 }
 async function view(m: Mat): Promise<void> {
@@ -35,7 +36,7 @@ export function matPage(kind: MatKind, fo = false): TemplateResult {
           <option value="">학교 전체</option>${(fo ? [...new Set([...all.map(schoolOf).filter((s) => s !== "기타"), "기타"])]
             : [...new Set([...MAT_SCHOOLS, ...all.map(schoolOf).filter((s) => s !== "기타"), "기타"])]).map((s) => html`<option value=${s}>${s}</option>`)}</select>
         <span class="note">파일 ${list.length}개</span></div>
-      ${M.err ? html`<div class="empty" role="alert">${M.err}</div>` : !M.rows ? html`<div class="loading">불러오는 중…</div>`
+      ${M.err ? stuFail(M.err, M.again && M.kind ? () => { const k = M.kind as MatKind; M.err = ""; redraw(); void load(k); } : null) : !M.rows ? html`<div class="loading">불러오는 중…</div>`
         : list.length ? html`<ul class="stu-files">${list.map((m) => html`<li><div class="stu-fn"><b>${m.file_name}</b>
             <span class="note">${schoolOf(m)} · ${mb(m.file_size)} · ${ymd(m.created_at)}</span></div>
             <button class="btn sm" aria-label=${`${m.file_name} 보기`} @click=${() => view(m)}>보기</button></li>`)}</ul>`

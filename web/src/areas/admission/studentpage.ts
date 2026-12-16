@@ -11,6 +11,7 @@ import { errMsg } from "../../shared/ui/ui";
 import { essayHome, essayPage } from "./stuessay";
 import { iqHome } from "./stuiq";
 import { helpPage, matPage } from "./stumore";
+import { retryable, stuFail } from "./stufail";
 import { stuAsgPage } from "./assignments";
 import "./stu.css";
 
@@ -28,7 +29,7 @@ export interface Home {
   ws?: string; teacher_name?: string; class_group?: string; has_common_assignment?: boolean; undecided?: boolean;
 }
 /** 화면 상태: 링크 · 메뉴 · 첫 화면 자료 · 열린 쪽(자소서 쓰기 / 뷰어) */
-export const ST = { link: "", menu: "ps" as Menu, home: null as Home | null, err: "", page: "" as "" | "edit" | "view", root: null as HTMLElement | null };
+export const ST = { link: "", menu: "ps" as Menu, home: null as Home | null, err: "", again: false, page: "" as "" | "edit" | "view", root: null as HTMLElement | null };
 
 /** 주소에 학생 링크가 있으면 그 값(없으면 빈 값) */
 export function studentLinkInUrl(): string {
@@ -47,14 +48,15 @@ export function studentBoot(root: HTMLElement): void {
   void loadHome();
 }
 export async function loadHome(): Promise<void> {
-  try { ST.home = await sapi<Home>("stuHome"); ST.err = ""; } catch (e) { ST.err = errMsg(e); }
+  try { ST.home = await sapi<Home>("stuHome"); ST.err = ""; } catch (e) { ST.err = errMsg(e); ST.again = retryable(e); }
   redraw();
 }
 export function go(m: Menu): void { ST.menu = m; ST.page = ""; redraw(); scrollTo(0, 0); }
 
 function view(): TemplateResult {
   if (ST.err && !ST.home) return html`<div class="stu-wrap"><header class="stu-top"><b>W-HUB</b><span class="note">학생 화면</span></header>
-    <main class="stu-main"><h1 class="stu-h">링크를 열 수 없습니다</h1><div class="card"><div class="empty" role="alert">${ST.err}</div></div></main></div>`;
+    <main class="stu-main"><h1 class="stu-h">${ST.again ? "화면을 불러오지 못했습니다" : "링크를 열 수 없습니다"}</h1>
+    <div class="card">${stuFail(ST.err, ST.again ? () => { ST.err = ""; redraw(); void loadHome(); } : null)}</div></main></div>`;
   if (!ST.home) return html`<div class="stu-wrap"><div class="loading">불러오는 중…</div></div>`;
   const h = ST.home;
   return html`<div class="stu-wrap">
