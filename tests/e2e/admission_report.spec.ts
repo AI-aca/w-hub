@@ -203,6 +203,16 @@ test("학부모용: 인쇄(확인 → 문서 제목 = 파일 이름) · PDF 내�
   await expect(page.locator(".side")).toBeHidden();
   await expect(page.locator(".dg-tabs")).toBeHidden();
   await shot(page, "08_인쇄모양_학부모용");
+  // 쪽 꼬리는 쪽 여백 칸에(둘러보기 12-17 결정 4): 종이 안 꼬리는 인쇄에서 숨김 · 여백 칸 = '생활기록부 진단 · 이름' + n / 전체 쪽
+  await expect(page.locator(".dg .dg-pf").first()).toBeHidden();
+  expect(await page.evaluate(() => [...document.querySelectorAll("head style")].map((x) => x.textContent ?? "").find((t) => t.includes("@page dg{@bottom-left")) ?? "")).toContain("@bottom-left{content:\"생활기록부 진단 · 가상가\"");
+  // 이름 줄은 한 줄: 아주 긴 이름·학교여도 이름 줄 높이(본문 높이)가 그대로 — 이름 길이가 쪽 수를 바꾸지 않음
+  const stuH = () => page.locator(".dg .dg-stu").first().evaluate((e) => Math.round(e.getBoundingClientRect().height));
+  const h0 = await stuH();
+  await page.locator(".dg .dg-stu").first().evaluate((e) => { e.querySelector("h2")!.textContent = "가상가".repeat(12); e.querySelector(".dg-pill")!.textContent = "가상아주긴이름국제중학교부설영재".repeat(3); });
+  expect(await stuH(), "긴 이름에도 이름 줄 높이 그대로").toBe(h0);
+  await page.reload();
+  await expect(page.locator(".dg .dg-page").first()).toBeVisible();
   await page.emulateMedia({ media: "screen" });
   // PDF
   await page.getByRole("button", { name: "PDF로 저장" }).click();

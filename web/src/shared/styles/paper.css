@@ -57,7 +57,9 @@
   /* 가로 종이: A4 가로 높이(210mm = 793.7px)보다 794px 가 조금 길어 빈 둘째 쪽이 생기던 것 → 인쇄에서만 793px */
   #paper-print :is(.paper.land){page:paper-land; height:793px}
   #paper-print :is(.paper, .mrp):last-child{break-after:auto; page-break-after:auto}
-  #paper-print .paper.flow{height:auto}
+  /* 흐르는 종이: 위·아래 여백은 쪽(@page, paper.ts flowPages)이 맡고 그 여백 칸에 쪽마다 짧은 머리·만든 날·쪽 번호·작업공간을 찍는다 — 종이 안 꼬리는 인쇄에서 뺀다(둘러보기 12-17 결정 1) */
+  #paper-print .paper.flow{height:auto; min-height:0; padding-top:0; padding-bottom:0}
+  #paper-print .paper.flow > .paper-f{display:none}
   #paper-print :is(tr, .p-keep, .rp-card, .rp-box, .rp-plan .pl, .chart-box, .daily-paper > .card){break-inside:avoid; page-break-inside:avoid}
   #paper-print thead{display:table-header-group}
   #paper-print :is(.no-print, .noprint){display:none!important}

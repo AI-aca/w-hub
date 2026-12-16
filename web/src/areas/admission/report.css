@@ -183,7 +183,16 @@
   .dg .dg-ac b{font-size:14.5px}
   .dg .dg-ac .h{font-size:13.5px;line-height:1.45}
   .dg .dg-ac .dg-w{margin-top:0}
+  /* 쪽 꼬리는 종이 안 글(.dg-pf)이 아니라 쪽 여백 칸에(report.ts printIt 이 이름·쪽 번호를 넣음) — 본문이 쪽을 꽉 채워도 꼬리가 다음 쪽 맨 위로 밀리지 않는다(둘러보기 12-17 결정 4) */
+  /* (PDF 로 저장 — .dg-pdf 로 바뀌어 쓰이는 꼬리 자리는 그대로, 브라우저 인쇄에서만 숨김: 선택자가 .dg 로 시작하지 않게) */
+  body:has(.dg) .dg-page > .dg-pf{display:none}
   .dg .dg-pf{height:0;margin:0;padding:0;border:0;overflow:visible;position:relative}
   .dg .dg-pf::before{content:"";position:absolute;left:0;right:0;top:6px;border-top:1px solid var(--line)}
   .dg .dg-pf span{position:absolute;top:10px;left:0;white-space:nowrap}
+  /* 이름 줄은 한 줄: 긴 이름·학교는 줄이고(…) 줄을 늘리지 않는다 — 이름 길이가 쪽 수를 바꾸지 않게. 학교·센터 칩이 먼저 줄고 이름은 끝까지 남김 */
+  .dg .dg-stu{flex-wrap:nowrap;min-width:0}
+  .dg .dg-stu h2{flex:0 1 auto;min-width:0;max-width:60%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .dg .dg-meta{flex:1 1 0;flex-wrap:nowrap;min-width:0;overflow:hidden}
+  .dg .dg-meta .dg-pill{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+  .dg .dg-meta .dg-pill:not(:first-child){flex-shrink:0} /* 줄어드는 것은 학교 칩만(센터·반영 학기는 짧음) */
 }

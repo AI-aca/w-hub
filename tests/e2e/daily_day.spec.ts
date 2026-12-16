@@ -46,7 +46,7 @@ async function paperSame(page: import("@playwright/test").Page, src: string, tit
   const pv = page.locator("dialog.pv");
   await expect(pv.locator(".paper")).toHaveCount(pages);
   await expect(pv.locator(".paper-title").first()).toHaveText(title);
-  await expect(pv.locator(".paper-pg").last()).toHaveText(`${pages} / ${pages}`);
+  await expect(pv.locator(".paper-pg").last(), "이어지는 종이는 꼬리에 쪽 번호를 적지 않음(인쇄 때 쪽마다 찍음 — 둘러보기 12-17 결정 1)").toHaveText("");
   expect(await txt("dialog.pv .paper table")).toEqual(screen);
   await expect(pv.locator(".paper.over")).toHaveCount(0);
   expect(await pv.locator(".paper .paper-b").evaluateAll((bs) => bs.filter((b) => b.scrollWidth > b.clientWidth + 1).length), "종이 옆으로 넘친 것 없음").toBe(0);
@@ -63,9 +63,17 @@ async function paperSame(page: import("@playwright/test").Page, src: string, tit
   await page.evaluate(() => { window.print = () => { (window as unknown as { __pt: string }).__pt = document.title; }; });
   await pv.getByRole("button", { name: "인쇄", exact: true }).click();
   await expect(page.locator("#paper-print .paper")).toHaveCount(pages);
+  // 인쇄 쪽 꾸밈(paper.ts flowPages): 종이마다 이름 붙은 쪽 · 둘째 쪽부터 짧은 머리 · 모든 쪽 아래 만든 날 · n / 전체 · 작업공간 — 인쇄가 끝나면 지움
+  await expect.poll(() => page.locator("#paper-print .paper.flow").first().evaluate((e) => (e as HTMLElement).style.getPropertyValue("page"))).toBe("paper-flow-0"); // 종이를 그린 다음 틀에 붙음(기다림)
+  const pageCss = () => page.evaluate(() => [...document.querySelectorAll("head style")].map((x) => x.textContent ?? "").filter((t) => t.includes("@page paper-flow-0")).join(""));
+  const css = await pageCss();
+  expect(css).toContain(`@top-left{content:"${title} · `);
+  expect(css).toContain("counter(page) \" / \" counter(pages)");
+  expect(css).toContain("@page paper-flow-0:first{@top-left{content:none}}");
   await expect.poll(() => page.evaluate(() => (window as unknown as { __pt?: string }).__pt ?? "")).toMatch(new RegExp(`^${title} 20\\d\\d`));
   await page.evaluate(() => { if (document.getElementById("paper-print")) dispatchEvent(new Event("afterprint")); });
   await expect(page).toHaveTitle(t0);
+  expect(await pageCss(), "인쇄 뒤 쪽 꾸밈 지움").toBe("");
   await pv.getByRole("button", { name: "닫기", exact: true }).click();
   await expect(pv).toHaveCount(0);
 }

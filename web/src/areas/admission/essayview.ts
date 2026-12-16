@@ -1,17 +1,19 @@
 // 입시 › 자소서 뷰어·PDF(원본 과학고 사이트 openPsViewerModal + PDF 다운로드). 6-9.
 //   지원학교 문항마다 [라벨] · 문항 내용 · 저장된 최신 글(세부 문항이면 칸마다 제목). 저장하지 않은 글은 나오지 않는다.
 //   PDF 는 브라우저 인쇄로 만든다(인쇄 창에서 'PDF로 저장'). 파일 이름 = [자소서] 이름(학교). 구글 연결 없음(원본은 화면 글을 그림으로 떠 PDF 파일을 바로 내려받았음 — 52번 4-9).
+//   인쇄는 공용 종이 틀(로고 · 작업공간 · 만든 날 · 쪽마다 짧은 머리와 쪽 번호 · 누구 것인지, 둘러보기 12-17 결정 3)로.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { admHref } from "../../shared/core/route";
+import { paperSheet, printPapers } from "../../shared/ui/paper";
 import { dt, ymd } from "../../shared/ui/ui";
-import type { App } from "../../shell/app";
+import { type App, wsName } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { qSetupGo } from "./sciset";
 import { label } from "./state";
 import { curSchool, dirty, E, load, pickSchool, retry, saved, schools, SPLIT, splitParts } from "./essaystate";
 import { failView, loadingView } from "./loading";
 import { schoolTabs } from "./essayschools";
-import { essayFileName, printAs } from "./print";
+import { essayFileName } from "./print";
 import { essayTabs, otherDirty } from "./essayedit";
 import "./essay.css";
 import { admCrumb } from "./crumb";
@@ -32,7 +34,7 @@ export function essayViewMain(app: App, sid: string, tid: number): TemplateResul
     crumb: admCrumb(app), title: name,
     chips: html`<span class="chip info">${d.school_year}학년도 입시</span><span class="chip">보기</span>`,
     tabs: essayTabs(app, sid, tid), tab: "essay",
-    primary: html`<button class="btn pri" @click=${() => void printAs(fname)}>인쇄·PDF로 저장</button>`,
+    primary: html`<button class="btn pri" @click=${() => void printEssay(app, fname)}>인쇄·PDF로 저장</button>`,
     actions: html`<a class="btn" href=${admHref(app.ws, sid, "essay", String(tid))}>첨삭으로</a>`,
   })}<div class="content adm-ev">
     ${dirty() ? html`<div class="callout al-in noprint" role="status">저장하지 않은 고친 글은 보기에 나오지 않습니다. 첨삭 화면으로 돌아가 저장하세요.</div>` : nothing}
@@ -54,19 +56,32 @@ export function essayDialog(app: App, sid: string, tid: number, editHref: string
   const sc = curSchool(), target = sc?.name ?? d.target, name = label(d.student);
   return {
     title: html`${name} 자소서 <span class="chip">${d.school_year}학년도 입시</span>`,
-    actions: html`<button class="btn sm" @click=${() => void printAs(essayFileName(name, target))}>인쇄</button>
-      <button class="btn sm" title="인쇄 창에서 'PDF로 저장'을 고릅니다" @click=${() => void printAs(essayFileName(name, target))}>PDF로 저장</button>
+    actions: html`<button class="btn sm" @click=${() => void printEssay(app, essayFileName(name, target))}>인쇄</button>
+      <button class="btn sm" title="인쇄 창에서 'PDF로 저장'을 고릅니다" @click=${() => void printEssay(app, essayFileName(name, target))}>PDF로 저장</button>
       <a class="btn sm" href=${editHref}>고치러 가기</a>`,
     body: html`<div class="adm-ev">${paper(app)}</div>`,
   };
 }
 
+/** 인쇄·PDF: 공용 종이 틀 한 장(이어지는 종이 — 쪽마다 짧은 머리·쪽 번호는 printPapers). 머리 = 로고(학생 센터 → 공통) · 작업공간 · '자기소개서' · 누구 것인지 한 줄 */
+function printEssay(app: App, fname: string): Promise<void> {
+  const d = E.data!;
+  const sc = curSchool(), target = sc?.name ?? d.target;
+  const info = `${label(d.student)} · ${sc?.kind === "gifted" ? "영재학교" : "지원학교"} ${target || "미정"} · ${d.school_year}학년도 입시`;
+  return printPapers(() => paperSheet({ ws: app.ws, org: wsName(app), title: "자기소개서", info, center: d.student.center_id }, html`<div class="adm-ev ev-sheet">${evPage(app)}</div>`, { page: 1, pages: 1, cls: "flow" }), undefined, fname);
+}
+
 /** 자소서 종이(학교 고르기 + 문항마다 글) — 뷰어 화면과 큰 창이 같이 쓴다 */
 function paper(app: App): TemplateResult {
   const d = E.data!;
+  const sc = curSchool(), target = sc?.name ?? d.target;
+  return html`<div class="noprint">${schoolTabs(schools(), target, (n) => { pickSchool(n); app.redraw(); })}</div>${evPage(app)}`;
+}
+/** 문항마다 저장된 글(화면 종이·인쇄 종이 같이) */
+function evPage(app: App): TemplateResult {
+  const d = E.data!;
   const sc = curSchool(), target = sc?.name ?? d.target, name = label(d.student), qs = (sc ? sc.conf : d.conf)?.questions ?? [];
-  return html`<div class="noprint">${schoolTabs(schools(), target, (n) => { pickSchool(n); app.redraw(); })}</div>
-    <div class="ev-page">
+  return html`<div class="ev-page">
       <h2 class="ev-title">${name} 학생의 자기소개서</h2>
       <div class="ev-meta">${sc?.kind === "gifted" ? "영재학교" : "지원학교"} <b>${target || "미정"}</b> · ${d.school_year}학년도 입시 · ${dt(ymd(new Date().toISOString()))} 기준</div>
       ${qs.length ? qs.map((q) => {
