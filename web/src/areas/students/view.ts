@@ -1,11 +1,16 @@
 // 학생(화면 하나라 왼쪽 목록 없음, docs/화면_기준.md 3-0): 조건 줄 = 연도·구분(작업공간 A)·센터·검색·보관 학생, 본문 = 학생 표.
-// 한 학생을 열면(#/…/students/<id>/<탭>) 왼쪽 = [목록으로] + 같은 조건의 학생 명단(찾기 칸), 본문 = 그 학생(detail.ts — 5탭).
+// 한 학생을 열면 = 학생 한 명 화면(사이트에 하나 — 어느 메뉴에서 열어도 이 화면, 주소 #/…/<켜진 탭의 메뉴>/<학생>, shared/core/sturoute.ts).
+//   왼쪽 = [← ○○ 목록] + 처음 연 목록의 명단(한 줄, 칩 없음 — 뼈대 확정 3절, shell/stuslot.ts origin). 학생 목록에서 열었거나 새로 고쳤으면 학생 목록(같은 조건).
+//   본문 = 그 학생(detail.ts — 탭 = 위 띠 메뉴).
 // 고른 조건은 주소(?y=&k=&c=&q=&ar=)에 남아 목록 ↔ 학생을 오가도 이어진다.
 // 연도(두 작업공간 같음, 설계 60번): 처음에는 올해 학생. 지난 해·연도 없음·전체는 고를 때만. 검색은 연도·구분과 상관없이 명부 전체에서 찾는다.
 // 구분은 명단·표·건수·학생 상세 머리·구분 카드 머리 모두 '고른 연도의 구분' 한 가지로 보인다(검수 M-3).
 // 센터가 하나뿐인 작업공간(작업공간 B)은 센터 고르기를 보이지 않는다(57번 4절).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { markQ, qChanged } from "../../shared/core/route";
+import { MENUS } from "../../shared/core/menu";
+import { stuTabOf } from "../../shared/core/sturoute";
+import { stuSlot, type StuItem } from "../../shell/stuslot";
 import { nw, ymd } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import { type Col, table } from "../../shared/ui/table";
@@ -16,7 +21,7 @@ import { bulkForm } from "./bulkadd";
 import "./regdlg"; // [+ 학생 등록] 창을 shell/studentreg.ts 자리에 걸어 둔다(입시 왼쪽 위 칸이 부름, 항목 117)
 import { detailMain } from "./detail";
 import { formBody } from "./info";
-import { byCenter, inYearRows, label, leaveDetail, loadDetail, loadList, qOf, type Row, S, toList, toOne } from "./state";
+import { byCenter, inYearRows, label, leaveDetail, loadDetail, loadList, qOf, refreshSummary, type Row, S, toList, toOne, toTab } from "./state";
 import { countPicks, countYears, inPick, TRACKS, lastYear, type Pick, pickLabel, pickSelect, savePick, tracksIn, trackChips, yearLabel, type YearPick, yearSelect } from "./tracks";
 
 function applyQ(app: App, q: Record<string, string>): void {
@@ -41,6 +46,7 @@ export function studentsView(app: App): View {
     Object.assign(S, { ws: app.ws, rows: [], loaded: false, center: "", q: "", pick: "", year: "", yearNote: "", tracked: false, detailId: "", detail: null, form: null, conflict: null, saveBusy: false });
   }
   if (!S.loaded && !S.loading && !S.err) void loadList(app);
+  stuSlot.changed = (id) => { if (id === S.detailId) void refreshSummary(app, id); };
   const sel = app.route.parts[0] ?? "";
   if (sel && sel !== "new" && sel !== S.detailId) void loadDetail(app, sel);
   if (sel === "new" && S.detailId !== "new") {
@@ -48,7 +54,9 @@ export function studentsView(app: App): View {
     S.form = { name: "", name_no: 0, center_id: myCenters(app, "students")[0]?.id ?? null, school_name: "", entry_year: null, student_phone: "", parent_phone: "", memo: "" };
   }
   if (!sel && S.detailId) leaveDetail();
-  applyQ(app, app.route.q);
+  // 주소 조건은 학생 메뉴 주소일 때만 읽는다(다른 메뉴의 학생 주소에 붙은 그 메뉴 조건 — 예: 입시 목록의 q 검색 — 이 학생 목록을 바꾸지 않게)
+  // 다른 메뉴의 학생 주소는 학생 화면이 만든 주소(표시 sl=1 — state.ts toTab)일 때만 읽는다(#193 검수 3)
+  if (app.route.menu === "students" || app.route.q.sl === "1") applyQ(app, app.route.q);
 
   const cens = myCenters(app, "students");
   const oneCenter = centersOf(app).length <= 1;
@@ -74,20 +82,10 @@ export function studentsView(app: App): View {
     ${cf(html`<label class="chk"><input type="checkbox" .checked=${S.archived}
         @change=${(e: Event) => { S.archived = (e.target as HTMLInputElement).checked; markQ("students", qOf()); void loadList(app); }}>보관한 학생도 보기</label>`)}
     ${S.yearNote ? html`<span class="note" role="status">${S.yearNote}</span>` : nothing}` });
-  // 한 학생을 열었을 때만 왼쪽 = 목록으로 + 같은 조건의 명단(찾기 칸은 이 명단 안에서만 찾음). 등록 화면은 ← 목록으로만(미리 훑기 ④)
-  const f = S.find.trim();
-  const near = f ? list.filter((r) => r.name.includes(f) || r.school_name.includes(f)) : list;
-  const side = sel === "new" ? html`<div class="s1"><a class="btn wide" href=${toList(app)}>← 목록으로</a></div>` : sel ? html`
-    <div class="s1"><a class="btn wide" href=${toList(app)}>← 목록으로</a>
-      <input class="sel" type="search" data-find placeholder="명단에서 찾기" aria-label="명단에서 찾기" .value=${S.find} @input=${(e: Event) => { S.find = (e.target as HTMLInputElement).value; app.redraw(); }}></div>
-    <nav class="s2" aria-label="학생 명단">
-      <div class="grp">${grp}</div>
-      ${near.slice(0, 400).map((r) => html`<a class="item stu ${r.id === sel ? "on" : ""}" href=${toOne(app, r.id)} aria-current=${r.id === sel ? "page" : "false"}>
-        ${label(r)}${S.tracked && !searching && r.tracks?.length ? html`<span class="tags">${trackChips(r)}</span>` : nothing}${searching ? html`<span class="chip" title="그 학생의 가장 최근 연도">${lastYear(r) ? `${lastYear(r)}년` : "연도 없음"}</span>` : nothing}${r.status === "archived" ? html`<span class="chip">보관</span>` : nothing}<small>${r.school_name || cn(r.center_id)}</small></a>`)}
-      ${near.length > 400 ? html`<div class="note side-empty">앞의 400명만 보입니다. 찾기로 좁혀 주세요.</div>` : nothing}
-      ${!near.length && S.loaded ? html`<div class="note side-empty">${f ? "찾는 학생이 없습니다." : emptyMsg}</div>` : nothing}
-    </nav>` : undefined;
-  if (S.loaded) markQ("students", qOf());
+  // 등록 화면은 ← 목록으로만(미리 훑기 ④). 한 학생을 열었으면 왼쪽 = 처음 연 목록(sideOne)
+  const side = sel === "new" ? html`<div class="s1"><a class="btn wide" href=${toList(app)}>← 목록으로</a></div>`
+    : sel ? sideOne(app, sel, list.map((r) => ({ id: r.id, name: label(r), note: r.school_name || cn(r.center_id), archived: r.status === "archived" })), grp, emptyMsg) : undefined;
+  if (S.loaded && app.route.menu === "students") markQ("students", qOf());
 
   let main: TemplateResult;
   if (S.err) main = html`${head({ title: "학생" })}<div class="content">${failHere(S.err, () => { S.err = ""; app.redraw(); })}</div>`;
@@ -100,6 +98,27 @@ export function studentsView(app: App): View {
   else if (!S.detail) main = html`<div class="loading">불러오는 중…</div>`;
   else main = detailMain(app, cn); // 고른 연도는 주소에 남아 구분 머리·왼쪽 명단을 정한다
   return { side, main };
+}
+
+/** 학생 한 명 화면의 왼쪽: [← ○○ 목록](처음 연 목록으로) + 그 목록의 명단(이름 · 학교 한 줄, 칩 없음). 찾기 칸은 이 명단 안에서만.
+ *  명단의 학생을 누르면 지금 켜진 탭 그대로 그 학생으로. own = 학생 목록(같은 조건)의 명단 */
+function sideOne(app: App, sel: string, own: StuItem[], grp: string, empty: string): TemplateResult {
+  const tab = stuTabOf(app.route) ?? "info";
+  const o = stuSlot.origin, fromList = !!o && o.menu !== "students";
+  const items = fromList && o.list ? o.list : own;
+  const name = fromList ? MENUS.find((m) => m.key === o.menu)?.name ?? "" : "학생";
+  const back = fromList ? { href: o.hash, label: o.menu === "home" ? "← 홈" : `← ${name} 목록` } : { href: toList(app), label: "← 학생 목록" };
+  const f = S.find.trim();
+  const near = f ? items.filter((r) => r.name.includes(f) || (r.note ?? "").includes(f)) : items;
+  return html`
+    <div class="s1"><a class="btn wide" href=${back.href}>${back.label}</a>
+      <input class="sel" type="search" data-find placeholder="명단에서 찾기" aria-label="명단에서 찾기" .value=${S.find} @input=${(e: Event) => { S.find = (e.target as HTMLInputElement).value; app.redraw(); }}></div>
+    <nav class="s2" aria-label="학생 명단">
+      <div class="grp">${fromList && o.list ? `${name} 명단 ${items.length}명` : grp}</div>
+      ${near.slice(0, 400).map((r) => html`<a class="item stu ${r.id === sel ? "on" : ""}" href=${toTab(app, r.id, tab)} aria-current=${r.id === sel ? "page" : "false"}>${r.name}${r.archived ? html` <span class="note stu-arch">보관</span>` : nothing}${r.note ? html`<small>${r.note}</small>` : nothing}</a>`)}
+      ${near.length > 400 ? html`<div class="note side-empty">앞의 400명만 보입니다. 찾기로 좁혀 주세요.</div>` : nothing}
+      ${!near.length && (S.loaded || fromList) ? html`<div class="note side-empty">${f ? "찾는 학생이 없습니다." : empty}</div>` : nothing}
+    </nav>`;
 }
 
 function listMain(app: App, list: Row[], cn: (id: number | null) => string, cond: TemplateResult, what: string, empty: string): TemplateResult {

@@ -41,7 +41,7 @@ function trackCard(app: App, sid: string, t: FoTrack, part: AdmPart): TemplateRe
   const tid = String(t.track_id);
   const g = d?.gate ? GATE[d.gate] : undefined;
   const btn = (h: string, label: string) => html`<a class="btn sm" style="margin-left:8px" href=${h}>${label}</a>`;
-  const recBtn = btn(href(app.ws, "record", sid), "생기부 보기"), applyBtn = btn(href(app.ws, "apply", sid), "지원·합격 보기");
+  const recBtn = btn(href(app.ws, "record", sid), "생기부 보기");
   const line = (k: string, v: TemplateResult) => html`<li><div class="d">${k}</div><div class="t">${v}</div></li>`;
   let rows: TemplateResult;
   if (part === "record") {
@@ -53,15 +53,15 @@ function trackCard(app: App, sid: string, t: FoTrack, part: AdmPart): TemplateRe
         ? html`${STAGE_KO[d.stage] ?? d.stage} · 총점 ${d.total ?? "-"} ${g ? html`<span class="chip ${g[1]}">${g[0]}</span>` : nothing} <span class="note">${dt(ymd(d.created_at))}</span>${recBtn}`
         : html`<span class="note">진단 전 · 생기부 파일 ${t.files}개</span>${recBtn}`);
   } else if (rec) {
-    rows = line("대상 아님", html`<span class="note">생기부 분석만 하는 학생입니다(자소서·면접·합불·학생 링크 없음). 입시 화면 학생 머리에서 입시 관리를 켜면 씁니다.</span>`);
+    rows = line("대상 아님", html`<span class="note">생기부 분석만 하는 학생입니다(자소서·면접·합불·학생 링크 없음). [생기부] 탭 머리에서 입시 관리를 켜면 씁니다.</span>`);
   } else if (part === "apply") {
     rows = fo
       ? html`${line("지원학교", html`${t.target_school && t.target_school !== UNSET ? t.target_school : html`<span class="chip bad">미지정</span>`}
           <span class="note">· 담당 ${t.teacher_name || "-"} · 학급 ${t.class_group || "미정"}</span>`)}
         ${line("지원·합격", html`${t.results.result_1st || t.results.result_final
-          ? html`서류 전형 ${res(t.results.result_1st)} · 최종 합격 ${res(t.results.result_1st === "불" ? "불" : t.results.result_final)}` : html`<span class="note">아직 결과 없음</span>`}${applyBtn}`)}`
+          ? html`서류 전형 ${res(t.results.result_1st)} · 최종 합격 ${res(t.results.result_1st === "불" ? "불" : t.results.result_final)}` : html`<span class="note">아직 결과 없음</span>`}`)}`
       : html`${line("지원학교", html`${t.target_school || "-"}${t.math_teacher || t.science_teacher ? html` <span class="note">· 수학 ${t.math_teacher || "-"} · 과학 ${t.science_teacher || "-"}</span>` : nothing}`)}
-        ${line("지원·합격", html`${results(t.results)}${applyBtn}`)}`;
+        ${line("지원·합격", html`${results(t.results)}`)}`;
   } else if (part === "essay") {
     rows = line("자소서", e
       ? html`${e.status}${e.locked ? html` <span class="chip warn">잠금</span>` : nothing}${e.progress ? html` · ${e.progress.percent}% (${e.progress.written}/${e.progress.limit}자)` : nothing}${e.teacher_edits ? html` · 선생님 고침 ${e.teacher_edits}번` : nothing}

@@ -9,7 +9,7 @@ import { api, ApiError } from "../../shared/core/api";
 import { cellQueue, type Held } from "../../shared/ui/cell_queue";
 import { openHistoryDrawer, type HistoryRow } from "../../shared/ui/history_drawer";
 import { saveState } from "../../shared/ui/save_state";
-import { ask, errMsg, hm, openDialog, toast } from "../../shared/ui/ui";
+import { ask, errMsg, hm, openChoice, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { saving, track } from "./busy";
@@ -30,7 +30,7 @@ export function conflictAsk(what: string, theirs: string, mine: string): Promise
   const p = chain.catch(() => {}).then(() => new Promise<boolean>((ok) => {
     let done = false;
     const fin = (v: boolean, close: () => void) => { if (!done) { done = true; close(); ok(v); } };
-    openDialog("다른 분이 먼저 바꿨습니다", (close) => html`<div class="db" data-testid="class-conflict">
+    openChoice("다른 분이 먼저 바꿨습니다", (close) => html`<div class="db" data-testid="class-conflict">
       <p style="margin:0 0 8px"><b>${what}</b> 칸을 고치는 사이에 다른 분이 먼저 바꿨습니다. 어느 값으로 둘지 골라 주세요.</p>
       <p style="margin:0">다른 분이 넣은 값: <b>${theirs || "빈칸"}</b><br>내가 넣은 값: <b>${mine || "빈칸"}</b></p></div>
       <div class="df"><button class="btn" @click=${() => fin(false, close)}>그대로 두기</button>

@@ -1,0 +1,38 @@
+// 학생 한 명 화면(사이트에 하나, shared/core/sturoute.ts)을 위해 영역끼리 주고받는 자리(구조 검사 area-isolation — studentreg.ts 와 같은 길).
+//   record: 생기부 탭 본문은 입시 영역이 만들어 여기에 걸고(admission/stupart.ts), 학생 영역(students/detail.ts)이 부른다.
+//   origin: 학생 화면을 처음 연 목록 — [← ○○ 목록]과 왼쪽 명단은 그 목록 그대로(뼈대 확정 3절). main.ts 가 학생 화면으로 들어올 때 적는다.
+//   list: 지금 그린 화면이 내주는 학생 명단(줄을 눌러 학생을 여는 표 — 학생·입시 목록). 화면을 그릴 때마다 main.ts 가 비우고 그 화면이 다시 건다.
+import type { nothing, TemplateResult } from "lit-html";
+import type { App } from "./app";
+
+/** 생기부 탭 본문과 머리에 더할 것 */
+export interface StuPart { body: TemplateResult; chips?: TemplateResult | typeof nothing; save?: TemplateResult | typeof nothing; primary?: TemplateResult }
+/** 명단 한 줄(이름 + 작은 글 하나, 칩 없음). archived = 보관된 학생(이름 뒤 작은 흐린 글 '보관') */
+export interface StuItem { id: string; name: string; note?: string; archived?: boolean }
+/** 처음 연 목록. list = 그때 그 화면의 학생 명단(없으면 null — 학생 목록을 쓴다) */
+export interface StuOrigin { hash: string; menu: string; list: StuItem[] | null }
+
+export const stuSlot: {
+  record: ((app: App, sid: string, sub: string[]) => StuPart) | null;
+  origin: StuOrigin | null;
+  list: (() => StuItem[]) | null;
+  /** 입시 영역이 학생의 입시 자료를 바꾼 뒤(입시 관리 켜기·끄기 등) 부른다 — 학생 화면이 탭 상태 한 줄·입시 탭을 새로 받는다 */
+  changed: ((sid: string) => void) | null;
+  /** 학생 화면이 아니라 예전 입시 학생 화면으로 열 학생(학생 권한 센터 밖 — 입시 목록이 미리 적고, 주소로 들어와 403 이면 학생 화면이 적는다) */
+  away: Set<string>;
+} = { record: null, origin: null, list: null, changed: null, away: new Set() };
+
+/** 화면에 보이는 학생 이름 링크를 차례대로(같은 학생은 한 번). 명단을 내주지 않은 화면(실전특강·모의고사·내신 표 등)에서 학생을 열 때 쓴다.
+ *  이름 = data-name(이름 글자가 없는 링크 — 일일보고 '→'·성적표 '상세') · 링크 안 굵은 글(홈 할 일 줄 '<b>이름</b><span>입시 … 진단 전</span>' — 뒤 설명까지 이름으로 잡지 않게) · 링크 글자 */
+export function visibleStudents(root: ParentNode, isStu: (h: string) => string | null): StuItem[] {
+  const seen = new Set<string>(), out: StuItem[] = [];
+  for (const a of root.querySelectorAll<HTMLAnchorElement>("main a[href^='#/']")) {
+    if (a.closest(".head")) continue; // 머리의 탭·경로 링크는 명단이 아님(#193 검수 1)
+    const id = isStu(a.getAttribute("href") ?? "");
+    if (!id || seen.has(id)) continue;
+    const name = (a.dataset.name ?? a.querySelector("b,strong")?.textContent ?? a.textContent ?? "").trim();
+    if (!name) continue;
+    seen.add(id); out.push({ id, name });
+  }
+  return out;
+}

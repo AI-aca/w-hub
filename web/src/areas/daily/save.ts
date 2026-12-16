@@ -7,7 +7,7 @@ import { html } from "lit-html";
 import { api, ApiError } from "../../shared/core/api";
 import { cellQueue, type Held } from "../../shared/ui/cell_queue";
 import { saveState } from "../../shared/ui/save_state";
-import { ask, errMsg, hm, openDialog, toast } from "../../shared/ui/ui";
+import { ask, errMsg, hm, openChoice, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import {
   COURSE_KO, curE, curX, D, entryMissing, type EntryOut, type EntryVals, type ERow, type ExpOut, type ExpVals, guard, loadDay, stuckE, stuckX, TYPE_KO, valsOf, waitingE, waitingX, type XRow,
@@ -35,7 +35,7 @@ function conflictAsk(label: string, diffs: [string, string, string][]): Promise<
   return new Promise((ok) => {
     let done = false;
     const fin = (v: boolean, close: () => void) => { if (!done) { done = true; close(); ok(v); } };
-    openDialog("다른 분이 먼저 바꿨습니다", (close) => html`<div class="db" data-testid="daily-conflict">
+    openChoice("다른 분이 먼저 바꿨습니다", (close) => html`<div class="db" data-testid="daily-conflict">
       <p style="margin:0 0 8px"><b>${label}</b> 줄을 고치는 사이에 다른 분이 먼저 바꿨습니다. 어느 값으로 둘지 골라 주세요.</p>
       <div class="tbox"><table class="t"><thead><tr><th>칸</th><th>다른 분이 넣은 값</th><th>내가 넣은 값</th></tr></thead>
       <tbody>${diffs.map(([f, a, b]) => html`<tr><td>${f}</td><td>${a}</td><td><b>${b}</b></td></tr>`)}</tbody></table></div></div>

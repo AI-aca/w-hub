@@ -17,6 +17,11 @@ type Geo = {
 };
 
 export async function measure(page: Page): Promise<Geo> {
+  // 자리는 움직임이 끝난 뒤에 잰다(홈 숫자 카드가 차례로 올라오는 동안 재면 한 줄의 카드가 다른 높이에 있어 줄이 갈림 — 뼈대 10절 움직임).
+  //   끝없이 도는 것(불러오는 동안의 숨쉬기·띠)과 시간이 아니라 밀기 위치로 도는 것(위 메뉴 끝 흐림)은 기다리지 않는다
+  await page.evaluate(() => Promise.all(document.getAnimations()
+    .filter((a) => a.timeline instanceof DocumentTimeline && a.effect?.getComputedTiming().iterations !== Infinity)
+    .map((a) => a.finished.catch(() => undefined))));
   return page.evaluate(() => {
     const r = (e: Element) => e.getBoundingClientRect();
     const vis = (e: Element) => { const b = r(e); return b.width > 0 && b.height > 0 && getComputedStyle(e).visibility !== "hidden"; };
