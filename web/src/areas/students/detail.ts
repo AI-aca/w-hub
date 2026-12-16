@@ -10,7 +10,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { href, replaceHash } from "../../shared/core/route";
 import { MENUS } from "../../shared/core/menu";
-import { stuTabRow, TAB_KEYS, TAB_LABEL } from "./stutabs";
+import { stuFacts, stuTabRow, TAB_KEYS, TAB_LABEL } from "./stutabs";
 import { STU_TAB_MENU, stuTabOf } from "../../shared/core/sturoute";
 import { stuSlot } from "../../shell/stuslot";
 import { api } from "../../shared/core/api";
@@ -29,7 +29,6 @@ import { admissionTab, type AdmPart } from "./tab_admission";
 import { ADM, type TabKey } from "./tabline";
 import { thisYear, trackCard, yearsCard } from "./tracks";
 import { foreignRegCard } from "./foreign_reg";
-import { gradeOf } from "../../shared/core/grade";
 
 /** 탭마다 부를 묶음 */
 const BUNDLE: Partial<Record<TabKey, TabBundle>> = { mock: "scores", naesin: "scores", class: "cls", record: "adm", essay: "adm", interview: "adm", apply: "adm" };
@@ -40,7 +39,7 @@ const OLD: Record<string, TabKey> = { scores: "mock", admission: "record", histo
 let openHistFor = "";
 
 
-export function detailMain(app: App, cn: (id: number | null) => string): TemplateResult {
+export function detailMain(app: App): TemplateResult {
   const d = S.detail!;
   const s = d.student;
   const base = (t: TabKey) => toTab(app, s.id, t);
@@ -93,13 +92,13 @@ export function detailMain(app: App, cn: (id: number | null) => string): Templat
       : html`${d.adm_regs ? foreignRegCard(app, s, d.adm_regs, { busy: S.trackBusy, setBusy: (b) => { S.trackBusy = b; app.redraw(); }, reload: () => { void loadList(app); void loadDetail(app, s.id); } }) : nothing}${yearsCard(years)}`;
     body = html`${tracks}${infoCard(app, s)}`;
   }
-  const facts = [gradeOf(s.entry_year), s.school_name, s.center_id != null && app.ws !== "yonsei" ? cn(s.center_id) : ""].filter(Boolean);
+  const facts = stuFacts(app, s);
   return html`${head({
     // 경로 = 켜진 탭의 메뉴(누르면 그 메뉴 첫 화면, 학생 정보 탭이면 학생 목록), 제목 = 그 학생(화면_기준 3장 3번 · 뼈대 확정 3절)
     crumb: html`<a href=${tab === "info" ? toList(app) : href(app.ws, STU_TAB_MENU[tab])}>${MENUS.find((m) => m.key === STU_TAB_MENU[tab])?.name ?? "학생"}</a>`,
     title: html`${label(s)}`,
     // 사실 한 줄(학년 | 학교 | 센터)은 글자로, 칩은 상태(보관됨)에만(뼈대 확정 3절). 구분(입시 관리·실전특강·내신)은 학생 정보 탭의 구분 카드에
-    chips: html`${facts.length ? html`<span class="hfacts" data-testid="stu-facts">${facts.join(" | ")}</span>` : nothing}${s.status === "archived" ? html`<span class="chip warn">보관됨</span>` : nothing}${part?.chips ?? nothing}`,
+    chips: html`${facts ? html`<span class="hfacts" data-testid="stu-facts">${facts}</span>` : nothing}${s.status === "archived" ? html`<span class="chip warn">보관됨</span>` : nothing}${part?.chips ?? nothing}`,
     save: part?.save, primary: part?.primary,
     actions: html`<button class="btn" @click=${() => openHistory(app)}>바뀐 내역</button>${part?.actions ?? nothing}${can(app, "students", "admin") ? html`<button class="btn" @click=${() => void archive(app, s, s.status !== "archived")}>${s.status === "archived" ? "보관 해제" : "보관"}</button>` : nothing}`, // [바뀐 내역] + 탭 보조 단추(입시 [생기부] 숨기기 등) + 보관
     tabs, tab,

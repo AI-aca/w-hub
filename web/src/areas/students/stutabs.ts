@@ -1,11 +1,13 @@
 // 학생 한 명 화면의 탭 줄(사이트에 하나 — 뼈대 확정 3절): 학생 정보 · 내신 · 모의고사 · 〔입시: 생기부 · 자소서 · 면접 · 지원·합격〕 · 실전특강.
 //   학생 화면(detail.ts)과, 같은 학생의 입시 화면(자소서 편집 · 자소서 보기 · 예상질문 — 입시 영역)이 이 줄 하나를 쓴다(항목 117 E9 — 같은 학생은 한 틀).
 //   입시 화면은 자리(shell/stuslot.ts tabs)로 부른다. 그 학생을 아직 받지 않았으면 받기 시작하고 null(입시 화면은 받을 때까지 입시 탭만 그린다).
+// 머리(이름 + 사실 한 줄 "학년 | 학교 | 센터" 글자)와 [← ○○ 목록](처음 연 목록)도 여기 하나(stuFacts·stuBack — 자리 stuSlot.head).
 import { MENUS } from "../../shared/core/menu";
+import { gradeOf } from "../../shared/core/grade";
 import { stuSlot } from "../../shell/stuslot";
 import type { App } from "../../shell/app";
 import { type Tab, visibleMenus } from "../../shell/layout";
-import { type Detail, loadDetail, S, toTab } from "./state";
+import { centerName, type Detail, loadDetail, S, type Student, toList, toTab } from "./state";
 import { ADM, tabLine, type TabKey } from "./tabline";
 
 /** 탭 차례 = 위 띠 메뉴 표(MENUS) 그대로. 학생 정보 다음에 학생 탭이 있는 메뉴만 */
@@ -23,9 +25,25 @@ export function stuTabRow(app: App, d: Detail, on: TabKey): Tab[] {
   });
 }
 
+/** 머리 사실 한 줄(글자): 학년 | 학교 | 센터. 작업공간 B 는 센터 1곳이라 센터를 뺀다 */
+export function stuFacts(app: App, s: Student): string {
+  return [gradeOf(s.entry_year), s.school_name, s.center_id != null && app.ws !== "yonsei" ? centerName(app, s.center_id) : ""].filter(Boolean).join(" | ");
+}
+/** [← ○○ 목록] = 학생 화면을 처음 연 목록(홈이면 ← 홈). 학생 목록에서 왔거나 처음 열기면 ← 학생 목록 */
+export function stuBack(app: App): { href: string; label: string } {
+  const o = stuSlot.origin;
+  if (!o || o.menu === "students") return { href: toList(app), label: "← 학생 목록" };
+  return { href: o.hash, label: o.menu === "home" ? "← 홈" : `← ${MENUS.find((m) => m.key === o.menu)?.name ?? ""} 목록` };
+}
+
 // 입시 화면이 부르는 자리. 학생 권한으로 못 여는 학생(stuSlot.away)·받는 중·받지 못한 학생은 null
 stuSlot.tabs = (app: App, sid: string, on: string): Tab[] | null => {
   if (S.detail?.student.id === sid) return stuTabRow(app, S.detail, on as TabKey);
   if (S.detailId !== sid && !stuSlot.away.has(sid)) void loadDetail(app, sid);
   return null;
+};
+// 머리: 사실 한 줄 · 보관 여부(받은 학생만) · [← ○○ 목록](늘)
+stuSlot.head = (app: App, sid: string) => {
+  const s = S.detail?.student.id === sid ? S.detail.student : null;
+  return { facts: s ? stuFacts(app, s) : null, archived: s?.status === "archived", back: stuBack(app) };
 };
