@@ -75,7 +75,8 @@ async function seedNaesin(rq: APIRequestContext, tk: string, ids: string[]): Pro
   const b0 = await call(rq, tk, "naesinBoot", { area: "scores_naesin" });
   const c = S.nc = b0.centers[0].id as number;
   await call(rq, tk, "naesinSubjectSave", { center_id: c, name: NS.subject, layout: "basic" });
-  sql(`insert into org.schools (workspace_id, center_id, name, level) values ('${WS}', ${c}, '${NS.m1}', '중'), ('${WS}', ${c}, '${NS.m2}', '중'), ('${WS}', ${c}, '${NS.h1}', '고')`);
+  // 학교 차례는 sort 로 못 박는다(서버는 level·sort·name 순 — name 차례는 DB 정렬 규칙에 따라 로컬과 CI 가 달라 그림의 화면 뼈대가 어긋남)
+  sql(`insert into org.schools (workspace_id, center_id, name, level, sort) values ('${WS}', ${c}, '${NS.m1}', '중', 2), ('${WS}', ${c}, '${NS.m2}', '중', 1), ('${WS}', ${c}, '${NS.h1}', '고', 0)`);
   const b = await call(rq, tk, "naesinBoot", { area: "analysis" });
   for (const n of [NS.m1, NS.m2, NS.h1]) S.sc[n] = (b.schools as J[]).find((s) => s.name === n).id;
   // 학생(NAMES 차례) → 학교 · 2025학년도 학년(2024 는 한 학년 아래, 중1 아래면 없음)
@@ -210,6 +211,8 @@ async function choose(page: Page, el: Locator, value: string): Promise<void> { a
 const top = (page: Page, name: string) => page.locator("header.top nav.menu").getByRole("link", { name, exact: true });
 const side = (page: Page, name: string) => page.locator("aside.side").getByRole("link", { name, exact: true });
 const dlg = (page: Page) => page.locator("dialog[open]").last();
+/** 서버에서 다 받을 때까지(본문 aria-busy — 받는 동안 위 조건 줄이 다시 그려져 누르려던 단추가 바뀜, CI 에서 d-view-2 가 걸림) */
+const idle = (page: Page) => expect(page.locator("main.main[aria-busy=true]")).toHaveCount(0, { timeout: 15_000 });
 /** 실전특강 왼쪽 위 칸(과정·학기) */
 const mtop = (page: Page) => page.locator("aside.side .s1.mtop");
 /** 서버 자료를 받아 그리기를 기다릴 때(시작 화면 go() 와 같은 15초) */
@@ -425,10 +428,10 @@ export const TASKS: Task[] = [
     },
   } },
   { id: "d-view", prep: (p) => go(p, `/#/${WSB}/daily/day?d=${DAY0}`), steps: {
-    "d-view-1": async (p) => { await click(p, side(p, ui("d-view-1"))); await expect(p.getByTestId("daily-period")).toBeVisible(LOAD); },
+    "d-view-1": async (p) => { await click(p, side(p, ui("d-view-1"))); await expect(p.getByTestId("daily-period")).toBeVisible(LOAD); await idle(p); },
     "d-view-2": async (p) => {
-      await click(p, hcond(p).getByRole("button", { name: ui("d-view-2", 0), exact: true }));
-      await click(p, hcond(p).getByRole("button", { name: ui("d-view-2", 1), exact: true }));
+      await click(p, hcond(p).getByRole("button", { name: ui("d-view-2", 0), exact: true })); await idle(p);
+      await click(p, hcond(p).getByRole("button", { name: ui("d-view-2", 1), exact: true })); await idle(p);
       const d = hcond(p).getByLabel(ui("d-view-2", 2), { exact: true });
       await point(p, d); await d.fill("2026-03-17"); await rest(p, 900);
       await expect(p.getByTestId("daily-period")).toContainText("03-16", LOAD);
