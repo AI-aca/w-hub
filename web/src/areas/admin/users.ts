@@ -1,6 +1,7 @@
 // 관리 › 계정·권한: 계정 목록 · 계정 추가/편집 창(영역 권한 · 마지막 승인 원장 보호 SV6 · 동시 수정 [새로 불러오기])
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api, ApiError } from "../../shared/core/api";
+import { areaRank } from "../../shared/core/menu";
 import type { AreaDef, Center, Role, Workspace } from "../../shared/core/types";
 import { ROLE_KO } from "../../shared/core/types";
 import { ask, dtcell, errMsg, openDialog, toast } from "../../shared/ui/ui";
@@ -38,13 +39,16 @@ export function usersMain(app: App): TemplateResult {
   const d = S.users;
   const aname = (m: Mem) => d?.areas.find((a) => a.workspace_id === m.workspace_id && a.area === m.area)?.name ?? m.area;
   const wname = (id: string) => d?.workspaces.find((w) => w.id === id)?.name ?? id;
+  // 권한 칩·권한 표의 영역 차례 = 위 띠 메뉴 차례(menu.ts 한 곳), 같은 메뉴 안은 DB 차례
+  const wsAt = (id: string) => d?.workspaces.findIndex((w) => w.id === id) ?? 0;
+  const memOrder = (ms: Mem[]) => [...ms].sort((a, b) => wsAt(a.workspace_id) - wsAt(b.workspace_id) || areaRank(a.area) - areaRank(b.area));
   const cols: Col<User>[] = [
     { key: "status", label: "상태", value: (u) => ({ pending: 0, approved: 1, blocked: 2 })[u.status],
       cell: (u) => html`<span class="chip ${u.status === "pending" ? "warn" : u.status === "blocked" ? "bad" : "ok"}">${STATUS_KO[u.status]}</span>` },
     { key: "name", label: "이름", left: true, value: (u) => u.name, cell: (u) => html`<b>${u.name || "(이름 없음)"}</b>${u.is_owner ? html` <span class="chip info">원장</span>` : nothing}` },
     { key: "email", label: "이메일", left: true, value: (u) => u.email },
     { key: "perm", label: "권한", wrap: true, value: (u) => u.memberships.length,
-      cell: (u) => u.is_owner ? "전체" : u.memberships.length ? html`${u.memberships.map((m) => html`<span class="chip" style="margin:1px">${wname(m.workspace_id)} ${aname(m)} ${ROLE_KO[m.role]}</span>`)}` : html`<span class="note">없음</span>` },
+      cell: (u) => u.is_owner ? "전체" : u.memberships.length ? html`${memOrder(u.memberships).map((m) => html`<span class="chip" style="margin:1px">${wname(m.workspace_id)} ${aname(m)} ${ROLE_KO[m.role]}</span>`)}` : html`<span class="note">없음</span>` },
     { key: "seen", label: "최근 접속", value: (u) => u.last_seen ?? "", cell: (u) => dtcell(u.last_seen) },
   ];
   // 주 단추는 화면에 하나 — 머리의 주 단추 자리(primary, 화면_기준 3-3)
@@ -162,7 +166,7 @@ function editUser(app: App, u: User | null): void {
           @change=${(e: Event) => { f.is_owner = (e.target as HTMLInputElement).checked; redraw(); }}>모든 영역·관리 메뉴</span></label>
       </div>
       ${f.is_owner ? html`<p class="note">원장은 모든 영역을 다 씁니다.</p>` : d.workspaces.map((w) => html`<div class="perm-ws" data-ws=${w.id}><h4>${w.name}</h4>
-        ${d.areas.filter((a) => a.workspace_id === w.id).map((a) => row(a, redraw))}</div>`)}
+        ${d.areas.filter((a) => a.workspace_id === w.id).sort((a, b) => areaRank(a.area) - areaRank(b.area) || a.sort - b.sort).map((a) => row(a, redraw))}</div>`)}
       <p class="note" style="margin-bottom:0">열람 = 보기만 · 입력 = 입력·수정 · 관리 = 보관·설정까지. 센터를 고르면 그 센터 학생만 보입니다.</p>
     </div>
     <div class="df">${u ? html`<button class="btn bad" style="margin-right:auto" @click=${() => del(close, redraw)}>삭제</button>` : nothing}

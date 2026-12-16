@@ -17,7 +17,7 @@ async function measure(page: Page) {
   return await page.evaluate(() => {
     const r = (el: Element | null) => (el ? el.getBoundingClientRect() : null);
     const top = document.querySelector(".top")!, logo = document.querySelector(".top .logo"), ws = document.querySelector(".top .ws-switch, .top .chip");
-    const me = document.querySelector(".top .me button"), menu = document.querySelector(".top .menu") as HTMLElement;
+    const me = document.querySelector(".top .me button"), menu = document.querySelector(".top .menu .mlist") as HTMLElement; // 밀리는 메뉴 줄(관리는 그 밖 오른쪽 끝)
     const line = (el: Element | null) => (el ? Math.round(r(el)!.height) : 0);
     const kids = [...top.children].map((c) => r(c)!);
     const ch = document.querySelector(".content .card .ch");
@@ -93,7 +93,7 @@ test("위쪽 띠: 영역 5개 × 1360·700·390 — 메뉴가 밀지 않아도 �
   // 390 에서 메뉴를 처음·가운데·끝까지 밀며 흐림(검수 12-08): 처음엔 오른쪽만, 가운데는 양쪽, 끝에선 왼쪽만.
   // 지금 메뉴 5개는 아래 줄에 다 들어가므로, 메뉴가 더 많아 넘칠 때를 흉내 내려고 이 시험에서만 메뉴 글자 칸을 넓힌다.
   await page.addStyleTag({ content: ".top .menu a{padding:0 40px!important}" });
-  const menu = page.locator(".top .menu");
+  const menu = page.locator(".top .menu .mlist");
   expect(await menu.evaluate((el) => el.scrollWidth > el.clientWidth + 1), "흉내: 메뉴가 넘침").toBe(true);
   const fades: Record<string, string[]> = {};
   for (const [at, x] of [["처음", 0], ["가운데", 0.5], ["끝", 1]] as [string, number][]) {
