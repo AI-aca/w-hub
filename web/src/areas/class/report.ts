@@ -77,7 +77,7 @@ export function reportMain(app: App, cPart?: string, kPart?: string): TemplateRe
   if (d && !d.students.some((s) => s.student_id === R.sid)) R.sid = d.reports[0]?.student_id ?? d.students[0]?.student_id ?? "";
   // 반 · 차수 = 무엇을 볼지(조건 줄). 학생은 목록에서 고른다(줄을 누르면 보기 창)
   const more = d && d.wins.length ? html`${cf(html`<div class="seg" role="tablist" aria-label="리포트 차수">${d.wins.map((x) => html`<button role="tab" class=${x.k === d.k ? "on" : ""} aria-selected=${x.k === d.k ? "true" : "false"}
-      @click=${() => to(c.id, x.k)}>리포트 ${x.k}차 (${EV} ${3 * x.k - 2}~${3 * x.k}회차)</button>`)}</div>`, "리포트 차수")}` : nothing;
+      @click=${() => to(c.id, x.k)}><span class="nw">리포트 ${x.k}차</span> <span class="nw">(${EV} ${3 * x.k - 2}~${3 * x.k}회차)</span></button>`)}</div>`, "리포트 차수")}` : nothing;
   const summary = [c.name, d?.wins.length ? `리포트 ${d.k}차` : ""].filter(Boolean).join(" · ");
   const reload = () => { R.dirty = -1; app.redraw(); };
   const picked = d ? d.reports.filter((r) => V.pick.has(r.student_id)) : [];
@@ -199,7 +199,7 @@ function sheet(app: App, r: Rep, cname: string, k: number, _editable: boolean, s
   return html`<div class="rp-sheet">
   ${page(1, html`
     <div class="rp-id"><span class="namebox">${r.name}</span><span class="pill t">${cname}</span>
-      <span class="pill">${term} · 리포트 ${k}차 (${EV} ${a}~${b}회차)</span>${r.hope1 ? html`<span class="pill">1지망 ${r.hope1}</span>` : nothing}${r.hope2 ? html`<span class="pill">2지망 ${r.hope2}</span>` : nothing}</div>
+      <span class="pill">${term} · <span class="nw">리포트 ${k}차</span> <span class="nw">(${EV} ${a}~${b}회차)</span></span>${r.hope1 ? html`<span class="pill">1지망 ${r.hope1}</span>` : nothing}${r.hope2 ? html`<span class="pill">2지망 ${r.hope2}</span>` : nothing}</div>
     <div class="rp-sum"><p>${r.summary.text}</p>
       <div class="rp-kpi">${r.kpi.map((x) => html`<div><span>${x.l}${partTag(x.part)}</span><b>${f1(x.v)}</b> <em class=${kpiCls(x.v, x.c)}>${x.v != null && x.c != null ? sg(x.v - x.c) : ""}</em><small>반 평균 ${f1(x.c)}</small></div>`)}</div></div>
     <h3 class="rp-h"><span class="dot">1</span>${EV} 흐름 <small>환산 총점 200점 · 학생 / 반 평균 / 1지망 합격 안전선 · 연한 칸이 이번 기간</small></h3>
@@ -237,7 +237,7 @@ function mockCell(c: MockCell, sum: boolean, conv = false): TemplateResult {
 function mockTable(ms: MockTable[]): TemplateResult {
   if (!ms.length) return html`<p class="note">이 기간에는 원점수가 입력된 ${EV}가 없습니다.</p>`;
   const rows = ms[0].rows;
-  return html`<div class="tbox"><table class="t rp-t rk"><thead><tr><th rowspan="2">과목</th>${ms.map((m) => html`<th colspan="3" class="c">${m.round}회차 · ${mdText(m.date)}${m.miss ? html` <span class="chip warn" title=${`안 본 과목: ${m.miss.join("·")} — 본 과목만으로 계산`}>일부 과목</span>` : nothing}</th>`)}</tr>
+  return html`<div class="tbox"><table class="t rp-t rk"><thead><tr><th rowspan="2">과목</th>${ms.map((m) => html`<th colspan="3" class="c"><span class="nw">${m.round}회차</span> · <span class="nw">${mdText(m.date)}</span>${m.miss ? html` <span class="chip warn" title=${`안 본 과목: ${m.miss.join("·")} — 본 과목만으로 계산`}>일부 과목</span>` : nothing}</th>`)}</tr>
     <tr>${ms.map(() => html`<th class="num">원점수</th><th class="num">평균</th><th class="num">상위 %</th>`)}</tr></thead>
     <tbody>${rows.map((row, i) => html`<tr class=${row.sum ? "sumr" : ""}><td>${row.sum ? html`<b>${row.label}</b>` : row.label}</td>${ms.map((m) => mockCell(m.rows[i].c, row.sum))}</tr>`)}
       <tr class="sumr cv"><td><b>환산 총점</b></td>${ms.map((m) => mockCell(m.conv, true, true))}</tr></tbody></table></div>

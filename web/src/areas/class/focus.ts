@@ -52,7 +52,7 @@ export function focusMain(app: App, mPart?: string): TemplateResult {
   const cur = d ? curTeacher(d, T) : undefined;
   const more = d ? { summary: [win ? (win.k ? `리포트 ${win.k}차 후` : "지금까지") : "", cur ? staffName(cur.staff_id) : ""].filter(Boolean).join(" · "), body: html`
     ${cf(html`<div class="seg" role="tablist" aria-label="리포트 차수">${d.wins.map((w) => html`<button role="tab" class=${w.k === d.k ? "on" : ""} aria-selected=${w.k === d.k ? "true" : "false"}
-      @click=${() => { F.k = w.k; keepQ(); app.redraw(); }}>${w.k ? `리포트 ${w.k}차 후 · ${mdText(w.label)}` : "지금까지"}</button>`)}</div>`, "리포트 차수")}
+      @click=${() => { F.k = w.k; keepQ(); app.redraw(); }}>${w.k ? html`<span class="nw">리포트 ${w.k}차 후</span> · ${dt(mdText(w.label))}` : "지금까지"}</button>`)}</div>`, "리포트 차수")}
     ${T.length > 1 && cur ? cf(html`<select class="sel" style="width:auto" aria-label="교사" @change=${(e: Event) => pickT(app, (e.target as HTMLSelectElement).value)}>
       ${T.map((t) => html`<option value=${t.staff_id} ?selected=${t.staff_id === cur.staff_id}>${staffName(t.staff_id)}</option>`)}</select>`) : nothing}` } : undefined;
   return html`${head({ cond: classCond(app, more), title: "집중관리",

@@ -26,7 +26,7 @@ let hidePast = false;
 function cellView(c: Cell | undefined, nth = 0): TemplateResult {
   if (!c || (!c.subject_id && !c.staff_id && !c.note)) return html`<span class="note">—</span>`;
   const s = subjOf(c.subject_id);
-  return html`<div class="ttc"><b>${s ? html`<span class="sj" data-sj=${sjKey(s.id)}>${`${s.emoji} ${s.name}`.trim()}</span>` : ""}${s && nth ? html` <span class="nth">${nth}회차</span>` : nothing}</b><small>${staffName(c.staff_id)}</small>${c.note ? html`<small>${c.note}</small>` : nothing}</div>`;
+  return html`<div class="ttc"><b>${s ? html`<span class="sj" data-sj=${sjKey(s.id)}>${`${s.emoji} ${s.name}`.trim()}</span>` : ""}${s && nth ? html` <span class="nth nw">${nth}회차</span>` : nothing}</b><small>${staffName(c.staff_id)}</small>${c.note ? html`<small>${c.note}</small>` : nothing}</div>`;
 }
 
 type Row = Slot | Session;
