@@ -154,7 +154,7 @@ test("저장 중 창을 닫은 뒤 실패하면 알림으로 알림(#220 검수 
   await dlg.getByRole("button", { name: "입시 등록" }).click();
   await expect(dlg.getByRole("button", { name: "등록 중…" })).toBeVisible();
   await page.keyboard.press("Escape");
-  await page.getByRole("dialog", { name: "닫을까요?" }).getByRole("button", { name: "닫기", exact: true }).click();
+  await page.getByRole("dialog", { name: "닫을까요?" }).locator("button.pri", { hasText: "닫기" }).click(); // 창 머리 ✕ 도 이름이 '닫기'
   await expect(dlg).toHaveCount(0);
   await expect(page.getByText("등록 — 가상 실패 까닭")).toBeVisible({ timeout: 10_000 });
   await page.unroute(API);
