@@ -30,7 +30,7 @@ function weeklyPart(app: App, c: Course, w: Weekly): TemplateResult {
     </div>
     ${w.report_ks.length ? html`<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 10px"><span class="note">${c.term} 학생 리포트</span>
       ${w.report_ks.map((k) => (report(k.k) ? html`<a class="btn sm" href=${report(k.k)}>${k.label}</a>` : html`<span class="chip">${k.label}</span>`))}</div>` : nothing}
-    ${w.reports.length ? html`<div class="note">저장한 총평: ${w.reports.map((r, i) => html`${i ? " · " : ""}${report(r.k, String(r.term_id)) ? html`<a href=${report(r.k, String(r.term_id))}>${r.term} ${r.k}차</a>` : `${r.term} ${r.k}차`} ${dt(ymd(r.updated_at))}`)}</div>` : nothing}`;
+    ${w.reports.length ? html`<div class="note">저장한 총평: ${w.reports.map((r, i) => html`${i ? " · " : ""}${report(r.k, String(r.term_id)) ? html`<a href=${report(r.k, String(r.term_id))}>${r.term} 리포트 ${r.k}차</a>` : `${r.term} 리포트 ${r.k}차`} ${dt(ymd(r.updated_at))}`)}</div>` : nothing}`;
 }
 
 function courseCard(app: App, c: Course, seeEval: boolean): TemplateResult {
