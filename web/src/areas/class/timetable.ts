@@ -4,7 +4,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { sendKeys } from "../../shared/core/resend";
-import { go } from "../../shared/core/route";
+import { go, href } from "../../shared/core/route";
 import { EV } from "../../shared/core/class_words";
 import { ask, busyFlag, nw, openChoice, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
@@ -26,7 +26,7 @@ let hidePast = false;
 function cellView(c: Cell | undefined, nth = 0): TemplateResult {
   if (!c || (!c.subject_id && !c.staff_id && !c.note)) return html`<span class="note">—</span>`;
   const s = subjOf(c.subject_id);
-  return html`<div class="ttc"><b>${s ? html`<span class="sj" data-sj=${sjKey(s.id)}>${`${s.emoji} ${s.name}`.trim()}</span>` : ""}${s && nth ? html` <span class="nth">${nth}차</span>` : nothing}</b><small>${staffName(c.staff_id)}</small>${c.note ? html`<small>${c.note}</small>` : nothing}</div>`;
+  return html`<div class="ttc"><b>${s ? html`<span class="sj" data-sj=${sjKey(s.id)}>${`${s.emoji} ${s.name}`.trim()}</span>` : ""}${s && nth ? html` <span class="nth nw">${nth}회차</span>` : nothing}</b><small>${staffName(c.staff_id)}</small>${c.note ? html`<small>${c.note}</small>` : nothing}</div>`;
 }
 
 type Row = Slot | Session;
@@ -151,12 +151,18 @@ function batchCreate(app: App): void {
     }}>복사 생성하기</button></div>`, { leave: savingLeave(() => sv.busy) });
 }
 
+/** [주차 일괄 생성] — 요일 틀이 비어 있으면 누르면 늘 실패하므로 잠그고 옆에 까닭과 갈 곳을 적는다(요일 틀 화면에서는 바로 옆 [+ 시간대 추가]) */
+function batchBtn(app: App, here: "summary" | "detail"): TemplateResult {
+  const none = !S.term!.slots.length;
+  return html`<button class="btn" ?disabled=${none} @click=${() => batchCreate(app)}>주차 일괄 생성</button>${none ? html`<span class="note" data-testid="batch-why">${here === "summary" ? "요일 틀에 시간대를 먼저 넣으세요 → [+ 시간대 추가]" : html`<a href=${href(app.ws, "class", String(S.termId), "summary")}>요일 틀</a>에 시간대를 먼저 넣으세요`}</span>` : nothing}`;
+}
+
 export function summaryMain(app: App): TemplateResult {
   const ed = can(app, "class", "editor");
   const cls = classes();
   const slots = S.term!.slots;
   return html`${head({ cond: classCond(app), title: "시간표", tabs: innerTabs(app, "timetable"), tab: "summary", save: saveView(app, "timetable"),
-    actions: html`${logBtn(app)}${ed ? html`<button class="btn" @click=${() => batchCreate(app)}>주차 일괄 생성</button><button class="btn pri" @click=${() => editSlot(app, null)}>+ 시간대 추가</button>` : nothing}` })}
+    actions: html`${logBtn(app)}${ed ? html`${batchBtn(app, "summary")}<button class="btn pri" @click=${() => editSlot(app, null)}>+ 시간대 추가</button>` : nothing}` })}
   <div class="content">${slots.length ? html`<div class="gridwrap tbox"><table class="g tt">
     <thead><tr><th class="fx" style="left:0;min-width:110px">요일·시간</th>${cls.map((c) => html`<th style="min-width:130px">${c.name}</th>`)}</tr></thead>
     <tbody>${slots.map((s) => html`<tr>
@@ -232,7 +238,7 @@ export function detailMain(app: App): TemplateResult {
   }
   return html`${head({ cond: classCond(app), title: "시간표", tabs: innerTabs(app, "timetable"), tab: "detail", save: saveView(app, "timetable"), chips: html`<span class="chip">${S.term!.sessions.filter((s) => s.kind === "class").length}회차</span>`,
     actions: html`${logBtn(app)}<label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${hidePast} @change=${(e: Event) => { hidePast = (e.target as HTMLInputElement).checked; app.redraw(); }}>지난 회차 숨기기</label>
-      ${ed ? html`<button class="btn" @click=${() => batchCreate(app)}>주차 일괄 생성</button><button class="btn" @click=${() => editSession(app, null, "holiday")}>+ 휴강 추가</button>
+      ${ed ? html`${batchBtn(app, "detail")}<button class="btn" @click=${() => editSession(app, null, "holiday")}>+ 휴강 추가</button>
       <button class="btn pri" @click=${() => editSession(app, null, "class")}>+ 회차 추가</button>` : nothing}` })}
   <div class="content">${rows.length ? html`<div class="gridwrap tbox"><table class="g tt">
     <thead><tr><th class="fx" style="left:0;min-width:70px">주차</th><th style="min-width:110px">날짜</th><th>시간</th>${cls.map((c) => html`<th style="min-width:130px">${c.name}</th>`)}</tr></thead>

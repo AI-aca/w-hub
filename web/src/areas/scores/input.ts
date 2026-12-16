@@ -9,7 +9,7 @@ import { guard } from "lit-html/directives/guard.js";
 import { api } from "../../shared/core/api";
 import { checkScore, f1, fmax } from "../../shared/core/mock_calc";
 import { href, withQ } from "../../shared/core/route";
-import { gridMove } from "../../shared/ui/grid";
+import { gridMove, viewOnlyLine } from "../../shared/ui/grid";
 import { errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
@@ -94,7 +94,7 @@ export function inputMain(app: App, s: Sheet): TemplateResult {
     return html`<div class="content"><div class="card"><div class="empty">응시한 학생이 없습니다.
       ${ed ? html`<b>+ 학생 넣기</b>로 학생 명부의 학생을 응시자로 넣으세요.<div style="margin-top:10px"><button class="btn" @click=${() => addDialog(app)}>+ 학생 넣기</button></div>` : "입력 권한이 있는 분이 학생을 넣으면 보입니다."}</div></div></div>`;
   }
-  return html`<div class="content">
+  return html`<div class="content">${ed ? nothing : viewOnlyLine("점수는")}
     <div class="pickbar">
       ${ed ? html`<button class="btn sm" @click=${() => addDialog(app)}>+ 학생 넣기</button>` : nothing}
       <span class="note">${rows.length}명${hidden ? ` (조건 줄로 숨긴 ${hidden}명)` : ""}</span>
@@ -118,9 +118,8 @@ export function inputMain(app: App, s: Sheet): TemplateResult {
         const sig = [t.id, r, s.exam.ver, subs.join(), ed, adm, can2, t.grade, t.ver, t.center, labelOf(t), t.m.join(), t.s.join(), TOUCH.get(t.id) ?? 0].join("|");
         return guard([sig], () => row(app, s, t, r, ri, can2, cols, rows, areaCols, aval, subs.length === 2, ed));
       })}</tbody></table></div>
-    <div class="note" style="margin-top:8px">${n < rows.length ? `아래 ${rows.length - n}줄을 그리는 중… ` : ""}칸을 바꾸면 그 칸만 바로 저장됩니다. <b>0점은 0, 미응시는 빈칸</b>(빈칸은 평균·순위에서 빠집니다). 만점을 넘거나 숫자가 아니면 칸이 빨갛게 되고 저장하지 않습니다.
-      엑셀에서 여러 칸을 복사해 칸에 붙여넣으면 그 칸부터 오른쪽·아래로 채웁니다(틀린 칸이 하나라도 있으면 아무것도 넣지 않음). Enter·↓ 아래 칸, ↑ 위 칸.
-      ${ed ? "" : " (보기 전용 — 입력 권한이 없습니다.)"}</div>
+    <div class="note" style="margin-top:8px">${n < rows.length ? `아래 ${rows.length - n}줄을 그리는 중… ` : ""}${ed ? html`칸을 바꾸면 그 칸만 바로 저장됩니다. <b>0점은 0, 미응시는 빈칸</b>(빈칸은 평균·순위에서 빠집니다). 만점을 넘거나 숫자가 아니면 칸이 빨갛게 되고 저장하지 않습니다.
+      엑셀에서 여러 칸을 복사해 칸에 붙여넣으면 그 칸부터 오른쪽·아래로 채웁니다(틀린 칸이 하나라도 있으면 아무것도 넣지 않음). Enter·↓ 아래 칸, ↑ 위 칸.` : nothing}</div>
   </div>`;
 }
 

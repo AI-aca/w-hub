@@ -2,9 +2,12 @@
 //   1 모의고사 설정 끝에 '다음 할 일' → 성적 입력(+ 학생 넣기)으로 이어짐
 //   2 기출 시험 목록: 학교를 고르기 전에는 목록이 센터 전체 → 범위 칸도 '센터 전체 학교'(앞 둘은 고를 수 없음), 학교를 고르면 '고른 학교·학년'
 //   3·4 학생·반편성의 반 칸(1440·390) · 성적 입력의 출결 칸(390)이 글자를 자르지 않을 만큼 넓음
+//   5 (D1) 열람 계정은 모의고사·내신 첫 화면이 보는 화면(종합성적·성적 통계), 입력 화면을 열면 입력 방법 대신 '보기 전용' 한 줄. 입력 계정은 그대로
+//   6 (D3) 요일 틀이 비어 있으면 [주차 일괄 생성]이 잠기고 옆에 까닭 한 줄(날짜별 회차에서는 요일 틀로 가는 링크)
+//   7 (D2) 리포트 차수는 '리포트 n차'(묶음 이름 '리포트 차수'), 실전특강 성적표 회차는 'n회차'
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
-import { NS, OWNER, seed, WS } from "./guide_steps";
+import { NS, OWNER, S, seed, USERS, WS } from "./guide_steps";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -14,7 +17,7 @@ test("준비: 가상 자료", async ({ request }) => {
   await seed(request);
 });
 
-const open = async (page: Page, path: string) => { await prepare(page); await page.goto("/"); await loginAs(page, OWNER.email, OWNER.name); await page.goto(path); };
+const open = async (page: Page, path: string, who = OWNER.email, name = OWNER.name) => { await prepare(page); await page.goto("/"); await loginAs(page, who, name); await page.goto(path); };
 const calm = (page: Page) => expect(page.locator("main .loading, main.main[aria-busy=true]")).toHaveCount(0, { timeout: 15_000 });
 /** 고르기 칸에 지금 보이는 글자가 칸 안에 다 들어가는지(화살표 자리 24px 빼고) */
 const fits = (sel: Locator) => sel.evaluate((el: HTMLSelectElement) => {
@@ -72,4 +75,52 @@ test("3·4 학생·반편성 반 칸(1440·390) · 성적 입력 출결 칸(390)
   const b = await fits(att);
   expect(b.text).toBe("출석");
   expect(b.need, `출결 칸 '${b.text}'`).toBeLessThanOrEqual(b.have);
+});
+
+test("5 (D1) 열람 계정: 첫 화면 = 보는 화면 · 입력 화면은 '보기 전용' 한 줄", async ({ page }) => {
+  const side = (name: string) => page.locator("aside.side").getByRole("link", { name, exact: true });
+  await open(page, `/#/${WS}/mock`, USERS.viewer, USERS.viewer);
+  await expect(page.locator("main h1")).toHaveText("종합성적");
+  await expect(page).toHaveURL(/\/total$/);
+  await side("성적 입력").click();
+  await expect(page.locator("main h1")).toHaveText("성적 입력");
+  await expect(page.getByTestId("view-only")).toHaveText("보기 전용입니다. 점수는 입력 권한이 있는 분이 넣습니다.");
+  await expect(page.locator("main")).not.toContainText("엑셀에서 여러 칸을 복사해");
+  await page.goto(`/#/${WS}/naesin`);
+  await expect(page.locator("main h1")).toHaveText("성적 통계");
+  await expect(side("성적 통계")).toHaveAttribute("aria-current", "page");
+  await side("성적 입력").click();
+  await expect(page.locator("main h1")).toHaveText("성적 입력");
+  await expect(page.getByTestId("view-only")).toBeVisible();
+});
+
+test("5 (D1) 입력 계정: 모의고사·내신 첫 화면은 그대로 성적 입력, '보기 전용' 줄 없음", async ({ page }) => {
+  await open(page, `/#/${WS}/mock`, USERS.editor, USERS.editor);
+  await expect(page.locator("main h1")).toHaveText("성적 입력");
+  await expect(page.getByTestId("view-only")).toHaveCount(0);
+  await page.goto(`/#/${WS}/naesin`);
+  await expect(page.locator("main h1")).toHaveText("성적 입력");
+  await expect(page.getByTestId("view-only")).toHaveCount(0);
+});
+
+test("6 (D3) 요일 틀이 비면 [주차 일괄 생성] 잠김 + 까닭 한 줄", async ({ page }) => {
+  await open(page, `/#/${WS}/class/${S.tA2}/summary`);
+  await calm(page);
+  await expect(page.locator("main h1")).toHaveText("시간표");
+  await expect(page.getByRole("button", { name: "주차 일괄 생성" })).toBeDisabled();
+  await expect(page.getByTestId("batch-why")).toHaveText("요일 틀에 시간대를 먼저 넣으세요 → [+ 시간대 추가]");
+  await page.goto(`/#/${WS}/class/${S.tA2}/detail`); await calm(page);
+  await expect(page.getByRole("button", { name: "주차 일괄 생성" })).toBeDisabled();
+  await page.getByTestId("batch-why").getByRole("link", { name: "요일 틀" }).click();
+  await expect(page).toHaveURL(new RegExp(`/class/${S.tA2}/summary$`));
+});
+
+test("7 (D2) 리포트 차수 = '리포트 n차'(묶음 이름 '리포트 차수') · 성적표 회차 = 'n회차'", async ({ page }) => {
+  await open(page, `/#/${WS}/class/${S.tA2}/report`);
+  await calm(page);
+  const g = page.getByRole("tablist", { name: "리포트 차수" });
+  await expect(g.getByRole("tab").first()).toHaveText(/^리포트 1차 \(/);
+  await expect(page.locator(".cf", { has: g }).locator(".cf-l")).toHaveText("리포트 차수");
+  await page.goto(`/#/${WS}/class/${S.tA2}/mock`); await calm(page);
+  await expect(page.getByRole("tablist", { name: "회차" }).getByRole("tab").first()).toHaveText(/^1회차/);
 });

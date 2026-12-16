@@ -76,9 +76,9 @@ export function reportMain(app: App, cPart?: string, kPart?: string): TemplateRe
   // 반이 바뀌어 없는 학생일 때만 첫 학생으로(목록에서 마지막에 본 줄 표시용)
   if (d && !d.students.some((s) => s.student_id === R.sid)) R.sid = d.reports[0]?.student_id ?? d.students[0]?.student_id ?? "";
   // 반 · 차수 = 무엇을 볼지(조건 줄). 학생은 목록에서 고른다(줄을 누르면 보기 창)
-  const more = d && d.wins.length ? html`${cf(html`<div class="seg" role="tablist" aria-label="차수">${d.wins.map((x) => html`<button role="tab" class=${x.k === d.k ? "on" : ""} aria-selected=${x.k === d.k ? "true" : "false"}
-      @click=${() => to(c.id, x.k)}>${x.k}차 (${EV} ${3 * x.k - 2}~${3 * x.k}회)</button>`)}</div>`)}` : nothing;
-  const summary = [c.name, d?.wins.length ? `${d.k}차` : ""].filter(Boolean).join(" · ");
+  const more = d && d.wins.length ? html`${cf(html`<div class="seg" role="tablist" aria-label="리포트 차수">${d.wins.map((x) => html`<button role="tab" class=${x.k === d.k ? "on" : ""} aria-selected=${x.k === d.k ? "true" : "false"}
+      @click=${() => to(c.id, x.k)}><span class="nw">리포트 ${x.k}차</span> <span class="nw">(${EV} ${3 * x.k - 2}~${3 * x.k}회차)</span></button>`)}</div>`, "리포트 차수")}` : nothing;
+  const summary = [c.name, d?.wins.length ? `리포트 ${d.k}차` : ""].filter(Boolean).join(" · ");
   const reload = () => { R.dirty = -1; app.redraw(); };
   const picked = d ? d.reports.filter((r) => V.pick.has(r.student_id)) : [];
   if (d) syncViewer(app, d, c.name);
@@ -135,7 +135,7 @@ function body(app: App, d: Resp, cid: number, kq: number): TemplateResult {
   const open = (sid: string) => { V.open = sid; V.pushed = true; location.hash = reportHref(app, cid, kq, sid); };
   const toggle = (sid: string, on: boolean) => { if (on) V.pick.add(sid); else V.pick.delete(sid); app.redraw(); };
   const allOn = d.reports.length > 0 && d.reports.every((r) => V.pick.has(r.student_id));
-  return html`<p class="note no-print" style="margin:0 0 10px">${k}차 리포트 = ${EV} ${3 * k}회까지의 성적 기준 · 기간 <span class="nw">${mdText(w.label)}</span> · 이름을 누르면 리포트가 열립니다(인쇄·PDF는 창에서).</p>
+  return html`<p class="note no-print" style="margin:0 0 10px">리포트 ${k}차 = ${EV} ${3 * k}회차까지의 성적 기준 · 기간 <span class="nw">${mdText(w.label)}</span> · 이름을 누르면 리포트가 열립니다(인쇄·PDF는 창에서).</p>
   <div class="card"><div class="tbox"><table class="t rp-list" aria-label="학생 리포트 목록">
     <thead><tr><th class="c" style="width:36px"><input type="checkbox" aria-label="모두 고르기" .checked=${allOn} ?disabled=${!d.reports.length}
         @change=${(e: Event) => { const on = (e.target as HTMLInputElement).checked; for (const r of d.reports) toggle(r.student_id, on); }}></th>
@@ -144,7 +144,7 @@ function body(app: App, d: Resp, cid: number, kq: number): TemplateResult {
       return html`<tr data-stu=${s.student_id} class=${s.student_id === R.sid ? "pick" : ""}>
         <td class="c">${r ? html`<input type="checkbox" aria-label=${`${s.name} 고르기`} .checked=${V.pick.has(s.student_id)} @change=${(e: Event) => toggle(s.student_id, (e.target as HTMLInputElement).checked)}>` : nothing}</td>
         <td>${r ? html`<button class="pv-open" @click=${() => open(s.student_id)}>${s.name}</button>` : s.name}${stuOk ? html` <a class="note" data-name=${s.name} href=${stuHref(app.ws, "class", s.student_id)} data-sheet=${s.student_id} title="학생 요약 보기">상세</a>` : nothing}</td>
-        <td>${r ? `${k}차 3쪽` : html`<span class="note">${EV} 성적 없음</span>`}</td>
+        <td>${r ? `리포트 ${k}차 3쪽` : html`<span class="note">${EV} 성적 없음</span>`}</td>
         <td>${r?.hope1 || "-"}</td><td>${r?.hope2 || "-"}</td>
         <td>${r ? (r.summary.saved ? html`<span class="chip info">저장된 총평</span>` : html`<span class="note">자동 문안</span>`) : "-"}</td>
         ${ed ? html`<td>${r ? html`<button class="btn sm" @click=${() => summaryEditor(app, r, k)}>총평 고치기</button>` : nothing}</td>` : nothing}</tr>`; })}</tbody>
@@ -161,7 +161,7 @@ function summaryEditor(app: App, r: Rep, k: number): void {
     if (!reset && text.trim().length > 3000) { toast(`총평은 3000자까지 쓸 수 있습니다. 지금 ${text.trim().length}자입니다. 줄여 주세요.`, "bad"); return false; }
     const body = reset ? "" : text;
     void cellSave({
-      app, screen: "report", key, label: `${r.name} ${k}차 총평`, raw: body, before: r.summary.saved ? r.summary.text : "",
+      app, screen: "report", key, label: `${r.name} 리포트 ${k}차 총평`, raw: body, before: r.summary.saved ? r.summary.text : "",
       put: async (from) => {
         const x = await api<{ saved: boolean; body?: string; conflict?: boolean }>("reportTextSave", { term_id: S.termId, student_id: r.student_id, k, body, from: from ?? "" });
         if (x.conflict) return { conflict: x.body ?? "" };
@@ -176,13 +176,13 @@ function summaryEditor(app: App, r: Rep, k: number): void {
     });
     return true;
   };
-  openSheet(`${r.name} ${k}차 총평`, (_close, redraw) => html`<div class="db"><div class="rp-sum">
+  openSheet(`${r.name} 리포트 ${k}차 총평`, (_close, redraw) => html`<div class="db"><div class="rp-sum">
       <textarea ${grow()} aria-label="총평" .value=${live(r.summary.text)} @input=${(e: Event) => { typed = (e.target as HTMLTextAreaElement).value; }}
         @change=${(e: Event) => { if (save((e.target as HTMLTextAreaElement).value, false, redraw)) typed = null; }}></textarea>
       <div class="rp-tools"><span class="note">${r.summary.saved ? "저장된 총평 · 고치면 바로 저장" : "자동 문안 · 고치면 바로 저장"}</span>
         <button class="btn sm" @click=${() => { typed = null; save("", true, redraw); }}>자동 문안 다시 넣기</button></div></div>
       <p class="note">리포트 1쪽 맨 위 총평 칸에 들어갑니다. 비우고 저장하면 자동 문안으로 돌아갑니다.</p></div>`,
-    { subtitle: () => `${r.name} · ${k}차 리포트`, dirty: () => typed !== null && typed !== r.summary.text, leave: null }); // 칸 저장 실패는 창 없이도 알림·저장 표시로 보임(dialog.ts leave 주석) — 학생 상세(dash)와 같게
+    { subtitle: () => `${r.name} · 리포트 ${k}차`, dirty: () => typed !== null && typed !== r.summary.text, leave: null }); // 칸 저장 실패는 창 없이도 알림·저장 표시로 보임(dialog.ts leave 주석) — 학생 상세(dash)와 같게
 }
 
 const kpiCls = (v: number | null, c: number | null) => v == null || c == null ? "" : v - c >= 0 ? "p" : "n";
@@ -193,13 +193,13 @@ function sheet(app: App, r: Rep, cname: string, k: number, _editable: boolean, s
   const course = S.meta?.courses.find((x) => x.id === S.courseId)?.name ?? "";
   const org = wsName(app); // 학원 이름은 서버가 준 작업공간 이름(코드에 적지 않음)
   // 머리·꼬리 = 출력물 공용 틀(shared/ui/paper.ts): 출력물 로고 · 기관 이름 · 제목 · 한 줄 정보 / 만든 날 · 쪽 · 작업공간 이름
-  const meta: PaperMeta = { ws: app.ws, org, title: "학습 성취 분석 리포트", info: `${course} · ${term} · ${k}차 (${EV} ${a}~${b}회) · ${r.name}` };
+  const meta: PaperMeta = { ws: app.ws, org, title: "학습 성취 분석 리포트", info: `${course} · ${term} · 리포트 ${k}차 (${EV} ${a}~${b}회차) · ${r.name}` };
   const page = (n: number, inner: TemplateResult) => paperSheet(meta, inner, { page: n, pages: 3, cls: "rp-page" });
   const h = r.habit;
   return html`<div class="rp-sheet">
   ${page(1, html`
     <div class="rp-id"><span class="namebox">${r.name}</span><span class="pill t">${cname}</span>
-      <span class="pill">${term} · ${k}차 (${EV} ${a}~${b}회)</span>${r.hope1 ? html`<span class="pill">1지망 ${r.hope1}</span>` : nothing}${r.hope2 ? html`<span class="pill">2지망 ${r.hope2}</span>` : nothing}</div>
+      <span class="pill">${term} · <span class="nw">리포트 ${k}차</span> <span class="nw">(${EV} ${a}~${b}회차)</span></span>${r.hope1 ? html`<span class="pill">1지망 ${r.hope1}</span>` : nothing}${r.hope2 ? html`<span class="pill">2지망 ${r.hope2}</span>` : nothing}</div>
     <div class="rp-sum"><p>${r.summary.text}</p>
       <div class="rp-kpi">${r.kpi.map((x) => html`<div><span>${x.l}${partTag(x.part)}</span><b>${f1(x.v)}</b> <em class=${kpiCls(x.v, x.c)}>${x.v != null && x.c != null ? sg(x.v - x.c) : ""}</em><small>반 평균 ${f1(x.c)}</small></div>`)}</div></div>
     <h3 class="rp-h"><span class="dot">1</span>${EV} 흐름 <small>환산 총점 200점 · 학생 / 반 평균 / 1지망 합격 안전선 · 연한 칸이 이번 기간</small></h3>
@@ -209,9 +209,9 @@ function sheet(app: App, r: Rep, cname: string, k: number, _editable: boolean, s
       <div class="rp-box b"><b>보완할 점</b><ul>${r.bad.length ? r.bad.map((x) => html`<li>${x}</li>`) : html`<li>반 평균보다 크게 낮은 항목 없음</li>`}</ul></div></div>
   `)}
   ${page(2, html`
-    <h3 class="rp-h"><span class="dot">2</span>${EV} 성적표 <small>${a}~${b}회 · 과목별 원점수 · 평균 · 상위 %</small></h3>
+    <h3 class="rp-h"><span class="dot">2</span>${EV} 성적표 <small>${a}~${b}회차 · 과목별 원점수 · 평균 · 상위 %</small></h3>
     ${mockTable(r.mock)}
-    <h3 class="rp-h"><span class="dot">3</span>지원 가능 영재학교 <small>최근 ${EV} 3회 · 우리 판단 ${r.rec ? `${r.rec.gname} (${r.rec.pv})` : "-"}</small></h3>
+    <h3 class="rp-h"><span class="dot">3</span>지원 가능 영재학교 <small>최근 ${EV} 3개 회차 · 우리 판단 ${r.rec ? `${r.rec.gname} (${r.rec.pv})` : "-"}</small></h3>
     ${admTable(r, schools)}
     <p class="note">커트라인은 합격 안전선(합격률 80% 이상)입니다. 안전선에 못 미쳐도 합격할 수 있습니다. 안전: 안전선 이상 · 근접: −10점 이내 · 소신: −20점 이내 · 도전: 그 아래</p>
     <h3 class="rp-h"><span class="dot">4</span>과목별 성취 <small>과목 종합점수 · 점선 반 평균</small></h3>
@@ -237,7 +237,7 @@ function mockCell(c: MockCell, sum: boolean, conv = false): TemplateResult {
 function mockTable(ms: MockTable[]): TemplateResult {
   if (!ms.length) return html`<p class="note">이 기간에는 원점수가 입력된 ${EV}가 없습니다.</p>`;
   const rows = ms[0].rows;
-  return html`<div class="tbox"><table class="t rp-t rk"><thead><tr><th rowspan="2">과목</th>${ms.map((m) => html`<th colspan="3" class="c">${m.round}회 · ${mdText(m.date)}${m.miss ? html` <span class="chip warn" title=${`안 본 과목: ${m.miss.join("·")} — 본 과목만으로 계산`}>일부 과목</span>` : nothing}</th>`)}</tr>
+  return html`<div class="tbox"><table class="t rp-t rk"><thead><tr><th rowspan="2">과목</th>${ms.map((m) => html`<th colspan="3" class="c"><span class="nw">${m.round}회차</span> · <span class="nw">${mdText(m.date)}</span>${m.miss ? html` <span class="chip warn" title=${`안 본 과목: ${m.miss.join("·")} — 본 과목만으로 계산`}>일부 과목</span>` : nothing}</th>`)}</tr>
     <tr>${ms.map(() => html`<th class="num">원점수</th><th class="num">평균</th><th class="num">상위 %</th>`)}</tr></thead>
     <tbody>${rows.map((row, i) => html`<tr class=${row.sum ? "sumr" : ""}><td>${row.sum ? html`<b>${row.label}</b>` : row.label}</td>${ms.map((m) => mockCell(m.rows[i].c, row.sum))}</tr>`)}
       <tr class="sumr cv"><td><b>환산 총점</b></td>${ms.map((m) => mockCell(m.conv, true, true))}</tr></tbody></table></div>

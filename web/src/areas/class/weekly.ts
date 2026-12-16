@@ -332,8 +332,8 @@ function grid(app: App, sh: Sheet, sid: number, cid: number, ed: boolean): Templ
           r?.att === "결석" ? "결석 — 이 과목은 '안 봄'으로 보고 본 과목만으로 합계·등수를 냅니다(점수를 넣으면 점수가 우선)" : "") : nothing}
       </tr>`;
     })}`,
-    note: html`${done}/${sh.students.length}명 입력. 칸을 바꾸면 바로 저장됩니다. Enter·화살표로 칸을 옮기고, 학생 이름을 누르면 학생 요약이 옆에 열립니다. 빈 칸은 기본값(출석·교재 지참·지적 0·미흡 0·발표 0)으로 계산합니다. 태도 지적·노트 미흡·발표는 횟수, 위클리테스트는 100점 기준.
-      ${ed ? "" : " (보기 전용 — 이 칸을 고칠 권한이 없습니다.)"}`,
+    viewOnly: ed ? undefined : "점수는",
+    note: html`${done}/${sh.students.length}명 입력.${ed ? html` 칸을 바꾸면 바로 저장됩니다. Enter·화살표로 칸을 옮기고, 학생 이름을 누르면 학생 요약이 옆에 열립니다. 빈 칸은 기본값(출석·교재 지참·지적 0·미흡 0·발표 0)으로 계산합니다. 태도 지적·노트 미흡·발표는 횟수, 위클리테스트는 100점 기준.` : nothing}`,
   }) : html`<div class="card"><div class="empty">${inf.class_name}에 배정된 수강생이 없습니다. 학생·반편성에서 반을 정하세요.</div></div>`}`;
 }
 
