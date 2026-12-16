@@ -1,7 +1,7 @@
 // 공용 화면 조각: 알림, 대화상자, 날짜
 import { html, type TemplateResult } from "lit-html";
 // 창 부품은 dialog.ts 한곳(화면_기준 4-6). 옛 자리에서 부르던 화면이 그대로 쓰게 여기서도 내보낸다
-export { ask, openDialog, openHelp, openSheet } from "./dialog";
+export { ask, openChoice, openDialog, openHelp, openSheet } from "./dialog";
 import { cssMs, dialogError, dialogSaved, leaveDirty, placeToasts, raiseToasts } from "./dialog";
 
 /** 로그아웃·만료로 화면을 다시 불러올 때 그 직전 알림(만료·버린 칸)을 다시 불러온 뒤에도 보이게 잠시 이 창(sessionStorage)에 맡긴다 */
@@ -37,7 +37,8 @@ function dropToast(el: HTMLElement, now = false): void {
   setTimeout(end, cssMs("--dur-fast", 120) + 200);
 }
 /** 알림 덧붙임: away = 지금 열린 창과 상관없는 알림(창을 닫거나 옮긴 뒤 늦게 온 저장 결과 등) — 그 창의 오류 줄에 적지 않고 '고친 것' 표시도 건드리지 않는다.
- *  act = 알림 안 단추(실패 알림만 — 예: [다시 열기]). 누르면 알림을 닫고 부른다 */
+ *  act = 알림 안 단추(예: 실패 알림 [다시 열기] · 한 명 등록 알림 [학생 화면 열기]). 누르면 알림을 닫고 부른다.
+ *  성공·보통 알림에 단추가 있으면 누를 틈을 주려고 세 배 오래 보인다(올리거나 커서가 들어오면 멈춤은 같음) */
 export interface ToastOpt { away?: boolean; act?: { label: string; run: () => void } }
 export function toast(msg: string, kind: "" | "ok" | "bad" = "", o: ToastOpt = {}): void {
   if (holding) { try { const a = JSON.parse(sessionStorage.getItem(HELD) ?? "[]") as unknown[]; a.push([msg, kind]); sessionStorage.setItem(HELD, JSON.stringify(a.slice(-5))); } catch { /* 저장 불가 브라우저 */ } }
@@ -75,6 +76,12 @@ export function toast(msg: string, kind: "" | "ok" | "bad" = "", o: ToastOpt = {
       x.addEventListener("click", () => dropToast(el));
       el.appendChild(x);
     } else {
+      if (o.act) {
+        const a = document.createElement("button"), act = o.act;
+        a.type = "button"; a.className = "toast-act"; a.textContent = act.label;
+        a.addEventListener("click", () => { dropToast(el); act.run(); });
+        el.appendChild(a); el.dataset.act = "1";
+      }
       // 읽는 동안은 멈춤(마우스를 올리거나 커서가 들어오면), 떠나면 다시 센다
       el.addEventListener("mouseenter", () => clearTimeout(toastTimers.get(el)));
       el.addEventListener("focusin", () => clearTimeout(toastTimers.get(el)));
@@ -108,7 +115,7 @@ function restack(box: HTMLElement | null): void {
 function armToast(el: HTMLElement): void {
   clearTimeout(toastTimers.get(el));
   if (el.dataset.kind === "bad" || !el.isConnected || el.hidden) return;
-  toastTimers.set(el, setTimeout(() => dropToast(el), cssMs("--toast-life", 2500)));
+  toastTimers.set(el, setTimeout(() => dropToast(el), cssMs("--toast-life", 2500) * (el.dataset.act ? 3 : 1)));
 }
 
 /** 시간 제한 신호: ms 뒤에 끊는다(서버 호출 api() 가 쓴다). AbortSignal.timeout 은 Safari 15.x 에 없어

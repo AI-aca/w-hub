@@ -33,6 +33,8 @@ async function open(page: Page, email: string, path: string) {
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
 }
 const form = (page: Page) => page.getByLabel("여러 명 등록");
+/** [등록]·[취소]는 창 아래 줄(.df — 줄이 늘어도 늘 보임, #199 검수 7) */
+const regBtn = (page: Page) => page.getByRole("dialog", { name: "학생 등록" }).locator(".df").getByRole("button", { name: "등록", exact: true });
 const row = (page: Page, i: number, what: string) => form(page).getByLabel(`${i}번째 줄 ${what}`, { exact: true });
 async function clean(page: Page, where: string) {
   const f = (await audit(page)).findings;
@@ -79,7 +81,7 @@ test("여러 명(관리): 3줄 → + 5줄 → 한 번에 등록 · 이름 비어
   await expect(form(page)).toContainText("실전특강은 [실전특강]에서 반에 넣을 때, 내신은 성적을 넣을 때 저절로 붙습니다.");
   await clean(page, "여러 명 등록");
   await shot(page, "01_여러명_입력");
-  await form(page).getByRole("button", { name: "등록", exact: true }).click();
+  await regBtn(page).click();
   await expect(form(page)).toContainText("2명을 등록했습니다. 표에 남은 1줄은 등록되지 않았습니다(줄 아래 사유 확인).");
   await expect(form(page).getByRole("row")).toHaveCount(1);
   await expect(form(page).getByRole("row")).toContainText("이름 비어 있음");
@@ -90,7 +92,7 @@ test("여러 명(관리): 3줄 → + 5줄 → 한 번에 등록 · 이름 비어
   expect([ga.years[String(Y)], na.years[String(Y + 1)]]).toEqual([["manage"], ["manage"]]);
   // 남은 줄에 이름을 넣고 다시 → 다 비면 명단으로
   await row(page, 1, "이름").fill("벌크다");
-  await form(page).getByRole("button", { name: "등록", exact: true }).click();
+  await regBtn(page).click();
   await expect(page.locator("#toasts")).toContainText(`1명을 등록했습니다. (입시 ${Y + 2}학년도 등록까지)`);
   await expect(page).toHaveURL(/#\/weiz\/students(\?|$)/); // 고른 조건(?…)은 주소에 남는다
   expect(await count(request, "벌크다")).toBe(1);
@@ -105,17 +107,17 @@ test("같은 학생으로 보이는 줄: 저장하지 않고 고르게 — 이�
   await row(page, 2, "센터").selectOption({ label: "청라" });
   await row(page, 3, "이름").fill("벌크다");
   await row(page, 3, "학교").fill("나무중학교"); // 앞 시험에서 학교 '나무중'으로 등록된 학생(학교 이름을 정리해 같은 학생으로 봄)
-  await form(page).getByRole("button", { name: "등록", exact: true }).click();
+  await regBtn(page).click();
   await expect(form(page).getByText("같은 학생으로 보입니다:")).toHaveCount(3);
   await expect(form(page)).toContainText("등록한 학생이 없습니다. 표에 남은 3줄의 줄 아래 사유를 확인하세요.");
   await expect(form(page).getByRole("row").nth(0)).toContainText("같은 학생으로 보입니다: 벌크가 · 가상중 · 송도. 어떻게 할까요?");
   await shot(page, "03_같은학생_고르기");
-  await form(page).getByRole("button", { name: "등록", exact: true }).click();
+  await regBtn(page).click();
   await expect(form(page)).toContainText("같은 학생으로 보이는 줄을 어떻게 할지 먼저 고르세요.");
   await form(page).getByRole("row").nth(0).getByLabel("이미 있는 학생으로(새로 만들지 않음)").check();
   await form(page).getByRole("row").nth(1).getByLabel("동명이인으로 새로(동명 번호 1)").check();
   await form(page).getByRole("row").nth(2).getByLabel("빼기").check();
-  await form(page).getByRole("button", { name: "등록", exact: true }).click();
+  await regBtn(page).click();
   await expect(page.locator("#toasts")).toContainText("2명을 등록했습니다. 뺀 줄 1개는 등록하지 않았습니다.");
   expect([await count(request, "벌크가"), await count(request, "벌크나"), await count(request, "벌크다")]).toEqual([1, 2, 1]);
   expect((await people(request, "벌크나")).map((r) => r.name_no).sort()).toEqual([0, 1]);
@@ -129,7 +131,7 @@ test("입력 권한: 학생만 저장(입시 등록 켜기는 꺼져 있고 이�
   await expect(form(page).getByLabel("영재학교·과학고 입시 등록까지 함께")).toBeDisabled();
   await expect(form(page)).toContainText("입시 등록은 관리 권한이 있어야 합니다.");
   await row(page, 1, "이름").fill("벌크라");
-  await form(page).getByRole("button", { name: "등록", exact: true }).click();
+  await regBtn(page).click();
   await expect(page.locator("#toasts")).toContainText("1명을 등록했습니다.");
   expect(await count(request, "벌크라")).toBe(1);
 });
@@ -158,7 +160,7 @@ test("물림(409): '다른 사람이 같은 학생을 저장하는 중입니다'
       await t`set local deadlock_timeout = '10s'`;
       await t`select pg_advisory_xact_lock(hashtext(${lk("물림나")}))`;
       const done = page.waitForResponse((r) => r.request().postData()?.includes("studentBulkSave") ?? false);
-      await form(page).getByRole("button", { name: "등록", exact: true }).click();
+      await regBtn(page).click();
       await page.waitForTimeout(500);
       await t`select pg_advisory_xact_lock(hashtext(${lk("물림가")}))`;
       expect((await done).status()).toBe(409);
@@ -168,7 +170,7 @@ test("물림(409): '다른 사람이 같은 학생을 저장하는 중입니다'
     await expect(row(page, 1, "이름")).toHaveValue("물림가");
     expect(await count(request, "물림가")).toBe(0);
     await shot(page, "05_물림_409");
-    await form(page).getByRole("button", { name: "등록", exact: true }).click();
+    await regBtn(page).click();
     await expect(page.locator("#toasts")).toContainText("2명을 등록했습니다.");
     expect([await count(request, "물림가"), await count(request, "물림나")]).toEqual([1, 1]);
   } finally { await db.end(); }

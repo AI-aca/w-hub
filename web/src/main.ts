@@ -187,6 +187,7 @@ async function boot(): Promise<void> {
   // 로고(로그인 없이 받음): 바뀌면 지금 화면을 다시 그린다 — 로그인 화면이면 로그인 화면을, 들어온 뒤면 위 띠를
   onBrand(() => { if (app) draw(); else if (lastGate) { gateKey = ""; gate(lastGate); } });
   void loadBrand();
+  gate({ kind: "boot" }); // 시작 요청을 기다리는 동안 빈 화면 대신 시작 화면(항목 117 #11)
   try {
     clientId = (await api<{ google_client_id: string }>("config")).google_client_id;
   } catch (e) { gate({ kind: "error", msg: errMsg(e) }); return; }

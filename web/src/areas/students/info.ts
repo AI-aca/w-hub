@@ -12,7 +12,9 @@ import { dt, errMsg, openDialog, personName, toast, ymdhm } from "../../shared/u
 import { grow } from "../../shared/ui/textbox";
 import type { App } from "../../shell/app";
 import { can, centersOf, myCenters } from "../../shell/app";
-import { studentEdit } from "../../shell/studentreg";
+import { studentEdit, type StudentEditOpt } from "../../shell/studentreg";
+import { parseRoute } from "../../shared/core/route";
+import { stuTabOf } from "../../shared/core/sturoute";
 import { changed, COL_KO, COLS, type Detail, loadList, S, type Student, toOne } from "./state";
 
 /** 고친 사람 이름. 옛 자료를 옮긴 시스템 계정(migrate:…)은 안쪽 글자 대신 '옛 자료 옮김'(뼈대 확정 3절) */
@@ -57,12 +59,31 @@ export function openEdit(app: App, start: Partial<Student> = {}): void {
   if (S.detail) openEditOf(app, S.detail, start, false);
 }
 
-/** 학생 화면을 열지 않고 창만(shell/studentreg.ts studentEdit): 그 학생의 지금 값을 받아 연다. closed = 창이 닫힌 뒤(저장이든 취소든) */
-async function editStudent(app: App, id: string, start: Partial<Student> = {}, closed?: () => void): Promise<void> {
-  if (S.detailId === id && S.detail) { openEditOf(app, S.detail, start, false, closed); return; }
-  try { openEditOf(app, await api<Detail>("studentGet", { id }), start, true, closed); } catch (e) { toast(`학생 정보를 받지 못했습니다: ${errMsg(e)}`, "bad"); }
+/** 받는 중인 요청 번호 — 응답 때 번호가 다르면(그사이 또 눌렀음) 버린다(#199 검수 3) */
+let asking = 0;
+const pathNow = () => { const r = parseRoute(); return `${r.ws}/${r.menu}/${r.parts.join("/")}`; };
+/** 학생 화면을 열지 않고 창만(shell/studentreg.ts studentEdit): 그 학생의 지금 값을 받아 연다.
+ *  고치기 창은 한 번에 하나. 받는 동안 경로가 바뀌었거나 다시 눌렀으면 받은 값을 버린다(새 화면·다른 창 위에 뜨지 않게, 검수 3) */
+async function editStudent(app: App, id: string, start: Partial<Student> = {}, o: StudentEditOpt = {}): Promise<boolean> {
+  if (editing) return false;
+  const my = ++asking, at = pathNow();
+  // 학생 화면이 지금 그 학생을 보이고 있을 때만 받아 둔 값을 쓴다(다른 메뉴로 옮긴 뒤 남은 S.detail 은 옛 값일 수 있어 새로 받음 — #199 검수 '확인 못 한 것')
+  const r = parseRoute(), shown = !!stuTabOf(r) && r.parts[0] === id;
+  const here = shown && S.detailId === id && S.detail ? S.detail : null;
+  let d: Detail;
+  if (here) d = here;
+  else {
+    try { d = await api<Detail>("studentGet", { id }); } catch (e) {
+      if (my === asking) { if (o.fail) o.fail(errMsg(e)); else toast(`학생 정보를 받지 못했습니다: ${errMsg(e)}`, "bad"); }
+      return false;
+    }
+    if (my !== asking || pathNow() !== at || editing) return false;
+  }
+  if (o.ready && !o.ready()) return false;
+  openEditOf(app, d, start, !here, o.closed);
+  return true;
 }
-studentEdit.open = (app, id, closed) => void editStudent(app, id, {}, closed);
+studentEdit.open = (app, id, o) => editStudent(app, id, {}, o);
 
 /** [정보 고치기] 창. 열 때 그 학생의 지금 값으로 칸을 채운다 */
 function openEditOf(app: App, d: Detail, start: Partial<Student>, out: boolean, closed?: () => void): void {

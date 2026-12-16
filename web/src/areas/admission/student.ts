@@ -19,7 +19,7 @@ import { foPart, foStudentMain } from "./foreign_basis";
 import { failView, loadingView } from "./loading";
 import { jobBusy, openOriginal, showText } from "./recview";
 import { admCrumb } from "./crumb";
-import type { StuPart } from "../../shell/stuslot";
+import { stuSlot, type StuPart } from "../../shell/stuslot";
 import { studentEdit } from "../../shell/studentreg";
 import { bigHref, openBig, stuBig } from "./stubig";
 
@@ -90,13 +90,23 @@ export function recordPart(app: App, id: string): StuPart {
   };
 }
 
+/** [정보 고치기]: 학생을 받는 중(단추 막음) */
+let editWait = false;
+async function editHere(app: App, id: string, btn: HTMLElement): Promise<void> {
+  if (editWait) return;
+  editWait = true; app.redraw();
+  await studentEdit.open?.(app, id, { ready: () => btn.isConnected && !document.querySelector("dialog[open]"), closed: () => void loadStudent(app, id) });
+  editWait = false; app.redraw();
+}
+
 function infoCard(app: App, s: { id: string; name: string; school_name: string; memo: string }): TemplateResult {
   return html`<div class="card" style="margin-bottom:12px" aria-label="학생 정보"><div class="ch"><h3>학생 정보</h3>
       <span class="note">학생 화면의 정보를 그대로 보여 줍니다.</span><div class="sp"></div>
-      ${can(app, "students", "editor") && studentEdit.open
-        // 화면을 옮기지 않고 같은 [학생 정보 고치기] 창(뼈대 9절). 닫히면 이 화면을 새 값으로
-        ? html`<button class="btn sm" @click=${() => studentEdit.open?.(app, s.id, () => void loadStudent(app, s.id))}>정보 고치기</button>`
-        : can(app, "students", "viewer") ? html`<a class="btn sm" href=${href(app.ws, "students", s.id)}>학생 화면에서 보기</a>` : nothing}</div>
+      ${can(app, "students", "editor") && studentEdit.open && !stuSlot.away.has(s.id) // 학생 권한의 센터 밖 학생(이 예전 화면으로 온 까닭)은 학생 정보를 받을 수 없어 단추를 두지 않음
+        // 화면을 옮기지 않고 같은 [학생 정보 고치기] 창(뼈대 9절). 받는 동안 단추를 막고, 받는 사이 다른 창이 떴으면 열지 않음. 닫히면 이 화면을 새 값으로
+        ? html`<button class="btn sm" ?disabled=${editWait} @click=${(e: Event) => void editHere(app, s.id, e.currentTarget as HTMLElement)}>${editWait ? "여는 중…" : "정보 고치기"}</button>`
+        : nothing}
+      ${can(app, "students", "viewer") ? html`<a class="btn sm" href=${href(app.ws, "students", s.id)}>학생 화면에서 보기</a>` : nothing}</div>
     <div class="cb tbox"><table class="t"><tbody>
       <tr><th style="width:120px;text-align:left">학교</th><td>${s.school_name || html`<span class="note">학교 미입력</span>`}</td></tr>
       <tr><th style="text-align:left">메모</th><td style="white-space:pre-wrap">${s.memo || html`<span class="note">없음</span>`}</td></tr>
