@@ -13,6 +13,7 @@ import { can } from "../../shell/app";
 import { D, type FileRow, loadStudent } from "./state";
 import { FO_REDO_ASK, jobCard, uploadCard, watchJob } from "./upload";
 import { jobBusy, openOriginal, showText } from "./recview";
+import { aiWhy, blockOf } from "./ailock";
 
 const mb = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)}MB` : `${Math.max(1, Math.round(n / 1024))}KB`);
 
@@ -21,24 +22,26 @@ export function foRecordCard(app: App, sid: string): TemplateResult {
   if (!d || d.student.id !== sid) return html`${nothing}`;
   if (d.job_id && D.job?.id !== d.job_id) watchJob(app, d.job_id); // 끝나지 않은 작업(창을 닫아 쉬는 중 포함)은 이어서 보여 줌
   const admin = can(app, "admission", "admin"), editor = can(app, "admission", "editor"), busy = jobBusy();
+  // 잠금 = 서버 판정(ready: 글자로 바꾸기 · 자동 채점). 옛 서버는 ai 만(지금처럼) — ailock.ts
+  const rd = d.ready, upOff = blockOf(rd && [rd.parse], d.ai), diagOff = blockOf(rd && [rd.diag], d.ai), why = blockOf(rd && [rd.parse, rd.diag], d.ai);
   return html`${D.job ? jobCard(app) : nothing}<div class="card" style="margin-bottom:12px" aria-label="생기부 PDF"><div class="ch"><h3>생기부 PDF</h3>
       <span class="note">원본은 비공개 저장소에 있고, 보기 주소는 10분 동안만 열립니다.</span><div class="sp"></div>
-      ${editor && !D.up.open && !busy ? html`<button class="btn sm" ?disabled=${!d.ai} title=${d.ai ? "" : "AI 키가 없어 쓸 수 없습니다"}
-        @click=${() => { D.up.open = true; app.redraw(); }}>생기부 PDF 업로드</button>` : nothing}</div>
+      ${editor && !D.up.open && !busy ? html`<button class="btn sm" ?disabled=${!!upOff}
+        @click=${() => { D.up.open = true; app.redraw(); }}>${d.files.length ? "생기부 다시 올리기" : "생기부 올리기"}</button>` : nothing}</div>
     <div class="cb">
-      ${d.ai ? nothing : html`<div class="note">AI 키가 아직 없어 업로드·진단을 할 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.</div>`}
+      ${aiWhy(app, why, "AI 키가 아직 없어 올리기·진단을 할 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.")}
       ${D.up.open ? uploadCard(app, sid) : nothing}
-      <div class="tbox" style="margin-top:8px"><table class="t"><thead><tr><th>업로드한 날</th><th>파일</th><th>업로드한 사람</th><th>글자로 바꾸기</th><th></th></tr></thead><tbody>
+      <div class="tbox" style="margin-top:8px"><table class="t"><thead><tr><th>올린 날</th><th>파일</th><th>올린 사람</th><th>글자로 바꾸기</th><th></th></tr></thead><tbody>
       ${d.files.length ? d.files.map((f) => html`<tr>
         <td>${dtcell(f.uploaded_at)}</td>
         <td>${f.file_name}${f.file_size ? html` <span class="note">${mb(f.file_size)}</span>` : nothing}</td><td>${f.by_name || html`<span class="note">이름 없음</span>`}</td>
         <td>${f.has_text ? html`<span class="chip ok">마침</span>` : html`<span class="chip warn">안 됨</span>`}</td>
         <td style="text-align:right;white-space:nowrap">
-          ${admin && f.has_text ? html`<button class="btn sm" ?disabled=${busy || !d.ai} @click=${() => aiScore(app, f)}>${f.diagnosed ? "다시 진단" : "진단"}</button>` : nothing}
-          ${editor && !f.has_text && f.has_file ? html`<button class="btn sm" ?disabled=${busy || !d.ai} @click=${() => reparse(app, f)}>글자로 다시 바꾸기</button>` : nothing}
+          ${admin && f.has_text ? html`<button class="btn sm" ?disabled=${busy || !!diagOff} @click=${() => aiScore(app, f)}>${f.diagnosed ? "다시 진단" : "진단"}</button>` : nothing}
+          ${editor && !f.has_text && f.has_file ? html`<button class="btn sm" ?disabled=${busy || !!upOff} @click=${() => reparse(app, f)}>글자로 다시 바꾸기</button>` : nothing}
           ${f.has_file ? html`<button class="btn sm" @click=${() => openOriginal(f)}>원본 보기</button>` : html`<span class="note">원본 PDF 없음</span>`}
           ${admin && f.has_text ? html`<button class="btn sm" @click=${() => showText(f)}>바꾼 글자 보기</button>` : nothing}
-        </td></tr>`) : html`<tr><td colspan="5" class="empty">업로드한 생기부가 없습니다.</td></tr>`}
+        </td></tr>`) : html`<tr><td colspan="5" class="empty">올린 생기부가 없습니다.</td></tr>`}
       </tbody></table></div>
     </div></div>`;
 }

@@ -12,10 +12,10 @@ import { log } from "../../lib/audit.ts";
 import { resendOf } from "../../lib/resend.ts";
 import { fail, str } from "../../lib/util.ts";
 import { AREA, centerIds, isForeign, onlyStudent, trackOfWs } from "../../lib/admission_scope.ts";
-import { aiReady } from "../../lib/admission_ai.ts";
+import { aiReady, softBlock } from "../../lib/admission_ai.ts";
 import { type EssayRow, essayCharMap, essayProgress, findSchoolConfig, teacherEditCounts } from "../../lib/admission_essay.ts";
 import { blockUndecided, type Conf, effTarget, type EssayCtx, essayCtx, essayReviewWait, essayRows, essaySchools, type FbItem, latestOf, mustBeOpen, mustSchool, overallStatus, saveEssay, type SaveItem, setLock, UNASSIGNED, UNASSIGNED_CONF, unlockFinal } from "../../lib/admission_essaysave.ts";
-import { type AiKind, essayAiJob, runEssayAi, type AiStart, startEssayAi } from "../../lib/admission_essayai.ts";
+import { type AiKind, essayAiJob, essayBlock, runEssayAi, type AiStart, startEssayAi } from "../../lib/admission_essayai.ts";
 import { mustManage } from "../../lib/admission_work.ts";
 
 /** 등록 줄 확인(작업공간·맡은 센터) 뒤 자소서 바탕. lock = 저장처럼 줄마다 차례로. 예상질문(interview.ts)도 같은 확인을 쓴다.
@@ -109,6 +109,8 @@ export default [
         target: c.target, conf: c.conf, schools: c.schools, profile: c.profile, rows, feedback: fb, annotations: an, ai, jobs,
         latest: Object.fromEntries([...latest].map(([k, r]) => [k, r.id])), base: rows.reduce((m, r) => Math.max(m, r.id as number), 0),
         ai_ready: await aiReady(tx),
+        // AI 도움·점검을 지금 시작할 수 없는 까닭(시작할 때 서버가 멈추는 판정과 같음 — 화면이 잠그고 까닭 한 줄)
+        ready: { help: await softBlock(essayBlock(tx, ws, "help")), checklist: await softBlock(essayBlock(tx, ws, "checklist")) },
       };
     },
   }),

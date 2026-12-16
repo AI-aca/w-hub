@@ -9,6 +9,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { audit } from "./uiux_audit";
 import { API, SIGN, WEB } from "./urls";
+import { addPromptsSql, PROMPTS_A } from "./ai_prompts";
 import { DEFAULT_SCORING, gateByStage, scoreByStage } from "../../supabase/functions/api/lib/admission_score";
 import { makeExtract, rng } from "../server/wadmission/gen";
 
@@ -64,6 +65,7 @@ function diag(sid: string, stage: "A" | "B" | "C" | "ALL", seed: number, at: str
 test("준비: 영역 켜기(시험 DB 만)·가상 학생 5명(내신만 · 내신+입시 관리 · 생기부 분석만+내신 · 입시 관리 3-1까지 진단 · 옮겨 온 옛 결과)", async ({ request }) => {
   sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area in ('admission', 'scores_naesin')`);
   sql(`insert into core.settings (key, value) values ('gemini_key', '"test-fake"'::jsonb), ('gemini_model', '"test-model"'::jsonb)`);
+  sql(addPromptsSql("weiz", PROMPTS_A)); // AI 잠금을 푸는 지어낸 지시문
   S.owner = await token(request, "owner@test.kr", "원장");
   const centers = (await call(request, "me")).centers as J[];
   S.song = centers.find((c) => c.workspace_id === "weiz").id; // 작업공간 A 의 첫 센터(이름은 쓰지 않음)
@@ -187,7 +189,7 @@ test("3학년 1학기까지 진단: 진단 결과표(학부모용·교사용)에
   await open(page, `/#/weiz/record/${S.M}`);
   await expect(page.locator(".content")).toContainText("반영 학기 3학년 1학기까지(생기부 전체)");
   await expect(page.locator(".content")).not.toContainText("반영 학기 전 학기");
-  await page.getByRole("button", { name: "생기부 업데이트" }).click();
+  await page.getByRole("button", { name: "생기부 다시 올리기" }).click();
   const up = page.getByRole("combobox", { name: "반영 학기" });
   await expect(up.locator("option")).toHaveText(["고르세요", /1학년 2학기까지/, /2학년 1학기까지/, /2학년 2학기까지/, /3학년 1학기까지/]);
   await expect(up).toHaveValue("ALL");
@@ -211,7 +213,7 @@ test("3학년 1학기까지 진단: 진단 결과표(학부모용·교사용)에
   }
   await hist.getByRole("link", { name: "점수 근거" }).first().click();
   await expect(page.getByRole("dialog", { name: "점수 근거" })).toBeVisible();
-  await expect(page.getByLabel("채점 요약")).toContainText("반영 학기 3-1까지");
+  await expect(page.getByLabel("진단 요약")).toContainText("반영 학기 3-1까지");
   await expect(page.locator(".bs-card")).toHaveCount(30);
   await expect(page.getByLabel("AI 종합 평가 리포트")).toContainText("가상 종합 의견");
   await expect(page.getByLabel("AI 종합 평가 리포트")).toContainText("3학년 1학기까지 반영한 내신");
@@ -239,13 +241,13 @@ test("옮겨 온 옛 생기부분석 결과: 점수 근거에 다시 계산 알�
   await open(page, `/#/weiz/record/${S.O}/basis`);
   await expect(page.locator(".bs-card")).toHaveCount(30);
   await expect(page.getByRole("status").filter({ hasText: "다시 돌린 점수" })).toBeVisible();
-  await expect(page.getByLabel("채점 요약")).toContainText("반영 학기 2-2까지");
+  await expect(page.getByLabel("진단 요약")).toContainText("반영 학기 2-2까지");
   await shot(page, "10_옛결과_채점근거");
   // 다시 진단(새 결과 = 항목 점수 저장됨) → 점수 근거를 다시 열면 새 결과가 기본
   diag(S.O, "ALL", 14, "now()");
   await page.reload();
   await expect(page.locator(".loading")).toHaveCount(0);
-  await expect(page.getByLabel("채점 요약")).toContainText("반영 학기 3-1까지");
+  await expect(page.getByLabel("진단 요약")).toContainText("반영 학기 3-1까지");
   await expect(page.getByRole("status").filter({ hasText: "다시 돌린 점수" })).toHaveCount(0);
   const sel = page.getByRole("combobox", { name: "채점 결과 고르기" });
   await expect(sel.locator("option")).toHaveCount(2);

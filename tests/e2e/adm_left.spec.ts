@@ -205,7 +205,7 @@ test("71 작업공간 B(PR #195 검수 10): 학생 화면 [생기부] 탭에도 
   await row(page, "가상남외").locator("td").first().click();
   const hideB = page.getByRole("button", { name: "생기부 목록에서 숨기기" });
   await expect(hideB).toBeVisible({ timeout: 15_000 });
-  await expect(page.locator(".btn.pri"), "주 단추는 화면에 하나(채점 저장)").toHaveCount(1);
+  await expect(page.locator(".btn.pri"), "주 단추는 화면에 하나(점수 저장)").toHaveCount(1);
   await shot(page, "71_B_학생화면_숨기기단추");
   await hideB.click();
   await page.getByRole("dialog", { name: "생기부 목록에서 숨기기" }).getByRole("button", { name: "숨기기" }).click();
