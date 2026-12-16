@@ -134,7 +134,7 @@ function filesCard(app: App, files: FileRow[]): TemplateResult {
         ${editor && !f.has_text && f.has_file ? html`<button class="btn sm" ?disabled=${busy || !D.data?.ai} @click=${() => startDiag(app, f, false)}>글자로 다시 바꾸기</button>` : nothing}
         ${f.has_file ? html`<button class="btn sm" @click=${() => openOriginal(f)}>원본 보기</button>` : html`<span class="note">원본 PDF 없음</span>`}
         ${admin && f.has_text ? html`<button class="btn sm" @click=${() => showText(f)}>바꾼 글자 보기</button>` : nothing}
-        ${admin ? html`<button class="btn sm" ?disabled=${busy} aria-label=${`${f.file_name} 숨기기`} @click=${() => hideFile(app, f)}>숨기기</button>` : nothing}
+        ${admin ? html`<button class="btn sm" ?disabled=${busy} aria-label=${`${f.file_name} 이 파일 숨기기`} @click=${() => hideFile(app, f)}>이 파일 숨기기</button>` : nothing}
       </td></tr>`) : html`<tr><td colspan="6" class="empty">업로드한 생기부가 없습니다.</td></tr>`}
     </tbody></table></div></div>`;
 }
@@ -163,7 +163,7 @@ function historyCard(app: App, sid: string, list: DiagRow[]): TemplateResult {
         <td>${a.gate ? html`<span class=${GATE_CLS[a.gate]}>${GATE_KO[a.gate]}</span>` : html`<span class="note">-</span>`}</td>
         <td>${a.has_advice ? "있음" : html`<span class="note">없음</span>`}</td><td>${a.by_name || html`<span class="note">이름 없음</span>`}</td>
         <td style="white-space:nowrap">${reportLinks(app, sid, a)}</td>
-        ${can(app, "admission", "admin") ? html`<td><button class="btn sm" ?disabled=${jobBusy()} title=${jobBusy() ? "작업이 끝난 뒤 숨길 수 있습니다" : ""} aria-label=${`${ymdhm(a.created_at)} 진단 숨기기`} @click=${(e: Event) => { e.stopPropagation(); void hideDiag(app, a); }}>숨기기</button></td>` : nothing}</tr>`;
+        ${can(app, "admission", "admin") ? html`<td><button class="btn sm" ?disabled=${jobBusy()} title=${jobBusy() ? "작업이 끝난 뒤 숨길 수 있습니다" : ""} aria-label=${`${ymdhm(a.created_at)} 이 진단 숨기기`} @click=${(e: Event) => { e.stopPropagation(); void hideDiag(app, a); }}>이 진단 숨기기</button></td>` : nothing}</tr>`;
     }) : html`<tr><td colspan="9" class="empty">이력이 없습니다.</td></tr>`}
     </tbody></table></div></div>`;
 }
@@ -174,21 +174,22 @@ const H = { sid: "", open: false, data: null as null | { files: { id: number; st
 
 async function hideFile(app: App, f: FileRow): Promise<void> {
   const more = f.diagnosed ? ` 이 파일로 만든 진단 ${f.diagnosed}건은 진단 이력에 그대로 남습니다.` : "";
-  if (!await ask("생기부 숨기기", `[${f.file_name}]을(를) 숨길까요? 업로드한 생기부 목록에서 빠지고, 원본 보기·바꾼 글자 보기·다시 진단·예상질문 만들기에 쓰이지 않습니다.${more} 지우지는 않으며, 아래 '숨긴 생기부·진단'에서 다시 보이게 할 수 있습니다.`, "숨기기")) return;
-  await setHidden(app, "admRecordHide", { record_file_id: f.id }, true);
+  if (!await ask("이 파일 숨기기", `[${f.file_name}]을(를) 숨길까요? 업로드한 생기부 목록에서 빠지고, 원본 보기·바꾼 글자 보기·다시 진단·예상질문 만들기에 쓰이지 않습니다.${more} 지우지는 않으며, 아래 '숨긴 생기부·진단'에서 다시 보이게 할 수 있습니다.`, "이 파일 숨기기")) return;
+  await setHidden(app, "admRecordHide", { record_file_id: f.id }, true, "생기부 파일");
 }
 async function hideDiag(app: App, a: DiagRow): Promise<void> {
   const rest = D.data?.diagnoses.filter((x) => x.id !== a.id) ?? [];
   const now = D.data?.diagnoses[0]?.id === a.id
     ? (rest[0] ? html` 학생 목록의 점수·내신 관문은 바로 앞 진단(${nw(ymdhm(rest[0].created_at))}, ${rest[0].total ?? ""}점)으로 돌아갑니다.` : " 남은 진단이 없어 학생 목록에는 '진단 전'으로 보입니다.") : "";
   // 날짜·시각은 가운데서 꺾이지 않게 nw 로(확인 창 폭에 따라 '날짜 가운데 꺾임' — 화면 기준)
-  if (!await ask("진단 숨기기", html`${nw(ymdhm(a.created_at))} 진단(${a.total ?? ""}점)을 숨길까요? 진단 이력·진단 결과표에서 빠집니다.${now} 업로드한 생기부 파일은 남습니다. 지우지는 않으며, 아래 '숨긴 생기부·진단'에서 다시 보이게 할 수 있습니다.`, "숨기기")) return;
-  await setHidden(app, "admDiagHide", { diagnosis_id: a.id }, true);
+  if (!await ask("이 진단 숨기기", html`${nw(ymdhm(a.created_at))} 진단(${a.total ?? ""}점)을 숨길까요? 진단 이력·진단 결과표에서 빠집니다.${now} 업로드한 생기부 파일은 남습니다. 지우지는 않으며, 아래 '숨긴 생기부·진단'에서 다시 보이게 할 수 있습니다.`, "이 진단 숨기기")) return;
+  await setHidden(app, "admDiagHide", { diagnosis_id: a.id }, true, "진단");
 }
-async function setHidden(app: App, action: string, body: Record<string, unknown>, hidden: boolean): Promise<void> {
+/** what = 알림에 붙는 대상('생기부 파일'·'진단' — 한 화면의 숨기기 셋을 대상으로 가름, 둘러보기 5) */
+async function setHidden(app: App, action: string, body: Record<string, unknown>, hidden: boolean, what = ""): Promise<void> {
   try {
     await api(action, { ...body, hidden });
-    toast(hidden ? "숨겼습니다." : "다시 보이게 했습니다.", "ok");
+    toast(hidden ? `${what ? `${what}을(를) ` : ""}숨겼습니다.` : "다시 보이게 했습니다.", "ok");
     if (D.diag && body.diagnosis_id === D.diag) D.diag = 0;
     if (L.data) void loadList(app); // 왼쪽·학생 목록의 '지금 진단' 점수·관문·파일 수를 새로
   } catch (e) { toast(errMsg(e), "bad"); }

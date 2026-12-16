@@ -15,6 +15,8 @@ import { can, centersOf, myCenters } from "../../shell/app";
 import { studentEdit, type StudentEditOpt } from "../../shell/studentreg";
 import { parseRoute } from "../../shared/core/route";
 import { stuTabOf } from "../../shared/core/sturoute";
+import { gradeYear } from "../../shared/core/grade";
+import { entryOf, GRADES } from "./bulkadd";
 import { changed, COL_KO, COLS, type Detail, loadList, S, type Student, toOne } from "./state";
 
 /** 고친 사람 이름. 옛 자료를 옮긴 시스템 계정(migrate:…)은 안쪽 글자 대신 '옛 자료 옮김'(뼈대 확정 3절) */
@@ -98,7 +100,7 @@ function openEditOf(app: App, d: Detail, start: Partial<Student>, out: boolean, 
   openDialog("학생 정보 고치기", (close, redraw, cancel) => {
     const go = async () => { if (await saveEdit(app, redraw)) close(); };
     // 충돌 상자가 떠 있으면 칸을 고칠 때마다 다시 그려 '내가 고친 칸' 목록이 지금 칸을 따른다(H1)
-    return html`<div class="db">${conflictBox(app, redraw, go)}${fields(app, S.form ?? {}, { busy: S.saveBusy, submit: () => void go(), edit: () => { if (S.conflict) redraw(); } })}</div>
+    return html`<div class="db">${conflictBox(app, redraw, go)}${fields(app, S.form ?? {}, { busy: S.saveBusy, submit: () => void go(), edit: () => { if (S.conflict) redraw(); }, redraw })}</div>
       <div class="df"><button class="btn" ?disabled=${S.saveBusy} @click=${cancel}>취소</button>
         <button class="btn pri" ?disabled=${S.saveBusy || !!S.conflict} @click=${() => void go()}>${S.saveBusy ? "저장 중…" : "저장"}</button></div>`;
   }, { dirty, leave, onClose: () => {
@@ -213,7 +215,15 @@ function conflictBox(app: App, redraw: () => void, save: () => Promise<void>): T
 
 /** [정보 고치기] 창의 학생 정보 칸. busy = 저장 응답을 기다리는 중(칸 막음) · submit = 저장 ·
  *  edit = 칸을 고칠 때마다. 한 줄 칸의 Enter 가 저장(L1 — 메모 여러 줄 칸의 Enter 는 줄바꿈 그대로) */
-interface FieldOpt { ro?: boolean; busy: boolean; submit?: () => void; edit?: () => void }
+interface FieldOpt { ro?: boolean; busy: boolean; submit?: () => void; edit?: () => void; redraw?: () => void }
+/** 학년 고르기에서 '그 밖(입학 연도 직접)'을 고른 창(그 칸 묶음) — 숫자 칸을 연 채로 둔다 */
+const typed = new WeakSet<object>();
+/** 저장된 입학 연도 → 등록 창의 학년 값('' = 모름, 'x' = 고르기 범위 밖 — 고·졸업 등). 학년 셈은 grade.ts 한 곳(3월 기준) */
+function gradeKey(e: unknown): string {
+  if (e == null || String(e).trim() === "") return "";
+  const n = Number(e), y = gradeYear();
+  return GRADES.find(([k]) => k && entryOf(k, y) === n)?.[0] ?? "x";
+}
 function fields(app: App, f: Partial<Student>, o: FieldOpt): TemplateResult {
   const ro = !!o.ro, busy = o.busy;
   const set = (k: keyof Student) => (e: Event) => { (f as Record<string, unknown>)[k] = (e.target as HTMLInputElement).value; o.edit?.(); };
@@ -230,12 +240,22 @@ function fields(app: App, f: Partial<Student>, o: FieldOpt): TemplateResult {
     : html`<label class="fld"><span>센터</span><select name="center_id" ?disabled=${off} @change=${set("center_id")}>
         ${cens.length === centersOf(app).length ? html`<option value="" ?selected=${f.center_id == null || String(f.center_id) === ""}>(센터 없음)</option>` : nothing}
         ${cens.map((c) => html`<option value=${String(c.id)} ?selected=${String(f.center_id ?? "") === String(c.id)}>${c.name}</option>`)}</select></label>`;
+  // 학년: 등록 창과 같은 고르기(저장 값은 그대로 중1 입학 연도 — 둘러보기 3). 고·졸업처럼 고르기 밖이면 '그 밖' + 입학 연도 칸
+  const gk = typed.has(f) ? "x" : gradeKey(f.entry_year);
+  const onGrade = (e: Event) => {
+    const v = (e.target as HTMLSelectElement).value;
+    if (v === "x") typed.add(f); else { typed.delete(f); (f as Record<string, unknown>).entry_year = v ? entryOf(v, gradeYear()) : null; }
+    o.edit?.(); o.redraw?.();
+  };
+  const grade = html`<label class="fld"><span>학년 <small class="note">${gradeYear()}년 3월부터 셈</small></span><select class="sel" aria-label="학년" ?disabled=${off} @change=${onGrade}>
+        ${GRADES.map(([v, t]) => html`<option value=${v} ?selected=${gk === v}>${t}</option>`)}<option value="x" ?selected=${gk === "x"}>그 밖(입학 연도 직접)</option></select></label>
+      ${gk === "x" ? html`<label class="fld"><span>중1 입학 연도</span><input name="entry_year" type="number" min="2000" max="2100" .value=${live(f.entry_year == null ? "" : String(f.entry_year))} ?disabled=${ro} ?readonly=${busy} @input=${set("entry_year")}></label>` : nothing}`;
   return html`<form class="form" @keydown=${enter} @submit=${(e: Event) => { e.preventDefault(); o.submit?.(); }}>
       <label class="fld"><span>이름</span><input name="name" required maxlength="40" .value=${live(String(f.name ?? ""))} ?disabled=${ro} ?readonly=${busy} @input=${set("name")}></label>
       <label class="fld"><span>동명 번호 <small class="note">같은 이름이 있을 때만</small></span><input name="name_no" type="number" min="0" max="99" .value=${live(String(f.name_no ?? 0))} ?disabled=${ro} ?readonly=${busy} @input=${set("name_no")}></label>
       ${center}
       <label class="fld"><span>학교</span><input name="school_name" maxlength="40" .value=${live(String(f.school_name ?? ""))} ?disabled=${ro} ?readonly=${busy} @input=${set("school_name")}></label>
-      <label class="fld"><span>중1 입학 연도</span><input name="entry_year" type="number" min="2000" max="2100" .value=${live(f.entry_year == null ? "" : String(f.entry_year))} ?disabled=${ro} ?readonly=${busy} @input=${set("entry_year")}></label>
+      ${grade}
       <label class="fld"><span>학생 연락처</span><input name="student_phone" maxlength="30" .value=${live(String(f.student_phone ?? ""))} ?disabled=${ro} ?readonly=${busy} @input=${set("student_phone")}></label>
       <label class="fld"><span>학부모 연락처</span><input name="parent_phone" maxlength="30" .value=${live(String(f.parent_phone ?? ""))} ?disabled=${ro} ?readonly=${busy} @input=${set("parent_phone")}></label>
       <label class="fld full"><span>메모</span><textarea ${grow()} name="memo" maxlength="2000" .value=${live(String(f.memo ?? ""))} ?disabled=${ro} ?readonly=${busy} @input=${set("memo")}></textarea></label>

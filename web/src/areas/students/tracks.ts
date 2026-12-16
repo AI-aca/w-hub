@@ -175,13 +175,15 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
               ? html`<label class="chk" title="끄면 생기부 분석만(자소서·면접·합불·학생 링크 없음). 자료는 지우지 않습니다."><input type="checkbox" ?disabled=${o.busy}
                   aria-label=${`입시 ${g.school_year}학년도 입시 관리(자소서·면접·합불·학생 링크)`} .checked=${live(g.work_manage !== false)}
                   @change=${(e: Event) => void setWork(g, (e.target as HTMLInputElement).checked)}>${TRACK_KO.manage}</label>
-                ${g.work_manage === false ? html`<span class="chip info">${TRACK_KO.record}</span>` : nothing}`
+                ${g.work_manage === false ? html`<span class="chip info">${TRACK_KO.record}</span>` : nothing}
+                <span class="note">${g.work_manage === false ? "켜면 자소서·면접·지원·합격 목록에도 나옵니다." : "끄면 생기부 분석만 하고 자소서·면접·지원·합격 목록에서 빠집니다(자료는 지우지 않음)."}</span>`
               : html`<span class="chip info">${g.work_manage === false ? TRACK_KO.record : TRACK_KO.manage}</span>`}
             <span class="note">${yrs([g.school_year - 2, g.school_year - 1])} 학생 · ${nw(ymd(g.updated_at))} · ${personName(g.updated_by, g.updated_by_name, o.me)}</span>
             ${o.admin ? html`<button class="btn sm" ?disabled=${o.busy} @click=${() => save(g.school_year, g.status === "active" ? "done" : "active", g.ver)}>
-              ${g.status === "active" ? "끝냄" : "다시 관리"}</button>` : nothing}</div>`)
+              ${g.status === "active" ? "끝냄" : "다시 관리"}</button>
+              <span class="note">${g.status === "active" ? "끝내면 입시 목록에서 빠집니다. 입시 메뉴 왼쪽 위 '끝낸 학생도 보기'로 다시 봅니다(지우지 않음)." : "다시 관리하면 입시 목록에 다시 나옵니다."}</span>` : nothing}</div>`)
           : html`<span class="note">영재학교·과학고 입시에 등록되지 않았습니다.</span>`}
-        ${o.admin ? html`<div style="margin-top:6px"><button class="btn sm" ?disabled=${o.busy} @click=${addDialog}>입시 등록</button></div>` : nothing}
+        ${o.admin ? html`<div style="margin-top:6px"><button class="btn sm" ?disabled=${o.busy} @click=${addDialog}>${d.sci_regs.some((g) => g.status === "active") ? "다른 학년도 입시 등록" : "입시 등록"}</button></div>` : nothing}
       </td></tr>
       <tr><th class="l">${TRACK_KO.special}</th><td data-wrap>
         ${sp.length ? sp.map((c) => html`<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:2px 0">
