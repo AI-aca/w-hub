@@ -522,13 +522,14 @@ test("왼쪽 명단 빠르게 두 번: 앞 학생(탭가) 응답을 늦춰도 �
     await r.continue().catch(() => undefined);
     if (hold) done2++;
   });
-  await page.goto(`/#/${WS}/record/${I.탭다}`);
+  await expect(page).toHaveURL(new RegExp(`/record/${I.탭다}`));
+  await page.reload(); // 같은 주소라 goto 로는 다시 받지 않음 — 새로 고쳐 탭다 요청을 늦춤
+  await expect.poll(() => held2, { timeout: 10_000 }).toBeGreaterThan(0);
   await page.evaluate((h) => { location.hash = h; }, `#/${WS}/essay/${I.탭가}/${tr}`);
   await expect.poll(() => done2, { timeout: 10_000 }).toBe(held2);
-  expect(held2).toBeGreaterThan(0);
   await expect(page.locator(".head")).toContainText("탭가");
   await expect(page.locator(".head")).not.toContainText("탭다");
-  await page.locator(".head").getByRole("link", { name: "생기부 진단" }).click();
+  await page.locator(".head").getByRole("tab", { name: "생기부 진단" }).click();
   await expect(page.getByRole("heading", { name: "탭가" })).toBeVisible();
   await expect(page.getByLabel("업로드한 생기부")).toBeVisible();
   await page.unroute(API);
@@ -544,7 +545,7 @@ test("#193-1 처음 연 목록은 그 학생의 입시 세부 화면(자소서 �
   await open(page, "owner@test.kr", `/#/${WS}/essay`);
   await page.locator(".main table tbody tr", { hasText: "탭가" }).locator("td").first().click();
   await expect(page).toHaveURL(new RegExp(`#/${WS}/essay/${I.탭가}/${tr}`));
-  await page.locator(".head").getByRole("link", { name: "생기부 진단" }).click();
+  await page.locator(".head").getByRole("tab", { name: "생기부 진단" }).click();
   await expect(page).toHaveURL(new RegExp(`#/${WS}/record/${I.탭가}(\\?[^?]*)?$`));
   const back = page.locator(".side .s1 a.btn");
   await expect(back).toHaveText("← 자소서 목록");
@@ -654,6 +655,12 @@ test("보관: 수강 중인 실전특강 반 목록을 보이고 '함께 빼기'
   await page.getByRole("dialog").getByRole("button", { name: "보관", exact: true }).click();
   await expect(page.locator(".head")).toContainText("보관됨");
   expect((await call(request, "rosterList", { course_id: I.course })).rows.find((r: J) => r.student_id === I.탭다).status).toBe("active");
+  // #193 왼쪽 명단(보관 포함): 보관한 학생은 이름 뒤 흐린 '보관' 한 마디(칩 아님)
+  await page.goto(`${one(I.탭다)}?ar=1&y=all`);
+  await page.reload();
+  const it = page.locator(".side nav.s2 a.item", { hasText: "탭가" }); // 탭가도 위에서 보관함(명단 조건에 남는 학생)
+  await expect(it.locator(".stu-arch")).toHaveText("보관");
+  await expect(it.locator(".chip")).toHaveCount(0);
 });
 
 test("사진: 목록·탭 여덟·등록 화면을 1440·1280·390 폭으로", async ({ page }) => {

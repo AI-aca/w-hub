@@ -133,8 +133,9 @@ function drawNow(): void {
 /** 이 학생 주소를 학생 한 명 화면으로 여는가(아니면 그 메뉴 화면 — 입시는 예전 입시 학생 화면, 그 밖은 '못 여는 메뉴') */
 function oneOk(r: Route): boolean {
   const a = { ...app!, ws: r.ws };
-  const ready = new Set(a.me.areas.filter((x) => x.workspace_id === r.ws && x.ready).map((x) => x.area));
-  const inWs = r.menu === "students" || !!MENUS.find((m) => m.key === r.menu)?.areas.some((x) => ready.has(x));
+  // 이 작업공간에 그 메뉴의 영역이 있는가 — 권한과 무관한 서버 me.ws_areas 로(menuDenied 의 '이 작업공간에 없는 화면'과 같은 기준, 옛 서버면 원장만 가름)
+  const known = a.me.ws_areas ?? (a.me.user.is_owner ? a.me.areas : null);
+  const inWs = r.menu === "students" || !known || !!MENUS.find((m) => m.key === r.menu)?.areas.some((x) => known.some((k) => k.workspace_id === r.ws && k.area === x));
   return can(a, "students", "viewer") && visibleMenus(a).some((m) => m.key === "students") && inWs && !(isAdmMenu(r.menu) && stuSlot.away.has(r.parts[0]));
 }
 
