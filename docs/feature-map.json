@@ -7310,7 +7310,7 @@
    "feature": "동작:달마다 새 파일(2026년 1~12월 12개 파일)",
    "to": "작업공간 B › 일일보고서 › 월별 보고",
    "status": "예정",
-   "note": "대조표 docs/인수인계/65_일일보고서_원본대조표.md 6. 옛 자료 옮기기는 원장님 승인 뒤(조각 D-6). 서버 D-2: dailyMonth"
+   "note": "대조표 docs/인수인계/65_일일보고서_원본대조표.md 2-3 · 6. 서버 D-2: dailyMonth. 있는 것: 달마다 파일을 나누지 않고 한 표(daily.entries)에 쌓고 월별 보고에서 달을 고름(web/src/areas/daily/month.ts, ◀ ▶ 로 달 넘김) — 시험 tests/e2e/daily_range.spec.ts 135 · 231. 옛 12개 파일 옮기기 도구 tools/migrate/daily.ts(미리 보기·시험 실행·되돌리기)와 가상 엑셀 시험 tests/migrate/daily_test.ts 58 · daily_sheet_test.ts 21. 남은 것: 실제 옛 자료 옮기기(조각 D-6, 원장님 승인 뒤) — 그래서 예정"
   },
   {
    "site": "외고국제고",
