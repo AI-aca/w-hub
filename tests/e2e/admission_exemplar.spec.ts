@@ -224,6 +224,7 @@ test("③ 저장된 사례(관리): 분류·구분·검색 → 고치기(겹침 
   await ed.getByLabel("고칠 내용").fill("가상 탐구 문장으로 빛의 굴절을 다시 실험함");
   await clean(page, "사례 고치기");
   await shot(page, "05_사례_고치기");
+  { const vp = page.viewportSize()!; for (const w of [1440, 390]) { await page.setViewportSize({ width: w, height: 844 }); await page.evaluate(() => Promise.all(document.getAnimations().filter((x) => x.timeline instanceof DocumentTimeline && x.effect?.getComputedTiming().iterations !== Infinity).map((x) => x.finished.catch(() => undefined)))); await shot(page, `dlg_exedit_${w}`); } await page.setViewportSize(vp); } // 창 사진 1440·390(열리는 움직임이 끝난 뒤)
   const sentEx = page.waitForRequest((r) => r.url() === API && r.postDataJSON()?.action === "admExUpdate");
   await ed.getByRole("button", { name: "저장" }).click();
   expect((await sentEx).postDataJSON(), "창을 연 그 사례로 저장").toMatchObject({ id: lightId, content: "가상 탐구 문장으로 빛의 굴절을 다시 실험함" });

@@ -386,6 +386,7 @@ test("설정(관리): 과학고별 자소서 문항(문항·상세 추가 → �
   await ed.getByLabel("1번 소문항 1 글자수").fill("500");
   await clean(page, "자소서 문항 고치기");
   await shot(page, "06_설정_자소서문항");
+  { const vp = page.viewportSize()!; for (const w of [1440, 390]) { await page.setViewportSize({ width: w, height: 844 }); await page.evaluate(() => Promise.all(document.getAnimations().filter((x) => x.timeline instanceof DocumentTimeline && x.effect?.getComputedTiming().iterations !== Infinity).map((x) => x.finished.catch(() => undefined)))); await shot(page, `dlg_sci_${w}`); } await page.setViewportSize(vp); } // 창 사진 1440·390(열리는 움직임이 끝난 뒤)
   await ed.getByRole("button", { name: "자소서 문항 저장" }).click();
   await expect(ed).toHaveCount(0);
   await expect(card.locator("tbody tr")).toHaveCount(2);

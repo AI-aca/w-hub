@@ -386,6 +386,7 @@ test("집중관리·과목 경보: 담임 지정, 사후관리 기록, 경보 �
   await expect(dlg(page).getByLabel("작성 교사").locator("option:checked")).toHaveText("소속선생");
   await dlg(page).getByLabel("조치 유형").selectOption("학부모 상담");
   await dlg(page).getByLabel("내용").fill("전화 상담 15분");
+  { const vp = page.viewportSize()!; for (const w of [1440, 390]) { await page.setViewportSize({ width: w, height: 844 }); await page.evaluate(() => Promise.all(document.getAnimations().filter((x) => x.timeline instanceof DocumentTimeline && x.effect?.getComputedTiming().iterations !== Infinity).map((x) => x.finished.catch(() => undefined)))); await shot(page, `dlg_fu_${w}`); } await page.setViewportSize(vp); } // 창 사진 1440·390(열리는 움직임이 끝난 뒤)
   const sent1 = page.waitForRequest((r) => r.url() === API && r.postDataJSON()?.action === "followupSave");
   await dlg(page).getByRole("button", { name: "저장", exact: true }).click();
   expect((await sent1).postDataJSON()).toMatchObject({ student_id: who1, kind: "학부모 상담", body: "전화 상담 15분" });

@@ -277,6 +277,7 @@ test("엑셀(CSV)로 올리기: 미리보기 → 적용(anaUpload) → [바뀐 �
   const box = page.getByRole("dialog", { name: "엑셀로 올리기" }); // 미리보기는 창(뼈대 9절)
   await expect(box).toContainText("문항 3개");
   await expect(box).toContainText("총평 있음");
+  { const vp = page.viewportSize()!; for (const w of [1440, 390]) { await page.setViewportSize({ width: w, height: 844 }); await page.evaluate(() => Promise.all(document.getAnimations().filter((x) => x.timeline instanceof DocumentTimeline && x.effect?.getComputedTiming().iterations !== Infinity).map((x) => x.finished.catch(() => undefined)))); await shot(page, `dlg_upload_${w}`); } await page.setViewportSize(vp); } // 창 사진 1440·390(열리는 움직임이 끝난 뒤)
   await box.getByRole("button", { name: "적용" }).click();
   await expect(box, "적용하면 창이 닫힘").toHaveCount(0);
   await expect(main.locator(".head .chip")).toContainText("3문항");
