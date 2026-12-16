@@ -300,3 +300,21 @@ test("내 계정 창: Esc·창 밖 누르기·다른 화면으로 옮기기에 �
   await expect(page.locator(".head h1")).toHaveText("계정·권한");
   await expect(pop).toHaveCount(0);
 });
+
+test("이름이 빈 계정의 인사는 '선생님, 안녕하세요'(선생님님 아님) — 이름이 있으면 '이름님'", async ({ page }) => {
+  await prepare(page);
+  // 내 정보(me) 응답의 이름만 비운다(서버는 로그인 때 구글 이름으로 빈 이름을 채우므로 화면 갈래만 본다)
+  await page.route(API, async (route) => {
+    if (!/"action":"me"/.test(route.request().postData() ?? "")) return route.continue();
+    const res = await route.fetch();
+    const j = await res.json();
+    j.user.name = "";
+    await route.fulfill({ response: res, json: j });
+  });
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr", "원장");
+  await expect(page.getByRole("heading", { name: "선생님, 안녕하세요", exact: true })).toBeVisible();
+  await page.unroute(API);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "원장님, 안녕하세요", exact: true })).toBeVisible();
+});

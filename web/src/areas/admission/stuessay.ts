@@ -82,7 +82,7 @@ export function essayHome(h: Home): TemplateResult {
     // 학교가 둘이면 학교마다 한 줄(항목 116 — 선생님 목록과 같음)
     ["글자수 현황", (h.schools?.length ?? 0) > 1 ? html`${h.schools!.map((s, i) => html`${i ? html`<br>` : nothing}<span class="note">${KIND_KO[s.kind]} </span>${cnt(s.progress)}`)}` : cnt(pr)],
     ["자소서 보기", html`<button class="btn sm" @click=${() => openPage("view")}>보기</button>`],
-    ["관리", html`<button class="btn sm pri" @click=${() => openPage("edit")}>본인 자소서 쓰기</button>`],
+    ["쓰기", html`<button class="btn sm pri" @click=${() => openPage("edit")}>본인 자소서 쓰기</button>`], // 학생에게 '관리'는 뜻이 맞지 않아 '쓰기'(둘러보기 12-17)
   ], "내 자기소개서");
 }
 

@@ -686,7 +686,7 @@ test("학생 링크: 메뉴 4개 · 공통과제 답 저장 · 생기부 기반 
   await openStu(page, S.LF1);
   await expect(page.getByRole("navigation", { name: "학생 메뉴" }).getByRole("button")).toHaveText(["자기소개서", "과제 및 예상질문 연습", "입학요강", "사용안내"]);
   // 작업공간 B 는 센터 1곳뿐이라 센터명 줄 없음(원장님 확정 E-8 ①)
-  await expect(page.getByLabel("내 자기소개서").locator("dt")).toHaveText(["학년도", "학생명", "현재 학교", "지원학교", "최종여부", "글자수 현황", "자소서 보기", "관리"]);
+  await expect(page.getByLabel("내 자기소개서").locator("dt")).toHaveText(["학년도", "학생명", "현재 학교", "지원학교", "최종여부", "글자수 현황", "자소서 보기", "쓰기"]);
   await widths(page, "학생 첫 화면", "19_학생_첫화면");
   await page.getByRole("navigation", { name: "학생 메뉴" }).getByRole("button", { name: "과제 및 예상질문 연습" }).click();
   await expect(page.getByRole("heading", { name: "과제 및 예상질문 연습" })).toBeVisible();
