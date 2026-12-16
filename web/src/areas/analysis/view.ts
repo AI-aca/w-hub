@@ -11,7 +11,7 @@ import { A, activeSubjects, centerName, keyStr, loadBoot, loadList, loadMarks, t
 import { clearPaperQueue, deletePaper, E, ensureStamp, openEditor, paperSave } from "./editor";
 import { openPaperLog } from "./log";
 import { inputMain } from "./input";
-import { uploadButton } from "./upload";
+import { uploadButton, uploadGuard } from "./upload";
 import { spellCheck } from "./spell";
 import { reportMain, staleReport } from "./report";
 import { listMain, statsMain, statsPaperBtn, statsPrimary } from "./stats";
@@ -58,6 +58,7 @@ function guide(): TemplateResult {
 }
 
 function main(app: App, tab: string, cond: TemplateResult): TemplateResult {
+  uploadGuard(); // 어느 화면을 그리든 먼저: 엑셀 창이 연 뒤 시험이 바뀌었으면 닫는다(입력 화면이 아닌 곳으로 옮겨도)
   const ed = can(app, "analysis", "editor"), adm = can(app, "analysis", "admin");
   const isPicked = picked();
   const savedCount = E.rows.filter((r) => r.id > 0).length;
