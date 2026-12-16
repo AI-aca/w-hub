@@ -164,7 +164,24 @@ class FromNav extends Directive {
 }
 const fromNav = directive(FromNav);
 
-/** 탭 줄이 넘쳐 옆으로 밀릴 때 켜진 탭이 보이게(뼈대 확정 3절 — 좁은 화면). 그릴 때마다 켜진 탭이 상자 밖이면 그만큼만 민다 */
+/** 넘치는 가로 줄의 '더 있음' 표시(둘러보기 8): 왼쪽·오른쪽에 숨은 것이 있으면 data-more="l"/"r"/"lr" — 그 끝을 흐리게(app.css [data-more]).
+ *  굴릴 때·크기가 바뀔 때 다시 잰다(요소마다 한 번만 붙임) */
+const watched = new WeakSet<HTMLElement>();
+export function markMore(box: HTMLElement): void {
+  const set = () => {
+    const max = box.scrollWidth - box.clientWidth;
+    const v = max <= 1 ? "" : `${box.scrollLeft > 1 ? "l" : ""}${box.scrollLeft < max - 1 ? "r" : ""}`;
+    if (v) box.dataset.more = v; else delete box.dataset.more;
+  };
+  if (!watched.has(box)) {
+    watched.add(box);
+    box.addEventListener("scroll", set, { passive: true });
+    if (typeof ResizeObserver !== "undefined") new ResizeObserver(set).observe(box);
+  }
+  set();
+}
+/** 탭 줄이 넘쳐 옆으로 밀릴 때 켜진 탭이 보이게(뼈대 확정 3절 — 좁은 화면). 그릴 때마다 켜진 탭이 상자 밖이면 그만큼만 민다.
+ *  넘치면 끝을 흐려 더 있음을 보인다(markMore — 탭 줄 부품을 쓰는 모든 화면) */
 class KeepOn extends Directive {
   constructor(info: PartInfo) { super(info); if (info.type !== PartType.ELEMENT) throw new Error("keepOn: 요소에만"); }
   render(_on: string | undefined) { return noChange; }
@@ -172,10 +189,12 @@ class KeepOn extends Directive {
     const box = part.element as HTMLElement;
     requestAnimationFrame(() => {
       const a = box.querySelector<HTMLElement>("a.on");
-      if (!a || box.scrollWidth <= box.clientWidth) return;
-      const b = box.getBoundingClientRect(), r = a.getBoundingClientRect();
-      if (r.left < b.left) box.scrollLeft += r.left - b.left - 8;
-      else if (r.right > b.right) box.scrollLeft += r.right - b.right + 8;
+      if (a && box.scrollWidth > box.clientWidth) {
+        const b = box.getBoundingClientRect(), r = a.getBoundingClientRect();
+        if (r.left < b.left) box.scrollLeft += r.left - b.left - 8;
+        else if (r.right > b.right) box.scrollLeft += r.right - b.right + 8;
+      }
+      markMore(box);
     });
     return noChange;
   }

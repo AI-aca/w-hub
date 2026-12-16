@@ -105,7 +105,7 @@ test("세 줄기: 생기부(등록 → 올리기 → 진단 결과표·점수 �
   await expect(reg).toBeVisible();
   await type(reg.getByLabel("1번째 줄 이름"), NAME);
   await type(reg.getByLabel("1번째 줄 학교"), "가상흐름중학교");
-  const ctr = reg.getByLabel("1번째 줄 센터");
+  const ctr = reg.getByLabel("센터", { exact: true });
   // 작업공간 A 시험 자료는 센터가 여럿이라 센터 칸이 늘 있다(검수 L4 — 없으면 건너뛰지 않고 실패)
   await expect(ctr).toBeVisible();
   await pick(ctr, { index: 1 });
