@@ -17,7 +17,7 @@ import { loadMarks as loadNMarks, N, savePick as saveN, schoolsOf as nSchools, s
 import { applyHonorQ, honorQ } from "../areas/scores/naesin/honor";
 import { qRows } from "../areas/scores/naesin/results";
 import { analysisView, PAPER_SCREENS, paperPick } from "../areas/analysis/view";
-import { A, activeSubjects, loadMarks as loadAMarks, schoolsOf as aSchools, statsLevel, yearOptions } from "../areas/analysis/state";
+import { A, activeSubjects, loadMarks as loadAMarks, schoolsOf as aSchools, shownSchools, statsLevel, yearOptions } from "../areas/analysis/state";
 
 const ICON: Record<string, string> = { input: "pencil", stats: "bars", school: "trend", student: "users", honor: "list", log: "history",
   qinput: "pencil", qreport: "doc", qstats: "bars", qlist: "list", qsettings: "gear" };
@@ -168,7 +168,7 @@ function cond(app: App, paper: boolean, tab: string): TemplateResult {
   }
   const years = paper ? yearOptions() : [...new Set([...boot.years, thisSchoolYear() + 1, thisSchoolYear(), thisSchoolYear() - 1])].sort((x, y) => y - x);
   const subs = paper ? activeSubjects() : nSubjects(N.center);
-  const allSchools = paper ? aSchools().filter((s) => s.active) : nSchools(N.center);
+  const allSchools = paper ? shownSchools() : nSchools(N.center);
   const lvls = ["중", "고"].filter((l) => allSchools.some((s) => s.level === l));
   const hid = hiddenOf(paper, tab);
   const noYear = hid.has("year"), noExam = hid.has("exam"), noLevel = hid.has("level");

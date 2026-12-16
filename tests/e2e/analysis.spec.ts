@@ -473,7 +473,18 @@ test("출제 통계: 학교급을 고른 적이 없어도 학교급 칸·학교 
     await expect(sum).toContainText("중학교 전체");
     await expect(school.locator("option").first()).toHaveText("중학교 전체");
     await expect.poll(() => lv.at(-1), "거르는 학교급 = 보이는 학교급").toBe("중");
+    // 사용 안 함 학교라도 이 학년도 시험지가 있으면 학교 목록·학교급 칸에 남고 그 학교급으로 거른다(있는 자료가 사라지지 않음)
+    sql(`insert into exam_analysis.papers (workspace_id, school_id, school_year, subject, grade, semester, period) select 'weiz', id, ${year}, '수학', 1, 2, '기말' from org.schools where name = '통계고' and workspace_id = 'weiz'`);
+    await page.goto("/#/weiz/naesin/qstats?l=%EA%B3%A0");
+    await page.reload();
+    await page.getByLabel("센터", { exact: true }).selectOption(String(S.cid));
+    await page.getByLabel("학년도", { exact: true }).selectOption(String(year));
+    await expect(cond.getByLabel("학교급", { exact: true })).toHaveValue("고");
+    await expect(school.locator("option", { hasText: "통계고 (사용 안 함)" })).toHaveCount(1);
+    await expect(sum).toContainText("고등학교 전체");
+    await expect.poll(() => lv.at(-1)).toBe("고");
   } finally {
+    sql(`delete from exam_analysis.papers where school_id in (select id from org.schools where name = '통계고' and workspace_id = 'weiz')`);
     sql(`delete from org.schools where name = '통계고' and workspace_id = 'weiz'`);
   }
 });
