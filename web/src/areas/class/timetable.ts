@@ -6,7 +6,7 @@ import { api } from "../../shared/core/api";
 import { sendKeys } from "../../shared/core/resend";
 import { go } from "../../shared/core/route";
 import { EV } from "../../shared/core/class_words";
-import { ask, nw, openDialog, toast } from "../../shared/ui/ui";
+import { ask, nw, openChoice, openDialog, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can, wsName } from "../../shell/app";
 import { head } from "../../shell/layout";
@@ -205,7 +205,7 @@ function renameAsk(old: string, now: string, n: number): Promise<boolean | null>
   return new Promise((resolve) => {
     let done = false;
     const fin = (v: boolean | null, close: () => void) => { if (!done) { done = true; close(); resolve(v); } };
-    openDialog("주차 이름 바꾸기", (close) => html`<div class="db">주차 이름을 '${old}' → '${now || "(빈 이름)"}'(으)로 바꿉니다.<br>
+    openChoice("주차 이름 바꾸기", (close) => html`<div class="db">주차 이름을 '${old}' → '${now || "(빈 이름)"}'(으)로 바꿉니다.<br>
       같은 '${old}' 주차의 다른 회차 <b>${n}개</b>도 같이 바꿀까요? 평가는 주차 이름으로 한 주를 묶으므로, 이 회차만 바꾸면 다른 주로 계산됩니다.</div>
       <div class="df"><button class="btn" @click=${() => fin(null, close)}>취소</button><div class="sp"></div>
       <button class="btn" @click=${() => fin(false, close)}>이 회차만</button>

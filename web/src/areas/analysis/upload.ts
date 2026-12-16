@@ -6,7 +6,7 @@ import { api, ApiError } from "../../shared/core/api";
 import { readXlsx } from "../../shared/core/xlsx_read";
 import { type Extracted, extractExam, FIELD_LABEL, parseDelimited, type Sheet, toQuestions, uploadRequired } from "../../shared/core/paper_calc";
 import { filePick } from "../../shared/ui/file_pick";
-import { errMsg, openDialog, toast } from "../../shared/ui/ui";
+import { errMsg, openChoice, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { A, keyStr, loadList, loadMarks, schoolOf } from "./state";
 import { applySheetRes, E, ensurePaper, openEditor, type PaperRow, type SheetQ } from "./editor";
@@ -61,7 +61,7 @@ async function apply(app: App, force = false): Promise<void> {
   } catch (e) {
     if (e instanceof ApiError && e.status === 409 && e.code === "conflict") {
       E.busy = false; app.redraw();
-      openDialog("다른 분이 먼저 수정했습니다", (close) => html`
+      openChoice("다른 분이 먼저 수정했습니다", (close) => html`
         <div class="db">이 시험을 연 뒤에 다른 분이 수정했습니다. 최신 내용을 불러오거나, 그래도 올릴 수 있습니다(올리기 전 내용은 [바뀐 내역]에서 되돌릴 수 있습니다).</div>
         <div class="df">
           <button class="btn" @click=${close}>취소</button>
