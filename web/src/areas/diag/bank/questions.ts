@@ -14,9 +14,15 @@ import { type Bundle, loadParts, paperOf, type Parts, pickPaper, plain, pts, typ
 import { bundleDialog } from "./bundle";
 import { questionDialog } from "./qedit";
 import { pasteDialog } from "./paste";
+import "./bank.css";
 
 const ST: TableState = { sort: "", desc: false };
 let moving = false;
+/** 끌어서 옮기기(대조서 B-28 — 원본은 끌어 놓기로 문항 순서를 바꿨다): 끄는 문항 · 놓을 줄 표시 */
+let drag = 0;
+const rowOf = (e: Event) => (e.target as HTMLElement | null)?.closest("tr") ?? null;
+let marked: Element | null = null;
+const mark = (tr: Element | null) => { if (marked === tr) return; marked?.classList.remove("bk-drop"); marked = tr; tr?.classList.add("bk-drop"); };
 
 async function move(app: App, q: Question, to: number): Promise<void> {
   if (moving) return;
@@ -65,12 +71,16 @@ export function questionsMain(app: App): TemplateResult {
     { key: "answer", label: "정답", value: (q) => ansText(q) },
     { key: "bundle", label: "묶음", value: (q) => (q.bundle_id ? bundleNo.get(q.bundle_id) ?? 0 : null), cell: (q) => (q.bundle_id ? `묶음 ${bundleNo.get(q.bundle_id) ?? ""}` : "-") },
     { key: "order", label: "순서", value: () => null, cell: (q) => html`<span class="diag-ord" @click=${(e: Event) => e.stopPropagation()}>
+      <span class="bk-grip" draggable="true" data-qid=${q.id} role="img" aria-label=${`${q.no}번 끌어서 옮기기`} title="끌어서 다른 문항 자리에 놓으면 그 번호로 옮깁니다"
+        @dragstart=${(e: DragEvent) => { drag = q.id; e.dataTransfer?.setData("text/plain", String(q.id)); }} @dragend=${() => { drag = 0; mark(null); }}>⠿</span>
       <button class="btn sm" aria-label=${`${q.no}번 위로`} title="위로" ?disabled=${moving || q.no <= 1} @click=${() => void move(app, q, q.no - 1)}>↑</button>
       <button class="btn sm" aria-label=${`${q.no}번 아래로`} title="아래로" ?disabled=${moving || q.no >= last} @click=${() => void move(app, q, q.no + 1)}>↓</button></span>` },
   ];
   return withHead(hd, html`<div class="content diag">
     <div class="card"><div class="ch"><h3>문항</h3><span class="note">줄을 누르면 고칩니다. 번호는 순서대로 저절로 매겨집니다.</span></div>
-      <div class="cb flush" data-testid="diag-questions">${table(qs, cols, ST, { redraw: app.redraw, onRow: (q) => questionDialog(app, S.pid, q), narrow: ["no", "title", "order"],
+      <div class="cb flush" data-testid="diag-questions" @dragover=${(e: DragEvent) => { const t = rowOf(e); if (drag && t) { e.preventDefault(); mark(t); } }}
+        @drop=${(e: DragEvent) => { const t = rowOf(e); mark(null); const from = qs.find((x) => x.id === drag), to = qs.find((x) => x.id === Number(t?.querySelector("[data-qid]")?.getAttribute("data-qid"))); drag = 0;
+          if (t && from && to && from.id !== to.id) { e.preventDefault(); void move(app, from, to.no); } }}>${table(qs, cols, ST, { redraw: app.redraw, onRow: (q) => questionDialog(app, S.pid, q), narrow: ["no", "title", "order"],
         empty: "아직 문항이 없습니다. 머리의 ‘+ 새 문항’을 누르세요." })}</div></div>
     ${bundleCard(app, parts.bundles)}
   </div>`);

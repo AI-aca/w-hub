@@ -121,7 +121,7 @@ function body(app: App, p: One, old: boolean): TemplateResult {
     ${old ? html`<div class="callout al-in diag-gap" role="status">${p.version}번째 버전(이전 버전)을 보고 있습니다. 지금 쓰는 것은 ${p.current}번째 버전입니다.
       <button class="btn sm" @click=${() => loadOne(app, P.key)}>지금 버전 보기</button>
       <button class="btn sm" ?disabled=${P.busy} @click=${() => restore(app, p.version)}>이 버전으로 되돌리기</button></div>` : nothing}
-    ${!p.current ? html`<div class="callout al-in diag-gap" role="status" data-testid="diag-prompt-empty">아직 이 지시문이 없습니다. 없으면 ${P.key === "grade" ? "서술형 문항을 AI 가 매기지 못합니다(점수 빈 칸 + 'AI 실패')." : P.key === "common" ? "공통 규칙 없이 다른 지시문만 보냅니다." : "성적표의 AI 코멘트를 만들 수 없습니다."} 내용을 넣고 저장하면 1번째 버전이 됩니다.</div>` : nothing}
+    ${!p.current ? html`<div class="callout al-in diag-gap" role="status" data-testid="diag-prompt-empty">아직 이 지시문이 없습니다. 없으면 ${P.key === "grade" ? "서술형 문항을 AI 가 매기지 못합니다(점수 빈 칸 + 'AI 실패')." : P.key === "common" ? "공통 규칙 없이 다른 지시문만 보냅니다." : P.key.startsWith("q_") ? "문항 창의 AI 도움 가운데 이 종류를 쓸 수 없습니다." : "성적표의 AI 코멘트를 만들 수 없습니다."} 내용을 넣고 저장하면 1번째 버전이 됩니다.</div>` : nothing}
     <textarea ${grow()} class="diag-ta" aria-label="지시문 내용" data-testid="diag-prompt-text" ?readonly=${old || P.busy} .value=${live(P.text)}
       @input=${(e: Event) => { P.text = (e.target as HTMLTextAreaElement).value; app.redraw(); }}></textarea>
     <div class="diag-row diag-gap">

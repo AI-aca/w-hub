@@ -167,3 +167,41 @@ test("④ 문항 보조 AI: 제안만 보이고 칸은 그대로 → [넣기]를
   expect(one.choices).toHaveLength(4);
   expect(one.choices[Number(one.answer) - 1]).toBe("가상 AI 정답");
 });
+
+test("⑤ 세부영역·고유명사 설정 → 문항 창에서 세부영역 고르기 · 학생 화면 미리 보기·원문 대조 · 끌어서 순서 바꾸기", async ({ page, request }) => {
+  await openAs(page, "owner@test.kr", `/#/${WS}/diag/settings?t=words`);
+  await page.getByTestId("diag-subs-Reading").fill("가상 주제\n가상 요지");
+  await page.getByTestId("diag-nouns").fill("Tom, 톰\nMina, 미나, 민아");
+  await page.getByTestId("diag-words-save").click();
+  await expect(page.getByTestId("diag-words-save")).toBeDisabled();
+  const cfg = (await apiCall(request, "bankConfigGet", {}, S.T.owner, WS)).config;
+  expect(cfg.sub_types.Reading).toEqual(["가상 주제", "가상 요지"]);
+  expect(cfg.proper_nouns).toEqual([["Tom", "톰"], ["Mina", "미나", "민아"]]);
+  await shot(page, "words_1440");
+  // 문항 창: 세부영역 목록 · 미리 보기 · 원문 대조
+  const pid = (await diagPaper(request, S.T.owner, "가상 순서 시험지", 30)).pid;
+  await page.goto(url("questions", pid));
+  await page.getByTestId("diag-questions").getByText("가상 독해 질문").click();
+  const q = dlg(page, "3번 문항 고치기");
+  await expect(q.locator("#diag-subs option")).toHaveCount(2);
+  await q.getByTestId("diag-q-sub").fill("가상 요지");
+  await q.getByTestId("diag-side-preview").click();
+  const pv = q.getByTestId("diag-preview");
+  await expect(pv).toContainText("가상 독해 질문");
+  await q.getByTestId("diag-q-title").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" 더함");
+  await expect(pv).toContainText("가상 독해 질문 더함");
+  await q.getByTestId("diag-side-source").click();
+  await q.getByTestId("diag-source-text").fill("가상 원문 글");
+  await expect(q.getByTestId("diag-source-copy")).toBeEnabled();
+  await shot(page, "side_1440");
+  await q.getByTestId("diag-q-save").click();
+  await expect(q).toHaveCount(0);
+  // 끌어서: 4번을 1번 자리에
+  await page.getByLabel("4번 끌어서 옮기기").dragTo(page.getByTestId("diag-questions").locator("tr", { hasText: "가상 듣기 질문" }));
+  await expect.poll(async () => (await apiCall(request, "bankQuestions", { paper_id: pid }, S.T.owner, WS)).questions.map((x: J) => x.title_html))
+    .toEqual(["가상 작문 질문", "가상 듣기 질문", "가상 문법 질문", "가상 독해 질문 더함"]);
+  const r = await apiCall(request, "bankQuestions", { paper_id: pid }, S.T.owner, WS);
+  expect(r.questions.find((x: J) => x.title_html.includes("독해")).sub_type).toBe("가상 요지");
+});

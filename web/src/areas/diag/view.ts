@@ -24,6 +24,7 @@ import { manualMain } from "./manual";
 import { attemptsMain } from "./attempts";
 import { statsMain } from "./stats";
 import { loadParts, loadPapers, pickPaper, resetFor, S } from "./bank/state";
+import { wordsTab } from "./bank/words";
 
 const QG = "문제", EG = "평가·채점";
 export const DIAG_SCREENS = [
@@ -70,8 +71,8 @@ export function diagView(app: App): View {
   if (pickOk && S.papers === null && !S.err) void loadPapers(app);
   if (S.pid && S.partsFor !== S.pid && can(app, "bank", "viewer")) { S.partsFor = S.pid; void loadParts(app); }
   // 설정 탭: 학급 목록(문제은행 관리) · 학급 평균(성적·온라인 진단 편집) · AI 지시문(성적·온라인 진단 관리)
-  const tabsOk = { classes: can(app, "bank", "admin"), avg: can(app, DG, "editor"), ai: can(app, DG, "admin") };
-  const tab = app.route.q.t === "avg" && tabsOk.avg ? "avg" : app.route.q.t === "ai" && tabsOk.ai ? "ai" : tabsOk.classes ? "classes" : "avg";
+  const tabsOk = { classes: can(app, "bank", "admin"), words: can(app, "bank", "admin"), avg: can(app, DG, "editor"), ai: can(app, DG, "admin") };
+  const tab = app.route.q.t === "avg" && tabsOk.avg ? "avg" : app.route.q.t === "ai" && tabsOk.ai ? "ai" : app.route.q.t === "words" && tabsOk.words ? "words" : tabsOk.classes ? "classes" : "avg";
   const q: Record<string, number | string> = S.pid ? { p: S.pid } : {};
   markQ("diag", scr === "settings" && tab !== "classes" ? { ...q, t: tab } : q);
   const item = (s: (typeof DIAG_SCREENS)[number]) => ({ href: withQ(href(app.ws, "diag", s.key), q), label: s.label, icon: s.icon, on: s.key === scr });
@@ -92,10 +93,11 @@ export function diagView(app: App): View {
   const base = href(app.ws, "diag", "settings");
   const tabs: Tab[] = [
     ...(tabsOk.classes ? [{ key: "classes", label: "학급 목록", href: withQ(base, q) }] : []),
+    ...(tabsOk.words ? [{ key: "words", label: "세부영역·고유명사", href: withQ(base, { ...q, t: "words" }) }] : []),
     ...(tabsOk.avg ? [{ key: "avg", label: "학급 평균", href: withQ(base, { ...q, t: "avg" }) }] : []),
     ...(tabsOk.ai ? [{ key: "ai", label: "AI 지시문", href: withQ(base, { ...q, t: "ai" }) }] : []),
   ];
-  const main: TemplateResult = scr === "settings" ? (tab === "avg" ? avgMain(app, tabs) : tab === "ai" ? aiMain(app, tabs) : settingsMain(app, tabs))
+  const main: TemplateResult = scr === "settings" ? (tab === "avg" ? avgMain(app, tabs) : tab === "ai" ? aiMain(app, tabs) : tab === "words" ? wordsMain(app, tabs) : settingsMain(app, tabs))
     : scr === "questions" ? questionsMain(app) : scr === "papers" ? papersMain(app)
     : scr === "sessions" ? sessionsMain(app) : scr === "grading" ? gradingMain(app) : scr === "report" ? reportMain(app)
     : scr === "manual" ? manualMain(app) : scr === "attempts" ? attemptsMain(app) : statsMain(app);
@@ -105,6 +107,11 @@ export function diagView(app: App): View {
 function avgMain(app: App, tabs: Tab[]): TemplateResult {
   const t = avgTab(app);
   return withHead(head({ title: "온라인 진단 설정", tabs, tab: "avg", primary: t.primary }), t.body);
+}
+
+function wordsMain(app: App, tabs: Tab[]): TemplateResult {
+  const t = wordsTab(app);
+  return withHead(head({ title: "온라인 진단 설정", tabs, tab: "words", save: t.save }), t.body);
 }
 
 function aiMain(app: App, tabs: Tab[]): TemplateResult {
