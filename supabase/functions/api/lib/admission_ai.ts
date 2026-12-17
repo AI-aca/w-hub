@@ -242,6 +242,18 @@ export async function geminiPdf(k: AiKey, pdf: Uint8Array, prompt: string, until
   return fail(r.err, 502, "ai_failed");
 }
 
+/** 요청 몸통을 그대로 보내고 받은 응답을 돌려준다(읽기·실패 안내는 부르는 쪽 — 내신분석 존칭·오타 점검 areas/analysis/spell.ts).
+ *  모델이 하나면 한 번만(예전 그대로: HTTP 실패도 그대로 돌려줌, 시간 초과·연결 실패는 post 가 던짐).
+ *  여럿이면 넘길 만한 실패(429·5xx·404·408·시간 초과·연결 실패)는 다음 모델, 모두 실패하거나 넘기지 않을 실패면 Fail(ai_failed · 마지막이 시간 초과면 ai_timeout) */
+export async function geminiRaw(k: AiKey, body: unknown, until?: number): Promise<{ status: number; d: Record<string, unknown>; model: string }> {
+  if (modelsOf(k).length < 2) return { ...(await post(k, body, until)), model: k.model };
+  return await overModels<{ status: number; d: Record<string, unknown> }>(k, until, async (model, end) => {
+    const r = await post(k, body, end, model);
+    if (r.status >= 200 && r.status < 300) return { ok: r };
+    return { err: `AI 오류: ${errText(r.d, r.status)}`, next: nextOk({ soft: r.status >= 500 || r.status === 429, status: r.status }) };
+  }).then(({ v, model }) => ({ ...v, model }));
+}
+
 /** 한 모델 한 번의 결과: 답 · 실패(next = 다음 모델로 넘길 만함) */
 type Once<T> = { ok: T } | { err: string; next: boolean };
 /** 다음 모델로 넘길 만한 HTTP 실패: 한도·과부하(soft — 5xx·429·빈 응답)·모델 없음(404)·요청 시간 초과(408). 400·401·403 등은 넘기지 않는다 */

@@ -2,18 +2,20 @@
 //   입시·진단(채점·코멘트·문항 보조)·내신 시험지 AI 가 모두 이 부품(geminiText·geminiJson·geminiPdf)을 쓴다.
 //   ① 차례 목록 읽기(modelList) ② 첫 모델 실패 → 둘째 성공(답 받은 모델 이름) ③ 모두 실패 ④ 넘기면 안 되는 실패(400·401·403·안전 필터) ⑤ 기한 안에서 끝남
 //   ⑥ 모델이 하나면 예전과 똑같음(같은 모델로 한 번 더) ⑦ 설정(core.settings gemini_models)에서 읽기 — 시험 DB.
+//   ⑧ 내신분석 존칭·오타 점검(areas/analysis/spell.ts → geminiRaw): 같은 차례·같은 기한(40초)·실패 안내 글은 예전 그대로.
 // 실제 AI 는 부르지 않는다(전역 fetch 를 가짜로 — 모델 이름별로 정한 답). 자료는 모두 지어낸 것.
 import "../local/guard_first.ts"; // 맨 앞: 시험 DB 지킴이(⑦이 시험 DB 를 씀)
 import { deepStrictEqual, ok, rejects } from "node:assert";
 import postgres from "postgres";
-import { aiKey, type AiKey, FO_AI, geminiJson, geminiPdf, geminiText, MAX_MODELS, modelList } from "../../supabase/functions/api/lib/admission_ai.ts";
+import { aiKey, type AiKey, FO_AI, geminiJson, geminiPdf, geminiRaw, geminiText, MAX_MODELS, modelList } from "../../supabase/functions/api/lib/admission_ai.ts";
+import spellActions from "../../supabase/functions/api/areas/analysis/spell.ts";
 import { Fail } from "../../supabase/functions/api/lib/util.ts";
 
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 const opts = { sanitizeOps: false, sanitizeResources: false };
 
 // ---- 가짜 AI: 모델 이름마다 답 차례(앞에서 하나씩 꺼냄, 비면 ok) ----
-type Say = "ok" | "okjson" | "broken" | "429" | "503" | "500" | "404" | "400" | "401" | "403" | "safety" | "empty" | "neterr" | "hang";
+type Say = "ok" | "okjson" | "spell" | "broken" | "429" | "503" | "500" | "404" | "400" | "401" | "403" | "safety" | "empty" | "neterr" | "hang";
 const PLAN = new Map<string, Say[]>();
 const CALLS: string[] = [];
 const real = globalThis.fetch;
@@ -33,7 +35,8 @@ globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
   if (/^\d+$/.test(say)) return json(Number(say), { error: { message: `가상 오류 ${say}` } });
   if (say === "safety") return json(200, { candidates: [{ finishReason: "SAFETY", content: { parts: [] } }] });
   if (say === "empty") return json(200, { candidates: [{ content: { parts: [] } }] });
-  const text = say === "broken" ? "{깨진" : say === "okjson" ? JSON.stringify({ who: model }) : `가상 답(${model})`;
+  const text = say === "broken" ? "{깨진" : say === "okjson" ? JSON.stringify({ who: model })
+    : say === "spell" ? JSON.stringify({ fixes: [{ id: "c", wrong: "가상 글 입니다", right: "가상 글입니다", reason: `띄어쓰기(${model})` }] }) : `가상 답(${model})`;
   return json(200, { candidates: [{ content: { parts: [{ text }] } }] });
 }) as typeof fetch;
 
@@ -153,4 +156,34 @@ Deno.test({ name: "⑦ 설정에서 읽기: gemini_models 가 없으면 지금�
     await sql`delete from core.settings where key in ('gemini_key', 'gemini_model', 'gemini_models')`;
     await sql.end();
   }
+}});
+
+Deno.test({ name: "⑧ 존칭·오타 점검(spell.ts)도 같은 차례: 첫 모델 한도 → 둘째의 결과 · 400 은 멈춤 · 모두 실패·시간 초과 안내 글은 예전 그대로 · 모델 하나면 한 번만", ...opts, fn: async () => {
+  const spell = spellActions.find((a) => a.name === "anaSpell")!;
+  const items = [{ id: "c", text: "가상 글 입니다" }];
+  const go = (key: AiKey) => spell.after!({ key, items }, {} as never) as Promise<{ fixes: { reason: string }[] }>;
+  const errGo = async (key: AiKey) => { try { await go(key); return null; } catch (e) { return { msg: (e as Fail).message, code: (e as Fail).code, status: (e as Fail).status }; } };
+  plan({ "fake-a": ["429"], "fake-b": ["spell"] });
+  eq((await go(K3)).fixes.map((x) => x.reason), ["띄어쓰기(fake-b)"], "첫 모델 한도 → 둘째 모델의 점검 결과");
+  eq(CALLS, ["fake-a", "fake-b"]);
+  plan({ "fake-a": ["400"] });
+  eq(await errGo(K3), { msg: "오타 점검을 하지 못했습니다. 잠시 뒤 다시 해 주세요.", code: "ai_failed", status: 502 }, "400 은 넘기지 않고 예전 안내");
+  eq(CALLS, ["fake-a"]);
+  plan({ "fake-a": ["503"], "fake-b": ["neterr"], "fake-c": ["500"] });
+  eq((await errGo(K3))?.msg, "오타 점검을 하지 못했습니다. 잠시 뒤 다시 해 주세요.", "모두 실패 → 예전 안내(AI 응답 글을 넣지 않음)");
+  eq(CALLS, ["fake-a", "fake-b", "fake-c"]);
+  plan({ "fake-a": ["hang"], "fake-b": ["hang"], "fake-c": ["hang"] });
+  const t0 = Date.now();
+  eq(await errGo(K3), { msg: "오타 점검이 너무 오래 걸려 중단했습니다.", code: "ai_timeout", status: 504 }, "시간 초과 안내 그대로");
+  ok(Date.now() - t0 < 41_000, "점검 기한 40초 안");
+  // 모델 하나: 예전처럼 한 번만(500 이면 다시 하지 않고 안내)
+  const K1: AiKey = { key: "test-fake", model: "fake-a" };
+  plan({ "fake-a": ["500"] });
+  eq((await errGo(K1))?.msg, "오타 점검을 하지 못했습니다. 잠시 뒤 다시 해 주세요.");
+  eq(CALLS, ["fake-a"], "모델 하나면 다시 부르지 않음");
+  plan({ "fake-a": ["spell"] });
+  eq((await go(K1)).fixes.length, 1);
+  // geminiRaw 직접: 받은 모델 이름
+  plan({ "fake-a": ["404"], "fake-b": ["spell"] });
+  eq((await geminiRaw(K3, { contents: [] }, Date.now() + 40_000)).model, "fake-b");
 }});
