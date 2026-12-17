@@ -4418,7 +4418,6 @@
   "button[button]:엑셀로 올리기",
   "button:한글 파일로 내려받기",
   "button:존칭·오타 검사",
-  "button:시험 삭제",
   "button:사용법 안내",
   "button:바뀐 내역",
   "button:1학기 중간",
@@ -4464,7 +4463,8 @@
   "button:+ 5문항",
   "input:총평 작성자",
   "input:비고 (내부 메모)",
-  "textarea:문항 분석 총평"
+  "textarea:문항 분석 총평",
+  "button:시험 삭제"
  ],
  "n-paper-3": [
   "a:WW-HUB",
@@ -4493,7 +4493,6 @@
   "button[button]:엑셀로 올리기",
   "button:한글 파일로 내려받기",
   "button:존칭·오타 검사",
-  "button:시험 삭제",
   "button:사용법 안내",
   "button:바뀐 내역",
   "button:1학기 중간",
@@ -4548,7 +4547,8 @@
   "button:+ 5문항",
   "input:총평 작성자",
   "input:비고 (내부 메모)",
-  "textarea:문항 분석 총평"
+  "textarea:문항 분석 총평",
+  "button:시험 삭제"
  ],
  "n-paper-4": [
   "a:WW-HUB",
@@ -5201,7 +5201,6 @@
   "button[button]:엑셀로 올리기",
   "button:한글 파일로 내려받기",
   "button:존칭·오타 검사",
-  "button:시험 삭제",
   "button:사용법 안내",
   "button:바뀐 내역",
   "button:1학기 중간",
@@ -5256,7 +5255,8 @@
   "button:+ 5문항",
   "input:총평 작성자",
   "input:비고 (내부 메모)",
-  "textarea:문항 분석 총평"
+  "textarea:문항 분석 총평",
+  "button:시험 삭제"
  ],
  "n-set-1": [
   "a:WW-HUB",

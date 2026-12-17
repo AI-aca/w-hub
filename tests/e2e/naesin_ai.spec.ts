@@ -61,6 +61,8 @@ test("준비: 영역 켜기·과목·가상 학교 둘·선택 목록·저장된
   await call(request, S.owner, "anaCodesSave", { kind: "form", subject: "수학", level: "중", names: ["객관식", "서답형"] });
   const q = { no: "1", form: "객관식", source: "", qtype: "", unit: "", difficulty: "중", variant: "", content: "가상 기존 문항", note: "" };
   await call(request, S.owner, "anaSave", { school_id: S.ga, school_year: year, subject: "수학", grade: 2, semester: 1, period: "중간", comment: "", questions: [q] });
+  // 첫 시험은 AI 창에서 학년도를 다음 해로 바꿔 올린다(시험지에 적힌 학년도와 달라 경고) — 그 해에도 저장된 시험을 두어 중복 경고가 뜨게
+  await call(request, S.owner, "anaSave", { school_id: S.ga, school_year: year + 1, subject: "수학", grade: 2, semester: 1, period: "중간", comment: "", questions: [q] });
   // 가짜 저장소는 시험 서버가 켜진 동안 파일을 기억한다(DB 를 되돌려도) — 분석 번호를 띄워 앞 실행의 파일 위치와 겹치지 않게
   sql(`select setval(pg_get_serial_sequence('exam_analysis.ai_runs', 'id'), ${1000 + Math.floor(Math.random() * 1_000_000)})`);
   sql(`insert into core.settings (key, value) values ('gemini_key', '"test-fake"'::jsonb), ('gemini_model', '"test-model"'::jsonb) on conflict (key) do update set value = excluded.value`);
@@ -83,6 +85,9 @@ test("고르기·확인 → 중복 경고 → 올리기 → 진행(회전 보정
   await aiBtn.click();
   const dlg = page.locator("dialog[open]");
   await expect(dlg.getByLabel("학교", { exact: true })).toHaveValue(String(S.ga));
+  // 학년도 칸: 처음 값은 조건 줄 값 → 다음 해로 바꿈(시험지에는 올해 — 아래 미스매칭에서 학년도도 다름)
+  await expect(dlg.getByLabel("학년도", { exact: true })).toHaveValue(String(year));
+  await dlg.getByLabel("학년도", { exact: true }).selectOption(String(year + 1));
   // PDF 와 그림은 섞지 않음(PDF 를 고른 뒤 그림을 고르면 안내) → PDF 빼고 그림으로
   await dlg.getByLabel("시험지 그림 파일").setInputFiles({ name: "가상.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 가상") });
   await expect(dlg.getByRole("list", { name: "올릴 PDF" }).locator("li")).toHaveCount(1);
@@ -95,7 +100,7 @@ test("고르기·확인 → 중복 경고 → 올리기 → 진행(회전 보정
   await fits(page); await noOverflow(page);
   await shot(page, "ai_01_고르기_1440");
   await dlg.getByRole("button", { name: "다음" }).click();
-  await expect(dlg).toContainText("가상가중 2학년 1학기 중간 수학, 시험지 2쪽 — 맞습니까?");
+  await expect(dlg.locator(".ai-sum")).toHaveText(`${year + 1}학년도 가상가중 2학년 1학기 중간 수학, 시험지 2쪽 — 맞습니까?`);
   await dlg.getByRole("button", { name: "맞습니다, 올리기" }).click();
   // 중복 경고
   const dup = page.locator("dialog[open]").last();
@@ -107,7 +112,9 @@ test("고르기·확인 → 중복 경고 → 올리기 → 진행(회전 보정
   const meta = page.locator("dialog[open]").filter({ hasText: "시험지 정보가 우선입니다" });
   await expect(meta).toBeVisible({ timeout: 60_000 });
   await expect(meta.getByRole("table", { name: "시험 정보 대조" })).toContainText("가상나중");
+  await expect(meta.getByRole("table", { name: "시험 정보 대조" }).locator("tr").filter({ hasText: "학년도" })).toContainText("다름");
   await expect(page.getByRole("region", { name: "AI 분석 진행" })).toContainText("① 쪽 방향 확인");
+  await expect(page.getByRole("region", { name: "AI 분석 진행" }).getByRole("timer")).toContainText(/걸린 시간 \d+(분 \d+)?초 · 시험 정보 확인을 기다립니다/);
   await fits(page);
   await shot(page, "ai_03_미스매칭_1440");
   await meta.getByRole("button", { name: "시험지 정보로 바꾸기" }).click();
@@ -120,6 +127,9 @@ test("고르기·확인 → 중복 경고 → 올리기 → 진행(회전 보정
   await expect(grid.locator("tbody tr")).toHaveCount(3);
   await expect(rv.getByRole("alert")).toContainText("선택 목록에 없는 값 1칸");
   await expect(rv.getByLabel("초안 문항 분석 총평")).toHaveValue("가상 총평: 개념과 계산이 고르게 출제되었습니다.");
+  // 검수 중에는 아래 문항 입력 표를 접고 한 줄만
+  await expect(page.getByRole("table", { name: "문항 입력 표" })).toHaveCount(0);
+  await expect(page.locator(".an-folded")).toHaveText("확정하면 여기로 들어갑니다.");
   await noOverflow(page);
   await shot(page, "ai_04_검수_1440");
   await page.setViewportSize({ width: 390, height: 844 });
@@ -207,7 +217,7 @@ test("내신 설정: AI 지시문 카드 — 목록·새 버전 저장, 1440·39
 });
 
 // ---- 검수 Rv267 회귀: 회전 보정 실패(알림 한 번·[다시 하기]) · 재판정(칸 비우기 막기 → 고친 정보로 같음) · 확정 때 초안 번호 충돌(덮어쓰기 창 없이 새 초안) ----
-test("회전 보정 실패 → 멈춤·다시 하기 → 원문 수정 후 재판정(칸 비우기 막기) → 확정 때 초안 충돌은 새 초안 불러오기", async ({ page, request }) => {
+test("회전 보정 실패 → 멈춤·다시 하기 → 시험지 정보 고치고 다시 비교(칸 비우기 막기) → 확정 때 초안 충돌은 새 초안 불러오기", async ({ page, request }) => {
   test.setTimeout(150_000);
   await page.setViewportSize({ width: 1440, height: 900 });
   await prepare(page);
@@ -244,19 +254,19 @@ test("회전 보정 실패 → 멈춤·다시 하기 → 원문 수정 후 재�
   expect(signs).toBe(1);
   await expect(page.locator("#toasts .toast").filter({ hasText: "돌린 쪽 그림을 올리지 못했습니다" })).toHaveCount(1);
   await card.getByRole("button", { name: "다시 하기" }).click();
-  // 미스매칭(시험지 학교 가상나중) → 원문 수정 후 재판정
+  // 미스매칭(시험지 학교 가상나중) → 시험지 정보 고치고 다시 비교
   const meta = page.locator("dialog[open]").filter({ hasText: "시험지 정보가 우선입니다" });
   await expect(meta).toBeVisible({ timeout: 60_000 });
   expect(signs).toBe(2);
   expect(dups).toBeGreaterThan(0);
-  await meta.getByRole("button", { name: "원문 수정 후 재판정" }).click();
+  await meta.getByRole("button", { name: "시험지 정보 고치고 다시 비교" }).click();
   await expect(meta.getByLabel("시험지의 학교")).toHaveValue("가상나중");
   await meta.getByLabel("시험지의 학교").fill("");
-  await meta.getByRole("button", { name: "고친 정보로 다시 판정" }).click();
+  await meta.getByRole("button", { name: "고친 정보로 다시 비교" }).click();
   await expect(page.locator("#toasts").getByText("시험지에서 읽은 칸은 비울 수 없습니다(학교)")).toBeVisible();
   await expect(meta).toBeVisible();
   await meta.getByLabel("시험지의 학교").fill("가상가중");
-  await meta.getByRole("button", { name: "고친 정보로 다시 판정" }).click();
+  await meta.getByRole("button", { name: "고친 정보로 다시 비교" }).click();
   await expect(page.locator("#toasts").getByText("시험 정보가 맞습니다. 문항 분석을 시작합니다.")).toBeVisible();
   await expect(meta).toHaveCount(0);
   const rv = page.getByRole("region", { name: "AI 분석 검수" });
@@ -316,7 +326,7 @@ test("올리기 중간 실패 → 같은 요청 열쇠로 이어 올리기", asy
   const dlg = page.locator("dialog[open]");
   await dlg.getByLabel("시험지 그림 파일").setInputFiles([{ name: "p1.png", mimeType: "image/png", buffer: PNG }]);
   await dlg.getByRole("button", { name: "다음" }).click();
-  await expect(dlg).toContainText("가상나중 2학년 2학기 기말 수학, 시험지 1쪽 — 맞습니까?");
+  await expect(dlg).toContainText(`${year}학년도 가상나중 2학년 2학기 기말 수학, 시험지 1쪽 — 맞습니까?`);
   await dlg.getByRole("button", { name: "맞습니다, 올리기" }).click();
   await expect(dlg).toContainText("올리기가 중간에 멈췄습니다. [맞습니다, 올리기]를 다시 누르면 이어서 올립니다.");
   await expect(page.locator("#toasts").getByText("파일을 올리지 못했습니다(400). 다시 올려 주세요.")).toBeVisible();
@@ -354,7 +364,7 @@ test("스캔 PDF 올리기 → 방향 건너뜀 → 미스매칭 → 검수·확
   await fits(page); await noOverflow(page);
   await shot(page, "ai_09_PDF고르기_1440");
   await dlg.getByRole("button", { name: "다음" }).click();
-  await expect(dlg).toContainText("가상가중 2학년 2학기 기말 수학, 시험지 PDF 1개 — 맞습니까?");
+  await expect(dlg).toContainText(`${year}학년도 가상가중 2학년 2학기 기말 수학, 시험지 PDF 1개 — 맞습니까?`);
   const start = page.waitForRequest((r) => r.url() === API && r.method() === "POST" && r.postDataJSON()?.action === "anaAiStart");
   await dlg.getByRole("button", { name: "맞습니다, 올리기" }).click();
   const sb = (await start).postDataJSON() as J;
@@ -383,6 +393,20 @@ test("스캔 PDF 올리기 → 방향 건너뜀 → 미스매칭 → 검수·확
   await shot(page, "ai_10_PDF쪽보기_1440");
   await pv.getByRole("button", { name: "닫기" }).first().click();
   await expect(pv).toHaveCount(0);
+  // 쪽 번호를 믿을 수 없는 PDF(옛 판 지시문 응답처럼 쪽 번호 없음): 쪽을 정하지 않는 링크 + 경고(둘러보기 Wk150). 확인 뒤 쪽 번호를 되돌림
+  const lastRun = "(select id from exam_analysis.ai_runs where status = 'review' order by id desc limit 1)";
+  sql(`update exam_analysis.ai_pages set transcript = (transcript - 'pdf_page') || jsonb_build_object('pdf_page_bak', transcript->'pdf_page') where run_id = ${lastRun}`);
+  await page.reload();
+  await expect(rv.getByRole("alert").filter({ hasText: "쪽 번호를 바르게 적지 않아" })).toBeVisible({ timeout: 30_000 });
+  await rv.getByRole("button", { name: "쪽 그림 보기" }).click();
+  await expect(pv.getByRole("link", { name: "PDF 원본 열기" })).toHaveCount(2);
+  await expect(pv.getByRole("link", { name: "PDF 원본 열기" }).first()).not.toHaveAttribute("href", /#page=/);
+  await expect(pv).toContainText("AI 가 2번째로 읽은 쪽(실제 쪽 번호는 확인하지 못함)");
+  await pv.getByRole("button", { name: "닫기" }).first().click();
+  sql(`update exam_analysis.ai_pages set transcript = (transcript - 'pdf_page_bak') || jsonb_build_object('pdf_page', transcript->'pdf_page_bak') where run_id = ${lastRun}`);
+  await page.reload();
+  await expect(rv).toBeVisible({ timeout: 30_000 });
+  await expect(rv.getByRole("alert").filter({ hasText: "쪽 번호를 바르게 적지 않아" })).toHaveCount(0);
   // 목록에 없는 값(특상)은 정말 빨간 칸으로 보임(투명 배경 아님 — 둘러보기 Wk150)
   const outSel = rv.getByRole("table", { name: "AI 분석 초안" }).getByLabel("3번째 줄 난이도");
   expect(await outSel.evaluate((e) => getComputedStyle(e).backgroundColor)).not.toBe("rgba(0, 0, 0, 0)");

@@ -31,7 +31,9 @@ function stepOf(r: Run, j: Job | null): number {
   if (r.status === "analyzing") return j?.kind === "exam_analyze" && j.step >= 1 ? 3 : 2;
   return 4;
 }
-const secs = (j: Job | null) => (j?.started_at && j.now ? Math.max(0, Math.round((Date.parse(j.now) - Date.parse(j.started_at)) / 1000)) : 0);
+/** 걸린 시간(초): 분석을 만든 때부터 — 단계마다 새로 세지 않는다(둘러보기 Wk150). 지금 시각은 서버 시각(작업이 있으면), 없으면 이 브라우저 시각 */
+const secs = (r: Run, j: Job | null) => { const t0 = Date.parse(r.created_at), now = j?.now ? Date.parse(j.now) : Date.now(); return Number.isFinite(t0) ? Math.max(0, Math.round((now - t0) / 1000)) : 0; };
+const mmss = (s: number) => (s >= 60 ? `${Math.floor(s / 60)}분 ${s % 60}초` : `${s}초`);
 /** 서버 anaAiRedo 의 단계(회전 보정 rotate 는 서버 작업이 아니라 화면이 다시 올린다 — retryRotate) */
 const what = (r: Run): string => (r.status === "orienting" ? "orient" : r.status === "reading" ? "read" : "analyze");
 const UP_STALL_MSG = "시험지 올리기가 끝나지 않았습니다(올리는 창을 닫았거나 연결이 끊겼습니다). [분석 취소]를 누른 뒤 다시 올려 주세요.";
@@ -41,9 +43,9 @@ function progress(app: App, r: Run, j: Job | null, ed: boolean): TemplateResult 
   const rotBad = r.status === "rotate" && !!AIS.rotateErr, upBad = upStalled(r);
   const at = stepOf(r, j), failed = rotBad || upBad || j?.status === "failed" || (!!r.error && !(j && ["queued", "running"].includes(j.status)));
   const pages = AIS.got?.pages ?? [], read = pages.filter((p) => p.status === "read").length;
-  const s = secs(j);
+  const s = secs(r, j);
   return html`<div class="card ai-card" role="region" aria-label="AI 분석 진행"><div class="ch"><h3>AI 분석 진행 · ${title(r)}</h3>
-    <span class="note">${r.status === "meta" ? "시험 정보 확인을 기다립니다" : `지난 시간 ${s >= 60 ? `${Math.floor(s / 60)}분 ${s % 60}초` : `${s}초`} · 예상 약 1분 30초 · 다른 화면으로 가도 계속됩니다`}</span></div>
+    <span class="note" role="timer">걸린 시간 ${mmss(s)} · ${r.status === "meta" ? "시험 정보 확인을 기다립니다" : "예상 약 1분 30초 · 다른 화면으로 가도 계속됩니다"}</span></div>
     <div class="cb"><ol class="ai-steps">${STEPS.map((t, i) => html`<li class=${i < at ? "done" : i === at ? failed ? "bad" : "now" : ""}>
       ${t}${i === 1 && pages.length ? html` <span class="note">(쪽 ${read}/${pages.length})</span>` : nothing}${i < at ? " ✓" : ""}</li>`)}</ol>
     ${j?.message && !failed ? html`<p class="note" role="status">${j.message}</p>` : nothing}
@@ -148,9 +150,13 @@ async function redo(app: App, w: "analyze" | "summary"): Promise<void> {
 async function pages(): Promise<void> {
   const ps = AIS.got?.pages ?? [], urls: Record<string, { url: string; pdf: boolean }> = {};
   const pdfPage = (key: string) => Number(key.match(/p(\d+)$/)?.[1] ?? 1);
+  // 쪽 번호를 믿을 수 없는 PDF 파일(서버 pdf_gaps untrusted): 쪽 열쇠 번호는 받은 차례라 실제 쪽이 아닐 수 있음 — 쪽을 정하지 않고 PDF 처음부터 연다
+  const loose = new Set((AIS.got?.pdf_gaps ?? []).filter((g) => g.untrusted).map((g) => g.file));
+  const fileOf = (key: string) => Number(key.match(/^f(\d+)p/)?.[1] ?? 0);
   const shown = (p: { page_key: string; seq: number }) => {
     const u = urls[p.page_key];
     if (!u) return html`<span class="note">불러오는 중…</span>`;
+    if (u.pdf && loose.has(fileOf(p.page_key))) return html`<a class="btn sm" href=${u.url} target="_blank" rel="noopener">PDF 원본 열기</a> <span class="note">AI 가 ${p.seq}번째로 읽은 쪽(실제 쪽 번호는 확인하지 못함)</span>`;
     return u.pdf ? html`<a class="btn sm" href=${`${u.url}#page=${pdfPage(p.page_key)}`} target="_blank" rel="noopener">PDF 원본에서 ${pdfPage(p.page_key)}쪽 열기</a>`
       : html`<img src=${u.url} alt=${`${p.seq}쪽 그림`}>`;
   };

@@ -506,7 +506,9 @@ test("열람 권한: 표는 보기만(올리기·검사·삭제 단추 없음), 
 
 test("내신 설정(관리 권한): 과목 순서 ↑↓ · 선택 목록 자동 저장 · 학원 표시 이름 자동 저장 · 주 단추 1개 이하", async ({ page }) => {
   await open(page, "an-adm@test.kr");
-  await expect(page.locator(".head").getByRole("button", { name: "시험 삭제" })).toBeVisible();
+  // [시험 삭제]는 머리 단추 줄이 아니라 문항 표 아래 따로(둘러보기 Wk150)
+  await expect(page.locator(".head").getByRole("button", { name: "시험 삭제" })).toHaveCount(0);
+  await expect(page.locator(".main .an-danger").getByRole("button", { name: "시험 삭제" })).toBeVisible();
   await page.goto("/#/weiz/naesin/qsettings");
   const main = page.locator(".main");
   // 과목 순서 ↑↓

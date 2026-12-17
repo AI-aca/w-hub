@@ -21,7 +21,7 @@ import { analysisHelp } from "./help";
 import { failHere } from "../../shared/ui/net";
 import { aiCard } from "./ai_view";
 import { openAiStart } from "./ai_start";
-import { AIS, findRun, loadReady } from "./ai_state";
+import { AIS, findRun, inReview, loadReady } from "./ai_state";
 import { downloadHwpx } from "./ai_hwpx";
 import "./analysis.css";
 
@@ -79,8 +79,10 @@ function main(app: App, tab: string, cond: TemplateResult): TemplateResult {
     ${ed ? aiButton(app) : nothing}
     ${ed ? uploadButton(app, "엑셀로 올리기", E.busy) : nothing}
     ${savedCount ? html`<button class="btn" ?disabled=${E.busy} @click=${() => void downloadHwpx(app)} title="시험지 한글 파일(.hwpx)을 만들어 내려받습니다">한글 파일로 내려받기</button>` : nothing}
-    ${ed ? html`<button class="btn" ?disabled=${E.busy} @click=${() => void spellCheck(app)}>존칭·오타 검사</button>` : nothing}
-    ${adm && E.paper ? html`<button class="btn bad" ?disabled=${E.busy} @click=${() => void deletePaper(app)}>시험 삭제</button>` : nothing}` : nothing;
+    ${ed ? html`<button class="btn" ?disabled=${E.busy} @click=${() => void spellCheck(app)}>존칭·오타 검사</button>` : nothing}` : nothing;
+  // [시험 삭제]는 자주 쓰는 단추와 떨어뜨려 문항 표 아래 따로(둘러보기 Wk150 — 권한·지우기 전 확인은 그대로)
+  const delBtn = tab === "input" && isPicked && !E.loading && !E.err && adm && E.paper
+    ? html`<div class="an-danger"><button class="btn bad" ?disabled=${E.busy} @click=${() => void deletePaper(app)}>시험 삭제</button></div>` : nothing;
   // 바뀐 내역은 머리 보조 단추 맨 뒤(사용법 안내 다음 — 항목 117 390 결정)
   const inputLog = tab === "input" && isPicked && !E.loading && !E.err ? html`<button class="btn" ?disabled=${E.busy} @click=${() => openPaperLog(app)}>바뀐 내역</button>` : nothing;
 
@@ -100,7 +102,8 @@ function main(app: App, tab: string, cond: TemplateResult): TemplateResult {
   if (tab === "stats") return body(statsMain(app));
   if (tab === "list") return body(listMain(app, (p: PaperItem) => void openFromList(app, p)));
   if (!isPicked) return body(guide(app));
-  return body(tab === "report" ? reportMain(app) : html`${aiCard(app)}${inputMain(app)}`);
+  // AI 검수 중에는 아래 문항 표를 접고 한 줄만(어느 표를 고치는지 헷갈리지 않게 — 둘러보기 Wk150)
+  return body(tab === "report" ? reportMain(app) : inReview() ? html`${aiCard(app)}<p class="note an-folded">확정하면 여기로 들어갑니다.</p>` : html`${aiCard(app)}${inputMain(app)}${delBtn}`);
 }
 
 /** [시험지로 AI 분석]: 이 과목 형식의 AI 키·지시문이 없으면 꺼 두고 까닭을 단추 설명으로(입시 aiBlock 과 같은 방식). 따라 보는 분석이 있으면 숨김 */

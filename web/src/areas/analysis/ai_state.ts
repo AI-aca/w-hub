@@ -35,6 +35,8 @@ export const AIS = {
   /** 검수 초안(화면이 고치는 사본)과 그 번호 */ draft: null as Draft | null, draftVer: 0, saving: false,
   onMeta: null as null | ((app: App) => void),
 };
+/** 지금 보는 분석이 검수 중인지(문항 입력 화면이 아래 표를 접음) */
+export const inReview = (): boolean => !!AIS.runId && AIS.got?.run.status === "review";
 export const OPEN = ["uploading", "orienting", "rotate", "reading", "meta", "analyzing", "review"];
 export const runKey = (r: Run) => ({ school_id: r.school_id, school_year: r.school_year, subject: r.subject, grade: r.grade, semester: r.semester, period: r.period });
 

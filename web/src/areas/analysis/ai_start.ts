@@ -1,4 +1,4 @@
-// 시험지로 AI 분석(항목 150) — 시작 창: ① 시험 정보·파일 고르기(쪽 작은 그림·순서·90° 돌리기) → ② 확인("맞습니까?") → 중복 경고 → 올리기.
+// 시험지로 AI 분석(항목 150) — 시작 창: ① 시험 정보(학년도 포함, 처음 값 = 조건 줄)·파일 고르기(쪽 작은 그림·순서·90° 돌리기) → ② 확인("맞습니까?") → 중복 경고 → 올리기.
 //   30초 안에 끝나는 일이라 창(뼈대 9절). 올린 뒤에는 창을 닫고 문항 입력 화면의 진행 카드(ai_view.ts)가 이어 보인다.
 //   스캔 PDF 는 쪽 그림 없이 PDF 원본만 올린다(서버 '스캔 PDF 바로 분석': pages 없음 → ① 쪽 방향 건너뜀 → ② AI 가 PDF 를 직접 읽음, 한 개 18MB 까지).
 //   PDF 와 JPG·PNG 는 한 번에 섞어 올리지 않는다(서버는 파일이 모두 PDF 일 때만 바로 분석).
@@ -10,7 +10,7 @@ import { filePick } from "../../shared/ui/file_pick";
 import { type DialogHandle, openDialog } from "../../shared/ui/dialog";
 import { errMsg, openChoice, savingLeave, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
-import { A, activeSubjects, schoolsOf } from "./state";
+import { A, activeSubjects, schoolsOf, yearOptions } from "./state";
 import { asFile, type Deg, kindOf, type PageImages, pageImages, readImage } from "./ai_image";
 import { follow } from "./ai_state";
 
@@ -92,13 +92,13 @@ function move(app: App, i: number, d: -1 | 1): void {
 }
 function drop(app: App, i: number): void { const [it] = SD.items.splice(i, 1); URL.revokeObjectURL(it.img.thumbUrl); it.bmp.close(); changed(); redraw(app); }
 
-const summary = () => `${schoolName()} ${SD.grade}학년 ${SD.sem}학기 ${SD.period} ${SD.subject}`;
+const summary = () => `${SD.year}학년도 ${schoolName()} ${SD.grade}학년 ${SD.sem}학기 ${SD.period} ${SD.subject}`;
 
 function body(app: App): TemplateResult {
   if (SD.step === "confirm") {
     const pdf = SD.pdfs.length > 0;
     return html`<div class="db"><p class="ai-sum">${summary()}, 시험지 ${pdf ? `PDF ${SD.pdfs.length}개` : `${SD.items.length}쪽`} — 맞습니까?</p>
-      <p class="note">${SD.year}학년도 · 올린 뒤 AI 가 ${pdf ? "" : "쪽 방향 확인 → "}시험지 글자 읽기 → 문항 분석 → 총평 순서로 진행합니다(약 1분 30초). 다른 화면으로 가도 계속됩니다.</p>
+      <p class="note">올린 뒤 AI 가 ${pdf ? "" : "쪽 방향 확인 → "}시험지 글자 읽기 → 문항 분석 → 총평 순서로 진행합니다(약 1분 30초). 다른 화면으로 가도 계속됩니다.</p>
       ${SD.msg ? html`<p class="note" role="status">${SD.msg}</p>` : nothing}</div>
       <div class="df"><button class="btn" ?disabled=${SD.busy} @click=${() => { SD.step = "pick"; redraw(app); }}>고치기</button>
         <button class="btn pri" ?disabled=${SD.busy} @click=${() => void upload(app)}>맞습니다, 올리기</button></div>`;
@@ -108,6 +108,7 @@ function body(app: App): TemplateResult {
   const schools = schoolsOf().filter((s) => s.active || s.id === SD.school);
   return html`<div class="db">
     <div class="an-filters">
+      ${sel("학년도", SD.year, yearOptions().map((y) => [y, `${y}학년도`] as [number, string]), (v) => { SD.year = Number(v); })}
       ${sel("학교", SD.school, [[0, "학교를 고르세요"], ...schools.map((s) => [s.id, s.name] as [number, string])], (v) => { SD.school = Number(v); })}
       ${sel("학년", SD.grade, [1, 2, 3].map((g) => [g, `${g}학년`] as [number, string]), (v) => { SD.grade = Number(v); })}
       ${sel("학기", SD.sem, [[1, "1학기"], [2, "2학기"]], (v) => { SD.sem = Number(v); })}
@@ -176,7 +177,7 @@ async function upload(app: App): Promise<void> {
   try {
     const g = await guard(app);
     if (!g) return;
-    SD.msg = "올릴 곳을 받는 중…"; redraw(app);
+    SD.msg = "올리기 시작하는 중…"; redraw(app);
     SD.ck ||= clientKey();
     const r = await api<StartRes>("anaAiStart", { ...keyOf(), dup_ok: g === "dup", client_key: SD.ck,
       ...(SD.pdfs.length ? { files: SD.pdfs.map((f) => ({ kind: "pdf", size: f.size })) }
