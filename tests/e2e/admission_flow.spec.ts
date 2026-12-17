@@ -10,6 +10,7 @@ import { expect, test, type Locator, type Page, type Route } from "@playwright/t
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { audit } from "./uiux_audit";
 import { API, SIGN, WEB } from "./urls";
+import { addPromptsSql, PROMPTS_A } from "./ai_prompts";
 import { DEFAULT_SCORING, gateByStage, scoreByStage } from "../../supabase/functions/api/lib/admission_score";
 import { makeExtract, rng } from "../server/wadmission/gen";
 
@@ -25,6 +26,7 @@ test.beforeAll(() => {
   resetDb();
   sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'admission'`);
   sql(`insert into core.settings (key, value) values ('gemini_key', '"test-fake"'::jsonb), ('gemini_model', '"test-model"'::jsonb)`);
+  sql(addPromptsSql("weiz", PROMPTS_A)); // AI 잠금(키 + 지시문)을 푸는 지어낸 지시문 — 다른 시험 파일에 기대지 않게
 });
 test.afterAll(async () => {
   sql(`update core.workspace_areas set ready = false where workspace_id = 'weiz' and area = 'admission'`);

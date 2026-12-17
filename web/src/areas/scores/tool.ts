@@ -72,7 +72,7 @@ export interface ToolSrc {
   avg?: { m: Num[]; s: Num[] };
 }
 /** 시험 → 같은 양식의 두 시트(엑셀 시트 이름에는 [ ] 를 못 써서 'N차 성적입력'·'N차 성적표 출력'). parseTool 로 다시 읽으면 같은 시험 */
-export function toolSheets(x: ToolSrc): { name: string; rows: Cell[][] }[] {
+export function toolSheets(x: ToolSrc): { name: string; rows: Cell[][]; head?: number }[] {
   const nm = x.items.math.length, ns = x.items.sci.length;
   const cM = 3, cEndM = cM + Math.max(nm, 1), cS = cEndM + 1, cEndS = cS + Math.max(ns, 1);
   const width = cEndS + 1;
@@ -92,5 +92,6 @@ export function toolSheets(x: ToolSrc): { name: string; rows: Cell[][] }[] {
   });
   const rp: Cell[][] = [[`${x.year}학년도 영재학교 대비`], [`${x.title} [${x.round}차] 결과표`], []];
   for (const c of x.cutoffs) rp.push(["", "", "", "", "", c.name, "", "점수", c.math ?? "", c.sci ?? ""]);
-  return [{ name: `${x.round}차 성적입력`, rows: [r0, r1, r2, r3, r4, r5, ...rows] }, { name: `${x.round}차 성적표 출력`, rows: rp }];
+  // 머리 줄(굵게 · 틀 고정) = 제목 · 칸 이름 · 문항 번호 · 영역 · 배점 다섯 줄. 성적표 출력 시트는 짜임 시트라 꾸미지 않음
+  return [{ name: `${x.round}차 성적입력`, rows: [r0, r1, r2, r3, r4, r5, ...rows], head: 5 }, { name: `${x.round}차 성적표 출력`, rows: rp }];
 }
