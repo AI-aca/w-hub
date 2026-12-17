@@ -3,11 +3,17 @@
 import type { Tx } from "./db.ts";
 import { chars, fail, numIn, str } from "./util.ts";
 import { DIFFS, QTYPES, SECTIONS } from "./diag_calc.ts";
+import { cleanRich } from "./rich_text.ts";
+import { areaOpen } from "./area_open.ts";
+import type { Me } from "./auth.ts";
 
 export const BANK = "bank";
 export const DIAG = "scores_diag";
 /** 보기 권한: 문제은행 또는 성적·온라인 진단 중 하나(시험지 고르기는 두 영역 모두 쓴다) */
 export const VIEW_AREAS = [BANK, DIAG];
+/** 응시 기록은 성적·온라인 진단 자료라 그 관리 권한도 함께 본다(검수 Rv279 낮음 1 — 학생 기록 비우기·되살리기·기록까지 복사) */
+export const RECORDS_NEED = "학생 기록은 문제은행 관리와 성적·온라인 진단 관리 권한이 모두 있어야 다룰 수 있습니다.";
+export const diagAdmin = async (tx: Tx, me: Me, ws: string): Promise<boolean> => !!(await areaOpen(tx, me, ws, DIAG, "admin"));
 
 /** 글자 칸: 한도를 넘으면 자르지 않고 거절. oneLine 이면 가운데 줄바꿈·탭을 빈칸 하나로 */
 export function textIn(v: unknown, max: number, what: string, oneLine = false): string {
@@ -17,6 +23,8 @@ export function textIn(v: unknown, max: number, what: string, oneLine = false): 
   if (n > max) fail(`${what}은(는) ${max.toLocaleString()}자까지입니다(지금 ${n.toLocaleString()}자).`);
   return s;
 }
+/** 서식 글 칸(질문·지문·보기·묶음): 허용한 태그만 남긴 뒤(lib/rich_text.ts) 한도를 잰다 */
+export const richIn = (v: unknown, max: number, what: string): string => textIn(cleanRich(str(v, Infinity).normalize("NFC")), max, what);
 export const oneOf = <T extends string>(v: unknown, list: readonly T[], what: string): T => {
   const s = String(v ?? "");
   if (!(list as readonly string[]).includes(s)) fail(`${what}을(를) 목록에서 고르세요.`);
@@ -78,9 +86,9 @@ export function qValuesIn(v: Record<string, unknown>): QValues {
     qtype: oneOf(v.qtype ?? "객관형", QTYPES, "문항 유형"),
     difficulty: oneOf(v.difficulty ?? "중", DIFFS, "난이도"),
     score: halfIn(v.score ?? 1, "배점", 1000),
-    title_html: textIn(v.title_html ?? "", 20000, "질문 내용"),
-    passage_html: textIn(v.passage_html ?? "", 100000, "지문 내용"),
-    choices: choices.map((c, i) => textIn(c, 2000, `보기 ${i + 1}`)),
+    title_html: richIn(v.title_html, 20000, "질문 내용"),
+    passage_html: richIn(v.passage_html, 100000, "지문 내용"),
+    choices: choices.map((c, i) => richIn(c, 2000, `보기 ${i + 1}`)),
     answer: textIn(v.answer ?? "", 2000, "정답", true),
     model_answer: textIn(v.model_answer ?? "", 10000, "모범답안"),
     label_type: oneOf(v.label_type ?? "number", ["number", "alpha"] as const, "보기 번호 모양"),

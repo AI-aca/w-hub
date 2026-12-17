@@ -1,4 +1,4 @@
-// 8-A 구조 시험: migration 0031(문제은행 묶음 bank · assess 진단 칸 · 진단 학급 목록·학급 평균 · 코멘트)의 표·칸·제약·권한이 기대와 같은지,
+// 8-A·8-B 구조 시험(0035 코멘트 바뀐 내역 표도 같은 방식 — 칸·제약·권한·다시 실행·더하기만): migration 0031(문제은행 묶음 bank · assess 진단 칸 · 진단 학급 목록·학급 평균 · 코멘트)의 표·칸·제약·권한이 기대와 같은지,
 // 영역(scores_diag·bank)을 켜지 않았는지, 기존 표는 칸 더하기만 했는지, 다시 실행해도 자료가 그대로인지. 서버 동작은 부르지 않는다.
 // 로컬 Postgres(db_reset 후). 시험 DB 주소는 SUPABASE_DB_URL. 자료는 모두 지어낸 가상 자료.
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
@@ -9,6 +9,7 @@ const DB_URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost
 const sql = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {} });
 const opts = { sanitizeOps: false, sanitizeResources: false };
 const MIG = new URL("../../supabase/migrations/0031_online_diag.sql", import.meta.url);
+const MIG35 = new URL("../../supabase/migrations/0035_diag_comment_history.sql", import.meta.url);
 const WS = "yonsei"; // 작업공간 B(시험용 작업공간 키)
 
 const BANK: Record<string, string[]> = {
@@ -18,15 +19,20 @@ const BANK: Record<string, string[]> = {
   "bank.questions": ["id", "paper_id", "no", "section", "sub_type", "qtype", "difficulty", "score", "title_html", "passage_html", "image_media_id", "choices", "answer", "model_answer",
     "bundle_id", "label_type", "legacy_row", "ver", "created_by", "updated_by", "created_at", "updated_at"],
   "bank.settings": ["workspace_id", "proper_nouns", "sub_types", "ver", "updated_by", "updated_at"],
+  // 0034(되살리기 상자 — 같은 bank 묶음이라 권한 시험도 함께)
+  "bank.trash": ["id", "workspace_id", "paper_id", "kind", "label", "data", "deleted_by", "deleted_at", "restored_at", "restored_by"],
 };
 const NEW_ASSESS: Record<string, string[]> = {
   "assess.attempt_comments": ["id", "attempt_id", "kind", "section", "body", "source", "model", "ver", "updated_by", "updated_at"],
   "assess.diag_classes": ["id", "workspace_id", "grade", "name", "sort", "is_below", "deleted_at", "ver", "created_by", "updated_by", "created_at", "updated_at"],
   "assess.diag_class_avg": ["id", "workspace_id", "grade", "class_name", "listening", "reading", "writing", "vocab", "grammar", "total", "ver", "updated_by", "updated_at"],
+  // 0035(성적표 코멘트 바뀐 내역)
+  "assess.attempt_comment_history": ["id", "attempt_id", "kind", "section", "body", "source", "model", "ver", "why", "replaced_by", "replaced_at"],
 };
 const ADDED: Record<string, string[]> = {
   "assess.items": ["bank_question_id", "difficulty"],
-  "assess.attempts": ["class_name", "test_date", "total_score", "max_score", "score_breakdown", "grade_status", "legacy_row"],
+  "assess.attempts": ["class_name", "test_date", "total_score", "max_score", "score_breakdown", "grade_status", "legacy_row", /* 0034 */ "deleted_batch"],
+  "assess.diag_sessions": [/* 0034 */ "cleared_at"],
   "assess.item_scores": ["answer", "correct", "ai_graded", "ai_failed", "feedback"],
 };
 const cols = async (schema: string) => Object.fromEntries((await sql`select table_schema || '.' || table_name as t, array_agg(column_name::text order by column_name) as c
@@ -35,7 +41,7 @@ type Row = Record<string, unknown>;
 const paper = async (o: Row = {}) => (await sql`insert into bank.papers ${sql({ workspace_id: WS, name: `가상 시험지 ${Math.random()}`, ...o } as Record<string, string>)} returning id`)[0].id;
 const q = (o: Row) => sql`insert into bank.questions ${sql({ section: "Reading", ...o } as Record<string, string>)} returning id`;
 
-Deno.test({ name: "표·칸: bank 5표 · assess 새 표 3개 · 기존 assess 표에 더한 칸", ...opts, fn: async () => {
+Deno.test({ name: "표·칸: bank 6표(0034 되살리기 상자 포함) · assess 새 표 4개(0035 코멘트 내역 포함) · 기존 assess 표에 더한 칸", ...opts, fn: async () => {
   const b = await cols("bank");
   eq(Object.keys(b).sort(), Object.keys(BANK).sort());
   for (const [t, c] of Object.entries(BANK)) eq(b[t], [...c].sort(), t);
@@ -107,8 +113,8 @@ Deno.test({ name: "권한: 새 표 모두 RLS 켬 + whub_app 정책 하나, anon
   const [s] = await sql`select has_schema_privilege('anon', 'bank', 'usage') as anon, has_schema_privilege('whub_app', 'bank', 'usage') as app`;
   eq([s.anon, s.app], [false, true]);
   const seq = await sql`select c.relname, has_sequence_privilege('anon', c.oid, 'usage,select,update') as anon, has_sequence_privilege('whub_app', c.oid, 'usage') as app
-    from pg_class c join pg_namespace n on n.oid = c.relnamespace where c.relkind = 'S' and (n.nspname = 'bank' or c.relname in ('attempt_comments_id_seq', 'diag_classes_id_seq', 'diag_class_avg_id_seq'))`;
-  ok(seq.length >= 7);
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace where c.relkind = 'S' and (n.nspname = 'bank' or c.relname in ('attempt_comments_id_seq', 'diag_classes_id_seq', 'diag_class_avg_id_seq', 'attempt_comment_history_id_seq'))`;
+  ok(seq.length >= 8);
   for (const r of seq) eq([r.relname, r.anon, r.app], [r.relname, false, true]);
   await sql.begin(async (tx) => {
     await tx`set local role whub_app`;
@@ -130,6 +136,65 @@ Deno.test({ name: "다시 실행해도 같음: 자료·영역·제약 수 그대
   eq((await sql`select name from bank.papers where id = ${p}`)[0].name, "가상 그대로");
   const r = await sql`select count(*)::int as n from core.workspace_areas where area in ('scores_diag', 'bank') and ready`;
   eq(r[0].n, 0);
+}});
+
+Deno.test({ name: "0035 코멘트 내역 제약: 종류·영역 짝 · 영역 목록 · 까닭(teacher·ai) · 글 길이 · 응시 줄을 정말 지우면 함께 지워짐 · whub_app 으로 쓰기, anon 은 못 읽음", ...opts, fn: async () => {
+  const [as] = await sql`insert into assess.assessments (workspace_id, kind, school_year, title) values (${WS}, 'diag', 2031, '가상 내역 진단') returning id`;
+  const [at] = await sql`insert into assess.attempts (assessment_id, taker_name) values (${as.id}, '가상내역') returning id`;
+  const h = (o: Row) => sql`insert into assess.attempt_comment_history ${sql({ attempt_id: at.id, kind: "overall", body: "가상 옛 글", ...o } as Record<string, string>)} returning id`;
+  await h({});
+  await h({ kind: "section", section: "Reading", why: "ai", source: "ai" });
+  await rejects(h({ kind: "section" }), /attempt_comment_history_kind_section/);
+  await rejects(h({ kind: "note", section: "Reading" }), /attempt_comment_history_kind_section/);
+  await rejects(h({ kind: "section", section: "Speaking" }), /attempt_comment_history_section_check/);
+  await rejects(h({ why: "auto" }), /attempt_comment_history_why_check/);
+  await rejects(h({ source: "robot" }), /attempt_comment_history_source_check/);
+  await rejects(h({ body: "가".repeat(10001) }), /attempt_comment_history_body_check/);
+  await rejects(h({ kind: "memo" }), /attempt_comment_history_kind_check/);
+  await sql.begin(async (tx) => {
+    await tx`set local role whub_app`;
+    await tx`insert into assess.attempt_comment_history (attempt_id, kind, body) values (${at.id}, 'note', '가상 역할 내역')`;
+  });
+  await rejects(sql.begin(async (tx) => { await tx`set local role anon`; await tx`select 1 from assess.attempt_comment_history limit 1`; }), /permission denied/);
+  eq((await sql`select count(*)::int as n from assess.attempt_comment_history where attempt_id = ${at.id}`)[0].n, 3);
+  await sql`delete from assess.attempts where id = ${at.id}`;
+  eq((await sql`select count(*)::int as n from assess.attempt_comment_history where attempt_id = ${at.id}`)[0].n, 0, "응시 줄과 함께 지워짐");
+}});
+
+Deno.test({ name: "0035 다시 실행해도 같음 · 더하기만(새 표 하나, 있는 표·자료를 고치거나 지우지 않음, 영역 켜지 않음)", ...opts, fn: async () => {
+  const [as] = await sql`insert into assess.assessments (workspace_id, kind, school_year, title) values (${WS}, 'diag', 2032, '가상 다시 실행') returning id`;
+  const [at] = await sql`insert into assess.attempts (assessment_id, taker_name) values (${as.id}, '가상다시') returning id`;
+  const [x] = await sql`insert into assess.attempt_comment_history (attempt_id, kind, body) values (${at.id}, 'overall', '가상 남는 글') returning id`;
+  const before = await sql`select count(*)::int as n from pg_constraint where connamespace = 'assess'::regnamespace`;
+  await sql.unsafe(await Deno.readTextFile(MIG35)).simple();
+  await sql.unsafe(await Deno.readTextFile(MIG35)).simple();
+  eq((await sql`select count(*)::int as n from pg_constraint where connamespace = 'assess'::regnamespace`)[0].n, before[0].n, "제약 수 같음");
+  eq((await sql`select body from assess.attempt_comment_history where id = ${x.id}`)[0].body, "가상 남는 글");
+  const pol = await sql`select count(*)::int as n from pg_policies where schemaname = 'assess' and tablename = 'attempt_comment_history'`;
+  eq(pol[0].n, 1, "정책 하나(다시 실행해도 늘지 않음)");
+  const body = (await Deno.readTextFile(MIG35)).split(/\r?\n/).filter((l) => !l.trimStart().startsWith("--")).join("\n");
+  for (const m of body.matchAll(/\b(alter table|create table if not exists|drop table|insert into|update|delete from|truncate)\s+([a-z_]+)\.(\w+)/gi)) {
+    ok(m[2] === "assess" && m[3] === "attempt_comment_history", `0035 가 다른 표를 건드림: ${m[0]}`);
+  }
+  ok(!/\bdrop\s+(table|column|schema|constraint)\b|\bdelete\s+from\b|\btruncate\b|\bupdate\s+\w+\.\w+\s+set\b|workspace_areas/i.test(body), "지우기·고치기·영역 줄 없음");
+}});
+
+// 검수 Rv282 2: 앞선 판의 0034(kind 에 attempts 가 없던 제약)를 이미 넣은 DB 에 지금 0034 를 다시 넣으면 제약이 다섯 종류로 맞춰져야 한다(표가 있어 create 가 건너뛰어도)
+const MIG34 = new URL("../../supabase/migrations/0034_diag_trash.sql", import.meta.url);
+Deno.test({ name: "0034 다시 넣기: 옛 제약(attempts 없음)이 있던 DB 도 다섯 종류로 맞춤 · 두 번 넣어도 같음 · 자료 그대로", ...opts, fn: async () => {
+  const def = async () => (await sql`select pg_get_constraintdef(oid) as d, convalidated as v from pg_constraint where conrelid = 'bank.trash'::regclass and conname = 'trash_kind_check'`)[0];
+  const n0 = (await sql`select count(*)::int as n from bank.trash`)[0].n;
+  await sql.begin(async (tx) => {
+    await tx`alter table bank.trash drop constraint trash_kind_check`;
+    await tx`alter table bank.trash add constraint trash_kind_check check (kind in ('question', 'bundle', 'clear', 'records')) not valid`; // 앞선 판의 제약 흉내(지금 자료에 attempts 가 있어도 들어가게)
+  });
+  ok(!(await def()).d.includes("attempts"), "옛 제약 흉내");
+  await sql.unsafe(await Deno.readTextFile(MIG34)).simple();
+  await sql.unsafe(await Deno.readTextFile(MIG34)).simple();
+  const d = await def();
+  for (const k of ["question", "bundle", "clear", "records", "attempts"]) ok(d.d.includes(`'${k}'`), `${k} 를 받음: ${d.d}`);
+  eq(d.v, true, "모든 줄을 확인한 제약");
+  eq((await sql`select count(*)::int as n from bank.trash`)[0].n, n0, "자료 그대로");
 }});
 
 Deno.test({ name: "기존 것을 바꾸지 않음: 0031 은 bank 밖에는 assess 칸·제약·새 표 더하기만, 지우기·고치기·영역 켜기 없음", ...opts, fn: async () => {

@@ -2,6 +2,7 @@
 //   코드 글자는 발급 응답에 한 번만 온다(서버는 지문만 둠) — 발급 창에 크게 보이고 창을 닫으면 다시 볼 수 없다(잃으면 폐기 뒤 새로 발급).
 //   응시 화면 주소 = 이 사이트 주소 + ?diag=1 (고정 PC 에서 열어 둠). 학생은 코드와 이름을 함께 넣는다.
 //   폐기 까닭(오입력 5회 · 선생님)을 상태 칸에 보이고, 응시 중에 폐기한 응시는 [제출로 마감]으로 저장된 답까지 제출 처리한다(되돌릴 수 없어 먼저 묻는다).
+//   발급 창의 학년·학급은 등록 학급에서 고른다(classpick.ts, 원본 학년→학급 목록 B-42 — 등록 학급이 없으면 글자 칸).
 //   서버: diagSessions · diagSessionIssue · diagSessionRevoke · diagSessionResume · diagSessionClose(supabase/functions/api/areas/diag/sessions.ts).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
@@ -13,6 +14,7 @@ import { ask, busyFlag, errMsg, openDialog, savingLeave, toast, ymdhm } from "..
 import type { App } from "../../shell/app";
 import { head, withHead } from "../../shell/layout";
 import { S } from "./bank/state";
+import { classesOf, classField, gradeField, loadClasses } from "./classpick";
 import { paperChip, pickFirst, waiting } from "./common";
 
 interface Row {
@@ -125,11 +127,12 @@ async function thisPc(): Promise<void> {
 export function issueDialog(app: App): void {
   const f = { taker_name: "", grade: S.papers?.find((p) => p.id === S.pid)?.target_grade ?? "", class_name: "", hours: "2" };
   const sv = busyFlag();
-  let err = "";
-  openDialog("입장 코드 발급", (close, redraw) => html`<div class="db"><div class="form">
+  let err = "", rd: (() => void) | null = null;
+  void loadClasses(app.ws, () => rd?.()); // 등록 학급(처음 한 번) — 받으면 창을 다시 그림
+  openDialog("입장 코드 발급", (close, redraw) => { rd = redraw; return html`<div class="db"><div class="form">
     <label class="fld full"><span>응시자 이름</span><input data-testid="diag-taker" maxlength="40" .value=${live(f.taker_name)} @input=${(e: Event) => { f.taker_name = (e.target as HTMLInputElement).value; redraw(); }}></label>
-    <label class="fld"><span>학년</span><input maxlength="10" placeholder="예: 중2" .value=${live(f.grade)} @input=${(e: Event) => { f.grade = (e.target as HTMLInputElement).value; }}></label>
-    <label class="fld"><span>학급(있으면)</span><input maxlength="40" .value=${live(f.class_name)} @input=${(e: Event) => { f.class_name = (e.target as HTMLInputElement).value; }}></label>
+    ${gradeField({ value: f.grade, testid: "diag-issue-grade", onPick: (v) => { f.grade = v; if (f.class_name && !classesOf(v).some((c) => c.name === f.class_name)) f.class_name = ""; redraw(); } })}
+    ${classField({ grade: f.grade, value: f.class_name, label: "학급(있으면)", testid: "diag-issue-class", onPick: (v) => { f.class_name = v; redraw(); } })}
     <label class="fld"><span>코드 기한(시간)</span><input type="number" min="1" max="72" inputmode="numeric" .value=${live(f.hours)} @input=${(e: Event) => { f.hours = (e.target as HTMLInputElement).value; }}></label>
     <p class="fld full note">학생은 고칠 수 없습니다. 이름은 학생이 입장할 때 넣는 이름과 같아야 합니다(띄어쓰기는 보지 않음).</p>
     ${err ? html`<div class="fld full diag-err" role="alert">${err}</div>` : nothing}
@@ -144,5 +147,5 @@ export function issueDialog(app: App): void {
         if (r.code) showCode(v.taker_name, r.code, r.expires_at ?? "");
         else toast("앞서 발급한 코드가 있습니다. 코드를 잃었으면 폐기 뒤 새로 발급하세요.", "bad");
       } catch (e) { err = errMsg(e); redraw(); }
-    }}>발급</button></div>`, { leave: savingLeave(() => sv.busy) });
+    }}>발급</button></div>`; }, { leave: savingLeave(() => sv.busy) });
 }

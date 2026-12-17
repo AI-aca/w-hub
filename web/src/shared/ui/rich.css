@@ -1,0 +1,20 @@
+/* 서식 글(rich.ts · rich_edit.ts): 막대 + 글 칸. 칸 테두리·둥글기는 공용 입력 칸과 같은 값 */
+.rich-ed{display:flex;flex-direction:column;gap:var(--sp-1);min-width:0}
+.rich-bar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-1)}
+.rich-bar .btn.sm{min-width:30px}
+.rich-sym{position:relative}
+.rich-sym>summary{list-style:none;cursor:pointer}
+.rich-sym>summary::-webkit-details-marker{display:none}
+.rich-syms{position:absolute;z-index:var(--z-pop);top:100%;left:0;display:grid;grid-template-columns:repeat(8,32px);gap:var(--sp-1);margin-top:var(--sp-1);padding:var(--sp-2);border:1px solid var(--line);border-radius:var(--r-m);background:var(--panel);box-shadow:var(--sh-pop)}
+.rich-syms .btn.sm{min-width:0;padding:0}
+.rich-in{min-height:34px;max-height:50vh;overflow-y:auto;padding:var(--sp-dense) var(--sp-2);border:1px solid var(--input-line);border-radius:var(--r-m);background:var(--panel);line-height:1.7;overflow-wrap:anywhere;outline:0}
+/* 한 줄 칸: 막대는 칸 위에 떠서 보임(자리를 차지하지 않음 — 칸을 떠날 때 줄이 움직여 옆 단추 누르기가 빗나가지 않게) */
+.rich-ed.one{position:relative}
+.rich-ed.one .rich-bar{position:absolute;right:0;bottom:100%;z-index:var(--z-pop);margin-bottom:var(--sp-1);padding:var(--sp-1);border:1px solid var(--line);border-radius:var(--r-m);background:var(--panel);box-shadow:var(--sh-pop)}
+.rich-ed.one:not(:focus-within) .rich-bar{display:none}
+.rich-ed.one .rich-in{white-space:nowrap;overflow-x:auto;overflow-y:hidden}
+.rich-in:focus{border-color:var(--input-focus);box-shadow:var(--sh-ring)}
+.rich-in:empty::before{content:attr(data-ph);color:var(--mute)}
+.rich-ed.off .rich-in{background:var(--input-lock)}
+.rich-clip{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.rich-in ul,.rich-in ol,.rich-view ul,.rich-view ol{margin:0;padding-left:var(--sp-5)}

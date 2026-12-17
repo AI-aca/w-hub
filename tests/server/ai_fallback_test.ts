@@ -263,9 +263,9 @@ Deno.test({ name: "⑨ 서버 기록은 모델 이름·상태만 · 진단 코�
     for (const [k, t] of [["overall", "가상 종합 지시문"], ["section", "가상 영역 지시문"]]) {
       await sql`insert into ai.prompts (workspace_id, area, key, version, content) values ('yonsei', 'diag', ${k}, 1, ${t})`;
     }
-    plan({ "fake-a": ["okjson", "503"], "fake-b": ["okjson"] });
+    plan({ "fake-a": ["503", "okjson"], "fake-b": ["okjson"] }); // 영역을 먼저 부른다(원본 차례): 영역 첫 모델 과부하 → 둘째, 그다음 종합은 첫 모델
     const r = await aiComments("yonsei", {}, Date.now() + 60_000) as { model: string; section_model: string };
-    eq([r.model, r.section_model], ["fake-a", "fake-b"], "종합은 첫 모델, 영역은 첫 모델 과부하 → 둘째");
+    eq([r.model, r.section_model], ["fake-a", "fake-b"], "종합은 첫 모델, 영역은 첫 모델 과부하 → 둘째(영역이 먼저)");
   } finally {
     await sql`delete from ai.prompts where workspace_id = 'yonsei' and area = 'diag'`;
     await sql`delete from core.settings where key in ('gemini_key', 'gemini_model', 'gemini_models')`;

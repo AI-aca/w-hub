@@ -163,6 +163,16 @@ Deno.test({ name: "문항: 번호는 서버가 1부터 · 순서 바꾸기·삭�
     no(await W("be", "bankQuestionSave", { paper_id: pid, client_key: key(), values: QV(o) }), 400, m);
   }
   ok200(await W("be", "bankQuestionSave", { paper_id: pid, client_key: key(), values: QV({ score: 1.5 }) }), "0.5 단위는 받음(일부러 다름)");
+  // 서식 거름(lib/rich_text.ts): 저장 때 허용 태그(굵게·밑줄 등)만 남고 스크립트·속성은 빠진다 — 질문·지문·보기·묶음 질문·묶음 지문
+  const rq = ok200(await W("be", "bankQuestionSave", { paper_id: pid, client_key: key(), values: QV({
+    title_html: "다음 중 <u onclick=\"alert(1)\">밑줄 친</u> 낱말<script>alert(1)</script>", passage_html: "<p><b>가상</b> 지문</p><img src=x onerror=alert(1)>",
+    choices: ["<span style=\"text-decoration:underline\">하나</span>", "<a href=\"javascript:alert(1)\">둘</a>", "셋"] }) }));
+  const [rs] = await sql`select title_html, passage_html, choices from bank.questions where id = ${rq.id ?? rq.questions.at(-1).id}`;
+  eq([rs.title_html, rs.passage_html, rs.choices], ["다음 중 <u>밑줄 친</u> 낱말", "<b>가상</b> 지문", ["<u>하나</u>", "둘", "셋"]], "문항 서식 거름");
+  const rb = ok200(await W("be", "bankBundleSave", { paper_id: pid, client_key: key(), values: { title: "<i>가상</i><svg onload=alert(1)>", body_html: "<u>밑줄</u><style>*{}</style>", question_ids: [] } }));
+  eq((await sql`select title, body_html from bank.bundles where id = ${rb.id}`)[0], { title: "<i>가상</i>", body_html: "<u>밑줄</u>" }, "묶음 서식 거름");
+  no(await W("be", "bankQuestionSave", { paper_id: pid, client_key: key(), values: QV({ title_html: "<b>" + "가".repeat(20001) + "</b>" }) }), 400, "거른 뒤 길이 한도");
+  await sql`delete from bank.bundles where id = ${rb.id}`;
   const snd = await upload(pid, "audio", "audio/mpeg", new Uint8Array([0x49, 0x44, 0x33, 3, 0, 0, 0, 0, 0, 1]));
   const aid = ok200(await W("be", "bankMediaAdd", { paper_id: pid, kind: "audio", path: snd, file_name: "가상 듣기.mp3" })).id;
   no(await W("be", "bankQuestionSave", { paper_id: pid, client_key: key(), values: QV({ image_media_id: aid }) }), 400, "문항 그림에 소리 파일");

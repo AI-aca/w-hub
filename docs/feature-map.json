@@ -2578,6 +2578,15 @@
    ]
   },
   {
+   "action": "diagAttemptBatchRestore",
+   "area": "scores_diag",
+   "does": "작업공간 B 온라인 진단 — 한 번에 지운 응시 기록 묶음(여럿 삭제·학생 기록 비우기) 전체 되살리기(편집, 비우기 묶음은 문제은행 관리 + 성적·온라인 진단 관리)",
+   "from": [
+    "온라인 진단 기능:BULK_DELETE_STUDENTS",
+    "온라인 진단 기능:RESET_DB"
+   ]
+  },
+  {
    "action": "diagManualSave",
    "area": "scores_diag",
    "does": "작업공간 B 온라인 진단 — 수동 입력 새로 만들기·고치기(편집): 문항별 또는 영역별, 만점 넘김 거절",
@@ -2642,6 +2651,14 @@
    ]
   },
   {
+   "action": "diagCommentHistory",
+   "area": "scores_diag",
+   "does": "작업공간 B 온라인 진단 — 성적표 코멘트 바뀐 내역(편집): 바뀌기 전 글 최근 30개(되돌리기는 칸에 넣어 diagCommentSave)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
    "action": "diagClassAvg",
    "area": "scores_diag",
    "does": "작업공간 B 온라인 진단 — 학급 평균 설정 보기(편집): 등록 학급·실제 평균",
@@ -2663,6 +2680,46 @@
    "does": "작업공간 B 온라인 진단 — 통계(보기): 응시 수·평균·영역·난이도 정답률·분포·문항별 정답률",
    "from": [
     "새 기능"
+   ]
+  },
+  {
+   "action": "bankQuestionBulk",
+   "area": "bank",
+   "does": "작업공간 B 온라인 진단 — 붙여 넣은 시험지 글을 문항·보기·정답·묶음 지문으로 나눠 미리 본 뒤 한꺼번에 더하기(편집, 한 트랜잭션·서식 거름·다시 보내기 열쇠)",
+   "from": [
+    "온라인 진단 화면:✨ 전체 등록"
+   ]
+  },
+  {
+   "action": "bankQuestionAi",
+   "area": "bank",
+   "does": "작업공간 B 온라인 진단 — 문항 보조 AI 4종(문항 분석·보기 만들기·모범답안 제안·지문 다듬기, 편집): 제안만 돌려주고 저장하지 않음, 지시문은 온라인 진단 설정 › AI 지시문",
+   "from": [
+    "온라인 진단 동작:handleAIAnalyzeV2·handleAIAnswerSuggest·handleAIPassageRefine"
+   ]
+  },
+  {
+   "action": "bankTrash",
+   "area": "bank",
+   "does": "작업공간 B 온라인 진단 — 되살리기 상자 목록(편집): 시험지마다 지운 문항·묶음·시험지 비우기·학생 기록 비우기",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "bankTrashRestore",
+   "area": "bank",
+   "does": "작업공간 B 온라인 진단 — 되살리기(문항·묶음 = 편집, 비우기·학생 기록 = 관리): 같은 번호 자리·묶음·시험 문항 연결까지, 한 번만",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "bankRecordsClear",
+   "area": "bank",
+   "does": "작업공간 B 온라인 진단 — 학생 기록 비우기(관리, 시험지 이름 다시 적기): 응시 지운 표시·입장 코드 숨김·쓰지 않은 코드 폐기, 되살리기 상자에서 되살림",
+   "from": [
+    "온라인 진단 기능:RESET_DB"
    ]
   }
  ],

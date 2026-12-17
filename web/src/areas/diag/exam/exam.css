@@ -5,6 +5,8 @@
 .dx-card{max-width:520px;margin:var(--sp-7) auto 0;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-l);padding:var(--sp-6);box-shadow:var(--sh-1)}
 .dx-h{margin:0 0 var(--sp-3);font-size:var(--fs-xl);font-weight:700;color:var(--head)}
 .dx-sub{margin:0 0 var(--sp-2);font-size:var(--fs-l);font-weight:700;color:var(--head)}
+/* 묶음 번호 범위 [1~3] — 원본처럼 묶음 질문 앞, 진단 색(--diag)으로 질문 글과 가름 */
+.dx-range{margin-right:var(--sp-2);color:var(--diag);white-space:nowrap}
 .dx-warn{margin:var(--sp-3) 0 0;padding:var(--sp-2) var(--sp-3);border:1px solid var(--bad-line);background:var(--bad-soft);color:var(--bad);border-radius:var(--r-m)}
 .dx-bad{color:var(--bad)}
 .dx-btns{display:flex;gap:var(--sp-2);justify-content:flex-end;flex-wrap:wrap;margin-top:var(--sp-4)}
@@ -55,7 +57,14 @@
 .dx-short{width:100%;height:44px;border:1px solid var(--input-line);border-radius:var(--r-m);padding:0 var(--sp-3);font-size:var(--fs-l);box-sizing:border-box;background:var(--panel)}
 .dx-essay{width:100%;min-height:200px;border:1px solid var(--input-line);border-radius:var(--r-m);padding:var(--sp-3);font-size:var(--fs-l);line-height:1.7;box-sizing:border-box;background:var(--panel);resize:none}
 .dx-count{text-align:right;margin:var(--sp-1) 0 0}
-.dx-move{justify-content:space-between}
+.dx-move{justify-content:space-between;align-items:center}
+/* 쪽 모양(한 쪽 여러 문항 · 열 수) */
+.dx-lay{display:inline-flex;align-items:center;gap:var(--sp-2);font-size:var(--fs-s);color:var(--ink2)}
+.dx-lay label{display:inline-flex;align-items:center;gap:var(--sp-1);white-space:nowrap}
+.dx-qs{display:grid;gap:var(--sp-3);grid-template-columns:minmax(0,1fr);align-items:start}
+.dx-qs.c2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.dx-own{margin-bottom:var(--sp-3);padding-bottom:var(--sp-3);border-bottom:1px solid var(--line)}
+.dx-pick{margin:0 0 var(--sp-1)}
 
 /* 제출 확인 창(화면 안 겹침) */
 .dx-scrim{position:fixed;inset:0;z-index:var(--z-modal);background:var(--scrim);display:flex;align-items:center;justify-content:center;padding:var(--sp-4)}
@@ -65,5 +74,6 @@
   .dx-main{padding:var(--sp-3)}
   .dx-card{margin-top:var(--sp-4);padding:var(--sp-4)}
   .dx-body{grid-template-columns:minmax(0,1fr)}
+  .dx-qs.c2{grid-template-columns:minmax(0,1fr)}
   .dx-top{padding:0 var(--sp-3)}
 }
