@@ -22,13 +22,13 @@ export interface EntryActions {
 }
 export const entryInit = (): EntryState => ({ step: "code", code: "", name: "", busy: false, last: null, err: "", examinee: null, sound: "", heard: false, soundErr: "" });
 
-/** 입장 결과 → 안내 글(틀림은 남은 횟수, 막힘은 선생님께 새 코드) */
+/** 입장 결과 → 안내 글(틀림은 하나의 말 — 코드가 있는지·남은 횟수는 알리지 않음, 막힘은 선생님께 새 코드) */
 export function enterMsg(r: EnterResult | null): string {
   if (!r || r.ok) return "";
   if (r.reason === "locked") return `${MAX_TRIES}번 틀려 입장이 막혔습니다. 선생님께 새 코드를 받아 주세요.`;
   if (r.reason === "used") return "이미 시작했거나 제출한 코드입니다. 선생님께 확인해 주세요.";
   if (r.reason === "expired") return "쓸 수 있는 기한이 지난 코드입니다. 선생님께 새 코드를 받아 주세요.";
-  return `입장 코드나 이름이 맞지 않습니다. ${r.left}번 더 틀리면 입장이 막힙니다.`;
+  return "입장 코드나 이름이 맞지 않습니다. 다시 확인하고, 계속 안 되면 선생님께 말하세요.";
 }
 /** 소리 확인: [소리 확인]으로 짧은 소리 → 들렸으면 표시(표시해야 [시험 시작]). 시험 시간·듣기 횟수는 줄지 않는다 */
 function soundCheck(s: EntryState, on: EntryActions): TemplateResult {
