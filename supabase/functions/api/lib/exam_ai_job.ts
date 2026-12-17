@@ -5,6 +5,7 @@
 //     - 한 단계가 STEP_LIMIT_MIN 동안 소식이 없으면 끊긴 것으로 보고 그 단계를 한 번 더. 또 끊기면 쉬운 말로 실패(화면 [다시 하기] = anaAiRedo).
 //   작업 셋은 사람을 기다리는 곳마다 끝난다: exam_orient(끝 → 돌릴 쪽이 있으면 'rotate' 에서 브라우저가 보정 그림을 올림, 없으면 바로 exam_read)
 //     · exam_read(쪽 4장씩 단계, 끝 → 시험 정보 대조: 다르면 'meta' 에서 멈춤, 같으면 exam_analyze) · exam_analyze(analyze → summary, 끝 → 'review').
+//   스캔 PDF 바로 분석(쪽 그림 없음): exam_orient 없이 exam_read 의 단계가 PDF 파일마다 하나(readpdf:<파일 순서> — PDF 를 application/pdf 로 AI 에 보내 쪽 배열을 받음).
 //   쪽 하나가 실패해도 다른 쪽은 저장한다. 실패한 쪽이 남으면 그 단계 끝에서 멈추고 [다시 하기]가 실패한 쪽만 다시 한다.
 //   결과 저장은 모두 단계 끝의 짧은 트랜잭션 하나(save). AI·저장소를 기다리는 동안 DB 연결을 잡지 않는다.
 //   작업 글·오류 글에 시험지 글을 넣지 않는다(오류 기록은 lib/errlog.ts 방식).
@@ -13,14 +14,14 @@ import { errLog } from "./errlog.ts";
 import { log } from "./audit.ts";
 import { Fail, fail } from "./util.ts";
 import { stepDeadline } from "./admission_ai.ts";
-import { analyzeKey, analyzeOf, examStats, imageJson, orientOf, readOf, stepPrompts, textJson, textOnly } from "./exam_ai.ts";
-import { pageImage } from "./exam_ai_store.ts";
+import { analyzeKey, analyzeOf, examStats, imageJson, orientOf, pdfJson, readOf, readPdfOf, stepPrompts, textJson, textOnly } from "./exam_ai.ts";
+import { MAX_PAGES, pageImage, pdfFile } from "./exam_ai_store.ts";
 import { judgeMeta, mergeMeta, type MetaCheck } from "./exam_ai_meta.ts";
 import { AREA, codeLists, curKey, type Draft, type ExamJobKind, layoutOf, newJob, newReadJob, READ_CHUNK, runById, type RunRow } from "./exam_ai_run.ts";
 
 export const STEP_LIMIT_MIN = 7;
 const PARALLEL = 4;
-const STEP_KO: Record<string, string> = { orient: "① 쪽 방향 확인 중", read: "② 시험지 글자 읽는 중", analyze: "③ 문항 분석 중", summary: "④ 총평 쓰는 중" };
+const STEP_KO: Record<string, string> = { orient: "① 쪽 방향 확인 중", read: "② 시험지 글자 읽는 중", readpdf: "② 시험지 글자 읽는 중", analyze: "③ 문항 분석 중", summary: "④ 총평 쓰는 중" };
 const stepName = (s: string) => s.split(":")[0];
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {});
 const errText = (e: unknown): string => { if (!(e instanceof Fail)) errLog("examAi", e); return (e instanceof Fail ? e.message : "서버 오류로 멈췄습니다.").slice(0, 300); };
@@ -79,6 +80,7 @@ async function runStep(c: Claim): Promise<void> {
     const name = stepName(step);
     const out: StepOut = name === "orient" ? await orientStep(ws, runId, until)
       : name === "read" ? await readStep(ws, runId, ((r0.pages as number[]) ?? []).slice(Number(step.split(":")[1]) * READ_CHUNK, (Number(step.split(":")[1]) + 1) * READ_CHUNK), until)
+      : name === "readpdf" ? await readPdfStep(ws, runId, Number(step.split(":")[1]), until)
       : name === "analyze" ? await analyzeStep(ws, runId, until)
       : await summaryStep(ws, runId, until);
     const next = plan[c.step + 1], result = { ...r0, run: null, tries: 0 };
@@ -154,6 +156,41 @@ async function readStep(ws: string, runId: number, ids: number[], until: number)
       for (const x of res) {
         if (x.ok) await tx`update exam_analysis.ai_pages set transcript = ${tx.json(x.transcript as never)}, page_kind = ${x.page_kind}, status = 'read', error = '' where id = ${x.id}`;
         else await tx`update exam_analysis.ai_pages set status = 'failed', error = ${x.error} where id = ${x.id}`;
+      }
+      await runMeta(tx, runId, prep.p.key.model, prep.p.vers);
+    },
+  };
+}
+
+/** ② 스캔 PDF 바로 읽기: PDF 파일 하나(application/pdf 그대로) + 지시문 + 과목 목록 → 쪽 배열 → 쪽 줄(f<파일>p<쪽>).
+ *  이미 있는 쪽 줄은 원문만 새로(사람이 고친 원문 transcript_edit 은 그대로), 새 쪽은 줄을 더하고(그림 위치 = PDF 위치), 이번에 안 나온 쪽 줄은 지운다(모두 AI 가 만든 줄).
+ *  실패하면 이 단계(작업)가 멈추고 [다시 하기]가 이 파일부터 다시 읽는다 */
+async function readPdfStep(ws: string, runId: number, fileSeq: number, until: number): Promise<StepOut> {
+  const prep = await db(async (tx) => {
+    const r = await runById(tx, ws, runId);
+    if (!r) fail("분석을 찾지 못했습니다.");
+    const [f] = await tx`select id::int as id, storage_path as path from exam_analysis.ai_files where run_id = ${runId} and seq = ${fileSeq} and kind = 'pdf'`;
+    if (!f) fail("읽을 PDF 파일을 찾지 못했습니다.");
+    const [{ others }] = await tx`select count(*)::int as others from exam_analysis.ai_pages where run_id = ${runId} and file_id <> ${f.id}`;
+    const subjects = (await tx`select name from exam_analysis.subjects where center_id = ${r!.center_id} order by sort, id`).map((x) => x.name as string);
+    return { p: await stepPrompts(tx, ws, ["common", "read"]), subjects, file: f as { id: number; path: string }, room: MAX_PAGES - (others as number) };
+  });
+  const pdf = await pdfFile(prep.file.path);
+  const input = JSON.stringify({ pdf: true, file: `f${fileSeq}`, page_id_rule: `f${fileSeq}p<쪽 번호(1부터)>`, subjects: prep.subjects });
+  const { data } = await pdfJson(prep.p.key, pdf, `${prep.p.text.common}\n\n${prep.p.text.read}\n\n[입력]\n${input}`, until);
+  const pages = readPdfOf(data, Math.max(0, prep.room));
+  return {
+    write: async (tx) => {
+      const keys = pages.map((_, i) => `f${fileSeq}p${i + 1}`);
+      await tx`delete from exam_analysis.ai_pages where file_id = ${prep.file.id} and page_key <> all(${keys})`;
+      for (const [i, x] of pages.entries()) {
+        const u = await tx`update exam_analysis.ai_pages set transcript = ${tx.json(x.transcript as never)}, page_kind = ${x.page_kind}, status = 'read', error = ''
+          where file_id = ${prep.file.id} and page_key = ${keys[i]} returning id`;
+        if (u.length) continue;
+        const [{ seq }] = await tx`select coalesce(max(seq), 0)::int + 1 as seq from exam_analysis.ai_pages where run_id = ${runId}`;
+        if (seq > MAX_PAGES) fail(`시험지 쪽은 ${MAX_PAGES}장까지입니다.`);
+        await tx`insert into exam_analysis.ai_pages (run_id, file_id, seq, page_key, thumb_path, image_path, transcript, page_kind, status)
+          values (${runId}, ${prep.file.id}, ${seq}, ${keys[i]}, ${prep.file.path}, ${prep.file.path}, ${tx.json(x.transcript as never)}, ${x.page_kind}, 'read')`;
       }
       await runMeta(tx, runId, prep.p.key.model, prep.p.vers);
     },
@@ -241,6 +278,8 @@ async function finishPhase(tx: Tx, ws: string, kind: ExamJobKind, runId: number,
   }
   if (kind === "exam_read") {
     if (failed) return await stopAt(`${failed}쪽을 읽지 못했습니다. [다시 하기]를 누르면 그 쪽만 다시 읽습니다.`);
+    const [{ read }] = await tx`select count(*)::int as read from exam_analysis.ai_pages where run_id = ${runId} and status = 'read'`;
+    if (!read) return await stopAt("시험지에서 읽은 쪽이 없습니다. [다시 하기]를 눌러 주세요.");
     const { mismatch } = await judgeRun(tx, ws, r);
     if (mismatch) return "시험지 정보가 고른 값과 다릅니다. 확인해 주세요.";
     await newJob(tx, ws, by, runId, "exam_analyze", ["analyze", "summary"]);
@@ -249,15 +288,17 @@ async function finishPhase(tx: Tx, ws: string, kind: ExamJobKind, runId: number,
   return "분석을 마쳤습니다. 검수한 뒤 확정해 주세요.";
 }
 
-/** 올림 확인 뒤(파일 확인은 트랜잭션 밖에서 마침): 상태가 아직 올리는 중이면 파일 크기 기록 → ① 쪽 방향 작업을 만들고 잡는다(다시 보내도 작업 하나) */
+/** 올림 확인 뒤(파일 확인은 트랜잭션 밖에서 마침): 상태가 아직 올리는 중이면 파일 크기 기록 → ① 쪽 방향 작업을 만들고 잡는다(다시 보내도 작업 하나).
+ *  pages = 0(스캔 PDF 바로 분석 — 쪽 그림 없음)이면 ① 을 건너뛰고 바로 ② 글자 읽기(PDF 파일마다 한 단계) */
 export function beginOrient(ws: string, by: string, runId: number, sizes: Map<string, number>, pages: number) {
   return db(async (tx) => {
     const r = await runById(tx, ws, runId, true);
     if (!r || r.status !== "uploading") return { again: true, job_id: r?.job_id ?? null, claim: null };
     for (const [path, n] of sizes) await tx`update exam_analysis.ai_files set file_size = ${n} where run_id = ${r.id} and storage_path = ${path}`;
-    await tx`update exam_analysis.ai_runs set status = 'orienting', updated_at = now() where id = ${r.id}`;
-    const id = await newJob(tx, ws, by, r.id, "exam_orient", ["orient"]);
-    await log(tx, by, "문항 분석 AI 올림", { run_id: r.id, files: sizes.size, pages }, ws, AREA);
+    const direct = pages === 0;
+    await tx`update exam_analysis.ai_runs set status = ${direct ? "reading" : "orienting"}, updated_at = now() where id = ${r.id}`;
+    const id = direct ? await newReadJob(tx, ws, by, r.id) : await newJob(tx, ws, by, r.id, "exam_orient", ["orient"]);
+    await log(tx, by, "문항 분석 AI 올림", { run_id: r.id, files: sizes.size, pages, ...(direct ? { pdf_direct: true } : {}) }, ws, AREA);
     return { again: false, job_id: id as string | null, claim: await claimStep(tx, id) };
   });
 }

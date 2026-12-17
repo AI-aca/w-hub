@@ -3,6 +3,7 @@
 //   위치는 서버가 정한다(학교·사람 이름이 위치에 들어가지 않게): {작업공간}/{분석 번호}/src/{순서}.{pdf|jpg|png}
 //     쪽 그림: …/page/{쪽 순서}_t.jpg(검사용 작은 그림) · …/page/{쪽 순서}.jpg(본 그림) · …/page/{쪽 순서}_r.jpg(회전 보정 그림)
 //   쪽 그림은 브라우저가 만든 JPEG 이다(PDF·JPG·PNG 를 브라우저가 쪽마다 그려 올림 — 서버는 그림을 만들거나 돌리지 않는다).
+//   예외: 스캔 PDF 바로 분석(아래 PDF_DIRECT_MAX) — 쪽 그림 없이 PDF 원본만 올리고 AI 가 PDF 를 직접 읽는다.
 import { type BucketRule, download, fileSize, safePath, signUpload, signView } from "./storage.ts";
 import { fail } from "./util.ts";
 
@@ -50,6 +51,19 @@ export async function checkUploaded(paths: string[], max: number): Promise<{ siz
 export async function assertPdf(p: string): Promise<void> {
   const buf = await download(EXAM_BUCKET.id, p, EXAM_BUCKET.maxBytes);
   if (new TextDecoder().decode(buf.subarray(0, 1024)).indexOf("%PDF-") < 0) fail("올린 파일이 PDF가 아닙니다. 시험지 PDF 파일을 다시 올려 주세요.");
+}
+
+/** 스캔 PDF 바로 분석(쪽 그림 없이 PDF 원본을 AI 에 그대로 — application/pdf): 시작 때 쪽 그림(pages)을 보내지 않고 파일이 모두 PDF 면 이 방식.
+ *  ① 쪽 방향은 건너뛰고(AI 가 PDF 쪽을 스스로 읽음) ② 에서 PDF 하나에 쪽 배열을 받아 쪽 줄을 만든다.
+ *  그런 쪽 줄의 그림 위치(thumb·image)는 PDF 원본 위치를 그대로 적는다(쪽 그림이 따로 없다는 표시 — directPage). AI 요청 한 번에 실을 수 있는 크기 한도 안이어야 한다 */
+export const PDF_DIRECT_MAX = 18 * 1024 * 1024;
+export const directPage = (imagePath: string): boolean => /\/src\/\d+\.pdf$/.test(imagePath);
+
+/** PDF 원본 내려받기(바로 분석용 — 크기 한도·'%PDF-' 머리 확인) */
+export async function pdfFile(p: string): Promise<Uint8Array<ArrayBuffer>> {
+  const buf = await download(EXAM_BUCKET.id, p, PDF_DIRECT_MAX);
+  if (new TextDecoder().decode(buf.subarray(0, 1024)).indexOf("%PDF-") < 0) fail("올린 파일이 PDF가 아닙니다. 시험지 PDF 파일을 다시 올려 주세요.");
+  return buf;
 }
 
 /** 쪽 그림 내려받기(JPEG 인지 첫 바이트 FF D8 FF 로 확인) */

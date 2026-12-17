@@ -13,7 +13,7 @@ import { softBlock } from "../../lib/admission_ai.ts";
 import { examBlock } from "../../lib/exam_ai.ts";
 import { type MetaCheck, sheetKey } from "../../lib/exam_ai_meta.ts";
 import {
-  assertPdf, checkUploaded, EXAM_BUCKET, FILE_KINDS, type FileKind, fixedPath, imagePath, MAX_FILES, MAX_PAGES, PAGE_MAX, signUploads, srcPath, thumbPath, viewUrl,
+  assertPdf, checkUploaded, directPage, EXAM_BUCKET, FILE_KINDS, type FileKind, fixedPath, imagePath, MAX_FILES, MAX_PAGES, PAGE_MAX, PDF_DIRECT_MAX, signUploads, srcPath, thumbPath, viewUrl,
 } from "../../lib/exam_ai_store.ts";
 import { AREA, curKey, jobOpen, keyBody, needState, newJob, newReadJob, OPEN_RUN, pagesOf, runById, runOf, type RunRow } from "../../lib/exam_ai_run.ts";
 import { beginOrient, beginRead, type Claim, claimStep, judgeRun, startStep } from "../../lib/exam_ai_job.ts";
@@ -76,6 +76,7 @@ export default [
   defineAction({
     // 시작(입력): 분석·파일·쪽 줄을 만들고 위치를 정한다 → after 에서 올릴 주소. client_key 로 다시 보내기 안전(같은 분석을 돌려줌).
     //   files = [{ kind: pdf|jpg|png, size }] · pages = [{ file: 몇 번째 파일(1부터), width, height }](브라우저가 만든 쪽 그림, 순서대로) · dup_ok = 중복 경고를 보고 그래도 새로
+    //   pages 를 비우고 파일이 모두 PDF 면 스캔 PDF 바로 분석(쪽 그림 없음, ① 건너뜀, PDF 한 개 18MB 까지 — lib/exam_ai_store.ts PDF_DIRECT_MAX)
     name: "anaAiStart", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, me, body: b, access }): Promise<StartPrep> => {
       const k = await paperKey(tx, ws, access!, b, true);
@@ -99,9 +100,13 @@ export default [
         if (size > EXAM_BUCKET.maxBytes) fail(`${i + 1}번째 파일이 30MB를 넘습니다. 용량을 줄여 주세요.`);
         return { kind, size };
       });
-      if (!Array.isArray(b.pages) || !b.pages.length || b.pages.length > MAX_PAGES) fail(`시험지 쪽은 1~${MAX_PAGES}장이어야 합니다.`);
+      // 스캔 PDF 바로 분석: 쪽 그림 없이(pages 없음·빈 배열) 파일이 모두 PDF 면 AI 가 PDF 를 직접 읽는다(① 쪽 방향 건너뜀, AI 요청 한 번 크기 한도)
+      const direct = (b.pages == null || (Array.isArray(b.pages) && !b.pages.length)) && files.every((f) => f.kind === "pdf");
+      if (direct) {
+        files.forEach((f, i) => { if (f.size > PDF_DIRECT_MAX) fail(`${i + 1}번째 PDF가 ${PDF_DIRECT_MAX / 1024 / 1024}MB를 넘어 바로 분석할 수 없습니다. 쪽을 나누거나 용량을 줄여 주세요.`); });
+      } else if (!Array.isArray(b.pages) || !b.pages.length || b.pages.length > MAX_PAGES) fail(`시험지 쪽은 1~${MAX_PAGES}장이어야 합니다.`);
       const per = new Map<number, number>();
-      const pages = (b.pages as unknown[]).map((x, i) => {
+      const pages = (direct ? [] : b.pages as unknown[]).map((x, i) => {
         const o = obj(x), file = int(o.file, 1, files.length, `${i + 1}번째 쪽의 파일 번호`), n = (per.get(file) ?? 0) + 1;
         per.set(file, n);
         return { file, key: `f${file}p${n}`, width: int(o.width ?? 0, 0, 20000, "쪽 너비"), height: int(o.height ?? 0, 0, 20000, "쪽 높이") };
@@ -121,7 +126,7 @@ export default [
         await tx`insert into exam_analysis.ai_pages (run_id, file_id, seq, page_key, thumb_path, image_path, width, height)
           values (${r.id}, ${ids[pg.file - 1]}, ${i + 1}, ${pg.key}, ${thumbPath(ws, r.id, i + 1)}, ${imagePath(ws, r.id, i + 1)}, ${pg.width}, ${pg.height})`;
       }
-      await log(tx, me.email, "문항 분석 AI 시작", { run_id: r.id, school_id: k.school_id, files: files.length, pages: pages.length, dup: !!p?.n }, ws, AREA);
+      await log(tx, me.email, "문항 분석 AI 시작", { run_id: r.id, school_id: k.school_id, files: files.length, pages: pages.length, dup: !!p?.n, ...(direct ? { pdf_direct: true } : {}) }, ws, AREA);
       return { run_id: r.id, again: false, status: "uploading", up: await uploadsOf(tx, r.id) };
     },
     after: async (prep) => {
@@ -152,10 +157,11 @@ export default [
     after: async (prep, { ws, me }) => {
       const p = prep as { run_id: number; again: boolean; job_id?: string | null; src: { path: string; pdf: boolean }[]; pages: string[] };
       if (p.again) return { ok: true, again: true, run_id: p.run_id, job_id: p.job_id ?? null };
-      const a = await checkUploaded(p.src.map((x) => x.path), EXAM_BUCKET.maxBytes), c = await checkUploaded(p.pages, PAGE_MAX);
+      const direct = !p.pages.length; // 스캔 PDF 바로 분석(쪽 그림 없음): 원본 한도 = AI 요청 한 번 크기
+      const a = await checkUploaded(p.src.map((x) => x.path), direct ? PDF_DIRECT_MAX : EXAM_BUCKET.maxBytes), c = await checkUploaded(p.pages, PAGE_MAX);
       const missing = a.missing.length + c.missing.length;
       if (missing) fail(`올리지 못한 파일이 ${missing}개 있습니다. 다시 올려 주세요.`, 400, "upload_missing");
-      if (a.tooBig.length || c.tooBig.length) fail("너무 큰 파일이 있습니다. 용량을 줄여 다시 올려 주세요.");
+      if (a.tooBig.length || c.tooBig.length) fail(direct ? `PDF가 ${PDF_DIRECT_MAX / 1024 / 1024}MB를 넘어 바로 분석할 수 없습니다. 쪽을 나누거나 용량을 줄여 주세요.` : "너무 큰 파일이 있습니다. 용량을 줄여 다시 올려 주세요.");
       for (const x of p.src) if (x.pdf) await assertPdf(x.path);
       const out = await beginOrient(ws, me.email, p.run_id, a.sizes, p.pages.length / 2);
       return await go(out.claim, { again: out.again, run_id: p.run_id, job_id: out.job_id });
@@ -279,7 +285,7 @@ export default [
   }),
 
   defineAction({
-    // 쪽 그림 보기(열람): which = thumb · image · fixed(보정 그림이 없으면 본 그림). 10분 주소
+    // 쪽 그림 보기(열람): which = thumb · image · fixed(보정 그림이 없으면 본 그림). 10분 주소. 스캔 PDF 바로 분석의 쪽은 쪽 그림이 없어 PDF 원본 주소(pdf: true)
     name: "anaAiImage", who: { area: AREA, need: "viewer" },
     run: async ({ tx, ws, body: b, access }) => {
       const r = await runOf(tx, ws, access!, b.run_id);
@@ -287,7 +293,7 @@ export default [
       if (!p) fail("없는 쪽입니다.", 404, "not_found");
       return { path: b.which === "thumb" ? p.thumb_path : b.which === "fixed" && p.fixed_path ? p.fixed_path : p.image_path };
     },
-    after: async (x) => ({ ok: true, url: await viewUrl((x as { path: string }).path), seconds: 600 }),
+    after: async (x) => { const p = (x as { path: string }).path; return { ok: true, url: await viewUrl(p), seconds: 600, pdf: directPage(p) }; },
   }),
 ];
 

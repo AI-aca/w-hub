@@ -71,7 +71,23 @@ export async function newJob(tx: Tx, ws: string, by: string, runId: number, kind
 /** 글자 읽기 작업의 단계: 쪽 4장씩(쪽이 많으면 단계가 늘어남 — 한 단계가 서버 함수 실행 한도 안에서 끝나게) */
 export const READ_CHUNK = 4;
 export const readPlan = (n: number): string[] => Array.from({ length: Math.max(1, Math.ceil(n / READ_CHUNK)) }, (_, i) => `read:${i}`);
+/** 스캔 PDF 바로 분석인 분석인지: 쪽 그림 쪽 줄이 하나도 없다(시작 때 쪽 그림 없이 PDF 만 — 쪽 줄은 ② 가 PDF 위치로 만든다, exam_ai_store directPage) */
+export async function directRun(tx: Tx, runId: number): Promise<boolean> {
+  const [x] = await tx`select count(*)::int as n from exam_analysis.ai_pages where run_id = ${runId} and image_path !~ '/src/[0-9]+\\.pdf$'`;
+  return x.n === 0;
+}
+/** 스캔 PDF 바로 분석의 글자 읽기 단계: 아직 쪽이 없거나 못 읽은 쪽이 남은 PDF 파일마다 하나(readpdf:<파일 순서>, 파일 하나를 AI 한 번에) */
+async function pdfReadPlan(tx: Tx, runId: number): Promise<string[]> {
+  const fs = await tx`select f.seq from exam_analysis.ai_files f where f.run_id = ${runId} and f.kind = 'pdf'
+      and (not exists (select 1 from exam_analysis.ai_pages p where p.file_id = f.id) or exists (select 1 from exam_analysis.ai_pages p where p.file_id = f.id and p.status <> 'read'))
+    order by f.seq`;
+  return fs.map((f) => `readpdf:${f.seq}`);
+}
 export async function newReadJob(tx: Tx, ws: string, by: string, runId: number): Promise<string> {
+  if (await directRun(tx, runId)) {
+    const plan = await pdfReadPlan(tx, runId);
+    if (plan.length) return await newJob(tx, ws, by, runId, "exam_read", plan, { pages: [] });
+  }
   const ids = (await tx`select id::int as id from exam_analysis.ai_pages where run_id = ${runId} and status <> 'read' order by seq`).map((x) => x.id as number);
   return await newJob(tx, ws, by, runId, "exam_read", readPlan(ids.length), { pages: ids });
 }
