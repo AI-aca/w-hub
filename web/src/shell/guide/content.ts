@@ -322,7 +322,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
     ] },
     { id: "s-add", title: "학생 등록하기(창)", need: { area: STUDENTS, role: "editor" }, steps: [
       { text: "학생 목록 머리의 [+ 학생 등록]을 누르면 창이 뜹니다. 한 명은 [한 명] 탭, 여러 줄을 한꺼번에 넣을 때는 [여러 명] 탭입니다.", clip: "s-add-1", go: to("students") },
-      { text: "이름을 쓰고 학교·학년·센터를 적거나 고릅니다. 꼭 써야 하는 칸은 이름뿐입니다.", clip: "s-add-2", go: to("students") },
+      { text: "이름을 쓰고 학교·학년·센터를 적거나 고릅니다. 꼭 써야 하는 칸은 이름뿐입니다. 학년은 지금 학년(3월부터 셈)으로 중1 입학 연도를 정해 저장합니다(예: 지금 중2 → 작년 입학). 실전특강·내신 구분은 고르지 않습니다 — 실전특강 반에 넣을 때, 내신 성적을 넣을 때 저절로 붙습니다.", clip: "s-add-2", go: to("students") },
       { text: "[등록]을 누르면 목록에 바로 나옵니다. 알림의 [학생 화면 열기]를 누르면 그 학생 화면으로 갑니다.", clip: "s-add-3", go: to("students") },
     ] },
     { id: "s-edit", title: "학생 정보 고치기(창)", need: { area: STUDENTS, role: "editor" }, steps: [
