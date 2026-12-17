@@ -93,12 +93,15 @@ export async function exSave(ws: string, fileId: number, by: string, until: numb
     if (!f) fail("합격 사례 파일을 찾지 못했습니다.");
     const have = new Set((await tx`select category, content from admission.exemplars where workspace_id = ${ws}`).map((r) => `${r.category}|${exNorm(r.content)}`));
     const { rows, skipped } = exRowsToAdd(items, have);
+    // 새로 저장한 줄 번호(saved_ids): 화면이 거름 조건과 상관없이 방금 추출한 줄에 '신규'를 붙인다(항목 116 — 다른 분류를 보며 추출해도)
+    const savedIds: number[] = [];
     for (const r of rows) {
-      await tx`insert into admission.exemplars (workspace_id, file_id, category, kind, outcome, content, created_by)
-        values (${ws}, ${fileId}, ${r.category}, ${r.kind}, ${String(f.outcome)}, ${r.content}, ${by})`;
+      const [x] = await tx`insert into admission.exemplars (workspace_id, file_id, category, kind, outcome, content, created_by)
+        values (${ws}, ${fileId}, ${r.category}, ${r.kind}, ${String(f.outcome)}, ${r.content}, ${by}) returning id::int as id`;
+      savedIds.push(Number(x.id));
     }
     await log(tx, by, "합격 사례 추출 저장", { file_id: fileId, found: cand.length, added: rows.length, skipped, plain_dropped: plainDropped, dropped: Number(r0.dropped ?? 0), keep }, ws, AREA);
-    return { added: rows.length, skipped };
+    return { added: rows.length, skipped, saved_ids: savedIds };
   });
   return { ...saved, plain_dropped: plainDropped, keep, cand: null };
 }

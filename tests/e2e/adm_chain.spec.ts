@@ -108,6 +108,9 @@ for (const [i, run] of RUNS.entries()) {
     const basis = page.getByRole("dialog", { name: "점수 근거" });
     await expect(basis.locator(".bv-t")).toContainText(NAME);
     await expect(basis, "점수 근거의 반영 학기").toContainText(`반영 학기 ${run.label}`);
+    // 머리 '지원:' = 과학고 지원학교 + '영재 ○○'(영재학교만 지원한 학생도 '미정'이 아님 — 항목 116, shared/ui/adm_school.ts)
+    const want지원 = [run.sci ? SCH : "", run.gifted ? `영재 ${GIFT}` : ""].filter(Boolean).join(" · ");
+    await expect(basis.getByLabel("진단 요약"), "점수 근거 머리의 지원학교").toContainText(`지원: ${want지원})`);
     await shot(page, `${i + 1}_${run.stage}_점수근거`);
 
     await basis.getByRole("tab", { name: "학부모용" }).click();
@@ -120,3 +123,31 @@ for (const [i, run] of RUNS.entries()) {
     await page.emulateMedia({ media: "screen" });
   });
 }
+
+test("조언 다시 만들기(끝까지 — 항목 116 남은 줄): [조언 다시 만들기] → 진짜 서버 작업 → 가짜 AI 조언 한 번 → 새 조언이 저장돼 결과표에(새로 열어도)", async ({ page, request }) => {
+  test.setTimeout(120_000);
+  const NAME = RUNS[0].name;
+  const sid = String(((await call(request, "admList")).rows as { student_id: string; name: string }[]).find((r) => r.name === NAME)!.student_id);
+  const did = Number(((await call(request, "admStudent", { student_id: sid })).diagnoses as { id: number }[])[0].id);
+  // 저장된 조언을 옛 글로 바꿔 둔다(시험 DB 만) — 다시 만들면 가짜 AI 조언(fake_ai.ts ADVICE '가상 종합 의견')으로 바뀌어야 한다
+  sql(`update admission.diagnoses set advice_json = '{"summary":"가상 옛 조언","itemAdvice":[],"plan":[],"finalChecks":[],"penaltyWarnings":[]}'::jsonb where id = ${did}`);
+  await request.delete(AI_CALLS);
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr", "원장");
+  const url = `/#/weiz/record/${sid}/report/${did}/admin`;
+  await page.goto(url);
+  await expect(page.locator(".dg-sum").first()).toHaveText("가상 옛 조언", { timeout: 15_000 });
+  await page.getByRole("button", { name: "조언 다시 만들기" }).click();
+  await expect(page.getByRole("dialog")).toContainText("조언(보완 방법·실행 계획)만 새로 만듭니다. 점수는 바뀌지 않습니다.");
+  await page.getByRole("dialog").getByRole("button", { name: "다시 만들기" }).click();
+  await expect(page.locator("#toasts")).toContainText("조언을 새로 만들었습니다.", { timeout: 60_000 });
+  await expect(page.locator(".dg-sum").first(), "끝나면 새 조언을 다시 읽어 보임").toHaveText("가상 종합 의견");
+  await expect(page.getByRole("button", { name: "조언 다시 만들기" })).toBeEnabled();
+  const kinds = ((await (await request.get(AI_CALLS)).json()) as { kind: string }[]).map((c) => c.kind);
+  expect(kinds, "가짜 AI 에는 조언 한 번만(점수 근거는 다시 뽑지 않음)").toEqual(["advice"]);
+  await page.goto("/#/weiz/record");
+  await page.goto(url);
+  await expect(page.locator(".dg-sum").first(), "새로 열어도 저장된 새 조언").toHaveText("가상 종합 의견", { timeout: 15_000 });
+  await shot(page, "9_조언다시만들기_끝");
+});
