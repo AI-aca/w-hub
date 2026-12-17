@@ -5,9 +5,11 @@
 //   plan  : 원본 ↔ 대상(옮긴 줄) 비교 → 종류마다 넣기·고치기·같음·지우기(원본에서 없어진 옮긴 줄)·건너뜀(옮긴 뒤 사람이 고친 줄). 쓰지 않음.
 //   run   : 한 트랜잭션에서 plan 대로 쓰고 → 다시 읽어 전수 대조(diag_compare.ts) → 사람이 고친 줄 말고 차이가 하나라도 있으면 멈춤(되돌려짐).
 //           apply 가 아니면 대조까지 하고 되돌린다(시험 실행). 다시 돌리면 넣기·고치기·지우기 0(멱등).
-//   undo  : 옮긴 줄 가운데 사람이 고치지 않은 것만 지운다(고친 줄은 남기고 개수로). apply 가 아니면 되돌린다.
+//   undo  : 옮긴 줄 가운데 사람이 고치지 않은 것만 지운다(고친 줄은 남기고 개수로). 남긴 시험지는 그 아래 옮긴 문항·묶음·미디어도 같이 남긴다
+//           (시험지 단위 — 번호 빈틈·운영 응시의 문제은행 연결 끊김 방지). apply 가 아니면 되돌린다.
 // 결과에는 개수와 줄 key 만(학생 이름·점수·코멘트 글 없음).
 import { compareDiag, type DiagCompareReport, fingerprints } from "./diag_compare.ts";
+import { parentKey } from "./diag_project.ts";
 import { type Kind, KIND_LABEL, KINDS, type Rec, type Records } from "./diag_sheet.ts";
 
 /** 한 트랜잭션 안에서 대상 DB 를 만나는 일(SQL 어댑터가 채운다) */
@@ -102,19 +104,29 @@ export function runDiag(store: DiagStore, src: Records, apply: boolean): Promise
   }, apply);
 }
 
-export interface DiagUndo { applied: boolean; removed: Record<string, number>; kept_touched: Record<string, number>; kept_keys: string[] }
-/** 되돌리기: 옮긴 줄 가운데 사람이 고치지 않은 것만 지움(뒤 종류부터). apply 가 아니면 되돌림 */
+export interface DiagUndo {
+  applied: boolean; removed: Record<string, number>; kept_touched: Record<string, number>;
+  /** 남긴 시험지(사람이 고친 것)에 딸린 옮긴 문항·묶음·미디어 — 시험지 단위로 남긴다 */
+  kept_with_paper: Record<string, number>; kept_keys: string[];
+}
+/** 시험지를 남기면 같이 남기는 자식 종류(문항 번호 빈틈·묶음 연결·미디어 연결이 깨지지 않게). 응시는 학생마다 따로라 지운다 */
+const PAPER_BODY: readonly Kind[] = ["questions", "bundles", "media"];
+/** 되돌리기: 옮긴 줄 가운데 사람이 고치지 않은 것만 지움(뒤 종류부터). 남긴 시험지의 문항·묶음·미디어는 같이 남긴다. apply 가 아니면 되돌림 */
 export function undoDiag(store: DiagStore, apply: boolean): Promise<DiagUndo> {
   return store.transaction(async (tx) => {
-    const removed: Record<string, number> = {}, kept: Record<string, number> = {}, keys: string[] = [];
+    const removed: Record<string, number> = {}, kept: Record<string, number> = {}, withPaper: Record<string, number> = {}, keys: string[] = [];
+    const keptPapers = new Set([...await tx.touched("papers"), ...await tx.touched("deleted_papers")]);
     for (const kind of [...KINDS].reverse()) {
       const touched = await tx.touched(kind), rows = await tx.read(kind);
-      const del = rows.map((r) => r.key).filter((k) => !touched.has(k)), keep = rows.map((r) => r.key).filter((k) => touched.has(k));
+      const body = (k: string) => PAPER_BODY.includes(kind) && !touched.has(k) && keptPapers.has(parentKey(kind, k) ?? "");
+      const del = rows.map((r) => r.key).filter((k) => !touched.has(k) && !body(k)), keep = rows.map((r) => r.key).filter((k) => touched.has(k));
+      const sib = rows.map((r) => r.key).filter(body);
       if (del.length) await tx.remove(kind, del);
       if (del.length) removed[KIND_LABEL[kind]] = del.length;
       if (keep.length) { kept[KIND_LABEL[kind]] = keep.length; keys.push(...keep); }
+      if (sib.length) withPaper[KIND_LABEL[kind]] = sib.length;
     }
-    return { applied: apply, removed, kept_touched: kept, kept_keys: keys.sort().slice(0, MAX_KEYS) };
+    return { applied: apply, removed, kept_touched: kept, kept_with_paper: withPaper, kept_keys: keys.sort().slice(0, MAX_KEYS) };
   }, apply);
 }
 

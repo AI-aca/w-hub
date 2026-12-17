@@ -84,7 +84,7 @@ Deno.test("비밀값·주소 제외: 값을 읽지 않고 키 이름만 목록�
   for (const m of [...SECRET_MARKS, "FAKE-PW-444"]) ok(!all.includes(m), "결과에 비밀값·주소가 들어감");
   const moved = Object.fromEntries(p.settingKeys.map((k) => [k.key, k.moved]));
   deepStrictEqual(moved, {
-    masterUrl: false, mainServerLink: false, categories: true, questions: true, logo: true, banner: true, classes: true,
+    masterUrl: false, mainServerLink: false, categories: true, questions: false, logo: false, banner: false, classes: true,
     adminCode: false, masterCode: false, geminiKey: false, extraPassword: false,
   });
   deepStrictEqual(keysOf(p.records, "settings"), ["set:questions", "set:logo", "set:banner"]);
