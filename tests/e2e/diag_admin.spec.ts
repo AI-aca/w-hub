@@ -1,10 +1,11 @@
 // 온라인 진단 › 평가·채점 관리 화면 시험(8-B). 자료는 모두 지어낸 가상 자료.
 // 차례: 권한별 왼쪽 목록(진단 보기 = 성적표·응시 기록·통계 · 편집 = 응시 관리·채점 관리·수동 입력·설정 학급 평균까지) → 응시 관리(코드 발급 창 · 한 번만 보임)
 //       → 채점 관리(서술형 점수 넣기 · 확정) → 성적표 보기 창(고친 코멘트는 옮기기·닫기 전에 물음) → 수동 입력(영역별 새로 · 고치기 ·
-//       문제은행 권한 없이 문항별 기록 고치기는 점수 그대로) → 응시 기록 · 통계 · 학급 평균 탭 → 두 너비 사진.
+//       문제은행 권한 없이 문항별 기록 고치기는 점수 그대로) → 응시 기록 · 통계 · 학급 평균 탭 → 두 너비 사진
+//       → 응시 관리 폐기 까닭(이름 5번 틀림·선생님) · 응시 중 폐기한 응시 [제출로 마감](묻고 → 제출함 → 채점 관리에 보임).
 import { expect, test, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter, widthsCheck } from "./daily_kit";
-import { diagAccounts, diagPaper, diagTake, WS } from "./diag_kit";
+import { diagAccounts, diagIssue, diagPaper, diagTake, examCall, WS } from "./diag_kit";
 import { resetDb } from "./fixtures";
 
 test.describe.configure({ mode: "serial" });
@@ -180,4 +181,31 @@ test("수동 입력: 문제은행 보기 권한 없이 문항별 기록을 고�
   await page.getByTestId("diag-man-list").locator("tr", { hasText: "가상문항별고침" }).getByRole("button", { name: "고치기" }).click();
   await expect(page.getByTestId("diag-man-keep")).toBeVisible();
   await expect(page.getByTestId("diag-man-sec")).toHaveCount(0);
+});
+
+test("응시 관리: 폐기 까닭(이름 5번 틀림·선생님) · 응시 중 폐기한 응시만 [제출로 마감] — 먼저 묻고(취소하면 그대로) → 제출함 · 채점 관리에 보임", async ({ page, request }) => {
+  const q = S.p.q as number[];
+  const f = await diagIssue(request, S.T.de, S.p.pid, "가상학생라"); // 이름을 5번 틀려 폐기(시작 안 함 → 마감 단추 없음)
+  for (let i = 0; i < 5; i++) await examCall(request, "diagEnter", { code: f.code, name: "가상다른이름" });
+  const c = await diagIssue(request, S.T.de, S.p.pid, "가상학생마"); // 시작 · 답 하나 저장 → 선생님이 폐기
+  const s = await examCall(request, "diagStart", { code: c.code, name: "가상학생마" });
+  expect((await examCall(request, "diagSave", { session: s.session, answers: { [q[0]]: "2" } })).saved).toBe(1);
+  await apiCall(request, "diagSessionRevoke", { id: c.id }, S.T.de, WS);
+  await openAs(page, "da-de@test.kr", url("sessions", S.p.pid));
+  const rows = page.getByTestId("diag-sessions");
+  const fr = rows.locator("tr", { hasText: "가상학생라" }), row = rows.locator("tr", { hasText: "가상학생마" });
+  await expect(fr).toContainText("폐기(이름 5번 틀림)");
+  await expect(fr.getByTestId("diag-close")).toHaveCount(0);
+  await expect(row).toContainText("폐기(선생님)");
+  await row.getByTestId("diag-close").click();
+  await expect(dlg(page, "제출로 마감")).toContainText("되돌릴 수 없습니다");
+  await dlg(page, "제출로 마감").getByRole("button", { name: "취소" }).click();
+  await expect(row).toContainText("폐기(선생님)");
+  await row.getByTestId("diag-close").click();
+  await dlg(page, "제출로 마감").getByRole("button", { name: "제출로 마감" }).click();
+  await expect(row).toContainText("제출함(선생님 마감)");
+  await expect(row.getByTestId("diag-close")).toHaveCount(0);
+  await shot(page, "session_close");
+  await page.goto(url("grading", S.p.pid));
+  await expect(page.getByTestId("diag-grading")).toContainText("가상학생마");
 });

@@ -1,7 +1,8 @@
 // 온라인 진단 › 응시 관리(성적·온라인 진단 편집): 1회용 입장 코드 발급 · 폐기 · 이어하기 코드. 설계 Dg8 3-2·3-3.
 //   코드 글자는 발급 응답에 한 번만 온다(서버는 지문만 둠) — 발급 창에 크게 보이고 창을 닫으면 다시 볼 수 없다(잃으면 폐기 뒤 새로 발급).
 //   응시 화면 주소 = 이 사이트 주소 + ?diag=1 (고정 PC 에서 열어 둠). 학생은 코드와 이름을 함께 넣는다.
-//   서버: diagSessions · diagSessionIssue · diagSessionRevoke · diagSessionResume(supabase/functions/api/areas/diag/sessions.ts).
+//   폐기 까닭(오입력 5회 · 선생님)을 상태 칸에 보이고, 응시 중에 폐기한 응시는 [제출로 마감]으로 저장된 답까지 제출 처리한다(되돌릴 수 없어 먼저 묻는다).
+//   서버: diagSessions · diagSessionIssue · diagSessionRevoke · diagSessionResume · diagSessionClose(supabase/functions/api/areas/diag/sessions.ts).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api, token } from "../../shared/core/api";
@@ -17,8 +18,17 @@ import { paperChip, pickFirst, waiting } from "./common";
 interface Row {
   id: number; paper_id: number; paper_title: string; taker_name: string; grade: string; class_name: string; status: string; fails: number; time_limit_min: number | null;
   code_expires_at: string; started_at: string | null; submitted_at: string | null; created_at: string; attempt_id: number | null; ver: number; created_by_name: string;
+  /** 폐기 까닭: fails = 학생이 이름을 5번 틀림 · teacher = 선생님 · "" = 폐기 아님 */ revoke_why: string;
 }
 const ST_KO: Record<string, string> = { open: "발급함", active: "응시 중", locked: "제출함", revoked: "폐기" };
+/** 상태 칸 글: 폐기는 까닭까지, 선생님이 마감한 제출은 그 표시까지 */
+function stText(r: Row): string {
+  const st = ST_KO[r.status] ?? r.status;
+  if (r.status === "revoked") return r.revoke_why === "fails" ? `${st}(이름 5번 틀림)` : `${st}(선생님)`;
+  return r.status === "locked" && r.revoke_why ? `${st}(선생님 마감)` : st;
+}
+/** [제출로 마감]이 되는 줄: 응시를 시작한 뒤 폐기한 것 */
+const closable = (r: Row) => r.status === "revoked" && !!r.attempt_id && !r.submitted_at;
 const C = { ws: "", pid: -1, rows: null as Row[] | null, err: "" };
 const TS: TableState = { sort: "", desc: false };
 const KEYS = sendKeys();
@@ -48,7 +58,7 @@ export function sessionsMain(app: App): TemplateResult {
     { key: "name", label: "응시자", value: (r) => r.taker_name, left: true, cell: (r) => html`<b>${r.taker_name}</b>` },
     { key: "grade", label: "학년", value: (r) => r.grade || "-" },
     { key: "cls", label: "학급", value: (r) => r.class_name || "-" },
-    { key: "st", label: "상태", value: (r) => r.status, cell: (r) => html`<span class=${r.status === "locked" ? "chip ok" : r.status === "revoked" ? "chip bad" : r.status === "active" ? "chip warn" : "chip"}>${ST_KO[r.status] ?? r.status}</span>` },
+    { key: "st", label: "상태", value: (r) => r.status, cell: (r) => html`<span class=${r.status === "locked" ? "chip ok" : r.status === "revoked" ? "chip bad" : r.status === "active" ? "chip warn" : "chip"}>${stText(r)}</span>` },
     { key: "fails", label: "틀린 입장", value: (r) => r.fails, num: true },
     { key: "exp", label: "코드 기한", value: (r) => r.code_expires_at, cell: (r) => (r.status === "open" ? ymdhm(r.code_expires_at) : "-") },
     { key: "start", label: "시작", value: (r) => r.started_at, cell: (r) => ymdhm(r.started_at) || "-" },
@@ -56,7 +66,8 @@ export function sessionsMain(app: App): TemplateResult {
     { key: "by", label: "발급한 분", value: (r) => r.created_by_name },
     { key: "act", label: "할 일", value: () => null, cell: (r) => html`<span class="diag-row">
       ${r.status === "active" && r.attempt_id ? html`<button class="btn sm" ?disabled=${b.busy} @click=${() => void resume(app, r)}>이어하기 코드</button>` : nothing}
-      ${r.status === "open" || r.status === "active" ? html`<button class="btn sm" ?disabled=${b.busy} @click=${() => void revoke(app, r)}>폐기</button>` : nothing}</span>` },
+      ${r.status === "open" || r.status === "active" ? html`<button class="btn sm" ?disabled=${b.busy} @click=${() => void revoke(app, r)}>폐기</button>` : nothing}
+      ${closable(r) ? html`<button class="btn sm" data-testid="diag-close" ?disabled=${b.busy} @click=${() => void closeAttempt(app, r)}>제출로 마감</button>` : nothing}</span>` },
   ];
   return withHead(hd, html`<div class="content diag">
     <div class="card"><div class="ch"><h3>응시 화면 주소</h3><span class="note">시험 보는 PC 에서 이 주소를 열어 두세요. 학생은 입장 코드와 이름을 넣고 들어갑니다.</span></div>
@@ -73,6 +84,15 @@ async function revoke(app: App, r: Row): Promise<void> {
   try {
     const x = await b.run(app.redraw, () => api<{ rows: Row[] }>("diagSessionRevoke", { id: r.id }));
     if (x) { C.rows = x.rows; toast("폐기했습니다.", "ok"); }
+  } catch (e) { toast(errMsg(e), "bad"); void load(app); }
+}
+
+/** [제출로 마감]: 응시 중에 폐기한 응시를 지금까지 저장된 답으로 제출 처리(자동 채점 · 주관형 AI 채점은 뒤에서). 되돌릴 수 없어 먼저 묻는다 */
+async function closeAttempt(app: App, r: Row): Promise<void> {
+  if (!(await ask("제출로 마감", `${r.taker_name} 학생의 응시를 지금까지 저장된 답으로 제출 처리합니다. 저장되지 않은 답은 들어가지 않고, 마감한 뒤에는 되돌릴 수 없습니다. 마감할까요?`, "제출로 마감"))) return;
+  try {
+    const x = await b.run(app.redraw, () => api<{ rows: Row[]; again?: boolean }>("diagSessionClose", { id: r.id }));
+    if (x) { C.rows = x.rows; toast(x.again ? "이미 제출된 응시입니다." : "제출로 마감했습니다. 채점 관리에서 점수를 볼 수 있습니다.", "ok"); }
   } catch (e) { toast(errMsg(e), "bad"); void load(app); }
 }
 

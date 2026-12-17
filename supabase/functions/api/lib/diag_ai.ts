@@ -5,7 +5,11 @@
 //   바깥 호출을 기다리는 동안 DB 연결을 잡지 않는다: 읽기 거래 → AI → 쓰기 거래(그사이 사람이 점수를 매긴 문항은 덮지 않음).
 //   원본과 일부러 다름: 응답을 못 읽으면 원본은 0점, W-HUB 는 ai_failed(점수 빈 칸)로 남겨 사람이 보게 한다.
 import { db, type Tx } from "./db.ts";
-import { aiKey, type AiKey, FO_AI, geminiJson } from "./admission_ai.ts";
+import { aiKey, type AiKey, FO_AI, geminiJson, type Part } from "./admission_ai.ts";
+import { encodeBase64 } from "./b64.ts";
+import { MEDIA_BUCKET } from "./bank_media.ts";
+import { errLog } from "./errlog.ts";
+import { download } from "./storage.ts";
 import { SECTION_KO, SECTIONS } from "./diag_calc.ts";
 import { resum } from "./diag_grade.ts";
 
@@ -24,35 +28,61 @@ export async function diagPrompts(tx: Tx, ws: string): Promise<Partial<Record<Di
 }
 
 const plain = (h: unknown) => String(h ?? "").replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/[ \t]+/g, " ").trim();
-const ask = (k: AiKey, p: Partial<Record<DiagPromptKey, string>>, key: DiagPromptKey, data: unknown, until: number) =>
-  geminiJson(k, `${p.common ? p.common + "\n\n" : ""}${p[key]}\n\n[자료]\n${JSON.stringify(data)}`, until, FO_AI);
+const ask = (k: AiKey, p: Partial<Record<DiagPromptKey, string>>, key: DiagPromptKey, data: unknown, until: number, extra: Part[] = []) =>
+  geminiJson(k, `${p.common ? p.common + "\n\n" : ""}${p[key]}\n\n[자료]\n${JSON.stringify(data)}`, until, FO_AI, extra);
 
-/** 2단계 AI 채점: 점수가 빈 주관형 문항(답이 있는 것)만. 돌려주는 값 = 채점한 수·실패 수 */
+/** 한 번에 부르는 AI 채점 수 상한(이 서버 함수 안 전체 — 여러 학생이 함께 제출해도 이 수를 넘지 않음) */
+export const AI_PARALLEL = 4;
+/** AI 에 보내는 그림 한 장 상한(넘거나 받지 못하면 그 문항은 AI 실패 — 그림 없이 판정하지 않음) */
+const IMG_MAX = 8 * 1024 * 1024;
+let running = 0;
+const waiting: (() => void)[] = [];
+let peak = 0;
+/** 지금까지 한꺼번에 부른 가장 큰 수(시험용 — 상한을 지키는지) */
+export const aiPeak = (reset = false) => { const p = peak; if (reset) peak = 0; return p; };
+async function slot<T>(f: () => Promise<T>): Promise<T> {
+  while (running >= AI_PARALLEL) await new Promise<void>((r) => waiting.push(r));
+  running++;
+  peak = Math.max(peak, running);
+  try { return await f(); } finally { running--; waiting.shift()?.(); }
+}
+
+type Graded = { score: number; correct: boolean; feedback: string } | null;
+/** 2단계 AI 채점: 점수가 빈 주관형 문항(답이 있는 것)만. 원본 gradeWithAI 처럼 문항들을 한꺼번에(상한 AI_PARALLEL) 부르고 문항·묶음 그림도 보낸다.
+ *  돌려주는 값 = 채점한 수·실패 수 */
 export async function aiGradeAttempt(ws: string, attemptId: number, until: number): Promise<{ graded: number; failed: number }> {
   const prep = await db(async (tx) => {
     const rows = await tx`select s.item_id::int as item_id, s.answer, i.max::float8 as max, q.section, q.title_html, q.passage_html, q.model_answer, q.answer as key,
-        b.title as b_title, b.body_html as b_body
+        b.title as b_title, b.body_html as b_body, qm.storage_path as q_img, qm.mime as q_mime, bm.storage_path as b_img, bm.mime as b_mime
       from assess.item_scores s join assess.items i on i.id = s.item_id join bank.questions q on q.id = i.bank_question_id
-      left join bank.bundles b on b.id = q.bundle_id
+      left join bank.bundles b on b.id = q.bundle_id left join bank.media qm on qm.id = q.image_media_id left join bank.media bm on bm.id = b.image_media_id
       where s.attempt_id = ${attemptId} and s.score is null and q.qtype = '주관형' and coalesce(btrim(s.answer), '') <> '' order by i.sort`;
     return { rows, key: await aiKey(tx).catch(() => null), p: await diagPrompts(tx, ws) };
   });
-  const results = new Map<number, { score: number; correct: boolean; feedback: string } | null>();
-  for (const r of prep.rows) {
-    if (!prep.key || !prep.p.grade) { results.set(r.item_id as number, null); continue; }
+  const imgs = new Map<string, Promise<Part>>();
+  const img = (path: string, mime: string): Promise<Part> => {
+    if (!imgs.has(path)) imgs.set(path, download(MEDIA_BUCKET.id, path, IMG_MAX).then((b) => ({ inline_data: { mime_type: mime, data: encodeBase64(b) } })));
+    return imgs.get(path)!;
+  };
+  const one = async (r: Record<string, unknown>): Promise<Graded> => {
+    if (!prep.key || !prep.p.grade) return null;
     try {
-      const { data } = await ask(prep.key, prep.p, "grade", {
+      const extra: Part[] = [];
+      for (const [path, mime] of [[r.b_img, r.b_mime], [r.q_img, r.q_mime]]) if (path) extra.push(await img(String(path), String(mime)));
+      const { data } = await slot(() => ask(prep.key!, prep.p, "grade", {
         section: r.section, bundle: r.b_title || r.b_body ? { title: plain(r.b_title), body: plain(r.b_body) } : null,
         question: plain(r.title_html), passage: plain(r.passage_html), model_answer: plain(r.model_answer),
         ...(r.section === "Listening" ? { answers: r.key } : {}), student: r.answer, max_score: r.max,
-      }, until);
+      }, until, extra));
       const d = (data ?? {}) as { score?: unknown; feedback?: unknown };
       const n = Number(d.score);
-      if (!Number.isFinite(n)) { results.set(r.item_id as number, null); continue; }
+      if (!Number.isFinite(n)) return null;
       const score = Math.min(r.max as number, Math.max(0, Math.round(n)));
-      results.set(r.item_id as number, { score, correct: score >= (r.max as number), feedback: String(d.feedback ?? "").slice(0, 5000) });
-    } catch { results.set(r.item_id as number, null); }
-  }
+      return { score, correct: score >= (r.max as number), feedback: String(d.feedback ?? "").slice(0, 5000) };
+    } catch { return null; }
+  };
+  const got = await Promise.all(prep.rows.map((r) => one(r)));
+  const results = new Map<number, Graded>(prep.rows.map((r, i) => [r.item_id as number, got[i]]));
   if (!results.size) return { graded: 0, failed: 0 };
   let graded = 0, failed = 0;
   await db(async (tx) => {
@@ -69,6 +99,20 @@ export async function aiGradeAttempt(ws: string, attemptId: number, until: numbe
     await resum(tx, attemptId);
   });
   return { graded, failed };
+}
+
+/** 제출 뒤 AI 채점을 뒤에서 잇는다(제출 응답은 바로). 뒤 작업이 끊기면 문항은 점수 빈 칸 그대로라 채점 관리에 '채점 중 · 빈 점수'로 보이고
+ *  [AI 채점 다시 하기](diagGradeAi)가 같은 문항을 다시 매긴다. Supabase 서버 함수에서는 EdgeRuntime.waitUntil 로 응답 뒤에도 끝까지 돈다 */
+export const AI_LATER_MS = 120_000;
+const later = new Set<Promise<unknown>>();
+export function aiGradeLater(ws: string, attemptId: number): void {
+  const p: Promise<unknown> = aiGradeAttempt(ws, attemptId, Date.now() + AI_LATER_MS).catch((e) => errLog("diagAiLater", e)).finally(() => later.delete(p));
+  later.add(p);
+  (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime?.waitUntil?.(p);
+}
+/** 시험용: 뒤에서 도는 AI 채점이 모두 끝날 때까지 기다림 */
+export async function aiIdle(): Promise<void> {
+  while (later.size) await Promise.all([...later]);
 }
 
 /** AI 를 부른 뒤(after 훅) 결과 화면 자료를 읽는 짧은 거래 */

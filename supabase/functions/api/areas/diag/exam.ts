@@ -6,32 +6,35 @@
 import type { Tx } from "../../lib/db.ts";
 import { BY, defineDiagExamAction, diagOpen, GRACE_SEC, placeHash, sameName, sessionOf } from "../../lib/diag_exam.ts";
 import {
-  addFail, audioPlay, codeFail, entryCodeHash, entryVerdict, examClock, examPayload, failBlocked, isOvertime, MAX_ENTRY_FAILS, maxPlays,
+  addFail, audioPlay, codeFail, entryCodeHash, entryVerdict, examClock, examPayload, failBlocked, isOvertime, maxPlays,
   newSessionToken, sessionTokenHash, type SessionRow, submitReply,
 } from "../../lib/diag_exam_rules.ts";
 import { gradeStep1All, syncItems } from "../../lib/diag_grade.ts";
-import { aiGradeAttempt } from "../../lib/diag_ai.ts";
+import { aiGradeLater } from "../../lib/diag_ai.ts";
 import { MEDIA_BUCKET, VIEW_SECONDS } from "../../lib/bank_media.ts";
 import { signView } from "../../lib/storage.ts";
 import { fail, numIn } from "../../lib/util.ts";
 
 type Reason = "wrong" | "locked" | "used" | "expired";
-const no = (reason: Reason, left = 0) => ({ ok: false, reason, left });
+/** 학생에게 줄 거절. 틀림(wrong)은 없는 코드든 이름이 틀린 코드든 같은 꼴(남은 횟수 없음) — 코드가 있는지 드러나지 않게(검수 Rv274 낮음 4) */
+const no = (reason: Reason) => ({ ok: false, reason });
 
-/** 같은 곳 오입력 한 번 더(돌려주는 값 = 남은 횟수) */
-async function placeFail(tx: Tx, place: string, now: Date): Promise<number> {
+/** 같은 곳 오입력 한 번 더(돌려주는 값 = 이번으로 막혔는지) */
+async function placeFail(tx: Tx, place: string, now: Date): Promise<boolean> {
   const [p] = await tx`select count, since from assess.diag_entry_fails where place_hash = ${place} for update`;
   const f = addFail(p ? { count: p.count as number, since: p.since as Date } : null, now);
   await tx`insert into assess.diag_entry_fails (place_hash, count, since) values (${place}, ${f.count}, ${f.since})
            on conflict (place_hash) do update set count = excluded.count, since = excluded.since`;
-  return Math.max(0, MAX_ENTRY_FAILS - f.count);
+  return f.blocked;
 }
 
-/** 입장 코드 + 이름 확인(diagEnter·diagStart 공용). 맞으면 세션 줄(잠금), 아니면 화면에 줄 답 */
+/** 입장 코드 + 이름 확인(diagEnter·diagStart 공용). 맞으면 세션 줄(잠금), 아니면 화면에 줄 답.
+ *  같은 곳(접속 주소) 막힘은 없는 코드에만 건다 — 학원 PC 여러 대가 한 주소로 나가도, DB 에 있는 코드와 맞는 이름은 늘 들어간다(검수 Rv274 중간 1).
+ *  있는 코드의 이름 틀림은 그 코드에만 쌓여 5회면 폐기(선생님 응시 목록에 까닭이 보임) */
 async function entry(tx: Tx, body: Record<string, unknown>, place: string, now: Date) {
   await tx`select pg_advisory_xact_lock(hashtext(${"diag:place:" + place}))`; // 같은 곳의 잇단 오입력을 차례대로 센다(처음 줄을 동시에 넣어 수가 빠지지 않게)
   const [p] = await tx`select count, since from assess.diag_entry_fails where place_hash = ${place}`;
-  if (p && failBlocked({ count: p.count as number, since: p.since as Date }, now)) return { deny: no("locked") };
+  const blocked = !!p && failBlocked({ count: p.count as number, since: p.since as Date }, now);
   const h = await entryCodeHash(body.code);
   const [r] = h ? await tx`select s.id::int as id, s.workspace_id, s.paper_id::int as paper_id, s.status, s.fails, s.code_expires_at, s.taker_name, s.grade,
       s.class_name, s.time_limit_min, s.submitted_at, s.attempt_id::int as attempt_id, a.status as attempt_status, p.name as paper_title, p.assessment_id::int as assessment_id, p.deleted_at,
@@ -39,8 +42,8 @@ async function entry(tx: Tx, body: Record<string, unknown>, place: string, now: 
     from assess.diag_sessions s join bank.papers p on p.id = s.paper_id left join assess.attempts a on a.id = s.attempt_id
     where s.code_hash = ${h} for update of s` : [];
   if (!r || !(await diagOpen(tx, r.workspace_id as string))) {
-    const left = await placeFail(tx, place, now);
-    return { deny: no(left ? "wrong" : "locked", left) };
+    if (blocked) return { deny: no("locked") };
+    return { deny: no((await placeFail(tx, place, now)) ? "locked" : "wrong") };
   }
   const v = entryVerdict(r as unknown as SessionRow, now);
   if (!v.ok) return { deny: no(v.why === "revoked" ? "locked" : v.why === "expired" ? "expired" : "used") };
@@ -49,7 +52,7 @@ async function entry(tx: Tx, body: Record<string, unknown>, place: string, now: 
     const c = codeFail(r as unknown as SessionRow);
     await tx`update assess.diag_sessions set fails = ${c.fails}, status = ${c.status}, revoked_at = case when ${c.status === "revoked"} then now() else revoked_at end,
              revoked_by = case when ${c.status === "revoked"} then ${BY} else revoked_by end, updated_at = now() where id = ${r.id}`;
-    return { deny: no(c.status === "revoked" ? "locked" : "wrong", Math.max(0, MAX_ENTRY_FAILS - c.fails)) };
+    return { deny: no(c.status === "revoked" || blocked ? "locked" : "wrong") }; // 막힌 곳에서는 없는 코드와 같은 답
   }
   await tx`delete from assess.diag_entry_fails where place_hash = ${place}`;
   return { row: r };
@@ -183,11 +186,14 @@ export default [
     },
   }),
 
-  /** 제출: { session, answers? } → { submitted_at }만(점수 없음). 1단계 자동 채점은 같은 거래에서, AI 채점은 거래 뒤(after — 실패는 ai_failed 표시) */
+  /** 제출: { session, answers? } → { submitted_at }만(점수 없음). 1단계 자동 채점·저장은 같은 거래에서 끝내고 바로 답한다.
+   *  AI 채점은 응답 뒤에서 잇는다(lib/diag_ai.ts aiGradeLater — 끊기면 채점 관리의 [AI 채점 다시 하기]).
+   *  같은 세션이 제출을 다시 보내면(응답을 못 받은 화면의 재시도) 오류가 아니라 처음 제출 시각을 그대로 준다(새 답은 쓰지 않음) */
   defineDiagExamAction({
     name: "diagSubmit",
     run: async ({ tx, body, now }) => {
-      const s = await sessionOf(tx, body);
+      const s = await sessionOf(tx, body, true);
+      if (s.done) return { again: true, at: (s.submitted_at as Date).toISOString() };
       if (!overGrace(s, now)) await writeAnswers(tx, s.attempt_id, answersIn(body.answers));
       const over = isOvertime(s.started_at, s.time_limit_min, now);
       await tx`update assess.attempts set status = 'submitted', submitted_at = ${now}, is_overtime = ${over}, ver = ver + 1, updated_at = now(), updated_by = ${BY}
@@ -196,10 +202,10 @@ export default [
       const needAi = await gradeStep1All(tx, s.workspace_id, s.attempt_id);
       return { ws: s.workspace_id, attempt_id: s.attempt_id, need_ai: needAi, at: now.toISOString() };
     },
-    after: async (prep) => {
-      const p = prep as { ws: string; attempt_id: number; need_ai: number; at: string };
-      if (p.need_ai > 0) await aiGradeAttempt(p.ws, p.attempt_id, Date.now() + 60_000).catch(() => {}); // 실패해도 제출은 끝남(문항에 ai_failed 표시)
-      return submitReply(new Date(p.at));
+    after: (prep) => {
+      const p = prep as { ws?: string; attempt_id?: number; need_ai?: number; at: string };
+      if (p.ws && p.attempt_id && (p.need_ai ?? 0) > 0) aiGradeLater(p.ws, p.attempt_id); // 기다리지 않음(실패는 문항에 ai_failed 표시)
+      return Promise.resolve(submitReply(new Date(p.at)));
     },
   }),
 ];

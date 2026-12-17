@@ -1,6 +1,7 @@
 // 8-B 서버 시험: 채점·평가(areas/diag/{grade,attempts,manual,report,comments,classavg,stats}.ts · lib/diag_grade.ts · lib/diag_ai.ts).
 //   ① 제출 즉시 1단계 자동 채점(객관형 전부 맞아야 · 주관형 키워드·괄호 펼침) ② AI 키·지시문 없음 → AI 대상은 점수 빈 칸 + ai_failed
-//   ③ 가짜 AI 채점(점수 반올림·만점으로 자름) ④ AI 실패(500) → ai_failed → [AI 채점 다시 하기]로 채워짐 ⑤ 선생님 점수 고치기·확정(만점 넘김·0.5 단위·ver)
+//   ③ 가짜 AI 채점(점수 반올림·만점으로 자름) ④ AI 실패(500) → ai_failed → [AI 채점 다시 하기]로 채워짐
+//   ④-2 제출 응답은 AI 를 기다리지 않음 · 주관형 한꺼번에(상한) · 문항·묶음 그림 보냄 · 뒤 작업 끊김 → 다시 하기(검수 Rv274 낮음 1·2) ⑤ 선생님 점수 고치기·확정(만점 넘김·0.5 단위·ver)
 //   ⑥ 수동 입력(문항별·영역별, 새로·고치기) ⑦ 성적표(백분위·학급 추천·학급 평균) · 통계 · 학급 평균 저장 · 코멘트(손·AI) · 응시 기록 고치기·지우기
 //   ⑧ 권한(보기는 성적표·기록·통계만) ⑨ 같은 순간(race): 채점 저장 · AI 채점 · 기록 고치기·지우기 · 수동 입력 · 코멘트 · AI 코멘트 · 학급 평균.
 // 로컬 Postgres(db_reset 뒤) + 가짜 구글·가짜 파일 저장소·가짜 AI(구글 AI 주소만 가로챔). 자료는 모두 지어낸 가상 자료.
@@ -8,6 +9,7 @@ import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시�
 import { deepStrictEqual as eq, ok } from "node:assert";
 import { race, same } from "./race.ts";
 import { AI, type J, no, ok200, opts, world } from "./diag_world.ts";
+import { AI_PARALLEL, aiIdle, aiPeak } from "../../supabase/functions/api/lib/diag_ai.ts";
 
 const Wd = await world(8107, 8108);
 const { sql, call, W, key, accounts, paper, begin } = Wd;
@@ -15,10 +17,11 @@ const P: J = {};
 const scores = async (attempt: number) => Object.fromEntries((await sql`select i.bank_question_id::int as q, s.score::float8 as score, s.correct, s.ai_graded, s.ai_failed, s.feedback
   from assess.item_scores s join assess.items i on i.id = s.item_id where s.attempt_id = ${attempt}`).map((r) => [r.q, r]));
 const att = async (id: number) => (await sql`select total_score::float8 as total, max_score::float8 as max, grade_status, ver from assess.attempts where id = ${id}`)[0];
-/** 응시 → 답 → 제출 */
+/** 응시 → 답 → 제출(AI 채점은 제출 응답 뒤에서 돌므로 끝날 때까지 기다림) */
 async function sit(name: string, answers: J, grade = "중2") {
   const b = await begin(P.pid, name, grade);
   ok200(await call({ action: "diagSubmit", session: b.session, answers }));
+  await aiIdle();
   return b.attempt as number;
 }
 const AIKEYS = async () => {
@@ -68,6 +71,53 @@ Deno.test({ name: "③ ④ 가짜 AI 채점 · 실패(500) → ai_failed → 다
   eq((await scores(f))[P.q[2]].score, 2);
   // 앞 시험의 ai_failed(키 없음) 응시도 다시 하기로 채움
   eq(ok200(await W("de", "diagGradeAi", { attempt_id: P.a1 })).graded, 1);
+}});
+
+Deno.test({ name: "④-2 제출은 AI 를 기다리지 않음(뒤에서 채점) · 주관형 한꺼번에(상한 AI_PARALLEL, 여러 학생 합쳐도) · 문항·묶음 그림 보냄 · 뒤 작업 끊김 → 빈 점수로 보이고 다시 하기", ...opts, fn: async () => {
+  await AIKEYS();
+  // 가상 시험지: 주관형 AI 6개 — 1번은 문항 그림, 2번은 묶음 그림
+  const pid = ok200(await W("owner", "bankPaperSave", { client_key: key(), values: { name: "가상 그림 작문 시험지", classification: "A", target_grade: "중2", time_limit_min: 30 } })).id as number;
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+  const u = ok200(await W("owner", "bankMediaUploadUrl", { paper_id: pid, kind: "image", mime: "image/png", size: png.length }));
+  await (await fetch(u.url, { method: "PUT", body: png })).body?.cancel();
+  const img = ok200(await W("owner", "bankMediaAdd", { paper_id: pid, kind: "image", path: u.path, file_name: "가상 그림.png" })).id as number;
+  const q: number[] = [];
+  for (let i = 0; i < 6; i++) {
+    const v: J = { section: "Writing", qtype: "주관형", difficulty: "중", score: 4, title_html: `가상 그림 작문 ${i + 1}`, answer: "", model_answer: "가상 모범", ...(i === 0 ? { image_media_id: img } : {}) };
+    const r = ok200(await W("owner", "bankQuestionSave", { paper_id: pid, client_key: key(), values: v }));
+    q.push(r.questions.find((x: J) => !q.includes(x.id)).id);
+  }
+  ok200(await W("owner", "bankBundleSave", { paper_id: pid, client_key: key(), values: { title: "가상 그림 묶음", question_ids: [q[1]], image_media_id: img } }));
+  const answers = Object.fromEntries(q.map((id) => [id, "가상 답"]));
+  const pend = async (a: number) => (ok200(await W("de", "diagGradeList", { paper_id: pid })).rows as J[]).find((r) => r.id === a) as J;
+  AI.mode = "ok"; AI.score = 2; AI.wait = 1500; AI.images.length = 0; aiPeak(true);
+  try {
+    // 한 학생: 응답은 AI 를 기다리지 않음 → 응답 직후 점수 빈 칸 6 · 채점 중
+    const one = await begin(pid, "가상뒤채점");
+    ok200(await call({ action: "diagSubmit", session: one.session, answers }));
+    const p0 = await pend(one.attempt);
+    eq([p0.pending, p0.ai_failed, p0.grade_status], [6, 0, "ungraded"], "제출 응답은 AI 채점 전");
+    await aiIdle();
+    eq((Object.values(await scores(one.attempt)) as J[]).map((s) => [s.score, s.ai_graded]), Array(6).fill([2, true]));
+    eq((await att(one.attempt)).grade_status, "graded");
+    eq(aiPeak(true), AI_PARALLEL, "한 응시의 주관형을 한꺼번에(상한까지)");
+    eq(AI.images.filter((m) => m === "image/png").length, 2, "문항 그림 · 묶음 그림을 AI 에 보냄");
+    // 두 학생이 함께 제출해도 상한을 넘지 않음(합쳐 12문항)
+    AI.wait = 300;
+    const two = [await begin(pid, "가상뒤채점둘"), await begin(pid, "가상뒤채점셋")];
+    await Promise.all(two.map(async (b) => ok200(await call({ action: "diagSubmit", session: b.session, answers }))));
+    await aiIdle();
+    eq(aiPeak(true), AI_PARALLEL, "여러 응시 합쳐도 상한");
+    for (const b of two) eq((await att(b.attempt)).grade_status, "graded");
+    // 뒤 작업이 끊긴 것처럼(점수 빈 칸 · ai_failed 아님) → 채점 관리에 빈 점수로 보이고 [AI 채점 다시 하기]가 이어서 채움
+    const cut = two[0].attempt as number;
+    await sql`update assess.item_scores set score = null, correct = null, ai_graded = false, ai_failed = false, feedback = '' where attempt_id = ${cut}`;
+    await sql`update assess.attempts set grade_status = 'ungraded', total_score = 0 where id = ${cut}`;
+    eq(await pend(cut).then((r) => [r.pending, r.ai_failed, r.grade_status]), [6, 0, "ungraded"]);
+    AI.wait = 0;
+    const r = ok200(await W("de", "diagGradeAi", { attempt_id: cut }));
+    eq([r.graded, r.failed, r.attempt.grade_status], [6, 0, "graded"]);
+  } finally { AI.wait = 0; await aiIdle(); }
 }});
 
 Deno.test({ name: "⑤ 채점 고치기·확정: 목록 · 문항별 보기(정답 보임) · 만점 넘김·0.5 단위 거절 · 옛 ver 는 충돌 · 빈 칸 있으면 확정 불가", ...opts, fn: async () => {

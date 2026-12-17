@@ -1,6 +1,8 @@
 // 온라인 진단 › 응시 관리(성적·온라인 진단 편집): 1회용 입장 코드 발급 · 폐기 · 이어하기 코드 다시 발급. 설계 Dg8 3-2·3-3.
 //   코드 글자는 발급 응답에 한 번만 나가고 DB 에는 지문(sha256)만 둔다(다시 보여 줄 수 없음 — 잃으면 폐기 뒤 새로 발급).
 //   응시자(이름·학년·학급)는 발급 때 선생님이 적고 학생은 고치지 못한다. 학생은 코드와 이름을 함께 넣어 들어온다.
+//   폐기 까닭(revoke_why): fails = 학생이 이름을 5번 틀려 응시 화면이 폐기 · teacher = 선생님이 폐기. 제출로 마감한 뒤에도 남는다.
+//   제출로 마감(diagSessionClose): 응시 중에 폐기한 응시를 선생님이 제출한 것으로 닫는다(저장된 답으로 1단계 자동 채점 + AI 채점은 뒤에서).
 //   이어하기: 시작했지만 제출 전인 세션에 새 코드를 주면 옛 세션 토큰은 끊기고, 새 코드로 들어오면 같은 응시 줄(답·시간·듣기 기록 그대로)로 이어진다.
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
@@ -11,10 +13,14 @@ import { codeExpiresAt, entryCodeHash, newEntryCode, timeLimitMin } from "../../
 import { textIn } from "../../lib/bank_data.ts";
 import { normGrade } from "../../lib/diag_calc.ts";
 import { DIAG, paperAssessment } from "../../lib/diag_data.ts";
+import { BY } from "../../lib/diag_exam.ts";
+import { gradeStep1All } from "../../lib/diag_grade.ts";
+import { aiGradeLater } from "../../lib/diag_ai.ts";
 
 async function list(tx: Tx, ws: string, paperId: number | null) {
   return await tx`select s.id::int as id, s.paper_id::int as paper_id, p.name as paper_title, s.taker_name, s.grade, s.class_name, s.status, s.fails,
-      s.time_limit_min, s.code_expires_at, s.started_at, s.submitted_at, s.created_at, s.attempt_id::int as attempt_id, s.ver, coalesce(u.name, s.created_by) as created_by_name
+      s.time_limit_min, s.code_expires_at, s.started_at, s.submitted_at, s.created_at, s.attempt_id::int as attempt_id, s.ver, coalesce(u.name, s.created_by) as created_by_name,
+      case when s.revoked_at is null then '' when s.revoked_by = ${BY} then 'fails' else 'teacher' end as revoke_why
     from assess.diag_sessions s join bank.papers p on p.id = s.paper_id left join core.users u on u.email = s.created_by
     where s.workspace_id = ${ws} and (${paperId}::bigint is null or s.paper_id = ${paperId}) order by s.created_at desc, s.id desc limit 300`;
 }
@@ -91,6 +97,32 @@ export default [
                revoked_at = null, revoked_by = '', ver = ver + 1, updated_at = now() where id = ${s.id}`;
       await log(tx, me.email, "진단 이어하기 코드 발급", { id: s.id }, ws, DIAG);
       return { ok: true, id: s.id, code, expires_at: exp.toISOString(), rows: await list(tx, ws, null) };
+    },
+  }),
+
+  /** 제출로 마감: { id } — 응시 중에 폐기한 응시만(검수 Rv274 낮음 6). 저장된 답 그대로 제출 처리 → 1단계 자동 채점, AI 채점은 응답 뒤.
+   *  이미 마감·제출한 응시면 아무것도 바꾸지 않고 { again: true }(한 번 더 눌러도 안전) */
+  defineAction({
+    name: "diagSessionClose", who: { area: DIAG, need: "editor" },
+    run: async ({ tx, ws, me, body }) => {
+      const s = await sessionOfWs(tx, ws, body.id);
+      if (!s.attempt_id) fail("아직 시작하지 않은 응시입니다. 마감할 답이 없습니다.", 409, "not_started");
+      const [a] = await tx`select status from assess.attempts where id = ${s.attempt_id} for update`;
+      if (a?.status === "submitted") return { again: true, rows: await list(tx, ws, null) };
+      if (s.status !== "revoked") fail("폐기한 응시만 제출로 마감할 수 있습니다. 응시 중이면 먼저 폐기하세요.", 409, "not_revoked");
+      if (a?.status !== "in_progress") fail("마감할 수 없는 응시입니다.", 409, "not_started");
+      // 시간 넘김 표시는 학생이 낸 제출에만(선생님 마감 시각은 학생 시간이 아님)
+      await tx`update assess.attempts set status = 'submitted', submitted_at = now(), is_overtime = false, ver = ver + 1, updated_at = now(), updated_by = ${me.email}
+               where id = ${s.attempt_id}`;
+      await tx`update assess.diag_sessions set status = 'locked', submitted_at = now(), ver = ver + 1, updated_at = now() where id = ${s.id}`;
+      const needAi = await gradeStep1All(tx, ws, s.attempt_id as number);
+      await log(tx, me.email, "진단 응시 제출로 마감", { id: s.id, attempt_id: s.attempt_id }, ws, DIAG);
+      return { attempt_id: s.attempt_id, need_ai: needAi, rows: await list(tx, ws, null) };
+    },
+    after: (prep, { ws }) => {
+      const p = prep as { again?: boolean; attempt_id?: number; need_ai?: number; rows: unknown };
+      if (p.attempt_id && (p.need_ai ?? 0) > 0) aiGradeLater(ws, p.attempt_id);
+      return Promise.resolve({ ok: true, ...(p.again ? { again: true } : {}), rows: p.rows });
     },
   }),
 ];

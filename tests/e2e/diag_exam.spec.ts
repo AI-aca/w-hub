@@ -37,13 +37,13 @@ test("준비: 계정 · 시험지 둘(40분 · 시간 제한 없음) · 입장 �
   S.c = await diagIssue(request, S.T.de, S.p.pid, "가상응시생");
 });
 
-test("입장: 이름이 틀리면 남은 횟수 · 맞으면 본인 확인 → 시험 → 제출 → 점수 없는 잠금 화면 → [다음 응시자]", async ({ page, request }) => {
+test("입장: 이름이 틀리면 같은 안내(남은 횟수 없음) · 맞으면 본인 확인 → 시험 → 제출 → 점수 없는 잠금 화면 → [다음 응시자]", async ({ page, request }) => {
   await prepare(page);
   await page.goto("/?diag=1");
   await expect(page.getByRole("region", { name: "입장 코드 입력" })).toBeVisible();
   await widthsCheck(page, "응시 입장", "entry", shot);
   await enter(page, S.c.code, "가상다른이름");
-  await expect(page.getByRole("alert")).toContainText("입장 코드나 이름이 맞지 않습니다. 4번 더 틀리면 입장이 막힙니다.");
+  await expect(page.getByRole("alert")).toContainText("입장 코드나 이름이 맞지 않습니다. 다시 확인하고, 계속 안 되면 선생님께 말하세요.");
   await enter(page, S.c.code.toLowerCase(), "가상 응시생");
   const who = page.getByRole("region", { name: "응시자 확인" });
   await expect(who).toContainText("가상응시생");
