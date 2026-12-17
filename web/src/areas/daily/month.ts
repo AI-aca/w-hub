@@ -36,7 +36,7 @@ function daysCard(app: App, m: MonthResp): TemplateResult {
   const body = m.days.length ? html`${m.days.map((d) => html`<tr><td>${link(d)}${d.baseline ? html` <span class="chip info" title="이 날 끝 학생수를 기준값으로 맞췄습니다">맞춤</span>` : nothing}</td>
       <td>${tot(d.prev)}</td><td>${n(d.inc.total)}</td><td>${n(d.dec.total)}</td><td>${tot(d.cur)}</td><td>${n(d.diag)}</td><td>${n(d.pre)}</td><td>${n(d.expense)}</td></tr>`)}
     <tr class="sum"><td>계</td><td>${tot(r.prev)}</td><td>${n(r.inc.total)}</td><td>${n(r.dec.total)}</td><td>${tot(r.cur)}</td><td>${n(r.diag)}</td><td>${n(r.pre)}</td><td>${n(r.expense)}</td></tr>`
-    : html`<tr><td colspan="8" class="empty">이 달 넣은 줄이 없습니다. 일별 보고에서 줄을 넣으면 여기에 날마다 보입니다.</td></tr>`;
+    : html`<tr><td colspan="8" class="empty">${m.can.edit ? "이 달 넣은 줄이 없습니다. 일별 보고에서 줄을 넣으면 여기에 날마다 보입니다." : "이 달 기록이 없습니다."}</td></tr>`; // 넣는 길은 넣을 수 있는 분에게만(항목 117 흠 6)
   return html`<div class="card"><div class="ch"><h3>날짜별</h3><span class="note">학생수는 계(정규·특강·별도 합)<span class="noprint"> · 날짜를 누르면 그 날 일별 보고로 갑니다</span></span></div>
     <div class="cb"><div class="tbox"><table class="t rep" aria-label="날짜별">
       <thead><tr><th>날짜</th><th>전일</th><th>신규 및 재등록</th><th>퇴원 및 휴원</th><th>당일</th><th>진단</th><th>가등록</th><th>비용 지출</th></tr></thead>
@@ -60,7 +60,7 @@ function rowsCard(app: App, m: MonthResp): TemplateResult {
   ];
   const tabs = html`<div class="seg daily-seg" role="tablist" aria-label="구분 거르기">${GROUP_TABS.map(([k, l]) => html`<button role="tab" aria-selected=${g === k ? "true" : "false"} class=${g === k ? "on" : ""}
     @click=${() => { R.group = k; app.redraw(); }}>${l} ${n(m.group_counts[k] ?? 0)}</button>`)}</div>`;
-  return html`<div class="card" data-testid="daily-month-rows"><div class="ch"><h3>이 달 모든 줄</h3><span class="note">보기만 · 줄을 누르면 그 날 일별 보고에서 고칩니다</span></div>
+  return html`<div class="card" data-testid="daily-month-rows"><div class="ch"><h3>이 달 모든 줄</h3><span class="note">${m.can.edit ? "보기만 · 줄을 누르면 그 날 일별 보고에서 고칩니다" : "보기만 · 줄을 누르면 그 날 일별 보고를 봅니다."}</span></div>
     <div class="cb">${tabs}${table(rows, cols, R.sort, { redraw: app.redraw, empty: "이 구분에 넣은 줄이 없습니다.", onRow: (e) => { location.hash = withQ(href(app.ws, "daily", "day"), { d: e.day }); } })}</div></div>`;
 }
 

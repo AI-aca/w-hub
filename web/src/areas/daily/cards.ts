@@ -47,8 +47,11 @@ export function countBody(o: CountOpt): TemplateResult {
     ${block(ul, [["학생수", r.cur]], ul)}</div>
     ${moved && a ? html`<p class="note daily-why" role="note" style="margin:10px 0 0">학생수 보정으로 생긴 차이(끝 학생수에 들어 있음): 정규 ${signed(a.regular)} · 특강 ${signed(a.special)} · 별도 ${signed(a.separate)} · 계 ${signed(a.total)}</p>` : nothing}`;
 }
-/** 진단·가등록·비용 한 줄(일별·주별) */
-export const sumLine = (r: Report): TemplateResult => html`<div class="daily-sum" data-testid="daily-sum">진단 <b>${n(r.diag)}</b>건 · 진단비 <b>${n(r.diagFee)}</b>원 · 가등록 <b>${n(r.pre)}</b>명 · 비용 지출 <b>${n(r.expense)}</b>원</div>`;
+/** 진단·가등록·비용 한 줄(일별·주별). '이름 숫자단위' 묶음마다 줄을 바꾸지 않는다 — 390 줄 끝에서 '비용 지출' / '0원' 으로 갈리던 것(항목 117 D3). 묶음 사이 ' · ' 에서만 바뀜 */
+export const sumLine = (r: Report): TemplateResult => {
+  const it = (label: string, v: number, unit: string) => html`<span class="nw">${label} <b>${n(v)}</b>${unit}</span>`;
+  return html`<div class="daily-sum" data-testid="daily-sum">${it("진단", r.diag, "건")} · ${it("진단비", r.diagFee, "원")} · ${it("가등록", r.pre, "명")} · ${it("비용 지출", r.expense, "원")}</div>`;
+};
 /** 카드 '학생수'. 기준값을 맞춘 날이면 칩(일별: 그 날, 주·달: 기간 안의 날들) */
 export function countCard(o: CountOpt, id = "daily-count"): TemplateResult {
   const r = o.report;
