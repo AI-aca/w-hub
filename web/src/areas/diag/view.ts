@@ -128,5 +128,5 @@ function paperPick(app: App): TemplateResult {
       <option value="">${S.papers === null ? "불러오는 중…" : rows.length ? "시험지를 고르세요" : "시험지가 없습니다"}</option>
       ${rows.map((p) => html`<option value=${String(p.id)} ?selected=${p.id === S.pid}>${p.name}</option>`)}
     </select>${S.err ? html`<span class="note bad">${S.err}</span>` : nothing}</label>
-    ${S.pid && can(app, DG, "editor") ? html`<button class="btn sm diag-gap" data-testid="diag-issue-side" @click=${() => issueDialog(app)}>+ 응시 코드 발급</button>` : nothing}`;
+    ${S.pid && can(app, DG, "editor") ? html`<button class="btn sm diag-gap" data-testid="diag-issue-side" @click=${() => issueDialog(app)}>+ 입장 코드 발급</button>` : nothing}`;
 }
