@@ -203,6 +203,7 @@ test("go → 새 주소: 서버가 주는 모든 갈 곳을 지금 화면 주소
     [{ menu: "admission", screen: "student", params: { student_id: "a1b2-c3", page: "essay", track_id: 9 } }, "#/weiz/essay/a1b2-c3/9"],
     [{ menu: "admission", screen: "student", params: { student_id: "a1b2-c3", page: "interview", track_id: 9 } }, "#/weiz/interview/a1b2-c3/9"],
     [{ menu: "admission", screen: "student", params: { student_id: "a1b2-c3", page: "apply", track_id: 9 } }, "#/weiz/apply/a1b2-c3"],
+    [{ menu: "daily", screen: "day", params: { d: "2026-12-16" } }, "#/weiz/daily/day?d=2026-12-16"], // 작업공간 B 홈 '오늘 일일보고'·이어서 하기
     [{ menu: "없는메뉴" }, "#/weiz/home"],
   ];
   await prepare(page);
@@ -230,11 +231,12 @@ test("go → 새 주소: 서버가 주는 모든 갈 곳을 지금 화면 주소
   await page.goto("/#/weiz/home");
   await expect(page.locator(".home-todo")).toContainText("지금 할 일이 없습니다.");
   await expect(page.locator(".home-recent")).toContainText("최근 30일 동안 고친 것이 없습니다.");
-  // 권한이 하나도 없는 계정: 세 묶음 모두 빔
+  // 세 묶음이 모두 비어도 위 띠에 메뉴가 있으면 '메뉴 없음'이 아니다(작업공간 B 걷기 H1) — 그 안내는 위 띠 메뉴(홈 빼고)가 0개일 때만
   await fakeHome(page, {});
   await page.goto("/#/weiz/students");
   await page.goto("/#/weiz/home");
-  await expect(page.locator(".home")).toContainText("쓸 수 있는 메뉴가 아직 없습니다");
+  await expect(page.locator(".home-todo")).toContainText("지금 할 일이 없습니다.");
+  await expect(page.locator(".home")).not.toContainText("쓸 수 있는 메뉴가 아직 없습니다");
   // 불러오지 못함 → 안내 + 다시 불러오기
   await fakeHome(page, null);
   await page.goto("/#/weiz/students");

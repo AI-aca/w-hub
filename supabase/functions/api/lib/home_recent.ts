@@ -29,7 +29,8 @@ type Kind =
   | "paper" // exam_analysis.papers.id (옛 기록은 detail.key 글자로 찾음)
   | "cell" // class.session_cells (session_id, class_id)
   | "session" // class.sessions.id → 그 학기
-  | "term"; // class.terms.id
+  | "term" // class.terms.id
+  | "daily_day"; // daily 일별 보고 하루(날짜 글자 YYYY-MM-DD) — 작업공간 하나의 장부라 그 날이 대상
 interface Rule { area: string; kind: Kind; key: string; key2?: string }
 const R = (area: string, kind: Kind, key: string, names: string[], key2?: string) => names.map((n): [string, Rule] => [`${area}|${n}`, { area, kind, key, key2 }]);
 
@@ -52,6 +53,8 @@ export const ALLOW = new Map<string, Rule>([
 export const CELL_DID = "성적 입력";
 /** 모의고사 attempt_log 가운데 '성적 입력'으로 볼 종류: 점수 칸 저장·붙여넣기·되돌리기·엑셀 올리기 */
 const MOCK_CELL_FIELDS = ["score", "paste", "revert", "import"];
+/** 일일보고 줄·비용을 넣고 고친 기록(daily.change_log, 0024)은 날짜로 묶어 '일일보고 입력' */
+export const DAILY_DID = "일일보고 입력";
 /** 문항 입력 칸·줄 자동 저장 기록(exam_analysis.paper_log, 0019)은 시험 번호로 묶어 '문항 입력' */
 export const PAPER_CELL_DID = "문항 입력";
 
@@ -59,6 +62,7 @@ export const PAPER_CELL_DID = "문항 입력";
 export const num = (v: unknown): number | null =>
   (typeof v === "number" || (typeof v === "string" && /^\d+$/.test(v))) && Number.isSafeInteger(Number(v)) && Number(v) > 0 ? Number(v) : null;
 const uuid = (v: unknown) => (typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v) ? v.toLowerCase() : null);
+const ymd = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
 const iso = (v: unknown) => (v instanceof Date ? v.toISOString() : String(v));
 // 읽는 양의 상한: 변경 기록은 250줄씩 4쪽(1,000줄)까지, 칸 기록은 30시험. 대상 확인은 쪽마다 종류별로 한 번에(검수 V3nP 낮음-2 —
 // 볼 수 없는 기록이 많아도 대상 확인 수 때문에 볼 수 있는 것이 밀려나지 않게). 3건이 확정되면 더 읽지 않는다.
@@ -76,6 +80,7 @@ const keyOf = (c: Cand) => (typeof c.key === "string" && c.key.length > 0 && c.k
 function pkOf(c: Cand): string | null {
   switch (c.kind) {
     case "student": case "adm_student": { const u = uuid(c.a); return u ? `${c.kind}:${u}` : null; }
+    case "daily_day": { const d = ymd(c.a); return d ? `daily_day:${d}` : null; }
     case "cell": { const s = num(c.a), k = num(c.b); return s != null && k != null ? `cell:${s}:${k}` : null; }
     case "paper": { const id = num(c.a), k = keyOf(c); return id != null ? `paper:${id}` : k ? `paperkey:${k}` : null; }
     default: { const id = num(c.a); return id != null ? `${c.kind}:${id}` : null; }
@@ -116,6 +121,15 @@ export async function recent(tx: Tx, ws: string, email: string, S: Scope, max: n
         and l.at > now() - interval '30 days' and l.session_id is not null and l.class_id is not null
       group by l.session_id, l.class_id order by 1 desc limit ${READ_CELLS}`;
     for (const c of cs) cand.push({ at: iso(c.at), did: CELL_DID, area: "scores_weekly", kind: "cell", a: c.s, b: c.k });
+  }
+  // 일일보고(작업공간 B): 그날 줄·비용을 넣고 고치고 지우고 되살린 기록(daily.change_log — 옛 자료 옮김 import 는 빼고)을 날짜로 묶어 30날.
+  //   마감·기준값·설정은 하루 장부를 고친 것이 아니라 넣지 않는다. 권한·열림은 아래 resolve·pickOut 이 같은 규칙(A.daily)으로 본다
+  if (A.daily) {
+    const ds = await tx`select max(at) as at, day::text as d from daily.change_log
+      where email = ${email} and workspace_id = ${ws} and target in ('entry', 'expense') and kind <> 'import'
+        and at > now() - interval '30 days' and day is not null
+      group by day order by 1 desc limit ${READ_CELLS}`;
+    for (const d of ds) cand.push({ at: iso(d.at), did: DAILY_DID, area: "daily", kind: "daily_day", a: d.d });
   }
   const hit = new Map<string, Hit>(), looked = new Set<string>();
   let out: Recent[] = [], before: { at: string; id: number } | null = null;
@@ -233,5 +247,8 @@ async function resolve(tx: Tx, ws: string, S: Scope, cands: Cand[]): Promise<Map
                                join class.courses co on co.id = t.course_id where s.id = any(${sids}::bigint[]) and co.workspace_id = ${ws}`) hit.set(`session:${t.sid}`, term(t));
     }
   }
+  // 일일보고 하루: 대상 표가 따로 없다(날짜 = 그 날 일별 보고). 권한·열림(A.daily)만
+  if (A.daily) for (const d of pick(["daily_day"], (c) => ymd(c.a)))
+    hit.set(`daily_day:${d}`, { key: `daily_day:${d}`, what: `일별 보고 ${d}`, go: { menu: "daily", screen: "day", params: { d } } });
   return hit;
 }

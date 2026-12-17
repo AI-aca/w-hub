@@ -84,7 +84,7 @@ export function exemplarsMain(app: App): TemplateResult {
   const tabs = head({ title: "합격 사례", save: saveState(X.sv, { detail: X.svMsg }) });
   if (!X.loaded && !X.loadErr) void loadFiles().catch((e) => { X.loadErr = errMsg(e); flow.redraw(); });
   if (!X.sLoaded && !X.sErr) void loadSaved().catch((e) => { X.sErr = errMsg(e); flow.redraw(); });
-  // 저장된 사례를 보러 온 분은 ①·② 카드를 지나야 해서(찾기 시험 390 '밀어야 보임', 총괄 결정 12-17) 맨 위에 ③ 으로 가는 링크 한 줄. 0건이면 없음
+  // 저장된 사례를 보러 온 분은 ①·② 카드를 지나야 해서(찾기 시험 390 '밀어야 보임', 총괄 결정 12-17) 맨 위에 ③ 으로 가는 링크 한 줄. 0건이어도 둔다(0건인지 ③ 까지 밀어 봐야 알던 것 — 찾기 시험 390 흠 4)
   const nSaved = X.sLoaded ? Object.values(X.counts).reduce((a, b) => a + b, 0) : 0;
   const toSaved = (e: Event) => {
     e.preventDefault();
@@ -93,7 +93,7 @@ export function exemplarsMain(app: App): TemplateResult {
     card?.querySelector<HTMLElement>("select, input")?.focus({ preventScroll: true });
   };
   return html`${tabs}<div class="content">
-    ${nSaved ? html`<p class="ex-jump" style="margin:0 0 8px"><a href=${admHref(app.ws, "exemplars")} @click=${toSaved}>저장된 합격 사례 ${nSaved}건</a></p>` : nothing}
+    ${X.sLoaded ? html`<p class="ex-jump" style="margin:0 0 8px"><a href=${admHref(app.ws, "exemplars")} @click=${toSaved}>저장된 합격 사례 ${nSaved}건</a></p>` : nothing}
     <p class="note" style="margin:0 0 10px">합격자 생기부에서 예시 문장·명칭을 뽑아 바로 저장하며, 저장된 사례는 학생 조언을 만들 때와 진단 결과표의 '합격자 근거' 창에서 예시로 쓰입니다.</p>
     ${upCard()}${extractCard()}${savedCard()}${filesCard()}
   </div>`;

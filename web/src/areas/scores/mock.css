@@ -41,3 +41,5 @@ table.t .empty{text-align:center;white-space:normal}
   .mk-set .frm label{min-width:0}
   .mk-set .frm input,.mk-set .frm textarea{max-width:100%}
 }
+/* 성적 입력표 머리의 만점 · 평균 줄 이름(왼쪽 고정 칸, 문항 번호 · 영역 줄과 헷갈리지 않게 작은 글) */
+table.g.mki thead th.rl{font-size:var(--fs-xs);text-align:right;padding-right:var(--sp-2)}

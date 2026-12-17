@@ -841,4 +841,35 @@ Deno.test({ name: "속도: 입시를 켠 채 입시 학생 500명(자소서 글�
   await ready("admission", false);
 }});
 
+Deno.test({ name: "일일보고(작업공간 B): 카드 '오늘 일일보고' = 오늘 일별 보고 줄 수(지운 줄 빼고)·이 달 마감 · 최근 작업에 일별 보고 · 작업공간 A 는 그대로", ...opts, fn: async () => {
+  await ready("daily", true, "yonsei");
+  for (const [u, role] of [["yd", "editor"], ["yv", "viewer"]] as const) {
+    await login(`${u}@test.kr`, `B일일${u}`);
+    ok200(await call({ action: "userSave", token: T.owner, email: `${u}@test.kr`, status: "approved", memberships: [m("daily", role, null, "yonsei")] }));
+    T[u] = await login(`${u}@test.kr`, `B일일${u}`);
+  }
+  const today = kst(), mon = Number(today.slice(5, 7));
+  const zero = card(await home("yv", "yonsei"), "daily");
+  eq([zero.value, zero.unit, zero.note, zero.go], [0, "줄", `${mon}월 마감 전`, { menu: "daily", screen: "day", params: { d: today } }], "줄 없는 날 0줄 · 누르면 오늘 일별 보고");
+  const put = (name: string, day = today) => W(T.yd, "dailyEntrySave", { day, values: { type: "new", course: "regular", student_name: name, school_name: "가상중", grade: 2, class_name: "", amount: 300000, memo: "" } }, "yonsei");
+  const rows: J[] = [];
+  for (const n of ["B일일가", "B일일나", "B일일다"]) rows.push(ok200(await put(n)).row);
+  ok200(await put("B일일어제", ymd(new Date(Date.parse(today + "T00:00:00Z") - 864e5))));
+  ok200(await W(T.yd, "dailyEntryDelete", { id: rows[2].id, ver: rows[2].ver }, "yonsei"));
+  const live = (ok200(await W(T.yv, "dailyDay", { day: today }, "yonsei")).rows as J[]).filter((r) => r.day === today && !r.deleted_at).length;
+  eq(card(await home("yv", "yonsei"), "daily").value, 2, "오늘 3줄 넣고 1줄 지움 = 2줄(어제 줄 빼고)");
+  eq(live, 2, "일별 보고 화면 조회도 2줄");
+  eq(((await home("yv", "yonsei")).cards as J[]).map((c) => c.key), ["daily"], "일일보고만 있는 열람 = 카드 하나");
+  eq(((await home("owner", "yonsei")).cards as J[]).map((c) => c.key), ["pending", "daily", "naesin", "analysis"], "B 원장: 원장 1 다음 일일보고");
+  ok200(await W(T.owner, "dailyMonthClose", { month: today.slice(0, 7) }, "yonsei"));
+  eq(card(await home("yv", "yonsei"), "daily").note, `${mon}월 마감함`, "이 달 마감하면 '마감함'");
+  const rc = (await home("yd", "yonsei")).recent as J[];
+  eq({ ...rc[0], at: "" }, { at: "", what: `일별 보고 ${today}`, did: "일일보고 입력", go: { menu: "daily", screen: "day", params: { d: today } } }, "최근 작업 맨 앞 = 오늘 일별 보고");
+  eq(rc.length, 2, "넣은 날 둘(오늘·어제) — 같은 날은 한 줄");
+  eq((await home("yv", "yonsei")).recent, [], "열람(넣은 적 없음) = 최근 작업 없음");
+  eq(((await home("owner")).cards as J[]).some((c) => c.key === "daily"), false, "작업공간 A 원장: 일일보고 카드 없음");
+  await ready("daily", false, "yonsei");
+  eq(((await home("owner", "yonsei")).cards as J[]).some((c) => c.key === "daily"), false, "닫으면 카드 없음");
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); jwks.shutdown(); } });

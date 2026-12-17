@@ -34,7 +34,7 @@ interface Card { key: string; label: string; value: number; unit: string; note: 
 interface Item { text: string; sub: string; go: Go }
 interface Todo { key: string; title: string; total: number; items: Item[]; more: Go; view?: true }
 
-const AREAS = ["scores_weekly", "scores_mock", "scores_naesin", "analysis", "students", "admission", "class"];
+const AREAS = ["scores_weekly", "scores_mock", "scores_naesin", "analysis", "students", "admission", "class", "daily"];
 const MAX_ITEMS = 5, MAX_CARDS = 4, MAX_RECENT = 3;
 const todayKST = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 
@@ -155,6 +155,15 @@ async function studentsCard(tx: Tx, ws: string, acc: AreaAccess): Promise<Card> 
     go: { menu: "students", params: { year } } };
 }
 
+/** 일일보고(작업공간 B — 위 띠에서 A 의 실전특강 자리): 오늘(한국 시각) 일별 보고에 넣은 줄 수(지운 줄 빼고) · 이 달 마감 여부. 누르면 오늘 일별 보고.
+ *  일일보고는 센터 범위가 없는 작업공간 하나의 장부라(areas/daily) 권한·열림만 본다. 화면 일별 보고가 처음 보여 주는 날 = 오늘(web daily/view.ts) */
+async function dailyCard(tx: Tx, ws: string, today: string): Promise<Card> {
+  const [{ n }] = await tx`select count(*)::int as n from daily.entries where workspace_id = ${ws} and day = ${today}::date and deleted_at is null`;
+  const closed = (await tx`select 1 from daily.month_close where workspace_id = ${ws} and month = date_trunc('month', ${today}::date)::date`).length > 0;
+  return { key: "daily", label: "오늘 일일보고", value: Number(n), unit: "줄", note: `${Number(today.slice(5, 7))}월 ${closed ? "마감함" : "마감 전"}`,
+    go: { menu: "daily", screen: "day", params: { d: today } } };
+}
+
 type AdmRow = Awaited<ReturnType<typeof admRows>>[number];
 /** 학생마다 한 줄(목록 화면 base 와 같이 앞 줄 = 가장 큰 입시 학년도 — admRows 차례) */
 const oneEach = (rs: AdmRow[]): AdmRow[] => { const seen = new Set<string>(); return rs.filter((r) => !seen.has(r.student_id) && !!seen.add(r.student_id)); };
@@ -221,12 +230,14 @@ export default [
       const pending = me.is_owner ? await tx`select name, created_at from core.users where status = 'pending' order by created_at, name` : [];
       const wk = (key: string, lab: string, v: number, note: string, screen: string, mine: boolean): Card =>
         ({ key, label: lab, value: v, unit: "건", note: W ? `${W.t.course} ${W.t.name}${mine ? " · 내 담당" : ""}${note}` : "학기 없음", go: W ? W.go(screen) : { menu: "class" } });
-      // 카드 차례(작업공간 A). 작업공간 B는 영역이 없는 것이 빠져 원장 1 · 내신 · 기출 · 학생 차례가 된다.
+      // 카드 차례(작업공간 A). 작업공간 B는 영역이 없는 것이 빠져 원장 1 · 일일보고 · 내신 · 기출 · 학생 차례가 된다
+      //   (일일보고는 B 의 주된 일이라 원장 다음 — 4장을 자를 때 빠지지 않게. 작업공간 A 는 일일보고가 열려 있지 않아 그대로).
       const CARDS: { show: boolean; make: () => Promise<Card> | Card }[] = [
         { show: me.is_owner, make: () => ({ key: "pending", label: "승인 대기 계정", value: pending.length, unit: "개", note: "눌러서 승인", go: { menu: "admin", screen: "users" } }) },
         { show: !!A.scores_weekly, make: () => wk("weekly_missing", "실전특강 성적 미입력", W?.missing.n ?? 0, W ? ` · 일부만 ${W.missing.part}` : "", "status", !!W?.mine) },
         { show: !!A.scores_weekly, make: () => wk("weekly_alerts", "처리할 과목 경보", W?.alerts.n ?? 0, W ? ` · 기한 경과 ${W.alerts.over}` : "", "alerts", !!W?.mineA) },
         { show: !!A.scores_weekly, make: () => ({ ...wk("weekly_focus", "집중관리 학생", W?.focus.n ?? 0, W ? ` · 미조치 ${W.focus.pend}` : "", "focus", !!W?.mine), unit: "명" }) },
+        { show: !!A.daily, make: () => dailyCard(tx, ws, today) },
         { show: !!A.scores_mock, make: () => mockCard(tx, ws) },
         { show: !!A.scores_naesin, make: () => naesinCard(tx, ws, nIds) },
         { show: !!A.analysis, make: () => analysisCard(tx, ws, aIds) },
