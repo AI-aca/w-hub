@@ -206,7 +206,7 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
             <span class=${c.now ? "chip ok" : "chip"}>${c.now ? "수강 중" : c.status === "left" ? "빠짐" : "닫은 과정"}</span>
             <span class="note">${yrs(c.years)} 학생</span></div>`)
           : html`<span class="note">등록된 실전특강 반이 없습니다.</span>${o.classGo ? html`<a class="btn sm" style="margin-left:8px" href=${o.classGo}>학생·반편성으로</a>` : nothing}`}
-        <span class="note">수업 반 등록에서 자동으로 붙습니다. 해는 수업 기록이 있는 해, 지금 수강 중이면 반에 들어온 해부터 올해까지입니다.</span></td></tr>
+        <span class="note">수업 반 등록에서 자동 연결</span></td></tr>
       <tr><th class="l">${TRACK_KO.naesin}</th><td data-wrap>
         ${nsYears.length ? html`${yrs(nsYears)} 내신 성적이 있습니다.` : html`<span class="note">내신 성적 자료가 들어오면 보입니다.</span>`}
         <span class="note"> — 내신 성적에서 자동으로 붙습니다.</span></td></tr>

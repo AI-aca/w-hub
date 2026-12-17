@@ -74,8 +74,9 @@ function main(app: App, tab: string, cond: TemplateResult): TemplateResult {
   const inputActions = tab === "input" && isPicked && !E.loading && !E.err ? html`
     ${ed ? uploadButton(app, "엑셀로 올리기", E.busy) : nothing}
     ${ed ? html`<button class="btn" ?disabled=${E.busy} @click=${() => void spellCheck(app)}>존칭·오타 검사</button>` : nothing}
-    <button class="btn" ?disabled=${E.busy} @click=${() => openPaperLog(app)}>바뀐 내역</button>
     ${adm && E.paper ? html`<button class="btn bad" ?disabled=${E.busy} @click=${() => void deletePaper(app)}>시험 삭제</button>` : nothing}` : nothing;
+  // 바뀐 내역은 머리 보조 단추 맨 뒤(사용법 안내 다음 — 항목 117 390 결정)
+  const inputLog = tab === "input" && isPicked && !E.loading && !E.err ? html`<button class="btn" ?disabled=${E.busy} @click=${() => openPaperLog(app)}>바뀐 내역</button>` : nothing;
 
   if (tab !== "settings") staleSettings();
   const hd = head({
@@ -84,7 +85,7 @@ function main(app: App, tab: string, cond: TemplateResult): TemplateResult {
     chips: tab === "input" && isPicked && !E.loading && !E.err ? html`<span class="chip">${savedCount}문항</span>` : undefined,
     save: tab === "input" && isPicked ? paperSave(app) : tab === "settings" && adm ? settingsSave(app) : undefined,
     primary: tab === "stats" ? statsPrimary(app) : undefined,
-    actions: html`${tab === "stats" && A.subject ? statsPaperBtn(app) : nothing}${toStats}${inputActions}<button class="btn" @click=${analysisHelp}>사용법 안내</button>`,
+    actions: html`${tab === "stats" && A.subject ? statsPaperBtn(app) : nothing}${toStats}${inputActions}<button class="btn" @click=${analysisHelp}>사용법 안내</button>${inputLog}`,
   });
   const body = (t: TemplateResult) => html`${hd}<div class="content ana">${t}</div>`;
   if (tab === "settings") return body(adm ? html`${A.boot!.centers.length > 1 && app.ws !== "yonsei" ? html`<p class="note" style="margin:0 0 12px">과목·가져오기·학원 표시 이름은 조건 줄에서 고른 센터(${centerName()})에 들어갑니다. 선택 목록은 모든 센터 공통입니다.</p>` : nothing}${settingsMain(app)}`
