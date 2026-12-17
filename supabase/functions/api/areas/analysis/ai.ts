@@ -2,7 +2,7 @@
 //   검수 초안·원문 고치기·확정·지시문 관리는 ai_review.ts. 작업 엔진은 lib/exam_ai_job.ts, 저장소 규칙은 lib/exam_ai_store.ts.
 //   권한(설계서 4-4): 보기(진행·쪽 그림) = 열람, 시작·올리기·회전·미스매칭·다시·취소 = 입력. 센터 범위는 학교의 센터로(paperKey·paperSchool, 타 센터 403).
 //   바깥(저장소)을 기다리는 동안 DB 연결을 잡지 않는다: 권한·확인은 run, 주소 만들기·파일 확인은 after(그 뒤 짧은 트랜잭션 하나).
-//   같은 열쇠에 진행 중인 분석은 하나(0031 유일 색인 + 열쇠 잠금 lockKey — 문항 저장과 같은 잠금). 같은 열쇠에 저장된 시험이 있으면 dup_ok 없이는 막는다(중복 경고).
+//   같은 열쇠에 진행 중인 분석은 하나(0033 유일 색인 + 열쇠 잠금 lockKey — 문항 저장과 같은 잠금). 같은 열쇠에 저장된 시험이 있으면 dup_ok 없이는 막는다(중복 경고).
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { fail, str } from "../../lib/util.ts";

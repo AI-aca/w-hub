@@ -1,0 +1,87 @@
+// 온라인 진단 설정 › 탭 '학급 평균'(성적·온라인 진단 편집): 학년×학급의 영역 5 평균 + Total. 원본 학급 평균 시트(대조표 C-14).
+//   학년 하나를 통째로 저장. 줄 = 등록 학급(학급 목록 탭) + 설정만 남은 학급. [실제 평균 넣기] = 그 학급 제출 기록의 평균을 칸에 채움(저장은 따로).
+//   Total 빈 칸 = 원본의 빈 칸(학급 추천에서 '설정 없음'). 그사이 다른 분이 같은 학년을 고쳤으면 저장하지 않고 새 목록을 받는다.
+//   서버: diagClassAvg · diagClassAvgSave(supabase/functions/api/areas/diag/classavg.ts).
+import { html, nothing, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
+import { api } from "../../shared/core/api";
+import { busyFlag, errMsg, toast } from "../../shared/ui/ui";
+import type { App } from "../../shell/app";
+
+const COLS = [["listening", "Listening"], ["reading", "Reading"], ["writing", "Writing"], ["vocab", "Vocabulary"], ["grammar", "Grammar"], ["total", "Total"]] as const;
+type K = (typeof COLS)[number][0];
+type Vals = Record<K, string>;
+interface Avg { grade: string; class_name: string; listening: number; reading: number; writing: number; vocab: number; grammar: number; total: number | null; ver: number }
+interface Resp {
+  avgs: Avg[]; classes: { grade: string; name: string; is_below: boolean }[]; real: Record<string, Record<K, number> & { n: number }>; grades: string[]; stamps: Record<string, string>; conflict?: boolean;
+}
+const C = { ws: "", data: null as Resp | null, err: "", grade: "", edit: null as Map<string, Vals> | null };
+const sv = busyFlag();
+
+async function load(app: App): Promise<void> {
+  try {
+    C.data = await api<Resp>("diagClassAvg");
+    C.err = ""; C.edit = null;
+    if (!C.data.grades.includes(C.grade)) C.grade = C.data.grades[0] ?? "";
+  } catch (e) { C.err = errMsg(e); }
+  app.redraw();
+}
+const str = (v: number | null | undefined) => (v == null ? "" : String(v));
+/** 이 학년의 줄(등록 학급 차례 → 설정만 있는 학급) */
+function rowsOf(d: Resp, g: string): { cls: string; below: boolean; listed: boolean; v: Vals }[] {
+  const avg = new Map(d.avgs.filter((a) => a.grade === g).map((a) => [a.class_name, a]));
+  const listed = d.classes.filter((c) => c.grade === g);
+  const names = [...listed.map((c) => c.name), ...[...avg.keys()].filter((n) => !listed.some((c) => c.name === n))];
+  return names.map((n) => {
+    const a = avg.get(n), e = C.edit?.get(n);
+    const v = e ?? (Object.fromEntries(COLS.map(([k]) => [k, str(a?.[k])])) as Vals);
+    return { cls: n, below: listed.find((c) => c.name === n)?.is_below ?? false, listed: listed.some((c) => c.name === n), v };
+  });
+}
+
+export const avgDirty = (): boolean => !!C.edit?.size;
+
+export function avgTab(app: App): { body: TemplateResult; primary?: TemplateResult } {
+  if (C.ws !== app.ws) { Object.assign(C, { ws: app.ws, data: null, err: "", grade: "", edit: null }); void load(app); }
+  const d = C.data;
+  if (!d) return { body: html`<div class="content">${C.err ? html`<div class="card"><div class="empty" role="alert">${C.err}</div></div>` : html`<div class="loading">불러오는 중…</div>`}</div>` };
+  const rows = C.grade ? rowsOf(d, C.grade) : [];
+  const put = (cls: string, k: K, v: string, cur: Vals) => { C.edit ??= new Map(); C.edit.set(cls, { ...cur, [k]: v }); app.redraw(); };
+  const fillReal = () => {
+    let n = 0;
+    for (const r of rows) {
+      const x = d.real[`${C.grade}|${r.cls}`];
+      if (!x) continue;
+      C.edit ??= new Map(); n++;
+      C.edit.set(r.cls, Object.fromEntries(COLS.map(([k]) => [k, String(x[k])])) as Vals);
+    }
+    toast(n ? `${n}개 학급에 실제 평균을 넣었습니다. 확인한 뒤 [저장]을 누르세요.` : "제출한 응시 기록이 있는 학급이 없습니다.", n ? "ok" : "bad");
+    app.redraw();
+  };
+  const save = async () => {
+    const body = { grade: C.grade, stamp: d.stamps[C.grade] ?? "", rows: rows.map((r) => ({ class_name: r.cls, ...Object.fromEntries(COLS.map(([k]) => [k, r.v[k].trim() === "" ? null : r.v[k].trim()])) })) };
+    try {
+      const r = await sv.run(app.redraw, () => api<Resp>("diagClassAvgSave", body));
+      if (!r) return;
+      C.data = r; C.edit = null;
+      if (r.conflict) toast("그사이 다른 분이 이 학년의 학급 평균을 고쳤습니다. 새로 불러온 값을 보고 다시 고쳐 주세요.", "bad"); else toast("저장했습니다.", "ok");
+    } catch (e) { toast(errMsg(e), "bad"); }
+    app.redraw();
+  };
+  const primary = C.grade && rows.length ? html`<button class="btn pri" data-testid="diag-avg-save" ?disabled=${sv.busy || !avgDirty()} @click=${() => void save()}>저장</button>` : undefined;
+  return { primary, body: html`<div class="content diag">
+    <div class="card"><div class="ch"><h3>학년</h3><span class="note">학년마다 따로 저장합니다. 학급은 ‘학급 목록’ 탭에서 더합니다.</span></div><div class="cb diag-row">
+      <select class="sel" aria-label="학년" data-testid="diag-avg-grade" .value=${live(C.grade)} @change=${(e: Event) => {
+        if (avgDirty()) { toast("고친 학급 평균을 먼저 저장하거나 다시 불러오세요.", "bad"); (e.target as HTMLSelectElement).value = C.grade; return; }
+        C.grade = (e.target as HTMLSelectElement).value; app.redraw(); }}>
+        ${d.grades.length ? nothing : html`<option value="">학년이 없습니다</option>`}${d.grades.map((g) => html`<option value=${g} ?selected=${g === C.grade}>${g}</option>`)}</select>
+      <button class="btn" ?disabled=${!rows.length} @click=${fillReal}>실제 평균 넣기</button>
+      ${avgDirty() ? html`<span class="chip warn">저장 안 됨</span><button class="btn sm" @click=${() => { C.edit = null; app.redraw(); }}>고친 것 버리기</button>` : nothing}
+      <button class="btn" ?disabled=${sv.busy} @click=${() => void load(app)}>다시 불러오기</button></div></div>
+    ${C.grade ? html`<div class="card"><div class="ch"><h3>${C.grade} 학급 평균</h3><span class="note">Total 을 비우면 학급 추천에서 ‘설정 없음’으로 봅니다.</span></div>
+      <div class="cb flush"><div class="tbox"><table class="t wide" data-testid="diag-avg"><thead><tr><th class="left">학급</th>${COLS.map(([, l]) => html`<th>${l}</th>`)}</tr></thead>
+      <tbody>${rows.length ? rows.map((r) => html`<tr><td class="left"><b>${r.cls}</b>${r.below ? html` <span class="chip">미달반</span>` : nothing}${r.listed ? nothing : html` <span class="chip warn">목록에 없음</span>`}</td>
+        ${COLS.map(([k, l]) => html`<td><input class="diag-score" inputmode="decimal" aria-label=${`${r.cls} ${l}`} .value=${live(r.v[k])} @input=${(e: Event) => put(r.cls, k, (e.target as HTMLInputElement).value, r.v)}></td>`)}</tr>`)
+        : html`<tr><td colspan="7" class="empty">이 학년에 학급이 없습니다. ‘학급 목록’ 탭에서 먼저 더하세요.</td></tr>`}</tbody></table></div></div></div>` : nothing}
+  </div>` };
+}

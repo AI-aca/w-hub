@@ -1,6 +1,6 @@
 // 시험지로 AI 분석(항목 150) 화면 상태: 지금 보는 분석 하나(AIS) · 진행 확인(anaAiGet 3초마다, 공용 every) · 회전 보정 자동 올리기.
 //   다른 화면에 갔다 오면 문항 입력을 열 때 같은 시험의 진행 중 분석(anaAiCheck open_run)을 찾아 이어 보인다(입시 waitJob 과 같은 생각).
-//   서버 동작: supabase/functions/api/areas/analysis/ai.ts · ai_review.ts. 상태 이름은 0031 ai_runs.status.
+//   서버 동작: supabase/functions/api/areas/analysis/ai.ts · ai_review.ts. 상태 이름은 0033 ai_runs.status.
 import { api, ApiError, isDupUpload, putFile } from "../../shared/core/api";
 import type { Question } from "../../shared/core/paper_calc";
 import { errMsg, every, loopAlive, toast } from "../../shared/ui/ui";
@@ -35,6 +35,8 @@ export const AIS = {
   /** 검수 초안(화면이 고치는 사본)과 그 번호 */ draft: null as Draft | null, draftVer: 0, saving: false,
   onMeta: null as null | ((app: App) => void),
 };
+/** 지금 보는 분석이 검수 중인지(문항 입력 화면이 아래 표를 접음) */
+export const inReview = (): boolean => !!AIS.runId && AIS.got?.run.status === "review";
 export const OPEN = ["uploading", "orienting", "rotate", "reading", "meta", "analyzing", "review"];
 export const runKey = (r: Run) => ({ school_id: r.school_id, school_year: r.school_year, subject: r.subject, grade: r.grade, semester: r.semester, period: r.period });
 

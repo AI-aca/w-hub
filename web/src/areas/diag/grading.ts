@@ -1,0 +1,115 @@
+// 온라인 진단 › 채점 관리(성적·온라인 진단 편집): 제출한 응시의 채점 상태 · 줄을 누르면 옆 창(문항별 학생 답·정답·AI 판정 · 점수 고치기·확정 · AI 채점 다시 하기).
+//   제출 즉시 객관형·단답형은 1단계 자동 채점, 서술형은 AI 가 매긴다(실패하면 점수 빈 칸 + 'AI 실패'). 선생님이 고친 뒤 [확정].
+//   서버: diagGradeList · diagGradeGet · diagGradeSave · diagGradeAi(supabase/functions/api/areas/diag/grade.ts).
+import { html, nothing, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
+import { api } from "../../shared/core/api";
+import { SECTION_KO } from "../../shared/core/diag_calc";
+import { table, type Col, type TableState } from "../../shared/ui/table";
+import { busyFlag, errMsg, openSheet, savingLeave, toast, ymdhm } from "../../shared/ui/ui";
+import type { App } from "../../shell/app";
+import { head, withHead } from "../../shell/layout";
+import { S } from "./bank/state";
+import { type AttemptRow, gradeChip, paperChip, pt, score, waiting } from "./common";
+
+type Row = AttemptRow & { pending: number; ai_failed: number };
+interface Item {
+  item_id: number; question_id: number | null; no: number; section: string; difficulty: string; max: number; answer: string | null; score: number | null; correct: boolean | null;
+  ai_graded: boolean; ai_failed: boolean; feedback: string; qtype: string | null; title: string; key: string | null; model_answer: string | null;
+}
+interface One { attempt: { id: number; taker_name: string; paper_title: string; ver: number; grade_status: string; total_score: number | null; max_score: number | null }; items: Item[]; conflict?: boolean; graded?: number; failed?: number }
+
+const FILTERS = [{ k: "", l: "전체" }, { k: "ungraded", l: "채점 중" }, { k: "graded", l: "채점함" }, { k: "confirmed", l: "확정" }] as const;
+const C = { ws: "", key: "", rows: null as Row[] | null, err: "", status: "" };
+const TS: TableState = { sort: "", desc: false };
+
+async function load(app: App): Promise<void> {
+  C.key = `${S.pid}|${C.status}`;
+  try { C.rows = (await api<{ rows: Row[] }>("diagGradeList", { ...(S.pid ? { paper_id: S.pid } : {}), status: C.status })).rows; C.err = ""; } catch (e) { C.err = errMsg(e); }
+  app.redraw();
+}
+
+export function gradingMain(app: App): TemplateResult {
+  if (C.ws !== app.ws) Object.assign(C, { ws: app.ws, key: "", rows: null, err: "", status: "" });
+  if (C.key !== `${S.pid}|${C.status}`) { C.rows = null; void load(app); }
+  const rows = C.rows;
+  const hd = head({
+    title: "채점 관리", chips: html`${paperChip()}${rows ? html`<span class="chip">${rows.length}건</span>` : nothing}`,
+    actions: html`<button class="btn" @click=${() => void load(app)}>새로 불러오기</button>`,
+    cond: html`<div class="diag-row diag-filter" role="group" aria-label="채점 상태">${FILTERS.map((f) => html`<button class="btn sm" aria-pressed=${C.status === f.k ? "true" : "false"}
+      @click=${() => { C.status = f.k; app.redraw(); }}>${f.l}</button>`)}</div>`,
+  });
+  if (!rows) return withHead(hd, waiting(C.err, () => void load(app)));
+  const cols: Col<Row>[] = [
+    { key: "name", label: "이름", value: (r) => r.taker_name, left: true, cell: (r) => html`<b>${r.taker_name}</b>` },
+    { key: "grade", label: "학년", value: (r) => r.grade_at ?? "" },
+    { key: "cls", label: "학급", value: (r) => r.class_name || "-" },
+    ...(S.pid ? [] : [{ key: "paper", label: "시험지", value: (r: Row) => r.paper_title, left: true }]),
+    { key: "sub", label: "제출", value: (r) => r.submitted_at, cell: (r) => html`${ymdhm(r.submitted_at) || "-"}${r.is_overtime ? html` <span class="chip warn">시간 넘김</span>` : nothing}` },
+    { key: "score", label: "점수", value: (r) => r.total, num: true, cell: (r) => score(r.total, r.max) },
+    { key: "pending", label: "빈 점수", value: (r) => r.pending, num: true, cell: (r) => (r.pending ? html`<b>${r.pending}</b>` : "0") },
+    { key: "aif", label: "AI 실패", value: (r) => r.ai_failed, num: true, cell: (r) => (r.ai_failed ? html`<span class="chip bad">${r.ai_failed}</span>` : "0") },
+    { key: "gs", label: "상태", value: (r) => r.grade_status, cell: (r) => gradeChip(r.grade_status) },
+  ];
+  return withHead(hd, html`<div class="content diag">
+    <div class="card"><div class="cb flush" data-testid="diag-grading">${table(rows, cols, TS, { redraw: app.redraw, narrow: ["name", "score", "gs"], onRow: (r) => void gradeDialog(app, r.id),
+      empty: "채점할 응시가 없습니다." })}</div></div>
+    <p class="note">줄을 누르면 문항별 답과 점수를 보고 고칠 수 있습니다. 점수가 빈 문항이 없어야 [확정]할 수 있습니다.</p>
+  </div>`);
+}
+
+const shown = (v: string | null | undefined) => (v == null || v === "" ? html`<span class="note">(없음)</span>` : html`<span class="diag-pre">${v}</span>`);
+
+async function gradeDialog(app: App, id: number): Promise<void> {
+  let one: One;
+  try { one = await api<One>("diagGradeGet", { attempt_id: id }); } catch (e) { toast(errMsg(e), "bad"); return; }
+  const edit = new Map<number, string>();
+  const sv = busyFlag();
+  let err = "";
+  const valOf = (it: Item) => edit.get(it.item_id) ?? (it.score == null ? "" : String(it.score));
+  const scores = () => Object.fromEntries([...edit].filter(([k, v]) => {
+    const it = one.items.find((x) => x.item_id === k);
+    return it && v !== (it.score == null ? "" : String(it.score));
+  }).map(([k, v]) => [String(k), v.trim() === "" ? null : Number(v)]));
+  const took = (r: One | undefined, msg: string) => {
+    if (!r) return;
+    one = r; edit.clear(); void load(app);
+    if (r.conflict) toast("그사이 다른 분이 이 채점을 고쳤습니다. 새로 불러온 값을 보고 다시 해 주세요.", "bad"); else toast(msg, "ok");
+  };
+  const save = async (redraw: () => void, confirm: boolean) => {
+    err = "";
+    try { took(await sv.run(redraw, () => api<One>("diagGradeSave", { attempt_id: id, ver: one.attempt.ver, scores: scores(), confirm })), confirm ? "확정했습니다." : "저장했습니다."); }
+    catch (e) { err = errMsg(e); }
+    redraw();
+  };
+  const ai = async (redraw: () => void) => {
+    err = "";
+    try {
+      const r = await sv.run(redraw, () => api<One>("diagGradeAi", { attempt_id: id }));
+      took(r, r ? `AI 채점: ${r.graded ?? 0}문항 매김${r.failed ? `, ${r.failed}문항 실패` : ""}` : "");
+    } catch (e) { err = errMsg(e); }
+    redraw();
+  };
+  openSheet("채점", (close, redraw) => {
+    const a = one.attempt, pending = one.items.filter((it) => valOf(it).trim() === "").length, dirty = Object.keys(scores()).length > 0;
+    const sum = one.items.reduce((s, it) => s + (Number(valOf(it)) || 0), 0), max = one.items.reduce((s, it) => s + it.max, 0);
+    return html`<div class="db" data-testid="diag-grade-dlg">
+      <p class="diag-lead"><b>${a.taker_name}</b> · ${a.paper_title} · ${gradeChip(a.grade_status)} · 합계 <b>${pt(sum)}</b> / ${pt(max)}${pending ? html` · 빈 점수 <b>${pending}</b>` : nothing}</p>
+      <div class="tbox"><table class="t wide"><thead><tr><th>번호</th><th>영역</th><th class="left">문항</th><th class="left">학생 답</th><th class="left">정답·모범답안</th><th>판정</th><th>점수</th></tr></thead>
+      <tbody>${one.items.map((it) => html`<tr>
+        <td>${it.no}</td><td>${SECTION_KO[it.section as keyof typeof SECTION_KO] ?? it.section}</td>
+        <td class="left">${it.title || "-"}</td><td class="left">${shown(it.answer)}</td>
+        <td class="left">${shown(it.key)}${it.model_answer ? html`<div class="note">모범답안: ${it.model_answer}</div>` : nothing}</td>
+        <td>${it.ai_failed ? html`<span class="chip bad">AI 실패</span>` : it.ai_graded ? html`<span class="chip">AI</span>` : it.correct === true ? "맞음" : it.correct === false ? "틀림" : "-"}
+          ${it.feedback ? html`<div class="note">${it.feedback}</div>` : nothing}</td>
+        <td><span class="diag-inline"><input class="diag-score" type="number" min="0" max=${it.max} step="0.5" inputmode="decimal" aria-label=${`${it.no}번 점수`}
+          data-testid=${`diag-score-${it.no}`} .value=${live(valOf(it))} @input=${(e: Event) => { edit.set(it.item_id, (e.target as HTMLInputElement).value); redraw(); }}> / ${pt(it.max)}</span></td>
+      </tr>`)}</tbody></table></div>
+      ${err ? html`<div class="diag-err diag-gap" role="alert">${err}</div>` : nothing}</div>
+    <div class="df"><button class="btn" ?disabled=${sv.busy || dirty} title=${dirty ? "고친 점수를 먼저 저장하세요" : "점수가 빈 서술형 문항만 AI 가 다시 매깁니다"} @click=${() => void ai(redraw)}>AI 채점 다시 하기</button>
+      ${sv.busy ? html`<span class="note" role="status">보내는 중…</span>` : nothing}
+      <div class="sp"></div><button class="btn" @click=${close}>닫기</button>
+      <button class="btn" data-testid="diag-grade-save" ?disabled=${sv.busy || !dirty} @click=${() => void save(redraw, false)}>저장</button>
+      <button class="btn pri" data-testid="diag-grade-confirm" ?disabled=${sv.busy || pending > 0} @click=${() => void save(redraw, true)}>확정</button></div>`;
+  }, { leave: savingLeave(() => sv.busy), dirty: () => Object.keys(scores()).length > 0, className: "diag-sheet" });
+}

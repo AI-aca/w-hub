@@ -220,7 +220,7 @@ Deno.test({ name: "검수 L-4·L-5: 문항 분석 표의 작업공간 맞춤(DB)
   await sql`update org.schools set workspace_id = 'yonsei', center_id = null where id = ${ns.id}`; // 기록 없는 학교는 그대로 바꿀 수 있음
   await sql`delete from exam_analysis.paper_backups`; await sql`delete from exam_analysis.papers`;
   const cols = await sql`select column_name from information_schema.columns where table_schema = 'assess' and table_name = 'attempts' and column_name like 'legacy%' order by 1`;
-  eq(cols.map((c) => c.column_name), ["legacy_created_by", "legacy_ref", "legacy_updated_by"]);
+  eq(cols.map((c) => c.column_name), ["legacy_created_by", "legacy_ref", "legacy_row", "legacy_updated_by"]); // legacy_row = 0031(온라인 진단 응시 줄의 원본 시트 줄)
 }});
 
 Deno.test({ name: "새 표 RLS·공개 키 권한 0, migration 0014 다시 실행해도 자료·영역 켜기 그대로", ...opts, fn: async () => {
@@ -228,7 +228,7 @@ Deno.test({ name: "새 표 RLS·공개 키 권한 0, migration 0014 다시 실�
                         has_table_privilege('anon', c.oid, 'select,insert,update,delete') as anon,
                         has_table_privilege('authenticated', c.oid, 'select,insert,update,delete') as auth
                       from pg_class c join pg_namespace n on n.oid = c.relnamespace where c.relkind = 'r' and n.nspname = 'exam_analysis' order by 1`;
-  // paper_log = 0019(문항 입력 바뀐 내역), ai_files·ai_pages·ai_runs = 0031(시험지 AI 분석)도 같은 규칙
+  // paper_log = 0019(문항 입력 바뀐 내역), ai_files·ai_pages·ai_runs = 0033(시험지 AI 분석)도 같은 규칙
   eq(t.map((r) => [r.t, r.rls, r.anon, r.auth]),
     ["ai_files", "ai_pages", "ai_runs", "codes", "paper_backups", "paper_log", "paper_questions", "papers", "subjects"].map((x) => [x, true, false, false]));
   const [sp] = await sql`select has_schema_privilege('anon', 'exam_analysis', 'usage') as a`;

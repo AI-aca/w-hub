@@ -1,0 +1,201 @@
+// 온라인 진단 고정 PC 응시 화면(?diag=1, 설계 Dg8 3-3·4-3) — 입장 코드 → 본인 확인 → 시험 → 제출 → 잠금 화면 [다음 응시자].
+//   이 파일이 상태·차례를 쥐고 entry·paper·done 이 그린다. 서버는 주입받은 DiagExamClient 로만 부른다(가짜 클라이언트로 화면 확인 가능).
+//   부팅 연결 = boot.ts(main.ts boot 첫머리 diagModeInUrl → diagBoot), 실제 클라이언트 = client.ts.
+//   선생님 로그인·위 띠·주소 이동을 쓰지 않는다. 입장 코드·이름은 주소·저장소에 남기지 않고(시작할 때까지 화면 메모리에만), 세션 열쇠만 sessionStorage 에(새로 고침 뒤 이어 보기).
+//   시간: 서버가 준 남은 초로 끝 시각을 잡고 1초마다 다시 그림(공용 every). 0 이 되면 쓴 답으로 바로 제출(서버도 시간을 따로 지킴).
+//   답 저장: 객관식은 고르자마자, 글 칸은 1초마다 모아서(바뀐 것이 있을 때만). 저장 실패는 위 띠에 알리고 다음 차례에 다시.
+//   못 보낸 답은 이 탭 저장소(ANSWERS_KEY)에도 바로 적어 둔다 — 끊긴 동안 새로 고침해도 남고, 다시 열면 서버 답 위에 얹어 다시 보낸다. 다 보내면·제출·[다음 응시자]면 지운다.
+//   시작 뒤 시험지를 못 받으면(연결 끊김) 세션을 지우지 않고 [다시 불러오기] 화면 — 같은 PC 에서만 이어 들어가고, 입장 칸은 없다(새 코드·다른 사람으로 못 들어감).
+import { html, render, type TemplateResult } from "lit-html";
+import { errMsg, every } from "../../../shared/ui/ui";
+import { ANSWERS_KEY, type DiagExamClient, type ExamPaper, SESSION_KEY } from "./types";
+import { entryInit, type EntryState, entryView } from "./entry";
+import { type PaperState, paperView } from "./paper";
+import { type DoneState, doneView } from "./done";
+import { playScale } from "./sound";
+import "./exam.css";
+
+export interface DiagExamOpt {
+  /** 세션 열쇠 저장소(기본 sessionStorage) */ storage?: Pick<Storage, "getItem" | "setItem" | "removeItem">;
+  /** 머리 글(로고가 없을 때). 기본 'W-HUB 온라인 진단' */ head?: string;
+  /** 머리 로고 주소(있으면 글 대신 그림) */ logo?: () => string;
+  /** [시험 시작]을 서버에 보내기 바로 전(이 PC 의 선생님 로그인 풀기 — boot.ts). 실패해도 시작은 한다 */ beforeStart?: () => Promise<void>;
+}
+export interface DiagExamHandle { reset: () => void; stop: () => void; redraw: () => void }
+type Phase = { at: "entry"; s: EntryState } | { at: "loading" } | { at: "retry"; err: string; busy: boolean } | { at: "paper"; s: PaperState } | { at: "done"; s: DoneState };
+
+export function mountDiagExam(root: HTMLElement, client: DiagExamClient, opt: DiagExamOpt = {}): DiagExamHandle {
+  const store = opt.storage ?? sessionStorage;
+  let ph: Phase = { at: "entry", s: entryInit() };
+  let session = "", who = "", deadline = 0, stopTimer: (() => void) | null = null;
+  let dirty = false, saving = false;
+
+  const draw = () => render(frame(), root);
+  const head = () => { const u = opt.logo?.() ?? ""; return u ? html`<img class="dx-logo" src=${u} alt=${opt.head ?? "W-HUB 온라인 진단"}>` : html`<b>${opt.head ?? "W-HUB 온라인 진단"}</b>`; };
+  const frame = (): TemplateResult => html`<div class="dx-wrap"><header class="dx-top">${head()}</header>
+    <main class="dx-main">${ph.at === "entry" ? entryView(ph.s, entryOn) : ph.at === "paper" ? paperView(ph.s, paperOn)
+      : ph.at === "done" ? doneView(ph.s, { next: reset }) : ph.at === "retry" ? retryView(ph.err, ph.busy) : html`<p class="dx-card note" role="status">불러오는 중…</p>`}</main></div>`;
+  const paperS = (): PaperState | null => (ph.at === "paper" ? ph.s : null);
+  /** 시험지를 못 받았을 때: 세션은 그대로 두고 같은 세션으로 다시 받기만 한다 */
+  const retryView = (err: string, busy: boolean): TemplateResult => html`<section class="dx-card" aria-label="시험지 다시 불러오기">
+    <h1 class="dx-h">시험지를 불러오지 못했습니다</h1>
+    <p class="dx-warn" role="alert">${err}</p>
+    <p class="note">시험은 이 PC 에 이어져 있습니다. 인터넷 연결을 확인하고 [다시 불러오기]를 누르세요. 저장한 답은 그대로 있고, 시험 시간은 계속 흐릅니다.</p>
+    <div class="dx-btns"><button class="btn pri" ?disabled=${busy} @click=${() => void again()}>${busy ? "불러오는 중…" : "다시 불러오기"}</button></div>
+  </section>`;
+  /** 못 보낸 답 적어 두기 · 지우기 · 읽기(이 세션 것만) */
+  const keepLocal = (answers: Record<string, string>) => { try { store.setItem(ANSWERS_KEY, JSON.stringify({ session, answers })); } catch { /* 저장소가 가득 참 등 — 화면 메모리에는 남음 */ } };
+  const dropLocal = () => { try { store.removeItem(ANSWERS_KEY); } catch { /* 무시 */ } };
+  function readLocal(): Record<string, string> | null {
+    try {
+      const v = JSON.parse(store.getItem(ANSWERS_KEY) ?? "null") as { session?: unknown; answers?: unknown } | null;
+      if (!v || v.session !== session || !v.answers || typeof v.answers !== "object") return null;
+      return Object.fromEntries(Object.entries(v.answers as Record<string, unknown>).filter(([, a]) => typeof a === "string")) as Record<string, string>;
+    } catch { return null; }
+  }
+
+  function toEntry(err = ""): void {
+    stopTimer?.(); stopTimer = null; session = ""; who = ""; dirty = false;
+    store.removeItem(SESSION_KEY); dropLocal();
+    ph = { at: "entry", s: { ...entryInit(), err } };
+    draw();
+  }
+  /** [다음 응시자]: 이 PC 의 세션을 비우고 입장 코드 화면으로 */
+  function reset(): void { toEntry(); }
+
+  const entryOn = {
+    input: (v: string) => { if (ph.at === "entry") { ph.s.code = v.toUpperCase(); draw(); } },
+    name: (v: string) => { if (ph.at === "entry") { ph.s.name = v; draw(); } },
+    back: () => toEntry(),
+    sound: () => {
+      if (ph.at !== "entry" || ph.s.sound === "playing") return;
+      const s = ph.s;
+      s.sound = "playing"; s.soundErr = ""; draw();
+      playScale((err) => { s.sound = err ? "" : "played"; s.soundErr = err ?? ""; draw(); });
+    },
+    heard: (v: boolean) => { if (ph.at === "entry") { ph.s.heard = v; draw(); } },
+    enter: async () => {
+      if (ph.at !== "entry") return;
+      const s = ph.s;
+      s.busy = true; s.err = ""; draw();
+      try {
+        const r = await client.enter(s.code.trim(), s.name.trim());
+        s.last = r;
+        if (r.ok) { s.examinee = r.examinee; s.step = "confirm"; s.last = null; }
+      } catch (e) { s.err = errMsg(e); } finally { s.busy = false; draw(); }
+    },
+    start: async () => {
+      if (ph.at !== "entry" || !ph.s.examinee) return;
+      const s = ph.s;
+      s.busy = true; s.err = ""; draw();
+      try {
+        await opt.beforeStart?.().catch(() => undefined);
+        const r = await client.start(s.code.trim(), s.name.trim());
+        if (!r.ok) { Object.assign(s, { step: "code", last: r, examinee: null, busy: false }); draw(); return; }
+        session = r.session; who = r.examinee.name; s.code = ""; s.name = "";
+        store.setItem(SESSION_KEY, session);
+      } catch (e) { s.err = errMsg(e); s.busy = false; draw(); return; }
+      await openOrRetry();
+    },
+  };
+
+  /** 시험지 불러오기. 세션이 끝났으면(제출·폐기·기한) 입장 화면, 그 밖(연결 끊김 등)은 세션을 두고 [다시 불러오기] */
+  async function openOrRetry(): Promise<void> {
+    try { await open(); } catch (e) {
+      const code = (e as { code?: unknown }).code;
+      if (code === "session_closed" || code === "submitted") { toEntry(`이어서 열지 못했습니다: ${errMsg(e)}`); return; }
+      ph = { at: "retry", err: errMsg(e), busy: false }; draw();
+    }
+  }
+  async function again(): Promise<void> {
+    if (ph.at !== "retry" || ph.busy) return;
+    ph.busy = true; draw();
+    await openOrRetry();
+  }
+  /** 시험지 불러오기 → 시험 화면 + 시간 세기 */
+  async function open(): Promise<void> {
+    const p: ExamPaper = await client.load(session);
+    const mine = readLocal(), ids = new Set(p.questions.map((q) => q.id));
+    const local = mine ? Object.fromEntries(Object.entries(mine).filter(([k, v]) => ids.has(k) && v !== (p.answers[k] ?? ""))) : {};
+    if (!Object.keys(local).length) dropLocal();
+    const limited = p.remaining_sec != null;
+    deadline = Date.now() + Math.max(0, p.remaining_sec ?? 0) * 1000;
+    if (!who) who = p.name;
+    ph = { at: "paper", s: { paper: p, idx: 0, answers: { ...p.answers, ...local }, remaining: p.remaining_sec ?? 0, limited, audio: null, audioBusy: false, confirm: false, submitting: false, saveNote: "", err: "" } };
+    dirty = Object.keys(local).length > 0; // 끊긴 동안 쓴 답은 다음 차례에 서버로
+    stopTimer?.();
+    stopTimer = every(1000, tick);
+    draw();
+  }
+  function tick(): boolean {
+    const s = paperS();
+    if (!s) return false;
+    if (s.limited) s.remaining = Math.max(0, Math.round((deadline - Date.now()) / 1000));
+    // 시간 끝: 쓴 답으로 제출. 실패하면(연결 끊김) 다음 차례에 다시 — 시계를 멈추지 않는다
+    if (s.limited && s.remaining <= 0) { if (!s.submitting) void submit(true); draw(); return true; }
+    if (dirty && !saving) void flush();
+    draw();
+    return true;
+  }
+  async function flush(): Promise<void> {
+    const s = paperS();
+    if (!s || saving || !dirty) return;
+    saving = true; dirty = false;
+    try { await client.save(session, { ...s.answers }); s.saveNote = ""; if (!dirty) dropLocal(); } catch (e) {
+      dirty = true; s.saveNote = `답을 저장하지 못했습니다(${errMsg(e)}). 연결을 확인해 주세요 — 답은 이 화면에 남아 있고 다시 저장합니다.`;
+    } finally { saving = false; draw(); }
+  }
+  async function submit(auto: boolean): Promise<void> {
+    const s = paperS();
+    if (!s || s.submitting) return;
+    s.submitting = true; s.err = ""; draw();
+    try {
+      await client.submit(session, { ...s.answers });
+      stopTimer?.(); stopTimer = null; dirty = false;
+      store.removeItem(SESSION_KEY); dropLocal();
+      ph = { at: "done", s: { name: who, title: s.paper.title, auto } };
+      draw();
+    } catch (e) { s.err = `제출하지 못했습니다: ${errMsg(e)}`; s.submitting = false; s.confirm = true; draw(); }
+  }
+
+  const paperOn = {
+    // 같은 묶음 안에서 옮기면 듣던 소리를 그대로 둔다(끊기면 들은 횟수만 줄어든다). 다른 묶음·묶음 없는 문항으로 가면 멈춤
+    go: (i: number) => {
+      const s = paperS();
+      if (!s || i < 0 || i >= s.paper.questions.length) return;
+      s.idx = i;
+      if (s.audio && s.paper.questions[i].bundle_id !== s.audio.bundle) s.audio = null;
+      draw();
+    },
+    answer: (qid: string, v: string) => {
+      const s = paperS();
+      if (!s || s.submitting) return;
+      s.answers[qid] = v; dirty = true; keepLocal(s.answers);
+      if (s.paper.questions.find((q) => q.id === qid)?.kind === "choice") void flush();
+      draw();
+    },
+    play: async (bid: string) => {
+      const s = paperS(), b = s?.paper.bundles.find((x) => x.id === bid);
+      if (!s || !b || s.audioBusy || b.played >= b.max_play) return;
+      s.audioBusy = true; s.err = ""; draw();
+      try {
+        const r = await client.playAudio(session, bid);
+        b.played = Math.max(0, b.max_play - r.left);
+        s.audio = r.url ? { bundle: bid, url: r.url } : null;
+      } catch (e) { s.err = errMsg(e); } finally { s.audioBusy = false; draw(); }
+    },
+    /** 소리가 끝났거나 못 틀었을 때 — 다시 [듣기]를 누를 수 있게 */
+    ended: () => { const s = paperS(); if (s && s.audio) { s.audio = null; draw(); } },
+    askSubmit: () => { const s = paperS(); if (s) { s.confirm = true; s.err = ""; draw(); } },
+    cancelSubmit: () => { const s = paperS(); if (s && !s.submitting) { s.confirm = false; s.err = ""; draw(); } },
+    submit: () => void submit(false),
+  };
+
+  // 처음: 이 탭에 세션이 남아 있으면(새로 고침 등) 그 시험을 이어 연다. 못 열면(제출 끝·기한 지남) 입장 화면으로
+  const kept = store.getItem(SESSION_KEY);
+  if (kept) {
+    session = kept; ph = { at: "loading" }; draw();
+    void openOrRetry();
+  } else draw();
+  return { reset, stop: () => { stopTimer?.(); stopTimer = null; }, redraw: () => draw() };
+}

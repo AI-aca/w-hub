@@ -1,6 +1,6 @@
 // 시험지로 AI 분석(항목 150) — 미스매칭 경고 창(② 글자 읽기 끝, 서버 상태 meta). 시험지 정보가 우선이다(원장님 결정):
 //   [시험지 정보로 바꾸기](anaAiMeta sheet — 열쇠를 시험지 값으로, 중복이면 다시 묻고 dup_ok) ·
-//   [원문 수정 후 재판정](AI 가 시험 정보를 잘못 읽었을 때: 읽은 시험 정보를 고쳐 원문 사람 수정본으로 저장 anaAiPageEdit → anaAiMeta recheck, AI 다시 부르지 않음) ·
+//   [시험지 정보 고치고 다시 비교](AI 가 시험 정보를 잘못 읽었을 때: 읽은 시험 정보를 고쳐 원문 사람 수정본으로 저장 anaAiPageEdit → anaAiMeta recheck, AI 다시 부르지 않음) ·
 //   [취소](분석 취소 anaAiCancel). '고른 값 그대로' 단추는 두지 않는다.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
@@ -42,11 +42,11 @@ function body(app: App): TemplateResult {
   return html`<div class="db">
     <p><b>시험지 정보가 우선입니다.</b> 고른 시험 정보와 시험지에 인쇄된 정보가 다릅니다.</p>
     ${metaTable(c)}
-    ${c.blocked ? html`<p class="note ai-warn">시험지의 학교가 학교 명부에 없습니다. 잘못 읽었으면 [원문 수정 후 재판정], 맞으면 원장님이 학교를 명부에 넣은 뒤 [원문 수정 후 재판정]을 눌러 주세요.</p>` : nothing}
+    ${c.blocked ? html`<p class="note ai-warn">시험지의 학교가 학교 명부에 없습니다. 잘못 읽었으면 [시험지 정보 고치고 다시 비교], 맞으면 원장님이 학교를 명부에 넣은 뒤 [시험지 정보 고치고 다시 비교]를 눌러 주세요.</p>` : nothing}
     ${M.edit ? editRows : nothing}</div>
     <div class="df"><button class="btn" ?disabled=${M.busy} @click=${() => void cancelRun(app)}>취소</button>
-      ${M.edit ? html`<button class="btn pri" ?disabled=${M.busy} @click=${() => void recheck(app)}>고친 정보로 다시 판정</button>`
-      : html`<button class="btn" ?disabled=${M.busy} @click=${() => startEdit(c)}>원문 수정 후 재판정</button>
+      ${M.edit ? html`<button class="btn pri" ?disabled=${M.busy} @click=${() => void recheck(app)}>고친 정보로 다시 비교</button>`
+      : html`<button class="btn" ?disabled=${M.busy} @click=${() => startEdit(c)}>시험지 정보 고치고 다시 비교</button>
         <button class="btn pri" ?disabled=${M.busy || c.blocked} @click=${() => void toSheet(app)}>시험지 정보로 바꾸기</button>`}</div>`;
 }
 

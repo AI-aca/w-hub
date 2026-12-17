@@ -34,6 +34,7 @@ for (const k of ["log", "error", "warn", "info"] as const) {
 const api = await import("../../supabase/functions/api/handler.ts");
 const handle = watch(api.handle), actionNames = api.actionNames;
 const SL = await import("../../supabase/functions/api/lib/admission_studentlink.ts");
+const EXAM = await import("../../supabase/functions/api/lib/diag_exam.ts"); // 진단 고정 PC 응시 동작(8-B, 문지기 diag_exam.ts — 시험은 diag_exam_test.ts)
 const sql = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {} });
 
 // deno-lint-ignore no-explicit-any
@@ -96,7 +97,7 @@ Deno.test({ name: "① 로그인 없는 동작 = core 의 config·login·logout 
     if (!(r.status === 401 && r.json.code === "no_session")) open.push(a);
   }
   // brandGet: 로그인 화면에 뜨는 작업공간 로고(로고 그림만 줌 — brand_test 에서 확인)
-  eq(open.sort(), ["config", "login", "logout", "brandGet", ...SL.STUDENT_ACTIONS].sort());
+  eq(open.sort(), ["config", "login", "logout", "brandGet", ...SL.STUDENT_ACTIONS, ...EXAM.EXAM_ACTIONS].sort());
   for (const a of ["admEssayGet", "admEssaySave", "admIqGet", "admLink", "admMatUrl", "studentList", "admSciBasis"]) {
     eq((await call({ action: a, ws: "weiz", link: L.A, track_id: K.A9 })).status, 401, `링크 값만으로 ${a}`);
   }

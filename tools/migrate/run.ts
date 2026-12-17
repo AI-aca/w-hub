@@ -33,7 +33,7 @@ import postgres from "postgres";
 import { assertTargetRef, cliLogin, cliReadOnlyQuery, mask, type PgTarget, pgOptions, rememberSecret } from "./conn.ts";
 import { ExtractResult, IN_DDL, IN_INSERT, IN_ROWS, type Job, parseFor, plBlock, sha256, undoScript } from "./lib.ts";
 import { JOBS } from "./jobs/index.ts";
-import { optsOf } from "./run_opts.ts";
+import { looksLive, optsOf } from "./run_opts.ts";
 export { newStudentsOpt, schoolYearsOpt, yearsOpt } from "./run_opts.ts";
 
 export type OnQuery = (query: string, params: unknown[]) => void;
@@ -251,11 +251,8 @@ const argVal = (args: string[], k: string) => args.find((a) => a.startsWith(`--$
 export async function sourceOf(args: string[]) { const s = argVal(args, "source") ?? await secret("SOURCE_DB_URL"); if (!s.startsWith("cli:")) rememberSecret(passwordOf(s)); return s; }
 export async function targetRaw(args: string[]) { return argVal(args, "target") ?? await secret("TARGET_DB_URL"); }
 
-/** 실서버로 보이는 곳인지: cli:<ref> 이거나 주소의 호스트가 내 컴퓨터(localhost·127.0.0.1·::1)가 아님 */
-export function looksLive(target: string): boolean {
-  if (target.startsWith("cli:")) return true;
-  try { return !["localhost", "127.0.0.1", "[::1]", "::1"].includes(new globalThis.URL(target).hostname); } catch { return true; }
-}
+/** 실서버로 보이는 곳인지(run_opts.ts 로 옮김 — DB 를 가져오지 않는 명령 줄 도구·시험도 같이 쓰게) */
+export { looksLive };
 /** 확인 글자가 있는 작업(job.liveConfirm)은 실서버로 보이는 곳에 넣기·되돌리기를 할 때 --live-ok=<글자> 가 같아야 한다. 접속하기 전에 본다 */
 export function assertLiveOk(job: Job, target: string, args: string[]): void {
   if (!job.liveConfirm || !looksLive(target)) return;

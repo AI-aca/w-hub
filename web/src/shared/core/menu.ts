@@ -12,6 +12,7 @@ export const MENUS: MenuDef[] = [
   { key: "students", name: "학생", areas: ["students"] },
   { key: "naesin", name: "내신", areas: ["scores_naesin", "analysis"] }, // [성적] + [기출 분석]
   { key: "mock", name: "모의고사", areas: ["scores_mock"] },
+  { key: "diag", name: "온라인 진단", areas: ["scores_diag", "bank"] }, // 작업공간 B(영역 둘 다 꺼진 채 — 켜기는 원장님 승인 뒤). 열쇠 bank 는 legacyRoute 가 홈으로 보내므로 diag
   // 입시 넷(권한 영역 admission 하나)
   { key: "record", name: "생기부", areas: ["admission"], group: "입시" }, // 작업공간 A = 영재학교·과학고, 작업공간 B = 외고·국제고(ready 일 때만 보임)
   { key: "essay", name: "자소서", areas: ["admission"], group: "입시" },

@@ -94,8 +94,13 @@ jobs:
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A daily_race_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A daily_resend_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A brand_test.ts)
+          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A diag_schema_test.ts diag_calc_test.ts)
+          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A bank_test.ts)
+          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A diag_exam_test.ts)
+          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A diag_grade_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A live_check_test.ts)
           (cd tests/server && npx deno test -A hwpx_engine_test.ts)
+          (cd tests/server && npx deno test -A diag_exam_rules_test.ts)
       - name: 옮겨 오기 시험
         env: { PGHOST: localhost }
         run: |
@@ -111,6 +116,8 @@ jobs:
           bash tests/local/db_reset.sh && (cd tests/migrate && npx deno test -A ysie_test.ts)
           (cd tools/migrate && npx deno check daily.ts daily_compare.ts)
           bash tests/local/db_reset.sh && (cd tests/migrate && npx deno test -A daily_sheet_test.ts daily_test.ts)
+          (cd tools/migrate && npx deno check diag.ts)
+          bash tests/local/db_reset.sh && (cd tests/migrate && npx deno test -A diag_test.ts diag_db_test.ts)
       - name: 화면 시험
         env: { PGHOST: localhost }
         run: |
