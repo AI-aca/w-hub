@@ -15,7 +15,7 @@ import { type MetaCheck, sheetKey } from "../../lib/exam_ai_meta.ts";
 import {
   assertPdf, checkUploaded, directPage, EXAM_BUCKET, FILE_KINDS, type FileKind, fixedPath, imagePath, MAX_FILES, MAX_PAGES, PAGE_MAX, PDF_DIRECT_MAX, signUploads, srcPath, thumbPath, viewUrl,
 } from "../../lib/exam_ai_store.ts";
-import { AREA, curKey, jobOpen, keyBody, needState, newJob, newReadJob, OPEN_RUN, pagesOf, runById, runOf, type RunRow } from "../../lib/exam_ai_run.ts";
+import { AREA, curKey, jobOpen, keyBody, needState, newJob, newReadJob, OPEN_RUN, pagesOf, pdfGapsOf, runById, runOf, type RunRow } from "../../lib/exam_ai_run.ts";
 import { beginOrient, beginRead, type Claim, claimStep, judgeRun, startStep } from "../../lib/exam_ai_job.ts";
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {});
@@ -177,7 +177,7 @@ export default [
       const r = (await runById(tx, ws, r0.id))!;
       const [j] = r.job_id ? await tx`select id::text as id, kind, status, step, steps, message, error, created_at, started_at, finished_at, now() as now from core.jobs where id = ${r.job_id}` : [];
       const [a] = await tx`select analysis->'info' as info, analysis->>'subject_check' as subject_check, detected_meta, picked, stats from exam_analysis.ai_runs where id = ${r.id}`;
-      return { run: view(r), ai: a, pages: await pagesOf(tx, r.id, b.with_text === true), job: j ?? null, claim };
+      return { run: view(r), ai: a, pages: await pagesOf(tx, r.id, b.with_text === true), pdf_gaps: await pdfGapsOf(tx, r.id), job: j ?? null, claim };
     },
     after: (x) => { const { claim, ...rest } = x as { claim: Claim | null }; return go(claim, rest); },
   }),

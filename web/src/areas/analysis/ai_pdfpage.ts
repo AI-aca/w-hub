@@ -2,41 +2,62 @@
 //   이 파일은 [한글 파일로 내려받기]에서 PDF 쪽 그림이 있을 때만 불러온다(import()) — pdf.js·worker 가 첫 화면 묶음에 들어가지 않는다.
 //   worker 는 빌드가 같은 주소(assets/)에 내놓은 파일(?url). 쪽은 /Rotate 를 반영한 보이는 모양으로 긴 변 2000px 쯤 그린다(AI 가 본 쪽 모양 — 쪽 그림과 같은 크기).
 //   상자는 [위, 왼쪽, 아래, 오른쪽] 0~1000(보이는 쪽 기준). 그리기에 실패하면 예외 → 부르는 쪽이 그 그림만 빼고 센다.
+//   메모리(검수 Rv273 중간): 그린 쪽은 한 장만 들고 있다 — 다른 쪽을 그리거나 release() 하면 앞 쪽 Canvas·pdf.js 쪽 자원을 바로 놓아준다.
+//   부르는 쪽(ai_hwpx.ts)은 같은 쪽 그림을 모아 자른 뒤 release() 한다. pdf.js(Apache-2.0) 고지: web/public/third-party-licenses.txt.
 import * as pdfjs from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { type Cropped, cropFrom, MAIN_PX } from "./ai_image";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
-/** 한 번 내려받기 안에서: PDF 주소마다 문서 하나, 쪽마다 그린 Canvas 하나 */
+type Doc = ReturnType<typeof pdfjs.getDocument>;
+type Page = Awaited<ReturnType<Awaited<Doc["promise"]>["getPage"]>>;
+
+/** 한 번 내려받기 안에서: PDF 주소마다 문서 하나, 그린 쪽은 지금 쪽 하나 */
 export function pdfCropper() {
-  const docs = new Map<string, ReturnType<typeof pdfjs.getDocument>>(), pages = new Map<string, Promise<HTMLCanvasElement>>();
+  const docs = new Map<string, Doc>();
+  let cur: { k: string; c: Promise<HTMLCanvasElement>; page: Page | null } | null = null;
   const docOf = (url: string) => {
     if (!docs.has(url)) docs.set(url, pdfjs.getDocument({ url }));
     return docs.get(url)!.promise;
   };
-  const pageOf = (url: string, no: number) => {
+  /** 지금 쪽을 놓아줌(Canvas 크기 0 → 브라우저가 메모리를 바로 돌려받음, pdf.js 쪽 자원 정리) */
+  const release = () => {
+    const was = cur;
+    cur = null;
+    if (!was) return;
+    void was.c.then((c) => { c.width = 0; c.height = 0; }, () => {});
+    was.page?.cleanup();
+  };
+  const pageOf = (url: string, no: number): Promise<HTMLCanvasElement> => {
     const k = `${url}#${no}`;
-    if (!pages.has(k)) {
-      pages.set(k, (async () => {
-        const doc = await docOf(url);
-        if (!Number.isInteger(no) || no < 1 || no > doc.numPages) throw new Error("PDF 에 없는 쪽입니다.");
-        const page = await doc.getPage(no);
-        const one = page.getViewport({ scale: 1 });
-        const vp = page.getViewport({ scale: MAIN_PX / Math.max(one.width, one.height) });
-        const c = document.createElement("canvas");
-        c.width = Math.round(vp.width); c.height = Math.round(vp.height);
-        await page.render({ canvas: c, viewport: vp, background: "white" }).promise;
-        return c;
-      })());
-    }
-    return pages.get(k)!;
+    if (cur?.k === k) return cur.c;
+    release();
+    const me: { k: string; c: Promise<HTMLCanvasElement>; page: Page | null } = { k, c: Promise.resolve(document.createElement("canvas")), page: null };
+    me.c = (async () => {
+      const doc = await docOf(url);
+      if (!Number.isInteger(no) || no < 1 || no > doc.numPages) throw new Error("PDF 에 없는 쪽입니다.");
+      const page = me.page = await doc.getPage(no);
+      const one = page.getViewport({ scale: 1 });
+      const vp = page.getViewport({ scale: MAIN_PX / Math.max(one.width, one.height) });
+      const c = document.createElement("canvas");
+      c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+      await page.render({ canvas: c, viewport: vp, background: "white" }).promise;
+      return c;
+    })();
+    cur = me;
+    return me.c;
   };
   return {
     crop: async (url: string, no: number, box: readonly number[]): Promise<Cropped> => {
       const c = await pageOf(url, no);
       return cropFrom(c, c.width, c.height, box);
     },
-    close: () => { for (const t of docs.values()) void t.destroy(); },
+    /** 지금 쪽 놓아주기(다음 쪽으로 넘어갈 때) */
+    release,
+    /** 끝: 쪽·문서 모두 놓아줌 */
+    close: () => { release(); for (const t of docs.values()) void t.destroy(); docs.clear(); },
+    /** 시험용: 지금 들고 있는 쪽 수(0 또는 1) */
+    held: () => (cur ? 1 : 0),
   };
 }
