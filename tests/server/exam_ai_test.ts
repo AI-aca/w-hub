@@ -109,8 +109,15 @@ async function W(u: string, action: string, b: J = {}): Promise<R> {
     const g = await W0(u, "anaAiGet", { run_id: b.run_id });
     return await W0(u, action, { ...b, acks: (g.json.checks?.todo ?? []).map((t: J) => t.key) });
   }
+  // 원문 고치기(anaAiPageEdit)는 창을 연 때의 고친 시각(base)을 보내야 된다(검수 Rv286 ③) — base 를 따로 주지 않은 시험은 지금 값을 보낸다. 충돌은 exam_ai_more_test.ts 가 본다
+  if (action === "anaAiPageEdit" && !("base" in b) && b.run_id) {
+    const g = await W0(u, "anaAiGet", { run_id: b.run_id, with_text: true });
+    return await W0(u, action, { ...b, base: (g.json.pages ?? []).find((p: J) => p.page_key === b.page_key)?.ea ?? "" });
+  }
   return await W0(u, action, b);
 }
+/** 확인 거리 열쇠의 종류(지문·개수를 뺀 앞부분 — 검수 Rv286 ④) */
+const kind = (k: string) => k.split(":")[0];
 const ok200 = (r: R, m = "") => { eq(r.status, 200, `${m} ${JSON.stringify(r.json)}`); return r.json; };
 const code = (r: R, status: number, c: string, m = "") => eq([r.status, r.json.code], [status, c], `${m} ${JSON.stringify(r.json)}`);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -173,9 +180,9 @@ Deno.test({ name: "0033: 표 셋·멱등(두 번 더 돌려도 같음)·RLS·whu
 Deno.test({ name: "판정 규칙(순수): 학교 이름 줄이기·쪽마다 엇갈림·인쇄 안 된 칸·과목 글자 안의 과목", ...opts, fn: () => {
   eq([normSchool("가람 중학교"), normSchool("나래고등학교"), normSchool("다온중")], ["가람중", "나래고", "다온중"]);
   const m = mergeMeta([{ page_key: "f1p1", meta: { grade: { value: 2 }, period: { text: "1차 지필" } } }, { page_key: "f1p2", meta: { grade: { text: "3학년" }, subject: { text: "중2 수학" } } }]);
-  eq([m.grade.conflict, m.period.value, m.subject.value], [true, null, "중2수학"]);
+  eq([m.grade.conflict, m.period.value, m.subject.value], [true, "중간", "중2수학"], "1차 지필 → 중간(총괄 결정 7)");
   const c = judgeMeta(m, { school_id: 1, school: "가람중", year: 2026, grade: 2, semester: 1, period: "중간", subject: "수학", center_id: 1 }, [{ id: 1, name: "가람중", center_id: 1 }], ["수학", "과학"]);
-  eq([c.fields.grade.state, c.fields.period.state, c.fields.subject.state, c.fields.school.state, c.mismatch], ["conflict", "unknown", "match", "unknown", false]);
+  eq([c.fields.grade.state, c.fields.period.state, c.fields.subject.state, c.fields.school.state, c.mismatch], ["conflict", "match", "match", "unknown", false]);
   // 학년·학기 글자만 있을 때: 학년도 숫자 끝자리(2023 의 3)·'학년도' 를 학년으로 잡지 않는다
   eq([normField("grade", { text: "2023학년도 2학년" }), normField("grade", { text: "2023학년도" }), normField("grade", { text: "3 학년 1학기" }), normField("grade", { text: "2021학년" })],
     [2, null, 3, null]);
@@ -786,13 +793,13 @@ Deno.test({ name: "⑮ 원문이 근거(총괄 ㉮~㉲): 앱 문항 id(이어진
     ok(c.read.some((x: J) => x.number === "2" && x.reason.includes("선지 기호 2개와 항목 3개")), JSON.stringify(c.read));
     ok(c.read.some((x: J) => x.review && x.reason.includes("흐림")) && c.read.some((x: J) => x.review && x.reason.includes("〔판독 확인〕 1곳")), "AI 확인 요청 · 〔판독 확인〕");
     ok(c.read.some((x: J) => x.loose && x.page === "f1p2" && x.number === "공통 7~8"), "적용 문항이 목록에 없는 공통 자료는 선생님이 고르게");
-    eq(c.todo.map((t: J) => t.key), ["unc:f1p1#2", "review", "loose"], JSON.stringify(c.todo));
+    eq(c.todo.map((t: J) => kind(t.key)), ["unc", "review", "loose"], JSON.stringify(c.todo));
     eq(g.run.draft.ids, ["f1p1#1", "f1p1#2", "f1p2#2"], "초안 줄마다 AI 문항 id");
     eq(g.ai.info.map((x: J) => [x.id, x.category, x.uncertain.length > 0]), [["f1p1#1", "신경향", false], ["f1p1#2", "일반/교과", true], ["f1p2#2", "일반/교과", false]]);
     // 확인하지 않으면 확정 안 됨(남은 것을 돌려줌) · 하나만 확인해도 안 됨
     const n1 = ok200(await W("ed", "anaAiConfirm", { run_id: id, draft_ver: g.run.draft_ver, acks: [] }));
     eq([n1.need_ack, n1.todo.length, !!n1.paper_id], [true, 3, false]);
-    const n2 = ok200(await W("ed", "anaAiConfirm", { run_id: id, draft_ver: g.run.draft_ver, acks: ["review", "loose"] }));
+    const n2 = ok200(await W("ed", "anaAiConfirm", { run_id: id, draft_ver: g.run.draft_ver, acks: c.todo.map((t: J) => t.key).filter((k: string) => !k.startsWith("unc:")) }));
     eq(n2.todo.map((t: J) => t.key), ["unc:f1p1#2"]);
     // 초안 줄을 지우고 사람이 한 줄 더함 — ids 도 같이(메모는 id 로) → 줄 수가 원문과 다름이 확인 거리에
     const d = structuredClone(g.run.draft);
@@ -801,7 +808,7 @@ Deno.test({ name: "⑮ 원문이 근거(총괄 ㉮~㉲): 앱 문항 id(이어진
     const g2 = ok200(await W("ed", "anaAiGet", { run_id: id }));
     eq(g2.run.draft.ids, ["f1p1#2", "f1p2#2", ""]);
     ok(g2.checks.summary_stale, "총평을 쓴 뒤 표를 고침");
-    eq(g2.checks.todo.map((t: J) => t.key), ["unc:f1p1#2", "summary", "review", "loose"]);
+    eq(g2.checks.todo.map((t: J) => kind(t.key)), ["unc", "summary", "review", "loose"]);
     const bad = ok200(await W("ed", "anaAiDraft", { run_id: id, draft_ver: sv.draft_ver, ...d, ids: ["x"] }));
     eq((await sql`select draft->'ids' as ids from exam_analysis.ai_runs where id = ${id}`)[0].ids, null, "줄 수와 다른 ids 는 버림(저장은 됨)");
     ok200(await W("ed", "anaAiDraft", { run_id: id, draft_ver: bad.draft_ver, ...d }));
@@ -811,7 +818,7 @@ Deno.test({ name: "⑮ 원문이 근거(총괄 ㉮~㉲): 앱 문항 id(이어진
     eq((await sql`select page_key, transcript is null as reset, edited_by from exam_analysis.ai_page_edits where run_id = ${id} order by id`).map((x) => [x.page_key, x.reset, x.edited_by]),
       [["f1p2", false, "xed@test.kr"], ["f1p2", true, "xed@test.kr"]], "고친 이력(0037)");
     const g3 = ok200(await W("ed", "anaAiGet", { run_id: id }));
-    ok(g3.checks.stale && g3.checks.todo.some((t: J) => t.key === "stale"), "분석한 뒤 원문을 고침");
+    ok(g3.checks.stale && g3.checks.todo.some((t: J) => kind(t.key) === "stale"), "분석한 뒤 원문을 고침");
     // 확정 충돌: 시작 때 시험 번호와 지금 번호가 다르면(지워지고 다시 만들어짐 — 판은 우연히 같음) 판만 같아도 conflict(검수 Rv265 L-1)
     const [b0] = await sql`select base_paper_id from exam_analysis.ai_runs where id = ${id}`;
     await sql`update exam_analysis.ai_runs set base_paper_id = 987654 where id = ${id}`;

@@ -11,6 +11,8 @@
 //     저장된 내용으로도 만들지 못한 문항이 있으면 내려받지 않고 그 번호와 까닭을 알린다(원장님 지시문 5단계 — 작성기 오류는 해당 문항과 함께).
 //   내려받기 전에 알림(독립 점검 Rvk98 좋은 7): 넣지 못한 그림 · 원문과 잇지 못해 저장된 내용으로 넣은 문항 · 바꾸지 못해 원래 글($…$)로 남긴 수식(문항 번호와 명령)이
 //     있으면 파일을 만든 뒤 내려받기 전에 창으로 보여 주고 [그래도 내려받기]를 눌렀을 때만 내려받는다. 없으면 바로 내려받는다.
+//   한글 변환 전용(총괄 결정 1 — downloadRunHwpx): 확정한 시험 없이 검수 중인 분석의 원문(anaAiHwpx — 같은 모양의 docs·그림 위치)으로 같은 작성기를 쓴다.
+//     줄은 원문 문항 차례(numbers), 단원·난이도 표시는 없다(분석 전).
 import { html } from "lit-html";
 import { api } from "../../shared/core/api";
 import type { HwpxBlock, HwpxIssue, HwpxQuestion, QDoc } from "../../shared/core/hwpx";
@@ -29,8 +31,9 @@ interface FigRes {
   docs?: QDoc[]; src_lost?: number;
   /** 원문으로 만들 때 알릴 것(붙일 문항을 못 찾은 공통 자료 · 문항마다 자른 것·선지 기호를 바꾼 것) */
   src_notes?: string[];
+  /** 한글 변환 전용: 원문 문항 차례(줄 번호 → 문항 번호) */ numbers?: { row_id: number; no: string }[];
 }
-type Figs = { blocks: Map<number, HwpxBlock[]>; docs: Map<number, QDoc>; cut: Map<number, HwpxBlock>; note: string; src: boolean; srcLost: number; v2: boolean; srcNotes: string[] };
+type Figs = { blocks: Map<number, HwpxBlock[]>; docs: Map<number, QDoc>; cut: Map<number, HwpxBlock>; note: string; src: boolean; srcLost: number; v2: boolean; srcNotes: string[]; numbers: { row_id: number; no: string }[] };
 /** 한글 파일 고르기(이 화면에 머무는 동안): 단원·난이도 표시(원장님 지시문 5단계 — 켰을 때만) */
 export const HX = { tags: false };
 const WHY: [keyof Lost | "fail" | "pdf", string][] = [
@@ -38,18 +41,22 @@ const WHY: [keyof Lost | "fail" | "pdf", string][] = [
   ["same", "같은 내용의 문항이 여럿"], ["pdfno", "스캔 PDF 쪽 번호를 확인하지 못함"], ["fail", "쪽 그림을 받거나 자르지 못함"], ["pdf", "스캔 PDF 쪽을 그리지 못함"],
 ];
 
+const saved = () => api<FigRes>("anaAiFigures", keyArgs());
 /** 줄 번호(id) → 넣을 그림(본문이 없는 줄용) · 원문 본문(docs) · 그림 차례 번호 → 자른 그림 + 안내 글(빈 글 = 알릴 것 없음) */
-async function figureBlocks(): Promise<Figs> {
+async function figureBlocks(get: () => Promise<FigRes>): Promise<Figs> {
   const blocks = new Map<number, HwpxBlock[]>(), docs = new Map<number, QDoc>(), cut = new Map<number, HwpxBlock>();
-  let v2 = false, srcNotes: string[] = [];
-  const out = (note: string, src = false, srcLost = 0): Figs => ({ blocks, docs, cut, note, src, srcLost, v2, srcNotes });
+  let v2 = false, srcNotes: string[] = [], numbers: { row_id: number; no: string }[] = [];
+  const out = (note: string, src = false, srcLost = 0): Figs => ({ blocks, docs, cut, note, src, srcLost, v2, srcNotes, numbers });
   let f: FigRes;
-  try { f = await api<FigRes>("anaAiFigures", keyArgs()); } catch { return out("문항 원문·그림 정보를 받지 못해 본문은 저장된 문항 내용으로, 그림은 빼고 만들었습니다."); }
+  try { f = await get(); } catch (e) {
+    if (get !== saved) throw e; // 한글 변환 전용은 원문이 전부 — 받지 못하면 만들지 않는다
+    return out("문항 원문·그림 정보를 받지 못해 본문은 저장된 문항 내용으로, 그림은 빼고 만들었습니다."); }
   if (!f.run) return out("");
   if (f.old) return out("이 시험은 문항 그림을 잇기 전에 확정한 분석이라 본문은 저장된 문항 내용으로, 그림은 빼고 만들었습니다.");
   for (const d of f.docs ?? []) docs.set(d.row_id, d);
   const src = Array.isArray(f.docs), srcLost = f.src_lost ?? 0;
   srcNotes = Array.isArray(f.src_notes) ? f.src_notes : [];
+  numbers = Array.isArray(f.numbers) ? f.numbers : [];
   v2 = !src; // 원문 본문을 잇기 전(q_map v2)에 확정한 분석
   const total = f.total ?? 0;
   if (!total) return out("", src, srcLost);
@@ -92,6 +99,8 @@ function mathNote(issues: HwpxIssue[]): string {
   return out.length ? `수식 ${issues.length}개를 한글 수식으로 바꾸지 못해 원래 글($…$)로 남겼습니다: ${list(out)}.` : "";
 }
 
+type Row = { id: number; no: string; content: string; unit: string; qtype: string; difficulty: string };
+
 export async function downloadHwpx(app: App): Promise<void> {
   const rows = E.rows.filter((r) => r.id > 0);
   if (!rows.length) { toast("저장된 문항이 없습니다.", "bad"); return; }
@@ -100,17 +109,31 @@ export async function downloadHwpx(app: App): Promise<void> {
   if (E.pend > 0) { toast("문항 저장이 아직 끝나지 않았습니다. 저장된 뒤 다시 눌러 주세요.", "bad"); return; }
   E.busy = true; app.redraw();
   try {
-    const [{ buildExamHwpxReport, sourceQuestion }, figs] = await Promise.all([import("../../shared/core/hwpx"), figureBlocks()]);
     const name = `${schoolOf()?.name ?? ""} ${A.grade}학년 ${A.sem}학기 ${A.period} ${A.subject}`.trim();
-    const english = layoutOf() === "english";
-    const tagOf = (r: typeof rows[number]) => (english ? [r.qtype, r.difficulty ? `난이도 ${r.difficulty}` : ""] : [r.unit.replace(/^\[[^\]]*\]\s*/, "").replace(/\s*\([^)]*\)$/, ""), r.difficulty ? `난이도 ${r.difficulty}` : ""]).filter(Boolean).join(" · ");
-    const plainQ = (r: typeof rows[number]): HwpxQuestion => ({ number: r.no, tag: tagOf(r), blocks: [{ type: "text", text: r.content || "(문항 내용 없음)" }, ...(figs.blocks.get(r.id) ?? [])] });
-    const srcQ = (r: typeof rows[number]): HwpxQuestion => {
+    await build(rows, await figureBlocks(saved), { year: A.year, name, english: layoutOf() === "english", tags: HX.tags });
+  } catch (e) { toast(`한글 파일을 만들지 못했습니다: ${errMsg(e)}`, "bad"); } finally { E.busy = false; app.redraw(); }
+}
+
+/** 한글 변환 전용 분석(검수 중)의 원문으로 한글 파일 */
+export async function downloadRunHwpx(run: { id: number; school: string; school_year: number; grade: number; semester: number; period: string; subject: string }): Promise<void> {
+  const figs = await figureBlocks(() => api<FigRes>("anaAiHwpx", { run_id: run.id }));
+  if (!figs.numbers.length) throw new Error("시험지 원문에서 문항을 찾지 못했습니다. [원문 보기·고치기]로 확인해 주세요.");
+  const rows: Row[] = figs.numbers.map((x) => ({ id: x.row_id, no: x.no, content: "", unit: "", qtype: "", difficulty: "" }));
+  await build(rows, figs, { year: run.school_year, name: `${run.school} ${run.grade}학년 ${run.semester}학기 ${run.period} ${run.subject}`, english: layoutOf(run.subject) === "english", tags: false });
+}
+
+async function build(rows: Row[], figs: Figs, o: { year: number; name: string; english: boolean; tags: boolean }): Promise<void> {
+  {
+    const { buildExamHwpxReport, sourceQuestion } = await import("../../shared/core/hwpx");
+    const { name, english } = o;
+    const tagOf = (r: Row) => (english ? [r.qtype, r.difficulty ? `난이도 ${r.difficulty}` : ""] : [r.unit.replace(/^\[[^\]]*\]\s*/, "").replace(/\s*\([^)]*\)$/, ""), r.difficulty ? `난이도 ${r.difficulty}` : ""]).filter(Boolean).join(" · ");
+    const plainQ = (r: Row): HwpxQuestion => ({ number: r.no, tag: tagOf(r), blocks: [{ type: "text", text: r.content || "(문항 내용 없음)" }, ...(figs.blocks.get(r.id) ?? [])] });
+    const srcQ = (r: Row): HwpxQuestion => {
       const d = figs.docs.get(r.id);
       return d ? sourceQuestion(d, { number: r.no, tag: tagOf(r) }, (f) => figs.cut.get(f) ?? null) : plainQ(r);
     };
-    const doc = (qs: HwpxQuestion[]) => ({ title: `${A.year}학년도 ${name}`, brand: centerName() || undefined, columns: 2, show_tags: HX.tags, math: !english, questions: qs });
-    const label = (r: typeof rows[number]) => r.no || `${rows.indexOf(r) + 1}번째 줄`;
+    const doc = (qs: HwpxQuestion[]) => ({ title: `${o.year}학년도 ${name}`, brand: centerName() || undefined, columns: 2, show_tags: o.tags, math: !english, questions: qs });
+    const label = (r: Row) => r.no || `${rows.indexOf(r) + 1}번째 줄`;
     let qs = rows.map(srcQ), fell: string[] = [];
     let made: ReturnType<typeof buildExamHwpxReport>;
     try { made = buildExamHwpxReport(doc(qs)); } catch (e0) {
@@ -142,8 +165,8 @@ export async function downloadHwpx(app: App): Promise<void> {
     if (lastUrl) URL.revokeObjectURL(lastUrl);
     const url = lastUrl = URL.createObjectURL(blob);
     const a = document.createElement("a");
-    a.href = url; a.download = `${A.year} ${name}.hwpx`.replace(/[\\/:*?"<>|]/g, "_");
+    a.href = url; a.download = `${o.year} ${name}.hwpx`.replace(/[\\/:*?"<>|]/g, "_");
     document.body.appendChild(a); a.click(); a.remove();
     toast(`한글 파일을 내려받았습니다.${notes.length ? ` 알린 것 ${notes.length}가지는 한글에서 확인해 주세요.` : ""}`, notes.length ? "bad" : "ok");
-  } catch (e) { toast(`한글 파일을 만들지 못했습니다: ${errMsg(e)}`, "bad"); } finally { E.busy = false; app.redraw(); }
+  }
 }

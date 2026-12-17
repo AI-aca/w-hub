@@ -14,6 +14,7 @@ import { accessOf, type App } from "../../shell/app";
 import { A, centerOf, codesOf, loadBoot, reloadCodes, schoolsOf, type Subject, subjectsOf } from "./state";
 import { importBox } from "./import";
 import { promptsCard } from "./ai_prompts";
+import { aiSubjectsCard, unitNotesCard } from "./ai_cfgview";
 
 const SG = {
   counts: null as null | { schools: Map<number, number>; subjects: Map<string, number> },
@@ -219,9 +220,11 @@ export function settingsMain(app: App): TemplateResult {
         <tbody>${scs.map((s) => html`<tr><td>${s.name}</td><td>${s.level === "중" ? "중학교" : "고등학교"}</td><td>${s.active ? "사용" : "사용 안 함"}</td><td class="note">${SG.counts ? `${SG.counts.schools.get(s.id) ?? 0}건` : SG.countErr ? "?" : "…"}</td></tr>`)}</tbody></table></div>`,
       app.me.user.is_owner ? "학교 추가·이름 바꾸기는 관리 › [센터·학교·강사]에서(학교는 성적·명부와 같이 씀)" : "학교 추가·이름 바꾸기는 원장님께 요청하세요(학교는 성적·명부와 같이 씀)")}
     ${codesCard(app)}
+    ${unitNotesCard(app)}
     ${importBox(app)}
     ${centerCard(app)}
     ${promptsCard(app)}
+    ${aiSubjectsCard(app)}
     ${card("존칭·오타 분석(AI)", html`<div>모든 센터 공통 · ${A.ai ? "✓ 키 설정됨" : "키 없음(검사 안 함 — 문항 입력은 그대로 됩니다)"}</div>
       <div class="note">AI 키와 모델 이름은 원장님이 서버 설정에 직접 넣습니다(화면에는 키를 보이지 않음).</div>`)}</div>`;
 }

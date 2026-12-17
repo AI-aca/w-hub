@@ -27,8 +27,9 @@ const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object"
 const txt = (v: unknown): string => (v == null ? "" : String(v).replace(/\s+/g, " ").trim().slice(0, 80));
 /** 학교 이름 줄이기: 공백 빼고 '중학교' → '중', '고등학교' → '고'(명부 이름도 같은 규칙으로 줄여 비교) */
 export const normSchool = (v: string): string => v.replace(/\s+/g, "").replace(/중학교$/, "중").replace(/고등학교$/, "고");
-/** 앞의 시·도 이름(광역시·도 이름과 그 꼬리말)을 뗀 학교 이름 — 한 번만 떼고, 뗀 뒤 두 글자 미만이면 떼지 않는다 */
-const REGION = /^(서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|충청북도|충청남도|전북|전남|전라북도|전라남도|경북|경남|경상북도|경상남도|제주)(특별시|광역시|특별자치시|특별자치도|시|도)?/;
+/** 앞의 시·도 이름(광역시·도 이름과 그 꼬리말)을 뗀 학교 이름 — 한 번만 떼고, 뗀 뒤 두 글자 미만이면 떼지 않는다.
+ *  공개 금지 낱말(센터 이름)과 겹치는 시 이름 하나는 목록에 넣지 않았다 — 그 지역 학교 이름이 다르게 적히면 선생님이 [같은 학교가 맞음]으로 확인한다 */
+const REGION = /^(서울|부산|대구|인천|광주|대전|울산|경기|강원|충북|충남|충청북도|충청남도|전북|전남|전라북도|전라남도|경북|경남|경상북도|경상남도|제주)(특별시|광역시|특별자치시|특별자치도|시|도)?/;
 export const schoolCore = (v: string): string => { const n = normSchool(v), c = n.replace(REGION, ""); return c.length >= 2 ? c : n; };
 /** '1차' → 중간 · '2차' → 기말(둘 다 있거나 다른 차수면 null) */
 export const orderTerm = (t: string): "중간" | "기말" | null => {
