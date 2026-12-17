@@ -37,7 +37,7 @@ Deno.test({ name: "① 권한: 관리만(편집·보기·문제은행만·작업
 
 Deno.test({ name: "② 처음: 4개 모두 아직 없음 · 채점 화면의 까닭(키 없음 → 지시문 없음 → 빈 글)", ...opts, fn: async () => {
   const l = ok200(await W("da", "diagPrompts"));
-  eq(l.prompts.map((p: J) => [p.key, p.version]), [["common", 0], ["grade", 0], ["overall", 0], ["section", 0]]);
+  eq(l.prompts.map((p: J) => [p.key, p.version]), [["common", 0], ["grade", 0], ["overall", 0], ["section", 0], ["q_analyze", 0], ["q_choices", 0], ["q_model", 0], ["q_refine", 0]]);
   eq(l.ai_ready, false);
   ok(!JSON.stringify(l).includes("test-key"), "키 값은 보내지 않음");
   const g0 = ok200(await W("da", "diagPromptGet", { key: "grade" }));

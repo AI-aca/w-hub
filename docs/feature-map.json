@@ -2544,6 +2544,14 @@
    "from": [
     "온라인 진단 화면:✨ 전체 등록"
    ]
+  },
+  {
+   "action": "bankQuestionAi",
+   "area": "bank",
+   "does": "작업공간 B 온라인 진단 — 문항 보조 AI 4종(문항 분석·보기 만들기·모범답안 제안·지문 다듬기, 편집): 제안만 돌려주고 저장하지 않음, 지시문은 온라인 진단 설정 › AI 지시문",
+   "from": [
+    "온라인 진단 동작:handleAIAnalyzeV2·handleAIAnswerSuggest·handleAIPassageRefine"
+   ]
   }
  ],
  "legacy": [

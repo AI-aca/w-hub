@@ -7,3 +7,12 @@
 .bk-pc{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-3);margin:0;padding:0;list-style:none}
 .bk-pc li.ok{color:var(--ok);font-weight:700}
 .bk-warn{color:var(--warn)}
+/* 문항 창 AI 도움 */
+.bk-ai-res{display:flex;flex-direction:column;gap:var(--sp-2);margin-top:var(--sp-2);padding:var(--sp-3);border:1px solid var(--info);border-radius:var(--r-m);background:var(--info-soft)}
+.bk-ai-res>.btn{align-self:flex-start}
+.bk-dl{display:grid;grid-template-columns:auto 1fr;gap:var(--sp-1) var(--sp-3);margin:0}
+.bk-dl dt{font-weight:600}
+.bk-dl dd{margin:0}
+.bk-ai-list{margin:0;padding-left:var(--sp-5)}
+.bk-side{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-3)}
+@media (max-width:767px){.bk-side{grid-template-columns:1fr}}

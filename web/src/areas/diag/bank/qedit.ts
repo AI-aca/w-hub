@@ -13,6 +13,8 @@ import { ask, busyFlag, errMsg, openDialog, savingLeave, toast } from "../../../
 import type { App } from "../../../shell/app";
 import { type Parts, type Question, S, setParts } from "./state";
 import { mediaField } from "./media";
+import { aiPanel, aiState, type QForm } from "./qai";
+import "./bank.css";
 
 const KEYS = sendKeys();
 const CONFLICT = "그사이 다른 분이 이 문항을 고쳤습니다. 새로 불러온 내용을 보고 다시 고쳐 주세요.";
@@ -20,7 +22,7 @@ const label = (n: number, t: string) => (t === "alpha" ? String.fromCharCode(64 
 
 /** 문항 창. q = null 이면 새 문항 */
 export function questionDialog(app: App, paperId: number, q: Question | null): void {
-  const f = {
+  const f: QForm & { score: string; image_media_id: number | null } = {
     section: q?.section ?? "Reading", sub_type: q?.sub_type ?? "", qtype: q?.qtype ?? "객관형", difficulty: q?.difficulty ?? "중", score: String(q?.score ?? 1),
     title_html: q?.title_html ?? "", passage_html: q?.passage_html ?? "", image_media_id: q?.image_media_id ?? null,
     choices: [...(q?.choices ?? ["", "", "", ""])], answer: q?.answer ?? "", model_answer: q?.model_answer ?? "", bundle_id: q?.bundle_id ?? null, label_type: q?.label_type ?? "number",
@@ -28,6 +30,7 @@ export function questionDialog(app: App, paperId: number, q: Question | null): v
   const picked = () => new Set(f.answer.split(",").map((x) => x.trim()).filter(Boolean));
   const toggle = (n: number) => { const s = picked(); const k = String(n); if (s.has(k)) s.delete(k); else s.add(k); f.answer = [...s].sort((a, b) => Number(a) - Number(b)).join(","); };
   const sv = busyFlag();
+  const ai = aiState();
   let err = "";
   // 끝에 남은 빈 보기는 빼고 저장(새 문항 창은 빈 칸 넷으로 열림 — 셋만 쓰면 학생 화면에 빈 ④가 보였다)
   const filled = (cs: string[]) => { const a = [...cs]; while (a.length > 1 && !richPlain(a[a.length - 1])) a.pop(); return a; };
@@ -73,6 +76,7 @@ export function questionDialog(app: App, paperId: number, q: Question | null): v
     : html`<label class="fld full"><span>정답 낱말(쉼표로 여러 답, 괄호 안은 있어도 없어도 맞음)</span><input maxlength="2000" data-testid="diag-q-answer" placeholder="예: went, (has) gone"
         .value=${live(f.answer)} @input=${(e: Event) => { f.answer = (e.target as HTMLInputElement).value; }}></label>
       <label class="fld full"><span>모범답안</span><textarea ${grow()} maxlength="10000" .value=${live(f.model_answer)} @input=${(e: Event) => { f.model_answer = (e.target as HTMLTextAreaElement).value; }}></textarea></label>`}
+    ${aiPanel(paperId, f, ai, redraw)}
     ${err ? html`<div class="fld full diag-err" role="alert">${err}</div>` : nothing}
   </div></div><div class="df">
     ${q ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => {

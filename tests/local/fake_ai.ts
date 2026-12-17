@@ -3,6 +3,7 @@
 //   PDF(inline_data) → 가상 생기부 글자 + 올린 파일 글자 그대로 ·<<A1>> <<A2>> <<A3>> <<GATE>> → 가상 근거(makeExtract 씨앗 63)를 넷으로 나눈 것 · ADVICE → 가상 조언.
 //   <<ESSAY>> → 자소서 AI 도움받기·체크리스트용 가상 글(마크다운) · <<IQ>> → 예상질문 가상 묶음 둘(JSON).
 //   온라인 진단(서버 시험 diag_grade_test.ts 와 같은 표지): <<GRADE>> → 서술형 점수(만점 - 1, 0 아래로 안 감)·가상 의견 · <<OVERALL>> → 가상 종합 코멘트 · <<SECTION>> → 영역 다섯 가상 코멘트.
+//   문항 보조(화면 시험 diag_papers.spec.ts): <<QA>> 문항 분석 · <<QC>> 보기 만들기 · <<QM>> 모범답안 · <<QR>> 지문 다듬기.
 //   표지가 없으면 400 '가짜 AI: 이 시험이 정하지 않은 지시문'(밖으로 나가지 않음 — 예전에는 가짜 키로 실제 구글에 가서 400 을 받았다).
 // 부른 기록은 시험 서버의 가짜 구글 포트 /ai-calls(GET 보기 · DELETE 비우기)로 본다(serve.ts).
 import { makeExtract, rng } from "../server/wadmission/gen.ts";
@@ -33,7 +34,7 @@ export function installFakeAi(): AiCall[] {
     let parts: J[] = [];
     try { parts = (JSON.parse(String(init?.body)).contents?.[0]?.parts ?? []) as J[]; } catch { /* 아래에서 모르는 지시문 */ }
     const text = parts.map((p) => String(p.text ?? "")).join("");
-    const kind = parts[0]?.inline_data ? "pdf" : (text.match(/<<(A1|A2|A3|GATE|ESSAY|IQ|GRADE|OVERALL|SECTION)>>/)?.[1] ?? (text.startsWith("ADVICE") ? "advice" : "?"));
+    const kind = parts[0]?.inline_data ? "pdf" : (text.match(/<<(A1|A2|A3|GATE|ESSAY|IQ|GRADE|OVERALL|SECTION|QA|QC|QM|QR)>>/)?.[1] ?? (text.startsWith("ADVICE") ? "advice" : "?"));
     calls.push({ kind, text: text.slice(0, 200) });
     if (kind === "?") return new Response(JSON.stringify({ error: { message: "가짜 AI: 이 시험이 정하지 않은 지시문" } }), { status: 400 });
     // PDF 는 올린 파일의 글자를 그대로 돌려준다(시험이 PDF 안에 넣은 가상 이름·학교로 일괄 올리기의 이름 확인을 끝까지 본다)
@@ -44,6 +45,10 @@ export function installFakeAi(): AiCall[] {
       : kind === "IQ" ? JSON.stringify(FAKE_IQ)
       : kind === "GRADE" ? JSON.stringify({ score: Math.max(0, Number(text.match(/"max_score":([\d.]+)/)?.[1] ?? 1) - 1), feedback: "가상 AI 채점 의견" })
       : kind === "OVERALL" ? JSON.stringify({ comment: "가상 AI 종합 코멘트" })
+      : kind === "QA" ? JSON.stringify({ difficulty: "상", sub_type: "가상 세부영역", keywords: "가상 키워드" })
+      : kind === "QC" ? JSON.stringify({ answer: "가상 AI 정답", wrong: ["가상 AI 오답 1", "가상 AI 오답 2", "가상 AI 오답 3"] })
+      : kind === "QM" ? JSON.stringify({ answer: "가상 AI 모범답안" })
+      : kind === "QR" ? JSON.stringify({ text: "가상 AI 다듬은 지문" })
       : kind === "SECTION" ? JSON.stringify({ comments: Object.fromEntries(["Grammar", "Writing", "Reading", "Listening", "Vocabulary"].map((k) => [k, `가상 AI ${k} 코멘트`])) })
       : JSON.stringify(part({ A1: 0, A2: 1, A3: 2, GATE: 3 }[kind as "A1"]));
     return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: out }] } }] }), { headers: { "content-type": "application/json" } });

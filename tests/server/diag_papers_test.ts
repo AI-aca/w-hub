@@ -4,7 +4,7 @@
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual as eq } from "node:assert";
 import { race, same } from "./race.ts";
-import { type J, no, ok200, opts, world } from "./diag_world.ts";
+import { AI, type J, no, ok200, opts, world } from "./diag_world.ts";
 
 const Wd = await world(8109, 8110);
 const { sql, W, key, accounts, paper } = Wd;
@@ -62,6 +62,42 @@ Deno.test({ name: "경합: 한꺼번에 더하기 둘(다른 열쇠) → 번호 
     calls: same(2, (s: J) => W("be", "bankQuestionBulk", { paper_id: s.pid, client_key: s.k, questions: [{ values: QV({ title_html: "가상 같은 열쇠" }) }] })),
     check: async (_rs, s) => eq((await sql`select count(*)::int as n from bank.questions where paper_id = ${s.pid} and title_html = '가상 같은 열쇠'`)[0].n, 1),
   });
+}});
+
+Deno.test({ name: "문항 보조 AI: 편집만 · 키·지시문 없으면 까닭 · 4종 제안 모양 · 저장하지 않음 · 못 읽으면 까닭", ...opts, fn: async () => {
+  const pid = await newPaper("가상 AI 도움");
+  const values = { section: "Reading", qtype: "객관형", difficulty: "중", title_html: "가상 <u>질문</u>", passage_html: "Tom go to school yesterday.", choices: [] };
+  const ai = (kind: string, who = "be", v: J = values) => W(who, "bankQuestionAi", { kind, paper_id: pid, values: v });
+  no(await ai("q_analyze", "dv"), 403, "보기 권한");
+  await sql`delete from core.settings where key in ('gemini_key', 'gemini_model')`;
+  eq(no(await ai("q_analyze"), 409).code, "ai_off");
+  await sql`insert into core.settings (key, value) values ('gemini_key', '"test-key"'::jsonb), ('gemini_model', '"test-model"'::jsonb)`;
+  eq(no(await ai("q_analyze"), 409).code, "prompt_missing");
+  no(await ai("q_refine", "be", { ...values, passage_html: "" }), 400, "다듬을 지문 없음");
+  no(await ai("q_nope"), 400);
+  for (const k of ["q_analyze", "q_choices", "q_model", "q_refine"]) {
+    await sql`insert into ai.prompts (workspace_id, area, key, version, content, created_by) values ('yonsei', 'diag', ${k}, 1, ${"가상 지시문 " + k}, 'owner@test.kr')`;
+  }
+  await sql`insert into bank.settings (workspace_id, sub_types, updated_by) values ('yonsei', ${sql.json({ Reading: ["가상 주제"] })}, 'owner@test.kr')
+    on conflict (workspace_id) do update set sub_types = excluded.sub_types`;
+  const before = await sql`select count(*)::int as n, max(updated_at) as u from bank.questions where paper_id = ${pid}`;
+  AI.calls.length = 0;
+  AI.reply = { difficulty: "상", sub_type: "가상 주제", keywords: "가상, 키워드" };
+  eq(ok200(await ai("q_analyze")).suggest, { difficulty: "상", sub_type: "가상 주제", sub_type_known: true, keywords: "가상, 키워드" });
+  const sent = AI.calls.at(-1) ?? "";
+  eq([sent.includes("가상 지시문 q_analyze"), sent.includes("\"question\":\"가상 질문\""), sent.includes("가상 주제")], [true, true, true], sent.slice(0, 300));
+  AI.reply = { difficulty: "아주 어려움", sub_type: "목록 밖", keywords: "" };
+  eq(ok200(await ai("q_analyze")).suggest, { difficulty: "", sub_type: "목록 밖", sub_type_known: false, keywords: "" }, "난이도는 다섯 중 하나만");
+  AI.reply = { answer: "went", wrong: ["goes", "going", "went", "go"] };
+  eq(ok200(await ai("q_choices")).suggest, { answer: "went", wrong: ["goes", "going", "go"] }, "정답과 같은 오답은 뺌");
+  AI.reply = { answer: "Tom went to school yesterday." };
+  eq(ok200(await ai("q_model")).suggest, { answer: "Tom went to school yesterday." });
+  AI.reply = { text: "Tom went to school yesterday." };
+  eq(ok200(await ai("q_refine")).suggest, { text: "Tom went to school yesterday." });
+  AI.reply = { 다른: "모양" };
+  eq(no(await ai("q_refine"), 409).code, "ai_empty");
+  AI.reply = null;
+  eq(await sql`select count(*)::int as n, max(updated_at) as u from bank.questions where paper_id = ${pid}`, before, "아무것도 저장하지 않음");
 }});
 
 Deno.test({ name: "닫기", ...opts, fn: async () => { await sql.end(); } });

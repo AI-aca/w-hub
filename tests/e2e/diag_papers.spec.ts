@@ -138,3 +138,32 @@ test("③ 붙여 넣어 더하기: 글을 붙이면 문항·보기·정답·묶�
   expect(b.body_html).toBe("가상 묶음 지문 한 줄");
   expect(added.every((q: J) => q.bundle_id === b.id)).toBe(true);
 });
+
+test("④ 문항 보조 AI: 제안만 보이고 칸은 그대로 → [넣기]를 눌러야 바뀜 → [저장]해야 저장", async ({ page, request }) => {
+  sql(`insert into core.settings (key, value) values ('gemini_key', '"test-key"'::jsonb), ('gemini_model', '"test-model"'::jsonb) on conflict (key) do update set value = excluded.value`);
+  for (const [k, t] of [["q_analyze", "<<QA>>"], ["q_choices", "<<QC>>"], ["q_model", "<<QM>>"], ["q_refine", "<<QR>> difficulty wrong answer text"]]) {
+    sql(`insert into ai.prompts (workspace_id, area, key, version, content, created_by) values ('${WS}', 'diag', '${k}', 1, '${t}', 'owner@test.kr') on conflict do nothing`);
+  }
+  await openAs(page, "owner@test.kr", url("questions", S.p.pid));
+  await page.getByTestId("diag-questions").getByText("가상 듣기 질문").click();
+  const q = dlg(page, "1번 문항 고치기");
+  await q.getByTestId("diag-ai-q_analyze").click();
+  const res = q.getByTestId("diag-ai-result");
+  await expect(res).toContainText("상");
+  await expect(q.getByLabel("난이도")).toHaveValue("중");
+  await res.getByRole("button", { name: "넣기" }).first().click();
+  await expect(q.getByLabel("난이도")).toHaveValue("상");
+  await q.getByTestId("diag-ai-q_choices").click();
+  await expect(res).toContainText("가상 AI 오답 2");
+  await expect(q.getByTestId("diag-q-choice-1")).not.toContainText("가상 AI");
+  await q.getByTestId("diag-ai-put").click();
+  await dlg(page, "보기 바꾸기").getByRole("button", { name: "바꾸기" }).click();
+  await expect(q.getByTestId("diag-q-choice-4")).toContainText("가상 AI");
+  await shot(page, "ai_help_1440");
+  await q.getByTestId("diag-q-save").click();
+  await expect(q).toHaveCount(0);
+  const one = (await apiCall(request, "bankQuestions", { paper_id: S.p.pid }, S.T.owner, WS)).questions.find((x: J) => x.id === S.p.q[0]);
+  expect(one.difficulty).toBe("상");
+  expect(one.choices).toHaveLength(4);
+  expect(one.choices[Number(one.answer) - 1]).toBe("가상 AI 정답");
+});
