@@ -1,21 +1,29 @@
 // 온라인 진단 › 응시 기록(보기 = 성적·온라인 진단 보기, 고치기·지우기 = 편집). 원본 학생DB 시트 목록·학급 지정·지우기.
 //   지우기는 표시만(deleted_at) — 되살리기 가능. 지운 기록은 성적표 모집단·통계·학급 평균 계산에서 빠진다.
+//   지우기·되살리기는 문제은행의 학생 기록 비우기와 한 길(lib/diag_delete.ts): 한 번에 둘 이상 지우면 묶음(시험지마다)으로 남고,
+//   삭제한 기록 목록에는 묶음이 따로(batches — 남은 수) 오며 묶음 전체(diagAttemptBatchRestore) 또는 하나씩(diagAttemptDelete restore) 되살린다.
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
-import { fail, numOpt } from "../../lib/util.ts";
+import { fail, numIn, numOpt } from "../../lib/util.ts";
 import { requireArea } from "../../lib/perm.ts";
 import { textIn, verIn } from "../../lib/bank_data.ts";
 import { normGrade } from "../../lib/diag_calc.ts";
 import { attemptOf, DIAG } from "../../lib/diag_data.ts";
+import { batchKind, batchList, deleteAttempts, inRecordsBatch, lockDeletes, recordsAdmin, restoreAttempts, restoreBatch } from "../../lib/diag_delete.ts";
+import { RECORDS_NEED } from "../../lib/bank_data.ts";
 
 async function list(tx: Tx, ws: string, paperId: number | null, deleted: boolean) {
   return await tx`select a.id::int as id, p.id::int as paper_id, p.name as paper_title, a.taker_name, a.grade_at, a.class_name, a.status, a.grade_status, a.source,
-      a.test_date, a.started_at, a.submitted_at, a.is_overtime, a.total_score::float8 as total, a.max_score::float8 as max, a.deleted_at, a.ver
+      a.test_date, a.started_at, a.submitted_at, a.is_overtime, a.total_score::float8 as total, a.max_score::float8 as max, a.deleted_at, a.deleted_batch::int as batch, a.ver
     from assess.attempts a join assess.assessments x on x.id = a.assessment_id join bank.papers p on p.assessment_id = x.id
     where x.workspace_id = ${ws} and x.kind = 'diag' and (${paperId}::bigint is null or p.id = ${paperId})
       and (case when ${deleted} then a.deleted_at is not null else a.deleted_at is null end)
     order by coalesce(a.submitted_at, a.started_at, a.test_date::timestamptz, a.created_at) desc, a.id desc limit 1000`;
+}
+/** 응답 목록: 삭제한 기록이면 묶음(남은 수)도 */
+async function listOut(tx: Tx, ws: string, paperId: number | null, deleted: boolean) {
+  return { rows: await list(tx, ws, paperId, deleted), ...(deleted ? { batches: await batchList(tx, ws, paperId) } : {}) };
 }
 const dateIn = (v: unknown): string | null => {
   if (v == null || v === "") return null;
@@ -29,7 +37,7 @@ export default [
     name: "diagAttempts", who: { area: DIAG, need: "viewer" },
     run: async ({ tx, ws, me, body }) => {
       if (body.deleted === true) await requireArea(tx, me, ws, DIAG, "editor"); // 삭제한 기록 목록은 편집만(되살리기와 같은 권한)
-      return { ok: true, rows: await list(tx, ws, numOpt(body.paper_id, "시험지 번호"), body.deleted === true) };
+      return { ok: true, ...(await listOut(tx, ws, numOpt(body.paper_id, "시험지 번호"), body.deleted === true)) };
     },
   }),
 
@@ -53,34 +61,46 @@ export default [
   }),
 
   /** 지우기·되살리기: { id, ver, restore? } → rows · 여럿(원본 BULK_DELETE_STUDENTS, R-14): { items: [{ id, ver }](200개까지), restore? } → { rows, done }
-   *  여럿은 모두 되거나 하나도 안 됨 — 하나라도 그사이 바뀌었으면 아무것도 바꾸지 않고 { conflict } */
+   *  여럿은 모두 되거나 하나도 안 됨 — 하나라도 그사이 바뀌었으면 아무것도 바꾸지 않고 { conflict }.
+   *  여럿 삭제는 묶음으로 남는다. 학생 기록 비우기 묶음에 든 응시를 되살리려면 비우기와 같은 권한(문제은행 관리 + 성적·온라인 진단 관리) */
   defineAction({
     name: "diagAttemptDelete", who: { area: DIAG, need: "editor" },
     run: async ({ tx, ws, me, body }) => {
       const restore = body.restore === true;
-      if (body.items !== undefined) {
-        if (!Array.isArray(body.items) || !body.items.length || body.items.length > 200) fail("고른 기록은 1~200건이어야 합니다.");
-        const its = (body.items as Record<string, unknown>[]).map((x) => ({ id: x?.id, ver: verIn(x?.ver) }));
-        if (new Set(its.map((x) => String(x.id))).size !== its.length) fail("같은 기록이 두 번 들어 있습니다.");
-        const got = [];
-        for (const x of [...its].sort((p, q) => Number(p.id) - Number(q.id))) got.push({ a: await attemptOf(tx, ws, x.id, true, false), ver: x.ver }); // 번호 차례로 잠금(교착 막기)
-        if (got.some((g) => g.a.ver !== g.ver)) return { ok: true, conflict: true, rows: await list(tx, ws, null, restore) };
-        const ids = got.filter((g) => (restore ? g.a.deleted_at : !g.a.deleted_at)).map((g) => g.a.id);
-        if (ids.length) {
-          await tx`update assess.attempts set deleted_at = ${restore ? null : new Date()}, deleted_by = ${restore ? "" : me.email}, ver = ver + 1, updated_by = ${me.email}, updated_at = now()
-                   where id = any(${ids}::bigint[])`;
-          await log(tx, me.email, restore ? "진단 응시 기록 여럿 되살리기" : "진단 응시 기록 여럿 삭제", { ids }, ws, DIAG);
-        }
-        return { ok: true, done: ids.length, rows: await list(tx, ws, null, restore) };
+      await lockDeletes(tx, ws);
+      const raw = body.items !== undefined ? body.items : [{ id: body.id, ver: body.ver }];
+      const many = body.items !== undefined;
+      if (many && (!Array.isArray(raw) || !raw.length || raw.length > 200)) fail("고른 기록은 1~200건이어야 합니다.");
+      const its = (raw as Record<string, unknown>[]).map((x) => ({ id: x?.id, ver: verIn(x?.ver) }));
+      if (new Set(its.map((x) => String(x.id))).size !== its.length) fail("같은 기록이 두 번 들어 있습니다.");
+      const got = [];
+      for (const x of [...its].sort((p, q) => Number(p.id) - Number(q.id))) got.push({ a: await attemptOf(tx, ws, x.id, true, false), ver: x.ver }); // 번호 차례로 잠금(교착 막기)
+      if (got.some((g) => g.a.ver !== g.ver)) return { ok: true, conflict: true, ...(await listOut(tx, ws, null, restore)) };
+      const ids = got.filter((g) => (restore ? g.a.deleted_at : !g.a.deleted_at)).map((g) => g.a.id);
+      if (ids.length) {
+        if (restore) {
+          if (await inRecordsBatch(tx, ids) && !(await recordsAdmin(tx, me, ws))) fail(RECORDS_NEED, 403, "forbidden");
+          await restoreAttempts(tx, ws, ids, me.email);
+        } else await deleteAttempts(tx, { ws, ids, by: me.email, kind: "attempts" });
+        await log(tx, me.email, restore ? (many ? "진단 응시 기록 여럿 되살리기" : "진단 응시 기록 되살리기") : (many ? "진단 응시 기록 여럿 삭제" : "진단 응시 기록 삭제"),
+          many ? { ids } : { id: ids[0] }, ws, DIAG);
       }
-      const a = await attemptOf(tx, ws, body.id, true, false);
-      if (verIn(body.ver) !== a.ver) return { ok: true, conflict: true, rows: await list(tx, ws, null, restore) };
-      if (restore ? a.deleted_at : !a.deleted_at) {
-        await tx`update assess.attempts set deleted_at = ${restore ? null : new Date()}, deleted_by = ${restore ? "" : me.email}, ver = ver + 1, updated_by = ${me.email}, updated_at = now()
-                 where id = ${a.id}`;
-        await log(tx, me.email, restore ? "진단 응시 기록 되살리기" : "진단 응시 기록 삭제", { id: a.id }, ws, DIAG);
-      }
-      return { ok: true, rows: await list(tx, ws, null, restore) };
+      return { ok: true, ...(many ? { done: ids.length } : {}), ...(await listOut(tx, ws, null, restore)) };
+    },
+  }),
+
+  /** 묶음 전체 되살리기: { id(묶음 번호) } → { restored, same?, rows, batches }. 학생 기록 비우기 묶음은 비우기와 같은 권한 */
+  defineAction({
+    name: "diagAttemptBatchRestore", who: { area: DIAG, need: "editor" },
+    run: async ({ tx, ws, me, body }) => {
+      const id = numIn(body.id, "묶음 번호");
+      await lockDeletes(tx, ws);
+      const kind = await batchKind(tx, ws, id);
+      if (!kind) fail("없는 묶음입니다. 목록을 새로 불러온 뒤 다시 하세요.", 404, "not_found");
+      if (kind === "records" && !(await recordsAdmin(tx, me, ws))) fail(RECORDS_NEED, 403, "forbidden");
+      const r = await restoreBatch(tx, ws, id, me.email);
+      if (!r.same) await log(tx, me.email, "진단 응시 기록 묶음 되살리기", { batch: id, kind, n: r.restored }, ws, DIAG);
+      return { ok: true, restored: r.restored, ...(r.same ? { same: true } : {}), ...(await listOut(tx, ws, null, true)) };
     },
   }),
 ];

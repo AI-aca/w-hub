@@ -19,25 +19,13 @@ import { head, withHead } from "../../shell/layout";
 import { href, withQ } from "../../shared/core/route";
 import { S } from "./bank/state";
 import { type AttemptRow, gradeChip, paperChip, pickFirst, score, waiting } from "./common";
+import { diagRecent as recent, diagYear as yearOf, diagYears } from "./dates";
 import { below, clearBelow, commentDirty, hooks, R } from "./report_below";
 import { commentOf, type Rep, sheet, V } from "./report_sheet";
 
 const C = { ws: "", pid: -1, rows: null as AttemptRow[] | null, err: "", year: "", grade: "", recent: true, cols: [] as Col<AttemptRow>[] };
 const TS: TableState = { sort: "", desc: false };
-const SEOUL = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" });
-/** 한국 날짜 'YYYY-MM-DD': 응시일(날짜 글자) 그대로, 없으면 제출 시각을 한국 시각으로(1월 1일 0~9시 제출이 앞 해로 잡히지 않게) */
-const dayOf = (r: AttemptRow): string => {
-  if (r.test_date && /^\d{4}-\d{2}-\d{2}/.test(r.test_date)) return r.test_date.slice(0, 10);
-  const d = r.submitted_at ? new Date(r.submitted_at) : null;
-  return d && !Number.isNaN(d.getTime()) ? SEOUL.format(d) : "";
-};
-const yearOf = (r: AttemptRow) => dayOf(r).slice(0, 4);
-/** 응시일이 한 달 안(원본: 오늘에서 달을 하나 뺀 날 이후, 날짜가 없으면 뺌) */
-const recent = (r: AttemptRow): boolean => {
-  const d = dayOf(r), ago = new Date();
-  ago.setMonth(ago.getMonth() - 1);
-  return !!d && d >= SEOUL.format(ago);
-};
+// 응시 연도·최근 1개월 = 한국 날짜 기준 공용 규칙(dates.ts — 채점 관리·응시 기록과 같음)
 
 async function load(app: App): Promise<void> {
   C.pid = S.pid;
@@ -49,7 +37,7 @@ async function load(app: App): Promise<void> {
 const shownRows = (): AttemptRow[] => (C.rows ?? []).filter((r) => (!C.recent || recent(r)) && (!C.year || yearOf(r) === C.year) && (!C.grade || normGrade(r.grade_at) === C.grade));
 
 function filters(app: App, rows: AttemptRow[]): TemplateResult {
-  const years = [...new Set(rows.map(yearOf).filter((y) => /^\d{4}$/.test(y)))].sort((a, b) => b.localeCompare(a));
+  const years = diagYears(rows);
   const grades = [...new Set(rows.filter((r) => !C.year || yearOf(r) === C.year).map((r) => normGrade(r.grade_at)).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ko"));
   const sel = (label: string, v: string, opts: [string, string][], set: (v: string) => void) => html`<label class="diag-inline"><span class="cf-l">${label}</span>
     <select class="sel" aria-label=${label} .value=${live(v)} @change=${(e: Event) => { set((e.target as HTMLSelectElement).value); app.redraw(); }}>

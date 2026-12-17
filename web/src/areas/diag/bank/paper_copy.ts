@@ -12,7 +12,7 @@ import { type Paper, pickPaper, setPapers } from "./state";
 
 const KEYS = sendKeys();
 
-export function copyDialog(app: App, p: Paper, onDone: () => void): void {
+export function copyDialog(app: App, p: Paper, onDone: () => void = () => {}): void {
   const admin = can(app, "bank", "admin") && can(app, "scores_diag", "admin"); // 학생 기록 복사 = 문제은행 관리 + 성적·온라인 진단 관리(서버 bankPaperCopy 와 같음)
   const f = { name: `${p.name} (복사본)`.slice(0, 80), classification: p.classification, target_grade: p.target_grade, time_limit_min: String(p.time_limit_min), questions: true, records: false };
   const sv = busyFlag();

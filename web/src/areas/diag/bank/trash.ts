@@ -84,9 +84,9 @@ export function recordsDialog(app: App, paper: { id: number; name: string }): vo
     .then((r) => { n = r; }, (e) => { toast(errMsg(e), "bad"); }).then(() => h.redraw());
 }
 
-/** 시험지 창 아래 줄에 붙는 단추(되살리기 · 학생 기록 비우기) */
-export function paperExtraButtons(app: App, p: { id: number; name: string }, busy: boolean): TemplateResult {
+/** 시험지 창 아래 줄에 붙는 단추(되살리기 · 학생 기록 비우기). go = 시험지 창을 닫고 다음 창을 여는 길(창 위에 보통 창을 열지 않음 — 화면 기준 '겹침') */
+export function paperExtraButtons(app: App, p: { id: number; name: string }, busy: boolean, go: (open: () => void) => void): TemplateResult {
   const ed = can(app, "bank", "editor"), admin = recordsOk(app);
-  return html`${ed ? html`<button class="btn" data-testid="diag-trash-open" ?disabled=${busy} @click=${() => trashDialog(app, p.id, p.name)}>되살리기</button>` : nothing}
-    ${admin ? html`<button class="btn" data-testid="diag-records-open" ?disabled=${busy} @click=${() => recordsDialog(app, p)}>학생 기록 비우기</button>` : nothing}`;
+  return html`${ed ? html`<button class="btn" data-testid="diag-trash-open" ?disabled=${busy} @click=${() => go(() => trashDialog(app, p.id, p.name))}>되살리기</button>` : nothing}
+    ${admin ? html`<button class="btn" data-testid="diag-records-open" ?disabled=${busy} @click=${() => go(() => recordsDialog(app, p))}>학생 기록 비우기</button>` : nothing}`;
 }

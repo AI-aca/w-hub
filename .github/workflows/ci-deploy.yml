@@ -103,7 +103,7 @@ jobs:
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A live_check_test.ts)
           (cd tests/server && npx deno test -A hwpx_engine_test.ts)
           (cd tests/server && npx deno test -A diag_exam_rules_test.ts)
-          (cd tests/server && npx deno test -A rich_text_test.ts diag_parse_test.ts)
+          (cd tests/server && npx deno test -A rich_text_test.ts diag_parse_test.ts diag_dates_test.ts)
       - name: 옮겨 오기 시험
         env: { PGHOST: localhost }
         run: |

@@ -220,7 +220,9 @@ test("⑤ 세부영역·고유명사 설정 → 문항 창에서 세부영역 �
   expect(r.questions.find((x: J) => x.title_html.includes("독해")).sub_type).toBe("가상 요지");
 });
 
-test("⑥ 문항 삭제 → 되살리기로 같은 자리 · 복사 창(구분 B·학생 기록) · 구분 잠금 · 학생 기록 비우기(이름 다시 적기) → 되살리기", async ({ page, request }) => {
+test("⑥ 문항 삭제 → 되살리기로 같은 자리 · 복사 창(구분 B·학생 기록) · 구분 잠금 · 학생 기록 비우기(이름 다시 적기) → 응시 기록의 묶음에서 되살리기 · 창을 겹쳐 열지 않음", async ({ page, request }) => {
+  const stacked: string[] = [];
+  page.on("console", (m) => { if (m.type() === "error" && m.text().includes("창 위에 보통 창")) stacked.push(m.text()); });
   const P = await diagPaper(request, S.T.owner, "가상 되살림 시험지", 30);
   await diagTake(request, S.T.de, P.pid, "가상응시생", { [P.q[0]]: "1" });
   await openAs(page, "owner@test.kr", url("questions", P.pid));
@@ -246,6 +248,8 @@ test("⑥ 문항 삭제 → 되살리기로 같은 자리 · 복사 창(구분 B
   await expect(pd.getByTestId("diag-paper-class")).toBeDisabled();
   await pd.getByTestId("diag-paper-copy").click();
   const cd = page.getByRole("dialog", { name: "시험지 복사" });
+  await expect(cd).toBeVisible();
+  await expect(pd).toHaveCount(0); // 시험지 창을 닫고 복사 창을 연다(창 위에 보통 창을 겹치지 않음)
   await cd.getByTestId("diag-copy-name").fill("가상 되살림 복사본");
   await cd.getByTestId("diag-copy-class").selectOption("B");
   await cd.getByTestId("diag-copy-r").check();
@@ -269,10 +273,25 @@ test("⑥ 문항 삭제 → 되살리기로 같은 자리 · 복사 창(구분 B
   await rd.getByTestId("diag-records-go").click();
   await expect(rd).toHaveCount(0);
   expect(((await apiCall(request, "diagAttempts", { paper_id: P.pid }, S.T.owner, WS)).rows as J[]).length).toBe(0);
-  await page.getByRole("dialog", { name: "시험지 고치기" }).getByTestId("diag-trash-open").click();
-  await page.getByTestId("diag-trash").getByTestId("diag-trash-restore").first().click();
-  await expect(page.getByTestId("diag-trash")).toContainText("되살릴 것이 없습니다");
+  // 비운 기록은 응시 기록 '삭제한 기록'에 묶음 한 줄(남은 1건) → 펼쳐 하나 되살리기 → 묶음이 닫힘(문제은행 되살리기 상자에서도)
+  await page.goto(url("attempts", P.pid));
+  await page.getByRole("button", { name: "삭제한 기록 보기" }).click();
+  const bt = page.getByTestId("diag-att-batch");
+  await expect(bt).toHaveCount(1);
+  await expect(bt).toContainText("학생 기록 비우기");
+  await expect(bt.getByTestId("diag-att-batch-left")).toHaveText("남은 1건");
+  await bt.getByTestId("diag-att-batch-open").click();
+  await expect(bt.getByTestId("diag-att-batch-row")).toContainText("가상응시생");
+  await shot(page, "attempts_batch_1440");
+  await bt.getByTestId("diag-att-one-restore").click();
+  await expect(page.getByTestId("diag-att-batch")).toHaveCount(0);
   expect(((await apiCall(request, "diagAttempts", { paper_id: P.pid }, S.T.owner, WS)).rows as J[]).length).toBe(1);
+  await page.goto(url("papers"));
+  await page.getByTestId("diag-papers").getByText("가상 되살림 시험지").click();
+  await page.getByRole("dialog", { name: "시험지 고치기" }).getByTestId("diag-trash-open").click();
+  await expect(page.getByRole("dialog", { name: "시험지 고치기" })).toHaveCount(0);
+  await expect(page.getByTestId("diag-trash")).toContainText("되살릴 것이 없습니다");
+  expect(stacked).toEqual([]);
 });
 
 /** 무음 WAV(초) — 듣기 소리 대신 */

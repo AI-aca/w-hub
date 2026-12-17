@@ -3,6 +3,9 @@
 //   학생 기록 비우기: 그 시험지의 응시 줄에 지운 표시(deleted_at — 응시 기록 삭제와 같은 표시, 성적표·통계에서 빠짐) ·
 //     입장 코드는 응시 관리 목록에서 숨기고(cleared_at) 아직 쓰지 않았거나 시험 중인 코드는 폐기한다(되살려도 폐기는 그대로 — 새 코드를 발급).
 //     시험지 이름을 다시 적어야 한다(잘못 누름 막기). dry: true 면 지울 수만 센다.
+//     응시 지우기·되살리기는 응시 기록 화면과 한 길(lib/diag_delete.ts) — 비운 응시는 묶음 하나로 남아 응시 기록 '삭제한 기록'에도 묶음 한 줄로 보이고,
+//     거기서 하나씩 되살려도 이 상자의 남은 수가 맞게 준다(마지막 하나가 돌아오면 이 줄도 닫힘).
+//   여럿 삭제 묶음(kind attempts)은 응시 기록 화면에서 다룬다 — 이 상자 목록에는 보이지 않는다.
 //   동시에: 같은 시험지 잠금(lockPaper) · 상자 줄 잠금(for update) — 두 번 되살리기는 뒤의 것이 '이미 되살림'을 받는다.
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
@@ -11,12 +14,13 @@ import { areaOpen } from "../../lib/area_open.ts";
 import { fail, numIn } from "../../lib/util.ts";
 import { BANK, diagAdmin, lockPaper, paperOf, paperParts, RECORDS_NEED, textIn } from "../../lib/bank_data.ts";
 import { restoreBundle, restoreClear, restoreQuestion } from "../../lib/bank_trash.ts";
+import { deleteAttempts, lockDeletes, recordsAdmin, restoreBatch } from "../../lib/diag_delete.ts";
 
 const ADMIN_KINDS = ["clear", "records"];
 async function list(tx: Tx, ws: string, paperId: number) {
   return await tx`select t.id::int as id, t.kind, t.label, t.deleted_at, coalesce(u.name, t.deleted_by) as deleted_by_name
     from bank.trash t left join core.users u on u.email = t.deleted_by
-    where t.workspace_id = ${ws} and t.paper_id = ${paperId} and t.restored_at is null order by t.deleted_at desc, t.id desc limit 200`;
+    where t.workspace_id = ${ws} and t.paper_id = ${paperId} and t.restored_at is null and t.kind <> 'attempts' order by t.deleted_at desc, t.id desc limit 200`;
 }
 /** 시험지의 진단 시험에서 지금 비울 것: 응시 줄(지운 표시 없는 것) · 목록에 보이는 입장 코드 · 그 가운데 아직 쓸 수 있는 코드 */
 async function recordsOf(tx: Tx, ws: string, paperId: number, assessmentId: number | null) {
@@ -44,8 +48,10 @@ export default [
       if (!t0) fail("없는 항목입니다. 목록을 새로 불러온 뒤 다시 하세요.", 404, "not_found");
       if (ADMIN_KINDS.includes(t0.kind) && !(await areaOpen(tx, me, ws, BANK, "admin"))) fail("시험지 비우기·학생 기록 비우기는 문제은행 관리 권한이 있어야 되살릴 수 있습니다.", 403, "forbidden");
       if (t0.kind === "records" && !(await diagAdmin(tx, me, ws))) fail(RECORDS_NEED, 403, "forbidden");
+      if (t0.kind === "attempts" && !(await recordsAdmin(tx, me, ws))) fail(RECORDS_NEED, 403, "forbidden"); // 여럿 삭제 묶음은 응시 기록 화면 몫 — 이 길로는 관리 둘만
       const p = await paperOf(tx, ws, t0.paper_id);
       await lockPaper(tx, p.id);
+      if (t0.kind === "records" || t0.kind === "attempts") await lockDeletes(tx, ws); // 차례: 시험지 → 응시 지우기(응시 기록 화면은 응시 지우기만 잡는다)
       const [t] = await tx`select kind, label, data, restored_at from bank.trash where id = ${id} for update`;
       const out = async (extra: Record<string, unknown>) => ({ ok: true, ...extra, rows: await list(tx, ws, p.id), ...(await paperParts(tx, ws, p.id)) });
       if (t.restored_at) return await out({ same: true });
@@ -58,11 +64,9 @@ export default [
       } else if (t.kind === "clear") {
         n = await restoreClear(tx, ws, p.id, t.data, me.email);
       } else {
-        const d = t.data as { attempts: number[]; sessions: number[]; at: string };
-        const a = p.assessment_id == null ? [] : await tx`update assess.attempts set deleted_at = null, deleted_by = '', ver = ver + 1, updated_by = ${me.email}, updated_at = now()
-          where assessment_id = ${p.assessment_id} and id = any(${d.attempts}::bigint[]) and deleted_at = ${d.at}::timestamptz returning id`;
-        await tx`update assess.diag_sessions set cleared_at = null, ver = ver + 1, updated_at = now() where paper_id = ${p.id} and id = any(${d.sessions}::bigint[]) and cleared_at = ${d.at}::timestamptz`;
-        n = a.length;
+        n = (await restoreBatch(tx, ws, id, me.email)).restored; // 응시 묶음(되살린 것으로 표시까지 함)
+        await log(tx, me.email, "되살리기", { paper_id: p.id, trash: id, kind: t.kind, n }, ws, BANK);
+        return await out({ restored: n, kind: t.kind });
       }
       await tx`update bank.trash set restored_at = now(), restored_by = ${me.email} where id = ${id}`;
       await log(tx, me.email, "되살리기", { paper_id: p.id, trash: id, kind: t.kind, n }, ws, BANK);
@@ -77,20 +81,17 @@ export default [
       if (!(await diagAdmin(tx, me, ws))) fail(RECORDS_NEED, 403, "forbidden");
       const p = await paperOf(tx, ws, body.id, true, true);
       await lockPaper(tx, p.id);
+      await lockDeletes(tx, ws); // 차례: 시험지 → 응시 지우기(응시 기록 화면의 지우기·되살리기와 섞이지 않게 세기 전에)
       const r = await recordsOf(tx, ws, p.id, p.assessment_id);
       const counts = { attempts: r.attempts.length, sessions: r.sessions.length, live: r.live.length };
       if (body.dry === true) return { ok: true, ...counts };
       if (textIn(body.name, 80, "시험지 이름", true) !== p.name.trim()) fail("시험지 이름이 맞지 않습니다. 이름을 그대로 다시 적어 주세요.", 400, "name");
       if (!r.attempts.length && !r.sessions.length) return { ok: true, same: true, ...counts };
-      const [{ at }] = await tx`select now()::text as at`;
-      if (r.attempts.length) await tx`update assess.attempts set deleted_at = ${at}::timestamptz, deleted_by = ${me.email}, ver = ver + 1, updated_by = ${me.email}, updated_at = now()
-        where id = any(${r.attempts}::bigint[])`;
+      const { at } = await deleteAttempts(tx, { ws, ids: r.attempts, by: me.email, kind: "records", paperId: p.id,
+        label: `학생 기록 비우기 · 응시 ${r.attempts.length}건 · 입장 코드 ${r.sessions.length}개`, extra: { sessions: r.sessions, revoked: r.live } });
       if (r.live.length) await tx`update assess.diag_sessions set status = 'revoked', revoked_at = now(), revoked_by = ${me.email}, ver = ver + 1, updated_at = now()
         where id = any(${r.live}::bigint[])`;
       if (r.sessions.length) await tx`update assess.diag_sessions set cleared_at = ${at}::timestamptz, ver = ver + 1, updated_at = now() where id = any(${r.sessions}::bigint[])`;
-      await tx`insert into bank.trash (workspace_id, paper_id, kind, label, data, deleted_by)
-        values (${ws}, ${p.id}, 'records', ${`학생 기록 비우기 · 응시 ${r.attempts.length}건 · 입장 코드 ${r.sessions.length}개`},
-                ${tx.json({ attempts: r.attempts, sessions: r.sessions, revoked: r.live, at } as never)}, ${me.email})`;
       await log(tx, me.email, "학생 기록 비우기", { paper_id: p.id, ...counts }, ws, BANK);
       return { ok: true, ...counts };
     },

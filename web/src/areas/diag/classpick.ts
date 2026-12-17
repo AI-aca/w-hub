@@ -47,7 +47,8 @@ export function gradeField(o: { value: string; onPick: (v: string) => void; test
   if (!gs.length) return html`<label class="fld"><span>${lab}</span><input maxlength="10" placeholder="예: 중2" data-testid=${o.testid ?? nothing} .value=${live(o.value)}
     @input=${(e: Event) => o.onPick((e.target as HTMLInputElement).value)}></label>`;
   const known = !o.value || gs.some((g) => normGrade(g) === normGrade(o.value));
-  return html`<label class="fld"><span>${lab}</span><select class="sel" data-testid=${o.testid ?? nothing} @change=${(e: Event) => o.onPick((e.target as HTMLSelectElement).value)}>
+  const cur = gs.find((g) => normGrade(g) === normGrade(o.value)) ?? o.value; // 고르기 칸 값(되돌린 값도 화면에 보이게 live — ?selected 만으로는 사용자가 고른 칸이 남음)
+  return html`<label class="fld"><span>${lab}</span><select class="sel" data-testid=${o.testid ?? nothing} .value=${live(cur)} @change=${(e: Event) => o.onPick((e.target as HTMLSelectElement).value)}>
     <option value="" ?selected=${!o.value}>학년을 고르세요</option>${known ? nothing : html`<option value=${o.value} selected>${o.value}(등록 안 됨)</option>`}
     ${gs.map((g) => html`<option value=${g} ?selected=${normGrade(g) === normGrade(o.value)}>${g}</option>`)}</select></label>`;
 }
@@ -60,7 +61,7 @@ export function classField(o: { grade: string; value: string; rec?: string | nul
   const cs = classesOf(o.grade), known = !o.value || cs.some((c) => c.name === o.value);
   const first = !o.grade ? "학년을 먼저 고르세요" : cs.length ? (o.rec === undefined ? "학급 없음" : "점수를 넣으면 추천") : "이 학년에 등록한 학급이 없습니다";
   return html`<label class="fld"><span>${lab}${o.rec ? html` <small class="note" data-testid="diag-rec">추천: ${o.rec}</small>` : nothing}</span>
-    <select class="sel" data-testid=${o.testid ?? nothing} ?disabled=${!o.grade} @change=${(e: Event) => o.onPick((e.target as HTMLSelectElement).value)}>
+    <select class="sel" data-testid=${o.testid ?? nothing} ?disabled=${!o.grade} .value=${live(o.value)} @change=${(e: Event) => o.onPick((e.target as HTMLSelectElement).value)}>
     <option value="" ?selected=${!o.value}>${first}</option>${known ? nothing : html`<option value=${o.value} selected>${o.value}(등록 안 됨)</option>`}
     ${cs.map((c) => html`<option value=${c.name} ?selected=${c.name === o.value}>${c.name}${c.is_below ? "(미달반)" : ""}${c.name === o.rec ? " · 추천" : ""}</option>`)}</select></label>`;
 }

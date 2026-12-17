@@ -2578,6 +2578,15 @@
    ]
   },
   {
+   "action": "diagAttemptBatchRestore",
+   "area": "scores_diag",
+   "does": "작업공간 B 온라인 진단 — 한 번에 지운 응시 기록 묶음(여럿 삭제·학생 기록 비우기) 전체 되살리기(편집, 비우기 묶음은 문제은행 관리 + 성적·온라인 진단 관리)",
+   "from": [
+    "온라인 진단 기능:BULK_DELETE_STUDENTS",
+    "온라인 진단 기능:RESET_DB"
+   ]
+  },
+  {
    "action": "diagManualSave",
    "area": "scores_diag",
    "does": "작업공간 B 온라인 진단 — 수동 입력 새로 만들기·고치기(편집): 문항별 또는 영역별, 만점 넘김 거절",

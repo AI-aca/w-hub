@@ -110,6 +110,14 @@ function paperDialog(app: App, p: Paper | null): void {
     } catch (e) { err = errMsg(e); redraw(); }
   };
   const lock = !ed;
+  /** 시험지 창 안 단추가 여는 다른 창(복사·되살리기·학생 기록 비우기): 창 위에 보통 창을 겹치지 않게 시험지 창을 먼저 닫는다(화면 기준 '겹침').
+   *  고친 칸이 있으면 먼저 묻는다(확인 창은 겹쳐도 됨) */
+  const changed = () => !!p && JSON.stringify(values()) !== JSON.stringify({ name: p.name.trim(), classification: p.classification, target_grade: (p.target_grade ?? "").trim(), time_limit_min: Number(p.time_limit_min) });
+  const go = (close: () => void) => async (open: () => void) => {
+    if (changed() && !(await ask("시험지 창 닫기", "고친 내용을 저장하지 않았습니다. 저장하지 않고 시험지 창을 닫은 뒤 열까요?", "닫고 열기"))) return;
+    close();
+    open();
+  };
   openDialog(p ? (ed ? "시험지 고치기" : "시험지") : "새 시험지", (close, redraw) => html`<div class="db"><div class="form">
     <label class="fld full"><span>시험지 이름</span><input data-testid="diag-paper-name" maxlength="80" ?disabled=${lock} .value=${live(f.name)}
       @input=${(e: Event) => { f.name = (e.target as HTMLInputElement).value; redraw(); }}></label>
@@ -128,8 +136,8 @@ function paperDialog(app: App, p: Paper | null): void {
     <button class="btn" ?disabled=${sv.busy || !p.q_count && !p.bundle_count} @click=${async () => {
       if (await ask("시험지 비우기", `‘${p.name}’의 문항 ${p.q_count}개와 묶음 ${p.bundle_count}개를 모두 삭제할까요? 시험지 이름과 올린 파일은 남고, ‘되살리기’에서 되돌릴 수 있습니다.`, "비우기")) await send(redraw, close, "bankPaperClear", { id: p.id, ver: p.ver }, "시험지를 비웠습니다.", () => { if (S.pid === p.id) S.partsFor = 0; });
     }}>비우기</button>` : nothing}
-    ${p && ed ? html`<button class="btn" data-testid="diag-paper-copy" ?disabled=${sv.busy} @click=${() => copyDialog(app, p, close)}>복사…</button>` : nothing}
-    ${p ? paperExtraButtons(app, p, sv.busy) : nothing}
+    ${p && ed ? html`<button class="btn" data-testid="diag-paper-copy" ?disabled=${sv.busy} @click=${() => void go(close)(() => copyDialog(app, p))}>복사…</button>` : nothing}
+    ${p ? paperExtraButtons(app, p, sv.busy, (open) => void go(close)(open)) : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>${ed ? "취소" : "닫기"}</button>
     ${ed ? html`<button class="btn pri" data-testid="diag-paper-save" ?disabled=${sv.busy || !f.name.trim()} @click=${async () => {
       const v = values();

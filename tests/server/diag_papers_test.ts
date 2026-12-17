@@ -175,11 +175,100 @@ Deno.test({ name: "학생 기록 비우기: 관리만 · 이름 다시 적기 ·
   ok200(await W("bd", "bankTrashRestore", { id: t.id }));
   eq((await sql`select deleted_at from assess.attempts where id = ${b.attempt}`)[0].deleted_at, null);
   eq((ok200(await W("de", "diagSessions", { paper_id: P.pid })).rows as J[]).length, 2);
-  // 그사이 따로 지웠다 되살린 응시처럼 표시 시각이 다르면 건드리지 않음 — 다시 비우고, 한 줄을 따로 지운 시각으로 바꾼 뒤 되살림
+  // 그사이 응시 기록 화면에서 따로 되살린 응시는 묶음에서 빠진다 — 다시 비우고, 그 하나를 낱낱으로 되살린 뒤 따로 지우면 묶음 되살리기가 건드리지 않음
   ok200(await W("owner", "bankRecordsClear", { id: P.pid, name: "가상 기록 비우기" }));
-  await sql`update assess.attempts set deleted_at = now() - interval '1 day' where id = ${b.attempt}`;
   const t2 = (await trashOf(P.pid)).find((x) => x.kind === "records")!;
-  eq(ok200(await W("owner", "bankTrashRestore", { id: t2.id })).restored, 0);
+  const v1 = (await sql`select ver from assess.attempts where id = ${b.attempt}`)[0].ver;
+  ok200(await W("owner", "diagAttemptDelete", { id: b.attempt, ver: v1, restore: true }));
+  eq((await trashOf(P.pid)).some((x) => x.id === t2.id), false, "응시가 하나뿐인 묶음은 그 하나가 돌아오면 닫힘");
+  const v2 = (await sql`select ver from assess.attempts where id = ${b.attempt}`)[0].ver;
+  ok200(await W("owner", "diagAttemptDelete", { id: b.attempt, ver: v2 }));
+  eq(ok200(await W("owner", "bankTrashRestore", { id: t2.id })).same, true);
+  eq((await sql`select deleted_at is not null as d, deleted_batch from assess.attempts where id = ${b.attempt}`)[0], { d: true, deleted_batch: null }, "따로 지운 것은 그대로");
+}});
+
+/** 가상 응시 n개 제출(시험지 P) → 응시 번호들 */
+const submitted = async (pid: number, names: string[], q: number) => {
+  const out: number[] = [];
+  for (const n of names) { const b = await begin(pid, n); ok200(await call({ action: "diagSubmit", session: b.session, answers: { [q]: "apple" } })); out.push(b.attempt); }
+  return out;
+};
+const verOf = async (id: number) => (await sql`select ver from assess.attempts where id = ${id}`)[0].ver as number;
+const deletedView = async (who: string, pid: number) => ok200(await W(who, "diagAttempts", { paper_id: pid, deleted: true }));
+const hiddenCodes = async (pid: number) => (await sql`select count(*)::int as n from assess.diag_sessions where paper_id = ${pid} and cleared_at is not null`)[0].n as number;
+
+Deno.test({ name: "지우기 한 길: 여럿 삭제는 묶음 한 줄(남은 수) → 하나씩 되살리면 줄고 마지막에 닫힘 · 하나만 지우면 묶음 없음", ...opts, fn: async () => {
+  const P = await paper("가상 묶음 지우기");
+  const [a1, a2, a3] = await submitted(P.pid, ["가상묶음일", "가상묶음이", "가상묶음삼"], P.q[1]);
+  ok200(await W("de", "diagAttemptDelete", { items: [{ id: a1, ver: await verOf(a1) }, { id: a2, ver: await verOf(a2) }] }));
+  ok200(await W("de", "diagAttemptDelete", { id: a3, ver: await verOf(a3) }));
+  let v = await deletedView("de", P.pid);
+  eq((v.batches as J[]).map((b) => [b.kind, b.left, b.total]), [["attempts", 2, 2]]);
+  const bid = v.batches[0].id;
+  eq(Object.fromEntries((v.rows as J[]).map((r) => [r.id, r.batch])), { [a1]: bid, [a2]: bid, [a3]: null }, "하나만 지운 것은 묶음 없음");
+  eq((await trashOf(P.pid)).some((x) => x.id === bid), false, "여럿 삭제 묶음은 문제은행 되살리기 상자에 안 보임");
+  ok200(await W("de", "diagAttemptDelete", { id: a1, ver: await verOf(a1), restore: true }));
+  v = await deletedView("de", P.pid);
+  eq((v.batches as J[]).map((b) => b.left), [1], "남은 수가 줄어듦");
+  ok200(await W("de", "diagAttemptDelete", { id: a2, ver: await verOf(a2), restore: true }));
+  v = await deletedView("de", P.pid);
+  eq(v.batches, [], "마지막 하나가 돌아오면 묶음 닫힘");
+  eq((await sql`select restored_at is not null as r from bank.trash where id = ${bid}`)[0].r, true);
+  // 묶음 전체 되살리기
+  ok200(await W("de", "diagAttemptDelete", { items: [{ id: a1, ver: await verOf(a1) }, { id: a2, ver: await verOf(a2) }] }));
+  const b2 = (await deletedView("de", P.pid)).batches[0].id;
+  no(await W("dv", "diagAttemptBatchRestore", { id: b2 }), 403, "보기 권한");
+  eq(ok200(await W("de", "diagAttemptBatchRestore", { id: b2 })).restored, 2);
+  eq(ok200(await W("de", "diagAttemptBatchRestore", { id: b2 })).same, true, "두 번째는 이미 되살림");
+  eq((await sql`select count(*)::int as n from assess.attempts where id = any(${[a1, a2]}::bigint[]) and deleted_at is null and deleted_batch is null`)[0].n, 2);
+}});
+
+Deno.test({ name: "지우기 한 길: 학생 기록 비우기도 묶음 — 응시 기록에서 하나만 되살려도 그 코드 숨김이 풀리고 남은 수가 줆 · 권한은 비우기와 같음", ...opts, fn: async () => {
+  const name = "가상 비우기 묶음";
+  const P = await paper(name);
+  const [a1, a2] = await submitted(P.pid, ["가상비움일", "가상비움이"], P.q[1]);
+  await issue(P.pid, "가상비움대기");
+  ok200(await W("bd", "bankRecordsClear", { id: P.pid, name }));
+  eq(await hiddenCodes(P.pid), 3);
+  let v = await deletedView("de", P.pid);
+  eq((v.batches as J[]).map((b) => [b.kind, b.left]), [["records", 2]]);
+  const bid = v.batches[0].id;
+  no(await W("de", "diagAttemptDelete", { id: a1, ver: await verOf(a1), restore: true }), 403, "진단 편집만으로는 비우기 묶음 되살리기 못 함");
+  no(await W("de", "diagAttemptBatchRestore", { id: bid }), 403);
+  ok200(await W("bd", "diagAttemptDelete", { id: a1, ver: await verOf(a1), restore: true }));
+  eq(await hiddenCodes(P.pid), 2, "되살린 응시의 입장 코드만 다시 보임");
+  v = await deletedView("bd", P.pid);
+  eq((v.batches as J[]).map((b) => b.left), [1]);
+  eq((await trashOf(P.pid)).some((x) => x.id === bid), true, "문제은행 상자에도 아직 남음");
+  eq(ok200(await W("bd", "diagAttemptBatchRestore", { id: bid })).restored, 1);
+  eq(await hiddenCodes(P.pid), 0, "묶음을 닫으면 남은 코드도 다시 보임");
+  eq((await trashOf(P.pid)).some((x) => x.id === bid), false, "문제은행 상자에서도 닫힘");
+  eq((await sql`select count(*)::int as n from assess.attempts where id = any(${[a1, a2]}::bigint[]) and deleted_at is null`)[0].n, 2);
+}});
+
+Deno.test({ name: "경합: 같은 묶음 되살리기 둘 → 한 번만 · 묶음 되살리기와 하나 되살리기가 같은 순간 → 모두 돌아오고 묶음은 닫힘", ...opts, fn: async () => {
+  const mk = async () => {
+    const P = await paper(`가상 경합 묶음 ${Date.now()}`);
+    const ids = await submitted(P.pid, ["가상경합일", "가상경합이"], P.q[1]);
+    ok200(await W("de", "diagAttemptDelete", { items: await Promise.all(ids.map(async (id) => ({ id, ver: await verOf(id) }))) }));
+    return { P, ids, bid: (await deletedView("de", P.pid)).batches[0].id as number, v0: await verOf(ids[0]) };
+  };
+  await race(["diagAttemptBatchRestore"], {
+    rounds: R, setup: mk, statuses: [200, 200],
+    calls: same(2, (x: J) => W("de", "diagAttemptBatchRestore", { id: x.bid })),
+    check: async (rs, x) => {
+      eq(rs.filter((r) => r.json.same).length, 1, "하나는 이미 되살림");
+      eq((await sql`select count(*)::int as n from assess.attempts where id = any(${x.ids}::bigint[]) and deleted_at is null`)[0].n, 2);
+    },
+  });
+  await race(["diagAttemptBatchRestore", "diagAttemptDelete"], {
+    rounds: R, setup: mk, statuses: [200, 200],
+    calls: [(x: J) => W("de", "diagAttemptBatchRestore", { id: x.bid }), (x: J) => W("de", "diagAttemptDelete", { id: x.ids[0], ver: x.v0, restore: true })],
+    check: async (_rs, x) => {
+      eq((await sql`select count(*)::int as n from assess.attempts where id = any(${x.ids}::bigint[]) and deleted_at is null and deleted_batch is null`)[0].n, 2);
+      eq((await sql`select restored_at is not null as r from bank.trash where id = ${x.bid}`)[0].r, true);
+    },
+  });
 }});
 
 Deno.test({ name: "시험지 복사: 이름·구분·학년·시간 · 문항 안 복사 · 학생 기록 복사(관리만, 점수·코멘트·문항 연결) · 구분 잠금", ...opts, fn: async () => {

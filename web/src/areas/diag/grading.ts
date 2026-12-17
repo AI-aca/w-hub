@@ -14,6 +14,7 @@ import type { App } from "../../shell/app";
 import { head, withHead } from "../../shell/layout";
 import { S } from "./bank/state";
 import { type AttemptRow, gradeChip, paperChip, pt, score, waiting } from "./common";
+import { diagRecent, diagYear, diagYears } from "./dates";
 
 type Row = AttemptRow & { pending: number; ai_failed: number };
 interface Item {
@@ -35,14 +36,14 @@ async function load(app: App): Promise<void> {
 export function gradingMain(app: App): TemplateResult {
   if (C.ws !== app.ws) Object.assign(C, { ws: app.ws, key: "", rows: null, err: "", status: "", year: "", recent: true });
   if (C.key !== `${S.pid}|${C.status}`) { C.rows = null; void load(app); }
-  const all = C.rows, years = yearsOf(all ?? []);
-  const rows = all ? all.filter((r) => (!C.year || yearOf(r) === C.year) && (!C.recent || recent(r))) : null;
+  const all = C.rows, years = diagYears(all ?? []);
+  const rows = all ? all.filter((r) => (!C.year || diagYear(r) === C.year) && (!C.recent || diagRecent(r))) : null;
   const hd = head({
     title: "채점 관리", chips: html`${paperChip()}${rows ? html`<span class="chip">${rows.length}건</span>` : nothing}`,
     actions: html`<button class="btn" @click=${() => void load(app)}>새로 불러오기</button>`,
     cond: html`<div class="diag-row diag-filter" role="group" aria-label="채점 상태">${FILTERS.map((f) => html`<button class="btn sm" aria-pressed=${C.status === f.k ? "true" : "false"}
       @click=${() => { C.status = f.k; app.redraw(); }}>${f.l}</button>`)}</div>
-      <label class="cf"><span class="cf-l">응시 연도</span><select class="sel" data-testid="diag-grade-year" @change=${(e: Event) => { C.year = (e.target as HTMLSelectElement).value; app.redraw(); }}>
+      <label class="cf"><span class="cf-l">응시 연도</span><select class="sel" data-testid="diag-grade-year" .value=${live(C.year)} @change=${(e: Event) => { C.year = (e.target as HTMLSelectElement).value; app.redraw(); }}>
         <option value="" ?selected=${!C.year}>모든 해</option>${years.map((y) => html`<option value=${y} ?selected=${y === C.year}>${y}년</option>`)}</select></label>
       <label class="cf diag-check"><input type="checkbox" data-testid="diag-grade-recent" .checked=${live(C.recent)} @change=${(e: Event) => { C.recent = (e.target as HTMLInputElement).checked; app.redraw(); }}>최근 1개월만</label>`,
   });
@@ -69,19 +70,7 @@ export function gradingMain(app: App): TemplateResult {
   </div>`);
 }
 
-/** 응시일(없으면 제출일) — 연도·최근 1개월 거르기의 기준(원본은 응시일) */
-/** 날짜 칸(test_date)은 앞 10자, 제출 시각(UTC)은 이 브라우저의 날짜로 — 한국 0~9시 제출이 앞날로 잡히지 않게(검수 Rv277 낮음 4) */
-const localDay = (v: string): string => { const d = new Date(v); return isNaN(d.getTime()) ? v.slice(0, 10) : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
-const dayOf = (r: Row): string => (r.test_date ? String(r.test_date).slice(0, 10) : r.submitted_at ? localDay(r.submitted_at) : "");
-const yearOf = (r: Row): string => dayOf(r).slice(0, 4);
-const yearsOf = (rows: Row[]): string[] => [...new Set(rows.map(yearOf).filter((y) => /^\d{4}$/.test(y)))].sort((a, b) => b.localeCompare(a));
-/** 응시일이 한 달 안(원본: 오늘에서 달을 하나 뺀 날 이후, 날짜가 없으면 뺌) */
-function recent(r: Row): boolean {
-  const d = dayOf(r);
-  if (!d) return false;
-  const ago = new Date(); ago.setMonth(ago.getMonth() - 1);
-  return d >= `${ago.getFullYear()}-${String(ago.getMonth() + 1).padStart(2, "0")}-${String(ago.getDate()).padStart(2, "0")}`;
-}
+// 응시 연도·최근 1개월 = 한국 날짜 기준 공용 규칙(dates.ts — 성적표·응시 기록과 같음)
 
 const shown = (v: string | null | undefined) => (v == null || v === "" ? html`<span class="note">(없음)</span>` : html`<span class="diag-pre">${v}</span>`);
 

@@ -108,13 +108,20 @@ test("응시 기록: 연도·학년 거르기 · 여럿 골라 삭제 → 삭제
   await expect(list).not.toContainText("가상기록나");
   const live = async () => (await apiCall(request, "diagAttempts", { paper_id: S.p.pid }, S.T.dv, WS)).rows.map((r: J) => r.id);
   expect((await live()).filter((id: number) => id === S.a1 || id === S.a2)).toEqual([]);
-  // 되살리기
+  // 되살리기: 한 번에 지운 둘은 '삭제한 기록'에 묶음 한 줄(남은 2건) → 하나 되살리면 남은 1건 → [묶음 되살리기]로 나머지
   await page.getByRole("button", { name: "삭제한 기록 보기" }).click();
-  await page.getByTestId("diag-att-all").click();
-  await expect(page.getByTestId("diag-att-bulk")).toHaveText("고른 2건 되살리기");
-  await page.getByTestId("diag-att-bulk").click();
-  await dlg(page, "고른 기록 되살리기").getByRole("button", { name: "되살리기" }).click();
-  await expect(toast(page)).toContainText("2건 되살렸습니다.");
+  const bt = page.getByTestId("diag-att-batch");
+  await expect(bt).toHaveCount(1);
+  await expect(bt.getByTestId("diag-att-batch-left")).toHaveText("남은 2건");
+  await bt.getByTestId("diag-att-batch-open").click();
+  await expect(bt.getByTestId("diag-att-batch-row")).toHaveCount(2);
+  await bt.getByTestId("diag-att-batch-row").filter({ hasText: "가상기록가" }).getByTestId("diag-att-one-restore").click();
+  await expect(bt.getByTestId("diag-att-batch-left")).toHaveText("남은 1건 / 2건");
+  expect((await live()).filter((id: number) => id === S.a1 || id === S.a2).length).toBe(1);
+  await bt.getByTestId("diag-att-batch-restore").click();
+  await dlg(page, "묶음 되살리기").getByRole("button", { name: "되살리기" }).click();
+  await expect(toast(page)).toContainText("1건 되살렸습니다.");
+  await expect(page.getByTestId("diag-att-batch")).toHaveCount(0);
   expect((await live()).filter((id: number) => id === S.a1 || id === S.a2).sort()).toEqual([S.a1, S.a2].sort());
 });
 
