@@ -22,6 +22,7 @@ import { head } from "../../shell/layout";
 import { rejected, sciSetCards, setSaveState, svSet } from "./sciset";
 import { grow } from "../../shared/ui/textbox";
 import { ciqSettingsTab } from "./common_iq";
+import { isFo } from "./fowords";
 import { hiddenReset, hiddenStudentsCard } from "./diaghidden";
 
 interface Cut { min: number | null; label: string }
@@ -156,7 +157,8 @@ export function settingsMain(app: App): TemplateResult {
   if (S.ws !== app.ws) { Object.assign(S, { ws: app.ws, data: null, err: "", p: null, part: "" }); B.split = null; svSet(""); }
   // 다른 갈래로 옮기면 그 갈래의 첫 지시문을 연다(고치던 글이 있으면 옮기기 전에 위 hashchange 가 묻는다)
   if (S.part !== part) {
-    S.part = part; S.tab = S.nextTab || "base"; S.p = null; S.pMsg = ""; svSet(""); hiddenReset();
+    // 작업공간 B 면접 설정은 공통면접질문 갈래를 먼저(찾기 시험 390 '모두에게 묻는 면접 질문 고치기' 4번 → 3번, 총괄 결정 12-17). 예상질문 지시문은 옆 갈래
+    S.part = part; S.tab = S.nextTab || (part === "interview" && isFo(app.ws) ? "ciq" : "base"); S.p = null; S.pMsg = ""; svSet(""); hiddenReset();
     const first = myPrompts()[0]?.key;
     if (first) { S.key = first; if (S.data) void loadPrompt(app, first); }
   }

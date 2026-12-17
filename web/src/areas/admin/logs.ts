@@ -70,12 +70,15 @@ async function loadLogs(app: App, more: boolean): Promise<void> {
 export function logsMain(app: App): TemplateResult {
   const rows = S.rows;
   const wsName = (id: string | null) => app.me.workspaces.find((w) => w.id === id)?.name ?? "";
+  // 휴대폰(767 아래): 내용을 무엇을 칸 아래 줄로 내려 한 칸에(둘러보기 M1 — 따로 두면 누가·무엇을이 폭을 먹어 내용이 옆으로 밀려 안 보임)
+  const phone = typeof matchMedia === "function" && matchMedia("(max-width:767px)").matches;
+  const detail = (r: Log) => html`<span class="log-detail">${logDetail(r.detail, r.area, r.action, app.me)}</span>`;
   const cols: Col<Log>[] = [
     { key: "at", label: "시각", value: (r) => r.at, cell: (r) => dtcell(r.at) },
     // 누가: 계정 이름(이름이 없는 계정만 이메일). 이메일은 마우스를 올리면 보인다
     { key: "who", label: "누가", left: true, value: (r) => r.name || r.email, cell: (r) => html`<span class="log-who" title=${r.email}>${r.name || r.email}</span>` },
-    { key: "action", label: "무엇을", value: (r) => r.action, cell: (r) => html`<b>${r.action}</b>${r.workspace_id && !S.ws ? html`<div class="log-ws">${wsName(r.workspace_id)}</div>` : nothing}` },
-    { key: "detail", label: "내용", wrap: true, value: (r) => JSON.stringify(r.detail), cell: (r) => html`<span class="log-detail">${logDetail(r.detail, r.area, r.action, app.me)}</span>` },
+    { key: "action", label: phone ? "무엇을 · 내용" : "무엇을", wrap: phone, value: (r) => r.action, cell: (r) => html`<b>${r.action}</b>${r.workspace_id && !S.ws ? html`<div class="log-ws">${wsName(r.workspace_id)}</div>` : nothing}${phone ? html`<div class="log-detail-in">${detail(r)}</div>` : nothing}` },
+    ...(phone ? [] : [{ key: "detail", label: "내용", wrap: true, value: (r: Log) => JSON.stringify(r.detail), cell: detail } as Col<Log>]),
   ];
   const narrow = ["who", "action", "detail"]; // 좁은 폭 차례(공용 표 opt.narrow): 누가(고정 칸) 다음 무엇을·내용, 시각은 뒤로(H5 — 내용은 무엇을과 같이 읽어야 뜻이 됨)
   const pick = () => { markQ("adminLogs", cond()); S.rows = null; S.err = ""; void loadLogs(app, false); };

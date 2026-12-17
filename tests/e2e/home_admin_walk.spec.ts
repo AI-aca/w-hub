@@ -71,7 +71,8 @@ test("H5: 390 에서 계정·권한은 이름 → 권한, 변경 기록은 누�
   await shot(page, "계정권한_390");
   await page.goto("/#/weiz/admin/logs");
   await expect(page.locator(".main table.t tbody tr").first()).toBeVisible();
-  expect(await ths(page)).toEqual(["누가", "무엇을", "내용", "시각"]);
+  expect(await ths(page)).toEqual(["누가", "무엇을 · 내용", "시각"]); // 390: 내용은 무엇을 칸 아래 줄(걷기 M1 — 따로 두면 화면 밖으로 밀림)
+  await expect(page.locator(".main table.t tbody tr", { hasText: "사용자 등록" }).first().locator(".log-detail-in")).toContainText("walk-");
   await shot(page, "변경기록_390");
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect.poll(() => ths(page)).toEqual(["시각", "누가", "무엇을", "내용"]);
