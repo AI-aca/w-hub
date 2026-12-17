@@ -120,9 +120,19 @@ test("③ 붙여 넣어 더하기: 글을 붙이면 문항·보기·정답·묶�
     "정답: apple",
     "7. 뺄 가상 문항?",
     "① 가 ② 나",
+    "8. 가상 대화를 읽고 물음에 답하세요.",
+    "Answer: He is at home.",
   ].join("\n"));
   const qs = d.getByTestId("diag-paste-q");
-  await expect(qs).toHaveCount(3);
+  await expect(qs).toHaveCount(4);
+  // 정답으로 읽은 줄은 원문째 보이고 · [정답 줄 아님]이면 그 줄이 지문으로 돌아감(검수 Rv279 중간 2)
+  await expect(qs.nth(1).getByTestId("diag-paste-ansline")).toHaveText("정답으로 읽은 줄: “정답: apple”");
+  await expect(qs.nth(3).getByTestId("diag-paste-ansline")).toContainText("Answer: He is at home.");
+  await qs.nth(3).getByTestId("diag-paste-notans").click();
+  await expect(qs.nth(3).getByTestId("diag-paste-ansline")).toHaveCount(0);
+  await expect(qs.nth(3)).toContainText("정답: 없음");
+  await expect(qs.nth(3).locator(".bk-pt.note")).toHaveText("Answer: He is at home.");
+  await d.getByLabel("8번 넣기").uncheck();
   await expect(qs.nth(0)).toContainText("객관형");
   await expect(qs.nth(0)).toContainText("묶음 1");
   await expect(qs.nth(0).locator("li.ok")).toContainText("가상 나");

@@ -29,6 +29,18 @@ Deno.test("① 허용 태그만 남고 속성은 모두 빠진다", () => {
   strictEqual(safe("Tom & Jerry &amp; &lt;b&gt;"), "Tom &amp; Jerry &amp; &lt;b&gt;");
 });
 
+Deno.test("①-2 알 수 없는 꺾쇠는 글자로 남는다(예전 날글 '<A>와 <B>' · 옮겨 온 옛 문항 — 검수 Rv279 낮음 2)", () => {
+  strictEqual(safe("<A>와 <B>에 들어갈 말로 알맞은 것은?"), "&lt;A&gt;와 &lt;B&gt;에 들어갈 말로 알맞은 것은?");
+  strictEqual(safe("(A) <I> think <P> is right"), "(A) &lt;I&gt; think &lt;P&gt; is right");
+  strictEqual(safe("<Note> 가상 <보기> <abc> 끝 </abc>"), "&lt;Note&gt; 가상 &lt;보기&gt; &lt;abc&gt; 끝 &lt;/abc&gt;");
+  strictEqual(safe("a<b && c>d"), "a<b>d</b>", "소문자 HTML 태그 이름(b)은 태그로 읽음 — 속성은 버림");
+  strictEqual(safe("x <C>, <D> & <E>"), "x &lt;C&gt;, &lt;D&gt; &amp; &lt;E&gt;");
+  strictEqual(safe("<B CLASS=x>큰 글자</B>"), "<b>큰 글자</b>", "속성이 있는 대문자 한 글자와 그 닫는 짝은 태그");
+  strictEqual(safe("<b>굵게</b> <B>"), "<b>굵게</b> &lt;B&gt;");
+  deepStrictEqual(richTree("<A>와 <B>"), ["<A>와 <B>"]);
+  strictEqual(richPlain("빈칸 <A> 에 <u>밑줄</u>"), "빈칸 <A> 에 밑줄");
+});
+
 Deno.test("② 위험한 글은 실행될 자리가 없다(스크립트·이벤트·주소·숨긴 태그)", () => {
   const cases: [string, string][] = [
     ["<script>alert(1)</script>문항", "문항"],
@@ -43,7 +55,7 @@ Deno.test("② 위험한 글은 실행될 자리가 없다(스크립트·이벤�
     ["<style>*{display:none}</style>보임", "보임"],
     ["<!-- <script>alert(1)</script> -->주석 뒤", "주석 뒤"],
     ["<<script>alert(1)//<</script>", "&lt;"],
-    ["<scr<script>ipt>alert(1)</script>", "ipt&gt;alert(1)"],
+    ["<scr<script>ipt>alert(1)</script>", "&lt;scr&lt;script&gt;ipt&gt;alert(1)"], // 'scr' 은 태그 이름이 아니라 통째로 글자(실행될 자리 없음)
     ["<b title=\"a>b\" onclick=x>글</b>", "<b>글</b>"],
     ["<math><mi xlink:href=\"javascript:alert(1)\">x</mi></math>뒤", "뒤"],
     ["<object data=x></object><embed src=x>끝", "끝"],
@@ -127,7 +139,7 @@ Deno.test("나무·글자: 줄바꿈 글자와 <br> 은 줄, 문자 참조는 �
 
 Deno.test("④ 무작위 글 2만 건: 결과는 늘 허용 꼴이고 다시 걸러도 같다", () => {
   const BITS = ["<", ">", "</", "/>", "\"", "'", "=", " ", "\n", "&", "#", ";", "x", "가", "b", "u", "i", "li", "ul", "p", "div", "br", "script", "style", "img", "svg",
-    " onerror=", " style=\"font-weight:700\"", " style='text-decoration:underline'", "<!--", "-->", "<![CDATA[", "]]>", "<?", "&lt;", "&#60;", "&#x3c;", "javascript:", "<b>", "</b>", "<u>", "</u>"];
+    " onerror=", " style=\"font-weight:700\"", " style='text-decoration:underline'", "<!--", "-->", "<![CDATA[", "]]>", "<?", "&lt;", "&#60;", "&#x3c;", "javascript:", "<b>", "</b>", "<u>", "</u>", "B", "A", "<B>", "</B>", "<A>", "Note", "<보기>"];
   let a = 20261218 >>> 0;
   const rnd = () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   for (let n = 0; n < 20000; n++) {

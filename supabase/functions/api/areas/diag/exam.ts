@@ -19,6 +19,8 @@ import { cleanRich } from "../../lib/rich_text.ts";
 type Reason = "wrong" | "locked" | "used" | "expired";
 /** 학생에게 줄 거절. 틀림(wrong)은 없는 코드든 이름이 틀린 코드든 같은 꼴(남은 횟수 없음) — 코드가 있는지 드러나지 않게(검수 Rv274 낮음 4) */
 const no = (reason: Reason) => ({ ok: false, reason });
+/** 듣기 미리 받기 주소의 수명(초). 화면은 받자마자 내려받아 두므로 짧게 — 주소를 꺼내 횟수 밖에서 다시 듣는 틈을 줄인다(검수 Rv279 중간 1) */
+export const PRELOAD_SECONDS = 60;
 
 /** 학생에게 보내는 문항 글은 한 번 더 거른다(옮겨 온 옛 자료는 저장 거름을 지나지 않았다 — lib/rich_text.ts) */
 const cleanQ = (q: Record<string, unknown>) => ({
@@ -133,8 +135,8 @@ export default [
       const s = await sessionOf(tx, body);
       const [paper] = await tx`select name as title from bank.papers where id = ${s.paper_id}`;
       const qs = await tx`select q.id::int as id, q.no, q.section, q.qtype, q.title_html, q.passage_html, q.image_media_id::int as image_media_id, q.choices,
-          q.label_type, q.bundle_id::int as bundle_id, (q.qtype = '객관형' and position(',' in q.answer) > 0) as multi,
-          case when q.qtype = '객관형' and position(',' in q.answer) > 0 then (select count(*)::int from unnest(string_to_array(q.answer, ',')) x where btrim(x) <> '') else 1 end as pick,
+          q.label_type, q.bundle_id::int as bundle_id,
+          case when q.qtype = '객관형' then greatest(1, (select count(*)::int from unnest(string_to_array(q.answer, ',')) x where btrim(x) <> '')) else 1 end as pick,
           s.answer as response
         from assess.item_scores s join assess.items i on i.id = s.item_id join bank.questions q on q.id = i.bank_question_id
         where s.attempt_id = ${s.attempt_id} order by i.sort, q.no`;
@@ -149,10 +151,11 @@ export default [
       const pay = examPayload({
         paper: { title: paper?.title ?? "", time_limit_min: s.time_limit_min ?? 0 },
         bundles: bs.map((b) => ({ id: b.id, title: cleanRich(b.title), body_html: cleanRich(b.body_html), image_media_id: b.image_media_id, has_audio: b.has_audio, max_play: maxPlays(b.audio_max_play) })),
-        questions: qs.map(({ response: _r, ...q }) => cleanQ(q)), responses, clock: timeLeft(s, now), plays: att?.audio_plays,
+        // 복수정답 = 정답 조각이 둘 이상("2," 처럼 끝 쉼표만 있으면 하나 — 검수 Rv279 낮음 3)
+        questions: qs.map(({ response: _r, ...q }) => cleanQ({ ...q, multi: q.pick > 1 })), responses, clock: timeLeft(s, now), plays: att?.audio_plays,
         maxPlaysOf: Object.fromEntries(bs.filter((b) => b.has_audio).map((b) => [String(b.id), b.audio_max_play])),
       });
-      // 듣기 미리 받기(대조서 B-04 — 원본 preloadBundleAudios): 남은 횟수가 있는 듣기만 주소를 함께 준다. 횟수는 [듣기] 때 diagAudioPlay 가 센다
+      // 듣기 미리 받기(대조서 B-04 — 원본 preloadBundleAudios): 남은 횟수가 있는 듣기만 주소(PRELOAD_SECONDS 초)를 함께 준다. 횟수는 [듣기] 때 diagAudioPlay 가 센다
       const left = pay.audio_left as Record<string, number>;
       const sounds = bids.length ? (await tx`select b.id::int as id, m.storage_path from bank.bundles b join bank.media m on m.id = b.audio_media_id where b.id = any(${bids}::bigint[])`)
         .filter((b) => (left[String(b.id)] ?? 0) > 0) : [];
@@ -162,7 +165,7 @@ export default [
       const { media, sounds, ...rest } = prep as { media: { id: number; path: string }[]; sounds: { id: number; path: string }[] } & Record<string, unknown>;
       const images: Record<string, string> = {}, audio_urls: Record<string, string> = {};
       for (const m of media) images[m.id] = await signView(MEDIA_BUCKET.id, m.path, VIEW_SECONDS);
-      for (const b of sounds) audio_urls[b.id] = await signView(MEDIA_BUCKET.id, b.path, VIEW_SECONDS);
+      for (const b of sounds) audio_urls[b.id] = await signView(MEDIA_BUCKET.id, b.path, PRELOAD_SECONDS);
       return { ...rest, images, audio_urls };
     },
   }),

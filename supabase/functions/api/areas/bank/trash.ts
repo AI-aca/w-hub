@@ -9,7 +9,7 @@ import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { areaOpen } from "../../lib/area_open.ts";
 import { fail, numIn } from "../../lib/util.ts";
-import { BANK, lockPaper, paperOf, paperParts, textIn } from "../../lib/bank_data.ts";
+import { BANK, diagAdmin, lockPaper, paperOf, paperParts, RECORDS_NEED, textIn } from "../../lib/bank_data.ts";
 import { restoreBundle, restoreClear, restoreQuestion } from "../../lib/bank_trash.ts";
 
 const ADMIN_KINDS = ["clear", "records"];
@@ -43,6 +43,7 @@ export default [
       const [t0] = await tx`select paper_id::int as paper_id, kind from bank.trash where id = ${id} and workspace_id = ${ws}`;
       if (!t0) fail("없는 항목입니다. 목록을 새로 불러온 뒤 다시 하세요.", 404, "not_found");
       if (ADMIN_KINDS.includes(t0.kind) && !(await areaOpen(tx, me, ws, BANK, "admin"))) fail("시험지 비우기·학생 기록 비우기는 문제은행 관리 권한이 있어야 되살릴 수 있습니다.", 403, "forbidden");
+      if (t0.kind === "records" && !(await diagAdmin(tx, me, ws))) fail(RECORDS_NEED, 403, "forbidden");
       const p = await paperOf(tx, ws, t0.paper_id);
       await lockPaper(tx, p.id);
       const [t] = await tx`select kind, label, data, restored_at from bank.trash where id = ${id} for update`;
@@ -73,6 +74,7 @@ export default [
   defineAction({
     name: "bankRecordsClear", who: { area: BANK, need: "admin" },
     run: async ({ tx, ws, me, body }) => {
+      if (!(await diagAdmin(tx, me, ws))) fail(RECORDS_NEED, 403, "forbidden");
       const p = await paperOf(tx, ws, body.id, true, true);
       await lockPaper(tx, p.id);
       const r = await recordsOf(tx, ws, p.id, p.assessment_id);
