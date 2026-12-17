@@ -14,6 +14,7 @@ import { loadPapers, type Parts, S, setParts } from "./state";
 interface TrashRow { id: number; kind: "question" | "bundle" | "clear" | "records"; label: string; deleted_at: string; deleted_by_name: string }
 const KIND: Record<TrashRow["kind"], string> = { question: "문항", bundle: "묶음", clear: "시험지 비우기", records: "학생 기록" };
 const ADMIN_ONLY = new Set(["clear", "records"]);
+const DONE: Record<TrashRow["kind"], string> = { question: "문항을", bundle: "묶음을", clear: "비웠던 문항·묶음을", records: "응시 기록을" };
 
 /** 되살리기 창 */
 export function trashDialog(app: App, paperId: number, paperName: string): void {
@@ -30,7 +31,7 @@ export function trashDialog(app: App, paperId: number, paperName: string): void 
       if (!r) return;
       rows = r.rows;
       if (S.partsFor === paperId) setParts(paperId, r);
-      toast(r.same ? "이미 되살린 항목입니다." : t.kind === "records" ? `응시 기록 ${r.restored ?? 0}건을 되살렸습니다.` : `${KIND[t.kind]}을(를) 되살렸습니다.`, r.same ? "" : "ok");
+      toast(r.same ? "이미 되살린 항목입니다." : t.kind === "records" ? `응시 기록 ${r.restored ?? 0}건을 되살렸습니다.` : `${DONE[t.kind]} 되살렸습니다.`, r.same ? "" : "ok");
       void loadPapers(app);
       app.redraw();
     } catch (e) { toast(errMsg(e), "bad"); }
@@ -67,8 +68,8 @@ export function recordsDialog(app: App, paper: { id: number; name: string }): vo
       } catch (e) { err = errMsg(e); redraw(); }
     };
     return html`<div class="db"><div class="form" data-testid="diag-records-clear">
-      <div class="fld full">${n ? html`‘${paper.name}’의 응시 기록 <b>${n.attempts}건</b>과 입장 코드 <b>${n.sessions}개</b>를 목록에서 뺍니다.
-        ${n.live ? html`<br><b class="diag-err">아직 쓰지 않았거나 시험 중인 코드 ${n.live}개는 폐기되어 다시 쓸 수 없습니다.</b>` : nothing}` : html`<span class="loading">세는 중…</span>`}</div>
+      <div class="fld full"><p class="diag-lead">${n ? html`‘${paper.name}’의 응시 기록 <b>${n.attempts}건</b>과 입장 코드 <b>${n.sessions}개</b>를 목록에서 뺍니다.
+        ${n.live ? html`<br><b class="diag-err">아직 쓰지 않았거나 시험 중인 코드 ${n.live}개는 폐기되어 다시 쓸 수 없습니다.</b>` : nothing}` : html`<span class="loading">세는 중…</span>`}</p></div>
       <div class="fld full note">성적표·통계·학급 평균에서도 빠집니다. 문항은 그대로이고, 이 시험지의 ‘되살리기’에서 응시 기록을 되돌릴 수 있습니다.</div>
       <label class="fld full"><span>확인하려면 시험지 이름을 그대로 적으세요</span>
         <input data-testid="diag-records-name" maxlength="80" autocomplete="off" placeholder=${paper.name} .value=${live(typed)}

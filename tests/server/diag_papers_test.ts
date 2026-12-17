@@ -228,4 +228,29 @@ Deno.test({ name: "응시 화면 자료: 복수정답은 고를 수(pick) · 듣
   eq(ok200(await call({ action: "diagLoad", session: b.session })).audio_urls, {}, "다 들은 듣기는 주소 없음");
 }});
 
+Deno.test({ name: "위험한 글 12가지: 저장(질문·지문·보기·묶음)과 응시 화면 자료 모두 허용 태그만(속성 없음)", ...opts, fn: async () => {
+  const BAD = [
+    "<img src=x onerror=alert(1)>", "<svg/onload=alert(1)>", "<a href=\"jav&#x09;ascript:alert(1)\">a</a>", "<b onclick=alert(1)>b</b>",
+    "<scr<script>ipt>alert(1)</script>", "<noscript><p title=\"</noscript><img src=x onerror=alert(1)>\">", "<iframe srcdoc=\"<script>alert(1)</script>\">",
+    "<u style=\"background:url(javascript:alert(1))\">u</u>", "<details open ontoggle=alert(1)>d</details>", "<math><mi xlink:href=\"javascript:alert(1)\">m</mi></math>",
+    "<!--><img src=x onerror=alert(1)>-->", "<input autofocus onfocus=alert(1)>",
+  ];
+  const SAFE = /^(?:<\/?(?:b|i|u|s|sub|sup|ul|ol|li)>|<br>|&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[a-zA-Z][a-zA-Z0-9]{1,31});|[^<>&])*$/;
+  const P = await paper("가상 위험한 글");
+  ok200(await W("be", "bankQuestionBulk", {
+    paper_id: P.pid, client_key: key(), bundles: [{ title: BAD.join(" "), body_html: BAD.join("\n") }],
+    questions: BAD.map((b, i) => ({ values: QV({ title_html: `가상 ${i} ${b}`, passage_html: b, choices: [b, `가상 보기 ${i}`] }), bundle: i === 0 ? 0 : null })),
+  }));
+  const qs = await sql`select title_html, passage_html, choices from bank.questions where paper_id = ${P.pid} and title_html like '가상 %' and no > 4`;
+  eq(qs.length, BAD.length);
+  for (const q of qs) for (const v of [q.title_html, q.passage_html, ...q.choices]) eq(SAFE.test(v), true, v);
+  const [bd] = await sql`select title, body_html from bank.bundles where paper_id = ${P.pid} and title <> '가상 듣기 묶음'`;
+  eq([SAFE.test(bd.title), SAFE.test(bd.body_html)], [true, true], JSON.stringify(bd));
+  // 응시 화면 자료(DB 에 바로 넣은 위험한 글도 보낼 때 거름)
+  await sql`update bank.questions set title_html = ${BAD.join("")} where id = ${P.q[0]}`;
+  const b = await begin(P.pid, "가상위험");
+  const r = ok200(await call({ action: "diagLoad", session: b.session }));
+  for (const q of r.questions as J[]) for (const v of [q.title_html, q.passage_html, ...(q.choices ?? [])]) eq(SAFE.test(String(v ?? "")), true, String(v));
+}});
+
 Deno.test({ name: "닫기", ...opts, fn: async () => { await sql.end(); } });

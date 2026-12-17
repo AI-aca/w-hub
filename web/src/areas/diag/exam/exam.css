@@ -58,7 +58,7 @@
 .dx-move{justify-content:space-between;align-items:center}
 /* 쪽 모양(한 쪽 여러 문항 · 열 수) */
 .dx-lay{display:inline-flex;align-items:center;gap:var(--sp-2);font-size:var(--fs-s);color:var(--ink2)}
-.dx-lay label{display:inline-flex;align-items:center;gap:var(--sp-1)}
+.dx-lay label{display:inline-flex;align-items:center;gap:var(--sp-1);white-space:nowrap}
 .dx-qs{display:grid;gap:var(--sp-3);grid-template-columns:minmax(0,1fr);align-items:start}
 .dx-qs.c2{grid-template-columns:repeat(2,minmax(0,1fr))}
 .dx-own{margin-bottom:var(--sp-3);padding-bottom:var(--sp-3);border-bottom:1px solid var(--line)}

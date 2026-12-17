@@ -8,7 +8,9 @@
 .rich-syms{position:absolute;z-index:var(--z-pop);top:100%;left:0;display:grid;grid-template-columns:repeat(8,32px);gap:var(--sp-1);margin-top:var(--sp-1);padding:var(--sp-2);border:1px solid var(--line);border-radius:var(--r-m);background:var(--panel);box-shadow:var(--sh-pop)}
 .rich-syms .btn.sm{min-width:0;padding:0}
 .rich-in{min-height:34px;max-height:50vh;overflow-y:auto;padding:var(--sp-dense) var(--sp-2);border:1px solid var(--input-line);border-radius:var(--r-m);background:var(--panel);line-height:1.7;overflow-wrap:anywhere;outline:0}
-.rich-ed.one{flex-direction:column-reverse}
+/* 한 줄 칸: 막대는 칸 위에 떠서 보임(자리를 차지하지 않음 — 칸을 떠날 때 줄이 움직여 옆 단추 누르기가 빗나가지 않게) */
+.rich-ed.one{position:relative}
+.rich-ed.one .rich-bar{position:absolute;right:0;bottom:100%;z-index:var(--z-pop);margin-bottom:var(--sp-1);padding:var(--sp-1);border:1px solid var(--line);border-radius:var(--r-m);background:var(--panel);box-shadow:var(--sh-pop)}
 .rich-ed.one:not(:focus-within) .rich-bar{display:none}
 .rich-ed.one .rich-in{white-space:nowrap;overflow-x:auto;overflow-y:hidden}
 .rich-in:focus{border-color:var(--input-focus);box-shadow:var(--sh-ring)}

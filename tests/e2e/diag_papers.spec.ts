@@ -43,9 +43,9 @@ test("① 서식: 막대로 밑줄·굵게 → 목록에 그대로 · 붙여넣�
   await q.getByRole("button", { name: "굵게", exact: true }).first().click();
   await expect(title.locator("u")).toHaveText("질문");
   await expect(title.locator("b")).toContainText("듣기");
-  // 기호: 질문 끝에 ※
+  // 기호: 질문 맨 앞에 ※(밑줄 친 끝에 넣으면 밑줄을 이어 받는다 — 글 편집기와 같음)
   await title.click();
-  await page.keyboard.press("End");
+  await page.keyboard.press("Home");
   await q.getByLabel("기호 넣기").first().click();
   await q.getByRole("button", { name: "기호 ※" }).first().click();
   await expect(title).toContainText("※");
@@ -171,17 +171,19 @@ test("④ 문항 보조 AI: 제안만 보이고 칸은 그대로 → [넣기]를
 });
 
 test("⑤ 세부영역·고유명사 설정 → 문항 창에서 세부영역 고르기 · 학생 화면 미리 보기·원문 대조 · 끌어서 순서 바꾸기", async ({ page, request }) => {
+  const pid = (await diagPaper(request, S.T.owner, "가상 순서 시험지", 30)).pid; // 화면을 열기 전에(시험지 목록은 열 때 받음)
   await openAs(page, "owner@test.kr", `/#/${WS}/diag/settings?t=words`);
   await page.getByTestId("diag-subs-Reading").fill("가상 주제\n가상 요지");
   await page.getByTestId("diag-nouns").fill("Tom, 톰\nMina, 미나, 민아");
   await page.getByTestId("diag-words-save").click();
+  // 저장이 끝나면 단추가 '저장'으로 돌아오고 꺼짐(바뀐 것 없음)
+  await expect(page.getByTestId("diag-words-save")).toHaveText("저장");
   await expect(page.getByTestId("diag-words-save")).toBeDisabled();
   const cfg = (await apiCall(request, "bankConfigGet", {}, S.T.owner, WS)).config;
   expect(cfg.sub_types.Reading).toEqual(["가상 주제", "가상 요지"]);
   expect(cfg.proper_nouns).toEqual([["Tom", "톰"], ["Mina", "미나", "민아"]]);
   await shot(page, "words_1440");
   // 문항 창: 세부영역 목록 · 미리 보기 · 원문 대조
-  const pid = (await diagPaper(request, S.T.owner, "가상 순서 시험지", 30)).pid;
   await page.goto(url("questions", pid));
   await page.getByTestId("diag-questions").getByText("가상 독해 질문").click();
   const q = dlg(page, "3번 문항 고치기");

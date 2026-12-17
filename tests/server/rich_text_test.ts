@@ -58,6 +58,52 @@ Deno.test("② 위험한 글은 실행될 자리가 없다(스크립트·이벤�
   deepStrictEqual(richTree("&lt;img src=x onerror=alert(1)&gt;"), ["<img src=x onerror=alert(1)>"]);
 });
 
+/** 거름을 뚫으려는 입력(태그 이름·속성 틈 숨기기, 문자 참조, 겹친 태그, 바뀌는 해석(mXSS), 닫히지 않은 꼴) — 결과는 늘 허용 꼴이고 다시 걸러도 같아야 한다 */
+const BYPASS: string[] = [
+  "<scr\u0000ipt>alert(1)</scr\u0000ipt>",
+  "<img\tsrc=x\tonerror=alert(1)>",
+  "<img\nsrc=x\nonerror=alert(1)>",
+  "<img\u000bsrc=x onerror=alert(1)>",
+  "<b/onclick=alert(1)>슬래시</b>",
+  "<b onclick=\"alert(1)",
+  "<b<script>>alert(1)</script>",
+  "<svg></p><style><a id=\"</style><img src=1 onerror=alert(1)>\">",
+  "<noscript><p title=\"</noscript><img src=x onerror=alert(1)>\">",
+  "<a href=\"jav&#x09;ascript:alert(1)\">탭 숨김</a>",
+  "<a href=\"&#106;&#97;&#118;&#97;&#115;&#99;&#114;&#105;&#112;&#116;&#58;alert(1)\">참조 숨김</a>",
+  "<base href=\"javascript:alert(1)//\">",
+  "<form><button formaction=javascript:alert(1)>누름</button></form>",
+  "<meta http-equiv=\"refresh\" content=\"0;url=javascript:alert(1)\">",
+  "<link rel=stylesheet href=x>",
+  "<input autofocus onfocus=alert(1)>",
+  "<body onload=alert(1)>몸</body>",
+  "<video><source onerror=alert(1)></video>",
+  "<marquee onstart=alert(1)>흐름</marquee>",
+  "<x-y onclick=alert(1)>모르는 태그</x-y>",
+  "<u style=\"background:url(javascript:alert(1))\">밑줄</u>",
+  "<li><template><img src=x onerror=alert(1)></template></li>",
+  "<select><style></select><img src=x onerror=alert(1)></style>",
+  "<b>\u2028<img src=x onerror=alert(1)></b>",
+  "＜script＞alert(1)＜/script＞",
+  "<SvG oNlOaD=alert(1)>",
+  "<</b>b onclick=alert(1)>",
+  "<!--><img src=x onerror=alert(1)>-->",
+  "<?xml version=1?><img src=x onerror=alert(1)>",
+  "<b>&lt;img src=x onerror=alert(1)&gt;</b>",
+];
+
+Deno.test("②-2 거름을 뚫으려는 입력 30가지: 결과는 허용 꼴뿐 · 다시 걸러도 같음 · 나무에 허용 밖 태그 없음", () => {
+  const ALLOWED = new Set(["b", "i", "u", "s", "sub", "sup", "ul", "ol", "li"]);
+  const walk = (ns: ReturnType<typeof richTree>): void => { for (const n of ns) if (typeof n !== "string") { ok(ALLOWED.has(n.t), n.t); walk(n.k); } };
+  ok(BYPASS.length >= 10);
+  for (const raw of BYPASS) {
+    const out = safe(raw);
+    ok(!/<[^>]*(?:on[a-z]+|href|src|style|javascript:)/i.test(out), `속성·주소가 태그에 남음: ${raw} → ${out}`);
+    walk(richTree(raw));
+    walk(richTree(out));
+  }
+});
+
 Deno.test("③ 붙여넣기 모양: 글자 모양의 굵게·기울임·밑줄은 태그로, 나머지는 뺀다", () => {
   strictEqual(safe("<span style=\"text-decoration: underline\">밑줄</span>"), "<u>밑줄</u>");
   strictEqual(safe("<span style=\"font-weight:700;font-style:italic;color:red\">둘</span>"), "<b><i>둘</i></b>");
