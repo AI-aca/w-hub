@@ -1,0 +1,68 @@
+// 온라인 진단 채점 공용(8-B): 응시 시작 때 문항 줄 맞추기 · 1단계 자동 채점(객관형·주관형 키워드, lib/diag_calc.ts gradeStep1) · 합계 다시 쓰기.
+//   원본: runAIGradeAndVerify(1단계) · submitExam(만점) · confirmAIGrade(합계 저장). 대조표 55번 C-07~C-12.
+//   채점 상태(attempts.grade_status): ungraded = 점수 빈 문항이 있음(AI 대기·AI 실패) · graded = 모두 점수 있음(확정 전) · confirmed = 선생님 확정.
+import type { Tx } from "./db.ts";
+import { DEFAULT_PROPER_NOUNS, gradeStep1, pnPairs, SECTIONS, sumScores } from "./diag_calc.ts";
+
+/** 시험지 문항 → 진단 시험의 문항 줄(assess.items). 같은 문항·번호·배점·영역·난이도의 줄이 있으면 그 줄, 없으면 새 줄(지난 응시의 줄은 그대로) */
+export async function syncItems(tx: Tx, assessmentId: number, paperId: number): Promise<{ item_id: number; question_id: number }[]> {
+  await tx`select pg_advisory_xact_lock(hashtext(${"diag:items:" + assessmentId}))`;
+  await tx`insert into assess.sections (assessment_id, key, name) values (${assessmentId}, 'diag', '진단') on conflict (assessment_id, key) do nothing`;
+  const [sec] = await tx`select id::int as id from assess.sections where assessment_id = ${assessmentId} and key = 'diag'`;
+  const qs = await tx`select id::int as id, no, section, difficulty, score::float8 as score from bank.questions where paper_id = ${paperId} order by no`;
+  const out: { item_id: number; question_id: number }[] = [];
+  for (const q of qs) {
+    const [had] = await tx`select id::int as id from assess.items where assessment_id = ${assessmentId} and bank_question_id = ${q.id}
+      and no = ${String(q.no)} and area = ${q.section} and difficulty = ${q.difficulty} and max = ${q.score} order by id desc limit 1`;
+    const id = had ? had.id as number : (await tx`insert into assess.items (assessment_id, section_id, no, area, max, sort, bank_question_id, difficulty)
+      values (${assessmentId}, ${sec.id}, ${String(q.no)}, ${q.section}, ${q.score}, ${q.no}, ${q.id}, ${q.difficulty}) returning id::int as id`)[0].id as number;
+    out.push({ item_id: id, question_id: q.id as number });
+  }
+  return out;
+}
+
+/** 작업공간의 고유명사 바꾸기 짝(설정이 없으면 원본 기본값) */
+export async function pairsOf(tx: Tx, ws: string): Promise<[string, string][]> {
+  const [s] = await tx`select proper_nouns from bank.settings where workspace_id = ${ws}`;
+  const g = Array.isArray(s?.proper_nouns) && s.proper_nouns.length ? s.proper_nouns as string[][] : DEFAULT_PROPER_NOUNS;
+  return pnPairs(g);
+}
+
+/** 1단계 자동 채점: 점수가 아직 없는(사람·AI 가 매기지 않은) 문항만. 돌려주는 값 = AI 로 넘길 문항 수 */
+export async function gradeStep1All(tx: Tx, ws: string, attemptId: number): Promise<number> {
+  const pairs = await pairsOf(tx, ws);
+  const rows = await tx`select s.item_id::int as item_id, s.answer, i.max::float8 as max, q.qtype, q.answer as key
+    from assess.item_scores s join assess.items i on i.id = s.item_id left join bank.questions q on q.id = i.bank_question_id
+    where s.attempt_id = ${attemptId} and s.score is null and not s.ai_graded`;
+  let needAi = 0;
+  for (const r of rows) {
+    // 문제은행 문항이 지워진 문항은 정답을 알 수 없어 0점(채점 관리에서 고칠 수 있음)
+    const g = r.qtype == null ? { score: 0, correct: false, graded: true, needAi: false }
+      : gradeStep1({ qtype: r.qtype as string, answer: r.key as string, student: r.answer as string | null, max: r.max as number }, pairs);
+    if (g.needAi) { needAi++; continue; }
+    await tx`update assess.item_scores set score = ${g.score}, correct = ${g.correct}, ai_failed = false, ver = ver + 1, updated_at = now(), updated_by = 'auto'
+             where attempt_id = ${attemptId} and item_id = ${r.item_id}`;
+  }
+  await resum(tx, attemptId);
+  return needAi;
+}
+
+/** 합계(총점·만점·영역 5·난이도 5)와 채점 상태를 문항 점수에서 다시 쓴다. 영역별만 넣은 수동 입력(문항 줄 없음)은 그 값 그대로 */
+export async function resum(tx: Tx, attemptId: number): Promise<void> {
+  const lines = await tx`select i.area as section, i.difficulty, s.score::float8 as score, i.max::float8 as max
+    from assess.item_scores s join assess.items i on i.id = s.item_id where s.attempt_id = ${attemptId}`;
+  if (!lines.length) return;
+  const sum = sumScores(lines.map((l) => ({ section: l.section as string, difficulty: l.difficulty as string, score: l.score as number | null, max: l.max as number })));
+  const pending = lines.some((l) => l.score == null);
+  const breakdown = { sections: sum.sections, difficulties: sum.difficulties, mode: "items" };
+  await tx`update assess.attempts set total_score = ${sum.total}, max_score = ${sum.max}, score_breakdown = ${tx.json(breakdown as never)},
+      grade_status = case when ${pending} then 'ungraded' when grade_status = 'confirmed' then 'confirmed' else 'graded' end,
+      ver = ver + 1, updated_at = now()
+    where id = ${attemptId}`;
+}
+
+/** 응시 한 건의 영역별 점수(성적표·통계·학급 평균 계산의 기록 한 줄) */
+export function sectionScores(breakdown: unknown): Partial<Record<(typeof SECTIONS)[number], number | null>> {
+  const s = (breakdown as { sections?: Record<string, { s: number }> } | null)?.sections ?? {};
+  return Object.fromEntries(SECTIONS.map((k) => [k, s[k] ? Number(s[k].s) : null]));
+}

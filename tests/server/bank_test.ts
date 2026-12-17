@@ -141,6 +141,13 @@ Deno.test({ name: "문항: 번호는 서버가 1부터 · 순서 바꾸기·삭�
   eq(await nos(pid), [1, 2, 3, 4]);
   const b = ok200(await W("be", "bankBundleSave", { paper_id: pid, client_key: key(), values: { title: "가상 묶음", question_ids: [ids[2], ids[3]], audio_max_play: 2 } }));
   eq(b.bundles[0].linked_nos, "3, 4");
+  // 최대 재생 횟수(검수 Rv274 낮음 3): 1~20 만, 0·빈칸은 1 로 저장(응시도 1번으로 셈) · 21·음수·소수는 거절
+  for (const [x, want] of [[0, 1], ["", 1], [" 0 ", 1], [null, 1], [20, 20], ["3", 3]] as [unknown, number][]) {
+    const r = ok200(await W("be", "bankBundleSave", { paper_id: pid, client_key: key(), values: { title: "가상 재생", question_ids: [], audio_max_play: x } }), String(x));
+    eq((await sql`select audio_max_play from bank.bundles where id = ${r.id ?? r.bundles.at(-1).id}`)[0].audio_max_play, want, `재생 ${JSON.stringify(x)}`);
+  }
+  for (const x of [21, -1, 1.5, "가"]) no(await W("be", "bankBundleSave", { paper_id: pid, client_key: key(), values: { title: "가상 재생", question_ids: [], audio_max_play: x } }), 400, String(x));
+  await sql`delete from bank.bundles where paper_id = ${pid} and title = '가상 재생'`;
   const v = (id: number) => sql`select ver from bank.questions where id = ${id}`.then((r) => r[0].ver);
   const mv = ok200(await W("be", "bankQuestionMove", { id: ids[3], ver: await v(ids[3]), to: 1 }));
   eq(mv.questions.map((q: J) => q.title_html), ["가상 4", "가상 1", "가상 2", "가상 3"]);

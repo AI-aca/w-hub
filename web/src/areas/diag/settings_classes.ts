@@ -7,7 +7,7 @@ import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { errMsg, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
-import { head, withHead } from "../../shell/layout";
+import { head, type Tab, withHead } from "../../shell/layout";
 
 interface Row { id?: number; name: string; is_below: boolean; sort?: number; ver?: number }
 interface Grade { grade: string; stamp: string; rows: Row[] }
@@ -44,10 +44,11 @@ async function save(app: App): Promise<void> {
   C.busy = false; app.redraw();
 }
 
-export function settingsMain(app: App): TemplateResult {
+/** tabs = 이 분이 볼 수 있는 설정 탭(학급 목록 · 학급 평균 — view.ts 가 권한으로 정함) */
+export function settingsMain(app: App, tabs: Tab[]): TemplateResult {
   if (C.ws !== app.ws) { Object.assign(C, { ws: app.ws, data: null, err: "", grade: "", edit: null }); void load(app); }
   const hd = head({
-    title: "온라인 진단 설정", tabs: [{ key: "classes", label: "학급 목록" }], tab: "classes",
+    title: "온라인 진단 설정", tabs, tab: "classes",
     primary: C.data && C.grade ? html`<button class="btn pri" data-testid="diag-classes-save" ?disabled=${C.busy || !dirty()} @click=${() => void save(app)}>저장</button>` : undefined,
     actions: html`<button class="btn" ?disabled=${C.busy} @click=${() => void load(app)}>다시 불러오기</button>`,
   });

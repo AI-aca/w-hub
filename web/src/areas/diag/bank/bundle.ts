@@ -18,7 +18,7 @@ export function bundleDialog(app: App, paperId: number, b: Bundle | null, no: nu
   const qs = S.parts?.questions ?? [];
   const f = {
     title: b?.title ?? "", body_html: b?.body_html ?? "", image_media_id: b?.image_media_id ?? null, audio_media_id: b?.audio_media_id ?? null,
-    audio_max_play: String(b?.audio_max_play ?? 1), question_ids: qs.filter((q) => b && q.bundle_id === b.id).map((q) => q.id),
+    audio_max_play: String(b?.audio_max_play || 1), question_ids: qs.filter((q) => b && q.bundle_id === b.id).map((q) => q.id),
   };
   const sv = busyFlag();
   let err = "";
@@ -42,7 +42,7 @@ export function bundleDialog(app: App, paperId: number, b: Bundle | null, no: nu
     <label class="fld full"><span>지문</span><textarea ${grow()} maxlength="100000" .value=${live(f.body_html)} @input=${(e: Event) => { f.body_html = (e.target as HTMLTextAreaElement).value; }}></textarea></label>
     ${mediaField(app, { paperId, kind: "image", label: "묶음 그림", id: f.image_media_id, disabled: sv.busy, set: (id) => { f.image_media_id = id; }, redraw })}
     ${mediaField(app, { paperId, kind: "audio", label: "듣기 소리", id: f.audio_media_id, disabled: sv.busy, set: (id) => { f.audio_media_id = id; }, redraw })}
-    <label class="fld"><span>최대 재생 횟수</span><input type="number" min="0" max="20" inputmode="numeric" .value=${live(f.audio_max_play)}
+    <label class="fld"><span>최대 재생 횟수</span><input type="number" min="1" max="20" inputmode="numeric" .value=${live(f.audio_max_play)}
       @input=${(e: Event) => { f.audio_max_play = (e.target as HTMLInputElement).value; }}></label>
     <div class="fld full"><span>묶을 문항</span>${qs.length ? html`<div class="diag-qpick">${qs.map((q) => {
       const other = q.bundle_id && q.bundle_id !== b?.id;

@@ -22,6 +22,7 @@
 /* 묶음 창: 묶을 문항 고르기 */
 .diag-qpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:var(--sp-1) var(--sp-3)}
 .diag-qp{display:flex;align-items:center;gap:var(--sp-1);min-width:0}
+.diag-qp b{white-space:nowrap}
 .diag-qp .note{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* 학급 목록 */
 .diag-classes{display:flex;flex-direction:column;gap:var(--sp-dense)}
@@ -30,3 +31,24 @@
 .diag-class-act{display:inline-flex;align-items:center;gap:var(--sp-1);margin-left:auto}
 .diag-n{min-width:24px;text-align:right;color:var(--mute);font-variant-numeric:tabular-nums}
 .diag-grade-in{width:160px}
+/* 평가·채점(8-B) */
+.diag-url{padding:var(--sp-1) var(--sp-2);border:1px solid var(--line);border-radius:var(--r-m);font-size:var(--fs-m);word-break:break-all}
+.diag-code{margin:var(--sp-3) 0;font-size:var(--fs-xxl);font-weight:700;letter-spacing:4px;text-align:center;font-variant-numeric:tabular-nums}
+.diag-score{width:72px}
+.diag-pre{white-space:pre-wrap}
+.diag-scores{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:var(--sp-2) var(--sp-3);margin-top:var(--sp-3)}
+.diag-sc{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2)}
+.diag-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:var(--sp-3)}
+.diag-bar{display:inline-block;width:80px;height:8px;border-radius:var(--r-s);background:var(--line);vertical-align:middle;overflow:hidden}
+.diag-bar>i{display:block;height:100%;background:var(--accent)}
+.dr h4{margin:var(--sp-3) 0 var(--sp-1);font-size:var(--fs-m)}
+.dr-warn{margin:0 0 var(--sp-2);color:var(--bad);font-weight:600}
+.dr-kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--sp-2)}
+.dr-kpi>div{display:flex;flex-direction:column;gap:var(--sp-1);padding:var(--sp-2);border:1px solid var(--line);border-radius:var(--r-m)}
+.dr-kpi span{font-size:var(--fs-s);color:var(--mute)}
+.dr-note{margin:var(--sp-2) 0 0;font-size:var(--fs-s);color:var(--mute)}
+.dr-c{margin-top:var(--sp-2)}
+.dr-c p{margin:var(--sp-1) 0 0;white-space:pre-wrap;line-height:1.7}
+.dr-below{display:flex;flex-direction:column;gap:var(--sp-2)}
+.dr-edit{display:grid;grid-template-columns:120px 1fr auto;align-items:start;gap:var(--sp-2)}
+@media (max-width:767px){.dr-edit{grid-template-columns:1fr}.dr-kpi{grid-template-columns:repeat(2,1fr)}}

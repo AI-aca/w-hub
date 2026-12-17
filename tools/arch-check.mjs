@@ -241,14 +241,14 @@ function stripComments(src) {
 }
 
 /** 서버 액션 이름 → { 정의한 파일, 정의 글(다음 정의까지), student: 학생 링크 동작인지 }.
- *  defineAction({ ... name: "..." }) 과 defineStudentAction({ ... }) 의 name 을 뽑는다(따옴표 종류·띄어쓰기 상관없이).
+ *  defineAction({ ... name: "..." }) · defineStudentAction({ ... }) · defineDiagExamAction({ ... })(진단 고정 PC 응시, 8-B) 의 name 을 뽑는다(따옴표 종류·띄어쓰기 상관없이).
  *  supabase/functions/api 전체(lib 포함)를 본다: 동작을 lib 에 정의하고 areas 에서 다시 내보내도 빠지지 않게. */
 function actionBlocks(files) {
   const out = new Map();
   for (const [f, raw] of files) {
     const src = stripComments(raw);
     // 여는 괄호와 name 사이에 다른 { } 가 없어야 한다(name 이 글자가 아닌 정의가 다음 정의의 name 을 가져가지 않게)
-    const at = [...src.matchAll(/\b(defineAction|defineStudentAction)\(\s*\{[^{}]*?\bname\s*:\s*(["'`])(\w+)\2/g)];
+    const at = [...src.matchAll(/\b(defineAction|defineStudentAction|defineDiagExamAction)\(\s*\{[^{}]*?\bname\s*:\s*(["'`])(\w+)\2/g)];
     at.forEach((m, k) => out.set(m[3], { f, src: src.slice(m.index, at[k + 1]?.index ?? src.length), student: m[1] === "defineStudentAction" }));
   }
   return out;
