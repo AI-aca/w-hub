@@ -142,7 +142,7 @@ export function mountDiagExam(root: HTMLElement, client: DiagExamClient, opt: Di
     deadline = Date.now() + Math.max(0, p.remaining_sec ?? 0) * 1000;
     if (!who) who = p.name;
     ph = { at: "paper", s: { paper: p, idx: 0, answers: { ...p.answers, ...local }, remaining: p.remaining_sec ?? 0, limited, audio: null, audioBusy: false, confirm: false, submitting: false, saveNote: "", err: "",
-      layout: loadLayout(), failed: 0 } };
+      layout: loadLayout(), failed: 0, quit: false, quitting: false } };
     preload(p, session);
     dirty = Object.keys(local).length > 0; // 끊긴 동안 쓴 답은 다음 차례에 서버로
     stopTimer?.();
@@ -219,6 +219,18 @@ export function mountDiagExam(root: HTMLElement, client: DiagExamClient, opt: Di
     askSubmit: () => { const s = paperS(); if (s) { s.confirm = true; s.err = ""; draw(); } },
     cancelSubmit: () => { const s = paperS(); if (s && !s.submitting) { s.confirm = false; s.err = ""; draw(); } },
     submit: () => void submit(false),
+    askQuit: () => { const s = paperS(); if (s && !s.submitting) { s.quit = true; s.err = ""; draw(); } },
+    cancelQuit: () => { const s = paperS(); if (s && !s.quitting) { s.quit = false; s.err = ""; draw(); } },
+    // 그만두기(원본 cancelExam): 답을 저장해야 닫는다 — 못 하면 그대로 두고 답 파일을 내려받게 한다. 서버 세션은 그대로(선생님이 이어하기 코드·폐기)
+    quit: async () => {
+      const s = paperS();
+      if (!s || s.quitting) return;
+      s.quitting = true; s.err = ""; draw();
+      try { await client.save(session, { ...s.answers }); } catch (e) {
+        s.err = `답을 저장하지 못해 그만둘 수 없습니다: ${errMsg(e)}`; s.quitting = false; draw(); return;
+      }
+      toEntry();
+    },
   };
 
   // 처음: 이 탭에 세션이 남아 있으면(새로 고침 등) 그 시험을 이어 연다. 못 열면(제출 끝·기한 지남) 입장 화면으로

@@ -331,3 +331,23 @@ test("⑦ 응시 화면: 한 쪽 3문항·2열(이 PC 에 남음) · 복수정�
   await expect(page.getByRole("button", { name: "다음 응시자" })).toBeVisible();
   expect(kinds).toEqual(["beforeunload"]);
 });
+
+test("⑧ 응시 화면 [그만두기]: 답을 저장하고 입장 화면으로 · 서버 응시는 그대로(선생님이 이어하기 코드)", async ({ page, request }) => {
+  const P = await diagPaper(request, S.T.owner, "가상 그만두기", 30);
+  const c = await diagIssue(request, S.T.de, P.pid, "가상그만생");
+  await prepare(page);
+  await page.goto("/?diag=1");
+  await page.getByLabel("입장 코드", { exact: true }).fill(c.code);
+  await page.getByLabel("이름", { exact: true }).fill("가상그만생");
+  await page.getByRole("button", { name: "입장" }).click();
+  await page.getByRole("button", { name: "시험 시작" }).click();
+  await page.getByRole("radio", { name: /가상 둘/ }).check();
+  await page.getByTestId("dx-quit").click();
+  const box = page.getByRole("dialog", { name: "시험을 그만둘까요?" });
+  await shot(page, "exam_quit_1440");
+  await box.getByTestId("dx-quit-go").click();
+  await expect(page.getByRole("region", { name: "입장 코드 입력" })).toBeVisible();
+  expect(await page.evaluate(() => Object.keys(sessionStorage).filter((k) => /diag/i.test(k)))).toEqual([]);
+  const row = ((await apiCall(request, "diagSessions", { paper_id: P.pid }, S.T.de, WS)).rows as J[]).find((r) => r.id === c.id)!;
+  expect(row.status).toBe("active");
+});

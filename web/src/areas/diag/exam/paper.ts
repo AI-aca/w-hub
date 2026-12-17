@@ -19,6 +19,7 @@ export interface PaperState {
   /** 저장 상태 글(저장 중·저장 못 함) */ saveNote: string; err: string;
   /** 쪽 모양 */ layout: Layout;
   /** 제출을 해 보다 못 한 수(1번 이상이면 답 파일 내려받기를 보임) */ failed: number;
+  /** [그만두기] 확인 창(원본 cancelExam) · 그만두며 저장하는 중 */ quit: boolean; quitting: boolean;
 }
 export interface PaperActions {
   go: (idx: number) => void;
@@ -29,6 +30,7 @@ export interface PaperActions {
   askSubmit: () => void; cancelSubmit: () => void; submit: () => void;
   /** 쪽 모양 바꾸기 */ layout: (l: Layout) => void;
   /** 답을 파일로 내려받기 */ download: () => void;
+  askQuit: () => void; cancelQuit: () => void; quit: () => void;
 }
 const NUM = ["①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧", "⑨", "⑩"];
 /** 보기 번호 글자 */
@@ -128,6 +130,18 @@ function manyView(qs: ExamQuestion[], s: PaperState, on: PaperActions): Template
     : grid(g, true)))}`;
 }
 
+/** [그만두기]: 답을 저장한 뒤 이 PC 에서 시험을 닫는다. 다시 보려면 선생님이 이어하기 코드를 준다 */
+function quitBox(s: PaperState, on: PaperActions): TemplateResult {
+  return html`<div class="dx-scrim"><div class="dx-confirm" role="dialog" aria-modal="true" aria-labelledby="dx-quit-h">
+    <h2 id="dx-quit-h" class="dx-sub">시험을 그만둘까요?</h2>
+    <p>지금까지 쓴 답을 저장하고 이 PC 에서 시험을 닫습니다. 제출한 것은 아닙니다. 다시 보려면 선생님께 이어하기 코드를 받으세요.</p>
+    ${s.err ? html`<p class="dx-warn" role="alert">${s.err}</p>` : nothing}
+    <div class="dx-btns">${s.err ? html`<button class="btn" @click=${on.download}>답 파일 내려받기</button>` : nothing}
+      <button class="btn" ?disabled=${s.quitting} @click=${on.cancelQuit}>돌아가기</button>
+      <button class="btn bad" data-testid="dx-quit-go" ?disabled=${s.quitting} @click=${on.quit}>${s.quitting ? "저장하는 중…" : "그만두기"}</button></div>
+  </div></div>`;
+}
+
 export function paperView(s: PaperState, on: PaperActions): TemplateResult {
   const qs = s.paper.questions, q = qs[s.idx], low = s.limited && s.remaining <= 300;
   if (!q) return html`<section class="dx-card"><p class="note">문항이 없습니다. 선생님께 알려 주세요.</p></section>`;
@@ -140,6 +154,7 @@ export function paperView(s: PaperState, on: PaperActions): TemplateResult {
         : html`<span class="dx-time" aria-label="남은 시간">시간 제한 없음</span>`}
       ${layoutPicker(s.layout, on.layout)}
       ${s.saveNote ? html`<span class="note dx-save" role="status">${s.saveNote}</span>` : nothing}
+      <button class="btn" data-testid="dx-quit" ?disabled=${s.submitting} @click=${on.askQuit}>그만두기</button>
       <button class="btn pri" ?disabled=${s.submitting} @click=${on.askSubmit}>제출</button>
     </header>
     ${s.audio?.url ? html`<audio class="dx-player" src=${s.audio.url} autoplay aria-label="듣기 소리" @ended=${on.ended} @error=${on.audioFailed}></audio>` : nothing}
@@ -152,7 +167,8 @@ export function paperView(s: PaperState, on: PaperActions): TemplateResult {
     <div class="dx-btns dx-move"><button class="btn" ?disabled=${pg.page === 0} @click=${() => on.go(pg.from - 1)}>◀ 이전${one ? "" : " 쪽"}</button>
       ${pg.pages > 1 && !one ? html`<span class="note">${pg.page + 1} / ${pg.pages}쪽</span>` : nothing}
       <button class="btn" ?disabled=${pg.to >= qs.length} @click=${() => on.go(pg.to)}>다음${one ? "" : " 쪽"} ▶</button></div>
-    ${s.err && !s.confirm ? html`<p class="dx-warn" role="alert">${s.err}</p>` : nothing}
+    ${s.err && !s.confirm && !s.quit ? html`<p class="dx-warn" role="alert">${s.err}</p>` : nothing}
     ${s.confirm ? confirmBox(s, on) : nothing}
+    ${s.quit ? quitBox(s, on) : nothing}
   </div>`;
 }
