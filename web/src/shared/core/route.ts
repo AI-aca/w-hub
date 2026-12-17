@@ -1,5 +1,7 @@
 // 주소: #/<작업공간>/<메뉴>/<세부...>[?조건=값&…]   예) #/weiz/students/<id>, #/weiz/naesin/input?y=2026&sc=12
 // 조건(?…)은 그 메뉴의 조건 줄에서 고른 값이다(docs/화면_기준.md 3-0): 같은 메뉴 안에서 화면을 옮겨도 이어지고, 새로 열어도 풀리지 않는다.
+import { admInner, admOuter, isAdmMenu } from "./admroute";
+
 export interface Route { ws: string; menu: string; parts: string[]; q: Record<string, string> }
 
 export function parseRoute(hash = location.hash): Route {
@@ -13,6 +15,21 @@ export function parseRoute(hash = location.hash): Route {
 export const href = (ws: string, menu: string, ...parts: string[]) =>
   "#/" + [ws, menu, ...parts].map(encodeURIComponent).join("/");
 export const go = (ws: string, menu: string, ...parts: string[]) => { location.hash = href(ws, menu, ...parts); };
+/** 입시 화면 주소: 화면 코드가 쓰는 안쪽 꼴(예전 #/<ws>/admission/<여기>)을 받아 입시 네 메뉴의 새 주소로(shared/core/admroute.ts).
+ *  학생 한 명·설정·사용 안내는 지금 켜진 입시 메뉴에 남는다 */
+export function admHref(ws: string, ...parts: string[]): string {
+  const m = parseRoute().menu;
+  const o = admOuter(parts, isAdmMenu(m) ? m : "");
+  return href(ws, o.menu, ...o.parts);
+}
+export const admGo = (ws: string, ...parts: string[]) => { location.hash = admHref(ws, ...parts); };
+/** 주소를 바꿔 적기(기록 칸을 늘리지 않음 — 옛 주소 보냄·큰 창 안 옮김 등). location.replace 는 기록 칸의 번호(history.state.wIdx)를 지워
+ *  떠날 때 묻기(dialog.ts)의 칸 셈이 어긋나므로(#170·#174 검수 L1) 번호를 둔 채 바꿔 적고 hashchange 를 보낸다(화면은 늘 하던 대로 다시 그림) */
+export function replaceHash(h: string): void {
+  const oldURL = location.href;
+  history.replaceState(history.state, "", h);
+  if (location.href !== oldURL) dispatchEvent(new HashChangeEvent("hashchange", { oldURL, newURL: location.href }));
+}
 
 /** 조건 글(빈 값은 뺀다). 주소에 적는 모양과 같다 */
 export const qStr = (q: Record<string, string | number>): string =>
@@ -31,6 +48,8 @@ export function qChanged(key: string, q: Record<string, string>): boolean {
   seenQ[key] = s;
   return true;
 }
+/** 읽은 조건을 잊는다 — 같은 조건 주소로 다른 목록에 들어올 때도 다시 읽게(입시 목록: 자소서 f=rw → 면접 f=rw) */
+export function forgetQ(key: string): void { delete seenQ[key]; }
 /** 지금 상태를 주소 조건으로 적고(keepQ) 읽은 것으로 기억 */
 export function markQ(key: string, q: Record<string, string | number>): void { seenQ[key] = qStr(q); keepQ(q); }
 /** 지금 주소의 조건만 바꿔 적는다(화면을 다시 그리지 않고, 뒤로 가기 기록도 늘리지 않음) */
@@ -47,12 +66,19 @@ const PAPER_FROM_OLD = Object.fromEntries(Object.entries(PAPER_KEYS).map(([k, v]
 
 /** 옛 주소 → 새 주소(즐겨찾기·옛 링크가 깨지지 않게 세부 주소까지 살림, docs/계획서.md 3-4). 옮길 것이 없으면 null.
  *  scores/naesin/<탭> → naesin/<탭> · scores/<시험>/<탭> → mock/<시험>/<탭> · analysis/<탭> → naesin/q<탭> · calendar·bank → home
- *  · class/<학기>/tasks(없앤 업무 일정) → class/<학기>/overview */
+ *  · class/<학기>/tasks(없앤 업무 일정) → class/<학기>/overview
+ *  · admission/…(입시 한 메뉴 시절) → 입시 네 메뉴(record·essay·interview·apply)의 같은 화면(shared/core/admroute.ts). 옛 전체 목록(없앤 화면)은 생기부 목록으로
+ *  · 입시 메뉴에 맞지 않는 세부 주소(예: essay/mock · record/materials · record/<학생>/essay/<번호>) → 그 화면이 매인 메뉴로 */
 export function legacyRoute(r: Route): Route | null {
   const [a, ...rest] = r.parts;
   if (r.menu === "scores") return a === "naesin" ? { ...r, menu: "naesin", parts: rest } : { ...r, menu: "mock" };
   if (r.menu === "analysis") return { ...r, menu: "naesin", parts: [PAPER_FROM_OLD[a ?? ""] ?? "qinput"] };
   if (r.menu === "calendar" || r.menu === "bank") return { ...r, menu: "home", parts: [], q: {} };
+  if (r.menu === "admission") return { ...r, ...admOuter(r.parts) };
+  if (isAdmMenu(r.menu)) {
+    const o = admOuter(admInner(r.menu, r.parts), r.menu);
+    return o.menu === r.menu ? null : { ...r, ...o };
+  }
   if (r.menu === "class" && r.parts[1] === "tasks") return { ...r, parts: [r.parts[0], "overview"] };
   return null;
 }

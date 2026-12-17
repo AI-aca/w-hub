@@ -10,7 +10,7 @@ import { ROLE_RANK } from "../../lib/perm.ts";
 import { sameVer, ymdDate } from "../../lib/scope.ts";
 import { fail, numIn, str } from "../../lib/util.ts";
 import { ITEM_NO, R9 } from "../../lib/mock_calc.ts";
-import { clearOldLink, DEF_AREAS, DEF_CUTS, examOf, type Item, loadSheet, sheetOut, SUBJ, type Subj, SUBJ_KO } from "../../lib/mock_data.ts";
+import { clearOldLink, DEF_AREAS, DEF_CUTS, examOf, type Item, loadSheet, sheetOut, SUBJ, type Subj, SUBJ_KO, defaultTitle } from "../../lib/mock_data.ts";
 import { areasIn, convIn, dupRound, ensureSections, lockRound, MAX_CUTS, MAX_ITEMS, numOrNull, roundOf, setLog, yearOf } from "../../lib/mock_setup.ts";
 import setupActions from "./setup.ts";
 import cutActions from "./setup_cut.ts";
@@ -90,7 +90,7 @@ export default [
     name: "mockCreate", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, body, me }) => {
       const year = yearOf(body.school_year), round = roundOf(body.round);
-      const title = str(body.title, 100) || "와이즈만 전국 모의고사";
+      const title = str(body.title, 100) || await defaultTitle(tx, ws);
       await lockRound(tx, ws, year, round);
       await dupRound(tx, ws, year, round);
       let config: Record<string, unknown> = { conv: { math: "1.2", sci: "2/3" }, memo: "", areas: DEF_AREAS };

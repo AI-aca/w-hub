@@ -1,13 +1,15 @@
 // 5-C 서버 시험: 성적 › 내신 결과 원자료 naesinQuery(원본 resultQuery S-35) — 한 센터·과목(·학년도)의 삭제 안 된 줄, 회차 순서,
 // 명부 밖 보존용 줄(옛 이름 글자·번호·학교 이름 글자), 권한(열람·영역 꺼짐·영역 없음·센터 범위·다른 작업공간·과거 자료용 센터·틀린 값),
 // 받은 줄로 계산 파일(statsView·schoolTrend·personView)이 내는 값. 로컬 Postgres(db_reset 후). 시험 DB 주소는 SUPABASE_DB_URL 로 바꿀 수 있다.
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual } from "node:assert";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 import { personKey, personView, type QRow, schoolTrend, statsView } from "../../supabase/functions/api/lib/naesin_calc.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 
-const JWKS_PORT = Number(Deno.env.get("WHUB_TEST_JWKS_PORT") ?? 8094);
+import { testPort } from "../local/ports.mjs";
+const JWKS_PORT = testPort("WHUB_TEST_JWKS_PORT", 8094);
 const DB_URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
 Deno.env.set("SUPABASE_DB_URL", DB_URL);
 Deno.env.set("WHUB_GOOGLE_JWKS_URL", `http://localhost:${JWKS_PORT}/certs`);

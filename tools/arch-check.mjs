@@ -10,6 +10,7 @@ import { basename, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as sql from "./sql-scan.mjs";
 import { checkEncoding, TEXT_FILE } from "./encoding-check.mjs";
+import { FAINT_LINE, tokenHits } from "./design-tokens.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const walk = (d) => readdirSync(d).flatMap((f) => {
@@ -111,11 +112,32 @@ const RULES = [
     fix: "await 로 순서를 잇거나, 주기 작업은 shared 의 공용 장치로 만든다(만들 때 이 규칙 예외를 그 파일 하나로 둔다).",
   },
   {
+    id: "test-port-slot",
+    files: (f) => /^tests\/.+\.(ts|mjs)$/.test(f) && f !== "tests/local/ports.mjs",
+    bad: /(Deno\.env\.get\(\s*"WHUB_TEST_\w*PORT\w*"\s*\)|process\.env\.WHUB_TEST_\w*PORT\w*)\s*\?\?/,
+    why: "시험 가짜 서버 포트를 고정 기본값으로 두면 포트 묶음(WHUB_TEST_SLOT)이 안 먹어, 같은 PC 에서 동시에 도는 다른 전체 시험과 부딪힌다.",
+    fix: "import { testPort } from \"../local/ports.mjs\"; 뒤 testPort(\"WHUB_TEST_JWKS_PORT\", 8096) 처럼 쓴다(같은 환경 변수·같은 기본값, 슬롯이면 +200씩).",
+  },
+  {
     id: "no-excuse-comments",
     files: (f) => /^(web\/src|supabase)\/.+\.(ts|sql)$/.test(f),
     bad: /\b(TODO|FIXME|HACK|XXX)\b|지우지 ?마/,
     why: "할 일 주석은 잊힌다. 지우지 말라는 주석은 이유 없는 코드를 남긴다.",
     fix: "할 일은 docs/feature-map.json 의 status 로 관리하고, 남겨야 할 코드는 시험으로 지킨다.",
+  },
+  {
+    id: "input-line",
+    files: (f) => /^web\/src\/.+\.ts$/.test(f),
+    test: (src) => src.split("\n").filter((l) => /<(?:input|select|textarea)\b[^>]*\bstyle="[^"]*border[^";]*var\(--/.test(l) && /style="[^"]*border[^";]*var\(--(?:line2?|tr-line|brand-line)\)/.test(l) && FAINT_LINE.test(l)).map((l) => l.trim().slice(0, 100)),
+    why: "입력 칸 테두리가 옅은 구분선이면 흰·회색 바탕에서 칸이 안 보인다(#154 검수 M-1). 입력 칸 테두리는 사이트 어디서나 한 값.",
+    fix: "style 의 테두리를 var(--input-line) 으로(또는 테두리를 빼서 공용 칸 규칙을 따름). ",
+  },
+  {
+    id: "design-tokens",
+    files: (f) => /^web\/src\/.+\.css$/.test(f),
+    test: (src, f) => tokenHits(src, f),
+    why: "간격·글자·둥글기·색을 자리마다 다른 값으로 쓰면 화면마다 어긋나 조악해 보인다(화면_기준 4-1 기본 규격). 기준선 없음 — 예외는 tools/design-tokens.mjs 의 ALLOW 한곳에 까닭과 함께.",
+    fix: "app.css :root 의 토큰을 쓴다: 간격 var(--sp-1~7·hair·dense), 글자 var(--fs-…), 굵기 400·600·700, 줄 높이 1·1.25·1.45·1.7, 둥글기 var(--r-…), 그림자 var(--sh-…), 색 var(--…), 겹침 var(--z-…), 화면 폭 359·767·1099·1399.",
   },
   {
     id: "max-400-lines",
@@ -254,6 +276,22 @@ function raceDecls(tests, registered) {
 // 쓰기 SQL: insert into · delete from · update 스키마.표 [별칭] set
 const WRITE_SQL = /\b(insert\s+into|delete\s+from|update\s+[a-z_]+\.[a-z_]+(?:\s+(?:as\s+)?[a-z_]+)?\s+set)\b/i;
 const RACE_MAP = "tests/server/race_map.json";
+// 사용자가 한 일은 읽기인데 서버가 기록 때문에 DB 에 쓰는 동작(race_map 의 "저장"에 그대로 두고, 화면만 읽기로 다룬다 — 8초 [그만두기]·실패 모양).
+//   칸마다 허용하는 쓰기를 정의 글 속 SQL 의 표·칸으로 판정한다(글자 일치가 아님). 정의 밖 함수(lib)가 쓰는 것은 이 검사가 보지 못한다.
+//   학생_읽기: 학생 링크 동작 — 링크 확인의 마지막 사용 시각(people.student_access.last_used)만.
+//   기록만_남기는_읽기: 로그인한 사람의 열기·보기 — 정의 안 쓰기 SQL 없음, 변경 기록(log() → core.audit_log)만 남김(#161 두 번째 확인 검수 낮음 3).
+const READ_LIKE = {
+  "학생_읽기": { student: true, who: "학생 링크 동작(defineStudentAction)", allow: [{ table: "people.student_access", cols: ["last_used"] }], allowText: "people.student_access.last_used", needLog: false },
+  "기록만_남기는_읽기": { student: false, who: "로그인 사용자 동작(defineAction)", allow: [], allowText: "변경 기록(log())", needLog: true },
+};
+/** 정의 글 속 쓰기 SQL 을 표·칸으로 뽑는다: insert·delete 는 표, update 는 표와 set 의 칸들(값 속 '=' 도 칸으로 잡혀 허용 밖이 되므로 막는 쪽으로 틀린다) */
+function writesOf(src) {
+  const out = [];
+  for (const m of src.matchAll(/\b(insert\s+into|delete\s+from|merge\s+into)\s+([\w."]+)/gi)) out.push({ kind: m[1].split(/\s+/)[0].toLowerCase(), table: m[2].replace(/"/g, "").toLowerCase(), cols: [] });
+  for (const m of src.matchAll(/\bupdate\s+([\w."]+)(?:\s+(?:as\s+)?(?!set\b)\w+)?\s+set\b([\s\S]*?)(?=\bwhere\b|\breturning\b|\bfrom\b|`|$)/gi))
+    out.push({ kind: "update", table: m[1].replace(/"/g, "").toLowerCase(), cols: [...m[2].matchAll(/([\w"]+)\s*=/g)].map((c) => c[1].replace(/"/g, "").toLowerCase()) });
+  return out;
+}
 // "아직 없음" 기준선의 상한(이중 잠금). race_map.json 의 기준선만 올려 새 저장 동작을 '아직 없음'으로 넣는 길을 막는다.
 // 줄이기만 한다: 기준선을 낮추면 이 숫자도 같이 낮춘다.
 const RACE_BASELINE_MAX = 24;
@@ -274,6 +312,24 @@ function writeRace({ actions, tests, map, registered, cap = RACE_BASELINE_MAX })
     else if (read.has(a) && WRITE_SQL.test(src)) errs.push(`${a}(${f}): "읽기"로 적혔는데 정의에 쓰기 SQL(${src.match(WRITE_SQL)[0]})이 있습니다 → "저장"으로 옮기세요.`);
   }
   for (const a of [...read, ...Object.keys(write)]) if (!actions.has(a)) errs.push(`${a}: 목록에 있지만 서버에 없습니다 → 지웠으면 목록에서도 지우세요.`);
+  // 읽기 같은 저장(READ_LIKE): 화면이 읽기로 다루는 동작. 동시 시험 규칙은 "저장"으로 그대로 받는다
+  const seenRL = new Map();
+  for (const [key, rule] of Object.entries(READ_LIKE)) {
+    const list = map[key] ?? [];
+    if (!Array.isArray(list)) { errs.push(`"${key}"는 동작 이름 목록이어야 합니다.`); continue; }
+    for (const a of list) {
+      const d = actions.get(a);
+      if (seenRL.has(a)) errs.push(`${a}: "${seenRL.get(a)}"와 "${key}"에 둘 다 있습니다 → 하나만 남기세요.`);
+      seenRL.set(a, key);
+      if (!d) { errs.push(`${a}: "${key}"에 있지만 서버에 없습니다 → 목록에서 지우세요.`); continue; }
+      if (!(a in write) || d.student !== rule.student) { errs.push(`${a}(${d.f}): "${key}"는 "저장"에 있는 ${rule.who}만 적습니다.`); continue; }
+      for (const w of writesOf(d.src)) {
+        const ok = w.kind === "update" && w.cols.length > 0 && rule.allow.some((x) => x.table === w.table && w.cols.every((c) => x.cols.includes(c)));
+        if (!ok) errs.push(`${a}(${d.f}): "${key}"인데 정의에 ${rule.allowText} 밖의 쓰기(${w.kind} ${w.table}${w.cols.length ? ` set ${w.cols.join(", ")}` : ""})가 있습니다 → "${key}"에서 빼세요.`);
+      }
+      if (rule.needLog && !/\blog\(\s*tx\b/.test(d.src)) errs.push(`${a}(${d.f}): "${key}"인데 정의에 기록(log(tx, …))이 없습니다 → 쓰는 것이 없으면 "읽기"로 옮기세요.`);
+    }
+  }
   for (const [a, v] of Object.entries(write)) {
     if (v !== "있음" && v !== "아직 없음") errs.push(`${a}: 값은 "있음" 또는 "아직 없음"이어야 합니다(지금 "${v}").`);
     else if (v === "있음" && !decl.has(a)) errs.push(`${a}: "있음"인데 실행되는 tests/server/*_test.ts 에 race(["${a}", ...], ...) 시험이 없습니다(주석 속·실행 목록 밖 파일은 셈하지 않음) → 시험을 붙이거나 "아직 없음"으로 적으세요.`);
@@ -323,7 +379,7 @@ const PN_TERMS = [
 ];
 const PN_BY_ID = new Map(PN_TERMS.map((t) => [t.id, t]));
 // 기준선 상한(이중 잠금). 기준선 파일만 올려 새 줄을 넣는 길을 막는다. 줄이기만 한다: 기준선 합계가 줄면 이 숫자도 같이 낮춘다.
-const PUBLIC_NAMES_CAP = { 기관1: 27, 기관2: 500, 기관3: 4, 센터1: 3, 센터2: 3, 센터3: 2, 센터4: 2, 센터5: 392, 센터6: 153, 센터7: 10, 센터8: 74, 저장소1: 38, 저장소2: 116 };
+const PUBLIC_NAMES_CAP = { 기관1: 15, 기관2: 498, 기관3: 2, 센터1: 2, 센터2: 2, 센터3: 2, 센터4: 2, 센터5: 388, 센터6: 152, 센터7: 10, 센터8: 72, 저장소1: 38, 저장소2: 116 };
 // 옛 저장소 주소는 기준 커밋 기록의 "repo" 칸에서만 쓴다(옛 사이트 변경 감시 도구가 읽는 곳)
 const PN_REPO_FIELD = { f: "docs/진행/기존사이트_기준커밋.json", line: /^\s*"repo"\s*:\s*"AI-aca\/[\w.-]+"\s*,?\s*$/ };
 const PN_WHY = {
@@ -440,7 +496,7 @@ if (basename(process.argv[1] ?? "") === "arch-check.mjs") {
         else if (!got.some((e) => e.includes(s.expect))) { console.error(`표본 ${f}: write-race 가 "${s.expect}" 를 잡지 못함(${got.length ? got[0] : "걸린 것 없음"})`); bad++; }
         continue;
       }
-      const target = src.match(/^(?:\/\/|--) as: (\S+)/m)?.[1];
+      const target = src.match(/^(?:\/\/|--|\/\*) as: (\S+)/m)?.[1];
       const want = f.split(".")[0];
       const got = check([target], () => src).map((e) => e.rule.id);
       // ok.* 표본은 정상 코드: 어떤 규칙에도 걸리면 안 된다(규칙이 지나치게 막는지 확인)

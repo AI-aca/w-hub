@@ -3,13 +3,15 @@
 // 변경 번호·바뀐 줄·함께 보는 중, 명부 찾기·새 학생(명부 입력 권한), 권한(열람·입력·센터 범위·다른 작업공간), 학생 탭 '내신' 구분에서 삭제 줄 빼기,
 // 학교 센터·학교급 바꾸기 막기, 잠금 순서(쓰기 여럿 동시에 500 없음), 검수 L-2(학교 저장과 줄 넣기 경쟁)·L-3(같은 이름 새 학생 동시).
 // 로컬 Postgres(db_reset 후). 시험 DB 주소는 SUPABASE_DB_URL 로 바꿀 수 있다.
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
 import { race, same, watch } from "./race.ts";
 import postgres from "postgres";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 
-const JWKS_PORT = Number(Deno.env.get("WHUB_TEST_JWKS_PORT") ?? 8092);
+import { testPort } from "../local/ports.mjs";
+const JWKS_PORT = testPort("WHUB_TEST_JWKS_PORT", 8092);
 const DB_URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
 Deno.env.set("SUPABASE_DB_URL", DB_URL);
 Deno.env.set("WHUB_GOOGLE_JWKS_URL", `http://localhost:${JWKS_PORT}/certs`);

@@ -11,14 +11,13 @@ export async function runSteps(h) {
   const admOn = () => !!S.me?.areas?.find((a) => a.workspace_id === ws && a.area === "admission" && a.ready);
   const needAdm = () => need(admOn(), "입시 영역이 꺼져 있음(--open-closed 를 주면 이 브라우저에서만 열어 점검)");
   const aiOk = () => { need(o.ai, "AI 단계는 --ai 를 줄 때만(요금)", true); need(rep.ai, "AI 꺼짐(서버에 AI 키 없음)", true); };
-  /** 입시 목록을 점검 학년도 + 점검 번호로 좁힌다 */
-  async function narrowList() {
-    await goto("admission");
+  /** 입시 목록(위 띠 생기부·자소서·면접·지원·합격 = record·essay·interview·apply)을 열고 점검 학년도 + 점검 번호로 좁힌다 */
+  async function narrowList(menu = "record") {
+    await goto(menu);
     await page.getByLabel("입시 학년도", { exact: true }).selectOption(String(year));
     await page.getByLabel("학생 검색").fill(prefix);
     await sleep(300);
   }
-  const listView = async (name) => { await page.getByRole("tablist", { name: "표 보기" }).getByRole("tab", { name }).click(); await sleep(300); };
   const myRow = () => page.locator(".content .tbox table.t tbody tr").filter({ hasText: `${prefix}1` }).first();
   const addFile = (p) => { if (typeof p === "string" && p && !rep.files.includes(p)) rep.files.push(p); saveIds(); };
   async function loadStudent() {
@@ -104,14 +103,14 @@ export async function runSteps(h) {
       need(S.diag, "진단 이력이 없음");
     });
 
-    await step("report", "진단지 3종(학부모용·교사용·관리자용)", async () => {
+    await step("report", "진단 결과표 3종(학부모용·교사용·관리자용)", async () => {
       needAdm(); need(S.sid, "학생이 없음");
       if (!S.diag) await loadStudent();
       need(S.diag, "진단이 없음(생기부 올리기·진단을 먼저 — AI 필요)");
       const seen = [];
       for (const [m, t] of [["parent", "학부모용"], ["teacher", "교사용"], ["admin", "관리자용"]]) {
         await act("admReport", () => fresh("admission", S.sid, "report", String(S.diag), m), 60_000);
-        await shoot(`진단지_${t}`);
+        await shoot(`진단결과표_${t}`);
         seen.push(t);
       }
       return seen.join(" · ");
@@ -119,12 +118,11 @@ export async function runSteps(h) {
 
     await step("school", "지원학교 정하기(자소서 문항이 있는 학교)", async () => {
       needAdm(); need(S.track, "입시 등록이 없음");
-      const st = await act("admSciSettings", () => fresh("admission", "settings"));
+      const st = await act("admSciSettings", () => fresh("essay", "settings"));
       const sc = (st.schools ?? []).find((x) => (x.school_year == null || x.school_year === year) && (x.questions ?? []).length);
       need(sc, "자소서 문항이 정해진 학교가 없음(설정을 만들지 않음 — 실제 설정을 바꾸지 않으려고)");
       S.school = sc.school_name;
-      await narrowList();
-      await listView("합격·링크");
+      await narrowList("apply");
       await myRow().getByRole("button", { name: /입시 정보$/ }).click();
       const d = page.getByRole("dialog", { name: "입시 정보" });
       await d.getByLabel("과학고 지원학교").fill(S.school);
@@ -187,8 +185,7 @@ export async function runSteps(h) {
 
     await step("pass", "합불 고르기(합격·링크 › 과학고 1차 합)", async () => {
       needAdm(); need(S.track, "입시 등록이 없음");
-      await narrowList();
-      await listView("합격·링크");
+      await narrowList("apply");
       await act("admPassSave", () => myRow().locator("select.pass").first().selectOption("합"));
       await shoot("합불_뒤");
     });
@@ -214,10 +211,9 @@ export async function runSteps(h) {
       return "저장 3";
     });
 
-    await step("lists", `입시 학생 현황 네 보기(${year}학년도 · 점검 번호 검색)`, async () => {
+    await step("lists", `입시 네 목록(생기부·자소서·면접·지원·합격, ${year}학년도 · 점검 번호 검색)`, async () => {
       needAdm();
-      await narrowList();
-      for (const v of ["생기부 진단", "합격·링크", "자소서", "예상질문"]) { await listView(v); await shoot(`목록_${v}`); }
+      for (const [m, v] of [["record", "생기부"], ["essay", "자소서"], ["interview", "면접"], ["apply", "지원합격"]]) { await narrowList(m); await shoot(`목록_${v}`); }
     });
 
     await step("tabs", "입시 왼쪽 화면(일괄·합격 사례·입학요강·입시 설정·사용 안내)", async () => {
@@ -235,7 +231,7 @@ export async function runSteps(h) {
 
     await step("backup", `엑셀 백업(이 브라우저 요청만 ${year}학년도)`, async () => {
       needAdm();
-      await goto("admission", "settings");
+      await goto("apply", "settings"); // 입시 전체 백업은 지원·합격 설정(항목 117)
       await page.getByRole("button", { name: "엑셀로 내보내기 (백업)" }).click();
       const d = page.getByRole("dialog", { name: "엑셀로 내보내기 (백업)" });
       await shoot("백업_확인창", "strict");

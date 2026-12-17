@@ -12,7 +12,7 @@ import { naesinAdminScope, naesinCenter, naesinCenters, naesinExamOf, periodIn, 
 import { rowsOf } from "../../lib/naesin_rows.ts"; // 한 시험의 응시 줄(삭제 안 된 것) — 입력(5-B)과 같은 모양
 import results from "./results.ts"; // 성적 결과 원자료(5-C) — handler.ts 를 고치지 않으려고 이 파일이 같이 내보낸다
 import pick from "./pick.ts"; // 조건 줄 한 번 조회·과목 순서(새 [내신] 메뉴 화면용, 서버 바탕 3) — 같은 까닭으로 이 파일이 같이 내보낸다
-import homepage from "./homepage.ts"; // 우수자 이미지 → 홈페이지로 보내기(항목 99) — 같은 까닭으로 이 파일이 같이 내보낸다
+import homepage from "./homepage.ts"; // 우수자 명단 → 홈페이지로 보내기(항목 99) — 같은 까닭으로 이 파일이 같이 내보낸다
 
 const AREA = "scores_naesin";
 const BOTH = ["scores_naesin", "analysis"];
@@ -123,7 +123,7 @@ export default [
       if (b.id == null || b.id === "") {
         const name = str(b.name, 20), layout = String(b.layout);
         if (!name) fail("과목 이름을 입력하세요.");
-        if (layout !== "basic" && layout !== "english") fail("입력 형식은 단원·난이도형(basic) 또는 출처·유형형(english)입니다.");
+        if (layout !== "basic" && layout !== "english") fail("입력 형식은 단원·난이도형 또는 출처·유형형입니다.");
         const [d] = await tx`select 1 from exam_analysis.subjects where center_id = ${cid} and name = ${name}`;
         if (d) fail("같은 이름의 과목이 이미 있습니다.", 409, "conflict");
         const [n] = await tx`insert into exam_analysis.subjects (workspace_id, center_id, name, layout, sort, active)

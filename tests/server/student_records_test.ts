@@ -3,13 +3,15 @@
 //   반 이동: 추가 → 이동 → 다시 이동 → 빼기 → 다시 수강, 두 사람 동시 저장, 반 이름 바꾼 뒤 옛 기록, 권한 없는 사람, 과정 단위 조회
 //   탭 조회: 권한 조합(원장 / 센터 관리자 / 실전특강만 / 내신만 / 다른 센터 / 학생 영역 없음 / 입시 센터 밖), 기록 0건, 보관 학생, 안 열린 영역,
 //            값이 각 영역 화면 조회(mockScoresOf · naesinQuery · evalClass · focusData · admList)와 같음
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
 import { race, watch } from "./race.ts";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 
-const JWKS_PORT = Number(Deno.env.get("WHUB_TEST_JWKS_PORT") ?? 8098);
+import { testPort } from "../local/ports.mjs";
+const JWKS_PORT = testPort("WHUB_TEST_JWKS_PORT", 8098);
 const DB_URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
 Deno.env.set("SUPABASE_DB_URL", DB_URL);
 Deno.env.set("WHUB_GOOGLE_JWKS_URL", `http://localhost:${JWKS_PORT}/certs`);
@@ -226,7 +228,7 @@ Deno.test({ name: "탭 조회 [입시]: 안 열린 영역은 없음, 등록 안 
   eq(ok200(await W(T.adx, "studentAdmission", { id: S.기록가 })).admission, null, "입시 권한이 다래만: 소라 학생 입시 없음");
   eq(ok200(await W(T.cls, "studentAdmission", { id: S.기록가 })).admission, null, "입시 권한 없음");
   eq(ok200(await W(T.owner, "studentAdmission", { id: S.기록영 })).admission, { registered: false, target: null, tracks: [] }, "등록 안 한 학생");
-  eq((await call({ action: "studentAdmission", token: T.owner, ws: "yonsei", id: S.기록가 })).status, 404, "다른 작업공간의 학생 번호");
+  eq((await call({ action: "studentAdmission", token: T.owner, ws: "yonsei", id: S.기록가 })).status, 404, "다른 작업공간의 학생 번호(7-A-2 로 B 입시가 열려도 A 학생은 없음)");
   // 목록 동작의 학생 거르기는 목록 권한·센터 범위 그대로
   eq((await W(T.adx, "admList", { student_id: S.기록가, include_done: true })).json.rows.length, 0);
   eq((await W(T.owner, "admList", { student_id: "x" })).status, 400);
@@ -315,6 +317,45 @@ Deno.test({ name: "검수 낮음-1: 입시 목록의 학생 거르기는 대문�
     const up = ok200(await W(T.owner, a, { include_done: true, student_id: S.기록가.toUpperCase() })).rows.length;
     eq([lo, up], [1, 1], a);
   }
+}});
+
+// ── 차례 4-3: 탭 상태 한 줄 요약(studentGet.summary — 원장님 결정: 탭 조회 셋을 다 부르지 않고 학생 기본 응답에) ──
+Deno.test({ name: "탭 상태 요약: 계정·학생·입시 영역 열림마다 묶음 있음/없음이 탭 조회와 같고, 수·최근 줄이 탭 조회의 같은 줄에서 나옴", ...opts, fn: async () => {
+  const rows: string[] = [];
+  for (const open of [false, true]) {
+    await sql`update core.workspace_areas set ready = ${open} where workspace_id = 'weiz' and area = 'admission'`;
+    for (const u of ["owner", "cadm", "cls", "cls2", "nae", "adx"]) for (const n of ["기록가", "기록영", "기록보"]) {
+      const tag = `입시${open ? "열림" : "닫힘"} ${u} ${n}`;
+      const g = await W(T[u], "studentGet", { id: S[n] });
+      if (g.status !== 200) { eq((await W(T[u], "studentScores", { id: S[n] })).status, g.status, `${tag}: 학생 화면 막힘이 같음`); rows.push(`${tag}: ${g.status}`); continue; }
+      const sum = g.json.summary as J;
+      const sc = ok200(await W(T[u], "studentScores", { id: S[n] })), cl = ok200(await W(T[u], "studentClass", { id: S[n] })), ad = ok200(await W(T[u], "studentAdmission", { id: S[n] }));
+      // 볼 수 없는 묶음은 요약도 null(탭 조회와 같은 권한 검사)
+      eq([sum.mock == null, sum.naesin == null, sum.class == null, sum.admission == null], [sc.mock == null, sc.naesin == null, cl.courses == null, ad.admission == null], `${tag}: 없음이 같음`);
+      if (sum.mock) eq([sum.mock.n, sum.mock.last], [sc.mock.exams.length, sc.mock.exams[0]?.title ?? ""], `${tag}: 모의고사 수·최근`);
+      if (sum.naesin) {
+        const r0 = sc.naesin.rows[0];
+        eq([sum.naesin.n, sum.naesin.last], [sc.naesin.rows.length, r0 ? { school_year: r0.school_year, semester: r0.semester, period: r0.period } : null], `${tag}: 내신 수·최근`);
+      }
+      if (sum.class) {
+        const c0 = (cl.courses as J[]).find((c) => c.now);
+        eq([sum.class.n, sum.class.now], [cl.courses.length, c0 ? c0.course + (c0.class_name ? ` · ${c0.class_name}` : "") : ""], `${tag}: 실전특강 수·지금 반`);
+      }
+      if (sum.admission) {
+        eq([sum.admission.registered, sum.admission.tracks.length], [ad.admission.registered, ad.admission.tracks.length], `${tag}: 입시 등록`);
+        (sum.admission.tracks as J[]).forEach((t, i) => {
+          const a = ad.admission.tracks[i];
+          eq([t.school_year, t.files, t.diag_at ? new Date(t.diag_at).getTime() : null, t.iq_sets > 0, t.essay_at ? new Date(t.essay_at).getTime() : null, t.result_final, t.target],
+            [a.school_year, a.files, a.last_diag ? new Date(a.last_diag.created_at).getTime() : null, (Number(a.interview?.sets) || 0) > 0, a.essay?.last_at ? new Date(a.essay.last_at).getTime() : null, a.results.result_final ?? "", a.target_school ?? ""], `${tag}: 입시 줄 ${i}`);
+        });
+      }
+      rows.push(`${tag}: 모의 ${sum.mock?.n ?? "-"} 내신 ${sum.naesin?.n ?? "-"} 실전 ${sum.class?.n ?? "-"} 입시 ${sum.admission ? sum.admission.tracks.length : "-"}`);
+    }
+  }
+  await sql`update core.workspace_areas set ready = false where workspace_id = 'weiz' and area = 'admission'`;
+  // 다른 센터 학생은 학생 화면부터 403(요약도 없음)
+  eq((await W(T.oth, "studentGet", { id: S.기록가 })).status, 403);
+  console.log(rows.join("\n"));
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => {

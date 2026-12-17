@@ -2,7 +2,7 @@
 //   타이머는 공용 every·loopAlive 만 쓴다(화면 기준: 타이머는 shared/ui/ui.ts 한 곳).
 import { html, nothing } from "lit-html";
 import { api, ApiError } from "../../shared/core/api";
-import { ask, errMsg, every, hm, loopAlive, openDialog } from "../../shared/ui/ui";
+import { ask, errMsg, every, hm, inBackground, loopAlive, openChoice } from "../../shared/ui/ui";
 import type { Job } from "./state";
 
 /** 다시 그리기(화면이 그릴 때마다 app.redraw 로 맞춘다) */
@@ -42,7 +42,8 @@ export async function waitJob(id: string, onStep: (j: Job) => void, action = "ad
   let bad = 0;
   for (;;) {
     let j: Job;
-    try { j = (await api<{ job: Job }>(action, { job_id: id })).job; bad = 0; } catch (e) {
+    // 진행 확인은 배경 요청: 화면을 그리며 이어 돌릴 때(쉬던 작업 이어 보기) 방금 누른 링크·단추의 요청으로 잡히면 작업 확인(저장 동작)이 그것을 다시 누름 막음으로 묶었다
+    try { j = (await inBackground(() => api<{ job: Job }>(action, { job_id: id }))).job; bad = 0; } catch (e) {
       if (++bad >= 4 || !(e instanceof ApiError && (e.status === 0 || e.status >= 500))) throw e;
       await sleep(3000); continue;
     }
@@ -58,8 +59,8 @@ export async function pool<T>(list: T[], n: number, fn: (x: T) => Promise<void>,
 }
 /** 알림 창(확인 하나, 원본 uiAlert) */
 export function notice(title: string, msg: string): Promise<void> {
-  return new Promise((res) => { openDialog(title, (close) => html`<div class="db" style="white-space:pre-line">${msg}</div>
-    <div class="df"><button class="btn pri" @click=${() => { close(); res(); }}>확인</button></div>`); });
+  return new Promise((res) => { openChoice(title, (close) => html`<div class="db" style="white-space:pre-line">${msg}</div>
+    <div class="df"><button class="btn pri" @click=${() => { close(); res(); }}>확인</button></div>`, { leave: null }); });
 }
 export const logBox = (logs: LogLine[], name: string, title = "진행 로그") => html`<h3 style="margin:18px 0 6px;font-size:14px">${title}</h3>
   <div role="log" aria-label=${name} style="background:var(--bg);border:1px solid var(--line);color:var(--ink2);border-radius:10px;padding:10px 14px;height:170px;overflow:auto;font-size:13px;line-height:1.8">

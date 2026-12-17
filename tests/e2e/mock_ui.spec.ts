@@ -1,4 +1,4 @@
-// 3차 모의고사 화면 시험: 조건 줄 공유(주소에 남고 화면을 옮겨도 이어짐, 계산은 늘 전체) · 시험 설정 칸 자동 저장과 거절 세 가지 ·
+// 3차 모의고사 화면 시험: 조건 줄 공유(주소에 남고 화면을 옮겨도 이어짐, 계산은 늘 전체) · 모의고사 설정 칸 자동 저장과 거절 세 가지 ·
 // 두 브라우저 동시 수정 충돌 창(점수 칸·설정 칸) · 성적표 이미지(JPG 2장)·일괄 ZIP 이미지 · 권한 없는 주소·다른 센터 줄 ·
 // [바뀐 내역] 옆 창(거르기·옛 주소·가져오기 되돌리기) · 넓은(1260~1440)·좁은(340~390) 화면 넘침 회귀 + 화면 캡처.
 // 자료는 모두 가상(학생 가명, 시험 센터 가명). MOCK_SHOTS 가 있으면 7화면 × 3폭 + 옆 창·충돌 창·이미지 캡처를 그 폴더에 남긴다.
@@ -34,7 +34,7 @@ async function call(rq: APIRequestContext, tk: string, action: string, body: J =
 const isAction = (a: string) => (r: { method(): string; postDataJSON(): unknown }) => r.method() === "POST" && (r.postDataJSON() as J | null)?.action === a;
 const NAMES = ["가람", "나래", "다솜", "라온", "마루", "바다", "사랑", "아라"].map((n) => `시험${n}`);
 const nav = (page: Page) => page.getByRole("navigation", { name: "모의고사 화면" });
-const SCREENS: [string, string][] = [["input", "성적 입력"], ["total", "종합성적"], ["rank", "순위별 정리"], ["report", "성적표"], ["trend", "성적 추이"], ["manage", "시험 목록"], ["settings", "시험 설정"]];
+const SCREENS: [string, string][] = [["input", "성적 입력"], ["total", "종합성적"], ["rank", "순위별 정리"], ["report", "성적표"], ["trend", "성적 추이"], ["manage", "시험 목록"], ["settings", "모의고사 설정"]];
 async function relogin(page: Page, who: string, name: string): Promise<void> {
   await page.getByRole("button", { name: "내 계정" }).click();
   await page.getByRole("button", { name: "로그아웃" }).click();
@@ -100,10 +100,11 @@ test("조건 줄: 센터·학년이 주소에 남고 화면을 옮겨도·새로
     await nav(page).getByRole("link", { name: label, exact: true }).click();
     await expect(page.getByLabel("센터", { exact: true }), label).toHaveValue(C2);
   }
-  // 성적표: 학생 고르기는 조건 줄 끝 하나(본문에 겹치는 고르기 칸 없음), 목록은 조건(센터 2·중1) 안
-  await expect(page.locator(".main select[aria-label='학생']")).toHaveCount(1);
+  // 성적표: 학생 목록은 조건(센터 2·중1) 안, 조건 줄 끝은 이름 찾기 하나(학생 고르기 칸 없음 — 줄을 누르면 보기 창)
+  await expect(page.locator(".main select[aria-label='학생']")).toHaveCount(0);
   await expect(page.locator(".main select[aria-label='센터']")).toHaveCount(1);
-  await expect(page.getByLabel("학생", { exact: true }).locator("option")).toHaveCount(2);
+  await expect(page.getByLabel("학생 이름 찾기", { exact: true })).toHaveCount(1);
+  await expect(page.locator(".mk-rp-list tbody tr")).toHaveCount(2);
   // 성적 추이: 시험 칸 없음, 시행 칩 없음
   await nav(page).getByRole("link", { name: "성적 추이", exact: true }).click();
   await expect(page.getByLabel("시험", { exact: true })).toHaveCount(0);
@@ -113,7 +114,7 @@ test("조건 줄: 센터·학년이 주소에 남고 화면을 옮겨도·새로
   await expect(page.locator(".cond")).toHaveCount(0);
 });
 
-test("시험 설정: 칸마다 자동 저장 + 거절 세 가지(배점 줄여 넘침·학년도·차수 겹침·점수 있는 문항 삭제는 확인 창)", async ({ page, request }) => {
+test("모의고사 설정: 칸마다 자동 저장 + 거절 세 가지(배점 줄여 넘침·학년도·차수 겹침·점수 있는 문항 삭제는 확인 창)", async ({ page, request }) => {
   test.setTimeout(90_000);
   await open(page, "owner@test.kr", "원장", `/#/weiz/mock/${S.e2}/settings`);
   const toasts = page.locator("#toasts");
@@ -139,15 +140,15 @@ test("시험 설정: 칸마다 자동 저장 + 거절 세 가지(배점 줄여 �
   await dlg.getByRole("button", { name: "삭제", exact: true }).click();
   await expect(toasts).toContainText("점수 8개를 삭제했습니다");
   await expect.poll(async () => (await call(request, S.owner, "mockGet", { id: S.e2 })).items.math.length).toBe(2);
-  // + 1줄·↑↓·커트라인 새 줄
-  await page.locator(".card", { has: page.locator("h3", { hasText: "과학 문항" }) }).getByRole("button", { name: "+ 1줄" }).click();
+  // + 문항·↑↓·커트라인 새 줄
+  await page.locator(".card", { has: page.locator("h3", { hasText: "과학 문항" }) }).getByRole("button", { name: "+ 문항" }).click();
   await expect.poll(async () => (await call(request, S.owner, "mockGet", { id: S.e2 })).items.sci.map((x: J) => x.no).join(",")).toBe("1,2,3");
   await page.getByRole("button", { name: "과학 3번 위로" }).click();
   await expect.poll(async () => (await call(request, S.owner, "mockGet", { id: S.e2 })).items.sci.map((x: J) => x.no).join(",")).toBe("1,3,2");
-  await page.locator(".card", { hasText: "학교별 합격 커트라인" }).getByRole("button", { name: "+ 1줄" }).click();
+  await page.locator(".card", { hasText: "학교별 합격 커트라인" }).getByRole("button", { name: "+ 커트라인" }).click();
   await page.getByLabel("새 커트라인 줄 이름").fill("가상 과학고"); await page.getByLabel("새 커트라인 줄 이름").blur();
   await expect.poll(async () => (await call(request, S.owner, "mockGet", { id: S.e2 })).cutoffs.map((c: J) => c.name).join(",")).toBe("가상 영재학교,가상 과학고");
-  await expect(page.getByRole("button", { name: "시험 설정 저장" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "설정 저장" })).toHaveCount(0);
   // ④ 다른 분이 방금(5초 확인 전) 점수를 넣은 문항 삭제 → 확인 창·알림의 개수는 서버 기준(화면 자료로는 0개)
   await page.route((u) => u.href.endsWith("/api"), (route) => (isAction("mockRev")(route.request()) || isAction("mockChanged")(route.request()) ? route.abort("failed") : route.fallback()));
   const g2 = await call(request, S.owner, "mockGet", { id: S.e2 });
@@ -158,8 +159,8 @@ test("시험 설정: 칸마다 자동 저장 + 거절 세 가지(배점 줄여 �
   await page.unrouteAll({ behavior: "ignoreErrors" }); // 확인 창까지는 5초 확인을 막아 둠(화면 자료는 옛 것)
   await dlg.getByRole("button", { name: "삭제", exact: true }).click();
   await expect(toasts).toContainText("과학 3번 문항과 점수 2개를 삭제했습니다");
-  // ⑤ 저장 안 한 커트라인 새 줄은 시험을 바꾸면 사라짐(다른 시험 설정에 따라가지 않음)
-  await page.locator(".card", { hasText: "학교별 합격 커트라인" }).getByRole("button", { name: "+ 1줄" }).click();
+  // ⑤ 저장 안 한 커트라인 새 줄은 시험을 바꾸면 사라짐(다른 모의고사 설정에 따라가지 않음)
+  await page.locator(".card", { hasText: "학교별 합격 커트라인" }).getByRole("button", { name: "+ 커트라인" }).click();
   await expect(page.locator("tr.mk-new")).toHaveCount(1);
   await page.goto(`/#/weiz/mock/${S.e1}/settings`);
   await expect(page.getByLabel("시험 이름", { exact: true })).toHaveValue("가상 1차 모의고사");
@@ -218,11 +219,11 @@ const jpegSize = (b: Buffer) => { for (let p = 2; p < b.length;) { const m = b[p
 test("성적표 이미지: 이 학생 JPG 2장(1389×1965, 한 장 296,960바이트 이하) · 일괄 ZIP 이미지(학생마다 2장, 이름 규칙)", async ({ page }) => {
   test.setTimeout(120_000);
   await open(page, "owner@test.kr", "원장", `/#/weiz/mock/${S.e1}/report`);
-  await expect(page.locator(".mrp")).toHaveCount(2);
-  await page.getByLabel("학생", { exact: true }).selectOption({ label: `${NAMES[4]} (${C2})` });
+  await page.locator(".mk-rp-list").getByRole("button", { name: NAMES[4], exact: true }).click();
+  await expect(page.locator("dialog.pv .mrp")).toHaveCount(2);
   const got: Download[] = [];
   page.on("download", (d) => got.push(d));
-  await page.getByRole("button", { name: "이미지로 저장" }).click();
+  await page.locator("dialog.pv").getByRole("button", { name: "이미지로 저장" }).click();
   await expect.poll(() => got.length, { timeout: 30_000 }).toBe(2);
   await expect(page.locator("#toasts")).toContainText(`${NAMES[4]} 학생 성적표 이미지 2장을 내려받았습니다`);
   expect(got.map((d) => d.suggestedFilename())).toEqual([1, 2].map((n) => `가상 1차 모의고사 [1차] 결과표 [${C2}] ${NAMES[4]}_${n}쪽.jpg`));
@@ -234,6 +235,7 @@ test("성적표 이미지: 이 학생 JPG 2장(1389×1965, 한 장 296,960바이
     if (OUT) await d.saveAs(`${OUT}/c12_성적표이미지_${d.suggestedFilename().endsWith("1쪽.jpg") ? 1 : 2}쪽.jpg`);
   }
   page.removeAllListeners("download");
+  await page.locator("dialog.pv").getByRole("button", { name: "닫기", exact: true }).click();
   await page.getByLabel("센터", { exact: true }).selectOption(C2);
   await page.getByRole("button", { name: "일괄 ZIP 이미지" }).click();
   await expect(page.locator("dialog[open]")).toContainText(`${C2} 학생 4명의 문자·카톡용 이미지(학생마다 JPG 2장: 1쪽·2쪽)`);
@@ -288,7 +290,7 @@ test("[바뀐 내역] 옆 창: 머리 보조 단추·거르기·옛 주소 …/l
   await expect(dr.locator("tbody tr").first()).not.toContainText("빈칸 →");
   await expect(dr.locator("tbody tr", { hasText: NAMES[7] }).first()).toContainText("3 → 9");
   await snap(page, "c14_바뀐내역_옆창");
-  await dr.getByRole("group", { name: "바뀐 내역 거르기" }).getByRole("button", { name: "시험 설정" }).click();
+  await dr.getByRole("group", { name: "바뀐 내역 거르기" }).getByRole("button", { name: "모의고사 설정" }).click();
   await expect(dr.locator("tbody")).not.toContainText(NAMES[7]);
   await dr.getByRole("group", { name: "바뀐 내역 거르기" }).getByRole("button", { name: "점수" }).click();
   const row = dr.locator("tbody tr", { hasText: NAMES[7] }).first();
@@ -297,7 +299,7 @@ test("[바뀐 내역] 옆 창: 머리 보조 단추·거르기·옛 주소 …/l
   await page.locator("dialog[open]").last().getByRole("button", { name: "되돌리기", exact: true }).click();
   await expect(page.locator("#toasts")).toContainText("되돌렸습니다");
   await expect.poll(async () => (await call(request, S.owner, "mockGet", { id: S.e1 })).takers.find((x: J) => x.student_id === S.ids[7]).m[0]).toBe(t.m[0]);
-  await dr.getByRole("button", { name: "닫기" }).click();
+  await dr.getByRole("button", { name: "닫기", exact: true }).click();
   // 옛 주소는 열 때 …/input 으로 바뀜 → 닫은 뒤 조건 줄을 바꿔도 옆 창이 다시 열리지 않음
   await expect(page).toHaveURL(/\/input/);
   await page.getByLabel("학년", { exact: true }).selectOption("중1");
@@ -305,22 +307,26 @@ test("[바뀐 내역] 옆 창: 머리 보조 단추·거르기·옛 주소 …/l
   await page.waitForTimeout(300);
   await expect(page.locator("dialog.drawer[open]")).toHaveCount(0);
   await page.getByLabel("학년", { exact: true }).selectOption("");
-  // 시험 설정 머리에도 [바뀐 내역]
-  await nav(page).getByRole("link", { name: "시험 설정", exact: true }).click();
+  // 모의고사 설정 머리에도 [바뀐 내역]
+  await nav(page).getByRole("link", { name: "모의고사 설정", exact: true }).click();
   await page.locator(".head").getByRole("button", { name: "바뀐 내역" }).click();
   await expect(page.locator("dialog.drawer[open]")).toBeVisible();
 });
 
-test("좁은 화면(390·360): 성적표 왼쪽이 잘리지 않음(scrollLeft 0 에서 보임), 성적 추이 그래프는 한 줄에 하나", async ({ page }) => {
+test("좁은 화면(390·360): 성적표 보기 창은 화면 가득 · 종이는 폭에 맞춰 줄여 다 보임(잘리지 않음), 성적 추이 그래프는 한 줄에 하나", async ({ page }) => {
   await open(page, "owner@test.kr", "원장", `/#/weiz/mock/${S.e1}/report`);
   for (const w of [390, 360]) {
     await page.setViewportSize({ width: w, height: 844 });
     await page.goto(`/#/weiz/mock/${S.e1}/report`);
-    await expect(page.locator(".mrp")).toHaveCount(2);
-    const r = await page.locator(".mrp-wrap").evaluate((wr) => { wr.scrollLeft = 0; const m = wr.querySelector(".mrp")!; return [m.getBoundingClientRect().left, wr.getBoundingClientRect().left, wr.scrollWidth - wr.clientWidth]; });
-    expect(r[0], `성적표 ${w}px 왼쪽 잘림`).toBeGreaterThanOrEqual(r[1] - 1);
-    expect(r[2], `성적표 ${w}px 옆으로 밀어 볼 수 있음`).toBeGreaterThan(0);
+    await page.locator(".mk-rp-list button.pv-open").first().click();
+    await expect(page.locator("dialog.pv .mrp")).toHaveCount(2);
+    await expect.poll(async () => (await page.locator("dialog.pv").boundingBox())?.width ?? 0, { message: `보기 창 ${w}px 화면 가득` }).toBeGreaterThanOrEqual(w - 1); // 여는 움직임이 끝난 뒤
+    await expect.poll(async () => { const b = await page.locator("dialog.pv .mrp").first().boundingBox(); return b ? b.x + b.width : 9999; }, { message: `성적표 ${w}px 폭에 맞춤` }).toBeLessThanOrEqual(w + 1);
+    const b = (await page.locator("dialog.pv .mrp").first().boundingBox())!;
+    expect(b.x, `성적표 ${w}px 왼쪽 잘림`).toBeGreaterThanOrEqual(0);
+    expect(b.x + b.width, `성적표 ${w}px 오른쪽 잘림`).toBeLessThanOrEqual(w + 1);
     await snap(page, `f02_성적표_${w}`);
+    await page.locator("dialog.pv").getByRole("button", { name: "닫기", exact: true }).click();
     await page.goto(`/#/weiz/mock/${S.e1}/trend`);
     await expect(page.locator(".mtrend .trc").first()).toBeVisible();
     const tw = await page.locator(".mtrend .trc").evaluateAll((l) => l.map((e) => e.getBoundingClientRect().width));
@@ -352,7 +358,7 @@ test("넓은(1440·1280)·좁은(390·340) 화면: 7화면 넘침·줄바꿈 회
     for (const [n, [key, label]] of SCREENS.entries()) {
       await page.goto(`/#/weiz/mock/${S.e1}/${key}`);
       await expect(page.locator(".head h1")).toHaveText(label);
-      if (key === "report") await expect(page.locator(".mrp")).toHaveCount(2);
+      if (key === "report") await expect(page.locator(".mk-rp-list")).toBeVisible();
       if (key === "trend") await expect(page.locator(".mtrend table.mk-tr")).toBeVisible();
       if (key === "input") await expect(page.locator("table.mki")).toBeVisible();
       await page.waitForTimeout(150);
@@ -371,4 +377,36 @@ test("넓은(1440·1280)·좁은(390·340) 화면: 7화면 넘침·줄바꿈 회
       if (key === "settings" && w === 1280) { await page.locator("table.mk-items").first().scrollIntoViewIfNeeded(); await snap(page, `f04_${label.replace(/ /g, "")}_${w}`); }
     }
   }
+});
+
+test("모의고사 설정은 시험 하나의 설정(덧붙임 9-2): 제목 옆에 어느 시험인지 · 시험 고르기가 첫 칸 · [시험 목록] 줄마다 [설정]", async ({ page }) => {
+  await open(page, "owner@test.kr", "원장", `/#/weiz/mock/${S.e1}/manage`);
+  const row = page.locator("table.t tbody tr", { hasText: "가상 1차 모의고사" });
+  await row.getByRole("button", { name: "2028학년도 1차 설정" }).click();
+  await expect(page).toHaveURL(new RegExp(`/mock/${S.e1}/settings`));
+  await expect(page.locator(".head h1")).toHaveText("모의고사 설정");
+  await expect(page.getByTestId("setup-exam")).toHaveText("2028학년도 1차 · 가상 1차 모의고사");
+  const first = page.locator(".cond select").first();
+  await expect(first).toHaveAttribute("aria-label", "시험");
+  // 시험을 바꾸면 제목 옆 글도 그 시험으로
+  await first.selectOption(String(S.e2));
+  await expect(page.getByTestId("setup-exam")).toHaveText("2028학년도 2차 · 가상 2차 모의고사");
+});
+
+test("[시험 목록]의 [설정]은 관리만: 입력 계정에는 없음", async ({ page }) => {
+  await open(page, "ui-ed@test.kr", "입력", `/#/weiz/mock/${S.e1}/manage`);
+  await expect(page.locator("table.t tbody tr").first().getByRole("button", { name: /설정$/ })).toHaveCount(0);
+});
+
+test("390: 조건 요약 줄을 열지 않아도 시험 고르기가 보이고 바로 바뀜(덧붙임 9-10) · 나머지 칸은 [바꾸기] 안", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, "owner@test.kr", "원장", `/#/weiz/mock/${S.e1}/total`);
+  const cond = page.locator(".cond");
+  await expect(cond.getByLabel("시험", { exact: true })).toBeVisible();
+  await expect(cond.getByLabel("학년도", { exact: true })).toBeHidden();
+  await expect(cond.getByRole("button", { name: /바꾸기/ })).toBeVisible();
+  await cond.getByLabel("시험", { exact: true }).selectOption(String(S.e2));
+  await expect(page).toHaveURL(new RegExp(`/mock/${S.e2}/total`));
+  await cond.getByRole("button", { name: /바꾸기/ }).click();
+  await expect(cond.getByLabel("학년도", { exact: true })).toBeVisible();
 });

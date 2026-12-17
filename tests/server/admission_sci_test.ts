@@ -3,6 +3,7 @@
 // 입시 학년도 바꾸기(관리, 같은 학년도 있으면 막음), 자료 올리기(비공개 저장소·서버가 만든 위치만·크기 확인·다시 등록하면 이어 감)·보기·내려받기·숨기기(지우지 않음),
 // 문항 저장(학교 하나씩·덮어쓰기 막음·같은 학교×학년도 막음·항목명 겹침 막음)·지우기, 문자 안내(1000자), 기록(감사)에 학생 이름·담당 이름·문항 글이 없음.
 // 자료는 모두 지어낸 가상 자료. 저장소는 가짜(fake_storage.ts). 로컬 Postgres(db_reset 후, 앞 시험 파일이 남긴 줄이 있어도 돌도록 이 파일 것만 봄).
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
 import { race, watch } from "./race.ts";
 import postgres from "postgres";
@@ -11,7 +12,8 @@ import { FAKE_KEY, serveStorage } from "./fake_storage.ts";
 import { essayLink, NEW_LINK_RE, smsText } from "../../supabase/functions/api/lib/admission_sci.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 
-const JWKS_PORT = Number(Deno.env.get("WHUB_TEST_JWKS_PORT") ?? 8096), STORE_PORT = Number(Deno.env.get("WHUB_TEST_STORE_PORT") ?? 8097);
+import { testPort } from "../local/ports.mjs";
+const JWKS_PORT = testPort("WHUB_TEST_JWKS_PORT", 8096), STORE_PORT = testPort("WHUB_TEST_STORE_PORT", 8097);
 const DB_URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
 Deno.env.set("SUPABASE_DB_URL", DB_URL);
 Deno.env.set("WHUB_GOOGLE_JWKS_URL", `http://localhost:${JWKS_PORT}/certs`);
@@ -88,8 +90,10 @@ Deno.test({ name: "권한: 열람은 보기만 · 입력은 합불·입시 정�
   // 다른 센터(소라만 맡은 입력 → 다래 학생): 없음으로 보임
   for (const a of ["admPassSave", "admProfileSave", "admLink"]) eq((await W(T.sed, a, { track_id: K.B, key: "result_1st", value: "합", ver: 0 })).status, 404, `다른 센터 ${a}`);
   ok200(await W(T.sed, "admPassSave", { track_id: K.A, key: "result_final", value: "대기", ver: 0 }));
-  // 다른 작업공간(작업공간 B): 원장도 '준비 중'(404)
-  for (const a of ["admPassSave", "admMatList", "admSciSettings"]) eq((await W(T.owner, a, { track_id: K.A, kind: "guide" }, "yonsei")).status, 404, `작업공간 B ${a}`);
+  // 다른 작업공간(작업공간 B, 7-A-2 부터 입시 열림): 작업공간 A 등록 줄은 없음(404) · 자료·설정은 B 것만(A 것이 섞이지 않음)
+  eq((await W(T.owner, "admPassSave", { track_id: K.A, key: "result_1st", value: "합", ver: 0 }, "yonsei")).status, 404, "작업공간 B admPassSave");
+  eq(ok200(await W(T.owner, "admMatList", { kind: "guide" }, "yonsei")).rows, [], "작업공간 B 자료는 B 것만");
+  ok200(await W(T.owner, "admSciSettings", {}, "yonsei"));
   eq((await W(T.owner, "admPassSave", { track_id: 999999999, key: "result_1st", value: "합", ver: 0 })).status, 404, "없는 등록 줄");
   // 영역 꺼짐: 원장 말고는 모두 막힘(공통 장치)
   await sql`update core.workspace_areas set ready = false where workspace_id = 'weiz' and area = 'admission'`;
@@ -188,8 +192,11 @@ Deno.test({ name: "학생 링크·문자: 24자 링크(DB 에는 지문만)·다
   ok200(await W(T.ad, "admSmsNoticeSave", { notice: "  가상 안내 문장입니다.\r\n둘째 줄  " }));
   const l3 = ok200(await W(T.ed, "admLink", { track_id: K.A, sms: true }));
   eq(l3.notice, "가상 안내 문장입니다.\n둘째 줄");
-  const t = smsText("소라", "가상과가", "https://x/?student=abc", l3.notice);
-  ok(t.startsWith("[와이즈만 소라]\n\n과학고 합격을 위한 개별 관리 링크를 보내드립니다.") && t.includes("작성해 주세요.\n가상 안내 문장입니다.\n둘째 줄\n* 모바일이 아닌") && t.endsWith("링크를 외부 유출하지 말아주세요."), "원본 문구 모양");
+  // 작업공간 A 머리말 = [작업공간 이름(시험 DB) 센터] — 코드에 기관 이름 없음, 이름이 비면 [센터] 만
+  const [wsr] = await sql`select name from core.workspaces where id = 'weiz'`;
+  const t = smsText("소라", "가상과가", "https://x/?student=abc", l3.notice, undefined, wsr.name);
+  ok(t.startsWith(`[${String(wsr.name).trim()} 소라]\n\n과학고 합격을 위한 개별 관리 링크를 보내드립니다.`) && t.includes("작성해 주세요.\n가상 안내 문장입니다.\n둘째 줄\n* 모바일이 아닌") && t.endsWith("링크를 외부 유출하지 말아주세요."), "원본 문구 모양");
+  ok(smsText("소라", "가", "u", "", undefined, "  ").startsWith("[소라]\n\n과학고"), "작업공간 이름이 비면 [센터] 만");
   ok(!smsText("소라", "가", "u", "").includes("\n\n*") && smsText("소라", "가", "u", "").includes("작성해 주세요.\n* 모바일"), "안내가 없으면 그 줄을 뺌");
   eq((await W(T.ad, "admSmsNoticeSave", { notice: "가".repeat(1001) })).json.error, "문자 추가 안내는 1000자까지입니다.");
   // 새 링크(관리): 앞 링크는 바로 막힘

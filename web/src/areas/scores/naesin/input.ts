@@ -1,9 +1,9 @@
 // 내신 › 성적 입력(원본 V-09): 센터 한 표에 모든 학교·학년(학교를 안 고르면 학교별로 묶어 보임).
-// 공용 입력 표(shared/ui/grid) · 공용 숫자 카드(shared/ui/kpi) · 칸 자동 저장(save.ts) · 학생 이름 링크(학생 상세).
+// 공용 입력 표(shared/ui/grid) · 공용 숫자 카드(shared/ui/kpi) · 칸 자동 저장(save.ts) · 학생 이름 링크(학생 요약 옆 창).
 import { html, nothing, type TemplateResult } from "lit-html";
+import { stuHref as oneHref } from "../../../shared/core/sturoute";
 import { live } from "lit-html/directives/live.js";
 import { band, f1, pc, stat, STATUSES } from "../../../shared/core/naesin_calc";
-import { href } from "../../../shared/core/route";
 import { gridMove, inputGrid } from "../../../shared/ui/grid";
 import { kpiGrid } from "../../../shared/ui/kpi";
 import { mdw, nw, ymdhm } from "../../../shared/ui/ui";
@@ -12,6 +12,7 @@ import { can } from "../../../shell/app";
 import { examId, N, type Row, schoolsOf } from "./state";
 import { nameCell } from "./pick";
 import { addRows, cellKey, commitNew, D, type Field, label, newRows, type NewRow, paste, removeRow, saveCell, shown } from "./save";
+import { stuSees } from "../../../shell/studentreg";
 
 const AREA = "scores_naesin";
 const schoolOrder = (id: number) => { const s = N.boot?.schools ?? []; const i = s.findIndex((x) => x.id === id); return i < 0 ? 9999 : i; };
@@ -72,11 +73,11 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
     const sc = D.value(cellKey(r.id, "score"), shown(r, "score"));
     const b = band(/^\d{1,3}(\.\d)?$/.test(sc) ? sc : r.score);
     const dispName = `${r.name}${r.name_no || ""}`;
-    const stuHref = r.student_id ? href(app.ws, "students", r.student_id) : "";
+    const stuHref = r.student_id && stuSees(app, N.center) ? oneHref(app.ws, "naesin", r.student_id) : "";
     const nameTd = ed
       ? html`<td class="inp l" title=${dispName}><div class="name-wrap">${nameCell(app, { k: `r${r.id}`, now: dispName, school: r.school_id, grade: r.grade_at, disabled: !r.student_id,
-          label: `${label(r)} 이름`, r: i, c: 2, onKey: (e) => move(e, i, 2), onPick: (p) => saveCell(app, r.id, "student_id", p.id) })}${stuHref ? html`<a class="stu-go" href=${stuHref} title=${`${dispName} 학생 상세`} aria-label=${`${dispName} 학생 상세`}>↗</a>` : nothing}</div></td>`
-      : html`<td>${stuHref ? html`<a href=${stuHref}>${dispName}</a>` : dispName}</td>`;
+          label: `${label(r)} 이름`, r: i, c: 2, onKey: (e) => move(e, i, 2), onPick: (p) => saveCell(app, r.id, "student_id", p.id) })}${stuHref ? html`<a class="stu-go" data-name=${dispName} href=${stuHref} data-sheet=${r.student_id} title=${`${dispName} 학생 요약`} aria-label=${`${dispName} 학생 요약`}>↗</a>` : nothing}</div></td>`
+      : html`<td>${stuHref ? html`<a href=${stuHref} data-sheet=${r.student_id}>${dispName}</a>` : dispName}</td>`;
     return html`<tr data-row=${r.id}>
       <td class="c note">${i + 1}</td>
       ${sel({ lab: `${label(r)} 학교`, val: String(r.school_id), opts: schoolOpts(r.school_id, r.school_name), dis: !ed, r: i, c: 0, k: cellKey(r.id, "school_id"), on: (v) => saveCell(app, r.id, "school_id", v) })}
@@ -94,7 +95,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
   const newT = (n: NewRow): TemplateResult => {
     const i = ri++, lv = schools.find((s) => s.id === n.school_id)?.level ?? "";
     const set = (k: keyof NewRow["f"]) => (e: Event) => { n.f[k] = (e.target as HTMLInputElement).value; if (k === "score") app.redraw(); };
-    const txt = (k: keyof NewRow["f"], c: number, lab: string, cls = "") => html`<td class="inp ${cls}"><input aria-label=${`새 줄 ${lab}`} data-gr=${i} data-gc=${c} .value=${n.f[k]} @input=${set(k)}
+    const txt = (k: keyof NewRow["f"], c: number, lab: string, cls = "") => html`<td class="inp ${cls}"><input aria-label=${`새 줄 ${lab}`} data-gr=${i} data-gc=${c} .value=${live(n.f[k])} @input=${set(k)}
       @keydown=${(e: KeyboardEvent) => move(e, i, c)}></td>`;
     const b = band(/^\d{1,3}(\.\d)?$/.test(n.f.score) ? n.f.score : null);
     return html`<tr class="past" data-new=${n.lk}>
@@ -141,7 +142,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
   const head = html`<tr><th>번호</th><th>학교</th><th>학년</th><th>이름</th><th>점수</th><th>점수 범위</th>${hi ? html`<th>상세 과목</th><th>성취도</th><th>등급</th>` : nothing}<th>상태</th><th>담당자</th><th>비고</th><th>입력자</th><th></th></tr>`;
   const note = ed
     ? html`<span data-testid="naesin-fresh">칸을 벗어나면 바로 저장됩니다 · Enter·화살표로 이동 · 엑셀 붙여넣기 지원 · 이름은 명부에서 고릅니다${N.fresh ? ` · ${N.fresh}` : ""}</span>`
-    : "보기 전용 — 입력 권한이 없습니다.";
+    : "";
   return html`<div class="content">
     ${rowsAll.length || examId() ? kpiGrid([
       { k: "응시", v: html`${st.n}<small>명</small>`, s: `입력 ${st.all}명` },
@@ -153,7 +154,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
       label: "내신 성적", cls: "mk full", style: `min-width:${hi ? 1120 : 920}px`,
       cols, head, body: html`${body}`,
       add: ed ? { on1: () => { addRows(1, lastOf()); app.redraw(); }, on5: () => { addRows(5, lastOf()); app.redraw(); }, on10: () => { addRows(10, lastOf()); app.redraw(); } } : null,
-      note,
+      note, viewOnly: ed ? undefined : "점수는",
     })}
   </div>`;
 }

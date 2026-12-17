@@ -1,7 +1,7 @@
 // 입시 › 생기부 진단 설정(관리만). 6-5.
 // 원본: 생기부분석(7f88baf index.html 1199~1256) viewSettings — 카드 이름·안내 문구는 원본을 따른다(다르게 한 곳은 52번 4-6).
 //   ① 목표 점수와 구간 기준(이미 만든 진단은 안 바뀌고 새 진단부터) ② AI 지시문 편집(저장 = 새 버전, 이전 버전으로 되돌리기 + 버전 이력).
-//   원본의 센터 목록·숨긴 학생·비밀번호 변경은 W-HUB 의 다른 곳에 있어 안내만 한다.
+//   원본의 센터 목록·비밀번호 변경은 W-HUB 의 다른 곳에 있어 안내만 한다. 숨긴 학생 표는 diaghidden.ts(생기부 목록에서만 숨김, 0030 · 항목 116 71번).
 //   품질 1차: 머리의 [엑셀로 내보내기 (백업)] = 옛 과학고 CSV 백업(표 9종) — 서버 admBackup 이 시트 자료를 주고 공용 xlsx.ts 로 파일을 만든다(수업 영역 백업과 같은 장치·같은 단추 말).
 //   6-8: 과학고 사이트 설정의 '과학고별 자소서 문항 및 글자수'·'문자 추가 안내' 카드를 이 화면 아래에 붙인다(sciset.ts — 설정 화면은 하나).
 // 지시문 글은 이 화면에서만 받는다(관리 권한, 서버도 관리만). 고치는 중에 다른 화면으로 가면 저장하지 않은 글은 사라진다고 알린다.
@@ -9,38 +9,57 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api, ApiError } from "../../shared/core/api";
-import { href } from "../../shared/core/route";
-import { ask, dtcell, errMsg, leavingPage, toast } from "../../shared/ui/ui";
+import { admHref, href } from "../../shared/core/route";
+import { isAdmMenu } from "../../shared/core/admroute";
+import { ask, dtcell, errMsg, toast } from "../../shared/ui/ui";
+import { guardLeave } from "../../shared/ui/dialog";
+import { orgGo } from "../../shell/denied";
+import { failHere } from "../../shared/ui/net";
 import { downloadXlsx, type Sheet } from "../../shared/core/xlsx";
 import { type App, can } from "../../shell/app";
 import { deniedMain } from "../../shell/denied";
 import { head } from "../../shell/layout";
 import { rejected, sciSetCards, setSaveState, svSet } from "./sciset";
 import { grow } from "../../shared/ui/textbox";
+import { ciqSettingsTab } from "./common_iq";
+import { isFo } from "./fowords";
+import { hiddenReset, hiddenStudentsCard } from "./diaghidden";
 
 interface Cut { min: number | null; label: string }
 interface PromptRow { key: string; name: string; version: number; created_at: string | null; chars: number; by_name: string }
 interface Scoring { target: number; cutoffs: Cut[] }
-interface SettingsResp { scoring: Scoring; scoring_saved: boolean; scoring_at: string | null; prompts: PromptRow[] }
+/** scoring = null: 작업공간 B(외고·국제고) — 400점 목표·구간이 없음(7단계) */
+interface SettingsResp { scoring: Scoring | null; scoring_saved: boolean; scoring_at: string | null; prompts: PromptRow[] }
 interface Hist { version: number; created_at: string; note: string; chars: number; by_name: string }
 interface PromptResp { key: string; name: string; version: number; current: number; content: string; history: Hist[] }
 
 const S = {
   ws: "", data: null as SettingsResp | null, err: "", loading: false,
   target: "", cuts: [] as { min: string; label: string }[], sMsg: "", sOk: false, sBusy: false,
+  /** 작업공간 B 면접 설정 갈래: 예상질문 지시문 · 공통면접질문(공통과제는 면접 왼쪽 '공통과제' 줄로 옮김 — #163 검수 D1) */
+  tab: "base" as "base" | "ciq",
+  /** 다른 화면에서 [공통면접질문] 갈래로 바로 올 때 한 번 쓰는 표시(openCiqTab) */
+  nextTab: "" as "" | "ciq",
+  /** 지금 연 설정 갈래(메뉴) — '' = 아직 */
+  part: "" as SetPart | "",
   key: "pdf", p: null as PromptResp | null, text: "", note: "", pMsg: "", pOk: false, pBusy: false, pErr: "",
 };
 /** 지금 버전을 열어 두고 글을 고쳤는데 저장하지 않음 */
 const dirty = () => !!S.p && S.p.version === S.p.current && S.text !== S.p.content;
-addEventListener("beforeunload", (e) => { if (dirty() && !leavingPage()) { e.preventDefault(); e.returnValue = ""; } });
+// 다른 화면을 열 때(주소의 ? 앞이 바뀜)·새로 고침·로그아웃: 고친 지시문이 있으면 공용 물음(dialog.ts guardLeave — 창과 같은 말·같은 순서, 기록도 거기서 되돌림)
+const pathOf = (h: string) => h.split("?")[0];
+guardLeave({ dirty, leaves: (old, now) => pathOf(old) !== pathOf(now), discard: () => { if (S.p) S.text = S.p.content; },
+  msg: "저장하지 않은 AI 지시문이 있습니다. 옮기면 고친 내용이 없어집니다." });
 
 async function load(app: App): Promise<void> {
   S.loading = true;
   try {
     const d = await api<SettingsResp>("admSettings");
     S.data = d; S.err = "";
-    putScoring(d.scoring);
-    await loadPrompt(app, S.key);
+    if (d.scoring) putScoring(d.scoring);
+    // 이 갈래의 지시문만(지금 고른 것이 다른 갈래 것이면 첫 것)
+    const mine = myPrompts();
+    if (mine.length) await loadPrompt(app, mine.some((x) => x.key === S.key) ? S.key : mine[0].key);
   } catch (e) { S.err = errMsg(e); }
   S.loading = false;
   app.redraw();
@@ -50,12 +69,18 @@ function putScoring(v: Scoring): void {
   S.target = String(v.target);
   S.cuts = v.cutoffs.map((c) => ({ min: c.min == null ? "" : String(c.min), label: c.label }));
 }
+/** 지시문 받기 요청 번호 — 메뉴·지시문을 빨리 바꾸면 늦게 온 앞 응답은 버린다(다른 설정에 보이고 그 열쇠로 저장되는 일 막기) */
+let pSeq = 0;
+/** 마지막으로 열려 한 지시문(실패하면 S.key 는 그대로라 [다시 시도]가 이것을 다시 부른다) */
+let wantKey = "";
 async function loadPrompt(app: App, key: string, version?: number): Promise<void> {
-  S.pErr = "";
+  S.pErr = ""; wantKey = key;
+  const n = ++pSeq;
   try {
     const p = await api<PromptResp>("admPromptGet", { key, ...(version ? { version } : {}) });
+    if (n !== pSeq || partOf(key) !== S.part) return;
     S.key = key; S.p = p; S.text = p.content; S.note = ""; S.pMsg = "";
-  } catch (e) { S.pErr = errMsg(e); }
+  } catch (e) { if (n === pSeq) S.pErr = errMsg(e); }
   app.redraw();
 }
 
@@ -112,23 +137,67 @@ function splitCard(app: App): TemplateResult | typeof nothing {
   </div></div>`;
 }
 
+/** 설정을 일마다 나눈 곳(항목 117 PR 3, 설계 8-2·9-3) — 주소는 그대로 <메뉴>/settings, 연 메뉴가 곧 갈래.
+ *  생기부 설정 = 목표 점수·구간 · 다른 곳에 있는 설정 · 생기부 AI 지시문 / 자소서 설정 = 자소서 문항·글자수 · 자소서 AI 지시문
+ *  면접 설정 = 예상질문 AI 지시문(B: + 공통면접질문. 공통과제는 날마다 하는 일이라 면접 왼쪽 줄 — assignments.ts asgMain) / 지원·합격 설정 = 문자 추가 안내 · 입시 전체 백업(갈 곳이 없어 여기, 설계 9-3) */
+export type SetPart = "record" | "essay" | "interview" | "apply";
+export const SET_TITLE: Record<SetPart, string> = { record: "생기부 설정", essay: "자소서 설정", interview: "면접 설정", apply: "지원·합격 설정" };
+/** AI 지시문이 어느 설정에 사는가(자소서 도움·점검 = 자소서, 예상질문 = 면접, 나머지 = 생기부) */
+export const partOf = (k: string): SetPart => (k.startsWith("essay_") ? "essay" : k.startsWith("iq_") ? "interview" : "record");
+const myPrompts = () => (S.data?.prompts ?? []).filter((x) => partOf(x.key) === S.part);
+
+/** 면접 설정의 [공통면접질문] 갈래로 바로 보낸다(작업공간 B 예상질문·답변 › 공통면접질문 보기 창의 [공통 질문 고치기] — 찾기 시험 12-17). 이미 면접 설정을 열어 둔 때도 그 갈래로 */
+export function openCiqTab(): void { S.tab = "ciq"; S.nextTab = "ciq"; }
+
 export function settingsMain(app: App): TemplateResult {
-  if (!can(app, "admission", "admin")) return deniedMain({ kind: "perm", msg: "‘설정’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다. 필요하면 원장님께 권한을 요청해 주세요.", go: { href: href(app.ws, "admission"), label: "학생 목록으로 가기" } });
-  if (S.ws !== app.ws) { Object.assign(S, { ws: app.ws, data: null, err: "", p: null }); B.split = null; svSet(""); }
-  const hd = head({ title: "설정", chips: html`<span class="chip">관리자 전용 설정</span>`, save: setSaveState(),
-    actions: html`<button class="btn" ?disabled=${!!B.busy} @click=${() => void backup(app)}>${B.busy === "all" ? "만드는 중…" : "엑셀로 내보내기 (백업)"}</button>` });
+  const want: SetPart = isAdmMenu(app.route.menu) ? app.route.menu : "record";
+  // 주소가 바뀐 뒤 hashchange 보다 먼저 다른 일이 다시 그려도, 고친 지시문이 있으면 그 갈래를 버리지 않는다(물음은 dialog.ts 가 — #163 확인 검수 N3)
+  const part: SetPart = S.part && S.part !== want && dirty() ? S.part : want, title = SET_TITLE[part];
+  if (!can(app, "admission", "admin")) return deniedMain({ kind: "perm", msg: `‘${title}’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다. 필요하면 원장님께 권한을 요청해 주세요.`, go: { href: admHref(app.ws), label: "학생 목록으로 가기" } });
+  if (S.ws !== app.ws) { Object.assign(S, { ws: app.ws, data: null, err: "", p: null, part: "" }); B.split = null; svSet(""); }
+  // 다른 갈래로 옮기면 그 갈래의 첫 지시문을 연다(고치던 글이 있으면 옮기기 전에 위 hashchange 가 묻는다)
+  if (S.part !== part) {
+    // 작업공간 B 면접 설정은 공통면접질문 갈래를 먼저(찾기 시험 390 '모두에게 묻는 면접 질문 고치기' 4번 → 3번, 총괄 결정 12-17). 예상질문 지시문은 옆 갈래
+    S.part = part; S.tab = S.nextTab || (part === "interview" && isFo(app.ws) ? "ciq" : "base"); S.p = null; S.pMsg = ""; svSet(""); hiddenReset();
+    const first = myPrompts()[0]?.key;
+    if (first) { S.key = first; if (S.data) void loadPrompt(app, first); }
+  }
+  S.nextTab = "";
+  const hd = head({ title, chips: html`<span class="chip">관리자 전용 설정</span>`, save: setSaveState() });
   if (!S.data && !S.loading && !S.err) void load(app);
-  if (S.err) return html`${hd}<div class="content"><div class="card"><div class="empty">${S.err}</div></div></div>`;
+  if (S.err) return html`${hd}<div class="content">${failHere(S.err, () => { S.err = ""; app.redraw(); })}</div>`;
   if (!S.data) return html`${hd}<div class="loading">불러오는 중…</div>`;
+  const fo = app.ws === "yonsei", prompts = myPrompts().length ? promptCard(app) : nothing;
+  if (part === "essay") return html`${hd}<div class="content">${sciSetCards(app, "essay")}${prompts}</div>`;
+  if (part === "apply") return html`${hd}<div class="content">${backupCard(app)}${splitCard(app)}${sciSetCards(app, "sms")}</div>`;
+  if (part === "interview") {
+    // 작업공간 B: 공통면접질문 갈래(54번 E-11). 공통과제(E-6)는 예전 이 탭에서 찾던 분께 옮긴 곳을 한 줄로 알린다
+    if (!fo) return html`${hd}<div class="content">${prompts}</div>`;
+    const tab = (k: typeof S.tab, l: string) => html`<button role="tab" aria-selected=${S.tab === k ? "true" : "false"} class=${S.tab === k ? "on" : ""} @click=${() => { S.tab = k; app.redraw(); }}>${l}</button>`;
+    return html`${hd}<div class="content">
+      <div class="seg" role="tablist" aria-label="면접 설정 갈래" style="margin-bottom:12px">${tab("base", "예상질문 지시문")}${tab("ciq", "공통면접질문")}</div>
+      <p class="note" role="note" style="margin:0 0 12px">공통과제는 왼쪽 <a href=${href(app.ws, "interview", "assign")}>공통과제</a> 줄로 옮겼습니다.</p>
+      ${S.tab === "ciq" ? ciqSettingsTab(app) : prompts}
+    </div>`;
+  }
+  // 생기부 설정. 작업공간 B(외고·국제고, 7단계)는 400점 목표·구간 카드가 없다
   return html`${hd}<div class="content">
-    ${splitCard(app)}
     <div class="grid2" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:14px;align-items:start">
-      ${scoringCard(app)}
+      ${fo ? nothing : scoringCard(app)}
       ${elsewhereCard(app)}
     </div>
-    ${promptCard(app)}
-    ${sciSetCards(app)}
+    ${hiddenStudentsCard(app)}
+    ${prompts}
   </div>`;
+}
+
+/** 입시 전체 백업(지원·합격 설정 안 '입시 전체' 칸) */
+function backupCard(app: App): TemplateResult {
+  return html`<div class="card" aria-label="입시 전체"><div class="cb">
+    <h2 style="font-size:14px;margin:0 0 6px">입시 전체</h2>
+    <p class="note" style="margin:0 0 10px">생기부·자소서·면접·지원·합격 네 메뉴의 자료를 한 엑셀 파일로 내려받습니다(연락처는 넣지 않음).</p>
+    <button class="btn" ?disabled=${!!B.busy} @click=${() => void backup(app)}>${B.busy === "all" ? "만드는 중…" : "엑셀로 내보내기 (백업)"}</button>
+  </div></div>`;
 }
 
 function scoringCard(app: App): TemplateResult {
@@ -138,10 +207,10 @@ function scoringCard(app: App): TemplateResult {
     <p class="note" style="margin:0 0 10px">3-1학기 기준 400점 체계. 이미 만든 진단 결과는 바뀌지 않고, 새로 진단·재진단할 때부터 적용됩니다.${S.data!.scoring_saved ? "" : " (지금은 처음 값입니다.)"}</p>
     <label class="fld"><span>목표 점수</span><input type="number" aria-label="목표 점수" style="max-width:140px" .value=${live(S.target)} @input=${(e: Event) => { S.target = (e.target as HTMLInputElement).value; }}></label>
     <div class="fld" style="margin-top:10px"><span>구간 (점수 이상 → 문구). 마지막 줄은 나머지 전부입니다.</span>
-      ${S.cuts.map((c, i) => html`<div style="display:flex;gap:6px;margin:4px 0;min-width:0;align-items:center">
-        <input type="number" aria-label=${`${i + 1}번째 구간 점수`} style="max-width:100px;min-width:0" .value=${live(i === last ? "" : c.min)} ?disabled=${i === last} placeholder=${i === last ? "나머지" : ""}
+      ${S.cuts.map((c, i) => html`<div class="cut-row">
+        <input type="number" class="cut-min" aria-label=${`${i + 1}번째 구간 점수`} .value=${live(i === last ? "" : c.min)} ?disabled=${i === last} placeholder=${i === last ? "나머지" : ""}
           @input=${(e: Event) => { c.min = (e.target as HTMLInputElement).value; }}>
-        <input aria-label=${`${i + 1}번째 구간 문구`} style="flex:1;min-width:0" maxlength="40" .value=${live(c.label)} @input=${(e: Event) => { c.label = (e.target as HTMLInputElement).value; }}>
+        <input class="cut-lab" aria-label=${`${i + 1}번째 구간 문구`} maxlength="40" .value=${live(c.label)} @input=${(e: Event) => { c.label = (e.target as HTMLInputElement).value; }}>
         ${S.cuts.length > 2 && i !== last ? html`<button class="btn sm" aria-label=${`${i + 1}번째 구간 삭제`} title="이 줄 삭제" @click=${() => { S.cuts.splice(i, 1); app.redraw(); }}>삭제</button>` : nothing}
       </div>`)}
       ${S.cuts.length < 10 ? html`<button class="btn sm" style="margin-top:4px;justify-self:start;align-self:flex-start;width:auto" @click=${() => { S.cuts.splice(last, 0, { min: "", label: "" }); app.redraw(); }}>+ 1줄</button>` : nothing}
@@ -165,8 +234,8 @@ async function saveScoring(app: App): Promise<void> {
   } catch (e) {
     S.sOk = false; svSet("failed", errMsg(e));
     if (rejected(e)) {
-      putScoring(S.data!.scoring); // 먼저 마지막으로 받은 서버 값으로(다시 읽기도 막혀도 거절된 값이 칸에 남지 않게)
-      if ((e as ApiError).status === 409) try { const d = await api<SettingsResp>("admSettings"); Object.assign(S.data!, { scoring: d.scoring, scoring_saved: d.scoring_saved, scoring_at: d.scoring_at }); putScoring(d.scoring); } catch { /* 다시 읽기 실패 — 아래 안내만 */ }
+      if (S.data!.scoring) putScoring(S.data!.scoring); // 먼저 마지막으로 받은 서버 값으로(다시 읽기도 막혀도 거절된 값이 칸에 남지 않게)
+      if ((e as ApiError).status === 409) try { const d = await api<SettingsResp>("admSettings"); Object.assign(S.data!, { scoring: d.scoring, scoring_saved: d.scoring_saved, scoring_at: d.scoring_at }); if (d.scoring) putScoring(d.scoring); } catch { /* 다시 읽기 실패 — 아래 안내만 */ }
       S.sMsg = (e as ApiError).status === 409 ? "다른 선생님이 목표 점수·구간 기준을 먼저 고쳤습니다. 덮어쓰지 않고 최신 기준을 다시 불러왔습니다. 확인한 뒤 다시 저장하세요." : errMsg(e);
     } else S.sMsg = errMsg(e);
   }
@@ -178,10 +247,11 @@ function elsewhereCard(app: App): TemplateResult {
   return html`<div class="card" aria-label="다른 곳에 있는 설정"><div class="cb">
     <h2 style="font-size:14px;margin:0 0 6px">다른 곳에 있는 설정</h2>
     <ul class="note" style="margin:0;padding-left:18px;line-height:1.9">
-      <li><b>센터 목록</b>: 관리 › <a href=${href(app.ws, "admin")}>센터·학교·강사</a>에서 고칩니다(학생 등록의 센터 고르기 목록).</li>
-      <li><b>숨긴 학생·복구</b>: <a href=${href(app.ws, "students")}>학생</a> › 학생 한 명의 [보관]·[보관 해제]로 합니다(완전 삭제 대신 보관). 입시 관리를 끝낸 학생은 학생 현황의 '끝낸(지난 학년도) 학생도 보기'로 봅니다.</li>
+      <li><b>센터 목록</b>: ${orgGo(app, "고칩니다", "센터 목록 고치기를")}(학생 등록의 센터 고르기 목록).</li>
+      <li><b>학생 보관·끝낸 학생</b>: 생기부 목록에서만 숨긴 학생은 아래 '숨긴 학생' 표에서 다시 보이게 합니다. W-HUB 전체에서 빼는 보관은 <a href=${href(app.ws, "students")}>학생</a> › 학생 한 명의 [보관]·[보관 해제](완전 삭제 대신 보관), 입시 관리를 끝낸 학생은 입시 목록 조건 줄의 '끝낸(지난 학년도) 학생도 보기'로 봅니다.</li>
       <li><b>비밀번호 변경</b>: 없습니다. 구글 계정으로 로그인합니다.</li>
       <li><b>AI 키·모델</b>: 원장님이 서버 설정에 직접 넣습니다(화면에서 받지도 보이지도 않습니다).</li>
+      <li><b>다른 설정 화면에 있는 것</b>: 자소서 문항·글자수와 자소서 AI 지시문은 <a href=${href(app.ws, "essay", "settings")}>자소서 설정</a>, 예상질문 AI 지시문${app.ws === "yonsei" ? "·공통면접질문" : ""}은 <a href=${href(app.ws, "interview", "settings")}>면접 설정</a>,${app.ws === "yonsei" ? html` 공통과제는 면접 › <a href=${href(app.ws, "interview", "assign")}>공통과제</a>,` : nothing} 엑셀 백업·나눠 내려받기·문자 추가 안내는 <a href=${href(app.ws, "apply", "settings")}>지원·합격 설정</a>에 있습니다.</li>
     </ul>
   </div></div>`;
 }
@@ -191,26 +261,26 @@ function promptCard(app: App): TemplateResult {
   return html`<div class="card" style="margin-top:14px" aria-label="AI 지시문 편집"><div class="cb">
     <h2 style="font-size:14px;margin:0 0 6px">AI 지시문 편집</h2>
     <p class="note" style="margin:0 0 10px">진단 결과가 달라질 수 있습니다. 저장하면 새 버전으로 남고 이전 버전이 모두 보관되어 어느 버전으로든 되돌릴 수 있습니다. 지시문 안에서 중괄호 { } 로 된 '답 모양' 부분은 바꾸지 마세요(AI 가 이 모양대로 답해야 점수를 읽을 수 있습니다).
-      ※ "조언" 지시문에는 아래 두 자리 표시를 글자 그대로 넣습니다. 진단할 때 서버가 이 자리를 학생 자료로 바꿔 넣습니다.</p>
-    <dl class="phold" aria-label="조언 지시문 자리 표시" style="display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0 0 10px;font-size:12px;color:var(--mute)">
+      ${S.part === "record" ? `※ "조언" 지시문에는 아래 두 자리 표시를 글자 그대로 넣습니다. 진단할 때 서버가 이 자리를 학생 자료로 바꿔 넣습니다.` : ""}</p>
+    ${S.part === "record" ? html`<dl class="phold" aria-label="조언 지시문 자리 표시" style="display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0 0 10px;font-size:12px;color:var(--mute)">
       <dt><code>{{PAYLOAD}}</code></dt><dd style="margin:0">학생 자료 자리(학생 점수·항목이 들어갈 자리). 없으면 저장되지 않습니다.</dd>
       <dt><code>{{PLAN}}</code></dt><dd style="margin:0">학기별 계획 자리. 없으면 조언은 건너뛰고 진단(점수)만 저장합니다.</dd>
-    </dl>
-    <select class="sel" aria-label="지시문 고르기" style="max-width:360px" .value=${S.key} @change=${async (e: Event) => {
+    </dl>` : nothing}
+    <select class="sel" aria-label="지시문 고르기" style="max-width:360px" .value=${live(S.key)} @change=${async (e: Event) => {
       const k = (e.target as HTMLSelectElement).value;
       if (dirty() && !await ask("지시문 바꾸기", "저장하지 않은 글이 있습니다. 다른 지시문을 열면 고친 글은 사라집니다. 계속할까요?")) { app.redraw(); return; }
       void loadPrompt(app, k);
-    }}>${S.data!.prompts.map((x) => html`<option value=${x.key} ?selected=${x.key === S.key}>${x.name} (${x.version ? `${x.version}번째 버전` : "아직 없음"})</option>`)}</select>
-    ${S.pErr ? html`<div class="note" role="alert" style="color:var(--bad);margin-top:8px">${S.pErr}</div>` : nothing}
+    }}>${myPrompts().map((x) => html`<option value=${x.key} ?selected=${x.key === S.key}>${x.name} (${x.version ? `${x.version}번째 버전` : "아직 없음"})</option>`)}</select>
+    ${S.pErr && p ? html`<div style="margin-top:8px">${failHere(S.pErr, () => void loadPrompt(app, wantKey || S.key), true)}</div>` : nothing}
     ${p ? html`
-      ${old ? html`<div class="callout al-in" role="status" style="margin-top:10px">${p.version}번째 버전(옛 버전)을 보고 있습니다. 지금 쓰는 것은 ${p.current}번째 버전입니다.
+      ${old ? html`<div class="callout al-in" role="status" style="margin-top:10px">${p.version}번째 버전(이전 버전)을 보고 있습니다. 지금 쓰는 것은 ${p.current}번째 버전입니다.
         <button class="btn sm" @click=${() => loadPrompt(app, S.key)}>지금 버전 보기</button>
         <button class="btn sm" ?disabled=${S.pBusy} @click=${() => restore(app, p.version)}>이 버전으로 되돌리기</button></div>` : nothing}
-      ${!p.current ? html`<div class="callout al-in" role="status" style="margin-top:10px">아직 이 지시문이 없습니다. 없으면 ${p.key === "advice" ? "조언은 건너뜁니다." : "생기부 업로드·진단을 시작할 수 없습니다."} 내용을 넣고 저장하면 1번째 버전이 됩니다.</div>` : nothing}
-      <textarea ${grow()} aria-label="지시문 내용" style="width:100%;margin-top:8px;font-size:12px;font-family:inherit" ?readonly=${old} .value=${S.text}
+      ${!p.current ? html`<div class="callout al-in" role="status" style="margin-top:10px">아직 이 지시문이 없습니다. 없으면 ${p.key === "advice" ? "조언은 건너뜁니다." : p.key === "fo_report" ? "종합 총평만 건너뜁니다." : "생기부 올리기·진단을 시작할 수 없습니다."} 내용을 넣고 저장하면 1번째 버전이 됩니다.</div>` : nothing}
+      <textarea ${grow()} class="adm-ta" aria-label="지시문 내용" style="margin-top:8px;font-size:12px;font-family:inherit" ?readonly=${old || S.pBusy} .value=${live(S.text)}
         @input=${(e: Event) => { S.text = (e.target as HTMLTextAreaElement).value; }}></textarea>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px">
-        <input aria-label="고친 까닭(선택)" placeholder="고친 까닭(선택, 200자)" maxlength="200" style="flex:1;min-width:200px" ?disabled=${old} .value=${S.note} @input=${(e: Event) => { S.note = (e.target as HTMLInputElement).value; }}>
+        <input aria-label="고친 까닭(선택)" placeholder="고친 까닭(선택, 200자)" maxlength="200" style="flex:1;min-width:200px" ?disabled=${old} .value=${live(S.note)} @input=${(e: Event) => { S.note = (e.target as HTMLInputElement).value; }}>
         <button class="btn" ?disabled=${S.pBusy || old} @click=${() => save(app)}>저장</button>
         <button class="btn" ?disabled=${S.pBusy || old || p.current < 2} @click=${() => restore(app)}>이전 버전으로 되돌리기</button>
       </div>
@@ -219,8 +289,10 @@ function promptCard(app: App): TemplateResult {
         <div class="tbox"><table class="t" aria-label="지시문 버전 이력"><thead><tr><th>버전</th><th>저장한 때</th><th>저장한 사람</th><th style="text-align:right">글자 수</th><th>메모</th><th></th></tr></thead><tbody>
           ${p.history.map((h) => html`<tr><td>${h.version}번째${h.version === p.current ? html` <span class="chip ok">지금 씀</span>` : nothing}</td><td>${dtcell(h.created_at)}</td><td>${h.by_name || "이름 없음"}</td>
             <td style="text-align:right">${h.chars.toLocaleString()}</td><td class="note">${h.note}</td>
-            <td style="white-space:nowrap">${h.version !== p.version ? html`<button class="btn sm" @click=${async () => { if (!dirty() || await ask("옛 버전 보기", "저장하지 않은 글이 있습니다. 옛 버전을 열면 고친 글은 사라집니다. 계속할까요?")) void loadPrompt(app, S.key, h.version); }}>보기</button>` : html`<span class="note">보는 중</span>`}</td></tr>`)}
-        </tbody></table></div>` : nothing}` : html`<div class="note" style="margin-top:8px">불러오는 중…</div>`}
+            <td style="white-space:nowrap">${h.version !== p.version ? html`<button class="btn sm" @click=${async () => { if (!dirty() || await ask("이전 버전 보기", "저장하지 않은 글이 있습니다. 이전 버전을 열면 고친 글은 사라집니다. 계속할까요?")) void loadPrompt(app, S.key, h.version); }}>보기</button>` : html`<span class="note">보는 중</span>`}</td></tr>`)}
+        </tbody></table></div>` : nothing}` : S.pErr
+      // 처음 받기가 실패하면 그 자리에 까닭 + [다시 시도](#161 — 실패한 지시문을 다시 부름)
+      ? html`<div style="margin-top:8px">${failHere(S.pErr, () => void loadPrompt(app, wantKey || S.key))}</div>` : html`<div class="note" style="margin-top:8px">불러오는 중…</div>`}
   </div></div>`;
 }
 

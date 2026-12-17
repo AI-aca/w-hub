@@ -17,7 +17,7 @@ async function measure(page: Page) {
   return await page.evaluate(() => {
     const r = (el: Element | null) => (el ? el.getBoundingClientRect() : null);
     const top = document.querySelector(".top")!, logo = document.querySelector(".top .logo"), ws = document.querySelector(".top .ws-switch, .top .chip");
-    const me = document.querySelector(".top .me button"), menu = document.querySelector(".top .menu") as HTMLElement;
+    const me = document.querySelector(".top .me button"), menu = document.querySelector(".top .menu .mlist") as HTMLElement; // 밀리는 메뉴 줄(관리는 그 밖 오른쪽 끝)
     const line = (el: Element | null) => (el ? Math.round(r(el)!.height) : 0);
     const kids = [...top.children].map((c) => r(c)!);
     const ch = document.querySelector(".content .card .ch");
@@ -35,7 +35,7 @@ async function measure(page: Page) {
         return ["--mfl", "--mfr"].some((p) => s.getPropertyValue(p).trim() !== "0px");
       })(),
       // 밀지 않으면 안 보이는 메뉴(메뉴 칸 밖으로 나간 것) — 남은 화면 일: 390 에서 '입시·관리'가 숨어 있던 것
-      menu_hidden: [...menu.querySelectorAll("a")].filter((a) => { const b = r(a)!, m = r(menu)!; return b.right > m.right + 1 || b.left < m.left - 1; }).map((a) => a.textContent),
+      menu_hidden: [...menu.querySelectorAll("a")].filter((a) => (a as HTMLElement).offsetParent !== null).filter((a) => { const b = r(a)!, m = r(menu)!; return b.right > m.right + 1 || b.left < m.left - 1; }).map((a) => a.textContent),
       // 몸통이 띠 바로 아래에서 시작(띠가 두 줄이 되어도 본문을 가리지 않음)
       body_gap: Math.round(r(document.querySelector(".body"))!.top - r(top)!.bottom),
       page_wide: document.documentElement.scrollWidth > innerWidth + 1,
@@ -54,14 +54,18 @@ test("위쪽 띠: 영역 5개 × 1360·700·390 — 메뉴가 밀지 않아도 �
   await page.setViewportSize({ width: 1360, height: 860 });
   await page.goto("/");
   await loginAs(page, "owner@test.kr", "원장");
-  const names = await page.locator(".top .menu a").allTextContents();
-  expect(names.length).toBe(5);
+  // 입시는 위 띠에서 네 메뉴(생기부·자소서·면접·지원·합격)를 한 상자로 묶어 보이고, 767 아래는 '입시' 한 칸으로 접힌다(항목 117) — 보이는 메뉴만 센다
+  const names = await page.locator(".top .menu a:visible").allTextContents();
+  expect(names.length).toBe(8);
   const rows: Record<string, unknown>[] = [];
   // 넓은 화면 한 바퀴, 그다음 좁은 화면 한 바퀴(크기를 오가면 왼쪽 메뉴가 접히고 펴지는 중에 찍히므로)
   for (const w of [1360, 700, 390]) {
     await page.setViewportSize({ width: w, height: w === 390 ? 844 : 860 });
-    for (const [i, name] of names.entries()) {
-      await page.locator(".top .menu a").nth(i).click();
+    await page.waitForTimeout(250);
+    const here = await page.locator(".top .menu a:visible").allTextContents();
+    expect(here.length, `${w}: 보이는 메뉴 수`).toBe(w <= 767 ? 5 : 8);
+    for (const [i, name] of here.entries()) {
+      await page.locator(".top .menu a:visible").nth(i).click();
       await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
       await expect(page.getByText("불러오는 중")).toHaveCount(0, { timeout: 15_000 });
       await page.waitForLoadState("networkidle");
@@ -72,7 +76,7 @@ test("위쪽 띠: 영역 5개 × 1360·700·390 — 메뉴가 밀지 않아도 �
       rows.push({ area: name, w, ...m });
       await page.screenshot({ path: `${OUT}/${TAG}_${i + 1}_${name.replace(/[·\s]/g, "")}_${w}.png` });
       if (w !== 1360) {
-        expect.soft(m.menu_hidden, `${name} ${w}: 메뉴 5개가 밀지 않아도 모두 보임`).toEqual([]);
+        expect.soft(m.menu_hidden, `${name} ${w}: 메뉴가 밀지 않아도 모두 보임`).toEqual([]);
         expect.soft(m.body_gap, `${name} ${w}: 본문이 띠 바로 아래에서 시작`).toBe(0);
       }
       if (w === 390) {
@@ -89,7 +93,7 @@ test("위쪽 띠: 영역 5개 × 1360·700·390 — 메뉴가 밀지 않아도 �
   // 390 에서 메뉴를 처음·가운데·끝까지 밀며 흐림(검수 12-08): 처음엔 오른쪽만, 가운데는 양쪽, 끝에선 왼쪽만.
   // 지금 메뉴 5개는 아래 줄에 다 들어가므로, 메뉴가 더 많아 넘칠 때를 흉내 내려고 이 시험에서만 메뉴 글자 칸을 넓힌다.
   await page.addStyleTag({ content: ".top .menu a{padding:0 40px!important}" });
-  const menu = page.locator(".top .menu");
+  const menu = page.locator(".top .menu .mlist");
   expect(await menu.evaluate((el) => el.scrollWidth > el.clientWidth + 1), "흉내: 메뉴가 넘침").toBe(true);
   const fades: Record<string, string[]> = {};
   for (const [at, x] of [["처음", 0], ["가운데", 0.5], ["끝", 1]] as [string, number][]) {
@@ -116,7 +120,8 @@ test("위쪽 띠: 메뉴 7개(모든 영역 켬) × 360~1360 — 한 줄·넘침
   await page.goto("/");
   await loginAs(page, "owner@test.kr", "원장");
   await page.goto("/#/weiz/students");
-  await expect(page.locator(".top .menu a")).toHaveCount(7, { timeout: 15_000 });
+  // 메뉴 7개 = 홈·학생·모의고사·내신·실전특강·입시(넓으면 네 메뉴 상자, 767 아래는 한 칸)·관리
+  await expect(page.locator(".top .menu a:visible")).toHaveCount(10, { timeout: 15_000 });
   const rows: Record<string, unknown>[] = [];
   for (const w of [1360, 1100, 1099, 1024, 950, 900, 800, 768, 767, 700, 680, 600, 561, 560, 390, 360]) {
     await page.setViewportSize({ width: w, height: 800 });

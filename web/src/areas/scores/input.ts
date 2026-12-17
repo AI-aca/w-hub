@@ -3,19 +3,22 @@
 // 0점은 0, 미응시는 빈칸(빈칸은 평균·순위에서 빠짐). 자동 계산 열(영역 점수·과목 합계·총계)은 계산 파일(서버와 같은 파일)로 낸다.
 // 만점을 넘는 글은 쓰는 동안 칸이 빨갛게(td.inp.over) 보이고 저장하지 않는다. 저장 중인 칸은 td.inp.saving.
 import { html, nothing, type TemplateResult } from "lit-html";
+import { stuHref } from "../../shared/core/sturoute";
 import { live } from "lit-html/directives/live.js";
 import { guard } from "lit-html/directives/guard.js";
 import { api } from "../../shared/core/api";
 import { checkScore, f1, fmax } from "../../shared/core/mock_calc";
 import { href, withQ } from "../../shared/core/route";
-import { gridMove } from "../../shared/ui/grid";
-import { errMsg, openDialog, toast } from "../../shared/ui/ui";
+import { gridMove, viewOnlyLine } from "../../shared/ui/grid";
+import { errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
+import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { accessOf, can } from "../../shell/app";
 import type { Tab } from "../../shell/layout";
 import { calcOf, GRADES, isPast, type Item, labelOf, loadList, M, qOf, type Sheet, shown, type Subj, SUBJ_KO, type Taker } from "./state";
 import { D, grade, keyOf, paste, removeTaker, saveCell, SAVING, TOUCH } from "./input_save";
 import { mockHref } from "./cond";
+import { stuSees } from "../../shell/studentreg";
 
 type V = Subj | "all";
 /** 문항 머리의 영역 이름: 두 글자까지는 그대로(대수·기하·물리), 더 길면 첫 글자(생명과학 → 생) */
@@ -84,14 +87,14 @@ export function inputMain(app: App, s: Sheet): TemplateResult {
   const hidden = s.takers.filter((t) => !shown(t)).length;
   if (noItems) {
     return html`<div class="content"><div class="card"><div class="empty">문항이 아직 없습니다.
-      ${adm ? html`[시험 설정]에서 문항·배점을 먼저 입력하세요. <div style="margin-top:10px"><a class="btn" href=${mockHref(app, M.id, "settings")}>시험 설정으로 가기</a></div>`
-        : "관리 권한이 있는 분이 [시험 설정]에서 문항을 넣으면 입력할 수 있습니다."}</div></div></div>`;
+      ${adm ? html`[모의고사 설정]에서 문항·배점을 먼저 입력하세요. <div style="margin-top:10px"><a class="btn" href=${mockHref(app, M.id, "settings")}>모의고사 설정으로 가기</a></div>`
+        : "관리 권한이 있는 분이 [모의고사 설정]에서 문항을 넣으면 입력할 수 있습니다."}</div></div></div>`;
   }
   if (!s.takers.length) {
     return html`<div class="content"><div class="card"><div class="empty">응시한 학생이 없습니다.
       ${ed ? html`<b>+ 학생 넣기</b>로 학생 명부의 학생을 응시자로 넣으세요.<div style="margin-top:10px"><button class="btn" @click=${() => addDialog(app)}>+ 학생 넣기</button></div>` : "입력 권한이 있는 분이 학생을 넣으면 보입니다."}</div></div></div>`;
   }
-  return html`<div class="content">
+  return html`<div class="content">${ed ? nothing : viewOnlyLine("점수는")}
     <div class="pickbar">
       ${ed ? html`<button class="btn sm" @click=${() => addDialog(app)}>+ 학생 넣기</button>` : nothing}
       <span class="note">${rows.length}명${hidden ? ` (조건 줄로 숨긴 ${hidden}명)` : ""}</span>
@@ -102,12 +105,12 @@ export function inputMain(app: App, s: Sheet): TemplateResult {
     <div class="gridwrap tbox"><table class="g mk mki fixed" aria-label="모의고사 성적" style=${`min-width:${colW.reduce((a, b) => a + b, 0)}px`}>
       <colgroup>${colW.map((w) => html`<col style=${`width:${w}px`}>`)}</colgroup>
       <thead>
-        <tr><th class="fx" rowspan="4" style="left:0">번호</th><th class="fx" rowspan="4" style="left:40px;min-width:96px">이름</th><th rowspan="4">센터</th><th rowspan="4">학년</th>
+        <tr><th class="fx" rowspan="2" style="left:0">번호</th><th class="fx" rowspan="2" style="left:40px;min-width:96px">이름</th><th rowspan="4">센터</th><th rowspan="4">학년</th>
           ${cols.map(([sb, i]) => html`<th class=${sb}>${s.items[sb][i].no}</th>`)}
           ${areaCols.map((a) => html`<th rowspan="2" class="sumh ${a.sb}">${a.label}</th>`)}${subs.length === 2 ? html`<th rowspan="2" class="sumh">총계</th>` : nothing}${ed ? html`<th rowspan="4"></th>` : nothing}</tr>
         <tr>${cols.map(([sb, i]) => html`<th class=${sb} title=${s.items[sb][i].area}>${areaShort(s.items[sb][i].area) || "-"}</th>`)}</tr>
-        <tr class="mx">${cols.map(([sb, i]) => html`<th>${fmax(s.items[sb][i].max)}</th>`)}${areaCols.map((a) => html`<th>${fmax(amax(a.sb, a.ai))}</th>`)}${subs.length === 2 ? html`<th>${fmax(k.max.tot)}</th>` : nothing}</tr>
-        <tr class="av">${cols.map(([sb, i]) => html`<th title="평균">${f1(ia(sb, i))}</th>`)}${areaCols.map((a) => html`<th>${f1(a.ai < 0 ? (a.sb === "math" ? k.A.mt : k.A.st) : (a.sb === "math" ? k.A.m : k.A.s)[a.ai])}</th>`)}${subs.length === 2 ? html`<th>${f1(k.A.tot)}</th>` : nothing}</tr>
+        <tr class="mx"><th class="fx rl" colspan="2" style="left:0">만점</th>${cols.map(([sb, i]) => html`<th>${fmax(s.items[sb][i].max)}</th>`)}${areaCols.map((a) => html`<th>${fmax(amax(a.sb, a.ai))}</th>`)}${subs.length === 2 ? html`<th>${fmax(k.max.tot)}</th>` : nothing}</tr>
+        <tr class="av"><th class="fx rl" colspan="2" style="left:0">평균</th>${cols.map(([sb, i]) => html`<th title="평균">${f1(ia(sb, i))}</th>`)}${areaCols.map((a) => html`<th>${f1(a.ai < 0 ? (a.sb === "math" ? k.A.mt : k.A.st) : (a.sb === "math" ? k.A.m : k.A.s)[a.ai])}</th>`)}${subs.length === 2 ? html`<th>${f1(k.A.tot)}</th>` : nothing}</tr>
       </thead>
       <tbody>${rows.slice(0, n).map((t, r) => {
         const ri = idxOf.get(t.id)!, can2 = ed && (!t.keep || adm) && (!cids || (t.center_id != null && cids.includes(t.center_id)));
@@ -115,9 +118,8 @@ export function inputMain(app: App, s: Sheet): TemplateResult {
         const sig = [t.id, r, s.exam.ver, subs.join(), ed, adm, can2, t.grade, t.ver, t.center, labelOf(t), t.m.join(), t.s.join(), TOUCH.get(t.id) ?? 0].join("|");
         return guard([sig], () => row(app, s, t, r, ri, can2, cols, rows, areaCols, aval, subs.length === 2, ed));
       })}</tbody></table></div>
-    <div class="note" style="margin-top:8px">${n < rows.length ? `아래 ${rows.length - n}줄을 그리는 중… ` : ""}칸을 바꾸면 그 칸만 바로 저장됩니다. <b>0점은 0, 미응시는 빈칸</b>(빈칸은 평균·순위에서 빠집니다). 만점을 넘거나 숫자가 아니면 칸이 빨갛게 되고 저장하지 않습니다.
-      엑셀에서 여러 칸을 복사해 칸에 붙여넣으면 그 칸부터 오른쪽·아래로 채웁니다(틀린 칸이 하나라도 있으면 아무것도 넣지 않음). Enter·↓ 아래 칸, ↑ 위 칸.
-      ${ed ? "" : " (보기 전용 — 입력 권한이 없습니다.)"}</div>
+    <div class="note" style="margin-top:8px">${n < rows.length ? `아래 ${rows.length - n}줄을 그리는 중… ` : ""}${ed ? html`칸을 바꾸면 그 칸만 바로 저장됩니다. <b>0점은 0, 미응시는 빈칸</b>(빈칸은 평균·순위에서 빠집니다). 만점을 넘거나 숫자가 아니면 칸이 빨갛게 되고 저장하지 않습니다.
+      엑셀에서 여러 칸을 복사해 칸에 붙여넣으면 그 칸부터 오른쪽·아래로 채웁니다(틀린 칸이 하나라도 있으면 아무것도 넣지 않음). Enter·↓ 아래 칸, ↑ 위 칸.` : nothing}</div>
   </div>`;
 }
 
@@ -125,7 +127,7 @@ function row(app: App, s: Sheet, t: Taker, r: number, ri: number, can2: boolean,
   areaCols: { sb: Subj; ai: number }[], aval: (sb: Subj, ai: number, ri: number) => number | null, both: boolean, ed: boolean): TemplateResult {
   const k = calcOf(s);
   const name = labelOf(t);
-  const nameEl = t.student_id ? html`<a href=${href(app.ws, "students", t.student_id)} title=${`${name} 학생 상세`}><b>${name}</b></a>` : html`<b>${name}</b>`;
+  const nameEl = t.student_id && stuSees(app, t.center_id) ? html`<a href=${stuHref(app.ws, "mock", t.student_id)} data-sheet=${t.student_id} title=${`${name} 학생 요약`}><b>${name}</b></a>` : html`<b>${name}</b>`;
   return html`<tr class=${isPast(t) ? "past" : ""}>
     <td class="fx c" style="left:0">${r + 1}</td>
     <td class="fx" style="left:40px" title=${name}>${nameEl}${t.keep ? html` <span class="chip" title="다른 센터의 과거 응시자 — 명부 학생이 아니고 어떤 구분에도 들어가지 않습니다">보존용</span>` : nothing}</td>
@@ -148,21 +150,22 @@ function cell(app: App, t: Taker, it: Item, sb: Subj, i: number, r: number, c: n
 }
 
 interface Cand { id: string; name: string; name_no: number; center: string; tracks: string[] }
-const TK: Record<string, string> = { sci: "영재학교·과학고", special: "실전특강", naesin: "내신" }; // 학생 목록 칩과 같은 이름(줄이지 않음)
+const TK: Record<string, string> = { manage: "입시 관리", record: "생기부 분석만", special: "실전특강", naesin: "내신" }; // 학생 목록 칩과 같은 이름(줄이지 않음)
 /** 학생 넣기: 기본 목록 = 영재학교·과학고 ∪ 실전특강 지금 학생, 이름으로 찾으면 명부 전체(지난 학년도 학생 포함) */
 function addDialog(app: App): void {
-  const st = { q: "", rows: null as Cand[] | null, pick: new Set<string>(), err: "", busy: false, searched: false };
+  // ferr = 목록 받기 실패(그 자리에 까닭 + [다시 시도]) · err = 넣기(저장) 실패(아래 줄). 같은 칸을 쓰면 받기 실패에 '넣을 학생이 없습니다'가 같이 보였다
+  const st = { q: "", rows: null as Cand[] | null, pick: new Set<string>(), err: "", ferr: "", busy: false, searched: false };
   const load = async (redraw: () => void) => {
-    st.rows = null; redraw();
-    try { const r = await api<{ rows: Cand[]; searched: boolean }>("mockStudents", { id: M.id, q: st.q }); st.rows = r.rows; st.searched = r.searched; } catch (e) { st.err = errMsg(e); st.rows = []; }
+    st.rows = null; st.ferr = ""; redraw();
+    try { const r = await api<{ rows: Cand[]; searched: boolean }>("mockStudents", { id: M.id, q: st.q }); st.rows = r.rows; st.searched = r.searched; } catch (e) { st.ferr = errMsg(e); }
     redraw();
   };
   const d = openDialog("학생 넣기", (close, redraw) => html`<div class="db">
-      <div style="display:flex;gap:8px"><input class="sel" aria-label="이름 찾기" placeholder="이름으로 찾기(명부 전체)" .value=${st.q}
+      <div style="display:flex;gap:8px"><input class="sel" data-nodirty aria-label="이름 찾기" placeholder="이름으로 찾기(명부 전체)" .value=${st.q}
         @input=${(e: Event) => { st.q = (e.target as HTMLInputElement).value; }} @keydown=${(e: KeyboardEvent) => { if (e.key === "Enter") void load(redraw); }}>
         <button class="btn" @click=${() => load(redraw)}>찾기</button></div>
       <p class="note">${st.searched ? "찾은 학생(명부 전체)" : "기본 목록: 영재학교·과학고·실전특강 지금 학생"} · 이미 넣은 학생은 빠져 있습니다.</p>
-      ${!st.rows ? html`<div class="loading">불러오는 중…</div>` : !st.rows.length ? html`<div class="empty" style="padding:20px">넣을 학생이 없습니다. 이름으로 찾아 [찾기]를 누르세요.</div>` : html`
+      ${st.ferr ? failHere(st.ferr, () => void load(redraw)) : !st.rows ? html`<div class="loading">불러오는 중…</div>` : !st.rows.length ? html`<div class="empty" style="padding:20px">넣을 학생이 없습니다. 이름으로 찾아 [찾기]를 누르세요.</div>` : html`
         <label class="note" style="display:flex;gap:6px;margin-bottom:6px"><input type="checkbox" .checked=${st.pick.size === st.rows.length}
           @change=${(e: Event) => { if ((e.target as HTMLInputElement).checked) st.rows!.forEach((r) => st.pick.add(r.id)); else st.pick.clear(); redraw(); }}> 모두 고르기</label>
         <div style="max-height:340px;overflow:auto">${st.rows.map((r) => html`<label class="item" style="cursor:pointer"><input type="checkbox" .checked=${st.pick.has(r.id)}
@@ -175,6 +178,6 @@ function addDialog(app: App): void {
         st.busy = true; redraw();
         try { M.sheet = await api<Sheet>("mockTakerAdd", { id: M.id, student_ids: [...st.pick] }); toast(`${st.pick.size}명을 넣었습니다.`, "ok"); close(); await loadList(app); }
         catch (e) { st.err = errMsg(e); st.busy = false; redraw(); }
-      }}>${st.pick.size}명 넣기</button></div>`);
+      }}>${st.pick.size}명 넣기</button></div>`, { leave: savingLeave(() => st.busy) });
   void load(d.redraw);
 }

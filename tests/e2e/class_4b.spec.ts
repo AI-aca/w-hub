@@ -107,7 +107,7 @@ test("성적 입력: 회차·반은 조건 줄 · 한국어 칸 이름 · Enter�
   await expect(page.locator(".content .pickbar .seg")).toHaveCount(0); // 본문에 고르기 줄이 따로 없다
   await expect(page.getByLabel("test", { exact: true })).toHaveCount(0); // 영어 칸 이름 없음
   const ga = page.locator("table.wk tbody tr", { hasText: "가상가일" });
-  await expect(ga.getByRole("link", { name: "가상가일" })).toHaveAttribute("href", new RegExp(`students/${S.stu["가상가일"]}$`));
+  await expect(ga.getByRole("link", { name: "가상가일" })).toHaveAttribute("href", new RegExp(`class/${S.stu["가상가일"]}$`));
   // Enter = 아래 학생 같은 칸 · → = 같은 줄 다음 칸(빈 칸이라 글자 끝)
   await page.getByLabel("가상가이 태도 지적").focus(); // 가나다 순: 가상가이 → 가상가일
   await page.keyboard.press("Enter");
@@ -146,7 +146,7 @@ test("성적 입력: 회차·반은 조건 줄 · 한국어 칸 이름 · Enter�
   await row.getByRole("button", { name: "되돌리기" }).click();
   await page.locator("dialog[open]", { hasText: "이 변경을 되돌릴까요?" }).getByRole("button", { name: "되돌리기" }).click();
   await expect(page.locator(".toast", { hasText: "되돌렸습니다." })).toBeVisible();
-  await drawer.getByRole("button", { name: "닫기" }).click();
+  await drawer.getByRole("button", { name: "닫기", exact: true }).click();
   await expect(t).toHaveValue("90");
   await toDash();
   await expect(dashCell).toHaveText(v0);
@@ -158,7 +158,7 @@ test("성적 입력: 회차·반은 조건 줄 · 한국어 칸 이름 · Enter�
   await dlg(page).getByLabel("붙여넣을 내용").fill("가상가일\t3");
   await dlg(page).getByRole("button", { name: "넣기", exact: true }).click();
   await expect(dlg(page).locator(".note b", { hasText: "1명에게 넣었습니다(이름으로 맞춤)" })).toBeVisible();
-  await dlg(page).getByRole("button", { name: "닫기" }).last().click();
+  await dlg(page).getByRole("button", { name: "닫기", exact: true }).last().click();
   await expect(page.getByLabel("가상가일 발표")).toHaveValue("3");
   // 회차 ▶ = 다음 회차, 같은 반
   await cond.getByRole("button", { name: "다음 회차" }).click();
@@ -220,11 +220,12 @@ test("평가 대시보드: 커트라인 표 없음·설정 바로가기 · 지�
   const got = spy(page);
   await owner(page, `dash/${S.A}`);
   await expect(page.getByRole("heading", { name: "평가 대시보드" })).toBeVisible();
-  await expect(page.locator(".card", { hasText: "커트라인 그룹" }).locator("input")).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "커트라인 입력(설정)" })).toHaveAttribute("href", new RegExp(`/class/${S.term}/rules$`));
   const rows = page.locator("table.ev tbody tr");
+  const sheet = page.locator("dialog.ev-sheet");
   await rows.filter({ hasText: "가상가이" }).click();
-  await expect(page.locator(".card .ch b", { hasText: "학생 상세 · 가상가이" })).toBeVisible();
+  await expect(sheet.locator(".dh .note")).toContainText("가상가이");
+  await expect(sheet.locator(".tbox", { hasText: "커트라인 그룹" }).locator("input")).toHaveCount(0);
+  await expect(sheet.getByRole("link", { name: "커트라인 입력(설정)" })).toHaveAttribute("href", new RegExp(`/class/${S.term}/rules$`));
   await page.getByLabel("1지망").selectOption({ label: "서울과학고" });
   await expect(savest(page)).toHaveText("저장됨");
   expect(got.find((b) => b.action === "hopeSave")).toMatchObject({ field: "hope1", value: "서울과학고", from: "" });
@@ -235,31 +236,72 @@ test("평가 대시보드: 커트라인 표 없음·설정 바로가기 · 지�
   await expect(conflictBox(page)).toContainText("경기과학고");
   await conflictBox(page).getByRole("button", { name: "그대로 두기" }).click();
   await expect(page.getByLabel("1지망")).toHaveValue("경기과학고");
+  await page.keyboard.press("Escape"); // 머리의 [바뀐 내역]은 옆 창을 닫은 뒤(옆 창 위에 옆 창을 띄우지 않음)
+  await expect(sheet).toHaveCount(0);
   await page.getByRole("button", { name: "바뀐 내역" }).click();
   await expect(page.locator("dialog.drawer tbody")).toContainText("1지망");
-  await page.locator("dialog.drawer").getByRole("button", { name: "닫기" }).click();
-  // 이름 링크는 학생 상세로(줄 누르기 = 상세 바꾸기와 따로)
+  await page.locator("dialog.drawer").getByRole("button", { name: "닫기", exact: true }).click();
+  // 이름 링크는 학생 요약 옆 창(다른 메뉴 표와 같음, #204 검수 6) — 줄 누르기(학생 상세 옆 창)와 따로, 주소 그대로 · 거기서 [학생 화면 열기]
+  const url = page.url();
   await rows.filter({ hasText: "가상가일" }).getByRole("link", { name: "가상가일" }).click();
-  await expect(page).toHaveURL(new RegExp(`students/${S.stu["가상가일"]}$`));
+  await expect(page.getByTestId("stu-sheet")).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "학생 상세" })).toHaveCount(0);
+  expect(page.url()).toBe(url);
+  await page.getByRole("dialog").getByRole("link", { name: "학생 화면 열기" }).click();
+  await expect(page).toHaveURL(new RegExp(`/${S.stu["가상가일"]}`));
 });
 
-test("학생 리포트: 반·차수·학생은 조건 줄 · 주 단추 인쇄 · 작업공간 이름 · 총평 칸 저장(from)·충돌 창", async ({ page, request }) => {
+// #203 확인 검수: 옆 창이 열린 채 다른 반 학생 주소로 옮기면(즐겨찾기·주소 붙여넣기·뒤로 가기) 닫히는 창이 그 이동을 무르지 않음 — 눌러 연 창·주소로 연 창 둘 다
+test("평가 대시보드 옆 창이 열린 채 다른 반 학생 주소로: 주소는 그대로 그 반 학생 · 그 반 창이 열림(눌러 연 창 · 주소로 연 창)", async ({ page }) => {
+  const sheet = page.locator("dialog.ev-sheet"), sub = sheet.locator(".dh .note");
+  const toB = `#/weiz/class/${S.term}/dash/${S.B}/${S.stu["가상나일"]}`;
+  const atB = new RegExp(`/dash/${S.B}/${S.stu["가상나일"]}$`);
+  // 눌러 연 창
+  await owner(page, `dash/${S.A}`);
+  await page.locator("table.ev tbody tr").filter({ hasText: "가상가이" }).click();
+  await expect(sub).toContainText("가상가이");
+  await page.evaluate((h) => { location.hash = h; }, toB);
+  await expect(sub).toContainText("가상나일");
+  await page.waitForTimeout(500); // 되돌리는 이동(뒤로)이 있었다면 여기서 났을 것
+  await expect(page, "눌러 연 창이 닫혀도 옮긴 주소 그대로").toHaveURL(atB);
+  await expect(sub).toContainText("가상나일");
+  // 주소로 연 창
+  await page.goto(`/#/weiz/class/${S.term}/dash/${S.A}/${S.stu["가상가이"]}`);
+  await expect(sub).toContainText("가상가이");
+  await page.evaluate((h) => { location.hash = h; }, toB);
+  await expect(sub).toContainText("가상나일");
+  await page.waitForTimeout(500);
+  await expect(page, "주소로 연 창이 닫혀도 옮긴 주소 그대로(앞 반 목록 주소로 덮지 않음)").toHaveURL(atB);
+  await expect(sub).toContainText("가상나일");
+});
+
+test("학생 리포트: 반·차수는 조건 줄 · 학생은 목록 → 보기 창(작업공간 이름·출력물 틀) · 고치러 가기 = 총평 옆 창 · 총평 칸 저장(from)·충돌 창", async ({ page, request }) => {
   const got = spy(page);
   await owner(page, `report/${S.A}/1`);
   await expect(page.getByRole("heading", { name: "학생 리포트" })).toBeVisible();
   const cond = page.locator(".cond");
-  await expect(cond.getByRole("tab", { name: /^1차/ })).toHaveAttribute("aria-selected", "true");
-  await cond.getByLabel("학생").selectOption({ label: "가상가이" });
-  await expect(page.locator(".namebox")).toHaveText("가상가이");
-  await expect(page.locator(".head .btn.pri")).toHaveText("인쇄·PDF (이 학생)");
+  await expect(cond.getByRole("tab", { name: /^리포트 1차/ })).toHaveAttribute("aria-selected", "true");
+  await expect(cond.getByLabel("학생")).toHaveCount(0); // 학생은 목록에서 고른다
+  await expect(page.locator(".head .btn.pri")).toHaveText("고른 학생 인쇄");
+  await expect(page.locator(".head .btn.pri")).toBeDisabled();
   await expect(page.locator(".content .pickbar")).toHaveCount(0);
-  await expect(page.locator(".rp-logo").first()).toHaveText(`W${S.ws} 가상 평가과정`);
-  await expect(page.locator(".rp-foot span").first()).toHaveText(new RegExp(`^${S.ws} · 가상 평가과정`));
-  await expect(page.locator(".content .note.no-print").getByRole("link", { name: "가상가이" })).toHaveAttribute("href", new RegExp(`students/${S.stu["가상가이"]}$`));
-  await expect(page.locator(".rp-page")).toHaveCount(3);
+  const row = page.locator(".rp-list tbody tr", { hasText: "가상가이" });
+  await expect(row.getByRole("link", { name: "상세" })).toHaveAttribute("href", new RegExp(`class/${S.stu["가상가이"]}$`));
+  await row.getByRole("button", { name: "가상가이", exact: true }).click();
+  const dlg = page.locator("dialog.pv");
+  await expect(dlg.locator(".namebox")).toHaveText("가상가이");
+  await expect(dlg.locator(".rp-page")).toHaveCount(3);
+  await expect(dlg.locator(".paper-org").first()).toHaveText(S.ws);
+  await expect(dlg.locator(".paper-info").first()).toContainText("가상 평가과정");
+  await expect(dlg.locator(".paper-f span").last()).toHaveText(S.ws);
+  await expect(dlg.locator(".rp-sum textarea")).toHaveCount(0); // 보기 창은 읽기·인쇄만
+  await expect(page).toHaveURL(new RegExp(`report/${S.A}/1\\?o=${S.stu["가상가이"]}$`));
+  await dlg.getByRole("button", { name: "고치러 가기" }).click();
+  await expect(page.locator("dialog.pv")).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`report/${S.A}/1$`));
   // 총평: 다른 분이 먼저 저장 → 충돌 창 → 내 값으로 바꾸기
   await call(request, "reportTextSave", { term_id: S.term, student_id: S.stu["가상가이"], k: 1, body: "다른 분 총평", from: "" });
-  const ta = page.locator(".rp-sum textarea");
+  const ta = page.locator("dialog.sheet .rp-sum textarea");
   await ta.fill("내 총평");
   await ta.press("Tab");
   await expect(conflictBox(page)).toContainText("다른 분 총평");
@@ -271,27 +313,66 @@ test("학생 리포트: 반·차수·학생은 조건 줄 · 주 단추 인쇄 �
   expect(sent[0]).toMatchObject({ body: "내 총평", from: "" });
   expect(sent[1]).toMatchObject({ body: "내 총평", from: "다른 분 총평" });
   await page.reload();
-  await page.locator(".cond").getByLabel("학생").selectOption({ label: "가상가이" });
-  await expect(page.locator(".rp-sum textarea")).toHaveValue("내 총평");
-  await expect(page.locator(".rp-tools")).toContainText("저장된 총평");
+  await page.locator(".rp-list tbody tr", { hasText: "가상가이" }).getByRole("button", { name: "총평 고치기" }).click();
+  await expect(page.locator("dialog.sheet .rp-sum textarea")).toHaveValue("내 총평");
+  await expect(page.locator("dialog.sheet .rp-tools")).toContainText("저장된 총평");
 });
 
 test("학생 리포트: 담당 강사가 맡지 않은 반 학생 총평은 서버가 막고(403) 쉬운 말로", async ({ page }) => {
   await as(page, T1, "가상강사일", `report/${S.B}/1`);
-  await expect(page.locator(".namebox")).toHaveText("가상나일");
-  const ta = page.locator(".rp-sum textarea");
+  await page.locator(".rp-list tbody tr", { hasText: "가상나일" }).getByRole("button", { name: "총평 고치기" }).click();
+  const ta = page.locator("dialog.sheet .rp-sum textarea");
   await ta.fill("남의 반 총평");
   await ta.press("Tab");
   await expect(page.locator(".toast.bad", { hasText: "담당하신 반·과목의 칸만 고칠 수 있습니다" })).toBeVisible();
   await expect(ta).not.toHaveValue("남의 반 총평"); // 거절되면 칸도 서버 값으로(검수 M-2, live)
 });
 
+test("학생 리포트 출력물 머리: 출력물 로고가 있으면 그림, 없으면 글자 W(덧붙임 8-3) · 고른 학생 인쇄는 학생마다 3쪽", async ({ page, request }) => {
+  // 시험 안에서 만든 1×1 점 PNG(실제 로고 아님)
+  const dot = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+  await call(request, "brandSave", { slot: "doc", data: dot });
+  try {
+    await owner(page, `report/${S.A}/1`);
+    await page.locator(".rp-list button.pv-open").first().click();
+    await expect(page.locator("dialog.pv .rp-page .paper-logo").first()).toHaveAttribute("src", `data:image/png;base64,${dot}`);
+    await expect(page.locator("dialog.pv .rp-page .paper-mark")).toHaveCount(0);
+  } finally { await call(request, "brandClear", { slot: "doc" }); }
+  await page.reload();
+  await expect(page.locator("dialog.pv .rp-page")).toHaveCount(3); // 새로 고침 = 같은 창
+  await expect(page.locator("dialog.pv .rp-page .paper-mark").first()).toHaveText("W");
+  const pv = process.env.SHOTS_DIR; // 사람이 눈으로 보는 사진: 보기 창 1440 · 390 · 390 뒤 학생
+  if (pv) {
+    const still = () => page.waitForFunction(() => !document.querySelector("dialog.pv")?.getAnimations().length);
+    await still(); await page.screenshot({ path: `${pv}/pv10_리포트_보기창_1440.png` });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect.poll(async () => (await page.locator("dialog.pv .rp-page").first().boundingBox())?.width ?? 999).toBeLessThanOrEqual(390);
+    await still(); await page.screenshot({ path: `${pv}/pv11_리포트_보기창_390.png` });
+    const next = page.locator("dialog.pv").getByRole("button", { name: "뒤 학생 ▶" });
+    if (await next.isEnabled()) { await next.click(); await page.waitForTimeout(300); await page.screenshot({ path: `${pv}/pv12_리포트_보기창_390_뒤학생.png` }); }
+    await page.setViewportSize({ width: 1440, height: 900 });
+  }
+  await page.locator("dialog.pv").getByRole("button", { name: "닫기", exact: true }).click();
+  const boxes = page.locator(".rp-list tbody input[type=checkbox]");
+  const n = Math.min(2, await boxes.count());
+  for (let i = 0; i < n; i++) await boxes.nth(i).check();
+  await page.evaluate(() => { window.print = () => {}; });
+  await page.locator(".head .btn.pri").click();
+  await expect(page.locator("#paper-print .rp-page")).toHaveCount(3 * n);
+  await expect(page, "인쇄 창 PDF 파일 이름 = 출력물 이름(둘러보기 12-17)").toHaveTitle(/^\[학습 성취 분석 리포트\] /);
+  await page.emulateMedia({ media: "print" });
+  const pdf = await page.pdf({ preferCSSPageSize: true });
+  expect((pdf.toString("latin1").match(/\/Type\s*\/Page[^s]/g) ?? []).length).toBe(3 * n);
+  await page.emulateMedia({ media: "screen" });
+  await page.evaluate(() => dispatchEvent(new Event("afterprint")));
+});
+
 test("집중관리·과목 경보·실전특강 성적표: 고르기는 조건 줄 · 요약 복사는 머리 · 학생 이름 링크 · 그림 문자 없음", async ({ page }) => {
   await owner(page, "focus/class");
   await expect(page.getByRole("heading", { name: "집중관리" })).toBeVisible();
-  await expect(page.locator(".cond").getByRole("tab", { name: /1차 리포트 후/ })).toBeVisible();
+  await expect(page.locator(".cond").getByRole("tab", { name: /리포트 1차 후/ })).toBeVisible();
   await expect(page.locator(".content .pickbar")).toHaveCount(0);
-  await expect(page.locator("table.fu").first().getByRole("link").first()).toHaveAttribute("href", /\/students\//);
+  await expect(page.locator("table.fu").first().getByRole("link").first()).toHaveAttribute("href", /\/class\/[0-9a-f-]{36}$/); // 학생 한 명 화면의 [실전특강] 탭(차례 4-2)
   await page.getByRole("tab", { name: "교사별" }).click();
   await expect(page.locator(".cond").getByLabel("교사")).toBeVisible();
   await expect(page.locator(".content .seg[aria-label='교사']")).toHaveCount(0);
@@ -308,7 +389,7 @@ test("집중관리·과목 경보·실전특강 성적표: 고르기는 조건 �
 
   await page.goto(`/#/weiz/class/${S.term}/mock`);
   await expect(page.getByRole("heading", { name: "실전특강 성적표" })).toBeVisible();
-  await expect(page.locator("table.mk").getByRole("link", { name: "가상가일" })).toHaveAttribute("href", new RegExp(`students/${S.stu["가상가일"]}$`));
+  await expect(page.locator("table.mk").getByRole("link", { name: "가상가일" })).toHaveAttribute("href", new RegExp(`class/${S.stu["가상가일"]}$`));
 });
 
 test("4-A 검수 낮음: 반 0개 → 기준 탭 → 반 추가 → 돌아오면 커트라인을 다시 읽음 · 409 뒤 '바뀐 기준 불러오기'면 저장 표시를 비움", async ({ page, request }) => {

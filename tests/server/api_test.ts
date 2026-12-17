@@ -1,11 +1,13 @@
 // 서버 함수 api 통합 시험 (로컬 Postgres :5433 필요 — tests/local/db_up.sh)
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
 import { race, watch } from "./race.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 const assert = (v: unknown, m?: string) => ok(v, m);
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 
-const JWKS_PORT = Number(Deno.env.get("WHUB_TEST_JWKS_PORT") ?? 8097);
+import { testPort } from "../local/ports.mjs";
+const JWKS_PORT = testPort("WHUB_TEST_JWKS_PORT", 8097);
 Deno.env.set("SUPABASE_DB_URL", Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres");
 Deno.env.set("WHUB_GOOGLE_JWKS_URL", `http://localhost:${JWKS_PORT}/certs`);
 Deno.env.set("WHUB_GOOGLE_ISSUER", TEST_ISSUER);
@@ -136,6 +138,10 @@ Deno.test({ name: "학생: 동시 수정 막기·변경 이력·보관은 관리
   const d = (await call({ action: "studentGet", token: owner, ws: "weiz", id: studentId })).json;
   eq(d.history[0].action, "학생 변경");
   eq(d.history[0].detail.changes["메모"], ["", "물리 강함"]);
+  // 같은 번호(ver)로 동시에 둘: 하나만 저장, 뒤 것은 409(번호 비교와 고치기가 한 문장 — #185·#186 검수 확인 6-①). 회마다 두 값 모두 지금 값과 다르게
+  await race(["studentSave"], { rounds: 5, statuses: [200, 409],
+    setup: async (i) => ({ i, s: (await call({ action: "studentGet", token: owner, ws: "weiz", id: studentId })).json.student }),
+    calls: ["가", "나"].map((w) => ({ i, s }: { i: number; s: Record<string, unknown> }) => call({ action: "studentSave", token: owner, ws: "weiz", ...s, memo: `동시${i}${w}` })) });
   eq((await call({ action: "studentArchive", token: teacher, ws: "weiz", id: studentId })).status, 403);
   eq((await call({ action: "studentArchive", token: owner, ws: "weiz", id: studentId })).json.ok, true);
   eq((await call({ action: "studentList", token: owner, ws: "weiz" })).json.rows.length, 2);

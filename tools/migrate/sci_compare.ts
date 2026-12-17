@@ -45,7 +45,7 @@ export function ms(v: unknown): number | null {
 }
 const padId = (id: string) => (/^\d{1,19}$/.test(id) ? id.padStart(20, "0") : id);
 /** 같은 W-HUB 줄로 모이는 옛 줄 가운데 옮기기가 넣는 한 줄(옮기기 RES 와 같음: 시각이 가장 늦은 줄, 같으면 옛 번호가 큰 줄 — 검수 #73 2·3번) */
-function latestBy(list: J[], key: (r: J) => string | null): Set<J> {
+export function latestBy(list: J[], key: (r: J) => string | null): Set<J> {
   const m = new Map<string, J>();
   for (const r of list) {
     const k = key(r);
@@ -209,7 +209,8 @@ export async function compareSci(sql: postgres.Sql | postgres.TransactionSql, da
     if (iqOk(q) && !iqIn.has(q)) { note("같은 칸으로 모이는 옛 줄 가운데 늦은 줄만 넣음(겹침 — 목록)"); continue; }
     for (const [kind, qs] of [["ps", d.ps], ["record", d.rec]] as const) {
       if (!qs) continue;
-      const [x] = await sql`select questions_json, created_by from admission.interviews where track_id = ${tid} and kind = ${kind}`;
+      // 옮긴 묶음 = 첫 묶음(0025 뒤 다른 기준 묶음이 더 있어도 — jobs/sci.ts 와 같음)
+      const [x] = await sql`select questions_json, created_by, basis from admission.interviews where track_id = ${tid} and kind = ${kind} order by id limit 1`;
       if (!x) { bad(w, "예상질문 없음"); continue; }
       if (x.created_by !== BY) { note("예상질문은 사람이 만든 것(덮지 않음)"); continue; }
       res.interviews++; chk(w, "예상질문 질문 목록", x.questions_json, JSON.parse(JSON.stringify(qs)));
@@ -220,7 +221,7 @@ export async function compareSci(sql: postgres.Sql | postgres.TransactionSql, da
       const want = d.answers.filter((a) => a.kind === kind && !heldT.has(a.title)).map((a) => [a.title, a.answer]).sort((a, b) => (a[0] < b[0] ? -1 : 1));
       // 옛 줄에 없는 W-HUB 답(옮기기는 지우지 않음)은 견주지 않고 개수만. 겹침에서 진 옛 줄의 답이면 그 까닭으로, 아니면 따로 센다(확인할 것)
       const wantT = new Set(want.map((a) => a[0]));
-      const all = await sql`select question_title, answer from admission.interview_answers where track_id = ${tid} and kind = ${kind} order by question_title`;
+      const all = await sql`select question_title, answer from admission.interview_answers where track_id = ${tid} and kind = ${kind} and basis = ${x.basis} order by question_title`;
       for (const r of all.filter((r) => !wantT.has(r.question_title) && !heldT.has(r.question_title))) {
         note(dupT.get(String(tid))?.has(kind + "\u0000" + r.question_title) ? "겹침에서 진 옛 줄의 학생 답(지우지 않음)" : "어느 옛 줄에도 없는 학생 답(지우지 않음 — 확인)");
       }

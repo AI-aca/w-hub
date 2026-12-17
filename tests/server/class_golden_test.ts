@@ -1,16 +1,18 @@
 // 실전특강 계산 고정 + 속도 (서버 바탕 5). 가상 자료(class_world.ts: 과정 2 · 반 8 · 학생 160 · 회차 40 · 과목 6)에서
 // 지금 화면이 쓰는 조회의 응답을 글자 그대로(시각만 뺀 JSON 의 sha256) 고정한다. 기준값(class_golden.json)은 고치기 전 코드(99cfe4e)로 만들었다.
 //   평가 규칙(반마다 과목이 다름 · 안 본 과목은 빼고 본 과목만으로 합계·등수 · 등수는 그 시험을 본 학생 모두 기준)이 그대로인지를 이것으로 지킨다.
-//   응답에 칸을 더한 동작(weeklyStatus)은 옛 칸만 골라 비교한다(더하기만 했는지).
+//   응답에 칸을 더한 동작(weeklyStatus · homeData 갈 곳의 보기·범위 칸 view·t·f·k·only — 항목 117 누름 점검 #10, weeklyBackup 시트의 머리 줄 수 head)은 옛 칸만 골라 비교한다(더하기만 했는지).
 // 기준값 다시 만들기(계산을 일부러 바꿀 때만): CLASS_GOLDEN=write 로 돌린다.
 // 속도: classTerm · weeklyStatus · alertsTerm · homeData(원장·담당 강사)를 5번씩 재어 가운데 값을 적는다.
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 import { buildWorld, type World } from "./class_world.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 
-const JWKS_PORT = Number(Deno.env.get("WHUB_TEST_JWKS_PORT") ?? 8103);
+import { testPort } from "../local/ports.mjs";
+const JWKS_PORT = testPort("WHUB_TEST_JWKS_PORT", 8103);
 const DB_URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
 Deno.env.set("SUPABASE_DB_URL", DB_URL);
 Deno.env.set("WHUB_GOOGLE_JWKS_URL", `http://localhost:${JWKS_PORT}/certs`);
@@ -34,6 +36,14 @@ const T: Record<string, string> = {};
 let w: World;
 const W = (u: string, action: string, b: J = {}) => call({ action, token: T[u], ws: "weiz", ...b });
 const GOLD = new URL("./class_golden.json", import.meta.url);
+/** homeData: 갈 곳(go·more·할 일 줄 go)의 params 에 더한 칸(view·t·f·k·only)만 빼고 나머지는 그대로 비교 */
+const NEW_GO = ["view", "t", "f", "k", "only"];
+const oldGo = (j: J): unknown => JSON.parse(JSON.stringify(j), (k: string, v: unknown) => (k === "params" && v && typeof v === "object" ? Object.fromEntries(Object.entries(v).filter(([x]) => !NEW_GO.includes(x))) : v));
+/** reportData: 자동 총평 글의 낱말만 바꿈(둘러보기 D2 — '1차 기간(… 1~3회)' → '리포트 1차 기간(… 1~3회차)', '종합 2회 → 3회' → '2회차 → 3회차').
+ *  옛 낱말로 되돌려 비교한다 — 계산·나머지 글은 그대로인지 지킨다 */
+const oldWords = (j: J): unknown => JSON.parse(JSON.stringify(j).replace(/리포트 (\d+)차 기간\(([^()]*?)~(\d+)회차\)/g, "$1차 기간($2~$3회)").replace(/(종합|→) (\d+)회차 /g, "$1 $2회 "));
+/** weeklyBackup: 시트마다 더한 머리 줄 수(head — 화면 xlsx.ts 가 굵게 · 틀 고정, 항목 117 출력물 둘째 차례)만 빼고 나머지는 그대로 비교 */
+const noHead = (j: J): unknown => ({ ...j, sheets: (j.sheets as J[]).map((s) => Object.fromEntries(Object.entries(s).filter(([k]) => k !== "head"))) });
 const WRITE = Deno.env.get("CLASS_GOLDEN") === "write";
 
 /** 시각(만든·고친 때·오늘)은 비교에서 뺀다. 나머지는 글자 그대로.
@@ -88,15 +98,15 @@ function calls(): [string, string, string, J, ((j: J) => unknown)?][] {
     ["alertsTerm P 칸", "t1", "alertsTerm", { term_id: tP, session_id: w.sessions[0][6], class_id: w.classes[0][1] }],
     ["focusData P", "owner", "focusData", { term_id: tP }],
     ["focusData P k1", "t3", "focusData", { term_id: tP, k: 1 }],
-    ["homeData 원장", "owner", "homeData", {}],
-    ["homeData 강사", "t2", "homeData", {}],
-    ["weeklyBackup P", "owner", "weeklyBackup", { term_id: tP }],
-    ["weeklyBackup Q", "owner", "weeklyBackup", { term_id: tQ }],
+    ["homeData 원장", "owner", "homeData", {}, oldGo],
+    ["homeData 강사", "t2", "homeData", {}, oldGo],
+    ["weeklyBackup P", "owner", "weeklyBackup", { term_id: tP }, noHead],
+    ["weeklyBackup Q", "owner", "weeklyBackup", { term_id: tQ }, noHead],
   ];
   for (const [ti, t] of w.terms.entries()) {
     for (const c of w.classes[ti]) {
       out.push([`evalClass ${ti}-${c}`, "owner", "evalClass", { term_id: t, class_id: c }]);
-      for (const k of [1, 2, 3]) out.push([`reportData ${ti}-${c}-${k}`, "owner", "reportData", { term_id: t, class_id: c, k }]);
+      for (const k of [1, 2, 3]) out.push([`reportData ${ti}-${c}-${k}`, "owner", "reportData", { term_id: t, class_id: c, k }, oldWords]);
     }
     for (let rd = 1; rd <= (ti ? 2 : 10); rd++) {
       out.push([`mockSheet ${ti}-${rd}`, "owner", "mockSheet", { term_id: t, round: rd }]);

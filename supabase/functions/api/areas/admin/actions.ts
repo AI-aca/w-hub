@@ -1,6 +1,6 @@
 // 관리(원장 전용): 계정·영역 권한·센터·학교·강사·기록
 import type { Tx } from "../../lib/db.ts";
-import { log } from "../../lib/audit.ts";
+import { actionName, actionNames, log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { usableCenter } from "../../lib/centers.ts";
 import { naesinReady } from "../../lib/naesin_rows.ts";
@@ -339,7 +339,11 @@ export default [
           await tx`insert into org.staff (workspace_id, name, email, phone, subjects, memo, active, center_id)
                    values (${ws}, ${name}, ${em}, ${phone}, ${subjects}, ${memo}, ${active}, ${centerId})`;
         }
-      } catch (e) { dup(e, "같은 이름의 강사가 이미 있습니다."); }
+      } catch (e) {
+        // 0028: 한 계정은 한 강사에만(위에서 먼저 찾지만, 두 분이 같은 순간에 같은 계정을 연결하면 DB 가 막는다)
+        if ((e as { constraint_name?: string }).constraint_name === "staff_email_uq") fail("그사이 다른 강사에 이 계정이 연결되었습니다. 목록을 새로 불러와 확인해 주세요.", 409, "conflict");
+        dup(e, "같은 이름의 강사가 이미 있습니다.");
+      }
       await log(tx, me.email, "강사 변경", { name, active, center_id: centerId }, ws);
       return { ok: true };
     },
@@ -366,7 +370,7 @@ export default [
         from core.audit_log l
         left join core.users u on u.email = l.email
         ${beforeId != null ? tx`left join (select at, id from core.audit_log where id = ${beforeId}) cur on true` : tx``}
-        where (${act} = '' or l.action = ${act})
+        where (${act} = '' or l.action = any(${act ? actionNames(act) : [""]}))
           and (${wsFilter} = '' or l.workspace_id = ${wsFilter})
           ${fromDate != null ? tx`and l.at >= (${fromDate}::date::timestamp at time zone 'Asia/Seoul')` : tx``}
           ${toDate != null ? tx`and l.at < ((${toDate}::date + 1)::timestamp at time zone 'Asia/Seoul')` : tx``}
@@ -375,8 +379,9 @@ export default [
         order by l.at desc, l.id desc
         limit ${limit + 1}`;
       const has_more = fetched.length > limit;
-      const rows = has_more ? fetched.slice(0, limit) : fetched;
-      const actions = withActions ? (await tx`select distinct action from core.audit_log order by 1`).map((a) => a.action) : [];
+      // 옛 이름으로 쌓인 기록은 지금 이름으로 보인다(lib/audit.ts ACTION_ALIAS)
+      const rows = (has_more ? fetched.slice(0, limit) : fetched).map((r) => ({ ...r, action: actionName(r.action) }));
+      const actions = withActions ? [...new Set((await tx`select distinct action from core.audit_log order by 1`).map((a) => actionName(a.action)))] : [];
       return { ok: true, rows, actions, has_more };
     },
   }),

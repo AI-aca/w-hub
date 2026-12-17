@@ -3,13 +3,15 @@
 //   권한(관리만, 서버가 막음 D-05) · 미리보기는 아무것도 쓰지 않음 · 새 시험 만들기(문항·커트라인·응시 줄·점수·칸 기록) · 우리 센터 = 명부 학생, 과거 자료용 센터 = 보존용 기록 ·
 //   덮어쓰기(점수만, 바뀐 칸만, 파일에 없는 응시자 그대로) · 미리보기 뒤 변경 = 충돌 · 전부 아니면 없음(만점 초과·명부에 없는 학생·센터·센터 범위·문항 구성 다름) ·
 //   5,000칸 한도와 과목으로 나눠 넣기 · 가져온 칸 되돌리기 · 실전특강 연결 없음(문서 61: 가져온 점수는 실전특강 평가 칸에 들어가지 않음) · 성적 추이 자료(보존용 이름 가림·반·센터).
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
 import { race, same, watch } from "./race.ts";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
-const JWKS_PORT = Number(Deno.env.get("WHUB_TEST_JWKS_PORT2") ?? 8093);
+import { testPort } from "../local/ports.mjs";
+const JWKS_PORT = testPort("WHUB_TEST_JWKS_PORT2", 8093);
 const DB_URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
 Deno.env.set("SUPABASE_DB_URL", DB_URL);
 Deno.env.set("WHUB_GOOGLE_JWKS_URL", `http://localhost:${JWKS_PORT}/certs`);

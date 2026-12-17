@@ -4,6 +4,9 @@
 // 이 파일은 아무것도 가져오지 않는다(화면·시험 어디서나 그대로 돌아가게).
 type V = string | number | boolean | null | undefined;
 type Num = number | null;
+/** 엑셀 칸(shared/core/xlsx 의 Cell 과 같은 꼴 — 이 파일은 아무것도 가져오지 않으므로 여기 적는다). { n, fmt } = 값은 그대로, 보이는 자리만 */
+type Cell = string | number | null | { n: number; fmt: string };
+const numFmt = (v: Num | undefined, fmt: string): Cell => (v == null || !Number.isFinite(v) ? "" : { n: v, fmt });
 export interface ToolItem { no: string; area: string; max: number }
 export interface ToolExam {
   file: string; year: number; round: number;
@@ -55,7 +58,7 @@ export function parseTool(sheets: { name: string; rows: V[][] }[], file: string)
   const cutoffs: ToolExam["config"]["cutoffs"] = [];
   RP.forEach((row) => { if (String(row[7] ?? "").trim() === "점수" && String(row[5] ?? "").trim()) cutoffs.push({ name: String(row[5]).trim(), math: num(row[8]), sci: num(row[9]) }); });
   const t2 = RP.slice(0, 3).map((r) => String(r[0] ?? "")).find((s) => /결과표/.test(s)) || "";
-  const title = t2.replace(/\[\s*\d+\s*차\s*\]/, "").replace(/결과표/, "").trim() || "와이즈만 전국 모의고사";
+  const title = t2.replace(/\[\s*\d+\s*차\s*\]/, "").replace(/결과표/, "").trim(); // 제목이 없으면 비워 둔다 — 서버가 작업공간 이름으로 채운다(mockImportCheck·mockImport, 원본은 기관 이름을 박아 둠 — 일부러 다름)
   return { file, year: Number(yearM[1]), round: Number(roundM[1]),
     config: { title, date: "", math: { areas: ["기하", "조합", "대수"], items: mC.map(item) }, sci: { areas: ["물리", "화학", "생명과학", "지구과학"], items: sC.map(item) }, conv: { math: "1.2", sci: "2/3" }, cutoffs, memo: "" },
     students };
@@ -69,16 +72,16 @@ export interface ToolSrc {
   avg?: { m: Num[]; s: Num[] };
 }
 /** 시험 → 같은 양식의 두 시트(엑셀 시트 이름에는 [ ] 를 못 써서 'N차 성적입력'·'N차 성적표 출력'). parseTool 로 다시 읽으면 같은 시험 */
-export function toolSheets(x: ToolSrc): { name: string; rows: (string | number | null)[][] }[] {
+export function toolSheets(x: ToolSrc): { name: string; rows: Cell[][]; head?: number }[] {
   const nm = x.items.math.length, ns = x.items.sci.length;
   const cM = 3, cEndM = cM + Math.max(nm, 1), cS = cEndM + 1, cEndS = cS + Math.max(ns, 1);
   const width = cEndS + 1;
-  const blank = () => Array<string | number | null>(width).fill("");
+  const blank = () => Array<Cell>(width).fill("");
   const r0 = blank(), r1 = blank(), r2 = blank(), r3 = blank(), r4 = blank(), r5 = blank();
   r0[0] = `${x.year}학년도 ${x.round}차 ${x.title} 성적입력`;
   r1[0] = "No"; r1[1] = "이름"; r1[2] = "센터"; r1[cM] = "수학"; r1[cEndM] = "이름"; r1[cS] = "과학"; r1[cEndS] = "영역별 점수(자동)";
-  r5[0] = "평균";
-  const put = (c0: number, its: ToolItem[], av: Num[] | undefined) => its.forEach((it, j) => { r2[c0 + j] = it.no; r3[c0 + j] = it.area; r4[c0 + j] = it.max; r5[c0 + j] = av?.[j] ?? ""; });
+  r5[0] = "평균"; // 평균 줄: 값은 그대로, 엑셀에서는 화면처럼 소수 한 자리로 보임(둘러보기 12-17 결정 6)
+  const put = (c0: number, its: ToolItem[], av: Num[] | undefined) => its.forEach((it, j) => { r2[c0 + j] = it.no; r3[c0 + j] = it.area; r4[c0 + j] = it.max; r5[c0 + j] = numFmt(av?.[j], "0.0"); });
   put(cM, x.items.math, x.avg?.m); put(cS, x.items.sci, x.avg?.s);
   const rows = x.rows.map((s, n) => {
     const r = blank();
@@ -87,7 +90,8 @@ export function toolSheets(x: ToolSrc): { name: string; rows: (string | number |
     s.s.forEach((v, j) => { r[cS + j] = v ?? ""; });
     return r;
   });
-  const rp: (string | number | null)[][] = [[`${x.year}학년도 영재학교 대비`], [`${x.title} [${x.round}차] 결과표`], []];
+  const rp: Cell[][] = [[`${x.year}학년도 영재학교 대비`], [`${x.title} [${x.round}차] 결과표`], []];
   for (const c of x.cutoffs) rp.push(["", "", "", "", "", c.name, "", "점수", c.math ?? "", c.sci ?? ""]);
-  return [{ name: `${x.round}차 성적입력`, rows: [r0, r1, r2, r3, r4, r5, ...rows] }, { name: `${x.round}차 성적표 출력`, rows: rp }];
+  // 머리 줄(굵게 · 틀 고정) = 제목 · 칸 이름 · 문항 번호 · 영역 · 배점 다섯 줄. 성적표 출력 시트는 짜임 시트라 꾸미지 않음
+  return [{ name: `${x.round}차 성적입력`, rows: [r0, r1, r2, r3, r4, r5, ...rows], head: 5 }, { name: `${x.round}차 성적표 출력`, rows: rp }];
 }

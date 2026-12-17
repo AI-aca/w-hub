@@ -1,0 +1,193 @@
+// 일일보고 › 일일보고 설정(관리)의 자료와 저장. 화면은 settings.ts.
+// 서버: areas/daily/settings.ts dailySettingsGet · dailySettingsSave(진단비 기본 금액 · 비용 구분 목록 · 유형 안내 글, 설정 한 줄의 ver) ·
+//       dailyBaselineSave/Delete(시작 기준값 · 학생수 보정, 줄마다 ver) · dailyMonthOpen(마감 풀기). 응답은 모두 설정 화면 전체.
+// 저장 방식: 칸을 고치면 바로 저장(화면_기준 4-5). 저장 표시는 머리의 공용 saveState 하나.
+//   끊김·서버 오류로 실패하면 넣은 글을 칸에 그대로 두고 '저장 안 됨'(누르면 다시 보냄). 고칠 수 없는 거절(400·409)은 글로 알리고 칸을 저장된 값으로 되돌린다(다시 보낼 것이 없음).
+//   실패한 일은 칸마다 따로 남긴다 — 뒤 저장이 성공해도 앞에 실패한 칸이 남아 있으면 '저장 안 됨' 그대로, 누르면 남은 것을 모두 다시 보낸다(12-15 확인 검수 낮음 1).
+//   저장 중·실패가 남은 채 창을 닫으면 경고.
+//   내 저장은 한 줄로 세워 앞 저장이 끝난 뒤 보낸다 — 보낼 때 그때의 ver·목록으로 값을 만들므로 내 저장끼리는 충돌하지 않는다(PR #147 검수 낮음 2).
+//   그사이 다른 분이 먼저 바꿨으면(ver) 덮지 않고 두 값을 보여 묻는다. 기준값이 그사이 바뀌었으면 새 값을 불러와 보인다(낮음 1).
+// 마감: 그 날의 달이 마감이거나 그 뒤에 마감한 달이 있으면 서버가 거절한다(openFor·chainOpen) → 화면도 같은 까닭(period.ts closedWhy)을 미리 보이고 칸을 잠근다.
+//   다만 뒤에 마감한 달만 있으면 까닭(메모)은 고칠 수 있다(숫자가 그대로 — period.ts monthWhy).
+// 지난 날 숫자: 기준값을 넣거나 바꾸거나 지우면 그 날부터 다음 기준값 전날까지 모든 날·주·달의 학생수가 바뀐다 → 저장 전에 그 기간과 숫자를 보여 묻는다.
+//   진단비 기본 금액·비용 구분·유형 안내 글은 앞으로 넣는 줄에만 쓰인다(이미 넣은 줄의 금액·구분은 그대로) — 화면에 그렇게 적는다.
+import { api, ApiError } from "../../shared/core/api";
+import type { SaveSt } from "../../shared/ui/save_state";
+import { ask, errMsg, toast, ymd } from "../../shared/ui/ui";
+import type { App } from "../../shell/app";
+import { closedWhy, monthWhy } from "./period";
+import { addDays, type Counts, type DayResp } from "./state";
+
+export interface Base { id: number; day: string; regular: number; special: number; separate: number; total: number; memo: string; ver: number; updated_at: string; updated_by_name: string; first: boolean }
+export interface Closed { month: string; closed_at: string; closed_by_name: string }
+export interface Settings { diag_fee: number; expense_methods: string[]; type_help: string; ver: number }
+export interface SetupResp { settings: Settings; baselines: Base[]; closed: Closed[]; today: string; conflict?: boolean; same?: boolean; id?: number }
+export type SetKey = "diag_fee" | "expense_methods" | "type_help";
+export type BaseVals = { day: string; regular: number; special: number; separate: number; memo: string };
+type SetVal = number | string | string[];
+/** 보낸 결과: 응답 · 고칠 수 없는 거절(400·409 — 칸을 되돌림) · 끊김·서버 오류(칸에 남기고 다시 보내기) */
+type Sent = SetupResp | "rejected" | "failed";
+
+export const SET_KO: Record<SetKey, string> = { diag_fee: "진단비 기본 금액", expense_methods: "비용 구분 목록", type_help: "유형 안내 글" };
+export const ST = { ws: "", data: null as SetupResp | null, err: "", loading: false, sv: "" as SaveSt, svMsg: "" };
+/** 쓰는 중이거나 저장하지 못한 글(칸 이름 → 글). 저장되면 지운다 — 실패해도 칸에 남는다 */
+export const DV = new Map<string, string>();
+let pend = 0;
+/** 끊김·서버 오류로 저장하지 못한 일(칸마다 하나 — 같은 칸을 다시 보내면 바뀜). 값 = 보인 글·다시 보내기 */
+const failed = new Map<string, { msg: string; again: () => void }>();
+/** 내 저장 줄(앞 저장이 끝나야 다음을 보냄) */
+let chain: Promise<unknown> = Promise.resolve();
+addEventListener("beforeunload", (e) => { if (pend || failed.size) { e.preventDefault(); e.returnValue = ""; } });
+
+/** 받는 중인 작업공간. 받는 중에 작업공간을 바꾸면 새 작업공간 것을 따로 받고, 늦게 온 앞 작업공간 응답은 버린다(#161 세 번째 확인 검수 L6) */
+let loadingWs = "";
+export async function loadSetup(app: App): Promise<void> {
+  const ws = app.ws;
+  if (ST.loading && loadingWs === ws) return;
+  ST.loading = true; loadingWs = ws; ST.err = "";
+  let d: SetupResp | null = null, err = "";
+  try { d = await api<SetupResp>("dailySettingsGet", {}); } catch (e) { err = errMsg(e); }
+  if (loadingWs !== ws) return; // 그사이 다른 작업공간 받기가 시작됨 — 그쪽이 끝낸다
+  ST.loading = false; loadingWs = "";
+  if (app.ws !== ws) { app.redraw(); return; }
+  if (d) { ST.data = d; ST.ws = ws; } else ST.err = err;
+  app.redraw();
+}
+export function resetSetup(ws: string): void { if (ST.ws !== ws) { ST.ws = ws; ST.data = null; ST.err = ""; ST.sv = ""; DV.clear(); failed.clear(); } }
+/** '저장 안 됨'을 누름: 남은 실패를 모두 다시 보낸다 */
+export const setupRetry = (): void => { const all = [...failed.values()]; failed.clear(); for (const f of all) f.again(); };
+/** 머리 저장 표시: 보내는 중이면 '저장 중', 아니면 남은 실패가 있으면 '저장 안 됨'(무엇이 남았는지), 없으면 ok 에 따라 */
+function settle(ok: SaveSt): void {
+  if (pend > 1) return;
+  if (failed.size) { ST.sv = "failed"; ST.svMsg = [...failed.values()].map((f) => f.msg).join(" · "); }
+  else { ST.sv = ok; ST.svMsg = ""; }
+}
+
+/** 서버에 보내는 일 하나. 내 앞 저장이 끝난 뒤 fn 을 부른다(fn 은 그때의 ST.data 로 ver·값을 만든다). key = 그 칸(같은 칸의 실패는 하나만 남김).
+ *  끊기면 그 칸을 실패로 남기고(다시 보내기), 성공하면 화면 자료를 응답으로 바꾼다. 그사이 바뀜이어도 기준값까지 든 응답이면 새 값으로 바꾼다 */
+function send(app: App, what: string, key: string, fn: () => Promise<SetupResp>, again: () => void): Promise<Sent> {
+  pend++; ST.sv = "saving"; app.redraw();
+  const run = async (): Promise<Sent> => {
+    try {
+      const r = await fn();
+      if (!r.conflict || r.baselines) ST.data = r; // 일별·주별·월별은 화면을 옮겨 들어올 때 늘 새로 받으므로 바뀐 학생수가 바로 보인다
+      failed.delete(key);
+      settle(r.conflict ? "" : "saved");
+      return r;
+    } catch (e) {
+      const rejected = e instanceof ApiError && e.status >= 400 && e.status < 500;
+      // 고칠 수 없는 거절(400·409)은 글로 알리고 다시 보낼 것으로 남기지 않는다(칸은 저장된 값으로). 끊김·서버 오류는 그 칸을 실패로 남겨 다시 보내기
+      if (rejected) failed.delete(key);
+      else failed.set(key, { msg: `${what}: ${errMsg(e)}`, again });
+      settle("");
+      toast(rejected ? errMsg(e) : `${what}을(를) 저장하지 못했습니다. 연결을 확인하고 머리의 ‘저장 안 됨’을 누르세요.`, "bad");
+      return rejected ? "rejected" : "failed";
+    } finally { pend--; app.redraw(); }
+  };
+  const p = chain.then(run, run);
+  chain = p;
+  return p;
+}
+
+const showSet = (k: SetKey, v: unknown): string => k === "diag_fee" ? `${Number(v).toLocaleString()}원` : k === "expense_methods" ? (v as string[]).join(" · ") : String(v || "(비어 있음)");
+
+/** 설정 칸 하나 저장. v 가 함수면 보낼 때의 설정에 내 고침을 얹어 값을 만든다(목록: 이름 바꾸기·순서·빼기·더하기 — 내 앞 저장을 덮지 않게).
+ *  그사이 다른 분이 설정을 바꿨으면 그 값에 내 고침을 얹은 것과 두 값을 보여 묻는다 */
+export async function saveSetting(app: App, k: SetKey, v: SetVal | ((cur: Settings) => SetVal), dk = k as string): Promise<void> {
+  const mine = (): SetVal => (typeof v === "function" ? v(ST.data!.settings) : v);
+  const go = async (): Promise<void> => {
+    const r = await send(app, SET_KO[k], `set:${dk}`, () => api<SetupResp>("dailySettingsSave", { ver: ST.data!.settings.ver, [k]: mine() }), () => void go());
+    if (typeof r === "string") return;
+    if (!r.conflict) { DV.delete(dk); return; }
+    const theirs = r.settings[k];
+    ST.data = { ...ST.data!, settings: r.settings };
+    const my = mine();
+    if (JSON.stringify(theirs) === JSON.stringify(my)) { DV.delete(dk); return; }
+    if (await ask("다른 분이 먼저 바꿨습니다", `${SET_KO[k]}을(를) 고치는 사이 다른 분이 설정을 먼저 바꿨습니다. 다른 분 값: ${showSet(k, theirs)} / 내 값: ${showSet(k, my)}. 내 값으로 바꿀까요?`, "내 값으로 바꾸기")) return go();
+    DV.delete(dk); app.redraw();
+  };
+  await go();
+}
+
+// ---- 기준값 ----
+const C3 = ["regular", "special", "separate"] as const;
+const sum = (v: { regular: number; special: number; separate: number }) => v.regular + v.special + v.separate;
+export const countsKo = (v: { regular: number; special: number; separate: number }) => `정규 ${v.regular} · 특강 ${v.special} · 별도 ${v.separate} (계 ${sum(v)})`;
+
+/** 그 날부터 바뀌는 기간: 다음 기준값 전날까지, 없으면 오늘까지(그 뒤로도 이어짐) */
+export function affected(from: string, skipId?: number): string {
+  const next = (ST.data?.baselines ?? []).filter((b) => b.id !== skipId && b.day > from).map((b) => b.day).sort()[0];
+  return next ? `${ymd(from)}부터 ${ymd(addDays(next, -1))}까지(${ymd(next)} 기준값부터는 그대로)` : `${ymd(from)}부터 오늘까지(앞으로 넣는 날도)`;
+}
+
+/** 그 날 끝 학생수를 지금 자료로 센 값(기준값보다 앞이거나 기준값이 없으면 null) */
+export async function countAt(day: string): Promise<Counts | null> {
+  const r = await api<DayResp>("dailyDay", { day });
+  return r.report.cur;
+}
+
+/** 마감한 달(그 달 1일) 목록 */
+export const closedMonths = (): string[] => (ST.data?.closed ?? []).map((c) => c.month);
+const valsOf = (b: BaseVals): BaseVals => ({ day: b.day, regular: b.regular, special: b.special, separate: b.separate, memo: b.memo });
+/** 보낼 때의 기준값 줄: 내 앞 저장으로 ver 가 올랐으면 그 줄(내가 고치는 칸이 그대로일 때만 — 다른 분이 같은 칸을 바꿨으면 옛 ver 로 보내 그사이 바뀜이 되게) */
+function current(b: Base, fields: (keyof BaseVals)[]): Base {
+  const c = ST.data?.baselines.find((x) => x.id === b.id);
+  return c && fields.every((f) => c[f] === b[f]) ? c : b;
+}
+
+/** 새 기준값(시작 기준값 또는 학생수 보정)을 넣는다. 묻는 것은 창(settings.ts)에서 이미 함 → 넣으면 true */
+export async function addBase(app: App, v: BaseVals): Promise<boolean> {
+  const r = await send(app, "기준값", `add:${v.day}`, () => api<SetupResp>("dailyBaselineSave", v), () => void addBase(app, v));
+  if (typeof r === "string") return false;
+  toast(`${ymd(v.day)} 기준값을 넣었습니다. 그 날부터 학생수를 새로 셉니다.`, "ok");
+  return true;
+}
+
+/** 있는 기준값의 칸 하나를 고친다. 날짜·숫자는 지난 날 학생수가 바뀌므로 먼저 묻는다.
+ *  keys = 그 칸의 쓰는 중 글(DV) 이름. 저장되거나 취소·거절되면 지우고(칸 = 저장된 값), 끊기면 남긴다(다시 보내기 — 낮음 3) */
+export async function editBase(app: App, b: Base, patch: Partial<BaseVals>, keys: string[]): Promise<void> {
+  const drop = () => { for (const k of keys) DV.delete(k); app.redraw(); };
+  const next: BaseVals = { ...valsOf(b), ...patch };
+  const numbers = next.day !== b.day || C3.some((k) => next[k] !== b[k]);
+  // 날짜·숫자를 바꾸면 뒤에 마감한 달도 막고, 까닭만 바꾸면 그 날의 달이 마감일 때만 막는다(서버와 같은 규칙)
+  const why = numbers ? closedWhy : monthWhy;
+  const lock = why(b.day, closedMonths()) || why(next.day, closedMonths());
+  if (lock) { toast(lock, "bad"); return drop(); }
+  if (numbers) {
+    const from = next.day < b.day ? next.day : b.day;
+    const what = next.day !== b.day ? `날짜 ${ymd(b.day)} → ${ymd(next.day)}` : `${countsKo(b)} → ${countsKo(next)}`;
+    const msg = `${b.first ? "시작 기준값" : "학생수 보정"}(${what})을 바꾸면 ${affected(from, b.id)}의 모든 일별·주별·월별 학생수가 함께 바뀝니다. 넣은 줄은 그대로입니다. 바꿀까요?`;
+    if (!(await ask("지난 날 학생수가 바뀝니다", msg, "바꾸기"))) return drop();
+  }
+  const fields = Object.keys(patch) as (keyof BaseVals)[];
+  const go = async (): Promise<void> => {
+    const r = await send(app, "기준값", `base:${b.id}:${keys.join(",")}`, () => { const c = current(b, fields); return api<SetupResp>("dailyBaselineSave", { id: b.id, ver: c.ver, ...valsOf(c), ...patch }); }, () => void go());
+    if (r === "failed") return;
+    drop();
+    if (r !== "rejected" && r.conflict) toast("그사이 다른 분이 이 기준값을 바꿨습니다. 새 값을 불러왔으니 확인한 뒤 다시 고치세요.", "bad");
+  };
+  await go();
+}
+
+/** 학생수 보정 삭제(시작 기준값은 서버도 거절) */
+export async function deleteBase(app: App, b: Base): Promise<void> {
+  const lock = closedWhy(b.day, closedMonths());
+  if (lock) { toast(lock, "bad"); return; }
+  const msg = `${ymd(b.day)} 학생수 보정(${countsKo(b)})을 삭제합니다. 삭제하면 ${affected(b.day, b.id)}의 학생수를 앞 기준값부터 넣은 줄로 다시 셉니다. 바뀐 내역에 남으니 같은 값을 다시 넣어 되돌릴 수 있습니다. 삭제할까요?`;
+  if (!(await ask("학생수 보정 삭제", msg, "삭제"))) return;
+  const go = async (): Promise<void> => {
+    const r = await send(app, "기준값 삭제", `del:${b.id}`, () => api<SetupResp>("dailyBaselineDelete", { id: b.id, ver: current(b, ["day", "regular", "special", "separate", "memo"]).ver }), () => void go());
+    if (typeof r === "string") return;
+    if (r.conflict) toast("그사이 다른 분이 이 기준값을 바꿨습니다. 새 값을 불러왔으니 확인한 뒤 다시 하세요.", "bad");
+    else toast(`${ymd(b.day)} 학생수 보정을 삭제했습니다.`, "ok");
+  };
+  await go();
+}
+
+/** 마감 풀기(설정 화면의 마감한 달 목록에서) */
+export async function openClosed(app: App, month: string, title: string): Promise<void> {
+  const still = closedWhy(month, closedMonths().filter((m) => m !== month));
+  if (!(await ask("마감 풀기", `${title} 마감을 풉니다. 풀면 그 달 줄과 기준값을 다시 고칠 수 있습니다.${still ? ` 다만 ${still}` : ""} 고친 뒤에는 다시 마감하세요(월별 보고의 ‘이 달 마감’ — 마감을 푼 달의 일별·월별 화면에도 ‘다시 마감’이 보입니다). 풀까요?`, "마감 풀기"))) return;
+  const r = await send(app, "마감 풀기", `open:${month}`, () => api<SetupResp>("dailyMonthOpen", { month: month.slice(0, 7) }), () => void openClosed(app, month, title));
+  if (typeof r !== "string") toast(`${title} 마감을 풀었습니다.`, "ok");
+}

@@ -1,5 +1,8 @@
 // 공용 화면 조각: 알림, 대화상자, 날짜
-import { html, render, type TemplateResult } from "lit-html";
+import { html, type TemplateResult } from "lit-html";
+// 창 부품은 dialog.ts 한곳(화면_기준 4-6). 옛 자리에서 부르던 화면이 그대로 쓰게 여기서도 내보낸다
+export { ask, busyFlag, openChoice, openDialog, openHelp, openSheet, savingLeave } from "./dialog";
+import { cssMs, dialogError, dialogSaved, leaveDirty, placeToasts, raiseToasts } from "./dialog";
 
 /** 로그아웃·만료로 화면을 다시 불러올 때 그 직전 알림(만료·버린 칸)을 다시 불러온 뒤에도 보이게 잠시 이 창(sessionStorage)에 맡긴다 */
 const HELD = "whub_held_toasts";
@@ -14,16 +17,105 @@ export function replayToasts(): void {
 let leaving = false;
 export const leavingPage = (): boolean => leaving;
 export function reloadPage(): void { leaving = true; location.reload(); }
+// 고친 창이 열린 채 새로 고침·탭 닫기: 브라우저 기본 물음(화면 안 이동은 dialog.ts 가 묻는다, #156 확인 검수 M-B)
+if (typeof window !== "undefined") addEventListener("beforeunload", (e) => { if (!leaving && leaveDirty()) { e.preventDefault(); e.returnValue = ""; } });
 
-export function toast(msg: string, kind: "" | "ok" | "bad" = ""): void {
+/** 알림(화면_기준 4-6): 상자 하나, 자리는 오른쪽 아래(좁은 화면은 아래 가운데). 창이 열려 있으면 상자가 맨 위 창 안으로 옮겨 붙는다(dialog.ts raiseToasts —
+ *  읽히고 눌리게, 가득 창에서는 머리 줄 바로 아래) · 같은 알림이 이어 나면 하나로 합침 · 셋까지 보이고 넘으면 맨 위에 '외 n건'(가장 오래된 것부터 숨김, 앞 것이 빠지면 다시 보임) ·
+ *  보통 알림은 남는 시간(--toast-life) 뒤 사라지고 마우스를 올리거나 커서가 있으면 멈춤 · 실패 알림(bad)은 [닫기]를 누를 때까지 남음,
+ *  창이 열려 있으면 그 창의 오류 줄에도 적음(#156 검수 M-1·L-2) · 성공 알림(ok)은 맨 위 창의 '고친 것'을 지움(저장 뒤 거짓 물음 없게) · 움직임(--dur-*)은 app.css 변수 */
+const TOAST_MAX = 3;
+const toastTimers = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
+function dropToast(el: HTMLElement, now = false): void {
+  clearTimeout(toastTimers.get(el));
+  const box = el.parentElement;
+  if (now) { el.remove(); restack(box); return; }
+  if (el.classList.contains("out")) return;
+  el.classList.add("out");
+  const end = () => { el.remove(); restack(box); };
+  el.addEventListener("animationend", end);
+  setTimeout(end, cssMs("--dur-fast", 120) + 200);
+}
+/** 알림 덧붙임: away = 지금 열린 창과 상관없는 알림(창을 닫거나 옮긴 뒤 늦게 온 저장 결과 등) — 그 창의 오류 줄에 적지 않고 '고친 것' 표시도 건드리지 않는다.
+ *  act = 알림 안 단추(예: 실패 알림 [다시 열기] · 한 명 등록 알림 [학생 화면 열기]). 누르면 알림을 닫고 부른다.
+ *  성공·보통 알림에 단추가 있으면 누를 틈을 주려고 세 배 오래 보인다(올리거나 커서가 들어오면 멈춤은 같음) */
+export interface ToastOpt { away?: boolean; act?: { label: string; run: () => void } }
+export function toast(msg: string, kind: "" | "ok" | "bad" = "", o: ToastOpt = {}): void {
   if (holding) { try { const a = JSON.parse(sessionStorage.getItem(HELD) ?? "[]") as unknown[]; a.push([msg, kind]); sessionStorage.setItem(HELD, JSON.stringify(a.slice(-5))); } catch { /* 저장 불가 브라우저 */ } }
   const box = document.getElementById("toasts");
   if (!box) return;
-  const el = document.createElement("div");
-  el.className = "toast " + kind;
-  el.textContent = msg;
-  box.appendChild(el);
-  setTimeout(() => el.remove(), kind === "bad" ? 5000 : 2500);
+  if (kind === "bad" && !o.away) dialogError(msg);
+  if (kind === "ok" && !o.away) dialogSaved();
+  if (!box.matches(":popover-open")) raiseToasts(); // 처음 한 번(맨 위 층에 올림)
+  else placeToasts(); // 창 아래 단추 줄이 그 사이 움직였을 수 있어 자리만 다시 잼
+  const live = [...box.querySelectorAll<HTMLElement>(".toast:not(.out)")];
+  const last = live[live.length - 1];
+  let el: HTMLElement;
+  if (last && last.dataset.msg === msg && last.dataset.kind === kind) {
+    // 같은 알림이 이어 나면 새로 쌓지 않고 남는 시간만 다시 센다(살짝 깜빡여 다시 났다는 것만 보인다)
+    el = last;
+    clearTimeout(toastTimers.get(el));
+    el.classList.remove("again"); void el.offsetWidth; el.classList.add("again");
+  } else {
+    el = document.createElement("div");
+    el.className = "toast " + kind;
+    el.dataset.kind = kind;
+    el.dataset.msg = msg;
+    const t = document.createElement("span");
+    t.textContent = msg;
+    el.appendChild(t);
+    if (kind === "bad") {
+      if (o.act) {
+        const a = document.createElement("button"), act = o.act;
+        a.type = "button"; a.className = "toast-act"; a.textContent = act.label;
+        a.addEventListener("click", () => { dropToast(el); act.run(); });
+        el.appendChild(a);
+      }
+      const x = document.createElement("button");
+      x.type = "button"; x.className = "toast-x"; x.setAttribute("aria-label", "알림 닫기"); // 보이는 글 '닫기'는 CSS(::before) — 알림 글(textContent)에 섞이지 않게
+      x.addEventListener("click", () => dropToast(el));
+      el.appendChild(x);
+    } else {
+      if (o.act) {
+        const a = document.createElement("button"), act = o.act;
+        a.type = "button"; a.className = "toast-act"; a.textContent = act.label;
+        a.addEventListener("click", () => { dropToast(el); act.run(); });
+        el.appendChild(a); el.dataset.act = "1";
+      }
+      // 읽는 동안은 멈춤(마우스를 올리거나 커서가 들어오면), 떠나면 다시 센다
+      el.addEventListener("mouseenter", () => clearTimeout(toastTimers.get(el)));
+      el.addEventListener("focusin", () => clearTimeout(toastTimers.get(el)));
+      el.addEventListener("mouseleave", () => armToast(el));
+      el.addEventListener("focusout", () => armToast(el));
+    }
+    box.appendChild(el);
+    for (const old of box.querySelectorAll<HTMLElement>(".toast.out")) dropToast(old, true);
+    restack(box);
+  }
+  armToast(el);
+}
+/** 셋까지 보이고 나머지는 숨긴 채 맨 위 '외 n건' 한 줄로 묶는다. 숨기는 차례: 오래된 보통·성공 알림 먼저, 그다음 오래된 실패 알림(성공 알림이 실패 글을 가리지 않게).
+ *  숨은 알림은 남는 시간을 세지 않는다(보인 뒤부터 셈) */
+function restack(box: HTMLElement | null): void {
+  if (!box) return;
+  const live = [...box.querySelectorAll<HTMLElement>(":scope > .toast:not(.out):not(.more)")];
+  const hide = Math.max(0, live.length - TOAST_MAX);
+  const off = new Set([...live.filter((x) => x.dataset.kind !== "bad"), ...live.filter((x) => x.dataset.kind === "bad")].slice(0, hide));
+  live.forEach((el) => {
+    const was = el.hidden;
+    el.hidden = off.has(el);
+    if (el.hidden) clearTimeout(toastTimers.get(el)); else if (was) armToast(el);
+  });
+  let more = box.querySelector<HTMLElement>(":scope > .toast.more");
+  if (!hide) { more?.remove(); return; }
+  if (!more) { more = document.createElement("div"); more.className = "toast more"; box.prepend(more); }
+  more.textContent = `외 ${hide}건`;
+}
+/** 보통 알림의 남는 시간을 (다시) 센다. 실패 알림은 세지 않음([닫기]까지 남음) */
+function armToast(el: HTMLElement): void {
+  clearTimeout(toastTimers.get(el));
+  if (el.dataset.kind === "bad" || !el.isConnected || el.hidden) return;
+  toastTimers.set(el, setTimeout(() => dropToast(el), cssMs("--toast-life", 2500) * (el.dataset.act ? 3 : 1)));
 }
 
 /** 시간 제한 신호: ms 뒤에 끊는다(서버 호출 api() 가 쓴다). AbortSignal.timeout 은 Safari 15.x 에 없어
@@ -43,12 +135,30 @@ export function every(ms: number, fn: () => Promise<boolean | void> | boolean | 
   const tick = async () => {
     if (!on) return;
     let go: boolean | void = true;
-    try { go = await fn(); } catch { /* 다음 차례에 다시 */ }
+    // fn 이 곧바로(첫 await 전에) 부르는 서버 요청은 '배경 확인'으로 센다 — 누른 사람이 기다리는 요청이 아니므로 불러오는 띠를 켜지 않는다(net.ts)
+    loopDepth++;
+    let p: ReturnType<typeof fn>;
+    try { p = fn(); } catch { p = true; } finally { loopDepth--; }
+    try { go = await p; } catch { /* 다음 차례에 다시 */ }
     if (on && go !== false) t = setTimeout(tick, ms); else stop();
   };
   LOOPS.add(stop);
   t = setTimeout(tick, ms);
   return stop;
+}
+let loopDepth = 0;
+/** 지금 주기 작업(every) 안에서 부르는 중인지 — net.ts 가 배경 확인 요청을 가린다 */
+export const inLoop = (): boolean => loopDepth > 0;
+/** 주기 작업 밖에서 한 번 보내는 배경 확인(예: 화면에 들어오자마자 보내는 '함께 보는 중' 신호) — f 가 곧바로 부르는 요청을 every 안처럼 배경으로 센다.
+ *  방금 누른 링크·단추의 요청으로 잡히지 않는다: 저장 동작인 신호가 누른 링크를 '바쁨(다시 누름 막음)'으로 만들어 다음 누름이 버려지던 것(항목 117 열람 내신 [성적 입력]) */
+export function inBackground<T>(f: () => T): T {
+  loopDepth++;
+  try { return f(); } finally { loopDepth--; }
+}
+/** 한 번만 ms 뒤에 fn(공용 장치, 타이머는 이 파일에만). 돌려받은 함수로 취소한다 */
+export function after(ms: number, fn: () => void): () => void {
+  const t = setTimeout(fn, ms);
+  return () => clearTimeout(t);
 }
 /** 돌고 있는 주기 작업을 모두 멈춘다 — 로그아웃·로그인 만료 때(5-B 검수 L-1: 로그인 화면 뒤에서 5초 확인이 401 을 계속 부르지 않게). 화면은 다시 들어올 때 스스로 다시 켠다 */
 export function stopLoops(): void { for (const s of [...LOOPS]) s(); }
@@ -57,20 +167,6 @@ export const loopAlive = (stop: (() => void) | null | undefined): boolean => !!s
 
 export function errMsg(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
-}
-
-/** 대화상자 하나를 띄운다. body 는 열려 있는 동안 redraw() 로 다시 그린다. */
-export function openDialog(title: string, body: (close: () => void, redraw: () => void) => TemplateResult): { close: () => void; redraw: () => void } {
-  const d = document.createElement("dialog");
-  d.setAttribute("aria-label", title);
-  document.body.appendChild(d);
-  const close = () => { d.close(); d.remove(); };
-  const redraw = () => render(html`<div class="dh"><h2>${title}</h2><div class="sp"></div>
-      <button class="btn sm" @click=${close} aria-label="닫기">✕</button></div>${body(close, redraw)}`, d);
-  d.addEventListener("cancel", (e) => { e.preventDefault(); close(); });
-  redraw();
-  d.showModal();
-  return { close, redraw };
 }
 
 // 날짜 모양은 하나: '2026-12-05 (토)'. 좁은 칸(표 머리 등)만 '12-05 (토)'. 시각이 붙으면 '2026-12-05 (토) 14:30'.
@@ -125,14 +221,3 @@ export function personName(email: string | null | undefined, name?: string | nul
   return email;
 }
 
-/** 확인 창(브라우저 confirm 대신) */
-export function ask(title: string, msg: string, okLabel = "확인"): Promise<boolean> {
-  return new Promise((resolve) => {
-    let done = false;
-    const fin = (v: boolean, close: () => void) => { if (!done) { done = true; close(); resolve(v); } };
-    const d = openDialog(title, (close) => html`<div class="db">${msg}</div>
-      <div class="df"><button class="btn" @click=${() => fin(false, close)}>취소</button>
-      <button class="btn pri" @click=${() => fin(true, close)}>${okLabel}</button></div>`);
-    void d;
-  });
-}

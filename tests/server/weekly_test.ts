@@ -1,10 +1,12 @@
 // 실전특강 평가 서버 시험 (로컬 Postgres :5433, db_reset 후)
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
 import { race, watch } from "./race.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 
-const JWKS_PORT = Number(Deno.env.get("WHUB_TEST_JWKS_PORT") ?? 8095);
+import { testPort } from "../local/ports.mjs";
+const JWKS_PORT = testPort("WHUB_TEST_JWKS_PORT", 8095);
 Deno.env.set("SUPABASE_DB_URL", Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres");
 Deno.env.set("WHUB_GOOGLE_JWKS_URL", `http://localhost:${JWKS_PORT}/certs`);
 Deno.env.set("WHUB_GOOGLE_ISSUER", TEST_ISSUER);
@@ -154,6 +156,15 @@ Deno.test({ name: "담임·집중관리·조치 기록", ...opts, fn: async () =
     eq((await W(tch, "followupSave", { ...fu, ...bad })).status, 400, JSON.stringify(bad));
   }
   const id1 = (await W(tch, "followupSave", fu)).json.id;
+  // 다시 보내기 열쇠(항목 128): 같은 열쇠로 다시 보내면 조치 기록을 또 남기지 않음(처음 번호를 알려 줌)
+  const fk = { ...fu, body: "가상 다시 보냄", client_key: crypto.randomUUID() };
+  const r1 = (await W(tch, "followupSave", fk)).json, r2 = (await W(tch, "followupSave", fk)).json;
+  eq([r2.id, r2.again], [r1.id, true]);
+  eq((await W(tch, "followupDelete", { id: r1.id })).status, 200);
+  // 처음 것이 그사이 지워졌으면 같은 열쇠로 다시 보내도 '저장됨'만 뜨지 않고 새로 남긴다(#168 확인 검수 N4)
+  const r3 = (await W(tch, "followupSave", fk)).json, r4 = (await W(tch, "followupSave", fk)).json;
+  eq([r3.id !== r1.id, r3.again ?? false, r4.id, r4.again], [true, false, r3.id, true], "지운 뒤 다시 = 새 기록 하나");
+  eq((await W(tch, "followupDelete", { id: r3.id })).status, 200);
   const id2 = (await W(owner, "followupSave", { ...fu, subject_id: null, kind: "학부모 상담", body: "전화 15분" })).json.id;
   f = (await W(tch, "focusData", { term_id: I.term })).json;
   eq(f.follows.map((x: J) => [x.kind, x.subject_id, x.staff_name]), [["보충수업", I.sub, "김담임"], ["학부모 상담", null, "김담임"]]);
@@ -179,6 +190,32 @@ Deno.test({ name: "과목 경보: 과제 C·D 2회 연속, 성적 입력 칸별,
   await W(tch, "followupSave", { term_id: I.term, student_id: I.가학생, subject_id: I.sub, staff_id: I.staff, on_date: "2026-09-01", kind: "학생 상담", body: "상담", alert_key: a.id });
   r = (await W(tch, "alertsTerm", { term_id: I.term })).json;
   eq(r.alerts.find((x: J) => x.id === a.id).st, "done", "경보에서 쓴 기록이면 조치 완료");
+}});
+
+Deno.test({ name: "과목 경보 읽기: 강사로 연결되지 않은 열람 계정도 모든 교사의 경보를 받음(교사별로 하나씩·전체 현황) — 조치 저장은 403(항목 117 누름 점검 #10)", ...opts, fn: async () => {
+  await login("v@test.kr");
+  await call({ action: "userSave", token: owner, email: "v@test.kr", status: "approved", memberships: [{ workspace_id: "weiz", area: "scores_weekly", role: "viewer" }] });
+  const vw = await login("v@test.kr");
+  // 둘째 강사(연결 없음)의 칸에도 경보: B반 학생을 그 강사 칸에 두 번 과제 D
+  const s = (await W(owner, "studentSave", { name: "다학생" })).json;
+  await W(owner, "rosterAdd", { course_id: I.course, student_ids: [s.id] });
+  const r = (await W(owner, "rosterList", { course_id: I.course })).json.rows.find((x: J) => x.student_id === s.id);
+  await W(owner, "rosterSave", { course_id: I.course, student_id: s.id, ver: r.ver, class_id: I.B });
+  eq((await call({ action: "staffSave", token: owner, ws: "weiz", name: "이강사" })).json.ok, true);
+  const st2 = (await W(owner, "classMeta")).json.staff.find((x: J) => x.name === "이강사").id;
+  for (const day of ["2026-09-19", "2026-09-26"]) {
+    const d = (await W(owner, "sessionSave", { term_id: I.term, on_date: day, start_t: "18:30", end_t: "21:30", cells: [{ class_id: I.B, subject_id: I.sub, staff_id: st2 }] })).json;
+    const ss = d.sessions.find((x: J) => x.on_date === day);
+    await W(owner, "recordSave", { session_id: ss.id, class_id: I.B, student_id: s.id, field: "hw", value: "D" });
+  }
+  const all = (await W(owner, "alertsTerm", { term_id: I.term })).json;
+  const v = await W(vw, "alertsTerm", { term_id: I.term });
+  eq(v.status, 200, "열람 계정도 과목 경보를 읽음");
+  eq([v.json.me_staff, v.json.alerts.map((a: J) => a.id).sort(), v.json.assign], [null, all.alerts.map((a: J) => a.id).sort(), all.assign], "원장과 같은 경보 전부·같은 담당표(교사별 고르기 목록)");
+  const staffs = new Set((v.json.alerts as J[]).map((a) => a.staff_id));
+  ok(staffs.has(I.staff) && staffs.has(st2), "두 교사의 경보가 모두 옴(교사별 보기에서 어느 교사를 골라도 그 교사 것 전부)");
+  const a = (v.json.alerts as J[]).find((x) => x.staff_id === st2)!;
+  eq((await W(vw, "followupSave", { term_id: I.term, student_id: a.student_id, subject_id: a.subject_id, staff_id: st2, on_date: "2026-09-27", kind: "학생 상담", body: "가상 상담", alert_key: a.id })).status, 403, "조치 저장은 편집부터");
 }});
 
 Deno.test({ name: "같이 쓰기: 성적 칸 저장과 회차 삭제가 겹쳐도 저장된 성적이 사라지지 않음(20번)", ...opts, fn: async () => {

@@ -1,4 +1,5 @@
 // 옮겨 오기 틀 시험: 모의고사 계정 작업 (로컬 Postgres :5433, db_reset 후)
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok, rejects } from "node:assert";
 import postgres from "postgres";
 import { extract, load } from "../../tools/migrate/run.ts";

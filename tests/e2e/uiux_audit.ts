@@ -3,7 +3,7 @@
 // 글자 모음(texts)은 보고서용(단추·탭·표 머리·빈 화면 안내·영어 낱말)이고 시험을 빨강으로 만들지 않는다.
 // 화면_기준 6-2 보강(2026-12-10): ① 글칸_손잡이 ② 왼쪽_조건칸·왼쪽본문_중복 ③ 규격_높이·규격_글자 ④ 금지_문구·영어_낱말 — ① 과 ④ 금지_문구는 기준 파일 예외 없이 늘 빨강(STRICT).
 // 보강 7번(4폭 실측 0건): 표_잘림 · 조건본문_중복 도 STRICT. 짧은글_꺾임은 기존 화면 1곳(25_수업_setup 반 목록 이름)이 남아 기준 파일로 센다.
-export const STRICT = new Set(["글칸_손잡이", "금지_문구", "머리_제목", "머리_경로", "주_단추_하나", "표_꺾임", "가로_넘침", "표_카드밖", "표_겹침", "표_잘림", "조건본문_중복"]);
+export const STRICT = new Set(["글칸_손잡이", "금지_문구", "머리_제목", "머리_경로", "주_단추_하나", "표_꺾임", "가로_넘침", "표_카드밖", "표_겹침", "표_잘림", "조건본문_중복", "입력_테두리"]);
 // 영어_낱말은 기준 파일로 센다(관리 › 변경 기록의 계정 글자·입시 설정의 AI 지시문 자리 표시처럼 자료에서 오는 낱말이 남아 있어서 — 줄이는 것만 허용)
 import type { Page } from "@playwright/test";
 
@@ -12,6 +12,10 @@ export type Finding = { rule: string; sig: string; n: number; sample: string };
 /** wide=true(uiux.spec 전체 점검)일 때만 규격_높이·규격_글자·영어_낱말을 본다 — 아직 다시 만들지 않은 화면이 많아 기준 파일로 세고 줄여 간다.
  *  화면마다의 시험(clean)은 늘 0건이어야 하는 규칙만 본다. */
 export async function audit(page: Page, wide = false): Promise<{ findings: Finding[]; texts: Record<string, string[]> }> {
+  // 끝이 있는 움직임(창 열림 등)이 끝난 뒤에 잰다 — 여는 중(0.98배)에 재면 24px 칸이 23.5px 로 나온다. 끝없는 것(불러오는 중 글자)은 기다리지 않는다
+  //   스크롤에 묶인 움직임(위 메뉴 흐림)은 시계로 끝나지 않으므로 문서 시계 것만, 그래도 1초까지만
+  await page.evaluate(() => Promise.race([new Promise((r) => setTimeout(r, 1000)), Promise.all(document.getAnimations()
+    .filter((x) => x.timeline === document.timeline && x.effect?.getComputedTiming().iterations !== Infinity).map((x) => x.finished.catch(() => undefined)))]));
   return await page.evaluate((wide) => {
     const out = new Map<string, { rule: string; sig: string; n: number; sample: string }>();
     const vis = (el: Element) => {
@@ -81,6 +85,7 @@ export async function audit(page: Page, wide = false): Promise<{ findings: Findi
       if (!vis(el) || el.closest("[disabled],.off,svg,option") || (el as HTMLElement).closest("button:disabled")) continue;
       const cs = getComputedStyle(el);
       if (Number(cs.opacity) < 1) continue;
+      if (parseFloat(cs.fontSize) === 0) continue; // 글자 크기 0 = 일부러 숨긴 글자(좁은 화면 위 띠의 로고 글자·사용자 이름) — 보이지 않으므로 대비·크기 검사 밖
       const fg = rgba(cs.color), bg = bgOf(el);
       if (!fg || !bg) continue;
       const f = fg[3] < 1 ? fg.slice(0, 3).map((v, i) => v * fg[3] + bg[i] * (1 - fg[3])) : fg;
@@ -88,7 +93,8 @@ export async function audit(page: Page, wide = false): Promise<{ findings: Findi
       const ratio = (a + 0.05) / (b + 0.05);
       const px = parseFloat(cs.fontSize), big = px >= 24 || (px >= 18.66 && Number(cs.fontWeight) >= 700);
       if (ratio < (big ? 3 : 4.5)) add("글자_대비부족", el, `${hex(f)}/${hex(bg)} ${ratio.toFixed(1)}`, text(el));
-      if (px < 11) add("글자_11px미만", el, `${px}px`, text(el));
+      // 출력물 종이(.paper, 화면_기준 4-8)는 A4 인쇄 글자 크기(9~22px)라 11px 검사 밖 — 대비는 그대로 본다
+      if (px < 11 && !el.closest(".paper")) add("글자_11px미만", el, `${px}px`, text(el));
     }
     // 7. 누르는 곳 크기(WCAG 2.2 AA 24×24px). 글 속 링크는 뺀다.
     for (const el of document.querySelectorAll("button,[role=button],[role=tab],a.btn,a.item,select,input[type=checkbox],input[type=radio]")) {
@@ -122,8 +128,28 @@ export async function audit(page: Page, wide = false): Promise<{ findings: Findi
 
     // 10. (6-2 ①) 글 칸 손잡이: 잡아 늘리는 손잡이가 있는 글 칸
     for (const el of document.querySelectorAll("textarea")) if (vis(el) && getComputedStyle(el).resize !== "none") add("글칸_손잡이", el, getComputedStyle(el).resize);
-    // 11. (6-2 ②) 왼쪽에는 화면 목록·옆 건 명단만: 조건 칸(select·input)이 있으면 위반(한 건을 연 화면의 명단 찾기 칸 [data-find] 만 예외)
-    for (const el of document.querySelectorAll(".side select, .side input:not([type=hidden])")) if (vis(el) && !el.hasAttribute("data-find")) add("왼쪽_조건칸", el, nameOf(el));
+    // 10-2. 입력 칸 테두리(화면_기준 4-1 --input-line, #154 확인 검수 L-2): 테두리가 보이는 입력 칸은 계산된 색이 --input-line(초점이면 --input-focus, 틀림이면 --input-bad).
+    //   CSS·화면 코드 글자 검사(design-tokens·input-line)가 못 보는 곳(여러 줄 태그·다른 이름의 클래스)을 실제 화면에서 막는다. 테두리 없는 칸(입력 표 칸 등)은 표 칸 선을 쓰므로 뺀다.
+    //   입시 화면·학생 링크(?student=)도 예외 없이 본다(뼈대 차례 3, 항목 117)
+    {
+      const probe = document.createElement("i");
+      document.body.appendChild(probe);
+      const tok = (v: string) => { probe.style.color = `var(${v})`; return getComputedStyle(probe).color; };
+      const ok = new Set(["--input-line", "--input-focus", "--input-bad"].map(tok));
+      probe.remove();
+      for (const el of document.querySelectorAll("input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]):not([type=range]):not([type=color]),select,textarea")) {
+        if (!vis(el)) continue;
+        const cs = getComputedStyle(el);
+        for (const side of ["Top", "Right", "Bottom", "Left"] as const) {
+          const w = parseFloat(cs.getPropertyValue(`border-${side.toLowerCase()}-width`)), c = cs.getPropertyValue(`border-${side.toLowerCase()}-color`), a = rgba(c);
+          if (!w || cs.getPropertyValue(`border-${side.toLowerCase()}-style`) === "none" || !a || a[3] === 0) continue;
+          if (!ok.has(c)) { add("입력_테두리", el, `${hex(a)}`, nameOf(el)); break; }
+        }
+      }
+    }
+    // 11. (6-2 ②) 왼쪽에는 화면 목록·옆 건 명단만: 조건 칸(select·input)이 있으면 위반. 예외 둘: 한 건을 연 화면의 명단 찾기 칸 [data-find],
+    //     메뉴 전체에 걸치는 고르기를 두는 왼쪽 위 칸 .mtop(뼈대 확정 2절 — 입시 네 메뉴의 '입시 학년도'·끝낸 학생 보기, 항목 117)
+    for (const el of document.querySelectorAll(".side select, .side input:not([type=hidden])")) if (vis(el) && !el.hasAttribute("data-find") && !el.closest(".mtop")) add("왼쪽_조건칸", el, nameOf(el));
     // 12. (6-2 ②) 왼쪽과 본문에 같은 항목(목록 표의 첫 칸 글)이 셋 넘게 겹치면 같은 명단을 두 번 보인 것
     {
       const sideT = new Set([...document.querySelectorAll(".side a.item .tx")].filter(vis).map(text).filter((t) => t.length > 1));
@@ -134,8 +160,8 @@ export async function audit(page: Page, wide = false): Promise<{ findings: Findi
     // 13. (6-2 ③) 칸·단추 규격(4-2·4-4): 단추 34px(작은 단추 .sm 28px), 일반 칸 34px — 표 안 칸(30px)·인쇄 본은 뺀다. 글자 크기는 6단계(+단추 13px)
     const SIZES = new Set([11, 12, 13, 13.5, 14, 19, 22]);
     if (wide) {
-    // .dg-page = 입시 진단지 A4 인쇄 본(원본 인쇄 비율을 지키는 글자 크기라 6단계 검사에서 뺀다, 6-A)
-    const inPrint = (el: Element) => !!el.closest(".rp-page, .mrp, .dg-page, .print, svg, .gatebox, .top");
+    // .dg-page = 입시 진단 결과표 A4 인쇄 본(원본 인쇄 비율을 지키는 글자 크기라 6단계 검사에서 뺀다, 6-A)
+    const inPrint = (el: Element) => !!el.closest(".paper, .rp-page, .mrp, .dg-page, .print, svg, .gatebox, .top");
     for (const el of document.querySelectorAll(".btn")) {
       if (!vis(el) || inPrint(el)) continue;
       const h = Math.round(el.getBoundingClientRect().height), want = el.classList.contains("sm") ? 28 : 34;
@@ -188,15 +214,17 @@ export async function audit(page: Page, wide = false): Promise<{ findings: Findi
       }
     }
     // 16. (3장 3번, 12-11) 머리 규칙: 왼쪽 화면 목록이 있는 화면은 제목(h1) = 켜진 화면 이름, 경로 = 위 메뉴 이름(묶음이 있으면 '위 메뉴 › 묶음').
-    //     한 건을 연 화면(왼쪽 맨 위 '목록으로' 줄 .s1)은 빼고 본다. 예외 없이 0건(STRICT).
+    //     한 건을 연 화면(왼쪽 맨 위 '목록으로' 줄 .s1)은 빼고 본다. 메뉴 전체 고르기 위 칸(.s1.mtop, screenNav)은 한 건 화면이 아니다. 예외 없이 0건(STRICT).
     {
       const on = document.querySelector(".side a.item.nav.on .tx");
       const h1 = document.querySelector(".head h1");
-      if (on && h1 && !document.querySelector(".side .s1")) {
+      if (on && h1 && !document.querySelector(".side .s1:not(.mtop)")) {
         if (text(h1) !== text(on)) add("머리_제목", h1, "h1 ≠ 켜진 화면", `${text(h1)} / ${text(on)}`);
         const menu = text(document.querySelector(".top .menu a.on") ?? document.body).trim();
         const crumb = text(document.querySelector(".head .crumb") ?? document.body);
-        if (!document.querySelector(".head .crumb") || !(crumb === menu || crumb.startsWith(`${menu} › `)) || crumb.includes(text(on))) add("머리_경로", h1, "경로 ≠ 위 메뉴(› 묶음)", crumb);
+        // 일하는 줄이 하나뿐이고 그 이름이 위 메뉴 이름과 같은 메뉴(입시 › 자소서 › 줄 '자소서')만 경로 = 켜진 줄 이름을 허용
+        const one = crumb === menu && text(on) === menu && document.querySelectorAll(".side .snav .s2 a.item.nav").length === 1;
+        if (!document.querySelector(".head .crumb") || !(crumb === menu || crumb.startsWith(`${menu} › `)) || (crumb.includes(text(on)) && !one)) add("머리_경로", h1, "경로 ≠ 위 메뉴(› 묶음)", crumb);
       }
     }
     // 17. (3장 3번·4장 4번, 미리 훑기 ⑦) 주 단추(.btn.pri)는 한 화면에 하나까지 — 열린 창(dialog) 안은 따로 본다. 예외 없이 0건(STRICT).
@@ -260,7 +288,16 @@ export async function audit(page: Page, wide = false): Promise<{ findings: Findi
         const b = box?.getBoundingClientRect();
         if (b && (c.left < b.left - 1 || c.right > b.right + 1)) add("표_겹침", cell, "고정 칸이 상자 밖");
         if (cell.scrollWidth > cell.clientWidth + 1) add("표_겹침", cell, "고정 칸 글자가 칸 밖");
-        if (c.bottom > 0 && c.top < innerHeight && c.width > 4 && c.height > 4) {
+        // 본문(.content)이 위아래로 밀려 고정 칸이 그 상자 밖(머리 줄 뒤)으로 나간 것은 '가려짐'이 아니라 안 보이는 것 — 가운데 점이 그 상자 안에 보일 때만 잰다
+        //   (표 상자 .tbox 처럼 옆으로만 미는 상자도 위아래가 auto 로 잡히므로 감싼 상자 모두를 본다)
+        const cy = c.top + c.height / 2;
+        let inView = true;
+        for (let ys = cell.parentElement; ys && inView; ys = ys.parentElement) {
+          if (!/auto|scroll|hidden/.test(getComputedStyle(ys).overflowY)) continue;
+          const yr = ys.getBoundingClientRect();
+          if (cy < yr.top || cy > yr.bottom) inView = false;
+        }
+        if (inView && c.bottom > 0 && c.top < innerHeight && c.width > 4 && c.height > 4) {
           const top = document.elementFromPoint(Math.min(c.left + c.width / 2, innerWidth - 1), Math.min(c.top + c.height / 2, innerHeight - 1));
           if (top && !cell.contains(top) && !top.contains(cell) && !top.closest("dialog, #toasts, .top, thead")) add("표_겹침", cell, "고정 칸 위에 다른 칸");
         }
@@ -269,11 +306,11 @@ export async function audit(page: Page, wide = false): Promise<{ findings: Findi
     }
     // 20. (보강 7번 ①) 표_잘림: 표(또는 표를 담은 밀림 상자)가 밀어 볼 수 없는 가림 상자(overflow-x hidden|clip)에 잘리거나, 카드 모양 상자(.rs-card·section)
     //     오른쪽 밖으로 나가면 실패. 표_카드밖은 잘린 쪽을 '보이는 끝'으로 재므로 '잘려 안 보이는 표'는 여기서 잡는다. .tbox(overflow-x auto)처럼 밀어 볼 수 있으면 통과.
-    //     인쇄 본(.rp-page·.mrp·.hof·.dg-page)·열린 창(dialog)은 뺀다.
+    //     인쇄 본(.rp-page·.mrp·.dg-page)·열린 창(dialog)은 뺀다.
     {
       const inner = (el: Element) => { const r = el.getBoundingClientRect(); return { l: r.left + el.clientLeft, r: r.left + el.clientLeft + el.clientWidth }; };
       for (const t of document.querySelectorAll(".main table")) {
-        if (!vis(t) || t.closest(".rp-page, .mrp, .hof, .dg-page, dialog")) continue;
+        if (!vis(t) || t.closest(".rp-page, .mrp, .dg-page, dialog")) continue;
         const box = t.closest(".card, .rs-card, section, .content");
         if (!box) continue;
         let subj: Element = t, cut = "";
@@ -290,7 +327,7 @@ export async function audit(page: Page, wide = false): Promise<{ findings: Findi
     // 21. (보강 7번 ②) 짧은글_꺾임: 모든 너비에서 ① 'YYYY학년도' ② 통째로 2~4자인 짧은 글(라벨·배지·센터명·표 머리 등) ③ 칩·조건 요약 안 낱말(2~8자)이 두 줄로 꺾이면 실패.
     //     ④ 좁은 화면(500px 이하)에서 18자 이하 머리 제목(.head h1 · .ch > h2/h3 · .rs-head h2 small)이 두 줄이면 실패. 말줄임(nowrap)은 한 줄이라 통과.
     //     ② 는 그 글이 자기 상자를 혼자 차지할 때만 본다(칩·표 칸·단추·flex 안 이름 등). 안내 문장 속 낱말(<u>·<code>·끼운 값)은 문장이 줄바꿈하는 것이라 뺀다.
-    //     인쇄 본·그림(svg)·글 칸·선택지(option) 안은 뺀다(긴 학교명 두 줄 .hof 포함).
+    //     인쇄 본·그림(svg)·글 칸·선택지(option) 안은 뺀다.
     {
       // 줄 수: 조각의 윗변이 지금 줄 가운데보다 아래면 새 줄(같은 줄의 작은 글자 칩·꼬리말은 윗변이 조금 달라도 같은 줄)
       const lines = (r: Range) => {
@@ -304,7 +341,7 @@ export async function audit(page: Page, wide = false): Promise<{ findings: Findi
         while (el && getComputedStyle(el).display === "inline") el = el.parentElement;
         return !!el && text(el) === w;
       };
-      const SKIP = "script, style, option, textarea, svg, .rp-page, .mrp, .hof, .dg-page, .print";
+      const SKIP = "script, style, option, textarea, svg, .rp-page, .mrp, .dg-page, .print";
       const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
       for (let n = tw.nextNode() as Text | null; n; n = tw.nextNode() as Text | null) {
         const p = n.parentElement, s = n.data;

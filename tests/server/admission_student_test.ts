@@ -4,6 +4,7 @@
 //   ④ 학생에게 보내지 않는 칸 ⑤ 선생님 잠금·최종 제출이면 서버가 저장 거부 · 덮어쓰기 경고 · 최종 제출(먼저 저장 → 제출, 막히면 둘 다 안 됨)
 //   ⑥ 옛 12자 링크(D-20 B안: 새 링크 줄이 살아 있고 막힌 적이 없을 때만) ⑦ 자료는 10분 보기 주소만(숨긴 파일·내려받기 없음) ⑧ 기록(감사·오류)에 링크 값·학생 글 없음
 // 자료는 모두 지어낸 가상 자료. 로컬 Postgres(db_reset 후, 앞 시험 파일이 남긴 줄이 있어도 이 파일 것만 봄). AI 는 부르지 않는다.
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
 import { race, watch } from "./race.ts";
 import postgres from "postgres";
@@ -11,7 +12,8 @@ import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_goog
 import { FAKE_KEY, serveStorage } from "./fake_storage.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 
-const JWKS_PORT = Number(Deno.env.get("WHUB_TEST_JWKS_PORT") ?? 8096), STORE_PORT = Number(Deno.env.get("WHUB_TEST_STORE_PORT") ?? 8097);
+import { testPort } from "../local/ports.mjs";
+const JWKS_PORT = testPort("WHUB_TEST_JWKS_PORT", 8096), STORE_PORT = testPort("WHUB_TEST_STORE_PORT", 8097);
 const DB_URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
 Deno.env.set("SUPABASE_DB_URL", DB_URL);
 Deno.env.set("WHUB_GOOGLE_JWKS_URL", `http://localhost:${JWKS_PORT}/certs`);
@@ -93,7 +95,8 @@ Deno.test({ name: "① 로그인 없는 동작 = core 의 config·login·logout 
     const r = await call({ action: a, ws: "weiz", link: L.B, track_id: K.B, student_id: S.B });
     if (!(r.status === 401 && r.json.code === "no_session")) open.push(a);
   }
-  eq(open.sort(), ["config", "login", "logout", ...SL.STUDENT_ACTIONS].sort());
+  // brandGet: 로그인 화면에 뜨는 작업공간 로고(로고 그림만 줌 — brand_test 에서 확인)
+  eq(open.sort(), ["config", "login", "logout", "brandGet", ...SL.STUDENT_ACTIONS].sort());
   for (const a of ["admEssayGet", "admEssaySave", "admIqGet", "admLink", "admMatUrl", "studentList", "admSciBasis"]) {
     eq((await call({ action: a, ws: "weiz", link: L.A, track_id: K.A9 })).status, 401, `링크 값만으로 ${a}`);
   }
@@ -227,7 +230,7 @@ Deno.test({ name: "⑤-2 예상질문 답: lib saveAnswers 그대로(지금 질�
   eq([g.sets.length, g.sets[0].questions[0].title, g.sets[0].questions[0].intention], [1, QT, "가상 출제 의도"]);
   eq(ok200(await P("stuIqSave", L.A, { track_id: K.A, kind: "ps", items: [{ title: QT, answer: "가상 학생 답" }] })).saved, 1);
   eq(ok200(await P("stuIqSave", L.A, { kind: "ps", items: [{ title: QT, answer: "가상 학생 답" }] })).saved, 0, "바뀐 것만");
-  eq((await P("stuIqSave", L.A, { kind: "ps", items: [{ title: "📝 Q9. [없는 - 질문] 가상", answer: "가상" }] })).json.code, "conflict");
+  eq((await P("stuIqSave", L.A, { kind: "ps", items: [{ title: "📝 Q9. [없는 - 질문] 가상", answer: "가상" }] })).json.code, "questions_changed", "질문이 바뀜은 먼저 저장(conflict)과 다른 까닭(항목 117)");
   eq((await P("stuIqSave", L.A, { kind: "record", items: [{ title: QT, answer: "가상" }] })).json.code, "no_questions");
   eq((await P("stuIqSave", L.A, { kind: "ps", items: [{ title: QT }] })).status, 400, "칸 모양 틀림");
   eq((await sql`select track_id::int as t from admission.interview_answers where answer = '가상 학생 답'`).map((x) => x.t), [K.A9]);
@@ -341,6 +344,9 @@ Deno.test({ name: "입시 SV5: stuIqGet answers_updated_at · stuIqSave base_at 
   // 기기 A 가 옛 base_at 로 저장 시도 → 409 conflict
   const clash = await P("stuIqSave", f.link, { kind: "ps", items: [{ title: QT, answer: "기기A 늦은 덮어쓰기" }], base_at: g1.answers_updated_at.ps });
   eq([clash.status, clash.json.code], [409, "conflict"]);
+  // 응답을 못 받은 내 앞 저장을 옛 base_at 로 다시 보냄(항목 128 L8): 보낸 답이 지금 값과 같으면 충돌이 아니라 성공(저장 0)
+  const again = ok200(await P("stuIqSave", f.link, { kind: "ps", items: [{ title: QT, answer: "기기B 둘째 답" }], base_at: g1.answers_updated_at.ps }));
+  eq([again.saved, again.answers_updated_at], [0, s2.answers_updated_at]);
   // 재조회 시 최신 답·시각 확인 및 선생님 개인정보 제외 확인
   const g2 = ok200(await P("stuIqGet", f.link));
   eq([g2.answers[0].answer, g2.answers_updated_at.ps], ["기기B 둘째 답", s2.answers_updated_at]);

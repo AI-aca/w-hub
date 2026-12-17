@@ -4,16 +4,16 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { whubTmp } from "./tmp.mjs";
 import {
   EXIT, PROJECT_REF, StopError, UsageError, agentsEsbuildArgs, aliasMismatches, bundleApi, diffMigrations, findBin,
   parseArgs, parseMigrationFiles, parseMigrationList, runPipeline, scrub, sha256, spawnSafe,
 } from "./deploy_lib.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
-const SCRATCH = mkdtempSync(join(tmpdir(), "whub-deploy-test-"));
+const SCRATCH = whubTmp("deploy-test"); // 임시 자리 공용 규칙(tools/tmp.mjs)
 after(() => { rmSync(SCRATCH, { recursive: true, force: true }); assert.equal(existsSync(SCRATCH), false, "시험 임시 폴더가 남음"); });
 const REAL_IMPORTS = JSON.parse(readFileSync(join(ROOT, "supabase/functions/api/deno.json"), "utf8")).imports;
 const AGENTS = readFileSync(join(ROOT, "AGENTS.md"), "utf8");

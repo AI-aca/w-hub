@@ -1,6 +1,9 @@
 // 학생 구분(작업공간 A) 계산 — 이 파일 한 곳에서만 한다(57번 2절, 작업 카드 4 2-1).
 // 학생 탭·(4-B) 모의고사 학생 고르기·(6단계) 입시 목록이 모두 이것을 부른다. 화면은 계산하지 않고 결과만 받는다.
-//   영재학교·과학고 = people.student_tracks 등록(track 'sci', status 'active') — 저장하는 구분은 이것 하나
+//   영재학교·과학고 = people.student_tracks 등록(track 'sci', status 'active') — 저장하는 구분은 이것 하나.
+//                   화면 구분은 그 등록 줄의 입시 관리 표시(admission.profiles.work_manage, 0025 · 항목 116)로 둘로 나눠 보인다:
+//                   입시 관리(켬 — 생기부 + 자소서·면접·합불·링크) · 생기부 분석만(끔). 생기부는 입시 등록 학생 모두의 것(lib/admission_work.ts).
+//                   등록 줄이 여러 해면 해마다 따로(한 학생이 해에 따라 다른 구분일 수 있음). sci(등록 여부)는 모의고사 응시자 고르기가 그대로 쓴다.
 //   실전특강      = 수업 반 등록(class.enrollments). '지금' 구분은 쓰는 중인 과정에 수강 중, 연도별 구분은 그 해에 다닌 반 등록
 //                   — 조건은 아래 specialFrom·specialNow·specialYear 한 곳에만 적는다(검수 L-a)
 //   내신          = 지금 학년도(1월 기준, 한국 시간)에 내신 성적(assess kind 'naesin' 응시 줄, 삭제 표시 줄 빼고)이 있음 — 5단계 자료 전에는 0명
@@ -9,15 +12,20 @@
 // 지금 구분이 하나도 없는 학생 = 지난 학년도 등(처음 화면에 안 보이고 찾을 때만 보임). 따로 상태값을 두지 않는다.
 import type { Tx } from "./db.ts";
 import { naesinReady } from "./naesin_rows.ts";
+import { ADM_WS_SET, trackOfWs } from "./admission_scope.ts";
+import { WORK_KO } from "./admission_work.ts";
 
-/** 학생 구분을 쓰는 작업공간(작업공간 A). 작업공간 B는 7·8단계에서 정한다. */
+/** 학생 구분을 쓰는 작업공간(작업공간 A). 작업공간 B는 구분(실전특강·내신)이 없고 입시 등록(외고·국제고, track 'foreign')만 있다(7단계, admRegsOf). */
 export const TRACK_WS = "weiz";
-export const TRACKS = ["sci", "special", "naesin"] as const;
+export const TRACKS = ["manage", "record", "special", "naesin"] as const;
 export type Track = typeof TRACKS[number];
-export const TRACK_KO: Record<Track, string> = { sci: "영재학교·과학고", special: "실전특강", naesin: "내신" };
+export const TRACK_KO: Record<Track, string> = { manage: WORK_KO.manage, record: WORK_KO.record, special: "실전특강", naesin: "내신" };
+/** 영재학교·과학고 입시 등록 이름(변경 기록·입시 등록 칸) */
+export const SCI_KO = "영재학교·과학고";
 
 export interface Tracks {
-  sci: boolean; special: boolean; naesin: boolean;
+  /** sci = 관리 중 영재학교·과학고 등록이 있음(모의고사 응시자 고르기). manage·record = 화면 구분(그 등록 줄의 입시 관리 켬/끔) */
+  sci: boolean; manage: boolean; record: boolean; special: boolean; naesin: boolean;
   /** 영재학교·과학고 등록 학년도: 관리 중 / 끝냄 */
   sci_years: number[]; done_years: number[];
 }
@@ -66,6 +74,10 @@ export async function tracksOf(tx: Tx, ws: string, ids: string[] | null): Promis
                 where t.student_id = s.id and t.track = 'sci' and t.status = 'active'), '{}') as sci_years,
       coalesce((select array_agg(t.school_year order by t.school_year) from people.student_tracks t
                 where t.student_id = s.id and t.track = 'sci' and t.status = 'done'), '{}') as done_years,
+      exists (select 1 from people.student_tracks t left join admission.profiles p on p.track_id = t.id
+              where t.student_id = s.id and t.track = 'sci' and t.status = 'active' and coalesce(p.work_manage, true)) as manage,
+      exists (select 1 from people.student_tracks t join admission.profiles p on p.track_id = t.id
+              where t.student_id = s.id and t.track = 'sci' and t.status = 'active' and not p.work_manage) as record,
       exists (select 1 from ${specialFrom(tx, ws)} where e.student_id = s.id and ${specialNow(tx)}) as special,
       exists (select 1 from assess.attempts a join assess.assessments x on x.id = a.assessment_id, yr
               where a.student_id = s.id and x.kind = 'naesin' and x.status = 'active' and x.workspace_id = ${ws}
@@ -74,14 +86,14 @@ export async function tracksOf(tx: Tx, ws: string, ids: string[] | null): Promis
     where s.workspace_id = ${ws} and (${ids === null} or s.id = any(${ids ?? []}::uuid[]))`;
   for (const r of rows) {
     const sci = (r.sci_years as number[]).map(Number), done = (r.done_years as number[]).map(Number);
-    out.set(r.id, { sci: sci.length > 0, special: r.special === true, naesin: r.naesin === true, sci_years: sci, done_years: done });
+    out.set(r.id, { sci: sci.length > 0, manage: r.manage === true, record: r.record === true, special: r.special === true, naesin: r.naesin === true, sci_years: sci, done_years: done });
   }
   return out;
 }
 
 /** 구분별 학생 수(겹치면 각각 셈) + 구분 없음 + 전체 */
 export function countTracks(ids: string[], map: Map<string, Tracks>): Record<Track | "none" | "all", number> {
-  const c = { sci: 0, special: 0, naesin: 0, none: 0, all: ids.length };
+  const c = { manage: 0, record: 0, special: 0, naesin: 0, none: 0, all: ids.length };
   for (const id of ids) {
     const l = trackList(map.get(id));
     for (const k of l) c[k]++;
@@ -97,8 +109,10 @@ export function countTracks(ids: string[], map: Map<string, Tracks>): Record<Tra
 export async function trackDetailOf(tx: Tx, ws: string, id: string) {
   if (!usesTracks(ws)) return null;
   const t = (await tracksOf(tx, ws, [id])).get(id);
-  const sci_regs = await tx`select t.id::int as id, t.school_year, t.status, t.memo, t.ver, t.updated_at, t.updated_by, coalesce(u.name, '') as updated_by_name
-                            from people.student_tracks t left join core.users u on u.email = t.updated_by
+  // 등록 줄마다 입시 관리 표시(work_manage)와 입시 칸 번호(profile_ver — 입시 화면 admProfileSave 로 바꿀 때 씀)
+  const sci_regs = await tx`select t.id::int as id, t.school_year, t.status, t.memo, t.ver, t.updated_at, t.updated_by, coalesce(u.name, '') as updated_by_name,
+                                   coalesce(p.work_manage, true) as work_manage, coalesce(p.ver, 0) as profile_ver
+                            from people.student_tracks t left join core.users u on u.email = t.updated_by left join admission.profiles p on p.track_id = t.id
                             where t.student_id = ${id} and t.track = 'sci' order by t.school_year desc`;
   const special_courses = await tx`select c.name, coalesce(k.name, '') as class_name, e.status, ${specialNow(tx)} as now,
                                           array_agg(distinct sy.y order by sy.y) as years
@@ -110,11 +124,24 @@ export async function trackDetailOf(tx: Tx, ws: string, id: string) {
   return { list: trackList(t), sci_regs, special_courses, naesin: t?.naesin ?? false, years };
 }
 
+/** 입시 등록 줄(그 작업공간 입시 구분 — A 'sci', B 'foreign'). 학생 상세의 입시 등록 칸. 입시가 없는 작업공간이면 null */
+export async function admRegsOf(tx: Tx, ws: string, id: string) {
+  if (!ADM_WS_SET.has(ws)) return null;
+  return await tx`select t.id::int as id, t.school_year, t.status, t.memo, t.ver, t.updated_at, t.updated_by, coalesce(u.name, '') as updated_by_name
+                  from people.student_tracks t left join core.users u on u.email = t.updated_by
+                  where t.student_id = ${id} and t.track = ${trackOfWs(ws)} order by t.school_year desc`;
+}
+/** 입시 등록을 쓰는 작업공간인지(A·B) */
+export const usesAdmTrack = (ws: string): boolean => ADM_WS_SET.has(ws);
+/** 입시 등록 구분의 이름(변경 기록) */
+export const admTrackKo = (ws: string): string => (trackOfWs(ws) === "foreign" ? "외고·국제고" : SCI_KO);
+
 /**
  * 학생이 속한 연도(학생 탭 '연도' 고르기, 두 작업공간 같음). 저장하지 않고 이미 있는 자료에서 계산한다(설계 docs/인수인계/60).
  *   연도 = 1~12월(1월 기준, 57번 5절 4·R-7) — 그 해에 학원 자료(수업·성적·입시 관리)가 있으면 그 해 학생.
  *   화면에서는 'N년'으로 쓰고, '학년도'는 입시 학년도(예: 입시 2028학년도)에만 쓴다(검수 M-2).
- *   영재학교·과학고 등록(입시 학년도 S, 관리 중·끝냄 모두) → S−2·S−1 년(입시를 준비하고 치르는 두 해), 구분 sci
+ *   영재학교·과학고 등록(입시 학년도 S, 관리 중·끝냄 모두) → S−2·S−1 년(입시를 준비하고 치르는 두 해), 구분 = 그 등록 줄의 입시 관리 켬 → manage, 끔 → record(0025)
+ *     작업공간 B 의 외고·국제고 등록(track 'foreign')도 같은 두 해로 센다(구분은 붙지 않음, 검수 M-1)
  *   실전특강 반 등록(수강 중·빠짐 모두, 닫은 과정도) → specialYear(실제 수업 기록의 해 · 지금 수강 중이면 처음 알려진 해~올해 · 둘 다 없으면 처음 알려진 해), 구분 special
  *   내신 성적(삭제 표시 줄 빼고) → 그 학년도(내신 학년도는 1월 기준 달력 연도), 구분 naesin
  *   모의고사 등 다른 시험 → 시행일이 있으면 그 해, 없으면 모의고사는 입시 학년도 S 의 S−2·S−1 년, 그 밖은 학년도 그대로. 구분은 붙지 않음(57번 3절)
@@ -126,8 +153,10 @@ export async function yearsOf(tx: Tx, ws: string, ids: string[] | null): Promise
   const pick = tx`s.workspace_id = ${ws} and (${ids === null} or s.id = any(${ids ?? []}::uuid[]))`;
   const rows = await tx`
     with src as (
-      select t.student_id as sid, t.school_year - 2 as lo, t.school_year - 1 as hi, 'sci' as k
-        from people.student_tracks t join people.students s on s.id = t.student_id where t.track = 'sci' and ${pick}
+      select t.student_id as sid, t.school_year - 2 as lo, t.school_year - 1 as hi,
+             case when t.track <> 'sci' then '' when coalesce(p.work_manage, true) then 'manage' else 'record' end as k
+        from people.student_tracks t join people.students s on s.id = t.student_id left join admission.profiles p on p.track_id = t.id
+        where t.track in ('sci', 'foreign') and ${pick}
       union all
       select e.student_id, sy.y, sy.y, 'special'
         from ${specialFrom(tx, ws)} join people.students s on s.id = e.student_id ${specialYear(tx, ws)} where ${pick}
@@ -193,7 +222,7 @@ export async function studentYearCounts(tx: Tx, ws: string, cids: number[] | nul
       select t.student_id as sid, g.y
       from people.student_tracks t join act s on s.id = t.student_id
       cross join lateral generate_series(t.school_year - 2, t.school_year - 1) as g(y)
-      where t.track = 'sci'
+      where t.track in ('sci', 'foreign')
       union all
       select es.sid, sy.y
       from enr_summary es

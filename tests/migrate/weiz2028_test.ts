@@ -1,4 +1,5 @@
 // 옮겨 오기 시험: 2028win → 수업 (로컬 Postgres :5433, db_reset 후). 옛 자료 모양(HTML·문자열 날짜·그룹 id)을 그대로 흉내 낸다.
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
 import postgres from "postgres";
 import { extract, load } from "../../tools/migrate/run.ts";
@@ -54,6 +55,7 @@ Deno.test("2028win → 수업 옮겨 오기", async (t) => {
   await t.step("반영", async () => {
     const r = await load(job, URL, data, { apply: true, runBy: "test" });
     ok(r.run_id);
+    deepStrictEqual(r.report, { staff_email_taken: 0, staff_no_account: 0 }, "계정 있는 강사는 모두 이어짐");
     const s = await one(`select s.on_date::text d, s.week_label w, (select string_agg(k.name || ':' || sb.name || ':' || coalesce(f.name, ''), ',' order by k.name)
       from class.session_cells c join class.classes k on k.id = c.class_id left join class.subjects sb on sb.id = c.subject_id left join org.staff f on f.id = c.staff_id
       where c.session_id = s.id) cells from class.sessions s where kind = 'class'`);
@@ -89,6 +91,17 @@ Deno.test("2028win → 수업 옮겨 오기", async (t) => {
     deepStrictEqual(await one(`select (select count(*) from people.students)::int s, (select count(*) from people.student_aliases where source = 'weiz2028')::int a`), { s: 2, a: 2 });
     await sql.unsafe(`update org.centers set name = '달빛(지역)' where workspace_id = 'weiz' and name = '지역달빛'`);
     await sql.unsafe(`update org.centers set aliases = '{달빛}' where workspace_id = 'weiz' and name = '달빛(지역)'`);
+  });
+
+  await t.step("한 계정이 이름 다른 두 강사로 있으면(0028 유일 인덱스): 멈추지 않고 둘째 강사는 계정 연결 없이 넣음(검수 지적 4)", async () => {
+    await sql.unsafe(`insert into weiz2028.instructors values ('i3', '정가상둘', '수학', '대수|', '', 'ed@test.kr', ''), ('i4', '정가상셋', '수학', '대수|', '', 'none@test.kr', '')`);
+    const d2 = await extract(job, URL);
+    const r2 = await load(job, URL, d2, { apply: true, runBy: "test" });
+    // 연결 없이 넣은 강사를 결과(요약)와 실행 기록에 수로 남김(#168 확인 검수 N3)
+    deepStrictEqual(r2.report, { staff_email_taken: 1, staff_no_account: 1 });
+    deepStrictEqual(await one(`select detail->'report' as r from core.migration_runs where id = ${r2.run_id}`), { r: { staff_email_taken: 1, staff_no_account: 1 } });
+    deepStrictEqual((await sql.unsafe(`select name, email from org.staff where workspace_id = 'weiz' and name in ('정찬일', '정가상둘')`)).map((x) => [x.name, x.email]).sort((x, y) => (x[0] < y[0] ? -1 : 1)), // 정렬은 코드 순서(DB 정렬 규칙은 OS 마다 다름)
+      [["정가상둘", null], ["정찬일", "ed@test.kr"]]);
   });
 
   await sql.unsafe("drop schema weiz2028 cascade;");

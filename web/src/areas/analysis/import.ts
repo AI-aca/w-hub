@@ -9,12 +9,13 @@ import { errMsg, toast } from "../../shared/ui/ui";
 import { card } from "../../shared/ui/card";
 import { filePick } from "../../shared/ui/file_pick";
 import type { App } from "../../shell/app";
-import { A, activeSubjects, centerName, centerOf, layoutOf, loadBoot, loadList, schoolsOf } from "./state";
+import { A, activeSubjects, centerName, layoutOf, loadBoot, loadList, schoolsOf } from "./state";
 import { readSheets } from "./upload";
 import { confirmP } from "./dlg";
 
 interface IFile extends ImportFile { guessed: boolean }
-const IM = { files: [] as IFile[], plan: null as null | ReturnType<typeof buildImport>, info: "", busy: false };
+// center = 미리보기를 만든 센터. 센터를 바꾸면 앞 센터의 학교 목록으로 만든 미리보기는 버린다(#161 두 번째 확인 검수 중간 1 과 같은 꼴)
+const IM = { files: [] as IFile[], plan: null as null | ReturnType<typeof buildImport>, info: "", busy: false, center: 0 as number | string };
 
 async function pick(app: App, list: File[]): Promise<void> {
   IM.files = []; IM.plan = null; IM.info = "";
@@ -39,6 +40,7 @@ async function pick(app: App, list: File[]): Promise<void> {
 
 function preview(app: App): void {
   try {
+    IM.center = A.center;
     IM.plan = buildImport(IM.files, new Set(schoolsOf().map((s) => s.name)), (s) => layoutOf(s));
     const r = IM.plan;
     const bySubj = new Map<string, { e: number; q: number }>();
@@ -46,7 +48,7 @@ function preview(app: App): void {
     const years = [...new Set(r.groups.map((g) => g.year))].sort().join(", ");
     const big = r.groups.filter((g) => (g.questions?.length ?? 0) > 40);
     IM.info = `${centerName()}(으)로 · ${[...bySubj].map(([k, v]) => `${k} 시험 ${v.e}개·문항 ${v.q}개`).join(" / ")} · 총평 ${r.cn}개 · 학년도 ${years}` +
-      (r.newSchools.length ? `\n⚠ 학교 명부에 없는 학교 ${r.newSchools.length}곳(${r.newSchools.join(", ")}) — 원장님이 관리 › 센터·학교에서 먼저 추가해야 가져올 수 있습니다` : "") +
+      (r.newSchools.length ? `\n⚠ 학교 명부에 없는 학교 ${r.newSchools.length}곳(${r.newSchools.join(", ")}) — 원장님이 관리 › [센터·학교·강사]에서 먼저 추가해야 가져올 수 있습니다` : "") +
       (big.length ? `\n문항 40개 넘는 시험 ${big.map((g) => `${g.school} ${g.year % 100}년 ${g.semester}학기 ${g.term} ${g.grade}학년(${g.questions!.length})`).join(", ")} — 같은 시험이 두 번 들어갔는지 확인` : "") +
       (r.skipped.length ? `\n건너뜀 ${r.skipped.length}행 (${r.skipped.slice(0, 4).join(", ")}${r.skipped.length > 4 ? " …" : ""})` : "");
   } catch (e) { IM.plan = null; IM.info = ""; toast(errMsg(e), "bad"); }
@@ -54,8 +56,8 @@ function preview(app: App): void {
 }
 
 async function runImport(app: App): Promise<void> {
-  const all = IM.plan?.groups ?? [];
-  if (!all.length || IM.busy) return;
+  const all = IM.plan?.groups ?? [], c = IM.center;
+  if (!all.length || IM.busy || c !== A.center) return;
   if (!(await confirmP("가져오기 실행", `${centerName()}(으)로 시험 ${all.length}개를 가져옵니다. 같은 시험의 기존 문항은 교체됩니다. 진행할까요?`, "가져오기"))) return;
   IM.busy = true; app.redraw();
   let done = 0, qs = 0;
@@ -63,7 +65,7 @@ async function runImport(app: App): Promise<void> {
     for (const subject of [...new Set(all.map((g) => g.subject))]) {
       const list: ImportGroup[] = all.filter((g) => g.subject === subject);
       for (let i = 0; i < list.length; i += 30) {
-        const r = await api<{ exams: number; questions: number }>("anaImport", { center_id: A.center, subject, groups: list.slice(i, i + 30) });
+        const r = await api<{ exams: number; questions: number }>("anaImport", { center_id: c, subject, groups: list.slice(i, i + 30) });
         done += r.exams; qs += r.questions; IM.info = `가져오는 중… ${done}/${all.length}`; app.redraw();
       }
     }
@@ -75,7 +77,9 @@ async function runImport(app: App): Promise<void> {
 }
 
 export function importBox(app: App): TemplateResult {
-  const sejong = centerOf()?.name === "세종";
+  if (IM.plan && !IM.busy && IM.center !== A.center) { IM.plan = null; IM.info = ""; }
+  // 파일 이름에 다른 센터 이름이 들어 있으면 그 센터 자료로 보인다고 알린다(센터 이름은 서버가 주는 목록 — 코드에 적지 않음)
+  const other = (name: string) => A.boot?.centers.find((c) => c.id !== A.center && !!c.name && name.includes(c.name));
   const subs = activeSubjects().map((s) => s.name);
   return card("기록 가져오기", html`
     <div class="an-tools">${filePick({ name: "가져올 파일 고르기", accept: ".xlsx,.csv,.tsv", multiple: true, onFiles: (fs) => pick(app, fs) })}
@@ -86,7 +90,7 @@ export function importBox(app: App): TemplateResult {
         <select class="sel" style="width:auto" aria-label=${`${f.name} 과목`} @change=${(e: Event) => { IM.files[i].subject = (e.target as HTMLSelectElement).value; IM.files[i].guessed = true; IM.plan = null; IM.info = ""; app.redraw(); }}>
           ${subs.map((x) => html`<option ?selected=${x === f.subject}>${x}</option>`)}</select>
         ${f.guessed ? nothing : html`<span style="color:var(--warn)">← 과목 확인</span>`}
-        ${/연세/.test(f.name) && !sejong ? html`<span style="color:var(--warn)">← 연세(세종) 자료로 보여요. 세종 센터에서 가져오세요</span>` : !/연세/.test(f.name) && sejong ? html`<span style="color:var(--warn)">← 세종 자료가 맞는지 확인하세요</span>` : nothing}</div>`)}
+        ${other(f.name) ? html`<span style="color:var(--warn)">← ${other(f.name)!.name} 자료로 보여요. ${other(f.name)!.name} 센터에서 가져오세요</span>` : nothing}</div>`)}
     ${IM.info ? html`<div style="margin-top:8px;white-space:pre-line">${IM.plan ? html`<b>미리보기</b> (아직 저장되지 않았습니다. 내용이 맞으면 <b>가져오기 실행</b>을 누르세요)<br>` : nothing}${IM.info}</div>` : nothing}`,
     `구글시트에서 내려받은 엑셀(.xlsx)·CSV 파일 여러 개 → ${centerName()}(으)로 들어갑니다`);
 }

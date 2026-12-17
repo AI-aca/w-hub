@@ -1,5 +1,5 @@
-// 학생 한 명 › [성적] 탭(studentScores, docs/학생화면_탭_조회.md 2장): 모의고사 카드 · 내신 카드.
-// 묶음이 null 이면 그 카드를 숨기고, 둘 다 null 이면 탭이 숨는다(detail.ts). 빈 목록이면 빈 안내.
+// 학생 한 명 › [모의고사] 탭 · [내신] 탭(studentScores 한 번 조회, docs/학생화면_탭_조회.md 2장 — 뼈대 확정 3절: '성적' 탭 하나를 위 띠와 같은 두 탭으로).
+// 묶음이 null(볼 수 없음)이면 그 탭이 숨고(detail.ts), 빈 목록이면 탭은 자리를 지키며 흐리고(기록 없음) 본문에 빈 안내.
 // 값(석차·환산·백분위)은 서버가 모의고사 화면과 같은 함수로 낸 것 그대로. 내신의 평균·추이만 내신 화면과 같은 naesin_calc 로 계산한다.
 // 줄을 누르면 그 기록이 있는 화면으로: 모의고사 → #/<ws>/mock/<시험>/input, 내신 → #/<ws>/naesin/input?센터·학년도·과목·학교·학년·시험.
 import { html, nothing, type TemplateResult } from "lit-html";
@@ -8,7 +8,7 @@ import { href, withQ } from "../../shared/core/route";
 import { kpiGrid } from "../../shared/ui/kpi";
 import { type Col, table, type TableState } from "../../shared/ui/table";
 import { dt, nw, ymd } from "../../shared/ui/ui";
-import type { App } from "../../shell/app";
+import { can, type App } from "../../shell/app";
 import type { MockExam, MockRow, NaesinRow, Scores } from "./state";
 
 const T = { mock: { sort: "", desc: false } as TableState, naesin: { sort: "", desc: false } as TableState };
@@ -19,7 +19,7 @@ function mockCard(app: App, m: NonNullable<Scores["mock"]>): TemplateResult {
   const lines: MockLine[] = m.exams.map((ex) => ({ ex, r: m.rows.find((r) => r.exam_id === ex.id) }));
   const cols: Col<MockLine>[] = [
     { key: "date", label: "시행일", value: (l) => l.ex.date, cell: (l) => nw(ymd(l.ex.date)) },
-    { key: "exam", label: "시험", value: (l) => l.ex.school_year * 100 + l.ex.round, cell: (l) => html`<span class="nw">${l.ex.school_year}학년도 ${l.ex.round}차</span> ${l.ex.title}${l.ex.in_mock_total ? nothing : html` <span class="chip">모의 종합 반영 안 함</span>`}` },
+    { key: "exam", label: "시험", left: true, value: (l) => l.ex.school_year * 100 + l.ex.round, cell: (l) => html`<span class="nw">${l.ex.school_year}학년도 ${l.ex.round}차</span> ${l.ex.title}${l.ex.in_mock_total ? nothing : html` <span class="chip">모의 종합 반영 안 함</span>`}` },
     { key: "mt", label: "수학", num: true, value: (l) => l.r?.mt ?? null, cell: (l) => num(l.r?.mt) },
     { key: "st", label: "과학", num: true, value: (l) => l.r?.st ?? null, cell: (l) => num(l.r?.st) },
     { key: "tot", label: "총점", num: true, value: (l) => l.r?.tot ?? null, cell: (l) => num(l.r?.tot) },
@@ -27,10 +27,19 @@ function mockCard(app: App, m: NonNullable<Scores["mock"]>): TemplateResult {
     { key: "rank", label: "석차", num: true, value: (l) => l.r?.rank ?? null, cell: (l) => (l.r?.rank == null ? "-" : nw(`${l.r.rank} / ${l.ex.n}`)) },
     { key: "pct", label: "백분위", num: true, value: (l) => l.r?.pct ?? null, cell: (l) => num(l.r?.pct) },
   ];
-  return html`<div class="card" style="margin-bottom:14px" data-testid="stu-mock"><div class="ch"><h3>모의고사</h3><span class="note">최근 시험부터 · 줄을 누르면 그 시험의 성적 입력 화면으로</span></div><div class="cb">
+  return html`<div class="card" data-testid="stu-mock"><div class="ch"><h3>모의고사</h3><span class="note">${rowNote(app, "scores_mock")}</span></div><div class="cb">
     ${table(lines, cols, T.mock, { redraw: app.redraw, empty: "아직 모의고사 기록이 없습니다.", onRow: (l) => { location.hash = href(app.ws, "mock", String(l.ex.id), "input"); } })}
+    ${!lines.length ? goNext(app, "scores_mock", href(app.ws, "mock"), "모의고사 성적 입력으로") : nothing}
   </div></div>`;
 }
+
+/** 표 위 안내: 그 영역 입력 권한이면 입력 화면으로 간다고, 열람이면 그 시험 성적을 본다고 */
+const rowNote = (app: App, area: string) =>
+  `최근 시험부터 · ${can(app, area, "editor") ? "줄을 누르면 그 시험의 성적 입력 화면으로" : "줄을 누르면 그 시험 성적을 봅니다."}`;
+
+/** 빈 자리의 다음 할 일(2절 표 8): 그 영역 입력 권한이면 입력 화면 링크 하나, 아니면 없음(#211 둘러보기 6 과 같은 꼴) */
+const goNext = (app: App, area: string, to: string, label: string) => (can(app, area, "editor")
+  ? html`<p style="margin:8px 0 0;text-align:center"><a class="btn sm" href=${to}>${label}</a></p>` : nothing);
 
 const toInput = (app: App, r: NaesinRow) => withQ(href(app.ws, "naesin", "input"), {
   c: r.center_id, y: r.school_year, s: r.subject, l: r.level, sc: r.school_id ?? "", g: r.grade, e: `${r.semester}-${r.period}`,
@@ -40,7 +49,7 @@ const scoreText = (r: NaesinRow) => (r.score != null && (r.status || "정상") =
 
 function naesinCard(app: App, n: NonNullable<Scores["naesin"]>): TemplateResult {
   const rows = n.rows;
-  if (!rows.length) return html`<div class="card" data-testid="stu-naesin"><div class="ch"><h3>내신</h3></div><div class="cb"><div class="empty">아직 내신 기록이 없습니다.</div></div></div>`;
+  if (!rows.length) return html`<div class="card" data-testid="stu-naesin"><div class="ch"><h3>내신</h3></div><div class="cb"><div class="empty">아직 내신 기록이 없습니다.</div>${goNext(app, "scores_naesin", href(app.ws, "naesin", "input"), "내신 성적 입력으로")}</div></div>`;
   const ord = (r: NaesinRow) => examOrder(r.school_year, r.semester, r.period);
   const all = stat(rows);
   const last = [...rows].sort((a, b) => ord(b) - ord(a))[0];
@@ -57,13 +66,13 @@ function naesinCard(app: App, n: NonNullable<Scores["naesin"]>): TemplateResult 
     { key: "exam", label: "시험", value: ord, cell: (r) => nw(examShort(r.school_year, r.semester, r.period)) },
     { key: "subject", label: "과목", value: (r) => r.subject },
     { key: "center", label: "센터", value: (r) => r.center },
-    { key: "school", label: "학교", value: (r) => r.school_name, cell: (r) => nw(r.school_name) },
+    { key: "school", label: "학교", left: true, value: (r) => r.school_name, cell: (r) => nw(r.school_name) },
     { key: "grade", label: "학년", value: (r) => `${r.level}${r.grade}`, cell: (r) => nw(`${r.level}${r.grade}`) },
     { key: "score", label: "점수", num: true, value: (r) => r.score, cell: scoreText },
     { key: "ach", label: "성취도·등급", value: (r) => [r.achievement, r.rank_grade].filter(Boolean).join(" · ") },
     { key: "teacher", label: "담당", value: (r) => r.teacher_name },
   ];
-  return html`<div class="card" data-testid="stu-naesin"><div class="ch"><h3>내신</h3><span class="note">최근 시험부터 · 줄을 누르면 그 시험의 성적 입력 화면으로</span></div><div class="cb">
+  return html`<div class="card" data-testid="stu-naesin"><div class="ch"><h3>내신</h3><span class="note">${rowNote(app, "scores_naesin")}</span></div><div class="cb">
     ${kpiGrid([
       { k: "기록한 시험", v: `${all.all}회`, s: all.n !== all.all ? `점수 있는 시험 ${all.n}회` : undefined },
       { k: "평균 점수", v: num(all.avg) },
@@ -75,8 +84,7 @@ function naesinCard(app: App, n: NonNullable<Scores["naesin"]>): TemplateResult 
   </div></div>`;
 }
 
-/** [성적] 본문. 두 묶음 모두 null 이면 null(탭이 숨는 경우) */
-export function scoresTab(app: App, d: Scores): TemplateResult | null {
-  if (d.mock == null && d.naesin == null) return null;
-  return html`${d.mock ? mockCard(app, d.mock) : nothing}${d.naesin ? naesinCard(app, d.naesin) : nothing}`;
-}
+/** [모의고사] 본문. 묶음이 null 이면 null(탭이 숨는 경우) */
+export const mockTab = (app: App, d: Scores): TemplateResult | null => (d.mock ? mockCard(app, d.mock) : null);
+/** [내신] 본문. 묶음이 null 이면 null */
+export const naesinTab = (app: App, d: Scores): TemplateResult | null => (d.naesin ? naesinCard(app, d.naesin) : null);

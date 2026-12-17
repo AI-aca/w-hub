@@ -1,6 +1,7 @@
 // 옮겨 오기 시험: 접속 주소 없이 supabase CLI 를 빌리는 길(tools/migrate/conn.ts). 가짜 CLI(fake_supabase_cli.mjs)로 로컬 DB 에서 처음부터 끝까지.
 //   원본 = CLI 읽기 전용 질의(파일에는 자료 없는 SQL 만, 끝나면 지움) · 대상 = 임시 로그인 역할(cli_login_postgres)로 접속 → set local role postgres ·
 //   명령 줄(run.ts plan·run·run --apply·undo, mock_exams_compare.ts)이 비밀번호·이름을 출력하지 않음 · 대조 차이 0 · 되돌리면 처음 상태.
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
 import postgres from "postgres";
 import { extract, load, resolveTarget } from "../../tools/migrate/run.ts";
@@ -17,7 +18,7 @@ const REF = "abcdefghijklmnopqrst"; // 시험용 W-HUB(가짜 CLI 에서만 허�
 const SRC = "srcsrcsrcsrcsrcsrcsr"; // 시험용 옛 DB
 const PASS = "pw-" + crypto.randomUUID();
 const ROOT = new globalThis.URL("../../", import.meta.url);
-const LOG = await Deno.makeTempFile({ prefix: "fake-cli-" });
+const LOG = await Deno.makeTempFile({ prefix: "whub-fake-cli-" });
 const env = {
   WHUB_SUPABASE_CLI: new globalThis.URL("fake_supabase_cli.mjs", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"),
   FAKE_SRC_URL: URL, FAKE_PG_HOST: u.hostname, FAKE_PG_PORT: u.port || "5432", FAKE_PG_USER: "cli_login_postgres", FAKE_PG_PASSWORD: PASS, FAKE_CLI_LOG: LOG, WHUB_TEST_TARGET_REF: REF,

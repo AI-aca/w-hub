@@ -3,13 +3,15 @@
 // 빈 줄 빼기·단원 개정 표시·한도 거절, 가져오기(명부에 없는 학교는 거절·선택 목록 끝에 붙임·같은 시험이면 백업 뒤 교체), 통계 조건, AI 키 없으면 분석 꺼짐,
 // 존칭·오타 분석 한도(동시 호출·실패한 호출도 셈)·바깥 호출을 기다리는 동안 DB 연결을 잡지 않음(검수 M-3), 선택 목록은 센터 한정 관리 못 고침(검수 L-3).
 // 로컬 Postgres(db_reset 후). 시험 DB 주소는 SUPABASE_DB_URL 로 바꿀 수 있다.
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
 import { race, same, watch } from "./race.ts";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 
-const JWKS_PORT = Number(Deno.env.get("WHUB_TEST_JWKS_PORT") ?? 8095);
+import { testPort } from "../local/ports.mjs";
+const JWKS_PORT = testPort("WHUB_TEST_JWKS_PORT", 8095);
 const DB_URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
 Deno.env.set("SUPABASE_DB_URL", DB_URL);
 Deno.env.set("WHUB_GOOGLE_JWKS_URL", `http://localhost:${JWKS_PORT}/certs`);
@@ -287,7 +289,7 @@ Deno.test({ name: "존칭·오타 분석: AI 키·모델이 없으면 disabled(�
     eq(log.detail, { items: 1, chars: 6 }, "보낸 글은 기록에 남기지 않음");
     // 검수 L-2·M-3: 바깥 서버 오류·읽을 수 없는 답은 502(빈 결과로 넘기지 않음), 실패한 호출도 한도에 셈
     mode = "err";
-    for (let i = 0; i < 2; i++) { const e = await sp(T.ed3); eq([e.status, e.json.code, e.json.error.includes("오타 점검 서버 오류 (500: boom)")], [502, "ai_failed", true]); }
+    for (let i = 0; i < 2; i++) { const e = await sp(T.ed3); eq([e.status, e.json.code, e.json.error, e.json.error.includes("boom") || e.json.error.includes("500")], [502, "ai_failed", "오타 점검을 하지 못했습니다. 잠시 뒤 다시 해 주세요.", false]); } // 화면 글에 AI 응답 번호·글을 넣지 않음(2절 표 18)
     mode = "garbage";
     const gb = await sp(T.ed3);
     eq([gb.status, gb.json.error], [502, "오타 점검 결과를 읽지 못했습니다."]);

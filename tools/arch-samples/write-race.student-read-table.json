@@ -1,0 +1,19 @@
+{
+  "expect": "update admission.essays set last_used",
+  "actions": {
+    "stuGet": "defineStudentAction({ name: \"stuGet\", run: async ({ tx }) => { await tx`update admission.essays e set last_used = now() where e.id = ${id}`; }"
+  },
+  "tests": {
+    "tests/server/a_test.ts": "await race([\"stuGet\"], { calls: same(2, () => W(\"stuGet\")) });"
+  },
+  "map": {
+    "아직없음_기준선": 0,
+    "읽기": [],
+    "저장": {
+      "stuGet": "있음"
+    },
+    "학생_읽기": [
+      "stuGet"
+    ]
+  }
+}

@@ -3,6 +3,7 @@
 // 이미지: 해상도 1.75배(1389×1965), 흰 바탕, JPEG 화질 0.85 → 0.78 → 0.70 → 0.62 로 낮춰 가며 한 장 296,960바이트 이하가 되면 멈춘다(끝까지 넘으면 마지막 것).
 import { html, render } from "lit-html";
 import { type AvgLine, avgList, type Calc, type MockExam } from "../../shared/core/mock_calc";
+import { brandSettled, paperLogo } from "../../shared/core/brand";
 import { download, jpegOf, pageImage, pdfOfJpegs, safeName } from "../../shared/core/pdf";
 import { zip } from "../../shared/core/xlsx";
 import { ask, errMsg, every, openDialog, toast } from "../../shared/ui/ui";
@@ -17,12 +18,13 @@ export const frame = () => new Promise<void>((res) => requestAnimationFrame(() =
 const pause = (ms: number) => new Promise<void>((res) => { every(ms, () => { res(); return false; }); });
 const IMG_MAX = 296960, IMG_Q = [0.85, 0.78, 0.7, 0.62], IMG_SCALE = 1.75;
 
-export const whoOf = (s: Sheet, i: number): Who => ({ year: s.exam.school_year, round: s.exam.round, title: s.exam.title, name: labelOf(s.takers[i]), center: s.takers[i].center });
+export const whoOf = (s: Sheet, i: number): Who => ({ year: s.exam.school_year, round: s.exam.round, title: s.exam.title, name: labelOf(s.takers[i]), center: s.takers[i].center, logo: paperLogo(M.ws, s.takers[i].center_id)?.url, org: M.org });
 export const pdfName = (s: Sheet, i: number) => safeName(`${s.exam.title} [${s.exam.round}차] 결과표 [${s.takers[i].center}] ${labelOf(s.takers[i])}.pdf`);
 const avsOf = (ex: MockExam, k: Calc, i: number): AvgLine[] => avgList(ex, k, i, RP.mode, RP.sel);
 
 /** 학생 한 명 성적표 → 쪽마다 그림(화면 밖 자리에 그려 A4 크기 794×1123 로 찍는다) */
 async function pages<T>(ex: MockExam, k: Calc, s: Sheet, i: number, shot: (el: HTMLElement) => Promise<T>): Promise<T[]> {
+  await brandSettled(); // 로고를 받는 중이면 기다린다(글자 상자로 저장되지 않게, brand.ts 한 자리)
   const stage = document.createElement("div");
   stage.className = "mrp-stage";
   document.body.appendChild(stage);
@@ -48,13 +50,6 @@ export async function imgOf(ex: MockExam, k: Calc, s: Sheet, i: number): Promise
 }
 const jpgName = (s: Sheet, i: number, n: number) => pdfName(s, i).replace(/\.pdf$/, `_${n}쪽.jpg`);
 
-export function print(app: App): void {
-  const done = () => { document.body.classList.remove("pr-mock"); removeEventListener("afterprint", done); app.redraw(); };
-  addEventListener("afterprint", done);
-  document.body.classList.add("pr-mock");
-  window.print();
-}
-
 async function busyRun(app: App, fn: () => Promise<void>): Promise<void> {
   if (RP.busy) return;
   RP.busy = true; app.redraw();
@@ -75,8 +70,10 @@ export async function zipAll(app: App, s: Sheet, ex: MockExam, k: Calc, list: nu
   const avgTxt = RP.mode === "default" ? "평균: 기본값(학생마다 자기 학년 평균 + 윗학년 평균, 학년이 없으면 전체 평균)" : "평균(직접 선택): " + avgMsg(avsOf(ex, k, list[0]));
   const what = kind === "img" ? "문자·카톡용 이미지(학생마다 JPG 2장: 1쪽·2쪽)" : "성적표 PDF";
   if (!(await ask(kind === "img" ? "일괄 ZIP 이미지" : "일괄 PDF (ZIP)", `${M.center || "전체 센터"}${g} 학생 ${list.length}명의 ${what}를 만들어 ZIP 파일로 내려받습니다. ${avgTxt}. 만드는 동안 화면을 닫지 마세요.`, "만들기"))) return;
-  let n = 0, packing = false;
-  const dlg = openDialog("성적표 만드는 중", () => html`<div class="db"><p>${packing ? "ZIP 파일로 묶는 중…" : `성적표 만드는 중… (${n}/${list.length})`}</p><progress max=${list.length} .value=${n} style="width:100%"></progress></div>`);
+  let n = 0, packing = false, done = false, stop = false;
+  const dlg = openDialog("성적표 만드는 중", () => html`<div class="db"><p>${packing ? "ZIP 파일로 묶는 중…" : `성적표 만드는 중… (${n}/${list.length})`}</p><progress max=${list.length} .value=${n} style="width:100%"></progress></div>`, {
+    leave: (how) => (done ? null : { msg: "성적표를 만드는 중입니다. 만들기를 멈출까요? 멈추면 내려받지 않습니다.", go: how === "close" ? "멈추고 닫기" : "멈추고 옮기기", stay: "계속 만들기" }),
+    onClose: () => { stop = !done; } });
   await busyRun(app, async () => {
     try {
       const files: { name: string; data: Uint8Array }[] = [];
@@ -86,15 +83,18 @@ export async function zipAll(app: App, s: Sheet, ex: MockExam, k: Calc, list: nu
         files.push({ name: fn, data });
       };
       for (const i of list) {
+        if (stop) break;
         if (kind === "pdf") put(pdfName(s, i), await pdfOf(ex, k, s, i));
         else { const jpgs = await imgOf(ex, k, s, i); const taken = jpgs.map((_, p) => jpgName(s, i, p + 1)).some((nm) => files.some((f) => f.name === nm));
           jpgs.forEach((j, p) => { const nm = jpgName(s, i, p + 1); if (taken) { let d = 2; while (files.some((f) => f.name === nm.replace(/(_\d+쪽\.jpg)$/, ` (${d})$1`))) d++; files.push({ name: nm.replace(/(_\d+쪽\.jpg)$/, ` (${d})$1`), data: j }); } else files.push({ name: nm, data: j }); }); }
         n++; dlg.redraw();
       }
+      if (stop) { toast("성적표 만들기를 멈췄습니다. 내려받지 않았습니다."); return; }
       packing = true; dlg.redraw(); await frame();
+      if (stop) { toast("성적표 만들기를 멈췄습니다. 내려받지 않았습니다."); return; }
       const tag = `${M.center || "전체"}${M.grade ? `_${M.grade === "none" ? "학년미입력" : M.grade}` : ""}_${list.length}명`;
       download(zip(files), safeName(`${s.exam.school_year}학년도 ${s.exam.round}차 ${kind === "img" ? "성적표이미지" : "성적표"}_${tag}.zip`), "application/zip");
       toast(`${list.length}명 ${kind === "img" ? "성적표 이미지" : "성적표"}를 내려받았습니다.`, "ok");
-    } finally { dlg.close(); }
+    } finally { done = true; dlg.close(); }
   });
 }

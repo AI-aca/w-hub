@@ -7,16 +7,18 @@ import { go, href, withQ } from "../../shared/core/route";
 import type { App, View } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
-import { A, activeSubjects, centerName, keyStr, loadBoot, loadList, loadMarks, type PaperItem, picked, resetA, savePick, schoolOf, schoolsOf } from "./state";
+import { orgGo } from "../../shell/denied";
+import { A, activeSubjects, centerName, keyStr, loadBoot, loadList, loadMarks, type PaperItem, picked, resetA, savePick, schoolOf, schoolsOf, shownSchools } from "./state";
 import { clearPaperQueue, deletePaper, E, ensureStamp, openEditor, paperSave } from "./editor";
 import { openPaperLog } from "./log";
 import { inputMain } from "./input";
-import { uploadButton } from "./upload";
+import { uploadButton, uploadGuard } from "./upload";
 import { spellCheck } from "./spell";
 import { reportMain, staleReport } from "./report";
-import { listMain, statsMain, statsPrimary } from "./stats";
+import { listMain, statsMain, statsPaperBtn, statsPrimary } from "./stats";
 import { settingsMain, settingsSave, staleSettings } from "./settings";
 import { analysisHelp } from "./help";
+import { failHere } from "../../shared/ui/net";
 import "./analysis.css";
 
 /** 화면 이름(왼쪽 [기출 분석] 묶음과 같은 순서). key = 이 파일의 탭 키, 주소 키는 route.ts PAPER_KEYS(q…) */
@@ -27,7 +29,8 @@ export const PAPER_SCREENS = [{ key: "input", label: "문항 입력" }, { key: "
 export function analysisView(app: App, want: string, cond: (tab: string) => TemplateResult): View {
   if (A.ws !== app.ws) { if (A.ws) clearPaperQueue("작업공간을 바꿔"); resetA(app.ws); }
   const empty = (msg: string) => ({ main: html`${head({ title: "기출 분석" })}<div class="content"><div class="card"><div class="empty">${msg}</div></div></div>` });
-  if (A.err && !A.boot) return empty(A.err);
+  // 시작 자료(naesinPick·anaCodes)를 받지 못함: 까닭 + [다시 시도](항목 117 누름 점검 내신 — 글만 보이고 다시 받을 길이 없었다)
+  if (A.err && !A.boot) return { main: html`${head({ title: "기출 분석" })}<div class="content">${failHere(A.err, () => { A.err = ""; app.redraw(); })}</div>` };
   if (!A.boot) { void loadBoot(app); return { main: html`<div class="loading">불러오는 중…</div>` }; }
   const b = A.boot;
   if (!b.centers.length) return empty("볼 수 있는 센터가 없습니다. 원장님께 담당 센터를 요청하세요.");
@@ -51,13 +54,14 @@ export async function paperPick(app: App, fn: () => void): Promise<void> {
 }
 
 /** 덜 골랐을 때 본문 안내 한 가지 모양 */
-function guide(): TemplateResult {
-  if (!activeSubjects().length) return html`<div class="card"><div class="empty">이 센터에 사용 중인 과목이 없습니다. 내신 설정(관리)에서 과목을 추가해 주세요.</div></div>`;
-  if (!schoolsOf().some((s) => s.active)) return html`<div class="card"><div class="empty">이 센터에 등록된 학교가 없습니다. 관리 › 센터·학교에서 학교를 추가해 주세요.</div></div>`;
+function guide(app: App): TemplateResult {
+  if (!activeSubjects().length) return html`<div class="card"><div class="empty">이 센터에 사용 중인 과목이 없습니다. 왼쪽 아래 [내신 설정](관리 권한)에서 과목을 추가해 주세요.</div></div>`;
+  if (!shownSchools().length) return html`<div class="card"><div class="empty">이 센터에 등록된 학교가 없습니다. ${orgGo(app, "학교를 추가해 주세요", "학교 추가를")}.</div></div>`;
   return html`<div class="card"><div class="empty">조건 줄에서 학교·학년·시험을 고르세요.</div></div>`;
 }
 
 function main(app: App, tab: string, cond: TemplateResult): TemplateResult {
+  uploadGuard(); // 어느 화면을 그리든 먼저: 엑셀 창이 연 뒤 시험이 바뀌었으면 닫는다(입력 화면이 아닌 곳으로 옮겨도)
   const ed = can(app, "analysis", "editor"), adm = can(app, "analysis", "admin");
   const isPicked = picked();
   const savedCount = E.rows.filter((r) => r.id > 0).length;
@@ -70,8 +74,9 @@ function main(app: App, tab: string, cond: TemplateResult): TemplateResult {
   const inputActions = tab === "input" && isPicked && !E.loading && !E.err ? html`
     ${ed ? uploadButton(app, "엑셀로 올리기", E.busy) : nothing}
     ${ed ? html`<button class="btn" ?disabled=${E.busy} @click=${() => void spellCheck(app)}>존칭·오타 검사</button>` : nothing}
-    <button class="btn" ?disabled=${E.busy} @click=${() => openPaperLog(app)}>바뀐 내역</button>
     ${adm && E.paper ? html`<button class="btn bad" ?disabled=${E.busy} @click=${() => void deletePaper(app)}>시험 삭제</button>` : nothing}` : nothing;
+  // 바뀐 내역은 머리 보조 단추 맨 뒤(사용법 안내 다음 — 항목 117 390 결정)
+  const inputLog = tab === "input" && isPicked && !E.loading && !E.err ? html`<button class="btn" ?disabled=${E.busy} @click=${() => openPaperLog(app)}>바뀐 내역</button>` : nothing;
 
   if (tab !== "settings") staleSettings();
   const hd = head({
@@ -80,15 +85,15 @@ function main(app: App, tab: string, cond: TemplateResult): TemplateResult {
     chips: tab === "input" && isPicked && !E.loading && !E.err ? html`<span class="chip">${savedCount}문항</span>` : undefined,
     save: tab === "input" && isPicked ? paperSave(app) : tab === "settings" && adm ? settingsSave(app) : undefined,
     primary: tab === "stats" ? statsPrimary(app) : undefined,
-    actions: html`${toStats}${inputActions}<button class="btn" @click=${analysisHelp}>사용법 안내</button>`,
+    actions: html`${tab === "stats" && A.subject ? statsPaperBtn(app) : nothing}${toStats}${inputActions}<button class="btn" @click=${analysisHelp}>사용법 안내</button>${inputLog}`,
   });
   const body = (t: TemplateResult) => html`${hd}<div class="content ana">${t}</div>`;
   if (tab === "settings") return body(adm ? html`${A.boot!.centers.length > 1 && app.ws !== "yonsei" ? html`<p class="note" style="margin:0 0 12px">과목·가져오기·학원 표시 이름은 조건 줄에서 고른 센터(${centerName()})에 들어갑니다. 선택 목록은 모든 센터 공통입니다.</p>` : nothing}${settingsMain(app)}`
     : html`<div class="card"><div class="empty">내신 설정은 관리 권한이 있는 분만 쓸 수 있습니다.</div></div>`);
-  if (!A.subject) return body(guide());
+  if (!A.subject) return body(guide(app));
   if (tab === "stats") return body(statsMain(app));
   if (tab === "list") return body(listMain(app, (p: PaperItem) => void openFromList(app, p)));
-  if (!isPicked) return body(guide());
+  if (!isPicked) return body(guide(app));
   return body(tab === "report" ? reportMain(app) : inputMain(app));
 }
 

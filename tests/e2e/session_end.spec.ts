@@ -98,7 +98,7 @@ test("로그인 만료: 내신 입력 화면에서 세션이 끊기면 만료 �
   const after = rec.list.slice(n0);
   expect(after.filter(([, s]) => s === 401), JSON.stringify(after)).toEqual([]);
   await expect(buttons(page)).toHaveCount(1);
-  await expect(page.locator("#toasts .toast", { hasText: "로그인이 만료" })).toHaveCount(0); // 알림(5초)이 사라진 뒤 다시 뜨지 않음
+  await expect(page.locator("#toasts .toast", { hasText: "로그인이 만료" })).toHaveCount(1); // 실패 알림은 [닫기]까지 남되(#156 검수 L-2) 한 번만 — 다시 쌓이지 않음
 });
 
 test("확인 검수 L-1′: 모의고사 추이 화면에서 로그아웃 → 같은 화면에서 다시 로그인하면 10초 확인이 다시 돎", async ({ page }) => {

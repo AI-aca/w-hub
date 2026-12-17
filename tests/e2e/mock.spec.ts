@@ -50,7 +50,7 @@ test("준비: 영역 켜기(시험에서만)·계정·영재학교·과학고 �
   }
 });
 
-test("관리: 시험 만들기 → 시험 설정(문항·배점·커트라인·시행일) 칸마다 자동 저장(저장 단추 없음)", async ({ page, request }) => {
+test("관리: 시험 만들기 → 모의고사 설정(문항·배점·커트라인·시행일) 칸마다 자동 저장(저장 단추 없음)", async ({ page, request }) => {
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "owner@test.kr", "원장");
@@ -61,21 +61,21 @@ test("관리: 시험 만들기 → 시험 설정(문항·배점·커트라인·�
   await dlg.getByLabel("학년도").fill("2028");
   await dlg.getByLabel("시험 이름").fill("가상 11.07 모의고사");
   await dlg.getByRole("button", { name: "만들기", exact: true }).click();
-  await expect(page.getByRole("navigation", { name: "모의고사 화면" }).getByRole("link", { name: "시험 설정", exact: true })).toHaveClass(/on/);
+  await expect(page.getByRole("navigation", { name: "모의고사 화면" }).getByRole("link", { name: "모의고사 설정", exact: true })).toHaveClass(/on/);
   await expect(page.locator(".main")).not.toContainText("주말반");
   // 수학 4문항(대수 10·10, 기하 5·5), 과학 2문항(물리 10, 화학 10)
   const card = (t: string) => page.locator(".card", { has: page.locator("h3", { hasText: t }) });
-  await expect(page.getByRole("button", { name: "시험 설정 저장" })).toHaveCount(0); // 통째 저장 단추 없음(칸마다 자동 저장)
+  await expect(page.getByRole("button", { name: "설정 저장" })).toHaveCount(0); // 통째 저장 단추 없음(칸마다 자동 저장)
   const id = Number(page.url().split("/mock/")[1].split("/")[0]);
   const saved = page.locator(".hsave .savest");
-  // + 1줄 = 문항 한 줄이 바로 서버에 생김(번호는 이어서)
-  for (let n = 1; n <= 4; n++) { await card("수학 문항").getByRole("button", { name: "+ 1줄" }).click(); await expect(card("수학 문항")).toContainText(`${n}문항`); }
+  // + 문항 = 문항 한 줄이 바로 서버에 생김(번호는 이어서)
+  for (let n = 1; n <= 4; n++) { await card("수학 문항").getByRole("button", { name: "+ 문항" }).click(); await expect(card("수학 문항")).toContainText(`${n}문항`); }
   for (const [no, area, max] of [["1", "대수", "10"], ["2", "대수", "10"], ["3", "기하", "5"], ["4", "기하", "5"]]) {
     await page.getByLabel(`수학 ${no}번 영역`).selectOption(area);
     await page.getByLabel(`수학 ${no}번 배점`).fill(max); await page.getByLabel(`수학 ${no}번 배점`).blur();
     await expect(saved).toHaveText("저장됨");
   }
-  for (let n = 1; n <= 2; n++) { await card("과학 문항").getByRole("button", { name: "+ 1줄" }).click(); await expect(card("과학 문항")).toContainText(`${n}문항`); }
+  for (let n = 1; n <= 2; n++) { await card("과학 문항").getByRole("button", { name: "+ 문항" }).click(); await expect(card("과학 문항")).toContainText(`${n}문항`); }
   for (const [no, area] of [["1", "물리"], ["2", "화학"]]) {
     await page.getByLabel(`과학 ${no}번 영역`).selectOption(area);
     await page.getByLabel(`과학 ${no}번 배점`).fill("10"); await page.getByLabel(`과학 ${no}번 배점`).blur();
@@ -95,13 +95,13 @@ test("관리: 시험 만들기 → 시험 설정(문항·배점·커트라인·�
   await expect(page.getByLabel("수학 3번 배점")).toHaveValue("5");
   await shot(page, "51_모의_시험설정");
 });
-test("시험 설정 '모의 종합에 반영' 체크 = 저장 값(in_mock_total): 끄면 바로 저장 → 서버 false·칩, 다시 켜면 true(검수 낮음)", async ({ page, request }) => {
+test("모의고사 설정 '모의 종합에 반영' 체크 = 저장 값(in_mock_total): 끄면 바로 저장 → 서버 false·칩, 다시 켜면 true(검수 낮음)", async ({ page, request }) => {
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "owner@test.kr", "원장");
   await page.goto("/#/weiz/mock");
   await page.locator(".s2 .item").first().click();
-  await page.getByRole("navigation", { name: "모의고사 화면" }).getByRole("link", { name: "시험 설정", exact: true }).click();
+  await page.getByRole("navigation", { name: "모의고사 화면" }).getByRole("link", { name: "모의고사 설정", exact: true }).click();
   const id = Number(page.url().split("/mock/")[1].split("/")[0]);
   const box = page.getByLabel(/모의 종합에 반영/);
   const saved = async () => (await call(request, S.owner, "mockGet", { id })).exam.in_mock_total;
@@ -142,7 +142,7 @@ test("미리 훑기 ①②⑦: 메뉴 주소·옛 주소로 들어와도 [뒤로
   await expect(page).toHaveURL(/#\/weiz\/mock\/\d+\/input$/);
   const nav = page.getByRole("navigation", { name: "모의고사 화면" });
   const make = page.locator(".head").getByRole("button", { name: "+ 새 시험 만들기" });
-  for (const scr of ["종합성적", "성적표", "성적 추이", "시험 설정", "성적 입력"]) {
+  for (const scr of ["종합성적", "성적표", "성적 추이", "모의고사 설정", "성적 입력"]) {
     await nav.getByRole("link", { name: scr, exact: true }).click();
     await expect(page.locator(".head h1")).toHaveText(scr);
     await expect(make, scr).toHaveCount(0);
@@ -157,7 +157,7 @@ test("입력: 학생 넣기 → 칸마다 자동 저장, 만점 초과 거절, �
   await loginAs(page, "mk-ed@test.kr", "입력선생");
   await page.goto("/#/weiz/mock");
   await expect(page.getByRole("navigation", { name: "모의고사 화면" }).getByRole("link", { name: "성적 입력", exact: true })).toHaveClass(/on/);
-  await expect(page.getByRole("navigation", { name: "모의고사 화면" }).getByRole("link", { name: "시험 설정", exact: true })).toHaveCount(0); // 입력 권한은 설정 탭 없음(Q-03)
+  await expect(page.getByRole("navigation", { name: "모의고사 화면" }).getByRole("link", { name: "모의고사 설정", exact: true })).toHaveCount(0); // 입력 권한은 설정 탭 없음(Q-03)
   await page.getByRole("button", { name: "+ 학생 넣기" }).click();
   await expect(page.locator("dialog")).toContainText("모의가");
   await page.locator("dialog").getByText("모두 고르기").click();
@@ -379,7 +379,7 @@ test("종합성적·순위별 정리: 계산 파일 결과, 백분위 설명, �
   await shot(page, "54_모의_순위별정리");
 });
 
-test("문서 61: 모의고사는 성적 › 모의고사 한 곳에서만 입력 — 시험 설정에 실전특강 연결이 없고, 수업 평가 대시보드 학생 상세에서 읽기만", async ({ page, request }) => {
+test("문서 61: 모의고사는 성적 › 모의고사 한 곳에서만 입력 — 모의고사 설정에 실전특강 연결이 없고, 수업 평가 대시보드 학생 상세에서 읽기만", async ({ page, request }) => {
   const o = S.owner;
   await call(request, o, "classSetup", { kind: "course", name: "2028 영재학교반" });
   const c = (await call(request, o, "classMeta")).courses[0].id;
@@ -407,7 +407,7 @@ test("문서 61: 모의고사는 성적 › 모의고사 한 곳에서만 입력
   await expect(page.locator(".chip", { hasText: "실전특강 연결" })).toHaveCount(0);
   // 수업 › 성적 입력: 실전특강 평가 원점수 칸은 그대로 입력, 작업공간 A 모의고사는 여기서 넣지 않는다는 안내
   await page.goto(`/#/weiz/class/${term}/input`);
-  await expect(page.locator(".main")).toContainText("와이즈만 모의고사 점수는 여기가 아니라 모의고사에서 넣습니다");
+  await expect(page.locator(".main")).toContainText("시험을 안 본 학생은 출결을"); // 작업공간 A 모의고사는 다른 메뉴라는 안내는 [사용 안내] › 실전특강 사용법 글로 옮김(walk_score 9)
   await expect(page.locator("table.wk tbody tr", { hasText: "모의라" }).getByLabel("모의라 실전특강 평가 원점수")).toBeEditable(); // 칸 이름은 '학생명 항목명'(4회차 PR 4-B)
   // 평가 대시보드 학생 상세: 그 학생의 모의고사(성적 › 모의고사 종합성적과 같은 숫자), 출처·바로가기
   await page.goto(`/#/weiz/class/${term}/dash/${cls}/${S.모의라}`);

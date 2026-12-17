@@ -58,7 +58,7 @@ export function strengths(r: EvRow, st: EvStats, subjects: EvSubject[]): { good:
   if (r.mockSci != null && st.mockSci != null) { const d = r.mockSci - st.mockSci; push(d, `${EV} 과학 평균 ${f1(r.mockSci)}점, 반 평균 ${f1(st.mockSci)}보다 ${sg(d)}`, `${EV} 과학(${sg(d)})`); }
   if (r.trend.length >= 2) {
     const a = r.trend[0], b = r.trend[r.trend.length - 1], d = b.comp - a.comp;
-    if (Math.abs(d) >= 6) push(d / 2, `${EV} 종합 ${a.round}회 ${f1(a.comp)} → ${b.round}회 ${f1(b.comp)} (${sg(d)}, 200점)`, d > 0 ? `${EV} 상승 흐름(${sg(d)})` : `${EV} 하락 흐름(${sg(d)})`);
+    if (Math.abs(d) >= 6) push(d / 2, `${EV} 종합 ${a.round}회차 ${f1(a.comp)} → ${b.round}회차 ${f1(b.comp)} (${sg(d)}, 200점)`, d > 0 ? `${EV} 상승 흐름(${sg(d)})` : `${EV} 하락 흐름(${sg(d)})`);
   }
   if (r.agg.test != null && st.test != null) { const d = r.agg.test - st.test; push(d, `위클리테스트 평균 ${f1(r.agg.test)}점, 반 평균 ${f1(st.test)}보다 ${sg(d)}`, `테스트(${sg(d)})`); }
   if (r.agg.hw != null && st.hw != null) { const d = (r.agg.hw - st.hw) / 3; push(d, `과제 평균 ${f1(r.agg.hw)}점, 반 평균 ${f1(st.hw)}`, "과제 성실도"); }

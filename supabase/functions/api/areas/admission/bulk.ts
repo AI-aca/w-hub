@@ -7,7 +7,7 @@
 //                    W-HUB 는 서버가 비교하고 '있음/없음'만 돌려준다(바꾼 글자는 관리만 보므로 입력 권한에게 글자를 보내지 않음).
 //   admPending     — 글자로 바꿨고 아직 진단하지 않은 생기부(원본 listPendingRecords). 끝나지 않은 작업이 있으면 함께 보낸다(창을 닫았다 열어도 이어 보기).
 import { defineAction } from "../../lib/registry.ts";
-import { admWs, AREA, centerIds, recordOf } from "../../lib/admission_scope.ts";
+import { AREA, centerIds, onlyWeizAdm, recordOf } from "../../lib/admission_scope.ts";
 
 /** 이름·학교 비교용: 빈칸을 모두 뺀다(원본 nm) */
 const nm = (s: unknown) => String(s ?? "").replace(/\s+/g, "");
@@ -19,6 +19,7 @@ export default [
     // 올린 생기부의 바꾼 글자 앞부분(3,000자, 빈칸 뺌)에 등록한 이름·학교가 있는지(원본 bulkOne 의 확인). 글자는 돌려주지 않는다
     name: "admRecordCheck", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body: b, access }) => {
+      onlyWeizAdm(ws);
       const { rec, student } = await recordOf(tx, ws, access!, b.record_file_id);
       const [t] = await tx`select left(parsed_text, 20000) as head from admission.record_files where id = ${rec.id}`;
       if (t?.head == null) return { ok: true, ready: false, name_ok: false, school_ok: false, has_school: !!student.school_name };
@@ -32,7 +33,7 @@ export default [
     // 끝나지 않은 작업은 한 번에 훑어 붙인다(학생마다 작업 표를 다시 훑으면 작업이 쌓일수록 느려짐 — 52번 4-6 측정: 학생 1,000명·작업 6만 건에서 10초 → 14ms, 색인 없이)
     name: "admPending", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, access }) => {
-      admWs(ws);
+      onlyWeizAdm(ws); // 일괄 진단 = 작업공간 A만(54번 E-12)
       const ids = centerIds(access!);
       const rows = await tx`
         select f.id::int as record_file_id, s.id::text as student_id, s.name, s.name_no, s.school_name, s.center_id::int as center_id,
@@ -42,10 +43,13 @@ export default [
         left join (select distinct on (x.target->>'student_id') x.target->>'student_id' as sid, x.id::text as id, x.status, x.kind from core.jobs x
                    where x.workspace_id = ${ws} and x.area = ${AREA} and x.status in ('queued', 'running')
                    order by x.target->>'student_id', x.created_at desc) j on j.sid = s.id::text
-        where f.status = 'active' and f.parsed_text is not null and f.stage in ('A', 'B', 'C')
+        where f.status = 'active' and f.parsed_text is not null
+          -- 3학년 1학기까지(ALL)는 W-HUB 에서 올린 파일만(옛 과학고에서 옮긴 전 학기 글은 이미 옛 채점 결과가 있어 일괄 진단 대상이 아님, 항목 116 고칠 것 3)
+          and (f.stage in ('A', 'B', 'C') or (f.stage = 'ALL' and f.legacy_key is null))
           and not exists (select 1 from admission.diagnoses d where d.record_file_id = f.id and d.status = 'active')
           and s.workspace_id = ${ws} and s.status = 'active'
-          and exists (select 1 from people.student_tracks t where t.student_id = s.id and t.track = 'sci' and t.status = 'active')
+          and exists (select 1 from people.student_tracks t left join admission.profiles p on p.track_id = t.id
+                      where t.student_id = s.id and t.track = 'sci' and t.status = 'active' and p.diag_hidden_at is null) -- 생기부 목록에서 숨긴 줄은 빼고(0030 · 항목 116 71번)
           and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))
         order by f.uploaded_at, f.id
         limit 500`;

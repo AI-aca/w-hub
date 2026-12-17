@@ -1,11 +1,13 @@
 // 관리(admin) 서버 보안·동시수정·로그 성능 시험 (SV1·SV2·SV3·SV5·SV6)
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
 import { race, watch } from "./race.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 const assert = (v: unknown, m?: string) => ok(v, m);
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 
-const JWKS_PORT = Number(Deno.env.get("WHUB_TEST_JWKS_PORT") ?? 8097);
+import { testPort } from "../local/ports.mjs";
+const JWKS_PORT = testPort("WHUB_TEST_JWKS_PORT", 8097);
 Deno.env.set("SUPABASE_DB_URL", Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres");
 Deno.env.set("WHUB_GOOGLE_JWKS_URL", `http://localhost:${JWKS_PORT}/certs`);
 Deno.env.set("WHUB_GOOGLE_ISSUER", TEST_ISSUER);
@@ -460,10 +462,19 @@ Deno.test({ name: "SV6 동시 경합: 승인 원장 2명 상호 해제·차단·
   try {
     for (const [label, op] of scenarios) {
       // 동작 이름은 시나리오마다 다름(userSave 또는 userDelete) — 위에서 두 동작 모두 race([...]) 로 선언됨
+      // 상호 차단·상호 승인 대기: 먼저 끝난 저장이 상대를 승인 밖으로 바꾸며 그 세션을 지우므로, 늦게 출발한 쪽의 401 no_session(로그인 확인에서 막힘)도 의도된 답
+      const dropsSession = label === "상호 차단" || label === "상호 승인 대기";
       await race([label === "상호 삭제" ? "userDelete" : "userSave"], {
-        rounds: 5, setup: ensureTwoOwners, statuses: [200, 400],
+        rounds: 5, setup: ensureTwoOwners,
+        // 둘 다 200 이 되는 일은 없다: 하나만 성공. 진 쪽은 400(마지막 원장 지킴), 위 두 시나리오만 401 no_session 도 받음(다른 401·5xx 는 실패)
+        ...(dropsSession ? { ok: 1 } : { statuses: [200, 400] }),
         calls: [([t1]) => op(t1, "o2@test.kr"), ([, t2]) => op(t2, "owner@test.kr")],
-        check: async () => {
+        check: async (rs) => {
+          if (dropsSession) {
+            const lost = rs.find((r) => r.status !== 200)!;
+            assert(lost.status === 400 || (lost.status === 401 && lost.json?.code === "no_session"),
+              `${label}: 진 쪽 응답 ${lost.status}/${lost.json?.code ?? ""} — 400 또는 401 no_session 만 받음`);
+          }
           const [{ n }] = await db`select count(*)::int as n from core.users where is_owner and status = 'approved'`;
           assert(n >= 1, `${label}: 남은 승인 원장 ${n}명`);
         },

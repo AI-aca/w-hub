@@ -149,7 +149,7 @@ test("X-2: 권한 없는 메뉴·없는 주소·관리 메뉴를 직접 열면 �
   const card = page.getByTestId("denied");
   await expect(card).toHaveAttribute("data-kind", "perm");
   await expect(page.getByRole("heading", { name: "이 화면을 볼 권한이 없습니다" })).toBeVisible();
-  await expect(card).toContainText("‘관리’ 화면은 원장님 계정만 볼 수 있습니다.");
+  await expect(card).toContainText("이 화면은 원장님 계정만 씁니다. 권한 단계의 관리와는 다른 것입니다.");
   await expect(page).toHaveURL(/#\/weiz\/admin\/users$/);
   await shot2(page, "Q97_X-2_관리_권한없음");
   await page.goto("/#/weiz/naesin/qinput");

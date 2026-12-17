@@ -10,6 +10,8 @@
 //   ban   (엄격, 예외 0) 화면_기준 6-2 1·4: 글 칸(textarea)은 공용 부품 grow() 하나로(손잡이 없이 글 길이만큼) · CSS resize 는 none 만 ·
 //         아직 안 된 것을 드러내는 말('N단계'·'옮기는 중'·'준비 중')을 화면에 쓰지 않는다(인쇄 성적표처럼 원본 글자 그대로인 곳만 keep).
 //         html`…` 의 정적 글자(${…}·<…> 뺀 것)에 개발 글자(ver·ID·null·undefined·NaN) · 브라우저 기본 파일 칸 · 메일 앞부분을 이름 대신 쓰기(화면_기준 2-3).
+//   live  (늘리지 않기) 사람이 고치는 칸의 값 묶음 .value=${…}·.checked=${…} 는 live(…) 로. lit 는 마지막으로 넣은 값과만 견줘서, 상태를 되돌려도(버리기·취소·다시 불러오기)
+//         그 값이 전과 같으면 칸을 고치지 않아 버린 글이 남아 보이고 그대로 저장될 수 있다(#163 검사에서 드러남). 지금 있는 것은 파일별 개수가 기준보다 늘면 실패.
 //   규칙 옵션: keep(일부러 남긴 파일 → 이유) · only(이 경로에서만 보는 규칙, 정규식) · html(html`…` 정적 글자만 본다)
 // 지금 있는 위반은 tools/ui-baseline.json 에 적혀 있다(고칠 차례: docs/계획서.md 14장 '화면 다시 만들기'). 기준 파일은 줄이기만 한다.
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -58,12 +60,17 @@ const WORDS = [
     why: "실전특강 화면에서 '성적표'만 쓰면 모의고사 성적표와 헷갈림 — '실전특강 성적표'(화면_기준 2-1)" },
 ];
 
+/** 사람이 고치는 칸의 값 묶음인데 live(…) 를 쓰지 않은 것 */
+const LIVE = /\.(?:value|checked)=\$\{(?!\s*live\()/g;
+
 /** 엄격 규칙(예외 0, 기준 파일 없음) */
 const BANS = [
   { bad: /<textarea\b(?![^>]*\$\{grow\(\)\})/g, ts: true, why: "글 칸은 <textarea ${grow()} …> — 손잡이 없이 글 길이만큼 늘고 줄어드는 공용 부품(shared/ui/textbox.ts)" },
   { bad: /resize\s*:\s*(?!none)[a-z-]+/g, css: true, ts: true, why: "글 칸 크기 손잡이는 두지 않는다(resize:none 만, 높이는 grow() 가 맞춤)" },
   { bad: /\d+\s?단계/g, ts: true, why: "'N단계'는 만드는 차례 말 — 화면에 쓰지 않는다",
     keep: { "web/src/areas/scores/report_view.ts": "학생에게 주는 모의고사 성적표(인쇄)는 원본과 글자까지 같게 맞춘 화면 — '2단계 지필'은 입시 전형 이름" } },
+  { bad: /옛\s|예전|\(구\)/g, ts: true, why: "화면 글에 '옛·예전·(구)'를 쓰지 않는다 — 선생님은 무엇이 옛 것인지 모름. '옮겨 온 채점 결과'·'이전 버전'·'지금 문항에 없음'처럼 무엇인지 말로(항목 117 2절 표 11~17)",
+    keep: { "web/src/areas/scores/guide_text.ts": "모의고사 옛 사용법 글은 원본 본문을 한 글자도 바꾸지 않고 옮긴 것(검수 Cf164 H1 총괄 결정, guide.spec 이 원본 글과 대조) — '예전에'는 그 본문 글자" } },
   { bad: /옮기는 중|준비 중/g, ts: true, why: "아직 안 된 것은 숨긴다(화면_기준 1-6) — '옮기는 중'·'준비 중'을 화면에 쓰지 않는다" },
   { bad: /(?<![A-Za-z_])DB(?![A-Za-z_])/g, ts: true, why: "개발 약어 'DB'를 화면에 쓰지 않는다(화면_기준 2-3) — '저장된 자료'처럼 쉬운 말로(확인 창 글은 화면 시험이 열지 않아 여기서 막는다)" },
   { bad: /(?<!<div class="[^"]*\btbox\b[^"]*"(?: style="[^"]*")?>\s*)<table\b/g, ts: true, why: "표는 공용 표 상자 <div class=\"tbox\"> 바로 안에 둔다(화면_기준 4-3) — 좁은 화면에서 표가 그 상자 안에서만 옆으로 밀리고 본문·카드 밖으로 나가지 않게" },
@@ -136,7 +143,7 @@ const htmlText = (s) => [...s.matchAll(/\bhtml`/g)].map((m) => tplParts(s, m.ind
 function scan(file, src) {
   const css = file.endsWith(".css");
   const s = strip(src, css);
-  const hits = { unit: {}, color: {}, word: {}, ban: {} };
+  const hits = { unit: {}, color: {}, word: {}, ban: {}, live: {} };
   const inc = (r, k) => { hits[r][k] = (hits[r][k] ?? 0) + 1; };
   for (const m of (css ? s : styleParts(s)).matchAll(BAD_UNIT)) inc("unit", m[0].trim());
   for (const m of (css ? dropTokens(s) : s).matchAll(COLOR)) {
@@ -146,13 +153,14 @@ function scan(file, src) {
   // keep: 일부러 남긴 파일(원본 글자 대조 대상 등)은 그 규칙에서 뺀다 — 이유는 규칙의 keep 에 적는다
   const ht = css ? "" : htmlText(s);
   for (const b of BANS) { if ((css ? !b.css : !b.ts) || b.keep?.[file] || (b.only && !b.only.test(file))) continue; for (const m of (b.html ? ht : s).matchAll(b.bad)) inc("ban", `${m[0]} → ${b.why}`); }
+  if (!css) for (const m of s.matchAll(LIVE)) { void m; inc("live", ".value·.checked 묶음에 live 없음"); }
   if (!css) for (const w of WORDS) { if (w.keep?.[file] || (w.only && !w.only.test(file))) continue; for (const m of s.matchAll(w.bad)) { void m; inc("word", `${w.bad.source} → ${w.good}`); } }
   return hits;
 }
 
 function collect() {
   const files = walk(join(ROOT, "web/src")).map(rel).filter((f) => /\.(ts|css)$/.test(f));
-  const all = { unit: {}, color: {}, word: {}, ban: {} };
+  const all = { unit: {}, color: {}, word: {}, ban: {}, live: {} };
   for (const f of files) {
     const h = scan(f, readFileSync(join(ROOT, f), "utf8"));
     for (const r of Object.keys(all)) if (Object.keys(h[r]).length) all[r][f] = h[r];
@@ -182,6 +190,7 @@ if (process.argv.includes("--self")) {
     ["a.ts", 'html`<button aria-label="앞">◀</button><button>🗑 삭제</button>`', "word", 1],
     ["a.ts", 'html`<button title="삭제" aria-label="삭제">✕</button><button aria-label="중요">★</button><button>↑</button><button aria-label="앞 학생">◀</button><button aria-label="다음 학생">▶</button><th>번호</th><th>순서</th><button>엑셀로 내보내기</button><b>수학 계열</b> ${n.toLocaleString()}`', "word", 0],
     ["a.ts", 'html`<textarea rows="3"></textarea>`', "ban", 1], ["a.css", ".x{resize:vertical}", "ban", 1], ["a.ts", 'html`<p>5단계 자료</p>`', "ban", 1],
+    ["a.ts", 'html`<span>옛 과학고 채점</span>`', "ban", 1], ["a.ts", 'const t = "(구) 항목"', "ban", 1], ["a.ts", '// 옛 사이트와 같게', "ban", 0],
     ["a.ts", 'html`<span>옮기는 중</span>`', "ban", 1], ["a.ts", 'html`<p>준비 중입니다</p>`', "ban", 1],
     ["a.ts", 'html`<textarea ${grow()} .value=${v}></textarea>` // 5단계 준비 중', "ban", 0], ["a.css", "textarea{resize:none}", "ban", 0],
     ["web/src/areas/scores/report_view.ts", 'html`<p>2단계 지필</p>`', "ban", 0],
@@ -202,6 +211,10 @@ if (process.argv.includes("--self")) {
     ["a.ts", 'const css = CSS.replace(/@media print\\{[\\s\\S]*$/, ""); html`<b title="ID">${v ?? "-"} · ${"null"} · ${`${n} ver`}</b>`', "ban", 0],
     ["web/src/areas/class/x.ts", 'html`<h3>성적표</h3>`', "word", 1], ["web/src/areas/class/x.ts", 'html`<h3>${EV} 성적표 · 실전특강 성적표 · 모의고사 성적표</h3>`', "word", 0],
     ["web/src/areas/scores/x.ts", 'html`<h3>성적표</h3>`', "word", 0],
+    // live: 값 묶음은 live(…) 로(주석 안의 글은 보지 않음)
+    ["a.ts", 'html`<textarea ${grow()} .value=${S.text}></textarea>`', "live", 1], ["a.ts", 'html`<input type="checkbox" .checked=${on}>`', "live", 1],
+    ["a.ts", 'html`<select .value=${k}></select>`', "live", 1],
+    ["a.ts", 'html`<textarea ${grow()} .value=${live(S.text)}></textarea><input .checked=${ live(on) }>` // .value=${x}', "live", 0],
     // PR #102 검수 낮음 2: ${…} 안 정규식 리터럴의 따옴표·중괄호 — 뒤 정적 글자를 놓치거나(누락) 정규식 안을 화면 글자로 보지(오탐) 않는다. 나눗셈은 정규식으로 보지 않는다
     ["a.ts", 'html`<b>${s.replace(/"/g, "")}</b><p>상태: null</p>`', "ban", 1], ["a.ts", "html`<b>${s.replace(/'/g, '')}</b><p>상태: null</p>`", "ban", 1],
     ["a.ts", 'html`<b>${s.split(/["\']/)[0]}</b><p>상태: null</p>`', "ban", 1], ["a.ts", 'html`<i>${a / b}</i><p>상태: null</p>`', "ban", 1],
@@ -218,7 +231,7 @@ if (process.argv.includes("--self")) {
 
 const now = collect();
 if (process.argv.includes("--write")) {
-  writeFileSync(BASE, JSON.stringify({ color: now.color, word: now.word }, null, 1) + "\n");
+  writeFileSync(BASE, JSON.stringify({ color: now.color, word: now.word, live: now.live }, null, 1) + "\n");
   console.log("tools/ui-baseline.json 을 지금 수로 다시 썼습니다. git diff 로 늘어난 줄이 없는지 확인하세요.");
   process.exit(0);
 }
@@ -226,10 +239,10 @@ const base = JSON.parse(readFileSync(BASE, "utf8"));
 const errs = [], fewer = [];
 for (const [f, h] of Object.entries(now.ban)) for (const [k, n] of Object.entries(h)) errs.push(`[ban] ${f}: ${k} (${n}곳, 예외 없음)`);
 for (const [f, h] of Object.entries(now.unit)) for (const [k, n] of Object.entries(h)) errs.push(`[unit] ${f}: ${k} ${n}곳 → px 로(rem·em·pt 등 글자 기준 단위 금지, 전역 규칙 5)`);
-for (const r of ["color", "word"]) {
+for (const r of ["color", "word", "live"]) {
   for (const [f, h] of Object.entries(now[r])) for (const [k, n] of Object.entries(h)) {
     const b = base[r]?.[f]?.[k] ?? 0;
-    if (n > b) errs.push(`[${r}] ${f}: ${k} ${b} → ${n}곳 ` + (r === "color" ? "→ app.css 의 색 토큰 var(--…) 을 쓰세요(새 색이 꼭 필요하면 :root 에 토큰으로 더하고 docs/화면_기준.md 1절에 적기)" : `→ '${k.split(" → ")[1]}' 로(${WORDS.find((w) => k.startsWith(w.bad.source))?.why})`));
+    if (n > b) errs.push(`[${r}] ${f}: ${k} ${b} → ${n}곳 ` + (r === "color" ? "→ app.css 의 색 토큰 var(--…) 을 쓰세요(새 색이 꼭 필요하면 :root 에 토큰으로 더하고 docs/화면_기준.md 1절에 적기)" : r === "live" ? "→ .value=${live(…)} 처럼 live 로(입력 처리기가 상태를 늘 같이 고치는지 먼저 확인 — 아니면 live 가 쓰던 글을 지운다)" : `→ '${k.split(" → ")[1]}' 로(${WORDS.find((w) => k.startsWith(w.bad.source))?.why})`));
   }
   for (const [f, h] of Object.entries(base[r] ?? {})) for (const [k, b] of Object.entries(h)) if ((now[r][f]?.[k] ?? 0) < b) fewer.push(`[${r}] ${f}: ${k} ${b} → ${now[r][f]?.[k] ?? 0}`);
 }

@@ -3,21 +3,24 @@
 //   없으면 원본처럼 멈추고 알린다. 지시문은 6-5(설정 편집)·6-7(옛 자료 옮기기)로 들어온다.
 // 요청 설정은 원본 생기부분석 서버 함수(v33)와 같게: 온도 0 · JSON 응답(근거 뽑기·조언) · 5xx·429·빈 응답은 한 번 더(geminiRaw),
 //   PDF → 글자는 최대 출력 65,536 · 안전 필터 끔 · 안전 필터 차단이면 실패(geminiParse).
+// 작업공간 B AI 자동 채점(7-D)만 원본 외고처럼 최대 출력·안전 필터 끔·JSON 잘라 읽기를 더한다(FO_AI, 선택 인자 — 작업공간 A 요청은 그대로).
 // 일부러 다름: 모델은 설정 하나(원본은 PDF 변환만 flash 계열 두 개를 차례로) — 52번 4-4 D-7.
 // 시간: 작업은 한 번 실행에 한 단계만 돈다(admission_job.ts). 한 단계의 AI 기다림은 모두 STEP_BUDGET_MS 안에서 끝낸다
 //   (한 번 기다림 = 남은 시간과 TIMEOUT_MS 중 짧은 것, 다시 하기는 남은 시간이 있을 때만).
 // 바깥 호출을 기다리는 동안 DB 연결을 잡지 않는다(이 파일은 DB 를 쓰지 않음 — 읽기는 부르는 쪽 짧은 트랜잭션에서).
 import type { Tx } from "./db.ts";
-import { fail } from "./util.ts";
+import { fail, Fail } from "./util.ts";
 import { encodeBase64 } from "./b64.ts";
 
 export const PROMPT_AREA = "admission";
 /** ex_keep = 합격 사례 추출의 두 번째 거르기(6-6). 원본은 서버 코드에 박혀 있었다 — W-HUB 는 설정에서 넣는 지시문(없으면 거르지 않음, 52번 4-7) */
-export const PROMPT_KEYS = ["pdf", "common", "area1", "area2", "area3", "gate", "advice", "ex_keep", "essay_help", "essay_check", "iq_ps", "iq_record"] as const;
+export const PROMPT_KEYS = ["pdf", "common", "area1", "area2", "area3", "gate", "advice", "ex_keep", "essay_help", "essay_check", "iq_ps", "iq_record", "fo_report"] as const;
 export type PromptKey = typeof PROMPT_KEYS[number];
+/** 작업공간 B(외고·국제고)에만 있는 지시문(7-D: AI 자동 채점의 종합 총평 — 원본은 코드에 박혀 있던 글) */
+export const FOREIGN_ONLY_KEYS: readonly PromptKey[] = ["fo_report"];
 export const PROMPT_KO: Record<PromptKey, string> = {
   pdf: "PDF 글자 바꾸기", common: "공통", area1: "영역 1", area2: "영역 2", area3: "영역 3", gate: "내신 관문", advice: "조언", ex_keep: "합격 사례 거르기",
-  essay_help: "자소서 AI 도움받기", essay_check: "자소서 체크리스트", iq_ps: "예상질문(자소서 기반)", iq_record: "예상질문(생기부 기반)",
+  essay_help: "자소서 AI 도움받기", essay_check: "자소서 체크리스트", iq_ps: "예상질문(자소서 기반)", iq_record: "예상질문(생기부 기반)", fo_report: "종합 총평",
 };
 export interface AiKey { key: string; model: string }
 
@@ -49,6 +52,18 @@ export async function promptsOf(tx: Tx, ws: string, keys: readonly PromptKey[]):
 /** 없는 지시문 이름(화면 안내용) */
 export const missingPrompts = (p: Partial<Record<PromptKey, string>>, keys: readonly PromptKey[]): string[] => keys.filter((k) => !p[k]).map((k) => PROMPT_KO[k]);
 
+/** AI 작업을 지금 시작할 수 없는 까닭(없으면 null) — jobReady·exReady·자소서 AI 가 멈출 때 쓰는 판정을 그대로 화면 응답에도 싣는다(화면이 다시 세지 않게).
+ *  code = ai_off(AI 키 없음) · prompt_missing(지시문 없음, keys = 빠진 지시문 열쇠 — 화면이 그 지시문이 사는 설정으로 링크) */
+export interface AiBlock { code: "ai_off" | "prompt_missing"; msg: string; keys?: PromptKey[] }
+export const AI_OFF_MSG = "AI 키가 아직 없습니다. 원장님이 서버 설정에 직접 넣은 뒤 다시 해 주세요.";
+export async function aiBlock(tx: Tx, ws: string, need: readonly PromptKey[], where: string): Promise<AiBlock | null> {
+  if (!(await aiKey(tx))) return { code: "ai_off", msg: AI_OFF_MSG };
+  const p = await promptsOf(tx, ws, need), keys = need.filter((k) => !p[k]);
+  return keys.length ? { code: "prompt_missing", msg: `AI 지시문이 아직 없습니다(${missingPrompts(p, keys).join(", ")}). ${where}`, keys } : null;
+}
+/** 화면 응답에 실을 때: 모델 이름 설정이 틀려 멈춘 경우(aiKey 의 fail)도 화면을 깨지 않고 그 까닭으로 잠근다 */
+export const softBlock = (p: Promise<AiBlock | null>): Promise<AiBlock | null> => p.catch((e) => (e instanceof Fail ? { code: "ai_off" as const, msg: e.message } : Promise.reject(e)));
+
 const URL_OF = (model: string) => `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
 const TIMEOUT_MS = 240_000;
 /** 한 단계(서버 함수 한 번 실행)의 AI 기다림 한도. 서버 함수 실행 한도(유료 400초로 알려짐, 미확인) 안에서 저장할 여유를 남긴다 */
@@ -77,38 +92,98 @@ async function post(k: AiKey, body: unknown, until?: number): Promise<{ status: 
 }
 const errText = (d: Record<string, unknown>, status: number) => String(obj(d.error).message ?? status).slice(0, 120);
 const textOf = (c: unknown) => arr(obj(obj(c).content).parts).map((p) => String(obj(p).text ?? "")).join("");
+const SAFETY_OFF = ["HARM_CATEGORY_HARASSMENT", "HARM_CATEGORY_HATE_SPEECH", "HARM_CATEGORY_SEXUALLY_EXPLICIT", "HARM_CATEGORY_DANGEROUS_CONTENT"]
+  .map((category) => ({ category, threshold: "BLOCK_NONE" }));
+
+/** 호출 설정 더하기(없으면 작업공간 A 와 같은 요청 그대로) */
+export interface AiOpt { maxOut?: number; safetyOff?: boolean; cutJson?: boolean; retryAll?: boolean }
+/** 작업공간 B AI 자동 채점(7-D) = 원본 외고 evaluateStudentRecord 두 호출(근거 뽑기·총평)과 같게: 최대 출력 65,536 · 안전 필터 끔 ·
+ *  응답에서 JSON 부분만 읽기 · 실패하면 무엇이든 한 번 더(원본 494~561·579~626줄 — 같은 모델로 최대 2번) */
+export const FO_AI: AiOpt = { maxOut: 65536, safetyOff: true, cutJson: true, retryAll: true };
+
+/** 한 번 부르기. 실패면 글과 '5xx·429·빈 응답이라 다시 해 볼 만한지'를 돌려준다(연결 실패·시간 초과는 post 가 바로 멈춤) */
+async function textOnce(k: AiKey, parts: Part[], asJson: boolean, until: number | undefined, temperature: number, opt?: AiOpt):
+  Promise<{ text: string } | { err: string; soft: boolean }> {
+  const gen = asJson ? { temperature, responseMimeType: "application/json" } : { temperature };
+  const body = opt
+    ? { contents: [{ role: "user", parts }], generationConfig: opt.maxOut ? { ...gen, maxOutputTokens: opt.maxOut } : gen, ...(opt.safetyOff ? { safetySettings: SAFETY_OFF } : {}) }
+    : { contents: [{ role: "user", parts }], generationConfig: gen };
+  const { status, d } = await post(k, body, until);
+  if (status < 200 || status >= 300) return { err: `AI 오류: ${errText(d, status)}`, soft: status >= 500 || status === 429 };
+  const c = arr(d.candidates)[0], text = textOf(c);
+  if (text) return { text };
+  // 안전 필터에 걸린 빈 응답은 까닭을 알린다(설정을 더한 호출만 — 작업공간 A 글은 그대로)
+  return { err: opt && obj(c).finishReason === "SAFETY" ? "AI 안전 필터에 걸려 결과를 받지 못했습니다. 잠시 뒤 다시 해 보고, 계속되면 원장님께 알려 주세요." : "AI가 빈 응답을 보냈습니다.", soft: true };
+}
 
 /** 원본 geminiRaw: 온도 0(JSON 이면 JSON 응답), 5xx·429·빈 응답은 한 번 더 */
-export async function geminiText(k: AiKey, parts: Part[], asJson: boolean, until?: number, temperature = 0): Promise<{ text: string; model: string }> {
+export async function geminiText(k: AiKey, parts: Part[], asJson: boolean, until?: number, temperature = 0, opt?: AiOpt): Promise<{ text: string; model: string }> {
   let last = "";
   for (let i = 0; i < 2; i++) {
     if (i > 0 && left(until) < 30_000) break; // 다시 하기는 남은 시간이 있을 때만
-    const { status, d } = await post(k, { contents: [{ role: "user", parts }], generationConfig: asJson ? { temperature, responseMimeType: "application/json" } : { temperature } }, until);
-    if (status < 200 || status >= 300) {
-      last = `AI 오류: ${errText(d, status)}`;
-      if (status >= 500 || status === 429) continue;
-      fail(last, 502, "ai_failed");
-    }
-    const text = textOf(arr(d.candidates)[0]);
-    if (!text) { last = "AI가 빈 응답을 보냈습니다."; continue; }
-    return { text, model: k.model };
+    const r = await textOnce(k, parts, asJson, until, temperature, opt);
+    if ("text" in r) return { text: r.text, model: k.model };
+    last = r.err;
+    if (!r.soft) fail(last, 502, "ai_failed");
   }
   return fail(last || "AI 호출에 실패했습니다.", 502, "ai_failed");
 }
 
-/** 원본 gemini: JSON 으로 읽기 */
-export async function geminiJson(k: AiKey, prompt: string, until?: number): Promise<{ data: unknown; model: string }> {
-  const { text, model } = await geminiText(k, [{ text: prompt }], true, until);
-  try { return { data: JSON.parse(text), model }; } catch { return fail("AI 응답을 JSON으로 읽지 못했습니다.", 502, "ai_failed"); }
+/** 원본 외고 JSON 잘라 읽기: 처음 '{' 부터 중괄호 짝이 맞는 곳까지(짝이 안 맞으면 그대로) */
+export function cutJson(text: string): string {
+  const s = text.indexOf("{");
+  if (s < 0) return text;
+  let n = 0;
+  for (let i = s; i < text.length; i++) {
+    if (text[i] === "{") n++;
+    else if (text[i] === "}") n--;
+    if (n === 0) return text.substring(s, i + 1);
+  }
+  return text;
+}
+
+/** JSON 읽기. cut 이면 먼저 통째로 읽어 보고(객체가 나오면 그대로), 안 되면 원본처럼 JSON 부분만 잘라 다시 읽는다
+ *  (검수 N-1: 글자 값 안의 '}' 에서 잘려 맞는 JSON 을 못 읽던 것 — 통째로 읽히는 응답은 자르지 않는다) */
+export function readJson(text: string, cut?: boolean): unknown {
+  if (!cut) return JSON.parse(text);
+  try {
+    const v = JSON.parse(text);
+    if (v && typeof v === "object" && !Array.isArray(v)) return v;
+  } catch { /* 아래에서 잘라 읽음 */ }
+  return JSON.parse(cutJson(text));
+}
+
+/** AI 결과 글을 읽지 못했을 때 화면에 남는 글(PR #132 검수 L-B — 개발 낱말 없이, 몇 번 해 봤는지와 무엇을 하면 되는지).
+ *  작업공간 A(설정 없음)는 이 읽기를 다시 하지 않으므로(한 번) 횟수를 쓰지 않는다. 작업공간 B 는 두 번 해 본 뒤에만 '두 번' 글 */
+export const JSON_BAD = "AI 결과를 읽지 못했습니다. 잠시 뒤 다시 해 주세요.";
+export const JSON_BAD_TWICE = "AI 결과를 두 번 읽지 못했습니다. 잠시 뒤 [다시 시작]을 눌러 주세요.";
+/** 원본 gemini: JSON 으로 읽기. opt 가 있으면 그 설정으로 부르고, cutJson 이면 응답에서 JSON 부분만 잘라 읽는다.
+ *  retryAll(작업공간 B)이면 원본 외고처럼 실패는 무엇이든(HTTP 오류 모두·빈 응답·연결 실패·JSON 읽기 실패) 한 번 더 — 모두 합쳐 최대 2번 */
+export async function geminiJson(k: AiKey, prompt: string, until?: number, opt?: AiOpt): Promise<{ data: unknown; model: string }> {
+  if (!opt?.retryAll) {
+    const { text, model } = await geminiText(k, [{ text: prompt }], true, until, 0, opt);
+    try { return { data: readJson(text, opt?.cutJson), model }; } catch { return fail(JSON_BAD, 502, "ai_failed"); }
+  }
+  let last = "", tried = 0;
+  for (let i = 0; i < 2; i++) {
+    if (i > 0 && left(until) < 30_000) break; // 다시 하기는 남은 시간이 있을 때만(작업공간 A 와 같음)
+    tried++;
+    let r: { text: string } | { err: string; soft: boolean };
+    try { r = await textOnce(k, [{ text: prompt }], true, until, 0, opt); } catch (e) {
+      if (e instanceof Fail && e.code === "ai_failed") { last = e.message; continue; } // 연결 실패도 다시(원본 'Fetch failed')
+      throw e; // 시간 초과·시간 모자람은 다시 하지 않는다
+    }
+    if (!("text" in r)) { last = r.err; continue; }
+    try { return { data: readJson(r.text, opt.cutJson), model: k.model }; } catch { last = tried === 2 ? JSON_BAD_TWICE : JSON_BAD; }
+  }
+  return fail(last || "AI 호출에 실패했습니다.", 502, "ai_failed");
 }
 
 /** 원본 geminiParse: PDF → 글자(최대 출력 65,536 · 안전 필터 끔 · 안전 필터 차단이면 실패) */
 export async function geminiPdf(k: AiKey, pdf: Uint8Array, prompt: string, until?: number): Promise<{ text: string; model: string }> {
-  const safety = ["HARM_CATEGORY_HARASSMENT", "HARM_CATEGORY_HATE_SPEECH", "HARM_CATEGORY_SEXUALLY_EXPLICIT", "HARM_CATEGORY_DANGEROUS_CONTENT"]
-    .map((category) => ({ category, threshold: "BLOCK_NONE" }));
   const { status, d } = await post(k, {
     contents: [{ role: "user", parts: [{ inline_data: { mime_type: "application/pdf", data: encodeBase64(pdf) } }, { text: prompt }] }],
-    generationConfig: { temperature: 0, maxOutputTokens: 65536 }, safetySettings: safety,
+    generationConfig: { temperature: 0, maxOutputTokens: 65536 }, safetySettings: SAFETY_OFF,
   }, until);
   if (status < 200 || status >= 300) fail(`PDF 글자 바꾸기 실패 — ${errText(d, status)}`, 502, "ai_failed");
   const c = arr(d.candidates)[0];

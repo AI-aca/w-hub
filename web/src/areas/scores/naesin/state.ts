@@ -2,9 +2,10 @@
 // 5-B: 다른 분 입력 반영(5초마다 변경 번호 → 바뀐 줄만, 원본 C-12) · 함께 보는 중(15초) · 늦은 응답 막기(shared/ui/cell_queue syncGuard, 모의고사와 같은 장치).
 // 계산은 하지 않는다 — 요약·점수 범위는 shared/core/naesin_calc(서버와 같은 파일)로 그때그때 낸다.
 // 이 폴더는 영역 격리 규칙 때문에 scores 의 다른 파일을 가져오지 않는다(shared·shell 만).
-import { api, token } from "../../../shared/core/api";
+import { api, ApiError, token } from "../../../shared/core/api";
+import { thisSchoolYear } from "../../../shared/core/naesin_calc";
 import type { NaesinMarks, NaesinPickRes, PickCenter, PickSchool, PickSubject } from "../../../shared/core/naesin_pick";
-import { errMsg, every } from "../../../shared/ui/ui";
+import { errMsg, every, inBackground } from "../../../shared/ui/ui";
 import { syncGuard } from "../../../shared/ui/cell_queue";
 import type { App } from "../../../shell/app";
 import { parseRoute } from "../../../shared/core/route";
@@ -25,7 +26,9 @@ export const SLOTS: { sem: number; period: string }[] = [{ sem: 1, period: "중�
 export const N = {
   ws: "", err: "", boot: null as null | { centers: Center[]; subjects: Subject[]; schools: School[]; years: number[] },
   center: 0, year: 0, subject: "", sem: 1, period: "중간", level: "", school: 0, grade: 0,
-  list: null as ExamItem[] | null, listKey: "", marks: null as NaesinMarks | null, marksKey: "", sheet: null as Sheet | null, sheetKey: "", loading: "",
+  /** 첫 화면 시험을 저절로 고를지(주소에 시험이 없을 때 — 기록 있는 가장 최근 시험, 덧붙임 9-8). autoYear = 학년도도 거슬러 찾음(주소에 학년도도 없을 때) */
+  auto: true, autoYear: true, userExam: false, triedYears: [] as number[],
+  list: null as ExamItem[] | null, listKey: "", marks: null as NaesinMarks | null, marksKey: "", marksAt: "", sheet: null as Sheet | null, sheetKey: "", loading: "",
   /** 다른 분 입력 반영: 변경 번호·마지막으로 받은 줄 시각·함께 보는 중·반영 알림·5초 확인 멈춤 */
   rev: 0, since: "", viewers: [] as string[], fresh: "", stop: null as null | (() => void), watchKey: "",
 };
@@ -42,7 +45,7 @@ function loadPick(ws: string): { center: number; subject: string } {
 export function resetN(ws: string): void {
   N.stop?.();
   const p = loadPick(ws);
-  Object.assign(N, { ws, err: "", boot: null, center: p.center, year: 0, subject: p.subject, sem: 1, period: "중간", level: "", school: 0, grade: 0, list: null, listKey: "", marks: null, marksKey: "", sheet: null, sheetKey: "", loading: "",
+  Object.assign(N, { ws, err: "", boot: null, center: p.center, year: 0, subject: p.subject, sem: 1, period: "중간", level: "", school: 0, grade: 0, auto: true, autoYear: true, userExam: false, triedYears: [], list: null, listKey: "", marks: null, marksKey: "", marksAt: "", sheet: null, sheetKey: "", loading: "",
     rev: 0, since: "", viewers: [], fresh: "", stop: null, watchKey: "" });
   G = syncGuard();
 }
@@ -51,10 +54,22 @@ export const schoolsOf = (cid: number): School[] => (N.boot?.schools ?? []).filt
 export const keyOf = (): string => `${N.center}|${N.year}|${N.sem}|${N.period}|${N.subject}`;
 export const examId = (): number => N.sheet?.exam?.id ?? 0;
 
+/** 처음 받기: 기억해 둔 센터·과목이 있으면 이번 학년도 기록 점(marks)까지 naesinPick 한 번으로(기출 분석 bootPick 과 같은 꼴 — 전에는 목록만 받고
+ *  곧이어 loadMarks 가 같은 동작을 다시). 화면이 고르는 학년도(목록의 더 뒤 학년도·주소)와 다르면 loadMarks 가 그 범위를 한 번 더 받는다.
+ *  기억한 센터·과목을 서버가 받지 않으면(권한이 바뀜 등 400·403·404) 목록만 다시 받는다 */
+async function bootPick(): Promise<{ r: NaesinPickRes; key: string }> {
+  const year = N.year || thisSchoolYear(), key = N.center && N.subject ? `${N.center}|${year}|${N.subject}` : "";
+  if (key) {
+    try { return { r: await api<NaesinPickRes>("naesinPick", { area: "scores_naesin", center_id: N.center, school_year: year, subject: N.subject }), key }; }
+    catch (e) { if (!(e instanceof ApiError) || ![400, 403, 404].includes(e.status)) throw e; }
+  }
+  return { r: await api<NaesinPickRes>("naesinPick", { area: "scores_naesin" }), key: "" };
+}
 export async function loadBoot(app: App): Promise<void> {
   try {
-    const r = await api<NaesinPickRes>("naesinPick", { area: "scores_naesin" });
+    const { r, key } = await bootPick();
     N.boot = { centers: r.centers, subjects: r.subjects, schools: r.schools, years: r.years };
+    if (key && r.marks !== undefined) { N.marks = r.marks; N.marksKey = key; N.marksAt = key; }
   } catch (e) { N.err = errMsg(e); }
   app.redraw();
 }
@@ -68,14 +83,18 @@ export async function loadMarks(app: App, force = false): Promise<void> {
     const r = await api<NaesinPickRes>("naesinPick", { area: "scores_naesin", center_id: N.center, school_year: N.year, subject: N.subject });
     if (N.marksKey === key) {
       N.boot = { centers: r.centers, subjects: r.subjects, schools: r.schools, years: r.years };
-      N.marks = r.marks;
+      N.marks = r.marks; N.marksAt = key; // marksKey 는 부르기 전에 바뀌므로, 받은 기록 점이 어느 범위 것인지는 marksAt
     }
-  } catch { /* 다음 갱신에 */ }
+  } catch (e) {
+    // 첫 화면 고르기(auto)가 이 기록 점을 기다리는 중이면 '불러오는 중…'에 남지 않게 실패를 그 자리에 보인다(#161). 그 밖(점만 새로 받기)은 다음 갱신에
+    if (N.marksKey === key && N.auto && N.marksAt !== key) N.err = errMsg(e);
+  }
   app.redraw();
 }
-/** 센터·학년도의 시험 목록(호환용) */
-export async function loadList(app: App): Promise<void> {
-  void loadMarks(app, true);
+/** 센터·학년도의 시험 목록(호환용). marks = 기록 점도 새로(저장 뒤). 화면(view)은 false — 바로 뒤에 loadMarks 를 범위가 바뀐 때만 부르므로,
+ *  여기서 또 새로 받으면 첫 화면에 naesinPick 이 두 번 갔다(처음 받기에 기록 점까지 받은 뒤 같은 범위를 다시) */
+export async function loadList(app: App, marks = true): Promise<void> {
+  if (marks) void loadMarks(app, true);
   const key = `${N.center}|${N.year}`;
   N.listKey = key; N.list = null;
   try {
@@ -139,7 +158,7 @@ function watch(app: App, key: string): void {
     if (v.join() !== N.viewers.join()) { N.viewers = v; app.redraw(); }
   };
   const id0 = examId();
-  void ping(id0);
+  void inBackground(() => ping(id0)); // 첫 신호도 5초 확인과 같은 배경 요청(누른 링크의 요청으로 잡히면 그 링크가 잠깐 눌리지 않았다)
   N.stop = every(5000, async () => {
     if (keyOf() !== key || examId() !== id0 || !onInput()) { if (N.watchKey === key) N.watchKey = ""; return false; }
     if (++tick % 3 === 0) await ping(id0);
@@ -153,4 +172,25 @@ function watch(app: App, key: string): void {
     if (ch.rows.length) { N.fresh = "다른 분이 입력한 내용을 반영했습니다"; app.redraw(); }
     return true;
   });
+}
+
+const ORDER = [...SLOTS].reverse(); // 2학기 기말 → 2학기 중간 → 1학기 기말 → 1학기 중간
+/** 기록이 없을 때의 지금 학기 시험(3~5월 1학기 중간 · 6~8월 1학기 기말 · 9~10월 2학기 중간 · 그 밖 2학기 기말) */
+export function nowSlot(d = new Date()): { sem: number; period: string } {
+  const m = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", month: "numeric" }).format(d));
+  return m >= 3 && m <= 5 ? SLOTS[0] : m >= 6 && m <= 8 ? SLOTS[1] : m >= 9 && m <= 10 ? SLOTS[2] : SLOTS[3];
+}
+/** 첫 화면 시험 고르기(N.auto 일 때, 이 학년도 기록 점을 받은 뒤 부른다): 기록 있는 가장 최근 시험 → 없으면 자료 있는 앞 학년도 → 그래도 없으면 처음 학년도의 지금 학기.
+ *  true = 학년도를 바꿔 기록 점을 다시 받아야 함(그동안 화면은 기다림) */
+export function autoPick(years: number[]): boolean {
+  const hit = ORDER.find((x) => (N.marks?.scores ?? []).some((m) => m.semester === x.sem && m.period === x.period && m.rows > 0));
+  if (hit) { N.sem = hit.sem; N.period = hit.period; N.auto = false; return false; }
+  if (!N.triedYears.includes(N.year)) N.triedYears.push(N.year);
+  const back = N.autoYear ? years.filter((y) => y < N.year && !N.triedYears.includes(y)).sort((a, b) => b - a)[0] : undefined;
+  if (back) { N.year = back; N.marks = null; return true; }
+  const first = N.triedYears[0];
+  const now = nowSlot();
+  N.sem = now.sem; N.period = now.period; N.auto = false;
+  if (first !== N.year) { N.year = first; N.marks = null; return true; }
+  return false;
 }

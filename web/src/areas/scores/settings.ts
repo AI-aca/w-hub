@@ -1,11 +1,11 @@
-// 모의고사 › 시험 설정(관리 권한, Q-03. 원본 L1091~L1206): 기본 정보·시행일(Q-08)·환산 비율·'모의 종합 반영 안 함'(Q-09)·
+// 모의고사 › 모의고사 설정(관리 권한, Q-03. 원본 L1091~L1206): 기본 정보·시행일(Q-08)·환산 비율·'모의 종합 반영 안 함'(Q-09)·
 // 영역 이름·문항(번호·영역·배점)·학교별 합격 커트라인 줄. 실전특강 회차 연결(Q-01)·커트라인 그룹 번호(Q-10)는 없앴다(문서 61: 실전특강 평가는 다른 시험).
 // 칸마다 자동 저장(setup_save.ts — 성적 입력과 같은 장치, 통째 저장 단추 없음). 배점을 줄여 넣은 점수가 넘치면 그 칸만 거절(원본은 깎음 — 일부러 다름, D-04).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { fmax, parseRatio } from "../../shared/core/mock_calc";
-import { go } from "../../shared/core/route";
+import { go, href } from "../../shared/core/route";
 import { gridMove } from "../../shared/ui/grid";
 import { grow } from "../../shared/ui/textbox";
 import { ask, errMsg, personName, toast } from "../../shared/ui/ui";
@@ -60,7 +60,7 @@ function itemTable(app: App, s: Sheet, sb: Subj): TemplateResult {
       <option value="" ?selected=${!x}>-</option>${areas.map((a) => html`<option ?selected=${a === x}>${a}</option>`)}${x && !areas.includes(x) ? html`<option selected>${x}</option>` : nothing}</select>`;
   };
   return html`<div class="card"><div class="ch"><h3>${SUBJ_KO[sb]} 문항</h3><span class="note">${its.length}문항 · 만점 ${fmax(total)}</span><div class="sp"></div>
-      <button class="btn sm" @click=${() => void addItems(app, sb, 1)}>+ 1줄</button><button class="btn sm" @click=${() => void addItems(app, sb, 10)}>+ 10문항</button></div>
+      <button class="btn sm" @click=${() => void addItems(app, sb, 1)}>+ 문항</button><button class="btn sm" @click=${() => void addItems(app, sb, 10)}>+ 10문항</button></div>
     <div class="cb"><div class="gridwrap tbox mk-setbox"><table class="g mk-items" aria-label=${`${SUBJ_KO[sb]} 문항`}>
       <thead><tr><th>번호</th><th>영역</th><th>배점</th><th class="mk-act">순서·삭제</th></tr></thead><tbody>
       ${its.map((x, i) => { const id = x.id!; const rl = `${SUBJ_KO[sb]} ${x.no}번`; return html`<tr>
@@ -68,14 +68,14 @@ function itemTable(app: App, s: Sheet, sb: Subj): TemplateResult {
         <td class=${tdCls("item", id, "area")}>${area(id, x.area, i)}</td>
         <td class=${tdCls("item", id, "max")} @paste=${(e: ClipboardEvent) => void pasteSetup(app, "item", sb, i, 2, e)}>${cell(app, "item", id, "max", `${rl} 배점`, { type: "number", gr: i, gc: base + 2, cls: "" })}</td>
         <td class="mk-act"><button class="btn sm" aria-label=${`${rl} 위로`} ?disabled=${i === 0} @click=${() => void moveRow(app, "item", id, "up", its[i - 1].id!)}>↑</button><button class="btn sm" aria-label=${`${rl} 아래로`} ?disabled=${i === its.length - 1} @click=${() => void moveRow(app, "item", id, "down", its[i + 1].id!)}>↓</button><button class="btn sm bad" aria-label=${`${rl} 문항 삭제`} @click=${() => void delItem(app, x, sb)}>삭제</button></td></tr>`; })}
-    </tbody></table></div>${its.length ? html`<div class="note" style="margin-top:6px">엑셀에서 번호·영역·배점을 복사해 번호 칸에 붙여넣으면 한 번에 들어갑니다(넘친 줄은 새 문항으로).</div>` : html`<div class="empty">문항이 없습니다. [+ 1줄]·[+ 10문항]으로 문항을 더하세요.</div>`}</div></div>`;
+    </tbody></table></div>${its.length ? html`<div class="note" style="margin-top:6px">엑셀에서 번호·영역·배점을 복사해 번호 칸에 붙여넣으면 한 번에 들어갑니다(넘친 줄은 새 문항으로).</div>` : html`<div class="empty">문항이 없습니다. [+ 문항]·[+ 10문항]으로 문항을 더하세요.</div>`}</div></div>`;
 }
 
 function cutTable(app: App, s: Sheet): TemplateResult {
   const cs = s.cutoffs, full = cs.length + NEW.length >= 20;
   const make = async (n: (typeof NEW)[number]) => { if (!n.name.trim()) return; const i = NEW.indexOf(n); if (i >= 0) NEW.splice(i, 1); if (!(await addCutoff(app, n))) NEW.splice(i, 0, n); app.redraw(); };
   return html`<div class="card" style="margin-top:12px"><div class="ch"><h3>학교별 합격 커트라인(환산 점수)</h3><span class="note">최대 20줄</span><div class="sp"></div>
-      <button class="btn sm" ?disabled=${full} @click=${() => { NEW.push({ k: ++nk, name: "", math: "", sci: "" }); app.redraw(); }}>+ 1줄</button></div>
+      <button class="btn sm" ?disabled=${full} @click=${() => { NEW.push({ k: ++nk, name: "", math: "", sci: "" }); app.redraw(); }}>+ 커트라인</button></div>
     <div class="cb"><div class="gridwrap tbox mk-setbox"><table class="g mk-cut" aria-label="합격 커트라인">
       <thead><tr><th>구분(학교)</th><th>수학 환산</th><th>과학 환산</th><th>총점</th><th class="mk-act">순서·삭제</th></tr></thead><tbody>
       ${cs.map((c, i) => { const id = c.id!; const rl = `커트라인 ${i + 1}`; return html`<tr>
@@ -88,7 +88,7 @@ function cutTable(app: App, s: Sheet): TemplateResult {
           @input=${(e: Event) => { n[k] = (e.target as HTMLInputElement).value; }} @change=${() => void make(n)}>`;
         return html`<tr class="mk-new"><td class="inp">${inp("name", "이름")}</td><td class="inp">${inp("math", "수학", "number")}</td><td class="inp">${inp("sci", "과학", "number")}</td><td class="note">이름을 넣으면 저장</td>
           <td class="mk-act"><button class="btn sm" @click=${() => { NEW.splice(NEW.indexOf(n), 1); app.redraw(); }}>빼기</button></td></tr>`; })}
-    </tbody></table></div>${cs.length || NEW.length ? nothing : html`<div class="empty">커트라인 줄이 없습니다. [+ 1줄]을 누르고 학교 이름을 넣으세요.</div>`}</div></div>`;
+    </tbody></table></div>${cs.length || NEW.length ? nothing : html`<div class="empty">커트라인 줄이 없습니다. [+ 커트라인]을 누르고 학교 이름을 넣으세요.</div>`}</div></div>`;
 }
 
 export function settingsMain(app: App, s: Sheet): TemplateResult {
@@ -99,9 +99,10 @@ export function settingsMain(app: App, s: Sheet): TemplateResult {
       <button class="btn bad" @click=${async () => {
         if (!(await ask("시험 삭제", `${e.school_year}학년도 ${e.round}차 시험을 목록에서 삭제합니다. 응시자·점수는 지우지 않고 '삭제' 표시만 해 두므로, 원장님께 말씀하시면 되살릴 수 있습니다. 삭제할까요?`, "삭제"))) return;
         try { await api("mockDelete", { id: e.id, ver: e.ver }); toast("시험을 삭제했습니다.", "ok"); M.id = 0; M.sheet = null; await loadList(app); go(app.ws, "mock"); } catch (err) { toast(errMsg(err), "bad"); }
-      }}>삭제</button></div>
+      }}>시험 삭제</button></div>
     ${basic(app, s)}
     <div class="mk-cols" style="margin-top:12px">${itemTable(app, s, "math")}${itemTable(app, s, "sci")}</div>
     ${cutTable(app, s)}
+    <p class="note" style="margin-top:12px">다음 할 일: 문항·배점을 다 넣었으면 <a href=${href(app.ws, "mock", String(e.id), "input")}>성적 입력</a>에서 [+ 학생 넣기]로 응시 학생을 넣고 점수를 넣습니다.</p>
   </div>`;
 }

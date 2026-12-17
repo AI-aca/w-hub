@@ -4,6 +4,7 @@
 // 이미 있는 사례와 겹치면 건너뜀, 두 번째 거르기(지시문 ex_keep 이 있을 때만), 같은 파일 두 번 추출 막기·동시에 두 요청이면 작업 하나.
 // 자료는 모두 지어낸 가상 자료(가상 합격자·가상 생기부 글·지어낸 짧은 지시문). 실제 AI 는 부르지 않는다(가짜 응답). 저장소도 가짜.
 // 로컬 Postgres(db_reset 후). 시험 DB 주소는 SUPABASE_DB_URL 로 바꿀 수 있다.
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
 import { race, same, watch } from "./race.ts";
 import postgres from "postgres";
@@ -12,7 +13,8 @@ import { FAKE_KEY, serveStorage } from "./fake_storage.ts";
 import { rng } from "./wadmission/gen.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 
-const JWKS_PORT = Number(Deno.env.get("WHUB_TEST_JWKS_PORT") ?? 8096), STORE_PORT = Number(Deno.env.get("WHUB_TEST_STORE_PORT") ?? 8097);
+import { testPort } from "../local/ports.mjs";
+const JWKS_PORT = testPort("WHUB_TEST_JWKS_PORT", 8096), STORE_PORT = testPort("WHUB_TEST_STORE_PORT", 8097);
 const DB_URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
 Deno.env.set("SUPABASE_DB_URL", DB_URL);
 Deno.env.set("WHUB_GOOGLE_JWKS_URL", `http://localhost:${JWKS_PORT}/certs`);
@@ -157,11 +159,14 @@ Deno.test({ name: "추출: 뽑기 → 걸러서 바로 저장(생기부에 없�
     ["sci_research", "text", "가상 탐구 문장으로 물의 끓는점을 조사함"], ["math_research", "text", S2], ["seteuk_math", "text", S5], ["behavior_gifted", "text", S6], ["clubs", "name", "가상 과학 동아리"],
   ]);
   eq([...new Set(rows.map((r) => `${r.outcome}|${r.file_id}|${r.created_by}`))], [`sci_doc|${F.a}|xad@test.kr`]);
+  // 새로 저장한 줄 번호(saved_ids, 항목 116): 화면이 거름 조건과 상관없이 '신규'를 붙이는 데 씀 — 이 파일에서 넣은 줄 번호와 같음
+  eq(j.result.saved_ids, (await sql`select id::int as id from admission.exemplars where file_id = ${F.a} order by id`).map((r) => r.id), "saved_ids = 넣은 줄 번호");
   const [lg] = await sql`select detail from core.audit_log where action = '합격 사례 추출 저장' order by id desc limit 1`;
   eq(lg.detail, { file_id: F.a, found: 5, added: 5, skipped: 0, plain_dropped: 0, dropped: 2, keep: "skipped" }, "기록은 개수만");
   // 다른 파일(생기부 문장이 없는 글) → 이름형(동아리 이름)만 남고 그것도 이미 있는 사례라 건너뜀
   const j2 = await waitJob(ok200(await W(T.ad, "admExExtractStart", { file_id: F.b })).job_id);
   eq([j2.status, j2.message, j2.result.added, j2.result.skipped], ["done", "추출을 마쳤습니다: 0건 저장 · 1건은 이미 있는 사례와 겹쳐 건너뜀", 0, 1]);
+  eq(j2.result.saved_ids, [], "넣은 줄이 없으면 빈 목록");
   // 바꾼 글자가 200자 미만이면 시작 전에 막음
   await sql`update admission.exemplar_files set parsed_text = ${"가상 짧은 글"} where id = ${F.b}`;
   eq((await W(T.ad, "admExExtractStart", { file_id: F.b, redo: true })).json.error, "바꾼 글자가 너무 짧아(200자 미만) 추출할 수 없습니다. 원본 PDF를 확인해 주세요.");
@@ -246,7 +251,7 @@ Deno.test({ name: "파일: 이름·학교·구분 고치기(구분은 사례에�
   const add = ok200(await W(T.ad, "admExAdd", { path: up.path, outcome: "sci_doc", person: "가상셋" }));
   const bad = await waitJob(add.job_id);
   eq([bad.status, bad.error, (await sql`select parse_status from admission.exemplar_files where id = ${add.file_id}`)[0].parse_status],
-    ["failed", "업로드한 파일이 PDF가 아닙니다. 합격 사례 PDF 파일을 다시 업로드해 주세요.", "failed"]);
+    ["failed", "올린 파일이 PDF가 아닙니다. 합격 사례 PDF 파일을 다시 올려 주세요.", "failed"]);
   eq((await W(T.ad, "admExExtractStart", { file_id: add.file_id })).json.code, "not_ready");
   store.files.set(`exemplars/${up.path}`, new TextEncoder().encode("%PDF-1.4 가상 셋"));
   AI.pdf = DOC;

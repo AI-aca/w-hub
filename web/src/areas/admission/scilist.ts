@@ -8,11 +8,15 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api, ApiError } from "../../shared/core/api";
 import { href } from "../../shared/core/route";
-import { ask, errMsg, leavingPage, openDialog, toast, ymd } from "../../shared/ui/ui";
+import { ask, errMsg, leavingPage, openDialog, savingLeave, toast, ymd } from "../../shared/ui/ui";
 import { type SaveSt, saveState } from "../../shared/ui/save_state";
 import type { Col } from "../../shared/ui/table";
+import { admYearSel } from "../../shared/ui/admyear";
 import type { App } from "../../shell/app";
 import { can, centersOf } from "../../shell/app";
+import { studentEdit } from "../../shell/studentreg";
+import { stuSlot } from "../../shell/stuslot";
+import { AWAY } from "./student";
 import { L, label, loadList, type Row, sch } from "./state";
 import { essayLink, giftedPassed, KIND_KO, kindKeys, kindOf, PASS_KEYS, PASS_KO, SCI_SKIPPED, type SciKind, smsText } from "./sciwords";
 
@@ -32,7 +36,7 @@ const other = (k: SciKind): SciKind => (k === "gifted" ? "sci" : "gifted");
 /** 지금 고른 구분의 지원학교 */
 export const schoolOf = (r: Row, k: SciKind = L.kind) => (k === "gifted" ? r.gifted_school : r.target_school);
 /** 링크·문자가 없는 학생(원본 '-') */
-const noLink = (r: Row) => r.is_reference || r.track_status !== "active" || r.student_status !== "active";
+export const noLink = (r: Row) => r.is_reference || r.track_status !== "active" || r.student_status !== "active";
 
 /** 합불 자동 저장 상태(공용 저장 표시, 화면_기준 4-5): 서버가 답한 뒤에만 '저장됨'. n = 보내고 답을 기다리는 수 */
 const PS = { st: "" as SaveSt, n: 0, err: "", retry: null as (() => void) | null };
@@ -43,7 +47,7 @@ export const passSave = (): TemplateResult | typeof nothing => saveState(PS.st, 
 
 /** baseVer = 사람이 값을 고를 때 화면에 있던 줄의 ver. [저장 안 됨]으로 다시 보낼 때도 이 값을 그대로 보낸다 —
  *  실패와 다시 보내기 사이에 다른 선생님이 같은 학생 합불을 바꿨으면 서버 ver 검사(409)가 잡아 남의 값을 덮지 않는다(PR #110 검수 중간) */
-async function savePass(app: App, r: Row, k: PassKey, v: string, baseVer: number = r.ver): Promise<void> {
+export async function savePass(app: App, r: Row, k: PassKey, v: string, baseVer: number = r.ver): Promise<void> {
   PS.n++; PS.st = "saving"; PS.err = ""; PS.retry = null; app.redraw();
   try {
     const p = await api<Pick<Row, "ver" | PassKey>>("admPassSave", { track_id: r.track_id, key: k, value: v, ver: baseVer });
@@ -97,26 +101,27 @@ function passCell(app: App, r: Row, k: PassKey): TemplateResult {
 }
 
 /** 서버에서 링크 값 → 주소(지금 사이트 주소 + ?student=값) */
-async function linkOf(r: Row, o: { renew?: boolean; sms?: boolean } = {}): Promise<{ url: string; notice: string; until: string }> {
-  const t = await api<{ token: string; notice: string; expires_at?: string }>("admLink", { track_id: r.track_id, ...o });
-  return { url: essayLink(location.origin + location.pathname, t.token), notice: t.notice, until: ymd(t.expires_at) };
+export async function linkOf(r: Row, o: { renew?: boolean; sms?: boolean } = {}): Promise<{ url: string; notice: string; until: string; head?: string }> {
+  const t = await api<{ token: string; notice: string; expires_at?: string; sms_head?: string }>("admLink", { track_id: r.track_id, ...o });
+  return { url: essayLink(location.origin + location.pathname, t.token), notice: t.notice, until: ymd(t.expires_at), head: t.sms_head };
 }
 /** 링크가 열리는 마지막 날(서버 expires_at, 공용 날짜 형식) — 복사 알림 끝에 붙인다 */
-const untilNote = (until: string) => (until ? ` 이 링크는 ${until}까지 열립니다.` : "");
-async function copy(text: string, ok: string): Promise<void> {
+export const untilNote = (until: string) => (until ? ` 이 링크는 ${until}까지 열립니다.` : "");
+export async function copy(text: string, ok: string): Promise<void> {
   try { await navigator.clipboard.writeText(text); toast(ok, "ok"); } catch { toast("복사하지 못했습니다. 브라우저의 클립보드 권한을 확인해 주세요.", "bad"); }
 }
-async function copyLink(r: Row): Promise<void> {
+export async function copyLink(r: Row): Promise<void> {
   try { const l = await linkOf(r); await copy(l.url, "배포용 개별 링크가 복사되었습니다." + untilNote(l.until)); } catch (e) { toast(errMsg(e), "bad"); }
 }
-async function copySms(app: App, r: Row): Promise<void> {
+export async function copySms(app: App, r: Row): Promise<void> {
   try {
     const l = await linkOf(r, { sms: true });
-    await copy(smsText(cn(app, r.center_id), r.name, l.url, l.notice), "배포용 문자 내용과 링크가 복사되었습니다. 카카오톡이나 문자 앱에 붙여넣기 하세요." + untilNote(l.until));
+    // 작업공간 B: 머리말은 설정 글(sms_head, 코드에 기관 글자를 적지 않음 — 54번 E-8 ②)
+    await copy(smsText(cn(app, r.center_id), r.name, l.url, l.notice, l.head !== undefined ? { head: l.head } : undefined, app.me.workspaces.find((w) => w.id === app.ws)?.name ?? ""), "배포용 문자 내용과 링크가 복사되었습니다. 카카오톡이나 문자 앱에 붙여넣기 하세요." + untilNote(l.until));
   } catch (e) { toast(errMsg(e), "bad"); }
 }
 /** 입시 관리 끝내기 결과 알림(서버 links_closed = 막은 학생 링크 수). 같은 학생의 다른 학년도 입시 관리가 남아 있으면 링크는 그대로 열린다(링크는 학생 단위) */
-function hideNote(r: Row, hide: boolean, closed: number): string {
+export function hideNote(r: Row, hide: boolean, closed: number): string {
   if (!hide) return "다시 관리합니다. 막힌 링크는 되살아나지 않으니 링크를 새로 복사해 보내 주세요.";
   if (closed > 0) return `입시 관리를 끝냈습니다. 학생 링크 ${closed}개를 막았습니다.`;
   const other = (L.data?.rows ?? []).some((x) => x.student_id === r.student_id && x.track_id !== r.track_id && x.track_status === "active");
@@ -130,7 +135,7 @@ export function sciCols(app: App): Col<Row>[] {
   const pass = (k: PassKey, lab: string): Col<Row> => ({ key: k, label: lab, value: (r) => (skipped(r, k) ? r[k] || "-" : locked(r, k) ? "불" : shown(r[k])), cell: (r) => passCell(app, r, k) });
   const [k1, k2, kf] = kindKeys(L.kind), ko = KIND_KO[L.kind];
   return [
-    { key: "y", label: "학년도", value: (r) => r.school_year, num: true, cell: (r) => one(String(r.school_year)) },
+    { key: "y", label: "입시 학년도", value: (r) => r.school_year, num: true, cell: (r) => one(String(r.school_year)) },
     { key: "c", label: "센터", value: (r) => cn(app, r.center_id) || "—", cell: (r) => one(cn(app, r.center_id) || "—") },
     { key: "n", label: "학생", value: (r) => (r.is_reference ? "1_" : "0_") + label(r),
       cell: (r) => one(html`<b>${r.is_reference ? html`<span class="chip">참고</span> ` : nothing}${label(r)}</b>${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing}`) },
@@ -148,22 +153,54 @@ export function sciCols(app: App): Col<Row>[] {
   ];
 }
 
+/** 입시 정보 창 안의 [정보 고치기](항목 117 뼈대 9절): 학생 화면과 같은 [학생 정보 고치기] 창.
+ *  입시 정보에 고친 것이 있으면 먼저 묻는다(공용 창의 닫기 물음과 같은 글). 학생을 받는 동안 단추를 막고 기다림을 보이며(두 번 누름 막음),
+ *  받은 뒤에 입시 정보 창을 닫고 연다(창 위에 창이 아님). 못 받으면 입시 정보 창은 그대로, 그 안에 실패 글(#199 검수 4).
+ *  받는 사이 이 창이 닫혔으면 열지 않는다(검수 3). 고치기 창이 닫히면(저장이든 취소든) 같은 화면에 있을 때만 목록을 새로 받아 입시 정보 창을 새 값으로 다시 연다(검수 2).
+ *  학생을 볼 수 있으면 「학생 화면에서 보기」 링크도 둔다(검수 9). 고칠 권한이 없으면 예전처럼 학생 화면 링크. 센터 밖 학생이면 둘 다 없이 그 까닭 한 줄 */
+export function editStudentBtn(app: App, r: Row, o: { dirty: () => boolean; close: () => void; redraw: () => void; again: (r: Row) => void; f: { busy: boolean; err: string } }): TemplateResult {
+  // 학생 권한의 센터 밖 학생(입시 목록이 적어 둔 stuSlot.away): 학생 화면·학생 정보를 받을 수 없어 링크·단추 대신 한 줄
+  if (stuSlot.away.has(r.student_id)) return html`학생 화면에서 고칩니다(<span data-testid="adm-away">${AWAY}</span>).`;
+  const view = can(app, "students", "viewer") ? html` · <a href=${href(app.ws, "students", r.student_id)}>학생 화면에서 보기</a>` : nothing;
+  if (!can(app, "students", "editor") || !studentEdit.open) return html`<a href=${href(app.ws, "students", r.student_id)}>학생</a> 화면에서 고칩니다.`;
+  const go = async (btn: HTMLElement) => {
+    if (o.f.busy) return;
+    if (o.dirty() && !await ask("닫을까요?", "고친 내용이 저장되지 않았습니다. 닫으면 고친 내용이 없어집니다.", "버리고 닫기", "취소")) return;
+    const at = location.hash.split("?")[0];
+    o.f.busy = true; o.f.err = ""; o.redraw();
+    await studentEdit.open?.(app, r.student_id, {
+      ready: () => { if (!btn.isConnected) return false; o.close(); return true; },
+      fail: (m) => { o.f.err = `학생 정보를 받지 못했습니다: ${m}`; },
+      closed: () => void (async () => {
+        if (location.hash.split("?")[0] !== at) return; // 그사이 다른 화면으로 갔으면 다시 열지 않음
+        await loadList(app); // 목록을 비우지 않고 새로 받음(뒤 목록이 '불러오는 중'으로 바뀌지 않게)
+        if (location.hash.split("?")[0] === at) o.again(L.data?.rows.find((x) => x.track_id === r.track_id) ?? r);
+      })(),
+    });
+    o.f.busy = false; o.redraw();
+  };
+  return html`<button class="btn sm" ?disabled=${o.f.busy} @click=${(e: Event) => void go(e.currentTarget as HTMLElement)}>${o.f.busy ? "여는 중…" : "정보 고치기"}</button>로 고칩니다${view}.`;
+}
+
 /** [입시 정보] 창 */
 export function editDialog(app: App, r: Row): void {
   const admin = can(app, "admission", "admin");
-  const f = { gifted: r.gifted_school, target: r.target_school, math: r.math_teacher, sci: r.science_teacher, ref: r.is_reference, year: String(r.school_year), busy: false, err: "" };
+  const f = { gifted: r.gifted_school, target: r.target_school, math: r.math_teacher, sci: r.science_teacher, ref: r.is_reference, year: String(r.school_year), busy: false, saving: false, err: "" }; // busy = 저장·[정보 고치기] 받기 모두(단추 막기), saving = 저장만(닫기·옮기기 물음)
+  const dirty = () => f.gifted !== r.gifted_school || f.target !== r.target_school || f.math !== r.math_teacher || f.sci !== r.science_teacher || f.ref !== r.is_reference || f.year !== String(r.school_year);
   const schools = [...new Set([...(L.data?.schools ?? []), ...[r.gifted_school, r.target_school].filter(Boolean)])];
   const reload = () => { L.data = null; void loadList(app); };
-  const run = async (fn: () => Promise<void>, redraw: () => void) => {
+  // busy = 단추를 누른 뒤 끝날 때까지(확인 창에 답하는 동안 포함 — 두 번 누름 막기), saving = 서버에 보내는 동안만(send — 닫기·옮기기 물음)
+  const run = async (fn: (send: <T>(p: () => Promise<T>) => Promise<T>) => Promise<void>, redraw: () => void) => {
+    const send = async <T>(p: () => Promise<T>): Promise<T> => { f.saving = true; redraw(); try { return await p(); } finally { f.saving = false; redraw(); } };
     f.busy = true; f.err = ""; redraw();
-    try { await fn(); } catch (e) { f.err = errMsg(e); }
+    try { await fn(send); } catch (e) { f.err = errMsg(e); }
     f.busy = false; redraw();
   };
   const inp = (lab: string, v: string, set: (x: string) => void, o: { max?: number; list?: string } = {}) => html`<label class="fld"><span>${lab}</span>
     <input aria-label=${lab} maxlength=${o.max ?? 40} list=${o.list ?? ""} .value=${v} @input=${(e: Event) => set((e.target as HTMLInputElement).value)}></label>`;
   openDialog("입시 정보", (close, redraw) => html`<div class="db" style="display:grid;gap:10px;min-width:min(420px,80vw)">
     <div class="note">${label(r)} · ${sch(r.school_name) || "학교 없음"} · ${cn(app, r.center_id) || "센터 없음"} — 이름·학교·센터·연락처는
-      <a href=${href(app.ws, "students", r.student_id)}>학생</a> 화면에서 고칩니다.</div>
+      ${editStudentBtn(app, r, { dirty, close, redraw, again: (x) => editDialog(app, x), f })}</div>
     ${inp("영재학교 지원학교", f.gifted, (x) => { f.gifted = x; }, { max: 60, list: "adm-schools" })}
     ${inp("과학고 지원학교", f.target, (x) => { f.target = x; }, { max: 60, list: "adm-schools" })}
     <div class="note">영재학교와 과학고는 시험 기간이 달라 둘 다 지원할 수 있습니다. 영재학교 최종 합격이면 과학고에는 지원하지 않습니다.</div>
@@ -172,30 +209,29 @@ export function editDialog(app: App, r: Row): void {
       ${inp("수학 담당 강사", f.math, (x) => { f.math = x; })}${inp("과학 담당 강사", f.sci, (x) => { f.sci = x; })}</div>
     <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${f.ref} @change=${(e: Event) => { f.ref = (e.target as HTMLInputElement).checked; }}>
       참고용 학생(목록 맨 뒤, 링크·문자 없음)</label>
-    ${admin ? html`<label class="fld"><span>입시 학년도(관리)</span><input type="number" aria-label="입시 학년도" style="max-width:140px" .value=${f.year}
-      @input=${(e: Event) => { f.year = (e.target as HTMLInputElement).value; }}></label>` : nothing}
+    ${admin ? html`<label class="fld"><span>입시 학년도(관리)</span>${admYearSel({ value: f.year, style: "max-width:140px", have: (L.data?.years ?? []).map((y) => y.school_year), onChange: (v) => { f.year = v; } })}</label>` : nothing}
     ${f.err ? html`<div class="note" role="alert" style="color:var(--bad)">${f.err}</div>` : nothing}
   </div>
   <div class="df" style="flex-wrap:wrap">
-    ${admin ? html`<button class="btn" ?disabled=${f.busy} @click=${() => run(async () => {
+    ${admin ? html`<button class="btn" ?disabled=${f.busy} @click=${() => run(async (send) => {
       const hide = r.track_status === "active";
       const msg = hide ? "이 학생의 입시 관리를 끝내시겠습니까?\n끝내면 학생 링크가 막히고 입시 학생 목록에서 빠집니다('끝냄'). 학생 정보와 입시 자료는 삭제하지 않습니다('끝낸 학생도 보기'로 다시 볼 수 있음)."
         : "이 학생을 다시 관리하시겠습니까?\n다시 목록에 보입니다. 막힌 링크는 되살아나지 않으니 링크를 새로 복사해 보내 주세요.";
       if (!await ask(hide ? "입시 관리 끝내기" : "다시 관리", msg, hide ? "끝내기" : "다시 관리")) return;
-      const res = await api<{ links_closed?: number }>("admHide", { track_id: r.track_id, hidden: hide, track_ver: r.track_ver });
+      const res = await send(() => api<{ links_closed?: number }>("admHide", { track_id: r.track_id, hidden: hide, track_ver: r.track_ver }));
       toast(hideNote(r, hide, Number(res.links_closed ?? 0)), "ok"); close(); reload();
     }, redraw)}>${r.track_status === "active" ? "입시 관리 끝내기" : "다시 관리"}</button>
-    ${noLink(r) ? nothing : html`<button class="btn" ?disabled=${f.busy} @click=${() => run(async () => {
+    ${noLink(r) ? nothing : html`<button class="btn" ?disabled=${f.busy} @click=${() => run(async (send) => {
       if (!await ask("새 링크 만들기", "새 링크를 만들면 지금까지 보낸 링크는 바로 막힙니다. 새 링크는 복사되니 학생에게 다시 보내 주세요.", "새 링크 만들기")) return;
-      const l = await linkOf(r, { renew: true });
+      const l = await send(() => linkOf(r, { renew: true }));
       await copy(l.url, "새 링크를 만들어 복사했습니다. 앞 링크는 이제 열리지 않습니다." + untilNote(l.until));
     }, redraw)}>새 링크 만들기</button>`}` : nothing}
     <div class="sp"></div>
     <button class="btn" @click=${close}>닫기</button>
-    <button class="btn pri" ?disabled=${f.busy} @click=${() => run(async () => {
-      const res = await api<{ unchanged?: boolean }>("admProfileSave", { track_id: r.track_id, ver: r.ver, track_ver: r.track_ver, gifted_school: f.gifted, target_school: f.target, math_teacher: f.math,
-        science_teacher: f.sci, is_reference: f.ref, ...(admin ? { school_year: f.year === "" ? r.school_year : Number(f.year) } : {}) });
+    <button class="btn pri" ?disabled=${f.busy} @click=${() => run(async (send) => {
+      const res = await send(() => api<{ unchanged?: boolean }>("admProfileSave", { track_id: r.track_id, ver: r.ver, track_ver: r.track_ver, gifted_school: f.gifted, target_school: f.target, math_teacher: f.math,
+        science_teacher: f.sci, is_reference: f.ref, ...(admin ? { school_year: f.year === "" ? r.school_year : Number(f.year) } : {}) }));
       toast(res.unchanged ? "바뀐 것이 없습니다." : "저장했습니다.", "ok"); close(); reload();
     }, redraw)}>저장</button>
-  </div>`);
+  </div>`, { leave: savingLeave(() => f.saving) });
 }

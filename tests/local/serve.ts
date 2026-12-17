@@ -1,10 +1,26 @@
 // 로컬 시험 서버: 가짜 구글(:8099, /certs · /sign) + 서버 함수(:8000/api)
 // 포트는 E2E_API_PORT · E2E_SIGN_PORT · E2E_JWKS_PORT 로 바꿀 수 있다(같은 PC 에서 다른 시험과 겹치지 않게. tests/e2e/urls.ts 와 같은 값).
 const API_PORT = Number(Deno.env.get("E2E_API_PORT") ?? 8000), SIGN_PORT = Number(Deno.env.get("E2E_SIGN_PORT") ?? 8099), JWKS_PORT = Number(Deno.env.get("E2E_JWKS_PORT") ?? 8098);
+import "./guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "../server/fake_google.ts";
+import { homepageBad, outside, outsideMsg, resolve, storageBad } from "./db_local.mjs";
+import { installFakeAi } from "./fake_ai.ts";
+import { FAKE_KEY, serveStorage } from "../server/fake_storage.ts";
 
-Deno.env.set("SUPABASE_DB_URL", Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres");
-Deno.env.set("WHUB_GOOGLE_JWKS_URL", `http://localhost:${SIGN_PORT}/certs`);
+// 시험 DB 주소가 이 PC 밖이면 아무 데도 붙지 않고 3 으로 끝낸다(규칙은 db_local.mjs 한 곳. 서버 함수의 연결도 pg_guard.ts 를 거친다)
+// 파일 저장소 주소(N8)·홈페이지 보내기 주소도 — 이 PC(가짜)가 아니면 멈춘다(pg_guard 가 먼저 보지만 이 파일만 읽어도 알 수 있게 같은 확인을 둔다)
+const bad: string[] = [...outside(Deno.env.toObject()), ...storageBad(Deno.env.toObject()), ...homepageBad(Deno.env.toObject())];
+if (bad.length) { console.error(outsideMsg("serve.ts", bad)); Deno.exit(3); }
+
+// 서버 함수(lib/db.ts)가 쓸 주소 = pg_guard.ts 가 가져올 때 표지를 본 값(resolve — 같은 환경 변수에서 같은 값). 예전 기본값(늘 5433)은 PGPORT 와 어긋날 수 있었다
+if (!Deno.env.get("SUPABASE_DB_URL")) {
+  const to = resolve(Deno.env.toObject())!;
+  Deno.env.set("SUPABASE_DB_URL", `postgres://postgres@${to.host}:${to.port}/${encodeURIComponent(to.database)}`);
+}
+// 로그인 검증 열쇠(JWKS)는 이 프로세스 안에서 두 번 건너 받는다(서버 함수 → /certs → 가짜 열쇠 서버). localhost 로 부르면 Windows 에서 ::1 을 먼저 두드리다
+//   한 번에 약 350ms 씩 늦어(127.0.0.1 은 약 10ms) PC 가 바쁠 때 jose 의 5초 한도에 가까워진다 — 듣는 곳(Deno.serve 기본 0.0.0.0)과 같은 IPv4 주소로 부른다
+const LOOP = "127.0.0.1";
+Deno.env.set("WHUB_GOOGLE_JWKS_URL", `http://${LOOP}:${SIGN_PORT}/certs`);
 Deno.env.set("WHUB_GOOGLE_ISSUER", TEST_ISSUER);
 Deno.env.set("WHUB_GOOGLE_CLIENT_ID", TEST_CLIENT_ID);
 Deno.env.set("WHUB_OWNER_EMAILS", "owner@test.kr");
@@ -12,11 +28,25 @@ Deno.env.set("WHUB_OWNER_EMAILS", "owner@test.kr");
 const WEB_PORT = Deno.env.get("E2E_WEB_PORT") ?? "5199";
 Deno.env.set("WHUB_ALLOWED_ORIGINS", `http://localhost:${WEB_PORT},http://127.0.0.1:${WEB_PORT}`);
 
+// 끝까지 해 보는 화면 시험의 틀(항목 116): 화면에서 누른 것이 진짜 서버 함수까지 가되, AI 와 파일 저장소는 이 PC 안의 가짜가 받는다.
+//   AI = fake_ai.ts(실제 구글에 보내지 않음, 지시문 표지로 응답을 고름) · 저장소 = 서버 시험과 같은 fake_storage.ts(메모리, E2E_STORE_PORT 기본 8100 + 슬롯 몫).
+//   셸에 있던 SUPABASE_URL 은 위에서 이 PC 주소인지 확인했고, 여기서 늘 가짜 저장소로 덮는다.
+const aiCalls = installFakeAi();
+const STORE_PORT = Number(Deno.env.get("E2E_STORE_PORT") ?? 8100 + Number(Deno.env.get("WHUB_TEST_SLOT") ?? 0) * 200);
+const store = serveStorage(STORE_PORT);
+Deno.env.set("SUPABASE_URL", store.url);
+Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", FAKE_KEY);
+
 const jwks = serveJwks(JWKS_PORT);
 Deno.serve({ port: SIGN_PORT, onListen: () => {} }, async (req) => {
   const u = new URL(req.url);
   const cors = { "Access-Control-Allow-Origin": "*" };
-  if (u.pathname === "/certs") return await fetch(`http://localhost:${JWKS_PORT}/certs`);
+  if (u.pathname === "/certs") return await fetch(`http://${LOOP}:${JWKS_PORT}/certs`);
+  // 가짜 AI 를 부른 기록(시험이 '진짜로 AI 단계를 거쳤는지' 본다). DELETE 는 비우기
+  if (u.pathname === "/ai-calls") {
+    if (req.method === "DELETE") aiCalls.length = 0;
+    return Response.json(aiCalls, { headers: cors });
+  }
   if (u.pathname === "/sign") {
     const t = await googleToken({ email: u.searchParams.get("email") ?? "", name: u.searchParams.get("name") ?? undefined });
     return new Response(t, { headers: cors });
@@ -26,4 +56,26 @@ Deno.serve({ port: SIGN_PORT, onListen: () => {} }, async (req) => {
 void jwks;
 
 const { handle } = await import("../../supabase/functions/api/handler.ts");
-Deno.serve({ port: API_PORT, onListen: () => console.log(`api :${API_PORT} ready`) }, (req) => handle(req));
+// 로그인이 토큰 없이 끝나면(검증 실패 401 · 너무 많음 429 · 서버 오류 등) 까닭을 시험 서버 기록(verify.sh 의 whub-serve*.log)에 남긴다 — 로컬 로그인 흔들림을 가리려고.
+//   서버 함수는 jose 의 실패 까닭을 감추므로(lib/auth.ts) 그 순간 열쇠 주소를 한 번 더 불러 받는지·몇 ms 걸리는지도 같이 적는다. 승인 대기(state)는 실패가 아니라 적지 않는다.
+async function jwksProbe(): Promise<string> {
+  const t = Date.now();
+  try { const r = await fetch(Deno.env.get("WHUB_GOOGLE_JWKS_URL")!, { signal: AbortSignal.timeout(10_000) }); await r.body?.cancel(); return `${r.status} ${Date.now() - t}ms`; }
+  catch (e) { return `실패 ${(e as Error).name} ${Date.now() - t}ms`; }
+}
+Deno.serve({ port: API_PORT, onListen: () => console.log(`api :${API_PORT} ready`) }, async (req) => {
+  if (req.method !== "POST") return await handle(req);
+  const text = await req.text();
+  const t0 = Date.now();
+  const res = await handle(new Request(req.url, { method: req.method, headers: req.headers, body: text }));
+  let action = "";
+  try { action = JSON.parse(text)?.action ?? ""; } catch { /* JSON 이 아니면 로그인 아님 */ }
+  if (action !== "login") return res;
+  const ms = Date.now() - t0;
+  let out: { token?: string; state?: string; error?: string; code?: string } = {};
+  try { out = await res.clone().json(); } catch { /* 몸이 JSON 이 아니면 아래에서 상태만 적는다 */ }
+  if (!out.token && !out.state) {
+    console.log(`[로그인 실패] ${new Date().toISOString()} 상태=${res.status} 걸림=${ms}ms 코드=${out.code ?? "-"} 오류=${out.error ?? "-"} 그 뒤 열쇠 받기=${await jwksProbe()}`);
+  }
+  return res;
+});

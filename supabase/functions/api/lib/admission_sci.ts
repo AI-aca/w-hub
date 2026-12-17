@@ -19,6 +19,21 @@ export const kindOf = (key: typeof PASS_KEYS[number]): SciKind => (key.startsWit
 export const giftedPassed = (r: { gifted_final?: string | null }) => r.gifted_final === "합";
 export const SCI_SKIPPED = "영재학교 합격 — 과학고 지원 안 함";
 
+/** 합불 줄(작업공간 A 의 두 구분 · 작업공간 B 는 result_* 만). 빈 값 = 화면의 '대기' */
+export type PassRow = { gifted_school?: string | null; gifted_1st?: string | null; gifted_2nd?: string | null; gifted_final?: string | null;
+  result_1st?: string | null; result_2nd?: string | null; result_final?: string | null };
+/** 한 구분의 최종 합불을 아직 넣지 않았는지: 최종이 비었고 앞 단계 '불'로 잠기지 않음(화면 scilist·foreign_pass 의 잠금과 같음) */
+const finalOpen = (a?: string | null, b?: string | null, c?: string | null) => !c && a !== "불" && b !== "불";
+/** 합불 미입력(홈 '지원·합격 · 합불 미입력' 할 일과 지원·합격 목록 '합불 미입력' 칩이 같이 쓴다, 항목 117 뼈대 5).
+ *  target = 정해진 (과학고·외고·국제고) 지원학교(미정이면 '') · fo = 작업공간 B.
+ *  A = 영재학교 지원학교가 있고 그 최종이 비었거나, 과학고 지원학교가 있고(영재학교 최종 합격 아님) 그 최종이 비었음. B = 지원학교가 있고 최종이 비었음 */
+export function passOpen(r: PassRow, target: string, fo: boolean): boolean {
+  const sci = !!target.trim() && finalOpen(r.result_1st, r.result_2nd, r.result_final);
+  if (fo) return sci;
+  const gifted = !!(r.gifted_school ?? "").trim() && finalOpen(r.gifted_1st, r.gifted_2nd, r.gifted_final);
+  return gifted || (!giftedPassed(r) && sci);
+}
+
 /** 학생 링크 주소(52번 D-20 B안): 옛 과학고 사이트와 같은 모양 '<사이트 주소>?student=<값>'.
  *  새 링크 값은 24자(영문·숫자·-·_), 옛 링크(영문 대소문자·숫자 10~15자)와 겹치지 않는다 — 학생용 화면(6-11)이 둘 다 받는다(옛 값은 student_aliases 'sci').
  *  siteBase = 학생용 화면 주소(쿼리·# 없이). */
@@ -29,19 +44,25 @@ export const NEW_LINK_RE = /^[A-Za-z0-9_-]{24}$/;
  *  원본에는 만드는 방식이 둘이었다 — ① 지금 코드 `Math.random().toString(36).substring(2, 14)`(옛 과학고 저장소 eb11e38 backend_logic.js registerStudent·PDF 올리기)
  *  = 소문자·숫자 10~12자(9자 이하 0.8%), ② 대소문자·숫자가 섞인 12~15자(조회 11개) — ②를 만든 코드는 GitHub 에 없다(GAS 시절 Code.gs, 이력 삭제).
  *  모양은 미리 거르는 것일 뿐이고, 열리는지는 옮겨진 옛 값(student_aliases 'sci')과 글자 그대로 같은지로 정해진다.
- *  이 모양이 아닌 옛 값은 6-12 에서 옮기지 않고 목록으로 낸다(새 링크를 보냄) — 6-12 도 이 정규식을 쓴다. */
-export const OLD_LINK_RE = /^[A-Za-z0-9]{10,15}$/;
+ *  이 모양이 아닌 옛 값은 6-12 에서 옮기지 않고 목록으로 낸다(새 링크를 보냄) — 6-12 도 이 정규식을 쓴다.
+ *  7단계(작업공간 B): 옛 외고 DB 의 실제 링크 52개 중 1개가 9자(나머지 10~12자, 모두 영숫자 — 문서 54 3-0·7-C 물리 스키마 조사)라 하한을 9자로 넓혔다.
+ *  과학고 옛 값(student_aliases 'sci')은 그대로 10~15자만 연다(SCI_OLD_LINK_RE — 학생 링크 확인이 별칭 출처마다 따로 본다). */
+export const OLD_LINK_RE = /^[A-Za-z0-9]{9,15}$/;
+/** 과학고 옛 링크(별칭 출처 'sci')의 모양: 10~15자(6단계 그대로) */
+export const SCI_OLD_LINK_RE = /^[A-Za-z0-9]{10,15}$/;
 export function essayLink(siteBase: string, token: string): string {
   const base = siteBase.replace(/[?#].*$/, "");
   return `${base}?${LINK_PARAM}=${encodeURIComponent(token)}`;
 }
 
-/** 배포용 문자 문구(원본 copySmsTemplate 그대로: 센터 이름·안내·설정의 '문자 추가 안내'(비면 생략)·크롬 권장·학생 이름·링크·유출 금지) */
-export function smsText(center: string, name: string, url: string, notice: string): string {
+/** 배포용 문자 문구(원본 copySmsTemplate 그대로: 센터 이름·안내·설정의 '문자 추가 안내'(비면 생략)·크롬 권장·학생 이름·링크·유출 금지)
+ *  foreign = 작업공간 B(외고·국제고): 머리말은 코드에 적지 않고 설정(core.settings, 54번 E-8 ②)에서 받은 글자 head 를 그대로 쓴다(비면 머리말 줄 없음) · 학교 낱말은 '외고·국제고'.
+ *  org = 작업공간 A 머리말의 작업공간 이름(화면이 DB 에서 받은 이름을 넘긴다 — 코드에 기관 이름을 적지 않음). 비면 머리말은 [센터] 만. */
+export function smsText(center: string, name: string, url: string, notice: string, foreign?: { head: string }, org = ""): string {
   const n = String(notice ?? "").replace(/\r\n/g, "\n").trim();
-  return `[와이즈만 ${center}]
-
-과학고 합격을 위한 개별 관리 링크를 보내드립니다.
+  const o = String(org ?? "").trim();
+  const head = foreign ? (foreign.head.trim() ? `[${foreign.head.trim()}]\n\n` : "") : `[${o ? `${o} ` : ""}${center}]\n\n`;
+  return `${head}${foreign ? "외고·국제고" : "과학고"} 합격을 위한 개별 관리 링크를 보내드립니다.
 이 링크를 통해 자소서 작성 및 예상질문 답변을 작성해 주세요.
 ${n ? n + "\n" : ""}* 모바일이 아닌 PC나 노트북 환경의 크롬 브라우저를 권장 드립니다.
 
@@ -58,8 +79,18 @@ export const MAT_SCHOOLS = ["서울과고", "한성과고", "세종과고", "경
 export const MAT_KIND_KO = { guide: "입학요강", exam: "기출문제" } as const;
 export type MatKind = keyof typeof MAT_KIND_KO;
 /** 파일 이름에서 학교 찾기: 원본은 줄인 이름('인천과고')이 그대로 든 파일만 찾았다. W-HUB 는 '과학고'를 '과고'로 줄여서도 찾는다(52번 4-8 S-7).
- *  '인천진산과고'가 '인천과고'보다 먼저 맞도록 긴 이름부터. 못 찾으면 '' */
-export function matSchoolOf(fileName: string): string {
+ *  '인천진산과고'가 '인천과고'보다 먼저 맞도록 긴 이름부터. 못 찾으면 ''
+ *  schools = 작업공간 B(외고·국제고)의 학교 목록 — 코드에 학교 이름을 적지 않고 DB(admission.essay_schools)에서 읽어 넘긴다(서버 admMatList 가 보냄).
+ *  주면 그 이름(띄어쓰기 뺀 것)이 파일 이름에 든 것 중 긴 이름부터 찾는다(과학고 줄임 규칙은 쓰지 않음). */
+export function matSchoolOf(fileName: string, schools?: readonly string[], gifted?: readonly string[]): string {
+  const byName = (list: readonly string[]) => {
+    const n = String(fileName ?? "").replace(/\s+/g, "");
+    return [...list].filter((s) => s.trim()).sort((a, b) => b.length - a.length).find((s) => n.includes(s.replace(/\s+/g, ""))) ?? "";
+  };
+  if (schools) return byName(schools);
+  // 작업공간 A 영재학교(gifted — 서버 admMatList 가 학생 입시 정보에서 읽어 보냄): 온 이름 그대로 먼저 찾고, 없으면 과학고 줄임 규칙
+  const g = gifted?.length ? byName(gifted) : "";
+  if (g) return g;
   const n = String(fileName ?? "").replace(/\s+/g, "").replace(/과학고등학교|과학고/g, "과고");
   return [...MAT_SCHOOLS].sort((a, b) => b.length - a.length).find((s) => n.includes(s)) ?? "";
 }

@@ -3,7 +3,7 @@
 //   같은 학생은 사람이 고름(이미 있는 학생으로 / 동명이인으로 새로 / 빼기) · '영재학교·과학고 입시 등록까지 함께'(관리만) · 입력 권한 · 입시 화면에서 가는 길 · 390px.
 // 자료는 모두 지어낸 가상 자료(가상 이름·가상 학교). 사진은 SHOTS_DIR(없으면 test-results/shots) 아래 students_bulk/.
 import { execFileSync } from "node:child_process";
-import postgres from "postgres";
+import { testDb } from "./test_db";
 import { mkdirSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
@@ -18,6 +18,8 @@ const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../loca
 // deno-lint-ignore no-explicit-any
 type J = Record<string, any>;
 const Y = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+/** 학년 해(3월부터 — web/src/shared/core/grade.ts gradeYear 와 같은 셈). 1~2월에는 Y − 1 */
+const GY = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", month: "numeric" }).format(new Date())) >= 3 ? Y : Y - 1;
 
 async function token(rq: APIRequestContext, email: string, name = email): Promise<string> {
   const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(name)}`)).text();
@@ -31,6 +33,8 @@ async function open(page: Page, email: string, path: string) {
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
 }
 const form = (page: Page) => page.getByLabel("여러 명 등록");
+/** [등록]·[취소]는 창 아래 줄(.df — 줄이 늘어도 늘 보임, #199 검수 7) */
+const regBtn = (page: Page) => page.getByRole("dialog", { name: "학생 등록" }).locator(".df").getByRole("button", { name: "등록", exact: true });
 const row = (page: Page, i: number, what: string) => form(page).getByLabel(`${i}번째 줄 ${what}`, { exact: true });
 async function clean(page: Page, where: string) {
   const f = (await audit(page)).findings;
@@ -56,9 +60,10 @@ test("준비: 입력 계정(학생 입력만)·입시 영역 켜기(시험 DB �
 });
 
 test("여러 명(관리): 3줄 → + 5줄 → 한 번에 등록 · 이름 비어 있음 줄만 남음 · 입시 등록까지 함께", async ({ page, request }) => {
-  await open(page, "owner@test.kr", "/#/weiz/students/new");
-  await expect(page.locator(".head .tabs a")).toHaveText(["한 명", "여러 명"]);
-  await page.locator(".head .tabs a", { hasText: "여러 명" }).click();
+  await open(page, "owner@test.kr", "/#/weiz/students/new"); // 옛 등록 주소 = 목록 위 [학생 등록] 창(항목 117 — 뼈대 9절)
+  const reg = page.getByRole("dialog", { name: "학생 등록" });
+  await expect(reg.getByRole("tab")).toHaveText(["한 명", "여러 명"]);
+  await reg.getByRole("tab", { name: "여러 명" }).click();
   await expect(form(page).getByRole("row")).toHaveCount(3);
   await form(page).getByRole("button", { name: "+ 5줄", exact: true }).click();
   await expect(form(page).getByRole("row")).toHaveCount(8);
@@ -72,22 +77,24 @@ test("여러 명(관리): 3줄 → + 5줄 → 한 번에 등록 · 이름 비어
   await row(page, 3, "이름").fill("벌크나");
   await row(page, 3, "센터").selectOption({ label: "청라" });
   await form(page).getByLabel("영재학교·과학고 입시 등록까지 함께").check();
-  await form(page).getByLabel("입시 학년도").fill(String(Y + 2));
-  await expect(form(page)).toContainText("실전특강은 [실전특강]에서 반에 넣을 때, 내신은 성적을 넣을 때 저절로 붙습니다.");
+  await form(page).getByLabel("입시 학년도").selectOption(String(Y + 2));
+  // 실전특강·내신이 저절로 붙는다는 설명과 학년 → 중1 입학 연도 설명은 창에 늘 깔지 않고 사용 안내 s-add 로(항목 117 A3·A4)
+  await expect(form(page)).not.toContainText("저절로 붙습니다");
+  await expect(form(page)).not.toContainText("기준으로 '중1 입학 연도'를 정해 저장합니다");
   await clean(page, "여러 명 등록");
   await shot(page, "01_여러명_입력");
-  await form(page).getByRole("button", { name: "등록", exact: true }).click();
+  await regBtn(page).click();
   await expect(form(page)).toContainText("2명을 등록했습니다. 표에 남은 1줄은 등록되지 않았습니다(줄 아래 사유 확인).");
   await expect(form(page).getByRole("row")).toHaveCount(1);
   await expect(form(page).getByRole("row")).toContainText("이름 비어 있음");
   await shot(page, "02_여러명_남은줄");
   const [ga] = await people(request, "벌크가"), [na] = await people(request, "벌크나");
-  expect([ga.entry_year, ga.school_name, centerName(ga.center_id), centerName(na.center_id)]).toEqual([Y - 1, "가상중", "송도", "청라"]);
+  expect([ga.entry_year, ga.school_name, centerName(ga.center_id), centerName(na.center_id)]).toEqual([GY - 1, "가상중", "송도", "청라"]);
   // 입시 Y+2학년도 등록 → 연도 Y·Y+1 에 영재학교·과학고(설계 60번)
-  expect([ga.years[String(Y)], na.years[String(Y + 1)]]).toEqual([["sci"], ["sci"]]);
+  expect([ga.years[String(Y)], na.years[String(Y + 1)]]).toEqual([["manage"], ["manage"]]);
   // 남은 줄에 이름을 넣고 다시 → 다 비면 명단으로
   await row(page, 1, "이름").fill("벌크다");
-  await form(page).getByRole("button", { name: "등록", exact: true }).click();
+  await regBtn(page).click();
   await expect(page.locator("#toasts")).toContainText(`1명을 등록했습니다. (입시 ${Y + 2}학년도 등록까지)`);
   await expect(page).toHaveURL(/#\/weiz\/students(\?|$)/); // 고른 조건(?…)은 주소에 남는다
   expect(await count(request, "벌크다")).toBe(1);
@@ -102,30 +109,31 @@ test("같은 학생으로 보이는 줄: 저장하지 않고 고르게 — 이�
   await row(page, 2, "센터").selectOption({ label: "청라" });
   await row(page, 3, "이름").fill("벌크다");
   await row(page, 3, "학교").fill("나무중학교"); // 앞 시험에서 학교 '나무중'으로 등록된 학생(학교 이름을 정리해 같은 학생으로 봄)
-  await form(page).getByRole("button", { name: "등록", exact: true }).click();
+  await regBtn(page).click();
   await expect(form(page).getByText("같은 학생으로 보입니다:")).toHaveCount(3);
   await expect(form(page)).toContainText("등록한 학생이 없습니다. 표에 남은 3줄의 줄 아래 사유를 확인하세요.");
   await expect(form(page).getByRole("row").nth(0)).toContainText("같은 학생으로 보입니다: 벌크가 · 가상중 · 송도. 어떻게 할까요?");
   await shot(page, "03_같은학생_고르기");
-  await form(page).getByRole("button", { name: "등록", exact: true }).click();
+  await regBtn(page).click();
   await expect(form(page)).toContainText("같은 학생으로 보이는 줄을 어떻게 할지 먼저 고르세요.");
   await form(page).getByRole("row").nth(0).getByLabel("이미 있는 학생으로(새로 만들지 않음)").check();
   await form(page).getByRole("row").nth(1).getByLabel("동명이인으로 새로(동명 번호 1)").check();
   await form(page).getByRole("row").nth(2).getByLabel("빼기").check();
-  await form(page).getByRole("button", { name: "등록", exact: true }).click();
+  await regBtn(page).click();
   await expect(page.locator("#toasts")).toContainText("2명을 등록했습니다. 뺀 줄 1개는 등록하지 않았습니다.");
   expect([await count(request, "벌크가"), await count(request, "벌크나"), await count(request, "벌크다")]).toEqual([1, 2, 1]);
   expect((await people(request, "벌크나")).map((r) => r.name_no).sort()).toEqual([0, 1]);
 });
 
-test("입력 권한: 학생만 저장(입시 등록 켜기는 꺼져 있고 이유가 보임) · 입시 화면에서 '학생 여러 명 등록'으로 감", async ({ page, request }) => {
-  await open(page, "sb-ed@test.kr", "/#/weiz/admission");
-  await page.getByRole("link", { name: "학생 여러 명 등록" }).click();
-  await expect(page).toHaveURL(/#\/weiz\/students\/new\/many$/);
+test("입력 권한: 학생만 저장(입시 등록 켜기는 꺼져 있고 이유가 보임) · 입시 화면 왼쪽 위 [+ 학생 등록] 창의 '여러 명' 탭", async ({ page, request }) => {
+  await open(page, "sb-ed@test.kr", "/#/weiz/record");
+  // 항목 117: 입시 목록의 [학생 여러 명 등록] 링크 → 왼쪽 위 [+ 학생 등록] 창(한 명 / 여러 명 탭, 같은 칸)
+  await page.locator(".side").getByRole("button", { name: "+ 학생 등록" }).click();
+  await page.getByRole("dialog", { name: "학생 등록" }).getByRole("tab", { name: "여러 명" }).click();
   await expect(form(page).getByLabel("영재학교·과학고 입시 등록까지 함께")).toBeDisabled();
   await expect(form(page)).toContainText("입시 등록은 관리 권한이 있어야 합니다.");
   await row(page, 1, "이름").fill("벌크라");
-  await form(page).getByRole("button", { name: "등록", exact: true }).click();
+  await regBtn(page).click();
   await expect(page.locator("#toasts")).toContainText("1명을 등록했습니다.");
   expect(await count(request, "벌크라")).toBe(1);
 });
@@ -142,7 +150,7 @@ test("좁은 화면(390px): 한 줄의 칸이 아래로 접히고 옆으로 넘�
 // 검수 Tz4K 2-2 뒤: 그래도 물리면(다른 저장이 같은 학생 잠금을 거꾸로 쥠) 서버 오류 대신 쉬운 말이 화면에 보이고, 표의 줄은 그대로 남아 다시 누를 수 있음.
 //   시험 쪽 연결이 둘째 이름 잠금을 쥐고, 화면의 등록이 첫째 이름을 잡은 뒤 둘째를 기다릴 때 시험 쪽이 첫째를 청함 → 먼저 기다린 등록 쪽이 끊김(시험 쪽은 늦게 알아채게).
 test("물림(409): '다른 사람이 같은 학생을 저장하는 중입니다'가 화면에 보이고 줄이 남음 · 다시 누르면 등록", async ({ page, request }) => {
-  const db = postgres({ host: !process.env.PGHOST || process.env.PGHOST.startsWith("/") ? "localhost" : process.env.PGHOST, port: Number(process.env.PGPORT ?? 5433), user: "postgres", database: "postgres", max: 1, onnotice: () => {} });
+  const db = testDb();
   try {
     await open(page, "owner@test.kr", "/#/weiz/students/new/many");
     await form(page).getByLabel("기본 센터").selectOption({ label: "송도" });
@@ -154,7 +162,7 @@ test("물림(409): '다른 사람이 같은 학생을 저장하는 중입니다'
       await t`set local deadlock_timeout = '10s'`;
       await t`select pg_advisory_xact_lock(hashtext(${lk("물림나")}))`;
       const done = page.waitForResponse((r) => r.request().postData()?.includes("studentBulkSave") ?? false);
-      await form(page).getByRole("button", { name: "등록", exact: true }).click();
+      await regBtn(page).click();
       await page.waitForTimeout(500);
       await t`select pg_advisory_xact_lock(hashtext(${lk("물림가")}))`;
       expect((await done).status()).toBe(409);
@@ -164,7 +172,7 @@ test("물림(409): '다른 사람이 같은 학생을 저장하는 중입니다'
     await expect(row(page, 1, "이름")).toHaveValue("물림가");
     expect(await count(request, "물림가")).toBe(0);
     await shot(page, "05_물림_409");
-    await form(page).getByRole("button", { name: "등록", exact: true }).click();
+    await regBtn(page).click();
     await expect(page.locator("#toasts")).toContainText("2명을 등록했습니다.");
     expect([await count(request, "물림가"), await count(request, "물림나")]).toEqual([1, 1]);
   } finally { await db.end(); }

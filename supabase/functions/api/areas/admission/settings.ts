@@ -9,18 +9,21 @@
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { fail, str } from "../../lib/util.ts";
-import { admWs, AREA, baseAtOpt, sameAt, scoringOf } from "../../lib/admission_scope.ts";
-import { PROMPT_AREA, PROMPT_KEYS, type PromptKey } from "../../lib/admission_ai.ts";
+import { admWs, AREA, baseAtOpt, isForeign, onlyWeizAdm, sameAt, scoringOf } from "../../lib/admission_scope.ts";
+import { FOREIGN_ONLY_KEYS, PROMPT_AREA, PROMPT_KEYS, type PromptKey } from "../../lib/admission_ai.ts";
 
-/** 지시문 이름(원본 viewSettings 의 PN 그대로) */
+/** 지시문 이름(원본 viewSettings 의 PN 그대로). fo_report = 작업공간 B AI 자동 채점의 종합 총평(7-D) */
 export const PROMPT_NAME: Record<PromptKey, string> = {
-  pdf: "PDF 변환", common: "공통 지침", area1: "영역1 학업역량(1~12)", area2: "영역2 진로적합성(13~18)", area3: "영역3 인성(19~30)", gate: "내신 관문 추출", advice: "처방(조언) 생성", ex_keep: "합격 사례 문장 거르기",
+  pdf: "글자로 바꾸기", common: "공통 지침", area1: "영역1 학업역량(1~12)", area2: "영역2 진로적합성(13~18)", area3: "영역3 인성(19~30)", gate: "내신 관문 추출", advice: "처방(조언) 생성", ex_keep: "합격 사례 문장 거르기",
   essay_help: "자소서 AI 도움받기", essay_check: "자소서 항목별 체크리스트", iq_ps: "예상질문 생성(자소서 기반)", iq_record: "예상질문 생성(생기부 기반)",
+  fo_report: "AI 채점 종합 총평(외고·국제고)",
 };
 const MAX_PROMPT = 100_000;
-const keyIn = (v: unknown): PromptKey => {
+/** 작업공간마다 고를 수 있는 지시문(작업공간 B 전용 키는 B 에만) */
+const keysOf = (ws: string): PromptKey[] => PROMPT_KEYS.filter((k) => isForeign(ws) || !FOREIGN_ONLY_KEYS.includes(k));
+const keyIn = (v: unknown, ws: string): PromptKey => {
   const k = String(v ?? "") as PromptKey;
-  if (!PROMPT_KEYS.includes(k)) fail("지시문을 고르세요.");
+  if (!keysOf(ws).includes(k)) fail("지시문을 고르세요.");
   return k;
 };
 /** 구간(화면 모양): 마지막 줄은 '나머지 전부'(min = null) */
@@ -57,13 +60,15 @@ export default [
     name: "admSettings", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws }) => {
       admWs(ws);
-      const [raw] = await tx`select value, to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as updated_at from core.settings where key = 'admission_scoring'`;
+      // 작업공간 B(외고·국제고)는 AI 지시문만(400점 목표·구간은 작업공간 A 진단 전용 — 7단계). 지시문은 작업공간마다 따로(ai.prompts.workspace_id)
+      const fo = isForeign(ws);
+      const [raw] = fo ? [] : await tx`select value, to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as updated_at from core.settings where key = 'admission_scoring'`;
       const rows = await tx`select distinct on (p.key) p.key, p.version, p.created_at, length(p.content)::int as chars, coalesce(u.name, '') as by_name
         from ai.prompts p left join core.users u on u.email = p.created_by
         where p.workspace_id = ${ws} and p.area = ${PROMPT_AREA} order by p.key, p.version desc`;
       return {
-        ok: true, scoring: toScreen(await scoringOf(tx)), scoring_saved: !!raw, scoring_at: raw?.updated_at ?? null, updated_at: raw?.updated_at ?? null,
-        prompts: PROMPT_KEYS.map((k) => { const r = rows.find((x) => x.key === k); return { key: k, name: PROMPT_NAME[k], version: r?.version ?? 0, created_at: r?.created_at ?? null, chars: r?.chars ?? 0, by_name: r?.by_name ?? "" }; }),
+        ok: true, ...(fo ? { scoring: null } : { scoring: toScreen(await scoringOf(tx)), scoring_saved: !!raw, scoring_at: raw?.updated_at ?? null, updated_at: raw?.updated_at ?? null }),
+        prompts: keysOf(ws).map((k) => { const r = rows.find((x) => x.key === k); return { key: k, name: PROMPT_NAME[k], version: r?.version ?? 0, created_at: r?.created_at ?? null, chars: r?.chars ?? 0, by_name: r?.by_name ?? "" }; }),
       };
     },
   }),
@@ -72,7 +77,7 @@ export default [
     // 목표 점수와 구간 저장(원본 setScoring). 이후 진단부터 적용
     name: "admScoringSave", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b }) => {
-      admWs(ws);
+      onlyWeizAdm(ws); // 400점 구간 = 작업공간 A만
       const baseAt = baseAtOpt(b.base_at);
       const v = checkScoring(b);
       await tx`select pg_advisory_xact_lock(hashtext('adm-setting|admission_scoring'))`;
@@ -91,7 +96,7 @@ export default [
     name: "admPromptGet", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, body: b }) => {
       admWs(ws);
-      const key = keyIn(b.key);
+      const key = keyIn(b.key, ws);
       const hist = await tx`select p.version, p.created_at, p.note, length(p.content)::int as chars, coalesce(u.name, '') as by_name
         from ai.prompts p left join core.users u on u.email = p.created_by
         where p.workspace_id = ${ws} and p.area = ${PROMPT_AREA} and p.key = ${key} order by p.version desc limit 200`;
@@ -107,7 +112,7 @@ export default [
     name: "admPromptSave", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b }) => {
       admWs(ws);
-      const key = keyIn(b.key), content = String(b.content ?? ""), note = str(b.note, 200), base = Number(b.base ?? 0);
+      const key = keyIn(b.key, ws), content = String(b.content ?? ""), note = str(b.note, 200), base = Number(b.base ?? 0);
       if (!content.trim()) fail("지시문 내용을 넣으세요.");
       if (content.length > MAX_PROMPT) fail("지시문은 100,000자까지입니다.");
       // 조언 지시문의 필수 자리: {{PAYLOAD}}(학생 점수·항목이 들어갈 곳). 없으면 AI 가 학생 자료 없이 조언을 쓰므로 저장을 막는다(원본 setPrompt 와 같음, PR #53 검수 낮음 1)
@@ -129,7 +134,7 @@ export default [
     name: "admPromptRestore", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b }) => {
       admWs(ws);
-      const key = keyIn(b.key), base = Number(b.base ?? 0);
+      const key = keyIn(b.key, ws), base = Number(b.base ?? 0);
       await tx`select pg_advisory_xact_lock(hashtext(${`adm-prompt|${ws}|${key}`}))`;
       const [m] = await tx`select coalesce(max(version), 0)::int as v from ai.prompts where workspace_id = ${ws} and area = ${PROMPT_AREA} and key = ${key}`;
       if (m.v !== base) fail("그사이 다른 사람이 이 지시문을 고쳤습니다. 다시 열어 최신 글을 확인한 뒤 되돌려 주세요.", 409, "conflict");

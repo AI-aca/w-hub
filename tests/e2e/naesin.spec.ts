@@ -111,7 +111,7 @@ test("영역을 켜면: 내신 첫 화면(조건 줄 = 센터·학년도·과목
   await expect.poll(() => decodeURIComponent(page.url())).toMatch(/[?&]e=2-기말/);
   await expect.poll(() => decodeURIComponent(page.url())).toMatch(/[?&]s=과학/);
   // 같은 메뉴 안에서 화면을 옮겨도 고른 조건이 이어진다
-  await nav(page).getByRole("link", { name: "통계", exact: true }).click();
+  await nav(page).getByRole("link", { name: "성적 통계", exact: true }).click();
   await expect(cond(page, "시험").getByRole("button", { name: "2학기 기말" })).toHaveAttribute("aria-pressed", "true");
   await expect(cond(page, "과목").getByRole("button", { name: "과학" })).toHaveAttribute("aria-pressed", "true");
   // 새로 열어도(주소 그대로) 풀리지 않는다
@@ -153,8 +153,8 @@ test("좁은 화면(1100px 아래): 펼친 왼쪽에서 화면을 고르면 왼�
   await expect(page.locator("aside.side.mini")).toHaveCount(1);
   await page.getByRole("button", { name: "화면 목록 펼치기" }).click();
   await expect(page.locator("aside.side.over")).toHaveCount(1);
-  await nav(page).getByRole("link", { name: "통계", exact: true }).click();
-  await expect(page.locator(".main h1")).toHaveText("통계");
+  await nav(page).getByRole("link", { name: "성적 통계", exact: true }).click();
+  await expect(page.locator(".main h1")).toHaveText("성적 통계");
   await expect(page.locator(".main .crumb")).toHaveText("내신"); // 기출 분석이 꺼져 있어 묶음이 하나 → 경로 = 위 메뉴 이름
   await expect(page.locator("aside.side.mini")).toHaveCount(1);
   await shot(page, "67_내신_좁은화면_화면고르면_왼쪽닫힘");

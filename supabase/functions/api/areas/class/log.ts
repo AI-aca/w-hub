@@ -131,7 +131,7 @@ export default [
     name: "classUndo", who: { area: ["class", "scores_weekly"], need: "editor" },
     run: async ({ tx, ws, body, me }) => {
       const id = numIn(body.log_id, "기록 번호");
-      if (!(await changeLogReady(tx))) fail("바뀐 내역 표(0020)가 아직 없어 되돌릴 수 없습니다.", 503, "not_ready");
+      if (!(await changeLogReady(tx))) fail("바뀐 내역 저장을 아직 쓸 수 없어 되돌릴 수 없습니다.", 503, "not_ready");
       const read = async () => (await tx`select ${COLS(tx)} from class.change_log l where l.id = ${id} and l.workspace_id = ${ws}`)[0] as unknown as (ULog & { row_new: boolean }) | undefined;
       const judge = async (l: ULog) => { const w = (await undoWhy(tx, ws, me, [l])).get(l.id); if (w) fail(w.msg, w.status, w.code); };
       const L0 = await read();

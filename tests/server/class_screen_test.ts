@@ -3,13 +3,15 @@
 // 동작마다: 권한 조합(원장·실전특강 관리·담당 강사·강사 연결 없는 편집·열람·한쪽 영역만) · 남의 칸 · 다른 작업공간 · 닫힌 영역 · 동시 수정(나란히 보낸 요청) ·
 //   0건 · 잘못된 입력(번호 인자에 참·거짓·배열·소수·글자) · 계산을 지키는 세 가지 거절.
 // 처음 묶음은 0020 이 없는 DB(표를 지운 상태)에서 지금 화면 동작이 그대로인지 보고, 0020 을 두 번 넣은 뒤 나머지를 본다. 가상 자료만.
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
 import { race, same, watch } from "./race.ts";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 
-const JWKS_PORT = Number(Deno.env.get("WHUB_TEST_JWKS_PORT") ?? 8104);
+import { testPort } from "../local/ports.mjs";
+const JWKS_PORT = testPort("WHUB_TEST_JWKS_PORT", 8104);
 const DB_URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
 Deno.env.set("SUPABASE_DB_URL", DB_URL);
 Deno.env.set("WHUB_GOOGLE_JWKS_URL", `http://localhost:${JWKS_PORT}/certs`);
@@ -260,6 +262,13 @@ Deno.test({ name: "S4 평가 쪽: 회차별 만점·커트라인·지망·총평
   eq(ok200(await W("adm", "cutSave", { ...ct, value: 160, from: 150 })).value, 160);
   await race(["cutSave"], { ok: 2, calls: [() => W("adm", "cutSave", { ...ct, grp: 1, value: 120, from: null }), () => W("owner", "cutSave", { ...ct, grp: 1, value: 125, from: null })],
     check: ([a, b]) => eq([a.json.conflict === true, b.json.conflict === true].sort(), [false, true], "같은 커트라인 칸 동시 저장은 하나만") });
+  // #161 세 번째 확인 검수 M2: week_from(화면이 받은 그 회차 주의 첫 날)이 이 학기의 그 회차와 다르면 400 · 쓰지 않음. 같으면 저장
+  const wk = ((ok200(await W("adm", "evalClass", { term_id: I.term, class_id: I.A })).weeks) as J[]).find((w) => w.round === 1)!;
+  const wrong = await W("adm", "cutSave", { ...ct, value: 170, from: 160, week_from: "2000-01-01" });
+  eq([wrong.status, wrong.json.code, String(wrong.json.error).includes("회차가 아닙니다")], [400, "bad_request", true], "앞 학기 회차의 날짜로는 쓰지 않음");
+  eq(ok200(await W("adm", "cutSave", { ...ct, value: 160, from: 160 })).value, 160, "막힌 저장은 쓰지 않음(그대로 160)");
+  eq(ok200(await W("adm", "cutSave", { ...ct, value: 165, from: 160, week_from: wk.from })).value, 165, "그 학기 그 회차면 저장");
+  eq(ok200(await W("adm", "cutSave", { ...ct, value: 160, from: 165, week_from: wk.from })).value, 160);
   // 지망: t1 은 A반 학생만
   const hp = { term_id: I.term, student_id: I.가상가, field: "hope1" };
   eq(ok200(await W("t1", "hopeSave", { ...hp, value: "서울과학고", from: "" })), { ok: true, value: "서울과학고" });
@@ -922,12 +931,26 @@ Deno.test({ name: "동시 저장(틀): 시간표 틀 칸·설정 칸·지망·�
   const nw = (await sql`select id::text as id from people.students where workspace_id = 'weiz' and name = '가상동시등록'`)[0].id as string;
   await race(["rosterAdd"], { ok: 2, calls: ["owner", "adm"].map((u) => () => W(u, "rosterAdd", { course_id: I.course, student_ids: [nw] })),
     check: async () => eq((await sql`select count(*)::int as n from class.enrollments where course_id = ${I.course} and student_id = ${nw}`)[0].n, 1, "수강 줄 하나") });
-  // 같은 주 회차 만들기(시간표 틀 → 날짜별 회차): 이 동작은 원래 차례로 두 번 눌러도 두 벌을 만든다(중복 막기 없음 — 같은 순간도 같음).
-  // 그래서 같은 순간 두 번 → 둘 다 성공, 그 날 회차 수 = 두 응답의 created 합(빠짐·반쪽 없음)
+  // 진도 빈 칸에 두 분이 같은 순간 처음 씀(항목 128 L10 다시 봄): 칸마다 잠금(class-curr)이 있어 '서버 오류'(23505) 없이 줄 하나 —
+  //   먼저 온 쪽이 넣고, 뒤에 온 쪽은 칸 값이 from 과 달라 '먼저 고침'(conflict)으로 답한다
+  await race(["currSave"], { rounds: 3, statuses: [200, 200],
+    setup: async () => ok200(await W("owner", "weekSave", { term_id: I.term, category: "수학" })).weeks.at(-1).id as number,
+    calls: ["owner", "adm"].map((u) => (wid: number) => W(u, "currSave", { week_id: wid, subject_id: I.alg, class_id: I.A, field: "content", value: `가상동시진도${u}`, from: "" })),
+    check: async (rs, wid) => {
+      eq((await sql`select count(*)::int as n from class.curriculum where week_id = ${wid} and subject_id = ${I.alg} and class_id = ${I.A}`)[0].n, 1, "칸 줄 하나");
+      eq(rs.filter((r) => r.json.conflict).length, 1, "뒤에 온 쪽은 먼저 고침");
+    } });
+  // 같은 주 회차 만들기(시간표 틀 → 날짜별 회차): 같은 날·같은 시각 회차가 이미 있으면 건너뛴다(항목 128 — 다시 눌러도·응답을 못 받아 다시 보내도 두 벌이 되지 않게).
+  // 같은 순간 두 번 → 둘 다 성공, 그 날 회차 수 = 두 응답의 created 합 = 틀의 그 요일 시간대 수(두 벌 아님), 한쪽은 이미 있던 회차(existed)
   await race(["sessionsFromSlots"], { rounds: 3, ok: 2,
     setup: (i) => new Date(Date.UTC(2025, 5, 7 + i * 7)).toISOString().slice(0, 10), // 토요일(시간표 틀 요일 6)
     calls: ["ed", "adm"].map((u) => (d: string) => W(u, "sessionsFromSlots", { term_id: I.term, week_label: `동시주${d}`, dates: { 6: d } })),
-    check: async (rs, d) => eq((await sql`select count(*)::int as n from class.sessions where term_id = ${I.term} and on_date = ${d}::date`)[0].n, rs[0].json.created + rs[1].json.created, `${d} 회차 = 만든 수 합`) });
+    check: async (rs, d) => {
+      const n = (await sql`select count(*)::int as n from class.sessions where term_id = ${I.term} and on_date = ${d}::date`)[0].n as number;
+      const slots = (await sql`select count(*)::int as n from class.slots where term_id = ${I.term} and weekday = 6`)[0].n as number;
+      eq(n, rs[0].json.created + rs[1].json.created, `${d} 회차 = 만든 수 합`);
+      eq([n, rs[0].json.existed + rs[1].json.existed], [slots, slots], `${d} 한 벌만(나머지는 이미 있던 회차)`);
+    } });
   // 시간대 지우기 ↔ 그 시간대 칸 저장: 지우기가 이기면 칸 저장은 404, 칸 저장이 이기면 지우기는 그 뒤에 지움 — 남은 칸이 지운 시간대를 가리키지 않음
   await race(["slotDelete", "slotCellSave"], { rounds: 3,
     setup: async (i) => ok200(await W("owner", "slotSave", { term_id: I.term, weekday: 3, start_t: `1${i}:00`, end_t: `1${i}:50`, cells: [{ class_id: I.A, subject_id: I.alg, staff_id: I.S1 }] })).slots.find((s: J) => s.weekday === 3 && s.start_t.startsWith(`1${i}`)).id as number,

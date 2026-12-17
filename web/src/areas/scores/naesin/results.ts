@@ -1,17 +1,18 @@
-// 내신 › 성적 결과 탭(5-C): 통계(원본 V-10) · 학교별 추이(V-11) · 학생별 추이(V-12). 우수자 이미지(V-13)는 honor.ts.
+// 내신 › 성적 결과 탭(5-C): 성적 통계(원본 V-10) · 학교별 추이(V-11) · 학생별 추이(V-12). 우수자 명단(V-13)은 honor.ts.
 // 원자료는 서버 naesinQuery(원본 resultQuery S-35): 통계·우수자는 고른 학년도, 추이는 전 학년도. 계산·글자는 계산 파일(naesin_calc)이 내고
 // 여기서는 그리기만 한다(result_view.ts). 사이드바의 학교·학년·학교급·시험을 그대로 쓴다(원본과 같음).
 // 다른 탭(성적 입력)에 다녀오면 새로 받는다(원본은 탭을 옮길 때 다시 계산). 담당자별 통계는 관리 권한만(원본 '관리자만', Q-03).
 import { html, nothing, type TemplateResult } from "lit-html";
+import { stuHref as oneHref } from "../../../shared/core/sturoute";
 import { examName, gradeTxt, inSchoolOf, peopleOf, personKey, personView, type QRow, schoolTable, schoolTrend, statsView } from "../../../shared/core/naesin_calc";
 import { api } from "../../../shared/core/api";
-import { href } from "../../../shared/core/route";
 import { errMsg, toast } from "../../../shared/ui/ui";
 import type { App } from "../../../shell/app";
 import { can } from "../../../shell/app";
 import { N, schoolsOf } from "./state";
 import { lines, personTable, statsBody, studentTable, table } from "./result_view";
 import "./result.css";
+import { stuSees } from "../../../shell/studentreg";
 
 const Q = { key: "", rows: null as QRow[] | null, err: "", stale: true, person: "" };
 /** 원자료를 다시 받기([다시 불러오기] 단추). 마지막으로 받은 화면(app)으로 다시 그린다 */
@@ -20,8 +21,10 @@ let again = (): void => {};
 export function markStale(): void { Q.stale = true; }
 export function resetResults(): void { Object.assign(Q, { key: "", rows: null, err: "", stale: true, person: "" }); }
 
-/** 원자료(한 센터·과목, all 이면 전 학년도). 받는 중이면 null */
+/** 원자료(한 센터·과목, all 이면 전 학년도). 받는 중이면 null. 센터·과목을 못 골랐으면(과목 없는 센터 등) 서버에 묻지 않고 빈 자료 —
+ *  조건 줄(shell/naesin.ts 학교 목록)이 본문보다 먼저 부르므로 여기서 막는다(누름 점검 항목 117: 빈 자료에서 naesinQuery 400 '과목을 고르세요') */
 export function qRows(app: App, all: boolean): QRow[] | null {
+  if (!N.center || !N.subject) return [];
   const key = `${N.center}|${N.subject}|${all ? "*" : N.year}`;
   again = () => { Q.stale = true; app.redraw(); };
   if (Q.key !== key || Q.stale) {
@@ -46,7 +49,7 @@ export const wrap = (body: TemplateResult): TemplateResult => html`<div class="c
   : body}</div>`;
 const loading = html`<div class="loading">불러오는 중…</div>`;
 
-/** 통계(원본 rRenderStats): 고른 시험·학교·학년·학교급 */
+/** 성적 통계(원본 rRenderStats): 고른 시험·학교·학년·학교급 */
 export function statsMain(app: App): TemplateResult {
   const rows = qRows(app, false);
   if (!rows) return loading;
@@ -59,7 +62,7 @@ export function schoolMain(app: App): TemplateResult {
   const all = qRows(app, true);
   if (!all) return loading;
   const t = schoolTrend(all, { school: N.school, schoolName: schoolName(), grade: N.grade, level: N.level });
-  if (!t.labels.length) return wrap(html`<div class="card"><div class="empty">기록이 없습니다</div></div>`);
+  if (!t.labels.length) return wrap(html`<div class="card"><div class="empty">기록이 없습니다. 점수는 [성적 입력]에서 넣습니다.</div></div>`);
   return wrap(html`
     <div class="card"><div class="ch"><h3>평균 점수</h3><span class="note">${N.school ? schoolName() : "기록 많은 학교 8곳 · 센터 전체"}</span></div><div class="cb">${lines(t.labels, t.avg)}</div></div>
     <div class="card nr-mt"><div class="ch"><h3>90점 이상 비율 (%)</h3></div><div class="cb">${lines(t.labels, t.p90, "%")}</div></div>
@@ -74,7 +77,7 @@ export function studentMain(app: App): TemplateResult {
   const people = peopleOf(all, N.year), inSchool = inSchoolOf(people, N.school, N.grade);
   const stuIdOf = new Map<string, string>();
   for (const r of all) if (r.student_id) stuIdOf.set(personKey(r), r.student_id);
-  const stuHref = (key: string) => { const id = stuIdOf.get(key); return id ? href(app.ws, "students", id) : ""; };
+  const stuHref = (key: string) => { const id = stuIdOf.get(key); return id && stuSees(app, N.center) ? oneHref(app.ws, "naesin", id) : ""; };
   if (Q.person && !people.some((p) => p.key === Q.person)) Q.person = "";
   const me = people.find((p) => p.key === Q.person);
   const list = inSchool.length ? inSchool : people;
@@ -99,11 +102,11 @@ export function studentMain(app: App): TemplateResult {
     if (!N.school) return wrap(html`${bar}<div class="card"><div class="empty">위 조건 줄에서 <b>학교</b>를 고르면 그 학교 학생들의 회차별 점수 표가 나옵니다. 또는 바로 위 학생 고르기에서 학생을 고르세요.</div></div>`);
     const t = schoolTable(all, inSchool, N.school);
     return wrap(html`${bar}<div class="card"><div class="ch"><h3>${schoolName()} ${N.grade ? `${N.grade}학년(올해 기준)` : "전체"} 학생별 점수</h3>
-      <span class="note">${inSchool.length}명 · 이름을 누르면 개인 추이, ↗ 를 누르면 학생 상세</span></div><div class="cb">${studentTable(t.labels, t.lines, go, stuHref)}</div></div>`);
+      <span class="note">${inSchool.length}명 · 이름을 누르면 개인 추이, ↗ 를 누르면 학생 요약</span></div><div class="cb">${studentTable(t.labels, t.lines, go, stuHref)}</div></div>`);
   }
   const v = personView(all, me.key);
   const meUrl = stuHref(me.key);
-  return wrap(html`${bar}<div class="card"><div class="ch"><h3>${meUrl ? html`<a href=${meUrl}>${me.name}</a>` : me.name}</h3>
+  return wrap(html`${bar}<div class="card"><div class="ch"><h3>${meUrl ? html`<a href=${meUrl} data-sheet>${me.name}</a>` : me.name}</h3>
     <span class="note">${me.school} · ${me.grade >= 1 && me.grade <= 3 ? `지금 ${me.grade}학년` : `${me.entry}입학`} · ${N.subject}</span>
     <span class="sp"></span>${meUrl ? html`<a class="btn sm" href=${meUrl}>학생 상세</a>` : nothing}</div>
     <div class="cb">${lines(v.labels, [{ label: me.name, data: v.score }, { label: "같은 학교·학년 평균", data: v.avg, center: true }])}

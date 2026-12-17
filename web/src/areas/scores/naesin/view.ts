@@ -1,5 +1,5 @@
 // 내신 › [성적](영역 scores_naesin): 왼쪽 = 내신 화면 목록, 머리 조건 줄 = 센터·학년도·과목·학교급·학교·학년·시험 4개 — [기출 분석]과 같이 씀(shell/naesin.ts),
-// 본문 = 고른 화면 [성적 입력(바뀐 내역은 머리 단추 → 옆 창) | 통계 | 학교별 추이 | 학생별 추이 | 우수자 이미지].
+// 본문 = 고른 화면 [성적 입력(바뀐 내역은 머리 단추 → 옆 창) | 성적 통계 | 학교별 추이 | 학생별 추이 | 우수자 명단].
 // 주소: #/<작업공간>/naesin/<화면>(옛 #/…/scores/naesin/<탭> 은 route.ts 가 옮김). 작업공간 B는 센터가 하나라 센터 고르기를 두지 않는다.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { thisSchoolYear } from "../../../shared/core/naesin_calc";
@@ -7,7 +7,8 @@ import { paperMark } from "../../../shared/core/naesin_pick";
 import { href, withQ } from "../../../shared/core/route";
 import type { App, View } from "../../../shell/app";
 import { head } from "../../../shell/layout";
-import { ensureWatch, keyOf, loadBoot, loadList, loadMarks, loadSheet, N, resetN, schoolsOf, subjectsOf } from "./state";
+import { failHere } from "../../../shared/ui/net";
+import { autoPick, ensureWatch, keyOf, loadBoot, loadList, loadMarks, loadSheet, N, resetN, schoolsOf, subjectsOf } from "./state";
 import { clearQueue, naesinSave } from "./save";
 import { inputMain, visibleRows } from "./input";
 import { openNaesinLog } from "./log";
@@ -16,15 +17,16 @@ import { honorMain } from "./honor";
 import { naesinHelp } from "./help";
 
 /** 화면 이름(왼쪽 [성적] 묶음과 같은 순서) */
-export const NAESIN_SCREENS = [{ key: "input", label: "성적 입력" }, { key: "stats", label: "통계" }, { key: "school", label: "학교별 추이" }, { key: "student", label: "학생별 추이" },
-  { key: "honor", label: "우수자 이미지" }];
+export const NAESIN_SCREENS = [{ key: "input", label: "성적 입력" }, { key: "stats", label: "성적 통계" }, { key: "school", label: "학교별 추이" }, { key: "student", label: "학생별 추이" },
+  { key: "honor", label: "우수자 명단" }];
 
 let openedLogHash = "";
 
 /** tab = 주소의 화면 키, cond = 조건 줄(둘 다 shell/naesin.ts 가 정해 넘김) */
 export function naesinView(app: App, tab: string, cond: () => TemplateResult): View {
   if (N.ws !== app.ws) { if (N.ws) clearQueue("작업공간을 바꿔"); resetN(app.ws); resetResults(); }
-  if (N.err) return { main: html`${head({ title: "내신" })}<div class="content"><div class="card"><div class="empty">${N.err}</div></div></div>` };
+  // 읽기 실패(처음 받기·목록·시험 한 장·첫 화면 기록 점): 까닭 + [다시 시도](그 자리만 다시 받음, #161 — 전에는 글만 있고 다시 시도가 없었다)
+  if (N.err) return { main: html`${head({ title: "내신" })}<div class="content">${failHere(N.err, () => { N.err = ""; N.listKey = ""; N.sheetKey = ""; N.marksKey = ""; app.redraw(); })}</div>` };
   if (!N.boot) { void loadBoot(app); return { main: html`<div class="loading">불러오는 중…</div>` }; }
   const b = N.boot;
   if (!b.centers.length) return { main: html`${head({ title: "내신" })}<div class="content"><div class="card"><div class="empty">볼 수 있는 센터가 없습니다. 원장님께 담당 센터를 요청하세요.</div></div></div>` };
@@ -33,8 +35,13 @@ export function naesinView(app: App, tab: string, cond: () => TemplateResult): V
   const subs = subjectsOf(N.center);
   if (!subs.some((s) => s.name === N.subject)) N.subject = subs[0]?.name ?? "";
   if (N.school && !schoolsOf(N.center).some((s) => s.id === N.school)) N.school = 0;
-  if (N.listKey !== `${N.center}|${N.year}`) void loadList(app);
+  if (N.listKey !== `${N.center}|${N.year}`) void loadList(app, false);
   if (N.subject && N.marksKey !== `${N.center}|${N.year}|${N.subject}`) void loadMarks(app);
+  // 첫 화면은 기록이 있는 가장 최근 시험으로(덧붙임 9-8): 이 학년도 기록 점을 받을 때까지 시험 한 장을 받지 않는다(빈 시험을 먼저 그리지 않음)
+  if (N.auto && N.subject) {
+    if (N.marksAt !== `${N.center}|${N.year}|${N.subject}` || !N.marks) return { main: html`<div class="loading">불러오는 중…</div>` };
+    if (autoPick(b.years)) { void loadMarks(app); return { main: html`<div class="loading">불러오는 중…</div>` }; }
+  }
   if (N.subject && N.sheetKey !== keyOf()) void loadSheet(app);
   else ensureWatch(app);
   return { main: main(app, tab, cond()) };
@@ -65,7 +72,7 @@ function main(app: App, want: string, cond: TemplateResult): TemplateResult {
     : undefined;
   const hd = head({
     title: scr, cond, chips,
-    actions: html`${toReport}${logBtn}<button class="btn" @click=${naesinHelp}>사용법 안내</button>`,
+    actions: html`${toReport}<button class="btn" @click=${naesinHelp}>사용법 안내</button>${logBtn}`,
     save: tab === "input" && N.subject ? naesinSave(app) : undefined,
   });
   if (!N.subject) return html`${hd}<div class="content"><div class="card"><div class="empty">과목이 없습니다. 관리 권한이 있는 분이 과목을 만들면 보입니다.</div></div></div>`;

@@ -9,12 +9,12 @@ import { defineAction } from "../../lib/registry.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
 import { fail, str } from "../../lib/util.ts";
 import { ensureBucket, fileSize, safePath, signUpload, signView } from "../../lib/storage.ts";
-import { STAGES } from "../../lib/admission_score.ts";
-import { admStudent, AREA, type NewStage, RECORD_BUCKET, recordOf, stageIn, VIEW_SECONDS } from "../../lib/admission_scope.ts";
+import { type Stage, STAGES } from "../../lib/admission_score.ts";
+import { admStudent, AREA, isForeign, RECORD_BUCKET, recordOf, stageIn, VIEW_SECONDS } from "../../lib/admission_scope.ts";
 import { jobReady, registerRecord, runningJob } from "../../lib/admission_job.ts";
 
 /** 원본 파일 이름 규칙: '[생기부] 이름 학교(…중) N학년 N학기까지.pdf', 파일 이름에 못 쓰는 글자는 뺌 */
-export const recordName = (name: string, school: string, stage: NewStage): string =>
+export const recordName = (name: string, school: string, stage: Stage): string =>
   ("[생기부] " + [name, school.trim().replace(/\s+/g, " ").replace(/중학교$/, "중"), STAGES[stage].label.replace(/\s*완료$/, "")].filter(Boolean).join(" ") + ".pdf")
     .replace(/[\\/:*?"<>|]/g, "").replace(/\s+/g, " ");
 
@@ -23,15 +23,18 @@ const pathFor = (sid: string, stage: string) => {
   return `${sid}/${Date.now()}_${stage}_${r}.pdf`;
 };
 type Prep = { path: string };
-type AddPrep = { sid: string; stage: NewStage; path: string; name: string; diagnose: boolean; bulk: boolean; again?: { record_file_id: number; job_id: string | null; has_text: boolean } };
+/** 반영 학기: 작업공간 B(외고·국제고)는 학기 단계가 없어 늘 '생기부 전체'(ALL, 7-D — 원본 외고는 학기를 고르지 않음, 3학년 1학기까지 쓰인 생기부를 올림) */
+const stageFor = (ws: string, v: unknown): Stage => (isForeign(ws) ? "ALL" : stageIn(v));
+type AddPrep = { sid: string; stage: Stage; path: string; name: string; diagnose: boolean; bulk: boolean; again?: { record_file_id: number; job_id: string | null; has_text: boolean } };
 
 export default [
   defineAction({
     name: "admUploadUrl", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body: b, access }): Promise<Prep> => {
       const s = await admStudent(tx, ws, access!, b.student_id);
-      stageIn(b.stage);
+      stageFor(ws, b.stage);
       const diagnose = b.diagnose === true;
+      if (diagnose && isForeign(ws)) fail("외고·국제고 입시는 이 진단을 쓰지 않습니다(160점 채점은 학생 화면의 점수 근거에서 합니다).", 404, "not_found");
       if (diagnose && ROLE_RANK[access!.role] < ROLE_RANK.admin) fail("진단은 관리 권한이 있어야 합니다. 원장님께 요청하세요.", 403, "forbidden");
       const size = Number(b.size);
       if (!Number.isFinite(size) || size <= 0) fail("PDF 파일을 고르세요.");
@@ -52,9 +55,10 @@ export default [
     name: "admRecordAdd", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body: b, access }): Promise<AddPrep> => {
       const s = await admStudent(tx, ws, access!, b.student_id);
-      const stage = stageIn(b.stage), path = str(b.path, 300), diagnose = b.diagnose === true;
+      const stage = stageFor(ws, b.stage), path = str(b.path, 300), diagnose = b.diagnose === true;
+      if (diagnose && isForeign(ws)) fail("외고·국제고 입시는 이 진단을 쓰지 않습니다(160점 채점은 학생 화면의 점수 근거에서 합니다).", 404, "not_found");
       if (diagnose && ROLE_RANK[access!.role] < ROLE_RANK.admin) fail("진단은 관리 권한이 있어야 합니다. 원장님께 요청하세요.", 403, "forbidden");
-      if (!safePath(path) || !path.startsWith(`${s.id}/`) || !path.endsWith(".pdf")) fail("파일 위치가 올바르지 않습니다. 다시 업로드해 주세요.");
+      if (!safePath(path) || !path.startsWith(`${s.id}/`) || !path.endsWith(".pdf")) fail("파일 위치가 올바르지 않습니다. 다시 올려 주세요.");
       const base = { sid: s.id, stage, path, name: recordName(s.name, s.school_name, stage), diagnose, bulk: b.bulk === true };
       // 같은 위치를 다시 등록 = 앞 등록의 응답만 끊겨 화면이 다시 보낸 경우(PR #53 검수 낮음 3). 막지 않고 이미 등록된 파일·그 작업을 알려 이어 가게 한다(새 줄·새 작업은 만들지 않음)
       const [had] = await tx`select id::int as id, student_id::text as sid, parsed_text is not null as has_text from admission.record_files
@@ -71,7 +75,7 @@ export default [
       const p = prep as AddPrep;
       if (p.again) return { ok: true, again: true, ...p.again };
       const size = await fileSize(RECORD_BUCKET.id, p.path);
-      if (size == null) fail("업로드한 파일을 찾지 못했습니다. 다시 업로드해 주세요.", 404, "not_found");
+      if (size == null) fail("올린 파일을 찾지 못했습니다. 다시 올려 주세요.", 404, "not_found");
       if (size! > RECORD_BUCKET.maxBytes) fail("파일이 18MB를 넘습니다. 용량을 줄여 주세요.");
       const r = await registerRecord(ws, me.email, { student_id: p.sid, stage: p.stage, diagnose: p.diagnose }, p.path, size!, p.name, p.bulk);
       return { ok: true, ...r };

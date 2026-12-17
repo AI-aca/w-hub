@@ -2,6 +2,7 @@
 // 교사 = 시간표 상세 칸의 담당 강사, 담임 = 반 설정의 담임 강사. 조치 기록은 학생 × 과목(비면 담임) 단위.
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
+import { resendOf } from "../../lib/resend.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { refsOf, termOf, ymdDate } from "../../lib/scope.ts";
@@ -17,7 +18,7 @@ const todayKST = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 
 
 export async function sessionsOf(tx: Tx, termId: number): Promise<Session[]> {
   return await tx`select id::int as id, on_date::text as on_date, start_t, week_label, mock from class.sessions
-                  where term_id = ${termId} and kind = 'class'` as unknown as Session[];
+                  where term_id = ${termId} and kind = 'class' order by on_date, start_t, id` as unknown as Session[]; // 시간표와 같은 순서(순서 없는 읽기로 시험이 흔들림)
 }
 /** 그 학기에 반·과목을 맡은 강사(시간표 상세 칸) */
 export async function assignOf(tx: Tx, termId: number) {
@@ -92,7 +93,8 @@ export async function alertsCalc(tx: Tx, t: { id: number; course_id: number }, p
   const subjects = pre ? pre.subjects : await tx`select id::int as id, name, category from class.subjects where course_id = ${t.course_id}`;
   const sessions = pre ? pre.sessions : await sessionsOf(tx, t.id);
   const cells = await tx`select c.session_id::int as session_id, c.class_id::int as class_id, c.subject_id::int as subject_id, c.staff_id
-                         from class.session_cells c join class.sessions s on s.id = c.session_id where s.term_id = ${t.id} and s.kind = 'class'`;
+                         from class.session_cells c join class.sessions s on s.id = c.session_id where s.term_id = ${t.id} and s.kind = 'class'
+                         order by c.session_id, c.class_id, c.subject_id, c.staff_id`; // 늘 같은 순서(순서 없는 읽기로 같은 학기 두 번 계산이 줄 순서만 달라 시험이 흔들림)
   const students = await tx`select e.student_id, s.name, e.class_id::int as class_id from class.enrollments e join people.students s on s.id = e.student_id
                             where e.course_id = ${t.course_id} and e.status = 'active'`;
   const records = pre ? pre.records : await tx`select r.session_id::int as session_id, r.class_id::int as class_id, r.student_id, r.att, r.hw, r.nt, r.test::float as test,
@@ -154,9 +156,13 @@ export default [
       const text = str(body.body, 500);
       if (!text) fail("내용을 입력하세요.");
       const ak = str(body.alert_key ?? "", 120) || null;
+      const rs = await resendOf(tx, ws, "followupSave", body.client_key, me.email); // 다시 보내기(항목 128): 같은 열쇠면 조치 기록을 또 남기지 않는다
+      // 처음 것이 그사이 지워졌으면(#168 확인 검수 N4) 새로 만들고 keep 이 열쇠를 새 번호로 덮는다
+      if (rs.had && (await tx`select 1 from class.followups where id = ${Number(rs.had)} and term_id = ${t.id}`).length) return { ok: true, id: Number(rs.had), again: true };
       const [row] = await tx`insert into class.followups (course_id, term_id, student_id, class_id, subject_id, staff_id, on_date, kind, body, alert_key, created_by)
                              values (${t.course_id}, ${t.id}, ${sid}, ${e.class_id}, ${ref.subject_id}, ${ref.staff_id}, ${on}, ${kind}, ${text}, ${ak}, ${me.email})
                              returning id::int as id`;
+      await rs.keep(row.id as number);
       await log(tx, me.email, "조치 기록", { id: row.id, term: t.id, subject: ref.subject_id, kind, alert: ak }, ws, "scores_weekly");
       return { ok: true, id: row.id };
     },

@@ -21,6 +21,7 @@ const P: Record<string, string> = {
   target: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M12 12h.01",
   doc: "M6 3h9l4 4v14H6z M14 3v5h5 M9 13h7 M9 17h7",
   list: "M8 6h13 M8 12h13 M8 18h13 M3 6h.01 M3 12h.01 M3 18h.01",
+  help: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M9.5 9.2a2.6 2.6 0 1 1 3.6 2.4c-.7.3-1.1.9-1.1 1.6v.5 M12 17h.01",
   bell: "M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9 M10.3 21a1.9 1.9 0 0 0 3.4 0",
 };
 
@@ -29,6 +30,8 @@ export function icon(name: string): TemplateResult {
 }
 
 /** 왼쪽 메뉴 한 줄: 아이콘 + 이름(접히면 이름은 숨고 마우스를 올리면 보임) */
-export function navItem(o: { href: string; label: string; icon: string; on: boolean; badge?: string | number }): TemplateResult {
+/** off = 아직 열 수 없는 화면의 까닭(있으면 링크가 아니라 흐린 줄 — 눌러도 갈 곳 없는 # 링크를 두지 않는다, #183) */
+export function navItem(o: { href: string; label: string; icon: string; on: boolean; badge?: string | number; off?: string }): TemplateResult {
+  if (o.off) return html`<span class="item nav off" aria-disabled="true" title=${o.off}>${icon(o.icon)}<span class="tx">${o.label}</span></span>`;
   return html`<a class="item nav ${o.on ? "on" : ""}" href=${o.href} title=${o.label} aria-current=${o.on ? "page" : "false"}>${icon(o.icon)}<span class="tx">${o.label}</span>${o.badge ? html`<small>${o.badge}</small>` : nothing}</a>`;
 }

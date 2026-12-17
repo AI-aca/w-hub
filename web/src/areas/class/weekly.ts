@@ -3,17 +3,18 @@
 // 연결이 끊기거나 서버 오류가 나도 쓴 값을 버리지 않는다: 칸은 화면에 그대로 두고 보관했다가 다시 보낸다
 // (shared/ui/cell_queue — 모의고사·내신 입력표와 같은 장치. 품질 97 재검수 1-1).
 // 회차(◀ 고르기 ▶)·반은 조건 줄(화면_기준 3-0), 표는 공용 입력 표(shared/ui/grid — Enter·화살표로 칸 이동), 머리 오른쪽 [바뀐 내역](그 회차·반 기록, 되돌리기는 성적 편집),
-// 학생 이름을 누르면 학생 › 학생 상세. 담당 강사는 자기 칸만 고친다(서버 403 not_mine — 남의 칸은 미리 잠그고 까닭을 적는다, 4회차 PR 4-B).
+// 학생 이름을 누르면 학생 요약 옆 창. 담당 강사는 자기 칸만 고친다(서버 403 not_mine — 남의 칸은 미리 잠그고 까닭을 적는다, 4회차 PR 4-B).
 // 주소: #/weiz/class/<학기>/input/<회차 id>/<반 id>
 import { html, nothing, type TemplateResult } from "lit-html";
+import { stuHref } from "../../shared/core/sturoute";
 import { live } from "lit-html/directives/live.js";
 import { api, ApiError } from "../../shared/core/api";
-import { go, href } from "../../shared/core/route";
+import { go, href, replaceHash } from "../../shared/core/route";
 import { cellQueue, type Held } from "../../shared/ui/cell_queue";
 import { drafts } from "../../shared/ui/drafts";
-import { errMsg, openDialog, toast } from "../../shared/ui/ui";
+import { busyFlag, errMsg, openChoice, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
-import { can, wsName } from "../../shell/app";
+import { can } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
 import { gridMove, inputGrid } from "../../shared/ui/grid";
 import { classLogButton, isCode, NOT_MINE, saveErr } from "./log";
@@ -147,11 +148,11 @@ async function conflict(q: Q, here: boolean): Promise<void> {
   const theirs = recOf(sh, q.st)?.[q.f] ?? null;
   const mine = showVal(q.f, q.raw), t = showVal(q.f, theirs);
   const pick = await (chain = chain.catch(() => {}).then(() => new Promise<string>((ok) => {
-    openDialog("다른 분이 먼저 바꿨습니다", (close) => html`<div class="db" data-testid="weekly-conflict">
+    openChoice("다른 분이 먼저 바꿨습니다", (close) => html`<div class="db" data-testid="weekly-conflict">
       <p style="margin:0 0 8px"><b>${q.label}</b> 칸을 내가 고치는 사이에 다른 분이 먼저 바꿨습니다. 어느 값으로 둘지 골라 주세요.</p>
       <p style="margin:0">다른 분이 넣은 값: <b>${t}</b><br>내가 넣은 값: <b>${mine}</b></p></div>
       <div class="df"><button class="btn" @click=${() => { ok("theirs"); close(); }}>다른 분 값(${t}) 그대로 두기</button>
-        <button class="btn pri" @click=${() => { ok("mine"); close(); }}>내 값(${mine})으로 바꾸기</button></div>`);
+        <button class="btn pri" @click=${() => { ok("mine"); close(); }}>내 값(${mine})으로 바꾸기</button></div>`, { leave: null });
     // 닫기(✕·Esc)로 닫으면 '그대로 두기'(덮지 않는 쪽)
     document.querySelector("[data-testid=weekly-conflict]")?.closest("dialog")?.addEventListener("close", () => ok("theirs"));
   }))) as string;
@@ -228,7 +229,7 @@ export function inputMain(app: App, sidPart?: string, cidPart?: string): Templat
   const sess = ss.find((s) => s.id === sid);
   if (!sess || !sess.cells.some((c) => c.class_id === cid)) {
     const d = defaultCell(app);
-    if (d) { location.replace(href(app.ws, "class", String(S.termId), "input", String(d[0]), String(d[1]))); return html`<div class="loading">불러오는 중…</div>`; }
+    if (d) { replaceHash(href(app.ws, "class", String(S.termId), "input", String(d[0]), String(d[1]))); return html`<div class="loading">불러오는 중…</div>`; }
     return html`${head({ cond: classCond(app), title: "성적 입력" })}<div class="content"><div class="card"><div class="empty">이 학기에 수업 회차가 없습니다. 시간표 › 날짜별 회차에 회차를 먼저 만드세요.</div></div></div>`;
   }
   if (W.key !== cellKey(sid, cid)) void load(app, sid, cid);
@@ -257,8 +258,7 @@ export function inputMain(app: App, sidPart?: string, cidPart?: string): Templat
     chips: inf ? html`<span class="chip">${dlabel(inf.on_date)} ${inf.start_t}~${inf.end_t}</span><span class="chip info">${inf.class_name}</span>
       ${inf.subject ? html`<span class="chip">${inf.subject}</span>` : nothing}${inf.staff ? html`<span class="chip">${inf.staff}</span>` : nothing}
       ${inf.mock ? html`<span class="chip warn">${EV} 회차</span>` : nothing}` : undefined, save,
-    actions: html`${classLogButton(app, "weekly", () => { weeklyDirty.n++; return load(app, sid, cid, true); }, { session_id: sid, class_id: cid, extra: `${label(sess)} ${className(cid)}` })}
-      ${ed && sh ? html`<button class="btn" @click=${() => pasteDialog(app, sid, cid)}>엑셀에서 붙여넣기</button>` : nothing}` })}
+    actions: html`${ed && sh ? html`<button class="btn" @click=${() => pasteDialog(app, sid, cid)}>엑셀에서 붙여넣기</button>` : nothing}${classLogButton(app, "weekly", () => { weeklyDirty.n++; return load(app, sid, cid, true); }, { session_id: sid, class_id: cid, extra: `${label(sess)} ${className(cid)}` })}` })}
   <div class="content">${lock ? html`<div class="callout warn" style="margin-bottom:10px">${lock}</div>` : nothing}${inputAlerts(app, sid, cid, weeklyDirty.n)}
     ${W.err ? html`<div class="card"><div class="empty">${W.err}<br><button class="btn" style="margin-top:10px" @click=${() => load(app, sid, cid)}>다시 불러오기</button></div></div>`
     : !sh ? html`<div class="loading">불러오는 중…</div>` : grid(app, sh, sid, cid, ed)}</div>`;
@@ -306,21 +306,21 @@ function grid(app: App, sh: Sheet, sid: number, cid: number, ed: boolean): Templ
     aria-invalid=${held(st.student_id, f) ? "true" : "false"} data-k=${qKey(sid, cid, st.student_id, f)} data-gr=${r} data-gc=${c} @keydown=${mv(r, c)}>
     ${opts.map(([v, l]) => html`<option value=${v} ?selected=${cur === v}>${l}</option>`)}</select></td>`;
   const done = sh.records.filter((r) => FIELDS.some((f) => r[f] != null)).length;
+  // 표 위에는 만점 칩 + 한 줄만. 나머지 안내(만점 뜻·환산·모의고사는 다른 메뉴·입력 전 처리)는 [사용 안내] › 실전특강 사용법 글(guide_text.ts)
   return html`
-  ${inf.mock ? html`<div class="note" style="margin:0 0 8px">${inf.mock_max != null
-    ? html`${EV} 만점 <b>${inf.mock_max}</b>점 (실전특강 설정 › 평가·경보 기준에서 정함). 원점수만 넣으면 평가 때 (원점수 ÷ 만점 × 100)으로 바꿉니다.`
-    : html`<span class="chip warn">만점 미정</span> 원점수는 지금 넣어도 됩니다. 만점은 원장님이 실전특강 설정 › 평가·경보 기준에서 회차·과목별로 정합니다.`}
-    ${wsName(app)} 모의고사 점수는 여기가 아니라 모의고사에서 넣습니다.<br>시험을 안 본 학생은 출결을 <b>‘결석’</b>으로 고르면 원점수 칸이 <b>‘안 봄’</b>이 되고, 그 학생은 본 과목만으로 합계·등수를 냅니다. 결석이 아닌데 비워 두면 ‘입력 전’으로 보고 그 학생 합계·등수를 채울 때까지 미룹니다.</div>` : nothing}
+  ${inf.mock ? html`<div class="note" style="margin:0 0 8px">${inf.mock_max != null ? html`<span class="chip">${EV} 만점 ${inf.mock_max}점</span>`
+    : can(app, "scores_weekly", "admin") ? html`<a class="chip warn" href=${href(app.ws, "class", String(S.termId), "rules")} title="실전특강 설정 › 평가·경보 기준으로 갑니다">만점 미정 →</a>` : html`<span class="chip warn">만점 미정</span>`}
+    시험을 안 본 학생은 출결을 <b>‘결석’</b>으로 고르면 그 과목이 <b>‘안 봄’</b>이 됩니다.</div>` : nothing}
   ${sh.students.length ? inputGrid({
     label: `${inf.class_name} 성적 입력 표`, cls: "wk",
-    head: html`<tr><th class="fx" style="left:0;min-width:110px">학생</th><th>출결</th><th>교재<br>미지참</th><th>태도<br>지적</th><th title=${noteLab}>${noteLab.split(" ")[0]}<br>미흡</th>
+    head: html`<tr><th class="fx" style="left:0;min-width:110px">학생</th><th style="min-width:72px">출결</th><th>교재<br>미지참</th><th>태도<br>지적</th><th title=${noteLab}>${noteLab.split(" ")[0]}<br>미흡</th>
       <th>과제</th><th>발표</th><th>위클리<br>테스트</th>${inf.mock ? html`<th>${EV}<br>원점수</th>` : nothing}</tr>`,
     body: html`${sh.students.map((st, ri) => {
       const r = byId.get(st.student_id);
       const id = st.student_id;
       const book = shown(id, "book", r?.book === true) === "true";
       return html`<tr class=${r?.att === "결석" ? "abs" : ""}>
-        <td class="fx" style="left:0"><b>${toStudent ? html`<a href=${href(app.ws, "students", id)} title="학생 상세로">${st.name}</a>` : st.name}</b>${st.name_no > 1 ? html`<small class="note"> (${st.name_no})</small>` : nothing}</td>
+        <td class="fx" style="left:0"><b>${toStudent ? html`<a href=${stuHref(app.ws, "class", id)} data-sheet=${id} title="학생 요약 보기">${st.name}</a>` : st.name}</b>${st.name_no > 1 ? html`<small class="note"> (${st.name_no})</small>` : nothing}</td>
         ${sel(st, ri, 0, "att", shown(id, "att", r?.att === "출석" ? "" : r?.att), [["", "출석"], ["지각", "지각"], ["결석", "결석"]])}
         <td class="c"><input type="checkbox" .checked=${live(book)} style=${mark(id, "book")} title=${held(id, "book") ? heldTip : ""} ?disabled=${!ed} @change=${sv(id, "book")}
           aria-label=${aria(st, "book")} aria-invalid=${held(id, "book") ? "true" : "false"} data-k=${qKey(sid, cid, id, "book")} data-gr=${ri} data-gc=${1} @keydown=${mv(ri, 1)}></td>
@@ -331,8 +331,8 @@ function grid(app: App, sh: Sheet, sid: number, cid: number, ed: boolean): Templ
           r?.att === "결석" ? "결석 — 이 과목은 '안 봄'으로 보고 본 과목만으로 합계·등수를 냅니다(점수를 넣으면 점수가 우선)" : "") : nothing}
       </tr>`;
     })}`,
-    note: html`${done}/${sh.students.length}명 입력. 칸을 바꾸면 바로 저장됩니다. Enter·화살표로 칸을 옮기고, 학생 이름을 누르면 학생 상세로 갑니다. 빈 칸은 기본값(출석·교재 지참·지적 0·미흡 0·발표 0)으로 계산합니다. 태도 지적·노트 미흡·발표는 횟수, 위클리테스트는 100점 기준.
-      ${ed ? "" : " (보기 전용 — 이 칸을 고칠 권한이 없습니다.)"}`,
+    viewOnly: ed ? undefined : "점수는",
+    note: html`${done}/${sh.students.length}명 입력.${ed ? html` 칸을 바꾸면 바로 저장됩니다. Enter·화살표로 칸을 옮기고, 학생 이름을 누르면 학생 요약이 옆에 열립니다. 빈 칸은 기본값(출석·교재 지참·지적 0·미흡 0·발표 0)으로 계산합니다. 태도 지적·노트 미흡·발표는 횟수, 위클리테스트는 100점 기준.` : nothing}`,
   }) : html`<div class="card"><div class="empty">${inf.class_name}에 배정된 수강생이 없습니다. 학생·반편성에서 반을 정하세요.</div></div>`}`;
 }
 
@@ -342,6 +342,7 @@ function pasteDialog(app: App, sid: number, cid: number): void {
   const sh = W.key === cellKey(sid, cid) ? W.sheet : null;
   if (!sh) return;
   W.pmsg = ""; W.pt = "";
+  const sv = busyFlag();
   openDialog("엑셀에서 붙여넣기", (close, redraw) => {
     const fields: [Field, string][] = [["test", "위클리테스트 점수"], ...(sh.info.mock ? [["mock", `${EV} 원점수`] as [Field, string]] : []),
       ["hw", "과제 (A~D)"], ["act", "발표 횟수"], ["beh", "태도 지적"], ["nt", "노트 미흡"], ["att", "출결 (출석/지각/결석)"]];
@@ -366,7 +367,9 @@ function pasteDialog(app: App, sid: number, cid: number): void {
       else if (!rows.length) W.pmsg = "읽을 수 있는 값이 없습니다. 한 줄에 점수 하나, 또는 '이름 점수' 형식으로 붙여넣어 주세요.";
       else {
         try {
-          W.sheet = await track(api<Sheet>("recordsPaste", { session_id: sid, class_id: cid, field: W.pf, rows }));
+          const got = await sv.run(redraw, () => track(api<Sheet>("recordsPaste", { session_id: sid, class_id: cid, field: W.pf, rows })));
+          if (!got) return; // 앞 붙여넣기를 보내는 중(겹친 요청은 보내지 않음)
+          W.sheet = got;
           weeklyDirty.n++;
           W.pmsg = `${rows.length}명에게 넣었습니다${byName ? "(이름으로 맞춤)" : "(표 순서대로)"}.`;
           W.pt = "";
@@ -375,15 +378,15 @@ function pasteDialog(app: App, sid: number, cid: number): void {
       }
       redraw();
     };
-    return html`<div class="db" style="min-width:min(520px,80vw)">
+    return html`<div class="db">
       <div class="note" style="margin-bottom:8px">${dlabel(sh.info.on_date)} ${sh.info.class_name}에 들어갑니다. 엑셀에서 점수 열만 복사하면 표의 가나다 순서대로, '이름 점수' 두 열을 복사하면 이름으로 맞춰 넣습니다. 동명이인은 순서대로 넣어 주세요. 하나라도 틀린 값이 있으면 아무것도 넣지 않습니다.</div>
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-start">
         <select class="sel" style="width:auto" aria-label="붙여넣을 항목" @change=${(e: Event) => { W.pf = (e.target as HTMLSelectElement).value as Field; }}>
           ${fields.map(([f, l]) => html`<option value=${f} ?selected=${f === W.pf}>${l}</option>`)}</select>
-        <textarea ${grow()} class="cellta" style="flex:1;min-width:240px;border-color:var(--line)" aria-label="붙여넣을 내용" placeholder="엑셀에서 복사한 내용을 붙여넣으세요"
+        <textarea ${grow()} class="cellta" style="flex:1;min-width:240px;border-color:var(--input-line)" aria-label="붙여넣을 내용" placeholder="엑셀에서 복사한 내용을 붙여넣으세요"
           .value=${live(W.pt)} @input=${(e: Event) => { W.pt = (e.target as HTMLTextAreaElement).value; }}></textarea>
       </div>
       ${W.pmsg ? html`<div class="note" style="margin-top:8px"><b>${W.pmsg}</b></div>` : nothing}
-    </div><div class="df"><button class="btn" @click=${close}>닫기</button><button class="btn pri" @click=${apply}>넣기</button></div>`;
-  });
+    </div><div class="df"><button class="btn" @click=${close}>닫기</button><button class="btn pri" ?disabled=${sv.busy} @click=${apply}>넣기</button></div>`;
+  }, { leave: savingLeave(() => sv.busy) });
 }

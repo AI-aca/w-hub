@@ -24,13 +24,17 @@ import { naesinExams, naesinYears } from "../naesin/exams.ts";
 import { paperList } from "../analysis/papers.ts";
 import { studentYearCounts } from "../../lib/student_tracks.ts";
 import { admRows } from "../admission/students.ts";
+import { ADM_WS_SET, isForeign } from "../../lib/admission_scope.ts";
+import { essayReviewWait, essaySchools, overallStatus, UNASSIGNED } from "../../lib/admission_essaysave.ts";
+import { passOpen } from "../../lib/admission_sci.ts";
+import { iqReviewWait } from "../admission/interview.ts";
 
 export type { Go };
 interface Card { key: string; label: string; value: number; unit: string; note: string; go: Go }
 interface Item { text: string; sub: string; go: Go }
-interface Todo { key: string; title: string; total: number; items: Item[]; more: Go }
+interface Todo { key: string; title: string; total: number; items: Item[]; more: Go; view?: true }
 
-const AREAS = ["scores_weekly", "scores_mock", "scores_naesin", "analysis", "students", "admission", "class"];
+const AREAS = ["scores_weekly", "scores_mock", "scores_naesin", "analysis", "students", "admission", "class", "daily"];
 const MAX_ITEMS = 5, MAX_CARDS = 4, MAX_RECENT = 3;
 const todayKST = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 
@@ -62,6 +66,11 @@ async function weekly(tx: Tx, ws: string, me: Me, acc: AreaAccess, today: string
   const cls = new Map((await tx`select id::int as id, name from class.classes where course_id = ${t.course_id}`).map((r) => [r.id as number, String(r.name)]));
   const sub = new Map(pre.subjects.map((r) => [r.id as number, String(r.name)]));
   const P = { term_id: t.id };
+  // 홈에서 연 길은 그 창이 기억한 고름(다른 교사·상태 거름·내 칸만·리포트 구간)보다 앞선다 — 센 범위를 주소에 싣는다(항목 117 누름 점검 #10, 총괄 결정):
+  //   과목 경보: 강사로 연결·담당이면 교사별 + 그 교사 + 처리할 경보, 아니면 전체 현황(실전특강 경보를 볼 수 있는 계정 모두 — web class/alerts.ts)
+  const AV = mineA ? { ...P, view: "teacher", t: mineA, f: "open" } : { ...P, view: "all" };
+  //   입력 현황: 내 칸만 여부(only 1·0 — 화면의 처음 보기 규칙 weeklyStatus mine 과 같음)
+  const SV = { ...P, only: mine ? "1" : "0" };
   // ① 입력 현황 화면의 '미입력' = 오늘까지의 수업 칸 중 수강생이 있고 아무도 입력하지 않은 칸(web class/status.ts 와 같은 조건)
   const rows = (await statusRows(tx, t)).filter((r) => (!mine || r.staff_id === mine) && r.on_date <= today && r.total > 0);
   const none = rows.filter((r) => r.filled === 0).sort((a, b) => `${b.on_date}${b.start_t}`.localeCompare(`${a.on_date}${a.start_t}`));
@@ -79,6 +88,8 @@ async function weekly(tx: Tx, ws: string, me: Me, acc: AreaAccess, today: string
       student_id: String(i.student_id), name: String(i.name), cls: c.name as string, sub: "",
       done: f.follows.some((x) => x.student_id === i.student_id) })));
   const pend = fo.filter((x) => !x.done);
+  //   집중관리(같은 꼴 2): 화면 처음 보기는 반별이라, 내 담당(편집까지만인 담당 강사)은 교사별 + 그 교사로. 둘 다 센 리포트 구간(k)으로
+  const FV = mine ? { ...P, view: "teacher", t: mine, k: String(f.w.k) } : { ...P, view: "class", k: String(f.w.k) };
   return {
     t, mine: !!mine, mineA: !!mineA,
     missing: { n: none.length, part, items: none.slice(0, MAX_ITEMS).map((r): Item => ({
@@ -86,10 +97,10 @@ async function weekly(tx: Tx, ws: string, me: Me, acc: AreaAccess, today: string
       go: { menu: "class", screen: "input", params: { ...P, session_id: r.session_id, class_id: r.class_id } } })) },
     alerts: { n: al.length, over: al.filter((a) => a.st === "over").length, items: al.slice(0, MAX_ITEMS).map((a): Item => ({
       text: `${a.name} · ${sub.get(a.subject_id) ?? ""}`, sub: `${cls.get(a.class_id) ?? ""} · ${a.st === "over" ? "기한 경과" : "대응 대기"}`,
-      go: { menu: "class", screen: "alerts", params: P } })) },
+      go: { menu: "class", screen: "alerts", params: AV } })) },
     focus: { n: fo.length, pend: pend.length, items: pend.slice(0, MAX_ITEMS).map((x): Item => ({
-      text: x.sub ? `${x.name} · ${x.sub}` : x.name, sub: `${x.cls} · 미조치`, go: { menu: "class", screen: "focus", params: P } })) },
-    go: (screen: string): Go => ({ menu: "class", screen, params: P }),
+      text: x.sub ? `${x.name} · ${x.sub}` : x.name, sub: `${x.cls} · 미조치`, go: { menu: "class", screen: "focus", params: FV } })) },
+    go: (screen: string): Go => ({ menu: "class", screen, params: screen === "alerts" ? AV : screen === "focus" ? FV : screen === "status" ? SV : P }),
   };
 }
 
@@ -144,14 +155,63 @@ async function studentsCard(tx: Tx, ws: string, acc: AreaAccess): Promise<Card> 
     go: { menu: "students", params: { year } } };
 }
 
-/** 입시(영재학교·과학고, 작업공간 A만): 학생 목록 화면 처음(관리 중 전체, 학생마다 한 줄)의 '진단 전' 칸과 같은 조건 */
-async function admission(tx: Tx, ws: string, acc: AreaAccess) {
-  const seen = new Set<string>();
-  const rows = (await admRows(tx, ws, acc.center_ids, false, null)).filter((r) => !seen.has(r.student_id) && !!seen.add(r.student_id));
-  const none = rows.filter((r) => !r.diag_id);
-  return { n: none.length, all: rows.length, items: none.slice(0, MAX_ITEMS).map((r): Item => ({
-    text: label(r.name, r.name_no), sub: `입시 ${r.school_year}학년도 · 진단 전`, go: { menu: "admission", screen: "student", params: { student_id: r.student_id } } })) };
+/** 일일보고(작업공간 B — 위 띠에서 A 의 실전특강 자리): 오늘(한국 시각) 일별 보고에 넣은 줄 수(지운 줄 빼고) · 이 달 마감 여부. 누르면 오늘 일별 보고.
+ *  일일보고는 센터 범위가 없는 작업공간 하나의 장부라(areas/daily) 권한·열림만 본다. 화면 일별 보고가 처음 보여 주는 날 = 오늘(web daily/view.ts) */
+async function dailyCard(tx: Tx, ws: string, today: string): Promise<Card> {
+  const [{ n }] = await tx`select count(*)::int as n from daily.entries where workspace_id = ${ws} and day = ${today}::date and deleted_at is null`;
+  const closed = (await tx`select 1 from daily.month_close where workspace_id = ${ws} and month = date_trunc('month', ${today}::date)::date`).length > 0;
+  return { key: "daily", label: "오늘 일일보고", value: Number(n), unit: "줄", note: `${Number(today.slice(5, 7))}월 ${closed ? "마감함" : "마감 전"}`,
+    go: { menu: "daily", screen: "day", params: { d: today } } };
 }
+
+type AdmRow = Awaited<ReturnType<typeof admRows>>[number];
+/** 학생마다 한 줄(목록 화면 base 와 같이 앞 줄 = 가장 큰 입시 학년도 — admRows 차례) */
+const oneEach = (rs: AdmRow[]): AdmRow[] => { const seen = new Set<string>(); return rs.filter((r) => !seen.has(r.student_id) && !!seen.add(r.student_id)); };
+
+/** 입시(작업공간 A 영재학교·과학고 · B 외고·국제고): 학생 목록 화면 처음(관리 중 전체, 학생마다 한 줄)의 '진단 전' 칸과 같은 조건 +
+ *  할 일 세 묶음(항목 117 뼈대 5): 자소서 · 첨삭 대기 / 면접 · 답 확인 대기 / 지원·합격 · 합불 미입력.
+ *  세 묶음은 그 목록(자소서·면접·지원·합격)과 같은 줄 — 입시 관리 학생만(생기부 분석만 빼고) 학생마다 가장 최근 등록 줄 한 줄(web admission/view.ts base: inWork 뒤 중복 빼기) —
+ *  에 그 목록 칩의 조건(자소서 '첨삭 대기' · 면접 '답 확인 대기' · 지원·합격 '합불 미입력')을 건다 — 대기 = 글(자소서)·묶음(면접)마다 학생 마지막 저장 뒤 그 글·묶음에 선생님 손이 없음(총괄 결정 1, lib essayReviewWait · admission/interview iqReviewWait). 자소서 상태·대기는 목록 동작과 같은 계산을 학생 모두 한 번에 읽는다(학생마다 묻지 않음) */
+async function admission(tx: Tx, ws: string, acc: AreaAccess) {
+  const fo = isForeign(ws);
+  const all = await admRows(tx, ws, acc.center_ids, false, null);
+  const work = oneEach(all.filter((r) => r.work_manage !== false));
+  const item = (r: AdmRow, what: string, go: Go): Item => ({ text: label(r.name, r.name_no), sub: `입시 ${r.school_year}학년도 · ${what}`, go });
+  // 처음 5줄 = 목록 화면과 같은 차례(web admission/view.ts: 자소서·면접·지원·합격 목록은 참고용 학생을 맨 뒤로 — 같은 자리는 admRows 차례 그대로, #179 검수 낮음 4)
+  const listOrder = (rs: AdmRow[]) => [...rs].sort((a, b) => Number(!!a.is_reference) - Number(!!b.is_reference));
+  const group = (rs: AdmRow[], what: string, go: (r: AdmRow) => Go) => ({ n: rs.length, items: listOrder(rs).slice(0, MAX_ITEMS).map((r) => item(r, what, go(r))) });
+  const tids = work.map((r) => r.track_id as number);
+  // 자소서 상태: admEssayList 와 같은 칸·같은 학교 규칙(lib essaySchools → overallStatus)
+  const ess = new Map((tids.length ? await tx`select p.track_id::int as track_id, coalesce(p.essay_status, '작성전') as s, coalesce(p.gifted_essay_status, '작성전') as g
+      from admission.profiles p where p.track_id = any(${tids}::bigint[])` : []).map((p) => [p.track_id as number, p]));
+  const essay = (r: AdmRow) => {
+    const p = ess.get(r.track_id), s = String(p?.s ?? "작성전");
+    return overallStatus(essaySchools(ws, String(r.target), String(r.gifted_school), s, String(p?.g ?? "작성전")).map((x) => x.status), s);
+  };
+  // 첨삭 대기(총괄 결정 1): 글마다 학생 마지막 저장 뒤 그 글에 선생님 손(선생님 글·피드백·첨삭)이 없음 — admEssayList 의 review_wait 와 같은 함수
+  const rv = await essayReviewWait(tx, tids);
+  // 답 확인 대기: 묶음마다 마지막 답 뒤 그 묶음에 선생님 첨삭 없음 — admIqList 의 review_wait 와 같은 함수(홈은 대상 등록 줄만 넘김, #179 검수 중간 2)
+  const ans = await iqReviewWait(tx, tids);
+  const tgt = (r: AdmRow) => (r.target === UNASSIGNED ? "" : String(r.target));
+  const stu = (page: string) => (r: AdmRow): Go => ({ menu: "admission", screen: "student", params: { student_id: r.student_id, page, track_id: r.track_id } });
+  // 진단 전 = 생기부 파일을 올렸는데 진단이 없는 학생(검수 높음 1 — 파일도 없는 학생은 세지 않음). 작업공간 B 는 예전 그대로(진단 없는 학생 모두)
+  //   생기부 목록에서 숨긴 줄(0030 · 항목 116 71번)은 생기부 목록처럼 빼고 센다(관리 중 N명도 생기부 목록과 같은 수)
+  const diag = oneEach(all.filter((r) => !r.diag_hidden_at));
+  const none = diag.filter((r) => !r.diag_id && (fo || r.files > 0));
+  return {
+    n: none.length, all: diag.length, items: none.slice(0, MAX_ITEMS).map((r) => item(r, "진단 전", { menu: "admission", screen: "student", params: { student_id: r.student_id } })),
+    // 참고용 학생은 자소서 목록 칩(essaylist.ts — 자소서 칸 '-', 칩에 세지 않음)처럼 빼고 셈(PR #195 검수 2). 면접 답 확인 대기·합불 미입력·진단 전은 목록 칩도 참고용을 세므로 그대로
+    essay: group(work.filter((r) => !r.is_reference && essay(r) === "최종제출" && rv.has(r.track_id)), "자소서 첨삭 대기", stu("essay")),
+    iq: group(work.filter((r) => ans.has(r.track_id)), "면접 답 확인 대기", stu("interview")),
+    pass: group(work.filter((r) => passOpen(r, tgt(r), fo)), "최종 합불 미입력", stu("apply")),
+  };
+}
+/** 입시 할 일 세 묶음 → 홈 할 일(0명이면 묶음 없음). 제목 앞 = 위 띠 메뉴 이름. more = 그 목록 + 같은 조건의 칩(주소 값 f — web home/go.ts) */
+const ADM_TODO = [
+  { key: "adm_essay", part: "essay", title: "자소서 · 첨삭 대기", page: "essay", f: "rw" },
+  { key: "adm_iq", part: "iq", title: "면접 · 답 확인 대기", page: "interview", f: "rw" },
+  { key: "adm_pass", part: "pass", title: "지원·합격 · 합불 미입력", page: "apply", f: "nr" },
+] as const;
 
 export default [
   defineAction({
@@ -162,7 +222,7 @@ export default [
       if (!ws || !(await tx`select 1 from core.workspaces where id = ${ws}`).length) fail("없는 작업공간입니다.", 404, "not_found");
       const today = todayKST();
       const A = await menuAreas(tx, me, ws, AREAS); // 권한·열림을 한 번에(검수 낮음-2)
-      if (ws !== "weiz") delete A.admission; // 외고·국제고 입시는 아직 준비 중(lib/admission_scope.ts admWs)
+      if (!ADM_WS_SET.has(ws)) delete A.admission; // 입시가 있는 작업공간(A 영재학교·과학고, B 외고·국제고 — 7단계)만(lib/admission_scope.ts admWs)
       const nIds = A.scores_naesin ? await naesinCenters(tx, ws, A.scores_naesin) : [];
       const aIds = A.analysis ? await naesinCenters(tx, ws, A.analysis) : [];
       const W = A.scores_weekly ? await weekly(tx, ws, me, A.scores_weekly, today) : null;
@@ -170,12 +230,14 @@ export default [
       const pending = me.is_owner ? await tx`select name, created_at from core.users where status = 'pending' order by created_at, name` : [];
       const wk = (key: string, lab: string, v: number, note: string, screen: string, mine: boolean): Card =>
         ({ key, label: lab, value: v, unit: "건", note: W ? `${W.t.course} ${W.t.name}${mine ? " · 내 담당" : ""}${note}` : "학기 없음", go: W ? W.go(screen) : { menu: "class" } });
-      // 카드 차례(작업공간 A). 작업공간 B는 영역이 없는 것이 빠져 원장 1 · 내신 · 기출 · 학생 차례가 된다.
+      // 카드 차례(작업공간 A). 작업공간 B는 영역이 없는 것이 빠져 원장 1 · 일일보고 · 내신 · 기출 · 학생 차례가 된다
+      //   (일일보고는 B 의 주된 일이라 원장 다음 — 4장을 자를 때 빠지지 않게. 작업공간 A 는 일일보고가 열려 있지 않아 그대로).
       const CARDS: { show: boolean; make: () => Promise<Card> | Card }[] = [
         { show: me.is_owner, make: () => ({ key: "pending", label: "승인 대기 계정", value: pending.length, unit: "개", note: "눌러서 승인", go: { menu: "admin", screen: "users" } }) },
         { show: !!A.scores_weekly, make: () => wk("weekly_missing", "실전특강 성적 미입력", W?.missing.n ?? 0, W ? ` · 일부만 ${W.missing.part}` : "", "status", !!W?.mine) },
         { show: !!A.scores_weekly, make: () => wk("weekly_alerts", "처리할 과목 경보", W?.alerts.n ?? 0, W ? ` · 기한 경과 ${W.alerts.over}` : "", "alerts", !!W?.mineA) },
         { show: !!A.scores_weekly, make: () => ({ ...wk("weekly_focus", "집중관리 학생", W?.focus.n ?? 0, W ? ` · 미조치 ${W.focus.pend}` : "", "focus", !!W?.mine), unit: "명" }) },
+        { show: !!A.daily, make: () => dailyCard(tx, ws, today) },
         { show: !!A.scores_mock, make: () => mockCard(tx, ws) },
         { show: !!A.scores_naesin, make: () => naesinCard(tx, ws, nIds) },
         { show: !!A.analysis, make: () => analysisCard(tx, ws, aIds) },
@@ -187,10 +249,18 @@ export default [
       const todos: Todo[] = [];
       if (pending.length) todos.push({ key: "pending", title: "승인 대기 계정", total: pending.length, more: { menu: "admin", screen: "users" },
         items: pending.slice(0, MAX_ITEMS).map((u) => ({ text: String(u.name || "이름 없음"), sub: `신청 ${new Date(new Date(u.created_at).getTime() + 9 * 3600e3).toISOString().slice(0, 10)}`, go: { menu: "admin", screen: "users" } })) });
-      if (W?.missing.n) todos.push({ key: "weekly_missing", title: "성적 미입력 반·과목", total: W.missing.n, items: W.missing.items, more: W.go("status") });
+      if (W?.missing.n) todos.push({ key: "weekly_missing", title: "실전특강 성적 미입력", total: W.missing.n, items: W.missing.items, more: W.go("status") });
       if (W?.alerts.n) todos.push({ key: "weekly_alerts", title: "처리할 과목 경보", total: W.alerts.n, items: W.alerts.items, more: W.go("alerts") });
       if (W?.focus.pend) todos.push({ key: "weekly_focus", title: "집중관리 미조치", total: W.focus.pend, items: W.focus.items, more: W.go("focus") });
       if (adm?.n) todos.push({ key: "admission", title: "진단 전 입시 학생", total: adm.n, items: adm.items, more: { menu: "admission", screen: "list" } });
+      for (const t of ADM_TODO) {
+        const g = adm?.[t.part];
+        if (g?.n) todos.push({ key: t.key, title: t.title, total: g.n, items: g.items, more: { menu: "admission", screen: "list", params: { page: t.page, f: t.f } } });
+      }
+      // 할 일은 그 일을 하는 화면의 입력 권한이 있을 때만(H3 총괄 결정). 보기만이면 view — 홈 '현황(보기만)' 묶음으로 내린다(숫자·갈 곳 그대로).
+      //   그 일의 저장은 모두 editor: recordSave · followupSave(경보·집중관리 조치) · admDiagStart · admEssaySave · admIqAnnotSave · admPassSave. 승인 대기는 원장만 받음
+      const doer = (area: string) => !!A[area] && ROLE_RANK[A[area].role] >= ROLE_RANK.editor;
+      for (const t of todos) if (t.key !== "pending" && !doer(t.key.startsWith("weekly_") ? "scores_weekly" : "admission")) t.view = true;
       return { ok: true, ws, today, cards, todos, recent: await recent(tx, ws, me.email, { A, naesin: nIds, analysis: aIds }, MAX_RECENT) };
     },
   }),

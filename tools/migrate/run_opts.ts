@@ -1,0 +1,81 @@
+// 옮겨 오기 실행기(run.ts)의 명령 줄 옵션 읽기 — 작업 옵션(--new-students·--years·--school-years·--gifted·--same-center·--fill-school 등). 쓰는 법은 run.ts 머리말.
+// 틀리면 접속하기 전에 멈춘다(아무것도 하지 않음).
+
+/** --new-students 값 검사: mock_exams 는 학년도 숫자만, naesin_results 는 weiz·yonsei·none 만(none 은 혼자). 틀리면 아무것도 하지 않고 멈춤 */
+export function newStudentsOpt(id: string, raw: string): (number | string)[] {
+  const v = raw.split(",").map((x) => x.trim()).filter(Boolean);
+  if (!v.length) throw new Error("--new-students 에 값이 없습니다.");
+  if (id === "mock_exams") {
+    const bad = v.filter((x) => !/^\d{4}$/.test(x));
+    if (bad.length) throw new Error(`mock_exams 의 --new-students 는 학년도 숫자만 받습니다(예: --new-students=2028,2027). 알 수 없는 값: ${bad.join(", ")}`);
+    return v.map(Number);
+  }
+  if (id === "naesin_results") {
+    const bad = v.filter((x) => !["weiz", "yonsei", "none"].includes(x));
+    if (bad.length) throw new Error(`naesin_results 의 --new-students 는 weiz · yonsei · none 만 받습니다(예: --new-students=weiz,yonsei). 알 수 없는 값: ${bad.join(", ")}`);
+    if (v.includes("none") && v.length > 1) throw new Error("naesin_results 의 --new-students=none 은 다른 값과 같이 쓸 수 없습니다(none = 새 학생을 만들지 않음).");
+    return v;
+  }
+  throw new Error(`작업 ${id} 에는 --new-students 옵션이 없습니다.`);
+}
+
+/** --years 파일(record): {"years": {"<옛 학생 번호>": 2028, …}} 또는 그 안쪽 모양만. 학년도는 2000~2100 정수만, 틀리면 아무것도 하지 않고 멈춤 */
+export function yearsOpt(raw: unknown): Record<string, number> {
+  const v = (raw && typeof raw === "object" && "years" in (raw as object) ? (raw as { years: unknown }).years : raw) as Record<string, unknown>;
+  if (!v || typeof v !== "object" || Array.isArray(v)) throw new Error("--years 파일은 {\"years\": {\"<옛 학생 번호>\": 학년도}} 모양이어야 합니다.");
+  const out: Record<string, number> = {};
+  for (const [k, y] of Object.entries(v)) {
+    if (!/^[A-Za-z0-9-]{1,64}$/.test(k)) throw new Error("--years 파일의 열쇠는 옛 학생 번호(영문·숫자·-)여야 합니다.");
+    if (!Number.isInteger(y) || (y as number) < 2000 || (y as number) > 2100) throw new Error(`--years 파일의 학년도는 2000~2100 정수여야 합니다(번호 ${k.slice(0, 8)}…).`);
+    out[k] = y as number;
+  }
+  return out;
+}
+
+/** --school-years(sci): 옮길 입시 학년도(지난 학년도 범위). "2026,2027" 또는 "2026-2027". 프로그램이 정하지 않는다 — 넣기는 이것이 꼭 있어야 함 */
+export function schoolYearsOpt(v: string): number[] {
+  const m = v.match(/^(20\d{2})-(20\d{2})$/);
+  const ys = m ? Array.from({ length: Math.max(0, Number(m[2]) - Number(m[1]) + 1) }, (_, i) => Number(m[1]) + i) : v.split(",").map((x) => Number(x.trim()));
+  if (!ys.length || ys.length > 20 || ys.some((y) => !Number.isInteger(y) || y < 2000 || y > 2100)) throw new Error("--school-years 는 2026,2027 또는 2026-2027 모양이어야 합니다(학년도 2000~2100, 20개까지).");
+  return [...new Set(ys)].sort();
+}
+
+/** 명령 줄 옵션 → 작업 옵션 */
+export async function optsOf(args: string[], id: string): Promise<Record<string, unknown>> {
+  const val = (k: string) => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
+  const o: Record<string, unknown> = {};
+  const ns = val("new-students");
+  // 숫자 = 학년도(mock_exams), 글자 = 작업공간(naesin_results: weiz·yonsei·none)
+  if (ns !== undefined) o.new_students = newStudentsOpt(id, ns);
+  if (args.includes("--allow-shrink")) o.allow_shrink = true;
+  const d = val("decide");
+  if (d) o.decide = JSON.parse(await Deno.readTextFile(d)).decide ?? [];
+  const y = val("years");
+  if (y !== undefined) {
+    if (id !== "record") throw new Error(`작업 ${id} 에는 --years 옵션이 없습니다.`);
+    o.years = yearsOpt(JSON.parse(await Deno.readTextFile(y)));
+  }
+  const sy = val("school-years");
+  if (sy !== undefined) {
+    if (id !== "sci" && id !== "ysie") throw new Error(`작업 ${id} 에는 --school-years 옵션이 없습니다.`);
+    o.school_years = schoolYearsOpt(sy);
+  }
+  const gf = val("gifted");
+  if (gf !== undefined) {
+    if (id !== "sci") throw new Error(`작업 ${id} 에는 --gifted 옵션이 없습니다.`);
+    if (gf !== "skip" && gf !== "column") throw new Error("--gifted 는 skip 또는 column 이어야 합니다.");
+    o.gifted = gf;
+  }
+  const sc = val("same-center");
+  if (sc !== undefined) {
+    if (id !== "record" && id !== "sci" && id !== "ysie") throw new Error(`작업 ${id} 에는 --same-center 옵션이 없습니다.`);
+    if (sc !== "link" && sc !== "stop") throw new Error("--same-center 는 link 또는 stop 이어야 합니다.");
+    o.same_center = sc;
+  }
+  if (args.includes("--fill-school")) {
+    if (id !== "record" && id !== "sci" && id !== "ysie") throw new Error(`작업 ${id} 에는 --fill-school 옵션이 없습니다.`);
+    if (o.same_center !== "link") throw new Error("--fill-school 은 --same-center=link 와 함께 씁니다(학교로 잇지 못한 학생만 채움).");
+    o.fill_school = true;
+  }
+  return o;
+}

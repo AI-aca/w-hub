@@ -4,9 +4,10 @@
 // 이 파일은 그리기만 한다(이벤트는 평균 칩에서 넘겨받은 함수만). 원본에서 바꾼 것: 이름·센터는 계산 줄이 아니라 명부 학생에서 받는다(D-01).
 import { html, nothing, svg, type TemplateResult } from "lit-html";
 import { type AvgLine, avgList, type Calc, f1, fmax, fp, GRADE_MIN, GRADES, isNum, type MockExam, type Num } from "../../shared/core/mock_calc";
-import { WZ_LOGO } from "./logo";
+import { CHART_N, chartBar, chartColor, chartPatterns, chartYAxis } from "../../shared/ui/chart";
 
-export interface Who { year: number; round: number; title: string; name: string; center: string }
+/** logo = 그 작업공간 출력물 로고(관리 설정 '로고'의 doc 자리, data: 주소). 없으면 글자 표시(W 상자). org = 작업공간 이름(서버가 주는 값 — 머리 그림 설명·꼬리 글) */
+export interface Who { year: number; round: number; title: string; name: string; center: string; logo?: string; org: string }
 
 /** 성적표 그래프 값(원본 drawChart L1657~L1677 의 datasets 와 같은 값·같은 반올림) */
 export function chartData(k: Calc, i: number, AVS: AvgLine[]): { labels: string[]; sets: { label: string; data: number[] }[] } {
@@ -19,7 +20,8 @@ export function chartData(k: Calc, i: number, AVS: AvgLine[]): { labels: string[
       { label: "개인 점수", data: [r.cm, r.cs, r.conv].map(z) }],
   };
 }
-const AVC = ["var(--rp-a1)", "var(--rp-a2)", "var(--rp-a3)", "var(--rp-a4)", "var(--rp-a5)"]; // 성적표 종이 토큰(report.css :root — 인쇄·PDF·이미지 전용)
+/** 성적표 그래프: 차트 공용 부품(shared/ui/chart.ts, 화면_기준 4-8) — 개인 점수 = 1번(남색, 무늬 없음), 평균 줄 = 2번부터(금색·…, 흰 무늬),
+ *  만점 = 옅은 회색(--rp-max). 흑백 인쇄에서도 밝기 + 무늬로 갈래가 갈리고, 막대마다 값·세로축 눈금 값이 보인다 */
 function chartSvg(d: ReturnType<typeof chartData>): TemplateResult {
   const W = 688, H = 228, L = 40, R = 8, T = 24, B = 52;
   const top = Math.max(1, ...d.sets.flatMap((s) => s.data));
@@ -27,22 +29,25 @@ function chartSvg(d: ReturnType<typeof chartData>): TemplateResult {
   const ymax = Math.ceil(top / step) * step;
   const y = (v: number) => T + (H - T - B) * (1 - v / ymax);
   const gw = (W - L - R) / d.labels.length, bw = (gw * 0.7) / d.sets.length * 0.78;
-  const col = (n: number) => (n === 0 ? "var(--rp-max)" : n === d.sets.length - 1 ? "var(--rp-mine)" : AVC[(n - 1) % AVC.length]);
+  const last = d.sets.length - 1, idx = (n: number) => (n === last || n === 0 ? 0 : 1 + ((n - 1) % (CHART_N - 1)));
+  const col = (n: number) => (n === 0 ? "var(--rp-max)" : chartColor(idx(n))), p = chartPatterns();
   const ticks = Array.from({ length: ymax / step + 1 }, (_, n) => n * step);
   let lx = 0;
   const legend = d.sets.map((s, n) => { const x = lx; lx += 26 + s.label.length * 11; return { x, s, n }; });
   const lw = lx;
-  return svg`<svg viewBox="0 0 ${W} ${H}" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" role="img" aria-label="성취도 그래프">
-    ${ticks.map((t) => svg`<line x1=${L} x2=${W - R} y1=${y(t)} y2=${y(t)} style="stroke:var(--rp-grid)"/><text x=${L - 6} y=${y(t) + 3} text-anchor="end" font-size="10" style="fill:var(--rp-tick)">${t}</text>`)}
+  return svg`<svg viewBox="0 0 ${W} ${H}" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" role="img" aria-label="성취도 그래프">${p.defs}
+    ${chartYAxis(ticks, y, L, W - R)}
     ${d.labels.map((lab, g) => svg`<text x=${L + gw * g + gw / 2} y=${H - B + 16} text-anchor="middle" font-size="12" font-weight="700" style="fill:var(--rp-ink)">${lab}</text>
       ${d.sets.map((s, n) => { const x = L + gw * g + gw * 0.15 + (gw * 0.7 / d.sets.length) * n + (gw * 0.7 / d.sets.length - bw) / 2, v = s.data[g], me = n === d.sets.length - 1;
-        return svg`<rect x=${x} y=${y(v)} width=${bw} height=${Math.max(0, y(0) - y(v))} rx="4" style=${`fill:${col(n)}`}/>
+        return svg`${chartBar(p.id, idx(n), x, y(v), bw, Math.max(0, y(0) - y(v)), `${s.label} ${v.toFixed(1)}`, col(n))}
           <text x=${x + bw / 2} y=${y(v) - 6} text-anchor="middle" font-size="10.5" font-weight=${me ? "700" : "400"} style=${me ? "fill:var(--rp-wr)" : "fill:var(--rp-sub)"}>${v.toFixed(1)}</text>`; })}`)}
-    <g transform="translate(${(W - lw) / 2} ${H - 14})">${legend.map(({ x, s, n }) => svg`<rect x=${x} y="-9" width="12" height="12" style=${`fill:${col(n)}`}/><text x=${x + 16} y="1" font-size="11" style="fill:var(--rp-dark2)">${s.label}</text>`)}</g>
+    <g transform="translate(${(W - lw) / 2} ${H - 14})">${legend.map(({ x, s, n }) => svg`${chartBar(p.id, idx(n), x, -9, 12, 12, undefined, col(n))}<text x=${x + 16} y="1" font-size="11" style="fill:var(--rp-dark2)">${s.label}</text>`)}</g>
   </svg>`;
 }
 
 /** 성적표 1쪽·2쪽(원본 reportHtml + reportPage2). AVS = 평균 줄(avgList) */
+/** 머리 로고: 설정에 올린 그림, 없으면 글자 표시(W 상자) */
+const mark = (w: Who): TemplateResult => (w.logo ? html`<img src=${w.logo} alt=${w.org}>` : html`<div class="wmark" role="img" aria-label=${w.org}>W</div>`);
 export function reportPages(ex: MockExam, k: Calc, i: number, AVS: AvgLine[], w: Who): TemplateResult {
   const r = k.rows[i];
   const mA = k.mA, sA = k.sA;
@@ -58,9 +63,9 @@ export function reportPages(ex: MockExam, k: Calc, i: number, AVS: AvgLine[], w:
   const cutRows = k.cuts.map((x) => html`<tr><th class="rh" rowspan="2">${x.name}</th><th class="rh">점수</th><td>${f1(x.math)}</td><td>${f1(x.sci)}</td><td>${f1(x.tot)}</td></tr>
      <tr><th class="rh">백분위</th><td>${fp(x.pm)}</td><td>${fp(x.ps)}</td><td>${fp(x.pt)}</td></tr>`);
   const kpi = (label: string, v: string, unit: string, cls = "") => html`<div class="kp ${cls}"><div class="k">${label}</div><div class="v">${v}${unit ? html`<small>${unit}</small>` : nothing}</div></div>`;
-  const foot = (n: number) => html`<div class="foot"><span><b style="margin-right:3px">WEIZMANN</b> 와이즈만 영재교육 · ${w.title} ${w.round}차</span><span>${w.center} · ${w.name} · ${n}/2</span></div>`;
+  const foot = (n: number) => html`<div class="foot"><span><b>${w.org}</b> · ${w.title} ${w.round}차</span><span>${w.center} · ${w.name} · ${n}/2</span></div>`;
   return html`<div class="mrp">
-   <div class="hd"><img src=${WZ_LOGO} alt="와이즈만">
+   <div class="hd">${mark(w)}
      <div class="tt"><div class="t1">${w.year}학년도 영재학교 대비</div><div class="t2">${w.title} <b>${w.round}차</b> 결과표</div></div></div>
    <div class="who">
      <div class="id"><div class="k">학생명</div><div class="v">${w.name}</div><div class="c">${w.center} 센터</div></div>
@@ -111,13 +116,13 @@ function page2(ex: MockExam, k: Calc, i: number, AVS: AvgLine[], w: Who): Templa
     return html`<div class="sec p2sec">${label} 문항별 점수 <span>${items.length}문항 · 개인 ${isNum(sum) ? fmax(sum) : "미응시"} / 만점 ${fmax(mx)} · ${aa}</span></div>${tbls}`;
   };
   return html`<div class="mrp">
-   <div class="hd sm"><img src=${WZ_LOGO} alt="와이즈만">
+   <div class="hd sm">${mark(w)}
      <div class="tt"><div class="t1">${w.year}학년도 영재학교 대비</div><div class="t2">${w.title} <b>${w.round}차</b> 문항별 상세 점수</div></div></div>
    <div class="who2"><span><b>${w.name}</b>${w.center} 센터</span><span>응시 ${k.N}명 기준</span></div>
    ${block("math", "수학")}
    ${block("sci", "과학")}
    <div class="note">▷ ${AVS.map((a) => a.key === "all" ? `전체 평균은 이 시험 응시자 전체(${a.N}명)` : `${a.label}은 이 시험 ${a.key} 응시자(${a.N}명)`).join(", ")}의 문항별 평균입니다. '-'는 해당 문항 점수가 입력되지 않은 경우입니다.</div>
-   <div class="foot"><span><b style="margin-right:3px">WEIZMANN</b> 와이즈만 영재교육 · ${w.title} ${w.round}차</span><span>${w.center} · ${w.name} · 2/2</span></div>
+   <div class="foot"><span><b>${w.org}</b> · ${w.title} ${w.round}차</span><span>${w.center} · ${w.name} · 2/2</span></div>
   </div>`;
 }
 

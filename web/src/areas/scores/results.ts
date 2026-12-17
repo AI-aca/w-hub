@@ -3,17 +3,20 @@
 // 석차·백분위는 늘 시험 전체(전 센터, 보존용 기록 포함) 기준이고, 센터를 고르면 그 센터 학생만 보이며 번호는 그 안에서 다시 매긴다(C-22).
 // 백분위 = 석차 ÷ 응시자 수(작을수록 상위, Q-11 그대로 — 화면에 '상위 몇 %' 설명).
 import { html, nothing, type TemplateResult } from "lit-html";
+import { stuHref } from "../../shared/core/sturoute";
 import { f1, fmax, fp, gradeRank } from "../../shared/core/mock_calc";
-import { downloadXlsx } from "../../shared/core/xlsx";
-import { href } from "../../shared/core/route";
+import { type Cell, downloadXlsx, numFmt } from "../../shared/core/xlsx";
+/** 엑셀 백분위 칸: 숫자 칸(엑셀에서 3.0% 로 보임 — 화면 fp 와 같은 자리). 값이 없으면 화면과 같은 글자 */
+const pctCell = (v: number | null | undefined, dash: string): Cell => (v == null || !Number.isFinite(v) ? dash : numFmt(v, "0.0%"));
 import type { App } from "../../shell/app";
 import { calcOf, isPast, labelOf, M, type Sheet, shown, type Taker } from "./state";
+import { stuSees } from "../../shell/studentreg";
 
 const R = { foldM: false, foldS: false, by: "conv", sort: null as null | { key: string; f: "v" | "rk" | "pct"; asc: boolean } };
 const PCT_NOTE = "백분위는 석차 ÷ 응시자 수입니다(작을수록 상위, 예: 3.0% = 상위 3%).";
 const gradeTag = () => (M.grade ? "_" + (M.grade === "none" ? "학년미입력" : M.grade) : "");
-/** 학생 이름: 명부 학생이면 학생 상세로 가는 링크(보존용 기록은 글자만) */
-export const nameLink = (app: App, t: Taker): TemplateResult | string => t.student_id ? html`<a href=${href(app.ws, "students", t.student_id)}>${labelOf(t)}</a>` : labelOf(t);
+/** 학생 이름: 명부 학생이면 학생 요약 옆 창를 여는 링크(보존용 기록·센터 밖 학생은 글자만) */
+export const nameLink = (app: App, t: Taker): TemplateResult | string => t.student_id && stuSees(app, t.center_id) ? html`<a href=${stuHref(app.ws, "mock", t.student_id)} data-sheet=${t.student_id}>${labelOf(t)}</a>` : labelOf(t);
 const noRows = (msg: string) => html`<div class="content"><div class="card"><div class="empty">${msg}</div></div></div>`;
 const EMPTY = "입력된 학생이 없습니다. [성적 입력]에서 + 학생 넣기로 응시자를 넣고 점수를 입력하세요.";
 
@@ -27,9 +30,9 @@ export function totalMain(app: App, s: Sheet): TemplateResult {
   const vis = keys.filter(([key]) => (key[0] === "m" && key !== "mt" ? !R.foldM : key[0] === "s" && key !== "st" ? !R.foldS : true));
   const sumCls = (key: string) => (["mt", "st", "tot", "conv"].includes(key) ? "sum" : "");
   const xls = () => {
-    const rows: (string | number)[][] = [["번호", "이름", "센터", "학년", ...keys.flatMap(([, l]) => [l, l + " 석차", l + " 백분위"])]];
-    shownIdx.forEach((i, n) => { const t = s.takers[i]; rows.push([n + 1, labelOf(t), t.center, t.grade || "", ...keys.flatMap(([key]) => { const c = k.cols[key]; return [c.v[i] == null ? "-" : +f1(c.v[i]), c.rk[i] ?? "미응시", fp(c.pct[i], "미응시")]; })]); });
-    downloadXlsx(`${s.exam.school_year}학년도 ${s.exam.round}차 종합성적${M.center ? "_" + M.center : ""}${gradeTag()}.xlsx`, [{ name: "종합성적", rows }]);
+    const rows: Cell[][] = [["번호", "이름", "센터", "학년", ...keys.flatMap(([, l]) => [l, l + " 석차", l + " 백분위"])]];
+    shownIdx.forEach((i, n) => { const t = s.takers[i]; rows.push([n + 1, labelOf(t), t.center, t.grade || "", ...keys.flatMap(([key]) => { const c = k.cols[key]; return [c.v[i] == null ? "-" : numFmt(c.v[i], "0.0"), c.rk[i] ?? "미응시", pctCell(c.pct[i], "미응시")]; })]); });
+    downloadXlsx(`${s.exam.school_year}학년도 ${s.exam.round}차 종합성적${M.center ? "_" + M.center : ""}${gradeTag()}.xlsx`, [{ name: "종합성적", rows, head: 1 }]);
   };
   return html`<div class="content">
     <div class="pickbar"><span class="note">석차·백분위는 전체(전 센터) 기준입니다. ${PCT_NOTE}</span><div class="sp"></div><button class="btn sm" @click=${xls}>결과 엑셀 내보내기</button></div>
@@ -75,7 +78,7 @@ export function rankMain(app: App, s: Sheet): TemplateResult {
   const xls = () => downloadXlsx(`${s.exam.school_year}학년도 ${s.exam.round}차 ${BY[R.by]}${M.center ? "_" + M.center : ""}${gradeTag()}.xlsx`, [{ name: "순위", rows: [
     ["기준 순위", "학년 석차", "이름", "센터", "학년", "수학", "수학 순위", "수학 백분위", "과학", "과학 순위", "과학 백분위", "총점", "총점 순위", "총점 백분위", "환산", "환산 순위", "환산 백분위"],
     ...idx.map((i) => [col.rk[i] ?? "", gRk[i] ?? "-", labelOf(s.takers[i]), s.takers[i].center, k.rows[i].grade || "-",
-      ...["mt", "st", "tot", "conv"].flatMap((key) => [k.cols[key].v[i] == null ? "-" : +f1(k.cols[key].v[i]), k.cols[key].rk[i] ?? "-", fp(k.cols[key].pct[i])])])] }]);
+      ...["mt", "st", "tot", "conv"].flatMap((key) => [k.cols[key].v[i] == null ? "-" : numFmt(k.cols[key].v[i], "0.0"), k.cols[key].rk[i] ?? "-", pctCell(k.cols[key].pct[i], "-")])])], head: 1 }]);
   return html`<div class="content">
     <div class="pickbar"><span class="note">기준</span>
       <select class="sel" style="width:auto" aria-label="기준" @change=${(e: Event) => { R.by = (e.target as HTMLSelectElement).value; R.sort = null; app.redraw(); }}>${Object.entries(BY).map(([key, l]) => html`<option value=${key} ?selected=${key === R.by}>${l}</option>`)}</select>

@@ -9,7 +9,7 @@ import { ROLE_RANK } from "../../lib/perm.ts";
 import { fail } from "../../lib/util.ts";
 import type { Stage } from "../../lib/admission_score.ts";
 import { ITEM_CATS } from "../../lib/admission_plan.ts";
-import { admStudent, admWs, AREA } from "../../lib/admission_scope.ts";
+import { admStudent, AREA, onlyWeizAdm } from "../../lib/admission_scope.ts";
 import { type Claim, newAdviceJob, startStep } from "../../lib/admission_job.ts";
 import { type Mode, MODES, reportOf, xClean } from "../../lib/admission_report.ts";
 
@@ -23,18 +23,21 @@ export default [
     run: async ({ tx, ws, me, body: b, access }) => {
       const n = Number(b.diagnosis_id), mode = String(b.mode ?? "parent") as Mode;
       if (!Number.isSafeInteger(n)) fail("진단을 고르세요.");
-      if (!MODES.includes(mode)) fail("진단지 종류를 고르세요.");
-      if (mode === "admin" && ROLE_RANK[access!.role] < ROLE_RANK.admin) fail("관리자용 진단지는 관리 권한이 있어야 볼 수 있습니다. 원장님께 문의하세요.", 403, "forbidden");
+      if (!MODES.includes(mode)) fail("진단 결과표 종류를 고르세요.");
+      if (mode === "admin" && ROLE_RANK[access!.role] < ROLE_RANK.admin) fail("관리자용 진단 결과표는 관리 권한이 있어야 볼 수 있습니다. 원장님께 문의하세요.", 403, "forbidden");
       const [d] = await tx`select d.id::int as id, d.student_id::text as student_id, d.record_file_id::int as record_file_id, d.engine, d.stage, d.created_at,
           d.scores_json, d.advice_json, f.storage_path is not null and f.status = 'active' as has_file
         from admission.diagnoses d left join admission.record_files f on f.id = d.record_file_id where d.id = ${n} and d.status = 'active'`;
       if (!d) fail("없는 진단입니다.", 404, "not_found");
+      onlyWeizAdm(ws); // 400점 진단지·조언 = 작업공간 A만(외고는 foreign.ts 160점 근거 카드)
       const s = await admStudent(tx, ws, access!, d.student_id);
-      if (d.engine !== "record") fail("옛 과학고 채점 결과는 아직 진단지로 볼 수 없습니다.", 409, "engine");
-      await log(tx, me.email, "생기부 진단지 보기", { student_id: d.student_id, diagnosis_id: d.id, mode }, ws, AREA);
+      if (d.engine !== "record") fail("옛 과학고 채점 결과는 아직 진단 결과표로 볼 수 없습니다.", 409, "engine");
+      // 센터 이름: 지난 센터(운영 중이 아님)의 학생도 결과표에 센터 이름이 나오게 서버가 준다(화면의 센터 목록은 운영 중인 센터만, #181 검수 5)
+      const [cn] = s.center_id ? await tx`select name from org.centers where id = ${s.center_id}` : [];
+      await log(tx, me.email, "생기부 진단 결과표 보기", { student_id: d.student_id, diagnosis_id: d.id, mode }, ws, AREA);
       return {
         ok: true,
-        student: { id: s.id, name: s.name, name_no: s.name_no, center_id: s.center_id, school_name: s.school_name },
+        student: { id: s.id, name: s.name, name_no: s.name_no, center_id: s.center_id, center: (cn?.name as string | undefined) ?? "", school_name: s.school_name },
         diagnosis: { id: d.id, stage: d.stage as Stage, created_at: d.created_at, record_file_id: d.record_file_id, has_file: !!d.has_file, has_advice: !!d.advice_json },
         report: reportOf(d.scores_json, d.advice_json, mode),
       };
@@ -45,7 +48,7 @@ export default [
     // 합격자 근거 창(원본 xShow): 항목 번호 → 사례 분류(XCAT) → 저장된 사례(날짜 지움, 겹침 없이). 무작위 7개 고르기는 화면이(원본과 같음)
     name: "admExemplars", who: { area: AREA, need: "viewer" },
     run: async ({ tx, ws, body: b }) => {
-      admWs(ws);
+      onlyWeizAdm(ws);
       const no = Number(b.no), cat = ITEM_CATS[no];
       if (!cat) fail("합격 사례가 연결된 항목이 아닙니다.");
       const rows = await tx`select content from admission.exemplars where workspace_id = ${ws} and category = ${cat} order by created_at desc, id desc limit 5000`;
@@ -62,6 +65,7 @@ export default [
       if (!Number.isSafeInteger(n)) fail("진단을 고르세요.");
       const [d] = await tx`select id::int as id, student_id::text as student_id, record_file_id::int as record_file_id, engine, stage from admission.diagnoses where id = ${n} and status = 'active'`;
       if (!d) fail("없는 진단입니다.", 404, "not_found");
+      onlyWeizAdm(ws);
       await admStudent(tx, ws, access!, d.student_id);
       if (d.engine !== "record") fail("옛 과학고 채점 결과는 조언을 다시 만들 수 없습니다.", 409, "engine");
       return await newAdviceJob(tx, ws, me.email, { id: d.id, student_id: d.student_id, record_file_id: d.record_file_id, stage: d.stage as Stage });

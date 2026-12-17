@@ -9,7 +9,7 @@ import { api, ApiError } from "../../shared/core/api";
 import { cellQueue, type Held } from "../../shared/ui/cell_queue";
 import { openHistoryDrawer, type HistoryRow } from "../../shared/ui/history_drawer";
 import { saveState } from "../../shared/ui/save_state";
-import { ask, errMsg, hm, openDialog, toast } from "../../shared/ui/ui";
+import { ask, errMsg, hm, openChoice, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { saving, track } from "./busy";
@@ -30,11 +30,11 @@ export function conflictAsk(what: string, theirs: string, mine: string): Promise
   const p = chain.catch(() => {}).then(() => new Promise<boolean>((ok) => {
     let done = false;
     const fin = (v: boolean, close: () => void) => { if (!done) { done = true; close(); ok(v); } };
-    openDialog("다른 분이 먼저 바꿨습니다", (close) => html`<div class="db" data-testid="class-conflict">
+    openChoice("다른 분이 먼저 바꿨습니다", (close) => html`<div class="db" data-testid="class-conflict">
       <p style="margin:0 0 8px"><b>${what}</b> 칸을 고치는 사이에 다른 분이 먼저 바꿨습니다. 어느 값으로 둘지 골라 주세요.</p>
       <p style="margin:0">다른 분이 넣은 값: <b>${theirs || "빈칸"}</b><br>내가 넣은 값: <b>${mine || "빈칸"}</b></p></div>
       <div class="df"><button class="btn" @click=${() => fin(false, close)}>그대로 두기</button>
-        <button class="btn pri" @click=${() => fin(true, close)}>내 값으로 바꾸기</button></div>`);
+        <button class="btn pri" @click=${() => fin(true, close)}>내 값으로 바꾸기</button></div>`, { leave: null });
     document.querySelector("[data-testid=class-conflict]")?.closest("dialog")?.addEventListener("close", () => { if (!done) { done = true; ok(false); } });
   }));
   chain = p;
@@ -190,7 +190,7 @@ export function openClassLog(app: App, screen: LogScreen, after: () => Promise<v
     get note() { return box.note; },
     load: async (): Promise<HistoryRow[]> => {
       const r = await api<{ ready: boolean; rows: LogRow[] }>("classLog", { ...(byCourse ? { course_id: S.courseId } : { term_id: S.termId }), screen: SERVER_SCREEN[screen], ...where, limit: 100 });
-      if (!r.ready) box.note = "이 서버에는 바뀐 내역 저장이 아직 켜지지 않아, 반 이동 내역만 보입니다.";
+      if (!r.ready) box.note = "바뀐 내역 저장을 아직 쓸 수 없어 반 이동 내역만 보입니다.";
       return r.rows.map((l) => ({
         id: l.id, at: l.at, who: l.by_name || "-", action: l.kind_ko,
         target: [l.target_ko, l.label, l.name].filter(Boolean).join(" · "),
@@ -199,10 +199,10 @@ export function openClassLog(app: App, screen: LogScreen, after: () => Promise<v
         undoable: edit && l.can_undo,
       }));
     },
-    onUndo: edit && undoable ? async (row) => {
+    onUndo: edit && undoable ? async (row, send) => {
       if (!(await ask("되돌리기", `${row.target} ${row.field}: ${row.diff} — 이 변경을 되돌릴까요?`, "되돌리기"))) return false;
       try {
-        await track(api("classUndo", { log_id: row.id }));
+        await send(() => track(api("classUndo", { log_id: row.id })));
         toast("되돌렸습니다.", "ok");
       } catch (e) {
         if (isCode(e, "not_latest")) toast("그 칸을 그 뒤에 다시 고친 기록이 있어 되돌리지 않았습니다. 가장 최근 기록부터 되돌려 주세요. 목록과 화면을 다시 불러왔습니다.", "bad");

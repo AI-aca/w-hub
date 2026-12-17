@@ -11,16 +11,25 @@ import { errMsg } from "../../shared/ui/ui";
 import { essayHome, essayPage } from "./stuessay";
 import { iqHome } from "./stuiq";
 import { helpPage, matPage } from "./stumore";
+import { retryable, stuFail } from "./stufail";
+import { stuAsgPage } from "./assignments";
 import "./stu.css";
 
 export type Menu = "ps" | "interview" | "guide" | "exam" | "help";
 const MENUS: [Menu, string][] = [["ps", "자기소개서"], ["interview", "예상질문 연습"], ["guide", "입학요강"], ["exam", "기출문제"], ["help", "사용안내"]];
+/** 작업공간 B(외고·국제고, 7단계): 4개 — 기출문제 없음, 예상질문 연습에 공통과제를 더해 '과제 및 예상질문 연습'(54번 E-6·E-12) */
+const FO_MENUS: [Menu, string][] = [["ps", "자기소개서"], ["interview", "과제 및 예상질문 연습"], ["guide", "입학요강"], ["help", "사용안내"]];
+export const isFoHome = (h: Home | null): boolean => h?.ws === "yonsei";
 export interface Home {
   student: { name: string; school_name: string; center: string }; school_year: number; target: string; essay_status: string; locked: boolean;
-  progress: { written: number; limit: number; percent: number } | null; math_teacher: string; science_teacher: string; interviews: Partial<Record<"ps" | "record", number>>;
+  /** 자소서 학교(과학고·영재학교, 항목 116) */
+  schools?: { kind: "sci" | "gifted" | "foreign"; name: string; status?: string; progress?: { written: number; limit: number; percent: number } | null }[];
+  progress: { written: number; limit: number; percent: number } | null; math_teacher: string; science_teacher: string; interviews: Partial<Record<"ps" | "ps_gifted" | "record" | "record_gifted", number>>;
+  /** 서버가 정한 작업공간 · 작업공간 B 만: 담당 1칸·학급·그 학년도 공통과제가 있는지·지원학교 미정 */
+  ws?: string; teacher_name?: string; class_group?: string; has_common_assignment?: boolean; undecided?: boolean;
 }
 /** 화면 상태: 링크 · 메뉴 · 첫 화면 자료 · 열린 쪽(자소서 쓰기 / 뷰어) */
-export const ST = { link: "", menu: "ps" as Menu, home: null as Home | null, err: "", page: "" as "" | "edit" | "view", root: null as HTMLElement | null };
+export const ST = { link: "", menu: "ps" as Menu, home: null as Home | null, err: "", again: false, page: "" as "" | "edit" | "view", root: null as HTMLElement | null };
 
 /** 주소에 학생 링크가 있으면 그 값(없으면 빈 값) */
 export function studentLinkInUrl(): string {
@@ -39,19 +48,20 @@ export function studentBoot(root: HTMLElement): void {
   void loadHome();
 }
 export async function loadHome(): Promise<void> {
-  try { ST.home = await sapi<Home>("stuHome"); ST.err = ""; } catch (e) { ST.err = errMsg(e); }
+  try { ST.home = await sapi<Home>("stuHome"); ST.err = ""; } catch (e) { ST.err = errMsg(e); ST.again = retryable(e); }
   redraw();
 }
 export function go(m: Menu): void { ST.menu = m; ST.page = ""; redraw(); scrollTo(0, 0); }
 
 function view(): TemplateResult {
-  if (ST.err && !ST.home) return html`<div class="stu"><header class="stu-top"><b>W-HUB</b><span class="note">학생 화면</span></header>
-    <main class="stu-main"><h1 class="stu-h">링크를 열 수 없습니다</h1><div class="card"><div class="empty" role="alert">${ST.err}</div></div></main></div>`;
-  if (!ST.home) return html`<div class="stu"><div class="loading">불러오는 중…</div></div>`;
+  if (ST.err && !ST.home) return html`<div class="stu-wrap"><header class="stu-top"><b>W-HUB</b><span class="note">학생 화면</span></header>
+    <main class="stu-main"><h1 class="stu-h">${ST.again ? "화면을 불러오지 못했습니다" : "링크를 열 수 없습니다"}</h1>
+    <div class="card">${stuFail(ST.err, ST.again ? () => { ST.err = ""; redraw(); void loadHome(); } : null)}</div></main></div>`;
+  if (!ST.home) return html`<div class="stu-wrap"><div class="loading">불러오는 중…</div></div>`;
   const h = ST.home;
-  return html`<div class="stu">
+  return html`<div class="stu-wrap">
     <header class="stu-top"><b>W-HUB</b><span class="note">${h.student.name} 학생 · ${h.school_year}학년도 입시</span></header>
-    <nav class="stu-nav" aria-label="학생 메뉴">${MENUS.map(([k, l]) => html`<button class=${ST.menu === k ? "on" : ""} aria-current=${ST.menu === k ? "page" : "false"} @click=${() => go(k)}>${l}</button>`)}</nav>
+    <nav class="stu-nav" aria-label="학생 메뉴">${(isFoHome(h) ? FO_MENUS : MENUS).map(([k, l]) => html`<button class=${ST.menu === k ? "on" : ""} aria-current=${ST.menu === k ? "page" : "false"} @click=${() => go(k)}>${l}</button>`)}</nav>
     <main class="stu-main">${ST.page ? essayPage() : body(h)}</main>
   </div>`;
 }
@@ -59,9 +69,10 @@ function view(): TemplateResult {
 function body(h: Home): TemplateResult {
   switch (ST.menu) {
     case "ps": return html`<h1 class="stu-h">자기소개서</h1>${warning()}${essayHome(h)}`;
-    case "interview": return iqHome(h);
-    case "guide": case "exam": return matPage(ST.menu);
-    default: return helpPage();
+    case "interview": return (isFoHome(h) ? stuAsgPage(sapi, redraw, h) : null) ?? iqHome(h);
+    case "guide": return matPage(ST.menu, isFoHome(h));
+    case "exam": return isFoHome(h) ? matPage("guide", true) : matPage(ST.menu);
+    default: return helpPage(isFoHome(h));
   }
 }
 
@@ -73,5 +84,7 @@ const warning = () => html`<div class="callout al-in stu-warn" role="note"><b>[�
 /** 원본 표의 한 줄을 칸 이름 · 값으로 쌓아 보인다(휴대폰에서 옆으로 밀지 않게) */
 export const rowCard = (cells: [string, TemplateResult | string][], label: string): TemplateResult => html`<div class="card" aria-label=${label}><dl class="stu-kv">
   ${cells.map(([k, v]) => html`<dt>${k}</dt><dd>${v === "" ? html`<span class="note">-</span>` : v}</dd>`)}</dl></div>`;
-export const chips = (h: Home) => html`${h.essay_status === "최종제출" ? html`<span class="chip ok">최종제출</span>` : html`<span class="chip">${h.essay_status}</span>`}
+const stChip = (st: string, pre = "") => (st === "최종제출" ? html`<span class="chip ok">${pre}최종제출</span>` : html`<span class="chip">${pre}${st}</span>`);
+/** 최종여부: 학교가 둘이면 학교마다(항목 116 — 최종 제출은 학교마다 따로), 하나면 지금처럼 */
+export const chips = (h: Home) => html`${(h.schools?.length ?? 0) > 1 ? h.schools!.map((s) => html`${stChip(s.status ?? h.essay_status, `${s.kind === "gifted" ? "영재학교" : "과학고"} `)} `) : stChip(h.essay_status)}
   ${h.locked ? html` <span class="chip warn">🔒 선생님 잠금</span>` : nothing}`;

@@ -3,10 +3,11 @@
 // 담당 강사 계정은 처음에 [내 칸만](서버의 mine — 첫 화면 '실전특강 성적 미입력' 카드와 같은 규칙)으로 본다. 보기 전환은 조건 줄(화면_기준 3-0).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
-import { go } from "../../shared/core/route";
+import { go, markQ, parseRoute, qChanged } from "../../shared/core/route";
 import { EV } from "../../shared/core/class_words";
 import { downloadXlsx, type Sheet } from "../../shared/core/xlsx";
 import { errMsg, nw, toast } from "../../shared/ui/ui";
+import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
@@ -16,15 +17,21 @@ import { weeklyDirty } from "./weekly";
 
 interface Row { session_id: number; class_id: number; total: number; filled: number; on_date: string; start_t: string; week_label: string; subject_id: number | null; staff_id: string | null }
 /** only = 내 칸만 보기(null = 아직 안 고름 → 서버가 준 처음 보기 mine 을 따름) */
-const T = { term: 0, dirty: -1, rows: null as Row[] | null, mine: null as string | null, me: null as string | null, only: null as boolean | null };
+// err = 읽기 실패(빈 목록 '미입력 0·수강생 없음'으로 보이지 않게 그 자리에 까닭 + [다시 시도], #161)
+const T = { term: 0, dirty: -1, rows: null as Row[] | null, mine: null as string | null, me: null as string | null, only: null as boolean | null, err: "" };
+
+const Q_KEY = "class-status";
 
 async function loadStatus(app: App): Promise<void> {
   if (T.term !== S.termId) T.only = null;
-  T.term = S.termId; T.dirty = weeklyDirty.n; T.rows = null;
+  // 학기를 빨리 바꾸면 늦게 온 앞 학기 응답은 버린다(받은 학기 번호 비교 — state.ts loadTerm 과 같은 방식)
+  const t = S.termId;
+  T.term = t; T.dirty = weeklyDirty.n; T.rows = null; T.err = "";
   try {
-    const d = await api<{ rows: Row[]; mine?: string | null; me_staff?: string | null }>("weeklyStatus", { term_id: S.termId });
+    const d = await api<{ rows: Row[]; mine?: string | null; me_staff?: string | null }>("weeklyStatus", { term_id: t });
+    if (T.term !== t) return;
     T.rows = d.rows; T.mine = d.mine ?? null; T.me = d.me_staff ?? null;
-  } catch (e) { toast(errMsg(e), "bad"); T.rows = []; }
+  } catch (e) { if (T.term !== t) return; T.err = errMsg(e); }
   app.redraw();
 }
 
@@ -42,6 +49,9 @@ async function backup(app: App): Promise<void> {
 
 export function statusMain(app: App): TemplateResult {
   if (T.term !== S.termId || T.dirty !== weeklyDirty.n) void loadStatus(app);
+  // 홈에서 연 길(주소 ?only=1|0 — home/go.ts)은 이 창이 기억한 '내 칸만'보다 앞선다. 왼쪽 목록(조건 없음)으로 들어오면 기억 그대로(항목 117 누름 점검 #10)
+  const q = parseRoute().q;
+  if (qChanged(Q_KEY, q.only ? { only: q.only } : {}) && (q.only === "1" || q.only === "0")) T.only = q.only === "1";
   const now = today();
   const at = new Map((T.rows ?? []).map((r) => [`${r.session_id}:${r.class_id}`, r]));
   // 내 칸 = 이 계정과 이어진 강사가 맡은 칸. 맡은 칸이 하나도 없으면 [내 칸만]을 보이지 않는다
@@ -57,14 +67,14 @@ export function statusMain(app: App): TemplateResult {
     if (!r || !r.total) continue;
     if (r.filled >= r.total) full++; else if (r.filled) part++; else none++;
   }
-  const setOnly = (v: boolean) => { T.only = v; app.redraw(); };
+  const setOnly = (v: boolean) => { T.only = v; markQ(Q_KEY, { only: v ? "1" : "0" }); app.redraw(); };
   const cond = classCond(app, hasMine ? { summary: only ? "내 칸만" : "모든 칸", body: cf(html`<div class="seg" role="group" aria-label="보기">
     <button class=${only ? "" : "on"} aria-pressed=${only ? "false" : "true"} @click=${() => setOnly(false)}>모든 칸</button>
     <button class=${only ? "on" : ""} aria-pressed=${only ? "true" : "false"} @click=${() => setOnly(true)}>내 칸만</button></div>`) } : undefined);
   return html`${head({ cond, title: "입력 현황",
     chips: T.rows ? html`<span class="chip ok">완료 ${full}</span><span class="chip warn">일부 ${part}</span><span class="chip bad">미입력 ${none}</span>` : undefined,
     actions: html`${can(app, "scores_weekly", "admin") ? html`<button class="btn" @click=${() => void backup(app)}>엑셀로 내보내기</button>` : nothing}<button class="btn" @click=${() => void loadStatus(app)}>다시 불러오기</button>` })}
-  <div class="content">${!T.rows ? html`<div class="loading">불러오는 중…</div>` : ss.length ? html`<div class="tbox"><table class="t st" aria-label="회차 × 반 입력 현황">
+  <div class="content">${!T.rows ? (T.err ? failHere(T.err, () => void loadStatus(app)) : html`<div class="loading">불러오는 중…</div>`) : ss.length ? html`<div class="tbox"><table class="t st" aria-label="회차 × 반 입력 현황">
     <thead><tr><th>주차</th><th>날짜</th>${cls.map((c) => html`<th class="c" title=${c.name}>${classShort(c)}</th>`)}</tr></thead>
     <tbody>${ss.map((s) => html`<tr class=${s.on_date > now ? "past" : ""}>
       <td><b>${s.week_label}</b></td><td>${nw(dlabel(s.on_date))}${s.mock ? html` <span class="chip warn">${EV}</span>` : nothing}</td>

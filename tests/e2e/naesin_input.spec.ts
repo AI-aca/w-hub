@@ -5,6 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { tableBoxLayer } from "./more_layer";
 import { API, SIGN, WEB } from "./urls";
 
 test.describe.configure({ mode: "serial" });
@@ -29,10 +30,11 @@ const isAction = (a: string) => (r: { method(): string; postDataJSON(): unknown 
 const rows = async (rq: APIRequestContext) => (await call(rq, S.owner, "naesinExamGet", { id: S.exam })).rows as J[];
 const rowOf = async (rq: APIRequestContext, name: string) => (await rows(rq)).find((r) => r.name === name)!;
 const scoreOf = async (rq: APIRequestContext, name: string) => (await rowOf(rq, name))?.score ?? null;
-async function open(page: Page, email: string, name: string) {
+/** 열람 계정은 메뉴 첫 화면이 성적 통계라(둘러보기 D1) 입력 화면 주소로 연다 */
+async function open(page: Page, email: string, name: string, path = "/#/weiz/naesin") {
   await page.goto("/");
   await loginAs(page, email, name);
-  await page.goto("/#/weiz/naesin");
+  await page.goto(path);
   await expect(page.getByLabel("학년도")).toBeVisible(); // 처음 목록을 받은 뒤(센터가 둘 이상이면 고르기가 생김)
   const c = page.getByLabel("센터");
   if (await c.count()) await c.selectOption({ label: "송도" });
@@ -101,6 +103,22 @@ test("입력: 빈 시험에 새 줄 → 학교·학년·명부 학생 고르면 
   await expect.poll(async () => (await rowOf(request, "입력라")).detail_subject).toBe("수학Ⅰ");
   expect((await rowOf(request, "입력가")).by_name).toBe("입력선생1");
   await shot(page, "67_내신입력_새줄_자동저장_고등열");
+});
+
+// fix/live-value-117: 새 줄 칸은 배열 순서대로 다시 쓰인다 — 새 줄 하나를 ✕로 지우면 그 줄에 쓰던 글이 다음 새 줄 칸에 남아 보였다(값은 빈칸).
+//   칸 값 묶음을 live 로 바꿔 화면 칸이 늘 값과 같게
+test("새 줄 ✕: 지운 줄에 쓰던 글이 다음 새 줄 칸에 남지 않음", async ({ page }) => {
+  await prepare(page);
+  await open(page, "ni-ed1@test.kr", "입력선생1");
+  await page.getByRole("button", { name: /^\+ 5/ }).click();
+  const memo = page.getByLabel("새 줄 비고");
+  await expect(memo.first()).toBeVisible();
+  const n = await memo.count();
+  expect(n, "새 줄이 둘 이상").toBeGreaterThan(1);
+  await memo.first().fill("가상 지울 비고");
+  await page.getByRole("button", { name: "새 줄 삭제" }).first().click();
+  await expect(memo).toHaveCount(n - 1);
+  await expect(memo.first()).toHaveValue("");
 });
 
 test("다른 분 입력이 5초 안팎에 반영·함께 보는 중, 충돌 창(내 값으로 바꾸기 / 그대로 두기)", async ({ page, request }) => {
@@ -240,7 +258,7 @@ test("줄 삭제 → 변경 기록에서 되살리기, 명부에 없는 학생�
   await t.locator("tbody tr").first().getByRole("button", { name: "되살리기" }).click();
   await page.getByRole("dialog", { name: "되살리기" }).getByRole("button", { name: "되살리기" }).click();
   await expect(page.locator("#toasts")).toContainText("되살렸습니다");
-  await drawer.getByRole("button", { name: "닫기" }).click();
+  await drawer.getByRole("button", { name: "닫기", exact: true }).click();
   await expect(page.getByLabel("소라중 중2 입력나 점수")).toHaveValue("82");
   // 새 학생
   await page.getByRole("button", { name: "+ 1줄" }).click();
@@ -259,7 +277,7 @@ test("줄 삭제 → 변경 기록에서 되살리기, 명부에 없는 학생�
 
 test("열람 계정: 같은 표를 읽기만(칸 잠김·줄 추가 없음)", async ({ page }) => {
   await prepare(page);
-  await open(page, "ni-vw@test.kr", "열람선생");
+  await open(page, "ni-vw@test.kr", "열람선생", "/#/weiz/naesin/input");
   await expect(page.getByLabel("소라중 중2 입력가 점수")).toBeDisabled();
   await expect(page.getByRole("button", { name: "+ 1줄" })).toHaveCount(0);
   await expect(page.locator(".main")).toContainText("보기 전용");
@@ -272,4 +290,22 @@ test("명부 입력 권한 없는 입력 계정: 명부에 없는 이름이면 �
   await page.getByRole("button", { name: "+ 1줄" }).click();
   await page.getByLabel("새 줄 이름").first().fill("없는학생");
   await expect(page.getByRole("listbox", { name: "명부 학생" })).toContainText("등록을 요청하세요");
+});
+
+test("좁은 화면(900): 표 상자가 넘쳐 오른쪽 끝이 흐려도(가로로 더 있음) 명부 학생 목록이 가려지지 않고 눌림", async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 800 });
+  await prepare(page);
+  await open(page, "ni-ed1@test.kr", "입력선생1");
+  const box = page.locator(".gridwrap, .tbox").filter({ has: page.getByRole("table", { name: "내신 성적" }) });
+  await expect(box).toHaveAttribute("data-more", /r/);
+  expect(await tableBoxLayer(box), "표 상자는 쌓임 층 없이 흐림 띠로").toEqual({ on: [], strip: true });
+  await page.getByRole("button", { name: "+ 1줄" }).click();
+  const nm = page.getByLabel("새 줄 이름").last();
+  await nm.fill("입력라");
+  const opt = page.getByRole("listbox", { name: "명부 학생" }).getByRole("option", { name: /^입력라/ }).first();
+  await expect(opt).toBeVisible();
+  // 끝 흐림이 쌓임 층을 만들어 목록을 상자 안에 가두면 아래 단추 줄이 누름을 가로챈다 → 5초 안에 못 누르면 실패
+  await opt.click({ timeout: 5_000 });
+  await expect(page.getByRole("listbox", { name: "명부 학생" })).toHaveCount(0);
+  await expect(nm).toHaveValue(/입력라/);
 });

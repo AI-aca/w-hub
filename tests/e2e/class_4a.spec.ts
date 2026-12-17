@@ -79,6 +79,8 @@ test("시간표: 반 칸은 칸 저장(학기 전체를 다시 받지 않음) ·
   await dlg(page).getByRole("button", { name: "저장" }).click();
   await expect(conflictBox(page)).toContainText("다른 분 메모");
   await expect(conflictBox(page)).toContainText("보강 안내");
+  await expect(dlg(page), "시간표 칸 창 위에 충돌 창").toHaveCount(2);
+  await expect(conflictBox(page), "창 위에 겹치는 충돌 창은 고르기 창(확인 창 종류, 뼈대 9절)").toHaveClass(/\bconfirm\b/);
   await conflictBox(page).getByRole("button", { name: "내 값으로 바꾸기" }).click();
   await expect(dlg(page)).toHaveCount(0);
   await expect(page.locator("table.tt tbody")).toContainText("보강 안내");
@@ -136,11 +138,30 @@ test("진도: 칸 길(field·from) · 충돌 창 그대로 두기 · Enter 로 �
   await expect(drawer.locator("tbody tr").first()).toContainText("B반 진도");
   const row = drawer.locator("tbody tr", { hasText: "다른 분 진도" });
   await expect(row).toContainText("진도 하나 → 다른 분 진도");
-  await row.getByRole("button", { name: "되돌리기" }).click();
-  await page.locator("dialog[open]", { hasText: "이 변경을 되돌릴까요?" }).getByRole("button", { name: "되돌리기" }).click();
+  // 되돌리기 응답을 붙잡은 채 닫기 → '저장하는 중' 물음(창 안 [되돌리기]가 서버에 씀 — 항목 117 독립 검수 1) · 확인 창에 답하기 전에는 묻지 않음
+  let release: () => void = () => {}, held = 0;
+  const gate = new Promise<void>((r) => { release = r; });
+  await page.route(API, async (r) => {
+    let a = "";
+    try { a = (r.request().postDataJSON() as { action?: string } | null)?.action ?? ""; } catch { /* 본문 없음 */ }
+    if (a === "classUndo") { held++; await gate; }
+    await r.continue().catch(() => {});
+  });
+  try {
+    await row.getByRole("button", { name: "되돌리기" }).click();
+    await page.locator("dialog[open]", { hasText: "이 변경을 되돌릴까요?" }).getByRole("button", { name: "되돌리기" }).click();
+    await expect.poll(() => held).toBe(1);
+    await page.keyboard.press("Escape");
+    const ask = page.getByRole("dialog", { name: "닫을까요?" });
+    await expect(ask, "되돌리는 중 닫기 → 묻기").toContainText("저장하는 중입니다. 닫아도 저장은 끝까지 됩니다.");
+    await ask.getByRole("button", { name: "기다리기", exact: true }).click();
+    await expect(ask).toHaveCount(0);
+    await expect(drawer).toBeVisible();
+  } finally { release(); }
   await expect(page.locator(".toast", { hasText: "되돌렸습니다." })).toBeVisible();
+  await page.unroute(API);
   await expect(drawer.locator("tbody tr").first()).toContainText("다른 분 진도 → 진도 하나"); // 되돌린 것도 기록에 남음
-  await drawer.getByRole("button", { name: "닫기" }).click();
+  await drawer.getByRole("button", { name: "닫기", exact: true }).click();
   await expect(cell).toHaveValue("진도 하나");
 });
 
@@ -148,7 +169,7 @@ test("반편성: 한국어 칸 이름 · 학생 상세 링크 · 칸 길 저장 
   const got = spy(page);
   await owner(page, "roster");
   const ga = page.locator("table.roster tbody tr", { hasText: "가상학생가" });
-  await expect(ga.getByRole("link", { name: "가상학생가" })).toHaveAttribute("href", new RegExp(`students/${S["가상학생가"]}$`));
+  await expect(ga.getByRole("link", { name: "가상학생가" })).toHaveAttribute("href", new RegExp(`class/${S["가상학생가"]}$`));
   await expect(page.getByLabel("alg")).toHaveCount(0);
   await ga.getByLabel("가상학생가 대수").fill("30");
   await ga.getByLabel("가상학생가 대수").press("Enter");
@@ -271,7 +292,7 @@ test("사진: 바뀐 화면(1440·1280·390) · 바뀐 내역 옆 창 · 충돌 
   await page.getByRole("button", { name: "바뀐 내역" }).click();
   await expect(page.locator("dialog.drawer tbody tr").first()).toBeVisible();
   for (const w of [1440, 390]) await snap("drawer_plan", w);
-  await page.locator("dialog.drawer").getByRole("button", { name: "닫기" }).click();
+  await page.locator("dialog.drawer").getByRole("button", { name: "닫기", exact: true }).click();
   await page.setViewportSize({ width: 1440, height: 900 });
   await call(request, "currSave", { week_id: S.wk, subject_id: S.alg, class_id: S.A, field: "content", value: "사진용 다른 값", from: "내 반 진도" });
   await page.getByLabel("1주차 A반").fill("사진용 내 값");

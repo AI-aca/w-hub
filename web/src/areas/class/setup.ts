@@ -3,21 +3,26 @@
 // 이미 있는 항목을 고치면 바뀐 칸만 칸 저장(setupCell + from) — 그사이 다른 분이 같은 칸을 바꿨으면 충돌 창. 만들기·삭제는 그대로 classSetup.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
-import { go, href } from "../../shared/core/route";
-import { ask, dt, errMsg, openDialog, toast } from "../../shared/ui/ui";
+import { go, href, parseRoute, replaceHash } from "../../shared/core/route";
+import { ask, dt, errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
+import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { classes, type Klass, loadMeta, type Meta, S, setMeta, staffName, subjects, terms } from "./state";
-import { classCond } from "./cond";
+import { classCond, pickTerm } from "./cond";
 import { innerTabs } from "./inner";
 import { classLogButton, conflictAsk, isCode, saveErr, saveOnce, saveView } from "./log";
 
 /** students = 수강 중(있으면 숨기기도 서버가 막음), left = 그만둔 학생 */
 interface Usage { id: number; students: number; left: number; slots: number; sessions: number; curriculum: number; records: number; followups: number }
-const U = { course: 0, rows: [] as Usage[], ok: false };
+/** err = 쓰임 수 읽기 실패 — 반 목록 자리에 까닭과 [다시 시도](항목 117 누름 점검: 알림만 뜨고 다시 받을 길이 없었다) */
+const U = { course: 0, rows: [] as Usage[], ok: false, err: "" };
 async function loadUsage(app: App): Promise<void> {
-  U.course = S.courseId;
-  try { U.rows = (await api<{ usage: Usage[] }>("classUsage", { course_id: S.courseId })).usage; U.ok = true; } catch (e) { U.rows = []; U.ok = false; toast(errMsg(e), "bad"); }
+  // 과정을 빨리 바꾸면 늦게 온 앞 과정의 쓰임 수는 버린다(앞 과정 숫자로 새 과정 반을 숨기거나 지우는 판단을 하지 않게)
+  const c = S.courseId;
+  U.course = c; U.err = "";
+  try { const rows = (await api<{ usage: Usage[] }>("classUsage", { course_id: c })).usage; if (U.course !== c) return; U.rows = rows; U.ok = true; }
+  catch (e) { if (U.course !== c) return; U.rows = []; U.ok = false; U.err = errMsg(e); }
   app.redraw();
 }
 const usageOf = (id: unknown) => U.rows.find((u) => u.id === id);
@@ -54,7 +59,7 @@ function patchMeta(kind: Kind, row: Record<string, unknown>): void {
 }
 
 /** 있는 항목 고치기: 바뀐 칸만 차례로 setupCell. 충돌이면 창으로 묻고, 내 값이면 지금 값을 from 으로 다시 */
-async function saveCells(app: App, kind: Kind, cur: Record<string, unknown>, f: Record<string, unknown>, close: () => void): Promise<boolean> {
+async function saveCells(app: App, kind: Kind, cur: Record<string, unknown>, f: Record<string, unknown>, close: () => void, sent?: () => void): Promise<boolean> {
   const changed = FIELDS[kind].filter((k) => norm(k, f[k]) !== norm(k, cur[k]));
   if (!changed.length) return true;
   let kept = 0, resort = false;
@@ -74,7 +79,9 @@ async function saveCells(app: App, kind: Kind, cur: Record<string, unknown>, f: 
       }
       return kept ? { conflict: true } : { ok: true };
     });
+    sent?.(); // 저장 끝 — 아래 목록 다시 받기(loadMeta)는 저장 중이 아님
   } catch (e) {
+    sent?.();
     if (isCode(e, "class_has_students")) await toRoster(app, errMsg(e), close, "숨기기");
     else toast(saveErr(e), "bad");
     app.redraw();
@@ -87,23 +94,39 @@ async function saveCells(app: App, kind: Kind, cur: Record<string, unknown>, f: 
   return true;
 }
 
-async function call(app: App, body: Record<string, unknown>, msg: string, close?: () => void): Promise<boolean> {
+/** sent = 서버 응답을 받은 때(성공·실패 모두). 창의 '저장 중'(바쁨)을 여기서 끈다 — 이어서 주소를 바꾸면(새 과정·지운 학기) 저장 중 물음이 뜨지 않게 */
+async function call(app: App, body: Record<string, unknown>, msg: string, close?: () => void, sent?: () => void): Promise<boolean> {
   try {
+    const before = new Set((S.meta?.courses ?? []).map((c) => c.id));
     const r = await saveOnce(app, "setup", () => api<Meta & { result?: string }>("classSetup", { course_id: S.courseId, ...body }));
+    sent?.();
     setMeta(r);
+    // 지금 보던 학기를 지웠으면 '찾을 수 없음' 화면이 아니라 같은 과정의 기본 학기 설정으로(학기가 하나도 안 남으면 그 과정의 설정 c<과정 id>, #183 검수 1).
+    // 과정을 새로 만들었으면 그 과정이 골라진 채 설정으로 — 학기 [+ 추가]가 새 과정에 붙는다(검수 2)
+    const made = body.kind === "course" && !body.id ? r.courses.find((c) => !before.has(c.id)) : undefined;
+    // 화면은 주소 그대로: 설정 주소에서 만들면 설정, 화면 없는 주소(빈 자료의 #/<ws>/class)면 화면도 비워 첫 학기를 넣으면 전처럼 수업 현황으로
+    const keep = parseRoute().parts[1];
+    if (made) go(app.ws, "class", `c${made.id}`, ...(keep ? [keep] : []));
+    else if (S.termId && !r.terms.some((t) => t.id === S.termId)) {
+      const t = pickTerm(r.terms.filter((x) => x.course_id === S.courseId));
+      replaceHash(href(app.ws, "class", t ? String(t.id) : `c${S.courseId}`, "setup"));
+    }
     toast(r.result === "hidden" ? "쓰인 곳이 있어 목록에서 숨겼습니다." : msg, "ok");
     if (body.kind === "class") void loadUsage(app);
     app.redraw();
     return true;
   } catch (e) {
+    sent?.();
     if ((e as { code?: string }).code === "class_has_students") await toRoster(app, errMsg(e), close, body.remove === true ? "삭제" : "숨기기");
     else toast(errMsg(e), "bad");
     return false;
   }
 }
 
+/** 지우기 보내기: fn 동안 창을 바쁨으로(sent 를 부르면 서버 응답을 받은 것 — 바쁨을 끔) */
+type Send = (fn: (sent: () => void) => Promise<boolean>) => Promise<boolean>;
 /** 반 삭제: 건수를 새로 세어, 수강 중 학생이 있으면 막고, 묶인 자료가 있으면 숨기기, 없으면 삭제. 건수를 못 불러왔으면 서버 판단에 맡긴다. */
-async function removeClass(app: App, cur: Record<string, unknown>, close: () => void): Promise<void> {
+async function removeClass(app: App, cur: Record<string, unknown>, close: () => void, send: Send): Promise<void> {
   await loadUsage(app); // 반편성에서 학생을 옮기고 돌아왔을 수 있으니 판단 직전에 다시 센다
   const u = usageOf(cur.id), name = String(cur.name);
   if (U.ok && u && u.students > 0) return void await toRoster(app, `${name} 에 수강 중인 학생 ${u.students}명이 있습니다. 학생·반편성에서 먼저 다른 반으로 옮기세요.`, close, "삭제");
@@ -111,7 +134,7 @@ async function removeClass(app: App, cur: Record<string, unknown>, close: () => 
     ? ["반 삭제", `${name} 에 묶인 자료 건수를 불러오지 못했습니다. 계속하면 서버가 다시 확인해, 학생이 있으면 막고 자료가 묶여 있으면 삭제하지 않고 숨깁니다.`, "계속"]
     : usedAny(u) ? ["반 숨기기", `${name} 에 묶인 자료가 있습니다: ${usageText(u)}. 자료를 지키기 위해 삭제하지 않고 목록에서만 숨깁니다(나중에 '목록에 보이기'로 되살릴 수 있음).`, "숨기기"]
     : ["반 삭제", `${name} 에 묶인 학생·시간표·진도·성적·조치 기록이 없습니다. 완전히 삭제할까요?`, "삭제"];
-  if (await ask(title, msg, okLabel) && await call(app, { kind: "class", id: cur.id, remove: true }, "삭제했습니다.", close)) close();
+  if (await ask(title, msg, okLabel) && await send((sent) => call(app, { kind: "class", id: cur.id, remove: true }, "삭제했습니다.", close, sent))) close();
 }
 
 function edit(app: App, kind: Kind, cur: Record<string, unknown> | null): void {
@@ -122,7 +145,7 @@ function edit(app: App, kind: Kind, cur: Record<string, unknown> | null): void {
   const save = async (close: () => void, redraw: () => void) => {
     if (st.busy) return;
     st.busy = true; redraw();
-    const ok = cur ? await saveCells(app, kind, cur, f, close) : await call(app, { kind, ...f, course_id: kind === "course" ? undefined : S.courseId }, "저장했습니다.", close);
+    const ok = cur ? await saveCells(app, kind, cur, f, close, () => { st.busy = false; }) : await call(app, { kind, ...f, course_id: kind === "course" ? undefined : S.courseId }, "저장했습니다.", close, () => { st.busy = false; });
     st.busy = false;
     if (ok) close(); else redraw(); // 실패 알림은 call() 이 띄운다(창은 열어 두어 고쳐서 다시 저장)
   };
@@ -136,20 +159,23 @@ function edit(app: App, kind: Kind, cur: Record<string, unknown> | null): void {
     ${cur && kind !== "term" ? html`<label class="full" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${f.active !== false}
       @change=${(e: Event) => { f.active = (e.target as HTMLInputElement).checked; }}>목록에 보이기</label>` : nothing}
   </div></div><div class="df">
-    ${cur && kind !== "course" ? html`<button class="btn bad" @click=${async () => {
-      if (kind === "class") return void await removeClass(app, cur, close);
+    ${cur && kind !== "course" ? html`<button class="btn bad" ?disabled=${st.busy} @click=${async () => {
+      // 지우는 동안도 바쁨(닫거나 옮기면 '저장은 끝까지 됩니다' 물음 — 확인 창(ask)에 답하는 동안은 빼고)
+      const send: Send = (fn) => { st.busy = true; redraw(); const sent = () => { st.busy = false; }; return fn(sent).finally(() => { sent(); redraw(); }); };
+      if (kind === "class") return void await removeClass(app, cur, close, send);
       if (await ask(`${KO[kind]} 삭제`, `${String(cur.name)} 을(를) 삭제할까요? 시간표·진도·조치 기록에 쓰인 적이 있으면 삭제하지 않고 목록에서만 숨깁니다.`, "삭제")
-        && await call(app, { kind, id: cur.id, remove: true }, "삭제했습니다.")) close();
+        && await send((sent) => call(app, { kind, id: cur.id, remove: true }, "삭제했습니다.", undefined, sent))) close();
     }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
-    <button class="btn pri" ?disabled=${st.busy} @click=${() => save(close, redraw)}>${st.busy ? "저장 중…" : "저장"}</button></div>`);
+    <button class="btn pri" ?disabled=${st.busy} @click=${() => save(close, redraw)}>${st.busy ? "저장 중…" : "저장"}</button></div>`, { leave: savingLeave(() => st.busy) });
 }
 
 const list = (app: App, kind: Kind, items: Record<string, unknown>[], sub: (x: Record<string, unknown>) => string) => html`
   <div class="card"><div class="ch"><h3>${KO[kind]}</h3><span class="chip">${items.length}</span><div class="sp"></div>
     ${kind !== "course" && !S.courseId ? nothing : html`<button class="btn sm" @click=${() => edit(app, kind, null)}>+ 추가</button>`}</div>
     <div class="cb" style="padding:4px 8px">${items.length ? items.map((x) => html`<a class="item" @click=${() => edit(app, kind, x)}>
-      ${String(x.name)}${x.active === false ? html`<span class="chip">숨김</span>` : nothing}<small>${dt(sub(x))}</small></a>`) : html`<div class="note" style="padding:8px">없습니다.</div>`}</div></div>`;
+      ${String(x.name)}${x.active === false ? html`<span class="chip">숨김</span>` : nothing}<small>${dt(sub(x))}</small></a>`)
+      : html`<div class="note" style="padding:8px">${kind === "term" && S.courseId ? "이 과정에 아직 학기가 없습니다. [+ 추가]로 첫 학기를 넣으세요." : kind !== "course" && !S.courseId ? "없습니다." : `아직 없습니다. [+ 추가]로 넣으세요.`}</div>`}</div></div>`;
 
 async function move(app: App, id: number, d: -1 | 1): Promise<void> {
   const ids = classes(true).map((c) => c.id), i = ids.indexOf(id), j = i + d;
@@ -164,12 +190,13 @@ function classList(app: App): TemplateResult {
   const hr = (k: Klass) => S.meta?.staff.find((s) => s.id === k.homeroom_staff_id)?.name;
   return html`<div class="card"><div class="ch"><h3>반</h3><span class="chip">${ks.filter((k) => k.active).length}</span><div class="sp"></div>
     ${S.courseId ? html`<button class="btn sm" @click=${() => edit(app, "class", null)}>+ 추가</button>` : nothing}</div>
+    ${U.err ? html`<div class="cb">${failHere(`반마다 묶인 자료 수를 받지 못했습니다 — ${U.err}`, () => { U.course = 0; U.err = ""; app.redraw(); })}</div>` : nothing}
     <div class="cb" style="padding:4px 8px">${ks.length ? ks.map((k, i) => html`<div style="display:flex;align-items:center;gap:4px">
       <a class="item" style="flex:1;min-width:0;flex-wrap:wrap;row-gap:2px" @click=${() => edit(app, "class", k as unknown as Record<string, unknown>)}><span class="kn" style="display:inline-block;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis">${k.name}</span>${k.short ? html` <span class="chip">${k.short}</span>` : nothing}
         ${k.active ? nothing : html`<span class="chip">숨김</span>`}<small>${[usageText(usageOf(k.id)), hr(k) ? `담임 ${hr(k)}` : ""].filter(Boolean).join(" · ")}</small></a>
       <button class="btn sm" aria-label=${`${k.name} 위로`} ?disabled=${i === 0} @click=${() => void move(app, k.id, -1)}>▲</button>
       <button class="btn sm" aria-label=${`${k.name} 아래로`} ?disabled=${i === ks.length - 1} @click=${() => void move(app, k.id, 1)}>▼</button></div>`)
-      : html`<div class="note" style="padding:8px">없습니다.</div>`}
+      : html`<div class="note" style="padding:8px">${S.courseId ? "아직 반이 없습니다. [+ 추가]로 넣으세요." : "없습니다."}</div>`}
       <div class="note" style="padding:6px 2px">반 이름을 바꾸면 시간표·진도·성적·리포트에 바로 바뀌어 보입니다. 수강 중 학생이 있는 반은 먼저 학생을 옮겨야 숨길 수 있고, 시간표·성적이 묶인 반은 삭제하지 않고 숨깁니다.</div></div></div>`;
 }
 

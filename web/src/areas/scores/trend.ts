@@ -9,11 +9,12 @@ import { api } from "../../shared/core/api";
 import { calc, f1, type Num } from "../../shared/core/mock_calc";
 import { href, parseRoute, withQ } from "../../shared/core/route";
 import { errMsg, every, loopAlive } from "../../shared/ui/ui";
+import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import type { Tab } from "../../shell/layout";
 import { type Opt, stuPick } from "./cond";
 import { type ExamRow, gradeOk, M, qOf, type Sheet, toCalc } from "./state";
-import { avgPick, groupAvg, lineColor, lineSvg, type TExam, TG, trendChart, trendRows, trendTable } from "./trend_view";
+import { avgPick, groupAvg, lineIdx, lineSvg, type TExam, TG, trendChart, trendRows, trendTable } from "./trend_view";
 import "./report.css";
 
 interface Stu { id: string; name: string; name_no: number; center_id: number | null; center: string; center_kind: string; classes: string[] }
@@ -71,7 +72,7 @@ export function trendCond(app: App): { centers: string[]; extra?: TemplateResult
   if (M.mode !== "stu") return { centers, label: "" };
   const { all, list } = people();
   const cur = list.find((o) => o.key === M.stu) ?? list[0];
-  return { centers, extra: stuPick(app, { all, list, cur: cur?.key ?? "", id: "mk-tr-names" }), label: cur?.label ?? "" };
+  return { centers, extra: stuPick(app, { all, list, cur: cur?.key ?? "", id: "mk-tr-names", ready: T.err ? "fail" : !!T.data }), label: cur?.label ?? "" };
 }
 /** 머리 4줄 탭: 학생 · 반 · 센터 */
 export function trendTabs(app: App): { tabs: Tab[]; on: string } {
@@ -89,7 +90,7 @@ function stuView(data: TExam[]): TemplateResult {
     <p class="note" style="margin:-8px 0 14px">${T.year}학년도 시험 ${data.length}개에서 같은 학생(명부의 한 사람)을 묶어 보여 줍니다. 석차·백분위는 그 시험 전체(전 센터) 기준입니다. 백분위는 석차 ÷ 응시자 수(작을수록 상위)입니다.</p>
     ${rows.length ? html`<div class="trgrid">${TG.map(([g, l]) => ["점수", "석차", "백분위"].map((t) => {
       const c = trendChart(rows, g, t);
-      return html`<div class="card trc"><div class="trt">${l} ${t} 추이</div><div class="trbox">${lineSvg(labels, c.raw, t === "석차" ? 1 : 0, c.maxY, t !== "점수", c.fmt, lineColor(g))}</div></div>`; }))}</div>` : nothing}`;
+      return html`<div class="card trc"><div class="trt">${l} ${t} 추이</div><div class="trbox">${lineSvg(labels, c.raw, t === "석차" ? 1 : 0, c.maxY, t !== "점수", c.fmt, lineIdx(g))}</div></div>`; }))}</div>` : nothing}`;
 }
 
 /** 반·센터 평균 흐름: 줄 = 차수, 칸 = 무리마다 평균(인원). 맨 앞 칸 = 시험 전체 평균 */
@@ -116,14 +117,14 @@ function groupView(app: App, data: TExam[]): TemplateResult {
       <tr class="r2"><th class="num">${metric[1]} 평균</th><th class="num">인원</th>${groups.map(() => html`<th class="num">${metric[1]} 평균</th><th class="num">인원</th>`)}</tr></thead>
       <tbody>${cells.map((c) => html`<tr><td><b>${c.d.round}차</b></td>${show(c.all)}${c.g.map(show)}</tr>`)}</tbody></table></div>
     <div class="trgrid">${[{ label: "전체", raw: cells.map((c) => c.all.v) }, ...groups.map((g, n) => ({ label: g.label, raw: cells.map((c) => c.g[n]?.v ?? null) }))].map((x, n) =>
-      html`<div class="card trc"><div class="trt">${x.label} ${metric[1]} 평균 추이</div><div class="trbox">${lineSvg(labels, x.raw, 0, top, false, (y) => f1(y), lineColor(TG[n % TG.length][0]))}</div></div>`)}</div>`}`;
+      html`<div class="card trc"><div class="trt">${x.label} ${metric[1]} 평균 추이</div><div class="trbox">${lineSvg(labels, x.raw, 0, top, false, (y) => f1(y), lineIdx(TG[n % TG.length][0]))}</div></div>`)}</div>`}`;
 }
 
 export function trendMain(app: App): TemplateResult {
   const year = M.year;
   if (T.year !== year) void load(app, year);
   else if (!T.loading && !loopAlive(T.stop)) void load(app, year, true); // 다른 메뉴·탭에 다녀오면 멈춘 확인을 다시 켜고 새로 받음
-  const body = T.err ? html`<div class="card"><div class="empty">${T.err}</div></div>`
+  const body = T.err ? failHere(T.err, () => void load(app, year))
     : !T.data ? html`<div class="loading">${year}학년도 시험 자료를 불러오는 중…</div>`
     : !T.data.length ? html`<div class="card"><div class="empty">${year}학년도에 학생이 입력된 시험이 없습니다. [성적 입력]에서 점수를 넣으면 보입니다.</div></div>`
     : M.mode === "stu" ? stuView(T.data) : groupView(app, T.data);

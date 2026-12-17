@@ -4,12 +4,14 @@
 //   5-B: 서버가 0014 칸(삭제 표시)을 읽는 곳은 칸이 있을 때만 읽는다 — 같은 서버가 돌던 중 0014 를 실행하면 다음 요청부터 삭제 줄을 뺀다.
 //   내신 액션은 0014 가 없으면 동작하지 않지만 영역이 꺼져 있어(ready=false) 원장 말고는 부를 수 없고 화면에도 없다 — 그것도 확인.
 // 로컬 Postgres(db_reset 후). 시험 DB 주소는 SUPABASE_DB_URL 로 바꿀 수 있다. 끝나면 0014 까지 다시 적용해 둔다.
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual } from "node:assert";
 import postgres from "postgres";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 
-const JWKS_PORT = Number(Deno.env.get("WHUB_TEST_JWKS_PORT") ?? 8090);
+import { testPort } from "../local/ports.mjs";
+const JWKS_PORT = testPort("WHUB_TEST_JWKS_PORT", 8090);
 const DB_URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
 Deno.env.set("SUPABASE_DB_URL", DB_URL);
 Deno.env.set("WHUB_GOOGLE_JWKS_URL", `http://localhost:${JWKS_PORT}/certs`);
@@ -58,9 +60,9 @@ Deno.test({ name: "새 서버 + 0014 없는 DB: 학생 탭·실전특강·모의
   ok200(await W("rosterAdd", { course_id: course, student_ids: [S.나] }), "rosterAdd");
   // 학생 탭: 목록·구분 건수·구분 거르기·상세
   const l = ok200(await W("studentList"), "studentList");
-  eq(l.counts, { sci: 1, special: 1, naesin: 0, none: 1, all: 3 });
+  eq(l.counts, { manage: 1, record: 0, special: 1, naesin: 0, none: 1, all: 3 });
   eq(ok200(await W("studentList", { track: "naesin" })).rows, []);
-  eq(ok200(await W("studentGet", { id: S.가 }), "studentGet").tracks.list, ["sci"]);
+  eq(ok200(await W("studentGet", { id: S.가 }), "studentGet").tracks.list, ["manage"]);
   // 모의고사: 만들기·열기·응시자 고르기·넣기
   const ex = ok200(await W("mockCreate", { school_year: 2028, round: 1, title: "순서 시험" }), "mockCreate").id;
   const cand = ok200(await W("mockStudents", { id: ex }), "mockStudents").rows as J[];

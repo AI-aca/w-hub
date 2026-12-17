@@ -46,7 +46,8 @@ test("원장: 홈 · 작업공간 전환", async ({ page }) => {
   // 홈 = homeData 세 묶음(화면_기준 1-9): 숫자 카드(최대 4개, 차례는 서버) · 지금 바로 할 일 · 이어서 하기. 옛 '내 업무' 권한 표는 없음
   await expect(page.locator(".home .kpis .kpi").first()).toBeVisible();
   expect(await page.locator(".home .kpis .kpi").count(), "숫자 카드 최대 4개").toBeLessThanOrEqual(4);
-  await expect(page.locator(".home .kpi").first()).toContainText("승인 대기 계정"); // 원장 카드 차례 1
+  // 카드 차례 = 갈 곳 메뉴의 위 띠 차례(menu.ts — 관리는 맨 뒤, 12-16 차례 고침). 서버가 고른 카드는 그대로
+  await expect(page.locator(".home .kpi").last()).toContainText("승인 대기 계정");
   await expect(page.locator(".card", { hasText: "지금 바로 할 일" })).toBeVisible();
   await expect(page.locator(".card", { hasText: "이어서 하기" })).toBeVisible();
   await expect(page.locator(".main")).not.toContainText("내 업무");
@@ -112,28 +113,38 @@ test("선생님: 작업공간 A만 보이고, 담당 센터 학생만 등록", a
   await page.getByRole("button", { name: "내 계정" }).click();
   await shot(page, "06_선생님_홈");
   await menu(page).getByRole("link", { name: "학생" }).click();
-  await page.getByRole("link", { name: "+ 학생 등록" }).click();
-  await expect(page.locator('select[name="center_id"] option')).toHaveText(["송도"]);
-  await page.locator('input[name="name"]').fill("홍길동");
-  await page.locator('input[name="school_name"]').fill("소라고");
-  await page.locator('input[name="entry_year"]').fill("2026");
-  await page.getByRole("button", { name: "저장" }).click();
+  // [+ 학생 등록] = 목록 위 창(항목 117 뼈대 9절). 담당 센터만 고를 수 있음. 등록 뒤 보던 목록에 새 줄 → 그 줄로 학생 화면
+  await page.locator(".head").getByRole("button", { name: "+ 학생 등록" }).click();
+  const reg = page.getByRole("dialog", { name: "학생 등록" });
+  await expect(reg.getByLabel("센터", { exact: true }).locator("option")).toHaveText(["송도"]);
+  await reg.getByLabel("1번째 줄 이름", { exact: true }).fill("홍길동");
+  await reg.getByLabel("1번째 줄 학교", { exact: true }).fill("소라고");
+  await reg.getByLabel("중1 입학 연도", { exact: true }).fill("2026");
+  await reg.getByRole("button", { name: "등록", exact: true }).click();
+  await expect(reg).toHaveCount(0);
+  await page.locator(".main table tbody tr", { hasText: "홍길동" }).click();
   await expect(page.getByRole("heading", { name: "홍길동" })).toBeVisible();
-  // 학생 한 명 화면은 자동 저장(화면_기준 4-5): [저장] 단추 없이 칸을 벗어나면 저장되고 머리 오른쪽에 '저장됨'(서버 응답 뒤에만)
+  // 학생 한 명 화면은 읽는 모양으로 열고 고치기는 [정보 고치기] 창 [저장](뼈대 확정 3절 · 원장님 결정)
   await expect(page.getByRole("button", { name: "저장", exact: true })).toHaveCount(0);
-  await page.locator('textarea[name="memo"]').fill("물리 강함");
-  await page.locator('input[name="school_name"]').focus();
-  await expect(page.locator(".hsave")).toHaveText("저장됨");
-  await page.getByRole("tab", { name: "바뀐 내역" }).click();
-  await expect(page.locator(".tl")).toContainText("메모");
+  await page.getByTestId("stu-info").getByRole("button", { name: "정보 고치기" }).click();
+  const ed = page.getByRole("dialog", { name: "학생 정보 고치기" });
+  await ed.locator('textarea[name="memo"]').fill("물리 강함");
+  await ed.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(ed).toHaveCount(0);
+  // 바뀐 내역은 머리 보조 단추로 여는 옆 창(공용 history_drawer, 항목 117 뼈대 9절)
+  await page.locator(".head").getByRole("button", { name: "바뀐 내역" }).click();
+  await expect(page.getByRole("dialog", { name: "바뀐 내역" })).toContainText("메모");
+  await expect.poll(async () => { const b = await page.getByRole("dialog", { name: "바뀐 내역" }).boundingBox(); return b ? Math.round(b.x + b.width) : 0; }).toBe(page.viewportSize()!.width); // 다 밀려 들어온 뒤 찍음
   await shot(page, "07_학생_바뀐내역");
-  await page.getByRole("tab", { name: "기본 정보" }).click();
-  await expect(page.locator('textarea[name="memo"]')).toHaveValue("물리 강함");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "바뀐 내역" })).toHaveCount(0);
+  await expect(page.getByTestId("stu-info")).toContainText("물리 강함");
   await page.locator(".toast").first().waitFor({ state: "detached" });
   await shot(page, "08_학생_기본정보");
 });
 
 test("옛 주소(즐겨찾기·옛 링크)는 새 자리로 바로 옮긴다 — 세부 주소까지(docs/계획서.md 3-4)", async ({ page }) => {
+  test.setTimeout(120_000); // 옛 주소 33가지 × 두 바퀴
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "owner@test.kr");
@@ -150,13 +161,36 @@ test("옛 주소(즐겨찾기·옛 링크)는 새 자리로 바로 옮긴다 —
     ["/#/weiz/bank", /#\/weiz\/home$/],
     ["/#/weiz/class/7/tasks", /#\/weiz\/class\/7\/overview$/],
     ["/#/yonsei/analysis/stats", /#\/yonsei\/naesin\/qstats$/],
+    // 입시 한 메뉴 시절 주소 → 입시 네 메뉴(생기부·자소서·면접·지원·합격, 뼈대 확정 1절). 학생 번호·조건까지 그대로
+    ["/#/weiz/admission", /#\/weiz\/record$/],
+    ["/#/weiz/admission?y=2028&q=가상", /#\/weiz\/record\?y=2028&q=/],
+    ["/#/weiz/admission/record", /#\/weiz\/record$/],
+    ["/#/weiz/admission/essays", /#\/weiz\/essay$/],
+    ["/#/weiz/admission/interviews", /#\/weiz\/interview$/],
+    ["/#/weiz/admission/bulk", /#\/weiz\/record\/bulk$/],
+    ["/#/weiz/admission/exemplars", /#\/weiz\/record\/exemplars$/],
+    ["/#/weiz/admission/materials", /#\/weiz\/apply\/materials$/],
+    ["/#/weiz/admission/settings", /#\/weiz\/record\/settings$/],
+    ["/#/weiz/admission/guide", /#\/weiz\/record\/guide$/],
+    ["/#/weiz/admission/s-1", /#\/weiz\/record\/s-1$/],
+    ["/#/weiz/admission/s-1/report/5/teacher", /#\/weiz\/record\/s-1\/report\/5\/teacher$/],
+    ["/#/weiz/admission/s-1/basis/5", /#\/weiz\/record\/s-1\/basis\/5$/],
+    ["/#/weiz/admission/s-1/essay/9", /#\/weiz\/essay\/s-1\/9$/],
+    ["/#/weiz/admission/s-1/essay/9/view", /#\/weiz\/essay\/s-1\/9\/view$/],
+    ["/#/weiz/admission/s-1/interview/9", /#\/weiz\/interview\/s-1\/9$/],
+    ["/#/yonsei/admission/mock", /#\/yonsei\/interview\/mock$/],
+    // 입시 메뉴에 맞지 않는 세부 주소(손으로 친 주소) → 그 화면이 매인 메뉴로
+    ["/#/yonsei/essay/mock", /#\/yonsei\/interview\/mock$/],
+    ["/#/weiz/record/materials", /#\/weiz\/apply\/materials$/],
+    ["/#/weiz/apply/bulk", /#\/weiz\/record\/bulk$/],
+    ["/#/weiz/record/s-1/essay/9", /#\/weiz\/essay\/s-1\/9$/],
   ];
   for (const [from, to] of cases) {
     await page.goto("about:blank");
     await page.goto(from);
     await expect(page, `${from} → 새 주소`).toHaveURL(to);
   }
-  // 뒤로 가기가 옛 주소로 돌아가 다시 옮겨지는 고리를 만들지 않는다(바꿔 넣기) — 12가지 모두, 홈에서 들어갔다 [뒤로]면 홈(미리 훑기 ①)
+  // 뒤로 가기가 옛 주소로 돌아가 다시 옮겨지는 고리를 만들지 않는다(바꿔 넣기) — 모두, 홈에서 들어갔다 [뒤로]면 홈(미리 훑기 ①)
   for (const [from, to] of cases) {
     await page.goto("about:blank");
     await page.goto(from.startsWith("/#/yonsei") ? "/#/yonsei/home" : "/#/weiz/home");
@@ -176,7 +210,7 @@ test("원장: 작업공간 B 학생 명단은 따로", async ({ page }) => {
   await loginAs(page, "owner@test.kr");
   await page.goto("/#/weiz/students");
   // 4-A 구분: 처음 화면은 고른 구분의 지금 학생만. 구분이 없는 학생(홍길동)은 '구분 없음'을 고를 때 보인다(57번 5절)
-  await expect(page.getByRole("combobox", { name: "구분" })).toHaveValue("sci");
+  await expect(page.getByRole("combobox", { name: "구분" })).toHaveValue("manage");
   // 학생 목록은 화면 하나라 왼쪽 칸이 없고, 연도·구분·센터·검색은 머리의 조건 줄(화면_기준 3-0)
   await expect(page.locator(".side")).toHaveCount(0);
   await expect(page.locator(".content")).not.toContainText("홍길동");

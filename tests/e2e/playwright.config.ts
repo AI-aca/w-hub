@@ -1,6 +1,12 @@
 import { defineConfig } from "@playwright/test";
 import { API, WEB, WEB_PORT } from "./urls";
 
+// Windows: 브라우저 프로필·첨부 등 임시 파일은 사용자 임시 폴더 아래 whub- 폴더에만 둔다(항목 117). 이 설정은 따로 읽히는 프로세스에서 돌아
+// 여기서 환경을 바꿔도 시험 일꾼에게 가지 않으므로, 띄우기 전에 바꾸는 npm run test:e2e(tools/e2e.mjs)·tools/verify.sh 로 돌린다. 아니면 알리기만 한다.
+if (process.platform === "win32" && !/[\\/]whub-[^\\/]+([\\/]|$)/.test(process.env.TEMP ?? "")) {
+  console.warn("[임시 폴더] TEMP 가 whub- 폴더가 아닙니다 — 브라우저 임시 파일이 사용자 임시 폴더 바로 아래에 생깁니다. npm run test:e2e -- <인자> 로 돌려 주세요.");
+}
+
 // 시험 전용 포트(urls.ts): 개발 서버(5173)나 남아 있는 다른 서버를 재사용하지 않게 따로 띄운다(reuseExistingServer: false).
 // 결과 JSON: CI 는 흔들림 집계(tools/flaky-report.mjs)에, 로컬은 증거 보관(tools/verify.sh)에 쓴다.
 const RESULTS = `${import.meta.dirname}/../../test-results/e2e-results.json`;

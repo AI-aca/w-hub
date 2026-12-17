@@ -3,13 +3,16 @@
 import { api } from "../../shared/core/api";
 import { errMsg, toast } from "../../shared/ui/ui";
 import type { TableState } from "../../shared/ui/table";
+import { stillHere } from "../../shared/core/sturoute";
 import type { App } from "../../shell/app";
+import type { AiBlock } from "./ailock";
 
 export type Stage = "A" | "B" | "C" | "ALL";
 export type Gate = "pass" | "warn" | "fail" | "";
 /** 원본 화면 말(생기부분석 index.html 의 STAGE·TERM_UP·GATE_LABEL) */
-export const STAGE_KO: Record<Stage, string> = { A: "1학년 2학기까지 완료", B: "2학년 1학기까지 완료", C: "2학년 2학기까지 완료", ALL: "생기부 전체" };
-export const TERM_UP: Record<Stage, string> = { A: "1-2까지", B: "2-1까지", C: "2-2까지", ALL: "전체" };
+//   ALL = 3학년 1학기까지(생기부 전체) — 옛 과학고 사이트처럼 한 번에 채점(항목 116 고칠 것 3, 작업공간 A 도 고름)
+export const STAGE_KO: Record<Stage, string> = { A: "1학년 2학기까지 완료", B: "2학년 1학기까지 완료", C: "2학년 2학기까지 완료", ALL: "3학년 1학기까지(생기부 전체)" };
+export const TERM_UP: Record<Stage, string> = { A: "1-2까지", B: "2-1까지", C: "2-2까지", ALL: "3-1까지" };
 export const GATE_KO: Record<Exclude<Gate, "">, string> = { pass: "통과", warn: "주의", fail: "위기" };
 export const GATE_CLS: Record<Exclude<Gate, "">, string> = { pass: "chip ok", warn: "chip warn", fail: "chip bad" };
 
@@ -24,14 +27,26 @@ export interface Row {
   track_ver: number; ver: number; is_reference: boolean; math_teacher: string; science_teacher: string; target_school: string;
   result_1st: string; result_2nd: string; result_final: string;
   gifted_school: string; gifted_1st: string; gifted_2nd: string; gifted_final: string;
+  /** 작업공간 B(외고·국제고, 7단계)만: 학급(''=미정)·담당 1칸·160점 동점자 글자(8칸)·🚨 */
+  class_group?: string; teacher_name?: string; tb_string?: string; alert?: boolean;
+  /** 작업공간 A만: 입시 관리 표시(0025 · 항목 116). false = 생기부 분석만([자소서]·[면접]·합격·링크에서 빠짐) */
+  work_manage?: boolean;
+  /** 생기부 목록에서만 숨김(0030 · 항목 116 71번): 생기부 목록·일괄 올리기에서만 빠짐(자소서·면접·지원·합격 목록과 학생 링크는 그대로) */
+  diag_hidden?: boolean;
 }
-export interface ListResp { rows: Row[]; years: { school_year: number; active: number; all: number }[]; target: number; ai: boolean; schools: string[] }
+/** 입시 관리 자료 개수(끌 때 확인 글 — 서버 lib/admission_work.ts workCounts) */
+export interface WorkCounts { essays: number; interviews: number; answers: number; targets: number; results: number; link: boolean }
+/** 학생 한 명의 입시 등록 줄. 작업공간 A 는 입시 관리 표시·입시 칸 번호(ver)도 온다 */
+export interface Reg { id: number; school_year: number; status: "active" | "done"; work_manage?: boolean; ver?: number; diag_hidden?: boolean }
+/** 생기부 AI 작업 판정(서버 recordReady): parse = 글자로 바꾸기(올리기 포함) · diag = 글자가 있는 파일의 진단(B: 자동 채점). 옛 서버는 없음 */
+export interface RecordReady { parse: AiBlock | null; diag: AiBlock | null }
+export interface ListResp { rows: Row[]; years: { school_year: number; active: number; all: number }[]; target: number; ai: boolean; schools: string[]; ready?: RecordReady }
 export interface FileRow { id: number; stage: Stage; file_name: string; file_size: number; uploaded_at: string; has_file: boolean; has_text: boolean; parsed_at: string | null; by_name: string; diagnosed: number }
 export interface DiagRow { id: number; stage: Stage; total: number | null; gate: Gate; created_at: string; engine: string; record_file_id: number | null; has_advice: boolean; by_name: string }
 export interface StudentResp {
   student: { id: string; name: string; name_no: number; center_id: number | null; school_name: string; memo: string; status: string };
-  regs: { id: number; school_year: number; status: "active" | "done" }[];
-  files: FileRow[]; diagnoses: DiagRow[]; hidden: number; job_id: string | null; target: number; ai: boolean;
+  regs: Reg[]; work?: Record<number, WorkCounts>;
+  files: FileRow[]; diagnoses: DiagRow[]; hidden: number; job_id: string | null; target: number; ai: boolean; ready?: RecordReady;
 }
 export interface Job { id: string; kind: string; status: "queued" | "running" | "done" | "failed" | "stopped"; step: number; steps: number; message: string; error: string | null; result: Record<string, unknown> | null; created_at: string; started_at: string | null; finished_at: string | null; now: string }
 export interface Diag {
@@ -42,12 +57,19 @@ export interface Diag {
 
 /** 학년도 고르기 값: '' = 관리 중 전체, '2028' 같은 입시 학년도 */
 export const L = {
-  ws: "", data: null as ListResp | null, loading: false, err: "", withDone: false,
+  /** seq = 요청 번호(늦게 온 앞 요청 — 다른 작업공간·끝낸 학생 보기 전 — 응답은 버림, 검수 Es150 과 같은 꼴) */
+  ws: "", data: null as ListResp | null, loading: false, err: "", withDone: false, seq: 0,
   year: "", center: "", q: "", gate: "", stage: "", tbl: { sort: "", desc: false } as TableState,
   /** 6-8: 지원학교 거르기('' = 전체, '-' = 미정) · 표 보기(diag = 생기부 진단, sci = 합격·링크 — 원본 과학고 대시보드 칸, essay = 자소서 6-9, iq = 예상질문 6-10) */
   school: "", view: "diag" as "diag" | "sci" | "essay" | "iq",
   /** 합격·링크 보기의 학교 구분(영재학교 | 과학고): 같은 자리의 지원학교·1차·2차·최종이 이 구분의 것으로 바뀐다(칸을 여섯 개 늘어놓지 않음, 원장님 12-08) */
   kind: "sci" as "gifted" | "sci",
+  /** 작업공간 B 학급 거르기('' = 전체, '-' = 미정, 'A반' …) */
+  cls: "",
+  /** 작업공간 A 구분 거르기(생기부 목록 조건 줄, 0025 · 항목 116): '' = 전체 · manage = 입시 관리 · record = 생기부 분석만 */
+  work: "" as "" | "manage" | "record",
+  /** 항목 117 목록 틀: chip = 켜진 빠른 거름 칩('' = 전체, 주소 ?f=) · more = '거름 더 보기' 펼침 · v = 목록 위 큰 창 주소 값(?v=, bigview.ts) */
+  chip: "", more: false, v: "",
 };
 export const D = {
   id: "", data: null as StudentResp | null, err: "", diag: 0, diagData: null as Diag | null, diagErr: "",
@@ -55,28 +77,48 @@ export const D = {
   up: { open: false, stage: "" as Stage | "", file: null as File | null, busy: "", err: "" },
 };
 
+// 앞 요청이 아직이어도 새로 부른다(조건이 바뀌었거나 저장 뒤 새로 고침) — 가장 나중 요청의 응답만 넣는다
 export async function loadList(app: App): Promise<void> {
-  if (L.loading) return;
+  const my = ++L.seq;
   L.loading = true;
-  try { L.data = await api<ListResp>("admList", { include_done: L.withDone }); L.err = ""; } catch (e) { L.err = errMsg(e); }
+  try {
+    const d = await api<ListResp>("admList", { include_done: L.withDone });
+    if (my !== L.seq) return;
+    L.data = d; L.err = "";
+  } catch (e) { if (my !== L.seq) return; L.err = errMsg(e); }
   L.loading = false;
   app.redraw();
 }
 
+/** 학생 한 명 화면을 연다(다른 학생이면 상태를 비우고 새로 받음) — 생기부 진단·점수 근거·자소서·면접 탭이 같이 씀(탭 줄·머리의 입시 관리 표시가 이 값을 봄) */
+export function openStudent(app: App, id: string): void {
+  if (D.id === id) return;
+  D.jobStop?.(); Object.assign(D, { id, data: null, err: "", diag: 0, diagData: null, job: null, jobStop: null, up: { open: false, stage: "", file: null, busy: "", err: "" } });
+  void loadStudent(app, id);
+}
+
+// 늦게 온 앞 학생 응답은 버린다(검수 Es150 — 예전에는 앞 학생 자료·오류가 지금 학생 화면을 덮어 '불러오는 중'에 머물 수 있었음)
 export async function loadStudent(app: App, id: string): Promise<void> {
   D.id = id;
   try {
-    D.data = await api<StudentResp>("admStudent", { student_id: id }); D.err = "";
+    const d = await api<StudentResp>("admStudent", { student_id: id });
+    // 지금 연 학생(D.id)·받은 학생(d.student.id)·지금 주소의 학생이 모두 같을 때만 쓴다(늦게 온 앞 학생 응답은 버림)
+    if (D.id !== id || d.student.id !== id) return;
+    if (!stillHere(id)) { D.id = ""; return; } // 주소가 다른 학생으로 옮겨 감: 버리고, 다시 이 학생을 열면 새로 받게
+    D.data = d; D.err = "";
     const first = D.data.diagnoses[0]?.id ?? 0;
     if (!D.data.diagnoses.some((d) => d.id === D.diag)) { D.diag = first; D.diagData = null; }
     if (D.diag && D.diagData?.id !== D.diag) void loadDiag(app, D.diag);
-  } catch (e) { D.err = errMsg(e); }
+  } catch (e) { if (D.id !== id) return; if (!stillHere(id)) { D.id = ""; return; } D.err = errMsg(e); }
   app.redraw();
 }
 
 export async function loadDiag(app: App, id: number): Promise<void> {
   D.diag = id; D.diagErr = "";
-  try { D.diagData = (await api<{ diagnosis: Diag }>("admDiagGet", { diagnosis_id: id })).diagnosis; } catch (e) { D.diagErr = errMsg(e); toast(D.diagErr, "bad"); }
+  try {
+    const g = (await api<{ diagnosis: Diag }>("admDiagGet", { diagnosis_id: id })).diagnosis;
+    if (D.diag === id) D.diagData = g;
+  } catch (e) { if (D.diag !== id) return; D.diagErr = errMsg(e); toast(D.diagErr, "bad"); }
   app.redraw();
 }
 

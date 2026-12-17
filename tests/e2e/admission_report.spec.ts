@@ -1,15 +1,17 @@
-// 6-4 화면 시험: 입시 › 생기부 진단 › 진단지 3종(학부모용·교사용·관리자용).
+// 6-4 화면 시험: 입시 › 생기부 진단 › 진단 결과표 3종(학부모용·교사용·관리자용).
 //   ① 원본 글자 대조: 같은 가상 진단을 원본 화면 함수(tests/server/wadmission/report_original.js — 7f88baf viewResult 를 그대로 떼어 옴)로 그린 HTML 과
 //      W-HUB 화면을 쪽(section)마다 글자 조각 목록으로 잘라 비교한다(인쇄되지 않는 단추 줄·noprint 는 뺌). 새 형식 실행 계획 한 건 + 옛 형식·관문 없음 한 건.
 //   ② 보기 규칙: 교사용 응답에 30항목 점수·배점 숫자가 없음(서버가 안 보냄), 열람은 관리자용 못 엶, 인쇄·PDF 단추는 학부모용만, 교사용 인쇄는 안내 한 줄만.
-//   ③ PDF(외부 도구 없이) 내려받기 · 인쇄(문서 제목 = 파일 이름) · 합격자 근거 창(사례 있음/빈 상태) · 조언 다시 만들기(가짜 작업 응답) · 학생 화면의 진단지 단추 · 목록의 '진단 대기'.
+//   ③ PDF(외부 도구 없이) 내려받기 · 인쇄(문서 제목 = 파일 이름) · 합격자 근거 창(사례 있음/빈 상태) · 조언 다시 만들기(가짜 작업 응답) · 학생 화면의 진단 결과표 단추 · 목록의 '진단 대기'.
 //   ④ 화면 기준 자동 검사(uiux_audit) 위반 0, 사진: SHOTS_DIR(없으면 test-results/shots) 아래 admission_report/.
 // 자료는 모두 지어낸 가상 자료. 실제 AI·저장소는 부르지 않는다. 입시 영역은 이 시험 DB 에서만 켠다.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { deflateSync } from "node:zlib";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { audit } from "./uiux_audit";
+import { noMarginBoxes } from "./print_engines";
 import { API, SIGN, WEB } from "./urls";
 import * as O0 from "../server/wadmission/report_original.js";
 import { DEFAULT_SCORING, gateByStage, scoreByStage } from "../../supabase/functions/api/lib/admission_score";
@@ -48,7 +50,7 @@ async function open(page: Page, email: string, path: string) {
   await page.goto(path);
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
 }
-const rep = (did: number, mode: string) => `/#/weiz/admission/${S.A}/report/${did}/${mode}`;
+const rep = (did: number, mode: string) => `/#/weiz/record/${S.A}/report/${did}/${mode}`;
 
 /** 쪽마다 글자 조각 목록(브라우저 안): noprint·주석 빼고, 붙은 글자 합치고, 공백 한 칸·앞뒤 공백 없앰 */
 const PAGE_TEXT = (roots: Element[]) => roots.map((root) => {
@@ -142,15 +144,15 @@ for (const [who, mode] of [["rp-vw@test.kr", "parent"], ["rp-vw@test.kr", "teach
       return st.position === "fixed" || st.display === "none" || r.top < p.top || r.bottom > p.bottom + 1 || r.height === 0;
     }).map((e) => (e.textContent ?? "").slice(0, 30)));
     expect(out, "쪽 밖에 있거나 안 보이는 제목·상자").toEqual([]);
-    await clean(page, `진단지 ${mode}`);
-    await shot(page, `0${["parent", "teacher", "admin"].indexOf(mode) + 1}_진단지_${mode === "parent" ? "학부모용" : mode === "teacher" ? "교사용" : "관리자용"}`);
+    await clean(page, `진단 결과표 ${mode}`);
+    await shot(page, `0${["parent", "teacher", "admin"].indexOf(mode) + 1}_진단 결과표_${mode === "parent" ? "학부모용" : mode === "teacher" ? "교사용" : "관리자용"}`);
     // 옛 형식·관문 없음
     await page.goto(rep(S.id2, mode));
     await expect(page.locator(".dg-rth").first()).toBeVisible();
     const c2 = await compare(page, S.d2, mode);
     expect(c2.w).toEqual(c2.o);
-    await clean(page, `진단지 옛 형식 ${mode}`);
-    if (mode === "teacher") await shot(page, "04_진단지_옛형식_교사용");
+    await clean(page, `진단 결과표 옛 형식 ${mode}`);
+    if (mode === "teacher") await shot(page, "04_진단 결과표_옛형식_교사용");
   });
 }
 
@@ -160,11 +162,11 @@ test("교사(열람): 관리자용 못 엶(서버가 막음)·인쇄/PDF 단추 
   await expect(page.getByRole("button", { name: "인쇄" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "조언 다시 만들기" }), "조언 다시 만들기는 관리만").toHaveCount(0);
   await page.getByRole("tab", { name: "관리자용" }).click();
-  await expect(page.locator("#toasts")).toContainText("관리자용 진단지는 관리 권한이 있어야 볼 수 있습니다. 원장님께 문의하세요.");
+  await expect(page.locator("#toasts")).toContainText("관리자용 진단 결과표는 관리 권한이 있어야 볼 수 있습니다. 원장님께 문의하세요.");
   await page.goto(rep(S.id1, "admin"));
-  await expect(page.getByRole("heading", { name: "진단지를 열 수 없습니다" })).toBeVisible();
-  await expect(page.locator(".content")).toContainText("관리자용 진단지는 관리 권한이 있어야 볼 수 있습니다.");
-  // 인쇄 모양: 교사용은 진단지 대신 안내 한 줄
+  await expect(page.getByRole("heading", { name: "진단 결과표를 열 수 없습니다" })).toBeVisible();
+  await expect(page.locator(".content")).toContainText("관리자용 진단 결과표는 관리 권한이 있어야 볼 수 있습니다.");
+  // 인쇄 모양: 교사용은 진단 결과표 대신 안내 한 줄
   await page.goto(rep(S.id1, "teacher"));
   await expect(page.locator(".dg .dg-page").first()).toBeVisible();
   await page.emulateMedia({ media: "print" });
@@ -195,21 +197,37 @@ test("학부모용: 인쇄(확인 → 문서 제목 = 파일 이름) · PDF 내�
   await open(page, "rp-vw@test.kr", rep(S.id1, "parent"));
   await page.evaluate(() => { const w = window as unknown as J; w.__printed = []; window.print = () => { w.__printed.push(document.title); }; });
   await page.getByRole("button", { name: "인쇄", exact: true }).click();
-  await expect(page.getByRole("dialog")).toContainText("학부모용 진단지입니다. 인쇄하시겠습니까?");
+  await expect(page.getByRole("dialog")).toContainText("학부모용 진단 결과표입니다. 인쇄하시겠습니까?");
   await page.getByRole("dialog").getByRole("button", { name: "인쇄" }).click();
-  await expect.poll(() => page.evaluate(() => (window as unknown as J).__printed)).toEqual(["[리포트] 가상가 가상중 2학년 1학기까지"]);
+  await expect.poll(() => page.evaluate(() => (window as unknown as J).__printed)).toEqual(["[진단 결과표] 가상가 가상중 2학년 1학기까지"]);
   await page.emulateMedia({ media: "print" });
   await expect(page.locator(".side")).toBeHidden();
   await expect(page.locator(".dg-tabs")).toBeHidden();
   await shot(page, "08_인쇄모양_학부모용");
+  // 쪽 꼬리는 쪽 여백 칸에(둘러보기 12-17 결정 4): 종이 안 꼬리는 인쇄에서 숨김 · 여백 칸 = '생활기록부 진단 · 이름' + n / 전체 쪽
+  await expect(page.locator("body"), "여백 칸을 그리는 브라우저(Chrome)에서 [인쇄]로 찍을 때만 종이 안 꼬리를 숨김").toHaveClass(/\bdg-mbox\b/);
+  await expect(page.locator(".dg .dg-pf").first()).toBeHidden();
+  expect(await page.evaluate(() => [...document.querySelectorAll("head style")].map((x) => x.textContent ?? "").find((t) => t.includes("@page dg{@bottom-left")) ?? "")).toContain("@bottom-left{content:\"생활기록부 진단 · 가상가\"");
+  // 이름 줄 = 이름 한 줄 + 칩 한 줄: 긴 이름(영문 섞어 20자쯤)·긴 학교여도 높이(본문 높이)가 그대로 — 이름 길이가 쪽 수를 바꾸지 않음. 줄어드는 것은 이름뿐, 칩은 잘리지 않음
+  const stuH = () => page.locator(".dg .dg-stu").first().evaluate((e) => Math.round(e.getBoundingClientRect().height));
+  const h0 = await stuH();
+  const cut = () => page.locator(".dg .dg-stu").first().evaluate((e) => [e.querySelector("h2")!, ...e.querySelectorAll(".dg-pill")].map((x) => x.scrollWidth > x.clientWidth + 1 || x.getBoundingClientRect().right > e.getBoundingClientRect().right + 1));
+  expect(await cut(), "보통 이름: 이름·칩 모두 안 잘림").toEqual([false, false, false, false]);
+  for (const [nm, school] of [["가상Alexander가상Christopher", "가상국제영재과학고등학교부설중학교"], ["가상가".repeat(12), "가상아주긴이름국제중학교부설영재"]]) {
+    await page.locator(".dg .dg-stu").first().evaluate((e, [a, b]) => { e.querySelector("h2")!.textContent = a; e.querySelector(".dg-pill")!.textContent = b; }, [nm, school]);
+    expect(await stuH(), `긴 이름(${nm.length}자)에도 이름 줄 높이 그대로`).toBe(h0);
+    expect((await cut()).slice(1), "칩(학교·센터·반영 학기)은 잘리지 않음").toEqual([false, false, false]);
+  }
+  await page.reload();
+  await expect(page.locator(".dg .dg-page").first()).toBeVisible();
   await page.emulateMedia({ media: "screen" });
   // PDF
   await page.getByRole("button", { name: "PDF로 저장" }).click();
-  await expect(page.getByRole("dialog")).toContainText("학부모용 진단지입니다. PDF로 저장하시겠습니까?");
+  await expect(page.getByRole("dialog")).toContainText("학부모용 진단 결과표입니다. PDF로 저장하시겠습니까?");
   const dl = page.waitForEvent("download", { timeout: 60_000 });
   await page.getByRole("dialog").getByRole("button", { name: "PDF로 저장" }).click();
   const d = await dl;
-  expect(d.suggestedFilename()).toBe("[리포트] 가상가 가상중 2학년 1학기까지.pdf");
+  expect(d.suggestedFilename()).toBe("[진단 결과표] 가상가 가상중 2학년 1학기까지.pdf");
   const buf = readFileSync(await d.path());
   expect(buf.subarray(0, 5).toString()).toBe("%PDF-");
   const pages = buf.toString("latin1").split("/Type /Page ").length - 1;
@@ -218,7 +236,7 @@ test("학부모용: 인쇄(확인 → 문서 제목 = 파일 이름) · PDF 내�
   const s = buf.indexOf(Buffer.from([0xff, 0xd8, 0xff])), e = buf.indexOf(Buffer.from("\nendstream"), s);
   mkdirSync(OUT, { recursive: true });
   writeFileSync(`${OUT}/09_PDF_1쪽.jpg`, buf.subarray(s, e));
-  // 빈 쪽이 아님: 첫 쪽 그림에서 흰색이 아닌 점의 비율(진단지 1쪽은 글자·상자로 꽤 찬다)
+  // 빈 쪽이 아님: 첫 쪽 그림에서 흰색이 아닌 점의 비율(진단 결과표 1쪽은 글자·상자로 꽤 찬다)
   const ink = await page.evaluate(async (b64) => {
     const img = new Image();
     img.src = "data:image/jpeg;base64," + b64;
@@ -234,6 +252,20 @@ test("학부모용: 인쇄(확인 → 문서 제목 = 파일 이름) · PDF 내�
   }, buf.subarray(s, e).toString("base64"));
   expect(ink, "PDF 첫 쪽이 비어 있지 않음").toBeGreaterThan(0.03);
   await expect(page.getByRole("button", { name: "PDF로 저장" })).toBeEnabled();
+});
+
+test("쪽 여백 칸을 못 그리는 브라우저(Firefox·Safari 흉내): [인쇄]는 종이 안 꼬리 그대로 · 여백 칸 꾸밈 없음", async ({ page }) => {
+  await page.addInitScript(noMarginBoxes);
+  await open(page, "rp-vw@test.kr", rep(S.id1, "parent"));
+  await page.evaluate(() => { const w = window as unknown as J; w.__printed = []; window.print = () => { w.__printed.push(document.title); }; });
+  await page.getByRole("button", { name: "인쇄", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "인쇄" }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as J).__printed.length)).toBe(1);
+  await expect(page.locator("body")).not.toHaveClass(/\bdg-mbox\b/);
+  expect(await page.evaluate(() => [...document.querySelectorAll("head style")].some((x) => (x.textContent ?? "").includes("@page dg{@bottom-left"))), "여백 칸 꾸밈을 넣지 않음").toBe(false);
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator(".dg .dg-pf span").first(), "종이 안 꼬리(이름 · 쪽)가 인쇄에 남음").toBeVisible();
+  await page.emulateMedia({ media: "screen" });
 });
 
 test("관리: 조언 다시 만들기(확인 → 만드는 중 → 끝나면 새로 읽음, 가짜 작업 응답) · 좁은 화면", async ({ page }) => {
@@ -265,22 +297,229 @@ test("관리: 조언 다시 만들기(확인 → 만드는 중 → 끝나면 새
   await shot(page, "11_좁은화면_학부모용", false);
 });
 
-test("학생 화면의 진단지 단추(관리자용은 관리만) · 목록의 '진단 대기'", async ({ page }) => {
+// #163 검수 L1: 칸 수 기준(2칸 = 1099px 아래, 1칸 = 767px 아래) — 768·900·1000px 에서 넘치지 않고 2칸, 1280px 은 3칸
+test("중간 폭(768·900·1000·1280px): 진단 결과표 칸 수 · 옆으로 밀리지 않음", async ({ page }) => {
+  await open(page, "rp-vw@test.kr", rep(S.id1, "teacher"));
+  for (const [w, n] of [[768, 2], [900, 2], [1000, 2], [1280, 3]]) {
+    await page.setViewportSize({ width: w, height: 900 });
+    await expect(page.locator(".dg .dg-page").first()).toBeVisible();
+    const cols = await page.locator(".dg-cells").first().evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(" ").length);
+    expect(cols, `${w}: 칸 수`).toBe(n);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${w}: 옆으로 밀리지 않음`).toBe(true);
+    await clean(page, `진단 결과표 ${w}`);
+    await shot(page, `11m_교사용_${w}`);
+  }
+});
+
+test("학생 화면의 진단 결과표 단추(관리자용은 관리만) · 목록의 '진단 대기'", async ({ page }) => {
   sql(`insert into core.jobs (workspace_id, area, kind, target, status, step, steps, message, result) values ('weiz', 'admission', 'record_diag',
        ${q({ student_id: S.B, record_file_id: 0, stage: "B", diagnose: true })}, 'queued', 1, 2, '③ 조언 단계 대기', ${q({ plan: ["extract", "advice"] })})`);
-  await open(page, "rp-vw@test.kr", "/#/weiz/admission");
+  await open(page, "rp-vw@test.kr", "/#/weiz/record");
   const row = page.locator(".content table tr", { hasText: "가상나" });
   await expect(row.getByText("진단 대기")).toBeVisible();
   await expect(page.locator(".content")).toContainText("'진단 대기' 학생은 창이 닫혀 진단이 다음 단계에서 쉬고 있습니다. 그 학생 화면을 열면 이어집니다.");
   await clean(page, "목록 진단 대기");
   await shot(page, "12_목록_진단대기", false);
   sql(`update core.jobs set status = 'stopped' where target->>'student_id' = '${S.B}'`);
-  await page.goto(`/#/weiz/admission/${S.A}`);
+  await page.goto(`/#/weiz/record/${S.A}`);
   const hist = page.getByLabel("진단 이력");
   await expect(hist.getByRole("link", { name: "교사용" }).first()).toBeVisible();
   await expect(hist.getByRole("link", { name: "관리자용" }), "열람은 관리자용 단추 없음").toHaveCount(0);
-  await hist.getByRole("link", { name: "학부모용" }).first().click();
-  await expect(page.locator(".dg .dg-page").first()).toBeVisible();
-  await expect(page).toHaveURL(new RegExp(`/report/${S.id2}/parent$`));
-  await clean(page, "학생 화면 → 진단지");
+  // 학생 화면 쪽 진단 결과표 = 화면을 옮기지 않고 입시 목록과 같은 큰 겹침(bigView, 항목 117 뼈대 9절 6번) — 주소에 ?v= 만 붙음
+  const pv = hist.getByRole("link", { name: "학부모용" }).first();
+  await pv.click();
+  const bv = page.getByRole("dialog", { name: "진단 결과표" });
+  await expect(bv.locator(".dg .dg-page").first()).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/record/${S.A}\\?(.*&)?v=r\\.${S.A}\\.${S.id2}\\.parent(&|$)`));
+  await expect(hist).toBeVisible(); // 뒤 학생 화면 그대로
+  await expect(bv.getByRole("button", { name: "인쇄" })).toBeVisible();
+  await expect(bv.getByRole("button", { name: "PDF로 저장" })).toBeVisible();
+  await expect(bv.getByRole("link", { name: "고치러 가기" })).toHaveAttribute("href", new RegExp(`/record/${S.A}/report/${S.id2}/parent$`)); // 예전 결과표 화면 주소는 그대로 산다
+  await clean(page, "학생 화면 → 진단 결과표 겹침");
+  await shot(page, "05_학생화면_결과표겹침_1440");
+  // 새로 고쳐도 같은 겹침
+  await page.reload();
+  await expect(page.getByRole("dialog", { name: "진단 결과표" }).locator(".dg .dg-page").first()).toBeVisible();
+  // 점수 근거 탭 → 같은 겹침 안 점수 근거, 뒤로 가기 = 닫기
+  await page.getByRole("dialog", { name: "진단 결과표" }).getByRole("tab", { name: "점수 근거" }).click();
+  await expect(page.getByRole("dialog", { name: "점수 근거" }).getByLabel("진단 요약")).toBeVisible();
+  await shot(page, "06_학생화면_점수근거겹침_1440");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog.bv")).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/record/${S.A}(\\?(?!.*v=).*)?$`));
+  // 연 단추로 커서: 다시 열고 Esc
+  await page.getByLabel("진단 이력").getByRole("link", { name: "교사용" }).first().click();
+  await expect(page.getByRole("dialog", { name: "진단 결과표" }).locator(".dg-warn")).toContainText("교사용 보기");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog.bv")).toHaveCount(0);
+  await expect(page.getByLabel("진단 이력").getByRole("link", { name: "교사용" }).first()).toBeFocused();
+  // 볼 권한이 없는 종류(열람의 관리자용)는 주소로 와도 예전 화면과 같은 말로 막힘
+  await page.goto(`/#/weiz/record/${S.A}?v=r.${S.A}.${S.id2}.admin`);
+  await expect(page.getByRole("dialog", { name: "진단 결과표" })).toContainText("관리자용 진단 결과표는 관리 권한이 있어야 볼 수 있습니다.");
+  // 점수 근거 화면 주소에 점수 근거 겹침(?v=b.…)을 붙여 바로 들어와도 받기가 멈춤 — 본문과 겹침이 상태를 따로 둠(#204 검수 3: 예전엔 admSciBasis 를 끝없이 부름)
+  let n = 0;
+  page.on("request", (rq) => { try { if (rq.url() === API && rq.postDataJSON()?.action === "admSciBasis") n++; } catch { /* JSON 아닌 요청 */ } });
+  await page.goto(`/#/weiz/record/${S.A}/basis?v=b.${S.A}.${S.id2}`);
+  await expect(page.getByRole("dialog", { name: "점수 근거" }).getByLabel("진단 요약")).toBeVisible();
+  await page.waitForTimeout(3_000);
+  expect(n, "점수 근거 받기 수(본문 하나 + 겹침 하나, 넉넉히 4)").toBeLessThanOrEqual(4);
+});
+
+// 머리 로고(항목 117 총괄 결정 2 — 센터별 출력물 로고, 0029): 그 학생 센터 로고 → 작업공간 출력물 로고 → 글자 상자(성적표와 같은 차례).
+//   PDF 로 저장할 때 로고를 아직 받는 중이면 받기를 기다린 뒤 만든다(글자 상자로 저장되지 않게). 로고는 시험 안에서 만든 뜻 없는 PNG.
+function tinyPng(w: number, h: number, rgb: number[]): Buffer {
+  const crcT = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const crc = (b: Buffer) => { let c = 0xffffffff; for (const x of b) c = crcT[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const chunk = (t: string, d: Buffer) => { const l = Buffer.alloc(4); l.writeUInt32BE(d.length); const td = Buffer.concat([Buffer.from(t), d]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([l, td, c]); };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2;
+  const raw = Buffer.alloc((w * 3 + 1) * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) raw.set(rgb, y * (w * 3 + 1) + 1 + x * 3);
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
+}
+test("머리 로고: 센터 로고 → 출력물 로고(공통) → 글자 상자 · PDF 는 로고 받기를 기다린 뒤 만든다", async ({ page }) => {
+  test.setTimeout(120_000);
+  const COMMON = tinyPng(60, 12, [40, 90, 160]), CENTER = tinyPng(52, 10, [200, 120, 30]);
+  const put = (center: string, b: Buffer) => sql(`insert into core.brand_assets (workspace_id, slot, center_id, mime, data, width, height)
+    values ('weiz', 'doc', ${center}, 'image/png', decode('${b.toString("base64")}', 'base64'), ${b.readUInt32BE(16)}, ${b.readUInt32BE(20)})`);
+  sql(`delete from core.brand_assets`);
+  await open(page, "rp-vw@test.kr", rep(S.id1, "parent"));
+  const head = page.locator(".dg .dg-page").first().locator(".dg-rh");
+  await expect(head.locator(".dg-mark")).toBeVisible();
+  await expect(head.locator("img")).toHaveCount(0);
+  await expect(head.locator(".dg-mark")).toHaveAttribute("aria-label", /\S/);
+  await shot(page, "로고_글자상자", false);
+  put("null", COMMON);
+  await page.reload();
+  await expect(head.locator("img.dg-logo")).toHaveAttribute("src", `data:image/png;base64,${COMMON.toString("base64")}`);
+  await expect(head.locator(".dg-mark")).toHaveCount(0);
+  put(String(S.song), CENTER);
+  await page.reload();
+  await expect(head.locator("img.dg-logo")).toHaveAttribute("src", `data:image/png;base64,${CENTER.toString("base64")}`);
+  await shot(page, "로고_센터", false);
+  // PDF: 기억한 로고를 지우고 brandGet 을 늦춘 채 다시 연다 → 받기 전에는 글자 상자 → [PDF로 저장]은 받기가 끝난 뒤에 파일을 만든다
+  const order: string[] = [];
+  await page.evaluate(() => localStorage.removeItem("whub_brand"));
+  await page.route(API, async (r) => {
+    if ((r.request().postData() ?? "").includes('"brandGet"')) { await new Promise((ok) => setTimeout(ok, 8000)); order.push("brand"); }
+    return r.continue();
+  });
+  await page.reload();
+  await expect(page.locator(".dg .dg-page").first()).toBeVisible({ timeout: 15_000 });
+  await expect(head.locator(".dg-mark"), "받기 전에는 글자 상자").toBeVisible();
+  expect(order, "아직 받는 중").toEqual([]);
+  await page.getByRole("button", { name: "PDF로 저장" }).click();
+  const dl = page.waitForEvent("download", { timeout: 60_000 });
+  order.push("click");
+  await page.getByRole("dialog").getByRole("button", { name: "PDF로 저장" }).click();
+  await dl;
+  order.push("download");
+  expect(order.indexOf("click"), JSON.stringify(order)).toBeLessThan(order.lastIndexOf("brand"));
+  expect(order.lastIndexOf("brand"), JSON.stringify(order)).toBeLessThan(order.indexOf("download"));
+  await expect(head.locator("img.dg-logo"), "받은 뒤 화면도 센터 로고").toHaveAttribute("src", `data:image/png;base64,${CENTER.toString("base64")}`);
+  await page.unroute(API);
+  sql(`delete from core.brand_assets`);
+});
+
+// #181 검수 1: [인쇄]도 로고 받기를 기다린 뒤 인쇄 창을 연다(인쇄 창의 'PDF로 저장'도 같은 길) — 인쇄되는 순간의 머리를 기록해 본다
+test("인쇄: 로고를 받는 중이면 받은 뒤 인쇄(인쇄 순간 머리 = 센터 로고, 글자 상자 아님)", async ({ page }) => {
+  test.setTimeout(90_000);
+  const CENTER = tinyPng(48, 10, [30, 150, 90]);
+  sql(`delete from core.brand_assets`);
+  sql(`insert into core.brand_assets (workspace_id, slot, center_id, mime, data, width, height)
+    values ('weiz', 'doc', ${S.song}, 'image/png', decode('${CENTER.toString("base64")}', 'base64'), 48, 10)`);
+  await open(page, "rp-vw@test.kr", rep(S.id1, "parent"));
+  await page.evaluate(() => localStorage.removeItem("whub_brand"));
+  const order: string[] = [];
+  await page.route(API, async (r) => {
+    if ((r.request().postData() ?? "").includes('"brandGet"')) { await new Promise((ok) => setTimeout(ok, 8000)); order.push("brand"); }
+    return r.continue();
+  });
+  await page.addInitScript(() => {
+    const w = window as unknown as J;
+    w.__printed = [];
+    window.print = () => { w.__printed.push(document.querySelector(".dg .dg-page .dg-rh img.dg-logo")?.getAttribute("src") ?? "글자 상자"); };
+  });
+  await page.reload();
+  const head = page.locator(".dg .dg-page").first().locator(".dg-rh");
+  await expect(head.locator(".dg-mark"), "받기 전에는 글자 상자").toBeVisible({ timeout: 15_000 });
+  expect(order, "아직 받는 중").toEqual([]);
+  await page.getByRole("button", { name: "인쇄", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "인쇄" }).click();
+  order.push("click");
+  await expect.poll(() => page.evaluate(() => (window as unknown as J).__printed), { timeout: 30_000 }).toEqual([`data:image/png;base64,${CENTER.toString("base64")}`]);
+  expect(order.indexOf("click"), JSON.stringify(order)).toBeLessThan(order.lastIndexOf("brand"));
+  await page.unroute(API);
+  sql(`delete from core.brand_assets`);
+});
+
+// #181 총괄 확인: 로고가 없는 작업공간의 PDF 그림에도 머리 글자 상자(.dg-mark — 색 상자 + CSS ::before 의 W)가 들어간다.
+//   PDF 첫 쪽 JPEG 를 브라우저에서 풀어 머리 오른쪽 위에서 강조색 상자를 찾고, 그 상자 안에 밝은 글자 점(W)이 있는지 본다.
+test("PDF 그림: 로고가 없으면 머리 글자 상자(색 상자 + W)가 그림에 들어감", async ({ page }) => {
+  test.setTimeout(90_000);
+  sql(`delete from core.brand_assets`);
+  await open(page, "rp-vw@test.kr", rep(S.id1, "parent"));
+  await page.evaluate(() => localStorage.removeItem("whub_brand"));
+  await page.reload();
+  await expect(page.locator(".dg .dg-page").first().locator(".dg-rh .dg-mark")).toBeVisible();
+  const accent = await page.locator(".dg-rh .dg-mark").first().evaluate((e) => getComputedStyle(e).backgroundColor);
+  await page.getByRole("button", { name: "PDF로 저장" }).click();
+  const dl = page.waitForEvent("download", { timeout: 60_000 });
+  await page.getByRole("dialog").getByRole("button", { name: "PDF로 저장" }).click();
+  const buf = readFileSync(await (await dl).path());
+  const s = buf.indexOf(Buffer.from([0xff, 0xd8, 0xff])), e = buf.indexOf(Buffer.from("endstream"), s);
+  expect(s, "PDF 안 JPEG").toBeGreaterThan(0);
+  const jpg = buf.subarray(s, e).toString("base64");
+  const m = await page.evaluate(async ([b64, accCss]) => {
+    const [r0, g0, b0] = (accCss.match(/\d+/g) ?? []).map(Number);
+    const bmp = await createImageBitmap(await (await fetch(`data:image/jpeg;base64,${b64}`)).blob());
+    const c = document.createElement("canvas"); c.width = bmp.width; c.height = bmp.height;
+    const x = c.getContext("2d")!; x.drawImage(bmp, 0, 0);
+    const X0 = Math.floor(bmp.width * 0.75), H = Math.floor(bmp.height * 0.12);
+    const d = x.getImageData(X0, 0, bmp.width - X0, H).data, W = bmp.width - X0;
+    // 강조색이 세로로 이어지는(25점 넘게) 세로줄만 본다(밑줄·띠는 세로로 짧다 — W 가 지나는 줄도 위·아래 토막이 남음) → 가장 오른쪽 묶음 = 글자 상자
+    const acc = (i: number, y: number) => { const k = (y * W + i) * 4; return Math.abs(d[k] - r0) < 40 && Math.abs(d[k + 1] - g0) < 40 && Math.abs(d[k + 2] - b0) < 40; };
+    const col: { i: number; y0: number; y1: number }[] = [];
+    for (let i = 0; i < W; i++) {
+      let best = 0, bs = 0, run = 0, rs = 0;
+      for (let y = 0; y < H; y++) { if (acc(i, y)) { if (!run) rs = y; run++; if (run > best) { best = run; bs = rs; } } else run = 0; }
+      if (best >= 25) col.push({ i, y0: bs, y1: bs + best - 1 });
+    }
+    let k0 = col.length - 1;
+    while (k0 > 0 && col[k0 - 1].i >= col[k0].i - 2) k0--;
+    const grp = col.slice(k0), n = grp.length;
+    const minX = grp[0]?.i ?? 0, maxX = grp[n - 1]?.i ?? -1, minY = Math.min(...grp.map((g) => g.y0)), maxY = Math.max(...grp.map((g) => g.y1));
+    // 밝은 점은 상자 안쪽 가운데 60% 에서만 센다(둥근 모서리·가장자리 번짐은 빼고 W 글자만)
+    const ix = Math.round((maxX - minX) * 0.2), iy = Math.round((maxY - minY) * 0.2);
+    let light = 0;
+    for (let y = minY + iy; y <= maxY - iy; y++) for (let i = minX + ix; i <= maxX - ix; i++) { const k = (y * W + i) * 4; if (d[k] > 200 && d[k + 1] > 200 && d[k + 2] > 200) light++; }
+    return { n, w: maxX - minX + 1, h: maxY - minY + 1, light, scale: bmp.width / 726 };
+  }, [jpg, accent] as const);
+  console.log("[PDF 글자 상자]", JSON.stringify(m));
+  expect(m.n, `강조색 상자(세로줄 수) ${JSON.stringify(m)}`).toBeGreaterThan(60);
+  expect(m.h, `상자 높이 ${JSON.stringify(m)}`).toBeGreaterThan(60);
+  expect(Math.abs(m.w - m.h), `상자는 정사각형 ${JSON.stringify(m)}`).toBeLessThan(m.w * 0.2);
+  expect(m.light, `상자 안쪽 밝은 글자(W) 점 ${JSON.stringify(m)}`).toBeGreaterThan(200); // W 를 뺀 그림으로 재 보니 0, 있으면 1078(항목 117 #181)
+});
+
+// #181 검수 5: 지난 센터(운영 중이 아님)의 학생 — 결과표에 센터 이름(서버가 줌)과 그 센터 로고. 시험이 끝나면 센터를 되돌린다
+test("지난 센터 학생: 결과표에 센터 이름과 그 센터 로고", async ({ page }) => {
+  test.setTimeout(90_000);
+  const CENTER = tinyPng(44, 9, [120, 40, 160]);
+  sql(`delete from core.brand_assets`);
+  sql(`insert into core.brand_assets (workspace_id, slot, center_id, mime, data, width, height)
+    values ('weiz', 'doc', ${S.song}, 'image/png', decode('${CENTER.toString("base64")}', 'base64'), 44, 9)`);
+  sql(`update org.centers set active = false where id = ${S.song}`);
+  try {
+    const res = page.waitForResponse((r) => r.url().includes("/api") && (r.request().postData() ?? "").includes('"admReport"'));
+    await open(page, "rp-ad@test.kr", rep(S.id1, "parent"));
+    const name = (await (await res).json()).student.center as string;
+    expect(name, "서버가 센터 이름을 줌").toMatch(/\S/);
+    const pg = page.locator(".dg .dg-page").first();
+    await expect(pg.locator(".dg-rh img.dg-logo")).toHaveAttribute("src", `data:image/png;base64,${CENTER.toString("base64")}`);
+    await expect(pg.locator(".dg-rh img.dg-logo")).toHaveAttribute("alt", new RegExp(`${name}$`));
+    await expect(pg).toContainText(name);
+  } finally {
+    sql(`update org.centers set active = true where id = ${S.song}`);
+    sql(`delete from core.brand_assets`);
+  }
 });

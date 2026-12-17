@@ -6,9 +6,10 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Page, type Route } from "@playwright/test";
-import { loginAs, prepare, resetDb } from "./fixtures";
+import { loginAs, prepare, resetDb, rosterOneLine } from "./fixtures";
 import { audit } from "./uiux_audit";
 import { API, SIGN, WEB } from "./urls";
+import { addPromptsSql, PROMPTS_A } from "./ai_prompts";
 import { DEFAULT_SCORING, gateByStage, scoreByStage } from "../../supabase/functions/api/lib/admission_score";
 import { makeExtract, rng } from "../server/wadmission/gen";
 
@@ -37,7 +38,7 @@ async function clean(page: Page, where: string) {
   const f = (await audit(page)).findings;
   expect(f.map((x) => `${x.rule} ${x.sig} ${x.sample}`), `${where}: 화면 기준 위반`).toEqual([]);
 }
-async function open(page: Page, email: string, path = "/#/weiz/admission") {
+async function open(page: Page, email: string, path = "/#/weiz/record") {
   await prepare(page);
   await page.goto("/");
   await loginAs(page, email, email);
@@ -48,6 +49,7 @@ async function open(page: Page, email: string, path = "/#/weiz/admission") {
 test("준비: 입시 영역 켜기(시험 DB 만)·가짜 AI 설정·계정(열람·입력·관리·다래만 열람)·가상 학생·가상 진단", async ({ request }) => {
   sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'admission'`);
   sql(`insert into core.settings (key, value) values ('gemini_key', '"test-fake"'::jsonb), ('gemini_model', '"test-model"'::jsonb)`);
+  sql(addPromptsSql("weiz", PROMPTS_A)); // AI 잠금을 푸는 지어낸 지시문
   S.owner = await token(request, "owner@test.kr", "원장");
   const centers = (await call(request, "me")).centers as J[];
   const cid = (n: string) => centers.find((c) => c.workspace_id === "weiz" && c.name === n).id;
@@ -84,30 +86,54 @@ test("준비: 입시 영역 켜기(시험 DB 만)·가짜 AI 설정·계정(열�
        from admission.record_files f where f.student_id = '${S.A}'`);
 });
 
-test("학생 목록: 등록한 학생만·통계 5칸·필터·끝낸 학생 보기", async ({ page }) => {
+test("학생 목록: 등록한 학생만·빠른 거름 칩(숫자)·거름·끝낸 학생 보기", async ({ page }) => {
   await open(page, "owner@test.kr");
-  // 제목 = 화면 이름(학생 현황), 표 보기는 제목 옆 칩(화면_기준 3장 3번)
-  await expect(page.getByRole("heading", { name: "학생 현황" })).toBeVisible();
-  await expect(page.locator(".head .chip.info").first()).toHaveText("생기부 진단");
+  // 위 띠 [생기부] 첫 화면 = 생기부 진단 목록(옛 전체 목록·표 보기 줄은 없앰, 항목 117)
+  await expect(page.getByRole("heading", { name: "생기부 진단" })).toBeVisible();
+  await expect(page.getByRole("tablist", { name: "표 보기" })).toHaveCount(0);
   const t = page.locator(".content table");
   await expect(t.getByText("가상가")).toBeVisible();
   await expect(t.getByText("가상나")).toBeVisible();
   await expect(t.getByText("가상다"), "입시 등록 안 한 학생은 안 보임").toHaveCount(0);
   await expect(t.getByText("가상라"), "끝낸 학생은 처음엔 안 보임").toHaveCount(0);
   await expect(t.getByText("가상나"), "두 학년도에 등록돼도 학년도를 고르지 않으면 한 줄").toHaveCount(1);
-  await expect(page.getByLabel("입시 학년도", { exact: true }).locator("option").first()).toHaveText("관리 중 전체 2");
-  const kpis = page.getByLabel("진단 현황");
-  await expect(kpis.locator(".kpi").nth(0).locator(".v")).toHaveText("2");
-  await expect(kpis.locator(".kpi").nth(1).locator(".v")).toHaveText("1");
-  await expect(kpis.locator(".kpi").nth(2).locator(".v")).toHaveText("1");
-  await expect(kpis.locator(".kpi").nth(4).locator(".v"), "내신 주의(B 2개)").toHaveText("1");
+  // 입시 학년도 = 왼쪽 위 칸(네 메뉴 같은 값, 항목 117)
+  await expect(page.locator(".side").getByLabel("입시 학년도", { exact: true }).locator("option").first()).toHaveText("관리 중 전체 (2명)");
+  // 첫 화면 학년도 = 지금 학년도(결과가 다 정해지지 않은 가장 이른 해 = 2028, 검수 Rv162 ⑤) — 학년도 칸은 '관리 중 전체'일 때만. 아래는 전체로 바꿔 봄
+  await expect(page.locator(".side").getByLabel("입시 학년도", { exact: true })).toHaveValue("2028");
+  await expect(page.locator(".content table.t thead th", { hasText: "입시 학년도" })).toHaveCount(0);
+  await page.locator(".side").getByLabel("입시 학년도", { exact: true }).selectOption("");
+  await page.reload();
+  await expect(page.locator(".side").getByLabel("입시 학년도", { exact: true }), "고른 학년도는 사람마다 기억").toHaveValue("");
+  // 통계 상자 대신 숫자 붙은 빠른 거름 칩(같은 셈, 설계 2-2). 진단 전 = 생기부 파일을 올렸는데 진단이 없는 학생(PR #150 검수 높음 1) — 가상나는 파일이 없어 '생기부 없음'으로 따로
+  const chips = page.getByRole("group", { name: "빠른 거름" });
+  await expect(page.locator(".kpis")).toHaveCount(0);
+  await expect(chips.getByRole("button")).toHaveText(["전체2", "진단 끝1", "진단 전0", "내신 주의1", "내신 위기0", "생기부 없음1"]);
   await expect(t.locator("tr", { hasText: "가상가" })).toContainText(String(S.totalB));
+  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "센터", "입시 학년도", "반영 학기", /^점수 \(목표 \d+\)$/, "내신 관문", "진단일", "진단 결과표"]);
   await clean(page, "학생 목록");
   await shot(page, "01_목록_원장");
-  // 필터: 진단 전만
-  await page.getByLabel("내신 관문", { exact: true }).selectOption("none");
+  // 칩: 진단 전만(파일 있고 진단 없음 — 없음) · 생기부 없음만(가상나) · 켜진 칩은 주소에 남음(?f=)
+  await chips.getByRole("button", { name: /^진단 전/ }).click();
+  await expect(t.getByText("가상가")).toHaveCount(0);
+  await expect(t.getByText("가상나")).toHaveCount(0);
+  await chips.getByRole("button", { name: /^생기부 없음/ }).click();
+  await expect(chips.getByRole("button", { name: /^생기부 없음/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(page).toHaveURL(/[?&]f=nofile/);
   await expect(t.getByText("가상가")).toHaveCount(0);
   await expect(t.getByText("가상나")).toBeVisible();
+  await expect(t.locator("tr", { hasText: "가상나" })).toContainText("생기부 없음");
+  await chips.getByRole("button", { name: /^전체/ }).click();
+  await expect(t.getByText("가상가")).toBeVisible();
+  // 거름 더 보기: 지원학교·구분·내신 관문(한 단계 뒤). 접혀 있어도 고른 값은 걸리고 단추에 개수
+  await expect(page.getByLabel("내신 관문", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "거름 더 보기" }).click();
+  await page.getByLabel("내신 관문", { exact: true }).selectOption("warn");
+  await expect(t.getByText("가상나")).toHaveCount(0);
+  await page.getByRole("button", { name: /거름 접기/ }).click();
+  await expect(page.getByRole("button", { name: /거름 더 보기/ })).toContainText("1");
+  await expect(t.getByText("가상나")).toHaveCount(0);
+  await page.getByRole("button", { name: /거름 더 보기/ }).click();
   await page.getByLabel("내신 관문", { exact: true }).selectOption("");
   // 학년도: 2029 를 고르면 그 학년도 줄만
   await page.getByLabel("입시 학년도", { exact: true }).selectOption("2029");
@@ -119,17 +145,49 @@ test("학생 목록: 등록한 학생만·통계 5칸·필터·끝낸 학생 보
   await expect(t.getByText("가상가")).toHaveCount(0);
   await page.getByLabel("센터", { exact: true }).selectOption("");
   // 끝낸 학생도 보기
-  await page.getByText("끝낸(지난 학년도) 학생도 보기").click();
+  await page.locator(".side").getByText("끝낸 학생도 보기").click();
   await expect(t.getByText("가상라")).toBeVisible();
   await expect(t.getByText("가상다")).toHaveCount(0);
   await shot(page, "02_목록_끝낸학생포함");
 });
 
-test("학생 한 명: 학생 정보(읽기만)·업로드한 생기부·진단 이력(직전 대비)·결과 요약", async ({ page }) => {
+test("목록 위 큰 창: 진단 결과표 [학부모용] → 교사용 · 점수 근거 탭 · 뒤로 가기 = 닫기 · 새로 고쳐도 같은 창", async ({ page }) => {
+  await open(page, "owner@test.kr");
+  const row = page.locator(".content table.t tbody tr", { hasText: "가상가" });
+  await row.getByRole("link", { name: "학부모용" }).click();
+  const dg = page.getByRole("dialog", { name: "진단 결과표" });
+  await expect(dg).toBeVisible({ timeout: 2_000 });
+  await expect(page).toHaveURL(/[?&]v=r\.[^&]+\.parent/);
+  await expect(dg.locator(".bv-t")).toContainText("가상가");
+  await expect(dg.getByRole("button", { name: "인쇄" })).toBeVisible();
+  await expect(dg.getByRole("link", { name: "고치러 가기" })).toBeVisible();
+  await shot(page, "03_큰창_결과표_학부모용");
+  await dg.getByRole("tab", { name: "교사용" }).click();
+  await expect(page).toHaveURL(/[?&]v=r\.[^&]+\.teacher/);
+  await dg.getByRole("tab", { name: "점수 근거" }).click();
+  const bs = page.getByRole("dialog", { name: "점수 근거" });
+  await expect(bs).toBeVisible();
+  await expect(page).toHaveURL(/[?&]v=b\./);
+  await page.reload();
+  await expect(bs, "새로 고쳐도 같은 창").toBeVisible({ timeout: 10_000 });
+  await bs.getByRole("button", { name: "닫기" }).click();
+  await expect(bs).toHaveCount(0);
+  await expect(page).not.toHaveURL(/[?&]v=/);
+  // 목록에서 열고 뒤로 가기 = 닫기
+  await row.getByRole("link", { name: "교사용" }).click();
+  await expect(dg).toBeVisible({ timeout: 2_000 });
+  await page.goBack();
+  await expect(dg).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "생기부 진단" })).toBeVisible();
+});
+
+test("학생 한 명([생기부] 탭): 올린 생기부·진단 이력(직전 대비)·결과 요약", async ({ page }) => {
   await open(page, "owner@test.kr");
   await page.locator(".content table tr", { hasText: "가상가" }).click();
-  await expect(page.getByLabel("학생 정보")).toContainText("가상 메모");
-  await expect(page.getByLabel("업로드한 생기부").locator("tbody tr")).toHaveCount(2);
+  // 학생 한 명 화면은 사이트에 하나(차례 4-2): 생기부 목록에서 열면 [생기부] 탭. 학생 정보(메모)는 [학생 정보] 탭에
+  await expect(page.locator(".head .tabs a[data-tab=record]")).toHaveClass(/\bon\b/);
+  await expect(page.getByLabel("학생 정보", { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel("올린 생기부").locator("tbody tr")).toHaveCount(2);
   const hist = page.getByLabel("진단 이력").locator("tbody tr");
   await expect(hist).toHaveCount(2);
   const dv = Math.round((S.totalB - S.totalA) * 10) / 10;
@@ -141,9 +199,9 @@ test("학생 한 명: 학생 정보(읽기만)·업로드한 생기부·진단 �
   await expect(sum).toContainText("반영 과목 6개");
   await expect(page.getByRole("button", { name: "다시 진단" }).first()).toBeVisible();
   await expect(page.getByRole("button", { name: "바꾼 글자 보기" }).first()).toBeVisible();
-  await expect(page.getByLabel("업로드한 생기부")).toContainText("입시관리");
+  await expect(page.getByLabel("올린 생기부")).toContainText("입시관리");
   await expect(page.getByLabel("진단 이력")).toContainText("입시관리");
-  await expect(page.locator(".content"), "업로드한 사람·진단한 사람은 이름만(이메일 안 보임)").not.toContainText("@test.kr");
+  await expect(page.locator(".content"), "올린 사람·진단한 사람은 이름만(이메일 안 보임)").not.toContainText("@test.kr");
   await clean(page, "학생 한 명");
   await shot(page, "03_학생_원장");
   await page.getByLabel("결과 요약").scrollIntoViewIfNeeded();
@@ -156,7 +214,7 @@ test("학생 한 명: 학생 정보(읽기만)·업로드한 생기부·진단 �
 test("업로드: 학기·PDF 고르기 → 업로드 중 → 진행 표시(단계) → 끝나면 새로 읽음 (저장소·작업은 가짜 응답)", async ({ page }) => {
   let jobCalls = 0, phase: "run" | "fail" | "done" = "run";
   const seen: string[] = [];
-  await open(page, "owner@test.kr", `/#/weiz/admission/${S.A}`);
+  await open(page, "owner@test.kr", `/#/weiz/record/${S.A}`);
   await page.route(`${WEB}/__fake_store/**`, (r: Route) => { seen.push(`${r.request().method()} ${r.request().headers()["content-type"]}`); return r.fulfill({ status: 200, body: "{}" }); });
   await page.route(API, async (r: Route) => {
     const b = r.request().postDataJSON() as J;
@@ -176,17 +234,17 @@ test("업로드: 학기·PDF 고르기 → 업로드 중 → 진행 표시(단�
     }
     return r.continue();
   });
-  await page.getByRole("button", { name: "생기부 업데이트" }).click();
-  const box = page.getByLabel("생기부 업로드");
-  await box.getByRole("button", { name: "업로드하고 진단하기" }).click();
-  await expect(box.getByRole("alert")).toHaveText("업데이트할 학기를 고르세요.");
+  await page.getByRole("button", { name: "생기부 다시 올리기" }).click();
+  const box = page.getByLabel("생기부 올리기");
+  // 항목 116: 반영 학기는 처음부터 골라져 있음(과학고 → 3-1까지 · 영재학교만 → 2-2까지, stagepick.ts) — 네 가지 모두 고를 수 있음
+  await expect(box.getByLabel("반영 학기")).not.toHaveValue("");
   await box.getByLabel("반영 학기").selectOption("C");
-  await box.getByRole("button", { name: "업로드하고 진단하기" }).click();
+  await box.getByRole("button", { name: "올리고 진단하기" }).click();
   await expect(box.getByRole("alert")).toHaveText("PDF 파일을 고르세요.");
   await box.getByLabel("생기부 PDF").setInputFiles({ name: "가상.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 가상") });
   await clean(page, "업로드 칸");
   await shot(page, "05_업로드_칸");
-  await box.getByRole("button", { name: "업로드하고 진단하기" }).click();
+  await box.getByRole("button", { name: "올리고 진단하기" }).click();
   const job = page.getByLabel("작업 진행");
   await expect(job).toContainText("② 근거 추출·채점 중");
   await expect(job).toContainText("진행 중");
@@ -222,22 +280,55 @@ test("업로드: 학기·PDF 고르기 → 업로드 중 → 진행 표시(단�
   await expect.poll(() => seen.at(-1)).toMatch(/^restart [0-9]+ true redo$/);
 });
 
+// #168 확인 검수 N7: 등록(admRecordAdd)이 서버 오류(5xx)면 같은 위치로 다시 등록하고, 4xx 로 확실히 거절되면 올린 위치를 잊어 다음 업로드는 새 위치로 올림
+test("업로드 등록 실패: 5xx 는 같은 위치로 다시 등록 · 4xx 면 다음은 파일부터 새로 올림 (저장소·등록은 가짜 응답)", async ({ page }) => {
+  const seen: string[] = [];
+  let n = 0, adds = 0;
+  await open(page, "owner@test.kr", `/#/weiz/record/${S.A}`);
+  await page.route(`${WEB}/__fake_store/**`, (r: Route) => { seen.push("put"); return r.fulfill({ status: 200, body: "{}" }); });
+  await page.route(API, async (r: Route) => {
+    const b = r.request().postDataJSON() as J;
+    if (b.action === "admUploadUrl") { n++; seen.push(`url${n}`); return r.fulfill({ json: { ok: true, path: `${S.A}/9_C_n7_${n}.pdf`, url: `${WEB}/__fake_store/${n}` } }); }
+    if (b.action === "admRecordAdd") {
+      adds++; seen.push(`add ${String(b.path).split("/").pop()}`);
+      if (adds === 1) return r.fulfill({ status: 500, json: { ok: false, error: "가상 서버 오류", code: "server" } });
+      if (adds === 2) return r.fulfill({ status: 400, json: { ok: false, error: "가상 거절", code: "bad_request" } });
+      return r.fulfill({ json: { ok: true, job_id: null } });
+    }
+    return r.continue();
+  });
+  await page.getByRole("button", { name: "생기부 다시 올리기" }).click();
+  const box = page.getByLabel("생기부 올리기");
+  await box.getByLabel("반영 학기").selectOption("C");
+  await box.getByLabel("생기부 PDF").setInputFiles({ name: "가상n7.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 가상 n7") });
+  const go = box.getByRole("button", { name: "올리고 진단하기" });
+  await go.click();
+  await expect(box.getByRole("alert")).toHaveText("가상 서버 오류");
+  await go.click();
+  await expect(box.getByRole("alert")).toHaveText("가상 거절");
+  await go.click();
+  await expect(box).toHaveCount(0);
+  expect(seen).toEqual(["url1", "put", "add 9_C_n7_1.pdf", "add 9_C_n7_1.pdf", "url2", "put", "add 9_C_n7_2.pdf"]);
+  await page.unroute(API);
+});
+
 test("권한: 열람은 보기만(업로드·진단·바꾼 글자 단추 없음, 원본 보기는 있음)", async ({ page }) => {
-  await open(page, "adm-vw@test.kr", `/#/weiz/admission/${S.A}`);
+  await open(page, "adm-vw@test.kr", `/#/weiz/record/${S.A}`);
   await expect(page.getByLabel("진단 이력").locator("tbody tr")).toHaveCount(2);
-  await expect(page.getByRole("button", { name: "생기부 업데이트" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "생기부 다시 올리기" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "다시 진단" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "바꾼 글자 보기" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "원본 보기" }).first()).toBeVisible();
+  await rosterOneLine(page);
   await shot(page, "08_학생_열람");
 });
 
 test("권한: 입력은 업로드만(진단·바꾼 글자 단추 없음)", async ({ page: p2 }) => {
-  await open(p2, "adm-ed@test.kr", `/#/weiz/admission/${S.A}`);
-  await p2.getByRole("button", { name: "생기부 업데이트" }).click();
-  const box = p2.getByLabel("생기부 업로드");
-  await expect(box.getByRole("button", { name: "업로드", exact: true })).toBeVisible();
-  await expect(box.getByRole("button", { name: "업로드하고 진단하기" })).toHaveCount(0);
+  await open(p2, "adm-ed@test.kr", `/#/weiz/record/${S.A}`);
+  await p2.getByRole("button", { name: "생기부 다시 올리기" }).click();
+  const box = p2.getByLabel("생기부 올리기");
+  await expect(box.getByRole("button", { name: "올리기", exact: true })).toBeVisible();
+  await expect(box.getByRole("button", { name: "올리고 진단하기" })).toHaveCount(0);
   await expect(p2.getByRole("button", { name: "다시 진단" })).toHaveCount(0);
   await clean(p2, "입력 계정 학생 화면");
   await shot(p2, "09_학생_입력");
@@ -248,8 +339,10 @@ test("권한: 다래만 맡은 열람 계정에게 소라 학생은 목록에도
   const t = p3.locator(".content table");
   await expect(t.getByText("가상나")).toBeVisible();
   await expect(t.getByText("가상가"), "다른 센터 학생은 안 보임").toHaveCount(0);
-  await p3.goto(`/#/weiz/admission/${S.A}`);
-  await expect(p3.locator(".content .empty")).toBeVisible();
+  await p3.goto(`/#/weiz/record/${S.A}`);
+  // 학생 권한(전 센터)이 있는 계정은 학생 한 명 화면(사이트에 하나, 차례 4-2)이 열리고, [생기부] 탭 본문은 "볼 수 없습니다" 카드
+  await expect(p3.getByTestId("stu-tab-hidden")).toContainText("입시 기록을 볼 수 없습니다");
+  await expect(p3.getByLabel("올린 생기부")).toHaveCount(0);
   await shot(p3, "10_다른센터_막힘");
 });
 
@@ -261,22 +354,22 @@ async function showHidden(page: Page) {
   if (await b.isVisible()) await b.click();
 }
 test("숨기기(관리): 진단 숨기기 → 확인 창이 '지금 진단'이 어떻게 되는지 알림 → 이력·목록에서 빠짐 → 숨긴 것 보기 → 다시 보이기 · 원본 PDF 숨기기", async ({ page }) => {
-  await open(page, "adm-ad@test.kr", `/#/weiz/admission/${S.A}`);
-  const hist = page.getByLabel("진단 이력"), files = page.getByLabel("업로드한 생기부");
+  await open(page, "adm-ad@test.kr", `/#/weiz/record/${S.A}`);
+  const hist = page.getByLabel("진단 이력"), files = page.getByLabel("올린 생기부");
   await expect(hist.locator("tbody tr").first()).toBeVisible();
   const nD = await hist.locator("tbody tr").count(), nF = await files.locator("tbody tr").count();
   await expect(page.getByLabel("숨긴 생기부·진단"), "숨긴 것이 없으면 카드도 없음").toHaveCount(0);
   // 가장 최근 진단 숨기기
-  await hist.locator("tbody tr").first().getByRole("button", { name: /진단 숨기기$/ }).click();
-  const ask = page.getByRole("dialog", { name: "진단 숨기기" });
-  await expect(ask).toContainText("진단 이력·진단지에서 빠집니다.");
+  await hist.locator("tbody tr").first().getByRole("button", { name: /이 진단 숨기기$/ }).click();
+  const ask = page.getByRole("dialog", { name: "이 진단 숨기기" });
+  await expect(ask).toContainText("진단 이력·진단 결과표에서 빠집니다.");
   await expect(ask).toContainText(nD > 1 ? "학생 목록의 점수·내신 관문은 바로 앞 진단" : "'진단 전'");
   await expect(ask).toContainText("지우지는 않으며");
   const prev = (await ask.textContent())?.match(/바로 앞 진단\([^,]+, ([\d.]+)점\)/)?.[1] ?? "";
   expect(prev !== "", "확인 창에 앞 진단 점수").toBe(nD > 1);
   await clean(page, "진단 숨기기 확인 창");
   await shot(page, "q6_01_진단숨기기_확인");
-  await ask.getByRole("button", { name: "숨기기" }).click();
+  await ask.getByRole("button", { name: "이 진단 숨기기" }).click();
   await expect(page.locator(".toast").last()).toContainText("숨겼습니다.");
   await expect(hist.locator("tbody tr")).toHaveCount(Math.max(1, nD - 1));
   const card = page.getByLabel("숨긴 생기부·진단");
@@ -286,20 +379,20 @@ test("숨기기(관리): 진단 숨기기 → 확인 창이 '지금 진단'이 �
   await clean(page, "숨긴 생기부·진단");
   await shot(page, "q6_02_숨긴것_보기");
   // 목록: 지금 진단이 앞 진단 점수로
-  await page.goto("/#/weiz/admission");
+  await page.goto("/#/weiz/record");
   if (prev) await expect(page.locator(".content table tr", { hasText: "가상가" }), "확인 창이 알린 앞 진단 점수").toContainText(prev);
   else await expect(page.locator(".content table tr", { hasText: "가상가" }), "남은 진단이 없으면 진단 전").toContainText("진단 전");
-  await page.goto(`/#/weiz/admission/${S.A}`);
+  await page.goto(`/#/weiz/record/${S.A}`);
   await showHidden(page); // 카드는 다른 화면에 갔다 와도 펼친 채로 남는다
   await page.getByLabel("숨긴 생기부·진단").getByRole("button", { name: /진단 다시 보이기$/ }).click();
   await expect(page.locator(".toast").last()).toContainText("다시 보이게 했습니다.");
   await expect(hist.locator("tbody tr")).toHaveCount(nD);
   // 원본 PDF 숨기기 → 목록에서 빠지고 진단은 남음
-  await files.locator("tbody tr").first().getByRole("button", { name: /숨기기$/ }).click();
-  const fa = page.getByRole("dialog", { name: "생기부 숨기기" });
+  await files.locator("tbody tr").first().getByRole("button", { name: /이 파일 숨기기$/ }).click();
+  const fa = page.getByRole("dialog", { name: "이 파일 숨기기" });
   await expect(fa).toContainText("이 파일로 만든 진단");
   await shot(page, "q6_03_원본숨기기_확인");
-  await fa.getByRole("button", { name: "숨기기" }).click();
+  await fa.getByRole("button", { name: "이 파일 숨기기" }).click();
   await expect(files.locator("tbody tr")).toHaveCount(Math.max(1, nF - 1));
   await expect(hist.locator("tbody tr"), "그 파일로 만든 진단은 남음").toHaveCount(nD);
   await showHidden(page);
@@ -309,7 +402,7 @@ test("숨기기(관리): 진단 숨기기 → 확인 창이 '지금 진단'이 �
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();
   await expect(hist.locator("tbody tr").first()).toBeVisible();
-  expect((await page.locator(".top").boundingBox())!.height, "머리띠 높이(두 줄 92px)").toBeLessThanOrEqual(93);
+  expect((await page.locator(".top").boundingBox())!.height, "머리띠 높이(두 줄 92px + 입시 네 칸 줄 36px)").toBeLessThanOrEqual(129);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), "옆 넘침").toBeLessThanOrEqual(0);
   await shot(page, "q6_04_학생화면_390");
 });
@@ -317,9 +410,11 @@ test("숨기기(관리): 진단 숨기기 → 확인 창이 '지금 진단'이 �
 test("권한: 입력·열람에게는 숨기기 단추와 숨긴 것 카드가 없음", async ({ browser }) => {
   for (const who of ["adm-ed@test.kr", "adm-vw@test.kr"]) {
     const ctx = await browser.newContext(), page = await ctx.newPage();
-    await open(page, who, `/#/weiz/admission/${S.A}`);
+    await open(page, who, `/#/weiz/record/${S.A}`);
     await expect(page.getByLabel("진단 이력").locator("tbody tr").first()).toBeVisible();
-    await expect(page.getByRole("button", { name: /숨기기$/ }), who).toHaveCount(0);
+    // 원본 PDF·진단 숨기기(관리만)는 없음. '생기부 목록에서 숨기기'(71 · 0030)는 입력 이상이 쓰는 다른 단추라 따로 셈 — 입력은 1, 열람은 0
+    await expect(page.getByRole("button", { name: /숨기기$/ }).filter({ hasNotText: "생기부 목록에서 숨기기" }), who).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "생기부 목록에서 숨기기", exact: true }), who).toHaveCount(who === "adm-ed@test.kr" ? 1 : 0);
     await expect(page.getByLabel("숨긴 생기부·진단"), who).toHaveCount(0);
     await ctx.close();
   }
@@ -331,34 +426,34 @@ test("키보드: 학생 목록 줄에 Tab 으로 닿고 Enter 로 학생 화면�
   await expect(tr).toHaveAttribute("tabindex", "0");
   await tr.focus();
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(new RegExp(`#/weiz/admission/${S.A}$`));
+  await expect(page).toHaveURL(new RegExp(`#/weiz/record/${S.A}(\\?.*)?$`));
 });
 
-test("주소 검사(6-A): 진단지·채점 근거 번호가 틀리거나 모르는 세부 주소면 '찾는 화면이 없습니다'(서버 400 요청 없음) · 작업공간 B 입시는 '아직 열지 않음'", async ({ page }) => {
+test("주소 검사(6-A): 진단 결과표·점수 근거 번호가 틀리거나 모르는 세부 주소면 '찾는 화면이 없습니다'(서버 400 요청 없음) · 작업공간 B 입시도 열림(7-B)", async ({ page }) => {
   await open(page, "owner@test.kr");
   let bad400 = 0;
   page.on("response", (r) => { if (r.status() === 400) bad400++; });
   for (const tail of ["report", "report/abc/parent", "report/0/parent", "report/1.5/parent", "report/1/zzz", "basis/0", "basis/x", "nothing"]) {
-    await page.goto(`/#/weiz/admission/${S.A}/${tail}`);
+    await page.goto(`/#/weiz/record/${S.A}/${tail}`);
     await expect(page.getByTestId("denied"), tail).toHaveAttribute("data-kind", "missing");
     await expect(page.getByTestId("denied"), tail).toContainText("‘입시’에 그런 화면이 없습니다");
-    await expect(page.getByTestId("denied").getByRole("link", { name: "학생 화면으로" })).toHaveAttribute("href", `#/weiz/admission/${S.A}`);
+    await expect(page.getByTestId("denied").getByRole("link", { name: "학생 화면으로" })).toHaveAttribute("href", `#/weiz/record/${S.A}`);
   }
   await clean(page, "없는 세부 주소");
   await page.waitForTimeout(500);
   expect(bad400, "400 응답 없음").toBe(0);
-  // 바른 주소는 그대로 열림(채점 근거는 번호 없이 = 가장 최근)
-  await page.goto(`/#/weiz/admission/${S.A}/basis`);
-  await expect(page.getByRole("tab", { name: "채점 근거" })).toHaveAttribute("aria-selected", "true");
+  // 바른 주소는 그대로 열림(점수 근거는 번호 없이 = 가장 최근)
+  await page.goto(`/#/weiz/record/${S.A}/basis`);
+  // 학생 한 명 화면(차례 4-2): [생기부] 탭 안의 고르기 '점수 근거'가 켜짐
+  await expect(page.getByRole("group", { name: "생기부 보기" }).getByRole("button", { name: "점수 근거" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByTestId("denied")).toHaveCount(0);
-  // 작업공간 B 입시(시험 DB 에서만 잠깐 켬): 공용 '아직 열지 않은 화면' 안내 + 홈으로 가기
+  // 작업공간 B 입시(시험 DB 에서만 잠깐 켬): 7-B 부터 입시 목록이 열림(자세한 시험은 admission_yonsei.spec.ts)
   sql(`update core.workspace_areas set ready = true where workspace_id = 'yonsei' and area = 'admission'`);
   try {
-    await page.goto("/#/yonsei/admission");
+    await page.goto("/#/yonsei/record");
     await page.reload();
-    await expect(page.getByTestId("denied")).toHaveAttribute("data-kind", "soon");
-    await expect(page.getByTestId("denied")).toContainText("외고·국제고 입시 화면은 아직 열지 않았습니다.");
-    await expect(page.getByTestId("denied").getByRole("link", { name: "홈으로 가기" })).toHaveAttribute("href", "#/yonsei/home");
+    await expect(page.getByRole("heading", { name: "생기부 진단" })).toBeVisible();
+    await expect(page.getByTestId("denied")).toHaveCount(0);
     await clean(page, "작업공간 B 입시");
   } finally {
     sql(`update core.workspace_areas set ready = false where workspace_id = 'yonsei' and area = 'admission'`);

@@ -6,6 +6,7 @@
 // 학생마다 작업 하나, 7분 소식 없는 단계는 한 번 더·또 끊기면 실패(다시 시작 가능), PDF 가 아니면 AI 전에 멈춤, 저장소 제한 맞춤, 보기 주소 10분, 바꾼 글자는 관리만, 기록(감사)에 생기부 글이 남지 않음.
 // 자료는 모두 지어낸 가상 자료(가상 학생·가상 생기부 글). 실제 AI 는 부르지 않는다(가짜 응답). 저장소도 가짜(fake_storage.ts).
 // 로컬 Postgres(db_reset 후). 시험 DB 주소는 SUPABASE_DB_URL 로 바꿀 수 있다.
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
 import { race, watch } from "./race.ts";
 import postgres from "postgres";
@@ -15,7 +16,8 @@ import { makeExtract, rng } from "./wadmission/gen.ts";
 import { DEFAULT_SCORING, gateByStage, scoreByStage } from "../../supabase/functions/api/lib/admission_score.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 
-const JWKS_PORT = Number(Deno.env.get("WHUB_TEST_JWKS_PORT") ?? 8096), STORE_PORT = Number(Deno.env.get("WHUB_TEST_STORE_PORT") ?? 8097);
+import { testPort } from "../local/ports.mjs";
+const JWKS_PORT = testPort("WHUB_TEST_JWKS_PORT", 8096), STORE_PORT = testPort("WHUB_TEST_STORE_PORT", 8097);
 const DB_URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
 Deno.env.set("SUPABASE_DB_URL", DB_URL);
 Deno.env.set("WHUB_GOOGLE_JWKS_URL", `http://localhost:${JWKS_PORT}/certs`);
@@ -112,7 +114,7 @@ Deno.test({ name: "준비: 입시 영역 켜기(시험 DB 만)·계정(열람·�
   await sql`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'admission'`;
 }});
 
-Deno.test({ name: "목록: 등록한 학생만·끝낸 등록은 찾을 때만·센터 범위·권한·작업공간 B 막음", ...opts, fn: async () => {
+Deno.test({ name: "목록: 등록한 학생만·끝낸 등록은 찾을 때만·센터 범위·권한·작업공간 B 꺼짐 막음", ...opts, fn: async () => {
   const l = ok200(await W(T.vw, "admList"));
   eq(l.rows.map((r: J) => r.name).sort(), ["가상가", "가상나", "가상마"], "미등록(다)·끝냄(라) 안 보임");
   eq([l.target, l.ai, l.years], [310, false, [{ school_year: 2028, active: 3, all: 3 }, { school_year: 2027, active: 0, all: 1 }]]);
@@ -122,7 +124,8 @@ Deno.test({ name: "목록: 등록한 학생만·끝낸 등록은 찾을 때만·
   eq((await W(T.no, "admList")).status, 403, "입시 영역 권한 없음");
   eq((await W(T.yvw, "admList", {}, "yonsei")).status, 403, "작업공간 B 입시 영역은 꺼져 있음");
   await sql`update core.workspace_areas set ready = true where workspace_id = 'yonsei' and area = 'admission'`;
-  eq((await W(T.yvw, "admList", {}, "yonsei")).status, 404, "켜도 외고·국제고는 아직(7단계)");
+  // 7-A-2 부터 켜면 작업공간 B 목록이 열림 — A 학생은 섞이지 않음
+  eq(ok200(await W(T.yvw, "admList", {}, "yonsei")).rows.filter((r: J) => r.name.startsWith("가상")), [], "켜면 열림 · 작업공간 A 학생 없음");
   await sql`update core.workspace_areas set ready = false where workspace_id = 'yonsei' and area = 'admission'`;
   // 학생 한 명
   const st = ok200(await W(T.vw, "admStudent", { student_id: S.A }));
@@ -328,7 +331,7 @@ Deno.test({ name: "글자로 바꾸기만 다시(입력)·진단과 결과 요�
   const n0 = AI.calls.length;
   const { add: addX } = await upload(T.ed, S.B, {}, new TextEncoder().encode("가상 글자 파일(PDF 아님)"));
   const bad = await waitJob(T.vw, ok200(addX).job_id);
-  eq([bad.status, bad.error, AI.calls.length], ["failed", "업로드한 파일이 PDF가 아닙니다. 생기부 PDF 파일을 다시 업로드해 주세요.", n0]);
+  eq([bad.status, bad.error, AI.calls.length], ["failed", "올린 파일이 PDF가 아닙니다. 생기부 PDF 파일을 다시 올려 주세요.", n0]);
   // 관리가 올리면서 바로 진단(원본 '업로드하고 진단하기')
   const { add: add2 } = await upload(T.ad, S.E, { diagnose: true });
   const j = await waitJob(T.vw, ok200(add2).job_id);
@@ -351,7 +354,7 @@ Deno.test({ name: "진단지 3종(6-4): 보기마다 서버가 고른 값만·�
   ok(!JSON.stringify(tea.report.items).includes('"current"'));
   eq([par.student.name, par.diagnosis.stage, par.diagnosis.has_file, par.diagnosis.has_advice, par.report.scores.areaMax], ["가상가", "B", true, true, [210, 75, 115]]);
   const adm = await W(T.vw, "admReport", { diagnosis_id: d.id, mode: "admin" });
-  eq([adm.status, adm.json.error], [403, "관리자용 진단지는 관리 권한이 있어야 볼 수 있습니다. 원장님께 문의하세요."], "열람은 관리자용 못 봄(서버가 막음)");
+  eq([adm.status, adm.json.error], [403, "관리자용 진단 결과표는 관리 권한이 있어야 볼 수 있습니다. 원장님께 문의하세요."], "열람은 관리자용 못 봄(서버가 막음)");
   eq((await W(T.ed, "admReport", { diagnosis_id: d.id, mode: "admin" })).status, 403, "입력도 관리자용 못 봄");
   const a = ok200(await W(T.ad, "admReport", { diagnosis_id: d.id, mode: "admin" }));
   const s30 = d.scores_json.items.find((i: J) => i.no === 4);
@@ -365,7 +368,7 @@ Deno.test({ name: "진단지 3종(6-4): 보기마다 서버가 고른 값만·�
   const [sci] = await sql`insert into admission.diagnoses (student_id, engine, stage, total, scores_json) values (${S.A}, 'sci', 'ALL', 100, '{}') returning id::int as id`;
   eq((await W(T.vw, "admReport", { diagnosis_id: sci.id, mode: "parent" })).json.code, "engine", "옛 과학고 채점 결과는 아직 진단지 없음");
   await sql`delete from admission.diagnoses where id = ${sci.id}`;
-  const logs = await sql`select email as actor, detail from core.audit_log where action = '생기부 진단지 보기' order by id`;
+  const logs = await sql`select email as actor, detail from core.audit_log where action = '생기부 진단 결과표 보기' order by id`;
   eq(logs.map((x) => [x.actor, x.detail.mode]), [["jvw@test.kr", "parent"], ["jvw@test.kr", "teacher"], ["jad@test.kr", "admin"]], "열람 기록(누가·어느 보기)");
   // 등록 안 된 학생(가상다)의 진단은 진단지도 막힘(admStudent 와 같은 범위), 영역이 꺼지면 원장 말고는 막힘(공통 장치)
   const [un] = await sql`insert into admission.diagnoses (student_id, engine, stage, total, scores_json) values (${S.C}, 'record', 'B', 100, ${sql.json(d.scores_json)}) returning id::int as id`;
@@ -377,7 +380,13 @@ Deno.test({ name: "진단지 3종(6-4): 보기마다 서버가 고른 값만·�
     for (const [t, mode] of [[T.vw, "parent"], [T.vw, "teacher"], [T.ad, "admin"]]) eq((await W(t, "admReport", { diagnosis_id: d.id, mode })).json.code, "area_closed", `영역 꺼짐 ${mode}`);
     eq((await W(T.vw, "admExemplars", { no: 4 })).json.code, "area_closed", "영역 꺼짐 합격자 근거");
   } finally { await sql`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'admission'`; }
-  eq((await sql`select count(*)::int as n from core.audit_log where action = '생기부 진단지 보기'`)[0].n, 3, "막힌 요청은 열람 기록 없음");
+  eq((await sql`select count(*)::int as n from core.audit_log where action = '생기부 진단 결과표 보기'`)[0].n, 3, "막힌 요청은 열람 기록 없음");
+  // 이름을 바꾸기 전('생기부 진단지 보기')에 쌓인 기록 행은 그대로 두고, 변경 기록에서는 지금 이름 하나로 보이며 같은 종류로 세어짐(항목 117)
+  await sql`insert into core.audit_log (email, workspace_id, area, action, detail) values ('jvw@test.kr', 'weiz', 'admission', '생기부 진단지 보기', '{"mode":"parent"}'::jsonb)`;
+  const lg = (await W(T.owner, "logList", { filter_action: "생기부 진단 결과표 보기" })).json;
+  eq([lg.rows.length, new Set(lg.rows.map((r: J) => r.action)).size, lg.rows[0].action], [4, 1, "생기부 진단 결과표 보기"], "옛 이름 행 + 새 이름 행 = 한 종류 4건");
+  eq([lg.actions.includes("생기부 진단지 보기"), lg.actions.includes("생기부 진단 결과표 보기")], [false, true], "종류 목록에는 새 이름만");
+  eq((await W(T.owner, "logList", { filter_action: "생기부 진단지 보기" })).json.rows.length, 4, "옛 이름으로 걸러도 같은 4건");
 }});
 
 Deno.test({ name: "합격자 근거 창(6-4): 항목 → 분류 → 저장된 사례(날짜 지움·겹침 없이), 연결 없는 항목은 막음", ...opts, fn: async () => {
@@ -582,9 +591,10 @@ Deno.test({ name: "엑셀 백업(품질 1차): 관리만 · 연락처 없음 · 
   eq((await W(T.vw, "admBackup")).status, 403, "열람은 못 받음");
   const b = ok200(await W(T.ad, "admBackup"));
   eq(b.sheets.map((x: J) => x.name), ["학생", "자소서", "피드백", "AI 결과", "첨삭", "예상질문", "예상질문 답", "예상질문 첨삭", "생기부 파일", "진단", "자소서 문항 설정"]);
+  ok((b.sheets as J[]).every((x) => x.head === 1), "시트마다 머리 줄 하나(화면 xlsx.ts 가 굵게 · 틀 고정)");
   const ia = (b.sheets as J[]).find((x) => x.name === "예상질문 첨삭")!.rows as unknown[][];
   eq(ia[0], ["학생", "입시 학년도", "종류", "질문 제목", "고른 글", "몇 번째", "색", "메모", "쓴 사람", "만든 시각"]);
-  eq(ia.filter((r) => r[0] === "가상사").map((r) => r.slice(0, 9)), [["가상사", 2028, "생기부", IQT, "가상 고른 답", 1, "green", "가상 답 첨삭 메모", "jed@test.kr"]],
+  eq(ia.filter((r) => r[0] === "가상사").map((r) => r.slice(0, 9)), [["가상사", 2028, "생기부(과학고용)", IQT, "가상 고른 답", 1, "green", "가상 답 첨삭 메모", "jed@test.kr"]],
     "예상질문 답 첨삭 한 줄(종류는 쉬운 말)");
   const all = JSON.stringify(b.sheets);
   ok(!all.includes("010-0000"), "연락처 없음");

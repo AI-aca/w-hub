@@ -1,9 +1,10 @@
-// 입시 › 학생 한 명 — 고른 진단의 결과 요약(진단지 1쪽의 값: 총점·남은 학기 최대·목표·구간·영역별·내신 관문). 6-3.
-// 문구는 원본 진단지(52번 4-2) 1쪽과 같게. 진단지 3종(학부모용·교사용·관리자용)·30항목·조언·실행 계획은 진단지 화면(report.ts, 6-4)에서.
+// 입시 › 학생 한 명 — 고른 진단의 결과 요약(진단 결과표 1쪽의 값: 총점·남은 학기 최대·목표·구간·영역별·내신 관문). 6-3.
+// 문구는 원본 진단 결과표(52번 4-2) 1쪽과 같게. 진단 결과표 3종(학부모용·교사용·관리자용)·30항목·조언·실행 계획은 진단 결과표 화면(report.ts, 6-4)에서.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { ymdhm } from "../../shared/ui/ui";
+import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
-import { D, GATE_CLS } from "./state";
+import { D, GATE_CLS, loadDiag, STAGE_KO } from "./state";
 import { reportLinks } from "./student";
 
 const AREA_KO = ["영역 1 · 학업역량", "영역 2 · 진로적합성", "영역 3 · 인성"];
@@ -20,7 +21,7 @@ function bar(name: string, cur: number, max: number, best: number | null): Templ
 }
 
 export function summaryCard(app: App): TemplateResult {
-  if (D.diagErr) return html`<div class="card"><div class="empty">${D.diagErr}</div></div>`;
+  if (D.diagErr) return failHere(D.diagErr, () => void loadDiag(app, D.diag));
   const d = D.diagData;
   if (!d || d.id !== D.diag) return html`<div class="card"><div class="loading">결과 요약 불러오는 중…</div></div>`;
   const s = d.scores, g = d.gate, cur = s.currentTotal ?? d.total ?? 0, best = s.bestCaseTotal ?? null, target = s.targetScore ?? null;
@@ -28,7 +29,7 @@ export function summaryCard(app: App): TemplateResult {
   const gap = target != null ? Math.max(0, target - cur) : null;
   const box = (k: string, v: string | TemplateResult) => html`<div class="kpi"><div class="k">${k}</div><div class="v">${v}</div></div>`;
   return html`<div class="card" aria-label="결과 요약"><div class="ch"><h3>결과 요약</h3>
-      <span class="note">${ymdhm(d.created_at)} · 반영 학기 ${d.stage_label}${d.engine === "sci" ? " · 옛 과학고 채점" : ""}</span></div>
+      <span class="note">${ymdhm(d.created_at)} · 반영 학기 ${STAGE_KO[d.stage as keyof typeof STAGE_KO] ?? d.stage_label}${d.engine === "sci" ? " · 옮겨 온 채점 결과" : ""}</span></div>
     <div class="cb">
       ${g ? html`<h4 style="margin:0 0 6px">① 내신(성취도) 관문 <span class="note">※ 내신 등급 산정에서 음악·미술·체육 등의 과목은 제외됩니다.</span></h4>
         <div class="callout" style="padding:10px 12px;border:1px solid var(--line);border-radius:10px;margin-bottom:14px">
@@ -46,7 +47,7 @@ export function summaryCard(app: App): TemplateResult {
       ${ac.map((c, i) => bar(AREA_KO[i] ?? `영역 ${i + 1}`, c, am[i] ?? 0, null))}
       ${bar("전체 합계", cur, am.reduce((a, b) => a + b, 0) || 400, best)}
       ${d.summary ? html`<h4 style="margin:14px 0 6px">종합 의견</h4><p style="margin:0;white-space:pre-wrap">${d.summary}</p>` : nothing}
-      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px"><span class="note">${d.has_advice ? "" : "조언이 아직 없습니다. "}진단지(30개 항목·실행 계획·인쇄·PDF):</span>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px"><span class="note">${d.has_advice ? "" : "조언이 아직 없습니다. "}진단 결과표(30개 항목·실행 계획·인쇄·PDF):</span>
         ${D.id ? reportLinks(app, D.id, d) : nothing}</div>
     </div></div>`;
 }

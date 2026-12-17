@@ -1,20 +1,42 @@
-// 영재학교·과학고 입시 — 범위 확인(작업공간·등록·센터)과 설정 읽기. 입시 동작(areas/admission)이 모두 이것을 부른다.
-//   대상 = 작업공간 A에서 '영재학교·과학고' 구분으로 등록된 학생(people.student_tracks track 'sci', 관리 중·끝냄 모두)만(57번 2절).
-//   등록하지 않은 학생·다른 센터 학생은 '없음'으로 보인다(있는지조차 알리지 않음). 센터 범위 = 권한의 center_ids(빈 값 = 전체).
-//   외고·국제고 입시(작업공간 B)는 7단계에서 같은 표를 쓴다 — 지금은 막는다.
+// 입시 — 범위 확인(작업공간·등록·센터)과 설정 읽기. 입시 동작(areas/admission)이 모두 이것을 부른다.
+//   대상 = 그 작업공간의 입시 구분으로 등록된 학생(people.student_tracks, 관리 중·끝냄 모두)만(57번 2절).
+//     작업공간 A = 영재학교·과학고(track 'sci'), 작업공간 B = 외고·국제고(track 'foreign', 7단계). 구분은 trackOfWs 한 곳에서만 정한다.
+//   등록하지 않은 학생·다른 센터 학생·다른 작업공간 학생은 '없음'으로 보인다(있는지조차 알리지 않음). 센터 범위 = 권한의 center_ids(빈 값 = 전체).
+//   작업공간 A에만 있는 기능(일괄 진단·합격 사례·400점 진단·진단지·옛 과학고 채점 근거)은 onlyWeizAdm 으로 막는다(외고에 없는 기능, 54번 E-12).
 import type { Tx } from "./db.ts";
 import type { AreaAccess } from "./perm.ts";
 import { fail } from "./util.ts";
 import { normalizeScoring, type Scoring } from "./admission_score.ts";
 
 export const AREA = "admission";
+/** 작업공간 A(영재학교·과학고) */
 export const ADM_WS = "weiz";
+/** 작업공간 B(외고·국제고) */
+export const FOREIGN_WS = "yonsei";
+/** 입시 영역이 있는 작업공간 */
+export const ADM_WS_SET: ReadonlySet<string> = new Set([ADM_WS, FOREIGN_WS]);
+export type AdmTrack = "sci" | "foreign";
 export const RECORD_BUCKET = { id: "records", maxBytes: 18 * 1024 * 1024, mime: ["application/pdf"] };
 /** 생기부 보기 짧은 주소 유효 시간(과학고 원본 eb11e38 과 같게 10분, 52번 3-4·카드 59) */
 export const VIEW_SECONDS = 600;
 
 export function admWs(ws: string): void {
-  if (ws !== ADM_WS) fail("외고·국제고 입시는 아직 준비 중입니다.", 404, "not_found");
+  if (!ADM_WS_SET.has(ws)) fail("이 작업공간에는 입시 관리가 없습니다.", 404, "not_found");
+}
+/** 작업공간의 입시 등록 구분(people.student_tracks.track): A = 'sci', B = 'foreign'. 입시가 없는 작업공간이면 404 */
+export function trackOfWs(ws: string): AdmTrack {
+  admWs(ws);
+  return ws === FOREIGN_WS ? "foreign" : "sci";
+}
+/** 외고·국제고(작업공간 B)인지 */
+export const isForeign = (ws: string): boolean => ws === FOREIGN_WS;
+/** 작업공간 A에만 있는 기능(외고·국제고에는 만들지 않음, 54번 E-12). 다른 작업공간이면 404 */
+export function onlyWeizAdm(ws: string): void {
+  if (ws !== ADM_WS) fail("외고·국제고 입시에는 없는 기능입니다.", 404, "not_found");
+}
+/** 외고·국제고(작업공간 B)에만 있는 기능(160점 채점·공통과제·공통면접질문·모의면접). 다른 작업공간이면 404 */
+export function onlyForeignAdm(ws: string): void {
+  if (ws !== FOREIGN_WS) fail("외고·국제고 입시에만 있는 기능입니다.", 404, "not_found");
 }
 
 /** 센터 조건(SQL 조각용): null = 전체 */
@@ -33,14 +55,14 @@ export interface AdmStudent { id: string; name: string; name_no: number; center_
 
 /** 입시 학생 한 명(등록·센터 확인). 없으면 404 */
 export async function admStudent(tx: Tx, ws: string, access: AreaAccess, id: unknown, lock = false): Promise<AdmStudent> {
-  admWs(ws);
+  const track = trackOfWs(ws);
   const sid = String(id ?? "");
   if (!/^[0-9a-f-]{36}$/i.test(sid)) fail("학생을 고르세요.");
   const ids = centerIds(access);
   const [s] = await tx`select s.id::text as id, s.name, s.name_no, s.center_id::int as center_id, s.school_name, s.memo, s.status
     from people.students s
     where s.id = ${sid} and s.workspace_id = ${ws}
-      and exists (select 1 from people.student_tracks t where t.student_id = s.id and t.track = 'sci')
+      and exists (select 1 from people.student_tracks t where t.student_id = s.id and t.track = ${track})
       and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))
     ${lock ? tx`for update` : tx``}`;
   if (!s) fail("입시 관리 학생이 아닙니다(등록하지 않았거나 맡은 센터가 아닙니다).", 404, "not_found");
@@ -65,8 +87,9 @@ export async function scoringOf(tx: Tx): Promise<Scoring> {
   return normalizeScoring(r?.value);
 }
 
-/** 진단 단계 값(A·B·C). '전체'(ALL)는 옛 과학고 결과용이라 새 진단에서는 고르지 않는다 */
-export const STAGE_IN = ["A", "B", "C"] as const;
+/** 진단 단계 값(A·B·C·ALL). ALL = 3학년 1학기까지(생기부 전체) — 옛 과학고 사이트처럼 한 번에 채점(계산은 옛 과학고와 차이 0, admission_calc_test).
+ *  작업공간 A 도 고를 수 있다(항목 116 고칠 것 3). 기본으로 골라 두는 값은 화면 한 곳(web admission/stagepick.ts defaultStage) */
+export const STAGE_IN = ["A", "B", "C", "ALL"] as const;
 export type NewStage = typeof STAGE_IN[number];
 export function stageIn(v: unknown): NewStage {
   const s = String(v ?? "");
@@ -77,7 +100,7 @@ export function stageIn(v: unknown): NewStage {
 /** 선택 기준 시각(base_at): 생략(undefined)이면 검사 안 함, 문자열 외 타입은 400 거절. 빈 문자열("")은 미저장(null)과 일치 */
 export function baseAtOpt(v: unknown): string | undefined {
   if (v === undefined) return undefined;
-  if (typeof v !== "string") return fail("수정 확인 시각(base_at) 형식이 올바르지 않습니다.");
+  if (typeof v !== "string") return fail("수정 확인 시각 형식이 올바르지 않습니다. 화면을 새로 열고 다시 해 주세요.");
   return v.trim();
 }
 

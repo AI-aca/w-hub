@@ -26,11 +26,13 @@ export const WD = ["일", "월", "화", "수", "목", "금", "토"];
 export const S = {
   ws: "", meta: null as Meta | null, metaErr: "", courseId: 0, termId: 0,
   term: null as TermData | null, termLoading: 0, roster: null as Enr[] | null, rosterCourse: 0,
+  // 읽기 실패: 알림만 띄우면 본문이 '불러오는 중…'에 남는다 — 그 자리에 까닭 + [다시 시도](failHere)를 그리도록 남긴다(#161, 누름 점검 중간 결과)
+  termErr: "", rosterErr: "",
   busy: false,
 };
 
 export function reset(ws: string): void {
-  Object.assign(S, { ws, meta: null, metaErr: "", courseId: 0, termId: 0, term: null, termLoading: 0, roster: null, rosterCourse: 0 });
+  Object.assign(S, { ws, meta: null, metaErr: "", courseId: 0, termId: 0, term: null, termLoading: 0, roster: null, rosterCourse: 0, termErr: "", rosterErr: "" });
 }
 
 export async function loadMeta(app: App): Promise<void> {
@@ -44,32 +46,46 @@ export function setMeta(m: Meta): void {
   S.meta = { courses: m.courses, terms: m.terms, subjects: m.subjects, classes: m.classes, staff: m.staff };
 }
 
+// 응답 뒤 지금 학기와 견준다: 학기를 빨리 바꾸면 늦게 온 앞 학기 응답은 버린다(지금 학기 시간표를 덮지 않음 · 지금 학기 불러오는 표시도 지우지 않음, 검수 Lq7 낮음 2)
 export async function loadTerm(app: App, termId: number): Promise<void> {
   S.termLoading = termId;
-  try { setTerm(await api<TermData>("classTerm", { term_id: termId })); } catch (e) { toast(errMsg(e), "bad"); }
-  S.termLoading = 0;
+  try {
+    const d = await api<TermData>("classTerm", { term_id: termId });
+    if (S.termId === termId) { setTerm(d); S.termErr = ""; }
+  } catch (e) { if (S.termId === termId) S.termErr = errMsg(e); }
+  if (S.termLoading === termId) S.termLoading = 0;
   app.redraw();
 }
 export function setTerm(d: TermData): void {
   S.term = { slots: d.slots, sessions: d.sessions, weeks: d.weeks, curriculum: d.curriculum };
 }
 
+// 응답 뒤 지금 과정과 견준다: 과정을 빨리 바꾸면 늦게 온 앞 과정 명단은 버린다(검수 Lq7 낮음 2)
 export async function loadRoster(app: App, courseId: number): Promise<void> {
   S.rosterCourse = courseId;
-  try { S.roster = (await api<{ rows: Enr[] }>("rosterList", { course_id: courseId })).rows; } catch (e) { toast(errMsg(e), "bad"); }
+  try {
+    const rows = (await api<{ rows: Enr[] }>("rosterList", { course_id: courseId })).rows;
+    if (S.rosterCourse === courseId) { S.roster = rows; S.rosterErr = ""; }
+  } catch (e) { if (S.rosterCourse === courseId) S.rosterErr = errMsg(e); }
   app.redraw();
 }
 
 /** 서버 호출 + 학기 자료 다시 받기(줄 저장·삭제·일괄 생성처럼 학기 전체를 돌려주는 동작). 실패하면 알림만.
- *  wrap = 저장 표시를 잇는 감싸기(log.ts saveOnce) — 없으면 그냥 부른다 */
-export async function termCall(app: App, action: string, body: Record<string, unknown>, okMsg = "",
-  wrap: <T>(fn: () => Promise<T>) => Promise<T> = (fn) => fn()): Promise<boolean> {
+ *  wrap = 저장 표시를 잇는 감싸기(log.ts saveOnce) — 없으면 그냥 부른다. sent = 서버 응답을 받은 때(성공·실패) — 창의 바쁨을 끈다(뒤의 다시 읽기는 저장 중이 아님). okMsg = 성공 알림(글, 또는 응답을 받아 글을 만드는 함수 — 빈 글이면 알리지 않음) */
+export async function termCall(app: App, action: string, body: Record<string, unknown>, okMsg: string | ((r: TermData & Record<string, unknown>) => string) = "",
+  wrap: <T>(fn: () => Promise<T>) => Promise<T> = (fn) => fn(), sent?: () => void): Promise<boolean> {
+  // 응답 전에 학기가 바뀌면(뒤로 가기 등) 늦게 온 앞 학기 자료로 새 학기 화면을 덮지 않는다(loadTerm 과 같은 비교, #183 검수 7)
+  const t = S.termId;
   try {
-    setTerm(await wrap(() => api<TermData>(action, { term_id: S.termId, ...body })));
-    if (okMsg) toast(okMsg, "ok");
+    const r = await wrap(() => api<TermData & Record<string, unknown>>(action, { term_id: t, ...body }));
+    sent?.();
+    if (S.termId === t) setTerm(r);
+    const msg = typeof okMsg === "function" ? okMsg(r) : okMsg;
+    if (msg) toast(msg, "ok");
     app.redraw();
     return true;
   } catch (e) {
+    sent?.();
     toast(errMsg(e), "bad");
     if ((e as { code?: string }).code === "conflict") await loadTerm(app, S.termId);
     return false;

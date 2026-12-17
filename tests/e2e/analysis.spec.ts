@@ -4,14 +4,37 @@
 //   내신 설정(과목 순서 ↑↓·선택 목록 자동 저장·학원 표시 이름 자동 저장) · 열람 권한 · 영역 꺼짐.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { expect, test, type APIRequestContext, type Download, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Download, type Locator, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
+import { closeChecks, type DlgCase, saveChecks } from "./dlg_checks";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
 const shots = process.env.SHOTS_DIR;
 const shot = async (page: Page, name: string) => { if (shots) await page.screenshot({ path: `${shots}/${name}.png`, fullPage: false }); };
+/** 공용 틀 [보기·인쇄](paper-rest-117): 보기 창 종이 1장(제목) · 잘림·옆 넘침 없음 · [인쇄] = 그 종이만 인쇄 자리로. 돌려줌 = 종이 안 저장 그림 */
+async function paperOpen(page: Page, btn: import("@playwright/test").Locator, title: string, shotName: string) {
+  await btn.click();
+  const pv = page.locator("dialog.pv");
+  await expect(pv.locator(".paper")).toHaveCount(1);
+  await expect(pv.locator(".paper-title")).toHaveText(title);
+  await expect(pv.locator(".paper .ana-paper.light")).toHaveCount(1); // 흰 배경 저장 그림을 그대로 담음
+  await expect(pv.locator(".paper.over")).toHaveCount(0);
+  expect(await pv.locator(".paper .paper-b").evaluate((b) => b.scrollWidth <= b.clientWidth + 1), "종이 옆으로 넘친 것 없음").toBe(true);
+  // 종이에서는 안쪽 머리(센터·… REPORT)·꼬리를 뺌 — 공용 머리·꼬리와 겹침(둘러보기 12-17 결정 2)
+  expect(await pv.locator(".ana-paper :is(.rp-brand, .rp-foot)").evaluateAll((es) => es.length === 2 && es.every((e) => (e as HTMLElement).offsetParent === null)), "안쪽 머리·꼬리 숨김").toBe(true);
+  // 문항 표의 긴 난이도·형태·유형은 칸에서 잘리지 않고 줄을 바꾼다(둘러보기 12-17 — 칸 너비 상한을 넘으면 잘렸다)
+  expect(await pv.locator(".ana-paper .rp-q td.nw").evaluateAll((ts) => ts.filter((t) => t.scrollWidth > t.clientWidth + 1).map((t) => t.textContent)), "문항 표 칸 잘림 없음").toEqual([]);
+  if (shots) await pv.screenshot({ path: `${shots}/${shotName}.png` });
+  await page.evaluate(() => { window.print = () => {}; });
+  await pv.getByRole("button", { name: "인쇄", exact: true }).click();
+  await expect(page.locator("#paper-print .paper .ana-paper")).toHaveCount(1);
+  await expect(page, "인쇄 창 PDF 파일 이름 = 출력물 이름(둘러보기 12-17)").toHaveTitle(new RegExp(`^${title} `));
+  await page.evaluate(() => { if (document.getElementById("paper-print")) dispatchEvent(new Event("afterprint")); });
+  return pv;
+}
+const closePv = async (page: Page) => { await page.locator("dialog.pv").getByRole("button", { name: "닫기", exact: true }).click(); await expect(page.locator("dialog.pv")).toHaveCount(0); };
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 // deno-lint-ignore no-explicit-any
 type J = Record<string, any>;
@@ -50,7 +73,7 @@ test("준비: 분석 영역 켜기·계정(관리·입력·열람)·과목·학�
     await token(request, e);
     await call(request, S.owner, "userSave", { email: e, status: "approved", memberships: [{ workspace_id: "weiz", area: "analysis", role, center_ids: null }] });
   }
-  const cid = S.c["weiz:송도"];
+  const cid = S.cid = S.c["weiz:송도"];
   await call(request, S.owner, "naesinSubjectSave", { center_id: cid, name: "수학", layout: "basic", sort: 10 });
   await call(request, S.owner, "naesinSubjectSave", { center_id: cid, name: "과학", layout: "basic", sort: 20 });
   sql(`insert into org.schools (workspace_id, center_id, name, level) values ('weiz', ${cid}, '문항중', '중')`);
@@ -111,7 +134,7 @@ test("문항 입력 동시 수정 충돌 창(내 값으로 바꾸기 / 그대로
   await drawer.getByRole("button", { name: "되돌리기" }).first().click();
   await page.getByRole("dialog", { name: "되돌리기" }).getByRole("button", { name: "되돌리기" }).click();
   await expect(page.locator("#toasts")).toContainText("되돌렸습니다");
-  await drawer.getByRole("button", { name: "닫기" }).click();
+  await drawer.getByRole("button", { name: "닫기", exact: true }).click();
   await expect(main.getByLabel("1번째 줄 문항 내용")).toHaveValue("기울기 구하기");
 });
 
@@ -138,6 +161,116 @@ test("문항 입력 저장 끊김·서버 오류 3번 실패 → [저장 안 됨
   await page.unroute("**/api");
 });
 
+// 항목 128: 새 줄의 보낸 화면 열쇠가 화면을 열 때마다 1부터 다시 세어져(b1·b2…) 새로 고침 뒤 넣은 새 줄을 서버가 '앞서 넣은 줄의 다시 보내기'로 보고
+//   어제 넣은 줄을 돌려주던 흠 — 쓴 글이 사라지고 '자동 저장됨'이 떴다. 열쇠를 무작위로 바꾼 뒤에는 새 줄이 그대로 들어간다.
+test("새로 고침한 뒤 넣은 새 줄: 앞서 넣은 줄로 바뀌지 않고 쓴 글 그대로 저장", async ({ page, request }) => {
+  await open(page, "an-ed@test.kr");
+  const main = page.locator(".main");
+  await expect(main.getByLabel("1번째 줄 문항 내용")).toHaveValue("기울기 구하기");
+  const keys: string[] = [];
+  await page.route("**/api", (r) => { const b = r.request().postDataJSON(); if (b?.action === "anaRowAdd") keys.push(String(b.client_key)); return r.fallback(); });
+  await main.getByRole("button", { name: "+ 1문항" }).click(); // 전에는 이 빈 줄의 열쇠가 1번째 줄을 넣을 때 쓴 열쇠(b1)와 같았다
+  await main.getByLabel("2번째 줄 문항 내용").fill("새로 고침 뒤 넣은 문항");
+  await main.getByLabel("2번째 줄 문항 내용").blur();
+  await expect(page.locator(".hsave .savest")).toHaveText("저장됨");
+  await expect(main.getByLabel("2번째 줄 문항 내용")).toHaveValue("새로 고침 뒤 넣은 문항");
+  await expect(main.getByLabel("1번째 줄 문항 내용")).toHaveValue("기울기 구하기");
+  expect(keys).toHaveLength(1);
+  expect(keys[0]).toMatch(/^[0-9a-f-]{36}$/);
+  const tk = await token(request, "an-ed@test.kr");
+  const sh = await call(request, tk, "anaSheet", key());
+  expect(sh.questions.map((q: J) => q.content)).toEqual(["기울기 구하기", "새로 고침 뒤 넣은 문항"]);
+  await page.unroute("**/api");
+  // 다음 시험(엑셀 올리기 → 되돌리기 뒤 1문항)이 보는 상태로 돌려 둔다
+  await call(request, tk, "anaRowDelete", { id: sh.paper.id, q_id: sh.questions[1].id });
+});
+
+// 검수 지적 3: 새 줄 첫 칸 저장이 오가는 사이(또는 응답을 못 받은 뒤) 둘째 칸을 넣어도 둘째 칸 글이 사라지지 않고, 저장되기 전에는 '저장됨'이 아님
+test("새 줄 연속 입력: 넣는 사이 쓴 칸·응답을 못 받은 뒤 쓴 칸 모두 저장(한 줄)", async ({ page, request }) => {
+  await open(page, "an-ed@test.kr");
+  const main = page.locator(".main");
+  await expect(main.getByLabel("1번째 줄 문항 내용")).toHaveValue("기울기 구하기");
+  const tk = await token(request, "an-ed@test.kr");
+  const sheet = async () => (await call(request, tk, "anaSheet", key())) as J;
+  // (1번째 줄은 앞 시험들이 고친 상태 그대로 — 새로 넣은 줄만 본다)
+  // ① 넣는 사이(응답이 늦음) 둘째 칸을 씀
+  let mode: "slow" | "lose" | "" = "slow";
+  const adds: string[] = [];
+  await page.route("**/api", async (r) => {
+    const b = r.request().postDataJSON();
+    if (b?.action !== "anaRowAdd" || !mode) return r.fallback();
+    adds.push(String(b.client_key));
+    const res = await r.fetch();
+    if (mode === "lose") return r.abort();
+    await new Promise((ok) => setTimeout(ok, 1500));
+    return r.fulfill({ response: res });
+  });
+  await main.getByRole("button", { name: "+ 1문항" }).click();
+  await main.getByLabel("2번째 줄 문항 내용").fill("가상 연속 첫 칸");
+  await main.getByLabel("2번째 줄 문항 내용").blur();
+  await main.getByLabel("2번째 줄 비고").fill("가상 연속 둘째 칸");
+  await main.getByLabel("2번째 줄 비고").blur();
+  await expect.poll(async () => (await sheet()).questions.slice(1).map((q: J) => [q.content, q.note]), { timeout: 15_000 })
+    .toEqual([["가상 연속 첫 칸", "가상 연속 둘째 칸"]]);
+  await expect(page.locator(".hsave .savest")).toHaveText("저장됨");
+  await expect(main.getByLabel("2번째 줄 비고")).toHaveValue("가상 연속 둘째 칸");
+  expect(adds).toHaveLength(1);
+  // ② 새 줄의 응답을 못 받음(서버는 넣음) → '저장됨'이 아님 → 다른 칸을 쓰면 같은 열쇠로 다시 가고(exists) 그 칸은 고침으로 이어 저장
+  mode = "lose"; adds.length = 0;
+  await main.getByRole("button", { name: "+ 1문항" }).click();
+  await main.getByLabel("3번째 줄 문항 내용").fill("가상 잃은 첫 칸");
+  await main.getByLabel("3번째 줄 문항 내용").blur();
+  await expect.poll(async () => (await sheet()).questions.length).toBe(3);
+  await expect(page.locator(".hsave .savest")).not.toHaveText("저장됨");
+  await expect(main.getByLabel("3번째 줄 문항 내용")).toHaveValue("가상 잃은 첫 칸");
+  mode = "";
+  await main.getByLabel("3번째 줄 비고").fill("가상 잃은 뒤 둘째 칸");
+  await main.getByLabel("3번째 줄 비고").blur();
+  await expect.poll(async () => (await sheet()).questions.slice(1).map((q: J) => [q.content, q.note]), { timeout: 15_000 })
+    .toEqual([["가상 연속 첫 칸", "가상 연속 둘째 칸"], ["가상 잃은 첫 칸", "가상 잃은 뒤 둘째 칸"]]);
+  await expect(page.locator(".hsave .savest")).toHaveText("저장됨");
+  await expect(main.getByLabel("3번째 줄 비고")).toHaveValue("가상 잃은 뒤 둘째 칸");
+  expect(adds).toHaveLength(1);
+  await page.unroute("**/api");
+  // 다음 시험이 보는 상태(1문항)로 돌려 둔다
+  const sh = await sheet();
+  for (const q of sh.questions.slice(1).reverse()) await call(request, tk, "anaRowDelete", { id: sh.paper.id, q_id: q.id });
+});
+
+// #168 확인 검수 N6: 새 줄에 글을 쓰는 중(아직 칸을 떠나지 않아 보내지 않음)에 다른 칸 저장이 끝나도 '저장 안 된 새 줄'·[저장 안 됨]이 뜨지 않음
+test("새 줄을 쓰는 중에 다른 칸 저장이 끝나도 '저장 안 됨'이 아님(보내려 한 적 없는 줄은 세지 않음)", async ({ page, request }) => {
+  await open(page, "an-ed@test.kr");
+  const main = page.locator(".main");
+  await expect(main.getByLabel("1번째 줄 문항 내용")).toHaveValue("기울기 구하기");
+  const note0 = await main.getByLabel("1번째 줄 비고").inputValue();
+  const adds: string[] = [];
+  await page.route("**/api", async (r) => {
+    const b = r.request().postDataJSON();
+    if (b?.action === "anaRowAdd") adds.push(String(b.client_key));
+    if (b?.action !== "anaCell") return r.fallback();
+    const res = await r.fetch();
+    await new Promise((ok) => setTimeout(ok, 1500));
+    return r.fulfill({ response: res });
+  });
+  await main.getByRole("button", { name: "+ 1문항" }).click();
+  await main.getByLabel("1번째 줄 비고").fill("가상 쓰는 중 비고");
+  await main.getByLabel("1번째 줄 비고").blur(); // 저장이 1.5초 걸림
+  await main.getByLabel("2번째 줄 문항 내용").fill("가상 쓰는 중 새 줄"); // 칸을 떠나지 않음 = 아직 보내지 않음
+  await expect(page.locator(".hsave .savest")).toHaveText("저장됨", { timeout: 10_000 });
+  await expect(page.locator(".hsave .savest")).not.toHaveAttribute("title", /저장 안 된 새 줄/);
+  expect(adds).toHaveLength(0);
+  await main.getByLabel("2번째 줄 문항 내용").blur(); // 이제 보냄
+  await expect(page.locator(".hsave .savest")).toHaveText("저장됨", { timeout: 10_000 });
+  expect(adds).toHaveLength(1);
+  const tk = await token(request, "an-ed@test.kr");
+  const sh = await call(request, tk, "anaSheet", key());
+  expect(sh.questions.map((q: J) => [q.content, q.note])).toEqual([["기울기 구하기", "가상 쓰는 중 비고"], ["가상 쓰는 중 새 줄", ""]]);
+  await page.unroute("**/api");
+  // 다음 시험이 보는 상태(1문항, 비고 그대로)로 돌려 둔다
+  await call(request, tk, "anaRowDelete", { id: sh.paper.id, q_id: sh.questions[1].id });
+  await call(request, tk, "anaCell", { id: sh.paper.id, q_id: sh.questions[0].id, field: "note", value: note0, from: "가상 쓰는 중 비고" });
+});
+
 test("엑셀(CSV)로 올리기: 미리보기 → 적용(anaUpload) → [바뀐 내역]에서 되돌리기", async ({ page }) => {
   await open(page, "an-ed@test.kr");
   const main = page.locator(".main");
@@ -146,11 +279,29 @@ test("엑셀(CSV)로 올리기: 미리보기 → 적용(anaUpload) → [바뀐 �
     `문항중,${year}학년도 1학기,중간,2,2,서술형,추론,[중2] 일차함수,특별,그래프 해석`,
     `문항중,${year}학년도 1학기,기말,2,1,객관식,계산,[중2] 일차함수,하,다른 시험 행`,
     `문항중,${year}학년도 1학기,중간,2,3,객관식,개념,[중2] 일차함수,하,세 번째`, "", "총평,업로드한 총평입니다."].join("\n");
-  await page.locator(".head").getByLabel("엑셀 파일 고르기").setInputFiles({ name: "문항.csv", mimeType: "text/csv", buffer: Buffer.from("\uFEFF" + csv, "utf8") });
-  const box = main.getByLabel("엑셀로 올리기");
-  await expect(box).toContainText("문항 3개");
+  const file = { name: "문항.csv", mimeType: "text/csv", buffer: Buffer.from("\uFEFF" + csv, "utf8") };
+  const box = page.getByRole("dialog", { name: "엑셀로 올리기" }); // 미리보기는 창(뼈대 9절)
+  const pickBtn = () => page.locator(".head").getByRole("button", { name: "엑셀로 올리기" });
+  const choose = async (btn: Locator) => { const [fc] = await Promise.all([page.waitForEvent("filechooser"), btn.click()]); await fc.setFiles(file); await expect(box).toContainText("문항 3개"); };
+  const upCase: DlgCase = { name: "엑셀로 올리기", open: () => choose(pickBtn()), opener: pickBtn, save: () => box.getByRole("button", { name: "적용" }), action: "anaUpload" };
+  await closeChecks(page, upCase); // 고칠 칸이 없는 창: Esc·바깥 누름(끝나면 열려 있음)
+  // 창 안에서 파일을 다시 골라도 '고친 것'이 아님 → Esc 로 묻지 않고 닫힘(파일 칸 data-nodirty)
+  await choose(box.getByRole("button", { name: "다른 파일 고르기" }));
+  await page.keyboard.press("Escape");
+  await expect(box, "파일만 다시 골랐으면 묻지 않고 닫힘").toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "닫을까요?" })).toHaveCount(0);
+  // 창이 열린 채 주소의 ? 뒤(시험)만 바뀌면 창을 닫는다(uploadGuard — 앞 시험 미리보기가 새 시험에 들어가지 않게)
+  await choose(pickBtn());
+  const swap = (a: string, b: string) => page.evaluate(([a, b]) => { const [h, q] = location.hash.split("?"); const sp = new URLSearchParams(q); for (const [k, v] of [...sp]) if (v.includes(a)) sp.set(k, v.replace(a, b)); location.hash = `${h}?${sp}`; }, [a, b]);
+  await swap("중간", "기말");
+  await expect(box, "시험이 바뀌면 엑셀 창이 닫힘").toHaveCount(0);
+  await swap("기말", "중간");
+  await expect(main.locator(".head .chip")).toContainText("1문항");
+  await choose(pickBtn());
   await expect(box).toContainText("총평 있음");
-  await box.getByRole("button", { name: "적용" }).click();
+  { const vp = page.viewportSize()!; for (const w of [1440, 390]) { await page.setViewportSize({ width: w, height: 844 }); await page.evaluate(() => Promise.all(document.getAnimations().filter((x) => x.timeline instanceof DocumentTimeline && x.effect?.getComputedTiming().iterations !== Infinity).map((x) => x.finished.catch(() => undefined)))); await shot(page, `dlg_upload_${w}`); } await page.setViewportSize(vp); } // 창 사진 1440·390(열리는 움직임이 끝난 뒤)
+  await saveChecks(page, upCase); // [적용] 두 번 눌러도 요청 하나 · 적용 중 닫기 물음 · 닫힌 뒤 커서는 [엑셀로 올리기]
+  await expect(box, "적용하면 창이 닫힘").toHaveCount(0);
   await expect(main.locator(".head .chip")).toContainText("3문항");
   await expect(main.getByLabel("2번째 줄 문항 내용")).toHaveValue("그래프 해석");
   await expect(main.getByLabel("문항 분석 총평")).toHaveValue("업로드한 총평입니다.");
@@ -161,7 +312,7 @@ test("엑셀(CSV)로 올리기: 미리보기 → 적용(anaUpload) → [바뀐 �
   await drawer.getByRole("button", { name: "되돌리기" }).first().click();
   await page.getByRole("dialog", { name: "되돌리기" }).getByRole("button", { name: "되돌리기" }).click();
   await expect(page.locator("#toasts")).toContainText("되돌렸습니다");
-  await drawer.getByRole("button", { name: "닫기" }).click();
+  await drawer.getByRole("button", { name: "닫기", exact: true }).click();
   await expect(main.locator(".head .chip")).toContainText("1문항");
 });
 
@@ -232,11 +383,22 @@ test("문항 리포트: 새로 고침 유지·범례 색·이미지(흰 배경)�
   const base0 = `${year}학년도_문항중_2학년_1학기_중간_수학`;
   expect(got[0].suggestedFilename()).toBe(`${base0}_흰배경.png`);
   expect(readFileSync((await got[0].path())!).subarray(1, 4).toString("latin1")).toBe("PNG");
+  if (shots) await got[0].saveAs(`${shots}/an_png_문항리포트_흰배경.png`); // 보기·인쇄 종이 사진과 나란히 보려고
   await page.getByRole("button", { name: "PDF로 저장" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "검은 배경" }).click();
   await expect.poll(() => got.length, { timeout: 30_000 }).toBe(2);
   expect(got[1].suggestedFilename()).toBe(`${base0}_검은배경.pdf`);
   expect(readFileSync((await got[1].path())!).subarray(0, 5).toString("latin1")).toBe("%PDF-");
+  // [보기·인쇄]: 종이 안 문항 표 = 화면 문항 표(칸 이름으로 맞춰 같은 값 — 저장 그림은 칸 차례가 다르고 번호 칸 이름이 'No.')
+  const rowsOf = (sel: string) => page.locator(sel).evaluate((t) => {
+    const hs = [...t.querySelectorAll("thead th")].map((h) => (h.textContent ?? "").trim().replace(/^No\.$/, "번호"));
+    return [...t.querySelectorAll("tbody tr")].map((tr) => Object.fromEntries([...tr.querySelectorAll("td")].map((c, i) => [hs[i], (c.textContent ?? "").replace(/\s+/g, " ").trim()])));
+  });
+  const screen = await rowsOf(".main .rs-q");
+  const pv = await paperOpen(page, page.getByRole("button", { name: "보기·인쇄" }), "문항 리포트", "an_paper_문항리포트");
+  await expect(pv.locator(".paper-info")).toContainText("문항중 2학년 1학기 중간고사 · 수학");
+  expect(await rowsOf("dialog.pv .paper table.rp-q")).toEqual(screen);
+  await closePv(page);
 });
 
 test("출제 통계: 본문 조건 중복 없음(높음-1) · 머리 [이미지로 저장] · 그래프 6개", async ({ page }) => {
@@ -252,6 +414,11 @@ test("출제 통계: 본문 조건 중복 없음(높음-1) · 머리 [이미지�
   await page.getByRole("dialog").getByRole("button", { name: "흰 배경" }).click();
   await expect.poll(() => got.length, { timeout: 20_000 }).toBe(1);
   expect(got[0].suggestedFilename()).toBe(`${year}학년도_문항중_2학년_1학기_중간_수학_출제통계_흰배경.png`);
+  // [보기·인쇄]: 종이 안 요약 수 = 화면 요약 수(시험 수·총 문항 수)
+  const pv = await paperOpen(page, page.locator(".head").getByRole("button", { name: "보기·인쇄" }), "출제 통계", "an_paper_출제통계");
+  await expect(pv.locator(".paper .rp-kpis")).toContainText("1");
+  await expect(pv.locator(".paper .rp-kpis")).toContainText("3");
+  await closePv(page);
 });
 
 test("기출 시험 목록: 공용 table.t · 범위는 조건 줄 · 줄을 누르면 그 시험의 문항 입력으로", async ({ page }) => {
@@ -263,6 +430,68 @@ test("기출 시험 목록: 공용 table.t · 범위는 조건 줄 · 줄을 누
   await t.locator("tbody tr").first().click();
   await expect(page).toHaveURL(/#\/weiz\/naesin\/qinput(\?|$)/);
   await expect(page.locator(".main h1")).toHaveText("문항 입력");
+});
+
+test("기출 시험 목록(H-1): 숨긴 학교급·시험은 학교 목록·주소에 쓰지 않음 · 문항 입력으로 돌아가면 그대로", async ({ page }) => {
+  sql(`insert into org.schools (workspace_id, center_id, name, level) select 'weiz', center_id, '목록고', '고' from org.schools where name = '문항중'`); // 이 시험에서만 쓰는 가상 고등학교
+  try {
+    await open(page, "an-vw@test.kr", "input"); // 문항중(중) · 2학년 · 1학기 중간
+    const cond = page.locator(".cond"), nav = page.getByRole("navigation", { name: "내신 화면" });
+    await expect(cond.getByLabel("학교급", { exact: true })).toHaveValue("중");
+    await nav.getByRole("link", { name: "기출 시험 목록", exact: true }).click();
+    await expect(page.locator(".main h1")).toHaveText("기출 시험 목록");
+    const school = cond.getByLabel("학교", { exact: true });
+    await expect(school.locator("option", { hasText: "목록고" })).toHaveCount(1);
+    await expect(school.locator("option", { hasText: "문항중" })).toHaveCount(1);
+    await expect(page).not.toHaveURL(/[?&](l|e)=/);
+    await nav.getByRole("link", { name: "문항 입력", exact: true }).click();
+    await expect(page.locator(".main h1")).toHaveText("문항 입력");
+    await expect(page.getByRole("group", { name: "시험", exact: true }).getByRole("button", { name: "1학기 중간" })).toHaveAttribute("aria-pressed", "true");
+    await expect(page).toHaveURL(/[?&]e=1-/);
+  } finally {
+    sql(`delete from org.schools where name = '목록고' and workspace_id = 'weiz'`);
+  }
+});
+
+test("출제 통계: 학교급을 고른 적이 없어도 학교급 칸·학교 첫 줄·요약 글·거르는 값이 모두 같은 학교급 · 주소의 학교급이 쓰지 않는 학교뿐이면 칸에 보이는 학교급으로 거름", async ({ page }) => {
+  sql(`insert into org.schools (workspace_id, center_id, name, level) select 'weiz', center_id, '통계고', '고' from org.schools where name = '문항중'`); // 이 시험에서만 쓰는 가상 고등학교
+  try {
+    const lv: string[] = [];
+    page.on("request", (r) => { const b = r.postDataJSON?.() as J | null; if (b?.action === "anaStats") lv.push(String(b.level)); });
+    await prepare(page);
+    await page.goto("/");
+    await loginAs(page, "an-vw@test.kr", "an-vw@test.kr");
+    await page.goto("/#/weiz/naesin/qstats");
+    await page.getByLabel("센터", { exact: true }).selectOption(String(S.cid));
+    const cond = page.locator(".cond"), sum = cond.locator(".cond-v"), school = cond.getByLabel("학교", { exact: true });
+    await expect(cond.getByLabel("학교급", { exact: true })).toHaveValue("중");
+    await expect(school).toHaveValue("0");
+    await expect(school.locator("option").first()).toHaveText("중학교 전체");
+    await expect(sum).toContainText("중학교 전체");
+    await expect(sum).not.toContainText("전체 학교");
+    await expect.poll(() => lv.at(-1)).toBe("중");
+    // 주소의 학교급(고)이 '사용 안 함' 학교뿐이면 칸에는 없음 → 칸에 보이는 학교급(중)으로 거름·요약
+    sql(`update org.schools set active = false where name = '통계고' and workspace_id = 'weiz'`);
+    await page.goto("/#/weiz/naesin/qstats?l=%EA%B3%A0");
+    await page.reload();
+    await page.getByLabel("센터", { exact: true }).selectOption(String(S.cid));
+    await expect(sum).toContainText("중학교 전체");
+    await expect(school.locator("option").first()).toHaveText("중학교 전체");
+    await expect.poll(() => lv.at(-1), "거르는 학교급 = 보이는 학교급").toBe("중");
+    // 사용 안 함 학교라도 이 학년도 시험지가 있으면 학교 목록·학교급 칸에 남고 그 학교급으로 거른다(있는 자료가 사라지지 않음)
+    sql(`insert into exam_analysis.papers (workspace_id, school_id, school_year, subject, grade, semester, period) select 'weiz', id, ${year}, '수학', 1, 2, '기말' from org.schools where name = '통계고' and workspace_id = 'weiz'`);
+    await page.goto("/#/weiz/naesin/qstats?l=%EA%B3%A0");
+    await page.reload();
+    await page.getByLabel("센터", { exact: true }).selectOption(String(S.cid));
+    await page.getByLabel("학년도", { exact: true }).selectOption(String(year));
+    await expect(cond.getByLabel("학교급", { exact: true })).toHaveValue("고");
+    await expect(school.locator("option", { hasText: "통계고 (사용 안 함)" })).toHaveCount(1);
+    await expect(sum).toContainText("고등학교 전체");
+    await expect.poll(() => lv.at(-1)).toBe("고");
+  } finally {
+    sql(`delete from exam_analysis.papers where school_id in (select id from org.schools where name = '통계고' and workspace_id = 'weiz')`);
+    sql(`delete from org.schools where name = '통계고' and workspace_id = 'weiz'`);
+  }
 });
 
 test("열람 권한: 표는 보기만(올리기·검사·삭제 단추 없음), 설정 없음", async ({ page }) => {

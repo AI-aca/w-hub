@@ -64,7 +64,7 @@ const nowId = () => { const d = new Date(), p = (n: number) => String(n).padStar
 const sleep = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 
 export async function run(o: Opts): Promise<Report> {
-  const ws = o.ws ?? "weiz", year = o.year ?? 2099, out = o.out ?? Deno.makeTempDirSync({ prefix: "live-check-" });
+  const ws = o.ws ?? "weiz", year = o.year ?? 2099, out = o.out ?? Deno.makeTempDirSync({ prefix: "whub-live-check-" });
   const tries = o.pollTries ?? 300, gap = o.pollMs ?? 2000, runId = o.runId ?? nowId(), bulkN = o.bulk ?? 100;
   const say = (s: string) => { if (!o.quiet) console.log(s); };
   const rep: Report = { run_id: runId, api_host: new URL(o.api).host, area_ready: null, ai: null, steps: [], students: [], files: [], ai_unchecked: 0 };
@@ -119,15 +119,16 @@ export async function run(o: Opts): Promise<Report> {
     }
     throw new StepErr("작업이 시간 안에 끝나지 않음", 200, "timeout");
   }
-  /** 생기부 올리기 세 단계(주소 → 저장소에 바로 → 등록). 돌려줌 = 파일 번호·작업 번호 */
+  /** 생기부 올리기 세 단계(주소 → 저장소에 바로 → 등록). 돌려줌 = 파일 번호·작업 번호.
+   *  반영 학기 = 2학년 2학기까지(C): 작업공간 A 생기부 기반 예상질문(영재학교용)이 이 단계 생기부만 읽는다(항목 116 (나)) */
   async function upload(sid: string, bulk: boolean): Promise<{ record_file_id: number; job_id: string }> {
     const pdf = fakePdf(`Gasang live check record ${runId}`);
-    const u = await call("admUploadUrl", { student_id: sid, stage: "B", size: pdf.length });
+    const u = await call("admUploadUrl", { student_id: sid, stage: "C", size: pdf.length });
     const put = await fetch(u.url, { method: "PUT", body: pdf.buffer as ArrayBuffer, headers: { "content-type": "application/pdf", "x-upsert": "false" } });
     await put.body?.cancel();
     if (put.status !== 200) throw new StepErr(`보관함 올리기 응답 ${put.status}`, put.status, "storage");
     rep.files.push(String(u.path)); saveIds();
-    const a = await call("admRecordAdd", { student_id: sid, stage: "B", path: u.path, ...(bulk ? { bulk: true } : {}) });
+    const a = await call("admRecordAdd", { student_id: sid, stage: "C", path: u.path, ...(bulk ? { bulk: true } : {}) });
     return { record_file_id: Number(a.record_file_id), job_id: String(a.job_id ?? "") };
   }
 
@@ -247,7 +248,9 @@ export async function run(o: Opts): Promise<Report> {
       need(S.track, "입시 등록이 없음"); need(S.ai, aiWhy, true);
       if (kind === "ps") need(S.submitted, "자소서가 최종제출이 아님(학생이 링크로 제출해야 함 — 영역이 꺼져 있으면 학생 링크가 닫힘)", true);
       if (kind === "record") need(S.file, "생기부 글이 없음");
-      const r = await call("admIqAi", { track_id: S.track, kind, req: `${runId}-iq-${kind}` });
+      // 작업공간 A 생기부 기반은 기준을 고른다: 올린 생기부(2학년 2학기까지)를 읽는 영재학교용(과학고용은 3학년 1학기까지 생기부가 있어야 함)
+      const basis = kind === "record" && ws !== "yonsei" ? { basis: "gifted" } : {};
+      const r = await call("admIqAi", { track_id: S.track, kind, ...basis, req: `${runId}-iq-${kind}` });
       await waitJob(async () => (await call("admIqAiJob", { track_id: S.track, job_id: r.job_id })).job);
     });
   }
@@ -327,7 +330,7 @@ if (import.meta.main) {
   const arg = (k: string) => Deno.args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
   const flag = (k: string) => Deno.args.includes(`--${k}`);
   // 기본 저장 위치는 새 임시 폴더(저장소 폴더에 세션 글자·백업 파일이 떨어지지 않게)
-  const out = arg("out") ?? (flag("cleanup") ? "" : Deno.makeTempDirSync({ prefix: "live-check-" }));
+  const out = arg("out") ?? (flag("cleanup") ? "" : Deno.makeTempDirSync({ prefix: "whub-live-check-" }));
   if (flag("make-session")) {
     const tok = Array.from(crypto.getRandomValues(new Uint8Array(32)), (x) => x.toString(16).padStart(2, "0")).join("");
     Deno.writeTextFileSync(`${out}/live-check-session.txt`, tok);
@@ -350,9 +353,15 @@ if (import.meta.main) {
     console.log("점검 계정 지우기: 마지막 점검을 지운 뒤 SQL 맨 끝의 안내(session.sql 2번)대로.");
     const db = arg("db");
     if (db) {
-      if (!/^postgres(ql)?:\/\/[^@]*@(localhost|127\.0\.0\.1)[:/]/.test(db)) throw new Error("--db 는 내 PC 시험 DB(localhost)만 됩니다.");
+      // 시험 DB 확인은 공통 규칙 한 곳(tests/local/db_local.mjs, #169 검수 Rv169 지적 6): 주소를 postgres.js 와 같은 방식으로 읽어 판정하고,
+      //   클라이언트를 만든 뒤 첫 접속 전에 그 클라이언트가 쓸 값(sql.options)을 한 번 더 본다
+      const { envBad, optionsBad, urlBad } = await import("../../tests/local/db_local.mjs");
+      const bad: string[] = [...urlBad("--db", db), ...envBad({ ...Deno.env.toObject(), SUPABASE_DB_URL: "" })];
+      if (bad.length) throw new Error(`--db 는 내 PC 시험 DB(localhost)만 됩니다(${bad.join(" · ")}).`);
       const { default: postgres } = await import("postgres");
       const sql = postgres(db, { prepare: false, max: 1, onnotice: () => {} });
+      const late: string[] = optionsBad((sql as unknown as { options: unknown }).options);
+      if (late.length) { await sql.end({ timeout: 0 }); throw new Error(`--db 는 내 PC 시험 DB(localhost)만 됩니다(${late.join(" · ")}).`); }
       try { const r = await sql.unsafe(text).simple(); console.log(JSON.stringify(r.at(-1))); } finally { await sql.end(); }
     }
   } else {

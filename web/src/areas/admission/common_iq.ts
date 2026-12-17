@@ -1,0 +1,105 @@
+// 입시 › 공통면접질문 — 작업공간 B(외고·국제고). 7단계 PR 7-B(54번 E-11·E-15, 원본 옛 외고 사이트 interview_common_questions).
+//   ① 입시 설정 › [공통면접질문] 탭(관리 편집): 입시 학년도 × 학교('전체' = 모든 학교 공통) 질문 목록(질문 2,000자, 100개까지) · 학교마다 '전체 공통 질문 빼기'.
+//      [이 학교 질문 저장] = 그 학교 목록을 통째로 한 번에(서버 트랜잭션 — 하나라도 틀리면 하나도 안 바뀜). 그사이 남이 고쳤으면 409(덮어쓰지 않음).
+//   ② 보기 창(입력 권한 이상, 입시 각 목록 머리의 [공통면접질문]): 처음은 '전체'(모든 학교 공통) 목록, 학교를 고르면 그 학교 학생이 받는 목록(학교 질문 + 빼지 않았으면 '전체' 질문).
+//   학생 링크 화면에는 없다(원본과 같음).
+import { html, nothing, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
+import { api, ApiError } from "../../shared/core/api";
+import { ask, errMsg, openDialog, toast } from "../../shared/ui/ui";
+import { failHere } from "../../shared/ui/net";
+import { grow } from "../../shared/ui/textbox";
+import { admYearSel } from "../../shared/ui/admyear";
+import type { App } from "../../shell/app";
+import { L } from "./state";
+
+interface Group { school_name: string; questions: string[]; exclude_common: boolean; sig: string }
+interface Resp { school_year: number; groups: Group[]; for_school: { school_name: string; questions: { school_name: string; question: string }[] } | null; max: number; chars: number }
+export const ALL = "전체";
+const defYear = () => String(L.data?.years[0]?.school_year ?? new Date().getFullYear() + 1);
+
+// ── ① 설정 탭(관리) ──────────────────────────────────────────────────────────
+const C = { ws: "", year: "", school: ALL, data: null as Resp | null, err: "", qs: [] as string[], ex: false, dirty: false, busy: false, msg: "", bad: false };
+const pick = (s: string) => { const g = C.data?.groups.find((x) => x.school_name === s); C.school = s; C.qs = [...(g?.questions ?? [])]; C.ex = g?.exclude_common ?? false; C.dirty = false; };
+/** 학년도를 빨리 바꾸면 늦게 온 앞 학년도 응답은 버린다(받을 때 잡은 학년도와 지금 학년도 대조 — 누름 점검 항목 117 같은 꼴: 앞 학년도 질문이 지금 학년도 칸에 보였음) */
+async function load(app: App): Promise<void> {
+  const y = C.year, ws = C.ws;
+  try {
+    const d = await api<Resp>("admCiqGet", { school_year: Number(y) });
+    if (C.year !== y || C.ws !== ws) return;
+    C.data = d; C.err = ""; pick(C.school);
+  } catch (e) { if (C.year !== y || C.ws !== ws) return; C.err = errMsg(e); }
+  app.redraw();
+}
+export function ciqSettingsTab(app: App): TemplateResult {
+  if (C.ws !== app.ws) { Object.assign(C, { ws: app.ws, year: defYear(), data: null, err: "", school: ALL }); void load(app); }
+  if (C.err) return failHere(C.err, () => { C.err = ""; void load(app); });
+  if (!C.data) return html`<div class="loading">불러오는 중…</div>`;
+  const guard = async () => !C.dirty || await ask("다른 목록 열기", "저장하지 않은 질문이 있습니다. 다른 목록을 열면 고친 내용은 사라집니다. 계속할까요?");
+  const years = [...new Set([...(L.data?.years ?? []).map((y) => String(y.school_year)), C.year])].sort().reverse();
+  const set = () => { C.dirty = true; app.redraw(); };
+  return html`<div class="card" aria-label="공통면접질문"><div class="cb" style="display:grid;gap:10px">
+    <h2 style="font-size:14px;margin:0">공통면접질문</h2>
+    <p class="note" style="margin:0">학교마다 모의면접에서 쓸 공통 질문을 정합니다. '전체'에 넣은 질문은 모든 학교 학생이 받습니다(학교마다 빼기 가능). 입력 권한이 있는 선생님은 입시 각 목록 머리의 [공통면접질문]에서 봅니다. 학생 화면에는 보이지 않습니다.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <select class="sel" style="width:auto" aria-label="공통면접질문 학년도" .value=${live(C.year)} @change=${async (e: Event) => {
+        const y = (e.target as HTMLSelectElement).value; if (!await guard()) { app.redraw(); return; } C.year = y; C.data = null; void load(app); }}>
+        ${years.map((y) => html`<option value=${y} ?selected=${y === C.year}>${y}학년도 입시</option>`)}</select>
+      <select class="sel" style="width:auto" aria-label="공통면접질문 학교" .value=${live(C.school)} @change=${async (e: Event) => {
+        const s = (e.target as HTMLSelectElement).value; if (!await guard()) { app.redraw(); return; } pick(s); app.redraw(); }}>
+        ${C.data.groups.map((g) => html`<option value=${g.school_name} ?selected=${g.school_name === C.school}>${g.school_name === ALL ? "전체(모든 학교 공통)" : g.school_name} · ${g.questions.length}개</option>`)}</select>
+      ${C.school !== ALL ? html`<label class="chk"><input type="checkbox" .checked=${C.ex} @change=${(e: Event) => { C.ex = (e.target as HTMLInputElement).checked; set(); }}>이 학교는 '전체' 공통 질문 빼기</label>` : nothing}</div>
+    ${C.qs.length ? C.qs.map((q, i) => html`<div style="display:flex;gap:6px;align-items:flex-start">
+      <span class="note" style="min-width:28px;padding-top:8px">${i + 1}.</span>
+      <textarea ${grow()} class="adm-ta" style="flex:1;min-width:0" aria-label=${`${i + 1}번째 질문`} maxlength=${C.data!.chars} .value=${live(q)} @input=${(e: Event) => { C.qs[i] = (e.target as HTMLTextAreaElement).value; set(); }}></textarea>
+      <button class="btn sm bad" aria-label=${`${i + 1}번째 질문 삭제`} @click=${() => { C.qs.splice(i, 1); set(); }}>삭제</button></div>`)
+      : html`<div class="empty">${C.school === ALL ? "전체 공통" : C.school} 질문이 없습니다. 아래 [+ 1문항]으로 더하세요.</div>`}
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <button class="btn" ?disabled=${C.qs.length >= C.data.max} @click=${() => { C.qs.push(""); set(); }}>+ 1문항</button>
+      <button class="btn pri" ?disabled=${C.busy || !C.dirty} @click=${() => save(app)}>${C.busy ? "저장 중…" : "이 학교 질문 저장"}</button>
+      ${C.dirty ? html`<span class="note">저장하지 않은 고친 내용이 있습니다.</span>` : nothing}</div>
+    ${C.msg ? html`<div class=${C.bad ? "callout al-in" : "note"} role=${C.bad ? "alert" : "status"}>${C.msg}</div>` : nothing}
+  </div></div>`;
+}
+async function save(app: App): Promise<void> {
+  const g = C.data!.groups.find((x) => x.school_name === C.school);
+  const qs = C.qs.map((q) => q.trim()).filter(Boolean);
+  C.busy = true; C.msg = ""; app.redraw();
+  try {
+    await api("admCiqSave", { school_year: Number(C.year), school_name: C.school, questions: qs, exclude_common: C.ex, sig: g?.sig ?? "|0" });
+    C.msg = "저장했습니다."; C.bad = false; toast("공통면접질문을 저장했습니다.", "ok"); C.dirty = false;
+    await load(app);
+  } catch (e) {
+    C.bad = true;
+    C.msg = e instanceof ApiError && e.status === 409 ? "다른 선생님이 이 학교 공통면접질문을 먼저 고쳤습니다. 덮어쓰지 않았습니다(내 고친 내용은 칸에 그대로). 내용을 따로 적어 두고 학교를 다시 골라 최신을 불러온 뒤 고쳐 주세요." : errMsg(e);
+  }
+  C.busy = false; app.redraw();
+}
+
+// ── ② 보기 창(입력 권한 이상) — 처음부터 '전체'(모든 학교 공통)를 골라 둔다(입시 둘러보기 117) ────────────────────────────────────────────────
+/** edit = 관리 권한일 때만: 면접 설정 › [공통면접질문] 갈래로 가는 링크(주소 + 갈래를 고르는 일) */
+export function ciqViewDialog(edit?: { href: string; go: () => void }): void {
+  const v = { year: defYear(), school: ALL, data: null as Resp | null, err: "" };
+  let redrawRef = () => {};
+  let seq = 0; // 학년도·학교를 빨리 바꾸면 늦게 온 앞 응답은 버린다(설정 탭 load 와 같은 까닭)
+  const get = async () => {
+    const my = ++seq;
+    try { const d = await api<Resp>("admCiqGet", { school_year: Number(v.year), ...(v.school ? { school_name: v.school } : {}) }); if (my !== seq) return; v.data = d; v.err = ""; }
+    catch (e) { if (my !== seq) return; v.err = errMsg(e); }
+    redrawRef();
+  };
+  openDialog("공통면접질문", (close, redraw) => {
+    redrawRef = redraw;
+    const list = v.data?.for_school?.questions ?? [];
+    return html`<div class="db" style="display:grid;gap:10px;min-width:min(520px,82vw)">
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        ${admYearSel({ value: v.year, style: "width:auto", have: (L.data?.years ?? []).map((y) => y.school_year), onChange: (y) => { v.year = y; void get(); } })}
+        <select class="sel" style="width:auto" aria-label="지원학교" .value=${v.school} @change=${(e: Event) => { v.school = (e.target as HTMLSelectElement).value; void get(); }}>
+          <option value=${ALL} ?selected=${v.school === ALL}>전체(모든 학교 공통)</option>${(v.data?.groups ?? []).filter((g) => g.school_name !== ALL).map((g) => html`<option value=${g.school_name} ?selected=${g.school_name === v.school}>${g.school_name}</option>`)}</select></div>
+      ${v.err ? failHere(v.err, () => { v.err = ""; redrawRef(); void get(); }) : !v.data ? html`<div class="loading">불러오는 중…</div>`
+        : list.length ? html`<ol style="margin:0;padding-left:22px;line-height:1.7">${list.map((q) => html`<li style="white-space:pre-wrap">${q.question} ${q.school_name === ALL && v.school !== ALL ? html`<span class="chip">전체 공통</span>` : nothing}</li>`)}</ol>`
+        : html`<div class="empty">${v.school === ALL ? "전체 공통" : v.school} 공통면접질문이 없습니다.</div>`}</div>
+      <div class="df">${edit ? html`<a class="btn" href=${edit.href} @click=${() => { edit.go(); close(); }}>공통 질문 고치기</a>` : nothing}<button class="btn" @click=${close}>닫기</button></div>`;
+  }, { leave: null });
+  void get();
+}

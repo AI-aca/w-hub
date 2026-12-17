@@ -2,6 +2,7 @@
 //   권한(Q-03: 열람 = 보기, 입력 = 점수 입력, 관리 = 만들기·설정·삭제·되돌리기) · 작업공간 · 센터 범위 · 보존용 기록 이름 가림 ·
 //   칸 저장·만점 초과 거절(Q-05)·같은 칸 충돌·동시에 다른 칸 · 붙여넣기 전부 아니면 없음 · 배점 줄이기 거절 · 과목 변경 번호 충돌 ·
 //   한 곳 입력(문서 61: 실전특강 연결 없음, 수업 화면 읽기 mockScoresOf) · 종류 바꾸기 트리거 · 삭제 표시 · RLS · 0013 다시 실행.
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok, rejects } from "node:assert";
 import { race, watch } from "./race.ts";
 import postgres from "postgres";
@@ -11,7 +12,8 @@ import { examOf, loadSheet, toCalc } from "../../supabase/functions/api/lib/mock
 import { calc } from "../../supabase/functions/api/lib/mock_calc.ts";
 
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
-const JWKS_PORT = Number(Deno.env.get("WHUB_TEST_JWKS_PORT") ?? 8092);
+import { testPort } from "../local/ports.mjs";
+const JWKS_PORT = testPort("WHUB_TEST_JWKS_PORT", 8092);
 const DB_URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
 Deno.env.set("SUPABASE_DB_URL", DB_URL);
 Deno.env.set("WHUB_GOOGLE_JWKS_URL", `http://localhost:${JWKS_PORT}/certs`);
@@ -438,4 +440,12 @@ Deno.test({ name: "문서 61 3절(검수 H-1): 남은 연결 값은 설정 저�
   ok200(await W(T.adm, "mockDelete", { id: e4, ver: g.exam.ver }));
 }});
 
+Deno.test({ name: "제목을 비우면 작업공간 이름(서버 DB) + 전국 모의고사 — 코드에 기관 이름 없음", ...opts, fn: async () => {
+  const [w] = await sql`select name from core.workspaces where id = 'weiz'`;
+  const id = ok200(await W(T.adm, "mockCreate", { school_year: 2031, round: 1 })).id;
+  const [e] = await sql`select title from assess.assessments where id = ${id}`;
+  eq(e.title, `${String(w.name).trim()} 전국 모의고사`);
+  // 다른 시험 파일(mock_import_test)이 2031 학년도 빈 목록을 보므로 만든 시험을 지운다(옆 시험들과 같은 방식)
+  ok200(await W(T.adm, "mockDelete", { id, ver: (await W(T.adm, "mockGet", { id })).json.exam.ver }));
+} });
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });

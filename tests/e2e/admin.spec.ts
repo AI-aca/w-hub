@@ -1,5 +1,5 @@
 // 관리 화면 다시 만들기(PR 5-C) 시험 — 가짜 자료만(시험 DB). 실제 학생·실제 계정 없음.
-//   계정·권한: 주 단추 자리 · 현행 메뉴 이름 안내 · 마지막 승인 원장 보호(SV6) · 원장 아닌 계정 차단
+//   계정·권한: 주 단추 자리 · 표 위 안내 없음(사용 안내에 현행 메뉴 이름) · 마지막 승인 원장 보호(SV6) · 원장 아닌 계정 차단
 //   센터·학교·강사: 넓은 화면 3열 / 390px 1열 · 이관 시절 문구 없음 · 동시 수정 [새로 불러오기](SV2) · 내신 거절(409)은 일반 안내 · 칸별 거절(SV5·이름 겹침)
 //   변경 기록: 한국어 검색은 서버 한 번(terms) · 100건씩 [이전 기록 더 보기](before_id·with_actions:false) · 작업공간·기간 조건 · 계정 이메일·내용 글자는 .note 밖
 // 캡처: SHOTS_DIR 이 있으면 그 폴더에 1440px·390px 로 남긴다.
@@ -7,6 +7,7 @@ import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
+import { BY_MENU } from "../../web/src/shell/guide/content";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -47,7 +48,7 @@ test("준비: 원장 토큰 · 가상 계정(선생님·강사 연결용·두 �
   await call(request, "userSave", { email: "adm-own2@test.kr", name: "가상원장둘", status: "approved", is_owner: true, memberships: [] });
 });
 
-test("계정·권한: 주 단추는 머리 주 단추 자리 하나 · 안내는 현행 메뉴 이름", async ({ page }) => {
+test("계정·권한: 주 단추는 머리 주 단추 자리 하나 · 표 위 안내 글 없음(사용 안내 a-users 로, 현행 메뉴 이름)", async ({ page }) => {
   await as(page, "owner@test.kr", "원장");
   await page.goto("/#/weiz/admin/users");
   await expect(page.getByRole("row", { name: /adm-t@test.kr/ })).toBeVisible();
@@ -55,9 +56,11 @@ test("계정·권한: 주 단추는 머리 주 단추 자리 하나 · 안내는
   await expect(pri).toHaveCount(1);
   await expect(pri).toHaveText("+ 계정 추가");
   await expect(page.locator("main .btn.pri")).toHaveCount(1);
-  const note = page.locator(".content > p.note");
-  await expect(note).toContainText("모의고사·내신·실전특강");
-  await expect(note).not.toContainText("성적·수업");
+  // 표 위 두 문장 안내는 사용 안내 a-users 와 같은 말이라 뺐다(항목 117 흠 5). 영역 예시는 a-users 글에 현행 메뉴 이름으로
+  await expect(page.locator(".content > p.note")).toHaveCount(0);
+  const aUsers = BY_MENU.admin.tasks.find((t) => t.id === "a-users")!.steps.map((s) => s.text).join(" ");
+  expect(aUsers).toContain("모의고사·내신·실전특강");
+  expect(aUsers).not.toContain("성적·수업");
   await shot2(page, "c01_계정권한");
 });
 
@@ -96,6 +99,7 @@ test("계정·권한 SV6: 내 계정은 원장 해제·삭제 전에 안내, 거
   await expect(d.locator("[role=alert]")).toHaveCount(1);
   expect((await g.innerText()).split("내 계정입니다").length - 1).toBe(1); // 같은 문장이 두 번 나오지 않음
   await d.getByRole("button", { name: "취소" }).click();
+  await page.getByRole("dialog", { name: "닫을까요?" }).getByRole("button", { name: "버리고 닫기" }).click(); // 고친 채 [취소] → 공용 창이 묻는다(화면_기준 4-6)
   // 원장 권한은 그대로
   expect((await call(page.request, "userList")).users.find((u: J) => u.email === "owner@test.kr").is_owner).toBe(true);
 });
@@ -124,6 +128,7 @@ test("계정·권한 SV6: 승인된 원장이 그 계정 하나뿐이면 미리 
   await expect(d.getByTestId("owner-guard")).toHaveAttribute("data-risky", "true");
   await shot2(page, "c03_마지막원장_안내");
   await d.getByRole("button", { name: "취소" }).click();
+  await page.getByRole("dialog", { name: "닫을까요?" }).getByRole("button", { name: "버리고 닫기" }).click(); // 고친 채 [취소] → 공용 창이 묻는다(화면_기준 4-6)
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
@@ -144,16 +149,14 @@ test("센터·학교·강사: 넓은 화면 3열 · 390px 1열 · 이관 시절 
   await expect(grid).toBeVisible();
   expect(await grid.getAttribute("style")).toBeNull(); // 인라인 격자 없음(admin.css)
   const boxes = async () => Promise.all(["센터", "학교", "강사"].map(async (h) => (await card(page, h).boundingBox())!));
-  let b = await boxes();
-  expect(new Set(b.map((x) => Math.round(x.y))).size).toBe(1); // 한 줄에 셋
+  // 크기를 바꾼(또는 막 연) 바로 뒤 다시 그려지기 전에 재면 흔들린다(항목 117 흔들림 표) — 그 모양이 될 때까지 다시 잰다(고정 시간 기다림 없음)
+  const shape = async () => { const b = await boxes(); return { rows: new Set(b.map((x) => Math.round(x.y))).size, cols: new Set(b.map((x) => Math.round(x.x))).size, down: b[1].y > b[0].y && b[2].y > b[1].y }; };
+  await expect.poll(shape).toMatchObject({ rows: 1, cols: 3 }); // 한 줄에 셋
   await expect(page.locator("main")).not.toContainText("옮겨 올 때");
   await expect(card(page, "학교")).toContainText("등록된 학교가 없습니다");
   await expect(card(page, "강사")).toContainText("등록된 강사가 없습니다");
   await page.setViewportSize({ width: 390, height: 844 });
-  b = await boxes();
-  expect(new Set(b.map((x) => Math.round(x.x))).size).toBe(1); // 한 열
-  expect(b[1].y).toBeGreaterThan(b[0].y);
-  expect(b[2].y).toBeGreaterThan(b[1].y);
+  await expect.poll(shape).toEqual({ rows: 3, cols: 1, down: true }); // 한 열 · 센터 → 학교 → 강사 차례로 아래로
   await noOverflow(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await shot2(page, "c04_명부_빈");
@@ -179,6 +182,7 @@ test("센터·학교·강사 SV5: 강사 이메일 겹침·이름 겹침은 그 
   await expect(d.locator("[data-f=email]")).toHaveAttribute("aria-invalid", "true");
   await shot2(page, "c05_강사이메일_겹침");
   await d.getByRole("button", { name: "취소" }).click();
+  await page.getByRole("dialog", { name: "닫을까요?" }).getByRole("button", { name: "버리고 닫기" }).click(); // 고친 채 [취소] → 공용 창이 묻는다(화면_기준 4-6)
   // 센터 이름 겹침 → 이름 칸
   const first = (await call(request, "orgList")).centers[0].name;
   await card(page, "센터").getByRole("button", { name: "+ 추가" }).click();
@@ -195,6 +199,7 @@ test("센터·학교·강사 SV5: 강사 이메일 겹침·이름 겹침은 그 
   await expect(ae).toHaveAttribute("data-field", "name");
   await expect(c.locator("[data-f=name]")).toBeFocused();
   await c.getByRole("button", { name: "취소" }).click();
+  await page.getByRole("dialog", { name: "닫을까요?" }).getByRole("button", { name: "버리고 닫기" }).click(); // 고친 채 [취소] → 공용 창이 묻는다(화면_기준 4-6)
 });
 
 test("센터·학교·강사 SV2: 창을 연 뒤 다른 창이 바꾸면 [새로 불러오기] → 지금 값으로 다시 열림", async ({ page, request }) => {

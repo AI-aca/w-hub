@@ -2,14 +2,26 @@
 // lib/home_recent.ts (docs/홈화면_조회.md 1절 표). 서버가 주는 go 의 모든 경우를 여기 한 곳에서 지금 화면 주소로 바꾼다.
 //   admin     users                                    → #/ws/admin/users
 //   class     status·alerts·focus {term_id}            → #/ws/class/:term/:screen
+//   class     alerts {term_id, view, t?, f?}           → #/ws/class/:term/alerts/:view[?t=교사&f=open] (view = teacher·all — 홈 카드 수와 같은 보기·같은 교사·같은 상태, 항목 117 #10)
+//   class     focus {term_id, view, t?, k}             → #/ws/class/:term/focus/:view?[t=교사&]k=리포트 구간 (view = teacher·class — 같은 까닭)
+//   class     status {term_id, only}                   → #/ws/class/:term/status?only=1|0 (내 칸만 — 홈에서 연 길은 그 창이 기억한 고름보다 앞섬)
 //   class     input {term_id, session_id, class_id}    → #/ws/class/:term/input/:session/:class (그 반·과목·회차 칸)
 //   class     (없음) {term_id}                          → #/ws/class/:term (그 학기 첫 화면) · 학기 없음 → #/ws/class
 //   mock      input {id}                               → #/ws/mock/:id/input · 시험 없음 → #/ws/mock
 //   naesin    input {school_year?|exam_id?}            → #/ws/naesin/input[?y=학년도] (시험 번호만 오면 성적 입력 첫 화면)
 //   naesin    papers {school_year?}                    → #/ws/naesin/qlist[?y=학년도] (기출 시험 목록)
 //   students  {year} · {id}                            → #/ws/students?y=연도 · #/ws/students/:id
-//   admission list · student {student_id}              → #/ws/admission · #/ws/admission/:student_id
-import { href, withQ } from "../../shared/core/route";
+//   admission list · student {student_id}              → #/ws/record?g=none · #/ws/record/:student_id (입시 › 생기부, shared/core/admroute.ts)
+//             list = 홈 '진단 전 입시 학생' 카드·할 일 → 생기부 목록을 '진단 전'으로 거른 채(두 작업공간 같은 주소 값, 뜻은 서버 카드와 같음 — A 파일만 있고 진단 없음 · B 진단 없음)
+//   admission list {page, f}                           → #/ws/<essay|interview|apply>?y=all&f=칩 (홈 입시 할 일 세 묶음 '모두 보기' — 그 목록을 같은 조건의 빠른 거름 칩이 켜진 채, 항목 117 뼈대 5)
+//             student {student_id, page, track_id}     → #/ws/essay/:학생/:등록 · #/ws/interview/:학생/:등록 · #/ws/apply/:학생 (그 묶음의 학생 한 명)
+//   daily     day {d}                                  → #/ws/daily/day?d=날짜 (작업공간 B 일일보고 — 홈 '오늘 일일보고' 카드 · 이어서 하기의 그 날)
+import { admHref, href, withQ } from "../../shared/core/route";
+
+/** 홈 입시 할 일이 여는 목록(위 띠 입시 메뉴 중 생기부 말고 셋) */
+const ADM_PAGES = new Set(["essay", "interview", "apply"]);
+/** 보기를 주소로 받는 실전특강 화면과 그 보기(web class/alerts.ts MODE_OF · class/focus.ts focusMain 의 주소 칸) */
+const VIEWS: Record<string, Set<string>> = { alerts: new Set(["teacher", "class", "all"]), focus: new Set(["teacher", "class"]) };
 
 export interface Go { menu: string; screen?: string; params?: Record<string, string | number> }
 
@@ -25,7 +37,9 @@ export function goHref(ws: string, g: Go): string {
       const term = s(p.term_id);
       if (!term) return href(ws, "class");
       if (g.screen === "input" && s(p.session_id) && s(p.class_id)) return href(ws, "class", term, "input", s(p.session_id), s(p.class_id));
-      return g.screen ? href(ws, "class", term, g.screen) : href(ws, "class", term);
+      const q = { t: s(p.t), f: s(p.f), k: s(p.k), only: s(p.only) };
+      if (g.screen && VIEWS[g.screen]?.has(s(p.view))) return withQ(href(ws, "class", term, g.screen, s(p.view)), q);
+      return g.screen ? withQ(href(ws, "class", term, g.screen), q) : href(ws, "class", term);
     }
     case "mock":
       return g.screen === "input" && s(p.id) ? href(ws, "mock", s(p.id), "input") : href(ws, "mock");
@@ -33,8 +47,17 @@ export function goHref(ws: string, g: Go): string {
       return withQ(href(ws, "naesin", g.screen === "papers" ? "qlist" : "input"), { y: s(p.school_year) });
     case "students":
       return s(p.id) ? href(ws, "students", s(p.id)) : withQ(href(ws, "students"), { y: s(p.year) });
-    case "admission":
-      return g.screen === "student" && s(p.student_id) ? href(ws, "admission", s(p.student_id)) : href(ws, "admission");
+    case "admission": {
+      const page = ADM_PAGES.has(s(p.page)) ? s(p.page) : "";
+      if (g.screen === "student" && s(p.student_id)) {
+        if ((page === "essay" || page === "interview") && s(p.track_id)) return href(ws, page, s(p.student_id), s(p.track_id));
+        return page === "apply" ? href(ws, "apply", s(p.student_id)) : admHref(ws, s(p.student_id));
+      }
+      if (g.screen === "list" && page) return withQ(href(ws, page), { y: "all", f: s(p.f) });
+      return g.screen === "list" ? withQ(admHref(ws), { g: "none", y: "all" }) : admHref(ws);
+    }
+    case "daily":
+      return withQ(href(ws, "daily", "day"), { d: s(p.d) });
     default:
       return href(ws, "home");
   }

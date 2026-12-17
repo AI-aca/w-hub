@@ -1,21 +1,22 @@
-// 6-10·6-14 화면 시험: 입시 › 학생 목록의 '예상질문' 보기 · 학생 한 명 › 예상질문 탭(종류 고르기·질문·학생 답 읽기만·만들기 확인 창·초기화·진행 보기·인쇄) · 채점 근거 탭(옛 과학고 채점 결과, 역할별) · 권한 · 좁은 화면.
+// 6-10·6-14 화면 시험: 입시 › 학생 목록의 '예상질문' 보기 · 학생 한 명 › 예상질문 탭(종류 고르기·질문·학생 답 읽기만·만들기 확인 창·초기화·진행 보기·인쇄) · 점수 근거 탭(옛 과학고 채점 결과, 역할별) · 권한 · 좁은 화면.
 // 자료는 모두 지어낸 가상 자료. 실제 AI 는 부르지 않는다: 질문은 시험 DB 에 가상 묶음을 넣고, [다시 만들기]는 확인 창까지만 보고 [취소]한다.
 // (AI 를 부르는 흐름·두 번 막기는 서버 시험 tests/server/admission_iq_test.ts 에서 가짜 AI 로). 진행 보기는 시험 DB 에 '만드는 중' 작업 한 줄을 넣고 실패로 바꿔 본다.
 // 입시 영역은 이 시험 DB 에서만 켠다. 사진은 SHOTS_DIR 아래 admission_iq/.
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
-import postgres from "postgres";
+import { testDb } from "./test_db";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { audit } from "./uiux_audit";
 import { API, SIGN, WEB } from "./urls";
+import { menuPaper } from "./print_engines";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
 const OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/admission_iq`;
 const shot = async (page: Page, name: string, full = true) => { mkdirSync(OUT, { recursive: true }); await page.mouse.move(1, 1); await page.screenshot({ path: `${OUT}/${name}.png`, fullPage: full }); };
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
-const db = postgres({ host: !process.env.PGHOST || process.env.PGHOST.startsWith("/") ? "localhost" : process.env.PGHOST, port: Number(process.env.PGPORT ?? 5433), user: "postgres", database: "postgres", max: 1, onnotice: () => {} });
+const db = testDb();
 test.afterAll(() => db.end());
 // deno-lint-ignore no-explicit-any
 type J = Record<string, any>;
@@ -44,7 +45,7 @@ async function sizes(page: Page, where: string) {
   const f = (await audit(page, true)).findings.filter((x) => x.rule.startsWith("규격_"));
   expect(f.map((x) => `${x.rule} ${x.sig} ${x.sample}`), `${where}: 규격(높이·글자) 위반`).toEqual([]);
 }
-async function open(page: Page, email: string, path = "/#/weiz/admission") {
+async function open(page: Page, email: string, path = "/#/weiz/record") {
   await prepare(page);
   await page.goto("/");
   await loginAs(page, email, email);
@@ -53,7 +54,7 @@ async function open(page: Page, email: string, path = "/#/weiz/admission") {
 }
 const dlg = (page: Page, name: string) => page.getByRole("dialog", { name });
 const row = (page: Page, name: string) => page.locator(".content table.t tbody tr").filter({ hasText: name });
-const iqUrl = (k = "A") => `/#/weiz/admission/${S[k]}/interview/${S["t" + k]}`;
+const iqUrl = (k = "A") => `/#/weiz/interview/${S[k]}/${S["t" + k]}`;
 
 test("준비: 입시 영역 켜기(시험 DB 만)·계정(열람·관리·소라 관리)·가상 학생·자소서 최종제출·글자 생기부·가상 예상질문·답·옛 과학고 채점", async ({ request }) => {
   sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'admission'`);
@@ -87,23 +88,63 @@ test("준비: 입시 영역 켜기(시험 DB 만)·계정(열람·관리·소라
 
 test("예상질문 보기(열람): 원본 칸 · 미생성/답변 확인 · 줄을 누르면 예상질문 탭", async ({ page }) => {
   await open(page, "iq-vw@test.kr");
-  await page.getByRole("tablist", { name: "표 보기" }).getByRole("tab", { name: "예상질문" }).click();
-  // 제목 = 화면 이름(학생 현황), 표 보기는 제목 옆 칩(화면_기준 3장 3번)
-  await expect(page.getByRole("heading", { name: "학생 현황" })).toBeVisible();
-  await expect(page.locator(".head .chip.info").first()).toHaveText("예상질문");
-  await expect(page.locator(".content table.t thead th")).toHaveText(["입시 학년도", "센터", "학생 이름", "현재 학교", "지원학교", "수학/과학 담당", "생기부 기반 연습", "자소서 기반 연습"]);
-  await expect(page.getByLabel("예상질문 현황").locator(".kpi .k")).toHaveText(["전체 학생", "생기부 기반 있음", "자소서 기반 있음", "둘 다 미생성", "학생 답 있음"]);
+  await page.locator(".top").getByRole("link", { name: "면접", exact: true }).click();
+  // 위 띠 입시 메뉴의 첫 목록(옛 전체 목록·표 보기 줄은 없앰, 항목 117): 제목 = 왼쪽에서 켜진 줄 이름
+  await expect(page.getByRole("heading", { name: "예상질문·답변" })).toBeVisible();
+  await expect(page.locator(".content table.t thead th")).toHaveText(["센터", "학생", "지원학교", "수학/과학 담당", "생기부 기반 연습", "자소서 기반 연습"]); // 첫 화면 학년도 = 지금 학년도(검수 Rv162 ⑤) → 표의 학년도 칸은 '관리 중 전체'일 때만(lean, 설계 2-2)
+  // '관리 중 전체'를 고르면 학년도 칸이 돌아오고 이름은 네 목록 모두 '입시 학년도'(확인 검수 Cf162 N3). 아래 시험은 다시 지금 학년도로
+  const yr = page.locator(".side").getByLabel("입시 학년도", { exact: true });
+  await yr.selectOption("");
+  await expect(page.locator(".content table.t thead th")).toHaveText(["입시 학년도", "센터", "학생", "지원학교", "수학/과학 담당", "생기부 기반 연습", "자소서 기반 연습"]);
+  await yr.selectOption("2028");
+  // 통계 상자 대신 숫자 붙은 빠른 거름 칩(설계 2-2: 미생성 · 생성됨 · 답변 있음, 항목 117)
+  await expect(page.getByRole("group", { name: "빠른 거름" }).getByRole("button")).toHaveText([/^전체\d+$/, /^미생성\d+$/, /^생성됨\d+$/, /^답변 있음\d+$/, /^답 확인 대기\d+$/]);
   const a = row(page, "가상질갑");
-  await expect(a.locator("td").nth(6)).toContainText("미생성");
-  await expect(a.locator("td").nth(7)).toContainText("답변 확인");
-  await expect(a.locator("td").nth(7)).toContainText("3문항 · 답 1");
+  await expect(a.locator("td").nth(4)).toContainText("미생성");
+  await expect(a.locator("td").nth(5)).toContainText("답변 확인");
+  await expect(a.locator("td").nth(5)).toContainText("3문항 · 답 1");
   await expect(row(page, "가상질을")).not.toContainText("답변 확인");
   await clean(page, "예상질문 보기");
   await shot(page, "01_예상질문_목록");
   await a.click();
-  await expect(page).toHaveURL(new RegExp(`/interview/${S.tA}$`));
+  await expect(page).toHaveURL(new RegExp(`/interview/${S.A}/${S.tA}(\\?.*)?$`));
   await expect(page.getByRole("heading", { name: "가상질갑", exact: true })).toBeVisible();
   await expect(page.locator("aside.side"), "예상질문 탭은 왼쪽 칸 없이").toHaveCount(0);
+});
+
+test("[답변 확인]은 누른 칸의 종류 탭으로 엶 · 줄을 누르면 질문이 있는 탭(둘 다 있으면 자소서 기반) (품질 E4 — 작업공간 A·B 같은 목록 부품 iqlist.ts)", async ({ page }) => {
+  // 가상질을에게만 생기부·자소서 기반 질문을 잠시 넣는다(이 시험 끝에 지움 — 뒤 시험의 '미생성' 기대를 건드리지 않게).
+  //   둘 다 있어야 '줄을 누르면 자소서 기반'과 '[답변 확인] = 누른 칸'이 갈린다(줄을 누르면 질문이 있는 탭 먼저 — 입시 둘러보기 117)
+  await db`insert into admission.interviews (track_id, kind, questions_json, base_version, model, created_by) values (${S.tB}, 'record', ${db.json(QS)}, '가상 생기부', 'test-model', 'owner@test.kr')`;
+  await db`insert into admission.interviews (track_id, kind, questions_json, base_version, model, created_by) values (${S.tB}, 'ps', ${db.json(QS)}, '자소서 최신버전', 'test-model', 'owner@test.kr')`;
+  try {
+    await open(page, "iq-vw@test.kr", "/#/weiz/interview");
+    // Ctrl+누름 = 새 탭: 이 탭에는 고른 종류가 남지 않아야 한다(PR #143 확인 검수 낮음) — 이 탭에서 그 학생 줄을 누르면 전처럼 자소서 기반
+    const [tab2] = await Promise.all([page.context().waitForEvent("page"), row(page, "가상질을").locator("td").nth(4).getByRole("link", { name: "답변 확인" }).click({ modifiers: ["Control"] })]);
+    await tab2.close();
+    await row(page, "가상질을").locator("td").nth(1).click(); // 학생 칸을 누름(학년도 칸이 빠져 줄 가운데가 [답변 확인] 단추 위가 됨)
+    await expect(page).toHaveURL(new RegExp(`/interview/${S.B}/${S.tB}(\\?.*)?$`));
+    await expect(page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { selected: true }), "새 탭으로 연 뒤 이 탭은 그대로").toContainText("자소서 기반");
+    await page.goto("/#/weiz/interview");
+    await row(page, "가상질갑").locator("td").nth(1).click(); // 다른 학생을 한 번 열어 둔다(아래 [답변 확인]이 '새로 여는 학생' 길을 지나게)
+    await expect(page).toHaveURL(new RegExp(`/interview/${S.A}/${S.tA}(\\?.*)?$`));
+    await page.goto("/#/weiz/interview");
+    await row(page, "가상질을").locator("td").nth(4).getByRole("link", { name: "답변 확인" }).click();
+    await expect(page).toHaveURL(new RegExp(`/interview/${S.B}/${S.tB}(\\?.*)?$`));
+    await expect(page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { selected: true }), "누른 칸 = 생기부 기반").toContainText("생기부 기반");
+    await page.goto("/#/weiz/interview");
+    await row(page, "가상질갑").locator("td").nth(1).click();
+    await expect(page).toHaveURL(new RegExp(`/interview/${S.A}/${S.tA}(\\?.*)?$`));
+    await expect(page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { selected: true }), "줄을 누르면 자소서 기반").toContainText("자소서 기반");
+    // 생기부 기반만 있으면 줄을 눌러도 생기부 기반(빈 자소서 탭이 먼저 열리지 않음 — 역할과 상관없이, 입시 둘러보기 117)
+    await db`delete from admission.interviews where track_id = ${S.tB} and kind = 'ps'`;
+    await page.goto("/#/weiz/interview");
+    await row(page, "가상질을").locator("td").nth(1).click();
+    await expect(page).toHaveURL(new RegExp(`/interview/${S.B}/${S.tB}(\\?.*)?$`));
+    await expect(page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { selected: true }), "질문이 있는 탭 먼저").toContainText("생기부 기반");
+  } finally {
+    await db`delete from admission.interviews where track_id = ${S.tB} and kind in ('record', 'ps')`;
+  }
 });
 
 test("예상질문 탭(열람): 질문 목록 · 면접 질문·출제 의도·꼬리 질문 · 학생 답 읽기만 · 만들기·초기화 단추 없음 · 생기부 기반 미생성", async ({ page }) => {
@@ -114,7 +155,10 @@ test("예상질문 탭(열람): 질문 목록 · 면접 질문·출제 의도·�
   await expect(list.locator(".iq-item").first()).toContainText("답 있음");
   const d = page.getByLabel("고른 질문");
   for (const t of ["가상 면접 질문 1 입니다?", "가상 출제 의도 1", "가상 꼬리 질문 1-2", ANS]) await expect(d).toContainText(t);
-  await expect(d.locator("textarea, input"), "열람은 학생 답을 글로만(고르는 칸 없음)").toHaveCount(0);
+  // 항목 116: 열람도 답을 읽기 전용 칸 하나로 본다(칸 안에 첨삭 색) — 고쳐 쓰는 칸·고르기 줄은 없음
+  await expect(d.locator("input"), "열람은 고르는 칸 없음").toHaveCount(0);
+  await expect(d.locator("textarea"), "열람은 답을 읽기 전용 칸 하나로").toHaveCount(1);
+  await expect(d.locator("textarea")).toHaveJSProperty("readOnly", true);
   await list.locator(".iq-item").nth(1).click();
   await expect(d).toContainText("학생이 아직 답을 쓰지 않았습니다");
   for (const b of [/만들기/, /전체 초기화/]) await expect(page.getByRole("button", { name: b })).toHaveCount(0);
@@ -125,7 +169,7 @@ test("예상질문 탭(열람): 질문 목록 · 면접 질문·출제 의도·�
   await sizes(page, "예상질문 탭(열람)");
   await shot(page, "02_예상질문_탭_열람");
   await page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { name: /생기부 기반/ }).click();
-  await expect(page.getByText("아직 만든 생기부 기반 예상질문이 없습니다")).toBeVisible();
+  await expect(page.getByText("아직 만든 생기부(과학고용) 기반 예상질문이 없습니다")).toBeVisible();
 });
 
 test("만들기(관리): 이미 있으면 '되돌릴 수 없음·요금' 확인 창 → 취소하면 서버에 안 감 · 지시문 없는 종류는 단추 꺼짐", async ({ page }) => {
@@ -177,23 +221,48 @@ test("전체 초기화(관리): 지울 질문·답 개수를 보이는 확인 �
   await expect(page.locator("#toasts")).toContainText("자소서 예상질문 3개와 학생 답 1개를 삭제했습니다");
   await expect(page.getByText("아직 만든 자소서 기반 예상질문이 없습니다")).toBeVisible();
   expect((await db`select count(*)::int as n from admission.interview_answers where track_id = ${S.tA}`)[0].n).toBe(0);
-  await page.locator(".head .crumb").getByRole("link", { name: "학생 현황" }).click(); // 머리 오른쪽 [← 학생 목록]은 없앰(미리 훑기 ⑤) — 경로로
-  await page.getByRole("tablist", { name: "표 보기" }).getByRole("tab", { name: "예상질문" }).click();
-  await expect(row(page, "가상질갑").locator("td").nth(7)).toContainText("미생성");
+  await page.locator(".head .crumb").getByRole("link", { name: "면접" }).click(); // 경로 = 지금 입시 메뉴(누르면 그 목록, 항목 117)
+  await page.locator(".top").getByRole("link", { name: "면접", exact: true }).click();
+  await expect(row(page, "가상질갑").locator("td").nth(5)).toContainText("미생성");
 });
 
-test("인쇄: 위·버튼 숨기고 질문·꼬리 질문 | 학생 답 표 한 장", async ({ page }) => {
+test("인쇄: [인쇄·PDF] = 공용 종이 틀(로고 · 작업공간 · 만든 날 · 누구 것) · 질문·꼬리 질문 | 학생 답 표 · 파일 이름(학교가 비면 \"학교 미입력\")", async ({ page }) => {
   await db`insert into admission.interviews (track_id, kind, questions_json, base_version, model, created_by) values (${S.tA}, 'ps', ${db.json(QS)}, '자소서 최신버전', 'test-model', 'owner@test.kr')`;
   await db`insert into admission.interview_answers (track_id, kind, question_title, answer) values (${S.tA}, 'ps', ${T1}, ${ANS})`;
   await open(page, "iq-vw@test.kr", iqUrl());
+  await menuPaper(page, "자소서 기반 예상 면접 질문"); // 브라우저 메뉴 인쇄(Ctrl+P)도 같은 종이(위 띠 · 목록 · 단추가 찍히지 않게)
+  const printOnce = async () => {
+    await page.evaluate(() => { const w = window as unknown as { __pt: string[] }; w.__pt = []; window.print = () => { w.__pt.push(document.title); }; });
+    await page.locator(".head").getByRole("button", { name: "인쇄·PDF" }).click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __pt: string[] }).__pt.length)).toBe(1);
+    return page.evaluate(() => (window as unknown as { __pt: string[] }).__pt[0]);
+  };
+  const t = await printOnce();
+  const pp = page.locator("#paper-print .paper.flow");
+  await expect(pp).toHaveCount(1);
+  await expect(pp.locator(".paper-title")).toHaveText("자소서 기반 예상 면접 질문");
+  await expect(pp.locator(".paper-info")).toContainText("가상질갑");
+  await expect(pp.locator(".paper-info")).toContainText("지원학교");
+  await expect(pp.locator(".paper-logo, .paper-mark"), "선생님 화면 종이는 로고 자리 있음").toHaveCount(1);
+  await expect(pp.locator(".paper-f span").first()).toContainText("만든 날");
+  await expect(pp.locator("tbody tr")).toHaveCount(3);
+  await expect(pp).toContainText(ANS);
+  await expect(pp, "출제 의도는 인쇄에 넣지 않음(원본 PDF 와 같음)").not.toContainText("가상 출제 의도");
+  expect(t).toMatch(/^\[자소서_예상질문\] 가상질갑\(/);
   await page.emulateMedia({ media: "print" });
-  await expect(page.locator(".iq-print")).toBeVisible();
-  await expect(page.locator(".iq-print tbody tr")).toHaveCount(3);
-  await expect(page.locator(".iq-print")).toContainText(ANS);
-  await expect(page.locator(".iq-print"), "출제 의도는 인쇄에 넣지 않음(원본 PDF 와 같음)").not.toContainText("가상 출제 의도");
-  for (const s of [".iq-grid", ".top", ".head"]) await expect(page.locator(s).first()).toBeHidden();
+  for (const x of [".iq-grid", ".top", ".head"]) await expect(page.locator(x).first()).toBeHidden();
   await shot(page, "07_인쇄");
   await page.emulateMedia({ media: "screen" });
+  await page.evaluate(() => dispatchEvent(new Event("afterprint")));
+  await expect(page.locator("#paper-print")).toHaveCount(0);
+  // 학교가 비어 있으면 파일 이름 = (학교 미입력) — 예전 소속미상(출력물 둘러보기 12-17 결정 7)
+  const sch0 = (await db`select school_name from people.students where id = ${S.A}`)[0].school_name;
+  await db`update people.students set school_name = '' where id = ${S.A}`;
+  try {
+    await page.reload();
+    expect(await printOnce()).toMatch(/^\[자소서_예상질문\] 가상질갑\(학교 미입력\)$/);
+    await page.evaluate(() => dispatchEvent(new Event("afterprint")));
+  } finally { await db`update people.students set school_name = ${sch0} where id = ${S.A}`; }
 });
 
 // 6-14(예상질문 답 첨삭, 문서 65): 선생님이 학생 답에서 문장을 골라 색·메모 달기 → 고치기 → 다른 선생님이 먼저 고침(409) → 삭제 · 열람은 보기만.
@@ -224,7 +293,9 @@ test("6-14 답 첨삭(관리): 문장 골라 색·메모 달기 · 목록·칩·
   await expect(page.locator("#toasts")).toContainText("첨삭을 달았습니다");
   await expect(page.locator(".head .savest")).toHaveText("저장됨");
   await expect(list.locator(".iq-item").first()).toContainText("첨삭 1");
-  await expect(d.locator("mark.ps-mk.green")).toHaveText("1지어낸 답");
+  // 항목 116: 색은 답 칸 안(칸 뒤 색 층)에 — 답은 한 칸에만(색칠 미리 보기 칸을 따로 두지 않음)
+  await expect(d.locator(".an-bd mark.an-mk.green")).toHaveText("지어낸 답");
+  await expect(d.locator(".ps-prev"), "답이 두 번 보이지 않음").toHaveCount(0);
   await expect(notes.locator(".ps-alist li")).toHaveCount(1);
   await expect(notes).toContainText("가상 첨삭 메모: 구체적인 예를 더 쓰세요.");
   await pickIn(page, 3, 3);
@@ -247,7 +318,7 @@ test("6-14 답 첨삭(관리): 문장 골라 색·메모 달기 · 목록·칩·
   await w.getByLabel(/메모/).fill("가상 고친 메모");
   await w.getByRole("button", { name: "저장" }).click();
   await expect(page.locator("#toasts")).toContainText("첨삭을 고쳤습니다");
-  await expect(d.locator("mark.ps-mk.blue")).toHaveText("2지어낸 답");
+  await expect(d.locator(".an-bd mark.an-mk.blue")).toHaveText("지어낸 답");
   // 409: 창을 연 사이 다른 선생님이 먼저 고침 → 창에 까닭 · [저장 안 됨] · 쓴 메모 그대로 → [새로 불러오기]
   await notes.locator(".ps-alist li").nth(1).getByRole("button", { name: "수정" }).click();
   w = dlg(page, "첨삭 고치기");
@@ -290,25 +361,31 @@ test("6-14 답 첨삭(관리): 문장 골라 색·메모 달기 · 목록·칩·
   await p2.setViewportSize({ width: 1440, height: 900 });
   await open(p2, "iq-vw@test.kr", iqUrl());
   await expect(p2.getByLabel("질문 목록").locator(".iq-item").first()).toContainText("첨삭 1");
-  await expect(p2.getByLabel("고른 질문").locator("mark.ps-mk.blue")).toHaveText("1지어낸 답");
+  await expect(p2.getByLabel("고른 질문").locator(".an-bd mark.an-mk.blue")).toHaveText("지어낸 답");
+  await expect(p2.getByLabel("고른 질문").locator(".ps-prev"), "답이 두 번 보이지 않음").toHaveCount(0);
   await expect(p2.getByLabel("첨삭 메모")).toContainText("가상 다른 선생님 메모");
   for (const b of ["수정", "삭제", "색·메모 달기"]) await expect(p2.getByRole("button", { name: b, exact: true })).toHaveCount(0);
-  await expect(p2.locator(".iq-read")).toHaveCount(0);
-  // PR #115 검수 낮음 1: 열람은 고르는 칸이 없으니 목록의 문장도 누르는 단추가 아님 — 눌러도 '원문 수정됨' 알림이 뜨지 않음
+  // 항목 116: 열람도 답은 읽기 전용 칸 한 칸(색은 칸 안) — 목록 문장을 누르면 그 문장을 칸에서 골라 보임(PR #115 검수 낮음 1 의 '원문 수정됨' 잘못 알림은 그대로 없음)
+  await expect(p2.locator(".iq-read")).toHaveAttribute("readonly", "");
   const vn = p2.getByLabel("첨삭 메모");
-  await expect(vn.locator(".iq-qbtn")).toHaveCount(0);
-  await vn.locator(".ps-alist li .ps-q").first().click();
+  await vn.locator(".ps-alist li .iq-qbtn").first().click();
+  expect(await p2.locator(".iq-read").evaluate((t: HTMLTextAreaElement) => [t.selectionStart, t.selectionEnd])).toEqual([9, 14]);
   await expect(p2.locator("#toasts"), "원문이 그대로인데 '원문 수정됨'으로 잘못 알리지 않음").not.toContainText("원문 수정됨");
   await clean(p2, "6-14 첨삭(열람)");
   await p2.close();
 });
 
-test("채점 근거 탭: 관리 = 점수/배점·설명 · 열람 = 근거 문장만 · 요약(🚨) · 리포트(관리자 전용·SYSTEM_DATA 지움) · 진단 이력에서 열기", async ({ page, browser }) => {
-  await open(page, "iq-ad@test.kr", `/#/weiz/admission/${S.A}`);
-  await page.getByRole("link", { name: "채점 근거" }).first().click();
-  await expect(page).toHaveURL(new RegExp(`/${S.A}/basis(/\\d+)?$`));
-  await expect(page.getByLabel("채점 요약")).toContainText("301점 🚨");
-  await expect(page.getByLabel("채점 요약")).toContainText(`지원: ${SCH}`);
+test("점수 근거 탭: 관리 = 점수/배점·설명 · 열람 = 근거 문장만 · 요약(🚨) · 리포트(관리자 전용·SYSTEM_DATA 지움) · 진단 이력에서 열기", async ({ page, browser }) => {
+  await open(page, "iq-ad@test.kr", `/#/weiz/record/${S.A}`);
+  await page.getByRole("link", { name: "점수 근거" }).first().click();
+  // 진단 이력의 [점수 근거] = 학생 화면 위 큰 겹침(항목 117 뼈대 9절 6번) — 주소엔 ?v=b.… 만
+  await expect(page).toHaveURL(new RegExp(`/record/${S.A}\\?(.*&)?v=b\\.${S.A}\\.\\d+(&|$)`));
+  await expect(page.getByRole("dialog", { name: "점수 근거" })).toBeVisible();
+  await expect(page.getByLabel("진단 요약")).toContainText("301점 🚨");
+  // 옛 과학고 채점 결과: 서버가 진단 결과표를 주지 않으므로(admReport 409) 겹침에 결과표 탭을 두지 않음(#204 검수 A)
+  await expect(page.getByRole("dialog", { name: "점수 근거" }).getByRole("tab", { name: "학부모용" })).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "점수 근거" }).getByRole("tab", { name: "점수 근거" })).toBeVisible();
+  await expect(page.getByLabel("진단 요약")).toContainText(`지원: ${SCH}`);
   const rep = page.getByLabel("AI 종합 평가 리포트");
   await expect(rep).toContainText("가상 종합 평가");
   for (const t of ["가상 관리자 전용", "SYSTEM_DATA", "999"]) await expect(rep).not.toContainText(t);
@@ -316,26 +393,40 @@ test("채점 근거 탭: 관리 = 점수/배점·설명 · 열람 = 근거 문�
   await expect(cards).toHaveCount(30);
   await expect(cards.first().locator(".chip")).toContainText("/");
   await expect(cards.first()).toContainText("(-25점)");
-  await clean(page, "채점 근거(관리)");
+  await clean(page, "점수 근거(관리)");
   await shot(page, "08_채점근거_관리");
   const p2 = await browser.newPage();
-  await open(p2, "iq-vw@test.kr", `/#/weiz/admission/${S.A}/basis`);
+  await open(p2, "iq-vw@test.kr", `/#/weiz/record/${S.A}/basis`);
   await expect(p2.locator(".bs-card")).toHaveCount(30);
   await expect(p2.locator(".bs-card .chip")).toHaveCount(0);
   await expect(p2.locator(".bs-desc")).toHaveCount(0);
   await expect(p2.locator(".bs-card").first()).not.toContainText("(-25점)");
-  await clean(p2, "채점 근거(열람)");
+  await clean(p2, "점수 근거(열람)");
   await shot(p2, "09_채점근거_열람");
-  await p2.goto(`/#/weiz/admission/${S.B}/basis`);
-  await expect(p2.getByText("옛 과학고 채점 결과가 없습니다")).toBeVisible();
+  await p2.goto(`/#/weiz/record/${S.B}/basis`);
+  await expect(p2.getByText("아직 진단 결과가 없습니다", { exact: false })).toBeVisible(); // 항목 116: 새 진단도 이 탭에 나와 빈 글이 바뀜
   await p2.close();
 });
 
 test("권한: 맡지 않은 센터 학생은 열 수 없음 · 주소의 학생과 등록 줄이 다르면 알림", async ({ page }) => {
   await open(page, "iq-sad@test.kr", iqUrl("B"));
   await expect(page.getByText("입시 관리 학생이 아닙니다")).toBeVisible();
-  await page.goto(`/#/weiz/admission/${S.B}/interview/${S.tA}`);
+  await page.goto(`/#/weiz/interview/${S.B}/${S.tA}`);
   await expect(page.getByText("주소의 학생과 입시 등록이 서로 맞지 않습니다")).toBeVisible();
+});
+
+// #163 검수 L2: 한 칸 기준을 900 → 767px 로 옮겨 768~900px 은 목록·고른 질문이 옆으로 놓인다 — 그 폭에서 넘침·겹침이 없는지
+test("중간 폭(768·900px): 예상질문 탭 · 옆으로 밀리지 않음 · 겹침 없음", async ({ page }) => {
+  await open(page, "iq-ad@test.kr", iqUrl());
+  for (const w of [768, 900]) {
+    await page.setViewportSize({ width: w, height: 900 });
+    await expect(page.getByLabel("고른 질문")).toBeVisible();
+    const [a, b] = [await page.getByLabel("질문 목록").boundingBox(), await page.getByLabel("고른 질문").boundingBox()];
+    expect(b!.x, `${w}: 고른 질문이 목록 옆에`).toBeGreaterThanOrEqual(a!.x + a!.width - 1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${w}: 옆으로 밀리지 않음`).toBe(true);
+    await clean(page, `예상질문 탭 ${w}`);
+    await shot(page, `10m_예상질문_${w}`);
+  }
 });
 
 test("좁은 화면(390px): 예상질문 탭 한 칸 · 옆으로 밀리지 않음", async ({ page }) => {
@@ -351,9 +442,9 @@ test("좁은 화면(390px): 예상질문 탭 한 칸 · 옆으로 밀리지 않�
   await shot(page, "10_예상질문_390");
   await page.getByLabel("첨삭 메모").scrollIntoViewIfNeeded();
   await shot(page, "10b_첨삭메모_390", false);
-  await page.goto(`/#/weiz/admission/${S.A}/basis`);
+  await page.goto(`/#/weiz/record/${S.A}/basis`);
   await expect(page.locator(".bs-card")).toHaveCount(30);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), "채점 근거도 옆으로 밀리지 않음").toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), "점수 근거도 옆으로 밀리지 않음").toBe(true);
   await shot(page, "11_채점근거_390");
   sql(`update core.workspace_areas set ready = false where area = 'admission'`);
 });

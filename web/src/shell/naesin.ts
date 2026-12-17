@@ -1,6 +1,6 @@
 // 내신(위 메뉴): 옛 [성적 › 내신] 과 옛 [분석] 을 한 메뉴로(docs/화면_기준.md 1-2, 계획서 3장).
-// 왼쪽 = 화면 목록 10개, 묶음 둘: [성적](영역 scores_naesin) 성적 입력 · 통계 · 학교별 추이 · 학생별 추이 · 우수자 이미지
-//                                  [기출 분석](영역 analysis) 문항 입력 · 문항 리포트 · 출제 통계 · 기출 시험 목록 · 내신 설정(관리)
+// 왼쪽 = 화면 목록 10개, 묶음 둘 + 아래 칸: [내신 성적](영역 scores_naesin) 성적 입력 · 성적 통계 · 학교별 추이 · 학생별 추이 · 우수자 명단
+//                                  [기출 분석](영역 analysis) 문항 입력 · 문항 리포트 · 출제 통계 · 기출 시험 목록 / 아래 칸 내신 설정(관리)
 // 조건 줄 = 두 묶음이 같이 쓰는 하나: 센터 · 학년도 · 과목 · 학교(학교급 포함) · 학년 · 시험 4개(기록 있는 시험에 점).
 // 고른 값은 주소(?c=&y=&s=&l=&sc=&g=&e=)에 남아 화면을 옮겨도 이어진다. 이번에는 같은 값만 이어 준다(두 묶음 상태를 하나로 합치지 않음).
 // 주소: #/<작업공간>/naesin/<화면 키>. 성적 = input·stats·school·student·honor·log, 기출 분석 = route.ts PAPER_KEYS(qinput…).
@@ -11,13 +11,15 @@ import { paperMark, scoreMark } from "../shared/core/naesin_pick";
 import type { App, View } from "./app";
 import { can } from "./app";
 import { cf, condBar, head, screenNav } from "./layout";
-import { unknownScreen } from "./denied";
+import { orgGo, unknownScreen } from "./denied";
 import { NAESIN_SCREENS, naesinView } from "../areas/scores/naesin/view";
 import { loadMarks as loadNMarks, N, savePick as saveN, schoolsOf as nSchools, subjectsOf as nSubjects } from "../areas/scores/naesin/state";
+import { applyHonorQ, honorQ } from "../areas/scores/naesin/honor";
+import { qRows } from "../areas/scores/naesin/results";
 import { analysisView, PAPER_SCREENS, paperPick } from "../areas/analysis/view";
-import { A, activeSubjects, loadMarks as loadAMarks, schoolsOf as aSchools, yearOptions } from "../areas/analysis/state";
+import { A, activeSubjects, loadMarks as loadAMarks, schoolsOf as aSchools, shownSchools, statsLevel, yearOptions } from "../areas/analysis/state";
 
-const ICON: Record<string, string> = { input: "pencil", stats: "bars", school: "trend", student: "users", honor: "doc", log: "history",
+const ICON: Record<string, string> = { input: "pencil", stats: "bars", school: "trend", student: "users", honor: "list", log: "history",
   qinput: "pencil", qreport: "doc", qstats: "bars", qlist: "list", qsettings: "gear" };
 const toPaper = Object.fromEntries(Object.entries(PAPER_KEYS).map(([k, v]) => [v, k])) as Record<string, string>;
 const SLOTS: [number, string][] = [[1, "중간"], [1, "기말"], [2, "중간"], [2, "기말"]];
@@ -27,48 +29,98 @@ const LEVEL: Record<string, string> = { 중: "중학교", 고: "고등학교" };
 const areaOn = (app: App, area: string): boolean =>
   can(app, area, "viewer") && app.me.areas.some((a) => a.workspace_id === app.ws && a.area === area && a.ready);
 
-/** 고른 값(주소 조건) — 지금 보고 있는 묶음의 상태에서 */
-type Q = Record<string, string | number>;
-const qOf = (paper: boolean): Q => paper
-  ? { c: A.center, y: A.year, s: A.subject, l: A.level, sc: A.school, g: A.grade, e: A.sem ? `${A.sem}-${A.period}` : "" }
-  : { c: N.center, y: N.year, s: N.subject, l: N.level, sc: N.school, g: N.grade, e: `${N.sem}-${N.period}` };
+/** 화면마다 효과 없는 조건 칸(화면_기준 3-0) — 이 한 곳에서 정한다. 숨긴 칸의 값은 그 화면의 조건 줄 목록·요약 글·기록 점·주소에 쓰지 않고(주소에서 읽지도 않음),
+ *  상태에는 그대로 남겨 칸이 있는 화면으로 돌아가면 다시 쓴다(지우지 않음). 왼쪽 화면 목록 링크는 모든 값을 싣는다.
+ *  우수자 명단 = 센터 전체(학교급·학교·학년 없음) · 학교별 추이 = 모든 학년도·모든 회차 · 학생별 추이 = 모든 회차·모든 학교급 · 기출 시험 목록 = 시험·학교급 없음 */
+type Field = "year" | "exam" | "level" | "school" | "grade";
+const HIDE: Record<string, Field[]> = { honor: ["level", "school", "grade"], school: ["year", "exam"], student: ["exam", "level"] };
+const HIDE_PAPER: Record<string, Field[]> = { list: ["exam", "level"] };
+/** tab = 성적 화면 키(input·student…) 또는 기출 분석 탭 키(list·stats…) */
+export const hiddenOf = (paper: boolean, tab: string): Set<Field> => new Set((paper ? HIDE_PAPER : HIDE)[tab] ?? []);
+const Q_KEY: Record<Field, string> = { year: "y", exam: "e", level: "l", school: "sc", grade: "g" };
+/** 주소 화면 키 → 조건 줄 탭 키(기출 분석은 qlist → list) */
+const tabOf = (paper: boolean, screen: string): string => (paper ? PAPER_KEYS[screen] ?? "" : screen);
 
-/** 주소 조건을 한 묶음 상태에 넣는다(그 묶음 상태가 이 작업공간 것이고 처음 목록을 받은 뒤에만 — 부르는 쪽이 확인) */
-function applyQ(q: Record<string, string>, paper: boolean): void {
+/** 고른 값(주소 조건) — 지금 보고 있는 묶음의 상태에서. screen 을 주면 그 화면이 숨기는 칸은 빼고(주소에 새지 않게), 안 주면 모두(왼쪽 화면 목록 링크) */
+type Q = Record<string, string | number>;
+const qOf = (paper: boolean, screen = ""): Q => {
+  const q: Q = paper
+    ? { c: A.center, y: A.year, s: A.subject, l: A.level, sc: A.school, g: A.grade, e: A.sem ? `${A.sem}-${A.period}` : "" }
+    : { c: N.center, y: N.year, s: N.subject, l: N.level, sc: N.school, g: N.grade, e: `${N.sem}-${N.period}`, ...(screen === "honor" ? honorQ(N.ws, N.center) : {}) }; // 우수자 명단만: 기준 점수·거른 학교
+  for (const f of hiddenOf(paper, tabOf(paper, screen))) delete q[Q_KEY[f]];
+  return q;
+};
+
+/** 숨긴 칸의 값은 주소에 싣지 않으므로, 새로 고쳐도 남게 이 탭의 저장(sessionStorage)에 고른 값 전부를 둔다(#154 확인 검수 L-1).
+ *  센터·과목은 브라우저 저장(savePick)이 따로 맡는다. 학년도·시험은 사람이 고른 것만(저절로 고른 것은 다음에도 저절로 고르게).
+ *  주소를 남에게 준 경우 받는 사람의 탭에는 이 저장이 없어 그 사람의 기본값(기록 있는 가장 최근 시험)으로 열린다 */
+const KEEP = (paper: boolean, ws: string) => `whub.naesin.q.${paper ? "a" : "n"}.${ws}`;
+function keepQ(paper: boolean): void {
+  const q = qOf(paper), out: Record<string, string> = {};
+  for (const k of ["c", ...Object.values(Q_KEY)]) out[k] = String(q[k] ?? "");
+  if (!paper && N.autoYear) delete out.y;
+  if (!paper && !N.userExam) delete out.e;
+  try { sessionStorage.setItem(KEEP(paper, paper ? A.ws : N.ws), JSON.stringify(out)); } catch { /* 저장 불가 브라우저 */ }
+}
+function keptQ(paper: boolean): Record<string, string> {
+  try { const v = JSON.parse(sessionStorage.getItem(KEEP(paper, paper ? A.ws : N.ws)) ?? "{}"); return v && typeof v === "object" ? v : {}; } catch { return {}; }
+}
+
+/** 주소 조건을 한 묶음 상태에 넣는다(그 묶음 상태가 이 작업공간 것이고 처음 목록을 받은 뒤에만 — 부르는 쪽이 확인).
+ *  이 화면이 숨기는 칸은 주소에서 읽지 않고, 주소에 없거나 숨긴 칸은 이 탭의 저장(keepQ)에서 채운다 */
+function applyQ(url: Record<string, string>, paper: boolean, screen: string): void {
+  const hid = hiddenOf(paper, tabOf(paper, screen));
+  const k0 = keptQ(paper), kept = url.c && k0.c && url.c !== k0.c ? {} : k0; // 다른 센터 주소면 저장 값(학교 등)은 쓰지 않는다
+  const q: Record<string, string> = { ...kept };
+  for (const [k, v] of Object.entries(url)) if (!(Object.keys(Q_KEY) as Field[]).some((f) => hid.has(f) && Q_KEY[f] === k)) q[k] = v;
   if (!Object.keys(q).length) return;
+  const h = new Set([...hid].filter((f) => !(Q_KEY[f] in kept))); // 숨긴 칸: 저장 값이 있으면 그것으로, 없으면 건드리지 않음(상태에 남은 값 그대로)
   const num = (k: string) => Number(q[k] ?? "") || 0;
   const [es, ep] = (q.e ?? "").split("-");
   const sem = Number(es) || 0, period = ep === "중간" || ep === "기말" ? ep : "";
   if (!paper) {
     if (num("c") && N.boot?.centers.some((c) => c.id === num("c"))) N.center = num("c");
-    if (num("y")) N.year = num("y");
+    if (num("y") && !h.has("year")) { N.year = num("y"); N.autoYear = false; }
     if (q.s) N.subject = q.s;
-    N.level = q.l === "중" || q.l === "고" ? q.l : "";
-    N.school = num("sc"); N.grade = [1, 2, 3].includes(num("g")) ? num("g") : 0;
-    if (sem && period) { N.sem = sem; N.period = period; }
+    if (!h.has("level")) N.level = q.l === "중" || q.l === "고" ? q.l : "";
+    if (!h.has("school")) N.school = num("sc");
+    if (!h.has("grade")) N.grade = [1, 2, 3].includes(num("g")) ? num("g") : 0;
+    if (sem && period && !h.has("exam")) { N.sem = sem; N.period = period; N.auto = false; N.userExam = true; }
   }
   else {
     if (num("c") && A.boot?.centers.some((c) => c.id === num("c"))) A.center = num("c");
-    if (num("y")) A.year = num("y");
+    if (num("y") && !h.has("year")) A.year = num("y");
     if (q.s) A.subject = q.s;
     const sc = aSchools().find((s) => s.id === num("sc"));
-    A.school = sc ? sc.id : 0;
-    if (sc) A.level = sc.level; else if (q.l === "중" || q.l === "고") A.level = q.l;
-    A.grade = [1, 2, 3].includes(num("g")) ? num("g") : 0;
-    A.sem = sem && period ? sem : 0; A.period = sem && period ? period : "";
+    if (!h.has("school")) A.school = sc ? sc.id : 0;
+    if (sc && !h.has("school")) A.level = sc.level; else if ((q.l === "중" || q.l === "고") && !h.has("level")) A.level = q.l;
+    if (!h.has("grade")) A.grade = [1, 2, 3].includes(num("g")) ? num("g") : 0;
+    if (!h.has("exam")) { A.sem = sem && period ? sem : 0; A.period = sem && period ? period : ""; }
   }
 }
 
 const pend = { n: true, a: true, ws: "", paper: null as boolean | null };
+/** 사람이 시험 단추를 직접 누른 적이 있는지(두 묶음 공용). N.userExam 은 주소의 시험(e=)도 고른 것으로 쳐서 화면을 옮길 때 실려 온 시험과 가르지 못한다 */
+let examByHand = false;
+/** 출제 통계 첫 시험: 사람이 시험 단추를 누른 적이 없고 지금 시험에 문항 기록이 없으면 기록 있는 마지막 시험으로.
+ *  기록이 하나도 없거나 '전체'면 그대로. 성적 쪽 첫 시험 고르기(기록 있는 가장 최근 시험)와 같은 뜻 — 성적에서 저절로 고른 시험을 그대로 들고 와 빈 통계가 뜨던 것 */
+function statsExam(): void {
+  if (examByHand || !A.sem || !A.marks?.papers || A.marksAt !== `${A.center}|${A.year}|${A.subject}`) return;
+  const f = { school: A.school || undefined, grade: A.grade || undefined };
+  if (paperMark(A.marks, { sem: A.sem, period: A.period, ...f })) return;
+  const hit = [...SLOTS].reverse().find(([sem, period]) => paperMark(A.marks, { sem, period, ...f }));
+  if (hit) [A.sem, A.period] = hit;
+}
 export function naesinMenu(app: App): View {
   const scoreOn = areaOn(app, "scores_naesin"), paperOn = areaOn(app, "analysis");
-  const want = app.route.parts[0] ?? "";
+  // 메뉴 첫 화면(주소에 화면이 없을 때): 입력 권한이 없으면 보는 화면 — 성적은 성적 통계, 기출 분석만이면 출제 통계. 입력 권한이면 그대로 입력 화면
+  const want = app.route.parts[0] || (scoreOn ? (can(app, "scores_naesin", "editor") ? "" : "stats") : paperOn && !can(app, "analysis", "editor") ? "qstats" : "");
   const paperKey = PAPER_KEYS[want];
   const paper = paperOn && (!!paperKey || !scoreOn);
   if (!scoreOn && !paperOn) return { main: html`${head({ title: "내신" })}<div class="content"><div class="empty">내신을 볼 권한이 없습니다. 원장님께 요청하세요.</div></div>` };
   // 화면 목록에 없는 세부 주소는 안내(모의고사·실전특강·관리와 같은 판정)
   const missing = unknownScreen("내신", want, [...NAESIN_SCREENS.map((s) => s.key), "log", ...Object.keys(PAPER_KEYS)],
-    { href: href(app.ws, "naesin"), label: scoreOn ? "‘성적 입력’ 화면으로 가기" : "‘문항 입력’ 화면으로 가기" });
+    { href: href(app.ws, "naesin"), label: `‘${scoreOn ? (can(app, "scores_naesin", "editor") ? "성적 입력" : "성적 통계") : can(app, "analysis", "editor") ? "문항 입력" : "출제 통계"}’ 화면으로 가기` });
   if (missing) return { side: nav(app, scoreOn, paperOn, "", app.route.q), main: missing };
   // 주소 조건은 묶음마다 그 묶음이 처음 목록을 받은 뒤 넣는다: 성적 입력(소라)에서 [문항 입력]을 누르면 기출 분석이 아직 목록을 받기 전이라
   // 한 번에 넣으면 기출 분석이 기본 센터(다래)로 열렸다(12-11 사진 점검). 주소가 바뀌었거나 묶음을 옮겼거나 작업공간이 바뀌면 그 묶음에 넣을 일이 생긴다.
@@ -79,11 +131,12 @@ export function naesinMenu(app: App): View {
     else { pend.n = true; N.marksKey = ""; }
     pend.paper = paper;
   }
-  if (pend.n && N.boot && N.ws === app.ws) { applyQ(app.route.q, false); pend.n = false; }
-  if (pend.a && A.boot && A.ws === app.ws) { applyQ(app.route.q, true); pend.a = false; }
+  if (pend.n && N.boot && N.ws === app.ws) { applyQ(app.route.q, false, want); applyHonorQ(app.route.q, app.ws, N.center); pend.n = false; }
+  if (pend.a && A.boot && A.ws === app.ws) { applyQ(app.route.q, true, want); pend.a = false; }
+  if (paper && paperKey === "stats") statsExam();
   const v = paper ? analysisView(app, paperKey ?? "input", (tab) => cond(app, true, tab)) : naesinView(app, want, () => cond(app, false, want));
   const ready = paper ? !!A.boot && A.ws === app.ws : !!N.boot && N.ws === app.ws;
-  if (ready) markQ("naesin", qOf(paper));
+  if (ready) { markQ("naesin", qOf(paper, want)); keepQ(paper); }
   const on = paper ? (paperKey ? want : "qinput") : (want === "log" ? "input" : NAESIN_SCREENS.some((s) => s.key === want) ? want : "input");
   return { side: nav(app, scoreOn, paperOn, on, ready ? qOf(paper) : app.route.q), main: v.main };
 }
@@ -91,15 +144,19 @@ export function naesinMenu(app: App): View {
 function nav(app: App, scoreOn: boolean, paperOn: boolean, on: string, q: Q): TemplateResult {
   const adm = can(app, "analysis", "admin");
   const item = (key: string, label: string) => ({ href: withQ(href(app.ws, "naesin", key), q), label, icon: ICON[key] ?? "doc", on: key === on });
+  // 묶음 제목은 두 묶음이 다 보일 때만 그려진다(screenNav). 내신 설정(기출 분석 관리)은 바닥에 붙은 아래 칸
+  const paper = paperOn ? PAPER_SCREENS.filter((s) => !s.admin || adm) : [];
   return screenNav([
-    { title: scoreOn && paperOn ? "성적" : undefined, items: scoreOn ? NAESIN_SCREENS.map((s) => item(s.key, s.label)) : [] },
-    { title: scoreOn && paperOn ? "기출 분석" : undefined, items: paperOn ? PAPER_SCREENS.filter((s) => !s.admin || adm).map((s) => item(toPaper[s.key], s.label)) : [] },
-  ], { label: "내신 화면" });
+    { title: "내신 성적", items: scoreOn ? NAESIN_SCREENS.map((s) => item(s.key, s.label)) : [] },
+    { title: "기출 분석", items: paper.filter((s) => s.key !== "settings").map((s) => item(toPaper[s.key], s.label)) },
+  ], { bottom: paper.filter((s) => s.key === "settings").map((s) => item(toPaper[s.key], s.label)), label: "내신 화면" });
 }
 
 /** 고른 뒤: 두 묶음 상태를 같이 바꾸고 주소에 적은 다음 다시 그린다. 기출 분석에서는 저장 안 된 문항 입력이 있으면 먼저 묻는다(B-28) */
-function pick(app: App, paper: boolean, fn: () => void): void {
-  const done = () => { markQ("naesin", qOf(paper)); };
+function pick(app: App, paper: boolean, fn: () => void, exam = false): void {
+  // 첫 화면 시험 고르기(덧붙임 9-8): 사람이 시험을 고르면 그 뒤로는 저절로 고르지 않는다. 센터·과목·학년도 등을 바꾸면 아직 시험을 고른 적이 없을 때만 그 범위에서 다시 고른다
+  if (exam) { N.auto = false; N.userExam = true; examByHand = true; } else if (!N.userExam) { N.auto = true; N.triedYears = []; }
+  const done = () => { markQ("naesin", qOf(paper, app.route.parts[0] ?? "")); keepQ(paper); };
   if (paper) { void paperPick(app, () => { fn(); done(); }); return; }
   fn(); saveN(); done(); app.redraw();
 }
@@ -124,27 +181,39 @@ function cond(app: App, paper: boolean, tab: string): TemplateResult {
   }
   const years = paper ? yearOptions() : [...new Set([...boot.years, thisSchoolYear() + 1, thisSchoolYear(), thisSchoolYear() - 1])].sort((x, y) => y - x);
   const subs = paper ? activeSubjects() : nSubjects(N.center);
-  const allSchools = paper ? aSchools().filter((s) => s.active) : nSchools(N.center);
+  const allSchools = paper ? shownSchools() : nSchools(N.center);
   const lvls = ["중", "고"].filter((l) => allSchools.some((s) => s.level === l));
-  const curLvl = S.level && lvls.includes(S.level) ? S.level : "";
+  const hid = hiddenOf(paper, tab);
+  const noYear = hid.has("year"), noExam = hid.has("exam"), noLevel = hid.has("level");
+  // 우수자 명단은 센터 전체(학교·학년과 상관없음). 학교는 학교별 표의 줄을 눌러 거른다
+  const centerWide = hid.has("school") && hid.has("grade");
+  // 숨긴 학교급은 학교 목록·요약 글·기록 점에 쓰지 않는다(H-1: 입력에서 고른 '고등'이 학생별 추이의 학교 목록을 거르던 것)
+  const curLvl = !noLevel && S.level && lvls.includes(S.level) ? S.level : "";
   const schools = curLvl ? allSchools.filter((s) => s.level === curLvl) : allSchools;
   if (paper && A.subject && A.marksKey !== `${A.center}|${A.year}|${A.subject}`) void loadAMarks(app);
   if (!paper && N.subject && N.marksKey !== `${N.center}|${N.year}|${N.subject}`) void loadNMarks(app);
-  const rows = N.sheet?.rows ?? [];
+  const rows = noExam ? [] : N.sheet?.rows ?? []; // 건수는 고른 시험의 기록 — 시험 칸을 숨긴 화면에서는 세지 않는다
   const cnt = (id: number) => paper ? (A.marks?.papers ?? A.list ?? []).filter((p) => p.school_id === id).length : rows.filter((r) => r.school_id === id).length;
+  // 시험 칸을 숨긴 추이 화면(학교별·학생별)은 고른 시험이 없으니, '사용 안 함' 학교도 모든 학년도 기록에 있으면 목록에 둔다(#154 확인 검수 L-3). 그 화면 본문과 같은 자료(qRows 전 학년도)
+  const everRows = !paper && noExam ? qRows(app, true) ?? [] : [];
+  const ever = (id: number) => everRows.some((r) => r.school_id === id);
   const allowAll = !paper || tab === "stats";
+  // 효과 없는 칸(숨김)은 위 hiddenOf 한 곳에서 정한다
   const lvlSel = lvls.length > 1 ? cf(sel("학교급", (v) => pick(app, paper, both((s) => {
     s.level = v;
     if (v && s.school && allSchools.find((x) => x.id === s.school)?.level !== v) s.school = 0;
-  })), html`${paper && tab === "stats" ? nothing : html`<option value="" ?selected=${!curLvl}>전체 학교급</option>`}${lvls.map((l) => html`<option value=${l} ?selected=${(paper && tab === "stats" ? (curLvl || lvls[0]) : curLvl) === l}>${LEVEL[l]}</option>`)}`)) : nothing;
+  })), html`${paper && tab === "stats" ? nothing : html`<option value="" ?selected=${!curLvl}>전체 학교급</option>`}${lvls.map((l) => html`<option value=${l} ?selected=${(paper && tab === "stats" ? statsLevel() : curLvl) === l}>${LEVEL[l]}</option>`)}`)) : nothing;
   const schoolVal = S.school ? String(S.school) : "0";
+  // '학교 전체' 줄: 학교급이 골라져 있으면 그 학교급 전체(아래 요약 글과 같은 꼴) · 건수도 그 학교급 줄만(표와 같은 수). 기출 통계는 학교급 칸이 늘 하나를 보이므로(없으면 첫 학교급) 그 학교급 전체
+  const allName = curLvl ? `${LEVEL[curLvl]} 전체` : "전체 학교", allRows = curLvl ? rows.filter((r) => r.level === curLvl).length : rows.length;
+  const statsAll = lvls.length ? `${LEVEL[statsLevel()]} 전체` : "전체 학교";
   const schoolSel = sel("학교", (v) => pick(app, paper, () => {
     const id = Number(v), sc = allSchools.find((s) => s.id === id);
     N.school = id; A.school = id;
     if (sc) { A.level = sc.level; N.level = sc.level; }
   }), html`
-    <option value="0" ?selected=${schoolVal === "0"}>${!paper ? `전체 학교 · ${rows.length}건` : tab === "stats" ? "전체 학교" : "학교를 고르세요"}</option>
-    ${(curLvl ? [curLvl] : lvls).map((l) => html`<optgroup label=${LEVEL[l]}>${schools.filter((s) => s.level === l && (paper || s.active || cnt(s.id))).map((s) =>
+    <option value="0" ?selected=${schoolVal === "0"}>${!paper ? (noExam ? allName : `${allName} · ${N.sheet && !N.loading ? `${allRows}건` : "…"}`) : tab === "stats" ? statsAll : "학교를 고르세요"}</option>
+    ${(curLvl ? [curLvl] : lvls).map((l) => html`<optgroup label=${LEVEL[l]}>${schools.filter((s) => s.level === l && (paper || s.active || cnt(s.id) || ever(s.id))).map((s) =>
       html`<option value=${String(s.id)} ?selected=${schoolVal === String(s.id)}>${s.name}${s.active ? "" : " (사용 안 함)"}${cnt(s.id) ? ` · ${cnt(s.id)}건` : ""}</option>`)}</optgroup>`)}`);
   const grades: [string, string][] = allowAll ? [["0", "전체"], ["1", "1학년"], ["2", "2학년"], ["3", "3학년"]] : [["1", "1학년"], ["2", "2학년"], ["3", "3학년"]];
   const mark = (sem: number, period: string): string | undefined => {
@@ -152,7 +221,7 @@ function cond(app: App, paper: boolean, tab: string): TemplateResult {
       const p = paperMark(A.marks, { sem, period, school: A.school || undefined, grade: A.grade || undefined, exact: tab !== "stats" });
       return p ? `${p.n}문항${p.has_comment ? " · 총평" : ""}` : undefined;
     }
-    const n = scoreMark(N.marks, { sem, period, school: N.school, grade: N.grade, level: curLvl });
+    const n = scoreMark(N.marks, centerWide ? { sem, period, school: 0, grade: 0, level: "" } : { sem, period, school: N.school, grade: N.grade, level: curLvl });
     return n && n > 0 ? `${n}명` : undefined;
   };
   const curE = S.sem ? `${S.sem}-${S.period}` : "";
@@ -161,21 +230,22 @@ function cond(app: App, paper: boolean, tab: string): TemplateResult {
     ...SLOTS.map(([s, p]) => [`${s}-${p}`, `${s}학기 ${p}`, mark(s, p)] as [string, string, string?]),
   ];
   const scopeSel = paper && tab === "list" ? cf(sel("범위", (v) => { A.listScope = v as typeof A.listScope; app.redraw(); }, html`
-    ${([["school", "고른 학교·학년"], ["school_all", "고른 학교 전체 학년"], ["all", "센터 전체 학교"]] as const).map(([v, l]) => html`<option value=${v} ?selected=${A.listScope === v}>${l}</option>`)}`)) : nothing;
+    ${([["school", "고른 학교·학년"], ["school_all", "고른 학교 전체 학년"], ["all", "센터 전체 학교"]] as const).map(([v, l]) => html`<option value=${v} ?disabled=${!A.school && v !== "all"} ?selected=${(A.school ? A.listScope : "all") === v}>${l}</option>`)}`)) : nothing; // 학교를 고르기 전에는 목록이 센터 전체(stats.ts listView) — 보이는 범위와 같게
   const center = boot.centers.find((c) => c.id === S.center)?.name;
-  const scName = S.school ? allSchools.find((s) => s.id === S.school)?.name : curLvl ? `${LEVEL[curLvl]} 전체` : allowAll ? "전체 학교" : "";
-  const summary = [showCenter ? center : "", `${S.year}학년도`, S.subject, scName, S.grade ? `${S.grade}학년` : allowAll ? "전체 학년" : "", S.sem ? `${S.sem}학기 ${S.period}` : paper && tab === "stats" ? "전체 시험" : ""].filter(Boolean).join(" · ");
-  return condBar(app, { summary, body: html`
+  const scName = S.school ? allSchools.find((s) => s.id === S.school)?.name : paper && tab === "stats" ? statsAll : curLvl ? `${LEVEL[curLvl]} 전체` : allowAll ? "전체 학교" : "";
+  const summary = [showCenter ? center : "", noYear ? "모든 학년도" : `${S.year}학년도`, S.subject, centerWide ? "" : scName, centerWide ? "" : S.grade ? `${S.grade}학년` : allowAll ? "전체 학년" : "", noExam ? (paper ? "" : "모든 회차") : S.sem ? `${S.sem}학기 ${S.period}` : paper && tab === "stats" ? "전체 시험" : ""].filter(Boolean).join(" · ");
+  // 시험 = 첫째 조건(좁은 화면에서도 접지 않음, 덧붙임 9-10)
+  const lead = noExam ? undefined : cf(segBtns("시험", examOpts, curE, (v) => {
+    if (!v) { pick(app, paper, () => { A.sem = 0; A.period = ""; }, true); return; }
+    const [s, p] = v.split("-"); pick(app, paper, both((x) => { x.sem = Number(s); x.period = p; }), true);
+  }));
+  return condBar(app, { summary, lead, body: html`
     ${centerSel}
-    ${cf(sel("학년도", (v) => pick(app, paper, both((s) => { s.year = Number(v); })), html`${years.map((y) => html`<option value=${String(y)} ?selected=${y === S.year}>${y}학년도</option>`)}`))}
+    ${noYear ? nothing : cf(sel("학년도", (v) => pick(app, paper, both((s) => { s.year = Number(v); N.autoYear = false; })), html`${years.map((y) => html`<option value=${String(y)} ?selected=${y === S.year}>${y}학년도</option>`)}`))}
     ${subs.length ? cf(segBtns("과목", subs.map((s) => [s.name, s.name]), S.subject, (v) => pick(app, paper, both((s) => { s.subject = v; }))))
-      : html`<span class="note">이 센터에 쓰는 과목이 없습니다</span>`}
-    ${lvlSel}
-    ${allSchools.length ? cf(schoolSel) : html`<span class="note">등록된 학교가 없습니다</span>`}
-    ${cf(segBtns("학년", grades, String(S.grade), (v) => pick(app, paper, both((s) => { s.grade = Number(v); }))))}
-    ${cf(segBtns("시험", examOpts, curE, (v) => {
-      if (!v) { pick(app, paper, () => { A.sem = 0; A.period = ""; }); return; }
-      const [s, p] = v.split("-"); pick(app, paper, both((x) => { x.sem = Number(s); x.period = p; }));
-    }))}
+      : html`<span class="note">이 센터에 쓰는 과목이 없습니다 — 왼쪽 아래 [내신 설정](관리 권한)에서 넣습니다</span>`}
+    ${centerWide ? nothing : html`${noLevel ? nothing : lvlSel}
+    ${allSchools.length ? cf(schoolSel) : html`<span class="note">등록된 학교가 없습니다 — ${orgGo(app, "넣습니다", "학교 추가를")}</span>`}
+    ${cf(segBtns("학년", grades, String(S.grade), (v) => pick(app, paper, both((s) => { s.grade = Number(v); }))))}`}
     ${scopeSel}` });
 }

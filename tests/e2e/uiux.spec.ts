@@ -12,6 +12,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 import { audit, STRICT, type Finding } from "./uiux_audit";
+import { assertGeo, BASE_WIDTHS, measure } from "./uiux_layout";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -175,8 +176,15 @@ const MK = () => `/#/weiz/mock/${S.mock}`;
 const openCond = async (page: Page) => { const b = page.locator(".cond-sum"); if (await b.isVisible() && (await b.getAttribute("aria-expanded")) === "false") await b.click(); };
 /** 학생 › 조건 줄 연도 고르기(PR #32). 같은 창에서는 고른 연도가 남으므로 02 는 늘 올해로 되돌린 뒤 찍는다 */
 const pickYear = (v: string) => async (page: Page) => { await openCond(page); await page.locator(".cond").getByLabel("연도", { exact: true }).selectOption(v); await settle(page); };
-/** 평가 대시보드 학생 상세·학생 리포트 아래의 '작업공간 A 모의고사' 칸(문서 61, 읽기만)을 화면 안으로 굴림 */
+/** 평가 대시보드 학생 상세·학생 리포트 아래의 '작업공간 A 모의고사' 칸(문서 61, 읽기만)을 화면 안으로 굴림. 학생 리포트는 목록 첫 학생의 보기 창 아래 */
 const toMockRead = async (page: Page) => {
+  const first = page.locator(".rp-list button.pv-open").first();
+  if (await first.count()) { await first.click(); await expect(page.locator("dialog.pv .rp-page").first()).toBeVisible({ timeout: 15_000 }); }
+  // 평가 대시보드: 모의고사 칸은 학생 상세 옆 창 안 — 첫 줄을 Enter 로 연다(줄은 Enter·Space 로도 열림).
+  //   누르기(click)는 쓰지 않는다: 이 시험은 시계를 멈춰 알림이 사라지지 않고, 390 폭에서는 앞 화면의 알림이 첫 줄을 가려
+  //   누르기가 끝없이 기다렸다(동작 시간 제한이 없어 시험 시간 10분 × 다시 하기 — CI 가 멈춘 것처럼 보임)
+  const ev = page.locator("main table.ev tbody tr").first();
+  if (await ev.count()) { await ev.press("Enter", { timeout: 15_000 }); await expect(page.locator("dialog.ev-sheet")).toBeVisible({ timeout: 15_000 }); }
   const box = page.locator(".mr").first();
   if (!(await box.count())) return; // 모의고사 열람 권한이 없는 계정은 칸이 없다
   await expect(box.locator("table, p.note").first()).toBeVisible({ timeout: 15_000 });
@@ -184,11 +192,10 @@ const toMockRead = async (page: Page) => {
 };
 /** 학생 리포트 2쪽 실전특강 평가 성적표 머리: 결석 과목이 있는 학생(박학생13)으로 바꿔 '회차 · 날짜' + '일부 과목' 칩을 화면 안으로(검수 낮음) */
 const toRepMock = async (page: Page) => {
-  await openCond(page); // 학생 고르기는 조건 줄(4회차 PR 4-B)
-  const pick = page.locator(".cond").getByLabel("학생");
+  const pick = page.locator(".rp-list").getByRole("button", { name: "박학생13", exact: true }); // 학생은 목록 → 보기 창(덧붙임 8)
   if (!(await pick.count())) return;
-  await pick.selectOption({ label: "박학생13" });
-  const t = page.locator("table.rk").first();
+  await pick.click();
+  const t = page.locator("dialog.pv table.rk").first();
   await expect(t).toBeVisible({ timeout: 15_000 });
   await t.scrollIntoViewIfNeeded();
 };
@@ -209,11 +216,11 @@ const SCREENS: Screen[] = [
   ...["input", "report", "stats", "list", "settings"].map((k, i) => ({ key: `5${i}_분석_${k}`, path: () => `/#/weiz/naesin/q${k}`, area: "analysis" as const })),
   ...["users", "org", "logs"].map((k, i) => ({ key: `6${i}_관리_${k}`, path: () => `/#/weiz/admin/${k}` })),
   // 입시(영재학교·과학고, 운영에서는 숨김 — 이 시험 DB 에서만 켬): 왼쪽 화면 목록 6개(6-2 ⑤)
-  ...["", "bulk", "exemplars", "materials", "settings", "guide"].map((k, i) => ({ key: `8${i}_입시_${k || "list"}`, path: () => `/#/weiz/admission${k ? "/" + k : ""}` })),
+  ...["", "bulk", "exemplars", "materials", "settings", "guide"].map((k, i) => ({ key: `8${i}_입시_${k || "list"}`, path: () => `/#/weiz/${k === "materials" ? "apply" : "record"}${k ? "/" + k : ""}` })),
   // 입시 한 학생(6-C): 상세 · 자소서 편집창 · 예상질문 · 학생 링크 화면(로그인 없이 여는 화면 — 로그인한 채로 열어도 같은 화면)
-  { key: "86_입시_상세", path: () => `/#/weiz/admission/${S.adm}` },
-  { key: "87_입시_자소서", path: () => `/#/weiz/admission/${S.adm}/essay/${S.admT}` },
-  { key: "88_입시_예상질문", path: () => `/#/weiz/admission/${S.adm}/interview/${S.admT}` },
+  { key: "86_입시_상세", path: () => `/#/weiz/record/${S.adm}` },
+  { key: "87_입시_자소서", path: () => `/#/weiz/essay/${S.adm}/${S.admT}` },
+  { key: "88_입시_예상질문", path: () => `/#/weiz/interview/${S.adm}/${S.admT}` },
   { key: "89_입시_학생링크", path: () => `/?student=${encodeURIComponent(S.admLink)}` },
   { key: "70_작업공간 B_홈", path: () => "/#/yonsei/home" },
   { key: "71_작업공간 B_학생", path: () => "/#/yonsei/students" },
@@ -228,10 +235,12 @@ async function settle(page: Page): Promise<void> {
   await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => {});
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
 }
-/** 내신 조건 줄(성적·기출 분석이 같이 씀)에서 소라 · 올해 · 가상중 · 2학년 · 1학기 중간 */
-async function pick(page: Page, area: "naesin" | "analysis"): Promise<void> {
+/** 내신 조건 줄(성적·기출 분석이 같이 씀)에서 소라 · 올해 · 가상중 · 2학년 · 1학기 중간.
+ *  시험 칸이 없는 화면(학교별·학생별 추이 · 기출 시험 목록 — 효과 없는 칸은 숨김)이면 고르지 않고 false(다음 화면에서 다시 고른다) */
+async function pick(page: Page, area: "naesin" | "analysis"): Promise<boolean> {
   await openCond(page);
   const cond = page.locator(".cond");
+  if (!(await cond.getByRole("group", { name: "시험", exact: true }).count())) return false;
   const center = cond.getByLabel("센터", { exact: true });
   if (await center.count()) await center.selectOption({ label: "송도" });
   await settle(page);
@@ -244,6 +253,7 @@ async function pick(page: Page, area: "naesin" | "analysis"): Promise<void> {
   }
   await cond.getByRole("group", { name: "시험", exact: true }).getByRole("button", { name: /^1학기 중간/ }).click();
   await settle(page);
+  return true;
 }
 /** 지금 보이는 화면의 이름표: 제목 + 고른 탭 + 왼쪽에서 고른 항목(권한이 없어 다른 화면으로 넘어갔는지 보려고) */
 const ident = (page: Page) => page.evaluate(() => [".head .title", ".tabs a.on", ".side .item.on .tx, .side a.item.on"]
@@ -304,12 +314,12 @@ async function layoutChecks(page: Page): Promise<void> {
     await expect.poll(lines, { message: `${w}px 학생: 조건 줄 줄 수` }).toBeLessThanOrEqual(max);
   }
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const [n, p] of [...targets, ["학생", "/#/weiz/students"], ["입시", "/#/weiz/admission"]] as const) {
+  for (const [n, p] of [...targets, ["학생", "/#/weiz/students"], ["입시", "/#/weiz/record"]] as const) {
     await page.goto(p); await settle(page);
     // 위쪽 띠: 메뉴 하나하나가 화면 안(가로로 굴려 닿는 것은 됨 — 잘린 채 못 누르는 것만 안 됨)
     const top = await page.evaluate(() => [...document.querySelectorAll(".top a, .top button")].filter((e) => {
       const r = e.getBoundingClientRect(); if (!r.width) return false;
-      const sc = e.closest(".menu, nav") as HTMLElement | null;
+      const sc = e.closest(".mlist, .menu, nav") as HTMLElement | null;
       return sc && sc.scrollWidth > sc.clientWidth ? false : r.right > innerWidth + 1 || r.left < -1;
     }).map((e) => (e.textContent ?? "").trim()));
     expect(top, `390px ${n}: 위쪽 띠 잘림`).toEqual([]);
@@ -343,6 +353,30 @@ const VIEWS: Record<string, { w: number; h: number }> = { wide: { w: 1440, h: 90
 const PASSES = (role: string): string[][] => role === "원장"
   ? (FULL ? [["wide", "wide1280"], ["narrow"], ["phone", "phone360"], ["zoom150"]] : [["wide", "wide1280"], ["narrow"], ["phone", "phone360"]])
   : FULL ? [["wide", "wide1280"], ["narrow"], ["phone", "phone360"]] : [["wide", "wide1280"], ["phone", "phone360"]];
+/** 기본 규격 좌표(uiux_layout.ts): 메뉴마다 대표 화면(홈 · 목록 · 대시보드 · 넓은 입력 표)을 1440·1024·390 에서 재고 사진(base_*)을 남긴다 */
+const BASE = ["01_홈", "02_학생_목록", "03_학생_상세", "16_수업_input", "18_수업_dash", "30_모의_input", "31_모의_total", "40_내신_input", "41_내신_stats", "53_분석_list", "60_관리_users", "70_작업공간 B_홈", "71_작업공간 B_학생", "74_작업공간 B_관리", "80_입시_list"];
+test("기본 규격: 카드 줄 · 표 정렬 · 줄 단추 · 머리·조건 줄 좌표(1440·1024·390)", async ({ page }) => {
+  test.setTimeout(300_000);
+  mkdirSync(OUT, { recursive: true });
+  await page.clock.setFixedTime(NOW);
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr", "원장");
+  const picked = new Set<string>();
+  for (const [w, h] of BASE_WIDTHS) {
+    await page.setViewportSize({ width: w, height: h });
+    for (const s of SCREENS.filter((x) => BASE.includes(x.key))) {
+      await page.goto(s.path());
+      await settle(page);
+      if (s.area && !picked.has(s.area) && (await page.locator(".cond").count())) { if (await pick(page, s.area)) picked.add(s.area); }
+      if (s.act) await s.act(page);
+      if (w < 768) await openCond(page);
+      await page.mouse.move(1, 1);
+      await page.screenshot({ path: `${OUT}/base_${s.key}_${w}.png`, fullPage: true });
+      assertGeo(await measure(page), `${s.key} ${w}px`);
+    }
+  }
+});
 /** 창 너비를 바꾼 뒤 배치가 다시 그려질 때까지(두 프레임) */
 const frames = (page: Page) => page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
 
@@ -375,7 +409,7 @@ for (const role of ROLES) {
       for (const s of SCREENS) {
         await page.goto(s.path());
         await settle(page);
-        if (s.area && !picked.has(s.area) && (await page.locator(".cond").count())) { await pick(page, s.area); picked.add(s.area); }
+        if (s.area && !picked.has(s.area) && (await page.locator(".cond").count())) { if (await pick(page, s.area)) picked.add(s.area); }
         if (s.act) await s.act(page);
         await page.mouse.move(1, 1); // 마우스가 얹힌 줄의 hover 색이 검사·사진에 섞이지 않게(위쪽 띠 빈 곳)
         const id = await ident(page);
@@ -404,7 +438,7 @@ for (const role of ROLES) {
 test("권한: 선생님에게 관리 화면이 열리지 않음(원장과 다른 화면으로 넘어감)", () => {
   expect(new Set(results.map((r) => r.role)).size, "앞의 화면 점검 세 개가 먼저 돌아야 함").toBe(3);
   const at = (role: string, screen: string) => results.find((r) => r.role === role && r.screen === screen && r.width === 1440)?.ident;
-  // 선생님 = 수업 열람·평가 입력 → 평가 설정·수업 설정·모의 시험 설정·분석 설정·관리 메뉴는 원장 화면과 달라야 한다
+  // 선생님 = 수업 열람·평가 입력 → 평가 설정·수업 설정·모의고사 설정·분석 설정·관리 메뉴는 원장 화면과 달라야 한다
   for (const s of ["23_수업_rules", "25_수업_setup", "36_모의_settings", "54_분석_settings", "60_관리_users", "61_관리_org", "62_관리_logs"]) {
     expect(at("선생님", s), `${s}: 선생님에게 원장과 같은 화면이 열림`).not.toBe(at("원장", s));
   }
@@ -509,4 +543,18 @@ test("검사 표본: 표 잘림 · 짧은 글 꺾임 · 조건 본문 중복 · 
     // 안내 문장 속 낱말(<u>·<code>)이 문장과 함께 줄을 바꾸는 것과, 작은 꼬리말이 붙은 한 줄 카드 제목은 꺾임이 아니다
     `<p class="note" style="width:70px">이 칸은 <u>자세히</u> 보기와 <code>숨기기</code> 를 씁니다</p><div class="ch"><h3>엑셀 가져오기 <small style="font-size:11px">관리 전용</small></h3></div>`));
   expect(await rules(), "바른 표본은 0건").toEqual([]);
+});
+
+// 입력 칸 테두리(uiux_audit 10-2, #154 확인 검수 L-2): 글자 검사가 못 보는 여러 줄 태그·다른 이름 클래스의 옅은 테두리를 실제 계산된 색으로 잡는지. 앱 없이 표본 글만 띄운다.
+test("검사 표본: 입력 칸 테두리는 --input-line(초점·틀림 색 포함)", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const found = async () => (await audit(page)).findings.filter((f) => f.rule === "입력_테두리").map((f) => f.sig);
+  const shell = (body: string) => `<html lang="ko"><style>:root{--input-line:#7a879b;--input-focus:#0e2240;--input-bad:#b4232f} .faint{border:1px solid #e3e8f0}</style><body><h1>표본</h1>${body}</body></html>`;
+  await page.setContent(shell(`<select\n  aria-label="여러 줄 태그"\n  style="border:1px solid #e3e8f0"><option>가</option></select><input class="faint" aria-label="다른 이름 클래스"><textarea aria-label="글" style="border:1px solid #eef2f8"></textarea>`));
+  expect(await found(), "옅은 테두리 셋").toHaveLength(3);
+  await page.setContent(shell(`<input aria-label="보통" style="border:1px solid var(--input-line)"><input aria-label="틀림" style="border:1px solid var(--input-bad)">` +
+    `<input id="f" aria-label="초점" style="border:1px solid var(--input-line)" onfocus="this.style.borderColor='var(--input-focus)'"><table><tbody><tr><td><input aria-label="표 칸" style="border:0"></td></tr></tbody></table>` +
+    `<input type="checkbox" aria-label="고르기" style="border:1px solid #e3e8f0">`));
+  await page.focus("#f");
+  expect(await found(), "바른 표본은 0건").toEqual([]);
 });

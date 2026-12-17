@@ -1,7 +1,8 @@
 // 관리 › 센터·학교·강사: 지금 작업공간의 명부 세 카드 · 편집 창(동시 수정 [새로 불러오기] SV2 · 칸별 거절 안내 SV5)
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api, ApiError } from "../../shared/core/api";
-import { errMsg, openDialog, toast } from "../../shared/ui/ui";
+import { errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
+import { failHere } from "../../shared/ui/net";
 import { grow } from "../../shared/ui/textbox";
 import type { App } from "../../shell/app";
 import { head } from "../../shell/layout";
@@ -17,15 +18,16 @@ type OrgKind = "center" | "school" | "staff";
 const LIST = { center: "centers", school: "schools", staff: "staff" } as const;
 const KO = { center: "센터", school: "학교", staff: "강사" } as const;
 
-const S = { org: null as Org | null, ws: "" };
+// err = 처음 읽기 실패(받은 자료가 없을 때만 — 그 자리에 까닭 + [다시 시도], #161). 저장 뒤 다시 받기가 실패하면 앞 자료를 두고 알림
+const S = { org: null as Org | null, ws: "", err: "" };
 
 /** 작업공간이 바뀌었으면 새로 받는다 */
-export const ensureOrg = (app: App): void => { if (S.ws !== app.ws) { S.org = null; void loadOrg(app); } };
+export const ensureOrg = (app: App): void => { if (S.ws !== app.ws) { S.org = null; S.err = ""; void loadOrg(app); } };
 /** 받았으면 true(실패면 알림 뒤 false) */
 const loadOrg = async (app: App): Promise<boolean> => {
   S.ws = app.ws;
   let ok = false;
-  try { S.org = await api<Org>("orgList"); ok = true; } catch (e) { toast(errMsg(e), "bad"); }
+  try { S.org = await api<Org>("orgList"); S.err = ""; ok = true; } catch (e) { if (S.org) toast(errMsg(e), "bad"); else S.err = errMsg(e); }
   app.redraw();
   return ok;
 };
@@ -33,7 +35,7 @@ const loadOrg = async (app: App): Promise<boolean> => {
 export function orgMain(app: App): TemplateResult {
   const o = S.org;
   const ws = app.me.workspaces.find((w) => w.id === app.ws)?.name ?? "";
-  if (!o) return html`${head({ title: "센터·학교·강사" })}<div class="loading">불러오는 중…</div>`;
+  if (!o) return html`${head({ title: "센터·학교·강사" })}${S.err ? html`<div class="content">${failHere(S.err, () => { S.ws = ""; S.err = ""; app.redraw(); })}</div>` : html`<div class="loading">불러오는 중…</div>`}`;
   const cn = (id: number | null) => o.centers.find((c) => c.id === id)?.name ?? "—";
   const off = (a: boolean) => a ? nothing : html` <span class="chip">사용 안 함</span>`;
   const card = (kind: OrgKind, items: TemplateResult[], empty: string) => html`<div class="card" data-org=${kind}>
@@ -59,7 +61,7 @@ function editOrg(app: App, kind: OrgKind, cur: OrgCenter | OrgSchool | OrgStaff 
   const title = KO[kind] + (cur ? " 편집" : " 추가");
   let err: FormErr | null = null, changed = "", busy = false;
   const bad = (k: string) => ({ inv: err?.field === k ? "true" : "false", st: err?.field === k ? BAD : "" });
-  const inp = (k: string, label: string, type = "text") => html`<label class="fld"><span>${label}</span><input type=${type} data-f=${k}
+  const inp = (k: string, label: string, type = "text", ph = "") => html`<label class="fld"><span>${label}</span><input type=${type} data-f=${k} placeholder=${ph}
     aria-invalid=${bad(k).inv} style=${bad(k).st} .value=${String(f[k] ?? "")}
     @input=${(e: Event) => { f[k] = (e.target as HTMLInputElement).value; }}>${fieldMsg(err, k)}</label>`;
   const save = async (close: () => void, redraw: () => void) => {
@@ -84,7 +86,9 @@ function editOrg(app: App, kind: OrgKind, cur: OrgCenter | OrgSchool | OrgStaff 
     if (cur && !fresh) { toast(`이 ${KO[kind]}은(는) 그사이 삭제되었습니다. 명부를 새로 불러왔습니다.`, "bad"); return; }
     if (fresh) editOrg(app, kind, fresh);
   };
-  openDialog(title, (close, redraw) => html`<div class="db">${changedBox("org-changed", changed, () => reopen(close, redraw))}${topMsg(err)}<div class="form">
+  // 연 때의 값: 고친 채 [취소]·Esc·바깥 누르기로 닫으면 한 번 묻는다(공용 창 dirty)
+  const snap = JSON.stringify(f);
+  openDialog(title, (close, redraw, cancel) => html`<div class="db">${changedBox("org-changed", changed, () => reopen(close, redraw))}${topMsg(err)}<div class="form">
       ${inp("name", "이름 (40자까지)")}
       ${kind === "school" ? html`<label class="fld"><span>학교급</span><select @change=${(e: Event) => { f.level = (e.target as HTMLSelectElement).value; }}>
           ${["초", "중", "고"].map((l) => html`<option ?selected=${f.level === l}>${l}</option>`)}</select></label>
@@ -92,7 +96,7 @@ function editOrg(app: App, kind: OrgKind, cur: OrgCenter | OrgSchool | OrgStaff 
           <option value="">(없음)</option>${o.centers.filter((c) => c.kind !== "past" || c.id === f.center_id).map((c) => html`<option value=${String(c.id)} ?selected=${Number(f.center_id) === c.id}>${c.name}</option>`)}</select></label>` : nothing}
       ${kind === "staff" ? html`<label class="fld"><span>소속 센터</span><select aria-label="소속 센터" @change=${(e: Event) => { f.center_id = (e.target as HTMLSelectElement).value || null; }}>
           <option value="">(없음)</option>${o.centers.filter((c) => (c.active && c.kind !== "past") || c.id === f.center_id).map((c) => html`<option value=${String(c.id)} ?selected=${Number(f.center_id) === c.id}>${c.name}</option>`)}</select></label>
-        ${inp("email", "연결할 계정 이메일(선택)")}${inp("phone", "연락처 (30자까지)")}
+        ${inp("email", "연결할 계정 이메일(선택)")}${inp("phone", "연락처 (30자까지)", "tel", "010-0000-0000")}
         <label class="fld"><span>과목(쉼표로 구분, 한 과목 20자·10개까지)</span><input data-f="subjects" aria-invalid=${bad("subjects").inv} style=${bad("subjects").st}
           .value=${Array.isArray(f.subjects) ? f.subjects.join(", ") : String(f.subjects ?? "")} @input=${(e: Event) => { f.subjects = (e.target as HTMLInputElement).value; }}>${fieldMsg(err, "subjects")}</label>
         <label class="fld full"><span>메모 (500자까지)</span><textarea ${grow()} data-f="memo" aria-invalid=${bad("memo").inv} style=${bad("memo").st}
@@ -101,5 +105,5 @@ function editOrg(app: App, kind: OrgKind, cur: OrgCenter | OrgSchool | OrgStaff 
       <label class="fld"><span>사용</span><span style="display:flex;gap:6px;align-items:center;height:34px"><input type="checkbox" .checked=${f.active !== false}
         @change=${(e: Event) => { f.active = (e.target as HTMLInputElement).checked; }}>사용 중</span></label>
     </div></div>
-    <div class="df"><button class="btn" @click=${close}>취소</button><button class="btn pri" ?disabled=${busy} @click=${() => save(close, redraw)}>저장</button></div>`);
+    <div class="df"><button class="btn" @click=${cancel}>취소</button><button class="btn pri" ?disabled=${busy} @click=${() => save(close, redraw)}>저장</button></div>`, { dirty: () => JSON.stringify(f) !== snap, leave: savingLeave(() => busy) });
 }

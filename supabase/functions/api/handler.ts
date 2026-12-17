@@ -21,13 +21,15 @@ import naesinSync from "./areas/naesin/sync.ts";
 import naesinRoster from "./areas/naesin/roster.ts";
 import analysis from "./areas/analysis/actions.ts";
 import admission from "./areas/admission/actions.ts";
+import daily from "./areas/daily/actions.ts";
+import brand from "./areas/brand/actions.ts";
 import { type Action, type Ctx, runAction } from "./lib/registry.ts";
 import { Fail } from "./lib/util.ts";
 import { config } from "./lib/config.ts";
 import { errLog } from "./lib/errlog.ts";
 
 const ACTIONS = new Map<string, Action>();
-for (const a of [...core, ...admin, ...students, ...classSetup, ...classTimetable, ...classPlan, ...classRoster, ...weekly, ...weeklyDash, ...weeklyFocus, ...weeklyReport, ...mockExams, ...mockScores, ...mockReport, ...mockImport, ...naesinExams, ...naesinRows, ...naesinSync, ...naesinRoster, ...analysis, ...admission]) {
+for (const a of [...core, ...admin, ...students, ...classSetup, ...classTimetable, ...classPlan, ...classRoster, ...weekly, ...weeklyDash, ...weeklyFocus, ...weeklyReport, ...mockExams, ...mockScores, ...mockReport, ...mockImport, ...naesinExams, ...naesinRows, ...naesinSync, ...naesinRoster, ...analysis, ...admission, ...daily, ...brand]) {
   if (ACTIONS.has(a.name)) throw new Error(`액션 이름 중복: ${a.name}`);
   ACTIONS.set(a.name, a);
 }
@@ -59,7 +61,7 @@ export async function handle(req: Request): Promise<Response> {
   let body: Record<string, unknown>;
   try {
     const text = await req.text();
-    if (text.length > 7_500_000) throw new Error("too big"); // 5MB 우수자 이미지(Base64 ~6.7MB) 수용 (항목 99)
+    if (text.length > 7_500_000) throw new Error("too big"); // 요청 상한 약 7.5MB(항목 99 때 정함). 우수자는 이제 그림 없이 가린 명단만 보낸다(2026-12-14)
     body = JSON.parse(text);
     if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("not object");
   } catch (_) {

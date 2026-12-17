@@ -4,13 +4,15 @@
 //   ① 빈칸 글자 묶음이 화면(actions.ts NAME_SPACE)·JS \s 와 같다
 //   ② 옛 학생 줄 10가지 — 옮기기 결정이 화면과 같거나, 다르면 '확인 필요'로 멈추는 쪽(안전)만 있다. 같은 사람이 둘 생기거나 다른 사람에게 잇는 일 0
 //   ③ 옛 자료 안에서 빈칸만 다른 같은 이름 둘 → 둘 다 넣지 않음(review_dup)
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual } from "node:assert";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "../server/fake_google.ts";
 import { matchSql, NAME_SPACE } from "../../tools/migrate/jobs/admission_common.ts";
 
 const URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
-const JWKS_PORT = Number(Deno.env.get("WHUB_TEST_JWKS_PORT") ?? 8098);
+import { testPort } from "../local/ports.mjs";
+const JWKS_PORT = testPort("WHUB_TEST_JWKS_PORT", 8098);
 Deno.env.set("WHUB_GOOGLE_JWKS_URL", `http://localhost:${JWKS_PORT}/certs`);
 Deno.env.set("WHUB_GOOGLE_ISSUER", TEST_ISSUER);
 Deno.env.set("WHUB_GOOGLE_CLIENT_ID", TEST_CLIENT_ID);

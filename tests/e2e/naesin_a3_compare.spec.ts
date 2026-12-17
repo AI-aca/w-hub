@@ -4,10 +4,10 @@
 //   무작위로 섞지 않고 서버(naesinQuery)가 주는 순서(회차 → 학교 → 학년 → 이름 → 번호)로 ⑤ 응시자가 0명인 학교·학년 고르기.
 // 견주는 것(차이 0):
 //   ① 통계(요약 5칸·점수 범위·학교·학년별·담당자별) ② 학교별 추이(그래프 선·값·회차별 표) ③ 학생별 추이(학생 목록·학교 표·한 학생 표·그래프)
-//   ④ 우수자 이미지(그림 태그·글자, 이름 가림·실명) ⑤ 출제 통계 그래프 6개(값·순서·상위 9 + 기타·막대 15)
+//   (④ 우수자 이미지 대조는 그림 만들기를 없애며 뺌, 2026-12-14) ⑤ 출제 통계 그래프 6개(값·순서·상위 9 + 기타·막대 15)
 //   ⑥ 성적 입력 아래 요약(입력·응시·만점·90점 이상 — 원본 줄을 이번에 처음 떼어 옴. 평균은 '일부러 다름' C-05: 원본 toFixed 와 W-HUB f1 가
 //      다른 경우만 따로 세고, 그 경우가 모두 반올림 방식 차이(0.1)인지 본다)
-//   ⑦ 존칭·오타 고침 적용(원본 L1315~L1316, 이번에 처음) ⑧ 리포트·우수자 파일 이름(원본 L1735·L1742·L2809·L2820, 이번에 처음)
+//   ⑦ 존칭·오타 고침 적용(원본 L1315~L1316, 이번에 처음) ⑧ 리포트 파일 이름(원본 L1735·L1742, 이번에 처음)
 // 씨앗 A3_SEEDS 고정(같은 씨앗 = 같은 자료), 건수 A3_CASES(기본 씨앗당 40).
 import { expect, test } from "@playwright/test";
 import * as R0 from "../server/wnaesin/result_original.js";
@@ -15,8 +15,6 @@ import * as P0 from "../server/wnaesin/paper_original.js";
 import * as A0 from "../server/wnaesin/a3_original.js";
 import * as W from "../../web/src/shared/core/naesin_calc";
 import * as PW from "../../web/src/shared/core/paper_calc";
-import { honorPaper } from "../../web/src/areas/scores/naesin/result_view";
-import { safeName } from "../../web/src/shared/core/pdf";
 import { ser, tokens } from "./mock_tokens";
 
 // deno-lint-ignore no-explicit-any
@@ -76,7 +74,7 @@ function world(r: () => number) {
 
 let compared = 0, avgDiff = 0, avgSame = 0, fixes = 0, names = 0, charts = 0;
 for (const seed of SEEDS) {
-  test(`A3 따로 만든 자료: 통계·추이·우수자·출제 통계·입력 요약·고침 적용·파일 이름이 원본과 차이 0 (씨앗 ${seed}, ${CASES}건)`, async () => {
+  test(`A3 따로 만든 자료: 통계·추이·출제 통계·입력 요약·고침 적용·파일 이름이 원본과 차이 0 (씨앗 ${seed}, ${CASES}건)`, async () => {
     const r = rng(seed);
     for (let n = 0; n < CASES; n++) {
       const { rows, wrows, schools, pick, int, lvOf } = world(r);
@@ -132,17 +130,6 @@ for (const seed of SEEDS) {
           const ch = O.OUT.charts[0];
           expect([ch.data.labels, ch.data.datasets[0].data, ch.data.datasets[1].data], `${at} 한 학생 그래프`).toEqual([pv.labels, pv.score, pv.avg]);
         }
-        // ④ 우수자 이미지
-        const cut = pick([90, 100]), on = { 중1: r() < 0.9, 중2: r() < 0.9, 중3: r() < 0.9, 고등: r() < 0.9 };
-        Object.assign(O.HO, { cut, groups: on, t1: "", t2a: "", t2b: "", t3: "" });
-        for (const real of [false, true]) {
-          const th = pick(["dark", "light"] as const); // 흰 배경·검은 배경 둘 다 원본·W-HUB 에 같은 값으로
-          const want = tokens(O.rHonorHtml(th, real));
-          const hv = W.honorView(yW, sem, term, cut, on, real);
-          const got = tokens(ser(honorPaper(th, W.honorTexts(O.NAME.rn, Y, sem, term, { t1: "", t2a: "", t2b: "", t3: "" }), O.NAME.rn, hv.groups, hv.cols, "WREATH")))
-            .map((x) => (x === "<div.cols.one" ? "<div.cols" : x === "<span.s2" ? "<span" : x)); // 한 단 class·긴 학교 이름 작은 글자(일부러 다름 #9, naesin_compare 와 같음)
-          expect(got, `${at} 우수자 ${real ? "실명" : "가림"}`).toEqual(want);
-        }
         // ⑥ 성적 입력 아래 요약: 그 시험·학교·학년의 줄(저장된 줄) + 아직 저장 안 된 새 줄(원본은 id 없는 줄을 셈에서 뺌, W-HUB 는 새 줄을 따로 둠)
         const vis = W.qFilter(yW, f);
         const news = Array.from({ length: int(0, 3) }, () => ({ id: 0, f: { score: String(int(0, 100)), status: "" } }));
@@ -188,11 +175,6 @@ for (const seed of SEEDS) {
       const base = PW.reportFileBase(S2.year, sc?.name ?? "", S2.grade, S2.sem, S2.term, S2.subject);
       expect(`${base}.png`, `${at} 리포트 PNG 이름`).toBe(A.reportPngName(S2, sc));
       expect(`${base}.pdf`, `${at} 리포트 PDF 이름`).toBe(A.reportPdfName(S2, sc));
-      // 우수자 이미지: 바탕 이름은 honor.ts L81 이 원본 L2809 와 같은 글자(코드 확인) — 여기서는 못 쓰는 글자 바꾸기·끝 글자(shared/core/pdf safeName)를 원본 L2820 과 견줌
-      for (const label of ["흰배경", "검은배경"]) {
-        const hb = `${S2.year}학년도_${S2.sem}학기_${S2.term}_내신우수_${S2.subject}${sc?.name ?? ""}`;
-        expect(safeName(`${hb}_${label}.png`), `${at} 우수자 이름`).toBe(A.honorName({ year: S2.year, subject: `${S2.subject}${sc?.name ?? ""}` }, { sem: S2.sem, term: S2.term }, label));
-      }
       names++;
       compared++;
     }

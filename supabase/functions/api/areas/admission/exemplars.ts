@@ -11,8 +11,9 @@ import type { Tx } from "../../lib/db.ts";
 import { sameVer } from "../../lib/scope.ts";
 import { fail, str } from "../../lib/util.ts";
 import { ensureBucket, fileSize, safePath, signUpload, signView } from "../../lib/storage.ts";
-import { admWs, AREA, VIEW_SECONDS } from "../../lib/admission_scope.ts";
-import { claimStep, type Claim, exReady, newExJob, registerExemplar, startStep } from "../../lib/admission_job.ts";
+import { AREA, onlyWeizAdm, VIEW_SECONDS } from "../../lib/admission_scope.ts";
+import { claimStep, type Claim, exBlock, exReady, newExJob, registerExemplar, startStep } from "../../lib/admission_job.ts";
+import { softBlock } from "../../lib/admission_ai.ts";
 import { EX_DOC_MIN, EXEMPLAR_BUCKET } from "../../lib/admission_exemplar.ts";
 import { CAT_KO, EX_MAX, EX_MIN, exNorm, kindOf, OUTCOMES, schShort } from "../../lib/admission_exwords.ts";
 
@@ -50,7 +51,7 @@ export default [
     // ① 올릴 주소(18MB·PDF). AI 키·PDF 지시문을 미리 확인(올린 뒤에 막히지 않게)
     name: "admExUploadUrl", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, body: b }) => {
-      admWs(ws);
+      onlyWeizAdm(ws); // 합격 사례 = 작업공간 A만(54번 E-12)
       const size = Number(b.size);
       if (!Number.isFinite(size) || size <= 0) fail("PDF 파일을 고르세요.");
       if (size > EXEMPLAR_BUCKET.maxBytes) fail("파일이 18MB를 넘습니다. 용량을 줄여 주세요.");
@@ -68,9 +69,9 @@ export default [
     // 올린 파일 등록 + 글자로 바꾸기 작업. 같은 위치를 다시 등록하면(응답만 끊긴 경우) 새 줄 없이 앞 등록을 알려 줌(6-5 PR #53 검수와 같은 방식)
     name: "admExAdd", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, body: b }): Promise<AddPrep> => {
-      admWs(ws);
+      onlyWeizAdm(ws); // 합격 사례 = 작업공간 A만(54번 E-12)
       const path = str(b.path, 300), outcome = outcomeIn(b.outcome), person = personIn(b.person), school = schShort(b.school);
-      if (!safePath(path) || !PATH_RE.test(path)) fail("파일 위치가 올바르지 않습니다. 다시 업로드해 주세요.");
+      if (!safePath(path) || !PATH_RE.test(path)) fail("파일 위치가 올바르지 않습니다. 다시 올려 주세요.");
       const [had] = await tx`select id::int as id from admission.exemplar_files where storage_bucket = ${EXEMPLAR_BUCKET.id} and storage_path = ${path}`;
       if (had) {
         const [j] = await tx`select id::text as id from core.jobs where workspace_id = ${ws} and area = ${AREA} and kind = 'ex_parse'
@@ -83,7 +84,7 @@ export default [
       const p = prep as AddPrep;
       if (p.again) return { ok: true, again: true, ...p.again };
       const size = await fileSize(EXEMPLAR_BUCKET.id, p.path);
-      if (size == null) fail("업로드한 파일을 찾지 못했습니다. 다시 업로드해 주세요.", 404, "not_found");
+      if (size == null) fail("올린 파일을 찾지 못했습니다. 다시 올려 주세요.", 404, "not_found");
       if (size! > EXEMPLAR_BUCKET.maxBytes) fail("파일이 18MB를 넘습니다. 용량을 줄여 주세요.");
       return { ok: true, ...await registerExemplar(ws, me.email, { path: p.path, outcome: p.outcome, person: p.person, school: p.school, size: size! }) };
     },
@@ -93,7 +94,7 @@ export default [
     // 합격 사례 작업 진행 보기 + 다음 단계 잡기(화면이 3초마다). 생기부 작업(admJobGet)과 같은 틀, 관리만
     name: "admExJobGet", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, body: b }) => {
-      admWs(ws);
+      onlyWeizAdm(ws); // 합격 사례 = 작업공간 A만(54번 E-12)
       const id = String(b.job_id ?? "");
       if (!/^[0-9a-f-]{36}$/i.test(id)) fail("작업을 찾지 못했습니다.", 404, "not_found");
       const [j0] = await tx`select 1 from core.jobs where id = ${id} and workspace_id = ${ws} and area = ${AREA} and kind in ('ex_parse', 'ex_extract')`;
@@ -110,7 +111,7 @@ export default [
     // 올린 파일 목록(원본 listExemplarFiles): 보이는 것(active) 또는 숨긴 것(archived). 사례 수·끝나지 않은 작업(한 번 훑기)
     name: "admExFiles", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, body: b }) => {
-      admWs(ws);
+      onlyWeizAdm(ws); // 합격 사례 = 작업공간 A만(54번 E-12)
       const status = b.archived === true ? "archived" : "active";
       const rows = await tx`
         select f.id::int as id, f.outcome, f.display_name, f.school_name, f.file_size::int as file_size, f.parse_status, f.status, f.created_at,
@@ -125,7 +126,9 @@ export default [
                    order by x.target->>'exemplar_file_id', x.created_at desc) j on j.fid = f.id::text
         where f.workspace_id = ${ws} and f.status = ${status}
         order by f.created_at desc, f.id desc limit 500`;
-      return { ok: true, files: rows };
+      // 글자로 바꾸기(올리기 포함)·추출을 지금 시작할 수 없는 까닭(시작할 때 exReady 가 멈추는 판정과 같음 — 화면이 잠그고 까닭 한 줄)
+      const ready = { parse: await softBlock(exBlock(tx, ws, "ex_parse")), extract: await softBlock(exBlock(tx, ws, "ex_extract")) };
+      return { ok: true, files: rows, ready };
     },
   }),
 
@@ -133,7 +136,7 @@ export default [
     // 보관 이름(합격자 이름)·학교·합격 구분 고치기(원본 exemplarRename + 학교 직접 넣기). 합격 구분을 바꾸면 이 파일에서 뽑은 사례의 구분도 같이
     name: "admExFileSave", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b }) => {
-      admWs(ws);
+      onlyWeizAdm(ws); // 합격 사례 = 작업공간 A만(54번 E-12)
       const f = await fileOf(tx, ws, b.file_id);
       const person = personIn(b.person), school = schShort(b.school), outcome = outcomeIn(b.outcome);
       await tx`update admission.exemplar_files set display_name = ${person}, school_name = ${school}, outcome = ${outcome} where id = ${f.id}`;
@@ -147,7 +150,7 @@ export default [
     // 글자로 다시 바꾸기(바꾸기가 실패한 파일)
     name: "admExParseStart", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b }) => {
-      admWs(ws);
+      onlyWeizAdm(ws); // 합격 사례 = 작업공간 A만(54번 E-12)
       const f = await fileOf(tx, ws, b.file_id);
       if (f.status !== "active") fail("숨긴 파일입니다. 다시 보이게 한 뒤 해 주세요.");
       if (f.chars >= EX_DOC_MIN && f.parse_status === "done") fail("이 파일은 이미 글자로 바꿔 두었습니다. 다시 시작하지 않아도 됩니다.", 409, "already_text");
@@ -162,7 +165,7 @@ export default [
     //   같은 파일 작업이 돌고 있으면 새로 만들지 않고 그 작업을 돌려줌(동시에 두 번 눌러도 하나)
     name: "admExExtractStart", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b }) => {
-      admWs(ws);
+      onlyWeizAdm(ws); // 합격 사례 = 작업공간 A만(54번 E-12)
       const f = await fileOf(tx, ws, b.file_id);
       if (f.status !== "active") fail("숨긴 파일입니다. 다시 보이게 한 뒤 해 주세요.");
       if (f.parse_status !== "done") fail("아직 글자로 바꾸지 않은 파일입니다. 바꾸기가 끝난 뒤 다시 해 주세요.", 409, "not_ready");
@@ -184,7 +187,7 @@ export default [
     // 원본 PDF 보기: 10분 주소. 내려받는 이름에도 합격자 이름을 넣지 않는다(파일 번호만)
     name: "admExFileUrl", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b }) => {
-      admWs(ws);
+      onlyWeizAdm(ws); // 합격 사례 = 작업공간 A만(54번 E-12)
       const f = await fileOf(tx, ws, b.file_id);
       await log(tx, me.email, "합격 사례 원본 보기", { file_id: f.id }, ws, AREA);
       return { bucket: f.storage_bucket, path: f.storage_path };
@@ -199,7 +202,7 @@ export default [
     // 파일 숨기기·다시 보이기(원본 [삭제]는 저장소 파일과 바꾼 글자를 아주 지웠다 — W-HUB 는 지우지 않고 숨김, 52번 4-7). 뽑은 사례는 그대로 남아 계속 쓰인다
     name: "admExFileArchive", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b }) => {
-      admWs(ws);
+      onlyWeizAdm(ws); // 합격 사례 = 작업공간 A만(54번 E-12)
       const f = await fileOf(tx, ws, b.file_id), archived = b.archived !== false;
       await tx`update admission.exemplar_files set status = ${archived ? "archived" : "active"} where id = ${f.id}`;
       await log(tx, me.email, archived ? "합격 사례 파일 숨기기" : "합격 사례 파일 다시 보이기", { file_id: f.id }, ws, AREA);
@@ -211,7 +214,7 @@ export default [
     // ③ 저장된 사례 보기(원본 listExemplars — 원본은 5,000줄을 한 번에, W-HUB 는 서버가 거르고 150줄씩). 분류마다 개수도 같이
     name: "admExList", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, body: b }) => {
-      admWs(ws);
+      onlyWeizAdm(ws); // 합격 사례 = 작업공간 A만(54번 E-12)
       const cat = String(b.category ?? ""), out = String(b.outcome ?? ""), q = exNorm(b.q).slice(0, 50), fileId = b.file_id ? idIn(b.file_id, "파일") : null;
       const offset = Math.max(0, Math.min(100_000, Math.floor(Number(b.offset) || 0)));
       if (cat && !CAT_KO[cat]) fail("분류를 고르세요.");
@@ -234,14 +237,14 @@ export default [
     // 사례 한 줄 고치기(원본 updateExemplar): 2~800자, 분류를 바꾸면 문장형·이름형도 따라 바뀜, 같은 분류에 같은 글이 있으면 막음
     name: "admExUpdate", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b }) => {
-      admWs(ws);
+      onlyWeizAdm(ws); // 합격 사례 = 작업공간 A만(54번 E-12)
       const id = idIn(b.id, "사례"), cat = String(b.category ?? ""), content = exNorm(b.content), kind = kindOf(cat);
       if (!kind) fail("분류를 고르세요.");
       if (content.length < EX_MIN || content.length > EX_MAX) fail("내용은 2~800자로 넣으세요.");
       const rawVer = b.ver;
       if (rawVer !== undefined) {
         const v = typeof rawVer === "number" ? rawVer : typeof rawVer === "string" && /^\s*\d+\s*$/.test(rawVer) ? Number(rawVer) : NaN;
-        if (!Number.isSafeInteger(v) || v < 0) fail("수정 확인 값(ver) 형식이 올바르지 않습니다.");
+        if (!Number.isSafeInteger(v) || v < 0) fail("수정 확인 값 형식이 올바르지 않습니다. 화면을 새로 열고 다시 해 주세요.");
       }
       await tx`select pg_advisory_xact_lock(hashtext(${`adm-exadd|${ws}`}))`;
       const [e] = await tx`select id, ver::int as ver from admission.exemplars where id = ${id} and workspace_id = ${ws} for update`;
@@ -259,7 +262,7 @@ export default [
     // 사례 한 줄 삭제(원본 deleteExemplar 와 같이 아주 지움 — 화면에서 확인 뒤). 기록에는 번호·분류만
     name: "admExDelete", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b }) => {
-      admWs(ws);
+      onlyWeizAdm(ws); // 합격 사례 = 작업공간 A만(54번 E-12)
       const id = idIn(b.id, "사례");
       const [e] = await tx`delete from admission.exemplars where id = ${id} and workspace_id = ${ws} returning category`;
       if (!e) fail("없는 사례입니다.", 404, "not_found");

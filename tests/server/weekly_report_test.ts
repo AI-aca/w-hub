@@ -1,11 +1,13 @@
 // 커트라인·1지망·학생 리포트·모의고사 성적표·엑셀 백업 서버 시험 (로컬 Postgres :5433, db_reset 후)
 // 숫자는 손으로 계산한 값: 만점 대수 40·물리 30(과목 기본 만점), 수학:과학 60:40 → 모의 종합 = 2×(수학%×0.6 + 과학%×0.4)
 //   가 = 대수 40·물리 30 → 100%·100% → 200   나 = 20·15 → 50%·50% → 100   다 = 30·24 → 75%·80% → 154
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual } from "node:assert";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 
-const JWKS_PORT = Number(Deno.env.get("WHUB_TEST_JWKS_PORT") ?? 8094);
+import { testPort } from "../local/ports.mjs";
+const JWKS_PORT = testPort("WHUB_TEST_JWKS_PORT", 8094);
 Deno.env.set("SUPABASE_DB_URL", Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres");
 Deno.env.set("WHUB_GOOGLE_JWKS_URL", `http://localhost:${JWKS_PORT}/certs`);
 Deno.env.set("WHUB_GOOGLE_ISSUER", TEST_ISSUER);
@@ -146,7 +148,7 @@ Deno.test({ name: "학생 리포트: 차수·성적표(평균·상위 %)·지원
   near(ga.kpi[0].v, 200, "가 환산"); near(ga.kpi[0].c, (200 + 100 + 154) / 3, "반 평균 환산"); near(ga.kpi[1].v, 100, "가 수학");
   eq(ga.chart.rounds, [1, 2, 3]); eq(ga.chart.cut, [{ round: 1, value: 90 }, { round: 2, value: 110 }, { round: 3, value: 130 }], "1지망(그룹0) 안전선 선");
   eq(ga.summary.saved, false);
-  eq(ga.summary.text.startsWith("가학생 학생은 1차 기간(실전특강 평가 1~3회) 실전특강 평가 종합 평균 200.0점(200점 만점)으로 반 평균 151.3점보다 48.7점 높습니다. "), true, ga.summary.text);
+  eq(ga.summary.text.startsWith("가학생 학생은 리포트 1차 기간(실전특강 평가 1~3회차) 실전특강 평가 종합 평균 200.0점(200점 만점)으로 반 평균 151.3점보다 48.7점 높습니다. "), true, ga.summary.text);
   eq(ga.summary.text.includes("1지망(서울과학고)은 합격 안전선보다 90.0점 높아 '안전' 구간입니다."), true);
   eq(ga.care, null, "1차 리포트에는 사후관리 한 줄 없음");
   // 모의고사 성적표: 대수 원점수 40·20·30 → 평균 30, 상위 % = 석차 ÷ 3명 = 33.3, 100, 66.7(작을수록 잘함, 문서 61 1-5)
@@ -202,7 +204,7 @@ Deno.test({ name: "차수: 모의 3회 미만이면 없음, 6회면 2차에 지�
   const ga = d.reports.find((x: J) => x.student_id === I["가학생"]);
   eq(ga.care, "지난 리포트 이후(1/16 ~ 2/6) 학원에서 보충수업 2회, 학부모 상담 1회를 진행했습니다.", "1차 기간 안의 기록만(2/10·1/10 제외)");
   eq(ga.chart.rounds, [1, 2, 3, 4, 5, 6]);
-  eq(ga.summary.text.startsWith("가학생 학생은 2차 기간(실전특강 평가 4~6회)"), true);
+  eq(ga.summary.text.startsWith("가학생 학생은 리포트 2차 기간(실전특강 평가 4~6회차)"), true);
   const d1 = (await W(viewer, "reportData", { term_id: t2, class_id: I.A, k: 1 })).json;
   eq(d1.reports.find((x: J) => x.student_id === I["가학생"]).care, null);
 }});

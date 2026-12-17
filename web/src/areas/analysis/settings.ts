@@ -8,7 +8,8 @@ import { CODE_KINDS, type CodeKind, KIND_LABEL } from "../../shared/core/paper_c
 import { card } from "../../shared/ui/card";
 import { saveState, type SaveSt } from "../../shared/ui/save_state";
 import { grow } from "../../shared/ui/textbox";
-import { ask, errMsg, nw, openDialog, toast } from "../../shared/ui/ui";
+import { ask, errMsg, nw, openChoice, toast } from "../../shared/ui/ui";
+import { failHere } from "../../shared/ui/net";
 import { accessOf, type App } from "../../shell/app";
 import { A, centerOf, codesOf, loadBoot, reloadCodes, schoolsOf, type Subject, subjectsOf } from "./state";
 import { importBox } from "./import";
@@ -16,6 +17,8 @@ import { importBox } from "./import";
 const SG = {
   counts: null as null | { schools: Map<number, number>; subjects: Map<string, number> },
   countKey: 0, newName: "", newLayout: "basic",
+  /** 기록 수 세기 실패 — 전에는 빈 수(모두 0건, 삭제 단추 켜짐)로 보였다. 이제 수는 '?'·삭제 단추는 꺼 두고 까닭 + [다시 시도](#161) */
+  countErr: "",
   cSubj: "", cLevel: "중", cKind: "form" as CodeKind, cText: null as string | null,
   center: null as string | null, busy: false, st: "" as SaveSt, stMsg: "", stale: true,
 };
@@ -23,11 +26,14 @@ export const staleSettings = (): void => { SG.stale = true; };
 const nowHm = () => new Date().toTimeString().slice(0, 5);
 export const settingsSave = (_app: App) => saveState(SG.st, { detail: SG.stMsg });
 
+/** 센터의 기록 수. 늦게 온 앞 센터 응답은 버린다(새 센터 수를 덮지 않게, #161 두 번째 확인 검수 낮음 7) */
 async function loadCounts(app: App): Promise<void> {
+  const c = A.center;
   try {
-    const r = await api<{ schools: { id: number; n: number }[]; subjects: { name: string; n: number }[] }>("anaCounts", { center_id: A.center });
-    SG.counts = { schools: new Map(r.schools.map((x) => [x.id, x.n])), subjects: new Map(r.subjects.map((x) => [x.name, x.n])) };
-  } catch { SG.counts = { schools: new Map(), subjects: new Map() }; }
+    const r = await api<{ schools: { id: number; n: number }[]; subjects: { name: string; n: number }[] }>("anaCounts", { center_id: c });
+    if (A.center !== c) return;
+    SG.counts = { schools: new Map(r.schools.map((x) => [x.id, x.n])), subjects: new Map(r.subjects.map((x) => [x.name, x.n])) }; SG.countErr = "";
+  } catch (e) { if (A.center !== c) return; SG.counts = null; SG.countErr = errMsg(e); }
   app.redraw();
 }
 
@@ -109,12 +115,12 @@ async function saveCodes(app: App, raw: string, fromList: string[], force = fals
     if (r.conflict) {
       SG.st = "failed"; SG.stMsg = "다른 분이 먼저 바꿨습니다";
       SG.cText = null;
-      openDialog("다른 분이 먼저 바꿨습니다", (close) => html`
+      openChoice("다른 분이 먼저 바꿨습니다", (close) => html`
         <div class="db">다른 분이 이 선택 목록을 먼저 바꿨습니다. 지금 저장된 목록을 그대로 두거나, 내가 적은 목록으로 바꿀 수 있습니다.</div>
         <div class="df">
           <button class="btn" @click=${() => { close(); app.redraw(); }}>그대로 두기</button>
           <button class="btn pri" @click=${() => { close(); void saveCodes(app, raw, r.names ?? [], true); }}>내 목록으로 바꾸기</button>
-        </div>`);
+        </div>`, { leave: null });
       return;
     }
     SG.cText = null;
@@ -133,12 +139,12 @@ async function saveCenterName(app: App, raw: string, fromVal: string, force = fa
     if (r.conflict) {
       SG.st = "failed"; SG.stMsg = "다른 분이 먼저 바꿨습니다";
       SG.center = null;
-      openDialog("다른 분이 먼저 바꿨습니다", (close) => html`
+      openChoice("다른 분이 먼저 바꿨습니다", (close) => html`
         <div class="db">다른 분이 학원 표시 이름을 "${r.display_name || "빈칸"}"(으)로 먼저 바꿨습니다.</div>
         <div class="df">
           <button class="btn" @click=${() => { close(); app.redraw(); }}>그대로 두기</button>
           <button class="btn pri" @click=${() => { close(); void saveCenterName(app, v, r.display_name, true); }}>내 이름으로 바꾸기</button>
-        </div>`);
+        </div>`, { leave: null });
       return;
     }
     SG.center = null;
@@ -146,16 +152,17 @@ async function saveCenterName(app: App, raw: string, fromVal: string, force = fa
 }
 
 function subjectsCard(app: App): TemplateResult {
-  const cnt = (n: string) => SG.counts?.subjects.get(n) ?? 0;
+  // 수를 아직 모르면(받는 중·실패) null — 0건으로 보이지 않고 삭제도 막는다
+  const cnt = (n: string): number | null => SG.counts ? SG.counts.subjects.get(n) ?? 0 : null;
   const list = subjectsOf();
-  return card("과목", html`
+  return card("과목", html`${SG.countErr ? failHere(`기록 수를 세지 못했습니다: ${SG.countErr}`, () => { SG.countErr = ""; SG.stale = true; app.redraw(); }) : nothing}
     <div class="tbox"><table class="t" aria-label="과목 목록"><thead><tr><th>과목명</th><th>입력 형식</th><th>순서</th><th>사용</th><th>기록</th><th>삭제</th></tr></thead>
       <tbody>${list.map((s, i) => html`<tr><td><b>${s.name}</b></td><td>${nw(s.layout === "english" ? "출처·유형형" : "단원·난이도형")}</td>
         <td class="act"><button class="btn sm" ?disabled=${SG.busy || i === 0} aria-label=${`${s.name} 위로`} title="위로" @click=${() => void moveSubject(app, list, i, "up")}>↑</button>
           <button class="btn sm" ?disabled=${SG.busy || i === list.length - 1} aria-label=${`${s.name} 아래로`} title="아래로" @click=${() => void moveSubject(app, list, i, "down")}>↓</button></td>
         <td><label><input type="checkbox" .checked=${live(s.active)} aria-label=${`${s.name} 사용`} @change=${(e: Event) => void saveSubject(app, s, { active: (e.target as HTMLInputElement).checked })}> ${s.active ? "사용" : "사용 안 함"}</label></td>
-        <td class="note">${cnt(s.name)}건</td>
-        <td><button class="btn sm" ?disabled=${SG.busy || cnt(s.name) > 0} aria-label=${`${s.name} 삭제`} title=${cnt(s.name) ? `입력된 기록 ${cnt(s.name)}건이 있어 삭제할 수 없습니다. 사용을 끄세요.` : "삭제"} @click=${() => void saveSubject(app, s, { delete: true })}>✕</button></td></tr>`)}</tbody></table></div>
+        <td class="note">${cnt(s.name) ?? (SG.countErr ? "?" : "…")}${cnt(s.name) === null ? "" : "건"}</td>
+        <td><button class="btn sm" ?disabled=${SG.busy || cnt(s.name) !== 0} aria-label=${`${s.name} 삭제`} title=${cnt(s.name) ? `입력된 기록 ${cnt(s.name)}건이 있어 삭제할 수 없습니다. 사용을 끄세요.` : "삭제"} @click=${() => void saveSubject(app, s, { delete: true })}>✕</button></td></tr>`)}</tbody></table></div>
     <div class="an-tools" style="margin-top:10px"><input class="sel" style="width:220px" placeholder="새 과목 이름(예: 국어)" aria-label="새 과목 이름" maxlength="20" .value=${live(SG.newName)} @input=${(e: Event) => { SG.newName = (e.target as HTMLInputElement).value; }}>
       <select class="sel" style="width:auto" aria-label="새 과목 입력 형식" @change=${(e: Event) => { SG.newLayout = (e.target as HTMLSelectElement).value; }}>
         <option value="basic" ?selected=${SG.newLayout === "basic"}>단원·난이도형</option><option value="english" ?selected=${SG.newLayout === "english"}>출처·유형형</option></select>
@@ -178,7 +185,7 @@ function codesCard(app: App): TemplateResult {
       <label>종류<select class="sel" @change=${(e: Event) => change({ cKind: (e.target as HTMLSelectElement).value as CodeKind })}>${CODE_KINDS.map((k) => html`<option value=${k} ?selected=${k === SG.cKind}>${KIND_LABEL[k]}</option>`)}</select></label>
     </div>
     ${wide ? nothing : html`<div class="note" style="margin-bottom:8px">선택 목록은 모든 센터가 같이 씁니다. 바꾸려면 원장님이나 모든 센터를 맡은 관리 권한이 필요합니다(보기만).</div>`}
-    <textarea ${grow()} aria-label="선택 목록" ?disabled=${!wide || SG.busy} style="width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px" .value=${live(text)}
+    <textarea ${grow()} aria-label="선택 목록" ?disabled=${!wide || SG.busy} style="width:100%;font:inherit;padding:8px 10px;border:1px solid var(--input-line);border-radius:8px" .value=${live(text)}
       @input=${(e: Event) => { SG.cText = (e.target as HTMLTextAreaElement).value; }}
       @change=${(e: Event) => void saveCodes(app, (e.target as HTMLTextAreaElement).value, curList)}></textarea>
     ${SG.cKind === "unit" ? html`<div class="note" style="margin-top:6px">단원은 <b>[중2] 단원명 (22개정)</b> 형식으로 적습니다(칸을 벗어나면 자동 저장).</div>` : html`<div class="note" style="margin-top:6px">한 줄에 하나씩 적고 칸을 벗어나면 자동 저장됩니다.</div>`}`,
@@ -200,7 +207,7 @@ export function settingsMain(app: App): TemplateResult {
   if (SG.countKey !== A.center || SG.stale) {
     const switched = SG.countKey !== A.center;
     SG.countKey = A.center; SG.stale = false;
-    if (switched) { SG.counts = null; SG.cText = null; SG.center = null; SG.st = ""; }
+    if (switched) { SG.counts = null; SG.countErr = ""; SG.cText = null; SG.center = null; SG.st = ""; }
     void loadCounts(app);
   }
   const scs = schoolsOf();
@@ -208,8 +215,8 @@ export function settingsMain(app: App): TemplateResult {
     ${subjectsCard(app)}
     ${card("학교 목록", html`
       <div class="tbox"><table class="t" aria-label="학교 목록"><thead><tr><th>학교</th><th>학교급</th><th>사용</th><th>문항 분석 기록</th></tr></thead>
-        <tbody>${scs.map((s) => html`<tr><td>${s.name}</td><td>${s.level === "중" ? "중학교" : "고등학교"}</td><td>${s.active ? "사용" : "사용 안 함"}</td><td class="note">${SG.counts?.schools.get(s.id) ?? 0}건</td></tr>`)}</tbody></table></div>`,
-      "학교 추가·이름 바꾸기는 관리 › 센터·학교에서(학교는 성적·명부와 같이 씀)")}
+        <tbody>${scs.map((s) => html`<tr><td>${s.name}</td><td>${s.level === "중" ? "중학교" : "고등학교"}</td><td>${s.active ? "사용" : "사용 안 함"}</td><td class="note">${SG.counts ? `${SG.counts.schools.get(s.id) ?? 0}건` : SG.countErr ? "?" : "…"}</td></tr>`)}</tbody></table></div>`,
+      app.me.user.is_owner ? "학교 추가·이름 바꾸기는 관리 › [센터·학교·강사]에서(학교는 성적·명부와 같이 씀)" : "학교 추가·이름 바꾸기는 원장님께 요청하세요(학교는 성적·명부와 같이 씀)")}
     ${codesCard(app)}
     ${importBox(app)}
     ${centerCard(app)}

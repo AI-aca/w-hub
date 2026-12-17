@@ -3,6 +3,7 @@
 //   두 학년도 안 섞임, 학생 답 저장 규칙(6-11 이 쓸 lib 한 곳), 초기화(관리만·그 질문들의 답만 지움), AI 실패·끊김, 끝낸 학생은 읽기만, 기록(감사)에 질문·답 글 없음,
 //   채점 근거(관리 = 점수까지, 그 밖 = 근거 문장만, 맡지 않은 센터 막음), 6-14 답 첨삭(권한·달기·고치기·지우기·ver 409·학생 링크 읽기만·동시 저장·초기화 뒤 남음).
 // 자료는 모두 지어낸 가상 자료, AI 는 가짜 응답(실제로 부르지 않음). 로컬 Postgres(db_reset 후, 앞 시험 파일이 남긴 줄이 있어도 이 파일 것만 봄).
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
 import { race, same, watch } from "./race.ts";
 import postgres from "postgres";
@@ -10,7 +11,8 @@ import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_goog
 import { FAKE_KEY, serveStorage } from "./fake_storage.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 
-const JWKS_PORT = Number(Deno.env.get("WHUB_TEST_JWKS_PORT") ?? 8096), STORE_PORT = Number(Deno.env.get("WHUB_TEST_STORE_PORT") ?? 8097);
+import { testPort } from "../local/ports.mjs";
+const JWKS_PORT = testPort("WHUB_TEST_JWKS_PORT", 8096), STORE_PORT = testPort("WHUB_TEST_STORE_PORT", 8097);
 const DB_URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
 Deno.env.set("SUPABASE_DB_URL", DB_URL);
 Deno.env.set("WHUB_GOOGLE_JWKS_URL", `http://localhost:${JWKS_PORT}/certs`);
@@ -114,7 +116,9 @@ Deno.test({ name: "권한: 열람은 보기만 · 만들기·초기화는 관리
   eq([sedRows.includes(K.A), sedRows.includes(K.B)], [true, false], "소라만 맡으면 다래 학생은 목록에 없음");
   for (const a of ["admIqGet", "admIqAiJob"]) eq((await W(T.sed, a, { track_id: K.B, job_id: "x" })).status, 404, `다른 센터 ${a}`);
   eq((await W(T.sed, "admSciBasis", { student_id: S.B })).status, 404, "다른 센터 채점 근거");
-  for (const a of ["admIqList", "admIqGet", "admSciBasis"]) eq((await W(T.owner, a, { track_id: K.A, student_id: S.A }, "yonsei")).status, 404, `작업공간 B ${a}`);
+  // 작업공간 B(7-A-2 부터 입시 열림): 작업공간 A 등록 줄은 없음(404) · 과학고 채점 근거는 B 에 없는 기능(404) · 목록은 B 것만
+  for (const a of ["admIqGet", "admSciBasis"]) eq((await W(T.owner, a, { track_id: K.A, student_id: S.A }, "yonsei")).status, 404, `작업공간 B ${a}`);
+  eq((ok200(await W(T.owner, "admIqList", {}, "yonsei")).rows as J[]).some((r) => r.track_id === K.A), false, "작업공간 B 목록에 A 학생 없음");
   eq((await W(T.ad, "admIqGet", { track_id: 999999999 })).status, 404, "없는 등록 줄");
   eq((await W(T.ad, "admIqAi", { track_id: K.A, kind: "x" })).status, 400, "종류");
   await sql`update core.workspace_areas set ready = false where workspace_id = 'weiz' and area = 'admission'`;
@@ -201,7 +205,7 @@ Deno.test({ name: "생기부 기반 만들기 ↔ 생기부 숨기기 동시(품
 Deno.test({ name: "AI 실패·끊김: 질문 목록이 아니면 실패(앞 질문 그대로·기록에 글 없음) · 7분 넘게 소식 없으면 실패 · 늦은 결과는 버림", ...opts, fn: async () => {
   AI.reply = "가상 엉뚱한 답";
   const jf = await waitJob(ok200(await W(T.ad, "admIqAi", { track_id: K.A, kind: "ps", req: "f1", redo: true })).job_id);
-  eq([jf.status, /JSON 배열/.test(jf.error)], ["failed", true]);
+  eq([jf.status, /출력 서식\(질문 목록\)/.test(jf.error), /JSON/.test(jf.error)], ["failed", true, false]);
   eq((await get()).sets.find((s: J) => s.kind === "ps").questions.length, 2, "앞 질문 그대로");
   AI.reply = JSON.stringify([{ ...QS[0], subTitle: "가상 늦은 결과" }]);
   let open!: () => void;
@@ -220,10 +224,10 @@ Deno.test({ name: "AI 실패·끊김: 질문 목록이 아니면 실패(앞 질�
 Deno.test({ name: "두 학년도 안 섞임 · 학생 답 저장 규칙(lib 한 곳 — 지금 질문만·바뀐 것만) · 답 보기", ...opts, fn: async () => {
   const g9 = await get(K.A9);
   eq([g9.sets, g9.answers], [[], []], "2029 등록 줄에는 2028 질문·답이 없음");
-  const stu = (k: number, kind: "ps" | "record", items: { title: string; answer: string }[]) => db(async (tx) => I.saveAnswers(tx, await L.essayCtx(tx, k), "", kind, items));
+  const stu = (k: number, kind: "ps" | "record", items: { title: string; answer: string }[]) => db(async (tx) => I.saveAnswers(tx, await L.essayCtx(tx, k), "", kind, "", items));
   let err: J = {};
   try { await stu(K.A, "ps", [{ title: "📝 Q9. [없는 - 질문] 가상", answer: "가상 답" }]); } catch (e) { err = e as J; }
-  eq(err.code, "conflict", "지금 질문에 없는 제목은 거부");
+  eq(err.code, "questions_changed", "지금 질문에 없는 제목은 거부(질문이 바뀜 — 먼저 저장과 다른 까닭, 항목 117)");
   try { await stu(K.A9, "ps", [{ title: T1, answer: "가상 답" }]); } catch (e) { err = e as J; }
   eq(err.code, "no_questions", "다른 학년도 줄에는 저장 안 됨");
   eq(await stu(K.A, "ps", [{ title: T1, answer: "가상 학생 답 하나" }, { title: T2, answer: "" }]), { saved: 1 }, "바뀐 것만(빈 답 = 그대로)");
@@ -282,7 +286,7 @@ Deno.test({ name: "답 첨삭(6-14): 권한(열람 403·다른 센터·작업공
   const sg = ok200(await call({ action: "stuIqGet", link }));
   eq(sg.sets.map((x: J) => x.kind).sort(), ["ps", "record"], "링크가 2028 줄을 엶");
   eq(sg.annotations.map((x: J) => x.id), [a1.id, a2.id, a3.id], "지금 질문 것만");
-  eq(Object.keys(sg.annotations[0]).sort(), ["color", "created_at", "id", "kind", "memo", "occurrence", "question_title", "quote"]);
+  eq(Object.keys(sg.annotations[0]).sort(), ["basis", "color", "created_at", "id", "kind", "memo", "occurrence", "question_title", "quote"]);
   for (const a of ["admIqAnnotSave", "admIqAnnotDelete"]) {
     const x = await call({ action: a, link, ...base, id: a1.id, ver: 2 });
     ok(x.status === 401 || x.status === 403, `학생 링크로 ${a}: ${x.status}`);
@@ -328,6 +332,18 @@ Deno.test({ name: "답 첨삭 동시 저장(race): 고치기×고치기 · 고�
   const n0 = (await sql`select count(*)::int as n from admission.interview_annotations where track_id = ${K.A}`)[0].n;
   await race(["admIqAnnotSave"], { rounds: 3, calls: same(2, () => W(T.ed, "admIqAnnotSave", { ...AB, track_id: K.A, quote: "가상", color: "red", memo: "" })), statuses: [200, 200] });
   eq((await sql`select count(*)::int as n from admission.interview_annotations where track_id = ${K.A}`)[0].n, n0 + 6, "같이 단 첨삭은 모두 남음");
+  // 다시 보내기 열쇠(항목 128): 같은 열쇠면 또 달지 않고 처음 것(번호·판)을 알려 줌 · 같은 열쇠 둘이 같은 순간이면 한 줄 · 틀린 열쇠 400
+  const kb = { ...AB, track_id: K.A, quote: "가상", color: "blue", memo: "", client_key: crypto.randomUUID() };
+  const k1 = ok200(await W(T.ed, "admIqAnnotSave", kb)), k2 = ok200(await W(T.ed, "admIqAnnotSave", kb));
+  eq([k2.id, k2.ver, k2.again], [k1.id, 1, true]);
+  // 처음 것이 그사이 지워졌으면 같은 열쇠로 다시 보내도 404 가 아니라 새로 단다(#168 확인 검수 N5)
+  ok200(await W(T.ed, "admIqAnnotDelete", { track_id: K.A, id: k1.id, ver: k1.ver }));
+  const k3 = ok200(await W(T.ed, "admIqAnnotSave", kb)), k4 = ok200(await W(T.ed, "admIqAnnotSave", kb));
+  eq([k3.id !== k1.id, k3.again ?? false, k4.id, k4.again], [true, false, k3.id, true], "지운 뒤 다시 = 새 줄 하나, 그 뒤 다시 보내면 그 새 줄");
+  eq((await sql`select count(*)::int as n from admission.interview_annotations where id in (${k1.id}, ${k3.id})`)[0].n, 1);
+  eq((await W(T.ed, "admIqAnnotSave", { ...kb, client_key: "짧음" })).status, 400);
+  await race(["admIqAnnotSave"], { rounds: 3, setup: () => crypto.randomUUID(), calls: same(2, (ck: string) => W(T.ed, "admIqAnnotSave", { ...kb, client_key: ck })), statuses: [200, 200],
+    check: async (rs) => { eq(rs[0].json.id, rs[1].json.id, "같은 줄"); eq(rs.filter((r) => r.json.again).length, 1); } });
 }});
 
 Deno.test({ name: "초기화: 관리만 · 그 종류 질문과 그 질문들에 쓴 답만 지움(다른 종류·지난 질문의 답은 남음) · 없으면 404", ...opts, fn: async () => {
@@ -351,7 +367,7 @@ Deno.test({ name: "끝낸·보관 학생: 만들기·초기화·학생 답 저�
     }
     ok200(await W(T.vw, "admIqGet", { track_id: K.A }));
     let err: J = {};
-    try { await db(async (tx) => I.saveAnswers(tx, await L.essayCtx(tx, K.A), "", "record", [{ title: T2, answer: "가상" }])); } catch (e) { err = e as J; }
+    try { await db(async (tx) => I.saveAnswers(tx, await L.essayCtx(tx, K.A), "", "record", "", [{ title: T2, answer: "가상" }])); } catch (e) { err = e as J; }
     eq([err.code, /선생님께/.test(err.message)], ["track_done", true]);
   } finally { await sql`update people.student_tracks set status = 'active' where id = ${K.A}`; }
 }});

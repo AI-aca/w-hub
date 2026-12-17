@@ -1,9 +1,11 @@
 // 관리 › 계정·권한: 계정 목록 · 계정 추가/편집 창(영역 권한 · 마지막 승인 원장 보호 SV6 · 동시 수정 [새로 불러오기])
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api, ApiError } from "../../shared/core/api";
+import { areaRank } from "../../shared/core/menu";
 import type { AreaDef, Center, Role, Workspace } from "../../shared/core/types";
 import { ROLE_KO } from "../../shared/core/types";
-import { ask, dtcell, errMsg, openDialog, toast } from "../../shared/ui/ui";
+import { ask, dtcell, errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
+import { failHere } from "../../shared/ui/net";
 import { type Col, table, type TableState } from "../../shared/ui/table";
 import type { App } from "../../shell/app";
 import { head } from "../../shell/layout";
@@ -15,17 +17,21 @@ interface User { email: string; name: string; is_owner: boolean; status: "approv
 interface Users { users: User[]; areas: AreaDef[]; workspaces: Workspace[]; centers: (Center & { active: boolean })[] }
 
 const STATUS_KO = { approved: "승인", pending: "승인 대기", blocked: "차단" } as const;
-const S = { users: null as Users | null, t: { sort: "status", desc: false } as TableState };
+// loading = 처음 읽는 중(그리기마다 다시 부르지 않게) · err = 처음 읽기 실패(받은 자료가 없을 때만 — 그 자리에 까닭 + [다시 시도], #161)
+// open = 권한 칸에서 펼친 '계정|작업공간'(H6)
+const S = { users: null as Users | null, t: { sort: "status", desc: false } as TableState, loading: false, err: "", open: new Set<string>() };
 
 /** 승인 대기 수(왼쪽 화면 목록 배지) */
 export const pendingCount = (): number | "" => S.users?.users.filter((u) => u.status === "pending").length || "";
 /** 처음 열 때만 목록을 받는다 */
-export const ensureUsers = (app: App): void => { if (!S.users) void loadUsers(app); };
+export const ensureUsers = (app: App): void => { if (!S.users && !S.loading && !S.err) void loadUsers(app); };
 
 /** 목록을 새로 받음. 받았으면 true(실패면 알림 뒤 false — 부른 쪽이 창을 닫을지 가른다, 검수 R-6) */
 const loadUsers = async (app: App): Promise<boolean> => {
   let ok = false;
-  try { S.users = await api<Users>("userList"); ok = true; } catch (e) { toast(errMsg(e), "bad"); }
+  S.loading = true;
+  try { S.users = await api<Users>("userList"); S.err = ""; ok = true; } catch (e) { if (S.users) toast(errMsg(e), "bad"); else S.err = errMsg(e); }
+  S.loading = false;
   app.redraw();
   return ok;
 };
@@ -34,20 +40,39 @@ export function usersMain(app: App): TemplateResult {
   const d = S.users;
   const aname = (m: Mem) => d?.areas.find((a) => a.workspace_id === m.workspace_id && a.area === m.area)?.name ?? m.area;
   const wname = (id: string) => d?.workspaces.find((w) => w.id === id)?.name ?? id;
+  // 권한 칩·권한 표의 영역 차례 = 위 띠 메뉴 차례(menu.ts 한 곳), 같은 메뉴 안은 DB 차례
+  const wsAt = (id: string) => d?.workspaces.findIndex((w) => w.id === id) ?? 0;
+  const memOrder = (ms: Mem[]) => [...ms].sort((a, b) => wsAt(a.workspace_id) - wsAt(b.workspace_id) || areaRank(a.area) - areaRank(b.area));
+  // 권한 칩: 작업공간별로 묶어 줄임(H6 총괄 결정) — 한 단계뿐이면 '모든 영역 관리'(그 작업공간 영역 전부) 또는 '관리 n', 섞였으면 '관리 3 · 입력 2 · 열람 1'.
+  //   누르면 그 작업공간의 칩 전체(전과 같은 칩)를 펼친다. 줄 누르기(계정 편집 창)로 번지지 않게 막는다
+  const permCell = (u: User) => {
+    const byWs = new Map<string, Mem[]>();
+    for (const m of memOrder(u.memberships)) byWs.set(m.workspace_id, [...(byWs.get(m.workspace_id) ?? []), m]);
+    return html`${[...byWs].map(([ws, ms]) => {
+      const k = `${u.email}|${ws}`, open = S.open.has(k);
+      const n = (r: Mem["role"]) => ms.filter((m) => m.role === r).length;
+      const roles = (["admin", "editor", "viewer"] as const).filter((r) => n(r));
+      const all = d?.areas.filter((a) => a.workspace_id === ws).length ?? 0;
+      const sum = roles.length === 1 ? (ms.length === all ? `모든 영역 ${ROLE_KO[roles[0]]}` : `${ROLE_KO[roles[0]]} ${ms.length}`) : roles.map((r) => `${ROLE_KO[r]} ${n(r)}`).join(" · ");
+      return html`<div class="perm-grp"><button type="button" class="chip perm-sum" aria-expanded=${open ? "true" : "false"} title=${open ? "접기" : "영역마다 펼쳐 보기"}
+        @click=${(e: Event) => { e.stopPropagation(); if (open) S.open.delete(k); else S.open.add(k); app.redraw(); }}>${wname(ws)} · ${sum} ${open ? "▴" : "▾"}</button>
+        ${open ? ms.map((m) => html`<span class="chip" style="margin:1px">${wname(ws)} ${aname(m)} ${ROLE_KO[m.role]}</span>`) : nothing}</div>`;
+    })}`;
+  };
   const cols: Col<User>[] = [
     { key: "status", label: "상태", value: (u) => ({ pending: 0, approved: 1, blocked: 2 })[u.status],
       cell: (u) => html`<span class="chip ${u.status === "pending" ? "warn" : u.status === "blocked" ? "bad" : "ok"}">${STATUS_KO[u.status]}</span>` },
-    { key: "name", label: "이름", value: (u) => u.name, cell: (u) => html`<b>${u.name || "(이름 없음)"}</b>${u.is_owner ? html` <span class="chip info">원장</span>` : nothing}` },
-    { key: "email", label: "이메일", value: (u) => u.email },
+    { key: "name", label: "이름", left: true, value: (u) => u.name, cell: (u) => html`<b>${u.name || "(이름 없음)"}</b>${u.is_owner ? html` <span class="chip info">원장</span>` : nothing}` },
+    { key: "email", label: "이메일", left: true, value: (u) => u.email },
     { key: "perm", label: "권한", wrap: true, value: (u) => u.memberships.length,
-      cell: (u) => u.is_owner ? "전체" : u.memberships.length ? html`${u.memberships.map((m) => html`<span class="chip" style="margin:1px">${wname(m.workspace_id)} ${aname(m)} ${ROLE_KO[m.role]}</span>`)}` : html`<span class="note">없음</span>` },
+      cell: (u) => u.is_owner ? "전체" : u.memberships.length ? permCell(u) : html`<span class="note">없음</span>` },
     { key: "seen", label: "최근 접속", value: (u) => u.last_seen ?? "", cell: (u) => dtcell(u.last_seen) },
   ];
+  const narrow = ["name", "perm"]; // 좁은 폭 차례(공용 표 opt.narrow): 이름(고정 칸) 다음 권한(H5)
   // 주 단추는 화면에 하나 — 머리의 주 단추 자리(primary, 화면_기준 3-3)
   return html`${head({ title: "계정·권한", primary: html`<button class="btn pri" @click=${() => editUser(app, null)}>+ 계정 추가</button>` })}
     <div class="content">
-      <p class="note" style="margin-top:0">처음 로그인한 선생님은 '승인 대기'로 들어옵니다. 눌러서 승인하고, 쓸 영역(학생·모의고사·내신·실전특강…)과 권한 단계를 정하세요. 한 사람이 여러 영역을 가질 수 있습니다.</p>
-      <div class="card" style="overflow:auto">${d ? table(d.users, cols, S.t, { redraw: app.redraw, onRow: (u) => editUser(app, u) }) : html`<div class="loading">불러오는 중…</div>`}</div>
+      <div class="card" style="overflow:auto">${d ? table(d.users, cols, S.t, { redraw: app.redraw, narrow, onRow: (u) => editUser(app, u) }) : S.err ? failHere(S.err, () => { S.err = ""; app.redraw(); }) : html`<div class="loading">불러오는 중…</div>`}</div>
     </div>`;
 }
 
@@ -131,9 +156,13 @@ function editUser(app: App, u: User | null): void {
     if (guard) { err = { msg: "삭제할 수 없습니다.", field: "" }; redraw(); showErr(dlg, err); return; }
     if (!(await ask("계정 삭제", `${u.email} 계정을 삭제할까요? 이 사람이 입력한 자료는 남습니다.`, "삭제"))) return;
     // 창을 연 뒤 다른 창이 이 계정을 바꿨으면 서버가 지우지 않고 알린다(검수 R-13)
-    try { await api("userDelete", { email: u.email, stamp }); toast("삭제했습니다.", "ok"); close(); await loadUsers(app); } catch (e) { fail(e, redraw); }
+    busy = true; redraw();
+    try { await api("userDelete", { email: u.email, stamp }); toast("삭제했습니다.", "ok"); close(); await loadUsers(app); } catch (e) { fail(e, redraw); } finally { busy = false; redraw(); }
   };
-  openDialog(dlg, (close, redraw) => {
+  // 연 때의 값: 고친 채 [취소]·Esc·바깥 누르기로 닫으면 한 번 묻는다(공용 창 dirty)
+  const shot = () => JSON.stringify({ ...f, mem: [...f.mem.values()] });
+  const snap = shot();
+  openDialog(dlg, (close, redraw, cancel) => {
     // 원장 보호 계정을 원장 해제·승인 밖 상태로 바꾸려 하면 안내를 빨갛게(저장해도 거절됨)
     // 원장 보호 계정에서 칸을 모르는 거절(서버 400·삭제 막음)은 따로 쌓지 않고 이 안내 카드 하나에 합친다(검수 낮음 2)
     const merged = !!guard && !!err && !err.field;
@@ -155,10 +184,10 @@ function editUser(app: App, u: User | null): void {
           @change=${(e: Event) => { f.is_owner = (e.target as HTMLInputElement).checked; redraw(); }}>모든 영역·관리 메뉴</span></label>
       </div>
       ${f.is_owner ? html`<p class="note">원장은 모든 영역을 다 씁니다.</p>` : d.workspaces.map((w) => html`<div class="perm-ws" data-ws=${w.id}><h4>${w.name}</h4>
-        ${d.areas.filter((a) => a.workspace_id === w.id).map((a) => row(a, redraw))}</div>`)}
+        ${d.areas.filter((a) => a.workspace_id === w.id).sort((a, b) => areaRank(a.area) - areaRank(b.area) || a.sort - b.sort).map((a) => row(a, redraw))}</div>`)}
       <p class="note" style="margin-bottom:0">열람 = 보기만 · 입력 = 입력·수정 · 관리 = 보관·설정까지. 센터를 고르면 그 센터 학생만 보입니다.</p>
     </div>
     <div class="df">${u ? html`<button class="btn bad" style="margin-right:auto" @click=${() => del(close, redraw)}>삭제</button>` : nothing}
-      <button class="btn" @click=${close}>취소</button><button class="btn pri" ?disabled=${busy} @click=${() => save(close, redraw)}>저장</button></div>`;
-  });
+      <button class="btn" @click=${cancel}>취소</button><button class="btn pri" ?disabled=${busy} @click=${() => save(close, redraw)}>저장</button></div>`;
+  }, { dirty: () => shot() !== snap, leave: savingLeave(() => busy) });
 }

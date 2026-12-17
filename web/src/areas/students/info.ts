@@ -1,177 +1,263 @@
-// 학생 한 명 › [기본 정보] 칸과 학생 등록(한 명) 칸.
-// 고치기는 자동 저장(docs/화면_기준.md 4-5): 칸을 고치고 벗어나면(change) 저장하고, 머리 오른쪽 끝 공용 저장 표시(saveState)에 저장 중… · 저장됨 · 저장 안 됨(눌러서 다시).
-// 서버가 답하기 전에는 '저장됨'이라 하지 않는다. 보내는 사이 또 고치면 앞 저장이 끝난 뒤 한 번 더 보낸다(같은 학생 저장은 한 번에 하나).
-// 동시 수정(studentSave 409 conflict, 5-3): 알림만 띄우지 않고 [최신 불러오기] / [내 내용 유지]를 고르게 한다 — 고른 것 말고는 덮어쓰지 않는다.
-// 등록(새 학생)은 등록 화면이라 [저장] 단추를 그대로 둔다(4-5 예외).
+// 학생 한 명 › [학생 정보] 탭의 정보 카드와 [학생 정보 고치기] 창.
+// 학생 정보는 읽는 모양으로 열고, 고치기는 [정보 고치기] 창에서 [저장](뼈대 확정 3절 · 원장님 결정 — 화면_기준 4-5 자동 저장 대신 창 [저장], 9절 창 안 주 단추).
+//   창은 공용 dialog.ts: 고친 칸이 있으면 닫기·뒤로 가기·다른 화면으로 옮기기·로그아웃 전에 먼저 묻는다(dirty).
+//   저장 응답을 기다리는 동안 칸·단추를 막는다(그사이 친 글이 저장된 값으로 덮이지 않게). 서버가 답하기 전에는 '저장했습니다'라 하지 않는다.
+// 동시 수정(studentSave 409 conflict, 5-3): 창 안에 [최신 불러오기] / [내 내용 유지]를 고르게 한다 — 고른 것 말고는 덮어쓰지 않는다(전과 같은 처리).
+// 창은 학생 화면을 열지 않고도 연다(입시 정보 창 등 — shell/studentreg.ts studentEdit, 뼈대 9절: 화면을 옮기지 않음). 창이 고치는 학생은 cur 하나(학생 화면에서 열면 그 화면의 S.detail 그 자체).
+// 새 학생 등록은 [학생 등록] 창(regdlg.ts).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api, ApiError } from "../../shared/core/api";
-import { dt, errMsg, leavingPage, personName, toast, ymdhm } from "../../shared/ui/ui";
-import { saveState } from "../../shared/ui/save_state";
+import { dt, errMsg, openDialog, personName, toast, ymdhm } from "../../shared/ui/ui";
 import { grow } from "../../shared/ui/textbox";
 import type { App } from "../../shell/app";
 import { can, centersOf, myCenters } from "../../shell/app";
-import { changed, COL_KO, COLS, type Detail, dropSaved, keepDraft, loadList, S, same, type Student, toList, toOne } from "./state";
-import { inPick, inYear, tracksIn } from "./tracks";
+import { studentEdit, type StudentEditOpt } from "../../shell/studentreg";
+import { parseRoute } from "../../shared/core/route";
+import { stuTabOf } from "../../shared/core/sturoute";
+import { gradeYear } from "../../shared/core/grade";
+import { entryOf, GRADES } from "./bulkadd";
+import { changed, COL_KO, COLS, type Detail, loadList, S, type Student, toOne } from "./state";
 
-addEventListener("beforeunload", (e) => {
-  if (leavingPage()) return;
-  if (S.saveBusy || (S.detail && changed(S.form, S.detail.student).length)) { e.preventDefault(); e.returnValue = ""; }
-});
-
-/** 머리 오른쪽 끝 저장 표시(공용 부품 하나). 동시 수정 안내가 떠 있으면 다시 보내기 대신 그 안내에서 고른다 */
-export function saveView(app: App): TemplateResult | typeof nothing {
-  return saveState(S.saveSt, { retry: S.conflict ? undefined : () => void autoSave(app), detail: S.saveErr });
+/** 고친 사람 이름. 옛 자료를 옮긴 시스템 계정(migrate:…)은 안쪽 글자 대신 '옛 자료 옮김'(뼈대 확정 3절) */
+export function who(app: App, email: string | null | undefined, name?: string | null): string {
+  return email?.startsWith("migrate:") && !name ? "처음 옮겨 온 자료" : personName(email, name, app.me.user);
 }
 
-/** 칸을 고친 뒤(벗어날 때) 저장. 고친 칸이 없으면 보내지 않는다 */
-export async function autoSave(app: App): Promise<void> {
-  const d = S.detail;
-  if (!d || S.conflict || !can(app, "students", "editor")) return;
-  if (S.saveBusy) { S.savePending = true; return; }
-  const base = d.student, id = base.id;
-  const sent = { ...S.form };
-  const cols = changed(sent, base);
-  if (!cols.length) { if (S.saveSt === "failed") { S.saveSt = "saved"; S.saveErr = ""; app.redraw(); } return; }
-  S.saveBusy = true; S.saveSt = "saving"; S.saveErr = ""; app.redraw();
+const show = (v: unknown) => (String(v ?? "").trim() ? String(v) : "(빈칸)");
+const cnOf = (app: App) => (id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "(센터 없음)";
+
+/** [학생 정보] 탭의 정보 카드(읽는 모양) + [정보 고치기](입력 권한) */
+export function infoCard(app: App, s: Student): TemplateResult {
+  if (reopenFor?.id === s.id && !editing) { const f = reopenFor.form; reopenFor = null; queueMicrotask(() => openEdit(app, f)); }
+  const cn = cnOf(app);
+  const v = (x: unknown) => (String(x ?? "").trim() ? String(x) : html`<span class="note">-</span>`);
+  return html`<div class="card" style="max-width:820px;margin-bottom:var(--sp-3)" data-testid="stu-info"><div class="ch"><h3>학생 정보</h3><div class="sp"></div>
+      ${can(app, "students", "editor") ? html`<button class="btn" @click=${() => openEdit(app)}>정보 고치기</button>` : nothing}</div>
+    <div class="cb"><dl class="kv">
+      <dt>이름</dt><dd>${s.name}${s.name_no ? html` <span class="note">(동명 번호 ${s.name_no})</span>` : nothing}</dd>
+      <dt>센터</dt><dd>${cn(s.center_id ?? null)}</dd>
+      <dt>학교</dt><dd>${v(s.school_name)}</dd>
+      <dt>중1 입학 연도</dt><dd>${v(s.entry_year)}</dd>
+      <dt>학생 연락처</dt><dd>${v(s.student_phone)}</dd>
+      <dt>학부모 연락처</dt><dd>${v(s.parent_phone)}</dd>
+      <dt>메모</dt><dd style="white-space:pre-wrap">${v(s.memo)}</dd>
+    </dl>
+    <div class="note" style="margin-top:var(--sp-3)" data-testid="stu-last">마지막 수정 ${dt(ymdhm(s.updated_at))} · ${who(app, s.updated_by, s.updated_by_name)}</div></div></div>`;
+}
+
+/** 지금 [정보 고치기] 창이 열린 학생(닫히면 ""). 저장 응답이 왔을 때 그 창이 아직 열려 있는지로 알림 자리를 가른다(#185·#186 검수 M1) */
+let editing = "";
+/** 늦게 실패한 저장의 [다시 열기]: 그 학생 화면을 열면 [정보 고치기] 창을 보낸 칸 그대로 다시 연다(쓴 글을 잃지 않게) */
+let reopenFor: { id: string; form: Partial<Student> } | null = null;
+
+/** 창이 고치는 학생(학생 화면에서 열면 S.detail 과 같은 것 — 저장한 값이 화면에도 바로 보임) */
+let cur: Detail | null = null;
+/** 창을 학생 화면 밖(입시 정보 창 등)에서 열었는가 — 늦게 실패한 저장의 [다시 열기]도 그 자리에서 */
+let alone = false;
+
+/** 학생 화면의 [정보 고치기]: 그 화면의 학생으로 창을 연다(start = 그 위에 다시 넣을 칸 — [다시 열기]) */
+export function openEdit(app: App, start: Partial<Student> = {}): void {
+  if (S.detail) openEditOf(app, S.detail, start, false);
+}
+
+/** 받는 중인 요청 번호 — 응답 때 번호가 다르면(그사이 또 눌렀음) 버린다(#199 검수 3) */
+let asking = 0;
+const pathNow = () => { const r = parseRoute(); return `${r.ws}/${r.menu}/${r.parts.join("/")}`; };
+/** 학생 화면을 열지 않고 창만(shell/studentreg.ts studentEdit): 그 학생의 지금 값을 받아 연다.
+ *  고치기 창은 한 번에 하나. 받는 동안 경로가 바뀌었거나 다시 눌렀으면 받은 값을 버린다(새 화면·다른 창 위에 뜨지 않게, 검수 3) */
+async function editStudent(app: App, id: string, start: Partial<Student> = {}, o: StudentEditOpt = {}): Promise<boolean> {
+  if (editing) return false;
+  const my = ++asking, at = pathNow();
+  // 학생 화면이 지금 그 학생을 보이고 있을 때만 받아 둔 값을 쓴다(다른 메뉴로 옮긴 뒤 남은 S.detail 은 옛 값일 수 있어 새로 받음 — #199 검수 '확인 못 한 것')
+  const r = parseRoute(), shown = !!stuTabOf(r) && r.parts[0] === id;
+  const here = shown && S.detailId === id && S.detail ? S.detail : null;
+  let d: Detail;
+  if (here) d = here;
+  else {
+    try { d = await api<Detail>("studentGet", { id }); } catch (e) {
+      if (my === asking) { if (o.fail) o.fail(errMsg(e)); else toast(`학생 정보를 받지 못했습니다: ${errMsg(e)}`, "bad"); }
+      return false;
+    }
+    if (my !== asking || pathNow() !== at || editing) return false;
+  }
+  if (o.ready && !o.ready()) return false;
+  openEditOf(app, d, start, !here, o.closed);
+  return true;
+}
+studentEdit.open = (app, id, o) => editStudent(app, id, {}, o);
+
+/** [정보 고치기] 창. 열 때 그 학생의 지금 값으로 칸을 채운다 */
+function openEditOf(app: App, d: Detail, start: Partial<Student>, out: boolean, closed?: () => void): void {
+  const id = d.student.id;
+  cur = d; alone = out;
+  Object.assign(S, { form: { ...d.student, ...start }, conflict: null, saveBusy: false });
+  editing = id;
+  const dirty = () => cur?.student.id === id && changed(S.form, cur.student).length > 0;
+  // 저장 응답을 기다리는 동안 닫거나 옮기면: 저장은 끝까지 가고, 결과는 학생 이름을 넣은 알림으로만(M1)
+  const leave = (how: "close" | "move") => (S.saveBusy && editing === id
+    ? { msg: `저장하는 중입니다. ${how === "close" ? "닫아도" : "옮겨도"} 저장은 끝까지 됩니다.`, go: how === "close" ? "닫기" : "옮기기", stay: "기다리기" } : null);
+  openDialog("학생 정보 고치기", (close, redraw, cancel) => {
+    const go = async () => { if (await saveEdit(app, redraw)) close(); };
+    // 충돌 상자가 떠 있으면 칸을 고칠 때마다 다시 그려 '내가 고친 칸' 목록이 지금 칸을 따른다(H1)
+    return html`<div class="db">${conflictBox(app, redraw, go)}${fields(app, S.form ?? {}, { busy: S.saveBusy, submit: () => void go(), edit: () => { if (S.conflict) redraw(); }, redraw })}</div>
+      <div class="df"><button class="btn" ?disabled=${S.saveBusy} @click=${cancel}>취소</button>
+        <button class="btn pri" ?disabled=${S.saveBusy || !!S.conflict} @click=${() => void go()}>${S.saveBusy ? "저장 중…" : "저장"}</button></div>`;
+  }, { dirty, leave, onClose: () => {
+    if (editing === id) editing = "";
+    if (cur?.student.id === id) Object.assign(S, { form: { ...cur.student }, conflict: null });
+    closed?.();
+  } });
+}
+
+/** 창의 [저장]. 저장했으면 true(창을 닫음). 409 면 창 안에 고르기 상자를 띄우고 false.
+ *  응답 전에 창을 닫거나 다른 학생으로 옮겼으면 결과는 학생 이름을 넣은 알림으로만(다른 창의 오류 줄에 쓰지 않음, M1) */
+async function saveEdit(app: App, redraw: () => void): Promise<boolean> {
+  const d = cur;
+  if (!d || S.saveBusy || S.conflict) return false;
+  const base = d.student, id = base.id, name = base.name, sent = { ...S.form };
+  const mine = changed(sent, base);
+  if (!mine.length) return true; // 고친 칸이 없으면 보내지 않고 닫음
+  const here = () => editing === id;
+  S.saveBusy = true; redraw();
   try {
     const r = await api<{ id: string; ver: number }>("studentSave", { ...sent, id, ver: base.ver });
     for (const k of COLS) (base as unknown as Record<string, unknown>)[k] = sent[k];
     base.ver = r.ver;
-    // 보내는 사이 그 학생을 떠났어도: 맡아 둔 칸 중 저장된 칸은 빼고(유령 칸 방지), 목록에 보이는 칸이 바뀌었으면 목록을 새로
-    dropSaved(id, sent);
-    if (S.detailId === id) { S.saveSt = "saved"; void refresh(app, id, r.ver, sent); }
-    if (cols.some((k) => k !== "memo" && k !== "student_phone" && k !== "parent_phone") && S.ws === app.ws) void loadList(app);
+    if (S.detailId === id) {
+      if (S.detail && S.detail !== d) { for (const k of COLS) (S.detail.student as unknown as Record<string, unknown>)[k] = sent[k]; S.detail.student.ver = r.ver; }
+      void refresh(app, id, r.ver);
+    }
+    if (here()) toast("학생 정보를 저장했습니다.", "ok"); else toast(`${name} 학생 정보를 저장했습니다.`, "ok", { away: true });
+    void loadList(app);
+    return true;
   } catch (e) {
-    if (S.detailId !== id) { keepDraft(id, sent, base, true); toast(`저장하지 못했습니다: ${errMsg(e)} 그 학생을 다시 열면 고친 칸이 채워져 있습니다.`, "bad"); }
-    else if (e instanceof ApiError && e.code === "conflict") await openConflict(id);
-    else { S.saveSt = "failed"; S.saveErr = errMsg(e); toast(`저장하지 못했습니다: ${errMsg(e)}`, "bad"); }
+    if (!here()) {
+      const keep = Object.fromEntries(mine.map((k) => [k, sent[k]])) as Partial<Student>, out = alone;
+      toast(`${name} 학생 정보를 저장하지 못했습니다: ${errMsg(e)}`, "bad", { away: true, act: { label: "다시 열기", run: () => reopen(app, id, keep, out) } });
+    } else if (e instanceof ApiError && e.code === "conflict") await openConflict(id, errMsg(e));
+    else toast(`저장하지 못했습니다: ${errMsg(e)}`, "bad"); // 창 안 오류 줄에도 나옴(dialogError). 고친 칸은 그대로
+    return false;
   } finally {
-    S.saveBusy = false;
-    if (S.savePending && S.detailId === id) { S.savePending = false; void autoSave(app); }
-    app.redraw();
+    if (here() || !editing) S.saveBusy = false; // 다른 학생 창이 열려 저장 중이면 그 창의 표시는 건드리지 않음
+    redraw(); app.redraw();
   }
 }
 
+/** [다시 열기]: 그 학생의 학생 정보 화면을 열고 창을 보낸 칸으로 다시 연다(다른 칸은 그때의 최신 값).
+ *  학생 화면 밖에서 연 창이었으면 화면을 옮기지 않고 그 자리에서 다시 연다 */
+function reopen(app: App, id: string, form: Partial<Student>, out: boolean): void {
+  if (S.detailId === id && S.detail) { openEdit(app, form); return; }
+  if (out) { void editStudent(app, id, form); return; }
+  reopenFor = { id, form };
+  location.hash = toOne(app, id);
+}
+
 /** 저장 뒤 새로 받아 바뀐 내역·서버가 정리한 값(연락처 형식·학교 이름)을 보인다. 그사이 다른 분이 또 저장했으면(번호가 다르면) 건드리지 않는다 */
-async function refresh(app: App, id: string, ver: number, sent: Partial<Student>): Promise<void> {
+async function refresh(app: App, id: string, ver: number): Promise<void> {
   try {
     const d = await api<Detail>("studentGet", { id });
     if (S.detailId !== id || !S.detail || S.detail.student.ver !== ver || d.student.ver !== ver) return;
-    const f = (S.form ??= {}) as Record<string, unknown>;
-    for (const k of COLS) if (same(f[k], sent[k])) f[k] = d.student[k];
     S.detail = d;
     app.redraw();
   } catch { /* 새로 받지 못해도 저장은 끝남 — 다음에 열 때 보임 */ }
 }
 
-/** 409: 최신 학생을 받아 두고 고르게 한다(저장 표시는 '저장 안 됨') */
-async function openConflict(id: string): Promise<void> {
+/** 409 때 서버가 준 글. 고르기 상자 첫 줄에 그대로 보인다 — 누름으로 보낸 저장의 실패는 화면 어딘가에 그 글이 있어야 공용 실패 띠(net.ts)가 겹쳐 뜨지 않는다 */
+let conflictMsg = "";
+/** 409: 최신 학생을 받아 두고 고르게 한다 */
+async function openConflict(id: string, msg: string): Promise<void> {
+  conflictMsg = msg;
   try {
     const d = await api<Detail>("studentGet", { id });
-    if (S.detailId !== id) return;
+    if (cur?.student.id !== id) return;
     S.conflict = d.student;
-    S.saveSt = "failed"; S.saveErr = "다른 분이 먼저 고쳤습니다. 아래에서 고르세요.";
-  } catch (e) { S.saveSt = "failed"; S.saveErr = errMsg(e); toast(errMsg(e), "bad"); }
-}
-
-/** [최신 불러오기]: 다른 분이 저장한 내용으로 바꾸고 내가 고친 칸은 버린다 */
-async function takeLatest(app: App): Promise<void> {
-  const id = S.detailId;
-  try {
-    const d = await api<Detail>("studentGet", { id });
-    if (S.detailId !== id) return;
-    Object.assign(S, { detail: d, form: { ...d.student }, conflict: null, saveSt: "", saveErr: "" });
-    toast("최신 내용을 불러왔습니다.", "ok");
   } catch (e) { toast(errMsg(e), "bad"); }
-  app.redraw();
 }
 
-/** [내 내용 유지]: 내가 고친 칸만 내 내용으로, 나머지 칸은 다른 분이 저장한 최신 값으로 다시 저장한다 */
-async function keepMine(app: App): Promise<void> {
-  const d = S.detail, latest = S.conflict;
-  if (!d || !latest) return;
-  const mine = changed(S.form, d.student);
-  const form: Partial<Student> = { ...latest };
-  for (const k of mine) (form as Record<string, unknown>)[k] = S.form?.[k];
-  d.student = { ...latest };
-  S.form = form; S.conflict = null;
-  await autoSave(app);
-}
-
-const show = (v: unknown) => (String(v ?? "").trim() ? String(v) : "(빈칸)");
-/** 동시 수정 고르기 상자. 어느 탭에 있든 본문 맨 위에 보인다(머리의 '저장 안 됨'과 함께) */
-export function conflictBox(app: App): TemplateResult | typeof nothing {
-  const cn = (id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "(센터 없음)";
-  const latest = S.conflict, base = S.detail?.student;
-  if (!latest || !base) return nothing;
+/** 동시 수정 고르기 상자(창 안 맨 위). [최신 불러오기] = 서버에서 다시 받아 그 내용으로 칸을 바꾸고 내가 고친 칸은 버림(저장하지 않음) ·
+ *  [내 내용 유지] = 누르는 그때 내가 고친 칸만 내 내용으로, 나머지 칸은 다른 분 내용으로 다시 저장 */
+function conflictBox(app: App, redraw: () => void, save: () => Promise<void>): TemplateResult | typeof nothing {
+  const cn = cnOf(app);
+  const latest = S.conflict, d = cur, base = d?.student;
+  if (!latest || !d || !base) return nothing;
   const val = (k: string, v: unknown) => (k === "center_id" ? cn(v == null || v === "" ? null : Number(v)) : show(v));
   const mine = changed(S.form, base), theirs = changed(latest, base);
-  return html`<div class="card" role="alert" data-testid="stu-conflict" style="max-width:820px;border-color:var(--warn);margin-bottom:14px"><div class="cb">
-    <p style="margin:0 0 8px"><b>다른 분이 이 학생 정보를 먼저 고쳤습니다.</b> 내가 고친 칸은 아직 저장되지 않았습니다. 어느 쪽으로 할지 고르세요.</p>
-    <ul style="margin:0 0 10px;padding-left:18px">
-      ${theirs.map((k) => html`<li>다른 분이 바꾼 칸 — ${COL_KO[k]}: ${val(k, base[k])} → <b>${val(k, latest[k])}</b>${latest.updated_by ? html` <span class="note">(${personName(latest.updated_by, latest.updated_by_name, app.me.user)})</span>` : nothing}</li>`)}
+  const takeLatest = async () => {
+    try {
+      const fresh = await api<Detail>("studentGet", { id: base.id }); // 409 때 받아 둔 값이 아니라 지금 값(그사이 또 바뀌었을 수 있음 — L4). 바뀐 내역도 새로
+      if (cur !== d) return;
+      if (S.detail === d) S.detail = fresh;
+      cur = fresh; S.form = { ...fresh.student }; S.conflict = null;
+      toast("최신 내용을 불러왔습니다.", "ok");
+    } catch (e) { toast(`최신 내용을 불러오지 못했습니다: ${errMsg(e)}`, "bad"); }
+    redraw(); app.redraw();
+  };
+  const keepMine = () => {
+    const form: Partial<Student> = { ...latest };
+    for (const k of changed(S.form, base)) (form as Record<string, unknown>)[k] = S.form?.[k]; // 누르는 그때의 칸 값(H1)
+    d.student = { ...latest };
+    S.form = form; S.conflict = null;
+    void save();
+  };
+  return html`<div class="callout al-in" role="alert" data-testid="stu-conflict" style="margin-bottom:var(--sp-3)"><div>
+    <p style="margin:0 0 var(--sp-2)"><b>${conflictMsg}</b> 내가 고친 칸은 아직 저장되지 않았습니다. 아래 두 가지 중에서 고르세요.</p>
+    <ul style="margin:0 0 var(--sp-3);padding-left:var(--sp-4)">
+      ${theirs.map((k) => html`<li>다른 분이 바꾼 칸 — ${COL_KO[k]}: ${val(k, base[k])} → <b>${val(k, latest[k])}</b>${latest.updated_by ? html` <span class="note">(${who(app, latest.updated_by, latest.updated_by_name)})</span>` : nothing}</li>`)}
       ${mine.map((k) => html`<li>내가 고친 칸 — ${COL_KO[k]}: <b>${val(k, S.form?.[k])}</b></li>`)}
     </ul>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-      <button class="btn" @click=${() => void takeLatest(app)}>최신 불러오기</button>
-      <button class="btn" @click=${() => void keepMine(app)}>내 내용 유지</button>
+    <div style="display:flex;gap:var(--sp-2);flex-wrap:wrap;align-items:center">
+      <button class="btn" @click=${() => void takeLatest()}>최신 불러오기</button>
+      <button class="btn" @click=${keepMine}>내 내용 유지</button>
       <span class="note">최신 불러오기 = 다른 분 내용으로 바꾸고 내가 고친 칸은 버림 · 내 내용 유지 = 내가 고친 칸만 내 내용으로 저장(나머지는 다른 분 내용)</span>
     </div></div></div>`;
 }
 
-/** 기본 정보 칸(s = 고치는 학생, null = 새 학생 등록) */
-export function formBody(app: App, s: Student | null): TemplateResult {
-  const f = S.form ?? {};
-  const ro = !can(app, "students", "editor");
-  const set = (k: keyof Student) => (e: Event) => { (f as Record<string, unknown>)[k] = (e.target as HTMLInputElement).value; };
-  // 고친 칸을 벗어나면(change) 저장. 등록 화면은 [저장] 단추로만
-  const commit = () => { if (s) void autoSave(app); };
+/** [정보 고치기] 창의 학생 정보 칸. busy = 저장 응답을 기다리는 중(칸 막음) · submit = 저장 ·
+ *  edit = 칸을 고칠 때마다. 한 줄 칸의 Enter 가 저장(L1 — 메모 여러 줄 칸의 Enter 는 줄바꿈 그대로) */
+interface FieldOpt { ro?: boolean; busy: boolean; submit?: () => void; edit?: () => void; redraw?: () => void }
+/** 학년 고르기에서 '그 밖(입학 연도 직접)'을 고른 창(그 칸 묶음) — 숫자 칸을 연 채로 둔다 */
+const typed = new WeakSet<object>();
+/** 저장된 입학 연도 → 등록 창의 학년 값('' = 모름, 'x' = 고르기 범위 밖 — 고·졸업 등). 학년 셈은 grade.ts 한 곳(3월 기준) */
+function gradeKey(e: unknown): string {
+  if (e == null || String(e).trim() === "") return "";
+  const n = Number(e), y = gradeYear();
+  return GRADES.find(([k]) => k && entryOf(k, y) === n)?.[0] ?? "x";
+}
+function fields(app: App, f: Partial<Student>, o: FieldOpt): TemplateResult {
+  const ro = !!o.ro, busy = o.busy;
+  const set = (k: keyof Student) => (e: Event) => { (f as Record<string, unknown>)[k] = (e.target as HTMLInputElement).value; o.edit?.(); };
+  const off = ro || busy;
   const cens = myCenters(app, "students");
-  const cn = (id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "(센터 없음)";
+  const cn = cnOf(app);
+  const enter = (e: KeyboardEvent) => {
+    if (!o.submit || e.key !== "Enter" || e.isComposing || !(e.target instanceof HTMLInputElement)) return;
+    e.preventDefault(); o.submit();
+  };
   // 센터가 하나뿐이면 고르기 없이 보여 주기만(작업공간 B). 새 학생은 그 센터로 정해져 있고, 표시는 저장될 값(f.center_id) 그대로.
   const center = centersOf(app).length <= 1
     ? html`<label class="fld"><span>센터</span><input aria-label="센터" .value=${live(cn(f.center_id ?? null))} disabled></label>`
-    : html`<label class="fld"><span>센터</span><select name="center_id" ?disabled=${ro} @change=${(e: Event) => { set("center_id")(e); commit(); }}>
+    : html`<label class="fld"><span>센터</span><select name="center_id" ?disabled=${off} @change=${set("center_id")}>
         ${cens.length === centersOf(app).length ? html`<option value="" ?selected=${f.center_id == null || String(f.center_id) === ""}>(센터 없음)</option>` : nothing}
         ${cens.map((c) => html`<option value=${String(c.id)} ?selected=${String(f.center_id ?? "") === String(c.id)}>${c.name}</option>`)}</select></label>`;
-  return html`<div class="card" style="max-width:820px"><div class="cb">
-    <form class="form" @submit=${(e: Event) => { e.preventDefault(); if (s) void autoSave(app); else void saveNew(app); }}>
-      <label class="fld"><span>이름</span><input name="name" required maxlength="40" .value=${live(String(f.name ?? ""))} ?disabled=${ro} @input=${set("name")} @change=${commit}></label>
-      <label class="fld"><span>동명 번호 <small class="note">같은 이름이 있을 때만</small></span><input name="name_no" type="number" min="0" max="99" .value=${live(String(f.name_no ?? 0))} ?disabled=${ro} @input=${set("name_no")} @change=${commit}></label>
+  // 학년: 등록 창과 같은 고르기(저장 값은 그대로 중1 입학 연도 — 둘러보기 3). 고·졸업처럼 고르기 밖이면 '그 밖' + 입학 연도 칸
+  const gk = typed.has(f) ? "x" : gradeKey(f.entry_year);
+  const onGrade = (e: Event) => {
+    const v = (e.target as HTMLSelectElement).value;
+    if (v === "x") typed.add(f); else { typed.delete(f); (f as Record<string, unknown>).entry_year = v ? entryOf(v, gradeYear()) : null; }
+    o.edit?.(); o.redraw?.();
+  };
+  const grade = html`<label class="fld"><span>학년 <small class="note">${gradeYear()}년 3월부터 셈</small></span><select class="sel" aria-label="학년" ?disabled=${off} @change=${onGrade}>
+        ${GRADES.map(([v, t]) => html`<option value=${v} ?selected=${gk === v}>${t}</option>`)}<option value="x" ?selected=${gk === "x"}>그 밖(입학 연도 직접)</option></select></label>
+      ${gk === "x" ? html`<label class="fld"><span>중1 입학 연도</span><input name="entry_year" type="number" min="2000" max="2100" .value=${live(f.entry_year == null ? "" : String(f.entry_year))} ?disabled=${ro} ?readonly=${busy} @input=${set("entry_year")}></label>` : nothing}`;
+  return html`<form class="form" @keydown=${enter} @submit=${(e: Event) => { e.preventDefault(); o.submit?.(); }}>
+      <label class="fld"><span>이름</span><input name="name" required maxlength="40" .value=${live(String(f.name ?? ""))} ?disabled=${ro} ?readonly=${busy} @input=${set("name")}></label>
+      <label class="fld"><span>동명 번호 <small class="note">같은 이름이 있을 때만</small></span><input name="name_no" type="number" min="0" max="99" .value=${live(String(f.name_no ?? 0))} ?disabled=${ro} ?readonly=${busy} @input=${set("name_no")}></label>
       ${center}
-      <label class="fld"><span>학교</span><input name="school_name" maxlength="40" .value=${live(String(f.school_name ?? ""))} ?disabled=${ro} @input=${set("school_name")} @change=${commit}></label>
-      <label class="fld"><span>중1 입학 연도</span><input name="entry_year" type="number" min="2000" max="2100" .value=${live(f.entry_year == null ? "" : String(f.entry_year))} ?disabled=${ro} @input=${set("entry_year")} @change=${commit}></label>
-      <label class="fld"><span>학생 연락처</span><input name="student_phone" maxlength="30" .value=${live(String(f.student_phone ?? ""))} ?disabled=${ro} @input=${set("student_phone")} @change=${commit}></label>
-      <label class="fld"><span>학부모 연락처</span><input name="parent_phone" maxlength="30" .value=${live(String(f.parent_phone ?? ""))} ?disabled=${ro} @input=${set("parent_phone")} @change=${commit}></label>
-      <label class="fld full"><span>메모</span><textarea ${grow()} name="memo" maxlength="2000" .value=${live(String(f.memo ?? ""))} ?disabled=${ro} @input=${set("memo")} @change=${commit}></textarea></label>
-      ${s ? html`<div class="full note" data-testid="stu-last">${ro ? "" : "칸을 고치고 다른 칸으로 옮기면 저절로 저장됩니다(저장 상태는 머리 오른쪽). "}마지막 수정 ${dt(ymdhm(s.updated_at))} · ${personName(s.updated_by, s.updated_by_name, app.me.user)}</div>`
-        : ro ? nothing : html`<div class="full" style="display:flex;gap:8px;align-items:center">
-        <button class="btn pri" type="submit" ?disabled=${S.saving}>${S.saving ? "저장 중…" : "저장"}</button>
-        <a class="btn" href=${toList(app)}>취소</a></div>`}
-    </form></div></div>`;
-}
-
-/** 새 학생 등록([저장] 단추) */
-async function saveNew(app: App): Promise<void> {
-  if (S.saving) return;
-  S.saving = true; app.redraw();
-  try {
-    const r = await api<{ id: string }>("studentSave", { ...S.form });
-    await loadList(app);
-    // 새로 등록한 학생은 자료가 없어 고른 연도·구분 명단에 안 보인다.
-    // 헷갈리지 않게 이번만 '연도 없음'(또는 '전체' 연도에서는 '구분 없음') 명단으로 넘기고 알린다(고른 구분 기억은 바꾸지 않음).
-    const row = S.rows.find((x) => x.id === r.id);
-    if (row && !S.q.trim() && !inYear(row, S.year)) {
-      S.year = "none"; S.yearNote = "";
-      if (S.tracked) S.pick = "none";
-      toast("등록했습니다. 새 학생은 수업·성적·입시 관리 자료가 생기기 전까지 '연도 없음' 명단에 있어 명단을 '연도 없음'으로 바꿨습니다.", "ok");
-    } else if (S.tracked && S.pick && row && !S.q.trim() && !inPick({ ...row, tracks: tracksIn(row, S.year) }, S.pick)) {
-      S.pick = "none";
-      toast("등록했습니다. 새 학생은 반 등록·입시 관리·내신 자료가 생기기 전까지 구분이 없어 명단을 '구분 없음'으로 바꿨습니다.", "ok");
-    } else toast("저장했습니다.", "ok");
-    S.detailId = "";
-    location.hash = toOne(app, r.id);
-  } catch (e) { toast(errMsg(e), "bad"); }
-  S.saving = false; app.redraw();
+      <label class="fld"><span>학교</span><input name="school_name" maxlength="40" .value=${live(String(f.school_name ?? ""))} ?disabled=${ro} ?readonly=${busy} @input=${set("school_name")}></label>
+      ${grade}
+      <label class="fld"><span>학생 연락처</span><input name="student_phone" type="tel" placeholder="010-0000-0000" maxlength="30" .value=${live(String(f.student_phone ?? ""))} ?disabled=${ro} ?readonly=${busy} @input=${set("student_phone")}></label>
+      <label class="fld"><span>학부모 연락처</span><input name="parent_phone" type="tel" placeholder="010-0000-0000" maxlength="30" .value=${live(String(f.parent_phone ?? ""))} ?disabled=${ro} ?readonly=${busy} @input=${set("parent_phone")}></label>
+      <label class="fld full"><span>메모</span><textarea ${grow()} name="memo" maxlength="2000" .value=${live(String(f.memo ?? ""))} ?disabled=${ro} ?readonly=${busy} @input=${set("memo")}></textarea></label>
+    </form>`;
 }

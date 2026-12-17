@@ -7,7 +7,7 @@ import { api, ApiError, token } from "../../../shared/core/api";
 import { cellQueue, type Held } from "../../../shared/ui/cell_queue";
 import { drafts } from "../../../shared/ui/drafts";
 import { saveState } from "../../../shared/ui/save_state";
-import { ask, errMsg, openDialog, toast } from "../../../shared/ui/ui";
+import { ask, errMsg, openChoice, toast } from "../../../shared/ui/ui";
 import type { App } from "../../../shell/app";
 import { busy, dropRow, examId, keyOf, loadList, loadMarks, loadSheet, myRev, N, putRow, type Row, saving } from "./state";
 
@@ -87,8 +87,8 @@ export async function saveCell(app: App, aid: number, f: Field, raw: string): Pr
 let chain: Promise<unknown> = Promise.resolve();
 export function choose(title: string, msg: string, btns: [string, string, boolean?][]): Promise<string> {
   const p = chain.then(() => new Promise<string>((ok) => {
-    openDialog(title, (close) => html`<div class="db" style="white-space:pre-line">${msg}</div>
-      <div class="df">${btns.map(([v, l, pri]) => html`<button class=${pri ? "btn pri" : "btn"} @click=${() => { close(); ok(v); }}>${l}</button>`)}</div>`);
+    openChoice(title, (close) => html`<div class="db" style="white-space:pre-line">${msg}</div>
+      <div class="df">${btns.map(([v, l, pri]) => html`<button class=${pri ? "btn pri" : "btn"} @click=${() => { close(); ok(v); }}>${l}</button>`)}</div>`, { leave: null });
   }));
   chain = p.catch(() => {});
   return p;

@@ -1,44 +1,96 @@
 // 입시 › 자소서 뷰어·PDF(원본 과학고 사이트 openPsViewerModal + PDF 다운로드). 6-9.
 //   지원학교 문항마다 [라벨] · 문항 내용 · 저장된 최신 글(세부 문항이면 칸마다 제목). 저장하지 않은 글은 나오지 않는다.
 //   PDF 는 브라우저 인쇄로 만든다(인쇄 창에서 'PDF로 저장'). 파일 이름 = [자소서] 이름(학교). 구글 연결 없음(원본은 화면 글을 그림으로 떠 PDF 파일을 바로 내려받았음 — 52번 4-9).
+//   인쇄는 공용 종이 틀(로고 · 작업공간 · 만든 날 · 쪽마다 짧은 머리와 쪽 번호 · 누구 것인지, 둘러보기 12-17 결정 3)로.
 import { html, nothing, type TemplateResult } from "lit-html";
-import { href } from "../../shared/core/route";
+import { admHref } from "../../shared/core/route";
+import { paperSheet, printPapers } from "../../shared/ui/paper";
 import { dt, ymd } from "../../shared/ui/ui";
-import type { App } from "../../shell/app";
+import { type App, wsName } from "../../shell/app";
 import { head } from "../../shell/layout";
+import { qSetupGo } from "./sciset";
 import { label } from "./state";
-import { dirty, E, load, saved, SPLIT, splitParts } from "./essaystate";
-import { essayFileName, printAs } from "./print";
-import { essayTabs } from "./essayedit";
+import { curSchool, dirty, E, load, pickSchool, retry, saved, schools, SPLIT, splitParts } from "./essaystate";
+import { failView, loadingView } from "./loading";
+import { schoolTabs } from "./essayschools";
+import { essayFileName } from "./print";
+import { essayTabs, otherDirty } from "./essayedit";
 import "./essay.css";
+import { admCrumb } from "./crumb";
+import { stuHead } from "./stuhead";
 
 export function essayViewMain(app: App, sid: string, tid: number): TemplateResult {
-  if ((E.tid !== tid || (!E.data && !E.err)) && !E.loading && !(E.tid && dirty())) void load(app, tid);
+  // 앞 학생 요청을 기다리지 않는다(불러오는 열쇠 = 등록 번호, 검수 Es150)
+  if (E.tid && E.tid !== tid && dirty()) return otherDirty(app, tid);
+  if ((E.tid !== tid || (!E.data && !E.err)) && E.loadingTid !== tid) void load(app, tid);
   const d = E.data;
-  if (E.err && E.tid === tid) return html`${head({ crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: "자소서를 열 수 없습니다" })}<div class="content"><div class="card"><div class="empty">${E.err}</div></div></div>`;
-  if (!d || d.track_id !== tid) return html`<div class="loading">불러오는 중…</div>`;
-  if (d.student.id !== sid) return html`${head({ crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: "자소서를 열 수 없습니다" })}<div class="content"><div class="card"><div class="empty">주소의 학생과 입시 등록이 서로 맞지 않습니다. 학생 목록에서 다시 열어 주세요.</div></div></div>`;
-  const name = label(d.student), qs = d.conf?.questions ?? [];
-  const fname = essayFileName(name, d.target);
-  // 머리(화면_기준 3장 3번): 경로 = 입시 › 학생 현황 · 제목 = 학생 이름 · 탭(자소서 = 편집으로) · 주 단추 하나 [인쇄·PDF로 저장]. 인쇄 때 머리는 숨는다(essay.css)
+  if (E.err && E.tid === tid) return failView(app, "자소서를 열 수 없습니다", E.err, () => retry(app, tid));
+  if (!d || d.track_id !== tid) return loadingView(app, sid, "자소서 보기", tid);
+  if (d.student.id !== sid) return html`${head({ crumb: admCrumb(app), title: "자소서를 열 수 없습니다" })}<div class="content"><div class="card"><div class="empty">주소의 학생과 입시 등록이 서로 맞지 않습니다. 학생 목록에서 다시 열어 주세요.</div></div></div>`;
+  // 영재학교·과학고 둘 다 지원한 학생: 위 학교 고르기에서 고른 학교의 자소서(편집창과 같은 고름, 항목 116)
+  const sc = curSchool(), target = sc?.name ?? d.target, name = label(d.student);
+  const fname = essayFileName(name, target), sh = stuHead(app, sid, d.student.school_name);
+  // 머리(화면_기준 3장 3번): 경로 = 자소서 · 제목 = 학생 이름 · 탭(자소서 = 첨삭으로) · 주 단추 하나 [인쇄·PDF로 저장]. 인쇄 때 머리는 숨는다(essay.css)
   return html`${head({
-    crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: name,
-    chips: html`<span class="chip info">입시 ${d.school_year}학년도</span><span class="chip">뷰어</span>`,
+    crumb: admCrumb(app), title: name,
+    chips: html`${sh.facts}<span class="chip info">${d.school_year}학년도 입시</span><span class="chip">보기</span>`, // 머리 = 학생 한 명 화면 꼴(항목 117 E9)
     tabs: essayTabs(app, sid, tid), tab: "essay",
-    primary: html`<button class="btn pri" @click=${() => printAs(fname)}>인쇄·PDF로 저장</button>`,
-    actions: html`<a class="btn" href=${href(app.ws, "admission", sid, "essay", String(tid))}>편집으로</a>`,
-  })}<div class="content ev">
-    ${dirty() ? html`<div class="callout al-in noprint" role="status">저장하지 않은 고친 글은 뷰어에 나오지 않습니다. 편집으로 돌아가 저장하세요.</div>` : nothing}
-    <div class="ev-page">
+    primary: html`<button class="btn pri" @click=${() => void printEssay(app, fname)}>인쇄·PDF로 저장</button>`,
+    actions: html`${sh.back}<a class="btn" href=${admHref(app.ws, sid, "essay", String(tid))}>첨삭으로</a>`,
+  })}<div class="content adm-ev">
+    ${dirty() ? html`<div class="callout al-in noprint" role="status">저장하지 않은 고친 글은 보기에 나오지 않습니다. 첨삭 화면으로 돌아가 저장하세요.</div>` : nothing}
+    ${paper(app)}
+  </div>`;
+}
+
+/** 자소서 보기 큰 창(목록 위, bigview.ts) 한 벌: 제목·단추·종이. 학교 고르기(두 학교 학생)는 종이 위에 */
+export function essayDialog(app: App, sid: string, tid: number, editHref: string, who = ""): { title: string | TemplateResult; actions?: TemplateResult; body: TemplateResult } {
+  // 편집창에 저장하지 않은 다른 학생 글이 있으면 그 글을 버리지 않는다(편집창과 같은 규칙) — 창 대신 안내
+  if (E.tid && E.tid !== tid && dirty()) return { title: "자소서 보기", body: otherDirty(app, tid) };
+  if ((E.tid !== tid || (!E.data && !E.err)) && E.loadingTid !== tid) void load(app, tid);
+  const d = E.data;
+  if (E.err && E.tid === tid) return { title: "자소서를 열 수 없습니다", body: html`<div class="card"><div class="empty" role="alert">${E.err}
+    <div style="margin-top:12px"><button class="btn pri" @click=${() => retry(app, tid)}>다시 시도</button></div></div></div>` };
+  // 누른 직후 누구의 것인지 보인다(목록 줄의 이름 — #155 와 같은 규칙)
+  if (!d || d.track_id !== tid) return { title: who ? `${who} 자소서` : "자소서 보기", body: html`<div class="loading" role="status" aria-live="polite">${who ? `${who} · ` : ""}자소서 불러오는 중…</div>` };
+  if (d.student.id !== sid) return { title: "자소서를 열 수 없습니다", body: html`<div class="card"><div class="empty">주소의 학생과 입시 등록이 서로 맞지 않습니다. 목록에서 다시 열어 주세요.</div></div>` };
+  const sc = curSchool(), target = sc?.name ?? d.target, name = label(d.student);
+  return {
+    title: html`${name} 자소서 <span class="chip">${d.school_year}학년도 입시</span>`,
+    actions: html`<button class="btn sm" @click=${() => void printEssay(app, essayFileName(name, target))}>인쇄</button>
+      <button class="btn sm" title="인쇄 창에서 'PDF로 저장'을 고릅니다" @click=${() => void printEssay(app, essayFileName(name, target))}>PDF로 저장</button>
+      <a class="btn sm" href=${editHref}>고치러 가기</a>`,
+    body: html`<div class="adm-ev">${paper(app)}</div>`,
+  };
+}
+
+/** 인쇄·PDF: 공용 종이 틀 한 장(이어지는 종이 — 쪽마다 짧은 머리·쪽 번호는 printPapers). 머리 = 로고(학생 센터 → 공통) · 작업공간 · '자기소개서' · 누구 것인지 한 줄 */
+function printEssay(app: App, fname: string): Promise<void> {
+  const d = E.data!;
+  const sc = curSchool(), target = sc?.name ?? d.target;
+  const info = `${label(d.student)} · ${sc?.kind === "gifted" ? "영재학교" : "지원학교"} ${target || "미정"} · ${d.school_year}학년도 입시`;
+  return printPapers(() => paperSheet({ ws: app.ws, org: wsName(app), title: "자기소개서", info, center: d.student.center_id }, html`<div class="adm-ev ev-sheet">${evPage(app)}</div>`, { page: 1, pages: 1, cls: "flow" }), undefined, fname);
+}
+
+/** 자소서 종이(학교 고르기 + 문항마다 글) — 뷰어 화면과 큰 창이 같이 쓴다 */
+function paper(app: App): TemplateResult {
+  const d = E.data!;
+  const sc = curSchool(), target = sc?.name ?? d.target;
+  return html`<div class="noprint">${schoolTabs(schools(), target, (n) => { pickSchool(n); app.redraw(); })}</div>${evPage(app)}`;
+}
+/** 문항마다 저장된 글(화면 종이·인쇄 종이 같이) */
+function evPage(app: App): TemplateResult {
+  const d = E.data!;
+  const sc = curSchool(), target = sc?.name ?? d.target, name = label(d.student), qs = (sc ? sc.conf : d.conf)?.questions ?? [];
+  return html`<div class="ev-page">
       <h2 class="ev-title">${name} 학생의 자기소개서</h2>
-      <div class="ev-meta">지원학교 <b>${d.target || "미정"}</b> · 입시 ${d.school_year}학년도 · ${dt(ymd(new Date().toISOString()))} 기준</div>
+      <div class="ev-meta">${sc?.kind === "gifted" ? "영재학교" : "지원학교"} <b>${target || "미정"}</b> · ${d.school_year}학년도 입시 · ${dt(ymd(new Date().toISOString()))} 기준</div>
       ${qs.length ? qs.map((q) => {
-        const t = saved(`${d.target}|${q.label}`);
+        const t = saved(`${target}|${q.label}`);
         const parts = q.details.length && t.includes(SPLIT) ? splitParts(t, q.details.length) : null;
         return html`<section class="ev-q"><h2>[${q.label}]</h2>${q.content ? html`<div class="ev-prompt">${q.content}</div>` : nothing}
           <div class="ev-ans">${!t.trim() ? html`<span class="note">내용 없음</span>` : parts ? parts.map((p, i) => html`<div class="ev-part"><b>[${q.details[i]?.title || `세부항목 ${i + 1}`}]</b><div class="ev-txt">${p.trim() || html`<span class="note">내용 없음</span>`}</div></div>`)
             : html`<div class="ev-txt">${t}</div>`}</div></section>`;
-      }) : html`<div class="empty">작성된 자소서 내용이 없습니다(지원학교 문항이 아직 없습니다).</div>`}
-    </div>
-  </div>`;
+      }) : html`<div class="empty">작성된 자소서 내용이 없습니다. 지원학교 문항이 아직 없습니다 — ${qSetupGo(app)}</div>`}
+    </div>`;
 }

@@ -2,13 +2,15 @@
 //   anaRowMove · anaUpload · anaLog · anaUndo · anaCodesSave(from) · anaCenterSave(from) · 첫 화면 '이어서 하기'의 문항 입력.
 // 동작마다: 권한 조합(열람·입력·관리·한쪽 영역만) · 센터 범위(성적내신과 분석의 센터 범위가 다른 계정) · 닫힌 영역 · 동시 수정 충돌 · 0건 · 잘못된 입력.
 // 옛 동작(anaGet·anaSave·naesinBoot)의 응답 모양이 그대로인지도 본다. 가상 자료만. 로컬 Postgres(db_reset 후), 주소는 SUPABASE_DB_URL.
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
 import { race, watch } from "./race.ts";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 
-const JWKS_PORT = Number(Deno.env.get("WHUB_TEST_JWKS_PORT") ?? 8101);
+import { testPort } from "../local/ports.mjs";
+const JWKS_PORT = testPort("WHUB_TEST_JWKS_PORT", 8101);
 const DB_URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
 Deno.env.set("SUPABASE_DB_URL", DB_URL);
 Deno.env.set("WHUB_GOOGLE_JWKS_URL", `http://localhost:${JWKS_PORT}/certs`);

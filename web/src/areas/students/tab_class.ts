@@ -30,7 +30,7 @@ function weeklyPart(app: App, c: Course, w: Weekly): TemplateResult {
     </div>
     ${w.report_ks.length ? html`<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 10px"><span class="note">${c.term} 학생 리포트</span>
       ${w.report_ks.map((k) => (report(k.k) ? html`<a class="btn sm" href=${report(k.k)}>${k.label}</a>` : html`<span class="chip">${k.label}</span>`))}</div>` : nothing}
-    ${w.reports.length ? html`<div class="note">저장한 총평: ${w.reports.map((r, i) => html`${i ? " · " : ""}${report(r.k, String(r.term_id)) ? html`<a href=${report(r.k, String(r.term_id))}>${r.term} ${r.k}차</a>` : `${r.term} ${r.k}차`} ${dt(ymd(r.updated_at))}`)}</div>` : nothing}`;
+    ${w.reports.length ? html`<div class="note">저장한 총평: ${w.reports.map((r, i) => html`${i ? " · " : ""}${report(r.k, String(r.term_id)) ? html`<a href=${report(r.k, String(r.term_id))}>${r.term} 리포트 ${r.k}차</a>` : `${r.term} 리포트 ${r.k}차`} ${dt(ymd(r.updated_at))}`)}</div>` : nothing}`;
 }
 
 function courseCard(app: App, c: Course, seeEval: boolean): TemplateResult {
@@ -51,6 +51,7 @@ function courseCard(app: App, c: Course, seeEval: boolean): TemplateResult {
 /** [실전특강] 본문. courses 가 null 이면 null(탭이 숨는 경우) */
 export function classTab(app: App, d: ClassResp): TemplateResult | null {
   if (d.courses == null) return null;
-  if (!d.courses.length) return html`<div class="card"><div class="cb"><div class="empty">아직 실전특강 수강 기록이 없습니다.</div></div></div>`;
+  if (!d.courses.length) return html`<div class="card"><div class="cb"><div class="empty">아직 실전특강 수강 기록이 없습니다.</div>${can(app, "class", "editor")
+    ? html`<p style="margin:8px 0 0;text-align:center"><a class="btn sm" href=${href(app.ws, "class", "0", "roster")}>실전특강 학생·반편성으로</a></p>` : nothing}</div></div>`;
   return html`${d.courses.map((c) => courseCard(app, c, d.see_eval))}`;
 }
