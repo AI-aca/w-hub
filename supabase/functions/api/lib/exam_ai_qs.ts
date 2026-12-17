@@ -1,8 +1,11 @@
 // 시험지 AI 분석(항목 150) — 쪽 원문(② 결과) → 시험 문항 목록. 원장님 지시문 '앱 연결 시 확인할 동작'을 앱이 맡는 곳(AI 에 맡기지 않음).
 //   문항 id: 앱이 쪽 열쇠와 쪽 안 차례로 매긴다('f1p2#3' — 다시 읽어도 같은 쪽·같은 자리면 같은 id). 객관식 1번과 서답형 1번은 번호 글자가 달라 따로 남는다.
-//   이어진 문항: continued 이거나 번호가 비었거나 바로 앞 문항과 번호가 같으면 앞 문항에 잇는다(원본 작성기 merge_pages 와 같음). 블록마다 출처 쪽(page)을 붙여 둔다(그림 자르기).
-//   쪽 종류(kind)가 표지·정답해설·빈쪽인 쪽의 문항·공통 자료는 시험 문항이 아니라 뺀다(원장님 지시문 2단계 — 정답표의 1·2·3 이 문항으로 들어가 번호가 겹치지 않게).
-//   공통 지문·그림(shared): applies_to(인쇄된 범위 '1~3' · '[서답형 1~2]' · '3, 4')의 첫 문항 앞에 한 번만. 범위를 못 읽으면 그 쪽의 첫 문항 앞.
+//   이어진 문항: continued 이거나, 번호가 있고 바로 앞 문항과 같으면 앞 문항에 잇는다. 블록마다 출처 쪽(page)을 붙여 둔다(그림 자르기).
+//     번호가 비었는데 continued 가 아니면 잇지 않고 따로 둔다(검수 Hx7Q 꼭 2 — 원본 merge_pages 는 이었으나 다른 문항 본문이 붙을 수 있어 일부러 다름). 검수 화면에 '번호 없음'.
+//   쪽 종류(kind)가 표지·정답해설·빈쪽인 쪽의 문항·공통 자료는 시험 문항이 아니라 뺀다(원장님 지시문 2단계 — 정답표의 1·2·3 이 문항으로 들어가 번호가 겹치지 않게). 뺀 문항이 있으면 검수 화면에 알린다.
+//   공통 지문·그림(shared): applies_to 에서 범위('1~3' · '[서답형 1~2]' · '3, 4' · '다음 글을 읽고 … [18~20]')를 칸 안 어디서든 찾아, 그 범위의 첫 문항 앞에 한 번만.
+//     찾는 곳: 같은 쪽(그 자료 뒤) → 다음 쪽들. 앞 쪽은 보지 않는다. 같은 쪽에서 번호 숫자만 맞는 문항이 하나면 그 문항('1~2' ↔ '서답형 1').
+//     그래도 못 찾으면 짐작해 붙이지 않고 빼 두며(한글 파일에 안 들어감) 검수 화면·내려받기 전에 알린다 — 선생님이 원문 편집에서 적용 문항을 고친다(검수 Hx7Q 꼭 3).
 //   배점 합계: 원문 points 의 숫자만 더한다. 숫자가 없는 문항은 '배점 미확인'으로 따로 세고 100점을 가정하지 않는다.
 //   원문 검사: kind 허용 값 · 선지 기호와 항목 수 · 그림 위치(0~1000, 넓이 있음). 고치지 않고 검수 화면에 보여 준다.
 //   분석 대조: ③ 결과가 입력 문항마다 하나인지(빠짐 · 겹침 · 목록에 없는 문항)를 id(없으면 번호)로 맞춘다.
@@ -31,24 +34,32 @@ const str = (v: unknown, n = 200) => (typeof v === "string" ? v : v == null ? ""
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const withPage = (bs: unknown, page: string) => arr(bs).filter((b) => b && typeof b === "object" && !Array.isArray(b)).map((b) => ({ ...(b as Blk), page }));
 
-/** applies_to → 문항 번호 열쇠들('1~3' → 1,2,3 · '서답형 1~2' → 서답형1, 서답형2 · '3, 4' → 3, 4). 범위는 60개까지 */
+/** applies_to → 문항 번호 열쇠들. 범위·번호를 칸 안 어디서든 찾는다('1~3' → 1,2,3 · '서답형 1~2' → 서답형1, 서답형2, 1, 2 · '3, 4' → 3, 4 ·
+ *  '다음 글을 읽고 물음에 답하시오. [18~20]' → 18,19,20). 숫자 바로 앞 낱말(한글·영문)이 있으면 그것을 붙인 열쇠를 먼저 둔다. 범위는 60개까지 */
 export function appliesKeys(v: unknown): string[] {
-  const out: string[] = [];
-  for (const part0 of str(v, 200).replace(/[[\]()<>{}]/g, " ").split(/[,·、]|및/)) {
-    const part = part0.replace(/번/g, "").trim();
-    if (!part) continue;
-    const m = part.match(/^(.*?)(\d+)\s*[~\-–～]\s*(\d+)$/);
-    if (m) {
-      const a = Number(m[2]), b = Number(m[3]), pre = numKey(m[1]);
-      if (b >= a && b - a < 60) for (let n = a; n <= b; n++) out.push(`${pre}${n}`);
-    } else out.push(numKey(part));
-  }
-  return [...new Set(out.filter(Boolean))];
+  const pre: string[] = [], plain: string[] = [];
+  const s = str(v, 200).replace(/[[\]()<>{}〔〕［］【】]/g, " ").replace(/번/g, " ");
+  const add = (w: string | undefined, n: number) => { if (w) pre.push(`${w}${n}`); plain.push(String(n)); };
+  const rest = s.replace(/(?:([가-힣A-Za-z]+)\s*)?(\d+)\s*[~\-–～]\s*(\d+)/g, (_m, w: string | undefined, a0: string, b0: string) => {
+    const a = Number(a0), b = Number(b0);
+    if (b >= a && b - a < 60) for (let n = a; n <= b; n++) add(w, n);
+    return " ";
+  });
+  for (const m of rest.matchAll(/(?:([가-힣A-Za-z]+)\s*)?(\d+)/g)) add(m[1], Number(m[2]));
+  return [...new Set([...pre, ...plain])];
 }
+const digitsOf = (v: unknown) => numKey(v).replace(/^\D+/, "");
 
 /** 쪽 원문들(쪽 차례) → 문항 목록(앱 id · 이어진 문항 합침 · 공통 자료 붙임) */
 export function transcriptItems(pages: { page_key: string; t: unknown }[]): TItem[] {
-  const out: (TItem & { at: number })[] = [];
+  return merged(pages).items;
+}
+/** 쪽을 넘나드는 원문 점검(검수 화면·내려받기 전 알림): 붙일 문항을 찾지 못한 공통 자료 */
+export function transcriptLoose(pages: { page_key: string; t: unknown }[]): { page: string; number: string; reason: string; loose: true }[] {
+  return merged(pages).loose;
+}
+function merged(pages: { page_key: string; t: unknown }[]): { items: TItem[]; loose: { page: string; number: string; reason: string; loose: true }[] } {
+  const out: (TItem & { at: number })[] = [], loose: { page: string; number: string; reason: string; loose: true }[] = [];
   const shared: { at: number; page: string; applies_to: string; blocks: (Blk & { page: string })[] }[] = [];
   pages.forEach((p, at) => {
     const t = (p.t && typeof p.t === "object" ? p.t : {}) as Record<string, unknown>;
@@ -61,7 +72,7 @@ export function transcriptItems(pages: { page_key: string; t: unknown }[]): TIte
     arr(t.questions).forEach((q0, i) => {
       const q = (q0 ?? {}) as Record<string, unknown>;
       const number = str(q.number, 40).trim(), blocks = withPage(q.blocks, p.page_key), last = out.at(-1);
-      const cont = q.continued === true || !number || numKey(last?.number) === numKey(number);
+      const cont = q.continued === true || (!!number && numKey(last?.number) === numKey(number));
       if (cont && last) {
         last.blocks.push(...blocks);
         if (!last.pages.includes(p.page_key)) last.pages.push(p.page_key);
@@ -74,13 +85,22 @@ export function transcriptItems(pages: { page_key: string; t: unknown }[]): TIte
   });
   for (const s of shared) {
     const keys = appliesKeys(s.applies_to);
-    const later = out.filter((q) => q.at >= s.at);
-    const to = later.find((q) => keys.includes(numKey(q.number))) ?? out.find((q) => keys.includes(numKey(q.number))) ?? later[0];
+    const here = out.filter((q) => q.at === s.at), next = out.filter((q) => q.at > s.at);
+    const hit = (qs: typeof out) => { for (const k of keys) { const q = qs.find((x) => numKey(x.number) === k); if (q) return q; } };
+    const byDigits = (() => {
+      const ds = keys.filter((k) => /^\d+$/.test(k)), qs = here.filter((q) => ds.includes(digitsOf(q.number)));
+      return qs.length && new Set(qs.map((q) => digitsOf(q.number))).size === qs.length ? qs.sort((a, b) => ds.indexOf(digitsOf(a.number)) - ds.indexOf(digitsOf(b.number)))[0] : undefined;
+    })();
+    const to = keys.length ? hit(here) ?? hit(next) ?? byDigits : undefined;
+    if (!to) {
+      loose.push({ page: s.page, number: `공통 ${s.applies_to || "(적용 문항 없음)"}`, reason: "공통 자료가 어느 문항의 것인지 찾지 못해 어느 문항에도 붙이지 않았습니다(한글 파일에 안 들어감). 원문 편집에서 적용 문항을 고쳐 주세요", loose: true });
+      continue;
+    }
     // 같은 공통 자료를 쪽마다 다시 적은 것은 한 번만(블록 내용이 같으면)
     const same = (a: (Blk & { page: string })[]) => JSON.stringify(a.map(({ page: _p, ...b }) => b));
     if (to && !to.shared.some((x) => same(x.blocks) === same(s.blocks))) to.shared.push({ applies_to: s.applies_to, page: s.page, blocks: s.blocks });
   }
-  return out.map(({ at: _at, ...q }) => q);
+  return { items: out.map(({ at: _at, ...q }) => q), loose };
 }
 
 /** 배점: 숫자(3 · 4.5 · '3점')만 더한다. 숫자가 없으면 미확인 */
@@ -99,10 +119,17 @@ export function pointsSummary(items: TItem[]): { n: number; sum: number; known: 
 }
 
 /** 원문 한 쪽 검사(고치지 않음): 걸린 것마다 { number(문항 번호, 쪽 전체면 ''), reason } */
-export function readChecks(t0: unknown): { number: string; reason: string; review?: boolean }[] {
-  const t = (t0 && typeof t0 === "object" ? t0 : {}) as Record<string, unknown>, out: { number: string; reason: string; review?: boolean }[] = [];
+export function readChecks(t0: unknown): { number: string; reason: string; review?: boolean; loose?: boolean }[] {
+  const t = (t0 && typeof t0 === "object" ? t0 : {}) as Record<string, unknown>, out: { number: string; reason: string; review?: boolean; loose?: boolean }[] = [];
   const kind = str(t.kind, 20);
   if (kind && !KINDS.includes(kind)) out.push({ number: "", reason: `쪽 종류 '${kind}' 은 정해진 값이 아님` });
+  if (NOT_EXAM.includes(kind.trim()) && (arr(t.questions).length || arr(t.shared).length)) {
+    out.push({ number: "", reason: `쪽 종류를 '${kind.trim()}'(으)로 읽어 이 쪽의 문항 ${arr(t.questions).length}개·공통 자료 ${arr(t.shared).length}개를 시험 문항에서 뺐습니다. 시험 문항이 맞으면 쪽 종류를 고쳐 주세요` });
+  }
+  for (const q0 of arr(t.questions)) {
+    const q = (q0 ?? {}) as Record<string, unknown>;
+    if (!str(q.number, 40).trim() && q.continued !== true) out.push({ number: "", reason: "번호를 읽지 못한 문항 — 앞 문항에 잇지 않고 따로 두었습니다. 원문에서 번호(또는 이어진 문항 표시)를 확인해 주세요", loose: true });
+  }
   const look = (number: string, bs: unknown) => {
     for (const b0 of arr(bs)) {
       const b = (b0 ?? {}) as Record<string, unknown>;
@@ -156,23 +183,27 @@ export function analyzeInput(items: TItem[]) {
 const sOf = (v: unknown, n: number) => (typeof v === "string" ? v : v == null ? "" : String(v)).slice(0, n);
 const strs = (v: unknown, n: number, m: number) => (Array.isArray(v) ? v.slice(0, m).map((x) => sOf(x, n)) : []);
 /** 원문 블록 → 한글 파일 블록(정답·모르는 종류는 뺌). 그림은 fig(page, box) 를 불러 차례 번호를 받는다(위치가 틀리면 뺌).
- *  AI 가 자주 하는 실수 바로잡기(원본 작성기 tidy_blocks 와 같음): 끝 선지가 비고 그 내용이 바로 뒤 글 블록으로 떨어졌으면 합친다(가운데 빈 선지는 그대로 — 원문 확인용) */
-export function docBlocks(bs: (Blk & { page: string })[], fig: (f: ItemFig) => number): DocBlock[] {
+ *  빈 선지는 빈 채로 둔다(검수 Hx7Q 꼭 4 — 원본 tidy_blocks 는 끝 빈 선지에 뒤 글을 넣었으나 발문·조건 글을 선지로 바꿀 수 있어 일부러 다름).
+ *  note: 알릴 것(자른 것 · 선지 기호 수와 항목 수가 달라 ①… 로 바꾼 것) — 내려받기 전 알림에 문항 번호와 함께 */
+export function docBlocks(bs: (Blk & { page: string })[], fig: (f: ItemFig) => number, note: (why: string) => void = () => {}): DocBlock[] {
   const out: DocBlock[] = [];
-  const list = [...bs];
-  for (let i = 0; i < list.length; i++) {
-    const b = list[i];
-    if (b.type === "choices" && Array.isArray(b.items)) {
-      const items = [...b.items];
-      while (items.length && String(items.at(-1) ?? "").trim() === "" && list[i + 1]?.type === "text") items[items.length - 1] = String(list.splice(i + 1, 1)[0].text ?? "").trim();
-      list[i] = { ...b, items };
+  const cut = (what: string, v: unknown, n: number) => { if (Array.isArray(v) ? v.length > n : typeof v === "string" && v.length > n) note(`${what} ${n}${Array.isArray(v) ? "개" : "자"}까지만 넣음`); };
+  for (const b of bs) {
+    if (b.type === "text") { cut("글", b.text, 20000); out.push({ type: "text", text: sOf(b.text, 20000) }); }
+    else if (b.type === "box") { cut("보기 줄", b.lines, 100); arr(b.lines).forEach((x) => cut("보기 줄 글", x, 4000)); out.push({ type: "box", title: sOf(b.title, 100), lines: strs(b.lines, 4000, 100) }); }
+    else if (b.type === "table") {
+      const rows = arr(b.rows);
+      cut("표 줄", rows, 60);
+      if (rows.slice(0, 60).some((r) => arr(r).length > 30)) note("표 칸 30개까지만 넣음");
+      if (rows.slice(0, 60).some((r) => arr(r).some((c) => typeof c === "string" && c.length > 2000))) note("표 칸 글 2000자까지만 넣음");
+      out.push({ type: "table", rows: rows.slice(0, 60).map((r) => strs(r, 2000, 30)) });
+    } else if (b.type === "choices") {
+      cut("선지", b.items, 20);
+      arr(b.items).forEach((x) => cut("선지 글", x, 4000));
+      const labels = strs(b.labels, 20, 20), items = strs(b.items, 4000, 20);
+      if (labels.length && labels.length !== items.length) note(`선지 기호 ${labels.length}개와 항목 ${items.length}개가 달라 ①… 로 넣음`);
+      out.push({ type: "choices", labels, items });
     }
-  }
-  for (const b of list) {
-    if (b.type === "text") out.push({ type: "text", text: sOf(b.text, 20000) });
-    else if (b.type === "box") out.push({ type: "box", title: sOf(b.title, 100), lines: strs(b.lines, 4000, 100) });
-    else if (b.type === "table") out.push({ type: "table", rows: (Array.isArray(b.rows) ? b.rows : []).slice(0, 60).map((r) => strs(r, 2000, 30)) });
-    else if (b.type === "choices") out.push({ type: "choices", labels: strs(b.labels, 20, 20), items: strs(b.items, 4000, 20) });
     else if (b.type === "figure") { const box = boxOf(b.box); if (box) out.push({ type: "figure", f: fig({ page: b.page, box }), label: sOf(b.choice_label, 20) }); }
   }
   return out;

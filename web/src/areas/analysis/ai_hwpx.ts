@@ -27,8 +27,10 @@ interface FigRes {
   run: boolean; old?: boolean; total?: number; lost?: Lost; figs?: { row_id: number; page: string; box: number[] }[]; urls?: Record<string, string>; pdf_no?: Record<string, number>;
   /** 원문 본문(확정 q_map v3 만) · 원문 문항이 없어졌거나 번호가 달라 본문을 주지 못한 줄 수 */
   docs?: QDoc[]; src_lost?: number;
+  /** 원문으로 만들 때 알릴 것(붙일 문항을 못 찾은 공통 자료 · 문항마다 자른 것·선지 기호를 바꾼 것) */
+  src_notes?: string[];
 }
-type Figs = { blocks: Map<number, HwpxBlock[]>; docs: Map<number, QDoc>; cut: Map<number, HwpxBlock>; note: string; src: boolean; srcLost: number; v2: boolean };
+type Figs = { blocks: Map<number, HwpxBlock[]>; docs: Map<number, QDoc>; cut: Map<number, HwpxBlock>; note: string; src: boolean; srcLost: number; v2: boolean; srcNotes: string[] };
 /** 한글 파일 고르기(이 화면에 머무는 동안): 단원·난이도 표시(원장님 지시문 5단계 — 켰을 때만) */
 export const HX = { tags: false };
 const WHY: [keyof Lost | "fail" | "pdf", string][] = [
@@ -39,14 +41,15 @@ const WHY: [keyof Lost | "fail" | "pdf", string][] = [
 /** 줄 번호(id) → 넣을 그림(본문이 없는 줄용) · 원문 본문(docs) · 그림 차례 번호 → 자른 그림 + 안내 글(빈 글 = 알릴 것 없음) */
 async function figureBlocks(): Promise<Figs> {
   const blocks = new Map<number, HwpxBlock[]>(), docs = new Map<number, QDoc>(), cut = new Map<number, HwpxBlock>();
-  let v2 = false;
-  const out = (note: string, src = false, srcLost = 0): Figs => ({ blocks, docs, cut, note, src, srcLost, v2 });
+  let v2 = false, srcNotes: string[] = [];
+  const out = (note: string, src = false, srcLost = 0): Figs => ({ blocks, docs, cut, note, src, srcLost, v2, srcNotes });
   let f: FigRes;
   try { f = await api<FigRes>("anaAiFigures", keyArgs()); } catch { return out("문항 원문·그림 정보를 받지 못해 본문은 저장된 문항 내용으로, 그림은 빼고 만들었습니다."); }
   if (!f.run) return out("");
   if (f.old) return out("이 시험은 문항 그림을 잇기 전에 확정한 분석이라 본문은 저장된 문항 내용으로, 그림은 빼고 만들었습니다.");
   for (const d of f.docs ?? []) docs.set(d.row_id, d);
   const src = Array.isArray(f.docs), srcLost = f.src_lost ?? 0;
+  srcNotes = Array.isArray(f.src_notes) ? f.src_notes : [];
   v2 = !src; // 원문 본문을 잇기 전(q_map v2)에 확정한 분석
   const total = f.total ?? 0;
   if (!total) return out("", src, srcLost);
@@ -130,6 +133,7 @@ export async function downloadHwpx(app: App): Promise<void> {
       figs.note,
       figs.v2 ? "이 시험은 시험지 원문을 잇기 전에 확정한 분석이라 본문은 저장된 문항 내용(분석표의 문항 내용)으로 만들었습니다." : "",
       noSrc.length ? `시험지 원문과 잇지 못해 저장된 문항 내용(분석표의 문항 내용)으로 넣은 문항: ${list(noSrc)}${figs.srcLost ? `(확정 뒤 원문 문항 번호가 바뀐 것 ${figs.srcLost}개 포함)` : ""}.` : "",
+      ...figs.srcNotes.map((n) => `시험지 원문 — ${n}`),
       fell.length ? `원문으로 만들지 못해 저장된 문항 내용으로 넣은 문항: ${list(fell)}.` : "",
       mathNote(made.issues),
     ].filter(Boolean);

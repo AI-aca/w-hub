@@ -171,6 +171,7 @@ test("고르기·확인 → 중복 경고 → 올리기 → 진행(회전 보정
   const todo = rv.getByTestId("ai-todo");
   await expect(todo).toContainText("서답형 1: AI 가 확인 필요라고 함");
   await expect(todo).toContainText("총평을 쓴 뒤에 문항 표를 고쳤는데");
+  await expect(todo).toContainText("AI 의 확인 요청·앱이 번호로 이은 곳 1건");
   await shot(page, "ai_05c_확정전확인_1440");
   // 원문 보기·고치기: 쪽 그림 옆에 그 쪽 원문(② 전사)
   await rv.getByRole("button", { name: "원문 보기·고치기" }).click();

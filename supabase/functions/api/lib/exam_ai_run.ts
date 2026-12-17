@@ -8,7 +8,7 @@ import { paperSchool } from "./paper_scope.ts";
 import { type CodeKind, type Question, unitOptions } from "./paper_calc.ts";
 import { pdfGaps } from "./exam_ai_pdf.ts";
 import { type CurKey, META_KO, type MetaField } from "./exam_ai_meta.ts";
-import { appliesKeys, NOT_EXAM, pointsSummary, readChecks, transcriptItems } from "./exam_ai_qs.ts";
+import { NOT_EXAM, pointsSummary, readChecks, transcriptItems, transcriptLoose } from "./exam_ai_qs.ts";
 
 export const AREA = "analysis";
 export type ExamJobKind = "exam_orient" | "exam_read" | "exam_analyze";
@@ -127,7 +127,8 @@ export async function pdfGapsOf(tx: Tx, runId: number) {
 export async function checksOf(tx: Tx, runId: number) {
   const ps = await tx`select page_key, coalesce(transcript_edit, transcript) as t, edited_at from exam_analysis.ai_pages where run_id = ${runId} and status = 'read' order by seq`;
   const items = transcriptItems(ps as unknown as { page_key: string; t: unknown }[]);
-  const read = [...ps.flatMap((p) => readChecks(p.t).map((x) => ({ page: p.page_key as string, ...x }))), ...linkChecks(ps as unknown as { page_key: string; t: unknown }[])].slice(0, 60);
+  const pl = ps as unknown as { page_key: string; t: unknown }[];
+  const read = [...ps.flatMap((p) => readChecks(p.t).map((x) => ({ page: p.page_key as string, ...x }))), ...transcriptLoose(pl), ...linkChecks(pl)].slice(0, 60);
   const [a] = await tx`select analysis->'issues' as issues, analysis->>'at' as at, analysis->'info' as info, analysis->>'subject_check' as subject_check,
       meta_check->'unknown' as unknown, draft, stats->>'sig' as sig from exam_analysis.ai_runs where id = ${runId}`;
   const edits = ps.map((p) => (p.edited_at ? new Date(p.edited_at as string).getTime() : 0));
@@ -142,24 +143,18 @@ export async function checksOf(tx: Tx, runId: number) {
   return { ...base, todo: todoOf(base, a ?? {}, await pdfGapsOf(tx, runId)) };
 }
 
-/** 앱이 문항을 이은 곳 가운데 선생님이 골라야 하는 것(한글 파일 검수 Hx7 꼭 6 · 독립 점검 Rvk98 꼭 9): 번호 없는 조각을 앞 문항에 이음 ·
- *  continued 표시 없이 앞 문항과 번호가 같아 이음 · 공통 자료의 적용 문항이 목록에 없어 앱이 짐작해 붙임. [원문 보기·고치기]에서 번호·이어짐·적용 문항을 고친다 */
+/** 앱이 continued 표시 없이 앞 문항과 번호가 같아 한 문항으로 이은 곳(쪽을 넘어 다시 적은 번호일 수도, 다른 문항일 수도 — 선생님이 확인. 한글 파일 검수 Hx7 꼭 6 · 독립 점검 Rvk98 꼭 9).
+ *  번호 없는 문항·어느 문항 것인지 모르는 공통 자료는 transcriptLoose(exam_ai_qs.ts)가 따로 알린다. [원문 보기·고치기]에서 번호·이어짐·적용 문항을 고친다 */
 function linkChecks(pages: { page_key: string; t: unknown }[]): { page: string; number: string; reason: string; review: boolean }[] {
   const out: { page: string; number: string; reason: string; review: boolean }[] = [];
-  const nums = new Set(transcriptItems(pages).map((q) => q.number.replace(/\s+/g, "")));
   let last = "";
   for (const p of pages) {
     const t = (p.t && typeof p.t === "object" ? p.t : {}) as Record<string, unknown>;
     if (NOT_EXAM.includes(String(t.kind ?? "").trim())) continue;
     for (const q0 of Array.isArray(t.questions) ? t.questions : []) {
       const q = (q0 ?? {}) as Record<string, unknown>, n = String(q.number ?? "").trim();
-      if (!n && q.continued !== true) out.push({ page: p.page_key, number: "", reason: last ? `번호 없는 문항을 앞 문항(${last})에 이었음 — 맞는지 확인` : "번호 없는 문항 — 번호를 적어 주세요", review: true });
-      else if (n && q.continued !== true && n.replace(/\s+/g, "") === last.replace(/\s+/g, "")) out.push({ page: p.page_key, number: n, reason: "앞 문항과 번호가 같아 한 문항으로 이었음 — 맞는지 확인", review: true });
+      if (n && q.continued !== true && n.replace(/\s+/g, "") === last.replace(/\s+/g, "")) out.push({ page: p.page_key, number: n, reason: "앞 문항과 번호가 같아 한 문항으로 이었음 — 맞는지 확인", review: true });
       if (n) last = n;
-    }
-    for (const s0 of Array.isArray(t.shared) ? t.shared : []) {
-      const s = (s0 ?? {}) as Record<string, unknown>, a = String(s.applies_to ?? "");
-      if (!appliesKeys(a).some((k) => nums.has(k))) out.push({ page: p.page_key, number: "", reason: `공통 자료(적용 '${a || "없음"}')가 어느 문항 것인지 확실하지 않음 — 적용 문항을 골라 주세요`, review: true });
     }
   }
   return out;
@@ -176,7 +171,7 @@ export function qsSig(qs: Question[]): string {
 /** 확정 전에 선생님이 하나씩 확인했다고 눌러야 하는 것(독립 점검 Rvk98 꼭 고칠 것 5 · 총괄 ㉰). key 가 같으면 같은 확인 거리 — anaAiConfirm 의 acks 에 모두 있어야 확정한다.
  *  AI 가 확인 필요라 한 줄(uncertain) · 읽지 않은 PDF 쪽 · 분석 빠짐/겹침/목록에 없음 · 문항 수 다름 · 과목 불일치 · 분석 뒤 원문 고침 · 확인 못 한 시험 정보 · AI 확인 요청(review·〔판독 확인〕) · 방향을 못 정한 쪽 */
 export interface Todo { key: string; text: string }
-function todoOf(c: { summary_stale: boolean; read: { page: string; number: string; reason: string; review?: boolean }[]; issues: { missing: string[]; dup: string[]; extra: string[] } | null; stale: boolean; items: number; orient: { page: string; note: string }[] },
+function todoOf(c: { summary_stale: boolean; read: { page: string; number: string; reason: string; review?: boolean; loose?: boolean }[]; issues: { missing: string[]; dup: string[]; extra: string[] } | null; stale: boolean; items: number; orient: { page: string; note: string }[] },
   a: Record<string, unknown>, gaps: { file: number; missing: number[]; untrusted: boolean }[]): Todo[] {
   const out: Todo[] = [];
   const d = (a.draft ?? null) as Draft | null, info = (Array.isArray(a.info) ? a.info : []) as { id: string; uncertain?: string[] }[];
@@ -195,7 +190,9 @@ function todoOf(c: { summary_stale: boolean; read: { page: string; number: strin
   const unknown = Array.isArray(a.unknown) ? (a.unknown as string[]) : [];
   if (unknown.length) out.push({ key: "meta", text: `시험지에서 확인 못 한 시험 정보(${unknown.map((f) => META_KO[f as MetaField] ?? f).join(", ")}) — 고른 정보가 맞는지` });
   const rv = c.read.filter((x) => x.review);
-  if (rv.length) out.push({ key: "review", text: `AI 가 원문에서 확인해 달라고 한 곳 ${rv.length}건(위 '시험지 원문 점검')` });
+  if (rv.length) out.push({ key: "review", text: `AI 의 확인 요청·앱이 번호로 이은 곳 ${rv.length}건(위 '시험지 원문 점검')` });
+  const lo = c.read.filter((x) => x.loose);
+  if (lo.length) out.push({ key: "loose", text: `앱이 문항에 잇지 못한 원문 ${lo.length}곳(번호 없는 문항·어느 문항의 것인지 모르는 공통 자료) — 원문 편집에서 고쳐 주세요(위 '시험지 원문 점검')` });
   if (c.orient.length) out.push({ key: "orient", text: `방향을 정하지 못한 쪽: ${c.orient.map((o) => o.page).join(", ")}` });
   return out;
 }
