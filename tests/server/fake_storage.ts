@@ -1,5 +1,5 @@
 // 가짜 파일 저장소(Supabase Storage 흉내, 메모리): 서버 함수 lib/storage.ts 가 부르는 주소만 흉내 낸다.
-//   저장소 보기·만들기 · 올릴 주소 만들기 · 그 주소로 올리기(PUT, 폼 또는 그대로) · 크기 보기(HEAD) · 내려받기 · 보기 주소 만들기.
+//   저장소 보기·만들기 · 올릴 주소 만들기 · 그 주소로 올리기(PUT, 폼 또는 그대로) · 크기 보기(HEAD) · 내려받기 · 보기 주소 만들기 · 목록 · 지우기.
 //   서비스 키가 맞아야 한다(올리기는 주소의 token 만). 보기 주소의 유효 시간(expiresIn)을 기록해 시험이 10분인지 본다.
 export const FAKE_KEY = "fake-service-key";
 export interface FakeStorage { url: string; buckets: Map<string, { public: boolean; limit: number; mime: string[] }>; files: Map<string, Uint8Array>; signs: { path: string; seconds: number }[]; close: () => Promise<void> }
@@ -81,6 +81,13 @@ export function serveStorage(port: number): FakeStorage {
       const { expiresIn } = await req.json();
       signs.push({ path: key, seconds: expiresIn });
       return json({ signedURL: `/object/sign/${m[1]}/${m[2]}?token=view-${crypto.randomUUID()}` });
+    }
+    // 지우기(여러 개): DELETE /object/<저장소> { prefixes: [위치…] } → 지운 것 목록(없는 위치는 건너뜀)
+    m = p.match(/^\/object\/([^/]+)$/);
+    if (m && req.method === "DELETE") {
+      const { prefixes = [] } = await req.json();
+      const gone = (prefixes as string[]).filter((x) => files.delete(`${m![1]}/${x}`)).map((name) => ({ name }));
+      return json(gone);
     }
     m = p.match(/^\/object\/([^/]+)\/(.+)$/);
     if (m && (req.method === "HEAD" || req.method === "GET")) {
