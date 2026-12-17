@@ -43,7 +43,7 @@ const canPush = (app: App): boolean => app.ws === "weiz" && can(app, "analysis",
 const PUSH_SUBJECTS = ["수학", "과학"];
 function push(): void {
   const h = head();
-  openAnalysisPushModal({ center: h.center, school: h.school, grade: `${R.level}${A.grade}`, year: A.year, semester: `${A.sem}학기`, exam: `${A.period}고사`, subject: A.subject,
+  openAnalysisPushModal({ center: h.center, school: h.school, grade: `${A.grade}학년`, year: A.year, semester: `${A.sem}학기`, exam: `${A.period}고사`, subject: A.subject,
     questions: R.qs.length, comment: h.comment }, () => api<PushOutcome>("anaPushHomepage", keyArgs()));
 }
 

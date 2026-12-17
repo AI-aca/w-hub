@@ -185,3 +185,26 @@
 .an-spit .acts .on{background:var(--brand);color:var(--panel)}
 .an-spit.fix{background:var(--ok-soft)}.an-spit.keep{background:var(--neutral-soft)}
 .an-stage{position:fixed;left:-20000px;top:0;pointer-events:none}
+/* 시험지로 AI 분석(항목 150): 시작 창 쪽 작은 그림 · 진행 단계 · 검수 표 경고 칸 */
+.ai-card{margin-bottom:var(--sp-3)}
+.ai-sum{font-size:var(--fs-l);font-weight:700;margin:0 0 var(--sp-2)}
+.ai-warn{color:var(--bad)}
+.ai-thumbs{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:var(--sp-2)}
+.ai-thumbs li{display:flex;flex-direction:column;align-items:center;gap:var(--sp-1);border:1px solid var(--line);border-radius:var(--r-m);padding:var(--sp-1)}
+.ai-thumbs img{max-width:120px;max-height:160px;object-fit:contain;background:var(--panel)}
+.ai-tbtn{display:flex;gap:var(--sp-hair);flex-wrap:wrap;justify-content:center}
+.ai-pdfs{list-style:none;margin:0;padding:0;display:grid;gap:var(--sp-1)}
+.ai-pdfs li{display:flex;align-items:center;gap:var(--sp-2);border:1px solid var(--line);border-radius:var(--r-m);padding:var(--sp-1) var(--sp-2);min-width:0}
+.ai-pdfs li>span:first-child{flex:1;min-width:0;overflow-wrap:anywhere}
+.ai-steps{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:var(--sp-2)}
+.ai-steps li{border:1px solid var(--line);border-radius:var(--r-pill);padding:var(--sp-1) var(--sp-3);color:var(--ink2);font-size:var(--fs-s)}
+.ai-steps li.done{border-color:var(--ok-line);background:var(--ok-soft);color:var(--ok)}
+.ai-steps li.now{border-color:var(--info);background:var(--info-soft);color:var(--info);font-weight:700}
+.ai-steps li.bad{border-color:var(--bad-line);background:var(--bad-soft);color:var(--bad);font-weight:700}
+.ai-bad td{background:var(--bad-soft)}
+table.g td.ai-out,table.g td.ai-out select{background:var(--bad-soft);color:var(--bad);font-weight:700} /* 목록에 없는 값(빨간 칸) — table.g td select(투명 배경)보다 앞서게 table.g 를 붙임(둘러보기 Wk150) */
+.an-danger{display:flex;justify-content:flex-end;margin-top:var(--sp-3)} /* [시험 삭제]: 자주 쓰는 단추와 떨어뜨려 문항 표 아래 */
+.an-folded{margin:var(--sp-3) 0 0;padding:var(--sp-3);border:1px dashed var(--line);border-radius:var(--r-l);text-align:center} /* 검수 중 접은 문항 표 자리 */
+.ai-memo{min-width:160px;max-width:260px;font-size:var(--fs-xs)}
+.ai-pages{display:grid;gap:var(--sp-3)}
+.ai-pages img{max-width:100%;border:1px solid var(--line)}
