@@ -2,7 +2,7 @@
 //   ① 제출 즉시 1단계 자동 채점(객관형 전부 맞아야 · 주관형 키워드·괄호 펼침) ② AI 키·지시문 없음 → AI 대상은 점수 빈 칸 + ai_failed
 //   ③ 가짜 AI 채점(점수 반올림·만점으로 자름) ④ AI 실패(500) → ai_failed → [AI 채점 다시 하기]로 채워짐
 //   ④-2 제출 응답은 AI 를 기다리지 않음 · 주관형 한꺼번에(상한) · 문항·묶음 그림 보냄 · 뒤 작업 끊김 → 다시 하기(검수 Rv274 낮음 1·2) ⑤ 선생님 점수 고치기·확정(만점 넘김·0.5 단위·ver)
-//   ⑥ 수동 입력(문항별·영역별, 새로·고치기) ⑦ 성적표(백분위·학급 추천·학급 평균) · 통계 · 학급 평균 저장 · 코멘트(손·AI) · 응시 기록 고치기·지우기
+//   ⑥ 수동 입력(문항별·영역별, 새로·고치기) ⑦ 성적표(백분위·학급 추천·학급 평균) · 통계 · 학급 평균 저장 · 코멘트(손·AI) · 응시 기록 고치기·지우기 ⑦-2 여럿 지우기·되살리기
 //   ⑧ 권한(보기는 성적표·기록·통계만) ⑨ 같은 순간(race): 채점 저장 · AI 채점 · 기록 고치기·지우기 · 수동 입력 · 코멘트 · AI 코멘트 · 학급 평균.
 // 로컬 Postgres(db_reset 뒤) + 가짜 구글·가짜 파일 저장소·가짜 AI(구글 AI 주소만 가로챔). 자료는 모두 지어낸 가상 자료.
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
@@ -229,6 +229,34 @@ Deno.test({ name: "⑦ 성적표 · 학급 평균 · 통계 · 코멘트(손·AI
   const del = ok200(await W("de", "diagAttempts", { paper_id: P.pid, deleted: true })).rows as J[];
   ok200(await W("de", "diagAttemptDelete", { id: P.manual, ver: del.find((x) => x.id === P.manual)!.ver, restore: true }));
   ok200(await W("dv", "diagReport", { attempt_id: P.manual }));
+}});
+
+Deno.test({ name: "⑦-2 응시 기록 여럿 삭제·되살리기(원본 BULK_DELETE_STUDENTS, R-14): 모두 되거나 하나도 안 됨 · 옛 ver 하나면 충돌 · 겹침·빈 목록 거절 · 보기 권한 거절", ...opts, fn: async () => {
+  const x = await sit("가상여럿하나", {}), y = await sit("가상여럿둘", {});
+  const live = async () => (ok200(await W("de", "diagAttempts", { paper_id: P.pid })).rows as J[]);
+  const gone = async () => (ok200(await W("de", "diagAttempts", { paper_id: P.pid, deleted: true })).rows as J[]);
+  const ver = (rows: J[], id: number) => rows.find((r) => r.id === id)!.ver as number;
+  let rows = await live();
+  no(await W("de", "diagAttemptDelete", { items: [] }), 400, "빈 목록");
+  no(await W("de", "diagAttemptDelete", { items: [{ id: x, ver: ver(rows, x) }, { id: x, ver: ver(rows, x) }] }), 400, "같은 기록 두 번");
+  no(await W("dv", "diagAttemptDelete", { items: [{ id: x, ver: ver(rows, x) }] }), 403, "보기 권한");
+  // 하나가 옛 ver → 아무것도 안 바뀜
+  const c = ok200(await W("de", "diagAttemptDelete", { items: [{ id: x, ver: ver(rows, x) }, { id: y, ver: ver(rows, y) - 1 }] }));
+  eq(c.conflict, true);
+  eq((await live()).filter((r) => r.id === x || r.id === y).length, 2, "둘 다 그대로");
+  rows = await live();
+  const d = ok200(await W("de", "diagAttemptDelete", { items: [{ id: x, ver: ver(rows, x) }, { id: y, ver: ver(rows, y) }] }));
+  eq([d.done, d.conflict], [2, undefined]);
+  eq((await live()).some((r) => r.id === x || r.id === y), false, "목록에서 빠짐");
+  no(await W("dv", "diagReport", { attempt_id: x }), 404, "삭제한 기록은 성적표 없음");
+  const g = await gone();
+  eq(g.filter((r) => r.id === x || r.id === y).length, 2);
+  const [log1] = await sql`select count(*)::int as n from core.audit_log where action = '진단 응시 기록 여럿 삭제'`;
+  ok(log1.n >= 1, "변경 기록");
+  const back = ok200(await W("de", "diagAttemptDelete", { items: [{ id: x, ver: ver(g, x) }, { id: y, ver: ver(g, y) }], restore: true }));
+  eq(back.done, 2);
+  eq((await live()).filter((r) => r.id === x || r.id === y).length, 2, "되살림");
+  ok200(await W("dv", "diagReport", { attempt_id: y }));
 }});
 
 Deno.test({ name: "⑧ 권한: 보기는 성적표·기록·통계만 · 문제은행만·작업공간 A 거절", ...opts, fn: async () => {

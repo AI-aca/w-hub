@@ -52,11 +52,27 @@ export default [
     },
   }),
 
-  /** 지우기·되살리기: { id, ver, restore? } → rows */
+  /** 지우기·되살리기: { id, ver, restore? } → rows · 여럿(원본 BULK_DELETE_STUDENTS, R-14): { items: [{ id, ver }](200개까지), restore? } → { rows, done }
+   *  여럿은 모두 되거나 하나도 안 됨 — 하나라도 그사이 바뀌었으면 아무것도 바꾸지 않고 { conflict } */
   defineAction({
     name: "diagAttemptDelete", who: { area: DIAG, need: "editor" },
     run: async ({ tx, ws, me, body }) => {
       const restore = body.restore === true;
+      if (body.items !== undefined) {
+        if (!Array.isArray(body.items) || !body.items.length || body.items.length > 200) fail("고른 기록은 1~200건이어야 합니다.");
+        const its = (body.items as Record<string, unknown>[]).map((x) => ({ id: x?.id, ver: verIn(x?.ver) }));
+        if (new Set(its.map((x) => String(x.id))).size !== its.length) fail("같은 기록이 두 번 들어 있습니다.");
+        const got = [];
+        for (const x of [...its].sort((p, q) => Number(p.id) - Number(q.id))) got.push({ a: await attemptOf(tx, ws, x.id, true, false), ver: x.ver }); // 번호 차례로 잠금(교착 막기)
+        if (got.some((g) => g.a.ver !== g.ver)) return { ok: true, conflict: true, rows: await list(tx, ws, null, restore) };
+        const ids = got.filter((g) => (restore ? g.a.deleted_at : !g.a.deleted_at)).map((g) => g.a.id);
+        if (ids.length) {
+          await tx`update assess.attempts set deleted_at = ${restore ? null : new Date()}, deleted_by = ${restore ? "" : me.email}, ver = ver + 1, updated_by = ${me.email}, updated_at = now()
+                   where id = any(${ids}::bigint[])`;
+          await log(tx, me.email, restore ? "진단 응시 기록 여럿 되살리기" : "진단 응시 기록 여럿 삭제", { ids }, ws, DIAG);
+        }
+        return { ok: true, done: ids.length, rows: await list(tx, ws, null, restore) };
+      }
       const a = await attemptOf(tx, ws, body.id, true, false);
       if (verIn(body.ver) !== a.ver) return { ok: true, conflict: true, rows: await list(tx, ws, null, restore) };
       if (restore ? a.deleted_at : !a.deleted_at) {
