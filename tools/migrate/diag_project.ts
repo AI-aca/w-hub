@@ -44,6 +44,26 @@ const ref = (v: unknown, has: (id: string) => boolean, drop: () => void) => {
   return "";
 };
 
+/** 원본 영역·난이도 점수 {section: {K: [점수, 만점]}, difficulty: {…}} → 8-B 가 쓰고 읽는 score_breakdown 꼴
+ *  {sections: {K: {s, m}}, difficulties: {K: {s, m}}, mode: "legacy"}(8-B lib/diag_grade.ts resum·sectionScores, 대조 Mx8B X2). 값은 그대로.
+ *  점수·만점이 모두 빈 키는 뺀다(8-B 가 '값 없음'으로 봄). 한쪽만 빈 것은 0 으로 채우고 센다 */
+export const BD_HALF = "영역·난이도 점수/만점 한쪽 빈칸 → 0";
+export function breakdown8b(v: unknown, drop: () => void): Record<string, unknown> | null {
+  if (v == null || typeof v !== "object") return null;
+  const b = v as Record<string, Record<string, unknown> | undefined>;
+  const part = (o: Record<string, unknown> | undefined) => {
+    const out: Record<string, { s: number; m: number }> = {};
+    for (const [k, p] of Object.entries(o ?? {})) {
+      const [s, m] = (Array.isArray(p) ? p : [null, null]) as (number | null)[];
+      if (s == null && m == null) continue;
+      if (s == null || m == null) drop();
+      out[k] = { s: s ?? 0, m: m ?? 0 };
+    }
+    return out;
+  };
+  return { sections: part(b.section), difficulties: part(b.difficulty), mode: "legacy" };
+}
+
 /** 13종 → 0031 이 담는 꼴. key 는 그대로(다시 돌려도 같음) */
 export function projectDiag(src: Records, today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10)): Projected {
   const year = (t: unknown) => {
@@ -105,7 +125,7 @@ export function projectDiag(src: Records, today = new Date(Date.now() + 9 * 3600
     if (td == null && str(d.test_date) !== "") bump(dropped, "응시일 날짜 꼴 아님 → 빈 값");
     push("attempts", r.key, {
       paper: d.paper, legacy_ref: d.legacy_ref, legacy_row: d.legacy_row, test_date: td, name: d.name, grade: d.grade, class_name: d.class_name,
-      total: r1(d.total), max: r1(d.max), breakdown: d.breakdown,
+      total: r1(d.total), max: r1(d.max), breakdown: breakdown8b(d.breakdown, () => bump(dropped, BD_HALF)),
     });
   }
   for (const r of src.item_details) {

@@ -10,7 +10,7 @@ import "../local/guard_first.ts"; // 맨 앞: 시험 DB 지킴이
 import { deepStrictEqual, ok, strictEqual } from "node:assert";
 import postgres from "postgres";
 import { compareDiag, sha256 } from "../../tools/migrate/diag_compare.ts";
-import { projectDiag, ROUND1, round1 } from "../../tools/migrate/diag_project.ts";
+import { breakdown8b, projectDiag, ROUND1, round1 } from "../../tools/migrate/diag_project.ts";
 import { type DiagSource, KINDS, parseDiag, type Records } from "../../tools/migrate/diag_sheet.ts";
 import { type DiagStore, planDiag, runDiag, undoDiag } from "../../tools/migrate/diag_store.ts";
 import { sqlStore } from "../../tools/migrate/diag_store_sql.ts";
@@ -80,6 +80,9 @@ Deno.test({
     strictEqual(r1.compare.result, "같음", r1.compare.summary);
     deepStrictEqual(r1.plan.total, { insert: n, update: 0, same: 0, remove: 0, skip: 0 });
     await counts(src);
+    // 8-B 가 읽는 꼴(대조 Mx8B X1·X2·X3): 제출함 · 확정 · score_breakdown {sections: {K: {s, m}}, difficulties, mode}
+    strictEqual(await count(`select count(*) as n from assess.attempts where kind = 'diag' and (status <> 'submitted' or grade_status <> 'confirmed' or source <> 'legacy'
+      or jsonb_typeof(score_breakdown->'sections'->'Grammar'->'s') <> 'number' or jsonb_typeof(score_breakdown->'difficulties') <> 'object')`), 0);
 
     // compare: DB 에서 직접 다시 읽어 개수·sha256 전수 대조
     const c1 = await compareDiag(src, await readAll(store));
@@ -184,6 +187,12 @@ Deno.test({
     const r1 = (v: unknown) => round1(v, () => c++);
     deepStrictEqual([r1(72.45), r1(1.25), r1(2.05), r1(0.04), r1(3), r1(7.5), r1(null), r1("가")], [72.5, 1.3, 2.1, 0, 3, 7.5, null, "가"]);
     strictEqual(c, 4);
+    // 영역·난이도 점수 꼴 바꾸기(Mx8B X2): 값 그대로 · 둘 다 빈 키는 뺌 · 한쪽 빈 것은 0 으로 채우고 셈
+    let h = 0;
+    deepStrictEqual(breakdown8b({ section: { Grammar: [3, 5], Writing: [null, null], Reading: [2, null] }, difficulty: { 상: [1.5, 2] } }, () => h++),
+      { sections: { Grammar: { s: 3, m: 5 }, Reading: { s: 2, m: 0 } }, difficulties: { 상: { s: 1.5, m: 2 } }, mode: "legacy" });
+    strictEqual(h, 1);
+    strictEqual(breakdown8b(null, () => h++), null);
 
     // 원본에 소수 둘째 자리 값: 학급 평균 · 문항 배점 · 응시 총점·만점 · 문항별 배점·점수
     const raw = parseDiag(await source()).records;

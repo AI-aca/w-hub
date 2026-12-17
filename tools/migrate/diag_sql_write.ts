@@ -129,12 +129,14 @@ export class Writer {
         const aid = await this.assessId(d.paper), ref = s(d.legacy_ref) || null;
         if (old != null && await upd(tx`update assess.attempts set assessment_id = ${aid}, taker_name = ${s(d.name)}, grade_at = ${s(d.grade)}, legacy_ref = ${ref},
             legacy_row = ${n(d.legacy_row)}, test_date = ${d.test_date == null ? null : s(d.test_date)}::date, class_name = ${s(d.class_name)},
-            total_score = ${n(d.total)}, max_score = ${n(d.max)}, score_breakdown = ${tx.json((d.breakdown ?? null) as J)}::jsonb, ver = ver + 1, updated_by = ${BY}, updated_at = now()
+            total_score = ${n(d.total)}, max_score = ${n(d.max)}, score_breakdown = ${tx.json((d.breakdown ?? null) as J)}::jsonb, status = 'submitted', grade_status = 'confirmed',
+            ver = ver + 1, updated_by = ${BY}, updated_at = now()
             where id = ${old} returning id`) != null) return old;
+        // 8-B 는 제출한(submitted) 응시만 성적표·채점·통계·학급 평균에 쓴다. 옛 점수는 확정된 결과(수동 입력과 같은 confirmed). 시각 칸(started_at·submitted_at)은 지어내지 않음(대조 Mx8B X1·X3·X4)
         return Number((await tx`insert into assess.attempts (assessment_id, taker_name, grade_at, legacy_ref, legacy_row, test_date, class_name, total_score, max_score,
-            score_breakdown, source, created_by, updated_by)
+            score_breakdown, status, grade_status, source, created_by, updated_by)
           values (${aid}, ${s(d.name)}, ${s(d.grade)}, ${ref}, ${n(d.legacy_row)}, ${d.test_date == null ? null : s(d.test_date)}::date, ${s(d.class_name)}, ${n(d.total)},
-            ${n(d.max)}, ${tx.json((d.breakdown ?? null) as J)}::jsonb, 'legacy', ${BY}, ${BY}) returning id::float8 as id`)[0].id);
+            ${n(d.max)}, ${tx.json((d.breakdown ?? null) as J)}::jsonb, 'submitted', 'confirmed', 'legacy', ${BY}, ${BY}) returning id::float8 as id`)[0].id);
       }
       case "item_details": return await this.details(key, d);
       case "comments": {
