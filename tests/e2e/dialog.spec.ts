@@ -343,9 +343,16 @@ for (const [w, h] of [[1440, 900], [390, 844]] as const) {
     await page.evaluate(() => document.documentElement.style.setProperty("--toast-life", "200ms"));
     await page.waitForTimeout(700);
     await expect(t).toBeVisible();
-    // 성공 알림 셋이 와도 실패 알림은 밀리지 않음(둘까지 보일 때 숨는 차례는 성공 알림 먼저 — fix/toast-cover)
-    for (const m of ["가상 성공 1", "가상 성공 2", "가상 성공 3"]) await page.evaluate((m) => import("/src/shared/ui/ui.ts").then((u) => u.toast(m, "ok")), m);
+    // 성공 알림 셋이 한 번에(1초 안) 와도 실패 알림은 밀리지 않음 — 둘까지 보이고 숨는 차례는 성공 알림 먼저(보이는 것 = 실패 알림 · 마지막 성공 알림, 외 2건)
+    await page.evaluate(() => document.documentElement.style.setProperty("--toast-life", "4000ms")); // 세는 동안 성공 알림이 시간이 다 되어 빠지지 않게
+    await page.evaluate(() => import("/src/shared/ui/ui.ts").then((u) => { for (const m of ["가상 성공 1", "가상 성공 2", "가상 성공 3"]) u.toast(m, "ok"); }));
     await expect(t).toBeVisible();
+    await expect(dlg.locator("#toasts .toast:not(.out):not(.more):visible")).toHaveText([/가상 실패/, "가상 성공 3"]);
+    await expect(dlg.locator("#toasts .toast.more")).toHaveText("외 2건");
+    // 성공 알림은 누르면 바로 접힘(숨었던 것이 차례로 보임) — 셋 다 접어 아래 확인이 알림에 가리지 않게
+    for (const m of ["가상 성공 3", "가상 성공 2", "가상 성공 1"]) await dlg.locator("#toasts .toast.ok", { hasText: m }).click();
+    await expect(dlg.locator("#toasts .toast.ok")).toHaveCount(0);
+    await expect(dlg.locator("#toasts .toast.more")).toHaveCount(0);
     // 확인 창이 위에 겹치면 알림 상자는 맨 위 창(확인 창)으로 옮겨 가고, 닫히면 돌아온다
     await dlg.getByLabel("이름").fill("겹침");
     await page.keyboard.press("Escape");
@@ -523,3 +530,26 @@ for (const [w, h] of WIDTHS) {
     await expect(page.locator("#toasts .toast")).toHaveCount(0, { timeout: 14_000 });
   });
 }
+
+test("알림: 읽고 있는 알림(커서·마우스가 안에 있음)은 1초 뒤 새 알림이 와도 접히지 않고 커서도 그대로(#280 검수 1)", async ({ page }) => {
+  await owner(page, `/#/weiz/class/${term}/overview`);
+  await expect(page.locator(".head h1")).toHaveText("수업 현황");
+  await page.evaluate(() => document.documentElement.style.setProperty("--toast-life", "10000ms"));
+  const say = (m: string) => page.evaluate((m) => import("/src/shared/ui/ui.ts").then((u) => u.toast(m, "ok")), m);
+  const shown = page.locator("#toasts .toast:not(.out):not(.more):visible");
+  // 자판: 단추가 있는 성공 알림의 단추에 커서를 둔 채 1초 넘게 → 새 알림
+  await page.evaluate(() => import("/src/shared/ui/ui.ts").then((u) => u.toast("가상 단추 알림", "ok", { act: { label: "가상 열기", run: () => {} } })));
+  const act = page.locator("#toasts .toast-act", { hasText: "가상 열기" });
+  await act.focus();
+  await page.waitForTimeout(1200);
+  await say("가상 다음 알림 1");
+  await expect(shown, "커서가 있는 알림은 남음").toHaveText([/가상 단추 알림/, "가상 다음 알림 1"]);
+  await expect(act, "커서도 그대로").toBeFocused();
+  // 마우스: 알림 위에 마우스를 둔 채 1초 넘게 → 새 알림
+  await page.locator("#toasts .toast", { hasText: "가상 다음 알림 1" }).hover();
+  await act.blur();
+  await page.waitForTimeout(1200);
+  await say("가상 다음 알림 2");
+  await expect(shown, "마우스가 있는 알림은 남고, 읽지 않던 앞 알림은 접힘").toHaveText(["가상 다음 알림 1", "가상 다음 알림 2"]);
+  await page.evaluate(() => document.documentElement.style.removeProperty("--toast-life"));
+});

@@ -100,13 +100,20 @@ test("학교별 추이: 잇달아 난 알림이 그래프·표를 덮지 않음 
     await shot(page, `toast_naesin_${w}`);
     await folded(page, w);
   }
-  // 앞 화면의 성공 알림은 다른 화면으로 옮기면 접힘(1초 안에 난 것은 옮긴 화면에서 보라고 낸 것이라 남김)
+  // 앞 화면의 성공 알림은 사람이 눌러 다른 화면으로 옮기면 접힘. 사람 손 없이 코드가 옮기면(저장 알림 → 다시 받기 → 옮김) 옮긴 화면까지 남음
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.evaluate(() => document.documentElement.style.setProperty("--toast-life", "10000ms"));
-  await page.evaluate(() => import("/src/shared/ui/ui.ts").then((u) => u.toast("가상 앞 화면 알림", "ok")));
+  const say = (m: string) => page.evaluate((m) => import("/src/shared/ui/ui.ts").then((u) => u.toast(m, "ok")), m);
+  const left = (m: string) => page.locator("#toasts .toast", { hasText: m });
+  await say("가상 앞 화면 알림");
   await page.waitForTimeout(1200);
   await page.evaluate(() => { location.hash = location.hash.replace("/school", "/student"); });
   await expect(page.locator(".main h1")).toHaveText("학생별 추이");
-  await expect(page.locator("#toasts .toast", { hasText: "가상 앞 화면 알림" })).toHaveCount(0);
+  await expect(left("가상 앞 화면 알림"), "코드가 옮기면 남음").toBeVisible();
+  await page.mouse.move(700, 300);
+  await page.locator(".side").getByRole("link", { name: "학교별 추이" }).click();
+  await expect(page.locator(".main h1")).toHaveText("학교별 추이");
+  await expect(left("가상 앞 화면 알림"), "사람이 눌러 옮기면 접힘").toHaveCount(0);
   await page.evaluate(() => document.documentElement.style.removeProperty("--toast-life"));
   await page.setViewportSize({ width: 1280, height: 720 });
 });
