@@ -3,10 +3,11 @@
 //   cd tests/migrate && deno test diag_test.ts
 import { deepStrictEqual, ok, strictEqual, throws } from "node:assert";
 import { canonical, compareDiag, reportLines } from "../../tools/migrate/diag_compare.ts";
-import { backupKey, KINDS, parseDiag, type Records, sheetFromJson } from "../../tools/migrate/diag_sheet.ts";
+import { backupKey, type DiagSource, KINDS, parseDiag, type Records, sheetFromJson } from "../../tools/migrate/diag_sheet.ts";
 import { driveId } from "../../tools/migrate/diag_sheet_bank.ts";
 import { excelDate } from "../../tools/migrate/diag_sheet_attempts.ts";
-import { fakeSource, paperFolder, rng, SECRET_MARKS, studentNames } from "./diag_kit.ts";
+import { attachIds, compareMedia, type FsLike, mediaPlan, memoryStore, scanMedia, scanSummary, sha256Bytes, storagePath, uploadPlan } from "../../tools/migrate/diag_media.ts";
+import { fakeFs, fakeMediaRoot, fakeSource, paperFolder, rng, SECRET_MARKS, studentNames } from "./diag_kit.ts";
 
 /** 대상 쪽(옮긴 뒤 다시 읽은 것)을 흉내: 원본 줄을 깊은 복사(칸 차례를 뒤섞어 지문이 차례에 안 흔들리는지도 봄) */
 function copyRecords(rs: Records): Records {
@@ -195,3 +196,92 @@ Deno.test("작은 규칙: 드라이브 주소·백업 이름·JSON 시트·지�
     }
   })();
 });
+
+/** 가상 받은 폴더를 읽어 짝표로 드라이브 ID 를 붙이고, 그 미디어로 바꾼 받은 것을 변환한다 */
+async function mediaSetup(seed = 1, fsMut?: (files: Map<string, Uint8Array>) => void) {
+  const src: DiagSource = fakeSource(seed);
+  const { files, manifest } = fakeMediaRoot(src);
+  fsMut?.(files);
+  const fs: FsLike = fakeFs(files, ["R/System_Assets", "R/A_가상 빈 폴더"]);
+  const scan = await scanMedia("R", fs);
+  const att = attachIds(scan.files, manifest);
+  for (const f of [...src.folders, ...src.backups]) {
+    const g = att.folders.get(f.folder) ?? { images: [], audios: [] };
+    f.images = g.images;
+    f.audios = g.audios;
+  }
+  src.brand = att.brand;
+  return { src, files, fs, scan, att, parsed: parseDiag(src) };
+}
+
+Deno.test("미디어: 받은 폴더 읽기·sha256·짝표·저장 경로", async () => {
+  const { files, scan, att, parsed } = await mediaSetup();
+  strictEqual(scan.files.length, files.size);
+  strictEqual(att.no_id, 0);
+  const one = scan.files.find((f) => f.box === "audio" && !f.backup)!;
+  strictEqual(one.sha256, await sha256Bytes(files.get(one.path)!));
+  strictEqual(one.bytes, files.get(one.path)!.length);
+  // 빈 폴더 1(두 창고 없음) + 묶음 없는 지운 시험지(오디오창고 없음)
+  deepStrictEqual(scan.notes, { "이미지창고 없는 시험지 폴더": 1, "오디오창고 없는 시험지 폴더": 2 });
+  const sum = scanSummary(scan.files, att.no_id);
+  deepStrictEqual([sum.total, sum.by_box.image.files, sum.by_box["image(백업)"].files, sum.by_box.audio.files, sum.by_box.brand.files], [25, 16, 4, 3, 2]);
+  // 짝표로 이은 드라이브 ID 가 사진 주소와 이어져 끊어진 연결 0
+  deepStrictEqual(parsed.mismatches, []);
+  const plan = mediaPlan(parsed.records, scan.files);
+  strictEqual(plan.items.length, parsed.records.media.length + parsed.records.brand.length);
+  deepStrictEqual(plan.missing_local, []);
+  const paths = plan.items.map((i) => i.path);
+  ok(paths.includes("cat_1700000000001/img/paimg000000000000xyz.png"));
+  ok(paths.includes("cat_1700000000001/audio/paaud000000000001xyz.mp3"));
+  ok(paths.includes("bak_20261101_093000/img/pcimg000000000003xyz.png"));
+  ok(paths.includes("brand/logo.png") && paths.includes("brand/banner.png"));
+  ok(paths.every((p) => /^[A-Za-z0-9_/.-]+$/.test(p)), "저장 경로에 한글·공백이 들어감");
+  strictEqual(plan.items.find((i) => i.path.endsWith(".mp3"))!.mime, "audio/mpeg");
+  // 드라이브 ID 가 없으면 내용 지문으로(다시 돌려도 같은 경로)
+  strictEqual(storagePath("media", { paper: "paper:cat_9", kind: "image", name: "a.JPG", drive_id: "", sha256: "ab".repeat(32) }), "cat_9/img/n-abababababababab.jpg");
+});
+
+Deno.test("미디어: 가짜 저장소로 올리기 → 전수 대조 같음 · 다시 올려도 같음 · 덮지 않음", async () => {
+  const { fs, scan, parsed } = await mediaSetup();
+  const plan = mediaPlan(parsed.records, scan.files), store = memoryStore();
+  const up = await uploadPlan(plan, store, (p) => fs.readFile(p));
+  deepStrictEqual([up.put, up.same, up.conflict], [plan.items.length, 0, []]);
+  const c = await compareMedia(plan, store);
+  strictEqual(c.result, "같음");
+  ok(c.ok && c.planned === plan.items.length && c.bytes > 0);
+  const again = await uploadPlan(plan, store, (p) => fs.readFile(p));
+  deepStrictEqual([again.put, again.same], [0, plan.items.length]);
+  // 저장소 내용이 바뀌면(다른 내용) 다음 올리기는 덮지 않고, 대조는 다름
+  const it = plan.items[2];
+  await store.put(it.path, new TextEncoder().encode("다른 내용"), it.mime);
+  const third = await uploadPlan(plan, store, (p) => fs.readFile(p));
+  deepStrictEqual(third.conflict, [it.key]);
+  const c2 = await compareMedia(plan, store);
+  deepStrictEqual([c2.result, c2.differ], ["다름", [it.key]]);
+});
+
+Deno.test("미디어: 빠짐·더함·받은 파일 없음·내용 바뀜을 잡는다", async () => {
+  const { fs, scan, parsed } = await mediaSetup();
+  const plan = mediaPlan(parsed.records, scan.files), store = memoryStore();
+  await uploadPlan(plan, store, (p) => fs.readFile(p));
+  store.data.delete(plan.items[0].path);
+  await store.put("cat_x/img/더한것.png", new Uint8Array([1]), "image/png");
+  const c = await compareMedia(plan, store);
+  deepStrictEqual([c.result, c.missing, c.extra], ["다름", [plan.items[0].key], ["cat_x/img/더한것.png"]]);
+  // 받은 폴더에 파일이 빠지면 계획의 missing_local 로, 대조도 다름
+  const gone = scan.files.find((f) => f.box === "image")!;
+  const plan2 = mediaPlan(parsed.records, scan.files.filter((f) => f !== gone));
+  strictEqual(plan2.missing_local.length, 1);
+  strictEqual((await compareMedia(plan2, store)).ok, false);
+  // 계획을 만든 뒤 받은 파일 내용이 바뀌면 올리기가 멈춘다
+  await assertRejects(() => uploadPlan(plan, memoryStore(), async (p) => p === plan.items[1].local ? new Uint8Array([9, 9]) : await fs.readFile(p)), /계획과 다릅니다/);
+  // 짝표가 없으면 드라이브 ID 빈칸 → 사진 주소와 못 이어 끊어진 연결로 드러난다
+  const { files: f2, manifest } = fakeMediaRoot(fakeSource());
+  const s2 = await scanMedia("R", fakeFs(f2));
+  strictEqual(attachIds(s2.files, manifest.slice(1)).no_id, 1);
+});
+
+async function assertRejects(fn: () => Promise<unknown>, re: RegExp) {
+  try { await fn(); } catch (e) { ok(re.test((e as Error).message), (e as Error).message); return; }
+  ok(false, "멈추지 않음");
+}

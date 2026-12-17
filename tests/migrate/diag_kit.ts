@@ -105,3 +105,40 @@ export function fakeSource(seed = 1): DiagSource {
 export function studentNames(src: DiagSource): string[] {
   return [...src.folders, ...src.backups].flatMap((f) => (f.students?.[0].rows ?? []).slice(1).map((row) => String(row[2])));
 }
+
+/** 가짜 폴더(경로 → 내용). 폴더는 파일 경로에서 저절로 생긴다. 빈 폴더는 dirs 로 */
+export function fakeFs(files: Map<string, Uint8Array>, dirs: string[] = []) {
+  return {
+    readDir(p: string) {
+      const kids = new Map<string, boolean>();
+      for (const f of [...files.keys(), ...dirs.map((d) => `${d}/`)]) {
+        if (!f.startsWith(`${p}/`)) continue;
+        const rest = f.slice(p.length + 1), i = rest.indexOf("/");
+        if (rest === "") continue;
+        const name = i < 0 ? rest : rest.slice(0, i);
+        kids.set(name, i < 0 && kids.get(name) !== false);
+      }
+      return Promise.resolve([...kids].map(([name, isFile]) => ({ name, isFile, isDirectory: !isFile })));
+    },
+    readFile(p: string) {
+      const b = files.get(p);
+      return b ? Promise.resolve(b) : Promise.reject(new Error("없는 파일"));
+    },
+  };
+}
+
+/** fakeSource 의 미디어(가짜 지문)를 실제 내용이 있는 가짜 받은 폴더로 바꾼다 → 받은 폴더·짝표 */
+export function fakeMediaRoot(src: DiagSource, root = "R") {
+  const files = new Map<string, Uint8Array>(), manifest: { folder: string; box: "image" | "audio" | "brand"; name: string; drive_id: string }[] = [];
+  const enc = (t: string) => new TextEncoder().encode(`가상 내용 ${t}`);
+  for (const [list, backup] of [[src.folders, false], [src.backups, true]] as const) {
+    for (const f of list) {
+      const dir = backup ? `${root}/백업/${f.folder}` : `${root}/${f.folder}`;
+      for (const [box, sub, ms] of [["image", "이미지창고", f.images], ["audio", "오디오창고", f.audios]] as const) {
+        for (const m of ms) { files.set(`${dir}/${sub}/${m.name}`, enc(m.drive_id)); manifest.push({ folder: f.folder, box, name: m.name, drive_id: m.drive_id }); }
+      }
+    }
+  }
+  for (const m of src.brand) { files.set(`${root}/${m.name}`, enc(m.name)); manifest.push({ folder: "", box: "brand", name: m.name, drive_id: m.drive_id }); }
+  return { files, manifest };
+}
