@@ -24,6 +24,17 @@ export interface Projected { records: Records; dropped: Record<string, number> }
 
 const bump = (o: Record<string, number>, k: string) => { o[k] = (o[k] ?? 0) + 1; };
 const str = (v: unknown) => (v == null ? "" : String(v));
+/** 0031 숫자 칸(numeric(6,1)·(7,1)·(8,1))은 소수 첫째 자리까지만 담는다. DB 와 같게 10진 글자 기준으로 반올림한다(0.5 는 0 에서 먼 쪽 — PostgreSQL numeric 과 같음).
+ *  숫자가 아니면 그대로 둔다(대조가 잡는다). 값이 바뀌면 drop() 으로 센다 */
+export const ROUND1 = "숫자 소수 둘째 자리 이하 → 첫째 자리로 반올림(DB 칸 numeric(n,1))";
+export function round1(v: unknown, drop: () => void): unknown {
+  if (typeof v !== "number" || !Number.isFinite(v)) return v;
+  const a = Math.abs(v), t = Math.round(Number(`${a}e1`));
+  const r = ((Number.isFinite(t) ? t : Math.round(a * 10)) / 10) * Math.sign(v);
+  const out = r === 0 ? 0 : r;
+  if (out !== v) drop();
+  return out;
+}
 /** 'drive:<ID>' 이고 그 ID 의 미디어 줄이 있으면 그대로, 아니면 '' */
 const ref = (v: unknown, has: (id: string) => boolean, drop: () => void) => {
   const t = str(v);
@@ -43,9 +54,14 @@ export function projectDiag(src: Records, today = new Date(Date.now() + 9 * 3600
   const media = new Set(src.media.filter((m) => str(m.data.drive_id) !== "").map((m) => `${m.data.paper}\u0000${m.data.kind}\u0000${m.data.drive_id}`));
   const bundles = new Set(src.bundles.map((b) => `${b.data.paper}\u0000${b.data.set_id}`));
   const push = (k: Kind, key: string, data: Record<string, unknown>) => out[k].push({ key, data });
+  const r1 = (v: unknown) => round1(v, () => bump(dropped, ROUND1));
   if (src.settings.length) dropped["설정 줄(옮기지 않음)"] = src.settings.length;
   for (const r of src.classes) push("classes", r.key, { grade: r.data.grade, name: r.data.name, sort: r.data.sort, is_below: r.data.is_below });
-  for (const r of src.class_avg) { const { legacy_row: _, ...d } = r.data; push("class_avg", r.key, d); }
+  for (const r of src.class_avg) {
+    const { legacy_row: _, ...d } = r.data;
+    for (const f of ["listening", "reading", "writing", "vocab", "grammar", "total"]) if (f in d) d[f] = r1(d[f]);
+    push("class_avg", r.key, d);
+  }
   for (const r of src.papers) {
     const d = r.data;
     if (d.time_limit_min == null) bump(dropped, "시험지 권장 시간 빈칸 → 0(무제한)");
@@ -67,7 +83,7 @@ export function projectDiag(src: Records, today = new Date(Date.now() + 9 * 3600
     if (set !== "" && !bundles.has(`${p}\u0000${set}`)) bump(dropped, "문항 세트번호가 없는 묶음 → 빈칸");
     push("questions", r.key, {
       paper: p, no: /^\d+$/.test(no) ? Number(no) : no, legacy_row: d.legacy_row, section: d.section, sub_type: d.sub_type,
-      qtype: d.qtype || "객관형", difficulty: d.difficulty || "중", score: d.score ?? 0, title: d.title, passage: d.passage,
+      qtype: d.qtype || "객관형", difficulty: d.difficulty || "중", score: r1(d.score ?? 0), title: d.title, passage: d.passage,
       image: ref(d.image, (id) => media.has(`${p}\u0000image\u0000${id}`), () => bump(dropped, "문항 사진 미디어 줄 없음 → 빈칸")),
       choices, answer: d.answer, model_answer: d.model_answer, set_id: set !== "" && bundles.has(`${p}\u0000${set}`) ? set : "", label_type: d.label_type,
     });
@@ -89,7 +105,7 @@ export function projectDiag(src: Records, today = new Date(Date.now() + 9 * 3600
     if (td == null && str(d.test_date) !== "") bump(dropped, "응시일 날짜 꼴 아님 → 빈 값");
     push("attempts", r.key, {
       paper: d.paper, legacy_ref: d.legacy_ref, legacy_row: d.legacy_row, test_date: td, name: d.name, grade: d.grade, class_name: d.class_name,
-      total: d.total, max: d.max, breakdown: d.breakdown,
+      total: r1(d.total), max: r1(d.max), breakdown: d.breakdown,
     });
   }
   for (const r of src.item_details) {
@@ -98,7 +114,7 @@ export function projectDiag(src: Records, today = new Date(Date.now() + 9 * 3600
     push("item_details", r.key, {
       paper: d.paper, legacy_row: d.legacy_row,
       items: items.map((i) => ({
-        no: str(i.no) || "-", section: str(i.section), difficulty: str(i.difficulty), max: i.max ?? 0, score: i.score ?? null,
+        no: str(i.no) || "-", section: str(i.section), difficulty: str(i.difficulty), max: r1(i.max ?? 0), score: r1(i.score ?? null),
         answer: i.answer == null ? null : typeof i.answer === "string" ? i.answer : JSON.stringify(i.answer),
         correct: i.correct ?? null, ai_graded: i.ai_graded ?? false, feedback: i.feedback ?? "",
       })),

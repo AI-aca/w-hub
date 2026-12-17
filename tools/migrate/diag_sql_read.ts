@@ -115,8 +115,9 @@ export async function readKind(tx: Tx, l: Ledger, k: Kind): Promise<Map<string, 
   }
 }
 
-/** 장부 밖(사람이 화면에서 만든) 자식이 붙은 부모 W-HUB 줄 번호: 시험지(문항·묶음·미디어·응시) · 응시(코멘트·문항 점수) · 미디어·묶음(가리키는 문항·묶음) */
-export async function foreignParents(tx: Tx, l: Ledger): Promise<{ papers: Set<number>; attempts: Set<number>; media: Set<number>; bundles: Set<number> }> {
+/** 장부 밖(사람이 화면에서 만든) 자식이 붙은 부모 W-HUB 줄 번호: 시험지(문항·묶음·미디어·응시) · 응시(코멘트·문항 점수) · 미디어·묶음(가리키는 문항·묶음)
+ *  · 문항(운영 응시의 시험 시점 문항 assess.items.bank_question_id 가 가리킴 — 옮긴 문항 점수 줄은 bank_question_id 를 비워 두므로 가리키면 운영 것) */
+export async function foreignParents(tx: Tx, l: Ledger): Promise<{ papers: Set<number>; attempts: Set<number>; media: Set<number>; bundles: Set<number>; questions: Set<number> }> {
   const pid = [...ids(l, "papers"), ...ids(l, "deleted_papers")], q = ids(l, "questions"), b = ids(l, "bundles"), m = [...ids(l, "media"), ...ids(l, "brand")];
   const a = ids(l, "attempts"), c = ids(l, "comments"), det = ids(l, "item_details");
   const set = (rs: Row[]) => new Set(rs.map((r) => Number(r.id)));
@@ -134,5 +135,6 @@ export async function foreignParents(tx: Tx, l: Ledger): Promise<{ papers: Set<n
         or exists (select 1 from bank.bundles x where (x.image_media_id = t.id or x.audio_media_id = t.id) and not (x.id = any(${b}::bigint[]))))`) : new Set(),
     bundles: b.length ? set(await tx`select t.id::float8 as id from bank.bundles t where t.id = any(${b}::bigint[]) and
         exists (select 1 from bank.questions x where x.bundle_id = t.id and not (x.id = any(${q}::bigint[])))`) : new Set(),
+    questions: q.length ? set(await tx`select distinct bank_question_id::float8 as id from assess.items where bank_question_id = any(${q}::bigint[])`) : new Set(),
   };
 }

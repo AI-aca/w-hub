@@ -85,7 +85,7 @@ export class SqlTx implements DiagTx {
     const f = await foreignParents(this.tx, this.l);
     const add = (k: Kind, wids: Set<number>) => { for (const [key, e] of this.l.get(k)!) if (wids.has(e.wid)) t.get(k)!.add(key); };
     add("papers", f.papers); add("deleted_papers", f.papers); add("attempts", f.attempts); add("item_details", f.attempts);
-    add("media", f.media); add("brand", f.media); add("bundles", f.bundles);
+    add("media", f.media); add("brand", f.media); add("bundles", f.bundles); add("questions", f.questions);
     // 고친 문항·묶음이 가리키는 미디어·묶음 → 고친 자식(상세·코멘트)이 있는 응시 → 고친 자식(문항·묶음·미디어·응시)이 있는 시험지
     for (const k of ["questions", "bundles"] as const) {
       for (const key of t.get(k)!) {

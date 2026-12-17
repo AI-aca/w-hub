@@ -2,12 +2,14 @@
 //   WHUB_TEST_SLOT=1 bash -c 'source tests/local/slot.sh && bash tests/local/db_reset.sh' && cd tests/migrate && WHUB_TEST_SLOT=1 deno test -A diag_db_test.ts
 // ① plan → run(시험 실행, 되돌림) → run --apply → compare(같음) → 다시 run(넣기·고치기·지우기 0) → undo(옮긴 줄 0 남음) → run → compare(같음)
 // ② 원본 한 칸 바뀜(고치기 1) · 원본에서 줄 빠짐(지우기) · 사람이 고친 줄(건너뜀, 되돌리기에서 그 줄과 부모 시험지를 남김) · 사람이 만든 문항(부모 시험지 남김)
+//   남긴 시험지는 그 아래 옮긴 문항·묶음·미디어도 함께 남김(Rv272 M1)
+// ③ 소수 둘째 자리 값 반올림·개수(Rv272 M2) · 운영 응시 문항(bank_question_id)이 가리키는 옮긴 문항 → 시험지 통째로 남김, 번호 빈틈 없음(Rv272 M1)
 // 끝나면 옮긴 줄·사람 흉내 줄을 지워 빈 DB 로 돌려 둔다.
 import "../local/guard_first.ts"; // 맨 앞: 시험 DB 지킴이
 import { deepStrictEqual, ok, strictEqual } from "node:assert";
 import postgres from "postgres";
 import { compareDiag, sha256 } from "../../tools/migrate/diag_compare.ts";
-import { projectDiag } from "../../tools/migrate/diag_project.ts";
+import { projectDiag, ROUND1, round1 } from "../../tools/migrate/diag_project.ts";
 import { type DiagSource, KINDS, parseDiag, type Records } from "../../tools/migrate/diag_sheet.ts";
 import { type DiagStore, planDiag, runDiag, undoDiag } from "../../tools/migrate/diag_store.ts";
 import { sqlStore } from "../../tools/migrate/diag_store_sql.ts";
@@ -143,15 +145,85 @@ Deno.test({
     // 고친 문항 → 그 문항의 묶음 → 묶음 오디오 미디어 → 두 시험지(고친 문항의 것 · 사람이 만든 문항이 붙은 것)
     deepStrictEqual(u.kept_touched, { 문항: 1, 묶음: 1, 미디어: 1, 시험지: 2 });
     ok(u.kept_keys.includes(q.key) && u.kept_keys.includes(p0) && u.kept_keys.includes(String(q.data.paper)));
-    strictEqual(await count("select count(*) as n from bank.questions"), 2); // 고친 문항 + 사람이 만든 문항
+    // 남긴 두 시험지는 시험지 단위로 남김: 그 아래 옮긴 문항·묶음·미디어도 모두 남는다(Rv272 M1). 응시는 지운다
+    const kp = new Set([p0, String(q.data.paper)]), inKp = (r: { data: Record<string, unknown> }) => kp.has(String(r.data.paper));
+    const [kq, kb, km] = [src2.questions.filter(inKp).length, src2.bundles.filter(inKp).length, src2.media.filter(inKp).length];
+    deepStrictEqual(u.kept_with_paper, Object.fromEntries(([["미디어", km - 1], ["묶음", kb - 1], ["문항", kq - 1]] as const).filter(([, v]) => v > 0)));
+    strictEqual(await count("select count(*) as n from bank.questions"), kq + 1); // 두 시험지의 옮긴 문항 + 사람이 만든 문항
     strictEqual(await count("select count(*) as n from bank.papers"), 2);
     strictEqual(await count("select count(*) as n from assess.attempts"), 0);
-    strictEqual(await count("select count(*) as n from bank.bundles"), 1);
-    strictEqual(await count("select count(*) as n from bank.media"), 1);
-    strictEqual(await migrated(), 5);
+    strictEqual(await count("select count(*) as n from bank.bundles"), kb);
+    strictEqual(await count("select count(*) as n from bank.media"), km); // 로고·배너는 시험지 것이 아니라 지움
+    strictEqual(await migrated(), 2 + kq + kb + km);
     ok(!JSON.stringify(u).includes(gone.data.body as string));
 
     // 정리: 사람 흉내 줄·남긴 시험지·장부 지움 → 빈 DB
+    await sql`delete from bank.questions`;
+    await sql`delete from bank.bundles`;
+    await sql`delete from bank.media`;
+    const as = await sql`delete from bank.papers returning assessment_id`;
+    await sql`delete from assess.assessments where id = any(${as.map((x) => x.assessment_id)}::bigint[])`;
+    await sql`delete from core.migration_rows where job like 'diag\\_%'`;
+    await empty();
+  },
+});
+
+/** 시험지 key → 그 시험지에 옮긴 문항 번호(정렬) */
+const nosOf = async (paperKey: string) => {
+  const [{ wid }] = await sql`select wid::float8 as wid from core.migration_rows where key = ${paperKey} and job in ('diag_papers', 'diag_deleted_papers')`;
+  return { pid: wid as number, nos: (await sql`select no from bank.questions where paper_id = ${wid} order by no`).map((r) => Number(r.no)) };
+};
+
+Deno.test({
+  ...T, name: "③ 소수 둘째 자리 값은 첫째 자리로 반올림해 세고 run 이 멈추지 않음(M2) · 운영 응시 문항이 가리키는 옮긴 문항의 시험지는 문항 번호 빈틈 없이 통째로 남김(M1)",
+  async fn() {
+    await empty();
+    // 반올림 규칙: PostgreSQL numeric(n,1) 과 같게 10진 글자 기준·0.5 는 0 에서 먼 쪽
+    let c = 0;
+    const r1 = (v: unknown) => round1(v, () => c++);
+    deepStrictEqual([r1(72.45), r1(1.25), r1(2.05), r1(0.04), r1(3), r1(7.5), r1(null), r1("가")], [72.5, 1.3, 2.1, 0, 3, 7.5, null, "가"]);
+    strictEqual(c, 4);
+
+    // 원본에 소수 둘째 자리 값: 학급 평균 · 문항 배점 · 응시 총점·만점 · 문항별 배점·점수
+    const raw = parseDiag(await source()).records;
+    raw.class_avg[0].data.listening = 72.45;
+    raw.questions[0].data.score = 2.25;
+    Object.assign(raw.attempts[0].data, { total: 10.05, max: 20.25 });
+    const it = (raw.item_details[0].data.items as Record<string, unknown>[])[0];
+    Object.assign(it, { max: 1.25, score: 1.25 });
+    const { records: src, dropped } = projectDiag(raw, "2026-12-17");
+    strictEqual(dropped[ROUND1], 6);
+    strictEqual(src.class_avg[0].data.listening, 72.5);
+    const store = sqlStore(URL);
+    const r = await runDiag(store, src, true);
+    ok(r.compare.ok, r.compare.summary); // 전에는 여기서 차이로 run 전체가 멈췄다
+    strictEqual(Number((await sql`select listening from assess.diag_class_avg where grade = ${src.class_avg[0].data.grade} and class_name = ${src.class_avg[0].data.class_name}`)[0].listening), 72.5);
+    deepStrictEqual((await runDiag(store, src, true)).plan.total.update, 0); // 다시 돌려도 같음
+
+    // 운영(8-B) 응시의 시험 시점 문항이 옮긴 문항 하나를 가리킴 → 그 문항·시험지는 고친 것 → undo 가 시험지 단위로 남김
+    const pk = String(src.questions[0].data.paper), before = await nosOf(pk);
+    ok(before.nos.length >= 2, "문항이 둘 이상인 시험지");
+    const mid = src.questions.filter((x) => String(x.data.paper) === pk)[1];
+    const [{ wid: qid }] = await sql`select wid::float8 as wid from core.migration_rows where job = 'diag_questions' and key = ${mid.key}`;
+    const [{ aid }] = await sql`select assessment_id::float8 as aid from bank.papers where id = ${before.pid}`;
+    const [{ sec }] = await sql`select id::float8 as sec from assess.sections where assessment_id = ${aid} limit 1`;
+    await sql`insert into assess.items (assessment_id, section_id, no, area, max, bank_question_id) values (${aid}, ${sec}, '운영1', 'Grammar', 1, ${qid})`;
+
+    const plan = await planDiag(store, src);
+    strictEqual(plan.total.skip, 0); // 원본과 같으니 건너뛸 것은 없음(고친 것 표시는 되돌리기·쓰기에서만 쓰임)
+    const u = await undoDiag(store, true);
+    strictEqual(u.kept_touched["시험지"], 1);
+    ok(u.kept_keys.includes(pk) && u.kept_keys.includes(mid.key));
+    const after = await nosOf(pk);
+    deepStrictEqual(after.nos, before.nos); // 번호 빈틈 없음(전에는 가리킨 문항 하나만 남았다)
+    deepStrictEqual(after.nos, after.nos.map((_, i) => i + 1));
+    strictEqual(await count(`select count(*) as n from assess.items where bank_question_id = ${qid}`), 1); // 문제은행 연결 그대로
+    strictEqual(await count("select count(*) as n from bank.papers"), 1);
+    strictEqual(await count("select count(*) as n from bank.bundles"), src.bundles.filter((x) => String(x.data.paper) === pk).length);
+    strictEqual(await count("select count(*) as n from assess.attempts"), 0);
+
+    // 정리 → 빈 DB
+    await sql`delete from assess.items`;
     await sql`delete from bank.questions`;
     await sql`delete from bank.bundles`;
     await sql`delete from bank.media`;
