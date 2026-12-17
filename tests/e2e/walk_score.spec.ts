@@ -228,6 +228,9 @@ test("9 (12-17 결정) Q4 표 위 안내는 390 에서 세 줄 이하 · 옮긴 
   await page.locator("aside.side").getByRole("link", { name: "성적표", exact: true }).click(); await calm(page);
   await expect(page.locator("main h1")).toHaveText("성적표");
   await page.setViewportSize({ width: 390, height: 844 });
+  // 좁히면 왼쪽 목록은 화면 너비 바뀜 알림(matchMedia change) 뒤 다시 그릴 때 접힌다 — 접히기 전에 재면 본문이 252px 좁아 줄 수가 부풀어 보인다(PR #256 CI 7줄)
+  await expect(page.locator("main .sidebtn")).toBeVisible();
+  await expect(page.locator("aside.side")).toBeHidden();
   expect(await linesAbove(page), "모의 성적표").toBeLessThanOrEqual(3);
   await page.goto(`/#/${WS}/class/${S.tA2}/input`); await calm(page);
   await page.getByRole("button", { name: "사용 안내" }).first().click();
