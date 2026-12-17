@@ -10,7 +10,7 @@ import { type Col, table, type TableState } from "../../shared/ui/table";
 import { grow } from "../../shared/ui/textbox";
 import { ask, dtcell, errMsg, nw, openDialog, savingLeave, toast, ymd } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
-import { head } from "../../shell/layout";
+import { head, withHead } from "../../shell/layout";
 import { monthTitle } from "./export";
 import { openLog } from "./log";
 import { closedWhy, monthWhy } from "./period";
@@ -221,8 +221,8 @@ export function setupMain(app: App): TemplateResult {
     primary: html`<button class="btn pri" ?disabled=${!s} @click=${() => baseDialog(app)}>${s && !s.baselines.length ? "시작 기준값 넣기" : "+ 학생수 보정"}</button>`,
     actions: html`<button class="btn" @click=${setupHelp}>사용법 안내</button><button class="btn" @click=${() => openLog({ setup: true })}>바뀐 내역</button>`,
   });
-  if (ST.err && !s) return html`${hd}<div class="content"><div class="card"><div class="empty" role="alert">${ST.err}
-    <div style="margin-top:10px"><button class="btn" @click=${() => { ST.err = ""; void loadSetup(app); }}>다시 불러오기</button></div></div></div></div>`;
-  if (!s) return html`${hd}<div class="loading">불러오는 중…</div>`;
-  return html`${hd}<div class="content daily">${baseCard(app, s)}${helpCard(app, s)}${closedCard(app, s)}</div>`;
+  if (ST.err && !s) return withHead(hd, html`<div class="content"><div class="card"><div class="empty" role="alert">${ST.err}
+    <div style="margin-top:10px"><button class="btn" @click=${() => { ST.err = ""; void loadSetup(app); }}>다시 불러오기</button></div></div></div></div>`);
+  if (!s) return withHead(hd, html`<div class="loading">불러오는 중…</div>`);
+  return withHead(hd, html`<div class="content daily">${baseCard(app, s)}${helpCard(app, s)}${closedCard(app, s)}</div>`);
 }

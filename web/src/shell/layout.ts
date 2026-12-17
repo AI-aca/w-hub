@@ -176,6 +176,10 @@ class FromNav extends Directive {
 }
 const fromNav = directive(FromNav);
 
+/** 머리 + 본문 한 틀. 본문이 불러오는 중 · 못 받음 · 다 받음으로 바뀌어도 바깥 틀이 같아 머리(조건 줄의 날짜 칸 · 초점)를 다시 만들지 않는다.
+ *  화면마다 상태별로 `${hd}<div…>` 틀을 따로 돌려주면 받는 순간 머리가 통째로 새로 그려져 칸이 바뀌고 고르던 초점이 사라진다 */
+export const withHead = (hd: TemplateResult, body: TemplateResult): TemplateResult => html`${hd}${body}`;
+
 /** 넘치는 가로 줄의 '더 있음' 표시(둘러보기 8): 왼쪽·오른쪽에 숨은 것이 있으면 data-more="l"/"r"/"lr" — 그 끝을 흐리게(app.css [data-more]).
  *  굴릴 때·크기가 바뀔 때 다시 잰다(요소마다 한 번만 붙임) */
 const watched = new WeakSet<HTMLElement>();
@@ -190,11 +194,26 @@ export function markMore(box: HTMLElement): void {
     const l = `${box.scrollLeft}px`, t = `${box.scrollTop}px`;
     if (box.style.getPropertyValue("--more-l") !== l) box.style.setProperty("--more-l", l);
     if (box.style.getPropertyValue("--more-t") !== t) box.style.setProperty("--more-t", t);
+    // 머리 단추 묶음(.hacts): 가장 넓은 단추 폭(+ 초점 테두리 자리) = 제목 줄에 남아야 하는 폭(app.css 767 아래 flex-basis). 그만큼 남으면 제목 줄에서 밀고,
+    //   아니면 다음 줄 — 어느 쪽이든 초점 간 단추 하나는 늘 다 보인다(제목 줄 자리가 단추 하나보다 좁아 잘린 채로 남지 않게)
+    if (box.classList.contains("hacts")) {
+      const pad = parseFloat(getComputedStyle(box).paddingLeft) + parseFloat(getComputedStyle(box).paddingRight);
+      const w = `${Math.ceil(Math.max(0, ...[...box.children].map((c) => (c as HTMLElement).offsetWidth)) + pad)}px`;
+      if (box.style.getPropertyValue("--hacts-min") !== w) box.style.setProperty("--hacts-min", w);
+    }
   };
   if (!watched.has(box)) {
     watched.add(box);
     box.addEventListener("scroll", set, { passive: true });
     if (typeof ResizeObserver !== "undefined") new ResizeObserver(set).observe(box);
+    // 머리 단추·칩 줄: 키보드 초점이 간 것이 줄 끝에 걸쳐 있으면 다 보이게 민다(브라우저는 반쯤 보이면 밀지 않는다 — 보이는 차례 = Tab 차례)
+    if (box.matches(".hacts, .hchips")) box.addEventListener("focusin", (e) => {
+      const el = e.target as HTMLElement;
+      if (el === box) return;
+      const cs = getComputedStyle(box), b = box.getBoundingClientRect(), r = el.getBoundingClientRect();
+      const l = b.left + parseFloat(cs.paddingLeft), rt = b.right - parseFloat(cs.paddingRight);
+      if (r.left < l) box.scrollLeft -= l - r.left; else if (r.right > rt) box.scrollLeft += r.right - rt;
+    });
   }
   set();
 }

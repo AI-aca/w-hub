@@ -7,7 +7,7 @@ import { type Col, table } from "../../shared/ui/table";
 import { mdw, nw, openHelp } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
-import { head } from "../../shell/layout";
+import { head, withHead } from "../../shell/layout";
 import { block, countCard, openDailyPaper, reopenedMonthsNote, reopenedNote, saveImage } from "./cards";
 import { exportMonth, monthTitle } from "./export";
 import { openLog } from "./log";
@@ -91,9 +91,9 @@ export function monthMain(app: App, cond: TemplateResult): TemplateResult {
       <button class="btn" @click=${monthHelp}>사용법 안내</button><button class="btn" @click=${() => openLog({ month: D.day.slice(0, 7) })}>바뀐 내역</button>`,
   });
   // 못 받았으면 그 자리에 까닭과 [다시 시도] — 앞 자료가 있으면 앞 자료 위에(화면_기준 4-10)
-  if (R.err && !m) return html`${hd}<div class="content">${failHere(R.err, reload)}</div>`;
-  if (!m) return html`${hd}<div class="loading">불러오는 중…</div>`;
-  return html`${hd}<div class="content daily">${R.err ? failHere(R.err, reload, true) : nothing}
+  if (R.err && !m) return withHead(hd, html`<div class="content">${failHere(R.err, reload)}</div>`);
+  if (!m) return withHead(hd, html`<div class="loading">불러오는 중…</div>`);
+  return withHead(hd, html`<div class="content daily">${R.err ? failHere(R.err, reload, true) : nothing}
     ${m.closed ? html`<div class="daily-lock" role="note">${monthTitle(m.month)}은 마감된 달입니다. 이 달 줄은 고칠 수 없습니다${m.can.admin ? "(고치려면 머리의 ‘마감 풀기’)" : "(고쳐야 하면 원장님께 마감 풀기를 요청하세요)"}.</div>`
       : m.later_closed?.length ? html`<div class="daily-lock" role="note" data-testid="daily-later-closed">${laterMsg(m.later_closed)}</div>` : nothing}
     ${m.reopened ? reopenedNote(m.can.admin, () => void closeMonth(app, reload)) : nothing}
@@ -102,5 +102,5 @@ export function monthMain(app: App, cond: TemplateResult): TemplateResult {
       ${countCard({ report: m.report, needs_start: m.needs_start, start: m.start, labels: ["전월 말일 학생수", "당월 변화", "당월 학생수"], what: "이 달은", range: monthTitle(m.month) }, "daily-month-count")}
       ${kpis(m)}${feeCard(m)}${daysCard(app, m)}</div>
     ${rowsCard(app, m)}
-  </div>`;
+  </div>`);
 }

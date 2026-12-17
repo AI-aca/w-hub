@@ -6,7 +6,7 @@ import { href, withQ } from "../../shared/core/route";
 import { mdw, nw, openHelp, ymd } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
-import { head } from "../../shell/layout";
+import { head, withHead } from "../../shell/layout";
 import { countCard, openDailyPaper, reopenedMonthsNote, saveImage } from "./cards";
 import { exportWeek, weekDays } from "./export";
 import { type DayRow, loadRange, R, weekOf, type WeekResp } from "./range";
@@ -63,9 +63,9 @@ export function weekMain(app: App, cond: TemplateResult): TemplateResult {
       <button class="btn" @click=${weekHelp}>사용법 안내</button>`,
   });
   const reload = () => void loadRange(app, "week", D.day);
-  if (R.err && !w) return html`${hd}<div class="content">${failHere(R.err, reload)}</div>`;
-  if (!w) return html`${hd}<div class="loading">불러오는 중…</div>`;
-  return html`${hd}<div class="content daily">${R.err ? failHere(R.err, reload, true) : nothing}${reopenedMonthsNote(app, w.reopened_months, [])}<div id="daily-week">
+  if (R.err && !w) return withHead(hd, html`<div class="content">${failHere(R.err, reload)}</div>`);
+  if (!w) return withHead(hd, html`<div class="loading">불러오는 중…</div>`);
+  return withHead(hd, html`<div class="content daily">${R.err ? failHere(R.err, reload, true) : nothing}${reopenedMonthsNote(app, w.reopened_months, [])}<div id="daily-week">
     ${countCard({ report: w.report, needs_start: w.needs_start, start: w.start, labels: ["주 시작 전 학생수", "이번 주 변화", "주 끝 학생수"], what: "이 주는", range, sum: true }, "daily-week-count")}
-    ${weekdayCard(app, w)}</div></div>`;
+    ${weekdayCard(app, w)}</div></div>`);
 }
