@@ -5,7 +5,9 @@
 //   되살리기: 묶음 전체(남은 것 모두 + 비우기가 숨긴 입장 코드) 또는 하나씩. 하나만 되살려도 그 응시의 입장 코드 숨김이 풀리고,
 //     묶음의 남은 수(그 묶음을 가리키는 지운 응시 수)가 줄어든다. 마지막 하나가 되살아나면 묶음도 되살린 것으로 닫는다(남은 숨긴 코드도 보이게).
 //   권한: 학생 기록 비우기로 생긴 묶음의 응시를 되살리는 일은 비우기와 같은 권한(문제은행 관리 + 성적·온라인 진단 관리) — 더 엄한 쪽.
-//   동시에: 지우기·되살리기는 모두 작업공간 하나의 잠금(lockDeletes)을 먼저 잡고 응시 줄을 잠근다(차례가 같아 교착이 없다).
+//   동시에: 지우기·되살리기는 모두 작업공간 하나의 잠금(lockDeletes)을 맨 먼저 잡고, 그 뒤에 시험지(줄 잠금·lockPaper)·응시 줄을 잠근다.
+//     묶음 줄을 넣으면 Postgres 가 그 시험지 줄에 외래 키 잠금(FOR KEY SHARE)을 건다 — 그래서 시험지를 먼저 잡고 lockDeletes 를 기다리는 길이 있으면
+//     서로 기다리게 된다(검수 Rv282 1). 학생 기록 비우기·되살리기 상자도 이 차례를 따른다(areas/bank/trash.ts).
 import type { Tx } from "./db.ts";
 import type { Me } from "./auth.ts";
 import { fail } from "./util.ts";
@@ -94,8 +96,12 @@ export async function restoreAttempts(tx: Tx, ws: string, ids: number[], by: str
   const was = await tx`select id::int as id, deleted_batch::int as batch from assess.attempts where id = any(${ids}::bigint[]) and deleted_at is not null`;
   if (!was.length) return 0;
   const got = was.map((r) => r.id as number);
+  // 입장 코드 숨김은 그 응시가 든 비우기 묶음이 숨긴 것만 푼다(숨긴 시각 = 묶음 data.at). 따로 지운 뒤 비우기로 숨은 코드는 그 묶음이 닫힐 때 풀린다(검수 Rv282 5).
+  //   숨긴 시각은 서버가 값으로 넘겨 쓸 때(cleared_at = ${at}) 밀리초까지만 남는다(postgres.js 가 날짜로 바꿈) — 묶음 글(data.at)은 마이크로초까지라 SQL 안에서 견줄 때는 밀리초로 자른다.
+  await tx`update assess.diag_sessions s set cleared_at = null, ver = s.ver + 1, updated_at = now()
+    from assess.attempts a join bank.trash t on t.id = a.deleted_batch and t.kind = 'records'
+    where a.id = any(${got}::bigint[]) and s.attempt_id = a.id and s.cleared_at = date_trunc('milliseconds', (t.data->>'at')::timestamptz)`;
   await tx`update assess.attempts set deleted_at = null, deleted_by = '', deleted_batch = null, ver = ver + 1, updated_by = ${by}, updated_at = now() where id = any(${got}::bigint[])`;
-  await tx`update assess.diag_sessions set cleared_at = null, ver = ver + 1, updated_at = now() where attempt_id = any(${got}::bigint[]) and cleared_at is not null`;
   for (const b of [...new Set(was.map((r) => r.batch as number | null).filter((x): x is number => x != null))].sort((x, y) => x - y)) {
     const t = await batchOf(tx, ws, b);
     if (!t || t.restored_at) continue;
@@ -114,7 +120,9 @@ export async function inRecordsBatch(tx: Tx, ids: number[]): Promise<boolean> {
 export async function batchList(tx: Tx, ws: string, paperId: number | null) {
   return await tx`select t.id::int as id, t.kind, t.label, t.deleted_at, coalesce(u.name, t.deleted_by) as deleted_by_name, t.paper_id::int as paper_id, p.name as paper_title,
       (select count(*)::int from assess.attempts a where a.deleted_batch = t.id and a.deleted_at is not null) as left,
-      coalesce(jsonb_array_length(t.data->'attempts'), 0)::int as total
+      coalesce(jsonb_array_length(t.data->'attempts'), 0)::int as total,
+      (select count(*)::int from assess.diag_sessions s where t.kind = 'records' and s.paper_id = t.paper_id and s.cleared_at = date_trunc('milliseconds', (t.data->>'at')::timestamptz)
+        and s.id in (select x::bigint from jsonb_array_elements_text(coalesce(t.data->'sessions', '[]'::jsonb)) x)) as codes
     from bank.trash t join bank.papers p on p.id = t.paper_id left join core.users u on u.email = t.deleted_by
     where t.workspace_id = ${ws} and t.kind = any(${[...BATCH_KINDS]}::text[]) and t.restored_at is null and (${paperId}::bigint is null or t.paper_id = ${paperId})
     order by t.deleted_at desc, t.id desc limit 200`;

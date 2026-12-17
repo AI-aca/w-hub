@@ -3,10 +3,13 @@
 // 키·모델 이름은 core.settings 의 gemini_key·gemini_model(원장님이 직접 넣음, Q-10). 화면에는 키 값을 돌려주지 않는다. 키나 모델이 없으면 { disabled: true }.
 // 원본과 다른 점(일부러): 입력 권한·작업공간 검사(원본은 로그인만, F-08), 모델 이름은 설정 값(원본은 코드에 고정),
 //   계정당 1분 10번 한도 — 시작할 때 계정별 잠금 안에서 세고 기록부터 남김(실패한 호출도 셈), 보낸 글은 기록에 남기지 않음(개수만).
+// 모델 차례(대조서 C-10·R-27): 바깥 호출은 공용 부품 geminiRaw(lib/admission_ai.ts) — gemini_models 차례 목록이 있으면 한도·과부하·시간 초과 때 다음 모델(모두 40초 안).
+//   목록이 없으면 예전처럼 한 번. 실패 안내 글은 그대로(점검을 하지 못함 · 너무 오래 걸림).
 // 바깥 AI 응답(최대 40초)을 기다리는 동안 DB 연결을 잡지 않는다: 권한 확인·설정 읽기·한도 세기는 run(짧은 트랜잭션), 호출은 after(트랜잭션이 끝난 뒤, 검수 M-3).
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
-import { fail, str } from "../../lib/util.ts";
+import { fail, Fail, str } from "../../lib/util.ts";
+import { aiKey, type AiKey, geminiRaw } from "../../lib/admission_ai.ts";
 
 const AREA = "analysis";
 const MAX_ITEMS = 600, MAX_CHARS = 60000, TIMEOUT_MS = 40000, PER_MIN = 10;
@@ -55,7 +58,7 @@ export function fixesOf(raw: string, items: Item[]): Fix[] {
     .filter((f) => f.wrong && f.wrong !== f.right && (byId.get(f.id) ?? "").includes(f.wrong));
 }
 
-type Go = { disabled: true } | { none: true } | { key: string; model: string; items: Item[] };
+type Go = { disabled: true } | { none: true } | { key: AiKey; items: Item[] };
 
 export default [
   defineAction({
@@ -72,26 +75,23 @@ export default [
       const [{ n }] = await tx`select count(*)::int as n from core.audit_log where email = ${me.email} and action = '존칭·오타 분석' and at > now() - interval '1 minute'`;
       if (n >= PER_MIN) fail("잠시 뒤 다시 해 주세요(1분에 10번까지).", 429, "rate_limited");
       await log(tx, me.email, "존칭·오타 분석", { items: items.length, chars: items.reduce((t, x) => t + x.text.length, 0) }, ws, AREA);
-      return { key, model, items };
+      return { key: (await aiKey(tx))!, items };
     },
     // ② 트랜잭션 밖에서 바깥 AI 호출(원본 geminiCheck)
     after: async (prep) => {
       const go = prep as Go;
       if ("disabled" in go) return { ok: true, disabled: true, fixes: [] };
       if ("none" in go) return { ok: true, fixes: [] };
-      let res: Response;
+      let res: { status: number; d: Record<string, unknown> };
       try {
-        res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${go.model}:generateContent`, {
-          method: "POST", signal: AbortSignal.timeout(TIMEOUT_MS),
-          headers: { "x-goog-api-key": go.key, "content-type": "application/json" },
-          body: JSON.stringify(spellRequest(go.items)),
-        });
+        res = await geminiRaw(go.key, spellRequest(go.items), Date.now() + TIMEOUT_MS);
       } catch (e) {
-        if (["TimeoutError", "AbortError"].includes((e as Error).name)) fail("오타 점검이 너무 오래 걸려 중단했습니다.", 504, "ai_timeout");
+        if (e instanceof Fail && e.code === "ai_timeout") fail("오타 점검이 너무 오래 걸려 중단했습니다.", 504, "ai_timeout");
+        if (e instanceof Fail && e.code === "ai_failed") { console.error("오타 점검 AI 호출 실패", e.status); fail("오타 점검을 하지 못했습니다. 잠시 뒤 다시 해 주세요.", 502, "ai_failed"); }
         throw e;
       }
-      const d = obj(await res.json().catch(() => ({})));
-      if (!res.ok) {
+      const d = res.d;
+      if (res.status < 200 || res.status >= 300) {
         console.error("오타 점검 AI 응답 오류", res.status, typeof obj(d.error).status === "string" ? obj(d.error).status : ""); // 상태 번호·상태 이름만(글은 남기지 않음 — errlog.ts 와 같은 방식)
         fail("오타 점검을 하지 못했습니다. 잠시 뒤 다시 해 주세요.", 502, "ai_failed");
       }

@@ -279,7 +279,7 @@ test("⑥ 문항 삭제 → 되살리기로 같은 자리 · 복사 창(구분 B
   const bt = page.getByTestId("diag-att-batch");
   await expect(bt).toHaveCount(1);
   await expect(bt).toContainText("학생 기록 비우기");
-  await expect(bt.getByTestId("diag-att-batch-left")).toHaveText("남은 1건");
+  await expect(bt.getByTestId("diag-att-batch-left")).toHaveText("남은 1건 · 입장 코드 1개"); // 비우기 묶음은 아직 숨긴 입장 코드 수도(Rv282 6)
   await bt.getByTestId("diag-att-batch-open").click();
   await expect(bt.getByTestId("diag-att-batch-row")).toContainText("가상응시생");
   await shot(page, "attempts_batch_1440");

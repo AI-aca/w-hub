@@ -34,6 +34,10 @@
 .bk-pv-mark{font-weight:700}
 .bk-pv-blank{padding:var(--sp-3);border:1px dashed var(--input-line);border-radius:var(--r-m);color:var(--mute)}
 @media (max-width:1099px){.bk-split.on{grid-template-columns:1fr}.bk-side-panel{position:static}}
+/* 묶음 표지(B-27): 왼쪽 색 띠 + 번호 + 질문 앞부분. 색은 차트 색 차례(--chart-1..6, 흰 바탕 3:1 이상), 번호·글자가 늘 함께 */
+.bk-btag{display:inline-flex;align-items:baseline;gap:var(--sp-1);padding-left:var(--sp-2);border-left:4px solid var(--chart-1);white-space:nowrap}
+.bk-btag.c2{border-left-color:var(--chart-2)}.bk-btag.c3{border-left-color:var(--chart-3)}.bk-btag.c4{border-left-color:var(--chart-4)}
+.bk-btag.c5{border-left-color:var(--chart-5)}.bk-btag.c6{border-left-color:var(--chart-6)}
 /* 문항 목록 끌어서 옮기기 */
 .bk-grip{display:inline-flex;align-items:center;justify-content:center;width:24px;height:28px;color:var(--mute);cursor:grab;user-select:none}
 .bk-grip:active{cursor:grabbing}

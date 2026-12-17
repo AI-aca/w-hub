@@ -3,8 +3,9 @@
 // 로컬 Postgres(db_reset 뒤) + 가짜 구글·가짜 파일 저장소.
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual as eq } from "node:assert";
+import { deleteAttempts, lockDeletes } from "../../supabase/functions/api/lib/diag_delete.ts";
 import { race, same } from "./race.ts";
-import { AI, type J, no, ok200, opts, world } from "./diag_world.ts";
+import { AI, type J, no, ok200, opts, world, WS } from "./diag_world.ts";
 import { secretPaths } from "../../supabase/functions/api/lib/diag_exam_rules.ts";
 
 const Wd = await world(8109, 8110);
@@ -269,6 +270,77 @@ Deno.test({ name: "경합: 같은 묶음 되살리기 둘 → 한 번만 · 묶�
       eq((await sql`select restored_at is not null as r from bank.trash where id = ${x.bid}`)[0].r, true);
     },
   });
+}});
+
+// 검수 Rv282 1: 학생 기록 비우기(시험지 줄 잠금 · 시험지 잠금)와 응시 기록의 여럿 삭제(응시 지우기 잠금 → 묶음 줄 넣기 = 시험지 줄에 외래 키 잠금)가 같은 시험지에서 겹치면
+//   예전 차례(시험지 → 응시 지우기)는 서로 기다려 교착(40P01)이 났다. 여럿 삭제가 응시 지우기 잠금을 잡은 바로 그 순간에 비우기를 들여보내 차례를 고정해 겹친다
+//   (응시 기록 화면의 여럿 삭제와 같은 함수 deleteAttempts 를 시험 접속에서 부름 — 잠금을 잡은 채 멈출 수 있게).
+const waitAdvisory = async () => {
+  for (let i = 0; i < 200; i++) {
+    const [{ n }] = await sql`select count(*)::int as n from pg_locks where locktype = 'advisory' and not granted`;
+    if (n > 0) return;
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  throw new Error("비우기가 잠금을 기다리지 않음");
+};
+Deno.test({ name: "교착 없음(Rv282 1): 여럿 삭제가 응시 지우기 잠금을 잡은 사이 학생 기록 비우기 → 둘 다 끝남 · 비우기는 남은 응시만", ...opts, fn: async () => {
+  const name = "가상 교착 비우기";
+  const P = await paper(name);
+  const [a1, a2, a3] = await submitted(P.pid, ["가상교착일", "가상교착이", "가상교착삼"], P.q[1]);
+  let clear: Promise<J> | null = null;
+  await sql.begin(async (tx) => {
+    await lockDeletes(tx as never, WS); // 응시 기록 여럿 삭제(diagAttemptDelete)가 맨 먼저 잡는 잠금
+    clear = W("bd", "bankRecordsClear", { id: P.pid, name });
+    await waitAdvisory(); // 비우기가 들어와 잠금을 기다리는 중
+    await deleteAttempts(tx as never, { ws: WS, ids: [a1, a2], by: "de@test.kr" }); // 묶음 줄 넣기(시험지 줄 외래 키 잠금)
+  });
+  const r = await clear!;
+  eq(r.status, 200, JSON.stringify(r.json));
+  eq((await sql`select t.kind, count(*)::int as n from assess.attempts a join bank.trash t on t.id = a.deleted_batch where a.id = any(${[a1, a2, a3]}::bigint[]) group by 1 order by 1`)
+    .map((x) => [x.kind, x.n]), [["attempts", 2], ["records", 1]], "여럿 삭제 둘 · 비우기는 남은 하나");
+}});
+Deno.test({ name: "교착 없음(Rv282 1): 비우기 · 비우기 묶음 되살리기 · 여럿 삭제가 같은 순간", ...opts, fn: async () => {
+  const mk = async (i: number) => {
+    const name = `가상 교착 셋 ${i} ${Date.now()}`;
+    const P = await paper(name);
+    const ids = await submitted(P.pid, ["가상셋일", "가상셋이", "가상셋삼", "가상셋사"], P.q[1]);
+    ok200(await W("bd", "bankRecordsClear", { id: P.pid, name }));
+    const bid = (await deletedView("bd", P.pid)).batches[0].id as number;
+    ok200(await W("bd", "diagAttemptBatchRestore", { id: bid })); // 되살린 뒤 다시: 비우기 묶음 하나 + 응시 넷 살아 있음
+    const more = await submitted(P.pid, ["가상셋오", "가상셋육"], P.q[1]);
+    ok200(await W("bd", "bankRecordsClear", { id: P.pid, name }));
+    const b2 = (await deletedView("bd", P.pid)).batches[0].id as number;
+    const fresh = await submitted(P.pid, ["가상셋칠", "가상셋팔"], P.q[1]);
+    return { P, name, b2, ids: [...ids, ...more], fresh, vers: await Promise.all(fresh.map(verOf)) };
+  };
+  await race(["bankRecordsClear", "bankTrashRestore", "diagAttemptDelete"], {
+    rounds: R, setup: mk, ok: [2, 3], // 여럿 삭제는 비우기가 먼저 숨기면 판이 달라 409(서버 오류 5xx · 교착은 race 가 막음)
+    calls: [(x: J) => W("bd", "bankRecordsClear", { id: x.P.pid, name: x.name }),
+      (x: J) => W("bd", "bankTrashRestore", { id: x.b2 }),
+      (x: J) => W("de", "diagAttemptDelete", { items: x.fresh.map((id: number, k: number) => ({ id, ver: x.vers[k] })) })],
+    check: async (_rs, x) => {
+      eq((await sql`select count(*)::int as n from assess.attempts a where id = any(${[...x.ids, ...x.fresh]}::bigint[]) and deleted_at is not null and deleted_batch is null`)[0].n, 0, "지운 것은 모두 묶음에");
+    },
+  });
+}});
+Deno.test({ name: "Rv282 5·6: 따로 지운 응시를 되살려도 뒤의 비우기가 숨긴 코드는 그대로 · 코드만 숨긴 비우기 묶음은 '입장 코드 N개'", ...opts, fn: async () => {
+  const name = "가상 따로 지움";
+  const P = await paper(name);
+  const [a1] = await submitted(P.pid, ["가상따로일", "가상따로이"], P.q[1]);
+  ok200(await W("de", "diagAttemptDelete", { id: a1, ver: await verOf(a1) })); // 하나만 지움 = 묶음 없음
+  ok200(await W("bd", "bankRecordsClear", { id: P.pid, name })); // a2 + 코드 둘(a1 의 코드도) 숨김
+  eq(await hiddenCodes(P.pid), 2);
+  ok200(await W("bd", "diagAttemptDelete", { id: a1, ver: await verOf(a1), restore: true }));
+  eq(await hiddenCodes(P.pid), 2, "a1 의 코드는 비우기 묶음이 숨긴 것 — a1 을 되살려도 그대로");
+  const bid = (await deletedView("bd", P.pid)).batches[0].id as number;
+  ok200(await W("bd", "diagAttemptBatchRestore", { id: bid }));
+  eq(await hiddenCodes(P.pid), 0, "비우기 묶음을 닫으면 풀림");
+  // 코드만 숨긴 비우기(응시 0): 남은 수 0 이어도 숨긴 코드 수를 줌
+  const name2 = "가상 코드만";
+  const Q = await paper(name2);
+  await issue(Q.pid, "가상코드일"); await issue(Q.pid, "가상코드이");
+  ok200(await W("bd", "bankRecordsClear", { id: Q.pid, name: name2 }));
+  eq(((await deletedView("bd", Q.pid)).batches as J[]).map((b) => [b.kind, b.left, b.total, b.codes]), [["records", 0, 0, 2]]);
 }});
 
 Deno.test({ name: "시험지 복사: 이름·구분·학년·시간 · 문항 안 복사 · 학생 기록 복사(관리만, 점수·코멘트·문항 연결) · 구분 잠금", ...opts, fn: async () => {

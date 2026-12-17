@@ -4,7 +4,10 @@
 //   평균 보이기(원본 setReportAvgMode 6393): 모두 = 전체 평균 + 학급 평균 · 전체만 · 학급만(학급 평균이 없으면 전체 평균). 그래프·표가 같이 바뀐다.
 //   전체 평균·백분위 = 이 시험지를 본 전체 학생 기준(원본과 같음 — 목록의 연도·학년 고르기와 무관). 학급 평균 = 고른 학급(또는 최저학급)의 학급 평균 설정·기록.
 //   문항이 없는 영역(만점 0)은 그래프에서 빼고 표에서는 '-'.
+//   성적표 배너(원본 'Report Banner' 4852·인쇄 9731-9789): 관리 › 로고의 banner 자리에 올린 그림을 종이 끝 오른쪽에, 인쇄에서는 쪽마다 오른쪽 아래(아래 여백을 쪽마다 비워 둠 — 내용과 겹치지 않게, diag.css).
+//     올린 것이 없으면 아무것도 붙이지 않는다(빈자리·깨진 그림 없음).
 import { html, nothing, type TemplateResult } from "lit-html";
+import { logo } from "../../shared/core/brand";
 import { type AvgSet, SECTIONS } from "../../shared/core/diag_calc";
 import { paperSheet } from "../../shared/ui/paper";
 import { ymd } from "../../shared/ui/ui";
@@ -103,6 +106,7 @@ export function sheet(app: App, r: Rep): TemplateResult {
   const a = r.attempt;
   const info = [a.taker_name, a.grade, a.class_name, a.test_date ? ymd(a.test_date) : ""].filter(Boolean).join(" · ");
   const cmp = r.chosen ? ` · 비교 학급: ${r.lowest ? "최저학급" : r.chosen}` : "";
+  const bn = logo(app.ws, "banner");
   const body = html`<div class="dr">
     ${a.grade_status !== "confirmed" ? html`<p class="dr-warn">채점 확정 전(${GRADE_KO[a.grade_status] ?? a.grade_status}) 점수입니다.</p>` : nothing}
     <div class="dr-kpi"><div><span>총점</span><b>${score(a.total, a.max)}</b></div><div><span>전체 백분위</span><b>${pctText(r.overall.pct)}</b></div>
@@ -117,6 +121,7 @@ export function sheet(app: App, r: Rep): TemplateResult {
     <div class="dr-c"><b>종합</b><p>${commentOf(r, "overall")?.body || "-"}</p></div>
     ${SECTIONS.map((k) => { const c = commentOf(r, "section", k), s = r.sections.find((x) => x.key === k); return c?.body ? html`<div class="dr-c"><b>${s?.ko ?? k}</b><p>${c.body}</p></div>` : nothing; })}
     ${commentOf(r, "note")?.body ? html`<div class="dr-c"><b>기타사항</b><p>${commentOf(r, "note")!.body}</p></div>` : nothing}
+    ${bn ? html`<img class="dr-bn" src=${bn.url} alt="" data-testid="diag-report-banner">` : nothing}
   </div>`;
-  return paperSheet({ ws: app.ws, org: wsName(app), title: `${a.paper_title} 성적표`, info }, body, { page: 1, pages: 1, cls: "dr-sheet flow", land: V.land });
+  return paperSheet({ ws: app.ws, org: wsName(app), title: `${a.paper_title} 성적표`, info }, body, { page: 1, pages: 1, cls: `dr-sheet flow${bn ? " has-bn" : ""}`, land: V.land });
 }

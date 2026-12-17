@@ -40,6 +40,10 @@ async function move(app: App, q: Question, to: number): Promise<void> {
   }
 }
 
+/** 묶음 표지(원본 SET_COLOR_PALETTE 의 묶음 색 — 대조서 B-27): 왼쪽 색 띠(차트 색 차례 --chart-1..6) + '묶음 N' + 묶음 질문 앞부분.
+ *  색만으로 가르지 않는다 — 번호·질문 글이 늘 함께 보이고, 흑백 인쇄·색을 못 가리는 분도 같은 묶음을 찾을 수 있다. */
+const bundleTag = (n: number, b?: Bundle): TemplateResult => html`<span class=${`bk-btag c${((Math.max(1, n) - 1) % 6) + 1}`} data-testid="diag-b-tag"><b>묶음 ${n}</b>${b && plain(b.title) ? html`<span class="note">${plain(b.title, 14)}</span>` : nothing}</span>`;
+
 const ansText = (q: Question): string => (q.qtype === "객관형"
   ? q.answer.split(",").filter(Boolean).map((n) => (q.label_type === "alpha" ? String.fromCharCode(64 + Number(n)) : n)).join(", ") || "-"
   : plain(q.answer, 20) || "-");
@@ -49,6 +53,7 @@ export function questionsMain(app: App): TemplateResult {
   const parts = S.parts && S.partsFor === S.pid ? S.parts : null;
   const qs = parts?.questions ?? [];
   const bundleNo = new Map((parts?.bundles ?? []).map((b, i) => [b.id, i + 1]));
+  const bundleOf = new Map((parts?.bundles ?? []).map((b) => [b.id, b]));
   const hd = head({
     title: "문항 관리",
     chips: parts ? html`<span class="chip">${p?.name ?? parts.paper?.name ?? ""}</span><span class="chip">${qs.length}문항</span><span class="chip">배점 합 ${pts(qs.reduce((a, q) => a + q.score, 0))}</span>` : undefined,
@@ -71,7 +76,7 @@ export function questionsMain(app: App): TemplateResult {
     { key: "score", label: "배점", value: (q) => q.score, num: true, cell: (q) => pts(q.score) },
     { key: "title", label: "질문", value: (q) => plain(q.title_html), left: true, wrap: true, cell: (q) => html`${plain(q.title_html) ? html`<span class="rich-clip" data-testid="diag-q-rich">${rich(q.title_html)}</span>` : html`<span class="note">질문 없음</span>`}${q.image_media_id ? html` <span class="chip">그림</span>` : nothing}` },
     { key: "answer", label: "정답", value: (q) => ansText(q) },
-    { key: "bundle", label: "묶음", value: (q) => (q.bundle_id ? bundleNo.get(q.bundle_id) ?? 0 : null), cell: (q) => (q.bundle_id ? `묶음 ${bundleNo.get(q.bundle_id) ?? ""}` : "-") },
+    { key: "bundle", label: "묶음", value: (q) => (q.bundle_id ? bundleNo.get(q.bundle_id) ?? 0 : null), cell: (q) => (q.bundle_id ? bundleTag(bundleNo.get(q.bundle_id) ?? 0, bundleOf.get(q.bundle_id)) : "-") },
     { key: "order", label: "순서", value: () => null, cell: (q) => html`<span class="diag-ord" @click=${(e: Event) => e.stopPropagation()}>
       <span class="bk-grip" draggable="true" data-qid=${q.id} role="img" aria-label=${`${q.no}번 끌어서 옮기기`} title="끌어서 다른 문항 자리에 놓으면 그 번호로 옮깁니다"
         @dragstart=${(e: DragEvent) => { drag = q.id; e.dataTransfer?.setData("text/plain", String(q.id)); }} @dragend=${() => { drag = 0; mark(null); }}>⠿</span>
@@ -90,7 +95,7 @@ export function questionsMain(app: App): TemplateResult {
 
 function bundleCard(app: App, rows: Bundle[]): TemplateResult {
   const cols: Col<Bundle>[] = [
-    { key: "n", label: "묶음", value: (b) => rows.indexOf(b) + 1, num: true, cell: (b) => `묶음 ${rows.indexOf(b) + 1}` },
+    { key: "n", label: "묶음", value: (b) => rows.indexOf(b) + 1, num: true, cell: (b) => bundleTag(rows.indexOf(b) + 1) },
     { key: "title", label: "묶음 질문", value: (b) => b.title, left: true, wrap: true, cell: (b) => (plain(b.title) ? html`<span class="rich-clip">${rich(b.title)}</span>` : plain(b.body_html, 40) || html`<span class="note">비어 있음</span>`) },
     { key: "nos", label: "묶인 문항", value: (b) => b.linked_nos, cell: (b) => b.linked_nos || "-" },
     { key: "media", label: "파일", value: () => null, cell: (b) => html`${b.image_media_id ? html`<span class="chip">그림</span>` : nothing}${b.audio_media_id ? html`<span class="chip">듣기 ${b.audio_max_play || 1}회</span>` : nothing}${!b.image_media_id && !b.audio_media_id ? "-" : nothing}` },

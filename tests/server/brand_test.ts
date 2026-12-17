@@ -74,7 +74,7 @@ Deno.test({ name: "거절: SVG·JPEG·글자·400KB 넘음·없는 자리·없�
     ["base64 아님", await save(T.owner, "weiz", "top", "<svg>"), "brand_file"],
     ["400KB 넘음", await save(T.owner, "weiz", "doc", png(1000, 1000, 400 * 1024)), "brand_size"],
   ] as const) { eq([what, r.status, r.json.code], [what, 400, code]); }
-  eq((await save(T.owner, "weiz", "banner", png(10, 10))).status, 400);
+  eq((await save(T.owner, "weiz", "footer", png(10, 10))).status, 400); // 없는 자리(banner 는 0036 에서 생김)
   eq((await save(T.owner, "nowhere", "top", png(10, 10))).status, 400);
   eq((await sql`select count(*)::int as n from core.brand_assets`)[0].n, before);
 }});
@@ -206,6 +206,31 @@ Deno.test({ name: "센터 로고 받기: 들어갈 수 있는 작업공간의 �
   eq((await call({ action: "brandSave", token: T.owner, ws: "weiz", slot: "doc", center: p1.id, data: b64(png(30, 6)) })).status, 200, "지난 센터에도 로고");
   eq((await docs(T.owner)).items.filter((x: J) => x.center === p1.id).map((x: J) => [x.w, x.h]), [[30, 6]]);
   await sql`delete from org.centers where id = any(${[p1.id, p2.id]})`;
+}});
+
+// 성적표 배너 자리(0036, 총괄 결정): 다른 로고와 같은 권한 · 공통 한 줄만(센터 줄 없음) · 로그인 없이는 주지 않음 · 0036 은 두 번 넣어도 같고 옛 값 셋은 그대로
+Deno.test({ name: "성적표 배너: 원장만 올리기·바꾸기·삭제 · 센터 배너 거절 · 로그인 없이 받지 않음 · 0036 다시 넣어도 같음", ...opts, fn: async () => {
+  const MIG36 = new URL("../../supabase/migrations/0036_brand_banner.sql", import.meta.url);
+  await sql.unsafe(await Deno.readTextFile(MIG36));
+  await sql.unsafe(await Deno.readTextFile(MIG36));
+  const [ck] = await sql`select pg_get_constraintdef(oid) as d from pg_constraint where conrelid = 'core.brand_assets'::regclass and conname = 'brand_assets_slot_check'`;
+  for (const s of ["top", "doc", "icon", "banner"]) ok(ck.d.includes(`'${s}'`), `${s} 를 받음: ${ck.d}`);
+  await sql`insert into core.brand_assets (workspace_id, slot, mime, data, width, height) values ('weiz', 'footer', 'image/png', ${png(1, 1)}, 1, 1)`.then(() => ok(false, "없는 자리가 들어감"), () => {});
+  const [a1] = (await sql`select id::int as id from org.centers where workspace_id = 'weiz' order by id limit 1`).map((r) => r.id as number);
+  eq((await save(T.t, "weiz", "banner", png(800, 120))).status, 403, "원장 아님");
+  eq((await call({ action: "brandSave", ws: "weiz", slot: "banner", data: b64(png(800, 120)) })).status, 401, "로그인 없음");
+  eq((await save(T.owner, "weiz", "banner", png(800, 120))).status, 200);
+  eq((await save(T.owner, "weiz", "banner", webp(900, 150))).status, 200, "바꾸기 = 덮어씀");
+  eq((await call({ action: "brandSave", token: T.owner, ws: "weiz", slot: "banner", center: a1, data: b64(png(10, 10)) })).status, 400, "센터 배너는 없음");
+  await sql`insert into core.brand_assets (workspace_id, slot, center_id, mime, data, width, height) values ('weiz', 'banner', ${a1}, 'image/png', ${png(1, 1)}, 1, 1)`.then(() => ok(false, "DB 에 센터 배너가 들어감"), () => {});
+  eq((await sql`select width, height, center_id from core.brand_assets where workspace_id = 'weiz' and slot = 'banner'`).map((r) => [r.width, r.height, r.center_id]), [[900, 150, null]]);
+  eq((await call({ action: "brandGet" })).json.items.filter((x: J) => x.slot === "banner").length, 0, "로그인 없이는 배너를 주지 않음");
+  eq((await call({ action: "brandGet", token: T.t })).json.items.filter((x: J) => x.slot === "banner").map((x: J) => [x.ws, x.w, x.h]), [["weiz", 900, 150]], "로그인하면 받음");
+  eq((await call({ action: "brandClear", token: T.t, ws: "weiz", slot: "banner" })).status, 403);
+  const c = await call({ action: "brandClear", token: T.owner, ws: "weiz", slot: "banner" });
+  eq([c.status, c.json.cleared], [200, true]);
+  const lg = await sql`select action, detail->>'slot_ko' as k from core.audit_log where action like 'brand%' and detail->>'slot' = 'banner' order by id`;
+  eq(lg.map((l) => [l.action, l.k]), [["brandSave", "성적표 배너"], ["brandSave", "성적표 배너"], ["brandClear", "성적표 배너"]]);
 }});
 
 Deno.test({ name: "끝", ...opts, fn: async () => { await sql`delete from core.brand_assets`; await sql.end(); jwks.shutdown(); } });

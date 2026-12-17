@@ -184,6 +184,7 @@ test("듣기: 같은 묶음 안에서 문항을 옮겨도 소리가 끊기지 �
   await who.getByRole("button", { name: "소리 확인" }).click();
   await who.getByRole("checkbox", { name: "소리가 잘 들렸습니다" }).check({ timeout: 10_000 });
   await who.getByRole("button", { name: "시험 시작" }).click();
+  await expect(page.getByTestId("diag-exam-range")).toHaveText("[1~2]"); // 묶음 머리의 문항 범위(원본 14952-14992 '[1~2] 묶음 글')
   const box = page.locator(".dx-audio");
   await box.getByRole("button", { name: "듣기" }).click();
   await expect(box).toContainText("남은 듣기 1 / 2번");
@@ -198,4 +199,5 @@ test("듣기: 같은 묶음 안에서 문항을 옮겨도 소리가 끊기지 �
   // 묶음 밖 문항(3번)으로 가면 멈춤
   await page.getByRole("button", { name: "다음 ▶" }).click();
   await expect(page.locator("audio.dx-player")).toHaveCount(0);
+  await expect(page.getByTestId("diag-exam-range")).toHaveCount(0); // 묶음 밖 문항은 범위 없음
 });
