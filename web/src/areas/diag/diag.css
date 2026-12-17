@@ -51,4 +51,12 @@
 .dr-c p{margin:var(--sp-1) 0 0;white-space:pre-wrap;line-height:1.7}
 .dr-below{display:flex;flex-direction:column;gap:var(--sp-2)}
 .dr-edit{display:grid;grid-template-columns:120px 1fr auto;align-items:start;gap:var(--sp-2)}
-@media (max-width:767px){.dr-edit{grid-template-columns:1fr}.dr-kpi{grid-template-columns:repeat(2,1fr)}}
+/* 설정 › AI 지시문 */
+.diag-ta{width:100%;min-height:160px;margin-top:var(--sp-2);border:1px solid var(--input-line);border-radius:var(--r-m);padding:var(--sp-dense) var(--sp-2);background:var(--panel);font-family:inherit;font-size:var(--fs-s);outline:0}
+.diag-ta:focus{border-color:var(--input-focus);box-shadow:var(--sh-ring)}
+.diag-grow{flex:1 1 240px;min-width:0}
+.diag-help{display:grid;grid-template-columns:auto 1fr;gap:var(--sp-1) var(--sp-3);margin:var(--sp-3) 0 0;font-size:var(--fs-s);color:var(--mute)}
+.diag-help dt{font-weight:600}
+.diag-help dd{margin:0;overflow-wrap:anywhere}
+.diag-h4{margin:var(--sp-4) 0 var(--sp-1);font-size:var(--fs-m)}
+@media (max-width:767px){.diag-help{grid-template-columns:1fr}.dr-edit{grid-template-columns:1fr}.dr-kpi{grid-template-columns:repeat(2,1fr)}}

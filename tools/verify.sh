@@ -132,6 +132,8 @@ bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q diag_exam_test.ts)
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q diag_grade_test.ts)
+bash tests/local/db_reset.sh
+(cd tests/server && "${DENO[@]}" test -A -q diag_prompt_test.ts)
 (cd tests/server && "${DENO[@]}" test -A -q hwpx_engine_test.ts)
 (cd tests/server && "${DENO[@]}" test -A -q diag_exam_rules_test.ts)
 echo "== 3-2. 옮겨 오기 시험"
