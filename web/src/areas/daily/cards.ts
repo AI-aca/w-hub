@@ -12,8 +12,8 @@ import { paperSheet } from "../../shared/ui/paper";
 import { openPaperOne } from "../../shared/ui/paper_one";
 import { grow } from "../../shared/ui/textbox";
 import { dt, errMsg, mdw, nw, openDialog, openHelp, savingLeave, toast } from "../../shared/ui/ui";
-import { type App, wsName } from "../../shell/app";
-import { chainWhy, mko, sideOf } from "./period";
+import { type App, can, wsName } from "../../shell/app";
+import { chainWhy, mko, sideOf, unlockMsg } from "./period";
 import { closePre, convertPre, restoreEntry, restoreExpense } from "./save";
 import { sendKeys } from "../../shared/core/resend";
 import { type Counts, COURSE_KO, D, type DayResp, type EntryOut, loadDay, NAV, type Report, type Type, TYPE_KO } from "./state";
@@ -85,9 +85,10 @@ export function pendingCard(app: App, d: DayResp, ed: boolean): TemplateResult {
   const rows = d.pending.rows;
   const undo = D.undo;
   const pe = !!d.can.pre;
-  const dayWhy = d.closed ? `지금 보는 날짜(${mdw(d.day)})의 달이 마감돼 있어 등록 줄을 만들 수 없습니다. 마감을 먼저 푸세요(관리).`
+  const adm = can(app, "daily", "admin"); // 마감을 푸는 곳 한마디는 권한별(period.ts unlockMsg)
+  const dayWhy = d.closed ? `지금 보는 날짜(${mdw(d.day)})의 달이 마감돼 있어 등록 줄을 만들 수 없습니다. ${unlockMsg("", adm)}`
     : d.can.future ? "오늘보다 뒤 날에는 등록 줄을 만들 수 없습니다. ‘오늘’을 누르세요."
-    : chainWhy(d.later_closed);
+    : chainWhy(d.later_closed, adm);
   const line = (p: EntryOut) => {
     const early = d.day < p.day;
     const why = dayWhy || (early ? `가등록한 날(${mdw(p.day)})이 지금 보는 날짜보다 뒤라 바꿀 수 없습니다` : "");
@@ -115,7 +116,7 @@ export function pendingCard(app: App, d: DayResp, ed: boolean): TemplateResult {
 /** 삭제한 줄(이 날) — 되살리기 */
 export function deletedCard(app: App, d: DayResp, ed: boolean): TemplateResult | typeof nothing {
   const e = d.deleted_rows, x = d.deleted_expenses;
-  const chain = ed ? chainWhy(d.later_closed) : ""; // 학생수에 드는 줄을 되살리면 뒤에 마감한 달 숫자가 바뀐다
+  const chain = ed ? chainWhy(d.later_closed, can(app, "daily", "admin")) : ""; // 학생수에 드는 줄을 되살리면 뒤에 마감한 달 숫자가 바뀐다
   if (!e.length && !x.length) return nothing;
   return html`<div class="card"><div class="ch"><h3>삭제한 줄</h3><span class="chip">${e.length + x.length}개</span>
       <button class="btn sm" aria-expanded=${D.showDeleted ? "true" : "false"} @click=${() => { D.showDeleted = !D.showDeleted; app.redraw(); }}>${D.showDeleted ? "접기" : "펼치기"}</button></div>
@@ -158,7 +159,7 @@ export function pasteDialog(app: App, first = ""): void {
       toast(r.again ? `이 ${r.added}줄은 앞서 이미 넣었습니다(다시 넣지 않았습니다).` : `${r.added}줄을 넣었습니다.`, "ok"); close(); void loadDay(app);
     } catch (e) { toast(errMsg(e), "bad"); st.busy = false; redraw(); }
   };
-  const chain = chainWhy(D.data?.later_closed);
+  const chain = chainWhy(D.data?.later_closed, can(app, "daily", "admin"));
   /** 뒤에 마감한 달이 있는 날: 신규·재등록·퇴원·휴원 줄이 들어 있으면 넣기를 끄고 까닭(서버 chainOpen) */
   const chainBad = () => !!chain && parsePaste(st.text).some((r) => sideOf(String(r.type)) !== "");
   openDialog("엑셀에서 붙여넣기", (close, redraw) => html`<div class="db">

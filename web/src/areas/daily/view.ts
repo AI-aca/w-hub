@@ -138,7 +138,7 @@ function dayMain(app: App, c: TemplateResult): TemplateResult {
     <div style="margin-top:10px"><button class="btn" @click=${() => void loadDay(app)}>다시 불러오기</button></div></div></div></div>`);
   if (!d) return withHead(hd, html`<div class="loading">불러오는 중…</div>`);
   const why = lockWhy(app);
-  const chain = ed ? chainWhy(d.later_closed) : "";
+  const chain = ed ? chainWhy(d.later_closed, can(app, "daily", "admin")) : ""; // 까닭 한마디는 권한별(period.ts unlockMsg)
   const held = queueSize();
   const other = [...new Set([...D.rows.filter(waitingE), ...D.exps.filter(waitingX)].map((r) => r.day).filter((x) => x !== D.day))].sort();
   phoneApp = app;

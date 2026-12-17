@@ -381,8 +381,11 @@ test("뒤 달이 마감이면 앞 날짜의 학생수만 잠김(PR #147 검수 �
   await call(request, "dailyEntrySave", { day: "2026-02-28", values: { type: "pre", course: "special", student_name: "가상학생53" } }, S.ed);
   await call(request, "dailyMonthClose", { month: "2026-03" }, S.ad);
   const M0 = await mar();
-  const why = "2026년 3월이 마감돼 있어 그 앞 날짜의 학생수는 바꿀 수 없습니다(신규·재등록·퇴원·휴원 줄과 기준값). 2026년 3월 마감을 먼저 푸세요(관리).";
-  await expect(call(request, "dailyEntrySave", { day: "2026-02-28", values: { type: "new", course: "regular", student_name: "가상학생50", amount: 100000 } }, S.ed)).rejects.toThrow(why);
+  // 서버 글 = 앞 문장 + 마감 푸는 곳(권한 표시). 화면 글은 같은 앞 문장 + 권한별 한마디 — 여기 화면은 모두 일일보고 관리 계정(항목 117 A1)
+  const head = "2026년 3월이 마감돼 있어 그 앞 날짜의 학생수는 바꿀 수 없습니다(신규·재등록·퇴원·휴원 줄과 기준값).";
+  const serverWhy = `${head} [월별 보고]나 [일일보고 설정]에서 2026년 3월 마감을 먼저 푸세요(일일보고 관리 권한).`;
+  const why = `${head} [월별 보고]나 [일일보고 설정]에서 2026년 3월 마감을 먼저 푸세요.`;
+  await expect(call(request, "dailyEntrySave", { day: "2026-02-28", values: { type: "new", course: "regular", student_name: "가상학생50", amount: 100000 } }, S.ed)).rejects.toThrow(serverWhy);
   // 설정: 시작 기준값(2월) 줄의 날짜·숫자가 잠기고 표 위에 까닭 — 까닭(메모) 칸은 고칠 수 있음
   await openAs(page, "ds-ad@test.kr", SET);
   await expect(page.getByTestId("daily-base-locked")).toHaveText(`2026-02-27 (금) 기준값은 지금 날짜·숫자를 고치거나 지울 수 없습니다(뒤에 마감한 달만 있는 줄은 까닭 칸을 고칠 수 있음). ${why}`);
@@ -502,6 +505,6 @@ test("뒤 달이 마감이면 앞 날짜의 학생수만 잠김(PR #147 검수 �
   await expect(page.getByTestId("daily-reopened-months").filter({ hasText: "2026년 3월" }), "다시 마감하면 앞 달 화면의 한 줄에서도 빠짐").toHaveCount(0);
   const M1 = await mar();
   expect([M1.prev.special, M1.cur.special, M1.cur.regular]).toEqual([M0.prev.special + 2, M0.cur.special + 2, M0.cur.regular]);
-  await expect(call(request, "dailyEntrySave", { day: "2026-02-28", values: { type: "quit", course: "special", student_name: "가상학생51", amount: 0 } }, S.ed)).rejects.toThrow(why);
+  await expect(call(request, "dailyEntrySave", { day: "2026-02-28", values: { type: "quit", course: "special", student_name: "가상학생51", amount: 0 } }, S.ed)).rejects.toThrow(serverWhy); // 서버 글(끝에 권한 한마디) — 화면 글(why)과 다름
   expect(await mar()).toEqual(M1);
 });

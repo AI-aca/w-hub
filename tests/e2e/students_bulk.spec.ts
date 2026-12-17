@@ -78,7 +78,9 @@ test("여러 명(관리): 3줄 → + 5줄 → 한 번에 등록 · 이름 비어
   await row(page, 3, "센터").selectOption({ label: "청라" });
   await form(page).getByLabel("영재학교·과학고 입시 등록까지 함께").check();
   await form(page).getByLabel("입시 학년도").selectOption(String(Y + 2));
-  await expect(form(page)).toContainText("실전특강은 [실전특강]에서 반에 넣을 때, 내신은 성적을 넣을 때 저절로 붙습니다.");
+  // 실전특강·내신이 저절로 붙는다는 설명과 학년 → 중1 입학 연도 설명은 창에 늘 깔지 않고 사용 안내 s-add 로(항목 117 A3·A4)
+  await expect(form(page)).not.toContainText("저절로 붙습니다");
+  await expect(form(page)).not.toContainText("기준으로 '중1 입학 연도'를 정해 저장합니다");
   await clean(page, "여러 명 등록");
   await shot(page, "01_여러명_입력");
   await regBtn(page).click();
