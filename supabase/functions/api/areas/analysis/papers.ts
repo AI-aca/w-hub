@@ -41,10 +41,13 @@ const dataOf = async (tx: Tx, p: PaperRow): Promise<BackupData> =>
   ({ author: p.author, comment: p.comment, memo: p.memo, questions: await questionsOf(tx, p.id), saved_at: p.updated_at, saved_by: p.by_name });
 
 async function writeQs(tx: Tx, id: number, qs: Question[]) {
+  // 범주(0037 category — AI 확정이 쓰는 칸, 수동 입력 칸이 아님)는 통째로 다시 쓸 때 번호·내용이 같은 줄에 이어 둔다(총괄 결정 6)
+  const kept = await tx`select no, content, category from exam_analysis.paper_questions where paper_id = ${id} and category <> ''`;
+  const cat = new Map(kept.map((r) => [`${r.no}\u0000${r.content}`, r.category as string]));
   await tx`delete from exam_analysis.paper_questions where paper_id = ${id}`;
   if (!qs.length) return;
-  const rows = qs.map((q, i) => ({ paper_id: id, seq: i + 1, ...q }));
-  await tx`insert into exam_analysis.paper_questions ${tx(rows, "paper_id", "seq", "no", "form", "source", "qtype", "unit", "difficulty", "variant", "content", "note")}`;
+  const rows = qs.map((q, i) => ({ paper_id: id, seq: i + 1, ...q, category: cat.get(`${q.no}\u0000${q.content}`) ?? "" }));
+  await tx`insert into exam_analysis.paper_questions ${tx(rows, "paper_id", "seq", "no", "form", "source", "qtype", "unit", "difficulty", "variant", "content", "note", "category")}`;
 }
 
 /** 내용 쓰기(새 시험이면 만들고). 돌려줌 = 새 ver.

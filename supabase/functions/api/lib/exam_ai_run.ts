@@ -14,13 +14,15 @@ export const AREA = "analysis";
 export type ExamJobKind = "exam_orient" | "exam_read" | "exam_analyze";
 export const OPEN_RUN = ["uploading", "orienting", "rotate", "reading", "meta", "analyzing", "review"] as const;
 /** ids: 줄마다 AI 문항 id(analysis.info[].id — AI 메모를 줄 차례가 아니라 id 로 찾는다. 사람이 더한 줄은 "") */
-export interface Draft { questions: Question[]; comment: string; author: string; ids?: string[] }
+/** cats: 줄마다 범주(일반/교과·신경향·융합, 빈 값 = 모름 — 확정 때 paper_questions.category, 0037) */
+export interface Draft { questions: Question[]; comment: string; author: string; ids?: string[]; cats?: string[] }
 export interface RunRow {
   id: number; workspace_id: string; school_id: number; school: string; level: "중" | "고"; center_id: number;
   school_year: number; subject: string; grade: number; semester: number; period: "중간" | "기말";
   status: string; job_id: string | null; meta_check: unknown; meta_choice: string; draft: Draft | null; draft_ver: number;
   base_paper_ver: number; /** 시작(또는 시험 정보 바꿈) 때의 시험 번호(0 = 없었음, null = 0037 전에 만든 분석 — 모름) */ base_paper_id: number | null; paper_id: number | null; error: string; created_by: string; created_at: string; updated_at: string;
   confirmed_by: string; confirmed_at: string | null; summary: string; model: string;
+  /** full = 분석·총평까지 · hwpx = 한글 변환 전용(1·2·5단계, 0037) */ mode: "full" | "hwpx";
 }
 
 /** 분석 한 줄(학교 이름·학교급·센터 포함). lock = 분석 줄 잠금(for update) — 상태를 바꾸는 동작은 모두 이 잠금을 먼저 잡는다 */
@@ -30,7 +32,7 @@ export async function runById(tx: Tx, ws: string, id: number, lock = false): Pro
   if (lock && !(await tx`select 1 from exam_analysis.ai_runs where id = ${id} and workspace_id = ${ws} for update`).length) return null;
   const [r] = await tx`select r.id::int as id, r.workspace_id, r.school_id::int as school_id, s.name as school, s.level, s.center_id::int as center_id,
       r.school_year, r.subject, r.grade, r.semester, r.period, r.status, r.job_id::text as job_id, r.meta_check, r.meta_choice, r.draft, r.draft_ver,
-      r.base_paper_ver, r.base_paper_id::int as base_paper_id, r.paper_id::int as paper_id, r.error, r.created_by, r.created_at, r.updated_at, r.confirmed_by, r.confirmed_at, r.summary, r.model
+      r.base_paper_ver, r.base_paper_id::int as base_paper_id, r.paper_id::int as paper_id, r.error, r.created_by, r.created_at, r.updated_at, r.confirmed_by, r.confirmed_at, r.summary, r.model, r.mode
     from exam_analysis.ai_runs r join org.schools s on s.id = r.school_id where r.id = ${id} and r.workspace_id = ${ws}`;
   return (r as unknown as RunRow) ?? null;
 }
@@ -110,7 +112,8 @@ export async function codeLists(tx: Tx, ws: string, subject: string, level: stri
 
 /** 쪽 목록(화면용, 원문은 with 일 때만) */
 export async function pagesOf(tx: Tx, runId: number, withText = false) {
-  const text = withText ? tx`, transcript, transcript_edit, edited_by, edited_at` : tx``;
+  // ea = 고친 때 글자(원문 고치기의 base — 다른 분이 그사이 고쳤는지, anaAiPageEdit)
+  const text = withText ? tx`, transcript, transcript_edit, edited_by, edited_at, coalesce(edited_at::text, '') as ea` : tx``;
   return await tx`select page_key, seq, status, rotate_cw, orient_note, page_kind, width, height, fixed_path <> '' as fixed, error ${text}
     from exam_analysis.ai_pages where run_id = ${runId} order by seq`;
 }
@@ -125,23 +128,43 @@ export async function pdfGapsOf(tx: Tx, runId: number) {
 /** 검수 화면 확인 거리(lib/exam_ai_qs.ts): 원문 검사(쪽·문항마다 까닭) · 배점 합계와 배점 미확인 문항 · 분석 대조(빠짐·겹침·목록에 없음) ·
  *  원문이 분석한 뒤 바뀌었는지(stale — 사람이 원문을 고친 때 > 분석한 때 → [분석 다시]) · 원문 문항 수 */
 export async function checksOf(tx: Tx, runId: number) {
-  const ps = await tx`select page_key, coalesce(transcript_edit, transcript) as t, edited_at from exam_analysis.ai_pages where run_id = ${runId} and status = 'read' order by seq`;
+  const ps = await tx`select page_key, coalesce(transcript_edit, transcript) as t, edited_at, coalesce(edited_at::text, '') as ea from exam_analysis.ai_pages
+    where run_id = ${runId} and status = 'read' order by seq`;
   const items = transcriptItems(ps as unknown as { page_key: string; t: unknown }[]);
   const pl = ps as unknown as { page_key: string; t: unknown }[];
-  const read = [...ps.flatMap((p) => readChecks(p.t).map((x) => ({ page: p.page_key as string, ...x }))), ...transcriptLoose(pl), ...linkChecks(pl)].slice(0, 60);
-  const [a] = await tx`select analysis->'issues' as issues, analysis->>'at' as at, analysis->'info' as info, analysis->>'subject_check' as subject_check,
-      meta_check->'unknown' as unknown, draft, stats->>'sig' as sig from exam_analysis.ai_runs where id = ${runId}`;
-  const edits = ps.map((p) => (p.edited_at ? new Date(p.edited_at as string).getTime() : 0));
-  const stale = !!a?.at && Math.max(0, ...edits) > new Date(a.at as string).getTime();
+  // 확인 거리는 자르기 전 전체로 센다(검수 Rv286 꼭 2 — 60개에서 자른 뒤 세면 뒤쪽 '잇지 못한 원문'·'번호로 이은 곳'이 빠져 확정 관문을 건너뜀). 화면에는 종류마다 나눠 60개까지
+  const all = [...ps.flatMap((p) => readChecks(p.t).map((x) => ({ page: p.page_key as string, ...x }))), ...transcriptLoose(pl), ...linkChecks(pl)];
+  const read = trimRead(all, 60);
+  const [a] = await tx`select analysis->'issues' as issues, analysis->>'at' as at, analysis->'seen' as seen, analysis->'info' as info, analysis->>'subject_check' as subject_check,
+      analysis->'checks' as an_checks, analysis->'scope_units' as scope_units, analysis->>'cover_scope_text' as cover_scope_text,
+      meta_check->'unknown' as unknown, draft, stats->>'sig' as sig, mode from exam_analysis.ai_runs where id = ${runId}`;
+  // 분석 뒤 원문 고침: 분석이 원문을 읽을 때 적은 쪽마다 고친 때(seen)와 지금 값이 다른 쪽이 있으면(쪽이 생기거나 없어져도). seen 이 없는 옛 분석은 시각 비교
+  const seen = a?.seen && typeof a.seen === "object" ? a.seen as Record<string, string> : null;
+  const stale = !!a?.at && (seen
+    ? ps.some((p) => (seen[p.page_key as string] ?? null) !== p.ea) || Object.keys(seen).some((k) => !ps.some((p) => p.page_key === k))
+    : Math.max(0, ...ps.map((p) => (p.edited_at ? new Date(p.edited_at as string).getTime() : 0))) > new Date(a.at as string).getTime());
   const orient = (await tx`select page_key, orient_note from exam_analysis.ai_pages where run_id = ${runId} and rotate_cw is null and status <> 'pending' and image_path !~ '/src/[0-9]+\\.pdf$' order by seq`)
     .map((p) => ({ page: p.page_key as string, note: String(p.orient_note ?? "") }));
   const issues = (a?.issues ?? null) as { missing: string[]; dup: string[]; extra: string[] } | null;
   const qs = ((a?.draft ?? null) as Draft | null)?.questions ?? [];
   // 총평을 쓴 뒤 표를 고쳤음(총평 지문이 있을 때만 — 옛 분석은 모름)
   const summaryStale = !!a?.sig && qs.length > 0 && a.sig !== qsSig(qs);
-  const base = { read, points: pointsSummary(items), issues, stale, summary_stale: summaryStale, items: items.length, orient };
-  return { ...base, todo: todoOf(base, a ?? {}, await pdfGapsOf(tx, runId)) };
+  const anChecks = (Array.isArray(a?.an_checks) ? a.an_checks : []) as { id: string; number: string; reason: string }[];
+  const base = { read, read_total: all.length, points: pointsSummary(items), issues, stale, summary_stale: summaryStale, items: items.length, orient, an_checks: anChecks.slice(0, 30),
+    scope_units: (Array.isArray(a?.scope_units) ? a.scope_units : []) as string[], cover_scope_text: String(a?.cover_scope_text ?? ""), mode: String(a?.mode ?? "full") };
+  return { ...base, todo: todoOf({ ...base, all, anChecks, edits: ps.map((p) => `${p.page_key}${p.ea}`).join("|") }, a ?? {}, await pdfGapsOf(tx, runId)) };
 }
+
+/** 화면에 보낼 원문 점검: 잇지 못한 원문(loose) · AI 확인 요청·번호로 이은 곳(review) · 그 밖에서 종류마다 max/3 개까지 먼저, 남은 자리는 차례대로 */
+function trimRead<T extends { review?: boolean; loose?: boolean }>(all: T[], max: number): T[] {
+  if (all.length <= max) return all;
+  const kinds = [(x: T) => !!x.loose, (x: T) => !!x.review && !x.loose, (x: T) => !x.review && !x.loose], per = Math.floor(max / 3), pick = new Set<number>();
+  for (const k of kinds) { let n = 0; all.forEach((x, i) => { if (n < per && k(x)) { pick.add(i); n++; } }); }
+  for (let i = 0; i < all.length && pick.size < max; i++) pick.add(i);
+  return all.filter((_, i) => pick.has(i));
+}
+/** 짧은 지문(확인 열쇠에 붙임 — 내용이 바뀌면 다시 확인받는다) */
+const fp = (v: unknown): string => { const s = JSON.stringify(v) ?? ""; let h = 5381; for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; return h.toString(36); };
 
 /** 앱이 continued 표시 없이 앞 문항과 번호가 같아 한 문항으로 이은 곳(쪽을 넘어 다시 적은 번호일 수도, 다른 문항일 수도 — 선생님이 확인. 한글 파일 검수 Hx7 꼭 6 · 독립 점검 Rvk98 꼭 9).
  *  번호 없는 문항·어느 문항 것인지 모르는 공통 자료는 transcriptLoose(exam_ai_qs.ts)가 따로 알린다. [원문 보기·고치기]에서 번호·이어짐·적용 문항을 고친다 */
@@ -171,7 +194,10 @@ export function qsSig(qs: Question[]): string {
 /** 확정 전에 선생님이 하나씩 확인했다고 눌러야 하는 것(독립 점검 Rvk98 꼭 고칠 것 5 · 총괄 ㉰). key 가 같으면 같은 확인 거리 — anaAiConfirm 의 acks 에 모두 있어야 확정한다.
  *  AI 가 확인 필요라 한 줄(uncertain) · 읽지 않은 PDF 쪽 · 분석 빠짐/겹침/목록에 없음 · 문항 수 다름 · 과목 불일치 · 분석 뒤 원문 고침 · 확인 못 한 시험 정보 · AI 확인 요청(review·〔판독 확인〕) · 방향을 못 정한 쪽 */
 export interface Todo { key: string; text: string }
-function todoOf(c: { summary_stale: boolean; read: { page: string; number: string; reason: string; review?: boolean; loose?: boolean }[]; issues: { missing: string[]; dup: string[]; extra: string[] } | null; stale: boolean; items: number; orient: { page: string; note: string }[] },
+type ReadCheck = { page: string; number: string; reason: string; review?: boolean; loose?: boolean };
+/** 열쇠 = 종류 + 개수·지문(검수 Rv286 좋은 4): 선생님이 확인한 뒤 개수나 내용이 바뀌면 열쇠가 달라져 다시 확인해야 확정된다 */
+function todoOf(c: { summary_stale: boolean; all: ReadCheck[]; issues: { missing: string[]; dup: string[]; extra: string[] } | null; stale: boolean; items: number; orient: { page: string; note: string }[];
+  anChecks: { id: string; number: string; reason: string }[]; edits: string },
   a: Record<string, unknown>, gaps: { file: number; missing: number[]; untrusted: boolean }[]): Todo[] {
   const out: Todo[] = [];
   const d = (a.draft ?? null) as Draft | null, info = (Array.isArray(a.info) ? a.info : []) as { id: string; uncertain?: string[] }[];
@@ -180,19 +206,20 @@ function todoOf(c: { summary_stale: boolean; read: { page: string; number: strin
     const n = ids ? info.find((x) => !!ids[i] && x.id === ids[i]) : info[i];
     if (n?.uncertain?.length) out.push({ key: `unc:${ids?.[i] || `#${i}`}`, text: `${q.no || `${i + 1}번째 줄`}: AI 가 확인 필요라고 함${n.uncertain.includes("*") ? "" : `(${n.uncertain.join(", ")})`}` });
   });
-  for (const g of gaps) out.push({ key: `gap:${g.file}`, text: g.untrusted ? `PDF ${g.file}번 파일: 쪽 번호를 확인하지 못함(문항이 빠졌는지 확인)` : `PDF ${g.file}번 파일: AI 가 ${g.missing.join(", ")}쪽을 읽지 않음` });
+  for (const g of gaps) out.push({ key: `gap:${g.file}:${g.untrusted ? "u" : g.missing.join(".")}`, text: g.untrusted ? `PDF ${g.file}번 파일: 쪽 번호를 확인하지 못함(문항이 빠졌는지 확인)` : `PDF ${g.file}번 파일: AI 가 ${g.missing.join(", ")}쪽을 읽지 않음` });
   const is = c.issues;
-  if (is && (is.missing.length || is.dup.length || is.extra.length)) out.push({ key: "issues", text: "AI 분석과 원문 문항이 맞지 않음(빠짐·겹침·목록에 없음 — 위 빨간 줄)" });
-  if (qs.length && c.items && qs.length !== c.items) out.push({ key: "count", text: `초안 문항 ${qs.length}개 ≠ 원문 문항 ${c.items}개` });
+  if (is && (is.missing.length || is.dup.length || is.extra.length)) out.push({ key: `issues:${is.missing.length}/${is.dup.length}/${is.extra.length}:${fp(is)}`, text: "AI 분석과 원문 문항이 맞지 않음(빠짐·겹침·목록에 없음 — 위 빨간 줄)" });
+  if (qs.length && c.items && qs.length !== c.items) out.push({ key: `count:${qs.length}/${c.items}`, text: `초안 문항 ${qs.length}개 ≠ 원문 문항 ${c.items}개` });
   if (a.subject_check === "mismatch") out.push({ key: "subject", text: "AI 가 시험지 과목이 고른 과목과 다르다고 함" });
-  if (c.stale) out.push({ key: "stale", text: "분석한 뒤에 원문을 고쳤는데 분석을 다시 하지 않음" });
-  if (c.summary_stale) out.push({ key: "summary", text: "총평을 쓴 뒤에 문항 표를 고쳤는데 총평을 다시 쓰지 않음(그대로 둘 때만 확인)" });
+  if (c.anChecks.length) out.push({ key: `an:${c.anChecks.length}:${fp(c.anChecks)}`, text: `AI 분석 응답 점검 ${c.anChecks.length}건(키·자료형·허용값 — 위 '분석 응답 점검')` });
+  if (c.stale) out.push({ key: `stale:${fp(c.edits)}`, text: "분석한 뒤에 원문을 고쳤는데 분석을 다시 하지 않음" });
+  if (c.summary_stale) out.push({ key: `summary:${fp(qsSig(qs))}`, text: "총평을 쓴 뒤에 문항 표를 고쳤는데 총평을 다시 쓰지 않음(그대로 둘 때만 확인)" });
   const unknown = Array.isArray(a.unknown) ? (a.unknown as string[]) : [];
-  if (unknown.length) out.push({ key: "meta", text: `시험지에서 확인 못 한 시험 정보(${unknown.map((f) => META_KO[f as MetaField] ?? f).join(", ")}) — 고른 정보가 맞는지` });
-  const rv = c.read.filter((x) => x.review);
-  if (rv.length) out.push({ key: "review", text: `AI 의 확인 요청·앱이 번호로 이은 곳 ${rv.length}건(위 '시험지 원문 점검')` });
-  const lo = c.read.filter((x) => x.loose);
-  if (lo.length) out.push({ key: "loose", text: `앱이 문항에 잇지 못한 원문 ${lo.length}곳(번호 없는 문항·어느 문항의 것인지 모르는 공통 자료) — 원문 편집에서 고쳐 주세요(위 '시험지 원문 점검')` });
-  if (c.orient.length) out.push({ key: "orient", text: `방향을 정하지 못한 쪽: ${c.orient.map((o) => o.page).join(", ")}` });
+  if (unknown.length) out.push({ key: `meta:${unknown.join(".")}`, text: `시험지에서 확인 못 한 시험 정보(${unknown.map((f) => META_KO[f as MetaField] ?? f).join(", ")}) — 고른 정보가 맞는지` });
+  const rv = c.all.filter((x) => x.review);
+  if (rv.length) out.push({ key: `review:${rv.length}:${fp(rv)}`, text: `AI 의 확인 요청·앱이 번호로 이은 곳 ${rv.length}건(위 '시험지 원문 점검')` });
+  const lo = c.all.filter((x) => x.loose);
+  if (lo.length) out.push({ key: `loose:${lo.length}:${fp(lo)}`, text: `앱이 문항에 잇지 못한 원문 ${lo.length}곳(번호 없는 문항·어느 문항의 것인지 모르는 공통 자료) — 원문 편집에서 고쳐 주세요(위 '시험지 원문 점검')` });
+  if (c.orient.length) out.push({ key: `orient:${c.orient.map((o) => o.page).join(".")}`, text: `방향을 정하지 못한 쪽: ${c.orient.map((o) => o.page).join(", ")}` });
   return out;
 }

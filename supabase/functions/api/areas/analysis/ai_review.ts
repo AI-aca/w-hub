@@ -10,8 +10,9 @@ import { lockKey, paperKey, paperOf, putBackup, questionsIn, questionsOf, sameQs
 import { PAPER_LIMIT } from "../../lib/paper_calc.ts";
 import { subjectIn } from "../../lib/naesin_scope.ts";
 import { writePaper } from "./papers.ts";
-import { codeIssues, EXAM_KEY_KO, EXAM_KEYS, type ExamKey, isExamKey, listFields, PROMPT_AREA, TRANSCRIPT_MAX, EXAM_ADDON } from "../../lib/exam_ai.ts";
-import { AREA, checksOf, codeLists, type Draft, keyBody, needState, runOf } from "../../lib/exam_ai_run.ts";
+import { CATEGORIES, codeIssues, EXAM_KEY_KO, EXAM_KEYS, type ExamKey, isExamKey, listFields, PROMPT_AREA, TRANSCRIPT_MAX, EXAM_ADDON } from "../../lib/exam_ai.ts";
+import { AREA, checksOf, codeLists, type Draft, jobOpen, keyBody, needState, runOf } from "../../lib/exam_ai_run.ts";
+import { QF } from "../../lib/paper_calc.ts";
 import { buildQmap, figuresNow, type Qmap } from "../../lib/exam_ai_fig.ts";
 import { directPage, viewUrl } from "../../lib/exam_ai_store.ts";
 
@@ -33,6 +34,9 @@ export default [
       // 줄마다 AI 문항 id(메모 찾기용). 줄 수와 다르면 버린다(메모만 줄 차례로 돌아감 — 저장은 막지 않음)
       const ids = Array.isArray(b.ids) ? b.ids.map((x: unknown) => (typeof x === "string" ? x.slice(0, 40) : "")) : null;
       if (ids && ids.length === d.questions.length) d.ids = ids;
+      // 줄마다 범주(정해진 값이 아니면 빈 값 — 모름). 줄 수와 다르면 버린다
+      const cats = Array.isArray(b.cats) ? b.cats.map((x: unknown) => (typeof x === "string" && CATEGORIES.includes(x) ? x : "")) : null;
+      if (cats && cats.length === d.questions.length) d.cats = cats;
       const [x] = await tx`update exam_analysis.ai_runs set draft = ${tx.json(d as never)}, draft_ver = draft_ver + 1, updated_at = now() where id = ${r.id} returning draft_ver`;
       return { ok: true, draft_ver: x.draft_ver as number, n: d.questions.length };
     },
@@ -40,6 +44,7 @@ export default [
 
   defineAction({
     // 원문(② 결과) 사람이 고친 것 저장(입력): AI 원본은 그대로 두고 transcript_edit 에 따로. transcript = null 이면 고친 것을 지움(AI 원본으로)
+    //   base = 창을 열 때 받은 그 쪽의 고친 때(ea — 고친 적 없으면 ''). 지금과 다르면 쓰지 않고 지금 원문을 돌려준다(conflict — 검수 Rv286 꼭 3, 초안 draft_ver 와 같은 약속)
     name: "anaAiPageEdit", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, me, body: b, access }) => {
       const r = await runOf(tx, ws, access!, b.run_id, true);
@@ -47,12 +52,27 @@ export default [
       const t = b.transcript;
       if (t !== null && (!t || typeof t !== "object" || Array.isArray(t))) fail("원문 모양이 올바르지 않습니다.");
       if (t !== null && JSON.stringify(t).length > TRANSCRIPT_MAX) fail("원문이 너무 깁니다.");
-      const u = await tx`update exam_analysis.ai_pages set transcript_edit = ${t === null ? null : tx.json(t as never)}, edited_by = ${me.email}, edited_at = now()
-        where run_id = ${r.id} and page_key = ${str(b.page_key, 10)} and status = 'read' returning id`;
-      if (!u.length) fail("읽은 쪽이 아닙니다.", 404, "not_found");
+      if (typeof b.base !== "string") fail("원문을 연 때의 정보가 없습니다. 창을 다시 열어 주세요.");
+      const [pg] = await tx`select coalesce(edited_at::text, '') as ea, transcript, transcript_edit, edited_by from exam_analysis.ai_pages
+        where run_id = ${r.id} and page_key = ${str(b.page_key, 10)} and status = 'read' for update`;
+      if (!pg) fail("읽은 쪽이 아닙니다.", 404, "not_found");
+      if (pg.ea !== b.base) return { ok: true, conflict: true, page_key: str(b.page_key, 10), ea: pg.ea, transcript: pg.transcript, transcript_edit: pg.transcript_edit, edited_by: pg.edited_by };
+      const [u] = await tx`update exam_analysis.ai_pages set transcript_edit = ${t === null ? null : tx.json(t as never)}, edited_by = ${me.email}, edited_at = now()
+        where run_id = ${r.id} and page_key = ${str(b.page_key, 10)} and status = 'read' returning edited_at::text as ea`;
       // 고친 이력(0037 ai_page_edits): 고칠 때마다 한 줄(null = AI 원본으로 되돌림)
       await tx`insert into exam_analysis.ai_page_edits (run_id, page_key, transcript, edited_by) values (${r.id}, ${str(b.page_key, 10)}, ${t === null ? null : tx.json(t as never)}, ${me.email})`;
-      return { ok: true };
+      return { ok: true, ea: u.ea as string };
+    },
+  }),
+
+  defineAction({
+    // 원문 고친 이력 보기(열람, 0037 ai_page_edits — 검수 Rv286 좋은 6): 한 쪽의 최근 30판(고친 때·고친 분·AI 원본으로 되돌림인지·그 판 원문). 되돌리기는 화면이 그 판을 anaAiPageEdit 로 다시 저장
+    name: "anaAiPageEdits", who: { area: AREA, need: "viewer" },
+    run: async ({ tx, ws, body: b, access }) => {
+      const r = await runOf(tx, ws, access!, b.run_id);
+      const rows = await tx`select id::int as id, transcript, edited_by, edited_at from exam_analysis.ai_page_edits where run_id = ${r.id} and page_key = ${str(b.page_key, 10)}
+        order by edited_at desc, id desc limit 30`;
+      return { ok: true, edits: rows.map((x) => ({ id: x.id, at: x.edited_at, by: x.edited_by, reset: x.transcript === null, transcript: x.transcript })) };
     },
   }),
 
@@ -64,6 +84,9 @@ export default [
       const r = await runOf(tx, ws, access!, b.run_id, true);
       if (r.status === "confirmed") return { ok: true, again: true, paper_id: r.paper_id };
       needState(r, ["review"], "확정");
+      if (r.mode === "hwpx") fail("한글 변환 전용 분석은 확정하지 않습니다. 분석까지 하려면 [분석·총평 이어 하기]를 눌러 주세요.", 409, "bad_state");
+      // [총평 다시]·[분석 다시]가 도는 중이면 확정하지 않는다(확정이 먼저 끝나면 새 결과가 말없이 버려짐 — 검수 Rv286 좋은 5)
+      if (await jobOpen(tx, r)) fail("AI 가 아직 총평이나 분석을 다시 쓰고 있습니다. 끝난 뒤 확정해 주세요.", 409, "job_running");
       if (Number(b.draft_ver) !== r.draft_ver) return { ok: true, conflict: true, draft: true, draft_ver: r.draft_ver };
       // 확인 거리(checksOf todo — AI 확인 필요 줄·읽지 않은 쪽·문항 수/분석 대조·과목·원문 고침·시험 정보·총평)를 선생님이 하나씩 확인했다고 보내야 확정(총괄 ㉰).
       //   보낸 확인(acks)에 없는 것이 남으면 저장하지 않고 남은 것을 돌려준다(화면이 확인 칸을 다시 보임)
@@ -95,6 +118,9 @@ export default [
       }
       const ver = await writePaper(tx, ws, k, p, c, me.email, "ai");
       const id = p?.id ?? (await paperOf(tx, ws, k))!.id;
+      // 범주(0037 paper_questions.category): 초안 줄마다(빈 줄은 questionsIn 처럼 빼고 차례를 맞춤)
+      const cats = d.cats && d.cats.length === d.questions.length ? d.cats.filter((_, i) => QF.some((f) => f !== "no" && String(d.questions[i]?.[f] ?? "").trim())) : [];
+      for (const [i, c] of cats.entries()) if (c && i < qs.length) await tx`update exam_analysis.paper_questions set category = ${c} where paper_id = ${id} and seq = ${i + 1}`;
       const qmap = await buildQmap(tx, r.id, id); // 문항 그림 잇기(lib/exam_ai_fig.ts): 원문 그림 ↔ 저장 문항 + 내용 지문
       await tx`update exam_analysis.ai_runs set status = 'confirmed', paper_id = ${id}, q_map = ${tx.json(qmap as never)}, confirmed_by = ${me.email}, confirmed_at = now(),
                 updated_at = now() where id = ${r.id}`;

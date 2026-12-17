@@ -14,12 +14,14 @@ import { errLog } from "./errlog.ts";
 import { log } from "./audit.ts";
 import { Fail, fail } from "./util.ts";
 import { stepDeadline } from "./admission_ai.ts";
-import { analyzeKey, analyzeOf, examStats, imageJson, orientOf, pdfJson, readOf, readPdfOf, stepPrompts, textJson, textOnly, EXAM_ADDON } from "./exam_ai.ts";
+import { analyzeKey, analyzeOf, CUT_CODE, CUT_MSG, examStats, imageJson, orientOf, pdfJson, readOf, readPdfOf, stepPrompts, textJson, textOnly, EXAM_ADDON } from "./exam_ai.ts";
+import { unitNotes } from "./exam_ai_cfg.ts";
+import { curOf } from "./paper_calc.ts";
 import { MAX_PAGES, pageImage, pdfFile } from "./exam_ai_store.ts";
 import { PDF_PAGE, PDF_PAGES, pdfNumbers, pdfPageCount } from "./exam_ai_pdf.ts";
 import { judgeMeta, mergeMeta, type MetaCheck } from "./exam_ai_meta.ts";
 import { AREA, codeLists, curKey, qsSig, type Draft, type ExamJobKind, layoutOf, newJob, newReadJob, READ_CHUNK, runById, type RunRow } from "./exam_ai_run.ts";
-import { analysisIssues, analyzeInput, transcriptItems } from "./exam_ai_qs.ts";
+import { analysisIssues, analyzeInput, type TItem, transcriptItems } from "./exam_ai_qs.ts";
 
 export const STEP_LIMIT_MIN = 7;
 const PARALLEL = 4;
@@ -27,6 +29,8 @@ const STEP_KO: Record<string, string> = { orient: "① 쪽 방향 확인 중", r
 const stepName = (s: string) => s.split(":")[0];
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {});
 const errText = (e: unknown): string => { if (!(e instanceof Fail)) errLog("examAi", e); return (e instanceof Fail ? e.message : "서버 오류로 멈췄습니다.").slice(0, 300); };
+/** 쪽 하나의 실패 글: 잘린 응답은 읽기 실패와 구별해 적는다(총괄 결정 5 — 실패한 쪽만 [다시 하기]) */
+const pageErr = (e: unknown): string => (e instanceof Fail && e.code === CUT_CODE ? `${CUT_MSG} 이 쪽 글이 너무 많아 한 번에 받지 못했습니다.` : errText(e));
 
 export interface Claim { id: string; step: number; run: string }
 
@@ -135,8 +139,8 @@ async function orientStep(ws: string, runId: number, until: number): Promise<Ste
   const res = await pool(prep.pages, async (pg) => {
     try {
       const { data } = await imageJson(prep.p.key, await pageImage(pg.thumb_path), `${prep.p.text.common}\n\n${prep.p.text.orient}\n\n[page_id] ${pg.page_key}`, until);
-      return { id: pg.id, ok: true as const, ...orientOf(data) };
-    } catch (e) { return { id: pg.id, ok: false as const, error: errText(e) }; }
+      return { id: pg.id, ok: true as const, ...orientOf(data, pg.page_key) };
+    } catch (e) { return { id: pg.id, ok: false as const, error: pageErr(e) }; }
   });
   return {
     write: async (tx) => {
@@ -161,8 +165,8 @@ async function readStep(ws: string, runId: number, ids: number[], until: number)
     try {
       const input = JSON.stringify({ page_id: pg.page_key, subjects: prep.subjects });
       const { data } = await imageJson(prep.p.key, await pageImage(pg.fixed_path || pg.image_path), `${prep.p.text.common}\n\n${prep.p.text.read}\n\n${EXAM_ADDON.read}\n\n[입력]\n${input}`, until);
-      return { id: pg.id, ok: true as const, ...readOf(data) };
-    } catch (e) { return { id: pg.id, ok: false as const, error: errText(e) }; }
+      return { id: pg.id, ok: true as const, ...readOf(data, pg.page_key) };
+    } catch (e) { return { id: pg.id, ok: false as const, error: pageErr(e) }; }
   });
   return {
     write: async (tx) => {
@@ -217,33 +221,67 @@ async function readPdfStep(ws: string, runId: number, fileSeq: number, until: nu
   };
 }
 
-/** 시험 정보·단원 목록 등 ③④ 에 넣는 시험 설명 */
-const examInfo = (r: RunRow) => ({ school: r.school, level: r.level, school_year: r.school_year, grade: r.grade, semester: r.semester, period: r.period, subject: r.subject });
+/** 시험 정보(학교·학년·학기·과목·교육과정 — 원장님 프롬프트 63줄) 등 ③④ 에 넣는 시험 설명. 교육과정은 학년도·학년으로 정한 개정(단원 목록과 같은 규칙 curOf) */
+const examInfo = (r: RunRow) => ({ school: r.school, level: r.level, school_year: r.school_year, grade: r.grade, semester: r.semester, period: r.period, subject: r.subject,
+  curriculum: curOf(r.school_year, r.grade) === "22개정" ? "2022 개정 교육과정" : "2015 개정 교육과정" });
 
-/** ③ 문항 분석: 쪽 원문(사람이 고친 것이 있으면 그것)에서 앱이 만든 문항 목록(id · 이어진 문항 합침 · 공통 자료 — lib/exam_ai_qs.ts, 정답 뺌) + 시험 정보 + 선택 목록(단원은 이 학년·개정 목록).
- *  결과는 입력 문항마다 하나인지 앱이 대조해 빠짐·겹침·목록에 없는 문항을 analysis.issues 에 남긴다(검수 화면이 보여 줌). 분석한 때(at)는 '원문이 바뀌었음' 판정에 쓴다 */
+/** ③ 결과 여럿(문항을 나눠 부른 것) 합치기: 문항은 차례대로 · 과목 확인은 하나라도 mismatch 면 mismatch, 모두 같으면 그 값, 그 밖은 unknown · 출제 단원은 합침 */
+function mergeParts(parts: unknown[]): unknown {
+  if (parts.length === 1) return parts[0];
+  const os = parts.map((p) => obj(p)), scs = os.map((o) => String(o.subject_check ?? ""));
+  return {
+    subject_check: scs.includes("mismatch") ? "mismatch" : scs.every((x) => x === scs[0]) ? scs[0] : "unknown",
+    cover_scope_text: os.map((o) => o.cover_scope_text).find((v) => typeof v === "string" && v.trim()) ?? "",
+    scope_units: [...new Set(os.flatMap((o) => (Array.isArray(o.scope_units) ? o.scope_units : [])))],
+    questions: os.flatMap((o) => (Array.isArray(o.questions) ? o.questions : [])),
+  };
+}
+
+/** ③ 문항 분석: 쪽 원문(사람이 고친 것이 있으면 그것)에서 앱이 만든 문항 목록(id · 이어진 문항 합침 · 공통 자료 — lib/exam_ai_qs.ts, 정답 뺌) + 시험 정보 + 선택 목록
+ *  (단원은 이 학년·개정 목록, 이름마다 설명 — 없으면 빈 글).
+ *  잘린 응답(출력 한도)이면 문항을 반씩 나눠 다시 부른다(원장님 프롬프트 94줄 · 총괄 결정 5). 한 문항까지 나눠도 잘리면 그 문항 번호와 함께 멈춘다.
+ *  결과는 입력 문항마다 하나인지 앱이 대조해 빠짐·겹침·목록에 없는 문항을 analysis.issues 에, 응답 점검(키·자료형·허용값)을 analysis.checks 에 남긴다.
+ *  '분석 뒤 원문 고침'(stale) 판정: 원문을 읽은 그 거래에서 쪽마다 고친 때(edited_at)를 analysis.seen 에 적어 두고, 지금 값과 견준다(검수 Rv286 꼭 1 —
+ *  AI 를 기다리는 동안 고친 원문도 잡고, 서버 함수와 DB 의 시계 차이도 없다) */
 async function analyzeStep(ws: string, runId: number, until: number): Promise<StepOut> {
   const prep = await db(async (tx) => {
     const r = await runById(tx, ws, runId);
     if (!r) fail("분석을 찾지 못했습니다.");
     const layout = await layoutOf(tx, r!.center_id, r!.subject), lists = await codeLists(tx, ws, r!.subject, r!.level, r!.grade, r!.school_year);
-    const pages = await tx`select page_key, coalesce(transcript_edit, transcript) as t from exam_analysis.ai_pages where run_id = ${runId} and status = 'read' order by seq`;
-    return { r: r!, layout, lists, pages, p: await stepPrompts(tx, ws, ["common", analyzeKey(layout)]) };
+    const pages = await tx`select page_key, coalesce(transcript_edit, transcript) as t, coalesce(edited_at::text, '') as ea from exam_analysis.ai_pages where run_id = ${runId} and status = 'read' order by seq`;
+    const notes = await unitNotes(tx, ws, r!.subject, r!.level);
+    return { r: r!, layout, lists, pages, notes, p: await stepPrompts(tx, ws, ["common", analyzeKey(layout)]) };
   });
   const { lists } = prep;
+  const seen = Object.fromEntries(prep.pages.map((x) => [x.page_key as string, x.ea as string]));
   const items = transcriptItems(prep.pages as unknown as { page_key: string; t: unknown }[]);
   const scope = prep.pages.map((x) => (x.t as { cover_scope_text?: unknown } | null)?.cover_scope_text).find((v) => typeof v === "string" && v.trim()) ?? "";
-  const input = { exam: examInfo(prep.r), units: lists.unit, forms: lists.form, difficulties: lists.difficulty, qtypes: lists.qtype, sources: lists.source, variants: lists.variant,
-    cover_scope_text: scope, ...analyzeInput(items) };
-  const { data } = await textJson(prep.p.key, `${prep.p.text.common}\n\n${prep.p.text[analyzeKey(prep.layout)]}\n\n[입력]\n${JSON.stringify(input)}`, until);
-  const a = analyzeOf(data, prep.layout);
+  const base = { exam: examInfo(prep.r), units: lists.unit.map((name) => ({ name, description: prep.notes.get(name) ?? "" })), forms: lists.form, difficulties: lists.difficulty,
+    qtypes: lists.qtype, sources: lists.source, variants: lists.variant, cover_scope_text: scope };
+  const head = `${prep.p.text.common}\n\n${prep.p.text[analyzeKey(prep.layout)]}\n\n[입력]\n`;
+  const parts: unknown[] = [];
+  let calls = 0;
+  const run = async (its: TItem[]): Promise<void> => {
+    calls++;
+    try { parts.push((await textJson(prep.p.key, head + JSON.stringify({ ...base, ...analyzeInput(its) }), until)).data); } catch (e) {
+      if (!(e instanceof Fail && e.code === CUT_CODE)) throw calls > 1 && e instanceof Fail ? new Fail(`출력 한도 때문에 문항을 나눠 다시 부르다가 멈췄습니다: ${e.message}`, e.status, e.code) : e;
+      if (its.length < 2) fail(`${CUT_MSG} 문항을 하나씩 나눠 불러도 잘렸습니다(${its[0]?.number || its[0]?.id || "?"}번). [분석 다시]를 눌러 주세요.`, 502, CUT_CODE);
+      const h = Math.ceil(its.length / 2);
+      await run(its.slice(0, h));
+      await run(its.slice(h));
+    }
+  };
+  await run(items);
+  const data = mergeParts(parts);
+  const a = analyzeOf(data, prep.layout, { ids: items.map((q) => q.id), lists: { form: lists.form, unit: lists.unit, difficulty: lists.difficulty } });
   const raw = JSON.stringify(data).length > 400_000 ? { questions: a.info, subject_check: a.subject_check, trimmed: true } : data;
   const issues = analysisIssues(items, a.questions.map((q, i) => ({ id: a.info[i]?.id ?? "", no: q.no })));
   const at = new Date().toISOString();
-  const draft: Draft = { questions: a.questions, comment: "", author: "", ids: a.questions.map((_, i) => a.info[i]?.id ?? "") };
+  const draft: Draft = { questions: a.questions, comment: "", author: "", ids: a.questions.map((_, i) => a.info[i]?.id ?? ""), cats: a.cats };
+  const analysis = { raw, info: a.info, subject_check: a.subject_check, issues, at, seen, checks: a.checks, scope_units: a.scope_units, cover_scope_text: a.cover_scope_text || scope, calls };
   return {
     write: async (tx) => {
-      await tx`update exam_analysis.ai_runs set analysis = ${tx.json({ raw, info: a.info, subject_check: a.subject_check, issues, at } as never)}, draft = ${tx.json(draft as never)},
+      await tx`update exam_analysis.ai_runs set analysis = ${tx.json(analysis as never)}, draft = ${tx.json(draft as never)},
                 draft_ver = draft_ver + 1, updated_at = now() where id = ${runId} and status in ('analyzing', 'review')`;
       await runMeta(tx, runId, prep.p.key.model, prep.p.vers);
     },
@@ -281,9 +319,12 @@ export async function judgeRun(tx: Tx, ws: string, r: RunRow): Promise<MetaCheck
   const roster = await tx`select s.id::int as id, s.name, s.center_id::int as center_id from org.schools s join org.centers c on c.id = s.center_id
     where s.workspace_id = ${ws} and s.level = ${r.level} and c.kind = 'current' and c.active`;
   const subjects = (await tx`select name from exam_analysis.subjects where center_id = ${r.center_id}`).map((x) => x.name as string);
-  const check = judgeMeta(merged, curKey(r), roster as unknown as { id: number; name: string; center_id: number }[], subjects);
+  // 선생님이 '같은 학교'라고 확인한 시험지 학교 글자(anaAiMeta school_ok)는 다시 판정해도 이어 간다
+  const schoolOk = String((r.meta_check as MetaCheck | null)?.school_ok ?? "");
+  const check = judgeMeta(merged, curKey(r), roster as unknown as { id: number; name: string; center_id: number }[], subjects, schoolOk);
+  // 같으면 한글 변환 전용(mode hwpx)은 바로 검수(원문)로, 아니면 ③ 분석으로
   await tx`update exam_analysis.ai_runs set detected_meta = ${tx.json(merged as never)}, meta_check = ${tx.json(check as never)},
-            status = ${check.mismatch ? "meta" : "analyzing"}, updated_at = now() where id = ${r.id}`;
+            status = ${check.mismatch ? "meta" : r.mode === "hwpx" ? "review" : "analyzing"}, updated_at = now() where id = ${r.id}`;
   return check;
 }
 
@@ -303,11 +344,16 @@ async function finishPhase(tx: Tx, ws: string, kind: ExamJobKind, runId: number,
     return "쪽 방향을 확인했습니다.";
   }
   if (kind === "exam_read") {
-    if (failed) return await stopAt(`${failed}쪽을 읽지 못했습니다. [다시 하기]를 누르면 그 쪽만 다시 읽습니다.`);
+    if (failed) {
+      // 잘린 응답(출력 한도)은 읽기 실패와 나누어 알린다(총괄 결정 5)
+      const [{ cut }] = await tx`select count(*)::int as cut from exam_analysis.ai_pages where run_id = ${runId} and status = 'failed' and error like ${CUT_MSG.slice(0, 20) + "%"}`;
+      return await stopAt(`${failed}쪽을 읽지 못했습니다${cut ? `(그중 ${cut}쪽은 결과가 출력 한도에서 잘림)` : ""}. [다시 하기]를 누르면 그 쪽만 다시 읽습니다.`);
+    }
     const [{ read }] = await tx`select count(*)::int as read from exam_analysis.ai_pages where run_id = ${runId} and status = 'read'`;
     if (!read) return await stopAt("시험지에서 읽은 쪽이 없습니다. [다시 하기]를 눌러 주세요.");
     const { mismatch } = await judgeRun(tx, ws, r);
     if (mismatch) return "시험지 정보가 고른 값과 다릅니다. 확인해 주세요.";
+    if (r.mode === "hwpx") return "시험지 글자를 모두 읽었습니다. 원문을 확인한 뒤 한글 파일로 받으세요."; // 한글 변환 전용: ③④ 없이 검수(원문)
     await newJob(tx, ws, by, runId, "exam_analyze", ["analyze", "summary"]);
     return "시험지 글자를 모두 읽었습니다.";
   }

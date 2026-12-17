@@ -125,6 +125,18 @@ export function readChecks(t0: unknown): { number: string; reason: string; revie
   const t = (t0 && typeof t0 === "object" ? t0 : {}) as Record<string, unknown>, out: { number: string; reason: string; review?: boolean; loose?: boolean }[] = [];
   const kind = str(t.kind, 20);
   if (kind && !KINDS.includes(kind)) out.push({ number: "", reason: `쪽 종류 '${kind}' 은 정해진 값이 아님` });
+  // 키·자료형(원장님 프롬프트 94줄): 쪽 종류·목록 칸 · 문항마다 number 글자·continued 참거짓·blocks 목록 · 블록 종류
+  if (!kind) out.push({ number: "", reason: "쪽 종류(kind)가 없음" });
+  for (const k of ["questions", "shared", "review"]) if (t[k] !== undefined && !Array.isArray(t[k])) out.push({ number: "", reason: `${k} 가 목록이 아님` });
+  const BLOCKS = ["text", "choices", "box", "table", "figure"];
+  for (const q0 of arr(t.questions)) {
+    const q = (q0 ?? {}) as Record<string, unknown>, n = str(q.number, 40);
+    if (q.number !== undefined && typeof q.number !== "string") out.push({ number: n, reason: "number 가 글자가 아님" });
+    if (q.continued !== undefined && typeof q.continued !== "boolean") out.push({ number: n, reason: "continued 가 참·거짓이 아님" });
+    if (!Array.isArray(q.blocks)) out.push({ number: n, reason: "blocks 가 목록이 아님" });
+    const bad = arr(q.blocks).filter((b) => !b || typeof b !== "object" || !BLOCKS.includes(String((b as Blk).type))).length;
+    if (bad) out.push({ number: n, reason: `정해진 종류(text·choices·box·table·figure)가 아닌 블록 ${bad}개 — 한글 파일에서 빠짐` });
+  }
   if (NOT_EXAM.includes(kind.trim()) && (arr(t.questions).length || arr(t.shared).length)) {
     out.push({ number: "", reason: `쪽 종류를 '${kind.trim()}'(으)로 읽어 이 쪽의 문항 ${arr(t.questions).length}개·공통 자료 ${arr(t.shared).length}개를 시험 문항에서 뺐습니다. 시험 문항이 맞으면 쪽 종류를 고쳐 주세요` });
   }
