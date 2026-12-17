@@ -4,6 +4,7 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { burst, folded } from "./toast_kit";
 import { API, SIGN, WEB } from "./urls";
 
 test.describe.configure({ mode: "serial" });
@@ -88,6 +89,26 @@ test("학교별 추이: 두 그래프(평균·90점 이상 비율)와 회차별 
   await expect(rows.nth(0)).toContainText(`${year - 1}학년도 2학기 기말고사`);
   await expect(main.locator(".nr-legend").first()).toContainText("센터 전체");
   await shot(page, "76_내신_학교별추이");
+});
+
+test("학교별 추이: 잇달아 난 알림이 그래프·표를 덮지 않음 — 앞의 성공 알림은 접힘 · 다른 화면으로 옮기면 접힘(1440·390)", async ({ page }) => {
+  await open(page, "nr-vw@test.kr", "school");
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await expect(page.locator(".main").getByRole("img", { name: "추이 그래프" })).toHaveCount(2);
+    await burst(page);
+    await shot(page, `toast_naesin_${w}`);
+    await folded(page, w);
+  }
+  // 앞 화면의 성공 알림은 다른 화면으로 옮기면 접힘(1초 안에 난 것은 옮긴 화면에서 보라고 낸 것이라 남김)
+  await page.evaluate(() => document.documentElement.style.setProperty("--toast-life", "10000ms"));
+  await page.evaluate(() => import("/src/shared/ui/ui.ts").then((u) => u.toast("가상 앞 화면 알림", "ok")));
+  await page.waitForTimeout(1200);
+  await page.evaluate(() => { location.hash = location.hash.replace("/school", "/student"); });
+  await expect(page.locator(".main h1")).toHaveText("학생별 추이");
+  await expect(page.locator("#toasts .toast", { hasText: "가상 앞 화면 알림" })).toHaveCount(0);
+  await page.evaluate(() => document.documentElement.style.removeProperty("--toast-life"));
+  await page.setViewportSize({ width: 1280, height: 720 });
 });
 
 test("학생별 추이: 학교를 고르면 학생 표 → 이름을 누르면 한 학생(작년 중1 → 올해 중2 한 줄)", async ({ page }) => {

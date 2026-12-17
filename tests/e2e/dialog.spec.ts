@@ -343,10 +343,9 @@ for (const [w, h] of [[1440, 900], [390, 844]] as const) {
     await page.evaluate(() => document.documentElement.style.setProperty("--toast-life", "200ms"));
     await page.waitForTimeout(700);
     await expect(t).toBeVisible();
-    // 성공 알림 셋이 와도 실패 알림은 밀리지 않음(넷이면 가장 오래된 성공 알림이 '외 1건'으로 숨음)
+    // 성공 알림 셋이 와도 실패 알림은 밀리지 않음(둘까지 보일 때 숨는 차례는 성공 알림 먼저 — fix/toast-cover)
     for (const m of ["가상 성공 1", "가상 성공 2", "가상 성공 3"]) await page.evaluate((m) => import("/src/shared/ui/ui.ts").then((u) => u.toast(m, "ok")), m);
     await expect(t).toBeVisible();
-    await expect(dlg.locator("#toasts .toast.more")).toHaveText("외 1건");
     // 확인 창이 위에 겹치면 알림 상자는 맨 위 창(확인 창)으로 옮겨 가고, 닫히면 돌아온다
     await dlg.getByLabel("이름").fill("겹침");
     await page.keyboard.press("Escape");
@@ -482,23 +481,33 @@ test("움직임 빈 자리(뼈대 10절): 탭·왼쪽 목록·저장 표시·좁
 });
 
 for (const [w, h] of WIDTHS) {
-  test(`알림 ${w}: 한 자리 · 머리 줄 안 가림 · 같은 알림 합침 · 셋까지`, async ({ page }) => {
+  test(`알림 ${w}: 한 자리 · 머리 줄 안 가림 · 같은 알림 합침 · 앞의 성공 알림은 접음 · 실패 알림은 둘까지`, async ({ page }) => {
     await page.setViewportSize({ width: w, height: h });
     await owner(page, `/#/weiz/class/${term}/overview`);
     await expect(page.locator(".head h1")).toHaveText("수업 현황");
     // 화면이 쓰는 것과 같은 toast()(개발 서버의 같은 모듈)
     const say = (m: string, k = "ok") => page.evaluate(([m, k]) => import("/src/shared/ui/ui.ts").then((u) => u.toast(m, k as "ok")), [m, k]);
     const live = page.locator("#toasts .toast:not(.out)");
-    // 셋까지·외 n건을 보는 동안 앞 알림이 시간이 다 되어 빠지지 않게 남는 시간을 넉넉히(4초, 변수)
+    // 둘까지·외 n건을 보는 동안 앞 알림이 시간이 다 되어 빠지지 않게 남는 시간을 넉넉히(4초, 변수)
     await page.evaluate(() => document.documentElement.style.setProperty("--toast-life", "4000ms"));
     await say("저장했습니다.");
     await say("저장했습니다.");
     await expect(live, "같은 알림 두 번 → 하나").toHaveCount(1);
-    for (const m of ["가상 알림 1", "가상 알림 2", "가상 알림 3", "가상 알림 4"]) await say(m);
     const shown = page.locator("#toasts .toast:not(.out):not(.more):visible");
-    await expect(shown, "셋까지만 보임").toHaveCount(3);
-    await expect(shown).toHaveText(["가상 알림 2", "가상 알림 3", "가상 알림 4"]);
-    await expect(page.locator("#toasts .toast.more"), "넘친 것은 '외 n건'").toHaveText("외 2건"); // '저장했습니다.'·'가상 알림 1'
+    // 한 번에 함께 난 알림은 접지 않고 둘까지 보임 — 넘친 것은 '외 n건'
+    await page.waitForTimeout(1200);
+    for (const m of ["가상 알림 1", "가상 알림 2", "가상 알림 3"]) await say(m);
+    await expect(shown, "1초 넘게 앞서 난 '저장했습니다.'는 접히고, 함께 난 셋 가운데 둘까지 보임").toHaveText(["가상 알림 2", "가상 알림 3"]);
+    await expect(page.locator("#toasts .toast.more"), "넘친 것은 '외 n건'").toHaveText("외 1건"); // '가상 알림 1'
+    // 다음 단계(1초 뒤)의 알림이 오면 앞 단계의 보통·성공 알림은 모두 접힘
+    await page.waitForTimeout(1200);
+    await say("가상 알림 4");
+    await expect(shown, "앞 단계 알림은 접힘").toHaveText(["가상 알림 4"]);
+    await expect(page.locator("#toasts .toast.more")).toHaveCount(0);
+    // 실패 알림은 접히지 않음 — 숨기는 차례: 보통·성공 먼저, 그다음 오래된 실패
+    for (const m of ["가상 실패 1", "가상 실패 2", "가상 실패 3"]) await say(m, "bad");
+    await expect(shown, "둘까지만 보임").toHaveText(["가상 실패 2", "가상 실패 3"]);
+    await expect(page.locator("#toasts .toast.more"), "넘친 것은 '외 n건'").toHaveText("외 2건"); // '가상 알림 4'(방금 난 것이라 접히지 않고 숨음)·'가상 실패 1'
     await page.locator("#toasts").evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
     const geo = await page.evaluate(() => {
       const t = document.getElementById("toasts")!.getBoundingClientRect(), hd = document.querySelector(".head")!.getBoundingClientRect();
@@ -508,7 +517,9 @@ for (const [w, h] of WIDTHS) {
     if (w < 768) expect([geo.bottom, geo.center], "좁은 화면: 아래 가운데").toEqual([16, 0]);
     else expect([geo.right, geo.bottom], "오른쪽 아래").toEqual([24, 24]);
     await shot(page, `dlg_알림_${w}`);
-    // 남는 시간은 변수(--toast-life) 뒤 사라진다(숨었던 것은 보인 뒤부터 셈)
+    // 실패 알림은 [알림 닫기]까지 남고, 보통 알림은 남는 시간(--toast-life) 뒤 사라진다(숨었던 것은 보인 뒤부터 셈)
+    for (let i = 0; i < 3; i++) await page.locator("#toasts .toast.bad:visible").first().getByRole("button", { name: "알림 닫기" }).click();
+    await page.mouse.move(1, 300); // 마우스가 알림 위에 남아 있으면 남는 시간을 세지 않음(읽는 동안 멈춤)
     await expect(page.locator("#toasts .toast")).toHaveCount(0, { timeout: 14_000 });
   });
 }
