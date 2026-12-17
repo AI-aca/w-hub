@@ -6,7 +6,7 @@
 //   6 (D3) 요일 틀이 비어 있으면 [주차 일괄 생성]이 잠기고 까닭 한 줄(날짜별 회차에서는 요일 틀로 가는 링크) — 12-17 결정 Q2 로 머리 단추 줄 밖 본문 맨 위
 //   7 (D2) 리포트 차수는 '리포트 n차'(묶음 이름 '리포트 차수'), 실전특강 성적표 회차는 'n회차'
 //   8 (독립 둘러보기 12-17) 열람에게 고치는 방법 글을 보이지 않음(시간표 · 날짜별 회차 · 수업 현황 · 출제 통계), 출제 통계 기록 없음은 한 번, 390 성적표 조건 요약 n회차
-//   9 (12-17 결정 Q1~Q5) 모의 성적 입력 만점·평균 줄 이름 · 시간표 잠금 까닭은 본문 맨 위 · 출제 통계 첫 시험 = 기록 있는 마지막 시험 ·
+//   9 (12-17 결정 Q2~Q5, Q1 만점·평균 줄 이름은 사용 안내 영상을 다시 찍어야 해 #243 뒤 따로) 시간표 잠금 까닭은 본문 맨 위 · 출제 통계 첫 시험 = 기록 있는 마지막 시험 ·
 //     표 위 안내는 390 에서 세 줄 이하(옮긴 글은 사용 안내의 실전특강 사용법 글에) · 390 모의 접힌 요약에 시험 이름 없음
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
@@ -168,12 +168,10 @@ const linesAbove = (page: Page) => page.evaluate(() => {
     .reduce((n, e) => n + Math.round(e.getBoundingClientRect().height / (parseFloat(getComputedStyle(e).lineHeight) || 20)), 0);
 });
 
-test("9 (12-17 결정) Q1 만점·평균 줄 이름 · Q5 390 접힌 요약에 시험 이름 없음", async ({ page }) => {
+test("9 (12-17 결정) Q5 390 접힌 요약에 시험 이름 없음", async ({ page }) => {
   await open(page, `/#/${WS}/mock`);
   await calm(page);
   await expect(page.locator("main h1")).toHaveText("성적 입력");
-  await expect(page.locator("table.mki thead tr.mx th.rl")).toHaveText("만점");
-  await expect(page.locator("table.mki thead tr.av th.rl")).toHaveText("평균");
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByLabel("시험", { exact: true })).toBeVisible();
   await expect(page.locator("main .cond-sum")).toBeVisible();
