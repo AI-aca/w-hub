@@ -1,0 +1,122 @@
+// 온라인 진단 옛 자료(diag_sheet.ts 13종 줄) → W-HUB 0031 표가 담는 칸만 남긴 꼴(projection). 총괄 결정(B안, 12-17).
+//   SQL 어댑터(diag_store_sql.ts)는 DB 에서 이 꼴 그대로 다시 읽는다. 그래서 plan · run · compare 는 원본·대상 모두 이 꼴로 개수·sha256 을 견준다.
+//   0031 에 칸이 없는 값은 옮기지 않고 EXCLUDED(칸 단위 '일부러 다름')와 dropped(값 단위 개수)로 보고한다. 화면이 읽는 칸(score_breakdown·config)에 숨겨 넣지 않는다.
+// 순수 함수(DB 없음). 출력에는 개수·칸 이름만(학생 이름·점수 없음).
+import { type Kind, KINDS, type Rec, type Records } from "./diag_sheet.ts";
+
+/** 0031 에 칸이 없어 옮기지 않는 칸(종류 · 칸 · 까닭) */
+export const EXCLUDED: { kind: Kind; field: string; why: string }[] = [
+  { kind: "settings", field: "(종류 전체)", why: "일반 설정 키/값을 담을 작업공간 표가 없음(bank.settings 는 고유명사·세부영역뿐, core.settings 는 전역 표). 로고·배너는 '로고·배너'로, 시험지·학급은 따로 옮김" },
+  { kind: "class_avg", field: "legacy_row", why: "diag_class_avg 에 원본 행 번호 칸 없음" },
+  { kind: "papers", field: "created_date", why: "bank.papers 에 만든 날 칸 없음(시험 학년도 school_year 계산에만 씀 — 연도가 없으면 실행일 연도)" },
+  { kind: "questions", field: "image(url:…)", why: "드라이브 주소가 아닌 사진 글자는 bank.media 줄이 없어 이을 수 없음(빈칸으로)" },
+  { kind: "questions", field: "choices(배열 아님)", why: "choices 칸은 jsonb 배열만(읽지 못한 보기 글자는 빈 배열로)" },
+  { kind: "bundles", field: "image·audio(url:…)", why: "드라이브 주소가 아닌 글자는 bank.media 줄이 없어 이을 수 없음(빈칸으로)" },
+  { kind: "attempts", field: "rate", why: "assess.attempts 에 정답률 칸 없음(총점·만점으로 다시 셈)" },
+  { kind: "attempts", field: "input_mode", why: "assess.attempts 에 입력 방식 칸 없음" },
+  { kind: "attempts", field: "test_date 의 시각", why: "test_date 는 date 칸(날만). 날짜 꼴이 아닌 글자는 빈 값" },
+  { kind: "item_details", field: "raw·len", why: "문항별상세 원문 JSON 글자를 담을 칸 없음(원문 지문 대조는 못 함 — 문항마다 펼친 값만 대조)" },
+  { kind: "item_details", field: "items[].id·type·correct_answer·graded·verified", why: "assess.items·item_scores 에 칸 없음" },
+  { kind: "comments", field: "section_raw 줄", why: "영역 코멘트 JSON 을 읽지 못한 원문 한 줄 — attempt_comments 는 영역 이름 없는 'section' 줄을 막음" },
+];
+
+export interface Projected { records: Records; dropped: Record<string, number> }
+
+const bump = (o: Record<string, number>, k: string) => { o[k] = (o[k] ?? 0) + 1; };
+const str = (v: unknown) => (v == null ? "" : String(v));
+/** 'drive:<ID>' 이고 그 ID 의 미디어 줄이 있으면 그대로, 아니면 '' */
+const ref = (v: unknown, has: (id: string) => boolean, drop: () => void) => {
+  const t = str(v);
+  if (t === "") return "";
+  if (t.startsWith("drive:") && has(t.slice(6))) return t;
+  drop();
+  return "";
+};
+
+/** 13종 → 0031 이 담는 꼴. key 는 그대로(다시 돌려도 같음) */
+export function projectDiag(src: Records, today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10)): Projected {
+  const year = (t: unknown) => {
+    const y = Number(str(t).match(/(20\d\d|2100)/)?.[1]);
+    return y >= 2000 && y <= 2100 ? y : Number(today.slice(0, 4));
+  };
+  const out = Object.fromEntries(KINDS.map((k) => [k, [] as Rec[]])) as unknown as Records, dropped: Record<string, number> = {};
+  const media = new Set(src.media.filter((m) => str(m.data.drive_id) !== "").map((m) => `${m.data.paper}\u0000${m.data.kind}\u0000${m.data.drive_id}`));
+  const bundles = new Set(src.bundles.map((b) => `${b.data.paper}\u0000${b.data.set_id}`));
+  const push = (k: Kind, key: string, data: Record<string, unknown>) => out[k].push({ key, data });
+  if (src.settings.length) dropped["설정 줄(옮기지 않음)"] = src.settings.length;
+  for (const r of src.classes) push("classes", r.key, { grade: r.data.grade, name: r.data.name, sort: r.data.sort, is_below: r.data.is_below });
+  for (const r of src.class_avg) { const { legacy_row: _, ...d } = r.data; push("class_avg", r.key, d); }
+  for (const r of src.papers) {
+    const d = r.data;
+    if (d.time_limit_min == null) bump(dropped, "시험지 권장 시간 빈칸 → 0(무제한)");
+    if (!/(20\d\d|2100)/.test(str(d.created_date))) bump(dropped, "시험지 만든 날 없음 → 시험 학년도는 실행일 연도");
+    push("papers", r.key, {
+      name: d.name, classification: d.classification, target_grade: d.target_grade, time_limit_min: d.time_limit_min ?? 0, sort: d.sort, deleted: false,
+      school_year: year(d.created_date),
+    });
+  }
+  for (const r of src.deleted_papers) push("deleted_papers", r.key, { ...r.data, school_year: year(r.data.deleted_at_legacy) });
+  for (const r of src.questions) {
+    const d = r.data, p = str(d.paper), no = str(d.no);
+    let choices = d.choices;
+    if (!Array.isArray(choices)) { if (choices != null) bump(dropped, "문항 보기 배열 아님 → 빈 배열"); choices = []; }
+    if (d.score == null) bump(dropped, "문항 배점 빈칸 → 0");
+    if (d.qtype === "") bump(dropped, "문항 유형 빈칸 → 객관형(DB 기본값)");
+    if (d.difficulty === "") bump(dropped, "문항 난이도 빈칸 → 중(DB 기본값)");
+    const set = str(d.set_id);
+    if (set !== "" && !bundles.has(`${p}\u0000${set}`)) bump(dropped, "문항 세트번호가 없는 묶음 → 빈칸");
+    push("questions", r.key, {
+      paper: p, no: /^\d+$/.test(no) ? Number(no) : no, legacy_row: d.legacy_row, section: d.section, sub_type: d.sub_type,
+      qtype: d.qtype || "객관형", difficulty: d.difficulty || "중", score: d.score ?? 0, title: d.title, passage: d.passage,
+      image: ref(d.image, (id) => media.has(`${p}\u0000image\u0000${id}`), () => bump(dropped, "문항 사진 미디어 줄 없음 → 빈칸")),
+      choices, answer: d.answer, model_answer: d.model_answer, set_id: set !== "" && bundles.has(`${p}\u0000${set}`) ? set : "", label_type: d.label_type,
+    });
+  }
+  for (const r of src.bundles) {
+    const d = r.data, p = str(d.paper);
+    if (d.max_play == null) bump(dropped, "묶음 최대 재생 횟수 빈칸 → 1(DB 기본값)");
+    push("bundles", r.key, {
+      paper: p, set_id: d.set_id, legacy_row: d.legacy_row, title: d.title, body: d.body,
+      image: ref(d.image, (id) => media.has(`${p}\u0000image\u0000${id}`), () => bump(dropped, "묶음 사진 미디어 줄 없음 → 빈칸")),
+      audio: ref(d.audio, (id) => media.has(`${p}\u0000audio\u0000${id}`), () => bump(dropped, "묶음 오디오 미디어 줄 없음 → 빈칸")),
+      linked_nos: d.linked_nos, max_play: d.max_play ?? 1,
+    });
+  }
+  for (const r of src.media) push("media", r.key, { ...r.data });
+  for (const r of src.brand) push("brand", r.key, { ...r.data });
+  for (const r of src.attempts) {
+    const d = r.data, td = str(d.test_date).match(/^(\d{4}-\d{2}-\d{2})/)?.[1] ?? null;
+    if (td == null && str(d.test_date) !== "") bump(dropped, "응시일 날짜 꼴 아님 → 빈 값");
+    push("attempts", r.key, {
+      paper: d.paper, legacy_ref: d.legacy_ref, legacy_row: d.legacy_row, test_date: td, name: d.name, grade: d.grade, class_name: d.class_name,
+      total: d.total, max: d.max, breakdown: d.breakdown,
+    });
+  }
+  for (const r of src.item_details) {
+    const d = r.data, items = (d.items ?? []) as Record<string, unknown>[];
+    if (d.items == null) bump(dropped, "문항별상세 읽지 못함 → 문항 0");
+    push("item_details", r.key, {
+      paper: d.paper, legacy_row: d.legacy_row,
+      items: items.map((i) => ({
+        no: str(i.no) || "-", section: str(i.section), difficulty: str(i.difficulty), max: i.max ?? 0, score: i.score ?? null,
+        answer: i.answer == null ? null : typeof i.answer === "string" ? i.answer : JSON.stringify(i.answer),
+        correct: i.correct ?? null, ai_graded: i.ai_graded ?? false, feedback: i.feedback ?? "",
+      })),
+    });
+  }
+  for (const r of src.comments) {
+    if (r.key.endsWith(":section_raw")) { bump(dropped, "영역 코멘트 원문 줄(옮기지 않음)"); continue; }
+    push("comments", r.key, { kind: r.data.kind, section: r.data.section, body: r.data.body });
+  }
+  for (const r of src.prompts) push("prompts", r.key, { text: r.data.text });
+  return { records: out, dropped };
+}
+
+/** 줄 key → 부모 key(시험지·응시). key 글자로만 정하므로 사람이 지운 줄에도 쓴다. 사람이 고친 자식이 있으면 부모도 남긴다 */
+export function parentKey(kind: Kind, key: string): string | null {
+  if (kind === "questions" || kind === "bundles" || kind === "media" || kind === "attempts") return key.match(/^(?:q|b|m|att):((?:paper|bak):[^:]+):/)?.[1] ?? null;
+  const r = { key };
+  const m = r.key.match(/^(?:det|c):((?:paper|bak):[^:]+):(\d+)(?::|$)/);
+  if ((kind === "item_details" || kind === "comments") && m) return `att:${m[1]}:${m[2]}`;
+  return null;
+}

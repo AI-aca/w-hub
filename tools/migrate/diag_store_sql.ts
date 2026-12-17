@@ -1,0 +1,143 @@
+// 온라인 진단 옛 자료 옮기기 — 실제 W-HUB DB(0031 표) 어댑터. diag_store.ts 의 DiagStore 를 채워 diag.ts 의 SQL_ADAPTER 에 꽂는다.
+//   줄 꼴은 diag_project.ts(0031 이 담는 칸만 — 총괄 결정 B안). 원본도 같은 꼴로 바꾼 뒤 견준다(diag.ts).
+//   옮긴 줄 찾기·사람이 고친 줄 알기는 core.migration_rows(0018) 장부: job 'diag_<종류>' · key · wid · fp(넣은 값 지문 md5).
+//     지금 W-HUB 줄의 지문이 장부 fp 와 다르면 사람이 고친 것, 장부에 있는데 줄이 없으면 사람이 지운 것(다시 넣지 않음) → touched.
+//     사람이 고친(또는 장부 밖에서 사람이 만든) 자식이 있는 부모(시험지·응시·미디어·묶음)도 touched — 되돌리기가 부모를 지워 자식이 같이 지워지지 않게.
+//   쓰기(upsert·remove)는 모았다가 다음 읽기 전·트랜잭션 끝에 차례대로(넣기: 시험지 → 미디어 → 묶음 → 문항 → 응시 → 상세·코멘트, 지우기: 거꾸로) 쓴다
+//     — diag_store.ts 가 13종 차례(문항이 묶음·미디어보다 앞)로 부르기 때문. 끝에 미룬 제약(문항 번호 유일)을 바로 검사해 시험 실행도 같은 결과를 낸다.
+//   commit 이 false 면 끝에 되돌린다(rollback). 실서버 안전장치(--live-ok)는 diag.ts 가 접속 전에 본다.
+import postgres from "postgres";
+import { pgOptions } from "./conn.ts";
+import { parentKey } from "./diag_project.ts";
+import { type Kind, KINDS, type Rec } from "./diag_sheet.ts";
+import { type Entry, foreignParents, type Ledger, loadLedger, readKind, type Tx } from "./diag_sql_read.ts";
+import { fpOf, Writer } from "./diag_sql_write.ts";
+import type { DiagStore, DiagTx } from "./diag_store.ts";
+import { assertWhub, type Target } from "./run.ts";
+
+/** 넣는 차례(부모 먼저). 지우기는 거꾸로 */
+export const WRITE_ORDER: Kind[] = [
+  "settings", "classes", "class_avg", "papers", "deleted_papers", "media", "brand", "bundles", "questions", "attempts", "item_details", "comments", "prompts",
+];
+const ROLLBACK = Symbol("rollback");
+
+type Op = { t: "put"; k: Kind; recs: Rec[] } | { t: "del"; k: Kind; keys: string[] };
+
+/** 트랜잭션 하나 안의 DiagTx */
+export class SqlTx implements DiagTx {
+  private ops: Op[] = [];
+  private cache: Map<Kind, Map<string, Record<string, unknown>>> | null = null;
+  private touchedAll: Map<Kind, Set<string>> | null = null;
+  private constructor(private tx: Tx, private l: Ledger, private w: Writer) {}
+  static async open(tx: Tx): Promise<SqlTx> {
+    const l = await loadLedger(tx, KINDS);
+    return new SqlTx(tx, l, new Writer(tx, l));
+  }
+
+  upsert(kind: Kind, recs: Rec[]) { this.ops.push({ t: "put", k: kind, recs }); return Promise.resolve(); }
+  remove(kind: Kind, keys: string[]) { this.ops.push({ t: "del", k: kind, keys }); return Promise.resolve(); }
+
+  /** 모은 쓰기를 차례대로 */
+  async flush() {
+    if (!this.ops.length) return;
+    const ops = this.ops;
+    this.ops = [];
+    this.cache = null;
+    this.touchedAll = null;
+    for (const k of WRITE_ORDER) for (const o of ops) if (o.t === "put" && o.k === k) await this.w.upsert(k, o.recs);
+    for (const k of [...WRITE_ORDER].reverse()) for (const o of ops) if (o.t === "del" && o.k === k) await this.w.remove(k, o.keys);
+  }
+
+  /** 지금 옮긴 줄 전부. 모은 넣기가 있으면 먼저 쓴다. 지우기만 모였으면 쓰지 않고 두었다가 끝에 거꾸로 차례대로
+   *  (diag_store 의 되돌리기는 종류마다 읽고 지우기를 번갈아 하므로 — 읽을 때마다 쓰면 미디어가 문항보다 먼저 지워져 막힌다) */
+  private async all(): Promise<Map<Kind, Map<string, Record<string, unknown>>>> {
+    if (this.ops.some((o) => o.t === "put")) await this.flush();
+    if (!this.cache) {
+      this.cache = new Map();
+      for (const k of KINDS) this.cache.set(k, await readKind(this.tx, this.l, k));
+    }
+    return this.cache;
+  }
+
+  async read(kind: Kind): Promise<Rec[]> {
+    const m = (await this.all()).get(kind)!;
+    const gone = new Set(this.ops.flatMap((o) => (o.t === "del" && o.k === kind ? o.keys : [])));
+    return [...m].filter(([key]) => !gone.has(key)).map(([key, data]) => ({ key, data: structuredClone(data) }));
+  }
+
+  async touched(kind: Kind): Promise<Set<string>> {
+    const cur = await this.all();
+    if (!this.touchedAll) this.touchedAll = await this.computeTouched(cur);
+    return new Set(this.touchedAll.get(kind)!);
+  }
+
+  /** 종류마다 사람이 고친 key(지문 다름 · 사람이 지움 · 사람이 손댄 자식이 있는 부모) */
+  private async computeTouched(cur: Map<Kind, Map<string, Record<string, unknown>>>): Promise<Map<Kind, Set<string>>> {
+    const t = new Map<Kind, Set<string>>(KINDS.map((k) => [k, new Set<string>()]));
+    for (const k of KINDS) {
+      const now = cur.get(k)!;
+      for (const [key, e] of this.l.get(k)! as Map<string, Entry>) {
+        const d = now.get(key);
+        if (!d || fpOf(d) !== e.fp) t.get(k)!.add(key);
+      }
+    }
+    // 장부 밖 자식이 붙은 부모
+    const f = await foreignParents(this.tx, this.l);
+    const add = (k: Kind, wids: Set<number>) => { for (const [key, e] of this.l.get(k)!) if (wids.has(e.wid)) t.get(k)!.add(key); };
+    add("papers", f.papers); add("deleted_papers", f.papers); add("attempts", f.attempts); add("item_details", f.attempts);
+    add("media", f.media); add("brand", f.media); add("bundles", f.bundles);
+    // 고친 문항·묶음이 가리키는 미디어·묶음 → 고친 자식(상세·코멘트)이 있는 응시 → 고친 자식(문항·묶음·미디어·응시)이 있는 시험지
+    for (const k of ["questions", "bundles"] as const) {
+      for (const key of t.get(k)!) {
+        const d = cur.get(k)!.get(key);
+        if (!d) continue;
+        for (const [box, ref] of [["image", d.image], ["audio", d.audio]] as const) {
+          if (typeof ref === "string" && ref.startsWith("drive:")) t.get("media")!.add(`m:${d.paper}:${box}:${ref.slice(6)}`);
+        }
+        if (k === "questions" && d.set_id) t.get("bundles")!.add(`b:${d.paper}:${d.set_id}`);
+      }
+    }
+    for (const k of ["item_details", "comments"] as const) for (const key of t.get(k)!) { const p = parentKey(k, key); if (p) t.get("attempts")!.add(p); }
+    for (const k of ["questions", "bundles", "media", "attempts"] as const) {
+      for (const key of t.get(k)!) {
+        const p = parentKey(k, key);
+        if (p) t.get(p.startsWith("bak:") ? "deleted_papers" : "papers")!.add(p);
+      }
+    }
+    for (const k of KINDS) for (const key of [...t.get(k)!]) if (!this.l.get(k)!.has(key)) t.get(k)!.delete(key); // 옮긴 줄만
+    return t;
+  }
+
+  /** 끝: 남은 쓰기 · 미룬 제약 검사 */
+  async finish() {
+    await this.flush();
+    await this.tx`set constraints all immediate`;
+  }
+}
+
+/** 대상(주소 글자 또는 임시 로그인 역할) → DiagStore. 트랜잭션마다 연결 하나를 열고 닫는다 */
+export function sqlStore(target: Target, timeoutMin = 60): DiagStore {
+  return {
+    async transaction<T>(fn: (tx: DiagTx) => Promise<T>, commit: boolean): Promise<T> {
+      const [url, o] = pgOptions(target);
+      const sql = url ? postgres(url, o) : postgres(o);
+      let out: T | undefined;
+      try {
+        await sql.begin(async (tx) => {
+          if (typeof target !== "string") await tx.unsafe(`set local role ${target.role}`);
+          await tx.unsafe(`set local statement_timeout = '${Math.max(1, Math.min(240, Math.round(timeoutMin)))}min'`);
+          await assertWhub(tx);
+          const st = await SqlTx.open(tx);
+          out = await fn(st);
+          await st.finish();
+          if (!commit) throw ROLLBACK;
+        });
+      } catch (e) {
+        if (e !== ROLLBACK) throw e;
+      } finally {
+        await sql.end({ timeout: 5 });
+      }
+      return out as T;
+    },
+  };
+}
