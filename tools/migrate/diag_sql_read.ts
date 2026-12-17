@@ -115,18 +115,23 @@ export async function readKind(tx: Tx, l: Ledger, k: Kind): Promise<Map<string, 
   }
 }
 
-/** 장부 밖(사람이 화면에서 만든) 자식이 붙은 부모 W-HUB 줄 번호: 시험지(문항·묶음·미디어·응시) · 응시(코멘트·문항 점수) · 미디어·묶음(가리키는 문항·묶음)
+/** 장부 밖(사람이 화면에서 만든) 자식이 붙은 부모 W-HUB 줄 번호: 시험지(문항·묶음·미디어·응시·응시 코드) · 응시(코멘트·문항 점수) · 미디어·묶음(가리키는 문항·묶음)
  *  · 문항(운영 응시의 시험 시점 문항 assess.items.bank_question_id 가 가리킴 — 옮긴 문항 점수 줄은 bank_question_id 를 비워 두므로 가리키면 운영 것) */
 export async function foreignParents(tx: Tx, l: Ledger): Promise<{ papers: Set<number>; attempts: Set<number>; media: Set<number>; bundles: Set<number>; questions: Set<number> }> {
   const pid = [...ids(l, "papers"), ...ids(l, "deleted_papers")], q = ids(l, "questions"), b = ids(l, "bundles"), m = [...ids(l, "media"), ...ids(l, "brand")];
   const a = ids(l, "attempts"), c = ids(l, "comments"), det = ids(l, "item_details");
   const set = (rs: Row[]) => new Set(rs.map((r) => Number(r.id)));
+  // 응시 코드(0032 assess.diag_sessions — paper_id 가 지우기 옵션 없이 시험지를 가리킴): 응시 줄 없이 코드만 발급돼도 그 시험지는 남긴다(Rv274 낮음 5).
+  //   0032 가 아직 없는 DB 에서는 이 조건을 건너뛴다
+  const [{ sess }] = await tx`select to_regclass('assess.diag_sessions') is not null as sess`;
+  const codes = sess ? tx`or exists (select 1 from assess.diag_sessions x where x.paper_id = p.id)` : tx``;
   return {
     papers: pid.length ? set(await tx`select p.id::float8 as id from bank.papers p where p.id = any(${pid}::bigint[]) and (
         exists (select 1 from bank.questions x where x.paper_id = p.id and not (x.id = any(${q}::bigint[])))
         or exists (select 1 from bank.bundles x where x.paper_id = p.id and not (x.id = any(${b}::bigint[])))
         or exists (select 1 from bank.media x where x.paper_id = p.id and not (x.id = any(${m}::bigint[])))
-        or exists (select 1 from assess.attempts x where x.assessment_id = p.assessment_id and not (x.id = any(${a}::bigint[]))))`) : new Set(),
+        or exists (select 1 from assess.attempts x where x.assessment_id = p.assessment_id and not (x.id = any(${a}::bigint[])))
+        ${codes})`) : new Set(),
     attempts: a.length ? set(await tx`select t.id::float8 as id from assess.attempts t where t.id = any(${a}::bigint[]) and (
         exists (select 1 from assess.attempt_comments x where x.attempt_id = t.id and not (x.id = any(${c}::bigint[])))
         or (exists (select 1 from assess.item_scores x where x.attempt_id = t.id) and not (t.id = any(${det}::bigint[]))))`) : new Set(),
