@@ -36,6 +36,7 @@ button.item.gd-row{width:100%;border:0;background:transparent;font:inherit;text-
 /* 모의고사 · 실전특강: 하려는 일 아래 사용법 글(areas/scores/guide_text.ts · areas/class/guide_text.ts, 모양은 옛 .mk-help 그대로) */
 .gd-old{border-top:1px solid var(--line);padding-top:var(--sp-3);max-width:720px}
 .gd-old>h3{margin:0;font-size:var(--fs-l)}
+.gd-old.adm{max-width:980px} /* 입시 안내 글은 카드 여러 장(옛 화면 폭 그대로) */
 .mk-help h3{margin:var(--sp-3) 0 var(--sp-1);font-size:var(--fs-m)}
 .mk-help p,.mk-help li{font-size:var(--fs-m);line-height:1.7;color:var(--ink2);margin:var(--sp-hair) 0}
 @media (max-width:767px){
