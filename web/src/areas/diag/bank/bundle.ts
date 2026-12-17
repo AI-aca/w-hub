@@ -42,7 +42,7 @@ export function bundleDialog(app: App, paperId: number, b: Bundle | null, no: nu
     <label class="fld full"><span>지문</span><textarea ${grow()} maxlength="100000" .value=${live(f.body_html)} @input=${(e: Event) => { f.body_html = (e.target as HTMLTextAreaElement).value; }}></textarea></label>
     ${mediaField(app, { paperId, kind: "image", label: "묶음 그림", id: f.image_media_id, disabled: sv.busy, set: (id) => { f.image_media_id = id; }, redraw })}
     ${mediaField(app, { paperId, kind: "audio", label: "듣기 소리", id: f.audio_media_id, disabled: sv.busy, set: (id) => { f.audio_media_id = id; }, redraw })}
-    <label class="fld"><span>최대 재생 횟수</span><input type="number" min="0" max="20" inputmode="numeric" .value=${live(f.audio_max_play)}
+    <label class="fld"><span>최대 재생 횟수(0 = 제한 없음)</span><input type="number" min="0" max="20" inputmode="numeric" .value=${live(f.audio_max_play)}
       @input=${(e: Event) => { f.audio_max_play = (e.target as HTMLInputElement).value; }}></label>
     <div class="fld full"><span>묶을 문항</span>${qs.length ? html`<div class="diag-qpick">${qs.map((q) => {
       const other = q.bundle_id && q.bundle_id !== b?.id;

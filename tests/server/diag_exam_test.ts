@@ -4,6 +4,7 @@
 //   ⑥ 같은 순간(race): 입장 오입력 수 · 같은 코드로 두 번 시작 · 답 저장 · 듣기 횟수 · 같은 세션 두 번 제출(30명 동시 제출은 회마다 다른 세션 3개로 대신 — DB 연결 3개).
 //   ⑦ 응시 관리: 발급·폐기·이어하기 코드(같은 응시 줄로 이어짐).
 // 로컬 Postgres(db_reset 뒤) + 가짜 구글·가짜 파일 저장소. 자료는 모두 지어낸 가상 자료. AI 는 부르지 않는다(키 없음 → AI 대상 문항은 ai_failed).
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual as eq, ok } from "node:assert";
 import { race, same } from "./race.ts";
 import { type J, no, ok200, opts, world } from "./diag_world.ts";

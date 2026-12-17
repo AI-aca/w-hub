@@ -8,9 +8,11 @@
 .dx-warn{margin:var(--sp-3) 0 0;padding:var(--sp-2) var(--sp-3);border:1px solid var(--bad-line);background:var(--bad-soft);color:var(--bad);border-radius:var(--r-m)}
 .dx-bad{color:var(--bad)}
 .dx-btns{display:flex;gap:var(--sp-2);justify-content:flex-end;flex-wrap:wrap;margin-top:var(--sp-4)}
-.dx-code{display:flex;gap:var(--sp-2);margin-top:var(--sp-4)}
-.dx-codein{flex:1;min-width:0;height:48px;border:1px solid var(--input-line);border-radius:var(--r-m);padding:0 var(--sp-3);font-size:var(--fs-xl);letter-spacing:4px;text-align:center;background:var(--panel)}
+.dx-code{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-top:var(--sp-4)}
+.dx-codein{flex:1 1 100%;min-width:0;height:48px;border:1px solid var(--input-line);border-radius:var(--r-m);padding:0 var(--sp-3);font-size:var(--fs-xl);letter-spacing:4px;text-align:center;background:var(--panel)}
+.dx-namein{flex:1;min-width:0;height:48px;border:1px solid var(--input-line);border-radius:var(--r-m);padding:0 var(--sp-3);font-size:var(--fs-l);background:var(--panel)}
 .dx-code .btn{height:48px;min-width:96px}
+.dx-logo{max-height:40px;max-width:240px;object-fit:contain}
 .dx-who{display:grid;grid-template-columns:96px 1fr;gap:var(--sp-2) var(--sp-3);margin:var(--sp-3) 0;font-size:var(--fs-l)}
 .dx-who dt{color:var(--mute)}
 .dx-who dd{margin:0;font-weight:600}
@@ -21,7 +23,7 @@
 /* 시험 */
 .dx-exam{display:flex;flex-direction:column;gap:var(--sp-3)}
 .dx-bar{position:sticky;top:0;z-index:var(--z-sticky);display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp-3);padding:var(--sp-2) var(--sp-4);background:var(--panel);border:1px solid var(--line);border-radius:var(--r-l);box-shadow:var(--sh-1)}
-.dx-title{font-size:var(--fs-l);margin-right:auto;min-width:0;overflow-wrap:anywhere}
+.dx-title{margin:0;font-size:var(--fs-l);font-weight:700;margin-right:auto;min-width:0;overflow-wrap:anywhere}
 .dx-done{color:var(--ink2)}
 .dx-time{font-variant-numeric:tabular-nums;padding:var(--sp-1) var(--sp-3);border-radius:var(--r-pill);background:var(--info-soft);color:var(--info)}
 .dx-time b{font-size:var(--fs-l)}

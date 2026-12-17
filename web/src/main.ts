@@ -28,6 +28,7 @@ import { mockView } from "./areas/scores/view";
 import { naesinMenu } from "./shell/naesin";
 import { admissionView } from "./areas/admission/view";
 import { studentBoot, studentLinkInUrl } from "./areas/admission/studentpage";
+import { diagBoot, diagModeInUrl } from "./areas/diag/exam/boot";
 import { dailyView } from "./areas/daily/view";
 import { diagView } from "./areas/diag/view";
 import { applyIcon, loadBrand, onBrand } from "./shared/core/brand";
@@ -195,6 +196,7 @@ async function start(): Promise<void> {
 
 async function boot(): Promise<void> {
   initNet(); // 기다림·실패 표시(화면_기준 4-10) — 화면 그리기(hashchange)보다 먼저 듣게 맨 먼저
+  if (diagModeInUrl()) { diagBoot(root); return; } // 고정 PC 응시 화면(?diag=1): 로그인·위 띠 없이 응시만(설계 Dg8 3-3)
   if (studentLinkInUrl()) { studentBoot(root); return; }
   // 만료 알림은 로그인한 화면에서 처음 401 을 받았을 때 한 번만(로그인 화면 뒤에 남은 요청의 401 은 무시)
   setExpiredHandler(() => { if (app) endSession("로그인이 만료되었습니다. 다시 로그인해 주세요."); });

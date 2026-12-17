@@ -122,7 +122,7 @@ export default [
       const s = await sessionOf(tx, body);
       const [paper] = await tx`select name as title from bank.papers where id = ${s.paper_id}`;
       const qs = await tx`select q.id::int as id, q.no, q.section, q.qtype, q.title_html, q.passage_html, q.image_media_id::int as image_media_id, q.choices,
-          q.label_type, q.bundle_id::int as bundle_id, s.answer as response
+          q.label_type, q.bundle_id::int as bundle_id, (q.qtype = '객관형' and position(',' in q.answer) > 0) as multi, s.answer as response
         from assess.item_scores s join assess.items i on i.id = s.item_id join bank.questions q on q.id = i.bank_question_id
         where s.attempt_id = ${s.attempt_id} order by i.sort, q.no`;
       const bids = [...new Set(qs.map((q) => q.bundle_id).filter((b) => b != null))] as number[];
@@ -177,7 +177,7 @@ export default [
       return { path: b.storage_path, left: p.left };
     },
     after: async (prep) => {
-      const { path, left } = prep as { path: string; left: number };
+      const { path, left } = prep as { path: string; left: number | null };
       return { url: await signView(MEDIA_BUCKET.id, path, VIEW_SECONDS), left };
     },
   }),

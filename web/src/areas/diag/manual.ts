@@ -1,0 +1,112 @@
+// 온라인 진단 › 수동 입력(성적·온라인 진단 편집): 종이 시험·밖에서 본 응시의 점수를 선생님이 넣는다(원본 saveStudentScore, 대조표 C-13).
+//   두 꼴: 문항별(문항마다 점수 — 문제은행 보기 권한으로 문항 목록을 받음) · 영역별(영역 5칸). 만점을 넘는 점수는 서버가 거절.
+//   새로 넣기 = 응시 기록 한 줄(출처 '수동 입력', 확정) · 아래 목록의 [고치기] = 같은 줄의 점수를 바꿈(그사이 바뀜 확인).
+//   서버: diagManualSave(supabase/functions/api/areas/diag/manual.ts) · 고칠 값 읽기 diagGradeGet(문항별)·diagReport(영역별) · 목록 diagAttempts.
+import { html, nothing, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
+import { api } from "../../shared/core/api";
+import { SECTION_KO, SECTIONS } from "../../shared/core/diag_calc";
+import { sendKeys } from "../../shared/core/resend";
+import { table, type TableState } from "../../shared/ui/table";
+import { busyFlag, errMsg, toast, ymd } from "../../shared/ui/ui";
+import type { App } from "../../shell/app";
+import { can } from "../../shell/app";
+import { head, withHead } from "../../shell/layout";
+import { S } from "./bank/state";
+import { type AttemptRow, paperChip, pickFirst, pt, score, ymdIn } from "./common";
+
+type Mode = "items" | "sections";
+interface Form { id: number | null; ver: number; taker_name: string; grade: string; class_name: string; test_date: string; mode: Mode; items: Record<string, string>; sections: Record<string, string> }
+const blank = (): Form => ({ id: null, ver: 0, taker_name: "", grade: "", class_name: "", test_date: new Date().toISOString().slice(0, 10), mode: "items", items: {}, sections: {} });
+const C = { ws: "", pid: -1, f: blank(), err: "", rows: null as AttemptRow[] | null };
+const KEYS = sendKeys();
+const sv = busyFlag();
+const TS: TableState = { sort: "", desc: false };
+
+async function loadRows(app: App): Promise<void> {
+  try { C.rows = (await api<{ rows: AttemptRow[] }>("diagAttempts", { paper_id: S.pid })).rows.filter((r) => r.source === "manual"); } catch (e) { C.err = errMsg(e); }
+  app.redraw();
+}
+
+export function manualMain(app: App): TemplateResult {
+  if (C.ws !== app.ws) Object.assign(C, { ws: app.ws, pid: -1, f: blank(), err: "", rows: null });
+  if (!S.pid) return withHead(head({ title: "수동 입력" }), pickFirst("수동 입력 칸"));
+  if (C.pid !== S.pid) { C.pid = S.pid; C.f = blank(); C.rows = null; C.err = ""; void loadRows(app); }
+  const f = C.f, qs = S.parts?.questions ?? null, itemsOk = can(app, "bank", "viewer");
+  if (!itemsOk && f.mode === "items") f.mode = "sections";
+  const maxOf = (sec: string) => (qs ?? []).filter((q) => q.section === sec).reduce((a, q) => a + q.score, 0);
+  const set = (k: keyof Form, v: string) => { (f as unknown as Record<string, unknown>)[k] = v; app.redraw(); };
+  const hd = head({ title: "수동 입력", chips: html`${paperChip()}${f.id ? html`<span class="chip warn">고치는 중</span>` : nothing}` });
+  const sum = f.mode === "items" ? Object.values(f.items).reduce((a, v) => a + (Number(v) || 0), 0) : Object.values(f.sections).reduce((a, v) => a + (Number(v) || 0), 0);
+  return withHead(hd, html`<div class="content diag">
+    <div class="card"><div class="ch"><h3>${f.id ? "기록 고치기" : "새로 넣기"}</h3><span class="note">종이 시험 등 밖에서 본 점수를 넣으면 확정된 응시 기록이 됩니다.</span></div>
+      <div class="cb"><div class="form">
+        <label class="fld"><span>이름</span><input data-testid="diag-man-name" maxlength="40" .value=${live(f.taker_name)} @input=${(e: Event) => set("taker_name", (e.target as HTMLInputElement).value)}></label>
+        <label class="fld"><span>학년</span><input maxlength="10" placeholder="예: 중2" .value=${live(f.grade)} @input=${(e: Event) => set("grade", (e.target as HTMLInputElement).value)}></label>
+        <label class="fld"><span>학급</span><input maxlength="40" .value=${live(f.class_name)} @input=${(e: Event) => set("class_name", (e.target as HTMLInputElement).value)}></label>
+        <label class="fld"><span>응시일</span><input type="date" .value=${live(f.test_date)} @input=${(e: Event) => set("test_date", (e.target as HTMLInputElement).value)}></label>
+        <div class="fld full"><span>입력 꼴</span><div class="diag-row" role="group" aria-label="입력 꼴">
+          <button class="btn sm" aria-pressed=${f.mode === "items" ? "true" : "false"} ?disabled=${!itemsOk} @click=${() => set("mode", "items")}>문항별</button>
+          <button class="btn sm" data-testid="diag-man-sections" aria-pressed=${f.mode === "sections" ? "true" : "false"} @click=${() => set("mode", "sections")}>영역별</button>
+          ${itemsOk ? nothing : html`<span class="note">문항별 입력은 문제은행 보기 권한이 있어야 합니다.</span>`}</div></div>
+      </div>
+      ${f.mode === "items" ? (qs === null ? html`<div class="loading">불러오는 중…</div>` : qs.length ? html`<div class="diag-scores" data-testid="diag-man-items">${qs.map((q) => html`<label class="diag-sc">
+          <span>${q.no}번 <small class="note">${SECTION_KO[q.section as keyof typeof SECTION_KO] ?? q.section}</small></span>
+          <span class="diag-inline"><input class="diag-score" type="number" min="0" max=${q.score} step="0.5" inputmode="decimal" aria-label=${`${q.no}번 점수`} .value=${live(f.items[String(q.id)] ?? "")}
+            @input=${(e: Event) => { f.items[String(q.id)] = (e.target as HTMLInputElement).value; app.redraw(); }}> / ${pt(q.score)}</span></label>`)}</div>`
+        : html`<div class="empty">이 시험지에 문항이 없습니다. 영역별로 넣으세요.</div>`)
+      : html`<div class="diag-scores" data-testid="diag-man-sec">${SECTIONS.map((s) => html`<label class="diag-sc"><span>${SECTION_KO[s]}</span>
+          <span class="diag-inline"><input class="diag-score" type="number" min="0" step="0.5" inputmode="decimal" aria-label=${`${SECTION_KO[s]} 점수`} .value=${live(f.sections[s] ?? "")}
+            @input=${(e: Event) => { f.sections[s] = (e.target as HTMLInputElement).value; app.redraw(); }}>${qs ? html` / ${pt(maxOf(s))}` : nothing}</span></label>`)}</div>`}
+      <p class="note diag-gap">합계 <b>${pt(sum)}</b>점 · 빈 칸은 0점으로 저장합니다.</p>
+      ${C.err ? html`<div class="diag-err diag-gap" role="alert">${C.err}</div>` : nothing}
+      <div class="diag-row diag-gap"><div class="sp"></div>${f.id ? html`<button class="btn" @click=${() => { C.f = blank(); C.err = ""; app.redraw(); }}>고치기 그만두기</button>` : nothing}
+        <button class="btn pri" data-testid="diag-man-save" ?disabled=${sv.busy || !f.taker_name.trim()} @click=${() => void save(app)}>${f.id ? "저장" : "넣기"}</button></div>
+    </div></div>
+    <div class="card"><div class="ch"><h3>수동으로 넣은 기록</h3>${C.rows ? html`<span class="chip">${C.rows.length}건</span>` : nothing}</div>
+      <div class="cb flush" data-testid="diag-man-list">${C.rows ? table(C.rows, [
+        { key: "name", label: "이름", value: (r) => r.taker_name, left: true },
+        { key: "grade", label: "학년", value: (r) => r.grade_at ?? "" },
+        { key: "cls", label: "학급", value: (r) => r.class_name || "-" },
+        { key: "date", label: "응시일", value: (r) => r.test_date, cell: (r) => ymd(r.test_date) || "-" },
+        { key: "score", label: "점수", value: (r) => r.total, num: true, cell: (r) => score(r.total, r.max) },
+        { key: "act", label: "고치기", value: () => null, cell: (r) => html`<button class="btn sm" @click=${() => void edit(app, r)}>고치기</button>` },
+      ], TS, { redraw: app.redraw, empty: "아직 수동으로 넣은 기록이 없습니다." }) : html`<div class="loading">불러오는 중…</div>`}</div></div>
+  </div>`);
+}
+
+async function edit(app: App, r: AttemptRow): Promise<void> {
+  try {
+    const g = await api<{ attempt: { ver: number }; items: { question_id: number | null; score: number | null }[] }>("diagGradeGet", { attempt_id: r.id });
+    const f: Form = { ...blank(), id: r.id, ver: g.attempt.ver, taker_name: r.taker_name, grade: r.grade_at ?? "", class_name: r.class_name, test_date: ymdIn(r.test_date) };
+    if (g.items.length) {
+      f.mode = "items";
+      for (const it of g.items) if (it.question_id != null) f.items[String(it.question_id)] = it.score == null ? "" : String(it.score);
+    } else {
+      f.mode = "sections";
+      const rep = await api<{ sections: { key: string; s: number }[] }>("diagReport", { attempt_id: r.id });
+      for (const s of rep.sections) f.sections[s.key] = String(s.s);
+    }
+    C.f = f; C.err = "";
+  } catch (e) { toast(errMsg(e), "bad"); }
+  app.redraw();
+}
+
+async function save(app: App): Promise<void> {
+  const f = C.f;
+  const pick = (o: Record<string, string>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v.trim() !== "").map(([k, v]) => [k, Number(v)]));
+  const values = { taker_name: f.taker_name.trim(), grade: f.grade.trim(), class_name: f.class_name.trim(), test_date: f.test_date || null, mode: f.mode,
+    items: f.mode === "items" ? pick(f.items) : {}, sections: f.mode === "sections" ? pick(f.sections) : {} };
+  C.err = "";
+  try {
+    const body = f.id ? { id: f.id, ver: f.ver, values } : { paper_id: S.pid, client_key: KEYS.of([S.pid, values]), values };
+    const r = await sv.run(app.redraw, () => api<{ id: number; conflict?: boolean; again?: boolean }>("diagManualSave", body));
+    if (!r) return;
+    if (r.conflict) { toast("그사이 다른 분이 이 기록을 고쳤습니다. 다시 불러와 고쳐 주세요.", "bad"); return; }
+    if (!f.id) KEYS.done([S.pid, values]);
+    toast(f.id ? "저장했습니다." : r.again ? "앞서 넣은 기록이 있습니다." : "넣었습니다.", "ok");
+    C.f = blank();
+    void loadRows(app);
+  } catch (e) { C.err = errMsg(e); }
+  app.redraw();
+}

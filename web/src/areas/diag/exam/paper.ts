@@ -8,6 +8,7 @@ import type { ExamBundle, ExamPaper, ExamQuestion } from "./types";
 export interface PaperState {
   paper: ExamPaper; idx: number; answers: Record<string, string>;
   /** 남은 초(화면이 1초마다 줄임, 서버 값으로 다시 맞춤) */ remaining: number;
+  /** 시간 제한이 있는 시험지인지(없으면 남은 시간 대신 '시간 제한 없음') */ limited: boolean;
   /** 지금 울리는 듣기(묶음 id·주소) */ audio: { bundle: string; url: string } | null;
   audioBusy: boolean; confirm: boolean; submitting: boolean;
   /** 저장 상태 글(저장 중·저장 못 함) */ saveNote: string; err: string;
@@ -30,10 +31,10 @@ export function clock(sec: number): string {
 export const answered = (s: PaperState): number => s.paper.questions.filter((q) => (s.answers[q.id] ?? "").trim() !== "").length;
 
 function listen(b: ExamBundle, s: PaperState, on: PaperActions): TemplateResult {
-  const left = Math.max(0, b.max_play - b.played), now = s.audio?.bundle === b.id ? s.audio : null;
+  const free = b.max_play === 0, left = free ? 1 : Math.max(0, b.max_play - b.played), now = s.audio?.bundle === b.id ? s.audio : null;
   return html`<div class="dx-audio" role="group" aria-label="듣기">
     <button class="btn pri" ?disabled=${left <= 0 || s.audioBusy || s.submitting} @click=${() => on.play(b.id)}>${left <= 0 ? "듣기를 다 썼습니다" : s.audioBusy ? "불러오는 중…" : "듣기"}</button>
-    <span class="dx-left" aria-live="polite">남은 듣기 <b>${left}</b> / ${b.max_play}번</span>
+    <span class="dx-left" aria-live="polite">${free ? "듣기 횟수 제한 없음" : html`남은 듣기 <b>${left}</b> / ${b.max_play}번`}</span>
     ${now?.url ? html`<audio class="dx-player" src=${now.url} autoplay aria-label="듣기 소리"></audio>` : nothing}
   </div>`;
 }
@@ -51,6 +52,15 @@ function left(q: ExamQuestion, s: PaperState, on: PaperActions): TemplateResult 
 
 function input(q: ExamQuestion, s: PaperState, on: PaperActions): TemplateResult {
   const v = s.answers[q.id] ?? "", off = s.submitting;
+  if (q.kind === "choice" && q.multi) {
+    const picked = new Set(v.split(",").filter(Boolean));
+    const flip = (key: string, on2: boolean) => { const n = new Set(picked); if (on2) n.add(key); else n.delete(key); on.answer(q.id, [...n].sort((a, b) => Number(a) - Number(b)).join(",")); };
+    return html`<div class="dx-choices" role="group" aria-label=${`${q.no}번 보기(여러 개 고르기)`}><p class="note">맞는 것을 모두 고르세요.</p>${q.choices.map((c, i) => {
+      const key = String(i + 1);
+      return html`<label class="dx-choice ${picked.has(key) ? "on" : ""}"><input type="checkbox" ?disabled=${off}
+        .checked=${live(picked.has(key))} @change=${(e: Event) => flip(key, (e.target as HTMLInputElement).checked)}><span class="dx-mark">${choiceMark(q.label, i)}</span><span>${c}</span></label>`;
+    })}</div>`;
+  }
   if (q.kind === "choice") {
     return html`<div class="dx-choices" role="radiogroup" aria-label=${`${q.no}번 보기`}>${q.choices.map((c, i) => {
       const key = String(i + 1);
@@ -79,13 +89,14 @@ function confirmBox(s: PaperState, on: PaperActions): TemplateResult {
 }
 
 export function paperView(s: PaperState, on: PaperActions): TemplateResult {
-  const qs = s.paper.questions, q = qs[s.idx], low = s.remaining <= 300;
+  const qs = s.paper.questions, q = qs[s.idx], low = s.limited && s.remaining <= 300;
   if (!q) return html`<section class="dx-card"><p class="note">문항이 없습니다. 선생님께 알려 주세요.</p></section>`;
   return html`<div class="dx-exam">
     <header class="dx-bar">
-      <b class="dx-title">${s.paper.title}</b>
+      <h1 class="dx-title">${s.paper.title}</h1>
       <span class="dx-done">푼 문항 ${answered(s)} / ${qs.length}</span>
-      <span class="dx-time ${low ? "low" : ""}" role="timer" aria-label="남은 시간">남은 시간 <b>${clock(s.remaining)}</b></span>
+      ${s.limited ? html`<span class="dx-time ${low ? "low" : ""}" role="timer" aria-label="남은 시간">남은 시간 <b>${clock(s.remaining)}</b></span>`
+        : html`<span class="dx-time" aria-label="남은 시간">시간 제한 없음</span>`}
       ${s.saveNote ? html`<span class="note dx-save" role="status">${s.saveNote}</span>` : nothing}
       <button class="btn pri" ?disabled=${s.submitting} @click=${on.askSubmit}>제출</button>
     </header>

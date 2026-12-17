@@ -1,0 +1,122 @@
+// 온라인 진단 › 평가·채점 관리 화면 시험(8-B). 자료는 모두 지어낸 가상 자료.
+// 차례: 권한별 왼쪽 목록(진단 보기 = 성적표·응시 기록·통계 · 편집 = 응시 관리·채점 관리·수동 입력·설정 학급 평균까지) → 응시 관리(코드 발급 창 · 한 번만 보임)
+//       → 채점 관리(서술형 점수 넣기 · 확정) → 성적표 보기 창 → 수동 입력(영역별 새로 · 고치기) → 응시 기록 · 통계 · 학급 평균 탭 → 두 너비 사진.
+import { expect, test, type Page } from "@playwright/test";
+import { apiCall, type J, openAs, shooter, widthsCheck } from "./daily_kit";
+import { diagAccounts, diagPaper, diagTake, WS } from "./diag_kit";
+import { resetDb } from "./fixtures";
+
+test.describe.configure({ mode: "serial" });
+test.beforeAll(resetDb);
+const shot = shooter("diag_admin");
+const S: J = {};
+const url = (scr: string, p?: number) => `/#/${WS}/diag/${scr}${p ? `?p=${p}` : ""}`;
+const side = (page: Page) => page.locator(".side").getByRole("link");
+const dlg = (page: Page, name: string) => page.getByRole("dialog", { name });
+
+test("준비: 계정 · 시험지 · 제출한 응시 둘(API)", async ({ request }) => {
+  S.T = await diagAccounts(request, "da");
+  S.p = await diagPaper(request, S.T.owner, "가상 진단 관리 A", 40);
+  const q = S.p.q as number[];
+  S.a1 = await diagTake(request, S.T.de, S.p.pid, "가상학생가", { [q[0]]: "2", [q[1]]: "1,3", [q[2]]: "apple", [q[3]]: "가상 작문" }, "가상A반");
+  S.a2 = await diagTake(request, S.T.de, S.p.pid, "가상학생나", { [q[0]]: "1", [q[2]]: "red car" }, "가상A반");
+});
+
+test("권한: 진단 보기는 성적표·응시 기록·통계만 · 응시 관리는 막힘", async ({ page }) => {
+  await openAs(page, "da-dv@test.kr", url("report", S.p.pid));
+  await expect(side(page)).toHaveText(["성적표", "응시 기록", "통계"]);
+  await expect(page.getByTestId("diag-report-list")).toContainText("가상학생가");
+  await page.goto(url("sessions", S.p.pid));
+  await expect(page.getByText("성적·온라인 진단 편집 권한이 있어야 열 수 있습니다.", { exact: false })).toBeVisible();
+});
+
+test("권한: 진단 편집은 응시 관리·채점·수동 입력·설정(학급 평균 탭만)", async ({ page }) => {
+  await openAs(page, "da-de@test.kr", url(""));
+  await expect(side(page)).toHaveText(["응시 관리", "채점 관리", "성적표", "수동 입력", "응시 기록", "통계", "온라인 진단 설정"]);
+  await page.goto(url("settings"));
+  await expect(page.locator(".head .tabs")).toHaveText("학급 평균");
+});
+
+test("응시 관리: 입장 코드 발급 창(코드 한 번만) · 목록 · 폐기", async ({ page }) => {
+  await openAs(page, "da-de@test.kr", url("sessions", S.p.pid));
+  await expect(page.getByTestId("diag-exam-url")).toContainText("?diag=1");
+  await page.getByTestId("diag-issue").click();
+  const d = dlg(page, "입장 코드 발급");
+  await d.getByTestId("diag-taker").fill("가상학생다");
+  await d.getByTestId("diag-issue-go").click();
+  const code = dlg(page, "입장 코드");
+  await expect(code.getByTestId("diag-code")).toHaveText(/^[A-Z2-9]{4} [A-Z2-9]{4}$/);
+  await shot(page, "issue_code");
+  await code.getByRole("button", { name: "확인" }).click();
+  const rows = page.getByTestId("diag-sessions");
+  await expect(rows).toContainText("가상학생다");
+  await expect(rows.locator("tr", { hasText: "가상학생다" })).toContainText("발급함");
+  await rows.locator("tr", { hasText: "가상학생다" }).getByRole("button", { name: "폐기" }).click();
+  await page.getByRole("dialog", { name: "입장 코드 폐기" }).getByRole("button", { name: "폐기" }).click();
+  await expect(rows.locator("tr", { hasText: "가상학생다" })).toContainText("폐기");
+  await widthsCheck(page, "응시 관리", "sessions", shot);
+});
+
+test("채점 관리: 서술형 점수 넣기 → 저장 → 확정", async ({ page, request }) => {
+  await openAs(page, "da-de@test.kr", url("grading", S.p.pid));
+  const list = page.getByTestId("diag-grading");
+  await expect(list).toContainText("가상학생가");
+  await widthsCheck(page, "채점 관리", "grading", shot);
+  await list.getByText("가상학생가", { exact: true }).click();
+  const d = dlg(page, "채점");
+  await expect(d).toContainText("가상 작문 모범");
+  await expect(d.getByTestId("diag-grade-confirm")).toBeDisabled();
+  await d.getByTestId("diag-score-4").fill("3.5");
+  await d.getByTestId("diag-grade-save").click();
+  await expect(page.locator("#toasts .toast").last()).toContainText("저장했습니다.");
+  await shot(page, "grade_dialog");
+  await d.getByTestId("diag-grade-confirm").click();
+  await expect(page.locator("#toasts .toast").last()).toContainText("확정했습니다.");
+  const one = await apiCall(request, "diagGradeGet", { attempt_id: S.a1 }, S.T.de, WS);
+  expect([one.attempt.grade_status, one.attempt.total_score]).toEqual(["confirmed", 2 + 1 + 3 + 3.5]);
+});
+
+test("성적표: 보기 창(앞·뒤 학생) · 확정 전 표시 · 보기만은 코멘트 칸 없음", async ({ page }) => {
+  await openAs(page, "da-dv@test.kr", url("report", S.p.pid));
+  await page.getByTestId("diag-report-list").locator("tr", { hasText: "가상학생가" }).getByRole("button", { name: "보기" }).click();
+  const v = dlg(page, "진단 성적표");
+  await expect(v.locator(".pv-pages")).toContainText("가상학생가");
+  await expect(v.locator(".pv-pages")).toContainText("성취 단계");
+  await expect(v.getByTestId("diag-comment-ai")).toHaveCount(0);
+  await shot(page, "report_viewer");
+  await v.getByRole("button", { name: "◀ 앞 학생" }).click(); // 목록 차례 = 늦게 제출한 학생이 위
+  await expect(v.locator(".pv-pages")).toContainText("가상학생나");
+  await expect(v.locator(".pv-pages")).toContainText("채점 확정 전");
+});
+
+test("수동 입력: 영역별 새로 넣기 → 목록 → 고치기", async ({ page, request }) => {
+  await openAs(page, "da-de@test.kr", url("manual", S.p.pid));
+  await expect(page.getByTestId("diag-man-sections")).toHaveAttribute("aria-pressed", "true"); // 문제은행 권한이 없으면 영역별만
+  await page.getByTestId("diag-man-name").fill("가상종이시험");
+  await page.getByLabel("듣기 점수").fill("2");
+  await page.getByLabel("독해 점수").fill("1.5");
+  await page.getByTestId("diag-man-save").click();
+  await expect(page.locator("#toasts .toast").last()).toContainText("넣었습니다.");
+  const list = page.getByTestId("diag-man-list");
+  await expect(list).toContainText("가상종이시험");
+  await widthsCheck(page, "수동 입력", "manual", shot);
+  await list.locator("tr", { hasText: "가상종이시험" }).getByRole("button", { name: "고치기" }).click();
+  await expect(page.getByLabel("독해 점수")).toHaveValue("1.5");
+  await page.getByLabel("작문 점수").fill("4");
+  await page.getByTestId("diag-man-save").click();
+  await expect(page.locator("#toasts .toast").last()).toContainText("저장했습니다.");
+  const rows = (await apiCall(request, "diagAttempts", { paper_id: S.p.pid }, S.T.dv, WS)).rows;
+  expect(rows.filter((r: J) => r.source === "manual").map((r: J) => [r.taker_name, r.total, r.grade_status])).toEqual([["가상종이시험", 7.5, "confirmed"]]);
+});
+
+test("응시 기록 · 통계 · 학급 평균 탭(두 너비)", async ({ page }) => {
+  await openAs(page, "da-de@test.kr", url("attempts", S.p.pid));
+  await expect(page.getByTestId("diag-attempts")).toContainText("가상학생나");
+  await widthsCheck(page, "응시 기록", "attempts", shot);
+  await page.goto(url("stats", S.p.pid));
+  await expect(page.getByTestId("diag-stats")).toContainText("제출한 응시");
+  await widthsCheck(page, "통계", "stats", shot);
+  await page.goto(url("settings"));
+  await expect(page.locator(".head .tabs")).toHaveText("학급 평균");
+  await widthsCheck(page, "학급 평균", "settings_avg", shot);
+});

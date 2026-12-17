@@ -1,0 +1,118 @@
+// 온라인 진단 › 응시 관리(성적·온라인 진단 편집): 1회용 입장 코드 발급 · 폐기 · 이어하기 코드. 설계 Dg8 3-2·3-3.
+//   코드 글자는 발급 응답에 한 번만 온다(서버는 지문만 둠) — 발급 창에 크게 보이고 창을 닫으면 다시 볼 수 없다(잃으면 폐기 뒤 새로 발급).
+//   응시 화면 주소 = 이 사이트 주소 + ?diag=1 (고정 PC 에서 열어 둠). 학생은 코드와 이름을 함께 넣는다.
+//   서버: diagSessions · diagSessionIssue · diagSessionRevoke · diagSessionResume(supabase/functions/api/areas/diag/sessions.ts).
+import { html, nothing, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
+import { api } from "../../shared/core/api";
+import { sendKeys } from "../../shared/core/resend";
+import { table, type Col, type TableState } from "../../shared/ui/table";
+import { ask, busyFlag, errMsg, openDialog, savingLeave, toast, ymdhm } from "../../shared/ui/ui";
+import type { App } from "../../shell/app";
+import { head, withHead } from "../../shell/layout";
+import { S } from "./bank/state";
+import { paperChip, pickFirst, waiting } from "./common";
+
+interface Row {
+  id: number; paper_id: number; paper_title: string; taker_name: string; grade: string; class_name: string; status: string; fails: number; time_limit_min: number | null;
+  code_expires_at: string; started_at: string | null; submitted_at: string | null; created_at: string; attempt_id: number | null; ver: number; created_by_name: string;
+}
+const ST_KO: Record<string, string> = { open: "발급함", active: "응시 중", locked: "제출함", revoked: "폐기" };
+const C = { ws: "", pid: -1, rows: null as Row[] | null, err: "" };
+const TS: TableState = { sort: "", desc: false };
+const KEYS = sendKeys();
+const b = busyFlag();
+
+async function load(app: App): Promise<void> {
+  C.pid = S.pid;
+  try { C.rows = (await api<{ rows: Row[] }>("diagSessions", { paper_id: S.pid })).rows; C.err = ""; } catch (e) { C.err = errMsg(e); }
+  app.redraw();
+}
+const mine = (rows: Row[]) => rows.filter((r) => r.paper_id === S.pid);
+/** 응시 화면 주소(이 사이트 + ?diag=1) */
+export const examUrl = (): string => `${location.origin}${location.pathname}?diag=1`;
+
+export function sessionsMain(app: App): TemplateResult {
+  if (C.ws !== app.ws) Object.assign(C, { ws: app.ws, pid: -1, rows: null, err: "" });
+  if (!S.pid) return withHead(head({ title: "응시 관리" }), pickFirst("이 시험지의 응시"));
+  if (C.pid !== S.pid) { C.rows = null; void load(app); }
+  const rows = C.rows;
+  const hd = head({
+    title: "응시 관리", chips: html`${paperChip()}${rows ? html`<span class="chip">${rows.length}건</span>` : nothing}`,
+    primary: html`<button class="btn pri" data-testid="diag-issue" @click=${() => issueDialog(app)}>+ 입장 코드 발급</button>`,
+    actions: html`<button class="btn" @click=${() => void load(app)}>새로 불러오기</button>`,
+  });
+  if (!rows) return withHead(hd, waiting(C.err, () => void load(app)));
+  const cols: Col<Row>[] = [
+    { key: "name", label: "응시자", value: (r) => r.taker_name, left: true, cell: (r) => html`<b>${r.taker_name}</b>` },
+    { key: "grade", label: "학년", value: (r) => r.grade || "-" },
+    { key: "cls", label: "학급", value: (r) => r.class_name || "-" },
+    { key: "st", label: "상태", value: (r) => r.status, cell: (r) => html`<span class=${r.status === "locked" ? "chip ok" : r.status === "revoked" ? "chip bad" : r.status === "active" ? "chip warn" : "chip"}>${ST_KO[r.status] ?? r.status}</span>` },
+    { key: "fails", label: "틀린 입장", value: (r) => r.fails, num: true },
+    { key: "exp", label: "코드 기한", value: (r) => r.code_expires_at, cell: (r) => (r.status === "open" ? ymdhm(r.code_expires_at) : "-") },
+    { key: "start", label: "시작", value: (r) => r.started_at, cell: (r) => ymdhm(r.started_at) || "-" },
+    { key: "sub", label: "제출", value: (r) => r.submitted_at, cell: (r) => ymdhm(r.submitted_at) || "-" },
+    { key: "by", label: "발급한 분", value: (r) => r.created_by_name },
+    { key: "act", label: "할 일", value: () => null, cell: (r) => html`<span class="diag-row">
+      ${r.status === "active" && r.attempt_id ? html`<button class="btn sm" ?disabled=${b.busy} @click=${() => void resume(app, r)}>이어하기 코드</button>` : nothing}
+      ${r.status === "open" || r.status === "active" ? html`<button class="btn sm" ?disabled=${b.busy} @click=${() => void revoke(app, r)}>폐기</button>` : nothing}</span>` },
+  ];
+  return withHead(hd, html`<div class="content diag">
+    <div class="card"><div class="ch"><h3>응시 화면 주소</h3><span class="note">시험 보는 PC 에서 이 주소를 열어 두세요. 학생은 입장 코드와 이름을 넣고 들어갑니다.</span></div>
+      <div class="cb diag-row"><code class="diag-url" data-testid="diag-exam-url">${examUrl()}</code>
+        <button class="btn sm" @click=${() => void navigator.clipboard?.writeText(examUrl()).then(() => toast("주소를 복사했습니다.", "ok"), () => toast("복사하지 못했습니다. 주소를 직접 골라 복사하세요.", "bad"))}>주소 복사</button></div></div>
+    <div class="card"><div class="cb flush" data-testid="diag-sessions">${table(mine(rows), cols, TS, { redraw: app.redraw, narrow: ["name", "st", "act"],
+      empty: "아직 발급한 입장 코드가 없습니다. 머리의 ‘+ 입장 코드 발급’을 누르세요." })}</div></div>
+  </div>`);
+}
+
+async function revoke(app: App, r: Row): Promise<void> {
+  const msg = r.status === "active" ? `${r.taker_name} 학생이 응시 중입니다. 폐기하면 그 화면은 다음 저장부터 막힙니다(이미 저장한 답은 남습니다). 폐기할까요?` : `${r.taker_name} 학생의 입장 코드를 폐기할까요?`;
+  if (!(await ask("입장 코드 폐기", msg, "폐기"))) return;
+  try {
+    const x = await b.run(app.redraw, () => api<{ rows: Row[] }>("diagSessionRevoke", { id: r.id }));
+    if (x) { C.rows = x.rows; toast("폐기했습니다.", "ok"); }
+  } catch (e) { toast(errMsg(e), "bad"); void load(app); }
+}
+
+async function resume(app: App, r: Row): Promise<void> {
+  if (!(await ask("이어하기 코드", `${r.taker_name} 학생에게 새 코드를 줍니다. 지금 열려 있는 응시 화면은 끊기고, 새 코드로 들어오면 답·남은 시간·듣기 기록이 그대로 이어집니다.`, "새 코드 받기"))) return;
+  try {
+    const x = await b.run(app.redraw, () => api<{ rows: Row[]; code: string; expires_at: string }>("diagSessionResume", { id: r.id }));
+    if (x) { C.rows = x.rows; app.redraw(); showCode(r.taker_name, x.code, x.expires_at, true); }
+  } catch (e) { toast(errMsg(e), "bad"); void load(app); }
+}
+
+/** 발급한 코드 보이기(이 창을 닫으면 다시 볼 수 없음) */
+function showCode(name: string, code: string, exp: string, again = false): void {
+  openDialog(again ? "이어하기 코드" : "입장 코드", (close) => html`<div class="db">
+    <p class="diag-lead">${name} 학생의 ${again ? "이어하기" : "입장"} 코드입니다. <b>이 창을 닫으면 다시 볼 수 없습니다.</b> 학생에게 알려 주세요.</p>
+    <p class="diag-code" data-testid="diag-code" aria-label="입장 코드">${code.slice(0, 4)} ${code.slice(4)}</p>
+    <p class="note">기한: ${ymdhm(exp)}까지 · 응시 화면 주소: ${examUrl()}</p></div>
+    <div class="df"><div class="sp"></div><button class="btn pri" @click=${close}>확인</button></div>`, { size: "s", leave: null });
+}
+
+function issueDialog(app: App): void {
+  const f = { taker_name: "", grade: S.papers?.find((p) => p.id === S.pid)?.target_grade ?? "", class_name: "", hours: "2" };
+  const sv = busyFlag();
+  let err = "";
+  openDialog("입장 코드 발급", (close, redraw) => html`<div class="db"><div class="form">
+    <label class="fld full"><span>응시자 이름</span><input data-testid="diag-taker" maxlength="40" .value=${live(f.taker_name)} @input=${(e: Event) => { f.taker_name = (e.target as HTMLInputElement).value; redraw(); }}></label>
+    <label class="fld"><span>학년</span><input maxlength="10" placeholder="예: 중2" .value=${live(f.grade)} @input=${(e: Event) => { f.grade = (e.target as HTMLInputElement).value; }}></label>
+    <label class="fld"><span>학급(있으면)</span><input maxlength="40" .value=${live(f.class_name)} @input=${(e: Event) => { f.class_name = (e.target as HTMLInputElement).value; }}></label>
+    <label class="fld"><span>코드 기한(시간)</span><input type="number" min="1" max="72" inputmode="numeric" .value=${live(f.hours)} @input=${(e: Event) => { f.hours = (e.target as HTMLInputElement).value; }}></label>
+    <p class="fld full note">학생은 고칠 수 없습니다. 이름은 학생이 입장할 때 넣는 이름과 같아야 합니다(띄어쓰기는 보지 않음).</p>
+    ${err ? html`<div class="fld full diag-err" role="alert">${err}</div>` : nothing}
+  </div></div><div class="df"><div class="sp"></div><button class="btn" @click=${close}>취소</button>
+    <button class="btn pri" data-testid="diag-issue-go" ?disabled=${sv.busy || !f.taker_name.trim()} @click=${async () => {
+      const v = { paper_id: S.pid, taker_name: f.taker_name.trim(), grade: f.grade.trim(), class_name: f.class_name.trim(), hours: Number(f.hours) || 2 };
+      err = "";
+      try {
+        const r = await sv.run(redraw, () => api<{ rows: Row[]; code?: string; expires_at?: string; again?: boolean }>("diagSessionIssue", { ...v, client_key: KEYS.of(v) }));
+        if (!r) return;
+        KEYS.done(v); C.rows = r.rows; app.redraw(); close();
+        if (r.code) showCode(v.taker_name, r.code, r.expires_at ?? "");
+        else toast("앞서 발급한 코드가 있습니다. 코드를 잃었으면 폐기 뒤 새로 발급하세요.", "bad");
+      } catch (e) { err = errMsg(e); redraw(); }
+    }}>발급</button></div>`, { leave: savingLeave(() => sv.busy) });
+}
