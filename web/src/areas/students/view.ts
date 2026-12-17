@@ -89,7 +89,11 @@ export function studentsView(app: App): View {
 
   let main: TemplateResult;
   if (S.err) main = html`${head({ title: "학생" })}<div class="content">${failHere(S.err, () => { S.err = ""; app.redraw(); })}</div>`;
-  else if (!sel || sel === "new") main = listMain(app, list, cn, cond, grp, searching ? "학생이 없습니다." : emptyMsg, searching || !S.loaded ? nothing : moreLine(app, pick, pc));
+  else if (!sel || sel === "new") {
+    const more = searching || !S.loaded ? nothing : moreLine(app, pick, pc);
+    // 아래 '다른 구분에 N명' 칩 줄이 같은 말을 하므로 표 빈 글은 한 줄만(왼쪽 명단에는 칩 줄이 없어 emptyMsg 그대로)
+    main = listMain(app, list, cn, cond, grp, searching ? "학생이 없습니다." : more !== nothing ? "고른 구분에 학생이 없습니다." : emptyMsg, more);
+  }
   // 한 건 화면(상세)은 목록용 조건 줄을 두지 않는다. 고른 조건은 주소(?…)에 남아 [← 목록으로]·경로로 돌아가면 그대로(미리 훑기 ③)
   else if (!S.detail && S.detailErr) main = html`${head({ crumb: html`<a href=${toList(app)}>학생</a>`, title: "학생" })}<div class="content">${failHere(S.detailErr, () => void loadDetail(app, sel))}</div>`;
   else if (!S.detail) main = html`<div class="loading">불러오는 중…</div>`;

@@ -1,5 +1,5 @@
 // 관리 화면 다시 만들기(PR 5-C) 시험 — 가짜 자료만(시험 DB). 실제 학생·실제 계정 없음.
-//   계정·권한: 주 단추 자리 · 현행 메뉴 이름 안내 · 마지막 승인 원장 보호(SV6) · 원장 아닌 계정 차단
+//   계정·권한: 주 단추 자리 · 표 위 안내 없음(사용 안내에 현행 메뉴 이름) · 마지막 승인 원장 보호(SV6) · 원장 아닌 계정 차단
 //   센터·학교·강사: 넓은 화면 3열 / 390px 1열 · 이관 시절 문구 없음 · 동시 수정 [새로 불러오기](SV2) · 내신 거절(409)은 일반 안내 · 칸별 거절(SV5·이름 겹침)
 //   변경 기록: 한국어 검색은 서버 한 번(terms) · 100건씩 [이전 기록 더 보기](before_id·with_actions:false) · 작업공간·기간 조건 · 계정 이메일·내용 글자는 .note 밖
 // 캡처: SHOTS_DIR 이 있으면 그 폴더에 1440px·390px 로 남긴다.
@@ -7,6 +7,7 @@ import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
+import { BY_MENU } from "../../web/src/shell/guide/content";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -47,7 +48,7 @@ test("준비: 원장 토큰 · 가상 계정(선생님·강사 연결용·두 �
   await call(request, "userSave", { email: "adm-own2@test.kr", name: "가상원장둘", status: "approved", is_owner: true, memberships: [] });
 });
 
-test("계정·권한: 주 단추는 머리 주 단추 자리 하나 · 안내는 현행 메뉴 이름", async ({ page }) => {
+test("계정·권한: 주 단추는 머리 주 단추 자리 하나 · 표 위 안내 글 없음(사용 안내 a-users 로, 현행 메뉴 이름)", async ({ page }) => {
   await as(page, "owner@test.kr", "원장");
   await page.goto("/#/weiz/admin/users");
   await expect(page.getByRole("row", { name: /adm-t@test.kr/ })).toBeVisible();
@@ -55,9 +56,11 @@ test("계정·권한: 주 단추는 머리 주 단추 자리 하나 · 안내는
   await expect(pri).toHaveCount(1);
   await expect(pri).toHaveText("+ 계정 추가");
   await expect(page.locator("main .btn.pri")).toHaveCount(1);
-  const note = page.locator(".content > p.note");
-  await expect(note).toContainText("모의고사·내신·실전특강");
-  await expect(note).not.toContainText("성적·수업");
+  // 표 위 두 문장 안내는 사용 안내 a-users 와 같은 말이라 뺐다(항목 117 흠 5). 영역 예시는 a-users 글에 현행 메뉴 이름으로
+  await expect(page.locator(".content > p.note")).toHaveCount(0);
+  const aUsers = BY_MENU.admin.tasks.find((t) => t.id === "a-users")!.steps.map((s) => s.text).join(" ");
+  expect(aUsers).toContain("모의고사·내신·실전특강");
+  expect(aUsers).not.toContain("성적·수업");
   await shot2(page, "c01_계정권한");
 });
 
