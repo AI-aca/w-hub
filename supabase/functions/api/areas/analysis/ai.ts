@@ -1,0 +1,290 @@
+// 분석 › 문항 입력 — 시험지로 AI 분석(항목 150): 준비 확인·중복 확인·시작(올릴 주소)·올림 확인·진행 보기·회전 보정·미스매칭 해결·다시 하기·취소·쪽 그림 보기.
+//   검수 초안·원문 고치기·확정·지시문 관리는 ai_review.ts. 작업 엔진은 lib/exam_ai_job.ts, 저장소 규칙은 lib/exam_ai_store.ts.
+//   권한(설계서 4-4): 보기(진행·쪽 그림) = 열람, 시작·올리기·회전·미스매칭·다시·취소 = 입력. 센터 범위는 학교의 센터로(paperKey·paperSchool, 타 센터 403).
+//   바깥(저장소)을 기다리는 동안 DB 연결을 잡지 않는다: 권한·확인은 run, 주소 만들기·파일 확인은 after(그 뒤 짧은 트랜잭션 하나).
+//   같은 열쇠에 진행 중인 분석은 하나(0033 유일 색인 + 열쇠 잠금 lockKey — 문항 저장과 같은 잠금). 같은 열쇠에 저장된 시험이 있으면 dup_ok 없이는 막는다(중복 경고).
+import { log } from "../../lib/audit.ts";
+import { defineAction } from "../../lib/registry.ts";
+import { fail, str } from "../../lib/util.ts";
+import { ensureBucket } from "../../lib/storage.ts";
+import { lockKey, type PaperKey, paperKey, paperOf, questionsOf } from "../../lib/paper_scope.ts";
+import type { Tx } from "../../lib/db.ts";
+import { softBlock } from "../../lib/admission_ai.ts";
+import { examBlock } from "../../lib/exam_ai.ts";
+import { type MetaCheck, sheetKey } from "../../lib/exam_ai_meta.ts";
+import {
+  assertPdf, checkUploaded, EXAM_BUCKET, FILE_KINDS, type FileKind, fixedPath, imagePath, MAX_FILES, MAX_PAGES, PAGE_MAX, signUploads, srcPath, thumbPath, viewUrl,
+} from "../../lib/exam_ai_store.ts";
+import { AREA, curKey, jobOpen, keyBody, needState, newJob, newReadJob, OPEN_RUN, pagesOf, runById, runOf, type RunRow } from "../../lib/exam_ai_run.ts";
+import { beginOrient, beginRead, type Claim, claimStep, startStep } from "../../lib/exam_ai_job.ts";
+
+const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {});
+const int = (v: unknown, lo: number, hi: number, what: string): number => {
+  const n = Number(v);
+  if (typeof v === "boolean" || v === "" || v == null || !Number.isInteger(n) || n < lo || n > hi) fail(`${what}이(가) 올바르지 않습니다.`);
+  return n;
+};
+/** 같은 열쇠에 진행 중인 다른 분석 */
+async function openRun(tx: Tx, k: PaperKey, except = 0) {
+  const [r] = await tx`select id::int as id, status, created_by, created_at from exam_analysis.ai_runs
+    where school_id = ${k.school_id} and school_year = ${k.year} and subject = ${k.subject} and grade = ${k.grade} and semester = ${k.semester} and period = ${k.period}
+      and status = any(${OPEN_RUN as unknown as string[]}) and id <> ${except}`;
+  return r ?? null;
+}
+/** 같은 열쇠에 저장된 시험 요약(없으면 null) */
+async function paperSum(tx: Tx, ws: string, k: PaperKey) {
+  const p = await paperOf(tx, ws, k);
+  return p ? { id: p.id, ver: p.ver, n: (await questionsOf(tx, p.id)).length, at: p.updated_at, by: p.by_name } : null;
+}
+const dupMsg = (n: number) => `이 시험에는 이미 분석 자료가 있습니다(문항 ${n}개). 확정하면 지금 내용은 직전 저장본으로 보관됩니다. 그래도 새로 분석하려면 확인한 뒤 다시 해 주세요.`;
+async function guardKey(tx: Tx, ws: string, k: PaperKey, dupOk: boolean, except = 0) {
+  await lockKey(tx, k);
+  if (await openRun(tx, k, except)) fail("같은 시험을 이미 분석하고 있습니다. 그 분석을 열어 이어 가거나 취소한 뒤 다시 해 주세요.", 409, "run_open");
+  const p = await paperSum(tx, ws, k);
+  if (p && p.n > 0 && !dupOk) fail(dupMsg(p.n), 409, "duplicate");
+  return p;
+}
+
+/** 올릴 위치(원본·쪽 그림) */
+async function uploadsOf(tx: Tx, runId: number) {
+  const files = await tx`select seq, storage_path as path from exam_analysis.ai_files where run_id = ${runId} order by seq`;
+  const pages = await tx`select page_key, thumb_path, image_path from exam_analysis.ai_pages where run_id = ${runId} order by seq`;
+  return { files: files.map((f) => ({ seq: f.seq as number, path: f.path as string })), pages: pages.map((p) => ({ page_key: p.page_key as string, thumb: p.thumb_path as string, image: p.image_path as string })) };
+}
+type Uploads = Awaited<ReturnType<typeof uploadsOf>>;
+type StartPrep = { run_id: number; again: boolean; status: string; up: Uploads | null };
+
+/** 작업을 잡은 뒤(트랜잭션이 끝나 작업 줄이 저장된 뒤) 돌린다 */
+const go = (c: Claim | null, out: Record<string, unknown>) => { void startStep(c); return Promise.resolve({ ok: true, ...out }); };
+
+export default [
+  defineAction({
+    // AI 를 쓸 수 있는지(키·지시문, 과목 형식마다) — 키 값은 돌려주지 않는다
+    name: "anaAiReady", who: { area: AREA, need: "viewer" },
+    run: async ({ tx, ws }) => ({ ok: true, basic: await softBlock(examBlock(tx, ws, "basic")), english: await softBlock(examBlock(tx, ws, "english")) }),
+  }),
+
+  defineAction({
+    // 시작 전 확인(입력): 열쇠 검사 + 같은 열쇠의 저장된 시험·진행 중인 분석 + 준비 상태(중복 경고 창이 이 값으로 그린다)
+    name: "anaAiCheck", who: { area: AREA, need: "editor" },
+    run: async ({ tx, ws, body: b, access }) => {
+      const k = await paperKey(tx, ws, access!, b);
+      return { ok: true, layout: k.layout, paper: await paperSum(tx, ws, k), open_run: await openRun(tx, k), block: await softBlock(examBlock(tx, ws, k.layout)) };
+    },
+  }),
+
+  defineAction({
+    // 시작(입력): 분석·파일·쪽 줄을 만들고 위치를 정한다 → after 에서 올릴 주소. client_key 로 다시 보내기 안전(같은 분석을 돌려줌).
+    //   files = [{ kind: pdf|jpg|png, size }] · pages = [{ file: 몇 번째 파일(1부터), width, height }](브라우저가 만든 쪽 그림, 순서대로) · dup_ok = 중복 경고를 보고 그래도 새로
+    name: "anaAiStart", who: { area: AREA, need: "editor" },
+    run: async ({ tx, ws, me, body: b, access }): Promise<StartPrep> => {
+      const k = await paperKey(tx, ws, access!, b, true);
+      const ck = b.client_key == null || b.client_key === "" ? null : str(b.client_key, 60);
+      if (ck !== null && !/^[A-Za-z0-9_-]{8,60}$/.test(ck)) fail("요청 표가 올바르지 않습니다.");
+      await lockKey(tx, k);
+      if (ck) {
+        const [had] = await tx`select id::int as id from exam_analysis.ai_runs where workspace_id = ${ws} and client_key = ${ck}`;
+        if (had) {
+          const r = await runOf(tx, ws, access!, had.id);
+          return { run_id: r.id, again: true, status: r.status, up: r.status === "uploading" ? await uploadsOf(tx, r.id) : null };
+        }
+      }
+      const blk = await examBlock(tx, ws, k.layout);
+      if (blk) fail(blk.msg, 409, blk.code);
+      if (!Array.isArray(b.files) || !b.files.length || b.files.length > MAX_FILES) fail(`시험지 파일을 1~${MAX_FILES}개 고르세요.`);
+      const files = (b.files as unknown[]).map((x, i) => {
+        const o = obj(x), kind = String(o.kind) as FileKind;
+        if (!FILE_KINDS.includes(kind)) fail(`${i + 1}번째 파일은 PDF·JPG·PNG 만 올릴 수 있습니다.`);
+        const size = int(o.size, 1, Number.MAX_SAFE_INTEGER, `${i + 1}번째 파일 크기`);
+        if (size > EXAM_BUCKET.maxBytes) fail(`${i + 1}번째 파일이 30MB를 넘습니다. 용량을 줄여 주세요.`);
+        return { kind, size };
+      });
+      if (!Array.isArray(b.pages) || !b.pages.length || b.pages.length > MAX_PAGES) fail(`시험지 쪽은 1~${MAX_PAGES}장이어야 합니다.`);
+      const per = new Map<number, number>();
+      const pages = (b.pages as unknown[]).map((x, i) => {
+        const o = obj(x), file = int(o.file, 1, files.length, `${i + 1}번째 쪽의 파일 번호`), n = (per.get(file) ?? 0) + 1;
+        per.set(file, n);
+        return { file, key: `f${file}p${n}`, width: int(o.width ?? 0, 0, 20000, "쪽 너비"), height: int(o.height ?? 0, 0, 20000, "쪽 높이") };
+      });
+      const p = await guardKey(tx, ws, k, b.dup_ok === true);
+      const picked = { school_id: k.school_id, school_year: k.year, subject: k.subject, grade: k.grade, semester: k.semester, period: k.period };
+      const [r] = await tx`insert into exam_analysis.ai_runs (workspace_id, school_id, school_year, subject, grade, semester, period, picked, base_paper_ver, client_key, created_by)
+        values (${ws}, ${k.school_id}, ${k.year}, ${k.subject}, ${k.grade}, ${k.semester}, ${k.period}, ${tx.json(picked as never)}, ${p?.ver ?? 0}, ${ck}, ${me.email})
+        returning id::int as id`;
+      const ids: number[] = [];
+      for (const [i, f] of files.entries()) {
+        const [x] = await tx`insert into exam_analysis.ai_files (run_id, seq, kind, storage_bucket, storage_path, file_size)
+          values (${r.id}, ${i + 1}, ${f.kind}, ${EXAM_BUCKET.id}, ${srcPath(ws, r.id, i + 1, f.kind)}, ${f.size}) returning id::int as id`;
+        ids.push(x.id as number);
+      }
+      for (const [i, pg] of pages.entries()) {
+        await tx`insert into exam_analysis.ai_pages (run_id, file_id, seq, page_key, thumb_path, image_path, width, height)
+          values (${r.id}, ${ids[pg.file - 1]}, ${i + 1}, ${pg.key}, ${thumbPath(ws, r.id, i + 1)}, ${imagePath(ws, r.id, i + 1)}, ${pg.width}, ${pg.height})`;
+      }
+      await log(tx, me.email, "문항 분석 AI 시작", { run_id: r.id, school_id: k.school_id, files: files.length, pages: pages.length, dup: !!p?.n }, ws, AREA);
+      return { run_id: r.id, again: false, status: "uploading", up: await uploadsOf(tx, r.id) };
+    },
+    after: async (prep) => {
+      const p = prep as StartPrep;
+      if (!p.up) return { ok: true, run_id: p.run_id, again: p.again, status: p.status, files: [], pages: [] };
+      await ensureBucket(EXAM_BUCKET);
+      const f = await signUploads(p.up.files.map((x) => x.path));
+      const pg = await signUploads(p.up.pages.flatMap((x) => [x.thumb, x.image]));
+      return {
+        ok: true, run_id: p.run_id, again: p.again, status: p.status,
+        files: p.up.files.map((x, i) => ({ seq: x.seq, url: f[i] })),
+        pages: p.up.pages.map((x, i) => ({ page_key: x.page_key, thumb_url: pg[i * 2], image_url: pg[i * 2 + 1] })),
+      };
+    },
+  }),
+
+  defineAction({
+    // 올림 확인(입력): 파일이 모두 저장소에 있는지(크기·PDF 머리) 확인한 뒤 ① 쪽 방향 작업을 시작. 다시 보내도 작업은 하나(분석 줄 잠금 후 상태 확인)
+    name: "anaAiUploaded", who: { area: AREA, need: "editor" },
+    run: async ({ tx, ws, body: b, access }) => {
+      const r = await runOf(tx, ws, access!, b.run_id);
+      if (r.status !== "uploading") return { run_id: r.id, again: true, job_id: r.job_id };
+      needState(r, ["uploading"], "올림 확인");
+      const files = await tx`select storage_path as path, kind from exam_analysis.ai_files where run_id = ${r.id} order by seq`;
+      const pages = await tx`select thumb_path, image_path from exam_analysis.ai_pages where run_id = ${r.id} order by seq`;
+      return { run_id: r.id, again: false, src: files.map((f) => ({ path: f.path as string, pdf: f.kind === "pdf" })), pages: pages.flatMap((p) => [p.thumb_path as string, p.image_path as string]) };
+    },
+    after: async (prep, { ws, me }) => {
+      const p = prep as { run_id: number; again: boolean; job_id?: string | null; src: { path: string; pdf: boolean }[]; pages: string[] };
+      if (p.again) return { ok: true, again: true, run_id: p.run_id, job_id: p.job_id ?? null };
+      const a = await checkUploaded(p.src.map((x) => x.path), EXAM_BUCKET.maxBytes), c = await checkUploaded(p.pages, PAGE_MAX);
+      const missing = a.missing.length + c.missing.length;
+      if (missing) fail(`올리지 못한 파일이 ${missing}개 있습니다. 다시 올려 주세요.`, 400, "upload_missing");
+      if (a.tooBig.length || c.tooBig.length) fail("너무 큰 파일이 있습니다. 용량을 줄여 다시 올려 주세요.");
+      for (const x of p.src) if (x.pdf) await assertPdf(x.path);
+      const out = await beginOrient(ws, me.email, p.run_id, a.sizes, p.pages.length / 2);
+      return await go(out.claim, { again: out.again, run_id: p.run_id, job_id: out.job_id });
+    },
+  }),
+
+  defineAction({
+    // 진행 보기(열람, 화면이 몇 초마다) + 다음 단계 잡기(한 번 실행에 한 단계 — 입시 admJobGet 과 같음). with_text = 쪽 원문까지(검수 화면)
+    name: "anaAiGet", who: { area: AREA, need: "viewer" },
+    run: async ({ tx, ws, body: b, access }) => {
+      const r0 = await runOf(tx, ws, access!, b.run_id);
+      const claim = await claimStep(tx, r0.job_id);
+      const r = (await runById(tx, ws, r0.id))!;
+      const [j] = r.job_id ? await tx`select id::text as id, kind, status, step, steps, message, error, created_at, started_at, finished_at, now() as now from core.jobs where id = ${r.job_id}` : [];
+      const [a] = await tx`select analysis->'info' as info, analysis->>'subject_check' as subject_check, detected_meta, picked, stats from exam_analysis.ai_runs where id = ${r.id}`;
+      return { run: view(r), ai: a, pages: await pagesOf(tx, r.id, b.with_text === true), job: j ?? null, claim };
+    },
+    after: (x) => { const { claim, ...rest } = x as { claim: Claim | null }; return go(claim, rest); },
+  }),
+
+  defineAction({
+    // 회전 보정(입력, 상태 rotate): step sign = 돌릴 쪽의 보정 그림 올릴 주소(rotations 로 사람이 각도를 고칠 수 있음) · step done = 올린 것 확인 → ② 글자 읽기 시작
+    name: "anaAiRotate", who: { area: AREA, need: "editor" },
+    run: async ({ tx, ws, body: b, access }) => {
+      const r = await runOf(tx, ws, access!, b.run_id, true);
+      if (b.step === "done" && r.status === "reading") return { again: true, run_id: r.id, job_id: r.job_id, pages: [] };
+      needState(r, ["rotate"], "쪽 돌리기");
+      if (b.step !== "sign" && b.step !== "done") fail("단계를 고르세요(sign·done).");
+      for (const [key, deg] of Object.entries(obj(b.rotations))) {
+        if (![0, 90, 180, 270].includes(Number(deg))) fail("쪽 돌리기 각도는 0·90·180·270 입니다.");
+        const u = await tx`update exam_analysis.ai_pages set rotate_cw = ${Number(deg)} where run_id = ${r.id} and page_key = ${key} returning id`;
+        if (!u.length) fail("없는 쪽입니다.", 404, "not_found");
+      }
+      const pages = await tx`select seq, page_key, rotate_cw from exam_analysis.ai_pages where run_id = ${r.id} and rotate_cw in (90, 180, 270) order by seq`;
+      return { again: false, run_id: r.id, step: b.step, pages: pages.map((p) => ({ page_key: p.page_key as string, rotate_cw: p.rotate_cw as number, path: fixedPath(ws, r.id, p.seq as number) })) };
+    },
+    after: async (prep, { ws, me }) => {
+      const p = prep as { again: boolean; run_id: number; job_id?: string; step: string; pages: { page_key: string; rotate_cw: number; path: string }[] };
+      if (p.again) return { ok: true, again: true, run_id: p.run_id, job_id: p.job_id };
+      if (p.step === "sign") {
+        if (p.pages.length) await ensureBucket(EXAM_BUCKET);
+        const urls = await signUploads(p.pages.map((x) => x.path));
+        return { ok: true, run_id: p.run_id, pages: p.pages.map((x, i) => ({ page_key: x.page_key, rotate_cw: x.rotate_cw, url: urls[i] })) };
+      }
+      const c = await checkUploaded(p.pages.map((x) => x.path), PAGE_MAX);
+      if (c.missing.length) fail(`돌린 쪽 그림 ${c.missing.length}장을 올리지 못했습니다. 다시 올려 주세요.`, 400, "upload_missing");
+      if (c.tooBig.length) fail("너무 큰 쪽 그림이 있습니다.");
+      const out = await beginRead(ws, me.email, p.run_id, p.pages);
+      return await go(out.claim, { again: out.again, run_id: p.run_id, job_id: out.job_id });
+    },
+  }),
+
+  defineAction({
+    // 미스매칭 해결(입력, 상태 meta): 시험지 정보가 우선 — [시험지 정보로 바꾸기]만 있다(choice sheet). 바뀐 열쇠로 범위·과목·중복을 다시 검사한 뒤 ③ 문항 분석 시작.
+    //   시험지 학교가 명부에 없으면 바꿀 수 없다(원장님이 학교를 넣은 뒤 다시 — 409 not_in_roster)
+    name: "anaAiMeta", who: { area: AREA, need: "editor" },
+    run: async ({ tx, ws, me, body: b, access }) => {
+      const r = await runOf(tx, ws, access!, b.run_id, true);
+      needState(r, ["meta"], "시험 정보 바꾸기");
+      if (b.choice !== "sheet") fail("시험지 정보로 바꾸기만 할 수 있습니다(시험지 정보가 우선입니다).");
+      const check = r.meta_check as MetaCheck | null;
+      if (!check?.mismatch) fail("바꿀 시험 정보가 없습니다.", 409, "bad_state");
+      if (check!.blocked) fail(`시험지의 학교(${check!.fields.school.text || "읽은 이름"})가 학교 명부에 없습니다. 원장님이 학교를 명부에 넣은 뒤 다시 분석해 주세요.`, 409, "not_in_roster");
+      const k = await paperKey(tx, ws, access!, sheetKey(curKey(r), check!), true);
+      const p = await guardKey(tx, ws, k, b.dup_ok === true, r.id);
+      await tx`update exam_analysis.ai_runs set school_id = ${k.school_id}, school_year = ${k.year}, subject = ${k.subject}, grade = ${k.grade}, semester = ${k.semester},
+                period = ${k.period}, meta_choice = 'sheet', base_paper_ver = ${p?.ver ?? 0}, status = 'analyzing', updated_at = now() where id = ${r.id}`;
+      const id = await newJob(tx, ws, me.email, r.id, "exam_analyze", ["analyze", "summary"]);
+      await log(tx, me.email, "문항 분석 AI 시험 정보 바꿈", { run_id: r.id, from: keyBody(r), school_id: k.school_id }, ws, AREA);
+      return { run_id: r.id, job_id: id, claim: await claimStep(tx, id) };
+    },
+    after: (x) => { const { claim, ...rest } = x as { claim: Claim | null }; return go(claim, rest); },
+  }),
+
+  defineAction({
+    // 다시 하기(입력): what = orient(① 실패한 쪽) · read(② 아직 못 읽은 쪽만) · analyze(③④ 다시, 검수 초안을 새로) · summary(④ 총평만). 작업이 돌고 있으면 409
+    name: "anaAiRedo", who: { area: AREA, need: "editor" },
+    run: async ({ tx, ws, me, body: b, access }) => {
+      const r = await runOf(tx, ws, access!, b.run_id, true);
+      if (await jobOpen(tx, r)) fail("분석이 아직 진행 중입니다. 끝난 뒤 다시 해 주세요.", 409, "job_running");
+      let id = "";
+      if (b.what === "orient") { needState(r, ["orienting"], "쪽 방향 다시"); id = await newJob(tx, ws, me.email, r.id, "exam_orient", ["orient"]); }
+      else if (b.what === "read") { needState(r, ["reading"], "글자 다시 읽기"); id = await newReadJob(tx, ws, me.email, r.id); }
+      else if (b.what === "analyze") {
+        needState(r, ["analyzing", "review"], "분석 다시");
+        await tx`update exam_analysis.ai_runs set status = 'analyzing', updated_at = now() where id = ${r.id}`;
+        id = await newJob(tx, ws, me.email, r.id, "exam_analyze", ["analyze", "summary"]);
+      } else if (b.what === "summary") {
+        needState(r, ["review"], "총평 다시");
+        id = await newJob(tx, ws, me.email, r.id, "exam_analyze", ["summary"]);
+      } else fail("다시 할 단계를 고르세요.");
+      await log(tx, me.email, "문항 분석 AI 다시", { run_id: r.id, what: String(b.what) }, ws, AREA);
+      return { run_id: r.id, job_id: id, claim: await claimStep(tx, id) };
+    },
+    after: (x) => { const { claim, ...rest } = x as { claim: Claim | null }; return go(claim, rest); },
+  }),
+
+  defineAction({
+    // 취소(입력): 확정 전이면 분석을 끝내고 돌고 있는 작업을 멈춘다(늦게 끝난 단계 결과는 버려짐). 올린 파일은 남긴다(보관·지우기는 원장님 결정 뒤)
+    name: "anaAiCancel", who: { area: AREA, need: "editor" },
+    run: async ({ tx, ws, me, body: b, access }) => {
+      const r = await runOf(tx, ws, access!, b.run_id, true);
+      if (r.status === "cancelled") return { ok: true, again: true };
+      if (r.status === "confirmed") fail("이미 확정한 분석은 취소할 수 없습니다.", 409, "bad_state");
+      await tx`update exam_analysis.ai_runs set status = 'cancelled', updated_at = now() where id = ${r.id}`;
+      if (r.job_id) await tx`update core.jobs set status = 'stopped', message = '취소했습니다.', finished_at = now() where id = ${r.job_id} and status in ('queued', 'running')`;
+      await log(tx, me.email, "문항 분석 AI 취소", { run_id: r.id }, ws, AREA);
+      return { ok: true, again: false };
+    },
+  }),
+
+  defineAction({
+    // 쪽 그림 보기(열람): which = thumb · image · fixed(보정 그림이 없으면 본 그림). 10분 주소
+    name: "anaAiImage", who: { area: AREA, need: "viewer" },
+    run: async ({ tx, ws, body: b, access }) => {
+      const r = await runOf(tx, ws, access!, b.run_id);
+      const [p] = await tx`select thumb_path, image_path, fixed_path from exam_analysis.ai_pages where run_id = ${r.id} and page_key = ${str(b.page_key, 10)}`;
+      if (!p) fail("없는 쪽입니다.", 404, "not_found");
+      return { path: b.which === "thumb" ? p.thumb_path : b.which === "fixed" && p.fixed_path ? p.fixed_path : p.image_path };
+    },
+    after: async (x) => ({ ok: true, url: await viewUrl((x as { path: string }).path), seconds: 600 }),
+  }),
+];
+
+/** 화면에 보낼 분석 모양 */
+export function view(r: RunRow) {
+  return {
+    id: r.id, status: r.status, ...keyBody(r), school: r.school, level: r.level, center_id: r.center_id, meta_check: r.meta_check, meta_choice: r.meta_choice,
+    draft: r.draft, draft_ver: r.draft_ver, base_paper_ver: r.base_paper_ver, paper_id: r.paper_id, error: r.error, model: r.model,
+    created_by: r.created_by, created_at: r.created_at, updated_at: r.updated_at, confirmed_by: r.confirmed_by, confirmed_at: r.confirmed_at,
+  };
+}
