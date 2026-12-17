@@ -83,7 +83,7 @@ async function revoke(app: App, r: Row): Promise<void> {
   if (!(await ask("입장 코드 폐기", msg, "폐기"))) return;
   try {
     const x = await b.run(app.redraw, () => api<{ rows: Row[] }>("diagSessionRevoke", { id: r.id }));
-    if (x) { C.rows = x.rows; toast("폐기했습니다.", "ok"); }
+    if (x) { C.rows = x.rows; app.redraw(); toast("폐기했습니다.", "ok"); }
   } catch (e) { toast(errMsg(e), "bad"); void load(app); }
 }
 
@@ -92,7 +92,7 @@ async function closeAttempt(app: App, r: Row): Promise<void> {
   if (!(await ask("제출로 마감", `${r.taker_name} 학생의 응시를 지금까지 저장된 답으로 제출 처리합니다. 저장되지 않은 답은 들어가지 않고, 마감한 뒤에는 되돌릴 수 없습니다. 마감할까요?`, "제출로 마감"))) return;
   try {
     const x = await b.run(app.redraw, () => api<{ rows: Row[]; again?: boolean }>("diagSessionClose", { id: r.id }));
-    if (x) { C.rows = x.rows; toast(x.again ? "이미 제출된 응시입니다." : "제출로 마감했습니다. 채점 관리에서 점수를 볼 수 있습니다.", "ok"); }
+    if (x) { C.rows = x.rows; app.redraw(); toast(x.again ? "이미 제출된 응시입니다." : "제출로 마감했습니다. 채점 관리에서 점수를 볼 수 있습니다.", "ok"); }
   } catch (e) { toast(errMsg(e), "bad"); void load(app); }
 }
 
