@@ -1,0 +1,9 @@
+/* 문제은행 편집(문항 관리) 화면 모양 — 붙여 넣어 더하기 미리 보기 등. 길이는 px·토큰만, 색은 app.css 토큰만 */
+.bk-prev{display:flex;flex-direction:column;gap:var(--sp-2);max-height:50vh;overflow-y:auto;padding:var(--sp-2);border:1px solid var(--line);border-radius:var(--r-m);background:var(--bg)}
+.bk-pq,.bk-pb{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-1) var(--sp-2);padding:var(--sp-2);border:1px solid var(--line);border-radius:var(--r-m);background:var(--panel)}
+.bk-pb{border-style:dashed}
+.bk-pq.off,.bk-pb.off{opacity:.5}
+.bk-pt{flex:1 1 100%;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45}
+.bk-pc{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-3);margin:0;padding:0;list-style:none}
+.bk-pc li.ok{color:var(--ok);font-weight:700}
+.bk-warn{color:var(--warn)}

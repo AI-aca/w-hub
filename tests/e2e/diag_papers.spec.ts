@@ -102,3 +102,39 @@ test("① 서식: 응시 화면에 밑줄·굵게가 그대로 · DB 에 바로 
   expect(await xssRan(page)).toBeNull();
   expect(S.alerted ?? null).toBeNull();
 });
+
+test("③ 붙여 넣어 더하기: 글을 붙이면 문항·보기·정답·묶음으로 나뉘어 보이고 · 끈 문항은 빼고 한꺼번에 더함", async ({ page, request }) => {
+  const pid = (await diagPaper(request, S.T.owner, "가상 붙여 넣기 시험지", 30)).pid;
+  await openAs(page, "owner@test.kr", url("questions", pid));
+  await page.getByTestId("diag-paste-new").click();
+  const d = dlg(page, "붙여 넣어 한꺼번에 더하기");
+  await d.getByTestId("diag-paste-text").fill([
+    "[5~6] 다음 가상 글을 읽고 물음에 답하시오.",
+    "가상 묶음 지문 한 줄",
+    "5. 가상 글의 주제는?",
+    "① 가상 가 ② 가상 나 ③ 가상 다",
+    "정답: ②",
+    "6. 가상 글에서 빠진 낱말을 쓰세요.",
+    "정답: apple",
+    "7. 뺄 가상 문항?",
+    "① 가 ② 나",
+  ].join("\n"));
+  const qs = d.getByTestId("diag-paste-q");
+  await expect(qs).toHaveCount(3);
+  await expect(qs.nth(0)).toContainText("객관형");
+  await expect(qs.nth(0)).toContainText("묶음 1");
+  await expect(qs.nth(0).locator("li.ok")).toContainText("가상 나");
+  await expect(qs.nth(1)).toContainText("주관형");
+  await expect(qs.nth(1)).toContainText("정답: apple");
+  await d.getByLabel("7번 넣기").uncheck();
+  await shot(page, "paste_1440");
+  await d.getByTestId("diag-paste-save").click();
+  await expect(d).toHaveCount(0);
+  const r = await apiCall(request, "bankQuestions", { paper_id: pid }, S.T.owner, WS);
+  const added = r.questions.slice(-2);
+  expect(added.map((q: J) => [q.qtype, q.title_html, q.answer])).toEqual([["객관형", "가상 글의 주제는?", "2"], ["주관형", "가상 글에서 빠진 낱말을 쓰세요.", "apple"]]);
+  expect(r.questions.some((q: J) => q.title_html.includes("뺄 가상"))).toBe(false);
+  const b = r.bundles.find((x: J) => x.title.includes("다음 가상 글"));
+  expect(b.body_html).toBe("가상 묶음 지문 한 줄");
+  expect(added.every((q: J) => q.bundle_id === b.id)).toBe(true);
+});

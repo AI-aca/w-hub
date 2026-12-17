@@ -13,6 +13,7 @@ import { head, withHead } from "../../../shell/layout";
 import { type Bundle, loadParts, paperOf, type Parts, pickPaper, plain, pts, type Question, S, setParts } from "./state";
 import { bundleDialog } from "./bundle";
 import { questionDialog } from "./qedit";
+import { pasteDialog } from "./paste";
 
 const ST: TableState = { sort: "", desc: false };
 let moving = false;
@@ -45,7 +46,8 @@ export function questionsMain(app: App): TemplateResult {
     title: "문항 관리",
     chips: parts ? html`<span class="chip">${p?.name ?? parts.paper?.name ?? ""}</span><span class="chip">${qs.length}문항</span><span class="chip">배점 합 ${pts(qs.reduce((a, q) => a + q.score, 0))}</span>` : undefined,
     primary: S.pid && parts ? html`<button class="btn pri" data-testid="diag-q-new" @click=${() => questionDialog(app, S.pid, null)}>+ 새 문항</button>` : undefined,
-    actions: S.pid && parts ? html`<button class="btn" data-testid="diag-b-new" @click=${() => bundleDialog(app, S.pid, null, (parts.bundles.length ?? 0) + 1)}>+ 새 묶음</button>
+    actions: S.pid && parts ? html`<button class="btn" data-testid="diag-paste-new" @click=${() => pasteDialog(app, S.pid)}>붙여 넣어 더하기</button>
+      <button class="btn" data-testid="diag-b-new" @click=${() => bundleDialog(app, S.pid, null, (parts.bundles.length ?? 0) + 1)}>+ 새 묶음</button>
       <button class="btn" @click=${() => { S.parts = null; void loadParts(app); app.redraw(); }}>다시 불러오기</button>` : undefined,
   });
   if (!S.pid || (S.papers && !p)) return withHead(hd, html`<div class="content diag"><div class="card"><div class="cb">
