@@ -48,6 +48,8 @@ export interface DiagExamClient {
 export const MAX_TRIES = 5;
 /** 새로 고침·잠깐 꺼짐 뒤 이어 보기용 세션 열쇠(sessionStorage — 탭을 닫거나 [다음 응시자]면 사라짐). 입장 코드는 저장하지 않는다 */
 export const SESSION_KEY = "whub_diag_session";
+/** 아직 서버에 못 보낸 답(인터넷이 끊긴 동안 쓴 답 — 새로 고침해도 남게). { session, answers }. 저장되면·제출·[다음 응시자]면 지운다 */
+export const ANSWERS_KEY = "whub_diag_answers";
 
 /** 시험용 가짜 클라이언트: 코드 'ABCD2345' + 이름 '가상학생' 만 맞음, 5번 틀리면 막힘. 가상 시험지(묶음 하나·듣기 2회, 객관식 둘·주관식·서술형) */
 export function fakeDiagClient(o: { code?: string; remaining_sec?: number } = {}): DiagExamClient & { calls: string[]; saved: Record<string, string>; submitted: boolean } {

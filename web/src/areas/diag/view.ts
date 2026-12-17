@@ -1,5 +1,5 @@
 // 온라인 진단(위 메뉴, 영역 scores_diag·bank — 작업공간 B): 왼쪽 화면 목록 세 칸 틀(화면_기준 3장 2번).
-//   위 칸 = '시험지' 고르기(메뉴 전체에 걸침, 주소 조건 p=) · 가운데 [문제] = 문항 관리 · 시험지 관리(문제은행)
+//   위 칸 = '시험지' 고르기(메뉴 전체에 걸침, 주소 조건 p=) · 가운데 [평가·채점] 다음 [문제](화면 뼈대 차례) · [문제] = 문항 관리 · 시험지 관리(문제은행)
 //   · [평가·채점] = 응시 관리 · 채점 관리 · 수동 입력(성적·온라인 진단 편집) · 성적표 · 응시 기록 · 통계(성적·온라인 진단 보기)
 //   · 아래 칸 = 온라인 진단 설정(탭 '학급 목록' — 문제은행 관리 · '학급 평균' — 성적·온라인 진단 편집, 주소 조건 t=avg).
 // 주소: #/<작업공간>/diag/<화면>?p=<시험지 번호>
@@ -26,14 +26,14 @@ import { loadParts, loadPapers, pickPaper, resetFor, S } from "./bank/state";
 
 const QG = "문제", EG = "평가·채점";
 export const DIAG_SCREENS = [
-  { key: "questions", label: "문항 관리", icon: "doc", group: QG },
-  { key: "papers", label: "시험지 관리", icon: "list", group: QG },
   { key: "sessions", label: "응시 관리", icon: "users", group: EG },
   { key: "grading", label: "채점 관리", icon: "pencil", group: EG },
   { key: "report", label: "성적표", icon: "bars", group: EG },
   { key: "manual", label: "수동 입력", icon: "grid", group: EG },
   { key: "attempts", label: "응시 기록", icon: "history", group: EG },
   { key: "stats", label: "통계", icon: "trend", group: EG },
+  { key: "questions", label: "문항 관리", icon: "doc", group: QG },
+  { key: "papers", label: "시험지 관리", icon: "list", group: QG },
   { key: "settings", label: "온라인 진단 설정", icon: "gear", group: "" },
 ] as const;
 type Key = (typeof DIAG_SCREENS)[number]["key"];
@@ -75,7 +75,7 @@ export function diagView(app: App): View {
   markQ("diag", scr === "settings" && tab === "avg" ? { ...q, t: "avg" } : q);
   const item = (s: (typeof DIAG_SCREENS)[number]) => ({ href: withQ(href(app.ws, "diag", s.key), q), label: s.label, icon: s.icon, on: s.key === scr });
   const group = (g: string) => DIAG_SCREENS.filter((s) => s.group === g && ok.has(s.key)).map(item);
-  const nav = screenNav([{ title: QG, items: group(QG) }, { title: EG, items: group(EG) }], {
+  const nav = screenNav([{ title: EG, items: group(EG) }, { title: QG, items: group(QG) }], {
     top: pickOk ? paperPick(app) : undefined,
     bottom: ok.has("settings") ? DIAG_SCREENS.filter((s) => s.key === "settings").map(item) : [],
     label: "온라인 진단 화면",
