@@ -13,6 +13,7 @@ import { Fail } from "./util.ts";
 import { download } from "./storage.ts";
 import { SECTION_KO, SECTIONS } from "./diag_calc.ts";
 import { resum } from "./diag_grade.ts";
+import { lockAttempts } from "./diag_locks.ts";
 
 export const DIAG_PROMPT_AREA = "diag";
 /** 진단 AI 지시문 키: common 공통 지침(채점·코멘트 호출 앞) · grade 주관형 채점 · overall 종합 코멘트 · section 영역별 코멘트 ·
@@ -98,6 +99,7 @@ export async function aiGradeAttempt(ws: string, attemptId: number, until: numbe
   if (!results.size) return { graded: 0, failed: 0 };
   let graded = 0, failed = 0;
   await db(async (tx) => {
+    await lockAttempts(tx, [attemptId]); // 응시 줄 → 점수 칸 차례(선생님 채점 저장과 같게 — 거꾸로면 교착, lib/diag_locks.ts 9 → 10)
     for (const [item, g] of results) {
       if (g) {
         const u = await tx`update assess.item_scores set score = ${g.score}, correct = ${g.correct}, feedback = ${g.feedback}, ai_graded = true, ai_failed = false,
