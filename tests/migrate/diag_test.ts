@@ -3,11 +3,11 @@
 //   cd tests/migrate && deno test diag_test.ts
 import { deepStrictEqual, ok, strictEqual, throws } from "node:assert";
 import { canonical, compareDiag, reportLines } from "../../tools/migrate/diag_compare.ts";
-import { backupKey, type DiagSource, KINDS, parseDiag, type Records, sheetFromJson } from "../../tools/migrate/diag_sheet.ts";
+import { backupKey, type DiagSource, isSecretKey, KINDS, parseDiag, type Records, s, sheetFromJson } from "../../tools/migrate/diag_sheet.ts";
 import { driveId } from "../../tools/migrate/diag_sheet_bank.ts";
 import { excelDate } from "../../tools/migrate/diag_sheet_attempts.ts";
 import { attachIds, compareMedia, type FsLike, mediaPlan, memoryStore, scanMedia, scanSummary, sha256Bytes, storagePath, uploadPlan } from "../../tools/migrate/diag_media.ts";
-import { fakeFs, fakeMediaRoot, fakeSource, paperFolder, rng, SECRET_MARKS, studentNames } from "./diag_kit.ts";
+import { fakeFs, fakeMediaRoot, fakeSource, paperFolder, rng, S_HEAD, SECRET_MARKS, studentNames } from "./diag_kit.ts";
 
 /** 대상 쪽(옮긴 뒤 다시 읽은 것)을 흉내: 원본 줄을 깊은 복사(칸 차례를 뒤섞어 지문이 차례에 안 흔들리는지도 봄) */
 function copyRecords(rs: Records): Records {
@@ -190,6 +190,7 @@ Deno.test("작은 규칙: 드라이브 주소·백업 이름·JSON 시트·지�
       src.folders.push(paperFolder("B_가상 목록밖", { prefix: "pz", questions: 3 + seed, students: seed, bundles: 1 }, rng(seed)));
       const p = parseDiag(src);
       strictEqual(p.notes["시험지 목록에 없는 폴더(옮기지 않음 — 원장님 확인)"], 1);
+      deepStrictEqual(p.unlisted, ["B_가상 목록밖"]);
       ok(!p.records.questions.some((q) => String(q.data.image).includes("pzimg")));
       const r = await compareDiag(p.records, copyRecords(p.records));
       strictEqual(r.result, "같음");
@@ -279,6 +280,66 @@ Deno.test("미디어: 빠짐·더함·받은 파일 없음·내용 바뀜을 잡
   const { files: f2, manifest } = fakeMediaRoot(fakeSource());
   const s2 = await scanMedia("R", fakeFs(f2));
   strictEqual(attachIds(s2.files, manifest.slice(1)).no_id, 1);
+});
+
+Deno.test("검수 Rv266: 불 값 칸 FALSE 가 빈칸으로 사라지지 않음", () => {
+  strictEqual(s(false), "FALSE");
+  strictEqual(s(true), "TRUE");
+  const src = fakeSource();
+  const qRows = src.folders[0].bank![0].rows, sRows = src.folders[0].students![0].rows;
+  qRows[1][10] = false; // O/X 문항 정답(엑셀 불 값 칸)
+  qRows[2][10] = true;
+  const note = S_HEAD.indexOf("기타사항"), sec = S_HEAD.indexOf("AI_영역코멘트");
+  sRows[1][note] = false;
+  sRows[2][sec] = JSON.stringify({ Grammar: "가상 문법", Reading: null });
+  const p = parseDiag(src);
+  const q = (row: number) => p.records.questions.find((x) => x.key === `q:paper:cat_1700000000001:${row}`)!.data;
+  strictEqual(q(2).answer, "FALSE");
+  strictEqual(q(3).answer, "TRUE");
+  deepStrictEqual(p.intentional.find((x) => x.rule.startsWith("정답 참/거짓"))?.keys, ["q:paper:cat_1700000000001:2", "q:paper:cat_1700000000001:3"]);
+  strictEqual(p.records.comments.find((c) => c.key === "c:paper:cat_1700000000001:2:note")?.data.body, "FALSE");
+  // 값 없는 영역 코멘트(null)는 글자 'null' 로 옮기지 않는다
+  ok(!p.records.comments.some((c) => c.key.startsWith("c:paper:cat_1700000000001:3:section:Reading")));
+  ok(p.records.comments.some((c) => c.key === "c:paper:cat_1700000000001:3:section:Grammar"));
+});
+
+Deno.test("검수 Rv266: 비밀 꼴 키는 끝이 아니어도 막음", () => {
+  for (const k of ["geminiApiKeys", "apiKeyList", "adminPassword1", "teacherPin", "pinCode", "secretValue", "authToken2"]) ok(isSecretKey(k), k);
+  for (const k of ["categories", "questions", "logo", "banner", "classes", "shipping"]) ok(!isSecretKey(k), k);
+  const src = fakeSource();
+  src.settings[0].rows.push(["geminiApiKeys", "FAKE-GEMINI-KEY-555"], ["adminPassword1", "FAKE-PW-666"]);
+  const p = parseDiag(src), all = JSON.stringify(p);
+  ok(!all.includes("FAKE-GEMINI-KEY-555") && !all.includes("FAKE-PW-666"), "결과에 비밀값이 들어감");
+  deepStrictEqual(p.settingKeys.filter((k) => ["geminiApiKeys", "adminPassword1"].includes(k.key)).map((k) => k.moved), [false, false]);
+});
+
+Deno.test("검수 Rv266: 드라이브 ID 없는 미디어가 한 폴더에 여럿이어도 멈추지 않음", async () => {
+  const src = fakeSource();
+  const { files, manifest } = fakeMediaRoot(src);
+  // 첫 시험지 이미지의 짝표 줄을 모두 뺀다 + 같은 내용 파일을 하나 더(드라이브 ID 없음)
+  const first = src.folders[0].folder;
+  const dupPath = `R/${first}/이미지창고/가상_0.png`;
+  files.set(`R/${first}/이미지창고/가상_0_사본.png`, files.get(dupPath)!);
+  const scan = await scanMedia("R", fakeFs(files));
+  const att = attachIds(scan.files, manifest.filter((m) => !(m.folder === first && m.box === "image")).filter((m) => m.box !== "brand"));
+  strictEqual(att.no_id, 10 + 1); // 로고·배너는 세지 않음
+  strictEqual(att.unused, 0);
+  for (const f of [...src.folders, ...src.backups]) Object.assign(f, att.folders.get(f.folder) ?? { images: [], audios: [] });
+  src.brand = att.brand;
+  const p = parseDiag(src);
+  strictEqual(p.records.media.filter((m) => m.data.paper === "paper:cat_1700000000001" && m.data.kind === "image").length, 11);
+  strictEqual(p.notes["드라이브 ID 없는 미디어(사진 주소와 못 이음)"], 11);
+  ok(p.mismatches.some((m) => m.what.includes("끊어진 연결")), "짝이 없으면 끊어진 연결로 드러나야 함");
+  // 같은 내용 두 파일은 한 경로로 합쳐 올리고, 대조는 같음
+  const plan = mediaPlan(p.records, scan.files);
+  strictEqual(plan.notes["같은 내용 파일(한 경로로 합침)"], 1);
+  strictEqual(plan.items.length, p.records.media.length + p.records.brand.length - 1);
+  const store = memoryStore();
+  await uploadPlan(plan, store, (x) => fakeFs(files).readFile(x));
+  strictEqual((await compareMedia(plan, store)).result, "같음");
+  // 짝표에 같은 파일 두 줄 · 안 맞는 줄은 개수로 보고
+  const a2 = attachIds(scan.files, [...manifest, manifest[0], { folder: "A_없는 폴더", box: "image", name: "x.png", drive_id: "x" }]);
+  deepStrictEqual([a2.dup, a2.unused], [1, 1]);
 });
 
 async function assertRejects(fn: () => Promise<unknown>, re: RegExp) {

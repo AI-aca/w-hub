@@ -51,17 +51,22 @@ export interface DiagParsed {
   records: Records; intentional: Intentional[]; mismatches: Mismatch[]; settingKeys: SettingKey[]; notes: Record<string, number>;
   /** 시험지마다 학생ID 중복 수(0 이 아닌 것만) */
   dupIds: Record<string, number>;
+  /** 시험지 목록(설정 categories)에 없어 옮기지 않은 폴더 이름(시험지 이름 — 학생 정보 아님, 원장님 확인용) */
+  unlisted: string[];
 }
 
 /** 값을 읽지 않는 설정 키(대조표 55 7-2) */
 export const SECRET_KEYS = ["adminCode", "masterCode", "geminiKey"];
 /** 옮기지 않는 주소 키(GAS 주소·폴더 링크) */
 export const URL_KEYS = ["masterUrl", "mainServerLink"];
-/** 이름이 비밀 꼴인 키(알려지지 않은 키도 값을 읽지 않게) */
-export const isSecretKey = (k: string) => SECRET_KEYS.includes(k) || /(code|key|password|passwd|secret|token|pw)$/i.test(k);
+/** 이름이 비밀 꼴인 키(알려지지 않은 키도 값을 읽지 않게). 끝이 아니라 어디에 들어 있어도(geminiApiKeys·adminPassword1 등).
+ *  넓게 막는 쪽이 안전하다(막힌 키는 이름만 설정 키 목록에 '옮기지 않음'으로 남는다) */
+export const isSecretKey = (k: string) => SECRET_KEYS.includes(k) || /(code|key|password|passwd|secret|token|pw)|pin(?![a-z])/i.test(k);
 const CLASS_AVG_HEAD = ["grade", "className", "listening", "reading", "writing", "vocab", "grammar", "total"] as const;
 
-export const s = (v: Cell | undefined | null): string => (v == null || v === false ? "" : String(v)).trim();
+/** 칸 → 글자(앞뒤 공백 그대로). 불 값 칸(엑셀 t="b")은 시트에 보이던 'TRUE'·'FALSE' 로(FALSE 가 빈칸으로 사라지지 않게) */
+export const cellText = (v: Cell | undefined | null): string => (v == null ? "" : typeof v === "boolean" ? (v ? "TRUE" : "FALSE") : String(v));
+export const s = (v: Cell | undefined | null): string => cellText(v).trim();
 const hnorm = (v: Cell | undefined) => s(v).replace(/\s+/g, "").toLowerCase();
 export const bump = (o: Record<string, number>, k: string, n = 1) => { o[k] = (o[k] ?? 0) + n; };
 
@@ -255,6 +260,7 @@ export function parseDiag(src: DiagSource): DiagParsed {
     parseFolder(p.key, f, ctx, out);
   }
   if (byFolder.size) ctx.note("시험지 목록에 없는 폴더(옮기지 않음 — 원장님 확인)", byFolder.size);
+  const unlisted = [...byFolder.keys()].sort();
   for (const f of src.backups) {
     const b = backupKey(f.folder);
     if (out.deleted_papers.some((x) => x.key === b.key)) throw new Error("같은 시각의 백업 폴더가 두 개 있습니다.");
@@ -267,7 +273,7 @@ export function parseDiag(src: DiagSource): DiagParsed {
     out.prompts.push({ key: `prompt:${p.key}`, data: { text: p.text } });
   }
   return {
-    records: out, intentional: [...ctx.intentional.values()], mismatches: ctx.mismatches, settingKeys, notes: ctx.notes, dupIds: ctx.dupIds,
+    records: out, intentional: [...ctx.intentional.values()], mismatches: ctx.mismatches, settingKeys, notes: ctx.notes, dupIds: ctx.dupIds, unlisted,
   };
 }
 

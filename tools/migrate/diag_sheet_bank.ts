@@ -35,9 +35,13 @@ export function parseBank(paper: string, f: PaperFolder, ctx: Ctx, out: Records)
   const files = new Set<string>();
   for (const [kind, list] of [["image", f.images], ["audio", f.audios]] as const) {
     for (const m of list) {
-      const key = `m:${paper}:${kind}:${m.drive_id}`;
-      if (files.has(m.drive_id)) throw new Error(`시험지 폴더 미디어: 같은 드라이브 파일 ID 가 두 번 있습니다(${kind}).`);
-      files.add(m.drive_id);
+      // 드라이브 ID 가 없는 파일(짝표에 없음)은 여럿일 수 있다 — 중복 검사에서 빼고, key 는 내용 지문·파일 이름으로(한 창고 안 이름은 하나뿐)
+      const key = m.drive_id === "" ? `m:${paper}:${kind}:n-${m.sha256.slice(0, 16)}:${m.name}` : `m:${paper}:${kind}:${m.drive_id}`;
+      if (m.drive_id === "") ctx.note("드라이브 ID 없는 미디어(사진 주소와 못 이음)");
+      else {
+        if (files.has(m.drive_id)) throw new Error(`시험지 폴더 미디어: 같은 드라이브 파일 ID 가 두 번 있습니다(${kind}).`);
+        files.add(m.drive_id);
+      }
       out.media.push({ key, data: { paper, kind, name: m.name, drive_id: m.drive_id, bytes: m.bytes, sha256: m.sha256 } });
     }
   }
@@ -72,6 +76,7 @@ export function parseBank(paper: string, f: PaperFolder, ctx: Ctx, out: Records)
     if (setId !== "" && !sets.has(setId)) ctx.bad("questions", "없는 묶음(세트번호)을 가리킴", key);
     const ans = at("answer");
     if (typeof ans === "number") ctx.diff("questions", "정답 숫자 칸 → 글자", key);
+    if (typeof ans === "boolean") ctx.diff("questions", "정답 참/거짓 칸 → 'TRUE'·'FALSE' 글자(시트에 보이던 값)", key);
     qs.set(no, { section: s(at("section")), score });
     out.questions.push({
       key, data: {

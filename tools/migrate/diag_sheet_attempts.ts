@@ -3,7 +3,7 @@
 // 원본 안에서 이미 안 맞는 줄(문항 점수 합 ≠ 총점, 영역 합 ≠ 영역 점수, 만점 합 ≠ 만점)은 원본 불일치로 보고만 한다.
 // 문항별상세는 원문 JSON 글자를 그대로(raw) 두고 글자 수(len)와 읽은 문항 목록(items)을 함께 둔다 — 대조는 원문 지문과 다시 만든 목록 둘 다.
 import type { ReadSheet } from "../../web/src/shared/core/xlsx_read.ts";
-import { type Cell, type Ctx, headCols, num, type Records, s } from "./diag_sheet.ts";
+import { type Cell, cellText, type Ctx, headCols, num, type Records, s } from "./diag_sheet.ts";
 
 export const SECTIONS = ["Grammar", "Writing", "Reading", "Listening", "Vocabulary"] as const;
 export const LEVELS = ["최상", "상", "중", "하", "기초"] as const;
@@ -27,8 +27,9 @@ const close = (a: number, b: number) => Math.abs(a - b) < 1e-6;
 
 /** 문항별상세 한 칸의 문항 하나 → 정해진 칸만(옛 키 이름 → 새 이름) */
 function detailItem(o: Record<string, unknown>) {
-  const n = (v: unknown) => (typeof v === "number" ? v : v == null || v === "" ? null : Number.isFinite(Number(v)) ? Number(v) : null);
-  const b = (v: unknown) => (v == null ? null : v === true || v === "true");
+  // 공백뿐인 글자는 0 이 아니라 null, 'TRUE'·'True' 도 참(원문은 raw 에 그대로 남는다)
+  const n = (v: unknown) => (typeof v === "number" ? v : v == null || String(v).trim() === "" ? null : Number.isFinite(Number(v)) ? Number(v) : null);
+  const b = (v: unknown) => (v == null ? null : v === true || (typeof v === "string" && v.trim().toLowerCase() === "true"));
   return {
     no: s(o.no as Cell), id: s(o.id as Cell), type: s(o.type as Cell), section: s(o.section as Cell), difficulty: s(o.difficulty as Cell),
     answer: o.studentAnswer ?? null, correct_answer: o.correctAnswer ?? null, score: n(o.score), max: n(o.maxScore),
@@ -74,7 +75,7 @@ export function parseStudents(paper: string, sh: ReadSheet, qs: Map<string, { se
 }
 
 function parseDetail(paper: string, row: number, cell: Cell | undefined, ctx: Ctx, out: Records): DetailItem[] | null {
-  const raw = cell == null || cell === false ? "" : String(cell);
+  const raw = cellText(cell);
   const key = `det:${paper}:${row}`;
   if (raw.trim() === "") { ctx.note("문항별상세 빈칸(수동 입력 등)"); return null; }
   let items: DetailItem[] | null = null;
@@ -102,7 +103,7 @@ function checkSums(key: string, items: DetailItem[], total: number | null, max: 
 /** 30~32열 → 코멘트 줄(종합 1 · 영역마다 1 · 기타사항 1). 글자는 그대로(앞뒤 공백도) */
 function parseComments(paper: string, row: number, at: (k: Col) => Cell | undefined, ctx: Ctx, out: Records) {
   const base = `c:${paper}:${row}`;
-  const text = (v: Cell | undefined) => (v == null || v === false ? "" : String(v));
+  const text = cellText;
   const ov = text(at("c_overall"));
   if (ov.trim() !== "") out.comments.push({ key: `${base}:overall`, data: { kind: "overall", section: "", body: ov } });
   const sec = text(at("c_section"));
@@ -112,6 +113,7 @@ function parseComments(paper: string, row: number, at: (k: Col) => Cell | undefi
     if (obj) {
       ctx.diff("comments", "영역 코멘트 JSON 한 칸 → 영역마다 한 줄", `${base}:section`);
       for (const [k, v] of Object.entries(obj)) {
+        if (v == null) continue; // 값 없는 영역(null)은 글자 'null' 로 옮기지 않는다
         const body = typeof v === "string" ? v : JSON.stringify(v);
         if (body.trim() !== "") out.comments.push({ key: `${base}:section:${k}`, data: { kind: "section", section: k, body } });
       }

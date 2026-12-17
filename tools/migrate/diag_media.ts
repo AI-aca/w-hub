@@ -2,6 +2,7 @@
 //   scanMedia(받은 루트 폴더) → 받은 파일 목록(폴더·상자·이름·크기·sha256). 파일 읽기는 FsLike 로 받아 시험에서는 가짜 폴더를 쓴다.
 //   attachIds(파일, 짝표) → 드라이브 파일 ID 를 붙인 MediaFile(diag_sheet.ts DiagSource 에 넣는 꼴). 내려받은 파일에는 드라이브 ID 가 없어서
 //     짝표(folder·box·name·drive_id, 원장님이 받을 때 함께 받는 것 — 받는 방법 미확인 G-04)로 잇는다. 짝이 없으면 drive_id 빈칸(사진 주소와 못 이음 → 끊어진 연결로 드러남).
+//     빈칸 파일이 한 폴더에 여럿이어도 멈추지 않는다(경로는 내용 지문, 같은 내용이면 한 경로로 합침).
 //   mediaPlan(parseDiag 결과 줄, 받은 파일) → 올릴 것(저장 경로·mime·크기·sha256·받은 파일 경로). 경로는 다시 돌려도 같은 값:
 //     시험지 미디어 '{시험지 key}/{img|audio}/{드라이브 ID 또는 n-<sha256 앞 16자>}.{확장자}', 로고·배너 'brand/{logo|banner}.{확장자}'.
 //     (설계 초안의 '{paper_id}/…/{media_id}' 는 DB 줄이 생긴 뒤에야 정해지는 값이라, 옮기기 전에 정할 수 있는 옛 key 로 둔다 — bank.media.storage_path 에 그대로 적는다)
@@ -21,6 +22,7 @@ export interface PlanItem { key: string; path: string; mime: string; bytes: numb
 export interface MediaPlan { items: PlanItem[]; missing_local: string[]; notes: Record<string, number> }
 export interface MediaStore {
   head(path: string): Promise<{ bytes: number; sha256: string } | null>;
+  /** 새 경로에만 쓴다: 그 경로에 이미 파일이 있으면 덮지 않고 실패해야 한다(실제 저장소는 upsert 끔 — head 와 put 사이 경합 대비) */
   put(path: string, data: Uint8Array, mime: string): Promise<void>;
   list(): Promise<string[]>;
 }
@@ -79,21 +81,33 @@ export async function scanMedia(root: string, fs: FsLike = denoFs): Promise<{ fi
   return { files, notes };
 }
 
-/** 받은 파일 + 짝표 → 폴더마다 images·audios 와 로고·배너(MediaFile). 짝 없는 파일은 drive_id 빈칸 */
-export function attachIds(files: LocalFile[], manifest: ManifestRow[]): { folders: Map<string, { images: MediaFile[]; audios: MediaFile[] }>; brand: MediaFile[]; no_id: number } {
-  const id = new Map(manifest.map((m) => [`${m.folder}\u0000${m.box}\u0000${m.name}`, m.drive_id]));
+/** 받은 파일 + 짝표 → 폴더마다 images·audios 와 로고·배너(MediaFile). 짝 없는 파일은 drive_id 빈칸.
+ *  no_id 는 시험지 미디어만 센다(로고·배너는 드라이브 ID 가 필요 없음). unused = 어떤 받은 파일과도 안 맞은 짝표 줄 수, dup = 같은 파일을 두 번 적은 짝표 줄 수 */
+export function attachIds(files: LocalFile[], manifest: ManifestRow[]): {
+  folders: Map<string, { images: MediaFile[]; audios: MediaFile[] }>; brand: MediaFile[]; no_id: number; unused: number; dup: number;
+} {
+  const id = new Map<string, string>();
+  let dup = 0;
+  for (const m of manifest) {
+    const k = `${m.folder}\u0000${m.box}\u0000${m.name}`;
+    if (id.has(k)) dup++;
+    else id.set(k, m.drive_id);
+  }
+  const used = new Set<string>();
   const folders = new Map<string, { images: MediaFile[]; audios: MediaFile[] }>(), brand: MediaFile[] = [];
   let no_id = 0;
   for (const f of files) {
-    const drive_id = id.get(`${f.folder}\u0000${f.box}\u0000${f.name}`) ?? "";
-    if (drive_id === "") no_id++;
+    const k = `${f.folder}\u0000${f.box}\u0000${f.name}`;
+    if (id.has(k)) used.add(k);
+    const drive_id = id.get(k) ?? "";
+    if (drive_id === "" && f.box !== "brand") no_id++;
     const m: MediaFile = { name: f.name, drive_id, bytes: f.bytes, sha256: f.sha256 };
     if (f.box === "brand") { brand.push(m); continue; }
     const g = folders.get(f.folder) ?? { images: [], audios: [] };
     (f.box === "image" ? g.images : g.audios).push(m);
     folders.set(f.folder, g);
   }
-  return { folders, brand, no_id };
+  return { folders, brand, no_id, unused: id.size - used.size, dup };
 }
 
 /** 시험지 key → 경로 조각('paper:cat_1' → 'cat_1', 'bak:2026…' → 'bak_2026…'). 영숫자·_·- 만 */
@@ -118,7 +132,13 @@ export function mediaPlan(records: Pick<Records, "media" | "brand">, files: Loca
       const d = r.data, path = storagePath(kind, d), sha = String(d.sha256), bytes = Number(d.bytes);
       const lp = local.get(`${sha}\u0000${bytes}\u0000${d.name}`);
       if (lp == null) { missing_local.push(r.key); continue; }
-      if (seen.has(path)) throw new Error(`미디어 계획: 저장 경로가 겹칩니다(${seen.get(path)} · ${r.key}).`);
+      const prev = seen.get(path);
+      if (prev) {
+        // 드라이브 ID 없는 같은 내용 파일은 내용 지문 경로가 같다 — 한 번만 올린다. 다른 내용이 겹치면 멈춤
+        const same = items.find((i) => i.key === prev);
+        if (kind === "media" && String(d.drive_id ?? "") === "" && same && same.sha256 === sha && same.bytes === bytes) { bump(notes, "같은 내용 파일(한 경로로 합침)"); continue; }
+        throw new Error(`미디어 계획: 저장 경로가 겹칩니다(${prev} · ${r.key}).`);
+      }
       seen.set(path, r.key);
       if (String(d.drive_id ?? "") === "" && kind === "media") bump(notes, "드라이브 ID 없는 파일(내용 지문으로 경로)");
       items.push({ key: r.key, path, mime: mimeOf(String(d.name)), bytes, sha256: sha, local: lp });
@@ -193,8 +213,8 @@ async function main(args: string[]) {
   const mf = val("manifest");
   const manifest: ManifestRow[] = mf ? JSON.parse(new TextDecoder().decode(await Deno.readFile(mf))) : [];
   const { files, notes } = await scanMedia(src);
-  const { no_id } = attachIds(files, manifest);
-  console.log("받은 미디어 요약(쓰지 않음):", JSON.stringify({ ...scanSummary(files, no_id), notes }, null, 1));
+  const { no_id, unused, dup } = attachIds(files, manifest);
+  console.log("받은 미디어 요약(쓰지 않음):", JSON.stringify({ ...scanSummary(files, no_id), manifest_unused: unused, manifest_dup: dup, notes }, null, 1));
 }
 
 if (import.meta.main) {
