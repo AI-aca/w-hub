@@ -3,7 +3,7 @@
 //   서버 동작: supabase/functions/api/areas/analysis/ai.ts · ai_review.ts. 상태 이름은 0033 ai_runs.status.
 import { api, ApiError, isDupUpload, putFile } from "../../shared/core/api";
 import type { Question } from "../../shared/core/paper_calc";
-import { errMsg, every, loopAlive, toast } from "../../shared/ui/ui";
+import { after, errMsg, every, loopAlive, toast } from "../../shared/ui/ui";
 import { can, type App } from "../../shell/app";
 import { A, keyArgs, keyStr } from "./state";
 import { asFile, type Deg, rotatedFromUrl } from "./ai_image";
@@ -12,7 +12,8 @@ export interface Block { code: string; msg: string }
 export type FieldState = "match" | "mismatch" | "unknown" | "conflict";
 export interface FieldCheck { state: FieldState; cur: string | number; sheet: string | number | null; text: string; sheet_id?: number; reason?: string }
 export interface MetaCheck { fields: Record<string, FieldCheck>; mismatch: boolean; blocked: boolean; unknown: string[] }
-export interface Draft { questions: Question[]; comment: string; author: string }
+/** ids: 줄마다 AI 문항 id(AI 메모를 id 로 찾음 · 사람이 더한 줄은 "") — 서버 exam_ai_run.ts Draft */
+export interface Draft { questions: Question[]; comment: string; author: string; ids?: string[] }
 export interface Run {
   id: number; status: string; school_id: number; school_year: number; subject: string; grade: number; semester: number; period: string;
   school: string; level: string; center_id: number; meta_check: MetaCheck | null; meta_choice: string; draft: Draft | null; draft_ver: number;
@@ -23,7 +24,14 @@ export interface Page { page_key: string; seq: number; status: string; rotate_cw
 export interface AiInfo { info: { id: string; difficulty_reason: string; category: string; note: string; uncertain: string[] }[] | null; subject_check: string | null }
 /** 스캔 PDF 바로 분석: 파일마다 AI 가 읽지 않은 쪽(missing) · 쪽 번호를 믿지 못함(untrusted) — 서버 exam_ai_pdf.ts pdfGaps */
 export interface PdfGap { file: number; missing: number[]; pages: number | null; untrusted: boolean }
-export interface GetRes { run: Run; ai: AiInfo | null; pages: Page[]; pdf_gaps?: PdfGap[]; job: Job | null }
+/** 앱 점검(서버 exam_ai_run.ts checksOf): 원문 응답 점검 · 배점 합계 · 분석 빠짐/겹침/목록에 없음 · 분석 뒤 원문이 고쳐졌는지 */
+export interface Checks {
+  read: { page: string; number: string; reason: string }[];
+  points: { n: number; sum: number; known: number; missing: string[] };
+  issues: { missing: string[]; dup: string[]; extra: string[] } | null;
+  stale: boolean; items: number;
+}
+export interface GetRes { run: Run; ai: AiInfo | null; pages: Page[]; pdf_gaps?: PdfGap[]; job: Job | null; checks?: Checks | null }
 
 export const AIS = {
   key: "", runId: 0, got: null as GetRes | null, err: "", stop: null as null | (() => void),
@@ -31,7 +39,7 @@ export const AIS = {
   /** 회전 보정이 실패한 까닭(있으면 자동으로 다시 하지 않고 [다시 하기]를 기다린다) */ rotateErr: "",
   /** 확정 저장을 보내는 중(두 번 누름 막기) */ confirming: false,
   /** 미스매칭 창을 이미 띄운 분석·판정(같은 판정에 창을 거듭 띄우지 않게) */ metaShown: "",
-  ready: null as null | { basic: Block | null; english: Block | null }, readyWs: "",
+  ready: null as null | { basic: Block | null; english: Block | null }, readyWs: "", readyBad: false,
   /** 검수 초안(화면이 고치는 사본)과 그 번호 */ draft: null as Draft | null, draftVer: 0, saving: false,
   onMeta: null as null | ((app: App) => void),
 };
@@ -44,7 +52,12 @@ export const runKey = (r: Run) => ({ school_id: r.school_id, school_year: r.scho
 export async function loadReady(app: App): Promise<void> {
   if (AIS.readyWs === app.ws) return;
   AIS.readyWs = app.ws;
-  try { const r = await api<{ basic: Block | null; english: Block | null }>("anaAiReady", {}); AIS.ready = { basic: r.basic, english: r.english }; } catch { AIS.ready = null; }
+  const ws = app.ws;
+  try { const r = await api<{ basic: Block | null; english: Block | null }>("anaAiReady", {}); AIS.ready = { basic: r.basic, english: r.english }; AIS.readyBad = false; } catch {
+    // 못 받으면 15초 뒤 다시(전에는 화면을 새로 열 때까지 '확인하는 중…' 에 머묾 — 검수 Rv267Km6)
+    AIS.ready = null; AIS.readyBad = true;
+    after(15_000, () => { if (AIS.readyWs === ws && AIS.readyBad) { AIS.readyWs = ""; app.redraw(); } });
+  }
   app.redraw();
 }
 

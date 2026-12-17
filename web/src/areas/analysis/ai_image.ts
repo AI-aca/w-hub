@@ -3,6 +3,7 @@
 //   본 그림(긴 변 2000px)·작은 그림(긴 변 360px)을 JPEG 로 만든다. PDF 는 쪽 그림으로 바꾸지 않고 원본 그대로 올린다(스캔 PDF 바로 분석, ai_start.ts).
 //   회전 보정(서버 상태 rotate): 서버가 준 보기 주소의 본 그림을 <img>(crossOrigin)로 읽어 돌린 뒤 같은 모양으로 올린다(fetch 는 api.ts 만).
 
+import { after } from "../../shared/ui/ui";
 export const MAIN_PX = 2000, THUMB_PX = 360;
 export type Deg = 0 | 90 | 180 | 270;
 
@@ -38,13 +39,16 @@ export async function pageImages(bmp: ImageBitmap, deg: Deg): Promise<PageImages
   return { main: m.blob, thumb: t.blob, w: m.w, h: m.h, thumbUrl: URL.createObjectURL(t.blob) };
 }
 
+/** 그림 하나를 받는 데 기다리는 한도(이보다 오래 걸리면 그 그림은 못 받은 것으로 — 한글 파일 만들기가 멈춘 채 남지 않게, 검수 Rv267Cp7) */
+const IMG_WAIT_MS = 30_000;
 /** 보기 주소의 그림을 읽는다(저장소가 CORS 를 허용 — Supabase Storage·시험의 가짜 저장소) */
 function loadImg(url: string): Promise<HTMLImageElement> {
   return new Promise((res, rej) => {
     const im = new Image();
+    const stop = after(IMG_WAIT_MS, () => { im.src = ""; rej(new Error("쪽 그림을 받는 데 너무 오래 걸립니다. 인터넷 연결을 확인해 주세요.")); });
     im.crossOrigin = "anonymous";
-    im.onload = () => res(im);
-    im.onerror = () => rej(new Error("쪽 그림을 받지 못했습니다. 인터넷 연결을 확인해 주세요."));
+    im.onload = () => { stop(); res(im); };
+    im.onerror = () => { stop(); rej(new Error("쪽 그림을 받지 못했습니다. 인터넷 연결을 확인해 주세요.")); };
     im.src = url;
   });
 }

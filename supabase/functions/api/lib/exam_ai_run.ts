@@ -8,11 +8,13 @@ import { paperSchool } from "./paper_scope.ts";
 import { type CodeKind, type Question, unitOptions } from "./paper_calc.ts";
 import { pdfGaps } from "./exam_ai_pdf.ts";
 import type { CurKey } from "./exam_ai_meta.ts";
+import { pointsSummary, readChecks, transcriptItems } from "./exam_ai_qs.ts";
 
 export const AREA = "analysis";
 export type ExamJobKind = "exam_orient" | "exam_read" | "exam_analyze";
 export const OPEN_RUN = ["uploading", "orienting", "rotate", "reading", "meta", "analyzing", "review"] as const;
-export interface Draft { questions: Question[]; comment: string; author: string }
+/** ids: 줄마다 AI 문항 id(analysis.info[].id — AI 메모를 줄 차례가 아니라 id 로 찾는다. 사람이 더한 줄은 "") */
+export interface Draft { questions: Question[]; comment: string; author: string; ids?: string[] }
 export interface RunRow {
   id: number; workspace_id: string; school_id: number; school: string; level: "중" | "고"; center_id: number;
   school_year: number; subject: string; grade: number; semester: number; period: "중간" | "기말";
@@ -118,4 +120,16 @@ export async function pdfGapsOf(tx: Tx, runId: number) {
   const rows = await tx`select f.seq::int as file, p.transcript->'pdf_page' as page, p.transcript->'pdf_pages' as pages from exam_analysis.ai_pages p
     join exam_analysis.ai_files f on f.id = p.file_id where p.run_id = ${runId} and f.kind = 'pdf' and p.image_path = f.storage_path and p.status = 'read'`;
   return pdfGaps(rows as unknown as { file: number; page: unknown; pages: unknown }[]);
+}
+
+/** 검수 화면 확인 거리(lib/exam_ai_qs.ts): 원문 검사(쪽·문항마다 까닭) · 배점 합계와 배점 미확인 문항 · 분석 대조(빠짐·겹침·목록에 없음) ·
+ *  원문이 분석한 뒤 바뀌었는지(stale — 사람이 원문을 고친 때 > 분석한 때 → [분석 다시]) · 원문 문항 수 */
+export async function checksOf(tx: Tx, runId: number) {
+  const ps = await tx`select page_key, coalesce(transcript_edit, transcript) as t, edited_at from exam_analysis.ai_pages where run_id = ${runId} and status = 'read' order by seq`;
+  const items = transcriptItems(ps as unknown as { page_key: string; t: unknown }[]);
+  const read = ps.flatMap((p) => readChecks(p.t).map((x) => ({ page: p.page_key as string, ...x }))).slice(0, 50);
+  const [a] = await tx`select analysis->'issues' as issues, analysis->>'at' as at from exam_analysis.ai_runs where id = ${runId}`;
+  const edits = ps.map((p) => (p.edited_at ? new Date(p.edited_at as string).getTime() : 0));
+  const stale = !!a?.at && Math.max(0, ...edits) > new Date(a.at as string).getTime();
+  return { read, points: pointsSummary(items), issues: a?.issues ?? null, stale, items: items.length };
 }

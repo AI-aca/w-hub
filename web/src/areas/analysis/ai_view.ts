@@ -65,10 +65,14 @@ async function cancel(app: App): Promise<void> {
 
 // ---- 검수 ----
 let saveChain: Promise<unknown> = Promise.resolve();
+/** 기다리는 저장 수: 앞 저장이 끝나도 뒤 저장이 남았으면 '저장 중' 을 끄지 않는다(검수 Rv267Km6) */
+let pendingSaves = 0;
+/** 남은 초안 저장이 다 끝나기를 기다린다(한글 파일·확정 전에) */
+export const draftSaved = (): Promise<unknown> => saveChain;
 /** 초안 자동 저장(차례대로). 다른 분이 먼저 고쳤으면 그 초안으로 바꾸고 알린다 */
 function saveDraft(app: App): void {
   const id = AIS.runId;
-  AIS.saving = true; app.redraw();
+  AIS.saving = true; pendingSaves++; app.redraw();
   saveChain = saveChain.then(async () => {
     const d = AIS.draft;
     if (!d || AIS.runId !== id) return;
@@ -77,7 +81,7 @@ function saveDraft(app: App): void {
       if (r.conflict) { AIS.draft = r.draft ? structuredClone(r.draft) : AIS.draft; toast("다른 분이 먼저 고친 초안을 불러왔습니다. 다시 확인해 주세요.", "bad"); }
       AIS.draftVer = r.draft_ver;
     } catch (e) { toast(`초안을 저장하지 못했습니다: ${errMsg(e)}`, "bad"); }
-  }).finally(() => { AIS.saving = false; app.redraw(); });
+  }).finally(() => { if (--pendingSaves <= 0) { pendingSaves = 0; AIS.saving = false; } app.redraw(); });
 }
 
 function cell(app: App, r: Run, q: Question, i: number, f: QField, ro: boolean): TemplateResult {
@@ -98,6 +102,11 @@ function review(app: App, r: Run, ed: boolean): TemplateResult {
   const d = AIS.draft ?? { questions: [], comment: "", author: "" };
   const cols = fieldsOf(layoutOfRun(r), r.level);
   const info = AIS.got?.ai?.info ?? [];
+  // AI 메모는 줄마다 AI 문항 id 로 찾는다(초안 ids). ids 가 없는 옛 초안만 줄 차례로(줄을 지우면 어긋남 — 검수 Rv267Km6)
+  const memoOf = (i: number) => (d.ids ? info.find((n) => !!d.ids![i] && n.id === d.ids![i]) : info[i]);
+  const memoText = (i: number) => { const n = memoOf(i); if (!n) return "";
+    const unc = n.uncertain?.length ? (n.uncertain.includes("*") ? "확인 필요" : `확인 필요: ${n.uncertain.join(", ")}`) : "";
+    return [n.category ? `[${n.category}]` : "", n.difficulty_reason, n.note, unc].filter(Boolean).join(" · "); };
   const unknown = (r.meta_check?.unknown ?? []).map((f) => META_KO[f] ?? f);
   const outs = d.questions.reduce((n, q) => n + cols.filter((f) => CODE[f] && q[f] && !(CODE[f] === "unit" ? unitOptions(codesOf("unit", r.subject, r.level), r.level, r.grade, r.school_year, "") : codesOf(CODE[f]!, r.subject, r.level)).includes(q[f])).length, 0);
   const ro = !ed;
@@ -106,13 +115,15 @@ function review(app: App, r: Run, ed: boolean): TemplateResult {
     <div class="cb">
     ${unknown.length ? html`<p class="note">시험지에서 확인 못 한 정보: ${unknown.join(", ")}</p>` : nothing}
     ${gapNotes().map((g) => html`<p class="ai-warn" role="alert">${g}</p>`)}
+    ${checkNotes(r).map((g) => html`<p class=${g.warn ? "ai-warn" : "note"} role=${g.warn ? "alert" : "status"} data-testid="ai-check">${g.t}</p>`)}
+    ${AIS.got?.checks?.stale && ed ? html`<p class="ai-warn" role="alert">분석한 뒤에 시험지 원문을 고쳤습니다. 고친 원문으로 다시 분석하려면 <button class="btn sm" @click=${() => void redo(app, "analyze")}>분석 다시</button></p>` : nothing}
     ${outs ? html`<p class="ai-warn" role="alert">선택 목록에 없는 값 ${outs}칸(빨간 칸) — 목록에서 고른 뒤 확정할 수 있습니다.</p>` : nothing}
     <div class="gridwrap tbox"><table class="g full" aria-label="AI 분석 초안" style="min-width:1180px">
       <colgroup><col style="width:44px">${cols.map((c) => html`<col style=${COL_W[c]}>`)}<col style="width:200px"><col style="width:44px"></colgroup><thead><tr><th>순서</th>${cols.map((c) => html`<th>${FIELD_LABEL[c]}</th>`)}<th>AI 메모</th><th></th></tr></thead>
-      <tbody>${d.questions.map((q, i) => { const n = info[i]; const memo = [n?.difficulty_reason, n?.note, n?.uncertain?.length ? `확인 필요: ${n.uncertain.join(", ")}` : ""].filter(Boolean).join(" · ");
+      <tbody>${d.questions.map((q, i) => { const memo = memoText(i);
         return html`<tr><td class="c note">${i + 1}</td>${cols.map((c) => cell(app, r, q, i, c, ro))}<td class="note ai-memo">${memo}</td>
-        <td class="act">${ro ? nothing : html`<button class="btn sm" aria-label=${`${i + 1}번째 줄 삭제`} title="삭제" @click=${() => { d.questions.splice(i, 1); saveDraft(app); }}>✕</button>`}</td></tr>`; })}</tbody></table></div>
-    ${ro ? nothing : html`<div class="an-tools" style="margin-top:8px"><button class="btn" @click=${() => { d.questions.push(blankQ()); saveDraft(app); }}>+ 1문항</button></div>`}
+        <td class="act">${ro ? nothing : html`<button class="btn sm" aria-label=${`${i + 1}번째 줄 삭제`} title="삭제" @click=${() => void delRow(app, d, i)}>✕</button>`}</td></tr>`; })}</tbody></table></div>
+    ${ro ? nothing : html`<div class="an-tools" style="margin-top:8px"><button class="btn" @click=${() => { d.questions.push(blankQ()); d.ids?.push(""); saveDraft(app); }}>+ 1문항</button></div>`}
     <div class="an-text" style="margin-top:12px">
       <label class="fld"><span>총평 작성자</span><input aria-label="초안 총평 작성자" maxlength="40" ?disabled=${ro} .value=${live(d.author)} @change=${(e: Event) => { d.author = (e.target as HTMLInputElement).value; saveDraft(app); }}></label>
       <label class="fld full"><span>문항 분석 총평(AI 초안)</span><textarea ${grow()} aria-label="초안 문항 분석 총평" ?disabled=${ro} .value=${live(d.comment)}
@@ -124,6 +135,30 @@ function review(app: App, r: Run, ed: boolean): TemplateResult {
       <button class="btn" @click=${() => void cancel(app)}>분석 취소</button><span class="sp"></span>
       <button class="btn pri" ?disabled=${AIS.saving || AIS.confirming || outs > 0 || !d.questions.length} @click=${() => void confirmRun(app)}>${AIS.confirming ? "확정하는 중…" : "확정 저장"}</button></div>` : nothing}
     </div></div>`;
+}
+/** 줄 삭제: 한 번 묻는다(되돌리기 없음 — 검수 Rv267Km6). AI 문항 id 도 같이 뺀다 */
+async function delRow(app: App, d: Draft, i: number): Promise<void> {
+  const no = d.questions[i]?.no;
+  if (!(await ask("줄 삭제", `${i + 1}번째 줄${no ? `(${no}번)` : ""}을 초안에서 뺄까요? 다시 넣으려면 [+ 1문항]으로 직접 적어야 합니다.`, "삭제", "돌아가기"))) return;
+  if (AIS.draft !== d) return;
+  d.questions.splice(i, 1); d.ids?.splice(i, 1); saveDraft(app);
+}
+/** 앱 점검(서버 checksOf) · AI 의 과목 확인: 배점 합계와 배점 미확인 · 분석 빠짐/겹침/목록에 없음 · 원문 응답 점검 · 과목 불일치.
+ *  warn = 빨간 줄(확정 전에 보아야 함) */
+function checkNotes(r: Run): { t: string; warn: boolean }[] {
+  const c = AIS.got?.checks, out: { t: string; warn: boolean }[] = [];
+  const sc = AIS.got?.ai?.subject_check ?? "";
+  if (sc === "mismatch") out.push({ t: `AI 가 시험지 과목이 '${r.subject}' 와 다르다고 했습니다. 시험지가 맞는지 [쪽 그림 보기]로 확인해 주세요.`, warn: true });
+  else if (sc === "unknown") out.push({ t: "AI 가 시험지 과목을 확인하지 못했습니다.", warn: false });
+  if (!c) return out;
+  const p = c.points;
+  if (p.n) out.push({ t: `시험지 문항 ${p.n}개 · 배점 합계 ${Math.round(p.sum * 100) / 100}점${p.missing.length ? ` · 배점을 읽지 못한 문항 ${p.missing.length}개: ${p.missing.slice(0, 20).join(", ")}${p.missing.length > 20 ? " …" : ""}` : ""}`, warn: p.missing.length > 0 });
+  const is = c.issues, list = (a: string[]) => `${a.slice(0, 20).join(", ")}${a.length > 20 ? " …" : ""}`;
+  if (is?.missing.length) out.push({ t: `AI 분석에서 빠진 문항: ${list(is.missing)} — [+ 1문항]으로 넣거나 [분석 다시]를 눌러 주세요.`, warn: true });
+  if (is?.dup.length) out.push({ t: `AI 분석에 두 번 들어간 문항: ${list(is.dup)} — 한 줄을 지워 주세요.`, warn: true });
+  if (is?.extra.length) out.push({ t: `시험지 원문에 없는 문항 번호: ${list(is.extra)} — 번호를 확인해 주세요.`, warn: true });
+  if (c.read.length) out.push({ t: `시험지 원문 점검: ${c.read.slice(0, 8).map((x) => `${x.page}${x.number ? ` ${x.number}번` : ""} ${x.reason}`).join(" · ")}${c.read.length > 8 ? ` 외 ${c.read.length - 8}건` : ""}`, warn: false });
+  return out;
 }
 /** 스캔 PDF: AI 가 읽지 않은 쪽(그 쪽 문항이 통째로 빠졌을 수 있음) · 쪽 번호를 확인하지 못한 파일(그 파일 문항 그림은 한글 파일에 넣지 않음) */
 function gapNotes(): string[] {

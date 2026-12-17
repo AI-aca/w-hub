@@ -2,7 +2,7 @@
 // 한글 프로그램 없이 파일을 직접 짓는다. 바탕(base_xml.ts, 한글이 직접 저장한 빈 문서)을 뼈대로 쓰고 모양 몇 개를 더해 본문을 채운다.
 import { CONTAINER_RDF, CONTAINER_XML, CONTENT_HPF, MANIFEST_XML, MIMETYPE, SECTION_OPEN, SETTINGS_XML, VERSION_XML } from "./base_xml.ts";
 import { Builder } from "./builder.ts";
-import { escape, resetIds, stripXmlBad } from "./runs.ts";
+import { escape, resetIds, stripXmlBad, withMath } from "./runs.ts";
 import { buildHeader } from "./style.ts";
 import { checkHwpx } from "./verify.ts";
 import { zipStore, type ZipEntry } from "./zip.ts";
@@ -15,6 +15,9 @@ const enc = new TextEncoder();
 
 /** 문서 자료 -> .hwpx 바이트(검사 없이) */
 export function buildHwpx(doc: HwpxDoc): Uint8Array {
+  return withMath(doc.math !== false, () => buildHwpxNow(doc));
+}
+function buildHwpxNow(doc: HwpxDoc): Uint8Array {
   resetIds();
   const b = new Builder(doc);
   const paras = b.build();

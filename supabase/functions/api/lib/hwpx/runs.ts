@@ -49,7 +49,14 @@ export function equation(script: string, cp = CP_NORMAL, fontPt = 10.0): string 
     `<hp:script>${escape(script)}</hp:script></hp:equation><hp:t/></hp:run>`;
 }
 
-const MATH_RE = () => /\$\$([\s\S]+?)\$\$|\$([\s\S]+?)\$|\\\(([\s\S]+?)\\\)/g;
+/** 수식으로 읽기(기본 켬). 영어 시험지처럼 $ 가 돈 표시인 글은 끈다(HwpxDoc.math = false — buildHwpx 가 그 문서를 만드는 동안만) */
+let mathOn = true;
+export function withMath<T>(on: boolean, f: () => T): T {
+  const was = mathOn;
+  mathOn = on;
+  try { return f(); } finally { mathOn = was; }
+}
+const MATH_RE = () => (mathOn ? /\$\$([\s\S]+?)\$\$|\$([\s\S]+?)\$|\\\(([\s\S]+?)\\\)/g : /(?!)/g);
 /** 밑줄 표시 <u>…</u> (원본에 없던 것 — W-HUB 에서 더함) */
 const UNDER_RE = /<u>([\s\S]*?)<\/u>/g;
 

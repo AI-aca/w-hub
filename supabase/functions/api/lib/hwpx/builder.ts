@@ -46,10 +46,13 @@ export class Builder {
   p(runs: string[], pp = PP_NORMAL): void { this.paras.push(para(runs, pp, this.colW)); }
 
   /** 선택지: 칸을 맞춘 줄 (5 · 4 · 3 · 2 · 1 칸) */
-  choices(raw: unknown[]): void {
-    const items = raw.filter((x) => x != null && String(x).trim() !== "").map(stripMarker);
+  choices(raw: unknown[], labels0: unknown[] = []): void {
+    const keep = raw.map((x, i) => [x, labels0[i]] as const).filter(([x]) => x != null && String(x).trim() !== "");
+    const items = keep.map(([x]) => stripMarker(x));
     if (!items.length) return;
-    const marks = items.map((_x, i) => (i < CIRCLED.length ? CIRCLED[i] : `(${i + 1})`));
+    // 인쇄된 기호가 항목마다 있으면 그것을(한 번만), 아니면 ①…
+    const own = labels0.length === raw.length && keep.every(([, l]) => String(l ?? "").trim() !== "");
+    const marks = items.map((_x, i) => (own ? String(keep[i][1]).trim() : i < CIRCLED.length ? CIRCLED[i] : `(${i + 1})`));
     const avail = this.colW - 200;
     const ws = items.map((x) => textWidth(x) + 1500);
     const n = items.length;
@@ -162,6 +165,7 @@ export class Builder {
   /** 문항: [파란 큰 번호 · 단원 · 난이도 ………… 4점] 다음 줄부터 발문 */
   question(q: HwpxQuestion, gap = true): void {
     if (q.passage) this.passage(q.passage);
+    for (const blk of q.pre || []) this.block(blk);
     const num = String(q.number || "").trim();
     const tag = opt(this.doc.show_tags, true) ? String(q.tag || "").trim() : "";
     const left = num ? [t(numLabel(num), CP_QNUM)] : [];
@@ -170,14 +174,7 @@ export class Builder {
     const lw = int(this.colW * 0.78), rw = this.colW - lw;
     this.p([grid([[para(left, PP_TIGHT, lw, false, 1450), para(right, PP_TIGHT_R, rw)]], [lw, rw],
       { margin: [0, 0, 0, 120], heights: [1600], valign: "BOTTOM" })], PP_TIGHT);
-    for (const blk of q.blocks || []) {
-      const ty = blk.type;
-      if (ty === "text") this.p(richRuns(blk.text || ""), PP_STEM);
-      else if (ty === "box") this.box(blk.title || "", blk.lines || []);
-      else if (ty === "table") this.table(blk.rows || []);
-      else if (ty === "figure") this.figure(blk);
-      else if (ty === "choices") this.choices(blk.items || []);
-    }
+    for (const blk of q.blocks || []) this.block(blk);
     if (opt(this.doc.work, false)) {
       // 풀이 칸 — 가는 윗줄과 「풀 이」 (기본은 넣지 않음)
       this.p([grid([[para([t("풀 이", CP_LABEL)], PP_TIGHT, this.colW)]], [this.colW],
@@ -187,6 +184,16 @@ export class Builder {
       const g = numOpt(this.doc.gap_lines, 0);
       for (let i = 0; i < Math.max(1, g + 1); i++) this.p([]);
     }
+  }
+
+  /** 블록 하나: 글 · 보기 상자 · 표 · 그림(그림 선지 기호가 있으면 앞 줄에) · 선지 */
+  block(blk: HwpxBlock): void {
+    const ty = blk.type;
+    if (ty === "text") this.p(richRuns(blk.text || ""), PP_STEM);
+    else if (ty === "box") this.box(blk.title || "", blk.lines || []);
+    else if (ty === "table") this.table(blk.rows || []);
+    else if (ty === "figure") { if (String(blk.label || "").trim()) this.p(richRuns(String(blk.label).trim()), PP_STEM); this.figure(blk); }
+    else if (ty === "choices") this.choices(blk.items || [], blk.labels || []);
   }
 
   answers(raw: HwpxDoc["answers"]): void {

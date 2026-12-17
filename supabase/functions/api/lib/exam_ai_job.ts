@@ -19,6 +19,7 @@ import { MAX_PAGES, pageImage, pdfFile } from "./exam_ai_store.ts";
 import { PDF_PAGE, PDF_PAGES, pdfNumbers, pdfPageCount } from "./exam_ai_pdf.ts";
 import { judgeMeta, mergeMeta, type MetaCheck } from "./exam_ai_meta.ts";
 import { AREA, codeLists, curKey, type Draft, type ExamJobKind, layoutOf, newJob, newReadJob, READ_CHUNK, runById, type RunRow } from "./exam_ai_run.ts";
+import { analysisIssues, analyzeInput, transcriptItems } from "./exam_ai_qs.ts";
 
 export const STEP_LIMIT_MIN = 7;
 const PARALLEL = 4;
@@ -164,7 +165,7 @@ async function readStep(ws: string, runId: number, ids: number[], until: number)
 }
 
 /** ② 스캔 PDF 바로 읽기: PDF 파일 하나(application/pdf 그대로) + 지시문 + 과목 목록 → 쪽 배열 → 쪽 줄(f<파일>p<쪽>).
- *  이미 있는 쪽 줄은 원문만 새로(사람이 고친 원문 transcript_edit 은 그대로), 새 쪽은 줄을 더하고(그림 위치 = PDF 위치), 이번에 안 나온 쪽 줄은 지운다(모두 AI 가 만든 줄).
+ *  이미 있는 쪽 줄은 원문만 새로(사람이 고친 원문 transcript_edit 은 그대로), 새 쪽은 줄을 더하고(그림 위치 = PDF 위치), 이번에 안 나온 쪽 줄은 지운다(사람이 고친 쪽은 남김).
  *  실패하면 이 단계(작업)가 멈추고 [다시 하기]가 이 파일부터 다시 읽는다 */
 async function readPdfStep(ws: string, runId: number, fileSeq: number, until: number): Promise<StepOut> {
   const prep = await db(async (tx) => {
@@ -189,7 +190,8 @@ async function readPdfStep(ws: string, runId: number, fileSeq: number, until: nu
   return {
     write: async (tx) => {
       const keys = pages.map((_, i) => `f${fileSeq}p${rd.nums?.[i] ?? i + 1}`);
-      await tx`delete from exam_analysis.ai_pages where file_id = ${prep.file.id} and page_key <> all(${keys})`;
+      // 이번에 안 나온 쪽 줄은 지우되, 사람이 고친 원문이 있는 쪽은 남긴다(검수 Rv268 — 다시 읽기로 고친 것이 사라지지 않게)
+      await tx`delete from exam_analysis.ai_pages where file_id = ${prep.file.id} and page_key <> all(${keys}) and transcript_edit is null`;
       for (const [i, x] of pages.entries()) {
         const u = await tx`update exam_analysis.ai_pages set transcript = ${tx.json(x.transcript as never)}, page_kind = ${x.page_kind}, status = 'read', error = ''
           where file_id = ${prep.file.id} and page_key = ${keys[i]} returning id`;
@@ -207,7 +209,8 @@ async function readPdfStep(ws: string, runId: number, fileSeq: number, until: nu
 /** 시험 정보·단원 목록 등 ③④ 에 넣는 시험 설명 */
 const examInfo = (r: RunRow) => ({ school: r.school, level: r.level, school_year: r.school_year, grade: r.grade, semester: r.semester, period: r.period, subject: r.subject });
 
-/** ③ 문항 분석: 쪽 원문(사람이 고친 것이 있으면 그것) 전체 + 시험 정보 + 선택 목록(단원은 이 학년·개정 목록) */
+/** ③ 문항 분석: 쪽 원문(사람이 고친 것이 있으면 그것)에서 앱이 만든 문항 목록(id · 이어진 문항 합침 · 공통 자료 — lib/exam_ai_qs.ts, 정답 뺌) + 시험 정보 + 선택 목록(단원은 이 학년·개정 목록).
+ *  결과는 입력 문항마다 하나인지 앱이 대조해 빠짐·겹침·목록에 없는 문항을 analysis.issues 에 남긴다(검수 화면이 보여 줌). 분석한 때(at)는 '원문이 바뀌었음' 판정에 쓴다 */
 async function analyzeStep(ws: string, runId: number, until: number): Promise<StepOut> {
   const prep = await db(async (tx) => {
     const r = await runById(tx, ws, runId);
@@ -217,15 +220,19 @@ async function analyzeStep(ws: string, runId: number, until: number): Promise<St
     return { r: r!, layout, lists, pages, p: await stepPrompts(tx, ws, ["common", analyzeKey(layout)]) };
   });
   const { lists } = prep;
+  const items = transcriptItems(prep.pages as unknown as { page_key: string; t: unknown }[]);
+  const scope = prep.pages.map((x) => (x.t as { cover_scope_text?: unknown } | null)?.cover_scope_text).find((v) => typeof v === "string" && v.trim()) ?? "";
   const input = { exam: examInfo(prep.r), units: lists.unit, forms: lists.form, difficulties: lists.difficulty, qtypes: lists.qtype, sources: lists.source, variants: lists.variant,
-    pages: prep.pages.map((x) => ({ page_id: x.page_key, transcript: x.t })) };
+    cover_scope_text: scope, ...analyzeInput(items) };
   const { data } = await textJson(prep.p.key, `${prep.p.text.common}\n\n${prep.p.text[analyzeKey(prep.layout)]}\n\n[입력]\n${JSON.stringify(input)}`, until);
   const a = analyzeOf(data, prep.layout);
   const raw = JSON.stringify(data).length > 400_000 ? { questions: a.info, subject_check: a.subject_check, trimmed: true } : data;
-  const draft: Draft = { questions: a.questions, comment: "", author: "" };
+  const issues = analysisIssues(items, a.questions.map((q, i) => ({ id: a.info[i]?.id ?? "", no: q.no })));
+  const at = new Date().toISOString();
+  const draft: Draft = { questions: a.questions, comment: "", author: "", ids: a.questions.map((_, i) => a.info[i]?.id ?? "") };
   return {
     write: async (tx) => {
-      await tx`update exam_analysis.ai_runs set analysis = ${tx.json({ raw, info: a.info, subject_check: a.subject_check } as never)}, draft = ${tx.json(draft as never)},
+      await tx`update exam_analysis.ai_runs set analysis = ${tx.json({ raw, info: a.info, subject_check: a.subject_check, issues, at } as never)}, draft = ${tx.json(draft as never)},
                 draft_ver = draft_ver + 1, updated_at = now() where id = ${runId} and status in ('analyzing', 'review')`;
       await runMeta(tx, runId, prep.p.key.model, prep.p.vers);
     },

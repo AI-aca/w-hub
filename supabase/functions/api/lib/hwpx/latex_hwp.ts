@@ -222,7 +222,19 @@ function command(p: P, emit: (t: string) => void): void {
   if (name === "{" || name === "}") { emit(name === "{" ? "lbrace" : "rbrace"); return; }
   if (["%", "$", "&", "#", "_"].includes(name)) { emit(name); return; }
   if (name === "|") { emit("DLINE"); return; }
-  if (name === "not") return;
+  if (name === "not") {
+    // \not 뒤 관계 기호를 '아님' 기호로. 원본은 \not 을 버려 ∉·≠ 가 ∈·= 로 뒤집혔다(일부러 다름 — 독립 점검 Rvk98 꼭 고칠 것 10).
+    // 모르는 관계는 앞에 'not' 을 남긴다(뜻이 뒤집힌 채 조용히 나가지 않게)
+    p.skipWs();
+    const at = p.i;
+    const nx = p.peek() === "\\" ? (p.i++, p.cmdName()) : p.peek();
+    const NOT: Record<string, string> = { in: "notin", "=": "!=", equiv: "≢", subset: "⊄", supset: "⊅", subseteq: "⊈", supseteq: "⊉", ni: "∌", sim: "≁",
+      parallel: "∦", "<": "≮", ">": "≯", le: "≰", leq: "≰", ge: "≱", geq: "≱", exists: "∄", approx: "≉", cong: "≇" };
+    if (has(NOT, nx)) { if (p.i === at) p.i++; emit(NOT[nx]); return; }
+    p.i = at;
+    emit("not");
+    return;
+  }
   if (has(WORDS, name)) {
     const w = WORDS[name];
     emit(w);

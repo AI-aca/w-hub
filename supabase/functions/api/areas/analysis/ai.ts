@@ -15,7 +15,8 @@ import { type MetaCheck, sheetKey } from "../../lib/exam_ai_meta.ts";
 import {
   assertPdf, checkUploaded, directPage, EXAM_BUCKET, FILE_KINDS, type FileKind, fixedPath, imagePath, MAX_FILES, MAX_PAGES, PAGE_MAX, PDF_DIRECT_MAX, signUploads, srcPath, thumbPath, viewUrl,
 } from "../../lib/exam_ai_store.ts";
-import { AREA, curKey, jobOpen, keyBody, needState, newJob, newReadJob, OPEN_RUN, pagesOf, pdfGapsOf, runById, runOf, type RunRow } from "../../lib/exam_ai_run.ts";
+import { ROLE_RANK } from "../../lib/perm.ts";
+import { AREA, checksOf, curKey, jobOpen, keyBody, needState, newJob, newReadJob, OPEN_RUN, pagesOf, pdfGapsOf, runById, runOf, type RunRow } from "../../lib/exam_ai_run.ts";
 import { beginOrient, beginRead, type Claim, claimStep, judgeRun, startStep } from "../../lib/exam_ai_job.ts";
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {});
@@ -26,6 +27,10 @@ const int = (v: unknown, lo: number, hi: number, what: string): number => {
 };
 /** 같은 열쇠에 진행 중인 다른 분석 */
 async function openRun(tx: Tx, k: PaperKey, except = 0) {
+  // 올리다 버려진 분석(올리는 중으로 30분 넘게 그대로)은 취소로 돌려 같은 시험을 다시 시작할 수 있게 한다(검수 Rv265 L-5). 서버 시각으로 판단
+  await tx`update exam_analysis.ai_runs set status = 'cancelled', error = '올리기가 30분 넘게 멈춰 자동으로 취소했습니다.', updated_at = now()
+    where school_id = ${k.school_id} and school_year = ${k.year} and subject = ${k.subject} and grade = ${k.grade} and semester = ${k.semester} and period = ${k.period}
+      and status = 'uploading' and updated_at < now() - interval '30 minutes' and id <> ${except}`;
   const [r] = await tx`select id::int as id, status, created_by, created_at from exam_analysis.ai_runs
     where school_id = ${k.school_id} and school_year = ${k.year} and subject = ${k.subject} and grade = ${k.grade} and semester = ${k.semester} and period = ${k.period}
       and status = any(${OPEN_RUN as unknown as string[]}) and id <> ${except}`;
@@ -87,6 +92,8 @@ export default [
         const [had] = await tx`select id::int as id from exam_analysis.ai_runs where workspace_id = ${ws} and client_key = ${ck}`;
         if (had) {
           const r = await runOf(tx, ws, access!, had.id);
+          // 취소된 분석을 이어 올리지 않는다(검수 Rv267Fn2 — 화면이 취소된 분석을 따라가던 것). 화면은 새 요청 표로 다시 시작한다
+          if (r.status === "cancelled") fail("이 분석은 취소되었습니다. 창을 닫고 처음부터 다시 시작해 주세요.", 409, "run_cancelled");
           return { run_id: r.id, again: true, status: r.status, up: r.status === "uploading" ? await uploadsOf(tx, r.id) : null };
         }
       }
@@ -104,6 +111,8 @@ export default [
       const direct = (b.pages == null || (Array.isArray(b.pages) && !b.pages.length)) && files.every((f) => f.kind === "pdf");
       if (direct) {
         files.forEach((f, i) => { if (f.size > PDF_DIRECT_MAX) fail(`${i + 1}번째 PDF가 ${PDF_DIRECT_MAX / 1024 / 1024}MB를 넘어 바로 분석할 수 없습니다. 쪽을 나누거나 용량을 줄여 주세요.`); });
+      } else if ((b.pages == null || (Array.isArray(b.pages) && !b.pages.length)) && files.some((f) => f.kind === "pdf")) {
+        fail("PDF 와 그림 파일(JPG·PNG)을 함께 올릴 수 없습니다. PDF 만 또는 그림만 골라 주세요."); // 검수 Rv268 — 섞으면 까닭을 말함
       } else if (!Array.isArray(b.pages) || !b.pages.length || b.pages.length > MAX_PAGES) fail(`시험지 쪽은 1~${MAX_PAGES}장이어야 합니다.`);
       const per = new Map<number, number>();
       const pages = (direct ? [] : b.pages as unknown[]).map((x, i) => {
@@ -169,15 +178,17 @@ export default [
   }),
 
   defineAction({
-    // 진행 보기(열람, 화면이 몇 초마다) + 다음 단계 잡기(한 번 실행에 한 단계 — 입시 admJobGet 과 같음). with_text = 쪽 원문까지(검수 화면)
+    // 진행 보기(열람, 화면이 몇 초마다) + 다음 단계 잡기(입력 권한만 — 열람만 하는 사람이 AI 단계를 돌리지 않게, 검수 Rv265 L-3. 한 번 실행에 한 단계 — 입시 admJobGet 과 같음).
+    //   with_text = 쪽 원문까지(검수 화면). checks = 검수 확인 거리(원문 검사 · 배점 합계 · 분석 대조 · 원문이 바뀜 — lib/exam_ai_run.ts checksOf)
     name: "anaAiGet", who: { area: AREA, need: "viewer" },
     run: async ({ tx, ws, body: b, access }) => {
       const r0 = await runOf(tx, ws, access!, b.run_id);
-      const claim = await claimStep(tx, r0.job_id);
+      const claim = ROLE_RANK[access!.role] >= ROLE_RANK.editor ? await claimStep(tx, r0.job_id) : null;
       const r = (await runById(tx, ws, r0.id))!;
       const [j] = r.job_id ? await tx`select id::text as id, kind, status, step, steps, message, error, created_at, started_at, finished_at, now() as now from core.jobs where id = ${r.job_id}` : [];
       const [a] = await tx`select analysis->'info' as info, analysis->>'subject_check' as subject_check, detected_meta, picked, stats from exam_analysis.ai_runs where id = ${r.id}`;
-      return { run: view(r), ai: a, pages: await pagesOf(tx, r.id, b.with_text === true), pdf_gaps: await pdfGapsOf(tx, r.id), job: j ?? null, claim };
+      const checks = ["review", "analyzing", "meta"].includes(r.status) ? await checksOf(tx, r.id) : null;
+      return { run: view(r), ai: a, pages: await pagesOf(tx, r.id, b.with_text === true), pdf_gaps: await pdfGapsOf(tx, r.id), checks, job: j ?? null, claim };
     },
     after: (x) => { const { claim, ...rest } = x as { claim: Claim | null }; return go(claim, rest); },
   }),

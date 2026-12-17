@@ -30,6 +30,9 @@ export default [
         questions: questionsIn(b.questions, r.school_year, r.grade),
         comment: textIn(b.comment, PAPER_LIMIT.comment, "총평"), author: textIn(b.author, PAPER_LIMIT.author, "작성자"),
       };
+      // 줄마다 AI 문항 id(메모 찾기용). 줄 수와 다르면 버린다(메모만 줄 차례로 돌아감 — 저장은 막지 않음)
+      const ids = Array.isArray(b.ids) ? b.ids.map((x: unknown) => (typeof x === "string" ? x.slice(0, 40) : "")) : null;
+      if (ids && ids.length === d.questions.length) d.ids = ids;
       const [x] = await tx`update exam_analysis.ai_runs set draft = ${tx.json(d as never)}, draft_ver = draft_ver + 1, updated_at = now() where id = ${r.id} returning draft_ver`;
       return { ok: true, draft_ver: x.draft_ver as number, n: d.questions.length };
     },
