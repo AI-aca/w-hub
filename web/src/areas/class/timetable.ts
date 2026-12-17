@@ -151,10 +151,15 @@ function batchCreate(app: App): void {
     }}>복사 생성하기</button></div>`, { leave: savingLeave(() => sv.busy) });
 }
 
-/** [주차 일괄 생성] — 요일 틀이 비어 있으면 누르면 늘 실패하므로 잠그고 옆에 까닭과 갈 곳을 적는다(요일 틀 화면에서는 바로 옆 [+ 시간대 추가]) */
-function batchBtn(app: App, here: "summary" | "detail"): TemplateResult {
-  const none = !S.term!.slots.length;
-  return html`<button class="btn" ?disabled=${none} @click=${() => batchCreate(app)}>주차 일괄 생성</button>${none ? html`<span class="note" data-testid="batch-why">${here === "summary" ? "요일 틀에 시간대를 먼저 넣으세요 → [+ 시간대 추가]" : html`<a href=${href(app.ws, "class", String(S.termId), "summary")}>요일 틀</a>에 시간대를 먼저 넣으세요`}</span>` : nothing}`;
+/** [주차 일괄 생성] — 요일 틀이 비어 있으면 누르면 늘 실패하므로 잠근다. 까닭과 갈 곳은 batchWhy(본문 맨 위) */
+function batchBtn(app: App): TemplateResult {
+  return html`<button class="btn" ?disabled=${!S.term!.slots.length} @click=${() => batchCreate(app)}>주차 일괄 생성</button>`;
+}
+/** 잠긴 까닭 한 줄: 머리 단추 줄(390 에서 옆으로 밀림) 밖, 본문 맨 위(빈 상자 바로 위)에 둔다 — 390 머리가 이미 200px 를 넘어(요일 틀 235 · 날짜별 회차 298) 끝까지 읽히게. 접지 않는다.
+ *  요일 틀 화면에서는 머리의 [+ 시간대 추가], 날짜별 회차에서는 요일 틀 링크 */
+function batchWhy(app: App, here: "summary" | "detail"): TemplateResult | typeof nothing {
+  if (S.term!.slots.length || !can(app, "class", "editor")) return nothing;
+  return html`<p class="note" data-testid="batch-why" style="margin:0 0 8px">[주차 일괄 생성]이 잠겨 있습니다: ${here === "summary" ? "요일 틀에 시간대를 먼저 넣으세요 → [+ 시간대 추가]" : html`<a href=${href(app.ws, "class", String(S.termId), "summary")}>요일 틀</a>에 시간대를 먼저 넣으세요`}</p>`;
 }
 
 export function summaryMain(app: App): TemplateResult {
@@ -163,8 +168,8 @@ export function summaryMain(app: App): TemplateResult {
   const slots = S.term!.slots;
   return html`${head({ cond: classCond(app), title: "시간표", tabs: innerTabs(app, "timetable"), tab: "summary", save: saveView(app, "timetable"),
     primary: ed ? html`<button class="btn pri" @click=${() => editSlot(app, null)}>+ 시간대 추가</button>` : undefined,
-    actions: html`${ed ? batchBtn(app, "summary") : nothing}${logBtn(app)}` })}
-  <div class="content">${slots.length ? html`<div class="gridwrap tbox"><table class="g tt">
+    actions: html`${ed ? batchBtn(app) : nothing}${logBtn(app)}` })}
+  <div class="content">${batchWhy(app, "summary")}${slots.length ? html`<div class="gridwrap tbox"><table class="g tt">
     <thead><tr><th class="fx" style="left:0;min-width:110px">요일·시간</th>${cls.map((c) => html`<th style="min-width:130px">${c.name}</th>`)}</tr></thead>
     <tbody>${slots.map((s) => html`<tr>
       <td class="fx ${ed ? "click" : ""}" style="left:0" @click=${() => ed && editSlot(app, s)}><b class=${`wd${s.weekday}`}>${WD[s.weekday]}요일</b><div class="note">${s.start_t}~${s.end_t}</div></td>
@@ -240,8 +245,8 @@ export function detailMain(app: App): TemplateResult {
   return html`${head({ cond: classCond(app), title: "시간표", tabs: innerTabs(app, "timetable"), tab: "detail", save: saveView(app, "timetable"), chips: html`<span class="chip">${S.term!.sessions.filter((s) => s.kind === "class").length}회차</span>`,
     primary: ed ? html`<button class="btn pri" @click=${() => editSession(app, null, "class")}>+ 회차 추가</button>` : undefined,
     actions: html`<label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${hidePast} @change=${(e: Event) => { hidePast = (e.target as HTMLInputElement).checked; app.redraw(); }}>지난 회차 숨기기</label>
-      ${ed ? html`${batchBtn(app, "detail")}<button class="btn" @click=${() => editSession(app, null, "holiday")}>+ 휴강 추가</button>` : nothing}${logBtn(app)}` })}
-  <div class="content">${rows.length ? html`<div class="gridwrap tbox"><table class="g tt">
+      ${ed ? html`${batchBtn(app)}<button class="btn" @click=${() => editSession(app, null, "holiday")}>+ 휴강 추가</button>` : nothing}${logBtn(app)}` })}
+  <div class="content">${batchWhy(app, "detail")}${rows.length ? html`<div class="gridwrap tbox"><table class="g tt">
     <thead><tr><th class="fx" style="left:0;min-width:70px">주차</th><th style="min-width:110px">날짜</th><th>시간</th>${cls.map((c) => html`<th style="min-width:130px">${c.name}</th>`)}</tr></thead>
     <tbody>${rows.map((s) => {
       const wk = s.week_label !== lastWeek ? (lastWeek = s.week_label) : "";

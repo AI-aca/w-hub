@@ -22,7 +22,7 @@ export const A = {
   codes: null as Code[] | null, ai: false,
   center: 0, year: 0, subject: "", level: "", school: 0, grade: 1, sem: 0, period: "",
   list: null as PaperItem[] | null, listKey: "",
-  marks: null as NaesinMarks | null, marksKey: "",
+  marks: null as NaesinMarks | null, marksKey: "", /** 받은 기록 점이 어느 센터·학년도·과목 것인지(받는 동안에는 marksKey 와 다름) */ marksAt: "",
   listScope: "all" as "school" | "school_all" | "all",
 };
 
@@ -35,7 +35,7 @@ export function resetA(ws: string): void {
   let p: Record<string, unknown> = {};
   try { p = JSON.parse(localStorage.getItem(PICK(ws)) ?? "{}") as Record<string, unknown>; } catch { p = {}; }
   Object.assign(A, { ws, err: "", boot: null, codes: null, ai: false, center: Number(p.center) || 0, year: 0, subject: String(p.subject ?? ""),
-    level: String(p.level ?? ""), school: Number(p.school) || 0, grade: [1, 2, 3].includes(Number(p.grade)) ? Number(p.grade) : 1, sem: 0, period: "", list: null, listKey: "", marks: null, marksKey: "", listScope: "school" });
+    level: String(p.level ?? ""), school: Number(p.school) || 0, grade: [1, 2, 3].includes(Number(p.grade)) ? Number(p.grade) : 1, sem: 0, period: "", list: null, listKey: "", marks: null, marksKey: "", marksAt: "", listScope: "school" });
 }
 
 export const subjectsOf = (cid = A.center): Subject[] => (A.boot?.subjects ?? []).filter((s) => s.center_id === cid);
@@ -84,7 +84,7 @@ export async function loadBoot(app: App): Promise<void> {
   try {
     const [{ r: b, key }, c] = await Promise.all([bootPick(), api<{ codes: Code[]; ai: boolean }>("anaCodes", {})]);
     A.boot = { centers: b.centers, subjects: b.subjects, schools: b.schools, years: b.years }; A.codes = c.codes; A.ai = c.ai;
-    if (key && b.marks !== undefined) { A.marks = b.marks; A.marksKey = key; }
+    if (key && b.marks !== undefined) { A.marks = b.marks; A.marksKey = A.marksAt = key; }
   } catch (e) { A.err = errMsg(e); }
   app.redraw();
 }
@@ -97,7 +97,7 @@ export async function loadMarks(app: App, force = false): Promise<void> {
     const r = await api<NaesinPickRes>("naesinPick", { area: "analysis", center_id: A.center, school_year: A.year, subject: A.subject });
     if (A.marksKey === key) {
       A.boot = { centers: r.centers, subjects: r.subjects, schools: r.schools, years: r.years };
-      A.marks = r.marks;
+      A.marks = r.marks; A.marksAt = key;
     }
   } catch { /* 다음 갱신에 */ }
   app.redraw();
