@@ -17,6 +17,8 @@ interface Item { file: File; kind: "jpg" | "png"; bmp: ImageBitmap; deg: Deg; im
 const SD = {
   step: "pick" as "pick" | "confirm", school: 0, year: 0, grade: 1, sem: 1, period: "중간", subject: "",
   items: [] as Item[], note: "", busy: false, msg: "",
+  /** 올리기 요청 열쇠와 그 분석 — 중간에 실패해 다시 누르면 같은 열쇠로 같은 분석·새 올릴 주소를 받아 이어 올린다(고른 것을 바꾸면 새로) */
+  ck: "", runId: 0,
 };
 let dlg: DialogHandle | null = null;
 const MAX = 60;
@@ -24,12 +26,14 @@ const redraw = (app: App) => { dlg?.redraw(); app.redraw(); };
 const schoolName = () => schoolsOf().find((s) => s.id === SD.school)?.name ?? "";
 const keyOf = () => ({ school_id: SD.school, school_year: SD.year, subject: SD.subject, grade: SD.grade, semester: SD.sem, period: SD.period });
 const free = () => { for (const it of SD.items) { URL.revokeObjectURL(it.img.thumbUrl); it.bmp.close(); } SD.items = []; };
+/** 고른 것이 바뀌면 새 분석(열쇠를 버림) */
+const changed = () => { SD.ck = ""; SD.runId = 0; };
 
 /** [시험지로 AI 분석] — 조건 줄 값으로 미리 채워 연다 */
 export function openAiStart(app: App): void {
   if (dlg) return;
   free();
-  Object.assign(SD, { step: "pick", school: A.school, year: A.year, grade: A.grade || 1, sem: A.sem || 1, period: A.period || "중간", subject: A.subject, note: "", busy: false, msg: "" });
+  Object.assign(SD, { step: "pick", school: A.school, year: A.year, grade: A.grade || 1, sem: A.sem || 1, period: A.period || "중간", subject: A.subject, note: "", busy: false, msg: "", ck: "", runId: 0 });
   dlg = openDialog("시험지로 AI 분석", () => body(app), {
     size: "l", leave: savingLeave(() => SD.busy),
     dirty: () => !SD.busy && SD.items.length > 0,
@@ -42,7 +46,7 @@ async function addFiles(app: App, files: File[]): Promise<void> {
   SD.note = bad.some((f) => kindOf(f) === "pdf")
     ? "PDF 는 이 화면에서 쪽 그림으로 바꿀 수 없습니다. 스캔 앱이나 PDF 보기 프로그램에서 쪽마다 JPG·PNG 로 저장해 올려 주세요."
     : bad.length ? `JPG·PNG 그림만 올릴 수 있습니다(${bad.map((f) => f.name).join(", ")} 제외).` : "";
-  SD.busy = true; redraw(app);
+  SD.busy = true; changed(); redraw(app);
   try {
     for (const f of files.filter((x) => !bad.includes(x))) {
       if (SD.items.length >= MAX) { SD.note = `시험지 쪽은 ${MAX}장까지입니다.`; break; }
@@ -54,7 +58,7 @@ async function addFiles(app: App, files: File[]): Promise<void> {
 }
 async function turn(app: App, i: number): Promise<void> {
   const it = SD.items[i];
-  SD.busy = true; redraw(app);
+  SD.busy = true; changed(); redraw(app);
   try {
     const deg = ((it.deg + 90) % 360) as Deg, img = await pageImages(it.bmp, deg);
     URL.revokeObjectURL(it.img.thumbUrl); it.deg = deg; it.img = img;
@@ -63,9 +67,9 @@ async function turn(app: App, i: number): Promise<void> {
 function move(app: App, i: number, d: -1 | 1): void {
   const j = i + d;
   if (j < 0 || j >= SD.items.length) return;
-  [SD.items[i], SD.items[j]] = [SD.items[j], SD.items[i]]; redraw(app);
+  [SD.items[i], SD.items[j]] = [SD.items[j], SD.items[i]]; changed(); redraw(app);
 }
-function drop(app: App, i: number): void { const [it] = SD.items.splice(i, 1); URL.revokeObjectURL(it.img.thumbUrl); it.bmp.close(); redraw(app); }
+function drop(app: App, i: number): void { const [it] = SD.items.splice(i, 1); URL.revokeObjectURL(it.img.thumbUrl); it.bmp.close(); changed(); redraw(app); }
 
 const summary = () => `${schoolName()} ${SD.grade}학년 ${SD.sem}학기 ${SD.period} ${SD.subject}`;
 
@@ -78,7 +82,7 @@ function body(app: App): TemplateResult {
         <button class="btn pri" ?disabled=${SD.busy} @click=${() => void upload(app)}>맞습니다, 올리기</button></div>`;
   }
   const sel = (label: string, cur: string | number, opts: [string | number, string][], set: (v: string) => void) => html`<label>${label}<select class="sel" aria-label=${label}
-    ?disabled=${SD.busy} @change=${(e: Event) => { set((e.target as HTMLSelectElement).value); redraw(app); }}>${opts.map(([v, l]) => html`<option value=${v} ?selected=${String(v) === String(cur)}>${l}</option>`)}</select></label>`;
+    ?disabled=${SD.busy} @change=${(e: Event) => { set((e.target as HTMLSelectElement).value); changed(); redraw(app); }}>${opts.map(([v, l]) => html`<option value=${v} ?selected=${String(v) === String(cur)}>${l}</option>`)}</select></label>`;
   const schools = schoolsOf().filter((s) => s.active || s.id === SD.school);
   return html`<div class="db">
     <div class="an-filters">
@@ -117,6 +121,8 @@ interface CheckRes { paper: { n: number; at: string; by: string } | null; open_r
 async function guard(app: App): Promise<"new" | "dup" | ""> {
   const c = await api<CheckRes>("anaAiCheck", keyOf());
   if (c.block) { toast(c.block.msg, "bad"); return ""; }
+  // 지난번 누름이 올리는 중에 끊긴 자기 분석이면 같은 열쇠로 이어 올린다(다른 분의 분석으로 보지 않음)
+  if (c.open_run && SD.ck && c.open_run.id === SD.runId) return "new";
   if (c.open_run) {
     const v = await choose("다른 분이 분석 중", `이 시험(${summary()})은 이미 AI 로 분석하고 있습니다. 그 분석을 열어 이어 가거나, 그 분석을 취소한 뒤 다시 해 주세요.`,
       [["", "닫기"], ["open", "그 분석 보기", true]]);
@@ -147,8 +153,10 @@ async function upload(app: App): Promise<void> {
     const g = await guard(app);
     if (!g) return;
     SD.msg = "올릴 곳을 받는 중…"; redraw(app);
-    const r = await api<StartRes>("anaAiStart", { ...keyOf(), dup_ok: g === "dup", client_key: clientKey(),
+    SD.ck ||= clientKey();
+    const r = await api<StartRes>("anaAiStart", { ...keyOf(), dup_ok: g === "dup", client_key: SD.ck,
       files: SD.items.map((it) => ({ kind: it.kind, size: it.file.size })), pages: SD.items.map((it, i) => ({ file: i + 1, width: it.img.w, height: it.img.h })) });
+    SD.runId = r.run_id;
     const total = r.files.length + r.pages.length * 2;
     let n = 0;
     const step = () => { n++; SD.msg = `올리는 중 ${n}/${total}`; redraw(app); };
@@ -163,7 +171,7 @@ async function upload(app: App): Promise<void> {
     follow(app, r.run_id);
     toast("시험지를 올렸습니다. AI 분석이 진행됩니다.", "ok");
   } catch (e) {
-    SD.msg = "";
+    SD.msg = SD.runId ? "올리기가 중간에 멈췄습니다. [맞습니다, 올리기]를 다시 누르면 이어서 올립니다." : "";
     toast(e instanceof ApiError && e.code === "duplicate" ? "이미 등록된 시험입니다. 다시 확인해 주세요." : errMsg(e), "bad");
   } finally { SD.busy = false; redraw(app); }
 }

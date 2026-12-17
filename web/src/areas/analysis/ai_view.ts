@@ -12,7 +12,7 @@ import { ask, errMsg, toast } from "../../shared/ui/ui";
 import { can, type App } from "../../shell/app";
 import { codesOf, loadList, loadMarks, subjectsOf } from "./state";
 import { openEditor } from "./editor";
-import { act, AIS, type Draft, type Job, resetAi, type Run, tick } from "./ai_state";
+import { act, AIS, type Draft, type GetRes, type Job, resetAi, retryRotate, type Run, tick, upStalled } from "./ai_state";
 import { META_KO, metaTable, openMeta } from "./ai_meta";
 
 const STEPS = ["① 쪽 방향 확인", "② 시험지 글자 읽기", "③ 문항 분석", "④ 총평 쓰기"];
@@ -32,11 +32,14 @@ function stepOf(r: Run, j: Job | null): number {
   return 4;
 }
 const secs = (j: Job | null) => (j?.started_at && j.now ? Math.max(0, Math.round((Date.parse(j.now) - Date.parse(j.started_at)) / 1000)) : 0);
-const what = (r: Run): string => (r.status === "orienting" || r.status === "rotate" ? "orient" : r.status === "reading" ? "read" : "analyze");
+/** 서버 anaAiRedo 의 단계(회전 보정 rotate 는 서버 작업이 아니라 화면이 다시 올린다 — retryRotate) */
+const what = (r: Run): string => (r.status === "orienting" ? "orient" : r.status === "reading" ? "read" : "analyze");
+const UP_STALL_MSG = "시험지 올리기가 끝나지 않았습니다(올리는 창을 닫았거나 연결이 끊겼습니다). [분석 취소]를 누른 뒤 다시 올려 주세요.";
 const title = (r: Run) => `${r.school} ${r.grade}학년 ${r.semester}학기 ${r.period} ${r.subject}`;
 
 function progress(app: App, r: Run, j: Job | null, ed: boolean): TemplateResult {
-  const at = stepOf(r, j), failed = j?.status === "failed" || (!!r.error && !(j && ["queued", "running"].includes(j.status)));
+  const rotBad = r.status === "rotate" && !!AIS.rotateErr, upBad = upStalled(r);
+  const at = stepOf(r, j), failed = rotBad || upBad || j?.status === "failed" || (!!r.error && !(j && ["queued", "running"].includes(j.status)));
   const pages = AIS.got?.pages ?? [], read = pages.filter((p) => p.status === "read").length;
   const s = secs(j);
   return html`<div class="card ai-card" role="region" aria-label="AI 분석 진행"><div class="ch"><h3>AI 분석 진행 · ${title(r)}</h3>
@@ -44,10 +47,10 @@ function progress(app: App, r: Run, j: Job | null, ed: boolean): TemplateResult 
     <div class="cb"><ol class="ai-steps">${STEPS.map((t, i) => html`<li class=${i < at ? "done" : i === at ? failed ? "bad" : "now" : ""}>
       ${t}${i === 1 && pages.length ? html` <span class="note">(쪽 ${read}/${pages.length})</span>` : nothing}${i < at ? " ✓" : ""}</li>`)}</ol>
     ${j?.message && !failed ? html`<p class="note" role="status">${j.message}</p>` : nothing}
-    ${failed ? html`<p class="ai-warn" role="alert">${r.error || j?.error || "분석이 멈췄습니다."}</p>` : nothing}
+    ${failed ? html`<p class="ai-warn" role="alert">${upBad ? UP_STALL_MSG : rotBad ? AIS.rotateErr : r.error || j?.error || "분석이 멈췄습니다."}</p>` : nothing}
     ${AIS.err ? html`<p class="note ai-warn">${AIS.err}</p>` : nothing}
     ${ed ? html`<div class="an-tools" style="margin:8px 0 0">
-      ${failed ? html`<button class="btn pri" @click=${() => void act(app, "anaAiRedo", { what: what(r) }, "다시 시작했습니다.")}>다시 하기</button>` : nothing}
+      ${failed && !upBad ? html`<button class="btn pri" @click=${() => rotBad ? retryRotate(app) : void act(app, "anaAiRedo", { what: what(r) }, "다시 시작했습니다.")}>다시 하기</button>` : nothing}
       ${r.status === "meta" ? html`<button class="btn pri" @click=${() => openMeta(app)}>시험 정보 확인</button>` : nothing}
       <button class="btn" @click=${() => void cancel(app)}>분석 취소</button></div>` : nothing}</div></div>`;
 }
@@ -116,7 +119,7 @@ function review(app: App, r: Run, ed: boolean): TemplateResult {
       <button class="btn" @click=${() => void redo(app, "analyze")}>분석 다시</button>
       <button class="btn" @click=${() => void redo(app, "summary")}>총평 다시</button>
       <button class="btn" @click=${() => void cancel(app)}>분석 취소</button><span class="sp"></span>
-      <button class="btn pri" ?disabled=${AIS.saving || !d.questions.length} @click=${() => void confirmRun(app)}>확정 저장</button></div>` : nothing}
+      <button class="btn pri" ?disabled=${AIS.saving || AIS.confirming || outs > 0 || !d.questions.length} @click=${() => void confirmRun(app)}>${AIS.confirming ? "확정하는 중…" : "확정 저장"}</button></div>` : nothing}
     </div></div>`;
 }
 /** 분석의 과목 형식(서버 run 에는 없음 — 이 센터 과목 목록에서, 영어 = 출처·유형형) */
@@ -140,13 +143,36 @@ async function pages(): Promise<void> {
   }
 }
 
-async function confirmRun(app: App, force = false): Promise<void> {
+/** 다른 분이 고친 초안(서버 초안 번호가 다름)을 불러와 화면 사본을 바꾼다 */
+async function reloadDraft(app: App): Promise<void> {
+  const id = AIS.runId;
+  const g = await api<GetRes>("anaAiGet", { run_id: id });
+  if (AIS.runId !== id) return;
+  AIS.got = g;
+  if (g.run.draft) { AIS.draft = structuredClone(g.run.draft); AIS.draftVer = g.run.draft_ver; }
+  app.redraw();
+}
+
+type ConfirmRes = { paper_id?: number; n?: number; conflict?: boolean; draft?: boolean; exists?: boolean; by?: string; again?: boolean };
+async function confirmRun(app: App): Promise<void> {
+  if (AIS.confirming) return;
+  AIS.confirming = true; app.redraw();
+  try { await confirmOnce(app, false); } finally { AIS.confirming = false; app.redraw(); }
+}
+async function confirmOnce(app: App, force: boolean): Promise<void> {
   await saveChain;
   try {
-    const r = await api<{ paper_id?: number; n?: number; conflict?: boolean; exists?: boolean; by?: string; again?: boolean }>("anaAiConfirm", { run_id: AIS.runId, draft_ver: AIS.draftVer, force });
+    const r = await api<ConfirmRes>("anaAiConfirm", { run_id: AIS.runId, draft_ver: AIS.draftVer, force });
+    if (r.conflict && r.draft) {
+      // 초안 번호가 다름 = 다른 분이 검수 초안을 먼저 고침. '다른 길 저장'이 아니므로 덮어쓰기를 묻지 않고 새 초안을 불러와 다시 확인받는다
+      await reloadDraft(app);
+      toast("다른 분이 먼저 고친 초안을 불러왔습니다. 확인한 뒤 다시 [확정 저장]을 눌러 주세요.", "bad");
+      return;
+    }
     if (r.conflict) {
+      if (force) { toast("확정하지 못했습니다. 다시 시도해 주세요.", "bad"); return; }
       if (!(await ask("다른 분이 먼저 저장했습니다", `분석을 시작한 뒤 이 시험을 ${r.by ? `${r.by}님이 ` : ""}다른 길로 저장했습니다. 그래도 AI 분석 내용으로 바꿀까요? 지금 내용은 직전 저장본으로 보관됩니다.`, "그래도 확정"))) return;
-      await confirmRun(app, true);
+      await confirmOnce(app, true);
       return;
     }
     resetAi();

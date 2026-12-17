@@ -86,6 +86,13 @@ async function toSheet(app: App, dup = false): Promise<void> {
 
 /** 고친 시험 정보를 시험 정보가 있는 쪽(없으면 첫 쪽)의 원문 수정본에 넣고 다시 판정 */
 async function recheck(app: App): Promise<void> {
+  // 시험지에서 읽은 칸을 비우면 '확인 못 함'이 되어 고른 값으로 넘어간다 — 시험지 정보 우선 규칙을 비켜 가지 않게 막는다
+  const c = AIS.got?.run.meta_check;
+  const blanked = FIELDS.filter((f) => { const x = c?.fields[f]; return !!(x?.text || (x?.sheet != null && String(x.sheet) !== "")) &&!(M.vals[f] ?? "").trim(); });
+  if (blanked.length) {
+    toast(`시험지에서 읽은 칸은 비울 수 없습니다(${blanked.map((f) => META_KO[f]).join(", ")}). 시험지에 인쇄된 값을 적어 주세요.`, "bad");
+    return;
+  }
   await run(app, async () => {
     const g = await api<{ pages: { page_key: string; transcript?: Record<string, unknown> | null; transcript_edit?: Record<string, unknown> | null; status: string }[] }>(
       "anaAiGet", { run_id: AIS.runId, with_text: true });

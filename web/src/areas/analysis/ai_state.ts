@@ -26,6 +26,8 @@ export interface GetRes { run: Run; ai: AiInfo | null; pages: Page[]; job: Job |
 export const AIS = {
   key: "", runId: 0, got: null as GetRes | null, err: "", stop: null as null | (() => void),
   /** 회전 보정을 올리는 중(같은 분석에 두 번 돌지 않게) */ rotating: 0,
+  /** 회전 보정이 실패한 까닭(있으면 자동으로 다시 하지 않고 [다시 하기]를 기다린다) */ rotateErr: "",
+  /** 확정 저장을 보내는 중(두 번 누름 막기) */ confirming: false,
   /** 미스매칭 창을 이미 띄운 분석·판정(같은 판정에 창을 거듭 띄우지 않게) */ metaShown: "",
   ready: null as null | { basic: Block | null; english: Block | null }, readyWs: "",
   /** 검수 초안(화면이 고치는 사본)과 그 번호 */ draft: null as Draft | null, draftVer: 0, saving: false,
@@ -44,7 +46,7 @@ export async function loadReady(app: App): Promise<void> {
 
 export function resetAi(): void {
   AIS.stop?.();
-  Object.assign(AIS, { runId: 0, got: null, err: "", stop: null, rotating: 0, metaShown: "", draft: null, draftVer: 0, saving: false });
+  Object.assign(AIS, { runId: 0, got: null, err: "", stop: null, rotating: 0, rotateErr: "", confirming: false, metaShown: "", draft: null, draftVer: 0, saving: false });
 }
 
 /** 문항 입력을 연 시험(keyStr)의 진행 중 분석 찾기(입력 권한만 — 열람은 anaAiCheck 를 부를 수 없음) */
@@ -76,12 +78,15 @@ export async function tick(app: App, withText = false): Promise<boolean> {
     AIS.got = g; AIS.err = "";
     if (g.run.draft && (AIS.draft === null || g.run.draft_ver > AIS.draftVer && !AIS.saving)) { AIS.draft = structuredClone(g.run.draft); AIS.draftVer = g.run.draft_ver; }
     const st = g.run.status, busy = !!g.job && ["queued", "running"].includes(g.job.status);
-    if (st === "rotate" && !busy) void rotateUp(app, id);
+    if (st !== "rotate") AIS.rotateErr = "";
+    if (st === "rotate" && !busy && !AIS.rotateErr) void rotateUp(app, id);
     if (st === "meta" && !busy && AIS.metaShown !== `${id}:${JSON.stringify(g.run.meta_check)}`) {
       AIS.metaShown = `${id}:${JSON.stringify(g.run.meta_check)}`;
       AIS.onMeta?.(app);
     }
     app.redraw();
+    if (st === "rotate" && AIS.rotateErr) return false;
+    if (st === "uploading" && upStalled(g.run)) return false;
     return busy || ["uploading", "orienting", "rotate", "reading", "analyzing"].includes(st) && !(g.job?.status === "failed");
   } catch (e) {
     if (AIS.runId !== id) return false;
@@ -90,9 +95,19 @@ export async function tick(app: App, withText = false): Promise<boolean> {
   }
 }
 
-/** 회전 보정: 돌릴 쪽 주소를 받아 브라우저가 돌린 그림을 올리고 [글자 읽기]를 시작(사람 누름 없음) */
+/** 시험지 올리기가 멈춘 것으로 보는 시간(올리는 창을 닫았거나 연결이 끊김 — 서버에는 올리기 단계 작업이 없어 화면이 시간으로 판단) */
+const UP_STALL_MS = 10 * 60 * 1000;
+export const upStalled = (r: Run): boolean => r.status === "uploading" && Date.now() - Date.parse(r.created_at) > UP_STALL_MS;
+
+/** 회전 보정 실패 뒤 [다시 하기] */
+export function retryRotate(app: App): void {
+  AIS.rotateErr = "";
+  follow(app, AIS.runId);
+}
+
+/** 회전 보정: 돌릴 쪽 주소를 받아 브라우저가 돌린 그림을 올리고 [글자 읽기]를 시작(사람 누름 없음). 실패하면 멈추고 [다시 하기]를 기다린다 */
 async function rotateUp(app: App, id: number): Promise<void> {
-  if (AIS.rotating === id) return;
+  if (AIS.rotating === id || AIS.rotateErr) return;
   AIS.rotating = id;
   try {
     const s = await api<{ pages: { page_key: string; rotate_cw: Deg; url: string }[] }>("anaAiRotate", { run_id: id, step: "sign" });
@@ -103,7 +118,12 @@ async function rotateUp(app: App, id: number): Promise<void> {
     await api("anaAiRotate", { run_id: id, step: "done" });
     follow(app, id);
   } catch (e) {
-    toast(`돌린 쪽 그림을 올리지 못했습니다: ${errMsg(e)}`, "bad");
+    if (AIS.runId === id) {
+      AIS.rotateErr = `돌린 쪽 그림을 올리지 못했습니다: ${errMsg(e)}`;
+      AIS.stop?.(); AIS.stop = null;
+      toast(AIS.rotateErr, "bad");
+      app.redraw();
+    }
   } finally { if (AIS.rotating === id) AIS.rotating = 0; }
 }
 
