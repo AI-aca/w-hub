@@ -31,6 +31,12 @@ async function openRun(tx: Tx, k: PaperKey, except = 0) {
       and status = any(${OPEN_RUN as unknown as string[]}) and id <> ${except}`;
   return r ?? null;
 }
+/** 지금 저장된 시험(paper_id)을 확정한 가장 최근 분석(없으면 null) — [한글 파일로 내려받기]가 그 분석의 원문 그림 위치(figure box)·쪽 그림을 쓴다 */
+async function doneRun(tx: Tx, paperId: number | null) {
+  if (!paperId) return null;
+  const [r] = await tx`select id::int as id from exam_analysis.ai_runs where paper_id = ${paperId} and status = 'confirmed' order by confirmed_at desc nulls last, id desc limit 1`;
+  return r ?? null;
+}
 /** 같은 열쇠에 저장된 시험 요약(없으면 null) */
 async function paperSum(tx: Tx, ws: string, k: PaperKey) {
   const p = await paperOf(tx, ws, k);
@@ -66,10 +72,12 @@ export default [
 
   defineAction({
     // 시작 전 확인(입력): 열쇠 검사 + 같은 열쇠의 저장된 시험·진행 중인 분석 + 준비 상태(중복 경고 창이 이 값으로 그린다)
+    //   + done_run = 저장된 시험을 확정한 최근 분석([한글 파일로 내려받기]가 문항 그림을 쪽 그림에서 잘라 넣을 때 씀)
     name: "anaAiCheck", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body: b, access }) => {
       const k = await paperKey(tx, ws, access!, b);
-      return { ok: true, layout: k.layout, paper: await paperSum(tx, ws, k), open_run: await openRun(tx, k), block: await softBlock(examBlock(tx, ws, k.layout)) };
+      const paper = await paperSum(tx, ws, k);
+      return { ok: true, layout: k.layout, paper, open_run: await openRun(tx, k), done_run: await doneRun(tx, paper?.id ?? null), block: await softBlock(examBlock(tx, ws, k.layout)) };
     },
   }),
 

@@ -54,6 +54,25 @@ export async function rotatedFromUrl(url: string, deg: Deg): Promise<Blob> {
   return (await toJpeg(im, deg, MAIN_PX)).blob;
 }
 
-export const asFile = (b: Blob, name: string): File => new File([b], name, { type: b.type || "image/jpeg" });
+/** 한글 파일 문항 그림: 보기 주소의 쪽 그림에서 box([위, 왼쪽, 아래, 오른쪽], 0~1000 비율) 영역을 잘라 PNG 바이트로(긴 변 maxPx 까지 줄임) */
+export async function cropPng(url: string, box: readonly number[], maxPx = 1600): Promise<{ png: Uint8Array; w: number; h: number }> {
+  const im = await loadImg(url);
+  const W = im.naturalWidth || im.width, H = im.naturalHeight || im.height;
+  const [t, l, b, r] = box.map((v) => Math.min(1000, Math.max(0, v)));
+  const sx = Math.min(W - 1, Math.floor((l / 1000) * W)), sy = Math.min(H - 1, Math.floor((t / 1000) * H));
+  const sw = Math.max(1, Math.min(W - sx, Math.ceil((r / 1000) * W) - sx)), sh = Math.max(1, Math.min(H - sy, Math.ceil((b / 1000) * H) - sy));
+  const scale = Math.min(1, maxPx / Math.max(sw, sh));
+  const c = document.createElement("canvas");
+  c.width = Math.max(1, Math.round(sw * scale)); c.height = Math.max(1, Math.round(sh * scale));
+  const g = c.getContext("2d");
+  if (!g) throw new Error("이 브라우저에서는 그림을 만들 수 없습니다. 최신 크롬이나 엣지로 열어 주세요.");
+  g.fillStyle = "white"; g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(im, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  const blob = await new Promise<Blob | null>((res) => c.toBlob(res, "image/png"));
+  if (!blob) throw new Error("문항 그림을 만들지 못했습니다.");
+  return { png: new Uint8Array(await blob.arrayBuffer()), w: c.width, h: c.height };
+}
+
+export const asFile =(b: Blob, name: string): File => new File([b], name, { type: b.type || "image/jpeg" });
 export const kindOf = (f: File): "jpg" | "png" | "pdf" | "" =>
   /\.pdf$/i.test(f.name) || f.type === "application/pdf" ? "pdf" : /\.png$/i.test(f.name) || f.type === "image/png" ? "png" : /\.jpe?g$/i.test(f.name) || f.type === "image/jpeg" ? "jpg" : "";
