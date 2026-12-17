@@ -389,7 +389,7 @@ test("스캔 PDF 올리기 → 방향 건너뜀 → 미스매칭 → 검수·확
   const saved = page.waitForResponse((r) => r.url() === API && r.request().postDataJSON()?.action === "anaAiDraft");
   await outSel.selectOption("상");
   await saved;
-  figureOn("f1p1"); // PDF 쪽(쪽 그림 없음)의 그림 자리는 넣지 않고 까닭·개수를 알림
+  figureOn("f1p1"); // PDF 쪽(쪽 그림 없음): 화면이 PDF 를 pdf.js 로 그려 자름 — 이 시험의 가상 PDF 는 그릴 수 없는 글자라 그림만 빠지고 까닭·개수를 알림(좌표 틀은 naesin_ai_pdfpage.spec.ts)
   await rv.getByRole("button", { name: "확정 저장" }).click();
   await expect(rv).toHaveCount(0);
   await expect(page.locator("#toasts .toast").filter({ hasText: "확정했습니다(문항 3개)." })).toHaveCount(1);
@@ -403,7 +403,7 @@ test("스캔 PDF 올리기 → 방향 건너뜀 → 미스매칭 → 검수·확
   expect(bytes.subarray(0, 2).toString()).toBe("PK");
   expect(bytes.includes(Buffer.from("가상 확률 서술"))).toBe(true);
   expect(binFiles(bytes)).toEqual([]);
-  await expect(page.locator("#toasts")).toContainText("한글 파일을 내려받았습니다. 문항 그림 1개 중 0개를 넣었습니다(못 넣음: 스캔 PDF 로 올려 쪽 그림이 없음 1개).");
+  await expect(page.locator("#toasts")).toContainText("한글 파일을 내려받았습니다. 문항 그림 1개 중 0개를 넣었습니다(못 넣음: 스캔 PDF 쪽을 그리지 못함 1개).");
   const sheet = await call(request, S.owner, "anaSheet", { school_id: S.na, school_year: year, subject: "수학", grade: 2, semester: 1, period: "중간" });
   expect((sheet.questions as J[]).map((q) => q.no)).toEqual(["1", "2", "서답형 1"]);
 });

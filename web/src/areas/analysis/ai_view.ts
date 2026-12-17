@@ -103,6 +103,7 @@ function review(app: App, r: Run, ed: boolean): TemplateResult {
     <span class="note">${AIS.saving ? "초안 저장 중…" : "고친 것은 초안으로 자동 저장됩니다 · 확정해야 문항 입력에 들어갑니다"}</span></div>
     <div class="cb">
     ${unknown.length ? html`<p class="note">시험지에서 확인 못 한 정보: ${unknown.join(", ")}</p>` : nothing}
+    ${gapNotes().map((g) => html`<p class="ai-warn" role="alert">${g}</p>`)}
     ${outs ? html`<p class="ai-warn" role="alert">선택 목록에 없는 값 ${outs}칸(빨간 칸) — 목록에서 고른 뒤 확정할 수 있습니다.</p>` : nothing}
     <div class="gridwrap tbox"><table class="g full" aria-label="AI 분석 초안" style="min-width:1180px">
       <colgroup><col style="width:44px">${cols.map((c) => html`<col style=${COL_W[c]}>`)}<col style="width:200px"><col style="width:44px"></colgroup><thead><tr><th>순서</th>${cols.map((c) => html`<th>${FIELD_LABEL[c]}</th>`)}<th>AI 메모</th><th></th></tr></thead>
@@ -121,6 +122,15 @@ function review(app: App, r: Run, ed: boolean): TemplateResult {
       <button class="btn" @click=${() => void cancel(app)}>분석 취소</button><span class="sp"></span>
       <button class="btn pri" ?disabled=${AIS.saving || AIS.confirming || outs > 0 || !d.questions.length} @click=${() => void confirmRun(app)}>${AIS.confirming ? "확정하는 중…" : "확정 저장"}</button></div>` : nothing}
     </div></div>`;
+}
+/** 스캔 PDF: AI 가 읽지 않은 쪽(그 쪽 문항이 통째로 빠졌을 수 있음) · 쪽 번호를 확인하지 못한 파일(그 파일 문항 그림은 한글 파일에 넣지 않음) */
+function gapNotes(): string[] {
+  const gs = AIS.got?.pdf_gaps ?? [], many = new Set(gs.map((g) => g.file)).size > 1 || (AIS.got?.pages ?? []).some((p) => !p.page_key.startsWith("f1p"));
+  return gs.map((g) => {
+    const f = many ? `PDF ${g.file}번 파일: ` : "PDF: ";
+    if (g.untrusted) return `${f}AI 가 쪽 번호를 바르게 적지 않아 어느 쪽인지 확인하지 못했습니다. 문항이 빠졌는지 [쪽 그림 보기]로 확인해 주세요(이 파일의 문항 그림은 한글 파일에 넣지 않습니다).`;
+    return `${f}AI 가 ${g.missing.join(", ")}쪽을 읽지 않았습니다${g.pages ? `(전체 ${g.pages}쪽)` : ""}. 그 쪽 문항이 빠졌을 수 있으니 PDF 원본과 견주어 확인해 주세요.`;
+  });
 }
 /** 분석의 과목 형식(서버 run 에는 없음 — 이 센터 과목 목록에서, 영어 = 출처·유형형) */
 const layoutOfRun = (r: Run): string => subjectsOf(r.center_id).find((s) => s.name === r.subject)?.layout ?? "basic";

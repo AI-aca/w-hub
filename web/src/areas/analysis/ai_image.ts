@@ -56,9 +56,13 @@ export async function rotatedFromUrl(url: string, deg: Deg): Promise<Blob> {
 
 /** 한글 파일 문항 그림: 보기 주소의 쪽 그림에서 box([위, 왼쪽, 아래, 오른쪽], 0~1000 비율) 영역을 잘라 PNG 바이트로(긴 변 maxPx 까지 줄임, scale = 줄인 비율).
  *  위치 검사(0~1000 밖·0.5% 보다 좁음은 넣지 않음)는 서버 lib/exam_ai_fig.ts boxOf 가 한다 */
-export async function cropPng(url: string, box: readonly number[], maxPx = 1600): Promise<{ png: Uint8Array; w: number; h: number; scale: number }> {
+export async function cropPng(url: string, box: readonly number[], maxPx = 1600): Promise<Cropped> {
   const im = await loadImg(url);
-  const W = im.naturalWidth || im.width, H = im.naturalHeight || im.height;
+  return cropFrom(im, im.naturalWidth || im.width, im.naturalHeight || im.height, box, maxPx);
+}
+export interface Cropped { png: Uint8Array; w: number; h: number; scale: number }
+/** 그려 둔 쪽(그림·Canvas, 픽셀 W×H)에서 box 영역을 PNG 로 — 쪽 그림(cropPng)과 스캔 PDF 쪽(ai_pdfpage.ts)이 같이 쓴다 */
+export async function cropFrom(im: CanvasImageSource, W: number, H: number, box: readonly number[], maxPx = 1600): Promise<Cropped> {
   const [t, l, b, r] = box.map((v) => Math.min(1000, Math.max(0, v)));
   const sx = Math.min(W - 1, Math.floor((l / 1000) * W)), sy = Math.min(H - 1, Math.floor((t / 1000) * H));
   const sw = Math.max(1, Math.min(W - sx, Math.ceil((r / 1000) * W) - sx)), sh = Math.max(1, Math.min(H - sy, Math.ceil((b / 1000) * H) - sy));

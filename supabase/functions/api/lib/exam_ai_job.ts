@@ -16,6 +16,7 @@ import { Fail, fail } from "./util.ts";
 import { stepDeadline } from "./admission_ai.ts";
 import { analyzeKey, analyzeOf, examStats, imageJson, orientOf, pdfJson, readOf, readPdfOf, stepPrompts, textJson, textOnly } from "./exam_ai.ts";
 import { MAX_PAGES, pageImage, pdfFile } from "./exam_ai_store.ts";
+import { PDF_PAGE, PDF_PAGES, pdfNumbers, pdfPageCount } from "./exam_ai_pdf.ts";
 import { judgeMeta, mergeMeta, type MetaCheck } from "./exam_ai_meta.ts";
 import { AREA, codeLists, curKey, type Draft, type ExamJobKind, layoutOf, newJob, newReadJob, READ_CHUNK, runById, type RunRow } from "./exam_ai_run.ts";
 
@@ -175,13 +176,19 @@ async function readPdfStep(ws: string, runId: number, fileSeq: number, until: nu
     const subjects = (await tx`select name from exam_analysis.subjects where center_id = ${r!.center_id} order by sort, id`).map((x) => x.name as string);
     return { p: await stepPrompts(tx, ws, ["common", "read"]), subjects, file: f as { id: number; path: string }, room: MAX_PAGES - (others as number) };
   });
-  const pdf = await pdfFile(prep.file.path);
-  const input = JSON.stringify({ pdf: true, file: `f${fileSeq}`, page_id_rule: `f${fileSeq}p<쪽 번호(1부터)>`, subjects: prep.subjects });
+  const pdf = await pdfFile(prep.file.path), count = await pdfPageCount(pdf);
+  // 쪽마다 PDF 의 실제 쪽 번호를 적게 한다(검수 Rv273 높음 1 — 그림을 자를 쪽). 쪽 수를 알면 함께 준다
+  const input = JSON.stringify({
+    pdf: true, file: `f${fileSeq}`, pdf_pages: count,
+    page_id_rule: `f${fileSeq}p<PDF 의 실제 쪽 번호(1부터). 표지·빈 쪽도 세고, 읽지 않은 쪽이 있어도 뒤 쪽 번호를 당기지 않는다>`, subjects: prep.subjects,
+  });
   const { data } = await pdfJson(prep.p.key, pdf, `${prep.p.text.common}\n\n${prep.p.text.read}\n\n[입력]\n${input}`, until);
-  const pages = readPdfOf(data, Math.max(0, prep.room));
+  // 쪽 번호를 믿으면 실제 쪽 번호 차례·열쇠, 못 믿으면 받은 차례 열쇠 + pdf_page null(그림만 빠짐 — 분석은 그대로)
+  const rd = pdfNumbers(readPdfOf(data, Math.max(0, prep.room)), count);
+  const pages = rd.pages.map((x, i) => ({ ...x, transcript: { ...x.transcript, [PDF_PAGE]: rd.nums?.[i] ?? null, [PDF_PAGES]: count } }));
   return {
     write: async (tx) => {
-      const keys = pages.map((_, i) => `f${fileSeq}p${i + 1}`);
+      const keys = pages.map((_, i) => `f${fileSeq}p${rd.nums?.[i] ?? i + 1}`);
       await tx`delete from exam_analysis.ai_pages where file_id = ${prep.file.id} and page_key <> all(${keys})`;
       for (const [i, x] of pages.entries()) {
         const u = await tx`update exam_analysis.ai_pages set transcript = ${tx.json(x.transcript as never)}, page_kind = ${x.page_kind}, status = 'read', error = ''

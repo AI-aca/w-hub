@@ -97,15 +97,12 @@ export function readOf(d: unknown): { transcript: Record<string, unknown>; page_
 }
 
 /** ② 스캔 PDF 원문 응답: 쪽 배열([{page_id, kind, …}, …] 또는 {pages: [...]}). 쪽마다 readOf 와 같은 검사.
- *  차례: 모든 쪽의 page_id 끝 숫자(f1p3·3)가 서로 다르게 읽히면 그 숫자 차례, 아니면 받은 차례. 쪽 수는 max 이하 */
+ *  받은 차례 그대로. 실제 쪽 번호·차례는 exam_ai_pdf.ts pdfNumbers 가 정한다. 쪽 수는 max 이하 */
 export function readPdfOf(d: unknown, max: number): { transcript: Record<string, unknown>; page_kind: string }[] {
   const list = Array.isArray(d) ? d : obj(d).pages;
   if (!Array.isArray(list) || !list.length) fail("AI가 PDF 에서 읽은 쪽이 없습니다.", 502, "ai_failed");
   if ((list as unknown[]).length > max) fail(`AI가 읽은 쪽이 ${max}쪽을 넘습니다.`, 502, "ai_failed");
-  const pages = (list as unknown[]).map((x) => readOf(x));
-  const no = pages.map((p) => Number(String(p.transcript.page_id ?? "").match(/(\d+)\s*$/)?.[1] ?? NaN));
-  if (no.every((n) => Number.isFinite(n)) && new Set(no).size === no.length) return pages.map((p, i) => ({ p, n: no[i] })).sort((a, b) => a.n - b.n).map((x) => x.p);
-  return pages;
+  return (list as unknown[]).map((x) => readOf(x));
 }
 
 /** AI 문항 하나의 검수용 정보(문항 칸에 넣지 않는 것 — 검수 화면에 옆으로 보임) */
