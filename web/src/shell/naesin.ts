@@ -100,6 +100,17 @@ function applyQ(url: Record<string, string>, paper: boolean, screen: string): vo
 }
 
 const pend = { n: true, a: true, ws: "", paper: null as boolean | null };
+/** 사람이 시험 단추를 직접 누른 적이 있는지(두 묶음 공용). N.userExam 은 주소의 시험(e=)도 고른 것으로 쳐서 화면을 옮길 때 실려 온 시험과 가르지 못한다 */
+let examByHand = false;
+/** 출제 통계 첫 시험: 사람이 시험 단추를 누른 적이 없고 지금 시험에 문항 기록이 없으면 기록 있는 마지막 시험으로.
+ *  기록이 하나도 없거나 '전체'면 그대로. 성적 쪽 첫 시험 고르기(기록 있는 가장 최근 시험)와 같은 뜻 — 성적에서 저절로 고른 시험을 그대로 들고 와 빈 통계가 뜨던 것 */
+function statsExam(): void {
+  if (examByHand || !A.sem || !A.marks?.papers || A.marksAt !== `${A.center}|${A.year}|${A.subject}`) return;
+  const f = { school: A.school || undefined, grade: A.grade || undefined };
+  if (paperMark(A.marks, { sem: A.sem, period: A.period, ...f })) return;
+  const hit = [...SLOTS].reverse().find(([sem, period]) => paperMark(A.marks, { sem, period, ...f }));
+  if (hit) [A.sem, A.period] = hit;
+}
 export function naesinMenu(app: App): View {
   const scoreOn = areaOn(app, "scores_naesin"), paperOn = areaOn(app, "analysis");
   // 메뉴 첫 화면(주소에 화면이 없을 때): 입력 권한이 없으면 보는 화면 — 성적은 성적 통계, 기출 분석만이면 출제 통계. 입력 권한이면 그대로 입력 화면
@@ -122,6 +133,7 @@ export function naesinMenu(app: App): View {
   }
   if (pend.n && N.boot && N.ws === app.ws) { applyQ(app.route.q, false, want); applyHonorQ(app.route.q, app.ws, N.center); pend.n = false; }
   if (pend.a && A.boot && A.ws === app.ws) { applyQ(app.route.q, true, want); pend.a = false; }
+  if (paper && paperKey === "stats") statsExam();
   const v = paper ? analysisView(app, paperKey ?? "input", (tab) => cond(app, true, tab)) : naesinView(app, want, () => cond(app, false, want));
   const ready = paper ? !!A.boot && A.ws === app.ws : !!N.boot && N.ws === app.ws;
   if (ready) { markQ("naesin", qOf(paper, want)); keepQ(paper); }
@@ -143,7 +155,7 @@ function nav(app: App, scoreOn: boolean, paperOn: boolean, on: string, q: Q): Te
 /** 고른 뒤: 두 묶음 상태를 같이 바꾸고 주소에 적은 다음 다시 그린다. 기출 분석에서는 저장 안 된 문항 입력이 있으면 먼저 묻는다(B-28) */
 function pick(app: App, paper: boolean, fn: () => void, exam = false): void {
   // 첫 화면 시험 고르기(덧붙임 9-8): 사람이 시험을 고르면 그 뒤로는 저절로 고르지 않는다. 센터·과목·학년도 등을 바꾸면 아직 시험을 고른 적이 없을 때만 그 범위에서 다시 고른다
-  if (exam) { N.auto = false; N.userExam = true; } else if (!N.userExam) { N.auto = true; N.triedYears = []; }
+  if (exam) { N.auto = false; N.userExam = true; examByHand = true; } else if (!N.userExam) { N.auto = true; N.triedYears = []; }
   const done = () => { markQ("naesin", qOf(paper, app.route.parts[0] ?? "")); keepQ(paper); };
   if (paper) { void paperPick(app, () => { fn(); done(); }); return; }
   fn(); saveN(); done(); app.redraw();
