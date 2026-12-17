@@ -6,7 +6,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { sendKeys } from "../../shared/core/resend";
 import { ask, dt, errMsg, openDialog, savingLeave, toast, ymdhm } from "../../shared/ui/ui";
-import type { App } from "../../shell/app";
+import { type App, can } from "../../shell/app";
 import { type AiKind, type Annot, changed, E, fbOf, fbText, type Item, load, save, startAi, SPLIT, toSave } from "./essaystate";
 import { md } from "./mdview";
 import { checklistView } from "./checklist";
@@ -25,11 +25,15 @@ const COLOR_KO = { red: "빨강", green: "초록", blue: "파랑" } as const;
 
 export function sidePane(app: App, it: Item, canEdit: boolean, admin: boolean): TemplateResult {
   const d = E.data!, n = annots(it).length;
+  // 열람(입력 권한 없음): 쓸 수 없는 AI 도움받기·체크리스트 탭은 숨김(입시 둘러보기 117) — 피드백·첨삭은 읽기만
+  const viewer = !can(app, "admission", "editor");
+  const tabs = viewer ? TABS.filter(([k]) => k === "fb" || k === "annot") : TABS;
+  if (viewer && E.tab !== "fb" && E.tab !== "annot") E.tab = "fb";
   return html`<div class="ps-side">
     <div class="card" aria-label="학생 메모"><div class="ch"><h3>학생 메모</h3><span class="note">학생이 쓰는 칸입니다(선생님은 읽기만).</span></div>
       <div class="cb ps-read ps-memo">${d.profile.student_memo || html`<span class="note">없음</span>`}</div></div>
     <div class="card"><div class="cb">
-      <div class="seg" role="tablist" aria-label="오른쪽 칸">${TABS.map(([k, l]) => html`<button role="tab" aria-selected=${E.tab === k ? "true" : "false"} class=${E.tab === k ? "on" : ""}
+      <div class="seg" role="tablist" aria-label="오른쪽 칸">${tabs.map(([k, l]) => html`<button role="tab" aria-selected=${E.tab === k ? "true" : "false"} class=${E.tab === k ? "on" : ""}
         @click=${() => { E.tab = k; app.redraw(); }}>${l}${k === "annot" && n ? ` ${n}` : ""}</button>`)}</div>
       ${E.tab === "fb" ? fbPane(app, it, canEdit) : E.tab === "annot" ? annotPane(app, it, canEdit) : aiPane(app, it, E.tab, canEdit, admin)}
     </div></div>
@@ -38,9 +42,12 @@ export function sidePane(app: App, it: Item, canEdit: boolean, admin: boolean): 
 
 function fbPane(app: App, it: Item, canEdit: boolean): TemplateResult {
   const f = fbOf(it.key);
+  // 고칠 수 없으면(열람·끝낸 학생) 입력칸 모양 대신 읽기 글만 — 빈 피드백은 '없음'(입시 둘러보기 117)
+  const text = fbText(it.key);
   return html`<p class="note" style="margin:8px 0">이 문항에 대한 선생님 피드백입니다. 학생 화면에 보입니다.${canEdit ? " [저장하기]를 눌러야 저장됩니다(비우기도 됩니다)." : ""}</p>
-    <textarea ${grow()} class="ps-ta" aria-label="문항별 선생님 피드백" ?readonly=${!canEdit} .value=${live(fbText(it.key))}
-      @input=${(e: Event) => { E.fbs[it.key] = (e.target as HTMLTextAreaElement).value; app.redraw(); }}></textarea>
+    ${canEdit ? html`<textarea ${grow()} class="ps-ta" aria-label="문항별 선생님 피드백" .value=${live(text)}
+      @input=${(e: Event) => { E.fbs[it.key] = (e.target as HTMLTextAreaElement).value; app.redraw(); }}></textarea>`
+      : html`<div class="ps-read" aria-label="문항별 선생님 피드백">${text.trim() ? text : html`<span class="note">아직 피드백이 없습니다.</span>`}</div>`}
     ${f ? html`<div class="note">마지막 저장 ${dt(ymdhm(f.updated_at))}${f.by_name ? ` · ${f.by_name}` : ""}</div>` : nothing}`;
 }
 

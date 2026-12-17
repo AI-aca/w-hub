@@ -1,7 +1,7 @@
 // 입시 › 공통면접질문 — 작업공간 B(외고·국제고). 7단계 PR 7-B(54번 E-11·E-15, 원본 옛 외고 사이트 interview_common_questions).
 //   ① 입시 설정 › [공통면접질문] 탭(관리 편집): 입시 학년도 × 학교('전체' = 모든 학교 공통) 질문 목록(질문 2,000자, 100개까지) · 학교마다 '전체 공통 질문 빼기'.
 //      [이 학교 질문 저장] = 그 학교 목록을 통째로 한 번에(서버 트랜잭션 — 하나라도 틀리면 하나도 안 바뀜). 그사이 남이 고쳤으면 409(덮어쓰지 않음).
-//   ② 보기 창(입력 권한 이상, 입시 각 목록 머리의 [공통면접질문]): 학년도·학교를 고르면 그 학교 학생이 받는 목록(학교 질문 + 빼지 않았으면 '전체' 질문).
+//   ② 보기 창(입력 권한 이상, 입시 각 목록 머리의 [공통면접질문]): 처음은 '전체'(모든 학교 공통) 목록, 학교를 고르면 그 학교 학생이 받는 목록(학교 질문 + 빼지 않았으면 '전체' 질문).
 //   학생 링크 화면에는 없다(원본과 같음).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
@@ -76,10 +76,10 @@ async function save(app: App): Promise<void> {
   C.busy = false; app.redraw();
 }
 
-// ── ② 보기 창(입력 권한 이상) ────────────────────────────────────────────────
+// ── ② 보기 창(입력 권한 이상) — 처음부터 '전체'(모든 학교 공통)를 골라 둔다(입시 둘러보기 117) ────────────────────────────────────────────────
 /** edit = 관리 권한일 때만: 면접 설정 › [공통면접질문] 갈래로 가는 링크(주소 + 갈래를 고르는 일) */
 export function ciqViewDialog(edit?: { href: string; go: () => void }): void {
-  const v = { year: defYear(), school: "", data: null as Resp | null, err: "" };
+  const v = { year: defYear(), school: ALL, data: null as Resp | null, err: "" };
   let redrawRef = () => {};
   let seq = 0; // 학년도·학교를 빨리 바꾸면 늦게 온 앞 응답은 버린다(설정 탭 load 와 같은 까닭)
   const get = async () => {
@@ -95,11 +95,10 @@ export function ciqViewDialog(edit?: { href: string; go: () => void }): void {
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         ${admYearSel({ value: v.year, style: "width:auto", have: (L.data?.years ?? []).map((y) => y.school_year), onChange: (y) => { v.year = y; void get(); } })}
         <select class="sel" style="width:auto" aria-label="지원학교" .value=${v.school} @change=${(e: Event) => { v.school = (e.target as HTMLSelectElement).value; void get(); }}>
-          <option value="">학교를 고르세요</option>${(v.data?.groups ?? []).filter((g) => g.school_name !== ALL).map((g) => html`<option value=${g.school_name} ?selected=${g.school_name === v.school}>${g.school_name}</option>`)}</select></div>
+          <option value=${ALL} ?selected=${v.school === ALL}>전체(모든 학교 공통)</option>${(v.data?.groups ?? []).filter((g) => g.school_name !== ALL).map((g) => html`<option value=${g.school_name} ?selected=${g.school_name === v.school}>${g.school_name}</option>`)}</select></div>
       ${v.err ? failHere(v.err, () => { v.err = ""; redrawRef(); void get(); }) : !v.data ? html`<div class="loading">불러오는 중…</div>`
-        : !v.school ? html`<div class="note">학교를 고르면 그 학교 학생이 받는 공통면접질문이 나옵니다(학교 질문 + '전체' 공통 질문).</div>`
-        : list.length ? html`<ol style="margin:0;padding-left:22px;line-height:1.7">${list.map((q) => html`<li style="white-space:pre-wrap">${q.question} ${q.school_name === ALL ? html`<span class="chip">전체 공통</span>` : nothing}</li>`)}</ol>`
-        : html`<div class="empty">${v.school} 공통면접질문이 없습니다.</div>`}</div>
+        : list.length ? html`<ol style="margin:0;padding-left:22px;line-height:1.7">${list.map((q) => html`<li style="white-space:pre-wrap">${q.question} ${q.school_name === ALL && v.school !== ALL ? html`<span class="chip">전체 공통</span>` : nothing}</li>`)}</ol>`
+        : html`<div class="empty">${v.school === ALL ? "전체 공통" : v.school} 공통면접질문이 없습니다.</div>`}</div>
       <div class="df">${edit ? html`<a class="btn" href=${edit.href} @click=${() => { edit.go(); close(); }}>공통 질문 고치기</a>` : nothing}<button class="btn" @click=${close}>닫기</button></div>`;
   }, { leave: null });
   void get();
