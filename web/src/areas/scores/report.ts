@@ -118,9 +118,10 @@ export function reportMain(app: App, s: Sheet): TemplateResult {
   const allOn = list.length > 0 && picked.length === list.length;
   const toggle = (key: string, on: boolean) => { if (on) L.pick.add(key); else L.pick.delete(key); app.redraw(); };
   const conv = k.cols.conv;
+  // 표 위 안내는 390 에서 세 줄 이하로: 백분위 뜻(석차 ÷ 응시자 수)은 [사용 안내] › 모의고사 사용법 글 '종합성적·순위별 정리'에 있다
   return html`<div class="content">${bar}
     ${avgBar(ex, k, cur.i, { mode: RP.mode, sel: RP.sel }, onPick)}
-    <p class="note no-print" style="margin:0 0 8px">백분위는 석차 ÷ 응시자 수입니다(작을수록 상위, 예: 3.0% = 상위 3%). 석차·백분위·평균은 이 시험 응시자 전체(전 센터) 기준입니다. 이름을 누르면 성적표가 열립니다.</p>
+    <p class="note no-print" style="margin:0 0 8px">석차·백분위·평균은 이 시험 응시자 전체(전 센터) 기준입니다. 이름을 누르면 성적표가 열립니다.</p>
     <div class="card"><div class="tbox"><table class="t mk-rp-list" aria-label="성적표 학생 목록">
       <thead><tr><th class="c" style="width:36px"><input type="checkbox" aria-label="모두 고르기" .checked=${allOn} @change=${(e: Event) => { const on = (e.target as HTMLInputElement).checked; for (const p of list) toggle(p.key, on); }}></th>
         <th>학생</th><th>센터</th><th>학년</th><th class="num">환산 총점</th><th class="num">환산 백분위</th><th class="num">종합 점수</th></tr></thead>

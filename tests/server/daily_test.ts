@@ -206,7 +206,7 @@ Deno.test({ name: "뒤 달 마감(PR #147 검수 중간 1 · 12-15 확인 검수
   const A0 = await apr();
   ok200(await W("ad", "dailyMonthClose", { month: "2025-04" }));
   const T0 = await monthTable("2025-04-10");
-  const msg = "2025년 4월이 마감돼 있어 그 앞 날짜의 학생수는 바꿀 수 없습니다(신규·재등록·퇴원·휴원 줄과 기준값). 2025년 4월 마감을 먼저 푸세요(관리).";
+  const msg = "2025년 4월이 마감돼 있어 그 앞 날짜의 학생수는 바꿀 수 없습니다(신규·재등록·퇴원·휴원 줄과 기준값). [월별 보고]나 [일일보고 설정]에서 2025년 4월 마감을 먼저 푸세요(일일보고 관리 권한).";
   const d = await dayView("2025-03-20", "ed");
   ok(!d.closed && d.can.edit && d.can.pre, "3월은 마감이 아니라 고칠 수 있음(학생수를 바꾸는 것만 막힘)");
   deepStrictEqual(d.later_closed, ["2025-04-01"]);
@@ -265,7 +265,7 @@ Deno.test({ name: "뒤 달 마감(PR #147 검수 중간 1 · 12-15 확인 검수
   // 둘 이상이면 모두 적음 · 날짜 옮김은 두 날 사이에 마감한 달이 있을 때만
   ok200(await W("ad", "dailyMonthClose", { month: "2025-05" }));
   deepStrictEqual(bad(await W("ed", "dailyEntrySave", { day: "2025-03-20", values: row("new", "regular", "가상학생41") }), 409).error,
-    "2025년 4월·2025년 5월이 마감돼 있어 그 앞 날짜의 학생수는 바꿀 수 없습니다(신규·재등록·퇴원·휴원 줄과 기준값). 2025년 4월·2025년 5월 마감을 먼저 푸세요(관리).");
+    "2025년 4월·2025년 5월이 마감돼 있어 그 앞 날짜의 학생수는 바꿀 수 없습니다(신규·재등록·퇴원·휴원 줄과 기준값). [월별 보고]나 [일일보고 설정]에서 2025년 4월·2025년 5월 마감을 먼저 푸세요(일일보고 관리 권한).");
   ok200(await W("ad", "dailyMonthOpen", { month: "2025-05" }));
   // 풀기 → 앞 달(시작 기준값) 고침 → 4월 숫자가 그만큼 바뀜 → 다시 마감하면 그대로
   ok200(await W("ad", "dailyMonthOpen", { month: "2025-04" }));
@@ -297,7 +297,7 @@ Deno.test({ name: "줄 날짜 옮기기가 기준값을 건너면(#147 두 번�
   const base = ok200(await W("ad", "dailyBaselineSave", { day: "2025-07-20", regular: cur.regular, special: cur.special, separate: cur.separate, memo: "가상 보정" }));
   ok200(await W("ad", "dailyMonthClose", { month: "2025-08" }));
   const T0 = await monthTable("2025-08-10");
-  const msg = "2025년 8월이 마감돼 있어 그 앞 날짜의 학생수는 바꿀 수 없습니다(신규·재등록·퇴원·휴원 줄과 기준값). 2025년 8월 마감을 먼저 푸세요(관리).";
+  const msg = "2025년 8월이 마감돼 있어 그 앞 날짜의 학생수는 바꿀 수 없습니다(신규·재등록·퇴원·휴원 줄과 기준값). [월별 보고]나 [일일보고 설정]에서 2025년 8월 마감을 먼저 푸세요(일일보고 관리 권한).";
   for (const [r, day] of [[a, "2025-07-25"], [b, "2025-07-05"], [c, "2025-07-25"]] as const) {
     const j = bad(await W("ed", "dailyEntrySave", { id: r.id, ver: r.ver, values: { day } }), 409, `${r.day} → ${day}`);
     deepStrictEqual([j.code, j.error], ["later_closed", msg], `${r.day} → ${day}`);

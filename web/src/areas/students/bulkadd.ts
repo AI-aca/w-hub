@@ -140,7 +140,7 @@ export function bulkForm(app: App, F: BulkState, done: (saved: number, sci: bool
   const sameText = (s: Same) => `${s.name}${s.name_no ? ` (${s.name_no})` : ""}${s.school_name ? ` · ${s.school_name}` : ""} · ${cn(s.center_id)}`;
   const submit = () => void send(app, F, done);
   const body = html`<div class="card" aria-label="여러 명 등록"><div class="cb">
-    ${F.one ? nothing : html`<p class="note" style="margin:0 0 10px">한 명이든 여러 명이든 아래 표에 입력하고 한 번에 등록합니다. 이름만 꼭 넣으면 됩니다. 빈 줄은 건너뜁니다.</p>`}
+    ${F.one ? nothing : html`<p class="note" style="margin:0 0 10px">이름만 꼭 넣으면 됩니다. 빈 줄은 건너뜁니다.</p>`}
     <div style="display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-bottom:10px">
       ${oneCenter ? html`<label style="display:flex;gap:6px;align-items:center"><b style="white-space:nowrap">센터</b>
         <input aria-label="센터" style="max-width:200px;margin:0" .value=${live(cn(F.center ? Number(F.center) : null))} disabled></label>` : F.one ? nothing : html`<label style="display:flex;gap:6px;align-items:center"><b style="white-space:nowrap">기본 센터</b>
@@ -157,8 +157,7 @@ export function bulkForm(app: App, F: BulkState, done: (saved: number, sci: bool
           ${fo ? nothing : html`<select class="sel" aria-label="입시 구분" style="margin:0" .value=${live(F.work)} @change=${(e: Event) => { F.work = (e.target as HTMLSelectElement).value as "manage" | "record"; redraw(); }}>
             <option value="manage">입시 관리(생기부 + 자소서·면접·합불·링크)</option><option value="record">생기부 분석만</option></select>`}` : nothing}
         ${admin ? nothing : html`<span class="note">입시 등록은 관리 권한이 있어야 합니다.</span>`}
-      </div>
-      ${fo ? nothing : html`<p class="note" style="margin:0 0 10px">실전특강은 [실전특강]에서 반에 넣을 때, 내신은 성적을 넣을 때 저절로 붙습니다.</p>`}` : nothing}
+      </div>` : nothing}
     <div role="table" aria-label="등록할 학생" style="display:flex;flex-direction:column;gap:6px">
       ${F.lines.map((l, i) => html`<div role="row" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 0;border-top:1px solid var(--line)">
         <input aria-label=${`${i + 1}번째 줄 이름`} placeholder="이름 *" maxlength="40" style="flex:1 1 120px;min-width:0" .value=${live(l.name)} @input=${fld(l, "name")}>
@@ -177,7 +176,6 @@ export function bulkForm(app: App, F: BulkState, done: (saved: number, sci: bool
         </div>` : nothing}
       </div>`)}
     </div>
-    <div class="note" style="margin-top:6px">학년은 지금 학년(${gradeYear()}년 3월부터 셈) 기준으로 '중1 입학 연도'를 정해 저장합니다(예: 지금 중2 → ${gradeYear() - 1}년 입학).</div>
     ${F.note ? html`<div role="status" style="margin-top:8px;color:var(--bad)">${F.note}</div>` : nothing}
     ${F.one ? nothing : html`<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px">
       <button class="btn" type="button" @click=${() => add(1)}>+ 1줄</button>

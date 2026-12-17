@@ -78,8 +78,8 @@ function rows(app: App, d: Resp, items: Item[], extra: (r: Item) => TemplateResu
 
 function byClass(app: App, d: Resp): TemplateResult {
   const w = d.win;
-  return html`<p class="lead note">${w.k ? `리포트 ${w.k}차(${EV} ${3 * w.k}회차까지)` : "지금까지의"} 성적 기준 최종 종합점수 하위 5명입니다. 담임 선생님은 반 전체 흐름을 보고, 과목 선생님들의 사후관리 기록을 한곳에서 확인합니다.
-    ${w.k ? html`조치 기록은 ${dt(mdText(w.label))} 사이의 기록만 셉니다.` : "조치 기록은 학기 전체 기록을 셉니다."}</p>
+  // 표 위에는 한 줄만(지금 차수·기간). 뜻(담임·과목 선생님이 보는 법)은 [사용 안내] › 실전특강 사용법 글(guide_text.ts)
+  return html`<p class="lead note">${w.k ? `리포트 ${w.k}차(${EV} ${3 * w.k}회차까지)` : "지금까지의"} 성적 기준 하위 5명 · ${w.k ? html`조치 기록은 ${dt(mdText(w.label))} 사이만 셉니다.` : "조치 기록은 학기 전체를 셉니다."}</p>
   ${d.classes.map((c) => {
     const done = c.focus.filter((r) => d.follows.some((f) => f.student_id === r.student_id)).length;
     return html`<div class="card" style="margin-bottom:12px"><div class="ch"><b>${c.name} 집중관리 대상</b>

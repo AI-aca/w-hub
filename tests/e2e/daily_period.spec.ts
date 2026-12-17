@@ -1,7 +1,7 @@
 // 일일보고 › 화면 쪽 기간 셈(web/src/areas/daily/period.ts) 단위 시험 — 브라우저를 띄우지 않고 함수만 부른다(PR #144 검수 낮음 3).
 // 다루는 경계: 월요일 시작 · 일요일 · 달·해가 걸친 주 · 말일(30·31일) · 윤년 2월 29일 · 12월↔1월 · 오늘을 넘는 ▶ 는 오늘로 · 오늘이 든 주·달에서 ▶ 꺼짐.
 import { expect, test } from "@playwright/test";
-import { addDays, addMonths, monday, monthStart, nextDay, nextOpen, shift } from "../../web/src/areas/daily/period";
+import { addDays, addMonths, closedWhy, laterMsg, monday, monthStart, monthWhy, nextDay, nextOpen, shift, unlockMsg } from "../../web/src/areas/daily/period";
 
 test("addDays: 달·해 넘김 · 윤년 2월 29일", () => {
   expect(addDays("2026-02-28", 1)).toBe("2026-03-01");
@@ -62,4 +62,14 @@ test("nextDay(▶ 로 갈 날): 오늘을 넘으면 오늘", () => {
   expect(nextDay("month", "2026-11-30", today)).toBe(today); // 12-30 > 오늘
   expect(nextDay("month", "2026-10-31", today)).toBe("2026-11-30"); // 말일 맞춤
   expect(nextDay("day", "2026-12-14", today)).toBe(today);
+});
+
+test("마감 까닭 끝 한마디(항목 117 A1): 관리 권한은 '먼저 푸세요', 입력 권한은 관리 권한이 있는 분이 풀어야 · 푸는 곳은 [월별 보고]·[일일보고 설정]('(관리)' 아님)", () => {
+  expect(unlockMsg("", true)).toBe("[월별 보고]나 [일일보고 설정]에서 마감을 먼저 푸세요.");
+  expect(unlockMsg("", false)).toBe("일일보고 관리 권한이 있는 분이 [월별 보고]나 [일일보고 설정]에서 마감을 풀어야 고칠 수 있습니다.");
+  expect(laterMsg(["2026-03-01"])).toMatch(/2026년 3월 마감을 먼저 푸세요\.$/); // 기본 = 관리(설정·월별 화면)
+  expect(laterMsg(["2026-03-01"], false)).toMatch(/관리 권한이 있는 분이 .*2026년 3월 마감을 풀어야 고칠 수 있습니다\.$/);
+  expect(monthWhy("2026-03-10", ["2026-03-01"], false)).toBe("2026년 3월은 마감한 달입니다. 일일보고 관리 권한이 있는 분이 [월별 보고]나 [일일보고 설정]에서 마감을 풀어야 고칠 수 있습니다.");
+  expect(closedWhy("2026-02-10", ["2026-03-01"], false)).toBe(laterMsg(["2026-03-01"], false));
+  for (const m of [laterMsg(["2026-03-01"]), laterMsg(["2026-03-01"], false), monthWhy("2026-03-10", ["2026-03-01"])]) expect(m).not.toContain("(관리)");
 });
