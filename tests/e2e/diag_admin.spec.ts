@@ -7,6 +7,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter, widthsCheck } from "./daily_kit";
 import { diagAccounts, diagIssue, diagPaper, diagTake, examCall, WS } from "./diag_kit";
 import { resetDb } from "./fixtures";
+import { burst, folded } from "./toast_kit";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -118,6 +119,21 @@ test("성적표: 고친 코멘트를 저장하지 않고 다른 학생으로 옮
   await expect(v.locator(".pv-pages")).toContainText("가상학생나");
   await page.keyboard.press("Escape");
   await expect(v).toHaveCount(0);
+});
+
+test("성적표 보기 창: 잇달아 난 알림이 성적표를 덮지 않음 — 앞의 성공 알림은 접힘 · 누르면 접힘(1440·390)", async ({ page }) => {
+  await openAs(page, "da-de@test.kr", url("report", S.p.pid));
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.getByTestId("diag-report-list").locator("tr", { hasText: "가상학생가" }).getByRole("button", { name: "보기" }).click();
+    const v = dlg(page, "진단 성적표");
+    await expect(v.locator(".pv-pages")).toContainText("가상학생가");
+    await burst(page);
+    await shot(page, `toast_report_${w}`);
+    await folded(page, w);
+    await page.keyboard.press("Escape");
+  }
+  await page.setViewportSize({ width: 1360, height: 860 });
 });
 
 test("수동 입력: 영역별 새로 넣기 → 목록 → 고치기", async ({ page, request }) => {

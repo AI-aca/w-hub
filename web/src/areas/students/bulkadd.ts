@@ -240,7 +240,7 @@ async function send(app: App, F: BulkState, done: (saved: number, sci: boolean, 
     if (!left) {
       // 한 명 등록 뒤에는 목록에 남고(보던 자리) 알림에 [학생 화면 열기](검수 8). 창이 이미 닫혔으면 알림만(창 쪽 자리를 쓰지 않음)
       const open = F.one && saved === 1 && lastId ? { label: "학생 화면 열기", run: () => { location.hash = href(ws, "students", lastId); } } : undefined;
-      toast(`${saved}명을 등록했습니다.${sci ? ` (입시 ${y}학년도 등록까지)` : ""}${skipped ? ` 뺀 줄 ${skipped}개는 등록하지 않았습니다.` : ""}`, "ok", { away: !F.alive, ...(open ? { act: open } : {}) });
+      toast(`${saved}명을 등록했습니다.${sci ? ` (입시 ${y}학년도 등록까지)` : ""}${skipped ? ` 뺀 줄 ${skipped}개는 등록하지 않았습니다.` : ""}`, "ok", { away: !F.alive, keep: skipped > 0, ...(open ? { act: open } : {}) }); // 뺀 줄이 있으면 [닫기]까지 남김
       F.lines = fresh(F);
       done(saved, sci, true);
     } else {
