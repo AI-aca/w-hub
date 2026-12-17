@@ -134,7 +134,7 @@ export async function paste(app: App, rows: Taker[], cols: [Subj, number][], r0:
     M.sheet = r;
     UI.saved = `✓ ${cells.length}칸 붙여넣음(바뀐 칸 ${r.changed}) ${hm()}`;
     toast(`${cells.length}칸을 붙여넣어 저장했습니다(바뀐 칸 ${r.changed}).`, "ok"); // 저장 표시는 세 가지 말뿐이라 붙여넣은 칸 수는 알림으로
-    if (skipped) toast(`표 밖으로 넘친 ${skipped}칸은 넣지 않았습니다.`);
+    if (skipped) toast(`표 밖으로 넘친 ${skipped}칸은 넣지 않았습니다.`, "", { keep: true }); // 빠진 칸 수는 [닫기]까지 남김(다음 알림에 접히지 않게)
   } catch (err) {
     toast(errMsg(err), "bad");
     if (err instanceof ApiError && err.code === "cell_conflict") await loadSheet(app, M.id, true);

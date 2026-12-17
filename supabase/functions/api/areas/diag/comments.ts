@@ -102,7 +102,7 @@ export default [
       const p = prep as { id: number; by: string; name: string; data: unknown; only: string; saved: Record<string, string>; vers: Record<string, number> };
       const out = await aiComments(ws, p.data, Date.now() + 120_000, p.only || undefined, p.saved);
       if ("error" in out) fail(out.error, 409, "ai_off");
-      const c = out as { overall: string; sections: Partial<Record<string, string>>; model: string };
+      const c = out as { overall: string; sections: Partial<Record<string, string>>; model: string; section_model: string };
       const want = p.only ? [p.only] : ["overall", ...SECTIONS];
       const missing = want.filter((k) => !(k === "overall" ? c.overall : c.sections[k])).map((k) => (k === "overall" ? "종합" : SECTION_KO[k as keyof typeof SECTION_KO]));
       if (missing.length === want.length) fail(`AI 답에서 코멘트를 하나도 읽지 못해 아무것도 바꾸지 않았습니다. ${AI_SHAPE}`, 409, "ai_empty");
@@ -110,15 +110,16 @@ export default [
         const suggest: { kind: string; section: string; body: string; why: "teacher" | "changed" }[] = [];
         /** 빈 칸·AI 칸이고 판이 그대로면 넣고(옛 글은 내역에), 아니면 제안으로 */
         const put = async (kind: string, section: string, text: string) => {
+          const model = kind === "section" ? c.section_model : c.model; // 종합·영역은 답한 모델이 다를 수 있음(모델 차례)
           const [cur] = await tx`select id, attempt_id, kind, section, body, source, model, ver from assess.attempt_comments where attempt_id = ${p.id} and kind = ${kind} and section = ${section} for update`;
           const was = p.vers[cellKey(kind, section)];
           if (cur ? cur.ver !== was : was !== undefined) { suggest.push({ kind, section, body: text, why: "changed" }); return; }
           if (cur && cur.source === "teacher" && String(cur.body).trim()) { suggest.push({ kind, section, body: text, why: "teacher" }); return; }
           if (cur) {
             await keepOld(tx, cur, p.by, "ai");
-            await tx`update assess.attempt_comments set body = ${text}, source = 'ai', model = ${c.model}, ver = ver + 1, updated_by = ${p.by}, updated_at = now() where id = ${cur.id}`;
+            await tx`update assess.attempt_comments set body = ${text}, source = 'ai', model = ${model}, ver = ver + 1, updated_by = ${p.by}, updated_at = now() where id = ${cur.id}`;
           } else {
-            const r = await tx`insert into assess.attempt_comments (attempt_id, kind, section, body, source, model, updated_by) values (${p.id}, ${kind}, ${section}, ${text}, 'ai', ${c.model}, ${p.by})
+            const r = await tx`insert into assess.attempt_comments (attempt_id, kind, section, body, source, model, updated_by) values (${p.id}, ${kind}, ${section}, ${text}, 'ai', ${model}, ${p.by})
               on conflict (attempt_id, kind, section) do nothing returning id`;
             if (!r.length) suggest.push({ kind, section, body: text, why: "changed" });
           }

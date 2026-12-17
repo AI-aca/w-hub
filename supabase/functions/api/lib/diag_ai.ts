@@ -9,6 +9,7 @@ import { aiKey, type AiKey, aiReady, FO_AI, geminiJson, type Part } from "./admi
 import { encodeBase64 } from "./b64.ts";
 import { MEDIA_BUCKET } from "./bank_media.ts";
 import { errLog } from "./errlog.ts";
+import { Fail } from "./util.ts";
 import { download } from "./storage.ts";
 import { SECTION_KO, SECTIONS } from "./diag_calc.ts";
 import { resum } from "./diag_grade.ts";
@@ -131,25 +132,29 @@ export const afterAi = <T>(f: (tx: Tx) => Promise<T>): Promise<T> => db(f);
 
 /** 성적표 코멘트(종합 1 + 영역 5) 만들기. data = 성적표 자료(점수·백분위·영역·오답). 지시문·키가 없으면 그 까닭.
  *  원본 차례(regenerateAllComments 10121): 영역별을 먼저 만들고, 종합은 그 영역 코멘트를 자료에 넣어 만든다(generateOverallComment 의 sectionComments).
- *  only = 하나만 다시 만들기(원본 regenerateSectionComment 9941 — 그 영역만 자료에 넣음 · regenerateOverallComment 10091 — 지금 영역 코멘트 saved 를 넣음) */
-export async function aiComments(ws: string, data: unknown, until: number, only?: string, saved: Partial<Record<string, string>> = {}): Promise<{ overall: string; sections: Partial<Record<string, string>>; model: string } | { error: string }> {
-  const prep = await db(async (tx) => ({ key: await aiKey(tx).catch(() => null), p: await diagPrompts(tx, ws) }));
+ *  only = 하나만 다시 만들기(원본 regenerateSectionComment 9941 — 그 영역만 자료에 넣음 · regenerateOverallComment 10091 — 지금 영역 코멘트 saved 를 넣음)
+ *  종합·영역은 따로 부르므로 모델 차례에 따라 답한 모델이 다를 수 있다 — model = 종합, section_model = 영역(부르지 않았으면 "") */
+export async function aiComments(ws: string, data: unknown, until: number, only?: string, saved: Partial<Record<string, string>> = {}):
+  Promise<{ overall: string; sections: Partial<Record<string, string>>; model: string; section_model: string } | { error: string }> {
+  // 모델 이름·차례 목록 설정이 틀려 aiKey 가 멈추면 'AI 키 없음'이 아니라 그 까닭을 알린다(입시 softBlock 과 같음)
+  const prep = await db(async (tx) => ({ key: await aiKey(tx).catch((e) => (e instanceof Fail ? { bad: e.message } : Promise.reject(e))), p: await diagPrompts(tx, ws) }));
+  if (prep.key && "bad" in prep.key) return { error: prep.key.bad };
   if (!prep.key) return { error: "AI 키가 아직 없습니다. 원장님이 서버 설정에 직접 넣은 뒤 다시 해 주세요." };
   const miss = (["overall", "section"] as const).filter((k) => !prep.p[k]);
   if (miss.length) return { error: `AI 지시문이 아직 없습니다(${miss.map((k) => DIAG_PROMPT_KO[k]).join(", ")}). 성적·온라인 진단 관리 권한이 ‘온라인 진단 설정 › AI 지시문’에서 넣습니다.` };
   const sections: Partial<Record<string, string>> = {};
-  let model = "";
+  let sectionModel = "";
   if (only !== "overall") {
     const d = data as { sections?: { key: string }[] };
     const one = only ? { ...d, sections: (d.sections ?? []).filter((x) => x.key === only) } : d;
     const s = await ask(prep.key, prep.p, "section", { ...(one as object), sections_ko: SECTION_KO }, until);
     const sv = ((s.data ?? {}) as { comments?: Record<string, unknown> }).comments ?? {};
     for (const k of SECTIONS) if ((!only || k === only) && typeof sv[k] === "string" && (sv[k] as string).trim()) sections[k] = (sv[k] as string).slice(0, 10000);
-    model = s.model;
-    if (only) return { overall: "", sections, model };
+    sectionModel = s.model;
+    if (only) return { overall: "", sections, model: sectionModel, section_model: sectionModel };
   }
   // 종합 자료의 영역 코멘트: 모두 만들기는 이번에 새로 만든 것만(원본 regenerateAllComments 10142 — 못 만든 영역은 빼고), 종합만 다시는 지금 저장된 글(원본 10091)
   const o = await ask(prep.key, prep.p, "overall", { ...(data as object), section_comments: only === "overall" ? saved : sections }, until);
   const ov = (o.data ?? {}) as { comment?: unknown };
-  return { overall: String(ov.comment ?? "").slice(0, 10000), sections, model: o.model || model };
+  return { overall: String(ov.comment ?? "").slice(0, 10000), sections, model: o.model, section_model: sectionModel };
 }
