@@ -3,7 +3,7 @@
 //   스캔 PDF 는 쪽 그림 없이 PDF 원본만 올린다(서버 '스캔 PDF 바로 분석': pages 없음 → ① 쪽 방향 건너뜀 → ② AI 가 PDF 를 직접 읽음, 한 개 18MB 까지).
 //   PDF 와 JPG·PNG 는 한 번에 섞어 올리지 않는다(서버는 파일이 모두 PDF 일 때만 바로 분석).
 import { html, nothing, type TemplateResult } from "lit-html";
-import { api, ApiError, putFile } from "../../shared/core/api";
+import { api, ApiError, isDupUpload, putFile } from "../../shared/core/api";
 import { clientKey } from "../../shared/core/resend";
 import { href, withQ } from "../../shared/core/route";
 import { filePick } from "../../shared/ui/file_pick";
@@ -185,9 +185,9 @@ async function upload(app: App): Promise<void> {
     const total = r.files.length + r.pages.length * 2;
     let n = 0;
     const step = () => { n++; SD.msg = `올리는 중 ${n}/${total}`; redraw(app); };
-    // 이어 올리기(again)면 지난번에 다 올라간 파일은 저장소가 409(이미 있음, 덮어쓰기 끔)로 거절한다 — 올라간 것으로 보고 넘어간다(크기는 anaAiUploaded 가 확인)
+    // 이어 올리기(again)면 지난번에 다 올라간 파일은 저장소가 '이미 있음'(409, 또는 400 + 본문 409·Duplicate — isDupUpload)으로 거절한다 — 올라간 것으로 보고 넘어간다(크기는 anaAiUploaded 가 확인)
     const put = async (url: string, f: File) => {
-      try { await putFile(url, f); } catch (e) { if (!(r.again && e instanceof ApiError && e.status === 409)) throw e; }
+      try { await putFile(url, f); } catch (e) { if (!(r.again && isDupUpload(e))) throw e; }
       step();
     };
     for (const f of r.files) await put(f.url, SD.pdfs.length ? SD.pdfs[f.seq - 1] : SD.items[f.seq - 1].file);

@@ -143,6 +143,16 @@ export async function putFile(url: string, file: File): Promise<void> {
   } finally {
     limit.clear();
   }
-  await res.body?.cancel();
-  if (!res.ok) throw new ApiError(`파일을 올리지 못했습니다(${res.status}). 다시 올려 주세요.`, "upload", res.status);
+  if (res.ok) { await res.body?.cancel(); return; }
+  const text = await res.text().catch(() => "");
+  if (dupUpload(res.status, text)) throw new ApiError("이미 올라간 파일입니다.", "exists", res.status);
+  throw new ApiError(`파일을 올리지 못했습니다(${res.status}). 다시 올려 주세요.`, "upload", res.status);
 }
+
+/** 같은 경로에 이미 파일이 있어 저장소가 거절한 것(덮어쓰기 끔). Supabase Storage 는 HTTP 409 또는 HTTP 400 + 본문 statusCode "409"·"Duplicate" 로 준다 */
+export function dupUpload(status: number, body: string): boolean {
+  if (status === 409) return true;
+  return status === 400 && /"statusCode"\s*:\s*"?409\b|\bDuplicate\b|already exists/i.test(body.slice(0, 2000));
+}
+/** putFile 이 '이미 올라간 파일'로 거절했는지 */
+export const isDupUpload = (e: unknown): boolean => e instanceof ApiError && e.code === "exists";

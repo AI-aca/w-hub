@@ -199,12 +199,21 @@ test("회전 보정 실패 → 멈춤·다시 하기 → 원문 수정 후 재�
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "owner@test.kr", "원장");
-  let signs = 0, failSign = true;
+  // 첫 회전 보정은 돌린 그림을 올린 뒤 [done] 에서 끊김 → [다시 하기]는 같은 자리에 다시 올림 → 실제 저장소처럼 400 + 본문 statusCode 409(Duplicate)로 거절(이미 올라간 것으로 넘어가야 함)
+  let signs = 0, failDone = true, dups = 0;
+  const seen = new Set<string>();
+  await page.route("**/*", async (r: Route) => {
+    if (r.request().method() !== "PUT") return r.fallback();
+    const path = new URL(r.request().url()).pathname;
+    if (!seen.has(path)) { seen.add(path); return r.fallback(); }
+    dups++;
+    return r.fulfill({ status: 400, headers: { "access-control-allow-origin": "*" }, json: { statusCode: "409", error: "Duplicate", message: "The resource already exists" } });
+  });
   await page.route(API, async (r: Route) => {
     const b = r.request().method() === "POST" ? r.request().postDataJSON() as J : null;
-    if (b?.action !== "anaAiRotate" || b.step !== "sign") return r.fallback();
-    signs++;
-    if (failSign) { failSign = false; return r.abort(); }
+    if (b?.action !== "anaAiRotate") return r.fallback();
+    if (b.step === "sign") signs++;
+    if (b.step === "done" && failDone) { failDone = false; return r.abort(); }
     return r.fallback();
   });
   await page.goto(qinput(S.ga));
@@ -225,6 +234,7 @@ test("회전 보정 실패 → 멈춤·다시 하기 → 원문 수정 후 재�
   const meta = page.locator("dialog[open]").filter({ hasText: "시험지 정보가 우선입니다" });
   await expect(meta).toBeVisible({ timeout: 60_000 });
   expect(signs).toBe(2);
+  expect(dups).toBeGreaterThan(0);
   await meta.getByRole("button", { name: "원문 수정 후 재판정" }).click();
   await expect(meta.getByLabel("시험지의 학교")).toHaveValue("가상나중");
   await meta.getByLabel("시험지의 학교").fill("");
@@ -269,11 +279,17 @@ test("올리기 중간 실패 → 같은 요청 열쇠로 이어 올리기", asy
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "owner@test.kr", "원장");
-  let puts = 0;
+  // 셋째 올리기는 중복이 아닌 400(본문 statusCode 403)으로 실패 → 멈춤. 다시 누르면 이미 올라간 자리는 실제 저장소처럼 400 + 본문 statusCode 409(Duplicate) → 넘어감
+  let puts = 0, dups = 0;
+  const seen = new Set<string>(), cors = { "access-control-allow-origin": "*" };
   await page.route("**/*", async (r: Route) => {
     if (r.request().method() !== "PUT") return r.fallback();
     puts++;
-    return puts === 3 ? r.abort() : r.fallback();
+    const path = new URL(r.request().url()).pathname;
+    if (puts === 3) return r.fulfill({ status: 400, headers: cors, json: { statusCode: "403", error: "Unauthorized", message: "가상 거절" } });
+    if (seen.has(path)) { dups++; return r.fulfill({ status: 400, headers: cors, json: { statusCode: "409", error: "Duplicate", message: "The resource already exists" } }); }
+    seen.add(path);
+    return r.fallback();
   });
   const starts: J[] = [];
   page.on("response", async (r) => {
@@ -289,6 +305,7 @@ test("올리기 중간 실패 → 같은 요청 열쇠로 이어 올리기", asy
   await expect(dlg).toContainText("가상나중 2학년 2학기 기말 수학, 시험지 1쪽 — 맞습니까?");
   await dlg.getByRole("button", { name: "맞습니다, 올리기" }).click();
   await expect(dlg).toContainText("올리기가 중간에 멈췄습니다. [맞습니다, 올리기]를 다시 누르면 이어서 올립니다.");
+  await expect(page.locator("#toasts").getByText("파일을 올리지 못했습니다(400). 다시 올려 주세요.")).toBeVisible();
   await dlg.getByRole("button", { name: "맞습니다, 올리기" }).click();
   await expect(page.locator("#toasts").getByText("시험지를 올렸습니다. AI 분석이 진행됩니다.")).toBeVisible();
   await expect(page.getByRole("heading", { name: "다른 분이 분석 중" })).toHaveCount(0);
@@ -296,7 +313,8 @@ test("올리기 중간 실패 → 같은 요청 열쇠로 이어 올리기", asy
   expect(starts[1].key).toBe(starts[0].key);
   expect(starts[1].res.run_id).toBe(starts[0].res.run_id);
   expect(starts[1].res.again).toBe(true);
-  expect(puts).toBeGreaterThan(3);
+  expect(puts).toBe(6);
+  expect(dups).toBe(2); // 첫째·둘째 자리는 이미 있음(400 Duplicate)으로 넘어가고 셋째만 새로 올림
   // 뒷정리: 이 가상 분석은 취소
   await call(request, S.owner, "anaAiCancel", { run_id: starts[0].res.run_id });
 });

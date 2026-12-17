@@ -1,7 +1,7 @@
 // 시험지로 AI 분석(항목 150) 화면 상태: 지금 보는 분석 하나(AIS) · 진행 확인(anaAiGet 3초마다, 공용 every) · 회전 보정 자동 올리기.
 //   다른 화면에 갔다 오면 문항 입력을 열 때 같은 시험의 진행 중 분석(anaAiCheck open_run)을 찾아 이어 보인다(입시 waitJob 과 같은 생각).
 //   서버 동작: supabase/functions/api/areas/analysis/ai.ts · ai_review.ts. 상태 이름은 0031 ai_runs.status.
-import { api, ApiError, putFile } from "../../shared/core/api";
+import { api, ApiError, isDupUpload, putFile } from "../../shared/core/api";
 import type { Question } from "../../shared/core/paper_calc";
 import { errMsg, every, loopAlive, toast } from "../../shared/ui/ui";
 import { can, type App } from "../../shell/app";
@@ -113,9 +113,9 @@ async function rotateUp(app: App, id: number): Promise<void> {
     const s = await api<{ pages: { page_key: string; rotate_cw: Deg; url: string }[] }>("anaAiRotate", { run_id: id, step: "sign" });
     for (const p of s.pages) {
       const v = await api<{ url: string }>("anaAiImage", { run_id: id, page_key: p.page_key, which: "image" });
-      // [다시 하기]면 지난번에 올라간 쪽은 저장소가 409(이미 있음)로 거절한다 — 올라간 것으로 보고 넘어간다(크기는 step done 이 확인)
+      // [다시 하기]면 지난번에 올라간 쪽은 저장소가 '이미 있음'(409, 또는 400 + 본문 409·Duplicate — isDupUpload)으로 거절한다 — 올라간 것으로 보고 넘어간다(크기는 step done 이 확인)
       try { await putFile(p.url, asFile(await rotatedFromUrl(v.url, p.rotate_cw), `${p.page_key}_r.jpg`)); } catch (e) {
-        if (!(e instanceof ApiError && e.status === 409)) throw e;
+        if (!isDupUpload(e)) throw e;
       }
     }
     await api("anaAiRotate", { run_id: id, step: "done" });
