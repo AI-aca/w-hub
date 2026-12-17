@@ -21,7 +21,9 @@ export interface Run {
 export interface Job { id: string; kind: string; status: string; step: number; steps: number; message: string; error: string | null; started_at: string | null; now: string }
 export interface Page { page_key: string; seq: number; status: string; rotate_cw: number | null; error: string; transcript?: Record<string, unknown> | null; transcript_edit?: Record<string, unknown> | null }
 export interface AiInfo { info: { id: string; difficulty_reason: string; category: string; note: string; uncertain: string[] }[] | null; subject_check: string | null }
-export interface GetRes { run: Run; ai: AiInfo | null; pages: Page[]; job: Job | null }
+/** 스캔 PDF 바로 분석: 파일마다 AI 가 읽지 않은 쪽(missing) · 쪽 번호를 믿지 못함(untrusted) — 서버 exam_ai_pdf.ts pdfGaps */
+export interface PdfGap { file: number; missing: number[]; pages: number | null; untrusted: boolean }
+export interface GetRes { run: Run; ai: AiInfo | null; pages: Page[]; pdf_gaps?: PdfGap[]; job: Job | null }
 
 export const AIS = {
   key: "", runId: 0, got: null as GetRes | null, err: "", stop: null as null | (() => void),

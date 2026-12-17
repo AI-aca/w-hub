@@ -1894,7 +1894,7 @@
   {
    "action": "anaAiFigures",
    "area": "analysis",
-   "does": "한글 파일 문항 그림(열람): 이 시험을 확정한 최근 분석의 q_map 으로 지금 문항 줄(id)마다 그림 위치(내용 지문이 확정 때와 같은 줄 하나에만 — 번호 글자로 잇지 않음) + 쪽 그림 10분 주소 + 못 넣는 그림의 까닭별 개수(nolink·bad·changed·same·pdf). 센터 범위 paperKey. 항목 150 · 검수 Rv267 3차",
+   "does": "한글 파일 문항 그림(열람): 이 시험을 확정한 최근 분석의 q_map 으로 지금 문항 줄(id)마다 그림 위치(내용 지문이 확정 때와 같은 줄 하나에만 — 번호 글자로 잇지 않음) + 쪽 그림 10분 주소(스캔 PDF 쪽은 PDF 원본 주소 + pdf_no 쪽 번호 — 화면이 pdf.js 로 그 쪽을 그려 자름, web/src/areas/analysis/ai_pdfpage.ts) + 못 넣는 그림의 까닭별 개수(nolink·bad·changed·same). 확정 뒤 칸 저장으로 오타만 고친 문항은 같은 줄 번호·같은 문항 번호·다른 확정 문항 지문 아님·글자 차이 10%(적어도 2자) 안일 때만 잇는다. 센터 범위 paperKey. 항목 150 · 검수 Rv267 3차·Rv267Dm2",
    "from": [
     "새 기능"
    ]

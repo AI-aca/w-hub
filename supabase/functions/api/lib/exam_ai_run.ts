@@ -6,6 +6,7 @@ import type { AreaAccess } from "./perm.ts";
 import { fail, numIn } from "./util.ts";
 import { paperSchool } from "./paper_scope.ts";
 import { type CodeKind, type Question, unitOptions } from "./paper_calc.ts";
+import { pdfGaps } from "./exam_ai_pdf.ts";
 import type { CurKey } from "./exam_ai_meta.ts";
 
 export const AREA = "analysis";
@@ -110,4 +111,11 @@ export async function pagesOf(tx: Tx, runId: number, withText = false) {
   const text = withText ? tx`, transcript, transcript_edit, edited_by, edited_at` : tx``;
   return await tx`select page_key, seq, status, rotate_cw, orient_note, page_kind, width, height, fixed_path <> '' as fixed, error ${text}
     from exam_analysis.ai_pages where run_id = ${runId} order by seq`;
+}
+
+/** 스캔 PDF 바로 분석: 파일마다 AI 가 읽지 않은 쪽 · 쪽 번호를 믿지 못한 파일(검수 화면 경고 — 문항이 통째로 빠질 수 있음). 쪽 그림으로 올린 분석은 [] */
+export async function pdfGapsOf(tx: Tx, runId: number) {
+  const rows = await tx`select f.seq::int as file, p.transcript->'pdf_page' as page, p.transcript->'pdf_pages' as pages from exam_analysis.ai_pages p
+    join exam_analysis.ai_files f on f.id = p.file_id where p.run_id = ${runId} and f.kind = 'pdf' and p.image_path = f.storage_path and p.status = 'read'`;
+  return pdfGaps(rows as unknown as { file: number; page: unknown; pages: unknown }[]);
 }
