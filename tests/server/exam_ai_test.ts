@@ -5,7 +5,7 @@
 //   ⑥ 확정 충돌(시작 뒤 다른 저장 → conflict·force·직전 저장본) · 목록 밖 값 400 ⑦ 권한(열람·입력·관리, 타 센터 403, 센터 제한 관리는 지시문 못 고침)
 //   ⑧ 확정 뒤 anaPushHomepage 페이로드 = 같은 내용을 anaSave 로 저장했을 때 페이로드(멱등 키 빼고, fake_homepage) ⑨ 동시(race): 저장 동작 11개.
 //   ⑩ 스캔 PDF 바로 분석(쪽 그림 없이 PDF 만 → ① 건너뜀 → ② application/pdf 한 번에 쪽 배열 → 미스매칭 → ③④ → 확정·홈페이지 페이로드).
-//   ⑫ 한글 파일 문항 그림(검수 Rv267 3차): 확정 때 원문 그림 ↔ 저장 문항(내용 지문) · 번호 맞바꿈·통째 바꿈·서답형 번호·쪽 넘김·위치 오류·열람·PDF 쪽·타 센터.
+//   ⑫ 한글 파일 문항 그림(검수 Rv267 3차): 확정 때 원문 그림 ↔ 저장 문항(내용 지문) · 번호 맞바꿈·통째 바꿈·오타 고침·통째 저장·서답형 번호·쪽 넘김·위치 오류·열람·PDF 쪽·타 센터·번호 겹침·두 번 확정·다른 작업공간.
 //   ⑪ 큰 PDF(검수 Rv268): 결과 끊김·시간 초과는 원인 + 나누어 올리기 안내 · PDF 읽기는 안전 필터 끔 · '%PDF-' 머리는 앞 1024바이트 안(바이트로).
 //   자료는 모두 가상(가상 학교·가상 시험지 그림). 실제 AI·저장소·홈페이지는 부르지 않는다(가짜 AI = 이 파일 · fake_storage.ts · fake_homepage.ts).
 //   rounds: 경합마다 1~2회 — 같은 줄 잠금(분석 줄 for update·열쇠 advisory lock)으로 순서가 정해지는 것이라 회마다 결과 모양이 같다(결과 쪽 불변 조건을 본다).
@@ -590,7 +590,7 @@ Deno.test({ name: "⑫ 한글 파일 문항 그림: 확정 때 원문 그림을 
   code(await W("vw", "anaAiCheck", k), 403, "forbidden");
   const f0 = ok200(await W("vw", "anaAiFigures", k));
   eq(figs(f0), [[r1.id, "f1p1", A], [r2.id, "f1p1", B], [r2.id, "f1p2", Cx], [r3.id, "f1p2", D]]);
-  eq([f0.total, f0.lost], [7, { nolink: 1, bad: 2, changed: 0, same: 0, pdf: 0 }]);
+  eq([f0.total, f0.lost], [7, { nolink: 1, bad: 2, changed: 0, same: 0 }]);
   ok(f0.urls.f1p1.includes("/object/sign/exam-papers/weiz/") && f0.urls.f1p2 && !("pages" in f0));
   ok(!JSON.stringify(f0).includes("@test.kr"), "만든 사람 메일 없음");
   code(await W("bed", "anaAiFigures", k), 403, "forbidden", "타 센터");
@@ -602,7 +602,7 @@ Deno.test({ name: "⑫ 한글 파일 문항 그림: 확정 때 원문 그림을 
   await sql`update exam_analysis.paper_questions set content = '가상 확률 서술(고침)' where id = ${r3.id}`;
   await sql`update exam_analysis.paper_questions set content = ${r1.content} where id = ${r2.id}`;
   const f1 = ok200(await W("vw", "anaAiFigures", k));
-  eq([figs(f1), f1.total, f1.lost], [[], 7, { nolink: 1, bad: 2, changed: 3, same: 1, pdf: 0 }]);
+  eq([figs(f1), f1.total, f1.lost], [[], 7, { nolink: 1, bad: 2, changed: 3, same: 1 }]);
   // 통째로 바꿈(같은 번호·다른 내용) → 그림 없음
   await sql`update exam_analysis.paper_questions set content = '가상 다른 문항 ' || seq where paper_id = ${pid}`;
   const f2 = ok200(await W("vw", "anaAiFigures", k));
@@ -613,7 +613,25 @@ Deno.test({ name: "⑫ 한글 파일 문항 그림: 확정 때 원문 그림을 
   const pdfPath = String(p2.image_path).replace(/\/page\/.*$/, "/src/1.pdf");
   await sql`update exam_analysis.ai_pages set image_path = ${pdfPath}, fixed_path = '' where run_id = ${id} and page_key = 'f1p2'`;
   const f3 = ok200(await W("vw", "anaAiFigures", k));
-  eq([figs(f3), f3.lost, Object.keys(f3.urls)], [[[r1.id, "f1p1", A], [r2.id, "f1p1", B]], { nolink: 1, bad: 2, changed: 0, same: 0, pdf: 2 }, ["f1p1"]]);
+  // PDF 쪽 그림도 그대로 주고, 그 쪽은 PDF 원본 주소 + 쪽 번호(pdf_no) — 화면이 pdf.js 로 그 쪽을 그려 자름
+  eq([figs(f3), f3.lost, Object.keys(f3.urls), f3.pdf_no], [figs(f0), { nolink: 1, bad: 2, changed: 0, same: 0 }, ["f1p1", "f1p2"], { f1p2: 2 }]);
+  ok(f3.urls.f1p2.includes("/src/1.pdf") && !f3.urls.f1p1.includes(".pdf"));
+  // 오타 고침(칸 저장은 줄 번호 id 를 지킴): 1번 내용 한 글자 → 그대로 이어짐 · 번호까지 바뀌면 잇지 않음
+  const typo = String(r1.content).replace("그래프", "그레프");
+  ok(typo !== r1.content);
+  await sql`update exam_analysis.paper_questions set content = ${typo} where id = ${r1.id}`;
+  eq(figs(ok200(await W("vw", "anaAiFigures", k))), figs(f0));
+  await sql`update exam_analysis.paper_questions set no = '5' where id = ${r1.id}`;
+  const f5 = ok200(await W("vw", "anaAiFigures", k));
+  eq([figs(f5), f5.lost.changed], [figs(f0).slice(1), 1]);
+  await sql`update exam_analysis.paper_questions set no = ${r1.no} where id = ${r1.id}`;
+  // 통째 저장(anaSave — 줄을 새로 만들어 줄 번호가 바뀜): 지문이 같은 문항은 그대로, 오타 고친 1번은 확실하지 않아 잇지 않음
+  const sv = ok200(await W("vw", "anaGet", k));
+  ok200(await W("ed", "anaSave", { ...k, force: true, author: sv.paper.author, comment: `${sv.paper.comment} (다시 저장)`, memo: sv.paper.memo, questions: sv.questions }));
+  const n2 = await rows();
+  ok(n2[0].id !== r1.id && n2[0].content === typo);
+  const f6 = ok200(await W("vw", "anaAiFigures", k));
+  eq([figs(f6), f6.lost.changed], [[[n2[1].id, "f1p1", B], [n2[1].id, "f1p2", Cx], [n2[2].id, "f1p2", D]], 1]);
   // 옛 모양 q_map(번호만) → 그림 없이 old
   await sql`update exam_analysis.ai_runs set q_map = '[{"seq":1,"no":"1"}]'::jsonb where id = ${id}`;
   eq(ok200(await W("vw", "anaAiFigures", k)), { ok: true, run: true, old: true });
@@ -624,6 +642,36 @@ Deno.test({ name: "⑫ 한글 파일 문항 그림: 확정 때 원문 그림을 
   ok200(await W("ed", "anaAiConfirm", { run_id: b.id, draft_ver: b.g.run.draft_ver }));
   const f4 = ok200(await W("vw", "anaAiFigures", k2));
   eq([figs(f4), f4.total, f4.lost.nolink], [[], 2, 2]);
+  // 저장 문항 번호가 겹침(1번 둘) → 그 번호 그림은 잇지 않음
+  const k3 = key("라온중", { period: "기말" });
+  const m3 = META({ school: { text: "라온중" }, period: { text: "1학기 기말고사", value: "기말" } });
+  const c1 = await toReview(k3, [{ meta: m3, qs: [q("1", fig(A)), q("2", fig(B))] }]);
+  const dq = (c1.g.run.draft.questions as J[]).map((x, i) => (i === 2 ? { ...x, no: "1" } : x));
+  const dv = ok200(await W("ed", "anaAiDraft", { run_id: c1.id, draft_ver: c1.g.run.draft_ver, questions: dq, comment: "", author: "" })).draft_ver;
+  ok200(await W("ed", "anaAiConfirm", { run_id: c1.id, draft_ver: dv }));
+  const s1 = await sql`select id::int as id, no from exam_analysis.paper_questions where paper_id = (select paper_id from exam_analysis.ai_runs where id = ${c1.id}) order by seq`;
+  eq(s1.map((x) => x.no), ["1", "2", "1"]);
+  const f7 = ok200(await W("vw", "anaAiFigures", k3));
+  eq([figs(f7), f7.total, f7.lost.nolink], [[[s1[1].id, "f1p1", B]], 2, 1]);
+  // 같은 시험을 두 번 확정 → 나중 확정의 그림만
+  const c2 = await toReview(k3, [{ meta: m3, qs: [q("1"), q("2", fig(D))] }], "ed", { dup_ok: true });
+  const twin = (c2.g.run.draft.questions as J[]).map((x, i) => (i < 2 ? { ...x, content: `가상 쌍둥이 문항 ${i ? "나" : "가"}` } : x)); // 1·2번 내용이 한 글자 차이
+  const dv2 = ok200(await W("ed", "anaAiDraft", { run_id: c2.id, draft_ver: c2.g.run.draft_ver, questions: twin, comment: "", author: "" })).draft_ver;
+  ok200(await W("ed", "anaAiConfirm", { run_id: c2.id, draft_ver: dv2 }));
+  const s2 = await sql`select id::int as id from exam_analysis.paper_questions where paper_id = (select paper_id from exam_analysis.ai_runs where id = ${c2.id}) order by seq`;
+  const f8 = ok200(await W("vw", "anaAiFigures", k3));
+  eq([figs(f8), f8.total], [[[s2[1].id, "f1p1", D]], 1]);
+  // 다른 작업공간의 확정 분석(같은 시험 번호를 가리켜도)은 보지 않음 — 더 나중 확정에 1번 그림을 넣은 줄을 다른 작업공간(그곳 가상 학교)으로 넣어 봄
+  const [yc] = await sql`select id from org.centers where workspace_id = 'yonsei' order by id limit 1`;
+  const [ys] = await sql`insert into org.schools (workspace_id, center_id, name, level, sort) values ('yonsei', ${yc.id}, '가상별중', '중', 1) returning id`;
+  await sql`insert into exam_analysis.ai_runs (workspace_id, school_id, school_year, subject, grade, semester, period, picked, status, paper_id, q_map, confirmed_at)
+    select 'yonsei', ${ys.id}, school_year, subject, grade, semester, period, picked, 'confirmed', paper_id,
+      jsonb_set(q_map, '{qs,0,figs}', ${sql.json([{ page: "f1p1", box: A }])}), now() + interval '1 hour' from exam_analysis.ai_runs where id = ${c2.id}`;
+  eq(figs(ok200(await W("vw", "anaAiFigures", k3))), figs(f8));
+  // 2번 줄 내용을 1번 문항 내용으로 바꿈(한 글자 차이라 오타처럼 보여도, 다른 확정 문항의 지문이면 잇지 않음)
+  await sql`update exam_analysis.paper_questions set content = '가상 쌍둥이 문항 가' where id = ${s2[1].id}`;
+  const f9 = ok200(await W("vw", "anaAiFigures", k3));
+  eq([figs(f9), f9.lost.changed], [[], 1]);
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => {

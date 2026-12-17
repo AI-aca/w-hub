@@ -93,7 +93,7 @@ export default [
   }),
 
   defineAction({
-    // 한글 파일 문항 그림(열람): 이 시험을 확정한 가장 최근 분석의 q_map(확정 때 이은 그림 + 내용 지문)으로 지금 문항 줄(id)마다 그림 위치 + 쪽 그림 10분 주소.
+    // 한글 파일 문항 그림(열람): 이 시험을 확정한 가장 최근 분석의 q_map(확정 때 이은 그림 + 내용 지문)으로 지금 문항 줄(id)마다 그림 위치 + 쪽 그림 10분 주소(스캔 PDF 쪽은 PDF 원본 주소 + pdf_no 쪽 번호 — 화면이 pdf.js 로 그림).
     //   내려받기에 필요한 값만 준다(진행 중 분석·만든 사람·준비 상태를 주는 anaAiCheck 는 입력 권한 그대로). 넣지 못하는 그림은 까닭별 개수(lost). 센터 범위 = paperKey.
     name: "anaAiFigures", who: { area: AREA, need: "viewer" },
     run: async ({ tx, ws, body: b, access }) => {
@@ -109,7 +109,8 @@ export default [
     after: async (x) => {
       const o = x as { pages?: Record<string, string> };
       if (!o.pages) return { ok: true, ...o };
-      const urls = Object.fromEntries(await Promise.all(Object.entries(o.pages).map(async ([k, path]) => [k, await viewUrl(path)])));
+      const pages = o.pages, signed = new Map(await Promise.all([...new Set(Object.values(pages))].map(async (p) => [p, await viewUrl(p)] as const)));
+      const urls = Object.fromEntries(Object.entries(pages).map(([k, p]) => [k, signed.get(p)])); // 같은 PDF 의 여러 쪽은 같은 주소(화면이 한 번만 받음)
       const { pages: _p, ...rest } = o;
       return { ok: true, ...rest, urls };
     },
