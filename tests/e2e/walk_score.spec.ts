@@ -6,6 +6,7 @@
 //   6 (D3) 요일 틀이 비어 있으면 [주차 일괄 생성]이 잠기고 옆에 까닭 한 줄(날짜별 회차에서는 요일 틀로 가는 링크)
 //   7 (D2) 리포트 차수는 '리포트 n차'(묶음 이름 '리포트 차수'), 실전특강 성적표 회차는 'n회차'
 //   8 (독립 둘러보기 12-17) 열람에게 고치는 방법 글을 보이지 않음(시간표 · 날짜별 회차 · 수업 현황 · 출제 통계), 출제 통계 기록 없음은 한 번, 390 성적표 조건 요약 n회차
+//   10 (12-17 결정 Q1) 모의 성적 입력 표 머리의 만점 · 평균 줄 첫 칸에 이름(사용 안내 영상 지문도 다시 찍음)
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { NS, OWNER, S, seed, USERS, WS } from "./guide_steps";
@@ -153,4 +154,14 @@ test("8-2 원장: 시간표 · 출제 통계 안내 글은 그대로", async ({ 
   await page.goto(`/#/${WS}/naesin/qstats`); await calm(page);
   await expect(page.locator("main .empty")).toHaveCount(1);
   await expect(page.locator("main .empty")).toContainText("문항은 [문항 입력]에서 넣습니다.");
+});
+
+test("10 (12-17 결정) Q1 모의 성적 입력 표: 만점 · 평균 줄 첫 칸에 이름", async ({ page }) => {
+  await open(page, `/#/${WS}/mock`);
+  await calm(page);
+  await expect(page.locator("main h1")).toHaveText("성적 입력");
+  await expect(page.locator("table.mki thead tr.mx th.rl")).toHaveText("만점");
+  await expect(page.locator("table.mki thead tr.av th.rl")).toHaveText("평균");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator("table.mki thead tr.mx th.rl")).toBeVisible(); // 왼쪽 고정 칸이라 390 에서도 보임
 });
