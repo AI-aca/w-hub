@@ -25,7 +25,7 @@ const CLIPS = import.meta.glob<string>("./clips/*.webm", { eager: true, query: "
 const clipUrl = (name: string): string | undefined => CLIPS[`./clips/${name}.webm`];
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 /** 메뉴별 사용법 글(하려는 일 아래에 둠): 모의고사 = 옛 글 그대로, 실전특강 = 화면 표 위에서 옮긴 안내 */
-const LEGACY: Record<string, (app: App) => TemplateResult> = { mock: mockGuideText, class: (app) => classGuideText(wsName(app)) };
+const LEGACY: Partial<Record<string, (app: App) => TemplateResult>> = { mock: mockGuideText, class: (app) => classGuideText(wsName(app)) };
 
 // 보이는 그림만 받고 재생(안 보이면 멈춤). 움직임 줄이기면 받기만 하고 재생은 하지 않는다.
 // 다른 일을 고르면 같은 video 칸에 그림(src)만 바뀌어 보임 알림이 다시 오지 않는다 — 보이는 칸은 기억해 두고 새 그림을 받으면 이어 재생.

@@ -473,7 +473,7 @@ test("홈·학생·기출 분석·입시 자소서: 위 띠 단추로 열림(128
       await topBtn(page).click();
       await expect(guide(page), `${w} ${name}`).toBeVisible();
       if (name === "입시 자소서") {
-        await expect(guide(page).getByRole("tab", { name: "이 메뉴 사용법 · 입시" })).toHaveAttribute("aria-selected", "true");
+        await expect(guide(page).getByRole("tab", { name: "이 메뉴 사용법 · 자소서" })).toHaveAttribute("aria-selected", "true");
         await expect(guide(page).locator(".gd-legacy")).toContainText("선생님 사용 안내");
         // 머리 줄은 제목만 빼고 권한 범위 칩은 남김(검수 Cf164 L4)
         await expect(guide(page).locator(".gd-legacy .head .title")).toBeHidden();
