@@ -35,7 +35,7 @@ export const examUrl = (): string => `${location.origin}${location.pathname}?dia
 
 export function sessionsMain(app: App): TemplateResult {
   if (C.ws !== app.ws) Object.assign(C, { ws: app.ws, pid: -1, rows: null, err: "" });
-  if (!S.pid) return withHead(head({ title: "응시 관리" }), pickFirst("이 시험지의 응시"));
+  if (!S.pid) return withHead(head({ title: "응시 관리" }), pickFirst("이 시험지의 응시", app.ws));
   if (C.pid !== S.pid) { C.rows = null; void load(app); }
   const rows = C.rows;
   const hd = head({
