@@ -3,7 +3,7 @@
 import type { Tx } from "./db.ts";
 import { fail, numIn } from "./util.ts";
 import {
-  type ClassCtx, classAvg, type DiagClass, DIFFS, levelOf, lowestClassAvg, normGrade, pctLabel, recommendClass, SECTION_KO, SECTIONS, shifts, upperPct,
+  allAvg, AVG_KEY, type ClassCtx, classAvg, type DiagClass, DIFFS, levelOf, lowestClassAvg, normGrade, pctLabel, recommendClass, SECTION_KO, SECTIONS, shifts, upperPct,
 } from "./diag_calc.ts";
 import { sectionScores } from "./diag_grade.ts";
 
@@ -50,6 +50,9 @@ export async function classCtx(tx: Tx, ws: string, assessmentId: number | null):
   return { classes, avgs, records: recs.map((r) => ({ grade: r.grade_at as string | null, class_name: r.class_name as string, total: r.total as number, scores: sectionScores(r.score_breakdown) })) };
 }
 
+/** 전체 평균(그 시험지 제출 기록 전체 — 원본 loadStudentReport 의 averages, 학급 평균 설정과 무관) — 영역 이름 열쇠로 */
+const allOf = (ctx: ClassCtx) => { const a = allAvg(ctx); return { total: a.total, ...Object.fromEntries(SECTIONS.map((k) => [k, a[AVG_KEY[k]]])) }; };
+
 /** 성적표 자료 한 벌(점수·백분위·단계·학급 추천·학급 평균·편차·문항). chosen = 화면에서 고른 학급(없으면 등록 학급, 그것도 없으면 추천 학급) */
 export async function reportOf(tx: Tx, ws: string, a: AttemptRow, chosen = "", lowest = false) {
   const ctx = await classCtx(tx, ws, a.assessment_id);
@@ -76,7 +79,7 @@ export async function reportOf(tx: Tx, ws: string, a: AttemptRow, chosen = "", l
     attempt: { id: a.id, paper_title: a.paper_title, taker_name: a.taker_name, grade: a.grade_at ?? "", class_name: a.class_name, grade_status: a.grade_status,
       total: a.total_score, max: a.max_score, test_date: x.test_date, submitted_at: x.submitted_at, is_overtime: x.is_overtime, ver: a.ver },
     overall: { pct, level: levelOf(pct), label: pctLabel(pct), population: pop.length },
-    sections, difficulties, recommend, chosen: cls, classes,
+    sections, difficulties, recommend, chosen: cls, classes, all_avg: allOf(ctx),
     class_avg: lowest ? lowestClassAvg(ctx, grade || null) : classAvg(ctx, cls || null, grade || null),
     shifts: shifts(ctx, { grade: grade || null, class_name: a.class_name || null }, cls), lowest,
     items: items.map((i) => ({ ...i })), comments: comments.map((c) => ({ ...c })),

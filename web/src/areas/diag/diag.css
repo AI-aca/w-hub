@@ -51,6 +51,47 @@
 .dr-c p{margin:var(--sp-1) 0 0;white-space:pre-wrap;line-height:1.7}
 .dr-below{display:flex;flex-direction:column;gap:var(--sp-2)}
 .dr-edit{display:grid;grid-template-columns:120px 1fr auto;align-items:start;gap:var(--sp-2)}
+.dr-edit textarea{width:100%;border:1px solid var(--input-line);border-radius:var(--r-m);padding:var(--sp-dense) var(--sp-2);background:var(--panel);font-family:inherit;outline:0}
+.dr-edit textarea:focus{border-color:var(--input-focus);box-shadow:var(--sh-ring)}
+.dr-sug,.dr-hist{grid-column:2 / -1;display:flex;flex-direction:column;gap:var(--sp-1);padding:var(--sp-2);border:1px solid var(--line);border-radius:var(--r-m);background:var(--panel)}
+.dr-sug{border-color:var(--accent)}
+.dr-sug p,.dr-hrow p{margin:0;white-space:pre-wrap;line-height:1.7}
+.dr-hrow{display:flex;flex-direction:column;align-items:flex-start;gap:var(--sp-hair);padding-bottom:var(--sp-1);border-bottom:1px solid var(--line)}
+.dr-hrow:last-child{border-bottom:0;padding-bottom:0}
+/* 성적표 그래프·문항별 정답표(report_sheet.ts) · 통계 그래프(charts.ts) */
+.dr h4 small{font-weight:400;font-size:var(--fs-s);color:var(--mute)}
+.dr-charts{display:grid;grid-template-columns:210px 70px minmax(0,1fr);grid-template-areas:"tot sec sec" "bal bal tab";gap:var(--sp-3);align-items:start}
+.land .dr-charts{grid-template-columns:220px minmax(0,1fr) 300px;grid-template-areas:"tot sec bal" "tab tab tab"}
+.dr-ch{min-width:0;break-inside:avoid}
+.dr-ch-total{grid-area:tot}
+.dr-ch-sec{grid-area:sec}
+.dr-ch-bal{grid-area:bal}
+.dr-ch-tab{grid-area:tab}
+/* 영역표: 칸 글이 두 줄로 쪼개지지 않게(세로 A4 에서 '상위 1%'·'매우 우수'·'1 / 1'이 갈리던 것) */
+.dr-ch-tab table.t{font-size:var(--fs-s)}
+.dr-ch-tab table.t td{white-space:nowrap;padding-left:var(--sp-1);padding-right:var(--sp-1)}
+.dr-ch-tab table.t .l{text-align:left}
+.dr-qt{margin-top:var(--sp-1);break-inside:avoid}
+.dr-qg{width:100%;table-layout:fixed;margin-top:var(--sp-1)}
+.dr-qg th,.dr-qg td{text-align:center;padding:var(--sp-hair) 0}
+.dr-qd{font-size:var(--fs-s);color:var(--mute)}
+.dr-qm{font-weight:700}
+.dr-qm.m-o{color:var(--ok)}
+.dr-qm.m-x{color:var(--bad)}
+.dr-acts{display:flex;flex-direction:column;gap:var(--sp-1)}
+.dx-chart{display:block;max-width:100%;height:auto}
+.dx-radar{display:block;max-width:100%;height:auto}
+.dx-donut{display:flex;align-items:center;gap:var(--sp-3)}
+.dx-donut svg{flex:none}
+.dx-donut ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--sp-1);flex:1;min-width:0;font-size:var(--fs-s)}
+.dx-donut li{display:grid;grid-template-columns:12px 1fr auto 56px;align-items:center;gap:var(--sp-dense)}
+.dx-donut li i{width:12px;height:12px;border-radius:var(--r-s)}
+.dx-donut li small{font-size:inherit;color:var(--mute);text-align:right}
+table.t.ds-st,.ds-full table.t{width:100%}
+.ds-st th small{font-size:var(--fs-xs);font-weight:400;color:var(--mute)}
+.ds-sum{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-4);margin:0 0 var(--sp-2);padding:var(--sp-2) var(--sp-3);border:1px solid var(--line);border-radius:var(--r-m);background:var(--panel)}
+.ds-sum .nw{white-space:nowrap;margin-right:var(--sp-2)}
+.ds-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:var(--sp-3)}
 /* 설정 › AI 지시문 */
 .diag-ta{width:100%;min-height:160px;margin-top:var(--sp-2);border:1px solid var(--input-line);border-radius:var(--r-m);padding:var(--sp-dense) var(--sp-2);background:var(--panel);font-family:inherit;font-size:var(--fs-s);outline:0}
 .diag-ta:focus{border-color:var(--input-focus);box-shadow:var(--sh-ring)}
@@ -59,7 +100,7 @@
 .diag-help dt{font-weight:600}
 .diag-help dd{margin:0;overflow-wrap:anywhere}
 .diag-h4{margin:var(--sp-4) 0 var(--sp-1);font-size:var(--fs-m)}
-@media (max-width:767px){.diag-help{grid-template-columns:1fr}.dr-edit{grid-template-columns:1fr}.dr-kpi{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:767px){.diag-help{grid-template-columns:1fr}.dr-edit{grid-template-columns:1fr}.dr-sug,.dr-hist{grid-column:1 / -1}.dr-kpi{grid-template-columns:repeat(2,1fr)}.dr-charts,.land .dr-charts{grid-template-columns:1fr;grid-template-areas:"tot" "sec" "bal" "tab"}}
 /* 채점·응시 기록 거르기 · 여럿 고르기 · 학급 평균 '실제' 글자(8-B 채우기) */
 .diag-check{display:inline-flex;align-items:center;gap:var(--sp-1);white-space:nowrap;cursor:pointer}
 .diag-pickcol{width:44px}

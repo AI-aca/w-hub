@@ -23,7 +23,7 @@ interface Item {
 interface One { ai_off?: string; attempt: { id: number; taker_name: string; paper_title: string; ver: number; grade_status: string; total_score: number | null; max_score: number | null }; items: Item[]; conflict?: boolean; graded?: number; failed?: number }
 
 const FILTERS = [{ k: "", l: "전체" }, { k: "ungraded", l: "채점 중" }, { k: "graded", l: "채점함" }, { k: "confirmed", l: "확정" }] as const;
-const C = { ws: "", key: "", rows: null as Row[] | null, err: "", status: "", aiOff: "", year: "", recent: true, auto: false };
+const C = { ws: "", key: "", rows: null as Row[] | null, err: "", status: "", aiOff: "", year: "", recent: true, auto: false, opened: "" };
 const TS: TableState = { sort: "", desc: false };
 
 async function load(app: App): Promise<void> {
@@ -46,6 +46,9 @@ export function gradingMain(app: App): TemplateResult {
         <option value="" ?selected=${!C.year}>모든 해</option>${years.map((y) => html`<option value=${y} ?selected=${y === C.year}>${y}년</option>`)}</select></label>
       <label class="cf diag-check"><input type="checkbox" data-testid="diag-grade-recent" .checked=${live(C.recent)} @change=${(e: Event) => { C.recent = (e.target as HTMLInputElement).checked; app.redraw(); }}>최근 1개월만</label>`,
   });
+  // 주소에 a(응시 번호)가 있으면 그 학생 채점 창을 한 번 연다(성적표 [고치러 가기]). 주소의 a 는 화면 조건 적기(markQ)가 곧 지운다
+  const want = /^\d+$/.test(app.route.q.a ?? "") ? `${S.pid}|${app.route.q.a}` : "";
+  if (want !== C.opened) { C.opened = want; if (want) void gradeDialog(app, Number(app.route.q.a)); }
   if (!rows) return withHead(hd, waiting(C.err, () => void load(app)));
   const cols: Col<Row>[] = [
     { key: "name", label: "이름", value: (r) => r.taker_name, left: true, cell: (r) => html`<b>${r.taker_name}</b>` },
@@ -122,11 +125,11 @@ async function gradeDialog(app: App, id: number): Promise<void> {
     const sum = one.items.reduce((s, it) => s + (Number(valOf(it)) || 0), 0), max = one.items.reduce((s, it) => s + it.max, 0);
     return html`<div class="db" data-testid="diag-grade-dlg">
       <p class="diag-lead"><b>${a.taker_name}</b> · ${a.paper_title} · ${gradeChip(a.grade_status)} · 합계 <b>${pt(sum)}</b> / ${pt(max)}${pending ? html` · 빈 점수 <b>${pending}</b>` : nothing}</p>
-      <div class="tbox"><table class="t wide"><thead><tr><th>번호</th><th>영역</th><th class="left">문항</th><th class="left">학생 답</th><th class="left">정답·모범답안</th><th>판정</th><th>점수</th></tr></thead>
+      <div class="tbox"><table class="t wide"><thead><tr><th>번호</th><th>영역</th><th class="l">문항</th><th class="l">학생 답</th><th class="l">정답·모범답안</th><th>판정</th><th>점수</th></tr></thead>
       <tbody>${one.items.map((it) => html`<tr>
         <td>${it.no}</td><td>${SECTION_KO[it.section as keyof typeof SECTION_KO] ?? it.section}</td>
-        <td class="left">${it.title || "-"}</td><td class="left">${shown(it.answer)}</td>
-        <td class="left">${shown(it.key)}${it.model_answer ? html`<div class="note">모범답안: ${it.model_answer}</div>` : nothing}</td>
+        <td class="l">${it.title || "-"}</td><td class="l">${shown(it.answer)}</td>
+        <td class="l">${shown(it.key)}${it.model_answer ? html`<div class="note">모범답안: ${it.model_answer}</div>` : nothing}</td>
         <td>${it.ai_failed ? html`<span class="chip bad">AI 실패</span>` : it.ai_graded ? html`<span class="chip">AI</span>` : it.correct === true ? "맞음" : it.correct === false ? "틀림" : "-"}
           ${it.feedback ? html`<div class="note">${it.feedback}</div>` : nothing}</td>
         <td><span class="diag-inline"><input class="diag-score" type="number" min="0" max=${it.max} step="0.5" inputmode="decimal" aria-label=${`${it.no}번 점수`}

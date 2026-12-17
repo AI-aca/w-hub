@@ -73,7 +73,7 @@ export function diagView(app: App): View {
   const tabsOk = { classes: can(app, "bank", "admin"), avg: can(app, DG, "editor"), ai: can(app, DG, "admin") };
   const tab = app.route.q.t === "avg" && tabsOk.avg ? "avg" : app.route.q.t === "ai" && tabsOk.ai ? "ai" : tabsOk.classes ? "classes" : "avg";
   const q: Record<string, number | string> = S.pid ? { p: S.pid } : {};
-  markQ("diag", scr === "settings" && tab !== "classes" ? { ...q, t: tab } : q);
+  markQ("diag", scr === "settings" && tab !== "classes" ? { ...q, t: tab } : scr === "stats" && app.route.q.t === "students" ? { ...q, t: "students" } : q); // 통계 탭(학생 통계 t=students)
   const item = (s: (typeof DIAG_SCREENS)[number]) => ({ href: withQ(href(app.ws, "diag", s.key), q), label: s.label, icon: s.icon, on: s.key === scr });
   const group = (g: string) => DIAG_SCREENS.filter((s) => s.group === g && ok.has(s.key)).map(item);
   const nav = screenNav([{ title: EG, items: group(EG) }, { title: QG, items: group(QG) }], {
