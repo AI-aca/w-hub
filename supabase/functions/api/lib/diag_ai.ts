@@ -144,7 +144,8 @@ export async function aiComments(ws: string, data: unknown, until: number, only?
     model = s.model;
     if (only) return { overall: "", sections, model };
   }
-  const o = await ask(prep.key, prep.p, "overall", { ...(data as object), section_comments: { ...saved, ...sections } }, until);
+  // 종합 자료의 영역 코멘트: 모두 만들기는 이번에 새로 만든 것만(원본 regenerateAllComments 10142 — 못 만든 영역은 빼고), 종합만 다시는 지금 저장된 글(원본 10091)
+  const o = await ask(prep.key, prep.p, "overall", { ...(data as object), section_comments: only === "overall" ? saved : sections }, until);
   const ov = (o.data ?? {}) as { comment?: unknown };
   return { overall: String(ov.comment ?? "").slice(0, 10000), sections, model: o.model || model };
 }

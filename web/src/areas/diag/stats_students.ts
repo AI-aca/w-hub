@@ -4,7 +4,8 @@
 //   학급별 통계 표(학급 이름 차례, 학급이 비면 '(미입력)') → 학년마다 학급별 평균 점수(가로 막대, 큰 것부터) · 학생 수 비율(도넛).
 //   셈은 원본 그대로: 영역 평균 = 그 영역 값이 있는 기록의 평균(0 포함) · 영역 만점 = 만점 > 0 인 기록에서 가장 많이 나온 값 · 점수 = 영역 평균의 합.
 //   일부러 다름: 학년 묶음은 원본이 학급 이름 앞 숫자로 했지만 W-HUB 는 응시 기록의 학년(학년 칸이 비면 '기타')으로 묶는다 — 학급 이름에 학년 숫자가 없어도 맞게.
-//   대상 = 제출하고 채점이 끝난 응시(지운 것 빼고). 서버: diagStats 의 students(supabase/functions/api/areas/diag/stats.ts).
+//   일부러 다름: 대상 = 제출하고 채점이 끝난 응시(지운 것 빼고). 원본은 시트의 모든 기록이었다 — W-HUB 에는 채점 중(점수가 빈) 응시가 있어 평균을 흐리지 않게 뺀다.
+//   전체 막대는 원본(allMaxes)처럼 평균 점수 옆에 만점 막대를 함께 그린다. 서버: diagStats 의 students(supabase/functions/api/areas/diag/stats.ts).
 import { html, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
@@ -74,7 +75,7 @@ export function studentStats(app: App, tabs: Tab[]): TemplateResult {
     ${!list.length ? html`<div class="card"><div class="empty">${all.length ? "고른 연도의 응시가 없습니다." : "아직 채점이 끝난 응시가 없습니다."}</div></div>` : html`
     <div class="card"><div class="ch"><h3>전체 통계</h3></div><div class="cb">
       ${statTable(list, [{ label: "전체 평균", list }], "구분", "diag-sstats-all")}
-      ${groupBars(["점수(합산)", ...valid.map((k) => SECTION_KO[k])], [{ label: "평균 점수", i: 0 }], [[scoreOf(list)], ...valid.map((k) => [avgOf(list, k)])], { label: "영역별 평균 점수", h: 200 })}</div></div>
+      ${groupBars(["점수(합산)", ...valid.map((k) => SECTION_KO[k])], [{ label: "평균 점수", i: 0 }, { label: "만점", i: 4 }], [[scoreOf(list), totalMax(list) || null], ...valid.map((k) => [avgOf(list, k), maxOf(list, k)])], { label: "영역별 평균 점수", h: 200 })}</div></div>
     <div class="card"><div class="ch"><h3>학급별 통계</h3></div><div class="cb">${statTable(list, clsRows, "학급", "diag-sstats-class")}</div></div>
     ${[...byGrade].sort(([a], [b]) => a.localeCompare(b, "ko")).map(([g, m]) => html`<h3 class="diag-h4">${g}</h3><div class="ds-grid">
       <div class="card"><div class="ch"><h3>학급별 평균 점수</h3></div><div class="cb">${hBars([...m].map(([c, l]) => ({ label: c, v: scoreOf(l) })).sort((a, b) => b.v - a.v), `${g} 학급별 평균 점수`)}</div></div>

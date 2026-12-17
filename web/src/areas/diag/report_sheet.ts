@@ -29,7 +29,8 @@ export const V = { mode: "all" as AvgMode, lowest: false, land: false, qtable: f
 export const commentOf = (r: Rep, kind: string, section = "") => r.comments.find((c) => c.kind === kind && c.section === section);
 const pctText = (p: number) => `상위 ${pt(Math.round(p * 10) / 10)}%`;
 const r1 = (v: number | null | undefined) => (v == null ? null : Math.round(v * 10) / 10);
-const rate = (s: number, m: number) => (m ? Math.round((s / m) * 1000) / 10 : 0);
+/** 정답률 % — 표와 같은 정수(균형도·표가 같은 수를 보이게) */
+const rate = (s: number, m: number) => (m ? Math.round((s / m) * 100) : 0);
 /** 표·그래프에 보일 평균 갈래(학급만인데 학급 평균이 없으면 전체 평균 — 원본 updateSectionHeaders) */
 export function avgCols(r: Rep): { all: boolean; cls: boolean } {
   const has = !!r.class_avg;
@@ -62,21 +63,25 @@ function charts(r: Rep): TemplateResult {
 function sectionTable(r: Rep): TemplateResult {
   const a = r.attempt, c = avgCols(r), ca = r.class_avg;
   const av = (v: number | null | undefined, m: number) => (m && v != null ? pt(r1(v)) : "-");
-  return html`<h4>영역별</h4><div class="tbox"><table class="t"><thead><tr><th class="left">영역</th><th>점수</th><th>정답률</th><th>백분위</th><th>단계</th>
+  return html`<h4>영역별</h4><div class="tbox"><table class="t"><thead><tr><th class="l">영역</th><th>점수</th><th>정답률</th><th>백분위</th><th>단계</th>
       ${c.all ? html`<th>전체 평균</th>` : nothing}${c.cls ? html`<th>${clsLabel(r)}</th>` : nothing}</tr></thead><tbody>
-    ${r.sections.map((s) => html`<tr><td class="left">${s.ko}</td><td>${pt(s.s)} / ${pt(s.m)}</td><td>${s.m ? `${Math.round((s.s / s.m) * 100)}%` : "-"}</td>
+    ${r.sections.map((s) => html`<tr><td class="l">${s.ko}</td><td>${pt(s.s)} / ${pt(s.m)}</td><td>${s.m ? `${Math.round((s.s / s.m) * 100)}%` : "-"}</td>
       <td>${s.m ? pctText(s.pct) : "-"}</td><td>${s.m ? s.level : "-"}</td>
       ${c.all ? html`<td>${av(r.all_avg[s.key as keyof AvgSet], s.m)}</td>` : nothing}${c.cls ? html`<td>${av(ca?.[s.key as keyof AvgSet], s.m)}</td>` : nothing}</tr>`)}
-    <tr><td class="left"><b>합계</b></td><td><b>${score(a.total, a.max)}</b></td><td>${a.max ? `${Math.round(((a.total ?? 0) / a.max) * 100)}%` : "-"}</td><td>${pctText(r.overall.pct)}</td><td>${r.overall.level}</td>
+    <tr><td class="l"><b>합계</b></td><td><b>${score(a.total, a.max)}</b></td><td>${a.max ? `${Math.round(((a.total ?? 0) / a.max) * 100)}%` : "-"}</td><td>${pctText(r.overall.pct)}</td><td>${r.overall.level}</td>
       ${c.all ? html`<td>${av(r.all_avg.total, 1)}</td>` : nothing}${c.cls ? html`<td>${av(ca?.total, 1)}</td>` : nothing}</tr></tbody></table></div>`;
 }
 
-/** 원본 mark(): 만점 O · 부분 점수 △ · 0점 X · 점수 빈 칸 '-' */
+/** 원본 mark()(script.js 9324) 차례 그대로: 정답 표시 O → 부분 점수 △ → 오답 표시 X → 만점 O → 0점 X → 그 밖 △.
+ *  일부러 다름: 점수가 아직 없는 문항(AI 채점 실패·채점 전)은 '-'. 원본은 빈 점수를 0 으로 읽어 X 로 보였다 — W-HUB 에는 '아직 채점 안 함'이 따로 있어 틀림과 가른다 */
 const mark = (q: Item): string => {
   if (q.score == null) return "-";
-  if (q.max > 0 && q.score > 0 && q.score < q.max) return "△";
-  if (q.correct === true || (q.max > 0 && q.score >= q.max)) return "O";
-  return "X";
+  if (q.correct === true) return "O";
+  if (q.score > 0 && q.max > 0 && q.score < q.max) return "△";
+  if (q.correct === false) return "X";
+  if (q.max > 0 && q.score === q.max) return "O";
+  if (q.max > 0 && q.score === 0) return "X";
+  return "△";
 };
 /** 문항별 정답표: 영역마다 10칸씩 */
 function questionTable(r: Rep): TemplateResult {

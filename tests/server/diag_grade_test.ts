@@ -187,7 +187,39 @@ Deno.test({ name: "⑦ 성적표 · 학급 평균 · 통계 · 코멘트(손·AI
   eq(ok200(await W("de", "diagCommentSave", { attempt_id: P.manual, kind: "overall", body: "가상 옛 ver", ver: 9 })).conflict, true);
   const ai = ok200(await W("de", "diagCommentAi", { attempt_id: P.manual }));
   const byK = (k: string, s = "") => ai.comments.find((c: J) => c.kind === k && c.section === s);
-  eq([byK("overall").body, byK("overall").source, byK("section", "Reading").body, byK("note").body], ["가상 종합 코멘트", "ai", "가상 독해 코멘트", "가상 기타사항"]);
+  // 선생님이 쓴 종합은 바로 바꾸지 않고 제안(검수 Rv278 중간 1). 빈 영역 칸은 바로 들어감 · 기타사항은 그대로
+  eq([byK("overall").body, byK("overall").source, byK("section", "Reading").body, byK("note").body], ["가상 손 코멘트", "teacher", "가상 독해 코멘트", "가상 기타사항"]);
+  eq(ai.suggest, [{ kind: "overall", section: "", body: "가상 종합 코멘트", why: "teacher" }], "선생님 글 칸은 제안");
+  // [이 글로 바꾸기](from_ai): 옛 판이면 막고, 맞는 판이면 AI 글로(글쓴이 AI) · 바뀌기 전 글은 내역에
+  eq(ok200(await W("de", "diagCommentSave", { attempt_id: P.manual, kind: "overall", body: "가상 종합 코멘트", ver: byK("overall").ver - 1, from_ai: true })).conflict, true);
+  const took = ok200(await W("de", "diagCommentSave", { attempt_id: P.manual, kind: "overall", body: "가상 종합 코멘트", ver: byK("overall").ver, from_ai: true }));
+  eq([took.comments.find((c: J) => c.kind === "overall").body, took.comments.find((c: J) => c.kind === "overall").source], ["가상 종합 코멘트", "ai"]);
+  const h1 = ok200(await W("de", "diagCommentHistory", { attempt_id: P.manual, kind: "overall" })).rows as J[];
+  eq([h1[0].body, h1[0].source, h1[0].why], ["가상 손 코멘트", "teacher", "ai"], "바뀌기 전 선생님 글이 내역에");
+  no(await W("dv", "diagCommentHistory", { attempt_id: P.manual, kind: "overall" }), 403, "내역은 편집 권한");
+  // 같은 순간: AI 를 기다리는 사이 다른 선생님이 같은 칸(AI 글)을 고쳐 저장 → AI 글은 덮지 않고 제안(why changed) · 선생님 글 그대로
+  const rd = () => took.comments.find((c: J) => c.kind === "section" && c.section === "Reading") as J;
+  AI.wait = 400; AI.sections = { ...SECTIONS5, Reading: "가상 늦은 독해" };
+  const slow = W("de", "diagCommentAi", { attempt_id: P.manual, only: "Reading" });
+  await new Promise((r) => setTimeout(r, 120));
+  ok200(await W("de", "diagCommentSave", { attempt_id: P.manual, kind: "section", section: "Reading", body: "가상 그사이 선생님 독해", ver: rd().ver }));
+  const late = ok200(await slow);
+  AI.wait = 0; AI.sections = { ...SECTIONS5 };
+  eq(late.suggest, [{ kind: "section", section: "Reading", body: "가상 늦은 독해", why: "changed" }], "그사이 바뀐 칸은 제안");
+  eq(late.comments.find((c: J) => c.kind === "section" && c.section === "Reading").body, "가상 그사이 선생님 독해", "선생님 글을 덮지 않음");
+  const h2 = ok200(await W("de", "diagCommentHistory", { attempt_id: P.manual, kind: "section", section: "Reading" })).rows as J[];
+  eq([h2[0].body, h2[0].why], ["가상 독해 코멘트", "teacher"], "선생님이 덮은 AI 글도 내역에");
+  const rv = (late.comments as J[]).find((c) => c.kind === "section" && c.section === "Reading")!.ver;
+  ok200(await W("de", "diagCommentSave", { attempt_id: P.manual, kind: "section", section: "Reading", body: "가상 독해 코멘트", ver: rv, from_ai: true })); // 다음 시험은 AI 칸에서
+  // 내역은 응시 기록을 지웠다 되살려도 그대로(지우기는 표시만)
+  const hx = await sit("가상내역따라감", { [P.q[0]]: "2" });
+  const n1 = ok200(await W("de", "diagCommentSave", { attempt_id: hx, kind: "note", body: "가상 처음" }));
+  ok200(await W("de", "diagCommentSave", { attempt_id: hx, kind: "note", body: "가상 다음", ver: n1.comments[0].ver }));
+  const vx = async (deleted: boolean) => ((ok200(await W("de", "diagAttempts", { paper_id: P.pid, deleted })).rows as J[]).find((x) => x.id === hx) as J).ver as number;
+  ok200(await W("de", "diagAttemptDelete", { id: hx, ver: await vx(false) }));
+  no(await W("de", "diagCommentHistory", { attempt_id: hx, kind: "note" }), 404, "지운 기록의 내역은 안 보임");
+  ok200(await W("de", "diagAttemptDelete", { id: hx, ver: await vx(true), restore: true }));
+  eq((ok200(await W("de", "diagCommentHistory", { attempt_id: hx, kind: "note" })).rows as J[]).map((x) => x.body), ["가상 처음"], "되살리면 내역도 그대로");
   // AI 자료: 전체 평균 · 비교 학급(고른 가상B반) 평균·학급 안 백분위 · 이름은 자리표만(받은 글에서 서버가 이름으로 바꿈)
   AI.calls.length = 0; AI.comment = "{{이름}} 학생은 가상 종합";
   const ai2 = ok200(await W("de", "diagCommentAi", { attempt_id: P.manual, cls: "가상B반" }));

@@ -2514,6 +2514,14 @@
    ]
   },
   {
+   "action": "diagCommentHistory",
+   "area": "scores_diag",
+   "does": "작업공간 B 온라인 진단 — 성적표 코멘트 바뀐 내역(편집): 바뀌기 전 글 최근 30개(되돌리기는 칸에 넣어 diagCommentSave)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
    "action": "diagClassAvg",
    "area": "scores_diag",
    "does": "작업공간 B 온라인 진단 — 학급 평균 설정 보기(편집): 등록 학급·실제 평균",

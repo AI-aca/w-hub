@@ -1,7 +1,7 @@
 // 온라인 진단 › 성적표·코멘트·통계 채우기 화면 시험(8-B, 대조서 S-08·S-09·S-12·S-13·B-10~13·B-18·B-34·B-35·B-38·C-17·C-18). 자료는 모두 지어낸 가상 자료.
 // 차례: 준비(지시문 · 학급 · 학급 평균 · 응시 셋 — 하나는 작년·중3) → 성적표 그래프 셋 · 평균 보이기 · 문항별 정답표 · 가로
 //       → 연도·학년 고르기는 목록만(백분위·모집단 그대로) → 등록 학급 바꾸기(추천과 다르면 물음 · 저장 · 그사이 바뀜)
-//       → 코멘트(선생님 글 띄어쓰기 · 칸 하나만 AI · 이전 글 되살리기 · 모두 만들기) → 실제 A4 PDF(세로·가로 쪽 크기) → 통계 두 탭(두 너비).
+//       → 코멘트(선생님 글 띄어쓰기 · 칸 하나만 AI · 선생님 칸은 AI 제안 → 바꾸기 · 바뀐 내역으로 되돌리기 · 모두 만들기) → 실제 A4 PDF(세로·가로 쪽 크기) → 통계 두 탭(두 너비).
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
@@ -80,7 +80,17 @@ test("성적표: 그래프 셋 · 평균 보이기(모두·전체만·학급만)
 test("성적표: 연도·학년 고르기는 목록만 거르고 백분위·모집단은 그대로(이 시험지를 본 전체 학생)", async ({ page }) => {
   await openAs(page, "dr-dv@test.kr", url("report", S.p.pid));
   await expect(page.getByTestId("diag-report-filter")).toContainText("백분위·전체 평균은 이 시험지를 본 전체 학생 기준");
+  // '최근 1개월만'(원본 chk-report-recent-1m, 처음 켜짐): 지난해 응시(가상학생삼)는 목록에서만 빠짐
+  const list = page.getByTestId("diag-report-list");
+  await expect(page.getByTestId("diag-report-recent")).toBeChecked();
+  await expect(list.locator("tbody tr")).toHaveCount(2);
+  await expect(list).not.toContainText("가상학생삼");
   let v = await openReport(page, "가상학생이");
+  await expect(v.getByTestId("diag-report-pop")).toContainText("이 시험지를 본 전체 학생 3명 기준");
+  await page.keyboard.press("Escape");
+  await page.getByTestId("diag-report-recent").uncheck();
+  await expect(list.locator("tbody tr")).toHaveCount(3);
+  v = await openReport(page, "가상학생이");
   const pct = await v.locator(".dr-kpi > div").nth(1).locator("b").innerText();
   await expect(v.getByTestId("diag-report-pop")).toContainText("이 시험지를 본 전체 학생 3명 기준");
   await page.keyboard.press("Escape");
@@ -125,7 +135,7 @@ test("성적표: 등록 학급 — 추천과 다르면 묻고, 저장하면 응�
   expect((await row()).class_name).toBe("가상B반");
 });
 
-test("성적표: 코멘트 — 선생님 글 띄어쓰기 · 칸 하나만 AI 로 다시 · 이전 글 되살리기 · 모두 만들기", async ({ page, request }) => {
+test("성적표: 코멘트 — 선생님 글 띄어쓰기 · 칸 하나만 AI 로 다시 · 선생님 칸은 제안 · 바뀐 내역으로 되돌리기 · 모두 만들기", async ({ page, request }) => {
   await openAs(page, "dr-de@test.kr", url("report", S.p.pid));
   const v = await openReport(page, "가상학생일");
   const ov = v.getByTestId("diag-comment-overall"), li = v.getByTestId("diag-comment-section-Listening"), rd = v.getByTestId("diag-comment-section-Reading");
@@ -138,20 +148,38 @@ test("성적표: 코멘트 — 선생님 글 띄어쓰기 · 칸 하나만 AI �
   await mk.getByRole("button", { name: "만들기" }).click();
   await expect(li).toHaveValue("가상 AI Listening 코멘트");
   await expect([await ov.inputValue(), await rd.inputValue()]).toEqual(["가상 손. 종합", ""]); // 그 칸만
+  // 선생님이 쓴 종합 칸: AI 글은 바로 들어가지 않고 제안 → [이 글로 바꾸기]
+  const saved = async () => (await apiCall(request, "diagReport", { attempt_id: S.a1 }, S.T.de, WS)).comments.find((c: J) => c.kind === "overall").body;
   await v.getByTestId("diag-comment-ai-overall").click();
   await mk.getByRole("button", { name: "만들기" }).click();
-  await expect(ov).toHaveValue("가상 AI 종합 코멘트");
-  await v.getByTestId("diag-comment-prev-overall").click();
+  const sug = v.getByTestId("diag-comment-sug-overall");
+  await expect(sug).toContainText("가상 AI 종합 코멘트");
+  await expect(sug).toContainText("선생님이 쓴 글이 있어 바로 바꾸지 않았습니다.");
   await expect(ov).toHaveValue("가상 손. 종합");
-  const saved = async () => (await apiCall(request, "diagReport", { attempt_id: S.a1 }, S.T.de, WS)).comments.find((c: J) => c.kind === "overall").body;
-  expect(await saved()).toBe("가상 AI 종합 코멘트"); // 되살리기는 칸에만 — [저장]을 눌러야 바뀜
+  expect(await saved()).toBe("가상 손. 종합");
+  await shot(page, "report_comment_suggest");
+  await v.getByTestId("diag-comment-take-overall").click();
+  await expect(ov).toHaveValue("가상 AI 종합 코멘트");
+  await expect(sug).toHaveCount(0);
+  expect(await saved()).toBe("가상 AI 종합 코멘트");
+  // [바뀐 내역]: 바뀌기 전 선생님 글 → 칸에 넣기(아직 안 바뀜) → [저장]으로 되돌림
+  await v.getByTestId("diag-comment-hist-overall").click();
+  const hist = v.getByTestId("diag-comment-hists-overall");
+  await expect(hist).toContainText("가상 손. 종합");
+  await expect(hist).toContainText("선생님 글");
+  await shot(page, "report_comment_history");
+  await hist.getByRole("button", { name: "이 글을 칸에 넣기" }).first().click();
+  await expect(ov).toHaveValue("가상 손. 종합");
+  expect(await saved()).toBe("가상 AI 종합 코멘트");
   await v.locator(".dr-edit", { has: page.getByTestId("diag-comment-overall") }).getByRole("button", { name: "저장" }).click();
   await expect(page.locator("#toasts .toast").last()).toContainText("저장했습니다.");
   expect(await saved()).toBe("가상 손. 종합");
+  // 모두 만들기: 빈 칸·AI 칸은 바로, 선생님 칸(종합)은 제안
   await v.getByTestId("diag-comment-ai").click();
   await mk.getByRole("button", { name: "만들기" }).click();
   await expect(rd).toHaveValue("가상 AI Reading 코멘트");
-  await expect(ov).toHaveValue("가상 AI 종합 코멘트");
+  await expect(ov).toHaveValue("가상 손. 종합");
+  await expect(sug).toContainText("가상 AI 종합 코멘트");
   await shot(page, "report_comments");
   // [고치러 가기]는 그 학생 채점 창까지 연다(목록에서 다시 찾지 않게)
   await v.getByRole("button", { name: "고치러 가기" }).click();

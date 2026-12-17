@@ -100,11 +100,11 @@ async function gradeDialog(app: App, id: number): Promise<void> {
     const sum = one.items.reduce((s, it) => s + (Number(valOf(it)) || 0), 0), max = one.items.reduce((s, it) => s + it.max, 0);
     return html`<div class="db" data-testid="diag-grade-dlg">
       <p class="diag-lead"><b>${a.taker_name}</b> · ${a.paper_title} · ${gradeChip(a.grade_status)} · 합계 <b>${pt(sum)}</b> / ${pt(max)}${pending ? html` · 빈 점수 <b>${pending}</b>` : nothing}</p>
-      <div class="tbox"><table class="t wide"><thead><tr><th>번호</th><th>영역</th><th class="left">문항</th><th class="left">학생 답</th><th class="left">정답·모범답안</th><th>판정</th><th>점수</th></tr></thead>
+      <div class="tbox"><table class="t wide"><thead><tr><th>번호</th><th>영역</th><th class="l">문항</th><th class="l">학생 답</th><th class="l">정답·모범답안</th><th>판정</th><th>점수</th></tr></thead>
       <tbody>${one.items.map((it) => html`<tr>
         <td>${it.no}</td><td>${SECTION_KO[it.section as keyof typeof SECTION_KO] ?? it.section}</td>
-        <td class="left">${it.title || "-"}</td><td class="left">${shown(it.answer)}</td>
-        <td class="left">${shown(it.key)}${it.model_answer ? html`<div class="note">모범답안: ${it.model_answer}</div>` : nothing}</td>
+        <td class="l">${it.title || "-"}</td><td class="l">${shown(it.answer)}</td>
+        <td class="l">${shown(it.key)}${it.model_answer ? html`<div class="note">모범답안: ${it.model_answer}</div>` : nothing}</td>
         <td>${it.ai_failed ? html`<span class="chip bad">AI 실패</span>` : it.ai_graded ? html`<span class="chip">AI</span>` : it.correct === true ? "맞음" : it.correct === false ? "틀림" : "-"}
           ${it.feedback ? html`<div class="note">${it.feedback}</div>` : nothing}</td>
         <td><span class="diag-inline"><input class="diag-score" type="number" min="0" max=${it.max} step="0.5" inputmode="decimal" aria-label=${`${it.no}번 점수`}
