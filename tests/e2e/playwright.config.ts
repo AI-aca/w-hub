@@ -13,6 +13,8 @@ const RESULTS = `${import.meta.dirname}/../../test-results/e2e-results.json`;
 
 export default defineConfig({
   testDir: ".",
+  // 시작 전: 시험 서버(serve.ts)가 지금 서버 함수 코드로 떠 있는지(띄워 둔 채 가지를 바꾼 낡은 서버면 까닭을 알리고 멈춤 — api_fresh.ts)
+  globalSetup: "./api_fresh.ts",
   // 느린 서버 흉내(E2E_API_DELAY_MS, tests/e2e/fixtures.ts)에서는 응답마다 늦어지므로 시험 한 개 시간 한도를 늘린다.
   timeout: process.env.E2E_API_DELAY_MS ? 90_000 : 30_000,
   workers: 1,

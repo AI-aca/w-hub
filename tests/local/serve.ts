@@ -6,6 +6,10 @@ import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "../server/f
 import { homepageBad, outside, outsideMsg, resolve, storageBad } from "./db_local.mjs";
 import { installFakeAi } from "./fake_ai.ts";
 import { FAKE_KEY, serveStorage } from "../server/fake_storage.ts";
+import { apiPrint } from "./api_print.mjs";
+
+// 서버 함수 코드를 읽기(아래 import) 바로 전의 지문 — 이 서버가 답하는 코드(띄운 뒤 바뀐 코드는 모름)
+const PRINT = apiPrint();
 
 // 시험 DB 주소가 이 PC 밖이면 아무 데도 붙지 않고 3 으로 끝낸다(규칙은 db_local.mjs 한 곳. 서버 함수의 연결도 pg_guard.ts 를 거친다)
 // 파일 저장소 주소(N8)·홈페이지 보내기 주소도 — 이 PC(가짜)가 아니면 멈춘다(pg_guard 가 먼저 보지만 이 파일만 읽어도 알 수 있게 같은 확인을 둔다)
@@ -47,6 +51,8 @@ Deno.serve({ port: SIGN_PORT, onListen: () => {} }, async (req) => {
     if (req.method === "DELETE") aiCalls.length = 0;
     return Response.json(aiCalls, { headers: cors });
   }
+  // 띄울 때 읽은 서버 함수 코드의 지문 — 화면 시험이 시작 전에 지금 코드와 견준다(tests/e2e/api_fresh.ts: 띄워 둔 채 가지를 바꾼 낡은 서버 막기)
+  if (u.pathname === "/api-print") return new Response(PRINT, { headers: cors });
   if (u.pathname === "/sign") {
     const t = await googleToken({ email: u.searchParams.get("email") ?? "", name: u.searchParams.get("name") ?? undefined });
     return new Response(t, { headers: cors });
