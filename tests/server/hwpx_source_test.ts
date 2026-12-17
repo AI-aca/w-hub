@@ -60,7 +60,7 @@ Deno.test("선지: 인쇄된 기호(labels)를 한 번만 · 빈 선지는 뒤 �
     { number: "3", blocks: [{ type: "text", text: "알맞은 그림은?" }, { ...fig(), label: "①" }, { ...fig(), label: "②" }] },
   ] };
   const t = texts(body(buildExamHwpx(doc)));
-  ok(t.includes("ㄱ ") && t.includes("사과") && !t.includes("ㄱ 사과"), "기호 ㄱ 한 번");
+  ok(t.includes("ㄱ ") && t.includes("ㄱ 사과") && t.includes("배"), "선지 하나만 기호로 시작하면 떼지 않음(기호가 두 번 보여도 값은 그대로 — 검수 Hx7Q N1)");
   strictEqual(t.filter((x) => x === "① ").length, 1, "① 은 2번 문항(기호 없는 선지)에만 — 1번에 덧붙이지 않음");
   ok(t.includes("1.5") && t.includes("③ ") && t.filter((x) => x === "② ").length === 1, "빈 둘째 선지는 ② 빈 채로, 뒤는 ③ 그대로(검수 Hx7Q 꼭 4)");
   ok(t.indexOf("①") < t.indexOf("②"), "그림 선지 기호가 그림 앞 줄에 차례대로");
@@ -110,14 +110,14 @@ Deno.test("원문 블록 정리: 끝 빈 선지는 빈 채로(뒤 글을 빨아�
 });
 
 // ── 검수 Hx7Qm2Rk9Lw4Tz3 에서 돌린 입력(모두 시험으로 남김) ──
-Deno.test("검수 Hx7Q 꼭 1: 인쇄된 선지 기호는 기호+경계(끝·띄어쓰기·점·괄호)일 때만 뗀다", () => {
+Deno.test("검수 Hx7Q 꼭 1·N1: 인쇄된 선지 기호는 모든 선지가 제 차례 기호+경계로 시작할 때만 뗀다", () => {
   const t = texts(body(buildExamHwpx({ show_tags: false, questions: [
     { number: "1", blocks: [{ type: "choices", labels: ["a", "b", "c"], items: ["apple", "banana", "cherry"] }] },
     { number: "2", blocks: [{ type: "choices", labels: ["1", "2", "3"], items: ["12", "20", "35"] }] },
     { number: "3", blocks: [{ type: "choices", labels: ["ㄱ", "ㄴ", "ㄷ"], items: ["ㄱ, ㄴ", "ㄴ. 배", "ㄷ) 감"] }] },
     { number: "4", blocks: [{ type: "choices", labels: ["①", "②"], items: ["①가", "② 나"] }] },
   ] })));
-  for (const w of ["apple", "banana", "cherry", "12", "20", "35", "ㄱ, ㄴ", "배", "감", "가", "나"]) ok(t.includes(w), `그대로: ${w}`);
+  for (const w of ["apple", "banana", "cherry", "12", "20", "35", "ㄱ, ㄴ", "ㄴ. 배", "ㄷ) 감", "가", "나"]) ok(t.includes(w), `그대로: ${w}`);
   for (const w of ["pple", "anana", "herry"]) ok(!t.includes(w), `잘리지 않음: ${w}`);
 });
 
@@ -184,8 +184,7 @@ Deno.test("검수 Hx7Q 꼭 5: 뜻이 바뀌던 LaTeX — 괄호 명령은 바꾸
     [String.raw`\left. \frac{dy}{dx} \right|_{x=1}`, ["\\left."]],
     [String.raw`x = \_\_`, ["\\_"]], [String.raw`\# A`, ["\\#"]], [String.raw`a \& b`, ["\\&"]],
     [String.raw`\underline{\qquad}`, ["\\underline{}"]], [String.raw`\begin{tabular}{cc} a & b \end{tabular}`, ["\\begin{tabular}"]],
-    [String.raw`\overset{\frown}{AB}`, ["\\frown"]], [String.raw`\ce{H2O}`, ["\\ce"]], [String.raw`\cancel{x}`, ["\\cancel"]],
-    [String.raw`\xrightarrow{a}`, ["\\xrightarrow"]], [String.raw`\leqq`, ["\\leqq"]], [String.raw`\nexists`, ["\\nexists"]],
+    [String.raw`\cancel{x}`, ["\\cancel"]], [String.raw`\boxed{3}`, ["\\boxed"]], [String.raw`\ce{물}`, ["\\ce{물}"]], [String.raw`\textcircled{99}`, ["\\textcircled{99}"]],
   ];
   for (const [src, why] of bad) deepStrictEqual(latexToHwpChecked(src).bad, why, src);
   // 그럴듯하게 바뀌던 것은 그대로
@@ -221,4 +220,41 @@ Deno.test("검수 Hx7Q 나중 4·6·7: 글 속 줄바꿈은 줄 나눔 · 보기
   ok(xml.includes("첫 줄<hp:lineBreak/>둘째 줄"));
   ok(texts(xml).includes("실험 과정") && texts(xml).includes("보 기"));
   deepStrictEqual(scripts(xml), ["x ^{2}"], "돈 표시는 글, $x^2$ 만 수식");
+});
+
+Deno.test("검수 Hx7Q N1: 선지 기호 떼기는 선지 전체로 — 하나라도 어긋나면 하나도 떼지 않음 · 숫자·영문 답 선지는 그대로", () => {
+  const t = (labels: string[] | undefined, items: string[]) => texts(body(buildExamHwpx({ show_tags: false, questions: [{ number: "1", blocks: [{ type: "choices", ...(labels ? { labels } : {}), items }] }] }))).join("|");
+  for (const [labels, items] of [[["1", "2"], ["1.5", "2.5"]], [["1", "2", "3"], ["1 cm", "2 cm", "3 cm"]], [["A", "B"], ["A man is walking.", "Boys play."]], [["a", "b"], ["a dog", "b"]], [undefined, ["1", "1.5", "1 cm", "A man"]]] as [string[] | undefined, string[]][]) {
+    const got = t(labels, items);
+    for (const w of items) ok(got.includes(w), `그대로 ${w}: ${got}`);
+  }
+  // 모두 제 차례 기호로 시작하면 뗀다(1) 2) · A. B. · ①②)
+  ok(!t(["1)", "2)"], ["1) 사과", "2) 배"]).includes("1) 사과") && t(["1)", "2)"], ["1) 사과", "2) 배"]).includes("사과"));
+  ok(!t(["A", "B"], ["A. 사과", "B. 배"]).includes("A. 사과"));
+  ok(!t(undefined, ["① 가", "② 나"]).includes("① 가") && t(undefined, ["① 가", "② 나"]).includes("가"));
+  ok(!t(undefined, ["1) 가", "2) 나"]).includes("1) 가"));
+  // 하나라도 어긋나면(둘째가 기호 없음) 하나도 떼지 않음
+  ok(t(["A", "B"], ["A. 사과", "배"]).includes("A. 사과"));
+  ok(t(undefined, ["① 가", "나"]).includes("① 가"));
+});
+
+Deno.test("검수 Hx7Q N2: 중·고등 시험지에 흔한 기호는 한글 수식으로(알림 없음)", () => {
+  const conv: [string, string][] = [
+    [String.raw`\overset{\frown}{AB}`, "arch {AB}"], [String.raw`\wideparen{AB}`, "arch {AB}"], [String.raw`\fallingdotseq`, "≒"], [String.raw`x \leqq 3`, "x ≦ 3"], [String.raw`x \geqq 3`, "x ≧ 3"],
+    [String.raw`\boxed{\phantom{0}}`, "□"], [String.raw`\boxed{\quad}`, "□"], [String.raw`\textcircled{1}`, "①"], [String.raw`\textcircled{ㄱ}`, "㉠"], [String.raw`\textcircled{가}`, "㉮"],
+    [String.raw`\rightleftharpoons`, "⇌"], [String.raw`\xrightarrow{\text{가열}}`, '{->} ^{"가열"}'], [String.raw`\xrightarrow[\text{촉매}]{\Delta}`, '{->} ^{DELTA} _{"촉매"}'],
+    [String.raw`\ce{H2O}`, "rm {H _{2} O}"], [String.raw`\ce{2H2 + O2 -> 2H2O}`, "rm {2 H _{2} + O _{2} -> 2 H _{2} O}"], [String.raw`\ce{SO4^2-}`, "rm {S O _{4} ^{2-}}"],
+    [String.raw`\ce{Na+ + Cl- -> NaCl(s)}`, "rm {Na ^{+} + Cl ^{-} -> Na Cl (s)}"], [String.raw`\ce{CH3COOH <=> CH3COO- + H+}`, "rm {C H _{3} C O O H ⇌ C H _{3} C O O ^{-} + H ^{+}}"], [String.raw`\nexists`, "∄"],
+  ];
+  for (const [src, want] of conv) deepStrictEqual(latexToHwpChecked(src), { script: want, bad: [] }, src);
+});
+
+Deno.test("검수 Hx7Q N3·N4: 괄호 붙은 번호에도 공통 지문 · 범위가 있으면 낱개 숫자는 열쇠가 아님 · 빈 기호 알림", () => {
+  const items = transcriptItems([{ page_key: "p1", t: { kind: "시험문항", shared: [{ applies_to: "서답형 1~2", blocks: [{ type: "text", text: "지문" }] }], questions: [q("[서답형 1]", []), q("[서답형 2]", [])] } }]);
+  deepStrictEqual(items.map((x) => x.shared.length), [1, 0]);
+  ok(!appliesKeys("2023학년도 18~20").includes("2023") && appliesKeys("2023학년도 18~20").includes("18"), "2023 은 열쇠 아님");
+  deepStrictEqual(appliesKeys("다음 표는 3개 지역의 인구이다. [18~19]"), ["18", "19"]);
+  const n: string[] = [];
+  docBlocks([{ type: "choices", labels: ["ㄱ", "", "ㄷ"], items: ["a", "b", "c"], page: "p1" }], () => 0, (w) => n.push(w));
+  deepStrictEqual(n, ["선지 기호 일부가 비어 ①… 로 넣음"]);
 });

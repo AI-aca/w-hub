@@ -29,7 +29,8 @@ export interface TItem {
 export const KINDS = ["표지", "시험문항", "정답해설", "혼합", "빈쪽", "기타"];
 /** 문항을 꺼내지 않는 쪽 종류 */
 export const NOT_EXAM = ["표지", "정답해설", "빈쪽"];
-const numKey = (v: unknown) => String(v ?? "").replace(/\s+/g, "");
+/** 번호 견주기 열쇠: 띄어쓰기·괄호를 뺌('[서답형 1]' = '서답형1' — 검수 Hx7Q N3) */
+const numKey = (v: unknown) => String(v ?? "").replace(/[\s[\]()<>{}〔〕［］【】]/g, "");
 const str = (v: unknown, n = 200) => (typeof v === "string" ? v : v == null ? "" : String(v)).slice(0, n);
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const withPage = (bs: unknown, page: string) => arr(bs).filter((b) => b && typeof b === "object" && !Array.isArray(b)).map((b) => ({ ...(b as Blk), page }));
@@ -45,7 +46,8 @@ export function appliesKeys(v: unknown): string[] {
     if (b >= a && b - a < 60) for (let n = a; n <= b; n++) add(w, n);
     return " ";
   });
-  for (const m of rest.matchAll(/(?:([가-힣A-Za-z]+)\s*)?(\d+)/g)) add(m[1], Number(m[2]));
+  // 범위를 찾았으면 낱개 숫자는 쓰지 않는다('2023학년도 18~20' · '3개 지역 … [18~19]' 의 2023·3 — 검수 Hx7Q N4)
+  if (!plain.length) for (const m of rest.matchAll(/(?:([가-힣A-Za-z]+)\s*)?(\d+)/g)) add(m[1], Number(m[2]));
   return [...new Set([...pre, ...plain])];
 }
 const digitsOf = (v: unknown) => numKey(v).replace(/^\D+/, "");
@@ -202,6 +204,7 @@ export function docBlocks(bs: (Blk & { page: string })[], fig: (f: ItemFig) => n
       arr(b.items).forEach((x) => cut("선지 글", x, 4000));
       const labels = strs(b.labels, 20, 20), items = strs(b.items, 4000, 20);
       if (labels.length && labels.length !== items.length) note(`선지 기호 ${labels.length}개와 항목 ${items.length}개가 달라 ①… 로 넣음`);
+      else if (labels.length && labels.some((l) => !l.trim())) note("선지 기호 일부가 비어 ①… 로 넣음");
       out.push({ type: "choices", labels, items });
     }
     else if (b.type === "figure") { const box = boxOf(b.box); if (box) out.push({ type: "figure", f: fig({ page: b.page, box }), label: sOf(b.choice_label, 20) }); }

@@ -5,7 +5,7 @@
 //   표 줄을 표 위 주석으로 빼는 것은 첫·끝 줄이 '(단위: …)'·'자료:'·'출처:' 로 시작하는 칸 하나뿐일 때만(원본은 '자료 A' 처럼 그 낱말이 든 칸 하나면 어디서나 뺌) ·
 //   왼쪽 위 머리칸 대각선은 table_diag 일 때만.
 import { cellLines, nid, para, richRuns, setWhere, t, textWidth } from "./runs.ts";
-import { colCtrl, frameCtrls, grid, numLabel, picture, pointsRuns, secPr, stripMarker, table } from "./shapes.ts";
+import { colCtrl, frameCtrls, grid, numLabel, picture, pointsRuns, secPr, table } from "./shapes.ts";
 import {
   BF_HAIR, BF_HEADLINE, BF_INFO, BF_SCORE, BF_SOLID, BF_TOPLINE, COL_GAP, CP_BOLD, CP_BOXT, CP_BRAND, CP_BRANDB, CP_HTITLE, CP_KIND,
   CP_LABEL, CP_NORMAL, CP_PTB, CP_QNUM, CP_STRIP, CP_STRIPB, CP_TAG, HEADER_FOOTER, MARGIN_BOTTOM, MARGIN_TOP, PAGE_H, PP_CENTER,
@@ -55,16 +55,33 @@ export class Builder {
     const keep = raw.map((x, i) => [x == null ? "" : x, labels0[i], i] as const);
     if (!keep.some(([x]) => String(x).trim() !== "")) return;
     // 인쇄된 기호가 항목마다 있으면 그것을, 아니면 ①… (빈 선지가 있어도 뒤 기호를 당기지 않음).
-    // 항목 글 앞에 같은 기호가 또 있으면 한 번만 — 기호 뒤가 글 끝·띄어쓰기·점·괄호일 때만 뗀다(검수 Hx7Q 꼭 1: 'a'+'apple' · '1'+'12' 를 자르지 않게).
-    // ①·㉠ 같은 동그라미 기호는 낱말의 첫 글자가 될 수 없어 경계 없이도 뗀다
+    // 항목 글 앞에 기호가 또 적혀 있으면 한 번만 — 선지 전체를 함께 보고 정한다(검수 Hx7Q N1): 빈 것을 뺀 모든 항목이 제 차례의 기호로 시작할 때만 떼고,
+    //   하나라도 어긋나면 하나도 떼지 않는다(기호가 두 번 보이는 것이 값이 잘리는 것보다 낫다 — '1.5' · '1 cm' · 'A man').
+    //   제 차례의 기호: 인쇄된 기호(labels)가 있으면 그것, 없으면 ①… · (1) · 1) · 1. 중 하나. 동그라미 기호(①·㉠)는 바로 뒤에 글이 붙어도 되고,
+    //   그 밖의 기호는 뒤에 '.' 또는 ')' 와 띄어쓰기가 와야 한다(기호가 이미 '1)'·'A.' 꼴이면 띄어쓰기만)
     const own = labels0.length === raw.length && keep.every(([, l]) => String(l ?? "").trim() !== "");
     const marks = keep.map(([, l, i]) => (own ? String(l).trim() : i < CIRCLED.length ? CIRCLED[i] : `(${i + 1})`));
-    const items = keep.map(([x], k) => {
-      if (!own) return stripMarker(x);
-      const s = String(x).trimStart(), m = marks[k], nx = s.slice(m.length, m.length + 1);
-      const circled = /^[\u2460-\u24ff\u3200-\u32ff]$/u.test(m);
-      return s.startsWith(m) && (circled || nx === "" || /[\s.)]/.test(nx)) ? s.slice(m.length).replace(/^[.)]?\s*/, "") : String(x);
-    });
+    const cut = (x: unknown, m: string): string | null => {
+      const s = String(x).trimStart();
+      if (!s.startsWith(m)) return null;
+      const rest = s.slice(m.length);
+      if (/^[\u2460-\u24ff\u3200-\u32ff]$/u.test(m)) return rest.trimStart();
+      if (/[.)]$/.test(m)) return rest === "" || /^\s/.test(rest) ? rest.trimStart() : null;
+      const g = rest.match(/^[.)](\s+|$)/);
+      return g ? rest.slice(g[0].length) : null;
+    };
+    const tryAll = (cands: (k: number) => string[]): string[] | null => {
+      const out: string[] = [];
+      for (const [k, [x]] of keep.entries()) {
+        if (String(x).trim() === "") { out.push(""); continue; }
+        const c = cands(keep[k][2]).map((m) => cut(x, m)).find((v) => v !== null);
+        if (c == null) return null;
+        out.push(c);
+      }
+      return out;
+    };
+    const items = (own ? tryAll((i) => [marks[keep.findIndex((e) => e[2] === i)]]) : tryAll((i) => [CIRCLED[i] ?? "", `(${i + 1})`, `${i + 1})`, `${i + 1}.`].filter(Boolean)))
+      ?? keep.map(([x]) => String(x).trim() === "" ? "" : String(x));
     const avail = this.colW - 200;
     const ws = items.map((x) => textWidth(x) + 1500);
     const n = items.length;

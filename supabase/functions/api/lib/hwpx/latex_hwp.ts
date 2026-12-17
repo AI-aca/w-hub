@@ -9,6 +9,9 @@
 //   frac·dfrac·tfrac·cfrac · binom · sqrt · overset·stackrel·underset · pmod · \not+NOT 표 · \{ \} \| \% \$ ·
 //   \left·\right + DELIM_CMD 의 괄호(짝 없는 \left. · \right. 는 못함. 단 \left\{ 환경 \right. 은 cases 로) ·
 //   환경 ENVS(cases·pmatrix·bmatrix·vmatrix·matrix·smallmatrix·array·aligned·align·gathered·gather·split·eqnarray). \_ \# \& 는 못함(한글 수식에서 아래첨자·줄 나눔·칸 맞춤).
+//   중·고등 시험지에 흔한 것(검수 Hx7Q N2): ≒ ≦ ≧ ⇌ 는 글자로 · \textcircled{1}·{ㄱ}·{가}·{a} → ①·㉠·㉮·ⓐ · 빈 \boxed{} → □ ·
+//   호 \overset{\frown}{AB}·\wideparen{AB}·\overarc{AB} → arch {AB}(한글 수식 호 꾸밈 — 보이는 모습은 확인용 hwpx 로 본다) ·
+//   \xrightarrow[아래]{위}·\xleftarrow·\xrightleftharpoons → 화살표 위·아래 글 · \ce{…} 쉬운 화학식(원소·아래 숫자·전하·화살표·상태 (s)(aq)) → rm 글자. 그 밖은 바꾸지 못함.
 //   글자 덩어리 안의 한글 수식 낱말(PI·in·to·le·over 등)은 글자마다 띄워 낱말로 읽히지 않게 한다(LaTeX 에서 PI 는 P·I 두 글자).
 
 const obj = (s: string): Record<string, string> => Object.fromEntries(s.trim().split(/\s+/).map((p) => p.split(":") as [string, string]));
@@ -31,7 +34,9 @@ export const WORDS: Record<string, string> = {
     degree:deg circ:circ bullet:bullet cdots:cdots ldots:ldots dots:cdots vdots:vdots ddots:ddots square:square
     Box:square star:star odot:odot oplus:oplus otimes:otimes hbar:hbar ell:ell Re:Re Im:Im aleph:aleph
     nleq:≰ ngeq:≱ nless:≮ ngtr:≯ nmid:∤ mid:| vert:| Vert:DLINE colon:: lbrace:lbrace rbrace:rbrace langle:langle rangle:rangle
-    lfloor:lfloor rfloor:rfloor lceil:lceil rceil:rceil varpi:pi varrho:rho varsigma:sigma`),
+    lfloor:lfloor rfloor:rfloor lceil:lceil rceil:rceil varpi:pi varrho:rho varsigma:sigma
+    fallingdotseq:≒ risingdotseq:≓ doteq:≐ leqq:≦ geqq:≧ lneqq:≨ gneqq:≩ rightleftharpoons:⇌ leftrightharpoons:⇋ rightharpoonup:⇀ leftharpoondown:↽
+    nexists:∄ blacksquare:■ bigcirc:○ diamond:◇ lozenge:◊ checkmark:✓ dagger:† cdotp:cdot`),
   // 함수
   ...obj(`sin:sin cos:cos tan:tan csc:csc sec:sec cot:cot arcsin:arcsin arccos:arccos arctan:arctan sinh:sinh cosh:cosh
     tanh:tanh log:log ln:ln exp:exp lg:log max:max min:min det:det gcd:gcd deg:deg dim:dim arg:arg mod:mod bmod:mod`),
@@ -251,6 +256,30 @@ function command(p: P, emit: (t: string) => void): void {
     else { miss(`\\${name}{${inner}}`); emit(convert(inner)); }
     return;
   }
+  if (name === "textcircled" || name === "circled") {
+    const inner = p.rawGroup().trim(), c = circledOf(inner);
+    if (c) emit(c); else { miss(`\\${name}{${inner}}`); emit(convert(inner)); }
+    return;
+  }
+  if (name === "boxed" || name === "fbox") {
+    const inner = p.rawGroup().replace(/\\(?:phantom|hphantom|vphantom)\s*\{[^}]*\}|\\(?:quad|qquad|,|;|:| )|~/g, "").trim();
+    if (!inner) { emit("□"); return; } // 빈 상자(빈칸)
+    miss("\\" + name);
+    emit(convert(inner));
+    return;
+  }
+  if (name === "wideparen" || name === "overarc" || name === "arc") { emit("arch {" + arg(p) + "}"); return; }
+  if (name === "xrightarrow" || name === "xleftarrow" || name === "xrightleftharpoons" || name === "xLeftrightarrow") {
+    const bot = p.optArg(), top = arg(p);
+    const base = { xrightarrow: "->", xleftarrow: "<-", xrightleftharpoons: "⇌", xLeftrightarrow: "<=>" }[name];
+    emit("{" + base + "}" + (top ? " ^{" + top + "}" : "") + (bot ? " _{" + convert(bot) + "}" : ""));
+    return;
+  }
+  if (name === "ce") {
+    const inner = p.rawGroup(), c = chemOf(inner);
+    if (c) emit(c); else { miss(`\\ce{${inner.slice(0, 30)}}`); emit(quoteText(inner)); }
+    return;
+  }
   if (name === "pmod") { emit("( mod {" + arg(p) + "} )"); return; }
   if (has(FONTS, name)) {
     const inner = p.rawGroup();
@@ -268,6 +297,11 @@ function command(p: P, emit: (t: string) => void): void {
   }
   if (name === "begin") { emit(env(p, p.rawGroup())); return; }
   if (name === "end") { p.rawGroup(); return; }
+  if ((name === "overset" || name === "stackrel") && /^\s*\{\s*\\frown\s*\}/.test(p.s.slice(p.i))) {
+    p.rawGroup();
+    emit("arch {" + arg(p) + "}"); // 호 AB
+    return;
+  }
   if (name === "overset" || name === "stackrel") {
     const top = arg(p), base = arg(p);
     emit("{" + base + "} ^{" + top + "}");
@@ -362,6 +396,41 @@ export function convert(latex: string | null | undefined): string {
     p.i = j;
   }
   return out.filter((t) => t !== "").join(" ").replace(/\s+/g, " ").trim();
+}
+
+/** \textcircled 의 안 글자 → 동그라미 글자(숫자 1~20 · 영문 · 한글 자음 ㄱ~ㅎ · 가~하). 없으면 "" */
+function circledOf(x: string): string {
+  if (/^\d+$/.test(x) && +x >= 1 && +x <= 20) return String.fromCodePoint(0x2460 + +x - 1);
+  if (/^[a-z]$/.test(x)) return String.fromCodePoint(0x24d0 + x.charCodeAt(0) - 97);
+  if (/^[A-Z]$/.test(x)) return String.fromCodePoint(0x24b6 + x.charCodeAt(0) - 65);
+  const j = "ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎ".indexOf(x);
+  if (x.length === 1 && j >= 0) return String.fromCodePoint(0x3260 + j);
+  const k = "가나다라마바사아자차카타파하".indexOf(x);
+  if (x.length === 1 && k >= 0) return String.fromCodePoint(0x326e + k);
+  return "";
+}
+/** \ce{…} 쉬운 화학식 → 한글 수식(세운 글자). 원소·괄호·계수, 원소 뒤 숫자는 아래 첨자, ^ 뒤 또는 끝의 +·- 전하는 위 첨자,
+ *  -> <- <=> <-> 화살표 · + · 상태 (s)(l)(g)(aq) · 띄어쓰기. 그 밖의 글자(\ 명령 · 중괄호 · 한글 등)가 있으면 "" (바꾸지 못함) */
+function chemOf(x: string): string {
+  const s = x.trim();
+  if (!s || /[\\{}$&#%]/.test(s) || /[^\x20-\x7e]/.test(s)) return "";
+  const out: string[] = [];
+  const re = /\s+|<=>|<->|->|<-|\^\s*\d*[+-]|\((?:s|l|g|aq)\)|[A-Z][a-z]?|[()[\]]|\d+|[+-]|\.|=|[a-z]+/g;
+  let pos = 0, prev = "";
+  for (const m of s.matchAll(re)) {
+    if (m.index !== pos) return "";
+    const t = m[0];
+    pos += t.length;
+    if (/^\s+$/.test(t)) { prev = " "; continue; }
+    if (t === "->" || t === "<-" || t === "<=>" || t === "<->") { out.push(t === "<=>" ? "⇌" : t); prev = t; continue; }
+    if (t.startsWith("^")) { out.push("^{" + t.slice(1).trim() + "}"); prev = t; continue; }
+    if (/^\d+$/.test(t) && /^[A-Za-z)\]]$/.test(prev.slice(-1))) { out.push("_{" + t + "}"); prev = t; continue; }
+    if (/^[+-]$/.test(t) && /^[A-Za-z)\]\d]$/.test(prev.slice(-1)) && (pos === s.length || /^\s/.test(s.slice(pos)))) { out.push("^{" + t + "}"); prev = t; continue; }
+    out.push(t === "(" || t === ")" || t === "[" || t === "]" || t === "+" || t === "-" || t === "=" ? t : t.startsWith("(") ? t : t);
+    prev = t;
+  }
+  if (pos !== s.length) return "";
+  return "rm {" + out.join(" ") + "}";
 }
 
 let reserved: Set<string> | null = null;
