@@ -51,8 +51,10 @@ class P {
   skipWs(): void { while (this.i < this.s.length && " \t\r\n".includes(this.s[this.i])) this.i++; }
   /** 이미 '\' 를 읽은 뒤 */
   cmdName(): string {
+    // 코드 포인트 단위(원본 파이썬과 같게) — BMP 밖 글자(𝑥 등)를 서로게이트 반쪽으로 자르지 않는다
+    const at = (k: number) => String.fromCodePoint(this.s.codePointAt(k) ?? 0);
     let j = this.i;
-    if (j < this.s.length && isAlpha(this.s[j])) { while (j < this.s.length && isAlpha(this.s[j])) j++; } else j++;
+    if (j < this.s.length && isAlpha(at(j))) { while (j < this.s.length && isAlpha(at(j))) j += at(j).length; } else j += j < this.s.length ? at(j).length : 1;
     const name = this.s.slice(this.i, j);
     this.i = j;
     return name;

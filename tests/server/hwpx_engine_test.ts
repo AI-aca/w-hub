@@ -3,7 +3,7 @@
 //   2) 수식 크기 계산(eq_measure) — 기대값은 원본 eq_measure.py 의 계산을 손으로 따라가 적은 것
 //   3) 가상 시험지로 .hwpx 를 만들고 다시 열어 mimetype·필수 파일·BinData·XML 잘 짜임·그림 참조·문항 수·표시 옵션을 확인
 import { deepStrictEqual, ok, strictEqual, throws } from "node:assert";
-import { buildExamHwpx, buildHwpx, checkHwpx, eqMeasure, latexToHwp, xmlError, zipRead, type HwpxDoc } from "../../supabase/functions/api/lib/hwpx/index.ts";
+import { buildExamHwpx, buildHwpx, checkHwpx, eqMeasure, latexToHwp, xmlError, zipRead, zipStore, type HwpxDoc } from "../../supabase/functions/api/lib/hwpx/index.ts";
 import { unzip } from "../../web/src/shared/core/xlsx_read.ts";
 
 Deno.test("LaTeX → 한글 수식: 분수·근호·지수·첨자", () => {
@@ -203,4 +203,64 @@ Deno.test("검사기가 깨진 파일을 잡는다", () => {
   // ZIP 이 아니면
   ok(!checkHwpx(new Uint8Array([1, 2, 3])).ok);
   throws(() => zipRead(new Uint8Array(30)));
+});
+
+Deno.test("XML 금지 글자: 글에서 지우고, 검사기는 잡는다(검수 Rv264 중간 1)", () => {
+  // 검사기 자체: 제어 문자(\v \f \u0001)·짝 없는 서로게이트는 틀림, 탭·줄바꿈·CR·짝 맞은 서로게이트(𝑥)는 맞음
+  for (const bad of ["<a>a\u000bb</a>", "<a>\u000c</a>", "<a>\u0001</a>", '<a x="\u001f"/>', "<a>\ud835</a>", "<a>\udc65</a>", "<a>\uffff</a>"]) ok(xmlError(bad), JSON.stringify(bad));
+  for (const good of ["<a>\t\n\r</a>", "<a>𝑥</a>"]) strictEqual(xmlError(good), null, JSON.stringify(good));
+  // 작성기: 본문·보기·선택지·표·제목·정답·수식 어디에 섞여도 지워지고 파일은 검사를 통과
+  const C = "\u0001\u000b\u000c\u001f\ud835";
+  const doc: HwpxDoc = {
+    title: `가상${C} 시험`,
+    questions: [{ number: "1", blocks: [
+      { type: "text", text: `글${C}자 $x${C}+1$ 끝` },
+      { type: "box", title: "<보기>", lines: [`ㄱ${C}. 가상`] },
+      { type: "table", rows: [["가", `나${C}`], ["1", "2"]] },
+      { type: "choices", items: [`①${C} 가`, "② 나", "③ 다", "④ 라", "⑤ 마"] }] }],
+    answers: [{ number: "1", answer: `③${C}` }],
+  };
+  const bytes = buildExamHwpx(doc);
+  const r = checkHwpx(bytes, 1);
+  ok(r.ok, r.errors.join(" / "));
+  const sec = part(bytes, "Contents/section0.xml");
+  for (const ch of ["\u0001", "\u000b", "\u000c", "\u001f", "\ud835"]) ok(!sec.includes(ch), JSON.stringify(ch));
+  ok(sec.includes("<hp:t>글자 </hp:t>") && sec.includes("<hp:t>1. ③</hp:t>"));
+  ok(part(bytes, "Contents/content.hpf").includes("<opf:title>가상 시험</opf:title>"));
+  const prv = part(bytes, "Preview/PrvText.txt");
+  for (const ch of ["\u0001", "\u000b", "\u000c", "\u001f"]) ok(!prv.includes(ch), JSON.stringify(ch));
+  // 검사기가 금지 글자 든 파일을 잡는다(작성기를 거치지 않고 직접 넣은 경우)
+  const raw = buildHwpx({ questions: [] });
+  const items = zipRead(raw).map((x) => ({ name: x.name, data: x.name === "Contents/section0.xml" ? new TextEncoder().encode(dec.decode(x.data!).replace("</hs:sec>", "<hp:p>\u000b</hp:p></hs:sec>")) : x.data! }));
+  const re = checkHwpx(zipStore(items));
+  ok(!re.ok && re.errors.some((e) => e.includes("금지 글자")), re.errors.join(" / "));
+});
+
+Deno.test("가장자리(검수 Rv264 낮음): 번호 없는 정답·미리보기, 밑줄이 수식을 가로지름, BMP 밖 글자, 숫자 아닌 옵션, mimetype 표시", () => {
+  // 번호 없는 정답·문항: 'None' 이 찍히지 않는다
+  const nn = buildExamHwpx({ questions: [{ blocks: [{ type: "text", text: "번호 없는 가상 문항" }] }], answers: [{ answer: "③" }, { number: "2", answer: "④" }] });
+  const s1 = part(nn, "Contents/section0.xml");
+  ok(!s1.includes("<hp:t>None") && s1.includes("<hp:t>③</hp:t>") && s1.includes("<hp:t>2. ④</hp:t>"));
+  strictEqual(part(nn, "Preview/PrvText.txt"), "번호 없는 가상 문항");
+  // 밑줄 경계가 수식을 가로지르면 수식을 자르지 않는다($ · </u> 가 글자로 찍히지 않음)
+  const ux = buildExamHwpx({ questions: [{ number: "1", blocks: [{ type: "text", text: "<u>a $x</u>+1$ b</u> 끝" }] }] });
+  const s2 = part(ux, "Contents/section0.xml");
+  ok(checkHwpx(ux, 1).ok);
+  // 수식 안의 </u> 는 수식 글로 남고, 수식 밖의 <u>…</u> 짝이 밑줄이 된다(수식도 밑줄 글자 모양)
+  ok(!s2.includes("$") && !s2.includes("<hp:t>&lt;u&gt;") && !s2.includes("&lt;/u&gt;</hp:t>"), "수식·밑줄 표시가 글자로 남음");
+  ok(s2.includes('<hp:run charPrIDRef="25"><hp:t>a </hp:t></hp:run><hp:run charPrIDRef="25"><hp:equation '));
+  ok(s2.includes("<hp:script>x&lt;/u&gt;+1</hp:script>") && s2.includes('<hp:run charPrIDRef="25"><hp:t> b</hp:t></hp:run><hp:run charPrIDRef="0"><hp:t> 끝</hp:t>'));
+  // 보통 밑줄·수식은 그대로
+  const nu = part(buildHwpx({ questions: [{ number: "1", blocks: [{ type: "text", text: "<u>밑줄</u> $x^2$ <u>$y$ 둘</u>" }] }] }), "Contents/section0.xml");
+  ok(nu.includes('<hp:run charPrIDRef="25"><hp:t>밑줄</hp:t></hp:run>') && nu.includes("<hp:script>x ^{2}</hp:script>") && nu.includes("<hp:script>y</hp:script>"));
+  // BMP 밖 글자 뒤 '\' : 서로게이트를 반으로 자르지 않는다
+  strictEqual(latexToHwp("\\𝑥 + 𝑦"), "𝑥 + 𝑦");
+  // 숫자가 아닌 단 수·여백 줄은 기본값(2단·0줄)
+  ok(part(buildHwpx({ columns: "abc" as unknown as number, questions: [] }), "Contents/section0.xml").includes('colCount="2"'));
+  ok(checkHwpx(buildHwpx({ gap_lines: "x" as unknown as number, questions: [{ number: "1", blocks: [{ type: "text", text: "가상" }] }] }), 1).ok);
+  // mimetype 항목은 UTF-8 표시 없음(파이썬 zipfile 과 같게), 한글 이름 항목만 표시
+  const b = buildHwpx({ questions: [] });
+  strictEqual(b[6] | (b[7] << 8), 0);
+  const kz = zipStore([{ name: "가.txt", data: new Uint8Array([1]) }]);
+  strictEqual(kz[6] | (kz[7] << 8), 0x0800);
 });

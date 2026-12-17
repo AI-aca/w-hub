@@ -2,7 +2,7 @@
 // 한글 프로그램 없이 파일을 직접 짓는다. 바탕(base_xml.ts, 한글이 직접 저장한 빈 문서)을 뼈대로 쓰고 모양 몇 개를 더해 본문을 채운다.
 import { CONTAINER_RDF, CONTAINER_XML, CONTENT_HPF, MANIFEST_XML, MIMETYPE, SECTION_OPEN, SETTINGS_XML, VERSION_XML } from "./base_xml.ts";
 import { Builder } from "./builder.ts";
-import { escape, resetIds } from "./runs.ts";
+import { escape, resetIds, stripXmlBad } from "./runs.ts";
 import { buildHeader } from "./style.ts";
 import { checkHwpx } from "./verify.ts";
 import { zipStore, type ZipEntry } from "./zip.ts";
@@ -12,7 +12,6 @@ import type { HwpxDoc } from "./types.ts";
 export const FRAME_VERSION = "2026-12-11e";
 
 const enc = new TextEncoder();
-const py = (x: unknown) => (x == null ? "None" : String(x));
 
 /** 문서 자료 -> .hwpx 바이트(검사 없이) */
 export function buildHwpx(doc: HwpxDoc): Uint8Array {
@@ -30,7 +29,9 @@ export function buildHwpx(doc: HwpxDoc): Uint8Array {
   const preview: string[] = [];
   for (const q of doc.questions || []) {
     const blk = (q.blocks || []).find((x) => x.type === "text");
-    if (blk) preview.push(`${py(q.number)}. ${py(blk.text)}`);
+    // 번호가 없으면 글만(원본은 파이썬 표기 None 이 찍혔다 — 검수 Rv264 낮음). 미리보기 글에도 XML 금지 글자는 넣지 않는다
+    const no = q.number == null ? "" : String(q.number).trim(), text = stripXmlBad(String(blk?.text ?? ""));
+    if (blk) preview.push(no ? `${no}. ${text}` : text);
   }
   const prv = Array.from(preview.join("\r\n")).slice(0, 1000).join("");
 

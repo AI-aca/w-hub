@@ -38,15 +38,15 @@ class Out {
   }
 }
 
-/** 항목들을 순서대로 담은 ZIP(STORE). 이름은 UTF-8(플래그 0x0800) */
+/** 항목들을 순서대로 담은 ZIP(STORE). 이름에 ASCII 밖 글자가 있을 때만 UTF-8 표시(플래그 0x0800) — 파이썬 zipfile 과 같게(mimetype 은 0) */
 export function zipStore(files: ZipEntry[]): Uint8Array {
   const out = new Out(), cen = new Out();
   for (const f of files) {
-    const name = enc.encode(f.name), crc = crc32(f.data), n = f.data.length, off = out.size;
-    out.u32(0x04034b50); out.u16(20); out.u16(0x0800); out.u16(0); out.u16(DOS_TIME); out.u16(DOS_DATE);
+    const name = enc.encode(f.name), flag = name.some((x) => x > 0x7f) ? 0x0800 : 0, crc = crc32(f.data), n = f.data.length, off = out.size;
+    out.u32(0x04034b50); out.u16(20); out.u16(flag); out.u16(0); out.u16(DOS_TIME); out.u16(DOS_DATE);
     out.u32(crc); out.u32(n); out.u32(n); out.u16(name.length); out.u16(0);
     out.bytes(name); out.bytes(f.data);
-    cen.u32(0x02014b50); cen.u16(20); cen.u16(20); cen.u16(0x0800); cen.u16(0); cen.u16(DOS_TIME); cen.u16(DOS_DATE);
+    cen.u32(0x02014b50); cen.u16(20); cen.u16(20); cen.u16(flag); cen.u16(0); cen.u16(DOS_TIME); cen.u16(DOS_DATE);
     cen.u32(crc); cen.u32(n); cen.u32(n); cen.u16(name.length); cen.u16(0); cen.u16(0); cen.u16(0); cen.u16(0);
     cen.u32(0); cen.u32(off); cen.bytes(name);
   }

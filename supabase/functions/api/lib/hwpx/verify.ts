@@ -2,13 +2,19 @@
 // (원본 파이썬 작성기에는 없던 검사 — W-HUB 에서 더함)
 import { zipRead } from "./zip.ts";
 import { CP_QNUM } from "./style.ts";
+import { xmlBadCode } from "./runs.ts";
 import type { HwpxCheck } from "./types.ts";
 
 const NAME = /^[A-Za-z_:][\w.:-]*/;
 
-/** XML 이 잘 짜였는지(여닫는 짝 · 속성 따옴표 · 겹친 속성 · & 표시 · 뿌리 하나). 틀리면 이유, 맞으면 null */
+/** XML 이 잘 짜였는지(XML 1.0 금지 글자 · 여닫는 짝 · 속성 따옴표 · 겹친 속성 · & 표시 · 뿌리 하나). 틀리면 이유, 맞으면 null */
 export function xmlError(xml: string): string | null {
-  let i = 0, roots = 0;
+  let i = 0, roots = 0, at = 0;
+  for (const ch of xml) {
+    const c = ch.codePointAt(0) ?? 0;
+    if (xmlBadCode(c)) return `XML 금지 글자 U+${c.toString(16).toUpperCase().padStart(4, "0")}(${at})`;
+    at += ch.length;
+  }
   const stack: string[] = [];
   const badAmp = (s: string) => /&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/.test(s);
   if (xml.charCodeAt(0) === 0xfeff) i = 1;

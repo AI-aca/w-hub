@@ -8,8 +8,19 @@ const ID = { n: 1000000 };
 export const resetIds = () => { ID.n = 1000000; };
 export const nid = () => String(++ID.n);
 
-/** 파이썬 xml.sax.saxutils.escape 와 같게(& < > 만) */
-export const escape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+/** XML 1.0 에 넣을 수 없는 글자(탭·줄바꿈·CR 을 뺀 제어 문자 U+0000~001F, 짝 없는 서로게이트, U+FFFE·U+FFFF). 한글이 파일을 못 열 수 있어 지운다 */
+export const xmlBadCode = (c: number): boolean => (c < 0x20 && c !== 0x09 && c !== 0x0a && c !== 0x0d) || (c >= 0xd800 && c <= 0xdfff) || c === 0xfffe || c === 0xffff;
+/** 글에서 XML 금지 글자를 지운다(for…of 는 코드 포인트 단위라 짝 맞은 서로게이트는 하나로, 짝 없는 것만 걸린다) */
+export function stripXmlBad(s: string): string {
+  let bad = false;
+  for (const ch of s) if (xmlBadCode(ch.codePointAt(0) ?? 0)) { bad = true; break; }
+  if (!bad) return s;
+  let out = "";
+  for (const ch of s) if (!xmlBadCode(ch.codePointAt(0) ?? 0)) out += ch;
+  return out;
+}
+/** 파이썬 xml.sax.saxutils.escape 와 같게(& < > 만) + XML 금지 글자 지우기(원본에는 없음 — 검수 Rv264 중간 1) */
+export const escape = (s: string) => stripXmlBad(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 const SEG = (w: number) => '<hp:linesegarray><hp:lineseg textpos="0" vertpos="0" vertsize="1000" textheight="1000" ' +
   `baseline="850" spacing="600" horzpos="0" horzsize="${w}" flags="393216"/></hp:linesegarray>`;
@@ -74,15 +85,17 @@ function mathRuns(text: string, cp: number): string[] {
   return runs;
 }
 
-/** 글 -> run 목록. <u>…</u> 안은 밑줄 글자(cp 대신 CP_UNDER) */
+/** 글 -> run 목록. <u>…</u> 안은 밑줄 글자(cp 대신 CP_UNDER).
+ *  수식($…$ 등) 안의 글자는 가린 채 밑줄 표시를 찾는다 — 밑줄 경계가 수식을 가로지르면(<u>a $x</u>+1$ b</u>) 수식을 자르지 않고 수식 바깥의 표시로 짝을 맞춘다 */
 export function richRuns(text: unknown, cp = CP_NORMAL): string[] {
   const s = String(text || "");
+  const masked = s.replace(MATH_RE(), (m) => "\uE000".repeat(m.length));
   const runs: string[] = [];
   let pos = 0;
-  for (const m of s.matchAll(UNDER_RE)) {
+  for (const m of masked.matchAll(UNDER_RE)) {
     const st = m.index ?? 0;
     if (st > pos) runs.push(...mathRuns(s.slice(pos, st), cp));
-    runs.push(...mathRuns(m[1], CP_UNDER));
+    runs.push(...mathRuns(s.slice(st + 3, st + m[0].length - 4), CP_UNDER));
     pos = st + m[0].length;
   }
   if (pos < s.length) runs.push(...mathRuns(s.slice(pos), cp));

@@ -14,6 +14,8 @@ const CIRCLED = "①②③④⑤⑥⑦⑧⑨⑩";
 const opt = <T>(v: T | undefined, def: T): T => (v === undefined ? def : v);
 const sum = (a: number[]) => a.reduce((s, x) => s + x, 0);
 const int = Math.trunc;
+/** 숫자 옵션: 비었거나 숫자가 아니면 기본값(원본은 예외로 멈췄고, 그냥 Number 만 쓰면 NaN 으로 조용히 틀어진다 — 검수 Rv264 낮음) */
+const numOpt = (v: unknown, dflt: number): number => { const n = int(Number(v || dflt)); return Number.isFinite(n) ? n : dflt; };
 
 export interface Bin { id: string; path: string; data: Uint8Array; ext: string }
 
@@ -31,7 +33,7 @@ export class Builder {
   paras: string[] = [];
   bins: Bin[] = [];
   constructor(private doc: HwpxDoc) {
-    this.cols = int(Number(doc.columns || 2)) >= 2 ? 2 : 1;
+    this.cols = numOpt(doc.columns, 2) >= 2 ? 2 : 1;
     this.colW = this.cols === 2 ? Math.floor((TEXT_W - COL_GAP) / 2) : TEXT_W;
   }
 
@@ -182,7 +184,7 @@ export class Builder {
         { cellBf: () => BF_TOPLINE, margin: [0, 0, 120, 0], heights: [900] })], PP_TIGHT);
     }
     if (gap) {
-      const g = int(Number(this.doc.gap_lines || 0));
+      const g = numOpt(this.doc.gap_lines, 0);
       for (let i = 0; i < Math.max(1, g + 1); i++) this.p([]);
     }
   }
@@ -196,7 +198,8 @@ export class Builder {
     const rows: string[][][] = [];
     for (let i = 0; i < answers.length; i += per) {
       const chunk = answers.slice(i, i + per);
-      rows.push([...chunk.map((a) => [`${a.number ?? "None"}. ${a.answer}`]), ...new Array(per - chunk.length).fill([""])]);
+      // 번호가 없으면 답만(원본은 파이썬 표기 'None. ③' 이 찍혔다 — 검수 Rv264 낮음)
+      rows.push([...chunk.map((a) => [String(a.number ?? "").trim() ? `${a.number}. ${a.answer}` : String(a.answer)]),...new Array(per - chunk.length).fill([""])]);
     }
     const w = Math.floor((this.colW - 600) / per);
     this.p([table(rows, new Array(per).fill(w), true, PP_CENTER)], PP_NORMAL);
