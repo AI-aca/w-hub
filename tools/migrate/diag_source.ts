@@ -4,6 +4,7 @@ import { readXlsx, type ReadSheet } from "../../web/src/shared/core/xlsx_read.ts
 import { type DiagParsed, type DiagSource, type PaperFolder, sheetFromJson } from "./diag_sheet.ts";
 import { attachIds, denoFs, type FsLike, type ManifestRow, scanMedia } from "./diag_media.ts";
 import { looksLive } from "./run_opts.ts";
+import { ask, type Store } from "./storage_rest.ts";
 
 /** 실서버로 보이는 곳에 run --apply · undo --apply 할 때 --live-ok=<이 글자> 가 같아야만 돈다 */
 export const LIVE_OK = "원장님-승인-온라인진단-옮기기";
@@ -17,6 +18,15 @@ export function assertDiagLiveOk(target: string, args: string[]): void {
   if (argVal(args, "live-ok") !== LIVE_OK) {
     throw new Error("넣는 곳이 실서버로 보입니다. 온라인 진단 옮기기를 실제로 넣거나 되돌리려면 원장님 승인 뒤 --live-ok=<확인 글자>(tools/migrate/diag_source.ts LIVE_OK)를 함께 넘기세요. 아무것도 하지 않았습니다.");
   }
+}
+
+/** 미디어 저장소(환경 변수 TARGET_STORAGE_URL·TARGET_STORAGE_KEY). 쓰기(write)인데 저장소나 also(DB 주소)가 실서버로 보이면 --live-ok 가 맞아야 함(접속하기 전에) */
+export async function storeFrom(args: string[], write: boolean, also: string[] = []): Promise<Store> {
+  const s = { url: (await ask("TARGET_STORAGE_URL")).replace(/\/+$/, ""), key: await ask("TARGET_STORAGE_KEY") };
+  if (write && [s.url, ...also].some(looksLive) && argVal(args, "live-ok") !== LIVE_OK) {
+    throw new Error("넣는 곳이 실서버로 보입니다. 원장님 승인 뒤 --live-ok=<확인 글자>(tools/migrate/diag_source.ts LIVE_OK)를 함께 넘기세요. 아무것도 하지 않았습니다.");
+  }
+  return s;
 }
 
 /** 시트 파일(.xlsx · .json) → 탭들 */
@@ -40,6 +50,10 @@ async function pick(fs: FsLike, dir: string, re: RegExp, what: string): Promise<
 export interface LoadOpts { settings: string; classAvg?: string; prompts?: string; manifest?: ManifestRow[] }
 /** 받은 루트 폴더 + 시트 파일 → DiagSource(diag_sheet.ts 가 받는 꼴). 미디어는 diag_media scanMedia·attachIds 로 지문·드라이브 ID */
 export async function loadSource(root: string, o: LoadOpts, fs: FsLike = denoFs): Promise<DiagSource> {
+  return (await loadSourceFull(root, o, fs)).src;
+}
+/** loadSource 와 같고, 읽은 미디어 목록(scan)·짝짓기 결과(att)도 돌려준다(미디어 올리기 diag_media_cli.ts 가 같은 읽기를 한 번만 하게) */
+export async function loadSourceFull(root: string, o: LoadOpts, fs: FsLike = denoFs) {
   const scan = await scanMedia(root, fs), att = attachIds(scan.files, o.manifest ?? []);
   const folder = async (dir: string, name: string): Promise<PaperFolder> => {
     const bank = await pick(fs, dir, BANK_RE, "통합DB"), students = await pick(fs, dir, STUDENT_RE, "학생DB");
@@ -53,10 +67,11 @@ export async function loadSource(root: string, o: LoadOpts, fs: FsLike = denoFs)
   }
   const prompts = o.prompts ? JSON.parse(new TextDecoder().decode(await fs.readFile(o.prompts))) : [];
   if (!Array.isArray(prompts) || prompts.some((p) => !p || typeof p.key !== "string" || typeof p.text !== "string")) throw new Error("--prompts 는 [{key, text}] JSON 이어야 합니다.");
-  return {
+  const src: DiagSource = {
     settings: await readSheets(o.settings, fs), classAvg: o.classAvg ? await readSheets(o.classAvg, fs) : null,
     folders, backups, brand: att.brand, prompts,
   };
+  return { src, scan, att };
 }
 
 /** 받은 것 요약(개수만 — 이름·점수 없음) */

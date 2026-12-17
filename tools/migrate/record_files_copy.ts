@@ -25,10 +25,12 @@ import ysieJob, { LIVE_OK as YSIE_OK, REF as YSIE_REF } from "./jobs/ysie.ts";
 import { OLD_MAT_BUCKET as YSIE_MAT_BUCKET, OLD_REC_BUCKET as YSIE_REC_BUCKET } from "./jobs/ysie_derive.ts";
 import { MAT_BUCKET } from "../../supabase/functions/api/lib/admission_mat.ts";
 import type { Job } from "./lib.ts";
+import { ask, ensurePrivate, getFile, head, listAll, putFile, redact, sha256Bytes, type Store } from "./storage_rest.ts";
+// 저장소 REST 조각은 storage_rest.ts 로 옮겼다(diag_media 와 같이 씀). 예전 이름으로 가져오던 시험을 위해 그대로 내보낸다
+export { redact, sha256Bytes, type Store };
 import { RECORD_BUCKET } from "../../supabase/functions/api/lib/admission_scope.ts";
 import { EXEMPLAR_BUCKET } from "../../supabase/functions/api/lib/admission_exemplar.ts";
 
-export interface Store { url: string; key: string }
 /** 옮기기 작업마다 파일 짝 규칙: 원본 줄 종류(t) → 옛 저장소 · W-HUB 표 · 옛 번호 열쇠 앞머리 · 원본 줄의 위치·크기 칸 */
 export interface FileRule { t: string; oldBucket: string; table: "record_files" | "exemplar_files" | "materials"; ref: string; pathKey: string; sizeKey: string; label: string; keep?: (r: Record<string, unknown>) => boolean }
 export interface FileJob { job: Job; liveOk: string; rules: FileRule[] }
@@ -48,60 +50,6 @@ export const FILE_JOBS: Record<string, FileJob> = {
 export interface Pair { kind: string; old_id: string; from: [string, string]; to: [string, string]; size: number }
 export interface CopyResult { pairs: number; same: number; missing: number; differs: number; copied: number; verified: number; old_missing: number; size_note: number;
   too_big: number; not_pdf: number; failed: number; errors: string[]; examples: string[] }
-/** 옛 저장소 이름(52번 8-2) */
-const head = (s: Store) => ({ authorization: `Bearer ${s.key}`, apikey: s.key });
-/** 파일 지문(sha256, 16진) */
-export async function sha256Bytes(b: Uint8Array): Promise<string> {
-  return [...new Uint8Array(await crypto.subtle.digest("SHA-256", b as Uint8Array<ArrayBuffer>))].map((x) => x.toString(16).padStart(2, "0")).join("");
-}
-const enc = (p: string) => p.split("/").map(encodeURIComponent).join("/");
-
-async function getFile(s: Store, bucket: string, path: string): Promise<Uint8Array | null> {
-  const r = await fetch(`${s.url}/storage/v1/object/${encodeURIComponent(bucket)}/${enc(path)}`, { headers: head(s) });
-  if (!r.ok) { await r.body?.cancel(); if (r.status === 400 || r.status === 404) return null; throw new Error(`저장소에서 파일을 받지 못했습니다(${r.status}).`); }
-  return new Uint8Array(await r.arrayBuffer());
-}
-async function ensurePrivate(s: Store, b: { id: string; maxBytes: number; mime: string[] }): Promise<void> {
-  const got = await fetch(`${s.url}/storage/v1/bucket/${encodeURIComponent(b.id)}`, { headers: head(s) });
-  if (got.ok) {
-    const info = await got.json() as { public?: boolean };
-    if (info.public !== false) throw new Error(`W-HUB 저장소 ${b.id} 가 공개로 되어 있어 쓰지 않습니다. 아무것도 올리지 않았습니다.`);
-    return;
-  }
-  await got.body?.cancel();
-  const made = await fetch(`${s.url}/storage/v1/bucket`, { method: "POST", headers: { ...head(s), "content-type": "application/json" },
-    body: JSON.stringify({ id: b.id, name: b.id, public: false, file_size_limit: b.maxBytes, allowed_mime_types: b.mime }) });
-  await made.body?.cancel();
-  if (!made.ok && made.status !== 409) throw new Error(`W-HUB 저장소 ${b.id} 를 만들지 못했습니다(${made.status}).`);
-}
-/** 결과에 남길 오류 글에서 비밀값·주소·파일 경로를 지운다(검수 K7 PR #78 중간 2).
- *  경로는 통째·조각(2글자 이상 — 3글자 이름 포함)마다 날것·인코딩(경로식·encodeURIComponent) 모두, 주소(http…)·token= 은 모양으로 지운다 */
-export function redact(text: string, secrets: string[], paths: string[], max = 160): string {
-  const cut = new Set<string>();
-  for (const s of secrets) if (s) cut.add(s);
-  for (const p of paths) {
-    if (!p) continue;
-    for (const v of [p, enc(p), encodeURIComponent(p)]) cut.add(v);
-    for (const seg of p.split("/")) if (seg.length >= 2) { cut.add(seg); cut.add(encodeURIComponent(seg)); }
-  }
-  let t = String(text ?? "");
-  for (const c of [...cut].sort((a, b) => b.length - a.length)) t = t.split(c).join("…");
-  return t.replace(/https?:\/\/[^\s"'()<>]+/gi, "…").replace(/token=[^\s&"']+/gi, "token=…").slice(0, max);
-}
-/** 저장소가 준 오류 글: error·message 칸만(지우기는 redact) */
-async function errText(r: Response, s: Store, path: string): Promise<string> {
-  const b = await r.json().catch(() => ({})) as { error?: unknown; message?: unknown };
-  return redact([b.error, b.message].filter((x) => typeof x === "string" && x).join(" — "), [s.key, s.url], [path], 120);
-}
-async function putFile(s: Store, bucket: string, path: string, bytes: Uint8Array): Promise<void> {
-  const r = await fetch(`${s.url}/storage/v1/object/upload/sign/${encodeURIComponent(bucket)}/${enc(path)}`, { method: "POST", headers: head(s) });
-  if (!r.ok) throw new Error(`올릴 주소를 받지 못했습니다(${r.status}${await errText(r, s, path).then((t) => (t ? " " + t : ""))}).`);
-  const d = await r.json().catch(() => ({})) as { url?: string };
-  if (!d.url) throw new Error("올릴 주소를 받지 못했습니다(주소 없음).");
-  const up = await fetch(`${s.url}/storage/v1${d.url}`, { method: "PUT", headers: { "content-type": "application/pdf" }, body: bytes as Uint8Array<ArrayBuffer> });
-  if (!up.ok) throw new Error(`파일을 올리지 못했습니다(${up.status}${await errText(up, s, path).then((t) => (t ? " " + t : ""))}).`);
-  await up.body?.cancel();
-}
 /** W-HUB 저장소의 한도. 저장소 설정과 서버 규칙(18MB·PDF) 가운데 더 좁은 쪽(서버가 파일을 받을 때도 서버 규칙을 씀).
  *  저장소가 아직 없음(400·404)이면 서버 규칙, 그 밖의 오류(401·500 등)는 조용히 넘기지 않고 멈춘다(검수 K7 PR #78 낮음 2). 읽기만 */
 async function limitOf(s: Store, b: { id: string; maxBytes: number; mime: string[] }): Promise<{ max: number; pdfOnly: boolean }> {
@@ -180,22 +128,6 @@ export async function copyFiles(pairs: Pair[], src: Store, dst: Store, apply: bo
   }
 }
 
-/** 옛 저장소 한 곳의 파일 위치 전부(폴더를 따라 내려감, 100개씩). 읽기만 */
-async function listAll(s: Store, bucket: string, prefix = ""): Promise<string[]> {
-  const out: string[] = [];
-  for (let offset = 0; ; offset += 100) {
-    const r = await fetch(`${s.url}/storage/v1/object/list/${encodeURIComponent(bucket)}`, { method: "POST", headers: { ...head(s), "content-type": "application/json" },
-      body: JSON.stringify({ prefix, limit: 100, offset, sortBy: { column: "name", order: "asc" } }) });
-    if (!r.ok) { await r.body?.cancel(); throw new Error(`옛 저장소 ${bucket} 목록을 받지 못했습니다(${r.status}).`); }
-    const page = await r.json() as { name: string; id: string | null }[];
-    for (const e of page) {
-      const path = prefix ? `${prefix}/${e.name}` : e.name;
-      if (e.id === null) out.push(...await listAll(s, bucket, path));
-      else out.push(path);
-    }
-    if (page.length < 100) return out;
-  }
-}
 /** 옛 저장소에 있지만 옛 표의 어느 줄에도 이어지지 않은 파일 수(옮기지 않음 — 건수만 보고). 옛 저장소마다 */
 export async function unlinkedOf(data: ExtractResult, src: Store, rules = FILE_JOBS.record.rules): Promise<Record<string, number>> {
   const rows = data.rows as Record<string, unknown>[], out: Record<string, number> = {};
@@ -204,12 +136,6 @@ export async function unlinkedOf(data: ExtractResult, src: Store, rules = FILE_J
     out[u.oldBucket] = (await listAll(src, u.oldBucket)).filter((p) => !linked.has(p)).length;
   }
   return out;
-}
-
-function ask(name: string): Promise<string> {
-  const v = Deno.env.get(name);
-  if (v) return Promise.resolve(v);
-  return Promise.reject(new Error(`${name} 이 필요합니다. Git Bash 에서는 먼저 'read -rs ${name} && export ${name}' 로 넣으세요(입력이 안 보이고 셸 기록에 값이 남지 않음).`));
 }
 
 if (import.meta.main) {

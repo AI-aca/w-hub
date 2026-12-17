@@ -3,6 +3,7 @@
 //   0031 에 칸이 없는 값은 옮기지 않고 EXCLUDED(칸 단위 '일부러 다름')와 dropped(값 단위 개수)로 보고한다. 화면이 읽는 칸(score_breakdown·config)에 숨겨 넣지 않는다.
 // 순수 함수(DB 없음). 출력에는 개수·칸 이름만(학생 이름·점수 없음).
 import { type Kind, KINDS, type Rec, type Records } from "./diag_sheet.ts";
+import { mediaTarget } from "./diag_media.ts";
 
 /** 0031 에 칸이 없어 옮기지 않는 칸(종류 · 칸 · 까닭) */
 export const EXCLUDED: { kind: Kind; field: string; why: string }[] = [
@@ -118,8 +119,9 @@ export function projectDiag(src: Records, today = new Date(Date.now() + 9 * 3600
       linked_nos: d.linked_nos, max_play: d.max_play ?? 1,
     });
   }
-  for (const r of src.media) push("media", r.key, { ...r.data });
-  for (const r of src.brand) push("brand", r.key, { ...r.data });
+  // 종류(mime)는 저장 경로와 같은 규칙(diag_media.ts mediaTarget — 머리 바이트로 본 실제 종류, 없으면 이름 확장자)으로 정해 DB 줄·대조가 같은 값을 본다
+  for (const r of src.media) push("media", r.key, { ...r.data, mime: mediaTarget("media", r.data).mime });
+  for (const r of src.brand) push("brand", r.key, { ...r.data, mime: mediaTarget("brand", r.data).mime });
   for (const r of src.attempts) {
     const d = r.data, td = str(d.test_date).match(/^(\d{4}-\d{2}-\d{2})/)?.[1] ?? null;
     if (td == null && str(d.test_date) !== "") bump(dropped, "응시일 날짜 꼴 아님 → 빈 값");
