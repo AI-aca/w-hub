@@ -5,7 +5,7 @@ import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { resendOf } from "../../lib/resend.ts";
 import { fail, numIn } from "../../lib/util.ts";
-import { BANK, lockPaper, mediaIn, paperOf, paperParts, relink, textIn, verIn } from "../../lib/bank_data.ts";
+import { BANK, lockPaper, mediaIn, paperOf, paperParts, relink, richIn, verIn } from "../../lib/bank_data.ts";
 
 const out = async (tx: Tx, ws: string, paperId: number, extra: Record<string, unknown> = {}) => ({ ok: true, ...extra, ...(await paperParts(tx, ws, paperId)) });
 async function bundleOf(tx: Tx, ws: string, id: unknown) {
@@ -39,7 +39,7 @@ export default [
       const play = raw == null || raw === 0 || (typeof raw === "string" && /^\s*0*\s*$/.test(raw)) ? 1 : raw;
       const maxPlay = typeof play === "number" ? play : typeof play === "string" && /^\s*\d+\s*$/.test(play) ? Number(play) : NaN;
       if (!Number.isInteger(maxPlay) || maxPlay < 1 || maxPlay > 20) fail("최대 재생 횟수는 1부터 20까지 정수로 넣으세요(0·빈칸은 1번).");
-      const vals = { title: textIn(v.title ?? "", 2000, "묶음 질문"), body_html: textIn(v.body_html ?? "", 100000, "묶음 지문") };
+      const vals = { title: richIn(v.title, 2000, "묶음 질문"), body_html: richIn(v.body_html, 100000, "묶음 지문") };
       const isNew = body.id == null || body.id === "";
       const paperId = isNew ? (await paperOf(tx, ws, body.paper_id)).id : (await bundleOf(tx, ws, body.id)).paper_id;
       await lockPaper(tx, paperId);

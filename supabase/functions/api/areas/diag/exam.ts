@@ -14,10 +14,17 @@ import { aiGradeLater } from "../../lib/diag_ai.ts";
 import { MEDIA_BUCKET, VIEW_SECONDS } from "../../lib/bank_media.ts";
 import { signView } from "../../lib/storage.ts";
 import { fail, numIn } from "../../lib/util.ts";
+import { cleanRich } from "../../lib/rich_text.ts";
 
 type Reason = "wrong" | "locked" | "used" | "expired";
 /** 학생에게 줄 거절. 틀림(wrong)은 없는 코드든 이름이 틀린 코드든 같은 꼴(남은 횟수 없음) — 코드가 있는지 드러나지 않게(검수 Rv274 낮음 4) */
 const no = (reason: Reason) => ({ ok: false, reason });
+
+/** 학생에게 보내는 문항 글은 한 번 더 거른다(옮겨 온 옛 자료는 저장 거름을 지나지 않았다 — lib/rich_text.ts) */
+const cleanQ = (q: Record<string, unknown>) => ({
+  ...q, title_html: cleanRich(q.title_html), passage_html: cleanRich(q.passage_html),
+  choices: Array.isArray(q.choices) ? q.choices.map((c) => cleanRich(c)) : q.choices,
+});
 
 /** 같은 곳 오입력 한 번 더(돌려주는 값 = 이번으로 막혔는지) */
 async function placeFail(tx: Tx, place: string, now: Date): Promise<boolean> {
@@ -139,8 +146,8 @@ export default [
       for (const q of qs) if (typeof q.response === "string") responses[String(q.id)] = q.response;
       const pay = examPayload({
         paper: { title: paper?.title ?? "", time_limit_min: s.time_limit_min ?? 0 },
-        bundles: bs.map((b) => ({ id: b.id, title: b.title, body_html: b.body_html, image_media_id: b.image_media_id, has_audio: b.has_audio, max_play: maxPlays(b.audio_max_play) })),
-        questions: qs.map(({ response: _r, ...q }) => q), responses, clock: timeLeft(s, now), plays: att?.audio_plays,
+        bundles: bs.map((b) => ({ id: b.id, title: cleanRich(b.title), body_html: cleanRich(b.body_html), image_media_id: b.image_media_id, has_audio: b.has_audio, max_play: maxPlays(b.audio_max_play) })),
+        questions: qs.map(({ response: _r, ...q }) => cleanQ(q)), responses, clock: timeLeft(s, now), plays: att?.audio_plays,
         maxPlaysOf: Object.fromEntries(bs.filter((b) => b.has_audio).map((b) => [String(b.id), b.audio_max_play])),
       });
       return { ...pay, name: s.taker_name, media: media.map((m) => ({ id: m.id, path: m.storage_path })) };

@@ -4,6 +4,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { grow } from "../../../shared/ui/textbox";
+import { rich } from "../../../shared/ui/rich";
 import type { ExamBundle, ExamPaper, ExamQuestion } from "./types";
 
 export interface PaperState {
@@ -47,9 +48,9 @@ function left(q: ExamQuestion, s: PaperState, on: PaperActions): TemplateResult 
   const b = q.bundle_id ? s.paper.bundles.find((x) => x.id === q.bundle_id) ?? null : null;
   if (!b && !q.passage && !q.image) return html`<div class="dx-pass dx-empty note">이 문항은 지문이 없습니다.</div>`;
   return html`<div class="dx-pass">
-    ${b ? html`${b.title ? html`<h2 class="dx-sub">${b.title}</h2>` : nothing}${b.audio ? listen(b, s, on) : nothing}
-      ${b.body ? html`<div class="dx-text">${b.body}</div>` : nothing}${b.image ? html`<img class="dx-img" src=${b.image} alt="묶음 그림">` : nothing}` : nothing}
-    ${q.passage ? html`<div class="dx-text">${q.passage}</div>` : nothing}
+    ${b ? html`${b.title ? html`<h2 class="dx-sub">${rich(b.title)}</h2>` : nothing}${b.audio ? listen(b, s, on) : nothing}
+      ${b.body ? html`<div class="dx-text">${rich(b.body)}</div>` : nothing}${b.image ? html`<img class="dx-img" src=${b.image} alt="묶음 그림">` : nothing}` : nothing}
+    ${q.passage ? html`<div class="dx-text">${rich(q.passage)}</div>` : nothing}
   </div>`;
 }
 
@@ -61,14 +62,14 @@ function input(q: ExamQuestion, s: PaperState, on: PaperActions): TemplateResult
     return html`<div class="dx-choices" role="group" aria-label=${`${q.no}번 보기(여러 개 고르기)`}><p class="note">맞는 것을 모두 고르세요.</p>${q.choices.map((c, i) => {
       const key = String(i + 1);
       return html`<label class="dx-choice ${picked.has(key) ? "on" : ""}"><input type="checkbox" ?disabled=${off}
-        .checked=${live(picked.has(key))} @change=${(e: Event) => flip(key, (e.target as HTMLInputElement).checked)}><span class="dx-mark">${choiceMark(q.label, i)}</span><span>${c}</span></label>`;
+        .checked=${live(picked.has(key))} @change=${(e: Event) => flip(key, (e.target as HTMLInputElement).checked)}><span class="dx-mark">${choiceMark(q.label, i)}</span><span>${rich(c)}</span></label>`;
     })}</div>`;
   }
   if (q.kind === "choice") {
     return html`<div class="dx-choices" role="radiogroup" aria-label=${`${q.no}번 보기`}>${q.choices.map((c, i) => {
       const key = String(i + 1);
       return html`<label class="dx-choice ${v === key ? "on" : ""}"><input type="radio" name=${`dx-${q.id}`} ?disabled=${off}
-        .checked=${live(v === key)} @change=${() => on.answer(q.id, key)}><span class="dx-mark">${choiceMark(q.label, i)}</span><span>${c}</span></label>`;
+        .checked=${live(v === key)} @change=${() => on.answer(q.id, key)}><span class="dx-mark">${choiceMark(q.label, i)}</span><span>${rich(c)}</span></label>`;
     })}</div>`;
   }
   if (q.kind === "short") {
@@ -110,7 +111,7 @@ export function paperView(s: PaperState, on: PaperActions): TemplateResult {
       ${left(q, s, on)}
       <div class="dx-q">
         <h2 class="dx-sub">${q.no}번 <span class="note">${q.section}</span></h2>
-        <p class="dx-ask">${q.title}</p>
+        <p class="dx-ask">${rich(q.title)}</p>
         ${q.image ? html`<img class="dx-img" src=${q.image} alt=${`${q.no}번 그림`}>` : nothing}
         ${input(q, s, on)}
         <div class="dx-btns dx-move"><button class="btn" ?disabled=${s.idx === 0} @click=${() => on.go(s.idx - 1)}>◀ 이전</button>

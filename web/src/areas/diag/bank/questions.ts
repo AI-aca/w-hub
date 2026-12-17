@@ -1,10 +1,11 @@
 // 온라인 진단 › 문항 관리(문제은행 편집): 고른 시험지(왼쪽 위 칸 · 주소 p=)의 문항 목록과 묶음 목록.
 // 문항 줄을 누르면 문항 창(qedit.ts), ↑·↓ 로 순서 바꾸기(번호는 서버가 1부터 다시 매기고 묶음의 연결 번호도 고침). 묶음 줄을 누르면 묶음 창(bundle.ts).
-// 질문·지문은 글자로만 보인다(서식 태그는 그리지 않음 — 옮겨 온 서식 보기는 응시 화면에서 다룬다).
+// 질문은 서식(굵게·밑줄 등)째 두 줄까지 보인다(shared/ui/rich — 허용한 태그만 그림).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../../shared/core/api";
 import { SECTION_KO } from "../../../shared/core/diag_calc";
+import { rich } from "../../../shared/ui/rich";
 import { table, type Col, type TableState } from "../../../shared/ui/table";
 import { errMsg, toast } from "../../../shared/ui/ui";
 import type { App } from "../../../shell/app";
@@ -58,7 +59,7 @@ export function questionsMain(app: App): TemplateResult {
     { key: "qtype", label: "유형", value: (q) => q.qtype },
     { key: "difficulty", label: "난이도", value: (q) => q.difficulty },
     { key: "score", label: "배점", value: (q) => q.score, num: true, cell: (q) => pts(q.score) },
-    { key: "title", label: "질문", value: (q) => plain(q.title_html), left: true, wrap: true, cell: (q) => html`${plain(q.title_html) || html`<span class="note">질문 없음</span>`}${q.image_media_id ? html` <span class="chip">그림</span>` : nothing}` },
+    { key: "title", label: "질문", value: (q) => plain(q.title_html), left: true, wrap: true, cell: (q) => html`${plain(q.title_html) ? html`<span class="rich-clip" data-testid="diag-q-rich">${rich(q.title_html)}</span>` : html`<span class="note">질문 없음</span>`}${q.image_media_id ? html` <span class="chip">그림</span>` : nothing}` },
     { key: "answer", label: "정답", value: (q) => ansText(q) },
     { key: "bundle", label: "묶음", value: (q) => (q.bundle_id ? bundleNo.get(q.bundle_id) ?? 0 : null), cell: (q) => (q.bundle_id ? `묶음 ${bundleNo.get(q.bundle_id) ?? ""}` : "-") },
     { key: "order", label: "순서", value: () => null, cell: (q) => html`<span class="diag-ord" @click=${(e: Event) => e.stopPropagation()}>
@@ -76,7 +77,7 @@ export function questionsMain(app: App): TemplateResult {
 function bundleCard(app: App, rows: Bundle[]): TemplateResult {
   const cols: Col<Bundle>[] = [
     { key: "n", label: "묶음", value: (b) => rows.indexOf(b) + 1, num: true, cell: (b) => `묶음 ${rows.indexOf(b) + 1}` },
-    { key: "title", label: "묶음 질문", value: (b) => b.title, left: true, wrap: true, cell: (b) => plain(b.title) || plain(b.body_html, 40) || html`<span class="note">비어 있음</span>` },
+    { key: "title", label: "묶음 질문", value: (b) => b.title, left: true, wrap: true, cell: (b) => (plain(b.title) ? html`<span class="rich-clip">${rich(b.title)}</span>` : plain(b.body_html, 40) || html`<span class="note">비어 있음</span>`) },
     { key: "nos", label: "묶인 문항", value: (b) => b.linked_nos, cell: (b) => b.linked_nos || "-" },
     { key: "media", label: "파일", value: () => null, cell: (b) => html`${b.image_media_id ? html`<span class="chip">그림</span>` : nothing}${b.audio_media_id ? html`<span class="chip">듣기 ${b.audio_max_play || 1}회</span>` : nothing}${!b.image_media_id && !b.audio_media_id ? "-" : nothing}` },
   ];

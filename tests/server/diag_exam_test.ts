@@ -78,6 +78,13 @@ Deno.test({ name: "② 정답 미노출: 시작·불러오기·저장·듣기·�
   eq(ld.remaining_sec > 1700 && ld.remaining_sec <= 1800, true);
   eq(ld.audio_left, { [P.bundle]: 2 });
   eq(ld.questions[0].choices, ["가", "나", "다"]);
+  // 응시 화면으로 보낼 때도 거른다(옮겨 온 자료는 저장 거름을 지나지 않음): DB 에 바로 넣은 위험한 글 → 허용 태그만
+  const [q0] = await sql`select title_html, passage_html, choices from bank.questions where id = ${P.q[0]}`;
+  await sql`update bank.questions set title_html = ${"<u>밑줄</u><img src=x onerror=alert(1)><script>alert(1)</script>"}, passage_html = ${"<b onclick=x>굵게</b>"},
+    choices = ${sql.json(["<a href=\"javascript:alert(1)\">가</a>", "나", "다"])} where id = ${P.q[0]}`;
+  const lx = ok200(await call({ action: "diagLoad", session: b.session })).questions.find((q: J) => q.id === P.q[0]);
+  eq([lx.title_html, lx.passage_html, lx.choices], ["<u>밑줄</u>", "<b>굵게</b>", ["가", "나", "다"]], "불러오기 거름");
+  await sql`update bank.questions set title_html = ${q0.title_html}, passage_html = ${q0.passage_html}, choices = ${sql.json(q0.choices)} where id = ${P.q[0]}`;
   all.push(ok200(await call({ action: "diagSubmit", session: b.session, answers: { [P.q[1]]: "apple" } })));
   for (const r of all) {
     eq(secretPaths(r), [], JSON.stringify(r).slice(0, 300));

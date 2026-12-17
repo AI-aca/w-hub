@@ -7,6 +7,8 @@ import { api } from "../../../shared/core/api";
 import { DIFFS, QTYPES, SECTION_KO, SECTIONS } from "../../../shared/core/diag_calc";
 import { sendKeys } from "../../../shared/core/resend";
 import { grow } from "../../../shared/ui/textbox";
+import { richEdit } from "../../../shared/ui/rich_edit";
+import { richPlain } from "../../../shared/core/rich_text";
 import { ask, busyFlag, errMsg, openDialog, savingLeave, toast } from "../../../shared/ui/ui";
 import type { App } from "../../../shell/app";
 import { type Parts, type Question, S, setParts } from "./state";
@@ -28,7 +30,7 @@ export function questionDialog(app: App, paperId: number, q: Question | null): v
   const sv = busyFlag();
   let err = "";
   // 끝에 남은 빈 보기는 빼고 저장(새 문항 창은 빈 칸 넷으로 열림 — 셋만 쓰면 학생 화면에 빈 ④가 보였다)
-  const filled = (cs: string[]) => { const a = [...cs]; while (a.length > 1 && !a[a.length - 1].trim()) a.pop(); return a; };
+  const filled = (cs: string[]) => { const a = [...cs]; while (a.length > 1 && !richPlain(a[a.length - 1])) a.pop(); return a; };
   const values = () => ({ ...f, score: Number(f.score), choices: f.qtype === "객관형" ? filled(f.choices) : [] });
   const send = async (redraw: () => void, close: () => void, action: string, body: Record<string, unknown>, msg: string, done?: () => void) => {
     err = "";
@@ -54,15 +56,15 @@ export function questionDialog(app: App, paperId: number, q: Question | null): v
     <label class="fld"><span>배점</span><input type="number" min="0" step="0.5" inputmode="decimal" data-testid="diag-q-score" .value=${live(f.score)}
       @input=${(e: Event) => { f.score = (e.target as HTMLInputElement).value; }}></label>
     <label class="fld"><span>묶음</span><select class="sel" aria-label="묶음" .value=${live(String(f.bundle_id ?? ""))} @change=${(e: Event) => { f.bundle_id = Number((e.target as HTMLSelectElement).value) || null; }}>
-      <option value="">묶지 않음</option>${bundles.map((b, i) => html`<option value=${String(b.id)} ?selected=${b.id === f.bundle_id}>묶음 ${i + 1}${b.title ? ` · ${b.title.slice(0, 30)}` : ""}</option>`)}</select></label>
-    <label class="fld full"><span>질문</span><textarea ${grow()} data-testid="diag-q-title" maxlength="20000" .value=${live(f.title_html)} @input=${(e: Event) => { f.title_html = (e.target as HTMLTextAreaElement).value; }}></textarea></label>
-    <label class="fld full"><span>지문(있을 때만)</span><textarea ${grow()} maxlength="100000" .value=${live(f.passage_html)} @input=${(e: Event) => { f.passage_html = (e.target as HTMLTextAreaElement).value; }}></textarea></label>
+      <option value="">묶지 않음</option>${bundles.map((b, i) => html`<option value=${String(b.id)} ?selected=${b.id === f.bundle_id}>묶음 ${i + 1}${richPlain(b.title) ? ` · ${richPlain(b.title).slice(0, 30)}` : ""}</option>`)}</select></label>
+    <div class="fld full"><span>질문</span>${richEdit({ value: f.title_html, set: (v) => { f.title_html = v; }, label: "질문", testid: "diag-q-title" })}</div>
+    <div class="fld full"><span>지문(있을 때만)</span>${richEdit({ value: f.passage_html, set: (v) => { f.passage_html = v; }, label: "지문", testid: "diag-q-passage" })}</div>
     ${mediaField(app, { paperId, kind: "image", label: "문항 그림", id: f.image_media_id, disabled: sv.busy, set: (id) => { f.image_media_id = id; }, redraw })}
     ${f.qtype === "객관형" ? html`<div class="fld full"><span>보기 · 정답(맞는 보기를 모두 켜세요)</span>
       <div class="diag-choices">${f.choices.map((c, i) => html`<div class="diag-choice">
         <label class="diag-ok"><input type="checkbox" aria-label=${`보기 ${i + 1} 정답`} .checked=${live(picked().has(String(i + 1)))} @change=${() => { toggle(i + 1); redraw(); }}>
           <b>${label(i + 1, f.label_type)}</b></label>
-        <input aria-label=${`보기 ${i + 1}`} data-testid=${`diag-q-choice-${i + 1}`} maxlength="2000" .value=${live(c)} @input=${(e: Event) => { f.choices[i] = (e.target as HTMLInputElement).value; }}>
+        ${richEdit({ value: c, set: (v) => { f.choices[i] = v; }, label: `보기 ${i + 1}`, testid: `diag-q-choice-${i + 1}`, oneLine: true })}
         <button type="button" class="btn sm" aria-label=${`보기 ${i + 1} 빼기`} title="보기 빼기" ?disabled=${f.choices.length <= 1}
           @click=${() => { f.choices.splice(i, 1); f.answer = [...picked()].map(Number).filter((n) => n !== i + 1).map((n) => (n > i + 1 ? n - 1 : n)).join(","); redraw(); }}>✕</button></div>`)}</div>
       <div class="diag-row"><button type="button" class="btn sm" ?disabled=${f.choices.length >= 10} @click=${() => { f.choices.push(""); redraw(); }}>+ 1개 보기</button>
