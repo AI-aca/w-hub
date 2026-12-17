@@ -185,6 +185,15 @@ export const withHead = (hd: TemplateResult, body: TemplateResult): TemplateResu
 const watched = new WeakSet<HTMLElement>();
 export function markMore(box: HTMLElement): void {
   const set = () => {
+    // 머리 단추 묶음(.hacts): 가장 넓은 단추 폭(+ 초점 테두리 자리) = 제목 줄에 남아야 하는 폭(app.css 767 아래 flex-basis). 그만큼 남으면 제목 줄에서 밀고,
+    //   아니면 다음 줄 — 어느 쪽이든 초점 간 단추 하나는 늘 다 보인다(제목 줄 자리가 단추 하나보다 좁아 잘린 채로 남지 않게).
+    //   넘침(data-more)보다 먼저 잰다: 이 값을 바꾸면 상자 자리가 바뀌는데, 바뀐 뒤 크기가 앞서 알린 크기와 같으면 ResizeObserver 가 다시 부르지 않아
+    //   넘침을 바꾸기 전 배치로 잰 채 남는다(검사 서버 390 '넘치면 오른쪽 끝을 흐림' 실패)
+    if (box.classList.contains("hacts")) {
+      const pad = parseFloat(getComputedStyle(box).paddingLeft) + parseFloat(getComputedStyle(box).paddingRight);
+      const w = `${Math.ceil(Math.max(0, ...[...box.children].map((c) => (c as HTMLElement).offsetWidth)) + pad)}px`;
+      if (box.style.getPropertyValue("--hacts-min") !== w) box.style.setProperty("--hacts-min", w);
+    }
     // 옆으로 굴릴 수 있는 상자만(넓은 화면의 표 상자처럼 굴림이 없는 상자는 넘쳐도 흐리지 않음 — 굴려 볼 수 없으므로)
     const ox = getComputedStyle(box).overflowX;
     const max = ox === "auto" || ox === "scroll" ? box.scrollWidth - box.clientWidth : 0;
@@ -194,13 +203,6 @@ export function markMore(box: HTMLElement): void {
     const l = `${box.scrollLeft}px`, t = `${box.scrollTop}px`;
     if (box.style.getPropertyValue("--more-l") !== l) box.style.setProperty("--more-l", l);
     if (box.style.getPropertyValue("--more-t") !== t) box.style.setProperty("--more-t", t);
-    // 머리 단추 묶음(.hacts): 가장 넓은 단추 폭(+ 초점 테두리 자리) = 제목 줄에 남아야 하는 폭(app.css 767 아래 flex-basis). 그만큼 남으면 제목 줄에서 밀고,
-    //   아니면 다음 줄 — 어느 쪽이든 초점 간 단추 하나는 늘 다 보인다(제목 줄 자리가 단추 하나보다 좁아 잘린 채로 남지 않게)
-    if (box.classList.contains("hacts")) {
-      const pad = parseFloat(getComputedStyle(box).paddingLeft) + parseFloat(getComputedStyle(box).paddingRight);
-      const w = `${Math.ceil(Math.max(0, ...[...box.children].map((c) => (c as HTMLElement).offsetWidth)) + pad)}px`;
-      if (box.style.getPropertyValue("--hacts-min") !== w) box.style.setProperty("--hacts-min", w);
-    }
   };
   if (!watched.has(box)) {
     watched.add(box);
