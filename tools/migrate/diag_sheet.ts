@@ -42,6 +42,20 @@ export interface DiagSource {
   /** AI 지시문(옛 코드에서 글자 그대로 떼어 온 것) */
   prompts: { key: string; text: string }[];
 }
+/** AI 지시문 key 4개(8-B lib/diag_ai.ts 가 읽는 것)와 옛 출처(옛 화면 코드 안 글이 있던 함수) 짝. --prompts 의 key 는 둘 중 하나로 쓴다.
+ *  옛 출처에는 저장된 글이 없어 사람이 W-HUB 모양으로 고쳐 쓴 글을 넣는다(옛 출처 → key 짝은 8-B 지시문 화면 PR 의 표). 문항 만들기 도우미 등 다른 key 는 멈춤 */
+export const PROMPT_KEYS = ["common", "grade", "overall", "section"] as const;
+const PROMPT_FROM: Record<string, (typeof PROMPT_KEYS)[number]> = {
+  getGradeTone: "common", gradeWithAI: "grade", generateOverallComment: "overall", generateSectionComments: "section",
+};
+/** 답 모양 이름(8-B 지시문 화면의 저장 규칙과 같음 — 없으면 AI 답을 읽지 못함) */
+const PROMPT_NEEDS: Partial<Record<string, string>> = { grade: "score", overall: "comment", section: "comments" };
+function promptKey(k: string): string {
+  if ((PROMPT_KEYS as readonly string[]).includes(k)) return k;
+  const to = PROMPT_FROM[k];
+  if (!to) throw new Error(`AI 지시문 '${k}': key 는 ${PROMPT_KEYS.join("·")} 또는 옛 출처 ${Object.keys(PROMPT_FROM).join("·")} 가운데 하나여야 합니다.`);
+  return to;
+}
 /** 일부러 다름: 정규화 규칙마다 바뀐 줄 key 목록(값은 넣지 않음) */
 export interface Intentional { rule: string; kind: Kind; keys: string[] }
 /** 원본 불일치: 원본 안에서 이미 안 맞는 것(원본값을 그대로 옮기고 따로 보고) */
@@ -142,7 +156,8 @@ function parseSettings(sheets: ReadSheet[], out: Records, keys: SettingKey[]): {
     const v = s(row[1]);
     if (k === "categories") { categories = v; keys.push({ key: k, moved: true, why: "시험지 목록 → 시험지" }); return; }
     if (k === "classes") { classes = v; keys.push({ key: k, moved: true, why: "학급 목록 → 학급" }); return; }
-    keys.push({ key: k, moved: true, why: "설정 값 그대로" });
+    // 원본 대조용으로 설정 줄은 읽지만 W-HUB 로는 옮기지 않는다(총괄 결정 B안 — diag_project.ts EXCLUDED 'settings', 검수 Rv272 L4)
+    keys.push({ key: k, moved: false, why: "설정 값 — 0031 에 담을 표 없음(B안, 옮기지 않음)" });
     out.settings.push({ key: `set:${k}`, data: { key: k, value: v } });
   });
   return { categories, classes };
@@ -269,8 +284,11 @@ export function parseDiag(src: DiagSource): DiagParsed {
   }
   for (const m of src.brand) out.brand.push({ key: `brand:${m.name}`, data: { name: m.name, drive_id: m.drive_id, bytes: m.bytes, sha256: m.sha256 } });
   for (const p of src.prompts) {
-    if (out.prompts.some((x) => x.key === `prompt:${p.key}`)) throw new Error(`AI 지시문 '${p.key}': 같은 키가 두 번 있습니다.`);
-    out.prompts.push({ key: `prompt:${p.key}`, data: { text: p.text } });
+    const k = promptKey(p.key), need = PROMPT_NEEDS[k];
+    if (out.prompts.some((x) => x.key === `prompt:${k}`)) throw new Error(`AI 지시문 '${p.key}': 같은 키(${k})가 두 번 있습니다.`);
+    if (!p.text.trim()) throw new Error(`AI 지시문 '${p.key}': 글이 비어 있습니다.`);
+    if (need && !p.text.includes(need)) throw new Error(`AI 지시문 '${p.key}': 답 모양의 이름 ${need} 가 없습니다(서버가 AI 답에서 이 이름을 읽음).`);
+    out.prompts.push({ key: `prompt:${k}`, data: { text: p.text } });
   }
   return {
     records: out, intentional: [...ctx.intentional.values()], mismatches: ctx.mismatches, settingKeys, notes: ctx.notes, dupIds: ctx.dupIds, unlisted,

@@ -93,10 +93,11 @@ export function fakeSource(seed = 1): DiagSource {
     backups: [paperFolder("A_가상 지운 시험_백업_20261101_093000", { prefix: "pc", questions: 4, students: 3, bundles: 0 }, r)],
     brand: [media("brand", 1, "png"), media("brand", 2, "png")].map((m, i) => ({ ...m, name: i ? "academy_banner.png" : "academy_logo.png" })),
     prompts: [
-      { key: "diag_grade", text: "가상 채점 지시문\n  들여쓰기 그대로 " },
-      { key: "diag_comment_section", text: "가상 영역 코멘트 지시문" },
-      { key: "diag_comment_overall", text: "가상 종합 코멘트 지시문" },
-      { key: "diag_question_assist", text: "가상 문항 보조 지시문" },
+      // key 는 W-HUB key 4개 또는 옛 출처 이름(둘 다 받음 — tools/migrate/diag_sheet.ts PROMPT_KEYS)
+      { key: "gradeWithAI", text: "가상 채점 지시문 score\n  들여쓰기 그대로 " },
+      { key: "section", text: "가상 영역 코멘트 지시문 comments" },
+      { key: "generateOverallComment", text: "가상 종합 코멘트 지시문 comment" },
+      { key: "common", text: "가상 공통 지시문" },
     ],
   };
 }
