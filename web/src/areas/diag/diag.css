@@ -22,6 +22,7 @@
 /* 묶음 창: 묶을 문항 고르기 */
 .diag-qpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:var(--sp-1) var(--sp-3)}
 .diag-qp{display:flex;align-items:center;gap:var(--sp-1);min-width:0}
+.diag-qp b{white-space:nowrap}
 .diag-qp .note{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* 학급 목록 */
 .diag-classes{display:flex;flex-direction:column;gap:var(--sp-dense)}

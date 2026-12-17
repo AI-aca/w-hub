@@ -1,5 +1,5 @@
 // 온라인 진단 › 성적표(성적·온라인 진단 보기): 제출한 응시 목록 → 줄을 누르면 출력물 보기 창(앞·뒤 학생 · 인쇄 · PDF).
-//   종이: 총점·백분위·성취 단계 · 영역 5(점수·상위 %·단계·학급 평균) · 난이도 · 학급 추천 · 코멘트. 확정 전 점수는 '채점 확정 전' 표시.
+//   종이: 총점·백분위·성취 단계(문항이 없는 영역은 백분위·단계·학급 평균을 '-' — 0/0 을 '상위 50% · 평범'으로 보이지 않게) · 영역 5(점수·상위 %·단계·학급 평균) · 난이도 · 학급 추천 · 코멘트. 확정 전 점수는 '채점 확정 전' 표시.
 //   종이 아래(인쇄 안 됨): 학급 고르기·최저학급 평균 · 코멘트 고쳐 쓰기·AI 로 만들기(편집 권한만).
 //   서버: diagReport · diagCommentSave · diagCommentAi(supabase/functions/api/areas/diag/report.ts·comments.ts).
 import { html, nothing, type TemplateResult } from "lit-html";
@@ -38,7 +38,7 @@ async function load(app: App): Promise<void> {
 
 export function reportMain(app: App): TemplateResult {
   if (C.ws !== app.ws) Object.assign(C, { ws: app.ws, pid: -1, rows: null, err: "" });
-  if (!S.pid) return withHead(head({ title: "성적표" }), pickFirst("이 시험지의 성적표"));
+  if (!S.pid) return withHead(head({ title: "성적표" }), pickFirst("이 시험지의 성적표", app.ws));
   if (C.pid !== S.pid) { C.rows = null; void load(app); }
   const rows = C.rows;
   const hd = head({ title: "성적표", chips: html`${paperChip()}${rows ? html`<span class="chip">${rows.length}명</span>` : nothing}`,
@@ -77,7 +77,7 @@ function sheet(app: App, r: Rep): TemplateResult {
     <h4>영역별</h4>
     <div class="tbox"><table class="t"><thead><tr><th class="left">영역</th><th>점수</th><th>정답률</th><th>백분위</th><th>단계</th><th>학급 평균</th></tr></thead><tbody>
       ${r.sections.map((s) => html`<tr><td class="left">${s.ko}</td><td>${pt(s.s)} / ${pt(s.m)}</td><td>${s.m ? `${Math.round((s.s / s.m) * 100)}%` : "-"}</td>
-        <td>${pctText(s.pct)}</td><td>${s.level}</td><td>${avg?.[s.key as keyof AvgSet] != null ? pt(Math.round(avg[s.key as keyof AvgSet]! * 10) / 10) : "-"}</td></tr>`)}
+        <td>${s.m ? pctText(s.pct) : "-"}</td><td>${s.m ? s.level : "-"}</td><td>${s.m && avg?.[s.key as keyof AvgSet] != null ? pt(Math.round(avg[s.key as keyof AvgSet]! * 10) / 10) : "-"}</td></tr>`)}
       <tr><td class="left"><b>합계</b></td><td><b>${score(a.total, a.max)}</b></td><td>${a.max ? `${Math.round(((a.total ?? 0) / a.max) * 100)}%` : "-"}</td><td>${pctText(r.overall.pct)}</td><td>${r.overall.level}</td>
         <td>${avg?.total != null ? pt(Math.round(avg.total * 10) / 10) : "-"}</td></tr></tbody></table></div>
     <h4>난이도별</h4>

@@ -30,7 +30,7 @@ const bar = (v: number | null): TemplateResult => html`<span class="diag-bar" ar
 
 export function statsMain(app: App): TemplateResult {
   if (C.ws !== app.ws) Object.assign(C, { ws: app.ws, pid: -1, data: null, err: "" });
-  if (!S.pid) return withHead(head({ title: "통계" }), pickFirst("이 시험지의 통계"));
+  if (!S.pid) return withHead(head({ title: "통계" }), pickFirst("이 시험지의 통계", app.ws));
   if (C.pid !== S.pid) { C.data = null; void load(app); }
   const d = C.data;
   const hd = head({ title: "통계", chips: html`${paperChip()}`, actions: html`<button class="btn" @click=${() => void load(app)}>새로 불러오기</button>` });
