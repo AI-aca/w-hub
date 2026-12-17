@@ -14,7 +14,7 @@ import postgres from "postgres";
 import { race, same, watch } from "./race.ts";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 import { FAKE_KEY, serveStorage } from "./fake_storage.ts";
-import { orderTerm, schoolCore } from "../../supabase/functions/api/lib/exam_ai_meta.ts";
+import { judgeMeta, mergeMeta, orderTerm, schoolCore } from "../../supabase/functions/api/lib/exam_ai_meta.ts";
 import { testPort } from "../local/ports.mjs";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 
@@ -115,9 +115,17 @@ async function wait(id: number, want: string[]): Promise<J> {
 const qs = (n: number, from = 1) => Array.from({ length: n }, (_, i) => ({ number: String(from + i), points: "4", blocks: [{ type: "text", text: `가상 문항 ${from + i}` }] }));
 const cancel = async (id: number) => { await W("ed", "anaAiCancel", { run_id: id }); };
 
-Deno.test({ name: "판정 규칙(순수): 1차·2차 지필 · 시·도 이름 떼기", ...opts, fn: () => {
+Deno.test({ name: "판정 규칙(순수): 1차·2차 지필 · 시·도 이름 떼기(한쪽만 · 학교 종류만 남으면 안 뗌)", ...opts, fn: () => {
   eq([orderTerm("1차 지필평가"), orderTerm("2차 지필"), orderTerm("1차·2차"), orderTerm("3차 지필"), orderTerm("중간고사")], ["중간", "기말", null, null, null]);
+  eq([orderTerm("1·2차 지필"), orderTerm("1,2차"), orderTerm("1~2차 지필평가")], [null, null, null], "묶어 적은 1·2차는 둘 다(검수 Rv286 2차 5)");
   eq([schoolCore("인천가람중학교"), schoolCore("서울특별시 가람중"), schoolCore("가람중학교"), schoolCore("경기중")], ["가람중", "가람중", "가람중", "경기중"]);
+  eq([schoolCore("서울여자고등학교"), schoolCore("부산여고"), schoolCore("대구남중")], ["서울여자고", "부산여고", "대구남중"], "뗀 뒤 학교 종류뿐이면 안 뗌");
+  // 검수 Rv286 2차 꼭 1: 고른 학교 '부산여자고', 시험지 '서울여자고등학교'(명부에 없음) → 같은 학교로 보지 않음
+  const cur = (name: string) => ({ school_id: 1, school: name, year: 2026, grade: 2, semester: 1, period: "중간", subject: "수학", center_id: 1 });
+  const j = (sheet: string, roster: string[], pick = 0) => judgeMeta(mergeMeta([{ page_key: "f1p1", meta: { school: { text: sheet } } }]), cur(roster[pick]), roster.map((n, i) => ({ id: i + 1, name: n, center_id: 1 })), ["수학"]).fields.school;
+  eq([j("서울여자고등학교", ["부산여자고"]).state, j("서울여자고등학교", ["부산여자고"]).reason], ["mismatch", "not_in_roster"]);
+  eq([j("인천 가람중학교", ["가람중"]).state, j("가람중학교", ["인천가람중"]).state], ["match", "match"], "한쪽만 떼면 같음(시험지만 · 명부만)");
+  eq(j("서울가람중", ["부산가람중"]).state, "mismatch", "양쪽을 다 떼지 않음");
 }});
 
 Deno.test({ name: "준비: 계정·과목(수학·국어)·학교·선택 목록·AI 키·지시문", ...opts, fn: async () => {
@@ -287,7 +295,22 @@ Deno.test({ name: "한글 변환 전용(결정 1): ①② 뒤 검수(원문) · 
   ok200(await W("ed", "anaAiRedo", { run_id: id, what: "analyze", dup_ok: true }));
   const g2 = await wait(id, ["review"]);
   eq([g2.run.mode, g2.run.draft.questions.length, g2.run.draft.comment], ["full", 3, "가상 총평입니다."]);
+  // 빈 줄([+ 1문항] 직후)이 있어도 줄마다 딸린 id·범주를 잃지 않음(questionsIn 과 같은 빈 줄 기준 — 검수 Rv286 2차 8)
+  const d = g2.run.draft, blank = { no: "", form: "", source: "", qtype: "", unit: "", difficulty: "", variant: "", content: " \u0007 ", note: "" };
+  const sv = ok200(await W("ed", "anaAiDraft", { run_id: id, draft_ver: g2.run.draft_ver, ...d, questions: [d.questions[0], blank, ...d.questions.slice(1)],
+    ids: [d.ids[0], "", ...d.ids.slice(1)], cats: ["신경향", "융합", ...d.cats.slice(1)] }));
+  const g3 = ok200(await W("ed", "anaAiGet", { run_id: id }));
+  eq([sv.n, g3.run.draft.ids, g3.run.draft.cats], [3, d.ids, ["신경향", ...d.cats.slice(1)]]);
   await cancel(id);
+  // 한글 변환 전용은 AI 대상 과목 제한이 없음(국어) — 분석 이어 하기는 제한(검수 Rv286 2차 7)
+  const kk = key("나래중", { subject: "국어" });
+  code(await W("ed", "anaAiStart", { ...kk, files: [{ kind: "jpg", size: 10 }], pages: [{ file: 1 }], client_key: ck() }), 409, "subject_off");
+  eq(ok200(await W("ed", "anaAiCheck", { ...kk, mode: "hwpx" })).block, null);
+  const id3 = await start("ed", kk, [{ meta: META({ school: { text: "나래중학교" }, subject: { text: "국어", value: "국어" } }), qs: qs(1) }], { mode: "hwpx" });
+  const g4 = await wait(id3, ["review"]);
+  eq([g4.run.mode, g4.run.status], ["hwpx", "review"]);
+  code(await W("ed", "anaAiRedo", { run_id: id3, what: "analyze", dup_ok: true }), 409, "subject_off");
+  await cancel(id3);
 }});
 
 Deno.test({ name: "같은 학교 확인(결정 10) · 1차 지필 → 중간(결정 7) · 올리기 멈춤(결정 12, 서버 시각)", ...opts, fn: async () => {
@@ -302,6 +325,13 @@ Deno.test({ name: "같은 학교 확인(결정 10) · 1차 지필 → 중간(결
   const g2 = await wait(id, ["review"]);
   eq([g2.run.meta_check.fields.school.ok_by_teacher, g2.run.school_id], [true, SC["아라중"]]);
   await cancel(id);
+  // 검수 Rv286 2차 꼭 2: 시험지 학교가 명부의 다른 학교(자람중)와 이름이 같으면 같은 학교 확인을 받지 않음
+  const id2 = await start("ed", key("아라중"), [{ meta: META({ school: { text: "자람중학교" } }), qs: qs(1) }]);
+  const g3 = await wait(id2, ["meta"]);
+  eq([g3.run.meta_check.fields.school.state, g3.run.meta_check.fields.school.reason ?? null, g3.run.meta_check.fields.school.sheet], ["mismatch", null, "자람중"]);
+  code(await W("ed", "anaAiMeta", { run_id: id2, choice: "school_ok" }), 409, "bad_state");
+  eq((await W("ed", "anaAiGet", { run_id: id2 })).json.run.status, "meta", "그대로 멈춤");
+  await cancel(id2);
   // 올리기 멈춤: 올리는 중으로 10분 넘게(서버 시각)
   const r = ok200(await W("ed", "anaAiStart", { ...key("자람중"), files: [{ kind: "jpg", size: 10 }], pages: [{ file: 1 }], client_key: ck() }));
   eq(ok200(await W("ed", "anaAiGet", { run_id: r.run_id })).up_stalled, false);

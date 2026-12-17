@@ -109,12 +109,12 @@ function main(app: App, tab: string, cond: TemplateResult): TemplateResult {
 }
 
 /** [시험지로 AI 분석]: 이 과목 형식의 AI 키·지시문이 없으면(한글 변환 전용도 못 하면) 꺼 두고 까닭을 단추 설명으로(입시 aiBlock 과 같은 방식). 따라 보는 분석이 있으면 숨김
- *  AI 대상 과목이 아니면 단추를 숨기지 않고 끈 채 까닭을 옆에 글로 보인다(총괄 결정 11) */
+ *  AI 대상 과목이 아니면 까닭을 옆에 글로 보인다(총괄 결정 11). 한글 변환 전용은 대상 과목과 상관없이 쓸 수 있어 그때는 단추를 켜 둔다(검수 Rv286 2차 7) */
 function aiButton(app: App): TemplateResult {
   if (AIS.runId && AIS.got && !["confirmed", "cancelled"].includes(AIS.got.run.status)) return html``;
   const full = AIS.ready ? AIS.ready[E.layout === "english" ? "english" : "basic"] : null;
-  const off = subjectOff(A.subject), b = off ?? (full && AIS.ready?.hwpx ? full : null);
-  return html`${off ? html`<span class="note" data-testid="ai-subject-off">${off.msg}</span>` : nothing}<button class="btn" ?disabled=${E.busy || !AIS.ready || !!b} title=${b?.msg ?? (AIS.ready ? "시험지 그림을 올려 AI 가 문항을 분석합니다" : AIS.readyBad ? "AI 준비 상태를 받지 못했습니다. 잠시 뒤 다시 확인합니다." : "AI 준비 상태를 확인하는 중…")}
+  const off = subjectOff(A.subject), hx = AIS.ready?.hwpx ?? null, b = off ? hx : full && hx ? full : null; // 대상 과목이 아니어도 한글 변환만은 됨 — 그것도 못 하면(키·지시문) 끔
+  return html`${off ? html`<span class="note" data-testid="ai-subject-off">${off.msg}${hx ? "" : " 한글 변환만 할 수 있습니다."}</span>` : nothing}<button class="btn" ?disabled=${E.busy || !AIS.ready || !!b} title=${b?.msg ?? (AIS.ready ? "시험지 그림을 올려 AI 가 문항을 분석합니다" : AIS.readyBad ? "AI 준비 상태를 받지 못했습니다. 잠시 뒤 다시 확인합니다." : "AI 준비 상태를 확인하는 중…")}
     @click=${() => openAiStart(app)}>시험지로 AI 분석</button>`;
 }
 

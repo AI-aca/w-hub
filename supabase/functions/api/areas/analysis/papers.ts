@@ -41,7 +41,8 @@ const dataOf = async (tx: Tx, p: PaperRow): Promise<BackupData> =>
   ({ author: p.author, comment: p.comment, memo: p.memo, questions: await questionsOf(tx, p.id), saved_at: p.updated_at, saved_by: p.by_name });
 
 async function writeQs(tx: Tx, id: number, qs: Question[]) {
-  // 범주(0037 category — AI 확정이 쓰는 칸, 수동 입력 칸이 아님)는 통째로 다시 쓸 때 번호·내용이 같은 줄에 이어 둔다(총괄 결정 6)
+  // 범주(0037 category — AI 확정이 쓰는 칸, 수동 입력 칸이 아님)는 통째로 다시 쓸 때 번호·내용이 같은 줄에 이어 둔다(총괄 결정 6).
+  //   일부러: 손으로 다시 저장(anaSave)해도 범주가 지워지지 않게 하려는 것. AI 확정은 이 뒤에 초안 범주로 덮어쓰되, AI 가 모름(빈 값)이라 한 줄은 덮지 않아 옛 범주가 남는다(검수 Rv286 2차 8)
   const kept = await tx`select no, content, category from exam_analysis.paper_questions where paper_id = ${id} and category <> ''`;
   const cat = new Map(kept.map((r) => [`${r.no}\u0000${r.content}`, r.category as string]));
   await tx`delete from exam_analysis.paper_questions where paper_id = ${id}`;

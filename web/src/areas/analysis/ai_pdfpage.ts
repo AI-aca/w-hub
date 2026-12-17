@@ -64,8 +64,23 @@ export function pdfCropper() {
   };
 }
 
-/** PDF 하나를 쪽 그림으로: onPage(쪽 번호, 그림) 를 쪽마다 부른다(false 를 돌려주면 멈춤 — 쪽 수 한도). 쪽 수를 먼저 알린다(onCount) */
-export async function renderPdf(data: ArrayBuffer, onCount: (n: number) => void, onPage: (no: number, img: PageImages) => boolean | Promise<boolean>): Promise<void> {
+/** 한 쪽을 쪽 그림으로(그린 Canvas 는 바로 놓아줌) */
+async function drawPage(doc: Awaited<Doc["promise"]>, no: number): Promise<PageImages> {
+  const page = await doc.getPage(no);
+  const c = document.createElement("canvas");
+  try {
+    const one = page.getViewport({ scale: 1 });
+    const vp = page.getViewport({ scale: PAGE_PX / Math.max(one.width, one.height) });
+    c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+    await page.render({ canvas: c, viewport: vp, background: "white" }).promise;
+    return await pageImages(c, 0);
+  } finally { c.width = 0; c.height = 0; page.cleanup(); }
+}
+
+/** PDF 하나를 쪽 그림으로: onPage(쪽 번호, 그림) 를 쪽마다 부른다(false 를 돌려주면 멈춤 — 쪽 수 한도). 쪽 수를 먼저 알린다(onCount).
+ *  한 쪽을 그리지 못하면 그 쪽만 건너뛰고 onFail(쪽 번호)로 알린 뒤 다음 쪽을 그린다(검수 Rv286 2차 4 — 앞 쪽만 남고 어느 쪽이 빠졌는지 모르던 것) */
+export async function renderPdf(data: ArrayBuffer, onCount: (n: number) => void, onPage: (no: number, img: PageImages) => boolean | Promise<boolean>,
+  onFail: (no: number) => void = () => {}): Promise<void> {
   const task = pdfjs.getDocument({ data });
   let doc: Awaited<Doc["promise"]>;
   try { doc = await task.promise; } catch {
@@ -75,15 +90,9 @@ export async function renderPdf(data: ArrayBuffer, onCount: (n: number) => void,
   try {
     onCount(doc.numPages);
     for (let no = 1; no <= doc.numPages; no++) {
-      const page = await doc.getPage(no);
-      const one = page.getViewport({ scale: 1 });
-      const vp = page.getViewport({ scale: PAGE_PX / Math.max(one.width, one.height) });
-      const c = document.createElement("canvas");
-      c.width = Math.round(vp.width); c.height = Math.round(vp.height);
-      try {
-        await page.render({ canvas: c, viewport: vp, background: "white" }).promise;
-        if (!(await onPage(no, await pageImages(c, 0)))) break;
-      } finally { c.width = 0; c.height = 0; page.cleanup(); }
+      let img: PageImages;
+      try { img = await drawPage(doc, no); } catch { onFail(no); continue; }
+      if (!(await onPage(no, img))) break;
     }
   } finally { void task.destroy(); }
 }

@@ -4,7 +4,7 @@
 //     PDF 원본도 함께 올려 보관한다(파일 한 개 30MB 까지). 쪽 번호(no)는 PDF 안의 실제 쪽 — 서버 쪽 열쇠 f<파일>p<쪽>. PDF 와 사진을 섞어 골라도 된다.
 //     그리는 동안 n/N 쪽과 남은 시간을 보이고, 확인 단계에서 쪽 수에 따른 분석 예상 시간을 보인다. 해상도 까닭은 ai_image.ts PAGE_PX.
 //   할 일(총괄 결정 1): 한글 변환만 = ① 방향 · ② 글자 읽기 · ⑤ 검수(원문) 뒤 한글 파일. 같은 원문으로 나중에 ③④(분석·총평)를 이어 할 수 있다.
-//   AI 대상 과목이 아니면(총괄 결정 11) 까닭을 보이고 [다음]을 끈다.
+//   AI 대상 과목이 아니면(총괄 결정 11) 분석까지는 까닭을 보이고 [다음]을 끈다 — 한글 변환만은 대상 과목과 상관없이 된다(검수 Rv286 2차 7).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api, ApiError, isDupUpload, putFile } from "../../shared/core/api";
@@ -43,8 +43,8 @@ const close1 = (it: Item) => { URL.revokeObjectURL(it.img.thumbUrl); if (!(it.sr
 const free = () => { for (const it of SD.items) close1(it); SD.items = []; SD.files = []; };
 /** 고른 것이 바뀌면 새 분석(열쇠를 버림) */
 const changed = () => { SD.ck = ""; SD.runId = 0; };
-/** 이 과목 형식·할 일로 시작할 수 없는 까닭(AI 키·지시문) */
-const modeBlock = (m: Mode) => (AIS.ready ? (m === "hwpx" ? AIS.ready.hwpx : AIS.ready[layoutOf(SD.subject) === "english" ? "english" : "basic"]) : null);
+/** 이 과목 형식·할 일로 시작할 수 없는 까닭(분석까지: AI 대상 과목 · AI 키·지시문 / 한글 변환만: AI 키·지시문 — 대상 과목 제한 없음, 검수 Rv286 2차 7) */
+const modeBlock = (m: Mode) => (m === "full" ? subjectOff(SD.subject) : null) ?? (AIS.ready ? (m === "hwpx" ? AIS.ready.hwpx : AIS.ready[layoutOf(SD.subject) === "english" ? "english" : "basic"]) : null);
 
 /** [시험지로 AI 분석] — 조건 줄 값으로 미리 채워 연다 */
 export function openAiStart(app: App): void {
@@ -81,6 +81,7 @@ async function addPdf(app: App, f: File, fi: number, notes: string[]): Promise<v
   const { renderPdf } = await import("./ai_pdfpage");
   const t0 = performance.now();
   let total = 0, done = 0;
+  const bad: number[] = [];
   await renderPdf(await f.arrayBuffer(), (n) => { total = n; }, (no, img) => {
     if (SD.items.length >= MAX) { URL.revokeObjectURL(img.thumbUrl); notes.push(`시험지 쪽은 ${MAX}장까지입니다(${f.name} ${no}쪽부터 뺌).`); return false; }
     SD.items.push({ file: fi, no, src: img.main, deg: 0, img });
@@ -89,7 +90,9 @@ async function addPdf(app: App, f: File, fi: number, notes: string[]): Promise<v
     SD.render = `${f.name}: 쪽 그림 만드는 중 ${done}/${total}${done < total ? ` · 남은 시간 약 ${secs(left)}` : ""}`;
     redraw(app);
     return true;
-  });
+  }, (no) => { bad.push(no); done++; });
+  // 그리지 못한 쪽은 빼고 쪽 번호를 알린다(남은 쪽은 실제 쪽 번호 그대로 — 빠진 번호가 보임). 서버는 PDF 전체 쪽 수를 모르므로 여기서 알린다(검수 Rv286 2차 4)
+  if (bad.length) notes.push(`${f.name}: ${bad.join(", ")}쪽을 그림으로 바꾸지 못해 뺐습니다(전체 ${total}쪽). 그 쪽 문항이 빠지니 PDF 를 다시 저장하거나 그 쪽을 사진으로 더해 주세요.`);
 }
 /** 쪽이 하나도 남지 않은 파일은 뺀다(쪽의 파일 순번을 당김) */
 function prune(): void {
@@ -144,7 +147,7 @@ function body(app: App): TemplateResult {
   const sel = (label: string, cur: string | number, opts: [string | number, string][], set: (v: string) => void) => html`<label>${label}<select class="sel" aria-label=${label}
     ?disabled=${SD.busy} @change=${(e: Event) => { set((e.target as HTMLSelectElement).value); changed(); redraw(app); }}>${opts.map(([v, l]) => html`<option value=${v} ?selected=${String(v) === String(cur)}>${l}</option>`)}</select></label>`;
   const schools = schoolsOf().filter((s) => s.active || s.id === SD.school);
-  const off = subjectOff(SD.subject), blk = off ?? modeBlock(SD.mode);
+  const blk = modeBlock(SD.mode);
   const radio = (m: Mode, l: string, hint: string) => { const b = modeBlock(m); return html`<label class="chk" title=${b?.msg ?? hint}><input type="radio" name="ai-mode" .checked=${live(SD.mode === m)} ?disabled=${SD.busy || !!b}
     @change=${() => { SD.mode = m; changed(); redraw(app); }}> ${l}</label>`; };
   return html`<div class="db">

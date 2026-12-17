@@ -5,6 +5,9 @@
 --   3) base_paper_id · 4) 한글 변환 전용 모드(mode) · 5) 문항 범주(paper_questions.category) · 6) 단원 설명(unit_notes) · 7) AI 대상 과목(ai_settings) — 아래 각 줄.
 --   올린 원본·쪽 그림은 자동으로 지우지 않는다(총괄 결정 8 — 지우는 코드·저장소 수명 규칙 없음).
 --   번호 0037 은 총괄이 정함(0034·0035 = prep/diag-all, 0036 = feat/diag-leftovers). 합칠 때 번호를 다시 확인한다.
+--   잠금 기다림 한도(검수 Rv286 2차 3): 칸 더하기(check 포함)는 표 독점 잠금을 잡는다 — 운영 중 요청과 겹치면 5초 넘게 기다리지 않고 실패(다시 돌리면 됨).
+
+set lock_timeout = '5s';
 
 create table if not exists exam_analysis.ai_page_edits (
   id          bigint generated always as identity primary key,
@@ -90,3 +93,5 @@ do $$ begin
     execute 'revoke all on exam_analysis.unit_notes, exam_analysis.ai_settings from anon, authenticated';
   end if;
 end $$;
+
+reset lock_timeout;

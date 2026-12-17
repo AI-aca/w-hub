@@ -27,14 +27,17 @@ const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object"
 const txt = (v: unknown): string => (v == null ? "" : String(v).replace(/\s+/g, " ").trim().slice(0, 80));
 /** 학교 이름 줄이기: 공백 빼고 '중학교' → '중', '고등학교' → '고'(명부 이름도 같은 규칙으로 줄여 비교) */
 export const normSchool = (v: string): string => v.replace(/\s+/g, "").replace(/중학교$/, "중").replace(/고등학교$/, "고");
-/** 앞의 시·도 이름(광역시·도 이름과 그 꼬리말)을 뗀 학교 이름 — 한 번만 떼고, 뗀 뒤 두 글자 미만이면 떼지 않는다.
+/** 앞의 시·도 이름(광역시·도 이름과 그 꼬리말)을 뗀 학교 이름 — 한 번만 떼고, 뗀 뒤 남은 것이 학교 종류뿐(중·고·여중·여고·여자고 등)이거나 두 글자 미만이면 떼지 않는다
+ *  (서울여고 와 부산여고 가 둘 다 여고 가 되지 않게 — 검수 Rv286 2차 꼭 1). 비교는 한쪽만 뗀다(judgeMeta).
  *  공개 금지 낱말(센터 이름)과 겹치는 시 이름 하나는 목록에 넣지 않았다 — 그 지역 학교 이름이 다르게 적히면 선생님이 [같은 학교가 맞음]으로 확인한다 */
 const REGION = /^(서울|부산|대구|인천|광주|대전|울산|경기|강원|충북|충남|충청북도|충청남도|전북|전남|전라북도|전라남도|경북|경남|경상북도|경상남도|제주)(특별시|광역시|특별자치시|특별자치도|시|도)?/;
-export const schoolCore = (v: string): string => { const n = normSchool(v), c = n.replace(REGION, ""); return c.length >= 2 ? c : n; };
-/** '1차' → 중간 · '2차' → 기말(둘 다 있거나 다른 차수면 null) */
+const ONLY_KIND = /^(여자|남자|여|남)?(중|고)$/;
+export const schoolCore = (v: string): string => { const n = normSchool(v), c = n.replace(REGION, ""); return c.length >= 2 && !ONLY_KIND.test(c) ? c : n; };
+/** '1차' → 중간 · '2차' → 기말(둘 다 있거나 다른 차수면 null). '1·2차' · '1,2차' · '1~2차' 처럼 묶어 적은 것도 둘 다(검수 Rv286 2차 5) */
 export const orderTerm = (t: string): "중간" | "기말" | null => {
+  const both = /(?<!\d)1\s*[·.,~\-–]\s*2\s*차/.test(t);
   const one = /(?<!\d)1\s*차/.test(t), two = /(?<!\d)2\s*차/.test(t), other = /(?<!\d)([3-9]|\d{2,})\s*차/.test(t);
-  return other || one === two ? null : one ? "중간" : "기말";
+  return both || other || one === two ? null : one ? "중간" : "기말";
 };
 const intIn = (v: unknown, lo: number, hi: number): number | null => {
   const n = typeof v === "number" ? v : typeof v === "string" && /^\s*\d+\s*$/.test(v) ? Number(v) : NaN;
@@ -87,9 +90,12 @@ export function judgeMeta(m: Record<MetaField, Merged>, cur: CurKey, roster: Ros
     if (g.conflict) { fields[f] = { ...base, state: "conflict" }; continue; }
     if (g.value === null) { fields[f] = { ...base, state: "unknown" }; continue; }
     if (f === "school") {
-      const exact = roster.filter((r) => normSchool(r.name) === g.value), hits = exact.length ? exact : roster.filter((r) => schoolCore(r.name) === schoolCore(String(g.value)));
+      // 똑같은 이름이 없으면 한쪽만 시·도 이름을 떼고 비교(시험지만 떼거나 명부만 떼거나 — 둘 다 떼면 '서울여자고'·'부산여자고' 같은 다른 학교가 같아짐, 검수 Rv286 2차 꼭 1)
+      const sv = String(g.value), exact = roster.filter((r) => normSchool(r.name) === sv);
+      const hits = exact.length ? exact : roster.filter((r) => schoolCore(sv) === normSchool(r.name) || sv === schoolCore(r.name));
       if (hits.some((r) => r.id === cur.school_id)) fields[f] = { ...base, state: "match", ...(exact.length ? {} : { note: "시·도 이름을 떼고 같은 학교로 봄" }) };
-      else if (schoolOk && schoolOk === g.value) fields[f] = { ...base, state: "match", ok_by_teacher: true, note: "선생님이 같은 학교라고 확인함" };
+      // 선생님 확인은 명부에 없는 이름일 때만(명부의 다른 학교로 읽힌 것은 [시험지 정보로 바꾸기]만 — 검수 Rv286 2차 꼭 2)
+      else if (schoolOk && schoolOk === g.value && !hits.length) fields[f] = { ...base, state: "match", ok_by_teacher: true, note: "선생님이 같은 학교라고 확인함" };
       else if (hits.length) {
         const pick = hits.find((r) => r.center_id === cur.center_id) ?? hits[0];
         fields[f] = { ...base, state: "mismatch", sheet: pick.name, sheet_id: pick.id };

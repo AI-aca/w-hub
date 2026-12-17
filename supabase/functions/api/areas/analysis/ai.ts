@@ -83,7 +83,8 @@ export default [
     name: "anaAiCheck", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body: b, access }) => {
       const k = await paperKey(tx, ws, access!, b), mode = modeIn(b.mode);
-      const block = subjectBlock((await aiSubjects(tx, ws)).subjects, k.subject) ?? await softBlock(examBlock(tx, ws, k.layout, mode));
+      // AI 대상 과목 제한은 분석(③④)에만 — 한글 변환 전용은 시험지 한글 복원 도구라 걸지 않는다(총괄 결정, 검수 Rv286 2차 7). 이어 하기(anaAiRedo analyze)에서 다시 본다
+      const block = (mode === "full" ? subjectBlock((await aiSubjects(tx, ws)).subjects, k.subject) : null) ?? await softBlock(examBlock(tx, ws, k.layout, mode));
       return { ok: true, layout: k.layout, paper: await paperSum(tx, ws, k), open_run: await openRun(tx, k), block };
     },
   }),
@@ -110,7 +111,7 @@ export default [
         }
       }
       const mode = modeIn(b.mode);
-      const blk = subjectBlock((await aiSubjects(tx, ws)).subjects, k.subject) ?? await examBlock(tx, ws, k.layout, mode);
+      const blk = (mode === "full" ? subjectBlock((await aiSubjects(tx, ws)).subjects, k.subject) : null) ?? await examBlock(tx, ws, k.layout, mode);
       if (blk) fail(blk.msg, 409, blk.code);
       if (!Array.isArray(b.files) || !b.files.length || b.files.length > MAX_FILES) fail(`시험지 파일을 1~${MAX_FILES}개 고르세요.`);
       const files = (b.files as unknown[]).map((x, i) => {
@@ -256,6 +257,8 @@ export default [
       if (b.choice === "school_ok") {
         const c0 = r.meta_check as MetaCheck | null, sc = c0?.fields?.school;
         if (!sc || sc.state !== "mismatch" || sc.sheet === null) fail("확인할 학교 이름 차이가 없습니다.", 409, "bad_state");
+        // 명부에 없는 이름일 때만(검수 Rv286 2차 꼭 2): 명부의 다른 학교와 이름이 같으면 그 학교 시험지다 — [시험지 정보로 바꾸기]만('고른 값 그대로' 길을 되살리지 않음)
+        if (sc!.reason !== "not_in_roster") fail("시험지의 학교가 명부의 다른 학교와 이름이 같습니다. 같은 학교라고 확인할 수 없습니다 — [시험지 정보로 바꾸기]를 눌러 주세요.", 409, "bad_state");
         // 판정은 줄인 시험지 학교 글자(sheet 는 명부 이름일 수 있어 다시 읽은 값)로 잇는다
         const merged = (await tx`select detected_meta->'school'->>'value' as v from exam_analysis.ai_runs where id = ${r.id}`)[0]?.v as string | undefined;
         if (!merged) fail("시험지의 학교를 읽지 못해 확인할 수 없습니다.", 409, "bad_state");

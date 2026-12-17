@@ -6,13 +6,12 @@
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { fail, str } from "../../lib/util.ts";
-import { lockKey, paperKey, paperOf, putBackup, questionsIn, questionsOf, sameQs, textIn } from "../../lib/paper_scope.ts";
+import { keptRows, lockKey, paperKey, paperOf, putBackup, questionsIn, questionsOf, sameQs, textIn } from "../../lib/paper_scope.ts";
 import { PAPER_LIMIT } from "../../lib/paper_calc.ts";
 import { subjectIn } from "../../lib/naesin_scope.ts";
 import { writePaper } from "./papers.ts";
 import { CATEGORIES, codeIssues, EXAM_KEY_KO, EXAM_KEYS, type ExamKey, isExamKey, listFields, PROMPT_AREA, TRANSCRIPT_MAX, EXAM_ADDON } from "../../lib/exam_ai.ts";
 import { AREA, checksOf, codeLists, type Draft, jobOpen, keyBody, needState, runOf } from "../../lib/exam_ai_run.ts";
-import { QF } from "../../lib/paper_calc.ts";
 import { buildQmap, figuresNow, type Qmap } from "../../lib/exam_ai_fig.ts";
 import { directPage, viewUrl } from "../../lib/exam_ai_store.ts";
 
@@ -31,12 +30,18 @@ export default [
         questions: questionsIn(b.questions, r.school_year, r.grade),
         comment: textIn(b.comment, PAPER_LIMIT.comment, "총평"), author: textIn(b.author, PAPER_LIMIT.author, "작성자"),
       };
-      // 줄마다 AI 문항 id(메모 찾기용). 줄 수와 다르면 버린다(메모만 줄 차례로 돌아감 — 저장은 막지 않음)
-      const ids = Array.isArray(b.ids) ? b.ids.map((x: unknown) => (typeof x === "string" ? x.slice(0, 40) : "")) : null;
-      if (ids && ids.length === d.questions.length) d.ids = ids;
-      // 줄마다 범주(정해진 값이 아니면 빈 값 — 모름). 줄 수와 다르면 버린다
-      const cats = Array.isArray(b.cats) ? b.cats.map((x: unknown) => (typeof x === "string" && CATEGORIES.includes(x) ? x : "")) : null;
-      if (cats && cats.length === d.questions.length) d.cats = cats;
+      // 줄마다 딸린 값(AI 문항 id — 메모 찾기용 · 범주 — 정해진 값이 아니면 빈 값). 보낸 줄 수와 같으면 questionsIn 이 뺀 빈 줄 자리도 같이 빼고(keptRows),
+      //   줄 수가 다르면 버린다(메모만 줄 차례로 돌아감 — 저장은 막지 않음). 빈 줄([+ 1문항] 직후)이 있어도 id·범주를 잃지 않게(검수 Rv286 2차 8)
+      const keep = keptRows(b.questions, r.school_year, r.grade);
+      const along = (v: unknown, f: (x: unknown) => string): string[] | undefined => {
+        if (!Array.isArray(v) || v.length !== keep.length) return undefined;
+        const out = v.map(f).filter((_, i) => keep[i]);
+        return out.length === d.questions.length ? out : undefined;
+      };
+      const ids = along(b.ids, (x) => (typeof x === "string" ? x.slice(0, 40) : ""));
+      if (ids) d.ids = ids;
+      const cats = along(b.cats, (x) => (typeof x === "string" && CATEGORIES.includes(x) ? x : ""));
+      if (cats) d.cats = cats;
       const [x] = await tx`update exam_analysis.ai_runs set draft = ${tx.json(d as never)}, draft_ver = draft_ver + 1, updated_at = now() where id = ${r.id} returning draft_ver`;
       return { ok: true, draft_ver: x.draft_ver as number, n: d.questions.length };
     },
@@ -118,8 +123,9 @@ export default [
       }
       const ver = await writePaper(tx, ws, k, p, c, me.email, "ai");
       const id = p?.id ?? (await paperOf(tx, ws, k))!.id;
-      // 범주(0037 paper_questions.category): 초안 줄마다(빈 줄은 questionsIn 처럼 빼고 차례를 맞춤)
-      const cats = d.cats && d.cats.length === d.questions.length ? d.cats.filter((_, i) => QF.some((f) => f !== "no" && String(d.questions[i]?.[f] ?? "").trim())) : [];
+      // 범주(0037 paper_questions.category): 초안 줄마다. 빈 줄은 questionsIn 과 같은 기준(keptRows — 제어 문자를 지운 뒤 trim)으로 빼고 차례를 맞춤(검수 Rv286 2차 8)
+      const keep = d.cats && d.cats.length === d.questions.length ? keptRows(d.questions, k.year, k.grade) : [];
+      const cats = keep.length ? d.cats!.filter((_, i) => keep[i]) : [];
       for (const [i, c] of cats.entries()) if (c && i < qs.length) await tx`update exam_analysis.paper_questions set category = ${c} where paper_id = ${id} and seq = ${i + 1}`;
       const qmap = await buildQmap(tx, r.id, id); // 문항 그림 잇기(lib/exam_ai_fig.ts): 원문 그림 ↔ 저장 문항 + 내용 지문
       await tx`update exam_analysis.ai_runs set status = 'confirmed', paper_id = ${id}, q_map = ${tx.json(qmap as never)}, confirmed_by = ${me.email}, confirmed_at = now(),
