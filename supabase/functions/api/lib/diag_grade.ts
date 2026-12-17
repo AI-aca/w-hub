@@ -2,14 +2,16 @@
 //   원본: runAIGradeAndVerify(1단계) · submitExam(만점) · confirmAIGrade(합계 저장). 대조표 55번 C-07~C-12.
 //   채점 상태(attempts.grade_status): ungraded = 점수 빈 문항이 있음(AI 대기·AI 실패) · graded = 모두 점수 있음(확정 전) · confirmed = 선생님 확정.
 import type { Tx } from "./db.ts";
+import { lockItems } from "./diag_locks.ts";
 import { DEFAULT_PROPER_NOUNS, gradeStep1, pnPairs, SECTIONS, sumScores } from "./diag_calc.ts";
 
 /** 시험지 문항 → 진단 시험의 문항 줄(assess.items). 같은 문항·번호·배점·영역·난이도의 줄이 있으면 그 줄, 없으면 새 줄(지난 응시의 줄은 그대로) */
 export async function syncItems(tx: Tx, assessmentId: number, paperId: number): Promise<{ item_id: number; question_id: number }[]> {
-  await tx`select pg_advisory_xact_lock(hashtext(${"diag:items:" + assessmentId}))`;
+  await lockItems(tx, assessmentId);
   await tx`insert into assess.sections (assessment_id, key, name) values (${assessmentId}, 'diag', '진단') on conflict (assessment_id, key) do nothing`;
   const [sec] = await tx`select id::int as id from assess.sections where assessment_id = ${assessmentId} and key = 'diag'`;
-  const qs = await tx`select id::int as id, no, section, difficulty, score::float8 as score from bank.questions where paper_id = ${paperId} order by no`;
+  // 문항 줄에 외래 키 잠금(FOR KEY SHARE)을 번호 차례로 미리 건다 — 문항을 넣을 때마다 하나씩 걸면 시험지 비우기(번호 차례로 지움)와 엇갈려 교착(lib/diag_locks.ts 8)
+  const qs = await tx`select id::int as id, no, section, difficulty, score::float8 as score from bank.questions where paper_id = ${paperId} order by no, id for key share`;
   const out: { item_id: number; question_id: number }[] = [];
   for (const q of qs) {
     const [had] = await tx`select id::int as id from assess.items where assessment_id = ${assessmentId} and bank_question_id = ${q.id}

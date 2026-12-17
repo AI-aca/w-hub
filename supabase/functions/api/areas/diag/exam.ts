@@ -15,6 +15,7 @@ import { MEDIA_BUCKET, VIEW_SECONDS } from "../../lib/bank_media.ts";
 import { signView } from "../../lib/storage.ts";
 import { fail, numIn } from "../../lib/util.ts";
 import { cleanRich } from "../../lib/rich_text.ts";
+import { lockPlace } from "../../lib/diag_locks.ts";
 
 type Reason = "wrong" | "locked" | "used" | "expired";
 /** 학생에게 줄 거절. 틀림(wrong)은 없는 코드든 이름이 틀린 코드든 같은 꼴(남은 횟수 없음) — 코드가 있는지 드러나지 않게(검수 Rv274 낮음 4) */
@@ -41,7 +42,7 @@ async function placeFail(tx: Tx, place: string, now: Date): Promise<boolean> {
  *  같은 곳(접속 주소) 막힘은 없는 코드에만 건다 — 학원 PC 여러 대가 한 주소로 나가도, DB 에 있는 코드와 맞는 이름은 늘 들어간다(검수 Rv274 중간 1).
  *  있는 코드의 이름 틀림은 그 코드에만 쌓여 5회면 폐기(선생님 응시 목록에 까닭이 보임) */
 async function entry(tx: Tx, body: Record<string, unknown>, place: string, now: Date) {
-  await tx`select pg_advisory_xact_lock(hashtext(${"diag:place:" + place}))`; // 같은 곳의 잇단 오입력을 차례대로 센다(처음 줄을 동시에 넣어 수가 빠지지 않게)
+  await lockPlace(tx, place); // 같은 곳의 잇단 오입력을 차례대로 센다(처음 줄을 동시에 넣어 수가 빠지지 않게)
   const [p] = await tx`select count, since from assess.diag_entry_fails where place_hash = ${place}`;
   const blocked = !!p && failBlocked({ count: p.count as number, since: p.since as Date }, now);
   const h = await entryCodeHash(body.code);
