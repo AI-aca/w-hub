@@ -197,6 +197,34 @@ Deno.test({ name: "0034 다시 넣기: 옛 제약(attempts 없음)이 있던 DB 
   eq((await sql`select count(*)::int as n from bank.trash`)[0].n, n0, "자료 그대로");
 }});
 
+// 검수 Rv285 3: 이미 다섯 종류 제약이면 다시 붙이지 않고(표 다시 검사 없음), 잠금을 5초 넘게 기다리면 멈추고 아무것도 바꾸지 않는다
+Deno.test({ name: "0034 다시 넣기: 맞는 제약은 그대로(다시 붙이지 않음) · 표가 잠겨 있으면 5초 뒤 멈추고 바뀐 것 없음", ...opts, fn: async () => {
+  const oid = async () => (await sql`select oid::int as o from pg_constraint where conrelid = 'bank.trash'::regclass and conname = 'trash_kind_check'`)[0].o as number;
+  const o0 = await oid();
+  await sql.unsafe(await Deno.readTextFile(MIG34)).simple();
+  eq(await oid(), o0, "맞는 제약은 다시 붙이지 않음");
+  const other = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {} });
+  try {
+    await sql.begin(async (tx) => { // 옛 제약 흉내(다시 붙여야 하는 상태)
+      await tx`alter table bank.trash drop constraint trash_kind_check`;
+      await tx`alter table bank.trash add constraint trash_kind_check check (kind in ('question', 'bundle', 'clear', 'records')) not valid`;
+    });
+    const o1 = await oid();
+    let code = "";
+    const t0 = Date.now();
+    await other.begin(async (tx) => {
+      await tx`lock table bank.trash in access share mode`; // 오래 읽는 거래 흉내
+      await sql.unsafe(await Deno.readTextFile(MIG34)).simple().catch((e) => { code = String(e?.code ?? e); });
+    });
+    eq(code, "55P03", "잠금 기다림 한도");
+    ok(Date.now() - t0 < 15_000, "오래 기다리지 않음");
+    eq(await oid(), o1, "멈춘 판은 아무것도 바꾸지 않음");
+    eq((await sql`show lock_timeout`)[0].lock_timeout, "0", "한도 설정도 되돌림");
+    await sql.unsafe(await Deno.readTextFile(MIG34)).simple(); // 조용할 때 다시 넣으면 맞춰짐
+    ok((await sql`select pg_get_constraintdef(oid) as d from pg_constraint where conrelid = 'bank.trash'::regclass and conname = 'trash_kind_check'`)[0].d.includes("'attempts'"));
+  } finally { await other.end(); }
+}});
+
 Deno.test({ name: "기존 것을 바꾸지 않음: 0031 은 bank 밖에는 assess 칸·제약·새 표 더하기만, 지우기·고치기·영역 켜기 없음", ...opts, fn: async () => {
   const body = (await Deno.readTextFile(MIG)).split(/\r?\n/).filter((l) => !l.trimStart().startsWith("--")).join("\n");
   for (const m of body.matchAll(/\b(alter table|create table if not exists|drop table|insert into|update|delete from|truncate)\s+([a-z_]+)\.(\w+)/gi)) {

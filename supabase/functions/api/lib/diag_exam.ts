@@ -71,12 +71,14 @@ export function withoutClientTime(body: Body): Body {
   return b;
 }
 
+/** 교착·직렬화 실패 때 학생 응시 동작을 다시 하는 횟수 */
+export const EXAM_RETRY = 3;
 /** 응시 동작 만들기: who = public, 시간 칸 지운 본문, 응답은 비밀 칸을 지움. 허용 목록 밖 이름이면 서버가 켜지지 않는다 */
 export function defineDiagExamAction(a: { name: ExamActionName; run: (r: ExamRun) => Promise<unknown>; after?: (prep: unknown, r: ExamRun) => Promise<unknown> }): Action {
   if (!(EXAM_ACTIONS as readonly string[]).includes(a.name)) throw new Error(`응시 허용 목록 밖 동작: ${a.name}`);
   const after = a.after;
   return defineAction({
-    name: a.name, who: "public",
+    name: a.name, who: "public", retry: EXAM_RETRY, // 선생님 쪽 동작과 교착이 나도 답 저장·제출이 실패로 끝나지 않게(lib/diag_locks.ts)
     run: async ({ tx, body, ctx }) => {
       const out = await a.run({ tx, body: withoutClientTime(body), ctx, now: new Date() });
       return after ? out : stripSecrets({ ok: true, ...(out as object) });
