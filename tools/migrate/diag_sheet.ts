@@ -25,7 +25,8 @@ export const KIND_LABEL: Record<Kind, string> = {
 export interface Rec { key: string; data: Record<string, unknown> }
 export type Records = Record<Kind, Rec[]>;
 /** 받은 파일 하나(이미지·오디오·로고). 내용은 받지 않고 지문만 */
-export interface MediaFile { name: string; drive_id: string; bytes: number; sha256: string }
+/** mime = 머리 바이트로 본 실제 종류가 그 자리에 허용되면 그것(diag_media.ts realMime). 없으면 이름 확장자로 */
+export interface MediaFile { name: string; drive_id: string; bytes: number; sha256: string; mime?: string }
 /** 시험지 폴더 하나({A|B}_{이름} 또는 백업/ 안의 지운 시험지 폴더) */
 export interface PaperFolder { folder: string; bank: ReadSheet[] | null; students: ReadSheet[] | null; images: MediaFile[]; audios: MediaFile[] }
 export interface DiagSource {
@@ -282,7 +283,7 @@ export function parseDiag(src: DiagSource): DiagParsed {
     out.deleted_papers.push({ key: b.key, data: { name: b.name, classification: b.classification, deleted_at_legacy: b.at, deleted: true } });
     parseFolder(b.key, f, ctx, out);
   }
-  for (const m of src.brand) out.brand.push({ key: `brand:${m.name}`, data: { name: m.name, drive_id: m.drive_id, bytes: m.bytes, sha256: m.sha256 } });
+  for (const m of src.brand) out.brand.push({ key: `brand:${m.name}`, data: { name: m.name, drive_id: m.drive_id, bytes: m.bytes, sha256: m.sha256, ...(m.mime ? { mime: m.mime } : {}) } });
   for (const p of src.prompts) {
     const k = promptKey(p.key), need = PROMPT_NEEDS[k];
     if (out.prompts.some((x) => x.key === `prompt:${k}`)) throw new Error(`AI 지시문 '${p.key}': 같은 키(${k})가 두 번 있습니다.`);
