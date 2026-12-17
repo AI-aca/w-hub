@@ -8,7 +8,7 @@ import { paperSchool } from "./paper_scope.ts";
 import { type CodeKind, type Question, unitOptions } from "./paper_calc.ts";
 import { pdfGaps } from "./exam_ai_pdf.ts";
 import { type CurKey, META_KO, type MetaField } from "./exam_ai_meta.ts";
-import { pointsSummary, readChecks, transcriptItems, transcriptLoose } from "./exam_ai_qs.ts";
+import { NOT_EXAM, pointsSummary, readChecks, transcriptItems, transcriptLoose } from "./exam_ai_qs.ts";
 
 export const AREA = "analysis";
 export type ExamJobKind = "exam_orient" | "exam_read" | "exam_analyze";
@@ -127,7 +127,8 @@ export async function pdfGapsOf(tx: Tx, runId: number) {
 export async function checksOf(tx: Tx, runId: number) {
   const ps = await tx`select page_key, coalesce(transcript_edit, transcript) as t, edited_at from exam_analysis.ai_pages where run_id = ${runId} and status = 'read' order by seq`;
   const items = transcriptItems(ps as unknown as { page_key: string; t: unknown }[]);
-  const read = [...ps.flatMap((p) => readChecks(p.t).map((x) => ({ page: p.page_key as string, ...x }))), ...transcriptLoose(ps as unknown as { page_key: string; t: unknown }[])].slice(0, 50);
+  const pl = ps as unknown as { page_key: string; t: unknown }[];
+  const read = [...ps.flatMap((p) => readChecks(p.t).map((x) => ({ page: p.page_key as string, ...x }))), ...transcriptLoose(pl), ...linkChecks(pl)].slice(0, 60);
   const [a] = await tx`select analysis->'issues' as issues, analysis->>'at' as at, analysis->'info' as info, analysis->>'subject_check' as subject_check,
       meta_check->'unknown' as unknown, draft, stats->>'sig' as sig from exam_analysis.ai_runs where id = ${runId}`;
   const edits = ps.map((p) => (p.edited_at ? new Date(p.edited_at as string).getTime() : 0));
@@ -140,6 +141,23 @@ export async function checksOf(tx: Tx, runId: number) {
   const summaryStale = !!a?.sig && qs.length > 0 && a.sig !== qsSig(qs);
   const base = { read, points: pointsSummary(items), issues, stale, summary_stale: summaryStale, items: items.length, orient };
   return { ...base, todo: todoOf(base, a ?? {}, await pdfGapsOf(tx, runId)) };
+}
+
+/** 앱이 continued 표시 없이 앞 문항과 번호가 같아 한 문항으로 이은 곳(쪽을 넘어 다시 적은 번호일 수도, 다른 문항일 수도 — 선생님이 확인. 한글 파일 검수 Hx7 꼭 6 · 독립 점검 Rvk98 꼭 9).
+ *  번호 없는 문항·어느 문항 것인지 모르는 공통 자료는 transcriptLoose(exam_ai_qs.ts)가 따로 알린다. [원문 보기·고치기]에서 번호·이어짐·적용 문항을 고친다 */
+function linkChecks(pages: { page_key: string; t: unknown }[]): { page: string; number: string; reason: string; review: boolean }[] {
+  const out: { page: string; number: string; reason: string; review: boolean }[] = [];
+  let last = "";
+  for (const p of pages) {
+    const t = (p.t && typeof p.t === "object" ? p.t : {}) as Record<string, unknown>;
+    if (NOT_EXAM.includes(String(t.kind ?? "").trim())) continue;
+    for (const q0 of Array.isArray(t.questions) ? t.questions : []) {
+      const q = (q0 ?? {}) as Record<string, unknown>, n = String(q.number ?? "").trim();
+      if (n && q.continued !== true && n.replace(/\s+/g, "") === last.replace(/\s+/g, "")) out.push({ page: p.page_key, number: n, reason: "앞 문항과 번호가 같아 한 문항으로 이었음 — 맞는지 확인", review: true });
+      if (n) last = n;
+    }
+  }
+  return out;
 }
 
 /** 총평이 쓴 문항 표의 지문(번호·형태·단원·난이도·내용): 총평을 쓴 뒤 표를 고쳤는지(총괄 ㉱ — 총평은 확정할 문항 표로) */
@@ -172,7 +190,7 @@ function todoOf(c: { summary_stale: boolean; read: { page: string; number: strin
   const unknown = Array.isArray(a.unknown) ? (a.unknown as string[]) : [];
   if (unknown.length) out.push({ key: "meta", text: `시험지에서 확인 못 한 시험 정보(${unknown.map((f) => META_KO[f as MetaField] ?? f).join(", ")}) — 고른 정보가 맞는지` });
   const rv = c.read.filter((x) => x.review);
-  if (rv.length) out.push({ key: "review", text: `AI 가 원문에서 확인해 달라고 한 곳 ${rv.length}건(위 '시험지 원문 점검')` });
+  if (rv.length) out.push({ key: "review", text: `AI 의 확인 요청·앱이 번호로 이은 곳 ${rv.length}건(위 '시험지 원문 점검')` });
   const lo = c.read.filter((x) => x.loose);
   if (lo.length) out.push({ key: "loose", text: `앱이 문항에 잇지 못한 원문 ${lo.length}곳(번호 없는 문항·어느 문항의 것인지 모르는 공통 자료) — 원문 편집에서 고쳐 주세요(위 '시험지 원문 점검')` });
   if (c.orient.length) out.push({ key: "orient", text: `방향을 정하지 못한 쪽: ${c.orient.map((o) => o.page).join(", ")}` });

@@ -768,7 +768,7 @@ Deno.test({ name: "⑮ 원문이 근거(총괄 ㉮~㉲): 앱 문항 id(이어진
     const k = key("가람중", { semester: 2, period: "기말" }), m = META({ semester: { text: "2학기", value: 2 }, period: { text: "2학기 기말고사", value: "기말" } });
     const p1 = { meta: m, shared: [{ applies_to: "1~2", blocks: [{ type: "text", text: "가상 공통 지문" }] }], review: [{ number: "2", location: "선지", reason: "흐림" }],
       qs: [{ number: "1", points: "4", answer: "③", blocks: [{ type: "text", text: "가상 1번 글" }] }, { number: "2", points: "", blocks: [{ type: "choices", labels: ["㉮", "㉯"], items: ["가", "나", "다"] }] }] };
-    const p2 = { qs: [{ number: "", continued: true, points: "", blocks: [{ type: "text", text: "가상 2번 이어짐" }] }, { number: "3", points: "5점", blocks: [{ type: "text", text: "〔판독 확인〕 가상 3번" }] }] };
+    const p2 = { shared: [{ applies_to: "7~8", blocks: [{ type: "text", text: "가상 모호한 공통 자료" }] }], qs: [{ number: "", continued: true, points: "", blocks: [{ type: "text", text: "가상 2번 이어짐" }] }, { number: "3", points: "5점", blocks: [{ type: "text", text: "〔판독 확인〕 가상 3번" }] }] };
     const { id, g } = await toReview(k, [p1, p2], "ed", { dup_ok: true });
     eq(g.run.status, "review", JSON.stringify(g.run.error));
     // ② 지시문 뒤 앱 덧붙임(원장님 지시문은 그대로) · ③ 입력 = 앱 문항(id·번호·배점·원문, 정답 뺌) + 공통 자료
@@ -777,7 +777,7 @@ Deno.test({ name: "⑮ 원문이 근거(총괄 ㉮~㉲): 앱 문항 id(이어진
     eq(an.questions.map((q: J) => [q.id, q.number, q.points]), [["f1p1#1", "1", "4"], ["f1p1#2", "2", ""], ["f1p2#2", "3", "5점"]], "이어진 문항은 첫 조각 id 하나로");
     eq(an.questions[1].blocks.map((b: J) => [b.type, b.page]), [["choices", "f1p1"], ["text", "f1p2"]], "두 쪽 조각이 한 문항에(쪽 표시 남음)");
     ok(!JSON.stringify(an).includes("③\""), "정답(answer)은 ③ 에 보내지 않음");
-    eq(an.shared.map((x: J) => x.applies_to), ["1~2"]);
+    eq(an.shared.map((x: J) => x.applies_to), ["1~2"], "적용 문항을 못 찾은 공통 자료(7~8)는 붙이지 않음");
     // 검수 확인 거리
     const c = g.checks;
     eq(c.points, { n: 3, sum: 9, known: 2, missing: ["2"] }, "배점 합계 · 미확인은 100점으로 채우지 않음");
@@ -785,13 +785,14 @@ Deno.test({ name: "⑮ 원문이 근거(총괄 ㉮~㉲): 앱 문항 id(이어진
     eq([c.stale, c.summary_stale, c.items], [false, false, 3]);
     ok(c.read.some((x: J) => x.number === "2" && x.reason.includes("선지 기호 2개와 항목 3개")), JSON.stringify(c.read));
     ok(c.read.some((x: J) => x.review && x.reason.includes("흐림")) && c.read.some((x: J) => x.review && x.reason.includes("〔판독 확인〕 1곳")), "AI 확인 요청 · 〔판독 확인〕");
-    eq(c.todo.map((t: J) => t.key), ["unc:f1p1#2", "review"], JSON.stringify(c.todo));
+    ok(c.read.some((x: J) => x.loose && x.page === "f1p2" && x.number === "공통 7~8"), "적용 문항이 목록에 없는 공통 자료는 선생님이 고르게");
+    eq(c.todo.map((t: J) => t.key), ["unc:f1p1#2", "review", "loose"], JSON.stringify(c.todo));
     eq(g.run.draft.ids, ["f1p1#1", "f1p1#2", "f1p2#2"], "초안 줄마다 AI 문항 id");
     eq(g.ai.info.map((x: J) => [x.id, x.category, x.uncertain.length > 0]), [["f1p1#1", "신경향", false], ["f1p1#2", "일반/교과", true], ["f1p2#2", "일반/교과", false]]);
     // 확인하지 않으면 확정 안 됨(남은 것을 돌려줌) · 하나만 확인해도 안 됨
     const n1 = ok200(await W("ed", "anaAiConfirm", { run_id: id, draft_ver: g.run.draft_ver, acks: [] }));
-    eq([n1.need_ack, n1.todo.length, !!n1.paper_id], [true, 2, false]);
-    const n2 = ok200(await W("ed", "anaAiConfirm", { run_id: id, draft_ver: g.run.draft_ver, acks: ["review"] }));
+    eq([n1.need_ack, n1.todo.length, !!n1.paper_id], [true, 3, false]);
+    const n2 = ok200(await W("ed", "anaAiConfirm", { run_id: id, draft_ver: g.run.draft_ver, acks: ["review", "loose"] }));
     eq(n2.todo.map((t: J) => t.key), ["unc:f1p1#2"]);
     // 초안 줄을 지우고 사람이 한 줄 더함 — ids 도 같이(메모는 id 로) → 줄 수가 원문과 다름이 확인 거리에
     const d = structuredClone(g.run.draft);
@@ -800,7 +801,7 @@ Deno.test({ name: "⑮ 원문이 근거(총괄 ㉮~㉲): 앱 문항 id(이어진
     const g2 = ok200(await W("ed", "anaAiGet", { run_id: id }));
     eq(g2.run.draft.ids, ["f1p1#2", "f1p2#2", ""]);
     ok(g2.checks.summary_stale, "총평을 쓴 뒤 표를 고침");
-    eq(g2.checks.todo.map((t: J) => t.key), ["unc:f1p1#2", "summary", "review"]);
+    eq(g2.checks.todo.map((t: J) => t.key), ["unc:f1p1#2", "summary", "review", "loose"]);
     const bad = ok200(await W("ed", "anaAiDraft", { run_id: id, draft_ver: sv.draft_ver, ...d, ids: ["x"] }));
     eq((await sql`select draft->'ids' as ids from exam_analysis.ai_runs where id = ${id}`)[0].ids, null, "줄 수와 다른 ids 는 버림(저장은 됨)");
     ok200(await W("ed", "anaAiDraft", { run_id: id, draft_ver: bad.draft_ver, ...d }));

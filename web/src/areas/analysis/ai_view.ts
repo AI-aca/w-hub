@@ -36,6 +36,8 @@ function stepOf(r: Run, j: Job | null): number {
 /** 걸린 시간(초): 분석을 만든 때부터 — 단계마다 새로 세지 않는다(둘러보기 Wk150). 지금 시각은 서버 시각(작업이 있으면), 없으면 이 브라우저 시각 */
 const secs = (r: Run, j: Job | null) => { const t0 = Date.parse(r.created_at), now = j?.now ? Date.parse(j.now) : Date.now(); return Number.isFinite(t0) ? Math.max(0, Math.round((now - t0) / 1000)) : 0; };
 const mmss = (s: number) => (s >= 60 ? `${Math.floor(s / 60)}분 ${s % 60}초` : `${s}초`);
+/** 예상 시간(쪽 수로 — 독립 점검 Rvk98 좋은 11): 쪽 4장씩 읽는 단계마다 약 30초 + 방향·분석·총평 약 1분. 대강의 값이라 '약' 을 붙여 보인다 */
+export const estimate = (pages: number): string => mmss(60 + Math.max(1, Math.ceil(pages / 4)) * 30);
 /** 서버 anaAiRedo 의 단계(회전 보정 rotate 는 서버 작업이 아니라 화면이 다시 올린다 — retryRotate) */
 const what = (r: Run): string => (r.status === "orienting" ? "orient" : r.status === "reading" ? "read" : "analyze");
 const UP_STALL_MSG = "시험지 올리기가 끝나지 않았습니다(올리는 창을 닫았거나 연결이 끊겼습니다). [분석 취소]를 누른 뒤 다시 올려 주세요.";
@@ -47,7 +49,7 @@ function progress(app: App, r: Run, j: Job | null, ed: boolean): TemplateResult 
   const pages = AIS.got?.pages ?? [], read = pages.filter((p) => p.status === "read").length;
   const s = secs(r, j);
   return html`<div class="card ai-card" role="region" aria-label="AI 분석 진행"><div class="ch"><h3>AI 분석 진행 · ${title(r)}</h3>
-    <span class="note" role="timer">걸린 시간 ${mmss(s)} · ${r.status === "meta" ? "시험 정보 확인을 기다립니다" : "예상 약 1분 30초 · 다른 화면으로 가도 계속됩니다"}</span></div>
+    <span class="note" role="timer">걸린 시간 ${mmss(s)} · ${r.status === "meta" ? "시험 정보 확인을 기다립니다" : `예상 약 ${estimate(pages.length)} · 다른 화면으로 가도 계속됩니다`}</span></div>
     <div class="cb"><ol class="ai-steps">${STEPS.map((t, i) => html`<li class=${i < at ? "done" : i === at ? failed ? "bad" : "now" : ""}>
       ${t}${i === 1 && pages.length ? html` <span class="note">(쪽 ${read}/${pages.length})</span>` : nothing}${i < at ? " ✓" : ""}</li>`)}</ol>
     ${j?.message && !failed ? html`<p class="note" role="status">${j.message}</p>` : nothing}
@@ -82,6 +84,9 @@ function saveDraft(app: App): void {
       const r = await api<{ draft_ver: number; conflict?: boolean; draft?: Draft }>("anaAiDraft", { run_id: id, draft_ver: AIS.draftVer, ...d });
       if (r.conflict) { AIS.draft = r.draft ? structuredClone(r.draft) : AIS.draft; toast("다른 분이 먼저 고친 초안을 불러왔습니다. 다시 확인해 주세요.", "bad"); }
       AIS.draftVer = r.draft_ver;
+      // 확인 거리(총평 낡음·문항 수 등)는 표에 따라 바뀜 — 검수 중에는 진행 확인이 쉬므로 저장 뒤 다시 받는다
+      const g = await api<GetRes>("anaAiGet", { run_id: id });
+      if (AIS.runId === id && AIS.got) AIS.got = { ...AIS.got, checks: g.checks, ai: g.ai };
     } catch (e) { toast(`초안을 저장하지 못했습니다: ${errMsg(e)}`, "bad"); }
   }).finally(() => { if (--pendingSaves <= 0) { pendingSaves = 0; AIS.saving = false; } app.redraw(); });
 }
