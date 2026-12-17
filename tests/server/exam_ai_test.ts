@@ -1,4 +1,4 @@
-// 항목 150 서버 시험: 시험지로 AI 분석 — 0033(표·멱등·RLS) · anaAiReady·anaAiCheck·anaAiStart·anaAiUploaded·anaAiGet·anaAiRotate·anaAiMeta·anaAiRedo·anaAiCancel·anaAiImage
+// 항목 150 서버 시험: 시험지로 AI 분석 — 0031(표·멱등·RLS) · anaAiReady·anaAiCheck·anaAiStart·anaAiUploaded·anaAiGet·anaAiRotate·anaAiMeta·anaAiRedo·anaAiCancel·anaAiImage
 //   · anaAiDraft·anaAiPageEdit·anaAiConfirm·anaAiPrompts·anaAiPromptSave 를 handler 로 끝까지.
 //   ① 정상 4쪽(① 방향 → ② 읽기 → ③ 분석 → ④ 총평 → 검수 → 확정 = writePaper, 바뀐 내역 kind ai) ② 회전 쪽(보정 그림을 읽음) ③ 미스매칭: 학교·시기·과목 각각 → 시험지 정보로 바꾸기,
 //   명부에 없는 학교는 멈춤, 인쇄 안 된 칸은 unknown 으로 진행 ④ 중복(저장된 시험 409 duplicate·dup_ok·진행 중 409 run_open) ⑤ 쪽 하나 실패 → 그 쪽만 다시 읽기
@@ -15,7 +15,7 @@ import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_goog
 import { FAKE_KEY, serveStorage } from "./fake_storage.ts";
 import { serveHomepage } from "./fake_homepage.ts";
 import { CENTER_CODES } from "../../supabase/functions/api/lib/homepage_push.ts";
-import { judgeMeta, mergeMeta, normSchool } from "../../supabase/functions/api/lib/exam_ai_meta.ts";
+import { judgeMeta, mergeMeta, normField, normSchool } from "../../supabase/functions/api/lib/exam_ai_meta.ts";
 import { testPort } from "../local/ports.mjs";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 
@@ -116,8 +116,8 @@ async function toReview(k: J, specs: J[], u = "ed", o: J = {}) {
 }
 const four = (meta: J | null = META()) => [{ meta }, {}, {}, {}];
 
-Deno.test({ name: "0033: 표 셋·멱등(두 번 더 돌려도 같음)·RLS·whub_app 권한·공개 키 없음·바뀐 내역 kind ai", ...opts, fn: async () => {
-  const path = new URL("../../supabase/migrations/0033_exam_ai.sql", import.meta.url);
+Deno.test({ name: "0031: 표 셋·멱등(두 번 더 돌려도 같음)·RLS·whub_app 권한·공개 키 없음·바뀐 내역 kind ai", ...opts, fn: async () => {
+  const path = new URL("../../supabase/migrations/0031_exam_ai.sql", import.meta.url);
   await sql.file(path.pathname.replace(/^\/([A-Za-z]:)/, "$1"));
   await sql.file(path.pathname.replace(/^\/([A-Za-z]:)/, "$1"));
   const t = await sql`select c.relname, c.relrowsecurity as rls from pg_class c join pg_namespace n on n.oid = c.relnamespace
@@ -143,6 +143,13 @@ Deno.test({ name: "판정 규칙(순수): 학교 이름 줄이기·쪽마다 엇
   eq([m.grade.conflict, m.period.value, m.subject.value], [true, null, "중2수학"]);
   const c = judgeMeta(m, { school_id: 1, school: "가람중", year: 2026, grade: 2, semester: 1, period: "중간", subject: "수학", center_id: 1 }, [{ id: 1, name: "가람중", center_id: 1 }], ["수학", "과학"]);
   eq([c.fields.grade.state, c.fields.period.state, c.fields.subject.state, c.fields.school.state, c.mismatch], ["conflict", "unknown", "match", "unknown", false]);
+  // 학년·학기 글자만 있을 때: 학년도 숫자 끝자리(2023 의 3)·'학년도' 를 학년으로 잡지 않는다
+  eq([normField("grade", { text: "2023학년도 2학년" }), normField("grade", { text: "2023학년도" }), normField("grade", { text: "3 학년 1학기" }), normField("grade", { text: "2021학년" })],
+    [2, null, 3, null]);
+  eq([normField("semester", { text: "2022학년도 2학기" }), normField("semester", { text: "2012학기" }), normField("year", { text: "2023학년도 2학년" })], [2, null, 2023]);
+  const g = judgeMeta(mergeMeta([{ page_key: "f1p1", meta: { grade: { text: "2023학년도 2학년 1학기 중간고사" } } }]),
+    { school_id: 1, school: "가람중", year: 2023, grade: 2, semester: 1, period: "중간", subject: "수학", center_id: 1 }, [{ id: 1, name: "가람중", center_id: 1 }], ["수학"]);
+  eq([g.fields.grade.state, g.mismatch], ["match", false]);
 }});
 
 Deno.test({ name: "준비: 영역 켜기·계정(열람·입력·관리·센터 B 입력·센터 A 만 관리)·과목·학교·선택 목록·AI 키·지시문", ...opts, fn: async () => {
@@ -230,7 +237,7 @@ Deno.test({ name: "② 회전 쪽: 방향 확인 뒤 rotate 에서 멈춤 → �
   ok200(await W("ed", "anaAiCancel", { run_id: id }));
 }});
 
-Deno.test({ name: "③ 미스매칭: 학교·시기·과목 각각 → 시험지 정보로 바꾸기, 명부에 없는 학교는 멈춤, 인쇄 안 된 칸은 unknown 으로 진행", ...opts, fn: async () => {
+Deno.test({ name: "③ 미스매칭: 학교·시기·과목 각각 → 시험지 정보로 바꾸기, 명부에 없는 학교는 멈춤 → 원문 고쳐 다시 판정, 인쇄 안 된 칸은 unknown 으로 진행", ...opts, fn: async () => {
   // 학교: 고른 값 라온중, 시험지 = 마루중(같은 센터 명부)
   const a = await toReview(key("라온중"), four(META({ school: { text: "마루 중학교" } })));
   eq([a.g.run.status, a.g.run.meta_check.fields.school.state, a.g.run.meta_check.fields.school.sheet_id], ["meta", "mismatch", SC.마루중]);
@@ -252,6 +259,20 @@ Deno.test({ name: "③ 미스매칭: 학교·시기·과목 각각 → 시험지
   const d = await toReview(key("사랑중", { semester: 2 }), four(META({ school: { text: "없는 중학교" }, semester: { value: 2 } })));
   eq([d.g.run.status, d.g.run.meta_check.blocked, d.g.run.meta_check.fields.school.reason], ["meta", true, "not_in_roster"]);
   code(await W("ed", "anaAiMeta", { run_id: d.id, choice: "sheet" }), 409, "not_in_roster");
+  // AI 가 잘못 읽은 경우: 고치지 않고 다시 판정하면 그대로 meta(AI 를 다시 부르지 않음)
+  const reads = AI.calls.length;
+  const d1 = ok200(await W("ed", "anaAiMeta", { run_id: d.id, choice: "recheck" }));
+  eq([d1.mismatch, d1.meta_check.blocked, d1.job_id ?? null], [true, true, null]);
+  eq((await wait(d.id, ["meta"])).run.status, "meta");
+  // 원문의 시험 정보를 고친 뒤 다시 판정 → 같음 → ③④ → 검수, 열쇠는 그대로(사랑중)
+  ok200(await W("ed", "anaAiPageEdit", { run_id: d.id, page_key: "f1p1",
+    transcript: { page_id: "f1p1", kind: "시험문항", questions: [], detected_meta: META({ school: { text: "사랑 중학교" }, semester: { value: 2 } }) } }));
+  const d2 = ok200(await W("ed", "anaAiMeta", { run_id: d.id, choice: "recheck" }));
+  eq([d2.mismatch, d2.meta_check.fields.school.state, typeof d2.job_id], [false, "match", "string"]);
+  const d3 = await wait(d.id, ["review"]);
+  eq([d3.run.status, d3.run.school_id, d3.run.meta_choice], ["review", SC.사랑중, ""]);
+  eq(AI.calls.slice(reads).map((x) => x.kind).sort(), ["ANALYZE", "SUMMARY"], "다시 판정은 AI 를 부르지 않고, ③④ 만");
+  code(await W("ed", "anaAiMeta", { run_id: d.id, choice: "recheck" }), 409, "bad_state");
   ok200(await W("ed", "anaAiCancel", { run_id: d.id }));
   // 인쇄 안 된 칸(시기 없음)은 멈추지 않고 unknown
   const e = await toReview(key("사랑중", { semester: 2, period: "기말" }), four(META({ school: { text: "사랑중" }, semester: { value: 2 }, period: null })));

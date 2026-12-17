@@ -15,7 +15,7 @@ import { Fail, fail } from "./util.ts";
 import { stepDeadline } from "./admission_ai.ts";
 import { analyzeKey, analyzeOf, examStats, imageJson, orientOf, readOf, stepPrompts, textJson, textOnly } from "./exam_ai.ts";
 import { pageImage } from "./exam_ai_store.ts";
-import { judgeMeta, mergeMeta } from "./exam_ai_meta.ts";
+import { judgeMeta, mergeMeta, type MetaCheck } from "./exam_ai_meta.ts";
 import { AREA, codeLists, curKey, type Draft, type ExamJobKind, layoutOf, newJob, newReadJob, READ_CHUNK, runById, type RunRow } from "./exam_ai_run.ts";
 
 export const STEP_LIMIT_MIN = 7;
@@ -210,6 +210,21 @@ async function summaryStep(ws: string, runId: number, until: number): Promise<St
   };
 }
 
+/** 시험 정보 대조: 쪽마다 시험 정보(사람이 고친 원문에 detected_meta 가 있으면 그것, 없으면 AI 원본)를 합쳐 지금 열쇠와 판정하고 기록한다.
+ *  다르면 상태 'meta'(멈춤), 같으면 'analyzing'. ② 끝(finishPhase)과 [고친 원문으로 다시 판정](anaAiMeta recheck)이 같이 쓴다 */
+export async function judgeRun(tx: Tx, ws: string, r: RunRow): Promise<MetaCheck> {
+  const pages = await tx`select page_key, coalesce(transcript_edit->'detected_meta', transcript->'detected_meta') as meta
+    from exam_analysis.ai_pages where run_id = ${r.id} order by seq`;
+  const merged = mergeMeta(pages.map((p) => ({ page_key: p.page_key as string, meta: p.meta })));
+  const roster = await tx`select s.id::int as id, s.name, s.center_id::int as center_id from org.schools s join org.centers c on c.id = s.center_id
+    where s.workspace_id = ${ws} and s.level = ${r.level} and c.kind = 'current' and c.active`;
+  const subjects = (await tx`select name from exam_analysis.subjects where center_id = ${r.center_id}`).map((x) => x.name as string);
+  const check = judgeMeta(merged, curKey(r), roster as unknown as { id: number; name: string; center_id: number }[], subjects);
+  await tx`update exam_analysis.ai_runs set detected_meta = ${tx.json(merged as never)}, meta_check = ${tx.json(check as never)},
+            status = ${check.mismatch ? "meta" : "analyzing"}, updated_at = now() where id = ${r.id}`;
+  return check;
+}
+
 /** 작업 끝(마지막 단계 저장과 같은 트랜잭션): 다음 상태 정하기·다음 작업 만들기. 돌려줌 = 작업 끝 글 */
 async function finishPhase(tx: Tx, ws: string, kind: ExamJobKind, runId: number, by: string): Promise<string> {
   const r = await runById(tx, ws, runId, true);
@@ -226,15 +241,7 @@ async function finishPhase(tx: Tx, ws: string, kind: ExamJobKind, runId: number,
   }
   if (kind === "exam_read") {
     if (failed) return await stopAt(`${failed}쪽을 읽지 못했습니다. [다시 하기]를 누르면 그 쪽만 다시 읽습니다.`);
-    const pages = await tx`select page_key, transcript->'detected_meta' as meta from exam_analysis.ai_pages where run_id = ${runId} order by seq`;
-    const merged = mergeMeta(pages.map((p) => ({ page_key: p.page_key as string, meta: p.meta })));
-    const roster = await tx`select s.id::int as id, s.name, s.center_id::int as center_id from org.schools s join org.centers c on c.id = s.center_id
-      where s.workspace_id = ${ws} and s.level = ${r.level} and c.kind = 'current' and c.active`;
-    const subjects = (await tx`select name from exam_analysis.subjects where center_id = ${r.center_id}`).map((x) => x.name as string);
-    const check = judgeMeta(merged, curKey(r), roster as unknown as { id: number; name: string; center_id: number }[], subjects);
-    const mismatch = check.mismatch;
-    await tx`update exam_analysis.ai_runs set detected_meta = ${tx.json(merged as never)}, meta_check = ${tx.json(check as never)},
-              status = ${mismatch ? "meta" : "analyzing"}, updated_at = now() where id = ${runId}`;
+    const { mismatch } = await judgeRun(tx, ws, r);
     if (mismatch) return "시험지 정보가 고른 값과 다릅니다. 확인해 주세요.";
     await newJob(tx, ws, by, runId, "exam_analyze", ["analyze", "summary"]);
     return "시험지 글자를 모두 읽었습니다.";

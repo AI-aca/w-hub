@@ -17,7 +17,7 @@ const OLD_ACTIONS = ["문항 분석 저장", "문항 분석 직전 저장본 되
 
 /** 그 기록 뒤에 '더 나중 기록'이 있는가(되돌리기는 최근 기록부터, 성적 입력 naesinUndo 와 같은 규칙). 누가 했든 같다.
  *  기록 종류 × 그 뒤에 올 수 있는 기록(검수 Z7mK 중간-2, docs/내신화면_서버.md 4절 표):
- *   - 통째('*': 엑셀로 올리기·통째 저장·직전 저장본 되돌리기·일괄 가져오기)가 뒤에 있으면 모든 기록이 막힌다. 통째 기록은 그 뒤의 모든 기록에 막힌다.
+ *   - 통째('*': 엑셀로 올리기·통째 저장·직전 저장본 되돌리기·일괄 가져오기·AI 분석 확정)가 뒤에 있으면 모든 기록이 막힌다. 통째 기록은 그 뒤의 모든 기록에 막힌다.
  *   - 줄 생김·없어짐(field ''): 같은 줄의 뒤 기록 전부(칸·자리·줄) — 줄을 지우는 되돌리기가 나중 내용까지 지우지 않게.
  *   - 칸·자리: 같은 줄·같은 칸(자리)의 뒤 기록 + 같은 줄의 줄 생김·없어짐. 같은 줄의 다른 칸·자리 기록은 막지 않는다(되돌려도 그것을 건드리지 않음).
  *   - 시험 칸(작성자·총평·비고): 같은 칸.
@@ -86,7 +86,7 @@ export default [
       const [l] = await tx`select ${logSel(tx)} from exam_analysis.paper_log where id = ${lid} and paper_id = ${p.id} and workspace_id = ${ws}`;
       if (!l) fail("되돌릴 수 있는 기록이 아닙니다.", 404, "not_found");
       const d = l as unknown as CellLog & { id: number; at: string };
-      if ((WHOLE_KINDS as readonly string[]).includes(d.kind)) fail("통째 저장·직전 저장본 되돌리기·일괄 가져오기는 한 건 되돌리기가 없습니다. 직전 저장본 되돌리기를 쓰세요.", 400, "not_undoable");
+      if ((WHOLE_KINDS as readonly string[]).includes(d.kind)) fail("통째 저장·직전 저장본 되돌리기·일괄 가져오기·AI 분석 확정은 한 건 되돌리기가 없습니다. 직전 저장본 되돌리기를 쓰세요.", 400, "not_undoable");
       if (await laterOf(tx, ws, p.id, d)) fail("이 줄(칸)에 더 나중 기록이 있습니다. 최근 기록부터 되돌려 주세요.", 409, "not_latest");
       const rows = await qRows(tx, p.id);
       const undo = (x: Omit<CellLog, "paper_id" | "kind">) => logCell(tx, ws, me.email, { paper_id: p.id, kind: "undo", ...x });

@@ -5,6 +5,7 @@
 //     학년도·학년·학기: 숫자. 시험 시기: '중간'·'기말' 글자만(1차·2차 지필은 학교마다 달라 규칙 확정 전까지 unknown).
 //     과목: 그 센터 과목 이름과 비교(글자에 과목 이름이 들어 있으면 그 과목).
 //   시험지 정보가 우선이다(원장님 결정): 미스매칭이면 [시험지 정보로 바꾸기]만 있고 '고른 값 그대로'는 없다(sheetKey).
+//   AI 가 잘못 읽었으면 원문의 detected_meta 를 고친 뒤 [다시 판정](anaAiMeta recheck) — 고친 값이 AI 원본보다 먼저다(exam_ai_job.ts judgeRun).
 import { normTerm } from "./paper_calc.ts";
 
 export const META_FIELDS = ["school", "year", "grade", "semester", "period", "subject"] as const;
@@ -33,8 +34,9 @@ export function normField(f: MetaField, raw: unknown): Val | null {
   switch (f) {
     case "school": return t ? normSchool(t) : null;
     case "year": return intIn(o.value, 2000, 2100) ?? intIn(t.match(/(20\d{2})/)?.[1], 2000, 2100);
-    case "grade": return intIn(o.value, 1, 3) ?? intIn(t.match(/([1-3])\s*학년/)?.[1], 1, 3);
-    case "semester": return intIn(o.value, 1, 2) ?? intIn(t.match(/([12])\s*학기/)?.[1], 1, 2);
+    // 앞에 숫자가 붙으면 학년이 아니다('2023학년도 2학년' 의 2023 끝자리 3 을 잡지 않게), '학년도' 도 학년이 아니다
+    case "grade": return intIn(o.value, 1, 3) ?? intIn(t.match(/(?<!\d)([1-3])\s*학년(?!도)/)?.[1], 1, 3);
+    case "semester": return intIn(o.value, 1, 2) ?? intIn(t.match(/(?<!\d)([12])\s*학기/)?.[1], 1, 2);
     case "period": { const v = txt(o.value); return v === "중간" || v === "기말" ? v : normTerm(t); }
     case "subject": { const v = txt(o.value) || t; return v ? v.replace(/\s+/g, "") : null; }
   }

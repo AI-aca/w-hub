@@ -2,7 +2,7 @@
 //   검수 초안·원문 고치기·확정·지시문 관리는 ai_review.ts. 작업 엔진은 lib/exam_ai_job.ts, 저장소 규칙은 lib/exam_ai_store.ts.
 //   권한(설계서 4-4): 보기(진행·쪽 그림) = 열람, 시작·올리기·회전·미스매칭·다시·취소 = 입력. 센터 범위는 학교의 센터로(paperKey·paperSchool, 타 센터 403).
 //   바깥(저장소)을 기다리는 동안 DB 연결을 잡지 않는다: 권한·확인은 run, 주소 만들기·파일 확인은 after(그 뒤 짧은 트랜잭션 하나).
-//   같은 열쇠에 진행 중인 분석은 하나(0033 유일 색인 + 열쇠 잠금 lockKey — 문항 저장과 같은 잠금). 같은 열쇠에 저장된 시험이 있으면 dup_ok 없이는 막는다(중복 경고).
+//   같은 열쇠에 진행 중인 분석은 하나(0031 유일 색인 + 열쇠 잠금 lockKey — 문항 저장과 같은 잠금). 같은 열쇠에 저장된 시험이 있으면 dup_ok 없이는 막는다(중복 경고).
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { fail, str } from "../../lib/util.ts";
@@ -16,7 +16,7 @@ import {
   assertPdf, checkUploaded, EXAM_BUCKET, FILE_KINDS, type FileKind, fixedPath, imagePath, MAX_FILES, MAX_PAGES, PAGE_MAX, signUploads, srcPath, thumbPath, viewUrl,
 } from "../../lib/exam_ai_store.ts";
 import { AREA, curKey, jobOpen, keyBody, needState, newJob, newReadJob, OPEN_RUN, pagesOf, runById, runOf, type RunRow } from "../../lib/exam_ai_run.ts";
-import { beginOrient, beginRead, type Claim, claimStep, startStep } from "../../lib/exam_ai_job.ts";
+import { beginOrient, beginRead, type Claim, claimStep, judgeRun, startStep } from "../../lib/exam_ai_job.ts";
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {});
 const int = (v: unknown, lo: number, hi: number, what: string): number => {
@@ -211,14 +211,25 @@ export default [
   defineAction({
     // 미스매칭 해결(입력, 상태 meta): 시험지 정보가 우선 — [시험지 정보로 바꾸기]만 있다(choice sheet). 바뀐 열쇠로 범위·과목·중복을 다시 검사한 뒤 ③ 문항 분석 시작.
     //   시험지 학교가 명부에 없으면 바꿀 수 없다(원장님이 학교를 넣은 뒤 다시 — 409 not_in_roster)
+    //   choice recheck = AI 가 시험 정보를 잘못 읽었을 때: 원문 고치기(anaAiPageEdit)로 detected_meta 를 고친 뒤 그 값으로 다시 판정(AI 다시 부르지 않음).
+    //     같으면 ③ 문항 분석 시작, 여전히 다르면 'meta' 에 남고 새 판정을 돌려준다(명부에 넣은 학교도 이것으로 다시 판정).
     name: "anaAiMeta", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, me, body: b, access }) => {
       const r = await runOf(tx, ws, access!, b.run_id, true);
       needState(r, ["meta"], "시험 정보 바꾸기");
-      if (b.choice !== "sheet") fail("시험지 정보로 바꾸기만 할 수 있습니다(시험지 정보가 우선입니다).");
+      if (b.choice === "recheck") {
+        const c = await judgeRun(tx, ws, r);
+        await log(tx, me.email, "문항 분석 AI 시험 정보 다시 판정", { run_id: r.id, mismatch: c.mismatch }, ws, AREA);
+        if (c.mismatch) return { run_id: r.id, mismatch: true, meta_check: c, claim: null };
+        const id = await newJob(tx, ws, me.email, r.id, "exam_analyze", ["analyze", "summary"]);
+        return { run_id: r.id, mismatch: false, meta_check: c, job_id: id, claim: await claimStep(tx, id) };
+      }
+      if (b.choice !== "sheet") fail("시험지 정보로 바꾸기(sheet)나 고친 원문으로 다시 판정(recheck)만 할 수 있습니다(시험지 정보가 우선입니다).");
       const check = r.meta_check as MetaCheck | null;
       if (!check?.mismatch) fail("바꿀 시험 정보가 없습니다.", 409, "bad_state");
-      if (check!.blocked) fail(`시험지의 학교(${check!.fields.school.text || "읽은 이름"})가 학교 명부에 없습니다. 원장님이 학교를 명부에 넣은 뒤 다시 분석해 주세요.`, 409, "not_in_roster");
+      if (check!.blocked) {
+        fail(`시험지의 학교(${check!.fields.school.text || "읽은 이름"})가 학교 명부에 없습니다. 잘못 읽었으면 원문의 시험 정보를 고친 뒤 다시 판정하고, 맞으면 원장님이 학교를 명부에 넣은 뒤 다시 판정해 주세요.`, 409, "not_in_roster");
+      }
       const k = await paperKey(tx, ws, access!, sheetKey(curKey(r), check!), true);
       const p = await guardKey(tx, ws, k, b.dup_ok === true, r.id);
       await tx`update exam_analysis.ai_runs set school_id = ${k.school_id}, school_year = ${k.year}, subject = ${k.subject}, grade = ${k.grade}, semester = ${k.semester},

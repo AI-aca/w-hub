@@ -151,7 +151,7 @@ export async function logCell(tx: Tx, ws: string, by: string, d: CellLog): Promi
  *  셋 다 areas/analysis/papers.ts writePaper 를 거치고, writePaper 가 이 '통째 바뀜' 기록(field '*')을 남긴다 — 검수 Z7mK 중간-1.
  *  바뀐 내역에 보이고(되돌리기 없음: 직전 저장본 되돌리기가 대신), 그 앞의 모든 기록은 '최근 기록부터'에 걸려 못 되돌린다.
  *  엑셀로 올리기(anaUpload, kind upload)도 field '*' 이지만 이것은 되돌릴 수 있다(올리기 전 내용 전체를 남김).
- *  시험지 AI 분석 확정(anaAiConfirm, kind ai — 0033 이 허용 값을 넓힘)도 writePaper 를 거치는 통째 바뀜이다(되돌리기 없음). */
+ *  시험지 AI 분석 확정(anaAiConfirm, kind ai — 0031 이 허용 값을 넓힘)도 writePaper 를 거치는 통째 바뀜이다(되돌리기 없음). */
 export const WHOLE_KINDS = ["save", "restore", "import", "ai"] as const;
 export type WholeKind = typeof WHOLE_KINDS[number];
 const WHOLE_KO: Record<WholeKind, string> = { save: "통째 저장", restore: "직전 저장본 되돌리기", import: "일괄 가져오기", ai: "AI 분석 확정" };

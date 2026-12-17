@@ -1822,7 +1822,7 @@
   {
    "action": "anaAiReady",
    "area": "analysis",
-   "does": "시험지로 AI 분석 준비 확인(열람): AI 키·시험지 분석 지시문(ai.prompts area exam_analysis)이 과목 형식(basic·english)마다 있는지, 키 값은 돌려주지 않음. 항목 150 · migration 0033_exam_ai.sql",
+   "does": "시험지로 AI 분석 준비 확인(열람): AI 키·시험지 분석 지시문(ai.prompts area exam_analysis)이 과목 형식(basic·english)마다 있는지, 키 값은 돌려주지 않음. 항목 150 · migration 0031_exam_ai.sql",
    "from": [
     "새 기능"
    ]
@@ -1830,7 +1830,7 @@
   {
    "action": "anaAiCheck",
    "area": "analysis",
-   "does": "시험지로 AI 분석 시작 전 확인(입력): 열쇠 검사(paperKey·센터 범위) + 같은 열쇠의 저장된 시험 요약(문항 수·마지막 저장)·진행 중인 분석·준비 상태 — 중복 경고 창용. 항목 150 · migration 0033_exam_ai.sql",
+   "does": "시험지로 AI 분석 시작 전 확인(입력): 열쇠 검사(paperKey·센터 범위) + 같은 열쇠의 저장된 시험 요약(문항 수·마지막 저장)·진행 중인 분석·준비 상태 — 중복 경고 창용. 항목 150 · migration 0031_exam_ai.sql",
    "from": [
     "새 기능"
    ]
@@ -1838,7 +1838,7 @@
   {
    "action": "anaAiStart",
    "area": "analysis",
-   "does": "시험지로 AI 분석 시작(입력): exam_analysis.ai_runs·ai_files·ai_pages 를 만들고 비공개 저장소 exam-papers 위치를 서버가 정함 → after 에서 올릴 주소(원본·쪽 작은 그림·본 그림). 같은 열쇠에 진행 중 분석 409 run_open, 저장된 시험이 있으면 dup_ok 없이 409 duplicate, client_key 다시 보내기 안전, 열쇠 잠금(lockKey). 항목 150 · migration 0033_exam_ai.sql",
+   "does": "시험지로 AI 분석 시작(입력): exam_analysis.ai_runs·ai_files·ai_pages 를 만들고 비공개 저장소 exam-papers 위치를 서버가 정함 → after 에서 올릴 주소(원본·쪽 작은 그림·본 그림). 같은 열쇠에 진행 중 분석 409 run_open, 저장된 시험이 있으면 dup_ok 없이 409 duplicate, client_key 다시 보내기 안전, 열쇠 잠금(lockKey). 항목 150 · migration 0031_exam_ai.sql",
    "from": [
     "새 기능"
    ]
@@ -1846,7 +1846,7 @@
   {
    "action": "anaAiUploaded",
    "area": "analysis",
-   "does": "시험지 올림 확인(입력): 저장소에서 파일 크기·PDF 머리 확인(없으면 400 upload_missing) → ① 쪽 방향 작업(core.jobs exam_orient) 시작. 다시 보내도 작업 하나. 항목 150 · migration 0033_exam_ai.sql",
+   "does": "시험지 올림 확인(입력): 저장소에서 파일 크기·PDF 머리 확인(없으면 400 upload_missing) → ① 쪽 방향 작업(core.jobs exam_orient) 시작. 다시 보내도 작업 하나. 항목 150 · migration 0031_exam_ai.sql",
    "from": [
     "새 기능"
    ]
@@ -1854,7 +1854,7 @@
   {
    "action": "anaAiGet",
    "area": "analysis",
-   "does": "시험지 AI 분석 진행 보기(열람): 분석·쪽 상태·작업 진행·시험 정보 대조·검수 초안(with_text = 쪽 원문까지) + 다음 단계 잡기(한 번 실행에 한 단계, 7분 끊김 한 번 더 — 입시 admJobGet 과 같은 방식, lib/exam_ai_job.ts). 항목 150 · migration 0033_exam_ai.sql",
+   "does": "시험지 AI 분석 진행 보기(열람): 분석·쪽 상태·작업 진행·시험 정보 대조·검수 초안(with_text = 쪽 원문까지) + 다음 단계 잡기(한 번 실행에 한 단계, 7분 끊김 한 번 더 — 입시 admJobGet 과 같은 방식, lib/exam_ai_job.ts). 항목 150 · migration 0031_exam_ai.sql",
    "from": [
     "새 기능"
    ]
@@ -1862,7 +1862,7 @@
   {
    "action": "anaAiRotate",
    "area": "analysis",
-   "does": "쪽 회전 보정(입력, 상태 rotate): sign = 돌릴 쪽 보정 그림 올릴 주소(각도 고치기 rotations) · done = 올린 것 확인 → ② 글자 읽기 작업(exam_read, 쪽 4장씩 단계). 항목 150 · migration 0033_exam_ai.sql",
+   "does": "쪽 회전 보정(입력, 상태 rotate): sign = 돌릴 쪽 보정 그림 올릴 주소(각도 고치기 rotations) · done = 올린 것 확인 → ② 글자 읽기 작업(exam_read, 쪽 4장씩 단계). 항목 150 · migration 0031_exam_ai.sql",
    "from": [
     "새 기능"
    ]
@@ -1870,7 +1870,7 @@
   {
    "action": "anaAiMeta",
    "area": "analysis",
-   "does": "시험 정보 미스매칭 해결(입력, 상태 meta): 시험지 정보 우선 — 시험지 값으로 열쇠를 바꾸고 범위·과목·중복을 다시 검사한 뒤 ③ 문항 분석(exam_analyze). 명부에 없는 학교면 409 not_in_roster. 판정 규칙 lib/exam_ai_meta.ts(학교 이름 줄여 명부 대조·학년도·학년·학기·중간/기말·과목). 항목 150 · migration 0033_exam_ai.sql",
+   "does": "시험 정보 미스매칭 해결(입력, 상태 meta): 시험지 정보 우선 — 시험지 값으로 열쇠를 바꾸고 범위·과목·중복을 다시 검사한 뒤 ③ 문항 분석(exam_analyze). 명부에 없는 학교면 409 not_in_roster. choice recheck = 원문 고치기(anaAiPageEdit)로 고친 detected_meta(없으면 AI 원본)로 다시 판정 — 같으면 ③, 다르면 meta 에 남고 새 판정. 판정 규칙 lib/exam_ai_meta.ts(학교 이름 줄여 명부 대조·학년도·학년·학기·중간/기말·과목). 항목 150 · migration 0031_exam_ai.sql",
    "from": [
     "새 기능"
    ]
@@ -1878,7 +1878,7 @@
   {
    "action": "anaAiRedo",
    "area": "analysis",
-   "does": "시험지 AI 분석 다시 하기(입력): 쪽 방향(실패한 쪽)·글자 읽기(못 읽은 쪽만)·문항 분석(③④)·총평만. 작업이 돌고 있으면 409 job_running. 항목 150 · migration 0033_exam_ai.sql",
+   "does": "시험지 AI 분석 다시 하기(입력): 쪽 방향(실패한 쪽)·글자 읽기(못 읽은 쪽만)·문항 분석(③④)·총평만. 작업이 돌고 있으면 409 job_running. 항목 150 · migration 0031_exam_ai.sql",
    "from": [
     "새 기능"
    ]
@@ -1886,7 +1886,7 @@
   {
    "action": "anaAiCancel",
    "area": "analysis",
-   "does": "시험지 AI 분석 취소(입력): 확정 전이면 취소, 돌고 있는 작업은 멈춤(늦게 끝난 결과는 버림). 올린 파일은 남김. 항목 150 · migration 0033_exam_ai.sql",
+   "does": "시험지 AI 분석 취소(입력): 확정 전이면 취소, 돌고 있는 작업은 멈춤(늦게 끝난 결과는 버림). 올린 파일은 남김. 항목 150 · migration 0031_exam_ai.sql",
    "from": [
     "새 기능"
    ]
@@ -1894,7 +1894,7 @@
   {
    "action": "anaAiImage",
    "area": "analysis",
-   "does": "시험지 쪽 그림 보기(열람): 작은 그림·본 그림·보정 그림의 10분 보기 주소(비공개 저장소, 권한·센터 범위 확인 뒤). 항목 150 · migration 0033_exam_ai.sql",
+   "does": "시험지 쪽 그림 보기(열람): 작은 그림·본 그림·보정 그림의 10분 보기 주소(비공개 저장소, 권한·센터 범위 확인 뒤). 항목 150 · migration 0031_exam_ai.sql",
    "from": [
     "새 기능"
    ]
@@ -1902,7 +1902,7 @@
   {
    "action": "anaAiDraft",
    "area": "analysis",
-   "does": "검수 초안 자동 저장(입력, 상태 review): 문항(questionsIn 칸 검사·단원 개정 표시)·총평·작성자, draft_ver 가 다르면 conflict + 지금 초안. 항목 150 · migration 0033_exam_ai.sql",
+   "does": "검수 초안 자동 저장(입력, 상태 review): 문항(questionsIn 칸 검사·단원 개정 표시)·총평·작성자, draft_ver 가 다르면 conflict + 지금 초안. 항목 150 · migration 0031_exam_ai.sql",
    "from": [
     "새 기능"
    ]
@@ -1910,7 +1910,7 @@
   {
    "action": "anaAiPageEdit",
    "area": "analysis",
-   "does": "시험지 원문(② 결과) 사람이 고친 것 저장(입력): AI 원본은 그대로 두고 ai_pages.transcript_edit 에 따로(③ 분석은 고친 원문을 씀). 항목 150 · migration 0033_exam_ai.sql",
+   "does": "시험지 원문(② 결과) 사람이 고친 것 저장(입력): AI 원본은 그대로 두고 ai_pages.transcript_edit 에 따로(③ 분석은 고친 원문을 씀). 항목 150 · migration 0031_exam_ai.sql",
    "from": [
     "새 기능"
    ]
@@ -1918,7 +1918,7 @@
   {
    "action": "anaAiConfirm",
    "area": "analysis",
-   "does": "시험지 AI 분석 확정 저장(입력): anaSave 와 같은 길 — 열쇠 잠금 → 시작 때 본 저장 표시와 다르면 conflict(force) → 직전 저장본 보관 → 기존 writePaper(paper_log kind ai 'AI 분석 확정'). 형태·단원·난이도는 선택 목록 안 값만(400 bad_value). 저장된 표가 같으므로 홈페이지 보내기(anaPushHomepage) 페이로드도 수동 저장과 같음(시험 tests/server/exam_ai_test.ts). 항목 150 · migration 0033_exam_ai.sql",
+   "does": "시험지 AI 분석 확정 저장(입력): anaSave 와 같은 길 — 열쇠 잠금 → 시작 때 본 저장 표시와 다르면 conflict(force) → 직전 저장본 보관 → 기존 writePaper(paper_log kind ai 'AI 분석 확정'). 형태·단원·난이도는 선택 목록 안 값만(400 bad_value). 저장된 표가 같으므로 홈페이지 보내기(anaPushHomepage) 페이로드도 수동 저장과 같음(시험 tests/server/exam_ai_test.ts). 항목 150 · migration 0031_exam_ai.sql",
    "from": [
     "새 기능"
    ]
@@ -1926,7 +1926,7 @@
   {
    "action": "anaAiPrompts",
    "area": "analysis",
-   "does": "시험지 분석 AI 지시문 보기(관리): 공통·① 쪽 방향·② 원문 읽기·③ 문항 분석(수학·과학/영어)·④ 총평의 지금 버전·글·버전 이력. 항목 150 · migration 0033_exam_ai.sql",
+   "does": "시험지 분석 AI 지시문 보기(관리): 공통·① 쪽 방향·② 원문 읽기·③ 문항 분석(수학·과학/영어)·④ 총평의 지금 버전·글·버전 이력. 항목 150 · migration 0031_exam_ai.sql",
    "from": [
     "새 기능"
    ]
@@ -1934,7 +1934,7 @@
   {
    "action": "anaAiPromptSave",
    "area": "analysis",
-   "does": "시험지 분석 AI 지시문 저장·되돌리기(센터 제한 없는 관리): 새 버전 한 줄(ai.prompts), base 버전이 다르면 409 conflict, restore = 옛 버전 글로 새 버전. 항목 150 · migration 0033_exam_ai.sql",
+   "does": "시험지 분석 AI 지시문 저장·되돌리기(센터 제한 없는 관리): 새 버전 한 줄(ai.prompts), base 버전이 다르면 409 conflict, restore = 옛 버전 글로 새 버전. 항목 150 · migration 0031_exam_ai.sql",
    "from": [
     "새 기능"
    ]
