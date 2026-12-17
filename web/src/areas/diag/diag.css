@@ -1,0 +1,32 @@
+/* 온라인 진단 화면 모양(이 메뉴만). 길이는 px·토큰만, 색은 app.css 토큰만. */
+.diag .card{margin-bottom:var(--sp-3)}
+.diag-pick{display:flex;flex-direction:column;gap:var(--sp-1);width:100%}
+.diag-pick .sel{width:100%}
+.diag-gap{margin-top:var(--sp-3)}
+.diag-lead{margin:0 0 var(--sp-3)}
+.diag-wide{width:min(420px,100%)}
+.diag-err{padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);background:var(--bad-soft);color:var(--bad);font-size:var(--fs-m)}
+.diag-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2)}
+.diag-inline{display:inline-flex;align-items:center;gap:var(--sp-1);white-space:nowrap}
+.diag-ord{display:inline-flex;gap:var(--sp-1)}
+/* 문항 창: 보기 줄(정답 켜기 · 번호 · 글 · 빼기) */
+.diag-choices{display:flex;flex-direction:column;gap:var(--sp-dense)}
+.diag-choice{display:flex;align-items:center;gap:var(--sp-2)}
+.diag-choice>input{flex:1 1 auto;min-width:0}
+.diag-ok{display:inline-flex;align-items:center;gap:var(--sp-1);min-width:44px}
+/* 파일 칸: 미리보기 · 고르기 */
+.diag-media-now{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2)}
+.diag-media-now img{max-width:min(320px,100%);max-height:200px;border:1px solid var(--line);border-radius:var(--r-m)}
+.diag-media-now audio{max-width:100%}
+.diag-media-act{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);margin-top:var(--sp-1)}
+/* 묶음 창: 묶을 문항 고르기 */
+.diag-qpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:var(--sp-1) var(--sp-3)}
+.diag-qp{display:flex;align-items:center;gap:var(--sp-1);min-width:0}
+.diag-qp .note{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 학급 목록 */
+.diag-classes{display:flex;flex-direction:column;gap:var(--sp-dense)}
+.diag-class{display:flex;align-items:center;gap:var(--sp-2);flex-wrap:wrap}
+.diag-class>input:not([type]){flex:1 1 160px;min-width:0;max-width:320px}
+.diag-class-act{display:inline-flex;align-items:center;gap:var(--sp-1);margin-left:auto}
+.diag-n{min-width:24px;text-align:right;color:var(--mute);font-variant-numeric:tabular-nums}
+.diag-grade-in{width:160px}

@@ -1,0 +1,159 @@
+// 온라인 진단 › 시험지 관리(영역 bank). 원본: 마스터 코드의 시험지(카테고리) 만들기·복사(COPY_EXAM)·지우기(백업 폴더로 옮김) — 대조표 55번 S-15·R-…
+// 권한(설계서 3-4): 목록 = 문제은행·성적 온라인 진단 보기 · 만들기·고치기·복사 = 문제은행 편집 · 지우기·되살리기·비우기 = 문제은행 관리.
+// 시험지 하나 = 진단 시험(assess.assessments kind 'diag') 하나 — 응시 기록은 그 시험에 쌓인다(8-B). 지우기는 표시만(되살리기 가능, 원본 '백업' 폴더).
+import type { Tx } from "../../lib/db.ts";
+import { log } from "../../lib/audit.ts";
+import { defineAction } from "../../lib/registry.ts";
+import { resendOf } from "../../lib/resend.ts";
+import { accessMap, ROLE_RANK } from "../../lib/perm.ts";
+import { fail } from "../../lib/util.ts";
+import { BANK, lockPaper, oneOf, paperOf, textIn, verIn, VIEW_AREAS } from "../../lib/bank_data.ts";
+
+const yearKst = () => Number(new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 4));
+interface PaperValues { name: string; classification: string; target_grade: string; time_limit_min: number }
+function valuesIn(v: unknown): PaperValues {
+  if (!v || typeof v !== "object" || Array.isArray(v)) fail("시험지 칸이 올바르지 않습니다.");
+  const o = v as Record<string, unknown>;
+  const name = textIn(o.name, 80, "시험지 이름", true);
+  if (!name) fail("시험지 이름을 넣으세요.");
+  if (/[\\/:*?"<>|]/.test(name)) fail("시험지 이름에는 \\ / : * ? \" < > | 를 쓸 수 없습니다.");
+  const t = o.time_limit_min ?? 0;
+  const min = typeof t === "number" ? t : typeof t === "string" && /^\s*\d+\s*$/.test(t) ? Number(t) : NaN;
+  if (!Number.isInteger(min) || min < 0 || min > 600) fail("시험 시간은 0분(제한 없음)부터 600분까지 정수로 넣으세요.");
+  return { name, classification: oneOf(o.classification ?? "A", ["A", "B"] as const, "시험지 분류"), target_grade: textIn(o.target_grade ?? "", 20, "권장 학년", true), time_limit_min: min };
+}
+async function paperList(tx: Tx, ws: string, withDeleted: boolean) {
+  return await tx`select p.id::int as id, p.name, p.classification, p.target_grade, p.time_limit_min, p.sort, p.deleted_at, p.ver, p.updated_at,
+      coalesce(u.name, '') as updated_by_name,
+      (select count(*)::int from bank.questions q where q.paper_id = p.id) as q_count,
+      (select coalesce(sum(q.score), 0)::float8 from bank.questions q where q.paper_id = p.id) as score_sum,
+      (select count(*)::int from bank.bundles b where b.paper_id = p.id) as bundle_count
+    from bank.papers p left join core.users u on u.email = p.updated_by
+    where p.workspace_id = ${ws} and (${withDeleted} or p.deleted_at is null) order by p.deleted_at nulls first, p.sort, p.id`;
+}
+const dupName = async (tx: Tx, ws: string, name: string, except = 0) =>
+  (await tx`select 1 from bank.papers where workspace_id = ${ws} and btrim(name) = ${name} and deleted_at is null and id <> ${except}`).length > 0;
+const lockNames = (tx: Tx, ws: string) => tx`select pg_advisory_xact_lock(hashtext(${"bank:papers:" + ws}))`;
+
+/** 새 시험지(진단 시험 한 줄과 함께) */
+async function insertPaper(tx: Tx, ws: string, by: string, v: PaperValues, sort: number): Promise<number> {
+  const [a] = await tx`insert into assess.assessments (workspace_id, kind, school_year, title, created_by, updated_by)
+    values (${ws}, 'diag', ${yearKst()}, ${v.name}, ${by}, ${by}) returning id::int as id`;
+  const [p] = await tx`insert into bank.papers (workspace_id, assessment_id, name, classification, target_grade, time_limit_min, sort, created_by, updated_by)
+    values (${ws}, ${a.id}, ${v.name}, ${v.classification}, ${v.target_grade}, ${v.time_limit_min}, ${sort}, ${by}, ${by}) returning id::int as id`;
+  return p.id as number;
+}
+const nextSort = async (tx: Tx, ws: string) => ((await tx`select coalesce(max(sort), -1)::int + 1 as n from bank.papers where workspace_id = ${ws}`)[0].n as number);
+
+export default [
+  /** 시험지 목록: { deleted?: true(관리만 — 지운 시험지도) } → rows(문항 수·배점 합·묶음 수) */
+  defineAction({
+    name: "bankPapers", who: { area: VIEW_AREAS, need: "viewer" },
+    run: async ({ tx, ws, me, body }) => {
+      const del = body.deleted === true;
+      const mine = (await accessMap(tx, me))[ws]?.[BANK];
+      if (del && (!mine || ROLE_RANK[mine.role] < ROLE_RANK.admin)) fail("지운 시험지는 문제은행 관리 권한이 있어야 볼 수 있습니다.", 403, "forbidden");
+      return { ok: true, rows: await paperList(tx, ws, del) };
+    },
+  }),
+
+  /** 만들기 { client_key, values } · 고치기 { id, ver, values } → { row } · 그사이 바뀜 { conflict: true, row } */
+  defineAction({
+    name: "bankPaperSave", who: { area: BANK, need: "editor" },
+    run: async ({ tx, ws, me, body }) => {
+      const v = valuesIn(body.values);
+      await lockNames(tx, ws);
+      if (body.id == null || body.id === "") {
+        const rs = await resendOf(tx, ws, "bankPaperSave", body.client_key, me.email);
+        if (rs.had) return { ok: true, again: true, id: Number(rs.had), rows: await paperList(tx, ws, false) };
+        if (await dupName(tx, ws, v.name)) fail(`'${v.name}' 시험지가 이미 있습니다. 다른 이름을 넣으세요.`, 409, "exists");
+        const id = await insertPaper(tx, ws, me.email, v, await nextSort(tx, ws));
+        await rs.keep(id);
+        await log(tx, me.email, "시험지 만들기", { id }, ws, BANK);
+        return { ok: true, id, rows: await paperList(tx, ws, false) };
+      }
+      const p = await paperOf(tx, ws, body.id, true, true);
+      if (verIn(body.ver) !== p.ver) return { ok: true, conflict: true, rows: await paperList(tx, ws, false) };
+      if (await dupName(tx, ws, v.name, p.id)) fail(`'${v.name}' 시험지가 이미 있습니다. 다른 이름을 넣으세요.`, 409, "exists");
+      await tx`update bank.papers set name = ${v.name}, classification = ${v.classification}, target_grade = ${v.target_grade}, time_limit_min = ${v.time_limit_min},
+               ver = ver + 1, updated_by = ${me.email}, updated_at = now() where id = ${p.id}`;
+      if (p.assessment_id) await tx`update assess.assessments set title = ${v.name}, ver = ver + 1, updated_by = ${me.email}, updated_at = now() where id = ${p.assessment_id}`;
+      await log(tx, me.email, "시험지 고치기", { id: p.id }, ws, BANK);
+      return { ok: true, id: p.id, rows: await paperList(tx, ws, false) };
+    },
+  }),
+
+  /** 복사(원본 COPY_EXAM): { id, client_key, name? } → 새 시험지(문항·묶음 그대로, 그림·소리 파일은 같은 파일을 함께 가리킴) */
+  defineAction({
+    name: "bankPaperCopy", who: { area: BANK, need: "editor" },
+    run: async ({ tx, ws, me, body }) => {
+      const p = await paperOf(tx, ws, body.id);
+      await lockNames(tx, ws);
+      const rs = await resendOf(tx, ws, "bankPaperCopy", body.client_key, me.email);
+      if (rs.had) return { ok: true, again: true, id: Number(rs.had), rows: await paperList(tx, ws, false) };
+      const [src] = await tx`select classification, target_grade, time_limit_min from bank.papers where id = ${p.id}`;
+      const name = body.name ? textIn(body.name, 80, "시험지 이름", true) : `${p.name} (복사본)`.slice(0, 80);
+      if (!name) fail("시험지 이름을 넣으세요.");
+      if (await dupName(tx, ws, name)) fail(`'${name}' 시험지가 이미 있습니다. 다른 이름을 넣으세요.`, 409, "exists");
+      const id = await insertPaper(tx, ws, me.email, { name, classification: src.classification, target_grade: src.target_grade, time_limit_min: src.time_limit_min }, await nextSort(tx, ws));
+      const map = new Map<number, number>();
+      for (const b of await tx`select id::int as id from bank.bundles where paper_id = ${p.id} order by sort, id`) {
+        const [nb] = await tx`insert into bank.bundles (paper_id, title, body_html, image_media_id, audio_media_id, audio_max_play, linked_nos, sort, created_by, updated_by)
+          select ${id}, title, body_html, image_media_id, audio_media_id, audio_max_play, linked_nos, sort, ${me.email}, ${me.email} from bank.bundles where id = ${b.id}
+          returning id::int as id`;
+        map.set(b.id as number, nb.id as number);
+      }
+      const qs = await tx`select id::int as id, bundle_id::int as bundle_id from bank.questions where paper_id = ${p.id} order by no`;
+      for (const q of qs) {
+        await tx`insert into bank.questions (paper_id, no, section, sub_type, qtype, difficulty, score, title_html, passage_html, image_media_id, choices, answer, model_answer, bundle_id, label_type, created_by, updated_by)
+          select ${id}, no, section, sub_type, qtype, difficulty, score, title_html, passage_html, image_media_id, choices, answer, model_answer, ${q.bundle_id == null ? null : map.get(q.bundle_id as number)!}, label_type, ${me.email}, ${me.email}
+          from bank.questions where id = ${q.id}`;
+      }
+      await rs.keep(id);
+      await log(tx, me.email, "시험지 복사", { from: p.id, id, questions: qs.length }, ws, BANK);
+      return { ok: true, id, rows: await paperList(tx, ws, false) };
+    },
+  }),
+
+  /** 지우기(표시만 — 목록에서 숨김, 응시 기록·문항은 그대로): { id, ver } */
+  defineAction({
+    name: "bankPaperDelete", who: { area: BANK, need: "admin" },
+    run: async ({ tx, ws, me, body }) => {
+      const p = await paperOf(tx, ws, body.id, true, true);
+      if (verIn(body.ver) !== p.ver) return { ok: true, conflict: true, rows: await paperList(tx, ws, false) };
+      await tx`update bank.papers set deleted_at = now(), deleted_by = ${me.email}, ver = ver + 1, updated_by = ${me.email}, updated_at = now() where id = ${p.id}`;
+      await log(tx, me.email, "시험지 삭제", { id: p.id }, ws, BANK);
+      return { ok: true, rows: await paperList(tx, ws, false) };
+    },
+  }),
+
+  /** 되살리기: { id } — 같은 이름의 시험지가 있으면 거절(이름을 바꾼 뒤 되살림) */
+  defineAction({
+    name: "bankPaperRestore", who: { area: BANK, need: "admin" },
+    run: async ({ tx, ws, me, body }) => {
+      const p = await paperOf(tx, ws, body.id, false);
+      await lockNames(tx, ws);
+      const [cur] = await tx`select deleted_at from bank.papers where id = ${p.id} for update`;
+      if (!cur.deleted_at) return { ok: true, same: true, rows: await paperList(tx, ws, true) };
+      if (await dupName(tx, ws, p.name.trim(), p.id)) fail(`'${p.name}' 시험지가 이미 있어 되살릴 수 없습니다. 있는 시험지의 이름을 먼저 바꾸세요.`, 409, "exists");
+      await tx`update bank.papers set deleted_at = null, deleted_by = '', ver = ver + 1, updated_by = ${me.email}, updated_at = now() where id = ${p.id}`;
+      await log(tx, me.email, "시험지 되살리기", { id: p.id }, ws, BANK);
+      return { ok: true, rows: await paperList(tx, ws, true) };
+    },
+  }),
+
+  /** 비우기(문항·묶음 모두 삭제, 시험지는 남김): { id, ver }. 올린 파일 줄은 남긴다(다른 시험지가 같은 파일을 가리킬 수 있음) */
+  defineAction({
+    name: "bankPaperClear", who: { area: BANK, need: "admin" },
+    run: async ({ tx, ws, me, body }) => {
+      const p = await paperOf(tx, ws, body.id, true, true);
+      if (verIn(body.ver) !== p.ver) return { ok: true, conflict: true, rows: await paperList(tx, ws, false) };
+      await lockPaper(tx, p.id); // 문항·묶음 저장과 차례대로
+      const q = await tx`delete from bank.questions where paper_id = ${p.id} returning id`;
+      const b = await tx`delete from bank.bundles where paper_id = ${p.id} returning id`;
+      await tx`update bank.papers set ver = ver + 1, updated_by = ${me.email}, updated_at = now() where id = ${p.id}`;
+      await log(tx, me.email, "시험지 비우기", { id: p.id, questions: q.length, bundles: b.length }, ws, BANK);
+      return { ok: true, rows: await paperList(tx, ws, false) };
+    },
+  }),
+];

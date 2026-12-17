@@ -220,7 +220,7 @@ Deno.test({ name: "검수 L-4·L-5: 문항 분석 표의 작업공간 맞춤(DB)
   await sql`update org.schools set workspace_id = 'yonsei', center_id = null where id = ${ns.id}`; // 기록 없는 학교는 그대로 바꿀 수 있음
   await sql`delete from exam_analysis.paper_backups`; await sql`delete from exam_analysis.papers`;
   const cols = await sql`select column_name from information_schema.columns where table_schema = 'assess' and table_name = 'attempts' and column_name like 'legacy%' order by 1`;
-  eq(cols.map((c) => c.column_name), ["legacy_created_by", "legacy_ref", "legacy_updated_by"]);
+  eq(cols.map((c) => c.column_name), ["legacy_created_by", "legacy_ref", "legacy_row", "legacy_updated_by"]); // legacy_row = 0031(온라인 진단 응시 줄의 원본 시트 줄)
 }});
 
 Deno.test({ name: "새 표 RLS·공개 키 권한 0, migration 0014 다시 실행해도 자료·영역 켜기 그대로", ...opts, fn: async () => {
