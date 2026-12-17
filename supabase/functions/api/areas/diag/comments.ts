@@ -81,12 +81,13 @@ export default [
       const p = prep as { id: number; by: string; name: string; data: unknown };
       const out = await aiComments(ws, p.data, Date.now() + 120_000);
       if ("error" in out) fail(out.error, 409, "ai_off");
-      const c = out as { overall: string; sections: Partial<Record<string, string>>; model: string };
+      const c = out as { overall: string; sections: Partial<Record<string, string>>; model: string; section_model: string };
       const missing = [...(c.overall ? [] : ["종합"]), ...SECTIONS.filter((k) => !c.sections[k]).map((k) => SECTION_KO[k])];
       if (missing.length === 1 + SECTIONS.length) fail(`AI 답에서 코멘트를 하나도 읽지 못해 아무것도 바꾸지 않았습니다. ${AI_SHAPE}`, 409, "ai_empty");
       return await afterAi(async (tx) => {
         const put = async (kind: string, section: string, text: string) => {
-          await tx`insert into assess.attempt_comments (attempt_id, kind, section, body, source, model, updated_by) values (${p.id}, ${kind}, ${section}, ${text}, 'ai', ${c.model}, ${p.by})
+          const model = kind === "section" ? c.section_model : c.model; // 종합·영역은 답한 모델이 다를 수 있음(모델 차례)
+          await tx`insert into assess.attempt_comments (attempt_id, kind, section, body, source, model, updated_by) values (${p.id}, ${kind}, ${section}, ${text}, 'ai', ${model}, ${p.by})
             on conflict (attempt_id, kind, section) do update set body = excluded.body, source = 'ai', model = excluded.model, ver = assess.attempt_comments.ver + 1,
             updated_by = excluded.updated_by, updated_at = now()`;
         };

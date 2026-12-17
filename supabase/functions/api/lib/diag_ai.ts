@@ -9,6 +9,7 @@ import { aiKey, type AiKey, aiReady, FO_AI, geminiJson, type Part } from "./admi
 import { encodeBase64 } from "./b64.ts";
 import { MEDIA_BUCKET } from "./bank_media.ts";
 import { errLog } from "./errlog.ts";
+import { Fail } from "./util.ts";
 import { download } from "./storage.ts";
 import { SECTION_KO, SECTIONS } from "./diag_calc.ts";
 import { resum } from "./diag_grade.ts";
@@ -126,8 +127,11 @@ export async function aiIdle(): Promise<void> {
 export const afterAi = <T>(f: (tx: Tx) => Promise<T>): Promise<T> => db(f);
 
 /** 성적표 코멘트(종합 1 + 영역 5) 만들기. data = 성적표 자료(점수·백분위·영역·오답). 지시문·키가 없으면 그 까닭 */
-export async function aiComments(ws: string, data: unknown, until: number): Promise<{ overall: string; sections: Partial<Record<string, string>>; model: string } | { error: string }> {
-  const prep = await db(async (tx) => ({ key: await aiKey(tx).catch(() => null), p: await diagPrompts(tx, ws) }));
+export async function aiComments(ws: string, data: unknown, until: number):
+  Promise<{ overall: string; sections: Partial<Record<string, string>>; model: string; section_model: string } | { error: string }> {
+  // 모델 이름·차례 목록 설정이 틀려 aiKey 가 멈추면 'AI 키 없음'이 아니라 그 까닭을 알린다(입시 softBlock 과 같음)
+  const prep = await db(async (tx) => ({ key: await aiKey(tx).catch((e) => (e instanceof Fail ? { bad: e.message } : Promise.reject(e))), p: await diagPrompts(tx, ws) }));
+  if (prep.key && "bad" in prep.key) return { error: prep.key.bad };
   if (!prep.key) return { error: "AI 키가 아직 없습니다. 원장님이 서버 설정에 직접 넣은 뒤 다시 해 주세요." };
   const miss = (["overall", "section"] as const).filter((k) => !prep.p[k]);
   if (miss.length) return { error: `AI 지시문이 아직 없습니다(${miss.map((k) => DIAG_PROMPT_KO[k]).join(", ")}). 성적·온라인 진단 관리 권한이 ‘온라인 진단 설정 › AI 지시문’에서 넣습니다.` };
@@ -136,5 +140,6 @@ export async function aiComments(ws: string, data: unknown, until: number): Prom
   const ov = (o.data ?? {}) as { comment?: unknown }, sv = ((s.data ?? {}) as { comments?: Record<string, unknown> }).comments ?? {};
   const sections: Partial<Record<string, string>> = {};
   for (const k of SECTIONS) if (typeof sv[k] === "string" && (sv[k] as string).trim()) sections[k] = (sv[k] as string).slice(0, 10000);
-  return { overall: String(ov.comment ?? "").slice(0, 10000), sections, model: o.model };
+  // 종합·영역은 따로 부르므로 모델 차례에 따라 답한 모델이 다를 수 있다 — 칸마다 제 모델 이름을 남기게 둘 다 돌려준다
+  return { overall: String(ov.comment ?? "").slice(0, 10000), sections, model: o.model, section_model: s.model };
 }
