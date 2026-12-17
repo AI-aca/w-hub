@@ -134,21 +134,30 @@ export function bulkForm(app: App, F: BulkState, done: (saved: number, sci: bool
   };
   const txt2 = (l: Line, k: "tgt" | "gif" | "tch" | "cls") => (e: Event) => { l[k] = (e.target as HTMLInputElement | HTMLSelectElement).value; if (l.admBad === k) { l.admBad = ""; l.admErr = ""; } };
   // 줄의 센터 칸. [한 명] 탭은 이것 하나(이름 '센터', 빈 값 = 센터 없음 — 전체 센터 권한일 때만), [여러 명] 탭은 빈 값 = 기본 센터. 보이는 값 = 보내는 값(option 마다 ?selected)
-  const ctrSel = (l: Line, lab: string) => html`<select class="sel" aria-label=${lab} style="flex:0 1 130px;margin:0;min-width:0" .value=${live(l.center)} @change=${(e: Event) => { l.center = (e.target as HTMLSelectElement).value; if (F.sci) redraw(); }}>
+  const ctrSel = (l: Line, lab: string, st = "flex:0 1 130px;margin:0;min-width:0") => html`<select class="sel" aria-label=${lab} style=${st} .value=${live(l.center)} @change=${(e: Event) => { l.center = (e.target as HTMLSelectElement).value; if (F.sci) redraw(); }}>
       ${F.one ? (noCenter ? html`<option value="" ?selected=${!l.center}>(센터 없음)</option>` : nothing) : html`<option value="" ?selected=${!l.center}>기본 센터</option>`}
       ${cens.map((c) => html`<option value=${String(c.id)} ?selected=${l.center === String(c.id)}>${c.name}</option>`)}</select>`;
+  const gradeSel = (l: Line, i: number, st = "flex:0 1 110px;margin:0") => html`<select class="sel" aria-label=${`${i + 1}번째 줄 학년`} style=${st} .value=${live(l.grade)} @change=${(e: Event) => { l.grade = (e.target as HTMLSelectElement).value; if (F.one) redraw(); }}>
+          ${GRADES.map(([v, t]) => html`<option value=${v}>${t}</option>`)}</select>`;
+  // [한 명] 탭의 꼭 쓸 칸: 아래 칸들(연락처·입학 연도·메모)처럼 칸마다 위에 이름(이름·학교만 흐린 글이던 것, 맨 위 빈 구분선 없음 — 항목 117 S3). 칸 이름(aria-label)은 [여러 명] 탭과 같음
+  const oneCore = (l: Line, i: number) => html`<div style="flex:1 1 100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:6px var(--sp-3)">
+      <label class="fld"><span>이름 *</span><input aria-label=${`${i + 1}번째 줄 이름`} maxlength="40" .value=${live(l.name)} @input=${fld(l, "name")}></label>
+      <label class="fld"><span>학교</span><input aria-label=${`${i + 1}번째 줄 학교`} maxlength="40" .value=${live(l.school)} @input=${fld(l, "school")}></label>
+      <label class="fld"><span>학년</span>${gradeSel(l, i, "margin:0")}</label>
+      ${oneCenter ? nothing : html`<label class="fld"><span>센터</span>${ctrSel(l, "센터", "margin:0;min-width:0")}</label>`}
+    </div>`;
   const sameText = (s: Same) => `${s.name}${s.name_no ? ` (${s.name_no})` : ""}${s.school_name ? ` · ${s.school_name}` : ""} · ${cn(s.center_id)}`;
   const submit = () => void send(app, F, done);
   const body = html`<div class="card" aria-label="여러 명 등록"><div class="cb">
     ${F.one ? nothing : html`<p class="note" style="margin:0 0 10px">이름만 꼭 넣으면 됩니다. 빈 줄은 건너뜁니다.</p>`}
-    <div style="display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-bottom:10px">
+    ${F.one && !oneCenter ? nothing : html`<div style="display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-bottom:10px">
       ${oneCenter ? html`<label style="display:flex;gap:6px;align-items:center"><b style="white-space:nowrap">센터</b>
         <input aria-label="센터" style="max-width:200px;margin:0" .value=${live(cn(F.center ? Number(F.center) : null))} disabled></label>` : F.one ? nothing : html`<label style="display:flex;gap:6px;align-items:center"><b style="white-space:nowrap">기본 센터</b>
         <select class="sel" aria-label="기본 센터" style="max-width:200px;margin:0" .value=${live(F.center)} @change=${(e: Event) => { F.center = (e.target as HTMLSelectElement).value; if (F.sci) redraw(); }}>
           ${noCenter ? html`<option value="" ?selected=${!F.center}>(센터 없음)</option>` : nothing}
           ${cens.map((c) => html`<option value=${String(c.id)} ?selected=${F.center === String(c.id)}>${c.name}</option>`)}</select></label>
         <span class="note">줄마다 센터를 따로 고르지 않으면 이 센터로 등록합니다.</span>`}
-    </div>
+    </div>`}
     ${admOk ? html`<div style="display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:4px">
         <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" aria-label=${`${fo ? "외고·국제고" : "영재학교·과학고"} 입시 등록까지 함께`} .checked=${live(F.sci)} ?disabled=${!admin}
           @change=${(e: Event) => { F.sci = (e.target as HTMLInputElement).checked; redraw(); }}><b>${fo ? "외고·국제고" : "영재학교·과학고"} 입시 등록까지 함께</b></label>
@@ -159,12 +168,11 @@ export function bulkForm(app: App, F: BulkState, done: (saved: number, sci: bool
         ${admin ? nothing : html`<span class="note">입시 등록은 관리 권한이 있어야 합니다.</span>`}
       </div>` : nothing}
     <div role="table" aria-label="등록할 학생" style="display:flex;flex-direction:column;gap:6px">
-      ${F.lines.map((l, i) => html`<div role="row" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 0;border-top:1px solid var(--line)">
-        <input aria-label=${`${i + 1}번째 줄 이름`} placeholder="이름 *" maxlength="40" style="flex:1 1 120px;min-width:0" .value=${live(l.name)} @input=${fld(l, "name")}>
+      ${F.lines.map((l, i) => html`<div role="row" style=${`display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 0${F.one ? "" : ";border-top:1px solid var(--line)"}`}>
+        ${F.one ? oneCore(l, i) : html`<input aria-label=${`${i + 1}번째 줄 이름`} placeholder="이름 *" maxlength="40" style="flex:1 1 120px;min-width:0" .value=${live(l.name)} @input=${fld(l, "name")}>
         <input aria-label=${`${i + 1}번째 줄 학교`} placeholder="학교" maxlength="40" style="flex:1 1 140px;min-width:0" .value=${live(l.school)} @input=${fld(l, "school")}>
-        <select class="sel" aria-label=${`${i + 1}번째 줄 학년`} style="flex:0 1 110px;margin:0" .value=${live(l.grade)} @change=${(e: Event) => { l.grade = (e.target as HTMLSelectElement).value; if (F.one) redraw(); }}>
-          ${GRADES.map(([v, t]) => html`<option value=${v}>${t}</option>`)}</select>
-        ${oneCenter ? nothing : F.one ? html`<label style="display:flex;gap:6px;align-items:center;flex:0 1 170px;margin:0"><b style="white-space:nowrap">센터</b>${ctrSel(l, "센터")}</label>` : ctrSel(l, `${i + 1}번째 줄 센터`)}
+        ${gradeSel(l, i)}
+        ${oneCenter ? nothing : ctrSel(l, `${i + 1}번째 줄 센터`)}`}
         ${F.one ? nothing : html`<button class="btn sm" type="button" aria-label=${`${i + 1}번째 줄 삭제`} title="이 줄 삭제" @click=${() => del(l)}>✕</button>`}
         ${admBox(app, F) ? adm(l) : nothing}
         ${F.one ? more(l) : nothing}
