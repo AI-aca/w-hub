@@ -178,10 +178,10 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
   };
   const sp = d.special_courses;
   const nsYears = Object.keys(years).filter((k) => years[k].includes("naesin")).map(Number).sort((a, b) => b - a);
-  return html`<div class="card" style="max-width:820px;margin-bottom:12px" aria-label="학생 구분"><div class="ch"><h3>구분</h3>
+  return html`<div class="card stu-tracks" style="max-width:820px;margin-bottom:12px" aria-label="학생 구분"><div class="ch"><h3>구분</h3>
       <div class="sp"></div>${yearTrackChips(years, y)}</div>
     <div class="cb tbox" style="overflow:auto"><table class="t"><tbody>
-      <tr><th class="l" style="width:150px">${SCI_KO}</th><td data-wrap>
+      <tr><th class="l">${SCI_KO}</th><td data-wrap>
         ${d.sci_regs.length ? d.sci_regs.map((g) => html`<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:2px 0">
             <b>입시 ${g.school_year}학년도</b><span class=${g.status === "active" ? "chip info" : "chip"}>${g.status === "active" ? "관리 중" : "끝냄"}</span>
             ${o.admEdit && g.status === "active"

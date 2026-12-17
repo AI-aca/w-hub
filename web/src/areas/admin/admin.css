@@ -14,6 +14,7 @@
 .log-who{white-space:nowrap}
 .log-ws{font-size:var(--fs-s);color:var(--mute);white-space:nowrap}
 .log-detail{font-size:var(--fs-s);color:var(--mute)}
+.log-detail-in{margin-top:var(--sp-hair)}
 .log-period{display:inline-flex;align-items:center;gap:var(--sp-dense)}
 .cond .log-period .sel{width:150px;max-width:150px}
 .log-more{display:flex;justify-content:center;padding:var(--sp-3)}

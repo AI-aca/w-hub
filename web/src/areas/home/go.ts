@@ -15,6 +15,7 @@
 //             list = 홈 '진단 전 입시 학생' 카드·할 일 → 생기부 목록을 '진단 전'으로 거른 채(두 작업공간 같은 주소 값, 뜻은 서버 카드와 같음 — A 파일만 있고 진단 없음 · B 진단 없음)
 //   admission list {page, f}                           → #/ws/<essay|interview|apply>?y=all&f=칩 (홈 입시 할 일 세 묶음 '모두 보기' — 그 목록을 같은 조건의 빠른 거름 칩이 켜진 채, 항목 117 뼈대 5)
 //             student {student_id, page, track_id}     → #/ws/essay/:학생/:등록 · #/ws/interview/:학생/:등록 · #/ws/apply/:학생 (그 묶음의 학생 한 명)
+//   daily     day {d}                                  → #/ws/daily/day?d=날짜 (작업공간 B 일일보고 — 홈 '오늘 일일보고' 카드 · 이어서 하기의 그 날)
 import { admHref, href, withQ } from "../../shared/core/route";
 
 /** 홈 입시 할 일이 여는 목록(위 띠 입시 메뉴 중 생기부 말고 셋) */
@@ -55,6 +56,8 @@ export function goHref(ws: string, g: Go): string {
       if (g.screen === "list" && page) return withQ(href(ws, page), { y: "all", f: s(p.f) });
       return g.screen === "list" ? withQ(admHref(ws), { g: "none", y: "all" }) : admHref(ws);
     }
+    case "daily":
+      return withQ(href(ws, "daily", "day"), { d: s(p.d) });
     default:
       return href(ws, "home");
   }
