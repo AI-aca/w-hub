@@ -1,0 +1,190 @@
+// 항목 150 화면 시험: 내신 기출 › 문항 입력 [시험지로 AI 분석] 끝까지(가짜 AI tests/local/fake_ai.ts · 가짜 저장소 · 홈페이지 보내기는 응답 흉내).
+//   고르기·확인("맞습니까?") → 중복 경고(이미 등록된 시험입니다 → 그래도 새로 분석) → 올리기(PDF 는 안내만, PNG 두 장, 한 장 손으로 돌림)
+//   → 진행 카드(① 쪽 방향: 가짜 AI 가 둘째 쪽 90° → 브라우저가 돌린 그림을 올림 → ② 글자 읽기) → 미스매칭 경고(시험지의 학교가 다름 → 시험지 정보로 바꾸기)
+//   → ③④ → 검수(목록 밖 난이도 경고 → 고르기, 총평 고치기, 초안 자동 저장) → 확정(writePaper) → 문항 입력 표 · [한글 파일로 내려받기](.hwpx)
+//   → 문항 리포트 · [홈페이지로 보내기](보내는 열쇠 확인). 내신 설정의 AI 지시문 카드(새 버전 저장). 1440·390 캡처와 가로 넘침 0.
+//   자료는 모두 가상(가상 학교 가상가중·가상나중, 가상 시험지 그림 1×1). 실제 AI·저장소·홈페이지는 부르지 않는다.
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { expect, test, type APIRequestContext, type Page, type Route } from "@playwright/test";
+import { loginAs, prepare, resetDb } from "./fixtures";
+import { API, SIGN, WEB } from "./urls";
+
+test.describe.configure({ mode: "serial" });
+test.beforeAll(resetDb);
+const shots = process.env.SHOTS_DIR;
+const shot = async (page: Page, name: string) => { if (shots) await page.screenshot({ path: `${shots}/${name}.png`, fullPage: false }); };
+const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
+// deno-lint-ignore no-explicit-any
+type J = Record<string, any>;
+const S: J = {};
+const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+async function token(rq: APIRequestContext, email: string): Promise<string> {
+  const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(email)}`)).text();
+  return (await (await rq.post(API, { headers: { origin: WEB }, data: { action: "login", credential: cred } })).json()).token;
+}
+async function call(rq: APIRequestContext, tk: string, action: string, body: J = {}): Promise<J> {
+  const j = await (await rq.post(API, { headers: { origin: WEB }, data: { action, token: tk, ws: "weiz", ...body } })).json();
+  if (j.ok === false) throw new Error(`${action}: ${j.error}`);
+  return j;
+}
+/** 가로 넘침 없음(문서 전체 폭이 화면 폭 안) */
+async function noOverflow(page: Page) {
+  const [sw, w] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
+  expect(sw).toBeLessThanOrEqual(w + 1);
+}
+async function fits(page: Page) {
+  const w = page.viewportSize()!.width, box = (await page.locator("dialog[open]").last().boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(w + 1);
+}
+const qinput = (school: number) => `/#/weiz/naesin/qinput?c=${S.cid}&y=${year}&s=${encodeURIComponent("수학")}&l=${encodeURIComponent("중")}&sc=${school}&g=2&e=${encodeURIComponent("1-중간")}`;
+
+test("준비: 영역 켜기·과목·가상 학교 둘·선택 목록·저장된 시험(중복용)·AI 키·시험지 분석 지시문(가짜 AI 표지)", async ({ request }) => {
+  sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area in ('analysis', 'scores_naesin')`);
+  S.owner = await token(request, "owner@test.kr");
+  S.cid = ((await call(request, S.owner, "me")).centers as J[]).filter((c) => c.workspace_id === "weiz")[0].id;
+  await call(request, S.owner, "naesinSubjectSave", { center_id: S.cid, name: "수학", layout: "basic", sort: 10 });
+  sql(`insert into org.schools (workspace_id, center_id, name, level) values ('weiz', ${S.cid}, '가상가중', '중'), ('weiz', ${S.cid}, '가상나중', '중')`);
+  const boot = await call(request, S.owner, "naesinPick", { area: "analysis" });
+  S.ga = (boot.schools as J[]).find((s) => s.name === "가상가중")!.id;
+  S.na = (boot.schools as J[]).find((s) => s.name === "가상나중")!.id;
+  await call(request, S.owner, "anaCodesSave", { kind: "difficulty", subject: "수학", level: "중", names: ["상", "중", "하"] });
+  await call(request, S.owner, "anaCodesSave", { kind: "form", subject: "수학", level: "중", names: ["객관식", "서답형"] });
+  const q = { no: "1", form: "객관식", source: "", qtype: "", unit: "", difficulty: "중", variant: "", content: "가상 기존 문항", note: "" };
+  await call(request, S.owner, "anaSave", { school_id: S.ga, school_year: year, subject: "수학", grade: 2, semester: 1, period: "중간", comment: "", questions: [q] });
+  // 가짜 저장소는 시험 서버가 켜진 동안 파일을 기억한다(DB 를 되돌려도) — 분석 번호를 띄워 앞 실행의 파일 위치와 겹치지 않게
+  sql(`select setval(pg_get_serial_sequence('exam_analysis.ai_runs', 'id'), ${1000 + Math.floor(Math.random() * 1_000_000)})`);
+  sql(`insert into core.settings (key, value) values ('gemini_key', '"test-fake"'::jsonb), ('gemini_model', '"test-model"'::jsonb) on conflict (key) do update set value = excluded.value`);
+  const meta = JSON.stringify({ school: { text: "가상나중" }, year: { text: `${year}학년도`, value: year }, grade: { text: "2학년", value: 2 }, semester: { text: "1학기", value: 1 },
+    period: { text: "1학기 중간고사", value: "중간" }, subject: { text: "수학", value: "수학" } });
+  const P: [string, string][] = [["common", "가상 공통 지시문"], ["orient", `<<EX_ORIENT>>{"f2p1":90}<<END>>`], ["read", `<<EX_READ>>${meta}<<END>>`],
+    ["analyze_basic", "<<EX_ANALYZE>>"], ["summary", "<<EX_SUMMARY>>"]];
+  sql(`insert into ai.prompts (workspace_id, area, key, version, content, created_by) values ${P.map(([k, c]) => `('weiz', 'exam_analysis', '${k}', 1, '${c.replace(/'/g, "''")}', 'owner@test.kr')`).join(", ")}`);
+});
+
+test("고르기·확인 → 중복 경고 → 올리기 → 진행(회전 보정) → 미스매칭(시험지 정보로 바꾸기) → 검수 → 확정 → 한글 파일 → 리포트·홈페이지", async ({ page }, info) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr", "원장");
+  await page.goto(qinput(S.ga));
+  const aiBtn = page.getByRole("button", { name: "시험지로 AI 분석" });
+  await expect(aiBtn).toBeEnabled();
+  await aiBtn.click();
+  const dlg = page.locator("dialog[open]");
+  await expect(dlg.getByLabel("학교", { exact: true })).toHaveValue(String(S.ga));
+  // PDF 는 받지 않고 안내
+  await dlg.getByLabel("시험지 그림 파일").setInputFiles({ name: "가상.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 가상") });
+  await expect(dlg.getByRole("alert")).toContainText("PDF 는 이 화면에서 쪽 그림으로 바꿀 수 없습니다");
+  await dlg.getByLabel("시험지 그림 파일").setInputFiles([{ name: "p1.png", mimeType: "image/png", buffer: PNG }, { name: "p2.png", mimeType: "image/png", buffer: PNG }]);
+  await expect(dlg.getByRole("list", { name: "올릴 쪽" }).locator("li")).toHaveCount(2);
+  await dlg.getByRole("button", { name: "1쪽 오른쪽으로 돌리기" }).click();
+  await fits(page); await noOverflow(page);
+  await shot(page, "ai_01_고르기_1440");
+  await dlg.getByRole("button", { name: "다음" }).click();
+  await expect(dlg).toContainText("가상가중 2학년 1학기 중간 수학, 시험지 2쪽 — 맞습니까?");
+  await dlg.getByRole("button", { name: "맞습니다, 올리기" }).click();
+  // 중복 경고
+  const dup = page.locator("dialog[open]").last();
+  await expect(dup.getByRole("heading", { name: "이미 등록된 시험입니다" })).toBeVisible();
+  await expect(dup).toContainText("문항 1개");
+  await shot(page, "ai_02_중복경고_1440");
+  await dup.getByRole("button", { name: "그래도 새로 분석" }).click();
+  // 진행 → 미스매칭 창(시험지의 학교 = 가상나중)
+  const meta = page.locator("dialog[open]").filter({ hasText: "시험지 정보가 우선입니다" });
+  await expect(meta).toBeVisible({ timeout: 60_000 });
+  await expect(meta.getByRole("table", { name: "시험 정보 대조" })).toContainText("가상나중");
+  await expect(page.getByRole("region", { name: "AI 분석 진행" })).toContainText("① 쪽 방향 확인");
+  await fits(page);
+  await shot(page, "ai_03_미스매칭_1440");
+  await meta.getByRole("button", { name: "시험지 정보로 바꾸기" }).click();
+  // ③④ → 검수(조건 줄도 가상나중으로)
+  const rv = page.getByRole("region", { name: "AI 분석 검수" });
+  await expect(rv).toBeVisible({ timeout: 60_000 });
+  await expect(rv).toContainText("가상나중 2학년 1학기 중간 수학");
+  await expect(page.getByLabel("학교", { exact: true })).toHaveValue(String(S.na));
+  const grid = rv.getByRole("table", { name: "AI 분석 초안" });
+  await expect(grid.locator("tbody tr")).toHaveCount(3);
+  await expect(rv.getByRole("alert")).toContainText("선택 목록에 없는 값 1칸");
+  await expect(rv.getByLabel("초안 문항 분석 총평")).toHaveValue("가상 총평: 개념과 계산이 고르게 출제되었습니다.");
+  await noOverflow(page);
+  await shot(page, "ai_04_검수_1440");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await noOverflow(page);
+  await shot(page, "ai_05_검수_390");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const saved = page.waitForResponse((r) => r.url() === API && r.request().postDataJSON()?.action === "anaAiDraft");
+  await grid.getByLabel("3번째 줄 난이도").selectOption("상");
+  await saved;
+  await expect(rv.getByRole("alert")).toHaveCount(0);
+  const saved2 = page.waitForResponse((r) => r.url() === API && r.request().postDataJSON()?.action === "anaAiDraft");
+  await rv.getByLabel("초안 문항 분석 총평").fill("가상 총평(검수함): 개념과 계산이 고르게 출제되었습니다.");
+  await rv.getByLabel("초안 총평 작성자").click();
+  await saved2;
+  await rv.getByRole("button", { name: "확정 저장" }).click();
+  await expect(page.getByText("확정했습니다(문항 3개).")).toBeVisible();
+  await expect(rv).toHaveCount(0);
+  const table = page.getByRole("table", { name: "문항 입력 표" });
+  await expect(table.getByLabel("3번째 줄 문항 내용")).toHaveValue("가상 확률 서술");
+  await expect(page.getByLabel("문항 분석 총평")).toHaveValue("가상 총평(검수함): 개념과 계산이 고르게 출제되었습니다.");
+  await shot(page, "ai_06_확정뒤_입력표_1440");
+  // 한글 파일
+  const dl = page.waitForEvent("download");
+  await page.getByRole("button", { name: "한글 파일로 내려받기" }).click();
+  const d = await dl;
+  expect(d.suggestedFilename()).toMatch(/가상나중 2학년 1학기 중간 수학\.hwpx$/);
+  const path = info.outputPath("exam.hwpx");
+  await d.saveAs(path);
+  const bytes = readFileSync(path);
+  expect(bytes.subarray(0, 2).toString()).toBe("PK");
+  expect(bytes.subarray(30, 38).toString()).toBe("mimetype");
+  expect(bytes.includes(Buffer.from("application/hwp+zip"))).toBe(true);
+  expect(bytes.includes(Buffer.from("가상 확률 서술"))).toBe(true);
+  // 문항 리포트 → 홈페이지로 보내기(보내기 응답은 흉내 — 시험 서버에는 홈페이지 설정이 없음)
+  await page.getByRole("link", { name: "문항 리포트", exact: true }).first().click();
+  const tools = page.locator(".main .an-tools");
+  await expect(tools.getByRole("button", { name: "홈페이지로 보내기" })).toBeEnabled();
+  const sent: J[] = [];
+  await page.route(API, async (r: Route) => {
+    const b = r.request().method() === "POST" ? r.request().postDataJSON() as J : null;
+    if (b?.action !== "anaPushHomepage") return r.fallback();
+    sent.push(b);
+    await r.fulfill({ status: 200, contentType: "application/json", headers: { "Access-Control-Allow-Origin": WEB }, body: JSON.stringify({ ok: true, deduplicated: false, post_id: "p-1", review_url: "https://example.com/review/p-1" }) });
+  });
+  await tools.getByRole("button", { name: "홈페이지로 보내기" }).click();
+  const hp = page.locator("dialog[open]");
+  await expect(hp).toContainText("3문항");
+  await hp.getByRole("button", { name: "보내기", exact: true }).click();
+  await expect(hp).toContainText("홈페이지 검토 대기로 보냈습니다.");
+  expect(sent.at(-1)).toMatchObject({ school_id: S.na, school_year: year, subject: "수학", grade: 2, semester: 1, period: "중간" });
+});
+
+test("확정 결과: 서버의 시험(3문항, 검수에서 고친 난이도)", async ({ request }) => {
+  const sheet = await call(request, S.owner, "anaSheet", { school_id: S.na, school_year: year, subject: "수학", grade: 2, semester: 1, period: "중간" });
+  expect((sheet.questions as J[]).map((q) => [q.no, q.difficulty])).toEqual([["1", "중"], ["2", "상"], ["서답형 1", "상"]]);
+});
+
+test("내신 설정: AI 지시문 카드 — 목록·새 버전 저장, 1440·390", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr", "원장");
+  await page.goto(`/#/weiz/naesin/qsettings?c=${S.cid}`);
+  const t = page.getByRole("table", { name: "AI 지시문 목록" });
+  await expect(t.locator("tbody tr")).toHaveCount(6);
+  await expect(t.locator("tbody tr").filter({ hasText: "④ 총평" })).toContainText("1판");
+  await t.locator("tbody tr").filter({ hasText: "④ 총평" }).getByRole("button", { name: "고치기" }).click();
+  const dlg = page.locator("dialog[open]");
+  await dlg.getByLabel("지시문 글").fill("<<EX_SUMMARY>> 가상 총평 지시문 2판");
+  await fits(page);
+  await shot(page, "ai_07_지시문_1440");
+  await dlg.getByRole("button", { name: "저장" }).click();
+  await expect(page.getByText("저장했습니다(2판).")).toBeVisible();
+  await expect(t.locator("tbody tr").filter({ hasText: "④ 총평" })).toContainText("2판");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await noOverflow(page);
+  await shot(page, "ai_08_지시문_390");
+});

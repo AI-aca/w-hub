@@ -1,0 +1,169 @@
+// 시험지로 AI 분석(항목 150) — 문항 입력 화면 안의 카드: 진행 표시(① 쪽 방향 → ② 글자 읽기 → ③ 문항 분석 → ④ 총평, 실패하면 [다시 하기])
+//   · 검수(AI 초안을 공용 입력 표와 같은 칸 구성 fieldsOf 로 고치기, 고친 것은 anaAiDraft 로 자동 저장) · 확정(anaAiConfirm = 기존 writePaper).
+//   확정하면 보통 문항 입력 표로 돌아오고, [문항 리포트]·[홈페이지로 보내기]는 지금 그대로 쓴다.
+import { html, nothing, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
+import { api } from "../../shared/core/api";
+import { type CodeKind, FIELD_LABEL, fieldsOf, type QField, type Question, unitOptions } from "../../shared/core/paper_calc";
+import { go } from "../../shared/core/route";
+import { openDialog } from "../../shared/ui/dialog";
+import { grow } from "../../shared/ui/textbox";
+import { ask, errMsg, toast } from "../../shared/ui/ui";
+import { can, type App } from "../../shell/app";
+import { codesOf, loadList, loadMarks, subjectsOf } from "./state";
+import { openEditor } from "./editor";
+import { act, AIS, type Draft, type Job, resetAi, type Run, tick } from "./ai_state";
+import { META_KO, metaTable, openMeta } from "./ai_meta";
+
+const STEPS = ["① 쪽 방향 확인", "② 시험지 글자 읽기", "③ 문항 분석", "④ 총평 쓰기"];
+const CODE: Partial<Record<QField, CodeKind>> = { form: "form", source: "source", qtype: "qtype", unit: "unit", difficulty: "difficulty", variant: "variant" };
+/** 칸 폭(문항 입력 표 input.ts 와 같은 값) */
+const COL_W: Record<QField, string> = {
+  no: "width:72px", form: "width:118px", source: "width:118px", qtype: "width:118px",
+  unit: "width:210px", difficulty: "width:96px", variant: "width:96px", content: "min-width:240px", note: "min-width:120px",
+};
+const blankQ = (): Question => ({ no: "", form: "", source: "", qtype: "", unit: "", difficulty: "", variant: "", content: "", note: "" });
+
+/** 지금 몇 번째 단계인지(0~3, 4 = 끝) */
+function stepOf(r: Run, j: Job | null): number {
+  if (["uploading", "orienting", "rotate"].includes(r.status)) return 0;
+  if (r.status === "reading" || r.status === "meta") return 1;
+  if (r.status === "analyzing") return j?.kind === "exam_analyze" && j.step >= 1 ? 3 : 2;
+  return 4;
+}
+const secs = (j: Job | null) => (j?.started_at && j.now ? Math.max(0, Math.round((Date.parse(j.now) - Date.parse(j.started_at)) / 1000)) : 0);
+const what = (r: Run): string => (r.status === "orienting" || r.status === "rotate" ? "orient" : r.status === "reading" ? "read" : "analyze");
+const title = (r: Run) => `${r.school} ${r.grade}학년 ${r.semester}학기 ${r.period} ${r.subject}`;
+
+function progress(app: App, r: Run, j: Job | null, ed: boolean): TemplateResult {
+  const at = stepOf(r, j), failed = j?.status === "failed" || (!!r.error && !(j && ["queued", "running"].includes(j.status)));
+  const pages = AIS.got?.pages ?? [], read = pages.filter((p) => p.status === "read").length;
+  const s = secs(j);
+  return html`<div class="card ai-card" role="region" aria-label="AI 분석 진행"><div class="ch"><h3>AI 분석 진행 · ${title(r)}</h3>
+    <span class="note">${r.status === "meta" ? "시험 정보 확인을 기다립니다" : `지난 시간 ${s >= 60 ? `${Math.floor(s / 60)}분 ${s % 60}초` : `${s}초`} · 예상 약 1분 30초 · 다른 화면으로 가도 계속됩니다`}</span></div>
+    <div class="cb"><ol class="ai-steps">${STEPS.map((t, i) => html`<li class=${i < at ? "done" : i === at ? failed ? "bad" : "now" : ""}>
+      ${t}${i === 1 && pages.length ? html` <span class="note">(쪽 ${read}/${pages.length})</span>` : nothing}${i < at ? " ✓" : ""}</li>`)}</ol>
+    ${j?.message && !failed ? html`<p class="note" role="status">${j.message}</p>` : nothing}
+    ${failed ? html`<p class="ai-warn" role="alert">${r.error || j?.error || "분석이 멈췄습니다."}</p>` : nothing}
+    ${AIS.err ? html`<p class="note ai-warn">${AIS.err}</p>` : nothing}
+    ${ed ? html`<div class="an-tools" style="margin:8px 0 0">
+      ${failed ? html`<button class="btn pri" @click=${() => void act(app, "anaAiRedo", { what: what(r) }, "다시 시작했습니다.")}>다시 하기</button>` : nothing}
+      ${r.status === "meta" ? html`<button class="btn pri" @click=${() => openMeta(app)}>시험 정보 확인</button>` : nothing}
+      <button class="btn" @click=${() => void cancel(app)}>분석 취소</button></div>` : nothing}</div></div>`;
+}
+
+async function cancel(app: App): Promise<void> {
+  if (!(await ask("분석 취소", "이 AI 분석을 취소할까요? 올린 시험지는 남지만 분석은 다시 처음부터 해야 합니다.", "분석 취소", "돌아가기"))) return;
+  if (await act(app, "anaAiCancel", {}, "분석을 취소했습니다.")) resetAi();
+  app.redraw();
+}
+
+// ---- 검수 ----
+let saveChain: Promise<unknown> = Promise.resolve();
+/** 초안 자동 저장(차례대로). 다른 분이 먼저 고쳤으면 그 초안으로 바꾸고 알린다 */
+function saveDraft(app: App): void {
+  const id = AIS.runId;
+  AIS.saving = true; app.redraw();
+  saveChain = saveChain.then(async () => {
+    const d = AIS.draft;
+    if (!d || AIS.runId !== id) return;
+    try {
+      const r = await api<{ draft_ver: number; conflict?: boolean; draft?: Draft }>("anaAiDraft", { run_id: id, draft_ver: AIS.draftVer, ...d });
+      if (r.conflict) { AIS.draft = r.draft ? structuredClone(r.draft) : AIS.draft; toast("다른 분이 먼저 고친 초안을 불러왔습니다. 다시 확인해 주세요.", "bad"); }
+      AIS.draftVer = r.draft_ver;
+    } catch (e) { toast(`초안을 저장하지 못했습니다: ${errMsg(e)}`, "bad"); }
+  }).finally(() => { AIS.saving = false; app.redraw(); });
+}
+
+function cell(app: App, r: Run, q: Question, i: number, f: QField, ro: boolean): TemplateResult {
+  const v = q[f] ?? "", lab = `${i + 1}번째 줄 ${FIELD_LABEL[f]}`, code = CODE[f];
+  const set = (nv: string) => { q[f] = nv; saveDraft(app); };
+  if (code) {
+    const base = codesOf(code, r.subject, r.level);
+    const opts = code === "unit" ? unitOptions(base, r.level, r.grade, r.school_year, "") : base;
+    const out = !!v && !opts.includes(v);
+    return html`<td class="inp sel3 l ${out ? "ai-out" : ""}"><select aria-label=${lab} ?disabled=${ro} title=${out ? "선택 목록에 없는 값입니다. 목록에서 고르세요." : ""}
+      @change=${(e: Event) => set((e.target as HTMLSelectElement).value)}><option value="" ?selected=${!v}></option>
+      ${out ? html`<option selected>${v}</option>` : nothing}${opts.map((o) => html`<option ?selected=${o === v}>${o}</option>`)}</select></td>`;
+  }
+  return html`<td class="inp ${f === "no" ? "" : "l"}"><input aria-label=${lab} ?disabled=${ro} .value=${live(v)} @change=${(e: Event) => set((e.target as HTMLInputElement).value)}></td>`;
+}
+
+function review(app: App, r: Run, ed: boolean): TemplateResult {
+  const d = AIS.draft ?? { questions: [], comment: "", author: "" };
+  const cols = fieldsOf(layoutOfRun(r), r.level);
+  const info = AIS.got?.ai?.info ?? [];
+  const unknown = (r.meta_check?.unknown ?? []).map((f) => META_KO[f] ?? f);
+  const outs = d.questions.reduce((n, q) => n + cols.filter((f) => CODE[f] && q[f] && !(CODE[f] === "unit" ? unitOptions(codesOf("unit", r.subject, r.level), r.level, r.grade, r.school_year, "") : codesOf(CODE[f]!, r.subject, r.level)).includes(q[f])).length, 0);
+  const ro = !ed;
+  return html`<div class="card ai-card" role="region" aria-label="AI 분석 검수"><div class="ch"><h3>AI 분석 검수 · ${title(r)}</h3>
+    <span class="note">${AIS.saving ? "초안 저장 중…" : "고친 것은 초안으로 자동 저장됩니다 · 확정해야 문항 입력에 들어갑니다"}</span></div>
+    <div class="cb">
+    ${unknown.length ? html`<p class="note">시험지에서 확인 못 한 정보: ${unknown.join(", ")}</p>` : nothing}
+    ${outs ? html`<p class="ai-warn" role="alert">선택 목록에 없는 값 ${outs}칸(빨간 칸) — 목록에서 고른 뒤 확정할 수 있습니다.</p>` : nothing}
+    <div class="gridwrap tbox"><table class="g full" aria-label="AI 분석 초안" style="min-width:1180px">
+      <colgroup><col style="width:44px">${cols.map((c) => html`<col style=${COL_W[c]}>`)}<col style="width:200px"><col style="width:44px"></colgroup><thead><tr><th>순서</th>${cols.map((c) => html`<th>${FIELD_LABEL[c]}</th>`)}<th>AI 메모</th><th></th></tr></thead>
+      <tbody>${d.questions.map((q, i) => { const n = info[i]; const memo = [n?.difficulty_reason, n?.note, n?.uncertain?.length ? `확인 필요: ${n.uncertain.join(", ")}` : ""].filter(Boolean).join(" · ");
+        return html`<tr><td class="c note">${i + 1}</td>${cols.map((c) => cell(app, r, q, i, c, ro))}<td class="note ai-memo">${memo}</td>
+        <td class="act">${ro ? nothing : html`<button class="btn sm" aria-label=${`${i + 1}번째 줄 삭제`} title="삭제" @click=${() => { d.questions.splice(i, 1); saveDraft(app); }}>✕</button>`}</td></tr>`; })}</tbody></table></div>
+    ${ro ? nothing : html`<div class="an-tools" style="margin-top:8px"><button class="btn" @click=${() => { d.questions.push(blankQ()); saveDraft(app); }}>+ 1문항</button></div>`}
+    <div class="an-text" style="margin-top:12px">
+      <label class="fld"><span>총평 작성자</span><input aria-label="초안 총평 작성자" maxlength="40" ?disabled=${ro} .value=${live(d.author)} @change=${(e: Event) => { d.author = (e.target as HTMLInputElement).value; saveDraft(app); }}></label>
+      <label class="fld full"><span>문항 분석 총평(AI 초안)</span><textarea ${grow()} aria-label="초안 문항 분석 총평" ?disabled=${ro} .value=${live(d.comment)}
+        @change=${(e: Event) => { d.comment = (e.target as HTMLTextAreaElement).value; saveDraft(app); }}></textarea></label></div>
+    ${ed ? html`<div class="an-tools" style="margin-top:12px">
+      <button class="btn" @click=${() => void pages()}>쪽 그림 보기</button>
+      <button class="btn" @click=${() => void redo(app, "analyze")}>분석 다시</button>
+      <button class="btn" @click=${() => void redo(app, "summary")}>총평 다시</button>
+      <button class="btn" @click=${() => void cancel(app)}>분석 취소</button><span class="sp"></span>
+      <button class="btn pri" ?disabled=${AIS.saving || !d.questions.length} @click=${() => void confirmRun(app)}>확정 저장</button></div>` : nothing}
+    </div></div>`;
+}
+/** 분석의 과목 형식(서버 run 에는 없음 — 이 센터 과목 목록에서, 영어 = 출처·유형형) */
+const layoutOfRun = (r: Run): string => subjectsOf(r.center_id).find((s) => s.name === r.subject)?.layout ?? "basic";
+
+async function redo(app: App, w: "analyze" | "summary"): Promise<void> {
+  const msg = w === "analyze" ? "문항 분석과 총평을 AI 로 다시 합니다. 지금 고친 초안은 새 초안으로 바뀝니다. AI 요금이 다시 듭니다." : "총평만 AI 로 다시 씁니다. AI 요금이 조금 듭니다.";
+  if (!(await ask(w === "analyze" ? "분석 다시" : "총평 다시", msg, "다시 하기"))) return;
+  await saveChain;
+  AIS.draft = null;
+  await act(app, "anaAiRedo", { what: w }, "다시 시작했습니다.");
+}
+
+async function pages(): Promise<void> {
+  const ps = AIS.got?.pages ?? [], urls: Record<string, string> = {};
+  const h = openDialog("쪽 그림", () => html`<div class="db ai-pages">${ps.map((p) => html`<figure><figcaption class="note">${p.seq}쪽</figcaption>
+    ${urls[p.page_key] ? html`<img src=${urls[p.page_key]} alt=${`${p.seq}쪽 그림`}>` : html`<span class="note">불러오는 중…</span>`}</figure>`)}</div>`, { size: "l", leave: null });
+  for (const p of ps) {
+    try { urls[p.page_key] = (await api<{ url: string }>("anaAiImage", { run_id: AIS.runId, page_key: p.page_key, which: "fixed" })).url; } catch (e) { toast(errMsg(e), "bad"); break; }
+    h.redraw();
+  }
+}
+
+async function confirmRun(app: App, force = false): Promise<void> {
+  await saveChain;
+  try {
+    const r = await api<{ paper_id?: number; n?: number; conflict?: boolean; exists?: boolean; by?: string; again?: boolean }>("anaAiConfirm", { run_id: AIS.runId, draft_ver: AIS.draftVer, force });
+    if (r.conflict) {
+      if (!(await ask("다른 분이 먼저 저장했습니다", `분석을 시작한 뒤 이 시험을 ${r.by ? `${r.by}님이 ` : ""}다른 길로 저장했습니다. 그래도 AI 분석 내용으로 바꿀까요? 지금 내용은 직전 저장본으로 보관됩니다.`, "그래도 확정"))) return;
+      await confirmRun(app, true);
+      return;
+    }
+    resetAi();
+    await openEditor(app);
+    void loadList(app, true, false); void loadMarks(app, true);
+    toast(`확정했습니다(문항 ${r.n ?? ""}개).`, "ok", { act: { label: "문항 리포트 보기", run: () => go(app.ws, "naesin", "qreport") } });
+  } catch (e) { toast(errMsg(e), "bad"); }
+}
+
+/** 문항 입력 화면 위 카드(따라 보는 분석이 있을 때만) */
+export function aiCard(app: App): TemplateResult {
+  const g = AIS.got;
+  if (!AIS.runId || !g) return AIS.runId && AIS.err ? html`<div class="card"><div class="empty ai-warn">${AIS.err}</div></div>` : nothing as unknown as TemplateResult;
+  const r = g.run, ed = can(app, "analysis", "editor");
+  if (["confirmed", "cancelled"].includes(r.status)) return html``;
+  if (r.status === "review") return review(app, r, ed);
+  return html`${progress(app, r, g.job, ed)}${r.status === "meta" && r.meta_check ? html`<div class="card ai-card"><div class="cb">${metaTable(r.meta_check)}</div></div>` : nothing}`;
+}
+AIS.onMeta = openMeta;
+export const refreshAi = (app: App) => tick(app);

@@ -1,0 +1,59 @@
+// 시험지로 AI 분석(항목 150) — 브라우저에서 쪽 그림 만들기. 서버는 그림을 만들거나 돌리지 않는다(lib/exam_ai_store.ts).
+//   JPG·PNG 는 createImageBitmap(imageOrientation from-image)으로 사진의 EXIF 방향을 반영해 읽고, 사람이 고른 90° 돌림을 더해
+//   본 그림(긴 변 2000px)·작은 그림(긴 변 360px)을 JPEG 로 만든다. PDF 는 쪽 그림으로 바꾸는 부품(pdf.js)이 없어 받지 않고 안내한다.
+//   회전 보정(서버 상태 rotate): 서버가 준 보기 주소의 본 그림을 <img>(crossOrigin)로 읽어 돌린 뒤 같은 모양으로 올린다(fetch 는 api.ts 만).
+
+export const MAIN_PX = 2000, THUMB_PX = 360;
+export type Deg = 0 | 90 | 180 | 270;
+
+/** 그림 원본(비트맵 또는 img) + 돌림 → JPEG 바이트(긴 변 maxPx 까지 줄임) */
+async function toJpeg(src: CanvasImageSource & { width: number; height: number }, deg: Deg, maxPx: number, quality = 0.85): Promise<{ blob: Blob; w: number; h: number }> {
+  const scale = Math.min(1, maxPx / Math.max(src.width, src.height));
+  const sw = Math.max(1, Math.round(src.width * scale)), sh = Math.max(1, Math.round(src.height * scale));
+  const side = deg === 90 || deg === 270;
+  const c = document.createElement("canvas");
+  c.width = side ? sh : sw; c.height = side ? sw : sh;
+  const g = c.getContext("2d");
+  if (!g) throw new Error("이 브라우저에서는 그림을 만들 수 없습니다. 최신 크롬이나 엣지로 열어 주세요.");
+  g.fillStyle = "white"; g.fillRect(0, 0, c.width, c.height);
+  g.translate(c.width / 2, c.height / 2);
+  g.rotate((deg * Math.PI) / 180);
+  g.drawImage(src, -sw / 2, -sh / 2, sw, sh);
+  const blob = await new Promise<Blob | null>((res) => c.toBlob(res, "image/jpeg", quality));
+  if (!blob) throw new Error("쪽 그림을 만들지 못했습니다.");
+  return { blob, w: c.width, h: c.height };
+}
+
+/** 고른 사진 파일 하나를 읽는다(EXIF 방향 반영) */
+export async function readImage(f: File): Promise<ImageBitmap> {
+  try { return await createImageBitmap(f, { imageOrientation: "from-image" }); } catch {
+    throw new Error(`${f.name}: 그림을 읽지 못했습니다. JPG·PNG 파일인지 확인해 주세요.`);
+  }
+}
+
+export interface PageImages { main: Blob; thumb: Blob; w: number; h: number; thumbUrl: string }
+/** 쪽 하나(사진 + 사람이 고른 돌림) → 본 그림·작은 그림 */
+export async function pageImages(bmp: ImageBitmap, deg: Deg): Promise<PageImages> {
+  const m = await toJpeg(bmp, deg, MAIN_PX), t = await toJpeg(bmp, deg, THUMB_PX, 0.8);
+  return { main: m.blob, thumb: t.blob, w: m.w, h: m.h, thumbUrl: URL.createObjectURL(t.blob) };
+}
+
+/** 보기 주소의 그림을 읽는다(저장소가 CORS 를 허용 — Supabase Storage·시험의 가짜 저장소) */
+function loadImg(url: string): Promise<HTMLImageElement> {
+  return new Promise((res, rej) => {
+    const im = new Image();
+    im.crossOrigin = "anonymous";
+    im.onload = () => res(im);
+    im.onerror = () => rej(new Error("쪽 그림을 받지 못했습니다. 인터넷 연결을 확인해 주세요."));
+    im.src = url;
+  });
+}
+/** 회전 보정: 보기 주소의 본 그림을 deg 만큼 돌린 JPEG */
+export async function rotatedFromUrl(url: string, deg: Deg): Promise<Blob> {
+  const im = await loadImg(url);
+  return (await toJpeg(im, deg, MAIN_PX)).blob;
+}
+
+export const asFile = (b: Blob, name: string): File => new File([b], name, { type: b.type || "image/jpeg" });
+export const kindOf = (f: File): "jpg" | "png" | "pdf" | "" =>
+  /\.pdf$/i.test(f.name) || f.type === "application/pdf" ? "pdf" : /\.png$/i.test(f.name) || f.type === "image/png" ? "png" : /\.jpe?g$/i.test(f.name) || f.type === "image/jpeg" ? "jpg" : "";

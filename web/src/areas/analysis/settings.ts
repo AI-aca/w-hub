@@ -13,6 +13,7 @@ import { failHere } from "../../shared/ui/net";
 import { accessOf, type App } from "../../shell/app";
 import { A, centerOf, codesOf, loadBoot, reloadCodes, schoolsOf, type Subject, subjectsOf } from "./state";
 import { importBox } from "./import";
+import { promptsCard } from "./ai_prompts";
 
 const SG = {
   counts: null as null | { schools: Map<number, number>; subjects: Map<string, number> },
@@ -220,6 +221,7 @@ export function settingsMain(app: App): TemplateResult {
     ${codesCard(app)}
     ${importBox(app)}
     ${centerCard(app)}
+    ${promptsCard(app)}
     ${card("존칭·오타 분석(AI)", html`<div>모든 센터 공통 · ${A.ai ? "✓ 키 설정됨" : "키 없음(검사 안 함 — 문항 입력은 그대로 됩니다)"}</div>
       <div class="note">AI 키와 모델 이름은 원장님이 서버 설정에 직접 넣습니다(화면에는 키를 보이지 않음).</div>`)}</div>`;
 }
