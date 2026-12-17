@@ -236,6 +236,21 @@ Deno.test({ name: "경합: 시험지 고치기 둘 · 같은 열쇠 만들기 �
     calls: same(2, (s: J) => W("be", "bankPaperCopy", { id: s.id, ck: s.ck, client_key: s.ck })),
     check: async (rs) => { eq(rs[0].json.id, rs[1].json.id); eq((await sql`select count(*)::int as n from bank.questions where paper_id = ${rs[0].json.id}`)[0].n, 1); },
   });
+  // 복사 × 원본 편집(검수 Rv269 M1): 복사하는 동안 원본에서 순서 바꾸기·새 묶음 저장이 끼어도 5xx 없이, 복사본은 번호 1~12 빈틈 없음 · 문항 수 같음 · 묶음은 복사본 것만
+  //   순서 바꾸기 둘이 복사 도중에 차례로 끝나게(복사는 문항마다 한 줄씩 베낀다 — 문항 12개로 틈을 넓힘). 잠금을 빼면 복사본 번호 겹침(거래 끝 5xx)·빈틈으로 걸림
+  await race(["bankPaperCopy", "bankQuestionMove", "bankBundleSave"], {
+    rounds: 6, warm: () => W("bv", "bankPapers"), setup: async () => { const id = await newPaper(); const ids = []; for (let i = 0; i < 12; i++) ids.push((await addQ(id)).id); return { id, ids, ck: key() }; }, statuses: [200, 200, 200, 200],
+    calls: [(s: J) => W("be", "bankPaperCopy", { id: s.id, client_key: s.ck }), (s: J) => W("be2", "bankQuestionMove", { id: s.ids[11], ver: 1, to: 1 }),
+      (s: J) => W("be2", "bankQuestionMove", { id: s.ids[8], ver: 1, to: 2 }),
+      (s: J) => W("be2", "bankBundleSave", { paper_id: s.id, client_key: key(), values: { title: "가상 묶음", question_ids: [s.ids[9], s.ids[10]] } })],
+    check: async (rs) => {
+      const cp = rs[0].json.id as number;
+      eq(await nos(cp), Array.from({ length: 12 }, (_, i) => i + 1));
+      const bad = await sql`select q.id from bank.questions q left join bank.bundles b on b.id = q.bundle_id where q.paper_id = ${cp} and q.bundle_id is not null and b.paper_id <> ${cp}`;
+      eq(bad.length, 0);
+      for (const b of await sql`select id, linked_nos from bank.bundles where paper_id = ${cp}`) eq(b.linked_nos, (await sql`select coalesce(string_agg(no::text, ', ' order by no), '') as t from bank.questions where bundle_id = ${b.id}`)[0].t);
+    },
+  });
   await race(["bankPaperDelete"], {
     rounds: R, setup: async () => { const id = await newPaper(); return { id, ver: await pver(id) }; }, ok: [1, 2],
     calls: same(2, (s: J, i) => W(i ? "ba2" : "ba", "bankPaperDelete", { id: s.id, ver: s.ver })),

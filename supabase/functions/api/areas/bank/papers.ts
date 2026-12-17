@@ -89,6 +89,9 @@ export default [
     run: async ({ tx, ws, me, body }) => {
       const p = await paperOf(tx, ws, body.id);
       await lockNames(tx, ws);
+      // 원본 시험지도 잠근다(문항·묶음 저장·순서 바꾸기·삭제와 같은 잠금 — 그사이 바뀐 번호·새 묶음을 반쯤 베끼지 않게, 검수 Rv269 M1).
+      // 잠금 차례는 이름 → 시험지(다른 동작은 시험지 잠금 뒤에 이름 잠금을 잡지 않는다)
+      await lockPaper(tx, p.id);
       const rs = await resendOf(tx, ws, "bankPaperCopy", body.client_key, me.email);
       if (rs.had) return { ok: true, again: true, id: Number(rs.had), rows: await paperList(tx, ws, false) };
       const [src] = await tx`select classification, target_grade, time_limit_min from bank.papers where id = ${p.id}`;
