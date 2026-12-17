@@ -55,12 +55,21 @@ function listen(b: ExamBundle, s: PaperState, on: PaperActions): TemplateResult 
   </div>`;
 }
 
-/** 왼쪽: 묶음(지문·그림·듣기) 또는 문항 자기 지문 */
+/** 묶음에 든 문항 번호 범위(원본 renderBundleLeft 14952: '[1~3]', 하나면 '[1]') — 묶음 질문 앞에 붙는다 */
+export function bundleRange(qs: ExamQuestion[], bundleId: string): string {
+  const nos = qs.filter((x) => x.bundle_id === bundleId).map((x) => Number(x.no)).filter((n) => Number.isFinite(n));
+  if (!nos.length) return "";
+  const lo = Math.min(...nos), hi = Math.max(...nos);
+  return lo === hi ? `[${lo}]` : `[${lo}~${hi}]`;
+}
+
+/** 왼쪽: 묶음(번호 범위·질문·지문·그림·듣기) 또는 문항 자기 지문 */
 function left(q: ExamQuestion, s: PaperState, on: PaperActions): TemplateResult {
   const b = q.bundle_id ? s.paper.bundles.find((x) => x.id === q.bundle_id) ?? null : null;
   if (!b && !q.passage && !q.image) return html`<div class="dx-pass dx-empty note">이 문항은 지문이 없습니다.</div>`;
+  const range = b ? bundleRange(s.paper.questions, b.id) : "";
   return html`<div class="dx-pass">
-    ${b ? html`${b.title ? html`<h2 class="dx-sub">${rich(b.title)}</h2>` : nothing}${b.audio ? listen(b, s, on) : nothing}
+    ${b ? html`${range || b.title ? html`<h2 class="dx-sub">${range ? html`<span class="dx-range" data-testid="diag-exam-range">${range}</span>` : nothing}${b.title ? rich(b.title) : nothing}</h2>` : nothing}${b.audio ? listen(b, s, on) : nothing}
       ${b.body ? html`<div class="dx-text">${rich(b.body)}</div>` : nothing}${b.image ? html`<img class="dx-img" src=${b.image} alt="묶음 그림">` : nothing}` : nothing}
     ${q.passage ? html`<div class="dx-text">${rich(q.passage)}</div>` : nothing}
   </div>`;

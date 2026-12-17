@@ -5,6 +5,8 @@
 .dx-card{max-width:520px;margin:var(--sp-7) auto 0;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-l);padding:var(--sp-6);box-shadow:var(--sh-1)}
 .dx-h{margin:0 0 var(--sp-3);font-size:var(--fs-xl);font-weight:700;color:var(--head)}
 .dx-sub{margin:0 0 var(--sp-2);font-size:var(--fs-l);font-weight:700;color:var(--head)}
+/* 묶음 번호 범위 [1~3] — 원본처럼 묶음 질문 앞, 진단 색(--diag)으로 질문 글과 가름 */
+.dx-range{margin-right:var(--sp-2);color:var(--diag);white-space:nowrap}
 .dx-warn{margin:var(--sp-3) 0 0;padding:var(--sp-2) var(--sp-3);border:1px solid var(--bad-line);background:var(--bad-soft);color:var(--bad);border-radius:var(--r-m)}
 .dx-bad{color:var(--bad)}
 .dx-btns{display:flex;gap:var(--sp-2);justify-content:flex-end;flex-wrap:wrap;margin-top:var(--sp-4)}

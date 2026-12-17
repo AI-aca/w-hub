@@ -20,7 +20,7 @@ import { classesOf, classField, gradeField, loadClasses } from "./classpick";
 import { type AttemptRow, gradeChip, paperChip, score, SOURCE_KO, STATUS_KO, waiting, ymdIn } from "./common";
 import { diagYear, diagYears } from "./dates";
 
-interface Batch { id: number; kind: "attempts" | "records"; label: string; deleted_at: string; deleted_by_name: string; paper_id: number; paper_title: string; left: number; total: number }
+interface Batch { id: number; kind: "attempts" | "records"; label: string; deleted_at: string; deleted_by_name: string; paper_id: number; paper_title: string; left: number; total: number; /** 이 묶음이 아직 숨겨 둔 입장 코드 수(학생 기록 비우기 묶음만) */ codes?: number }
 type Resp = { rows: AttemptRow[]; batches?: Batch[]; conflict?: boolean; done?: number; restored?: number; same?: boolean };
 const C = { ws: "", key: "", rows: null as AttemptRow[] | null, batches: [] as Batch[], open: new Set<number>(), err: "", deleted: false, year: "", grade: "", sel: new Set<number>() };
 const TS: TableState = { sort: "", desc: false };
@@ -128,7 +128,7 @@ function batchCard(app: App, rows: AttemptRow[]): TemplateResult {
       return html`<li class="diag-batch" data-testid="diag-att-batch">
         <div class="diag-row">
           <button class="btn sm" data-testid="diag-att-batch-open" aria-expanded=${open ? "true" : "false"} @click=${() => { if (open) C.open.delete(b.id); else C.open.add(b.id); app.redraw(); }}>${open ? "접기" : "펼치기"}</button>
-          <b>${b.label}</b><span class="chip" data-testid="diag-att-batch-left">남은 ${b.left}건${b.total && b.total !== b.left ? ` / ${b.total}건` : ""}</span>
+          <b>${b.label}</b><span class="chip" data-testid="diag-att-batch-left">남은 ${b.left}건${b.total && b.total !== b.left ? ` / ${b.total}건` : ""}${b.codes ? ` · 입장 코드 ${b.codes}개` : ""}</span>
           <span class="note">${S.pid ? "" : `${b.paper_title} · `}${ymdhm(b.deleted_at)} ${b.deleted_by_name}</span>
           <div class="sp"></div>
           <button class="btn sm" data-testid="diag-att-batch-restore" ?disabled=${bulk.busy || !ok} @click=${() => void all(b)}>묶음 되살리기</button>

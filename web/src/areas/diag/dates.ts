@@ -17,11 +17,14 @@ export function diagDay(r: DatedRow): string {
 export const diagYear = (r: DatedRow): string => diagDay(r).slice(0, 4);
 /** 목록의 응시 연도들(새 해 먼저) */
 export const diagYears = (rows: DatedRow[]): string[] => [...new Set(rows.map(diagYear).filter((y) => /^\d{4}$/.test(y)))].sort((a, b) => b.localeCompare(a));
+/** 한국 오늘에서 달을 하나 뺀 날('YYYY-MM-DD'). 달 빼기는 한국 날짜 글자로 한다 — 이 PC 시간대의 달력으로 빼면 달 끝에 하루~사흘 어긋난다(검수 Rv282 3).
+ *  넘치는 날은 원본(한국 PC 의 setMonth)과 같게 다음 달로 넘긴다: 3월 31일 → '2월 31일' → 3월 3일(윤년이면 3월 2일). */
+export function monthAgo(now: Date = new Date()): string {
+  const [y, m, d] = seoulDay(now).split("-").map(Number);
+  return new Date(Date.UTC(y, m - 2, d)).toISOString().slice(0, 10);
+}
 /** 응시 날짜가 한 달 안(한국 날짜로 오늘에서 달을 하나 뺀 날 이후). now 는 시험용 */
 export function diagRecent(r: DatedRow, now: Date = new Date()): boolean {
   const d = diagDay(r);
-  if (!d) return false;
-  const ago = new Date(now.getTime());
-  ago.setMonth(ago.getMonth() - 1);
-  return d >= seoulDay(ago);
+  return !!d && d >= monthAgo(now);
 }

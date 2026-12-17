@@ -37,6 +37,7 @@
 .bpv-top img{display:block;max-height:30px;max-width:120px;width:auto;height:auto;object-fit:contain}
 .bpv-doc{background:var(--panel);border:1px solid var(--line2);min-height:120px}
 .bpv-doc img{display:block;max-height:96px;max-width:100%;width:auto;height:auto;object-fit:contain}
+.bpv-banner{justify-content:flex-end}
 .bpv-icon{background:var(--bg);gap:var(--sp-4)}
 .bpv-i32{width:32px;height:32px;object-fit:contain}
 .bpv-i16{width:16px;height:16px;object-fit:contain}

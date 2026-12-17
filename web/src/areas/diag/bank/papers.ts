@@ -95,6 +95,12 @@ function deletedCard(app: App): TemplateResult {
     ], { sort: "", desc: false }, { redraw: app.redraw, empty: "삭제한 시험지가 없습니다." })}</div></div>`;
 }
 
+/** 시험지 목록에서 그 시험지의 줄(이름 칸으로 찾음 — 살아 있는 시험지 이름은 작업공간에서 하나뿐). 없으면 null */
+function rowOf(name: string): HTMLElement | null {
+  const rows = document.querySelectorAll<HTMLTableRowElement>("[data-testid=diag-papers] tbody tr");
+  return [...rows].find((tr) => [...tr.cells].some((td) => td.textContent?.trim() === name)) ?? null;
+}
+
 /** 시험지 창: 새로 만들기(p = null) · 고치기 · 보기만 */
 function paperDialog(app: App, p: Paper | null): void {
   const ed = can(app, "bank", "editor"), admin = can(app, "bank", "admin");
@@ -116,6 +122,10 @@ function paperDialog(app: App, p: Paper | null): void {
   const go = (close: () => void) => async (open: () => void) => {
     if (changed() && !(await ask("시험지 창 닫기", "고친 내용을 저장하지 않았습니다. 저장하지 않고 시험지 창을 닫은 뒤 열까요?", "닫고 열기"))) return;
     close();
+    // 창을 닫으면 커서는 연 줄로 돌아간다. 그사이 목록이 다시 그려져 그 줄이 없어졌으면 본문에 떨어지므로 같은 시험지의 새 줄로 옮긴 뒤 연다 —
+    //   다음 창(복사·되살리기·학생 기록 비우기)도 그 줄을 연 곳으로 적어 닫을 때 그리로 돌아온다(검수 Rv282 4).
+    const at = document.activeElement;
+    if (p && (!(at instanceof HTMLElement) || at === document.body || !at.isConnected)) rowOf(p.name.trim())?.focus({ preventScroll: true });
     open();
   };
   openDialog(p ? (ed ? "시험지 고치기" : "시험지") : "새 시험지", (close, redraw) => html`<div class="db"><div class="form">

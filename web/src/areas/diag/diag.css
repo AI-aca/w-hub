@@ -111,3 +111,11 @@ table.t.ds-st,.ds-full table.t{width:100%}
 .diag-pickcol{width:44px}
 .diag-real{display:block;margin-bottom:var(--sp-1);font-size:var(--fs-s);color:var(--mute);white-space:nowrap;font-variant-numeric:tabular-nums}
 .diag-tnote{display:flex;flex-direction:column;align-items:center;gap:var(--sp-1);margin-top:var(--sp-1);max-width:120px;font-size:var(--fs-s);color:var(--warn);white-space:normal}
+/* 성적표 배너(report_sheet.ts): 화면은 종이 끝 오른쪽. 인쇄는 쪽마다 오른쪽 아래 — 종이 아래 안쪽 여백을 쪽마다 되풀이해(box-decoration-break:clone) 그 빈칸에만 놓는다(내용과 겹치지 않게).
+   크기는 원본(9731-9789)처럼 세로 종이 너비 32%·가로 22%, 높이 108px(28mm) 까지 */
+.dr-bn{display:block;margin:var(--sp-3) 0 0 auto;max-width:32%;max-height:108px;width:auto;height:auto;object-fit:contain}
+.land .dr-bn{max-width:22%}
+@media print{
+  #paper-print .paper.flow.dr-sheet.has-bn{padding-bottom:32mm;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+  #paper-print .dr-sheet .dr-bn{position:fixed;right:var(--p-pad-x);bottom:2mm;margin:0;max-height:28mm}
+}

@@ -7,6 +7,8 @@
 //     거기서 하나씩 되살려도 이 상자의 남은 수가 맞게 준다(마지막 하나가 돌아오면 이 줄도 닫힘).
 //   여럿 삭제 묶음(kind attempts)은 응시 기록 화면에서 다룬다 — 이 상자 목록에는 보이지 않는다.
 //   동시에: 같은 시험지 잠금(lockPaper) · 상자 줄 잠금(for update) — 두 번 되살리기는 뒤의 것이 '이미 되살림'을 받는다.
+//     응시를 건드리는 것(학생 기록 비우기 · 응시 묶음 되살리기)은 응시 지우기 잠금(lockDeletes)을 시험지보다 먼저 잡는다 — 응시 기록의 여럿 삭제는
+//     lockDeletes 를 잡은 채 묶음 줄을 넣어 시험지 줄에 외래 키 잠금을 걸므로, 시험지를 먼저 잡고 lockDeletes 를 기다리면 교착(40P01)이 났다(검수 Rv282 1).
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
@@ -49,9 +51,9 @@ export default [
       if (ADMIN_KINDS.includes(t0.kind) && !(await areaOpen(tx, me, ws, BANK, "admin"))) fail("시험지 비우기·학생 기록 비우기는 문제은행 관리 권한이 있어야 되살릴 수 있습니다.", 403, "forbidden");
       if (t0.kind === "records" && !(await diagAdmin(tx, me, ws))) fail(RECORDS_NEED, 403, "forbidden");
       if (t0.kind === "attempts" && !(await recordsAdmin(tx, me, ws))) fail(RECORDS_NEED, 403, "forbidden"); // 여럿 삭제 묶음은 응시 기록 화면 몫 — 이 길로는 관리 둘만
+      if (t0.kind === "records" || t0.kind === "attempts") await lockDeletes(tx, ws); // 차례: 응시 지우기 → 시험지(맨 위 '동시에', Rv282 1)
       const p = await paperOf(tx, ws, t0.paper_id);
       await lockPaper(tx, p.id);
-      if (t0.kind === "records" || t0.kind === "attempts") await lockDeletes(tx, ws); // 차례: 시험지 → 응시 지우기(응시 기록 화면은 응시 지우기만 잡는다)
       const [t] = await tx`select kind, label, data, restored_at from bank.trash where id = ${id} for update`;
       const out = async (extra: Record<string, unknown>) => ({ ok: true, ...extra, rows: await list(tx, ws, p.id), ...(await paperParts(tx, ws, p.id)) });
       if (t.restored_at) return await out({ same: true });
@@ -79,9 +81,9 @@ export default [
     name: "bankRecordsClear", who: { area: BANK, need: "admin" },
     run: async ({ tx, ws, me, body }) => {
       if (!(await diagAdmin(tx, me, ws))) fail(RECORDS_NEED, 403, "forbidden");
+      await lockDeletes(tx, ws); // 차례: 응시 지우기 → 시험지 줄 → 시험지(맨 위 '동시에', Rv282 1) — 응시 기록 화면의 지우기·되살리기와 섞이지 않게 세기 전에
       const p = await paperOf(tx, ws, body.id, true, true);
       await lockPaper(tx, p.id);
-      await lockDeletes(tx, ws); // 차례: 시험지 → 응시 지우기(응시 기록 화면의 지우기·되살리기와 섞이지 않게 세기 전에)
       const r = await recordsOf(tx, ws, p.id, p.assessment_id);
       const counts = { attempts: r.attempts.length, sessions: r.sessions.length, live: r.live.length };
       if (body.dry === true) return { ok: true, ...counts };

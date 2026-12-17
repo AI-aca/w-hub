@@ -107,6 +107,10 @@ test("시험지 만들기 → 문항 셋(객관형 정답 둘 · 주관형 · 0.
   await expect(b).toHaveCount(0);
   await expect(page.getByTestId("diag-bundles")).toContainText("2, 3");
   await expect(rows.nth(1)).toContainText("묶음 1");
+  // B-27: 묶음은 색 띠만이 아니라 '묶음 N' 이름 + 묶음 글 앞부분으로도 구별(목록·묶음 칸 같은 표시)
+  await expect(rows.nth(1).getByTestId("diag-b-tag")).toContainText("가상 묶음");
+  await expect(rows.nth(1).getByTestId("diag-b-tag")).toHaveClass(/\bc1\b/);
+  await expect(page.getByTestId("diag-bundles").getByTestId("diag-b-tag").first()).toContainText("묶음 1");
   await widthsCheck(page, "문항 관리", "questions", shot, "[data-testid=diag-bundles]");
   // 문항 창 사진(1440)
   await rows.first().click();

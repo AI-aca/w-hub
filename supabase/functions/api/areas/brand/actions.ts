@@ -1,4 +1,4 @@
-// 로고 자리(항목 117 넷째, docs/화면_기준.md 4-9): 작업공간마다 top(위 띠) · doc(밝은 바탕 큰 로고 — 로그인·출력물 머리) · icon(브라우저 탭).
+// 로고 자리(항목 117 넷째, docs/화면_기준.md 4-9): 작업공간마다 top(위 띠) · doc(밝은 바탕 큰 로고 — 로그인·출력물 머리) · icon(브라우저 탭) · banner(온라인 진단 성적표 인쇄 쪽마다 오른쪽 아래, 0036).
 //   brandGet  — 로그인 없이(로그인 화면에도 로고가 뜬다). 로고 내용만 주고 다른 것은 아무것도 주지 않는다.
 //               로그인 없이는 로그인 화면에 쓰는 자리(doc)만 준다. 위 띠(top)·탭 그림(icon)은 로그인한 사람(token)에게만(#158 검수 낮음 1 — 로그인 없는 큰 응답을 줄임).
 //               have = { "작업공간/자리": 판 } 을 받으면 판이 같은 것은 내용을 빼고 판만 준다(브라우저가 기억한 것을 다시 받지 않게).
@@ -15,9 +15,9 @@ import { defineAction } from "../../lib/registry.ts";
 import { fail, str } from "../../lib/util.ts";
 
 type B = Record<string, unknown>;
-export const SLOTS = ["top", "doc", "icon"] as const;
+export const SLOTS = ["top", "doc", "icon", "banner"] as const;
 export const MAX_BYTES = 400 * 1024;
-const SLOT_KO: Record<string, string> = { top: "위 띠", doc: "큰 로고", icon: "탭 그림" };
+const SLOT_KO: Record<string, string> = { top: "위 띠", doc: "큰 로고", icon: "탭 그림", banner: "성적표 배너" };
 
 async function wsOf(tx: Tx, raw: unknown): Promise<string> {
   const ws = typeof raw === "string" ? str(raw, 20) : "";

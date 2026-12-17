@@ -1,7 +1,7 @@
 // 온라인 진단 › 성적표·코멘트·통계 채우기 화면 시험(8-B, 대조서 S-08·S-09·S-12·S-13·B-10~13·B-18·B-34·B-35·B-38·C-17·C-18). 자료는 모두 지어낸 가상 자료.
 // 차례: 준비(지시문 · 학급 · 학급 평균 · 응시 셋 — 하나는 작년·중3) → 성적표 그래프 셋 · 평균 보이기 · 문항별 정답표 · 가로
 //       → 연도·학년 고르기는 목록만(백분위·모집단 그대로) → 등록 학급 바꾸기(추천과 다르면 물음 · 저장 · 그사이 바뀜)
-//       → 코멘트(선생님 글 띄어쓰기 · 칸 하나만 AI · 선생님 칸은 AI 제안 → 바꾸기 · 바뀐 내역으로 되돌리기 · 모두 만들기) → 실제 A4 PDF(세로·가로 쪽 크기) → 통계 두 탭(두 너비).
+//       → 코멘트(선생님 글 띄어쓰기 · 칸 하나만 AI · 선생님 칸은 AI 제안 → 바꾸기 · 바뀐 내역으로 되돌리기 · 모두 만들기) → 실제 A4 PDF(세로·가로 쪽 크기) → 성적표 배너(없으면 없음 · 쪽마다 오른쪽 아래, 가장 긴 성적표에서 글과 안 겹침 — B-31) → 통계 두 탭(두 너비).
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
@@ -237,6 +237,91 @@ test("인쇄: 실제 A4 PDF — 세로는 세로 쪽, 가로는 가로 쪽", asy
   expect(por.pages >= 1 && lan.pages >= 1).toBe(true);
   // 화면에서 고른 방향이 인쇄 쪽 규칙으로(Chrome 은 기본값 portrait 를 빼고 "a4" 로 적는다)
   expect([por.css, lan.css].map((x) => x.toLowerCase())).toEqual(["a4", "a4 landscape"]);
+});
+
+/** 그 학생 성적표를 인쇄 모양으로 만들어 실제 A4 PDF 로(a4 와 같은 길). 돌려줌 = 파일 경로 · 인쇄 종이의 배너 그림 수 */
+async function printPdf(page: Page, name: string, file: string): Promise<{ file: string; banners: number; hasBn: boolean }> {
+  const p = await page.context().newPage();
+  await prepare(p);
+  await p.goto(url("report", S.p.pid));
+  await p.evaluate(() => {
+    window.print = () => {};
+    const add = window.addEventListener.bind(window);
+    window.addEventListener = ((t: string, l: EventListenerOrEventListenerObject, o?: boolean | AddEventListenerOptions) => {
+      if (o === true && ["afterprint", "focus", "pointerdown", "keydown"].includes(t)) return;
+      add(t, l, o);
+    }) as typeof window.addEventListener;
+  });
+  const v = await openReport(p, name);
+  await v.getByRole("button", { name: "인쇄", exact: true }).click();
+  await expect(p.locator("#paper-print .paper")).toHaveCount(1);
+  await expect(p.locator("body")).toHaveClass(/pr-paper/);
+  const banners = await p.locator("#paper-print [data-testid=diag-report-banner]").count();
+  const hasBn = await p.locator("#paper-print .paper.has-bn").count() > 0;
+  await p.emulateMedia({ media: "print" });
+  const path = `${SHOTS}/${file}`;
+  await p.pdf({ path, format: "A4", printBackground: true });
+  await p.close();
+  return { file: path, banners, hasBn };
+}
+/** PDF 쪽마다: 그림이 그려진 칸(왼쪽 아래 기준 pt)과 글자 조각 칸. Chrome 이 쪽마다 되풀이해 그린 고정 그림(배너)을 찾는 데 쓴다 */
+async function pdfBoxes(file: string): Promise<{ w: number; h: number; imgs: number[][]; texts: { s: string; box: number[] }[] }[]> {
+  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const d = await pdfjs.getDocument({ data: new Uint8Array(readFileSync(file)), isEvalSupported: false, verbosity: 0 }).promise;
+  const mul = (m: number[], n: number[]) => [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1], m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3], m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]];
+  const out = [];
+  for (let i = 1; i <= d.numPages; i++) {
+    const pg = await d.getPage(i), ol = await pg.getOperatorList();
+    let ctm = [1, 0, 0, 1, 0, 0];
+    const st: number[][] = [], imgs: number[][] = [];
+    ol.fnArray.forEach((fn, k) => {
+      const a = ol.argsArray[k] as number[];
+      if (fn === pdfjs.OPS.save) st.push(ctm);
+      else if (fn === pdfjs.OPS.restore) ctm = st.pop() ?? ctm;
+      else if (fn === pdfjs.OPS.transform) ctm = mul(ctm, a);
+      else if (fn === pdfjs.OPS.paintImageXObject || fn === pdfjs.OPS.paintInlineImageXObject) {
+        const xs = [ctm[4], ctm[4] + ctm[0]], ys = [ctm[5], ctm[5] + ctm[3]];
+        imgs.push([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]);
+      }
+    });
+    const texts = (await pg.getTextContent()).items.filter((t) => "str" in t && t.str.trim())
+      .map((t) => { const x = t as { str: string; transform: number[]; width: number; height: number }; return { s: x.str, box: [x.transform[4], x.transform[5], x.transform[4] + x.width, x.transform[5] + x.height] }; });
+    out.push({ w: pg.view[2], h: pg.view[3], imgs, texts });
+  }
+  return out;
+}
+
+test("인쇄: 성적표 배너 — 없으면 아무것도 안 붙음 · 올리면 쪽마다 오른쪽 아래, 글이 가장 긴 성적표에서도 내용과 겹치지 않음", async ({ page, request }) => {
+  await openAs(page, "dr-dv@test.kr", url("report", S.p.pid));
+  // 코멘트를 칸마다 길게(이 시험의 가장 긴 성적표 — 여러 쪽으로 흐름)
+  const long = (t: string, n: number) => Array.from({ length: n }, (_, i) => `${t} 가상 코멘트 ${i + 1}번째 줄입니다. 쪽이 넘어가도 배너와 겹치지 않아야 합니다.`).join("\n");
+  await apiCall(request, "diagCommentSave", { attempt_id: S.a2, kind: "overall", section: "", body: long("종합", 30), ver: 0 }, S.T.de, WS);
+  for (const sec of ["Grammar", "Writing", "Reading", "Listening", "Vocabulary"])
+    await apiCall(request, "diagCommentSave", { attempt_id: S.a2, kind: "section", section: sec, body: long(sec, 14), ver: 0 }, S.T.de, WS);
+  await apiCall(request, "diagCommentSave", { attempt_id: S.a2, kind: "note", section: "", body: long("기타", 14), ver: 0 }, S.T.de, WS);
+  const none = await printPdf(page, "가상학생이", "report_banner_none.pdf");
+  expect([none.banners, none.hasBn]).toEqual([0, false]);
+  expect((await pdfBoxes(none.file)).every((pg) => pg.imgs.length === 0)).toBe(true); // 빈자리·깨진 그림 없음
+  // 배너 올리기(원장, 관리 › 로고의 성적표 배너 자리와 같은 동작) — 가로로 긴 가상 그림
+  const png = await page.evaluate(() => { const c = document.createElement("canvas"); c.width = 900; c.height = 150; const g = c.getContext("2d")!; g.fillStyle = "#c0307a"; g.fillRect(0, 0, 900, 150); return c.toDataURL("image/png"); });
+  await apiCall(request, "brandSave", { ws: WS, slot: "banner", data: png }, S.T.owner, WS);
+  try {
+    const got = await printPdf(page, "가상학생이", "report_banner.pdf");
+    expect([got.banners, got.hasBn]).toEqual([1, true]);
+    const pages = await pdfBoxes(got.file);
+    expect(pages.length).toBeGreaterThanOrEqual(2); // 여러 쪽
+    const cut = (a: number[], b: number[]) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+    for (const [i, pg] of pages.entries()) {
+      const bn = pg.imgs.filter((r) => r[0] > pg.w / 2 && r[3] < pg.h * 0.3);
+      expect(bn.length, `${i + 1}쪽 배너`).toBe(1);
+      const [x0, , x1] = bn[0];
+      expect(pg.w - x1 < 60 && x1 - x0 > pg.w * 0.2, `${i + 1}쪽 오른쪽에 붙음 ${JSON.stringify(bn[0])}`).toBe(true);
+      const hit = pg.texts.filter((t) => cut(t.box, bn[0]));
+      expect(hit.map((t) => t.s), `${i + 1}쪽 배너와 겹친 글`).toEqual([]);
+    }
+  } finally {
+    await apiCall(request, "brandClear", { ws: WS, slot: "banner" }, S.T.owner, WS); // 뒤 시험·사진은 배너 없이
+  }
 });
 
 test("통계: 문항 통계(시험지 짜임) · 학생 통계(연도 · 학급별 · 학년마다 그래프) — 두 너비", async ({ page }) => {

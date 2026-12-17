@@ -179,6 +179,24 @@ Deno.test({ name: "0035 다시 실행해도 같음 · 더하기만(새 표 하�
   ok(!/\bdrop\s+(table|column|schema|constraint)\b|\bdelete\s+from\b|\btruncate\b|\bupdate\s+\w+\.\w+\s+set\b|workspace_areas/i.test(body), "지우기·고치기·영역 줄 없음");
 }});
 
+// 검수 Rv282 2: 앞선 판의 0034(kind 에 attempts 가 없던 제약)를 이미 넣은 DB 에 지금 0034 를 다시 넣으면 제약이 다섯 종류로 맞춰져야 한다(표가 있어 create 가 건너뛰어도)
+const MIG34 = new URL("../../supabase/migrations/0034_diag_trash.sql", import.meta.url);
+Deno.test({ name: "0034 다시 넣기: 옛 제약(attempts 없음)이 있던 DB 도 다섯 종류로 맞춤 · 두 번 넣어도 같음 · 자료 그대로", ...opts, fn: async () => {
+  const def = async () => (await sql`select pg_get_constraintdef(oid) as d, convalidated as v from pg_constraint where conrelid = 'bank.trash'::regclass and conname = 'trash_kind_check'`)[0];
+  const n0 = (await sql`select count(*)::int as n from bank.trash`)[0].n;
+  await sql.begin(async (tx) => {
+    await tx`alter table bank.trash drop constraint trash_kind_check`;
+    await tx`alter table bank.trash add constraint trash_kind_check check (kind in ('question', 'bundle', 'clear', 'records')) not valid`; // 앞선 판의 제약 흉내(지금 자료에 attempts 가 있어도 들어가게)
+  });
+  ok(!(await def()).d.includes("attempts"), "옛 제약 흉내");
+  await sql.unsafe(await Deno.readTextFile(MIG34)).simple();
+  await sql.unsafe(await Deno.readTextFile(MIG34)).simple();
+  const d = await def();
+  for (const k of ["question", "bundle", "clear", "records", "attempts"]) ok(d.d.includes(`'${k}'`), `${k} 를 받음: ${d.d}`);
+  eq(d.v, true, "모든 줄을 확인한 제약");
+  eq((await sql`select count(*)::int as n from bank.trash`)[0].n, n0, "자료 그대로");
+}});
+
 Deno.test({ name: "기존 것을 바꾸지 않음: 0031 은 bank 밖에는 assess 칸·제약·새 표 더하기만, 지우기·고치기·영역 켜기 없음", ...opts, fn: async () => {
   const body = (await Deno.readTextFile(MIG)).split(/\r?\n/).filter((l) => !l.trimStart().startsWith("--")).join("\n");
   for (const m of body.matchAll(/\b(alter table|create table if not exists|drop table|insert into|update|delete from|truncate)\s+([a-z_]+)\.(\w+)/gi)) {
