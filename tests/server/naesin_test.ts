@@ -228,7 +228,7 @@ Deno.test({ name: "새 표 RLS·공개 키 권한 0, migration 0014 다시 실�
                         has_table_privilege('anon', c.oid, 'select,insert,update,delete') as anon,
                         has_table_privilege('authenticated', c.oid, 'select,insert,update,delete') as auth
                       from pg_class c join pg_namespace n on n.oid = c.relnamespace where c.relkind = 'r' and n.nspname = 'exam_analysis' order by 1`;
-  // paper_log = 0019(문항 입력 바뀐 내역), ai_files·ai_pages·ai_runs = 0031(시험지 AI 분석)도 같은 규칙
+  // paper_log = 0019(문항 입력 바뀐 내역), ai_files·ai_pages·ai_runs = 0033(시험지 AI 분석)도 같은 규칙
   eq(t.map((r) => [r.t, r.rls, r.anon, r.auth]),
     ["ai_files", "ai_pages", "ai_runs", "codes", "paper_backups", "paper_log", "paper_questions", "papers", "subjects"].map((x) => [x, true, false, false]));
   const [sp] = await sql`select has_schema_privilege('anon', 'exam_analysis', 'usage') as a`;
