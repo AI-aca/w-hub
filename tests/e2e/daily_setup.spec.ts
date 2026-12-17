@@ -505,6 +505,6 @@ test("뒤 달이 마감이면 앞 날짜의 학생수만 잠김(PR #147 검수 �
   await expect(page.getByTestId("daily-reopened-months").filter({ hasText: "2026년 3월" }), "다시 마감하면 앞 달 화면의 한 줄에서도 빠짐").toHaveCount(0);
   const M1 = await mar();
   expect([M1.prev.special, M1.cur.special, M1.cur.regular]).toEqual([M0.prev.special + 2, M0.cur.special + 2, M0.cur.regular]);
-  await expect(call(request, "dailyEntrySave", { day: "2026-02-28", values: { type: "quit", course: "special", student_name: "가상학생51", amount: 0 } }, S.ed)).rejects.toThrow(why);
+  await expect(call(request, "dailyEntrySave", { day: "2026-02-28", values: { type: "quit", course: "special", student_name: "가상학생51", amount: 0 } }, S.ed)).rejects.toThrow(serverWhy); // 서버 글(끝에 권한 한마디) — 화면 글(why)과 다름
   expect(await mar()).toEqual(M1);
 });

@@ -95,7 +95,7 @@ export function monthMain(app: App, cond: TemplateResult): TemplateResult {
   if (!m) return withHead(hd, html`<div class="loading">불러오는 중…</div>`);
   return withHead(hd, html`<div class="content daily">${R.err ? failHere(R.err, reload, true) : nothing}
     ${m.closed ? html`<div class="daily-lock" role="note">${monthTitle(m.month)}은 마감된 달입니다. 이 달 줄은 고칠 수 없습니다${m.can.admin ? "(고치려면 머리의 ‘마감 풀기’)" : "(고쳐야 하면 원장님께 마감 풀기를 요청하세요)"}.</div>`
-      : m.later_closed?.length ? html`<div class="daily-lock" role="note" data-testid="daily-later-closed">${laterMsg(m.later_closed)}</div>` : nothing}
+      : m.later_closed?.length ? html`<div class="daily-lock" role="note" data-testid="daily-later-closed">${laterMsg(m.later_closed, m.can.admin)}</div>` : nothing}
     ${m.reopened ? reopenedNote(m.can.admin, () => void closeMonth(app, reload)) : nothing}
     ${reopenedMonthsNote(app, m.reopened_months, [m.month])}
     <div id="daily-month">
