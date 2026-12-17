@@ -100,16 +100,21 @@ export async function batchKind(tx: Tx, ws: string, id: number): Promise<string 
   return (t?.kind as string) ?? null;
 }
 /** 응시 낱낱 되살리기(묶음에 든 것도). 그 응시의 입장 코드 숨김을 풀고, 남은 것이 없어진 묶음은 닫는다. 돌려줌 = 되살린 수 */
+/** 되살릴 응시가 든 비우기 묶음이 숨긴 입장 코드 번호(잠그지 않고 읽음). 묶음에 드는 응시·묶음 글은 응시 지우기 잠금(lockDeletes, 1번) 안에서만 바뀌므로
+ *  그 잠금을 쥔 쪽에서는 응시 줄(9)을 잠그기 전에 읽어도 같은 값이다 — 입장 코드 줄(6)을 응시 줄보다 먼저 잡으려고(검수 Rv287 L1) */
+export async function hiddenSessions(tx: Tx, attemptIds: number[]): Promise<number[]> {
+  if (!attemptIds.length) return [];
+  const rows = await tx`select t.data->'sessions' as s from bank.trash t
+    where t.kind = 'records' and t.id in (select deleted_batch from assess.attempts where id = any(${attemptIds}::bigint[]) and deleted_at is not null)`;
+  return rows.flatMap((r) => (Array.isArray(r.s) ? r.s as number[] : []));
+}
 export async function restoreAttempts(tx: Tx, ws: string, ids: number[], by: string): Promise<number> {
   if (!ids.length) return 0;
+  // 차례: 입장 코드 줄(이 응시의 것 + 닫힐 수 있는 비우기 묶음이 숨긴 것) → 응시 줄 → 묶음 줄(lib/diag_locks.ts). 묶음 번호도 응시 줄을 잠그기 전에 읽는다(위 hiddenSessions)
+  await lockSessions(tx, { ids: await hiddenSessions(tx, ids), attemptIds: ids });
   const was = await tx`select id::int as id, deleted_batch::int as batch from assess.attempts where id = any(${ids}::bigint[]) and deleted_at is not null`;
   if (!was.length) return 0;
   const got = was.map((r) => r.id as number);
-  // 차례: 입장 코드 줄(이 응시의 것 + 닫힐 수 있는 비우기 묶음이 숨긴 것) → 응시 줄 → 묶음 줄(lib/diag_locks.ts)
-  const bids = [...new Set(was.map((r) => r.batch as number | null).filter((x): x is number => x != null))];
-  const hid = bids.length ? (await tx`select data->'sessions' as s from bank.trash where id = any(${bids}::bigint[]) and kind = 'records'`)
-    .flatMap((r) => (Array.isArray(r.s) ? r.s as number[] : [])) : [];
-  await lockSessions(tx, { ids: hid, attemptIds: got });
   await lockAttempts(tx, got);
   // 입장 코드 숨김은 그 응시가 든 비우기 묶음이 숨긴 것만 푼다(숨긴 시각 = 묶음 data.at). 따로 지운 뒤 비우기로 숨은 코드는 그 묶음이 닫힐 때 풀린다(검수 Rv282 5).
   //   숨긴 시각은 서버가 값으로 넘겨 쓸 때(cleared_at = ${at}) 밀리초까지만 남는다(postgres.js 가 날짜로 바꿈) — 묶음 글(data.at)은 마이크로초까지라 SQL 안에서 견줄 때는 밀리초로 자른다.

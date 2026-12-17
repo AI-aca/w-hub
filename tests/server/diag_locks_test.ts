@@ -101,6 +101,31 @@ Deno.test({ name: "교착 없음(Rv285 2): 학생 제출이 입장 코드 줄을
   eq([a.status, a.gone, a.answer], ["submitted", true, "apple"], "제출이 먼저 끝나고 비우기가 그 응시를 지움(답은 그대로)");
 }});
 
+// Rv287 L1: 응시 하나 되살리기는 그 응시가 든 비우기 묶음이 숨긴 다른 입장 코드 줄(6)까지 잡는다 — 응시 줄(9)을 쥐기 전에 잡아야 한다.
+//   예전에는 응시 줄을 잠근 뒤 restoreAttempts 가 숨긴 코드 줄을 기다렸다(9 → 6). 숨긴 코드 줄을 T 가 쥔 동안 되살리기가 응시 줄을 쥐고 있지 않은지 본다
+Deno.test({ name: "차례(Rv287 L1): 응시 되살리기는 숨긴 입장 코드 줄을 응시 줄보다 먼저 잡음 · 놓으면 성공", ...opts, fn: async () => {
+  const name = "가상 되살리기 차례";
+  const P = await paper(name);
+  const b = await begin(P.pid, "가상되살림학생");
+  const c = ok200(await W("owner", "diagSessionIssue", { client_key: key(), paper_id: P.pid, taker_name: "가상안온학생", grade: "중2", class_name: "" }));
+  ok200(await W("owner", "bankRecordsClear", { id: P.pid, name }));
+  const [hid] = await sql`select id::int as id from assess.diag_sessions where paper_id = ${P.pid} and attempt_id is null and cleared_at is not null`;
+  eq(!!hid && typeof c.code === "string", true, "비우기가 응시 전 코드를 숨김");
+  const ver = (await sql`select ver from assess.attempts where id = ${b.attempt}`)[0].ver as number;
+  let r: Promise<Res> | null = null, held = "";
+  await sql.begin(async (tx) => {
+    await tx`select id from assess.diag_sessions where id = ${hid.id} for update`;
+    r = W("owner", "diagAttemptDelete", { id: b.attempt, ver, restore: true });
+    await waiting(1, "되살리기");
+    // 다른 접속에서 응시 줄을 기다리지 않고 잡아 본다 — 되살리기가 쥐고 있으면 55P03
+    held = await sql.begin(async (t2) => { await t2`select id from assess.attempts where id = ${b.attempt} for update nowait`; return "free"; }).catch((e) => String(e?.code ?? e));
+  });
+  eq(held, "free", "숨긴 코드 줄을 기다리는 동안 응시 줄은 비어 있음");
+  okBoth([await r!], "되살리기");
+  const [a] = await sql`select deleted_at is null as back from assess.attempts where id = ${b.attempt}`;
+  eq(a.back, true);
+}});
+
 // AI 채점 저장(예전: 점수 칸 → 합계 = 응시 줄)과 선생님 채점 저장(응시 줄 → 점수 칸)이 겹침
 Deno.test({ name: "교착 없음: AI 채점 저장이 점수 칸을 쓰는 사이 선생님 채점 저장 → 둘 다 끝남", ...opts, fn: async () => {
   await sql`delete from core.settings where key in ('gemini_key', 'gemini_model')`;

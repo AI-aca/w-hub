@@ -10,7 +10,7 @@ import { requireArea } from "../../lib/perm.ts";
 import { textIn, verIn } from "../../lib/bank_data.ts";
 import { normGrade } from "../../lib/diag_calc.ts";
 import { attemptOf, DIAG } from "../../lib/diag_data.ts";
-import { batchKind, batchList, deleteAttempts, inRecordsBatch, lockDeletes, recordsAdmin, restoreAttempts, restoreBatch } from "../../lib/diag_delete.ts";
+import { batchKind, batchList, deleteAttempts, hiddenSessions, inRecordsBatch, lockDeletes, recordsAdmin, restoreAttempts, restoreBatch } from "../../lib/diag_delete.ts";
 import { lockSessions } from "../../lib/diag_locks.ts";
 import { RECORDS_NEED } from "../../lib/bank_data.ts";
 
@@ -74,8 +74,10 @@ export default [
       if (many && (!Array.isArray(raw) || !raw.length || raw.length > 200)) fail("고른 기록은 1~200건이어야 합니다.");
       const its = (raw as Record<string, unknown>[]).map((x) => ({ id: x?.id, ver: verIn(x?.ver) }));
       if (new Set(its.map((x) => String(x.id))).size !== its.length) fail("같은 기록이 두 번 들어 있습니다.");
-      // 차례: 입장 코드 줄 → 응시 줄(되살리기는 입장 코드 숨김을 푼다 — 학생 제출과 같은 차례, lib/diag_locks.ts)
-      await lockSessions(tx, { ws, attemptIds: its.map((x) => Number(x.id)).filter((n) => Number.isSafeInteger(n) && n > 0) });
+      // 차례: 입장 코드 줄 → 응시 줄(되살리기는 입장 코드 숨김을 푼다 — 학생 제출과 같은 차례, lib/diag_locks.ts).
+      //   되살리기는 그 응시가 든 비우기 묶음이 숨긴 다른 코드 줄도 여기서 먼저 잡는다 — restoreAttempts 가 응시 줄(9)을 쥔 채 코드 줄(6)을 기다리지 않게(검수 Rv287 L1)
+      const aids = its.map((x) => Number(x.id)).filter((n) => Number.isSafeInteger(n) && n > 0);
+      await lockSessions(tx, { ws, attemptIds: aids, ids: restore ? await hiddenSessions(tx, aids) : [] });
       const got = [];
       for (const x of [...its].sort((p, q) => Number(p.id) - Number(q.id))) got.push({ a: await attemptOf(tx, ws, x.id, true, false), ver: x.ver }); // 번호 차례로 잠금(교착 막기)
       if (got.some((g) => g.a.ver !== g.ver)) return { ok: true, conflict: true, ...(await listOut(tx, ws, null, restore)) };
