@@ -5,43 +5,16 @@
 import { db } from "./db.ts";
 import { log } from "./audit.ts";
 import { BANK } from "./bank_data.ts";
+import { EXT } from "./bank_media_rules.ts";
+// 받는 규칙(한도·종류·sniff)은 옛 자료 옮기기와 같이 쓰려고 bank_media_rules.ts 로 옮겼다(이름은 그대로 여기서도 내보냄)
+export { extOf, KIND_MIME, MEDIA_BUCKET, sniff, VIEW_SECONDS } from "./bank_media_rules.ts";
 
-export const MEDIA_BUCKET = {
-  id: "bank-media",
-  maxBytes: 30 * 1024 * 1024,
-  mime: ["image/png", "image/jpeg", "image/gif", "image/webp", "audio/mpeg", "audio/mp4", "audio/wav", "audio/ogg"],
-};
-export const VIEW_SECONDS = 600;
-export const KIND_MIME: Record<"image" | "audio", string[]> = {
-  image: ["image/png", "image/jpeg", "image/gif", "image/webp"],
-  audio: ["audio/mpeg", "audio/mp4", "audio/wav", "audio/ogg"],
-};
-const EXT: Record<string, string> = {
-  "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp",
-  "audio/mpeg": "mp3", "audio/mp4": "m4a", "audio/wav": "wav", "audio/ogg": "ogg",
-};
 /** 저장소 위치: '<작업공간>/<시험지>/<종류>/<시각>_<난수12>.<확장자>' (서버가 만든 모양만 받음 — 사람 이름·파일 이름이 위치에 들어가지 않게) */
 export const MEDIA_PATH_RE = /^[a-z0-9_-]{1,20}\/\d{1,12}\/(image|audio)\/\d{10,16}_[0-9a-f]{12}\.(png|jpg|gif|webp|mp3|m4a|wav|ogg)$/;
 export function mediaPath(ws: string, paperId: number, kind: "image" | "audio", mime: string): string {
   const rnd = Array.from(crypto.getRandomValues(new Uint8Array(6)), (x) => x.toString(16).padStart(2, "0")).join("");
   return `${ws}/${paperId}/${kind}/${Date.now()}_${rnd}.${EXT[mime]}`;
 }
-export const extOf = (mime: string): string => EXT[mime] ?? "";
-
-/** 머리 바이트로 본 실제 종류(모르면 ""). 화면이 알린 종류와 다르면 받지 않는다 */
-export function sniff(b: Uint8Array): string {
-  const at = (i: number, s: string) => [...s].every((c, k) => b[i + k] === c.charCodeAt(0));
-  if (b.length >= 8 && b[0] === 0x89 && at(1, "PNG")) return "image/png";
-  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
-  if (at(0, "GIF8")) return "image/gif";
-  if (at(0, "RIFF") && at(8, "WEBP")) return "image/webp";
-  if (at(0, "RIFF") && at(8, "WAVE")) return "audio/wav";
-  if (at(0, "OggS")) return "audio/ogg";
-  if (at(0, "ID3") || (b.length >= 2 && b[0] === 0xff && (b[1] & 0xe0) === 0xe0)) return "audio/mpeg";
-  if (at(4, "ftyp")) return "audio/mp4";
-  return "";
-}
-
 /** 줄 넣기(같은 위치를 다시 넣으면 = 응답만 끊긴 경우, 새 줄 없이 앞 줄 번호) */
 export async function registerMedia(ws: string, by: string, p: { paper_id: number; kind: string; path: string; mime: string; bytes: number; sha256: string; file_name: string }) {
   return await db(async (tx) => {

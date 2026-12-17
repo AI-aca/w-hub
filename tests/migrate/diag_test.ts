@@ -262,6 +262,7 @@ Deno.test("미디어: 가짜 저장소로 올리기 → 전수 대조 같음 · 
   deepStrictEqual([again.put, again.same], [0, plan.items.length]);
   // 저장소 내용이 바뀌면(다른 내용) 다음 올리기는 덮지 않고, 대조는 다름
   const it = plan.items[2];
+  store.data.delete(it.path); // 저장소는 덮어쓰지 않으므로 지우고 다른 내용을 넣어 흉내
   await store.put(it.path, new TextEncoder().encode("다른 내용"), it.mime);
   const third = await uploadPlan(plan, store, (p) => fs.readFile(p));
   deepStrictEqual(third.conflict, [it.key]);
@@ -274,16 +275,19 @@ Deno.test("미디어: 빠짐·더함·받은 파일 없음·내용 바뀜을 잡
   const plan = mediaPlan(parsed.records, scan.files), store = memoryStore();
   await uploadPlan(plan, store, (p) => fs.readFile(p));
   store.data.delete(plan.items[0].path);
-  await store.put("cat_x/img/더한것.png", new Uint8Array([1]), "image/png");
+  await store.put("cat_x/img/extra1.png", new Uint8Array([1]), "image/png");
+  await store.put("ws1/12/image/1700000000000_abcdefabcdef.png", new Uint8Array([1]), "image/png"); // 화면이 올린 모양은 옮기기 대조에서 뺀다
   const c = await compareMedia(plan, store);
-  deepStrictEqual([c.result, c.missing, c.extra], ["다름", [plan.items[0].key], ["cat_x/img/더한것.png"]]);
+  deepStrictEqual([c.result, c.missing, c.extra], ["다름", [plan.items[0].key], ["cat_x/img/extra1.png"]]);
   // 받은 폴더에 파일이 빠지면 계획의 missing_local 로, 대조도 다름
   const gone = scan.files.find((f) => f.box === "image")!;
   const plan2 = mediaPlan(parsed.records, scan.files.filter((f) => f !== gone));
   strictEqual(plan2.missing_local.length, 1);
   strictEqual((await compareMedia(plan2, store)).ok, false);
-  // 계획을 만든 뒤 받은 파일 내용이 바뀌면 올리기가 멈춘다
-  await assertRejects(() => uploadPlan(plan, memoryStore(), async (p) => p === plan.items[1].local ? new Uint8Array([9, 9]) : await fs.readFile(p)), /계획과 다릅니다/);
+  // 계획을 만든 뒤 받은 파일 내용이 바뀌면 그 파일만 실패로 세고 나머지는 끝까지 올린다
+  const ch = await uploadPlan(plan, memoryStore(), async (p) => p === plan.items[1].local ? new Uint8Array([9, 9]) : await fs.readFile(p));
+  deepStrictEqual([ch.failed, ch.put, ch.errors.length], [[plan.items[1].key], plan.items.length - 1, 1]);
+  ok(ch.errors[0].includes("계획과 다릅니다"), ch.errors[0]);
   // 짝표가 없으면 드라이브 ID 빈칸 → 사진 주소와 못 이어 끊어진 연결로 드러난다
   const { files: f2, manifest } = fakeMediaRoot(fakeSource());
   const s2 = await scanMedia("R", fakeFs(f2));

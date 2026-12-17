@@ -117,8 +117,9 @@ jobs:
           bash tests/local/db_reset.sh && (cd tests/migrate && npx deno test -A ysie_test.ts)
           (cd tools/migrate && npx deno check daily.ts daily_compare.ts)
           bash tests/local/db_reset.sh && (cd tests/migrate && npx deno test -A daily_sheet_test.ts daily_test.ts)
-          (cd tools/migrate && npx deno check diag.ts)
+          (cd tools/migrate && npx deno check diag.ts diag_media_cli.ts record_files_copy.ts)
           bash tests/local/db_reset.sh && (cd tests/migrate && npx deno test -A diag_test.ts diag_db_test.ts)
+          (cd tests/migrate && npx deno test -A diag_media_test.ts)
       - name: 화면 시험
         env: { PGHOST: localhost }
         run: |
