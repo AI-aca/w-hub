@@ -26,13 +26,13 @@ type Part = keyof typeof BACKUP_PARTS;
 const MB = (n: number) => Math.round((n / 1024 / 1024) * 10) / 10;
 type Cell = string | number | null;
 
-/** 표 → 시트. 긴 글 칸은 자르지 않고 같은 이름의 '이어서' 칸으로 나눈다(칸마다 가장 긴 줄에 맞춰 칸 수를 정함) */
-export function sheetOf(name: string, head: string[], rows: Cell[][]): { name: string; rows: Cell[][] } {
+/** 표 → 시트(머리 줄 하나). 긴 글 칸은 자르지 않고 같은 이름의 '이어서' 칸으로 나눈다(칸마다 가장 긴 줄에 맞춰 칸 수를 정함) */
+export function sheetOf(name: string, head: string[], rows: Cell[][]): { name: string; rows: Cell[][]; head: number } {
   const parts = head.map((_, i) => Math.max(1, ...rows.map((r) => (typeof r[i] === "string" ? Math.ceil((r[i] as string).length / CELL_MAX) : 1))));
   const h: Cell[] = head.flatMap((t, i) => Array.from({ length: parts[i] }, (_, k) => (k ? `${t} (이어서 ${k + 1})` : t)));
   const body = rows.map((r) => r.flatMap((v, i) => Array.from({ length: parts[i] }, (_, k) =>
     typeof v === "string" ? v.slice(k * CELL_MAX, (k + 1) * CELL_MAX) : (k ? null : v))));
-  return { name, rows: [h, ...body] };
+  return { name, rows: [h, ...body], head: 1 }; // head = 머리 줄 수(화면 xlsx.ts 가 굵게 · 틀 고정)
 }
 
 export default [

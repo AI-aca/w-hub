@@ -7,6 +7,8 @@
 //   - 칸에 학생 넣기: 그 작업공간의 외고 입시 등록 학생만(PR #120 검수 N-3 ②: 다른 작업공간 학생 번호는 404 — 칸 표는 학생 작업공간을 모르므로 서버가 막는다).
 //     차수는 다른 칸 기준 자동(1차만 있으면 2차). 같은 칸에 두 사람이 동시에 넣으면 한 사람만(칸 하나 = 학생 한 명, DB UNIQUE) — 나머지는 409.
 //     칸을 바꿀 때는 화면이 본 그 칸의 번호·ver 를 같이 보낸다(다르면 409). 빈 칸에 넣을 때 이미 누가 있으면 409.
+//   - 센터가 정해진 계정: 다른 센터 학생이 든 칸은 비우기·바꾸기·그 칸이 있는 날짜 지우기 모두 403(항목 116 검수). 날짜 고치기는 학생 든 칸을
+//     없애지 못하고(위, 409) 칸의 학생을 바꾸지 않으므로 그대로 둔다. 차수는 넣는 그 학생 것만 센다(다른 학생 칸을 고치지 않음).
 //   - 날짜·칸 동시 수정은 ver(다르면 409). 확인 필요 5가지·숨긴 학생 '이름 + 숨김'(E-18)은 보기에서 서버가 만들어 보낸다.
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
@@ -14,6 +16,7 @@ import { resendOf } from "../../lib/resend.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { sameVer } from "../../lib/scope.ts";
 import { fail, str } from "../../lib/util.ts";
+import type { AreaAccess } from "../../lib/perm.ts";
 import { admStudent, AREA, centerIds, onlyForeignAdm } from "../../lib/admission_scope.ts";
 import { autoRound, computeWarnings, type MockDay, type MockSlot, slotTimes, toMin } from "../../lib/admission_foreign.ts";
 
@@ -58,6 +61,16 @@ async function dayOf(tx: Tx, ws: string, id: unknown, lock: "" | "update" | "sha
     from admission.mock_interview_days where id = ${idIn(id, "날짜")} and workspace_id = ${ws} ${lock === "update" ? tx`for update` : lock === "share" ? tx`for share` : tx``}`;
   if (!d) fail("없는 날짜입니다. 새로 불러온 뒤 다시 하세요.", 404, "not_found");
   return d;
+}
+/** 센터가 정해진 계정은 다른 센터 학생이 든 칸을 비우거나 바꾸거나 날짜와 함께 지울 수 없다(항목 116 검수 — 넣는 학생만 보던 빈틈) */
+const OTHER_CENTER = "다른 센터 학생이 든 칸은 그 센터 담당 선생님만 바꿀 수 있습니다.";
+/** 날짜 하나(day) 또는 칸 하나(slot)에서 맡은 센터 밖 학생이 든 칸 수. 전체 센터 계정은 늘 0. 센터 없는 학생도 밖(admStudent 와 같은 기준) */
+async function otherCenterSlots(tx: Tx, access: AreaAccess, at: { day: number } | { slot: number }): Promise<number> {
+  const ids = centerIds(access);
+  if (ids === null) return 0;
+  const [r] = await tx`select count(*)::int as n from admission.mock_interview_slots x join people.students s on s.id = x.student_id
+    where ${"day" in at ? tx`x.day_id = ${at.day}` : tx`x.id = ${at.slot}`} and (s.center_id is null or not (s.center_id = any(${ids}::int[])))`;
+  return r.n as number;
 }
 
 export default [
@@ -137,10 +150,12 @@ export default [
   defineAction({
     // 날짜 지우기(ver 확인). 그 날짜의 칸도 함께 지워짐(원본과 같음) — 지운 칸 수를 돌려줌
     name: "admMockDayDelete", who: { area: AREA, need: "editor" },
-    run: async ({ tx, ws, me, body: b }) => {
+    run: async ({ tx, ws, me, body: b, access }) => {
       onlyForeignAdm(ws);
       const d = await dayOf(tx, ws, b.id, "update");
       sameVer(d.ver, b.ver);
+      const other = await otherCenterSlots(tx, access!, { day: d.id });
+      if (other) fail(`이 날짜에 다른 센터 학생이 든 칸이 ${other}개 있어 지울 수 없습니다. ${OTHER_CENTER}`, 403, "other_center");
       const [n] = await tx`select count(*)::int as n from admission.mock_interview_slots where day_id = ${d.id}`;
       await tx`delete from admission.mock_interview_days where id = ${d.id}`;
       await log(tx, me.email, "모의면접 날짜 지우기", { id: d.id, day_date: d.day_date, slots: n.n }, ws, AREA);
@@ -162,6 +177,8 @@ export default [
       const sentId = b.slot_id == null || b.slot_id === "" ? null : Number(b.slot_id);
       if ((cur?.id ?? null) !== sentId) fail(CONFLICT, 409, "conflict");
       if (cur) sameVer(cur.ver, b.ver);
+      // 이미 든 학생이 맡은 센터 밖이면 비우기·바꾸기 모두 막는다(넣는 학생은 아래 admStudent 가 본다)
+      if (cur && await otherCenterSlots(tx, access!, { slot: cur.id })) fail(OTHER_CENTER, 403, "other_center");
       const want = b.student_id == null || b.student_id === "" ? null : String(b.student_id);
       if (want === null) {
         if (!cur) return { ok: true, unchanged: true };

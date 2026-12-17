@@ -185,7 +185,7 @@
   .dg .dg-ac .dg-w{margin-top:0}
   /* 쪽 꼬리는 종이 안 글(.dg-pf)이 아니라 쪽 여백 칸에(report.ts printIt 이 이름·쪽 번호를 넣음) — 본문이 쪽을 꽉 채워도 꼬리가 다음 쪽 맨 위로 밀리지 않는다(둘러보기 12-17 결정 4) */
   /* (PDF 로 저장 — .dg-pdf 로 바뀌어 쓰이는 꼬리 자리는 그대로, 브라우저 인쇄에서만 숨김: 선택자가 .dg 로 시작하지 않게) */
-  body:has(.dg) .dg-page > .dg-pf{display:none}
+  body.dg-mbox .dg-page > .dg-pf{display:none} /* 여백 칸을 그리는 브라우저에서 [인쇄]로 찍을 때만(report.ts printIt) */
   .dg .dg-pf{height:0;margin:0;padding:0;border:0;overflow:visible;position:relative}
   .dg .dg-pf::before{content:"";position:absolute;left:0;right:0;top:6px;border-top:1px solid var(--line)}
   .dg .dg-pf span{position:absolute;top:10px;left:0;white-space:nowrap}

@@ -10,6 +10,7 @@ import { brandSettled, paperLogo } from "../../shared/core/brand";
 import { download, jpegOf, pageImage, pdfOfJpegs, safeName } from "../../shared/core/pdf";
 import { admHref } from "../../shared/core/route";
 import { ask, errMsg, every, openDialog, toast } from "../../shared/ui/ui";
+import { marginBoxes } from "../../shared/ui/paper";
 import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { can, centersOf, wsName } from "../../shell/app";
@@ -268,12 +269,16 @@ async function xShow(no: number, title: string, exHref = ""): Promise<void> {
 /** 인쇄(학부모용만): 확인 → 문서 제목을 파일 이름으로 잠깐 바꿔 브라우저 인쇄(원본과 같음) */
 async function printIt(fname: string): Promise<void> {
   if (!(await ask("인쇄", "학부모용 진단 결과표입니다. 인쇄하시겠습니까?", "인쇄"))) return;
-  // 쪽 꼬리(생활기록부 진단 · 이름)와 쪽 번호는 쪽 여백 칸에 — 종이 안 꼬리는 인쇄에서 숨김(report.css). 인쇄가 끝나면 지움
-  const who = document.querySelector(".dg .dg-pf span")?.textContent?.replace(/\s+/g, " ").trim() ?? "";
-  const st = document.createElement("style");
-  st.textContent = `@media print{@page dg{@bottom-left{content:${JSON.stringify(who)};font-size:var(--fs-s);color:var(--mute)}@bottom-right{content:counter(page) " / " counter(pages);font-size:var(--fs-s);color:var(--mute)}}}`;
-  document.head.appendChild(st);
-  addEventListener("afterprint", () => st.remove(), { once: true });
+  // 쪽 꼬리(생활기록부 진단 · 이름)와 쪽 번호는 쪽 여백 칸에 — 그때만 종이 안 꼬리를 숨김(body.dg-mbox, report.css). 인쇄가 끝나면 지움.
+  //   여백 칸을 못 그리는 브라우저(paper.ts marginBoxes)는 종이 안 꼬리 그대로
+  if (marginBoxes()) {
+    const who = document.querySelector(".dg .dg-pf span")?.textContent?.replace(/\s+/g, " ").trim() ?? "";
+    const st = document.createElement("style");
+    st.textContent = `@media print{@page dg{@bottom-left{content:${JSON.stringify(who)};font-size:var(--fs-s);color:var(--mute)}@bottom-right{content:counter(page) " / " counter(pages);font-size:var(--fs-s);color:var(--mute)}}}`;
+    document.head.appendChild(st);
+    document.body.classList.add("dg-mbox");
+    addEventListener("afterprint", () => { st.remove(); document.body.classList.remove("dg-mbox"); }, { once: true });
+  }
   await printAs(fname); // 로고를 받는 중이면 받은 뒤 인쇄(print.ts — 글자 상자로 찍히지 않게)
 }
 

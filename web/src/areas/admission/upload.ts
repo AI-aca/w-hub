@@ -27,9 +27,10 @@ addEventListener("beforeunload", (e) => { if (uploading && !leavingPage()) { e.p
 /** [생기부 올리기] 창(항목 117 — 생기부 목록 줄 끝 · 학생 한 명 생기부 진단 탭이 같은 창을 쓴다). 칸은 uploadCard 그대로(반영 학기 1-2·2-1·2-2·3-1까지 + PDF).
  *  올리면(또는 [닫기]) 창을 닫고 목록을 새로 읽는다. 진단 진행은 이 학생 화면·목록 줄의 '진단 중'으로 보인다(창을 닫아도 진행 확인은 이어짐 — watchJob). */
 export function openUploadDialog(app: App, sid: string, name: string): void {
-  openStudent(app, sid);
-  Object.assign(D.up, { open: true, stage: "", file: null, err: "", busy: "" });
   const sub = Object.create(app) as App;
+  // 학생 자료(잠금 판정 ready 포함)가 창을 연 뒤에 오면 창도 다시 그린다 — 앞에는 화면만 다시 그려 창의 AI 단추가 잠기지 않은 채 남았다
+  openStudent(sub, sid);
+  Object.assign(D.up, { open: true, stage: "", file: null, err: "", busy: "" });
   let shut = false;
   openDialog(`${name} 생기부 올리기`, (close, redraw) => {
     sub.redraw = () => { redraw(); app.redraw(); };

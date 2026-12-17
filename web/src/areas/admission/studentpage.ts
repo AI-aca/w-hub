@@ -69,7 +69,7 @@ function view(): TemplateResult {
 function body(h: Home): TemplateResult {
   switch (ST.menu) {
     case "ps": return html`<h1 class="stu-h">자기소개서</h1>${warning()}${essayHome(h)}`;
-    case "interview": return (isFoHome(h) ? stuAsgPage(sapi, redraw, h.student.name) : null) ?? iqHome(h);
+    case "interview": return (isFoHome(h) ? stuAsgPage(sapi, redraw, h) : null) ?? iqHome(h);
     case "guide": return matPage(ST.menu, isFoHome(h));
     case "exam": return isFoHome(h) ? matPage("guide", true) : matPage(ST.menu);
     default: return helpPage(isFoHome(h));
