@@ -1,5 +1,10 @@
-// LaTeX 수식을 한글(한컴) 수식 문법으로 바꾼다 — 기출분석 도구의 latex_hwp.py 를 그대로 옮긴 것(순수 함수, 브라우저·Deno 공용).
+// LaTeX 수식을 한글(한컴) 수식 문법으로 바꾼다 — 기출분석 도구의 latex_hwp.py 를 옮긴 것(순수 함수, 브라우저·Deno 공용).
 // 예) \frac{a}{b} -> {a} over {b}      \sqrt[3]{x} -> root {3} of {x}
+// 원본과 일부러 다른 곳(원본 작성기도 뜻을 바꾸던 곳 — 시험 tests/server/hwpx_ref_test.ts 가 원본 결과와 함께 적어 둠):
+//   \not 뒤 관계 기호를 '아님' 기호로(원본은 \not 을 버려 ∉·≠ 가 ∈·= 로 뒤집힘) · \overrightarrow(반직선·벡터)는 vec, \overleftrightarrow(직선)만 dyad
+//   (원본은 둘 다 dyad — 반직선이 직선으로 보임) · \subsetneq 는 ⊊(원본 subset — 진부분집합 뜻이 빠짐) · \mapsto ↦ · \pmod{n} → (mod n) ·
+//   \mathbb 는 ℝℕℤℚℂ 만 그 글자로, 그 밖의 \mathbb·\mathcal(원본은 글꼴을 버려 보통 글자)과 모르는 명령(원본은 이름을 그대로 내보내 글자로 찍힘)은
+//   '바꾸지 못함'(convertChecked 의 bad)으로 알린다 — 작성기는 그 수식을 원래 글($…$) 그대로 남기고 문항 번호와 함께 알린다(runs.ts).
 
 const obj = (s: string): Record<string, string> => Object.fromEntries(s.trim().split(/\s+/).map((p) => p.split(":") as [string, string]));
 
@@ -13,16 +18,18 @@ export const WORDS: Record<string, string> = {
   // 연산·관계
   ...obj(`times:times div:div pm:+- mp:-+ cdot:cdot ast:* le:le leq:le leqslant:le ge:ge geq:ge geqslant:ge ne:!= neq:!=
     approx:approx equiv:equiv sim:sim simeq:simeq cong:cong propto:propto lt:< gt:> ll:<< gg:>> in:in notin:notin ni:owns
-    subset:subset supset:supset subseteq:subseteq supseteq:supseteq subsetneq:subset cup:cup cap:cap emptyset:emptyset
+    subset:subset supset:supset subseteq:subseteq supseteq:supseteq subsetneq:⊊ supsetneq:⊋ nsubseteq:⊈ nsupseteq:⊉ cup:cup cap:cap emptyset:emptyset
     varnothing:emptyset setminus:- forall:forall exists:exist neg:lnot land:wedge lor:vee wedge:wedge vee:vee
     therefore:therefore because:because to:-> rightarrow:-> leftarrow:<- Rightarrow:=> Leftarrow:<= leftrightarrow:<->
-    Leftrightarrow:<=> iff:<=> implies:=> mapsto:-> uparrow:uparrow downarrow:downarrow infty:inf partial:partial
+    Leftrightarrow:<=> iff:<=> implies:=> mapsto:↦ longrightarrow:-> Longrightarrow:=> longleftrightarrow:<-> Longleftrightarrow:<=> uparrow:uparrow downarrow:downarrow infty:inf partial:partial
     nabla:nabla prime:prime angle:angle measuredangle:angle triangle:triangle perp:⊥ bot:⊥ parallel:// nparallel:∦
     degree:deg circ:circ bullet:bullet cdots:cdots ldots:ldots dots:cdots vdots:vdots ddots:ddots square:square
-    Box:square star:star odot:odot oplus:oplus otimes:otimes hbar:hbar ell:ell Re:Re Im:Im aleph:aleph`),
+    Box:square star:star odot:odot oplus:oplus otimes:otimes hbar:hbar ell:ell Re:Re Im:Im aleph:aleph
+    nleq:≰ ngeq:≱ nless:≮ ngtr:≯ nmid:∤ mid:| vert:| Vert:DLINE colon:: lbrace:lbrace rbrace:rbrace langle:langle rangle:rangle
+    lfloor:lfloor rfloor:rfloor lceil:lceil rceil:rceil varpi:pi varrho:rho varsigma:sigma`),
   // 함수
   ...obj(`sin:sin cos:cos tan:tan csc:csc sec:sec cot:cot arcsin:arcsin arccos:arccos arctan:arctan sinh:sinh cosh:cosh
-    tanh:tanh log:log ln:ln exp:exp lg:log max:max min:min det:det gcd:gcd deg:deg dim:dim arg:arg mod:mod bmod:mod pmod:mod`),
+    tanh:tanh log:log ln:ln exp:exp lg:log max:max min:min det:det gcd:gcd deg:deg dim:dim arg:arg mod:mod bmod:mod`),
   // 큰 연산자 (뒤의 아래/위 첨자는 from/to 로)
   ...obj(`sum:sum prod:prod int:int iint:dint iiint:tint oint:oint lim:lim bigcup:union bigcap:inter`),
 };
@@ -31,12 +38,20 @@ const BIG_OPS = new Set(["sum", "prod", "int", "dint", "tint", "oint", "lim", "u
 const DROP = new Set(["displaystyle", "textstyle", "scriptstyle", "limits", "nolimits", "left.", "right.",
   "big", "Big", "bigg", "Bigg", "bigl", "bigr", "Bigl", "Bigr", "biggl", "biggr", "middle",
   "quad", "qquad", "!", "nonumber", "notag", "medspace", "thinspace", "thickspace",
-  "negmedspace", "negthinspace", "negthickspace", "enspace", "hspace", "phantom"]);
+  "negmedspace", "negthinspace", "negthickspace", "enspace", "hspace", "phantom", "hline"]);
 /** 글자 위·아래 꾸밈 */
 const ACCENTS = obj(`overline:overline bar:bar underline:underline vec:vec hat:hat widehat:hat tilde:tilde widetilde:tilde
-  dot:dot ddot:ddot overrightarrow:dyad overleftrightarrow:dyad acute:acute grave:grave check:check breve:breve`);
+  dot:dot ddot:ddot overrightarrow:vec overleftrightarrow:dyad acute:acute grave:grave check:check breve:breve`);
 const FONTS: Record<string, string> = { mathrm: "rm", textrm: "rm", mathbf: "bold", textbf: "bold", boldsymbol: "bold",
-  mathit: "it", textit: "it", mathsf: "rm", operatorname: "rm", mathbb: "", mathcal: "" };
+  mathit: "it", textit: "it", mathsf: "rm", operatorname: "rm" };
+/** \mathbb 로 쓰는 수 집합만(한글 수식에 칠판 굵은 글꼴이 없다 — 그 밖의 글자는 바꾸지 못함으로 알림) */
+const BB: Record<string, string> = { R: "ℝ", N: "ℕ", Z: "ℤ", Q: "ℚ", C: "ℂ" };
+/** \not 뒤 관계 기호 → '아님' 기호 */
+const NOT: Record<string, string> = { in: "notin", "=": "!=", equiv: "≢", subset: "⊄", supset: "⊅", subseteq: "⊈", supseteq: "⊉", ni: "∌", sim: "≁",
+  parallel: "∦", "<": "≮", ">": "≯", le: "≰", leq: "≰", ge: "≱", geq: "≱", exists: "∄", approx: "≉", cong: "≇", mid: "∤" };
+/** 지금 바꾸는 수식에서 바꾸지 못한 것(모르는 명령 등). convertChecked 가 켜고 끈다 — 없으면(convert 만 부름) 세지 않음 */
+let bad: string[] | null = null;
+const miss = (what: string) => { if (bad && !bad.includes(what)) bad.push(what); };
 const TEXTS = new Set(["text", "mbox", "textnormal", "hbox"]);
 const has = (o: Record<string, string>, k: string) => Object.prototype.hasOwnProperty.call(o, k);
 const isAlpha = (c: string) => c !== "" && /^\p{L}$/u.test(c);
@@ -193,6 +208,13 @@ function command(p: P, emit: (t: string) => void): void {
     return;
   }
   if (has(ACCENTS, name)) { emit(ACCENTS[name] + " {" + arg(p) + "}"); return; }
+  if (name === "mathbb" || name === "mathcal" || name === "mathfrak" || name === "mathscr") {
+    const inner = p.rawGroup().trim();
+    if (name === "mathbb" && has(BB, inner)) emit(BB[inner]);
+    else { miss(`\\${name}{${inner}}`); emit(convert(inner)); }
+    return;
+  }
+  if (name === "pmod") { emit("( mod {" + arg(p) + "} )"); return; }
   if (has(FONTS, name)) {
     const inner = p.rawGroup();
     if (name === "operatorname") emit(" rm " + inner + " it ");
@@ -224,14 +246,13 @@ function command(p: P, emit: (t: string) => void): void {
   if (name === "|") { emit("DLINE"); return; }
   if (name === "not") {
     // \not 뒤 관계 기호를 '아님' 기호로. 원본은 \not 을 버려 ∉·≠ 가 ∈·= 로 뒤집혔다(일부러 다름 — 독립 점검 Rvk98 꼭 고칠 것 10).
-    // 모르는 관계는 앞에 'not' 을 남긴다(뜻이 뒤집힌 채 조용히 나가지 않게)
+    // 표에 없는 관계는 바꾸지 못함으로 알린다(뜻이 뒤집힌 채 조용히 나가지 않게 — 작성기가 원래 글로 남김)
     p.skipWs();
     const at = p.i;
     const nx = p.peek() === "\\" ? (p.i++, p.cmdName()) : p.peek();
-    const NOT: Record<string, string> = { in: "notin", "=": "!=", equiv: "≢", subset: "⊄", supset: "⊅", subseteq: "⊈", supseteq: "⊉", ni: "∌", sim: "≁",
-      parallel: "∦", "<": "≮", ">": "≯", le: "≰", leq: "≰", ge: "≱", geq: "≱", exists: "∄", approx: "≉", cong: "≇" };
-    if (has(NOT, nx)) { if (p.i === at) p.i++; emit(NOT[nx]); return; }
+    if (nx && has(NOT, nx)) { if (p.i === at) p.i++; emit(NOT[nx]); return; }
     p.i = at;
+    miss(`\\not ${nx.length === 1 ? nx : "\\" + nx}`);
     emit("not");
     return;
   }
@@ -241,8 +262,19 @@ function command(p: P, emit: (t: string) => void): void {
     if (BIG_OPS.has(w)) bigLimits(p, emit);
     return;
   }
-  // 모르는 명령: 이름 그대로 (한글 수식에도 같은 이름이 많다)
+  // 모르는 명령: 이름 그대로 내보내되(원본과 같음) 바꾸지 못함으로 알린다 — 한글 수식이 모르는 이름은 글자로 찍혀 뜻이 달라진다
+  miss("\\" + name);
   emit(name);
+}
+
+/** LaTeX 한 덩어리 -> 한글 수식 문자열 + 바꾸지 못한 것(모르는 명령 · 표에 없는 \not · 한글 수식에 없는 글꼴). bad 가 비어야 그대로 써도 된다 */
+export function convertChecked(latex: string | null | undefined): { script: string; bad: string[] } {
+  const was = bad;
+  bad = [];
+  try {
+    const script = convert(latex);
+    return { script, bad };
+  } finally { bad = was; }
 }
 
 /** LaTeX 한 덩어리 -> 한글 수식 문자열 */

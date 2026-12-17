@@ -48,6 +48,8 @@ export interface HwpxDoc {
   gap_lines?: number;
   /** 글 속 $…$ 를 한글 수식으로 (기본 켬 — 영어 시험지처럼 $ 가 돈 표시면 끔) */
   math?: boolean;
+  /** 표 왼쪽 위 머리칸이 두 줄이면 대각선으로 나눔(원본 작성기 동작 — 기본 끔: 두 줄 머리칸에 없는 대각선이 그어지지 않게) */
+  table_diag?: boolean;
   /** 단원 · 난이도 표시 (기본 켬) */
   show_tags?: boolean;
   /** 반 · 이름 · 날짜 · 점수 칸 (기본 켬) */

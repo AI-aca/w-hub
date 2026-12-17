@@ -1,5 +1,5 @@
 // HWPX 본문 조각(문단 · 글 · 수식)과 글 폭 어림 — 기출분석 도구 hwpx_writer.py 의 본문 조각 부분을 그대로 옮긴 것.
-import { convert as latexToHwp } from "./latex_hwp.ts";
+import { convertChecked } from "./latex_hwp.ts";
 import { measure as eqMeasure } from "./eq_measure.ts";
 import { CP_NORMAL, CP_UNDER, PP_NORMAL, TEXT_W } from "./style.ts";
 
@@ -56,6 +56,17 @@ export function withMath<T>(on: boolean, f: () => T): T {
   mathOn = on;
   try { return f(); } finally { mathOn = was; }
 }
+/** 만들면서 걸린 것(바꾸지 못한 수식 등) — 문항 번호와 함께. withIssues 가 모으는 동안만 쌓는다(내려받기 전에 알림) */
+export interface HwpxIssue { number: string; kind: "math"; text: string; why: string[] }
+let sink: HwpxIssue[] | null = null;
+let where = "";
+/** 지금 만드는 문항 번호(builder.question 이 정한다) */
+export const setWhere = (n: string) => { where = n; };
+export function withIssues<T>(f: () => T): { out: T; issues: HwpxIssue[] } {
+  const was = sink, w = where;
+  sink = [];
+  try { const out = f(); return { out, issues: sink }; } finally { sink = was; where = w; }
+}
 const MATH_RE = () => (mathOn ? /\$\$([\s\S]+?)\$\$|\$([\s\S]+?)\$|\\\(([\s\S]+?)\\\)/g : /(?!)/g);
 /** 밑줄 표시 <u>…</u> (원본에 없던 것 — W-HUB 에서 더함) */
 const UNDER_RE = /<u>([\s\S]*?)<\/u>/g;
@@ -83,8 +94,12 @@ function mathRuns(text: string, cp: number): string[] {
     const key = latex.replace(/ /g, "");
     if (has(SYMBOL_ONLY, key)) runs.push(t(SYMBOL_ONLY[key], cp)); // 기호 하나뿐이면 수식 말고 글자로 (글머리 ◦ · 빈칸 □ 등)
     else {
-      const script = latexToHwp(latex);
-      if (script) runs.push(equation(script, cp));
+      // 바꾸지 못한 것이 있는 수식은 수식 개체로 넣지 않고 원래 글($…$) 그대로 남긴다(뜻이 바뀐 수식이 조용히 나가지 않게) — 문항 번호와 함께 알림
+      const { script, bad } = convertChecked(latex);
+      if (bad.length) {
+        runs.push(t(m[0], cp));
+        sink?.push({ number: where, kind: "math", text: latex.slice(0, 200), why: bad });
+      } else if (script) runs.push(equation(script, cp));
     }
     pos = st + m[0].length;
   }

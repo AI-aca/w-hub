@@ -2,7 +2,7 @@
 // 한글 프로그램 없이 파일을 직접 짓는다. 바탕(base_xml.ts, 한글이 직접 저장한 빈 문서)을 뼈대로 쓰고 모양 몇 개를 더해 본문을 채운다.
 import { CONTAINER_RDF, CONTAINER_XML, CONTENT_HPF, MANIFEST_XML, MIMETYPE, SECTION_OPEN, SETTINGS_XML, VERSION_XML } from "./base_xml.ts";
 import { Builder } from "./builder.ts";
-import { escape, resetIds, stripXmlBad, withMath } from "./runs.ts";
+import { escape, type HwpxIssue, resetIds, stripXmlBad, withIssues, withMath } from "./runs.ts";
 import { buildHeader } from "./style.ts";
 import { checkHwpx } from "./verify.ts";
 import { zipStore, type ZipEntry } from "./zip.ts";
@@ -59,8 +59,12 @@ export const numberedQuestions = (doc: HwpxDoc) => (doc.questions || []).filter(
 
 /** 문서 자료 -> .hwpx 바이트. 만든 파일을 다시 열어 검사하고, 틀리면 이유를 담아 Error */
 export function buildExamHwpx(doc: HwpxDoc): Uint8Array {
-  const bytes = buildHwpx(doc);
+  return buildExamHwpxReport(doc).bytes;
+}
+/** buildExamHwpx + 만들면서 걸린 것(바꾸지 못해 원래 글로 남긴 수식 — 문항 번호와 함께). 화면은 내려받기 전에 이것을 알린다 */
+export function buildExamHwpxReport(doc: HwpxDoc): { bytes: Uint8Array; issues: HwpxIssue[] } {
+  const { out: bytes, issues } = withIssues(() => buildHwpx(doc));
   const r = checkHwpx(bytes, numberedQuestions(doc));
   if (!r.ok) throw new Error("한글 파일 검사 실패: " + r.errors.join(" / "));
-  return bytes;
+  return { bytes, issues };
 }
