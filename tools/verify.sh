@@ -124,6 +124,10 @@ bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q daily_resend_test.ts)
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q brand_test.ts)
+bash tests/local/db_reset.sh
+(cd tests/server && "${DENO[@]}" test -A -q diag_schema_test.ts diag_calc_test.ts)
+bash tests/local/db_reset.sh
+(cd tests/server && "${DENO[@]}" test -A -q bank_test.ts)
 (cd tests/server && "${DENO[@]}" test -A -q hwpx_engine_test.ts)
 echo "== 3-2. 옮겨 오기 시험"
 (cd tools/migrate && "${DENO[@]}" check run.ts record_compare.ts record_files_copy.ts sci_compare.ts ysie_compare.ts ysie_prompts.ts && "${DENO[@]}" lint -q)

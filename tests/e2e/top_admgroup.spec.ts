@@ -97,7 +97,7 @@ test("작업공간 B: 같은 묶음 모양 · 네 메뉴가 열림(안쪽 화면
   await loginAs(page, "owner@test.kr", "원장");
   await page.goto("/#/yonsei/record");
   await idle(page);
-  expect(await barText(page)).toEqual(["홈", "학생", "내신", "입시", "생기부", "자소서", "면접", "지원·합격", "일일보고", "관리"]);
+  expect(await barText(page)).toEqual(["홈", "학생", "내신", "온라인 진단", "입시", "생기부", "자소서", "면접", "지원·합격", "일일보고", "관리"]);
   for (const key of ["record", "essay", "interview", "apply"]) {
     await page.goto(`/#/yonsei/${key}`);
     await idle(page);

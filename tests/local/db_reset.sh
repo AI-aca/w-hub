@@ -6,7 +6,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 SQL=(node "$ROOT/tests/local/sql.mjs")
 "${SQL[@]}" --check || exit 3
-"${SQL[@]}" --test-db -c "drop schema if exists daily, ai, admission, exam_analysis, assess, calendar, class, people, org, core cascade;" >/dev/null
+"${SQL[@]}" --test-db -c "drop schema if exists bank, daily, ai, admission, exam_analysis, assess, calendar, class, people, org, core cascade;" >/dev/null
 MIG=()
 for f in "$ROOT"/supabase/migrations/*.sql; do MIG+=(-f "$f"); done
 # 두 번째 적용의 오류(이미 있음 등)는 앞과 같이 알리기만 하고 넘어간다
