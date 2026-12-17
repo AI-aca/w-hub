@@ -153,8 +153,8 @@ export function rulesMain(app: App): TemplateResult {
     .value=${live(String(o[k] ?? 0))} ?disabled=${!ad} @input=${(e: Event) => { o[k] = Number((e.target as HTMLInputElement).value); app.redraw(); }}>`;
   const sum = Object.values(f.weights).reduce((a, b) => a + (Number(b) || 0), 0);
   return html`${top({ chips: html`<span class="chip">${S.meta?.courses.find((c) => c.id === S.courseId)?.name ?? ""}</span>`,
-    actions: html`${classLogButton(app, "rules", async () => { await loadRules(app); await loadMaxes(app); await loadCut(app); })}
-      ${ad ? html`<button class="btn" @click=${() => { if (R.rules) R.form = structuredClone(R.rules); app.redraw(); }}>고친 것 취소</button><button class="btn pri" @click=${() => void saveRules(app)}>저장</button>` : nothing}` })}
+    primary: ad ? html`<button class="btn pri" @click=${() => void saveRules(app)}>저장</button>` : undefined,
+    actions: html`${ad ? html`<button class="btn" @click=${() => { if (R.rules) R.form = structuredClone(R.rules); app.redraw(); }}>고친 것 취소</button>` : nothing}${classLogButton(app, "rules", async () => { await loadRules(app); await loadMaxes(app); await loadCut(app); })}` })}
   <div class="content"><div class="rules">
     <div class="card"><div class="ch"><b>항목 가중치</b><span class="note">합 ${sum} (비율로 씀)</span></div><div class="cb rl">
       ${WL.map(([k, l]) => html`<label>${l}${n(f.weights, k, 100)}</label>`)}</div></div>

@@ -1,7 +1,7 @@
 // 수업: 학생·반편성 — 반 배정, 반편성 점수(대수·기하·조합 → 총점 자동), 요약 막대(인원/점수), 머리글 정렬.
 // 칸 저장은 rosterSave 칸 길(field·value·from): 칸마다 따로 보내 같은 학생의 다른 칸을 두 분이 동시에 고쳐도 둘 다 남는다.
 // 공용 칸 저장 줄(log.ts cellSave — 연결 끊김 보관·충돌 창·저장 표시)과 공용 입력 표(shared/ui/grid)를 쓴다. 학생 이름을 누르면 학생 요약 옆 창(센터 밖 학생은 이름 글자만).
-import { html, nothing, type TemplateResult } from "lit-html";
+import { html, type TemplateResult } from "lit-html";
 import { stuHref } from "../../shared/core/sturoute";
 import { live } from "lit-html/directives/live.js";
 import { repeat } from "lit-html/directives/repeat.js";
@@ -113,7 +113,8 @@ export function rosterMain(app: App): TemplateResult {
       ${cf(html`<label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${V.showLeft} @change=${(e: Event) => { V.showLeft = (e.target as HTMLInputElement).checked; app.redraw(); }}>그만둔 학생도 보기</label>`)}`,
   });
   const hd = (chips?: TemplateResult) => head({ cond, title: "학생·반편성", chips, save: saveView(app, "roster"),
-    actions: html`${classLogButton(app, "roster", () => loadRoster(app, S.courseId))}${ed ? html`<button class="btn pri" @click=${() => addDialog(app)}>+ 학생 추가</button>` : nothing}` });
+    primary: ed ? html`<button class="btn pri" @click=${() => addDialog(app)}>+ 학생 추가</button>` : undefined,
+    actions: classLogButton(app, "roster", () => loadRoster(app, S.courseId)) });
   // 명단을 못 받았으면 알림만 두고 '불러오는 중…'에 남지 않고 그 자리에 까닭 + [다시 시도](#161)
   if (!S.roster) return S.rosterErr ? html`${hd()}<div class="content">${failHere(S.rosterErr, () => { S.rosterErr = ""; S.rosterCourse = 0; app.redraw(); })}</div>` : html`${hd()}<div class="loading">불러오는 중…</div>`;
   const all = S.roster.filter((r) => V.showLeft || r.status === "active");

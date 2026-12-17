@@ -27,11 +27,15 @@ function mockCard(app: App, m: NonNullable<Scores["mock"]>): TemplateResult {
     { key: "rank", label: "석차", num: true, value: (l) => l.r?.rank ?? null, cell: (l) => (l.r?.rank == null ? "-" : nw(`${l.r.rank} / ${l.ex.n}`)) },
     { key: "pct", label: "백분위", num: true, value: (l) => l.r?.pct ?? null, cell: (l) => num(l.r?.pct) },
   ];
-  return html`<div class="card" data-testid="stu-mock"><div class="ch"><h3>모의고사</h3><span class="note">최근 시험부터 · 줄을 누르면 그 시험의 성적 입력 화면으로</span></div><div class="cb">
+  return html`<div class="card" data-testid="stu-mock"><div class="ch"><h3>모의고사</h3><span class="note">${rowNote(app, "scores_mock")}</span></div><div class="cb">
     ${table(lines, cols, T.mock, { redraw: app.redraw, empty: "아직 모의고사 기록이 없습니다.", onRow: (l) => { location.hash = href(app.ws, "mock", String(l.ex.id), "input"); } })}
     ${!lines.length ? goNext(app, "scores_mock", href(app.ws, "mock"), "모의고사 성적 입력으로") : nothing}
   </div></div>`;
 }
+
+/** 표 위 안내: 그 영역 입력 권한이면 입력 화면으로 간다고, 열람이면 그 시험 성적을 본다고 */
+const rowNote = (app: App, area: string) =>
+  `최근 시험부터 · ${can(app, area, "editor") ? "줄을 누르면 그 시험의 성적 입력 화면으로" : "줄을 누르면 그 시험 성적을 봅니다."}`;
 
 /** 빈 자리의 다음 할 일(2절 표 8): 그 영역 입력 권한이면 입력 화면 링크 하나, 아니면 없음(#211 둘러보기 6 과 같은 꼴) */
 const goNext = (app: App, area: string, to: string, label: string) => (can(app, area, "editor")
@@ -68,7 +72,7 @@ function naesinCard(app: App, n: NonNullable<Scores["naesin"]>): TemplateResult 
     { key: "ach", label: "성취도·등급", value: (r) => [r.achievement, r.rank_grade].filter(Boolean).join(" · ") },
     { key: "teacher", label: "담당", value: (r) => r.teacher_name },
   ];
-  return html`<div class="card" data-testid="stu-naesin"><div class="ch"><h3>내신</h3><span class="note">최근 시험부터 · 줄을 누르면 그 시험의 성적 입력 화면으로</span></div><div class="cb">
+  return html`<div class="card" data-testid="stu-naesin"><div class="ch"><h3>내신</h3><span class="note">${rowNote(app, "scores_naesin")}</span></div><div class="cb">
     ${kpiGrid([
       { k: "기록한 시험", v: `${all.all}회`, s: all.n !== all.all ? `점수 있는 시험 ${all.n}회` : undefined },
       { k: "평균 점수", v: num(all.avg) },

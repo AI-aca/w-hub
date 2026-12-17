@@ -176,11 +176,24 @@ class FromNav extends Directive {
 }
 const fromNav = directive(FromNav);
 
+/** 머리 + 본문 한 틀. 본문이 불러오는 중 · 못 받음 · 다 받음으로 바뀌어도 바깥 틀이 같아 머리(조건 줄의 날짜 칸 · 초점)를 다시 만들지 않는다.
+ *  화면마다 상태별로 `${hd}<div…>` 틀을 따로 돌려주면 받는 순간 머리가 통째로 새로 그려져 칸이 바뀌고 고르던 초점이 사라진다 */
+export const withHead = (hd: TemplateResult, body: TemplateResult): TemplateResult => html`${hd}${body}`;
+
 /** 넘치는 가로 줄의 '더 있음' 표시(둘러보기 8): 왼쪽·오른쪽에 숨은 것이 있으면 data-more="l"/"r"/"lr" — 그 끝을 흐리게(app.css [data-more]).
  *  굴릴 때·크기가 바뀔 때 다시 잰다(요소마다 한 번만 붙임) */
 const watched = new WeakSet<HTMLElement>();
 export function markMore(box: HTMLElement): void {
   const set = () => {
+    // 머리 단추 묶음(.hacts): 가장 넓은 단추 폭(+ 초점 테두리 자리) = 제목 줄에 남아야 하는 폭(app.css 767 아래 flex-basis). 그만큼 남으면 제목 줄에서 밀고,
+    //   아니면 다음 줄 — 어느 쪽이든 초점 간 단추 하나는 늘 다 보인다(제목 줄 자리가 단추 하나보다 좁아 잘린 채로 남지 않게).
+    //   넘침(data-more)보다 먼저 잰다: 이 값을 바꾸면 상자 자리가 바뀌는데, 바뀐 뒤 크기가 앞서 알린 크기와 같으면 ResizeObserver 가 다시 부르지 않아
+    //   넘침을 바꾸기 전 배치로 잰 채 남는다(검사 서버 390 '넘치면 오른쪽 끝을 흐림' 실패)
+    if (box.classList.contains("hacts")) {
+      const pad = parseFloat(getComputedStyle(box).paddingLeft) + parseFloat(getComputedStyle(box).paddingRight);
+      const w = `${Math.ceil(Math.max(0, ...[...box.children].map((c) => (c as HTMLElement).offsetWidth)) + pad)}px`;
+      if (box.style.getPropertyValue("--hacts-min") !== w) box.style.setProperty("--hacts-min", w);
+    }
     // 옆으로 굴릴 수 있는 상자만(넓은 화면의 표 상자처럼 굴림이 없는 상자는 넘쳐도 흐리지 않음 — 굴려 볼 수 없으므로)
     const ox = getComputedStyle(box).overflowX;
     const max = ox === "auto" || ox === "scroll" ? box.scrollWidth - box.clientWidth : 0;
@@ -195,12 +208,20 @@ export function markMore(box: HTMLElement): void {
     watched.add(box);
     box.addEventListener("scroll", set, { passive: true });
     if (typeof ResizeObserver !== "undefined") new ResizeObserver(set).observe(box);
+    // 머리 단추·칩 줄: 키보드 초점이 간 것이 줄 끝에 걸쳐 있으면 다 보이게 민다(브라우저는 반쯤 보이면 밀지 않는다 — 보이는 차례 = Tab 차례)
+    if (box.matches(".hacts, .hchips")) box.addEventListener("focusin", (e) => {
+      const el = e.target as HTMLElement;
+      if (el === box) return;
+      const cs = getComputedStyle(box), b = box.getBoundingClientRect(), r = el.getBoundingClientRect();
+      const l = b.left + parseFloat(cs.paddingLeft), rt = b.right - parseFloat(cs.paddingRight);
+      if (r.left < l) box.scrollLeft -= l - r.left; else if (r.right > rt) box.scrollLeft += r.right - rt;
+    });
   }
   set();
 }
 /** 화면 어디든 가로로 넘치는 줄(탭 줄·단추 묶음 .seg·좁은 위 띠의 입시 보조 메뉴·표 상자)에 '더 있음' 표시(항목 117 2절 표 25~28).
  *  본문·창(dialog)이 바뀌면 다음 그림 때 한 번 모아서 단다(속성 바뀜은 보지 않아 data-more 를 다는 것으로 다시 불리지 않음). main.ts 가 처음 한 번 켠다 */
-const MORE_SEL = ".tabs, .seg, .top .msub, .tbox, .gridwrap";
+const MORE_SEL = ".tabs, .seg, .top .msub, .tbox, .gridwrap, .hacts, .hchips";
 export function watchMore(root: HTMLElement = document.body): void {
   let queued = false;
   const run = () => { queued = false; for (const el of root.querySelectorAll<HTMLElement>(MORE_SEL)) markMore(el); };
@@ -309,7 +330,7 @@ export function condBar(app: App, o: { summary: string; body?: TemplateResult; l
 export const cf = (ctl: TemplateResult, label = ""): TemplateResult => html`<div class="cf">${label ? html`<span class="cf-l">${label}</span>` : nothing}${ctl}</div>`;
 
 /** 화면 머리 하나(docs/화면_기준.md 3-3): 1줄 경로(위 메뉴 › 화면 이름) · 2줄 제목(h1 하나) + 건수·상태 칩 + 오른쪽 끝에 저장 표시(save) · 주 단추 하나(primary, .btn.pri) ·
- *  보조 단추(actions, 사용법 포함) · 3줄 조건 줄(cond, 있을 때만) · 4줄 한 화면 안의 갈래 탭(있을 때만). 아직 만들지 않은 탭(off)은 그리지 않는다(1-6). */
+ *  보조 단추(actions, 사용법 포함 — 767 아래는 줄바꿈 없이 한 줄(.hacts)로 두고 넘치면 옆으로 민다. 감추지 않음. 칩(.hchips)도 같게) · 3줄 조건 줄(cond, 있을 때만) · 4줄 한 화면 안의 갈래 탭(있을 때만). 아직 만들지 않은 탭(off)은 그리지 않는다(1-6). */
 export interface Tab {
   key: string; label: string; href?: string; off?: boolean;
   /** 같은 group 이 이어진 탭은 위 띠의 묶음처럼 한 상자(옅은 바탕·가는 테두리·맨 앞 작은 이름표) — 학생 한 명의 입시 넷(뼈대 확정 3절) */
@@ -339,7 +360,7 @@ export function head(o: { crumb?: string | TemplateResult; title: string | Templ
   const tabs = (o.tabs ?? []).filter((t) => !t.off);
   return html`<div class="head ${tabs.length ? "" : "notabs"}">
     ${fromNav("crumb", o.crumb)}
-    <div class="hrow"><h1 class="title">${fromNav("title", o.title)}</h1>${o.chips ?? nothing}<div class="sp"></div>${o.save && o.save !== nothing ? html`<span class="hsave">${o.save}</span>` : nothing}${o.primary ?? nothing}${o.actions ?? nothing}</div>
+    <div class="hrow"><h1 class="title">${fromNav("title", o.title)}</h1>${o.chips ? html`<div class="hchips">${o.chips}</div>` : nothing}<div class="sp"></div>${o.save && o.save !== nothing ? html`<span class="hsave">${o.save}</span>` : nothing}${o.primary ?? nothing}${o.actions ? html`<div class="hacts" role="group" aria-label="화면 단추">${o.actions}</div>` : nothing}</div>
     ${o.cond ?? nothing}
     ${tabs.length ? html`<div class="tabs" role="tablist" ${keepOn(o.tab)}>${tabRow(tabs, o.tab)}</div>` : nothing}
   </div>`;
