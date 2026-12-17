@@ -1,5 +1,6 @@
 // 온라인 진단 › 채점 관리(성적·온라인 진단 편집): 제출한 응시의 채점 상태 · 줄을 누르면 옆 창(문항별 학생 답·정답·AI 판정 · 점수 고치기·확정 · AI 채점 다시 하기).
 //   제출 즉시 객관형·단답형은 1단계 자동 채점, 서술형은 AI 가 매긴다(실패하면 점수 빈 칸 + 'AI 실패'). 선생님이 고친 뒤 [확정].
+//   AI 를 못 쓰면(키 없음 · 주관형 채점 지시문 없음) 목록 위와 채점 창에 까닭을 보인다(서버 ai_off — 지시문은 온라인 진단 설정 › AI 지시문).
 //   서버: diagGradeList · diagGradeGet · diagGradeSave · diagGradeAi(supabase/functions/api/areas/diag/grade.ts).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
@@ -17,15 +18,15 @@ interface Item {
   item_id: number; question_id: number | null; no: number; section: string; difficulty: string; max: number; answer: string | null; score: number | null; correct: boolean | null;
   ai_graded: boolean; ai_failed: boolean; feedback: string; qtype: string | null; title: string; key: string | null; model_answer: string | null;
 }
-interface One { attempt: { id: number; taker_name: string; paper_title: string; ver: number; grade_status: string; total_score: number | null; max_score: number | null }; items: Item[]; conflict?: boolean; graded?: number; failed?: number }
+interface One { ai_off?: string; attempt: { id: number; taker_name: string; paper_title: string; ver: number; grade_status: string; total_score: number | null; max_score: number | null }; items: Item[]; conflict?: boolean; graded?: number; failed?: number }
 
 const FILTERS = [{ k: "", l: "전체" }, { k: "ungraded", l: "채점 중" }, { k: "graded", l: "채점함" }, { k: "confirmed", l: "확정" }] as const;
-const C = { ws: "", key: "", rows: null as Row[] | null, err: "", status: "" };
+const C = { ws: "", key: "", rows: null as Row[] | null, err: "", status: "", aiOff: "" };
 const TS: TableState = { sort: "", desc: false };
 
 async function load(app: App): Promise<void> {
   C.key = `${S.pid}|${C.status}`;
-  try { C.rows = (await api<{ rows: Row[] }>("diagGradeList", { ...(S.pid ? { paper_id: S.pid } : {}), status: C.status })).rows; C.err = ""; } catch (e) { C.err = errMsg(e); }
+  try { const d = await api<{ rows: Row[]; ai_off?: string }>("diagGradeList", { ...(S.pid ? { paper_id: S.pid } : {}), status: C.status }); C.rows = d.rows; C.aiOff = d.ai_off ?? ""; C.err = ""; } catch (e) { C.err = errMsg(e); }
   app.redraw();
 }
 
@@ -52,6 +53,7 @@ export function gradingMain(app: App): TemplateResult {
     { key: "gs", label: "상태", value: (r) => r.grade_status, cell: (r) => gradeChip(r.grade_status) },
   ];
   return withHead(hd, html`<div class="content diag">
+    ${C.aiOff ? html`<div class="callout al-in" role="status" data-testid="diag-ai-off">${C.aiOff}</div>` : nothing}
     <div class="card"><div class="cb flush" data-testid="diag-grading">${table(rows, cols, TS, { redraw: app.redraw, narrow: ["name", "score", "gs"], onRow: (r) => void gradeDialog(app, r.id),
       empty: "채점할 응시가 없습니다." })}</div></div>
     <p class="note">줄을 누르면 문항별 답과 점수를 보고 고칠 수 있습니다. 점수가 빈 문항이 없어야 [확정]할 수 있습니다.</p>
@@ -105,6 +107,7 @@ async function gradeDialog(app: App, id: number): Promise<void> {
         <td><span class="diag-inline"><input class="diag-score" type="number" min="0" max=${it.max} step="0.5" inputmode="decimal" aria-label=${`${it.no}번 점수`}
           data-testid=${`diag-score-${it.no}`} .value=${live(valOf(it))} @input=${(e: Event) => { edit.set(it.item_id, (e.target as HTMLInputElement).value); redraw(); }}> / ${pt(it.max)}</span></td>
       </tr>`)}</tbody></table></div>
+      ${one.ai_off ? html`<div class="callout al-in diag-gap" role="status" data-testid="diag-ai-off-dlg">${one.ai_off}</div>` : nothing}
       ${err ? html`<div class="diag-err diag-gap" role="alert">${err}</div>` : nothing}</div>
     <div class="df"><button class="btn" ?disabled=${sv.busy || dirty} title=${dirty ? "고친 점수를 먼저 저장하세요" : "점수가 빈 서술형 문항만 AI 가 다시 매깁니다"} @click=${() => void ai(redraw)}>AI 채점 다시 하기</button>
       ${sv.busy ? html`<span class="note" role="status">보내는 중…</span>` : nothing}

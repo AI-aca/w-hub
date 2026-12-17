@@ -188,7 +188,7 @@ export function recommendClass(ctx: ClassCtx, totalScore: number | null, grade: 
   return bestClass;
 }
 
-const AVG_KEY: Record<Section, keyof ClassAvg> = { Grammar: "grammar", Writing: "writing", Reading: "reading", Listening: "listening", Vocabulary: "vocab" };
+export const AVG_KEY: Record<Section, "grammar" | "writing" | "reading" | "listening" | "vocab"> = { Grammar: "grammar", Writing: "writing", Reading: "reading", Listening: "listening", Vocabulary: "vocab" };
 /** 원본 computeClassAvg: 학급 평균(설정 줄이 있으면 설정 값 전부, 없으면 그 학급 기록의 평균 — 총점은 0 보다 큰 것만, 영역은 0 이상) */
 export function classAvg(ctx: ClassCtx, className: string | null, grade: string | null): AvgSet | null {
   if (!className || !grade) return null;
@@ -212,11 +212,13 @@ export function classAvg(ctx: ClassCtx, className: string | null, grade: string 
 
 /** 원본 getLowestClassAvg: 성적표 [최저학급] — 새 길이면 설정 Total 최저 등록 학급(같으면 앞), 아니면 기록의 실제 총점 평균 최저 학급(미달 빼고) */
 export function lowestClassAvg(ctx: ClassCtx, grade: string | null): AvgSet | null {
+  const cls = lowestClassName(ctx, grade);
+  return cls ? classAvg(ctx, cls, grade) : null;
+}
+/** 위 최저학급 고르기에서 학급 이름만(AI 코멘트 자료가 '최저학급(이름)'을 쓴다) */
+export function lowestClassName(ctx: ClassCtx, grade: string | null): string | null {
   const cands = settingTotals(ctx, grade);
-  if (cands.length) {
-    const lowest = cands.reduce((a, b) => (b.total < a.total ? b : a));
-    return classAvg(ctx, lowest.cls, grade);
-  }
+  if (cands.length) return cands.reduce((a, b) => (b.total < a.total ? b : a)).cls;
   const g = grade ?? "";
   const recs = ctx.records.filter((r) => {
     const rc = r.class_name || "";
@@ -232,7 +234,7 @@ export function lowestClassAvg(ctx: ClassCtx, grade: string | null): AvgSet | nu
   }
   let lowestCls: string | null = null, low = Infinity;
   for (const [cls, data] of Object.entries(classMap)) { const avg = data.sum / data.cnt; if (avg < low) { low = avg; lowestCls = cls; } }
-  return lowestCls ? classAvg(ctx, lowestCls, grade) : null;
+  return lowestCls;
 }
 
 export type Shifts = Record<"listening" | "vocab" | "reading" | "grammar" | "writing" | "total", number>;
@@ -247,15 +249,27 @@ function realClassAvg(ctx: ClassCtx, grade: string): Map<string, Shifts> {
   }
   return out;
 }
+/** 원본 loadStudentReport 의 averages · recalculateStudentReportShifts 의 originalAverages: 그 시험지 기록 전체 평균(총점이 있는 기록 수로 나눔, 빈 칸은 0) */
+export function allAvg(ctx: ClassCtx): Shifts {
+  const valid = ctx.records.filter((r) => r.total != null);
+  const cnt = valid.length || 1;
+  const avgOf = (f: (r: DiagRecord) => number | null | undefined) => valid.reduce((a, r) => a + Number(f(r) || 0), 0) / cnt;
+  return { grammar: avgOf((r) => r.scores?.Grammar), writing: avgOf((r) => r.scores?.Writing), reading: avgOf((r) => r.scores?.Reading),
+    listening: avgOf((r) => r.scores?.Listening), vocab: avgOf((r) => r.scores?.Vocabulary), total: avgOf((r) => r.total) };
+}
+/** 원본 generateOverallComment 의 권장학급 안 총점 백분위(8434~8446): 같은 학년·같은 학급 기록의 0 보다 큰 총점에 편차(shift)를 더한 뒤
+ *  나보다 높은 수 ÷ 그 수 × 100 반올림 + 1(100 까지). 기록이 없으면 null(원본은 이 줄을 빼고 씀) */
+export function classUpperPct(ctx: ClassCtx, grade: string, cls: string, mine: number | null, shift: number): number | null {
+  const scores = ctx.records.filter((r) => normGrade(r.grade || "") === normGrade(grade) && String(r.class_name || "").trim() === String(cls).trim())
+    .map((r) => Number(r.total || 0)).filter((v) => !isNaN(v) && v > 0).map((v) => v + shift);
+  const me = Number(mine || 0);
+  return scores.length ? Math.min(100, Math.round((scores.filter((v) => v > me).length / scores.length) * 100) + 1) : null;
+}
 /** 원본 recalculateStudentReportShifts: 성적표 학급 평균 편차 = 설정 값 − 그 학급 실제 평균(등록 학급이 아니면 전체 평균). chosen = 화면에서 고른 학급(없으면 학생 등록학급) */
 export function shifts(ctx: ClassCtx, rec: { grade: string | null; class_name: string | null }, chosen = ""): Shifts {
   const out: Shifts = { listening: 0, vocab: 0, reading: 0, grammar: 0, writing: 0, total: 0 };
   const cls = chosen || rec.class_name || "", grade = rec.grade || "";
-  const valid = ctx.records.filter((r) => r.total != null);
-  const cnt = valid.length || 1;
-  const avgOf = (f: (r: DiagRecord) => number | null | undefined) => valid.reduce((a, r) => a + Number(f(r) || 0), 0) / cnt;
-  const all: Shifts = { grammar: avgOf((r) => r.scores?.Grammar), writing: avgOf((r) => r.scores?.Writing), reading: avgOf((r) => r.scores?.Reading),
-    listening: avgOf((r) => r.scores?.Listening), vocab: avgOf((r) => r.scores?.Vocabulary), total: avgOf((r) => r.total) };
+  const all = allAvg(ctx);
   if (!cls || !grade) return out;
   const s = settingOf(ctx, grade, cls);
   if (!s) return out;

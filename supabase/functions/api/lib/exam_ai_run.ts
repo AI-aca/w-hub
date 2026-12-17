@@ -1,0 +1,121 @@
+// 시험지 AI 분석(항목 150) — 분석 한 번(exam_analysis.ai_runs) 읽기·범위 확인·작업 만들기. 동작(areas/analysis/ai*.ts)과 작업(lib/exam_ai_job.ts)이 같이 쓴다.
+//   범위: 분석의 학교가 이 작업공간·지금 운영 센터·계정 범위 안이어야 한다(문항 분석과 같은 paperSchool — 타 센터 403).
+//   작업: core.jobs(area analysis, kind exam_orient·exam_read·exam_analyze, target {run_id}). 사람을 기다리는 상태(회전·미스매칭·검수)는 ai_runs.status 가 맡는다.
+import type { Tx } from "./db.ts";
+import type { AreaAccess } from "./perm.ts";
+import { fail, numIn } from "./util.ts";
+import { paperSchool } from "./paper_scope.ts";
+import { type CodeKind, type Question, unitOptions } from "./paper_calc.ts";
+import { pdfGaps } from "./exam_ai_pdf.ts";
+import type { CurKey } from "./exam_ai_meta.ts";
+
+export const AREA = "analysis";
+export type ExamJobKind = "exam_orient" | "exam_read" | "exam_analyze";
+export const OPEN_RUN = ["uploading", "orienting", "rotate", "reading", "meta", "analyzing", "review"] as const;
+export interface Draft { questions: Question[]; comment: string; author: string }
+export interface RunRow {
+  id: number; workspace_id: string; school_id: number; school: string; level: "중" | "고"; center_id: number;
+  school_year: number; subject: string; grade: number; semester: number; period: "중간" | "기말";
+  status: string; job_id: string | null; meta_check: unknown; meta_choice: string; draft: Draft | null; draft_ver: number;
+  base_paper_ver: number; paper_id: number | null; error: string; created_by: string; created_at: string; updated_at: string;
+  confirmed_by: string; confirmed_at: string | null; summary: string; model: string;
+}
+
+/** 분석 한 줄(학교 이름·학교급·센터 포함). lock = 분석 줄 잠금(for update) — 상태를 바꾸는 동작은 모두 이 잠금을 먼저 잡는다 */
+export async function runById(tx: Tx, ws: string, id: number, lock = false): Promise<RunRow | null> {
+  // 잠금은 분석 줄 하나만 먼저 잡고, 학교와 잇는 읽기는 잠금을 얻은 뒤 따로 한다(기다리는 동안 다른 쪽이 열쇠 학교를 바꾸면
+  // 잇기와 같이 잠그는 읽기는 다시 확인에서 줄을 놓쳐 '없는 분석'이 된다 — 미스매칭 바꾸기 동시 시험에서 확인)
+  if (lock && !(await tx`select 1 from exam_analysis.ai_runs where id = ${id} and workspace_id = ${ws} for update`).length) return null;
+  const [r] = await tx`select r.id::int as id, r.workspace_id, r.school_id::int as school_id, s.name as school, s.level, s.center_id::int as center_id,
+      r.school_year, r.subject, r.grade, r.semester, r.period, r.status, r.job_id::text as job_id, r.meta_check, r.meta_choice, r.draft, r.draft_ver,
+      r.base_paper_ver, r.paper_id::int as paper_id, r.error, r.created_by, r.created_at, r.updated_at, r.confirmed_by, r.confirmed_at, r.summary, r.model
+    from exam_analysis.ai_runs r join org.schools s on s.id = r.school_id where r.id = ${id} and r.workspace_id = ${ws}`;
+  return (r as unknown as RunRow) ?? null;
+}
+
+/** 화면이 보낸 분석 번호 → 분석(없으면 404, 범위 밖 403) */
+export async function runOf(tx: Tx, ws: string, access: AreaAccess, v: unknown, lock = false): Promise<RunRow> {
+  const r = await runById(tx, ws, numIn(v, "분석 번호"), lock);
+  if (!r) fail("없는 시험지 분석입니다.", 404, "not_found");
+  await paperSchool(tx, ws, access, r!.school_id);
+  return r!;
+}
+
+/** 분석의 지금 열쇠(문항 분석 동작 body 모양 — paperKey 로 다시 검사할 때) */
+export const keyBody = (r: RunRow) => ({ school_id: r.school_id, school_year: r.school_year, subject: r.subject, grade: r.grade, semester: r.semester, period: r.period });
+export const curKey = (r: RunRow): CurKey => ({ school_id: r.school_id, school: r.school, year: r.school_year, grade: r.grade, semester: r.semester, period: r.period, subject: r.subject, center_id: r.center_id });
+
+/** 상태 확인(아니면 409 bad_state, 쉬운 말) */
+export function needState(r: RunRow, ok: readonly string[], what: string): void {
+  if (r.status === "confirmed") fail("이미 확정한 분석입니다.", 409, "bad_state");
+  if (r.status === "cancelled") fail("취소한 분석입니다.", 409, "bad_state");
+  if (!ok.includes(r.status)) fail(`지금은 ${what}을(를) 할 수 없습니다(분석 상태: ${r.status}).`, 409, "bad_state");
+}
+
+/** 이 분석의 작업이 진행 중(대기·진행)인지 */
+export async function jobOpen(tx: Tx, r: RunRow): Promise<boolean> {
+  if (!r.job_id) return false;
+  const [j] = await tx`select status from core.jobs where id = ${r.job_id}`;
+  return j?.status === "queued" || j?.status === "running";
+}
+
+/** 새 작업(대기)을 만들고 분석의 지금 작업으로 건다. 잡기·돌리기는 부르는 쪽(동작이면 claimStep → after 에서 startStep, 작업 끝이면 다음 진행 확인이) */
+export async function newJob(tx: Tx, ws: string, by: string, runId: number, kind: ExamJobKind, plan: string[], extra: Record<string, unknown> = {}): Promise<string> {
+  const result = { plan, run_id: runId, ...extra };
+  const [j] = await tx`insert into core.jobs (workspace_id, area, kind, target, status, steps, message, result, created_by)
+    values (${ws}, ${AREA}, ${kind}, ${tx.json({ run_id: runId } as never)}, 'queued', ${Math.max(1, plan.length)}, '시작 대기', ${tx.json(result as never)}, ${by})
+    returning id::text as id`;
+  await tx`update exam_analysis.ai_runs set job_id = ${j.id}, error = '', updated_at = now() where id = ${runId}`;
+  return j.id as string;
+}
+
+/** 글자 읽기 작업의 단계: 쪽 4장씩(쪽이 많으면 단계가 늘어남 — 한 단계가 서버 함수 실행 한도 안에서 끝나게) */
+export const READ_CHUNK = 4;
+export const readPlan = (n: number): string[] => Array.from({ length: Math.max(1, Math.ceil(n / READ_CHUNK)) }, (_, i) => `read:${i}`);
+/** 스캔 PDF 바로 분석인 분석인지: 쪽 그림 쪽 줄이 하나도 없다(시작 때 쪽 그림 없이 PDF 만 — 쪽 줄은 ② 가 PDF 위치로 만든다, exam_ai_store directPage) */
+export async function directRun(tx: Tx, runId: number): Promise<boolean> {
+  const [x] = await tx`select count(*)::int as n from exam_analysis.ai_pages where run_id = ${runId} and image_path !~ '/src/[0-9]+\\.pdf$'`;
+  return x.n === 0;
+}
+/** 스캔 PDF 바로 분석의 글자 읽기 단계: 아직 쪽이 없거나 못 읽은 쪽이 남은 PDF 파일마다 하나(readpdf:<파일 순서>, 파일 하나를 AI 한 번에) */
+async function pdfReadPlan(tx: Tx, runId: number): Promise<string[]> {
+  const fs = await tx`select f.seq from exam_analysis.ai_files f where f.run_id = ${runId} and f.kind = 'pdf'
+      and (not exists (select 1 from exam_analysis.ai_pages p where p.file_id = f.id) or exists (select 1 from exam_analysis.ai_pages p where p.file_id = f.id and p.status <> 'read'))
+    order by f.seq`;
+  return fs.map((f) => `readpdf:${f.seq}`);
+}
+export async function newReadJob(tx: Tx, ws: string, by: string, runId: number): Promise<string> {
+  if (await directRun(tx, runId)) {
+    const plan = await pdfReadPlan(tx, runId);
+    if (plan.length) return await newJob(tx, ws, by, runId, "exam_read", plan, { pages: [] });
+  }
+  const ids = (await tx`select id::int as id from exam_analysis.ai_pages where run_id = ${runId} and status <> 'read' order by seq`).map((x) => x.id as number);
+  return await newJob(tx, ws, by, runId, "exam_read", readPlan(ids.length), { pages: ids });
+}
+
+/** 과목 형식(basic·english) */
+export async function layoutOf(tx: Tx, centerId: number, subject: string): Promise<string> {
+  const [s] = await tx`select layout from exam_analysis.subjects where center_id = ${centerId} and name = ${subject}`;
+  return String(s?.layout ?? "basic");
+}
+
+/** 이 시험의 선택 목록: 칸 → 허용 이름들(단원은 이 시험 학년·개정 목록 — 문항 입력의 단원 고르기와 같은 unitOptions) */
+export async function codeLists(tx: Tx, ws: string, subject: string, level: string, grade: number, year: number): Promise<Record<CodeKind, string[]>> {
+  const rows = await tx`select kind, name from exam_analysis.codes where workspace_id = ${ws} and subject = ${subject} and level = ${level} order by sort, id`;
+  const of = (k: CodeKind) => rows.filter((x) => x.kind === k).map((x) => x.name as string);
+  return { form: of("form"), source: of("source"), qtype: of("qtype"), difficulty: of("difficulty"), variant: of("variant"), unit: unitOptions(of("unit"), level, grade, year, "") };
+}
+
+/** 쪽 목록(화면용, 원문은 with 일 때만) */
+export async function pagesOf(tx: Tx, runId: number, withText = false) {
+  const text = withText ? tx`, transcript, transcript_edit, edited_by, edited_at` : tx``;
+  return await tx`select page_key, seq, status, rotate_cw, orient_note, page_kind, width, height, fixed_path <> '' as fixed, error ${text}
+    from exam_analysis.ai_pages where run_id = ${runId} order by seq`;
+}
+
+/** 스캔 PDF 바로 분석: 파일마다 AI 가 읽지 않은 쪽 · 쪽 번호를 믿지 못한 파일(검수 화면 경고 — 문항이 통째로 빠질 수 있음). 쪽 그림으로 올린 분석은 [] */
+export async function pdfGapsOf(tx: Tx, runId: number) {
+  const rows = await tx`select f.seq::int as file, p.transcript->'pdf_page' as page, p.transcript->'pdf_pages' as pages from exam_analysis.ai_pages p
+    join exam_analysis.ai_files f on f.id = p.file_id where p.run_id = ${runId} and f.kind = 'pdf' and p.image_path = f.storage_path and p.status = 'read'`;
+  return pdfGaps(rows as unknown as { file: number; page: unknown; pages: unknown }[]);
+}

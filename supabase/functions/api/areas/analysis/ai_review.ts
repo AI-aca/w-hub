@@ -1,0 +1,162 @@
+// 분석 › 문항 입력 — 시험지로 AI 분석(항목 150): 검수 초안 자동 저장·원문 고치기·확정·한글 파일 문항 그림·AI 지시문 관리.
+//   확정(anaAiConfirm)은 수동 저장(anaSave)과 같은 길을 쓴다: 열쇠 잠금 → 시험 줄 잠금 → 충돌 확인(시작 때 본 저장 표시 ver) → 직전 저장본 보관 → 기존 writePaper 그대로.
+//     그래서 저장되는 표(papers·paper_questions)·칸 검사(questionsIn·단원 개정 표시)·홈페이지 보내기(anaPushHomepage, 저장된 표만 읽음)가 수동 입력과 같다.
+//     형태·단원·난이도(영어는 출처·유형·변형)는 선택 목록 안의 값만(빈칸 허용) — 목록 밖이면 400 bad_value 로 어느 줄·칸인지 알려 준다.
+//   지시문(ai.prompts area exam_analysis): 보기·저장 = 관리. 저장·되돌리기는 모든 센터에 같이 쓰이므로 센터 제한 없는 관리만(선택 목록과 같은 규칙).
+import { log } from "../../lib/audit.ts";
+import { defineAction } from "../../lib/registry.ts";
+import { fail, str } from "../../lib/util.ts";
+import { lockKey, paperKey, paperOf, putBackup, questionsIn, questionsOf, sameQs, textIn } from "../../lib/paper_scope.ts";
+import { PAPER_LIMIT } from "../../lib/paper_calc.ts";
+import { subjectIn } from "../../lib/naesin_scope.ts";
+import { writePaper } from "./papers.ts";
+import { codeIssues, EXAM_KEY_KO, EXAM_KEYS, type ExamKey, isExamKey, listFields, PROMPT_AREA, TRANSCRIPT_MAX } from "../../lib/exam_ai.ts";
+import { AREA, codeLists, type Draft, keyBody, needState, runOf } from "../../lib/exam_ai_run.ts";
+import { buildQmap, figuresNow, type Qmap } from "../../lib/exam_ai_fig.ts";
+import { directPage, viewUrl } from "../../lib/exam_ai_store.ts";
+
+const MAX_PROMPT = 100_000;
+const keyIn = (v: unknown): ExamKey => (isExamKey(v) ? v : fail("지시문 종류를 고르세요."));
+
+export default [
+  defineAction({
+    // 검수 초안 자동 저장(입력, 상태 review): draft_ver(화면이 본 초안 번호)가 다르면 쓰지 않고 지금 초안을 돌려준다(conflict)
+    name: "anaAiDraft", who: { area: AREA, need: "editor" },
+    run: async ({ tx, ws, body: b, access }) => {
+      const r = await runOf(tx, ws, access!, b.run_id, true);
+      needState(r, ["review"], "검수 초안 저장");
+      if (Number(b.draft_ver) !== r.draft_ver) return { ok: true, conflict: true, draft_ver: r.draft_ver, draft: r.draft };
+      const d: Draft = {
+        questions: questionsIn(b.questions, r.school_year, r.grade),
+        comment: textIn(b.comment, PAPER_LIMIT.comment, "총평"), author: textIn(b.author, PAPER_LIMIT.author, "작성자"),
+      };
+      const [x] = await tx`update exam_analysis.ai_runs set draft = ${tx.json(d as never)}, draft_ver = draft_ver + 1, updated_at = now() where id = ${r.id} returning draft_ver`;
+      return { ok: true, draft_ver: x.draft_ver as number, n: d.questions.length };
+    },
+  }),
+
+  defineAction({
+    // 원문(② 결과) 사람이 고친 것 저장(입력): AI 원본은 그대로 두고 transcript_edit 에 따로. transcript = null 이면 고친 것을 지움(AI 원본으로)
+    name: "anaAiPageEdit", who: { area: AREA, need: "editor" },
+    run: async ({ tx, ws, me, body: b, access }) => {
+      const r = await runOf(tx, ws, access!, b.run_id, true);
+      needState(r, ["reading", "meta", "analyzing", "review"], "원문 고치기");
+      const t = b.transcript;
+      if (t !== null && (!t || typeof t !== "object" || Array.isArray(t))) fail("원문 모양이 올바르지 않습니다.");
+      if (t !== null && JSON.stringify(t).length > TRANSCRIPT_MAX) fail("원문이 너무 깁니다.");
+      const u = await tx`update exam_analysis.ai_pages set transcript_edit = ${t === null ? null : tx.json(t as never)}, edited_by = ${me.email}, edited_at = now()
+        where run_id = ${r.id} and page_key = ${str(b.page_key, 10)} and status = 'read' returning id`;
+      if (!u.length) fail("읽은 쪽이 아닙니다.", 404, "not_found");
+      return { ok: true };
+    },
+  }),
+
+  defineAction({
+    // 확정 저장(입력, 상태 review): 위 머리 주석의 순서. 시작(또는 시험 정보 바꿈) 뒤 그 시험이 다른 길로 저장됐으면 덮어쓰지 않고 conflict(force = 덮어쓰기).
+    //   이미 확정한 분석을 다시 보내면 같은 결과(again). 확정 뒤 바뀐 내역에는 'AI 분석 확정'(paper_log kind ai) 한 줄.
+    name: "anaAiConfirm", who: { area: AREA, need: "editor" },
+    run: async ({ tx, ws, me, body: b, access }) => {
+      const r = await runOf(tx, ws, access!, b.run_id, true);
+      if (r.status === "confirmed") return { ok: true, again: true, paper_id: r.paper_id };
+      needState(r, ["review"], "확정");
+      if (Number(b.draft_ver) !== r.draft_ver) return { ok: true, conflict: true, draft: true, draft_ver: r.draft_ver };
+      const k = await paperKey(tx, ws, access!, keyBody(r));
+      const d = r.draft ?? { questions: [], comment: "", author: "" };
+      const qs = questionsIn(d.questions, k.year, k.grade);
+      if (!qs.length) fail("확정할 문항이 없습니다.");
+      const lists = await codeLists(tx, ws, k.subject, k.level, k.grade, k.year);
+      const bad = codeIssues(qs, Object.fromEntries(listFields(k.layout).map((f) => [f, lists[f as keyof typeof lists]])) as Parameters<typeof codeIssues>[1]);
+      if (bad.length) fail(`선택 목록에 없는 값이 있습니다: ${bad.slice(0, 5).map((x) => `${x.row}번째 줄 ${x.field} '${x.value}'`).join(", ")}${bad.length > 5 ? ` 외 ${bad.length - 5}개` : ""}. 목록에서 고른 뒤 확정해 주세요.`, 400, "bad_value");
+      await lockKey(tx, k);
+      const p = await paperOf(tx, ws, k, true);
+      if (b.force !== true && (p?.ver ?? 0) !== r.base_paper_ver) {
+        return { ok: true, conflict: true, exists: !!p, ver: p?.ver ?? 0, at: p?.updated_at ?? null, by: p?.by_name ?? "" };
+      }
+      if (!p) await subjectIn(tx, k.center_id, k.subject, true);
+      const c = { author: textIn(d.author, PAPER_LIMIT.author, "작성자"), comment: textIn(d.comment, PAPER_LIMIT.comment, "총평"), memo: p?.memo ?? "", questions: qs };
+      if (p) {
+        const old = await questionsOf(tx, p.id);
+        if (old.length || p.comment || p.author) {
+          if (!(sameQs(old, qs) && p.comment === c.comment && p.author === c.author)) {
+            await putBackup(tx, ws, k, { author: p.author, comment: p.comment, memo: p.memo, questions: old, saved_at: p.updated_at, saved_by: p.by_name }, me.email);
+          }
+        }
+      }
+      const ver = await writePaper(tx, ws, k, p, c, me.email, "ai");
+      const id = p?.id ?? (await paperOf(tx, ws, k))!.id;
+      const qmap = await buildQmap(tx, r.id, id); // 문항 그림 잇기(lib/exam_ai_fig.ts): 원문 그림 ↔ 저장 문항 + 내용 지문
+      await tx`update exam_analysis.ai_runs set status = 'confirmed', paper_id = ${id}, q_map = ${tx.json(qmap as never)}, confirmed_by = ${me.email}, confirmed_at = now(),
+                updated_at = now() where id = ${r.id}`;
+      await log(tx, me.email, "문항 분석 AI 확정", { run_id: r.id, paper_id: id, n: qs.length, force: b.force === true }, ws, AREA);
+      return { ok: true, paper_id: id, ver, n: qs.length };
+    },
+  }),
+
+  defineAction({
+    // 한글 파일 문항 그림(열람): 이 시험을 확정한 가장 최근 분석의 q_map(확정 때 이은 그림 + 내용 지문)으로 지금 문항 줄(id)마다 그림 위치 + 쪽 그림 10분 주소(스캔 PDF 쪽은 PDF 원본 주소 + pdf_no 쪽 번호 — 화면이 pdf.js 로 그림).
+    //   내려받기에 필요한 값만 준다(진행 중 분석·만든 사람·준비 상태를 주는 anaAiCheck 는 입력 권한 그대로). 넣지 못하는 그림은 까닭별 개수(lost). 센터 범위 = paperKey.
+    name: "anaAiFigures", who: { area: AREA, need: "viewer" },
+    run: async ({ tx, ws, body: b, access }) => {
+      const k = await paperKey(tx, ws, access!, b);
+      const p = await paperOf(tx, ws, k);
+      const [r] = p ? await tx`select id::int as id, q_map from exam_analysis.ai_runs where workspace_id = ${ws} and paper_id = ${p.id} and status = 'confirmed'
+        order by confirmed_at desc nulls last, id desc limit 1` : [];
+      if (!r) return { run: false };
+      const qm = r.q_map as Qmap | null;
+      if (qm?.v !== 2) return { run: true, old: true };
+      return { run: true, ...await figuresNow(tx, r.id as number, qm, p!.id, directPage) };
+    },
+    after: async (x) => {
+      const o = x as { pages?: Record<string, string> };
+      if (!o.pages) return { ok: true, ...o };
+      const pages = o.pages, signed = new Map(await Promise.all([...new Set(Object.values(pages))].map(async (p) => [p, await viewUrl(p)] as const)));
+      const urls = Object.fromEntries(Object.entries(pages).map(([k, p]) => [k, signed.get(p)])); // 같은 PDF 의 여러 쪽은 같은 주소(화면이 한 번만 받음)
+      const { pages: _p, ...rest } = o;
+      return { ok: true, ...rest, urls };
+    },
+  }),
+
+  defineAction({
+    // 지시문 보기(관리): 키마다 지금 버전·글·고친 날·고친 사람 + 버전 이력(최근 20개)
+    name: "anaAiPrompts", who: { area: AREA, need: "admin" },
+    run: async ({ tx, ws }) => {
+      const rows = await tx`select key, version, content, note, created_by, created_at from ai.prompts where workspace_id = ${ws} and area = ${PROMPT_AREA} order by key, version desc`;
+      return {
+        ok: true,
+        prompts: EXAM_KEYS.map((key) => {
+          const all = rows.filter((x) => x.key === key), now = all[0];
+          return {
+            key, label: EXAM_KEY_KO[key], version: now?.version ?? 0, content: now?.content ?? "", at: now?.created_at ?? null, by: now?.created_by ?? "",
+            versions: all.slice(0, 20).map((x) => ({ version: x.version, at: x.created_at, by: x.created_by, note: x.note, chars: String(x.content).length })),
+          };
+        }),
+      };
+    },
+  }),
+
+  defineAction({
+    // 지시문 저장·되돌리기(센터 제한 없는 관리): content = 새 버전 · restore = 그 옛 버전의 글로 새 버전. base(화면이 본 버전)가 지금과 다르면 409(입시 지시문과 같은 약속)
+    name: "anaAiPromptSave", who: { area: AREA, need: "admin" },
+    run: async ({ tx, ws, me, body: b, access }) => {
+      if (access!.center_ids) fail("지시문은 모든 센터가 같이 쓰므로 원장님이나 모든 센터를 맡은 관리 권한만 바꿀 수 있습니다.", 403, "forbidden");
+      const key = keyIn(b.key), base = Number(b.base ?? 0), note = str(b.note, 200);
+      await tx`select pg_advisory_xact_lock(hashtext(${`exam-prompt|${ws}|${key}`}))`;
+      const [m] = await tx`select coalesce(max(version), 0)::int as v from ai.prompts where workspace_id = ${ws} and area = ${PROMPT_AREA} and key = ${key}`;
+      if (m.v !== base) fail("그사이 다른 분이 이 지시문을 고쳤습니다. 다시 열어 최신 글을 확인한 뒤 저장해 주세요.", 409, "conflict");
+      let content = "";
+      if (b.restore != null) {
+        const [o] = await tx`select content from ai.prompts where workspace_id = ${ws} and area = ${PROMPT_AREA} and key = ${key} and version = ${Number(b.restore)}`;
+        if (!o || Number(b.restore) === m.v) fail("되돌릴 버전을 고르세요.");
+        content = String(o.content);
+      } else {
+        content = String(b.content ?? "");
+        if (!content.trim()) fail("지시문 내용을 넣으세요.");
+        if (content.length > MAX_PROMPT) fail("지시문은 100,000자까지입니다.");
+      }
+      const version = m.v + 1;
+      await tx`insert into ai.prompts (workspace_id, area, key, version, content, note, created_by) values (${ws}, ${PROMPT_AREA}, ${key}, ${version}, ${content}, ${note}, ${me.email})`;
+      await log(tx, me.email, "시험지 분석 AI 지시문 저장", { key, version, chars: content.length, restore: b.restore != null ? Number(b.restore) : null }, ws, AREA);
+      return { ok: true, key, version };
+    },
+  }),
+];
