@@ -9,14 +9,17 @@
 //   동시에: 같은 시험지 잠금(lockPaper) · 상자 줄 잠금(for update) — 두 번 되살리기는 뒤의 것이 '이미 되살림'을 받는다.
 //     응시를 건드리는 것(학생 기록 비우기 · 응시 묶음 되살리기)은 응시 지우기 잠금(lockDeletes)을 시험지보다 먼저 잡는다 — 응시 기록의 여럿 삭제는
 //     lockDeletes 를 잡은 채 묶음 줄을 넣어 시험지 줄에 외래 키 잠금을 걸므로, 시험지를 먼저 잡고 lockDeletes 를 기다리면 교착(40P01)이 났다(검수 Rv282 1).
+//     비우기는 시험지 잠금 → 시험지 줄 → 입장 코드 줄 → 응시 줄 차례(시험지 줄을 먼저 잡으면 문항 저장·삭제·되살리기의 외래 키 잠금과 교착 — Rv285 1,
+//     응시 줄을 먼저 고치면 학생 제출(입장 코드 줄 → 응시 줄)과 교착 — Rv285 2). 전체 차례는 lib/diag_locks.ts.
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { areaOpen } from "../../lib/area_open.ts";
 import { fail, numIn } from "../../lib/util.ts";
-import { BANK, diagAdmin, lockPaper, paperOf, paperParts, RECORDS_NEED, textIn } from "../../lib/bank_data.ts";
+import { BANK, diagAdmin, lockPaper, paperLocked, paperOf, paperParts, RECORDS_NEED, textIn } from "../../lib/bank_data.ts";
 import { restoreBundle, restoreClear, restoreQuestion } from "../../lib/bank_trash.ts";
 import { deleteAttempts, lockDeletes, recordsAdmin, restoreBatch } from "../../lib/diag_delete.ts";
+import { lockAttempts, lockSessions } from "../../lib/diag_locks.ts";
 
 const ADMIN_KINDS = ["clear", "records"];
 async function list(tx: Tx, ws: string, paperId: number) {
@@ -54,8 +57,14 @@ export default [
       if (t0.kind === "records" || t0.kind === "attempts") await lockDeletes(tx, ws); // 차례: 응시 지우기 → 시험지(맨 위 '동시에', Rv282 1)
       const p = await paperOf(tx, ws, t0.paper_id);
       await lockPaper(tx, p.id);
-      const [t] = await tx`select kind, label, data, restored_at from bank.trash where id = ${id} for update`;
       const out = async (extra: Record<string, unknown>) => ({ ok: true, ...extra, rows: await list(tx, ws, p.id), ...(await paperParts(tx, ws, p.id)) });
+      if (t0.kind === "records" || t0.kind === "attempts") { // 응시 묶음: 입장 코드 줄 → 응시 줄 → 상자 줄 차례는 restoreBatch 가 잡는다(lib/diag_locks.ts)
+        const b = await restoreBatch(tx, ws, id, me.email); // 되살린 것으로 표시까지 함
+        if (b.same) return await out({ same: true });
+        await log(tx, me.email, "되살리기", { paper_id: p.id, trash: id, kind: t0.kind, n: b.restored }, ws, BANK);
+        return await out({ restored: b.restored, kind: t0.kind });
+      }
+      const [t] = await tx`select kind, label, data, restored_at from bank.trash where id = ${id} for update`;
       if (t.restored_at) return await out({ same: true });
       let n = 0;
       if (t.kind === "question") {
@@ -63,12 +72,8 @@ export default [
         await restoreQuestion(tx, ws, p.id, t.data, me.email); n = 1;
       } else if (t.kind === "bundle") {
         await restoreBundle(tx, ws, p.id, t.data, me.email); n = 1;
-      } else if (t.kind === "clear") {
-        n = await restoreClear(tx, ws, p.id, t.data, me.email);
       } else {
-        n = (await restoreBatch(tx, ws, id, me.email)).restored; // 응시 묶음(되살린 것으로 표시까지 함)
-        await log(tx, me.email, "되살리기", { paper_id: p.id, trash: id, kind: t.kind, n }, ws, BANK);
-        return await out({ restored: n, kind: t.kind });
+        n = await restoreClear(tx, ws, p.id, t.data, me.email);
       }
       await tx`update bank.trash set restored_at = now(), restored_by = ${me.email} where id = ${id}`;
       await log(tx, me.email, "되살리기", { paper_id: p.id, trash: id, kind: t.kind, n }, ws, BANK);
@@ -81,14 +86,15 @@ export default [
     name: "bankRecordsClear", who: { area: BANK, need: "admin" },
     run: async ({ tx, ws, me, body }) => {
       if (!(await diagAdmin(tx, me, ws))) fail(RECORDS_NEED, 403, "forbidden");
-      await lockDeletes(tx, ws); // 차례: 응시 지우기 → 시험지 줄 → 시험지(맨 위 '동시에', Rv282 1) — 응시 기록 화면의 지우기·되살리기와 섞이지 않게 세기 전에
-      const p = await paperOf(tx, ws, body.id, true, true);
-      await lockPaper(tx, p.id);
+      await lockDeletes(tx, ws); // 차례: 응시 지우기 → 시험지 → 시험지 줄 → 입장 코드 줄 → 응시 줄(맨 위 '동시에') — 응시 기록 화면의 지우기·되살리기와 섞이지 않게 세기 전에
+      const p = await paperLocked(tx, ws, body.id);
+      if (body.dry !== true) await lockSessions(tx, { paperId: p.id }); // 세기만 할 때는 학생 응시를 기다리게 하지 않는다
       const r = await recordsOf(tx, ws, p.id, p.assessment_id);
       const counts = { attempts: r.attempts.length, sessions: r.sessions.length, live: r.live.length };
       if (body.dry === true) return { ok: true, ...counts };
       if (textIn(body.name, 80, "시험지 이름", true) !== p.name.trim()) fail("시험지 이름이 맞지 않습니다. 이름을 그대로 다시 적어 주세요.", 400, "name");
       if (!r.attempts.length && !r.sessions.length) return { ok: true, same: true, ...counts };
+      await lockAttempts(tx, r.attempts);
       const { at } = await deleteAttempts(tx, { ws, ids: r.attempts, by: me.email, kind: "records", paperId: p.id,
         label: `학생 기록 비우기 · 응시 ${r.attempts.length}건 · 입장 코드 ${r.sessions.length}개`, extra: { sessions: r.sessions, revoked: r.live } });
       if (r.live.length) await tx`update assess.diag_sessions set status = 'revoked', revoked_at = now(), revoked_by = ${me.email}, ver = ver + 1, updated_at = now()

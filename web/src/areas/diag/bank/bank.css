@@ -38,6 +38,9 @@
 .bk-btag{display:inline-flex;align-items:baseline;gap:var(--sp-1);padding-left:var(--sp-2);border-left:4px solid var(--chart-1);white-space:nowrap}
 .bk-btag.c2{border-left-color:var(--chart-2)}.bk-btag.c3{border-left-color:var(--chart-3)}.bk-btag.c4{border-left-color:var(--chart-4)}
 .bk-btag.c5{border-left-color:var(--chart-5)}.bk-btag.c6{border-left-color:var(--chart-6)}
+/* 묶음 질문 앞부분은 폭을 넘으면 말줄임(좁은 화면에서 칸이 넓어져 옆 밀기가 느는 것 막기 — 검수 Rv285 6). 전체 글은 마우스를 올리면 보임 */
+.bk-btag .note{min-width:0;max-width:160px;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:767px){.bk-btag .note{max-width:96px}}
 /* 문항 목록 끌어서 옮기기 */
 .bk-grip{display:inline-flex;align-items:center;justify-content:center;width:24px;height:28px;color:var(--mute);cursor:grab;user-select:none}
 .bk-grip:active{cursor:grabbing}

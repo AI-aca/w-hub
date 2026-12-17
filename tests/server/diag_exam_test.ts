@@ -121,8 +121,9 @@ Deno.test({ name: "④ 시간·듣기 서버 강제: 화면이 보낸 시간 칸
   eq((await sql`select attempt_id::int as a from assess.diag_sessions where id = ${b.id}`)[0].a, b.attempt, "같은 응시 줄");
   const l2 = ok200(await call({ action: "diagLoad", session: s2.session }));
   eq([l2.audio_left, l2.responses[String(P.q[1])]], [{ [P.bundle]: 0 }, "제때 답"], "듣기·답 이어짐");
-  // 시간 끝: 시작을 31분 전으로(제한 30분, 여유 60초 지남)
-  await sql`update assess.diag_sessions set started_at = now() - interval '31 minutes' where id = ${b.id}`;
+  // 시간 끝: 시작을 32분 전으로(제한 30분 + 여유 60초를 1분 넘김). 31분이면 '여유 60초'와 딱 맞아 그 사이 흐른 몇 ms 로만 넘겨서,
+  //   DB 시각(now())과 서버 시각(new Date())이 1ms 만 어긋나도 초과 60초로 저장이 받아졌다(#287 CI 50160633742). 경계 값은 diag_exam_rules_test 의 examClock 이 본다
+  await sql`update assess.diag_sessions set started_at = now() - interval '32 minutes' where id = ${b.id}`;
   eq(no(await call({ action: "diagSave", session: s2.session, answers: { [P.q[1]]: "늦은 답" } }), 409).code, "time_over");
   eq(ok200(await call({ action: "diagLoad", session: s2.session })).remaining_sec, 0);
   ok200(await call({ action: "diagSubmit", session: s2.session, answers: { [P.q[1]]: "늦은 답" } }));

@@ -6,6 +6,9 @@ import { DIFFS, QTYPES, SECTIONS } from "./diag_calc.ts";
 import { cleanRich } from "./rich_text.ts";
 import { areaOpen } from "./area_open.ts";
 import type { Me } from "./auth.ts";
+import { lockPaper } from "./diag_locks.ts";
+
+export { lockPaper };
 
 export const BANK = "bank";
 export const DIAG = "scores_diag";
@@ -40,15 +43,21 @@ export const verIn = (v: unknown): number => numIn(v, "고친 차례", 1);
 
 export interface PaperRow { id: number; name: string; assessment_id: number | null; deleted_at: string | null; ver: number }
 /** 이 작업공간의 시험지(없으면 404). live 면 지운 시험지도 404 */
-/** lock: 이 시험지 줄을 거래 끝까지 잠근다(ver 를 보고 고치는 동작 — 같은 순간 두 번 고치면 뒤의 것이 바뀐 ver 를 본다) */
+/** lock: 이 시험지 줄을 거래 끝까지 잠근다(ver 를 보고 고치는 동작 — 같은 순간 두 번 고치면 뒤의 것이 바뀐 ver 를 본다).
+ *  FOR NO KEY UPDATE: 문항·묶음·상자 줄을 넣을 때 외래 키가 거는 FOR KEY SHARE 와 부딪히지 않는다(잠금 차례 5, lib/diag_locks.ts).
+ *  시험지 잠금(lockPaper)도 잡는 동작은 paperLocked 를 쓴다(시험지 잠금 → 줄 차례) */
 export async function paperOf(tx: Tx, ws: string, id: unknown, live = true, lock = false): Promise<PaperRow> {
   const pid = numIn(id, "시험지 번호");
-  const [p] = await tx`select id::int as id, name, assessment_id::int as assessment_id, deleted_at, ver from bank.papers where id = ${pid} and workspace_id = ${ws} ${lock ? tx`for update` : tx``}`;
+  const [p] = await tx`select id::int as id, name, assessment_id::int as assessment_id, deleted_at, ver from bank.papers where id = ${pid} and workspace_id = ${ws} ${lock ? tx`for no key update` : tx``}`;
   if (!p || (live && p.deleted_at)) fail("없는 시험지입니다. 목록을 새로 불러온 뒤 다시 하세요.", 404, "not_found");
   return p as PaperRow;
 }
-/** 시험지 하나의 문항·묶음을 고치는 동안 잠금(번호 다시 매기기·묶음 연결이 엇갈리지 않게, 트랜잭션 끝까지) */
-export const lockPaper = (tx: Tx, paperId: number) => tx`select pg_advisory_xact_lock(hashtext(${"bank:paper:" + paperId}))`;
+/** 시험지 잠금(3) → 시험지 줄 잠금(5) 차례로 잡고 줄을 다시 읽는다(잠금을 기다리는 사이 바뀐 ver·이름을 본다 — 검수 Rv285 1) */
+export async function paperLocked(tx: Tx, ws: string, id: unknown, live = true): Promise<PaperRow> {
+  const p0 = await paperOf(tx, ws, id, live);
+  await lockPaper(tx, p0.id);
+  return await paperOf(tx, ws, p0.id, live, true);
+}
 
 /** 문항 번호를 1부터 빈틈 없이(order 를 주면 그 차례로, 아니면 지금 번호 차례) — 원본 updateQuestionNumbers. 같은 번호 막기는 거래 끝에 본다(deferrable) */
 export async function renumber(tx: Tx, paperId: number, order?: number[]): Promise<void> {
