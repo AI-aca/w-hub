@@ -8,24 +8,26 @@
 //   동시에: 지우기·되살리기는 모두 작업공간 하나의 잠금(lockDeletes)을 맨 먼저 잡고, 그 뒤에 시험지(줄 잠금·lockPaper)·응시 줄을 잠근다.
 //     묶음 줄을 넣으면 Postgres 가 그 시험지 줄에 외래 키 잠금(FOR KEY SHARE)을 건다 — 그래서 시험지를 먼저 잡고 lockDeletes 를 기다리는 길이 있으면
 //     서로 기다리게 된다(검수 Rv282 1). 학생 기록 비우기·되살리기 상자도 이 차례를 따른다(areas/bank/trash.ts).
+//     응시 줄을 고치기 전에 그 입장 코드 줄을 먼저 잡는다(학생 제출 = 입장 코드 줄 → 응시 줄 — 검수 Rv285 2). 전체 차례는 lib/diag_locks.ts.
 import type { Tx } from "./db.ts";
 import type { Me } from "./auth.ts";
 import { fail } from "./util.ts";
 import { areaOpen } from "./area_open.ts";
 import { BANK, DIAG } from "./bank_data.ts";
+import { lockAttempts, lockDeletes, lockSessions } from "./diag_locks.ts";
+
+export { lockDeletes };
 
 export const BATCH_KINDS = ["attempts", "records"] as const;
 export type BatchKind = (typeof BATCH_KINDS)[number];
 
-/** 이 작업공간의 응시 지우기·되살리기를 차례대로(같은 거래 끝까지) */
-export const lockDeletes = (tx: Tx, ws: string) => tx`select pg_advisory_xact_lock(hashtext(${"diag:attempt-delete:" + ws}))`;
 /** 학생 기록(비우기 묶음)을 다룰 권한: 문제은행 관리 + 성적·온라인 진단 관리 */
 export async function recordsAdmin(tx: Tx, me: Me, ws: string): Promise<boolean> {
   return !!(await areaOpen(tx, me, ws, BANK, "admin")) && !!(await areaOpen(tx, me, ws, DIAG, "admin"));
 }
 
 export interface DeleteOut { at: string; batches: number[] }
-/** 응시 여럿 지우기. ids 는 이미 잠근(또는 지울 차례가 정해진) 지운 표시 없는 응시. 둘 이상이면(또는 kind 가 records 면) 시험지마다 묶음 한 줄.
+/** 응시 여럿 지우기. ids 는 이미 잠근(또는 지울 차례가 정해진) 지운 표시 없는 응시 — 부르는 쪽이 입장 코드 줄 → 응시 줄 차례로 먼저 잠근다. 둘 이상이면(또는 kind 가 records 면) 시험지마다 묶음 한 줄.
  *  extra = 묶음 data 에 더할 것(records: 숨긴 입장 코드 sessions · 폐기한 코드 revoked) · label = 묶음 이름 */
 export async function deleteAttempts(tx: Tx, o: { ws: string; ids: number[]; by: string; kind?: BatchKind; label?: string; extra?: Record<string, unknown>; paperId?: number }): Promise<DeleteOut> {
   const [{ at }] = await tx`select now()::text as at`;
@@ -61,10 +63,10 @@ export async function deleteAttempts(tx: Tx, o: { ws: string; ids: number[]; by:
 }
 
 type TrashRow = { id: number; paper_id: number; kind: string; data: { attempts?: number[]; sessions?: number[]; at?: string }; restored_at: string | null };
-/** 묶음 줄 잠그고 읽기(없으면 null) */
-async function batchOf(tx: Tx, ws: string, id: number): Promise<TrashRow | null> {
+/** 묶음 줄 읽기(lock 이면 잠금 — 없으면 null) */
+async function batchOf(tx: Tx, ws: string, id: number, lock = true): Promise<TrashRow | null> {
   const [t] = await tx`select id::int as id, paper_id::int as paper_id, kind, data, restored_at from bank.trash
-    where id = ${id} and workspace_id = ${ws} and kind = any(${[...BATCH_KINDS]}::text[]) for update`;
+    where id = ${id} and workspace_id = ${ws} and kind = any(${[...BATCH_KINDS]}::text[]) ${lock ? tx`for update` : tx``}`;
   return (t as unknown as TrashRow) ?? null;
 }
 /** 묶음을 닫음: 남은 지운 응시 모두 되살림 + 비우기가 숨긴 입장 코드 다시 보임 + 되살린 것으로 표시. 돌려줌 = 되살린 응시 수 */
@@ -80,6 +82,13 @@ async function closeBatch(tx: Tx, t: TrashRow, by: string): Promise<number> {
 }
 /** 묶음 전체 되살리기: { restored(되살린 응시 수), same(이미 닫힌 묶음) }. 권한은 부르는 쪽이 kindOf 로 먼저 본다 */
 export async function restoreBatch(tx: Tx, ws: string, id: number, by: string): Promise<{ restored: number; same: boolean; kind: string }> {
+  // 차례: 입장 코드 줄 → 응시 줄 → 묶음 줄(lib/diag_locks.ts 6 → 9 → 11). 묶음 줄은 응시 지우기 잠금(lockDeletes) 아래에서만 바뀌므로 먼저 잠그지 않고 읽어도 된다
+  const t0 = await batchOf(tx, ws, id, false);
+  if (t0 && !t0.restored_at) {
+    const aids = (await tx`select id::int as id from assess.attempts where deleted_batch = ${id} and deleted_at is not null`).map((r) => r.id as number);
+    await lockSessions(tx, { ids: t0.kind === "records" ? t0.data.sessions ?? [] : [], attemptIds: aids });
+    await lockAttempts(tx, aids);
+  }
   const t = await batchOf(tx, ws, id);
   if (!t) fail("없는 묶음입니다. 목록을 새로 불러온 뒤 다시 하세요.", 404, "not_found");
   if (t!.restored_at) return { restored: 0, same: true, kind: t!.kind };
@@ -96,6 +105,12 @@ export async function restoreAttempts(tx: Tx, ws: string, ids: number[], by: str
   const was = await tx`select id::int as id, deleted_batch::int as batch from assess.attempts where id = any(${ids}::bigint[]) and deleted_at is not null`;
   if (!was.length) return 0;
   const got = was.map((r) => r.id as number);
+  // 차례: 입장 코드 줄(이 응시의 것 + 닫힐 수 있는 비우기 묶음이 숨긴 것) → 응시 줄 → 묶음 줄(lib/diag_locks.ts)
+  const bids = [...new Set(was.map((r) => r.batch as number | null).filter((x): x is number => x != null))];
+  const hid = bids.length ? (await tx`select data->'sessions' as s from bank.trash where id = any(${bids}::bigint[]) and kind = 'records'`)
+    .flatMap((r) => (Array.isArray(r.s) ? r.s as number[] : [])) : [];
+  await lockSessions(tx, { ids: hid, attemptIds: got });
+  await lockAttempts(tx, got);
   // 입장 코드 숨김은 그 응시가 든 비우기 묶음이 숨긴 것만 푼다(숨긴 시각 = 묶음 data.at). 따로 지운 뒤 비우기로 숨은 코드는 그 묶음이 닫힐 때 풀린다(검수 Rv282 5).
   //   숨긴 시각은 서버가 값으로 넘겨 쓸 때(cleared_at = ${at}) 밀리초까지만 남는다(postgres.js 가 날짜로 바꿈) — 묶음 글(data.at)은 마이크로초까지라 SQL 안에서 견줄 때는 밀리초로 자른다.
   await tx`update assess.diag_sessions s set cleared_at = null, ver = s.ver + 1, updated_at = now()

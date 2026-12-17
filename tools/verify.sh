@@ -140,6 +140,8 @@ bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q diag_prompt_test.ts)
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q diag_papers_test.ts)
+bash tests/local/db_reset.sh
+(cd tests/server && "${DENO[@]}" test -A -q diag_locks_test.ts)
 (cd tests/server && "${DENO[@]}" test -A -q hwpx_engine_test.ts)
 (cd tests/server && "${DENO[@]}" test -A -q diag_exam_rules_test.ts)
 (cd tests/server && "${DENO[@]}" test -A -q rich_text_test.ts diag_parse_test.ts diag_dates_test.ts)

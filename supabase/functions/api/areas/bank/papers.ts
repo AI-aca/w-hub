@@ -6,7 +6,8 @@ import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { resendOf } from "../../lib/resend.ts";
 import { fail } from "../../lib/util.ts";
-import { BANK, diagAdmin, lockPaper, oneOf, paperOf, RECORDS_NEED, textIn, verIn, VIEW_AREAS } from "../../lib/bank_data.ts";
+import { BANK, diagAdmin, lockPaper, oneOf, paperLocked, paperOf, RECORDS_NEED, textIn, verIn, VIEW_AREAS } from "../../lib/bank_data.ts";
+import { lockNames, lockQuestionRows } from "../../lib/diag_locks.ts";
 import { copyRecords } from "../../lib/bank_copy.ts";
 import { toTrashClear } from "../../lib/bank_trash.ts";
 import { areaOpen } from "../../lib/area_open.ts";
@@ -39,7 +40,6 @@ async function paperList(tx: Tx, ws: string, withDeleted: boolean) {
 }
 const dupName = async (tx: Tx, ws: string, name: string, except = 0) =>
   (await tx`select 1 from bank.papers where workspace_id = ${ws} and btrim(name) = ${name} and deleted_at is null and id <> ${except}`).length > 0;
-const lockNames = (tx: Tx, ws: string) => tx`select pg_advisory_xact_lock(hashtext(${"bank:papers:" + ws}))`;
 
 /** 새 시험지(진단 시험 한 줄과 함께) */
 async function insertPaper(tx: Tx, ws: string, by: string, v: PaperValues, sort: number): Promise<number> {
@@ -155,7 +155,7 @@ export default [
     run: async ({ tx, ws, me, body }) => {
       const p = await paperOf(tx, ws, body.id, false);
       await lockNames(tx, ws);
-      const [cur] = await tx`select deleted_at from bank.papers where id = ${p.id} for update`;
+      const [cur] = await tx`select deleted_at from bank.papers where id = ${p.id} for no key update`; // 잠금 차례 5(lib/diag_locks.ts)
       if (!cur.deleted_at) return { ok: true, same: true, rows: await paperList(tx, ws, true) };
       if (await dupName(tx, ws, p.name.trim(), p.id)) fail(`'${p.name}' 시험지가 이미 있어 되살릴 수 없습니다. 있는 시험지의 이름을 먼저 바꾸세요.`, 409, "exists");
       await tx`update bank.papers set deleted_at = null, deleted_by = '', ver = ver + 1, updated_by = ${me.email}, updated_at = now() where id = ${p.id}`;
@@ -168,9 +168,9 @@ export default [
   defineAction({
     name: "bankPaperClear", who: { area: BANK, need: "admin" },
     run: async ({ tx, ws, me, body }) => {
-      const p = await paperOf(tx, ws, body.id, true, true);
+      const p = await paperLocked(tx, ws, body.id); // 시험지 잠금 → 시험지 줄(문항·묶음 저장과 차례대로 — 줄을 먼저 잡으면 그 외래 키 잠금과 교착, 검수 Rv285 1)
       if (verIn(body.ver) !== p.ver) return { ok: true, conflict: true, rows: await paperList(tx, ws, false) };
-      await lockPaper(tx, p.id); // 문항·묶음 저장과 차례대로
+      await lockQuestionRows(tx, p.id); // 문항 번호 차례로(응시 시작의 문항 줄 맞추기와 같은 차례, lib/diag_locks.ts 8)
       await toTrashClear(tx, ws, p.id, me.email);
       const q = await tx`delete from bank.questions where paper_id = ${p.id} returning id`;
       const b = await tx`delete from bank.bundles where paper_id = ${p.id} returning id`;
