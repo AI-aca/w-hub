@@ -88,10 +88,10 @@ export async function readKind(tx: Tx, l: Ledger, k: Kind): Promise<Map<string, 
         }));
     case "media":
     case "brand":
-      return rows(l, k, (x) => tx`select id::float8 as id, paper_id, kind, file_name, legacy_drive_id, bytes::float8 as bytes, sha256 from bank.media where id = any(${x}::bigint[])`,
+      return rows(l, k, (x) => tx`select id::float8 as id, paper_id, kind, file_name, legacy_drive_id, bytes::float8 as bytes, sha256, mime from bank.media where id = any(${x}::bigint[])`,
         (r) => ({
           ...(k === "media" ? { paper: paper(r.paper_id), kind: r.kind } : {}),
-          name: r.file_name, drive_id: r.legacy_drive_id ?? "", bytes: r.bytes, sha256: r.sha256,
+          name: r.file_name, drive_id: r.legacy_drive_id ?? "", bytes: r.bytes, sha256: r.sha256, mime: r.mime,
         }));
     case "attempts":
       return rows(l, k, (x) => tx`select id::float8 as id, assessment_id, legacy_ref, legacy_row, to_char(test_date, 'YYYY-MM-DD') as td, taker_name, grade_at, class_name,

@@ -129,17 +129,31 @@ export function fakeFs(files: Map<string, Uint8Array>, dirs: string[] = []) {
 }
 
 /** fakeSource 의 미디어(가짜 지문)를 실제 내용이 있는 가짜 받은 폴더로 바꾼다 → 받은 폴더·짝표 */
+/** 이름 확장자 → 그 종류의 머리 바이트(가상 파일용). 모르는 확장자는 없음 */
+export function magic(name: string): number[] {
+  const ext = (name.match(/\.([A-Za-z0-9]+)$/)?.[1] ?? "").toLowerCase(), c = (t: string) => [...t].map((x) => x.charCodeAt(0));
+  if (ext === "png") return [0x89, ...c("PNG"), 0x0d, 0x0a, 0x1a, 0x0a];
+  if (ext === "jpg" || ext === "jpeg") return [0xff, 0xd8, 0xff, 0xe0];
+  if (ext === "gif") return c("GIF89a");
+  if (ext === "webp") return [...c("RIFF"), 0, 0, 0, 0, ...c("WEBP")];
+  if (ext === "mp3") return c("ID3");
+  if (ext === "m4a") return [0, 0, 0, 0x20, ...c("ftypM4A ")];
+  if (ext === "wav") return [...c("RIFF"), 0, 0, 0, 0, ...c("WAVE")];
+  if (ext === "ogg") return c("OggS");
+  return [];
+}
 export function fakeMediaRoot(src: DiagSource, root = "R") {
   const files = new Map<string, Uint8Array>(), manifest: { folder: string; box: "image" | "audio" | "brand"; name: string; drive_id: string }[] = [];
-  const enc = (t: string) => new TextEncoder().encode(`가상 내용 ${t}`);
+  // 파일 머리는 이름 확장자대로 실제 그림·소리 머리 바이트(화면 올리기 규칙 — lib/bank_media_rules.ts sniff — 를 지나게), 뒤는 가상 글
+  const enc = (t: string, name = "") => new Uint8Array([...magic(name), ...new TextEncoder().encode(`가상 내용 ${t}`)]);
   for (const [list, backup] of [[src.folders, false], [src.backups, true]] as const) {
     for (const f of list) {
       const dir = backup ? `${root}/백업/${f.folder}` : `${root}/${f.folder}`;
       for (const [box, sub, ms] of [["image", "이미지창고", f.images], ["audio", "오디오창고", f.audios]] as const) {
-        for (const m of ms) { files.set(`${dir}/${sub}/${m.name}`, enc(m.drive_id)); manifest.push({ folder: f.folder, box, name: m.name, drive_id: m.drive_id }); }
+        for (const m of ms) { files.set(`${dir}/${sub}/${m.name}`, enc(m.drive_id, m.name)); manifest.push({ folder: f.folder, box, name: m.name, drive_id: m.drive_id }); }
       }
     }
   }
-  for (const m of src.brand) { files.set(`${root}/${m.name}`, enc(m.name)); manifest.push({ folder: "", box: "brand", name: m.name, drive_id: m.drive_id }); }
+  for (const m of src.brand) { files.set(`${root}/${m.name}`, enc(m.name, m.name)); manifest.push({ folder: "", box: "brand", name: m.name, drive_id: m.drive_id }); }
   return { files, manifest };
 }

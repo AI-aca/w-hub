@@ -4,8 +4,7 @@
 //   학생 개인정보는 SQL 글자에 넣지 않고 매개변수로만 보낸다.
 import { createHash } from "node:crypto";
 import { canonical } from "./diag_compare.ts";
-import { storagePath } from "./diag_media.ts";
-import { mimeOf } from "./diag_media.ts";
+import { mediaTarget } from "./diag_media.ts";
 import type { Kind, Rec } from "./diag_sheet.ts";
 import { JOB, type Ledger, type Tx } from "./diag_sql_read.ts";
 
@@ -94,7 +93,7 @@ export class Writer {
       case "media":
       case "brand": {
         const kind = k === "brand" ? "brand" : s(d.kind), pid = k === "brand" ? null : this.paperId(d.paper);
-        const path = storagePath(k, d), mime = mimeOf(s(d.name)), drive = s(d.drive_id) || null;
+        const { path, mime } = mediaTarget(k, d), drive = s(d.drive_id) || null;
         if (old != null && await upd(tx`update bank.media set paper_id = ${pid}, kind = ${kind}, storage_path = ${path}, mime = ${mime}, bytes = ${Number(d.bytes)},
             sha256 = ${s(d.sha256)}, file_name = ${s(d.name)}, legacy_drive_id = ${drive} where id = ${old} returning id`) != null) return old;
         return Number((await tx`insert into bank.media (workspace_id, paper_id, kind, storage_path, mime, bytes, sha256, file_name, legacy_drive_id, created_by)
