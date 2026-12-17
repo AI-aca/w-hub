@@ -12,6 +12,7 @@ import { fail } from "../../lib/util.ts";
 import { oneOf, textIn } from "../../lib/bank_data.ts";
 import { allAvg, AVG_KEY, classAvg, classUpperPct, isBelow, lowestClassName, normGrade, SECTION_KO, SECTIONS, shifts } from "../../lib/diag_calc.ts";
 import { afterAi, aiComments } from "../../lib/diag_ai.ts";
+import { aiText, spacing } from "../../lib/diag_comment_text.ts";
 import { type AttemptRow, attemptOf, classCtx, DIAG, reportOf } from "../../lib/diag_data.ts";
 
 /** AI 에 보내는 이름 자리표(받은 글에서 서버가 학생 이름으로 바꾼다) */
@@ -50,7 +51,8 @@ export default [
       const a = await attemptOf(tx, ws, body.attempt_id, true);
       const kind = oneOf(body.kind, ["overall", "section", "note"] as const, "코멘트 종류");
       const section = kind === "section" ? oneOf(body.section, SECTIONS, "영역") : "";
-      const text = textIn(body.body ?? "", 10000, "코멘트");
+      const raw = textIn(body.body ?? "", 10000, "코멘트");
+      const text = kind === "note" ? raw : spacing(raw); // 원본 saveReportData 9446: 종합·영역 코멘트만 띄어쓰기 다듬기(기타사항은 그대로)
       const [cur] = await tx`select id, ver from assess.attempt_comments where attempt_id = ${a.id} and kind = ${kind} and section = ${section} for update`;
       if (cur && Number(body.ver) !== cur.ver) return { ok: true, conflict: true, comments: await listOf(tx, a.id) };
       if (!cur && body.ver != null && body.ver !== "" && Number(body.ver) !== 0) return { ok: true, conflict: true, comments: await listOf(tx, a.id) };
@@ -65,7 +67,8 @@ export default [
     },
   }),
 
-  /** AI 로 만들기: { attempt_id, cls?(성적표 화면의 비교 학급) } → comments(종합·영역 5 새 글) · AI 를 쓸 수 없으면 409 와 까닭.
+  /** AI 로 만들기: { attempt_id, cls?(성적표 화면의 비교 학급), only?('overall' 또는 영역 이름 — 그 하나만 다시 만들기) } → comments(새 글) · AI 를 쓸 수 없으면 409 와 까닭.
+   *  받은 글은 원본 후처리(lib/diag_comment_text.ts aiText — 소개 문장 빼기·존칭·백분위 표현·띄어쓰기)를 거쳐 저장한다.
    *  AI 답에서 하나도 못 읽으면 409 ai_empty(아무것도 쓰지 않음), 일부만 읽으면 읽은 칸만 쓰고 missing(못 만든 칸 이름)·warn(까닭) — 이미 있던 코멘트는 빈 글로 덮지 않는다 */
   defineAction({
     name: "diagCommentAi", who: { area: DIAG, need: "editor" },
@@ -73,25 +76,28 @@ export default [
       const a = await attemptOf(tx, ws, body.attempt_id);
       if (a.status !== "submitted" || a.total_score == null) fail("점수가 있는 응시만 코멘트를 만들 수 있습니다.", 409, "not_graded");
       const cls = typeof body.cls === "string" ? body.cls.trim().slice(0, 40) : "";
+      const only = body.only == null || body.only === "" ? "" : oneOf(body.only, ["overall", ...SECTIONS] as const, "다시 만들 코멘트");
       const data = await aiData(tx, ws, a, cls);
-      await log(tx, me.email, "진단 AI 코멘트 만들기", { id: a.id }, ws, DIAG);
-      return { id: a.id, by: me.email, name: a.taker_name, data };
+      const saved = Object.fromEntries((await listOf(tx, a.id)).filter((c) => c.kind === "section" && c.body).map((c) => [c.section as string, c.body as string]));
+      await log(tx, me.email, "진단 AI 코멘트 만들기", { id: a.id, ...(only ? { only } : {}) }, ws, DIAG);
+      return { id: a.id, by: me.email, name: a.taker_name, data, only, saved };
     },
     after: async (prep, { ws }) => {
-      const p = prep as { id: number; by: string; name: string; data: unknown };
-      const out = await aiComments(ws, p.data, Date.now() + 120_000);
+      const p = prep as { id: number; by: string; name: string; data: unknown; only: string; saved: Record<string, string> };
+      const out = await aiComments(ws, p.data, Date.now() + 120_000, p.only || undefined, p.saved);
       if ("error" in out) fail(out.error, 409, "ai_off");
       const c = out as { overall: string; sections: Partial<Record<string, string>>; model: string };
-      const missing = [...(c.overall ? [] : ["종합"]), ...SECTIONS.filter((k) => !c.sections[k]).map((k) => SECTION_KO[k])];
-      if (missing.length === 1 + SECTIONS.length) fail(`AI 답에서 코멘트를 하나도 읽지 못해 아무것도 바꾸지 않았습니다. ${AI_SHAPE}`, 409, "ai_empty");
+      const want = p.only ? [p.only] : ["overall", ...SECTIONS];
+      const missing = want.filter((k) => !(k === "overall" ? c.overall : c.sections[k])).map((k) => (k === "overall" ? "종합" : SECTION_KO[k as keyof typeof SECTION_KO]));
+      if (missing.length === want.length) fail(`AI 답에서 코멘트를 하나도 읽지 못해 아무것도 바꾸지 않았습니다. ${AI_SHAPE}`, 409, "ai_empty");
       return await afterAi(async (tx) => {
         const put = async (kind: string, section: string, text: string) => {
           await tx`insert into assess.attempt_comments (attempt_id, kind, section, body, source, model, updated_by) values (${p.id}, ${kind}, ${section}, ${text}, 'ai', ${c.model}, ${p.by})
             on conflict (attempt_id, kind, section) do update set body = excluded.body, source = 'ai', model = excluded.model, ver = assess.attempt_comments.ver + 1,
             updated_by = excluded.updated_by, updated_at = now()`;
         };
-        if (c.overall) await put("overall", "", named(c.overall, p.name));
-        for (const k of SECTIONS) if (c.sections[k]) await put("section", k, named(c.sections[k]!, p.name));
+        if (c.overall) await put("overall", "", named(aiText(c.overall), p.name));
+        for (const k of SECTIONS) if (c.sections[k]) await put("section", k, named(aiText(c.sections[k]!), p.name));
         const warn = missing.length ? `AI 답에서 ${missing.join("·")} 코멘트를 읽지 못해 그 칸은 그대로 두었습니다. ${AI_SHAPE}` : "";
         return { ok: true, comments: await listOf(tx, p.id), ...(missing.length ? { missing, warn } : {}) };
       });

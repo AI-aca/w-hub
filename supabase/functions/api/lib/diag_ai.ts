@@ -125,16 +125,26 @@ export async function aiIdle(): Promise<void> {
 /** AI 를 부른 뒤(after 훅) 결과 화면 자료를 읽는 짧은 거래 */
 export const afterAi = <T>(f: (tx: Tx) => Promise<T>): Promise<T> => db(f);
 
-/** 성적표 코멘트(종합 1 + 영역 5) 만들기. data = 성적표 자료(점수·백분위·영역·오답). 지시문·키가 없으면 그 까닭 */
-export async function aiComments(ws: string, data: unknown, until: number): Promise<{ overall: string; sections: Partial<Record<string, string>>; model: string } | { error: string }> {
+/** 성적표 코멘트(종합 1 + 영역 5) 만들기. data = 성적표 자료(점수·백분위·영역·오답). 지시문·키가 없으면 그 까닭.
+ *  원본 차례(regenerateAllComments 10121): 영역별을 먼저 만들고, 종합은 그 영역 코멘트를 자료에 넣어 만든다(generateOverallComment 의 sectionComments).
+ *  only = 하나만 다시 만들기(원본 regenerateSectionComment 9941 — 그 영역만 자료에 넣음 · regenerateOverallComment 10091 — 지금 영역 코멘트 saved 를 넣음) */
+export async function aiComments(ws: string, data: unknown, until: number, only?: string, saved: Partial<Record<string, string>> = {}): Promise<{ overall: string; sections: Partial<Record<string, string>>; model: string } | { error: string }> {
   const prep = await db(async (tx) => ({ key: await aiKey(tx).catch(() => null), p: await diagPrompts(tx, ws) }));
   if (!prep.key) return { error: "AI 키가 아직 없습니다. 원장님이 서버 설정에 직접 넣은 뒤 다시 해 주세요." };
   const miss = (["overall", "section"] as const).filter((k) => !prep.p[k]);
   if (miss.length) return { error: `AI 지시문이 아직 없습니다(${miss.map((k) => DIAG_PROMPT_KO[k]).join(", ")}). 성적·온라인 진단 관리 권한이 ‘온라인 진단 설정 › AI 지시문’에서 넣습니다.` };
-  const o = await ask(prep.key, prep.p, "overall", data, until);
-  const s = await ask(prep.key, prep.p, "section", { ...(data as object), sections_ko: SECTION_KO }, until);
-  const ov = (o.data ?? {}) as { comment?: unknown }, sv = ((s.data ?? {}) as { comments?: Record<string, unknown> }).comments ?? {};
   const sections: Partial<Record<string, string>> = {};
-  for (const k of SECTIONS) if (typeof sv[k] === "string" && (sv[k] as string).trim()) sections[k] = (sv[k] as string).slice(0, 10000);
-  return { overall: String(ov.comment ?? "").slice(0, 10000), sections, model: o.model };
+  let model = "";
+  if (only !== "overall") {
+    const d = data as { sections?: { key: string }[] };
+    const one = only ? { ...d, sections: (d.sections ?? []).filter((x) => x.key === only) } : d;
+    const s = await ask(prep.key, prep.p, "section", { ...(one as object), sections_ko: SECTION_KO }, until);
+    const sv = ((s.data ?? {}) as { comments?: Record<string, unknown> }).comments ?? {};
+    for (const k of SECTIONS) if ((!only || k === only) && typeof sv[k] === "string" && (sv[k] as string).trim()) sections[k] = (sv[k] as string).slice(0, 10000);
+    model = s.model;
+    if (only) return { overall: "", sections, model };
+  }
+  const o = await ask(prep.key, prep.p, "overall", { ...(data as object), section_comments: { ...saved, ...sections } }, until);
+  const ov = (o.data ?? {}) as { comment?: unknown };
+  return { overall: String(ov.comment ?? "").slice(0, 10000), sections, model: o.model || model };
 }
