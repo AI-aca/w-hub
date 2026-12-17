@@ -8,10 +8,11 @@
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual as eq, ok } from "node:assert";
 import { race, same } from "./race.ts";
-import { AI, type J, no, ok200, opts, world } from "./diag_world.ts";
+import { AI, type J, no, ok200, opts, SECTIONS5, world } from "./diag_world.ts";
 import { AI_PARALLEL, aiIdle, aiPeak } from "../../supabase/functions/api/lib/diag_ai.ts";
 
 const Wd = await world(8107, 8108);
+const { named } = await import("../../supabase/functions/api/areas/diag/comments.ts"); // 가짜 세계(환경) 뒤에 들임
 const { sql, call, W, key, accounts, paper, begin } = Wd;
 const P: J = {};
 const scores = async (attempt: number) => Object.fromEntries((await sql`select i.bank_question_id::int as q, s.score::float8 as score, s.correct, s.ai_graded, s.ai_failed, s.feedback
@@ -184,6 +185,34 @@ Deno.test({ name: "⑦ 성적표 · 학급 평균 · 통계 · 코멘트(손·AI
   const ai = ok200(await W("de", "diagCommentAi", { attempt_id: P.manual }));
   const byK = (k: string, s = "") => ai.comments.find((c: J) => c.kind === k && c.section === s);
   eq([byK("overall").body, byK("overall").source, byK("section", "Reading").body, byK("note").body], ["가상 종합 코멘트", "ai", "가상 독해 코멘트", "가상 기타사항"]);
+  // AI 자료: 전체 평균 · 비교 학급(고른 가상B반) 평균·학급 안 백분위 · 이름은 자리표만(받은 글에서 서버가 이름으로 바꿈)
+  AI.calls.length = 0; AI.comment = "{{이름}} 학생은 가상 종합";
+  const ai2 = ok200(await W("de", "diagCommentAi", { attempt_id: P.manual, cls: "가상B반" }));
+  eq(ai2.comments.find((c: J) => c.kind === "overall").body, "가상수동 학생은 가상 종합", "자리표 → 이름");
+  ok(AI.calls.length === 2 && AI.calls.every((t) => t.includes("{{이름}}") && !t.includes("가상수동")), "바깥 AI 에 이름 없음");
+  const sent = JSON.parse(AI.calls[0].slice(AI.calls[0].indexOf("[자료]") + 5));
+  eq([sent.compare.label, sent.compare.class, sent.compare.below, sent.compare.total_avg], ["권장학급", "가상B반", false, 3], "비교 학급 = 고른 학급, 평균 = 설정 값");
+  ok(typeof sent.compare.total_pct === "number" || sent.compare.total_pct === null);
+  ok(typeof sent.overall.avg === "number" && sent.sections.every((x: J) => typeof x.avg === "number" && x.class_avg != null), "전체 평균·학급 평균");
+  AI.comment = "가상 종합 코멘트";
+  eq(named("{{이름}} 학생 · {{ 이름 }}", "가$&상"), "가$&상 학생 · 가$&상", "이름 속 $ 글자는 그대로");
+  // 지시문이 깨져 AI 답에서 코멘트를 못 읽으면(검수 Rv2756 중간 1): 하나도 없으면 409 ai_empty · 아무것도 안 바뀜.
+  //   일부만이면 읽은 칸만 쓰고 못 만든 칸(missing)·까닭(warn) — 이미 있던 코멘트는 빈 글로 덮지 않음
+  const cm = async () => (await sql`select kind, section, body, ver from assess.attempt_comments where attempt_id = ${P.manual} order by kind, section`).map((x) => ({ ...x }));
+  const before = await cm();
+  AI.comment = ""; AI.sections = {};
+  const e = no(await W("de", "diagCommentAi", { attempt_id: P.manual }), 409);
+  eq(e.code, "ai_empty");
+  ok(e.error.includes("하나도 읽지 못해") && e.error.includes("AI 지시문"), "지시문을 확인하라는 까닭");
+  eq(await cm(), before, "아무것도 바꾸지 않음");
+  AI.comment = "가상 새 종합"; AI.sections = { Reading: "가상 새 독해", Grammar: "  " };
+  const part = ok200(await W("de", "diagCommentAi", { attempt_id: P.manual }));
+  eq(part.missing, ["문법", "작문", "듣기", "어휘"]);
+  ok(part.warn.includes("문법·작문·듣기·어휘 코멘트를 읽지 못해") && part.warn.includes("AI 지시문"), "못 만든 칸과 까닭");
+  const after = await cm(), of = (rows: J[], k: string, s = "") => rows.find((x) => x.kind === k && x.section === s) as J;
+  eq([of(after, "overall").body, of(after, "section", "Reading").body], ["가상 새 종합", "가상 새 독해"]);
+  for (const k of ["Grammar", "Writing", "Listening", "Vocabulary"]) eq(of(after, "section", k), of(before, "section", k), `${k} 는 그대로`);
+  AI.comment = "가상 종합 코멘트"; AI.sections = { ...SECTIONS5 };
   await sql`delete from ai.prompts where workspace_id = 'yonsei' and area = 'diag' and key = 'overall'`;
   eq(no(await W("de", "diagCommentAi", { attempt_id: P.manual }), 409).code, "ai_off", "지시문 없음");
   await AIKEYS();
