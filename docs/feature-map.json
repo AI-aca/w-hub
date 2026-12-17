@@ -1924,6 +1924,46 @@
    ]
   },
   {
+   "action": "anaAiPageEdits",
+   "area": "analysis",
+   "does": "시험지 원문 고친 이력 보기(열람): 한 쪽의 최근 30판(고친 때·고친 분·AI 원본으로 되돌림·그 판 원문). 화면은 [이 판 불러오기]로 anaAiPageEdit 에 다시 저장. 검수 Rv286 좋은 6 · migration 0037_exam_ai_more.sql",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "anaAiHwpx",
+   "area": "analysis",
+   "does": "한글 변환 전용 분석(mode hwpx, 총괄 결정 1)의 원문 본문·그림 위치·쪽 그림 10분 주소(열람, 상태 review·confirmed) — 확정한 시험 없이 한글 파일. lib/exam_ai_hx.ts · migration 0037_exam_ai_more.sql",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "anaAiSubjectsSave",
+   "area": "analysis",
+   "does": "시험지 AI 분석 대상 과목 저장(관리, 센터 제한 없는 관리만): 과목 이름 목록 · reset = 작업공간 기본값(총괄 결정 11). 대상 아닌 과목은 시작 409 subject_off(까닭). lib/exam_ai_cfg.ts · migration 0037_exam_ai_more.sql",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "anaUnitNotes",
+   "area": "analysis",
+   "does": "단원 설명 보기(열람): 과목·학교급의 단원 이름 → 설명(원장님 프롬프트 63줄 — ③ 문항 분석 입력 units[].description). migration 0037_exam_ai_more.sql",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "anaUnitNoteSave",
+   "area": "analysis",
+   "does": "단원 설명 저장(관리, 센터 제한 없는 관리만): 선택 목록에 있는 단원만 · 빈 설명은 지움. migration 0037_exam_ai_more.sql",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
    "action": "anaAiConfirm",
    "area": "analysis",
    "does": "시험지 AI 분석 확정 저장(입력): anaSave 와 같은 길 — 열쇠 잠금 → 시작 때 본 저장 표시와 다르면 conflict(force) → 직전 저장본 보관 → 기존 writePaper(paper_log kind ai 'AI 분석 확정'). 형태·단원·난이도는 선택 목록 안 값만(400 bad_value). 저장된 표가 같으므로 홈페이지 보내기(anaPushHomepage) 페이로드도 수동 저장과 같음(시험 tests/server/exam_ai_test.ts). 확정 때 q_map = 원문 그림(figure box) ↔ 저장 문항 + 내용 지문(lib/exam_ai_fig.ts buildQmap). 항목 150 · migration 0033_exam_ai.sql",

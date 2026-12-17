@@ -58,7 +58,7 @@ globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
   if (kind === "READ") {
     if (spec.cut) return res('{"page_id":"' + spec.page + '","kind":"시험문항","questions":[{"number":"1","blocks":[{"type":"te', "MAX_TOKENS");
     return res({ page_id: spec.page, kind: "시험문항", exam_title: "가상 시험", questions: spec.qs ?? [{ number: "1", blocks: [{ type: "text", text: "가상 문항 글" }] }],
-      ...(spec.shared ? { shared: spec.shared } : {}), detected_meta: spec.meta ?? null });
+      ...(spec.shared ? { shared: spec.shared } : {}), ...(spec.review ? { review: spec.review } : {}), detected_meta: spec.meta ?? null });
   }
   if (kind === "ANALYZE") {
     if (AI.cutOver && inp!.questions.length > AI.cutOver) return res('{"questions":[{"id":"', "MAX_TOKENS");
@@ -206,7 +206,7 @@ Deno.test({ name: "출력 한도(결정 5): ③ 잘리면 문항을 나눠 다�
   const id3 = await start("ed", key("마루중"), [{ meta: META({ school: { text: "마루중학교" } }), qs: qs(2) }]);
   const g3 = await wait(id3, ["review"]);
   AI.badDiff = false;
-  eq(g3.run.draft.questions.map((q: J) => q.difficulty), ["", ""]);
+  eq(g3.run.draft.questions.map((q: J) => q.difficulty), ["아주어려움", "아주어려움"], "값은 남겨 검수 표가 빨간 칸(목록 밖)으로 보임 — 확정은 목록에서 고른 뒤");
   ok(g3.checks.an_checks.length === 2 && g3.checks.an_checks[0].reason.includes("아주어려움"), JSON.stringify(g3.checks.an_checks));
   ok(g3.checks.todo.some((t: J) => kind(t.key) === "an"), JSON.stringify(g3.checks.todo));
   await cancel(id3);
@@ -214,6 +214,7 @@ Deno.test({ name: "출력 한도(결정 5): ③ 잘리면 문항을 나눠 다�
 
 Deno.test({ name: "Rv286 ①⑤: 분석 중에 원문을 고치면 낡음(stale) · 총평 다시 쓰는 중 확정 409 job_running", ...opts, fn: async () => {
   let open = () => {};
+  AI.calls.length = 0;
   AI.gate = new Promise<void>((r) => { open = r; }); AI.gateKind = "ANALYZE";
   const id = await start("ed", key("바다중"), [{ meta: META({ school: { text: "바다중학교" } }), qs: qs(2) }]);
   // ③ 이 AI 를 기다리는 동안 원문을 고침(분석 상태)
@@ -236,21 +237,24 @@ Deno.test({ name: "Rv286 ①⑤: 분석 중에 원문을 고치면 낡음(stale)
 }});
 
 Deno.test({ name: "Rv286 ②③④: 점검 91건이어도 loose 가 확인 거리에 · 화면 목록은 줄임 · 같은 쪽 동시 저장 conflict · 열쇠에 개수·지문 · 고친 이력", ...opts, fn: async () => {
-  const many = qs(90).map((q) => ({ ...q, blocks: [{ type: "choices", labels: ["①", "②"], items: ["가", "나", "다"] }] }));
-  const id = await start("ed", key("사랑중"), [{ meta: META({ school: { text: "사랑중학교" } }), qs: many }, { qs: [{ number: "", blocks: [{ type: "text", text: "번호 없는 가상 문항" }] }] }]);
+  // 1쪽 50 · 2쪽 55(쪽마다 보통 점검은 50개까지 — 그 뒤 AI 확인 요청은 남김) · 3쪽 번호 없는 문항(잇지 못한 원문, 전체 102번째)
+  const bad = (n: number, from: number) => qs(n, from).map((q) => ({ ...q, blocks: [{ type: "choices", labels: ["①", "②"], items: ["가", "나", "다"] }] }));
+  const id = await start("ed", key("사랑중"), [{ meta: META({ school: { text: "사랑중학교" } }), qs: bad(50, 1) }, { qs: bad(55, 51), review: [{ number: "60", location: "선지", reason: "흐림" }] },
+    { qs: [{ number: "", blocks: [{ type: "text", text: "번호 없는 가상 문항" }] }] }]);
   const g = await wait(id, ["review"]);
   ok(g.checks.read_total >= 91 && g.checks.read.length <= 60, `${g.checks.read_total} ${g.checks.read.length}`);
+  ok(g.checks.todo.some((t: J) => kind(t.key) === "review"), "쪽 안 50개 뒤의 AI 확인 요청도 확인 거리에");
   ok(g.checks.read.some((x: J) => x.loose), "화면 목록에도 loose 가 남음(종류마다 나눠 줄임)");
   const lo = g.checks.todo.find((t: J) => kind(t.key) === "loose");
   ok(lo, JSON.stringify(g.checks.todo));
   ok(/^loose:1:[0-9a-z]+$/.test(lo.key), lo.key);
   // ③ 두 사람이 같은 base 로 차례로 저장 → 뒤 사람은 conflict + 지금 원문
-  const p2 = g.pages.find((p: J) => p.page_key === "f1p2");
-  const t1 = { ...p2.transcript, questions: [{ number: "91", blocks: [{ type: "text", text: "번호 없는 가상 문항" }] }] };
-  const a = ok200(await W("ed", "anaAiPageEdit", { run_id: id, page_key: "f1p2", base: p2.ea ?? "", transcript: t1 }));
+  const p2 = g.pages.find((p: J) => p.page_key === "f1p3");
+  const t1 = { ...p2.transcript, questions: [{ number: "106", blocks: [{ type: "text", text: "번호 없는 가상 문항" }] }] };
+  const a = ok200(await W("ed", "anaAiPageEdit", { run_id: id, page_key: "f1p3", base: p2.ea ?? "", transcript: t1 }));
   ok(!a.conflict && a.ea, JSON.stringify(a));
-  const b = ok200(await W("ed2", "anaAiPageEdit", { run_id: id, page_key: "f1p2", base: p2.ea ?? "", transcript: { ...p2.transcript, note: "뒤 사람" } }));
-  eq([b.conflict, b.ea, b.transcript_edit?.questions?.[0]?.number, b.edited_by], [true, a.ea, "91", "yed@test.kr"]);
+  const b = ok200(await W("ed2", "anaAiPageEdit", { run_id: id, page_key: "f1p3", base: p2.ea ?? "", transcript: { ...p2.transcript, note: "뒤 사람" } }));
+  eq([b.conflict, b.ea, b.transcript_edit?.questions?.[0]?.number, b.edited_by], [true, a.ea, "106", "yed@test.kr"]);
   // ④ 고친 뒤 loose 가 없어지고, 확인 거리 열쇠가 바뀜(전에 확인한 열쇠로는 확정 안 됨)
   const g2 = ok200(await W("ed", "anaAiGet", { run_id: id }));
   ok(!g2.checks.todo.some((t: J) => kind(t.key) === "loose"), JSON.stringify(g2.checks.todo));
@@ -259,8 +263,8 @@ Deno.test({ name: "Rv286 ②③④: 점검 91건이어도 loose 가 확인 거�
   const n1 = ok200(await W("ed", "anaAiConfirm", { run_id: id, draft_ver: g2.run.draft_ver, acks: g.checks.todo.map((t: J) => t.key) }));
   eq(n1.need_ack, true, "전에 받은 열쇠는 지금 확인 거리와 다름");
   // 고친 이력(열람): 최근 것부터
-  const h = ok200(await W("vw", "anaAiPageEdits", { run_id: id, page_key: "f1p2" }));
-  eq([h.edits.length, h.edits[0].by, h.edits[0].reset, h.edits[0].transcript.questions[0].number], [1, "yed@test.kr", false, "91"]);
+  const h = ok200(await W("vw", "anaAiPageEdits", { run_id: id, page_key: "f1p3" }));
+  eq([h.edits.length, h.edits[0].by, h.edits[0].reset, h.edits[0].transcript.questions[0].number], [1, "yed@test.kr", false, "106"]);
   await cancel(id);
 }});
 

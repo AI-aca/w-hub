@@ -124,9 +124,9 @@ async function history(): Promise<void> {
   if (!p) return;
   let list: Edit[];
   try { list = (await api<{ edits: Edit[] }>("anaAiPageEdits", { run_id: AIS.runId, page_key: p.page_key })).edits; } catch (e) { toast(errMsg(e), "bad"); return; }
-  const h = openDialog(`${p.seq}쪽 원문 고친 이력`, () => html`<div class="db">${list.length ? html`<table class="t" aria-label="원문 고친 이력"><thead><tr><th>고친 때</th><th>고친 분</th><th>내용</th><th></th></tr></thead>
+  const h = openDialog(`${p.seq}쪽 원문 고친 이력`, () => html`<div class="db">${list.length ? html`<div class="tbox"><table class="t" aria-label="원문 고친 이력"><thead><tr><th>고친 때</th><th>고친 분</th><th>내용</th><th></th></tr></thead>
     <tbody>${list.map((x) => html`<tr><td>${ymdhm(x.at)}</td><td>${x.by}</td><td class="note">${x.reset ? "AI 원본으로 되돌림" : `문항 ${arr(x.transcript?.questions).length}개`}</td>
-      <td><button class="btn sm" ?disabled=${T.busy} @click=${() => { T.work = structuredClone((x.reset ? p.transcript : x.transcript) ?? {}) as J; T.dirty = true; h.close(); dlg?.redraw(); toast("그 판을 불러왔습니다. [이 쪽 원문 저장]을 눌러야 반영됩니다.", "ok"); }}>이 판 불러오기</button></td></tr>`)}</tbody></table>`
+      <td><button class="btn sm" ?disabled=${T.busy} @click=${() => { T.work = structuredClone((x.reset ? p.transcript : x.transcript) ?? {}) as J; T.dirty = true; h.close(); dlg?.redraw(); toast("그 판을 불러왔습니다. [이 쪽 원문 저장]을 눌러야 반영됩니다.", "ok"); }}>이 판 불러오기</button></td></tr>`)}</tbody></table></div>`
     : html`<p class="note">이 쪽은 아직 고친 적이 없습니다.</p>`}</div>`, { size: "m", leave: null });
 }
 

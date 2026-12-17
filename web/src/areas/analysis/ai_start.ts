@@ -6,6 +6,7 @@
 //   할 일(총괄 결정 1): 한글 변환만 = ① 방향 · ② 글자 읽기 · ⑤ 검수(원문) 뒤 한글 파일. 같은 원문으로 나중에 ③④(분석·총평)를 이어 할 수 있다.
 //   AI 대상 과목이 아니면(총괄 결정 11) 까닭을 보이고 [다음]을 끈다.
 import { html, nothing, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
 import { api, ApiError, isDupUpload, putFile } from "../../shared/core/api";
 import { clientKey } from "../../shared/core/resend";
 import { href, withQ } from "../../shared/core/route";
@@ -144,7 +145,7 @@ function body(app: App): TemplateResult {
     ?disabled=${SD.busy} @change=${(e: Event) => { set((e.target as HTMLSelectElement).value); changed(); redraw(app); }}>${opts.map(([v, l]) => html`<option value=${v} ?selected=${String(v) === String(cur)}>${l}</option>`)}</select></label>`;
   const schools = schoolsOf().filter((s) => s.active || s.id === SD.school);
   const off = subjectOff(SD.subject), blk = off ?? modeBlock(SD.mode);
-  const radio = (m: Mode, l: string, hint: string) => { const b = modeBlock(m); return html`<label class="note" title=${b?.msg ?? hint}><input type="radio" name="ai-mode" .checked=${SD.mode === m} ?disabled=${SD.busy || !!b}
+  const radio = (m: Mode, l: string, hint: string) => { const b = modeBlock(m); return html`<label class="note" title=${b?.msg ?? hint}><input type="radio" name="ai-mode" .checked=${live(SD.mode === m)} ?disabled=${SD.busy || !!b}
     @change=${() => { SD.mode = m; changed(); redraw(app); }}> ${l}</label>`; };
   return html`<div class="db">
     <div class="an-filters">

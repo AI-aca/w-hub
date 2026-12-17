@@ -164,7 +164,9 @@ export function readChecks(t0: unknown): { number: string; reason: string; revie
   }
   const marks = (JSON.stringify(t).match(/〔판독 확인〕/g) ?? []).length;
   if (marks && !arr(t.review).length) out.push({ number: "", reason: `〔판독 확인〕 ${marks}곳 — 원문에서 확인해 주세요`, review: true });
-  return out.slice(0, 50);
+  // 쪽마다 보통 점검은 50개까지. 확인 거리가 되는 것(잇지 못한 원문 loose · AI 확인 요청 review)은 자르지 않는다(검수 Rv286 꼭 2 — 잘리면 확정 관문을 건너뜀)
+  let plain = 0;
+  return out.filter((x) => x.loose || x.review || plain++ < 50);
 }
 
 /** ③ 분석 결과 대조: 입력 문항(id·번호)과 결과(id·번호, 차례)를 맞춘다. 돌려줌 = 빠진 문항 · 겹친 문항 · 목록에 없는 결과(번호 글자) */
