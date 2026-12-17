@@ -1,0 +1,125 @@
+// HWPX 본문 조각(문단 · 글 · 수식)과 글 폭 어림 — 기출분석 도구 hwpx_writer.py 의 본문 조각 부분을 그대로 옮긴 것.
+import { convert as latexToHwp } from "./latex_hwp.ts";
+import { measure as eqMeasure } from "./eq_measure.ts";
+import { CP_NORMAL, CP_UNDER, PP_NORMAL, TEXT_W } from "./style.ts";
+
+/** 개체 번호(표·그림·수식). 원본은 프로그램이 켜진 동안 계속 늘었지만, 여기서는 파일마다 처음부터(같은 자료 → 같은 파일) */
+const ID = { n: 1000000 };
+export const resetIds = () => { ID.n = 1000000; };
+export const nid = () => String(++ID.n);
+
+/** 파이썬 xml.sax.saxutils.escape 와 같게(& < > 만) */
+export const escape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+const SEG = (w: number) => '<hp:linesegarray><hp:lineseg textpos="0" vertpos="0" vertsize="1000" textheight="1000" ' +
+  `baseline="850" spacing="600" horzpos="0" horzsize="${w}" flags="393216"/></hp:linesegarray>`;
+
+export function para(runs: string[], pp = PP_NORMAL, width = TEXT_W, columnBreak = false, lh = 1000): string {
+  const cb = columnBreak ? "1" : "0";
+  const body = runs.length ? runs.join("") : `<hp:run charPrIDRef="${CP_NORMAL}"/>`;
+  const seg = lh === 1000 ? SEG(width) : '<hp:linesegarray><hp:lineseg textpos="0" vertpos="0" ' +
+    `vertsize="${lh}" textheight="${lh}" baseline="${Math.trunc(lh * 0.85)}" spacing="${Math.trunc(lh * 0.3)}" horzpos="0" ` +
+    `horzsize="${width}" flags="393216"/></hp:linesegarray>`;
+  return `<hp:p id="0" paraPrIDRef="${pp}" styleIDRef="0" pageBreak="0" columnBreak="${cb}" merged="0">${body}${seg}</hp:p>`;
+}
+
+export const t = (text: string, cp = CP_NORMAL) => `<hp:run charPrIDRef="${cp}"><hp:t>${escape(text)}</hp:t></hp:run>`;
+
+export function equation(script: string, cp = CP_NORMAL, fontPt = 10.0): string {
+  const [w, h, base] = eqMeasure(script, fontPt); // 한글 실측에 맞춘 크기 (한글은 열 때 다시 재지 않는다)
+  return `<hp:run charPrIDRef="${cp}"><hp:equation id="${nid()}" zOrder="0" numberingType="EQUATION" ` +
+    'textWrap="TOP_AND_BOTTOM" textFlow="BOTH_SIDES" lock="0" dropcapstyle="None" ' +
+    `version="Equation Version 60" baseLine="${base}" textColor="#000000" baseUnit="${Math.trunc(fontPt * 100)}" ` +
+    'lineMode="CHAR" font="HancomEQN">' +
+    `<hp:sz width="${w}" widthRelTo="ABSOLUTE" height="${h}" heightRelTo="ABSOLUTE" protect="0"/>` +
+    '<hp:pos treatAsChar="1" affectLSpacing="0" flowWithText="1" allowOverlap="0" holdAnchorAndSO="0" ' +
+    'vertRelTo="PARA" horzRelTo="PARA" vertAlign="TOP" horzAlign="LEFT" vertOffset="0" horzOffset="0"/>' +
+    '<hp:outMargin left="56" right="56" top="0" bottom="0"/><hp:shapeComment>수식입니다.</hp:shapeComment>' +
+    `<hp:script>${escape(script)}</hp:script></hp:equation><hp:t/></hp:run>`;
+}
+
+const MATH_RE = () => /\$\$([\s\S]+?)\$\$|\$([\s\S]+?)\$|\\\(([\s\S]+?)\\\)/g;
+/** 밑줄 표시 <u>…</u> (원본에 없던 것 — W-HUB 에서 더함) */
+const UNDER_RE = /<u>([\s\S]*?)<\/u>/g;
+
+// 수식 밖 글에 남은 LaTeX 명령을 실제 기호로
+const TEXT_CMDS: Record<string, string> = { Box: "□", square: "□", box: "□", circ: "◦", bigcirc: "○", triangle: "△",
+  angle: "∠", times: "×", div: "÷", cdots: "⋯", ldots: "…", dots: "…", rightarrow: "→",
+  to: "→", Rightarrow: "⇒", therefore: "∴", because: "∵", pm: "±", le: "≤", leq: "≤",
+  ge: "≥", geq: "≥", neq: "≠", ne: "≠", perp: "⊥", parallel: "//", degree: "°",
+  quad: "  ", qquad: "    ", bullet: "•", star: "★", checkmark: "✓", "%": "%" };
+const SYMBOL_ONLY: Record<string, string> = { "\\circ": "◦", "\\bigcirc": "○", "\\Box": "□", "\\square": "□", "\\bullet": "•",
+  "\\cdot": "·", "\\star": "★", "\\triangle": "△", "\\blacksquare": "■" };
+const has = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
+
+export const plainText = (s: string) => s.replace(/\\([A-Za-z]+|%)/g, (m, g: string) => (has(TEXT_CMDS, g) ? TEXT_CMDS[g] : m));
+
+/** '글 $수식$ 글' -> run 목록 (원본 rich_runs) */
+function mathRuns(text: string, cp: number): string[] {
+  const runs: string[] = [];
+  let pos = 0;
+  for (const m of text.matchAll(MATH_RE())) {
+    const st = m.index ?? 0;
+    if (st > pos) runs.push(t(plainText(text.slice(pos, st)), cp));
+    const latex = (m[1] || m[2] || m[3] || "").trim();
+    const key = latex.replace(/ /g, "");
+    if (has(SYMBOL_ONLY, key)) runs.push(t(SYMBOL_ONLY[key], cp)); // 기호 하나뿐이면 수식 말고 글자로 (글머리 ◦ · 빈칸 □ 등)
+    else {
+      const script = latexToHwp(latex);
+      if (script) runs.push(equation(script, cp));
+    }
+    pos = st + m[0].length;
+  }
+  if (pos < text.length) runs.push(t(plainText(text.slice(pos)), cp));
+  return runs;
+}
+
+/** 글 -> run 목록. <u>…</u> 안은 밑줄 글자(cp 대신 CP_UNDER) */
+export function richRuns(text: unknown, cp = CP_NORMAL): string[] {
+  const s = String(text || "");
+  const runs: string[] = [];
+  let pos = 0;
+  for (const m of s.matchAll(UNDER_RE)) {
+    const st = m.index ?? 0;
+    if (st > pos) runs.push(...mathRuns(s.slice(pos, st), cp));
+    runs.push(...mathRuns(m[1], CP_UNDER));
+    pos = st + m[0].length;
+  }
+  if (pos < s.length) runs.push(...mathRuns(s.slice(pos), cp));
+  return runs;
+}
+
+function wText(s: string): number {
+  let w = 0;
+  for (const ch of s) {
+    const o = ch.codePointAt(0) ?? 0;
+    w += o >= 0x1100 || "①②③④⑤⑥⑦⑧⑨⑩".includes(ch) ? 1000 : ch === " " ? 500 : 520;
+  }
+  return w;
+}
+
+/** 10pt 기준 눈에 보이는 폭(HWPUNIT)을 대략 */
+export function textWidth(text: unknown): number {
+  const s = String(text || "").replace(/<\/?u>/g, "");
+  let w = 0, pos = 0;
+  for (const m of s.matchAll(MATH_RE())) {
+    const st = m.index ?? 0;
+    w += wText(s.slice(pos, st));
+    const latex = m[1] || m[2] || m[3] || "";
+    let vis = latex.replace(/\\(frac|dfrac)\{([^{}]*)\}\{([^{}]*)\}/g, (_x, _f, a: string, b: string) => (b.length > a.length ? b : a));
+    vis = vis.replace(/\\[a-zA-Z]+|[{}\s^_]/g, "");
+    w += Math.max(1, vis.length) * 700 + 900;
+    pos = st + m[0].length;
+  }
+  return w + wText(s.slice(pos));
+}
+
+export const plainLen = (text: unknown) => textWidth(text) / 1000.0;
+
+/** 표 칸 글 하나를 줄 목록으로. AI 가 가끔 쓰는 \begin{tabular}...\end{tabular} · \\ 도 줄바꿈으로 푼다 */
+export function cellLines(text: unknown): string[] {
+  let s = String(text || "");
+  s = s.replace(/\\begin\{(?:tabular|array)\}\{[^}]*\}/g, "").replace(/\\end\{(?:tabular|array)\}/g, "");
+  const lines = s.split(/\\\\|\n/).map((x) => x.trim()).filter((x) => x);
+  return lines.length ? lines : [""];
+}
