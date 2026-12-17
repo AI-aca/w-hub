@@ -275,7 +275,7 @@ export function brandKey(name: string): string {
 }
 
 export function backupKey(folder: string): { key: string; classification: string; name: string; at: string } {
-  const m = folder.trim().match(/^([AB])_(.+)_백업_(\d{8})_(\d{6})$/);
+  const m = folder.trim().normalize("NFC").match(/^([AB])_(.+)_백업_(\d{8})_(\d{6})$/); // 맥에서 받은 폴더 이름(NFD)도 같은 글자로(검수 Rv284 N1)
   if (!m) throw new Error("백업 폴더 이름이 '{A|B}_{이름}_백업_yyyyMMdd_HHmmss' 꼴이 아닙니다.");
   return { key: `bak:${m[3]}_${m[4]}`, classification: m[1], name: m[2], at: `${m[3]}_${m[4]}` };
 }

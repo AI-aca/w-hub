@@ -3,6 +3,7 @@
 // ① 처음: run --apply 가 배너 자리에 넣고 장부(job diag_banner)에 적음 · 대조 같음 · 다시 돌리면 같음 · undo 가 지움(다른 줄과 같은 방식)
 // ② 원장님이 화면에서 먼저 올린 배너가 있으면: 덮지 않고 건너뜀(개수) · 그 배너 그대로 · 장부에 안 적음 · undo 도 그대로 둠
 // ③ 옮긴 뒤 화면에서 배너를 바꾸면: 다시 돌려도 덮지 않고 건너뜀 · undo 는 바뀐 배너를 남김
+// ④ 좁은 틈(검수 Rv288 L3): touched 를 본 뒤 화면이 배너를 바꾸거나 지우면 Writer 의 고치기·지우기는 멈추고 되돌림(덮기·지우기·되살리기 없음)
 // 끝나면 옮긴 줄·흉내 낸 배너를 지워 빈 DB 로 돌려 둔다.
 import "../local/guard_first.ts"; // 맨 앞: 시험 DB 지킴이
 import { deepStrictEqual, ok, strictEqual } from "node:assert";
@@ -12,7 +13,9 @@ import { projectDiag } from "../../tools/migrate/diag_project.ts";
 import { type DiagSource, KINDS, parseDiag, type Records } from "../../tools/migrate/diag_sheet.ts";
 import { planDiag, runDiag, undoDiag } from "../../tools/migrate/diag_store.ts";
 import { sqlStore } from "../../tools/migrate/diag_store_sql.ts";
-import { WS } from "../../tools/migrate/diag_sql_write.ts";
+import { BANNER_MOVED, BY, Writer, WS } from "../../tools/migrate/diag_sql_write.ts";
+import type { Ledger } from "../../tools/migrate/diag_sql_read.ts";
+import { BANNER_KEY } from "../../tools/migrate/diag_sheet.ts";
 import { fakeSource } from "./diag_kit.ts";
 
 const URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
@@ -78,6 +81,25 @@ Deno.test("성적표 배너: 처음 넣기 · 화면에서 먼저 올린 배너�
     const u3 = await undoDiag(store, true);
     eq(u3.kept_touched["성적표 배너"], 1);
     eq((await banner())[0]?.updated_by, "원장 흉내");
+    await sql`delete from core.brand_assets where workspace_id = ${WS} and slot = 'banner'`;
+    await sql`delete from core.migration_rows where job = 'diag_banner'`;
+    // ④ Writer 를 바로 불러 '본 뒤 바뀜'을 만든다(장부에는 옮긴 배너가 있다고 둠)
+    await runDiag(store, rs, true);
+    const ledger4 = (): Ledger => new Map(KINDS.map((k) => [k, new Map(k === "banner" ? [[BANNER_KEY, { wid: 0, fp: "옛 지문" }]] : [])])) as Ledger;
+    const tryWrite = (f: (w: Writer) => Promise<unknown>) => sql.begin((tx) => f(new Writer(tx as never, ledger4()))).then(() => "끝남", (e) => String(e?.message ?? e));
+    await sql`update core.brand_assets set data = ${png(5)}, updated_by = '원장 흉내' where workspace_id = ${WS} and slot = 'banner' and center_id is null`;
+    eq(await tryWrite((w) => w.upsert("banner", rs.banner)), BANNER_MOVED, "고치기: 화면이 바꾼 배너면 멈춤");
+    eq(await tryWrite((w) => w.remove("banner", [BANNER_KEY])), BANNER_MOVED, "지우기: 화면이 바꾼 배너면 멈춤");
+    const [b4] = await banner();
+    eq([[...b4.data], b4.updated_by], [[...png(5)], "원장 흉내"], "화면 배너 그대로");
+    await sql`delete from core.brand_assets where workspace_id = ${WS} and slot = 'banner'`;
+    eq(await tryWrite((w) => w.upsert("banner", rs.banner)), BANNER_MOVED, "고치기: 화면이 지운 배너를 되살리지 않음");
+    eq((await banner()).length, 0);
+    eq(await tryWrite((w) => w.remove("banner", [BANNER_KEY])), "끝남", "지우기: 이미 없으면 그대로 끝남");
+    await sql`insert into core.brand_assets (workspace_id, slot, center_id, mime, data, width, height, updated_by) values (${WS}, 'banner', null, 'image/png', ${png(1)}, 2, 1, ${BY})`;
+    eq(await tryWrite((w) => w.upsert("banner", rs.banner)), "끝남", "옮긴 그대로면 고치기는 됨");
+    eq(await tryWrite((w) => w.remove("banner", [BANNER_KEY])), "끝남");
+    eq((await banner()).length, 0, "옮긴 그대로면 지우기도 됨");
   } finally {
     // 빈 DB 로: 남긴 배너·장부(옮긴 줄은 undo 가 지웠고, 사람이 고친 것으로 남긴 줄은 여기서)
     await sql`delete from core.brand_assets where workspace_id = ${WS} and slot = 'banner'`;

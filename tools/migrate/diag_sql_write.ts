@@ -10,6 +10,8 @@ import { JOB, type Ledger, type Tx, WS } from "./diag_sql_read.ts";
 
 export { WS };
 export const BY = "옛 자료(진단)";
+/** 옮기는 사이 화면에서 배너를 바꾸거나 지웠을 때 멈추는 글(검수 Rv288 L3) */
+export const BANNER_MOVED = "성적표 배너를 옮기는 사이 화면에서 배너를 바꾸거나 지웠습니다. 그 배너를 덮거나 지우거나 되살리지 않고 멈춥니다(모두 되돌림). 다시 돌리면 바뀐 배너는 건너뜁니다.";
 export const fpOf = (data: Record<string, unknown>) => createHash("md5").update(canonical(data)).digest("hex");
 
 type D = Record<string, unknown>;
@@ -154,10 +156,15 @@ export class Writer {
       }
       case "banner": {
         // 성적표 배너(core.brand_assets 작업공간 공통 banner 자리, 0036). 줄 번호가 없어 장부 wid 는 0. 화면에서 올린 배너가 있으면 diag_store_sql 이 touched 로 건너뛰게 해
-        //   여기까지 오지 않는다(그 사이 생겼으면 아래 넣기가 유일 규칙에 걸려 트랜잭션 전체가 되돌려짐 — 덮지 않음)
+        //   여기까지 오지 않는다(그 사이 생겼으면 아래 넣기가 유일 규칙에 걸려 트랜잭션 전체가 되돌려짐 — 덮지 않음).
+        //   고치기는 옮긴 그대로인 줄(updated_by = 옮기기)만: touched 를 본 뒤 화면 저장(brandSave — 이 잠금을 안 잡음)이 바꾼 줄은 0줄 → 멈추고 되돌림(검수 Rv288 L3)
         const bin = Uint8Array.from(atob(s(d.b64)), (c) => c.charCodeAt(0));
-        if (old != null && await upd(tx`update core.brand_assets set mime = ${s(d.mime)}, data = ${bin}, width = ${Number(d.width)}, height = ${Number(d.height)},
-            updated_at = now(), updated_by = ${BY} where workspace_id = ${WS} and slot = 'banner' and center_id is null returning 0 as id`) != null) return 0;
+        if (old != null) {
+          if (await upd(tx`update core.brand_assets set mime = ${s(d.mime)}, data = ${bin}, width = ${Number(d.width)}, height = ${Number(d.height)},
+            updated_at = now(), updated_by = ${BY} where workspace_id = ${WS} and slot = 'banner' and center_id is null and updated_by = ${BY} returning 0 as id`) != null) return 0;
+          throw new Error(BANNER_MOVED); // 바뀌었거나 지워졌음 — 다시 넣어 살리지도 않음
+        }
+        await this.bannerFree(); // 장부 밖 배너(화면에서 먼저 올림)가 그 사이 생겼으면 넣지 않고 멈춤
         await tx`insert into core.brand_assets (workspace_id, slot, center_id, mime, data, width, height, updated_by)
           values (${WS}, 'banner', null, ${s(d.mime)}, ${bin}, ${Number(d.width)}, ${Number(d.height)}, ${BY})`;
         return 0;
@@ -192,6 +199,12 @@ export class Writer {
     return att;
   }
 
+  /** 배너 자리에 화면에서 바꾼 배너(옮기기가 쓰지 않은 줄)가 있으면 멈춘다 — 트랜잭션째 되돌려 그 배너를 덮거나 지우지 않게(검수 Rv288 L3) */
+  private async bannerFree() {
+    const [o] = await this.tx`select updated_by from core.brand_assets where workspace_id = ${WS} and slot = 'banner' and center_id is null and updated_by <> ${BY}`;
+    if (o) throw new Error(BANNER_MOVED);
+  }
+
   /** 'diag' 과목 아래 문항 점수가 하나도 없는 옮긴 꼴 문항(문제은행 문항과 잇지 않은 것)을 지운다 */
   private async dropOrphanItems(aid: number) {
     await this.tx`delete from assess.items i using assess.sections c where c.id = i.section_id and c.assessment_id = ${aid} and c.key = 'diag'
@@ -223,7 +236,9 @@ export class Writer {
         }
         case "comments": await tx`delete from assess.attempt_comments where id = any(${wids}::bigint[])`; break;
         case "prompts": await tx`delete from ai.prompts where id = any(${wids}::bigint[])`; break;
-        case "banner": await tx`delete from core.brand_assets where workspace_id = ${WS} and slot = 'banner' and center_id is null`; break;
+        case "banner": // 옮긴 그대로인 배너만 지운다(그 사이 화면에서 바꿨으면 멈추고 되돌림 — 검수 Rv288 L3)
+          if (!(await tx`delete from core.brand_assets where workspace_id = ${WS} and slot = 'banner' and center_id is null and updated_by = ${BY} returning 1 as x`).length) await this.bannerFree();
+          break;
         case "settings": break;
       }
     }

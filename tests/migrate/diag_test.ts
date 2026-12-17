@@ -187,6 +187,10 @@ Deno.test("작은 규칙: 드라이브 주소·백업 이름·JSON 시트·지�
   strictEqual(driveId("https://drive.google.com/thumbnail?id=AbCdEfGhIjKl&sz=w1000"), "AbCdEfGhIjKl");
   strictEqual(driveId("https://example.test/a.png"), null);
   deepStrictEqual(backupKey("B_가상_백업_20260101_000000"), { key: "bak:20260101_000000", classification: "B", name: "가상", at: "20260101_000000" });
+  // 맥에서 받은 폴더 이름(NFD — 한글이 자모로 풀림)도 같은 열쇠·같은 이름(NFC)으로(검수 Rv284 N1)
+  const nfd = " A_가상반_백업_20260102_030405 ".normalize("NFD");
+  strictEqual(nfd.includes("_백업_"), false, "NFD 글자는 그대로는 '_백업_' 과 다름");
+  deepStrictEqual(backupKey(nfd), { key: "bak:20260102_030405", classification: "A", name: "가상반", at: "20260102_030405" });
   deepStrictEqual(sheetFromJson("x", [{ a: 1, b: "가" }, { a: 2, b: null }]).rows, [["a", "b"], [1, "가"], [2, ""]]);
   deepStrictEqual(sheetFromJson("x", { name: "y", rows: [[1, true]] }), { name: "y", rows: [[1, true]] });
   strictEqual(canonical({ b: 1, a: [1, { d: undefined, c: -0 }] }), '{"a":[1,{"c":0}],"b":1}');
