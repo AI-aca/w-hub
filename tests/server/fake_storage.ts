@@ -34,7 +34,9 @@ export function serveStorage(port: number): FakeStorage {
     const v = p.match(/^\/object\/sign\/([^/]+)\/(.+)$/);
     if (v && req.method === "GET" && (u.searchParams.get("token") ?? "").startsWith("view-")) {
       const f = files.get(`${v[1]}/${v[2]}`);
-      return f ? new Response(f.slice(), { headers: { "content-type": "application/pdf" } }) : json({ error: "not found" }, 400);
+      // 쪽 그림(JPEG 머리 FF D8 FF)은 image/jpeg — 화면이 회전 보정 때 <img crossOrigin> 으로 읽는다(실제 저장소처럼 CORS 허용)
+      const type = f && f[0] === 0xff && f[1] === 0xd8 && f[2] === 0xff ? "image/jpeg" : "application/pdf";
+      return f ? new Response(f.slice(), { headers: { "content-type": type, "access-control-allow-origin": "*" } }) : json({ error: "not found" }, 400);
     }
     if (req.headers.get("authorization") !== `Bearer ${FAKE_KEY}` || req.headers.get("apikey") !== FAKE_KEY) return json({ error: "unauthorized" }, 401);
     if (m && req.method === "POST") {

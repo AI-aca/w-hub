@@ -3,6 +3,8 @@
 //   PDF(inline_data) → 가상 생기부 글자 + 올린 파일 글자 그대로 ·<<A1>> <<A2>> <<A3>> <<GATE>> → 가상 근거(makeExtract 씨앗 63)를 넷으로 나눈 것 · ADVICE → 가상 조언.
 //   <<ESSAY>> → 자소서 AI 도움받기·체크리스트용 가상 글(마크다운) · <<IQ>> → 예상질문 가상 묶음 둘(JSON).
 //   표지가 없으면 400 '가짜 AI: 이 시험이 정하지 않은 지시문'(밖으로 나가지 않음 — 예전에는 가짜 키로 실제 구글에 가서 400 을 받았다).
+//   시험지로 AI 분석(항목 150): <<EX_ORIENT>>{"f1p2":90}<<END>> → 그 쪽 돌림 · <<EX_READ>>{시험 정보}<<END>> → 첫 쪽에 그 시험 정보(detected_meta, 스캔 PDF 면 쪽 둘의 배열) ·
+//   <<EX_ANALYZE>> → 가상 문항 셋(EXAM_QS) · <<EX_SUMMARY>> → 가상 총평(EXAM_SUMMARY). 표지 뒤 JSON 은 화면 시험이 지시문에 넣는다.
 // 부른 기록은 시험 서버의 가짜 구글 포트 /ai-calls(GET 보기 · DELETE 비우기)로 본다(serve.ts).
 import { makeExtract, rng } from "../server/wadmission/gen.ts";
 
@@ -15,6 +17,30 @@ const keys = Object.keys(FULL), part = (i: number) => Object.fromEntries(keys.fi
 export const FAKE_IQ = [1, 2].map((i) => ({ qNum: i, mainCategory: "가상 대분류", subCategory: `가상 AI 중분류 ${i}`, subTitle: `가상 AI 소제목 ${i}`,
   mainQuestion: `가상 AI 면접 질문 ${i}`, intention: `가상 AI 의도 ${i}`, tailQuestions: [`가상 AI 꼬리 ${i}`] }));
 const ADVICE = { summary: "가상 종합 의견", itemAdvice: [], plan: [{ id: 1, what: "가상 할 일", how: "가상 방법" }], finalChecks: ["가상 점검"], penaltyWarnings: ["가상 주의"] };
+
+/** 시험지로 AI 분석의 가상 문항(③)·총평(④) — 화면 시험이 같은 글로 확인. 셋째 문항 난이도 특상은 선택 목록 밖(검수에서 고르게) */
+export const EXAM_QS = [
+  { id: "q1", number: "1", question_format: "객관식", content: "가상 일차함수 그래프의 기울기", unit: "", difficulty: "중", difficulty_reason: "기본 개념", note: "", uncertain: [] },
+  { id: "q2", number: "2", question_format: "객관식", content: "가상 연립방정식 활용", unit: "", difficulty: "상", difficulty_reason: "계산 단계가 많음", note: "", uncertain: [] },
+  { id: "q3", number: "서답형 1", question_format: "서답형", content: "가상 확률 서술", unit: "", difficulty: "특상", difficulty_reason: "서술", note: "", uncertain: ["difficulty"] },
+];
+export const EXAM_SUMMARY = "가상 총평: 개념과 계산이 고르게 출제되었습니다.";
+const between = (t: string, mark: string): J => { try { return JSON.parse(t.split(mark)[1]?.split("<<END>>")[0] || "{}") as J; } catch { return {}; } };
+function examReply(kind: string, text: string): string {
+  if (kind === "ORIENT") { const page = text.match(/\[page_id\] (f\d+p\d+)/)?.[1] ?? ""; return JSON.stringify({ page_id: page, rotate_cw: Number(between(text, "<<EX_ORIENT>>")[page] ?? 0), review_reason: "" }); }
+  // 스캔 PDF 바로 분석(서버가 [입력] 에 "pdf":true·"file":"f<순서>" 를 넣음): 쪽 둘의 배열, 첫 쪽에 시험 정보
+  if (kind === "READ" && /"pdf":true/.test(text)) {
+    const file = text.match(/"file":"(f\d+)"/)?.[1] ?? "f1";
+    return JSON.stringify([1, 2].map((n) => ({ page_id: `${file}p${n}`, kind: "시험문항", questions: [{ number: String(n), blocks: [{ type: "text", text: `가상 PDF 문항 글 ${n}` }] }],
+      detected_meta: n === 1 ? between(text, "<<EX_READ>>") : null })));
+  }
+  if (kind === "READ") {
+    const page = text.match(/"page_id":"(f\d+p\d+)"/)?.[1] ?? "";
+    return JSON.stringify({ page_id: page, kind: "시험문항", questions: [{ number: "1", blocks: [{ type: "text", text: "가상 문항 글" }] }], detected_meta: page === "f1p1" ? between(text, "<<EX_READ>>") : null });
+  }
+  if (kind === "ANALYZE") return JSON.stringify({ subject_check: "match", questions: EXAM_QS });
+  return EXAM_SUMMARY;
+}
 
 /** 이 표지들을 지시문으로 넣으면 진단 한 번(글자 바꾸기 → 근거 뽑기 넷 → 조언)이 가짜 AI 로 끝까지 돈다 */
 export const FAKE_PROMPTS: Record<string, string> = {
@@ -32,6 +58,11 @@ export function installFakeAi(): AiCall[] {
     let parts: J[] = [];
     try { parts = (JSON.parse(String(init?.body)).contents?.[0]?.parts ?? []) as J[]; } catch { /* 아래에서 모르는 지시문 */ }
     const text = parts.map((p) => String(p.text ?? "")).join("");
+    const ex = text.match(/<<EX_(ORIENT|READ|ANALYZE|SUMMARY)>>/)?.[1];
+    if (ex) {
+      calls.push({ kind: `exam_${ex.toLowerCase()}`, text: text.slice(0, 200) });
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: examReply(ex, text) }] } }] }), { headers: { "content-type": "application/json" } });
+    }
     const kind = parts[0]?.inline_data ? "pdf" : (text.match(/<<(A1|A2|A3|GATE|ESSAY|IQ)>>/)?.[1] ?? (text.startsWith("ADVICE") ? "advice" : "?"));
     calls.push({ kind, text: text.slice(0, 200) });
     if (kind === "?") return new Response(JSON.stringify({ error: { message: "가짜 AI: 이 시험이 정하지 않은 지시문" } }), { status: 400 });
