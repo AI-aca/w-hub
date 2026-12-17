@@ -123,7 +123,7 @@ function below(app: App, key: string): TemplateResult {
   };
   const ai = async () => {
     R.busy = true; redrawViewer();
-    try { const x = await api<{ comments: Comment[] }>("diagCommentAi", { attempt_id: Number(key) }); r.comments = x.comments; toast("AI 코멘트를 만들었습니다.", "ok"); reloadViewer(); }
+    try { const x = await api<{ comments: Comment[] }>("diagCommentAi", { attempt_id: Number(key), cls: R.cls.get(key) ?? "" }); r.comments = x.comments; toast("AI 코멘트를 만들었습니다.", "ok"); reloadViewer(); }
     catch (e) { toast(errMsg(e), "bad"); }
     R.busy = false; redrawViewer();
   };

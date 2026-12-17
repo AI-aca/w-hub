@@ -15,7 +15,7 @@ export const WS = "yonsei";
 export const opts = { sanitizeOps: false, sanitizeResources: false };
 
 /** 가짜 AI: mode ok = 채점 {score, feedback} · 코멘트 {comment} / {comments}, err = 500 */
-export const AI = { mode: "ok" as "ok" | "err" | "bad", score: 3, calls: [] as string[] };
+export const AI = { mode: "ok" as "ok" | "err" | "bad", score: 3, comment: "가상 종합 코멘트", calls: [] as string[] };
 const real = globalThis.fetch;
 globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
   const url = String(u);
@@ -25,7 +25,7 @@ globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
   if (AI.mode === "err") return new Response(JSON.stringify({ error: { message: "가상 오류" } }), { status: 500 });
   const out = AI.mode === "bad" ? "읽을 수 없는 글"
     : text.includes("<<GRADE>>") ? JSON.stringify({ score: AI.score, feedback: "가상 채점 풀이" })
-    : text.includes("<<OVERALL>>") ? JSON.stringify({ comment: "가상 종합 코멘트" })
+    : text.includes("<<OVERALL>>") ? JSON.stringify({ comment: AI.comment })
     : JSON.stringify({ comments: { Reading: "가상 독해 코멘트", Grammar: "가상 문법 코멘트" } });
   return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: out }] } }] }));
 }) as typeof fetch;

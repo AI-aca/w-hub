@@ -134,6 +134,16 @@ Deno.test({ name: "⑦ 성적표 · 학급 평균 · 통계 · 코멘트(손·AI
   const ai = ok200(await W("de", "diagCommentAi", { attempt_id: P.manual }));
   const byK = (k: string, s = "") => ai.comments.find((c: J) => c.kind === k && c.section === s);
   eq([byK("overall").body, byK("overall").source, byK("section", "Reading").body, byK("note").body], ["가상 종합 코멘트", "ai", "가상 독해 코멘트", "가상 기타사항"]);
+  // AI 자료: 전체 평균 · 비교 학급(고른 가상B반) 평균·학급 안 백분위 · 이름은 자리표만(받은 글에서 서버가 이름으로 바꿈)
+  AI.calls.length = 0; AI.comment = "{{이름}} 학생은 가상 종합";
+  const ai2 = ok200(await W("de", "diagCommentAi", { attempt_id: P.manual, cls: "가상B반" }));
+  eq(ai2.comments.find((c: J) => c.kind === "overall").body, "가상수동 학생은 가상 종합", "자리표 → 이름");
+  ok(AI.calls.length === 2 && AI.calls.every((t) => t.includes("{{이름}}") && !t.includes("가상수동")), "바깥 AI 에 이름 없음");
+  const sent = JSON.parse(AI.calls[0].slice(AI.calls[0].indexOf("[자료]") + 5));
+  eq([sent.compare.label, sent.compare.class, sent.compare.below, sent.compare.total_avg], ["권장학급", "가상B반", false, 3], "비교 학급 = 고른 학급, 평균 = 설정 값");
+  ok(typeof sent.compare.total_pct === "number" || sent.compare.total_pct === null);
+  ok(typeof sent.overall.avg === "number" && sent.sections.every((x: J) => typeof x.avg === "number" && x.class_avg != null), "전체 평균·학급 평균");
+  AI.comment = "가상 종합 코멘트";
   await sql`delete from ai.prompts where workspace_id = 'yonsei' and area = 'diag' and key = 'overall'`;
   eq(no(await W("de", "diagCommentAi", { attempt_id: P.manual }), 409).code, "ai_off", "지시문 없음");
   await AIKEYS();

@@ -21,7 +21,7 @@ interface One { key: string; name: string; version: number; current: number; con
 const HELP: Record<string, { when: string; data: string; shape: string }> = {
   common: { when: "아래 세 지시문 맨 앞에 늘 붙습니다(말투·금지 표현·학년별 어조처럼 모두에 쓰는 규칙).", data: "코멘트 자료에는 학년(grade)이 들어 있어 학년별 말투를 나눌 수 있습니다.", shape: "따로 없음" },
   grade: { when: "제출한 응시의 서술형·주관형 문항(답이 있고 점수가 빈 것)을 하나씩 매길 때.", data: "section(영역) · bundle(묶음 지문) · question(문항) · passage(개별 지문) · model_answer(모범답안) · answers(듣기 문항만 정답 목록) · student(학생 답) · max_score(배점)", shape: "{\"score\": 점수, \"feedback\": \"채점 근거\"}" },
-  overall: { when: "성적표에서 [AI 로 종합·영역 코멘트 만들기]를 누를 때 — 종합 코멘트.", data: "grade(학년) · total·max(총점·만점) · overall(전체 백분위 pct · 성취 수준 level · 수준 글 label · 응시자 수 population) · sections(영역마다 점수·만점·백분위·성취 수준) · difficulties(난이도마다 점수·만점) · wrong(틀린 문항의 번호·영역·세부 유형·난이도)", shape: "{\"comment\": \"종합 코멘트\"}" },
+  overall: { when: "성적표에서 [AI 로 종합·영역 코멘트 만들기]를 누를 때 — 종합 코멘트.", data: "name(이름 자리표 {{이름}} — 그대로 쓰면 저장할 때 학생 이름으로 바뀜) · grade(학년) · total·max(총점·만점) · overall(전체 백분위 pct · 성취 수준 level · 수준 글 label · 응시자 수 population · 전체 평균 avg) · sections(영역마다 점수·만점·백분위·성취 수준·전체 평균 avg·비교 학급 평균 class_avg) · compare(비교 학급: label 권장학급/최저학급 · class 이름 · total_avg 총점 평균 · total_pct 학급 안 총점 백분위, 최저학급이면 둘 다 빈 값) · difficulties(난이도마다 점수·만점) · wrong(틀린 문항의 번호·영역·세부 유형·난이도)", shape: "{\"comment\": \"종합 코멘트\"}" },
   section: { when: "같은 단추 — 영역별 코멘트(다섯 영역을 한 번에).", data: "종합과 같은 자료 + sections_ko(영역 한글 이름)", shape: "{\"comments\": {\"Listening\": \"…\", \"Reading\": \"…\", \"Writing\": \"…\", \"Vocabulary\": \"…\", \"Grammar\": \"…\"}}" },
 };
 

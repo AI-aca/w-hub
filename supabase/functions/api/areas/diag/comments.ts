@@ -1,14 +1,42 @@
 // 온라인 진단 › 성적표 코멘트(성적·온라인 진단 편집): 종합 · 영역별 5 · 기타사항. 원본 학생DB 30~32열 · generateOverallComment·generateSectionComments.
 //   선생님이 고쳐 쓰기(source teacher) · AI 로 만들기(source ai — 지시문 ai.prompts 영역 diag 의 overall·section, 없으면 까닭을 알림).
 //   AI 를 기다리는 동안 DB 연결을 잡지 않는다(after 훅). AI 로 만들면 그 응시의 종합·영역 코멘트를 새 글로 바꾼다(기타사항은 그대로).
+//   AI 자료(원본 generateOverallComment 8345~ · generateSectionComments 8758~ 이 글에 넣던 값): 점수·백분위·성취 수준 + 전체 평균(총점·영역) +
+//   비교 학급(원본 권장학급 = 성적표 화면에서 고른 학급, 그 학급이 미달반이면 최저학급) 평균 + 권장학급 안 총점 백분위(최저학급이면 빈 값 — 원본과 같음).
+//   값은 lib/diag_calc.ts 의 계산(allAvg · classAvg · lowestClassName · isBelow · shifts · classUpperPct)으로만 낸다.
+//   학생 이름은 바깥 AI 로 보내지 않는다: 자료의 이름 칸은 자리표 {{이름}}, 받은 글의 자리표를 서버가 이름으로 바꿔 저장한다.
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { fail } from "../../lib/util.ts";
 import { oneOf, textIn } from "../../lib/bank_data.ts";
-import { SECTIONS } from "../../lib/diag_calc.ts";
+import { allAvg, AVG_KEY, classAvg, classUpperPct, isBelow, lowestClassName, normGrade, SECTIONS, shifts } from "../../lib/diag_calc.ts";
 import { afterAi, aiComments } from "../../lib/diag_ai.ts";
-import { attemptOf, DIAG, reportOf } from "../../lib/diag_data.ts";
+import { type AttemptRow, attemptOf, classCtx, DIAG, reportOf } from "../../lib/diag_data.ts";
+
+/** AI 에 보내는 이름 자리표(받은 글에서 서버가 학생 이름으로 바꾼다) */
+export const NAME_SLOT = "{{이름}}";
+const named = (t: string, name: string) => t.replace(/\{\{\s*이름\s*\}\}/g, name);
+
+/** AI 코멘트 자료. cls = 성적표 화면에서 고른 비교 학급(없으면 등록 학급 → 추천 학급, reportOf 와 같음) */
+async function aiData(tx: Tx, ws: string, a: AttemptRow, cls: string) {
+  const r = await reportOf(tx, ws, a, cls);
+  const ctx = await classCtx(tx, ws, a.assessment_id);
+  const grade = normGrade(a.grade_at), all = allAvg(ctx);
+  const low = !!r.chosen && !!grade && isBelow(ctx, grade, r.chosen);
+  const target = low ? lowestClassName(ctx, grade) : r.chosen || null;
+  const avg = target && grade ? classAvg(ctx, target, grade) : null;
+  const shift = shifts(ctx, { grade: grade || null, class_name: a.class_name || null }, r.chosen).total;
+  return {
+    name: NAME_SLOT, grade: r.attempt.grade, total: r.attempt.total, max: r.attempt.max,
+    overall: { ...r.overall, avg: all.total },
+    sections: r.sections.map((s) => ({ ...s, avg: all[AVG_KEY[s.key]], class_avg: avg ? avg[s.key] ?? 0 : null })),
+    compare: { label: low ? "최저학급" : "권장학급", class: target, below: low,
+      total_avg: low || !avg ? null : avg.total ?? 0, total_pct: low || !target || !grade ? null : classUpperPct(ctx, grade, target, a.total_score, shift) },
+    difficulties: r.difficulties,
+    wrong: r.items.filter((i) => i.correct === false).map((i) => ({ no: i.no, section: i.section, sub_type: i.sub_type, difficulty: i.difficulty })),
+  };
+}
 
 const listOf = async (tx: Tx, id: number) => (await tx`select kind, section, body, source, ver from assess.attempt_comments where attempt_id = ${id} order by kind, section`).map((c) => ({ ...c }));
 
@@ -35,22 +63,19 @@ export default [
     },
   }),
 
-  /** AI 로 만들기: { attempt_id } → comments(종합·영역 5 새 글) · AI 를 쓸 수 없으면 409 와 까닭 */
+  /** AI 로 만들기: { attempt_id, cls?(성적표 화면의 비교 학급) } → comments(종합·영역 5 새 글) · AI 를 쓸 수 없으면 409 와 까닭 */
   defineAction({
     name: "diagCommentAi", who: { area: DIAG, need: "editor" },
     run: async ({ tx, ws, me, body }) => {
       const a = await attemptOf(tx, ws, body.attempt_id);
       if (a.status !== "submitted" || a.total_score == null) fail("점수가 있는 응시만 코멘트를 만들 수 있습니다.", 409, "not_graded");
-      const r = await reportOf(tx, ws, a);
+      const cls = typeof body.cls === "string" ? body.cls.trim().slice(0, 40) : "";
+      const data = await aiData(tx, ws, a, cls);
       await log(tx, me.email, "진단 AI 코멘트 만들기", { id: a.id }, ws, DIAG);
-      return {
-        id: a.id, by: me.email,
-        data: { grade: r.attempt.grade, total: r.attempt.total, max: r.attempt.max, overall: r.overall, sections: r.sections, difficulties: r.difficulties,
-          wrong: r.items.filter((i) => i.correct === false).map((i) => ({ no: i.no, section: i.section, sub_type: i.sub_type, difficulty: i.difficulty })) },
-      };
+      return { id: a.id, by: me.email, name: a.taker_name, data };
     },
     after: async (prep, { ws }) => {
-      const p = prep as { id: number; by: string; data: unknown };
+      const p = prep as { id: number; by: string; name: string; data: unknown };
       const out = await aiComments(ws, p.data, Date.now() + 120_000);
       if ("error" in out) fail(out.error, 409, "ai_off");
       const c = out as { overall: string; sections: Partial<Record<string, string>>; model: string };
@@ -60,8 +85,8 @@ export default [
             on conflict (attempt_id, kind, section) do update set body = excluded.body, source = 'ai', model = excluded.model, ver = assess.attempt_comments.ver + 1,
             updated_by = excluded.updated_by, updated_at = now()`;
         };
-        if (c.overall) await put("overall", "", c.overall);
-        for (const k of SECTIONS) if (c.sections[k]) await put("section", k, c.sections[k]!);
+        if (c.overall) await put("overall", "", named(c.overall, p.name));
+        for (const k of SECTIONS) if (c.sections[k]) await put("section", k, named(c.sections[k]!, p.name));
         return { ok: true, comments: await listOf(tx, p.id) };
       });
     },
