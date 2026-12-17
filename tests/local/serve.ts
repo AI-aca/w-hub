@@ -17,7 +17,10 @@ if (!Deno.env.get("SUPABASE_DB_URL")) {
   const to = resolve(Deno.env.toObject())!;
   Deno.env.set("SUPABASE_DB_URL", `postgres://postgres@${to.host}:${to.port}/${encodeURIComponent(to.database)}`);
 }
-Deno.env.set("WHUB_GOOGLE_JWKS_URL", `http://localhost:${SIGN_PORT}/certs`);
+// 로그인 검증 열쇠(JWKS)는 이 프로세스 안에서 두 번 건너 받는다(서버 함수 → /certs → 가짜 열쇠 서버). localhost 로 부르면 Windows 에서 ::1 을 먼저 두드리다
+//   한 번에 약 350ms 씩 늦어(127.0.0.1 은 약 10ms) PC 가 바쁠 때 jose 의 5초 한도에 가까워진다 — 듣는 곳(Deno.serve 기본 0.0.0.0)과 같은 IPv4 주소로 부른다
+const LOOP = "127.0.0.1";
+Deno.env.set("WHUB_GOOGLE_JWKS_URL", `http://${LOOP}:${SIGN_PORT}/certs`);
 Deno.env.set("WHUB_GOOGLE_ISSUER", TEST_ISSUER);
 Deno.env.set("WHUB_GOOGLE_CLIENT_ID", TEST_CLIENT_ID);
 Deno.env.set("WHUB_OWNER_EMAILS", "owner@test.kr");
@@ -38,7 +41,7 @@ const jwks = serveJwks(JWKS_PORT);
 Deno.serve({ port: SIGN_PORT, onListen: () => {} }, async (req) => {
   const u = new URL(req.url);
   const cors = { "Access-Control-Allow-Origin": "*" };
-  if (u.pathname === "/certs") return await fetch(`http://localhost:${JWKS_PORT}/certs`);
+  if (u.pathname === "/certs") return await fetch(`http://${LOOP}:${JWKS_PORT}/certs`);
   // 가짜 AI 를 부른 기록(시험이 '진짜로 AI 단계를 거쳤는지' 본다). DELETE 는 비우기
   if (u.pathname === "/ai-calls") {
     if (req.method === "DELETE") aiCalls.length = 0;
@@ -53,4 +56,26 @@ Deno.serve({ port: SIGN_PORT, onListen: () => {} }, async (req) => {
 void jwks;
 
 const { handle } = await import("../../supabase/functions/api/handler.ts");
-Deno.serve({ port: API_PORT, onListen: () => console.log(`api :${API_PORT} ready`) }, (req) => handle(req));
+// 로그인이 토큰 없이 끝나면(검증 실패 401 · 너무 많음 429 · 서버 오류 등) 까닭을 시험 서버 기록(verify.sh 의 whub-serve*.log)에 남긴다 — 로컬 로그인 흔들림을 가리려고.
+//   서버 함수는 jose 의 실패 까닭을 감추므로(lib/auth.ts) 그 순간 열쇠 주소를 한 번 더 불러 받는지·몇 ms 걸리는지도 같이 적는다. 승인 대기(state)는 실패가 아니라 적지 않는다.
+async function jwksProbe(): Promise<string> {
+  const t = Date.now();
+  try { const r = await fetch(Deno.env.get("WHUB_GOOGLE_JWKS_URL")!, { signal: AbortSignal.timeout(10_000) }); await r.body?.cancel(); return `${r.status} ${Date.now() - t}ms`; }
+  catch (e) { return `실패 ${(e as Error).name} ${Date.now() - t}ms`; }
+}
+Deno.serve({ port: API_PORT, onListen: () => console.log(`api :${API_PORT} ready`) }, async (req) => {
+  if (req.method !== "POST") return await handle(req);
+  const text = await req.text();
+  const t0 = Date.now();
+  const res = await handle(new Request(req.url, { method: req.method, headers: req.headers, body: text }));
+  let action = "";
+  try { action = JSON.parse(text)?.action ?? ""; } catch { /* JSON 이 아니면 로그인 아님 */ }
+  if (action !== "login") return res;
+  const ms = Date.now() - t0;
+  let out: { token?: string; state?: string; error?: string; code?: string } = {};
+  try { out = await res.clone().json(); } catch { /* 몸이 JSON 이 아니면 아래에서 상태만 적는다 */ }
+  if (!out.token && !out.state) {
+    console.log(`[로그인 실패] ${new Date().toISOString()} 상태=${res.status} 걸림=${ms}ms 코드=${out.code ?? "-"} 오류=${out.error ?? "-"} 그 뒤 열쇠 받기=${await jwksProbe()}`);
+  }
+  return res;
+});
