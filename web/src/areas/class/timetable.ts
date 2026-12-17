@@ -170,7 +170,7 @@ export function summaryMain(app: App): TemplateResult {
       ${cls.map((c) => { const cur = s.cells.find((x) => x.class_id === c.id); return html`<td class=${ed ? "click" : ""}
         @click=${() => ed && editCell(`${WD[s.weekday]} ${s.start_t} · ${c.name}`, cur, c.id, (n) => saveCell(app, "slot", s, c.id, `${WD[s.weekday]} ${s.start_t} ${c.name}`, n))}>${cellView(cur)}</td>`; })}
     </tr>`)}</tbody></table></div>` : html`<div class="card"><div class="empty">시간대가 없습니다. ${ed ? "‘+ 시간대 추가’로 요일·시간을 넣으세요." : ""}</div></div>`}
-    <div class="note" style="margin-top:8px">칸을 누르면 과목·강사를 고칩니다. 요일·시간 칸을 누르면 시간을 고치거나 지웁니다.</div></div>`;
+    ${ed ? html`<div class="note" style="margin-top:8px">칸을 누르면 과목·강사를 고칩니다. 요일·시간 칸을 누르면 시간을 고치거나 지웁니다.</div>` : nothing}</div>`;
 }
 
 function editSession(app: App, s: Session | null, kind: "class" | "holiday"): void {
@@ -255,5 +255,5 @@ export function detailMain(app: App): TemplateResult {
               : cur && score && go(app.ws, "class", String(S.termId), "input", String(s.id), String(c.id))}>${cellView(cur, nth.get(`${s.id}:${c.id}`))}</td>`; })}
       </tr>`;
     })}</tbody></table></div>` : html`<div class="card"><div class="empty">회차가 없습니다. ${ed ? "‘주차 일괄 생성’으로 요약 틀을 날짜에 복사하거나 ‘+ 회차 추가’를 쓰세요." : ""}</div></div>`}
-    <div class="note" style="margin-top:8px">날짜·시간 칸을 누르면 회차를 고치거나 지웁니다. 반 칸을 누르면 과목·강사를 고칩니다.</div></div>`;
+    ${ed ? html`<div class="note" style="margin-top:8px">날짜·시간 칸을 누르면 회차를 고치거나 지웁니다. 반 칸을 누르면 과목·강사를 고칩니다.</div>` : score ? html`<div class="note" style="margin-top:8px">반 칸을 누르면 그 회차·그 반의 성적 입력으로 갑니다.</div>` : nothing}</div>`;
 }
