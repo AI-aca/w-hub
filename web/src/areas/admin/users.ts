@@ -72,7 +72,6 @@ export function usersMain(app: App): TemplateResult {
   // 주 단추는 화면에 하나 — 머리의 주 단추 자리(primary, 화면_기준 3-3)
   return html`${head({ title: "계정·권한", primary: html`<button class="btn pri" @click=${() => editUser(app, null)}>+ 계정 추가</button>` })}
     <div class="content">
-      <p class="note" style="margin-top:0">처음 로그인한 선생님은 '승인 대기'로 들어옵니다. 눌러서 승인하고, 쓸 영역(학생·모의고사·내신·실전특강…)과 권한 단계를 정하세요. 한 사람이 여러 영역을 가질 수 있습니다.</p>
       <div class="card" style="overflow:auto">${d ? table(d.users, cols, S.t, { redraw: app.redraw, narrow, onRow: (u) => editUser(app, u) }) : S.err ? failHere(S.err, () => { S.err = ""; app.redraw(); }) : html`<div class="loading">불러오는 중…</div>`}</div>
     </div>`;
 }

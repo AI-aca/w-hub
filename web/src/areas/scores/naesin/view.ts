@@ -72,7 +72,7 @@ function main(app: App, want: string, cond: TemplateResult): TemplateResult {
     : undefined;
   const hd = head({
     title: scr, cond, chips,
-    actions: html`${toReport}${logBtn}<button class="btn" @click=${naesinHelp}>사용법 안내</button>`,
+    actions: html`${toReport}<button class="btn" @click=${naesinHelp}>사용법 안내</button>${logBtn}`,
     save: tab === "input" && N.subject ? naesinSave(app) : undefined,
   });
   if (!N.subject) return html`${hd}<div class="content"><div class="card"><div class="empty">과목이 없습니다. 관리 권한이 있는 분이 과목을 만들면 보입니다.</div></div></div>`;
