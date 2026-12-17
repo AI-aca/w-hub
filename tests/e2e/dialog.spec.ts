@@ -531,6 +531,22 @@ for (const [w, h] of WIDTHS) {
   });
 }
 
+test("알림: 실패 알림 둘이 남아 있어도 방금 난 성공 알림은 보임(가장 오래된 실패 알림이 '외 1건'으로 숨음 — #280 CI naesin_ai 270)", async ({ page }) => {
+  await owner(page, `/#/weiz/class/${term}/overview`);
+  await expect(page.locator(".head h1")).toHaveText("수업 현황");
+  const shown = page.locator("#toasts .toast:not(.out):not(.more):visible");
+  for (const m of ["가상 실패 가", "가상 실패 나"]) await page.evaluate((m) => import("/src/shared/ui/ui.ts").then((u) => u.toast(m, "bad")), m);
+  await expect(shown).toHaveText([/가상 실패 가/, /가상 실패 나/]);
+  await page.waitForTimeout(1200);
+  await page.evaluate(() => import("/src/shared/ui/ui.ts").then((u) => u.toast("가상 성공 다", "ok")));
+  await expect(shown, "방금 난 성공 알림은 보이고, 숨는 것은 가장 오래된 실패 알림").toHaveText([/가상 실패 나/, "가상 성공 다"]);
+  await expect(page.locator("#toasts .toast.more")).toHaveText("외 1건");
+  // 성공 알림이 빠지면 숨었던 실패 알림이 다시 보임
+  await page.locator("#toasts .toast.ok", { hasText: "가상 성공 다" }).click();
+  await expect(shown).toHaveText([/가상 실패 가/, /가상 실패 나/]);
+  await expect(page.locator("#toasts .toast.more")).toHaveCount(0);
+  for (const x of await page.locator("#toasts").getByRole("button", { name: "알림 닫기", exact: true }).all()) await x.click();
+});
 test("알림: 읽고 있는 알림(커서·마우스가 안에 있음)은 1초 뒤 새 알림이 와도 접히지 않고 커서도 그대로(#280 검수 1)", async ({ page }) => {
   await owner(page, `/#/weiz/class/${term}/overview`);
   await expect(page.locator(".head h1")).toHaveText("수업 현황");

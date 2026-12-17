@@ -102,13 +102,15 @@ export function toast(msg: string, kind: "" | "ok" | "bad" = "", o: ToastOpt = {
   }
   armToast(el);
 }
-/** 둘까지 보이고 나머지는 숨긴 채 맨 위 '외 n건' 한 줄로 묶는다. 숨기는 차례: 오래된 보통·성공 알림 먼저, 그다음 오래된 실패·꼭 볼 알림(성공 알림이 실패 글·[되돌리기]를 가리지 않게).
+/** 둘까지 보이고 나머지는 숨긴 채 맨 위 '외 n건' 한 줄로 묶는다. 맨 뒤(방금 난) 알림은 늘 보인다 — 실패 알림 둘이 남아 있어도 새 성공 알림이 숨지 않게(#280 CI naesin_ai 270).
+ *  숨기는 차례(방금 난 것을 뺀 앞 알림 가운데): 오래된 보통·성공 알림 먼저, 그다음 오래된 실패·꼭 볼 알림(성공 알림이 실패 글·[되돌리기]를 가리지 않게).
  *  숨은 알림은 남는 시간을 세지 않는다(보인 뒤부터 셈) */
 function restack(box: HTMLElement | null): void {
   if (!box) return;
   const live = [...box.querySelectorAll<HTMLElement>(":scope > .toast:not(.out):not(.more)")];
   const hide = Math.max(0, live.length - TOAST_MAX);
-  const off = new Set([...live.filter(folds), ...live.filter((x) => !folds(x))].slice(0, hide));
+  const older = live.slice(0, -1);
+  const off = new Set([...older.filter(folds), ...older.filter((x) => !folds(x))].slice(0, hide));
   live.forEach((el) => {
     const was = el.hidden;
     el.hidden = off.has(el);
