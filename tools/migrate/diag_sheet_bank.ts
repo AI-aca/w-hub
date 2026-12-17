@@ -32,17 +32,21 @@ function mediaRef(raw: string, files: Set<string>, ctx: Ctx, kind: "questions" |
 
 /** 시험지 폴더 → 문항·묶음·미디어 줄. 돌려주는 것: 이 시험지 문항(문항별상세 대조용, 문항번호 → 배점·영역) */
 export function parseBank(paper: string, f: PaperFolder, ctx: Ctx, out: Records): Map<string, { section: string; score: number | null }> {
-  const files = new Set<string>();
+  const files = new Set<string>(), noId = new Set<string>();
   for (const [kind, list] of [["image", f.images], ["audio", f.audios]] as const) {
     for (const m of list) {
-      // 드라이브 ID 가 없는 파일(짝표에 없음)은 여럿일 수 있다 — 중복 검사에서 빼고, key 는 내용 지문·파일 이름으로(한 창고 안 이름은 하나뿐)
-      const key = m.drive_id === "" ? `m:${paper}:${kind}:n-${m.sha256.slice(0, 16)}:${m.name}` : `m:${paper}:${kind}:${m.drive_id}`;
-      if (m.drive_id === "") ctx.note("드라이브 ID 없는 미디어(사진 주소와 못 이음)");
-      else {
+      // 드라이브 ID 가 없는 파일(짝표에 없음)은 여럿일 수 있다 — 중복 검사에서 빼고, key 는 내용 지문으로(이름은 넣지 않음 — 출력에 이름이 나가지 않게).
+      //   같은 내용 파일이 둘 이상이면 한 줄로 합친다(저장 경로가 내용 지문이라 bank.media.storage_path 하나뿐 규칙에 걸리지 않게). 한도를 넘어 읽지 않은 파일은 크기로
+      const key = m.drive_id === "" ? `m:${paper}:${kind}:n-${m.sha256.slice(0, 16) || `big${m.bytes}`}` : `m:${paper}:${kind}:${m.drive_id}`;
+      if (m.drive_id === "") {
+        if (noId.has(key)) { ctx.note("드라이브 ID 없는 같은 내용 미디어(한 줄로 합침)"); continue; }
+        noId.add(key);
+        ctx.note("드라이브 ID 없는 미디어(사진 주소와 못 이음)");
+      } else {
         if (files.has(m.drive_id)) throw new Error(`시험지 폴더 미디어: 같은 드라이브 파일 ID 가 두 번 있습니다(${kind}).`);
         files.add(m.drive_id);
       }
-      out.media.push({ key, data: { paper, kind, name: m.name, drive_id: m.drive_id, bytes: m.bytes, sha256: m.sha256 } });
+      out.media.push({ key, data: { paper, kind, name: m.name, drive_id: m.drive_id, bytes: m.bytes, sha256: m.sha256, ...(m.mime ? { mime: m.mime } : {}) } });
     }
   }
   const qs = new Map<string, { section: string; score: number | null }>();

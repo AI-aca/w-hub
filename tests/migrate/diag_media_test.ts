@@ -1,19 +1,21 @@
 // 온라인 진단 옛 미디어 올리기(diag_media.ts · diag_media_cli.ts · storage_rest.ts) 시험 — DB 없음. 저장소는 가짜(tests/server/fake_storage.ts, 이 PC 안 localhost).
-//   ① 짝짓기: 이름 하나 → 그 줄 · 같은 이름 여럿은 크기·md5 로만 가림 · 이름이 바뀐 파일은 md5 가 하나로 맞을 때만 · 애매하면 잇지 않고 알림
-//   ② 화면 올리기와 같은 규칙(30MB · 머리 바이트 종류 · 확장자와 같은 종류)
-//   ③ 실제 저장소 길(REST)로 시험 → 올리기 → 다시(같음) → 덮지 않음 → 한 파일 실패해도 끝까지 → 대조 → DB 넣기 전 확인(없는 수·크기 다른 수) → 되돌리기(쓰는 것은 남김)
-//   ④ 명령 줄(diag_media_cli.ts)을 따로 띄워 plan · run · run --apply · compare 끝 코드와 출력(키·주소가 출력에 없음) · 실서버 확인 글자
-// 자료는 모두 지어낸 것(tests/migrate/diag_kit.ts).
+//   ① 짝짓기: 이름 하나 → 그 줄(md5 없는 짝표는 그 이름이 폴더에 하나뿐일 때만 — 대소문자만 다른 이름이 있으면 애매) · NFC · 이름이 바뀐 파일은 md5 하나일 때만
+//   ② 화면 올리기와 같은 규칙(30MB · 머리 바이트 종류) · 확장자와 실제 종류가 다르면 실제 종류의 확장자·mime 으로(경로·DB 종류가 같은 함수)
+//   ③ 실제 저장소 길(REST)로 시험 → 올리기 → 다시(같음) → 덮지 않음 → 한 파일 실패해도 끝까지 → 대조 → DB 넣기 전 확인(크기·sha256) → 되돌리기
+//      (쓰는 것·받은 폴더에 없는 것은 남김, 잠금 안에서 다시 읽은 쓰는 경로도 남김)
+//   ④ 명령 줄(diag_media_cli.ts)을 따로 띄워 plan · run(시험) · compare 끝 코드 · 출력에 키·파일 이름 없음(목록 파일에만) · run --apply 는 --target 없으면 멈춤
+//   ⑤ 짝 표시 판정(pairVerdict) · 30MB 넘는 파일은 읽지 않음
+// DB 가 있어야 하는 run --apply · undo · diag.ts 넣기 끝까지는 diag_media_db_test.ts. 자료는 모두 지어낸 것(tests/migrate/diag_kit.ts).
 //   cd tests/migrate && deno test -A diag_media_test.ts
 import { deepStrictEqual, ok, strictEqual } from "node:assert";
 import { parseDiag } from "../../tools/migrate/diag_sheet.ts";
 import {
-  attachIds, checkPlan, compareMedia, type LocalFile, md5Bytes, mediaPlan, MIGRATED_PATH_RE, missingMedia, missingText, type PlanItem, restStore, ruleOf, scanMedia,
-  sha256Bytes, undoMedia, uploadPlan,
+  attachIds, checkPlan, compareMedia, type LocalFile, md5Bytes, mediaPlan, mediaTarget, memoryStore, MIGRATED_PATH_RE, missingMedia, missingText, pairVerdict,
+  type PlanItem, realMime, restStore, ruleOf, scanMedia, sha256Bytes, undoMedia, uploadPlan,
 } from "../../tools/migrate/diag_media.ts";
 import { LIVE_OK, storeFrom } from "../../tools/migrate/diag_source.ts";
 import { ensurePrivate } from "../../tools/migrate/storage_rest.ts";
-import { MEDIA_BUCKET } from "../../supabase/functions/api/lib/bank_media_rules.ts";
+import { MEDIA_BUCKET, sniff } from "../../supabase/functions/api/lib/bank_media_rules.ts";
 import { FAKE_KEY, serveStorage } from "../server/fake_storage.ts";
 import { fakeFs, fakeMediaRoot, fakeSource, magic } from "./diag_kit.ts";
 
@@ -22,13 +24,14 @@ const port = () => { const l = Deno.listen({ port: 0 }); const p = (l.addr as De
 const bytes = (name: string, t: string) => new Uint8Array([...magic(name), ...new TextEncoder().encode(t)]);
 const local = async (folder: string, name: string, t: string, box: "image" | "audio" = "image"): Promise<LocalFile> => {
   const b = bytes(name, t);
-  return { folder, backup: false, box, name, path: `R/${folder}/${name}`, bytes: b.length, sha256: await sha256Bytes(b), md5: md5Bytes(b) };
+  return { folder, backup: false, box, name, path: `R/${folder}/${name}`, bytes: b.length, sha256: await sha256Bytes(b), md5: md5Bytes(b), mime: sniff(b) };
 };
 
-/** 가상 받은 폴더 → 옮길 줄 · 계획(diag_test 의 mediaSetup 과 같은 꼴) */
-async function setup() {
+/** 가상 받은 폴더 → 옮길 줄 · 계획(diag_test 의 mediaSetup 과 같은 꼴). change 로 받은 파일을 바꿔 볼 수 있다 */
+async function setup(change?: (files: Map<string, Uint8Array>) => void) {
   const src = fakeSource(1);
   const { files, manifest } = fakeMediaRoot(src);
+  change?.(files);
   const fs = fakeFs(files, ["R/System_Assets", "R/A_가상 빈 폴더"]);
   const scan = await scanMedia("R", fs), att = attachIds(scan.files, manifest);
   for (const f of [...src.folders, ...src.backups]) Object.assign(f, att.folders.get(f.folder) ?? { images: [], audios: [] });
@@ -37,7 +40,7 @@ async function setup() {
   return { files, fs, manifest, scan, att, parsed, plan: mediaPlan(parsed.records, scan.files) };
 }
 
-Deno.test("① 짝짓기: 이름 하나 · 같은 이름 여럿은 크기·md5 로만 · 이름이 바뀐 파일은 md5 하나일 때만 · 애매하면 잇지 않음", async () => {
+Deno.test("① 짝짓기: md5 없는 짝표는 폴더에 그 이름이 하나뿐일 때만 · 대소문자만 다른 이름은 애매 · NFC · md5 로 가림 · 애매하면 잇지 않음", async () => {
   const a = await local("A_가상", "image.png", "가상 첫 그림"), b = await local("A_가상", "image (1).png", "가상 둘째 그림");
   const c = await local("A_가상", "고유.png", "가상 셋째 그림");
   // 옛 사이트는 올린 사람의 파일 이름을 그대로 써서 드라이브 한 폴더에 'image.png' 가 둘(붙여 넣은 그림) — 내려받으면 하나는 이름이 바뀜
@@ -46,15 +49,24 @@ Deno.test("① 짝짓기: 이름 하나 · 같은 이름 여럿은 크기·md5 �
     { folder: "A_가상", box: "image" as const, name: "image.png", drive_id: "idB" },
     { folder: "A_가상", box: "image" as const, name: "고유.png", drive_id: "idC" },
   ];
-  // 크기·md5 가 없는 짝표: 같은 이름 둘은 애매, 이름이 바뀐 파일은 짝 없음, 고유 이름만 이음
+  // 크기·md5 가 없는 짝표: 같은 이름 둘은 애매, 이름이 바뀐 파일은 짝 없음, 고유 이름만 이음(이름만으로 이은 수로 따로)
   const r1 = attachIds([a, b, c], m);
   eq(r1.folders.get("A_가상")!.images.map((x) => x.drive_id), ["", "", "idC"]);
-  eq([r1.ambiguous, r1.unmatched, r1.no_id, r1.unused], [["A_가상/image/image.png"], ["A_가상/image/image (1).png"], 2, 2]);
-  // md5 가 있으면: 이름이 같은 둘은 md5 로 가리고, 이름이 바뀐 파일은 md5 하나로 이음
-  const m2 = [{ ...m[0], md5: a.md5, bytes: a.bytes }, { ...m[1], md5: b.md5.toUpperCase() }, m[2]];
+  eq([r1.ambiguous, r1.unmatched, r1.no_id, r1.unused, r1.name_only], [["A_가상/image/image.png"], ["A_가상/image/image (1).png"], 2, 2, ["A_가상/image/고유.png"]]);
+  // md5 가 있으면: 이름이 같은 둘은 md5 로 가리고, 이름이 바뀐 파일은 md5 하나로 이음(이름만으로 이은 것 아님)
+  const m2 = [{ ...m[0], md5: a.md5, bytes: a.bytes }, { ...m[1], md5: b.md5.toUpperCase() }, { ...m[2], md5: c.md5 }];
   const r2 = attachIds([a, b, c], m2);
   eq(r2.folders.get("A_가상")!.images.map((x) => x.drive_id), ["idA", "idB", "idC"]);
-  eq([r2.ambiguous, r2.unmatched, r2.no_id, r2.unused], [[], [], 0, 0]);
+  eq([r2.ambiguous, r2.unmatched, r2.no_id, r2.unused, r2.name_only], [[], [], 0, 0, []]);
+  // 대소문자만 다른 이름(받은 파일 둘 · 짝표 한 줄, md5 없음) → 이름만으로는 잇지 않고 애매
+  const up = await local("A_가상", "Photo.png", "가상 큰 이름"), low = await local("A_가상", "photo.png", "가상 작은 이름");
+  const r5 = attachIds([up, low], [{ folder: "A_가상", box: "image", name: "Photo.png", drive_id: "idP" }]);
+  eq([r5.ambiguous, r5.name_only, r5.no_id], [["A_가상/image/Photo.png"], [], 2]);
+  // 짝표에 대소문자만 다른 줄이 둘이어도 애매(받은 파일은 하나)
+  eq(attachIds([up], [{ folder: "A_가상", box: "image", name: "Photo.png", drive_id: "idP" }, { folder: "A_가상", box: "image", name: "PHOTO.png", drive_id: "idQ" }]).ambiguous.length, 1);
+  // NFC: 받은 이름이 자모로 풀린 꼴(NFD)이어도 같은 이름으로 견준다
+  const nfd = await local("A_가상", "고유.png".normalize("NFD"), "가상 셋째 그림");
+  eq(attachIds([nfd], [m[2]]).folders.get("A_가상")!.images[0].drive_id, "idC");
   // 짝표 크기가 다르면 그 줄은 후보가 아님 → 짝 없음
   eq(attachIds([c], [{ ...m[2], bytes: c.bytes + 1 }]).unmatched, ["A_가상/image/고유.png"]);
   // 같은 내용 두 파일(다른 이름)이 md5 로 한 줄을 가리키면 둘 다 애매
@@ -69,30 +81,56 @@ Deno.test("① 짝짓기: 이름 하나 · 같은 이름 여럿은 크기·md5 �
   eq([r4.no_id, r4.unmatched, r4.brand.length], [1, ["A_가상/image/image.png"], 1]);
 });
 
-Deno.test("② 화면 올리기와 같은 규칙: 30MB · 머리 바이트 종류 · 확장자와 같은 종류(로고·배너는 그림 규칙)", () => {
+Deno.test("② 화면 올리기와 같은 규칙 · 확장자와 실제 종류가 다르면 실제 종류로(경로·mime 이 한 함수)", async () => {
   const it = (kind: PlanItem["kind"], mime: string): PlanItem => ({ key: "m:가상", kind, path: "p/img/x.png", mime, bytes: 0, sha256: "", local: "L" });
   eq(ruleOf(it("image", "image/png"), bytes("a.png", "가상")), null);
   eq(ruleOf(it("audio", "audio/mpeg"), bytes("a.mp3", "가상")), null);
   eq(ruleOf(it("image", "image/png"), new Uint8Array(MEDIA_BUCKET.maxBytes + 1))?.why, "too_big");
   eq(ruleOf(it("image", "image/svg+xml"), new TextEncoder().encode("<svg></svg>"))?.why, "bad_type");
   eq(ruleOf(it("audio", "audio/mpeg"), bytes("a.png", "가상"))?.why, "bad_type", "소리 자리에 그림");
-  // 옛 사이트 로고·배너는 늘 academy_logo.png 이름(API script.gs LOGO_SAVE) — 내용이 JPEG 이면 확장자 다름
-  const r = ruleOf(it("brand", "image/png"), bytes("a.jpg", "가상 로고"));
-  eq([r?.why, r?.detail], ["ext_mismatch", "이름 확장자는 image/png, 실제 내용은 image/jpeg"]);
   eq(ruleOf(it("brand", "image/png"), bytes("a.mp3", "가상"))?.why, "bad_type", "로고 자리에 소리");
+  // 실제 종류: 허용 종류면 그것, 아니면 이름 확장자의 종류(화면 규칙은 그대로 — 허용 안 되는 것은 bad_type 으로 남음)
+  eq(realMime("brand", null, "academy_logo.png", "image/jpeg"), "image/jpeg");
+  eq(realMime("media", "audio", "a.mp3", "image/png"), "audio/mpeg", "소리 자리에 그림 머리 → 이름 종류(그리고 bad_type)");
+  eq(realMime("image", null, "a.bmp", ""), "image/bmp");
+  // 옛 사이트 로고는 늘 academy_logo.png 이름(API script.gs LOGO_SAVE) — 속이 JPEG 이면 brand/logo.jpg · image/jpeg
+  eq(mediaTarget("brand", { name: "academy_logo.png", sha256: "a".repeat(64), mime: "image/jpeg" }), { path: "brand/logo.jpg", mime: "image/jpeg" });
+  eq(mediaTarget("brand", { name: "academy_logo.png", sha256: "a".repeat(64) }), { path: "brand/logo.png", mime: "image/png" }, "mime 없으면 이름으로");
+  eq(mediaTarget("media", { paper: "paper:cat_1", kind: "image", name: "a.jpeg", drive_id: "abc", mime: "image/jpeg" }).path, "cat_1/img/abc.jpeg", "종류가 같으면 이름 확장자 그대로");
+  eq(mediaTarget("media", { paper: "paper:cat_1", kind: "image", name: "a.png", drive_id: "", sha256: "0123456789abcdef".repeat(4), mime: "image/gif" }).path, "cat_1/img/n-0123456789abcdef.gif");
+  ok(ruleOf(it("brand", "image/jpeg"), bytes("a.jpg", "가상 로고")) === null);
+  // 끝까지: 로고(.png)의 속을 JPEG 로, 그림 하나는 머리 바이트가 없는 글로 → 로고는 실제 종류로 올리고, 글은 목록으로
+  let bad = "";
+  const { fs, plan } = await setup((files) => {
+    files.set("R/academy_logo.png", bytes("x.jpg", "가상 로고 JPEG"));
+    bad = [...files.keys()].find((k) => k.includes("이미지창고"))!;
+    files.set(bad, new TextEncoder().encode("가상 글 — 그림 아님"));
+  });
+  const logo = plan.items.find((i) => i.key === "brand:academy_logo.png")!;
+  eq([logo.path, logo.mime], ["brand/logo.jpg", "image/jpeg"]);
+  eq(plan.renamed, ["brand:academy_logo.png"]);
+  eq(plan.notes["확장자와 실제 종류가 달라 실제 종류로 올림"], 1);
+  const issues = await checkPlan(plan, (p) => fs.readFile(p));
+  eq(issues.map((x) => [x.local, x.why]), [[bad, "bad_type"]]);
+  const store = memoryStore();
+  const r = await uploadPlan(plan, store, (p) => fs.readFile(p));
+  eq([r.put, r.skipped.length, r.failed], [plan.items.length - 1, 1, []]);
+  eq(store.data.get("brand/logo.jpg")?.mime, "image/jpeg");
+  eq((await compareMedia(plan, store)).missing.length, 1, "올리지 않은 글 파일은 대조에서 없음");
 });
 
 Deno.test("③ 실제 저장소 길(REST): 시험 → 올리기 → 같음 → 덮지 않음 → 한 파일 실패해도 끝까지 → 대조 → 넣기 전 확인 → 되돌리기", async () => {
   const S = serveStorage(port());
   try {
-    const { fs, plan, parsed } = await setup();
+    const { fs, plan, parsed, scan } = await setup();
     const s = { url: S.url, key: FAKE_KEY }, store = restStore(s), read = (p: string) => fs.readFile(p);
     eq(await checkPlan(plan, read), [], "가상 파일은 모두 규칙을 지킴");
     const n = plan.items.length;
-    // 저장소가 아직 없을 때: 넣기 전 확인은 모두 없음
+    // 저장소가 아직 없을 때: 넣기 전 확인은 모두 없음, 짝 표시도 없음
     const m0 = await missingMedia(parsed.records, store);
     eq([m0.ok, m0.total, m0.missing.brand], [false, n, 2]);
     ok(missingText(m0).includes("그림") && missingText(m0).includes("듣기 3개 없음") && missingText(m0).includes("로고/배너 2개 없음"), missingText(m0));
+    eq(await store.pairs(), []);
     // 시험(apply 아님): 셈만, 저장소에 아무것도 없음
     const dry = await uploadPlan(plan, store, read, false);
     eq([dry.put, dry.same, dry.failed.length, S.files.size], [n, 0, 0, 0]);
@@ -104,16 +142,26 @@ Deno.test("③ 실제 저장소 길(REST): 시험 → 올리기 → 같음 → �
     ok([...S.files.keys()].every((k) => k.startsWith("bank-media/") && MIGRATED_PATH_RE.test(k.slice("bank-media/".length))));
     eq((await compareMedia(plan, store)).result, "같음");
     eq((await missingMedia(parsed.records, store)).ok, true);
+    // 짝 표시(저장소 쪽): 옮기기 목록·대조에는 끼지 않음
+    await store.pairPut("0".repeat(32));
+    eq([await store.pairs(), (await store.list()).length], [["0".repeat(32)], n]);
     // 다시: 모두 같음(올리지 않음)
     eq((await uploadPlan(plan, store, read)).same, n);
-    // 저장소의 한 파일이 다른 내용이면 덮지 않고 '다름', 대조도 다름, 넣기 전 확인은 크기 다름
-    const it = plan.items[0], key = `bank-media/${it.path}`;
+    // 저장소의 한 파일이 다른 내용이면 덮지 않고 '다름', 대조도 다름, 넣기 전 확인은 다름
+    const it = plan.items[0], key = `bank-media/${it.path}`, orig = S.files.get(key)!;
     S.files.set(key, new Uint8Array([1, 2, 3]));
     const again = await uploadPlan(plan, store, read);
     eq([again.conflict, again.same, S.files.get(key)!.length], [[it.key], n - 1, 3]);
     eq((await compareMedia(plan, store)).differ, [it.key]);
     const m1 = await missingMedia(parsed.records, store);
     eq([m1.ok, Object.values(m1.differ).reduce((a, x) => a + x, 0)], [false, 1]);
+    // 크기는 같고 내용(sha256)만 다르면: 넣기 전 확인이 잡는다(검수 Rv284 — 크기만 보지 않음)
+    const same = orig.slice();
+    same[same.length - 1] ^= 1;
+    S.files.set(key, same);
+    const m2 = await missingMedia(parsed.records, store);
+    eq([m2.ok, Object.values(m2.differ).reduce((a, x) => a + x, 0)], [false, 1]);
+    ok(missingText(m2).includes("크기·지문 다름"), missingText(m2));
     // 한 파일이 빠지고 올리기에서 실패해도 나머지는 끝까지, 실패 수·오류 글(경로·키 없음)
     S.files.delete(key);
     S.files.delete(`bank-media/${plan.items[1].path}`);
@@ -123,40 +171,29 @@ Deno.test("③ 실제 저장소 길(REST): 시험 → 올리기 → 같음 → �
     eq([r.put, r.failed, r.same], [2, [plan.items[1].key], n - 3]);
     ok(r.errors.length === 1 && !r.errors[0].includes(FAKE_KEY) && !r.errors[0].includes(plan.items[1].path) && !r.errors[0].includes("localhost"), r.errors[0]);
     eq((await uploadPlan(plan, store, read)).put, 1, "다시 돌리면 빠진 하나만");
-    // 화면이 올린 파일(네 조각 위치)과 옮기기 모양의 남는 파일
+    // 화면이 올린 파일(네 조각 위치)과 옮기기 모양의 남는 파일(받은 폴더에 없는 내용)
     S.files.set("bank-media/ws1/12/image/1700000000000_abcdefabcdef.png", bytes("a.png", "화면"));
     S.files.set("bank-media/cat_9/img/n-0000000000000000.png", bytes("a.png", "남는 것"));
     eq((await compareMedia(plan, store)).extra, ["cat_9/img/n-0000000000000000.png"], "화면이 올린 것은 대조에서 뺌");
-    // 되돌리기: bank.media 가 가리키는 것(앞 두 계획)은 남기고, 이 도구 모양의 나머지만. 화면이 올린 것은 그대로
+    // 되돌리기: bank.media 가 가리키는 것(앞 두 계획)과 받은 폴더에 없는 내용(다시 올릴 수 없음)은 남기고, 화면이 올린 것·짝 표시는 그대로
     const inUse = new Set([plan.items[0].path, plan.items[1].path]);
-    const u0 = await undoMedia(store, inUse, false);
-    eq(u0, { listed: n + 1, kept_in_use: 2, would_remove: n - 1 });
-    eq(S.files.size, n + 2, "시험은 지우지 않음");
-    const u1 = await undoMedia(store, inUse, true);
-    eq(u1, { listed: n + 1, kept_in_use: 2, removed: n - 1 });
-    eq([...S.files.keys()].sort(), [`bank-media/${plan.items[0].path}`, `bank-media/${plan.items[1].path}`, "bank-media/ws1/12/image/1700000000000_abcdefabcdef.png"].sort());
+    const localSha = new Set(scan.files.map((f) => f.sha256));
+    let shown = -1;
+    const u0 = await undoMedia(store, { inUse, local: localSha, apply: false, onPlan: (x) => { shown = x; } });
+    eq([u0, shown], [{ listed: n + 1, kept_in_use: 2, kept_no_local: 1, would_remove: n - 2 }, n - 2]);
+    eq(S.files.size, n + 3, "시험은 지우지 않음");
+    // 지우는 동안 잠금 안에서 다시 읽은 쓰는 경로(그 사이 넣기가 하나를 쓰게 됨)는 남긴다
+    const late = plan.items[3].path;
+    const u1 = await undoMedia(store, { inUse, local: localSha, apply: true, locked: (fn) => fn(new Set([...inUse, late])) });
+    eq(u1, { listed: n + 1, kept_in_use: 2, kept_no_local: 1, removed: n - 3, kept_now_in_use: 1 });
+    eq([...S.files.keys()].sort(), [
+      `bank-media/${plan.items[0].path}`, `bank-media/${plan.items[1].path}`, `bank-media/${late}`, "bank-media/cat_9/img/n-0000000000000000.png",
+      "bank-media/ws1/12/image/1700000000000_abcdefabcdef.png", `bank-media/whub-pair/${"0".repeat(32)}.png`,
+    ].sort());
   } finally { await S.close(); }
 });
 
-Deno.test("③-2 규칙을 어긴 파일은 올리지 않고 목록으로(다른 파일은 올림)", async () => {
-  const { files, fs, plan } = await setup();
-  const brand = plan.items.find((i) => i.kind === "brand")!;
-  // 로고를 JPEG 내용으로 바꿈(이름은 .png) → 계획 지문도 새 내용으로
-  const jpg = bytes("x.jpg", "가상 로고 JPEG");
-  files.set(brand.local, jpg);
-  const p2 = { ...plan, items: plan.items.map((i) => (i === brand ? { ...i, bytes: jpg.length, sha256: "" } : i)) };
-  p2.items.find((i) => i.key === brand.key)!.sha256 = await sha256Bytes(jpg);
-  const S = serveStorage(port());
-  try {
-    const store = restStore({ url: S.url, key: FAKE_KEY });
-    eq((await checkPlan(p2, (p) => fs.readFile(p))).map((x) => [x.key, x.why]), [[brand.key, "ext_mismatch"]]);
-    const r = await uploadPlan(p2, store, (p) => fs.readFile(p));
-    eq([r.put, r.skipped.map((x) => x.key), r.failed], [plan.items.length - 1, [brand.key], []]);
-    eq((await compareMedia(p2, store)).missing, [brand.key], "올리지 않았으니 대조는 없음");
-  } finally { await S.close(); }
-});
-
-Deno.test("④ 명령 줄: plan · run(시험) · run --apply · compare 끝 코드 · 출력에 키·주소 없음 · 실서버는 확인 글자", async () => {
+Deno.test("④ 명령 줄: plan · run(시험) · compare 끝 코드 · 출력에 키·파일 이름 없음(목록 파일에만) · run --apply 는 --target 필요 · 실서버는 확인 글자", async () => {
   const { files, manifest, plan } = await setup();
   const src = fakeSource(1), enc = (v: unknown) => new TextEncoder().encode(JSON.stringify(v));
   for (const [list, dir] of [[src.folders, "R"], [src.backups, "R/백업"]] as const) {
@@ -173,11 +210,17 @@ Deno.test("④ 명령 줄: plan · run(시험) · run --apply · compare 끝 코
       const o = await new Deno.Command(Deno.execPath(), { args: ["run", "-A", cli, ...args, `--source=${tmp}/R`, `--settings=${tmp}/S/설정.json`, `--manifest=${tmp}/S/짝표.json`], env, clearEnv: false }).output();
       const out = new TextDecoder().decode(o.stdout) + new TextDecoder().decode(o.stderr);
       ok(!out.includes(FAKE_KEY), "출력에 서비스 키");
+      ok(!out.includes("가상_"), `출력에 파일 이름: ${out}`);
       return { code: o.code, out };
     };
     const p = await run(["plan"], {});
     eq(p.code, 0, p.out);
     ok(p.out.includes(`"올릴_파일": ${plan.items.length}`), p.out);
+    // 짝표에 md5 가 없어 모두 이름만으로 이음 → 그 수를 따로, 이름은 받은 폴더 옆 목록 파일에만
+    const named = plan.items.filter((i) => i.kind !== "brand").length;
+    ok(p.out.includes(`"이름만으로_이음": ${named}`), p.out);
+    const listed = await Deno.readTextFile(`${tmp}/R.diag-media-list.txt`);
+    ok(listed.includes(`이름만으로_이은_파일(${named})`) && listed.includes("가상_"), listed);
     // 파일 먼저: 저장소가 비어 있으면 diag.ts run --apply 는 DB 에 붙기 전에 멈춘다(대상 DB 는 닿을 수 없는 주소 — 붙으려 했다면 접속 오류가 남)
     const diag = cli.replace(/diag_media_cli\.ts$/, "diag.ts");
     const d0 = await new Deno.Command(Deno.execPath(), {
@@ -191,15 +234,13 @@ Deno.test("④ 명령 줄: plan · run(시험) · run --apply · compare 끝 코
     const dry = await run(["run"]);
     eq([dry.code, S.files.size], [0, 0], dry.out);
     ok(dry.out.includes(`"올릴_것": ${plan.items.length}`), dry.out);
-    const ap = await run(["run", "--apply"]);
-    eq([ap.code, S.files.size], [0, plan.items.length], ap.out);
-    eq((await run(["compare"])).code, 0);
-    S.files.delete(`bank-media/${plan.items[0].path}`);
-    const c = await run(["compare"]);
-    eq(c.code, 1, c.out);
-    ok(c.out.includes(plan.items[0].key));
+    // run --apply 는 짝 표시를 위해 DB 가 있어야 함(없으면 아무것도 올리지 않고 멈춤)
+    const noT = await run(["run", "--apply"]);
+    eq([noT.code, S.files.size], [1, 0], noT.out);
+    ok(noT.out.includes("--target"), noT.out);
+    eq((await run(["compare"])).code, 1, "올리기 전 대조는 다름");
     // 실서버로 보이는 저장소: 확인 글자가 없으면 접속 전에 멈춤
-    const live = await run(["run", "--apply"], { TARGET_STORAGE_URL: "https://storage.example.invalid", TARGET_STORAGE_KEY: FAKE_KEY });
+    const live = await run(["run", "--apply", "--target=postgres://postgres@localhost:1/none"], { TARGET_STORAGE_URL: "https://storage.example.invalid", TARGET_STORAGE_KEY: FAKE_KEY });
     eq(live.code, 1);
     ok(live.out.includes("실서버로 보입니다"), live.out);
   } finally {
@@ -231,8 +272,32 @@ Deno.test("④-2 저장소 확인 글자(storeFrom): 쓰기 + 실서버로 보�
   }
 });
 
-Deno.test("옮기기 경로 모양: 이 도구가 만드는 것만 맞고 화면 위치는 아님", () => {
-  for (const p of ["cat_1/img/abc.png", "bak_2026_1/audio/n-0123456789abcdef.mp3", "brand/logo.png", "brand/other-0123456789abcdef.jpg"]) ok(MIGRATED_PATH_RE.test(p), p);
-  for (const p of ["ws1/12/image/1700000000000_abcdefabcdef.png", "cat_1/img/한글.png", "cat_1/img/a/b.png", "brand/logo"]) ok(!MIGRATED_PATH_RE.test(p), p);
+Deno.test("⑤ 짝 표시 판정 · 30MB 넘는 파일은 읽지 않음", async () => {
+  const A = "a".repeat(32), B = "b".repeat(32);
+  eq(pairVerdict(A, [A], false, false), { ok: true, fp: A });
+  eq(pairVerdict(null, [], true, true), { create: true, fp: null }, "양쪽 모두 처음");
+  eq(pairVerdict(null, [A], true, true), { create: true, fp: A }, "앞서 DB 쓰기만 실패 → 저장소 표시를 DB 에");
+  for (const [db, st, fresh, create] of [
+    [null, [], true, false], [null, [], false, true], [A, [], true, true], [null, [A], false, true], [A, [B], true, true], [A, [A, B], true, true], [null, [A, B], true, true],
+  ] as [string | null, string[], boolean, boolean][]) ok("stop" in pairVerdict(db, st, fresh, create), JSON.stringify([db, st, fresh, create]));
+  // 한도를 넘는 파일: 크기만 보고 읽지 않음 → 지문 없음, 계획·올리기에서 too_big(올리지 않음)
+  const files = new Map<string, Uint8Array>([["R/A_가상/이미지창고/큰.png", bytes("a.png", "가상 큰 그림")], ["R/A_가상/오디오창고/작은.mp3", bytes("a.mp3", "가상 소리")]]);
+  const base = fakeFs(files), read: string[] = [];
+  const fs = { ...base, readFile: (p: string) => { read.push(p); return base.readFile(p); }, size: (p: string) => Promise.resolve(p.includes("큰") ? MEDIA_BUCKET.maxBytes + 1 : files.get(p)!.length) };
+  const scan = await scanMedia("R", fs);
+  eq(read, ["R/A_가상/오디오창고/작은.mp3"]);
+  const big = scan.files.find((f) => f.name === "큰.png")!;
+  eq([big.bytes, big.sha256, big.mime], [MEDIA_BUCKET.maxBytes + 1, "", ""]);
+  eq(scan.notes["한도(30MB)를 넘는 파일(읽지 않음)"], 1);
+  const it: PlanItem = { key: "m:가상", kind: "image", path: "p/img/n-big1.png", mime: "image/png", bytes: big.bytes, sha256: "", local: big.path };
+  const one = { items: [it], missing_local: [], notes: {}, renamed: [] };
+  eq((await checkPlan(one, fs.readFile)).map((x) => x.why), ["too_big"]);
+  const r = await uploadPlan(one, memoryStore(), fs.readFile);
+  eq([r.skipped.map((x) => x.why), read.length], [["too_big"], 1], "올리기에서도 읽지 않음");
+});
+
+Deno.test("옮기기 경로 모양: 이 도구가 만드는 것만 맞고 화면 위치·짝 표시는 아님", () => {
+  for (const p of ["cat_1/img/abc.png", "bak_2026_1/audio/n-0123456789abcdef.mp3", "brand/logo.png", "brand/other-0123456789abcdef.jpg", "cat_1/img/n-big31457281.png"]) ok(MIGRATED_PATH_RE.test(p), p);
+  for (const p of ["ws1/12/image/1700000000000_abcdefabcdef.png", "cat_1/img/한글.png", "cat_1/img/a/b.png", "brand/logo", `whub-pair/${"0".repeat(32)}.png`]) ok(!MIGRATED_PATH_RE.test(p), p);
   strictEqual(md5Bytes(new TextEncoder().encode("abc")), "900150983cd24fb0d6963f7d28e17f72");
 });

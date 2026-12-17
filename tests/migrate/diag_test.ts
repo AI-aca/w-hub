@@ -339,13 +339,15 @@ Deno.test("검수 Rv266: 드라이브 ID 없는 미디어가 한 폴더에 여�
   for (const f of [...src.folders, ...src.backups]) Object.assign(f, att.folders.get(f.folder) ?? { images: [], audios: [] });
   src.brand = att.brand;
   const p = parseDiag(src);
-  strictEqual(p.records.media.filter((m) => m.data.paper === "paper:cat_1700000000001" && m.data.kind === "image").length, 11);
-  strictEqual(p.notes["드라이브 ID 없는 미디어(사진 주소와 못 이음)"], 11);
+  strictEqual(p.records.media.filter((m) => m.data.paper === "paper:cat_1700000000001" && m.data.kind === "image").length, 10, "같은 내용 두 파일은 한 줄로 합침(검수 Rv284 — bank.media.storage_path 하나뿐)");
+  strictEqual(p.notes["드라이브 ID 없는 미디어(사진 주소와 못 이음)"], 10);
+  strictEqual(p.notes["드라이브 ID 없는 같은 내용 미디어(한 줄로 합침)"], 1);
+  ok(p.records.media.every((m) => !String(m.key).includes("가상_")), "줄 key 에 파일 이름이 없음(출력에 이름이 나가지 않게)");
   ok(p.mismatches.some((m) => m.what.includes("끊어진 연결")), "짝이 없으면 끊어진 연결로 드러나야 함");
-  // 같은 내용 두 파일은 한 경로로 합쳐 올리고, 대조는 같음
+  // 같은 내용 두 파일은 한 줄·한 경로로 올리고, 대조는 같음
   const plan = mediaPlan(p.records, scan.files);
-  strictEqual(plan.notes["같은 내용 파일(한 경로로 합침)"], 1);
-  strictEqual(plan.items.length, p.records.media.length + p.records.brand.length - 1);
+  strictEqual(plan.notes["같은 내용 파일(한 경로로 합침)"], undefined);
+  strictEqual(plan.items.length, p.records.media.length + p.records.brand.length);
   const store = memoryStore();
   await uploadPlan(plan, store, (x) => fakeFs(files).readFile(x));
   strictEqual((await compareMedia(plan, store)).result, "같음");

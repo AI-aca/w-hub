@@ -14,6 +14,16 @@ export async function getFile(s: Store, bucket: string, path: string): Promise<U
   if (!r.ok) { await r.body?.cancel(); if (r.status === 400 || r.status === 404) return null; throw new Error(`저장소에서 파일을 받지 못했습니다(${r.status}).`); }
   return new Uint8Array(await r.arrayBuffer());
 }
+/** 파일 크기(HEAD — 내려받지 않음). 없으면 null */
+export async function sizeOf(s: Store, bucket: string, path: string): Promise<number | null> {
+  const r = await fetch(`${s.url}/storage/v1/object/${encodeURIComponent(bucket)}/${enc(path)}`, { method: "HEAD", headers: head(s) });
+  await r.body?.cancel();
+  if (r.status === 400 || r.status === 404) return null;
+  if (!r.ok) throw new Error(`저장소에서 파일 크기를 보지 못했습니다(${r.status}).`);
+  const n = r.headers.get("content-length");
+  if (n == null || !/^\d+$/.test(n)) throw new Error("저장소가 파일 크기를 알려 주지 않았습니다.");
+  return Number(n);
+}
 export async function ensurePrivate(s: Store, b: { id: string; maxBytes: number; mime: string[] }): Promise<void> {
   const got = await fetch(`${s.url}/storage/v1/bucket/${encodeURIComponent(b.id)}`, { headers: head(s) });
   if (got.ok) {
@@ -58,6 +68,18 @@ export async function putFile(s: Store, bucket: string, path: string, bytes: Uin
 /** 저장소 한 곳의 파일 위치 전부(폴더를 따라 내려감, 100개씩). 읽기만 */
 export async function listAll(s: Store, bucket: string, prefix = ""): Promise<string[]> {
   return (await listSized(s, bucket, prefix)).map(([p]) => p);
+}
+/** 한 단계만(내려가지 않음): 그 폴더의 파일과 하위 폴더. size 는 파일이면 목록이 알려 준 값(없으면 -1) */
+export async function listLevel(s: Store, bucket: string, prefix: string): Promise<{ name: string; folder: boolean; size: number }[]> {
+  const out: { name: string; folder: boolean; size: number }[] = [];
+  for (let offset = 0; ; offset += 100) {
+    const r = await fetch(`${s.url}/storage/v1/object/list/${encodeURIComponent(bucket)}`, { method: "POST", headers: { ...head(s), "content-type": "application/json" },
+      body: JSON.stringify({ prefix, limit: 100, offset, sortBy: { column: "name", order: "asc" } }) });
+    if (!r.ok) { await r.body?.cancel(); throw new Error(`저장소 ${bucket} 목록을 받지 못했습니다(${r.status}).`); }
+    const page = await r.json() as { name: string; id: string | null; metadata?: { size?: number } | null }[];
+    for (const e of page) out.push({ name: e.name, folder: e.id === null, size: e.id === null ? -1 : Number(e.metadata?.size ?? -1) });
+    if (page.length < 100) return out;
+  }
 }
 /** 위와 같고 [위치, 크기(목록이 알려 준 값, 없으면 -1)] */
 export async function listSized(s: Store, bucket: string, prefix = ""): Promise<[string, number][]> {
