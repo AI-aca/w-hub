@@ -1,6 +1,6 @@
 // 시험지로 AI 분석(항목 150) — 브라우저에서 쪽 그림 만들기. 서버는 그림을 만들거나 돌리지 않는다(lib/exam_ai_store.ts).
 //   JPG·PNG 는 createImageBitmap(imageOrientation from-image)으로 사진의 EXIF 방향을 반영해 읽고, 사람이 고른 90° 돌림을 더해
-//   본 그림(긴 변 2000px)·작은 그림(긴 변 360px)을 JPEG 로 만든다. PDF 는 쪽 그림으로 바꾸는 부품(pdf.js)이 없어 받지 않고 안내한다.
+//   본 그림(긴 변 2000px)·작은 그림(긴 변 360px)을 JPEG 로 만든다. PDF 는 쪽 그림으로 바꾸지 않고 원본 그대로 올린다(스캔 PDF 바로 분석, ai_start.ts).
 //   회전 보정(서버 상태 rotate): 서버가 준 보기 주소의 본 그림을 <img>(crossOrigin)로 읽어 돌린 뒤 같은 모양으로 올린다(fetch 는 api.ts 만).
 
 export const MAIN_PX = 2000, THUMB_PX = 360;

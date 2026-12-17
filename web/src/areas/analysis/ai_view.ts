@@ -133,12 +133,22 @@ async function redo(app: App, w: "analyze" | "summary"): Promise<void> {
   await act(app, "anaAiRedo", { what: w }, "다시 시작했습니다.");
 }
 
+/** 쪽 그림 보기. 스캔 PDF 바로 분석의 쪽은 쪽 그림이 없어 서버가 PDF 원본 주소(pdf: true)를 준다 — 그림 대신 그 쪽을 여는 링크 */
 async function pages(): Promise<void> {
-  const ps = AIS.got?.pages ?? [], urls: Record<string, string> = {};
-  const h = openDialog("쪽 그림", () => html`<div class="db ai-pages">${ps.map((p) => html`<figure><figcaption class="note">${p.seq}쪽</figcaption>
-    ${urls[p.page_key] ? html`<img src=${urls[p.page_key]} alt=${`${p.seq}쪽 그림`}>` : html`<span class="note">불러오는 중…</span>`}</figure>`)}</div>`, { size: "l", leave: null });
+  const ps = AIS.got?.pages ?? [], urls: Record<string, { url: string; pdf: boolean }> = {};
+  const pdfPage = (key: string) => Number(key.match(/p(\d+)$/)?.[1] ?? 1);
+  const shown = (p: { page_key: string; seq: number }) => {
+    const u = urls[p.page_key];
+    if (!u) return html`<span class="note">불러오는 중…</span>`;
+    return u.pdf ? html`<a class="btn sm" href=${`${u.url}#page=${pdfPage(p.page_key)}`} target="_blank" rel="noopener">PDF 원본에서 ${p.seq}쪽 열기</a>`
+      : html`<img src=${u.url} alt=${`${p.seq}쪽 그림`}>`;
+  };
+  const h = openDialog("쪽 그림", () => html`<div class="db ai-pages">${ps.map((p) => html`<figure><figcaption class="note">${p.seq}쪽</figcaption>${shown(p)}</figure>`)}</div>`, { size: "l", leave: null });
   for (const p of ps) {
-    try { urls[p.page_key] = (await api<{ url: string }>("anaAiImage", { run_id: AIS.runId, page_key: p.page_key, which: "fixed" })).url; } catch (e) { toast(errMsg(e), "bad"); break; }
+    try {
+      const r = await api<{ url: string; pdf?: boolean }>("anaAiImage", { run_id: AIS.runId, page_key: p.page_key, which: "fixed" });
+      urls[p.page_key] = { url: r.url, pdf: r.pdf === true };
+    } catch (e) { toast(errMsg(e), "bad"); break; }
     h.redraw();
   }
 }

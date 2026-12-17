@@ -3,7 +3,7 @@
 //   PDF(inline_data) → 가상 생기부 글자 + 올린 파일 글자 그대로 ·<<A1>> <<A2>> <<A3>> <<GATE>> → 가상 근거(makeExtract 씨앗 63)를 넷으로 나눈 것 · ADVICE → 가상 조언.
 //   <<ESSAY>> → 자소서 AI 도움받기·체크리스트용 가상 글(마크다운) · <<IQ>> → 예상질문 가상 묶음 둘(JSON).
 //   표지가 없으면 400 '가짜 AI: 이 시험이 정하지 않은 지시문'(밖으로 나가지 않음 — 예전에는 가짜 키로 실제 구글에 가서 400 을 받았다).
-//   시험지로 AI 분석(항목 150): <<EX_ORIENT>>{"f1p2":90}<<END>> → 그 쪽 돌림 · <<EX_READ>>{시험 정보}<<END>> → 첫 쪽에 그 시험 정보(detected_meta) ·
+//   시험지로 AI 분석(항목 150): <<EX_ORIENT>>{"f1p2":90}<<END>> → 그 쪽 돌림 · <<EX_READ>>{시험 정보}<<END>> → 첫 쪽에 그 시험 정보(detected_meta, 스캔 PDF 면 쪽 둘의 배열) ·
 //   <<EX_ANALYZE>> → 가상 문항 셋(EXAM_QS) · <<EX_SUMMARY>> → 가상 총평(EXAM_SUMMARY). 표지 뒤 JSON 은 화면 시험이 지시문에 넣는다.
 // 부른 기록은 시험 서버의 가짜 구글 포트 /ai-calls(GET 보기 · DELETE 비우기)로 본다(serve.ts).
 import { makeExtract, rng } from "../server/wadmission/gen.ts";
@@ -28,6 +28,12 @@ export const EXAM_SUMMARY = "가상 총평: 개념과 계산이 고르게 출제
 const between = (t: string, mark: string): J => { try { return JSON.parse(t.split(mark)[1]?.split("<<END>>")[0] || "{}") as J; } catch { return {}; } };
 function examReply(kind: string, text: string): string {
   if (kind === "ORIENT") { const page = text.match(/\[page_id\] (f\d+p\d+)/)?.[1] ?? ""; return JSON.stringify({ page_id: page, rotate_cw: Number(between(text, "<<EX_ORIENT>>")[page] ?? 0), review_reason: "" }); }
+  // 스캔 PDF 바로 분석(서버가 [입력] 에 "pdf":true·"file":"f<순서>" 를 넣음): 쪽 둘의 배열, 첫 쪽에 시험 정보
+  if (kind === "READ" && /"pdf":true/.test(text)) {
+    const file = text.match(/"file":"(f\d+)"/)?.[1] ?? "f1";
+    return JSON.stringify([1, 2].map((n) => ({ page_id: `${file}p${n}`, kind: "시험문항", questions: [{ number: String(n), blocks: [{ type: "text", text: `가상 PDF 문항 글 ${n}` }] }],
+      detected_meta: n === 1 ? between(text, "<<EX_READ>>") : null })));
+  }
   if (kind === "READ") {
     const page = text.match(/"page_id":"(f\d+p\d+)"/)?.[1] ?? "";
     return JSON.stringify({ page_id: page, kind: "시험문항", questions: [{ number: "1", blocks: [{ type: "text", text: "가상 문항 글" }] }], detected_meta: page === "f1p1" ? between(text, "<<EX_READ>>") : null });

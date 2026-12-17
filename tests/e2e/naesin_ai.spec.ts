@@ -1,5 +1,5 @@
 // 항목 150 화면 시험: 내신 기출 › 문항 입력 [시험지로 AI 분석] 끝까지(가짜 AI tests/local/fake_ai.ts · 가짜 저장소 · 홈페이지 보내기는 응답 흉내).
-//   고르기·확인("맞습니까?") → 중복 경고(이미 등록된 시험입니다 → 그래도 새로 분석) → 올리기(PDF 는 안내만, PNG 두 장, 한 장 손으로 돌림)
+//   고르기·확인("맞습니까?") → 중복 경고(이미 등록된 시험입니다 → 그래도 새로 분석) → 올리기(PDF·그림 섞기 안내, PNG 두 장, 한 장 손으로 돌림)
 //   → 진행 카드(① 쪽 방향: 가짜 AI 가 둘째 쪽 90° → 브라우저가 돌린 그림을 올림 → ② 글자 읽기) → 미스매칭 경고(시험지의 학교가 다름 → 시험지 정보로 바꾸기)
 //   → ③④ → 검수(목록 밖 난이도 경고 → 고르기, 총평 고치기, 초안 자동 저장) → 확정(writePaper) → 문항 입력 표 · [한글 파일로 내려받기](.hwpx)
 //   → 문항 리포트 · [홈페이지로 보내기](보내는 열쇠 확인). 내신 설정의 AI 지시문 카드(새 버전 저장). 1440·390 캡처와 가로 넘침 0.
@@ -76,9 +76,12 @@ test("고르기·확인 → 중복 경고 → 올리기 → 진행(회전 보정
   await aiBtn.click();
   const dlg = page.locator("dialog[open]");
   await expect(dlg.getByLabel("학교", { exact: true })).toHaveValue(String(S.ga));
-  // PDF 는 받지 않고 안내
+  // PDF 와 그림은 섞지 않음(PDF 를 고른 뒤 그림을 고르면 안내) → PDF 빼고 그림으로
   await dlg.getByLabel("시험지 그림 파일").setInputFiles({ name: "가상.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 가상") });
-  await expect(dlg.getByRole("alert")).toContainText("PDF 는 이 화면에서 쪽 그림으로 바꿀 수 없습니다");
+  await expect(dlg.getByRole("list", { name: "올릴 PDF" }).locator("li")).toHaveCount(1);
+  await dlg.getByLabel("시험지 그림 파일").setInputFiles({ name: "p0.png", mimeType: "image/png", buffer: PNG });
+  await expect(dlg.getByRole("alert")).toContainText("PDF 와 JPG·PNG 그림은 함께 올릴 수 없습니다");
+  await dlg.getByRole("button", { name: "가상.pdf 빼기" }).click();
   await dlg.getByLabel("시험지 그림 파일").setInputFiles([{ name: "p1.png", mimeType: "image/png", buffer: PNG }, { name: "p2.png", mimeType: "image/png", buffer: PNG }]);
   await expect(dlg.getByRole("list", { name: "올릴 쪽" }).locator("li")).toHaveCount(2);
   await dlg.getByRole("button", { name: "1쪽 오른쪽으로 돌리기" }).click();
@@ -296,4 +299,73 @@ test("올리기 중간 실패 → 같은 요청 열쇠로 이어 올리기", asy
   expect(puts).toBeGreaterThan(3);
   // 뒷정리: 이 가상 분석은 취소
   await call(request, S.owner, "anaAiCancel", { run_id: starts[0].res.run_id });
+});
+
+// ---- 스캔 PDF 바로 분석(PR #268 서버): PDF 원본만 올림(쪽 그림 없음) → ① 쪽 방향 건너뜀 → ② PDF 한 번에 쪽 둘 → 미스매칭(시험지 정보로, 중복이라 그래도 새로) → 검수(쪽 그림 = PDF 원본 링크) → 확정 → 한글 파일 ----
+test("스캔 PDF 올리기 → 방향 건너뜀 → 미스매칭 → 검수·확정 → 한글 파일", async ({ page, request }, info) => {
+  test.setTimeout(120_000);
+  const AI_CALLS = SIGN.replace(/\/sign$/, "/ai-calls");
+  await request.delete(AI_CALLS);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr", "원장");
+  await page.goto(`/#/weiz/naesin/qinput?c=${S.cid}&y=${year}&s=${encodeURIComponent("수학")}&l=${encodeURIComponent("중")}&sc=${S.ga}&g=2&e=${encodeURIComponent("2-기말")}`);
+  await page.getByRole("button", { name: "시험지로 AI 분석" }).click();
+  const dlg = page.locator("dialog[open]");
+  // 18MB 넘는 PDF 는 고르지 않음
+  await dlg.getByLabel("시험지 그림 파일").setInputFiles({ name: "큰가상.pdf", mimeType: "application/pdf", buffer: Buffer.concat([Buffer.from("%PDF-1.4\n"), Buffer.alloc(18 * 1024 * 1024)]) });
+  await expect(dlg.getByRole("alert")).toContainText("PDF 는 한 개 18MB 까지");
+  await expect(dlg.getByRole("list", { name: "올릴 PDF" })).toHaveCount(0);
+  await dlg.getByLabel("시험지 그림 파일").setInputFiles({ name: "가상시험지.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n가상 스캔 시험지") });
+  await expect(dlg.getByRole("list", { name: "올릴 PDF" }).locator("li")).toHaveCount(1);
+  await fits(page); await noOverflow(page);
+  await shot(page, "ai_09_PDF고르기_1440");
+  await dlg.getByRole("button", { name: "다음" }).click();
+  await expect(dlg).toContainText("가상가중 2학년 2학기 기말 수학, 시험지 PDF 1개 — 맞습니까?");
+  const start = page.waitForRequest((r) => r.url() === API && r.method() === "POST" && r.postDataJSON()?.action === "anaAiStart");
+  await dlg.getByRole("button", { name: "맞습니다, 올리기" }).click();
+  const sb = (await start).postDataJSON() as J;
+  expect([sb.files, sb.pages]).toEqual([[{ kind: "pdf", size: Buffer.from("%PDF-1.4\n가상 스캔 시험지").length }], undefined]);
+  await expect(page.locator("#toasts").getByText("시험지를 올렸습니다. AI 분석이 진행됩니다.")).toBeVisible();
+  // ② 끝 → 미스매칭(시험지 = 가상나중 1학기 중간)
+  const meta = page.locator("dialog[open]").filter({ hasText: "시험지 정보가 우선입니다" });
+  await expect(meta).toBeVisible({ timeout: 60_000 });
+  const kinds = ((await (await request.get(AI_CALLS)).json()) as J[]).map((c) => c.kind as string).filter((k) => k.startsWith("exam_"));
+  expect(kinds).toEqual(["exam_read"]);
+  const runId = (await call(request, S.owner, "anaAiCheck", { school_id: S.ga, school_year: year, subject: "수학", grade: 2, semester: 2, period: "기말" })).open_run.id as number;
+  const g = await call(request, S.owner, "anaAiGet", { run_id: runId });
+  expect((g.pages as J[]).map((p) => [p.page_key, p.status, p.rotate_cw])).toEqual([["f1p1", "read", null], ["f1p2", "read", null]]);
+  await meta.getByRole("button", { name: "시험지 정보로 바꾸기" }).click();
+  await page.locator("dialog[open]").filter({ hasText: "이미 등록된 시험입니다" }).getByRole("button", { name: "그래도 새로 분석" }).click();
+  const rv = page.getByRole("region", { name: "AI 분석 검수" });
+  await expect(rv).toBeVisible({ timeout: 60_000 });
+  await expect(rv).toContainText("가상나중 2학년 1학기 중간 수학");
+  // 쪽 그림 보기: 쪽 그림이 없어 PDF 원본의 그 쪽을 여는 링크(깨진 그림 없음)
+  await rv.getByRole("button", { name: "쪽 그림 보기" }).click();
+  const pv = page.locator("dialog[open]").filter({ hasText: "쪽 그림" });
+  const link2 = pv.getByRole("link", { name: "PDF 원본에서 2쪽 열기" });
+  await expect(link2).toHaveAttribute("href", /\/src\/1\.pdf.*#page=2$/);
+  await expect(pv.getByRole("link", { name: "PDF 원본에서 1쪽 열기" })).toBeVisible();
+  await expect(pv.locator("img")).toHaveCount(0);
+  await shot(page, "ai_10_PDF쪽보기_1440");
+  await pv.getByRole("button", { name: "닫기" }).first().click();
+  await expect(pv).toHaveCount(0);
+  const saved = page.waitForResponse((r) => r.url() === API && r.request().postDataJSON()?.action === "anaAiDraft");
+  await rv.getByRole("table", { name: "AI 분석 초안" }).getByLabel("3번째 줄 난이도").selectOption("상");
+  await saved;
+  await rv.getByRole("button", { name: "확정 저장" }).click();
+  await expect(rv).toHaveCount(0);
+  await expect(page.locator("#toasts .toast").filter({ hasText: "확정했습니다(문항 3개)." })).toHaveCount(1);
+  const dl = page.waitForEvent("download");
+  await page.getByRole("button", { name: "한글 파일로 내려받기" }).click();
+  const d = await dl;
+  expect(d.suggestedFilename()).toMatch(/가상나중 2학년 1학기 중간 수학\.hwpx$/);
+  const path = info.outputPath("exam_pdf.hwpx");
+  await d.saveAs(path);
+  const bytes = readFileSync(path);
+  expect(bytes.subarray(0, 2).toString()).toBe("PK");
+  expect(bytes.includes(Buffer.from("가상 확률 서술"))).toBe(true);
+  const sheet = await call(request, S.owner, "anaSheet", { school_id: S.na, school_year: year, subject: "수학", grade: 2, semester: 1, period: "중간" });
+  expect((sheet.questions as J[]).map((q) => q.no)).toEqual(["1", "2", "서답형 1"]);
 });

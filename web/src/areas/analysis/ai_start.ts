@@ -1,6 +1,7 @@
 // 시험지로 AI 분석(항목 150) — 시작 창: ① 시험 정보·파일 고르기(쪽 작은 그림·순서·90° 돌리기) → ② 확인("맞습니까?") → 중복 경고 → 올리기.
 //   30초 안에 끝나는 일이라 창(뼈대 9절). 올린 뒤에는 창을 닫고 문항 입력 화면의 진행 카드(ai_view.ts)가 이어 보인다.
-//   PDF 는 쪽 그림으로 바꾸는 부품이 없어(새 내려받기 금지) 받지 않고 'JPG·PNG 로 저장해 올려 달라'고 안내한다(ai_image.ts).
+//   스캔 PDF 는 쪽 그림 없이 PDF 원본만 올린다(서버 '스캔 PDF 바로 분석': pages 없음 → ① 쪽 방향 건너뜀 → ② AI 가 PDF 를 직접 읽음, 한 개 18MB 까지).
+//   PDF 와 JPG·PNG 는 한 번에 섞어 올리지 않는다(서버는 파일이 모두 PDF 일 때만 바로 분석).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api, ApiError, putFile } from "../../shared/core/api";
 import { clientKey } from "../../shared/core/resend";
@@ -17,15 +18,19 @@ interface Item { file: File; kind: "jpg" | "png"; bmp: ImageBitmap; deg: Deg; im
 const SD = {
   step: "pick" as "pick" | "confirm", school: 0, year: 0, grade: 1, sem: 1, period: "중간", subject: "",
   items: [] as Item[], note: "", busy: false, msg: "",
+  /** 스캔 PDF(쪽 그림 없이 원본만) — 있으면 items 는 비어 있다 */ pdfs: [] as File[],
   /** 올리기 요청 열쇠와 그 분석 — 중간에 실패해 다시 누르면 같은 열쇠로 같은 분석·새 올릴 주소를 받아 이어 올린다(고른 것을 바꾸면 새로) */
   ck: "", runId: 0,
 };
 let dlg: DialogHandle | null = null;
-const MAX = 60;
+const MAX = 60, MAX_FILES = 20;
+/** 스캔 PDF 바로 분석 한도(서버 lib/exam_ai_store.ts PDF_DIRECT_MAX 와 같은 값) */
+export const PDF_MAX = 18 * 1024 * 1024;
+const mb = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))}KB` : `${(n / 1024 / 1024).toFixed(1)}MB`);
 const redraw = (app: App) => { dlg?.redraw(); app.redraw(); };
 const schoolName = () => schoolsOf().find((s) => s.id === SD.school)?.name ?? "";
 const keyOf = () => ({ school_id: SD.school, school_year: SD.year, subject: SD.subject, grade: SD.grade, semester: SD.sem, period: SD.period });
-const free = () => { for (const it of SD.items) { URL.revokeObjectURL(it.img.thumbUrl); it.bmp.close(); } SD.items = []; };
+const free = () => { for (const it of SD.items) { URL.revokeObjectURL(it.img.thumbUrl); it.bmp.close(); } SD.items = []; SD.pdfs = []; };
 /** 고른 것이 바뀌면 새 분석(열쇠를 버림) */
 const changed = () => { SD.ck = ""; SD.runId = 0; };
 
@@ -36,16 +41,17 @@ export function openAiStart(app: App): void {
   Object.assign(SD, { step: "pick", school: A.school, year: A.year, grade: A.grade || 1, sem: A.sem || 1, period: A.period || "중간", subject: A.subject, note: "", busy: false, msg: "", ck: "", runId: 0 });
   dlg = openDialog("시험지로 AI 분석", () => body(app), {
     size: "l", leave: savingLeave(() => SD.busy),
-    dirty: () => !SD.busy && SD.items.length > 0,
+    dirty: () => !SD.busy && (SD.items.length > 0 || SD.pdfs.length > 0),
     onClose: () => { dlg = null; free(); app.redraw(); },
   });
 }
 
 async function addFiles(app: App, files: File[]): Promise<void> {
+  const pdfs = files.filter((f) => kindOf(f) === "pdf");
+  if (pdfs.length) { addPdfs(app, pdfs, files.length - pdfs.length); return; }
+  if (SD.pdfs.length) { SD.note = "PDF 와 JPG·PNG 그림은 함께 올릴 수 없습니다. 한 가지만 골라 주세요."; redraw(app); return; }
   const bad = files.filter((f) => kindOf(f) !== "jpg" && kindOf(f) !== "png");
-  SD.note = bad.some((f) => kindOf(f) === "pdf")
-    ? "PDF 는 이 화면에서 쪽 그림으로 바꿀 수 없습니다. 스캔 앱이나 PDF 보기 프로그램에서 쪽마다 JPG·PNG 로 저장해 올려 주세요."
-    : bad.length ? `JPG·PNG 그림만 올릴 수 있습니다(${bad.map((f) => f.name).join(", ")} 제외).` : "";
+  SD.note = bad.length ? `JPG·PNG 그림이나 PDF 만 올릴 수 있습니다(${bad.map((f) => f.name).join(", ")} 제외).` : "";
   SD.busy = true; changed(); redraw(app);
   try {
     for (const f of files.filter((x) => !bad.includes(x))) {
@@ -56,6 +62,21 @@ async function addFiles(app: App, files: File[]): Promise<void> {
     }
   } catch (e) { SD.note = errMsg(e); } finally { SD.busy = false; redraw(app); }
 }
+/** 스캔 PDF 고르기: 그림과 섞지 않고, 한 개 18MB 까지 */
+function addPdfs(app: App, pdfs: File[], others: number): void {
+  const notes: string[] = [];
+  if (others || SD.items.length) notes.push("PDF 와 JPG·PNG 그림은 함께 올릴 수 없습니다. 한 가지만 골라 주세요.");
+  else {
+    for (const f of pdfs) {
+      if (f.size > PDF_MAX) { notes.push(`${f.name}: ${mb(f.size)} — PDF 는 한 개 18MB 까지 바로 분석할 수 있습니다. 쪽을 나누거나 용량을 줄여 주세요.`); continue; }
+      if (SD.pdfs.length >= MAX_FILES) { notes.push(`파일은 ${MAX_FILES}개까지입니다.`); break; }
+      SD.pdfs.push(f);
+    }
+    changed();
+  }
+  SD.note = notes.join(" "); redraw(app);
+}
+function dropPdf(app: App, i: number): void { SD.pdfs.splice(i, 1); changed(); redraw(app); }
 async function turn(app: App, i: number): Promise<void> {
   const it = SD.items[i];
   SD.busy = true; changed(); redraw(app);
@@ -75,8 +96,9 @@ const summary = () => `${schoolName()} ${SD.grade}학년 ${SD.sem}학기 ${SD.pe
 
 function body(app: App): TemplateResult {
   if (SD.step === "confirm") {
-    return html`<div class="db"><p class="ai-sum">${summary()}, 시험지 ${SD.items.length}쪽 — 맞습니까?</p>
-      <p class="note">${SD.year}학년도 · 올린 뒤 AI 가 쪽 방향 확인 → 시험지 글자 읽기 → 문항 분석 → 총평 순서로 진행합니다(약 1분 30초). 다른 화면으로 가도 계속됩니다.</p>
+    const pdf = SD.pdfs.length > 0;
+    return html`<div class="db"><p class="ai-sum">${summary()}, 시험지 ${pdf ? `PDF ${SD.pdfs.length}개` : `${SD.items.length}쪽`} — 맞습니까?</p>
+      <p class="note">${SD.year}학년도 · 올린 뒤 AI 가 ${pdf ? "" : "쪽 방향 확인 → "}시험지 글자 읽기 → 문항 분석 → 총평 순서로 진행합니다(약 1분 30초). 다른 화면으로 가도 계속됩니다.</p>
       ${SD.msg ? html`<p class="note" role="status">${SD.msg}</p>` : nothing}</div>
       <div class="df"><button class="btn" ?disabled=${SD.busy} @click=${() => { SD.step = "pick"; redraw(app); }}>고치기</button>
         <button class="btn pri" ?disabled=${SD.busy} @click=${() => void upload(app)}>맞습니다, 올리기</button></div>`;
@@ -93,7 +115,7 @@ function body(app: App): TemplateResult {
       ${sel("과목", SD.subject, activeSubjects().map((s) => [s.name, s.name] as [string, string]), (v) => { SD.subject = v; })}
     </div>
     <div class="an-tools">${filePick({ label: "시험지 그림 고르기", name: "시험지 그림 파일", accept: ".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf", multiple: true,
-      disabled: SD.busy, hint: "JPG·PNG 여러 장(쪽 순서대로) · 휴대폰 사진은 방향을 맞춰 읽습니다", onFiles: (fs) => addFiles(app, fs) })}</div>
+      disabled: SD.busy, hint: "JPG·PNG 여러 장(쪽 순서대로) 또는 스캔 PDF(한 개 18MB 까지) · 휴대폰 사진은 방향을 맞춰 읽습니다", onFiles: (fs) => addFiles(app, fs) })}</div>
     ${SD.note ? html`<p class="note ai-warn" role="alert">${SD.note}</p>` : nothing}
     ${SD.items.length ? html`<ol class="ai-thumbs" aria-label="올릴 쪽">${SD.items.map((it, i) => html`<li>
       <img src=${it.img.thumbUrl} alt=${`${i + 1}쪽 작은 그림`}>
@@ -102,8 +124,10 @@ function body(app: App): TemplateResult {
         <button class="btn sm" ?disabled=${SD.busy || i === SD.items.length - 1} aria-label=${`${i + 1}쪽 뒤로`} title="뒤로" @click=${() => move(app, i, 1)}>↓</button>
         <button class="btn sm" ?disabled=${SD.busy} aria-label=${`${i + 1}쪽 오른쪽으로 돌리기`} title="오른쪽으로 90° 돌리기" @click=${() => void turn(app, i)}>↻</button>
         <button class="btn sm" ?disabled=${SD.busy} aria-label=${`${i + 1}쪽 빼기`} title="빼기" @click=${() => drop(app, i)}>✕</button></span></li>`)}</ol>`
+    : SD.pdfs.length ? html`<ol class="ai-pdfs" aria-label="올릴 PDF">${SD.pdfs.map((f, i) => html`<li><span>${f.name}</span> <span class="note">${mb(f.size)}</span>
+        <button class="btn sm" ?disabled=${SD.busy} aria-label=${`${f.name} 빼기`} title="빼기" @click=${() => dropPdf(app, i)}>✕</button></li>`)}</ol>`
     : html`<p class="note">아직 고른 쪽이 없습니다.</p>`}</div>
-    <div class="df"><button class="btn pri" ?disabled=${SD.busy || !SD.items.length || !SD.school || !SD.subject}
+    <div class="df"><button class="btn pri" ?disabled=${SD.busy || !(SD.items.length || SD.pdfs.length) || !SD.school || !SD.subject}
       @click=${() => { SD.step = "confirm"; SD.msg = ""; redraw(app); }}>다음</button></div>`;
 }
 
@@ -155,7 +179,8 @@ async function upload(app: App): Promise<void> {
     SD.msg = "올릴 곳을 받는 중…"; redraw(app);
     SD.ck ||= clientKey();
     const r = await api<StartRes>("anaAiStart", { ...keyOf(), dup_ok: g === "dup", client_key: SD.ck,
-      files: SD.items.map((it) => ({ kind: it.kind, size: it.file.size })), pages: SD.items.map((it, i) => ({ file: i + 1, width: it.img.w, height: it.img.h })) });
+      ...(SD.pdfs.length ? { files: SD.pdfs.map((f) => ({ kind: "pdf", size: f.size })) }
+        : { files: SD.items.map((it) => ({ kind: it.kind, size: it.file.size })), pages: SD.items.map((it, i) => ({ file: i + 1, width: it.img.w, height: it.img.h })) }) });
     SD.runId = r.run_id;
     const total = r.files.length + r.pages.length * 2;
     let n = 0;
@@ -165,7 +190,7 @@ async function upload(app: App): Promise<void> {
       try { await putFile(url, f); } catch (e) { if (!(r.again && e instanceof ApiError && e.status === 409)) throw e; }
       step();
     };
-    for (const f of r.files) await put(f.url, SD.items[f.seq - 1].file);
+    for (const f of r.files) await put(f.url, SD.pdfs.length ? SD.pdfs[f.seq - 1] : SD.items[f.seq - 1].file);
     for (const [i, p] of r.pages.entries()) {
       await put(p.thumb_url, asFile(SD.items[i].img.thumb, `${p.page_key}_t.jpg`));
       await put(p.image_url, asFile(SD.items[i].img.main, `${p.page_key}.jpg`));
