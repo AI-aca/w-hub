@@ -103,7 +103,11 @@ export default [
         order by confirmed_at desc nulls last, id desc limit 1` : [];
       if (!r) return { run: false };
       const qm = r.q_map as Qmap | null;
-      if (qm?.v !== 2) return { run: true, old: true };
+      if (qm?.v !== 2 && qm?.v !== 3) {
+        // 그림을 잇기 전에 확정한 분석: 원문에 그림이 있을 때만 '그림은 빼고 만듦'을 알린다(검수 Rv267Dm2 낮음 2)
+        const [{ n }] = await tx`select count(*)::int as n from exam_analysis.ai_pages where run_id = ${r.id} and coalesce(transcript_edit, transcript)::text like '%"figure"%'`;
+        return n ? { run: true, old: true } : { run: true, total: 0 };
+      }
       return { run: true, ...await figuresNow(tx, r.id as number, qm, p!.id, directPage) };
     },
     after: async (x) => {

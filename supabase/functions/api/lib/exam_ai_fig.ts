@@ -6,13 +6,22 @@
 //   문항 번호도 같으며, 지금 내용이 다른 확정 문항의 지문이 아니고 그 줄을 다른 그림이 쓰지 않으며, 확정 때 내용과 글자 차이가 10%(적어도 2자) 안일 때만 그 줄에 잇는다.
 //   이어지지 않은 그림은 넣지 않고 까닭별 개수로 알린다(nolink 번호로 못 이음 · bad 위치가 올바르지 않음 · changed 확정 뒤 내용이 바뀜 · same 같은 내용 문항이 여럿 · pdfno 스캔 PDF 쪽 번호를 믿을 수 없음).
 //   스캔 PDF 쪽은 화면이 PDF 의 실제 쪽(pdf_no — 서버가 읽을 때 PDF 쪽 수와 견줘 믿은 번호)을 그려 자른다. 짧은 문항(20자 미만)은 오타 규칙을 쓰지 않는다.
+//   v3(항목 150 마무리): q_map 에 원문 문항 id(src)도 남겨, 한글 파일 본문을 원문 blocks(공통 지문·발문·배점·보기·선지·표·그림 자리 그대로, 정답 뺌)로 만든다(docs).
+//     v2(그 전에 확정한 분석)는 그림만 준다 — 본문은 화면이 저장된 문항 내용으로.
 import type { Tx } from "./db.ts";
 import { sha256 } from "./util.ts";
+import { type Blk, type Box, boxOf, type TItem, transcriptItems } from "./exam_ai_qs.ts";
 
-export type Box = [number, number, number, number];
+export { type Box, boxOf };
+
 /** id·text = 확정 때 줄 번호·내용(그림이 있는 문항만 text — 오타 고침 판정용) */
-export interface QmapQ { seq: number; no: string; fp: string; figs: { page: string; box: Box }[]; id?: number; text?: string }
-export interface Qmap { v: 2; qs: QmapQ[]; loose: { nolink: number; bad: number } }
+/** src(v3) = 이 줄에 이은 원문 문항 id(lib/exam_ai_qs.ts — 쪽 열쇠#쪽 안 차례). 한글 파일 본문을 이 원문 blocks 로 만든다(원장님 지시문 5단계 — content 는 분석표 전용) */
+export interface QmapQ { seq: number; no: string; fp: string; figs: { page: string; box: Box }[]; id?: number; text?: string; src?: string }
+export interface Qmap { v: 2 | 3; qs: QmapQ[]; loose: { nolink: number; bad: number } }
+/** 한글 파일 본문 블록(정답 없음). 그림은 figs 의 차례 번호(f)와 그림 선지 기호(label) */
+export type DocBlock = { type: "text"; text: string } | { type: "box"; title: string; lines: string[] } | { type: "table"; rows: string[][] }
+  | { type: "choices"; labels: string[]; items: string[] } | { type: "figure"; f: number; label: string };
+export interface QDoc { row_id: number; points: string; pre: { applies_to: string; blocks: DocBlock[] }[]; blocks: DocBlock[] }
 /** pdfno = 스캔 PDF 쪽인데 실제 쪽 번호를 믿을 수 없음(AI 가 번호를 안 적음·겹침·범위 밖 — exam_ai_pdf.ts) */
 export type Lost = { nolink: number; bad: number; changed: number; same: number; pdfno: number };
 
@@ -38,58 +47,60 @@ export function nearText(a0: unknown, b0: unknown): boolean {
   }
   return prev[b.length] <= k;
 }
-/** 그림 위치: [위, 왼쪽, 아래, 오른쪽] 0~1000, 넓이·높이 5 이상(0.5%) */
-export function boxOf(v: unknown): Box | null {
-  if (!Array.isArray(v) || v.length !== 4 || !v.every((x) => typeof x === "number" && Number.isFinite(x) && x >= 0 && x <= 1000)) return null;
-  const [t, l, b, r] = v as number[];
-  return b - t >= 5 && r - l >= 5 ? [t, l, b, r] : null;
-}
 
-interface TQ { key: string; figs: { page: string; box: Box }[]; bad: number }
-/** 쪽 원문들(쪽 차례) → 원문 문항(번호·그림). 쪽 넘김으로 이어진 같은 번호는 하나로 */
-function transcriptQs(pages: { page_key: string; t: unknown }[]): TQ[] {
-  const out: TQ[] = [];
-  for (const p of pages) {
-    const qs = (p.t as { questions?: unknown } | null)?.questions;
-    if (!Array.isArray(qs)) continue;
-    qs.forEach((q0, i) => {
-      const q = (q0 ?? {}) as { number?: unknown; blocks?: unknown };
-      const key = numKey(q.number), figs: TQ["figs"] = [];
-      let bad = 0;
-      for (const b of Array.isArray(q.blocks) ? q.blocks as { type?: unknown; box?: unknown }[] : []) {
-        if (b?.type !== "figure") continue;
-        const box = boxOf(b.box);
-        if (box) figs.push({ page: p.page_key, box }); else bad++;
-      }
-      const last = out.at(-1);
-      if (i === 0 && key && last?.key === key) { last.figs.push(...figs); last.bad += bad; } else out.push({ key, figs, bad });
-    });
+
+type ItemFig = { page: string; box: Box };
+/** 원문 문항 하나의 그림(자기 블록 + 붙은 공통 자료, 위치가 올바른 것만) · 위치가 틀린 그림 수 */
+function itemFigs(q: ReturnType<typeof transcriptItems>[number]): { figs: ItemFig[]; bad: number } {
+  const figs: ItemFig[] = [];
+  let bad = 0;
+  for (const b of [...q.shared.flatMap((s) => s.blocks), ...q.blocks]) {
+    if (b.type !== "figure") continue;
+    const box = boxOf(b.box);
+    if (box) figs.push({ page: b.page, box }); else bad++;
   }
-  return out;
+  return { figs, bad };
 }
+const runPages = (tx: Tx, runId: number) => tx`select page_key, coalesce(transcript_edit, transcript) as t from exam_analysis.ai_pages where run_id = ${runId} order by seq`;
 
-/** 확정할 때: 저장된 문항(차례대로)과 원문을 이어 q_map 을 만든다 */
+/** 확정할 때: 저장된 문항(차례대로)과 원문 문항(lib/exam_ai_qs.ts transcriptItems — 이어진 문항 합침 · 공통 자료 붙임)을 이어 q_map(v3)을 만든다.
+ *  번호(띄어쓰기 무시)가 원문 안에서도 저장 문항 안에서도 하나일 때만 잇는다 */
 export async function buildQmap(tx: Tx, runId: number, paperId: number): Promise<Qmap> {
   const rows = await tx`select id::int as id, seq, no, content from exam_analysis.paper_questions where paper_id = ${paperId} order by seq`;
-  const pages = await tx`select page_key, coalesce(transcript_edit, transcript) as t from exam_analysis.ai_pages where run_id = ${runId} order by seq`;
-  const tqs = transcriptQs(pages as unknown as { page_key: string; t: unknown }[]);
+  const items = transcriptItems((await runPages(tx, runId)) as unknown as { page_key: string; t: unknown }[]);
   const tCount = new Map<string, number>(), sCount = new Map<string, number>();
-  for (const q of tqs) if (q.key) tCount.set(q.key, (tCount.get(q.key) ?? 0) + 1);
+  for (const q of items) { const k = numKey(q.number); if (k) tCount.set(k, (tCount.get(k) ?? 0) + 1); }
   for (const r of rows) { const k = numKey(r.no); if (k) sCount.set(k, (sCount.get(k) ?? 0) + 1); }
   const qs: QmapQ[] = [];
   for (const r of rows) qs.push({ seq: r.seq as number, no: r.no as string, fp: await contentFp(r.content), figs: [], id: r.id as number, text: norm(r.content) });
   const loose = { nolink: 0, bad: 0 };
-  for (const t of tqs) {
-    loose.bad += t.bad;
-    if (!t.figs.length) continue;
-    const at = t.key && tCount.get(t.key) === 1 && sCount.get(t.key) === 1 ? qs.find((q) => numKey(q.no) === t.key) : undefined;
-    if (at) at.figs.push(...t.figs); else loose.nolink += t.figs.length;
+  for (const t of items) {
+    const { figs, bad } = itemFigs(t), key = numKey(t.number);
+    loose.bad += bad;
+    const at = key && tCount.get(key) === 1 && sCount.get(key) === 1 ? qs.find((q) => numKey(q.no) === key) : undefined;
+    if (at) { at.src = t.id; at.figs.push(...figs); } else loose.nolink += figs.length;
   }
-  for (const q of qs) if (!q.figs.length) delete q.text; // 내용은 그림이 있는 문항만 남김
-  return { v: 2, qs, loose };
+  for (const q of qs) if (!q.figs.length && !q.src) delete q.text; // 내용은 이은 문항만 남김(오타 고침 판정용)
+  return { v: 3, qs, loose };
 }
 
-/** 내려받을 때: 확정 q_map + 지금 문항 → 줄 번호(id)마다 그림. 쪽 그림이 없는 쪽(스캔 PDF)은 pdf_no 에 쪽 번호(주소는 PDF 원본) */
+const s = (v: unknown, n: number) => (typeof v === "string" ? v : v == null ? "" : String(v)).slice(0, n);
+const strs = (v: unknown, n: number, m: number) => (Array.isArray(v) ? v.slice(0, m).map((x) => s(x, n)) : []);
+/** 원문 블록 → 한글 파일 블록(정답·모르는 종류는 뺌). 그림은 fig(page, box) 를 불러 차례 번호를 받는다(위치가 틀리면 뺌) */
+function docBlocks(bs: (Blk & { page: string })[], fig: (f: ItemFig) => number): DocBlock[] {
+  const out: DocBlock[] = [];
+  for (const b of bs) {
+    if (b.type === "text") out.push({ type: "text", text: s(b.text, 20000) });
+    else if (b.type === "box") out.push({ type: "box", title: s(b.title, 100), lines: strs(b.lines, 4000, 100) });
+    else if (b.type === "table") out.push({ type: "table", rows: (Array.isArray(b.rows) ? b.rows : []).slice(0, 60).map((r) => strs(r, 2000, 30)) });
+    else if (b.type === "choices") out.push({ type: "choices", labels: strs(b.labels, 20, 20), items: strs(b.items, 4000, 20) });
+    else if (b.type === "figure") { const box = boxOf(b.box); if (box) out.push({ type: "figure", f: fig({ page: b.page, box }), label: s(b.choice_label, 20) }); }
+  }
+  return out;
+}
+
+/** 내려받을 때: 확정 q_map + 지금 문항 → 줄 번호(id)마다 그림 · (v3) 원문 본문(docs). 쪽 그림이 없는 쪽(스캔 PDF)은 pdf_no 에 쪽 번호(주소는 PDF 원본).
+ *  잇기는 내용 지문(그대로인 줄 하나) → 오타 고침 규칙. 잇지 못한 줄은 본문(docs)도 주지 않는다(화면이 저장된 문항 내용으로 만듦) */
 export async function figuresNow(tx: Tx, runId: number, qm: Qmap, paperId: number, isPdf: (path: string) => boolean) {
   const rows = await tx`select id::int as id, no, content from exam_analysis.paper_questions where paper_id = ${paperId} order by seq`;
   const byFp = new Map<string, number[]>(), byId = new Map<number, { no: string; content: string; fp: string }>();
@@ -102,35 +113,51 @@ export async function figuresNow(tx: Tx, runId: number, qm: Qmap, paperId: numbe
   for (const q of qm.qs) if (q.fp) mapFp.set(q.fp, (mapFp.get(q.fp) ?? 0) + 1);
   const lost: Lost = { nolink: qm.loose.nolink, bad: qm.loose.bad, changed: 0, same: 0, pdfno: 0 };
   let total = qm.loose.nolink + qm.loose.bad;
-  const want: { row_id: number; page: string; box: Box; at: number }[] = [], taken = new Set<number>(), typo: QmapQ[] = [];
+  const linked: { q: QmapQ; row: number; at: number }[] = [], taken = new Set<number>(), typo: { q: QmapQ; at: number }[] = [];
   for (const [at, q] of qm.qs.entries()) {
-    if (!q.figs.length) continue;
+    if (!q.figs.length && !q.src) continue;
     total += q.figs.length;
     const ids = q.fp ? byFp.get(q.fp) ?? [] : [];
-    if (!ids.length) typo.push({ ...q, seq: at });
+    if (!ids.length) typo.push({ q, at });
     else if (ids.length > 1 || (mapFp.get(q.fp) ?? 0) > 1) lost.same += q.figs.length;
-    else { taken.add(ids[0]); for (const f of q.figs) want.push({ row_id: ids[0], ...f, at }); }
+    else { taken.add(ids[0]); linked.push({ q, row: ids[0], at }); }
   }
-  // 오타 고침: 같은 줄 번호·같은 문항 번호·다른 확정 문항 내용 아님·그 줄을 다른 그림이 안 씀·글자 차이 작음 — 모두 맞을 때만
-  for (const q of typo) {
+  // 오타 고침: 같은 줄 번호·같은 문항 번호·다른 확정 문항 내용 아님·그 줄을 다른 문항이 안 씀·글자 차이 작음 — 모두 맞을 때만
+  for (const { q, at } of typo) {
     const r = q.id ? byId.get(q.id) : undefined;
     const ok = r && q.text && numKey(r.no) === numKey(q.no) && !mapFp.has(r.fp) && !taken.has(q.id!) && nearText(q.text, r.content);
-    if (ok) { taken.add(q.id!); for (const f of q.figs) want.push({ row_id: q.id!, ...f, at: q.seq }); } else lost.changed += q.figs.length;
+    if (ok) { taken.add(q.id!); linked.push({ q, row: q.id!, at }); } else lost.changed += q.figs.length;
   }
-  want.sort((a, b) => a.at - b.at); // 확정 문항 차례(쪽 차례) 그대로
+  linked.sort((a, b) => a.at - b.at); // 확정 문항 차례(쪽 차례) 그대로
+  // v3: 원문 문항(id)으로 본문 만들기. 그림은 본문 안 자리 그대로(want 의 차례 번호 — 아래에서 걸러진 뒤 번호로 다시 맞춤)
+  const items: Map<string, TItem> = qm.v === 3 && linked.some((x) => x.q.src) ? new Map(transcriptItems((await runPages(tx, runId)) as unknown as { page_key: string; t: unknown }[]).map((t) => [t.id, t] as const)) : new Map();
+  const want: { row_id: number; page: string; box: Box }[] = [], docs: QDoc[] = [];
+  for (const { q, row } of linked) {
+    const it = q.src ? items.get(q.src) : undefined;
+    if (!it) { for (const f of q.figs) want.push({ row_id: row, ...f }); continue; } // v2 또는 원문 문항이 없어짐: 그림만(본문은 화면이 저장 내용으로)
+    const fig = (f: ItemFig) => { want.push({ row_id: row, ...f }); return want.length - 1; };
+    const pre = it.shared.map((x) => ({ applies_to: x.applies_to, blocks: docBlocks(x.blocks, fig) }));
+    docs.push({ row_id: row, points: it.points, pre, blocks: docBlocks(it.blocks, fig) });
+  }
   const keys = [...new Set(want.map((f) => f.page))];
   const ps = keys.length ? await tx`select page_key, coalesce(nullif(fixed_path, ''), image_path) as path, transcript->'pdf_page' as pdf_page
     from exam_analysis.ai_pages where run_id = ${runId} and page_key = any(${keys})` : [];
   const path = new Map(ps.map((p) => [p.page_key as string, p.path as string]));
   // 스캔 PDF 바로 분석의 쪽: 서버가 PDF 쪽 수와 견줘 믿은 실제 쪽 번호(원문 pdf_page — AI 원본 칸, 사람이 고친 원문이 아님). 없으면 그 쪽 그림은 넣지 않음
   const pdfPage = new Map(ps.filter((p) => isPdf(p.path as string)).map((p) => [p.page_key as string, typeof p.pdf_page === "number" && Number.isInteger(p.pdf_page) && p.pdf_page > 0 ? p.pdf_page : 0]));
-  const live = want.filter((f) => path.has(f.page));
-  lost.changed += want.length - live.length; // 쪽 줄이 없어짐(다시 읽기 등)
-  const figs = live.filter((f) => pdfPage.get(f.page) !== 0).map(({ at: _at, ...f }) => f);
-  lost.pdfno += live.length - figs.length;
+  const keep: number[] = [];
+  want.forEach((f, i) => {
+    if (!path.has(f.page)) lost.changed++; // 쪽 줄이 없어짐(다시 읽기 등)
+    else if (pdfPage.get(f.page) === 0) lost.pdfno++;
+    else keep.push(i);
+  });
+  const newNo = new Map(keep.map((i, k) => [i, k]));
+  const figs = keep.map((i) => want[i]);
+  const fix = (bs: DocBlock[]): DocBlock[] => bs.flatMap((b): DocBlock[] => (b.type !== "figure" ? [b] : newNo.has(b.f) ? [{ ...b, f: newNo.get(b.f)! }] : []));
+  for (const d of docs) { d.blocks = fix(d.blocks); d.pre = d.pre.map((x) => ({ ...x, blocks: fix(x.blocks) })); }
   const used = [...new Set(figs.map((f) => f.page))];
   const pages = Object.fromEntries(used.map((k) => [k, path.get(k)!]));
   // 스캔 PDF 쪽(쪽 그림 없음): 화면이 PDF 원본의 그 실제 쪽을 pdf.js 로 그려 자른다(쪽 열쇠의 숫자는 쓰지 않음)
   const pdfNo = Object.fromEntries(used.filter((k) => pdfPage.has(k)).map((k) => [k, pdfPage.get(k)!]));
-  return { total, figs, pages, pdf_no: pdfNo, lost };
+  return { total, figs, pages, pdf_no: pdfNo, lost, docs };
 }
