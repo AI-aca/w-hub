@@ -15,8 +15,10 @@ export const WS = "yonsei";
 export const opts = { sanitizeOps: false, sanitizeResources: false };
 
 /** 가짜 AI: mode ok = 채점 {score, feedback} · 코멘트 {comment} / {comments}, err = 500. wait = 답하기 전 기다림(ms, 한꺼번에 부르는지 보려고) ·
- *  images = 받은 그림(inline_data) 종류 목록 */
-export const AI = { mode: "ok" as "ok" | "err" | "bad", score: 3, calls: [] as string[], wait: 0, images: [] as string[] };
+ *  images = 받은 그림(inline_data) 종류 목록 · comment = 종합 코멘트 글(빈 글이면 답에 comment 없음) · sections = 영역별 코멘트(기본 5영역 모두)
+ */
+export const SECTIONS5: Record<string, string> = { Grammar: "가상 문법 코멘트", Writing: "가상 작문 코멘트", Reading: "가상 독해 코멘트", Listening: "가상 듣기 코멘트", Vocabulary: "가상 어휘 코멘트" };
+export const AI = { mode: "ok" as "ok" | "err" | "bad", score: 3, comment: "가상 종합 코멘트", sections: { ...SECTIONS5 }, calls: [] as string[], wait: 0, images: [] as string[] };
 const real = globalThis.fetch;
 globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
   const url = String(u);
@@ -29,8 +31,8 @@ globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
   if (AI.mode === "err") return new Response(JSON.stringify({ error: { message: "가상 오류" } }), { status: 500 });
   const out = AI.mode === "bad" ? "읽을 수 없는 글"
     : text.includes("<<GRADE>>") ? JSON.stringify({ score: AI.score, feedback: "가상 채점 풀이" })
-    : text.includes("<<OVERALL>>") ? JSON.stringify({ comment: "가상 종합 코멘트" })
-    : JSON.stringify({ comments: { Reading: "가상 독해 코멘트", Grammar: "가상 문법 코멘트" } });
+    : text.includes("<<OVERALL>>") ? JSON.stringify(AI.comment ? { comment: AI.comment } : { 답: "모양이 다름" })
+    : JSON.stringify({ comments: AI.sections });
   return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: out }] } }] }));
 }) as typeof fetch;
 
@@ -107,7 +109,7 @@ export async function world(jwksDef: number, storeDef: number) {
     const [row] = await sql`select attempt_id::int as a from assess.diag_sessions where id = ${c.id}`;
     return { ...c, session: s.json.session as string, attempt: row.a as number };
   };
-  return { sql, call, T, W, key, accounts, paper, issue, begin, handle };
+  return { sql, call, T, W, key, login, accounts, paper, issue, begin, handle };
 }
 
 export const ok200 = (r: Res, m = ""): J => { eq(r.status, 200, `${m} ${JSON.stringify(r.json).slice(0, 400)}`); return r.json; };

@@ -177,3 +177,27 @@ Deno.test("문서 66 2-4 경우 ①~⑪: 정한 값 그대로 · 원본과 차�
     deepStrictEqual(low, fromOrig(O.getLowestClassAvg("중2", SECMAP)), `${c.name} 최저학급 원본`);
   }
 });
+
+// AI 코멘트 자료(8-B): 원본 generateOverallComment 의 권장학급 안 총점 백분위(8434~8446)를 그대로 옮긴 식과 classUpperPct · 전체 평균(loadStudentReport averages) 과 allAvg
+Deno.test("AI 코멘트 자료: 학급 안 총점 백분위(편차 더함 · 0 점 뺌 · 음수 편차) · 전체 평균 — 원본 식과 차이 0", () => {
+  const origClsPct = (recs: W.DiagRecord[], grade: string, cls: string, total: number, shift: number) => {
+    const s = recs.filter((r) => O.normalizeGrade(r.grade || "") === O.normalizeGrade(grade) && String(r.class_name || "").trim() === String(cls).trim())
+      .map((r) => parseFloat(String(r.total || 0))).filter((v) => !isNaN(v) && v > 0).map((v) => v + shift);
+    const above = s.filter((v) => v > total).length;
+    return s.length > 0 ? Math.min(100, Math.round((above / s.length) * 100) + 1) : null;
+  };
+  const r = rng(99);
+  for (let i = 0; i < 2000; i++) {
+    const recs: W.DiagRecord[] = Array.from({ length: Math.floor(r() * 30) }, () => ({
+      grade: ["중2", "중 2", "중1"][Math.floor(r() * 3)], class_name: ["A반", " A반", "B반", ""][Math.floor(r() * 4)],
+      total: r() < 0.1 ? null : Math.round(r() * 40) / 2, scores: { Grammar: Math.round(r() * 10), Reading: r() < 0.2 ? null : Math.round(r() * 10) } }));
+    const ctx: W.ClassCtx = { classes: [], avgs: [], records: recs };
+    const total = Math.round(r() * 40) / 2, shift = Math.round((r() - 0.6) * 30);
+    strictEqual(W.classUpperPct(ctx, "중2", "A반", total, shift), origClsPct(recs, "중2", "A반", total, shift), `${i}`);
+    const valid = recs.filter((x) => x.total != null), cnt = valid.length || 1;
+    const a = W.allAvg(ctx);
+    strictEqual(a.total, valid.reduce((s, x) => s + parseFloat(String(x.total || 0)), 0) / cnt);
+    strictEqual(a.reading, valid.reduce((s, x) => s + parseFloat(String(x.scores?.Reading || 0)), 0) / cnt);
+  }
+  strictEqual(W.classUpperPct({ classes: [], avgs: [], records: [] }, "중2", "A반", 5, 0), null, "기록 없음");
+});
