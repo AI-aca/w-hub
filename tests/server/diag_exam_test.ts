@@ -9,6 +9,7 @@ import { deepStrictEqual as eq, ok } from "node:assert";
 import { race, same } from "./race.ts";
 import { type J, no, ok200, opts, world } from "./diag_world.ts";
 import { secretPaths } from "../../supabase/functions/api/lib/diag_exam_rules.ts";
+import { aiIdle } from "../../supabase/functions/api/lib/diag_ai.ts";
 
 const Wd = await world(8105, 8106);
 const { sql, call, W, accounts, paper, issue, begin } = Wd;
@@ -34,28 +35,38 @@ Deno.test({ name: "권한: 코드 발급·목록은 진단 편집만(보기·문
 }});
 
 Deno.test({ name: "① 오입력: 없는 코드 5회 → 같은 곳 막힘(맞는 코드도) · 다른 곳은 됨 · 이름 틀림 5회 → 코드 폐기", ...opts, fn: async () => {
-  const c = await issue(P.pid, "가상하나");
+  const c = await issue(P.pid, "가상하나"), c2 = await issue(P.pid, "가상하나둘");
   const A = "10.1.1.1";
-  const lefts: number[] = [];
   for (let i = 0; i < 5; i++) {
     const r = ok200(await call({ action: "diagEnter", code: "ZZZZZZZZ", name: "가상하나" }, A));
-    eq(r.ok, false); lefts.push(r.left);
-    eq(r.reason, i < 4 ? "wrong" : "locked");
+    eq(r, { ok: false, reason: i < 4 ? "wrong" : "locked" }, "틀림 답에 남은 횟수 없음(코드가 있는지 드러나지 않게)");
   }
-  eq(lefts, [4, 3, 2, 1, 0]);
-  eq(ok200(await call({ action: "diagEnter", code: c.code, name: "가상하나" }, A)).reason, "locked", "막힌 곳은 맞는 코드도");
+  eq(ok200(await call({ action: "diagEnter", code: "ZZZZZZZY", name: "가상하나" }, A)).reason, "locked", "막힌 곳에서 없는 코드");
+  // 검수 Rv274 중간 1: 같은 곳이 막혀도 DB 에 있는 코드와 맞는 이름은 들어간다(학원 PC 여러 대가 한 주소)
+  eq(ok200(await call({ action: "diagEnter", code: c.code, name: "가상하나" }, A)).ok, true, "막힌 곳에서도 맞는 코드·이름은 들어감");
+  ok(ok200(await call({ action: "diagStart", code: c2.code, name: "가상하나둘" }, A)).session, "막힌 곳에서도 시작");
   const [pf] = await sql`select place_hash from assess.diag_entry_fails where count >= 5`;
-  ok(/^[0-9a-f]{64}$/.test(pf.place_hash), "접속 주소는 지문만");
+  ok(!pf || /^[0-9a-f]{64}$/.test(pf.place_hash), "접속 주소는 지문만");
   const B = "10.1.1.2";
   const e = ok200(await call({ action: "diagEnter", code: c.code.toLowerCase().replace(/(.{4})/, "$1-"), name: " 가상 하나 " }, B));
   eq([e.ok, e.examinee.name, e.examinee.paper_title, e.examinee.time_limit_min], [true, "가상하나", "가상 진단 응시 시험지", 30], "소문자·하이픈·띄어쓰기 허용");
   for (let i = 0; i < 5; i++) {
     const r = ok200(await call({ action: "diagEnter", code: c.code, name: "가상다른" }, B));
-    eq([r.ok, r.reason, r.left], [false, i < 4 ? "wrong" : "locked", 4 - i]);
+    eq(r, { ok: false, reason: i < 4 ? "wrong" : "locked" }, "이름 틀림도 없는 코드와 같은 꼴");
   }
   eq(ok200(await call({ action: "diagEnter", code: c.code, name: "가상하나" }, "10.1.1.3")).reason, "locked", "폐기된 코드는 이름이 맞아도");
   eq((await sql`select status, fails from assess.diag_sessions where id = ${c.id}`)[0], { status: "revoked", fails: 5 });
   eq(ok200(await call({ action: "diagStart", code: c.code, name: "가상하나" }, "10.1.1.4")).ok, false, "폐기 코드로 시작 불가");
+  // 선생님 목록에 폐기 까닭: 이름 5회 틀림(fails) · 선생님 폐기(teacher)
+  const c3 = await issue(P.pid, "가상하나셋");
+  ok200(await W("de", "diagSessionRevoke", { id: c3.id }));
+  const why = Object.fromEntries((ok200(await W("de", "diagSessions", { paper_id: P.pid })).rows as J[]).map((r) => [r.id, r.revoke_why]));
+  eq([why[c.id], why[c3.id], why[c2.id]], ["fails", "teacher", ""]);
+  // 막힌 곳에서 있는 코드의 이름 틀림은 없는 코드와 같은 답(locked) — 그 코드에는 쌓임
+  const c4 = await issue(P.pid, "가상하나넷");
+  for (let i = 0; i < 5; i++) await call({ action: "diagEnter", code: `QQQQQQQ${"ABCDE"[i]}`, name: "가상" }, "10.1.1.9");
+  eq(ok200(await call({ action: "diagEnter", code: c4.code, name: "가상다른" }, "10.1.1.9")).reason, "locked");
+  eq((await sql`select fails from assess.diag_sessions where id = ${c4.id}`)[0].fails, 1);
 }});
 
 Deno.test({ name: "② 정답 미노출: 시작·불러오기·저장·듣기·제출 응답에 정답·모범답안·배점·점수 없음", ...opts, fn: async () => {
@@ -115,8 +126,14 @@ Deno.test({ name: "④ 시간·듣기 서버 강제: 화면이 보낸 시간 칸
 
 Deno.test({ name: "⑤ 제출 뒤 다시 들어오기 불가: 같은 세션(불러오기·저장·듣기·제출) · 같은 코드(입장·시작) · 폐기·이어하기 불가", ...opts, fn: async () => {
   const b = await begin(P.pid, "가상여섯");
-  ok200(await call({ action: "diagSubmit", session: b.session }));
-  for (const a of ["diagLoad", "diagSave", "diagAudioPlay", "diagSubmit"]) eq(no(await call({ action: a, session: b.session, bundle_id: P.bundle }), 409, a).code, "submitted");
+  ok200(await call({ action: "diagSave", session: b.session, answers: { [P.q[1]]: "가상 처음 답" } }));
+  const first = ok200(await call({ action: "diagSubmit", session: b.session }));
+  for (const a of ["diagLoad", "diagSave", "diagAudioPlay"]) eq(no(await call({ action: a, session: b.session, bundle_id: P.bundle }), 409, a).code, "submitted");
+  // 같은 세션이 제출을 다시 보냄(응답을 못 받은 화면의 재시도) → 오류가 아니라 같은 제출 결과 · 새 답은 쓰지 않음(검수 Rv274 낮음 2)
+  const again = ok200(await call({ action: "diagSubmit", session: b.session, answers: { [P.q[1]]: "가상 늦은 답" } }));
+  eq(again, first, "같은 제출 결과");
+  eq(Object.keys(again).sort(), ["ok", "submitted_at"]);
+  eq((await sql`select s.answer from assess.item_scores s join assess.items i on i.id = s.item_id where s.attempt_id = ${b.attempt} and i.bank_question_id = ${P.q[1]}`)[0].answer, "가상 처음 답");
   eq(ok200(await call({ action: "diagEnter", code: b.code, name: "가상여섯" }, "10.2.2.2")).reason, "used");
   eq(ok200(await call({ action: "diagStart", code: b.code, name: "가상여섯" }, "10.2.2.2")).reason, "used");
   no(await W("de", "diagSessionRevoke", { id: b.id }), 409, "제출 뒤 폐기");
@@ -143,8 +160,10 @@ Deno.test({ name: "⑥ 같은 순간: 입장 오입력 수 · 같은 코드 두 
     rounds: 3, setup: () => `10.5.5.${k++}`,
     calls: same(3, (ip: string) => call({ action: "diagEnter", code: "YYYYYYYY", name: "가상" }, ip)),
     statuses: [200, 200, 200],
-    check: async (rs) => {
-      eq(rs.map((r) => r.json.left).sort(), [2, 3, 4], "수가 빠지지 않음");
+    check: async (rs, ip: string) => {
+      eq(rs.map((r) => r.json.reason), ["wrong", "wrong", "wrong"]);
+      const [f] = await sql`select count from assess.diag_entry_fails where place_hash = encode(sha256(convert_to(${"diag-place:" + ip}, 'UTF8')), 'hex')`;
+      eq(f.count, 3, "수가 빠지지 않음");
     },
   });
   await race(["diagStart"], {
@@ -177,7 +196,8 @@ Deno.test({ name: "⑥ 같은 순간: 입장 오입력 수 · 같은 코드 두 
       (b: J[]) => call({ action: "diagSubmit", session: b[1].session }), (b: J[]) => call({ action: "diagSubmit", session: b[2].session }),
       (b: J[]) => call({ action: "diagSubmit", session: b[3].session })],
     check: async (rs, b: J[]) => {
-      eq(rs.slice(0, 2).map((r) => r.status).sort(), [200, 409], "같은 세션은 한 번만");
+      eq(rs.slice(0, 2).map((r) => r.status), [200, 200], "같은 세션 두 번 → 둘 다 같은 제출 결과");
+      eq(rs[0].json.submitted_at, rs[1].json.submitted_at, "제출은 한 번(같은 시각)");
       eq(rs.slice(2).map((r) => r.status), [200, 200, 200]);
       const st = await sql`select status, submitted_at is not null as done from assess.attempts where id = any(${b.map((x) => x.attempt)}::bigint[])`;
       eq(st.every((r) => r.status === "submitted" && r.done), true);
@@ -231,4 +251,30 @@ Deno.test({ name: "⑦ 같은 순간(응시 관리): 같은 열쇠로 두 번 �
   });
 }});
 
-Deno.test({ name: "닫기", ...opts, fn: async () => { await sql.end(); } });
+Deno.test({ name: "⑧ 제출로 마감(검수 Rv274 낮음 6): 응시 중 폐기한 응시만 · 저장된 답으로 1단계 채점 · 한 번 더 눌러도 그대로 · 같은 순간 둘", ...opts, fn: async () => {
+  const b = await begin(P.pid, "가상마감");
+  ok200(await call({ action: "diagSave", session: b.session, answers: { [P.q[0]]: "2", [P.q[1]]: "apple" } }));
+  eq(no(await W("de", "diagSessionClose", { id: b.id }), 409).code, "not_revoked", "응시 중이면 먼저 폐기");
+  no(await W("dv", "diagSessionClose", { id: b.id }), 403, "보기 권한");
+  const c = await issue(P.pid, "가상마감전");
+  ok200(await W("de", "diagSessionRevoke", { id: c.id }));
+  eq(no(await W("de", "diagSessionClose", { id: c.id }), 409).code, "not_started", "시작 전은 마감할 답 없음");
+  ok200(await W("de", "diagSessionRevoke", { id: b.id }));
+  const r = ok200(await W("de", "diagSessionClose", { id: b.id }));
+  ok(!r.again && (r.rows as J[]).some((x) => x.id === b.id && x.status === "locked" && x.revoke_why === "teacher"));
+  const [a] = await sql`select status, submitted_at is not null as done, is_overtime, total_score::float8 as total from assess.attempts where id = ${b.attempt}`;
+  eq([a.status, a.done, a.is_overtime, a.total], ["submitted", true, false, 5], "저장된 답으로 자동 채점(2 + 3)");
+  eq(ok200(await W("de", "diagSessionClose", { id: b.id })).again, true, "한 번 더 눌러도 안전");
+  no(await call({ action: "diagSave", session: b.session, answers: { [P.q[0]]: "1" } }), 409, "학생 화면은 제출됨");
+  await race(["diagSessionClose"], {
+    rounds: 3, setup: async () => { const x = await begin(P.pid, "가상동시마감"); ok200(await W("de", "diagSessionRevoke", { id: x.id })); return x; },
+    calls: same(2, (x: J) => W("de", "diagSessionClose", { id: x.id })),
+    statuses: [200, 200],
+    check: async (rs, x: J) => {
+      eq(rs.filter((q) => q.json.again).length, 1, "한쪽만 마감");
+      eq((await sql`select status from assess.attempts where id = ${x.attempt}`)[0].status, "submitted");
+    },
+  });
+}});
+
+Deno.test({ name: "닫기", ...opts, fn: async () => { await aiIdle(); await sql.end(); } });
