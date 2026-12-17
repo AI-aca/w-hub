@@ -41,7 +41,7 @@ Deno.test("LaTeX → 한글 수식: 큰 연산자·기호·특수문자·환경�
     ["\\begin{array}{cc}1&2\\\\3&4\\end{array}", "matrix{1 & 2 # 3 & 4}"],
     ["a는 양수", 'a "는 양수"'],
     ["\\displaystyle \\frac{1}{2}", "{1} over {2}"],
-    ["\\left. x \\right|", ". x right LINE"], // 원본 그대로: \left. 는 버리고 점은 글자로 남는다
+    ["\\left. x \\right|", "left . x right LINE"], // 짝 없는 \left. 는 convertChecked 가 '바꾸지 못함'으로 알려 작성기가 원래 글로 남긴다(검수 Hx7Q 꼭 5)
     ["\\mathrm{d}x", "rm {d} x"],
     ["", ""],
   ];

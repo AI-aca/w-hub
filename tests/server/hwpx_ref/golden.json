@@ -1,5 +1,5 @@
 {
- "cases_sha": "6769fee4f1fbd13ca79f984547944e6cadf9ba5bc100f41eaaaab5ed1ce89c8a",
+ "cases_sha": "4b9b563a0fe00ce5153352bbeb32f99bde3cc5bb03ccfdc07f3cc04cd55df5b8",
  "math_same": {
   "scripts": [
    "{a} over {b} + {1} over {x ^{2}}",

@@ -10,7 +10,7 @@
 //     v2(그 전에 확정한 분석)는 그림만 준다 — 본문은 화면이 저장된 문항 내용으로.
 import type { Tx } from "./db.ts";
 import { sha256 } from "./util.ts";
-import { type Box, boxOf, docBlocks, type ItemFig, type TItem, transcriptItems } from "./exam_ai_qs.ts";
+import { type Box, boxOf, docBlocks, type ItemFig, type TItem, transcriptItems, transcriptLoose } from "./exam_ai_qs.ts";
 import type { DocBlock, QDoc } from "./hwpx/source.ts";
 
 export { docBlocks };
@@ -115,7 +115,10 @@ export async function figuresNow(tx: Tx, runId: number, qm: Qmap, paperId: numbe
   }
   linked.sort((a, b) => a.at - b.at); // 확정 문항 차례(쪽 차례) 그대로
   // v3: 원문 문항(id)으로 본문 만들기. 그림은 본문 안 자리 그대로(want 의 차례 번호 — 아래에서 걸러진 뒤 번호로 다시 맞춤)
-  const items: Map<string, TItem> = qm.v === 3 && linked.some((x) => x.q.src) ? new Map(transcriptItems((await runPages(tx, runId)) as unknown as { page_key: string; t: unknown }[]).map((t) => [t.id, t] as const)) : new Map();
+  const tpages = qm.v === 3 && linked.some((x) => x.q.src) ? (await runPages(tx, runId)) as unknown as { page_key: string; t: unknown }[] : [];
+  const items: Map<string, TItem> = new Map(transcriptItems(tpages).map((t) => [t.id, t] as const));
+  // 내려받기 전에 알릴 것(검수 Hx7Q 나중 8): 붙일 문항을 못 찾은 공통 자료 · 문항마다 자른 것·선지 기호를 바꾼 것
+  const srcNotes: string[] = transcriptLoose(tpages).map((x) => `${x.number}: ${x.reason}`);
   const want: { row_id: number; page: string; box: Box }[] = [], docs: QDoc[] = [];
   let srcLost = 0;
   for (const { q, row } of linked) {
@@ -124,8 +127,10 @@ export async function figuresNow(tx: Tx, runId: number, qm: Qmap, paperId: numbe
     if (q.src && !it) srcLost++;
     if (!it) { for (const f of q.figs) want.push({ row_id: row, ...f }); continue; } // v2 또는 원문 문항이 없어짐: 그림만(본문은 화면이 저장 내용으로)
     const fig = (f: ItemFig) => { want.push({ row_id: row, ...f }); return want.length - 1; };
-    const pre = it.shared.map((x) => ({ applies_to: x.applies_to, blocks: docBlocks(x.blocks, fig) }));
-    docs.push({ row_id: row, points: it.points, pre, blocks: docBlocks(it.blocks, fig) });
+    const why = new Set<string>(), note = (w: string) => why.add(w);
+    const pre = it.shared.map((x) => ({ applies_to: x.applies_to, blocks: docBlocks(x.blocks, fig, note) }));
+    docs.push({ row_id: row, points: it.points, pre, blocks: docBlocks(it.blocks, fig, note) });
+    if (why.size) srcNotes.push(`${q.no || "번호 없음"}번: ${[...why].join(" · ")}`);
   }
   const keys = [...new Set(want.map((f) => f.page))];
   const ps = keys.length ? await tx`select page_key, coalesce(nullif(fixed_path, ''), image_path) as path, transcript->'pdf_page' as pdf_page
@@ -147,5 +152,5 @@ export async function figuresNow(tx: Tx, runId: number, qm: Qmap, paperId: numbe
   const pages = Object.fromEntries(used.map((k) => [k, path.get(k)!]));
   // 스캔 PDF 쪽(쪽 그림 없음): 화면이 PDF 원본의 그 실제 쪽을 pdf.js 로 그려 자른다(쪽 열쇠의 숫자는 쓰지 않음)
   const pdfNo = Object.fromEntries(used.filter((k) => pdfPage.has(k)).map((k) => [k, pdfPage.get(k)!]));
-  return { total, figs, pages, pdf_no: pdfNo, lost, docs, src_lost: srcLost };
+  return { total, figs, pages, pdf_no: pdfNo, lost, docs, src_lost: srcLost, src_notes: srcNotes.slice(0, 30) };
 }

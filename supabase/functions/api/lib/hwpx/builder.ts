@@ -51,15 +51,19 @@ export class Builder {
 
   /** 선택지: 칸을 맞춘 줄 (5 · 4 · 3 · 2 · 1 칸) */
   choices(raw: unknown[], labels0: unknown[] = []): void {
-    const keep = raw.map((x, i) => [x, labels0[i], i] as const).filter(([x]) => x != null && String(x).trim() !== "");
-    if (!keep.length) return;
-    // 인쇄된 기호가 항목마다 있으면 그것을(한 번만 — 항목 글 앞에 같은 기호가 또 있으면 뗀다), 아니면 ①… (빈 선지가 있어도 뒤 기호를 당기지 않음)
+    // 빈 선지도 기호와 함께 빈 채로 둔다(검수 Hx7Q 꼭 4 — 빠진 줄을 한글 파일에서 볼 수 있게). 모두 비면 넣지 않음
+    const keep = raw.map((x, i) => [x == null ? "" : x, labels0[i], i] as const);
+    if (!keep.some(([x]) => String(x).trim() !== "")) return;
+    // 인쇄된 기호가 항목마다 있으면 그것을, 아니면 ①… (빈 선지가 있어도 뒤 기호를 당기지 않음).
+    // 항목 글 앞에 같은 기호가 또 있으면 한 번만 — 기호 뒤가 글 끝·띄어쓰기·점·괄호일 때만 뗀다(검수 Hx7Q 꼭 1: 'a'+'apple' · '1'+'12' 를 자르지 않게).
+    // ①·㉠ 같은 동그라미 기호는 낱말의 첫 글자가 될 수 없어 경계 없이도 뗀다
     const own = labels0.length === raw.length && keep.every(([, l]) => String(l ?? "").trim() !== "");
     const marks = keep.map(([, l, i]) => (own ? String(l).trim() : i < CIRCLED.length ? CIRCLED[i] : `(${i + 1})`));
     const items = keep.map(([x], k) => {
       if (!own) return stripMarker(x);
-      const s = String(x), m = marks[k];
-      return s.trimStart().startsWith(m) ? s.trimStart().slice(m.length).trimStart() : s;
+      const s = String(x).trimStart(), m = marks[k], nx = s.slice(m.length, m.length + 1);
+      const circled = /^[\u2460-\u24ff\u3200-\u32ff]$/u.test(m);
+      return s.startsWith(m) && (circled || nx === "" || /[\s.)]/.test(nx)) ? s.slice(m.length).replace(/^[.)]?\s*/, "") : String(x);
     });
     const avail = this.colW - 200;
     const ws = items.map((x) => textWidth(x) + 1500);
@@ -88,8 +92,9 @@ export class Builder {
   box(title: unknown, lines: unknown[]): void {
     const w = this.colW - 300;
     const paras: [string, string][] = [];
-    const t0 = String(title || "").replace(/[<>〈〉《》[\]\s]/g, "");
-    if (t0) paras.push(["title", [...t0].length <= 3 ? [...t0].join(" ") : t0]); // 「보 기」처럼 띄움
+    // 괄호만 떼고 띄어쓰기는 남긴다(검수 Hx7Q 나중 6: '[실험 과정]' → '실험 과정'). 띄어쓰기 없는 세 글자 이하는 「보 기」처럼 띄움
+    const t0 = String(title || "").replace(/[<>〈〉《》[\]]/g, "").replace(/\s+/g, " ").trim();
+    if (t0) paras.push(["title", [...t0].length <= 3 && !t0.includes(" ") ? [...t0].join(" ") : t0]);
     for (const ln of lines || []) paras.push(["line", String(ln ?? "")]);
     let inner = "";
     for (const [kind, x] of paras) inner += kind === "title" ? para([t(x, CP_BOXT)], PP_CENTER, w) : para(richRuns(x), PP_BOX, w);

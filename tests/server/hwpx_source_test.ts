@@ -3,7 +3,7 @@
 //   내려받기 전에 알릴 것(바꾸지 못한 수식 — 문항 번호와 명령)을 본다. 원본과 같아야 하는 것은 hwpx_ref_test.ts 가 본다.
 import { deepStrictEqual, ok, strictEqual } from "node:assert";
 import { buildExamHwpx, buildExamHwpxReport, type HwpxBlock, type HwpxDoc, latexToHwpChecked, sourceQuestion, zipRead } from "../../supabase/functions/api/lib/hwpx/index.ts";
-import { docBlocks, transcriptItems } from "../../supabase/functions/api/lib/exam_ai_qs.ts";
+import { appliesKeys, docBlocks, readChecks, transcriptItems, transcriptLoose } from "../../supabase/functions/api/lib/exam_ai_qs.ts";
 
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 const dec = new TextDecoder();
@@ -23,11 +23,11 @@ function docOf(pages: { page_key: string; t: unknown }[]): { doc: HwpxDoc; figs:
   return { doc: { title: "가상", show_tags: false, questions }, figs };
 }
 
-Deno.test("원문 문항: 정답해설·표지·빈쪽의 문항은 빼고, 번호가 빈 조각·이어진 조각은 앞 문항에(뒤쪽 그림 포함)", () => {
+Deno.test("원문 문항: 정답해설·표지·빈쪽의 문항은 빼고, 이어진 조각(continued)은 앞 문항에(뒤쪽 그림 포함)", () => {
   const items = transcriptItems([
     { page_key: "p1", t: { kind: "표지", exam_title: "가상 시험", questions: [q("1", [{ type: "text", text: "표지 글" }])] } },
     { page_key: "p2", t: { kind: "시험문항", questions: [q("1", [{ type: "text", text: "첫 문항" }]), q("2", [{ type: "text", text: "둘째" }, { type: "figure", box: [500, 0, 900, 500] }])] } },
-    { page_key: "p3", t: { kind: "시험문항", questions: [q("", [{ type: "figure", box: [0, 0, 300, 500] }, { type: "text", text: "이어짐" }]), q("3", [{ type: "text", text: "셋째" }])] } },
+    { page_key: "p3", t: { kind: "시험문항", questions: [q("", [{ type: "figure", box: [0, 0, 300, 500] }, { type: "text", text: "이어짐" }], { continued: true }), q("3", [{ type: "text", text: "셋째" }])] } },
     { page_key: "p4", t: { kind: "정답해설", questions: [q("1", [{ type: "text", text: "③" }]), q("2", [{ type: "text", text: "⑤" }])] } },
     { page_key: "p5", t: { kind: "빈쪽", questions: [] } },
   ]);
@@ -62,7 +62,7 @@ Deno.test("선지: 인쇄된 기호(labels)를 한 번만 · 빈 선지는 뒤 �
   const t = texts(body(buildExamHwpx(doc)));
   ok(t.includes("ㄱ ") && t.includes("사과") && !t.includes("ㄱ 사과"), "기호 ㄱ 한 번");
   strictEqual(t.filter((x) => x === "① ").length, 1, "① 은 2번 문항(기호 없는 선지)에만 — 1번에 덧붙이지 않음");
-  ok(t.includes("1.5") && t.includes("③ ") && !t.includes("② "), "빈 둘째 선지 뒤는 ③ 그대로");
+  ok(t.includes("1.5") && t.includes("③ ") && t.filter((x) => x === "② ").length === 1, "빈 둘째 선지는 ② 빈 채로, 뒤는 ③ 그대로(검수 Hx7Q 꼭 4)");
   ok(t.indexOf("①") < t.indexOf("②"), "그림 선지 기호가 그림 앞 줄에 차례대로");
 });
 
@@ -101,10 +101,124 @@ Deno.test("수식: 부정·부등호·집합·분수·근호·벡터·행렬·�
   ok(texts(xml).includes(String.raw`$\boxed{3}$`) && texts(xml).includes(String.raw`$\mathbb{K}$`), "바꾸지 못한 수식은 원래 글 그대로");
 });
 
-Deno.test("원문 블록 정리: 끝 선지가 비고 내용이 뒤 글로 떨어졌으면 합침(원본 tidy_blocks) · 정답·모르는 종류는 뺌", () => {
+Deno.test("원문 블록 정리: 끝 빈 선지는 빈 채로(뒤 글을 빨아들이지 않음 — 검수 Hx7Q 꼭 4) · 정답·모르는 종류는 뺌", () => {
   const out = docBlocks([
     { type: "text", text: "고르시오.", page: "p1" }, { type: "choices", labels: ["①", "②"], items: ["가", ""], page: "p1" }, { type: "text", text: "나", page: "p1" },
     { type: "answer", text: "②", page: "p1" }, { type: "figure", box: [0, 0, 2000, 10], page: "p1" },
   ], () => 0);
-  deepStrictEqual(out, [{ type: "text", text: "고르시오." }, { type: "choices", labels: ["①", "②"], items: ["가", "나"] }], "위치가 틀린 그림도 뺌");
+  deepStrictEqual(out, [{ type: "text", text: "고르시오." }, { type: "choices", labels: ["①", "②"], items: ["가", ""] }, { type: "text", text: "나" }], "위치가 틀린 그림도 뺌");
+});
+
+// ── 검수 Hx7Qm2Rk9Lw4Tz3 에서 돌린 입력(모두 시험으로 남김) ──
+Deno.test("검수 Hx7Q 꼭 1: 인쇄된 선지 기호는 기호+경계(끝·띄어쓰기·점·괄호)일 때만 뗀다", () => {
+  const t = texts(body(buildExamHwpx({ show_tags: false, questions: [
+    { number: "1", blocks: [{ type: "choices", labels: ["a", "b", "c"], items: ["apple", "banana", "cherry"] }] },
+    { number: "2", blocks: [{ type: "choices", labels: ["1", "2", "3"], items: ["12", "20", "35"] }] },
+    { number: "3", blocks: [{ type: "choices", labels: ["ㄱ", "ㄴ", "ㄷ"], items: ["ㄱ, ㄴ", "ㄴ. 배", "ㄷ) 감"] }] },
+    { number: "4", blocks: [{ type: "choices", labels: ["①", "②"], items: ["①가", "② 나"] }] },
+  ] })));
+  for (const w of ["apple", "banana", "cherry", "12", "20", "35", "ㄱ, ㄴ", "배", "감", "가", "나"]) ok(t.includes(w), `그대로: ${w}`);
+  for (const w of ["pple", "anana", "herry"]) ok(!t.includes(w), `잘리지 않음: ${w}`);
+});
+
+Deno.test("검수 Hx7Q 꼭 2: 번호가 비고 continued 가 아닌 문항은 앞 문항에 잇지 않고 따로 · 검수 화면에 '번호 없음'", () => {
+  const page = { kind: "시험문항", questions: [q("1", [{ type: "text", text: "첫 문항" }]), q("", [{ type: "text", text: "둘째 발문" }, { type: "choices", items: ["가", "나"] }]), q("3", [{ type: "text", text: "셋째" }])] };
+  const items = transcriptItems([{ page_key: "p1", t: page }]);
+  deepStrictEqual(items.map((x) => [x.number, x.id]), [["1", "p1#1"], ["", "p1#2"], ["3", "p1#3"]]);
+  strictEqual(items[0].blocks.length, 1, "1번 본문에 둘째 문항이 붙지 않음");
+  ok(readChecks(page).some((x) => x.loose && x.reason.includes("번호를 읽지 못한 문항")));
+  // 같은 번호가 이어지면(쪽 넘김) 잇는다
+  const two = transcriptItems([{ page_key: "p1", t: { kind: "시험문항", questions: [q("5", [{ type: "text", text: "앞" }])] } }, { page_key: "p2", t: { kind: "시험문항", questions: [q("5", [{ type: "text", text: "뒤" }])] } }]);
+  deepStrictEqual(two.map((x) => [x.number, x.blocks.length, x.pages]), [["5", 2, ["p1", "p2"]]]);
+});
+
+Deno.test("검수 Hx7Q 꼭 3: 공통 지문 범위를 칸 안 어디서든 · 같은 쪽 → 다음 쪽(앞 쪽은 안 봄) · 못 찾으면 붙이지 않고 알림", () => {
+  deepStrictEqual(appliesKeys("18~20"), ["18", "19", "20"]);
+  deepStrictEqual(appliesKeys("다음 글을 읽고 물음에 답하시오. [18~20]"), ["18", "19", "20"]);
+  deepStrictEqual(appliesKeys("18 ~ 20번 지문"), ["18", "19", "20"]);
+  deepStrictEqual(appliesKeys("[서답형 1~2]"), ["서답형1", "서답형2", "1", "2"]);
+  deepStrictEqual(appliesKeys("3, 4"), ["3", "4"]);
+  const sh = (applies_to: string, text: string) => ({ applies_to, blocks: [{ type: "text", text }] });
+  const qs = ["16", "17", "18", "19", "20"].map((n) => q(n, [{ type: "text", text: `${n}번` }]));
+  const where = (s: { applies_to: string; blocks: unknown[] }) => transcriptItems([{ page_key: "p1", t: { kind: "시험문항", shared: [s], questions: qs } }]).find((x) => x.shared.length)?.number;
+  strictEqual(where(sh("18~20", "a")), "18");
+  strictEqual(where(sh("다음 글을 읽고 물음에 답하시오. [18~20]", "b")), "18", "앞말이 있어도 18번");
+  strictEqual(where(sh("18 ~ 20번 지문", "c")), "18");
+  // 서답형 쪽의 '1~2' 는 같은 쪽 서답형 1 로(앞 쪽 객관식 1번이 아니라)
+  const pages = [
+    { page_key: "p1", t: { kind: "시험문항", questions: [q("1", [{ type: "text", text: "객관식 1" }])] } },
+    { page_key: "p2", t: { kind: "시험문항", shared: [sh("1~2", "서답형 지문")], questions: [q("서답형 1", [{ type: "text", text: "s1" }]), q("서답형 2", [{ type: "text", text: "s2" }])] } },
+  ];
+  deepStrictEqual(transcriptItems(pages).map((x) => [x.number, x.shared.length]), [["1", 0], ["서답형 1", 1], ["서답형 2", 0]]);
+  // 범위를 못 읽거나 그 문항이 없으면 어느 문항에도 붙이지 않고 알림(앞 쪽 문항에도 안 붙임)
+  const lost = [
+    { page_key: "p1", t: { kind: "시험문항", questions: [q("1", [{ type: "text", text: "1번" }])] } },
+    { page_key: "p2", t: { kind: "시험문항", shared: [sh("위 글", "범위 없는 지문"), sh("1", "앞 쪽 문항 번호")], questions: [q("2", [{ type: "text", text: "2번" }])] } },
+  ];
+  ok(transcriptItems(lost).every((x) => !x.shared.length), "짐작해 붙이지 않음");
+  deepStrictEqual(transcriptLoose(lost).map((x) => [x.page, x.number, x.loose]), [["p2", "공통 위 글", true], ["p2", "공통 1", true]]);
+  // 다음 쪽 문항은 찾는다(지문이 쪽 끝, 문항이 다음 쪽)
+  deepStrictEqual(transcriptItems([{ page_key: "p1", t: { kind: "시험문항", shared: [sh("[7~8]", "지문")], questions: [] } }, { page_key: "p2", t: { kind: "시험문항", questions: [q("7", []), q("8", [])] } }]).map((x) => x.shared.length), [1, 0]);
+});
+
+Deno.test("검수 Hx7Q 꼭 4: 끝 빈 선지는 빈 채로 — 뒤 글·빈 글을 빨아들이지 않음", () => {
+  const P = (b: Record<string, unknown>) => ({ ...b, page: "p1" });
+  deepStrictEqual(docBlocks([P({ type: "choices", items: ["가", "나", "다", "라", ""] }), P({ type: "text", text: "(단, 풀이 과정을 쓰시오.)" })], () => 0),
+    [{ type: "choices", labels: [], items: ["가", "나", "다", "라", ""] }, { type: "text", text: "(단, 풀이 과정을 쓰시오.)" }]);
+  deepStrictEqual(docBlocks([P({ type: "choices", items: ["가", ""] }), P({ type: "text", text: "" }), P({ type: "text", text: "" }), P({ type: "text", text: "다음 문단" })], () => 0),
+    [{ type: "choices", labels: [], items: ["가", ""] }, { type: "text", text: "" }, { type: "text", text: "" }, { type: "text", text: "다음 문단" }]);
+});
+
+Deno.test("검수 Hx7Q 꼭 5: 뜻이 바뀌던 LaTeX — 괄호 명령은 바꾸고, 짝 없는 \\left. · \\_ \\# \\& · 빈 밑줄 · tabular 는 바꾸지 못함으로", () => {
+  const good: [string, string][] = [
+    [String.raw`\left\vert x \right\vert`, "left LINE x right LINE"],
+    [String.raw`\left\Vert v \right\Vert`, "left DLINE v right DLINE"],
+    [String.raw`\left\lbrace 1, 2 \right\rbrace`, "left lbrace 1, 2 right rbrace"],
+    [String.raw`\left\lbrack a, b \right\rbrack`, "left [ a, b right ]"],
+    [String.raw`\left| x \right|`, "left LINE x right LINE"],
+    [String.raw`\left\{ \begin{array}{l} x+y=3 \\ x-y=1 \end{array} \right.`, "cases{x+y=3 # x-y=1}"],
+    [String.raw`f(x)=\left\{ \begin{array}{ll} x & (x \ge 0) \\ -x & (x<0) \end{array} \right.`, "f(x)= cases{x & (x ge 0) # -x & (x<0)}"],
+  ];
+  for (const [src, want] of good) deepStrictEqual(latexToHwpChecked(src), { script: want, bad: [] }, src);
+  const bad: [string, string[]][] = [
+    [String.raw`\left. \frac{dy}{dx} \right|_{x=1}`, ["\\left."]],
+    [String.raw`x = \_\_`, ["\\_"]], [String.raw`\# A`, ["\\#"]], [String.raw`a \& b`, ["\\&"]],
+    [String.raw`\underline{\qquad}`, ["\\underline{}"]], [String.raw`\begin{tabular}{cc} a & b \end{tabular}`, ["\\begin{tabular}"]],
+    [String.raw`\overset{\frown}{AB}`, ["\\frown"]], [String.raw`\ce{H2O}`, ["\\ce"]], [String.raw`\cancel{x}`, ["\\cancel"]],
+    [String.raw`\xrightarrow{a}`, ["\\xrightarrow"]], [String.raw`\leqq`, ["\\leqq"]], [String.raw`\nexists`, ["\\nexists"]],
+  ];
+  for (const [src, why] of bad) deepStrictEqual(latexToHwpChecked(src).bad, why, src);
+  // 그럴듯하게 바뀌던 것은 그대로
+  for (const src of [String.raw`{}_{n}C_{r}`, String.raw`\binom{n}{r}`, String.raw`30^\circ`, String.raw`\text{cm}^2`, String.raw`\mathrm{H_2O}`, String.raw`\{1,2\}`, String.raw`\begin{aligned} a &= b \\ c &= d \end{aligned}`]) {
+    deepStrictEqual(latexToHwpChecked(src).bad, [], src);
+  }
+});
+
+Deno.test("검수 Hx7Q 나중 5: 글자 덩어리 속 한글 수식 낱말은 글자마다 띄움(LaTeX 에서 PI 는 P·I) · 함수 이름은 그대로", () => {
+  deepStrictEqual(latexToHwpChecked(String.raw`\overline{PI}`).script, "overline {P I}");
+  deepStrictEqual(latexToHwpChecked("pi r^2").script, "p i r ^{2}");
+  deepStrictEqual(latexToHwpChecked("x in A").script, "x i n A");
+  deepStrictEqual(latexToHwpChecked("AB+BC").script, "AB+BC");
+  deepStrictEqual(latexToHwpChecked("sin x").script, "sin x");
+});
+
+Deno.test("검수 Hx7Q 나중 1·2·3: 뺀 쪽의 문항 · 자르기 · 선지 기호 수가 다름을 알림", () => {
+  ok(readChecks({ kind: "표지", questions: [q("1", [{ type: "text", text: "표지 아래 1번" }])] }).some((x) => x.reason.includes("쪽 종류를 '표지'(으)로 읽어 이 쪽의 문항 1개")));
+  const notes: string[] = [];
+  const P = (b: Record<string, unknown>) => ({ ...b, page: "p1" });
+  const out = docBlocks([
+    P({ type: "table", rows: Array.from({ length: 70 }, () => ["a"]) }), P({ type: "text", text: "가".repeat(25000) }),
+    P({ type: "choices", items: Array.from({ length: 25 }, (_, i) => String(i)) }), P({ type: "choices", labels: ["ㄱ", "ㄴ"], items: ["a", "b", "c"] }),
+  ], () => 0, (w) => notes.push(w));
+  strictEqual((out[0] as { rows: unknown[] }).rows.length, 60);
+  deepStrictEqual(notes, ["표 줄 60개까지만 넣음", "글 20000자까지만 넣음", "선지 20개까지만 넣음", "선지 기호 2개와 항목 3개가 달라 ①… 로 넣음"]);
+});
+
+Deno.test("검수 Hx7Q 나중 4·6·7: 글 속 줄바꿈은 줄 나눔 · 보기 제목 띄어쓰기 남김 · '$5 and $10' 은 수식 아님", () => {
+  const xml = body(buildExamHwpx({ show_tags: false, questions: [
+    { number: "1", blocks: [{ type: "text", text: "첫 줄\n둘째 줄" }, { type: "box", title: "[실험 과정]", lines: ["가"] }, { type: "box", title: "<보기>", lines: ["나"] }, { type: "text", text: "It costs $5 and $10. $x^2$ 이다." }] },
+  ] }));
+  ok(xml.includes("첫 줄<hp:lineBreak/>둘째 줄"));
+  ok(texts(xml).includes("실험 과정") && texts(xml).includes("보 기"));
+  deepStrictEqual(scripts(xml), ["x ^{2}"], "돈 표시는 글, $x^2$ 만 수식");
 });

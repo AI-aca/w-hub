@@ -34,7 +34,8 @@ export function para(runs: string[], pp = PP_NORMAL, width = TEXT_W, columnBreak
   return `<hp:p id="0" paraPrIDRef="${pp}" styleIDRef="0" pageBreak="0" columnBreak="${cb}" merged="0">${body}${seg}</hp:p>`;
 }
 
-export const t = (text: string, cp = CP_NORMAL) => `<hp:run charPrIDRef="${cp}"><hp:t>${escape(text)}</hp:t></hp:run>`;
+/** 글 run. 글 속 줄바꿈은 줄 나눔(hp:lineBreak)으로(검수 Hx7Q 나중 4 — 시·영어 지문 줄이 붙지 않게. 한글에서 보이는 모습은 미확인) */
+export const t = (text: string, cp = CP_NORMAL) => `<hp:run charPrIDRef="${cp}"><hp:t>${escape(text).replace(/\r\n?/g, "\n").replace(/\n/g, "<hp:lineBreak/>")}</hp:t></hp:run>`;
 
 export function equation(script: string, cp = CP_NORMAL, fontPt = 10.0): string {
   const [w, h, base] = eqMeasure(script, fontPt); // 한글 실측에 맞춘 크기 (한글은 열 때 다시 재지 않는다)
@@ -67,7 +68,8 @@ export function withIssues<T>(f: () => T): { out: T; issues: HwpxIssue[] } {
   sink = [];
   try { const out = f(); return { out, issues: sink }; } finally { sink = was; where = w; }
 }
-const MATH_RE = () => (mathOn ? /\$\$([\s\S]+?)\$\$|\$([\s\S]+?)\$|\\\(([\s\S]+?)\\\)/g : /(?!)/g);
+// $…$ 하나짜리: 돈 표시('$5 and $10')는 수식으로 읽지 않는다 — 여는 $ 뒤가 숫자로 시작하고 닫는 $ 앞이 띄어쓰기이거나, 닫는 $ 뒤가 숫자면 수식 아님(검수 Hx7Q 나중 7)
+const MATH_RE = () => (mathOn ? /\$\$([\s\S]+?)\$\$|\$(?!\d[^$]*\s\$)([^$]+?)\$(?!\d)|\\\(([\s\S]+?)\\\)/g : /(?!)/g);
 /** 밑줄 표시 <u>…</u> (원본에 없던 것 — W-HUB 에서 더함) */
 const UNDER_RE = /<u>([\s\S]*?)<\/u>/g;
 

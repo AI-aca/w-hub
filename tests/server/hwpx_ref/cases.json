@@ -74,7 +74,7 @@
      {"type": "text", "text": "$\\lim_{x \\to 1} \\frac{x^2-1}{x-1}$ 의 값은?"},
      {"type": "choices", "items": ["$0$", "$1$", "$2$", "$3$", "$4$"]}]}]}}
   ]},
-  {"name": "tr_tidy_and_split", "kind": "transcript", "doc": {"show_tags": false}, "pages": [
+  {"name": "tr_tidy_and_split", "kind": "transcript", "diff": true, "doc": {"show_tags": false}, "pages": [
    {"t": {"kind": "시험문항", "questions": [
     {"number": "4", "continued": false, "points": "3점", "answer": "", "blocks": [
      {"type": "text", "text": "옳은 것은?"},
@@ -88,7 +88,7 @@
      {"type": "text", "text": "$y$ 를 $x$ 로 나타내시오."}]},
     {"number": "", "continued": false, "points": "", "answer": "", "blocks": [
      {"type": "text", "text": "(단, 풀이 과정을 쓰시오.)"}]}]}}
-  ]},
+  ], "ts": ["T:⑤ ", "T:마"], "py": []},
   {"name": "tr_points_later", "kind": "transcript", "diff": true, "doc": {"show_tags": false}, "pages": [
    {"t": {"kind": "시험문항", "questions": [
     {"number": "6", "continued": false, "points": "", "answer": "", "blocks": [{"type": "text", "text": "다음을 읽고"}]}]}},
