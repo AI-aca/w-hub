@@ -1,0 +1,79 @@
+// 온라인 진단 › 통계 › 학생 통계(성적·온라인 진단 보기, 주소 조건 t=students). 원본 loadStudentStats 10278 · renderStudentStatsUI 10311.
+//   응시 연도 고르기(원본 onStudentStatsYearChange — 원본은 전체·학급 칸마다 따로 있던 것을 위 하나로) →
+//   전체 통계 표(응시자 수 · 점수 = 영역 평균의 합 · 영역별 평균, 머리에 만점) + 막대(점수 합산 · 영역별 평균 — 문항이 없는 영역은 뺌) →
+//   학급별 통계 표(학급 이름 차례, 학급이 비면 '(미입력)') → 학년마다 학급별 평균 점수(가로 막대, 큰 것부터) · 학생 수 비율(도넛).
+//   셈은 원본 그대로: 영역 평균 = 그 영역 값이 있는 기록의 평균(0 포함) · 영역 만점 = 만점 > 0 인 기록에서 가장 많이 나온 값 · 점수 = 영역 평균의 합.
+//   일부러 다름: 학년 묶음은 원본이 학급 이름 앞 숫자로 했지만 W-HUB 는 응시 기록의 학년(학년 칸이 비면 '기타')으로 묶는다 — 학급 이름에 학년 숫자가 없어도 맞게.
+//   대상 = 제출하고 채점이 끝난 응시(지운 것 빼고). 서버: diagStats 의 students(supabase/functions/api/areas/diag/stats.ts).
+import { html, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
+import { api } from "../../shared/core/api";
+import { SECTION_KO, SECTIONS } from "../../shared/core/diag_calc";
+import { errMsg } from "../../shared/ui/ui";
+import type { App } from "../../shell/app";
+import { head, type Tab, withHead } from "../../shell/layout";
+import { S } from "./bank/state";
+import { donut, groupBars, hBars } from "./charts";
+import { paperChip, pt, waiting } from "./common";
+
+type Sec = (typeof SECTIONS)[number];
+interface Row { year: string; grade: string; class_name: string; total: number; max: number; sections: Partial<Record<Sec, { s: number; m: number } | null>> }
+const C = { ws: "", pid: -1, rows: null as Row[] | null, err: "", year: "" };
+
+async function load(app: App): Promise<void> {
+  C.pid = S.pid;
+  try { C.rows = (await api<{ students: Row[] }>("diagStats", { paper_id: S.pid })).students; C.err = ""; } catch (e) { C.err = errMsg(e); }
+  app.redraw();
+}
+
+/** 원본 calcAvg: 값이 있는 기록의 평균(없으면 null) */
+const avgOf = (list: Row[], k: Sec): number | null => {
+  const v = list.map((r) => r.sections[k]?.s).filter((x): x is number => x != null && !isNaN(x));
+  return v.length ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10 : null;
+};
+/** 원본 calcMax: 만점 > 0 인 기록에서 가장 많이 나온 만점(없으면 null = 그 영역 문항 없음) */
+const maxOf = (list: Row[], k: Sec): number | null => {
+  const f = new Map<number, number>();
+  for (const r of list) { const m = r.sections[k]?.m; if (m != null && m > 0) f.set(m, (f.get(m) ?? 0) + 1); }
+  return f.size ? [...f].sort((a, b) => b[1] - a[1])[0][0] : null;
+};
+const scoreOf = (list: Row[]) => Math.round(SECTIONS.reduce((a, k) => a + (avgOf(list, k) ?? 0), 0) * 10) / 10;
+const totalMax = (list: Row[]) => SECTIONS.reduce((a, k) => a + (maxOf(list, k) ?? 0), 0);
+
+function statTable(list: Row[], rows: { label: string; list: Row[] }[], first: string, testid: string): TemplateResult {
+  const mx = totalMax(list);
+  return html`<div class="tbox"><table class="t" data-testid=${testid}><thead><tr><th>${first}</th><th>응시자 수</th><th>점수<br><small>${mx ? `만점 ${pt(mx)}점` : "-"}</small></th>
+    ${SECTIONS.map((k) => { const m = maxOf(list, k); return html`<th>${SECTION_KO[k]}<br><small>${m ? `${pt(m)}점` : "문항 없음"}</small></th>`; })}</tr></thead>
+    <tbody>${rows.map((g) => html`<tr><td><b>${g.label}</b></td><td>${g.list.length}명</td><td><b>${scoreOf(g.list) > 0 ? pt(scoreOf(g.list)) : "-"}</b></td>
+      ${SECTIONS.map((k) => { const v = avgOf(g.list, k); return html`<td>${v == null || maxOf(g.list, k) == null ? "-" : pt(v)}</td>`; })}</tr>`)}</tbody></table></div>`;
+}
+
+export function studentStats(app: App, tabs: Tab[]): TemplateResult {
+  if (C.ws !== app.ws) Object.assign(C, { ws: app.ws, pid: -1, rows: null, err: "", year: "" });
+  if (C.pid !== S.pid) { C.rows = null; C.year = ""; void load(app); }
+  const hd = head({ title: "통계", chips: html`${paperChip()}`, tabs, tab: "students", actions: html`<button class="btn" @click=${() => void load(app)}>새로 불러오기</button>` });
+  const all = C.rows;
+  if (!all) return withHead(hd, waiting(C.err, () => void load(app)));
+  const years = [...new Set(all.map((r) => r.year).filter((y) => /^\d{4}$/.test(y)))].sort((a, b) => b.localeCompare(a));
+  const list = C.year ? all.filter((r) => r.year === C.year) : all;
+  const valid = SECTIONS.filter((k) => maxOf(list, k) != null);
+  const byCls = new Map<string, Row[]>();
+  for (const r of list) { const c = r.class_name || "(미입력)"; byCls.set(c, [...(byCls.get(c) ?? []), r]); }
+  const clsRows = [...byCls].sort(([a], [b]) => a.localeCompare(b, "ko")).map(([label, l]) => ({ label, list: l }));
+  const byGrade = new Map<string, string[]>();
+  for (const [c, l] of byCls) { const g = l[0].grade ? (/^\d+$/.test(l[0].grade) ? `${l[0].grade}학년` : l[0].grade) : "기타"; byGrade.set(g, [...(byGrade.get(g) ?? []), c]); }
+  return withHead(hd, html`<div class="content diag" data-testid="diag-student-stats">
+    <div class="diag-row"><label class="diag-inline"><span class="cf-l">응시 연도</span>
+      <select class="sel" aria-label="응시 연도" data-testid="diag-sstats-year" .value=${live(C.year)} @change=${(e: Event) => { C.year = (e.target as HTMLSelectElement).value; app.redraw(); }}>
+        <option value="">전체</option>${years.map((y) => html`<option value=${y} ?selected=${y === C.year}>${y}년</option>`)}</select></label>
+      <span class="note">제출하고 채점이 끝난 응시 ${list.length}명</span></div>
+    ${!list.length ? html`<div class="card"><div class="empty">${all.length ? "고른 연도의 응시가 없습니다." : "아직 채점이 끝난 응시가 없습니다."}</div></div>` : html`
+    <div class="card"><div class="ch"><h3>전체 통계</h3></div><div class="cb">
+      ${statTable(list, [{ label: "전체 평균", list }], "구분", "diag-sstats-all")}
+      ${groupBars(["점수(합산)", ...valid.map((k) => SECTION_KO[k])], [{ label: "평균 점수", i: 0 }], [[scoreOf(list)], ...valid.map((k) => [avgOf(list, k)])], { label: "영역별 평균 점수", h: 200 })}</div></div>
+    <div class="card"><div class="ch"><h3>학급별 통계</h3></div><div class="cb">${statTable(list, clsRows, "학급", "diag-sstats-class")}</div></div>
+    ${[...byGrade].sort(([a], [b]) => a.localeCompare(b, "ko")).map(([g, cls]) => html`<h3 class="diag-h4">${g}</h3><div class="ds-grid">
+      <div class="card"><div class="ch"><h3>학급별 평균 점수</h3></div><div class="cb">${hBars(cls.map((c) => ({ label: c, v: scoreOf(byCls.get(c)!) })).sort((a, b) => b.v - a.v), `${g} 학급별 평균 점수`)}</div></div>
+      <div class="card"><div class="ch"><h3>학생 수 비율</h3></div><div class="cb">${donut(cls.map((c) => ({ label: c, n: byCls.get(c)!.length })), `${g} 학생 수 비율`, "명")}</div></div></div>`)}`}
+  </div>`);
+}

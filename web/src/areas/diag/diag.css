@@ -51,6 +51,30 @@
 .dr-c p{margin:var(--sp-1) 0 0;white-space:pre-wrap;line-height:1.7}
 .dr-below{display:flex;flex-direction:column;gap:var(--sp-2)}
 .dr-edit{display:grid;grid-template-columns:120px 1fr auto;align-items:start;gap:var(--sp-2)}
+/* 성적표 그래프·문항별 정답표(report_sheet.ts) · 통계 그래프(charts.ts) */
+.dr h4 small{font-weight:400;font-size:var(--fs-s);color:var(--mute)}
+.dr-charts{display:grid;grid-template-columns:1fr 2fr;gap:var(--sp-3);align-items:start;break-inside:avoid}
+.dr-bal{grid-template-columns:auto 1fr}
+.dr-ch{min-width:0}
+.dr-qt{margin-top:var(--sp-1);break-inside:avoid}
+.dr-qg{width:100%;table-layout:fixed;margin-top:var(--sp-1)}
+.dr-qg th,.dr-qg td{text-align:center;padding:var(--sp-hair) 0}
+.dr-qd{font-size:var(--fs-s);color:var(--mute)}
+.dr-qm{font-weight:700}
+.dr-qm.m-o{color:var(--ok)}
+.dr-qm.m-x{color:var(--bad)}
+.dr-acts{display:flex;flex-direction:column;gap:var(--sp-1)}
+.dx-chart{display:block;max-width:100%}
+.dx-radar{display:block;max-width:100%;height:auto}
+.dx-donut{display:flex;align-items:center;gap:var(--sp-3)}
+.dx-donut svg{flex:none}
+.dx-donut ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--sp-1);flex:1;min-width:0;font-size:var(--fs-s)}
+.dx-donut li{display:grid;grid-template-columns:12px 1fr auto 56px;align-items:center;gap:var(--sp-dense)}
+.dx-donut li i{width:12px;height:12px;border-radius:var(--r-s)}
+.dx-donut li small{color:var(--mute);text-align:right}
+.ds-sum{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-4);margin:0 0 var(--sp-2);padding:var(--sp-2) var(--sp-3);border:1px solid var(--line);border-radius:var(--r-m);background:var(--panel)}
+.ds-sum .nw{white-space:nowrap;margin-right:var(--sp-2)}
+.ds-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:var(--sp-3)}
 /* 설정 › AI 지시문 */
 .diag-ta{width:100%;min-height:160px;margin-top:var(--sp-2);border:1px solid var(--input-line);border-radius:var(--r-m);padding:var(--sp-dense) var(--sp-2);background:var(--panel);font-family:inherit;font-size:var(--fs-s);outline:0}
 .diag-ta:focus{border-color:var(--input-focus);box-shadow:var(--sh-ring)}
@@ -59,4 +83,4 @@
 .diag-help dt{font-weight:600}
 .diag-help dd{margin:0;overflow-wrap:anywhere}
 .diag-h4{margin:var(--sp-4) 0 var(--sp-1);font-size:var(--fs-m)}
-@media (max-width:767px){.diag-help{grid-template-columns:1fr}.dr-edit{grid-template-columns:1fr}.dr-kpi{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:767px){.diag-help{grid-template-columns:1fr}.dr-edit{grid-template-columns:1fr}.dr-kpi{grid-template-columns:repeat(2,1fr)}.dr-charts,.dr-bal{grid-template-columns:1fr}}

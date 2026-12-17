@@ -1,21 +1,27 @@
-// 온라인 진단 › 통계(성적·온라인 진단 보기): 고른 시험지의 제출한 응시(삭제한 것 빼고) — 응시 수 · 총점 평균·최고·최저 ·
-//   영역·난이도 평균 정답률 · 점수 분포(만점 대비 10% 칸) · 문항별 정답률. 채점 중인 응시는 수만 세고 평균에서 뺀다.
+// 온라인 진단 › 통계(성적·온라인 진단 보기): 탭 둘 — 문항 통계(이 파일) · 학생 통계(stats_students.ts, 주소 조건 t=students). 원본 switchStatsMode.
+//   문항 통계 = 시험지 짜임(원본 calculateQuestionStats 10628 · renderStatsCharts 10658: 총 문항 · 총 배점 · 영역별 문항과 배점 ·
+//   영역·유형·난이도 분포 도넛 · 배점별 막대) + 응시 결과(제출한 응시 — 응시 수 · 총점 평균·최고·최저 · 영역·난이도 평균 정답률 ·
+//   점수 분포(만점 대비 10% 칸) · 문항별 정답률. 채점 중인 응시는 수만 세고 평균에서 뺀다).
 //   서버: diagStats(supabase/functions/api/areas/diag/stats.ts).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
-import { SECTION_KO } from "../../shared/core/diag_calc";
+import { DIFFS, SECTION_KO, SECTIONS } from "../../shared/core/diag_calc";
+import { href, withQ } from "../../shared/core/route";
 import { kpiGrid } from "../../shared/ui/kpi";
 import { table } from "../../shared/ui/table";
 import { errMsg } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
-import { head, withHead } from "../../shell/layout";
+import { head, type Tab, withHead } from "../../shell/layout";
 import { S } from "./bank/state";
+import { donut, groupBars } from "./charts";
 import { paperChip, pickFirst, pt, waiting } from "./common";
+import { studentStats } from "./stats_students";
 
 interface Stats {
   count: number; graded: number; ungraded: number; total: { avg: number | null; top: number | null; low: number | null; max: number | null };
   sections: { key: string; ko: string; rate: number | null }[]; difficulties: { key: string; rate: number | null }[]; bins: { from: number; n: number }[];
   questions: { no: number; section: string; difficulty: string; n: number; rate: number | null; correct: number }[];
+  composition: { section: string; qtype: string; difficulty: string; score: number }[];
 }
 const C = { ws: "", pid: -1, data: null as Stats | null, err: "" };
 
@@ -27,16 +33,23 @@ async function load(app: App): Promise<void> {
 const rate = (r: number | null) => (r == null ? "-" : `${pt(r)}%`);
 /** 막대 하나(값 0~100%) */
 const bar = (v: number | null): TemplateResult => html`<span class="diag-bar" aria-hidden="true"><i style=${`width:${Math.max(0, Math.min(100, v ?? 0))}%`}></i></span>`;
+const ko = (s: string) => SECTION_KO[s as keyof typeof SECTION_KO] ?? s;
 
 export function statsMain(app: App): TemplateResult {
   if (C.ws !== app.ws) Object.assign(C, { ws: app.ws, pid: -1, data: null, err: "" });
-  if (!S.pid) return withHead(head({ title: "통계" }), pickFirst("이 시험지의 통계", app.ws));
+  const tab = app.route.q.t === "students" ? "students" : "questions";
+  const base = withQ(href(app.ws, "diag", "stats"), S.pid ? { p: S.pid } : {});
+  const tabs: Tab[] = [{ key: "questions", label: "문항 통계", href: base }, { key: "students", label: "학생 통계", href: withQ(href(app.ws, "diag", "stats"), { ...(S.pid ? { p: S.pid } : {}), t: "students" }) }];
+  if (!S.pid) return withHead(head({ title: "통계", tabs, tab }), pickFirst("이 시험지의 통계", app.ws));
+  if (tab === "students") return studentStats(app, tabs);
   if (C.pid !== S.pid) { C.data = null; void load(app); }
   const d = C.data;
-  const hd = head({ title: "통계", chips: html`${paperChip()}`, actions: html`<button class="btn" @click=${() => void load(app)}>새로 불러오기</button>` });
+  const hd = head({ title: "통계", chips: html`${paperChip()}`, tabs, tab, actions: html`<button class="btn" @click=${() => void load(app)}>새로 불러오기</button>` });
   if (!d) return withHead(hd, waiting(C.err, () => void load(app)));
   const peak = Math.max(1, ...d.bins.map((b) => b.n));
   return withHead(hd, html`<div class="content diag" data-testid="diag-stats">
+    ${composition(d.composition)}
+    <h3 class="diag-h4">응시 결과</h3>
     ${kpiGrid([
       { k: "제출한 응시", v: `${d.count}명`, s: d.ungraded ? `채점 중 ${d.ungraded}명은 평균에서 뺌` : undefined },
       { k: "총점 평균", v: d.total.avg == null ? "-" : `${pt(d.total.avg)}점`, s: d.total.max != null ? `만점 ${pt(d.total.max)}점` : undefined },
@@ -59,11 +72,35 @@ export function statsMain(app: App): TemplateResult {
     ], { sort: "", desc: false }, { redraw: app.redraw })}</div></div>
     <div class="card"><div class="ch"><h3>문항별 정답률</h3>${d.questions.length ? nothing : html`<span class="note">문항별 점수가 있는 응시가 없습니다.</span>`}</div><div class="cb flush">${table(d.questions, [
       { key: "no", label: "번호", value: (q) => q.no, num: true },
-      { key: "sec", label: "영역", value: (q) => q.section, cell: (q) => SECTION_KO[q.section as keyof typeof SECTION_KO] ?? q.section },
+      { key: "sec", label: "영역", value: (q) => q.section, cell: (q) => ko(q.section) },
       { key: "dif", label: "난이도", value: (q) => q.difficulty },
       { key: "n", label: "채점한 수", value: (q) => q.n, num: true },
       { key: "correct", label: "만점 수", value: (q) => q.correct, num: true },
       { key: "rate", label: "정답률", value: (q) => q.rate, num: true, cell: (q) => html`${bar(q.rate)} ${rate(q.rate)}` },
     ], { sort: "no", desc: false }, { redraw: app.redraw, empty: "문항이 없습니다." })}</div></div>
   </div>`);
+}
+
+/** 수 세기(정한 차례 먼저, 그 밖은 나온 차례) */
+function countBy<T>(xs: T[], key: (x: T) => string, order: readonly string[] = []): { label: string; n: number }[] {
+  const m = new Map<string, number>(order.map((k) => [k, 0]));
+  for (const x of xs) m.set(key(x), (m.get(key(x)) ?? 0) + 1);
+  return [...m].filter(([, n]) => n > 0).map(([label, n]) => ({ label, n }));
+}
+
+/** 시험지 짜임(문항 DB 기준 — 응시와 무관) */
+function composition(qs: Stats["composition"]): TemplateResult {
+  if (!qs.length) return html`<div class="card"><div class="empty">이 시험지에 문항이 아직 없습니다.</div></div>`;
+  const total = qs.reduce((a, q) => a + Number(q.score || 0), 0);
+  const secs = countBy(qs, (q) => q.section, SECTIONS).map((s) => ({ ...s, label: ko(s.label), pts: qs.filter((q) => ko(q.section) === ko(s.label)).reduce((a, q) => a + Number(q.score || 0), 0) }));
+  const scores = countBy(qs, (q) => pt(Number(q.score)), []).sort((a, b) => Number(a.label) - Number(b.label));
+  return html`<h3 class="diag-h4">시험지 짜임</h3>
+    <p class="ds-sum"><span>총 문항 <b>${qs.length}개</b></span><span>총 배점 <b>${pt(total)}점</b></span>
+      <span>영역별 문항과 배점: ${secs.map((s) => html`<span class="nw">${s.label} ${s.n}개(${pt(s.pts)}점)</span> `)}</span></p>
+    <div class="ds-grid" data-testid="diag-stats-composition">
+      <div class="card"><div class="ch"><h3>영역별 분포</h3></div><div class="cb">${donut(secs, "영역별 문항 수")}</div></div>
+      <div class="card"><div class="ch"><h3>유형별 분포</h3></div><div class="cb">${donut(countBy(qs, (q) => q.qtype || "객관형", ["객관형", "주관형"]), "유형별 문항 수")}</div></div>
+      <div class="card"><div class="ch"><h3>난이도별 분포</h3></div><div class="cb">${donut(countBy(qs, (q) => q.difficulty || "중", DIFFS), "난이도별 문항 수")}</div></div>
+      <div class="card"><div class="ch"><h3>배점별 분포</h3></div><div class="cb">${groupBars(scores.map((s) => `${s.label}점`), [{ label: "문항 수", i: 0 }], scores.map((s) => [s.n]), { label: "배점별 문항 수", h: 180 })}</div></div>
+    </div>`;
 }
