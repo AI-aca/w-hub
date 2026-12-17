@@ -113,7 +113,10 @@ async function rotateUp(app: App, id: number): Promise<void> {
     const s = await api<{ pages: { page_key: string; rotate_cw: Deg; url: string }[] }>("anaAiRotate", { run_id: id, step: "sign" });
     for (const p of s.pages) {
       const v = await api<{ url: string }>("anaAiImage", { run_id: id, page_key: p.page_key, which: "image" });
-      await putFile(p.url, asFile(await rotatedFromUrl(v.url, p.rotate_cw), `${p.page_key}_r.jpg`));
+      // [다시 하기]면 지난번에 올라간 쪽은 저장소가 409(이미 있음)로 거절한다 — 올라간 것으로 보고 넘어간다(크기는 step done 이 확인)
+      try { await putFile(p.url, asFile(await rotatedFromUrl(v.url, p.rotate_cw), `${p.page_key}_r.jpg`)); } catch (e) {
+        if (!(e instanceof ApiError && e.status === 409)) throw e;
+      }
     }
     await api("anaAiRotate", { run_id: id, step: "done" });
     follow(app, id);

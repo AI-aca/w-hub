@@ -188,3 +188,112 @@ test("내신 설정: AI 지시문 카드 — 목록·새 버전 저장, 1440·39
   await noOverflow(page);
   await shot(page, "ai_08_지시문_390");
 });
+
+// ---- 검수 Rv267 회귀: 회전 보정 실패(알림 한 번·[다시 하기]) · 재판정(칸 비우기 막기 → 고친 정보로 같음) · 확정 때 초안 번호 충돌(덮어쓰기 창 없이 새 초안) ----
+test("회전 보정 실패 → 멈춤·다시 하기 → 원문 수정 후 재판정(칸 비우기 막기) → 확정 때 초안 충돌은 새 초안 불러오기", async ({ page, request }) => {
+  test.setTimeout(150_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr", "원장");
+  let signs = 0, failSign = true;
+  await page.route(API, async (r: Route) => {
+    const b = r.request().method() === "POST" ? r.request().postDataJSON() as J : null;
+    if (b?.action !== "anaAiRotate" || b.step !== "sign") return r.fallback();
+    signs++;
+    if (failSign) { failSign = false; return r.abort(); }
+    return r.fallback();
+  });
+  await page.goto(qinput(S.ga));
+  await page.getByRole("button", { name: "시험지로 AI 분석" }).click();
+  const dlg = page.locator("dialog[open]");
+  await dlg.getByLabel("시험지 그림 파일").setInputFiles([{ name: "p1.png", mimeType: "image/png", buffer: PNG }, { name: "p2.png", mimeType: "image/png", buffer: PNG }]);
+  await dlg.getByRole("button", { name: "다음" }).click();
+  await dlg.getByRole("button", { name: "맞습니다, 올리기" }).click();
+  await page.locator("dialog[open]").last().getByRole("button", { name: "그래도 새로 분석" }).click();
+  // 회전 보정 실패: 진행 카드에 까닭과 [다시 하기], 3초 확인이 멈춰 다시 시도·알림이 되풀이되지 않음
+  const card = page.getByRole("region", { name: "AI 분석 진행" });
+  await expect(card.getByRole("alert")).toContainText("돌린 쪽 그림을 올리지 못했습니다", { timeout: 60_000 });
+  await page.waitForTimeout(7_000);
+  expect(signs).toBe(1);
+  await expect(page.locator("#toasts .toast").filter({ hasText: "돌린 쪽 그림을 올리지 못했습니다" })).toHaveCount(1);
+  await card.getByRole("button", { name: "다시 하기" }).click();
+  // 미스매칭(시험지 학교 가상나중) → 원문 수정 후 재판정
+  const meta = page.locator("dialog[open]").filter({ hasText: "시험지 정보가 우선입니다" });
+  await expect(meta).toBeVisible({ timeout: 60_000 });
+  expect(signs).toBe(2);
+  await meta.getByRole("button", { name: "원문 수정 후 재판정" }).click();
+  await expect(meta.getByLabel("시험지의 학교")).toHaveValue("가상나중");
+  await meta.getByLabel("시험지의 학교").fill("");
+  await meta.getByRole("button", { name: "고친 정보로 다시 판정" }).click();
+  await expect(page.locator("#toasts").getByText("시험지에서 읽은 칸은 비울 수 없습니다(학교)")).toBeVisible();
+  await expect(meta).toBeVisible();
+  await meta.getByLabel("시험지의 학교").fill("가상가중");
+  await meta.getByRole("button", { name: "고친 정보로 다시 판정" }).click();
+  await expect(page.locator("#toasts").getByText("시험 정보가 맞습니다. 문항 분석을 시작합니다.")).toBeVisible();
+  await expect(meta).toHaveCount(0);
+  const rv = page.getByRole("region", { name: "AI 분석 검수" });
+  await expect(rv).toBeVisible({ timeout: 60_000 });
+  await expect(rv).toContainText("가상가중 2학년 1학기 중간 수학");
+  // 목록 밖 값이 있으면 확정 단추가 꺼짐 → 고르면 켜짐
+  await expect(rv.getByRole("button", { name: "확정 저장" })).toBeDisabled();
+  const saved = page.waitForResponse((r) => r.url() === API && r.request().postDataJSON()?.action === "anaAiDraft");
+  await rv.getByRole("table", { name: "AI 분석 초안" }).getByLabel("3번째 줄 난이도").selectOption("상");
+  await saved;
+  await expect(rv.getByRole("button", { name: "확정 저장" })).toBeEnabled();
+  // 다른 분이 초안을 먼저 고침(서버로 직접) → 확정하면 덮어쓰기 창 없이 새 초안을 불러옴
+  const key = { school_id: S.ga, school_year: year, subject: "수학", grade: 2, semester: 1, period: "중간" };
+  const runId = (await call(request, S.owner, "anaAiCheck", key)).open_run.id as number;
+  const got = await call(request, S.owner, "anaAiGet", { run_id: runId });
+  await call(request, S.owner, "anaAiDraft", { run_id: runId, draft_ver: got.run.draft_ver, ...got.run.draft, comment: "가상 총평(다른 분이 고침)" });
+  await rv.getByRole("button", { name: "확정 저장" }).click();
+  await expect(page.locator("#toasts").getByText("다른 분이 먼저 고친 초안을 불러왔습니다. 확인한 뒤 다시 [확정 저장]을 눌러 주세요.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "다른 분이 먼저 저장했습니다" })).toHaveCount(0);
+  await expect(rv.getByLabel("초안 문항 분석 총평")).toHaveValue("가상 총평(다른 분이 고침)");
+  await rv.getByRole("button", { name: "확정 저장" }).click();
+  // 성공 알림은 앞의 실패 알림 셋에 밀려 '외 n건'으로 숨을 수 있어 화면 상태로 본다
+  await expect(rv).toHaveCount(0);
+  await expect(page.locator("#toasts .toast").filter({ hasText: "확정했습니다(문항 3개)." })).toHaveCount(1);
+  const sheet = await call(request, S.owner, "anaSheet", key);
+  expect(sheet.paper.comment).toBe("가상 총평(다른 분이 고침)");
+  expect((sheet.questions as J[]).length).toBe(3);
+});
+
+// ---- 검수 Rv267 회귀: 올리기 중간 실패 → 다시 누르면 같은 요청 열쇠로 같은 분석에 이어 올림('다른 분이 분석 중' 창 없음) ----
+test("올리기 중간 실패 → 같은 요청 열쇠로 이어 올리기", async ({ page, request }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr", "원장");
+  let puts = 0;
+  await page.route("**/*", async (r: Route) => {
+    if (r.request().method() !== "PUT") return r.fallback();
+    puts++;
+    return puts === 3 ? r.abort() : r.fallback();
+  });
+  const starts: J[] = [];
+  page.on("response", async (r) => {
+    if (r.url() !== API || r.request().method() !== "POST") return;
+    const b = r.request().postDataJSON() as J;
+    if (b?.action === "anaAiStart") starts.push({ key: b.client_key, res: await r.json() });
+  });
+  await page.goto(`/#/weiz/naesin/qinput?c=${S.cid}&y=${year}&s=${encodeURIComponent("수학")}&l=${encodeURIComponent("중")}&sc=${S.na}&g=2&e=${encodeURIComponent("2-기말")}`);
+  await page.getByRole("button", { name: "시험지로 AI 분석" }).click();
+  const dlg = page.locator("dialog[open]");
+  await dlg.getByLabel("시험지 그림 파일").setInputFiles([{ name: "p1.png", mimeType: "image/png", buffer: PNG }]);
+  await dlg.getByRole("button", { name: "다음" }).click();
+  await expect(dlg).toContainText("가상나중 2학년 2학기 기말 수학, 시험지 1쪽 — 맞습니까?");
+  await dlg.getByRole("button", { name: "맞습니다, 올리기" }).click();
+  await expect(dlg).toContainText("올리기가 중간에 멈췄습니다. [맞습니다, 올리기]를 다시 누르면 이어서 올립니다.");
+  await dlg.getByRole("button", { name: "맞습니다, 올리기" }).click();
+  await expect(page.locator("#toasts").getByText("시험지를 올렸습니다. AI 분석이 진행됩니다.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "다른 분이 분석 중" })).toHaveCount(0);
+  expect(starts.length).toBe(2);
+  expect(starts[1].key).toBe(starts[0].key);
+  expect(starts[1].res.run_id).toBe(starts[0].res.run_id);
+  expect(starts[1].res.again).toBe(true);
+  expect(puts).toBeGreaterThan(3);
+  // 뒷정리: 이 가상 분석은 취소
+  await call(request, S.owner, "anaAiCancel", { run_id: starts[0].res.run_id });
+});

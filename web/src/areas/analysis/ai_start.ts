@@ -160,10 +160,15 @@ async function upload(app: App): Promise<void> {
     const total = r.files.length + r.pages.length * 2;
     let n = 0;
     const step = () => { n++; SD.msg = `올리는 중 ${n}/${total}`; redraw(app); };
-    for (const f of r.files) { await putFile(f.url, SD.items[f.seq - 1].file); step(); }
+    // 이어 올리기(again)면 지난번에 다 올라간 파일은 저장소가 409(이미 있음, 덮어쓰기 끔)로 거절한다 — 올라간 것으로 보고 넘어간다(크기는 anaAiUploaded 가 확인)
+    const put = async (url: string, f: File) => {
+      try { await putFile(url, f); } catch (e) { if (!(r.again && e instanceof ApiError && e.status === 409)) throw e; }
+      step();
+    };
+    for (const f of r.files) await put(f.url, SD.items[f.seq - 1].file);
     for (const [i, p] of r.pages.entries()) {
-      await putFile(p.thumb_url, asFile(SD.items[i].img.thumb, `${p.page_key}_t.jpg`)); step();
-      await putFile(p.image_url, asFile(SD.items[i].img.main, `${p.page_key}.jpg`)); step();
+      await put(p.thumb_url, asFile(SD.items[i].img.thumb, `${p.page_key}_t.jpg`));
+      await put(p.image_url, asFile(SD.items[i].img.main, `${p.page_key}.jpg`));
     }
     await api("anaAiUploaded", { run_id: r.run_id });
     SD.busy = false;
