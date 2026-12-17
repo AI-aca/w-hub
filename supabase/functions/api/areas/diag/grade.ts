@@ -1,0 +1,99 @@
+// 온라인 진단 › 채점 관리(성적·온라인 진단 편집): 제출한 응시의 채점 상태 · 문항별 답·정답·AI 판정 · 점수 고치기·확정 · AI 채점 다시 하기.
+//   원본: 채점 창(runAIGradeAndVerify → confirmAIGrade). 원본은 채점 결과가 브라우저에만 있다가 확인 때 저장 — W-HUB 는 제출 즉시 1단계 자동 채점,
+//   AI 대상은 AI 가 매기고(실패는 ai_failed), 선생님이 고친 뒤 [확정]. 확정 전 값도 성적표에 보이되 상태를 함께 보인다.
+import type { Tx } from "../../lib/db.ts";
+import { log } from "../../lib/audit.ts";
+import { defineAction } from "../../lib/registry.ts";
+import { fail, numOpt } from "../../lib/util.ts";
+import { verIn } from "../../lib/bank_data.ts";
+import { resum } from "../../lib/diag_grade.ts";
+import { afterAi, aiGradeAttempt } from "../../lib/diag_ai.ts";
+import { attemptOf, DIAG, scoreIn } from "../../lib/diag_data.ts";
+
+const plain = (h: unknown) => String(h ?? "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
+
+async function list(tx: Tx, ws: string, paperId: number | null, status: string) {
+  return await tx`select a.id::int as id, p.id::int as paper_id, p.name as paper_title, a.taker_name, a.grade_at, a.class_name, a.submitted_at, a.is_overtime,
+      a.total_score::float8 as total, a.max_score::float8 as max, a.grade_status, a.source, a.ver,
+      (select count(*)::int from assess.item_scores s where s.attempt_id = a.id and s.score is null) as pending,
+      (select count(*)::int from assess.item_scores s where s.attempt_id = a.id and s.score is null and s.ai_failed) as ai_failed
+    from assess.attempts a join assess.assessments x on x.id = a.assessment_id join bank.papers p on p.assessment_id = x.id
+    where x.workspace_id = ${ws} and x.kind = 'diag' and a.status = 'submitted' and a.deleted_at is null
+      and (${paperId}::bigint is null or p.id = ${paperId}) and (${status} = '' or a.grade_status = ${status})
+    order by a.submitted_at desc nulls last, a.id desc limit 500`;
+}
+async function detail(tx: Tx, attemptId: number) {
+  const rows = await tx`select s.item_id::int as item_id, i.bank_question_id::int as question_id, i.no, i.area as section, i.difficulty, i.max::float8 as max, s.answer, s.score::float8 as score, s.correct,
+      s.ai_graded, s.ai_failed, s.feedback, q.qtype, q.title_html, q.answer as key, q.model_answer
+    from assess.item_scores s join assess.items i on i.id = s.item_id left join bank.questions q on q.id = i.bank_question_id
+    where s.attempt_id = ${attemptId} order by i.sort, i.id`;
+  return rows.map(({ title_html, ...r }) => ({ ...r, title: plain(title_html) }));
+}
+
+export default [
+  /** 채점 목록: { paper_id?, status?('ungraded'|'graded'|'confirmed') } → rows(점수 빈 문항 수 · AI 실패 수) */
+  defineAction({
+    name: "diagGradeList", who: { area: DIAG, need: "editor" },
+    run: async ({ tx, ws, body }) => {
+      const st = typeof body.status === "string" && ["ungraded", "graded", "confirmed"].includes(body.status) ? body.status : "";
+      return { ok: true, rows: await list(tx, ws, numOpt(body.paper_id, "시험지 번호"), st) };
+    },
+  }),
+
+  /** 한 응시의 문항별 채점: { attempt_id } → { attempt, items }(학생 답·정답·모범답안·점수·AI 판정) */
+  defineAction({
+    name: "diagGradeGet", who: { area: DIAG, need: "editor" },
+    run: async ({ tx, ws, body }) => {
+      const a = await attemptOf(tx, ws, body.attempt_id);
+      return { ok: true, attempt: a, items: await detail(tx, a.id) };
+    },
+  }),
+
+  /** 점수 고치기·확정: { attempt_id, ver, scores: { item_id: 점수|null }, confirm? } → { attempt, items } · 그사이 바뀜 { conflict } */
+  defineAction({
+    name: "diagGradeSave", who: { area: DIAG, need: "editor" },
+    run: async ({ tx, ws, me, body }) => {
+      const a = await attemptOf(tx, ws, body.attempt_id, true);
+      if (a.status !== "submitted") fail("제출한 응시만 채점할 수 있습니다.", 409, "not_submitted");
+      if (verIn(body.ver) !== a.ver) return { ok: true, conflict: true, attempt: await attemptOf(tx, ws, a.id), items: await detail(tx, a.id) };
+      const sc = body.scores ?? {};
+      if (typeof sc !== "object" || Array.isArray(sc)) fail("점수 형식이 올바르지 않습니다.");
+      const maxOf = new Map((await tx`select s.item_id::int as id, i.max::float8 as max, i.no from assess.item_scores s join assess.items i on i.id = s.item_id
+        where s.attempt_id = ${a.id}`).map((r) => [r.id as number, r]));
+      let n = 0;
+      for (const [k, v] of Object.entries(sc as Record<string, unknown>)) {
+        const it = maxOf.get(Number(k));
+        if (!it) fail("이 응시에 없는 문항이 있습니다. 새로 불러온 뒤 다시 하세요.", 404, "not_found");
+        const s = scoreIn(v, it!.max as number, `${it!.no}번 점수`);
+        const u = await tx`update assess.item_scores set score = ${s}, correct = ${s == null ? null : s >= (it!.max as number)}, ai_failed = case when ${s == null} then ai_failed else false end,
+            ver = ver + 1, updated_at = now(), updated_by = ${me.email} where attempt_id = ${a.id} and item_id = ${Number(k)} and score is distinct from ${s} returning item_id`;
+        n += u.length;
+      }
+      await resum(tx, a.id);
+      if (n === 0) await tx`update assess.attempts set ver = ver + 1, updated_at = now() where id = ${a.id}`;
+      if (body.confirm === true) {
+        const [p] = await tx`select count(*)::int as n from assess.item_scores where attempt_id = ${a.id} and score is null`;
+        if (p.n > 0) fail(`점수가 빈 문항이 ${p.n}개 있어 확정할 수 없습니다. 점수를 넣은 뒤 확정하세요.`, 409, "pending");
+        await tx`update assess.attempts set grade_status = 'confirmed', updated_by = ${me.email} where id = ${a.id}`;
+      }
+      await log(tx, me.email, body.confirm === true ? "진단 채점 확정" : "진단 채점 고치기", { id: a.id, changed: n }, ws, DIAG);
+      return { ok: true, attempt: await attemptOf(tx, ws, a.id), items: await detail(tx, a.id) };
+    },
+  }),
+
+  /** AI 채점 다시 하기: { attempt_id } → { graded, failed, attempt, items } — 점수가 빈 주관형(AI 실패 포함)만. AI 를 기다리는 동안 DB 연결을 잡지 않음 */
+  defineAction({
+    name: "diagGradeAi", who: { area: DIAG, need: "editor" },
+    run: async ({ tx, ws, me, body }) => {
+      const a = await attemptOf(tx, ws, body.attempt_id);
+      if (a.status !== "submitted") fail("제출한 응시만 채점할 수 있습니다.", 409, "not_submitted");
+      await log(tx, me.email, "진단 AI 채점 다시 하기", { id: a.id }, ws, DIAG);
+      return { id: a.id };
+    },
+    after: async (prep, { ws }) => {
+      const id = (prep as { id: number }).id;
+      const r = await aiGradeAttempt(ws, id, Date.now() + 120_000);
+      return await afterAi(async (tx) => ({ ok: true, ...r, attempt: await attemptOf(tx, ws, id), items: await detail(tx, id) }));
+    },
+  }),
+];
