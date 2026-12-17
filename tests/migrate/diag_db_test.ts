@@ -4,6 +4,7 @@
 // ② 원본 한 칸 바뀜(고치기 1) · 원본에서 줄 빠짐(지우기) · 사람이 고친 줄(건너뜀, 되돌리기에서 그 줄과 부모 시험지를 남김) · 사람이 만든 문항(부모 시험지 남김)
 //   남긴 시험지는 그 아래 옮긴 문항·묶음·미디어도 함께 남김(Rv272 M1)
 // ③ 소수 둘째 자리 값 반올림·개수(Rv272 M2) · 운영 응시 문항(bank_question_id)이 가리키는 옮긴 문항 → 시험지 통째로 남김, 번호 빈틈 없음(Rv272 M1)
+// ④ 같은 이관 둘을 동시에 돌려도 응시가 두 벌 들어가지 않음(Rv272 L1 — 권고 잠금)
 // 끝나면 옮긴 줄·사람 흉내 줄을 지워 빈 DB 로 돌려 둔다.
 import "../local/guard_first.ts"; // 맨 앞: 시험 DB 지킴이
 import { deepStrictEqual, ok, strictEqual } from "node:assert";
@@ -230,6 +231,27 @@ Deno.test({
     const as = await sql`delete from bank.papers returning assessment_id`;
     await sql`delete from assess.assessments where id = any(${as.map((x) => x.assessment_id)}::bigint[])`;
     await sql`delete from core.migration_rows where job like 'diag\\_%'`;
+    await empty();
+  },
+});
+
+Deno.test({
+  ...T, name: "④ 같은 이관 둘이 겹쳐도 하나씩 돈다(Rv272 L1): 이미 옮긴 시험지에 새 응시 하나를 더하는 다시 돌리기 둘 → 응시 한 벌만 · 장부 밖 줄 0",
+  async fn() {
+    await empty();
+    const store = sqlStore(URL), base = await records();
+    await runDiag(store, base, true);
+    const src = structuredClone(base), a0 = src.attempts[0];
+    src.attempts.push({ key: a0.key.replace(/:\d+$/, ":9999"), data: structuredClone(a0.data) });
+    const [r1, r2] = await Promise.all([runDiag(store, src, true), runDiag(store, src, true)]);
+    deepStrictEqual([r1.plan.total.insert, r2.plan.total.insert].sort(), [0, 1]); // 뒤의 것은 앞 것의 장부를 보고 넣지 않음
+    ok(r1.compare.ok && r2.compare.ok);
+    strictEqual(await count("select count(*) as n from assess.attempts where kind = 'diag'"), src.attempts.length);
+    strictEqual(await count("select count(*) as n from assess.attempts a where kind = 'diag' and not exists (select 1 from core.migration_rows m where m.job = 'diag_attempts' and m.wid = a.id)"), 0);
+    strictEqual(await migrated(), total(src));
+
+    // 정리 → 빈 DB
+    await undoDiag(store, true);
     await empty();
     await sql.end({ timeout: 5 });
   },

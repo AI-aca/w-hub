@@ -5,6 +5,7 @@
 //     사람이 고친(또는 장부 밖에서 사람이 만든) 자식이 있는 부모(시험지·응시·미디어·묶음)도 touched — 되돌리기가 부모를 지워 자식이 같이 지워지지 않게.
 //   쓰기(upsert·remove)는 모았다가 다음 읽기 전·트랜잭션 끝에 차례대로(넣기: 시험지 → 미디어 → 묶음 → 문항 → 응시 → 상세·코멘트, 지우기: 거꾸로) 쓴다
 //     — diag_store.ts 가 13종 차례(문항이 묶음·미디어보다 앞)로 부르기 때문. 끝에 미룬 제약(문항 번호 유일)을 바로 검사해 시험 실행도 같은 결과를 낸다.
+//   트랜잭션마다 맨 앞에서 'migrate:diag' 권고 잠금을 잡아 같은 이관은 한 번에 하나만 돈다(Rv272 L1).
 //   commit 이 false 면 끝에 되돌린다(rollback). 실서버 안전장치(--live-ok)는 diag.ts 가 접속 전에 본다.
 import postgres from "postgres";
 import { pgOptions } from "./conn.ts";
@@ -127,6 +128,9 @@ export function sqlStore(target: Target, timeoutMin = 60): DiagStore {
           if (typeof target !== "string") await tx.unsafe(`set local role ${target.role}`);
           await tx.unsafe(`set local statement_timeout = '${Math.max(1, Math.min(240, Math.round(timeoutMin)))}min'`);
           await assertWhub(tx);
+          // 같은 이관 둘이 겹치지 않게(검수 Rv272 L1): 뒤의 것은 앞 것이 끝날 때까지 기다렸다가 그 결과(장부)를 읽고 시작한다.
+          //   잠금 없이 겹치면 이미 옮긴 시험지에 새 응시를 더하는 다시 돌리기 둘이 응시 줄을 두 벌 넣고, 한 벌은 장부 밖 줄이 된다.
+          await tx`select pg_advisory_xact_lock(hashtext('migrate:diag'))`;
           const st = await SqlTx.open(tx);
           out = await fn(st);
           await st.finish();

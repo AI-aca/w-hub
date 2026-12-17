@@ -142,7 +142,8 @@ function parseSettings(sheets: ReadSheet[], out: Records, keys: SettingKey[]): {
     const v = s(row[1]);
     if (k === "categories") { categories = v; keys.push({ key: k, moved: true, why: "시험지 목록 → 시험지" }); return; }
     if (k === "classes") { classes = v; keys.push({ key: k, moved: true, why: "학급 목록 → 학급" }); return; }
-    keys.push({ key: k, moved: true, why: "설정 값 그대로" });
+    // 원본 대조용으로 설정 줄은 읽지만 W-HUB 로는 옮기지 않는다(총괄 결정 B안 — diag_project.ts EXCLUDED 'settings', 검수 Rv272 L4)
+    keys.push({ key: k, moved: false, why: "설정 값 — 0031 에 담을 표 없음(B안, 옮기지 않음)" });
     out.settings.push({ key: `set:${k}`, data: { key: k, value: v } });
   });
   return { categories, classes };
