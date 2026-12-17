@@ -28,6 +28,7 @@
     "esbuild": "^0.28.2",
     "jose": "^6.2.18",
     "lit-html": "^3.3.3",
+    "pdfjs-dist": "6.5.438",
     "playwright": "^1.63.0",
     "postgres": "^3.4.9",
     "typescript": "^7.0.2",

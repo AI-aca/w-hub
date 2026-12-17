@@ -19,6 +19,10 @@ import { listMain, statsMain, statsPaperBtn, statsPrimary } from "./stats";
 import { settingsMain, settingsSave, staleSettings } from "./settings";
 import { analysisHelp } from "./help";
 import { failHere } from "../../shared/ui/net";
+import { aiCard } from "./ai_view";
+import { openAiStart } from "./ai_start";
+import { AIS, findRun, inReview, loadReady } from "./ai_state";
+import { downloadHwpx } from "./ai_hwpx";
 import "./analysis.css";
 
 /** 화면 이름(왼쪽 [기출 분석] 묶음과 같은 순서). key = 이 파일의 탭 키, 주소 키는 route.ts PAPER_KEYS(q…) */
@@ -43,7 +47,7 @@ export function analysisView(app: App, want: string, cond: (tab: string) => Temp
   if (A.subject && A.listKey !== `${A.center}|${A.year}|${A.subject}`) void loadList(app);
   if (A.subject && A.marksKey !== `${A.center}|${A.year}|${A.subject}`) void loadMarks(app);
   const tab = PAPER_SCREENS.some((x) => x.key === want) ? want : "input";
-  if (tab === "input" && picked()) { if (E.key !== keyStr()) void openEditor(app); else ensureStamp(app); }
+  if (tab === "input" && picked()) { if (E.key !== keyStr()) void openEditor(app); else ensureStamp(app); void findRun(app); void loadReady(app); }
   return { main: main(app, tab, cond(tab)) };
 }
 export const paperLevels = (): string[] => ["중", "고"].filter((l) => schoolsOf().some((s) => s.active && s.level === l));
@@ -72,9 +76,13 @@ function main(app: App, tab: string, cond: TemplateResult): TemplateResult {
   })}>이 시험의 성적 통계 보기</a>` : nothing;
 
   const inputActions = tab === "input" && isPicked && !E.loading && !E.err ? html`
+    ${ed ? aiButton(app) : nothing}
     ${ed ? uploadButton(app, "엑셀로 올리기", E.busy) : nothing}
-    ${ed ? html`<button class="btn" ?disabled=${E.busy} @click=${() => void spellCheck(app)}>존칭·오타 검사</button>` : nothing}
-    ${adm && E.paper ? html`<button class="btn bad" ?disabled=${E.busy} @click=${() => void deletePaper(app)}>시험 삭제</button>` : nothing}` : nothing;
+    ${savedCount ? html`<button class="btn" ?disabled=${E.busy} @click=${() => void downloadHwpx(app)} title="시험지 한글 파일(.hwpx)을 만들어 내려받습니다">한글 파일로 내려받기</button>` : nothing}
+    ${ed ? html`<button class="btn" ?disabled=${E.busy} @click=${() => void spellCheck(app)}>존칭·오타 검사</button>` : nothing}` : nothing;
+  // [시험 삭제]는 자주 쓰는 단추와 떨어뜨려 문항 표 아래 따로(둘러보기 Wk150 — 권한·지우기 전 확인은 그대로)
+  const delBtn = tab === "input" && isPicked && !E.loading && !E.err && adm && E.paper
+    ? html`<div class="an-danger"><button class="btn bad" ?disabled=${E.busy} @click=${() => void deletePaper(app)}>시험 삭제</button></div>` : nothing;
   // 바뀐 내역은 머리 보조 단추 맨 뒤(사용법 안내 다음 — 항목 117 390 결정)
   const inputLog = tab === "input" && isPicked && !E.loading && !E.err ? html`<button class="btn" ?disabled=${E.busy} @click=${() => openPaperLog(app)}>바뀐 내역</button>` : nothing;
 
@@ -94,7 +102,16 @@ function main(app: App, tab: string, cond: TemplateResult): TemplateResult {
   if (tab === "stats") return body(statsMain(app));
   if (tab === "list") return body(listMain(app, (p: PaperItem) => void openFromList(app, p)));
   if (!isPicked) return body(guide(app));
-  return body(tab === "report" ? reportMain(app) : inputMain(app));
+  // AI 검수 중에는 아래 문항 표를 접고 한 줄만(어느 표를 고치는지 헷갈리지 않게 — 둘러보기 Wk150)
+  return body(tab === "report" ? reportMain(app) : inReview() ? html`${aiCard(app)}<p class="note an-folded">확정하면 여기로 들어갑니다.</p>` : html`${aiCard(app)}${inputMain(app)}${delBtn}`);
+}
+
+/** [시험지로 AI 분석]: 이 과목 형식의 AI 키·지시문이 없으면 꺼 두고 까닭을 단추 설명으로(입시 aiBlock 과 같은 방식). 따라 보는 분석이 있으면 숨김 */
+function aiButton(app: App): TemplateResult {
+  if (AIS.runId && AIS.got && !["confirmed", "cancelled"].includes(AIS.got.run.status)) return html``;
+  const b = AIS.ready ? AIS.ready[E.layout === "english" ? "english" : "basic"] : null;
+  return html`<button class="btn" ?disabled=${E.busy || !AIS.ready || !!b} title=${b?.msg ?? (AIS.ready ? "시험지 그림을 올려 AI 가 문항을 분석합니다" : "AI 준비 상태를 확인하는 중…")}
+    @click=${() => openAiStart(app)}>시험지로 AI 분석</button>`;
 }
 
 /** 기출 시험 목록 줄을 누르면 그 시험의 문항 입력으로(조건 줄 값도 그 시험으로 바뀜) */

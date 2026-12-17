@@ -276,7 +276,12 @@ Deno.test({
     if (made) await sql`create table assess.diag_sessions (id bigserial primary key, paper_id bigint not null references bank.papers(id))`;
     const p0 = src.papers[0].key;
     const [{ wid: pid }] = await sql`select wid::float8 as wid from core.migration_rows where job = 'diag_papers' and key = ${p0}`;
-    await sql`insert into assess.diag_sessions (paper_id) values (${pid})`;
+    // 0032 표가 이미 있으면 not null 칸(작업공간·코드 지문·응시자 이름·코드 끝 시각)까지 가상값으로 채운다
+    if (made) await sql`insert into assess.diag_sessions (paper_id) values (${pid})`;
+    else {
+      await sql`insert into assess.diag_sessions (workspace_id, paper_id, code_hash, taker_name, code_expires_at)
+        values (${WS}, ${pid}, ${"a".repeat(64)}, '가상응시자', now() + interval '1 day')`;
+    }
     const u = await undoDiag(store, true); // 전에는 FK 오류로 되돌리기 전체가 멈췄다
     deepStrictEqual([u.kept_touched["시험지"], u.kept_touched["AI 지시문"]], [1, 1]);
     ok(u.kept_keys.includes(p0) && u.kept_keys.includes("prompt:grade"));
