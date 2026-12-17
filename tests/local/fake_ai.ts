@@ -19,11 +19,12 @@ export const FAKE_IQ = [1, 2].map((i) => ({ qNum: i, mainCategory: "가상 대�
   mainQuestion: `가상 AI 면접 질문 ${i}`, intention: `가상 AI 의도 ${i}`, tailQuestions: [`가상 AI 꼬리 ${i}`] }));
 const ADVICE = { summary: "가상 종합 의견", itemAdvice: [], plan: [{ id: 1, what: "가상 할 일", how: "가상 방법" }], finalChecks: ["가상 점검"], penaltyWarnings: ["가상 주의"] };
 
-/** 시험지로 AI 분석의 가상 문항(③)·총평(④) — 화면 시험이 같은 글로 확인. 셋째 문항 난이도 특상은 선택 목록 밖(검수에서 고르게) */
+/** 시험지로 AI 분석의 가상 문항(③)·총평(④) — 화면 시험이 같은 글로 확인. 셋째 문항 난이도 특상은 선택 목록 밖(검수에서 고르게).
+ *  모양은 원장님 지시문 ③ 의 출력 그대로(uncertain 불리언 · category — 독립 점검 Rvk98 좋은 13) */
 export const EXAM_QS = [
-  { id: "q1", number: "1", question_format: "객관식", content: "가상 일차함수 그래프의 기울기", unit: "", difficulty: "중", difficulty_reason: "기본 개념", note: "", uncertain: [] },
-  { id: "q2", number: "2", question_format: "객관식", content: "가상 연립방정식 활용", unit: "", difficulty: "상", difficulty_reason: "계산 단계가 많음", note: "", uncertain: [] },
-  { id: "q3", number: "서답형 1", question_format: "서답형", content: "가상 확률 서술", unit: "", difficulty: "특상", difficulty_reason: "서술", note: "", uncertain: ["difficulty"] },
+  { id: "q1", number: "1", question_format: "객관식", content: "가상 일차함수 그래프의 기울기", unit: "", difficulty: "중", difficulty_reason: "기본 개념", category: "일반/교과", note: "", uncertain: false },
+  { id: "q2", number: "2", question_format: "객관식", content: "가상 연립방정식 활용", unit: "", difficulty: "상", difficulty_reason: "계산 단계가 많음", category: "일반/교과", note: "", uncertain: false },
+  { id: "q3", number: "서답형 1", question_format: "서답형", content: "가상 확률 서술", unit: "", difficulty: "특상", difficulty_reason: "서술", category: "융합", note: "", uncertain: true },
 ];
 export const EXAM_SUMMARY = "가상 총평: 개념과 계산이 고르게 출제되었습니다.";
 const between = (t: string, mark: string): J => { try { return JSON.parse(t.split(mark)[1]?.split("<<END>>")[0] || "{}") as J; } catch { return {}; } };
@@ -37,7 +38,8 @@ function examReply(kind: string, text: string): string {
   }
   if (kind === "READ") {
     const page = text.match(/"page_id":"(f\d+p\d+)"/)?.[1] ?? "";
-    return JSON.stringify({ page_id: page, kind: "시험문항", questions: [{ number: "1", blocks: [{ type: "text", text: "가상 문항 글" }] }], detected_meta: page === "f1p1" ? between(text, "<<EX_READ>>") : null });
+    return JSON.stringify({ page_id: page, kind: "시험문항", exam_title: "", cover_scope_text: "", shared: [], questions: [{ number: "1", continued: false, points: "", answer: "", blocks: [{ type: "text", text: "가상 문항 글" }] }], review: [],
+      detected_meta: page === "f1p1" ? between(text, "<<EX_READ>>") : null });
   }
   if (kind === "ANALYZE") return JSON.stringify({ subject_check: "match", questions: EXAM_QS });
   return EXAM_SUMMARY;

@@ -13,6 +13,7 @@ import type { App } from "../../shell/app";
 import { A, activeSubjects, schoolsOf, yearOptions } from "./state";
 import { asFile, type Deg, kindOf, type PageImages, pageImages, readImage } from "./ai_image";
 import { follow } from "./ai_state";
+import { estimate } from "./ai_view";
 
 interface Item { file: File; kind: "jpg" | "png"; bmp: ImageBitmap; deg: Deg; img: PageImages }
 const SD = {
@@ -98,7 +99,7 @@ function body(app: App): TemplateResult {
   if (SD.step === "confirm") {
     const pdf = SD.pdfs.length > 0;
     return html`<div class="db"><p class="ai-sum">${summary()}, 시험지 ${pdf ? `PDF ${SD.pdfs.length}개` : `${SD.items.length}쪽`} — 맞습니까?</p>
-      <p class="note">올린 뒤 AI 가 ${pdf ? "" : "쪽 방향 확인 → "}시험지 글자 읽기 → 문항 분석 → 총평 순서로 진행합니다(약 1분 30초). 다른 화면으로 가도 계속됩니다.</p>
+      <p class="note">올린 뒤 AI 가 ${pdf ? "" : "쪽 방향 확인 → "}시험지 글자 읽기 → 문항 분석 → 총평 순서로 진행합니다(${pdf ? "PDF 쪽 수에 따라 몇 분" : `약 ${estimate(SD.items.length)}`}). 다른 화면으로 가도 계속됩니다.</p>
       ${SD.msg ? html`<p class="note" role="status">${SD.msg}</p>` : nothing}</div>
       <div class="df"><button class="btn" ?disabled=${SD.busy} @click=${() => { SD.step = "pick"; redraw(app); }}>고치기</button>
         <button class="btn pri" ?disabled=${SD.busy} @click=${() => void upload(app)}>맞습니다, 올리기</button></div>`;
