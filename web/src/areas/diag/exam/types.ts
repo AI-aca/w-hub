@@ -1,0 +1,83 @@
+// 온라인 진단 고정 PC 응시 화면(?diag=1, 설계 Dg8 3-3·4-3) — 서버와 주고받는 모양과 주입 인터페이스(DiagExamClient).
+//   화면(entry·paper·done·exam)은 서버를 직접 부르지 않고 이 인터페이스만 부른다. 실제 구현(응시 동작 6개 diagEnter·diagStart·diagLoad·
+//   diagSave·diagAudioPlay·diagSubmit)은 서버 응시 동작이 생긴 뒤 따로 붙이고, 지금은 가짜 클라이언트(fakeDiagClient)로 화면을 확인한다.
+//   응답에는 정답·모범답안·점수가 없다(서버가 주지 않음 — 화면도 그런 칸을 두지 않는다). 남은 시간·듣기 횟수는 서버 값이 기준.
+
+/** 문항 꼴: 객관식(보기 고르기) · 주관식(짧은 답) · 서술형(긴 글) */
+export type QKind = "choice" | "short" | "essay";
+export interface ExamQuestion {
+  id: string; no: string; kind: QKind; section: string; title: string; passage: string;
+  /** 문항 그림 주소(없으면 빈 값) */ image: string;
+  /** 객관식 보기(주관식·서술형은 빈 배열) */ choices: string[];
+  /** 보기 번호 모양: number = ①②③ · alpha = A B C */ label: "number" | "alpha";
+  /** 묶음(지문·듣기를 함께 보는 문항들) — 없으면 빈 값 */ bundle_id: string;
+}
+export interface ExamBundle {
+  id: string; title: string; body: string; image: string;
+  /** 듣기 소리가 있는지 · 들을 수 있는 횟수(서버 기준) · 이미 들은 횟수 */ audio: boolean; max_play: number; played: number;
+}
+export interface ExamPaper {
+  title: string; time_limit_min: number;
+  /** 남은 초(서버가 시작 시각으로 셈 — 다시 열어도 이어짐) */ remaining_sec: number;
+  questions: ExamQuestion[]; bundles: ExamBundle[];
+  /** 지금까지 저장된 답(문항 id → 답 글). 객관식은 고른 보기 번호(1부터) 글자 */ answers: Record<string, string>;
+}
+/** 입장 코드가 맞을 때 보여 주는 응시자 확인 정보 */
+export interface Examinee { name: string; grade: string; paper_title: string; time_limit_min: number }
+/** 입장 결과. 틀림(wrong)은 남은 횟수(left), 막힘(locked)은 5번 틀려 코드가 폐기됨, used 는 이미 제출, expired 는 기한 지남 */
+export type EnterResult =
+  | { ok: true; session: string; examinee: Examinee }
+  | { ok: false; reason: "wrong" | "locked" | "used" | "expired"; left: number };
+
+/** 응시 화면이 부르는 서버 동작(주입). 실패는 Error(쉬운 말 메시지)로 던진다 */
+export interface DiagExamClient {
+  enter(code: string): Promise<EnterResult>;
+  start(session: string): Promise<void>;
+  load(session: string): Promise<ExamPaper>;
+  save(session: string, answers: Record<string, string>): Promise<void>;
+  playAudio(session: string, bundleId: string): Promise<{ url: string; left: number }>;
+  submit(session: string, answers: Record<string, string>): Promise<void>;
+}
+
+/** 코드 대입 막기: 이 횟수만큼 틀리면 서버가 코드를 폐기한다(설계 4-3 '코드 대입 5회 폐기') */
+export const MAX_TRIES = 5;
+/** 새로 고침·잠깐 꺼짐 뒤 이어 보기용 세션 열쇠(sessionStorage — 탭을 닫거나 [다음 응시자]면 사라짐). 입장 코드는 저장하지 않는다 */
+export const SESSION_KEY = "whub_diag_session";
+
+/** 시험용 가짜 클라이언트: 코드 '246810' 만 맞음, 5번 틀리면 막힘. 가상 시험지(묶음 하나·듣기 2회, 객관식 둘·주관식·서술형) */
+export function fakeDiagClient(o: { code?: string; remaining_sec?: number } = {}): DiagExamClient & { calls: string[]; saved: Record<string, string>; submitted: boolean } {
+  const code = o.code ?? "246810";
+  let left = MAX_TRIES, played = 0, submitted = false;
+  const saved: Record<string, string> = {}, calls: string[] = [];
+  const paper = (): ExamPaper => ({
+    title: "가상 영어 진단 A", time_limit_min: 50, remaining_sec: o.remaining_sec ?? 50 * 60,
+    bundles: [{ id: "b1", title: "듣기 1", body: "가상 대화를 듣고 물음에 답하세요.", image: "", audio: true, max_play: 2, played }],
+    questions: [
+      { id: "q1", no: "1", kind: "choice", section: "Listening", title: "가상 대화의 장소로 알맞은 것은?", passage: "", image: "", choices: ["도서관", "가게", "학교", "공원"], label: "number", bundle_id: "b1" },
+      { id: "q2", no: "2", kind: "choice", section: "Reading", title: "Choose the best word.", passage: "The cat sat on the ___.", image: "", choices: ["mat", "sky", "sea"], label: "alpha", bundle_id: "" },
+      { id: "q3", no: "3", kind: "short", section: "Vocabulary", title: "'사과'를 영어로 쓰세요.", passage: "", image: "", choices: [], label: "number", bundle_id: "" },
+      { id: "q4", no: "4", kind: "essay", section: "Writing", title: "주말에 한 일을 세 문장으로 쓰세요.", passage: "", image: "", choices: [], label: "number", bundle_id: "" },
+    ],
+    answers: { ...saved },
+  });
+  return {
+    calls, saved, get submitted() { return submitted; },
+    enter: (c) => {
+      calls.push("enter");
+      if (left <= 0) return Promise.resolve({ ok: false, reason: "locked", left: 0 });
+      if (c.trim() !== code) { left--; return Promise.resolve({ ok: false, reason: left <= 0 ? "locked" : "wrong", left }); }
+      if (submitted) return Promise.resolve({ ok: false, reason: "used", left });
+      return Promise.resolve({ ok: true, session: "fake-session", examinee: { name: "가상학생", grade: "중2", paper_title: "가상 영어 진단 A", time_limit_min: 50 } });
+    },
+    start: () => { calls.push("start"); return Promise.resolve(); },
+    load: () => { calls.push("load"); return Promise.resolve(paper()); },
+    save: (_s, a) => { calls.push("save"); Object.assign(saved, a); return Promise.resolve(); },
+    playAudio: () => {
+      calls.push("audio");
+      if (played >= 2) return Promise.reject(new Error("듣기 횟수를 다 썼습니다."));
+      played++;
+      return Promise.resolve({ url: "", left: 2 - played });
+    },
+    submit: (_s, a) => { calls.push("submit"); Object.assign(saved, a); submitted = true; return Promise.resolve(); },
+  };
+}
