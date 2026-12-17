@@ -145,7 +145,7 @@ export function entryGrid(app: App, ed: boolean): TemplateResult {
     label: "그날 줄", cls: `daily-g full ${rows.length ? "daily-ent" : ""}`,
     cols: rows.length ? html`<colgroup><col style="width:92px"><col style="width:92px"><col style="width:150px"><col style="width:120px"><col style="width:80px">
       <col style="width:130px"><col style="width:120px"><col style="min-width:180px"><col style="width:96px"></colgroup>` : undefined, // 줄 없는 날은 칸 너비를 걸지 않아 빈 안내가 좁은 화면 안에 보임
-    head: html`<tr><th>구분</th><th>유형</th><th>학생</th><th>학교</th><th>학년</th><th>학급</th><th>금액</th><th>기록</th><th>삭제</th></tr>`,
+    head: html`<tr><th>구분</th><th>유형</th><th>학생</th><th>학교</th><th>학년</th><th>학급</th><th>금액</th><th>기록</th><th>${ed ? "삭제" : ""}</th></tr>`, // 열람은 머리 비움(칸에는 등록·가등록 표시가 남을 수 있음)
     body,
   })}`;
 }
@@ -165,17 +165,17 @@ function expRow(app: App, r: XRow, i: number, ed: boolean): TemplateResult {
       @change=${(e: Event) => { const el = e.target as HTMLInputElement, n = num(el.value); if (Number.isNaN(n)) { el.value = money(v.amount); toast("금액은 숫자(원 단위)로 넣으세요.", "bad"); return; } editExpense(app, r, { amount: n }); }}></td>
     <td class=${cellCls("inp l", r, "x")}><input aria-label=${`비용 ${i + 1}번째 줄 내용`} ?disabled=${!ed} data-gr=${g} data-gc=${3} .value=${dn.v} @input=${dn.input} @blur=${dn.blur} @keydown=${mv(3)}
       @change=${(e: Event) => editExpense(app, r, { note: (e.target as HTMLInputElement).value.trim() })}></td>
-    <td class="act">${ed ? html`<button class="btn sm bad" aria-label=${`비용 ${i + 1}번째 줄 삭제`} @click=${() => void deleteExpense(app, r)}>삭제</button>` : nothing}</td>
+    ${ed ? html`<td class="act"><button class="btn sm bad" aria-label=${`비용 ${i + 1}번째 줄 삭제`} @click=${() => void deleteExpense(app, r)}>삭제</button></td>` : nothing}
   </tr>`;
 }
 export function expenseGrid(app: App, ed: boolean): TemplateResult {
   const rows = D.exps.filter((r) => r.day === D.day);
   const body = rows.length ? html`${repeat(rows, (r) => r.key, (r, i) => expRow(app, r, i, ed))}`
-    : html`<tr><td colspan="4" class="daily-empty">이 날 비용 지출이 없습니다.</td></tr>`;
+    : html`<tr><td colspan=${ed ? 4 : 3} class="daily-empty">이 날 비용 지출이 없습니다.</td></tr>`;
   return inputGrid({
     label: "비용 지출", cls: `daily-g full ${rows.length ? "daily-exp" : ""}`,
-    cols: rows.length ? html`<colgroup><col style="width:130px"><col style="width:130px"><col style="min-width:200px"><col style="width:80px"></colgroup>` : undefined,
-    head: html`<tr><th>구분</th><th>금액</th><th>내용</th><th>삭제</th></tr>`,
+    cols: rows.length ? html`<colgroup><col style="width:130px"><col style="width:130px"><col style="min-width:200px">${ed ? html`<col style="width:80px">` : nothing}</colgroup>` : undefined,
+    head: html`<tr><th>구분</th><th>금액</th><th>내용</th>${ed ? html`<th>삭제</th>` : nothing}</tr>`, // 삭제 칸은 입력 권한일 때만
     body,
   });
 }

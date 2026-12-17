@@ -3,6 +3,8 @@
 /* 두 묶음: 넓으면 할 일(넓게) + 이어서 하기(좁게), 1100px 아래는 위아래 */
 .home-cols{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:var(--sp-3);align-items:start}
 @media (max-width:1099px){.home-cols{grid-template-columns:minmax(0,1fr)}}
+/* 이어서 하기가 없을 때(고칠 권한이 없는 계정): 할 일 한 칸이 폭을 다 씀 */
+.home-cols.one{grid-template-columns:minmax(0,1fr)}
 .home-none{color:var(--mute);font-size:var(--fs-m);padding:var(--sp-5) var(--sp-4);text-align:center;word-break:keep-all}
 .home-retry{margin-top:var(--sp-3)}
 

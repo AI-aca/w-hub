@@ -56,6 +56,8 @@ html,body{margin:0;height:100%}
 body{font-family:"Noto Sans KR",system-ui,-apple-system,"Malgun Gothic",sans-serif;font-size:var(--fs-m);color:var(--ink);background:var(--bg);-webkit-font-smoothing:antialiased}
 button{font:inherit;cursor:pointer}
 input,select,textarea{font:inherit}
+/* 꺼진 고르기는 ▾ 를 숨겨 글처럼 보이게(열람에게 고칠 수 있는 모양으로 보이지 않게) */
+select:disabled{appearance:none;-webkit-appearance:none;background-image:none;cursor:default}
 /* 한 줄 칸 기본 규격(화면_기준 4-2): 따로 꾸미지 않은 칸도 34px(표 안 칸 30px). :where 라 화면마다 정한 칸 모양이 늘 이긴다 */
 :where(.content, dialog) :where(input:not([type=checkbox],[type=radio],[type=file],[type=range],[type=color],[type=hidden])){height:34px;border:1px solid var(--input-line);border-radius:var(--r-m);padding:0 var(--sp-2);background:var(--panel);box-sizing:border-box}
 :where(.content, dialog) :where(table) :where(input:not([type=checkbox],[type=radio],[type=file],[type=range],[type=color],[type=hidden])){height:30px}
@@ -580,9 +582,16 @@ html.dlg-open{overflow:hidden}
 /* 목록 표 규격 하나: 글자 13.5px · 머리 12px · 줄 높이 34px(내용이 길 때만 늘어남, 화면_기준 4-3) */
 /* 목록 표(화면_기준 4-3, 뼈대 4절): 화면 폭에 맞춰 늘이지 않고 내용 폭에 맞춘다(남는 폭은 비움, 표 전체 최대 폭 = 본문 폭). 칸은 가운데 정렬이 기본,
    이름·제목처럼 긴 글자 칸만 왼쪽(.l · 긴 글 칸 data-wrap), 숫자는 자릿수가 맞게(tabular-nums). 표가 늘지 않으니 줄 단추는 그 줄 정보 바로 옆 칸에 온다.
-   예외 — 넓은 입력 표(.wide · 성적 입력 같은 칸 많은 표 table.g): 가로로 꽉 채운다 */
+   예외 — 넓은 입력 표(.wide · 성적 입력 같은 칸 많은 표 table.g): 가로로 꽉 채운다. 학생 목록(카드 하나를 다 쓰는 주 목록 — 둘러보기 S1)도 .wide */
 table.t{border-collapse:collapse;width:auto;max-width:100%;font-size:var(--fs-m);font-variant-numeric:tabular-nums}
 table.t.wide{width:100%}
+/* 학생 한 명 › 구분 카드(students/tracks.ts trackCard): 이름 칸 폭 고정. 휴대폰(767 아래)은 이름(위) · 내용(아래)으로 쌓아 내용 칸이 좁아지지 않게(둘러보기 S4) */
+.stu-tracks table.t th{width:150px}
+@media screen and (max-width:767px){
+  .stu-tracks table.t,.stu-tracks table.t tbody,.stu-tracks table.t tr,.stu-tracks table.t :is(th,td){display:block;width:auto}
+  .stu-tracks table.t th{height:auto;padding:var(--sp-2) var(--sp-3);border-bottom:0;position:static}
+  .stu-tracks table.t td{height:auto;padding:var(--sp-2) var(--sp-3) var(--sp-3)}
+}
 table.t th{background:var(--th-plain);color:var(--ink2);font-weight:700;font-size:var(--fs-s);text-align:center;height:34px;padding:0 var(--sp-3);border-bottom:1px solid var(--line);white-space:nowrap;position:sticky;top:0}
 /* 눌러서 정렬되는 머리만 손 모양(눌릴 것처럼 생긴 것은 눌린다, 덧붙임 9-9) — 손으로 쓴 표의 머리는 그냥 글 */
 table.t th.sort{cursor:pointer;user-select:none}

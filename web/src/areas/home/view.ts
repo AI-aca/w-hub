@@ -8,8 +8,8 @@ import { api } from "../../shared/core/api";
 import { menuRank } from "../../shared/core/menu";
 import { kpiGrid } from "../../shared/ui/kpi";
 import { dt, ymdhm } from "../../shared/ui/ui";
-import type { App, View } from "../../shell/app";
-import { head } from "../../shell/layout";
+import { type App, can, type View } from "../../shell/app";
+import { head, visibleMenus } from "../../shell/layout";
 import { type Go, goHref } from "./go";
 import "./home.css";
 
@@ -89,13 +89,17 @@ export function homeView(app: App): View {
       <div class="home-retry"><button class="btn" @click=${() => { resetHome(); app.redraw(); }}>다시 불러오기</button></div></div></div></div>` };
   }
   if (!d) return { main: html`${title}<div class="content"><div class="loading">불러오는 중…</div></div>` };
-  const empty = !d.cards.length && !d.todos.length && !d.recent.length;
+  // '쓸 수 있는 메뉴가 없음'은 위 띠에 홈 말고 보이는 메뉴가 하나도 없을 때만(서버 카드·할 일이 비었다고 메뉴가 없는 것은 아님 — 둘러보기 H1)
+  const menus = visibleMenus(app).filter((m) => m.key !== "home");
+  const empty = !menus.length;
+  // '이어서 하기(내가 고친 것)'는 이 작업공간에서 고칠 권한이 하나라도 있을 때만(모든 영역이 보기뿐이면 고친 것이 생길 수 없다 — 둘러보기 H2)
+  const edits = app.me.user.is_owner || menus.some((m) => m.areas.some((a) => can(app, a, "editor")));
   return {
     main: html`${title}
     <div class="content home">
       ${empty ? html`<div class="card"><div class="cb home-none">이 작업공간에서 쓸 수 있는 메뉴가 아직 없습니다. 원장님께 권한을 요청하세요.</div></div>` : html`
       ${cardsPart(app, d.cards)}
-      <div class="home-cols">${todosPart(app, d.todos)}${recentPart(app, d.recent)}</div>`}
+      <div class="home-cols ${edits ? "" : "one"}">${todosPart(app, d.todos)}${edits ? recentPart(app, d.recent) : nothing}</div>`}
     </div>`,
   };
 }

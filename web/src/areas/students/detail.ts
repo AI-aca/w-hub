@@ -90,7 +90,8 @@ export function detailMain(app: App): TemplateResult {
         archived: s.status === "archived",
       })
       : html`${d.adm_regs ? foreignRegCard(app, s, d.adm_regs, { busy: S.trackBusy, setBusy: (b) => { S.trackBusy = b; app.redraw(); }, reload: () => { void loadList(app); void loadDetail(app, s.id); } }) : nothing}${yearsCard(years)}`;
-    body = html`${tracks}${infoCard(app, s)}`;
+    // 학생 정보 카드([정보 고치기])가 먼저 — 390 첫 화면에 바로 보이게(둘러보기 S5). 구분 카드는 그 아래
+    body = html`${infoCard(app, s)}${tracks}`;
   }
   const facts = stuFacts(app, s);
   return html`${head({
