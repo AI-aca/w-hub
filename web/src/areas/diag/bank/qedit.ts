@@ -89,7 +89,7 @@ export function questionDialog(app: App, paperId: number, q: Question | null): v
     ${err ? html`<div class="fld full diag-err" role="alert">${err}</div>` : nothing}
   </div>${sidePanel(side, paperId, f, redraw)}</div></div><div class="df">
     ${q ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => {
-      if (await ask("문항 삭제", `${q.no}번 문항을 삭제할까요? 뒤 문항의 번호가 하나씩 당겨집니다. 되돌릴 수 없습니다.`, "삭제")) await send(redraw, close, "bankQuestionDelete", { id: q.id, ver: q.ver }, "문항을 삭제했습니다.");
+      if (await ask("문항 삭제", `${q.no}번 문항을 삭제할까요? 뒤 문항의 번호가 하나씩 당겨집니다. 문항 관리 머리의 ‘되살리기’에서 같은 자리로 되돌릴 수 있습니다.`, "삭제")) await send(redraw, close, "bankQuestionDelete", { id: q.id, ver: q.ver }, "문항을 삭제했습니다.");
     }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
     <button class="btn pri" data-testid="diag-q-save" ?disabled=${sv.busy} @click=${async () => {

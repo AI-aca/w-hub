@@ -14,6 +14,7 @@ import { type Bundle, loadParts, paperOf, type Parts, pickPaper, plain, pts, typ
 import { bundleDialog } from "./bundle";
 import { questionDialog } from "./qedit";
 import { pasteDialog } from "./paste";
+import { trashDialog } from "./trash";
 import "./bank.css";
 
 const ST: TableState = { sort: "", desc: false };
@@ -54,6 +55,7 @@ export function questionsMain(app: App): TemplateResult {
     primary: S.pid && parts ? html`<button class="btn pri" data-testid="diag-q-new" @click=${() => questionDialog(app, S.pid, null)}>+ 새 문항</button>` : undefined,
     actions: S.pid && parts ? html`<button class="btn" data-testid="diag-paste-new" @click=${() => pasteDialog(app, S.pid)}>붙여 넣어 더하기</button>
       <button class="btn" data-testid="diag-b-new" @click=${() => bundleDialog(app, S.pid, null, (parts.bundles.length ?? 0) + 1)}>+ 새 묶음</button>
+      <button class="btn" data-testid="diag-q-trash" @click=${() => trashDialog(app, S.pid, p?.name ?? parts.paper?.name ?? "")}>되살리기</button>
       <button class="btn" @click=${() => { S.parts = null; void loadParts(app); app.redraw(); }}>다시 불러오기</button>` : undefined,
   });
   if (!S.pid || (S.papers && !p)) return withHead(hd, html`<div class="content diag"><div class="card"><div class="cb">

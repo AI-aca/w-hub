@@ -53,7 +53,7 @@ export function bundleDialog(app: App, paperId: number, b: Bundle | null, no: nu
     ${err ? html`<div class="fld full diag-err" role="alert">${err}</div>` : nothing}
   </div></div><div class="df">
     ${b ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => {
-      if (await ask("묶음 삭제", `묶음 ${no}를 삭제할까요? 묶였던 문항은 남고 묶음만 풀립니다.`, "삭제")) await send(redraw, close, "bankBundleDelete", { id: b.id, ver: b.ver }, "묶음을 삭제했습니다.");
+      if (await ask("묶음 삭제", `묶음 ${no}를 삭제할까요? 묶였던 문항은 남고 묶음만 풀립니다. ‘되살리기’에서 다시 묶을 수 있습니다.`, "삭제")) await send(redraw, close, "bankBundleDelete", { id: b.id, ver: b.ver }, "묶음을 삭제했습니다.");
     }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
     <button class="btn pri" data-testid="diag-b-save" ?disabled=${sv.busy} @click=${async () => {

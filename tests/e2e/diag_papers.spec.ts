@@ -2,7 +2,7 @@
 // 차례: ① 서식(밑줄·굵게) — 문항 창 막대로 밑줄 → 목록·응시 화면에 그대로 · 붙여넣기 정리 · 기호 고르기 · DB 에 바로 넣은 위험한 글도 응시 화면에서 실행되지 않음
 import { expect, test, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter } from "./daily_kit";
-import { diagAccounts, diagIssue, diagPaper, WS } from "./diag_kit";
+import { diagAccounts, diagIssue, diagPaper, diagTake, WS } from "./diag_kit";
 import { prepare, resetDb } from "./fixtures";
 import { execFileSync } from "node:child_process";
 
@@ -204,4 +204,59 @@ test("⑤ 세부영역·고유명사 설정 → 문항 창에서 세부영역 �
     .toEqual(["가상 작문 질문", "가상 듣기 질문", "가상 문법 질문", "가상 독해 질문 더함"]);
   const r = await apiCall(request, "bankQuestions", { paper_id: pid }, S.T.owner, WS);
   expect(r.questions.find((x: J) => x.title_html.includes("독해")).sub_type).toBe("가상 요지");
+});
+
+test("⑥ 문항 삭제 → 되살리기로 같은 자리 · 복사 창(구분 B·학생 기록) · 구분 잠금 · 학생 기록 비우기(이름 다시 적기) → 되살리기", async ({ page, request }) => {
+  const P = await diagPaper(request, S.T.owner, "가상 되살림 시험지", 30);
+  await diagTake(request, S.T.de, P.pid, "가상응시생", { [P.q[0]]: "1" });
+  await openAs(page, "owner@test.kr", url("questions", P.pid));
+  // 2번 문항 삭제 → 머리의 [되살리기] → 2번 자리로
+  await page.getByTestId("diag-questions").getByText("가상 문법 질문").click();
+  const qd = dlg(page, "2번 문항 고치기");
+  await qd.getByRole("button", { name: "삭제", exact: true }).click();
+  await page.getByRole("dialog", { name: "문항 삭제" }).getByRole("button", { name: "삭제", exact: true }).click();
+  await expect.poll(async () => (await apiCall(request, "bankQuestions", { paper_id: P.pid }, S.T.owner, WS)).questions.length).toBe(3);
+  await page.getByTestId("diag-q-trash").click();
+  const tr = page.getByTestId("diag-trash");
+  await expect(tr).toContainText("2번");
+  await shot(page, "trash_1440");
+  await tr.getByTestId("diag-trash-restore").first().click();
+  await expect(tr).toContainText("되살릴 것이 없습니다");
+  const qs = (await apiCall(request, "bankQuestions", { paper_id: P.pid }, S.T.owner, WS)).questions;
+  expect(qs.map((x: J) => x.id)).toEqual(P.q);
+  await page.keyboard.press("Escape");
+  // 시험지 창: 구분 잠금 · 복사 창
+  await page.goto(url("papers"));
+  await page.getByTestId("diag-papers").getByText("가상 되살림 시험지").click();
+  const pd = page.getByRole("dialog", { name: "시험지 고치기" });
+  await expect(pd.getByTestId("diag-paper-class")).toBeDisabled();
+  await pd.getByTestId("diag-paper-copy").click();
+  const cd = page.getByRole("dialog", { name: "시험지 복사" });
+  await cd.getByTestId("diag-copy-name").fill("가상 되살림 복사본");
+  await cd.getByTestId("diag-copy-class").selectOption("B");
+  await cd.getByTestId("diag-copy-r").check();
+  await shot(page, "copy_1440");
+  await cd.getByTestId("diag-copy-go").click();
+  await expect(cd).toHaveCount(0);
+  const papers = (await apiCall(request, "bankPapers", {}, S.T.owner, WS)).rows as J[];
+  const cp = papers.find((x) => x.name === "가상 되살림 복사본")!;
+  expect([cp.classification, cp.q_count]).toEqual(["B", 4]);
+  const att = (await apiCall(request, "diagAttempts", { paper_id: cp.id }, S.T.owner, WS)).rows as J[];
+  expect(att.map((x) => x.taker_name)).toEqual(["가상응시생"]);
+  // 학생 기록 비우기: 이름을 다시 적어야 단추가 켜짐
+  await page.goto(url("papers"));
+  await page.getByTestId("diag-papers").getByText("가상 되살림 시험지").click();
+  await page.getByRole("dialog", { name: "시험지 고치기" }).getByTestId("diag-records-open").click();
+  const rd = page.getByRole("dialog", { name: "학생 기록 비우기" });
+  await expect(rd.getByTestId("diag-records-clear")).toContainText("1건");
+  await expect(rd.getByTestId("diag-records-go")).toBeDisabled();
+  await rd.getByTestId("diag-records-name").fill("가상 되살림 시험지");
+  await shot(page, "records_1440");
+  await rd.getByTestId("diag-records-go").click();
+  await expect(rd).toHaveCount(0);
+  expect(((await apiCall(request, "diagAttempts", { paper_id: P.pid }, S.T.owner, WS)).rows as J[]).length).toBe(0);
+  await page.getByRole("dialog", { name: "시험지 고치기" }).getByTestId("diag-trash-open").click();
+  await page.getByTestId("diag-trash").getByTestId("diag-trash-restore").first().click();
+  await expect(page.getByTestId("diag-trash")).toContainText("되살릴 것이 없습니다");
+  expect(((await apiCall(request, "diagAttempts", { paper_id: P.pid }, S.T.owner, WS)).rows as J[]).length).toBe(1);
 });
