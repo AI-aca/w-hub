@@ -8,6 +8,7 @@ import { S } from "./bank/state";
 export interface AttemptRow {
   id: number; paper_id: number; paper_title: string; taker_name: string; grade_at: string | null; class_name: string; status: string; grade_status: string; source: string;
   test_date: string | null; started_at: string | null; submitted_at: string | null; is_overtime: boolean; total: number | null; max: number | null; deleted_at: string | null; ver: number;
+  /** 함께 지운 묶음 번호(삭제한 기록 목록에서만, 하나만 지웠으면 null) */ batch?: number | null;
 }
 
 export const GRADE_KO: Record<string, string> = { ungraded: "채점 중", graded: "채점함", confirmed: "확정" };

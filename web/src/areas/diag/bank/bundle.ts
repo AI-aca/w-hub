@@ -5,7 +5,7 @@ import { html, nothing } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../../shared/core/api";
 import { sendKeys } from "../../../shared/core/resend";
-import { grow } from "../../../shared/ui/textbox";
+import { richEdit } from "../../../shared/ui/rich_edit";
 import { ask, busyFlag, errMsg, openDialog, savingLeave, toast } from "../../../shared/ui/ui";
 import type { App } from "../../../shell/app";
 import { type Bundle, type Parts, plain, S, setParts } from "./state";
@@ -37,9 +37,9 @@ export function bundleDialog(app: App, paperId: number, b: Bundle | null, no: nu
   };
   const values = () => ({ ...f, audio_max_play: Number(f.audio_max_play) });
   openDialog(b ? `묶음 ${no} 고치기` : "새 묶음", (close, redraw) => html`<div class="db"><div class="form">
-    <label class="fld full"><span>묶음 질문</span><input maxlength="2000" data-testid="diag-b-title" placeholder="예: 다음을 듣고 물음에 답하세요." .value=${live(f.title)}
-      @input=${(e: Event) => { f.title = (e.target as HTMLInputElement).value; }}></label>
-    <label class="fld full"><span>지문</span><textarea ${grow()} maxlength="100000" .value=${live(f.body_html)} @input=${(e: Event) => { f.body_html = (e.target as HTMLTextAreaElement).value; }}></textarea></label>
+    <div class="fld full"><span>묶음 질문</span>${richEdit({ value: f.title, set: (v) => { f.title = v; }, label: "묶음 질문", testid: "diag-b-title", oneLine: true,
+      placeholder: "예: 다음을 듣고 물음에 답하세요." })}</div>
+    <div class="fld full"><span>지문</span>${richEdit({ value: f.body_html, set: (v) => { f.body_html = v; }, label: "묶음 지문", testid: "diag-b-body" })}</div>
     ${mediaField(app, { paperId, kind: "image", label: "묶음 그림", id: f.image_media_id, disabled: sv.busy, set: (id) => { f.image_media_id = id; }, redraw })}
     ${mediaField(app, { paperId, kind: "audio", label: "듣기 소리", id: f.audio_media_id, disabled: sv.busy, set: (id) => { f.audio_media_id = id; }, redraw })}
     <label class="fld"><span>최대 재생 횟수</span><input type="number" min="1" max="20" inputmode="numeric" .value=${live(f.audio_max_play)}
@@ -53,7 +53,7 @@ export function bundleDialog(app: App, paperId: number, b: Bundle | null, no: nu
     ${err ? html`<div class="fld full diag-err" role="alert">${err}</div>` : nothing}
   </div></div><div class="df">
     ${b ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => {
-      if (await ask("묶음 삭제", `묶음 ${no}를 삭제할까요? 묶였던 문항은 남고 묶음만 풀립니다.`, "삭제")) await send(redraw, close, "bankBundleDelete", { id: b.id, ver: b.ver }, "묶음을 삭제했습니다.");
+      if (await ask("묶음 삭제", `묶음 ${no}를 삭제할까요? 묶였던 문항은 남고 묶음만 풀립니다. ‘되살리기’에서 다시 묶을 수 있습니다.`, "삭제")) await send(redraw, close, "bankBundleDelete", { id: b.id, ver: b.ver }, "묶음을 삭제했습니다.");
     }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
     <button class="btn pri" data-testid="diag-b-save" ?disabled=${sv.busy} @click=${async () => {

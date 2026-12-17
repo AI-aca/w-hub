@@ -4,6 +4,7 @@
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
+import { toTrashQuestion } from "../../lib/bank_trash.ts";
 import { resendOf } from "../../lib/resend.ts";
 import { fail, numIn } from "../../lib/util.ts";
 import { BANK, lockPaper, mediaIn, paperOf, paperParts, qValuesIn, relink, renumber, verIn } from "../../lib/bank_data.ts";
@@ -85,6 +86,7 @@ export default [
       const [q] = await tx`select id::int as id, ver from bank.questions where id = ${q0.id}`;
       if (!q) fail("이미 삭제한 문항입니다. 새로 불러온 뒤 다시 하세요.", 404, "not_found");
       if (verIn(body.ver) !== q.ver) return await out(tx, ws, q0.paper_id, { conflict: true });
+      await toTrashQuestion(tx, ws, q0.paper_id, q.id, me.email);
       await tx`delete from bank.questions where id = ${q.id}`;
       await renumber(tx, q0.paper_id);
       await relink(tx, q0.paper_id);

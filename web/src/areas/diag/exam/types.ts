@@ -11,6 +11,7 @@ export interface ExamQuestion {
   /** 객관식 보기(주관식·서술형은 빈 배열) */ choices: string[];
   /** 보기 번호 모양: number = ①②③ · alpha = A B C */ label: "number" | "alpha";
   /** 객관식에서 여러 개를 고르는 문항(답 글자 = "1,3") */ multi: boolean;
+  /** 고를 보기 수(복수정답이면 정답 수, 아니면 1 — 원본 '(정답 N개)') */ pick: number;
   /** 묶음(지문·듣기를 함께 보는 문항들) — 없으면 빈 값 */ bundle_id: string;
 }
 export interface ExamBundle {
@@ -23,6 +24,7 @@ export interface ExamPaper {
   /** 응시자 이름(이어 열 때 끝 화면 인사용) */ name: string;
   questions: ExamQuestion[]; bundles: ExamBundle[];
   /** 지금까지 저장된 답(문항 id → 답 글). 객관식은 고른 보기 번호(1부터) 글자 */ answers: Record<string, string>;
+  /** 듣기 미리 받기 주소(묶음 id → 주소, 남은 횟수가 있는 것만). 횟수는 [듣기] 때 서버가 센다 */ audio_urls: Record<string, string>;
 }
 /** 입장 코드가 맞을 때 보여 주는 응시자 확인 정보 */
 /** has_audio = 이 시험지에 듣기 소리가 있음(있으면 시작 전에 소리 확인) */
@@ -60,12 +62,12 @@ export function fakeDiagClient(o: { code?: string; remaining_sec?: number } = {}
     title: "가상 영어 진단 A", time_limit_min: 50, remaining_sec: o.remaining_sec ?? 50 * 60, name: who,
     bundles: [{ id: "b1", title: "듣기 1", body: "가상 대화를 듣고 물음에 답하세요.", image: "", audio: true, max_play: 2, played }],
     questions: [
-      { id: "q1", no: "1", kind: "choice", section: "Listening", title: "가상 대화의 장소로 알맞은 것은?", passage: "", image: "", choices: ["도서관", "가게", "학교", "공원"], label: "number", multi: false, bundle_id: "b1" },
-      { id: "q2", no: "2", kind: "choice", section: "Reading", title: "Choose all words that fit.", passage: "The cat sat on the ___.", image: "", choices: ["mat", "rug", "sky"], label: "alpha", multi: true, bundle_id: "" },
-      { id: "q3", no: "3", kind: "short", section: "Vocabulary", title: "'사과'를 영어로 쓰세요.", passage: "", image: "", choices: [], label: "number", multi: false, bundle_id: "" },
-      { id: "q4", no: "4", kind: "essay", section: "Writing", title: "주말에 한 일을 세 문장으로 쓰세요.", passage: "", image: "", choices: [], label: "number", multi: false, bundle_id: "" },
+      { id: "q1", no: "1", kind: "choice", section: "Listening", title: "가상 대화의 장소로 알맞은 것은?", passage: "", image: "", choices: ["도서관", "가게", "학교", "공원"], label: "number", multi: false, pick: 1, bundle_id: "b1" },
+      { id: "q2", no: "2", kind: "choice", section: "Reading", title: "Choose all words that fit.", passage: "The cat sat on the ___.", image: "", choices: ["mat", "rug", "sky"], label: "alpha", multi: true, pick: 2, bundle_id: "" },
+      { id: "q3", no: "3", kind: "short", section: "Vocabulary", title: "'사과'를 영어로 쓰세요.", passage: "", image: "", choices: [], label: "number", multi: false, pick: 1, bundle_id: "" },
+      { id: "q4", no: "4", kind: "essay", section: "Writing", title: "주말에 한 일을 세 문장으로 쓰세요.", passage: "", image: "", choices: [], label: "number", multi: false, pick: 1, bundle_id: "" },
     ],
-    answers: { ...saved },
+    answers: { ...saved }, audio_urls: {},
   });
   const examinee = { name: who, grade: "중2", paper_title: "가상 영어 진단 A", time_limit_min: 50, has_audio: true };
   const check = (c: string, n: string): EnterResult => {

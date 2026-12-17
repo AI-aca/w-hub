@@ -8,5 +8,8 @@ import bundles from "./bundles.ts";
 import media from "./media.ts";
 import config from "./config.ts";
 import classes from "./classes.ts";
+import bulk from "./bulk.ts";
+import ai from "./ai.ts";
+import trash from "./trash.ts";
 
-export default [...papers, ...questions, ...bundles, ...media, ...config, ...classes];
+export default [...papers, ...questions, ...bundles, ...media, ...config, ...classes, ...bulk, ...ai, ...trash];

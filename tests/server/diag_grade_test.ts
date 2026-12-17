@@ -2,7 +2,7 @@
 //   ① 제출 즉시 1단계 자동 채점(객관형 전부 맞아야 · 주관형 키워드·괄호 펼침) ② AI 키·지시문 없음 → AI 대상은 점수 빈 칸 + ai_failed
 //   ③ 가짜 AI 채점(점수 반올림·만점으로 자름) ④ AI 실패(500) → ai_failed → [AI 채점 다시 하기]로 채워짐
 //   ④-2 제출 응답은 AI 를 기다리지 않음 · 주관형 한꺼번에(상한) · 문항·묶음 그림 보냄 · 뒤 작업 끊김 → 다시 하기(검수 Rv274 낮음 1·2) ⑤ 선생님 점수 고치기·확정(만점 넘김·0.5 단위·ver)
-//   ⑥ 수동 입력(문항별·영역별, 새로·고치기) ⑦ 성적표(백분위·학급 추천·학급 평균) · 통계 · 학급 평균 저장 · 코멘트(손·AI) · 응시 기록 고치기·지우기
+//   ⑥ 수동 입력(문항별·영역별, 새로·고치기) ⑦ 성적표(백분위·학급 추천·학급 평균) · 통계 · 학급 평균 저장 · 코멘트(손·AI) · 응시 기록 고치기·지우기 ⑦-2 여럿 지우기·되살리기
 //   ⑧ 권한(보기는 성적표·기록·통계만) ⑨ 같은 순간(race): 채점 저장 · AI 채점 · 기록 고치기·지우기 · 수동 입력 · 코멘트 · AI 코멘트 · 학급 평균.
 // 로컬 Postgres(db_reset 뒤) + 가짜 구글·가짜 파일 저장소·가짜 AI(구글 AI 주소만 가로챔). 자료는 모두 지어낸 가상 자료.
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
@@ -177,6 +177,9 @@ Deno.test({ name: "⑦ 성적표 · 학급 평균 · 통계 · 코멘트(손·AI
   eq(ok200(await W("dv", "diagReport", { attempt_id: P.manual, cls: "가상B반" })).class_avg.total, 3, "고른 학급");
   const st = ok200(await W("dv", "diagStats", { paper_id: P.pid }));
   ok(st.count >= 6 && st.graded <= st.count && st.questions.length === 4 && st.bins.length === 10);
+  eq([st.composition.length, st.students.length], [4, st.graded], "시험지 짜임 · 학생 통계 줄 = 채점 끝난 응시");
+  ok(st.students.every((x: J) => /^\d{4}$/.test(x.year) && typeof x.total === "number" && "Reading" in x.sections), "학생 통계 줄 꼴");
+  ok(typeof r.all_avg.total === "number" && typeof r.all_avg.Reading === "number", "성적표 전체 평균");
   // 코멘트: 손으로 → AI 로(종합·영역만 바뀜, 기타사항은 그대로)
   ok200(await W("de", "diagCommentSave", { attempt_id: P.manual, kind: "note", body: "가상 기타사항" }));
   const c1 = ok200(await W("de", "diagCommentSave", { attempt_id: P.manual, kind: "overall", body: "가상 손 코멘트" }));
@@ -184,7 +187,39 @@ Deno.test({ name: "⑦ 성적표 · 학급 평균 · 통계 · 코멘트(손·AI
   eq(ok200(await W("de", "diagCommentSave", { attempt_id: P.manual, kind: "overall", body: "가상 옛 ver", ver: 9 })).conflict, true);
   const ai = ok200(await W("de", "diagCommentAi", { attempt_id: P.manual }));
   const byK = (k: string, s = "") => ai.comments.find((c: J) => c.kind === k && c.section === s);
-  eq([byK("overall").body, byK("overall").source, byK("section", "Reading").body, byK("note").body], ["가상 종합 코멘트", "ai", "가상 독해 코멘트", "가상 기타사항"]);
+  // 선생님이 쓴 종합은 바로 바꾸지 않고 제안(검수 Rv278 중간 1). 빈 영역 칸은 바로 들어감 · 기타사항은 그대로
+  eq([byK("overall").body, byK("overall").source, byK("section", "Reading").body, byK("note").body], ["가상 손 코멘트", "teacher", "가상 독해 코멘트", "가상 기타사항"]);
+  eq(ai.suggest, [{ kind: "overall", section: "", body: "가상 종합 코멘트", why: "teacher" }], "선생님 글 칸은 제안");
+  // [이 글로 바꾸기](from_ai): 옛 판이면 막고, 맞는 판이면 AI 글로(글쓴이 AI) · 바뀌기 전 글은 내역에
+  eq(ok200(await W("de", "diagCommentSave", { attempt_id: P.manual, kind: "overall", body: "가상 종합 코멘트", ver: byK("overall").ver - 1, from_ai: true })).conflict, true);
+  const took = ok200(await W("de", "diagCommentSave", { attempt_id: P.manual, kind: "overall", body: "가상 종합 코멘트", ver: byK("overall").ver, from_ai: true }));
+  eq([took.comments.find((c: J) => c.kind === "overall").body, took.comments.find((c: J) => c.kind === "overall").source], ["가상 종합 코멘트", "ai"]);
+  const h1 = ok200(await W("de", "diagCommentHistory", { attempt_id: P.manual, kind: "overall" })).rows as J[];
+  eq([h1[0].body, h1[0].source, h1[0].why], ["가상 손 코멘트", "teacher", "ai"], "바뀌기 전 선생님 글이 내역에");
+  no(await W("dv", "diagCommentHistory", { attempt_id: P.manual, kind: "overall" }), 403, "내역은 편집 권한");
+  // 같은 순간: AI 를 기다리는 사이 다른 선생님이 같은 칸(AI 글)을 고쳐 저장 → AI 글은 덮지 않고 제안(why changed) · 선생님 글 그대로
+  const rd = () => took.comments.find((c: J) => c.kind === "section" && c.section === "Reading") as J;
+  AI.wait = 400; AI.sections = { ...SECTIONS5, Reading: "가상 늦은 독해" };
+  const slow = W("de", "diagCommentAi", { attempt_id: P.manual, only: "Reading" });
+  await new Promise((r) => setTimeout(r, 120));
+  ok200(await W("de", "diagCommentSave", { attempt_id: P.manual, kind: "section", section: "Reading", body: "가상 그사이 선생님 독해", ver: rd().ver }));
+  const late = ok200(await slow);
+  AI.wait = 0; AI.sections = { ...SECTIONS5 };
+  eq(late.suggest, [{ kind: "section", section: "Reading", body: "가상 늦은 독해", why: "changed" }], "그사이 바뀐 칸은 제안");
+  eq(late.comments.find((c: J) => c.kind === "section" && c.section === "Reading").body, "가상 그사이 선생님 독해", "선생님 글을 덮지 않음");
+  const h2 = ok200(await W("de", "diagCommentHistory", { attempt_id: P.manual, kind: "section", section: "Reading" })).rows as J[];
+  eq([h2[0].body, h2[0].why], ["가상 독해 코멘트", "teacher"], "선생님이 덮은 AI 글도 내역에");
+  const rv = (late.comments as J[]).find((c) => c.kind === "section" && c.section === "Reading")!.ver;
+  ok200(await W("de", "diagCommentSave", { attempt_id: P.manual, kind: "section", section: "Reading", body: "가상 독해 코멘트", ver: rv, from_ai: true })); // 다음 시험은 AI 칸에서
+  // 내역은 응시 기록을 지웠다 되살려도 그대로(지우기는 표시만)
+  const hx = await sit("가상내역따라감", { [P.q[0]]: "2" });
+  const n1 = ok200(await W("de", "diagCommentSave", { attempt_id: hx, kind: "note", body: "가상 처음" }));
+  ok200(await W("de", "diagCommentSave", { attempt_id: hx, kind: "note", body: "가상 다음", ver: n1.comments[0].ver }));
+  const vx = async (deleted: boolean) => ((ok200(await W("de", "diagAttempts", { paper_id: P.pid, deleted })).rows as J[]).find((x) => x.id === hx) as J).ver as number;
+  ok200(await W("de", "diagAttemptDelete", { id: hx, ver: await vx(false) }));
+  no(await W("de", "diagCommentHistory", { attempt_id: hx, kind: "note" }), 404, "지운 기록의 내역은 안 보임");
+  ok200(await W("de", "diagAttemptDelete", { id: hx, ver: await vx(true), restore: true }));
+  eq((ok200(await W("de", "diagCommentHistory", { attempt_id: hx, kind: "note" })).rows as J[]).map((x) => x.body), ["가상 처음"], "되살리면 내역도 그대로");
   // AI 자료: 전체 평균 · 비교 학급(고른 가상B반) 평균·학급 안 백분위 · 이름은 자리표만(받은 글에서 서버가 이름으로 바꿈)
   AI.calls.length = 0; AI.comment = "{{이름}} 학생은 가상 종합";
   const ai2 = ok200(await W("de", "diagCommentAi", { attempt_id: P.manual, cls: "가상B반" }));
@@ -216,6 +251,29 @@ Deno.test({ name: "⑦ 성적표 · 학급 평균 · 통계 · 코멘트(손·AI
   await sql`delete from ai.prompts where workspace_id = 'yonsei' and area = 'diag' and key = 'overall'`;
   eq(no(await W("de", "diagCommentAi", { attempt_id: P.manual }), 409).code, "ai_off", "지시문 없음");
   await AIKEYS();
+  // 하나씩 다시 만들기(only — 원본 regenerateSectionComment·regenerateOverallComment) · 원본 글 다듬기(API script.gs 1269~ · cleanCommentSpacing)
+  const keep = await cm();
+  AI.calls.length = 0; AI.sections = { ...SECTIONS5, Listening: "듣기 영역 피드백입니다.\n듣기를 잘 하셨습니다.다음도" };
+  ok200(await W("de", "diagCommentAi", { attempt_id: P.manual, only: "Listening" }));
+  eq(AI.calls.length, 1, "영역 하나만 부름(종합은 부르지 않음)");
+  eq(JSON.parse(AI.calls[0].slice(AI.calls[0].indexOf("[자료]") + 5)).sections.map((s: J) => s.key), ["Listening"], "그 영역만 자료에");
+  const one = await cm();
+  eq(of(one, "section", "Listening").body, "듣기를 잘 했습니다. 다음도", "소개 줄 빼기 · 존칭 · 띄어쓰기");
+  for (const [k, s] of [["overall", ""], ["section", "Reading"], ["note", ""]]) eq(of(one, k, s), of(keep, k, s), `${k} ${s} 는 그대로`);
+  AI.calls.length = 0; AI.comment = "상위 약 70%에 해당되는 수준을 보여주셨습니다";
+  ok200(await W("de", "diagCommentAi", { attempt_id: P.manual, only: "overall" }));
+  eq(AI.calls.length, 1);
+  eq(JSON.parse(AI.calls[0].slice(AI.calls[0].indexOf("[자료]") + 5)).section_comments.Listening, "듣기를 잘 했습니다. 다음도", "종합은 지금 영역 코멘트를 받음");
+  eq(of(await cm(), "overall").body, "백분위 약 70%에 해당하는(하위권) 수준을 보여줍니다", "백분위 표현 · 존칭");
+  eq(of(await cm(), "section", "Listening").body, "듣기를 잘 했습니다. 다음도", "종합만 바뀜");
+  eq(no(await W("de", "diagCommentAi", { attempt_id: P.manual, only: "Math" }), 400).error.includes("다시 만들 코멘트"), true);
+  AI.calls.length = 0; AI.comment = "가상 종합 코멘트"; AI.sections = { ...SECTIONS5 };
+  ok200(await W("de", "diagCommentAi", { attempt_id: P.manual }));
+  ok(AI.calls.length === 2 && AI.calls[0].includes("<<SECTION>>") && AI.calls[1].includes("<<OVERALL>>"), "모두: 영역 먼저, 종합은 그 뒤(원본 regenerateAllComments)");
+  const sv = await cm(), ver = (k: string) => of(sv, k).ver;
+  ok200(await W("de", "diagCommentSave", { attempt_id: P.manual, kind: "overall", body: "가상.손 코멘트", ver: ver("overall") }));
+  ok200(await W("de", "diagCommentSave", { attempt_id: P.manual, kind: "note", body: "가상.기타", ver: ver("note") }));
+  eq([of(await cm(), "overall").body, of(await cm(), "note").body], ["가상. 손 코멘트", "가상.기타"], "선생님 글: 종합·영역만 띄어쓰기(원본 saveReportData)");
   // 응시 기록
   const rows = ok200(await W("dv", "diagAttempts", { paper_id: P.pid })).rows as J[];
   const me = rows.find((x) => x.id === P.manual)!;
@@ -229,6 +287,34 @@ Deno.test({ name: "⑦ 성적표 · 학급 평균 · 통계 · 코멘트(손·AI
   const del = ok200(await W("de", "diagAttempts", { paper_id: P.pid, deleted: true })).rows as J[];
   ok200(await W("de", "diagAttemptDelete", { id: P.manual, ver: del.find((x) => x.id === P.manual)!.ver, restore: true }));
   ok200(await W("dv", "diagReport", { attempt_id: P.manual }));
+}});
+
+Deno.test({ name: "⑦-2 응시 기록 여럿 삭제·되살리기(원본 BULK_DELETE_STUDENTS, R-14): 모두 되거나 하나도 안 됨 · 옛 ver 하나면 충돌 · 겹침·빈 목록 거절 · 보기 권한 거절", ...opts, fn: async () => {
+  const x = await sit("가상여럿하나", {}), y = await sit("가상여럿둘", {});
+  const live = async () => (ok200(await W("de", "diagAttempts", { paper_id: P.pid })).rows as J[]);
+  const gone = async () => (ok200(await W("de", "diagAttempts", { paper_id: P.pid, deleted: true })).rows as J[]);
+  const ver = (rows: J[], id: number) => rows.find((r) => r.id === id)!.ver as number;
+  let rows = await live();
+  no(await W("de", "diagAttemptDelete", { items: [] }), 400, "빈 목록");
+  no(await W("de", "diagAttemptDelete", { items: [{ id: x, ver: ver(rows, x) }, { id: x, ver: ver(rows, x) }] }), 400, "같은 기록 두 번");
+  no(await W("dv", "diagAttemptDelete", { items: [{ id: x, ver: ver(rows, x) }] }), 403, "보기 권한");
+  // 하나가 옛 ver → 아무것도 안 바뀜
+  const c = ok200(await W("de", "diagAttemptDelete", { items: [{ id: x, ver: ver(rows, x) }, { id: y, ver: ver(rows, y) - 1 }] }));
+  eq(c.conflict, true);
+  eq((await live()).filter((r) => r.id === x || r.id === y).length, 2, "둘 다 그대로");
+  rows = await live();
+  const d = ok200(await W("de", "diagAttemptDelete", { items: [{ id: x, ver: ver(rows, x) }, { id: y, ver: ver(rows, y) }] }));
+  eq([d.done, d.conflict], [2, undefined]);
+  eq((await live()).some((r) => r.id === x || r.id === y), false, "목록에서 빠짐");
+  no(await W("dv", "diagReport", { attempt_id: x }), 404, "삭제한 기록은 성적표 없음");
+  const g = await gone();
+  eq(g.filter((r) => r.id === x || r.id === y).length, 2);
+  const [log1] = await sql`select count(*)::int as n from core.audit_log where action = '진단 응시 기록 여럿 삭제'`;
+  ok(log1.n >= 1, "변경 기록");
+  const back = ok200(await W("de", "diagAttemptDelete", { items: [{ id: x, ver: ver(g, x) }, { id: y, ver: ver(g, y) }], restore: true }));
+  eq(back.done, 2);
+  eq((await live()).filter((r) => r.id === x || r.id === y).length, 2, "되살림");
+  ok200(await W("dv", "diagReport", { attempt_id: y }));
 }});
 
 Deno.test({ name: "⑧ 권한: 보기는 성적표·기록·통계만 · 문제은행만·작업공간 A 거절", ...opts, fn: async () => {

@@ -1,6 +1,7 @@
 // 온라인 진단 › 시험지 관리(문제은행 보기): 시험지 목록 · 만들기·이름 고치기·복사(편집) · 삭제·비우기·되살리기(관리).
 // 줄을 누르면 시험지 창(편집이면 칸을 고치고 아래 줄에 복사·비우기·삭제, 보기만이면 내용만). [문항 보기]는 그 시험지를 고르고 문항 관리로.
 // 서버: bankPapers · bankPaperSave · bankPaperCopy · bankPaperDelete · bankPaperRestore · bankPaperClear(응답의 rows 로 목록을 바로 바꿈).
+// 구분(A/B)은 만들 때만 고른다(대조서 S-16, 고치기 때 잠김). 복사는 복사 창(paper_copy.ts), 되살리기·학생 기록 비우기는 trash.ts.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../../shared/core/api";
@@ -13,6 +14,8 @@ import type { App } from "../../../shell/app";
 import { can } from "../../../shell/app";
 import { head, withHead } from "../../../shell/layout";
 import { loadPapers, type Paper, pickPaper, pts, S, setPapers } from "./state";
+import { copyDialog } from "./paper_copy";
+import { paperExtraButtons } from "./trash";
 
 const ST: TableState = { sort: "", desc: false };
 const KEYS = sendKeys();
@@ -92,6 +95,12 @@ function deletedCard(app: App): TemplateResult {
     ], { sort: "", desc: false }, { redraw: app.redraw, empty: "삭제한 시험지가 없습니다." })}</div></div>`;
 }
 
+/** 시험지 목록에서 그 시험지의 줄(이름 칸으로 찾음 — 살아 있는 시험지 이름은 작업공간에서 하나뿐). 없으면 null */
+function rowOf(name: string): HTMLElement | null {
+  const rows = document.querySelectorAll<HTMLTableRowElement>("[data-testid=diag-papers] tbody tr");
+  return [...rows].find((tr) => [...tr.cells].some((td) => td.textContent?.trim() === name)) ?? null;
+}
+
 /** 시험지 창: 새로 만들기(p = null) · 고치기 · 보기만 */
 function paperDialog(app: App, p: Paper | null): void {
   const ed = can(app, "bank", "editor"), admin = can(app, "bank", "admin");
@@ -107,10 +116,22 @@ function paperDialog(app: App, p: Paper | null): void {
     } catch (e) { err = errMsg(e); redraw(); }
   };
   const lock = !ed;
+  /** 시험지 창 안 단추가 여는 다른 창(복사·되살리기·학생 기록 비우기): 창 위에 보통 창을 겹치지 않게 시험지 창을 먼저 닫는다(화면 기준 '겹침').
+   *  고친 칸이 있으면 먼저 묻는다(확인 창은 겹쳐도 됨) */
+  const changed = () => !!p && JSON.stringify(values()) !== JSON.stringify({ name: p.name.trim(), classification: p.classification, target_grade: (p.target_grade ?? "").trim(), time_limit_min: Number(p.time_limit_min) });
+  const go = (close: () => void) => async (open: () => void) => {
+    if (changed() && !(await ask("시험지 창 닫기", "고친 내용을 저장하지 않았습니다. 저장하지 않고 시험지 창을 닫은 뒤 열까요?", "닫고 열기"))) return;
+    close();
+    // 창을 닫으면 커서는 연 줄로 돌아간다. 그사이 목록이 다시 그려져 그 줄이 없어졌으면 본문에 떨어지므로 같은 시험지의 새 줄로 옮긴 뒤 연다 —
+    //   다음 창(복사·되살리기·학생 기록 비우기)도 그 줄을 연 곳으로 적어 닫을 때 그리로 돌아온다(검수 Rv282 4).
+    const at = document.activeElement;
+    if (p && (!(at instanceof HTMLElement) || at === document.body || !at.isConnected)) rowOf(p.name.trim())?.focus({ preventScroll: true });
+    open();
+  };
   openDialog(p ? (ed ? "시험지 고치기" : "시험지") : "새 시험지", (close, redraw) => html`<div class="db"><div class="form">
     <label class="fld full"><span>시험지 이름</span><input data-testid="diag-paper-name" maxlength="80" ?disabled=${lock} .value=${live(f.name)}
       @input=${(e: Event) => { f.name = (e.target as HTMLInputElement).value; redraw(); }}></label>
-    <label class="fld"><span>구분</span><select class="sel" ?disabled=${lock} .value=${live(f.classification)} @change=${(e: Event) => { f.classification = (e.target as HTMLSelectElement).value; }}>
+    <label class="fld"><span>구분${p && ed ? html` <span class="note">(만든 뒤에는 못 바꿈 — 복사할 때 고름)</span>` : nothing}</span><select class="sel" data-testid="diag-paper-class" ?disabled=${lock || !!p} .value=${live(f.classification)} @change=${(e: Event) => { f.classification = (e.target as HTMLSelectElement).value; }}>
       <option value="A" ?selected=${f.classification === "A"}>A</option><option value="B" ?selected=${f.classification === "B"}>B</option></select></label>
     <label class="fld"><span>대상 학년</span><input maxlength="20" placeholder="예: 중2" ?disabled=${lock} .value=${live(f.target_grade)}
       @input=${(e: Event) => { f.target_grade = (e.target as HTMLInputElement).value; }}></label>
@@ -123,12 +144,10 @@ function paperDialog(app: App, p: Paper | null): void {
       if (await ask("시험지 삭제", `‘${p.name}’ 시험지를 삭제할까요? 삭제한 시험지는 관리 권한으로 ‘삭제한 시험지 보기’에서 되살릴 수 있습니다.`, "삭제")) await send(redraw, close, "bankPaperDelete", { id: p.id, ver: p.ver }, "시험지를 삭제했습니다.");
     }}>삭제</button>
     <button class="btn" ?disabled=${sv.busy || !p.q_count && !p.bundle_count} @click=${async () => {
-      if (await ask("시험지 비우기", `‘${p.name}’의 문항 ${p.q_count}개와 묶음 ${p.bundle_count}개를 모두 삭제할까요? 시험지 이름과 올린 파일은 남습니다. 되돌릴 수 없습니다.`, "비우기")) await send(redraw, close, "bankPaperClear", { id: p.id, ver: p.ver }, "시험지를 비웠습니다.", () => { if (S.pid === p.id) S.partsFor = 0; });
+      if (await ask("시험지 비우기", `‘${p.name}’의 문항 ${p.q_count}개와 묶음 ${p.bundle_count}개를 모두 삭제할까요? 시험지 이름과 올린 파일은 남고, ‘되살리기’에서 되돌릴 수 있습니다.`, "비우기")) await send(redraw, close, "bankPaperClear", { id: p.id, ver: p.ver }, "시험지를 비웠습니다.", () => { if (S.pid === p.id) S.partsFor = 0; });
     }}>비우기</button>` : nothing}
-    ${p && ed ? html`<button class="btn" ?disabled=${sv.busy} @click=${async () => {
-      const body = { id: p.id };
-      await send(redraw, close, "bankPaperCopy", { ...body, client_key: KEYS.of(["copy", p.id, p.ver]) }, "복사본을 만들었습니다.", () => KEYS.done(["copy", p.id, p.ver]));
-    }}>복사본 만들기</button>` : nothing}
+    ${p && ed ? html`<button class="btn" data-testid="diag-paper-copy" ?disabled=${sv.busy} @click=${() => void go(close)(() => copyDialog(app, p))}>복사…</button>` : nothing}
+    ${p ? paperExtraButtons(app, p, sv.busy, (open) => void go(close)(open)) : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>${ed ? "취소" : "닫기"}</button>
     ${ed ? html`<button class="btn pri" data-testid="diag-paper-save" ?disabled=${sv.busy || !f.name.trim()} @click=${async () => {
       const v = values();

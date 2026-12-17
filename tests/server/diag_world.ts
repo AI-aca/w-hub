@@ -18,7 +18,8 @@ export const opts = { sanitizeOps: false, sanitizeResources: false };
  *  images = 받은 그림(inline_data) 종류 목록 · comment = 종합 코멘트 글(빈 글이면 답에 comment 없음) · sections = 영역별 코멘트(기본 5영역 모두)
  */
 export const SECTIONS5: Record<string, string> = { Grammar: "가상 문법 코멘트", Writing: "가상 작문 코멘트", Reading: "가상 독해 코멘트", Listening: "가상 듣기 코멘트", Vocabulary: "가상 어휘 코멘트" };
-export const AI = { mode: "ok" as "ok" | "err" | "bad", score: 3, comment: "가상 종합 코멘트", sections: { ...SECTIONS5 }, calls: [] as string[], wait: 0, images: [] as string[] };
+export const AI = { mode: "ok" as "ok" | "err" | "bad", score: 3, comment: "가상 종합 코멘트", sections: { ...SECTIONS5 }, calls: [] as string[], wait: 0, images: [] as string[],
+  /** 있으면 모든 AI 답을 이 값으로(문항 보조 AI 시험 — diag_papers_test) */ reply: null as unknown };
 const real = globalThis.fetch;
 globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
   const url = String(u);
@@ -30,6 +31,7 @@ globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
   if (AI.wait) await new Promise((r) => setTimeout(r, AI.wait));
   if (AI.mode === "err") return new Response(JSON.stringify({ error: { message: "가상 오류" } }), { status: 500 });
   const out = AI.mode === "bad" ? "읽을 수 없는 글"
+    : AI.reply != null ? JSON.stringify(AI.reply)
     : text.includes("<<GRADE>>") ? JSON.stringify({ score: AI.score, feedback: "가상 채점 풀이" })
     : text.includes("<<OVERALL>>") ? JSON.stringify(AI.comment ? { comment: AI.comment } : { 답: "모양이 다름" })
     : JSON.stringify({ comments: AI.sections });
@@ -109,7 +111,7 @@ export async function world(jwksDef: number, storeDef: number) {
     const [row] = await sql`select attempt_id::int as a from assess.diag_sessions where id = ${c.id}`;
     return { ...c, session: s.json.session as string, attempt: row.a as number };
   };
-  return { sql, call, T, W, key, login, accounts, paper, issue, begin, handle };
+  return { sql, call, T, W, key, login, accounts, paper, issue, begin, handle, store };
 }
 
 export const ok200 = (r: Res, m = ""): J => { eq(r.status, 200, `${m} ${JSON.stringify(r.json).slice(0, 400)}`); return r.json; };

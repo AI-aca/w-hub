@@ -107,6 +107,10 @@ test("시험지 만들기 → 문항 셋(객관형 정답 둘 · 주관형 · 0.
   await expect(b).toHaveCount(0);
   await expect(page.getByTestId("diag-bundles")).toContainText("2, 3");
   await expect(rows.nth(1)).toContainText("묶음 1");
+  // B-27: 묶음은 색 띠만이 아니라 '묶음 N' 이름 + 묶음 글 앞부분으로도 구별(목록·묶음 칸 같은 표시)
+  await expect(rows.nth(1).getByTestId("diag-b-tag")).toContainText("가상 묶음");
+  await expect(rows.nth(1).getByTestId("diag-b-tag")).toHaveClass(/\bc1\b/);
+  await expect(page.getByTestId("diag-bundles").getByTestId("diag-b-tag").first()).toContainText("묶음 1");
   await widthsCheck(page, "문항 관리", "questions", shot, "[data-testid=diag-bundles]");
   // 문항 창 사진(1440)
   await rows.first().click();
@@ -125,7 +129,8 @@ test("시험지 만들기 → 문항 셋(객관형 정답 둘 · 주관형 · 0.
 test("관리: 시험지 복사 → 삭제 → 삭제한 시험지 보기에서 되살리기", async ({ page, request }) => {
   await openAs(page, "db-ad@test.kr", url("papers"));
   await page.getByTestId("diag-papers").getByText("가상 레벨 진단 A").click();
-  await dlg(page, "시험지 고치기").getByRole("button", { name: "복사본 만들기" }).click();
+  await dlg(page, "시험지 고치기").getByTestId("diag-paper-copy").click(); // 복사 창(이름·구분·학년·시간·문항·학생 기록 — 기본은 문항만 복사)
+  await dlg(page, "시험지 복사").getByTestId("diag-copy-go").click();
   await expect(page.getByTestId("diag-papers")).toContainText("가상 레벨 진단 A (복사본)");
   await page.getByTestId("diag-papers").getByText("가상 레벨 진단 A (복사본)").click();
   await dlg(page, "시험지 고치기").getByRole("button", { name: "삭제" }).click();

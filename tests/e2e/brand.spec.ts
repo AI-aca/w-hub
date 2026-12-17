@@ -39,7 +39,7 @@ async function put(page: Page, ws: string, s: string, name: string, mimeType: st
   await slot(page, ws, s).locator("input[type=file]").setInputFiles({ name, mimeType, buffer });
 }
 
-test("로고 없음 → 글자 표시 · 관리 설정은 왼쪽 아래 칸 · 자리 셋 × 작업공간", async ({ page }) => {
+test("로고 없음 → 글자 표시 · 관리 설정은 왼쪽 아래 칸 · 자리 넷(성적표 배너 포함) × 작업공간", async ({ page }) => {
   await prepare(page);
   await page.goto("/");
   await expect(page.locator(".gatebox .mark")).toHaveText("W"); // 로그인 화면: 로고가 없으면 글자
@@ -51,8 +51,10 @@ test("로고 없음 → 글자 표시 · 관리 설정은 왼쪽 아래 칸 · �
   await nav.locator(".s3").getByRole("link", { name: "관리 설정" }).click();
   await expect(page.locator(".head h1")).toHaveText("관리 설정");
   await expect(page.locator(".brand-ws")).toHaveCount(2);
-  await expect(page.locator(".brand-slot")).toHaveCount(6);
+  await expect(page.locator(".brand-slot")).toHaveCount(8);
   await expect(page.locator(".brand-slot .chip", { hasText: "글자 표시" })).toHaveCount(6);
+  await expect(page.locator('.brand-slot[data-slot="banner"] .chip', { hasText: "없음" })).toHaveCount(2); // 배너는 없으면 아무것도 안 붙음(글자 표시 아님)
+  await expect(slot(page, "weiz", "banner")).toContainText("온라인 진단 성적표 인쇄 쪽마다 오른쪽 아래");
   await expect(slot(page, "weiz", "top").getByRole("button", { name: "삭제" })).toBeDisabled();
   await shot(page, "lg_관리설정_로고없음_1440");
 });
@@ -165,6 +167,27 @@ test("삭제하면 글자 표시로 돌아감 · 원장 아닌 계정은 관리 
   await other.close();
 });
 
+// 성적표 배너(0036): 다른 로고와 같은 올리기·삭제 · 미리 보기 · 삭제 창은 '배너를 붙이지 않음' · 다른 자리는 그대로(위 띠·탭 그림 바뀌지 않음)
+test("성적표 배너: 올리기 → 미리 보기 · 위 띠는 그대로 · 삭제하면 '없음'", async ({ page }) => {
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr", "원장");
+  await page.goto("/#/weiz/admin/settings");
+  const topBefore = await page.locator(".top .logo").innerHTML();
+  await put(page, "weiz", "banner", "wide.png", "image/png", WIDE);
+  const b = slot(page, "weiz", "banner");
+  await expect(b.locator(".chip", { hasText: "올림" })).toBeVisible();
+  await expect(b.locator(".bpv-banner img")).toHaveCount(1);
+  expect(await page.locator(".top .logo").innerHTML(), "위 띠 로고는 배너 때문에 바뀌지 않음").toBe(topBefore);
+  await expect(slot(page, "yonsei", "banner").locator(".chip", { hasText: "없음" })).toBeVisible();
+  await shot(page, "lg_성적표배너_1440");
+  await b.getByRole("button", { name: "삭제" }).click();
+  await expect(page.locator("dialog[open]")).toContainText("성적표에 배너를 붙이지 않습니다");
+  await page.locator("dialog[open]").getByRole("button", { name: "삭제" }).click();
+  await expect(b.locator(".chip", { hasText: "없음" })).toBeVisible();
+  await expect(b.locator(".bpv-banner img")).toHaveCount(0);
+});
+
 // 센터별 출력물 로고(항목 117 총괄 결정 2, 0029): 큰 로고 아래 센터마다 올리기·삭제·미리 보기. 없으면 큰 로고(공통)를 씀.
 test("센터별 출력물 로고: 없으면 큰 로고 씀 · 센터에 올리면 그 센터만 올림 · 삭제하면 다시 큰 로고", async ({ page }) => {
   await prepare(page);
@@ -177,7 +200,7 @@ test("센터별 출력물 로고: 없으면 큰 로고 씀 · 센터에 올리�
   expect(n, "작업공간 A 의 시험 센터 수만큼").toBeGreaterThan(1);
   await expect(cs.locator(".chip", { hasText: "큰 로고 씀" }), "앞 시험에서 올린 큰 로고(공통)를 씀").toHaveCount(n);
   await expect(cs.locator("img.brand-inherit")).toHaveCount(n);
-  await expect(page.locator(".brand-slot"), "기존 자리 수는 그대로").toHaveCount(6);
+  await expect(page.locator(".brand-slot"), "기존 자리 수는 그대로").toHaveCount(8);
   const sent: { center?: number; slot?: string }[] = [];
   page.on("request", (r) => { const j = r.postDataJSON?.() as { action?: string; center?: number; slot?: string } | null; if (j?.action === "brandSave") sent.push({ center: j.center, slot: j.slot }); });
   const one = cs.first(), cid = Number(await one.getAttribute("data-center"));

@@ -9,6 +9,7 @@
 // 이 파일은 글·주소만 둔다(화면 코드를 가져오지 않음 — 시험 쪽도 그대로 읽는다).
 import { href, type Route } from "../../shared/core/route";
 import { ADM_MENUS } from "./content_adm";
+import { DIAG_MENUS } from "./content_diag";
 
 export type Need = { area: string; role: "viewer" | "editor" | "admin" };
 export interface GuideStep {
@@ -348,6 +349,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
     ] },
   ] },
   ...ADM_MENUS,
+  ...DIAG_MENUS,
 };
 
 /** 그림이 있는 모든 일(차례 = 찍는 차례). 공통 글(GENERAL_BASE)은 그림 있는 단계가 있는 일만(지금 b-cond 첫 단계 하나) — 맨 뒤에 찍는다 */
