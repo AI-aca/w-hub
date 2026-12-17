@@ -168,8 +168,7 @@ test("수동 입력: 문제은행 보기 권한 없이 문항별 기록을 고�
   expect((await rowOf()).total).toBe(3);
   await openAs(page, "da-de@test.kr", url("manual", S.p.pid));
   await page.getByTestId("diag-man-list").locator("tr", { hasText: "가상문항별" }).getByRole("button", { name: "고치기" }).click();
-  await expect(page.getByTestId("diag-man-keep")).toBeVisible();
-  await expect(page.getByTestId("diag-man-sec")).toHaveCount(0);
+  await expect(page.getByTestId("diag-man-name")).toHaveValue("가상문항별");
   await page.getByTestId("diag-man-name").fill("가상문항별고침");
   await page.getByTestId("diag-man-save").click();
   await expect(page.locator("#toasts .toast").last()).toContainText("저장했습니다.");
@@ -177,4 +176,8 @@ test("수동 입력: 문제은행 보기 권한 없이 문항별 기록을 고�
   expect([r.taker_name, r.total, r.grade_status]).toEqual(["가상문항별고침", 3, "confirmed"]);
   const g = await apiCall(request, "diagGradeGet", { attempt_id: made.id }, S.T.de, WS);
   expect(g.items.map((i: J) => i.score)).toEqual([2, 1, 0, 0]); // 문항 점수 줄이 그대로(영역별 0 으로 바뀌지 않음)
+  // 화면 안내(점수 칸 대신 안내 글)는 저장된 점수를 확인한 뒤에 본다 — 되돌리면 위 서버 값에서 먼저 걸리게
+  await page.getByTestId("diag-man-list").locator("tr", { hasText: "가상문항별고침" }).getByRole("button", { name: "고치기" }).click();
+  await expect(page.getByTestId("diag-man-keep")).toBeVisible();
+  await expect(page.getByTestId("diag-man-sec")).toHaveCount(0);
 });
