@@ -615,6 +615,15 @@ Deno.test({ name: "⑫ 한글 파일 문항 그림: 확정 때 원문 그림을 
   ok(f0.urls.f1p1.includes("/object/sign/exam-papers/weiz/") && f0.urls.f1p2 && !("pages" in f0));
   ok(!JSON.stringify(f0).includes("@test.kr"), "만든 사람 메일 없음");
   code(await W("bed", "anaAiFigures", k), 403, "forbidden", "타 센터");
+  // 한글 파일 본문(원문 docs — 독립 점검 Rvk98 꼭 고칠 것 1·11): 줄마다 원문 블록 · 쪽 넘김으로 이어진 2번은 뒤쪽 그림까지 본문 자리에 · 정답 없음
+  const docOf = (x: J, rid: number) => (x.docs as J[]).find((d) => d.row_id === rid) as J;
+  eq(docOf(f0, r2.id).blocks, [{ type: "text", text: "가상 원문 2" }, { type: "figure", f: 1, label: "" }, { type: "text", text: "가상 원문 2" }, { type: "figure", f: 2, label: "" }]);
+  eq([docOf(f0, r1.id).blocks.length, docOf(f0, r3.id).blocks.length, f0.src_lost], [2, 2, 0]);
+  // 확정 뒤 원문 쪽 안 차례가 바뀌어(사람이 고친 원문) 원문 id 의 번호가 확정 때와 다르면 그 줄은 원문 본문을 주지 않는다(다른 문항 본문이 붙지 않게)
+  await sql`update exam_analysis.ai_pages set transcript_edit = jsonb_set(transcript, '{questions}', jsonb_build_array(transcript->'questions'->1, transcript->'questions'->0)) where run_id = ${id} and page_key = 'f1p1'`;
+  const fsw = ok200(await W("vw", "anaAiFigures", k));
+  eq([docOf(fsw, r1.id), docOf(fsw, r2.id), !!docOf(fsw, r3.id), fsw.src_lost], [undefined, undefined, true, 2]);
+  await sql`update exam_analysis.ai_pages set transcript_edit = null where run_id = ${id} and page_key = 'f1p1'`;
   // 번호 맞바꿈(1↔2): 그림은 번호가 아니라 내용을 따라감
   await sql`update exam_analysis.paper_questions set no = case no when '1' then '2' else '1' end where paper_id = ${pid} and no in ('1', '2')`;
   eq(figs(ok200(await W("vw", "anaAiFigures", k))), figs(f0));

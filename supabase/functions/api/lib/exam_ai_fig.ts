@@ -10,7 +10,10 @@
 //     v2(그 전에 확정한 분석)는 그림만 준다 — 본문은 화면이 저장된 문항 내용으로.
 import type { Tx } from "./db.ts";
 import { sha256 } from "./util.ts";
-import { type Blk, type Box, boxOf, type TItem, transcriptItems } from "./exam_ai_qs.ts";
+import { type Box, boxOf, docBlocks, type ItemFig, type TItem, transcriptItems } from "./exam_ai_qs.ts";
+import type { DocBlock, QDoc } from "./hwpx/source.ts";
+
+export { docBlocks };
 
 export { type Box, boxOf };
 
@@ -18,10 +21,8 @@ export { type Box, boxOf };
 /** src(v3) = 이 줄에 이은 원문 문항 id(lib/exam_ai_qs.ts — 쪽 열쇠#쪽 안 차례). 한글 파일 본문을 이 원문 blocks 로 만든다(원장님 지시문 5단계 — content 는 분석표 전용) */
 export interface QmapQ { seq: number; no: string; fp: string; figs: { page: string; box: Box }[]; id?: number; text?: string; src?: string }
 export interface Qmap { v: 2 | 3; qs: QmapQ[]; loose: { nolink: number; bad: number } }
-/** 한글 파일 본문 블록(정답 없음). 그림은 figs 의 차례 번호(f)와 그림 선지 기호(label) */
-export type DocBlock = { type: "text"; text: string } | { type: "box"; title: string; lines: string[] } | { type: "table"; rows: string[][] }
-  | { type: "choices"; labels: string[]; items: string[] } | { type: "figure"; f: number; label: string };
-export interface QDoc { row_id: number; points: string; pre: { applies_to: string; blocks: DocBlock[] }[]; blocks: DocBlock[] }
+/** 한글 파일 본문 블록·문항 줄 본문 — 작성기 쪽(lib/hwpx/source.ts)이 정한 모양 */
+export type { DocBlock, QDoc };
 /** pdfno = 스캔 PDF 쪽인데 실제 쪽 번호를 믿을 수 없음(AI 가 번호를 안 적음·겹침·범위 밖 — exam_ai_pdf.ts) */
 export type Lost = { nolink: number; bad: number; changed: number; same: number; pdfno: number };
 
@@ -49,7 +50,6 @@ export function nearText(a0: unknown, b0: unknown): boolean {
 }
 
 
-type ItemFig = { page: string; box: Box };
 /** 원문 문항 하나의 그림(자기 블록 + 붙은 공통 자료, 위치가 올바른 것만) · 위치가 틀린 그림 수 */
 function itemFigs(q: ReturnType<typeof transcriptItems>[number]): { figs: ItemFig[]; bad: number } {
   const figs: ItemFig[] = [];
@@ -82,21 +82,6 @@ export async function buildQmap(tx: Tx, runId: number, paperId: number): Promise
   }
   for (const q of qs) if (!q.figs.length && !q.src) delete q.text; // 내용은 이은 문항만 남김(오타 고침 판정용)
   return { v: 3, qs, loose };
-}
-
-const s = (v: unknown, n: number) => (typeof v === "string" ? v : v == null ? "" : String(v)).slice(0, n);
-const strs = (v: unknown, n: number, m: number) => (Array.isArray(v) ? v.slice(0, m).map((x) => s(x, n)) : []);
-/** 원문 블록 → 한글 파일 블록(정답·모르는 종류는 뺌). 그림은 fig(page, box) 를 불러 차례 번호를 받는다(위치가 틀리면 뺌) */
-function docBlocks(bs: (Blk & { page: string })[], fig: (f: ItemFig) => number): DocBlock[] {
-  const out: DocBlock[] = [];
-  for (const b of bs) {
-    if (b.type === "text") out.push({ type: "text", text: s(b.text, 20000) });
-    else if (b.type === "box") out.push({ type: "box", title: s(b.title, 100), lines: strs(b.lines, 4000, 100) });
-    else if (b.type === "table") out.push({ type: "table", rows: (Array.isArray(b.rows) ? b.rows : []).slice(0, 60).map((r) => strs(r, 2000, 30)) });
-    else if (b.type === "choices") out.push({ type: "choices", labels: strs(b.labels, 20, 20), items: strs(b.items, 4000, 20) });
-    else if (b.type === "figure") { const box = boxOf(b.box); if (box) out.push({ type: "figure", f: fig({ page: b.page, box }), label: s(b.choice_label, 20) }); }
-  }
-  return out;
 }
 
 /** 내려받을 때: 확정 q_map + 지금 문항 → 줄 번호(id)마다 그림 · (v3) 원문 본문(docs). 쪽 그림이 없는 쪽(스캔 PDF)은 pdf_no 에 쪽 번호(주소는 PDF 원본).
@@ -132,8 +117,11 @@ export async function figuresNow(tx: Tx, runId: number, qm: Qmap, paperId: numbe
   // v3: 원문 문항(id)으로 본문 만들기. 그림은 본문 안 자리 그대로(want 의 차례 번호 — 아래에서 걸러진 뒤 번호로 다시 맞춤)
   const items: Map<string, TItem> = qm.v === 3 && linked.some((x) => x.q.src) ? new Map(transcriptItems((await runPages(tx, runId)) as unknown as { page_key: string; t: unknown }[]).map((t) => [t.id, t] as const)) : new Map();
   const want: { row_id: number; page: string; box: Box }[] = [], docs: QDoc[] = [];
+  let srcLost = 0;
   for (const { q, row } of linked) {
-    const it = q.src ? items.get(q.src) : undefined;
+    // 원문 문항이 없어졌거나 번호가 확정 때와 다르면(다시 읽기로 쪽 안 차례가 바뀜 등) 다른 문항의 본문이 붙지 않게 원문 본문을 주지 않는다
+    const it0 = q.src ? items.get(q.src) : undefined, it = it0 && numKey(it0.number) === numKey(q.no) ? it0 : undefined;
+    if (q.src && !it) srcLost++;
     if (!it) { for (const f of q.figs) want.push({ row_id: row, ...f }); continue; } // v2 또는 원문 문항이 없어짐: 그림만(본문은 화면이 저장 내용으로)
     const fig = (f: ItemFig) => { want.push({ row_id: row, ...f }); return want.length - 1; };
     const pre = it.shared.map((x) => ({ applies_to: x.applies_to, blocks: docBlocks(x.blocks, fig) }));
@@ -159,5 +147,5 @@ export async function figuresNow(tx: Tx, runId: number, qm: Qmap, paperId: numbe
   const pages = Object.fromEntries(used.map((k) => [k, path.get(k)!]));
   // 스캔 PDF 쪽(쪽 그림 없음): 화면이 PDF 원본의 그 실제 쪽을 pdf.js 로 그려 자른다(쪽 열쇠의 숫자는 쓰지 않음)
   const pdfNo = Object.fromEntries(used.filter((k) => pdfPage.has(k)).map((k) => [k, pdfPage.get(k)!]));
-  return { total, figs, pages, pdf_no: pdfNo, lost, docs };
+  return { total, figs, pages, pdf_no: pdfNo, lost, docs, src_lost: srcLost };
 }

@@ -153,9 +153,14 @@ test("고르기·확인 → 중복 경고 → 올리기 → 진행(회전 보정
   await expect(table.getByLabel("3번째 줄 문항 내용")).toHaveValue("가상 확률 서술");
   await expect(page.getByLabel("문항 분석 총평")).toHaveValue("가상 총평(검수함): 개념과 계산이 고르게 출제되었습니다.");
   await shot(page, "ai_06_확정뒤_입력표_1440");
-  // 한글 파일: 1번 문항 원문의 그림 자리 → 첫 쪽 그림(PNG 쪽)에서 잘라 BinData 에 PNG 로 들어감
+  // 한글 파일: 1번 문항은 원문(② 전사) 본문 + 원문의 그림 자리 → 첫 쪽 그림(PNG 쪽)에서 잘라 BinData 에 PNG 로 들어감.
+  //   2번·서답형 1 은 원문(이 시험의 가짜 원문은 쪽마다 1번뿐)과 잇지 못해 저장된 문항 내용으로 — 내려받기 전에 창으로 알리고 [그래도 내려받기]를 눌러야 내려받는다(독립 점검 Rvk98 좋은 7)
   const dl = page.waitForEvent("download");
   await page.getByRole("button", { name: "한글 파일로 내려받기" }).click();
+  const hx = page.getByRole("dialog", { name: "한글 파일 확인" });
+  await expect(hx.getByTestId("hwpx-notes")).toContainText("시험지 원문과 잇지 못해 저장된 문항 내용(분석표의 문항 내용)으로 넣은 문항: 2, 서답형 1.");
+  await shot(page, "ai_06b_한글파일_알림_1440");
+  await hx.getByRole("button", { name: "그래도 내려받기" }).click();
   const d = await dl;
   expect(d.suggestedFilename()).toMatch(/가상나중 2학년 1학기 중간 수학\.hwpx$/);
   const path = info.outputPath("exam.hwpx");
@@ -165,10 +170,11 @@ test("고르기·확인 → 중복 경고 → 올리기 → 진행(회전 보정
   expect(bytes.subarray(30, 38).toString()).toBe("mimetype");
   expect(bytes.includes(Buffer.from("application/hwp+zip"))).toBe(true);
   expect(bytes.includes(Buffer.from("가상 확률 서술"))).toBe(true);
+  expect(bytes.includes(Buffer.from("가상 문항 글"))).toBe(true); // 1번 본문 = 원문
   expect(binFiles(bytes)).toEqual(["BinData/image1.png"]);
   expect(bytes.includes(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))).toBe(true); // PNG 머리
   expect(bytes.includes(Buffer.from("<hp:pic"))).toBe(true);
-  await expect(page.locator("#toasts")).toContainText("한글 파일을 내려받았습니다.");
+  await expect(page.locator("#toasts")).toContainText("한글 파일을 내려받았습니다. 알린 것 1가지는 한글에서 확인해 주세요.");
   await expect(page.locator("#toasts")).not.toContainText("문항 그림");
   // 문항 리포트 → 홈페이지로 보내기(보내기 응답은 흉내 — 시험 서버에는 홈페이지 설정이 없음)
   await page.getByRole("link", { name: "문항 리포트", exact: true }).first().click();
@@ -419,6 +425,9 @@ test("스캔 PDF 올리기 → 방향 건너뜀 → 미스매칭 → 검수·확
   await expect(page.locator("#toasts .toast").filter({ hasText: "확정했습니다(문항 3개)." })).toHaveCount(1);
   const dl = page.waitForEvent("download");
   await page.getByRole("button", { name: "한글 파일로 내려받기" }).click();
+  const hx = page.getByRole("dialog", { name: "한글 파일 확인" });
+  await expect(hx.getByTestId("hwpx-notes")).toContainText("문항 그림 1개 중 0개를 넣었습니다(못 넣음: 스캔 PDF 쪽을 그리지 못함 1개).");
+  await hx.getByRole("button", { name: "그래도 내려받기" }).click();
   const d = await dl;
   expect(d.suggestedFilename()).toMatch(/가상나중 2학년 1학기 중간 수학\.hwpx$/);
   const path = info.outputPath("exam_pdf.hwpx");
@@ -427,7 +436,7 @@ test("스캔 PDF 올리기 → 방향 건너뜀 → 미스매칭 → 검수·확
   expect(bytes.subarray(0, 2).toString()).toBe("PK");
   expect(bytes.includes(Buffer.from("가상 확률 서술"))).toBe(true);
   expect(binFiles(bytes)).toEqual([]);
-  await expect(page.locator("#toasts")).toContainText("한글 파일을 내려받았습니다. 문항 그림 1개 중 0개를 넣었습니다(못 넣음: 스캔 PDF 쪽을 그리지 못함 1개).");
+  await expect(page.locator("#toasts")).toContainText("한글 파일을 내려받았습니다. 알린 것 2가지는 한글에서 확인해 주세요.");
   const sheet = await call(request, S.owner, "anaSheet", { school_id: S.na, school_year: year, subject: "수학", grade: 2, semester: 1, period: "중간" });
   expect((sheet.questions as J[]).map((q) => q.no)).toEqual(["1", "2", "서답형 1"]);
 });
