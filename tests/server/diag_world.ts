@@ -14,14 +14,18 @@ export type J = Record<string, any>;
 export const WS = "yonsei";
 export const opts = { sanitizeOps: false, sanitizeResources: false };
 
-/** 가짜 AI: mode ok = 채점 {score, feedback} · 코멘트 {comment} / {comments}, err = 500 */
-export const AI = { mode: "ok" as "ok" | "err" | "bad", score: 3, comment: "가상 종합 코멘트", calls: [] as string[] };
+/** 가짜 AI: mode ok = 채점 {score, feedback} · 코멘트 {comment} / {comments}, err = 500. wait = 답하기 전 기다림(ms, 한꺼번에 부르는지 보려고) ·
+ *  images = 받은 그림(inline_data) 종류 목록 */
+export const AI = { mode: "ok" as "ok" | "err" | "bad", score: 3, comment: "가상 종합 코멘트", calls: [] as string[], wait: 0, images: [] as string[] };
 const real = globalThis.fetch;
 globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
   const url = String(u);
   if (!url.startsWith("https://generativelanguage.googleapis.com/")) return real(u, init);
-  const text = (JSON.parse(String(init?.body)).contents[0].parts as J[]).map((p) => p.text ?? "").join("");
+  const parts = JSON.parse(String(init?.body)).contents[0].parts as J[];
+  const text = parts.map((p) => p.text ?? "").join("");
+  for (const p of parts) if (p.inline_data) AI.images.push(p.inline_data.mime_type);
   AI.calls.push(text);
+  if (AI.wait) await new Promise((r) => setTimeout(r, AI.wait));
   if (AI.mode === "err") return new Response(JSON.stringify({ error: { message: "가상 오류" } }), { status: 500 });
   const out = AI.mode === "bad" ? "읽을 수 없는 글"
     : text.includes("<<GRADE>>") ? JSON.stringify({ score: AI.score, feedback: "가상 채점 풀이" })

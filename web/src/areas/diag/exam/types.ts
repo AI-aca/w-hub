@@ -28,7 +28,7 @@ export interface ExamPaper {
 /** has_audio = 이 시험지에 듣기 소리가 있음(있으면 시작 전에 소리 확인) */
 export interface Examinee { name: string; grade: string; paper_title: string; time_limit_min: number; has_audio: boolean }
 /** 입장이 안 될 때: 틀림(wrong)은 남은 횟수(left), 막힘(locked)은 5번 틀려 막힘(코드 폐기 또는 이 자리 잠시 막힘), used 는 이미 시작·제출, expired 는 기한 지남 */
-export type EnterFail = { ok: false; reason: "wrong" | "locked" | "used" | "expired"; left: number };
+export type EnterFail = { ok: false; reason: "wrong" | "locked" | "used" | "expired" };
 /** 입장 결과(코드 + 이름 확인) */
 export type EnterResult = { ok: true; examinee: Examinee } | EnterFail;
 /** 시작 결과: 세션 열쇠는 이때 한 번만 받는다 */
@@ -48,6 +48,8 @@ export interface DiagExamClient {
 export const MAX_TRIES = 5;
 /** 새로 고침·잠깐 꺼짐 뒤 이어 보기용 세션 열쇠(sessionStorage — 탭을 닫거나 [다음 응시자]면 사라짐). 입장 코드는 저장하지 않는다 */
 export const SESSION_KEY = "whub_diag_session";
+/** 아직 서버에 못 보낸 답(인터넷이 끊긴 동안 쓴 답 — 새로 고침해도 남게). { session, answers }. 저장되면·제출·[다음 응시자]면 지운다 */
+export const ANSWERS_KEY = "whub_diag_answers";
 
 /** 시험용 가짜 클라이언트: 코드 'ABCD2345' + 이름 '가상학생' 만 맞음, 5번 틀리면 막힘. 가상 시험지(묶음 하나·듣기 2회, 객관식 둘·주관식·서술형) */
 export function fakeDiagClient(o: { code?: string; remaining_sec?: number } = {}): DiagExamClient & { calls: string[]; saved: Record<string, string>; submitted: boolean } {
@@ -67,9 +69,9 @@ export function fakeDiagClient(o: { code?: string; remaining_sec?: number } = {}
   });
   const examinee = { name: who, grade: "중2", paper_title: "가상 영어 진단 A", time_limit_min: 50, has_audio: true };
   const check = (c: string, n: string): EnterResult => {
-    if (left <= 0) return { ok: false, reason: "locked", left: 0 };
-    if (c.trim().toUpperCase() !== code || n.replace(/\s+/g, "") !== who) { left--; return { ok: false, reason: left <= 0 ? "locked" : "wrong", left }; }
-    if (submitted) return { ok: false, reason: "used", left };
+    if (left <= 0) return { ok: false, reason: "locked" };
+    if (c.trim().toUpperCase() !== code || n.replace(/\s+/g, "") !== who) { left--; return { ok: false, reason: left <= 0 ? "locked" : "wrong" }; }
+    if (submitted) return { ok: false, reason: "used" };
     return { ok: true, examinee };
   };
   return {

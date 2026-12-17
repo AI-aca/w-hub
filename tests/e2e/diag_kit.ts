@@ -38,14 +38,14 @@ export async function diagPaper(rq: APIRequestContext, owner: string, name: stri
   return { pid, q };
 }
 
-/** 시험지에 듣기 묶음 하나(1번 문항, 최대 2번) — 가상 소리 파일(ID3 머리만)을 실제 올리기 길로 */
-export async function diagAudio(rq: APIRequestContext, owner: string, pid: number, qid: number): Promise<number> {
+/** 시험지에 듣기 묶음 하나(qid — 문항 하나 또는 여럿, 최대 2번) — 가상 소리 파일(ID3 머리만)을 실제 올리기 길로 */
+export async function diagAudio(rq: APIRequestContext, owner: string, pid: number, qid: number | number[]): Promise<number> {
   const snd = Buffer.from([0x49, 0x44, 0x33, 3, 0, 0, 0, 0, 0, 1]);
   const u = await apiCall(rq, "bankMediaUploadUrl", { paper_id: pid, kind: "audio", mime: "audio/mpeg", size: snd.length }, owner, WS);
   const put = await rq.put(u.url, { data: snd, headers: { "content-type": "audio/mpeg" } });
   if (!put.ok()) throw new Error(`올리기 ${put.status()}`);
   const m = await apiCall(rq, "bankMediaAdd", { paper_id: pid, kind: "audio", path: u.path, file_name: "가상 듣기.mp3" }, owner, WS);
-  const b = await apiCall(rq, "bankBundleSave", { paper_id: pid, client_key: key(), values: { title: "가상 듣기 묶음", question_ids: [qid], audio_max_play: 2, audio_media_id: m.id } }, owner, WS);
+  const b = await apiCall(rq, "bankBundleSave", { paper_id: pid, client_key: key(), values: { title: "가상 듣기 묶음", question_ids: Array.isArray(qid) ? qid : [qid], audio_max_play: 2, audio_media_id: m.id } }, owner, WS);
   return b.bundles[0].id as number;
 }
 

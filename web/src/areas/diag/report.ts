@@ -8,7 +8,7 @@ import { api } from "../../shared/core/api";
 import { type AvgSet, SECTIONS } from "../../shared/core/diag_calc";
 import { paperSheet, printPapers } from "../../shared/ui/paper";
 import { openViewer, reloadViewer, redrawViewer } from "../../shared/ui/paper_viewer";
-import { table, type Col, type TableState } from "../../shared/ui/table";
+import { sortRows, table, type Col, type TableState } from "../../shared/ui/table";
 import { grow } from "../../shared/ui/textbox";
 import { errMsg, toast, ymd } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
@@ -27,7 +27,7 @@ interface Rep {
   recommend: string | null; chosen: string; classes: string[]; class_avg: AvgSet | null; lowest: boolean; comments: Comment[];
 }
 const C = { ws: "", pid: -1, rows: null as AttemptRow[] | null, err: "" };
-const R = { cls: new Map<string, string>(), lowest: false, cache: new Map<string, Rep>(), edit: new Map<string, string>(), busy: false };
+const R = { cls: new Map<string, string>(), lowest: false, cache: new Map<string, Rep>(), edit: new Map<string, string>(), busy: false, cols: [] as Col<AttemptRow>[] };
 const TS: TableState = { sort: "", desc: false };
 
 async function load(app: App): Promise<void> {
@@ -53,11 +53,17 @@ export function reportMain(app: App): TemplateResult {
     { key: "gs", label: "채점", value: (r) => r.grade_status, cell: (r) => gradeChip(r.grade_status) },
     { key: "go", label: "성적표", value: () => null, cell: (r) => html`<button class="btn sm pv-open" @click=${(e: Event) => { e.stopPropagation(); open(app, r.id); }}>보기</button>` },
   ];
+  R.cols = cols; // 보기 창의 앞·뒤 학생 = 표에 보이는 차례(고른 정렬 그대로)
   return withHead(hd, html`<div class="content diag"><div class="card"><div class="cb flush" data-testid="diag-report-list">${table(rows, cols, TS,
     { redraw: app.redraw, narrow: ["name", "go"], onRow: (r) => open(app, r.id), empty: "아직 제출한 응시가 없습니다." })}</div></div></div>`);
 }
 
 const commentOf = (r: Rep, kind: string, section = "") => r.comments.find((c) => c.kind === kind && c.section === section);
+/** 보기 창 아래에서 고치고 저장하지 않은 코멘트가 있는지(R.edit 열쇠 = 응시 id|kind|section) */
+const commentDirty = (): boolean => [...R.edit].some(([k, v]) => {
+  const [id, kind, section] = k.split("|"), r = R.cache.get(id);
+  return v !== ((r && commentOf(r, kind, section)?.body) ?? "");
+});
 const pctText = (p: number) => `상위 ${pt(Math.round(p * 10) / 10)}%`;
 
 function sheet(app: App, r: Rep): TemplateResult {
@@ -93,13 +99,13 @@ async function fetchRep(key: string): Promise<Rep> {
 }
 
 function open(app: App, id: number): void {
-  const list = () => (C.rows ?? []).map((r) => ({ key: String(r.id), label: `${r.taker_name}${r.class_name ? ` (${r.class_name})` : ""}` }));
+  const list = () => sortRows(C.rows ?? [], R.cols, TS).map((r) => ({ key: String(r.id), label: `${r.taker_name}${r.class_name ? ` (${r.class_name})` : ""}` }));
   const print = (key: string) => { const r = R.cache.get(key); return r ? printPapers(() => sheet(app, r), undefined, `${r.attempt.taker_name} 성적표`) : undefined; };
   openViewer({
     title: "진단 성적표", list, load: async (key) => sheet(app, await fetchRep(key)), print,
     pdf: (key) => { toast("인쇄 창이 열리면 대상(프린터)에서 ‘PDF로 저장’을 고르세요."); return print(key); },
     edit: can(app, "scores_diag", "editor") ? () => { location.hash = withQ(href(app.ws, "diag", "grading"), { p: S.pid }); } : undefined,
-    below: (key) => below(app, key), moved: () => { R.edit.clear(); }, onClose: () => { R.edit.clear(); }, width: 794,
+    below: (key) => below(app, key), dirty: commentDirty, moved: () => { R.edit.clear(); }, onClose: () => { R.edit.clear(); }, width: 794,
   }, String(id));
 }
 

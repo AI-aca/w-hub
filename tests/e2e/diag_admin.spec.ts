@@ -1,9 +1,11 @@
 // 온라인 진단 › 평가·채점 관리 화면 시험(8-B). 자료는 모두 지어낸 가상 자료.
 // 차례: 권한별 왼쪽 목록(진단 보기 = 성적표·응시 기록·통계 · 편집 = 응시 관리·채점 관리·수동 입력·설정 학급 평균까지) → 응시 관리(코드 발급 창 · 한 번만 보임)
-//       → 채점 관리(서술형 점수 넣기 · 확정) → 성적표 보기 창 → 수동 입력(영역별 새로 · 고치기) → 응시 기록 · 통계 · 학급 평균 탭 → 두 너비 사진.
+//       → 채점 관리(서술형 점수 넣기 · 확정) → 성적표 보기 창(고친 코멘트는 옮기기·닫기 전에 물음) → 수동 입력(영역별 새로 · 고치기 ·
+//       문제은행 권한 없이 문항별 기록 고치기는 점수 그대로) → 응시 기록 · 통계 · 학급 평균 탭 → 두 너비 사진
+//       → 응시 관리 폐기 까닭(이름 5번 틀림·선생님) · 응시 중 폐기한 응시 [제출로 마감](묻고 → 제출함 → 채점 관리에 보임).
 import { expect, test, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter, widthsCheck } from "./daily_kit";
-import { diagAccounts, diagPaper, diagTake, WS } from "./diag_kit";
+import { diagAccounts, diagIssue, diagPaper, diagTake, examCall, WS } from "./diag_kit";
 import { resetDb } from "./fixtures";
 
 test.describe.configure({ mode: "serial" });
@@ -93,6 +95,31 @@ test("성적표: 보기 창(앞·뒤 학생) · 확정 전 표시 · 보기만�
   await expect(v.locator(".pv-pages")).toContainText("채점 확정 전");
 });
 
+test("성적표: 고친 코멘트를 저장하지 않고 다른 학생으로 옮기거나 닫으려 하면 묻는다", async ({ page }) => {
+  await openAs(page, "da-de@test.kr", url("report", S.p.pid));
+  await page.getByTestId("diag-report-list").locator("tr", { hasText: "가상학생가" }).getByRole("button", { name: "보기" }).click();
+  const v = dlg(page, "진단 성적표");
+  const box = v.getByTestId("diag-comment-overall");
+  await box.fill("가상 고친 종합 코멘트");
+  await v.getByRole("button", { name: "◀ 앞 학생" }).click();
+  const move = dlg(page, "옮길까요?");
+  await expect(move).toBeVisible();
+  await move.getByRole("button", { name: "취소" }).click();
+  await expect(v.locator(".pv-pages")).toContainText("가상학생가");
+  await expect(box).toHaveValue("가상 고친 종합 코멘트");
+  await page.keyboard.press("Escape");
+  const shut = dlg(page, "닫을까요?");
+  await expect(shut).toBeVisible();
+  await shut.getByRole("button", { name: "취소" }).click();
+  await expect(v).toBeVisible();
+  // 버리고 옮기면 다음 학생은 묻지 않고 닫힌다
+  await v.getByRole("button", { name: "◀ 앞 학생" }).click();
+  await move.getByRole("button", { name: "버리고 옮기기" }).click();
+  await expect(v.locator(".pv-pages")).toContainText("가상학생나");
+  await page.keyboard.press("Escape");
+  await expect(v).toHaveCount(0);
+});
+
 test("수동 입력: 영역별 새로 넣기 → 목록 → 고치기", async ({ page, request }) => {
   await openAs(page, "da-de@test.kr", url("manual", S.p.pid));
   await expect(page.getByTestId("diag-man-sections")).toHaveAttribute("aria-pressed", "true"); // 문제은행 권한이 없으면 영역별만
@@ -132,4 +159,50 @@ test("이 PC에서 응시 시작: 확인 → 선생님 로그아웃 → 응시 �
   await expect(page.getByRole("region", { name: "입장 코드 입력" })).toBeVisible();
   expect(new URL(page.url()).search).toBe("?diag=1");
   expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => /token/i.test(k)))).toEqual([]);
+});
+
+test("수동 입력: 문제은행 보기 권한 없이 문항별 기록을 고치면 이름 등만 바뀌고 점수는 그대로", async ({ page, request }) => {
+  const q = S.p.q as number[];
+  const made = await apiCall(request, "diagManualSave", { paper_id: S.p.pid, client_key: `e2e${Date.now()}manitems`,
+    values: { taker_name: "가상문항별", grade: "중2", class_name: "", test_date: null, mode: "items", items: { [q[0]]: 2, [q[1]]: 1 }, sections: {} } }, S.T.owner, WS);
+  const rowOf = async () => (await apiCall(request, "diagAttempts", { paper_id: S.p.pid }, S.T.dv, WS)).rows.find((r: J) => r.id === made.id);
+  expect((await rowOf()).total).toBe(3);
+  await openAs(page, "da-de@test.kr", url("manual", S.p.pid));
+  await page.getByTestId("diag-man-list").locator("tr", { hasText: "가상문항별" }).getByRole("button", { name: "고치기" }).click();
+  await expect(page.getByTestId("diag-man-keep")).toBeVisible();
+  await expect(page.getByTestId("diag-man-sec")).toHaveCount(0);
+  await page.getByTestId("diag-man-name").fill("가상문항별고침");
+  await page.getByTestId("diag-man-save").click();
+  await expect(page.locator("#toasts .toast").last()).toContainText("저장했습니다.");
+  const r = await rowOf();
+  expect([r.taker_name, r.total, r.grade_status]).toEqual(["가상문항별고침", 3, "confirmed"]);
+  const g = await apiCall(request, "diagGradeGet", { attempt_id: made.id }, S.T.de, WS);
+  expect(g.items.map((i: J) => i.score)).toEqual([2, 1, 0, 0]); // 문항 점수 줄이 그대로(영역별 0 으로 바뀌지 않음)
+});
+
+test("응시 관리: 폐기 까닭(이름 5번 틀림·선생님) · 응시 중 폐기한 응시만 [제출로 마감] — 먼저 묻고(취소하면 그대로) → 제출함 · 채점 관리에 보임", async ({ page, request }) => {
+  const q = S.p.q as number[];
+  const f = await diagIssue(request, S.T.de, S.p.pid, "가상학생라"); // 이름을 5번 틀려 폐기(시작 안 함 → 마감 단추 없음)
+  for (let i = 0; i < 5; i++) await examCall(request, "diagEnter", { code: f.code, name: "가상다른이름" });
+  const c = await diagIssue(request, S.T.de, S.p.pid, "가상학생마"); // 시작 · 답 하나 저장 → 선생님이 폐기
+  const s = await examCall(request, "diagStart", { code: c.code, name: "가상학생마" });
+  expect((await examCall(request, "diagSave", { session: s.session, answers: { [q[0]]: "2" } })).saved).toBe(1);
+  await apiCall(request, "diagSessionRevoke", { id: c.id }, S.T.de, WS);
+  await openAs(page, "da-de@test.kr", url("sessions", S.p.pid));
+  const rows = page.getByTestId("diag-sessions");
+  const fr = rows.locator("tr", { hasText: "가상학생라" }), row = rows.locator("tr", { hasText: "가상학생마" });
+  await expect(fr).toContainText("폐기(이름 5번 틀림)");
+  await expect(fr.getByTestId("diag-close")).toHaveCount(0);
+  await expect(row).toContainText("폐기(선생님)");
+  await row.getByTestId("diag-close").click();
+  await expect(dlg(page, "제출로 마감")).toContainText("되돌릴 수 없습니다");
+  await dlg(page, "제출로 마감").getByRole("button", { name: "취소" }).click();
+  await expect(row).toContainText("폐기(선생님)");
+  await row.getByTestId("diag-close").click();
+  await dlg(page, "제출로 마감").getByRole("button", { name: "제출로 마감" }).click();
+  await expect(row).toContainText("제출함(선생님 마감)");
+  await expect(row.getByTestId("diag-close")).toHaveCount(0);
+  await shot(page, "session_close");
+  await page.goto(url("grading", S.p.pid));
+  await expect(page.getByTestId("diag-grading")).toContainText("가상학생마");
 });

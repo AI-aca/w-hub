@@ -34,9 +34,11 @@ export default [
       const r = body.values;
       if (!r || typeof r !== "object" || Array.isArray(r)) fail("묶음 칸이 올바르지 않습니다.");
       const v = r as Record<string, unknown>;
-      const play = v.audio_max_play ?? 1;
+      // 최대 재생 횟수: 1~20. 0·빈칸은 1(원본 기본 — 응시도 1번으로 셈, lib/diag_exam_rules.ts maxPlays). 저장 값과 응시 때 실제 횟수가 같게(검수 Rv274 낮음 3)
+      const raw = v.audio_max_play;
+      const play = raw == null || raw === 0 || (typeof raw === "string" && /^\s*0*\s*$/.test(raw)) ? 1 : raw;
       const maxPlay = typeof play === "number" ? play : typeof play === "string" && /^\s*\d+\s*$/.test(play) ? Number(play) : NaN;
-      if (!Number.isInteger(maxPlay) || maxPlay < 0 || maxPlay > 20) fail("최대 재생 횟수는 0부터 20까지 정수로 넣으세요.");
+      if (!Number.isInteger(maxPlay) || maxPlay < 1 || maxPlay > 20) fail("최대 재생 횟수는 1부터 20까지 정수로 넣으세요(0·빈칸은 1번).");
       const vals = { title: textIn(v.title ?? "", 2000, "묶음 질문"), body_html: textIn(v.body_html ?? "", 100000, "묶음 지문") };
       const isNew = body.id == null || body.id === "";
       const paperId = isNew ? (await paperOf(tx, ws, body.paper_id)).id : (await bundleOf(tx, ws, body.id)).paper_id;

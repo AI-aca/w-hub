@@ -1,5 +1,5 @@
 // 응시 화면의 실제 서버 클라이언트(DiagExamClient 구현) — 응시 동작 6개(서버 supabase/functions/api/areas/diag/exam.ts, 로그인 없음).
-//   서버 응답(정답·점수 없음)을 화면 모양(types.ts)으로 바꾼다. 선생님 로그인 값은 보내지 않는다(응시 동작은 세션 열쇠만 봄).
+//   서버 응답(정답·점수 없음)을 화면 모양(types.ts)으로 바꾼다. 응시 동작은 로그인 없이 세션 열쇠만 본다(서버 who public — 로그인 값을 읽지 않음). 이 PC 의 선생님 로그인은 [시험 시작] 때 푼다(boot.ts signOutTeacher).
 //   문항·지문 글은 서식(HTML)을 빼고 글자로 보인다(문제은행 화면과 같게). 그림은 서버가 준 짧은 시간 유효 주소.
 import { api } from "../../../shared/core/api";
 import type { DiagExamClient, EnterFail, EnterResult, ExamBundle, ExamPaper, ExamQuestion, Examinee, StartResult } from "./types";
@@ -12,7 +12,7 @@ export function plainText(h: unknown): string {
   return t.replace(/[^\S\n]+/g, " ").replace(/ *\n */g, "\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
-const fail = (r: J): EnterFail => ({ ok: false, reason: (["wrong", "locked", "used", "expired"].includes(String(r.reason)) ? r.reason : "wrong") as EnterFail["reason"], left: Number(r.left) || 0 });
+const fail = (r: J): EnterFail => ({ ok: false, reason: (["wrong", "locked", "used", "expired"].includes(String(r.reason)) ? r.reason : "wrong") as EnterFail["reason"] });
 const who = (e: J): Examinee => ({ name: String(e.name ?? ""), grade: String(e.grade ?? ""), paper_title: String(e.paper_title ?? ""), time_limit_min: Number(e.time_limit_min) || 0, has_audio: e.has_audio === true });
 
 /** diagLoad 응답 → 시험지 */
