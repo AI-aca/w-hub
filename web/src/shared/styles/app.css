@@ -283,6 +283,9 @@ img.brand-doc{display:block;width:auto;height:auto;max-height:64px;max-width:220
   .hrow .hchips:empty{display:none}
   .hrow .hchips::-webkit-scrollbar{display:none}
   .hrow .hchips>*{flex:none;white-space:nowrap}
+  /* 학생 한 명 머리(사실 한 줄 "학년 | 학교 | 센터" + 학년도·지원학교 칩): 옆으로 밀어 잘리지 않게 제목 아래 줄에서 줄바꿈(입시 둘러보기 117) */
+  .hrow .hchips:has(.hfacts){flex:1 1 100%;max-width:none;flex-wrap:wrap;overflow-x:visible;row-gap:var(--sp-1)}
+  .hrow .hchips:has(.hfacts)>.hfacts{white-space:normal;flex:0 1 auto}
   /* 제목 줄에 가장 넓은 단추 하나 폭(--hacts-min, shell/layout.ts markMore 가 잼) 이상 남으면 제목 줄 끝에 두고(남는 자리를 칩·빈 자리보다 먼저 받아
      단추 글 길이까지 넓어짐) 넘치는 단추는 그 안에서 민다. 그만큼도 안 남을 때만 다음 줄을 쓴다(줄 수는 늘 하나). 재기 전(--hacts-min 없음)은 단추 글 길이 전부.
      글꼴이 조금 넓어져도(검사 서버) 단추 때문에 줄이 하나 더 생기지 않게 */
@@ -965,3 +968,8 @@ table.g.st .stc{min-height:24px}
   /* 펼친 목록 밖(본문 자리)을 누르면 닫기만 한다 — 본문 단추가 눌리지 않게 본문 위를 덮는 빈 막(shell/layout.ts, 본문 뒤에 두어 같은 층의 본문 고정 머리보다 위) */
   .side-scrim{position:absolute;inset:0;z-index:var(--z-sticky);background:transparent}
 }
+/* 입시 생기부 설정 › 구간 한 줄(점수 · 문구 · 삭제, admission/settings.ts): 휴대폰(767 아래)은 문구 칸을 다음 줄 전체 폭으로 — 문구 글자가 잘리지 않게(입시 둘러보기 117) */
+.cut-row{display:flex;gap:var(--sp-dense);margin:var(--sp-1) 0;min-width:0;align-items:center;flex-wrap:wrap}
+.cut-row>.cut-min{flex:0 0 100px;min-width:0}
+.cut-row>.cut-lab{flex:1 1 200px;min-width:0}
+@media (max-width:767px){.cut-row>.cut-lab{order:3;flex-basis:100%}}

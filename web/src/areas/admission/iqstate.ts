@@ -65,6 +65,12 @@ function firstBasis(d: IqResp): IqBasis {
   const rec = d.sets.filter((s) => s.kind === "record");
   return rec.length === 1 ? rec[0].basis ?? "" : d.bases?.default ?? "";
 }
+/** 처음 볼 종류(목록에서 종류를 고르지 않고 열 때): 질문이 있는 쪽 먼저 — 자소서 기반이 있으면 자소서, 없고 생기부 기반이 있으면 생기부, 둘 다 없으면 자소서.
+ *  역할과 상관없이 같다(입시 둘러보기 117 — 빈 탭이 먼저 열려 한 번 더 누르던 것) */
+function firstKind(d: IqResp): IqKind {
+  if (d.sets.some((s) => s.kind === "ps")) return "ps";
+  return d.sets.some((s) => s.kind === "record") ? "record" : "ps";
+}
 /** 지금 질문 묶음 중 학생이 답을 쓴 질문 수(빈 답 제외) */
 export const answered = (k: IqKind): number => (setOf(k)?.questions ?? []).filter((q) => (answerOf(k, q.title)?.answer ?? "").trim()).length;
 /** 링크를 이 탭에서 여는 누름인지(Ctrl·⌘·Shift·Alt 누름·왼쪽 아닌 단추 = 새 탭·새 창 → 이 탭에 고른 상태를 남기지 않음, PR #143 확인 검수 낮음) */
@@ -82,7 +88,7 @@ export async function load(app: App, tid: number): Promise<void> {
   try {
     const d = await api<IqResp>("admIqGet", { track_id: tid });
     if (my !== Q.seq) return; // 그사이 다른 요청이 나감 → 이 응답은 버림
-    if (Q.tid !== tid) { stopAll(); Object.assign(Q, { sel: "", kind: Q.want || "ps", basis: Q.wantBasis ?? firstBasis(d), want: "", wantBasis: null }); }
+    if (Q.tid !== tid) { stopAll(); Object.assign(Q, { sel: "", kind: Q.want || firstKind(d), basis: Q.wantBasis ?? firstBasis(d), want: "", wantBasis: null }); }
     Q.tid = tid; Q.data = d; Q.err = ""; Q.loads++;
     for (const j of d.jobs) if (!Q.jobs[jobKey(j.kind, j.basis ?? "")]) watch(app, j.kind, j.basis ?? "", j.id);
   } catch (e) {

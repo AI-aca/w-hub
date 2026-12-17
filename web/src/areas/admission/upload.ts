@@ -13,7 +13,7 @@ import { can } from "../../shell/app";
 import { admGo } from "../../shared/core/route";
 import { D, type FileRow, type Job, L, label, loadDiag, loadList, loadStudent, openStudent, type Row, type Stage, STAGE_KO, type StudentResp, TERM_UP } from "./state";
 import { defaultStage, STAGES_A } from "./stagepick";
-import { blockOf } from "./ailock";
+import { aiWhy, blockOf } from "./ailock";
 
 const MAX = 18 * 1024 * 1024;
 let uploading = false;
@@ -35,17 +35,22 @@ export function openUploadDialog(app: App, sid: string, name: string): void {
   openDialog(`${name} 생기부 올리기`, (close, redraw) => {
     sub.redraw = () => { redraw(); app.redraw(); };
     if (!D.up.open && !shut) { shut = true; queueMicrotask(close); if (L.data) void loadList(app); }
-    return html`<div class="db" style="min-width:min(560px,86vw)">${D.up.open ? uploadCard(sub, sid) : nothing}</div>`;
+    // 잠김 까닭 한 줄(학생 화면 카드와 같은 판정 — 입시 둘러보기 117): A 관리는 글자로 바꾸기·진단, 그 밖(A 입력·B)은 글자로 바꾸기
+    const rd = D.data?.ready, fo = app.ws === "yonsei", admin = can(app, "admission", "admin");
+    const why = blockOf(rd && (admin && !fo ? [rd.parse, rd.diag] : [rd.parse]), D.data?.ai);
+    return html`<div class="db" style="min-width:min(560px,86vw)">${D.up.open ? html`${aiWhy(sub, why, UP_OFF)}${uploadCard(sub, sid, true)}` : nothing}</div>`;
   }, { leave: savingLeave(() => !!D.up.busy) });
 }
 
-export function uploadCard(app: App, sid: string): TemplateResult {
+const UP_OFF = "AI 키가 아직 없어 올리기·진단을 할 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.";
+/** bare = 창 안(위 구분선·빈 줄 없이 — 창 제목 밑줄과 겹쳐 빈 줄로 보이던 것, 입시 둘러보기 117) */
+export function uploadCard(app: App, sid: string, bare = false): TemplateResult {
   // 작업공간 B(외고·국제고, 7-D): 학기 고르기 없음(서버가 '생기부 전체'로 둠) · 올리면 글자로 바꾸기까지 · 진단은 파일 줄의 [진단](관리)
-  if (app.ws === "yonsei") return foUploadCard(app, sid);
+  if (app.ws === "yonsei") return foUploadCard(app, sid, bare);
   const u = D.up, admin = can(app, "admission", "admin"), rd = D.data?.ready; // 잠금 = 서버 판정(ailock.ts) — 까닭 줄은 학생 화면 카드에
   // 처음 열 때 반영 학기를 학교 구분으로 미리 골라 둔다(네 단계 모두 고를 수 있음 — stagepick.ts 한 곳)
   if (!u.stage) u.stage = defaultStage(L.data?.rows.find((r) => r.student_id === sid && r.track_status === "active"));
-  return html`<div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--line)" aria-label="생기부 올리기">
+  return html`<div style=${bare ? "" : "margin-top:14px;padding-top:14px;border-top:1px solid var(--line)"} aria-label="생기부 올리기">
     <div class="form" style="grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))">
       <label class="fld"><span>올릴 생기부의 학기 (생기부가 어디까지 쓰였나요?)</span>
         <select aria-label="반영 학기" .value=${u.stage} @change=${(e: Event) => { u.stage = (e.target as HTMLSelectElement).value as Stage; app.redraw(); }}>
@@ -66,10 +71,10 @@ export function uploadCard(app: App, sid: string): TemplateResult {
   </div>`;
 }
 
-function foUploadCard(app: App, sid: string): TemplateResult {
+function foUploadCard(app: App, sid: string, bare = false): TemplateResult {
   const u = D.up;
   // 카드 본문 맨 위에 열리므로 윗줄 대신 아랫줄로 파일 표와 나눈다(카드 머리 밑줄과 겹쳐 보이지 않게, 검수 참고)
-  return html`<div style="padding-bottom:12px;border-bottom:1px solid var(--line)" aria-label="생기부 올리기">
+  return html`<div style=${bare ? "" : "padding-bottom:12px;border-bottom:1px solid var(--line)"} aria-label="생기부 올리기">
     <div class="fld"><span>생기부 PDF (3학년 1학기까지의 성적·출결이 들어간 최종 생기부)</span>
       <div>${filePick({ name: "생기부 PDF", accept: "application/pdf,.pdf", disabled: !!u.busy, label: u.file ? "다른 파일 고르기" : "PDF 고르기",
         hint: u.file ? `${u.file.name} (${(u.file.size / 1024 / 1024).toFixed(1)}MB)` : "18MB까지", onFiles: (fs) => { u.file = fs[0]; u.err = ""; app.redraw(); } })}</div></div>

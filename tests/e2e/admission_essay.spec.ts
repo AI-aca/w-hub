@@ -275,8 +275,8 @@ test("권한: 열람은 읽기만(저장·잠금·AI 단추 없음) · 맡지 �
   // 잠긴 까닭이 보임(둘러보기 12-17 — 전에는 회색 칸만 있고 왜 못 고치는지 없었음)
   await expect(page.getByTestId("essay-viewer")).toHaveText("보기만 할 수 있는 권한(열람)입니다. 글을 고치거나 피드백·첨삭을 쓰려면 원장님께 입력 권한을 요청하세요.");
   for (const b of ["저장하기", "선생님 잠금", "잠금 풀기"]) await expect(page.getByRole("button", { name: b })).toHaveCount(0);
-  await page.getByRole("tab", { name: "AI 도움받기" }).click();
-  await expect(page.locator(".ps-side").getByRole("button", { name: "AI 도움받기" })).toHaveCount(0);
+  // 열람은 AI 도움받기·체크리스트 탭 자체가 없음(피드백·첨삭만 — 입시 둘러보기 117)
+  for (const t of ["AI 도움받기", "체크리스트"]) await expect(page.locator(".ps-side").getByRole("tab", { name: t })).toHaveCount(0);
   const p2 = await browser.newPage();
   await open(p2, "es-sed@test.kr", edUrl("B"));
   await expect(p2.getByText("입시 관리 학생이 아닙니다")).toBeVisible();

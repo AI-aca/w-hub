@@ -205,10 +205,10 @@ function scoringCard(app: App): TemplateResult {
     <p class="note" style="margin:0 0 10px">3-1학기 기준 400점 체계. 이미 만든 진단 결과는 바뀌지 않고, 새로 진단·재진단할 때부터 적용됩니다.${S.data!.scoring_saved ? "" : " (지금은 처음 값입니다.)"}</p>
     <label class="fld"><span>목표 점수</span><input type="number" aria-label="목표 점수" style="max-width:140px" .value=${live(S.target)} @input=${(e: Event) => { S.target = (e.target as HTMLInputElement).value; }}></label>
     <div class="fld" style="margin-top:10px"><span>구간 (점수 이상 → 문구). 마지막 줄은 나머지 전부입니다.</span>
-      ${S.cuts.map((c, i) => html`<div style="display:flex;gap:6px;margin:4px 0;min-width:0;align-items:center">
-        <input type="number" aria-label=${`${i + 1}번째 구간 점수`} style="max-width:100px;min-width:0" .value=${live(i === last ? "" : c.min)} ?disabled=${i === last} placeholder=${i === last ? "나머지" : ""}
+      ${S.cuts.map((c, i) => html`<div class="cut-row">
+        <input type="number" class="cut-min" aria-label=${`${i + 1}번째 구간 점수`} .value=${live(i === last ? "" : c.min)} ?disabled=${i === last} placeholder=${i === last ? "나머지" : ""}
           @input=${(e: Event) => { c.min = (e.target as HTMLInputElement).value; }}>
-        <input aria-label=${`${i + 1}번째 구간 문구`} style="flex:1;min-width:0" maxlength="40" .value=${live(c.label)} @input=${(e: Event) => { c.label = (e.target as HTMLInputElement).value; }}>
+        <input class="cut-lab" aria-label=${`${i + 1}번째 구간 문구`} maxlength="40" .value=${live(c.label)} @input=${(e: Event) => { c.label = (e.target as HTMLInputElement).value; }}>
         ${S.cuts.length > 2 && i !== last ? html`<button class="btn sm" aria-label=${`${i + 1}번째 구간 삭제`} title="이 줄 삭제" @click=${() => { S.cuts.splice(i, 1); app.redraw(); }}>삭제</button>` : nothing}
       </div>`)}
       ${S.cuts.length < 10 ? html`<button class="btn sm" style="margin-top:4px;justify-self:start;align-self:flex-start;width:auto" @click=${() => { S.cuts.splice(last, 0, { min: "", label: "" }); app.redraw(); }}>+ 1줄</button>` : nothing}

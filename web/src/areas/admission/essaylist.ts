@@ -7,7 +7,7 @@ import { admHref } from "../../shared/core/route";
 import { errMsg, ymdhm } from "../../shared/ui/ui";
 import type { Col } from "../../shared/ui/table";
 import type { App } from "../../shell/app";
-import { centersOf } from "../../shell/app";
+import { can, centersOf } from "../../shell/app";
 import { label, type Row } from "./state";
 import { STATUS_CLS } from "./essayedit";
 import { foTarget, isFo } from "./fowords";
@@ -71,7 +71,7 @@ export function essayCols(app: App, viewHref?: (r: Row) => string): Col<Row>[] {
     { key: "go", label: "열기", value: () => "", cell: (r) => html`<span style="display:inline-flex;gap:4px;white-space:nowrap">
       ${viewHref ? html`<a class="btn sm" href=${viewHref(r)} @click=${(e: Event) => { e.stopPropagation(); markOpen(); }}>보기</a>`
         : html`<a class="btn sm" href=${admHref(app.ws, r.student_id, "essay", String(r.track_id), "view")} @click=${(e: Event) => e.stopPropagation()}>보기</a>`}
-      <a class="btn sm" href=${admHref(app.ws, r.student_id, "essay", String(r.track_id))} @click=${(e: Event) => e.stopPropagation()}>첨삭</a></span>` },
+      ${can(app, "admission", "editor") ? html`<a class="btn sm" href=${admHref(app.ws, r.student_id, "essay", String(r.track_id))} @click=${(e: Event) => e.stopPropagation()}>첨삭</a>` : nothing}</span>` }, // 열람은 [보기]만(첨삭할 수 없음, 입시 둘러보기 117)
   ];
 }
 
