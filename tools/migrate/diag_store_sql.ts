@@ -3,6 +3,7 @@
 //   옮긴 줄 찾기·사람이 고친 줄 알기는 core.migration_rows(0018) 장부: job 'diag_<종류>' · key · wid · fp(넣은 값 지문 md5).
 //     지금 W-HUB 줄의 지문이 장부 fp 와 다르면 사람이 고친 것, 장부에 있는데 줄이 없으면 사람이 지운 것(다시 넣지 않음) → touched.
 //     사람이 고친(또는 장부 밖에서 사람이 만든) 자식이 있는 부모(시험지·응시·미디어·묶음)도 touched — 되돌리기가 부모를 지워 자식이 같이 지워지지 않게.
+//     AI 지시문은 같은 key 에 장부 밖 판(사람이 저장)이 하나라도 있으면 touched — 옮긴 적 없는 key 여도(덮지도 겹치지도 않고 건너뜀으로 셈).
 //   쓰기(upsert·remove)는 모았다가 다음 읽기 전·트랜잭션 끝에 차례대로(넣기: 시험지 → 미디어 → 묶음 → 문항 → 응시 → 상세·코멘트, 지우기: 거꾸로) 쓴다
 //     — diag_store.ts 가 13종 차례(문항이 묶음·미디어보다 앞)로 부르기 때문. 끝에 미룬 제약(문항 번호 유일)을 바로 검사해 시험 실행도 같은 결과를 낸다.
 //   트랜잭션마다 맨 앞에서 'migrate:diag' 권고 잠금을 잡아 같은 이관은 한 번에 하나만 돈다(Rv272 L1).
@@ -12,7 +13,7 @@ import { pgOptions } from "./conn.ts";
 import { parentKey } from "./diag_project.ts";
 import { type Kind, KINDS, type Rec } from "./diag_sheet.ts";
 import { type Entry, foreignParents, type Ledger, loadLedger, readKind, type Tx } from "./diag_sql_read.ts";
-import { fpOf, Writer } from "./diag_sql_write.ts";
+import { fpOf, Writer, WS } from "./diag_sql_write.ts";
 import type { DiagStore, DiagTx } from "./diag_store.ts";
 import { assertWhub, type Target } from "./run.ts";
 
@@ -106,6 +107,11 @@ export class SqlTx implements DiagTx {
       }
     }
     for (const k of KINDS) for (const key of [...t.get(k)!]) if (!this.l.get(k)!.has(key)) t.get(k)!.delete(key); // 옮긴 줄만
+    // AI 지시문: 같은 key 에 옮긴 것이 아닌 판(사람이 지시문 화면에서 저장)이 있으면 그 key 는 넣지도 고치지도 지우지도 않음(옮긴 적 없는 key 도 — 건너뜀으로 셈)
+    const mine = [...this.l.get("prompts")!.values()].map((e) => e.wid);
+    for (const r of await this.tx`select distinct key from ai.prompts where workspace_id = ${WS} and area = 'diag' and not (id = any(${mine}::bigint[]))`) {
+      t.get("prompts")!.add(`prompt:${r.key}`);
+    }
     return t;
   }
 

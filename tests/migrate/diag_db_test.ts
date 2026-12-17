@@ -4,6 +4,7 @@
 // ② 원본 한 칸 바뀜(고치기 1) · 원본에서 줄 빠짐(지우기) · 사람이 고친 줄(건너뜀, 되돌리기에서 그 줄과 부모 시험지를 남김) · 사람이 만든 문항(부모 시험지 남김)
 //   남긴 시험지는 그 아래 옮긴 문항·묶음·미디어도 함께 남김(Rv272 M1)
 // ③ 소수 둘째 자리 값 반올림·개수(Rv272 M2) · 운영 응시 문항(bank_question_id)이 가리키는 옮긴 문항 → 시험지 통째로 남김, 번호 빈틈 없음(Rv272 M1)
+// ⑤ AI 지시문 같은 key 가 이미 있으면 건너뜀(개수) · 사람이 새 판을 낸 key 는 덮지도 되돌리기로 지우지도 않음 · 응시 코드만 발급된 시험지는 되돌리기가 남김(Rv274 낮음 5)
 // ④ 같은 이관 둘을 동시에 돌려도 응시가 두 벌 들어가지 않음(Rv272 L1 — 권고 잠금)
 // 끝나면 옮긴 줄·사람 흉내 줄을 지워 빈 DB 로 돌려 둔다.
 import "../local/guard_first.ts"; // 맨 앞: 시험 DB 지킴이
@@ -14,6 +15,7 @@ import { breakdown8b, projectDiag, ROUND1, round1 } from "../../tools/migrate/di
 import { type DiagSource, KINDS, parseDiag, type Records } from "../../tools/migrate/diag_sheet.ts";
 import { type DiagStore, planDiag, runDiag, undoDiag } from "../../tools/migrate/diag_store.ts";
 import { sqlStore } from "../../tools/migrate/diag_store_sql.ts";
+import { BY, WS } from "../../tools/migrate/diag_sql_write.ts";
 import { fakeSource, studentNames } from "./diag_kit.ts";
 
 const URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
@@ -233,6 +235,59 @@ Deno.test({
     strictEqual(await count("select count(*) as n from assess.attempts"), 0);
 
     // 정리 → 빈 DB
+    await sql`delete from assess.items`;
+    await sql`delete from bank.questions`;
+    await sql`delete from bank.bundles`;
+    await sql`delete from bank.media`;
+    const as = await sql`delete from bank.papers returning assessment_id`;
+    await sql`delete from assess.assessments where id = any(${as.map((x) => x.assessment_id)}::bigint[])`;
+    await sql`delete from core.migration_rows where job like 'diag\\_%'`;
+    await empty();
+  },
+});
+
+Deno.test({
+  ...T, name: "⑤ AI 지시문: 같은 key 가 이미 있으면 덮지도 겹치지도 않고 건너뜀(개수) · 응시 코드만 발급된 시험지는 되돌리기가 멈추지 않고 남김(Rv274 낮음 5)",
+  async fn() {
+    await empty();
+    const store = sqlStore(URL), src = await records();
+    const prompts = async () => (await sql`select key, version, content, created_by from ai.prompts where workspace_id = ${WS} and area = 'diag' order by key, version`)
+      .map((x) => [x.key, x.version, x.created_by === BY ? "옮김" : x.content]);
+    // 옮기기 전에 사람이 지시문 화면에서 종합 코멘트를 저장해 둠 → 그 key 는 건너뜀
+    await sql`insert into ai.prompts (workspace_id, area, key, version, content, note, created_by) values (${WS}, 'diag', 'overall', 1, '가상 사람 종합 지시문', '', 'teacher')`;
+    const r1 = await runDiag(store, src, true);
+    const k1 = r1.plan.kinds.find((k) => k.kind === "prompts")!;
+    deepStrictEqual([k1.insert, k1.skip, k1.skip_keys, r1.skipped_diff], [3, 1, ["prompt:overall"], 1]);
+    deepStrictEqual(await prompts(), [["common", 1, "옮김"], ["grade", 1, "옮김"], ["overall", 1, "가상 사람 종합 지시문"], ["section", 1, "옮김"]]);
+    // 다시 돌려도 같음(넣기 0 · 건너뜀 1)
+    const k2 = (await runDiag(store, src, true)).plan.kinds.find((k) => k.kind === "prompts")!;
+    deepStrictEqual([k2.insert, k2.update, k2.same, k2.skip], [0, 0, 3, 1]);
+
+    // 옮긴 key 에 사람이 새 판을 저장 → 원본이 바뀌어도 옮긴 판을 덮지 않음, 되돌리기도 그 key 는 남김(이력이 끊기지 않게)
+    await sql`insert into ai.prompts (workspace_id, area, key, version, content, note, created_by) values (${WS}, 'diag', 'grade', 2, '가상 사람 채점 지시문 score', '', 'teacher')`;
+    const src2 = structuredClone(src);
+    src2.prompts.find((x) => x.key === "prompt:grade")!.data.text = "가상 원본 바뀜 score";
+    const k3 = (await runDiag(store, src2, true)).plan.kinds.find((k) => k.kind === "prompts")!;
+    deepStrictEqual([k3.update, k3.skip, k3.skip_keys], [0, 2, ["prompt:grade", "prompt:overall"]]);
+    deepStrictEqual(await prompts(), [["common", 1, "옮김"], ["grade", 1, "옮김"], ["grade", 2, "가상 사람 채점 지시문 score"], ["overall", 1, "가상 사람 종합 지시문"], ["section", 1, "옮김"]]);
+
+    // 응시 코드만 발급된 시험지(응시 줄 없음). 0032 표가 없는 DB 면 같은 모양으로 잠깐 만든다(시험 끝에 지움)
+    const made = !(await sql`select to_regclass('assess.diag_sessions') is not null as ok`)[0].ok;
+    if (made) await sql`create table assess.diag_sessions (id bigserial primary key, paper_id bigint not null references bank.papers(id))`;
+    const p0 = src.papers[0].key;
+    const [{ wid: pid }] = await sql`select wid::float8 as wid from core.migration_rows where job = 'diag_papers' and key = ${p0}`;
+    await sql`insert into assess.diag_sessions (paper_id) values (${pid})`;
+    const u = await undoDiag(store, true); // 전에는 FK 오류로 되돌리기 전체가 멈췄다
+    deepStrictEqual([u.kept_touched["시험지"], u.kept_touched["AI 지시문"]], [1, 1]);
+    ok(u.kept_keys.includes(p0) && u.kept_keys.includes("prompt:grade"));
+    strictEqual(await count("select count(*) as n from bank.papers"), 1);
+    strictEqual(await count("select count(*) as n from assess.attempts"), 0);
+    deepStrictEqual(await prompts(), [["grade", 1, "옮김"], ["grade", 2, "가상 사람 채점 지시문 score"], ["overall", 1, "가상 사람 종합 지시문"]]);
+
+    // 정리 → 빈 DB
+    if (made) await sql`drop table assess.diag_sessions`;
+    else await sql`delete from assess.diag_sessions where paper_id = ${pid}`;
+    await sql`delete from ai.prompts where workspace_id = ${WS} and area = 'diag'`;
     await sql`delete from assess.items`;
     await sql`delete from bank.questions`;
     await sql`delete from bank.bundles`;

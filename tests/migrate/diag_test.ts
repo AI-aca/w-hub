@@ -74,7 +74,9 @@ Deno.test("정규화 규칙과 일부러 다름 목록", () => {
   ok(rule("응시일 엑셀 날짜").length === 3 + 2 + 1);
   ok(rule("정답률 '%'").length > 0 && typeof a1.rate === "number");
   // 지시문은 글자 그대로(앞뒤 공백·줄바꿈 포함)
-  strictEqual(p.records.prompts[0].data.text, "가상 채점 지시문\n  들여쓰기 그대로 ");
+  strictEqual(p.records.prompts[0].data.text, "가상 채점 지시문 score\n  들여쓰기 그대로 ");
+  // 지시문 key: 옛 출처 이름 → W-HUB key 4개(getGradeTone·gradeWithAI·generateOverallComment·generateSectionComments → common·grade·overall·section)
+  deepStrictEqual(p.records.prompts.map((r) => r.key), ["prompt:grade", "prompt:section", "prompt:overall", "prompt:common"]);
   strictEqual(excelDate(46000.5), "2025-12-09 12:00:00");
 });
 
@@ -165,7 +167,11 @@ Deno.test("원본 짜임이 다르면 멈춘다(메시지에 이름·점수 없�
     [(s) => { s.folders[1].folder = s.folders[0].folder; }, /같은 이름의 시험지 폴더/],
     [(s) => { s.backups[0].folder = "A_이상한이름"; }, /백업 폴더 이름/],
     [(s) => { s.folders[0].students![0].rows[2][s.folders[0].students![0].rows[0].indexOf("총점")] = "많음"; }, /학생DB 3행 총점: 숫자로 읽지 못했습니다/],
-    [(s) => { s.prompts.push({ key: "diag_grade", text: "x" }); }, /같은 키/],
+    [(s) => { s.prompts.push({ key: "grade", text: "x score" }); }, /같은 키\(grade\)/], // 옛 출처 gradeWithAI 와 같은 key
+    [(s) => { s.prompts.push({ key: "getGradeTone", text: "x" }); }, /같은 키\(common\)/],
+    [(s) => { s.prompts.push({ key: "diag_question_assist", text: "x" }); }, /common·grade·overall·section 또는 옛 출처/],
+    [(s) => { s.prompts[1].text = "가상 영역 지시문(답 모양 이름 없음)"; }, /답 모양의 이름 comments/],
+    [(s) => { s.prompts[3].text = "  \n"; }, /글이 비어/],
   ];
   for (const [mut, re] of cases) {
     const s = fakeSource();
