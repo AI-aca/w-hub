@@ -114,7 +114,7 @@ test("5. 일괄 업로드 → 서버 이름 확인(맞음·확인 필요) → [�
   }
 });
 
-test("6. 합격 사례: 화면에서 PDF 올리기 → 진짜 서버(가짜 저장소·가짜 AI 로 글자 바꾸기) → ② 추출(가짜 AI) → ③ 저장된 사례에 '신규'(옛 일 1·7·8·11~18 등)", async ({ page, request }) => {
+test("6. 합격 사례: 화면에서 PDF 올리기 → 진짜 서버(가짜 저장소·가짜 AI 로 글자 바꾸기) → ② 추출(가짜 AI) → ③ 저장된 사례에 '신규'(추출 때 ③이 다른 거름이어도 — saved_ids) (옛 일 1·7·8·11~18 등)", async ({ page, request }) => {
   test.setTimeout(240_000);
   await request.delete(AI_CALLS);
   await prepare(page);
@@ -132,9 +132,14 @@ test("6. 합격 사례: 화면에서 PDF 올리기 → 진짜 서버(가짜 저�
   await expect(end).toContainText("올리기가 모두 끝났습니다. (1건 완료)", { timeout: 90_000 });
   await end.getByRole("button", { name: "확인" }).click();
 
-  // '신규' 표시는 추출 때 ③에 보이던 분류 안에서만 붙는다(exemplars.ts follow — 앞뒤 목록 비교). 첫 분류(과학 탐구 주제)에는 이 가상 자료에서 뽑힌 것이 없을 수 있어 먼저 '전체 보기'로
+  // '신규' 표시는 서버가 돌려준 새 줄 번호(saved_ids)로 붙는다 — ③이 추출 때 무엇을 보고 있든(항목 116). 일부러 ③을 아무 줄도 없는 검색으로 걸어 둔 채 추출하고,
+  //   검색을 푼 뒤 '신규'가 보이는지 본다(앞뒤 목록 비교였던 옛 화면은 여기서 '신규'가 붙지 않았음)
   const cat = page.getByRole("combobox", { name: "분류" });
   await cat.selectOption((await cat.locator("option", { hasText: "전체 보기" }).getAttribute("value"))!);
+  const q = page.getByLabel("내용 검색");
+  await q.fill("가상없는검색어");
+  await q.dispatchEvent("change");
+  await expect(page.getByLabel("저장된 합격 사례").locator("tbody tr").filter({ hasText: "신규" })).toHaveCount(0);
   const pick = page.getByLabel("추출할 파일 고르기");
   await expect(pick.locator("tbody tr").filter({ hasText: "가상사례갑" })).toHaveCount(1);
   await pick.getByRole("button", { name: "전체 고르기" }).click();
@@ -144,7 +149,9 @@ test("6. 합격 사례: 화면에서 PDF 올리기 → 진짜 서버(가짜 저�
   await expect(fin).toContainText("추출이 모두 끝났습니다. (1건 완료)", { timeout: 150_000 });
   await shot(page, "6_합격사례_추출_끝");
   await fin.getByRole("button", { name: "확인" }).click();
-  await expect(page.getByLabel("저장된 합격 사례").locator("tbody tr").filter({ hasText: "신규" }).first(), "뽑힌 사례가 ③에 신규로").toBeVisible();
+  await q.fill("");
+  await q.dispatchEvent("change");
+  await expect(page.getByLabel("저장된 합격 사례").locator("tbody tr").filter({ hasText: "신규" }).first(), "추출 때 ③이 다른 거름(검색)이어도 뽑힌 사례가 ③에 신규로").toBeVisible();
   await expect(page.getByRole("status").filter({ hasText: "저장된 사례" }), "생기부에 그대로 있는 문장만 저장됨 — 0건이 아님").not.toContainText("저장된 사례 0건");
   await shot(page, "6_합격사례_저장됨");
   const kinds = ((await (await request.get(AI_CALLS)).json()) as { kind: string }[]).map((c) => c.kind);

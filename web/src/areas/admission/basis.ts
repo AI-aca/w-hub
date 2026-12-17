@@ -17,6 +17,7 @@ import { workCtl, workSave } from "./work";
 import { md } from "./essayside";
 import "./iq.css";
 import { admCrumb } from "./crumb";
+import { admSchoolText } from "../../shared/ui/adm_school";
 
 interface Card { title: string; quote: unknown[]; max?: number; score?: number; desc?: string }
 interface BasisResp {
@@ -60,7 +61,9 @@ export function basisBody(app: App, sid: string, id: number, pick: (id: string) 
   const d = B.data;
   if (!d || B.key !== `${sid}|${id}`) return html`<div class="loading" role="status" aria-live="polite">${s ? `${label(s)} · ` : ""}점수 근거 불러오는 중…</div>`;
   if (!d.basis) return box(html`<div class="card"><div class="empty">아직 진단 결과가 없습니다. [생기부 진단] 탭에서 생기부를 올리고 진단하면 여기에 30개 항목 점수 근거가 나옵니다.</div></div>`);
-  const b = d.basis, target = L.data?.rows.find((r) => r.student_id === sid && r.track_status === "active")?.target_school ?? "";
+  // 머리 '지원:' = 과학고 지원학교 + 영재학교(영재학교만 지원해도 '영재 ○○', 항목 116 — 원본은 과학고 칸 하나뿐이었음)
+  const row = L.data?.rows.find((r) => r.student_id === sid && r.track_status === "active");
+  const b = d.basis, target = admSchoolText(row?.target_school, row?.gifted_school);
   const old = b.engine === "sci";
   return box(html`
     <p class="note" style="margin:0 0 8px">${old ? "옮겨 온 채점 결과입니다(읽기만)." : html`${STAGE_KO[b.stage] ?? b.stage} 생기부로 진단한 결과입니다(읽기만).`}

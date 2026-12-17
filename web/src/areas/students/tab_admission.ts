@@ -7,6 +7,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { admHref, href } from "../../shared/core/route";
 import { dt, ymd } from "../../shared/ui/ui";
 import { can, type App } from "../../shell/app";
+import { admSchoolNone, admSchoolText } from "../../shared/ui/adm_school";
 import type { AdmResp, AdmTrack } from "./state";
 
 const STAGE_KO: Record<string, string> = { A: "1학년 2학기까지 완료", B: "2학년 1학기까지 완료", C: "2학년 2학기까지 완료", ALL: "3학년 1학기까지(생기부 전체)" };
@@ -68,7 +69,7 @@ function trackCard(app: App, sid: string, t: FoTrack, part: AdmPart): TemplateRe
           <span class="note">· 담당 ${t.teacher_name || "-"} · 학급 ${t.class_group || "미정"}</span>`)}
         ${line("지원·합격", html`${t.results.result_1st || t.results.result_final
           ? html`서류 전형 ${res(t.results.result_1st)} · 최종 합격 ${res(t.results.result_1st === "불" ? "불" : t.results.result_final)}` : html`<span class="note">아직 결과 없음</span>${applyGo}`}`)}`
-      : html`${line("지원학교", html`${t.target_school || html`<span class="note">미정</span>${applyGo}`}${t.math_teacher || t.science_teacher ? html` <span class="note">· 수학 ${t.math_teacher || "-"} · 과학 ${t.science_teacher || "-"}</span>` : nothing}`)}
+      : html`${line("지원학교", html`${admSchoolNone(t.target_school, t.results.gifted_school) ? html`<span class="note">미정</span>${applyGo}` : admSchoolText(t.target_school, t.results.gifted_school)}${t.math_teacher || t.science_teacher ? html` <span class="note">· 수학 ${t.math_teacher || "-"} · 과학 ${t.science_teacher || "-"}</span>` : nothing}`)}
         ${line("지원·합격", html`${results(t.results)}${hasResult(t.results) ? nothing : applyGo}`)}`;
   } else if (part === "essay") {
     rows = line("자소서", e

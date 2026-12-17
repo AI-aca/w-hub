@@ -74,6 +74,10 @@ function arm(target: EventTarget | null, kind?: Kind): void {
 /** f 안에서 (동기로) 시작한 요청을 조용한 요청으로 — 방금 누름·이어받기(앞 읽기 사슬) 모두 무시. 누른 곳이 스스로 기다림·실패를 보이는 조용한 읽기일 때(main.ts 학생 요약 옆 창: 이름의 '여는 중' + 실패 알림 한 줄).
  *  그 요청은 띠·본문 옅게·8초 안내·실패 띠를 켜지 않는다(#204 검수 5 — 누름만 지우면 앞 읽기가 막 끝났을 때 이어받기로 실패 띠가 났다) */
 let hush = false;
+/** 글 칸(누름 대상이 아닌 칸)의 change 를 처리하는 동안 — 그 처리에서 나간 요청은 방금 누른 단추의 것이 아니다.
+ *  글 칸을 고친 채 다른 단추를 누르면 pointerdown(그 단추 무장) → 글 칸 blur → change 차례라, change 가 부른 읽기(예: 검색)가
+ *  그 단추를 바쁨(aria-busy, 누름 막기)으로 묶어 이어지는 click 을 삼켰다(항목 116 합격 사례: 검색 칸을 고친 채 [전체 고르기] → 안 눌림) */
+let fieldChange = false;
 export function quietly<T>(f: () => T): T {
   armed = null; hush = true;
   try { return f(); } finally { hush = false; }
@@ -83,7 +87,7 @@ export function quietly<T>(f: () => T): T {
 export function begin(abort: () => void, action = ""): Req | null {
   if (inLoop()) return null;
   const t = now(), read = READS.has(action);
-  if (hush || QUIET.has(action)) return { el: null, kind: "quiet", read, abort, at: t };
+  if (hush || fieldChange || QUIET.has(action)) return { el: null, kind: "quiet", read, abort, at: t };
   let r: Req | null = null;
   if (armed && t - armed.at < ARM_MS) { r = { el: armed.el, kind: armed.kind, read, abort, at: t }; lastSave = false; }
   // 이어받기(누른 뒤 이어지는 요청): 읽기는 이어받는다. 저장은 앞 사슬에 저장이 있었을 때만 — 누름과 상관없는 칸 저장이 우연히 60ms 안에 시작했다고
@@ -293,9 +297,13 @@ function showConn(): void {
 /** 시작할 때 한 번(main.ts). 화면 그리기(hashchange)보다 먼저 듣도록 가장 먼저 부른다 */
 export function initNet(): void {
   booting = true;
-  document.addEventListener("pointerdown", (e) => arm(e.target), true);
-  document.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") arm(e.target); }, true);
-  document.addEventListener("change", (e) => arm(e.target), true);
+  document.addEventListener("pointerdown", (e) => { fieldChange = false; arm(e.target); }, true);
+  document.addEventListener("keydown", (e) => { fieldChange = false; if (e.key === "Enter" || e.key === " ") arm(e.target); }, true);
+  document.addEventListener("change", (e) => {
+    if (e.target instanceof Element && e.target.closest(PRESS)) { arm(e.target); return; }
+    fieldChange = true; // 끝은 아래 window 듣기(그 칸의 change 처리가 모두 끝난 뒤). 전파를 멈춘 처리가 있으면 다음 누름·키에서 푼다
+  }, true);
+  window.addEventListener("change", () => { fieldChange = false; });
   // 바쁜 단추를 또 누르면 막는다(같은 저장이 두 번 나가지 않게 — 같은 내용의 요청 합치기는 api.ts)
   document.addEventListener("click", (e) => {
     const t = e.target instanceof Element ? e.target.closest("[aria-busy=true]") : null;
