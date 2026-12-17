@@ -105,12 +105,12 @@ export function inputMain(app: App, s: Sheet): TemplateResult {
     <div class="gridwrap tbox"><table class="g mk mki fixed" aria-label="모의고사 성적" style=${`min-width:${colW.reduce((a, b) => a + b, 0)}px`}>
       <colgroup>${colW.map((w) => html`<col style=${`width:${w}px`}>`)}</colgroup>
       <thead>
-        <tr><th class="fx" rowspan="4" style="left:0">번호</th><th class="fx" rowspan="4" style="left:40px;min-width:96px">이름</th><th rowspan="4">센터</th><th rowspan="4">학년</th>
+        <tr><th class="fx" rowspan="2" style="left:0">번호</th><th class="fx" rowspan="2" style="left:40px;min-width:96px">이름</th><th rowspan="4">센터</th><th rowspan="4">학년</th>
           ${cols.map(([sb, i]) => html`<th class=${sb}>${s.items[sb][i].no}</th>`)}
           ${areaCols.map((a) => html`<th rowspan="2" class="sumh ${a.sb}">${a.label}</th>`)}${subs.length === 2 ? html`<th rowspan="2" class="sumh">총계</th>` : nothing}${ed ? html`<th rowspan="4"></th>` : nothing}</tr>
         <tr>${cols.map(([sb, i]) => html`<th class=${sb} title=${s.items[sb][i].area}>${areaShort(s.items[sb][i].area) || "-"}</th>`)}</tr>
-        <tr class="mx">${cols.map(([sb, i]) => html`<th>${fmax(s.items[sb][i].max)}</th>`)}${areaCols.map((a) => html`<th>${fmax(amax(a.sb, a.ai))}</th>`)}${subs.length === 2 ? html`<th>${fmax(k.max.tot)}</th>` : nothing}</tr>
-        <tr class="av">${cols.map(([sb, i]) => html`<th title="평균">${f1(ia(sb, i))}</th>`)}${areaCols.map((a) => html`<th>${f1(a.ai < 0 ? (a.sb === "math" ? k.A.mt : k.A.st) : (a.sb === "math" ? k.A.m : k.A.s)[a.ai])}</th>`)}${subs.length === 2 ? html`<th>${f1(k.A.tot)}</th>` : nothing}</tr>
+        <tr class="mx"><th class="fx rl" colspan="2" style="left:0">만점</th>${cols.map(([sb, i]) => html`<th>${fmax(s.items[sb][i].max)}</th>`)}${areaCols.map((a) => html`<th>${fmax(amax(a.sb, a.ai))}</th>`)}${subs.length === 2 ? html`<th>${fmax(k.max.tot)}</th>` : nothing}</tr>
+        <tr class="av"><th class="fx rl" colspan="2" style="left:0">평균</th>${cols.map(([sb, i]) => html`<th title="평균">${f1(ia(sb, i))}</th>`)}${areaCols.map((a) => html`<th>${f1(a.ai < 0 ? (a.sb === "math" ? k.A.mt : k.A.st) : (a.sb === "math" ? k.A.m : k.A.s)[a.ai])}</th>`)}${subs.length === 2 ? html`<th>${f1(k.A.tot)}</th>` : nothing}</tr>
       </thead>
       <tbody>${rows.slice(0, n).map((t, r) => {
         const ri = idxOf.get(t.id)!, can2 = ed && (!t.keep || adm) && (!cids || (t.center_id != null && cids.includes(t.center_id)));
