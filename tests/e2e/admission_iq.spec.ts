@@ -112,9 +112,11 @@ test("예상질문 보기(열람): 원본 칸 · 미생성/답변 확인 · 줄�
   await expect(page.locator("aside.side"), "예상질문 탭은 왼쪽 칸 없이").toHaveCount(0);
 });
 
-test("[답변 확인]은 누른 칸의 종류 탭으로 엶 · 줄을 누르면 전처럼 자소서 기반 (품질 E4 — 작업공간 A·B 같은 목록 부품 iqlist.ts)", async ({ page }) => {
-  // 가상질을에게만 생기부 기반 질문을 잠시 넣는다(이 시험 끝에 지움 — 뒤 시험의 '미생성' 기대를 건드리지 않게)
+test("[답변 확인]은 누른 칸의 종류 탭으로 엶 · 줄을 누르면 질문이 있는 탭(둘 다 있으면 자소서 기반) (품질 E4 — 작업공간 A·B 같은 목록 부품 iqlist.ts)", async ({ page }) => {
+  // 가상질을에게만 생기부·자소서 기반 질문을 잠시 넣는다(이 시험 끝에 지움 — 뒤 시험의 '미생성' 기대를 건드리지 않게).
+  //   둘 다 있어야 '줄을 누르면 자소서 기반'과 '[답변 확인] = 누른 칸'이 갈린다(줄을 누르면 질문이 있는 탭 먼저 — 입시 둘러보기 117)
   await db`insert into admission.interviews (track_id, kind, questions_json, base_version, model, created_by) values (${S.tB}, 'record', ${db.json(QS)}, '가상 생기부', 'test-model', 'owner@test.kr')`;
+  await db`insert into admission.interviews (track_id, kind, questions_json, base_version, model, created_by) values (${S.tB}, 'ps', ${db.json(QS)}, '자소서 최신버전', 'test-model', 'owner@test.kr')`;
   try {
     await open(page, "iq-vw@test.kr", "/#/weiz/interview");
     // Ctrl+누름 = 새 탭: 이 탭에는 고른 종류가 남지 않아야 한다(PR #143 확인 검수 낮음) — 이 탭에서 그 학생 줄을 누르면 전처럼 자소서 기반
@@ -134,8 +136,14 @@ test("[답변 확인]은 누른 칸의 종류 탭으로 엶 · 줄을 누르면 
     await row(page, "가상질갑").locator("td").nth(1).click();
     await expect(page).toHaveURL(new RegExp(`/interview/${S.A}/${S.tA}(\\?.*)?$`));
     await expect(page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { selected: true }), "줄을 누르면 자소서 기반").toContainText("자소서 기반");
+    // 생기부 기반만 있으면 줄을 눌러도 생기부 기반(빈 자소서 탭이 먼저 열리지 않음 — 역할과 상관없이, 입시 둘러보기 117)
+    await db`delete from admission.interviews where track_id = ${S.tB} and kind = 'ps'`;
+    await page.goto("/#/weiz/interview");
+    await row(page, "가상질을").locator("td").nth(1).click();
+    await expect(page).toHaveURL(new RegExp(`/interview/${S.B}/${S.tB}(\\?.*)?$`));
+    await expect(page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { selected: true }), "질문이 있는 탭 먼저").toContainText("생기부 기반");
   } finally {
-    await db`delete from admission.interviews where track_id = ${S.tB} and kind = 'record'`;
+    await db`delete from admission.interviews where track_id = ${S.tB} and kind in ('record', 'ps')`;
   }
 });
 

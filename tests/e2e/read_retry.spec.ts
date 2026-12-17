@@ -258,7 +258,9 @@ test("입시 선생님 화면 5곳: 읽기 실패 → 그 자리에 [다시 시�
   await page.locator("main").getByRole("button", { name: "공통면접질문" }).click();
   const dlg = page.getByRole("dialog", { name: "공통면접질문" });
   await teacherRetry(page, "admCiqGet", "dialog[open]");
-  await expect(dlg).toContainText("학교를 고르면");
+  // 처음부터 '전체'(모든 학교 공통)를 골라 둔다(#262) — 가상 자료에는 전체 공통 질문이 없다
+  await expect(dlg.getByRole("combobox", { name: "지원학교" })).toHaveValue("전체");
+  await expect(dlg).toContainText("전체 공통 공통면접질문이 없습니다.");
   await dlg.locator(".df").getByRole("button", { name: "닫기" }).click();
   await expect(dlg).toHaveCount(0);
   // ③ 작업공간 B 학생 [면접] 화면의 공통과제 답 카드(admAsgAnswers — 훑어 찾은 곳)
