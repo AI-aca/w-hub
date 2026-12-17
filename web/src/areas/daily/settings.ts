@@ -10,7 +10,7 @@ import { type Col, table, type TableState } from "../../shared/ui/table";
 import { grow } from "../../shared/ui/textbox";
 import { ask, dtcell, errMsg, nw, openDialog, savingLeave, toast, ymd } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
-import { head } from "../../shell/layout";
+import { head, withHead } from "../../shell/layout";
 import { monthTitle } from "./export";
 import { openLog } from "./log";
 import { closedWhy, monthWhy } from "./period";
@@ -71,11 +71,10 @@ function baseCard(app: App, s: SetupResp): TemplateResult {
     <div class="cb">${locked.length ? html`<div class="daily-lock" role="note" data-testid="daily-base-locked">${locked.map((b) => ymd(b.day)).join(" · ")} 기준값은 지금 날짜·숫자를 고치거나 지울 수 없습니다${locked.some((b) => !monthWhy(b.day, cm)) ? "(뒤에 마감한 달만 있는 줄은 까닭 칸을 고칠 수 있음)" : ""}. ${whys.join(" ")}</div>` : nothing}
       ${bs.length ? html`${inputGrid({
       label: "학생수 기준값", cls: "daily-g daily-base",
-      cols: html`<colgroup><col style="width:110px"><col style="width:150px"><col style="width:84px"><col style="width:84px"><col style="width:84px"><col style="width:70px"><col style="min-width:200px"><col style="width:110px"><col style="width:84px"></colgroup>`,
+      cols: html`<colgroup><col style="width:96px"><col style="width:132px"><col style="width:64px"><col style="width:64px"><col style="width:64px"><col style="width:70px"><col style="min-width:200px"><col style="width:110px"><col style="width:84px"></colgroup>`,
       head: html`<tr><th>구분</th><th>날짜</th><th>정규</th><th>특강</th><th>별도</th><th>계</th><th>까닭</th><th>고친 분</th><th>삭제</th></tr>`,
       body: html`${bs.map((b, i) => baseRow(app, b, i))}`,
-    })}<div class="note" style="margin-top:8px">날짜·숫자를 고치면 그 날부터 다음 기준값 전날까지의 일별·주별·월별 학생수가 함께 바뀌므로, 저장하기 전에 그 기간을 보여 묻습니다.
-      넣은 줄은 바뀌지 않습니다. 마감한 달과 그보다 앞 날짜는(학생수를 이어 세므로 마감한 달 숫자가 바뀜) 마감을 먼저 풀어야 고칠 수 있습니다.</div>`
+    })}<div class="note" style="margin-top:8px">고치면 바뀌는 기간을 먼저 보여 묻습니다(자세히는 머리의 ‘사용법 안내’).</div>`
       : html`<div class="daily-msg" role="note" data-testid="daily-base-none">시작 기준값이 아직 없습니다. 위의 <b>시작 기준값 넣기</b>를 누르고, 시작하는 날 마감 뒤의 정규·특강·별도 인원을 넣으세요.
         그 뒤의 학생수는 일별 보고에 넣은 줄로 저절로 셉니다.</div>`}</div></div>`;
 }
@@ -195,7 +194,7 @@ function closedCard(app: App, s: SetupResp): TemplateResult {
     { key: "open", label: "마감 풀기", value: () => null, cell: (c) => html`<button class="btn sm" aria-label=${`${monthTitle(c.month)} 마감 풀기`} @click=${(e: Event) => { e.stopPropagation(); void openClosed(app, c.month, monthTitle(c.month)); }}>마감 풀기</button>` },
   ];
   return html`<div class="card" data-testid="daily-closed-list"><div class="ch"><h3>마감한 달</h3><span class="chip">${cs.length}개</span>
-      <span class="note">마감한 달과 그보다 앞 날짜는 관리도 고칠 수 없습니다(마감한 달 숫자가 그대로이게) · 마감은 월별 보고의 ‘이 달 마감’으로</span></div>
+      <span class="note">마감한 달과 그 앞 날짜는 고칠 수 없습니다.</span></div>
     <div class="cb">${cs.length ? table(cs, cols, CSORT, { redraw: app.redraw })
       : html`<div class="empty">마감한 달이 없습니다. 월별 보고에서 <b>이 달 마감</b>을 누르면 여기에 보입니다.</div>`}</div></div>`;
 }
@@ -204,10 +203,12 @@ function setupHelp(): void {
   openDialog("일일보고 설정 사용법", () => html`<div class="db" style="max-width:720px;line-height:1.7">
     <p style="margin:0 0 8px"><b>관리 권한만 엽니다.</b> 칸을 고치고 다른 칸으로 옮기면 바로 저장됩니다(머리의 저장 표시).</p>
     <ul style="margin:0 0 8px;padding-left:20px">
-      <li><b>학생수 기준값</b>: 시작 기준값을 한 번 넣으면 그 뒤 학생수는 넣은 줄로 저절로 셉니다. 실제 인원과 다르면 ‘학생수 보정 넣기’로 그 날 끝의 맞는 숫자를 넣습니다.</li>
-      <li>기준값을 넣거나 고치거나 지우면 지난 날의 학생수도 바뀌므로, 저장하기 전에 바뀌는 기간과 숫자를 보여 묻습니다.</li>
+      <li><b>학생수 기준값</b>: 시작 기준값을 한 번 넣으면 그 뒤 학생수는 넣은 줄로 저절로 셉니다. 실제 인원과 다르면 머리의 [+ 학생수 보정]을 눌러 그 날 끝의 맞는 숫자를 넣습니다.</li>
+      <li>기준값을 넣거나 고치거나 지우면 지난 날의 학생수도 바뀌므로, 저장하기 전에 바뀌는 기간과 숫자를 보여 묻습니다.
+        날짜·숫자를 고치면 그 날부터 다음 기준값 전날까지의 일별·주별·월별 학생수가 함께 바뀝니다. 넣은 줄은 바뀌지 않습니다.</li>
+      <li>마감한 달과 그보다 앞 날짜의 기준값은(학생수를 이어 세므로 마감한 달 숫자가 바뀜) 관리 권한이 있어도 마감을 먼저 풀어야 고칠 수 있습니다. 마감한 달 숫자가 그대로 남게 하기 위해서입니다.</li>
       <li><b>진단비 기본 금액 · 비용 구분 · 유형 안내 글</b>은 앞으로 넣는 줄에만 쓰입니다. 이미 넣은 줄은 바뀌지 않습니다.</li>
-      <li><b>마감한 달</b>은 여기서 풀 수 있습니다. 마감은 월별 보고에서 합니다.</li>
+      <li><b>마감한 달</b>은 여기서 풀 수 있습니다. 마감은 월별 보고 머리의 ‘이 달 마감’으로 합니다.</li>
       <li>무엇을 언제 누가 바꿨는지는 머리의 ‘바뀐 내역’에서 봅니다.</li>
     </ul></div>`, { leave: null });
 }
@@ -219,10 +220,10 @@ export function setupMain(app: App): TemplateResult {
   const hd = head({
     title: "일일보고 설정", save: saveState(ST.sv, { retry: setupRetry, detail: ST.svMsg }),
     primary: html`<button class="btn pri" ?disabled=${!s} @click=${() => baseDialog(app)}>${s && !s.baselines.length ? "시작 기준값 넣기" : "+ 학생수 보정"}</button>`,
-    actions: html`<button class="btn" @click=${() => openLog({ setup: true })}>바뀐 내역</button><button class="btn" @click=${setupHelp}>사용법 안내</button>`,
+    actions: html`<button class="btn" @click=${setupHelp}>사용법 안내</button><button class="btn" @click=${() => openLog({ setup: true })}>바뀐 내역</button>`,
   });
-  if (ST.err && !s) return html`${hd}<div class="content"><div class="card"><div class="empty" role="alert">${ST.err}
-    <div style="margin-top:10px"><button class="btn" @click=${() => { ST.err = ""; void loadSetup(app); }}>다시 불러오기</button></div></div></div></div>`;
-  if (!s) return html`${hd}<div class="loading">불러오는 중…</div>`;
-  return html`${hd}<div class="content daily">${baseCard(app, s)}${helpCard(app, s)}${closedCard(app, s)}</div>`;
+  if (ST.err && !s) return withHead(hd, html`<div class="content"><div class="card"><div class="empty" role="alert">${ST.err}
+    <div style="margin-top:10px"><button class="btn" @click=${() => { ST.err = ""; void loadSetup(app); }}>다시 불러오기</button></div></div></div></div>`);
+  if (!s) return withHead(hd, html`<div class="loading">불러오는 중…</div>`);
+  return withHead(hd, html`<div class="content daily">${baseCard(app, s)}${helpCard(app, s)}${closedCard(app, s)}</div>`);
 }

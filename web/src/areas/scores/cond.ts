@@ -59,7 +59,8 @@ export function mockCond(app: App, o: { tab: string; id: number; centers?: strin
   const lead = !trend && mine.length ? cf(html`<select class="sel mk-exam" aria-label="시험" @change=${(e: Event) => goExam((e.target as HTMLSelectElement).value)}>
       ${mine.map((e) => html`<option value=${String(e.id)} ?selected=${e.id === o.id}>${e.round}차 · ${e.title} · ${e.takers}명</option>`)}</select>`) : undefined;
   const ex = mine.find((e) => e.id === o.id);
-  const summary = [`${M.year}학년도`, trend ? "" : ex ? `${ex.round}차 · ${ex.title}` : "시험 없음",
+  // 접힌 요약에는 고르기 칸(lead)에 안 보이는 조건만 — 시험은 고르기 칸이 늘 보이므로 고르기 칸이 없을 때만 적는다(390 에서 같은 시험이 두 번 보이던 것)
+  const summary = [`${M.year}학년도`, trend || lead ? "" : ex ? `${ex.round}차 · ${ex.title}` : "시험 없음",
     ...(onlyExam ? [] : [M.center || "전체 센터", o.grades === false ? "" : grade || "전체 학년", M.showPast ? "과거 자료 보기" : "", o.stuLabel ?? ""])].filter(Boolean).join(" · ");
   return condBar(app, { summary, lead, body: html`
     ${yearSel}

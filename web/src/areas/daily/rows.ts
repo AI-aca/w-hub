@@ -62,7 +62,7 @@ function studentPatch(v: EntryVals, raw: string): Partial<EntryVals> {
 
 export function addEntryRow(app: App, n = 1): void {
   // 학생수를 바꿀 수 없는 날이면 새 줄은 진단으로 시작(신규 등은 꺼져 있으므로)
-  const first: EntryVals = chainWhy(D.data?.later_closed) ? { ...EMPTY, ...typePatch(EMPTY, "diag", D.data?.settings.diag_fee ?? 20000) } : { ...EMPTY };
+  const first: EntryVals = chainWhy(D.data?.later_closed, can(app, "daily", "admin")) ? { ...EMPTY, ...typePatch(EMPTY, "diag", D.data?.settings.diag_fee ?? 20000) } : { ...EMPTY };
   for (let i = 0; i < n; i++) D.rows.push({ key: newKey("n"), id: null, day: D.day, ver: 0, srv: { ...first }, un: {}, meta: null, ck: clientKey() });
   app.redraw();
   const last = D.rows.length - n;
@@ -82,7 +82,7 @@ function entryRow(app: App, r: ERow, i: number, ed: boolean, toStu: boolean): Te
   const fromPre = m?.pre_id != null; // 가등록에서 바꾼 등록 줄: 신규·재등록만
   const typeOpts = TYPE_OPTS.filter(([t]) => !fromPre || t === "new" || t === "re");
   // 뒤에 마감한 달: 저장된 쪽(들어옴·나감·학생수 밖)과 다른 쪽으로 바꾸는 구분은 끄고, 학생수에 드는 저장된 줄은 유형·삭제도 끈다
-  const chain = ed ? chainWhy(D.data?.later_closed) : "";
+  const chain = ed ? chainWhy(D.data?.later_closed, can(app, "daily", "admin")) : ""; // 까닭 한마디는 권한별(입력은 관리 권한이 있는 분이 풀어야 한다고)
   const side0 = r.id == null ? "" : sideOf(r.srv.type);
   const fixed = !!chain && side0 !== "";
   const optOff = (t: Type) => !!chain && sideOf(t) !== side0;

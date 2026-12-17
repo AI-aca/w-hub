@@ -5,7 +5,7 @@
 import { api, ApiError, token } from "../../../shared/core/api";
 import { thisSchoolYear } from "../../../shared/core/naesin_calc";
 import type { NaesinMarks, NaesinPickRes, PickCenter, PickSchool, PickSubject } from "../../../shared/core/naesin_pick";
-import { errMsg, every } from "../../../shared/ui/ui";
+import { errMsg, every, inBackground } from "../../../shared/ui/ui";
 import { syncGuard } from "../../../shared/ui/cell_queue";
 import type { App } from "../../../shell/app";
 import { parseRoute } from "../../../shared/core/route";
@@ -158,7 +158,7 @@ function watch(app: App, key: string): void {
     if (v.join() !== N.viewers.join()) { N.viewers = v; app.redraw(); }
   };
   const id0 = examId();
-  void ping(id0);
+  void inBackground(() => ping(id0)); // 첫 신호도 5초 확인과 같은 배경 요청(누른 링크의 요청으로 잡히면 그 링크가 잠깐 눌리지 않았다)
   N.stop = every(5000, async () => {
     if (keyOf() !== key || examId() !== id0 || !onInput()) { if (N.watchKey === key) N.watchKey = ""; return false; }
     if (++tick % 3 === 0) await ping(id0);

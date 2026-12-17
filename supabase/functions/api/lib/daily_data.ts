@@ -76,7 +76,7 @@ export async function laterClosed(tx: Tx, ws: string, day: string): Promise<stri
 /** 뒤에 마감한 달이 있어 학생수를 바꾸는 쓰기를 막을 때의 글(화면 period.ts laterMsg 와 같은 글) */
 export function laterMsg(months: string[]): string {
   const ko = months.map(monthKo).join("·");
-  return `${ko}이 마감돼 있어 그 앞 날짜의 학생수는 바꿀 수 없습니다(신규·재등록·퇴원·휴원 줄과 기준값). ${ko} 마감을 먼저 푸세요(관리).`;
+  return `${ko}이 마감돼 있어 그 앞 날짜의 학생수는 바꿀 수 없습니다(신규·재등록·퇴원·휴원 줄과 기준값). [월별 보고]나 [일일보고 설정]에서 ${ko} 마감을 먼저 푸세요(일일보고 관리 권한).`;
 }
 /** 쓰기 전에: 그 날들의 달을 잠그고(나눠 잡기, 날짜 순 — 서로 기다리다 막히지 않게) 그 달이 마감이면 거절(마감한 달은 표가 그대로).
  *  학생수를 바꾸는 쓰기는 이어서 chainOpen·chainMoveOpen 으로 뒤에 마감한 달도 본다(같은 잠금 안에서) */

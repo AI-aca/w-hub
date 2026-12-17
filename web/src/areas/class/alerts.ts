@@ -101,7 +101,6 @@ const keepQ = () => markQ(Q_KEY, A.mode === "t" ? { t: A.t ?? "", f: A.f } : { f
 
 export function alertsMain(app: App, mPart?: string): TemplateResult {
   const d = ensure(app);
-  const adm = can(app, "scores_weekly", "admin");
   const want = MODE_OF[mPart ?? ""];
   if (want && A.mode !== want) { A.mode = want; }
   // 홈에서 연 길(주소 ?t=교사&f=상태 — home/go.ts)은 이 창이 기억한 고름보다 앞선다. 왼쪽 목록·탭(조건 없음)으로 들어오면 기억 그대로(항목 117 누름 점검 #10)
@@ -142,9 +141,8 @@ export function alertsMain(app: App, mPart?: string): TemplateResult {
   if (A.err) return html`${hd}<div class="content">${failHere(A.err, () => { A.key = ""; A.err = ""; app.redraw(); })}</div>`;
   if (!d) return html`${hd}<div class="content"><div class="loading">계산 중…</div></div>`;
   const c = d.cfg;
-  const rule = html`<p class="lead note">점수를 저장할 때마다 회차별로 자동 계산합니다. 경보 조건: ${EV} 반 평균 대비 위치가 직전 ${EV}보다 ${c.drop}점 이상 내려가거나 반 평균보다 ${c.gap}점 이상 낮음(100점 환산, 시험 난이도 영향 제외)
-    · 테스트 ${c.rep}회 연속 하락 · 과제 C·D ${c.rep}회 연속 · 노트 미흡 ${c.rep}회 연속 · 결석·지각 최근 3회 중 ${c.rep}회. 수업일부터 ${c.days}일 안에 조치 기록이 없으면 기한 경과로 바뀝니다.
-    ${adm ? "경보 기준은 실전특강 설정 › 평가·경보 기준에서 바꿉니다." : ""}</p>`;
+  // 표 위에는 지금 쓰는 숫자만 한 줄로. 조건의 뜻·계산 때·바꾸는 곳은 [사용 안내] › 실전특강 사용법 글(guide_text.ts)
+  const rule = html`<p class="lead note">경보 기준: ${EV} 위치 ${c.drop}점↓ 또는 반 평균보다 ${c.gap}점↓ · 테스트 하락·과제 C·D·노트 미흡 ${c.rep}회 연속 · 결석·지각 최근 3회 중 ${c.rep}회 · 조치 기한 ${c.days}일</p>`;
   if (A.mode === "a") return html`${hd}<div class="content">${overall(app, d, rule)}</div>`;
   if (pickFirst) return html`${hd}<div class="content">${rule}<div class="card"><div class="empty">${pickFirst}</div></div></div>`;
   const s = stats(L);

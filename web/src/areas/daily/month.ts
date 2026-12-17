@@ -7,7 +7,7 @@ import { type Col, table } from "../../shared/ui/table";
 import { mdw, nw, openHelp } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
-import { head } from "../../shell/layout";
+import { head, withHead } from "../../shell/layout";
 import { block, countCard, openDailyPaper, reopenedMonthsNote, reopenedNote, saveImage } from "./cards";
 import { exportMonth, monthTitle } from "./export";
 import { openLog } from "./log";
@@ -36,7 +36,7 @@ function daysCard(app: App, m: MonthResp): TemplateResult {
   const body = m.days.length ? html`${m.days.map((d) => html`<tr><td>${link(d)}${d.baseline ? html` <span class="chip info" title="이 날 끝 학생수를 기준값으로 맞췄습니다">맞춤</span>` : nothing}</td>
       <td>${tot(d.prev)}</td><td>${n(d.inc.total)}</td><td>${n(d.dec.total)}</td><td>${tot(d.cur)}</td><td>${n(d.diag)}</td><td>${n(d.pre)}</td><td>${n(d.expense)}</td></tr>`)}
     <tr class="sum"><td>계</td><td>${tot(r.prev)}</td><td>${n(r.inc.total)}</td><td>${n(r.dec.total)}</td><td>${tot(r.cur)}</td><td>${n(r.diag)}</td><td>${n(r.pre)}</td><td>${n(r.expense)}</td></tr>`
-    : html`<tr><td colspan="8" class="empty">이 달 넣은 줄이 없습니다. 일별 보고에서 줄을 넣으면 여기에 날마다 보입니다.</td></tr>`;
+    : html`<tr><td colspan="8" class="empty">${m.can.edit ? "이 달 넣은 줄이 없습니다. 일별 보고에서 줄을 넣으면 여기에 날마다 보입니다." : "이 달 기록이 없습니다."}</td></tr>`; // 넣는 길은 넣을 수 있는 분에게만(항목 117 흠 6)
   return html`<div class="card"><div class="ch"><h3>날짜별</h3><span class="note">학생수는 계(정규·특강·별도 합)<span class="noprint"> · 날짜를 누르면 그 날 일별 보고로 갑니다</span></span></div>
     <div class="cb"><div class="tbox"><table class="t rep" aria-label="날짜별">
       <thead><tr><th>날짜</th><th>전일</th><th>신규 및 재등록</th><th>퇴원 및 휴원</th><th>당일</th><th>진단</th><th>가등록</th><th>비용 지출</th></tr></thead>
@@ -60,7 +60,7 @@ function rowsCard(app: App, m: MonthResp): TemplateResult {
   ];
   const tabs = html`<div class="seg daily-seg" role="tablist" aria-label="구분 거르기">${GROUP_TABS.map(([k, l]) => html`<button role="tab" aria-selected=${g === k ? "true" : "false"} class=${g === k ? "on" : ""}
     @click=${() => { R.group = k; app.redraw(); }}>${l} ${n(m.group_counts[k] ?? 0)}</button>`)}</div>`;
-  return html`<div class="card" data-testid="daily-month-rows"><div class="ch"><h3>이 달 모든 줄</h3><span class="note">보기만 · 줄을 누르면 그 날 일별 보고에서 고칩니다</span></div>
+  return html`<div class="card" data-testid="daily-month-rows"><div class="ch"><h3>이 달 모든 줄</h3><span class="note">${m.can.edit ? "보기만 · 줄을 누르면 그 날 일별 보고에서 고칩니다" : "보기만 · 줄을 누르면 그 날 일별 보고를 봅니다."}</span></div>
     <div class="cb">${tabs}${table(rows, cols, R.sort, { redraw: app.redraw, empty: "이 구분에 넣은 줄이 없습니다.", onRow: (e) => { location.hash = withQ(href(app.ws, "daily", "day"), { d: e.day }); } })}</div></div>`;
 }
 
@@ -88,19 +88,19 @@ export function monthMain(app: App, cond: TemplateResult): TemplateResult {
       <button class="btn" ?disabled=${!m} title="보고를 종이 모양으로 보고 인쇄(인쇄 창에서 PDF로 저장도 됨)" @click=${() => m && openDailyPaper(app, { title: "월별 보고", info: monthTitle(m.month), id: "daily-month", base: `월별 보고_${D.day.slice(0, 7)}` })}>보기·인쇄</button>
       ${m?.can.admin ? (m.closed ? html`<button class="btn" @click=${() => void openMonth(app, reload)}>마감 풀기</button>`
         : html`<button class="btn" @click=${() => void closeMonth(app, reload)}>이 달 마감</button>`) : nothing}
-      <button class="btn" @click=${() => openLog({ month: D.day.slice(0, 7) })}>바뀐 내역</button><button class="btn" @click=${monthHelp}>사용법 안내</button>`,
+      <button class="btn" @click=${monthHelp}>사용법 안내</button><button class="btn" @click=${() => openLog({ month: D.day.slice(0, 7) })}>바뀐 내역</button>`,
   });
   // 못 받았으면 그 자리에 까닭과 [다시 시도] — 앞 자료가 있으면 앞 자료 위에(화면_기준 4-10)
-  if (R.err && !m) return html`${hd}<div class="content">${failHere(R.err, reload)}</div>`;
-  if (!m) return html`${hd}<div class="loading">불러오는 중…</div>`;
-  return html`${hd}<div class="content daily">${R.err ? failHere(R.err, reload, true) : nothing}
+  if (R.err && !m) return withHead(hd, html`<div class="content">${failHere(R.err, reload)}</div>`);
+  if (!m) return withHead(hd, html`<div class="loading">불러오는 중…</div>`);
+  return withHead(hd, html`<div class="content daily">${R.err ? failHere(R.err, reload, true) : nothing}
     ${m.closed ? html`<div class="daily-lock" role="note">${monthTitle(m.month)}은 마감된 달입니다. 이 달 줄은 고칠 수 없습니다${m.can.admin ? "(고치려면 머리의 ‘마감 풀기’)" : "(고쳐야 하면 원장님께 마감 풀기를 요청하세요)"}.</div>`
-      : m.later_closed?.length ? html`<div class="daily-lock" role="note" data-testid="daily-later-closed">${laterMsg(m.later_closed)}</div>` : nothing}
+      : m.later_closed?.length ? html`<div class="daily-lock" role="note" data-testid="daily-later-closed">${laterMsg(m.later_closed, m.can.admin)}</div>` : nothing}
     ${m.reopened ? reopenedNote(m.can.admin, () => void closeMonth(app, reload)) : nothing}
     ${reopenedMonthsNote(app, m.reopened_months, [m.month])}
     <div id="daily-month">
       ${countCard({ report: m.report, needs_start: m.needs_start, start: m.start, labels: ["전월 말일 학생수", "당월 변화", "당월 학생수"], what: "이 달은", range: monthTitle(m.month) }, "daily-month-count")}
       ${kpis(m)}${feeCard(m)}${daysCard(app, m)}</div>
     ${rowsCard(app, m)}
-  </div>`;
+  </div>`);
 }

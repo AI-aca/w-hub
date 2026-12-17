@@ -273,6 +273,32 @@ img.brand-doc{display:block;width:auto;height:auto;max-height:64px;max-width:220
 .head.notabs{padding-bottom:var(--sp-3)}
 .hrow{display:flex;align-items:center;gap:var(--sp-3);flex-wrap:wrap;min-height:34px} /* 단추가 있든 없든 제목 자리가 같게(단추 34px) */
 .hrow>.title{margin:0}
+/* 보조 단추 묶음: 넓은 화면은 상자 없이 제목 줄에 그대로(전과 같음). 767 아래는 단추끼리 줄바꿈하지 않는 한 줄 — 넘치면 옆으로 밀며 끝을 흐림(markMore) */
+.hacts,.hchips{display:contents}
+@media (max-width:767px){
+  /* 머리 위아래·줄 사이를 한 칸씩 좁힘 — 제목 + 단추 한 줄 + lead + 요약이 200px 안(항목 117 390 결정) */
+  .head{padding-top:var(--sp-2)}
+  .head.notabs{padding-bottom:var(--sp-2)}
+  .hrow{row-gap:var(--sp-2)}
+  /* 칩: 제목 옆 남는 자리 안에서(칩 글 길이까지만 넓어짐, 64px — 칩이 그보다 짧으면 칩 길이 — 도 안 남으면 다음 줄) 민다 — 칩 때문에 줄이 늘지 않게 */
+  .hrow .hchips{display:flex;flex:1 1 64px;min-width:0;max-width:max-content;flex-wrap:nowrap;align-items:center;gap:var(--sp-2);overflow-x:auto;scrollbar-width:none}
+  .hrow .hchips:empty{display:none}
+  .hrow .hchips::-webkit-scrollbar{display:none}
+  .hrow .hchips>*{flex:none;white-space:nowrap}
+  /* 제목 줄에 가장 넓은 단추 하나 폭(--hacts-min, shell/layout.ts markMore 가 잼) 이상 남으면 제목 줄 끝에 두고(남는 자리를 칩·빈 자리보다 먼저 받아
+     단추 글 길이까지 넓어짐) 넘치는 단추는 그 안에서 민다. 그만큼도 안 남을 때만 다음 줄을 쓴다(줄 수는 늘 하나). 재기 전(--hacts-min 없음)은 단추 글 길이 전부.
+     글꼴이 조금 넓어져도(검사 서버) 단추 때문에 줄이 하나 더 생기지 않게 */
+  .hrow .hacts{display:flex;flex:999 1 var(--hacts-min,auto);min-width:0;max-width:max-content;margin:calc(var(--sp-hair)*-1) 0 calc(var(--sp-hair)*-1) auto;flex-wrap:nowrap;align-items:center;gap:var(--sp-2);overflow-x:auto;scrollbar-width:none;padding:var(--sp-hair)}
+  .hrow .hacts:empty{display:none}
+  .hrow .hacts::-webkit-scrollbar{display:none}
+  .hrow .hacts>*{flex:none;white-space:nowrap}
+  /* 실전특강 과정·학기(조건 줄 맨 앞 lead, class/cond.ts): 한 줄 — 과정 고르기 칸이 줄어들고(긴 과정 이름은 칸 안에서 잘림) 학기 단추는 그대로.
+     글꼴이 조금 넓어져도 과정 줄과 학기 줄로 나뉘지 않게 */
+  .cond-lead>.mt-pick.in-cond{flex-wrap:nowrap}
+  .cond-lead>.mt-pick.in-cond>.cf:first-child{flex:1 1 auto;min-width:0}
+  .cond-lead>.mt-pick.in-cond>.cf:first-child>.sel{flex:1 1 auto;min-width:0;width:auto}
+  .cond-lead>.mt-pick.in-cond>.cf+.cf{flex:none}
+}
 /* 저장 표시 자리: 머리 오른쪽 끝 고정(shared/ui/save_state.ts). 말 세 가지 · 색 뜻(초록 저장됨 · 파랑 저장 중 · 빨강 저장 안 됨) */
 .hsave{display:inline-flex;align-items:center;min-width:72px;justify-content:flex-end}
 .savest{display:inline-flex;align-items:center;gap:var(--sp-1);height:28px;padding:0 var(--sp-2);border-radius:var(--r-pill);font-size:var(--fs-s);font-weight:700;white-space:nowrap;border:0}

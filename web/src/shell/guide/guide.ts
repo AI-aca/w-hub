@@ -3,6 +3,7 @@
 //   일은 이 분의 권한(can)으로 거른다(owner 가 붙은 관리 일은 원장 계정만). 전체 사용법 예시는 위 띠에 보이는 메뉴 가운데 예시 한 벌이 있는 맨 앞 메뉴의 것(없으면 공통 글).
 //   입시 네 메뉴의 '이 메뉴 사용법' = 옛 입시 사용 안내 글(areas/admission/guide.ts)을 그대로(머리 줄의 제목만 빼고, 권한 범위 칩은 남김).
 //   모의고사의 '이 메뉴 사용법' = 하려는 일(단계·그림) 아래에 옛 모의고사 사용법 글(areas/scores/guide_text.ts)을 그대로(검수 Cf164 H1).
+//   실전특강도 같은 자리에 사용법 글(areas/class/guide_text.ts — 화면 표 위에서 옮긴 안내, 항목 117 Q4).
 //   그림은 WebM 영상(소리 없음, 재생·멈춤 단추 있음): 처음엔 첫 장면 정보만 받고, 창 안에 보이는 그림만 받아 재생한다(안 보이면 멈춤).
 //   움직임 줄이기를 켠 분에게는 저절로 재생하지 않고 첫 장면에 멈춘 채 둔다(첫 장면은 그려 둠).
 //   글·그림 이름은 content.ts, 그림 만들기는 npm run guide:clips(tests/e2e/guide_steps.ts).
@@ -14,15 +15,16 @@ import { icon } from "../../shared/ui/icons";
 import { openHelp } from "../../shared/ui/ui";
 import { guideMain as admissionGuide } from "../../areas/admission/guide";
 import { mockGuideText } from "../../areas/scores/guide_text";
-import { can, type App } from "../app";
+import { classGuideText } from "../../areas/class/guide_text";
+import { can, type App, wsName } from "../app";
 import { BY_MENU, GENERAL_BASE, GENERAL_BY_MENU, type GuideStep, type GuideTask } from "./content";
 import "./guide.css";
 
 const CLIPS = import.meta.glob<string>("./clips/*.webm", { eager: true, query: "?url", import: "default" });
 const clipUrl = (name: string): string | undefined => CLIPS[`./clips/${name}.webm`];
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-/** 메뉴별 옛 사용법 글(하려는 일 아래에 그대로 둠) */
-const LEGACY: Record<string, () => TemplateResult> = { mock: mockGuideText };
+/** 메뉴별 사용법 글(하려는 일 아래에 둠): 모의고사 = 옛 글 그대로, 실전특강 = 화면 표 위에서 옮긴 안내 */
+const LEGACY: Record<string, (app: App) => TemplateResult> = { mock: mockGuideText, class: (app) => classGuideText(wsName(app)) };
 
 // 보이는 그림만 받고 재생(안 보이면 멈춤). 움직임 줄이기면 받기만 하고 재생은 하지 않는다.
 // 다른 일을 고르면 같은 video 칸에 그림(src)만 바뀌어 보임 알림이 다시 오지 않는다 — 보이는 칸은 기억해 두고 새 그림을 받으면 이어 재생.
@@ -77,7 +79,7 @@ export function openGuide(): void {
       e.preventDefault(); go(k);
       requestAnimationFrame(() => document.getElementById(`gd-tab-${k}`)?.focus());
     };
-    const old = st.tab === "menu" && legacy ? html`<section class="gd-old" aria-labelledby="gd-old-h"><h3 id="gd-old-h">${mine!.name} 사용법 글</h3>${legacy()}</section>` : nothing;
+    const old = st.tab === "menu" && legacy ? html`<section class="gd-old" aria-labelledby="gd-old-h"><h3 id="gd-old-h">${mine!.name} 사용법 글</h3>${legacy(A!)}</section>` : nothing;
     const body = st.tab === "menu" && adm ? html`<div class="gd-legacy">${admissionGuide(A!)}</div>`
       : task ? html`<div class="gd-body">
         <nav class="gd-tasks" aria-label="하려는 일"><div class="grp">하려는 일</div>${tasks.map((t) => html`<button class="gd-task ${t === task ? "on" : ""}" aria-current=${t === task ? "true" : "false"}

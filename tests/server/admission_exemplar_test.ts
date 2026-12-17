@@ -159,11 +159,14 @@ Deno.test({ name: "추출: 뽑기 → 걸러서 바로 저장(생기부에 없�
     ["sci_research", "text", "가상 탐구 문장으로 물의 끓는점을 조사함"], ["math_research", "text", S2], ["seteuk_math", "text", S5], ["behavior_gifted", "text", S6], ["clubs", "name", "가상 과학 동아리"],
   ]);
   eq([...new Set(rows.map((r) => `${r.outcome}|${r.file_id}|${r.created_by}`))], [`sci_doc|${F.a}|xad@test.kr`]);
+  // 새로 저장한 줄 번호(saved_ids, 항목 116): 화면이 거름 조건과 상관없이 '신규'를 붙이는 데 씀 — 이 파일에서 넣은 줄 번호와 같음
+  eq(j.result.saved_ids, (await sql`select id::int as id from admission.exemplars where file_id = ${F.a} order by id`).map((r) => r.id), "saved_ids = 넣은 줄 번호");
   const [lg] = await sql`select detail from core.audit_log where action = '합격 사례 추출 저장' order by id desc limit 1`;
   eq(lg.detail, { file_id: F.a, found: 5, added: 5, skipped: 0, plain_dropped: 0, dropped: 2, keep: "skipped" }, "기록은 개수만");
   // 다른 파일(생기부 문장이 없는 글) → 이름형(동아리 이름)만 남고 그것도 이미 있는 사례라 건너뜀
   const j2 = await waitJob(ok200(await W(T.ad, "admExExtractStart", { file_id: F.b })).job_id);
   eq([j2.status, j2.message, j2.result.added, j2.result.skipped], ["done", "추출을 마쳤습니다: 0건 저장 · 1건은 이미 있는 사례와 겹쳐 건너뜀", 0, 1]);
+  eq(j2.result.saved_ids, [], "넣은 줄이 없으면 빈 목록");
   // 바꾼 글자가 200자 미만이면 시작 전에 막음
   await sql`update admission.exemplar_files set parsed_text = ${"가상 짧은 글"} where id = ${F.b}`;
   eq((await W(T.ad, "admExExtractStart", { file_id: F.b, redo: true })).json.error, "바꾼 글자가 너무 짧아(200자 미만) 추출할 수 없습니다. 원본 PDF를 확인해 주세요.");

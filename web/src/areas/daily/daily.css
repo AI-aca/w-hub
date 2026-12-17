@@ -12,7 +12,7 @@
 .daily-period{font-size:var(--fs-m);color:var(--ink2);white-space:nowrap;margin-left:var(--sp-1)}
 .daily table.t.rep tr.grp td{background:var(--neutral-soft);color:var(--ink2);font-weight:700;font-size:var(--fs-s)}
 .daily .kpis{margin:0 0 var(--sp-3)}
-.daily-seg{flex-wrap:wrap;margin:0 0 var(--sp-2);max-width:560px}
+.daily-seg{margin:0 0 var(--sp-2);max-width:min(560px,100%)} /* 꺾지 않고 한 줄 — 좁으면 공용 .seg 규칙대로 가로 밀기(390 에서 '가등록' 하나만 둘째 줄로 꺾이던 것, 항목 117 D4) */
 .daily-sum{margin-top:var(--sp-3);font-size:var(--fs-m);color:var(--ink2)}
 .daily-msg{padding:var(--sp-3) var(--sp-3);border-radius:var(--r-m);background:var(--warn-soft);color:var(--warn);font-size:var(--fs-m)}
 .daily-lock{margin:0 0 var(--sp-3);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);background:var(--warn-soft);color:var(--warn);font-size:var(--fs-m)}

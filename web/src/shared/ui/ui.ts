@@ -149,6 +149,12 @@ export function every(ms: number, fn: () => Promise<boolean | void> | boolean | 
 let loopDepth = 0;
 /** 지금 주기 작업(every) 안에서 부르는 중인지 — net.ts 가 배경 확인 요청을 가린다 */
 export const inLoop = (): boolean => loopDepth > 0;
+/** 주기 작업 밖에서 한 번 보내는 배경 확인(예: 화면에 들어오자마자 보내는 '함께 보는 중' 신호) — f 가 곧바로 부르는 요청을 every 안처럼 배경으로 센다.
+ *  방금 누른 링크·단추의 요청으로 잡히지 않는다: 저장 동작인 신호가 누른 링크를 '바쁨(다시 누름 막음)'으로 만들어 다음 누름이 버려지던 것(항목 117 열람 내신 [성적 입력]) */
+export function inBackground<T>(f: () => T): T {
+  loopDepth++;
+  try { return f(); } finally { loopDepth--; }
+}
 /** 한 번만 ms 뒤에 fn(공용 장치, 타이머는 이 파일에만). 돌려받은 함수로 취소한다 */
 export function after(ms: number, fn: () => void): () => void {
   const t = setTimeout(fn, ms);

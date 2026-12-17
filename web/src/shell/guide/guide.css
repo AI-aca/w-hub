@@ -33,7 +33,7 @@ button.item.gd-row{width:100%;border:0;background:transparent;font:inherit;text-
 .gd-legacy>.head{padding:0 0 var(--sp-3);border:0;background:transparent}
 .gd-legacy>.head>:not(.hrow),.gd-legacy>.head .hrow>.title{display:none}
 .gd-legacy>.content{padding:0;overflow:visible}
-/* 모의고사: 하려는 일 아래 옛 사용법 글(areas/scores/guide_text.ts, 모양은 옛 .mk-help 그대로) */
+/* 모의고사 · 실전특강: 하려는 일 아래 사용법 글(areas/scores/guide_text.ts · areas/class/guide_text.ts, 모양은 옛 .mk-help 그대로) */
 .gd-old{border-top:1px solid var(--line);padding-top:var(--sp-3);max-width:720px}
 .gd-old>h3{margin:0;font-size:var(--fs-l)}
 .mk-help h3{margin:var(--sp-3) 0 var(--sp-1);font-size:var(--fs-m)}
