@@ -7,7 +7,7 @@ import { defineAction } from "../../lib/registry.ts";
 import { fail, numOpt } from "../../lib/util.ts";
 import { verIn } from "../../lib/bank_data.ts";
 import { resum } from "../../lib/diag_grade.ts";
-import { afterAi, aiGradeAttempt } from "../../lib/diag_ai.ts";
+import { afterAi, aiGradeAttempt, diagAiOff } from "../../lib/diag_ai.ts";
 import { attemptOf, DIAG, scoreIn } from "../../lib/diag_data.ts";
 
 const plain = (h: unknown) => String(h ?? "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
@@ -36,7 +36,7 @@ export default [
     name: "diagGradeList", who: { area: DIAG, need: "editor" },
     run: async ({ tx, ws, body }) => {
       const st = typeof body.status === "string" && ["ungraded", "graded", "confirmed"].includes(body.status) ? body.status : "";
-      return { ok: true, rows: await list(tx, ws, numOpt(body.paper_id, "시험지 번호"), st) };
+      return { ok: true, rows: await list(tx, ws, numOpt(body.paper_id, "시험지 번호"), st), ai_off: await diagAiOff(tx, ws) };
     },
   }),
 
@@ -45,7 +45,7 @@ export default [
     name: "diagGradeGet", who: { area: DIAG, need: "editor" },
     run: async ({ tx, ws, body }) => {
       const a = await attemptOf(tx, ws, body.attempt_id);
-      return { ok: true, attempt: a, items: await detail(tx, a.id) };
+      return { ok: true, attempt: a, items: await detail(tx, a.id), ai_off: await diagAiOff(tx, ws) };
     },
   }),
 
@@ -93,7 +93,7 @@ export default [
     after: async (prep, { ws }) => {
       const id = (prep as { id: number }).id;
       const r = await aiGradeAttempt(ws, id, Date.now() + 120_000);
-      return await afterAi(async (tx) => ({ ok: true, ...r, attempt: await attemptOf(tx, ws, id), items: await detail(tx, id) }));
+      return await afterAi(async (tx) => ({ ok: true, ...r, attempt: await attemptOf(tx, ws, id), items: await detail(tx, id), ai_off: await diagAiOff(tx, ws) }));
     },
   }),
 ];
