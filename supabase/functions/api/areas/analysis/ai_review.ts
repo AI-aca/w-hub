@@ -10,8 +10,8 @@ import { lockKey, paperKey, paperOf, putBackup, questionsIn, questionsOf, sameQs
 import { PAPER_LIMIT } from "../../lib/paper_calc.ts";
 import { subjectIn } from "../../lib/naesin_scope.ts";
 import { writePaper } from "./papers.ts";
-import { codeIssues, EXAM_KEY_KO, EXAM_KEYS, type ExamKey, isExamKey, listFields, PROMPT_AREA, TRANSCRIPT_MAX } from "../../lib/exam_ai.ts";
-import { AREA, codeLists, type Draft, keyBody, needState, runOf } from "../../lib/exam_ai_run.ts";
+import { codeIssues, EXAM_KEY_KO, EXAM_KEYS, type ExamKey, isExamKey, listFields, PROMPT_AREA, TRANSCRIPT_MAX, EXAM_ADDON } from "../../lib/exam_ai.ts";
+import { AREA, checksOf, codeLists, type Draft, keyBody, needState, runOf } from "../../lib/exam_ai_run.ts";
 import { buildQmap, figuresNow, type Qmap } from "../../lib/exam_ai_fig.ts";
 import { directPage, viewUrl } from "../../lib/exam_ai_store.ts";
 
@@ -50,6 +50,8 @@ export default [
       const u = await tx`update exam_analysis.ai_pages set transcript_edit = ${t === null ? null : tx.json(t as never)}, edited_by = ${me.email}, edited_at = now()
         where run_id = ${r.id} and page_key = ${str(b.page_key, 10)} and status = 'read' returning id`;
       if (!u.length) fail("읽은 쪽이 아닙니다.", 404, "not_found");
+      // 고친 이력(0037 ai_page_edits): 고칠 때마다 한 줄(null = AI 원본으로 되돌림)
+      await tx`insert into exam_analysis.ai_page_edits (run_id, page_key, transcript, edited_by) values (${r.id}, ${str(b.page_key, 10)}, ${t === null ? null : tx.json(t as never)}, ${me.email})`;
       return { ok: true };
     },
   }),
@@ -63,6 +65,11 @@ export default [
       if (r.status === "confirmed") return { ok: true, again: true, paper_id: r.paper_id };
       needState(r, ["review"], "확정");
       if (Number(b.draft_ver) !== r.draft_ver) return { ok: true, conflict: true, draft: true, draft_ver: r.draft_ver };
+      // 확인 거리(checksOf todo — AI 확인 필요 줄·읽지 않은 쪽·문항 수/분석 대조·과목·원문 고침·시험 정보·총평)를 선생님이 하나씩 확인했다고 보내야 확정(총괄 ㉰).
+      //   보낸 확인(acks)에 없는 것이 남으면 저장하지 않고 남은 것을 돌려준다(화면이 확인 칸을 다시 보임)
+      const acks = new Set(Array.isArray(b.acks) ? (b.acks as unknown[]).map((x) => String(x).slice(0, 80)) : []);
+      const left = (await checksOf(tx, r.id)).todo.filter((t) => !acks.has(t.key));
+      if (left.length) return { ok: true, need_ack: true, todo: left };
       const k = await paperKey(tx, ws, access!, keyBody(r));
       const d = r.draft ?? { questions: [], comment: "", author: "" };
       const qs = questionsIn(d.questions, k.year, k.grade);
@@ -72,7 +79,8 @@ export default [
       if (bad.length) fail(`선택 목록에 없는 값이 있습니다: ${bad.slice(0, 5).map((x) => `${x.row}번째 줄 ${x.field} '${x.value}'`).join(", ")}${bad.length > 5 ? ` 외 ${bad.length - 5}개` : ""}. 목록에서 고른 뒤 확정해 주세요.`, 400, "bad_value");
       await lockKey(tx, k);
       const p = await paperOf(tx, ws, k, true);
-      if (b.force !== true && (p?.ver ?? 0) !== r.base_paper_ver) {
+      // 판(ver)과 시험 번호를 함께 본다: 시작 뒤 지워지고 다시 만들어져 판이 우연히 같아도 충돌(검수 Rv265 L-1). 0037 전 분석(base_paper_id null)은 판만
+      if (b.force !== true && ((p?.ver ?? 0) !== r.base_paper_ver || (r.base_paper_id !== null && (p?.id ?? 0) !== r.base_paper_id))) {
         return { ok: true, conflict: true, exists: !!p, ver: p?.ver ?? 0, at: p?.updated_at ?? null, by: p?.by_name ?? "" };
       }
       if (!p) await subjectIn(tx, k.center_id, k.subject, true);
@@ -133,7 +141,7 @@ export default [
         prompts: EXAM_KEYS.map((key) => {
           const all = rows.filter((x) => x.key === key), now = all[0];
           return {
-            key, label: EXAM_KEY_KO[key], version: now?.version ?? 0, content: now?.content ?? "", at: now?.created_at ?? null, by: now?.created_by ?? "",
+            key, label: EXAM_KEY_KO[key], addon: key === "read" ? `${EXAM_ADDON.read}\n\n(스캔 PDF 를 한 번에 읽을 때 더):\n${EXAM_ADDON.readpdf}` : "", version: now?.version ?? 0, content: now?.content ?? "", at: now?.created_at ?? null, by: now?.created_by ?? "",
             versions: all.slice(0, 20).map((x) => ({ version: x.version, at: x.created_at, by: x.created_by, note: x.note, chars: String(x.content).length })),
           };
         }),

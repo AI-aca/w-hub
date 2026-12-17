@@ -12,7 +12,9 @@ import { ask, errMsg, toast } from "../../shared/ui/ui";
 import { can, type App } from "../../shell/app";
 import { codesOf, loadList, loadMarks, subjectsOf } from "./state";
 import { openEditor } from "./editor";
-import { act, AIS, type Draft, type GetRes, type Job, resetAi, retryRotate, type Run, tick, upStalled } from "./ai_state";
+import { act, AIS, type Draft, type GetRes, type Job, resetAi, retryRotate, rotateUp, type Run, tick, upStalled } from "./ai_state";
+import type { Deg } from "./ai_image";
+import { openTranscript } from "./ai_text";
 import { META_KO, metaTable, openMeta } from "./ai_meta";
 
 const STEPS = ["① 쪽 방향 확인", "② 시험지 글자 읽기", "③ 문항 분석", "④ 총평 쓰기"];
@@ -116,6 +118,8 @@ function review(app: App, r: Run, ed: boolean): TemplateResult {
     ${unknown.length ? html`<p class="note">시험지에서 확인 못 한 정보: ${unknown.join(", ")}</p>` : nothing}
     ${gapNotes().map((g) => html`<p class="ai-warn" role="alert">${g}</p>`)}
     ${checkNotes(r).map((g) => html`<p class=${g.warn ? "ai-warn" : "note"} role=${g.warn ? "alert" : "status"} data-testid="ai-check">${g.t}</p>`)}
+    ${AIS.got?.checks?.summary_stale && ed ? html`<p class="ai-warn" role="alert">총평을 쓴 뒤에 문항 표를 고쳤습니다. 고친 표로 총평을 다시 쓰려면 <button class="btn sm" @click=${() => void redo(app, "summary")}>총평 다시</button></p>` : nothing}
+    ${(AIS.got?.checks?.orient ?? []).map((o) => html`<p class="note" role="status">${o.page} 쪽: AI 가 방향을 정하지 못했습니다${o.note ? `(${o.note})` : ""}. [쪽 그림 보기]로 확인해 주세요.</p>`)}
     ${AIS.got?.checks?.stale && ed ? html`<p class="ai-warn" role="alert">분석한 뒤에 시험지 원문을 고쳤습니다. 고친 원문으로 다시 분석하려면 <button class="btn sm" @click=${() => void redo(app, "analyze")}>분석 다시</button></p>` : nothing}
     ${outs ? html`<p class="ai-warn" role="alert">선택 목록에 없는 값 ${outs}칸(빨간 칸) — 목록에서 고른 뒤 확정할 수 있습니다.</p>` : nothing}
     <div class="gridwrap tbox"><table class="g full" aria-label="AI 분석 초안" style="min-width:1180px">
@@ -128,13 +132,44 @@ function review(app: App, r: Run, ed: boolean): TemplateResult {
       <label class="fld"><span>총평 작성자</span><input aria-label="초안 총평 작성자" maxlength="40" ?disabled=${ro} .value=${live(d.author)} @change=${(e: Event) => { d.author = (e.target as HTMLInputElement).value; saveDraft(app); }}></label>
       <label class="fld full"><span>문항 분석 총평(AI 초안)</span><textarea ${grow()} aria-label="초안 문항 분석 총평" ?disabled=${ro} .value=${live(d.comment)}
         @change=${(e: Event) => { d.comment = (e.target as HTMLTextAreaElement).value; saveDraft(app); }}></textarea></label></div>
+    ${ed ? todoList(app) : nothing}
     ${ed ? html`<div class="an-tools" style="margin-top:12px">
       <button class="btn" @click=${() => void pages()}>쪽 그림 보기</button>
+      <button class="btn" @click=${() => void openTranscript(app)}>원문 보기·고치기</button>
       <button class="btn" @click=${() => void redo(app, "analyze")}>분석 다시</button>
       <button class="btn" @click=${() => void redo(app, "summary")}>총평 다시</button>
       <button class="btn" @click=${() => void cancel(app)}>분석 취소</button><span class="sp"></span>
-      <button class="btn pri" ?disabled=${AIS.saving || AIS.confirming || outs > 0 || !d.questions.length} @click=${() => void confirmRun(app)}>${AIS.confirming ? "확정하는 중…" : "확정 저장"}</button></div>` : nothing}
+      <button class="btn pri" ?disabled=${AIS.saving || AIS.confirming || outs > 0 || !d.questions.length || todoLeft() > 0} @click=${() => void confirmRun(app)}>${AIS.confirming ? "확정하는 중…" : "확정 저장"}</button></div>` : nothing}
     </div></div>`;
+}
+/** 확정 전 확인(서버 todo): 하나씩 확인했다고 눌러야 [확정 저장]이 켜진다(총괄 ㉰ · 독립 점검 Rvk98 꼭 고칠 것 5) */
+const todoOf = () => AIS.got?.checks?.todo ?? [];
+const todoLeft = () => todoOf().filter((t) => !AIS.acks.has(t.key)).length;
+function todoList(app: App): TemplateResult {
+  const ts = todoOf();
+  if (!ts.length) return html``;
+  return html`<fieldset class="ai-todo" style="margin-top:12px" data-testid="ai-todo"><legend>확정 전에 확인할 것 ${ts.length - todoLeft()}/${ts.length}</legend>
+    ${ts.map((t) => html`<label class="ck" style="display:block"><input type="checkbox" .checked=${live(AIS.acks.has(t.key))}
+      @change=${(e: Event) => { if ((e.target as HTMLInputElement).checked) AIS.acks.add(t.key); else AIS.acks.delete(t.key); app.redraw(); }}> 확인함 — ${t.text}</label>`)}</fieldset>`;
+}
+/** 쪽 방향 확인(상태 rotate): AI 가 고른 각도(못 정한 쪽은 0 + 표시)를 선생님이 보고 고친 뒤 [이 방향으로 읽기] — 자동으로 돌리지 않는다(총괄 ㉳ · 독립 점검 Rvk98 꼭 고칠 것 8).
+ *  그림은 지금 각도만큼 돌려 보여 준다(바로 선 모양이 되면 맞음) */
+const DEGS: Deg[] = [0, 90, 180, 270];
+function rotateCard(app: App, ed: boolean): TemplateResult {
+  const ps = AIS.got?.pages ?? [], id = AIS.runId;
+  for (const p of ps) if (!(p.page_key in AIS.thumbs)) {
+    AIS.thumbs[p.page_key] = "";
+    void api<{ url: string }>("anaAiImage", { run_id: id, page_key: p.page_key, which: "thumb" }).then((x) => { if (AIS.runId === id) { AIS.thumbs[p.page_key] = x.url; app.redraw(); } }, () => {});
+  }
+  const busy = AIS.rotating === id;
+  return html`<div class="card ai-card" role="region" aria-label="쪽 방향 확인"><div class="ch"><h3>쪽 방향 확인</h3>
+    <span class="note">그림이 바로 서 보이면 맞습니다. 누운 쪽은 각도를 고른 뒤 [이 방향으로 읽기]를 눌러 주세요.</span></div>
+    <div class="cb"><div class="ai-rot">${ps.map((p) => { const d = AIS.rotPick[p.page_key] ?? 0, u = AIS.thumbs[p.page_key];
+      return html`<figure data-testid="ai-rot-page"><div class="ai-rot-img">${u ? html`<img src=${u} alt=${`${p.seq}쪽`} style=${`transform:rotate(${d}deg)`}>` : html`<span class="note">불러오는 중…</span>`}</div>
+        <figcaption>${p.seq}쪽${p.rotate_cw === null ? html` <span class="chip bad">AI 가 방향을 정하지 못함</span>` : nothing}
+        <select aria-label=${`${p.seq}쪽 돌릴 각도`} ?disabled=${!ed || busy} @change=${(e: Event) => { AIS.rotPick[p.page_key] = Number((e.target as HTMLSelectElement).value) as Deg; app.redraw(); }}>
+          ${DEGS.map((x) => html`<option value=${x} ?selected=${x === d}>${x ? `시계 방향 ${x}°` : "그대로"}</option>`)}</select></figcaption></figure>`; })}</div>
+    ${ed ? html`<div class="an-tools" style="margin-top:8px"><button class="btn pri" ?disabled=${busy} @click=${() => void rotateUp(app, id)}>${busy ? "돌린 그림 올리는 중…" : "이 방향으로 읽기"}</button></div>` : nothing}</div></div>`;
 }
 /** 줄 삭제: 한 번 묻는다(되돌리기 없음 — 검수 Rv267Km6). AI 문항 id 도 같이 뺀다 */
 async function delRow(app: App, d: Draft, i: number): Promise<void> {
@@ -215,7 +250,7 @@ async function reloadDraft(app: App): Promise<void> {
   app.redraw();
 }
 
-type ConfirmRes = { paper_id?: number; n?: number; conflict?: boolean; draft?: boolean; exists?: boolean; by?: string; again?: boolean };
+type ConfirmRes = { paper_id?: number; n?: number; conflict?: boolean; draft?: boolean; exists?: boolean; by?: string; again?: boolean; need_ack?: boolean; todo?: { key: string; text: string }[] };
 async function confirmRun(app: App): Promise<void> {
   if (AIS.confirming) return;
   AIS.confirming = true; app.redraw();
@@ -224,7 +259,13 @@ async function confirmRun(app: App): Promise<void> {
 async function confirmOnce(app: App, force: boolean): Promise<void> {
   await saveChain;
   try {
-    const r = await api<ConfirmRes>("anaAiConfirm", { run_id: AIS.runId, draft_ver: AIS.draftVer, force });
+    const r = await api<ConfirmRes>("anaAiConfirm", { run_id: AIS.runId, draft_ver: AIS.draftVer, force, acks: [...AIS.acks] });
+    if (r.need_ack) {
+      // 그사이 확인 거리가 바뀜(다른 분이 원문·표를 고침 등) — 새 목록을 받아 다시 확인받는다
+      await reloadDraft(app);
+      toast(`확인할 것이 ${r.todo?.length ?? ""}개 남았습니다. 확인한 뒤 다시 [확정 저장]을 눌러 주세요.`, "bad");
+      return;
+    }
     if (r.conflict && r.draft) {
       // 초안 번호가 다름 = 다른 분이 검수 초안을 먼저 고침. '다른 길 저장'이 아니므로 덮어쓰기를 묻지 않고 새 초안을 불러와 다시 확인받는다
       await reloadDraft(app);
@@ -251,6 +292,7 @@ export function aiCard(app: App): TemplateResult {
   const r = g.run, ed = can(app, "analysis", "editor");
   if (["confirmed", "cancelled"].includes(r.status)) return html``;
   if (r.status === "review") return review(app, r, ed);
+  if (r.status === "rotate") return html`${progress(app, r, g.job, ed)}${rotateCard(app, ed)}`;
   return html`${progress(app, r, g.job, ed)}${r.status === "meta" && r.meta_check ? html`<div class="card ai-card"><div class="cb">${metaTable(r.meta_check)}</div></div>` : nothing}`;
 }
 AIS.onMeta = openMeta;

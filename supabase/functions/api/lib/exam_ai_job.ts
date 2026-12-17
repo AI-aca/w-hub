@@ -14,11 +14,11 @@ import { errLog } from "./errlog.ts";
 import { log } from "./audit.ts";
 import { Fail, fail } from "./util.ts";
 import { stepDeadline } from "./admission_ai.ts";
-import { analyzeKey, analyzeOf, examStats, imageJson, orientOf, pdfJson, readOf, readPdfOf, stepPrompts, textJson, textOnly } from "./exam_ai.ts";
+import { analyzeKey, analyzeOf, examStats, imageJson, orientOf, pdfJson, readOf, readPdfOf, stepPrompts, textJson, textOnly, EXAM_ADDON } from "./exam_ai.ts";
 import { MAX_PAGES, pageImage, pdfFile } from "./exam_ai_store.ts";
 import { PDF_PAGE, PDF_PAGES, pdfNumbers, pdfPageCount } from "./exam_ai_pdf.ts";
 import { judgeMeta, mergeMeta, type MetaCheck } from "./exam_ai_meta.ts";
-import { AREA, codeLists, curKey, type Draft, type ExamJobKind, layoutOf, newJob, newReadJob, READ_CHUNK, runById, type RunRow } from "./exam_ai_run.ts";
+import { AREA, codeLists, curKey, qsSig, type Draft, type ExamJobKind, layoutOf, newJob, newReadJob, READ_CHUNK, runById, type RunRow } from "./exam_ai_run.ts";
 import { analysisIssues, analyzeInput, transcriptItems } from "./exam_ai_qs.ts";
 
 export const STEP_LIMIT_MIN = 7;
@@ -36,9 +36,19 @@ async function failJob(tx: Tx, id: string, msg: string): Promise<void> {
   await tx`update exam_analysis.ai_runs set error = ${msg}, updated_at = now() where job_id = ${id}`;
 }
 
-/** 다음 단계 잡기(작업 시작·진행 확인이 부름) — 입시 claimStep 과 같은 규칙 */
+/** 잠금 차례(교착 막기): 분석 줄(exam_analysis.ai_runs) → 작업 줄(core.jobs). 두 표를 함께 고치는 길은 모두 이 차례로 잡는다.
+ *  동작(취소·다시·확정·시험 정보·원문 고치기·올림 확인)은 runOf/runById(lock)로 분석 줄을 먼저 잡고, 작업 쪽(단계 잡기·단계 저장)도 작업 줄보다 분석 줄을 먼저 잡는다.
+ *  예전에는 단계 저장이 작업 줄 → 분석 줄이라 취소(분석 줄 → 작업 줄)와 서로 기다려 교착(40P01)이 났다(dialog159 DB 기록 · 서버 시험 ⑭) */
+async function lockRunOfJob(tx: Tx, jobId: string): Promise<void> {
+  const [t] = await tx`select (target->>'run_id')::bigint as run_id, status from core.jobs where id = ${jobId}`;
+  // 끝난 작업이면 잡을 것이 없어 분석 줄을 잠그지 않는다(열람·입력 화면이 몇 초마다 부름 — 초안 저장을 붙잡지 않게)
+  if (t?.run_id && ["queued", "running"].includes(t.status)) await tx`select id from exam_analysis.ai_runs where id = ${t.run_id} for update`;
+}
+
+/** 다음 단계 잡기(작업 시작·진행 확인이 부름) — 입시 claimStep 과 같은 규칙. 분석 줄을 먼저 잡는다(lockRunOfJob) */
 export async function claimStep(tx: Tx, id: string | null): Promise<Claim | null> {
   if (!id) return null;
+  await lockRunOfJob(tx, id);
   const [j] = await tx`select id::text as id, status, step, result,
       coalesce(heartbeat_at, started_at, created_at) < now() - make_interval(mins => ${STEP_LIMIT_MIN}) as stale from core.jobs where id = ${id} for update`;
   if (!j || !["queued", "running"].includes(j.status)) return null;
@@ -75,6 +85,7 @@ async function runStep(c: Claim): Promise<void> {
   if (!job) return;
   const ws = job.workspace_id, runId = Number(job.target.run_id), r0 = obj(job.result), plan = r0.plan as string[], step = plan[c.step], until = stepDeadline();
   const save = (fn: Write) => db(async (tx) => {
+    await tx`select id from exam_analysis.ai_runs where id = ${runId} for update`; // 분석 줄 먼저(잠금 차례 — lockRunOfJob)
     const [j] = await tx`select status, step, result->>'run' as run from core.jobs where id = ${c.id} for update`;
     if (j?.status === "running" && j.step === c.step && j.run === c.run) await fn(tx);
   });
@@ -149,7 +160,7 @@ async function readStep(ws: string, runId: number, ids: number[], until: number)
   const res = await pool(prep.pages, async (pg) => {
     try {
       const input = JSON.stringify({ page_id: pg.page_key, subjects: prep.subjects });
-      const { data } = await imageJson(prep.p.key, await pageImage(pg.fixed_path || pg.image_path), `${prep.p.text.common}\n\n${prep.p.text.read}\n\n[입력]\n${input}`, until);
+      const { data } = await imageJson(prep.p.key, await pageImage(pg.fixed_path || pg.image_path), `${prep.p.text.common}\n\n${prep.p.text.read}\n\n${EXAM_ADDON.read}\n\n[입력]\n${input}`, until);
       return { id: pg.id, ok: true as const, ...readOf(data) };
     } catch (e) { return { id: pg.id, ok: false as const, error: errText(e) }; }
   });
@@ -183,7 +194,7 @@ async function readPdfStep(ws: string, runId: number, fileSeq: number, until: nu
     pdf: true, file: `f${fileSeq}`, pdf_pages: count,
     page_id_rule: `f${fileSeq}p<PDF 의 실제 쪽 번호(1부터). 표지·빈 쪽도 세고, 읽지 않은 쪽이 있어도 뒤 쪽 번호를 당기지 않는다>`, subjects: prep.subjects,
   });
-  const { data } = await pdfJson(prep.p.key, pdf, `${prep.p.text.common}\n\n${prep.p.text.read}\n\n[입력]\n${input}`, until);
+  const { data } = await pdfJson(prep.p.key, pdf, `${prep.p.text.common}\n\n${prep.p.text.read}\n\n${EXAM_ADDON.read}\n\n${EXAM_ADDON.readpdf}\n\n[입력]\n${input}`, until);
   // 쪽 번호를 믿으면 실제 쪽 번호 차례·열쇠, 못 믿으면 받은 차례 열쇠 + pdf_page null(그림만 빠짐 — 분석은 그대로)
   const rd = pdfNumbers(readPdfOf(data, Math.max(0, prep.room)), count);
   const pages = rd.pages.map((x, i) => ({ ...x, transcript: { ...x.transcript, [PDF_PAGE]: rd.nums?.[i] ?? null, [PDF_PAGES]: count } }));
@@ -247,7 +258,7 @@ async function summaryStep(ws: string, runId: number, until: number): Promise<St
     const order = (await codeLists(tx, ws, r!.subject, r!.level, r!.grade, r!.school_year)).difficulty;
     return { r: r!, order, p: await stepPrompts(tx, ws, ["common", "summary"]) };
   });
-  const qs = prep.r.draft!.questions, stats = examStats(qs, prep.order);
+  const qs = prep.r.draft!.questions, stats = { ...examStats(qs, prep.order), sig: qsSig(qs) };
   const input = { exam: examInfo(prep.r), stats, questions: qs.map((q) => ({ no: q.no, form: q.form, unit: q.unit, difficulty: q.difficulty, content: q.content })) };
   const { text } = await textOnly(prep.p.key, `${prep.p.text.common}\n\n${prep.p.text.summary}\n\n[입력]\n${JSON.stringify(input)}`, until);
   const summary = text.trim().slice(0, 10000);
@@ -284,8 +295,9 @@ async function finishPhase(tx: Tx, ws: string, kind: ExamJobKind, runId: number,
   const stopAt = async (msg: string) => { await tx`update exam_analysis.ai_runs set error = ${msg}, updated_at = now() where id = ${runId}`; return msg; };
   if (kind === "exam_orient") {
     if (failed) return await stopAt(`${failed}쪽의 방향을 확인하지 못했습니다. [다시 하기]를 눌러 주세요.`);
-    const [{ n }] = await tx`select count(*)::int as n from exam_analysis.ai_pages where run_id = ${runId} and rotate_cw in (90, 180, 270)`;
-    if (n) { await tx`update exam_analysis.ai_runs set status = 'rotate', updated_at = now() where id = ${runId}`; return `쪽 방향을 확인했습니다. 돌릴 쪽 ${n}장`; }
+    // 돌릴 쪽이나 AI 가 방향을 정하지 못한 쪽(null)이 있으면 'rotate' 에서 선생님이 각도를 확인·고친 뒤 올린다(자동으로 돌리지 않음 — 독립 점검 Rvk98 꼭 고칠 것 8 · 총괄 ㉳)
+    const [{ n }] = await tx`select count(*)::int as n from exam_analysis.ai_pages where run_id = ${runId} and (rotate_cw in (90, 180, 270) or rotate_cw is null)`;
+    if (n) { await tx`update exam_analysis.ai_runs set status = 'rotate', updated_at = now() where id = ${runId}`; return `쪽 방향을 확인했습니다. 방향을 확인할 쪽 ${n}장`; }
     await tx`update exam_analysis.ai_runs set status = 'reading', updated_at = now() where id = ${runId}`;
     await newReadJob(tx, ws, by, runId);
     return "쪽 방향을 확인했습니다.";

@@ -16,6 +16,15 @@ export type ExamKey = typeof EXAM_KEYS[number];
 export const EXAM_KEY_KO: Record<ExamKey, string> = {
   common: "공통", orient: "① 쪽 방향", read: "② 원문 읽기", analyze_basic: "③ 문항 분석(수학·과학)", analyze_english: "③ 문항 분석(영어)", summary: "④ 총평",
 };
+/** 서버가 원장님 지시문 뒤에 덧붙이는 글(원장님 지시문 원문은 바꾸지 않는다 — 총괄 ㉲). 앱이 쓰는 칸을 받으려는 것. 설정 화면(anaAiPrompts addon)에 그대로 보인다.
+ *  read = ② 쪽 그림 · readpdf = ② 스캔 PDF 한 번에(쪽 배열 · 누운 쪽 각도) */
+export const EXAM_ADDON = {
+  read: "[앱 덧붙임] 위 출력 JSON 에 detected_meta 키를 하나 더한다. 그 쪽에 인쇄된 시험 정보만 적는다: " +
+    '{"school":{"text":""},"year":{"text":"","value":null},"grade":{"text":"","value":null},"semester":{"text":"","value":null},"period":{"text":"","value":null},"subject":{"text":"","value":null}}. ' +
+    "text 는 인쇄된 글자 그대로, value 는 학년도·학년·학기는 숫자, period 는 '중간'·'기말' 중 하나, subject 는 과목 이름이다. 인쇄되지 않은 칸은 null 로 둔다. 시험 정보가 없는 쪽은 detected_meta 를 null 로 둔다.",
+  readpdf: "[앱 덧붙임] 입력은 시험지 PDF 파일 하나다. 쪽마다 위 출력 형식의 JSON 객체를 만들고, 쪽 차례대로 담은 JSON 배열 하나만 출력한다. 각 쪽의 page_id 는 [입력]의 page_id_rule 을 따른다. " +
+    "누운 쪽도 바로 세워 읽고, 그 쪽 객체에 rotate_cw(그 쪽을 바로 세우려면 시계 방향으로 돌릴 각도 0·90·180·270)를 적는다.",
+} as const;
 export const analyzeKey = (layout: string): ExamKey => (layout === "english" ? "analyze_english" : "analyze_basic");
 /** 이 과목 형식(layout)의 분석 한 번에 필요한 지시문 */
 export const needKeys = (layout: string): ExamKey[] => ["common", "orient", "read", analyzeKey(layout), "summary"];
@@ -99,7 +108,8 @@ export function readOf(d: unknown): { transcript: Record<string, unknown>; page_
 /** ② 스캔 PDF 원문 응답: 쪽 배열([{page_id, kind, …}, …] 또는 {pages: [...]}). 쪽마다 readOf 와 같은 검사.
  *  받은 차례 그대로. 실제 쪽 번호·차례는 exam_ai_pdf.ts pdfNumbers 가 정한다. 쪽 수는 max 이하 */
 export function readPdfOf(d: unknown, max: number): { transcript: Record<string, unknown>; page_kind: string }[] {
-  const list = Array.isArray(d) ? d : obj(d).pages;
+  // 쪽 배열 · {pages: [...]} · 쪽 객체 하나(원장님 지시문 그대로의 한 쪽 모양 — 독립 점검 Rvk98 꼭 고칠 것 7)
+  const o = obj(d), list = Array.isArray(d) ? d : Array.isArray(o.pages) ? o.pages : (o.page_id !== undefined || Array.isArray(o.questions)) ? [o] : undefined;
   if (!Array.isArray(list) || !list.length) fail("AI가 PDF 에서 읽은 쪽이 없습니다.", 502, "ai_failed");
   if ((list as unknown[]).length > max) fail(`AI가 읽은 쪽이 ${max}쪽을 넘습니다.`, 502, "ai_failed");
   return (list as unknown[]).map((x) => readOf(x));

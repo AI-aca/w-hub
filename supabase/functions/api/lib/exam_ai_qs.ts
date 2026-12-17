@@ -89,8 +89,8 @@ export function pointsSummary(items: TItem[]): { n: number; sum: number; known: 
 }
 
 /** 원문 한 쪽 검사(고치지 않음): 걸린 것마다 { number(문항 번호, 쪽 전체면 ''), reason } */
-export function readChecks(t0: unknown): { number: string; reason: string }[] {
-  const t = (t0 && typeof t0 === "object" ? t0 : {}) as Record<string, unknown>, out: { number: string; reason: string }[] = [];
+export function readChecks(t0: unknown): { number: string; reason: string; review?: boolean }[] {
+  const t = (t0 && typeof t0 === "object" ? t0 : {}) as Record<string, unknown>, out: { number: string; reason: string; review?: boolean }[] = [];
   const kind = str(t.kind, 20);
   if (kind && !KINDS.includes(kind)) out.push({ number: "", reason: `쪽 종류 '${kind}' 은 정해진 값이 아님` });
   const look = (number: string, bs: unknown) => {
@@ -106,6 +106,13 @@ export function readChecks(t0: unknown): { number: string; reason: string }[] {
   };
   for (const q0 of arr(t.questions)) { const q = (q0 ?? {}) as Record<string, unknown>; look(str(q.number, 40), q.blocks); }
   for (const s0 of arr(t.shared)) { const s = (s0 ?? {}) as Record<string, unknown>; look(`공통 ${str(s.applies_to, 40)}`, s.blocks); }
+  // AI 가 확인해 달라고 남긴 것(원문 2단계 review[] · 글 안의 〔판독 확인〕) — review = true 로 표시(검수 화면이 확정 전 확인 거리로 묻는다)
+  for (const r0 of arr(t.review)) {
+    const r = (r0 ?? {}) as Record<string, unknown>;
+    out.push({ number: str(r.number, 40), reason: `AI 확인 요청: ${[str(r.location, 80), str(r.reason, 200)].filter(Boolean).join(" — ") || "까닭 없음"}`, review: true });
+  }
+  const marks = (JSON.stringify(t).match(/〔판독 확인〕/g) ?? []).length;
+  if (marks && !arr(t.review).length) out.push({ number: "", reason: `〔판독 확인〕 ${marks}곳 — 원문에서 확인해 주세요`, review: true });
   return out.slice(0, 50);
 }
 

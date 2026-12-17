@@ -122,8 +122,8 @@ export default [
       });
       const p = await guardKey(tx, ws, k, b.dup_ok === true);
       const picked = { school_id: k.school_id, school_year: k.year, subject: k.subject, grade: k.grade, semester: k.semester, period: k.period };
-      const [r] = await tx`insert into exam_analysis.ai_runs (workspace_id, school_id, school_year, subject, grade, semester, period, picked, base_paper_ver, client_key, created_by)
-        values (${ws}, ${k.school_id}, ${k.year}, ${k.subject}, ${k.grade}, ${k.semester}, ${k.period}, ${tx.json(picked as never)}, ${p?.ver ?? 0}, ${ck}, ${me.email})
+      const [r] = await tx`insert into exam_analysis.ai_runs (workspace_id, school_id, school_year, subject, grade, semester, period, picked, base_paper_ver, base_paper_id, client_key, created_by)
+        values (${ws}, ${k.school_id}, ${k.year}, ${k.subject}, ${k.grade}, ${k.semester}, ${k.period}, ${tx.json(picked as never)}, ${p?.ver ?? 0}, ${p?.id ?? 0}, ${ck}, ${me.email})
         returning id::int as id`;
       const ids: number[] = [];
       for (const [i, f] of files.entries()) {
@@ -250,7 +250,7 @@ export default [
       const k = await paperKey(tx, ws, access!, sheetKey(curKey(r), check!), true);
       const p = await guardKey(tx, ws, k, b.dup_ok === true, r.id);
       await tx`update exam_analysis.ai_runs set school_id = ${k.school_id}, school_year = ${k.year}, subject = ${k.subject}, grade = ${k.grade}, semester = ${k.semester},
-                period = ${k.period}, meta_choice = 'sheet', base_paper_ver = ${p?.ver ?? 0}, status = 'analyzing', updated_at = now() where id = ${r.id}`;
+                period = ${k.period}, meta_choice = 'sheet', base_paper_ver = ${p?.ver ?? 0}, base_paper_id = ${p?.id ?? 0}, status = 'analyzing', updated_at = now() where id = ${r.id}`;
       const id = await newJob(tx, ws, me.email, r.id, "exam_analyze", ["analyze", "summary"]);
       await log(tx, me.email, "문항 분석 AI 시험 정보 바꿈", { run_id: r.id, from: keyBody(r), school_id: k.school_id }, ws, AREA);
       return { run_id: r.id, job_id: id, claim: await claimStep(tx, id) };

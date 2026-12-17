@@ -30,6 +30,9 @@ export interface Checks {
   points: { n: number; sum: number; known: number; missing: string[] };
   issues: { missing: string[]; dup: string[]; extra: string[] } | null;
   stale: boolean; items: number;
+  /** 총평을 쓴 뒤 표를 고쳤음 */ summary_stale?: boolean;
+  /** 방향을 정하지 못한 쪽(AI 가 rotate_cw null) */ orient?: { page: string; note: string }[];
+  /** 확정 전에 하나씩 확인해야 하는 것(서버 checksOf todo — anaAiConfirm acks) */ todo?: { key: string; text: string }[];
 }
 export interface GetRes { run: Run; ai: AiInfo | null; pages: Page[]; pdf_gaps?: PdfGap[]; job: Job | null; checks?: Checks | null }
 
@@ -40,6 +43,8 @@ export const AIS = {
   /** 확정 저장을 보내는 중(두 번 누름 막기) */ confirming: false,
   /** 미스매칭 창을 이미 띄운 분석·판정(같은 판정에 창을 거듭 띄우지 않게) */ metaShown: "",
   ready: null as null | { basic: Block | null; english: Block | null }, readyWs: "", readyBad: false,
+  /** 쪽 방향 확인(상태 rotate): 쪽마다 고른 각도 · 작은 그림 주소 · 어느 분석의 것인지 */ rotPick: {} as Record<string, Deg>, thumbs: {} as Record<string, string>, rotRun: 0,
+  /** 검수 화면에서 선생님이 확인했다고 누른 확인 거리(todo key) */ acks: new Set<string>(),
   /** 검수 초안(화면이 고치는 사본)과 그 번호 */ draft: null as Draft | null, draftVer: 0, saving: false,
   onMeta: null as null | ((app: App) => void),
 };
@@ -63,7 +68,7 @@ export async function loadReady(app: App): Promise<void> {
 
 export function resetAi(): void {
   AIS.stop?.();
-  Object.assign(AIS, { runId: 0, got: null, err: "", stop: null, rotating: 0, rotateErr: "", confirming: false, metaShown: "", draft: null, draftVer: 0, saving: false });
+  Object.assign(AIS, { runId: 0, got: null, err: "", stop: null, rotating: 0, rotateErr: "", confirming: false, metaShown: "", draft: null, draftVer: 0, saving: false, acks: new Set<string>(), rotRun: 0, rotPick: {}, thumbs: {} });
 }
 
 /** 문항 입력을 연 시험(keyStr)의 진행 중 분석 찾기(입력 권한만 — 열람은 anaAiCheck 를 부를 수 없음) */
@@ -96,13 +101,14 @@ export async function tick(app: App, withText = false): Promise<boolean> {
     if (g.run.draft && (AIS.draft === null || g.run.draft_ver > AIS.draftVer && !AIS.saving)) { AIS.draft = structuredClone(g.run.draft); AIS.draftVer = g.run.draft_ver; }
     const st = g.run.status, busy = !!g.job && ["queued", "running"].includes(g.job.status);
     if (st !== "rotate") AIS.rotateErr = "";
-    if (st === "rotate" && !busy && !AIS.rotateErr) void rotateUp(app, id);
+    // 'rotate': 선생님이 각도를 확인한 뒤 [이 방향으로 읽기](rotateUp) — 자동으로 돌리지 않는다(총괄 ㉳). 고를 각도는 AI 값(null 은 0)으로 채워 둠
+    if (st === "rotate" && AIS.rotRun !== id) { AIS.rotRun = id; AIS.rotPick = Object.fromEntries(g.pages.map((p) => [p.page_key, (p.rotate_cw ?? 0) as Deg])); AIS.thumbs = {}; }
     if (st === "meta" && !busy && AIS.metaShown !== `${id}:${JSON.stringify(g.run.meta_check)}`) {
       AIS.metaShown = `${id}:${JSON.stringify(g.run.meta_check)}`;
       AIS.onMeta?.(app);
     }
     app.redraw();
-    if (st === "rotate" && AIS.rotateErr) return false;
+    if (st === "rotate" && !busy) return false; // 선생님 확인을 기다림(진행 확인을 쉰다 — 누르면 rotateUp 이 다시 켬)
     if (st === "uploading" && upStalled(g.run)) return false;
     return busy || ["uploading", "orienting", "rotate", "reading", "analyzing"].includes(st) && !(g.job?.status === "failed");
   } catch (e) {
@@ -119,15 +125,15 @@ export const upStalled = (r: Run): boolean => r.status === "uploading" && Date.n
 /** 회전 보정 실패 뒤 [다시 하기] */
 export function retryRotate(app: App): void {
   AIS.rotateErr = "";
-  follow(app, AIS.runId);
+  void rotateUp(app, AIS.runId);
 }
 
-/** 회전 보정: 돌릴 쪽 주소를 받아 브라우저가 돌린 그림을 올리고 [글자 읽기]를 시작(사람 누름 없음). 실패하면 멈추고 [다시 하기]를 기다린다 */
-async function rotateUp(app: App, id: number): Promise<void> {
-  if (AIS.rotating === id || AIS.rotateErr) return;
-  AIS.rotating = id;
+/** 회전 보정: 선생님이 확인한 각도(rotPick — anaAiRotate rotations)로 돌릴 쪽 주소를 받아 브라우저가 돌린 그림을 올리고 [글자 읽기]를 시작. 실패하면 멈추고 [다시 하기]를 기다린다 */
+export async function rotateUp(app: App, id: number): Promise<void> {
+  if (AIS.rotating === id) return;
+  AIS.rotating = id; AIS.rotateErr = ""; app.redraw();
   try {
-    const s = await api<{ pages: { page_key: string; rotate_cw: Deg; url: string }[] }>("anaAiRotate", { run_id: id, step: "sign" });
+    const s = await api<{ pages: { page_key: string; rotate_cw: Deg; url: string }[] }>("anaAiRotate", { run_id: id, step: "sign", rotations: AIS.rotPick });
     for (const p of s.pages) {
       const v = await api<{ url: string }>("anaAiImage", { run_id: id, page_key: p.page_key, which: "image" });
       // [다시 하기]면 지난번에 올라간 쪽은 저장소가 '이미 있음'(409, 또는 400 + 본문 409·Duplicate — isDupUpload)으로 거절한다 — 올라간 것으로 보고 넘어간다(크기는 step done 이 확인)
@@ -144,7 +150,7 @@ async function rotateUp(app: App, id: number): Promise<void> {
       toast(AIS.rotateErr, "bad");
       app.redraw();
     }
-  } finally { if (AIS.rotating === id) AIS.rotating = 0; }
+  } finally { if (AIS.rotating === id) AIS.rotating = 0; app.redraw(); }
 }
 
 /** 서버 동작 하나를 부르고 진행 확인을 다시 켠다(다시 하기·취소 등) */
