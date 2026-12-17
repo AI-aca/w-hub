@@ -1,12 +1,12 @@
 // 항목 150 화면 시험: 내신 기출 › 문항 입력 [시험지로 AI 분석] 끝까지(가짜 AI tests/local/fake_ai.ts · 가짜 저장소 · 홈페이지 보내기는 응답 흉내).
-//   고르기·확인("맞습니까?") → 중복 경고(이미 등록된 시험입니다 → 그래도 새로 분석) → 올리기(PDF·그림 섞기 안내, PNG 두 장, 한 장 손으로 돌림)
+//   고르기·확인("맞습니까?") → 중복 경고(이미 등록된 시험입니다 → 그래도 새로 분석) → 올리기(열 수 없는 PDF 안내, PNG 두 장, 한 장 손으로 돌림)
 //   → 진행 카드(① 쪽 방향: 가짜 AI 가 둘째 쪽 90° → 브라우저가 돌린 그림을 올림 → ② 글자 읽기) → 미스매칭 경고(시험지의 학교가 다름 → 시험지 정보로 바꾸기)
 //   → ③④ → 검수(목록 밖 난이도 경고 → 고르기, 총평 고치기, 초안 자동 저장) → 확정(writePaper) → 문항 입력 표 · [한글 파일로 내려받기](.hwpx)
 //   → 문항 리포트 · [홈페이지로 보내기](보내는 열쇠 확인). 내신 설정의 AI 지시문 카드(새 버전 저장). 1440·390 캡처와 가로 넘침 0.
 //   자료는 모두 가상(가상 학교 가상가중·가상나중, 가상 시험지 그림 1×1). 실제 AI·저장소·홈페이지는 부르지 않는다.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { expect, test, type APIRequestContext, type Page, type Route } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Locator, type Page, type Route } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 
@@ -48,6 +48,16 @@ const figureOn = (pageKey: string) => {
 const binFiles = (b: Buffer) => [...b.toString("latin1").matchAll(/PK\x03\x04[\s\S]{26}(BinData\/[\w.]+)/g)].map((m) => m[1]);
 const qinput = (school: number) => `/#/weiz/naesin/qinput?c=${S.cid}&y=${year}&s=${encodeURIComponent("수학")}&l=${encodeURIComponent("중")}&sc=${school}&g=2&e=${encodeURIComponent("1-중간")}`;
 
+/** 확정 전 확인 칸을 모두 누름(목록은 초안 저장 뒤 다시 받으므로 다 그려질 때까지 기다림) */
+async function ackAll(rv: Locator): Promise<void> {
+  const box = rv.getByTestId("ai-todo");
+  await expect(box).toBeVisible();
+  await expect(async () => {
+    for (const c of await box.getByRole("checkbox").all()) if (!(await c.isChecked())) await c.check();
+    await expect(rv.getByRole("button", { name: "확정 저장" })).toBeEnabled({ timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
+}
+
 test("준비: 영역 켜기·과목·가상 학교 둘·선택 목록·저장된 시험(중복용)·AI 키·시험지 분석 지시문(가짜 AI 표지)", async ({ request }) => {
   sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area in ('analysis', 'scores_naesin')`);
   S.owner = await token(request, "owner@test.kr");
@@ -88,12 +98,10 @@ test("고르기·확인 → 중복 경고 → 올리기 → 진행(회전 보정
   // 학년도 칸: 처음 값은 조건 줄 값 → 다음 해로 바꿈(시험지에는 올해 — 아래 미스매칭에서 학년도도 다름)
   await expect(dlg.getByLabel("학년도", { exact: true })).toHaveValue(String(year));
   await dlg.getByLabel("학년도", { exact: true }).selectOption(String(year + 1));
-  // PDF 와 그림은 섞지 않음(PDF 를 고른 뒤 그림을 고르면 안내) → PDF 빼고 그림으로
+  // 열 수 없는 PDF(가상 글자뿐) → 까닭 안내, 쪽은 더하지 않음(PDF 를 쪽 그림으로 바꾸는 길은 naesin_ai_bundle.spec.ts — 총괄 결정 2)
   await dlg.getByLabel("시험지 그림 파일").setInputFiles({ name: "가상.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 가상") });
-  await expect(dlg.getByRole("list", { name: "올릴 PDF" }).locator("li")).toHaveCount(1);
-  await dlg.getByLabel("시험지 그림 파일").setInputFiles({ name: "p0.png", mimeType: "image/png", buffer: PNG });
-  await expect(dlg.getByRole("alert")).toContainText("PDF 와 JPG·PNG 그림은 함께 올릴 수 없습니다");
-  await dlg.getByRole("button", { name: "가상.pdf 빼기" }).click();
+  await expect(dlg.getByRole("alert")).toContainText("PDF 를 열지 못했습니다");
+  await expect(dlg.getByRole("list", { name: "올릴 쪽" })).toHaveCount(0);
   await dlg.getByLabel("시험지 그림 파일").setInputFiles([{ name: "p1.png", mimeType: "image/png", buffer: PNG }, { name: "p2.png", mimeType: "image/png", buffer: PNG }]);
   await expect(dlg.getByRole("list", { name: "올릴 쪽" }).locator("li")).toHaveCount(2);
   await dlg.getByRole("button", { name: "1쪽 오른쪽으로 돌리기" }).click();
@@ -108,6 +116,15 @@ test("고르기·확인 → 중복 경고 → 올리기 → 진행(회전 보정
   await expect(dup).toContainText("문항 1개");
   await shot(page, "ai_02_중복경고_1440");
   await dup.getByRole("button", { name: "그래도 새로 분석" }).click();
+  // 쪽 방향 확인: AI 가 돌리자는 쪽이 있으면 멈추고 선생님이 각도를 본 뒤 [이 방향으로 읽기](자동으로 돌리지 않음 — 독립 점검 Rvk98 꼭 8)
+  const rot = page.getByRole("region", { name: "쪽 방향 확인" });
+  await expect(rot).toBeVisible({ timeout: 60_000 });
+  await expect(rot.getByTestId("ai-rot-page")).toHaveCount(2);
+  await expect(rot.getByLabel("2쪽 돌릴 각도")).toHaveValue("90");
+  await expect(rot.getByLabel("1쪽 돌릴 각도")).toHaveValue("0");
+  await noOverflow(page);
+  await shot(page, "ai_02b_쪽방향확인_1440");
+  await rot.getByRole("button", { name: "이 방향으로 읽기" }).click();
   // 진행 → 미스매칭 창(시험지의 학교 = 가상나중)
   const meta = page.locator("dialog[open]").filter({ hasText: "시험지 정보가 우선입니다" });
   await expect(meta).toBeVisible({ timeout: 60_000 });
@@ -125,7 +142,9 @@ test("고르기·확인 → 중복 경고 → 올리기 → 진행(회전 보정
   await expect(page.getByLabel("학교", { exact: true })).toHaveValue(String(S.na));
   const grid = rv.getByRole("table", { name: "AI 분석 초안" });
   await expect(grid.locator("tbody tr")).toHaveCount(3);
-  await expect(rv.getByRole("alert")).toContainText("선택 목록에 없는 값 1칸");
+  await expect(rv.getByRole("alert").filter({ hasText: "선택 목록에 없는 값" })).toContainText("선택 목록에 없는 값 1칸");
+  // 앱 점검: 원문 문항(쪽마다 1번 — 앞 쪽에서 이어진 1번으로 합침)과 분석 결과 번호가 맞지 않음을 빨간 줄로
+  await expect(rv.getByRole("alert").filter({ hasText: "시험지 원문에 없는 문항 번호" })).toContainText("2, 서답형 1");
   await expect(rv.getByLabel("초안 문항 분석 총평")).toHaveValue("가상 총평: 개념과 계산이 고르게 출제되었습니다.");
   // 검수 중에는 아래 문항 입력 표를 접고 한 줄만
   await expect(page.getByRole("table", { name: "문항 입력 표" })).toHaveCount(0);
@@ -139,12 +158,29 @@ test("고르기·확인 → 중복 경고 → 올리기 → 진행(회전 보정
   const saved = page.waitForResponse((r) => r.url() === API && r.request().postDataJSON()?.action === "anaAiDraft");
   await grid.getByLabel("3번째 줄 난이도").selectOption("상");
   await saved;
-  await expect(rv.getByRole("alert")).toHaveCount(0);
+  await expect(rv.getByRole("alert").filter({ hasText: "선택 목록에 없는 값" })).toHaveCount(0);
   const saved2 = page.waitForResponse((r) => r.url() === API && r.request().postDataJSON()?.action === "anaAiDraft");
   await rv.getByLabel("초안 문항 분석 총평").fill("가상 총평(검수함): 개념과 계산이 고르게 출제되었습니다.");
   await rv.getByLabel("초안 총평 작성자").click();
   await saved2;
   // 한글 파일 그림 준비: 1번 문항 원문에 그림 자리(확정 때 저장된 1번 줄과 내용 지문으로 이어짐)
+  // 확정 전 확인: 남은 것을 하나씩 눌러야 [확정 저장]이 켜짐(AI 확인 필요 줄 · 원문과 맞지 않는 번호 · 총평 뒤 표 고침 등)
+  await expect(rv.getByRole("button", { name: "확정 저장" })).toBeDisabled();
+  const todo = rv.getByTestId("ai-todo");
+  await expect(todo).toContainText("서답형 1: AI 가 확인 필요라고 함");
+  await expect(todo).toContainText("총평을 쓴 뒤에 문항 표를 고쳤는데");
+  await expect(todo).toContainText("AI 의 확인 요청·앱이 번호로 이은 곳 1건");
+  await shot(page, "ai_05c_확정전확인_1440");
+  // 원문 보기·고치기: 쪽 그림 옆에 그 쪽 원문(② 전사)
+  await rv.getByRole("button", { name: "원문 보기·고치기" }).click();
+  const tx = page.getByRole("dialog", { name: "시험지 원문 보기·고치기" });
+  await expect(tx.getByTestId("tx-q")).toHaveCount(1);
+  await expect(tx.getByLabel("1번 문항 1번째 글")).toHaveValue("가상 문항 글");
+  await expect(tx.getByRole("button", { name: "이 쪽 원문 저장" })).toBeDisabled();
+  await shot(page, "ai_05b_원문보기_1440");
+  await tx.getByRole("button", { name: "닫기" }).first().click();
+  await expect(tx).toHaveCount(0);
+  await ackAll(rv);
   figureOn("f1p1");
   await rv.getByRole("button", { name: "확정 저장" }).click();
   await expect(page.getByText("확정했습니다(문항 3개).")).toBeVisible();
@@ -153,9 +189,14 @@ test("고르기·확인 → 중복 경고 → 올리기 → 진행(회전 보정
   await expect(table.getByLabel("3번째 줄 문항 내용")).toHaveValue("가상 확률 서술");
   await expect(page.getByLabel("문항 분석 총평")).toHaveValue("가상 총평(검수함): 개념과 계산이 고르게 출제되었습니다.");
   await shot(page, "ai_06_확정뒤_입력표_1440");
-  // 한글 파일: 1번 문항 원문의 그림 자리 → 첫 쪽 그림(PNG 쪽)에서 잘라 BinData 에 PNG 로 들어감
+  // 한글 파일: 1번 문항은 원문(② 전사) 본문 + 원문의 그림 자리 → 첫 쪽 그림(PNG 쪽)에서 잘라 BinData 에 PNG 로 들어감.
+  //   2번·서답형 1 은 원문(이 시험의 가짜 원문은 쪽마다 1번뿐)과 잇지 못해 저장된 문항 내용으로 — 내려받기 전에 창으로 알리고 [그래도 내려받기]를 눌러야 내려받는다(독립 점검 Rvk98 좋은 7)
   const dl = page.waitForEvent("download");
   await page.getByRole("button", { name: "한글 파일로 내려받기" }).click();
+  const hx = page.getByRole("dialog", { name: "한글 파일 확인" });
+  await expect(hx.getByTestId("hwpx-notes")).toContainText("시험지 원문과 잇지 못해 저장된 문항 내용(분석표의 문항 내용)으로 넣은 문항: 2, 서답형 1.");
+  await shot(page, "ai_06b_한글파일_알림_1440");
+  await hx.getByRole("button", { name: "그래도 내려받기" }).click();
   const d = await dl;
   expect(d.suggestedFilename()).toMatch(/가상나중 2학년 1학기 중간 수학\.hwpx$/);
   const path = info.outputPath("exam.hwpx");
@@ -165,10 +206,11 @@ test("고르기·확인 → 중복 경고 → 올리기 → 진행(회전 보정
   expect(bytes.subarray(30, 38).toString()).toBe("mimetype");
   expect(bytes.includes(Buffer.from("application/hwp+zip"))).toBe(true);
   expect(bytes.includes(Buffer.from("가상 확률 서술"))).toBe(true);
+  expect(bytes.includes(Buffer.from("가상 문항 글"))).toBe(true); // 1번 본문 = 원문
   expect(binFiles(bytes)).toEqual(["BinData/image1.png"]);
   expect(bytes.includes(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))).toBe(true); // PNG 머리
   expect(bytes.includes(Buffer.from("<hp:pic"))).toBe(true);
-  await expect(page.locator("#toasts")).toContainText("한글 파일을 내려받았습니다.");
+  await expect(page.locator("#toasts")).toContainText("한글 파일을 내려받았습니다. 알린 것 1가지는 한글에서 확인해 주세요.");
   await expect(page.locator("#toasts")).not.toContainText("문항 그림");
   // 문항 리포트 → 홈페이지로 보내기(보내기 응답은 흉내 — 시험 서버에는 홈페이지 설정이 없음)
   await page.getByRole("link", { name: "문항 리포트", exact: true }).first().click();
@@ -247,6 +289,7 @@ test("회전 보정 실패 → 멈춤·다시 하기 → 시험지 정보 고치
   await dlg.getByRole("button", { name: "다음" }).click();
   await dlg.getByRole("button", { name: "맞습니다, 올리기" }).click();
   await page.locator("dialog[open]").last().getByRole("button", { name: "그래도 새로 분석" }).click();
+  await page.getByRole("region", { name: "쪽 방향 확인" }).getByRole("button", { name: "이 방향으로 읽기" }).click({ timeout: 60_000 });
   // 회전 보정 실패: 진행 카드에 까닭과 [다시 하기], 3초 확인이 멈춰 다시 시도·알림이 되풀이되지 않음
   const card = page.getByRole("region", { name: "AI 분석 진행" });
   await expect(card.getByRole("alert")).toContainText("돌린 쪽 그림을 올리지 못했습니다", { timeout: 60_000 });
@@ -277,6 +320,8 @@ test("회전 보정 실패 → 멈춤·다시 하기 → 시험지 정보 고치
   const saved = page.waitForResponse((r) => r.url() === API && r.request().postDataJSON()?.action === "anaAiDraft");
   await rv.getByRole("table", { name: "AI 분석 초안" }).getByLabel("3번째 줄 난이도").selectOption("상");
   await saved;
+  await expect(rv.getByRole("button", { name: "확정 저장" })).toBeDisabled(); // 확정 전 확인이 남음
+  await ackAll(rv);
   await expect(rv.getByRole("button", { name: "확정 저장" })).toBeEnabled();
   // 다른 분이 초안을 먼저 고침(서버로 직접) → 확정하면 덮어쓰기 창 없이 새 초안을 불러옴
   const key = { school_id: S.ga, school_year: year, subject: "수학", grade: 2, semester: 1, period: "중간" };
@@ -342,92 +387,4 @@ test("올리기 중간 실패 → 같은 요청 열쇠로 이어 올리기", asy
   // 뒷정리: 이 가상 분석은 취소
   await call(request, S.owner, "anaAiCancel", { run_id: starts[0].res.run_id });
 });
-
-// ---- 스캔 PDF 바로 분석(PR #268 서버): PDF 원본만 올림(쪽 그림 없음) → ① 쪽 방향 건너뜀 → ② PDF 한 번에 쪽 둘 → 미스매칭(시험지 정보로, 중복이라 그래도 새로) → 검수(쪽 그림 = PDF 원본 링크) → 확정 → 한글 파일 ----
-test("스캔 PDF 올리기 → 방향 건너뜀 → 미스매칭 → 검수·확정 → 한글 파일", async ({ page, request }, info) => {
-  test.setTimeout(120_000);
-  const AI_CALLS = SIGN.replace(/\/sign$/, "/ai-calls");
-  await request.delete(AI_CALLS);
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await prepare(page);
-  await page.goto("/");
-  await loginAs(page, "owner@test.kr", "원장");
-  await page.goto(`/#/weiz/naesin/qinput?c=${S.cid}&y=${year}&s=${encodeURIComponent("수학")}&l=${encodeURIComponent("중")}&sc=${S.ga}&g=2&e=${encodeURIComponent("2-기말")}`);
-  await page.getByRole("button", { name: "시험지로 AI 분석" }).click();
-  const dlg = page.locator("dialog[open]");
-  // 18MB 넘는 PDF 는 고르지 않음
-  await dlg.getByLabel("시험지 그림 파일").setInputFiles({ name: "큰가상.pdf", mimeType: "application/pdf", buffer: Buffer.concat([Buffer.from("%PDF-1.4\n"), Buffer.alloc(18 * 1024 * 1024)]) });
-  await expect(dlg.getByRole("alert")).toContainText("PDF 는 한 개 18MB 까지");
-  await expect(dlg.getByRole("list", { name: "올릴 PDF" })).toHaveCount(0);
-  await dlg.getByLabel("시험지 그림 파일").setInputFiles({ name: "가상시험지.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n가상 스캔 시험지") });
-  await expect(dlg.getByRole("list", { name: "올릴 PDF" }).locator("li")).toHaveCount(1);
-  await fits(page); await noOverflow(page);
-  await shot(page, "ai_09_PDF고르기_1440");
-  await dlg.getByRole("button", { name: "다음" }).click();
-  await expect(dlg).toContainText(`${year}학년도 가상가중 2학년 2학기 기말 수학, 시험지 PDF 1개 — 맞습니까?`);
-  const start = page.waitForRequest((r) => r.url() === API && r.method() === "POST" && r.postDataJSON()?.action === "anaAiStart");
-  await dlg.getByRole("button", { name: "맞습니다, 올리기" }).click();
-  const sb = (await start).postDataJSON() as J;
-  expect([sb.files, sb.pages]).toEqual([[{ kind: "pdf", size: Buffer.from("%PDF-1.4\n가상 스캔 시험지").length }], undefined]);
-  await expect(page.locator("#toasts").getByText("시험지를 올렸습니다. AI 분석이 진행됩니다.")).toBeVisible();
-  // ② 끝 → 미스매칭(시험지 = 가상나중 1학기 중간)
-  const meta = page.locator("dialog[open]").filter({ hasText: "시험지 정보가 우선입니다" });
-  await expect(meta).toBeVisible({ timeout: 60_000 });
-  const kinds = ((await (await request.get(AI_CALLS)).json()) as J[]).map((c) => c.kind as string).filter((k) => k.startsWith("exam_"));
-  expect(kinds).toEqual(["exam_read"]);
-  const runId = (await call(request, S.owner, "anaAiCheck", { school_id: S.ga, school_year: year, subject: "수학", grade: 2, semester: 2, period: "기말" })).open_run.id as number;
-  const g = await call(request, S.owner, "anaAiGet", { run_id: runId });
-  expect((g.pages as J[]).map((p) => [p.page_key, p.status, p.rotate_cw])).toEqual([["f1p1", "read", null], ["f1p2", "read", null]]);
-  await meta.getByRole("button", { name: "시험지 정보로 바꾸기" }).click();
-  await page.locator("dialog[open]").filter({ hasText: "이미 등록된 시험입니다" }).getByRole("button", { name: "그래도 새로 분석" }).click();
-  const rv = page.getByRole("region", { name: "AI 분석 검수" });
-  await expect(rv).toBeVisible({ timeout: 60_000 });
-  await expect(rv).toContainText("가상나중 2학년 1학기 중간 수학");
-  // 쪽 그림 보기: 쪽 그림이 없어 PDF 원본의 그 쪽을 여는 링크(깨진 그림 없음)
-  await rv.getByRole("button", { name: "쪽 그림 보기" }).click();
-  const pv = page.locator("dialog[open]").filter({ hasText: "쪽 그림" });
-  const link2 = pv.getByRole("link", { name: "PDF 원본에서 2쪽 열기" });
-  await expect(link2).toHaveAttribute("href", /\/src\/1\.pdf.*#page=2$/);
-  await expect(pv.getByRole("link", { name: "PDF 원본에서 1쪽 열기" })).toBeVisible();
-  await expect(pv.locator("img")).toHaveCount(0);
-  await shot(page, "ai_10_PDF쪽보기_1440");
-  await pv.getByRole("button", { name: "닫기" }).first().click();
-  await expect(pv).toHaveCount(0);
-  // 쪽 번호를 믿을 수 없는 PDF(옛 판 지시문 응답처럼 쪽 번호 없음): 쪽을 정하지 않는 링크 + 경고(둘러보기 Wk150). 확인 뒤 쪽 번호를 되돌림
-  const lastRun = "(select id from exam_analysis.ai_runs where status = 'review' order by id desc limit 1)";
-  sql(`update exam_analysis.ai_pages set transcript = (transcript - 'pdf_page') || jsonb_build_object('pdf_page_bak', transcript->'pdf_page') where run_id = ${lastRun}`);
-  await page.reload();
-  await expect(rv.getByRole("alert").filter({ hasText: "쪽 번호를 바르게 적지 않아" })).toBeVisible({ timeout: 30_000 });
-  await rv.getByRole("button", { name: "쪽 그림 보기" }).click();
-  await expect(pv.getByRole("link", { name: "PDF 원본 열기" })).toHaveCount(2);
-  await expect(pv.getByRole("link", { name: "PDF 원본 열기" }).first()).not.toHaveAttribute("href", /#page=/);
-  await expect(pv).toContainText("AI 가 2번째로 읽은 쪽(실제 쪽 번호는 확인하지 못함)");
-  await pv.getByRole("button", { name: "닫기" }).first().click();
-  sql(`update exam_analysis.ai_pages set transcript = (transcript - 'pdf_page_bak') || jsonb_build_object('pdf_page', transcript->'pdf_page_bak') where run_id = ${lastRun}`);
-  await page.reload();
-  await expect(rv).toBeVisible({ timeout: 30_000 });
-  await expect(rv.getByRole("alert").filter({ hasText: "쪽 번호를 바르게 적지 않아" })).toHaveCount(0);
-  // 목록에 없는 값(특상)은 정말 빨간 칸으로 보임(투명 배경 아님 — 둘러보기 Wk150)
-  const outSel = rv.getByRole("table", { name: "AI 분석 초안" }).getByLabel("3번째 줄 난이도");
-  expect(await outSel.evaluate((e) => getComputedStyle(e).backgroundColor)).not.toBe("rgba(0, 0, 0, 0)");
-  const saved = page.waitForResponse((r) => r.url() === API && r.request().postDataJSON()?.action === "anaAiDraft");
-  await outSel.selectOption("상");
-  await saved;
-  figureOn("f1p1"); // PDF 쪽(쪽 그림 없음): 화면이 PDF 를 pdf.js 로 그려 자름 — 이 시험의 가상 PDF 는 그릴 수 없는 글자라 그림만 빠지고 까닭·개수를 알림(좌표 틀은 naesin_ai_pdfpage.spec.ts)
-  await rv.getByRole("button", { name: "확정 저장" }).click();
-  await expect(rv).toHaveCount(0);
-  await expect(page.locator("#toasts .toast").filter({ hasText: "확정했습니다(문항 3개)." })).toHaveCount(1);
-  const dl = page.waitForEvent("download");
-  await page.getByRole("button", { name: "한글 파일로 내려받기" }).click();
-  const d = await dl;
-  expect(d.suggestedFilename()).toMatch(/가상나중 2학년 1학기 중간 수학\.hwpx$/);
-  const path = info.outputPath("exam_pdf.hwpx");
-  await d.saveAs(path);
-  const bytes = readFileSync(path);
-  expect(bytes.subarray(0, 2).toString()).toBe("PK");
-  expect(bytes.includes(Buffer.from("가상 확률 서술"))).toBe(true);
-  expect(binFiles(bytes)).toEqual([]);
-  await expect(page.locator("#toasts")).toContainText("한글 파일을 내려받았습니다. 문항 그림 1개 중 0개를 넣었습니다(못 넣음: 스캔 PDF 쪽을 그리지 못함 1개).");
-  const sheet = await call(request, S.owner, "anaSheet", { school_id: S.na, school_year: year, subject: "수학", grade: 2, semester: 1, period: "중간" });
-  expect((sheet.questions as J[]).map((q) => q.no)).toEqual(["1", "2", "서답형 1"]);
-});
+// 스캔 PDF 바로 분석(쪽 그림 없이 PDF 원본만)은 화면이 더는 쓰지 않는다(총괄 결정 2 — 브라우저가 쪽 그림으로 바꿔 올림, naesin_ai_bundle.spec.ts). 옛 분석을 위한 서버 길은 tests/server/exam_ai_test.ts ⑩⑪⑬ 이 본다.

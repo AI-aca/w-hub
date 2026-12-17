@@ -3,27 +3,52 @@
 //   서버 동작: supabase/functions/api/areas/analysis/ai.ts · ai_review.ts. 상태 이름은 0033 ai_runs.status.
 import { api, ApiError, isDupUpload, putFile } from "../../shared/core/api";
 import type { Question } from "../../shared/core/paper_calc";
-import { errMsg, every, loopAlive, toast } from "../../shared/ui/ui";
+import { after, errMsg, every, loopAlive, toast } from "../../shared/ui/ui";
 import { can, type App } from "../../shell/app";
 import { A, keyArgs, keyStr } from "./state";
 import { asFile, type Deg, rotatedFromUrl } from "./ai_image";
 
 export interface Block { code: string; msg: string }
 export type FieldState = "match" | "mismatch" | "unknown" | "conflict";
-export interface FieldCheck { state: FieldState; cur: string | number; sheet: string | number | null; text: string; sheet_id?: number; reason?: string }
-export interface MetaCheck { fields: Record<string, FieldCheck>; mismatch: boolean; blocked: boolean; unknown: string[] }
-export interface Draft { questions: Question[]; comment: string; author: string }
+/** note = 판정 까닭(1차 지필 → 중간 · 시·도 이름을 떼고 같은 학교 등) · ok_by_teacher = 선생님이 같은 학교라고 확인 */
+export interface FieldCheck { state: FieldState; cur: string | number; sheet: string | number | null; text: string; sheet_id?: number; reason?: string; note?: string; ok_by_teacher?: boolean }
+export interface MetaCheck { fields: Record<string, FieldCheck>; mismatch: boolean; blocked: boolean; unknown: string[]; school_ok?: string }
+/** ids: 줄마다 AI 문항 id(AI 메모를 id 로 찾음 · 사람이 더한 줄은 "") · cats: 줄마다 문항 범주(일반/교과·신경향·융합 — 확정 때 paper_questions.category) — 서버 exam_ai_run.ts Draft */
+export interface Draft { questions: Question[]; comment: string; author: string; ids?: string[]; cats?: string[] }
 export interface Run {
-  id: number; status: string; school_id: number; school_year: number; subject: string; grade: number; semester: number; period: string;
+  id: number; status: string; /** full = 분석·총평까지 · hwpx = 한글 변환 전용 */ mode?: "full" | "hwpx"; school_id: number; school_year: number; subject: string; grade: number; semester: number; period: string;
   school: string; level: string; center_id: number; meta_check: MetaCheck | null; meta_choice: string; draft: Draft | null; draft_ver: number;
   paper_id: number | null; error: string; created_by: string; created_at: string;
 }
 export interface Job { id: string; kind: string; status: string; step: number; steps: number; message: string; error: string | null; started_at: string | null; now: string }
-export interface Page { page_key: string; seq: number; status: string; rotate_cw: number | null; error: string; transcript?: Record<string, unknown> | null; transcript_edit?: Record<string, unknown> | null }
+export interface Page { page_key: string; seq: number; status: string; rotate_cw: number | null; error: string; ea?: string; transcript?: Record<string, unknown> | null; transcript_edit?: Record<string, unknown> | null }
 export interface AiInfo { info: { id: string; difficulty_reason: string; category: string; note: string; uncertain: string[] }[] | null; subject_check: string | null }
 /** 스캔 PDF 바로 분석: 파일마다 AI 가 읽지 않은 쪽(missing) · 쪽 번호를 믿지 못함(untrusted) — 서버 exam_ai_pdf.ts pdfGaps */
 export interface PdfGap { file: number; missing: number[]; pages: number | null; untrusted: boolean }
-export interface GetRes { run: Run; ai: AiInfo | null; pages: Page[]; pdf_gaps?: PdfGap[]; job: Job | null }
+/** 앱 점검(서버 exam_ai_run.ts checksOf): 원문 응답 점검 · 배점 합계 · 분석 빠짐/겹침/목록에 없음 · 분석 뒤 원문이 고쳐졌는지 */
+export interface Checks {
+  read: { page: string; number: string; reason: string }[];
+  points: { n: number; sum: number; known: number; missing: string[] };
+  issues: { missing: string[]; dup: string[]; extra: string[] } | null;
+  stale: boolean; items: number;
+  /** 총평을 쓴 뒤 표를 고쳤음 */ summary_stale?: boolean;
+  /** 방향을 정하지 못한 쪽(AI 가 rotate_cw null) */ orient?: { page: string; note: string }[];
+  /** 확정 전에 하나씩 확인해야 하는 것(서버 checksOf todo — anaAiConfirm acks) */ todo?: { key: string; text: string }[];
+  /** 원문 점검 전체 수(read 는 화면용으로 줄인 것 — 넘치면 '외 n개') */ read_total?: number;
+  /** ③ 응답 점검(허용 값이 아님 등 — 서버가 비우고 받은 칸) */ an_checks?: { id: string; number: string; reason: string }[];
+  /** ③ 이 본 시험 범위 단원 · 표지의 시험 범위 글 */ scope_units?: string[]; cover_scope_text?: string;
+}
+/** up_stalled = 올리기가 멈춤(서버 시각으로 판정 — 총괄 결정 12) */
+export interface GetRes { run: Run; ai: AiInfo | null; pages: Page[]; pdf_gaps?: PdfGap[]; job: Job | null; checks?: Checks | null; up_stalled?: boolean; now?: string }
+/** AI 준비 상태: 과목 형식마다 막힘 · hwpx = 한글 변환 전용 · subjects = AI 대상 과목(빈 목록 = 모두) · set = 설정한 값(false 면 기본값 base) */
+export interface Ready { basic: Block | null; english: Block | null; hwpx: Block | null; subjects: string[]; set: boolean; base: string[] }
+const flat = (v: string) => v.replace(/\s+/g, "");
+/** 과목이 AI 대상인지 — 서버 lib/exam_ai_cfg.ts subjectBlock 과 같은 판정·같은 글 */
+export function subjectOff(subject: string): Block | null {
+  const list = AIS.ready?.subjects ?? [];
+  if (!subject || !list.length || list.some((n) => flat(subject).includes(flat(n)))) return null;
+  return { code: "subject_off", msg: `이 작업공간의 AI 분석 대상 과목은 ${list.join("·")}입니다. '${subject}' 과목은 대상이 아니어서 AI 분석을 쓸 수 없습니다(원장님이 [내신 설정] › AI 대상 과목에서 바꿀 수 있습니다).` };
+}
 
 export const AIS = {
   key: "", runId: 0, got: null as GetRes | null, err: "", stop: null as null | (() => void),
@@ -31,7 +56,9 @@ export const AIS = {
   /** 회전 보정이 실패한 까닭(있으면 자동으로 다시 하지 않고 [다시 하기]를 기다린다) */ rotateErr: "",
   /** 확정 저장을 보내는 중(두 번 누름 막기) */ confirming: false,
   /** 미스매칭 창을 이미 띄운 분석·판정(같은 판정에 창을 거듭 띄우지 않게) */ metaShown: "",
-  ready: null as null | { basic: Block | null; english: Block | null }, readyWs: "",
+  ready: null as null | Ready, readyWs: "", readyBad: false,
+  /** 쪽 방향 확인(상태 rotate): 쪽마다 고른 각도 · 작은 그림 주소 · 어느 분석의 것인지 */ rotPick: {} as Record<string, Deg>, thumbs: {} as Record<string, string>, rotRun: 0,
+  /** 검수 화면에서 선생님이 확인했다고 누른 확인 거리(todo key) */ acks: new Set<string>(),
   /** 검수 초안(화면이 고치는 사본)과 그 번호 */ draft: null as Draft | null, draftVer: 0, saving: false,
   onMeta: null as null | ((app: App) => void),
 };
@@ -44,13 +71,18 @@ export const runKey = (r: Run) => ({ school_id: r.school_id, school_year: r.scho
 export async function loadReady(app: App): Promise<void> {
   if (AIS.readyWs === app.ws) return;
   AIS.readyWs = app.ws;
-  try { const r = await api<{ basic: Block | null; english: Block | null }>("anaAiReady", {}); AIS.ready = { basic: r.basic, english: r.english }; } catch { AIS.ready = null; }
+  const ws = app.ws;
+  try { const r = await api<Ready>("anaAiReady", {}); AIS.ready = { basic: r.basic, english: r.english, hwpx: r.hwpx ?? null, subjects: r.subjects ?? [], set: !!r.set, base: r.base ?? [] }; AIS.readyBad = false; } catch {
+    // 못 받으면 15초 뒤 다시(전에는 화면을 새로 열 때까지 '확인하는 중…' 에 머묾 — 검수 Rv267Km6)
+    AIS.ready = null; AIS.readyBad = true;
+    after(15_000, () => { if (AIS.readyWs === ws && AIS.readyBad) { AIS.readyWs = ""; app.redraw(); } });
+  }
   app.redraw();
 }
 
 export function resetAi(): void {
   AIS.stop?.();
-  Object.assign(AIS, { runId: 0, got: null, err: "", stop: null, rotating: 0, rotateErr: "", confirming: false, metaShown: "", draft: null, draftVer: 0, saving: false });
+  Object.assign(AIS, { runId: 0, got: null, err: "", stop: null, rotating: 0, rotateErr: "", confirming: false, metaShown: "", draft: null, draftVer: 0, saving: false, acks: new Set<string>(), rotRun: 0, rotPick: {}, thumbs: {} });
 }
 
 /** 문항 입력을 연 시험(keyStr)의 진행 중 분석 찾기(입력 권한만 — 열람은 anaAiCheck 를 부를 수 없음) */
@@ -83,14 +115,15 @@ export async function tick(app: App, withText = false): Promise<boolean> {
     if (g.run.draft && (AIS.draft === null || g.run.draft_ver > AIS.draftVer && !AIS.saving)) { AIS.draft = structuredClone(g.run.draft); AIS.draftVer = g.run.draft_ver; }
     const st = g.run.status, busy = !!g.job && ["queued", "running"].includes(g.job.status);
     if (st !== "rotate") AIS.rotateErr = "";
-    if (st === "rotate" && !busy && !AIS.rotateErr) void rotateUp(app, id);
+    // 'rotate': 선생님이 각도를 확인한 뒤 [이 방향으로 읽기](rotateUp) — 자동으로 돌리지 않는다(총괄 ㉳). 고를 각도는 AI 값(null 은 0)으로 채워 둠
+    if (st === "rotate" && AIS.rotRun !== id) { AIS.rotRun = id; AIS.rotPick = Object.fromEntries(g.pages.map((p) => [p.page_key, (p.rotate_cw ?? 0) as Deg])); AIS.thumbs = {}; }
     if (st === "meta" && !busy && AIS.metaShown !== `${id}:${JSON.stringify(g.run.meta_check)}`) {
       AIS.metaShown = `${id}:${JSON.stringify(g.run.meta_check)}`;
       AIS.onMeta?.(app);
     }
     app.redraw();
-    if (st === "rotate" && AIS.rotateErr) return false;
-    if (st === "uploading" && upStalled(g.run)) return false;
+    if (st === "rotate" && !busy) return false; // 선생님 확인을 기다림(진행 확인을 쉰다 — 누르면 rotateUp 이 다시 켬)
+    if (st === "uploading" && g.up_stalled) return false;
     return busy || ["uploading", "orienting", "rotate", "reading", "analyzing"].includes(st) && !(g.job?.status === "failed");
   } catch (e) {
     if (AIS.runId !== id) return false;
@@ -99,22 +132,21 @@ export async function tick(app: App, withText = false): Promise<boolean> {
   }
 }
 
-/** 시험지 올리기가 멈춘 것으로 보는 시간(올리는 창을 닫았거나 연결이 끊김 — 서버에는 올리기 단계 작업이 없어 화면이 시간으로 판단) */
-const UP_STALL_MS = 10 * 60 * 1000;
-export const upStalled = (r: Run): boolean => r.status === "uploading" && Date.now() - Date.parse(r.created_at) > UP_STALL_MS;
+/** 시험지 올리기가 멈췄는지(올리는 창을 닫았거나 연결이 끊김) — 서버 시각으로 판정한 anaAiGet up_stalled(PC 시계가 틀려도 같음 — 총괄 결정 12) */
+export const upStalled = (r: Run): boolean => r.status === "uploading" && AIS.got?.run.id === r.id && !!AIS.got.up_stalled;
 
 /** 회전 보정 실패 뒤 [다시 하기] */
 export function retryRotate(app: App): void {
   AIS.rotateErr = "";
-  follow(app, AIS.runId);
+  void rotateUp(app, AIS.runId);
 }
 
-/** 회전 보정: 돌릴 쪽 주소를 받아 브라우저가 돌린 그림을 올리고 [글자 읽기]를 시작(사람 누름 없음). 실패하면 멈추고 [다시 하기]를 기다린다 */
-async function rotateUp(app: App, id: number): Promise<void> {
-  if (AIS.rotating === id || AIS.rotateErr) return;
-  AIS.rotating = id;
+/** 회전 보정: 선생님이 확인한 각도(rotPick — anaAiRotate rotations)로 돌릴 쪽 주소를 받아 브라우저가 돌린 그림을 올리고 [글자 읽기]를 시작. 실패하면 멈추고 [다시 하기]를 기다린다 */
+export async function rotateUp(app: App, id: number): Promise<void> {
+  if (AIS.rotating === id) return;
+  AIS.rotating = id; AIS.rotateErr = ""; app.redraw();
   try {
-    const s = await api<{ pages: { page_key: string; rotate_cw: Deg; url: string }[] }>("anaAiRotate", { run_id: id, step: "sign" });
+    const s = await api<{ pages: { page_key: string; rotate_cw: Deg; url: string }[] }>("anaAiRotate", { run_id: id, step: "sign", rotations: AIS.rotPick });
     for (const p of s.pages) {
       const v = await api<{ url: string }>("anaAiImage", { run_id: id, page_key: p.page_key, which: "image" });
       // [다시 하기]면 지난번에 올라간 쪽은 저장소가 '이미 있음'(409, 또는 400 + 본문 409·Duplicate — isDupUpload)으로 거절한다 — 올라간 것으로 보고 넘어간다(크기는 step done 이 확인)
@@ -131,7 +163,7 @@ async function rotateUp(app: App, id: number): Promise<void> {
       toast(AIS.rotateErr, "bad");
       app.redraw();
     }
-  } finally { if (AIS.rotating === id) AIS.rotating = 0; }
+  } finally { if (AIS.rotating === id) AIS.rotating = 0; app.redraw(); }
 }
 
 /** 서버 동작 하나를 부르고 진행 확인을 다시 켠다(다시 하기·취소 등) */

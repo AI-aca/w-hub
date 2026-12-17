@@ -208,3 +208,18 @@ table.g td.ai-out,table.g td.ai-out select{background:var(--bad-soft);color:var(
 .ai-memo{min-width:160px;max-width:260px;font-size:var(--fs-xs)}
 .ai-pages{display:grid;gap:var(--sp-3)}
 .ai-pages img{max-width:100%;border:1px solid var(--line)}
+/* 쪽 방향 확인(상태 rotate): 작은 그림을 고른 각도만큼 돌려 보임 */
+.ai-rot{display:flex;flex-wrap:wrap;gap:var(--sp-3)}
+.ai-rot figure{margin:0;display:grid;gap:var(--sp-1);justify-items:center}
+.ai-rot-img{width:180px;height:180px;display:grid;place-items:center;overflow:hidden;border:1px solid var(--line);background:var(--bg)}
+.ai-rot-img img{max-width:126px;max-height:126px}
+.ai-rot figcaption{display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap;justify-content:center}
+/* 원문 보기·고치기 창(ai_text.ts): 왼쪽 쪽 그림 · 오른쪽 원문 */
+.tx-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--sp-3);margin-top:var(--sp-2)}
+.tx-img img{max-width:100%;border:1px solid var(--line)}
+.tx-text{display:grid;gap:var(--sp-2);align-content:start}
+.tx-q{border:1px solid var(--line);border-radius:var(--r-m);padding:var(--sp-2);display:grid;gap:var(--sp-1)}
+.tx-q legend{display:flex;gap:var(--sp-1);align-items:center;flex-wrap:wrap}
+.tx-b{display:grid;gap:var(--sp-hair)}
+.tx-b textarea{width:100%;font:inherit}
+@media (max-width:767px){.tx-two{grid-template-columns:1fr}}

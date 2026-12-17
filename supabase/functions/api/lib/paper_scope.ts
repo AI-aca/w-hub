@@ -86,15 +86,23 @@ export function textIn(v: unknown, max: number, what: string): string {
 }
 
 /** 문항 목록 검사: 200개까지, 칸 한도, 번호 말고 모두 빈 줄은 뺌(새 시험의 빈 5줄), 단원에 개정 표시(tagUnits) */
-export function questionsIn(v: unknown, year: number, grade: number): Question[] {
+/** 줄마다 다듬은 문항(빈 줄 포함 — 제어 문자를 지우고 trim, 단원 꼬리표) */
+function cleanRows(v: unknown, year: number, grade: number): Question[] {
   if (!Array.isArray(v)) fail("문항 목록이 올바르지 않습니다.");
-  const list = (v as unknown[]).map((raw, i) => {
+  return (v as unknown[]).map((raw, i) => {
     const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
     const q = Object.fromEntries(QF.map((f) => [f, textIn(o[f], LIM[f], `${i + 1}번째 줄 ${f === "content" ? "문항 내용" : f === "note" ? "비고" : f}`)])) as Question;
     q.unit = tagUnit(q.unit, year, grade);
     if (q.unit.length > LIM.unit) fail(`${i + 1}번째 줄 단원은 ${LIM.unit}자까지입니다.`);
     return q;
-  }).filter((q) => QF.some((f) => f !== "no" && q[f]));
+  });
+}
+/** 빈 줄이 아닌지(번호 밖 칸에 다듬은 값이 하나라도 있음) */
+const filled = (q: Question): boolean => QF.some((f) => f !== "no" && q[f]);
+/** 줄마다 남는지(questionsIn 이 빼는 빈 줄은 false) — 확정 때 범주처럼 줄에 딸린 값의 차례를 questionsIn 결과와 맞출 때 */
+export const keptRows = (v: unknown, year: number, grade: number): boolean[] => cleanRows(v, year, grade).map(filled);
+export function questionsIn(v: unknown, year: number, grade: number): Question[] {
+  const list = cleanRows(v, year, grade).filter(filled);
   if (list.length > PAPER_LIMIT.questions) fail(`문항은 ${PAPER_LIMIT.questions}개까지입니다(지금 ${list.length}개).`);
   return list;
 }

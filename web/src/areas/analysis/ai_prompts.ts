@@ -12,7 +12,7 @@ import { accessOf, type App } from "../../shell/app";
 import { AIS, loadReady } from "./ai_state";
 
 interface Ver { version: number; at: string; by: string; note: string; chars: number }
-interface Prompt { key: string; label: string; version: number; content: string; at: string | null; by: string; versions: Ver[] }
+interface Prompt { key: string; label: string; addon?: string; version: number; content: string; at: string | null; by: string; versions: Ver[] }
 const P = { ws: "", list: null as Prompt[] | null, err: "", busy: false, text: "", restore: 0 };
 let dlg: DialogHandle | null = null;
 
@@ -34,6 +34,7 @@ function open(app: App, p: Prompt, wide: boolean): void {
         <select class="sel" aria-label="되돌릴 버전" data-nodirty ?disabled=${!wide || P.busy} @change=${(e: Event) => { P.restore = Number((e.target as HTMLSelectElement).value); }}>
           <option value="0">고르세요</option>${cur.versions.slice(1).map((v) => html`<option value=${v.version}>${v.version}판 · ${ymdhm(v.at)} · ${v.chars}자</option>`)}</select></label>
         <button class="btn" ?disabled=${!wide || P.busy} @click=${() => void save(app, cur, true)}>이 버전으로 되돌리기</button></div>` : nothing}
+      ${cur.addon ? html`<details style="margin-top:8px" data-testid="ai-addon"><summary class="note">앱이 이 지시문 뒤에 덧붙이는 글(원장님 지시문은 그대로 · 앱이 쓰는 칸을 받으려고)</summary><pre class="note" style="white-space:pre-wrap">${cur.addon}</pre></details>` : nothing}
       ${wide ? nothing : html`<p class="note">지시문은 모든 센터가 같이 씁니다. 바꾸려면 원장님이나 모든 센터를 맡은 관리 권한이 필요합니다(보기만).</p>`}</div>
       <div class="df"><button class="btn pri" ?disabled=${!wide || P.busy || !P.text.trim()} @click=${() => void save(app, cur, false)}>저장</button></div>`;
   }, { size: "l", leave: savingLeave(() => P.busy), onClose: () => { dlg = null; } });

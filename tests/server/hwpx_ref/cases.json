@@ -1,0 +1,99 @@
+{
+ "about": "원본 한글 시험지 작성기와 W-HUB 작성기에 같은 가상 시험지를 넣어 본문·수식을 맞춰 보는 시험 자료(tests/server/hwpx_ref_test.ts). 실제 학교·학생·기관 자료 없음. same = 결과가 같아야 함, diff = 원본도 시험지 뜻을 바꾸던 곳이라 일부러 다르게 함(ts·py 에 각 쪽에 있어야 할 조각).",
+ "png": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+ "cases": [
+  {"name": "math_same", "kind": "latex", "latex": [
+   "\\frac{a}{b}+\\dfrac{1}{x^2}", "\\sqrt{2}+\\sqrt[3]{x^2+1}", "x \\le 3", "x \\ge -1", "a < b < c", "3x-2 > 5",
+   "A \\cup B", "A \\cap B = \\emptyset", "A \\subset B", "A \\subseteq B", "x \\in A", "x \\notin A", "a \\neq b", "a \\ne 0",
+   "\\vec{a}+\\vec{b}", "\\overline{AB}", "\\begin{pmatrix} 1 & 2 \\\\ 3 & 4 \\end{pmatrix}", "\\begin{bmatrix} a & b \\\\ c & d \\end{bmatrix}",
+   "\\begin{cases} x+y=3 \\\\ x-y=1 \\end{cases}", "\\lim_{x\\to 0}\\frac{\\sin x}{x}=1", "\\lim_{n \\to \\infty} a_n", "\\sum_{k=1}^{n} k^2",
+   "\\int_{0}^{1} f(x)\\,dx", "\\log_{2} 8", "\\angle ABC=90^\\circ", "f'(x)=3x^2-2", "x \\le 3 \\text{ 또는 } x\\ge 5", "\\left( \\frac{1}{2} \\right)^{n}",
+   "a_{n+1}=2a_n", "\\triangle ABC \\equiv \\triangle DEF", "l \\parallel m", "l \\perp m", "\\pm\\sqrt{3}", "|x-1|<2"
+  ]},
+  {"name": "math_diff", "kind": "latex", "diff": true, "latex": [
+   "x \\not\\in A", "a \\not= b", "\\overrightarrow{AB}", "A \\subsetneq B", "a \\equiv b \\pmod{3}", "x \\mapsto 2x"
+  ], "ts": ["x notin A", "a != b", "vec {AB}", "A ⊊ B", "a equiv b ( mod {3} )", "x ↦ 2x"]},
+
+  {"name": "doc_basic", "kind": "doc", "doc": {"title": "가상 시험", "columns": 2, "show_tags": false, "questions": [
+   {"number": "1", "points": "3점", "blocks": [
+    {"type": "text", "text": "다음 식 $\\frac{1}{2}+\\frac{1}{3}$ 의 값은?"},
+    {"type": "choices", "items": ["$\\frac{1}{6}$", "$\\frac{2}{5}$", "$\\frac{5}{6}$", "$1$", "$\\frac{7}{6}$"]}]},
+   {"number": "2", "points": "4.5점", "blocks": [
+    {"type": "text", "text": "그림과 같이 $\\angle ABC=90^\\circ$ 인 직각삼각형에서 $\\overline{AB}=3$ 일 때, 옳은 것만을 <보기>에서 있는 대로 고른 것은?"},
+    {"type": "figure", "box": [100, 100, 300, 400]},
+    {"type": "box", "title": "<보기>", "lines": ["ㄱ. $\\overline{BC}>3$", "ㄴ. $\\sin A < 1$", "ㄷ. $x \\in A$"]},
+    {"type": "choices", "items": ["ㄱ", "ㄴ", "ㄱ, ㄴ", "ㄴ, ㄷ", "ㄱ, ㄴ, ㄷ"]}]},
+   {"number": "3", "points": "", "blocks": [
+    {"type": "text", "text": "다음 표는 어느 반 학생의 키를 조사한 것이다."},
+    {"type": "table", "rows": [["(단위: cm)", "", ""], ["키", "150 이상 160 미만", "160 이상 170 미만"], ["학생 수", "4", "6"]]},
+    {"type": "text", "text": "평균을 구하시오."}]},
+   {"number": "서답형 1", "points": "5점", "blocks": [
+    {"type": "text", "text": "연립방정식 $\\begin{cases} x+y=3 \\\\ x-y=1 \\end{cases}$ 을 푸시오."}]}
+  ]}},
+  {"name": "doc_markers", "kind": "doc", "doc": {"show_tags": false, "questions": [
+   {"number": "4", "blocks": [{"type": "text", "text": "옳은 것은?"}, {"type": "choices", "items": ["① 사과", "② 배", "③ 감", "④ 귤", "⑤ 밤"]}]},
+   {"number": "5", "blocks": [{"type": "text", "text": "고르시오."}, {"type": "choices", "items": ["1. 하나", "2. 둘", "3. 셋", "4. 넷"]}]}
+  ]}},
+  {"name": "doc_table_diag_on", "kind": "doc", "doc": {"show_tags": false, "table_diag": true, "questions": [
+   {"number": "6", "blocks": [{"type": "table", "rows": [["온도\n물질", "A", "B"], ["물", "1", "2"]]}]}
+  ]}},
+
+  {"name": "doc_choice_decimal", "kind": "doc", "diff": true, "doc": {"show_tags": false, "questions": [
+   {"number": "7", "blocks": [{"type": "text", "text": "값은?"}, {"type": "choices", "items": ["1.5", "2.5", "3.5", "4.5", "5.5"]}]}
+  ]}, "ts": ["T:1.5"], "py": ["T:5"]},
+  {"name": "doc_blank_choice", "kind": "doc", "diff": true, "doc": {"show_tags": false, "questions": [
+   {"number": "8", "blocks": [{"type": "choices", "items": ["가", "나", "", "라", "마"]}]}
+  ]}, "ts": ["T:④ ", "T:⑤ "], "py": ["T:③ "]},
+  {"name": "doc_table_blank_row", "kind": "doc", "diff": true, "doc": {"show_tags": false, "questions": [
+   {"number": "9", "blocks": [{"type": "table", "rows": [["x", "1", "2"], ["", "", ""], ["y", "3", "4"]]}]}
+  ]}, "ts": ["TBL3x3"], "py": ["TBL2x3"]},
+  {"name": "doc_table_diag_default", "kind": "doc", "diff": true, "doc": {"show_tags": false, "questions": [
+   {"number": "10", "blocks": [{"type": "table", "rows": [["온도\n(°C)", "A", "B"], ["물", "1", "2"]]}]}
+  ]}, "ts": ["TC3"], "py": ["TC5"]},
+  {"name": "doc_table_mid_note", "kind": "doc", "diff": true, "doc": {"show_tags": false, "questions": [
+   {"number": "11", "blocks": [{"type": "table", "rows": [["구분", "값", "비고"], ["자료 A", "", ""], ["자료 B", "3", "4"]]}]}
+  ]}, "ts": ["TBL3x3"], "py": ["TBL2x3"]},
+  {"name": "doc_math_not", "kind": "doc", "diff": true, "doc": {"show_tags": false, "questions": [
+   {"number": "12", "blocks": [{"type": "text", "text": "$x \\not\\in A$ 이고 $a \\not= b$ 이다."}]}
+  ]}, "ts": ["EQ:x notin A", "EQ:a != b"], "py": ["EQ:x in A", "EQ:a = b"]},
+
+  {"name": "tr_continued", "kind": "transcript", "doc": {"show_tags": false}, "pages": [
+   {"t": {"kind": "시험문항", "questions": [
+    {"number": "1", "continued": false, "points": "3점", "answer": "", "blocks": [
+     {"type": "text", "text": "$x^2-3x+2=0$ 의 두 근의 합은?"},
+     {"type": "choices", "items": ["$1$", "$2$", "$3$", "$4$", "$5$"]}]},
+    {"number": "2", "continued": false, "points": "4점", "answer": "", "blocks": [
+     {"type": "text", "text": "그림의 그래프에서"},
+     {"type": "figure", "box": [500, 50, 900, 450]}]}]}},
+   {"t": {"kind": "시험문항", "questions": [
+    {"number": "", "continued": true, "points": "", "answer": "", "blocks": [
+     {"type": "figure", "box": [20, 60, 200, 460]},
+     {"type": "text", "text": "$f(2)$ 의 값은?"},
+     {"type": "choices", "items": ["$-1$", "$0$", "$1$", "$2$", "$3$"]}]},
+    {"number": "3", "continued": false, "points": "3점", "answer": "", "blocks": [
+     {"type": "text", "text": "$\\lim_{x \\to 1} \\frac{x^2-1}{x-1}$ 의 값은?"},
+     {"type": "choices", "items": ["$0$", "$1$", "$2$", "$3$", "$4$"]}]}]}}
+  ]},
+  {"name": "tr_tidy_and_split", "kind": "transcript", "diff": true, "doc": {"show_tags": false}, "pages": [
+   {"t": {"kind": "시험문항", "questions": [
+    {"number": "4", "continued": false, "points": "3점", "answer": "", "blocks": [
+     {"type": "text", "text": "옳은 것은?"},
+     {"type": "choices", "items": ["가", "나", "다", "라", ""]},
+     {"type": "text", "text": "마"}]},
+    {"number": "5", "continued": false, "points": "", "answer": "", "blocks": [
+     {"type": "text", "text": "다음 표를 보고"}]}]}},
+   {"t": {"kind": "시험문항", "questions": [
+    {"number": "5", "continued": false, "points": "", "answer": "", "blocks": [
+     {"type": "table", "rows": [["$x$", "1", "2"], ["$y$", "3", "4"]]},
+     {"type": "text", "text": "$y$ 를 $x$ 로 나타내시오."}]},
+    {"number": "", "continued": false, "points": "", "answer": "", "blocks": [
+     {"type": "text", "text": "(단, 풀이 과정을 쓰시오.)"}]}]}}
+  ], "ts": ["T:⑤ ", "T:마"], "py": []},
+  {"name": "tr_points_later", "kind": "transcript", "diff": true, "doc": {"show_tags": false}, "pages": [
+   {"t": {"kind": "시험문항", "questions": [
+    {"number": "6", "continued": false, "points": "", "answer": "", "blocks": [{"type": "text", "text": "다음을 읽고"}]}]}},
+   {"t": {"kind": "시험문항", "questions": [
+    {"number": "", "continued": true, "points": "4점", "answer": "", "blocks": [{"type": "text", "text": "값을 구하시오."}]}]}}
+  ], "ts": ["T:4", "T:점"], "py": []}
+ ]
+}

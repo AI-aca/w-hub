@@ -2,6 +2,8 @@
 //   [시험지 정보로 바꾸기](anaAiMeta sheet — 열쇠를 시험지 값으로, 중복이면 다시 묻고 dup_ok) ·
 //   [시험지 정보 고치고 다시 비교](AI 가 시험 정보를 잘못 읽었을 때: 읽은 시험 정보를 고쳐 원문 사람 수정본으로 저장 anaAiPageEdit → anaAiMeta recheck, AI 다시 부르지 않음) ·
 //   [취소](분석 취소 anaAiCancel). '고른 값 그대로' 단추는 두지 않는다.
+//   학교 이름만 다르게 적힌 경우(지역 이름·꼬리말을 떼어도 다름 — 총괄 결정 10): [같은 학교가 맞음](anaAiMeta school_ok)으로 선생님이 확인한다(별칭 표는 없음). 단추는 시험지 학교가 명부에 없을 때(reason not_in_roster)만 보인다 — 명부의 다른 학교와 같으면 서버가 409.
+//   판정 표의 '시험지 값' 아래에는 서버가 남긴 까닭(note — 1차 지필 → 중간 등)을 시험지 글과 함께 보인다.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api, ApiError } from "../../shared/core/api";
@@ -22,7 +24,8 @@ const M = { busy: false, edit: false, vals: {} as Record<string, string> };
 export function metaTable(c: MetaCheck): TemplateResult {
   return html`<div class="tbox"><table class="t" aria-label="시험 정보 대조"><thead><tr><th>칸</th><th>고른 값</th><th>시험지 값</th><th>판정</th></tr></thead>
     <tbody>${FIELDS.map((f) => { const x = c.fields[f]; if (!x) return nothing; return html`<tr class=${x.state === "mismatch" ? "ai-bad" : ""}>
-      <td>${META_KO[f]}</td><td>${show(x.cur, f)}</td><td>${show(x.sheet ?? x.text, f)}${x.reason === "not_in_roster" ? html` <span class="chip bad">명부에 없음</span>` : nothing}</td>
+      <td>${META_KO[f]}</td><td>${show(x.cur, f)}</td><td>${show(x.sheet ?? x.text, f)}${x.reason === "not_in_roster" ? html` <span class="chip bad">명부에 없음</span>` : nothing}
+        ${x.text && String(x.sheet ?? "") !== x.text ? html`<div class="note">시험지 글: ${x.text}</div>` : nothing}${x.note ? html`<div class="note" data-testid="meta-note">${x.note}</div>` : nothing}</td>
       <td>${x.state === "match" ? "같음" : x.state === "mismatch" ? html`<b>다름</b>` : x.state === "conflict" ? "쪽마다 다름" : "확인 못 함"}</td></tr>`; })}</tbody></table></div>`;
 }
 
@@ -47,6 +50,7 @@ function body(app: App): TemplateResult {
     <div class="df"><button class="btn" ?disabled=${M.busy} @click=${() => void cancelRun(app)}>취소</button>
       ${M.edit ? html`<button class="btn pri" ?disabled=${M.busy} @click=${() => void recheck(app)}>고친 정보로 다시 비교</button>`
       : html`<button class="btn" ?disabled=${M.busy} @click=${() => startEdit(c)}>시험지 정보 고치고 다시 비교</button>
+        ${c.fields.school?.state === "mismatch" && c.fields.school.reason === "not_in_roster" ? html`<button class="btn" ?disabled=${M.busy} @click=${() => void schoolOk(app)}>같은 학교가 맞음</button>` : nothing}
         <button class="btn pri" ?disabled=${M.busy || c.blocked} @click=${() => void toSheet(app)}>시험지 정보로 바꾸기</button>`}</div>`;
 }
 
@@ -94,7 +98,7 @@ async function recheck(app: App): Promise<void> {
     return;
   }
   await run(app, async () => {
-    const g = await api<{ pages: { page_key: string; transcript?: Record<string, unknown> | null; transcript_edit?: Record<string, unknown> | null; status: string }[] }>(
+    const g = await api<{ pages: { page_key: string; transcript?: Record<string, unknown> | null; transcript_edit?: Record<string, unknown> | null; status: string; ea?: string }[] }>(
       "anaAiGet", { run_id: AIS.runId, with_text: true });
     const meta = Object.fromEntries(FIELDS.map((f) => {
       const t = (M.vals[f] ?? "").trim(), n = Number(t);
@@ -103,12 +107,27 @@ async function recheck(app: App): Promise<void> {
     const read = g.pages.filter((p) => p.status === "read");
     const withMeta = read.filter((p) => (p.transcript_edit ?? p.transcript ?? {}).detected_meta);
     for (const p of withMeta.length ? withMeta : read.slice(0, 1)) {
-      await api("anaAiPageEdit", { run_id: AIS.runId, page_key: p.page_key, transcript: { ...(p.transcript_edit ?? p.transcript ?? {}), detected_meta: meta } });
+      const w = await api<{ conflict?: boolean }>("anaAiPageEdit", { run_id: AIS.runId, page_key: p.page_key, transcript: { ...(p.transcript_edit ?? p.transcript ?? {}), detected_meta: meta }, base: p.ea ?? "" });
+      if (w.conflict) throw new Error("그사이 다른 분이 이 시험지 원문을 고쳤습니다. 창을 닫았다가 다시 열어 주세요.");
     }
     const r = await api<{ mismatch: boolean }>("anaAiMeta", { run_id: AIS.runId, choice: "recheck" });
     if (r.mismatch) { M.edit = false; await tick(app); toast("고친 정보도 고른 값과 다릅니다. 표를 확인해 주세요.", "bad"); return; }
     dlg?.close();
     toast("시험 정보가 맞습니다. 문항 분석을 시작합니다.", "ok");
+    follow(app, AIS.runId);
+  });
+}
+
+/** 학교 이름만 다르게 적힌 같은 학교: 선생님 확인 → 다시 판정(다른 칸이 같으면 분석으로) */
+async function schoolOk(app: App): Promise<void> {
+  const x = AIS.got?.run.meta_check?.fields.school;
+  if (!(await ask("같은 학교가 맞습니까?", `시험지에는 '${x?.text || x?.sheet || "?"}', 고른 학교는 '${x?.cur ?? ""}' 입니다. 지역 이름·꼬리말을 떼어도 이름이 다릅니다. 시험지를 보고 같은 학교가 맞을 때만 확인해 주세요.`, "같은 학교가 맞음", "돌아가기"))) return;
+  await run(app, async () => {
+    const r = await api<{ mismatch: boolean }>("anaAiMeta", { run_id: AIS.runId, choice: "school_ok" });
+    await tick(app);
+    if (r.mismatch) { toast("학교는 같다고 확인했습니다. 다른 칸이 아직 다릅니다.", "bad"); return; }
+    dlg?.close();
+    toast("시험 정보가 맞습니다. 다음 단계로 넘어갑니다.", "ok");
     follow(app, AIS.runId);
   });
 }
