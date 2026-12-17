@@ -2,6 +2,9 @@
 //   두 꼴: 문항별(문항마다 점수 — 문제은행 보기 권한으로 문항 목록을 받음) · 영역별(영역 5칸). 만점을 넘는 점수는 서버가 거절.
 //   새로 넣기 = 응시 기록 한 줄(출처 '수동 입력', 확정) · 아래 목록의 [고치기] = 같은 줄의 점수를 바꿈(그사이 바뀜 확인).
 //   문항별로 넣은 기록을 문제은행 보기 권한 없이 고치면 점수 칸을 보이지 않고 이름·학년·학급·응시일만 고친다(diagAttemptSave) — 안 보이는 점수를 0 으로 덮지 않게.
+//   학년을 고르면 그 학년의 등록 학급만 고른다(classpick.ts, B-42). 점수를 넣으면 학급을 추천하고(원본 calcAndRecommendClass06 — 사람이 고르기 전까지는 추천을 따라감),
+//   추천과 다른 학급을 고르면 묻는다(원본 학급 변경 경고). 문항별↔영역별을 바꿀 때 넣은 점수가 있으면 묻고(원본 toggleQScoreMode·switchScoreInputMode),
+//   [초기화]는 넣은 것을 모두 비운다(원본 clearScoreInputs — 넣은 것이 있으면 묻는다).
 //   서버: diagManualSave(supabase/functions/api/areas/diag/manual.ts) · 고칠 값 읽기 diagGradeGet(문항별)·diagReport(영역별) · 목록 diagAttempts.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
@@ -9,29 +12,32 @@ import { api } from "../../shared/core/api";
 import { SECTION_KO, SECTIONS } from "../../shared/core/diag_calc";
 import { sendKeys } from "../../shared/core/resend";
 import { table, type TableState } from "../../shared/ui/table";
-import { busyFlag, errMsg, toast, ymd } from "../../shared/ui/ui";
+import { ask, busyFlag, errMsg, toast, ymd } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head, withHead } from "../../shell/layout";
 import { S } from "./bank/state";
 import { type AttemptRow, paperChip, pickFirst, pt, score, ymdIn } from "./common";
+import { classesOf, classField, gradeField, loadClasses, recommendOf } from "./classpick";
 
 type Mode = "items" | "sections";
 interface Form { id: number | null; ver: number; taker_name: string; grade: string; class_name: string; test_date: string; mode: Mode; items: Record<string, string>; sections: Record<string, string>;
-  /** 점수는 그대로(문항별 기록인데 문항 목록을 볼 권한이 없음) — 이름·학년·학급·응시일만 고침 */ keep: boolean }
-const blank = (): Form => ({ id: null, ver: 0, taker_name: "", grade: "", class_name: "", test_date: new Date().toISOString().slice(0, 10), mode: "items", items: {}, sections: {}, keep: false });
-const C = { ws: "", pid: -1, f: blank(), err: "", rows: null as AttemptRow[] | null };
+  /** 점수는 그대로(문항별 기록인데 문항 목록을 볼 권한이 없음) — 이름·학년·학급·응시일만 고침 */ keep: boolean;
+  /** 학급이 추천을 따라가는 중(사람이 학급을 고르면 false — 원본처럼 점수가 바뀌어도 덮지 않음) */ auto: boolean }
+const blank = (): Form => ({ id: null, ver: 0, taker_name: "", grade: "", class_name: "", test_date: new Date().toISOString().slice(0, 10), mode: "items", items: {}, sections: {}, keep: false, auto: true });
+const C = { ws: "", pid: -1, f: blank(), err: "", rows: null as AttemptRow[] | null, all: [] as AttemptRow[] };
 const KEYS = sendKeys();
 const sv = busyFlag();
 const TS: TableState = { sort: "", desc: false };
 
 async function loadRows(app: App): Promise<void> {
-  try { C.rows = (await api<{ rows: AttemptRow[] }>("diagAttempts", { paper_id: S.pid })).rows.filter((r) => r.source === "manual"); } catch (e) { C.err = errMsg(e); }
+  try { C.all = (await api<{ rows: AttemptRow[] }>("diagAttempts", { paper_id: S.pid })).rows; C.rows = C.all.filter((r) => r.source === "manual"); } catch (e) { C.err = errMsg(e); }
   app.redraw();
 }
 
 export function manualMain(app: App): TemplateResult {
-  if (C.ws !== app.ws) Object.assign(C, { ws: app.ws, pid: -1, f: blank(), err: "", rows: null });
+  if (C.ws !== app.ws) Object.assign(C, { ws: app.ws, pid: -1, f: blank(), err: "", rows: null, all: [] });
+  void loadClasses(app.ws, app.redraw);
   if (!S.pid) return withHead(head({ title: "수동 입력" }), pickFirst("수동 입력 칸", app.ws));
   if (C.pid !== S.pid) { C.pid = S.pid; C.f = blank(); C.rows = null; C.err = ""; void loadRows(app); }
   const f = C.f, qs = S.parts?.questions ?? null, itemsOk = can(app, "bank", "viewer");
@@ -40,16 +46,19 @@ export function manualMain(app: App): TemplateResult {
   const set = (k: keyof Form, v: string) => { (f as unknown as Record<string, unknown>)[k] = v; app.redraw(); };
   const hd = head({ title: "수동 입력", chips: html`${paperChip()}${f.id ? html`<span class="chip warn">고치는 중</span>` : nothing}` });
   const sum = f.mode === "items" ? Object.values(f.items).reduce((a, v) => a + (Number(v) || 0), 0) : Object.values(f.sections).reduce((a, v) => a + (Number(v) || 0), 0);
+  // 학급 추천(원본: 총점이 0 이면 추천하지 않음) — 사람이 학급을 고르기 전까지는 추천 학급을 따라간다
+  const rec = f.keep ? null : recommendOf(C.all, f.grade, sum > 0 ? sum : null);
+  if (f.auto && rec && f.class_name !== rec) f.class_name = rec;
   return withHead(hd, html`<div class="content diag">
     <div class="card"><div class="ch"><h3>${f.id ? "기록 고치기" : "새로 넣기"}</h3><span class="note">종이 시험 등 밖에서 본 점수를 넣으면 확정된 응시 기록이 됩니다.</span></div>
       <div class="cb"><div class="form">
         <label class="fld"><span>이름</span><input data-testid="diag-man-name" maxlength="40" .value=${live(f.taker_name)} @input=${(e: Event) => set("taker_name", (e.target as HTMLInputElement).value)}></label>
-        <label class="fld"><span>학년</span><input maxlength="10" placeholder="예: 중2" .value=${live(f.grade)} @input=${(e: Event) => set("grade", (e.target as HTMLInputElement).value)}></label>
-        <label class="fld"><span>학급</span><input maxlength="40" .value=${live(f.class_name)} @input=${(e: Event) => set("class_name", (e.target as HTMLInputElement).value)}></label>
+        ${gradeField({ value: f.grade, testid: "diag-man-grade", onPick: (v) => pickGrade(app, v) })}
+        ${classField({ grade: f.grade, value: f.class_name, rec: f.keep ? undefined : rec, testid: "diag-man-class", onPick: (v) => void pickClass(app, v, rec) })}
         <label class="fld"><span>응시일</span><input type="date" .value=${live(f.test_date)} @input=${(e: Event) => set("test_date", (e.target as HTMLInputElement).value)}></label>
         ${f.keep ? html`<p class="fld full note" data-testid="diag-man-keep">이 기록은 문항별로 넣은 점수입니다. 문항별 점수는 문제은행 보기 권한이 있어야 보이므로 여기서는 이름·학년·학급·응시일만 고치고 점수는 그대로 둡니다.</p>` : html`<div class="fld full"><span>입력 꼴</span><div class="diag-row" role="group" aria-label="입력 꼴">
-          <button class="btn sm" aria-pressed=${f.mode === "items" ? "true" : "false"} ?disabled=${!itemsOk} @click=${() => set("mode", "items")}>문항별</button>
-          <button class="btn sm" data-testid="diag-man-sections" aria-pressed=${f.mode === "sections" ? "true" : "false"} @click=${() => set("mode", "sections")}>영역별</button>
+          <button class="btn sm" data-testid="diag-man-items-mode" aria-pressed=${f.mode === "items" ? "true" : "false"} ?disabled=${!itemsOk} @click=${() => void switchMode(app, "items")}>문항별</button>
+          <button class="btn sm" data-testid="diag-man-sections" aria-pressed=${f.mode === "sections" ? "true" : "false"} @click=${() => void switchMode(app, "sections")}>영역별</button>
           ${itemsOk ? nothing : html`<span class="note">문항별 입력은 문제은행 보기 권한이 있어야 합니다.</span>`}</div></div>`}
       </div>
       ${f.keep ? nothing : f.mode === "items" ? (qs === null ? html`<div class="loading">불러오는 중…</div>` : qs.length ? html`<div class="diag-scores" data-testid="diag-man-items">${qs.map((q) => html`<label class="diag-sc">
@@ -62,7 +71,7 @@ export function manualMain(app: App): TemplateResult {
             @input=${(e: Event) => { f.sections[s] = (e.target as HTMLInputElement).value; app.redraw(); }}>${qs ? html` / ${pt(maxOf(s))}` : nothing}</span></label>`)}</div>`}
       ${f.keep ? nothing : html`<p class="note diag-gap">합계 <b>${pt(sum)}</b>점 · 빈 칸은 0점으로 저장합니다.</p>`}
       ${C.err ? html`<div class="diag-err diag-gap" role="alert">${C.err}</div>` : nothing}
-      <div class="diag-row diag-gap"><div class="sp"></div>${f.id ? html`<button class="btn" @click=${() => { C.f = blank(); C.err = ""; app.redraw(); }}>고치기 그만두기</button>` : nothing}
+      <div class="diag-row diag-gap"><button class="btn" data-testid="diag-man-reset" ?disabled=${sv.busy} @click=${() => void reset(app)}>초기화</button><div class="sp"></div>${f.id ? html`<button class="btn" @click=${() => { C.f = blank(); C.err = ""; app.redraw(); }}>고치기 그만두기</button>` : nothing}
         <button class="btn pri" data-testid="diag-man-save" ?disabled=${sv.busy || !f.taker_name.trim()} @click=${() => void save(app)}>${f.id ? "저장" : "넣기"}</button></div>
     </div></div>
     <div class="card"><div class="ch"><h3>수동으로 넣은 기록</h3>${C.rows ? html`<span class="chip">${C.rows.length}건</span>` : nothing}</div>
@@ -80,7 +89,7 @@ export function manualMain(app: App): TemplateResult {
 async function edit(app: App, r: AttemptRow): Promise<void> {
   try {
     const g = await api<{ attempt: { ver: number }; items: { question_id: number | null; score: number | null }[] }>("diagGradeGet", { attempt_id: r.id });
-    const f: Form = { ...blank(), id: r.id, ver: g.attempt.ver, taker_name: r.taker_name, grade: r.grade_at ?? "", class_name: r.class_name, test_date: ymdIn(r.test_date) };
+    const f: Form = { ...blank(), auto: false, id: r.id, ver: g.attempt.ver, taker_name: r.taker_name, grade: r.grade_at ?? "", class_name: r.class_name, test_date: ymdIn(r.test_date) };
     if (g.items.length) {
       f.mode = "items"; f.keep = !can(app, "bank", "viewer");
       for (const it of g.items) if (it.question_id != null) f.items[String(it.question_id)] = it.score == null ? "" : String(it.score);
@@ -125,4 +134,37 @@ async function keepSave(app: App, f: Form): Promise<void> {
     void loadRows(app);
   } catch (e) { C.err = errMsg(e); }
   app.redraw();
+}
+
+/** 넣은 점수가 있는가(입력 꼴 하나) */
+const hasScores = (o: Record<string, string>) => Object.values(o).some((v) => v.trim() !== "" && Number(v) !== 0);
+
+/** 학년 바꾸기: 그 학년에 없는 학급이면 비우고 다시 추천을 따라간다(원본 updateClassDropdown06) */
+function pickGrade(app: App, v: string): void {
+  const f = C.f;
+  f.grade = v;
+  if (f.class_name && !classesOf(v).some((c) => c.name === f.class_name)) { f.class_name = ""; f.auto = true; }
+  app.redraw();
+}
+/** 학급 고르기: 추천과 다른 학급이면 묻는다(원본 학급 변경 경고). 비우면 다시 추천을 따라간다 */
+async function pickClass(app: App, v: string, rec: string | null): Promise<void> {
+  const f = C.f, before = f.class_name;
+  if (!v) { f.class_name = ""; f.auto = true; app.redraw(); return; }
+  if (rec && v !== rec && !(await ask("학급 바꾸기", `점수로 추천한 학급은 ‘${rec}’입니다. ‘${v}’(으)로 바꿀까요?`, "바꾸기", "추천 학급 그대로"))) { f.class_name = before; app.redraw(); return; }
+  f.class_name = v; f.auto = false; app.redraw();
+}
+/** 문항별 ↔ 영역별: 지금 꼴에 넣은 점수가 있으면 묻는다(저장할 때는 고른 꼴의 점수만 씀) */
+async function switchMode(app: App, m: Mode): Promise<void> {
+  const f = C.f;
+  if (f.mode === m) return;
+  const cur = f.mode === "items" ? f.items : f.sections;
+  if (hasScores(cur) && !(await ask("입력 꼴 바꾸기", `${f.mode === "items" ? "문항별" : "영역별"} 점수를 넣었습니다. ${m === "items" ? "문항별" : "영역별"}로 바꾸면 저장할 때 지금 넣은 점수는 쓰지 않습니다. 바꿀까요?`, "바꾸기", "그대로 두기"))) return;
+  f.mode = m; app.redraw();
+}
+/** 초기화: 넣은 것을 모두 비움(고치는 중이면 새로 넣기로) */
+async function reset(app: App): Promise<void> {
+  const f = C.f, b = blank();
+  const any = f.id != null || f.taker_name.trim() || f.grade || f.class_name || hasScores(f.items) || hasScores(f.sections);
+  if (any && !(await ask("초기화", "넣은 이름·학년·학급·점수를 모두 비웁니다. 저장하지 않은 것은 사라집니다. 비울까요?", "비우기", "그대로 두기"))) return;
+  C.f = b; C.err = ""; app.redraw();
 }

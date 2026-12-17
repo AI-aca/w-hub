@@ -60,3 +60,7 @@
 .diag-help dd{margin:0;overflow-wrap:anywhere}
 .diag-h4{margin:var(--sp-4) 0 var(--sp-1);font-size:var(--fs-m)}
 @media (max-width:767px){.diag-help{grid-template-columns:1fr}.dr-edit{grid-template-columns:1fr}.dr-kpi{grid-template-columns:repeat(2,1fr)}}
+/* 채점·응시 기록 거르기 · 여럿 고르기 · 학급 평균 '실제' 글자(8-B 채우기) */
+.diag-check{display:inline-flex;align-items:center;gap:var(--sp-1);white-space:nowrap;cursor:pointer}
+.diag-pickcol{width:44px}
+.diag-real{display:block;margin-bottom:var(--sp-1);font-size:var(--fs-s);color:var(--mute);white-space:nowrap;font-variant-numeric:tabular-nums}

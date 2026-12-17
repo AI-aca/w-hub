@@ -13,7 +13,7 @@ import { attemptOf, DIAG, scoreIn } from "../../lib/diag_data.ts";
 const plain = (h: unknown) => String(h ?? "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
 
 async function list(tx: Tx, ws: string, paperId: number | null, status: string) {
-  return await tx`select a.id::int as id, p.id::int as paper_id, p.name as paper_title, a.taker_name, a.grade_at, a.class_name, a.submitted_at, a.is_overtime,
+  return await tx`select a.id::int as id, p.id::int as paper_id, p.name as paper_title, a.taker_name, a.grade_at, a.class_name, a.submitted_at, a.test_date, a.is_overtime,
       a.total_score::float8 as total, a.max_score::float8 as max, a.grade_status, a.source, a.ver,
       (select count(*)::int from assess.item_scores s where s.attempt_id = a.id and s.score is null) as pending,
       (select count(*)::int from assess.item_scores s where s.attempt_id = a.id and s.score is null and s.ai_failed) as ai_failed

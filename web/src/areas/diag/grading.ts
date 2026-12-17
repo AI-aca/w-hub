@@ -1,6 +1,8 @@
 // 온라인 진단 › 채점 관리(성적·온라인 진단 편집): 제출한 응시의 채점 상태 · 줄을 누르면 옆 창(문항별 학생 답·정답·AI 판정 · 점수 고치기·확정 · AI 채점 다시 하기).
 //   제출 즉시 객관형·단답형은 1단계 자동 채점, 서술형은 AI 가 매긴다(실패하면 점수 빈 칸 + 'AI 실패'). 선생님이 고친 뒤 [확정].
 //   AI 를 못 쓰면(키 없음 · 주관형 채점 지시문 없음) 목록 위와 채점 창에 까닭을 보인다(서버 ai_off — 지시문은 온라인 진단 설정 › AI 지시문).
+//   목록 거르기(원본 loadAIGradeList): 응시 연도(응시일, 없으면 제출일) · '최근 1개월만'(기본 켬 — 원본과 같음, 응시일이 한 달 안).
+//   [AI 채점 다시 하기] 옆 '끝나면 바로 확정'(원본 runAIGradeAndVerify 의 autoConfirm): 켜면 AI 채점 뒤 빈 점수가 없을 때 바로 확정한다(빈 점수가 남으면 확정하지 않고 알림).
 //   서버: diagGradeList · diagGradeGet · diagGradeSave · diagGradeAi(supabase/functions/api/areas/diag/grade.ts).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
@@ -21,7 +23,7 @@ interface Item {
 interface One { ai_off?: string; attempt: { id: number; taker_name: string; paper_title: string; ver: number; grade_status: string; total_score: number | null; max_score: number | null }; items: Item[]; conflict?: boolean; graded?: number; failed?: number }
 
 const FILTERS = [{ k: "", l: "전체" }, { k: "ungraded", l: "채점 중" }, { k: "graded", l: "채점함" }, { k: "confirmed", l: "확정" }] as const;
-const C = { ws: "", key: "", rows: null as Row[] | null, err: "", status: "", aiOff: "" };
+const C = { ws: "", key: "", rows: null as Row[] | null, err: "", status: "", aiOff: "", year: "", recent: true, auto: false };
 const TS: TableState = { sort: "", desc: false };
 
 async function load(app: App): Promise<void> {
@@ -31,14 +33,18 @@ async function load(app: App): Promise<void> {
 }
 
 export function gradingMain(app: App): TemplateResult {
-  if (C.ws !== app.ws) Object.assign(C, { ws: app.ws, key: "", rows: null, err: "", status: "" });
+  if (C.ws !== app.ws) Object.assign(C, { ws: app.ws, key: "", rows: null, err: "", status: "", year: "", recent: true });
   if (C.key !== `${S.pid}|${C.status}`) { C.rows = null; void load(app); }
-  const rows = C.rows;
+  const all = C.rows, years = yearsOf(all ?? []);
+  const rows = all ? all.filter((r) => (!C.year || yearOf(r) === C.year) && (!C.recent || recent(r))) : null;
   const hd = head({
     title: "채점 관리", chips: html`${paperChip()}${rows ? html`<span class="chip">${rows.length}건</span>` : nothing}`,
     actions: html`<button class="btn" @click=${() => void load(app)}>새로 불러오기</button>`,
     cond: html`<div class="diag-row diag-filter" role="group" aria-label="채점 상태">${FILTERS.map((f) => html`<button class="btn sm" aria-pressed=${C.status === f.k ? "true" : "false"}
-      @click=${() => { C.status = f.k; app.redraw(); }}>${f.l}</button>`)}</div>`,
+      @click=${() => { C.status = f.k; app.redraw(); }}>${f.l}</button>`)}</div>
+      <label class="cf"><span class="cf-l">응시 연도</span><select class="sel" data-testid="diag-grade-year" @change=${(e: Event) => { C.year = (e.target as HTMLSelectElement).value; app.redraw(); }}>
+        <option value="" ?selected=${!C.year}>모든 해</option>${years.map((y) => html`<option value=${y} ?selected=${y === C.year}>${y}년</option>`)}</select></label>
+      <label class="cf diag-check"><input type="checkbox" data-testid="diag-grade-recent" .checked=${live(C.recent)} @change=${(e: Event) => { C.recent = (e.target as HTMLInputElement).checked; app.redraw(); }}>최근 1개월만</label>`,
   });
   if (!rows) return withHead(hd, waiting(C.err, () => void load(app)));
   const cols: Col<Row>[] = [
@@ -55,9 +61,21 @@ export function gradingMain(app: App): TemplateResult {
   return withHead(hd, html`<div class="content diag">
     ${C.aiOff ? html`<div class="callout al-in" role="status" data-testid="diag-ai-off">${C.aiOff}</div>` : nothing}
     <div class="card"><div class="cb flush" data-testid="diag-grading">${table(rows, cols, TS, { redraw: app.redraw, narrow: ["name", "score", "gs"], onRow: (r) => void gradeDialog(app, r.id),
-      empty: "채점할 응시가 없습니다." })}</div></div>
+      empty: all?.length ? "고른 조건에 맞는 응시가 없습니다. ‘최근 1개월만’을 끄거나 연도를 바꿔 보세요." : "채점할 응시가 없습니다." })}</div></div>
     <p class="note">줄을 누르면 문항별 답과 점수를 보고 고칠 수 있습니다. 점수가 빈 문항이 없어야 [확정]할 수 있습니다.</p>
   </div>`);
+}
+
+/** 응시일(없으면 제출일) — 연도·최근 1개월 거르기의 기준(원본은 응시일) */
+const dayOf = (r: Row): string => String(r.test_date ?? r.submitted_at ?? "").slice(0, 10);
+const yearOf = (r: Row): string => dayOf(r).slice(0, 4);
+const yearsOf = (rows: Row[]): string[] => [...new Set(rows.map(yearOf).filter((y) => /^\d{4}$/.test(y)))].sort((a, b) => b.localeCompare(a));
+/** 응시일이 한 달 안(원본: 오늘에서 달을 하나 뺀 날 이후, 날짜가 없으면 뺌) */
+function recent(r: Row): boolean {
+  const d = dayOf(r);
+  if (!d) return false;
+  const ago = new Date(); ago.setMonth(ago.getMonth() - 1);
+  return d >= `${ago.getFullYear()}-${String(ago.getMonth() + 1).padStart(2, "0")}-${String(ago.getDate()).padStart(2, "0")}`;
 }
 
 const shown = (v: string | null | undefined) => (v == null || v === "" ? html`<span class="note">(없음)</span>` : html`<span class="diag-pre">${v}</span>`);
@@ -88,7 +106,12 @@ async function gradeDialog(app: App, id: number): Promise<void> {
     err = "";
     try {
       const r = await sv.run(redraw, () => api<One>("diagGradeAi", { attempt_id: id }));
-      took(r, r ? `AI 채점: ${r.graded ?? 0}문항 매김${r.failed ? `, ${r.failed}문항 실패` : ""}` : "");
+      const msg = r ? `AI 채점: ${r.graded ?? 0}문항 매김${r.failed ? `, ${r.failed}문항 실패` : ""}` : "";
+      const left = r ? r.items.filter((it) => it.score == null).length : 0;
+      if (r && C.auto && !r.conflict && r.attempt.grade_status !== "confirmed") {
+        if (left) took(r, `${msg} · 빈 점수가 ${left}문항 남아 확정하지 않았습니다.`);
+        else took(await sv.run(redraw, () => api<One>("diagGradeSave", { attempt_id: id, ver: r.attempt.ver, scores: {}, confirm: true })), `${msg} · 바로 확정했습니다.`);
+      } else took(r, msg);
     } catch (e) { err = errMsg(e); }
     redraw();
   };
@@ -110,6 +133,7 @@ async function gradeDialog(app: App, id: number): Promise<void> {
       ${one.ai_off ? html`<div class="callout al-in diag-gap" role="status" data-testid="diag-ai-off-dlg">${one.ai_off}</div>` : nothing}
       ${err ? html`<div class="diag-err diag-gap" role="alert">${err}</div>` : nothing}</div>
     <div class="df"><button class="btn" ?disabled=${sv.busy || dirty} title=${dirty ? "고친 점수를 먼저 저장하세요" : "점수가 빈 서술형 문항만 AI 가 다시 매깁니다"} @click=${() => void ai(redraw)}>AI 채점 다시 하기</button>
+      <label class="diag-check note"><input type="checkbox" data-testid="diag-grade-auto" .checked=${live(C.auto)} @change=${(e: Event) => { C.auto = (e.target as HTMLInputElement).checked; redraw(); }}>끝나면 바로 확정</label>
       ${sv.busy ? html`<span class="note" role="status">보내는 중…</span>` : nothing}
       <div class="sp"></div><button class="btn" @click=${close}>닫기</button>
       <button class="btn" data-testid="diag-grade-save" ?disabled=${sv.busy || !dirty} @click=${() => void save(redraw, false)}>저장</button>
