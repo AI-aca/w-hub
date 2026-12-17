@@ -56,6 +56,11 @@ export async function imageJson(k: AiKey, img: Uint8Array, prompt: string, until
   const { text, model } = await geminiText(k, [{ inline_data: { mime_type: "image/jpeg", data: encodeBase64(img) } }, { text: prompt }], true, until);
   try { return { data: JSON.parse(text), model }; } catch { return fail(JSON_BAD, 502, "ai_failed"); }
 }
+/** 스캔 PDF 한 개(application/pdf 그대로) + 글 → JSON. 여러 쪽 원문을 한 번에 받으므로 최대 출력을 넓힌다 */
+export async function pdfJson(k: AiKey, pdf: Uint8Array, prompt: string, until: number): Promise<{ data: unknown; model: string }> {
+  const { text, model } = await geminiText(k, [{ inline_data: { mime_type: "application/pdf", data: encodeBase64(pdf) } }, { text: prompt }], true, until, 0, { maxOut: 65536 });
+  try { return { data: JSON.parse(text), model }; } catch { return fail(JSON_BAD, 502, "ai_failed"); }
+}
 /** 글 → JSON */
 export const textJson = (k: AiKey, prompt: string, until: number) => geminiJson(k, prompt, until);
 /** 글 → 글(총평) */
@@ -76,6 +81,18 @@ export function readOf(d: unknown): { transcript: Record<string, unknown>; page_
   const o = d as Record<string, unknown>;
   if (JSON.stringify(o).length > TRANSCRIPT_MAX) fail("AI가 읽은 원문이 너무 깁니다.", 502, "ai_failed");
   return { transcript: o, page_kind: s(o.kind, 20) };
+}
+
+/** ② 스캔 PDF 원문 응답: 쪽 배열([{page_id, kind, …}, …] 또는 {pages: [...]}). 쪽마다 readOf 와 같은 검사.
+ *  차례: 모든 쪽의 page_id 끝 숫자(f1p3·3)가 서로 다르게 읽히면 그 숫자 차례, 아니면 받은 차례. 쪽 수는 max 이하 */
+export function readPdfOf(d: unknown, max: number): { transcript: Record<string, unknown>; page_kind: string }[] {
+  const list = Array.isArray(d) ? d : obj(d).pages;
+  if (!Array.isArray(list) || !list.length) fail("AI가 PDF 에서 읽은 쪽이 없습니다.", 502, "ai_failed");
+  if ((list as unknown[]).length > max) fail(`AI가 읽은 쪽이 ${max}쪽을 넘습니다.`, 502, "ai_failed");
+  const pages = (list as unknown[]).map((x) => readOf(x));
+  const no = pages.map((p) => Number(String(p.transcript.page_id ?? "").match(/(\d+)\s*$/)?.[1] ?? NaN));
+  if (no.every((n) => Number.isFinite(n)) && new Set(no).size === no.length) return pages.map((p, i) => ({ p, n: no[i] })).sort((a, b) => a.n - b.n).map((x) => x.p);
+  return pages;
 }
 
 /** AI 문항 하나의 검수용 정보(문항 칸에 넣지 않는 것 — 검수 화면에 옆으로 보임) */
