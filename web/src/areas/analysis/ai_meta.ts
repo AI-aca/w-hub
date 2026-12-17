@@ -2,7 +2,7 @@
 //   [시험지 정보로 바꾸기](anaAiMeta sheet — 열쇠를 시험지 값으로, 중복이면 다시 묻고 dup_ok) ·
 //   [시험지 정보 고치고 다시 비교](AI 가 시험 정보를 잘못 읽었을 때: 읽은 시험 정보를 고쳐 원문 사람 수정본으로 저장 anaAiPageEdit → anaAiMeta recheck, AI 다시 부르지 않음) ·
 //   [취소](분석 취소 anaAiCancel). '고른 값 그대로' 단추는 두지 않는다.
-//   학교 이름만 다르게 적힌 경우(지역 이름·꼬리말을 떼어도 다름 — 총괄 결정 10): [같은 학교가 맞음](anaAiMeta school_ok)으로 선생님이 확인한다(별칭 표는 없음).
+//   학교 이름만 다르게 적힌 경우(지역 이름·꼬리말을 떼어도 다름 — 총괄 결정 10): [같은 학교가 맞음](anaAiMeta school_ok)으로 선생님이 확인한다(별칭 표는 없음). 단추는 시험지 학교가 명부에 없을 때(reason not_in_roster)만 보인다 — 명부의 다른 학교와 같으면 서버가 409.
 //   판정 표의 '시험지 값' 아래에는 서버가 남긴 까닭(note — 1차 지필 → 중간 등)을 시험지 글과 함께 보인다.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
@@ -50,7 +50,7 @@ function body(app: App): TemplateResult {
     <div class="df"><button class="btn" ?disabled=${M.busy} @click=${() => void cancelRun(app)}>취소</button>
       ${M.edit ? html`<button class="btn pri" ?disabled=${M.busy} @click=${() => void recheck(app)}>고친 정보로 다시 비교</button>`
       : html`<button class="btn" ?disabled=${M.busy} @click=${() => startEdit(c)}>시험지 정보 고치고 다시 비교</button>
-        ${c.fields.school?.state === "mismatch" ? html`<button class="btn" ?disabled=${M.busy} @click=${() => void schoolOk(app)}>같은 학교가 맞음</button>` : nothing}
+        ${c.fields.school?.state === "mismatch" && c.fields.school.reason === "not_in_roster" ? html`<button class="btn" ?disabled=${M.busy} @click=${() => void schoolOk(app)}>같은 학교가 맞음</button>` : nothing}
         <button class="btn pri" ?disabled=${M.busy || c.blocked} @click=${() => void toSheet(app)}>시험지 정보로 바꾸기</button>`}</div>`;
 }
 
