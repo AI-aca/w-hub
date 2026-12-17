@@ -30,7 +30,6 @@ async function load(app: App): Promise<void> {
   try { C.rows = (await api<{ rows: AttemptRow[] }>("diagAttempts", { paper_id: S.pid })).rows.filter((r) => r.status === "submitted"); C.err = ""; } catch (e) { C.err = errMsg(e); }
   app.redraw();
 }
-hooks.classSaved = (id, cls, ver) => { const x = C.rows?.find((r) => r.id === id); if (x) { x.class_name = cls; x.ver = ver; } };
 
 /** 연도·학년으로 거른 줄 */
 const shownRows = (): AttemptRow[] => (C.rows ?? []).filter((r) => (!C.year || yearOf(r) === C.year) && (!C.grade || normGrade(r.grade_at) === C.grade));
@@ -78,6 +77,7 @@ async function fetchRep(key: string): Promise<Rep> {
 }
 
 function open(app: App, id: number): void {
+  hooks.classSaved = (aid, cls, ver) => { const x = C.rows?.find((r) => r.id === aid); if (x) { x.class_name = cls; x.ver = ver; } app.redraw(); }; // 창 뒤 목록 줄도 바로
   const list = () => sortRows(shownRows(), C.cols, TS).map((r) => ({ key: String(r.id), label: `${r.taker_name}${r.class_name ? ` (${r.class_name})` : ""}` }));
   const print = async (key: string) => {
     const r = R.cache.get(key);

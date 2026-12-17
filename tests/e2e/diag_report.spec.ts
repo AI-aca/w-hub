@@ -1,0 +1,214 @@
+// 온라인 진단 › 성적표·코멘트·통계 채우기 화면 시험(8-B, 대조서 S-08·S-09·S-12·S-13·B-10~13·B-18·B-34·B-35·B-38·C-17·C-18). 자료는 모두 지어낸 가상 자료.
+// 차례: 준비(지시문 · 학급 · 학급 평균 · 응시 셋 — 하나는 작년·중3) → 성적표 그래프 셋 · 평균 보이기 · 문항별 정답표 · 가로
+//       → 연도·학년 고르기는 목록만(백분위·모집단 그대로) → 등록 학급 바꾸기(추천과 다르면 물음 · 저장 · 그사이 바뀜)
+//       → 코멘트(선생님 글 띄어쓰기 · 칸 하나만 AI · 이전 글 되살리기 · 모두 만들기) → 실제 A4 PDF(세로·가로 쪽 크기) → 통계 두 탭(두 너비).
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { expect, test, type Page } from "@playwright/test";
+import { apiCall, type J, openAs, shooter, widthsCheck } from "./daily_kit";
+import { diagAccounts, diagPaper, diagTake, WS } from "./diag_kit";
+import { resetDb } from "./fixtures";
+
+test.describe.configure({ mode: "serial" });
+test.beforeAll(resetDb);
+const shot = shooter("diag_report");
+const SHOTS = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/diag_report`;
+const S: J = {};
+const url = (scr: string, p?: number, t?: string) => `/#/${WS}/diag/${scr}${p ? `?p=${p}${t ? `&t=${t}` : ""}` : ""}`;
+const dlg = (page: Page, name: string) => page.getByRole("dialog", { name });
+const thisYear = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date());
+
+async function openReport(page: Page, name: string) {
+  await page.getByTestId("diag-report-list").locator("tr", { hasText: name }).getByRole("button", { name: "보기" }).click();
+  const v = dlg(page, "진단 성적표");
+  await expect(v.locator(".pv-pages")).toContainText(name);
+  return v;
+}
+
+test("준비: 지시문 · 학급 · 학급 평균 · 응시 셋(하나는 작년·중3)", async ({ request }) => {
+  S.T = await diagAccounts(request, "dr");
+  // 가짜 AI(tests/local/fake_ai.ts)를 부르게 시험 DB 에만 가짜 키·모델 이름(진짜 키 아님)
+  execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", "delete from core.settings where key in ('gemini_key', 'gemini_model'); insert into core.settings (key, value) values ('gemini_key', '\"test-key\"'::jsonb), ('gemini_model', '\"test-model\"'::jsonb)"], { stdio: "inherit" });
+  for (const [key, content] of [["grade", "<<GRADE>> 답 모양 score"], ["overall", "<<OVERALL>> 답 모양 comment"], ["section", "<<SECTION>> 답 모양 comments"]])
+    await apiCall(request, "diagPromptSave", { key, content, base: 0 }, S.T.owner, WS);
+  await apiCall(request, "diagClassesSave", { grade: "중2", stamp: "0", rows: [{ name: "가상A반" }, { name: "가상B반" }] }, S.T.owner, WS);
+  const ca = await apiCall(request, "diagClassAvg", {}, S.T.de, WS);
+  await apiCall(request, "diagClassAvgSave", { grade: "중2", stamp: ca.stamps["중2"], rows: [
+    { class_name: "가상A반", listening: 1, reading: 0, writing: 0, vocab: 0, grammar: 1, total: 2 },
+    { class_name: "가상B반", listening: 2, reading: 2, writing: 3, vocab: 0, grammar: 2, total: 9 }] }, S.T.de, WS);
+  S.p = await diagPaper(request, S.T.owner, "가상 성적표 채우기", 40);
+  const q = S.p.q as number[];
+  S.a1 = await diagTake(request, S.T.de, S.p.pid, "가상학생일", { [q[0]]: "2", [q[1]]: "1,3", [q[2]]: "apple", [q[3]]: "가상 작문" }, "가상A반");
+  S.a2 = await diagTake(request, S.T.de, S.p.pid, "가상학생이", { [q[0]]: "1" }, "가상A반");
+  S.a3 = await diagTake(request, S.T.de, S.p.pid, "가상학생삼", { [q[0]]: "2", [q[2]]: "red car" }, "가상B반");
+  const r3 = (await apiCall(request, "diagAttempts", { paper_id: S.p.pid }, S.T.de, WS)).rows.find((r: J) => r.id === S.a3);
+  await apiCall(request, "diagAttemptSave", { id: S.a3, ver: r3.ver, values: { test_date: "2025-03-02", grade: "중3" } }, S.T.de, WS);
+  // 서술형은 선생님이 점수를 넣고 확정(AI 채점이 아직이면 빈 칸을 채움) — 셋 모두 채점이 끝나 학생 통계에 듦
+  const g = await apiCall(request, "diagGradeGet", { attempt_id: S.a1 }, S.T.de, WS);
+  const empty = Object.fromEntries(g.items.filter((x: J) => x.score == null).map((x: J) => [x.item_id, x.max - 1]));
+  await apiCall(request, "diagGradeSave", { attempt_id: S.a1, ver: g.attempt.ver, scores: empty, confirm: true }, S.T.de, WS);
+  expect((await apiCall(request, "diagStats", { paper_id: S.p.pid }, S.T.de, WS)).students.length).toBe(3);
+});
+
+test("성적표: 그래프 셋 · 평균 보이기(모두·전체만·학급만) · 문항별 정답표 · 가로", async ({ page }) => {
+  await openAs(page, "dr-de@test.kr", url("report", S.p.pid));
+  const v = await openReport(page, "가상학생일"), pages = v.locator(".pv-pages");
+  for (const name of ["총점 비교", "영역별 점수 비교", "영역별 균형도"]) await expect(pages.locator(`svg[aria-label="${name}"]`)).toHaveCount(1);
+  const th = (t: string) => pages.locator("th", { hasText: t });
+  await expect(th("전체 평균")).toHaveCount(1);
+  await expect(th("학급 평균")).toHaveCount(1);
+  await shot(page, "report_charts");
+  await v.getByRole("button", { name: "전체만", exact: true }).click();
+  await expect(th("학급 평균")).toHaveCount(0);
+  await expect(th("전체 평균")).toHaveCount(1);
+  await v.getByRole("button", { name: "학급만", exact: true }).click();
+  await expect(th("전체 평균")).toHaveCount(0);
+  await expect(th("학급 평균")).toHaveCount(1);
+  await v.getByRole("button", { name: "모두", exact: true }).click();
+  await v.getByTestId("diag-report-qtable").check();
+  await expect(pages).toContainText("문항별 정답표");
+  // 영역 차례(문법 · 작문 · 독해 · 듣기): 문법 O · 작문 △(선생님 점수 만점-1) · 독해 O · 듣기 O
+  await expect(pages.locator(".dr-qm")).toHaveText(["O", "△", "O", "O"]);
+  await shot(page, "report_qtable");
+  await v.getByRole("button", { name: "가로", exact: true }).click();
+  await expect(pages.locator(".paper.land")).toHaveCount(1);
+  await shot(page, "report_land");
+  await v.getByRole("button", { name: "세로", exact: true }).click();
+  await v.getByTestId("diag-report-qtable").uncheck();
+});
+
+test("성적표: 연도·학년 고르기는 목록만 거르고 백분위·모집단은 그대로(이 시험지를 본 전체 학생)", async ({ page }) => {
+  await openAs(page, "dr-dv@test.kr", url("report", S.p.pid));
+  await expect(page.getByTestId("diag-report-filter")).toContainText("백분위·전체 평균은 이 시험지를 본 전체 학생 기준");
+  let v = await openReport(page, "가상학생이");
+  const pct = await v.locator(".dr-kpi > div").nth(1).locator("b").innerText();
+  await expect(v.getByTestId("diag-report-pop")).toContainText("이 시험지를 본 전체 학생 3명 기준");
+  await page.keyboard.press("Escape");
+  await expect(v).toHaveCount(0);
+  await page.getByRole("combobox", { name: "응시 연도" }).selectOption(thisYear);
+  await page.getByRole("combobox", { name: "학년" }).selectOption("중2");
+  await expect(page.getByTestId("diag-report-list").locator("tbody tr")).toHaveCount(2);
+  await expect(page.getByTestId("diag-report-list")).not.toContainText("가상학생삼");
+  v = await openReport(page, "가상학생이");
+  await expect(v.locator(".dr-kpi > div").nth(1).locator("b")).toHaveText(pct);
+  await expect(v.getByTestId("diag-report-pop")).toContainText("이 시험지를 본 전체 학생 3명 기준");
+  await page.keyboard.press("Escape");
+  await page.getByRole("combobox", { name: "응시 연도" }).selectOption("2025");
+  await expect(page.getByTestId("diag-report-list").locator("tbody tr")).toHaveCount(1);
+  await expect(page.getByTestId("diag-report-list")).toContainText("가상학생삼");
+});
+
+test("성적표: 등록 학급 — 추천과 다르면 묻고, 저장하면 응시 기록이 바뀜 · 그사이 바뀌면 막음", async ({ page, request }) => {
+  await openAs(page, "dr-de@test.kr", url("report", S.p.pid));
+  const v = await openReport(page, "가상학생이"), sel = v.getByTestId("diag-report-class");
+  await expect(v.getByTestId("diag-report-below")).toContainText("추천: 가상A반"); // 총점이 설정 Total 최저(2)의 70% 아래 → 최저 학급
+  await sel.selectOption("가상B반");
+  const ask = dlg(page, "학급 고르기");
+  await expect(ask).toContainText("추천 학급은 ‘가상A반’");
+  await ask.getByRole("button", { name: "취소" }).click();
+  await expect(sel).toHaveValue("가상A반");
+  await sel.selectOption("가상B반");
+  await ask.getByRole("button", { name: "고르기" }).click();
+  await expect(v.locator(".pv-pages tbody tr").filter({ hasText: "합계" }).locator("td").last()).toHaveText("9"); // 고른 학급의 학급 평균(설정 Total)
+  await v.getByTestId("diag-report-class-save").click();
+  await expect(page.locator("#toasts .toast").last()).toContainText("등록 학급을 ‘가상B반’(으)로 저장했습니다.");
+  const row = async () => (await apiCall(request, "diagAttempts", { paper_id: S.p.pid }, S.T.de, WS)).rows.find((r: J) => r.id === S.a2);
+  expect((await row()).class_name).toBe("가상B반");
+  await expect(page.getByTestId("diag-report-list").locator("tr", { hasText: "가상학생이" })).toContainText("가상B반");
+  // 그사이 다른 분이 고치면(판이 바뀜) 저장하지 않는다
+  const r = await row();
+  await apiCall(request, "diagAttemptSave", { id: S.a2, ver: r.ver, values: { test_date: r.test_date.slice(0, 10) } }, S.T.de, WS);
+  await sel.selectOption("가상A반");
+  await v.getByTestId("diag-report-class-save").click();
+  await expect(page.locator("#toasts .toast").last()).toContainText("그사이 다른 분이 이 응시 기록을 고쳤습니다");
+  expect((await row()).class_name).toBe("가상B반");
+});
+
+test("성적표: 코멘트 — 선생님 글 띄어쓰기 · 칸 하나만 AI 로 다시 · 이전 글 되살리기 · 모두 만들기", async ({ page, request }) => {
+  await openAs(page, "dr-de@test.kr", url("report", S.p.pid));
+  const v = await openReport(page, "가상학생일");
+  const ov = v.getByTestId("diag-comment-overall"), li = v.getByTestId("diag-comment-section-Listening"), rd = v.getByTestId("diag-comment-section-Reading");
+  await ov.fill("가상 손.종합");
+  await v.locator(".dr-edit", { has: page.getByTestId("diag-comment-overall") }).getByRole("button", { name: "저장" }).click();
+  await expect(ov).toHaveValue("가상 손. 종합"); // 원본 cleanCommentSpacing
+  await v.getByTestId("diag-comment-ai-section-Listening").click();
+  const mk = dlg(page, "AI 코멘트 만들기");
+  await expect(mk).toContainText("‘가상A반’ 학급을 기준으로");
+  await mk.getByRole("button", { name: "만들기" }).click();
+  await expect(li).toHaveValue("가상 AI Listening 코멘트");
+  await expect([await ov.inputValue(), await rd.inputValue()]).toEqual(["가상 손. 종합", ""]); // 그 칸만
+  await v.getByTestId("diag-comment-ai-overall").click();
+  await mk.getByRole("button", { name: "만들기" }).click();
+  await expect(ov).toHaveValue("가상 AI 종합 코멘트");
+  await v.getByTestId("diag-comment-prev-overall").click();
+  await expect(ov).toHaveValue("가상 손. 종합");
+  const saved = async () => (await apiCall(request, "diagReport", { attempt_id: S.a1 }, S.T.de, WS)).comments.find((c: J) => c.kind === "overall").body;
+  expect(await saved()).toBe("가상 AI 종합 코멘트"); // 되살리기는 칸에만 — [저장]을 눌러야 바뀜
+  await v.locator(".dr-edit", { has: page.getByTestId("diag-comment-overall") }).getByRole("button", { name: "저장" }).click();
+  await expect(page.locator("#toasts .toast").last()).toContainText("저장했습니다.");
+  expect(await saved()).toBe("가상 손. 종합");
+  await v.getByTestId("diag-comment-ai").click();
+  await mk.getByRole("button", { name: "만들기" }).click();
+  await expect(rd).toHaveValue("가상 AI Reading 코멘트");
+  await expect(ov).toHaveValue("가상 AI 종합 코멘트");
+  await shot(page, "report_comments");
+});
+
+/** 실제 A4 PDF: 인쇄 창 대신 그 순간의 인쇄 종이를 PDF 로(인쇄를 끝내는 신호는 막음). 쪽 크기를 돌려준다 */
+async function a4(page: Page, land: boolean): Promise<{ w: number; h: number; pages: number }> {
+  const p = await page.context().newPage();
+  await p.addInitScript(() => {
+    window.print = () => {};
+    const add = window.addEventListener.bind(window);
+    window.addEventListener = ((t: string, l: EventListenerOrEventListenerObject, o?: boolean | AddEventListenerOptions) => {
+      if (o === true && ["afterprint", "focus", "pointerdown", "keydown"].includes(t)) return; // printPapers 의 '인쇄 끝' 신호만
+      add(t, l, o);
+    }) as typeof window.addEventListener;
+  });
+  await openAs(p, "dr-dv@test.kr", url("report", S.p.pid));
+  const v = await openReport(p, "가상학생일");
+  await v.getByRole("button", { name: land ? "가로" : "세로", exact: true }).click();
+  await v.getByTestId("diag-report-qtable").check();
+  await expect(v.locator(".pv-pages .dr-qm")).toHaveCount(4);
+  await v.getByRole("button", { name: "인쇄", exact: true }).click();
+  await expect(p.locator("#paper-print .paper")).toHaveCount(1);
+  await p.emulateMedia({ media: "print" });
+  const file = `${SHOTS}/report_a4_${land ? "land" : "portrait"}.pdf`;
+  await p.pdf({ path: file, preferCSSPageSize: true, printBackground: true });
+  await p.close();
+  const raw = readFileSync(file).toString("latin1");
+  const box = raw.match(/\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]/);
+  return { w: Number(box?.[1]), h: Number(box?.[2]), pages: (raw.match(/\/Type\s*\/Page[^s]/g) ?? []).length };
+}
+
+test("인쇄: 실제 A4 PDF — 세로는 세로 쪽, 가로는 가로 쪽", async ({ page }) => {
+  const por = await a4(page, false), lan = await a4(page, true);
+  expect(Math.round(por.w) < Math.round(por.h) && Math.abs(por.w - 595) < 3).toBe(true);
+  expect(Math.round(lan.w) > Math.round(lan.h) && Math.abs(lan.w - 842) < 3).toBe(true);
+  expect(por.pages >= 1 && lan.pages >= 1).toBe(true);
+});
+
+test("통계: 문항 통계(시험지 짜임) · 학생 통계(연도 · 학급별 · 학년마다 그래프) — 두 너비", async ({ page }) => {
+  await openAs(page, "dr-dv@test.kr", url("stats", S.p.pid));
+  const comp = page.getByTestId("diag-stats-composition");
+  await expect(page.locator(".ds-sum")).toContainText("총 문항 4개");
+  await expect(page.locator(".ds-sum")).toContainText("총 배점 10점");
+  for (const n of ["영역별 문항 수", "유형별 문항 수", "난이도별 문항 수", "배점별 문항 수"]) await expect(comp.locator(`svg[aria-label="${n}"]`)).toHaveCount(1);
+  await widthsCheck(page, "통계", "stats_questions", shot);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByRole("link", { name: "학생 통계" }).click();
+  const all = page.getByTestId("diag-sstats-all"), cls = page.getByTestId("diag-sstats-class");
+  await expect(all.locator("tbody tr")).toContainText("3명");
+  await expect(cls.locator("tbody tr")).toHaveCount(2);
+  await expect(cls.locator("tr", { hasText: "가상A반" })).toContainText("1명"); // 가상학생이는 앞 시험에서 가상B반으로 옮김
+  await expect(page.locator("svg[aria-label='중2 학급별 평균 점수']")).toHaveCount(1);
+  await expect(page.locator("svg[aria-label='중3 학생 수 비율']")).toHaveCount(1);
+  await widthsCheck(page, "통계", "stats_students", shot);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByTestId("diag-sstats-year").selectOption("2025");
+  await expect(all.locator("tbody tr")).toContainText("1명");
+  await expect(cls.locator("tbody tr")).toHaveCount(1);
+  await expect(cls).toContainText("가상B반");
+  await page.reload();
+  await expect(page.getByTestId("diag-student-stats")).toBeVisible(); // 주소(t=students)로 같은 탭
+});

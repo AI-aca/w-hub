@@ -177,6 +177,9 @@ Deno.test({ name: "⑦ 성적표 · 학급 평균 · 통계 · 코멘트(손·AI
   eq(ok200(await W("dv", "diagReport", { attempt_id: P.manual, cls: "가상B반" })).class_avg.total, 3, "고른 학급");
   const st = ok200(await W("dv", "diagStats", { paper_id: P.pid }));
   ok(st.count >= 6 && st.graded <= st.count && st.questions.length === 4 && st.bins.length === 10);
+  eq([st.composition.length, st.students.length], [4, st.graded], "시험지 짜임 · 학생 통계 줄 = 채점 끝난 응시");
+  ok(st.students.every((x: J) => /^\d{4}$/.test(x.year) && typeof x.total === "number" && "Reading" in x.sections), "학생 통계 줄 꼴");
+  ok(typeof r.all_avg.total === "number" && typeof r.all_avg.Reading === "number", "성적표 전체 평균");
   // 코멘트: 손으로 → AI 로(종합·영역만 바뀜, 기타사항은 그대로)
   ok200(await W("de", "diagCommentSave", { attempt_id: P.manual, kind: "note", body: "가상 기타사항" }));
   const c1 = ok200(await W("de", "diagCommentSave", { attempt_id: P.manual, kind: "overall", body: "가상 손 코멘트" }));
@@ -216,6 +219,29 @@ Deno.test({ name: "⑦ 성적표 · 학급 평균 · 통계 · 코멘트(손·AI
   await sql`delete from ai.prompts where workspace_id = 'yonsei' and area = 'diag' and key = 'overall'`;
   eq(no(await W("de", "diagCommentAi", { attempt_id: P.manual }), 409).code, "ai_off", "지시문 없음");
   await AIKEYS();
+  // 하나씩 다시 만들기(only — 원본 regenerateSectionComment·regenerateOverallComment) · 원본 글 다듬기(API script.gs 1269~ · cleanCommentSpacing)
+  const keep = await cm();
+  AI.calls.length = 0; AI.sections = { ...SECTIONS5, Listening: "듣기 영역 피드백입니다.\n듣기를 잘 하셨습니다.다음도" };
+  ok200(await W("de", "diagCommentAi", { attempt_id: P.manual, only: "Listening" }));
+  eq(AI.calls.length, 1, "영역 하나만 부름(종합은 부르지 않음)");
+  eq(JSON.parse(AI.calls[0].slice(AI.calls[0].indexOf("[자료]") + 5)).sections.map((s: J) => s.key), ["Listening"], "그 영역만 자료에");
+  const one = await cm();
+  eq(of(one, "section", "Listening").body, "듣기를 잘 했습니다. 다음도", "소개 줄 빼기 · 존칭 · 띄어쓰기");
+  for (const [k, s] of [["overall", ""], ["section", "Reading"], ["note", ""]]) eq(of(one, k, s), of(keep, k, s), `${k} ${s} 는 그대로`);
+  AI.calls.length = 0; AI.comment = "상위 약 70%에 해당되는 수준을 보여주셨습니다";
+  ok200(await W("de", "diagCommentAi", { attempt_id: P.manual, only: "overall" }));
+  eq(AI.calls.length, 1);
+  eq(JSON.parse(AI.calls[0].slice(AI.calls[0].indexOf("[자료]") + 5)).section_comments.Listening, "듣기를 잘 했습니다. 다음도", "종합은 지금 영역 코멘트를 받음");
+  eq(of(await cm(), "overall").body, "백분위 약 70%에 해당하는(하위권) 수준을 보여줍니다", "백분위 표현 · 존칭");
+  eq(of(await cm(), "section", "Listening").body, "듣기를 잘 했습니다. 다음도", "종합만 바뀜");
+  eq(no(await W("de", "diagCommentAi", { attempt_id: P.manual, only: "Math" }), 400).error.includes("다시 만들 코멘트"), true);
+  AI.calls.length = 0; AI.comment = "가상 종합 코멘트"; AI.sections = { ...SECTIONS5 };
+  ok200(await W("de", "diagCommentAi", { attempt_id: P.manual }));
+  ok(AI.calls.length === 2 && AI.calls[0].includes("<<SECTION>>") && AI.calls[1].includes("<<OVERALL>>"), "모두: 영역 먼저, 종합은 그 뒤(원본 regenerateAllComments)");
+  const sv = await cm(), ver = (k: string) => of(sv, k).ver;
+  ok200(await W("de", "diagCommentSave", { attempt_id: P.manual, kind: "overall", body: "가상.손 코멘트", ver: ver("overall") }));
+  ok200(await W("de", "diagCommentSave", { attempt_id: P.manual, kind: "note", body: "가상.기타", ver: ver("note") }));
+  eq([of(await cm(), "overall").body, of(await cm(), "note").body], ["가상. 손 코멘트", "가상.기타"], "선생님 글: 종합·영역만 띄어쓰기(원본 saveReportData)");
   // 응시 기록
   const rows = ok200(await W("dv", "diagAttempts", { paper_id: P.pid })).rows as J[];
   const me = rows.find((x) => x.id === P.manual)!;
