@@ -266,9 +266,13 @@ async function follow(f: ExFile, jobId: string): Promise<void> {
   X.sel.delete(f.id);
   X.st[f.id] = Object.assign(X.st[f.id] ?? { state: "done" }, { state: "done" as XState, msg: `${added}건 저장` });
   addLog(X.logsX, `${tag} 완료: ${added}건 저장${skipped ? ` · ${skipped}건은 중복 등으로 건너뜀` : ""} (③ 저장된 합격 사례에서 확인)`, "o");
+  // '신규' = 서버가 돌려준 새 줄 번호(saved_ids). 지금 보는 분류·쪽·검색 밖의 줄도 들어가 그 분류로 옮기면 표시된다(항목 116).
+  //   saved_ids 가 없는 옛 서버 응답이면 전처럼 목록 차이로
+  const ids = j.result?.saved_ids;
   const before = new Set(X.rows.map((x) => x.id));
+  if (Array.isArray(ids)) for (const id of ids) X.newIds.add(Number(id));
   await loadSaved().catch(() => {});
-  for (const x of X.rows) if (!before.has(x.id)) X.newIds.add(x.id);
+  if (!Array.isArray(ids)) for (const x of X.rows) if (!before.has(x.id)) X.newIds.add(x.id);
 }
 /** 창을 닫아 쉬고 있던 작업 이어 돌리기(이 화면을 열면 저절로) */
 async function resume(f: ExFile): Promise<void> {
