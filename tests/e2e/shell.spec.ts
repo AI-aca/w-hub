@@ -190,9 +190,10 @@ test("옛 주소(즐겨찾기·옛 링크)는 새 자리로 바로 옮긴다 —
     await page.goto(from);
     await expect(page, `${from} → 새 주소`).toHaveURL(to);
   }
-  // 뒤로 가기가 옛 주소로 돌아가 다시 옮겨지는 고리를 만들지 않는다(바꿔 넣기) — 모두, 홈에서 들어갔다 [뒤로]면 홈(미리 훑기 ①)
+  // 뒤로 가기가 옛 주소로 돌아가 다시 옮겨지는 고리를 만들지 않는다(바꿔 넣기) — 모두, 홈에서 들어갔다 [뒤로]면 홈(미리 훑기 ①).
+  // 이 바퀴는 화면 안 주소 바꾸기(hashchange)를 본다 — 홈도 화면 안에서 옮긴다(about:blank 를 거쳐 매번 화면 전체를 다시 받으면
+  // 이 PC(Windows 개발 서버)에서는 한 번에 2~3초라 두 바퀴 66번이 시험 시간 120초를 넘었다. 처음 여는 주소는 위 바퀴가 본다)
   for (const [from, to] of cases) {
-    await page.goto("about:blank");
     await page.goto(from.startsWith("/#/yonsei") ? "/#/yonsei/home" : "/#/weiz/home");
     await expect(page.locator(".head h1")).toBeVisible();
     await page.goto(from);
