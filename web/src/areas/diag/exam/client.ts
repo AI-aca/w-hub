@@ -12,6 +12,8 @@ export function plainText(h: unknown): string {
   return t.replace(/[^\S\n]+/g, " ").replace(/ *\n */g, "\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
+/** 끝에 붙은 빈 보기는 보이지 않는다(예전에 빈 칸째 저장된 문항 — 번호는 앞에서부터라 답 번호는 그대로) */
+const dropEmptyTail = (cs: string[]): string[] => { const a = [...cs]; while (a.length && !a[a.length - 1].trim()) a.pop(); return a; };
 const fail = (r: J): EnterFail => ({ ok: false, reason: (["wrong", "locked", "used", "expired"].includes(String(r.reason)) ? r.reason : "wrong") as EnterFail["reason"] });
 const who = (e: J): Examinee => ({ name: String(e.name ?? ""), grade: String(e.grade ?? ""), paper_title: String(e.paper_title ?? ""), time_limit_min: Number(e.time_limit_min) || 0, has_audio: e.has_audio === true });
 
@@ -27,7 +29,7 @@ export function toPaper(r: J): ExamPaper {
   const questions: ExamQuestion[] = ((r.questions ?? []) as J[]).map((q) => ({
     id: String(q.id), no: String(q.no), section: String(q.section ?? ""), title: plainText(q.title_html), passage: plainText(q.passage_html), image: img(q.image_media_id),
     kind: q.qtype === "객관형" ? "choice" : q.section === "Writing" ? "essay" : "short",
-    choices: Array.isArray(q.choices) ? (q.choices as unknown[]).map((c) => plainText(c)) : [], label: q.label_type === "alpha" ? "alpha" : "number",
+    choices: Array.isArray(q.choices) ? dropEmptyTail((q.choices as unknown[]).map((c) => plainText(c))) : [], label: q.label_type === "alpha" ? "alpha" : "number",
     multi: q.multi === true, bundle_id: q.bundle_id == null ? "" : String(q.bundle_id),
   }));
   const p = (r.paper ?? {}) as J;

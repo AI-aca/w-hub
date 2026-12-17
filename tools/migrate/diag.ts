@@ -4,7 +4,7 @@
 //   npx deno run -A tools/migrate/diag.ts run     --source=... --settings=... --apply [--live-ok=<글자>]   실제 넣기(전수 대조가 맞을 때만 반영)
 //   npx deno run -A tools/migrate/diag.ts compare --source=... --settings=...                               전수 대조만(읽기)
 //   npx deno run -A tools/migrate/diag.ts undo    [--apply] [--live-ok=<글자>]                              되돌리기(기본은 시험 실행). 사람이 고친 옮긴 줄은 남기고 개수로
-// 옵션: --class-avg=<ClassAverageConfig 시트> · --prompts=<AI 지시문 JSON [{key,text}]> · --manifest=<미디어 짝표 JSON(diag_media.ts)>
+// 옵션: --class-avg=<ClassAverageConfig 시트> · --prompts=<AI 지시문 JSON [{key,text}] — key 는 common·grade·overall·section 또는 옛 출처 이름(diag_sheet.ts PROMPT_KEYS), 이미 있는 key 는 건너뜀> · --manifest=<미디어 짝표 JSON(diag_media.ts)>
 //       --target=<W-HUB 주소> 또는 환경 변수 TARGET_DB_URL · --statement-timeout=<분>(기본 60)
 //   시트 파일은 .xlsx(구글에서 받은 그대로) 또는 .json([{name, rows}] · {탭 이름: rows}). 시험지 폴더({A|B}_…, 백업/ 안)마다 이름에 '통합DB'·'학생DB' 가 든 파일 하나씩.
 //   (실제 받은 파일 이름은 미확인 — 둘 이상 맞거나 짜임이 다르면 멈춘다)
@@ -62,7 +62,10 @@ async function main(args: string[]) {
     console.log(JSON.stringify({ result: r.result, summary: r.summary, sums: r.sums.length, not_checked: r.not_checked }, null, 1));
   } else {
     const r = await runDiag(store, rs, apply);
+    const pr = r.plan.kinds.find((k) => k.kind === "prompts")!;
     console.log(`${apply ? "반영" : "시험 실행(되돌림)"} 완료:`, JSON.stringify({ total: r.plan.total, compare: r.compare.summary, skipped_diff: r.skipped_diff }, null, 1));
+    // 같은 key 가 이미 있는 AI 지시문(사람이 지시문 화면에서 저장)은 덮지도 겹치지도 않고 건너뜀
+    if (pr.skip) console.log(`AI 지시문 건너뜀 ${pr.skip}개(이미 있는 key — 덮지 않음):`, pr.skip_keys.join(", "));
   }
 }
 

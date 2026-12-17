@@ -18,7 +18,8 @@ export interface PaperActions {
   go: (idx: number) => void;
   answer: (qid: string, v: string) => void;
   play: (bundleId: string) => void;
-  /** 듣기 소리가 끝남·못 틂 */ ended: () => void;
+  /** 듣기 소리가 끝남 */ ended: () => void;
+  /** 듣기 소리를 틀지 못함(파일·연결) — 학생에게 알림 */ audioFailed: () => void;
   askSubmit: () => void; cancelSubmit: () => void; submit: () => void;
 }
 const NUM = ["①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧", "⑨", "⑩"];
@@ -102,7 +103,7 @@ export function paperView(s: PaperState, on: PaperActions): TemplateResult {
       ${s.saveNote ? html`<span class="note dx-save" role="status">${s.saveNote}</span>` : nothing}
       <button class="btn pri" ?disabled=${s.submitting} @click=${on.askSubmit}>제출</button>
     </header>
-    ${s.audio?.url ? html`<audio class="dx-player" src=${s.audio.url} autoplay aria-label="듣기 소리" @ended=${on.ended} @error=${on.ended}></audio>` : nothing}
+    ${s.audio?.url ? html`<audio class="dx-player" src=${s.audio.url} autoplay aria-label="듣기 소리" @ended=${on.ended} @error=${on.audioFailed}></audio>` : nothing}
     <nav class="dx-nums" aria-label="문항 번호">${qs.map((x, i) => html`<button class="dx-num ${i === s.idx ? "now" : ""} ${(s.answers[x.id] ?? "").trim() ? "ans" : ""}"
       aria-label=${`${x.no}번${(s.answers[x.id] ?? "").trim() ? " (답함)" : ""}`} aria-current=${i === s.idx ? "true" : "false"} @click=${() => on.go(i)}>${x.no}</button>`)}</nav>
     <div class="dx-body">

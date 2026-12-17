@@ -184,8 +184,10 @@ export function mountDiagExam(root: HTMLElement, client: DiagExamClient, opt: Di
         s.audio = r.url ? { bundle: bid, url: r.url } : null;
       } catch (e) { s.err = errMsg(e); } finally { s.audioBusy = false; draw(); }
     },
-    /** 소리가 끝났거나 못 틀었을 때 — 다시 [듣기]를 누를 수 있게 */
+    /** 소리가 끝났을 때 — 다시 [듣기]를 누를 수 있게 */
     ended: () => { const s = paperS(); if (s && s.audio) { s.audio = null; draw(); } },
+    // 소리를 못 틀면 말없이 넘어가지 않는다(서버는 이미 한 번 들은 것으로 셈 — 선생님이 보고 이어하기 등으로 정함)
+    audioFailed: () => { const s = paperS(); if (s && s.audio) { s.audio = null; s.err = "듣기 소리를 틀지 못했습니다. 손을 들어 선생님께 알려 주세요."; draw(); } },
     askSubmit: () => { const s = paperS(); if (s) { s.confirm = true; s.err = ""; draw(); } },
     cancelSubmit: () => { const s = paperS(); if (s && !s.submitting) { s.confirm = false; s.err = ""; draw(); } },
     submit: () => void submit(false),

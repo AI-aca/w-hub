@@ -12,7 +12,7 @@ import { ask, busyFlag, errMsg, openDialog, savingLeave, toast, ymdhm } from "..
 import type { App } from "../../../shell/app";
 import { can } from "../../../shell/app";
 import { head, withHead } from "../../../shell/layout";
-import { loadPapers, type Paper, pts, S, setPapers } from "./state";
+import { loadPapers, type Paper, pickPaper, pts, S, setPapers } from "./state";
 
 const ST: TableState = { sort: "", desc: false };
 const KEYS = sendKeys();
@@ -99,11 +99,11 @@ function paperDialog(app: App, p: Paper | null): void {
   const sv = busyFlag();
   let err = "";
   const values = () => ({ name: f.name.trim(), classification: f.classification, target_grade: f.target_grade.trim(), time_limit_min: Number(f.time_limit_min) });
-  const send = async (redraw: () => void, close: () => void, action: string, body: Record<string, unknown>, msg: string, done?: () => void) => {
+  const send = async (redraw: () => void, close: () => void, action: string, body: Record<string, unknown>, msg: string, done?: (r: Rows) => void) => {
     err = "";
     try {
       const r = await sv.run(redraw, async () => api<Rows>(action, body));
-      if (r && took(app, r, msg)) { done?.(); close(); }
+      if (r && took(app, r, msg)) { done?.(r); close(); }
     } catch (e) { err = errMsg(e); redraw(); }
   };
   const lock = !ed;
@@ -133,6 +133,6 @@ function paperDialog(app: App, p: Paper | null): void {
     ${ed ? html`<button class="btn pri" data-testid="diag-paper-save" ?disabled=${sv.busy || !f.name.trim()} @click=${async () => {
       const v = values();
       if (p) await send(redraw, close, "bankPaperSave", { id: p.id, ver: p.ver, values: v }, "저장했습니다.");
-      else await send(redraw, close, "bankPaperSave", { client_key: KEYS.of(v), values: v }, "시험지를 만들었습니다.", () => KEYS.done(v));
+      else await send(redraw, close, "bankPaperSave", { client_key: KEYS.of(v), values: v }, "시험지를 만들었습니다.", (r) => { KEYS.done(v); if (r.id) pickPaper(app, r.id); }); // 만든 시험지를 바로 고름(왼쪽 위 칸)
     }}>${p ? "저장" : "만들기"}</button>` : nothing}</div>`, { leave: ed ? savingLeave(() => sv.busy) : null });
 }

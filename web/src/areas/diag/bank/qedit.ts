@@ -27,7 +27,9 @@ export function questionDialog(app: App, paperId: number, q: Question | null): v
   const toggle = (n: number) => { const s = picked(); const k = String(n); if (s.has(k)) s.delete(k); else s.add(k); f.answer = [...s].sort((a, b) => Number(a) - Number(b)).join(","); };
   const sv = busyFlag();
   let err = "";
-  const values = () => ({ ...f, score: Number(f.score), choices: f.qtype === "객관형" ? f.choices : [] });
+  // 끝에 남은 빈 보기는 빼고 저장(새 문항 창은 빈 칸 넷으로 열림 — 셋만 쓰면 학생 화면에 빈 ④가 보였다)
+  const filled = (cs: string[]) => { const a = [...cs]; while (a.length > 1 && !a[a.length - 1].trim()) a.pop(); return a; };
+  const values = () => ({ ...f, score: Number(f.score), choices: f.qtype === "객관형" ? filled(f.choices) : [] });
   const send = async (redraw: () => void, close: () => void, action: string, body: Record<string, unknown>, msg: string, done?: () => void) => {
     err = "";
     try {
