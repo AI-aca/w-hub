@@ -6,6 +6,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter, widthsCheck } from "./daily_kit";
+import { audit } from "./uiux_audit";
 import { diagAccounts, diagPaper, diagTake, WS } from "./diag_kit";
 import { prepare, resetDb } from "./fixtures";
 
@@ -266,4 +267,33 @@ test("통계: 문항 통계(시험지 짜임) · 학생 통계(연도 · 학급�
   await expect(cls).toContainText("가상B반");
   await page.reload();
   await expect(page.getByTestId("diag-student-stats")).toBeVisible(); // 주소(t=students)로 같은 탭
+});
+
+/** 세 너비(1440·1366·390)에서 화면 기준 검사 0건 + 사진(맨 위 · 굴린 자리). 보기 창은 창 안이 굴러감 */
+async function threeWidths(page: Page, name: string, scrollTo: string[] = [], box = ".content"): Promise<void> {
+  for (const [w, h] of [[1440, 900], [1366, 768], [390, 844]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.evaluate((b) => { for (const el of document.querySelectorAll(b)) el.scrollTop = 0; }, box);
+    await expect.poll(async () => (await audit(page)).findings.map((x) => `${x.rule} ${x.sig} ${x.sample}`), { message: `${name} ${w}: 화면 기준 위반`, timeout: 5_000 }).toEqual([]);
+    await shot(page, `${name}_${w}`);
+    for (const [i, sel] of scrollTo.entries()) {
+      await page.locator(sel).first().scrollIntoViewIfNeeded();
+      await shot(page, `${name}_${w}_${i + 1}`);
+    }
+  }
+  await page.setViewportSize({ width: 1360, height: 860 });
+}
+
+test("세 너비 사진: 성적표 보기 창(그래프·영역표·코멘트) · 학생 통계 · 문항 통계", async ({ page }) => {
+  await openAs(page, "dr-de@test.kr", url("report", S.p.pid));
+  const v = await openReport(page, "가상학생일");
+  await expect(v.locator("svg[aria-label='영역별 균형도']")).toHaveCount(1);
+  await threeWidths(page, "w_report", [".pv-pages .dr-ch-bal", ".pv-pages .dr-ch-tab", "[data-testid='diag-comment-overall']"], ".pv-db");
+  await page.keyboard.press("Escape");
+  await page.goto(url("stats", S.p.pid, "students"));
+  await expect(page.getByTestId("diag-student-stats")).toBeVisible();
+  await threeWidths(page, "w_sstats", ["svg[aria-label='영역별 평균 점수']", ".dx-donut"]);
+  await page.goto(url("stats", S.p.pid));
+  await expect(page.getByTestId("diag-stats-composition")).toBeVisible();
+  await threeWidths(page, "w_qstats", ["svg[aria-label='배점별 문항 수']", "[data-testid='diag-stats'] .card:last-child"]);
 });
