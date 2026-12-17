@@ -5,7 +5,7 @@
 //   바깥 호출을 기다리는 동안 DB 연결을 잡지 않는다: 읽기 거래 → AI → 쓰기 거래(그사이 사람이 점수를 매긴 문항은 덮지 않음).
 //   원본과 일부러 다름: 응답을 못 읽으면 원본은 0점, W-HUB 는 ai_failed(점수 빈 칸)로 남겨 사람이 보게 한다.
 import { db, type Tx } from "./db.ts";
-import { aiKey, type AiKey, FO_AI, geminiJson } from "./admission_ai.ts";
+import { aiKey, type AiKey, aiReady, FO_AI, geminiJson } from "./admission_ai.ts";
 import { SECTION_KO, SECTIONS } from "./diag_calc.ts";
 import { resum } from "./diag_grade.ts";
 
@@ -21,6 +21,13 @@ export async function diagPrompts(tx: Tx, ws: string): Promise<Partial<Record<Di
   const out: Partial<Record<DiagPromptKey, string>> = {};
   for (const r of rows) if (String(r.content ?? "").trim()) out[r.key as DiagPromptKey] = String(r.content);
   return out;
+}
+
+/** AI 채점을 못 하는 까닭(채점 관리 화면에 보임). 할 수 있으면 빈 글. 키 값은 보내지 않는다 */
+export async function diagAiOff(tx: Tx, ws: string): Promise<string> {
+  if (!await aiReady(tx)) return "AI 키가 아직 없어 서술형 문항을 AI 가 매기지 못합니다. 원장님이 서버 설정에 직접 넣은 뒤 [AI 채점 다시 하기]를 누르세요. 그동안은 점수를 손으로 넣을 수 있습니다.";
+  if (!(await diagPrompts(tx, ws)).grade) return `AI 지시문(${DIAG_PROMPT_KO.grade})이 아직 없어 서술형 문항을 AI 가 매기지 못합니다. 성적·온라인 진단 관리 권한이 ‘온라인 진단 설정 › AI 지시문’에서 넣은 뒤 [AI 채점 다시 하기]를 누르세요. 그동안은 점수를 손으로 넣을 수 있습니다.`;
+  return "";
 }
 
 const plain = (h: unknown) => String(h ?? "").replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/[ \t]+/g, " ").trim();
@@ -79,7 +86,7 @@ export async function aiComments(ws: string, data: unknown, until: number): Prom
   const prep = await db(async (tx) => ({ key: await aiKey(tx).catch(() => null), p: await diagPrompts(tx, ws) }));
   if (!prep.key) return { error: "AI 키가 아직 없습니다. 원장님이 서버 설정에 직접 넣은 뒤 다시 해 주세요." };
   const miss = (["overall", "section"] as const).filter((k) => !prep.p[k]);
-  if (miss.length) return { error: `AI 지시문이 아직 없습니다(${miss.map((k) => DIAG_PROMPT_KO[k]).join(", ")}).` };
+  if (miss.length) return { error: `AI 지시문이 아직 없습니다(${miss.map((k) => DIAG_PROMPT_KO[k]).join(", ")}). 성적·온라인 진단 관리 권한이 ‘온라인 진단 설정 › AI 지시문’에서 넣습니다.` };
   const o = await ask(prep.key, prep.p, "overall", data, until);
   const s = await ask(prep.key, prep.p, "section", { ...(data as object), sections_ko: SECTION_KO }, until);
   const ov = (o.data ?? {}) as { comment?: unknown }, sv = ((s.data ?? {}) as { comments?: Record<string, unknown> }).comments ?? {};

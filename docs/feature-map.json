@@ -2466,6 +2466,38 @@
    ]
   },
   {
+   "action": "diagPrompts",
+   "area": "scores_diag",
+   "does": "작업공간 B 온라인 진단 — AI 지시문 목록(관리): 4개(공통 지침·주관형 채점·종합 코멘트·영역별 코멘트)의 지금 버전·고친 사람·글자 수, AI 키 있음 여부(값은 안 보냄)",
+   "from": [
+    "온라인 진단 동작:gradeWithAI·generateOverallComment·generateSectionComments·getGradeTone(지시문 글이 코드 안에 있던 것)"
+   ]
+  },
+  {
+   "action": "diagPromptGet",
+   "area": "scores_diag",
+   "does": "작업공간 B 온라인 진단 — AI 지시문 하나 보기(관리): 지금 글 또는 고른 버전의 글 + 버전 이력",
+   "from": [
+    "온라인 진단 동작:gradeWithAI·generateOverallComment·generateSectionComments·getGradeTone(지시문 글이 코드 안에 있던 것)"
+   ]
+  },
+  {
+   "action": "diagPromptSave",
+   "area": "scores_diag",
+   "does": "작업공간 B 온라인 진단 — AI 지시문 저장(관리): 새 버전 한 줄, 답 모양 이름 없으면 막음, 그새 고쳤으면 막음, 감사 기록에는 글 없이",
+   "from": [
+    "온라인 진단 동작:gradeWithAI·generateOverallComment·generateSectionComments·getGradeTone(지시문 글이 코드 안에 있던 것)"
+   ]
+  },
+  {
+   "action": "diagPromptRestore",
+   "area": "scores_diag",
+   "does": "작업공간 B 온라인 진단 — AI 지시문 되돌리기(관리): 고른 옛 버전의 글로 새 버전 한 줄(이력은 그대로)",
+   "from": [
+    "온라인 진단 동작:gradeWithAI·generateOverallComment·generateSectionComments·getGradeTone(지시문 글이 코드 안에 있던 것)"
+   ]
+  },
+  {
    "action": "diagCommentAi",
    "area": "scores_diag",
    "does": "작업공간 B 온라인 진단 — AI 코멘트 만들기(편집): 종합·영역 5, 지시문 없으면 까닭 알림",

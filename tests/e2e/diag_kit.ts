@@ -9,11 +9,11 @@ const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../loca
 let n = 0;
 const key = () => `e2e${Date.now()}k${n++}abc`;
 
-/** 계정: owner 원장 · de 진단 편집 · dv 진단 보기(이메일 앞 prefix) → 토큰 */
+/** 계정: owner 원장 · de 진단 편집 · dv 진단 보기 · dm 진단 관리(이메일 앞 prefix) → 토큰 */
 export async function diagAccounts(rq: APIRequestContext, prefix: string): Promise<Record<string, string>> {
   const T: Record<string, string> = { owner: await token(rq, "owner@test.kr", "원장") };
   sql(`update core.workspace_areas set ready = true where area in ('bank', 'scores_diag') and workspace_id = '${WS}'`);
-  for (const [u, role] of [["de", "editor"], ["dv", "viewer"]]) {
+  for (const [u, role] of [["de", "editor"], ["dv", "viewer"], ["dm", "admin"]]) {
     const em = `${prefix}-${u}@test.kr`;
     await token(rq, em, `가상${u}`);
     await apiCall(rq, "userSave", { email: em, name: `가상${u}`, status: "approved", memberships: [{ workspace_id: WS, area: "scores_diag", role, center_ids: null }] }, T.owner, WS);

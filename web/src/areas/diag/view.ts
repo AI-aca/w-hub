@@ -1,7 +1,7 @@
 // 온라인 진단(위 메뉴, 영역 scores_diag·bank — 작업공간 B): 왼쪽 화면 목록 세 칸 틀(화면_기준 3장 2번).
 //   위 칸 = '시험지' 고르기(메뉴 전체에 걸침, 주소 조건 p=) · 가운데 [문제] = 문항 관리 · 시험지 관리(문제은행)
 //   · [평가·채점] = 응시 관리 · 채점 관리 · 수동 입력(성적·온라인 진단 편집) · 성적표 · 응시 기록 · 통계(성적·온라인 진단 보기)
-//   · 아래 칸 = 온라인 진단 설정(탭 '학급 목록' — 문제은행 관리 · '학급 평균' — 성적·온라인 진단 편집, 주소 조건 t=avg).
+//   · 아래 칸 = 온라인 진단 설정(탭 '학급 목록' — 문제은행 관리 · '학급 평균' — 성적·온라인 진단 편집, 주소 조건 t=avg · 'AI 지시문' — 성적·온라인 진단 관리, t=ai).
 // 주소: #/<작업공간>/diag/<화면>?p=<시험지 번호>
 // 서버: supabase/functions/api/areas/bank/* · areas/diag/*. 권한 없는 화면 줄은 숨긴다(흐리게가 아님).
 import { html, nothing, type TemplateResult } from "lit-html";
@@ -16,6 +16,7 @@ import { papersMain } from "./bank/papers";
 import { questionsMain } from "./bank/questions";
 import { settingsMain } from "./settings_classes";
 import { avgTab } from "./settings_avg";
+import { promptsTab } from "./settings_prompts";
 import { issueDialog, sessionsMain } from "./sessions";
 import { gradingMain } from "./grading";
 import { reportMain } from "./report";
@@ -68,11 +69,11 @@ export function diagView(app: App): View {
   const pickOk = ok.has("papers") || ok.has("report");
   if (pickOk && S.papers === null && !S.err) void loadPapers(app);
   if (S.pid && S.partsFor !== S.pid && can(app, "bank", "viewer")) { S.partsFor = S.pid; void loadParts(app); }
-  // 설정 탭: 학급 목록(문제은행 관리) · 학급 평균(성적·온라인 진단 편집)
-  const tabsOk = { classes: can(app, "bank", "admin"), avg: can(app, DG, "editor") };
-  const tab = app.route.q.t === "avg" && tabsOk.avg ? "avg" : tabsOk.classes ? "classes" : "avg";
+  // 설정 탭: 학급 목록(문제은행 관리) · 학급 평균(성적·온라인 진단 편집) · AI 지시문(성적·온라인 진단 관리)
+  const tabsOk = { classes: can(app, "bank", "admin"), avg: can(app, DG, "editor"), ai: can(app, DG, "admin") };
+  const tab = app.route.q.t === "avg" && tabsOk.avg ? "avg" : app.route.q.t === "ai" && tabsOk.ai ? "ai" : tabsOk.classes ? "classes" : "avg";
   const q: Record<string, number | string> = S.pid ? { p: S.pid } : {};
-  markQ("diag", scr === "settings" && tab === "avg" ? { ...q, t: "avg" } : q);
+  markQ("diag", scr === "settings" && tab !== "classes" ? { ...q, t: tab } : q);
   const item = (s: (typeof DIAG_SCREENS)[number]) => ({ href: withQ(href(app.ws, "diag", s.key), q), label: s.label, icon: s.icon, on: s.key === scr });
   const group = (g: string) => DIAG_SCREENS.filter((s) => s.group === g && ok.has(s.key)).map(item);
   const nav = screenNav([{ title: QG, items: group(QG) }, { title: EG, items: group(EG) }], {
@@ -92,8 +93,9 @@ export function diagView(app: App): View {
   const tabs: Tab[] = [
     ...(tabsOk.classes ? [{ key: "classes", label: "학급 목록", href: withQ(base, q) }] : []),
     ...(tabsOk.avg ? [{ key: "avg", label: "학급 평균", href: withQ(base, { ...q, t: "avg" }) }] : []),
+    ...(tabsOk.ai ? [{ key: "ai", label: "AI 지시문", href: withQ(base, { ...q, t: "ai" }) }] : []),
   ];
-  const main: TemplateResult = scr === "settings" ? (tab === "avg" ? avgMain(app, tabs) : settingsMain(app, tabs))
+  const main: TemplateResult = scr === "settings" ? (tab === "avg" ? avgMain(app, tabs) : tab === "ai" ? aiMain(app, tabs) : settingsMain(app, tabs))
     : scr === "questions" ? questionsMain(app) : scr === "papers" ? papersMain(app)
     : scr === "sessions" ? sessionsMain(app) : scr === "grading" ? gradingMain(app) : scr === "report" ? reportMain(app)
     : scr === "manual" ? manualMain(app) : scr === "attempts" ? attemptsMain(app) : statsMain(app);
@@ -103,6 +105,11 @@ export function diagView(app: App): View {
 function avgMain(app: App, tabs: Tab[]): TemplateResult {
   const t = avgTab(app);
   return withHead(head({ title: "온라인 진단 설정", tabs, tab: "avg", primary: t.primary }), t.body);
+}
+
+function aiMain(app: App, tabs: Tab[]): TemplateResult {
+  const t = promptsTab(app);
+  return withHead(head({ title: "온라인 진단 설정", tabs, tab: "ai", save: t.save }), t.body);
 }
 
 /** 왼쪽 위 칸: 시험지 고르기(메뉴 전체에 걸침) */

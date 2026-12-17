@@ -103,7 +103,7 @@ export async function world(jwksDef: number, storeDef: number) {
     const [row] = await sql`select attempt_id::int as a from assess.diag_sessions where id = ${c.id}`;
     return { ...c, session: s.json.session as string, attempt: row.a as number };
   };
-  return { sql, call, T, W, key, accounts, paper, issue, begin, handle };
+  return { sql, call, T, W, key, login, accounts, paper, issue, begin, handle };
 }
 
 export const ok200 = (r: Res, m = ""): J => { eq(r.status, 200, `${m} ${JSON.stringify(r.json).slice(0, 400)}`); return r.json; };
