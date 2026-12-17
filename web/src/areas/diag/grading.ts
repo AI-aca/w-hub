@@ -67,7 +67,9 @@ export function gradingMain(app: App): TemplateResult {
 }
 
 /** 응시일(없으면 제출일) — 연도·최근 1개월 거르기의 기준(원본은 응시일) */
-const dayOf = (r: Row): string => String(r.test_date ?? r.submitted_at ?? "").slice(0, 10);
+/** 날짜 칸(test_date)은 앞 10자, 제출 시각(UTC)은 이 브라우저의 날짜로 — 한국 0~9시 제출이 앞날로 잡히지 않게(검수 Rv277 낮음 4) */
+const localDay = (v: string): string => { const d = new Date(v); return isNaN(d.getTime()) ? v.slice(0, 10) : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+const dayOf = (r: Row): string => (r.test_date ? String(r.test_date).slice(0, 10) : r.submitted_at ? localDay(r.submitted_at) : "");
 const yearOf = (r: Row): string => dayOf(r).slice(0, 4);
 const yearsOf = (rows: Row[]): string[] => [...new Set(rows.map(yearOf).filter((y) => /^\d{4}$/.test(y)))].sort((a, b) => b.localeCompare(a));
 /** 응시일이 한 달 안(원본: 오늘에서 달을 하나 뺀 날 이후, 날짜가 없으면 뺌) */

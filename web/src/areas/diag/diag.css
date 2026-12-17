@@ -64,3 +64,4 @@
 .diag-check{display:inline-flex;align-items:center;gap:var(--sp-1);white-space:nowrap;cursor:pointer}
 .diag-pickcol{width:44px}
 .diag-real{display:block;margin-bottom:var(--sp-1);font-size:var(--fs-s);color:var(--mute);white-space:nowrap;font-variant-numeric:tabular-nums}
+.diag-tnote{display:flex;flex-direction:column;align-items:center;gap:var(--sp-1);margin-top:var(--sp-1);max-width:120px;font-size:var(--fs-s);color:var(--warn);white-space:normal}

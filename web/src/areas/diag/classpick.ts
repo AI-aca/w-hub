@@ -12,25 +12,31 @@ import { errMsg } from "../../shared/ui/ui";
 import type { AttemptRow } from "./common";
 
 interface Resp { avgs: ClassAvg[]; classes: { grade: string; name: string; is_below: boolean }[]; grades: string[] }
-const K = { ws: "", data: null as Resp | null, err: "", busy: false };
+/** ws = 받은 자료의 작업공간 · want = 지금 화면의 작업공간(다르면 앞 작업공간 자료를 쓰지 않음 — 검수 Rv277 낮음 2) */
+const K = { ws: "", want: "", data: null as Resp | null, err: "", busy: false };
+const mine = (): Resp | null => (K.ws === K.want ? K.data : null);
 
-/** 등록 학급·학급 평균 설정(작업공간마다 한 번, again = 다시 받기) */
+/** 등록 학급·학급 평균 설정(작업공간마다 한 번, again = 다시 받기). 받는 중에 작업공간이 바뀌면 끝난 뒤 새 작업공간 것을 다시 받는다 */
 export async function loadClasses(ws: string, redraw: () => void, again = false): Promise<void> {
+  K.want = ws;
   if (K.busy || (!again && K.ws === ws && (K.data || K.err))) return;
-  K.ws = ws; K.busy = true;
-  try { K.data = await api<Resp>("diagClassAvg"); K.err = ""; } catch (e) { K.err = errMsg(e); }
-  K.busy = false; redraw();
+  K.busy = true;
+  let data: Resp | null = null, err = "";
+  try { data = await api<Resp>("diagClassAvg"); } catch (e) { err = errMsg(e); }
+  Object.assign(K, { ws, data, err, busy: false });
+  if (K.want !== ws) { void loadClasses(K.want, redraw); return; }
+  redraw();
 }
-export const classGrades = (): string[] => K.data?.grades ?? [];
-export const classesOf = (grade: string): { name: string; is_below: boolean }[] => (K.data?.classes ?? []).filter((c) => normGrade(c.grade) === normGrade(grade));
+export const classGrades = (): string[] => mine()?.grades ?? [];
+export const classesOf = (grade: string): { name: string; is_below: boolean }[] => (mine()?.classes ?? []).filter((c) => normGrade(c.grade) === normGrade(grade));
 
 /** 학급 추천 자료(서버 classCtx 와 같은 모양) */
 export function ctxOf(rows: AttemptRow[]): ClassCtx {
-  const classes: DiagClass[] = (K.data?.classes ?? []).map((c, i) => ({ grade: c.grade, name: c.name, is_below: c.is_below, sort: i, id: i }));
+  const classes: DiagClass[] = (mine()?.classes ?? []).map((c, i) => ({ grade: c.grade, name: c.name, is_below: c.is_below, sort: i, id: i }));
   const recs = rows.filter((r) => r.status === "submitted" && !r.deleted_at && r.total != null)
     .sort((a, b) => (a.source === "legacy" ? 0 : 1) - (b.source === "legacy" ? 0 : 1) || (a.source === "legacy" ? a.id - b.id : 0)
       || String(a.submitted_at ?? "\uffff").localeCompare(String(b.submitted_at ?? "\uffff")) || a.id - b.id);
-  return { classes, avgs: K.data?.avgs ?? [], records: recs.map((r) => ({ grade: r.grade_at, class_name: r.class_name, total: r.total })) };
+  return { classes, avgs: mine()?.avgs ?? [], records: recs.map((r) => ({ grade: r.grade_at, class_name: r.class_name, total: r.total })) };
 }
 /** 총점 → 추천 학급(학년·점수가 없으면 null) */
 export const recommendOf = (rows: AttemptRow[], grade: string, total: number | null): string | null => (!grade || total == null ? null : recommendClass(ctxOf(rows), total, grade));
@@ -58,4 +64,4 @@ export function classField(o: { grade: string; value: string; rec?: string | nul
     <option value="" ?selected=${!o.value}>${first}</option>${known ? nothing : html`<option value=${o.value} selected>${o.value}(등록 안 됨)</option>`}
     ${cs.map((c) => html`<option value=${c.name} ?selected=${c.name === o.value}>${c.name}${c.is_below ? "(미달반)" : ""}${c.name === o.rec ? " · 추천" : ""}</option>`)}</select></label>`;
 }
-export const classErr = (): string => K.err;
+export const classErr = (): string => (K.ws === K.want ? K.err : "");

@@ -160,6 +160,15 @@ test("학급 평균: 칸 위 회색 '실제' · 영역을 고치면 Total 을 �
   await page.getByLabel("가상B반 Total").fill("5");
   await expect(page.getByLabel("가상B반 Total")).toHaveValue("5");
   await expect(page.getByLabel("가상B반 Listening")).toHaveValue("2");
+  await expect(page.getByTestId("diag-avg-tnote")).toHaveCount(0); // 영역 합과 같던 Total 은 말없이 다시 채움
+  // 따로 넣은 Total(5, 영역 합 4)에서 영역을 고치면 합으로 바꾸되 그 줄에 알림 · [되돌리기]
+  await page.getByLabel("가상B반 Reading").fill("3");
+  await expect(page.getByLabel("가상B반 Total")).toHaveValue("6.0");
+  await expect(page.getByTestId("diag-avg-tnote")).toContainText("Total 을 영역 합 6.0(으)로 바꿨습니다");
+  await page.getByTestId("diag-avg-tundo").click();
+  await expect(page.getByLabel("가상B반 Total")).toHaveValue("5");
+  await expect(page.getByTestId("diag-avg-tnote")).toHaveCount(0);
+  await expect(page.getByLabel("가상B반 Reading")).toHaveValue("3");
   const order = async () => (await t.locator("tbody tr td:first-child b").allTextContents());
   await page.getByTestId("diag-avg-sort-total").click(); // 처음 = 큰 값부터
   expect(await order()).toEqual(["가상A반", "가상B반", "가상미달반"]);

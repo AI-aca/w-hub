@@ -8,7 +8,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { normGrade } from "../../shared/core/diag_calc";
-import { table, type Col, type TableState } from "../../shared/ui/table";
+import { sortRows, table, type Col, type TableState } from "../../shared/ui/table";
 import { ask, busyFlag, errMsg, openDialog, savingLeave, toast, ymd, ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
@@ -21,6 +21,7 @@ type Resp = { rows: AttemptRow[]; conflict?: boolean; done?: number };
 const C = { ws: "", key: "", rows: null as AttemptRow[] | null, err: "", deleted: false, year: "", grade: "", sel: new Set<number>() };
 const TS: TableState = { sort: "", desc: false };
 const bulk = busyFlag();
+const MAX_BULK = 200;
 
 async function load(app: App): Promise<void> {
   C.key = `${S.pid}|${C.deleted}`;
@@ -30,8 +31,12 @@ async function load(app: App): Promise<void> {
 }
 const CONFLICT = "그사이 다른 분이 이 기록을 고쳤습니다. 목록을 새로 불러왔으니 다시 해 주세요.";
 
-/** 응시 연도(원본은 응시일의 해) */
-const yearOf = (r: AttemptRow): string => String(r.test_date ?? r.submitted_at ?? r.started_at ?? "").slice(0, 4);
+/** 응시 연도(원본은 응시일의 해). 응시일이 없으면 제출·시작 시각을 이 브라우저 날짜로(UTC 앞 4자를 쓰면 1월 1일 새벽이 앞 해로 잡힘) */
+const yearOf = (r: AttemptRow): string => {
+  if (r.test_date) return String(r.test_date).slice(0, 4);
+  const d = new Date(r.submitted_at ?? r.started_at ?? "");
+  return isNaN(d.getTime()) ? "" : String(d.getFullYear());
+};
 /** 받은 목록을 이 화면 조건(고른 시험지)으로 */
 const mineOf = (rows: AttemptRow[]): AttemptRow[] => (S.pid ? rows.filter((y) => y.paper_id === S.pid) : rows);
 
@@ -71,11 +76,13 @@ export function attemptsMain(app: App): TemplateResult {
     { key: "gs", label: "채점", value: (r) => r.grade_status, cell: (r) => (r.status === "submitted" ? gradeChip(r.grade_status) : "-") },
     ...(C.deleted ? [{ key: "del", label: "삭제한 때", value: (r: AttemptRow) => r.deleted_at, cell: (r: AttemptRow) => ymdhm(r.deleted_at) }] : []),
   ];
-  const allOn = rows.length > 0 && picked.length === rows.length;
+  // 한 번에 보내는 기록은 200건까지(서버 diagAttemptDelete items 한도) — 모두 고르기도 위에서 200건만, 넘으면 까닭을 보임(검수 Rv277 낮음 3)
+  const cap = Math.min(rows.length, MAX_BULK), allOn = rows.length > 0 && picked.length >= cap, over = picked.length > MAX_BULK;
   const bar = ed && rows.length ? html`<div class="diag-row" data-testid="diag-att-bar">
-      <button class="btn sm" data-testid="diag-att-all" @click=${() => { if (allOn) C.sel.clear(); else rows.forEach((r) => C.sel.add(r.id)); app.redraw(); }}>${allOn ? "고르기 풀기" : `보이는 ${rows.length}건 모두 고르기`}</button>
+      <button class="btn sm" data-testid="diag-att-all" @click=${() => { if (allOn) C.sel.clear(); else sortRows(rows, cols, TS).slice(0, MAX_BULK).forEach((r) => C.sel.add(r.id)); app.redraw(); }}>${allOn ? "고르기 풀기" : rows.length > MAX_BULK ? `보이는 줄 위에서 ${MAX_BULK}건 고르기` : `보이는 ${rows.length}건 모두 고르기`}</button>
       ${picked.length ? html`<span class="note">${picked.length}건 고름</span>
-        <button class=${C.deleted ? "btn sm" : "btn sm bad"} data-testid="diag-att-bulk" ?disabled=${bulk.busy} @click=${() => void bulkGo(app, picked)}>${C.deleted ? `고른 ${picked.length}건 되살리기` : `고른 ${picked.length}건 삭제`}</button>` : nothing}</div>` : nothing;
+        <button class=${C.deleted ? "btn sm" : "btn sm bad"} data-testid="diag-att-bulk" ?disabled=${bulk.busy || over} @click=${() => void bulkGo(app, picked)}>${C.deleted ? `고른 ${picked.length}건 되살리기` : `고른 ${picked.length}건 삭제`}</button>
+        ${over ? html`<span class="note bad" role="status">한 번에 ${MAX_BULK}건까지 할 수 있습니다. 고른 것을 줄여 주세요.</span>` : nothing}` : nothing}</div>` : nothing;
   return withHead(hd, html`<div class="content diag">
     <div class="card">${bar ? html`<div class="ch">${bar}</div>` : nothing}<div class="cb flush" data-testid="diag-attempts">${table(rows, cols, TS, { redraw: app.redraw, narrow: ed ? ["pick", "name", "score"] : ["name", "score"], onRow: ed ? (r) => editDialog(app, r) : undefined,
       empty: all?.length ? "고른 연도·학년에 맞는 기록이 없습니다." : C.deleted ? "삭제한 기록이 없습니다." : "아직 응시 기록이 없습니다." })}</div></div>
