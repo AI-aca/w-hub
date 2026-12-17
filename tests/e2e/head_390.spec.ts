@@ -33,6 +33,8 @@ async function ready(page: Page, url: string): Promise<void> {
   await expect(page.locator(".main .loading")).toHaveCount(0, { timeout: 15_000 });
   await expect(page.locator("main.main[aria-busy=true]")).toHaveCount(0, { timeout: 15_000 });
   await expect(page.locator(".main .head h1")).toBeVisible();
+  // markMore 는 크기 바뀜을 다음 그림에서 잰다(감시 콜백 → requestAnimationFrame) — 두 그림 기다린 뒤 잰다
+  await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
 }
 
 /** 머리 높이(화면 안 갈래 탭 줄 위까지) · 보조 단추 줄의 단추 이름·윗변·주 단추 수 */
@@ -52,6 +54,15 @@ const measure = (page: Page) => page.locator(".main .head").first().evaluate((h)
   };
 });
 
+/** 'ResizeObserver loop' 경고 모으기 — 창의 error 사건으로만 와서(pageerror 로 안 잡힘) 콘솔 오류로 옮겨 센다(admission_annot.spec.ts 와 같은 방법).
+ *  머리 단추 묶음의 폭(--hacts-min)을 감시 콜백 안에서 바로 고치면 나던 경고(shell/layout.ts markMore) */
+async function roLoop(page: Page): Promise<string[]> {
+  const errs: string[] = [];
+  await page.addInitScript(() => addEventListener("error", (e) => console.error(`[창 오류] ${e.message}`)));
+  page.on("console", (m) => { if (m.type() === "error" && m.text().includes("ResizeObserver loop")) errs.push(m.text()); });
+  return errs;
+}
+
 test("준비: 가상 자료", async ({ request }) => {
   test.setTimeout(120_000);
   await seed(request);
@@ -60,6 +71,7 @@ test("준비: 가상 자료", async ({ request }) => {
 test("390: 화면마다 머리 200px 이하 · 보조 단추는 한 줄(감추지 않음) · 주 단추는 제목 줄 · 차례는 [사용법 안내] · [바뀐 내역]이 맨 뒤 · 넘치면 끝을 흐림", async ({ page }) => {
   test.setTimeout(300_000);
   await page.setViewportSize({ width: 390, height: 844 });
+  const ro = await roLoop(page);
   await prepare(page);
   await page.goto("/");
   await loginAs(page, OWNER.email, OWNER.name);
@@ -78,11 +90,13 @@ test("390: 화면마다 머리 200px 이하 · 보조 단추는 한 줄(감추�
     if (OUT) await page.screenshot({ path: `${OUT}/h390_${name.replace(/\s/g, "_")}.png` });
   }
   console.log(`머리 높이(390)\n${rows.join("\n")}`);
+  expect(ro, "ResizeObserver loop 경고 없음").toEqual([]);
 });
 
 test("390: 시간표 날짜별 회차 · 실전특강 성적 입력 — 머리 높이, 줄 끝 단추를 밀어서 누름, 키보드 초점이 가면 그 단추가 보이게 밀림", async ({ page }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 390, height: 844 });
+  const ro = await roLoop(page);
   await prepare(page);
   await page.goto("/");
   await loginAs(page, OWNER.email, OWNER.name);
@@ -122,6 +136,7 @@ test("390: 시간표 날짜별 회차 · 실전특강 성적 입력 — 머리 �
     expect(seen.at(-1), `${name}: Tab 으로 줄 끝 [바뀐 내역]까지(${seen.join(" · ")})`).toBe("바뀐 내역");
     expect(seen.length, `${name}: 초점 갈 곳 수 = 줄의 누를 것 수`).toBe(await focusable.count());
   }
+  expect(ro, "ResizeObserver loop 경고 없음").toEqual([]);
 });
 
 test("1440: 넓은 화면은 그대로 — 보조 단추가 제목 줄에(상자 없음)", async ({ page }) => {

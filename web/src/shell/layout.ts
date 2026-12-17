@@ -207,7 +207,12 @@ export function markMore(box: HTMLElement): void {
   if (!watched.has(box)) {
     watched.add(box);
     box.addEventListener("scroll", set, { passive: true });
-    if (typeof ResizeObserver !== "undefined") new ResizeObserver(set).observe(box);
+    // 크기 바뀜은 다음 그림에서 잰다(상자마다 하나만 기다림). 감시 콜백 안에서 --hacts-min 을 바로 고치면 그 상자 크기가 같은 차례에 또 바뀌어
+    //   'ResizeObserver loop completed with undelivered notifications' 경고가 난다. 그림 틀에서 고친 크기는 다음 차례에 새 알림으로 온다.
+    //   set 안 차례(--hacts-min 먼저 → 넘침)는 그대로 — 고친 뒤 읽는 scrollWidth 가 바뀐 배치를 잰다. 스크롤·처음 한 번은 바로 잰다
+    let frame = 0;
+    const later = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; set(); }); };
+    if (typeof ResizeObserver !== "undefined") new ResizeObserver(later).observe(box);
     // 머리 단추·칩 줄: 키보드 초점이 간 것이 줄 끝에 걸쳐 있으면 다 보이게 민다(브라우저는 반쯤 보이면 밀지 않는다 — 보이는 차례 = Tab 차례)
     if (box.matches(".hacts, .hchips")) box.addEventListener("focusin", (e) => {
       const el = e.target as HTMLElement;
