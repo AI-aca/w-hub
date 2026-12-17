@@ -1,9 +1,10 @@
 // 온라인 진단 › 고정 PC 응시 화면 시험(8-B, 주소 ?diag=1 — 로그인 없음). 자료는 모두 지어낸 가상 자료.
 // 차례: 입장(이름 틀림 → 남은 횟수 안내) → 본인 확인 → 시험(객관형 · 정답 둘 · 주관형 · 서술형, 문항 옮기기) → 제출 확인 → 잠금 화면(점수 없음)
-//       → [다음 응시자](입장 칸 비움 · 세션 비움) → 같은 코드 다시 넣기(막힘) · 시간 제한 없는 시험지(자동 제출 안 됨) · 두 너비 사진.
+//       → [다음 응시자](입장 칸 비움 · 세션 비움) → 같은 코드 다시 넣기(막힘) · 시간 제한 없는 시험지(자동 제출 안 됨)
+//       · 듣기 있는 시험지는 시작 전 소리 확인(브라우저가 만든 소리, 시험 시간·듣기 횟수 그대로) · 두 너비 사진.
 import { expect, test, type Page } from "@playwright/test";
 import { apiCall, type J, shooter, widthsCheck } from "./daily_kit";
-import { diagAccounts, diagIssue, diagPaper, WS } from "./diag_kit";
+import { diagAccounts, diagAudio, diagIssue, diagPaper, WS } from "./diag_kit";
 import { prepare, resetDb } from "./fixtures";
 
 test.describe.configure({ mode: "serial" });
@@ -68,6 +69,31 @@ test("입장: 이름이 틀리면 남은 횟수 · 맞으면 본인 확인 → �
   // 제출한 코드로는 다시 들어오지 못함
   await enter(page, S.c.code, "가상응시생");
   await expect(page.getByRole("alert")).toContainText("이미");
+});
+
+test("듣기 있는 시험지: 시작 전 소리 확인(들렸다고 표시해야 시작) · 시험 시간·듣기 횟수는 그대로", async ({ page, request }) => {
+  const p = await diagPaper(request, S.T.owner, "가상 진단 듣기", 30);
+  const bid = await diagAudio(request, S.T.owner, p.pid, p.q[0]);
+  const c = await diagIssue(request, S.T.de, p.pid, "가상듣기생");
+  await prepare(page);
+  await page.goto("/?diag=1");
+  await enter(page, c.code, "가상듣기생");
+  const who = page.getByRole("region", { name: "응시자 확인" });
+  const sound = who.getByRole("group", { name: "소리 확인" });
+  await expect(sound).toBeVisible();
+  await expect(who.getByRole("button", { name: "시험 시작" })).toBeDisabled();
+  await expect(sound.getByRole("checkbox", { name: "소리가 잘 들렸습니다" })).toBeDisabled();
+  await sound.getByRole("button", { name: "소리 확인" }).click();
+  await expect(sound.getByRole("button", { name: "소리 다시 듣기" })).toBeVisible({ timeout: 10_000 });
+  await sound.getByRole("checkbox", { name: "소리가 잘 들렸습니다" }).check();
+  await widthsCheck(page, "소리 확인", "sound", shot);
+  // 아직 시작 전: 세션은 발급함 그대로(시간이 흐르지 않음)
+  expect((await apiCall(request, "diagSessions", { paper_id: p.pid }, S.T.de, WS)).rows.map((r: J) => [r.status, r.started_at])).toEqual([["open", null]]);
+  await who.getByRole("button", { name: "시험 시작" }).click();
+  await expect(page.locator(".dx-audio")).toContainText("남은 듣기 2 / 2번");
+  const st = (await apiCall(request, "diagSessions", { paper_id: p.pid }, S.T.de, WS)).rows[0];
+  expect(st.status).toBe("active");
+  void bid;
 });
 
 test("시간 제한 없는 시험지: '시간 제한 없음' · 몇 초 지나도 자동 제출되지 않음", async ({ page, request }) => {

@@ -4,6 +4,7 @@ import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { fail, numOpt } from "../../lib/util.ts";
+import { requireArea } from "../../lib/perm.ts";
 import { textIn, verIn } from "../../lib/bank_data.ts";
 import { normGrade } from "../../lib/diag_calc.ts";
 import { attemptOf, DIAG } from "../../lib/diag_data.ts";
@@ -14,7 +15,7 @@ async function list(tx: Tx, ws: string, paperId: number | null, deleted: boolean
     from assess.attempts a join assess.assessments x on x.id = a.assessment_id join bank.papers p on p.assessment_id = x.id
     where x.workspace_id = ${ws} and x.kind = 'diag' and (${paperId}::bigint is null or p.id = ${paperId})
       and (case when ${deleted} then a.deleted_at is not null else a.deleted_at is null end)
-    order by coalesce(a.submitted_at, a.started_at, a.created_at) desc, a.id desc limit 1000`;
+    order by coalesce(a.submitted_at, a.started_at, a.test_date::timestamptz, a.created_at) desc, a.id desc limit 1000`;
 }
 const dateIn = (v: unknown): string | null => {
   if (v == null || v === "") return null;
@@ -26,7 +27,10 @@ export default [
   /** 응시 기록 목록: { paper_id?, deleted? } → rows(최근 1000) */
   defineAction({
     name: "diagAttempts", who: { area: DIAG, need: "viewer" },
-    run: async ({ tx, ws, body }) => ({ ok: true, rows: await list(tx, ws, numOpt(body.paper_id, "시험지 번호"), body.deleted === true) }),
+    run: async ({ tx, ws, me, body }) => {
+      if (body.deleted === true) await requireArea(tx, me, ws, DIAG, "editor"); // 삭제한 기록 목록은 편집만(되살리기와 같은 권한)
+      return { ok: true, rows: await list(tx, ws, numOpt(body.paper_id, "시험지 번호"), body.deleted === true) };
+    },
   }),
 
   /** 고치기(학급 지정 등): { id, ver, values: { taker_name?, grade?, class_name?, test_date? } } → rows · 그사이 바뀜 { conflict } */

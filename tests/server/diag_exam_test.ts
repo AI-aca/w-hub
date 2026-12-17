@@ -1,7 +1,7 @@
 // 8-B 서버 시험: 고정 PC 응시(로그인 없음) — 문지기·입장 코드·세션·시간·듣기·제출(lib/diag_exam.ts · areas/diag/exam.ts · areas/diag/sessions.ts).
 //   ① 없는 코드는 같은 곳 5회면 막힘 · 코드는 맞고 이름이 틀리면 그 코드에 쌓여 5회면 폐기 ② 정답·모범답안·배점·점수가 응답에 없음
 //   ③ 세션 1건 = 응시 1건(다른 세션·다른 시험지 문항은 못 건드림) ④ 시간·듣기 횟수는 서버 기록(화면이 보낸 시간 칸은 무시) ⑤ 제출 뒤 다시 들어오기 불가
-//   ⑥ 같은 순간(race): 입장 오입력 수 · 같은 코드로 두 번 시작 · 답 저장 · 듣기 횟수 · 같은 세션 두 번 제출(30명 동시 제출은 회마다 다른 세션 3개로 대신 — DB 연결 3개).
+//   ⑥ 같은 순간(race): 입장 오입력 수 · 같은 코드로 두 번 시작 · 답 저장 · 듣기 횟수 · 같은 세션 두 번 제출· 30명 동시 제출(세션 30개 한꺼번에).
 //   ⑦ 응시 관리: 발급·폐기·이어하기 코드(같은 응시 줄로 이어짐).
 // 로컬 Postgres(db_reset 뒤) + 가짜 구글·가짜 파일 저장소. 자료는 모두 지어낸 가상 자료. AI 는 부르지 않는다(키 없음 → AI 대상 문항은 ai_failed).
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
@@ -183,6 +183,23 @@ Deno.test({ name: "⑥ 같은 순간: 입장 오입력 수 · 같은 코드 두 
       eq(st.every((r) => r.status === "submitted" && r.done), true);
     },
   });
+}});
+
+Deno.test({ name: "⑥-2 30명 동시 제출: 서로 다른 세션 30개를 한꺼번에 → 빠짐·겹침 없이 30건 제출 · 1단계 자동 채점(문항 줄 넷씩)", ...opts, fn: async () => {
+  const bs: J[] = [];
+  for (let i = 0; i < 30; i++) bs.push(await begin(P.pid, `가상동시${i + 1}`, "중2", `10.30.0.${i + 1}`));
+  const ans = (b: J) => ({ [P.q[0]]: "2", [P.q[1]]: "apple", [P.q[2]]: "가상 작문", [P.q[3]]: "1,3" });
+  const rs = await Promise.all(bs.map((b) => call({ action: "diagSubmit", session: b.session, answers: ans(b) })));
+  eq(rs.map((r) => r.status), Array(30).fill(200), "모두 받음");
+  const ids = bs.map((b) => b.attempt as number);
+  eq(new Set(ids).size, 30, "응시 줄 30개(겹침 없음)");
+  const st = await sql`select a.id, a.status, a.submitted_at is not null as done, count(s.*)::int as n,
+      count(s.*) filter (where i.area in ('Listening', 'Grammar', 'Reading') and s.score is not null)::int as auto
+    from assess.attempts a join assess.item_scores s on s.attempt_id = a.id join assess.items i on i.id = s.item_id
+    where a.id = any(${ids}::bigint[]) group by a.id, a.status, a.submitted_at`;
+  eq(st.length, 30, "30건 모두 채점 줄 있음");
+  eq(st.every((r) => r.status === "submitted" && r.done && r.n === 4 && r.auto === 3), true, "제출·문항 줄 넷·자동 채점 셋");
+  eq((await sql`select count(*)::int as n from assess.diag_sessions where attempt_id = any(${ids}::bigint[]) and status = 'locked'`)[0].n, 30, "세션 30개 잠금");
 }});
 
 Deno.test({ name: "⑦ 같은 순간(응시 관리): 같은 열쇠로 두 번 발급 → 한 줄 · 폐기 두 번 · 이어하기 두 번(마지막 코드만 쓸 수 있음)", ...opts, fn: async () => {

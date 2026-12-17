@@ -13,16 +13,16 @@ export function plainText(h: unknown): string {
 }
 
 const fail = (r: J): EnterFail => ({ ok: false, reason: (["wrong", "locked", "used", "expired"].includes(String(r.reason)) ? r.reason : "wrong") as EnterFail["reason"], left: Number(r.left) || 0 });
-const who = (e: J): Examinee => ({ name: String(e.name ?? ""), grade: String(e.grade ?? ""), paper_title: String(e.paper_title ?? ""), time_limit_min: Number(e.time_limit_min) || 0 });
+const who = (e: J): Examinee => ({ name: String(e.name ?? ""), grade: String(e.grade ?? ""), paper_title: String(e.paper_title ?? ""), time_limit_min: Number(e.time_limit_min) || 0, has_audio: e.has_audio === true });
 
 /** diagLoad 응답 → 시험지 */
 export function toPaper(r: J): ExamPaper {
   const images = (r.images ?? {}) as Record<string, string>, left = (r.audio_left ?? {}) as Record<string, number>;
   const img = (id: unknown) => (id == null ? "" : images[String(id)] ?? "");
   const bundles: ExamBundle[] = ((r.bundles ?? []) as J[]).map((b) => {
-    const max = b.max_play == null ? 1 : Number(b.max_play), l = left[String(b.id)];
+    const max = Number(b.max_play) || 1; // 원본도 0·빈칸은 1회(script.js audioMaxPlay || 1)
     return { id: String(b.id), title: plainText(b.title), body: plainText(b.body_html), image: img(b.image_media_id), audio: b.has_audio === true,
-      max_play: max, played: max === 0 || l == null ? 0 : Math.max(0, max - l) };
+      max_play: max, played: Math.max(0, max - (left[String(b.id)] ?? max)) };
   });
   const questions: ExamQuestion[] = ((r.questions ?? []) as J[]).map((q) => ({
     id: String(q.id), no: String(q.no), section: String(q.section ?? ""), title: plainText(q.title_html), passage: plainText(q.passage_html), image: img(q.image_media_id),
@@ -48,7 +48,7 @@ export const diagClient: DiagExamClient = {
   save: async (session, answers) => { await api("diagSave", { session, answers }); },
   playAudio: async (session, bundleId) => {
     const r = await api<J>("diagAudioPlay", { session, bundle_id: Number(bundleId) });
-    return { url: String(r.url ?? ""), left: r.left == null ? null : Number(r.left) || 0 };
+    return { url: String(r.url ?? ""), left: Number(r.left) || 0 };
   },
   submit: async (session, answers) => { await api("diagSubmit", { session, answers }); },
 };

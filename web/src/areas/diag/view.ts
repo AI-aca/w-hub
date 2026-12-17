@@ -16,7 +16,7 @@ import { papersMain } from "./bank/papers";
 import { questionsMain } from "./bank/questions";
 import { settingsMain } from "./settings_classes";
 import { avgTab } from "./settings_avg";
-import { sessionsMain } from "./sessions";
+import { issueDialog, sessionsMain } from "./sessions";
 import { gradingMain } from "./grading";
 import { reportMain } from "./report";
 import { manualMain } from "./manual";
@@ -113,5 +113,6 @@ function paperPick(app: App): TemplateResult {
       @change=${(e: Event) => pickPaper(app, Number((e.target as HTMLSelectElement).value) || 0)}>
       <option value="">${S.papers === null ? "불러오는 중…" : rows.length ? "시험지를 고르세요" : "시험지가 없습니다"}</option>
       ${rows.map((p) => html`<option value=${String(p.id)} ?selected=${p.id === S.pid}>${p.name}</option>`)}
-    </select>${S.err ? html`<span class="note bad">${S.err}</span>` : nothing}</label>`;
+    </select>${S.err ? html`<span class="note bad">${S.err}</span>` : nothing}</label>
+    ${S.pid && can(app, DG, "editor") ? html`<button class="btn sm diag-gap" data-testid="diag-issue-side" @click=${() => issueDialog(app)}>+ 응시 코드 발급</button>` : nothing}`;
 }

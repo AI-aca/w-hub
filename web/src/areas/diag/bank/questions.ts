@@ -78,7 +78,7 @@ function bundleCard(app: App, rows: Bundle[]): TemplateResult {
     { key: "n", label: "묶음", value: (b) => rows.indexOf(b) + 1, num: true, cell: (b) => `묶음 ${rows.indexOf(b) + 1}` },
     { key: "title", label: "묶음 질문", value: (b) => b.title, left: true, wrap: true, cell: (b) => plain(b.title) || plain(b.body_html, 40) || html`<span class="note">비어 있음</span>` },
     { key: "nos", label: "묶인 문항", value: (b) => b.linked_nos, cell: (b) => b.linked_nos || "-" },
-    { key: "media", label: "파일", value: () => null, cell: (b) => html`${b.image_media_id ? html`<span class="chip">그림</span>` : nothing}${b.audio_media_id ? html`<span class="chip">듣기 ${b.audio_max_play ? `${b.audio_max_play}회` : "제한 없음"}</span>` : nothing}${!b.image_media_id && !b.audio_media_id ? "-" : nothing}` },
+    { key: "media", label: "파일", value: () => null, cell: (b) => html`${b.image_media_id ? html`<span class="chip">그림</span>` : nothing}${b.audio_media_id ? html`<span class="chip">듣기 ${b.audio_max_play || 1}회</span>` : nothing}${!b.image_media_id && !b.audio_media_id ? "-" : nothing}` },
   ];
   return html`<div class="card"><div class="ch"><h3>묶음</h3><span class="chip">${rows.length}개</span><span class="note">여러 문항이 같이 보는 지문·그림·듣기 소리</span></div>
     <div class="cb flush" data-testid="diag-bundles">${table(rows, cols, { sort: "", desc: false }, { redraw: app.redraw, onRow: (b) => bundleDialog(app, S.pid, b, rows.indexOf(b) + 1),

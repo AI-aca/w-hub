@@ -15,7 +15,7 @@ export interface ExamQuestion {
 }
 export interface ExamBundle {
   id: string; title: string; body: string; image: string;
-  /** 듣기 소리가 있는지 · 들을 수 있는 횟수(서버 기준, 0 = 제한 없음) · 이미 들은 횟수 */ audio: boolean; max_play: number; played: number;
+  /** 듣기 소리가 있는지 · 들을 수 있는 횟수(서버 기준) · 이미 들은 횟수 */ audio: boolean; max_play: number; played: number;
 }
 export interface ExamPaper {
   title: string; time_limit_min: number;
@@ -25,7 +25,8 @@ export interface ExamPaper {
   /** 지금까지 저장된 답(문항 id → 답 글). 객관식은 고른 보기 번호(1부터) 글자 */ answers: Record<string, string>;
 }
 /** 입장 코드가 맞을 때 보여 주는 응시자 확인 정보 */
-export interface Examinee { name: string; grade: string; paper_title: string; time_limit_min: number }
+/** has_audio = 이 시험지에 듣기 소리가 있음(있으면 시작 전에 소리 확인) */
+export interface Examinee { name: string; grade: string; paper_title: string; time_limit_min: number; has_audio: boolean }
 /** 입장이 안 될 때: 틀림(wrong)은 남은 횟수(left), 막힘(locked)은 5번 틀려 막힘(코드 폐기 또는 이 자리 잠시 막힘), used 는 이미 시작·제출, expired 는 기한 지남 */
 export type EnterFail = { ok: false; reason: "wrong" | "locked" | "used" | "expired"; left: number };
 /** 입장 결과(코드 + 이름 확인) */
@@ -39,7 +40,7 @@ export interface DiagExamClient {
   start(code: string, name: string): Promise<StartResult>;
   load(session: string): Promise<ExamPaper>;
   save(session: string, answers: Record<string, string>): Promise<void>;
-  playAudio(session: string, bundleId: string): Promise<{ url: string; left: number | null }>;
+  playAudio(session: string, bundleId: string): Promise<{ url: string; left: number }>;
   submit(session: string, answers: Record<string, string>): Promise<void>;
 }
 
@@ -64,7 +65,7 @@ export function fakeDiagClient(o: { code?: string; remaining_sec?: number } = {}
     ],
     answers: { ...saved },
   });
-  const examinee = { name: who, grade: "중2", paper_title: "가상 영어 진단 A", time_limit_min: 50 };
+  const examinee = { name: who, grade: "중2", paper_title: "가상 영어 진단 A", time_limit_min: 50, has_audio: true };
   const check = (c: string, n: string): EnterResult => {
     if (left <= 0) return { ok: false, reason: "locked", left: 0 };
     if (c.trim().toUpperCase() !== code || n.replace(/\s+/g, "") !== who) { left--; return { ok: false, reason: left <= 0 ? "locked" : "wrong", left }; }

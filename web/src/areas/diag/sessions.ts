@@ -4,7 +4,8 @@
 //   서버: diagSessions · diagSessionIssue · diagSessionRevoke · diagSessionResume(supabase/functions/api/areas/diag/sessions.ts).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
-import { api } from "../../shared/core/api";
+import { api, token } from "../../shared/core/api";
+import { googleSignOut } from "../../shared/core/google";
 import { sendKeys } from "../../shared/core/resend";
 import { table, type Col, type TableState } from "../../shared/ui/table";
 import { ask, busyFlag, errMsg, openDialog, savingLeave, toast, ymdhm } from "../../shared/ui/ui";
@@ -40,7 +41,7 @@ export function sessionsMain(app: App): TemplateResult {
   const hd = head({
     title: "응시 관리", chips: html`${paperChip()}${rows ? html`<span class="chip">${rows.length}건</span>` : nothing}`,
     primary: html`<button class="btn pri" data-testid="diag-issue" @click=${() => issueDialog(app)}>+ 입장 코드 발급</button>`,
-    actions: html`<button class="btn" @click=${() => void load(app)}>새로 불러오기</button>`,
+    actions: html`<button class="btn" data-testid="diag-this-pc" @click=${() => void thisPc()}>이 PC에서 응시 시작</button><button class="btn" @click=${() => void load(app)}>새로 불러오기</button>`,
   });
   if (!rows) return withHead(hd, waiting(C.err, () => void load(app)));
   const cols: Col<Row>[] = [
@@ -92,7 +93,16 @@ function showCode(name: string, code: string, exp: string, again = false): void 
     <div class="df"><div class="sp"></div><button class="btn pri" @click=${close}>확인</button></div>`, { size: "s", leave: null });
 }
 
-function issueDialog(app: App): void {
+/** [이 PC에서 응시 시작]: 선생님 로그인을 끝내고 이 PC 를 응시 화면(?diag=1)으로. 코드는 주소에 넣지 않는다(학생이 넣음) */
+async function thisPc(): Promise<void> {
+  if (!(await ask("이 PC에서 응시 시작", "선생님 로그인을 끝내고 이 PC 를 응시 화면으로 바꿉니다. 학생이 입장 코드와 이름을 넣고 시험을 봅니다. 관리 화면으로 돌아오려면 다시 로그인하세요.", "로그아웃하고 응시 화면으로"))) return;
+  try { await api("logout"); } catch { /* 로그아웃 요청이 실패해도 이 PC 의 로그인은 지운다 */ }
+  token.clear(); googleSignOut();
+  location.href = examUrl(); // 화면을 새로 불러와 앞서 보던 자료를 메모리에서 모두 지운다
+}
+
+/** 입장 코드 발급 창(응시 관리 머리 · 왼쪽 위 칸 단추) */
+export function issueDialog(app: App): void {
   const f = { taker_name: "", grade: S.papers?.find((p) => p.id === S.pid)?.target_grade ?? "", class_name: "", hours: "2" };
   const sv = busyFlag();
   let err = "";

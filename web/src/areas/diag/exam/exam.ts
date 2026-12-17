@@ -10,6 +10,7 @@ import { type DiagExamClient, type ExamPaper, SESSION_KEY } from "./types";
 import { entryInit, type EntryState, entryView } from "./entry";
 import { type PaperState, paperView } from "./paper";
 import { type DoneState, doneView } from "./done";
+import { playScale } from "./sound";
 import "./exam.css";
 
 export interface DiagExamOpt {
@@ -46,6 +47,13 @@ export function mountDiagExam(root: HTMLElement, client: DiagExamClient, opt: Di
     input: (v: string) => { if (ph.at === "entry") { ph.s.code = v.toUpperCase(); draw(); } },
     name: (v: string) => { if (ph.at === "entry") { ph.s.name = v; draw(); } },
     back: () => toEntry(),
+    sound: () => {
+      if (ph.at !== "entry" || ph.s.sound === "playing") return;
+      const s = ph.s;
+      s.sound = "playing"; s.soundErr = ""; draw();
+      playScale((err) => { s.sound = err ? "" : "played"; s.soundErr = err ?? ""; draw(); });
+    },
+    heard: (v: boolean) => { if (ph.at === "entry") { ph.s.heard = v; draw(); } },
     enter: async () => {
       if (ph.at !== "entry") return;
       const s = ph.s;
@@ -122,11 +130,11 @@ export function mountDiagExam(root: HTMLElement, client: DiagExamClient, opt: Di
     },
     play: async (bid: string) => {
       const s = paperS(), b = s?.paper.bundles.find((x) => x.id === bid);
-      if (!s || !b || s.audioBusy || (b.max_play > 0 && b.played >= b.max_play)) return;
+      if (!s || !b || s.audioBusy || b.played >= b.max_play) return;
       s.audioBusy = true; s.err = ""; draw();
       try {
         const r = await client.playAudio(session, bid);
-        b.played = r.left == null ? b.played + 1 : Math.max(0, b.max_play - r.left);
+        b.played = Math.max(0, b.max_play - r.left);
         s.audio = { bundle: bid, url: r.url };
       } catch (e) { s.err = errMsg(e); } finally { s.audioBusy = false; draw(); }
     },

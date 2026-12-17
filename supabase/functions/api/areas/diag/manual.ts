@@ -76,6 +76,7 @@ export default [
       const a = await attemptOf(tx, ws, body.id, true);
       if (verIn(body.ver) !== a.ver) return { ok: true, conflict: true, id: a.id };
       if (a.status !== "submitted" || !a.paper_id) fail("제출한 응시만 고칠 수 있습니다.", 409, "not_submitted");
+      if (a.source !== "manual") fail("수동 입력으로 넣은 기록만 여기서 고칠 수 있습니다. 온라인 응시·옮겨 온 기록의 점수는 채점 관리에서 고치세요.", 409, "not_manual");
       const p = await paperAssessment(tx, ws, a.paper_id);
       await tx`update assess.attempts set taker_name = ${v.taker_name}, grade_at = ${v.grade || null}, class_name = ${v.class_name}, test_date = ${v.test_date}::date,
                updated_by = ${me.email}, updated_at = now() where id = ${a.id}`;

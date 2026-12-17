@@ -16,6 +16,11 @@
 .dx-who{display:grid;grid-template-columns:96px 1fr;gap:var(--sp-2) var(--sp-3);margin:var(--sp-3) 0;font-size:var(--fs-l)}
 .dx-who dt{color:var(--mute)}
 .dx-who dd{margin:0;font-weight:600}
+.dx-sound{margin-top:var(--sp-4);padding:var(--sp-3) var(--sp-4);border:1px solid var(--line);border-radius:var(--r-m);background:var(--bg)}
+.dx-sound .dx-sub{margin:0 0 var(--sp-1)}
+.dx-sound-act{justify-content:flex-start;align-items:center;margin-top:var(--sp-2)}
+.dx-heard{display:inline-flex;align-items:center;gap:var(--sp-2);min-height:44px;font-weight:600}
+.dx-heard input{width:24px;height:24px}
 .dx-lock{text-align:center}
 .dx-lock .dx-btns{justify-content:center}
 .dx-lock .btn{height:48px;min-width:200px;font-size:var(--fs-l)}

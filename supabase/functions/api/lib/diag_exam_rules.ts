@@ -140,12 +140,10 @@ export const CLIENT_TIME_KEYS = ["started_at", "submitted_at", "time_limit_min",
 
 // ── ⑤ 듣기 ────────────────────────────────────────────────────
 export const DEFAULT_MAX_PLAYS = 1;
-/** 0 = 횟수 제한 없음(8-A 문제은행이 0~20 을 저장 — 0 을 1 로 바꾸지 않는다) */
-export const UNLIMITED_PLAYS = 0;
-/** 묶음의 최대 재생 횟수 정리: 0(제한 없음) 또는 1~20 정수, 아니면 기본 1(원본 기본) */
+/** 묶음의 최대 재생 횟수 정리: 1~20 정수, 아니면 기본 1(원본 기본) */
 export function maxPlays(v: unknown): number {
   const n = typeof v === "string" && v.trim() !== "" ? Number(v) : v;
-  return typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= 20 ? n : DEFAULT_MAX_PLAYS;
+  return typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= 20 ? n : DEFAULT_MAX_PLAYS;
 }
 
 export type Plays = Record<string, number>;
@@ -157,11 +155,9 @@ export function cleanPlays(plays: unknown): Plays {
   }
   return cur;
 }
-/** 서버 기록(attempts.audio_plays)에서 한 번 더 듣기: 남았으면 새 기록, 아니면 거절(기록 그대로). 원본 기록은 바꾸지 않는다.
- *  제한 없는 묶음(0)은 늘 되고 left = null(횟수는 기록만) */
-export function audioPlay(plays: unknown, bundleId: string, max: unknown): { ok: boolean; plays: Plays; used: number; left: number | null } {
+/** 서버 기록(attempts.audio_plays)에서 한 번 더 듣기: 남았으면 새 기록, 아니면 거절(기록 그대로). 원본 기록은 바꾸지 않는다 */
+export function audioPlay(plays: unknown, bundleId: string, max: unknown): { ok: boolean; plays: Plays; used: number; left: number } {
   const cur = cleanPlays(plays), m = maxPlays(max), used = cur[bundleId] ?? 0;
-  if (m === UNLIMITED_PLAYS) return { ok: true, plays: { ...cur, [bundleId]: used + 1 }, used: used + 1, left: null };
   if (used >= m) return { ok: false, plays: cur, used, left: 0 };
   const next = { ...cur, [bundleId]: used + 1 };
   return { ok: true, plays: next, used: used + 1, left: m - used - 1 };
@@ -207,7 +203,7 @@ export function examPayload(a: {
   responses: Record<string, string>; clock: Clock; plays: unknown; maxPlaysOf: Record<string, unknown>;
 }) {
   const used = cleanPlays(a.plays);
-  const audio_left = Object.fromEntries(Object.entries(a.maxPlaysOf).map(([id, m]) => { const x = maxPlays(m); return [id, x === UNLIMITED_PLAYS ? null : Math.max(0, x - (used[id] ?? 0))]; }));
+  const audio_left = Object.fromEntries(Object.entries(a.maxPlaysOf).map(([id, m]) => [id, Math.max(0, maxPlays(m) - (used[id] ?? 0))]));
   const responses: Record<string, string> = {};
   for (const [k, v] of Object.entries(a.responses ?? {})) if (typeof v === "string") responses[k] = v;
   return {

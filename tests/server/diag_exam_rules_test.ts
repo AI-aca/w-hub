@@ -145,8 +145,8 @@ Deno.test("시간: 서버 시각 기준 남은 초·초과 · 초과해도 제�
   deepStrictEqual(codeExpiresAt(T0, "3"), at(120));
 });
 
-Deno.test("듣기: 묶음별 최대 재생 횟수(기본 1, 0 = 제한 없음) 서버 기록으로 · 다 쓰면 거절하고 기록 그대로 · 이상한 기록 값은 버림", () => {
-  for (const [v, want] of [[undefined, 1], [null, 1], [0, 0], ["0", 0], [-1, 1], [2, 2], ["3", 3], [20, 20], [21, 1], [1.5, 1], ["x", 1]] as const) strictEqual(maxPlays(v), want, String(v));
+Deno.test("듣기: 묶음별 최대 재생 횟수(기본 1) 서버 기록으로 · 다 쓰면 거절하고 기록 그대로 · 이상한 기록 값은 버림", () => {
+  for (const [v, want] of [[undefined, 1], [null, 1], [0, 1], [-1, 1], [2, 2], ["3", 3], [20, 20], [21, 1], [1.5, 1], ["x", 1]] as const) strictEqual(maxPlays(v), want, String(v));
   const b1 = "bundle-가상-1", b2 = "bundle-가상-2";
   let p = audioPlay({}, b1, 2);
   deepStrictEqual(p, { ok: true, plays: { [b1]: 1 }, used: 1, left: 1 });
@@ -162,8 +162,6 @@ Deno.test("듣기: 묶음별 최대 재생 횟수(기본 1, 0 = 제한 없음) �
   deepStrictEqual(audioPlay({ [b1]: -3, x: 1.5, y: "2", z: 1 }, b1, 1), { ok: true, plays: { [b1]: 1, z: 1 }, used: 1, left: 0 });
   deepStrictEqual(audioPlay(null, b1, 1).ok, true);
   deepStrictEqual(audioPlay([3], b1, 1).ok, true);
-  // 0 = 제한 없음: 늘 되고 남은 횟수는 null(들은 횟수는 기록)
-  deepStrictEqual(audioPlay({ [b1]: 7 }, b1, 0), { ok: true, plays: { [b1]: 8 }, used: 8, left: null });
 });
 
 const PAPER = {
@@ -205,13 +203,13 @@ Deno.test("응시 불러오기 응답: 비밀 칸 0 · 자기 답은 response �
   const p = examPayload({
     paper: PAPER, bundles: PAPER.bundles_meta, questions: QUESTIONS,
     responses: { q1: "2", q2: "가상 답", q3: 3 as unknown as string },
-    clock: examClock(T0, 40, at(25)), plays: { "bundle-가상-1": 1, junk: -1 }, maxPlaysOf: { "bundle-가상-1": 2, "bundle-가상-2": undefined, "bundle-가상-3": 0 },
+    clock: examClock(T0, 40, at(25)), plays: { "bundle-가상-1": 1, junk: -1 }, maxPlaysOf: { "bundle-가상-1": 2, "bundle-가상-2": undefined },
   });
   deepStrictEqual(secretPaths(p), []);
   deepStrictEqual(p.responses, { q1: "2", q2: "가상 답" });
   strictEqual(p.remaining_sec, 900);
   strictEqual(p.overtime, false);
-  deepStrictEqual(p.audio_left, { "bundle-가상-1": 1, "bundle-가상-2": 1, "bundle-가상-3": null });
+  deepStrictEqual(p.audio_left, { "bundle-가상-1": 1, "bundle-가상-2": 1 });
   strictEqual((p.paper as Record<string, unknown>).score_total, undefined);
   deepStrictEqual((p.paper as Record<string, unknown>).grades, ["중1", "중2"]);
   strictEqual((p.bundles[0] as Record<string, unknown>).model_answer, undefined);

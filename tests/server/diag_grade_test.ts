@@ -104,6 +104,10 @@ Deno.test({ name: "⑥ 수동 입력: 문항별 새로(다시 보내기 안전) 
   eq((await att(a.id)).total, 8);
   eq(ok200(await W("de", "diagManualSave", { id: a.id, ver: v, values: vals })).conflict, true);
   P.manual = a.id;
+  // 온라인 응시(옮겨 온 기록도 같음)는 수동 입력 고치기로 문항 점수를 다시 쓰지 않음 — 채점 관리에서 고친다
+  const on = await att(P.a1);
+  no(await W("de", "diagManualSave", { id: P.a1, ver: on.ver, values: { ...vals, mode: "sections", sections: { Reading: 1 } } }), 409, "수동 입력 기록만");
+  eq((await att(P.a1)).total, on.total, "온라인 응시 점수 그대로");
 }});
 
 Deno.test({ name: "⑦ 성적표 · 학급 평균 · 통계 · 코멘트(손·AI) · 응시 기록 고치기·지우기·되살리기", ...opts, fn: async () => {
@@ -142,7 +146,8 @@ Deno.test({ name: "⑦ 성적표 · 학급 평균 · 통계 · 코멘트(손·AI
   const v2 = s1.rows.find((x: J) => x.id === P.manual).ver;
   ok200(await W("de", "diagAttemptDelete", { id: P.manual, ver: v2 }));
   no(await W("dv", "diagReport", { attempt_id: P.manual }), 404, "지운 기록");
-  const del = ok200(await W("dv", "diagAttempts", { paper_id: P.pid, deleted: true })).rows as J[];
+  no(await W("dv", "diagAttempts", { paper_id: P.pid, deleted: true }), 403, "삭제한 기록 목록은 편집만");
+  const del = ok200(await W("de", "diagAttempts", { paper_id: P.pid, deleted: true })).rows as J[];
   ok200(await W("de", "diagAttemptDelete", { id: P.manual, ver: del.find((x) => x.id === P.manual)!.ver, restore: true }));
   ok200(await W("dv", "diagReport", { attempt_id: P.manual }));
 }});

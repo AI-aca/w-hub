@@ -1,4 +1,4 @@
-// 온라인 진단 › 채점 관리(성적·온라인 진단 편집): 제출한 응시의 채점 상태 · 문항별 학생 답·정답·AI 판정 · 점수 고치기·확정 · AI 채점 다시 하기.
+// 온라인 진단 › 채점 관리(성적·온라인 진단 편집): 제출한 응시의 채점 상태 · 줄을 누르면 옆 창(문항별 학생 답·정답·AI 판정 · 점수 고치기·확정 · AI 채점 다시 하기).
 //   제출 즉시 객관형·단답형은 1단계 자동 채점, 서술형은 AI 가 매긴다(실패하면 점수 빈 칸 + 'AI 실패'). 선생님이 고친 뒤 [확정].
 //   서버: diagGradeList · diagGradeGet · diagGradeSave · diagGradeAi(supabase/functions/api/areas/diag/grade.ts).
 import { html, nothing, type TemplateResult } from "lit-html";
@@ -6,7 +6,7 @@ import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { SECTION_KO } from "../../shared/core/diag_calc";
 import { table, type Col, type TableState } from "../../shared/ui/table";
-import { busyFlag, errMsg, openDialog, savingLeave, toast, ymdhm } from "../../shared/ui/ui";
+import { busyFlag, errMsg, openSheet, savingLeave, toast, ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { head, withHead } from "../../shell/layout";
 import { S } from "./bank/state";
@@ -90,7 +90,7 @@ async function gradeDialog(app: App, id: number): Promise<void> {
     } catch (e) { err = errMsg(e); }
     redraw();
   };
-  openDialog("채점", (close, redraw) => {
+  openSheet("채점", (close, redraw) => {
     const a = one.attempt, pending = one.items.filter((it) => valOf(it).trim() === "").length, dirty = Object.keys(scores()).length > 0;
     const sum = one.items.reduce((s, it) => s + (Number(valOf(it)) || 0), 0), max = one.items.reduce((s, it) => s + it.max, 0);
     return html`<div class="db" data-testid="diag-grade-dlg">
@@ -111,5 +111,5 @@ async function gradeDialog(app: App, id: number): Promise<void> {
       <div class="sp"></div><button class="btn" @click=${close}>닫기</button>
       <button class="btn" data-testid="diag-grade-save" ?disabled=${sv.busy || !dirty} @click=${() => void save(redraw, false)}>저장</button>
       <button class="btn pri" data-testid="diag-grade-confirm" ?disabled=${sv.busy || pending > 0} @click=${() => void save(redraw, true)}>확정</button></div>`;
-  }, { size: "l", leave: savingLeave(() => sv.busy), dirty: () => Object.keys(scores()).length > 0 });
+  }, { leave: savingLeave(() => sv.busy), dirty: () => Object.keys(scores()).length > 0, className: "diag-sheet" });
 }

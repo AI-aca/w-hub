@@ -31,10 +31,10 @@ export function clock(sec: number): string {
 export const answered = (s: PaperState): number => s.paper.questions.filter((q) => (s.answers[q.id] ?? "").trim() !== "").length;
 
 function listen(b: ExamBundle, s: PaperState, on: PaperActions): TemplateResult {
-  const free = b.max_play === 0, left = free ? 1 : Math.max(0, b.max_play - b.played), now = s.audio?.bundle === b.id ? s.audio : null;
+  const left = Math.max(0, b.max_play - b.played), now = s.audio?.bundle === b.id ? s.audio : null;
   return html`<div class="dx-audio" role="group" aria-label="듣기">
     <button class="btn pri" ?disabled=${left <= 0 || s.audioBusy || s.submitting} @click=${() => on.play(b.id)}>${left <= 0 ? "듣기를 다 썼습니다" : s.audioBusy ? "불러오는 중…" : "듣기"}</button>
-    <span class="dx-left" aria-live="polite">${free ? "듣기 횟수 제한 없음" : html`남은 듣기 <b>${left}</b> / ${b.max_play}번`}</span>
+    <span class="dx-left" aria-live="polite">남은 듣기 <b>${left}</b> / ${b.max_play}번</span>
     ${now?.url ? html`<audio class="dx-player" src=${now.url} autoplay aria-label="듣기 소리"></audio>` : nothing}
   </div>`;
 }

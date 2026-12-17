@@ -14,6 +14,7 @@ import { errMsg, toast, ymd } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can, wsName } from "../../shell/app";
 import { head, withHead } from "../../shell/layout";
+import { href, withQ } from "../../shared/core/route";
 import { S } from "./bank/state";
 import { type AttemptRow, GRADE_KO, gradeChip, paperChip, pickFirst, pt, score, waiting } from "./common";
 
@@ -97,6 +98,7 @@ function open(app: App, id: number): void {
   openViewer({
     title: "진단 성적표", list, load: async (key) => sheet(app, await fetchRep(key)), print,
     pdf: (key) => { toast("인쇄 창이 열리면 대상(프린터)에서 ‘PDF로 저장’을 고르세요."); return print(key); },
+    edit: can(app, "scores_diag", "editor") ? () => { location.hash = withQ(href(app.ws, "diag", "grading"), { p: S.pid }); } : undefined,
     below: (key) => below(app, key), moved: () => { R.edit.clear(); }, onClose: () => { R.edit.clear(); }, width: 794,
   }, String(id));
 }

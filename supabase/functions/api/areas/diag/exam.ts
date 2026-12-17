@@ -34,7 +34,8 @@ async function entry(tx: Tx, body: Record<string, unknown>, place: string, now: 
   if (p && failBlocked({ count: p.count as number, since: p.since as Date }, now)) return { deny: no("locked") };
   const h = await entryCodeHash(body.code);
   const [r] = h ? await tx`select s.id::int as id, s.workspace_id, s.paper_id::int as paper_id, s.status, s.fails, s.code_expires_at, s.taker_name, s.grade,
-      s.class_name, s.time_limit_min, s.submitted_at, s.attempt_id::int as attempt_id, a.status as attempt_status, p.name as paper_title, p.assessment_id::int as assessment_id, p.deleted_at
+      s.class_name, s.time_limit_min, s.submitted_at, s.attempt_id::int as attempt_id, a.status as attempt_status, p.name as paper_title, p.assessment_id::int as assessment_id, p.deleted_at,
+      exists(select 1 from bank.bundles b where b.paper_id = s.paper_id and b.audio_media_id is not null) as has_audio
     from assess.diag_sessions s join bank.papers p on p.id = s.paper_id left join assess.attempts a on a.id = s.attempt_id
     where s.code_hash = ${h} for update of s` : [];
   if (!r || !(await diagOpen(tx, r.workspace_id as string))) {
@@ -54,7 +55,7 @@ async function entry(tx: Tx, body: Record<string, unknown>, place: string, now: 
   return { row: r };
 }
 
-const examinee = (r: Record<string, unknown>) => ({ name: r.taker_name, grade: r.grade, paper_title: r.paper_title, time_limit_min: r.time_limit_min ?? 0 });
+const examinee = (r: Record<string, unknown>) => ({ name: r.taker_name, grade: r.grade, paper_title: r.paper_title, time_limit_min: r.time_limit_min ?? 0, has_audio: r.has_audio === true });
 
 /** 학생 답 묶음 { 문항 번호: 글자 } 검사 */
 function answersIn(v: unknown): Map<number, string> {
@@ -177,7 +178,7 @@ export default [
       return { path: b.storage_path, left: p.left };
     },
     after: async (prep) => {
-      const { path, left } = prep as { path: string; left: number | null };
+      const { path, left } = prep as { path: string; left: number };
       return { url: await signView(MEDIA_BUCKET.id, path, VIEW_SECONDS), left };
     },
   }),

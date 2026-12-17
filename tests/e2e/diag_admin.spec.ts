@@ -55,6 +55,10 @@ test("응시 관리: 입장 코드 발급 창(코드 한 번만) · 목록 · �
   await page.getByRole("dialog", { name: "입장 코드 폐기" }).getByRole("button", { name: "폐기" }).click();
   await expect(rows.locator("tr", { hasText: "가상학생다" })).toContainText("폐기");
   await widthsCheck(page, "응시 관리", "sessions", shot);
+  // 왼쪽 위 칸 [+ 응시 코드 발급]도 같은 창
+  await page.getByTestId("diag-issue-side").click();
+  await expect(dlg(page, "입장 코드 발급")).toBeVisible();
+  await dlg(page, "입장 코드 발급").getByRole("button", { name: "취소" }).click();
 });
 
 test("채점 관리: 서술형 점수 넣기 → 저장 → 확정", async ({ page, request }) => {
@@ -119,4 +123,13 @@ test("응시 기록 · 통계 · 학급 평균 탭(두 너비)", async ({ page }
   await page.goto(url("settings"));
   await expect(page.locator(".head .tabs")).toHaveText("학급 평균");
   await widthsCheck(page, "학급 평균", "settings_avg", shot);
+});
+
+test("이 PC에서 응시 시작: 확인 → 선생님 로그아웃 → 응시 화면(?diag=1)", async ({ page }) => {
+  await openAs(page, "da-de@test.kr", url("sessions", S.p.pid));
+  await page.getByTestId("diag-this-pc").click();
+  await page.getByRole("dialog", { name: "이 PC에서 응시 시작" }).getByRole("button", { name: "로그아웃하고 응시 화면으로" }).click();
+  await expect(page.getByRole("region", { name: "입장 코드 입력" })).toBeVisible();
+  expect(new URL(page.url()).search).toBe("?diag=1");
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => /token/i.test(k)))).toEqual([]);
 });

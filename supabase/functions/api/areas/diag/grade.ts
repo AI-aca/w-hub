@@ -20,7 +20,7 @@ async function list(tx: Tx, ws: string, paperId: number | null, status: string) 
     from assess.attempts a join assess.assessments x on x.id = a.assessment_id join bank.papers p on p.assessment_id = x.id
     where x.workspace_id = ${ws} and x.kind = 'diag' and a.status = 'submitted' and a.deleted_at is null
       and (${paperId}::bigint is null or p.id = ${paperId}) and (${status} = '' or a.grade_status = ${status})
-    order by a.submitted_at desc nulls last, a.id desc limit 500`;
+    order by coalesce(a.submitted_at, a.test_date::timestamptz) desc nulls last, a.id desc limit 500`;
 }
 async function detail(tx: Tx, attemptId: number) {
   const rows = await tx`select s.item_id::int as item_id, i.bank_question_id::int as question_id, i.no, i.area as section, i.difficulty, i.max::float8 as max, s.answer, s.score::float8 as score, s.correct,

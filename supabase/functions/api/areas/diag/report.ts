@@ -14,7 +14,7 @@ export default [
       const a = await attemptOf(tx, ws, body.attempt_id);
       const r = await reportOf(tx, ws, a, str(body.cls, 40), body.lowest === true);
       const siblings = await tx`select id::int as id, taker_name from assess.attempts where assessment_id = ${a.assessment_id} and status = 'submitted' and deleted_at is null
-        order by submitted_at desc nulls last, id desc limit 500`;
+        order by coalesce(submitted_at, test_date::timestamptz) desc nulls last, id desc limit 500`;
       return { ok: true, ...r, siblings: siblings.map((s) => ({ ...s })) };
     },
   }),
