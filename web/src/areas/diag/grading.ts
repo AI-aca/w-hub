@@ -21,7 +21,7 @@ interface Item {
 interface One { ai_off?: string; attempt: { id: number; taker_name: string; paper_title: string; ver: number; grade_status: string; total_score: number | null; max_score: number | null }; items: Item[]; conflict?: boolean; graded?: number; failed?: number }
 
 const FILTERS = [{ k: "", l: "전체" }, { k: "ungraded", l: "채점 중" }, { k: "graded", l: "채점함" }, { k: "confirmed", l: "확정" }] as const;
-const C = { ws: "", key: "", rows: null as Row[] | null, err: "", status: "", aiOff: "" };
+const C = { ws: "", key: "", rows: null as Row[] | null, err: "", status: "", aiOff: "", opened: "" };
 const TS: TableState = { sort: "", desc: false };
 
 async function load(app: App): Promise<void> {
@@ -40,6 +40,9 @@ export function gradingMain(app: App): TemplateResult {
     cond: html`<div class="diag-row diag-filter" role="group" aria-label="채점 상태">${FILTERS.map((f) => html`<button class="btn sm" aria-pressed=${C.status === f.k ? "true" : "false"}
       @click=${() => { C.status = f.k; app.redraw(); }}>${f.l}</button>`)}</div>`,
   });
+  // 주소에 a(응시 번호)가 있으면 그 학생 채점 창을 한 번 연다(성적표 [고치러 가기]). 주소의 a 는 화면 조건 적기(markQ)가 곧 지운다
+  const want = /^\d+$/.test(app.route.q.a ?? "") ? `${S.pid}|${app.route.q.a}` : "";
+  if (want !== C.opened) { C.opened = want; if (want) void gradeDialog(app, Number(app.route.q.a)); }
   if (!rows) return withHead(hd, waiting(C.err, () => void load(app)));
   const cols: Col<Row>[] = [
     { key: "name", label: "이름", value: (r) => r.taker_name, left: true, cell: (r) => html`<b>${r.taker_name}</b>` },

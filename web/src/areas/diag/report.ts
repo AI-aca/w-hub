@@ -90,7 +90,7 @@ function open(app: App, id: number): void {
     title: "진단 성적표", list, print,
     load: async (key) => { const r = await fetchRep(key); spec.width = V.land ? 1123 : 794; return sheet(app, r); },
     pdf: (key) => { toast("인쇄 창이 열리면 대상(프린터)에서 ‘PDF로 저장’을 고르세요."); return print(key); },
-    edit: can(app, "scores_diag", "editor") ? () => { location.hash = withQ(href(app.ws, "diag", "grading"), { p: S.pid }); } : undefined,
+    edit: can(app, "scores_diag", "editor") ? (key) => { location.hash = withQ(href(app.ws, "diag", "grading"), { p: S.pid, a: key }); } : undefined, // 그 학생 채점 창까지
     below: (key) => below(app, key), dirty: commentDirty, moved: () => { R.edit.clear(); R.prev.clear(); }, onClose: () => { R.edit.clear(); R.prev.clear(); },
     width: V.land ? 1123 : 794,
   };

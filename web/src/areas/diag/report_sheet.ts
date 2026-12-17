@@ -51,11 +51,12 @@ function charts(r: Rep): TemplateResult {
   const rs = [{ label: "개인 정답률", i: 0, vals: act.map((s) => rate(s.s, s.m)) },
     ...(c.all ? [{ label: "전체 평균", i: 2, vals: act.map((s) => rate(r.all_avg[s.key as keyof AvgSet] ?? 0, s.m)) }] : []),
     ...(c.cls && ca ? [{ label: clsLabel(r), i: 1, vals: act.map((s) => rate(ca[s.key as keyof AvgSet] ?? 0, s.m)) }] : [])];
+  // 세로: 총점|영역 막대 / 균형도|영역표 · 가로: 그래프 셋을 한 줄에, 영역표는 아래 넓게(한 쪽에 들게 — diag.css .dr-charts)
   return html`<div class="dr-charts">
     <div class="dr-ch dr-ch-total"><h4>총점 비교</h4>${total}</div>
-    <div class="dr-ch"><h4>영역별 점수 비교</h4>${secs}</div></div>
-    <div class="dr-charts dr-bal"><div class="dr-ch"><h4>영역별 균형도 <small>(정답률 %)</small></h4>${radar(act.map((s) => s.ko), rs, "영역별 균형도")}</div>
-    <div class="dr-ch">${sectionTable(r)}</div></div>`;
+    <div class="dr-ch dr-ch-sec"><h4>영역별 점수 비교</h4>${secs}</div>
+    <div class="dr-ch dr-ch-bal"><h4>영역별 균형도 <small>(정답률 %)</small></h4>${radar(act.map((s) => s.ko), rs, "영역별 균형도")}</div>
+    <div class="dr-ch dr-ch-tab">${sectionTable(r)}</div></div>`;
 }
 
 function sectionTable(r: Rep): TemplateResult {
@@ -80,10 +81,12 @@ const mark = (q: Item): string => {
 /** 문항별 정답표: 영역마다 10칸씩 */
 function questionTable(r: Rep): TemplateResult {
   if (!r.items.length) return html`<h4>문항별 정답표</h4><p class="dr-note">영역별 점수만 넣은 기록이라 문항별 정답표가 없습니다.</p>`;
-  return html`<h4>문항별 정답표 <small>O 맞음 · △ 부분 점수 · X 틀림</small></h4>${r.sections.filter((s) => r.items.some((q) => q.section === s.key)).map((s) => {
+  // 제목은 첫 영역 묶음 안에(쪽 끝에 제목만 남지 않게 — .dr-qt 는 쪽에서 갈리지 않음)
+  const head = html`<h4>문항별 정답표 <small>O 맞음 · △ 부분 점수 · X 틀림</small></h4>`;
+  return html`${r.sections.filter((s) => r.items.some((q) => q.section === s.key)).map((s, si) => {
     const qs = r.items.filter((q) => q.section === s.key), rows: Item[][] = [];
     for (let i = 0; i < qs.length; i += 10) rows.push(qs.slice(i, i + 10));
-    return html`<div class="dr-qt"><b>${s.ko}</b>${rows.map((g) => html`<div class="tbox"><table class="t dr-qg"><tbody>
+    return html`<div class="dr-qt">${si ? nothing : head}<b>${s.ko}</b>${rows.map((g) => html`<div class="tbox"><table class="t dr-qg"><tbody>
       <tr class="dr-qn">${g.map((q) => html`<th>${q.no}</th>`)}${Array.from({ length: 10 - g.length }, () => html`<th></th>`)}</tr>
       <tr>${g.map((q) => html`<td class="dr-qd">${q.difficulty || "-"}</td>`)}${Array.from({ length: 10 - g.length }, () => html`<td></td>`)}</tr>
       <tr>${g.map((q) => html`<td class=${`dr-qm m-${mark(q) === "O" ? "o" : mark(q) === "X" ? "x" : "p"}`}>${mark(q)}</td>`)}${Array.from({ length: 10 - g.length }, () => html`<td></td>`)}</tr>

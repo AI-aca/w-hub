@@ -57,20 +57,20 @@ export function statsMain(app: App): TemplateResult {
       { k: "최저", v: d.total.low == null ? "-" : `${pt(d.total.low)}점` },
     ], 4)}
     <div class="diag-two">
-      <div class="card"><div class="ch"><h3>영역별 평균 정답률</h3></div><div class="cb flush">${table(d.sections, [
+      <div class="card"><div class="ch"><h3>영역별 평균 정답률</h3></div><div class="cb flush ds-full">${table(d.sections, [
         { key: "ko", label: "영역", value: (s) => s.ko, left: true },
         { key: "rate", label: "정답률", value: (s) => s.rate, num: true, cell: (s) => html`${bar(s.rate)} ${rate(s.rate)}` },
       ], { sort: "", desc: false }, { redraw: app.redraw })}</div></div>
-      <div class="card"><div class="ch"><h3>난이도별 평균 정답률</h3></div><div class="cb flush">${table(d.difficulties, [
+      <div class="card"><div class="ch"><h3>난이도별 평균 정답률</h3></div><div class="cb flush ds-full">${table(d.difficulties, [
         { key: "key", label: "난이도", value: (s) => s.key },
         { key: "rate", label: "정답률", value: (s) => s.rate, num: true, cell: (s) => html`${bar(s.rate)} ${rate(s.rate)}` },
       ], { sort: "", desc: false }, { redraw: app.redraw })}</div></div>
     </div>
-    <div class="card"><div class="ch"><h3>점수 분포</h3><span class="note">만점 대비 10% 칸</span></div><div class="cb flush">${table(d.bins, [
+    <div class="card"><div class="ch"><h3>점수 분포</h3><span class="note">만점 대비 10% 칸</span></div><div class="cb flush ds-full">${table(d.bins, [
       { key: "from", label: "구간", value: (b) => b.from, cell: (b) => `${b.from}~${b.from === 90 ? 100 : b.from + 10}%` },
       { key: "n", label: "인원", value: (b) => b.n, num: true, cell: (b) => html`${bar((b.n / peak) * 100)} ${b.n}명` },
     ], { sort: "", desc: false }, { redraw: app.redraw })}</div></div>
-    <div class="card"><div class="ch"><h3>문항별 정답률</h3>${d.questions.length ? nothing : html`<span class="note">문항별 점수가 있는 응시가 없습니다.</span>`}</div><div class="cb flush">${table(d.questions, [
+    <div class="card"><div class="ch"><h3>문항별 정답률</h3>${d.questions.length ? nothing : html`<span class="note">문항별 점수가 있는 응시가 없습니다.</span>`}</div><div class="cb flush ds-full">${table(d.questions, [
       { key: "no", label: "번호", value: (q) => q.no, num: true },
       { key: "sec", label: "영역", value: (q) => q.section, cell: (q) => ko(q.section) },
       { key: "dif", label: "난이도", value: (q) => q.difficulty },
@@ -101,6 +101,6 @@ function composition(qs: Stats["composition"]): TemplateResult {
       <div class="card"><div class="ch"><h3>영역별 분포</h3></div><div class="cb">${donut(secs, "영역별 문항 수")}</div></div>
       <div class="card"><div class="ch"><h3>유형별 분포</h3></div><div class="cb">${donut(countBy(qs, (q) => q.qtype || "객관형", ["객관형", "주관형"]), "유형별 문항 수")}</div></div>
       <div class="card"><div class="ch"><h3>난이도별 분포</h3></div><div class="cb">${donut(countBy(qs, (q) => q.difficulty || "중", DIFFS), "난이도별 문항 수")}</div></div>
-      <div class="card"><div class="ch"><h3>배점별 분포</h3></div><div class="cb">${groupBars(scores.map((s) => `${s.label}점`), [{ label: "문항 수", i: 0 }], scores.map((s) => [s.n]), { label: "배점별 문항 수", h: 180 })}</div></div>
+      <div class="card"><div class="ch"><h3>배점별 분포</h3></div><div class="cb">${groupBars(scores.map((s) => `${s.label}점`), [{ label: "문항 수", i: 0 }], scores.map((s) => [s.n]), { label: "배점별 문항 수", h: 180, int: true })}</div></div>
     </div>`;
 }

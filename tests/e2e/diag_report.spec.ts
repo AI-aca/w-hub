@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter, widthsCheck } from "./daily_kit";
 import { diagAccounts, diagPaper, diagTake, WS } from "./diag_kit";
-import { resetDb } from "./fixtures";
+import { prepare, resetDb } from "./fixtures";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -116,9 +116,10 @@ test("성적표: 등록 학급 — 추천과 다르면 묻고, 저장하면 응�
   expect((await row()).class_name).toBe("가상B반");
   await expect(page.getByTestId("diag-report-list").locator("tr", { hasText: "가상학생이" })).toContainText("가상B반");
   // 그사이 다른 분이 고치면(판이 바뀜) 저장하지 않는다
-  const r = await row();
+  await sel.selectOption("가상A반"); // 추천 학급이라 묻지 않음 — 고른 학급으로 성적표를 다시 받은 뒤
+  await expect(v.locator(".pv-pages tbody tr").filter({ hasText: "합계" }).locator("td").last()).toHaveText("2");
+  const r = await row(); // 이 뒤에 다른 분이 고침
   await apiCall(request, "diagAttemptSave", { id: S.a2, ver: r.ver, values: { test_date: r.test_date.slice(0, 10) } }, S.T.de, WS);
-  await sel.selectOption("가상A반");
   await v.getByTestId("diag-report-class-save").click();
   await expect(page.locator("#toasts .toast").last()).toContainText("그사이 다른 분이 이 응시 기록을 고쳤습니다");
   expect((await row()).class_name).toBe("가상B반");
@@ -152,12 +153,18 @@ test("성적표: 코멘트 — 선생님 글 띄어쓰기 · 칸 하나만 AI �
   await expect(rd).toHaveValue("가상 AI Reading 코멘트");
   await expect(ov).toHaveValue("가상 AI 종합 코멘트");
   await shot(page, "report_comments");
+  // [고치러 가기]는 그 학생 채점 창까지 연다(목록에서 다시 찾지 않게)
+  await v.getByRole("button", { name: "고치러 가기" }).click();
+  await expect(page.getByTestId("diag-grade-dlg")).toContainText("가상학생일");
+  await expect(page.getByTestId("diag-grading")).toBeVisible();
 });
 
 /** 실제 A4 PDF: 인쇄 창 대신 그 순간의 인쇄 종이를 PDF 로(인쇄를 끝내는 신호는 막음). 쪽 크기를 돌려준다 */
-async function a4(page: Page, land: boolean): Promise<{ w: number; h: number; pages: number }> {
-  const p = await page.context().newPage();
-  await p.addInitScript(() => {
+async function a4(page: Page, land: boolean): Promise<{ w: number; h: number; pages: number; css: string }> {
+  const p = await page.context().newPage(); // 같은 로그인(인쇄를 끝내지 않은 종이는 쪽마다 새로)
+  await prepare(p);
+  await p.goto(url("report", S.p.pid));
+  await p.evaluate(() => { // 로그인 뒤에(로그인 화면의 누름·글쇠는 그대로)
     window.print = () => {};
     const add = window.addEventListener.bind(window);
     window.addEventListener = ((t: string, l: EventListenerOrEventListenerObject, o?: boolean | AddEventListenerOptions) => {
@@ -165,27 +172,42 @@ async function a4(page: Page, land: boolean): Promise<{ w: number; h: number; pa
       add(t, l, o);
     }) as typeof window.addEventListener;
   });
-  await openAs(p, "dr-dv@test.kr", url("report", S.p.pid));
   const v = await openReport(p, "가상학생일");
   await v.getByRole("button", { name: land ? "가로" : "세로", exact: true }).click();
   await v.getByTestId("diag-report-qtable").check();
   await expect(v.locator(".pv-pages .dr-qm")).toHaveCount(4);
   await v.getByRole("button", { name: "인쇄", exact: true }).click();
   await expect(p.locator("#paper-print .paper")).toHaveCount(1);
+  await expect(p.locator("body")).toHaveClass(/pr-paper/); // 인쇄 모양(쪽 꾸밈)까지 끝난 뒤
+  // 종이가 고른 쪽(@page) 규칙: 이름 붙은 쪽의 size(머리 없는 브라우저의 PDF 는 이름 붙은 쪽 크기를 읽지 않아 format 으로 A4 를 준다)
+  const css = await p.evaluate(() => {
+    const name = getComputedStyle(document.querySelector("#paper-print .paper")!).getPropertyValue("page");
+    for (const sh of document.styleSheets) {
+      let rules: CSSRuleList;
+      try { rules = sh.cssRules; } catch { continue; } // 다른 곳에서 받은 글꼴 규칙 등은 읽을 수 없음
+      for (const r of rules) {
+        const t = r.cssText; if (t.includes(`@page ${name}`)) return t.match(new RegExp(`@page ${name} \\{[^}]*?size: ([^;]+);`))?.[1] ?? t.slice(0, 120);
+      }
+    }
+    return name;
+  });
   await p.emulateMedia({ media: "print" });
   const file = `${SHOTS}/report_a4_${land ? "land" : "portrait"}.pdf`;
-  await p.pdf({ path: file, preferCSSPageSize: true, printBackground: true });
+  await p.pdf({ path: file, format: "A4", landscape: land, printBackground: true });
   await p.close();
   const raw = readFileSync(file).toString("latin1");
   const box = raw.match(/\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]/);
-  return { w: Number(box?.[1]), h: Number(box?.[2]), pages: (raw.match(/\/Type\s*\/Page[^s]/g) ?? []).length };
+  return { w: Number(box?.[1]), h: Number(box?.[2]), pages: (raw.match(/\/Type\s*\/Page[^s]/g) ?? []).length, css };
 }
 
 test("인쇄: 실제 A4 PDF — 세로는 세로 쪽, 가로는 가로 쪽", async ({ page }) => {
+  await openAs(page, "dr-dv@test.kr", url("report", S.p.pid));
   const por = await a4(page, false), lan = await a4(page, true);
   expect(Math.round(por.w) < Math.round(por.h) && Math.abs(por.w - 595) < 3).toBe(true);
   expect(Math.round(lan.w) > Math.round(lan.h) && Math.abs(lan.w - 842) < 3).toBe(true);
   expect(por.pages >= 1 && lan.pages >= 1).toBe(true);
+  // 화면에서 고른 방향이 인쇄 쪽 규칙으로(Chrome 은 기본값 portrait 를 빼고 "a4" 로 적는다)
+  expect([por.css, lan.css].map((x) => x.toLowerCase())).toEqual(["a4", "a4 landscape"]);
 });
 
 test("통계: 문항 통계(시험지 짜임) · 학생 통계(연도 · 학급별 · 학년마다 그래프) — 두 너비", async ({ page }) => {
@@ -196,13 +218,18 @@ test("통계: 문항 통계(시험지 짜임) · 학생 통계(연도 · 학급�
   for (const n of ["영역별 문항 수", "유형별 문항 수", "난이도별 문항 수", "배점별 문항 수"]) await expect(comp.locator(`svg[aria-label="${n}"]`)).toHaveCount(1);
   await widthsCheck(page, "통계", "stats_questions", shot);
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.getByRole("link", { name: "학생 통계" }).click();
+  await page.getByRole("heading", { name: "점수 분포" }).scrollIntoViewIfNeeded(); // 응시 결과 표들도 사진으로
+  await shot(page, "stats_questions_results_1440");
+  await page.getByRole("tab", { name: "학생 통계" }).click();
   const all = page.getByTestId("diag-sstats-all"), cls = page.getByTestId("diag-sstats-class");
   await expect(all.locator("tbody tr")).toContainText("3명");
   await expect(cls.locator("tbody tr")).toHaveCount(2);
   await expect(cls.locator("tr", { hasText: "가상A반" })).toContainText("1명"); // 가상학생이는 앞 시험에서 가상B반으로 옮김
   await expect(page.locator("svg[aria-label='중2 학급별 평균 점수']")).toHaveCount(1);
   await expect(page.locator("svg[aria-label='중3 학생 수 비율']")).toHaveCount(1);
+  // 학년마다 그 학년 응시만: 가상B반에는 중2(가상학생이)와 중3(가상학생삼)이 섞여 있어도 학년별로 1명씩
+  await expect(page.locator(".dx-donut", { has: page.locator("svg[aria-label='중3 학생 수 비율']") }).locator("li")).toHaveText([/가상B반\s*1명/]);
+  await expect(page.locator(".dx-donut", { has: page.locator("svg[aria-label='중2 학생 수 비율']") }).locator("li")).toHaveText([/가상A반\s*1명/, /가상B반\s*1명/]);
   await widthsCheck(page, "통계", "stats_students", shot);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByTestId("diag-sstats-year").selectOption("2025");
