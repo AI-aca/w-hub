@@ -10,6 +10,8 @@ export interface Entry { wid: number; fp: string }
 /** 종류마다 key → 장부 줄 */
 export type Ledger = Map<Kind, Map<string, Entry>>;
 export const JOB = (k: Kind) => `diag_${k}`;
+/** 옮겨 넣는 작업공간(온라인 진단은 작업공간 B 하나) */
+export const WS = "yonsei";
 
 export async function loadLedger(tx: Tx, kinds: readonly Kind[]): Promise<Ledger> {
   const m: Ledger = new Map(kinds.map((k) => [k, new Map()]));
@@ -93,6 +95,16 @@ export async function readKind(tx: Tx, l: Ledger, k: Kind): Promise<Map<string, 
           ...(k === "media" ? { paper: paper(r.paper_id), kind: r.kind } : {}),
           name: r.file_name, drive_id: r.legacy_drive_id ?? "", bytes: r.bytes, sha256: r.sha256, mime: r.mime,
         }));
+    case "banner": {
+      // 성적표 배너(core.brand_assets 작업공간 공통 banner 자리) — 장부에 있을 때만(화면에서 올린 배너는 읽지 않음)
+      const out = new Map<string, Record<string, unknown>>();
+      const key = [...l.get(k)!.keys()][0];
+      if (key == null) return out;
+      const [r] = await tx`select mime, width, height, octet_length(data)::float8 as bytes, encode(sha256(data), 'hex') as sha, translate(encode(data, 'base64'), E'\n', '') as b64
+        from core.brand_assets where workspace_id = ${WS} and slot = 'banner' and center_id is null`;
+      if (r) out.set(key, { mime: r.mime, width: r.width, height: r.height, bytes: r.bytes, sha256: r.sha, b64: r.b64 });
+      return out;
+    }
     case "attempts":
       return rows(l, k, (x) => tx`select id::float8 as id, assessment_id, legacy_ref, legacy_row, to_char(test_date, 'YYYY-MM-DD') as td, taker_name, grade_at, class_name,
           total_score::float8 as total, max_score::float8 as max, score_breakdown from assess.attempts where id = any(${x}::bigint[])`,

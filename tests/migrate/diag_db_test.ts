@@ -1,4 +1,4 @@
-// 온라인 진단 옛 자료 옮기기 — 실제 시험 DB(0001~0031)에서 SQL 어댑터(tools/migrate/diag_store_sql.ts) 끝까지. 가상 13종 자료만.
+// 온라인 진단 옛 자료 옮기기 — 실제 시험 DB(0001~0031)에서 SQL 어댑터(tools/migrate/diag_store_sql.ts) 끝까지. 가상 14종 자료만.
 //   WHUB_TEST_SLOT=1 bash -c 'source tests/local/slot.sh && bash tests/local/db_reset.sh' && cd tests/migrate && WHUB_TEST_SLOT=1 deno test -A diag_db_test.ts
 // ① plan → run(시험 실행, 되돌림) → run --apply → compare(같음) → 다시 run(넣기·고치기·지우기 0) → undo(옮긴 줄 0 남음) → run → compare(같음)
 // ② 원본 한 칸 바뀜(고치기 1) · 원본에서 줄 빠짐(지우기) · 사람이 고친 줄(건너뜀, 되돌리기에서 그 줄과 부모 시험지를 남김) · 사람이 만든 문항(부모 시험지 남김)

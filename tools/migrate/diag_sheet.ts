@@ -1,24 +1,27 @@
 // 8단계 온라인 진단 옛 자료(원장님이 옛 진단 루트 폴더를 통째로 내려받은 것) → 옮길 줄. 설계 Dg8 4-4·4-5, 대조표 55 7-1·7-2·10.
 // 순수 함수만 둔다(DB·파일·구글 접근 없음). 엑셀은 web/src/shared/core/xlsx_read.ts 의 readXlsx 결과(ReadSheet[])로 받는다.
 // JSON 으로 받은 시트는 sheetFromJson 으로 같은 꼴로 바꾼다. 파일(이미지·오디오·로고)은 이름·크기·sha256 만 받는다(읽기는 명령 줄 몫).
-//   parseDiag(받은 것) → 13종 옮길 줄(KINDS) + 일부러 다름(intentional) + 원본 불일치(mismatches) + 설정 키 목록(settingKeys) + 알림 개수(notes).
-//   13종: 설정·학급·학급 평균·시험지·지운 시험지(백업 폴더)·문항·묶음·미디어·로고/배너·응시 줄·문항별상세·코멘트·AI 지시문.
+//   parseDiag(받은 것) → 14종 옮길 줄(KINDS) + 일부러 다름(intentional) + 원본 불일치(mismatches) + 설정 키 목록(settingKeys) + 알림 개수(notes).
+//   14종: 설정·학급·학급 평균·시험지·지운 시험지(백업 폴더)·문항·묶음·미디어·로고/배너·성적표 배너·응시 줄·문항별상세·코멘트·AI 지시문.
+//   성적표 배너(banner): 루트 academy_banner.* 가 로고 자리 규칙(lib/brand_rules.ts — PNG·WebP · 400KB · 가로세로 1~4000)에 맞으면 core.brand_assets 의 banner 자리(0036)로
+//     옮길 줄 하나(내용은 base64). 맞지 않으면(JPEG·큰 그림·둘 이상) 줄을 만들지 않고 notes 로 알린다(그 그림은 로고·배너 미디어로는 그대로 옮김 — 원장님이 화면에서 올림).
 // 비밀값 규칙: adminCode·masterCode·geminiKey 와 이름이 코드·키·비밀번호 꼴인 설정은 값을 읽지 않는다(키 이름만 목록에).
 //   GAS 주소·폴더 링크(masterUrl·mainServerLink·시험지 targetFolderUrl)도 옮기지 않는다.
 // 멈추는 경우(throw)는 원본 짜임이 설계와 다를 때뿐이고, 메시지에는 시트 이름·줄 번호·칸 이름만 넣는다(학생 이름·점수 값 없음).
 import type { ReadSheet } from "../../web/src/shared/core/xlsx_read.ts";
+import { MAX_BYTES as BANNER_MAX, sniff as brandSniff } from "../../supabase/functions/api/lib/brand_rules.ts";
 import { parseBank } from "./diag_sheet_bank.ts";
 import { parseStudents } from "./diag_sheet_attempts.ts";
 
 export type Cell = string | number | boolean;
 export const KINDS = [
   "settings", "classes", "class_avg", "papers", "deleted_papers", "questions", "bundles",
-  "media", "brand", "attempts", "item_details", "comments", "prompts",
+  "media", "brand", "banner", "attempts", "item_details", "comments", "prompts",
 ] as const;
 export type Kind = (typeof KINDS)[number];
 export const KIND_LABEL: Record<Kind, string> = {
   settings: "설정", classes: "학급", class_avg: "학급 평균", papers: "시험지", deleted_papers: "지운 시험지(백업)",
-  questions: "문항", bundles: "묶음", media: "미디어", brand: "로고·배너", attempts: "응시 줄",
+  questions: "문항", bundles: "묶음", media: "미디어", brand: "로고·배너", banner: "성적표 배너", attempts: "응시 줄",
   item_details: "문항별상세", comments: "코멘트", prompts: "AI 지시문",
 };
 /** 옮길 줄 하나. key 는 다시 돌려도 같은 값(옛 ID·시트 행 번호로 만듦, 이름·점수를 넣지 않음) */
@@ -26,7 +29,7 @@ export interface Rec { key: string; data: Record<string, unknown> }
 export type Records = Record<Kind, Rec[]>;
 /** 받은 파일 하나(이미지·오디오·로고). 내용은 받지 않고 지문만 */
 /** mime = 머리 바이트로 본 실제 종류가 그 자리에 허용되면 그것(diag_media.ts realMime). 없으면 이름 확장자로 */
-export interface MediaFile { name: string; drive_id: string; bytes: number; sha256: string; mime?: string }
+export interface MediaFile { name: string; drive_id: string; bytes: number; sha256: string; mime?: string; /** 로고·배너 파일의 내용(성적표 배너 자리용, 400KB 이하만) */ data?: Uint8Array }
 /** 시험지 폴더 하나({A|B}_{이름} 또는 백업/ 안의 지운 시험지 폴더) */
 export interface PaperFolder { folder: string; bank: ReadSheet[] | null; students: ReadSheet[] | null; images: MediaFile[]; audios: MediaFile[] }
 export interface DiagSource {
@@ -57,6 +60,22 @@ function promptKey(k: string): string {
   if (!to) throw new Error(`AI 지시문 '${k}': key 는 ${PROMPT_KEYS.join("·")} 또는 옛 출처 ${Object.keys(PROMPT_FROM).join("·")} 가운데 하나여야 합니다.`);
   return to;
 }
+/** 성적표 배너 key(작업공간마다 하나) */
+export const BANNER_KEY = "banner";
+const b64 = (b: Uint8Array) => { let t = ""; for (let i = 0; i < b.length; i += 0x8000) t += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(t); };
+/** 루트 academy_banner.* → 성적표 배너 줄(core.brand_assets banner 자리). 로고 자리 규칙에 맞지 않으면 줄 없이 notes 로 */
+function parseBanner(brand: MediaFile[], ctx: Ctx, out: Records) {
+  const list = brand.filter((m) => /^academy_banner\./i.test(m.name));
+  if (!list.length) return;
+  if (list.length > 1) { ctx.note("성적표 배너 파일이 둘 이상(배너 자리에 넣지 않음 — 원장님이 화면에서 올림)"); return; }
+  const m = list[0];
+  if (!m.data) { ctx.note(`성적표 배너가 ${BANNER_MAX / 1024}KB 를 넘거나 읽지 않음(배너 자리에 넣지 않음 — 원장님이 화면에서 올림)`); return; }
+  const k = m.data.length <= BANNER_MAX ? brandSniff(m.data) : null;
+  if (!k) { ctx.note(`성적표 배너가 PNG·WebP ${BANNER_MAX / 1024}KB 이하가 아님(배너 자리에 넣지 않음 — 원장님이 화면에서 올림)`); return; }
+  if (k.w < 1 || k.h < 1 || k.w > 4000 || k.h > 4000) { ctx.note("성적표 배너 가로·세로를 읽지 못함(배너 자리에 넣지 않음 — 원장님이 화면에서 올림)"); return; }
+  out.banner.push({ key: BANNER_KEY, data: { mime: k.mime, width: k.w, height: k.h, bytes: m.data.length, sha256: m.sha256, b64: b64(m.data) } });
+}
+
 /** 일부러 다름: 정규화 규칙마다 바뀐 줄 key 목록(값은 넣지 않음) */
 export interface Intentional { rule: string; kind: Kind; keys: string[] }
 /** 원본 불일치: 원본 안에서 이미 안 맞는 것(원본값을 그대로 옮기고 따로 보고) */
@@ -256,7 +275,7 @@ export function backupKey(folder: string): { key: string; classification: string
 
 const emptyRecords = (): Records => Object.fromEntries(KINDS.map((k) => [k, []])) as unknown as Records;
 
-/** 받은 것 전부 → 13종 옮길 줄 */
+/** 받은 것 전부 → 14종 옮길 줄 */
 export function parseDiag(src: DiagSource): DiagParsed {
   const ctx = new Ctx(), out = emptyRecords(), settingKeys: SettingKey[] = [];
   const { categories, classes } = parseSettings(src.settings, out, settingKeys);
@@ -284,6 +303,7 @@ export function parseDiag(src: DiagSource): DiagParsed {
     parseFolder(b.key, f, ctx, out);
   }
   for (const m of src.brand) out.brand.push({ key: `brand:${m.name}`, data: { name: m.name, drive_id: m.drive_id, bytes: m.bytes, sha256: m.sha256, ...(m.mime ? { mime: m.mime } : {}) } });
+  parseBanner(src.brand, ctx, out);
   for (const p of src.prompts) {
     const k = promptKey(p.key), need = PROMPT_NEEDS[k];
     if (out.prompts.some((x) => x.key === `prompt:${k}`)) throw new Error(`AI 지시문 '${p.key}': 같은 키(${k})가 두 번 있습니다.`);

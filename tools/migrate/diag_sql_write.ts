@@ -6,9 +6,9 @@ import { createHash } from "node:crypto";
 import { canonical } from "./diag_compare.ts";
 import { mediaTarget } from "./diag_media.ts";
 import type { Kind, Rec } from "./diag_sheet.ts";
-import { JOB, type Ledger, type Tx } from "./diag_sql_read.ts";
+import { JOB, type Ledger, type Tx, WS } from "./diag_sql_read.ts";
 
-export const WS = "yonsei";
+export { WS };
 export const BY = "옛 자료(진단)";
 export const fpOf = (data: Record<string, unknown>) => createHash("md5").update(canonical(data)).digest("hex");
 
@@ -152,6 +152,16 @@ export class Writer {
         return Number((await tx`insert into ai.prompts (workspace_id, area, key, version, content, note, created_by)
           values (${WS}, 'diag', ${pk}, 1, ${s(d.text)}, ${BY}, ${BY}) returning id::float8 as id`)[0].id);
       }
+      case "banner": {
+        // 성적표 배너(core.brand_assets 작업공간 공통 banner 자리, 0036). 줄 번호가 없어 장부 wid 는 0. 화면에서 올린 배너가 있으면 diag_store_sql 이 touched 로 건너뛰게 해
+        //   여기까지 오지 않는다(그 사이 생겼으면 아래 넣기가 유일 규칙에 걸려 트랜잭션 전체가 되돌려짐 — 덮지 않음)
+        const bin = Uint8Array.from(atob(s(d.b64)), (c) => c.charCodeAt(0));
+        if (old != null && await upd(tx`update core.brand_assets set mime = ${s(d.mime)}, data = ${bin}, width = ${Number(d.width)}, height = ${Number(d.height)},
+            updated_at = now(), updated_by = ${BY} where workspace_id = ${WS} and slot = 'banner' and center_id is null returning 0 as id`) != null) return 0;
+        await tx`insert into core.brand_assets (workspace_id, slot, center_id, mime, data, width, height, updated_by)
+          values (${WS}, 'banner', null, ${s(d.mime)}, ${bin}, ${Number(d.width)}, ${Number(d.height)}, ${BY})`;
+        return 0;
+      }
       case "settings": throw new Error("설정 줄은 옮기지 않습니다(diag_project.ts EXCLUDED).");
     }
   }
@@ -213,6 +223,7 @@ export class Writer {
         }
         case "comments": await tx`delete from assess.attempt_comments where id = any(${wids}::bigint[])`; break;
         case "prompts": await tx`delete from ai.prompts where id = any(${wids}::bigint[])`; break;
+        case "banner": await tx`delete from core.brand_assets where workspace_id = ${WS} and slot = 'banner' and center_id is null`; break;
         case "settings": break;
       }
     }
