@@ -295,6 +295,8 @@ const side = (page: Page, name: string) => page.locator("aside.side").getByRole(
 const dlg = (page: Page) => page.locator("dialog[open]").last();
 /** 창 안 칸(label.fld = 이름 span + 칸): 고르기 칸은 이름에 보기 글이 섞여 getByLabel 로 못 찾는다 */
 const fld = (page: Page, name: string) => dlg(page).locator("label.fld").filter({ has: page.getByText(name, { exact: true }) }).locator("select, input, textarea").first();
+/** 본문(.main)의 이름표 칸 — 고르기 칸을 감싼 이름표는 접근 이름에 고른 값이 붙어("학년 중2") getByLabel exact 로 못 찾는다 */
+const mfld = (page: Page, name: string) => page.locator(".main label").filter({ has: page.getByText(name, { exact: true }) }).locator("select, input").first();
 /** 서버에서 다 받을 때까지(본문 aria-busy — 받는 동안 위 조건 줄이 다시 그려져 누르려던 단추가 바뀜, CI 에서 d-view-2 가 걸림) */
 const idle = (page: Page) => expect(page.locator("main.main[aria-busy=true]")).toHaveCount(0, { timeout: 15_000 });
 /** 실전특강 왼쪽 위 칸(과정·학기) */
@@ -363,30 +365,6 @@ const LOGO = (() => {
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) raw.set((x >> 5) % 2 ? [40, 120, 200, 255] : [230, 180, 40, 255], y * (w * 4 + 1) + 1 + x * 4);
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
 })();
-
-/** 뜻 없는 시험지 쪽 그림 PNG(흰 바탕에 회색 줄 — 글자가 놓인 쪽처럼 보이게, 실제 시험지 아님) */
-const PAGE_PNG = (() => {
-  const w = 240, h = 340;
-  const crcT = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
-  const crc = (b: Buffer) => { let c = 0xffffffff; for (const x of b) c = crcT[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
-  const chunk = (t: string, d: Buffer) => { const l = Buffer.alloc(4); l.writeUInt32BE(d.length); const td = Buffer.concat([Buffer.from(t), d]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([l, td, c]); };
-  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2;
-  const raw = Buffer.alloc((w * 3 + 1) * h, 255);
-  for (let y = 0; y < h; y++) { raw[y * (w * 3 + 1)] = 0; if (y > 30 && y % 14 < 3 && y < h - 30) for (let x = 24; x < w - 24 - ((y * 7) % 60); x++) raw.fill(150, y * (w * 3 + 1) + 1 + x * 3, y * (w * 3 + 1) + 4 + x * 3); }
-  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
-})();
-/** 시험지로 AI 분석 준비(n-ai, 시험 DB 만): 가짜 키·가짜 AI 표지 지시문(작업공간 A 시험지 분석) · 난이도·형태 선택 목록(가짜 AI 셋째 문항 '특상'만 목록 밖).
- *  가짜 저장소는 시험 서버가 켜진 동안 파일을 기억한다(DB 를 되돌려도) — 분석 번호를 띄워 앞 실행의 파일 위치와 겹치지 않게(naesin_ai.spec 과 같음) */
-async function aiPrep(p: Page): Promise<void> {
-  sql(`insert into core.settings (key, value) values ('gemini_key', '"test-fake"'::jsonb), ('gemini_model', '"test-model"'::jsonb) on conflict (key) do nothing`);
-  sql(`select setval(pg_get_serial_sequence('exam_analysis.ai_runs', 'id'), ${1000 + Math.floor(Math.random() * 1_000_000)})`);
-  const meta = JSON.stringify({ school: { text: NS.m2 }, year: { text: `${NS.year}학년도`, value: NS.year }, grade: { text: "2학년", value: 2 }, semester: { text: "1학기", value: 1 },
-    period: { text: "1학기 중간고사", value: "중간" }, subject: { text: NS.subject, value: NS.subject } });
-  const P: [string, string][] = [["common", "가상 공통 지시문"], ["orient", "<<EX_ORIENT>>{}<<END>>"], ["read", `<<EX_READ>>${meta}<<END>>`], ["analyze_basic", "<<EX_ANALYZE>>"], ["summary", "<<EX_SUMMARY>>"]];
-  sql(`insert into ai.prompts (workspace_id, area, key, version, content, created_by) values ${P.map(([k, c]) => `('${WS}', 'exam_analysis', '${k}', 1, '${c.replace(/'/g, "''")}', '${OWNER.email}')`).join(", ")}`);
-  await pcall(p, "anaCodesSave", { kind: "difficulty", subject: NS.subject, level: "중", names: ["상", "중", "하"] });
-  await pcall(p, "anaCodesSave", { kind: "form", subject: NS.subject, level: "중", names: ["객관식", "서답형"] });
-}
 
 /** 온라인 진단 가상 자료(작업공간 B, 진단 첫 일 d-paper 의 시작 화면에서 — 앞 일의 위 띠가 바뀌지 않게 여기서 영역을 켠다).
  *  시험지 '가상 진단 A'(문항 넷: 객관형 · 정답 둘 · 주관형 · 서술형) + 제출한 응시 둘(로그인 없는 응시 동작 — 서술형 빈 점수가 남음).
@@ -824,56 +802,6 @@ export const TASKS: Task[] = [
       const t = p.getByLabel(ui("n-set-3", 1), { exact: true });
       await expect(t).toHaveValue(/추론/, LOAD);
       await click(p, t); await p.keyboard.press("Control+End"); await t.pressSequentially("\n증명", { delay: pace ? 130 : 0 }); await p.keyboard.press("Tab"); await rest(p, 900);
-    },
-  } },
-  // 시험지로 AI 분석(항목 150, 가짜 AI tests/local/fake_ai.ts · 가짜 저장소): 가상중 2학년 1학기 중간(n-paper 가 문항을 넣은 시험 → 중복 경고)을 고르고,
-  //   가짜 AI 가 읽은 시험지 정보는 가상여중(→ 미스매칭 경고 → 시험지 정보로 바꾸기). 확정은 가상여중 시험에 들어간다(앞 일의 그림과 겹치지 않음)
-  { id: "n-ai", prep: async (p) => { await aiPrep(p); await go(p, `${naesinUrl("qinput", "1-중간")}&l=${encodeURIComponent("중")}&sc=${S.sc[NS.m1]}&g=2`); }, steps: {
-    "n-ai-1": async (p) => {
-      await click(p, side(p, ui("n-ai-1", 0)));
-      await click(p, p.getByRole("button", { name: ui("n-ai-1", 1), exact: true }));
-      const d = dlg(p);
-      await choose(p, d.getByLabel(ui("n-ai-1", 2), { exact: true }), String(S.sc[NS.m1]));
-      await choose(p, d.getByLabel(ui("n-ai-1", 3), { exact: true }), "2");
-      await choose(p, d.getByLabel(ui("n-ai-1", 4), { exact: true }), "1");
-      await choose(p, d.getByLabel(ui("n-ai-1", 5), { exact: true }), "중간");
-      await choose(p, d.getByLabel(ui("n-ai-1", 6), { exact: true }), NS.subject);
-    },
-    "n-ai-2": async (p) => {
-      const d = dlg(p), btn = d.getByRole("button", { name: ui("n-ai-2", 0), exact: true });
-      await point(p, btn);
-      const [fc] = await Promise.all([p.waitForEvent("filechooser"), btn.click()]);
-      await fc.setFiles([1, 2].map((n) => ({ name: `가상 시험지 ${n}쪽.png`, mimeType: "image/png", buffer: PAGE_PNG })));
-      await expect(d.getByRole("list", { name: "올릴 쪽" }).locator("li")).toHaveCount(2, LOAD);
-      await rest(p, 900);
-      await click(p, d.getByRole("button", { name: ui("n-ai-2", 1), exact: true }));
-      await click(p, d.getByRole("button", { name: ui("n-ai-2", 2), exact: true }));
-      await expect(dlg(p).getByRole("heading", { name: "이미 등록된 시험입니다" })).toBeVisible(LOAD);
-    },
-    "n-ai-3": async (p) => {
-      await click(p, dlg(p).getByRole("button", { name: ui("n-ai-3", 0), exact: true }));
-      const meta = p.locator("dialog[open]").filter({ hasText: "시험지 정보가 우선입니다" });
-      await expect(meta).toBeVisible({ timeout: 60_000 });
-      await rest(p, 1200);
-      await click(p, meta.getByRole("button", { name: ui("n-ai-3", 1), exact: true }));
-    },
-    "n-ai-4": async (p) => {
-      const rv = p.getByRole("region", { name: "AI 분석 검수" });
-      await expect(rv).toBeVisible({ timeout: 60_000 });
-      await expect(rv.getByRole("alert")).toContainText("선택 목록에 없는 값", LOAD);
-      await choose(p, rv.getByRole("table", { name: "AI 분석 초안" }).getByLabel("3번째 줄 난이도"), "상");
-      await expect(rv.getByRole("alert")).toHaveCount(0, LOAD);
-      await point(p, rv.getByLabel("초안 문항 분석 총평"));
-      await click(p, rv.getByRole("button", { name: ui("n-ai-4", 0), exact: true }));
-      await expect(p.getByText("확정했습니다(문항 3개).")).toBeVisible(LOAD);
-    },
-    "n-ai-5": async (p) => {
-      const dl = p.waitForEvent("download");
-      await click(p, p.getByRole("button", { name: ui("n-ai-5", 0), exact: true }));
-      await dl;
-      await expect(p.locator("#toasts")).toContainText("한글 파일을 내려받았습니다.", LOAD);
-      // AI 키는 이 일에서만 — 뒤 일(일일보고·홈·관리·학생)의 화면이 키 없을 때 찍은 그대로 이게(입시 첫 일 r-up 이 다시 넣음)
-      sql(`delete from core.settings where key in ('gemini_key', 'gemini_model')`);
     },
   } },
   // 일일보고(작업공간 B). 오늘 줄은 오늘 날짜에 넣고, 주별·월별·마감은 지난 3월(가상 줄)
@@ -1397,7 +1325,7 @@ export const TASKS: Task[] = [
   } },
   // 온라인 진단(작업공간 B, content_diag.ts): 새 시험지 '가상 진단 B'는 만들고 문항·묶음 하나씩만(시험지 고르기 차례를 보이려고).
   //   응시·채점·기록·성적표는 dgSeed 의 '가상 진단 A'(응시 둘) + 응시 화면에서 학생이 직접 본 응시 하나(d-student)
-  { id: "d-paper", prep: async (p) => { await dgSeed(p); await go(p, dgUrl("sessions")); }, steps: {
+  { id: "d-paper", prep: async (p) => { await dgSeed(p); await go(p, dgUrl("sessions"), true); }, steps: {
     "dg-paper-1": async (p) => {
       await click(p, side(p, ui("dg-paper-1", 0)));
       await click(p, p.getByRole("button", { name: ui("dg-paper-1", 1), exact: true }));
@@ -1423,14 +1351,14 @@ export const TASKS: Task[] = [
     },
     "dg-q-2": async (p) => {
       const d = dlg(p);
-      await chooseLabel(p, d.getByLabel("영역", { exact: true }), "Reading");
-      await type(p, d.getByLabel(ui("dg-q-2", 0), { exact: true }), "가상 질문: 알맞은 것을 고르세요.");
-      for (const [i, t] of ["가상 사과", "가상 배", "가상 감"].entries()) await type(p, d.getByLabel(`보기 ${i + 1}`, { exact: true }), t);
+      await chooseLabel(p, d.getByLabel("영역", { exact: true }), "독해 (Reading)");
+      await type(p, d.getByLabel(ui("dg-q-2", 0), { exact: true }), "가상 질문 하나");
+      for (const [i, t] of ["사과", "배", "감"].entries()) await type(p, d.getByLabel(`보기 ${i + 1}`, { exact: true }), t);
       await click(p, d.getByLabel("보기 2 정답", { exact: true }));
     },
     "dg-q-3": async (p) => {
       await click(p, dlg(p).getByRole("button", { name: ui("dg-q-3", 0), exact: true }));
-      await expect(p.locator(".main table").first()).toContainText("가상 질문: 알맞은 것을 고르세요.", LOAD);
+      await expect(p.locator(".main table").first()).toContainText("가상 질문 하나", LOAD);
     },
     "dg-q-4": async (p) => {
       await click(p, p.getByRole("button", { name: ui("dg-q-4", 0), exact: true }));
@@ -1475,8 +1403,8 @@ export const TASKS: Task[] = [
     "dg-take-2": async (p) => {
       const d = dlg(p);
       await type(p, d.getByLabel(ui("dg-take-2", 0), { exact: true }), DG.taker);
-      await chooseLabel(p, d.getByLabel(ui("dg-take-2", 1), { exact: true }), "중2");
-      await chooseLabel(p, d.getByLabel(ui("dg-take-2", 2), { exact: true }), "가상A반");
+      await chooseLabel(p, fld(p, ui("dg-take-2", 1)), "중2");
+      await chooseLabel(p, fld(p, ui("dg-take-2", 2)), "가상A반");
       await click(p, d.getByRole("button", { name: ui("dg-take-2", 3), exact: true }));
       await expect(dlg(p).getByTestId("diag-code")).toHaveText(/^[A-Z2-9]{4} [A-Z2-9]{4}$/, LOAD);
     },
@@ -1527,7 +1455,8 @@ export const TASKS: Task[] = [
       await expect(p.getByLabel("입장 코드", { exact: true })).toHaveValue("", LOAD);
     },
   } },
-  { id: "d-grade", prep: (p) => go(p, dgUrl("papers"), true), steps: {
+  // 학생이 [시험 시작]을 누르면 이 PC 의 선생님 로그인이 풀린다(diag/exam/boot.ts signOutTeacher) — 다시 로그인하고 관리 화면으로
+  { id: "d-grade", prep: async (p) => { await p.goto("/"); await loginAs(p, OWNER.email, OWNER.name); await go(p, dgUrl("papers"), true); }, steps: {
     "dg-grade-1": async (p) => {
       await click(p, side(p, ui("dg-grade-1", 0)));
       await click(p, p.getByRole("group", { name: "채점 상태" }).getByRole("button", { name: ui("dg-grade-1", 1), exact: true }));
@@ -1548,12 +1477,13 @@ export const TASKS: Task[] = [
       await expect(p.locator("#toasts .toast").last()).toContainText("확정했습니다.", LOAD);
     },
   } },
-  { id: "d-manual", prep: (p) => go(p, dgUrl("grading")), steps: {
+  // 확정한 채점 옆 창은 열린 채 남는다 — 닫고 시작
+  { id: "d-manual", prep: async (p) => { await p.keyboard.press("Escape"); await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD); await go(p, dgUrl("grading")); }, steps: {
     "dg-man-1": async (p) => {
       await click(p, side(p, ui("dg-man-1", 0)));
       await type(p, p.locator(".main").getByLabel(ui("dg-man-1", 1), { exact: true }), "가상종이");
-      await chooseLabel(p, p.locator(".main").getByLabel(ui("dg-man-1", 2), { exact: true }), "중2");
-      await point(p, p.locator(".main").getByLabel(ui("dg-man-1", 3), { exact: true }));
+      await chooseLabel(p, mfld(p, ui("dg-man-1", 2)), "중2");
+      await point(p, mfld(p, ui("dg-man-1", 3)));
     },
     "dg-man-2": async (p) => {
       const g = p.getByRole("group", { name: "입력 꼴" });
@@ -1571,14 +1501,14 @@ export const TASKS: Task[] = [
     "dg-rec-1": async (p) => {
       await click(p, side(p, ui("dg-rec-1", 0)));
       const year = new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date());
-      await chooseLabel(p, p.locator(".main").getByLabel(ui("dg-rec-1", 1), { exact: true }), `${year}년`);
-      await chooseLabel(p, p.locator(".main").getByLabel(ui("dg-rec-1", 2), { exact: true }), "중2");
+      await chooseLabel(p, mfld(p, ui("dg-rec-1", 1)), `${year}년`);
+      await chooseLabel(p, mfld(p, ui("dg-rec-1", 2)), "중2");
     },
     "dg-rec-2": async (p) => {
       await click(p, p.locator(".main table").getByText("가상학생나", { exact: true }));
       const d = dlg(p);
       await expect(d.getByRole("heading", { name: "응시 기록 고치기" })).toBeVisible(LOAD);
-      await chooseLabel(p, d.getByLabel("학급", { exact: true }), "가상A반");
+      await chooseLabel(p, fld(p, "학급"), "가상A반");
       await point(p, d.getByRole("button", { name: ui("dg-rec-2", 1), exact: true }));
       await click(p, d.getByRole("button", { name: ui("dg-rec-2", 0), exact: true }));
       await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD);
@@ -1593,9 +1523,11 @@ export const TASKS: Task[] = [
     },
     "dg-rec-4": async (p) => {
       await click(p, p.getByRole("button", { name: ui("dg-rec-4", 0), exact: true }));
-      const d = dlg(p);
-      await click(p, d.getByText("가상학생나", { exact: true }).first());
-      await click(p, d.getByRole("button", { name: /되살리기/ }).first());
+      await click(p, p.getByRole("checkbox", { name: "가상학생나 고르기" }));
+      await click(p, p.getByRole("button", { name: ui("dg-rec-4", 1, 1), exact: true }));
+      await click(p, dlg(p).getByRole("button", { name: "되살리기", exact: true }));
+      await expect(p.locator(".main table")).not.toContainText("가상학생나", LOAD); // 삭제한 기록 목록에서 빠짐
+      await click(p, p.getByRole("button", { name: "삭제한 기록 접기", exact: true }));
       await expect(p.locator(".main table")).toContainText("가상학생나", LOAD);
     },
   } },

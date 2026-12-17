@@ -54,7 +54,7 @@ export const DIAG_MENUS: Record<string, MenuGuide> = {
       { text: "왼쪽 [응시 기록]에서 위 [응시 연도]·[학년]으로 좁힙니다.", clip: "dg-rec-1", go: to("attempts") },
       { text: "줄을 누르면 이름·학년·학급·응시일을 고치는 창이 뜹니다. 고친 뒤 [저장]을 누릅니다. 그 기록을 지우려면 창의 [삭제]를 누릅니다.", clip: "dg-rec-2", go: to("attempts") },
       { text: "여럿을 지울 때는 줄 앞 칸을 고르거나 [보이는 N건 모두 고르기]를 누른 뒤 [고른 N건 삭제]를 누릅니다.", clip: "dg-rec-3", go: to("attempts") },
-      { text: "지운 기록은 [삭제한 기록 보기]에서 골라 되살립니다.", clip: "dg-rec-4", go: to("attempts") },
+      { text: "지운 기록은 [삭제한 기록 보기]를 누르고 줄 앞 칸으로 골라 [고른 N건 되살리기]를 누르면 되살아납니다.", clip: "dg-rec-4", go: to("attempts") },
     ] },
     { id: "d-avg", title: "학급 평균 정하기 — 학급 추천의 기준", need: { area: DG, role: "editor" }, steps: [
       { text: "왼쪽 맨 아래 [온라인 진단 설정]에서 [학급 평균] 탭을 누르고 [학년]을 고릅니다. 칸 위 회색 글자가 그 학급 학생 기록의 실제 평균입니다.", clip: "dg-avg-1", go: to("settings") },
