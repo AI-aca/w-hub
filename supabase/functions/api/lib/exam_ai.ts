@@ -4,9 +4,9 @@
 //   AI 응답은 단서일 뿐이다: 모양·허용 값은 여기서 검사하고, 시험 정보 대조(미스매칭)는 서버 규칙(lib/exam_ai_meta.ts)이 판정한다.
 //   이 파일은 DB 를 쓰지 않는다(읽기는 부르는 쪽 짧은 트랜잭션에서). 바깥 호출을 기다리는 동안 DB 연결을 잡지 않는다.
 import type { Tx } from "./db.ts";
-import { fail } from "./util.ts";
+import { Fail, fail } from "./util.ts";
 import { encodeBase64 } from "./b64.ts";
-import { type AiBlock, AI_OFF_MSG, aiKey, type AiKey, geminiJson, geminiText, JSON_BAD } from "./admission_ai.ts";
+import { type AiBlock, AI_OFF_MSG, aiKey, type AiKey, type AiOpt, geminiJson, geminiText, JSON_BAD } from "./admission_ai.ts";
 import { cleanUnit, countBy, diffRank, type Entry, PAPER_LIMIT, QF, type Question } from "./paper_calc.ts";
 
 export const PROMPT_AREA = "exam_analysis";
@@ -56,10 +56,23 @@ export async function imageJson(k: AiKey, img: Uint8Array, prompt: string, until
   const { text, model } = await geminiText(k, [{ inline_data: { mime_type: "image/jpeg", data: encodeBase64(img) } }, { text: prompt }], true, until);
   try { return { data: JSON.parse(text), model }; } catch { return fail(JSON_BAD, 502, "ai_failed"); }
 }
-/** 스캔 PDF 한 개(application/pdf 그대로) + 글 → JSON. 여러 쪽 원문을 한 번에 받으므로 최대 출력을 넓힌다 */
+/** 스캔 PDF 바로 분석 호출 설정: 여러 쪽 원문을 한 번에 받으므로 최대 출력을 넓히고, 생기부 PDF 읽기(admission_ai.ts pdfToText)처럼 안전 필터를 끈다
+ *  (역사·사회 지문 등이 막혀 빈 응답이 되지 않게 — 막히면 까닭 글이 나온다) */
+export const PDF_AI: AiOpt = { maxOut: 65536, safetyOff: true };
+/** PDF 한 개를 AI 한 번으로 읽으므로 쪽이 많으면 시간·출력 한도에 걸릴 수 있다 — 같은 파일 [다시 하기]로는 풀리지 않으니 나누어 올리라고 알린다(검수 Rv268 중간 2건) */
+export const PDF_SPLIT_HINT = "쪽이 많은 PDF 는 한 번에 읽지 못할 수 있습니다. PDF 를 나누어(예: 10쪽씩) 올리거나 쪽 그림(JPG·PNG)으로 올려 주세요.";
+export const PDF_SLOW = `AI 가 PDF 를 읽는 데 시간이 너무 오래 걸려 멈췄습니다. ${PDF_SPLIT_HINT}`;
+export const PDF_CUT = `AI 의 PDF 결과가 중간에 끊겨(출력 한도) 읽지 못했습니다. ${PDF_SPLIT_HINT}`;
+/** 스캔 PDF 한 개(application/pdf 그대로) + 글 → JSON. 시간 초과·결과 끊김은 원인과 나누어 올리기를 알린다 */
 export async function pdfJson(k: AiKey, pdf: Uint8Array, prompt: string, until: number): Promise<{ data: unknown; model: string }> {
-  const { text, model } = await geminiText(k, [{ inline_data: { mime_type: "application/pdf", data: encodeBase64(pdf) } }, { text: prompt }], true, until, 0, { maxOut: 65536 });
-  try { return { data: JSON.parse(text), model }; } catch { return fail(JSON_BAD, 502, "ai_failed"); }
+  let r: { text: string; model: string };
+  try {
+    r = await geminiText(k, [{ inline_data: { mime_type: "application/pdf", data: encodeBase64(pdf) } }, { text: prompt }], true, until, 0, PDF_AI);
+  } catch (e) {
+    if (e instanceof Fail && e.code === "ai_timeout") fail(PDF_SLOW, 504, "ai_timeout");
+    throw e;
+  }
+  try { return { data: JSON.parse(r.text), model: r.model }; } catch { return fail(PDF_CUT, 502, "ai_failed"); }
 }
 /** 글 → JSON */
 export const textJson = (k: AiKey, prompt: string, until: number) => geminiJson(k, prompt, until);

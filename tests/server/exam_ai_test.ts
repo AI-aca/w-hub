@@ -5,6 +5,7 @@
 //   ⑥ 확정 충돌(시작 뒤 다른 저장 → conflict·force·직전 저장본) · 목록 밖 값 400 ⑦ 권한(열람·입력·관리, 타 센터 403, 센터 제한 관리는 지시문 못 고침)
 //   ⑧ 확정 뒤 anaPushHomepage 페이로드 = 같은 내용을 anaSave 로 저장했을 때 페이로드(멱등 키 빼고, fake_homepage) ⑨ 동시(race): 저장 동작 11개.
 //   ⑩ 스캔 PDF 바로 분석(쪽 그림 없이 PDF 만 → ① 건너뜀 → ② application/pdf 한 번에 쪽 배열 → 미스매칭 → ③④ → 확정·홈페이지 페이로드).
+//   ⑪ 큰 PDF(검수 Rv268): 결과 끊김·시간 초과는 원인 + 나누어 올리기 안내 · PDF 읽기는 안전 필터 끔 · '%PDF-' 머리는 앞 1024바이트 안(바이트로).
 //   자료는 모두 가상(가상 학교·가상 시험지 그림). 실제 AI·저장소·홈페이지는 부르지 않는다(가짜 AI = 이 파일 · fake_storage.ts · fake_homepage.ts).
 //   rounds: 경합마다 1~2회 — 같은 줄 잠금(분석 줄 for update·열쇠 advisory lock)으로 순서가 정해지는 것이라 회마다 결과 모양이 같다(결과 쪽 불변 조건을 본다).
 //   실행: bash tests/local/db_reset.sh && cd tests/server && deno test -A exam_ai_test.ts
@@ -39,7 +40,7 @@ void jwks;
 // ---- 가짜 AI: 지시문 표지(<<ORIENT>> 등)로 단계를, 쪽 그림 안의 가상 표지(JSON)로 쪽마다 답을 고른다 ----
 // deno-lint-ignore no-explicit-any
 type J = Record<string, any>;
-const AI = { calls: [] as { kind: string; page: string; fixed: boolean; text: string; mime: string }[], failRead: new Map<string, number>(), failPdf: 0, unit: "", gate: null as Promise<void> | null };
+const AI = { calls: [] as { kind: string; page: string; fixed: boolean; text: string; mime: string; safety: boolean }[], failRead: new Map<string, number>(), failPdf: 0, cutPdf: 0, unit: "", gate: null as Promise<void> | null };
 const QS = [
   { id: "q1", number: "1", question_format: "객관식", content: "가상 일차함수 그래프", unit: "[중2] 일차함수 (22개정)", difficulty: "중", category: "일반", difficulty_reason: "기본", note: "", uncertain: [] },
   { id: "q2", number: "2", question_format: "객관식", content: "가상 연립방정식 활용", unit: "[중2] 연립방정식 (22개정)", difficulty: "상", category: "일반", difficulty_reason: "계산", note: "", uncertain: [] },
@@ -49,19 +50,20 @@ const real = globalThis.fetch;
 globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
   const url = u instanceof Request ? u.url : String(u);
   if (!url.startsWith("https://generativelanguage.googleapis.com/")) return real(u, init);
-  const parts = JSON.parse(String(init?.body)).contents[0].parts as J[];
+  const req = JSON.parse(String(init?.body)), parts = req.contents[0].parts as J[];
   const text = parts.map((p) => p.text ?? "").join("");
   let spec: J = {};
   const mime = String(parts[0].inline_data?.mime_type ?? "");
   // 쪽 그림 = FF D8 FF + 표지 JSON · 스캔 PDF(application/pdf) = '%PDF-1.4' 한 줄 + 표지 JSON({ pages: [쪽마다 표지] })
   if (parts[0].inline_data) { const raw = new TextDecoder().decode(Uint8Array.from(atob(parts[0].inline_data.data), (c) => c.charCodeAt(0))); spec = JSON.parse(mime === "application/pdf" ? raw.slice(raw.indexOf("\n") + 1) : raw.slice(3)); }
   const kind = text.match(/<<(ORIENT|READ|ANALYZE|SUMMARY)>>/)?.[1] ?? "?";
-  AI.calls.push({ kind, page: spec.page ?? "", fixed: !!spec.fixed, text: text.slice(0, 4000), mime });
+  AI.calls.push({ kind, page: spec.page ?? "", fixed: !!spec.fixed, text: text.slice(0, 4000), mime, safety: Array.isArray(req.safetySettings) });
   if (AI.gate) await AI.gate;
   const out = (o: unknown) => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: typeof o === "string" ? o : JSON.stringify(o) }] } }] }), { headers: { "content-type": "application/json" } });
   if (kind === "ORIENT") return out({ page_id: spec.page, rotate_cw: spec.rot ?? 0, review_reason: "" });
   if (kind === "READ" && mime === "application/pdf") {
     if (AI.failPdf > 0) { AI.failPdf--; return new Response(JSON.stringify({ error: { message: "boom" } }), { status: 500 }); }
+    if (AI.cutPdf > 0) { AI.cutPdf--; return out('[{"page_id":"f1p1","kind":"시험문항","questions":[{"number":"1","blocks":[{"type":"te'); } // 출력 한도에서 끊긴 결과
     // 쪽 배열(일부러 거꾸로 — 서버가 page_id 끝 숫자 차례로 맞춘다)
     const file = String(JSON.parse(text.slice(text.lastIndexOf("[입력]") + 4)).file);
     return out((spec.pages as J[]).map((pg, i) => ({ page_id: `${file}p${i + 1}`, kind: "시험문항", exam_title: "가상 시험", questions: [{ number: String(i + 1), blocks: [{ type: "text", text: `가상 PDF 문항 글 ${i + 1}` }] }], detected_meta: pg.meta ?? null })).reverse());
@@ -488,11 +490,15 @@ Deno.test({ name: "⑩ 스캔 PDF 바로 분석: 쪽 그림 없이 PDF 만 → �
   // 막는 것: 쪽 그림 없이 JPG 만 · 18MB 넘는 PDF
   code(await W("ed", "anaAiStart", { ...k, files: [{ kind: "jpg", size: 10 }], pages: [] }), 400, "bad_request");
   code(await W("ed", "anaAiStart", { ...k, files: [{ kind: "pdf", size: 19 * 1024 * 1024 }] }), 400, "bad_request");
-  // PDF 가 아닌 내용이면 올림 확인에서 막힘(그 분석은 취소)
+  // PDF 가 아닌 내용이면 올림 확인에서 막힘(그 분석은 취소) — 머리가 1024바이트 밖이어도 막힘
   const bad = ok200(await W("ed", "anaAiStart", { ...k, files: [{ kind: "pdf", size: 20 }], client_key: ck() }), "시작");
   await put(bad.files[0].url, new TextEncoder().encode("가상 그림 아님") as Uint8Array<ArrayBuffer>);
   code(await W("ed", "anaAiUploaded", { run_id: bad.run_id }), 400, "bad_request");
   ok200(await W("ed", "anaAiCancel", { run_id: bad.run_id }));
+  const far = ok200(await W("ed", "anaAiStart", { ...k, files: [{ kind: "pdf", size: 1030 }], client_key: ck() }), "시작");
+  await put(far.files[0].url, new TextEncoder().encode(`${" ".repeat(1020)}%PDF-1.4`) as Uint8Array<ArrayBuffer>);
+  code(await W("ed", "anaAiUploaded", { run_id: far.run_id }), 400, "bad_request", "머리가 1024바이트 밖");
+  ok200(await W("ed", "anaAiCancel", { run_id: far.run_id }));
   const s = ok200(await W("ed", "anaAiStart", { ...k, files: [{ kind: "pdf", size: body.length }], client_key: ck() }), "시작");
   eq([s.files.length, s.pages], [1, []]);
   await put(s.files[0].url, body);
@@ -532,6 +538,35 @@ Deno.test({ name: "⑩ 스캔 PDF 바로 분석: 쪽 그림 없이 PDF 만 → �
   eq(strip(viaAi), strip(viaSave));
   const [au] = await sql`select detail from core.audit_log where action = '문항 분석 AI 올림' order by id desc limit 1`;
   eq([au.detail.run_id, au.detail.pages, au.detail.pdf_direct], [s.run_id, 0, true]);
+}});
+
+Deno.test({ name: "⑪ 큰 PDF(검수 Rv268): 결과 끊김 → 원인·나누어 올리기 안내로 멈춤 → [다시 하기] · 시간 초과 안내 · 안전 필터 끔 · '%PDF-' 머리 앞 1024바이트 안", ...opts, fn: async () => {
+  const { PDF_CUT, PDF_SLOW, PDF_SPLIT_HINT, pdfJson } = await import("../../supabase/functions/api/lib/exam_ai.ts");
+  const { pdfHeadOk } = await import("../../supabase/functions/api/lib/exam_ai_store.ts");
+  const at = (n: number) => new Uint8Array([...new Uint8Array(n).fill(0x20), ...new TextEncoder().encode("%PDF-1.7")]);
+  eq([0, 1, 1019, 1020, 4000].map((n) => pdfHeadOk(at(n))), [true, true, true, false, false], "머리 시작 자리 0·1·1019 는 통과, 1020 부터는 5바이트가 1024 밖");
+  eq([pdfHeadOk(new TextEncoder().encode("%PDF")), pdfHeadOk(new Uint8Array()), pdfHeadOk(new TextEncoder().encode("가상 %PD F-"))], [false, false, false]);
+  ok(PDF_CUT.includes(PDF_SPLIT_HINT) && PDF_SLOW.includes(PDF_SPLIT_HINT) && PDF_CUT.length <= 300 && PDF_SLOW.length <= 300, "작업 멈춤 글(300자) 안에 안내가 다 들어감");
+  // 시간 초과: 남은 시간이 모자라면 AI 를 부르기 전에 원인·안내 글로 멈춘다(504 ai_timeout)
+  const n0 = AI.calls.length;
+  await pdfJson({ key: "가상", model: "가상" }, PDF, "<<READ>>", Date.now() + 1000).then(() => ok(false, "멈춰야 함"), (e) => eq([e.message, e.status, e.code], [PDF_SLOW, 504, "ai_timeout"]));
+  eq(AI.calls.length, n0, "AI 를 부르지 않음");
+  // 결과 끊김: 앞 쓰레기 바이트 100개 뒤 머리(통과) → 읽기에서 끊긴 결과 → 멈춤 글 = 원인 + 안내 → [다시 하기] 로 읽힘
+  const k = key("가람중", { semester: 2, period: "중간" });
+  const body = new TextEncoder().encode(`${" ".repeat(100)}%PDF-1.4\n${JSON.stringify({ pages: [{ meta: META() }, {}] })}`) as Uint8Array<ArrayBuffer>;
+  const s = ok200(await W("ed", "anaAiStart", { ...k, files: [{ kind: "pdf", size: body.length }], client_key: ck() }), "시작");
+  await put(s.files[0].url, body);
+  AI.cutPdf = 1;
+  ok200(await W("ed", "anaAiUploaded", { run_id: s.run_id }), "올림(머리 100바이트 뒤)");
+  const f = await wait(s.run_id, ["meta", "review"]);
+  eq([f.job.status, f.job.message, f.run.error], ["failed", PDF_CUT, PDF_CUT], JSON.stringify(f.job));
+  ok200(await W("ed", "anaAiRedo", { run_id: s.run_id, what: "read" }));
+  const g = await wait(s.run_id, ["meta", "review"]);
+  eq(g.pages.map((p: J) => [p.page_key, p.status]), [["f1p1", "read"], ["f1p2", "read"]]);
+  const pdfCalls = AI.calls.slice(n0).filter((c) => c.mime === "application/pdf");
+  eq(pdfCalls.map((c) => c.safety), [true, true], "PDF 읽기는 안전 필터 끔(끊김 1 + 성공 1)");
+  ok(AI.calls.slice(n0).filter((c) => c.mime !== "application/pdf").every((c) => !c.safety), "③④ 등 다른 호출 설정은 그대로");
+  ok200(await W("ed", "anaAiCancel", { run_id: s.run_id }));
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => {

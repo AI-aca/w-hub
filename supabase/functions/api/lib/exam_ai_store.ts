@@ -47,10 +47,18 @@ export async function checkUploaded(paths: string[], max: number): Promise<{ siz
   return { sizes, missing, tooBig };
 }
 
-/** 내용이 정말 PDF 인지(파일 첫 부분에 '%PDF-') — 저장소 형식 제한은 브라우저가 보낸 표시만 보므로 서버가 확인한다 */
+/** PDF 머리: '%PDF-' 다섯 바이트가 파일 앞 1024바이트 안에서 시작해 끝나야 한다(PDF 규격이 머리 앞 쓰레기 바이트를 1024 안에서 허용 — 글자로 바꾸지 않고 바이트로 본다) */
+export const PDF_HEAD_WITHIN = 1024;
+export function pdfHeadOk(b: Uint8Array): boolean {
+  const sig = [0x25, 0x50, 0x44, 0x46, 0x2d]; // %PDF-
+  for (let i = 0; i + sig.length <= Math.min(b.length, PDF_HEAD_WITHIN); i++) if (sig.every((c, k) => b[i + k] === c)) return true;
+  return false;
+}
+const NOT_PDF = "올린 파일이 PDF가 아닙니다. 시험지 PDF 파일을 다시 올려 주세요.";
+/** 내용이 정말 PDF 인지(pdfHeadOk) — 저장소 형식 제한은 브라우저가 보낸 표시만 보므로 서버가 확인한다 */
 export async function assertPdf(p: string): Promise<void> {
   const buf = await download(EXAM_BUCKET.id, p, EXAM_BUCKET.maxBytes);
-  if (new TextDecoder().decode(buf.subarray(0, 1024)).indexOf("%PDF-") < 0) fail("올린 파일이 PDF가 아닙니다. 시험지 PDF 파일을 다시 올려 주세요.");
+  if (!pdfHeadOk(buf)) fail(NOT_PDF);
 }
 
 /** 스캔 PDF 바로 분석(쪽 그림 없이 PDF 원본을 AI 에 그대로 — application/pdf): 시작 때 쪽 그림(pages)을 보내지 않고 파일이 모두 PDF 면 이 방식.
@@ -62,7 +70,7 @@ export const directPage = (imagePath: string): boolean => /\/src\/\d+\.pdf$/.tes
 /** PDF 원본 내려받기(바로 분석용 — 크기 한도·'%PDF-' 머리 확인) */
 export async function pdfFile(p: string): Promise<Uint8Array<ArrayBuffer>> {
   const buf = await download(EXAM_BUCKET.id, p, PDF_DIRECT_MAX);
-  if (new TextDecoder().decode(buf.subarray(0, 1024)).indexOf("%PDF-") < 0) fail("올린 파일이 PDF가 아닙니다. 시험지 PDF 파일을 다시 올려 주세요.");
+  if (!pdfHeadOk(buf)) fail(NOT_PDF);
   return buf;
 }
 
