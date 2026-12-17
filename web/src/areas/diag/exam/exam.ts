@@ -6,13 +6,19 @@
 //   답 저장: 객관식은 고르자마자, 글 칸은 1초마다 모아서(바뀐 것이 있을 때만). 저장 실패는 위 띠에 알리고 다음 차례에 다시.
 //   못 보낸 답은 이 탭 저장소(ANSWERS_KEY)에도 바로 적어 둔다 — 끊긴 동안 새로 고침해도 남고, 다시 열면 서버 답 위에 얹어 다시 보낸다. 다 보내면·제출·[다음 응시자]면 지운다.
 //   시작 뒤 시험지를 못 받으면(연결 끊김) 세션을 지우지 않고 [다시 불러오기] 화면 — 같은 PC 에서만 이어 들어가고, 입장 칸은 없다(새 코드·다른 사람으로 못 들어감).
+//   시험 중에는 창 닫기·새로 고침 때 브라우저가 한 번 묻는다(원본 handleBeforeUnload). 제출이 끝나면 묻지 않는다.
+//   듣기 소리는 시험지를 받자마자 뒤에서 미리 받아 둔다(원본 preloadBundleAudios). [듣기]를 누르면 서버가 횟수를 센 뒤에 받아 둔 소리를 튼다.
+//   제출이 안 되면 확인 창에 [답 파일 내려받기](answers.ts — 원본 _downloadAnswerTxt).
 import { html, render, type TemplateResult } from "lit-html";
 import { errMsg, every } from "../../../shared/ui/ui";
+import { getFile } from "../../../shared/core/api";
 import { ANSWERS_KEY, type DiagExamClient, type ExamPaper, SESSION_KEY } from "./types";
 import { entryInit, type EntryState, entryView } from "./entry";
 import { type PaperState, paperView } from "./paper";
 import { type DoneState, doneView } from "./done";
 import { playScale } from "./sound";
+import { downloadAnswers } from "./answers";
+import { type Layout, loadLayout, pageOf, saveLayout } from "./layout";
 import "./exam.css";
 
 export interface DiagExamOpt {
@@ -29,6 +35,20 @@ export function mountDiagExam(root: HTMLElement, client: DiagExamClient, opt: Di
   let ph: Phase = { at: "entry", s: entryInit() };
   let session = "", who = "", deadline = 0, stopTimer: (() => void) | null = null;
   let dirty = false, saving = false;
+  /** 미리 받은 듣기 소리(묶음 id → 이 화면 안 주소). 세션이 바뀌면 비운다 */
+  const sounds = new Map<string, string>();
+  const dropSounds = () => { for (const u of sounds.values()) URL.revokeObjectURL(u); sounds.clear(); };
+  function preload(p: ExamPaper, forSession: string): void {
+    for (const [bid, url] of Object.entries(p.audio_urls ?? {})) {
+      if (sounds.has(bid)) continue;
+      void getFile(url).then((b) => {
+        if (b && session === forSession && !sounds.has(bid)) sounds.set(bid, URL.createObjectURL(b));
+      }).catch(() => undefined); // 못 받으면 [듣기] 때 서버 주소로 튼다
+    }
+  }
+  /** 시험 중 창 닫기 경고 */
+  const warn = (e: BeforeUnloadEvent) => { if (ph.at === "paper" && !ph.s.submitting) { e.preventDefault(); e.returnValue = ""; } };
+  globalThis.addEventListener?.("beforeunload", warn);
 
   const draw = () => render(frame(), root);
   const head = () => { const u = opt.logo?.() ?? ""; return u ? html`<img class="dx-logo" src=${u} alt=${opt.head ?? "W-HUB 온라인 진단"}>` : html`<b>${opt.head ?? "W-HUB 온라인 진단"}</b>`; };
@@ -56,7 +76,7 @@ export function mountDiagExam(root: HTMLElement, client: DiagExamClient, opt: Di
 
   function toEntry(err = ""): void {
     stopTimer?.(); stopTimer = null; session = ""; who = ""; dirty = false;
-    store.removeItem(SESSION_KEY); dropLocal();
+    store.removeItem(SESSION_KEY); dropLocal(); dropSounds();
     ph = { at: "entry", s: { ...entryInit(), err } };
     draw();
   }
@@ -121,7 +141,9 @@ export function mountDiagExam(root: HTMLElement, client: DiagExamClient, opt: Di
     const limited = p.remaining_sec != null;
     deadline = Date.now() + Math.max(0, p.remaining_sec ?? 0) * 1000;
     if (!who) who = p.name;
-    ph = { at: "paper", s: { paper: p, idx: 0, answers: { ...p.answers, ...local }, remaining: p.remaining_sec ?? 0, limited, audio: null, audioBusy: false, confirm: false, submitting: false, saveNote: "", err: "" } };
+    ph = { at: "paper", s: { paper: p, idx: 0, answers: { ...p.answers, ...local }, remaining: p.remaining_sec ?? 0, limited, audio: null, audioBusy: false, confirm: false, submitting: false, saveNote: "", err: "",
+      layout: loadLayout(), failed: 0 } };
+    preload(p, session);
     dirty = Object.keys(local).length > 0; // 끊긴 동안 쓴 답은 다음 차례에 서버로
     stopTimer?.();
     stopTimer = every(1000, tick);
@@ -152,10 +174,10 @@ export function mountDiagExam(root: HTMLElement, client: DiagExamClient, opt: Di
     try {
       await client.submit(session, { ...s.answers });
       stopTimer?.(); stopTimer = null; dirty = false;
-      store.removeItem(SESSION_KEY); dropLocal();
+      store.removeItem(SESSION_KEY); dropLocal(); dropSounds();
       ph = { at: "done", s: { name: who, title: s.paper.title, auto } };
       draw();
-    } catch (e) { s.err = `제출하지 못했습니다: ${errMsg(e)}`; s.submitting = false; s.confirm = true; draw(); }
+    } catch (e) { s.err = `제출하지 못했습니다: ${errMsg(e)}`; s.failed++; s.submitting = false; s.confirm = true; draw(); }
   }
 
   const paperOn = {
@@ -164,9 +186,14 @@ export function mountDiagExam(root: HTMLElement, client: DiagExamClient, opt: Di
       const s = paperS();
       if (!s || i < 0 || i >= s.paper.questions.length) return;
       s.idx = i;
-      if (s.audio && s.paper.questions[i].bundle_id !== s.audio.bundle) s.audio = null;
+      const pg = pageOf(i, s.paper.questions.length, s.layout.size);
+      if (s.audio && !s.paper.questions.slice(pg.from, pg.to).some((q) => q.bundle_id === s.audio!.bundle)) s.audio = null;
       draw();
+      // 여러 문항 쪽이면 누른 문항으로 내려간다
+      if (pg.to - pg.from > 1) document.getElementById(`dx-q-${s.paper.questions[i].id}`)?.scrollIntoView({ block: "start", behavior: "smooth" });
     },
+    layout: (l: Layout) => { const s = paperS(); if (!s) return; s.layout = l; saveLayout(l); paperOn.go(s.idx); },
+    download: () => { const s = paperS(); if (s) downloadAnswers(who, s.paper, s.answers); },
     answer: (qid: string, v: string) => {
       const s = paperS();
       if (!s || s.submitting) return;
@@ -181,7 +208,8 @@ export function mountDiagExam(root: HTMLElement, client: DiagExamClient, opt: Di
       try {
         const r = await client.playAudio(session, bid);
         b.played = Math.max(0, b.max_play - r.left);
-        s.audio = r.url ? { bundle: bid, url: r.url } : null;
+        const url = sounds.get(bid) ?? r.url;
+        s.audio = url ? { bundle: bid, url } : null;
       } catch (e) { s.err = errMsg(e); } finally { s.audioBusy = false; draw(); }
     },
     /** 소리가 끝났을 때 — 다시 [듣기]를 누를 수 있게 */
@@ -199,5 +227,5 @@ export function mountDiagExam(root: HTMLElement, client: DiagExamClient, opt: Di
     session = kept; ph = { at: "loading" }; draw();
     void openOrRetry();
   } else draw();
-  return { reset, stop: () => { stopTimer?.(); stopTimer = null; }, redraw: () => draw() };
+  return { reset, stop: () => { stopTimer?.(); stopTimer = null; globalThis.removeEventListener?.("beforeunload", warn); dropSounds(); }, redraw: () => draw() };
 }

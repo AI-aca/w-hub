@@ -146,3 +146,18 @@ export async function putFile(url: string, file: File): Promise<void> {
   await res.body?.cancel();
   if (!res.ok) throw new ApiError(`파일을 올리지 못했습니다(${res.status}). 다시 올려 주세요.`, "upload", res.status);
 }
+
+/** 서버가 만든 짧은 보기 주소(비공개 저장소)에서 파일을 미리 받아 둔다(응시 화면 듣기 미리 받기). 1분까지 기다리고, 못 받으면 오류 */
+export async function getFile(url: string): Promise<Blob> {
+  const limit = timeoutSignal(60_000);
+  try {
+    const res = await fetch(url, { signal: limit.signal });
+    if (!res.ok) { await res.body?.cancel(); throw new ApiError(`파일을 받지 못했습니다(${res.status}).`, "download", res.status); }
+    return await res.blob();
+  } catch (e) {
+    if (e instanceof ApiError) throw e;
+    throw new ApiError(limit.fired() ? "파일을 1분 동안 다 받지 못했습니다." : "파일을 받지 못했습니다. 인터넷 연결을 확인해 주세요.", limit.fired() ? "timeout" : "network", 0);
+  } finally {
+    limit.clear();
+  }
+}

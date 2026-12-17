@@ -54,7 +54,7 @@ test("입장: 이름이 틀리면 같은 안내(남은 횟수 없음) · 맞으�
   await expect(page.locator("body")).not.toContainText("가상 모범답안");
   await page.getByRole("radio", { name: /가상 둘/ }).check();
   await page.getByRole("button", { name: "다음 ▶" }).click();
-  await expect(page.getByText("맞는 것을 모두 고르세요.")).toBeVisible();
+  await expect(page.getByText("정답 2개를 고르세요.")).toBeVisible(); // 복수정답은 정답 수만큼(원본 '(정답 N개)')
   await page.getByRole("checkbox", { name: /가상 다/ }).check();
   await page.getByRole("checkbox", { name: /가상 가/ }).check();
   await page.getByRole("button", { name: "다음 ▶" }).click();
@@ -192,7 +192,7 @@ test("듣기: 같은 묶음 안에서 문항을 옮겨도 소리가 끊기지 �
   await expect(player).toHaveCount(1);
   await player.evaluate((a) => { a.dataset.mark = "first"; });
   await page.getByRole("button", { name: "다음 ▶" }).click(); // 2번 = 같은 묶음
-  await expect(page.getByText("맞는 것을 모두 고르세요.")).toBeVisible();
+  await expect(page.getByText("정답 2개를 고르세요.")).toBeVisible(); // 복수정답은 정답 수만큼(원본 '(정답 N개)')
   await expect(page.locator("audio.dx-player")).toHaveAttribute("data-mark", "first"); // 같은 소리 칸 그대로(새로 틀지 않음)
   await expect(box).toContainText("남은 듣기 1 / 2번");
   // 묶음 밖 문항(3번)으로 가면 멈춤

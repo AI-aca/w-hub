@@ -24,11 +24,12 @@ export function toPaper(r: J): ExamPaper {
     id: String(q.id), no: String(q.no), section: String(q.section ?? ""), title: cleanRich(q.title_html), passage: cleanRich(q.passage_html), image: img(q.image_media_id),
     kind: q.qtype === "객관형" ? "choice" : q.section === "Writing" ? "essay" : "short",
     choices: Array.isArray(q.choices) ? dropEmptyTail((q.choices as unknown[]).map((c) => cleanRich(c))) : [], label: q.label_type === "alpha" ? "alpha" : "number",
-    multi: q.multi === true, bundle_id: q.bundle_id == null ? "" : String(q.bundle_id),
+    multi: q.multi === true, pick: Math.max(1, Number(q.pick) || 1), bundle_id: q.bundle_id == null ? "" : String(q.bundle_id),
   }));
   const p = (r.paper ?? {}) as J;
   return { title: String(p.title ?? ""), time_limit_min: Number(p.time_limit_min) || 0, remaining_sec: r.remaining_sec == null ? null : Number(r.remaining_sec),
-    name: String(r.name ?? ""), questions, bundles, answers: { ...((r.responses ?? {}) as Record<string, string>) } };
+    name: String(r.name ?? ""), questions, bundles, answers: { ...((r.responses ?? {}) as Record<string, string>) },
+    audio_urls: Object.fromEntries(Object.entries((r.audio_urls ?? {}) as Record<string, unknown>).filter(([, u]) => typeof u === "string" && u)) as Record<string, string> };
 }
 
 export const diagClient: DiagExamClient = {

@@ -5,6 +5,7 @@ import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시�
 import { deepStrictEqual as eq } from "node:assert";
 import { race, same } from "./race.ts";
 import { AI, type J, no, ok200, opts, world } from "./diag_world.ts";
+import { secretPaths } from "../../supabase/functions/api/lib/diag_exam_rules.ts";
 
 const Wd = await world(8109, 8110);
 const { sql, W, key, accounts, paper, begin, issue, call } = Wd;
@@ -212,6 +213,19 @@ Deno.test({ name: "경합: 같은 항목 되살리기 둘 → 하나만 되살�
     calls: same(2, (P: J) => W("owner", "bankRecordsClear", { id: P.pid, name: P.name })),
     check: async (_rs, P) => { eq((await sql`select count(*)::int as n from bank.trash where paper_id = ${P.pid} and kind = 'records'`)[0].n, 1, "상자에 한 줄"); },
   });
+}});
+
+Deno.test({ name: "응시 화면 자료: 복수정답은 고를 수(pick) · 듣기 미리 받기 주소는 남은 횟수가 있을 때만 · 비밀 칸 없음", ...opts, fn: async () => {
+  const P = await paper("가상 응시 자료");
+  const b = await begin(P.pid, "가상미리받기");
+  const r = ok200(await call({ action: "diagLoad", session: b.session }));
+  eq(secretPaths(r), []);
+  const pick = Object.fromEntries((r.questions as J[]).map((q) => [q.id, q.pick]));
+  eq([pick[P.q[0]], pick[P.q[3]]], [1, 2], "정답 1,3 → 2개");
+  eq(Object.keys(r.audio_urls), [String(P.bundle)]);
+  ok200(await call({ action: "diagAudioPlay", session: b.session, bundle_id: P.bundle }));
+  ok200(await call({ action: "diagAudioPlay", session: b.session, bundle_id: P.bundle }));
+  eq(ok200(await call({ action: "diagLoad", session: b.session })).audio_urls, {}, "다 들은 듣기는 주소 없음");
 }});
 
 Deno.test({ name: "닫기", ...opts, fn: async () => { await sql.end(); } });

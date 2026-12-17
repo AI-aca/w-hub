@@ -55,7 +55,14 @@
 .dx-short{width:100%;height:44px;border:1px solid var(--input-line);border-radius:var(--r-m);padding:0 var(--sp-3);font-size:var(--fs-l);box-sizing:border-box;background:var(--panel)}
 .dx-essay{width:100%;min-height:200px;border:1px solid var(--input-line);border-radius:var(--r-m);padding:var(--sp-3);font-size:var(--fs-l);line-height:1.7;box-sizing:border-box;background:var(--panel);resize:none}
 .dx-count{text-align:right;margin:var(--sp-1) 0 0}
-.dx-move{justify-content:space-between}
+.dx-move{justify-content:space-between;align-items:center}
+/* 쪽 모양(한 쪽 여러 문항 · 열 수) */
+.dx-lay{display:inline-flex;align-items:center;gap:var(--sp-2);font-size:var(--fs-s);color:var(--ink2)}
+.dx-lay label{display:inline-flex;align-items:center;gap:var(--sp-1)}
+.dx-qs{display:grid;gap:var(--sp-3);grid-template-columns:minmax(0,1fr);align-items:start}
+.dx-qs.c2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.dx-own{margin-bottom:var(--sp-3);padding-bottom:var(--sp-3);border-bottom:1px solid var(--line)}
+.dx-pick{margin:0 0 var(--sp-1)}
 
 /* 제출 확인 창(화면 안 겹침) */
 .dx-scrim{position:fixed;inset:0;z-index:var(--z-modal);background:var(--scrim);display:flex;align-items:center;justify-content:center;padding:var(--sp-4)}
@@ -65,5 +72,6 @@
   .dx-main{padding:var(--sp-3)}
   .dx-card{margin-top:var(--sp-4);padding:var(--sp-4)}
   .dx-body{grid-template-columns:minmax(0,1fr)}
+  .dx-qs.c2{grid-template-columns:minmax(0,1fr)}
   .dx-top{padding:0 var(--sp-3)}
 }

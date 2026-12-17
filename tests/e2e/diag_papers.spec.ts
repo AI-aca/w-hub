@@ -2,7 +2,9 @@
 // 차례: ① 서식(밑줄·굵게) — 문항 창 막대로 밑줄 → 목록·응시 화면에 그대로 · 붙여넣기 정리 · 기호 고르기 · DB 에 바로 넣은 위험한 글도 응시 화면에서 실행되지 않음
 import { expect, test, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter } from "./daily_kit";
-import { diagAccounts, diagIssue, diagPaper, diagTake, WS } from "./diag_kit";
+import { diagAccounts, diagAudio, diagIssue, diagPaper, diagTake, WS } from "./diag_kit";
+import { API } from "./urls";
+import { readFileSync } from "node:fs";
 import { prepare, resetDb } from "./fixtures";
 import { execFileSync } from "node:child_process";
 
@@ -14,7 +16,7 @@ const S: J = {};
 const url = (scr: string, p?: number) => `/#/${WS}/diag/${scr}${p ? `?p=${p}` : ""}`;
 const dlg = (page: Page, name: string) => page.getByRole("dialog", { name });
 /** 위험한 글이 실행되면 남는 표시(창 띄우기 포함)를 지킨다 */
-const watchXss = (page: Page) => { page.on("dialog", (d) => { S.alerted = d.message(); void d.dismiss(); }); };
+const watchXss = (page: Page) => { page.on("dialog", (d) => { if (d.type() === "beforeunload") { void d.accept(); return; } S.alerted = d.message(); void d.dismiss(); }); };
 const xssRan = (page: Page) => page.evaluate(() => (window as unknown as { __xss?: unknown }).__xss ?? null);
 
 test("준비: 계정 · 가상 시험지(문항 넷)", async ({ request }) => {
@@ -259,4 +261,73 @@ test("⑥ 문항 삭제 → 되살리기로 같은 자리 · 복사 창(구분 B
   await page.getByTestId("diag-trash").getByTestId("diag-trash-restore").first().click();
   await expect(page.getByTestId("diag-trash")).toContainText("되살릴 것이 없습니다");
   expect(((await apiCall(request, "diagAttempts", { paper_id: P.pid }, S.T.owner, WS)).rows as J[]).length).toBe(1);
+});
+
+/** 무음 WAV(초) — 듣기 소리 대신 */
+function silentWav(sec: number): Buffer {
+  const rate = 8000, n = rate * sec, b = Buffer.alloc(44 + n, 0x80);
+  b.write("RIFF", 0); b.writeUInt32LE(36 + n, 4); b.write("WAVEfmt ", 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22);
+  b.writeUInt32LE(rate, 24); b.writeUInt32LE(rate, 28); b.writeUInt16LE(1, 32); b.writeUInt16LE(8, 34); b.write("data", 36); b.writeUInt32LE(n, 40);
+  return b;
+}
+
+test("⑦ 응시 화면: 한 쪽 3문항·2열(이 PC 에 남음) · 복수정답은 정답 수만큼 · 듣기 미리 받기 · 창 닫기 경고 · 제출이 안 되면 답 파일 내려받기", async ({ page, request }) => {
+  const P = await diagPaper(request, S.T.owner, "가상 응시 모양", 30);
+  await diagAudio(request, S.T.owner, P.pid, P.q[0]);
+  const c = await diagIssue(request, S.T.de, P.pid, "가상파일생");
+  await prepare(page);
+  await page.route((u) => u.href.includes("/storage/v1/object/sign/"), (r) => r.fulfill({ contentType: "audio/wav", headers: { "access-control-allow-origin": "*" }, body: silentWav(3) }));
+  let cutSubmit = false;
+  await page.route((u) => u.href === API, (r) => (cutSubmit && (r.request().postDataJSON() as J | null)?.action === "diagSubmit" ? r.abort("internetdisconnected") : r.fallback()));
+  await page.goto("/?diag=1");
+  await page.getByLabel("입장 코드", { exact: true }).fill(c.code);
+  await page.getByLabel("이름", { exact: true }).fill("가상파일생");
+  await page.getByRole("button", { name: "입장" }).click();
+  const who = page.getByRole("region", { name: "응시자 확인" });
+  await who.getByRole("button", { name: "소리 확인" }).click();
+  await who.getByRole("checkbox", { name: "소리가 잘 들렸습니다" }).check({ timeout: 10_000 });
+  await who.getByRole("button", { name: "시험 시작" }).click();
+  // 쪽 모양
+  await page.getByTestId("dx-size").selectOption("3");
+  await expect(page.getByTestId("dx-q")).toHaveCount(3);
+  await page.getByTestId("dx-cols").selectOption("2");
+  await expect(page.locator(".dx-qs.c2").first()).toBeVisible();
+  // 복수정답(2번 = 정답 둘): 둘을 고르면 남은 보기는 막힘
+  const q2 = page.locator("#dx-q-" + P.q[1]);
+  await expect(q2).toContainText("정답 2개를 고르세요.");
+  await q2.getByRole("checkbox", { name: /가상 가/ }).check();
+  await q2.getByRole("checkbox", { name: /가상 다/ }).check();
+  await expect(q2.getByRole("checkbox", { name: /가상 나/ })).toBeDisabled();
+  await expect(q2).toContainText("2 / 2");
+  await shot(page, "exam_layout_1440");
+  // 듣기: 미리 받은 소리(이 화면 안 주소)로 틂 — 횟수는 서버가 셈
+  await page.waitForLoadState("networkidle");
+  await page.locator(".dx-audio").getByRole("button", { name: "듣기" }).click();
+  await expect(page.locator("audio.dx-player")).toHaveAttribute("src", /^blob:/);
+  await expect(page.locator(".dx-audio")).toContainText("남은 듣기 1 / 2번");
+  // 새로 고침 → 창 닫기 경고가 한 번 뜸(받으면 이어서 열림 — 쪽 모양 그대로)
+  const kinds: string[] = [];
+  page.on("dialog", (d) => { kinds.push(d.type()); void d.accept(); });
+  await page.reload();
+  expect(kinds).toEqual(["beforeunload"]);
+  await expect(page.getByTestId("dx-size")).toHaveValue("3");
+  await expect(page.getByTestId("dx-q")).toHaveCount(3);
+  // 제출이 끊기면 [답 파일 내려받기]
+  await page.getByLabel("3번 답").fill("가상 파일 답");
+  cutSubmit = true;
+  await page.locator(".dx-bar").getByRole("button", { name: "제출" }).click();
+  const box = page.getByRole("dialog", { name: "제출할까요?" });
+  await box.getByRole("button", { name: "제출" }).click();
+  await expect(box.getByRole("alert")).toContainText("제출하지 못했습니다");
+  const [dl] = await Promise.all([page.waitForEvent("download"), box.getByTestId("dx-download").click()]);
+  expect(dl.suggestedFilename()).toMatch(/^가상파일생\(\d{4}-\d\d-\d\d\)\.txt$/);
+  const text = readFileSync(await dl.path(), "utf8");
+  expect(text).toContain("2번: ① ③");
+  expect(text).toContain("3번: 가상 파일 답");
+  expect(text).not.toContain("모범");
+  // 다시 이어지면 제출됨(창 닫기 경고 없음)
+  cutSubmit = false;
+  await box.getByRole("button", { name: "제출" }).click();
+  await expect(page.getByRole("button", { name: "다음 응시자" })).toBeVisible();
+  expect(kinds).toEqual(["beforeunload"]);
 });
