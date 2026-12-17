@@ -4,6 +4,7 @@ import { api } from "../../../shared/core/api";
 import { markQ } from "../../../shared/core/route";
 import { errMsg, toast } from "../../../shared/ui/ui";
 import type { App } from "../../../shell/app";
+import { richPlain } from "../../../shared/core/rich_text";
 
 export interface Paper {
   id: number; name: string; classification: string; target_grade: string; time_limit_min: number; sort: number;
@@ -106,8 +107,8 @@ export async function needUrls(app: App, ids: (number | null)[], redraw?: () => 
 
 /** 배점 보이기(0.5 단위) */
 export const pts = (n: number): string => (Number.isInteger(n) ? String(n) : n.toFixed(1));
-/** 글 칸 한 줄 요약(태그는 글자로 보이지 않게 뺀다 — 화면은 글자로만 그린다) */
+/** 글 칸 한 줄 요약(서식은 빼고 글자만 — 정렬·고르기 칸·짧은 이름) */
 export const plain = (s: string, n = 60): string => {
-  const t = s.replace(/<[^>]*>/g, " ").replace(/&#?\w+;/g, " ").replace(/\s+/g, " ").trim();
+  const t = richPlain(s);
   return t.length > n ? t.slice(0, n) + "…" : t;
 };

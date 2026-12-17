@@ -5,9 +5,15 @@ import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { resendOf } from "../../lib/resend.ts";
-import { accessMap, ROLE_RANK } from "../../lib/perm.ts";
 import { fail } from "../../lib/util.ts";
 import { BANK, lockPaper, oneOf, paperOf, textIn, verIn, VIEW_AREAS } from "../../lib/bank_data.ts";
+import { copyRecords } from "../../lib/bank_copy.ts";
+import { toTrashClear } from "../../lib/bank_trash.ts";
+import { areaOpen } from "../../lib/area_open.ts";
+import type { Me } from "../../lib/auth.ts";
+
+/** 이 작업공간 문제은행 관리 권한인지(원장 포함) */
+const isAdmin = async (tx: Tx, me: Me, ws: string) => !!(await areaOpen(tx, me, ws, BANK, "admin"));
 
 const yearKst = () => Number(new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 4));
 interface PaperValues { name: string; classification: string; target_grade: string; time_limit_min: number }
@@ -51,8 +57,7 @@ export default [
     name: "bankPapers", who: { area: VIEW_AREAS, need: "viewer" },
     run: async ({ tx, ws, me, body }) => {
       const del = body.deleted === true;
-      const mine = (await accessMap(tx, me))[ws]?.[BANK];
-      if (del && (!mine || ROLE_RANK[mine.role] < ROLE_RANK.admin)) fail("지운 시험지는 문제은행 관리 권한이 있어야 볼 수 있습니다.", 403, "forbidden");
+      if (del && !(await isAdmin(tx, me, ws))) fail("지운 시험지는 문제은행 관리 권한이 있어야 볼 수 있습니다.", 403, "forbidden");
       return { ok: true, rows: await paperList(tx, ws, del) };
     },
   }),
@@ -75,7 +80,10 @@ export default [
       const p = await paperOf(tx, ws, body.id, true, true);
       if (verIn(body.ver) !== p.ver) return { ok: true, conflict: true, rows: await paperList(tx, ws, false) };
       if (await dupName(tx, ws, v.name, p.id)) fail(`'${v.name}' 시험지가 이미 있습니다. 다른 이름을 넣으세요.`, 409, "exists");
-      await tx`update bank.papers set name = ${v.name}, classification = ${v.classification}, target_grade = ${v.target_grade}, time_limit_min = ${v.time_limit_min},
+      // 구분(A/B)은 만들 때만 정한다(원본 saveCat: 고치기 때 칸 잠김 — 대조서 S-16). 바꾸려면 다른 구분으로 복사본을 만든다.
+      const [cur] = await tx`select classification from bank.papers where id = ${p.id}`;
+      if (cur.classification !== v.classification) fail("시험지 구분은 만든 뒤에 바꿀 수 없습니다. 다른 구분이 필요하면 복사본을 만들 때 고르세요.", 409, "locked");
+      await tx`update bank.papers set name = ${v.name}, target_grade = ${v.target_grade}, time_limit_min = ${v.time_limit_min},
                ver = ver + 1, updated_by = ${me.email}, updated_at = now() where id = ${p.id}`;
       if (p.assessment_id) await tx`update assess.assessments set title = ${v.name}, ver = ver + 1, updated_by = ${me.email}, updated_at = now() where id = ${p.assessment_id}`;
       await log(tx, me.email, "시험지 고치기", { id: p.id }, ws, BANK);
@@ -83,7 +91,8 @@ export default [
     },
   }),
 
-  /** 복사(원본 COPY_EXAM): { id, client_key, name? } → 새 시험지(문항·묶음 그대로, 그림·소리 파일은 같은 파일을 함께 가리킴) */
+  /** 복사(원본 COPY_EXAM · 대조서 S-17): { id, client_key, name? | values?(이름·구분·학년·시간), questions?(문항·묶음 복사, 기본 예), records?(학생 기록 복사, 기본 아니오 — 관리) }
+   *  → 새 시험지(그림·소리 파일은 같은 파일을 함께 가리킴) */
   defineAction({
     name: "bankPaperCopy", who: { area: BANK, need: "editor" },
     run: async ({ tx, ws, me, body }) => {
@@ -95,26 +104,36 @@ export default [
       const rs = await resendOf(tx, ws, "bankPaperCopy", body.client_key, me.email);
       if (rs.had) return { ok: true, again: true, id: Number(rs.had), rows: await paperList(tx, ws, false) };
       const [src] = await tx`select classification, target_grade, time_limit_min from bank.papers where id = ${p.id}`;
-      const name = body.name ? textIn(body.name, 80, "시험지 이름", true) : `${p.name} (복사본)`.slice(0, 80);
+      const withQ = body.questions !== false, withR = body.records === true;
+      if (withR && !(await isAdmin(tx, me, ws))) fail("학생 기록 복사는 문제은행 관리 권한이 있어야 합니다.", 403, "forbidden");
+      const v = body.values != null ? valuesIn(body.values)
+        : { name: body.name ? textIn(body.name, 80, "시험지 이름", true) : `${p.name} (복사본)`.slice(0, 80), classification: src.classification, target_grade: src.target_grade, time_limit_min: src.time_limit_min };
+      const name = v.name;
       if (!name) fail("시험지 이름을 넣으세요.");
       if (await dupName(tx, ws, name)) fail(`'${name}' 시험지가 이미 있습니다. 다른 이름을 넣으세요.`, 409, "exists");
-      const id = await insertPaper(tx, ws, me.email, { name, classification: src.classification, target_grade: src.target_grade, time_limit_min: src.time_limit_min }, await nextSort(tx, ws));
-      const map = new Map<number, number>();
-      for (const b of await tx`select id::int as id from bank.bundles where paper_id = ${p.id} order by sort, id`) {
+      const id = await insertPaper(tx, ws, me.email, v, await nextSort(tx, ws));
+      const map = new Map<number, number>(), qmap = new Map<number, number>();
+      if (withQ) for (const b of await tx`select id::int as id from bank.bundles where paper_id = ${p.id} order by sort, id`) {
         const [nb] = await tx`insert into bank.bundles (paper_id, title, body_html, image_media_id, audio_media_id, audio_max_play, linked_nos, sort, created_by, updated_by)
           select ${id}, title, body_html, image_media_id, audio_media_id, audio_max_play, linked_nos, sort, ${me.email}, ${me.email} from bank.bundles where id = ${b.id}
           returning id::int as id`;
         map.set(b.id as number, nb.id as number);
       }
-      const qs = await tx`select id::int as id, bundle_id::int as bundle_id from bank.questions where paper_id = ${p.id} order by no`;
+      const qs = withQ ? await tx`select id::int as id, bundle_id::int as bundle_id from bank.questions where paper_id = ${p.id} order by no` : [];
       for (const q of qs) {
-        await tx`insert into bank.questions (paper_id, no, section, sub_type, qtype, difficulty, score, title_html, passage_html, image_media_id, choices, answer, model_answer, bundle_id, label_type, created_by, updated_by)
+        const [nq] = await tx`insert into bank.questions (paper_id, no, section, sub_type, qtype, difficulty, score, title_html, passage_html, image_media_id, choices, answer, model_answer, bundle_id, label_type, created_by, updated_by)
           select ${id}, no, section, sub_type, qtype, difficulty, score, title_html, passage_html, image_media_id, choices, answer, model_answer, ${q.bundle_id == null ? null : map.get(q.bundle_id as number)!}, label_type, ${me.email}, ${me.email}
-          from bank.questions where id = ${q.id}`;
+          from bank.questions where id = ${q.id} returning id::int as id`;
+        qmap.set(q.id as number, nq.id as number);
+      }
+      let records = 0;
+      if (withR && p.assessment_id) {
+        const [na] = await tx`select assessment_id::int as a from bank.papers where id = ${id}`;
+        records = await copyRecords(tx, p.assessment_id, na.a as number, qmap, me.email);
       }
       await rs.keep(id);
-      await log(tx, me.email, "시험지 복사", { from: p.id, id, questions: qs.length }, ws, BANK);
-      return { ok: true, id, rows: await paperList(tx, ws, false) };
+      await log(tx, me.email, "시험지 복사", { from: p.id, id, questions: qs.length, records }, ws, BANK);
+      return { ok: true, id, records, rows: await paperList(tx, ws, false) };
     },
   }),
 
@@ -145,13 +164,14 @@ export default [
     },
   }),
 
-  /** 비우기(문항·묶음 모두 삭제, 시험지는 남김): { id, ver }. 올린 파일 줄은 남긴다(다른 시험지가 같은 파일을 가리킬 수 있음) */
+  /** 비우기(문항·묶음 모두 삭제, 시험지는 남김): { id, ver }. 올린 파일 줄은 남긴다(다른 시험지가 같은 파일을 가리킬 수 있음). 지운 것은 되살리기 상자에 한 묶음으로 */
   defineAction({
     name: "bankPaperClear", who: { area: BANK, need: "admin" },
     run: async ({ tx, ws, me, body }) => {
       const p = await paperOf(tx, ws, body.id, true, true);
       if (verIn(body.ver) !== p.ver) return { ok: true, conflict: true, rows: await paperList(tx, ws, false) };
       await lockPaper(tx, p.id); // 문항·묶음 저장과 차례대로
+      await toTrashClear(tx, ws, p.id, me.email);
       const q = await tx`delete from bank.questions where paper_id = ${p.id} returning id`;
       const b = await tx`delete from bank.bundles where paper_id = ${p.id} returning id`;
       await tx`update bank.papers set ver = ver + 1, updated_by = ${me.email}, updated_at = now() where id = ${p.id}`;

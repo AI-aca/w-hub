@@ -12,7 +12,9 @@ import { DIAG } from "../../lib/diag_data.ts";
 
 const MAX_PROMPT = 100_000;
 /** 답 모양(서버가 AI 답에서 읽는 이름). 지시문에 이 글자가 없으면 AI 답을 읽지 못하므로 저장을 막는다(입시 조언 지시문의 {{PAYLOAD}} 와 같은 뜻) */
-export const DIAG_PROMPT_NEEDS: Partial<Record<DiagPromptKey, string>> = { grade: "score", overall: "comment", section: "comments" };
+export const DIAG_PROMPT_NEEDS: Partial<Record<DiagPromptKey, string>> = {
+  grade: "score", overall: "comment", section: "comments", q_analyze: "difficulty", q_choices: "wrong", q_model: "answer", q_refine: "text",
+};
 const keyIn = (v: unknown): DiagPromptKey => {
   const k = String(v ?? "") as DiagPromptKey;
   if (!DIAG_PROMPT_KEYS.includes(k)) fail("지시문을 고르세요.");

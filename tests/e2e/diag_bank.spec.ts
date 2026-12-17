@@ -125,7 +125,8 @@ test("시험지 만들기 → 문항 셋(객관형 정답 둘 · 주관형 · 0.
 test("관리: 시험지 복사 → 삭제 → 삭제한 시험지 보기에서 되살리기", async ({ page, request }) => {
   await openAs(page, "db-ad@test.kr", url("papers"));
   await page.getByTestId("diag-papers").getByText("가상 레벨 진단 A").click();
-  await dlg(page, "시험지 고치기").getByRole("button", { name: "복사본 만들기" }).click();
+  await dlg(page, "시험지 고치기").getByTestId("diag-paper-copy").click(); // 복사 창(이름·구분·학년·시간·문항·학생 기록 — 기본은 문항만 복사)
+  await dlg(page, "시험지 복사").getByTestId("diag-copy-go").click();
   await expect(page.getByTestId("diag-papers")).toContainText("가상 레벨 진단 A (복사본)");
   await page.getByTestId("diag-papers").getByText("가상 레벨 진단 A (복사본)").click();
   await dlg(page, "시험지 고치기").getByRole("button", { name: "삭제" }).click();

@@ -22,7 +22,7 @@ async function list(tx: Tx, ws: string, paperId: number | null) {
       s.time_limit_min, s.code_expires_at, s.started_at, s.submitted_at, s.created_at, s.attempt_id::int as attempt_id, s.ver, coalesce(u.name, s.created_by) as created_by_name,
       case when s.revoked_at is null then '' when s.revoked_by = ${BY} then 'fails' else 'teacher' end as revoke_why
     from assess.diag_sessions s join bank.papers p on p.id = s.paper_id left join core.users u on u.email = s.created_by
-    where s.workspace_id = ${ws} and (${paperId}::bigint is null or s.paper_id = ${paperId}) order by s.created_at desc, s.id desc limit 300`;
+    where s.workspace_id = ${ws} and s.cleared_at is null and (${paperId}::bigint is null or s.paper_id = ${paperId}) order by s.created_at desc, s.id desc limit 300`;
 }
 const sessionOfWs = async (tx: Tx, ws: string, id: unknown) => {
   const [s] = await tx`select id::int as id, status, attempt_id::int as attempt_id, ver from assess.diag_sessions where id = ${numIn(id, "응시 번호")} and workspace_id = ${ws} for update`;

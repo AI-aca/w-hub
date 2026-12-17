@@ -12,7 +12,7 @@
 /* 문항 창: 보기 줄(정답 켜기 · 번호 · 글 · 빼기) */
 .diag-choices{display:flex;flex-direction:column;gap:var(--sp-dense)}
 .diag-choice{display:flex;align-items:center;gap:var(--sp-2)}
-.diag-choice>input{flex:1 1 auto;min-width:0}
+.diag-choice>input,.diag-choice>.rich-ed{flex:1 1 auto;min-width:0}
 .diag-ok{display:inline-flex;align-items:center;gap:var(--sp-1);min-width:44px}
 /* 파일 칸: 미리보기 · 고르기 */
 .diag-media-now{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2)}

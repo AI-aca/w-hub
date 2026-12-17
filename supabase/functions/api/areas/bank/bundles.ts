@@ -3,9 +3,10 @@
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
+import { toTrashBundle } from "../../lib/bank_trash.ts";
 import { resendOf } from "../../lib/resend.ts";
 import { fail, numIn } from "../../lib/util.ts";
-import { BANK, lockPaper, mediaIn, paperOf, paperParts, relink, textIn, verIn } from "../../lib/bank_data.ts";
+import { BANK, lockPaper, mediaIn, paperOf, paperParts, relink, richIn, verIn } from "../../lib/bank_data.ts";
 
 const out = async (tx: Tx, ws: string, paperId: number, extra: Record<string, unknown> = {}) => ({ ok: true, ...extra, ...(await paperParts(tx, ws, paperId)) });
 async function bundleOf(tx: Tx, ws: string, id: unknown) {
@@ -39,7 +40,7 @@ export default [
       const play = raw == null || raw === 0 || (typeof raw === "string" && /^\s*0*\s*$/.test(raw)) ? 1 : raw;
       const maxPlay = typeof play === "number" ? play : typeof play === "string" && /^\s*\d+\s*$/.test(play) ? Number(play) : NaN;
       if (!Number.isInteger(maxPlay) || maxPlay < 1 || maxPlay > 20) fail("최대 재생 횟수는 1부터 20까지 정수로 넣으세요(0·빈칸은 1번).");
-      const vals = { title: textIn(v.title ?? "", 2000, "묶음 질문"), body_html: textIn(v.body_html ?? "", 100000, "묶음 지문") };
+      const vals = { title: richIn(v.title, 2000, "묶음 질문"), body_html: richIn(v.body_html, 100000, "묶음 지문") };
       const isNew = body.id == null || body.id === "";
       const paperId = isNew ? (await paperOf(tx, ws, body.paper_id)).id : (await bundleOf(tx, ws, body.id)).paper_id;
       await lockPaper(tx, paperId);
@@ -84,6 +85,7 @@ export default [
       const [b] = await tx`select id::int as id, ver from bank.bundles where id = ${b0.id}`;
       if (!b) fail("이미 삭제한 묶음입니다. 새로 불러온 뒤 다시 하세요.", 404, "not_found");
       if (verIn(body.ver) !== b.ver) return await out(tx, ws, b0.paper_id, { conflict: true });
+      await toTrashBundle(tx, ws, b0.paper_id, b.id, me.email);
       await tx`update bank.questions set bundle_id = null, ver = ver + 1, updated_by = ${me.email}, updated_at = now() where bundle_id = ${b.id}`;
       await tx`delete from bank.bundles where id = ${b.id}`;
       await log(tx, me.email, "묶음 삭제", { paper_id: b0.paper_id, id: b.id }, ws, BANK);
