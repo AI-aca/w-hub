@@ -1,5 +1,6 @@
 // 응시 화면 ② 시험: 위 띠(시험지·남은 시간·푼 문항 수) · 왼쪽 지문·듣기(남은 듣기 횟수) · 오른쪽 문항(객관식·주관식·서술형 답) ·
 //   문항 번호판·이전/다음 · [제출] 확인 창. 그리기만 한다(서버 부르기·시간 세기·저장은 exam.ts).
+//   듣기 소리(<audio>)는 문항 칸 밖 한 자리에 둔다 — 같은 묶음의 다른 문항으로 옮겨도 같은 소리 칸이 남아 끊기지 않는다.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { grow } from "../../../shared/ui/textbox";
@@ -17,6 +18,7 @@ export interface PaperActions {
   go: (idx: number) => void;
   answer: (qid: string, v: string) => void;
   play: (bundleId: string) => void;
+  /** 듣기 소리가 끝남·못 틂 */ ended: () => void;
   askSubmit: () => void; cancelSubmit: () => void; submit: () => void;
 }
 const NUM = ["①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧", "⑨", "⑩"];
@@ -32,10 +34,10 @@ export const answered = (s: PaperState): number => s.paper.questions.filter((q) 
 
 function listen(b: ExamBundle, s: PaperState, on: PaperActions): TemplateResult {
   const left = Math.max(0, b.max_play - b.played), now = s.audio?.bundle === b.id ? s.audio : null;
+  // 듣는 중에는 [듣기]를 막는다(다시 누르면 처음부터 다시 틀며 횟수만 하나 더 줄어든다)
   return html`<div class="dx-audio" role="group" aria-label="듣기">
-    <button class="btn pri" ?disabled=${left <= 0 || s.audioBusy || s.submitting} @click=${() => on.play(b.id)}>${left <= 0 ? "듣기를 다 썼습니다" : s.audioBusy ? "불러오는 중…" : "듣기"}</button>
+    <button class="btn pri" ?disabled=${left <= 0 || s.audioBusy || s.submitting || !!now} @click=${() => on.play(b.id)}>${now ? "듣는 중…" : left <= 0 ? "듣기를 다 썼습니다" : s.audioBusy ? "불러오는 중…" : "듣기"}</button>
     <span class="dx-left" aria-live="polite">남은 듣기 <b>${left}</b> / ${b.max_play}번</span>
-    ${now?.url ? html`<audio class="dx-player" src=${now.url} autoplay aria-label="듣기 소리"></audio>` : nothing}
   </div>`;
 }
 
@@ -100,6 +102,7 @@ export function paperView(s: PaperState, on: PaperActions): TemplateResult {
       ${s.saveNote ? html`<span class="note dx-save" role="status">${s.saveNote}</span>` : nothing}
       <button class="btn pri" ?disabled=${s.submitting} @click=${on.askSubmit}>제출</button>
     </header>
+    ${s.audio?.url ? html`<audio class="dx-player" src=${s.audio.url} autoplay aria-label="듣기 소리" @ended=${on.ended} @error=${on.ended}></audio>` : nothing}
     <nav class="dx-nums" aria-label="문항 번호">${qs.map((x, i) => html`<button class="dx-num ${i === s.idx ? "now" : ""} ${(s.answers[x.id] ?? "").trim() ? "ans" : ""}"
       aria-label=${`${x.no}번${(s.answers[x.id] ?? "").trim() ? " (답함)" : ""}`} aria-current=${i === s.idx ? "true" : "false"} @click=${() => on.go(i)}>${x.no}</button>`)}</nav>
     <div class="dx-body">
