@@ -5,6 +5,9 @@
 //     script·style 같은 태그는 안의 글까지 버리고, 그 밖의 태그는 껍데기만 벗긴다(글은 남김). 문단(p·div 등)은 줄바꿈으로.
 //     원본과 일부러 다름: 원본 저장본에 남아 있던 다른 글자 모양(색·크기·가운데 정렬)은 버린다 — 굵게·기울임·밑줄만 태그로 살린다.
 //   화면은 이 결과를 다시 richTree 로 나무로 풀어 정해진 태그만 그린다(innerHTML 을 쓰지 않음 — 거름이 둘).
+//   알 수 없는 꺾쇠는 글자로 남긴다(검수 Rv279 낮음 2): 예전에 날글로 저장한 "<A>와 <B>" "<Note>" 같은 글(옮겨 온 옛 문항 포함)이
+//     태그로 읽혀 사라지지 않게 — HTML 태그 이름이 아니거나, 속성 없는 대문자 한 글자(<A> <B> <I> <P>)는 태그가 아니라 글자다.
+//     대문자 한 글자라도 속성이 있거나(<B CLASS=x>) 그 태그를 닫는 짝(</B>)이면 태그로 본다. 글자로 남긴 꺾쇠는 &lt; &gt; 로 바뀌어 실행될 자리가 없다.
 
 /** 남기는 태그(원본 이름 → 내보내는 이름) */
 const KEEP: Record<string, RichTag> = {
@@ -15,6 +18,15 @@ export type RichTag = "b" | "i" | "u" | "s" | "sub" | "sup" | "ul" | "ol" | "li"
 const BLOCK = new Set(["p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "tr", "table", "section", "article", "header", "footer", "pre", "hr"]);
 /** 안의 글까지 버리는 태그 */
 const DROP = new Set(["script", "style", "iframe", "object", "noscript", "template", "svg", "math", "textarea", "select", "head", "title", "xml", "frameset", "noembed"]);
+/** 껍데기만 벗기는 HTML 태그 이름(이 밖의 이름은 글자 — 이름에 : 나 - 가 든 워드(o:p)·사용자 태그는 태그로 본다) */
+const KNOWN = new Set([...Object.keys(KEEP), ...BLOCK, ...DROP, "br", "span", "a", "font", "img", "input", "button", "label", "details", "summary", "mark", "small", "big",
+  "code", "kbd", "samp", "var", "cite", "q", "dfn", "abbr", "time", "data", "tt", "center", "nav", "main", "aside", "figure", "figcaption", "picture", "source",
+  "video", "audio", "track", "embed", "canvas", "map", "area", "form", "fieldset", "legend", "option", "optgroup", "datalist", "output", "progress", "meter", "dialog",
+  "menu", "dl", "dt", "dd", "thead", "tbody", "tfoot", "td", "th", "caption", "col", "colgroup", "wbr", "bdi", "bdo", "ruby", "rt", "rp", "link", "meta", "base",
+  "body", "html", "frame", "marquee", "blink", "image", "xmp", "plaintext", "listing", "slot", "search", "hgroup", "address", "param", "applet", "basefont",
+  "noframes", "isindex", "keygen", "nobr", "acronym", "u", "s"]);
+/** 글자로 남길 꺾쇠 덩어리 → 문자 참조(이미 있는 참조는 그대로) */
+const asText = (t: string) => t.replace(/&(?!(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[a-zA-Z][a-zA-Z0-9]{1,31});)/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 const TOKEN = /<!--[\s\S]*?(?:-->|$)|<!\[CDATA\[[\s\S]*?(?:\]\]>|$)|<![^>]*>?|<\?[^>]*>?|<\/?([a-zA-Z][a-zA-Z0-9:-]*)((?:[^>"']|"[^"]*"|'[^']*')*)>|<|>|&(?:#[0-9]{1,7};|#[xX][0-9a-fA-F]{1,6};|[a-zA-Z][a-zA-Z0-9]{1,31};)?|[^<>&]+/g;
 
@@ -45,6 +57,8 @@ export function cleanRich(raw: unknown): string {
     const tok = m[0];
     if (m[1]) {
       const name = m[1].toLowerCase(), end = tok[1] === "/", attrs = m[2] ?? "", self = /\/\s*$/.test(attrs);
+      const letter = /^[A-Z]$/.test(m[1]) && !attrs.trim() && !(end && stack.some((x) => x.name === name)); // <A> <B> 같은 옛 글(닫는 짝이면 태그)
+      if (!DROP.has(name) && (letter || !(KNOWN.has(name) || /[:-]/.test(name)))) { lineStart = false; out.push(asText(tok)); continue; }
       if (DROP.has(name)) {
         if (!end && !self) { // 닫는 태그까지 통째로 버림(없으면 끝까지)
           const close = new RegExp(`</${name}\\s*>`, "ig");

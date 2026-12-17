@@ -1,17 +1,30 @@
 // 붙여 넣은 시험지 글 → 문항·보기·정답·묶음 지문으로 나누기(대조서 B-24 — 원본 옛 온라인 진단 parseAndPopulateBuilder L13883 · parseChoicesSmart L13981).
 //   원본 규칙: 줄 맨 앞 "1." "Q1)" "문항 1." = 새 문항 · 그 뒤 줄은 질문에 잇다가 질문이 80자를 넘거나 '?'·':' 로 끝나면 문항 안 지문 ·
 //   보기 표시(① (1) [A] 1))가 나오면 보기 · 첫 문항 앞의 글은 묶음 지문 · 보기가 둘 이상이면 객관형, 아니면 주관형 · 보기는 다섯까지.
-//   W-HUB 가 더한 것(일부러 다름): "정답: ③" 줄을 정답으로 읽음 · "[1~3] 다음 글을 읽고…" 머리는 그 번호 문항의 묶음 · 보기 열 개까지 ·
+//   W-HUB 가 더한 것(일부러 다름): "정답: ③" 줄을 정답으로 읽음(줄 전체 꼴이 맞을 때만 — 아래 answerLine. 읽은 줄은 미리 보기에 원문째 보이고 [정답 줄 아님]으로 되돌림) · "[1~3] 다음 글을 읽고…" 머리는 그 번호 문항의 묶음 · 보기 열 개까지 ·
 //   '…시오.'·'…세요.' 로 끝난 질문 뒤 줄도 지문 · 보기 줄 "1)" 은 보기 차례 번호가 맞을 때만 보기(아니면 새 문항).
 //   화면에 그리기 전 미리 보기만 만든다(저장은 선생님이 보고 [더하기]를 눌러야 — 서버 bankQuestionBulk).
 
-export interface ParsedQ { no: string; title: string; passage: string; choices: string[]; answer: string; bundle: number | null }
+/** answerLine = 정답으로 읽은 원문 줄(없으면 "") · answerAt = 그 줄 번호(0부터, 붙여 넣은 글 기준 — [정답 줄 아님]에서 씀) */
+export interface ParsedQ { no: string; title: string; passage: string; choices: string[]; answer: string; bundle: number | null; answerLine: string; answerAt: number }
 export interface ParsedBundle { title: string; body: string; from: number | null; to: number | null }
 export interface Parsed { bundles: ParsedBundle[]; questions: ParsedQ[] }
 
 const QSTART = /^(?:Q|Question|문항)?\s*(\d{1,3})\s*[.)]\s*(.*)$/i;
 const RANGE = /^\[\s*(\d{1,3})\s*[-~∼～]\s*(\d{1,3})\s*\]\s*(.*)$/;
-const ANSWER = /^(?:정답|답|answer|ans)\s*[:：.)]?\s*(.+)$/i;
+/** 정답 표시 + 꼭 있는 구분 글자(: ： )) + 답 */
+const ANSWER = /^(?:정답|답|answers?|ans)\s*[:：)]\s*(.+)$/i;
+/** 구분 글자가 빈칸·마침표뿐이면 뒤가 보기 표시·번호·글자 하나씩만일 때만 정답("답 ③" "Ans. 2, 4" "답 A, C") */
+const ANSWER_SOFT = /^(?:정답|답|answers?|ans)(?:\s*\.\s*|\s+)(.+)$/i;
+const ANS_TOK = String.raw`(?:[①-⑩ⓐ-ⓔ]|\(\s*(?:\d{1,2}|[A-Ja-j])\s*\)|\d{1,2}번?(?!\d)|[A-Ja-j](?![A-Za-z]))`;
+const ONLY_TOKENS = new RegExp(`^${ANS_TOK}(?:\\s*[,·/]?\\s*${ANS_TOK})*\\s*\\.?$`);
+/** 줄이 정답 줄이면 답 글(아니면 null). 영어 지문의 "Another …" "Answer the …" · "답하시오" 같은 줄은 정답이 아니다 */
+export function answerLine(line: string): string | null {
+  const m = ANSWER.exec(line);
+  if (m) return m[1].trim();
+  const w = ANSWER_SOFT.exec(line);
+  return w && ONLY_TOKENS.test(w[1].trim()) ? w[1].trim() : null;
+}
 const CIRCLED = "①②③④⑤⑥⑦⑧⑨⑩";
 const ALPHA_CIRCLED = "ⓐⓑⓒⓓⓔ";
 /** 보기 표시(줄 맨 앞) */
@@ -51,10 +64,11 @@ export function answerOf(raw: string, nChoices: number): string {
   return nums.sort((a, b) => a - b).join(",");
 }
 
-export function parsePaste(text: string): Parsed {
+/** notAnswer = 정답으로 읽지 않을 줄 번호(선생님이 [정답 줄 아님]을 누른 줄) */
+export function parsePaste(text: string, notAnswer: ReadonlySet<number> = new Set()): Parsed {
   const lines = text.replace(/[\uFEFF\u0000]/g, "").replace(/\r\n?/g, "\n").split("\n").map((l) => l.trim());
   const bundles: ParsedBundle[] = [], questions: ParsedQ[] = [];
-  type Q = { no: string; title: string; inner: string[]; raw: string[]; answer: string; state: 1 | 2 | 3 };
+  type Q = { no: string; title: string; inner: string[]; raw: string[]; answer: string; answerLine: string; answerAt: number; state: 1 | 2 | 3 };
   let q: Q | null = null;
   let pass: { title: string; lines: string[]; from: number | null; to: number | null } | null = null;
   const flushPass = () => {
@@ -72,15 +86,19 @@ export function parsePaste(text: string): Parsed {
       const b = bundles[i];
       if (b.from != null && b.to != null ? no >= b.from && no <= b.to : bundle == null) { bundle = i; if (b.from != null) break; }
     }
-    questions.push({ no: q.no, title: q.title.trim(), passage: q.inner.join("\n"), choices: objective ? choices : [], answer: answerOf(q.answer, objective ? choices.length : 0), bundle });
+    questions.push({ no: q.no, title: q.title.trim(), passage: q.inner.join("\n"), choices: objective ? choices : [], answer: answerOf(q.answer, objective ? choices.length : 0), bundle,
+      answerLine: q.answerLine, answerAt: q.answerAt });
     q = null;
   };
-  for (const line of lines) {
+  for (const [at, line] of lines.entries()) {
     if (!line) continue;
     const rg = RANGE.exec(line);
     if (rg) { flushQ(); flushPass(); pass = { title: rg[3], lines: [], from: Number(rg[1]), to: Number(rg[2]) }; continue; }
-    const an = ANSWER.exec(line);
-    if (an && q) { q.answer = an[1]; continue; }
+    const an = q && !notAnswer.has(at) ? answerLine(line) : null;
+    // 보기가 둘 이상인 문항에서 보기 번호로 읽히지 않는 "정답: …" 줄은 정답이 아니다(지문·보기의 대화 줄 "Answer: I think …")
+    if (an != null && q && !(q.state === 3 && splitChoices(q.raw).length >= 2 && !answerOf(an, splitChoices(q.raw).length))) {
+      q.answer = an; q.answerLine = line; q.answerAt = at; continue;
+    }
     const qm = QSTART.exec(line);
     // "1)" 로 시작해도 지금 문항의 다음 보기 번호면 보기(보기가 아직 없으면 1) 만)
     const nextChoice = !!q && /^\d{1,2}\)/.test(line) && Number(qm?.[1]) === (q.state === 3 ? splitChoices(q.raw).length : 0) + 1;
@@ -88,7 +106,7 @@ export function parsePaste(text: string): Parsed {
     if (qm && !nextChoice) {
       flushQ();
       if (pass) flushPass();
-      q = { no: qm[1], title: qm[2], inner: [], raw: [], answer: "", state: 1 };
+      q = { no: qm[1], title: qm[2], inner: [], raw: [], answer: "", answerLine: "", answerAt: -1, state: 1 };
       continue;
     }
     if (q && (choiceLine || q.state === 3)) { q.state = 3; q.raw.push(line); continue; }

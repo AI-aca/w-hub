@@ -8,13 +8,23 @@ import { AI, type J, no, ok200, opts, world } from "./diag_world.ts";
 import { secretPaths } from "../../supabase/functions/api/lib/diag_exam_rules.ts";
 
 const Wd = await world(8109, 8110);
-const { sql, W, key, accounts, paper, begin, issue, call } = Wd;
+const { sql, W, T, key, login, accounts, paper, begin, issue, call, store } = Wd;
 const R = 3;
 const QV = (o: J = {}): J => ({ section: "Reading", qtype: "객관형", difficulty: "중", score: 1, title_html: "가상 질문", choices: ["가", "나"], answer: "1", ...o });
 const nos = async (pid: number) => (await sql`select no, title_html from bank.questions where paper_id = ${pid} order by no`).map((r) => [r.no, r.title_html]);
 const newPaper = async (name: string) => (await paper(name, 30)).pid as number;
 
-Deno.test({ name: "준비: 계정", ...opts, fn: async () => { await accounts("dpp"); } });
+Deno.test({ name: "준비: 계정", ...opts, fn: async () => {
+  await accounts("dpp");
+  // ba = 문제은행 관리만 · bd = 문제은행 관리 + 성적·온라인 진단 관리(학생 기록 다루기 — 검수 Rv279 낮음 1)
+  const m = (area: string) => ({ workspace_id: "yonsei", area, role: "admin", center_ids: null });
+  for (const [u, ms] of [["ba", [m("bank")]], ["bd", [m("bank"), m("scores_diag")]]] as [string, J[]][]) {
+    const em = `dpp-${u}@test.kr`;
+    await login(em);
+    ok200(await call({ action: "userSave", token: T.owner, email: em, name: `가상${u}`, status: "approved", memberships: ms }), u);
+    T[u] = await login(em);
+  }
+} });
 
 Deno.test({ name: "한꺼번에 더하기: 맨 뒤부터 번호 · 묶음 연결 · 서식 거름 · 문항 없는 묶음은 안 만듦 · 권한", ...opts, fn: async () => {
   const pid = await newPaper("가상 한꺼번에 A");
@@ -152,7 +162,8 @@ Deno.test({ name: "학생 기록 비우기: 관리만 · 이름 다시 적기 ·
   ok200(await call({ action: "diagSubmit", session: b.session, answers: { [P.q[1]]: "apple" } }));
   const open = await issue(P.pid, "가상대기");
   no(await W("be", "bankRecordsClear", { id: P.pid, name: "가상 기록 비우기" }), 403, "편집");
-  eq(ok200(await W("owner", "bankRecordsClear", { id: P.pid, dry: true })), { ok: true, attempts: 1, sessions: 2, live: 1 });
+  no(await W("ba", "bankRecordsClear", { id: P.pid, dry: true }), 403, "문제은행 관리만(성적·온라인 진단 관리 없음)");
+  eq(ok200(await W("bd", "bankRecordsClear", { id: P.pid, dry: true })), { ok: true, attempts: 1, sessions: 2, live: 1 });
   no(await W("owner", "bankRecordsClear", { id: P.pid, name: "다른 이름" }), 400, "이름 틀림");
   ok200(await W("owner", "bankRecordsClear", { id: P.pid, name: " 가상 기록 비우기 " }));
   eq((await sql`select deleted_at is not null as d from assess.attempts where id = ${b.attempt}`)[0].d, true);
@@ -160,7 +171,8 @@ Deno.test({ name: "학생 기록 비우기: 관리만 · 이름 다시 적기 ·
   eq((ok200(await W("de", "diagSessions", { paper_id: P.pid })).rows as J[]).length, 0, "응시 관리 목록에서 숨김");
   eq(ok200(await call({ action: "diagEnter", code: open.code, name: "가상대기" }, "10.1.2.3")).reason, "locked", "폐기한 코드로 못 들어옴");
   const t = (await trashOf(P.pid)).find((x) => x.kind === "records")!;
-  ok200(await W("owner", "bankTrashRestore", { id: t.id }));
+  no(await W("ba", "bankTrashRestore", { id: t.id }), 403, "문제은행 관리만은 학생 기록 되살리기 못 함");
+  ok200(await W("bd", "bankTrashRestore", { id: t.id }));
   eq((await sql`select deleted_at from assess.attempts where id = ${b.attempt}`)[0].deleted_at, null);
   eq((ok200(await W("de", "diagSessions", { paper_id: P.pid })).rows as J[]).length, 2);
   // 그사이 따로 지웠다 되살린 응시처럼 표시 시각이 다르면 건드리지 않음 — 다시 비우고, 한 줄을 따로 지운 시각으로 바꾼 뒤 되살림
@@ -176,6 +188,7 @@ Deno.test({ name: "시험지 복사: 이름·구분·학년·시간 · 문항 �
   ok200(await call({ action: "diagSubmit", session: b.session, answers: { [P.q[1]]: "apple" } }));
   const vals = { name: "가상 복사 B", classification: "B", target_grade: "중3", time_limit_min: 50 };
   no(await W("be", "bankPaperCopy", { id: P.pid, client_key: key(), values: vals, records: true }), 403, "편집은 학생 기록 복사 못 함");
+  no(await W("ba", "bankPaperCopy", { id: P.pid, client_key: key(), values: vals, records: true }), 403, "문제은행 관리만은 학생 기록 복사 못 함");
   const r1 = ok200(await W("be", "bankPaperCopy", { id: P.pid, client_key: key(), values: { ...vals, name: "가상 복사 문항없음" }, questions: false }));
   eq((await nos(r1.id)).length, 0);
   eq((await sql`select classification, target_grade, time_limit_min from bank.papers where id = ${r1.id}`)[0], { classification: "B", target_grade: "중3", time_limit_min: 50 });
@@ -223,9 +236,27 @@ Deno.test({ name: "응시 화면 자료: 복수정답은 고를 수(pick) · 듣
   const pick = Object.fromEntries((r.questions as J[]).map((q) => [q.id, q.pick]));
   eq([pick[P.q[0]], pick[P.q[3]]], [1, 2], "정답 1,3 → 2개");
   eq(Object.keys(r.audio_urls), [String(P.bundle)]);
+  // 미리 받기 주소는 60초만(검수 Rv279 중간 1) · [듣기] 때 주소는 그대로 10분
+  const [snd] = await sql`select m.storage_path as p from bank.bundles b join bank.media m on m.id = b.audio_media_id where b.id = ${P.bundle}`;
+  const signed = (p: string) => store.signs.filter((x) => decodeURIComponent(x.path).endsWith(p)).map((x) => x.seconds);
+  eq(signed(snd.p), [60], "미리 받기 주소 수명");
   ok200(await call({ action: "diagAudioPlay", session: b.session, bundle_id: P.bundle }));
+  eq(signed(snd.p), [60, 600], "[듣기] 주소 수명");
   ok200(await call({ action: "diagAudioPlay", session: b.session, bundle_id: P.bundle }));
   eq(ok200(await call({ action: "diagLoad", session: b.session })).audio_urls, {}, "다 들은 듣기는 주소 없음");
+}});
+
+Deno.test({ name: "응시 화면 자료: 끝 쉼표 답(\"2,\")은 복수정답이 아님 · 예전 날글 꺾쇠(<A>와 <B>)는 글자로", ...opts, fn: async () => {
+  const P = await paper("가상 끝 쉼표");
+  await sql`update bank.questions set answer = '2,' where id = ${P.q[0]}`;
+  await sql`update bank.questions set answer = '1,3,' where id = ${P.q[3]}`;
+  await sql`update bank.questions set title_html = '<A>와 <B>에 들어갈 말로 알맞은 것은?' where id = ${P.q[1]}`; // 옮겨 오기·예전 글 칸처럼 날글로 들어간 꺾쇠
+  const b = await begin(P.pid, "가상끝쉼표");
+  const r = ok200(await call({ action: "diagLoad", session: b.session }));
+  const by = Object.fromEntries((r.questions as J[]).map((q) => [q.id, q]));
+  eq([by[P.q[0]].multi, by[P.q[0]].pick], [false, 1], "답 '2,' = 정답 하나");
+  eq([by[P.q[3]].multi, by[P.q[3]].pick], [true, 2], "답 '1,3,' = 정답 둘");
+  eq(by[P.q[1]].title_html, "&lt;A&gt;와 &lt;B&gt;에 들어갈 말로 알맞은 것은?");
 }});
 
 Deno.test({ name: "위험한 글 12가지: 저장(질문·지문·보기·묶음)과 응시 화면 자료 모두 허용 태그만(속성 없음)", ...opts, fn: async () => {

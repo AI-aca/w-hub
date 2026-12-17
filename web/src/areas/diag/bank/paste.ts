@@ -1,6 +1,7 @@
 // 붙여 넣어 한꺼번에 더하기 창(대조서 B-24 '전체 등록'): 시험지 글을 붙여 넣으면 문항·보기·정답·묶음 지문으로 나눠(parse.ts) 바로 미리 보이고,
 //   선생님이 뺄 문항·묶음을 끈 뒤 [N문항 더하기]를 누르면 서버 bankQuestionBulk 가 한 번에 더한다(하나라도 틀리면 아무것도 더하지 않음).
 //   영역·난이도·배점은 모두 같은 값으로 넣고, 더한 뒤 문항마다 고친다.
+//   정답으로 읽은 줄은 문항마다 원문째 보이고, 잘못 읽었으면 [정답 줄 아님]으로 그 줄을 다시 글(질문·지문·보기)로 돌린다.
 import { html, nothing } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../../shared/core/api";
@@ -21,10 +22,12 @@ const asHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").rep
 export function pasteDialog(app: App, paperId: number): void {
   const f = { text: "", section: "Reading", difficulty: "중", score: "1" };
   let parsed: Parsed = { bundles: [], questions: [] };
-  let offQ = new Set<number>(), offB = new Set<number>();
+  let offQ = new Set<number>(), offB = new Set<number>(), notAns = new Set<number>();
   let err = "";
   const sv = busyFlag();
-  const reparse = () => { parsed = parsePaste(f.text); offQ = new Set(); offB = new Set(); };
+  const reparse = () => { notAns = new Set(); parsed = parsePaste(f.text); offQ = new Set(); offB = new Set(); };
+  /** 정답으로 읽은 줄을 글로 되돌림(문항 수는 그대로라 끈 문항·묶음은 둔다) */
+  const notAnswer = (at: number) => { notAns.add(at); parsed = parsePaste(f.text, notAns); };
   const picked = () => parsed.questions.map((q, i) => ({ q, i })).filter((x) => !offQ.has(x.i));
   const body = () => {
     const qs = picked();
@@ -64,6 +67,8 @@ export function pasteDialog(app: App, paperId: number): void {
             ${q.passage ? html`<div class="bk-pt note">${q.passage}</div>` : nothing}
             ${q.choices.length ? html`<ol class="bk-pc">${q.choices.map((c, k) => html`<li class=${q.answer.split(",").includes(String(k + 1)) ? "ok" : ""}>${NUM[k] ?? `${k + 1}.`} ${c}</li>`)}</ol>` : nothing}
             <span class=${`note ${q.answer ? "" : "bk-warn"}`}>정답: ${q.answer ? (q.choices.length ? q.answer.split(",").map((x) => NUM[Number(x) - 1]).join(" ") : q.answer) : "없음 — 더한 뒤 문항 창에서 넣으세요"}</span>
+            ${q.answerLine ? html`<div class="bk-pans"><span class="note" data-testid="diag-paste-ansline">정답으로 읽은 줄: “${q.answerLine}”</span>
+              <button type="button" class="btn sm" data-testid="diag-paste-notans" @click=${() => { notAnswer(q.answerAt); redraw(); }}>정답 줄 아님</button></div>` : nothing}
           </div>`)}</div>`
         : html`<p class="note">${f.text.trim() ? "번호로 시작하는 문항을 찾지 못했습니다. 문항 줄이 \"1.\" 처럼 번호로 시작하는지 보세요." : "글을 붙여 넣으면 여기에 나눈 결과가 보입니다."}</p>`}</div>
       ${err ? html`<div class="fld full diag-err" role="alert">${err}</div>` : nothing}

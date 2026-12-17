@@ -14,11 +14,13 @@ import { loadPapers, type Parts, S, setParts } from "./state";
 interface TrashRow { id: number; kind: "question" | "bundle" | "clear" | "records"; label: string; deleted_at: string; deleted_by_name: string }
 const KIND: Record<TrashRow["kind"], string> = { question: "문항", bundle: "묶음", clear: "시험지 비우기", records: "학생 기록" };
 const ADMIN_ONLY = new Set(["clear", "records"]);
+/** 학생 기록(비우기·되살리기)은 문제은행 관리에 더해 성적·온라인 진단 관리도(서버 bankRecordsClear · bankTrashRestore 와 같음) */
+const recordsOk = (app: App) => can(app, "bank", "admin") && can(app, "scores_diag", "admin");
 const DONE: Record<TrashRow["kind"], string> = { question: "문항을", bundle: "묶음을", clear: "비웠던 문항·묶음을", records: "응시 기록을" };
 
 /** 되살리기 창 */
 export function trashDialog(app: App, paperId: number, paperName: string): void {
-  const admin = can(app, "bank", "admin");
+  const admin = can(app, "bank", "admin"), recAdmin = recordsOk(app);
   let rows: TrashRow[] | null = null, err = "";
   const b = busyFlag();
   const load = async (redraw: () => void) => {
@@ -38,20 +40,20 @@ export function trashDialog(app: App, paperId: number, paperName: string): void 
     redraw();
   };
   const h = openDialog(`되살리기 · ${paperName}`, (_close, redraw) => html`<div class="db" data-testid="diag-trash">
-    <p class="note">삭제한 문항·묶음과 비운 내용을 원래 자리로 되돌립니다. 하나씩, 한 번만 되살릴 수 있습니다.${admin ? nothing : " 시험지 비우기·학생 기록은 관리 권한이 있어야 되살릴 수 있습니다."}</p>
+    <p class="note">삭제한 문항·묶음과 비운 내용을 원래 자리로 되돌립니다. 하나씩, 한 번만 되살릴 수 있습니다.${recAdmin ? nothing : admin ? " 학생 기록은 성적·온라인 진단 관리 권한도 있어야 되살릴 수 있습니다." : " 시험지 비우기·학생 기록은 관리 권한이 있어야 되살릴 수 있습니다."}</p>
     ${err ? html`<div class="diag-err" role="alert">${err}</div>` : nothing}
     ${rows ? table(rows, [
       { key: "kind", label: "종류", value: (t) => KIND[t.kind] },
       { key: "label", label: "내용", value: (t) => t.label, left: true },
       { key: "at", label: "삭제한 때", value: (t) => t.deleted_at, cell: (t) => html`${ymdhm(t.deleted_at)} <span class="note">${t.deleted_by_name}</span>` },
       { key: "act", label: "되살리기", value: () => null, cell: (t) => html`<button class="btn sm" data-testid="diag-trash-restore"
-        ?disabled=${b.busy || (ADMIN_ONLY.has(t.kind) && !admin)} @click=${() => void restore(t, redraw)}>되살리기</button>` },
+        ?disabled=${b.busy || (ADMIN_ONLY.has(t.kind) && !admin) || (t.kind === "records" && !recAdmin)} @click=${() => void restore(t, redraw)}>되살리기</button>` },
     ], { sort: "", desc: false }, { redraw, narrow: ["label", "act"], empty: "되살릴 것이 없습니다." }) : html`<div class="loading">불러오는 중…</div>`}
   </div>`, { leave: savingLeave(() => b.busy) });
   void load(h.redraw);
 }
 
-/** 학생 기록 비우기 창(관리) */
+/** 학생 기록 비우기 창(문제은행 관리 + 성적·온라인 진단 관리) */
 export function recordsDialog(app: App, paper: { id: number; name: string }): void {
   const sv = busyFlag();
   let typed = "", err = "", n: { attempts: number; sessions: number; live: number } | null = null;
@@ -84,7 +86,7 @@ export function recordsDialog(app: App, paper: { id: number; name: string }): vo
 
 /** 시험지 창 아래 줄에 붙는 단추(되살리기 · 학생 기록 비우기) */
 export function paperExtraButtons(app: App, p: { id: number; name: string }, busy: boolean): TemplateResult {
-  const ed = can(app, "bank", "editor"), admin = can(app, "bank", "admin");
+  const ed = can(app, "bank", "editor"), admin = recordsOk(app);
   return html`${ed ? html`<button class="btn" data-testid="diag-trash-open" ?disabled=${busy} @click=${() => trashDialog(app, p.id, p.name)}>되살리기</button>` : nothing}
     ${admin ? html`<button class="btn" data-testid="diag-records-open" ?disabled=${busy} @click=${() => recordsDialog(app, p)}>학생 기록 비우기</button>` : nothing}`;
 }

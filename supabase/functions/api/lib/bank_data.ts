@@ -4,11 +4,16 @@ import type { Tx } from "./db.ts";
 import { chars, fail, numIn, str } from "./util.ts";
 import { DIFFS, QTYPES, SECTIONS } from "./diag_calc.ts";
 import { cleanRich } from "./rich_text.ts";
+import { areaOpen } from "./area_open.ts";
+import type { Me } from "./auth.ts";
 
 export const BANK = "bank";
 export const DIAG = "scores_diag";
 /** 보기 권한: 문제은행 또는 성적·온라인 진단 중 하나(시험지 고르기는 두 영역 모두 쓴다) */
 export const VIEW_AREAS = [BANK, DIAG];
+/** 응시 기록은 성적·온라인 진단 자료라 그 관리 권한도 함께 본다(검수 Rv279 낮음 1 — 학생 기록 비우기·되살리기·기록까지 복사) */
+export const RECORDS_NEED = "학생 기록은 문제은행 관리와 성적·온라인 진단 관리 권한이 모두 있어야 다룰 수 있습니다.";
+export const diagAdmin = async (tx: Tx, me: Me, ws: string): Promise<boolean> => !!(await areaOpen(tx, me, ws, DIAG, "admin"));
 
 /** 글자 칸: 한도를 넘으면 자르지 않고 거절. oneLine 이면 가운데 줄바꿈·탭을 빈칸 하나로 */
 export function textIn(v: unknown, max: number, what: string, oneLine = false): string {

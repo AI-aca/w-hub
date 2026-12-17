@@ -6,7 +6,7 @@ import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { resendOf } from "../../lib/resend.ts";
 import { fail } from "../../lib/util.ts";
-import { BANK, lockPaper, oneOf, paperOf, textIn, verIn, VIEW_AREAS } from "../../lib/bank_data.ts";
+import { BANK, diagAdmin, lockPaper, oneOf, paperOf, RECORDS_NEED, textIn, verIn, VIEW_AREAS } from "../../lib/bank_data.ts";
 import { copyRecords } from "../../lib/bank_copy.ts";
 import { toTrashClear } from "../../lib/bank_trash.ts";
 import { areaOpen } from "../../lib/area_open.ts";
@@ -105,7 +105,7 @@ export default [
       if (rs.had) return { ok: true, again: true, id: Number(rs.had), rows: await paperList(tx, ws, false) };
       const [src] = await tx`select classification, target_grade, time_limit_min from bank.papers where id = ${p.id}`;
       const withQ = body.questions !== false, withR = body.records === true;
-      if (withR && !(await isAdmin(tx, me, ws))) fail("학생 기록 복사는 문제은행 관리 권한이 있어야 합니다.", 403, "forbidden");
+      if (withR && !(await isAdmin(tx, me, ws) && await diagAdmin(tx, me, ws))) fail(RECORDS_NEED, 403, "forbidden");
       const v = body.values != null ? valuesIn(body.values)
         : { name: body.name ? textIn(body.name, 80, "시험지 이름", true) : `${p.name} (복사본)`.slice(0, 80), classification: src.classification, target_grade: src.target_grade, time_limit_min: src.time_limit_min };
       const name = v.name;
