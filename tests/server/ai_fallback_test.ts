@@ -3,19 +3,24 @@
 //   ① 차례 목록 읽기(modelList) ② 첫 모델 실패 → 둘째 성공(답 받은 모델 이름) ③ 모두 실패 ④ 넘기면 안 되는 실패(400·401·403·안전 필터) ⑤ 기한 안에서 끝남
 //   ⑥ 모델이 하나면 예전과 똑같음(같은 모델로 한 번 더) ⑦ 설정(core.settings gemini_models)에서 읽기 — 시험 DB.
 //   ⑧ 내신분석 존칭·오타 점검(areas/analysis/spell.ts → geminiRaw): 같은 차례·같은 기한(40초)·실패 안내 글은 예전 그대로.
+//   ⑨ 검수 Rv281: 안전 필터·지시문 차단은 모든 길에서 멈춤 · 첫 모델은 목록이 없을 때와 같은 기한(짧은 기한에서 25초 걸리는 답도 받음) ·
+//      서버 기록은 모델 이름·상태만 · 진단 코멘트는 종합·영역 모델 이름을 따로 · 목록 설정이 틀리면 그 까닭(시험 DB).
 // 실제 AI 는 부르지 않는다(전역 fetch 를 가짜로 — 모델 이름별로 정한 답). 자료는 모두 지어낸 것.
 import "../local/guard_first.ts"; // 맨 앞: 시험 DB 지킴이(⑦이 시험 DB 를 씀)
 import { deepStrictEqual, ok, rejects } from "node:assert";
 import postgres from "postgres";
 import { aiKey, type AiKey, FO_AI, geminiJson, geminiPdf, geminiRaw, geminiText, MAX_MODELS, modelList } from "../../supabase/functions/api/lib/admission_ai.ts";
 import spellActions from "../../supabase/functions/api/areas/analysis/spell.ts";
+import { aiComments } from "../../supabase/functions/api/lib/diag_ai.ts";
 import { Fail } from "../../supabase/functions/api/lib/util.ts";
 
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 const opts = { sanitizeOps: false, sanitizeResources: false };
 
 // ---- 가짜 AI: 모델 이름마다 답 차례(앞에서 하나씩 꺼냄, 비면 ok) ----
-type Say = "ok" | "okjson" | "spell" | "broken" | "429" | "503" | "500" | "404" | "400" | "401" | "403" | "safety" | "empty" | "neterr" | "hang";
+// 'wait<초>:<답>' = 그 초만큼 기다린 뒤 그 답(늦게 오는 답·늦게 오는 실패)
+type Base = "ok" | "okjson" | "spell" | "broken" | "429" | "503" | "500" | "404" | "400" | "401" | "403" | "safety" | "prohibited" | "promptblock" | "empty" | "neterr" | "timeout" | "hang";
+type Say = Base | `wait${number}:${Base}`;
 const PLAN = new Map<string, Say[]>();
 const CALLS: string[] = [];
 const real = globalThis.fetch;
@@ -25,15 +30,26 @@ globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
   if (!m) return real(u, init);
   const model = m[1];
   CALLS.push(model);
-  const say = PLAN.get(model)?.shift() ?? "ok";
+  let say: string = PLAN.get(model)?.shift() ?? "ok";
+  const w = say.match(/^wait(\d+):(.+)$/);
+  if (w) {
+    await new Promise<void>((res, rej) => {
+      const t = setTimeout(res, Number(w[1]) * 1000);
+      init?.signal?.addEventListener("abort", () => { clearTimeout(t); rej(init.signal!.reason); });
+    });
+    say = w[2];
+  }
   const json = (status: number, d: unknown) => new Response(JSON.stringify(d), { status, headers: { "content-type": "application/json" } });
   if (say === "neterr") throw new TypeError("가상 연결 끊김");
+  if (say === "timeout") throw new DOMException("가상 시간 초과", "TimeoutError");
   if (say === "hang") {
     // 신호가 끊을 때까지 기다림(시간 초과)
     return await new Promise<Response>((_, rej) => init?.signal?.addEventListener("abort", () => rej(init.signal!.reason)));
   }
   if (/^\d+$/.test(say)) return json(Number(say), { error: { message: `가상 오류 ${say}` } });
   if (say === "safety") return json(200, { candidates: [{ finishReason: "SAFETY", content: { parts: [] } }] });
+  if (say === "prohibited") return json(200, { candidates: [{ finishReason: "PROHIBITED_CONTENT", content: { parts: [] } }] });
+  if (say === "promptblock") return json(200, { promptFeedback: { blockReason: "SAFETY" } });
   if (say === "empty") return json(200, { candidates: [{ content: { parts: [] } }] });
   const text = say === "broken" ? "{깨진" : say === "okjson" ? JSON.stringify({ who: model })
     : say === "spell" ? JSON.stringify({ fixes: [{ id: "c", wrong: "가상 글 입니다", right: "가상 글입니다", reason: `띄어쓰기(${model})` }] }) : `가상 답(${model})`;
@@ -73,12 +89,10 @@ Deno.test({ name: "② 첫 모델이 한도·과부하·모델 없음·빈 응�
   eq(await geminiJson(K3, "가상 채점 지시문", Date.now() + 120_000, FO_AI), { data: { who: "fake-b" }, model: "fake-b" }, "FO_AI 깨진 JSON → 둘째");
   plan({ "fake-a": ["429"] });
   eq(await geminiPdf(K3, new Uint8Array([1, 2, 3]), "가상 PDF 지시문", Date.now() + 120_000), { text: "가상 답(fake-b)", model: "fake-b" }, "PDF 도 같은 차례");
-  // 시간 초과: 첫 모델이 답하지 않으면 남은 시간의 반(뒤 몫 최대 60초)에서 끊고 다음 모델
-  plan({ "fake-a": ["hang"] });
-  const t0 = Date.now();
-  eq(await text(K3, Date.now() + 64_000), { text: "가상 답(fake-b)", model: "fake-b" }, "첫 모델 시간 초과 → 둘째");
-  const took = Date.now() - t0;
-  ok(took >= 30_000 && took < 40_000, `첫 모델은 남은 64초의 반쯤에서 끊음(지금 ${took}ms)`);
+  // 시간 초과(post 가 ai_timeout 으로 던짐)도 남은 시간이 있으면 다음 모델
+  plan({ "fake-a": ["timeout"] });
+  eq(await text(K3, Date.now() + 120_000), { text: "가상 답(fake-b)", model: "fake-b" }, "첫 모델 시간 초과 → 둘째");
+  eq(CALLS, ["fake-a", "fake-b"]);
 }});
 
 Deno.test({ name: "③ 모두 실패 → 마지막 까닭 + 몇 개를 불렀는지, 시간 초과로 끝나면 ai_timeout", ...opts, fn: async () => {
@@ -87,6 +101,10 @@ Deno.test({ name: "③ 모두 실패 → 마지막 까닭 + 몇 개를 불렀는
   eq(CALLS, ["fake-a", "fake-b", "fake-c"], "모델마다 한 번씩");
   plan({ "fake-a": ["503"], "fake-b": ["neterr"], "fake-c": ["empty"] });
   eq((await errOf(() => geminiJson(K3, "가상", Date.now() + 120_000, FO_AI)))?.code, "ai_failed");
+  // 작업공간 B JSON 읽기: 마지막이 읽기 실패면 예전처럼 [다시 시작]을 알림
+  plan({ "fake-a": ["503"], "fake-b": ["broken"], "fake-c": ["broken"] });
+  eq((await errOf(() => geminiJson(K3, "가상", Date.now() + 120_000, FO_AI)))?.msg,
+    "AI 결과를 읽지 못했습니다. 잠시 뒤 [다시 시작]을 눌러 주세요. (모델 3개를 차례로 불렀지만 모두 실패했습니다.)");
 }});
 
 Deno.test({ name: "④ 넘기면 안 되는 실패(잘못된 요청 400·키 오류 401·403·안전 필터 PDF·읽지 못한 JSON 일반)는 다음 모델을 부르지 않음", ...opts, fn: async () => {
@@ -104,21 +122,48 @@ Deno.test({ name: "④ 넘기면 안 되는 실패(잘못된 요청 400·키 오
   plan({ "fake-a": ["safety"] });
   eq((await errOf(() => geminiPdf(K3, new Uint8Array([1]), "가상", Date.now() + 120_000)))?.msg, "PDF 글자 바꾸기 실패 — 안전 필터 차단");
   eq(CALLS, ["fake-a"]);
+  // 안전 필터·금지 내용·지시문 차단은 글·JSON(일반·FO_AI)·PDF 모든 길에서 첫 모델에서 멈춤(검수 Rv281 꼭 1)
+  const SAFETY = "AI 안전 필터에 걸려 결과를 받지 못했습니다. 잠시 뒤 다시 해 보고, 계속되면 원장님께 알려 주세요.";
+  for (const b of ["safety", "prohibited", "promptblock"] as Say[]) {
+    plan({ "fake-a": [b] });
+    eq(await errOf(() => text(K3, Date.now() + 120_000)), { msg: SAFETY, code: "ai_failed", status: 502 }, `글 ${b}`);
+    eq(CALLS, ["fake-a"], `글 ${b} 멈춤`);
+    plan({ "fake-a": [b] });
+    eq((await errOf(() => geminiJson(K3, "가상", Date.now() + 120_000)))?.msg, SAFETY, `JSON ${b}`);
+    eq(CALLS, ["fake-a"], `JSON ${b} 멈춤`);
+    plan({ "fake-a": [b] });
+    eq((await errOf(() => geminiJson(K3, "가상", Date.now() + 120_000, FO_AI)))?.msg, SAFETY, `FO_AI ${b}`);
+    eq(CALLS, ["fake-a"], `FO_AI ${b} 멈춤`);
+    plan({ "fake-a": [b] });
+    ok(await errOf(() => geminiPdf(K3, new Uint8Array([1]), "가상", Date.now() + 120_000)), `PDF ${b}`);
+    eq(CALLS, ["fake-a"], `PDF ${b} 멈춤`);
+  }
+  // 둘째 모델에서 차단돼도 셋째로 가지 않음
+  plan({ "fake-a": ["503"], "fake-b": ["promptblock"] });
+  eq((await errOf(() => text(K3, Date.now() + 120_000)))?.msg, SAFETY);
+  eq(CALLS, ["fake-a", "fake-b"]);
   plan({ "fake-a": ["broken"] });
   eq((await errOf(() => geminiJson(K3, "가상", Date.now() + 120_000)))?.msg, "AI 결과를 읽지 못했습니다. 잠시 뒤 다시 해 주세요.", "일반 JSON 읽기 실패는 예전처럼 멈춤");
   eq(CALLS, ["fake-a"]);
 }});
 
-Deno.test({ name: "⑤ 기한: 남은 시간이 30초보다 적으면 다음 모델을 부르지 않음(전체가 제출·채점 기한을 넘지 않음)", ...opts, fn: async () => {
+Deno.test({ name: "⑤ 기한: 첫 모델은 기한을 다 쓰고, 일찍 실패해 남은 시간이 부르는 쪽 기한에 맞춘 최소 시간(30초, 짧은 기한은 4분의 1) 이상일 때만 다음 모델", ...opts, fn: async () => {
+  // 기한 20초: 최소 5초 → 바로 실패하면 둘째를 부름
   plan({ "fake-a": ["503"] });
-  eq((await errOf(() => text(K3, Date.now() + 20_000)))?.msg, "AI 오류: 가상 오류 503 (모델 1개를 차례로 불렀지만 모두 실패했습니다.)");
+  eq((await text(K3, Date.now() + 20_000)).model, "fake-b", "짧은 기한도 일찍 실패하면 다음 모델");
+  // 기한 40초(최소 10초): 33초 뒤 실패하면 남은 7초 → 다음 모델을 부르지 않고, 목록 가운데 몇 개를 불렀는지 알림
+  plan({ "fake-a": ["wait33:503"] });
+  eq((await errOf(() => text(K3, Date.now() + 40_000)))?.msg,
+    "AI 오류: 가상 오류 503 (모델 3개 가운데 1개를 불렀지만 모두 실패했고, 남은 시간이 모자라 나머지는 부르지 않았습니다.)");
   eq(CALLS, ["fake-a"]);
+  // 첫 모델이 답하지 않으면 기한 끝까지 기다린 뒤 시간 초과(목록이 없을 때와 같은 시간)
   plan({ "fake-a": ["hang"], "fake-b": ["hang"], "fake-c": ["hang"] });
   const t0 = Date.now();
-  const e = await errOf(() => text(K3, Date.now() + 40_000));
+  const e = await errOf(() => text(K3, Date.now() + 12_000));
   const took = Date.now() - t0;
-  eq(e?.code, "ai_timeout", "모두 시간 초과");
-  ok(took < 41_000, `기한 40초 안에 끝남(지금 ${took}ms)`);
+  eq(e?.code, "ai_timeout", "시간 초과");
+  ok(took >= 11_000 && took < 13_000, `첫 모델이 기한 12초를 다 씀(지금 ${took}ms)`);
+  eq(CALLS, ["fake-a"], "남은 시간이 없어 다음 모델 없음");
 }});
 
 Deno.test({ name: "⑥ 모델이 하나면 예전과 똑같음: 같은 모델로 5xx·429·빈 응답만 한 번 더, 연결 실패·400 은 바로 실패", ...opts, fn: async () => {
@@ -133,6 +178,9 @@ Deno.test({ name: "⑥ 모델이 하나면 예전과 똑같음: 같은 모델로
   eq((await errOf(() => text(K1)))?.msg, "AI 오류: 가상 오류 400");
   plan({ "fake-a": ["503", "503"] });
   eq((await errOf(() => text(K1)))?.msg, "AI 오류: 가상 오류 503", "예전 글 그대로(모델 수 붙이지 않음)");
+  plan({ "fake-a": ["safety"] });
+  eq((await text(K1)).model, "fake-a", "모델 하나면 안전 필터 빈 응답도 예전처럼 같은 모델로 한 번 더");
+  eq(CALLS, ["fake-a", "fake-a"]);
   const K1b: AiKey = { key: "test-fake", model: "fake-a", models: ["fake-a"] };
   plan({ "fake-a": ["503"] });
   eq((await text(K1b)).model, "fake-a", "목록이 하나뿐이어도 예전 길");
@@ -176,6 +224,11 @@ Deno.test({ name: "⑧ 존칭·오타 점검(spell.ts)도 같은 차례: 첫 모
   const t0 = Date.now();
   eq(await errGo(K3), { msg: "오타 점검이 너무 오래 걸려 중단했습니다.", code: "ai_timeout", status: 504 }, "시간 초과 안내 그대로");
   ok(Date.now() - t0 < 41_000, "점검 기한 40초 안");
+  eq(CALLS, ["fake-a"], "첫 모델이 40초를 다 씀");
+  // 검수 Rv281 꼭 2: 25초 걸려 오는 답도 목록이 있을 때 그대로 받음(목록이 없을 때와 같음)
+  plan({ "fake-a": ["wait25:spell"] });
+  eq((await go(K3)).fixes.map((x) => x.reason), ["띄어쓰기(fake-a)"], "목록이 있어도 첫 모델의 25초 답을 받음");
+  eq(CALLS, ["fake-a"]);
   // 모델 하나: 예전처럼 한 번만(500 이면 다시 하지 않고 안내)
   const K1: AiKey = { key: "test-fake", model: "fake-a" };
   plan({ "fake-a": ["500"] });
@@ -186,4 +239,36 @@ Deno.test({ name: "⑧ 존칭·오타 점검(spell.ts)도 같은 차례: 첫 모
   // geminiRaw 직접: 받은 모델 이름
   plan({ "fake-a": ["404"], "fake-b": ["spell"] });
   eq((await geminiRaw(K3, { contents: [] }, Date.now() + 40_000)).model, "fake-b");
+}});
+
+Deno.test({ name: "⑨ 서버 기록은 모델 이름·상태만 · 진단 코멘트는 종합·영역 모델 이름을 따로 · 목록 설정이 틀리면 'AI 키 없음'이 아니라 그 까닭", ...opts, fn: async () => {
+  const warn = console.warn, logged: string[] = [];
+  console.warn = (...a: unknown[]) => { logged.push(a.map(String).join(" ")); };
+  try {
+    plan({ "fake-a": ["503"], "fake-b": ["timeout"], "fake-c": ["empty"] });
+    await errOf(() => text(K3, Date.now() + 120_000));
+    plan({ "fake-a": ["429"] });
+    await text(K3, Date.now() + 120_000);
+  } finally { console.warn = warn; }
+  eq(logged, ["AI 모델 모두 실패: fake-a(503) · fake-b(시간 초과) · fake-c(빈 응답)", "AI 모델 바꿔 부름: fake-a(429) → fake-b"]);
+  ok(!logged.join("").includes("가상 오류"), "AI 오류 글은 남기지 않음");
+
+  const sql = postgres(Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres", { prepare: false, max: 1, onnotice: () => {} });
+  try {
+    await sql`delete from core.settings where key in ('gemini_key', 'gemini_model', 'gemini_models')`;
+    await sql`delete from ai.prompts where workspace_id = 'yonsei' and area = 'diag'`;
+    await sql`insert into core.settings (key, value) values ('gemini_key', '"test-fake"'::jsonb), ('gemini_model', '"fake-a"'::jsonb), ('gemini_models', '"나쁜 이름"'::jsonb)`;
+    eq(await aiComments("yonsei", {}, Date.now() + 60_000), { error: "AI 모델 차례 목록 설정이 올바르지 않습니다." }, "설정이 틀린 까닭");
+    await sql`update core.settings set value = '"fake-b"'::jsonb where key = 'gemini_models'`;
+    for (const [k, t] of [["overall", "가상 종합 지시문"], ["section", "가상 영역 지시문"]]) {
+      await sql`insert into ai.prompts (workspace_id, area, key, version, content) values ('yonsei', 'diag', ${k}, 1, ${t})`;
+    }
+    plan({ "fake-a": ["okjson", "503"], "fake-b": ["okjson"] });
+    const r = await aiComments("yonsei", {}, Date.now() + 60_000) as { model: string; section_model: string };
+    eq([r.model, r.section_model], ["fake-a", "fake-b"], "종합은 첫 모델, 영역은 첫 모델 과부하 → 둘째");
+  } finally {
+    await sql`delete from ai.prompts where workspace_id = 'yonsei' and area = 'diag'`;
+    await sql`delete from core.settings where key in ('gemini_key', 'gemini_model', 'gemini_models')`;
+    await sql.end();
+  }
 }});
