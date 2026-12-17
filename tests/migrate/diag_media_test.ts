@@ -8,7 +8,7 @@
 // DB 가 있어야 하는 run --apply · undo · diag.ts 넣기 끝까지는 diag_media_db_test.ts. 자료는 모두 지어낸 것(tests/migrate/diag_kit.ts).
 //   cd tests/migrate && deno test -A diag_media_test.ts
 import { deepStrictEqual, ok, strictEqual } from "node:assert";
-import { parseDiag } from "../../tools/migrate/diag_sheet.ts";
+import { brandKey, parseDiag } from "../../tools/migrate/diag_sheet.ts";
 import {
   attachIds, checkPlan, compareMedia, type LocalFile, md5Bytes, mediaPlan, mediaTarget, memoryStore, MIGRATED_PATH_RE, missingMedia, missingText, pairVerdict,
   type PlanItem, realMime, restStore, ruleOf, scanMedia, sha256Bytes, undoMedia, uploadPlan,
@@ -106,9 +106,10 @@ Deno.test("② 화면 올리기와 같은 규칙 · 확장자와 실제 종류�
     bad = [...files.keys()].find((k) => k.includes("이미지창고"))!;
     files.set(bad, new TextEncoder().encode("가상 글 — 그림 아님"));
   });
-  const logo = plan.items.find((i) => i.key === "brand:academy_logo.png")!;
+  const logo = plan.items.find((i) => i.key === brandKey("academy_logo.png"))!;
   eq([logo.path, logo.mime], ["brand/logo.jpg", "image/jpeg"]);
-  eq(plan.renamed, ["brand:academy_logo.png"]);
+  eq(plan.renamed, [brandKey("academy_logo.png")]);
+  ok(/^brand:n-[0-9a-f]{8}$/.test(brandKey("academy_logo.png")) && brandKey("가상.png") === brandKey("가상.png".normalize("NFD")), "로고 key 에 이름 없음 · NFC/NFD 같음(검수 Rv284 6)");
   eq(plan.notes["확장자와 실제 종류가 달라 실제 종류로 올림"], 1);
   const issues = await checkPlan(plan, (p) => fs.readFile(p));
   eq(issues.map((x) => [x.local, x.why]), [[bad, "bad_type"]]);
@@ -276,7 +277,14 @@ Deno.test("⑤ 짝 표시 판정 · 30MB 넘는 파일은 읽지 않음", async 
   const A = "a".repeat(32), B = "b".repeat(32);
   eq(pairVerdict(A, [A], false, false), { ok: true, fp: A });
   eq(pairVerdict(null, [], true, true), { create: true, fp: null }, "양쪽 모두 처음");
-  eq(pairVerdict(null, [A], true, true), { create: true, fp: A }, "앞서 DB 쓰기만 실패 → 저장소 표시를 DB 에");
+  // 저장소에만 표시(앞서 DB 쓰기 전에 끊김 · 또는 다른 DB 와 짝지은 저장소): 확인 글자(--adopt-pair)가 그 값일 때만 이음(검수 Rv284 A2)
+  const st1 = pairVerdict(null, [A], true, true);
+  ok("stop" in st1 && st1.stop.includes(`--adopt-pair=${A}`), JSON.stringify(st1));
+  eq(pairVerdict(null, [A], true, true, A), { create: true, fp: A }, "확인 글자가 같으면 이음");
+  ok("stop" in pairVerdict(null, [A], true, true, B), "확인 글자가 다르면 멈춤");
+  // 표시가 둘: 사람이 푸는 법(DB 표시와 같은 것만 남기기)을 안내(검수 Rv284 A1)
+  const two = pairVerdict(A, [A, B], true, true);
+  ok("stop" in two && two.stop.includes(`whub-pair/${A}.png 만 남기고`) && two.stop.includes(B), JSON.stringify(two));
   for (const [db, st, fresh, create] of [
     [null, [], true, false], [null, [], false, true], [A, [], true, true], [null, [A], false, true], [A, [B], true, true], [A, [A, B], true, true], [null, [A, B], true, true],
   ] as [string | null, string[], boolean, boolean][]) ok("stop" in pairVerdict(db, st, fresh, create), JSON.stringify([db, st, fresh, create]));

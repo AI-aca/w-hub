@@ -248,6 +248,13 @@ function parseClassAvg(sheets: ReadSheet[] | null, ctx: Ctx, out: Records) {
 }
 
 /** 백업 폴더 이름 '{A|B}_{이름}_백업_yyyyMMdd_HHmmss' → 지운 시험지 줄 */
+/** 로고·배너 줄 key: 파일 이름 대신 이름 지문(화면 출력·대조·멈춤 글에 이름이 나오지 않게 — 검수 Rv284 6). NFC 이름의 FNV-1a 32비트 */
+export function brandKey(name: string): string {
+  let h = 0x811c9dc5;
+  for (const ch of new TextEncoder().encode(name.normalize("NFC"))) { h ^= ch; h = Math.imul(h, 0x01000193) >>> 0; }
+  return `brand:n-${h.toString(16).padStart(8, "0")}`;
+}
+
 export function backupKey(folder: string): { key: string; classification: string; name: string; at: string } {
   const m = folder.trim().match(/^([AB])_(.+)_백업_(\d{8})_(\d{6})$/);
   if (!m) throw new Error("백업 폴더 이름이 '{A|B}_{이름}_백업_yyyyMMdd_HHmmss' 꼴이 아닙니다.");
@@ -264,15 +271,16 @@ export function parseDiag(src: DiagSource): DiagParsed {
   parseClasses(classes, ctx, out);
   parseClassAvg(src.classAvg, ctx, out);
   const byFolder = new Map<string, PaperFolder>();
+  // 시트의 시험지 이름과 받은 폴더 이름은 NFC 로 맞춰 견준다(맥에서 받은 폴더는 NFD — 검수 Rv284 5)
   for (const f of src.folders) {
-    const n = f.folder.trim();
+    const n = f.folder.trim().normalize("NFC");
     if (byFolder.has(n)) throw new Error("같은 이름의 시험지 폴더가 두 개 있습니다(어느 것을 읽을지 모름).");
     byFolder.set(n, f);
   }
   for (const p of papers) {
-    const f = byFolder.get(p.folder);
+    const pf = p.folder.normalize("NFC"), f = byFolder.get(pf);
     if (!f) { ctx.note("폴더 없는 시험지(문항·응시 0)"); continue; }
-    byFolder.delete(p.folder);
+    byFolder.delete(pf);
     parseFolder(p.key, f, ctx, out);
   }
   if (byFolder.size) ctx.note("시험지 목록에 없는 폴더(옮기지 않음 — 원장님 확인)", byFolder.size);
@@ -283,7 +291,7 @@ export function parseDiag(src: DiagSource): DiagParsed {
     out.deleted_papers.push({ key: b.key, data: { name: b.name, classification: b.classification, deleted_at_legacy: b.at, deleted: true } });
     parseFolder(b.key, f, ctx, out);
   }
-  for (const m of src.brand) out.brand.push({ key: `brand:${m.name}`, data: { name: m.name, drive_id: m.drive_id, bytes: m.bytes, sha256: m.sha256, ...(m.mime ? { mime: m.mime } : {}) } });
+  for (const m of src.brand) out.brand.push({ key: brandKey(m.name), data: { name: m.name, drive_id: m.drive_id, bytes: m.bytes, sha256: m.sha256, ...(m.mime ? { mime: m.mime } : {}) } });
   for (const p of src.prompts) {
     const k = promptKey(p.key), need = PROMPT_NEEDS[k];
     if (out.prompts.some((x) => x.key === `prompt:${k}`)) throw new Error(`AI 지시문 '${p.key}': 같은 키(${k})가 두 번 있습니다.`);

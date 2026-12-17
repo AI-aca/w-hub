@@ -3,7 +3,7 @@
 //   npx deno run -A tools/migrate/diag_media_cli.ts plan    --source=<받은 루트 폴더> --settings=<설정 시트> [--manifest=<짝표 JSON>] [--class-avg=…]
 //        미리 보기: 받은 파일 요약 · 짝짓기(애매·짝 없음·이름만으로 이음 수) · 올릴 계획(실제 종류로 올리는 수) · 화면 규칙(30MB·그림/소리 종류)을 어긴 수. 저장소·DB 에 닿지 않는다.
 //   npx deno run -A tools/migrate/diag_media_cli.ts run     --source=… --settings=… [--manifest=…]                       시험: 저장소를 읽어 올릴 것·같은 것·다른 것만 셈
-//   npx deno run -A tools/migrate/diag_media_cli.ts run     --source=… --settings=… [--manifest=…] --target=<W-HUB DB> --apply [--accept-ambiguous] [--live-ok=…]
+//   npx deno run -A tools/migrate/diag_media_cli.ts run     --source=… --settings=… [--manifest=…] --target=<W-HUB DB> --apply [--accept-ambiguous] [--accept-gaps] [--adopt-pair=<값>] [--live-ok=…]
 //        올리기(덮지 않음, 올린 뒤 다시 받아 맞춤). 먼저 DB·저장소 짝 표시를 맞춘다(양쪽 모두 처음이면 새로 남김, 다르면 멈춤). 짝이 애매한 파일이 있으면 --accept-ambiguous 없이는 멈춤
 //   npx deno run -A tools/migrate/diag_media_cli.ts compare --source=… --settings=… [--manifest=…]                       전수 대조(크기·sha256, 저장소에만 있는 옮기기 경로)
 //   npx deno run -A tools/migrate/diag_media_cli.ts undo    --source=<받은 루트 폴더> --target=<W-HUB DB> [--apply] [--live-ok=…]
@@ -12,6 +12,9 @@
 //   저장소 주소·서비스 키는 환경 변수 TARGET_STORAGE_URL·TARGET_STORAGE_KEY(record_files_copy.ts 와 같은 이름 — 없으면 넣는 법을 알리고 멈춤). 코드에 주소·키 없음.
 //   실서버로 보이는 곳(localhost 가 아닌 저장소·DB)에 run --apply · undo --apply 는 --live-ok=<LIVE_OK>(diag_source.ts, diag.ts 와 같은 확인 글자)가 같아야만 돈다. 접속하기 전에 본다.
 //   출력: 화면에는 개수·합계와 옮길 줄 key 만. 파일 이름·받은 폴더 안 위치가 든 목록은 받은 폴더 옆 <받은 폴더>.diag-media-list.txt 에만 적는다(저장소·문서에 남기지 않음). 학생 이름·점수 없음.
+//   run --apply 는 짝 없음·규칙 위반·받은 파일 없는 줄이 있으면 --accept-gaps 없이는 올리지 않는다(검수 Rv284 9 — 목록 파일을 보고 그대로 가도 되는지 사람이 정함).
+//   DB 에는 짝 표시가 없고 저장소에만 하나 있으면(앞서 올리다 끊김 등) 저절로 잇지 않고 멈춘다 — 이 DB 가 맞으면 --adopt-pair=<그 값>(검수 Rv284 A2).
+//   undo 와 run(·diag.ts run --apply)은 같이 돌리지 않는다(검수 Rv284 8·C). 같이 돌아도 diag.ts 넣기는 잠금 안에서 다시 보고 멈추지만, 올리기가 '같음'으로 건너뛴 파일을 undo 가 지울 수는 있다.
 //   끝 코드: 실패·다름·애매·규칙 위반·받은 파일 없음이 있으면 1.
 import { parseDiag } from "./diag_sheet.ts";
 import { checkPlan, compareMedia, denoFs, type ManifestRow, mediaPlan, restStore, scanMedia, scanSummary, undoMedia, uploadPlan } from "./diag_media.ts";
@@ -51,7 +54,8 @@ export async function planOf(args: string[]) {
     규칙_위반_파일: issues.map((i) => `${i.why} · ${rel(root, i.local)} · ${i.detail}`),
   };
   const bad = att.ambiguous.length + issues.length + plan.missing_local.length;
-  return { root, plan, summary, lists, bad, ambiguous: att.ambiguous.length };
+  const gaps = { 짝_없음: att.unmatched.length, 규칙_위반: issues.length, 받은_파일_없는_줄: plan.missing_local.length };
+  return { root, plan, summary, lists, bad, ambiguous: att.ambiguous.length, gaps };
 }
 
 /** 목록 파일 쓰기(받은 폴더 옆). 화면에는 개수와 이 파일 위치만 */
@@ -83,7 +87,7 @@ async function main(args: string[]): Promise<number> {
     console.log(apply ? "되돌리기:" : "되돌리기 시험(지우지 않음):", JSON.stringify(r, null, 1));
     return 0;
   }
-  const { root, plan, summary, lists, bad, ambiguous } = await planOf(args);
+  const { root, plan, summary, lists, bad, ambiguous, gaps } = await planOf(args);
   console.log("미리 보기:", JSON.stringify(summary, null, 1));
   const lp = await writeLists(root, lists);
   if (lp) console.log(`파일 이름이 든 목록: ${lp}(받은 폴더 옆에만 적음)`);
@@ -91,6 +95,10 @@ async function main(args: string[]): Promise<number> {
   if (apply && !target) throw new Error("run --apply 는 --target(또는 TARGET_DB_URL)이 필요합니다 — DB·저장소 양쪽에 짝 표시를 남기거나 맞춰 봅니다. 아무것도 올리지 않았습니다.");
   if (apply && ambiguous && !args.includes("--accept-ambiguous")) {
     throw new Error(`짝이 애매한 파일이 ${ambiguous}개 있습니다(목록 파일 참고). 짝표를 고치거나, 그 파일들을 드라이브 ID 없이 올려도 되면 --accept-ambiguous 를 함께 넘기세요. 아무것도 올리지 않았습니다.`);
+  }
+  const gapN = Object.values(gaps).reduce((a, n) => a + n, 0);
+  if (apply && gapN && !args.includes("--accept-gaps")) {
+    throw new Error(`올리지 못하거나 짝을 모르는 파일이 있습니다(${Object.entries(gaps).filter(([, n]) => n).map(([k, n]) => `${k.replace(/_/g, " ")} ${n}`).join(" · ")} — 목록 파일 참고). 그대로 올려도 되면 --accept-gaps 를 함께 넘기세요(짝 없음은 내용 지문 경로로 올라가고, 규칙 위반·받은 파일 없는 줄은 올리지 않습니다). 아무것도 올리지 않았습니다.`);
   }
   const s = await storeFrom(args, apply, target && apply ? [target] : []);
   const store = restStore(s);
@@ -102,7 +110,7 @@ async function main(args: string[]): Promise<number> {
   }
   if (apply) {
     await ensurePrivate(s, MEDIA_BUCKET);
-    const p = await checkPair(target!, store, true);
+    const p = await checkPair(target!, store, true, argVal(args, "adopt-pair") ?? "");
     console.log(p.created ? "짝 표시: DB·저장소 양쪽에 새로 남김" : "짝 표시: DB·저장소가 같음(이어 올림)");
   }
   const r = await uploadPlan(plan, store, (p) => denoFs.readFile(p), apply, [s.key, s.url]);

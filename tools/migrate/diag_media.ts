@@ -320,7 +320,8 @@ export async function compareMedia(plan: MediaPlan, store: MediaStore): Promise<
 
 /** DB 줄을 넣기 전 확인: 옮길 미디어·로고/배너 줄이 가리킬 파일이 저장소에 있고 크기·sha256 이 같은지(종류별 없는 수·다른 수). 모두 0 이어야 넣는다.
  *  다른 내용의 두 줄이 같은 경로를 가리키면 멈춘다(bank.media.storage_path 는 하나뿐) */
-export async function missingMedia(records: Pick<Records, "media" | "brand">, store: MediaStore) {
+/** quick = 있는지·크기만(내려받지 않음 — head 에 -1 을 주면 크기가 늘 달라 지문을 재지 않는다). diag.ts 넣기가 잠금 안에서 다시 볼 때(검수 Rv284 B·7) */
+export async function missingMedia(records: Pick<Records, "media" | "brand">, store: MediaStore, quick = false) {
   const out = { total: 0, missing: { image: 0, audio: 0, brand: 0 }, differ: { image: 0, audio: 0, brand: 0 } };
   const done = new Map<string, string>();
   for (const kind of ["media", "brand"] as const) {
@@ -334,9 +335,9 @@ export async function missingMedia(records: Pick<Records, "media" | "brand">, st
       }
       done.set(path, `${sha}:${bytes}`);
       out.total++;
-      const h = await store.head(path, bytes);
+      const h = await store.head(path, quick ? -1 : bytes);
       if (!h) out.missing[k]++;
-      else if (h.bytes !== bytes || !sha || h.sha256 !== sha) out.differ[k]++;
+      else if (h.bytes !== bytes || (!quick && (!sha || h.sha256 !== sha))) out.differ[k]++;
     }
   }
   const bad = Object.values(out.missing).reduce((a, n) => a + n, 0) + Object.values(out.differ).reduce((a, n) => a + n, 0);
@@ -353,15 +354,24 @@ export function missingText(m: Awaited<ReturnType<typeof missingMedia>>): string
 /** 짝 표시 판정. db = DB 쪽 표시(없으면 null) · store = 저장소 쪽 표시들 · fresh = 저장소에 옮기기 모양 파일이 없고 DB 에도 그 모양 경로가 없음.
  *  처음 올리기(allowCreate)면 양쪽 모두 없고 fresh 일 때 'create'(저장소에만 하나 있고 fresh 면 그것을 DB 에 적는 'adopt' — 앞서 DB 쓰기만 실패한 경우).
  *  그 밖에는 양쪽이 하나로 같을 때만 ok. 아니면 까닭 글 */
-export function pairVerdict(db: string | null, store: string[], fresh: boolean, allowCreate: boolean):
+//   adopt: DB 에 표시가 없고 저장소에만 하나 있을 때(앞서 올리다 끊김 · 또는 다른 DB 와 짝지은 저장소) 저절로 잇지 않는다 — 사람이 그 값을 확인 글자(--adopt-pair)로 줄 때만 잇는다(검수 Rv284 A2)
+export function pairVerdict(db: string | null, store: string[], fresh: boolean, allowCreate: boolean, adopt = ""):
   { ok: true; fp: string } | { create: true; fp: string | null } | { stop: string } {
   if (db && store.length === 1 && store[0] === db) return { ok: true, fp: db };
-  if (allowCreate && !db && fresh && store.length <= 1) return { create: true, fp: store[0] ?? null };
+  if (allowCreate && !db && fresh && !store.length) return { create: true, fp: null };
+  if (allowCreate && !db && fresh && store.length === 1) {
+    if (adopt === store[0]) return { create: true, fp: store[0] };
+    return { stop: `DB 에는 짝 표시가 없고 저장소에만 하나(${store[0]}) 있습니다(앞서 올리다 끊겼거나, 다른 DB 와 짝지은 저장소입니다). 이 DB 가 맞으면 --adopt-pair=${store[0]} 를 함께 넘기세요.` };
+  }
   if (!db && !store.length) {
     return { stop: allowCreate ? "DB·저장소 어느 쪽에도 짝 표시가 없는데 옮긴 모양의 파일이나 줄이 이미 있습니다(이 도구가 처음 올린 짝인지 확인할 수 없음)."
       : "DB·저장소에 짝 표시가 없습니다(이 도구로 아직 올리지 않았거나 다른 프로젝트입니다). 먼저 diag_media_cli.ts run --apply 로 올리세요." };
   }
-  if (store.length > 1) return { stop: `저장소에 짝 표시가 ${store.length}개 있습니다(여러 DB 와 짝지어 올림).` };
+  if (store.length > 1) {
+    // 사람이 푸는 법(검수 Rv284 A1): DB 표시와 같은 것 하나만 남기고 나머지 whub-pair/<값>.png 를 저장소에서 지운다
+    const keep = db && store.includes(db) ? `DB 표시(${db})와 같은 whub-pair/${db}.png 만 남기고 ` : "어느 DB 와 짝지을지 정해 그 표시 하나만 남기고 ";
+    return { stop: `저장소에 짝 표시가 ${store.length}개 있습니다(${store.join(", ")} — 첫 올리기 둘이 겹쳤거나 여러 DB 와 짝지어 올림). ${keep}나머지를 저장소 bank-media 의 whub-pair 폴더에서 지운 뒤 다시 돌리세요.` };
+  }
   return { stop: `DB 와 저장소의 짝 표시가 다릅니다(DB ${db ? "있음" : "없음"} · 저장소 ${store.length ? "있음" : "없음"}${db && store.length ? " · 값 다름" : ""}) — 같은 프로젝트의 DB·저장소인지 확인하세요.` };
 }
 export const newPairFp = () => crypto.randomUUID().replace(/-/g, "");
