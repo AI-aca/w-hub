@@ -7,6 +7,8 @@ import { backupKey, type DiagSource, isSecretKey, KINDS, parseDiag, type Records
 import { driveId } from "../../tools/migrate/diag_sheet_bank.ts";
 import { excelDate } from "../../tools/migrate/diag_sheet_attempts.ts";
 import { attachIds, compareMedia, type FsLike, mediaPlan, memoryStore, scanMedia, scanSummary, sha256Bytes, storagePath, uploadPlan } from "../../tools/migrate/diag_media.ts";
+import { assertDiagLiveOk, LIVE_OK, loadSource } from "../../tools/migrate/diag_source.ts";
+import { type DiagStore, memoryStore as memoryDb, planDiag, runDiag, undoDiag } from "../../tools/migrate/diag_store.ts";
 import { fakeFs, fakeMediaRoot, fakeSource, paperFolder, rng, S_HEAD, SECRET_MARKS, studentNames } from "./diag_kit.ts";
 
 /** 대상 쪽(옮긴 뒤 다시 읽은 것)을 흉내: 원본 줄을 깊은 복사(칸 차례를 뒤섞어 지문이 차례에 안 흔들리는지도 봄) */
@@ -346,3 +348,70 @@ async function assertRejects(fn: () => Promise<unknown>, re: RegExp) {
   try { await fn(); } catch (e) { ok(re.test((e as Error).message), (e as Error).message); return; }
   ok(false, "멈추지 않음");
 }
+
+Deno.test("명령 줄 원본 읽기: 받은 루트 폴더(통합DB·학생DB JSON) + 설정·학급 평균·지시문 → parseDiag 가 직접 만든 받은 것과 같음", async () => {
+  const { src, files, parsed } = await mediaSetup();
+  const { manifest } = fakeMediaRoot(fakeSource());
+  const enc = (v: unknown) => new TextEncoder().encode(JSON.stringify(v));
+  for (const [list, dir] of [[src.folders, "R"], [src.backups, "R/백업"]] as const) {
+    for (const f of list) { files.set(`${dir}/${f.folder}/통합DB_가상.json`, enc(f.bank)); files.set(`${dir}/${f.folder}/학생DB_가상.json`, enc(f.students)); }
+  }
+  files.set("S/설정.json", enc(src.settings)); files.set("S/평균.json", enc({ ClassAverageConfig: src.classAvg![0].rows })); files.set("S/지시문.json", enc(src.prompts));
+  const fs = fakeFs(files, ["R/System_Assets", "R/A_가상 빈 폴더"]);
+  const got = parseDiag(await loadSource("R", { settings: "S/설정.json", classAvg: "S/평균.json", prompts: "S/지시문.json", manifest }, fs));
+  strictEqual((await compareDiag(parsed.records, got.records)).result, "같음");
+  // 빈 폴더(A_가상 빈 폴더)는 시험지 목록에 없어 옮기지 않고 이름을 보고
+  deepStrictEqual([got.unlisted, { ...got.notes, "시험지 목록에 없는 폴더(옮기지 않음 — 원장님 확인)": undefined }], [["A_가상 빈 폴더"], { ...parsed.notes, "시험지 목록에 없는 폴더(옮기지 않음 — 원장님 확인)": undefined }]);
+  // 한 폴더에 통합DB 가 둘이면 멈춤
+  files.set(`R/${src.folders[0].folder}/통합DB_사본.json`, enc(src.folders[0].bank));
+  await assertRejects(() => loadSource("R", { settings: "S/설정.json", manifest }, fakeFs(files)), /통합DB 파일이 2개/);
+});
+
+Deno.test("넣기 핵심(가상 메모리 DB): plan → run(시험) → run --apply → compare → 다시 run(멱등) → 사람이 고친 줄 → undo → run", async () => {
+  const p = parseDiag(fakeSource()), rs = p.records, db = memoryDb();
+  const all = KINDS.reduce((a, k) => a + rs[k].length, 0);
+  const pl = await planDiag(db, rs);
+  deepStrictEqual(pl.total, { insert: all, update: 0, same: 0, remove: 0, skip: 0 });
+  // 시험 실행: 넣고 대조한 뒤 되돌림(바뀐 것 없음)
+  const dry = await runDiag(db, rs, false);
+  deepStrictEqual([dry.applied, dry.compare.result, db.commits, db.rows("questions").length], [false, "같음", 0, 0]);
+  const r1 = await runDiag(db, rs, true);
+  deepStrictEqual([r1.applied, r1.compare.result, r1.plan.total.insert, db.commits], [true, "같음", all, 1]);
+  const now = Object.fromEntries(KINDS.map((k) => [k, db.rows(k)])) as unknown as Records;
+  strictEqual((await compareDiag(rs, now)).result, "같음");
+  // 다시 돌려도 넣기·고치기·지우기 0
+  deepStrictEqual((await runDiag(db, rs, true)).plan.total, { insert: 0, update: 0, same: all, remove: 0, skip: 0 });
+  // 사람이 문항 하나를 고침 + 원본에서 응시 줄 하나가 바뀌고 코멘트 하나가 없어짐 → 고친 줄은 건너뛰고 나머지만
+  const qk = rs.questions[0].key;
+  db.touch("questions", qk, { ...rs.questions[0].data, note: "사람이 고침" });
+  const rs2 = structuredClone(rs);
+  rs2.questions[0].data.title = "원본에서 바뀜";
+  rs2.attempts[0].data.total = 999;
+  const gone = rs2.comments.pop()!.key;
+  const r2 = await runDiag(db, rs2, true);
+  deepStrictEqual([r2.plan.total.update, r2.plan.total.remove, r2.plan.total.skip, r2.skipped_diff], [1, 1, 1, 1]);
+  deepStrictEqual(r2.plan.kinds.find((k) => k.kind === "questions")!.skip_keys, [qk]);
+  ok(!db.rows("comments").some((c) => c.key === gone));
+  // 되돌리기: 시험 실행은 그대로, 실제는 고친 줄만 남김
+  const u0 = await undoDiag(db, false);
+  strictEqual(db.rows("attempts").length, rs.attempts.length);
+  deepStrictEqual(u0.kept_keys, [qk]);
+  const u1 = await undoDiag(db, true);
+  deepStrictEqual([u1.applied, u1.kept_touched, KINDS.map((k) => db.rows(k).length).reduce((a, n) => a + n, 0)], [true, { "문항": 1 }, 1]);
+  // 다시 넣기: 고친 줄은 그대로(건너뜀), 나머지는 다시 같음
+  const r3 = await runDiag(db, rs, true);
+  deepStrictEqual([r3.plan.total.insert, r3.plan.total.skip, r3.skipped_diff], [all - 1, 1, 1]);
+  strictEqual(db.rows("questions").find((q) => q.key === qk)!.data.note, "사람이 고침");
+});
+
+Deno.test("넣기 핵심: 대조가 맞지 않으면 멈추고 아무것도 넣지 않음 · 실서버는 확인 글자", async () => {
+  const rs = parseDiag(fakeSource()).records, inner = memoryDb();
+  // 쓰는 중에 값 하나가 바뀌는 어댑터(잘못 만든 SQL 을 흉내)
+  const bad: DiagStore = { transaction: (fn, commit) => inner.transaction((tx) => fn({ ...tx, upsert: (k, recs) => tx.upsert(k, recs.map((r, i) => (k === "attempts" && i === 0 ? { key: r.key, data: { ...r.data, total: -1 } } : r))) }), commit) };
+  await assertRejects(() => runDiag(bad, rs, true), /전수 대조가 맞지 않아 멈췄습니다/);
+  deepStrictEqual([inner.commits, inner.rows("attempts").length], [0, 0]);
+  assertDiagLiveOk("postgres://postgres@localhost:5433/postgres", []);
+  throws(() => assertDiagLiveOk("postgres://u:p@db.example.test:5432/postgres", ["--apply"]), /실서버로 보입니다/);
+  throws(() => assertDiagLiveOk("cli:abcdefghijklmnopqrst", ["--live-ok=틀림"]), /실서버로 보입니다/);
+  assertDiagLiveOk("cli:abcdefghijklmnopqrst", [`--live-ok=${LIVE_OK}`]);
+});

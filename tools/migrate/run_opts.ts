@@ -79,3 +79,9 @@ export async function optsOf(args: string[], id: string): Promise<Record<string,
   }
   return o;
 }
+
+/** 실서버로 보이는 곳인지: cli:<ref> 이거나 주소의 호스트가 내 컴퓨터(localhost·127.0.0.1·::1)가 아님(run.ts 가 다시 내보냄) */
+export function looksLive(target: string): boolean {
+  if (target.startsWith("cli:")) return true;
+  try { return !["localhost", "127.0.0.1", "[::1]", "::1"].includes(new globalThis.URL(target).hostname); } catch { return true; }
+}
