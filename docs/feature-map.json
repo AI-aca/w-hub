@@ -2552,6 +2552,30 @@
    "from": [
     "온라인 진단 동작:handleAIAnalyzeV2·handleAIAnswerSuggest·handleAIPassageRefine"
    ]
+  },
+  {
+   "action": "bankTrash",
+   "area": "bank",
+   "does": "작업공간 B 온라인 진단 — 되살리기 상자 목록(편집): 시험지마다 지운 문항·묶음·시험지 비우기·학생 기록 비우기",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "bankTrashRestore",
+   "area": "bank",
+   "does": "작업공간 B 온라인 진단 — 되살리기(문항·묶음 = 편집, 비우기·학생 기록 = 관리): 같은 번호 자리·묶음·시험 문항 연결까지, 한 번만",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "bankRecordsClear",
+   "area": "bank",
+   "does": "작업공간 B 온라인 진단 — 학생 기록 비우기(관리, 시험지 이름 다시 적기): 응시 지운 표시·입장 코드 숨김·쓰지 않은 코드 폐기, 되살리기 상자에서 되살림",
+   "from": [
+    "온라인 진단 기능:RESET_DB"
+   ]
   }
  ],
  "legacy": [

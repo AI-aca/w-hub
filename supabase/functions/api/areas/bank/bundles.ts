@@ -3,6 +3,7 @@
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
+import { toTrashBundle } from "../../lib/bank_trash.ts";
 import { resendOf } from "../../lib/resend.ts";
 import { fail, numIn } from "../../lib/util.ts";
 import { BANK, lockPaper, mediaIn, paperOf, paperParts, relink, richIn, verIn } from "../../lib/bank_data.ts";
@@ -84,6 +85,7 @@ export default [
       const [b] = await tx`select id::int as id, ver from bank.bundles where id = ${b0.id}`;
       if (!b) fail("이미 삭제한 묶음입니다. 새로 불러온 뒤 다시 하세요.", 404, "not_found");
       if (verIn(body.ver) !== b.ver) return await out(tx, ws, b0.paper_id, { conflict: true });
+      await toTrashBundle(tx, ws, b0.paper_id, b.id, me.email);
       await tx`update bank.questions set bundle_id = null, ver = ver + 1, updated_by = ${me.email}, updated_at = now() where bundle_id = ${b.id}`;
       await tx`delete from bank.bundles where id = ${b.id}`;
       await log(tx, me.email, "묶음 삭제", { paper_id: b0.paper_id, id: b.id }, ws, BANK);

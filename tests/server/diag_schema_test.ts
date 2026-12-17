@@ -18,6 +18,8 @@ const BANK: Record<string, string[]> = {
   "bank.questions": ["id", "paper_id", "no", "section", "sub_type", "qtype", "difficulty", "score", "title_html", "passage_html", "image_media_id", "choices", "answer", "model_answer",
     "bundle_id", "label_type", "legacy_row", "ver", "created_by", "updated_by", "created_at", "updated_at"],
   "bank.settings": ["workspace_id", "proper_nouns", "sub_types", "ver", "updated_by", "updated_at"],
+  // 0034(되살리기 상자 — 같은 bank 묶음이라 권한 시험도 함께)
+  "bank.trash": ["id", "workspace_id", "paper_id", "kind", "label", "data", "deleted_by", "deleted_at", "restored_at", "restored_by"],
 };
 const NEW_ASSESS: Record<string, string[]> = {
   "assess.attempt_comments": ["id", "attempt_id", "kind", "section", "body", "source", "model", "ver", "updated_by", "updated_at"],
@@ -35,7 +37,7 @@ type Row = Record<string, unknown>;
 const paper = async (o: Row = {}) => (await sql`insert into bank.papers ${sql({ workspace_id: WS, name: `가상 시험지 ${Math.random()}`, ...o } as Record<string, string>)} returning id`)[0].id;
 const q = (o: Row) => sql`insert into bank.questions ${sql({ section: "Reading", ...o } as Record<string, string>)} returning id`;
 
-Deno.test({ name: "표·칸: bank 5표 · assess 새 표 3개 · 기존 assess 표에 더한 칸", ...opts, fn: async () => {
+Deno.test({ name: "표·칸: bank 6표(0034 되살리기 상자 포함) · assess 새 표 3개 · 기존 assess 표에 더한 칸", ...opts, fn: async () => {
   const b = await cols("bank");
   eq(Object.keys(b).sort(), Object.keys(BANK).sort());
   for (const [t, c] of Object.entries(BANK)) eq(b[t], [...c].sort(), t);
