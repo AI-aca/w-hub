@@ -108,7 +108,9 @@ function cell(app: App, r: Run, q: Question, i: number, f: QField, ro: boolean):
       @change=${(e: Event) => set((e.target as HTMLSelectElement).value)}><option value="" ?selected=${!v}></option>
       ${out ? html`<option selected>${v}</option>` : nothing}${opts.map((o) => html`<option ?selected=${o === v}>${o}</option>`)}</select></td>`;
   }
-  return html`<td class="inp ${f === "no" ? "" : "l"}"><input aria-label=${lab} ?disabled=${ro} .value=${live(v)} @change=${(e: Event) => set((e.target as HTMLInputElement).value)}></td>`;
+  // 쓰는 중에도 초안 사본에 바로 적는다(앞 저장 뒤 다시 받기가 끝나 화면을 다시 그려도 live 가 쓰던 글을 되돌리지 않게) — 저장은 칸을 벗어날 때
+  return html`<td class="inp ${f === "no" ? "" : "l"}"><input aria-label=${lab} ?disabled=${ro} .value=${live(v)} @input=${(e: Event) => { q[f] = (e.target as HTMLInputElement).value; }}
+    @change=${(e: Event) => set((e.target as HTMLInputElement).value)}></td>`;
 }
 
 function review(app: App, r: Run, ed: boolean): TemplateResult {
@@ -140,9 +142,9 @@ function review(app: App, r: Run, ed: boolean): TemplateResult {
         <td class="act">${ro ? nothing : html`<button class="btn sm" aria-label=${`${i + 1}번째 줄 삭제`} title="삭제" @click=${() => void delRow(app, d, i)}>✕</button>`}</td></tr>`; })}</tbody></table></div>
     ${ro ? nothing : html`<div class="an-tools" style="margin-top:8px"><button class="btn" @click=${() => { d.questions.push(blankQ()); d.ids?.push(""); d.cats?.push(""); saveDraft(app); }}>+ 1문항</button></div>`}
     <div class="an-text" style="margin-top:12px">
-      <label class="fld"><span>총평 작성자</span><input aria-label="초안 총평 작성자" maxlength="40" ?disabled=${ro} .value=${live(d.author)} @change=${(e: Event) => { d.author = (e.target as HTMLInputElement).value; saveDraft(app); }}></label>
+      <label class="fld"><span>총평 작성자</span><input aria-label="초안 총평 작성자" maxlength="40" ?disabled=${ro} .value=${live(d.author)} @input=${(e: Event) => { d.author = (e.target as HTMLInputElement).value; }} @change=${() => saveDraft(app)}></label>
       <label class="fld full"><span>문항 분석 총평(AI 초안)</span><textarea ${grow()} aria-label="초안 문항 분석 총평" ?disabled=${ro} .value=${live(d.comment)}
-        @change=${(e: Event) => { d.comment = (e.target as HTMLTextAreaElement).value; saveDraft(app); }}></textarea></label></div>
+        @input=${(e: Event) => { d.comment = (e.target as HTMLTextAreaElement).value; }} @change=${() => saveDraft(app)}></textarea></label></div>
     ${ed ? todoList(app) : nothing}
     ${ed ? html`<div class="an-tools" style="margin-top:12px">
       <button class="btn" @click=${() => void pages()}>쪽 그림 보기</button>

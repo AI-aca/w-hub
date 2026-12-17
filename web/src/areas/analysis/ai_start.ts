@@ -145,7 +145,7 @@ function body(app: App): TemplateResult {
     ?disabled=${SD.busy} @change=${(e: Event) => { set((e.target as HTMLSelectElement).value); changed(); redraw(app); }}>${opts.map(([v, l]) => html`<option value=${v} ?selected=${String(v) === String(cur)}>${l}</option>`)}</select></label>`;
   const schools = schoolsOf().filter((s) => s.active || s.id === SD.school);
   const off = subjectOff(SD.subject), blk = off ?? modeBlock(SD.mode);
-  const radio = (m: Mode, l: string, hint: string) => { const b = modeBlock(m); return html`<label class="note" title=${b?.msg ?? hint}><input type="radio" name="ai-mode" .checked=${live(SD.mode === m)} ?disabled=${SD.busy || !!b}
+  const radio = (m: Mode, l: string, hint: string) => { const b = modeBlock(m); return html`<label class="chk" title=${b?.msg ?? hint}><input type="radio" name="ai-mode" .checked=${live(SD.mode === m)} ?disabled=${SD.busy || !!b}
     @change=${() => { SD.mode = m; changed(); redraw(app); }}> ${l}</label>`; };
   return html`<div class="db">
     <div class="an-filters">
