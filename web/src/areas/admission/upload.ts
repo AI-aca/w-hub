@@ -7,7 +7,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api, ApiError, putFile } from "../../shared/core/api";
 import { filePick } from "../../shared/ui/file_pick";
-import { ask, errMsg, every, leavingPage, openDialog, savingLeave, toast } from "../../shared/ui/ui";
+import { ask, errMsg, every, inBackground, leavingPage, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { admGo } from "../../shared/core/route";
@@ -187,7 +187,8 @@ export function watchJob(app: App, id: string): void {
     app.redraw();
     return true;
   };
-  void tick().then((go) => { if (go && D.id === sid && D.job?.id === id) D.jobStop = every(3000, tick); }).catch((e) => { toast(errMsg(e), "bad"); });
+  // 첫 확인도 3초 확인과 같은 배경 요청: 학생 화면을 그리며 부르므로 방금 누른 링크의 요청으로 잡히면(admJobGet 은 저장 동작) 그 링크가 다시 누름 막음으로 묶였다(내신 naesinPing 과 같은 꼴)
+  void inBackground(() => tick()).then((go) => { if (go && D.id === sid && D.job?.id === id) D.jobStop = every(3000, tick); }).catch((e) => { toast(errMsg(e), "bad"); });
   app.redraw();
 }
 

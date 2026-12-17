@@ -12,6 +12,7 @@ import { label, type Row, sch } from "./state";
 import { BASIS_KO, type IqBasis, type IqKind, openKind, sameTab } from "./iqstate";
 import type { QChip } from "../../shared/ui/qchips";
 import { can } from "../../shell/app";
+import { admSchoolCell, admSchoolText } from "../../shared/ui/adm_school";
 
 /** 묶음 열쇠(서버 admIqList): 'ps' · 'record'(작업공간 A 과학고용 · 작업공간 B) · 'record_gifted'(작업공간 A 영재학교용, 항목 116 (나)) */
 interface IqRowL { track_id: number; sets: Partial<Record<string, { count: number; at: string }>> | null; answered: Partial<Record<string, number>> | null; running: string[] | null; review_wait?: boolean }
@@ -64,7 +65,9 @@ export function iqCols(app: App): Col<Row>[] {
     ...(app.ws === "yonsei" ? [] : [{ key: "c", label: "센터", value: (r: Row) => cn(r.center_id) }]),
     { key: "n", label: "학생 이름", value: (r) => label(r), cell: (r) => html`<b>${label(r)}</b>${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing}` },
     { key: "s", label: "현재 학교", value: (r) => sch(r.school_name) },
-    { key: "t", label: "지원학교", value: (r) => r.target_school || "", cell: (r) => r.target_school || html`<span class="note">미정</span>` },
+    // 작업공간 A: 영재학교만 지원한 학생도 '영재 ○○'(항목 116 — 자소서 목록과 같은 규칙, shared/ui/adm_school.ts). 작업공간 B 는 지원학교 하나
+    { key: "t", label: "지원학교", value: (r) => (app.ws === "yonsei" ? r.target_school || "" : admSchoolText(r.target_school, r.gifted_school)),
+      cell: (r) => (app.ws === "yonsei" ? r.target_school || html`<span class="note">미정</span>` : admSchoolCell(r.target_school, r.gifted_school)) },
     { key: "m", label: "수학/과학 담당", value: (r) => `${r.math_teacher}/${r.science_teacher}`, cell: (r) => html`<span class="note">${r.math_teacher || "-"} / ${r.science_teacher || "-"}</span>` },
     { key: "rec", label: "생기부 기반 연습", value: (r) => (has(r, "record") ? countOf(r, "record") : -1), cell: (r) => cell(app, r, "record") },
     { key: "ps", label: "자소서 기반 연습", value: (r) => (has(r, "ps") ? countOf(r, "ps") : -1), cell: (r) => cell(app, r, "ps") },

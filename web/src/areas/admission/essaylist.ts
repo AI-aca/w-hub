@@ -15,6 +15,7 @@ import { KIND_KO } from "./essayschools";
 import { classCell, targetCell } from "./foreign_list";
 import type { QChip } from "../../shared/ui/qchips";
 import { markOpen } from "./bigview";
+import { admSchoolCell } from "../../shared/ui/adm_school";
 
 /** undecided = 작업공간 B 에서 지원학교 미정('지원학교 미정' 기본 문항으로 셈 — 최종 제출·AI·자소서 기반 예상질문은 막힘) */
 /** 학교 하나의 자소서 상태·글자수 현황(항목 116 — 과학고·영재학교 둘 다 지원하면 학교마다 한 줄) */
@@ -60,8 +61,7 @@ export function essayCols(app: App, viewHref?: (r: Row) => string): Col<Row>[] {
     fo ? { key: "t", label: "지원학교", value: (r) => foTarget(r.target_school), cell: targetCell }
       // 작업공간 A: 과학고 지원학교 + 영재학교 지원학교(항목 116 — 영재학교만 지원해도 자소서를 쓴다). 둘 다 없으면 미정
       : { key: "t", label: "지원학교", value: (r) => [r.target_school, r.gifted_school].filter(Boolean).join(" "),
-        cell: (r) => (r.target_school || r.gifted_school ? html`${r.target_school}${r.target_school && r.gifted_school ? html`<br>` : nothing}${r.gifted_school ? html`<span class="note">영재 </span>${r.gifted_school}` : nothing}`
-          : html`<span class="note">미정</span>`) },
+        cell: (r) => admSchoolCell(r.target_school, r.gifted_school) }, // 규칙은 shared/ui/adm_school.ts 한 곳(점수 근거·면접 목록·학생 화면과 같음)
     { key: "st", label: "자소서 상태", value: (r) => ({ 작성전: 0, 작성중: 1, 최종제출: 2 } as Record<string, number>)[of(r)?.essay_status ?? ""] ?? -1,
       cell: (r) => (!of(r) ? html`<span class="note">-</span>` : perSchool(of(r)!, (s) => html`<span class=${STATUS_CLS[s.status] ?? "chip"}>${s.status}</span>`,
         html`<span class=${STATUS_CLS[of(r)!.essay_status] ?? "chip"}>${of(r)!.essay_status}</span>`)) },
