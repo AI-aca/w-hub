@@ -1,0 +1,324 @@
+// 시험지 AI 분석(항목 150) — 오래 걸리는 일(① 쪽 방향 → ② 글자 읽기 → ③ 문항 분석 → ④ 총평)을 core.jobs 로 돌린다.
+//   입시 작업(lib/admission_job.ts)과 같은 방식: **한 번 실행에 한 단계만** 돈다. 작업 한 줄에 단계 목록(result.plan)·지금 단계(step).
+//     - 다음 단계는 화면의 진행 확인(anaAiGet, 몇 초마다)이 잡아 새 실행으로 돌린다(claimStep → startStep). 창을 닫으면 지금 단계까지만 하고 기다린다.
+//     - 잡기는 작업 줄을 잠그고 판단하므로 창 두 개가 같이 불러도 한 단계는 한 번만 돈다. 결과 저장도 잡을 때 받은 표(run)가 같을 때만 한다.
+//     - 한 단계가 STEP_LIMIT_MIN 동안 소식이 없으면 끊긴 것으로 보고 그 단계를 한 번 더. 또 끊기면 쉬운 말로 실패(화면 [다시 하기] = anaAiRedo).
+//   작업 셋은 사람을 기다리는 곳마다 끝난다: exam_orient(끝 → 돌릴 쪽이 있으면 'rotate' 에서 브라우저가 보정 그림을 올림, 없으면 바로 exam_read)
+//     · exam_read(쪽 4장씩 단계, 끝 → 시험 정보 대조: 다르면 'meta' 에서 멈춤, 같으면 exam_analyze) · exam_analyze(analyze → summary, 끝 → 'review').
+//   스캔 PDF 바로 분석(쪽 그림 없음): exam_orient 없이 exam_read 의 단계가 PDF 파일마다 하나(readpdf:<파일 순서> — PDF 를 application/pdf 로 AI 에 보내 쪽 배열을 받음).
+//   쪽 하나가 실패해도 다른 쪽은 저장한다. 실패한 쪽이 남으면 그 단계 끝에서 멈추고 [다시 하기]가 실패한 쪽만 다시 한다.
+//   결과 저장은 모두 단계 끝의 짧은 트랜잭션 하나(save). AI·저장소를 기다리는 동안 DB 연결을 잡지 않는다.
+//   작업 글·오류 글에 시험지 글을 넣지 않는다(오류 기록은 lib/errlog.ts 방식).
+import { db, type Tx } from "./db.ts";
+import { errLog } from "./errlog.ts";
+import { log } from "./audit.ts";
+import { Fail, fail } from "./util.ts";
+import { stepDeadline } from "./admission_ai.ts";
+import { analyzeKey, analyzeOf, examStats, imageJson, orientOf, pdfJson, readOf, readPdfOf, stepPrompts, textJson, textOnly } from "./exam_ai.ts";
+import { MAX_PAGES, pageImage, pdfFile } from "./exam_ai_store.ts";
+import { PDF_PAGE, PDF_PAGES, pdfNumbers, pdfPageCount } from "./exam_ai_pdf.ts";
+import { judgeMeta, mergeMeta, type MetaCheck } from "./exam_ai_meta.ts";
+import { AREA, codeLists, curKey, type Draft, type ExamJobKind, layoutOf, newJob, newReadJob, READ_CHUNK, runById, type RunRow } from "./exam_ai_run.ts";
+
+export const STEP_LIMIT_MIN = 7;
+const PARALLEL = 4;
+const STEP_KO: Record<string, string> = { orient: "① 쪽 방향 확인 중", read: "② 시험지 글자 읽는 중", readpdf: "② 시험지 글자 읽는 중", analyze: "③ 문항 분석 중", summary: "④ 총평 쓰는 중" };
+const stepName = (s: string) => s.split(":")[0];
+const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {});
+const errText = (e: unknown): string => { if (!(e instanceof Fail)) errLog("examAi", e); return (e instanceof Fail ? e.message : "서버 오류로 멈췄습니다.").slice(0, 300); };
+
+export interface Claim { id: string; step: number; run: string }
+
+async function failJob(tx: Tx, id: string, msg: string): Promise<void> {
+  await tx`update core.jobs set status = 'failed', error = ${msg}, message = ${msg}, result = coalesce(result, '{}'::jsonb) || ${tx.json({ run: null } as never)},
+      finished_at = now(), heartbeat_at = now() where id = ${id}`;
+  await tx`update exam_analysis.ai_runs set error = ${msg}, updated_at = now() where job_id = ${id}`;
+}
+
+/** 다음 단계 잡기(작업 시작·진행 확인이 부름) — 입시 claimStep 과 같은 규칙 */
+export async function claimStep(tx: Tx, id: string | null): Promise<Claim | null> {
+  if (!id) return null;
+  const [j] = await tx`select id::text as id, status, step, result,
+      coalesce(heartbeat_at, started_at, created_at) < now() - make_interval(mins => ${STEP_LIMIT_MIN}) as stale from core.jobs where id = ${id} for update`;
+  if (!j || !["queued", "running"].includes(j.status)) return null;
+  const r = obj(j.result), plan = (Array.isArray(r.plan) ? r.plan : []) as string[], step = plan[j.step];
+  if (!step || !(stepName(step) in STEP_KO)) { await failJob(tx, id, "작업 정보가 올바르지 않아 멈췄습니다. [다시 하기]를 눌러 주세요."); return null; }
+  let tries = 1;
+  if (j.status === "running") {
+    if (!j.stale) return null;
+    if (Number(r.tries ?? 1) >= 2) { await failJob(tx, id, `${STEP_KO[stepName(step)].replace(/ 중$/, "")} 단계가 두 번 끊겨 멈췄습니다. [다시 하기]를 눌러 주세요.`); return null; }
+    tries = 2;
+  }
+  const run = crypto.randomUUID();
+  await tx`update core.jobs set status = 'running', message = ${STEP_KO[stepName(step)] + (tries > 1 ? "… (끊겨서 다시 하는 중)" : "…")}, heartbeat_at = now(),
+            started_at = coalesce(started_at, now()), result = result || ${tx.json({ run, tries } as never)} where id = ${id}`;
+  return { id, step: j.step as number, run };
+}
+
+/** 잡은 한 단계를 뒤에서 돌린다(응답은 바로). Supabase 서버 함수에서는 EdgeRuntime.waitUntil 로 응답 뒤에도 끝까지 돈다 */
+export function startStep(c: Claim | null): Promise<void> {
+  if (!c) return Promise.resolve();
+  const p = runStep(c).catch((e) => errLog("examAiJob", e));
+  (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime?.waitUntil?.(p);
+  return p;
+}
+
+type Write = (tx: Tx) => Promise<void>;
+interface StepOut { write: Write; note?: string }
+
+async function runStep(c: Claim): Promise<void> {
+  const job = await db(async (tx) => {
+    const [j] = await tx`select workspace_id, kind, target, created_by, result from core.jobs where id = ${c.id}`;
+    return j as { workspace_id: string; kind: ExamJobKind; target: { run_id: number }; created_by: string; result: Record<string, unknown> } | undefined;
+  });
+  if (!job) return;
+  const ws = job.workspace_id, runId = Number(job.target.run_id), r0 = obj(job.result), plan = r0.plan as string[], step = plan[c.step], until = stepDeadline();
+  const save = (fn: Write) => db(async (tx) => {
+    const [j] = await tx`select status, step, result->>'run' as run from core.jobs where id = ${c.id} for update`;
+    if (j?.status === "running" && j.step === c.step && j.run === c.run) await fn(tx);
+  });
+  try {
+    const name = stepName(step);
+    const out: StepOut = name === "orient" ? await orientStep(ws, runId, until)
+      : name === "read" ? await readStep(ws, runId, ((r0.pages as number[]) ?? []).slice(Number(step.split(":")[1]) * READ_CHUNK, (Number(step.split(":")[1]) + 1) * READ_CHUNK), until)
+      : name === "readpdf" ? await readPdfStep(ws, runId, Number(step.split(":")[1]), until)
+      : name === "analyze" ? await analyzeStep(ws, runId, until)
+      : await summaryStep(ws, runId, until);
+    const next = plan[c.step + 1], result = { ...r0, run: null, tries: 0 };
+    await save(async (tx) => {
+      await out.write(tx);
+      if (next) {
+        await tx`update core.jobs set status = 'queued', step = ${c.step + 1}, message = ${`${STEP_KO[stepName(next)].replace(/ 중$/, "")} 대기`},
+                  result = ${tx.json(result as never)}, heartbeat_at = now() where id = ${c.id}`;
+        return;
+      }
+      const msg = await finishPhase(tx, ws, job.kind, runId, job.created_by);
+      await tx`update core.jobs set status = 'done', step = steps, message = ${msg}, result = ${tx.json(result as never)}, finished_at = now(), heartbeat_at = now() where id = ${c.id}`;
+    });
+  } catch (e) {
+    const msg = errText(e);
+    await save((tx) => failJob(tx, c.id, msg));
+  }
+}
+
+/** 쪽마다 동시에 PARALLEL 개씩 */
+async function pool<T, R>(list: T[], fn: (x: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(list.length);
+  let k = 0;
+  await Promise.all(Array.from({ length: Math.min(PARALLEL, list.length) }, async () => { while (k < list.length) { const i = k++; out[i] = await fn(list[i]); } }));
+  return out;
+}
+interface PageRow { id: number; page_key: string; thumb_path: string; image_path: string; fixed_path: string }
+/** 쪽 줄: ids 가 있으면 그 쪽 가운데 아직 읽지 않은 것, 없으면 방향을 아직 확인 못 한 것 */
+const pageRows = async (tx: Tx, runId: number, ids: number[] | null): Promise<PageRow[]> =>
+  (ids
+    ? await tx`select id::int as id, page_key, thumb_path, image_path, fixed_path from exam_analysis.ai_pages where run_id = ${runId} and id = any(${ids}) and status <> 'read' order by seq`
+    : await tx`select id::int as id, page_key, thumb_path, image_path, fixed_path from exam_analysis.ai_pages where run_id = ${runId} and status in ('pending', 'failed') order by seq`) as unknown as PageRow[];
+const runMeta = (tx: Tx, runId: number, model: string, vers: Record<string, number>) =>
+  tx`update exam_analysis.ai_runs set model = ${model}, prompt_vers = prompt_vers || ${tx.json(vers as never)}, updated_at = now() where id = ${runId}`;
+
+/** ① 쪽 방향: 아직 확인 못 한 쪽마다 작은 그림 + 지시문 */
+async function orientStep(ws: string, runId: number, until: number): Promise<StepOut> {
+  const prep = await db(async (tx) => ({ p: await stepPrompts(tx, ws, ["common", "orient"]), pages: await pageRows(tx, runId, null) }));
+  const res = await pool(prep.pages, async (pg) => {
+    try {
+      const { data } = await imageJson(prep.p.key, await pageImage(pg.thumb_path), `${prep.p.text.common}\n\n${prep.p.text.orient}\n\n[page_id] ${pg.page_key}`, until);
+      return { id: pg.id, ok: true as const, ...orientOf(data) };
+    } catch (e) { return { id: pg.id, ok: false as const, error: errText(e) }; }
+  });
+  return {
+    write: async (tx) => {
+      for (const x of res) {
+        if (x.ok) await tx`update exam_analysis.ai_pages set rotate_cw = ${x.rotate_cw}, orient_note = ${x.note}, status = 'oriented', error = '' where id = ${x.id}`;
+        else await tx`update exam_analysis.ai_pages set status = 'failed', error = ${x.error} where id = ${x.id}`;
+      }
+      await runMeta(tx, runId, prep.p.key.model, prep.p.vers);
+    },
+  };
+}
+
+/** ② 글자 읽기: 이 단계의 쪽(4장)마다 보정 그림(없으면 본 그림) + 지시문 + 과목 목록 */
+async function readStep(ws: string, runId: number, ids: number[], until: number): Promise<StepOut> {
+  const prep = await db(async (tx) => {
+    const r = await runById(tx, ws, runId);
+    if (!r) fail("분석을 찾지 못했습니다.");
+    const subjects = (await tx`select name from exam_analysis.subjects where center_id = ${r!.center_id} order by sort, id`).map((x) => x.name as string);
+    return { p: await stepPrompts(tx, ws, ["common", "read"]), subjects, pages: await pageRows(tx, runId, ids) };
+  });
+  const res = await pool(prep.pages, async (pg) => {
+    try {
+      const input = JSON.stringify({ page_id: pg.page_key, subjects: prep.subjects });
+      const { data } = await imageJson(prep.p.key, await pageImage(pg.fixed_path || pg.image_path), `${prep.p.text.common}\n\n${prep.p.text.read}\n\n[입력]\n${input}`, until);
+      return { id: pg.id, ok: true as const, ...readOf(data) };
+    } catch (e) { return { id: pg.id, ok: false as const, error: errText(e) }; }
+  });
+  return {
+    write: async (tx) => {
+      for (const x of res) {
+        if (x.ok) await tx`update exam_analysis.ai_pages set transcript = ${tx.json(x.transcript as never)}, page_kind = ${x.page_kind}, status = 'read', error = '' where id = ${x.id}`;
+        else await tx`update exam_analysis.ai_pages set status = 'failed', error = ${x.error} where id = ${x.id}`;
+      }
+      await runMeta(tx, runId, prep.p.key.model, prep.p.vers);
+    },
+  };
+}
+
+/** ② 스캔 PDF 바로 읽기: PDF 파일 하나(application/pdf 그대로) + 지시문 + 과목 목록 → 쪽 배열 → 쪽 줄(f<파일>p<쪽>).
+ *  이미 있는 쪽 줄은 원문만 새로(사람이 고친 원문 transcript_edit 은 그대로), 새 쪽은 줄을 더하고(그림 위치 = PDF 위치), 이번에 안 나온 쪽 줄은 지운다(모두 AI 가 만든 줄).
+ *  실패하면 이 단계(작업)가 멈추고 [다시 하기]가 이 파일부터 다시 읽는다 */
+async function readPdfStep(ws: string, runId: number, fileSeq: number, until: number): Promise<StepOut> {
+  const prep = await db(async (tx) => {
+    const r = await runById(tx, ws, runId);
+    if (!r) fail("분석을 찾지 못했습니다.");
+    const [f] = await tx`select id::int as id, storage_path as path from exam_analysis.ai_files where run_id = ${runId} and seq = ${fileSeq} and kind = 'pdf'`;
+    if (!f) fail("읽을 PDF 파일을 찾지 못했습니다.");
+    const [{ others }] = await tx`select count(*)::int as others from exam_analysis.ai_pages where run_id = ${runId} and file_id <> ${f.id}`;
+    const subjects = (await tx`select name from exam_analysis.subjects where center_id = ${r!.center_id} order by sort, id`).map((x) => x.name as string);
+    return { p: await stepPrompts(tx, ws, ["common", "read"]), subjects, file: f as { id: number; path: string }, room: MAX_PAGES - (others as number) };
+  });
+  const pdf = await pdfFile(prep.file.path), count = await pdfPageCount(pdf);
+  // 쪽마다 PDF 의 실제 쪽 번호를 적게 한다(검수 Rv273 높음 1 — 그림을 자를 쪽). 쪽 수를 알면 함께 준다
+  const input = JSON.stringify({
+    pdf: true, file: `f${fileSeq}`, pdf_pages: count,
+    page_id_rule: `f${fileSeq}p<PDF 의 실제 쪽 번호(1부터). 표지·빈 쪽도 세고, 읽지 않은 쪽이 있어도 뒤 쪽 번호를 당기지 않는다>`, subjects: prep.subjects,
+  });
+  const { data } = await pdfJson(prep.p.key, pdf, `${prep.p.text.common}\n\n${prep.p.text.read}\n\n[입력]\n${input}`, until);
+  // 쪽 번호를 믿으면 실제 쪽 번호 차례·열쇠, 못 믿으면 받은 차례 열쇠 + pdf_page null(그림만 빠짐 — 분석은 그대로)
+  const rd = pdfNumbers(readPdfOf(data, Math.max(0, prep.room)), count);
+  const pages = rd.pages.map((x, i) => ({ ...x, transcript: { ...x.transcript, [PDF_PAGE]: rd.nums?.[i] ?? null, [PDF_PAGES]: count } }));
+  return {
+    write: async (tx) => {
+      const keys = pages.map((_, i) => `f${fileSeq}p${rd.nums?.[i] ?? i + 1}`);
+      await tx`delete from exam_analysis.ai_pages where file_id = ${prep.file.id} and page_key <> all(${keys})`;
+      for (const [i, x] of pages.entries()) {
+        const u = await tx`update exam_analysis.ai_pages set transcript = ${tx.json(x.transcript as never)}, page_kind = ${x.page_kind}, status = 'read', error = ''
+          where file_id = ${prep.file.id} and page_key = ${keys[i]} returning id`;
+        if (u.length) continue;
+        const [{ seq }] = await tx`select coalesce(max(seq), 0)::int + 1 as seq from exam_analysis.ai_pages where run_id = ${runId}`;
+        if (seq > MAX_PAGES) fail(`시험지 쪽은 ${MAX_PAGES}장까지입니다.`);
+        await tx`insert into exam_analysis.ai_pages (run_id, file_id, seq, page_key, thumb_path, image_path, transcript, page_kind, status)
+          values (${runId}, ${prep.file.id}, ${seq}, ${keys[i]}, ${prep.file.path}, ${prep.file.path}, ${tx.json(x.transcript as never)}, ${x.page_kind}, 'read')`;
+      }
+      await runMeta(tx, runId, prep.p.key.model, prep.p.vers);
+    },
+  };
+}
+
+/** 시험 정보·단원 목록 등 ③④ 에 넣는 시험 설명 */
+const examInfo = (r: RunRow) => ({ school: r.school, level: r.level, school_year: r.school_year, grade: r.grade, semester: r.semester, period: r.period, subject: r.subject });
+
+/** ③ 문항 분석: 쪽 원문(사람이 고친 것이 있으면 그것) 전체 + 시험 정보 + 선택 목록(단원은 이 학년·개정 목록) */
+async function analyzeStep(ws: string, runId: number, until: number): Promise<StepOut> {
+  const prep = await db(async (tx) => {
+    const r = await runById(tx, ws, runId);
+    if (!r) fail("분석을 찾지 못했습니다.");
+    const layout = await layoutOf(tx, r!.center_id, r!.subject), lists = await codeLists(tx, ws, r!.subject, r!.level, r!.grade, r!.school_year);
+    const pages = await tx`select page_key, coalesce(transcript_edit, transcript) as t from exam_analysis.ai_pages where run_id = ${runId} and status = 'read' order by seq`;
+    return { r: r!, layout, lists, pages, p: await stepPrompts(tx, ws, ["common", analyzeKey(layout)]) };
+  });
+  const { lists } = prep;
+  const input = { exam: examInfo(prep.r), units: lists.unit, forms: lists.form, difficulties: lists.difficulty, qtypes: lists.qtype, sources: lists.source, variants: lists.variant,
+    pages: prep.pages.map((x) => ({ page_id: x.page_key, transcript: x.t })) };
+  const { data } = await textJson(prep.p.key, `${prep.p.text.common}\n\n${prep.p.text[analyzeKey(prep.layout)]}\n\n[입력]\n${JSON.stringify(input)}`, until);
+  const a = analyzeOf(data, prep.layout);
+  const raw = JSON.stringify(data).length > 400_000 ? { questions: a.info, subject_check: a.subject_check, trimmed: true } : data;
+  const draft: Draft = { questions: a.questions, comment: "", author: "" };
+  return {
+    write: async (tx) => {
+      await tx`update exam_analysis.ai_runs set analysis = ${tx.json({ raw, info: a.info, subject_check: a.subject_check } as never)}, draft = ${tx.json(draft as never)},
+                draft_ver = draft_ver + 1, updated_at = now() where id = ${runId} and status in ('analyzing', 'review')`;
+      await runMeta(tx, runId, prep.p.key.model, prep.p.vers);
+    },
+  };
+}
+
+/** ④ 총평: 검수 초안 문항으로 앱이 계산한 통계 + 문항 요약 → 글. 끝나면 검수('review') */
+async function summaryStep(ws: string, runId: number, until: number): Promise<StepOut> {
+  const prep = await db(async (tx) => {
+    const r = await runById(tx, ws, runId);
+    if (!r?.draft?.questions?.length) fail("분석한 문항이 없어 총평을 쓸 수 없습니다. [분석 다시]를 눌러 주세요.");
+    const order = (await codeLists(tx, ws, r!.subject, r!.level, r!.grade, r!.school_year)).difficulty;
+    return { r: r!, order, p: await stepPrompts(tx, ws, ["common", "summary"]) };
+  });
+  const qs = prep.r.draft!.questions, stats = examStats(qs, prep.order);
+  const input = { exam: examInfo(prep.r), stats, questions: qs.map((q) => ({ no: q.no, form: q.form, unit: q.unit, difficulty: q.difficulty, content: q.content })) };
+  const { text } = await textOnly(prep.p.key, `${prep.p.text.common}\n\n${prep.p.text.summary}\n\n[입력]\n${JSON.stringify(input)}`, until);
+  const summary = text.trim().slice(0, 10000);
+  return {
+    write: async (tx) => {
+      await tx`update exam_analysis.ai_runs set summary = ${summary}, stats = ${tx.json(stats as never)},
+                draft = jsonb_set(coalesce(draft, '{}'::jsonb), '{comment}', to_jsonb(${summary}::text)), draft_ver = draft_ver + 1,
+                status = 'review', updated_at = now() where id = ${runId} and status in ('analyzing', 'review')`;
+      await runMeta(tx, runId, prep.p.key.model, prep.p.vers);
+    },
+  };
+}
+
+/** 시험 정보 대조: 쪽마다 시험 정보(사람이 고친 원문에 detected_meta 가 있으면 그것, 없으면 AI 원본)를 합쳐 지금 열쇠와 판정하고 기록한다.
+ *  다르면 상태 'meta'(멈춤), 같으면 'analyzing'. ② 끝(finishPhase)과 [고친 원문으로 다시 판정](anaAiMeta recheck)이 같이 쓴다 */
+export async function judgeRun(tx: Tx, ws: string, r: RunRow): Promise<MetaCheck> {
+  const pages = await tx`select page_key, coalesce(transcript_edit->'detected_meta', transcript->'detected_meta') as meta
+    from exam_analysis.ai_pages where run_id = ${r.id} order by seq`;
+  const merged = mergeMeta(pages.map((p) => ({ page_key: p.page_key as string, meta: p.meta })));
+  const roster = await tx`select s.id::int as id, s.name, s.center_id::int as center_id from org.schools s join org.centers c on c.id = s.center_id
+    where s.workspace_id = ${ws} and s.level = ${r.level} and c.kind = 'current' and c.active`;
+  const subjects = (await tx`select name from exam_analysis.subjects where center_id = ${r.center_id}`).map((x) => x.name as string);
+  const check = judgeMeta(merged, curKey(r), roster as unknown as { id: number; name: string; center_id: number }[], subjects);
+  await tx`update exam_analysis.ai_runs set detected_meta = ${tx.json(merged as never)}, meta_check = ${tx.json(check as never)},
+            status = ${check.mismatch ? "meta" : "analyzing"}, updated_at = now() where id = ${r.id}`;
+  return check;
+}
+
+/** 작업 끝(마지막 단계 저장과 같은 트랜잭션): 다음 상태 정하기·다음 작업 만들기. 돌려줌 = 작업 끝 글 */
+async function finishPhase(tx: Tx, ws: string, kind: ExamJobKind, runId: number, by: string): Promise<string> {
+  const r = await runById(tx, ws, runId, true);
+  if (!r || ["confirmed", "cancelled"].includes(r.status)) return "분석이 이미 끝나 결과를 버렸습니다.";
+  const [{ failed }] = await tx`select count(*) filter (where status = 'failed')::int as failed from exam_analysis.ai_pages where run_id = ${runId}`;
+  const stopAt = async (msg: string) => { await tx`update exam_analysis.ai_runs set error = ${msg}, updated_at = now() where id = ${runId}`; return msg; };
+  if (kind === "exam_orient") {
+    if (failed) return await stopAt(`${failed}쪽의 방향을 확인하지 못했습니다. [다시 하기]를 눌러 주세요.`);
+    const [{ n }] = await tx`select count(*)::int as n from exam_analysis.ai_pages where run_id = ${runId} and rotate_cw in (90, 180, 270)`;
+    if (n) { await tx`update exam_analysis.ai_runs set status = 'rotate', updated_at = now() where id = ${runId}`; return `쪽 방향을 확인했습니다. 돌릴 쪽 ${n}장`; }
+    await tx`update exam_analysis.ai_runs set status = 'reading', updated_at = now() where id = ${runId}`;
+    await newReadJob(tx, ws, by, runId);
+    return "쪽 방향을 확인했습니다.";
+  }
+  if (kind === "exam_read") {
+    if (failed) return await stopAt(`${failed}쪽을 읽지 못했습니다. [다시 하기]를 누르면 그 쪽만 다시 읽습니다.`);
+    const [{ read }] = await tx`select count(*)::int as read from exam_analysis.ai_pages where run_id = ${runId} and status = 'read'`;
+    if (!read) return await stopAt("시험지에서 읽은 쪽이 없습니다. [다시 하기]를 눌러 주세요.");
+    const { mismatch } = await judgeRun(tx, ws, r);
+    if (mismatch) return "시험지 정보가 고른 값과 다릅니다. 확인해 주세요.";
+    await newJob(tx, ws, by, runId, "exam_analyze", ["analyze", "summary"]);
+    return "시험지 글자를 모두 읽었습니다.";
+  }
+  return "분석을 마쳤습니다. 검수한 뒤 확정해 주세요.";
+}
+
+/** 올림 확인 뒤(파일 확인은 트랜잭션 밖에서 마침): 상태가 아직 올리는 중이면 파일 크기 기록 → ① 쪽 방향 작업을 만들고 잡는다(다시 보내도 작업 하나).
+ *  pages = 0(스캔 PDF 바로 분석 — 쪽 그림 없음)이면 ① 을 건너뛰고 바로 ② 글자 읽기(PDF 파일마다 한 단계) */
+export function beginOrient(ws: string, by: string, runId: number, sizes: Map<string, number>, pages: number) {
+  return db(async (tx) => {
+    const r = await runById(tx, ws, runId, true);
+    if (!r || r.status !== "uploading") return { again: true, job_id: r?.job_id ?? null, claim: null };
+    for (const [path, n] of sizes) await tx`update exam_analysis.ai_files set file_size = ${n} where run_id = ${r.id} and storage_path = ${path}`;
+    const direct = pages === 0;
+    await tx`update exam_analysis.ai_runs set status = ${direct ? "reading" : "orienting"}, updated_at = now() where id = ${r.id}`;
+    const id = direct ? await newReadJob(tx, ws, by, r.id) : await newJob(tx, ws, by, r.id, "exam_orient", ["orient"]);
+    await log(tx, by, "문항 분석 AI 올림", { run_id: r.id, files: sizes.size, pages, ...(direct ? { pdf_direct: true } : {}) }, ws, AREA);
+    return { again: false, job_id: id as string | null, claim: await claimStep(tx, id) };
+  });
+}
+
+/** 보정 그림 올림 확인 뒤: 상태가 아직 rotate 면 보정 그림 위치 기록 → ② 글자 읽기 작업을 만들고 잡는다 */
+export function beginRead(ws: string, by: string, runId: number, pages: { page_key: string; path: string }[]) {
+  return db(async (tx) => {
+    const r = await runById(tx, ws, runId, true);
+    if (!r || r.status !== "rotate") return { again: true, job_id: r?.job_id ?? null, claim: null };
+    for (const x of pages) await tx`update exam_analysis.ai_pages set fixed_path = ${x.path} where run_id = ${r.id} and page_key = ${x.page_key}`;
+    await tx`update exam_analysis.ai_runs set status = 'reading', updated_at = now() where id = ${r.id}`;
+    const id = await newReadJob(tx, ws, by, r.id);
+    await log(tx, by, "문항 분석 AI 쪽 돌림", { run_id: r.id, pages: pages.length }, ws, AREA);
+    return { again: false, job_id: id as string | null, claim: await claimStep(tx, id) };
+  });
+}
