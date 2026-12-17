@@ -1,0 +1,12 @@
+// 온라인 진단 › 문제은행(영역 bank)과 진단 학급 목록 서버 동작 묶음 — handler.ts 는 이 파일 하나만 들인다.
+// 권한(설계서 3-4): 보기 = 문제은행 보기(시험지 목록·학급 목록·파일 보기는 성적 온라인 진단 보기도) · 문항·묶음·파일·시험지 만들기·복사 = 편집 ·
+//   시험지 지우기·되살리기·비우기 · 학급 목록 · 설정 = 관리. 영역이 꺼져 있으면(ready = false) 원장만(lib/registry.ts).
+// 원본: 옛 온라인 진단 사이트(대조표 docs/인수인계/55_8단계_온라인진단_원본대조표.md). 계산 lib/diag_calc.ts · 공용 lib/bank_data.ts · 파일 lib/bank_media.ts.
+import papers from "./papers.ts";
+import questions from "./questions.ts";
+import bundles from "./bundles.ts";
+import media from "./media.ts";
+import config from "./config.ts";
+import classes from "./classes.ts";
+
+export default [...papers, ...questions, ...bundles, ...media, ...config, ...classes];

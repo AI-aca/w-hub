@@ -28,14 +28,16 @@ import { mockView } from "./areas/scores/view";
 import { naesinMenu } from "./shell/naesin";
 import { admissionView } from "./areas/admission/view";
 import { studentBoot, studentLinkInUrl } from "./areas/admission/studentpage";
+import { diagBoot, diagModeInUrl } from "./areas/diag/exam/boot";
 import { dailyView } from "./areas/daily/view";
+import { diagView } from "./areas/diag/view";
 import { applyIcon, loadBrand, onBrand } from "./shared/core/brand";
 
 const root = document.getElementById("app")!;
 // 위쪽 띠 메뉴 키 → 화면(shared/core/menu.ts 와 같은 키). 옛 메뉴 키(scores·analysis·calendar·bank)는 legacyRoute 가 새 자리로 옮긴다.
 // 입시 네 메뉴(생기부·자소서·면접·지원·합격)는 한 화면 코드(admissionView)가 메뉴 키로 갈라 그린다(shared/core/admroute.ts)
 const VIEWS: Record<string, (app: App) => View> = { home: homeView, students: studentsView, mock: mockView, naesin: naesinMenu, class: classView,
-  record: admissionView, essay: admissionView, interview: admissionView, apply: admissionView, admin: adminView, daily: dailyView };
+  record: admissionView, essay: admissionView, interview: admissionView, apply: admissionView, admin: adminView, daily: dailyView, diag: diagView };
 const WS_KEY = "whub_ws";
 
 let clientId = "";
@@ -194,6 +196,7 @@ async function start(): Promise<void> {
 
 async function boot(): Promise<void> {
   initNet(); // 기다림·실패 표시(화면_기준 4-10) — 화면 그리기(hashchange)보다 먼저 듣게 맨 먼저
+  if (diagModeInUrl()) { diagBoot(root); return; } // 고정 PC 응시 화면(?diag=1): 로그인·위 띠 없이 응시만(설계 Dg8 3-3)
   if (studentLinkInUrl()) { studentBoot(root); return; }
   // 만료 알림은 로그인한 화면에서 처음 401 을 받았을 때 한 번만(로그인 화면 뒤에 남은 요청의 401 은 무시)
   setExpiredHandler(() => { if (app) endSession("로그인이 만료되었습니다. 다시 로그인해 주세요."); });

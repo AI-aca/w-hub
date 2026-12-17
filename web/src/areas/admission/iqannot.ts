@@ -50,7 +50,8 @@ export function answerBox(app: App, k: IqKind, title: string, answer: string): T
   const last = Date.parse(answerOf(k, title)?.updated_at ?? "") || 0;
   const moved = shown.some((x) => last > (Date.parse(x.a.created_at ?? "") || 0) && mayMove(answer, null, x.a.quote)) ? last : 0;
   const note = ed ? movedNote(`iq.${Q.tid}.${k}.${bOf(k)}.${title}`, moved, app.redraw) : nothing;
-  if (!ed) return box;
+  // 첨삭 권한이 없으면 입력칸처럼 보이지 않게 읽기 상자 모양(감싸는 칸으로 — 글 칸 class 를 바꾸면 annotSync 가 단 an-ta 가 지워짐, 입시 둘러보기 117)
+  if (!ed) return html`<div class="iq-ro">${box}</div>`;
   return html`${box}${note}
     ${html`<div class="ps-row iq-pick">${sel ? html`<span class="ps-q">“${cut(sel.quote, 30)}”</span>
         <button class="btn sm" @click=${() => edit(app, k, title, null)}>색·메모 달기</button>`

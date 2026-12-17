@@ -1,13 +1,14 @@
 // 사용 안내 글(뼈대 11절): 설명 글이 아니라 '하려는 일' 목록. 일 하나 = 단계 3~5개, 단계 하나 = 글 한 줄 + 움직이는 그림(clip) + [그 화면으로 가기](go).
 //   전체 사용법 = 처음 쓰는 분이 읽는 한 쪽(위 띠·왼쪽 목록·조건 줄·창·학생 한 명 찾기). 예시는 메뉴마다 한 벌(GENERAL_BY_MENU) —
 //   이 계정·작업공간 위 띠에 보이는 메뉴 가운데 맨 앞 메뉴의 한 벌을 보이고, 한 벌도 없으면 어느 메뉴에도 매이지 않은 공통 글(GENERAL_BASE, 그림은 조건 줄 첫 단계 하나).
-//   메뉴별 사용법은 그 메뉴를 새로 만들 때 채운다(지금은 모의고사·실전특강·내신·일일보고·학생·홈·관리). 입시 네 메뉴는 옛 입시 사용 안내 글을 '이 메뉴 사용법'에 그대로 연다(guide.ts).
+//   메뉴별 사용법은 그 메뉴를 새로 만들 때 채운다(지금은 모의고사·실전특강·내신·일일보고·학생·홈·관리·입시 네 메뉴). 입시 네 메뉴는 하려는 일 아래에 옛 입시 사용 안내 글을 그대로 둔다(guide.ts).
 // 일에 권한(need)이 있으면 그 권한이 있는 분에게만 보인다(guide.ts 가 can() 으로 거름). owner 가 붙은 일은 원장 계정에게만.
 // 글 속 [ ] 안의 이름 = 그 단계가 누르는 화면 요소 이름. 누르는 동작(tests/e2e/guide_steps.ts)은 이름을 따로 적지 않고 ui() 로 이 글에서 꺼내 쓴다 —
 //   글의 이름을 바꾸면 동작도 같이 바뀌고, 화면에 그 이름이 없으면 시험(guide.spec)이 실패한다. 글에 적었는데 동작이 쓰지 않은 이름도 실패.
 // 그림은 손으로 찍지 않는다: guide_steps.ts 가 단계마다(clip 이름) 가상 자료 화면을 실제로 눌러 찍고, 그때 화면 뼈대 지문(clips/prints.json)도 남긴다(npm run guide:clips).
 // 이 파일은 글·주소만 둔다(화면 코드를 가져오지 않음 — 시험 쪽도 그대로 읽는다).
 import { href, type Route } from "../../shared/core/route";
+import { ADM_MENUS } from "./content_adm";
 
 export type Need = { area: string; role: "viewer" | "editor" | "admin" };
 export interface GuideStep {
@@ -19,7 +20,7 @@ export interface GuideStep {
   go?: (cur: Route) => { menu: string; href: string };
 }
 /** owner = 원장 계정에게만(관리 메뉴의 일 — 관리 메뉴는 원장 계정만 씀) */
-export interface GuideTask { id: string; title: string; steps: GuideStep[]; need?: Need; owner?: true }
+export interface GuideTask { id: string; title: string; steps: GuideStep[]; need?: Need; owner?: true; /** 이 작업공간에서만 보임(화면이 작업공간마다 다른 입시 일) */ ws?: string }
 export interface MenuGuide { name: string; tasks: GuideTask[] }
 
 const to = (menu: string, ...parts: string[]) => (cur: Route) => ({ menu, href: href(cur.ws, menu, ...parts) });
@@ -346,6 +347,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
       { text: "[고치러 가기]는 결과표·점수 근거를 고치는 화면으로 갑니다. ✕·Esc·뒤로 가기로 닫으면 학생 화면 그대로입니다.", clip: "s-rep-3" },
     ] },
   ] },
+  ...ADM_MENUS,
 };
 
 /** 그림이 있는 모든 일(차례 = 찍는 차례). 공통 글(GENERAL_BASE)은 그림 있는 단계가 있는 일만(지금 b-cond 첫 단계 하나) — 맨 뒤에 찍는다 */

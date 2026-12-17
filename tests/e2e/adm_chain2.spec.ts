@@ -147,6 +147,8 @@ test("3. 예상질문(자소서 기반): [만들기] → 가짜 AI → 질문이
   test.setTimeout(120_000);
   await request.delete(AI_CALLS);
   await open(page, "owner@test.kr", iqUrl());
+  // 앞 시험이 생기부 기반 질문을 만들어 두어 처음엔 그 탭이 열린다(질문이 있는 탭 먼저 — 입시 둘러보기 117) → 자소서 기반 탭을 고른다
+  await page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { name: /자소서 기반/ }).click();
   await page.getByRole("button", { name: "만들기", exact: true }).click();
   const mk = dlg(page, "자소서 예상질문 만들기");
   await expect(mk, "처음 만들 때도 요금 확인 창").toContainText("AI 요금이 듭니다");
@@ -173,8 +175,8 @@ test("4. 열람 계정: 첨삭·AI·만들기 단추가 없고, 서버에 직접
   await expect(page.getByRole("button", { name: "저장하기" })).toHaveCount(0);
   await page.getByRole("tab", { name: /첨삭/ }).click();
   await expect(page.getByRole("button", { name: "색·메모 달기" })).toHaveCount(0);
-  await page.getByRole("tab", { name: "AI 도움받기" }).click();
-  await expect(page.locator(".ps-side").getByRole("button", { name: "AI 도움받기" })).toHaveCount(0);
+  // 열람은 AI 도움받기·체크리스트 탭 자체가 없음(피드백·첨삭만 — 입시 둘러보기 117)
+  for (const t of ["AI 도움받기", "체크리스트"]) await expect(page.locator(".ps-side").getByRole("tab", { name: t })).toHaveCount(0);
   await shot(page, "4_열람_자소서");
   await page.goto(iqUrl());
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });

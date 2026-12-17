@@ -437,6 +437,8 @@ test("공통면접질문 보기(입력): 면접 목록 머리 단추 → 보기 
   await open(page, "ys-ed@test.kr", `/#/${WS}/interview`);
   await page.locator(".head").getByRole("button", { name: "공통면접질문" }).click();
   const d = dlg(page, "공통면접질문");
+  await expect(d.getByLabel("지원학교"), "처음부터 '전체'(입시 둘러보기 117)").toHaveValue("전체");
+  await expect(d).toContainText("가상 공통 질문 하나");
   await d.getByLabel("지원학교").selectOption(SCH1);
   await expect(d).toContainText("가상 공통 질문 둘");
   await expect(d.locator(".chip", { hasText: "전체 공통" })).toHaveCount(2);

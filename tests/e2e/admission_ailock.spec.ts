@@ -111,6 +111,9 @@ for (const c of CASES) {
       const up = page.getByRole("dialog", { name: "가상잠금갑 생기부 올리기" });
       const go = up.getByRole("button", { name: "올리고 진단하기" });
       if (c.off) await expect(go).toBeDisabled(); else await expect(go).toBeEnabled();
+      // 창 맨 위 잠김 까닭 한 줄(학생 화면 카드와 같은 판정 — 입시 둘러보기 117): 잠기면 있고, 풀리면 없음
+      await expect(up.locator("[data-ai-block]")).toHaveCount(c.off ? 1 : 0);
+      await shot(page, `${c.k}_2_올리기창`);
       await up.getByRole("button", { name: "올리기 닫기" }).click();
       await expect(up).toHaveCount(0);
     }

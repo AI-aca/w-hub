@@ -1,0 +1,94 @@
+// 온라인 진단 › 문항 관리(문제은행 편집): 고른 시험지(왼쪽 위 칸 · 주소 p=)의 문항 목록과 묶음 목록.
+// 문항 줄을 누르면 문항 창(qedit.ts), ↑·↓ 로 순서 바꾸기(번호는 서버가 1부터 다시 매기고 묶음의 연결 번호도 고침). 묶음 줄을 누르면 묶음 창(bundle.ts).
+// 질문·지문은 글자로만 보인다(서식 태그는 그리지 않음 — 옮겨 온 서식 보기는 응시 화면에서 다룬다).
+import { html, nothing, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
+import { api } from "../../../shared/core/api";
+import { SECTION_KO } from "../../../shared/core/diag_calc";
+import { table, type Col, type TableState } from "../../../shared/ui/table";
+import { errMsg, toast } from "../../../shared/ui/ui";
+import type { App } from "../../../shell/app";
+import { head, withHead } from "../../../shell/layout";
+import { type Bundle, loadParts, paperOf, type Parts, pickPaper, plain, pts, type Question, S, setParts } from "./state";
+import { bundleDialog } from "./bundle";
+import { questionDialog } from "./qedit";
+
+const ST: TableState = { sort: "", desc: false };
+let moving = false;
+
+async function move(app: App, q: Question, to: number): Promise<void> {
+  if (moving) return;
+  moving = true;
+  try {
+    const r = await api<Parts & { same?: boolean }>("bankQuestionMove", { id: q.id, ver: q.ver, to });
+    setParts(S.pid, r);
+    if (r.conflict) toast("그사이 다른 분이 문항을 고쳤습니다. 새로 불러온 차례를 보고 다시 옮겨 주세요.", "bad");
+  } catch (e) {
+    toast(errMsg(e), "bad");
+  } finally {
+    moving = false;
+    app.redraw();
+  }
+}
+
+const ansText = (q: Question): string => (q.qtype === "객관형"
+  ? q.answer.split(",").filter(Boolean).map((n) => (q.label_type === "alpha" ? String.fromCharCode(64 + Number(n)) : n)).join(", ") || "-"
+  : plain(q.answer, 20) || "-");
+
+export function questionsMain(app: App): TemplateResult {
+  const p = S.pid ? paperOf(S.pid) : undefined;
+  const parts = S.parts && S.partsFor === S.pid ? S.parts : null;
+  const qs = parts?.questions ?? [];
+  const bundleNo = new Map((parts?.bundles ?? []).map((b, i) => [b.id, i + 1]));
+  const hd = head({
+    title: "문항 관리",
+    chips: parts ? html`<span class="chip">${p?.name ?? parts.paper?.name ?? ""}</span><span class="chip">${qs.length}문항</span><span class="chip">배점 합 ${pts(qs.reduce((a, q) => a + q.score, 0))}</span>` : undefined,
+    primary: S.pid && parts ? html`<button class="btn pri" data-testid="diag-q-new" @click=${() => questionDialog(app, S.pid, null)}>+ 새 문항</button>` : undefined,
+    actions: S.pid && parts ? html`<button class="btn" data-testid="diag-b-new" @click=${() => bundleDialog(app, S.pid, null, (parts.bundles.length ?? 0) + 1)}>+ 새 묶음</button>
+      <button class="btn" @click=${() => { S.parts = null; void loadParts(app); app.redraw(); }}>다시 불러오기</button>` : undefined,
+  });
+  if (!S.pid || (S.papers && !p)) return withHead(hd, html`<div class="content diag"><div class="card"><div class="cb">
+    <p class="diag-lead">문항을 고칠 시험지를 고르세요.</p>${pickInline(app)}</div></div></div>`);
+  if (!parts) return withHead(hd, html`<div class="content">${S.partsErr ? html`<div class="card"><div class="empty" role="alert">${S.partsErr}
+    <div class="diag-gap"><button class="btn" @click=${() => void loadParts(app)}>다시 불러오기</button></div></div></div>` : html`<div class="loading">불러오는 중…</div>`}</div>`);
+  const last = qs.length;
+  const cols: Col<Question>[] = [
+    { key: "no", label: "번호", value: (q) => q.no, num: true },
+    { key: "section", label: "영역", value: (q) => q.section, cell: (q) => SECTION_KO[q.section as keyof typeof SECTION_KO] ?? q.section },
+    { key: "qtype", label: "유형", value: (q) => q.qtype },
+    { key: "difficulty", label: "난이도", value: (q) => q.difficulty },
+    { key: "score", label: "배점", value: (q) => q.score, num: true, cell: (q) => pts(q.score) },
+    { key: "title", label: "질문", value: (q) => plain(q.title_html), left: true, wrap: true, cell: (q) => html`${plain(q.title_html) || html`<span class="note">질문 없음</span>`}${q.image_media_id ? html` <span class="chip">그림</span>` : nothing}` },
+    { key: "answer", label: "정답", value: (q) => ansText(q) },
+    { key: "bundle", label: "묶음", value: (q) => (q.bundle_id ? bundleNo.get(q.bundle_id) ?? 0 : null), cell: (q) => (q.bundle_id ? `묶음 ${bundleNo.get(q.bundle_id) ?? ""}` : "-") },
+    { key: "order", label: "순서", value: () => null, cell: (q) => html`<span class="diag-ord" @click=${(e: Event) => e.stopPropagation()}>
+      <button class="btn sm" aria-label=${`${q.no}번 위로`} title="위로" ?disabled=${moving || q.no <= 1} @click=${() => void move(app, q, q.no - 1)}>↑</button>
+      <button class="btn sm" aria-label=${`${q.no}번 아래로`} title="아래로" ?disabled=${moving || q.no >= last} @click=${() => void move(app, q, q.no + 1)}>↓</button></span>` },
+  ];
+  return withHead(hd, html`<div class="content diag">
+    <div class="card"><div class="ch"><h3>문항</h3><span class="note">줄을 누르면 고칩니다. 번호는 순서대로 저절로 매겨집니다.</span></div>
+      <div class="cb flush" data-testid="diag-questions">${table(qs, cols, ST, { redraw: app.redraw, onRow: (q) => questionDialog(app, S.pid, q), narrow: ["no", "title", "order"],
+        empty: "아직 문항이 없습니다. 머리의 ‘+ 새 문항’을 누르세요." })}</div></div>
+    ${bundleCard(app, parts.bundles)}
+  </div>`);
+}
+
+function bundleCard(app: App, rows: Bundle[]): TemplateResult {
+  const cols: Col<Bundle>[] = [
+    { key: "n", label: "묶음", value: (b) => rows.indexOf(b) + 1, num: true, cell: (b) => `묶음 ${rows.indexOf(b) + 1}` },
+    { key: "title", label: "묶음 질문", value: (b) => b.title, left: true, wrap: true, cell: (b) => plain(b.title) || plain(b.body_html, 40) || html`<span class="note">비어 있음</span>` },
+    { key: "nos", label: "묶인 문항", value: (b) => b.linked_nos, cell: (b) => b.linked_nos || "-" },
+    { key: "media", label: "파일", value: () => null, cell: (b) => html`${b.image_media_id ? html`<span class="chip">그림</span>` : nothing}${b.audio_media_id ? html`<span class="chip">듣기 ${b.audio_max_play || 1}회</span>` : nothing}${!b.image_media_id && !b.audio_media_id ? "-" : nothing}` },
+  ];
+  return html`<div class="card"><div class="ch"><h3>묶음</h3><span class="chip">${rows.length}개</span><span class="note">여러 문항이 같이 보는 지문·그림·듣기 소리</span></div>
+    <div class="cb flush" data-testid="diag-bundles">${table(rows, cols, { sort: "", desc: false }, { redraw: app.redraw, onRow: (b) => bundleDialog(app, S.pid, b, rows.indexOf(b) + 1),
+      empty: "묶음이 없습니다. 지문이나 듣기를 여러 문항이 같이 보면 머리의 ‘+ 새 묶음’을 누르세요." })}</div></div>`;
+}
+
+/** 시험지가 없을 때 본문의 고르기(좁은 화면에서 왼쪽 목록이 접혀 있어도 고를 수 있게) */
+function pickInline(app: App): TemplateResult {
+  const rows = S.papers ?? [];
+  if (S.papers && !rows.length) return html`<p class="note">시험지가 없습니다. ‘시험지 관리’에서 먼저 만드세요.</p>`;
+  return html`<select class="sel diag-wide" aria-label="문항을 고칠 시험지" .value=${live("")} @change=${(e: Event) => pickPaper(app, Number((e.target as HTMLSelectElement).value) || 0)}>
+    <option value="">${S.papers ? "시험지를 고르세요" : "불러오는 중…"}</option>${rows.map((x) => html`<option value=${String(x.id)}>${x.name}</option>`)}</select>`;
+}
