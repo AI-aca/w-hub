@@ -42,7 +42,7 @@ async function move(app: App, q: Question, to: number): Promise<void> {
 
 /** 묶음 표지(원본 SET_COLOR_PALETTE 의 묶음 색 — 대조서 B-27): 왼쪽 색 띠(차트 색 차례 --chart-1..6) + '묶음 N' + 묶음 질문 앞부분.
  *  색만으로 가르지 않는다 — 번호·질문 글이 늘 함께 보이고, 흑백 인쇄·색을 못 가리는 분도 같은 묶음을 찾을 수 있다. */
-const bundleTag = (n: number, b?: Bundle): TemplateResult => html`<span class=${`bk-btag c${((Math.max(1, n) - 1) % 6) + 1}`} data-testid="diag-b-tag"><b>묶음 ${n}</b>${b && plain(b.title) ? html`<span class="note">${plain(b.title, 14)}</span>` : nothing}</span>`;
+const bundleTag = (n: number, b?: Bundle): TemplateResult => html`<span class=${`bk-btag c${((Math.max(1, n) - 1) % 6) + 1}`} data-testid="diag-b-tag"><b>묶음 ${n}</b>${b && plain(b.title) ? html`<span class="note" title=${plain(b.title, 200)}>${plain(b.title, 14)}</span>` : nothing}</span>`;
 
 const ansText = (q: Question): string => (q.qtype === "객관형"
   ? q.answer.split(",").filter(Boolean).map((n) => (q.label_type === "alpha" ? String.fromCharCode(64 + Number(n)) : n)).join(", ") || "-"

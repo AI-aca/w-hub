@@ -9,6 +9,7 @@ import { grow } from "../../../shared/ui/textbox";
 import { rich } from "../../../shared/ui/rich";
 import type { ExamBundle, ExamPaper, ExamQuestion } from "./types";
 import { type Layout, layoutPicker, pageOf } from "./layout";
+import { bundleRange } from "./range";
 
 export interface PaperState {
   paper: ExamPaper; idx: number; answers: Record<string, string>;
@@ -53,14 +54,6 @@ function listen(b: ExamBundle, s: PaperState, on: PaperActions): TemplateResult 
     <button class="btn pri" ?disabled=${left <= 0 || s.audioBusy || s.submitting || !!now} @click=${() => on.play(b.id)}>${now ? "듣는 중…" : left <= 0 ? "듣기를 다 썼습니다" : s.audioBusy ? "불러오는 중…" : "듣기"}</button>
     <span class="dx-left" aria-live="polite">남은 듣기 <b>${left}</b> / ${b.max_play}번</span>
   </div>`;
-}
-
-/** 묶음에 든 문항 번호 범위(원본 renderBundleLeft 14952: '[1~3]', 하나면 '[1]') — 묶음 질문 앞에 붙는다 */
-export function bundleRange(qs: ExamQuestion[], bundleId: string): string {
-  const nos = qs.filter((x) => x.bundle_id === bundleId).map((x) => Number(x.no)).filter((n) => Number.isFinite(n));
-  if (!nos.length) return "";
-  const lo = Math.min(...nos), hi = Math.max(...nos);
-  return lo === hi ? `[${lo}]` : `[${lo}~${hi}]`;
 }
 
 /** 왼쪽: 묶음(번호 범위·질문·지문·그림·듣기) 또는 문항 자기 지문 */
