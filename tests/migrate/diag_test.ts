@@ -1,0 +1,197 @@
+// 온라인 진단 옛 자료(받은 엑셀·시트) → 13종 옮길 줄 · 정규화(일부러 다름) · 개수/sha256 전수 대조 시험(DB 없음). 설계 Dg8 4-4·4-5.
+// 모든 이름·학급·지시문·코드 값은 가상(tests/migrate/diag_kit.ts).
+//   cd tests/migrate && deno test diag_test.ts
+import { deepStrictEqual, ok, strictEqual, throws } from "node:assert";
+import { canonical, compareDiag, reportLines } from "../../tools/migrate/diag_compare.ts";
+import { backupKey, KINDS, parseDiag, type Records, sheetFromJson } from "../../tools/migrate/diag_sheet.ts";
+import { driveId } from "../../tools/migrate/diag_sheet_bank.ts";
+import { excelDate } from "../../tools/migrate/diag_sheet_attempts.ts";
+import { fakeSource, paperFolder, rng, SECRET_MARKS, studentNames } from "./diag_kit.ts";
+
+/** 대상 쪽(옮긴 뒤 다시 읽은 것)을 흉내: 원본 줄을 깊은 복사(칸 차례를 뒤섞어 지문이 차례에 안 흔들리는지도 봄) */
+function copyRecords(rs: Records): Records {
+  const shuffle = (o: unknown): unknown => {
+    if (Array.isArray(o)) return o.map(shuffle);
+    if (o && typeof o === "object") return Object.fromEntries(Object.entries(o).reverse().map(([k, v]) => [k, shuffle(v)]));
+    return o;
+  };
+  return Object.fromEntries(KINDS.map((k) => [k, [...rs[k]].reverse().map((r) => ({ key: r.key, data: shuffle(r.data) as Record<string, unknown> }))])) as unknown as Records;
+}
+const keysOf = (rs: Records, k: (typeof KINDS)[number]) => rs[k].map((r) => r.key);
+
+Deno.test("13종 변환: 개수", () => {
+  const p = parseDiag(fakeSource());
+  const n = Object.fromEntries(KINDS.map((k) => [k, p.records[k].length]));
+  deepStrictEqual(n, {
+    settings: 3, classes: 4, class_avg: 3, papers: 2, deleted_papers: 1,
+    questions: 10 + 6 + 4, bundles: 2 + 1, media: (10 + 2) + (6 + 1) + 4, brand: 2,
+    attempts: 7 + 4 + 3, item_details: 7 + 4 + 3,
+    comments: (3 * 3 + 1) + (2 * 3 + 1) + (1 * 3 + 1), prompts: 4,
+  });
+  ok(KINDS.length === 13);
+  // 지운 시험지는 시험지 표의 지운 줄로, 그 문항·응시도 같은 key 로 이어진다
+  deepStrictEqual(keysOf(p.records, "deleted_papers"), ["bak:20261101_093000"]);
+  strictEqual(p.records.questions.filter((q) => q.data.paper === "bak:20261101_093000").length, 4);
+  strictEqual(p.records.attempts.filter((q) => q.data.paper === "bak:20261101_093000").length, 3);
+  deepStrictEqual(p.mismatches, []);
+  deepStrictEqual(p.dupIds, {});
+});
+
+Deno.test("정규화 규칙과 일부러 다름 목록", () => {
+  const p = parseDiag(fakeSource());
+  const rule = (r: string) => p.intentional.find((x) => x.rule.startsWith(r))?.keys ?? [];
+  const paper = (id: string) => p.records.papers.find((x) => x.key === `paper:${id}`)!.data;
+  strictEqual(paper("cat_1700000000001").time_limit_min, 50);
+  strictEqual(paper("cat_1700000000002").classification, "A");
+  deepStrictEqual(rule("권장 시간 글자"), ["paper:cat_1700000000001"]);
+  deepStrictEqual(rule("분류 빈칸"), ["paper:cat_1700000000002"]);
+  deepStrictEqual(rule("폴더 링크"), ["paper:cat_1700000000001"]);
+  // 학급: 순서 그대로, 미달은 칸으로
+  deepStrictEqual(p.records.classes.map((c) => [c.data.sort, c.data.is_below]), [[0, false], [1, true], [2, false], [3, false]]);
+  deepStrictEqual(rule("미달반"), ["class:중1:가상미달반"]);
+  // 학급 평균: 빈 칸 0(Total 은 다시 계산하지 않음 — 원본 불일치 시험은 아래)
+  const b = p.records.class_avg.find((x) => x.key === "avg:중2:가상B반")!.data;
+  strictEqual(b.writing, 0);
+  strictEqual(b.total, 18);
+  deepStrictEqual(rule("빈 칸 → 0"), ["avg:중2:가상B반"]);
+  // 문항: 라벨 빈칸 → number, 보기 → 배열, 정답 숫자 → 글자, 사진 주소 → drive:ID
+  const q1 = p.records.questions[0].data, q2 = p.records.questions[1].data;
+  strictEqual(q1.label_type, "number");
+  deepStrictEqual(q1.choices, ["가", "나", "다", "라"]);
+  strictEqual(q1.answer, "2");
+  ok(String(q2.image).startsWith("drive:paimg"));
+  ok(rule("라벨타입 빈칸").length === 3 && rule("정답 숫자 칸").length > 0);
+  // 묶음: 빈 최대재생횟수 null, 오디오 = 파일ID
+  const b0 = p.records.bundles[0].data;
+  strictEqual(b0.max_play, null);
+  strictEqual(b0.audio, "drive:paaud000000000000xyz");
+  // 응시: 엑셀 날짜 숫자 → 글자, 정답률 % 뗌
+  const a1 = p.records.attempts[1].data;
+  ok(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(String(a1.test_date)));
+  ok(rule("응시일 엑셀 날짜").length === 3 + 2 + 1);
+  ok(rule("정답률 '%'").length > 0 && typeof a1.rate === "number");
+  // 지시문은 글자 그대로(앞뒤 공백·줄바꿈 포함)
+  strictEqual(p.records.prompts[0].data.text, "가상 채점 지시문\n  들여쓰기 그대로 ");
+  strictEqual(excelDate(46000.5), "2025-12-09 12:00:00");
+});
+
+Deno.test("비밀값·주소 제외: 값을 읽지 않고 키 이름만 목록에", () => {
+  const p = parseDiag(fakeSource());
+  const all = JSON.stringify(p);
+  for (const m of [...SECRET_MARKS, "FAKE-PW-444"]) ok(!all.includes(m), "결과에 비밀값·주소가 들어감");
+  const moved = Object.fromEntries(p.settingKeys.map((k) => [k.key, k.moved]));
+  deepStrictEqual(moved, {
+    masterUrl: false, mainServerLink: false, categories: true, questions: true, logo: true, banner: true, classes: true,
+    adminCode: false, masterCode: false, geminiKey: false, extraPassword: false,
+  });
+  deepStrictEqual(keysOf(p.records, "settings"), ["set:questions", "set:logo", "set:banner"]);
+});
+
+Deno.test("전수 대조: 같으면 13종 전부 같음 · 다시 돌려도 같은 지문", async () => {
+  const p = parseDiag(fakeSource());
+  const r = await compareDiag(p.records, copyRecords(p.records));
+  strictEqual(r.result, "같음");
+  ok(r.ok);
+  strictEqual(r.kinds.length, 13);
+  ok(r.kinds.every((k) => k.same === true && k.source === k.target));
+  deepStrictEqual(r.sums, []);
+  const again = await compareDiag(parseDiag(fakeSource()).records, {});
+  deepStrictEqual(again.source_digest, r.source_digest);
+  strictEqual(again.result, "부분");
+  strictEqual(again.not_checked.length, 14);
+});
+
+Deno.test("전수 대조: 빠짐·더함·내용 다름·합계 다름·대조 안 함을 잡는다(보고에 이름·점수 없음)", async () => {
+  const src = fakeSource(), p = parseDiag(src);
+  const t = copyRecords(p.records);
+  const gone = t.attempts.pop()!;
+  t.comments.push({ key: "c:paper:cat_x:99:overall", data: { kind: "overall", section: "", body: "가상" } });
+  const q = t.questions.find((x) => x.key === p.records.questions[3].key)!;
+  q.data = { ...q.data, score: (q.data.score as number) + 1 };
+  const d = t.item_details.find((x) => x.key === p.records.item_details[0].key)!;
+  d.data = { ...d.data, raw: String(d.data.raw) + " " };
+  const r = await compareDiag(p.records, t);
+  strictEqual(r.result, "다름");
+  ok(!r.ok);
+  const k = Object.fromEntries(r.kinds.map((x) => [x.kind, x]));
+  deepStrictEqual(k.attempts.missing, [gone.key]);
+  deepStrictEqual(k.comments.extra, ["c:paper:cat_x:99:overall"]);
+  deepStrictEqual(k.questions.differ, [p.records.questions[3].key]);
+  deepStrictEqual(k.item_details.differ, [p.records.item_details[0].key]);
+  ok(k.papers.same && k.media.same && k.prompts.same);
+  ok(r.sums.some((x) => x.what === "문항 배점 합") && r.sums.some((x) => x.what === "응시 총점 합"));
+  const text = JSON.stringify(r) + reportLines(r).join("\n");
+  for (const n of studentNames(src)) ok(!text.includes(n), "대조 보고에 학생 이름이 들어감");
+  // 한 종류를 아예 안 읽으면 차이가 없어도 '부분'
+  const t2 = copyRecords(p.records) as Partial<Records>;
+  delete t2.media;
+  const r2 = await compareDiag(p.records, t2);
+  strictEqual(r2.result, "부분");
+  deepStrictEqual(r2.not_checked, ["미디어: 대상 쪽을 읽지 않음"]);
+});
+
+Deno.test("원본 불일치는 원본값 그대로 두고 따로 보고", () => {
+  const src = fakeSource();
+  const st = src.folders[0].students![0].rows, h = st[0];
+  st[1][h.indexOf("총점")] = 999;
+  st[2][h.indexOf("Grammar_점수")] = 777;
+  st[3][h.indexOf("문항별상세")] = "{깨진 JSON";
+  st[4][h.indexOf("AI_영역코멘트")] = "글자만";
+  st[5][h.indexOf("학생ID")] = st[6][h.indexOf("학생ID")];
+  src.classAvg![0].rows[1][7] = 99;
+  const qr = src.folders[0].bank![0].rows;
+  qr[2][8] = "https://drive.google.com/uc?id=NOFILE00000000000000";
+  qr[3][12] = "없는-세트";
+  const p = parseDiag(src);
+  const what = p.mismatches.map((m) => `${m.kind}|${m.what.split("(")[0]}`);
+  for (const w of ["attempts|문항 점수 합 ≠ 총점", "attempts|Grammar 문항 점수 합 ≠ Grammar_점수", "item_details|문항별상세 JSON 을 읽지 못함",
+    "comments|영역 코멘트 JSON 을 읽지 못함", "class_avg|Total ≠ 영역 합", "questions|문항 이미지가 폴더에 없는 파일을 가리킴", "questions|없는 묶음"]) {
+    ok(what.includes(w), `원본 불일치 못 잡음: ${w}`);
+  }
+  strictEqual(p.records.attempts[0].data.total, 999);
+  strictEqual(p.records.class_avg[0].data.total, 99);
+  deepStrictEqual(p.dupIds, { "paper:cat_1700000000001": 1 });
+  ok(p.records.item_details.some((d) => d.data.items === null));
+});
+
+Deno.test("원본 짜임이 다르면 멈춘다(메시지에 이름·점수 없음)", () => {
+  const cases: [(s: ReturnType<typeof fakeSource>) => void, RegExp][] = [
+    [(s) => { s.folders[0].bank![0].rows[0][5] = "점수"; }, /Questions 탭: 머리 칸\(배점\)/],
+    [(s) => { s.settings[0].rows[3][1] = "[{깨짐"; }, /categories: JSON/],
+    [(s) => { s.settings[0].rows[7][1] = "\"글자\""; }, /classes: 짜임/],
+    [(s) => { s.folders[1].folder = s.folders[0].folder; }, /같은 이름의 시험지 폴더/],
+    [(s) => { s.backups[0].folder = "A_이상한이름"; }, /백업 폴더 이름/],
+    [(s) => { s.folders[0].students![0].rows[2][s.folders[0].students![0].rows[0].indexOf("총점")] = "많음"; }, /학생DB 3행 총점: 숫자로 읽지 못했습니다/],
+    [(s) => { s.prompts.push({ key: "diag_grade", text: "x" }); }, /같은 키/],
+  ];
+  for (const [mut, re] of cases) {
+    const s = fakeSource();
+    mut(s);
+    throws(() => parseDiag(s), (e: Error) => re.test(e.message) && !studentNames(s).some((n) => e.message.includes(n)));
+  }
+});
+
+Deno.test("작은 규칙: 드라이브 주소·백업 이름·JSON 시트·지문 차례", () => {
+  strictEqual(driveId("https://drive.google.com/uc?id=AbCdEfGhIjKl"), "AbCdEfGhIjKl");
+  strictEqual(driveId("https://drive.google.com/file/d/AbCdEfGhIjKl/view"), "AbCdEfGhIjKl");
+  strictEqual(driveId("https://drive.google.com/thumbnail?id=AbCdEfGhIjKl&sz=w1000"), "AbCdEfGhIjKl");
+  strictEqual(driveId("https://example.test/a.png"), null);
+  deepStrictEqual(backupKey("B_가상_백업_20260101_000000"), { key: "bak:20260101_000000", classification: "B", name: "가상", at: "20260101_000000" });
+  deepStrictEqual(sheetFromJson("x", [{ a: 1, b: "가" }, { a: 2, b: null }]).rows, [["a", "b"], [1, "가"], [2, ""]]);
+  deepStrictEqual(sheetFromJson("x", { name: "y", rows: [[1, true]] }), { name: "y", rows: [[1, true]] });
+  strictEqual(canonical({ b: 1, a: [1, { d: undefined, c: -0 }] }), '{"a":[1,{"c":0}],"b":1}');
+  throws(() => canonical({ a: NaN }), /숫자가 아닌 수/);
+  // 무작위 자료 여러 벌: 변환 → 같은 것 대조는 늘 같음
+  return (async () => {
+    for (let seed = 2; seed < 7; seed++) {
+      const src = fakeSource(seed);
+      // 시험지 목록(categories)에 없는 폴더는 옮기지 않고 알림 개수로만(원장님 확인)
+      src.folders.push(paperFolder("B_가상 목록밖", { prefix: "pz", questions: 3 + seed, students: seed, bundles: 1 }, rng(seed)));
+      const p = parseDiag(src);
+      strictEqual(p.notes["시험지 목록에 없는 폴더(옮기지 않음 — 원장님 확인)"], 1);
+      ok(!p.records.questions.some((q) => String(q.data.image).includes("pzimg")));
+      const r = await compareDiag(p.records, copyRecords(p.records));
+      strictEqual(r.result, "같음");
+    }
+  })();
+});
