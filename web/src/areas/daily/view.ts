@@ -10,7 +10,7 @@ import { href, markQ, qChanged, withQ } from "../../shared/core/route";
 import { ask, mdw, ymd } from "../../shared/ui/ui";
 import type { App, View } from "../../shell/app";
 import { can } from "../../shell/app";
-import { cf, condBar, head, screenNav } from "../../shell/layout";
+import { cf, condBar, head, screenNav, withHead } from "../../shell/layout";
 import { deniedMain, unknownScreen } from "../../shell/denied";
 import { dayCountCard, deletedCard, helpDialog, parsePaste, pasteDialog, openDailyPaper, pendingCard, reopenedMonthsNote, reopenedNote, saveCountImage } from "./cards";
 import { monthTitle } from "./export";
@@ -132,11 +132,11 @@ function dayMain(app: App, c: TemplateResult): TemplateResult {
       ${ed ? html`<button class="btn" @click=${() => pasteDialog(app)}>엑셀에서 붙여넣기</button>` : nothing}
       <button class="btn" ?disabled=${!d} @click=${() => void saveCountImage()}>이미지로 저장</button>
       <button class="btn" ?disabled=${!d} title="학생수 표를 종이 모양으로 보고 인쇄(인쇄 창에서 PDF로 저장도 됨)" @click=${() => openDailyPaper(app, { title: "일별 보고", info: `${D.day} · 학생수`, id: "daily-count", base: `일별 보고_${D.day}` })}>보기·인쇄</button>
-      <button class="btn" @click=${() => openLog({ day: D.day })}>바뀐 내역</button><button class="btn" @click=${helpDialog}>사용법 안내</button>`,
+      <button class="btn" @click=${helpDialog}>사용법 안내</button><button class="btn" @click=${() => openLog({ day: D.day })}>바뀐 내역</button>`,
   });
-  if (D.err && !d) return html`${hd}<div class="content"><div class="card"><div class="empty" role="alert">${D.err}
-    <div style="margin-top:10px"><button class="btn" @click=${() => void loadDay(app)}>다시 불러오기</button></div></div></div></div>`;
-  if (!d) return html`${hd}<div class="loading">불러오는 중…</div>`;
+  if (D.err && !d) return withHead(hd, html`<div class="content"><div class="card"><div class="empty" role="alert">${D.err}
+    <div style="margin-top:10px"><button class="btn" @click=${() => void loadDay(app)}>다시 불러오기</button></div></div></div></div>`);
+  if (!d) return withHead(hd, html`<div class="loading">불러오는 중…</div>`);
   const why = lockWhy(app);
   const chain = ed ? chainWhy(d.later_closed) : "";
   const held = queueSize();
@@ -147,7 +147,7 @@ function dayMain(app: App, c: TemplateResult): TemplateResult {
       <div class="cb flush">${d.settings.type_help ? html`<div class="daily-typehelp" role="note" data-testid="daily-typehelp">${d.settings.type_help}</div>` : nothing}${entryGrid(app, ed)}</div></div>
     <div class="card"><div class="ch"><h3>비용 지출</h3>${ed ? html`<button class="btn sm" @click=${() => addExpenseRow(app)}>+ 지출 줄</button>` : nothing}</div>
       <div class="cb flush">${expenseGrid(app, ed)}</div></div>`;
-  return html`${hd}<div class="content daily" @paste=${pasteFromGrid}>
+  return withHead(hd, html`<div class="content daily" @paste=${pasteFromGrid}>
     ${why ? html`<div class="daily-lock" role="note" data-testid="daily-lock">${why}</div>` : nothing}
     ${chain ? html`<div class="daily-lock" role="note" data-testid="daily-chain-lock">${chain} 신규·재등록·퇴원·휴원으로 바꾸기·유형·삭제·되살리기는 꺼 두었습니다. 진단·가등록 줄, 비용, 학생·학교·학년·학급·금액·기록 칸은 고칠 수 있습니다.</div>` : nothing}
     ${d.reopened ? reopenedNote(d.can.admin, () => void closeMonth(app, () => void loadDay(app))) : nothing}
@@ -158,5 +158,5 @@ function dayMain(app: App, c: TemplateResult): TemplateResult {
     ${phoneMq?.matches ? html`${work}${dayCountCard(d)}` : html`${dayCountCard(d)}${work}`}
     ${pendingCard(app, d, ed)}
     ${deletedCard(app, d, ed)}
-  </div>`;
+  </div>`);
 }

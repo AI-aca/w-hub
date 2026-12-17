@@ -258,8 +258,7 @@ export function inputMain(app: App, sidPart?: string, cidPart?: string): Templat
     chips: inf ? html`<span class="chip">${dlabel(inf.on_date)} ${inf.start_t}~${inf.end_t}</span><span class="chip info">${inf.class_name}</span>
       ${inf.subject ? html`<span class="chip">${inf.subject}</span>` : nothing}${inf.staff ? html`<span class="chip">${inf.staff}</span>` : nothing}
       ${inf.mock ? html`<span class="chip warn">${EV} 회차</span>` : nothing}` : undefined, save,
-    actions: html`${classLogButton(app, "weekly", () => { weeklyDirty.n++; return load(app, sid, cid, true); }, { session_id: sid, class_id: cid, extra: `${label(sess)} ${className(cid)}` })}
-      ${ed && sh ? html`<button class="btn" @click=${() => pasteDialog(app, sid, cid)}>엑셀에서 붙여넣기</button>` : nothing}` })}
+    actions: html`${ed && sh ? html`<button class="btn" @click=${() => pasteDialog(app, sid, cid)}>엑셀에서 붙여넣기</button>` : nothing}${classLogButton(app, "weekly", () => { weeklyDirty.n++; return load(app, sid, cid, true); }, { session_id: sid, class_id: cid, extra: `${label(sess)} ${className(cid)}` })}` })}
   <div class="content">${lock ? html`<div class="callout warn" style="margin-bottom:10px">${lock}</div>` : nothing}${inputAlerts(app, sid, cid, weeklyDirty.n)}
     ${W.err ? html`<div class="card"><div class="empty">${W.err}<br><button class="btn" style="margin-top:10px" @click=${() => load(app, sid, cid)}>다시 불러오기</button></div></div>`
     : !sh ? html`<div class="loading">불러오는 중…</div>` : grid(app, sh, sid, cid, ed)}</div>`;
