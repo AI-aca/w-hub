@@ -5,6 +5,7 @@
 //   ⑥ 확정 충돌(시작 뒤 다른 저장 → conflict·force·직전 저장본) · 목록 밖 값 400 ⑦ 권한(열람·입력·관리, 타 센터 403, 센터 제한 관리는 지시문 못 고침)
 //   ⑧ 확정 뒤 anaPushHomepage 페이로드 = 같은 내용을 anaSave 로 저장했을 때 페이로드(멱등 키 빼고, fake_homepage) ⑨ 동시(race): 저장 동작 11개.
 //   ⑩ 스캔 PDF 바로 분석(쪽 그림 없이 PDF 만 → ① 건너뜀 → ② application/pdf 한 번에 쪽 배열 → 미스매칭 → ③④ → 확정·홈페이지 페이로드).
+//   ⑫ 한글 파일 문항 그림(검수 Rv267 3차): 확정 때 원문 그림 ↔ 저장 문항(내용 지문) · 번호 맞바꿈·통째 바꿈·서답형 번호·쪽 넘김·위치 오류·열람·PDF 쪽·타 센터.
 //   ⑪ 큰 PDF(검수 Rv268): 결과 끊김·시간 초과는 원인 + 나누어 올리기 안내 · PDF 읽기는 안전 필터 끔 · '%PDF-' 머리는 앞 1024바이트 안(바이트로).
 //   자료는 모두 가상(가상 학교·가상 시험지 그림). 실제 AI·저장소·홈페이지는 부르지 않는다(가짜 AI = 이 파일 · fake_storage.ts · fake_homepage.ts).
 //   rounds: 경합마다 1~2회 — 같은 줄 잠금(분석 줄 for update·열쇠 advisory lock)으로 순서가 정해지는 것이라 회마다 결과 모양이 같다(결과 쪽 불변 조건을 본다).
@@ -71,7 +72,7 @@ globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
   if (kind === "READ") {
     const n = AI.failRead.get(spec.page) ?? 0;
     if (n > 0) { AI.failRead.set(spec.page, n - 1); return new Response(JSON.stringify({ error: { message: "boom" } }), { status: 500 }); }
-    return out({ page_id: spec.page, kind: "시험문항", exam_title: "가상 시험", questions: [{ number: "1", blocks: [{ type: "text", text: "가상 문항 글" }] }], detected_meta: spec.meta ?? null });
+    return out({ page_id: spec.page, kind: "시험문항", exam_title: "가상 시험", questions: spec.qs ?? [{ number: "1", blocks: [{ type: "text", text: "가상 문항 글" }] }], detected_meta: spec.meta ?? null });
   }
   if (kind === "ANALYZE") return out({ subject_check: "match", scope_units: [], questions: AI.unit ? QS.map((q) => ({ ...q, unit: AI.unit })) : QS });
   if (kind === "SUMMARY") return out("가상 총평: 고르게 출제되었습니다.");
@@ -567,6 +568,62 @@ Deno.test({ name: "⑪ 큰 PDF(검수 Rv268): 결과 끊김 → 원인·나누�
   eq(pdfCalls.map((c) => c.safety), [true, true], "PDF 읽기는 안전 필터 끔(끊김 1 + 성공 1)");
   ok(AI.calls.slice(n0).filter((c) => c.mime !== "application/pdf").every((c) => !c.safety), "③④ 등 다른 호출 설정은 그대로");
   ok200(await W("ed", "anaAiCancel", { run_id: s.run_id }));
+}});
+
+Deno.test({ name: "⑫ 한글 파일 문항 그림: 확정 때 원문 그림을 저장 문항·내용 지문으로 잇고, 내려받을 때 내용이 그대로인 줄에만 · 못 넣은 그림은 까닭별 개수", ...opts, fn: async () => {
+  const fig = (box: number[]) => ({ type: "figure", box });
+  const q = (number: string, ...figs: J[]) => ({ number, blocks: [{ type: "text", text: `가상 원문 ${number}` }, ...figs] });
+  const A = [100, 100, 400, 400], B = [500, 100, 900, 400], Cx = [100, 500, 400, 900], D = [500, 500, 900, 900], E = [50, 50, 300, 300];
+  // 쪽1: 1번(A) · 2번(B) / 쪽2: 2번 이어짐(C, 쪽 넘김) · 서답형1(D, 띄어쓰기만 다름) · 3번(E, 저장 문항에 없음) · 4번(위치 오류 2개)
+  const k = key("마루중", { period: "기말" });
+  const m = META({ school: { text: "마루중" }, period: { text: "1학기 기말고사", value: "기말" } });
+  const { id, g } = await toReview(k, [{ meta: m, qs: [q("1", fig(A)), q("2", fig(B))] }, { qs: [q("2", fig(Cx)), q("서답형1", fig(D)), q("3", fig(E)), q("4", fig([0, 0, 2000, 10]), fig([10, 10, 12, 500]))] }]);
+  eq(g.run.status, "review", JSON.stringify(g.run));
+  eq(ok200(await W("vw", "anaAiFigures", k)).run, false, "확정 전에는 없음");
+  ok200(await W("ed", "anaAiConfirm", { run_id: id, draft_ver: g.run.draft_ver }));
+  const [{ paper_id: pid }] = await sql`select paper_id::int as paper_id from exam_analysis.ai_runs where id = ${id}`;
+  const rows = async () => (await sql`select id::int as id, no, content from exam_analysis.paper_questions where paper_id = ${pid} order by seq`) as unknown as J[];
+  const [r1, r2, r3] = await rows();
+  eq([r1.no, r2.no, r3.no], ["1", "2", "서답형 1"]);
+  const figs = (x: J) => (x.figs as J[]).map((f) => [f.row_id, f.page, f.box]);
+  // 열람 권한으로 받음(anaAiCheck 는 입력 그대로) · 쪽 그림 주소 · 까닭별 개수
+  code(await W("vw", "anaAiCheck", k), 403, "forbidden");
+  const f0 = ok200(await W("vw", "anaAiFigures", k));
+  eq(figs(f0), [[r1.id, "f1p1", A], [r2.id, "f1p1", B], [r2.id, "f1p2", Cx], [r3.id, "f1p2", D]]);
+  eq([f0.total, f0.lost], [7, { nolink: 1, bad: 2, changed: 0, same: 0, pdf: 0 }]);
+  ok(f0.urls.f1p1.includes("/object/sign/exam-papers/weiz/") && f0.urls.f1p2 && !("pages" in f0));
+  ok(!JSON.stringify(f0).includes("@test.kr"), "만든 사람 메일 없음");
+  code(await W("bed", "anaAiFigures", k), 403, "forbidden", "타 센터");
+  // 번호 맞바꿈(1↔2): 그림은 번호가 아니라 내용을 따라감
+  await sql`update exam_analysis.paper_questions set no = case no when '1' then '2' else '1' end where paper_id = ${pid} and no in ('1', '2')`;
+  eq(figs(ok200(await W("vw", "anaAiFigures", k))), figs(f0));
+  eq((await rows()).map((r) => r.no), ["2", "1", "서답형 1"]);
+  // 내용 고침 → 그 문항 그림만 빠짐 · 같은 내용 줄이 둘 → 그 내용 그림 빠짐
+  await sql`update exam_analysis.paper_questions set content = '가상 확률 서술(고침)' where id = ${r3.id}`;
+  await sql`update exam_analysis.paper_questions set content = ${r1.content} where id = ${r2.id}`;
+  const f1 = ok200(await W("vw", "anaAiFigures", k));
+  eq([figs(f1), f1.total, f1.lost], [[], 7, { nolink: 1, bad: 2, changed: 3, same: 1, pdf: 0 }]);
+  // 통째로 바꿈(같은 번호·다른 내용) → 그림 없음
+  await sql`update exam_analysis.paper_questions set content = '가상 다른 문항 ' || seq where paper_id = ${pid}`;
+  const f2 = ok200(await W("vw", "anaAiFigures", k));
+  eq([figs(f2), f2.lost.changed], [[], 4]);
+  // 되돌림(원래 내용) + 쪽 그림 없는 PDF 쪽(스캔 PDF 바로 분석의 쪽 위치 모양)
+  for (const r of [r1, r2, r3]) await sql`update exam_analysis.paper_questions set no = ${r.no}, content = ${r.content} where id = ${r.id}`;
+  const [p2] = await sql`select image_path from exam_analysis.ai_pages where run_id = ${id} and page_key = 'f1p2'`;
+  const pdfPath = String(p2.image_path).replace(/\/page\/.*$/, "/src/1.pdf");
+  await sql`update exam_analysis.ai_pages set image_path = ${pdfPath}, fixed_path = '' where run_id = ${id} and page_key = 'f1p2'`;
+  const f3 = ok200(await W("vw", "anaAiFigures", k));
+  eq([figs(f3), f3.lost, Object.keys(f3.urls)], [[[r1.id, "f1p1", A], [r2.id, "f1p1", B]], { nolink: 1, bad: 2, changed: 0, same: 0, pdf: 2 }, ["f1p1"]]);
+  // 옛 모양 q_map(번호만) → 그림 없이 old
+  await sql`update exam_analysis.ai_runs set q_map = '[{"seq":1,"no":"1"}]'::jsonb where id = ${id}`;
+  eq(ok200(await W("vw", "anaAiFigures", k)), { ok: true, run: true, old: true });
+  // 서답형을 원문이 '1'로 적음(1번이 쪽 넘김 아닌 자리에 둘) → 어느 '1'도 잇지 않음(객관식 1번에 붙지 않음)
+  const k2 = key("마루중", { semester: 2, period: "기말" });
+  const m2 = META({ school: { text: "마루중" }, semester: { text: "2학기", value: 2 }, period: { text: "2학기 기말고사", value: "기말" } });
+  const b = await toReview(k2, [{ meta: m2, qs: [q("1", fig(A)), q("2")] }, { qs: [q("1", fig(B))] }]);
+  ok200(await W("ed", "anaAiConfirm", { run_id: b.id, draft_ver: b.g.run.draft_ver }));
+  const f4 = ok200(await W("vw", "anaAiFigures", k2));
+  eq([figs(f4), f4.total, f4.lost.nolink], [[], 2, 2]);
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => {

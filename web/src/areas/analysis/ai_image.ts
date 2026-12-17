@@ -54,8 +54,9 @@ export async function rotatedFromUrl(url: string, deg: Deg): Promise<Blob> {
   return (await toJpeg(im, deg, MAIN_PX)).blob;
 }
 
-/** 한글 파일 문항 그림: 보기 주소의 쪽 그림에서 box([위, 왼쪽, 아래, 오른쪽], 0~1000 비율) 영역을 잘라 PNG 바이트로(긴 변 maxPx 까지 줄임) */
-export async function cropPng(url: string, box: readonly number[], maxPx = 1600): Promise<{ png: Uint8Array; w: number; h: number }> {
+/** 한글 파일 문항 그림: 보기 주소의 쪽 그림에서 box([위, 왼쪽, 아래, 오른쪽], 0~1000 비율) 영역을 잘라 PNG 바이트로(긴 변 maxPx 까지 줄임, scale = 줄인 비율).
+ *  위치 검사(0~1000 밖·0.5% 보다 좁음은 넣지 않음)는 서버 lib/exam_ai_fig.ts boxOf 가 한다 */
+export async function cropPng(url: string, box: readonly number[], maxPx = 1600): Promise<{ png: Uint8Array; w: number; h: number; scale: number }> {
   const im = await loadImg(url);
   const W = im.naturalWidth || im.width, H = im.naturalHeight || im.height;
   const [t, l, b, r] = box.map((v) => Math.min(1000, Math.max(0, v)));
@@ -70,9 +71,9 @@ export async function cropPng(url: string, box: readonly number[], maxPx = 1600)
   g.drawImage(im, sx, sy, sw, sh, 0, 0, c.width, c.height);
   const blob = await new Promise<Blob | null>((res) => c.toBlob(res, "image/png"));
   if (!blob) throw new Error("문항 그림을 만들지 못했습니다.");
-  return { png: new Uint8Array(await blob.arrayBuffer()), w: c.width, h: c.height };
+  return { png: new Uint8Array(await blob.arrayBuffer()), w: c.width, h: c.height, scale: c.width / sw };
 }
 
-export const asFile =(b: Blob, name: string): File => new File([b], name, { type: b.type || "image/jpeg" });
+export const asFile = (b: Blob, name: string): File => new File([b], name, { type: b.type || "image/jpeg" });
 export const kindOf = (f: File): "jpg" | "png" | "pdf" | "" =>
   /\.pdf$/i.test(f.name) || f.type === "application/pdf" ? "pdf" : /\.png$/i.test(f.name) || f.type === "image/png" ? "png" : /\.jpe?g$/i.test(f.name) || f.type === "image/jpeg" ? "jpg" : "";

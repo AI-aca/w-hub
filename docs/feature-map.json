@@ -1892,6 +1892,14 @@
    ]
   },
   {
+   "action": "anaAiFigures",
+   "area": "analysis",
+   "does": "한글 파일 문항 그림(열람): 이 시험을 확정한 최근 분석의 q_map 으로 지금 문항 줄(id)마다 그림 위치(내용 지문이 확정 때와 같은 줄 하나에만 — 번호 글자로 잇지 않음) + 쪽 그림 10분 주소 + 못 넣는 그림의 까닭별 개수(nolink·bad·changed·same·pdf). 센터 범위 paperKey. 항목 150 · 검수 Rv267 3차",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
    "action": "anaAiImage",
    "area": "analysis",
    "does": "시험지 쪽 그림 보기(열람): 작은 그림·본 그림·보정 그림의 10분 보기 주소(비공개 저장소, 권한·센터 범위 확인 뒤). 항목 150 · migration 0031_exam_ai.sql",
@@ -1918,7 +1926,7 @@
   {
    "action": "anaAiConfirm",
    "area": "analysis",
-   "does": "시험지 AI 분석 확정 저장(입력): anaSave 와 같은 길 — 열쇠 잠금 → 시작 때 본 저장 표시와 다르면 conflict(force) → 직전 저장본 보관 → 기존 writePaper(paper_log kind ai 'AI 분석 확정'). 형태·단원·난이도는 선택 목록 안 값만(400 bad_value). 저장된 표가 같으므로 홈페이지 보내기(anaPushHomepage) 페이로드도 수동 저장과 같음(시험 tests/server/exam_ai_test.ts). 항목 150 · migration 0031_exam_ai.sql",
+   "does": "시험지 AI 분석 확정 저장(입력): anaSave 와 같은 길 — 열쇠 잠금 → 시작 때 본 저장 표시와 다르면 conflict(force) → 직전 저장본 보관 → 기존 writePaper(paper_log kind ai 'AI 분석 확정'). 형태·단원·난이도는 선택 목록 안 값만(400 bad_value). 저장된 표가 같으므로 홈페이지 보내기(anaPushHomepage) 페이로드도 수동 저장과 같음(시험 tests/server/exam_ai_test.ts). 확정 때 q_map = 원문 그림(figure box) ↔ 저장 문항 + 내용 지문(lib/exam_ai_fig.ts buildQmap). 항목 150 · migration 0031_exam_ai.sql",
    "from": [
     "새 기능"
    ]

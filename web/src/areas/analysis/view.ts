@@ -78,7 +78,7 @@ function main(app: App, tab: string, cond: TemplateResult): TemplateResult {
   const inputActions = tab === "input" && isPicked && !E.loading && !E.err ? html`
     ${ed ? aiButton(app) : nothing}
     ${ed ? uploadButton(app, "엑셀로 올리기", E.busy) : nothing}
-    ${savedCount ? html`<button class="btn" ?disabled=${E.busy} @click=${() => void downloadHwpx()} title="시험지 한글 파일(.hwpx)을 만들어 내려받습니다">한글 파일로 내려받기</button>` : nothing}
+    ${savedCount ? html`<button class="btn" ?disabled=${E.busy} @click=${() => void downloadHwpx(app)} title="시험지 한글 파일(.hwpx)을 만들어 내려받습니다">한글 파일로 내려받기</button>` : nothing}
     ${ed ? html`<button class="btn" ?disabled=${E.busy} @click=${() => void spellCheck(app)}>존칭·오타 검사</button>` : nothing}
     ${adm && E.paper ? html`<button class="btn bad" ?disabled=${E.busy} @click=${() => void deletePaper(app)}>시험 삭제</button>` : nothing}` : nothing;
   // 바뀐 내역은 머리 보조 단추 맨 뒤(사용법 안내 다음 — 항목 117 390 결정)

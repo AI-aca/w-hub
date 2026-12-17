@@ -39,11 +39,10 @@ async function fits(page: Page) {
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(w + 1);
 }
-/** 가장 최근 확정한 분석의 쪽 하나 원문(사람이 고친 원문)에 1번 문항 그림 자리(figure box, 0~1000)를 넣는다 — 가짜 AI 원문에는 그림이 없어서 */
+/** 검수 중인 가장 최근 분석의 쪽 하나 원문(사람이 고친 원문)에 1번 문항 그림 자리(figure box, 0~1000)를 넣는다 — 가짜 AI 원문에는 그림이 없어서. 확정할 때 q_map 으로 이어진다 */
 const figureOn = (pageKey: string) => {
   const t = JSON.stringify({ page_id: pageKey, kind: "시험문항", questions: [{ number: "1", blocks: [{ type: "text", text: "가상 문항 글" }, { type: "figure", box: [100, 100, 900, 900] }] }] });
-  sql(`update exam_analysis.ai_pages p set transcript_edit = '${t}'::jsonb from (select id from exam_analysis.ai_runs where status = 'confirmed' order by confirmed_at desc, id desc limit 1) r
-    where p.run_id = r.id and p.page_key = '${pageKey}'`);
+  sql(`update exam_analysis.ai_pages set transcript_edit = '${t}'::jsonb where run_id = (select id from exam_analysis.ai_runs where status = 'review' order by id desc limit 1) and page_key = '${pageKey}'`);
 };
 /** .hwpx(ZIP) 안 BinData/ 그림 파일 이름(로컬 파일 머리 기준) */
 const binFiles = (b: Buffer) => [...b.toString("latin1").matchAll(/PK\x03\x04[\s\S]{26}(BinData\/[\w.]+)/g)].map((m) => m[1]);
@@ -135,6 +134,8 @@ test("고르기·확인 → 중복 경고 → 올리기 → 진행(회전 보정
   await rv.getByLabel("초안 문항 분석 총평").fill("가상 총평(검수함): 개념과 계산이 고르게 출제되었습니다.");
   await rv.getByLabel("초안 총평 작성자").click();
   await saved2;
+  // 한글 파일 그림 준비: 1번 문항 원문에 그림 자리(확정 때 저장된 1번 줄과 내용 지문으로 이어짐)
+  figureOn("f1p1");
   await rv.getByRole("button", { name: "확정 저장" }).click();
   await expect(page.getByText("확정했습니다(문항 3개).")).toBeVisible();
   await expect(rv).toHaveCount(0);
@@ -142,8 +143,7 @@ test("고르기·확인 → 중복 경고 → 올리기 → 진행(회전 보정
   await expect(table.getByLabel("3번째 줄 문항 내용")).toHaveValue("가상 확률 서술");
   await expect(page.getByLabel("문항 분석 총평")).toHaveValue("가상 총평(검수함): 개념과 계산이 고르게 출제되었습니다.");
   await shot(page, "ai_06_확정뒤_입력표_1440");
-  // 한글 파일: 1번 문항 원문에 그림 자리 → 첫 쪽 그림(PNG 쪽)에서 잘라 BinData 에 PNG 로 들어감
-  figureOn("f1p1");
+  // 한글 파일: 1번 문항 원문의 그림 자리 → 첫 쪽 그림(PNG 쪽)에서 잘라 BinData 에 PNG 로 들어감
   const dl = page.waitForEvent("download");
   await page.getByRole("button", { name: "한글 파일로 내려받기" }).click();
   const d = await dl;
@@ -386,10 +386,10 @@ test("스캔 PDF 올리기 → 방향 건너뜀 → 미스매칭 → 검수·확
   const saved = page.waitForResponse((r) => r.url() === API && r.request().postDataJSON()?.action === "anaAiDraft");
   await rv.getByRole("table", { name: "AI 분석 초안" }).getByLabel("3번째 줄 난이도").selectOption("상");
   await saved;
+  figureOn("f1p1"); // PDF 쪽(쪽 그림 없음)의 그림 자리는 넣지 않고 까닭·개수를 알림
   await rv.getByRole("button", { name: "확정 저장" }).click();
   await expect(rv).toHaveCount(0);
   await expect(page.locator("#toasts .toast").filter({ hasText: "확정했습니다(문항 3개)." })).toHaveCount(1);
-  figureOn("f1p1"); // PDF 쪽(쪽 그림 없음)의 그림 자리는 건너뜀 — BinData 없음·실패 안내 없음
   const dl = page.waitForEvent("download");
   await page.getByRole("button", { name: "한글 파일로 내려받기" }).click();
   const d = await dl;
@@ -400,8 +400,7 @@ test("스캔 PDF 올리기 → 방향 건너뜀 → 미스매칭 → 검수·확
   expect(bytes.subarray(0, 2).toString()).toBe("PK");
   expect(bytes.includes(Buffer.from("가상 확률 서술"))).toBe(true);
   expect(binFiles(bytes)).toEqual([]);
-  await expect(page.locator("#toasts")).toContainText("한글 파일을 내려받았습니다.");
-  await expect(page.locator("#toasts")).not.toContainText("문항 그림");
-  const sheet =await call(request, S.owner, "anaSheet", { school_id: S.na, school_year: year, subject: "수학", grade: 2, semester: 1, period: "중간" });
+  await expect(page.locator("#toasts")).toContainText("한글 파일을 내려받았습니다. 문항 그림 1개 중 0개를 넣었습니다(못 넣음: 스캔 PDF 로 올려 쪽 그림이 없음 1개).");
+  const sheet = await call(request, S.owner, "anaSheet", { school_id: S.na, school_year: year, subject: "수학", grade: 2, semester: 1, period: "중간" });
   expect((sheet.questions as J[]).map((q) => q.no)).toEqual(["1", "2", "서답형 1"]);
 });

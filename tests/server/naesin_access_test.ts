@@ -117,6 +117,7 @@ const SPECS: Spec[] = [
   // 시험지로 AI 분석(항목 150): 상태마다 미리 만든 가상 분석(준비의 aiRun)으로 부른다
   { name: "anaAiReady", need: "viewer", scope: "none", body: () => ({}) },
   { name: "anaAiCheck", need: "editor", scope: "center", body: () => key({ grade: 3, semester: 2, period: "기말" }) },
+  { name: "anaAiFigures", need: "viewer", scope: "center", body: () => key() },
   { name: "anaAiStart", need: "editor", scope: "center", body: () => ({ ...key({ grade: 3, semester: 2, period: "기말" }), files: [{ kind: "pdf", size: 10 }], pages: [{ file: 1 }], client_key: "access-start-0001" }) },
   { name: "anaAiUploaded", need: "editor", scope: "center", body: () => ({ run_id: S.runUp }) },
   { name: "anaAiGet", need: "viewer", scope: "center", body: () => ({ run_id: S.runReview }) },
@@ -238,7 +239,7 @@ Deno.test({ name: "준비: 두 영역 켜기·계정 7종·이 센터의 가상 
   S.examHon = ok200(await W("owner", "naesinExamEnsure", { center_id: C.A, school_year: Y, semester: 1, period: "기말", subject: "수학" })).id;
   ok200(await W("owner", "naesinRowAdd", { id: S.examHon, school_id: S.school, grade_at: "중2", student_id: S.student, score: "95" }));
   await aiRuns();
-  deepStrictEqual(SPECS.length, 62, "내신·기출 분석 서버 동작 수(areas/naesin·areas/analysis 의 defineAction 수와 같아야 함)");
+  deepStrictEqual(SPECS.length, 63, "내신·기출 분석 서버 동작 수(areas/naesin·areas/analysis 의 defineAction 수와 같아야 함)");
 }});
 
 Deno.test({ name: "서버 동작 목록이 표와 같음(새 동작이 생기면 이 표에 넣어야 통과)", ...opts, fn: async () => {

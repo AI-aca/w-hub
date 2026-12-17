@@ -1,4 +1,4 @@
-// 분석 › 문항 입력 — 시험지로 AI 분석(항목 150): 검수 초안 자동 저장·원문 고치기·확정·AI 지시문 관리.
+// 분석 › 문항 입력 — 시험지로 AI 분석(항목 150): 검수 초안 자동 저장·원문 고치기·확정·한글 파일 문항 그림·AI 지시문 관리.
 //   확정(anaAiConfirm)은 수동 저장(anaSave)과 같은 길을 쓴다: 열쇠 잠금 → 시험 줄 잠금 → 충돌 확인(시작 때 본 저장 표시 ver) → 직전 저장본 보관 → 기존 writePaper 그대로.
 //     그래서 저장되는 표(papers·paper_questions)·칸 검사(questionsIn·단원 개정 표시)·홈페이지 보내기(anaPushHomepage, 저장된 표만 읽음)가 수동 입력과 같다.
 //     형태·단원·난이도(영어는 출처·유형·변형)는 선택 목록 안의 값만(빈칸 허용) — 목록 밖이면 400 bad_value 로 어느 줄·칸인지 알려 준다.
@@ -12,6 +12,8 @@ import { subjectIn } from "../../lib/naesin_scope.ts";
 import { writePaper } from "./papers.ts";
 import { codeIssues, EXAM_KEY_KO, EXAM_KEYS, type ExamKey, isExamKey, listFields, PROMPT_AREA, TRANSCRIPT_MAX } from "../../lib/exam_ai.ts";
 import { AREA, codeLists, type Draft, keyBody, needState, runOf } from "../../lib/exam_ai_run.ts";
+import { buildQmap, figuresNow, type Qmap } from "../../lib/exam_ai_fig.ts";
+import { directPage, viewUrl } from "../../lib/exam_ai_store.ts";
 
 const MAX_PROMPT = 100_000;
 const keyIn = (v: unknown): ExamKey => (isExamKey(v) ? v : fail("지시문 종류를 고르세요."));
@@ -82,11 +84,34 @@ export default [
       }
       const ver = await writePaper(tx, ws, k, p, c, me.email, "ai");
       const id = p?.id ?? (await paperOf(tx, ws, k))!.id;
-      const qmap = qs.map((q, i) => ({ seq: i + 1, no: q.no }));
+      const qmap = await buildQmap(tx, r.id, id); // 문항 그림 잇기(lib/exam_ai_fig.ts): 원문 그림 ↔ 저장 문항 + 내용 지문
       await tx`update exam_analysis.ai_runs set status = 'confirmed', paper_id = ${id}, q_map = ${tx.json(qmap as never)}, confirmed_by = ${me.email}, confirmed_at = now(),
                 updated_at = now() where id = ${r.id}`;
       await log(tx, me.email, "문항 분석 AI 확정", { run_id: r.id, paper_id: id, n: qs.length, force: b.force === true }, ws, AREA);
       return { ok: true, paper_id: id, ver, n: qs.length };
+    },
+  }),
+
+  defineAction({
+    // 한글 파일 문항 그림(열람): 이 시험을 확정한 가장 최근 분석의 q_map(확정 때 이은 그림 + 내용 지문)으로 지금 문항 줄(id)마다 그림 위치 + 쪽 그림 10분 주소.
+    //   내려받기에 필요한 값만 준다(진행 중 분석·만든 사람·준비 상태를 주는 anaAiCheck 는 입력 권한 그대로). 넣지 못하는 그림은 까닭별 개수(lost). 센터 범위 = paperKey.
+    name: "anaAiFigures", who: { area: AREA, need: "viewer" },
+    run: async ({ tx, ws, body: b, access }) => {
+      const k = await paperKey(tx, ws, access!, b);
+      const p = await paperOf(tx, ws, k);
+      const [r] = p ? await tx`select id::int as id, q_map from exam_analysis.ai_runs where workspace_id = ${ws} and paper_id = ${p.id} and status = 'confirmed'
+        order by confirmed_at desc nulls last, id desc limit 1` : [];
+      if (!r) return { run: false };
+      const qm = r.q_map as Qmap | null;
+      if (qm?.v !== 2) return { run: true, old: true };
+      return { run: true, ...await figuresNow(tx, r.id as number, qm, p!.id, directPage) };
+    },
+    after: async (x) => {
+      const o = x as { pages?: Record<string, string> };
+      if (!o.pages) return { ok: true, ...o };
+      const urls = Object.fromEntries(await Promise.all(Object.entries(o.pages).map(async ([k, path]) => [k, await viewUrl(path)])));
+      const { pages: _p, ...rest } = o;
+      return { ok: true, ...rest, urls };
     },
   }),
 
