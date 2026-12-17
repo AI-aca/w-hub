@@ -202,7 +202,7 @@
 .ai-steps li.now{border-color:var(--info);background:var(--info-soft);color:var(--info);font-weight:700}
 .ai-steps li.bad{border-color:var(--bad-line);background:var(--bad-soft);color:var(--bad);font-weight:700}
 .ai-bad td{background:var(--bad-soft)}
-td.ai-out select{border-color:var(--bad);background:var(--bad-soft)}
+table.g td.ai-out,table.g td.ai-out select{background:var(--bad-soft);color:var(--bad);font-weight:700} /* 목록에 없는 값(빨간 칸) — table.g td select(투명 배경)보다 앞서게 table.g 를 붙임(둘러보기 Wk150) */
 .ai-memo{min-width:160px;max-width:260px;font-size:var(--fs-xs)}
 .ai-pages{display:grid;gap:var(--sp-3)}
 .ai-pages img{max-width:100%;border:1px solid var(--line)}

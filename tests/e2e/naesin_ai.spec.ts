@@ -383,8 +383,11 @@ test("스캔 PDF 올리기 → 방향 건너뜀 → 미스매칭 → 검수·확
   await shot(page, "ai_10_PDF쪽보기_1440");
   await pv.getByRole("button", { name: "닫기" }).first().click();
   await expect(pv).toHaveCount(0);
+  // 목록에 없는 값(특상)은 정말 빨간 칸으로 보임(투명 배경 아님 — 둘러보기 Wk150)
+  const outSel = rv.getByRole("table", { name: "AI 분석 초안" }).getByLabel("3번째 줄 난이도");
+  expect(await outSel.evaluate((e) => getComputedStyle(e).backgroundColor)).not.toBe("rgba(0, 0, 0, 0)");
   const saved = page.waitForResponse((r) => r.url() === API && r.request().postDataJSON()?.action === "anaAiDraft");
-  await rv.getByRole("table", { name: "AI 분석 초안" }).getByLabel("3번째 줄 난이도").selectOption("상");
+  await outSel.selectOption("상");
   await saved;
   figureOn("f1p1"); // PDF 쪽(쪽 그림 없음)의 그림 자리는 넣지 않고 까닭·개수를 알림
   await rv.getByRole("button", { name: "확정 저장" }).click();
