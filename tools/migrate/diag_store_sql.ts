@@ -127,8 +127,9 @@ export class SqlTx implements DiagTx {
   }
 }
 
-/** 대상(주소 글자 또는 임시 로그인 역할) → DiagStore. 트랜잭션마다 연결 하나를 열고 닫는다 */
-export function sqlStore(target: Target, timeoutMin = 60): DiagStore {
+/** 대상(주소 글자 또는 임시 로그인 역할) → DiagStore. 트랜잭션마다 연결 하나를 열고 닫는다.
+ *  opt.inLock: 옮기기 잠금을 잡은 바로 뒤에 부른다(던지면 통째로 되돌림) — diag.ts 넣기가 잠금 밖에서 본 짝 표시·파일을 잠금 안에서 다시 보는 자리(검수 Rv284 B) */
+export function sqlStore(target: Target, timeoutMin = 60, opt: { inLock?: (tx: postgres.TransactionSql) => Promise<void> } = {}): DiagStore {
   return {
     async transaction<T>(fn: (tx: DiagTx) => Promise<T>, commit: boolean): Promise<T> {
       const [url, o] = pgOptions(target);
@@ -142,6 +143,7 @@ export function sqlStore(target: Target, timeoutMin = 60): DiagStore {
           // 같은 이관 둘이 겹치지 않게(검수 Rv272 L1): 뒤의 것은 앞 것이 끝날 때까지 기다렸다가 그 결과(장부)를 읽고 시작한다.
           //   잠금 없이 겹치면 이미 옮긴 시험지에 새 응시를 더하는 다시 돌리기 둘이 응시 줄을 두 벌 넣고, 한 벌은 장부 밖 줄이 된다.
           await tx`select pg_advisory_xact_lock(hashtext('migrate:diag'))`;
+          if (opt.inLock) await opt.inLock(tx);
           const st = await SqlTx.open(tx);
           out = await fn(st);
           await st.finish();

@@ -5,13 +5,17 @@
 //    이름은 .png 인데 속은 JPEG 인 로고는 brand/logo.jpg · image/jpeg 로 DB 줄도 그 경로
 // ③ 짝 표시가 다르면 diag.ts run --apply · 미디어 undo 모두 아무것도 하지 않고 멈춤 · 저장소만 처음인 다른 DB 로 run --apply 도 멈춤
 // ④ diag.ts undo --apply → 미디어 undo(시험: 지울 수 먼저, 받은 폴더에 없는 내용은 남김) → undo --apply(잠금 안에서) → 빈 DB
+// ⑤ (검수 Rv284 B) diag.ts 넣기가 잠금 밖 확인을 지난 뒤 잠금을 기다리는 동안 파일이 지워지면(미디어 undo 가 끼어듦) 잠금 안에서 다시 보고 멈춤 · 줄 0
+// ⑥ (검수 Rv284 9) 짝 없음·규칙 위반·받은 파일 없는 줄이 있으면 --accept-gaps 없이는 올리지 않음
+// ⓪ (검수 Rv284 A1) 첫 올리기 둘이 겹쳐도 저장소 짝 표시는 하나(진 쪽이 자기 표시를 지움)
 // 끝나면 옮긴 줄·짝 표시를 지워 빈 DB 로 돌려 둔다. 임시 폴더도 지운다.
 import "../local/guard_first.ts"; // 맨 앞: 시험 DB 지킴이
 import { deepStrictEqual, ok, strictEqual } from "node:assert";
 import postgres from "postgres";
 import { FAKE_KEY, serveStorage } from "../server/fake_storage.ts";
 import { fakeMediaRoot, fakeSource, magic } from "./diag_kit.ts";
-import { PAIR_JOB } from "../../tools/migrate/diag_media_db.ts";
+import { checkPair, PAIR_JOB } from "../../tools/migrate/diag_media_db.ts";
+import { memoryStore } from "../../tools/migrate/diag_media.ts";
 
 const URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
 const sql = postgres(URL, { prepare: false, max: 1, onnotice: () => {} });
@@ -20,6 +24,23 @@ const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 const port = () => { const l = Deno.listen({ port: 0 }); const p = (l.addr as Deno.NetAddr).port; l.close(); return p; };
 const count = async (q: string) => Number((await sql.unsafe(q))[0].n);
 const tool = (f: string) => new globalThis.URL(`../../tools/migrate/${f}`, import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+
+Deno.test("⓪ 첫 올리기 둘이 겹쳐도 저장소 짝 표시는 하나 — DB 에서 진 쪽은 제 표시를 지움(검수 Rv284 A1)", T, async () => {
+  strictEqual(await count(`select count(*) as n from core.migration_rows where job = '${PAIR_JOB}'`), 0, "짝 표시 없는 DB 에서 시작");
+  try {
+    for (let round = 0; round < 3; round++) {
+      const m = memoryStore();
+      const rs = await Promise.allSettled([checkPair(URL, m, true), checkPair(URL, m, true)]);
+      const db = (await sql`select fp from core.migration_rows where job = ${PAIR_JOB} and key = 'pair'`)[0]?.fp;
+      eq(await m.pairs(), [db], `저장소 표시는 DB 와 같은 하나(${rs.map((r) => r.status).join(",")})`);
+      // 진 쪽: DB 에서 졌으면 제 표시를 지우고 멈춤 · 먼저 남은 저장소 표시를 보았으면(이긴 쪽이 DB 에 쓰기 전) 저절로 잇지 않고 멈춤(A2)
+      for (const r of rs) if (r.status === "rejected") ok(/이번에 남긴 저장소 표시는 지웠고|--adopt-pair=/.test(String(r.reason)), String(r.reason));
+      await sql`delete from core.migration_rows where job = ${PAIR_JOB}`;
+    }
+  } finally {
+    await sql`delete from core.migration_rows where job = ${PAIR_JOB}`;
+  }
+});
 
 Deno.test("미디어 올리기 → 짝 표시 → diag.ts 넣기(같은 내용 한 줄 · 실제 종류) → 짝 다름은 멈춤 → 되돌리기", T, async () => {
   strictEqual(await count("select count(*) as n from bank.media"), 0, "빈 시험 DB 에서 시작");
@@ -53,7 +74,12 @@ Deno.test("미디어 올리기 → 짝 표시 → diag.ts 넣기(같은 내용 �
   try {
     for (const [p, b] of files) { const full = `${tmp}/${p}`; await Deno.mkdir(full.slice(0, full.lastIndexOf("/")), { recursive: true }); await Deno.writeFile(full, b); }
     // ① 올리기: 짝 표시가 양쪽에 같은 값으로
-    const up = await run("diag_media_cli.ts", ["run", "--apply"]);
+    // ⑥ 짝 없음(같은 내용 사본 · 짝표에서 뺀 파일)이 있으면 --accept-gaps 없이는 아무것도 올리지 않음
+    const gap = await run("diag_media_cli.ts", ["run", "--apply"]);
+    eq(gap.code, 1, gap.out);
+    ok(gap.out.includes("--accept-gaps") && gap.out.includes("짝 없음"), gap.out);
+    eq(S.files.size, 0, "멈추면 저장소에 아무것도 없음");
+    const up = await run("diag_media_cli.ts", ["run", "--apply", "--accept-gaps"]);
     eq(up.code, 0, up.out);
     ok(up.out.includes("짝 표시: DB·저장소 양쪽에 새로 남김"), up.out);
     ok(up.out.includes(`"확장자와_실제_종류가_달라_실제_종류로_올림": 1`), up.out);
@@ -61,7 +87,7 @@ Deno.test("미디어 올리기 → 짝 표시 → diag.ts 넣기(같은 내용 �
     ok(/^[0-9a-f]{32}$/.test(String(fp)));
     eq(pairSt(), [fp]);
     ok(S.files.has("bank-media/brand/logo.jpg") && !S.files.has("bank-media/brand/logo.png"), "로고는 실제 종류 확장자로");
-    const again = await run("diag_media_cli.ts", ["run", "--apply"]);
+    const again = await run("diag_media_cli.ts", ["run", "--apply", "--accept-gaps"]);
     eq(again.code, 0, again.out);
     ok(again.out.includes("짝 표시: DB·저장소가 같음(이어 올림)") && again.out.includes(`"올림": 0`), again.out);
     eq((await run("diag_media_cli.ts", ["compare"])).code, 0);
@@ -85,7 +111,7 @@ Deno.test("미디어 올리기 → 짝 표시 → diag.ts 넣기(같은 내용 �
     ok(bad2.out.includes("짝 표시가 다릅니다"), bad2.out);
     // DB 쪽 표시가 없고 저장소에만 있음(다른 DB 와 짝지은 저장소) + 이미 옮긴 파일 있음 → run --apply 도 멈춤
     await sql`delete from core.migration_rows where job = ${PAIR_JOB}`;
-    const bad3 = await run("diag_media_cli.ts", ["run", "--apply"]);
+    const bad3 = await run("diag_media_cli.ts", ["run", "--apply", "--accept-gaps"]);
     eq(bad3.code, 1, bad3.out);
     ok(bad3.out.includes("짝 표시가 다릅니다"), bad3.out);
     await sql`insert into core.migration_rows (job, key, fp) values (${PAIR_JOB}, 'pair', ${fp})`;
@@ -93,6 +119,24 @@ Deno.test("미디어 올리기 → 짝 표시 → diag.ts 넣기(같은 내용 �
     eq(S.files.size, n + 1, "멈춘 동안 저장소는 그대로");
     // ④ DB 줄 되돌리기 → 미디어 되돌리기(시험: 지울 수 먼저 · 받은 폴더에 없는 내용은 남김) → 실제
     eq((await run("diag.ts", ["undo", "--apply"], false)).code, 0);
+    // ⑤ 넣기가 잠금 밖 확인을 지난 뒤 잠금을 기다리는 동안 파일이 지워짐 → 잠금 안에서 다시 보고 멈춤 · 줄 0(검수 Rv284 B)
+    const hold = postgres(URL, { prepare: false, max: 1, onnotice: () => {} }); // 다른 접속이 잠금을 쥠
+    await hold`select pg_advisory_lock(hashtext('migrate:diag'))`;
+    const waiting = () => count("select count(*) as n from pg_locks where locktype = 'advisory' and not granted");
+    const ins2 = run("diag.ts", ["run", "--apply"]);
+    let w = 0;
+    for (let i = 0; i < 300 && !(w = await waiting()); i++) await new Promise((r) => setTimeout(r, 100));
+    ok(w > 0, "넣기가 옮기기 잠금을 기다림(잠금 밖 확인은 지남)");
+    const gone = "bank-media/brand/logo.jpg", keepB = S.files.get(gone)!;
+    S.files.delete(gone); // 미디어 undo 가 잠금 안에서 지운 것과 같음
+    await hold`select pg_advisory_unlock(hashtext('migrate:diag'))`;
+    await hold.end();
+    const r5 = await ins2;
+    eq(r5.code, 1, r5.out);
+    ok(r5.out.includes("잠금을 잡은 뒤 다시 보니") && r5.out.includes("로고/배너 1개 없음"), r5.out);
+    eq(await count("select count(*) as n from bank.media"), 0, "줄을 넣지 않음(되돌림)");
+    eq(await count("select count(*) as n from core.migration_rows where job like 'diag\\_%'"), 0, "장부도 0");
+    S.files.set(gone, keepB);
     eq(await count("select count(*) as n from bank.media"), 0);
     eq(await count("select count(*) as n from bank.papers"), 0);
     eq(await count("select count(*) as n from core.migration_rows where job like 'diag\\_%'"), 0, "DB 쪽 옮긴 줄 장부 0(짝 표시는 남음)");
