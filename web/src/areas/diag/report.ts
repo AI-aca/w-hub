@@ -129,7 +129,12 @@ function below(app: App, key: string): TemplateResult {
   };
   const ai = async () => {
     R.busy = true; redrawViewer();
-    try { const x = await api<{ comments: Comment[] }>("diagCommentAi", { attempt_id: Number(key), cls: R.cls.get(key) ?? "" }); r.comments = x.comments; toast("AI 코멘트를 만들었습니다.", "ok"); reloadViewer(); }
+    try {
+      const x = await api<{ comments: Comment[]; warn?: string }>("diagCommentAi", { attempt_id: Number(key), cls: R.cls.get(key) ?? "" });
+      r.comments = x.comments;
+      if (x.warn) toast(x.warn, "bad"); else toast("AI 코멘트를 만들었습니다.", "ok"); // 일부만 읽었으면 못 만든 칸과 지시문 확인 까닭
+      reloadViewer();
+    }
     catch (e) { toast(errMsg(e), "bad"); }
     R.busy = false; redrawViewer();
   };

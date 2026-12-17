@@ -10,13 +10,15 @@ import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { fail } from "../../lib/util.ts";
 import { oneOf, textIn } from "../../lib/bank_data.ts";
-import { allAvg, AVG_KEY, classAvg, classUpperPct, isBelow, lowestClassName, normGrade, SECTIONS, shifts } from "../../lib/diag_calc.ts";
+import { allAvg, AVG_KEY, classAvg, classUpperPct, isBelow, lowestClassName, normGrade, SECTION_KO, SECTIONS, shifts } from "../../lib/diag_calc.ts";
 import { afterAi, aiComments } from "../../lib/diag_ai.ts";
 import { type AttemptRow, attemptOf, classCtx, DIAG, reportOf } from "../../lib/diag_data.ts";
 
 /** AI 에 보내는 이름 자리표(받은 글에서 서버가 학생 이름으로 바꾼다) */
 export const NAME_SLOT = "{{이름}}";
-const named = (t: string, name: string) => t.replace(/\{\{\s*이름\s*\}\}/g, name);
+export const named = (t: string, name: string) => t.replace(/\{\{\s*이름\s*\}\}/g, () => name); // 함수로 넣어 이름 속 $ 글자를 바꿔치기 규칙으로 읽지 않음
+/** AI 답에서 못 읽은 칸이 있을 때 까닭(지시문의 답 모양을 보게) */
+const AI_SHAPE = "온라인 진단 설정 › AI 지시문에서 종합 코멘트 지시문(답 모양 comment)·영역별 코멘트 지시문(답 모양 comments 안에 영역 이름 Grammar·Writing·Reading·Listening·Vocabulary)을 확인해 주세요.";
 
 /** AI 코멘트 자료. cls = 성적표 화면에서 고른 비교 학급(없으면 등록 학급 → 추천 학급, reportOf 와 같음) */
 async function aiData(tx: Tx, ws: string, a: AttemptRow, cls: string) {
@@ -30,9 +32,9 @@ async function aiData(tx: Tx, ws: string, a: AttemptRow, cls: string) {
   return {
     name: NAME_SLOT, grade: r.attempt.grade, total: r.attempt.total, max: r.attempt.max,
     overall: { ...r.overall, avg: all.total },
-    sections: r.sections.map((s) => ({ ...s, avg: all[AVG_KEY[s.key]], class_avg: avg ? avg[s.key] ?? 0 : null })),
+    sections: r.sections.map((s) => ({ ...s, avg: all[AVG_KEY[s.key]], class_avg: avg?.[s.key] ?? null })),
     compare: { label: low ? "최저학급" : "권장학급", class: target, below: low,
-      total_avg: low || !avg ? null : avg.total ?? 0, total_pct: low || !target || !grade ? null : classUpperPct(ctx, grade, target, a.total_score, shift) },
+      total_avg: low || !avg ? null : avg.total ?? null, total_pct: low || !target || !grade ? null : classUpperPct(ctx, grade, target, a.total_score, shift) },
     difficulties: r.difficulties,
     wrong: r.items.filter((i) => i.correct === false).map((i) => ({ no: i.no, section: i.section, sub_type: i.sub_type, difficulty: i.difficulty })),
   };
@@ -63,7 +65,8 @@ export default [
     },
   }),
 
-  /** AI 로 만들기: { attempt_id, cls?(성적표 화면의 비교 학급) } → comments(종합·영역 5 새 글) · AI 를 쓸 수 없으면 409 와 까닭 */
+  /** AI 로 만들기: { attempt_id, cls?(성적표 화면의 비교 학급) } → comments(종합·영역 5 새 글) · AI 를 쓸 수 없으면 409 와 까닭.
+   *  AI 답에서 하나도 못 읽으면 409 ai_empty(아무것도 쓰지 않음), 일부만 읽으면 읽은 칸만 쓰고 missing(못 만든 칸 이름)·warn(까닭) — 이미 있던 코멘트는 빈 글로 덮지 않는다 */
   defineAction({
     name: "diagCommentAi", who: { area: DIAG, need: "editor" },
     run: async ({ tx, ws, me, body }) => {
@@ -79,6 +82,8 @@ export default [
       const out = await aiComments(ws, p.data, Date.now() + 120_000);
       if ("error" in out) fail(out.error, 409, "ai_off");
       const c = out as { overall: string; sections: Partial<Record<string, string>>; model: string };
+      const missing = [...(c.overall ? [] : ["종합"]), ...SECTIONS.filter((k) => !c.sections[k]).map((k) => SECTION_KO[k])];
+      if (missing.length === 1 + SECTIONS.length) fail(`AI 답에서 코멘트를 하나도 읽지 못해 아무것도 바꾸지 않았습니다. ${AI_SHAPE}`, 409, "ai_empty");
       return await afterAi(async (tx) => {
         const put = async (kind: string, section: string, text: string) => {
           await tx`insert into assess.attempt_comments (attempt_id, kind, section, body, source, model, updated_by) values (${p.id}, ${kind}, ${section}, ${text}, 'ai', ${c.model}, ${p.by})
@@ -87,7 +92,8 @@ export default [
         };
         if (c.overall) await put("overall", "", named(c.overall, p.name));
         for (const k of SECTIONS) if (c.sections[k]) await put("section", k, named(c.sections[k]!, p.name));
-        return { ok: true, comments: await listOf(tx, p.id) };
+        const warn = missing.length ? `AI 답에서 ${missing.join("·")} 코멘트를 읽지 못해 그 칸은 그대로 두었습니다. ${AI_SHAPE}` : "";
+        return { ok: true, comments: await listOf(tx, p.id), ...(missing.length ? { missing, warn } : {}) };
       });
     },
   }),

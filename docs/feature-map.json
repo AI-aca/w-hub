@@ -2508,7 +2508,7 @@
   {
    "action": "diagCommentAi",
    "area": "scores_diag",
-   "does": "작업공간 B 온라인 진단 — AI 코멘트 만들기(편집): 종합·영역 5, 지시문 없으면 까닭 알림",
+   "does": "작업공간 B 온라인 진단 — AI 코멘트 만들기(편집): 종합·영역 5, 지시문 없으면 까닭 알림 · AI 답에서 하나도 못 읽으면 막고, 일부만이면 못 만든 칸과 지시문 확인 까닭(있던 글은 빈 글로 덮지 않음)",
    "from": [
     "온라인 진단 동작:generateOverallComment·generateSectionComments"
    ]
