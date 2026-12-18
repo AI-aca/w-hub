@@ -1,11 +1,11 @@
-// 첫 화면(areas/core/home.ts) '이어서 하기': 최근 30일 내가 고친 것 중 서로 다른 대상 3건.
+// 첫 화면(areas/core/home.ts) '이어서 하기': 최근 30일 내가 고친 것 중 서로 다른 대상 max 건(home.ts MAX_RECENT — 12).
 // 규칙(검수 K9pR 높음-1·높음-2·중간-1·낮음-2, 문서 docs/홈화면_조회.md 5절):
 //   - 올릴 기록은 '대상이 무엇인지 아는 동작'의 허용 목록(ALLOW)만. 동작마다 detail 의 어느 값이 어느 표의 번호인지 적었다. 목록에 없는 동작은 건너뛴다
 //     (지우기, 대상 없는 설정 저장, 보기·복사·백업, 존칭·오타 분석 같은 고치지 않은 기록, 번호가 다른 표의 것인 '내신 과목 저장' 등).
 //   - 대상마다 지금 다시 확인: 대상이 지금도 있음 · 그 종류의 영역 권한·열림(menuAreas 결과 A) · 센터 범위 · 보여 줄 글자(학생 이름·학교 이름)가 지금 내게 보이는 것.
 //     예외 없음(모의고사 포함 — 모의 시험은 센터가 없는 전 센터 공통이라 화면처럼 권한·열림으로 보고, 센터가 적힌 시험이면 센터 범위도 본다).
 //   - 권한·센터로 거를 수 있는 것은 SQL 에서 먼저 거른 뒤 자른다(중간-1). 읽는 줄은 변경 기록 250줄씩 4쪽(1,000줄)·칸 기록 30시험.
-//     대상 확인은 쪽마다 종류별로 한 번에 해서(검수 V3nP 낮음-2), 볼 수 없는 기록이 많아도 상한 안에서 볼 수 있는 3건을 채운다.
+//     대상 확인은 쪽마다 종류별로 한 번에 해서(검수 V3nP 낮음-2), 볼 수 없는 기록이 많아도 상한 안에서 볼 수 있는 max 건을 채운다.
 //   - 옛 기출 기록(번호 없음)은 글자로 찾되 내 기출 센터 안에서만, 같은 글자의 시험이 둘 이상이면 건너뛴다(검수 V3nP 낮음-1).
 import type { Tx } from "./db.ts";
 import type { AreaAccess } from "./perm.ts";
@@ -16,7 +16,9 @@ import { changeLogReady } from "./class_change.ts";
 import { ADM_WS_SET, trackOfWs } from "./admission_scope.ts";
 
 export interface Go { menu: string; screen?: string; params?: Record<string, string | number> }
-export interface Recent { what: string; did: string; at: string; go: Go }
+/** head · sub(항목 117 총괄 061139 A — 더하기만, what 은 그대로): 화면 첫 줄 = head(없으면 what), 둘째 줄 앞 = sub. 기출만 나눔(학교 · 학년 · 과목 / 학년도 · 학기 · 시험) —
+ *  모의고사("2026학년도 1차 모의고사") · 실전특강 칸("가2반 2026-12-12 수업") · 일별 보고는 what 이 첫 줄에 들어가고, 나누면 둘째 줄이 칸 폭을 넘어 꺾임 */
+export interface Recent { what: string; head?: string; sub?: string; did: string; at: string; go: Go }
 export const label = (name: unknown, no: unknown) => `${name ?? ""}${Number(no) > 0 ? String(no) : ""}`; // 화면 labelOf 와 같은 모양(김가1)
 
 /** 대상 종류 → 대상 표 */
@@ -65,7 +67,7 @@ const uuid = (v: unknown) => (typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}
 const ymd = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
 const iso = (v: unknown) => (v instanceof Date ? v.toISOString() : String(v));
 // 읽는 양의 상한: 변경 기록은 250줄씩 4쪽(1,000줄)까지, 칸 기록은 30시험. 대상 확인은 쪽마다 종류별로 한 번에(검수 V3nP 낮음-2 —
-// 볼 수 없는 기록이 많아도 대상 확인 수 때문에 볼 수 있는 것이 밀려나지 않게). 3건이 확정되면 더 읽지 않는다.
+// 볼 수 없는 기록이 많아도 대상 확인 수 때문에 볼 수 있는 것이 밀려나지 않게). max 건이 확정되면 더 읽지 않는다.
 const PAGE = 250, PAGES = 4, READ_CELLS = 30;
 
 export interface Scope {
@@ -73,7 +75,7 @@ export interface Scope {
   naesin: number[]; analysis: number[]; // 그 영역 화면이 보여 주는 센터(naesinCenters: 지금 운영·사용 중 + 범위 안)
 }
 interface Cand { at: string; did: string; area: string; kind: Kind; a: unknown; b?: unknown; key?: unknown }
-interface Hit { key: string; what: string; go: Go }
+interface Hit { key: string; what: string; head?: string; sub?: string; go: Go }
 
 const keyOf = (c: Cand) => (typeof c.key === "string" && c.key.length > 0 && c.key.length <= 200 ? c.key : null);
 /** 후보의 대상 열쇠(같은 대상은 한 번만 확인). 번호가 아니면 null = 건너뜀 */
@@ -151,7 +153,7 @@ export async function recent(tx: Tx, ws: string, email: string, S: Scope, max: n
     const last = logs.at(-1), end = logs.length < PAGE || !last;
     if (end) break;
     before = { at: String(last.at_raw), id: Number(last.id) };
-    const edge = iso(last.at); // 이 시각보다 새 것은 다 읽었음. 그보다 새로운 3건이 정해졌으면 끝
+    const edge = iso(last.at); // 이 시각보다 새 것은 다 읽었음. 그보다 새로운 max 건이 정해졌으면 끝
     if (out.filter((o) => o.at > edge).length >= max) break;
   }
   return out;
@@ -165,7 +167,7 @@ function pickOut(cand: Cand[], hit: Map<string, Hit>, A: Record<string, AreaAcce
     const k = pkOf(c), h = k ? hit.get(k) : undefined;
     if (!h || !A[c.area] || seen.has(h.key)) continue; // 그 기록 영역의 권한·열림(지금)
     seen.add(h.key);
-    out.push({ what: h.what, did: c.did, at: c.at, go: h.go });
+    out.push({ what: h.what, ...(h.head ? { head: h.head, sub: h.sub } : {}), did: c.did, at: c.at, go: h.go });
   }
   return out;
 }
@@ -215,9 +217,10 @@ async function resolve(tx: Tx, ws: string, S: Scope, cands: Cand[]): Promise<Map
     const pids = pick(["paper"], (c) => num(c.a)), keys = pick(["paper"], (c) => (num(c.a) == null ? keyOf(c) : null));
     if (pids.length || keys.length) {
       const W = () => tx`p.school_year || '학년도 ' || s.name || ' ' || p.grade || '학년 ' || p.semester || '학기 ' || p.period || ' ' || p.subject`;
-      const rows = await tx`select p.id::int as id, ${W()} as what from exam_analysis.papers p join org.schools s on s.id = p.school_id
+      const rows = await tx`select p.id::int as id, ${W()} as what, s.name || ' ' || p.grade || '학년 ' || p.subject as head,
+          p.school_year || '학년도 ' || p.semester || '학기 ' || p.period as sub from exam_analysis.papers p join org.schools s on s.id = p.school_id
         where p.workspace_id = ${ws} and s.center_id = any(${S.analysis}::bigint[]) and (p.id = any(${pids}::bigint[]) or ${W()} = any(${keys}::text[]))`;
-      const h = (r: Record<string, unknown>): Hit => ({ key: `paper:${r.id}`, what: String(r.what), go: { menu: "naesin", screen: "papers" } });
+      const h = (r: Record<string, unknown>): Hit => ({ key: `paper:${r.id}`, what: String(r.what), head: String(r.head), sub: String(r.sub), go: { menu: "naesin", screen: "papers" } });
       for (const r of rows) if (pids.includes(r.id as number)) hit.set(`paper:${r.id}`, h(r));
       // 같은 글자의 시험이 내 범위에 둘 이상이면(센터마다 같은 이름 학교) 어느 것인지 알 수 없으므로 건너뜀
       for (const k of keys) { const m = rows.filter((r) => r.what === k); if (m.length === 1) hit.set(`paperkey:${k}`, h(m[0])); }

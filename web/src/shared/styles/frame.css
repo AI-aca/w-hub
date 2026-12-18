@@ -1,0 +1,284 @@
+/* 공용 틀(항목 117, 2026-12-18): 모든 화면이 같이 쓰는 겉모양 한 벌 — 위 띠 · 왼쪽 화면 목록 · 화면 머리(제목 · 고르는 칸 줄 · 주된 단추 · 저장 상태) · 본문 폭 ·
+   단추 · 카드 · 표 · 숫자 카드 · 빈 화면. app.css 다음에 읽혀 그 자리의 옛 모양을 덮는다(값은 app.css :root 토큰만).
+   기준: 평평한 면 · 가는 경계선 · 넉넉한 여백 · 분명한 글자 위계 · 절제된 색(바탕은 흰색·옅은 남회색, 강조색은 주된 단추와 상태 표시에만).
+   기울기·광택·큰 그림자·꾸밈 도형은 쓰지 않는다(원장님 12-18). 색감은 홈페이지 봇 tokens 의 남색 · 골드 · 옅은 남회색. */
+
+/* ── 위 띠: 흰 바탕 + 아래 가는 선. 왼쪽 로고(작업공간 A = 확정 로고 원 + W) + 'W-HUB' · 메뉴(켜진 것 = 짙은 남색 글자 + 골드 밑줄) · 오른쪽 사용 안내 · 내 계정.
+   띠 안 부품(작업공간 단추 · 입시 묶음 · 펼침 목록 · 사용 안내 단추)은 남색 띠에 맞춰 쓰던 변수(--on-brand…)를 이 자리에서 흰 띠 값으로 바꿔 그대로 쓴다 */
+.top{background:var(--panel);border-bottom:1px solid var(--line);color:var(--head);
+  --on-brand:var(--head);--on-brand-2:var(--ink2);--on-brand-line:var(--line);--on-brand-raise:var(--bg);--gold-on-brand:var(--gold)}
+.top .logo{color:var(--head);font-size:var(--fs-l);gap:var(--sp-2);letter-spacing:-.2px}
+.top .logo img.brand-top{max-height:32px}
+.top .logo i{background:var(--brand);color:var(--panel)}
+.top .menu a{color:var(--ink2)}
+.top .menu a:hover{color:var(--head)}
+.top .menu a.on{color:var(--head);font-weight:700}
+.top .ws{border:1px solid var(--line)}
+.top .ws button.on{background:var(--panel);color:var(--head);box-shadow:var(--sh-1)}
+.top .me>button{background:transparent;border:0;display:flex;align-items:center;gap:var(--sp-2);font-weight:600}
+.top .me>button i{background:var(--brand-soft);color:var(--brand);font-weight:700}
+
+/* ── 왼쪽 화면 목록(틀 확정): 남색으로 채운 판(홈페이지 남색), 글자는 밝게. 켜진 줄 = 밝은 바탕 + 짙은 글자 + 왼쪽 노란 막대.
+   접으면 아이콘만 남는 좁은 띠(같은 남색). 위 띠는 흰색 그대로 */
+.side{background:var(--brand);border-right:0;--side-line:color-mix(in srgb,var(--on-brand) 16%,transparent);--side-hover:color-mix(in srgb,var(--on-brand) 10%,transparent)}
+.item{border-radius:var(--r-m)}
+.side .item{color:var(--on-brand);font-size:var(--fs-m)}
+.side .item .ic{color:var(--on-brand-2)}
+.side .item:hover{background:var(--side-hover);color:var(--on-brand)}
+.side .item.on{background:var(--panel);color:var(--head);box-shadow:inset 3px 0 0 var(--gold)}
+.side .item.on .ic{color:var(--brand)}
+.side .item small{color:var(--on-brand-2)}
+.side .item.on small{color:var(--mute)}
+.side :is(.s1,.s3),.side .snav .s3,.side .s1.mtop{background:transparent;border-color:var(--side-line)}
+/* 묶음(총괄 결정 12-19 안 2 — 원장님 12-14 '묶음 이름은 줄과 구별' · 위 띠의 연남색 상자 묶음과 같은 말투): 묶음마다 옅은 연남색 상자(흰 7%),
+   상자 안 위에 제목(아래 .grp — 아이콘 자리에 맞춰 왼쪽). 상자 사이 12px. 줄 하나짜리 묶음은 제목 없이 상자만(layout.ts screenNav). 접으면 상자 없이 간격만 */
+.side .sgrp{background:color-mix(in srgb,var(--on-brand) 7%,transparent);border-radius:var(--r-l);padding:var(--sp-1)}
+.side .sgrp+.sgrp{margin-top:var(--sp-3)}
+/* 묶음 제목(총괄 12-19 요구 21번 결정): 줄보다 작지 않은 크기(줄과 같은 --fs-m) · 굵게(700) · 짙게(바탕 남색 위 흰 글자 그대로) · 위에 간격. 옅은 상자는 그대로 */
+.side .s2.tight .grp,.side .grp{font-size:var(--fs-m);font-weight:700;letter-spacing:0;color:var(--on-brand);border-top:0;margin:0;padding:var(--sp-3) var(--sp-2) var(--sp-1)}
+.side.mini .sgrp{background:transparent;padding:0}
+.side.mini .sgrp+.sgrp{margin-top:var(--sp-5)}
+.side .tog{color:var(--on-brand-2)}
+.side .tog:hover{background:var(--side-hover);color:var(--on-brand)}
+.side .mt-pick .cf-l,.side .note,.side-empty{color:var(--on-brand-2)}
+/* 센터 표시(화면 제목 옆, layout.ts centerPick): 남색으로 채운 굵은 알약. 여럿이면 흰 꺾쇠가 붙은 고르기 */
+/* 센터 표시(총괄 12-19): 남색으로 채우지 않는다. 여럿이면 다른 고르기(select.sel)와 같은 꼴, 하나면 같은 테두리 상자에 이름만(꺾쇠 없음) */
+.hctr{display:inline-flex;align-items:center;height:var(--ctl);padding:0 var(--sp-3);border:1px solid var(--input-line);border-radius:var(--r-m);background:var(--panel);color:var(--head);font-size:var(--fs-m);font-weight:600;white-space:nowrap;box-sizing:border-box}
+.hctr.pick{padding:0;border:0;background:transparent}
+.head .hctr.pick select.sel{width:auto;min-width:calc(var(--sp-7) * 2 + var(--sp-4));height:var(--ctl);cursor:pointer}
+
+/* ── 화면 머리: 본문과 같은 옅은 바탕 위에 놓인다(흰 띠를 따로 두지 않음). 경로(작게) → 제목(22px) → 고르는 칸 줄(흰 판 하나) → 갈래 탭.
+   제목 줄 오른쪽 끝 차례: 저장 상태 · 주된 단추(골드, 하나) · 보조 단추(흰 바탕 + 가는 테두리). 본문과 같은 양옆 여백(32px) */
+.head{background:transparent;border-bottom:0;padding:var(--sp-5) var(--sp-6) 0}
+.head.notabs{padding-bottom:0}
+.crumb{font-size:var(--fs-s);font-weight:600;color:var(--mute);margin-bottom:var(--sp-1)}
+.title{font-size:var(--fs-xxl);font-weight:700;letter-spacing:-.4px;color:var(--head)}
+.hrow{min-height:var(--ctl)}
+/* 고르는 칸 줄(거름 줄): 흰 판 하나 안에 한 줄. 차례는 모든 화면 같게 — 학년도 | 화면 고유 탭(시험 등) | 좁히기(고르기, 이름표) → 찾기 → 더 보기
+   (layout.ts condBar 의 first · lead · body). 급이 다르다:
+   - 센터는 거름 줄이 아니라 화면 제목 옆 남색 알약(.hctr). 거름 줄 맨 앞은 학년도(굵은 글자 · 굵은 이름표), 뒤와는 세로 줄로 가른다.
+   - 화면 고유 탭(시험처럼 내용을 통째로 바꾸는 것): 밑줄 탭 한 모양. 뒤와는 세로 줄로 가른다.
+   - 좁히기(과목·학교급·학교·학년·반영 학기…): 고르기 한 모양 + 흐린 이름표, 보통 굵기 글자 */
+.cond{margin-top:var(--sp-4);background:var(--panel);border:1px solid var(--line);border-radius:var(--r-l);padding:var(--sp-2) var(--sp-3)}
+@media (min-width:768px){
+  .cond{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-3)}
+  .cond>.cond-f{display:contents}
+  .cond>.cond-first,.cond.has-lead>.cond-lead{display:flex;align-items:center;gap:var(--sp-2) var(--sp-3);padding-right:var(--sp-3);border-right:1px solid var(--line)}
+}
+.cond-f{gap:var(--sp-2) var(--sp-3)}
+@media (max-width:767px){.cond-first{display:contents}}
+.cond .cf{display:inline-flex;align-items:center;gap:var(--sp-2)}
+/* 거름 줄(항목 117 총괄 12-19 (7)(10)): 넓은 화면에서 고르기 칸 폭은 한 가지(152px — 학년도 · 과목 · 학교급 · 학교 · 학년 모두), 찾기 칸이 남는 폭을 받아 줄 끝까지 찬다.
+   거름 알약도 이 줄 안(한 줄 한 곳) */
+@media (min-width:768px){
+  .cond select.sel{flex:none;width:calc(var(--sp-7) * 3 + var(--sp-2));max-width:none}
+  .cond .cond-f>.cf:has(>input.sel){flex:1 1 0}
+  .cond .cond-f>.cf>input.sel{flex:1 1 auto;max-width:none;min-width:0}
+  .cond .qchips{margin:0}
+}
+@media (max-width:767px){.cond .qchips{margin:0;width:100%}}
+.cond .cf-l{font-size:var(--fs-s);font-weight:600;color:var(--mute)}
+.cond-first .cf-l{color:var(--head);font-weight:700}
+/* 거름 줄 고르기 글자는 한 가지(총괄 12-19 N3 — 범위 칸 #0e2240·700, 나머지 #2a3344·400 으로 갈려 보였다): 모두 --head · 600(제목 옆 센터 고르기와 같음) */
+.cond .cond-f select,.cond-first select{color:var(--head);font-weight:600}
+.cond-lead .seg{background:transparent;padding:0;gap:var(--sp-1);border-radius:0}
+.cond-lead .seg button{height:var(--ctl);border-radius:0;background:transparent;box-shadow:none;color:var(--mute);border-bottom:2px solid transparent;padding:0 var(--sp-2);font-size:var(--fs-m)}
+.cond-lead .seg button.on{background:transparent;box-shadow:none;color:var(--head);font-weight:700;border-bottom-color:var(--brand)}
+.cond-lead .seg button:hover:not(.on){color:var(--ink)}
+.head .tabs{margin-top:var(--sp-4);border-bottom:1px solid var(--line)}
+@media (max-width:767px){
+  .head{padding:var(--sp-3) var(--sp-4) 0}
+  .cond{margin-top:var(--sp-3);background:transparent;border:0;border-radius:0;padding:0}
+}
+/* 고르기 · 입력 칸: 기본 모양 대신 손본 칸 하나(흰 바탕 · 테두리 · 둥글기 10 · 오른쪽 작은 꺾쇠). 높이는 34 그대로 */
+select.sel,.cond select{appearance:none;-webkit-appearance:none;padding-right:var(--sp-6);background:var(--panel) var(--pic-caret) no-repeat right 12px center/10px 6px;border-radius:var(--r-m);font-weight:600;color:var(--head)}
+input.sel,.cond input{border-radius:var(--r-m)}
+/* 사이트 전체 고르기 한 모양: 어디서든(표 안 · 창 안 포함) 브라우저 기본 화살표 대신 같은 꺾쇠. 바탕색은 자리마다 그대로 둔다(꺾쇠만 그림) */
+select:not([multiple]):not([size]){appearance:none;-webkit-appearance:none;background-image:var(--pic-caret);background-repeat:no-repeat;background-position:right 12px center;background-size:10px 6px;padding-right:var(--sp-6)}
+select:not([multiple]):not([size]):disabled{background-image:none}
+table.g td.inp select:not([multiple]):not([size]){background-image:var(--pic-caret);background-repeat:no-repeat;background-position:right 8px center;background-size:10px 6px;padding-right:var(--sp-5)}
+/* 입력 표 줄 끝 지우기(✕): 줄마다 도드라지지 않게 테두리 없이 흐리게, 올리면 빨강. 이름은 마우스를 올리면 뜬다(title) */
+table.g td.act .btn.sm{border-color:transparent;background:transparent;color:var(--mute);box-shadow:none}
+table.g td.act .btn.sm:hover:not(:disabled){color:var(--bad);background:var(--bad-soft)}
+
+/* ── 본문 폭 규칙 하나: 본문은 왼쪽 목록을 뺀 폭을 다 쓴다(양옆 32px). 화면마다 따로 최대 폭을 두지 않는다 — 넓은 화면에서 반만 차는 일이 없게 */
+.content{padding:var(--sp-5) var(--sp-6) var(--sp-7)}
+.content>*{max-width:none}
+/* 본문 최대 폭 한 벌(총괄 결정): 머리(제목·거름 줄)와 본문(알약·표)은 1680px 에서 멈추고 왼쪽 정렬 — 아주 넓은 화면에서 줄을 가로로 따라 읽기 어렵지 않게 */
+main.main>:is(.head,.content){max-width:calc(1680px + 2 * var(--sp-6));box-sizing:border-box}
+@media (max-width:767px){.content{padding:var(--sp-3) var(--sp-4) var(--sp-6)}}
+
+/* ── 단추 셋: 주된 단추(골드 바탕 · 짙은 남색 글자, 화면에 하나) · 보통(흰 바탕 · 가는 테두리 · 짙은 남색 글자) · 삭제(빨강 글자). 모두 알약, 높이 34(표 안 28) */
+.btn{border-radius:var(--r-pill);background:var(--panel);border-color:var(--brand-line);color:var(--head);padding:0 var(--sp-4)}
+.btn:not(:disabled):hover{background:var(--bg);border-color:var(--input-line);color:var(--head)}
+.btn.pri{background:var(--pri-bg);border-color:var(--pri-bg);color:var(--pri-fg);font-weight:700}
+.btn.sm{padding:0 var(--sp-3)}
+/* 지우는 동작은 한 모양(항목 117 총괄 12-19 4): 위험 색 굵은 글자, 테두리·바탕 없음 — 여는 링크(남색)·보통 단추와 다른 꼴. 단추(.btn.bad)·글 링크(.lnk.bad) 모두 같게. 누르면 늘 묻는다 */
+:is(.btn,button.lnk).bad{color:var(--bad);font-size:var(--fs-m);font-weight:600;background:transparent;border-color:transparent;box-shadow:none}
+:is(.btn,button.lnk).bad:hover:not(:disabled){color:var(--bad);background:var(--bad-soft);border-color:transparent}
+.seg{border-radius:var(--r-pill)}
+.seg button{border-radius:var(--r-pill)}
+.seg button.on{color:var(--head)}
+
+/* ── 카드: 흰 면 · 가는 테두리 · 둥글기 14 · 그림자 없음. 카드 머리 = 제목(15px 굵게) + 오른쪽 덧글·단추, 아래 가는 선 */
+.card{border-radius:var(--r-l)}
+.ch{padding:var(--sp-3) var(--sp-4);min-height:52px}
+.card h3{font-size:var(--fs-l)}
+.cb{padding:var(--sp-4)}
+
+/* ── 목록 표(table.t): 표 상자와 줄은 본문 폭 끝까지. 칸은 모두 내용 폭이고 칸 사이 글자 간격은 넓은 화면 48px(양쪽 24) · 좁은 화면 32px —
+   검사 상한 96px(총괄 결정). 남는 폭은 마지막 칸 오른쪽 빈 칸(tr::after) 하나에 모은다. 긴 글 칸(data-wrap)이 있는 표는 그 칸이 남는 폭을 받는다.
+   줄의 할 일 칸(act — 단추·링크)은 칸 왼쪽에서 시작해 줄마다 단추·링크 자리가 세로로 맞는다. 한 칸에는 한 가지 종류(누르는 것이 둘 이상이고 줄마다 조합이 다르면 칸을 가른다).
+   머리는 한 줄(낱말 가운데서 꺾지 않음) · 흰 바탕 · 13px 굵은 흐린 글자 · 아래 가는 선. 머리 42 · 줄 높이 46 · 줄 사이 옅은 선.
+   맞춤은 하나: 머리와 칸 모두 가운데(원장님 12-14 '표는 가운데 정렬이 기본'). 긴 글 칸(메모·안내, data-wrap)만 왼쪽. 숫자는 자릿수 맞춤.
+   종이(인쇄 꼴 .rp-t · .rp-page 안 표)는 그대로 */
+table.t th{height:42px;padding:0 var(--sp-4);background:var(--panel);color:var(--mute);font-weight:600;border-bottom:1px solid var(--line);word-break:keep-all}
+table.t td{height:46px;padding:var(--sp-dense) var(--sp-4);border-bottom:1px solid var(--line2)}
+/* 칸 사이 세로 선: 모든 표(보기 표 · 입력 표)가 같은 옅은 선 하나(총괄 결정 12-19 — 원장님 '어디는 열 구분선이 있고 어디는 없고') */
+main table.t:not(.rp-t):not(.rp-page table) :is(th,td):not(:last-child){border-right:1px solid var(--line2)}
+table.t :is(th,td).l{text-align:center}
+table.t tbody tr:last-child td{border-bottom:0}
+main table.t:not(.rp-t):not(.rp-page table){width:100%}
+main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) :is(th,td){width:1%;white-space:nowrap}
+main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) tr::after{content:"";display:table-cell;border-bottom:1px solid var(--line2)}
+main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) thead tr::after{border-bottom-color:var(--line)}
+main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) tbody tr:last-child::after{border-bottom:0}
+main table.t tbody tr.click:hover::after{background:var(--tr-hover)}
+/* 넓은 화면: 양쪽 24px. 남는 폭은 shell/table_fit.ts 가 칸 양옆 여백으로 나눔(칸 사이 글자 간격 96px 까지 — 넘는 폭만 오른쪽 빈 칸) */
+@media (min-width:768px){table.t :is(th,td){padding-left:var(--sp-5);padding-right:var(--sp-5)}}
+table.t :is(th,td).act{text-align:center}
+.card>.tbox:first-child>table.t thead th:first-child{border-top-left-radius:var(--r-l)}
+/* 입력 표(table.g): 머리는 목록 표와 같은 흰 바탕 · 흐린 굵은 글자, 칸 사이 세로선은 옅게 */
+table.g thead th,table.g thead .fx,table.g thead tr.av th{background:var(--panel);color:var(--mute);font-weight:600}
+/* 입력 표 맞춤(D — 머리와 칸 같게, 기본 가운데): 칸 안 입력 글자도 가운데. 긴 글 칸(비고 — th·td 에 .l)만 머리·내용 모두 왼쪽 */
+table.g td.inp :is(input,select){text-align:center;text-align-last:center}
+table.g th.l{text-align:left;padding-left:var(--sp-3)}
+table.g td.l input{text-align:left;padding-left:var(--sp-3)}
+table.g td.who1{white-space:nowrap;text-align:center}
+/* 목록 + 요약(.lst): 그 목록의 상태 수(빠른 거름 알약)는 모든 폭에서 표 위 한 줄 */
+.lst{display:flex;flex-direction:column;gap:var(--sp-3)}
+.lst>.qchips{margin:0}
+
+/* ── 숫자 카드: 이름표(12px 흐린 글자) · 숫자(28px 짙은 남색) · 덧글(12px). 표식 점은 두지 않는다(꾸밈) */
+/* 화면 머리 바로 아래 숫자 카드: 본문 위 여백(content padding)만 두고 카드 자체 위 여백은 뺀다 */
+.content>.kpis:first-child{margin-top:0}
+.kpi{border-radius:var(--r-l);padding:var(--sp-4)}
+.kpi .k{color:var(--mute)}
+.kpi .v{font-size:var(--fs-num);color:var(--head);margin-top:var(--sp-2);letter-spacing:-.6px}
+.kpi .s{color:var(--mute);margin-top:var(--sp-1)}
+html[data-accent="b"] .kpi .k::before{display:none}
+
+/* ── 빈 화면: 왜 비었는지 한마디 + 그 자리에서 하는 단추 하나. 그림은 두지 않는다 */
+div.empty:not(dialog div.empty)::before,.home-none::before{display:none}
+.empty{padding:var(--sp-7) var(--sp-4);color:var(--mute);font-size:var(--fs-m)}
+
+/* ── 저장 상태(머리 오른쪽): 알약 하나 */
+.savest{height:30px;padding:0 var(--sp-3)}
+/* 글 링크(줄의 두 번째 일 — 단추보다 한 단계 낮게): 짙은 남색 굵은 글자, 올리면 밑줄 */
+/* 누르는 글자는 사이트 한 꼴(총괄 12-19 H6): 파랑(--info — 이름·본문의 짙은 글자와 색으로 갈림, 총괄 051252 결정 3) · 600 · 둘레 글자 크기 · 꺾쇠(›) 없음 — 글 링크(a.lnk) · 글 링크 모양 단추(button.lnk) · 줄 전체가 링크인 줄의 할 일 글(em.lnk) */
+:is(a,em).lnk{color:var(--info);font-weight:600;font-style:normal;text-decoration:none;white-space:nowrap}
+a.lnk:hover{text-decoration:underline}
+/* 머리의 저장 상태 · 건수: 눌리지 않으므로 알약(채운 면)이 아니라 작은 글자 */
+.hsave .savest{background:transparent;box-shadow:none;padding:0;height:auto;font-weight:600}
+.savest.idle{color:var(--mute)}
+.hcount{font-size:var(--fs-s);font-weight:600;color:var(--mute);white-space:nowrap}
+.chip,html[data-accent="b"] :is(.chip.ok,.chip.warn,.chip.bad,.chip.info):not(.rp-page *,table.mk *){font-weight:600} /* 알약 굵기 한 가지(A) */
+@media (max-width:767px){.cond-sum .cond-v{white-space:normal;overflow:visible;text-overflow:clip}}
+.hrow .btn.pri{margin-left:auto}
+/* 표 묶음 줄(tr.sub-h — "○○중 14명")의 글: 표를 옆으로 밀어도 왼쪽에 붙어 남음(총괄 061139 E) */
+tr.sub-h .sub-t{position:sticky;left:var(--sp-2);display:inline-block}
+/* 그림 크기 규칙(화면만): 폭을 따라 끝없이 커지는 선·막대 그림(width="100%")은 읽기 폭 760px 에서 멈춘다(높이도 비율대로 멈춤).
+   남는 폭은 옆에 요약을 두는 데 쓴다(메뉴별 자리는 2단계). 종이(인쇄)·높이를 정해 둔 그림(height 있음)은 그대로 */
+@media screen{.content svg[role="img"][width="100%"]:not([height]){max-width:min(100%,760px)}}
+/* 왼쪽 목록 접기 단추: 그림만 두지 않고 '목록 접기' 글자를 같이(접힌 좁은 띠에서는 그림만 — 이름은 마우스를 올리면 뜸) */
+.side:not(.mini) .tog{width:auto;display:inline-flex;align-items:center;gap:var(--sp-1);padding:0 var(--sp-2);font-size:var(--fs-s);font-weight:600}
+/* 좁은 화면(767 아래) 표 한 규칙: 옆으로 밀어 보는 표는 오른쪽 끝을 어둡게 흐려 '더 있음'을 보이고(markMore 의 data-more), 학생 이름 칸은 붙여 둔다.
+   목록 표는 첫 칸(app.css), 입력 표는 이름 칸에 stk 를 단다(그 앞 칸들은 밀면 이름 칸 밑으로 들어감) */
+@media (max-width:767px){
+  :is(.tbox,.gridwrap)[data-more*="r"]::after{left:calc(100% - 40px + var(--more-l,0px));width:40px;background:linear-gradient(90deg,transparent,var(--line))}
+  table.g :is(th,td).stk{position:sticky;left:0;z-index:1;background:var(--panel);box-shadow:inset -1px 0 0 var(--line)}
+  table.g thead th.stk{z-index:3}
+  .tbox>table.t:not(.rp-t) :is(th,td):first-child:not([colspan]){box-shadow:inset -1px 0 0 var(--line)}
+}
+/* 글 링크 모양 단추(button.lnk — 줄의 두 번째 일) · 막힌 단추: 막힌 것은 옅은 면 + 흐린 글자 + 금지 표시 손(까닭은 마우스를 올리면 뜸 — title) */
+button.lnk{border:0;background:transparent;padding:0 var(--sp-1);height:auto;font:inherit;line-height:1.45;color:var(--info);font-weight:600;white-space:nowrap;cursor:pointer}
+button.lnk:hover:not(:disabled){text-decoration:underline}
+button.lnk:disabled{opacity:.45;cursor:not-allowed}
+/* 막힌 단추·링크: 같은 모양 그대로 흐리게(까닭은 마우스를 올리면 뜸 — title). 모양을 바꾸지 않는다(A — 한 표에 누르는 것은 단추 · 링크 두 모양) */
+.btn:disabled,.btn.sm:disabled{opacity:.45;cursor:not-allowed}
+.cond:not(:has(*)){display:none} /* 조건 줄에 센터만 있던 화면(센터는 제목 옆으로 감) */
+/* 위 띠 입시 묶음(원장님 결정): PC 에서는 맨 앞 '입시' 이름표를 두지 않고(눌리는 것처럼 보임) 네 메뉴를 옅은 남색 상자 하나로 묶는다(테두리 없음).
+   켜진 메뉴는 다른 메뉴와 같은 굵은 글자 + 노란 밑줄. 휴대폰은 그대로('입시' 한 칸 → 아래 네 칸 줄). 학생 한 명 화면의 입시 탭 묶음도 같은 모양 */
+.top .menu .mgl,.tabs .tgl{display:none}
+.top .menu .mgrp{background:var(--kpi-tint);border-color:transparent;padding-left:var(--sp-1)}
+.tabs .tgrp{background:var(--kpi-tint);border-color:transparent;padding-left:var(--sp-1)}
+/* 머리 주된 단추의 고르기(내신 [+ 줄 추가] → 1·5·10줄): 단추 바로 아래 오른쪽에 붙는 작은 판 */
+.addwrap{position:relative;display:inline-flex;margin-left:auto}
+.addpop{position:absolute;right:0;top:calc(100% + var(--sp-1));display:flex;gap:var(--sp-1);padding:var(--sp-2);background:var(--panel);border:1px solid var(--line);border-radius:var(--r-l);box-shadow:var(--sh-pop);z-index:var(--z-pop)}
+table.g td.act{text-align:center}
+/* 좁은 화면의 [화면 목록] · 조건 요약 단추도 보통 단추와 같은 꼴(알약 · 같은 테두리 · 짙은 글자 · 600) — 단추 모양 두 가지(주된 · 보통)만(A) */
+.sidebtn,.cond-sum{border-radius:var(--r-pill);border-color:var(--brand-line);color:var(--head);font-weight:600}
+.cond-sum{padding:0 var(--sp-4)}
+.cond-sum .cond-v{font-weight:400;color:var(--ink)}
+
+/* ── 항목 117 총괄 12-19 판정 고침 ──
+   면의 층(12): 일하는 곳 바탕을 한 단 짙게(--bg-main) — 흰 조건 줄 · 카드 · 표가 그 위에 놓여 구역이 갈린다. 반짝임·그림자 없이 바탕 차이만 */
+.main{background:var(--bg-main)}
+/* 390 위 띠(원장님 12-19 '입시 안눌렀으면'): 묶음 이름표 한 칸으로 접지 않고, 넓은 화면처럼 연남색 상자 안에 네 메뉴를 그대로(메뉴 줄은 옆으로 밀어 봄) */
+@media (max-width:767px){
+  .top .menu .mgrp{display:flex}
+  .top .menu .mfold,.top .msub{display:none}
+  body.msub-on{--top-h:92px}
+}
+/* 숫자 카드를 자리에 맞는 크기로(9): 내신 성적 입력처럼 표가 주인인 화면은 이름표 · 수 · 덧글을 한 줄에(카드 높이 ≈ 조건 줄) */
+.kpi-strip .kpis{margin:0 0 var(--sp-4)}
+.kpi-strip .kpi{display:flex;align-items:baseline;gap:var(--sp-3);padding:var(--sp-3) var(--sp-4)}
+.kpi-strip .kpi .v{font-size:var(--fs-xl);margin:0;letter-spacing:0}
+.kpi-strip .kpi .s{margin:0 0 0 auto;white-space:nowrap}
+/* 767 아래 넣는 화면의 숫자 카드: 표 위 한 줄(이름 작게 · 수, 높이 64px 안) — 넣는 화면에서는 넣는 표가 먼저(총괄 061139 의심2). 덧글(.s)은 넓은 폭에서만 */
+@media (max-width:767px){.kpi-strip .kpis{--kc:4;gap:var(--sp-2)}.kpi-strip .kpis>:last-child:nth-child(odd):not(:only-child){grid-column:auto}
+  .kpi-strip .kpi{flex-direction:column;align-items:flex-start;gap:0;padding:var(--sp-2)}.kpi-strip .kpi .k{font-size:var(--fs-xs);white-space:nowrap}
+  .kpi-strip .kpi .v{font-size:var(--fs-m);white-space:nowrap}.kpi-strip .kpi .v small{font-size:var(--fs-xs)}.kpi-strip .kpi .s{display:none}}
+/* 입력 표 안 고르기 글자가 잘리지 않게(즉시 불합격 — 390 학년 '1학'): 고르기는 꺾쇠 자리 + 네 글자 폭은 늘 남김 */
+table.g td.inp select{min-width:calc(var(--sp-7) + var(--sp-6))}
+/* 표 덩이 제목(항목 117 총괄 12-19 — 내신 입력의 '중학교' · '고등학교'): 덩이마다 같은 꼴, 표 바로 위 */
+.blk-h{margin:var(--sp-4) 0 var(--sp-2);font-size:var(--fs-l);font-weight:700;color:var(--head)}
+.kpi-strip+.blk-h,.content>.blk-h:first-child{margin-top:0}
+/* 창 제목은 낱말 단위로 줄바꿈(390 에서 '합 / 격'처럼 낱말 중간에서 끊기지 않게 — 총괄 12-19, 모든 창 공통) */
+dialog .dh h2{word-break:keep-all;overflow-wrap:break-word}
+/* 390 위 메뉴 줄(총괄 12-19 M1): 메뉴 줄(.mlist)만 밀리고 '관리'(.madm)가 그 위에 덮여 '지원·합격'이 잘리고 '실전특강'이 안 보였다.
+   767 아래는 메뉴 칸(nav.menu) 전체가 한 줄로 옆으로 밀린다 — 관리도 줄 끝에 이어 붙어 겹침 0, 밀면 모두 닿는다. 끝 흐림은 메뉴 칸에(밀기 위치 따라). 굴림 막대는 숨김(P6) */
+@media (max-width:767px){
+  .top .menu{overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,var(--ink) calc(100% - 26px),transparent);mask-image:linear-gradient(90deg,var(--ink) calc(100% - 26px),transparent)}
+  .top .menu::-webkit-scrollbar{display:none}
+  .top .menu>.mlist{flex:none;overflow:visible;-webkit-mask-image:none;mask-image:none;animation:none;padding-right:0}
+  .top .menu>.madm{margin-left:0}
+  @supports (animation-timeline:scroll()){
+    .top .menu{-webkit-mask-image:linear-gradient(90deg,transparent,var(--ink) var(--mfl),var(--ink) calc(100% - var(--mfr)),transparent);
+      mask-image:linear-gradient(90deg,transparent,var(--ink) var(--mfl),var(--ink) calc(100% - var(--mfr)),transparent);
+      animation:menu-fade linear both;animation-timeline:scroll(self inline)}
+  }
+}
+/* 390 내신 입력(총괄 12-19 P1 · P4): 입력 표(.gridwrap)가 화면 안에서 따로 세로로 굴러 마지막 줄이 잘렸다 — 767 아래는 표 높이를 묶지 않고 본문 전체가 굴러간다
+   (표는 옆으로만 민다. 그래서 표 머리 줄은 따라 내려오지 않는다 — 세로 굴림이 본문 하나라 표 상자 기준 고정이 걸리지 않음).
+   머리 단추 묶음(.hacts)이 다음 줄로 내려가면 그 줄 왼쪽 금에서 시작(가운데 떠 있지 않게) — 제목 줄에 남으면 빈 칸(.sp)이 오른쪽으로 민다 */
+@media (max-width:767px){
+  .gridwrap{max-height:none}
+  .hrow .hacts{margin-left:0}
+}
+/* ── 총괄 051252 판정 고침 7 · 8: 좁은 화면(767 아래)에서 굴려도 위에 붙어 남는 것은 위 띠와 시험 탭 한 줄(.cond-lead · 없으면 머리 탭 줄)까지만.
+   쪽(main.main) 전체가 굴러가고(본문 .content 따로 굴림 없음), 머리(.head)와 조건 줄(.cond)은 상자를 풀어(display:contents) 그 줄들이 main 의 줄이 된다 —
+   그래야 탭 줄이 main 기준으로 붙는다(sticky 는 부모 상자 안에서만 붙음). 머리 안쪽 여백은 줄마다. 표 머리 따라오기는 shared/ui/stickhead.ts(.thfloat) */
+@media (max-width:767px){
+  main.main{overflow-y:auto}
+  main.main>.content{flex:none;overflow:visible}
+  main.main>*,main.main>.head>*,main.main>.head>.cond>*{flex-shrink:0} /* 쪽이 굴러가므로 줄이 눌려 줄지 않게 */
+  main.main>.head,main.main>.head>.cond{display:contents}
+  main.main>.head>:not(.cond),main.main>.head>.cond>*{margin-left:var(--sp-4);margin-right:var(--sp-4);width:auto} /* 폭은 줄 폭에서 양옆 여백을 뺀 것(100% 면 여백만큼 넘침) */
+  main.main>.head>:first-child{margin-top:var(--sp-3)}
+  main.main>.head>.cond>:first-child{margin-top:var(--sp-3)}
+  main.main>.head>.cond>.cond-lead,main.main>.head:not(:has(.cond-lead))>.tabs{position:sticky;top:0;z-index:var(--z-sticky);margin-left:0;margin-right:0;padding-left:var(--sp-4);padding-right:var(--sp-4);background:var(--bg-main)}
+}
+.thfloat{position:fixed;z-index:var(--z-sticky);pointer-events:none;background:var(--bg-main)}
+.thf-t{padding:var(--sp-1) 0;font-size:var(--fs-m);font-weight:700;color:var(--head)}
+.thf-in{overflow:hidden;border-bottom:1px solid var(--line)}

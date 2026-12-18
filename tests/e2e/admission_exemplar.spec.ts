@@ -120,7 +120,7 @@ test("① 업로드(관리): 파일명에서 합격자 이름 → 고치기 → 
   const seen: string[] = [];
   await open(page, "ex-ad@test.kr", "/#/weiz/record/exemplars");
   // 항목 169: 손으로 올리는 화면은 왼쪽 목록에서 뺐다(주소로만 열림 — 초기 사례 고치기가 필요할 때를 위해 남김). 왼쪽 목록은 '합격 사례'(보기 전용)
-  await expect(tabs(page)).toHaveText(["생기부 진단", "합격 사례", "생기부 일괄 올리기·진단", "올리기·진단 기록", "생기부 설정"]);
+  await expect(tabs(page)).toHaveText(["생기부 진단", "생기부 일괄 올리기·진단", "합격 사례", "올리기·진단 기록", "생기부 설정"]);
   await page.route(`${WEB}/__fake_store/**`, (r: Route) => { seen.push("PUT"); return r.fulfill({ status: 200, body: "{}" }); });
   let n = 0;
   await page.route(API, async (r: Route) => {

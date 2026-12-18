@@ -15,6 +15,8 @@ import { head } from "../../shell/layout";
 import { type AiBlock, aiWhy } from "./ailock";
 import { OUT_KO } from "./exwords";
 import { label } from "./state";
+export { exemplarsMain } from "./exemplars"; // 옛 합격 사례 올리기(주소만 남음) · 올리기·진단 기록 — 화면 고르기(view.ts)가 한 줄로 가져가게
+export { recLogMain } from "./reclog";
 
 type Src = "legacy" | "manual" | "auto";
 interface CFile {

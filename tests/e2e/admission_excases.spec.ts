@@ -52,7 +52,7 @@ async function open(page: Page, email: string, path: string) {
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
 }
 const tabs = (page: Page) => page.locator("nav[aria-label='입시 화면'] a");
-const ADM = ["생기부 진단", "합격 사례", "생기부 일괄 올리기·진단", "올리기·진단 기록", "생기부 설정"];
+const ADM = ["생기부 진단", "생기부 일괄 올리기·진단", "합격 사례", "올리기·진단 기록", "생기부 설정"];
 
 test("준비: 입시 영역 켜기(시험 DB 만, AI 키 없음)·계정(입력·관리)·초기 사례 하나·가상 학생 셋 · 합격은 시험 서버로(자동 등록)", async ({ request }) => {
   sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'admission'`);

@@ -24,17 +24,17 @@ export const oneYearText = (): string => `${oneYear()}학년도 입시${L.year ?
 /** 불러오는 동안 숫자 자리는 '…'. 고른 값은 사람마다 기억 */
 export function yearSel(app: App): TemplateResult {
   const ys = L.data?.years ?? [];
-  const n = (v: number) => (L.data ? v : "…");
   const more = [...extra, L.year].filter((y) => y && !ys.some((x) => String(x.school_year) === y));
-  const all = [...ys.map((y) => ({ y: String(y.school_year), c: n(L.withDone ? y.all : y.active) })), ...[...new Set(more)].map((y) => ({ y, c: n(0) }))]
+  // 학생 수는 적지 않는다(목록의 알약 '전체'에 있음 — 같은 수 한 곳, 항목 117 총괄 12-19)
+  const all = [...ys.map((y) => ({ y: String(y.school_year) })), ...[...new Set(more)].map((y) => ({ y }))]
     .sort((a, b) => b.y.localeCompare(a.y));
   return html`<select class="sel" aria-label="입시 학년도" .value=${live(L.year)} @change=${async (e: Event) => {
     const y = (e.target as HTMLSelectElement).value;
     if (guard && !await guard()) { app.redraw(); return; }
     L.year = y; pick(app, y); app.redraw();
   }}>
-        <option value="" ?selected=${!L.year}>${L.withDone ? "전체 학년도" : "관리 중 전체"} (${n(new Set((L.data?.rows ?? []).map((r) => r.student_id)).size)}명)</option>
-        ${all.map((o) => html`<option value=${o.y} ?selected=${L.year === o.y}>${o.y}학년도 입시 (${o.c}명)</option>`)}
+        <option value="" ?selected=${!L.year}>${L.withDone ? "전체 학년도" : "관리 중 전체"}</option>
+        ${all.map((o) => html`<option value=${o.y} ?selected=${L.year === o.y}>${o.y}학년도 입시</option>`)}
       </select>`;
 }
 /** 좁은 화면(767px 이하)에서는 왼쪽 칸이 접히므로 학년도를 조건 줄 맨 앞에 둔다 */
@@ -43,7 +43,7 @@ let narrowApp: App | null = null;
 narrowMq?.addEventListener("change", () => narrowApp?.redraw());
 export function yearLead(app: App): TemplateResult | undefined {
   narrowApp = app;
-  return narrowMq?.matches ? cf(yearSel(app)) : undefined;
+  return narrowMq?.matches ? cf(yearSel(app), "학년도") : undefined;
 }
 /** 한 학년도만 보는 화면의 조건 줄 앞: 지금 학년도 글(좁은 화면은 고르기 + '관리 중 전체'일 때만 글) */
 export function oneYearLead(app: App): TemplateResult {
