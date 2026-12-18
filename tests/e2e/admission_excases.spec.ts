@@ -155,3 +155,19 @@ test("올리기·진단 기록(입력): 올린 생기부 줄 · 학생 이름 �
   await page.getByLabel("기간").selectOption("7");
   await expect(t).toContainText("이 기간에 실패한 기록이 없습니다.");
 });
+
+test("올리기·진단 기록(센터 하나만 맡은 입력): 그 센터 학생 줄만 보임 · 1707·390 사진(총괄 사진 판정 27·28번용)", async ({ page, request }) => {
+  const cens = ((await call(request, "me")).centers as J[]).filter((c) => c.workspace_id === "weiz").map((c) => Number(c.id));
+  expect(cens.length, "작업공간 A 의 센터 둘 이상(센터 범위 시험)").toBeGreaterThanOrEqual(2);
+  // 가상합격가 = 첫 센터, 가상합격다 = 둘째 센터(시험 DB 의 가상 학생만)
+  await db`update people.students set center_id = ${cens[0]} where id = ${S.A}`;
+  await db`update people.students set center_id = ${cens[1]} where id = ${S.C}`;
+  const e = "cs-c1@test.kr";
+  await token(request, e, "센터입력");
+  await call(request, "userSave", { email: e, status: "approved", memberships: [{ workspace_id: "weiz", area: "admission", role: "editor", center_ids: [cens[0]] }] });
+  await open(page, e, "/#/weiz/record/reclog");
+  const t = page.getByRole("table", { name: "올리기·진단 기록" });
+  await expect(t.getByRole("row", { name: /가상합격가/ })).toContainText("올림");
+  await expect(t.getByRole("row", { name: /가상합격다/ }), "다른 센터 학생 줄은 안 보임").toHaveCount(0);
+  await widths(page, "올리기·진단 기록(센터 제한)", "04_올리기진단기록_센터제한");
+});
