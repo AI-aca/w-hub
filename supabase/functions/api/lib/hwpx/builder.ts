@@ -234,8 +234,8 @@ export class Builder {
     const rows: string[][][] = [];
     for (let i = 0; i < answers.length; i += per) {
       const chunk = answers.slice(i, i + per);
-      // 번호가 없으면 답만(원본은 파이썬 표기 'None. ③' 이 찍혔다 — 검수 Rv264 낮음)
-      rows.push([...chunk.map((a) => [String(a.number ?? "").trim() ? `${a.number}. ${a.answer}` : String(a.answer)]),...new Array(per - chunk.length).fill([""])]);
+      // 번호가 없으면 답만(원본은 파이썬 표기 'None. ③' 이 찍혔다 — 검수 Rv264 낮음). '7.' 도 '7. ③'(cleanNo — '7.. ③' 막기)
+      rows.push([...chunk.map((a) => [cleanNo(a.number) ? `${cleanNo(a.number)}. ${a.answer}` : String(a.answer)]),...new Array(per - chunk.length).fill([""])]);
     }
     const w = Math.floor((this.colW - 600) / per);
     this.p([table(rows, new Array(per).fill(w), true, PP_CENTER)], PP_NORMAL);

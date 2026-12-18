@@ -93,7 +93,8 @@ export function joinBlankMath(text: string): string {
       if (a[2] === undefined || b[2] === undefined) continue; // $…$ 하나짜리끼리만
       const aEnd = (a.index ?? 0) + a[0].length, mid = s.slice(aEnd, b.index);
       if (!BLANK_MID.test(mid) || (depthOf(a[2]).end <= 0 && depthOf(b[2]).min >= 0)) continue;
-      s = s.slice(0, a.index) + "$" + a[2] + mid + b[2] + "$" + s.slice((b.index ?? 0) + b[0].length);
+      // 앞뒤 공백은 뺀다('$2(x-$②$) $' 가 '$2(x-②) $' 로 돈 표시 제외에 걸려 수식이 풀리지 않게)
+      s = s.slice(0, a.index) + "$" + (a[2] + mid + b[2]).trim() + "$" + s.slice((b.index ?? 0) + b[0].length);
       hit = true;
     }
     if (!hit) break;

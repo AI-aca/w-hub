@@ -86,3 +86,20 @@ Deno.test("결함3 빈칸 기호 사이 수식: '$(x-$②$)^2=$③' → 괄호 �
   deepStrictEqual(ss.filter((s) => !balanced(s)), []);
   ok(texts(xml).some((x) => x.includes("③")));
 });
+
+Deno.test("검수 Rv292: 합친 수식 앞뒤 공백 정리 — 숫자로 시작해도 돈 표시로 풀리지 않음", () => {
+  strictEqual(joinBlankMath("$2(x-$②$) $"), "$2(x-②)$");
+  strictEqual(joinBlankMath("$ (x-$②$)^2 $"), "$(x-②)^2$");
+  const ss = scripts(hwpxOf([{ number: "1", text: "값은 $2(x-$②$) $ 이다" }]));
+  ok(ss.some((s) => s.includes("②")), ss.join(" / "));
+  deepStrictEqual(ss.filter((s) => !balanced(s)), []);
+});
+
+Deno.test("검수 Rv292: 정답표 번호 '7.' 은 '7. ③'(마침표 두 번 없음), 번호 없으면 답만", () => {
+  const xml = body(buildExamHwpx({ title: "가상", questions: [], answers: [{ number: "7.", answer: "③" }, { number: "서술형 1．", answer: "5" }, { number: "", answer: "②" }] }));
+  const t = texts(xml);
+  ok(t.includes("7. ③"), t.join("|"));
+  ok(t.includes("서술형 1. 5"), t.join("|"));
+  ok(t.includes("②"), t.join("|"));
+  ok(!t.some((x) => /\.\s*\./.test(x) || x.includes("．.")), t.join("|"));
+});
