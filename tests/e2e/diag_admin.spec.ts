@@ -8,6 +8,7 @@ import { apiCall, type J, openAs, shooter, widthsCheck } from "./daily_kit";
 import { diagAccounts, diagIssue, diagPaper, diagTake, examCall, WS } from "./diag_kit";
 import { resetDb } from "./fixtures";
 import { burst, folded } from "./toast_kit";
+import { API } from "./urls";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -224,4 +225,34 @@ test("응시 관리: 폐기 까닭(이름 5번 틀림·선생님) · 응시 중 
   await shot(page, "session_close");
   await page.goto(url("grading", S.p.pid));
   await expect(page.getByTestId("diag-grading")).toContainText("가상학생마");
+});
+
+// 권한·UX 교차 점검 꼭 고칠 것 2 · 보완 2: 성적·온라인 진단만 있고 문제은행 권한이 없는 분(da-dv)
+test("권한: 문제은행 없는 진단 보기 — 시험지를 바꿔도 문항(bankQuestions)을 부르지 않음(403 없음) · 시험지가 없으면 시험지 관리 길 없이 안내만", async ({ page, request }) => {
+  const p2 = await diagPaper(request, S.T.owner, "가상 진단 관리 B", 30);
+  const parts: string[] = [], denied: string[] = [];
+  page.on("request", (r) => { if (r.url() === API && JSON.parse(r.postData() ?? "{}").action === "bankQuestions") parts.push(r.postData() ?? ""); });
+  page.on("response", (r) => { if (r.url() === API && r.status() === 403) denied.push(r.request().postData() ?? ""); });
+  await openAs(page, "da-dv@test.kr", url("report", S.p.pid));
+  await expect(page.getByTestId("diag-report-list")).toContainText("가상학생가");
+  const pick = page.getByTestId("diag-paper-pick");
+  await pick.selectOption(String(p2.pid));
+  await expect(page.getByTestId("diag-report-list")).toContainText("아직 제출한 응시가 없습니다.");
+  await pick.selectOption(String(S.p.pid));
+  await expect(page.getByTestId("diag-report-list")).toContainText("가상학생가");
+  await expect(page.locator("#toasts .toast")).toHaveCount(0);
+  await expect(page.locator(".content [role=alert]")).toHaveCount(0);
+  expect(parts, "문제은행 권한 없이 문항을 부르지 않음").toEqual([]);
+  expect(denied, "권한 막힘(403) 응답 없음").toEqual([]);
+  // 시험지가 하나도 없을 때(목록을 비워 받음): 문제은행 권한이 없으면 [시험지 관리로 가기] 없이 안내 글만
+  await page.route((u) => u.href === API, async (r) => {
+    if (JSON.parse(r.request().postData() ?? "{}").action !== "bankPapers") return r.fallback();
+    await r.fulfill({ json: { rows: [] } });
+  });
+  await page.goto(url("report"));
+  await page.reload();
+  const first = page.getByTestId("diag-pick-first");
+  await expect(first).toContainText("아직 시험지가 없습니다.");
+  await expect(first.getByRole("link", { name: "시험지 관리로 가기" })).toHaveCount(0);
+  await shot(page, "pick_first_no_bank");
 });
