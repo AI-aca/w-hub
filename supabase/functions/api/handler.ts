@@ -7,6 +7,7 @@ import classSetup from "./areas/class/setup.ts";
 import classTimetable from "./areas/class/timetable.ts";
 import classPlan from "./areas/class/plan.ts";
 import classRoster from "./areas/class/roster.ts";
+import classMoves from "./areas/class/moves.ts";
 import weekly from "./areas/weekly/actions.ts";
 import weeklyDash from "./areas/weekly/dashboard.ts";
 import weeklyFocus from "./areas/weekly/focus.ts";
@@ -34,7 +35,7 @@ import { config } from "./lib/config.ts";
 import { errLog } from "./lib/errlog.ts";
 
 const ACTIONS = new Map<string, Action>();
-for (const a of [...core, ...admin, ...students, ...classSetup, ...classTimetable, ...classPlan, ...classRoster, ...weekly, ...weeklyDash, ...weeklyFocus, ...weeklyReport, ...weeklyExam, ...weeklyReview, ...mockExams, ...mockScores, ...mockReport, ...mockImport, ...naesinExams, ...naesinRows, ...naesinSync, ...naesinRoster, ...analysis, ...admission, ...daily, ...brand, ...bank, ...diag, ...diagExam]) {
+for (const a of [...core, ...admin, ...students, ...classSetup, ...classTimetable, ...classPlan, ...classRoster, ...classMoves, ...weekly, ...weeklyDash, ...weeklyFocus, ...weeklyReport, ...weeklyExam, ...weeklyReview, ...mockExams, ...mockScores, ...mockReport, ...mockImport, ...naesinExams, ...naesinRows, ...naesinSync, ...naesinRoster, ...analysis, ...admission, ...daily, ...brand, ...bank, ...diag, ...diagExam]) {
   if (ACTIONS.has(a.name)) throw new Error(`액션 이름 중복: ${a.name}`);
   ACTIONS.set(a.name, a);
 }

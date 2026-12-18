@@ -1,0 +1,37 @@
+// 반 이력 쓰기(실전특강 다시 짜기, 짜임 문서 5·6절 · 부록 A6 · 0038 class.class_moves). 읽기 규칙은 lib/class_on.ts.
+// 반이 바뀌는 길은 셋: classMove(날짜·종류·메모) · classPause(휴회·복귀) · 옛 반편성 표의 반 칸(rosterSave — 오늘 날짜 '기타' 한 줄).
+// 이력이 '지금 반'(enrollments.class_id)과 어긋나지 않게: 새 줄은 그 학생의 마지막 같은 갈래 줄(반 바뀜 / 휴회·복귀) 날짜보다 앞설 수 없고, 오늘보다 뒤일 수 없다.
+//   (가운데에 끼우면 뒤 줄의 '옛 반'이 틀린 말이 되고, 앞날 줄이면 지금 반이 아직 오지 않은 반이 된다)
+import type { Tx } from "./db.ts";
+import { type MoveRow, MOVE_KINDS } from "./class_on.ts";
+import { kstToday } from "./week_score.ts";
+import { fail } from "./util.ts";
+
+export type MoveKind = typeof MOVE_KINDS[number];
+const PAUSE = new Set<string>(["휴회", "복귀"]);
+
+/** 학생 한 명의 반 이력(날짜·번호 차례). by = 계정 이름(이메일은 보내지 않음) */
+export async function movesOf(tx: Tx, courseId: number, studentId: string): Promise<MoveRow[]> {
+  return (await tx`select m.id::int as id, m.student_id::text as student_id, m.on_date::text as on_date, m.from_class::int as from_class, m.to_class::int as to_class,
+                          m.kind, m.note, coalesce(u.name, '') as by, m.updated_at::text as at, m.ver
+                   from class.class_moves m left join core.users u on u.email = m.updated_by
+                   where m.course_id = ${courseId} and m.student_id = ${studentId} order by m.on_date, m.id`) as unknown as MoveRow[];
+}
+
+/** 새 줄의 날짜 검사: 오늘 뒤 금지 · 같은 갈래 마지막 줄보다 앞 금지(같은 날은 됨 — 번호 차례) */
+export function moveDateOk(moves: MoveRow[], kind: MoveKind, date: string, today = kstToday()): void {
+  if (date > today) fail("오늘 뒤 날짜로는 적을 수 없습니다. 그날이 되면 적으세요.");
+  const pause = PAUSE.has(kind);
+  const last = moves.filter((m) => PAUSE.has(m.kind) === pause).at(-1);
+  if (last && date < last.on_date) {
+    fail(`이 학생의 마지막 ${pause ? "휴회·복귀" : "반 이동"}(${last.on_date}) 전 날짜로는 적을 수 없습니다.`, 400, "move_order");
+  }
+}
+
+/** 이력 한 줄 넣기 → 넣은 줄(화면에 그대로 보냄) */
+export async function addMove(tx: Tx, email: string, m: { course_id: number; student_id: string; on_date: string; from_class: number | null; to_class: number | null; kind: MoveKind; note: string }): Promise<MoveRow> {
+  const [r] = await tx`insert into class.class_moves (course_id, student_id, on_date, from_class, to_class, kind, note, updated_by)
+                       values (${m.course_id}, ${m.student_id}, ${m.on_date}, ${m.from_class}, ${m.to_class}, ${m.kind}, ${m.note}, ${email})
+                       returning id::int as id`;
+  return (await movesOf(tx, m.course_id, m.student_id)).find((x) => x.id === r.id)!;
+}

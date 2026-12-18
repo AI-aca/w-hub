@@ -347,9 +347,25 @@
    ]
   },
   {
+   "action": "classMove",
+   "area": "class",
+   "does": "반 옮기기(승급·하락·기타, 날짜·메모, from_ver) — 반 이력 한 줄 + 지금 반. 반 없던 학생은 입반. 날짜는 오늘까지·마지막 이동 뒤(짜임 5·6절, 부록 A6)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "classPause",
+   "area": "class",
+   "does": "휴회·복귀(날짜·메모, from_ver) — 반 이력 한 줄 + 수강 상태 paused/active. 휴회 학생은 명단·석차에 남음(D9)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
    "action": "rosterHistory",
    "area": "class",
-   "does": "과정 하나의 수강 바뀐 내역(수강 추가·반 이동 W2반 → W3반·수강 빼기·다시 수강, 누가·언제)",
+   "does": "과정 하나의 수강 바뀐 내역(수강 추가·반 이동 W2반 → W3반·수강 빼기·다시 수강·휴회·복귀, 누가·언제) + moves = 반 이력(class_moves, 날짜 차례 — 짜임 부록 A6)",
    "from": [
     "새 기능"
    ]
