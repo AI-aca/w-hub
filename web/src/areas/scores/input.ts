@@ -16,7 +16,7 @@ import type { App } from "../../shell/app";
 import { accessOf, can } from "../../shell/app";
 import type { Tab } from "../../shell/layout";
 import { calcOf, GRADES, isPast, type Item, labelOf, loadList, M, qOf, type Sheet, shown, type Subj, SUBJ_KO, type Taker } from "./state";
-import { D, grade, keyOf, paste, removeTaker, saveCell, SAVING, TOUCH } from "./input_save";
+import { D, grade, keyOf, paste, removeTaker, saveCell, SAVING, TAKER_DEL, TOUCH } from "./input_save";
 import { mockHref } from "./cond";
 import { stuSees } from "../../shell/studentreg";
 
@@ -136,7 +136,7 @@ function row(app: App, s: Sheet, t: Taker, r: number, ri: number, can2: boolean,
       <option value="" ?selected=${!t.grade}>-</option>${GRADES.map((g) => html`<option ?selected=${t.grade === g}>${g}</option>`)}</select></td>
     ${cols.map(([sb, i], c) => cell(app, t, s.items[sb][i], sb, i, r, c, can2, rows, cols))}
     ${areaCols.map((a) => html`<td class=${a.ai < 0 ? "tot" : "sum"}>${f1(aval(a.sb, a.ai, ri))}</td>`)}${both ? html`<td class="tot">${f1(k.rows[ri].tot)}</td>` : nothing}
-    ${ed ? html`<td class="c">${can2 ? html`<button class="btn sm bad" aria-label=${`${name} 응시자 삭제`} title="이 시험 응시자에서 삭제(점수도 삭제)" @click=${() => removeTaker(app, t)}>삭제</button>` : nothing}</td>` : nothing}
+    ${ed ? html`<td class="c">${can2 ? html`<button class="btn sm bad" ?disabled=${TAKER_DEL.busy} aria-label=${`${name} 응시자 삭제`} title="이 시험 응시자에서 삭제(점수도 삭제)" @click=${() => removeTaker(app, t)}>삭제</button>` : nothing}</td>` : nothing}
   </tr>`;
 }
 

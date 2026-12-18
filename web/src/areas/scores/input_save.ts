@@ -7,7 +7,7 @@ import { cellQueue, type Held } from "../../shared/ui/cell_queue";
 import { checkScore } from "../../shared/core/mock_calc";
 import { drafts } from "../../shared/ui/drafts";
 import { saveState } from "../../shared/ui/save_state";
-import { ask, errMsg, personName, toast } from "../../shared/ui/ui";
+import { ask, busyFlag, errMsg, personName, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { busy, dropCalc, type Item, labelOf, loadList, loadSheet, M, saving, type Sheet, type Subj, SUBJ_KO, type Taker } from "./state";
 import { choose } from "./choose";
@@ -154,10 +154,14 @@ export async function grade(app: App, aid: number, g: string): Promise<void> {
   app.redraw();
 }
 
+/** 응시자 삭제 중: 확인 창 뒤 응답을 기다리는 동안 [삭제]를 다시 누르지 못하게(input.ts ?disabled=${TAKER_DEL.busy}, UX 3차 점검 1) */
+export const TAKER_DEL = busyFlag();
 /** 응시자 삭제(점수까지 삭제 — 확인 창에 적는다, 화면_기준 4-4). 지운 점수·응시 줄은 [바뀐 내역]에 남는다 */
 export async function removeTaker(app: App, t: Taker): Promise<void> {
+  if (TAKER_DEL.busy) return;
   const n = t.m.filter((x) => x != null).length + t.s.filter((x) => x != null).length;
   if (!(await ask("응시자 삭제", `${labelOf(t)} 학생을 이 시험 응시자에서 삭제합니다. 이 학생의 수학·과학 점수 ${n}칸도 함께 삭제됩니다(지운 점수는 [바뀐 내역]에 남습니다). 삭제할까요?`, "삭제"))) return;
-  try { M.sheet = await saving(app, () => api<Sheet>("mockTakerDelete", { id: M.id, attempt_id: t.id })); toast("삭제했습니다.", "ok"); await loadList(app); } catch (e) { toast(errMsg(e), "bad"); }
-  app.redraw();
+  await TAKER_DEL.run(() => app.redraw(), async () => {
+    try { M.sheet = await saving(app, () => api<Sheet>("mockTakerDelete", { id: M.id, attempt_id: t.id })); toast("삭제했습니다.", "ok"); await loadList(app); } catch (e) { toast(errMsg(e), "bad"); }
+  });
 }

@@ -74,15 +74,16 @@ async function upload(app: App, ws: string, slot: Slot, files: File[], center?: 
 }
 async function clear(app: App, ws: string, wsLabel: string, slot: Slot, center?: { id: number; name: string }): Promise<void> {
   const after = center ? "삭제하면 큰 로고(공통, 없으면 글자 표시)를 씁니다." : slot === "banner" ? "삭제하면 성적표에 배너를 붙이지 않습니다." : "삭제하면 글자 표시(W · W-HUB)로 돌아갑니다.";
-  if (!(await ask("로고 삭제", `${wsLabel}${center ? ` ${center.name}` : ""}의 ${what(slot)}를 삭제할까요? ${after}`, "삭제"))) return;
   const key = `${ws}/${slot}${center ? `/${center.id}` : ""}`;
+  // 올리기·삭제 응답을 기다리는 동안 다시 누른 삭제는 묻지도 보내지도 않는다(UX 3차 점검 1)
+  if (busy.has(key)) return;
+  if (!(await ask("로고 삭제", `${wsLabel}${center ? ` ${center.name}` : ""}의 ${what(slot)}를 삭제할까요? ${after}`, "삭제")) || busy.has(key)) return;
   busy.add(key); app.redraw();
   try {
     await api("brandClear", { ws, slot, ...(center ? { center: center.id } : {}) });
     await loadBrand();
     toast(`${center ? `${center.name} ` : ""}${what(slot)}를 삭제했습니다.`, "ok");
-  } catch (e) { toast(errMsg(e), "bad"); }
-  busy.delete(key); app.redraw();
+  } catch (e) { toast(errMsg(e), "bad"); } finally { busy.delete(key); app.redraw(); }
 }
 
 /** 그 자리 바탕에서 미리 보기: 위 띠(남색 띠 + W-HUB 글자) · 큰 로고(밝은 바탕) · 탭 그림(32px·16px) · 성적표 배너(밝은 바탕 오른쪽, 없으면 '없음') */

@@ -8,6 +8,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { ask, type DialogHandle, openDialog } from "./dialog";
 import { markOver } from "./paper";
 import { failHere } from "./net";
+import { errMsg, toast } from "./ui";
 
 export interface ViewerItem { key: string; label: string }
 export interface ViewerSpec {
@@ -104,7 +105,7 @@ export function openViewer(spec: ViewerSpec, key: string): void {
   const run = async (f: () => void | Promise<void>) => {
     if (c.busy) return;
     c.busy = true; c.h.redraw();
-    try { await f(); } finally { c.busy = false; c.h.redraw(); }
+    try { await f(); } catch (e) { toast(errMsg(e), "bad"); } finally { c.busy = false; c.h.redraw(); }
   };
   const tools = () => {
     const { list, i } = idx(c);
