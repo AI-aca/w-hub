@@ -383,10 +383,10 @@ test("내신·일일보고 '이 메뉴 사용법': 하려는 일·단계·그림
   await expect(titles(page)).toHaveText(ns.map((t) => t.title));
   expect(ns.flatMap((t) => t.steps.flatMap((s) => uiNames(s.text))), "내신 글에 [센터] 없음").not.toContain("센터");
   await page.keyboard.press("Escape");
-  // 권한: 열람 = 우수자 명단·추이 / 주별·월별 보기, 입력 = 성적·문항 입력까지 / 오늘 보고 적기까지(달 마감·일일보고 설정은 관리만)
+  // 권한: 열람 = 우수자 명단·추이 / 주별·월별 보기, 입력 = 성적·문항 입력·시험지로 AI 분석까지 / 오늘 보고 적기까지(달 마감·일일보고 설정은 관리만)
   for (const [email, nIds, dIds] of [
     [USERS.viewer, ["n-honor", "n-trend", "n-stats", "n-qstats"], ["d-view"]],
-    [USERS.editor, ["n-input", "n-paper", "n-honor", "n-trend", "n-stats", "n-qstats"], ["d-day", "d-view"]],
+    [USERS.editor, ["n-input", "n-paper", "n-honor", "n-trend", "n-stats", "n-qstats", "n-ai", "n-ai-hx"], ["d-day", "d-view"]],
   ] as const) {
     const p = await (await browser.newContext({ baseURL: test.info().project.use.baseURL })).newPage();
     await open(p, `/#/${WS}/naesin/stats?${q}`, 1440, 900, { email, name: email });
