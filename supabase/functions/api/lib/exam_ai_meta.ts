@@ -1,5 +1,6 @@
 // 시험지 AI 분석(항목 150) — 시험지에 인쇄된 시험 정보(② 원문 읽기의 detected_meta)와 사용자가 고른 열쇠 대조. 판정은 이 서버 규칙이 한다(AI 값은 단서).
-//   쪽마다 읽은 값을 합친다(mergeMeta): 같은 칸이 쪽마다 다르면 '엇갈림'(conflict, 멈추지 않고 검수 화면에 표시).
+//   쪽마다 읽은 값을 합친다(mergeMeta): 같은 칸이 쪽마다 다르면 '엇갈림'(conflict, 멈추지 않고 검수 화면에 표시) —
+//     다만 읽은 값이 모두 고른 값과 다르면 미스매칭으로 멈춘다(judgeSplit: 가장 많은 쪽의 값 top, 같은 수로 갈리면 reason split 으로 바꾸기 막음).
 //   칸별 판정(judgeMeta): match(같음) · mismatch(다름 — 하나라도 있으면 ③ 전에 멈추고 경고) · unknown(인쇄 안 됨·판독 불가 — 고른 값으로 진행) · conflict.
 //     학교: 공백 빼고 '중학교→중'·'고등학교→고' 로 줄인 뒤 같은 작업공간의 학교 명부와 비교. 같지 않으면 앞의 시·도 이름(서울·인천광역시 …)을 더 떼고 다시 견준다(총괄 결정 10 — 별칭 표 없음).
 //       그래도 다르면 다른 학교면 그 학교 번호를 후보로, 명부에 없으면 '명부에 없는 학교'. 경고 창에서 선생님이 [같은 학교가 맞음](anaAiMeta school_ok)으로 확인할 수 있다 —
@@ -15,9 +16,11 @@ export const META_FIELDS = ["school", "year", "grade", "semester", "period", "su
 export type MetaField = typeof META_FIELDS[number];
 export const META_KO: Record<MetaField, string> = { school: "학교", year: "학년도", grade: "학년", semester: "학기", period: "시험", subject: "과목" };
 type Val = string | number;
-export interface Merged { value: Val | null; texts: string[]; pages: string[]; conflict: boolean }
+/** vals = 쪽마다 읽은 서로 다른 값(쪽 차례) · top = 엇갈릴 때 가장 많은 쪽에서 읽은 값(같은 수면 null) */
+export interface Merged { value: Val | null; texts: string[]; pages: string[]; conflict: boolean; vals?: Val[]; top?: Val | null }
 export type MetaState = "match" | "mismatch" | "unknown" | "conflict";
-export interface FieldCheck { state: MetaState; cur: Val; sheet: Val | null; text: string; sheet_id?: number; reason?: "not_in_roster"; note?: string; ok_by_teacher?: boolean }
+/** reason: not_in_roster = 시험지 학교가 명부에 없음 · split = 쪽마다 다르게 읽혔고 고른 값과 같은 것이 없으며 가장 많은 값도 정할 수 없음(둘 다 [시험지 정보로 바꾸기]를 막는다) */
+export interface FieldCheck { state: MetaState; cur: Val; sheet: Val | null; text: string; sheet_id?: number; reason?: "not_in_roster" | "split"; note?: string; ok_by_teacher?: boolean }
 /** school_ok = 선생님이 '같은 학교'라고 확인한 시험지 학교 글자(줄인 값) */
 export interface MetaCheck { fields: Record<MetaField, FieldCheck>; mismatch: boolean; blocked: boolean; unknown: MetaField[]; school_ok?: string }
 export interface CurKey { school_id: number; school: string; year: number; grade: number; semester: number; period: string; subject: string; center_id: number }
@@ -66,18 +69,62 @@ export function normField(f: MetaField, raw: unknown): Val | null {
 export function mergeMeta(pages: { page_key: string; meta: unknown }[]): Record<MetaField, Merged> {
   const out = {} as Record<MetaField, Merged>;
   for (const f of META_FIELDS) {
-    const vals = new Map<string, Val>(), texts: string[] = [], at: string[] = [];
+    const vals = new Map<string, Val>(), n = new Map<string, number>(), texts: string[] = [], at: string[] = [];
     for (const p of pages) {
       const raw = obj(p.meta)[f], v = normField(f, raw);
       if (v === null) continue;
       vals.set(String(v), v);
+      n.set(String(v), (n.get(String(v)) ?? 0) + 1);
       const t = txt(obj(raw).text);
       if (t && !texts.includes(t)) texts.push(t);
       if (!at.includes(p.page_key)) at.push(p.page_key);
     }
-    out[f] = { value: vals.size === 1 ? [...vals.values()][0] : null, texts: texts.slice(0, 5), pages: at.slice(0, 10), conflict: vals.size > 1 };
+    const counts = [...n.values()].sort((a, b) => b - a), most = [...n.entries()].find(([, c]) => c === counts[0])?.[0];
+    const top = vals.size > 1 && counts[0] > counts[1] ? vals.get(most!)! : null;
+    out[f] = { value: vals.size === 1 ? [...vals.values()][0] : null, texts: texts.slice(0, 5), pages: at.slice(0, 10), conflict: vals.size > 1,
+      ...(vals.size > 1 ? { vals: [...vals.values()], top } : {}) };
   }
   return out;
+}
+
+/** 칸 하나를 읽은 값 하나(v)로 판정한다(judgeMeta 가 칸마다 부름). g = 그 칸을 합친 것(글·쪽 기록) */
+function judgeOne(f: MetaField, v: Val, g: Merged, cur: CurKey, curV: Val, roster: RosterSchool[], subjects: string[], schoolOk: string): FieldCheck {
+  const text = g.texts.join(" / "), base = { cur: curV, sheet: v, text };
+  if (f === "school") {
+    // 똑같은 이름이 없으면 한쪽만 시·도 이름을 떼고 비교(시험지만 떼거나 명부만 떼거나 — 둘 다 떼면 '서울여자고'·'부산여자고' 같은 다른 학교가 같아짐, 검수 Rv286 2차 꼭 1)
+    const sv = String(v), exact = roster.filter((r) => normSchool(r.name) === sv);
+    const hits = exact.length ? exact : roster.filter((r) => schoolCore(sv) === normSchool(r.name) || sv === schoolCore(r.name));
+    if (hits.some((r) => r.id === cur.school_id)) return { ...base, state: "match", ...(exact.length ? {} : { note: "시·도 이름을 떼고 같은 학교로 봄" }) };
+    // 선생님 확인은 명부에 없는 이름일 때만(명부의 다른 학교로 읽힌 것은 [시험지 정보로 바꾸기]만 — 검수 Rv286 2차 꼭 2)
+    if (schoolOk && schoolOk === v && !hits.length) return { ...base, state: "match", ok_by_teacher: true, note: "선생님이 같은 학교라고 확인함" };
+    if (hits.length) {
+      const pick = hits.find((r) => r.center_id === cur.center_id) ?? hits[0];
+      return { ...base, state: "mismatch", sheet: pick.name, sheet_id: pick.id };
+    }
+    return { ...base, state: "mismatch", reason: "not_in_roster" };
+  }
+  if (f === "subject") {
+    const sv = String(v), names = subjects.map((x) => x.replace(/\s+/g, ""));
+    const exact = names.find((x) => x === sv), within = names.filter((x) => sv.includes(x)).sort((a, b) => b.length - a.length)[0];
+    const got = exact ?? within;
+    return !got ? { ...base, state: "unknown" }
+      : got === cur.subject.replace(/\s+/g, "") ? { ...base, state: "match", sheet: got }
+      : { ...base, state: "mismatch", sheet: subjects[names.indexOf(got)] };
+  }
+  const note = f === "period" && g.texts.some((t) => !normTerm(t) && orderTerm(t)) ? `시험지 '${text}' — 학기마다 시험이 둘(중간·기말)이라 1차는 중간, 2차는 기말로 봄` : undefined;
+  return { ...base, state: v === curV ? "match" : "mismatch", ...(note ? { note } : {}) };
+}
+
+/** 쪽마다 다르게 읽힌 칸: 읽은 값 가운데 고른 값과 같은 것이 있거나 판단할 수 없으면(과목 이름 없음 등) 지금처럼 '쪽마다 다름'(멈추지 않고 검수에서 확인).
+ *  모두 고른 값과 다르면 미스매칭으로 멈춘다(시험지 정보 우선 — 실제 기출 시험: 쪽 셋은 같은 학교, 한 쪽은 꼬리말을 잘못 읽어 엇갈렸고 고른 학교는 어느 것과도 달랐는데 경고 없이 지나감).
+ *  가장 많은 쪽에서 읽은 값(top)이 있으면 그 값으로 판정하고, 같은 수로 갈리면 어느 값인지 정할 수 없어 [시험지 정보로 바꾸기]를 막는다(reason split — 시험지 정보를 고쳐 다시 비교) */
+function judgeSplit(g: Merged, one: (v: Val) => FieldCheck, base: { cur: Val; sheet: null; text: string }): FieldCheck {
+  const each = (g.vals ?? []).map(one);
+  if (!each.length || each.some((x) => x.state === "match") || !each.some((x) => x.state === "mismatch")) return { ...base, state: "conflict" };
+  const note = `쪽마다 다르게 읽음(${base.text})`;
+  const top = g.top === null || g.top === undefined ? null : one(g.top);
+  if (top && top.state === "mismatch") return { ...top, note: `${note} — 고른 값과 같은 것이 없어 가장 많은 쪽의 값으로 봄` };
+  return { ...base, state: "mismatch", reason: "split", note: `${note} — 고른 값과 같은 것이 없고 어느 값인지 정할 수 없음` };
 }
 
 /** 고른 열쇠와 칸별 대조. roster = 같은 작업공간 학교(지금 운영 센터), subjects = 지금 센터의 과목 이름 */
@@ -85,38 +132,13 @@ export function judgeMeta(m: Record<MetaField, Merged>, cur: CurKey, roster: Ros
   const fields = {} as Record<MetaField, FieldCheck>;
   const curOf: Record<MetaField, Val> = { school: cur.school, year: cur.year, grade: cur.grade, semester: cur.semester, period: cur.period, subject: cur.subject };
   for (const f of META_FIELDS) {
-    const g = m[f], text = g.texts.join(" / ");
-    const base = { cur: curOf[f], sheet: g.value, text };
-    if (g.conflict) { fields[f] = { ...base, state: "conflict" }; continue; }
-    if (g.value === null) { fields[f] = { ...base, state: "unknown" }; continue; }
-    if (f === "school") {
-      // 똑같은 이름이 없으면 한쪽만 시·도 이름을 떼고 비교(시험지만 떼거나 명부만 떼거나 — 둘 다 떼면 '서울여자고'·'부산여자고' 같은 다른 학교가 같아짐, 검수 Rv286 2차 꼭 1)
-      const sv = String(g.value), exact = roster.filter((r) => normSchool(r.name) === sv);
-      const hits = exact.length ? exact : roster.filter((r) => schoolCore(sv) === normSchool(r.name) || sv === schoolCore(r.name));
-      if (hits.some((r) => r.id === cur.school_id)) fields[f] = { ...base, state: "match", ...(exact.length ? {} : { note: "시·도 이름을 떼고 같은 학교로 봄" }) };
-      // 선생님 확인은 명부에 없는 이름일 때만(명부의 다른 학교로 읽힌 것은 [시험지 정보로 바꾸기]만 — 검수 Rv286 2차 꼭 2)
-      else if (schoolOk && schoolOk === g.value && !hits.length) fields[f] = { ...base, state: "match", ok_by_teacher: true, note: "선생님이 같은 학교라고 확인함" };
-      else if (hits.length) {
-        const pick = hits.find((r) => r.center_id === cur.center_id) ?? hits[0];
-        fields[f] = { ...base, state: "mismatch", sheet: pick.name, sheet_id: pick.id };
-      } else fields[f] = { ...base, state: "mismatch", reason: "not_in_roster" };
-      continue;
-    }
-    if (f === "subject") {
-      const sv = String(g.value), names = subjects.map((x) => x.replace(/\s+/g, ""));
-      const exact = names.find((x) => x === sv), within = names.filter((x) => sv.includes(x)).sort((a, b) => b.length - a.length)[0];
-      const got = exact ?? within;
-      fields[f] = !got ? { ...base, state: "unknown" }
-        : got === cur.subject.replace(/\s+/g, "") ? { ...base, state: "match", sheet: got }
-        : { ...base, state: "mismatch", sheet: subjects[names.indexOf(got)] };
-      continue;
-    }
-    const note = f === "period" && g.texts.some((t) => !normTerm(t) && orderTerm(t)) ? `시험지 '${text}' — 학기마다 시험이 둘(중간·기말)이라 1차는 중간, 2차는 기말로 봄` : undefined;
-    fields[f] = { ...base, state: g.value === curOf[f] ? "match" : "mismatch", ...(note ? { note } : {}) };
+    const g = m[f], one = (v: Val) => judgeOne(f, v, g, cur, curOf[f], roster, subjects, schoolOk);
+    if (g.conflict) { fields[f] = judgeSplit(g, one, { cur: curOf[f], sheet: null, text: g.texts.join(" / ") }); continue; }
+    fields[f] = g.value === null ? { cur: curOf[f], sheet: null, text: g.texts.join(" / "), state: "unknown" } : one(g.value);
   }
   const all = META_FIELDS.map((f) => fields[f]);
   return {
-    fields, mismatch: all.some((x) => x.state === "mismatch"), blocked: fields.school.reason === "not_in_roster",
+    fields, mismatch: all.some((x) => x.state === "mismatch"), blocked: fields.school.reason === "not_in_roster" || all.some((x) => x.reason === "split"),
     unknown: META_FIELDS.filter((f) => fields[f].state === "unknown" || fields[f].state === "conflict"),
     ...(schoolOk ? { school_ok: schoolOk } : {}),
   };
