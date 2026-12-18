@@ -193,6 +193,7 @@ test("검수 E: 늦게 온 '바뀐 줄' 응답이 방금 저장한 값을 옛 �
   expect([...seen]).toEqual(["70"]);
   expect(await scoreOf(request, "입력가")).toBe(70);
   await expect(page.getByLabel("소라중 중2 입력가 비고")).toHaveValue("같은 줄", { timeout: 10_000 });
+  await page.unrouteAll({ behavior: "ignoreErrors" }); // 4초 늦춘 응답이 페이지를 닫는 중에 남아 오류가 나지 않게(PR #288 CI)
 });
 
 test("검수 F·확인 검수 1: 연결이 끊겨도 보관했다가 다시 보냄, 로그아웃하면 보내지 않고 비움(남의 이름으로 저장 안 함)", async ({ page, request }) => {
