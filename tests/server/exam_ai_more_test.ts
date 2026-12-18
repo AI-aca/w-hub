@@ -126,6 +126,29 @@ Deno.test({ name: "판정 규칙(순수): 1차·2차 지필 · 시·도 이름 �
   eq([j("서울여자고등학교", ["부산여자고"]).state, j("서울여자고등학교", ["부산여자고"]).reason], ["mismatch", "not_in_roster"]);
   eq([j("인천 가람중학교", ["가람중"]).state, j("가람중학교", ["인천가람중"]).state], ["match", "match"], "한쪽만 떼면 같음(시험지만 · 명부만)");
   eq(j("서울가람중", ["부산가람중"]).state, "mismatch", "양쪽을 다 떼지 않음");
+  // 쪽마다 다르게 읽힌 칸(실제 기출 시험으로 돌려 본 일): 쪽 셋은 '가람중학교', 한 쪽은 꼬리말을 '가랑중학교'로 잘못 읽음
+  const pg = (names: string[]) => mergeMeta(names.map((n, i) => ({ page_key: `f1p${i + 1}`, meta: { school: { text: n } } })));
+  const roster = (ns: string[]) => ns.map((n, i) => ({ id: i + 1, name: n, center_id: 1 }));
+  const m3 = pg(["가람중학교", "가랑중학교", "가람중학교", "가람중학교"]);
+  eq([m3.school.conflict, m3.school.value, m3.school.top, m3.school.vals], [true, null, "가람중", ["가람중", "가랑중"]]);
+  // 고른 학교가 읽은 값 어느 것과도 다르면 멈춤(전에는 '쪽마다 다름'으로 경고 없이 지나감) — 가장 많은 쪽의 값으로 판정
+  const a = judgeMeta(m3, cur("나래중"), roster(["나래중"]), ["수학"]);
+  eq([a.fields.school.state, a.fields.school.reason, a.fields.school.sheet, a.mismatch, a.blocked], ["mismatch", "not_in_roster", "가람중", true, true]);
+  ok(a.fields.school.note?.includes("가장 많은 쪽의 값"), a.fields.school.note);
+  const b = judgeMeta(m3, cur("나래중"), roster(["나래중", "가람중"]), ["수학"]);
+  eq([b.fields.school.state, b.fields.school.sheet_id, b.blocked], ["mismatch", 2, false], "명부에 있으면 [시험지 정보로 바꾸기]");
+  const ok1 = judgeMeta(m3, cur("나래중"), roster(["나래중"]), ["수학"], "가람중");
+  eq([ok1.fields.school.state, ok1.mismatch], ["conflict", false], "선생님이 같은 학교라고 확인한 값(top)이 있으면 멈추지 않음(쪽마다 다름은 검수에서 확인)");
+  // 읽은 값 하나가 고른 학교와 같으면 지금처럼 '쪽마다 다름'(멈추지 않음)
+  const c = judgeMeta(m3, cur("가랑중"), roster(["가랑중"]), ["수학"]);
+  eq([c.fields.school.state, c.mismatch, c.unknown.includes("school")], ["conflict", false, true]);
+  // 같은 수로 갈리고 둘 다 다르면 어느 값인지 정할 수 없음 → 바꾸기 막음(split)
+  const d = judgeMeta(pg(["가람중학교", "가랑중학교"]), cur("나래중"), roster(["나래중", "가람중"]), ["수학"]);
+  eq([d.fields.school.state, d.fields.school.reason, d.fields.school.sheet, d.mismatch, d.blocked], ["mismatch", "split", null, true, true]);
+  // 숫자 칸도 같은 규칙(학년 2·3 으로 갈림, 고른 학년 1)
+  const g = judgeMeta(mergeMeta([{ page_key: "f1p1", meta: { grade: { value: 2 } } }, { page_key: "f1p2", meta: { grade: { value: 3 } } }, { page_key: "f1p3", meta: { grade: { value: 3 } } }]),
+    { ...cur("가람중"), grade: 1 }, roster(["가람중"]), ["수학"]);
+  eq([g.fields.grade.state, g.fields.grade.sheet, g.blocked], ["mismatch", 3, false]);
 }});
 
 Deno.test({ name: "준비: 계정·과목(수학·국어)·학교·선택 목록·AI 키·지시문", ...opts, fn: async () => {

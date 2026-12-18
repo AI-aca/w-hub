@@ -3,6 +3,7 @@
 //   [시험지 정보 고치고 다시 비교](AI 가 시험 정보를 잘못 읽었을 때: 읽은 시험 정보를 고쳐 원문 사람 수정본으로 저장 anaAiPageEdit → anaAiMeta recheck, AI 다시 부르지 않음) ·
 //   [취소](분석 취소 anaAiCancel). '고른 값 그대로' 단추는 두지 않는다.
 //   학교 이름만 다르게 적힌 경우(지역 이름·꼬리말을 떼어도 다름 — 총괄 결정 10): [같은 학교가 맞음](anaAiMeta school_ok)으로 선생님이 확인한다(별칭 표는 없음). 단추는 시험지 학교가 명부에 없을 때(reason not_in_roster)만 보인다 — 명부의 다른 학교와 같으면 서버가 409.
+//   쪽마다 다르게 읽혔고 어느 값도 고른 값과 같지 않은데 가장 많은 값도 정할 수 없으면(reason split) [시험지 정보로 바꾸기]를 막고 고쳐 다시 비교하게 한다.
 //   판정 표의 '시험지 값' 아래에는 서버가 남긴 까닭(note — 1차 지필 → 중간 등)을 시험지 글과 함께 보인다.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
@@ -40,13 +41,15 @@ export function openMeta(app: App): void {
 function body(app: App): TemplateResult {
   const c = AIS.got?.run.meta_check;
   if (!c) return html`<div class="db">불러오는 중…</div>`;
+  const split = FIELDS.filter((f) => c.fields[f]?.reason === "split").map((f) => META_KO[f]);
   const editRows = html`<div class="an-filters">${FIELDS.map((f) => html`<label>${META_KO[f]}<input class="sel" aria-label=${`시험지의 ${META_KO[f]}`} .value=${live(M.vals[f] ?? "")}
       ?disabled=${M.busy} @input=${(e: Event) => { M.vals[f] = (e.target as HTMLInputElement).value; }}></label>`)}</div>
     <p class="note">시험지에 인쇄된 그대로 적습니다(예: 가상중학교 · 2026 · 2 · 1 · 중간 · 수학). 고친 값은 원문 사람 수정본으로 남고 AI 원본은 그대로 둡니다.</p>`;
   return html`<div class="db">
     <p><b>시험지 정보가 우선입니다.</b> 고른 시험 정보와 시험지에 인쇄된 정보가 다릅니다.</p>
     ${metaTable(c)}
-    ${c.blocked ? html`<p class="note ai-warn">시험지의 학교가 학교 명부에 없습니다. 잘못 읽었으면 [시험지 정보 고치고 다시 비교], 맞으면 원장님이 학교를 명부에 넣은 뒤 [시험지 정보 고치고 다시 비교]를 눌러 주세요.</p>` : nothing}
+    ${c.fields.school?.reason === "not_in_roster" ? html`<p class="note ai-warn">시험지의 학교가 학교 명부에 없습니다. 잘못 읽었으면 [시험지 정보 고치고 다시 비교], 맞으면 원장님이 학교를 명부에 넣은 뒤 [시험지 정보 고치고 다시 비교]를 눌러 주세요.</p>` : nothing}
+    ${split.length ? html`<p class="note ai-warn" data-testid="meta-split">시험지의 ${split.join("·")}이(가) 쪽마다 다르게 읽혀 어느 값인지 정하지 못했습니다. 시험지를 보고 [시험지 정보 고치고 다시 비교]에 인쇄된 값을 적어 주세요.</p>` : nothing}
     ${M.edit ? editRows : nothing}</div>
     <div class="df"><button class="btn" ?disabled=${M.busy} @click=${() => void cancelRun(app)}>취소</button>
       ${M.edit ? html`<button class="btn pri" ?disabled=${M.busy} @click=${() => void recheck(app)}>고친 정보로 다시 비교</button>`

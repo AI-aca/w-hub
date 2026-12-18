@@ -12,7 +12,7 @@ import type { Tx } from "../../lib/db.ts";
 import { softBlock } from "../../lib/admission_ai.ts";
 import { examBlock } from "../../lib/exam_ai.ts";
 import { aiSubjects, subjectBlock } from "../../lib/exam_ai_cfg.ts";
-import { type MetaCheck, sheetKey } from "../../lib/exam_ai_meta.ts";
+import { META_KO, type MetaCheck, sheetKey } from "../../lib/exam_ai_meta.ts";
 import {
   assertPdf, checkUploaded, directPage, EXAM_BUCKET, FILE_KINDS, type FileKind, fixedPath, imagePath, MAX_FILES, MAX_PAGES, PAGE_MAX, PDF_DIRECT_MAX, signUploads, srcPath, thumbPath, viewUrl,
 } from "../../lib/exam_ai_store.ts";
@@ -259,8 +259,8 @@ export default [
         if (!sc || sc.state !== "mismatch" || sc.sheet === null) fail("확인할 학교 이름 차이가 없습니다.", 409, "bad_state");
         // 명부에 없는 이름일 때만(검수 Rv286 2차 꼭 2): 명부의 다른 학교와 이름이 같으면 그 학교 시험지다 — [시험지 정보로 바꾸기]만('고른 값 그대로' 길을 되살리지 않음)
         if (sc!.reason !== "not_in_roster") fail("시험지의 학교가 명부의 다른 학교와 이름이 같습니다. 같은 학교라고 확인할 수 없습니다 — [시험지 정보로 바꾸기]를 눌러 주세요.", 409, "bad_state");
-        // 판정은 줄인 시험지 학교 글자(sheet 는 명부 이름일 수 있어 다시 읽은 값)로 잇는다
-        const merged = (await tx`select detected_meta->'school'->>'value' as v from exam_analysis.ai_runs where id = ${r.id}`)[0]?.v as string | undefined;
+        // 판정은 줄인 시험지 학교 글자(sheet 는 명부 이름일 수 있어 다시 읽은 값)로 잇는다. 쪽마다 엇갈렸으면 가장 많은 쪽의 값(top — judgeSplit 이 판정에 쓴 값)
+        const merged = (await tx`select coalesce(detected_meta->'school'->>'value', detected_meta->'school'->>'top') as v from exam_analysis.ai_runs where id = ${r.id}`)[0]?.v as string | undefined;
         if (!merged) fail("시험지의 학교를 읽지 못해 확인할 수 없습니다.", 409, "bad_state");
         r.meta_check = { ...c0!, school_ok: merged };
         await log(tx, me.email, "문항 분석 AI 같은 학교 확인", { run_id: r.id, sheet: String(sc!.text ?? "").slice(0, 40) }, ws, AREA);
@@ -277,6 +277,8 @@ export default [
       const check = r.meta_check as MetaCheck | null;
       if (!check?.mismatch) fail("바꿀 시험 정보가 없습니다.", 409, "bad_state");
       if (check!.blocked) {
+        const split = Object.entries(check!.fields).filter(([, x]) => x.reason === "split").map(([k]) => META_KO[k as keyof typeof META_KO]);
+        if (split.length) fail(`시험지의 ${split.join("·")}이(가) 쪽마다 다르게 읽혀 어느 값인지 정하지 못했습니다. 원문의 시험 정보를 시험지에 인쇄된 값으로 고친 뒤 다시 판정해 주세요.`, 409, "meta_split");
         fail(`시험지의 학교(${check!.fields.school.text || "읽은 이름"})가 학교 명부에 없습니다. 잘못 읽었으면 원문의 시험 정보를 고친 뒤 다시 판정하고, 맞으면 원장님이 학교를 명부에 넣은 뒤 다시 판정해 주세요.`, 409, "not_in_roster");
       }
       const k = await paperKey(tx, ws, access!, sheetKey(curKey(r), check!), true);
