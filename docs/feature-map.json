@@ -1,5 +1,5 @@
 {
- "about": "W-HUB 기능 지도. legacy = 옛 7개 사이트의 기능·버튼·화면 전부(2026-11-24 GitHub 최신 + 배포된 서버 함수 기준, 공통 버튼 제외. 2028win·연세는 '동작:' 항목으로 세부 보강), actions = W-HUB 서버 기능. tools/arch-check.mjs 가 서버와 대조한다. status: 예정/완료/없앰(원장님 결정으로 화면에서 뺀 것 — 자료는 남김). to = 새 메뉴 자리(2026-12-10 메뉴: 홈·학생·모의고사·내신·실전특강·입시·관리, 연세국제는 앞에 \"연세국제 ›\").",
+ "about": "W-HUB 기능 지도. legacy = 옛 7개 사이트의 기능·버튼·화면 전부(2026-11-24 GitHub 최신 + 배포된 서버 함수 기준, 공통 버튼 제외. 2028win·연세는 '동작:' 항목으로 세부 보강), actions = W-HUB 서버 기능. tools/arch-check.mjs 가 서버와 대조한다. status: 예정/완료/없앰(원장님 결정으로 화면에서 뺀 것 — 자료는 남김). to = 새 메뉴 자리(2026-12-16 메뉴: 홈·학생·내신·모의고사·입시·실전특강·관리, 연세국제는 앞에 \"연세국제 ›\").",
  "actions": [
   {
    "action": "config",
@@ -6086,25 +6086,29 @@
    "site": "연세 온라인 진단",
    "feature": "버튼:+ 정답 추가",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/qedit.ts:77 보기마다 '정답' 켜기(여럿 가능) · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:+ 추가",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/qedit.ts:82 [+ 1개 보기](10개까지) · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:CANCEL & RETURN",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/exam/entry.ts:57 [아니요, 처음으로](본인 확인 → 입장 코드로) · 시험: e2e diag_exam · server diag_exam_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:Cancel Exam",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/exam/paper.ts:135-143 [그만두기](답 저장 뒤 닫음, 다시 보려면 이어하기 코드 — 원본 cancelExam) · 시험: e2e diag_papers · server diag_papers_test"
   },
   {
    "site": "연세 온라인 진단",
@@ -6124,7 +6128,8 @@
    "site": "연세 온라인 진단",
    "feature": "버튼:⚙️ Admin Panel 관리자 전용 대시보드",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "일부러 다름: 관리 화면 = W-HUB 로그인·권한 메뉴(W/view.ts:1-6, Q-14) · 시험: e2e diag_admin (2026-12-05 원장님 권한 구분 확정)"
   },
   {
    "site": "연세 온라인 진단",
@@ -6144,19 +6149,22 @@
    "site": "연세 온라인 진단",
    "feature": "버튼:✅ 객관형",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/qedit.ts:1 유형(객관형·주관형) 고르기 · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:✍️ 주관형",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/qedit.ts:85 주관형 정답 낱말·모범답안 · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:✏️ 수정",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/questions.ts:2 문항 줄 누르기 → 문항 창(qedit.ts) · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
@@ -6176,7 +6184,8 @@
    "site": "연세 온라인 진단",
    "feature": "버튼:✕ 제거",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/qedit.ts:80 보기 [✕] 빼기 · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
@@ -6189,7 +6198,8 @@
    "site": "연세 온라인 진단",
    "feature": "버튼:✨ 전체 등록",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/paste.ts:80 bankQuestionBulk · A/bank/bulk.ts:1 · 시험: server diag_parse_test · e2e diag_papers · server diag_papers_test"
   },
   {
    "site": "연세 온라인 진단",
@@ -6202,61 +6212,71 @@
    "site": "연세 온라인 진단",
    "feature": "버튼:➕ 지문 추가",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/qedit.ts:73 문항 지문 칸 · bank/bundle.ts:42 묶음 지문 · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:시험 안내보기 →",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/exam/entry.ts:40-58 입장 뒤 본인 확인(이름·학년·시험지·시간) · 시험: e2e diag_exam · server diag_exam_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:온라인 평가",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "일부러 다름: 응시는 별도 주소 ?diag=1 고정 PC 화면(W/exam/boot.ts:1) — 원본 첫 화면 3모드 대신(Q-02) · 시험: e2e diag_exam · server diag_exam_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:전체만",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/report_below.ts:60 평균 보이기(모두·전체만·학급만) · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:학급만",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/report_below.ts:60 (위와 같음) · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:🎓 학생 통계",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/stats.ts:1 탭 · stats_students.ts:71 · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:🎵 듣기 추가",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/bundle.ts:1 묶음 듣기 · bank/media.ts:22 bankMediaAdd · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:🏠 Back to Home",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "일부러 다름: W-HUB 메뉴·홈(쉘) — 별도 '처음으로' 단추 없음"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:💾 Update",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/qedit.ts:99 [저장](ver 확인) · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:💾 성적 저장 (Save Record)",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/manual.ts:115 diagManualSave · 시험: e2e diag_records · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
@@ -6269,13 +6289,15 @@
    "site": "연세 온라인 진단",
    "feature": "버튼:📂 불러오기",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/manual.ts:3 목록 [고치기] → 저장된 기록 불러와 고침 · 시험: e2e diag_records · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:📂 시험지 관리",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/papers.ts:1 시험지 관리 · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
@@ -6309,19 +6331,22 @@
    "site": "연세 온라인 진단",
    "feature": "버튼:📋 문항 리스트 등록·수정",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/questions.ts:1 문항 관리 · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:📋 문항 수정",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/questions.ts:2 · qedit.ts · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:📋 복사",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/paper_copy.ts:1 시험지 복사 창 · 시험: e2e diag_papers · server diag_papers_test"
   },
   {
    "site": "연세 온라인 진단",
@@ -6334,13 +6359,15 @@
    "site": "연세 온라인 진단",
    "feature": "버튼:📚 영역별 점수 입력 ▶",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/manual.ts:61 [영역별] · 시험: e2e diag_records · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:📝 Student Login 온라인 레벨테스트 응시",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "일부러 다름: 입장 코드 + 이름(W/exam/entry.ts:1, sessions.ts:1 — 선생님 발급 1회용 코드, Q-02) · 시험: e2e diag_exam · server diag_exam_test"
   },
   {
    "site": "연세 온라인 진단",
@@ -6353,37 +6380,43 @@
    "site": "연세 온라인 진단",
    "feature": "버튼:📦 묶음형",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/questions.ts:63 [+ 새 묶음] · bank/bundle.ts · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:📷 이미지 추가",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/qedit.ts:74 문항 그림 · bank/media.ts:22 · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:🔄 저장값 불러오기",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/manual.ts:8 [고치기] 때 diagGradeGet·diagReport 로 저장값 채움 · 시험: e2e diag_records · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:🔄 전체",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/report.ts:44 고르기 '전체'(연도·학년) · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:🔄 초기화 (Reset)",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/manual.ts:168 [초기화](넣은 것이 있으면 묻기) · 시험: e2e diag_records(diag-man-reset)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:🔊 오디오 테스트",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/exam/exam.ts:94 playScale · exam/entry.ts:33,58(듣기 있으면 확인해야 시작) · 시험: e2e diag_exam · server diag_exam_test"
   },
   {
    "site": "연세 온라인 진단",
@@ -6403,37 +6436,43 @@
    "site": "연세 온라인 진단",
    "feature": "버튼:🖨️ 가로",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/report_below.ts:64 인쇄 방향 가로 · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:🖨️ 세로",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/report_below.ts:64 인쇄 방향 세로 · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:🗑️ 삭제",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/attempts.ts:108 diagAttemptDelete(되살리기 가능, D-07) · 문항·시험지 삭제 qedit.ts·papers.ts · 시험: e2e diag_records · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:🗑️ 선택 삭제",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/attempts.ts:91 고르기 → [고른 N건 삭제] · A/diag/attempts.ts:64 · 시험: e2e diag_records · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:🚀 등록",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/qedit.ts:99 [더하기] · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:🚪 Logout Session",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "일부러 다름: W-HUB 로그아웃(쉘). 응시 PC 는 W/exam/done.ts:14 [다음 응시자](세션 비움) · 시험: e2e diag_exam · server diag_exam_test"
   },
   {
    "site": "연세 온라인 진단",
@@ -6453,37 +6492,43 @@
    "site": "연세 온라인 진단",
    "feature": "화면:Admin Access Code",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "일부러 다름: 관리자 코드 없앰 → 구글 로그인·권한(Q-14) · 시험: e2e diag_admin (2026-12-05 원장님 권한 구분 확정)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:Admin Code Setting",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "일부러 다름: 코드 설정 없앰(Q-14, D-10) (2026-12-05 원장님 권한 구분 확정)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:Admin Panel",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "일부러 다름: 관리 화면 = W-HUB 메뉴(W/view.ts:1-6) · 시험: e2e diag_admin"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:Apps Script Hub",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "없앰",
+   "note": "구조 전환(GAS·드라이브→Supabase/Storage, 55번 S-20·R-18~20): GAS 주소 입력 — W-HUB 는 서버 함수 하나(S-20 '없앰')"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:COPY EXAM",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/paper_copy.ts:1 · A/bank/papers.ts:94 · 시험: e2e diag_papers · server diag_papers_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:Change Management Code",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "일부러 다름: 코드 변경 없앰(Q-14) (2026-12-05 원장님 권한 구분 확정)"
   },
   {
    "site": "연세 온라인 진단",
@@ -6503,43 +6548,50 @@
    "site": "연세 온라인 진단",
    "feature": "화면:Gemini AI API Key",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "일부러 다름: 키는 서버 비밀 저장소만(A/lib/diag_ai.ts, D-10) — 화면에 키 칸 없음 · 시험: server diag_prompt_test(키 없음 까닭)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:Group Bundle",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/bundle.ts:1 묶음 창 · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:MASTERCONSOLE",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "일부러 다름: 온라인 진단 설정 탭(W/view.ts:4 학급 목록·학급 평균·AI 지시문) + 관리 › 로고 · 시험: e2e diag_admin"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:Main Server Folder",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "없앰",
+   "note": "구조 전환(GAS·드라이브→Supabase/Storage, 55번 S-20·R-18~20): 드라이브 메인 폴더 링크 — Storage bank-media 로 대체, 구글 저장 금지"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:Master Access Code",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "일부러 다름: 마스터 코드 없앰 → 문제은행 관리 권한(Q-14) · 시험: e2e diag_bank · server bank_test (2026-12-05 원장님 권한 구분 확정)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:No Category Found",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/papers.ts:60 빈 목록 안내(원본 renderEmptyState L3274) · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:Q.",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "문항 번호(원본 L12120 등록기 'Q.' 머리) → W/bank/questions.ts 번호 칸 · exam/paper.ts 문항 번호 · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
@@ -6559,31 +6611,36 @@
    "site": "연세 온라인 진단",
    "feature": "화면:YONSEI INTERNATIONAL ENGLISH",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "일부러 다름: 기관 이름은 코드에 두지 않음(공개 저장소 규칙) — 로고 그림 brandGet(W/exam/boot.ts:4) · 시험: e2e brand · server brand_test · migrate diag_banner_db_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:… — 학생 DB",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/attempts.ts:1 응시 기록(원본 L5184 '${시험지} — 학생 DB') · 시험: e2e diag_records · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:… 학생 성적표",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/report_sheet.ts:1 성적표 종이(원본 L9122 '${이름} 학생 성적표') · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:……",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "원본 L5470 시험지 창 제목(${title}) · L3269 빈 상태 제목 → W/bank/papers.ts 시험지 창·빈 안내 · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:……` : ''}",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "원본 L14992 묶음 머리(번호 범위 + 제목) → W/exam/paper.ts:63 bundleRange · 시험: server diag_dates_test(range) · e2e diag_exam · server diag_exam_test"
   },
   {
    "site": "연세 온라인 진단",
@@ -6596,19 +6653,22 @@
    "site": "연세 온라인 진단",
    "feature": "화면:⚙️ Common Settings",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "예정",
+   "note": "원본 미사용/죽은 코드(원장님 없앰 확인 대기, Q-15·55번): 원본 L4118~4124 는 obsolete_renderEditForm(L4080, 부르는 곳 없는 옛 함수) 안 — 쓰이지 않던 화면"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:✏️ Edit Mode",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/qedit.ts 문항 창(고치기) · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:✏️ Edit Question (문항 수정)",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/qedit.ts 문항 창 · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
@@ -6621,19 +6681,22 @@
    "site": "연세 온라인 진단",
    "feature": "화면:✨ Intelligence Engine",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "일부러 다름: 원본 L4809 = Gemini 키 칸 → 키는 서버 비밀 저장소, 지시문은 W/settings_prompts.ts:1 · 시험: e2e diag_prompts"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:⭐ 난이도별 분포",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/stats.ts:2 난이도 분포 도넛 · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:답안 저장 완료",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/exam/done.ts:1 잠금 화면(점수 없음) · 시험: e2e diag_exam · server diag_exam_test"
   },
   {
    "site": "연세 온라인 진단",
@@ -6646,7 +6709,8 @@
    "site": "연세 온라인 진단",
    "feature": "화면:연세국제영어",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "일부러 다름: 기관 이름 코드에 없음 — 로고 그림(brandGet) · 시험: e2e brand · server brand_test · migrate diag_banner_db_test"
   },
   {
    "site": "연세 온라인 진단",
@@ -6659,25 +6723,29 @@
    "site": "연세 온라인 진단",
    "feature": "화면:🌩️ Server Infrastructure",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "없앰",
+   "note": "구조 전환(GAS·드라이브→Supabase/Storage, 55번 S-20·R-18~20): GAS·드라이브 설정 묶음 — 없앰(S-20)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:🎓 …",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "원본 L10495 학년 머리 → W/stats_students.ts:64-67 학년마다 학급별 · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:🎨 Academy Branding",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "web/src/areas/admin/settings.ts:20,67 brandSave(성적표 배너 자리 0036 포함) · report_sheet.ts 배너 · 시험: e2e brand · server brand_test · migrate diag_banner_db_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:🎯 배점별 분포",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/stats.ts:2 배점별 막대 · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
@@ -6690,13 +6758,15 @@
    "site": "연세 온라인 진단",
    "feature": "화면:🏫 학급별 통계",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/stats_students.ts:79 · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:👥 학생수 비율",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/stats_students.ts:82 학생 수 비율 도넛 · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
@@ -6723,31 +6793,36 @@
    "site": "연세 온라인 진단",
    "feature": "화면:📊 영역별 점수 비교",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/report_sheet.ts:47 영역별 점수 비교 · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:📊 전체 통계",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/stats_students.ts:76 전체 통계 · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:📊 총점 비교",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/report_sheet.ts:47 총점 비교 · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:📊 학급별 평균 점수",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/stats_students.ts:4 학급별 평균 점수 가로 막대 · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:📋 Question List",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/questions.ts:1 · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
@@ -6760,19 +6835,22 @@
    "site": "연세 온라인 진단",
    "feature": "화면:📚 영역별 분포",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/stats.ts:101 영역별 분포 · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:📝 Question List",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/questions.ts:1 · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:📝 Quiz Builder",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/qedit.ts · bank/paste.ts · 시험: e2e diag_papers · server diag_papers_test"
   },
   {
    "site": "연세 온라인 진단",
@@ -6785,19 +6863,22 @@
    "site": "연세 온라인 진단",
    "feature": "화면:📝 유형별 분포",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/stats.ts:2 유형 분포 · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:🔐 Security & Identity",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "일부러 다름: 보안 화면 없앰 → W-HUB 권한(Q-14) (2026-12-05 원장님 권한 구분 확정)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:🕸 영역별 균형도",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/report_sheet.ts:62 radar · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
@@ -6817,13 +6898,15 @@
    "site": "연세 온라인 진단",
    "feature": "기능:BACKUP_FOLDER",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "일부러 다름: 시험지 지우기 = 표시만(A/bank/papers.ts:3 bankPaperDelete·Restore, D-08) · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "기능:BULK_DELETE_STUDENTS",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "A/diag/attempts.ts:64 diagAttemptDelete items(되살리기 가능, D-07) · 시험: e2e diag_records · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
@@ -6843,7 +6926,8 @@
    "site": "연세 온라인 진단",
    "feature": "기능:CREATE_FOLDER",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "없앰",
+   "note": "구조 전환(GAS·드라이브→Supabase/Storage, 55번 S-20·R-18~20): 폴더 없음 — 시험지 만들기는 bankPaperSave"
   },
   {
    "site": "연세 온라인 진단",
@@ -6863,19 +6947,22 @@
    "site": "연세 온라인 진단",
    "feature": "기능:GET_CONFIG",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "일부러 다름: 설정 시트 대신 표·동작으로 나눔(bankPapers·diagClasses·bankConfigGet·brandGet) · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "기능:GET_FULL_DB",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "bankQuestions(관리) · diagLoad(응시, 정답 제외) — A/diag/exam.ts · 시험: e2e diag_exam · server diag_exam_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "기능:GET_QUESTIONS",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "예정",
+   "note": "원본 미사용/죽은 코드(원장님 없앰 확인 대기, Q-15·55번): 원본 R-15 화면에서 부르지 않음(55번 6절 '만들지 않음')"
   },
   {
    "site": "연세 온라인 진단",
@@ -6895,37 +6982,43 @@
    "site": "연세 온라인 진단",
    "feature": "기능:LIST_FOLDERS",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "예정",
+   "note": "원본 미사용/죽은 코드(원장님 없앰 확인 대기, Q-15·55번): 원본 R-22 화면에서 부르지 않음(복구용)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "기능:LOGO_SAVE",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "A/brand/actions.ts:5 brandSave(로고·배너) · 시험: e2e brand · server brand_test · migrate diag_banner_db_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "기능:PDF_TO_TEXT",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "예정",
+   "note": "원본 미사용/죽은 코드(원장님 없앰 확인 대기, Q-15·55번): 원본 R-24 화면에서 부르지 않음(Q-15 권장 '만들지 않음', 원장님 확정 기록은 미확인)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "기능:RENAME_DB_FILES",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "없앰",
+   "note": "구조 전환(GAS·드라이브→Supabase/Storage, 55번 S-20·R-18~20): 폴더·DB 파일 이름 없음 — 시험지 이름은 한 곳(bankPaperSave)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "기능:RENAME_FOLDER",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "없앰",
+   "note": "구조 전환(GAS·드라이브→Supabase/Storage, 55번 S-20·R-18~20): 폴더 없음 — 이름 고치기는 bankPaperSave"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "기능:RESET_DB",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/papers.ts:147 시험지 비우기(bankPaperClear) · bank/trash.ts 학생 기록 비우기(bankRecordsClear), 되살리기 가능(D-07) · 시험: server diag_papers_test · diag_locks_test · e2e diag_papers"
   },
   {
    "site": "연세 온라인 진단",
@@ -6945,7 +7038,8 @@
    "site": "연세 온라인 진단",
    "feature": "기능:SAVE_CONFIG",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "일부러 다름: 설정 전체 쓰기 없음 — 항목마다 저장 동작"
   },
   {
    "site": "연세 온라인 진단",
@@ -6972,7 +7066,8 @@
    "site": "연세 온라인 진단",
    "feature": "기능:UPDATE_CONFIG_KEYS",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "일부러 다름: 코드·키 변경 없앰(Q-14, 키는 비밀 저장소) (2026-12-05 원장님 권한 구분 확정)"
   },
   {
    "site": "연세 온라인 진단",
@@ -7336,31 +7431,36 @@
    "site": "연세 온라인 진단",
    "feature": "동작:응시 — 창 닫기·뒤로 가기 경고",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/exam/exam.ts:51 beforeunload(제출 뒤 해제 :242) · 시험: e2e diag_papers · server diag_papers_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:응시 — 묶음 지문 듣기 재생(미리 불러오기)·오디오 테스트",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/exam/exam.ts:41 preload · :211 받아 둔 소리 · exam/client.ts:47 diagAudioPlay(서버가 횟수) · exam.ts:94 소리 확인 · 시험: e2e diag_exam · server diag_exam_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:응시 — 지문/문항 나눠 보기(분할 화면)",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/exam/paper.ts:3 왼쪽 지문/오른쪽 문항 · exam/layout.ts:1 · 시험: e2e diag_papers · server diag_papers_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:응시 — 제출 후 답안 TXT 내려받기",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "일부러 다름: W/exam/paper.ts:104-105 제출이 실패할 때만 [답 파일 내려받기](answers.ts, 정답·점수 없음). 원본은 성공 때도 조용히 내려받음(L7599) — D-02 · 시험: e2e diag_papers · server diag_papers_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:학생 로그인 — 학년·학급 선택, 이름 입력, 학생 번호 자동 생성",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "일부러 다름: 학생이 고르지 않음 — 선생님이 코드 발급 때 학년·학급 지정(W/sessions.ts:5), 번호는 uuid(D-09) · 시험: e2e diag_admin"
   },
   {
    "site": "연세 온라인 진단",
@@ -7373,13 +7473,15 @@
    "site": "연세 온라인 진단",
    "feature": "동작:문항 등록 — 텍스트 붙여넣기 → 문항·보기·정답 자동 분해(파서)",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/parse.ts:1 · bank/paste.ts:1 · 시험: server diag_parse_test · e2e diag_papers · server diag_papers_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:문항 유형 전환(객관형·주관형·묶음형)과 세부 유형",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/qedit.ts:1 유형 · bank/words.ts:1 세부영역 목록(bankConfig) · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
@@ -7399,13 +7501,15 @@
    "site": "연세 온라인 진단",
    "feature": "동작:드라이브 공유 링크 → 직접 링크 변환",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "없앰",
+   "note": "구조 전환(GAS·드라이브→Supabase/Storage, 55번 S-20·R-18~20): 링크 붙여넣기 대신 파일 직접 올리기(bank/media.ts). 옛 드라이브 주소는 옮기기 도구가 해석(tools/migrate/diag_sheet_bank.ts driveId) · 시험: migrate diag_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:묶음 연결 — 지문과 문항 묶기·끊기, 묶음 색 구분",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/bundle.ts:1-2 묶기·풀기 · bank/questions.ts:43 묶음 색(B-27) · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
@@ -7418,43 +7522,50 @@
    "site": "연세 온라인 진단",
    "feature": "동작:기호 넣기 팔레트(끌어서 위치 이동)",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "web/src/shared/ui/rich_edit.ts:12,118-119 기호 고르기(끌어 옮기는 떠 있는 칸 대신 펼침 목록 — 작은 차이) · 시험: e2e diag_papers · server diag_papers_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:서식 막대(글자 서식), 붙여넣기 서식 정리",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "web/src/shared/ui/rich_edit.ts:113-117 굵게·기울임·밑줄·서식 빼기 막대, :4 붙여넣기 정리 · 시험: e2e diag_papers · server diag_papers_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:수정 중 변경 표시, 저장 안 하고 나가기 경고",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "web/src/shared/ui/dialog.ts:2,18 창 안 고친 칸이 있으면 닫기·옮기기 때 묻기 · ui.ts:21 새로 고침 때 묻기 · qedit.ts:99 savingLeave · 시험: e2e diag_papers · server diag_papers_test · PR #291 수동 입력(manual.ts)·학급 평균(settings_avg.ts)·학급 목록(settings_classes.ts)·시험지 고르기(view.ts askLeaveFor) guardLeave 보완 완료"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:문항 점수(배점) 모드 전환 — 점수 있으면 경고",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/manual.ts:161 '입력 꼴 바꾸기' 물음(원본 toggleQScoreMode L6535 은 성적 입력 화면) · 시험: e2e diag_records"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:AI 문항 분석(난이도·유형 등) 제안",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "A/bank/ai.ts:2 q_analyze · W/bank/qai.ts:36 · 시험: server diag_papers_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:AI 정답 제안",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "A/bank/ai.ts:2 q_choices·q_model · 시험: server diag_papers_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:AI 지문 다듬기",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "A/bank/ai.ts:2 q_refine · 시험: server diag_papers_test"
   },
   {
    "site": "연세 온라인 진단",
@@ -7474,13 +7585,15 @@
    "site": "연세 온라인 진단",
    "feature": "동작:성적 입력 — 아코디언 영역 펼치기, 만점 초과 막기, 합계 자동 계산",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/manual.ts:66 max=만점(서버도 거절) · :72 합계. 아코디언은 없고 영역 5칸을 한 번에 보임(작은 차이) · 시험: e2e diag_records · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:성적 입력 — 입력값 지우기, 저장값 불러오기",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/manual.ts:168 초기화 · :8 [고치기] 때 저장값 · 시험: e2e diag_records · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
@@ -7493,79 +7606,92 @@
    "site": "연세 온라인 진단",
    "feature": "동작:점수 기반 학급 추천(학급 평균 기준, 미달반 제외) — 등록 학급 중 설정 Total > 0 학급 기준(없으면 학생 기록 학급 평균), 성적표 최저학급도 같음",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/classpick.ts:10 recommendClass(shared/core/diag_calc) · 66번 Total 규칙 · 시험: server diag_calc_test · e2e diag_records"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:등록 학급 수동 변경 경고·확정 동기화",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/manual.ts:153 · report_below.ts:51 diagAttemptSave(추천과 다르면 묻기) · 시험: e2e diag_records · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:학년 바꾸면 학급 목록 갱신",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/classpick.ts:1-2 · 시험: e2e diag_records · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:성적표 — 학년·연도·분류 선택",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/report.ts:37 연도·학년·최근 1개월, 시험지 = 위 칸 · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:성적표 — 평균 표시 방식 선택(전체/학급), 학급 평균 편차 재계산",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/report_below.ts:60 · report_sheet.ts:4 · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:성적표 — 레이더(영역 균형)·막대(영역·총점) 그래프",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/report_sheet.ts:47,62 · charts.ts:43 · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:성적표 — 영역별·종합 AI 코멘트 생성·다시 생성·직접 수정·취소",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/report_below.ts:108 diagCommentAi · 칸마다 [저장]·[AI 로 다시 만들기] · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:성적표 — AI 코멘트·학급 정보 자동 저장",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "일부러 다름: 보기만 해도 자동 생성·저장하던 길 없앰 — 선생님이 누를 때만(D-13, Q-12). 학급은 [등록 학급 저장] W/report_below.ts:51 · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:성적표 — 인쇄(가로/세로)",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/report.ts:85-95 printPapers(가로·세로·PDF) · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:문항 통계 — 정답률·분포(난이도·배점·영역·유형), 문항 상세 전체 펼치기",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/stats.ts:2-4 · 문항 상세 펼치기 = report_below.ts:2 문항별 정답표 · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:학생 통계 — 연도·분류 선택, 학급별 그래프",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/stats_students.ts:2-4,71 · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:학급 평균 설정 — 학년별 학급 추가·삭제, 실제 평균 불러오기, 저장·되돌리기, Total 직접 입력(영역 수정 시 영역 합으로 다시 채움, 저장 = 칸 값)",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/settings_avg.ts:2,89,95 · settings_classes.ts:38(학급 더하기·빼기) · 시험: e2e diag_records · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:학생 DB — 필터·검색·정렬, 전체 선택·선택 삭제",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/attempts.ts:3-4,67-70,91 (원본 applyStudentDBFilters L5258 도 연도·학년·정렬만, 이름 검색 없음) · 시험: e2e diag_records · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
@@ -7578,31 +7704,36 @@
    "site": "연세 온라인 진단",
    "feature": "동작:관리자 코드 확인·변경, 마스터 코드",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "일부러 다름: 코드 없앰 → 권한(Q-14) · 시험: e2e diag_admin (2026-12-05 원장님 권한 구분 확정)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:학원 브랜딩(로고·이름) 적용",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "web/src/areas/admin/settings.ts:20,67 · W/exam/boot.ts:4 · 시험: e2e brand · server brand_test · migrate diag_banner_db_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:설정 클라우드 저장·불러오기",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "일부러 다름: 설정 시트 대신 DB 표(bankConfigGet/Save · diagClasses · diagClassAvg) · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:점수 순 정렬(설정 표)",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/settings_avg.ts:79 머리글 눌러 정렬 · 시험: e2e diag_records · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:알림(toast)·불러오는 중 표시",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "web/src/shared/ui/ui.ts:45 toast · W/common.ts:28 '불러오는 중…' · 시험: e2e net_state 등 공용"
   },
   {
    "site": "2027 과학고",
