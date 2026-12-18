@@ -7,17 +7,16 @@ import { ROLE_RANK } from "../../lib/perm.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { refsOf, termOf, ymdDate } from "../../lib/scope.ts";
 import { fail, numIn, numOpt, str, uuidIn } from "../../lib/util.ts";
-import { type ACell, type AFollow, type ARec, computeAlerts } from "../../lib/weekly_alerts.ts";
+import { type ACell, type AFollow, type ARec, type AReview, computeAlerts } from "../../lib/weekly_alerts.ts";
 import { type Session, weeksOf } from "../../lib/weekly_eval.ts";
 import { cause, inWin, windowsOf } from "../../lib/weekly_focus.ts";
-import { rules } from "./actions.ts";
-import { evalData, mockWorld, type TermPre } from "./dashboard.ts";
+import { evalData, termPre, type TermPre } from "./dashboard.ts";
+import { kstToday as todayKST } from "../../lib/week_score.ts";
 
 export const KINDS = ["보충수업", "학생 상담", "학부모 상담", "과제 재제출", "기타"];
-const todayKST = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 
 export async function sessionsOf(tx: Tx, termId: number): Promise<Session[]> {
-  return await tx`select id::int as id, on_date::text as on_date, start_t, week_label, mock from class.sessions
+  return await tx`select id::int as id, on_date::text as on_date, start_t, week_label from class.sessions
                   where term_id = ${termId} and kind = 'class' order by on_date, start_t, id` as unknown as Session[]; // 시간표와 같은 순서(순서 없는 읽기로 시험이 흔들림)
 }
 /** 그 학기에 반·과목을 맡은 강사(시간표 상세 칸) */
@@ -26,16 +25,16 @@ export async function assignOf(tx: Tx, termId: number) {
                   from class.session_cells c join class.sessions s on s.id = c.session_id
                   where s.term_id = ${termId} and s.kind = 'class' and c.subject_id is not null and c.staff_id is not null`;
 }
-/** 집중관리 차수(리포트 구간): k 를 주면 그 차수, 아니면 성적이 들어온 가장 최근 리포트(원본 latestK). 학생 한 명 화면 [실전특강] 탭도 이것을 쓴다.
- *  pre(첫 화면만): 같은 학기 자료를 이미 읽었으면 회차·기록을 다시 읽지 않는다(같은 표·같은 조건). */
+/** 집중관리 차수(리포트 구간): k 를 주면 그 차수, 아니면 점수가 들어온 가장 최근 리포트(3k회 시험에 점수가 있는 차수, 원본 latestK).
+ *  학생 한 명 화면 [실전특강] 탭도 이것을 쓴다. 차수 = 시험 회차(class.eval_rounds) 3회씩. pre(첫 화면만): 이미 읽은 회차를 쓴다. */
 export async function focusWin(tx: Tx, termId: number, k: unknown, pre?: TermPre) {
   const [term] = await tx`select ends_on::text as ends_on from class.terms where id = ${termId}`;
-  const sessions = pre ? pre.sessions : await sessionsOf(tx, termId);
-  const { weeks, weekOf } = weeksOf(sessions);
-  const wins = windowsOf(weeks, term?.ends_on ?? null);
-  const ids = pre ? pre.records.map((x) => x.session_id as number)
-    : (await tx`select distinct r.session_id::int as id from class.records r join class.sessions s on s.id = r.session_id where s.term_id = ${termId}`).map((x) => x.id as number);
-  const used = new Set(ids.map((id) => weekOf.get(id)));
+  const rounds = pre ? pre.world.rounds
+    : (await tx`select x.no::int as round, x.on_date::text as date,
+                       exists (select 1 from class.eval_parts p join class.eval_scores s on s.part_id = p.id where p.round_id = x.id and s.score is not null) as has
+                from class.eval_rounds x where x.term_id = ${termId} order by x.no`) as unknown as { round: number; date: string; has: boolean }[];
+  const wins = windowsOf(rounds, term?.ends_on ?? null);
+  const used = new Set(rounds.filter((x) => x.has).map((x) => x.date));
   let w = wins.find((x) => x.k === Number(k));
   if (!w) w = [...wins].reverse().find((x) => used.has(x.upto)) ?? wins[0];
   return { wins, w };
@@ -63,10 +62,10 @@ export async function focusCalc(tx: Tx, t: { id: number; course_id: number }, k:
   const { wins, w } = await focusWin(tx, t.id, k, pre);
   const assign = await assignOf(tx, t.id);
   const classes = await tx`select id::int as id, name, homeroom_staff_id from class.classes where course_id = ${t.course_id} and active order by sort, id`;
-  const world = await mockWorld(tx, t); // 반마다 같은 학기 계산을 다시 하지 않게 한 번만(결과 같음)
+  const P = pre ?? await termPre(tx, t); // 반마다 같은 학기 자료를 다시 읽지 않게 한 번만(결과 같음)
   const out = [];
   for (const c of classes) {
-    const d = await evalData(tx, t.id, t.course_id, c.id as number, w.upto, world, pre);
+    const d = await evalData(tx, t.id, t.course_id, c.id as number, { upto: w.upto, pre: P });
     const focus = focusTop(d.list)
       .map((r) => {
         const h1 = r.h1; // 1지망 판단 칸(원본 r.h1)
@@ -87,32 +86,35 @@ export async function focusCalc(tx: Tx, t: { id: number; course_id: number }, k:
 /** 과목 경보 계산(alertsTerm 화면과 첫 화면이 같이 쓴다): 학기 전체 경보(상태 포함)·경보 기준·회차 칸.
  *  pre 는 첫 화면만 넘긴다(기준·과목·회차·기록·만점을 다시 읽지 않음, 같은 표·같은 조건). */
 export async function alertsCalc(tx: Tx, t: { id: number; course_id: number }, pre?: TermPre) {
-  const r = pre ? pre.r : await rules(tx, t.course_id);
+  const P = pre ?? await termPre(tx, t);
+  const r = P.r, W = P.world;
   const a0 = (r.alert ?? {}) as Record<string, number>;
   const cfg = { drop: Number(a0.drop ?? 15), gap: Number(a0.gap ?? 20), rep: Number(a0.rep ?? 2), days: Number(a0.days ?? 7) };
-  const subjects = pre ? pre.subjects : await tx`select id::int as id, name, category from class.subjects where course_id = ${t.course_id}`;
-  const sessions = pre ? pre.sessions : await sessionsOf(tx, t.id);
-  const cells = await tx`select c.session_id::int as session_id, c.class_id::int as class_id, c.subject_id::int as subject_id, c.staff_id
-                         from class.session_cells c join class.sessions s on s.id = c.session_id where s.term_id = ${t.id} and s.kind = 'class'
-                         order by c.session_id, c.class_id, c.subject_id, c.staff_id`; // 늘 같은 순서(순서 없는 읽기로 같은 학기 두 번 계산이 줄 순서만 달라 시험이 흔들림)
-  const students = await tx`select e.student_id, s.name, e.class_id::int as class_id from class.enrollments e join people.students s on s.id = e.student_id
-                            where e.course_id = ${t.course_id} and e.status = 'active'`;
-  const records = pre ? pre.records : await tx`select r.session_id::int as session_id, r.class_id::int as class_id, r.student_id, r.att, r.hw, r.nt, r.test::float as test,
-                                  r.mock::float as mock, r.book, r.beh, r.act
-                           from class.records r join class.sessions s on s.id = r.session_id where s.term_id = ${t.id}`;
-  const maxes = pre ? pre.maxes : await tx`select m.session_id::int as session_id, m.subject_id::int as subject_id, m.max_score::float as m from class.mock_max m
-                         join class.sessions s on s.id = m.session_id where s.term_id = ${t.id}`;
-  const mm = new Map(maxes.map((x) => [`${x.session_id}:${x.subject_id}`, x.m as number]));
-  const def = (r.mock_default ?? {}) as Record<string, number>;
+  const cells = P.cells as unknown as ACell[];
+  // 학생의 반 = 지금 반(수강 중·휴회). 경보는 지금 반 담당이 챙긴다
+  const students = W.enr.map((e) => ({ student_id: e.student_id as string, name: e.name as string, class_id: e.class_id as number | null }));
+  const reviews = P.reviews.map((x) => ({ ...x, date: (x.on_date ?? x.upd) as string })) as unknown as AReview[];
+  // 시험: 그 회 학생 값 = 환산 ÷ 2(100점), 반 = 점수 칸의 반. 반 평균 = 그 회 같은 반 학생 값 평균
+  const avgCache = new Map<string, number | null>();
+  const exam = {
+    rounds: W.rounds.map((x) => ({ round: x.round, date: x.date })),
+    of: (no: number, sid: string) => { const S = W.statsOf(no), o = S.by[sid]; return o && o.conv != null && !S.skip.has(sid) ? { v: o.conv / 2, cls: S.cls[sid] ?? null } : null; },
+    avg: (no: number, cls: number | null) => {
+      const key = `${no}|${cls}`;
+      if (!avgCache.has(key)) {
+        const S = W.statsOf(no), v = Object.entries(S.by).filter(([sid, o]) => o.conv != null && !S.skip.has(sid) && (S.cls[sid] ?? null) === cls).map(([, o]) => o.conv! / 2);
+        avgCache.set(key, v.length ? v.reduce((x, y) => x + y, 0) / v.length : null);
+      }
+      return avgCache.get(key)!;
+    },
+  };
   const follows = await followsOf(tx, t.id);
   const today = todayKST();
   const alerts = computeAlerts({
-    cfg, subjects: subjects as unknown as { id: number; name: string; category: string }[], sessions, cells: cells as unknown as ACell[],
-    students: students as unknown as { student_id: string; name: string; class_id: number | null }[], records: records as unknown as ARec[],
-    maxOf: (sid, sub) => mm.get(`${sid}:${sub}`) ?? (def[String(sub)] != null ? Number(def[String(sub)]) : null),
-    follows: follows as unknown as AFollow[], today,
+    cfg, subjects: P.subjects as unknown as { id: number; name: string; category: string }[], sessions: P.sessions, cells,
+    students, records: P.records as unknown as ARec[], reviews, exam, follows: follows as unknown as AFollow[], today,
   });
-  return { alerts, cfg, today, sessions, cells: cells as unknown as ACell[] };
+  return { alerts, cfg, today, sessions: P.sessions, cells };
 }
 
 export default [
