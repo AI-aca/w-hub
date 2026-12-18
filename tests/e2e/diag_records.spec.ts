@@ -16,6 +16,10 @@ const toast = (page: Page) => page.locator("#toasts .toast").last();
 const dlg = (page: Page, name: string) => page.getByRole("dialog", { name });
 const opts = async (page: Page, testid: string) => (await page.getByTestId(testid).locator("option").allTextContents()).map((s) => s.trim());
 let n = 0;
+/** 저장 단추를 누르고 그 저장 응답이 올 때까지(응답 전에 옮기면 아직 고친 것이 남아 묻는다) */
+const saved = async (page: Page, action: string, click: () => Promise<void>) => {
+  await Promise.all([page.waitForResponse((r) => r.request().method() === "POST" && (r.request().postData() ?? "").includes(`"${action}"`)), click()]);
+};
 const ck = () => `e2e${Date.now()}rec${n++}`;
 
 test("준비: 계정 · 시험지 · 등록 학급(중2 셋) · 학급 평균 · 제출한 응시 셋 · 지난해 수동 기록(API)", async ({ request }) => {
@@ -69,6 +73,55 @@ test("수동 입력: 학년을 고르면 그 학년 학급만 · 점수로 학�
   await page.getByTestId("diag-man-reset").click();
   await dlg(page, "초기화").getByRole("button", { name: "비우기" }).click();
   await expect(page.getByTestId("diag-man-name")).toHaveValue("");
+});
+
+test("수동 입력: 쓰던 칸이 있으면 시험지 바꾸기·화면 옮기기·새로 고침 전에 묻기 · 빈 칸·저장 뒤에는 묻지 않음", async ({ page, request }) => {
+  S.p2 ??= await diagPaper(request, S.T.owner, "가상 진단 기록 B", 30);
+  await openAs(page, "owner@test.kr", url("manual", S.p.pid));
+  const pick = page.getByTestId("diag-paper-pick"), name = page.getByTestId("diag-man-name");
+  const side = (label: string) => page.locator(".side").getByRole("link", { name: label });
+  await expect(pick).toHaveValue(String(S.p.pid));
+  await name.fill("가상바꿀이름");
+  // 시험지 바꾸기 → 묻기: [머무르기]면 시험지·쓴 칸 그대로
+  await pick.selectOption(String(S.p2.pid));
+  await dlg(page, "시험지를 바꿀까요?").getByRole("button", { name: "머무르기" }).click();
+  await expect(pick).toHaveValue(String(S.p.pid));
+  await expect(name).toHaveValue("가상바꿀이름");
+  expect(page.url()).toContain(`p=${S.p.pid}`);
+  // 다른 화면 → 묻기: [머무르기]면 그대로
+  await side("응시 기록").click();
+  await dlg(page, "화면을 옮길까요?").getByRole("button", { name: "머무르기" }).click();
+  await expect(page).toHaveURL(/\/diag\/manual/);
+  await expect(name).toHaveValue("가상바꿀이름");
+  // 새로 고침 → 브라우저 떠나기 경고 한 번(받으면 쓴 칸은 사라짐)
+  const kinds: string[] = [];
+  page.on("dialog", (d) => { kinds.push(d.type()); void d.accept(); });
+  await page.reload();
+  expect(kinds).toEqual(["beforeunload"]);
+  await expect(name).toHaveValue("");
+  // 다시 쓰고 시험지 바꾸기 → [버리고 옮기기]면 새 시험지 · 빈 칸
+  await name.fill("가상버릴이름");
+  await pick.selectOption(String(S.p2.pid));
+  await dlg(page, "시험지를 바꿀까요?").getByRole("button", { name: "버리고 옮기기" }).click();
+  await expect(pick).toHaveValue(String(S.p2.pid));
+  await expect(name).toHaveValue("");
+  // 빈 칸이면 묻지 않고 바뀜
+  await pick.selectOption(String(S.p.pid));
+  await expect(pick).toHaveValue(String(S.p.pid));
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  // 넣고 저장한 뒤에는 화면을 옮겨도·새로 고쳐도 묻지 않음
+  await name.fill("가상저장뒤");
+  // 학년·학급은 비워 둔다(뒤 시험의 학급 평균 실제 값에 섞이지 않게)
+  await page.getByTestId("diag-man-sections").click();
+  await page.getByLabel("듣기 점수").fill("1");
+  await page.getByTestId("diag-man-save").click();
+  await expect(toast(page)).toContainText("넣었습니다.");
+  await expect(name).toHaveValue("");
+  await page.reload();
+  expect(kinds).toEqual(["beforeunload"]);
+  await side("응시 기록").click();
+  await expect(page).toHaveURL(/\/diag\/attempts/);
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
 });
 
 test("입장 코드 발급: 학년 → 그 학년 학급에서 고름", async ({ page }) => {
@@ -184,6 +237,55 @@ test("학급 평균: 칸 위 회색 '실제' · 영역을 고치면 Total 을 �
   await shot(page, "avg_sort_real");
   await page.getByRole("button", { name: "고친 것 버리기" }).click();
   await expect(page.getByLabel("가상B반 Total")).toHaveValue("3");
+});
+
+test("학급 평균·학급 목록: 저장하지 않은 것이 있으면 다른 탭·화면으로 옮기기 전·새로 고침 때 묻기 · 저장 뒤에는 묻지 않음", async ({ page }) => {
+  await openAs(page, "owner@test.kr", url("settings", undefined, "&t=avg"));
+  await expect(page.getByTestId("diag-avg-grade")).toHaveValue("중2");
+  const vocab = page.getByLabel("가상A반 Vocab"), tab = (name: string) => page.getByRole("tab", { name, exact: true });
+  await vocab.fill("2");
+  // 다른 탭 → 묻기: [머무르기]면 고친 값 그대로
+  await tab("학급 목록").click();
+  await dlg(page, "화면을 옮길까요?").getByRole("button", { name: "머무르기" }).click();
+  await expect(page).toHaveURL(/t=avg/);
+  await expect(vocab).toHaveValue("2");
+  // 새로 고침 → 떠나기 경고(받으면 저장 안 한 값은 사라짐)
+  const kinds: string[] = [];
+  page.on("dialog", (d) => { kinds.push(d.type()); void d.accept(); });
+  await page.reload();
+  expect(kinds).toEqual(["beforeunload"]);
+  await expect(vocab).toHaveValue("1");
+  // 고치고 저장 → 탭을 옮겨도 묻지 않음
+  await vocab.fill("2");
+  await saved(page, "diagClassAvgSave", () => page.getByTestId("diag-avg-save").click());
+  await expect(page.getByTestId("diag-avg-save")).toBeDisabled();
+  await tab("학급 목록").click();
+  await expect(tab("학급 목록")).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  // 학급 목록: 이름을 고친 채 다른 화면 → 묻기 → [버리고 옮기기]면 옮기고, 돌아오면 저장된 이름
+  const first = page.getByLabel("1번째 학급 이름", { exact: true });
+  await expect(first).toHaveValue("가상A반");
+  await first.fill("가상A반고침");
+  await page.reload();
+  expect(kinds).toEqual(["beforeunload", "beforeunload"]);
+  await first.fill("가상A반고침");
+  await page.locator(".side").getByRole("link", { name: "수동 입력" }).click();
+  await dlg(page, "화면을 옮길까요?").getByRole("button", { name: "버리고 옮기기" }).click();
+  await expect(page).toHaveURL(/\/diag\/manual/);
+  await page.locator(".side").getByRole("link", { name: "온라인 진단 설정" }).click();
+  await expect(first).toHaveValue("가상A반");
+  // 저장한 뒤에는 새로 고침·화면 옮기기에 묻지 않음(끝에 이름을 되돌려 저장)
+  for (const n of ["가상A반고침", "가상A반"]) {
+    await first.fill(n);
+    await saved(page, "diagClassesSave", () => page.getByTestId("diag-classes-save").click());
+    await expect(page.getByTestId("diag-classes-save")).toBeDisabled();
+    await page.reload();
+    await expect(first).toHaveValue(n);
+  }
+  expect(kinds).toEqual(["beforeunload", "beforeunload"]);
+  await page.locator(".side").getByRole("link", { name: "수동 입력" }).click();
+  await expect(page).toHaveURL(/\/diag\/manual/);
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
 });
 
 test("사용 안내: 온라인 진단 '이 메뉴 사용법'이 왼쪽 아래 '사용 안내' 줄에서 열림", async ({ page }) => {

@@ -5,6 +5,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
+import { guardLeave } from "../../shared/ui/dialog";
 import { errMsg, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { head, type Tab, withHead } from "../../shell/layout";
@@ -28,6 +29,10 @@ async function load(app: App): Promise<void> {
 const cur = (): Grade | undefined => C.data?.grades.find((g) => g.grade === C.grade);
 const rowsNow = (): Row[] => C.edit ?? (cur()?.rows ?? []).map((r) => ({ ...r }));
 const dirty = (): boolean => !!C.edit && JSON.stringify(C.edit.map((r) => [r.id ?? 0, r.name.trim(), r.is_below])) !== JSON.stringify((cur()?.rows ?? []).map((r) => [r.id, r.name, r.is_below]));
+// 다른 화면·다른 설정 탭으로 옮기면(주소의 ? 앞이나 t= 가 바뀜) 저장하지 않은 학급 목록이 있으면 공용 물음. 새로 고침·탭 닫기는 ui.ts beforeunload 가 본다
+const tabOf = (h: string) => new URLSearchParams(h.split("?")[1] ?? "").get("t") ?? "";
+guardLeave({ dirty, leaves: (old, now) => old.split("?")[0] !== now.split("?")[0] || tabOf(old) !== tabOf(now), discard: () => { C.edit = null; },
+  msg: "저장하지 않은 학급 목록이 있습니다. 옮기면 고친 내용이 없어집니다." });
 
 async function save(app: App): Promise<void> {
   const rows = rowsNow().map((r) => ({ ...(r.id ? { id: r.id } : {}), name: r.name.trim(), is_below: r.is_below })).filter((r) => r.name);
