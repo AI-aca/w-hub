@@ -509,6 +509,30 @@
    ]
   },
   {
+   "action": "reviewScores",
+   "area": "scores_weekly",
+   "does": "실전특강 복습 테스트 읽기: 학기 × 과목, 줄 = 그 날 그 반 학생(반 이력) + 점수 있는 다른 학생, 열 = 1..review_n 차(점수·응시·빼기). 부록 A2",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "reviewSave",
+   "area": "scores_weekly",
+   "does": "복습 테스트 한 칸 저장(점수·응시 표시, from 충돌 확인, 차수 ≤ review_n, 반 = 본 날의 반, 학생·과목·차수 잠금)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "reviewPaste",
+   "area": "scores_weekly",
+   "does": "복습 테스트 붙여넣기(한 차수 한 열, 400줄까지, 전부 검사 뒤 쓰기)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
    "action": "focusData",
    "area": "scores_weekly",
    "does": "집중관리: n차 리포트 기준 반별 최종 하위 5명(담임)·교사별 과목 하위 3명, 기간 안 조치 기록 · 반별 표에 1지망 판단",
