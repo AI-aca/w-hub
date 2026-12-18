@@ -54,7 +54,7 @@ function block(b: J, at: string): TemplateResult {
       ${area(`${at} 선지`, arr(b.items).map(str).join("\n"), (s) => set(b, "items", s.split("\n")))}</div>`;
   }
   if (t === "box") return html`<div class="tx-b"><span class="note">보기 상자 · 첫 줄 = 제목</span>
-    ${area(`${at} 보기`, [str(b.title), ...arr(b.lines).map(str)].join("\n"), (s) => { const [h, ...ls] = s.split("\n"); set(b, "title", h ?? ""); set(b, "lines", ls); })}</div>`;
+    ${area(`${at} 보기`, [str(b.title), ...arr(b.lines).map(str)].join("\n"), (s) => { const [h, ...ls] = s.split("\n"); b.title = h ?? ""; set(b, "lines", ls); })}</div>`;
   if (t === "table") return html`<div class="tx-b"><span class="note">표 · 칸은 탭, 줄은 줄바꿈</span>
     ${area(`${at} 표`, arr(b.rows).map((r) => arr(r).map(str).join("\t")).join("\n"), (s) => set(b, "rows", s.split("\n").map((r) => r.split("\t"))))}</div>`;
   if (t === "figure") return html`<div class="tx-b note">그림(위치 ${arr(b.box).join(", ") || "없음"}${str(b.choice_label) ? ` · 선지 ${str(b.choice_label)}` : ""})</div>`;

@@ -13,7 +13,7 @@ const shot = shooter("naesin_ai_viewer");
 const TX = {
   kind: "문항", review: [],
   shared: [{ applies_to: "1", blocks: [{ type: "text", text: "가상 공통 자료" }] }],
-  questions: [{ number: "1", points: "3", continued: false, blocks: [{ type: "text", text: "가상 문제 글" }, { type: "choices", labels: ["①", "②"], items: ["가상 하나", "가상 둘"] }] }],
+  questions: [{ number: "1", points: "3", continued: false, blocks: [{ type: "text", text: "가상 문제 글" }, { type: "choices", labels: ["①", "②"], items: ["가상 하나", "가상 둘"] }, { type: "box", title: "가상 보기 제목", lines: ["가상 보기 줄"] }] }],
 };
 const PAGE = { page_key: "f1p1", seq: 1, status: "read", transcript: TX, transcript_edit: { ...TX, questions: [{ ...TX.questions[0], points: "4" }] }, edited_by: "가상 선생님", edited_at: "2026-12-01T00:00:00Z", ea: "가상-때" };
 type W = { fakeApp: (role: string) => never };
@@ -57,7 +57,7 @@ test("보기 권한: 원문 창은 '시험지 원문 보기' — 칸 모두 잠�
   const fields = d.locator("textarea, input");
   await expect(fields.first()).toBeVisible();
   const n = await fields.count();
-  expect(n, "공통 자료 적용 · 글 · 문항 번호 · 배점 · 이어짐 · 글 · 선지").toBe(7);
+  expect(n, "공통 자료 적용 · 글 · 문항 번호 · 배점 · 이어짐 · 글 · 선지 · 보기").toBe(8);
   for (let i = 0; i < n; i++) await expect(fields.nth(i)).toBeDisabled();
   await expect(d.getByLabel("원문 쪽")).toBeEnabled(); // 쪽 넘기기는 보기에도 필요
   await expect(d.getByRole("button", { name: "AI 원본으로" })).toHaveCount(0);
@@ -116,6 +116,23 @@ test("편집 권한: 칸에 글을 치면 [이 쪽 원문 저장]이 켜지고(�
   await btn.click();
   await expect.poll(() => saves.length).toBe(2);
   expect(errs, "console.error 0건").toEqual([]);
+});
+
+test("편집 권한: 보기 상자 둘째 줄을 처음 고칠 때 첫 글자가 사라지지 않고 커서도 그 자리 · 저장 단추 켜짐(검수 Rv296 꼭 1)", async ({ page }) => {
+  await start(page);
+  await openTx(page, "editor");
+  const d = page.getByRole("dialog", { name: "시험지 원문 보기·고치기" });
+  const btn = d.getByRole("button", { name: "이 쪽 원문 저장" });
+  await expect(btn).toBeDisabled(); // 아직 고치지 않음
+  const box = d.getByLabel("1번 문항 3번째 보기");
+  await expect(box).toHaveValue("가상 보기 제목\n가상 보기 줄");
+  await box.click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.press("Home"); // 둘째 줄 맨 앞 — 커서가 끝으로 튀면 뒤 글자가 줄 끝에 붙는다
+  await box.pressSequentially("새 ");
+  await expect(box).toHaveValue("가상 보기 제목\n새 가상 보기 줄");
+  await expect(box).toBeFocused();
+  await expect(btn).toBeEnabled();
 });
 
 test("보기 권한: 진행 확인이 미스매칭(meta)을 봐도 창을 띄우지 않음 · openMeta 도 열지 않음 — 편집 권한은 띄움(대조)", async ({ page }) => {
