@@ -16,9 +16,9 @@ const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../loca
 
 /** 메뉴마다 기대하는 왼쪽(원장 = 모든 권한): 묶음 제목 · 묶음별 줄 · 아래 칸 줄 */
 const MENUS = [
-  { key: "mock", nav: "모의고사 화면", menu: "모의고사", groups: [["입력", ["성적 입력", "시험 목록"]], ["성적 보기", ["종합성적", "순위별 정리", "성적표", "성적 추이"]]], bottom: ["모의고사 설정"] },
+  { key: "mock", nav: "모의고사 화면", menu: "모의고사", groups: [["입력", ["성적 입력", "시험 목록·만들기"]], ["성적 보기", ["종합성적", "순위별 정리", "성적표", "학생별 성적 추이"]]], bottom: ["모의고사 설정"] },
   { key: "naesin", nav: "내신 화면", menu: "내신", groups: [["내신 성적", ["성적 입력", "성적 통계", "학교별 추이", "학생별 추이", "우수자 명단"]], ["기출 분석", ["문항 입력", "문항 리포트", "출제 통계", "기출 시험 목록"]]], bottom: ["내신 설정"] },
-  { key: "class", nav: "실전특강 화면", menu: "실전특강", groups: [["수업", ["수업 현황", "시간표", "진도", "학생·반편성"]], ["성적 입력", ["성적 입력", "입력 현황"]], ["성적 보기·보내기", ["평가 대시보드", "실전특강 성적표", "학생 리포트", "집중관리", "과목 경보"]]], bottom: ["실전특강 설정"] },
+  { key: "class", nav: "실전특강 화면", menu: "실전특강", groups: [["수업", ["수업 진행 현황", "시간표", "진도", "학생·반편성"]], ["성적 입력", ["성적 입력", "미입력 현황"]], ["성적 보기·보내기", ["평가 대시보드", "실전특강 성적표", "학생 리포트", "집중관리", "과목 경보"]]], bottom: ["실전특강 설정"] },
 ] as const;
 
 /** 실전특강 설정에서 가상 과정·학기 하나(class.spec 과 같은 길) */
@@ -30,7 +30,7 @@ async function classTerm(page: Page) {
     await dlg.getByRole("button", { name: "저장" }).click();
     await expect(dlg).toHaveCount(0, { timeout: 10_000 });
   }
-  await expect(page.locator(".head h1")).toHaveText("수업 현황");
+  await expect(page.locator(".head h1")).toHaveText("수업 진행 현황");
 }
 
 test("준비: 영역 켜기", () => {

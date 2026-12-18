@@ -30,12 +30,12 @@ import { alertBadge, alertsMain } from "./alerts";
 type Need = "viewer" | "editor" | "admin";
 /** 왼쪽 화면 목록(12개, group '' = 바닥에 붙은 아래 칸). inner = 안쪽 탭 묶음(inner.ts) — 그 묶음의 탭 하나라도 볼 수 있으면 보이고, 누르면 볼 수 있는 첫 탭으로 */
 const SCREENS: { key: string; label: string; group: string; icon: string; area: string; need: Need; inner?: keyof typeof INNER }[] = [
-  { key: "overview", label: "수업 현황", group: "수업", icon: "dashboard", area: "class", need: "viewer" },
+  { key: "overview", label: "수업 진행 현황", group: "수업", icon: "dashboard", area: "class", need: "viewer" },
   { key: "summary", label: "시간표", group: "수업", icon: "calendar", area: "class", need: "viewer", inner: "timetable" },
   { key: "math", label: "진도", group: "수업", icon: "sigma", area: "class", need: "viewer", inner: "plan" },
   { key: "roster", label: "학생·반편성", group: "수업", icon: "users", area: "class", need: "viewer" },
   { key: "input", label: "성적 입력", group: "성적 입력", icon: "pencil", area: "scores_weekly", need: "viewer" },
-  { key: "status", label: "입력 현황", group: "성적 입력", icon: "bars", area: "scores_weekly", need: "viewer" },
+  { key: "status", label: "미입력 현황", group: "성적 입력", icon: "bars", area: "scores_weekly", need: "viewer" },
   { key: "dash", label: "평가 대시보드", group: "성적 보기·보내기", icon: "trend", area: "scores_weekly", need: "viewer" },
   { key: "mock", label: "실전특강 성적표", group: "성적 보기·보내기", icon: "list", area: "scores_weekly", need: "viewer" },
   { key: "report", label: "학생 리포트", group: "성적 보기·보내기", icon: "doc", area: "scores_weekly", need: "viewer" },

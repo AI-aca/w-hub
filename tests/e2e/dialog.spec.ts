@@ -47,7 +47,7 @@ test("준비: 영역 켜기 · 가상 과정·학기", async ({ page }) => {
     await dlg.getByRole("button", { name: "저장" }).click();
     await expect(dlg).toHaveCount(0, { timeout: 10_000 });
   }
-  await expect(page.locator(".head h1")).toHaveText("수업 현황");
+  await expect(page.locator(".head h1")).toHaveText("수업 진행 현황");
   term = /#\/weiz\/class\/([^/]+)/.exec(page.url())![1];
   expect(term).toBeTruthy();
 });
@@ -451,7 +451,7 @@ for (const [w, h] of [[1440, 900], [390, 844]] as const) {
 
 test("움직임 빈 자리(뼈대 10절): 탭·왼쪽 목록·저장 표시·좁은 목록·조건 줄·홈 숫자 카드 · 빈 상태 그림(표 칸에는 없음) — 변수 시간, 움직임 줄이기면 꺼짐", async ({ page }) => {
   await owner(page, `/#/weiz/class/${term}/overview`);
-  await expect(page.locator(".head h1")).toHaveText("수업 현황");
+  await expect(page.locator(".head h1")).toHaveText("수업 진행 현황");
   // 실제 화면: 왼쪽 화면 목록의 켜진 줄
   const on = page.locator("aside.side .item.on").first();
   await expect(on).toBeVisible();
@@ -491,7 +491,7 @@ for (const [w, h] of WIDTHS) {
   test(`알림 ${w}: 한 자리 · 머리 줄 안 가림 · 같은 알림 합침 · 앞의 성공 알림은 접음 · 실패 알림은 둘까지`, async ({ page }) => {
     await page.setViewportSize({ width: w, height: h });
     await owner(page, `/#/weiz/class/${term}/overview`);
-    await expect(page.locator(".head h1")).toHaveText("수업 현황");
+    await expect(page.locator(".head h1")).toHaveText("수업 진행 현황");
     // 화면이 쓰는 것과 같은 toast()(개발 서버의 같은 모듈)
     const say = (m: string, k = "ok") => page.evaluate(([m, k]) => import("/src/shared/ui/ui.ts").then((u) => u.toast(m, k as "ok")), [m, k]);
     const live = page.locator("#toasts .toast:not(.out)");
@@ -533,7 +533,7 @@ for (const [w, h] of WIDTHS) {
 
 test("알림: 실패 알림 둘이 남아 있어도 방금 난 성공 알림은 보임(가장 오래된 실패 알림이 '외 1건'으로 숨음 — #280 CI naesin_ai 270)", async ({ page }) => {
   await owner(page, `/#/weiz/class/${term}/overview`);
-  await expect(page.locator(".head h1")).toHaveText("수업 현황");
+  await expect(page.locator(".head h1")).toHaveText("수업 진행 현황");
   const shown = page.locator("#toasts .toast:not(.out):not(.more):visible");
   for (const m of ["가상 실패 가", "가상 실패 나"]) await page.evaluate((m) => import("/src/shared/ui/ui.ts").then((u) => u.toast(m, "bad")), m);
   await expect(shown).toHaveText([/가상 실패 가/, /가상 실패 나/]);
@@ -549,7 +549,7 @@ test("알림: 실패 알림 둘이 남아 있어도 방금 난 성공 알림은 
 });
 test("알림: 읽고 있는 알림(커서·마우스가 안에 있음)은 1초 뒤 새 알림이 와도 접히지 않고 커서도 그대로(#280 검수 1)", async ({ page }) => {
   await owner(page, `/#/weiz/class/${term}/overview`);
-  await expect(page.locator(".head h1")).toHaveText("수업 현황");
+  await expect(page.locator(".head h1")).toHaveText("수업 진행 현황");
   await page.evaluate(() => document.documentElement.style.setProperty("--toast-life", "10000ms"));
   const say = (m: string) => page.evaluate((m) => import("/src/shared/ui/ui.ts").then((u) => u.toast(m, "ok")), m);
   const shown = page.locator("#toasts .toast:not(.out):not(.more):visible");

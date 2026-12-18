@@ -105,7 +105,8 @@ export function honorMain(app: App): TemplateResult {
       <div class="sp"></div>
       ${canPush ? html`${pushWhy && subjOk ? html`<span class="note">${pushWhy}</span>` : nothing}
         <button class="btn" ?disabled=${!n || !!pushWhy} title=${pushWhy || "가린 이름 명단을 홈페이지 검토 대기로 보냅니다"}
-          @click=${() => pushHonorsList(app, nm)}>명단으로 홈페이지 보내기</button>` : nothing}
+          @click=${() => pushHonorsList(app, nm)}>명단으로 홈페이지 보내기</button>`
+        : app.ws === "weiz" ? html`<span class="note">홈페이지 보내기는 내신 관리 권한이 있는 분만 합니다.</span>` : nothing}
     </div></div></div>
     <div class="nr-mt" role="region" aria-label="우수자 숫자">${kpiGrid([{ k: `${cutText(H.cut)} 모두`, v: `${n}명` },
       ...on.map((g) => ({ k: GROUP_LABEL[g], v: `${countOf(g)}명` }))], on.length + 1 >= 5 ? 5 : 4)}</div>

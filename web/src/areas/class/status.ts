@@ -71,7 +71,7 @@ export function statusMain(app: App): TemplateResult {
   const cond = classCond(app, hasMine ? { summary: only ? "내 칸만" : "모든 칸", body: cf(html`<div class="seg" role="group" aria-label="보기">
     <button class=${only ? "" : "on"} aria-pressed=${only ? "false" : "true"} @click=${() => setOnly(false)}>모든 칸</button>
     <button class=${only ? "on" : ""} aria-pressed=${only ? "true" : "false"} @click=${() => setOnly(true)}>내 칸만</button></div>`) } : undefined);
-  return html`${head({ cond, title: "입력 현황",
+  return html`${head({ cond, title: "미입력 현황",
     chips: T.rows ? html`<span class="chip ok">완료 ${full}</span><span class="chip warn">일부 ${part}</span><span class="chip bad">미입력 ${none}</span>` : undefined,
     actions: html`${can(app, "scores_weekly", "admin") ? html`<button class="btn" @click=${() => void backup(app)}>엑셀로 내보내기</button>` : nothing}<button class="btn" @click=${() => void loadStatus(app)}>다시 불러오기</button>` })}
   <div class="content">${!T.rows ? (T.err ? failHere(T.err, () => void loadStatus(app)) : html`<div class="loading">불러오는 중…</div>`) : ss.length ? html`<div class="tbox"><table class="t st" aria-label="회차 × 반 입력 현황">

@@ -100,7 +100,7 @@ test("준비: 가상 과정 셋(학기 둘 · 학기 하나 · 학기 없음), �
 
 test("1440: 과정·학기는 왼쪽 위 칸에만 · 학기를 고르면 다른 화면으로 옮겨도 이어지고 주소에 남음 · 주소로 바로 열림 · 학기 없는 과정은 '(학기 없음)'", async ({ page }) => {
   await owner(page, `${S.tA1}/overview`);
-  await expect(page.getByRole("heading", { name: "수업 현황" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "수업 진행 현황" })).toBeVisible();
   await expect(top(page).getByLabel("과정", { exact: true })).toHaveValue(String(S.cA));
   await expect(top(page).getByRole("group", { name: "학기", exact: true }).getByRole("button", { name: "[1차]" })).toHaveAttribute("aria-pressed", "true");
   await expect(course(page), "과정 고르기는 한 곳").toHaveCount(1);
@@ -158,7 +158,7 @@ test("받기 전 '…' · 못 받으면 위 칸에 까닭 + [다시 시도] → 
   await expect(top(page).getByRole("alert")).toContainText("불러오지 못했습니다");
   await top(page).getByRole("button", { name: "다시 시도" }).click();
   await expect(course(page)).toHaveValue(String(S.cA));
-  await expect(page.getByRole("heading", { name: "수업 현황" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "수업 진행 현황" })).toBeVisible();
 });
 
 test("과정을 빨리 바꿀 때: 늦게 온 앞 과정 명단이 새 과정 화면에 섞이지 않음 · 학기를 빨리 바꿀 때 입력 현황 · 과정을 빨리 바꿀 때 설정의 반 쓰임 수도 같음(고침을 빼면 실패하게 꾸민 늦은 응답)", async ({ page }) => {
@@ -188,7 +188,7 @@ test("과정을 빨리 바꿀 때: 늦게 온 앞 과정 명단이 새 과정 �
   const isResp = (action: string, when: (b: J) => boolean) => page.waitForResponse((r) => { const b = r.url() === API ? r.request().postDataJSON() as J | null : null; return b?.action === action && when(b); });
   await late("weeklyStatus", (b) => b.term_id === S.tA1, { rows: [{ session_id: S.sA2, class_id: S.kA, total: 3, filled: 3, on_date: "2025-08-10", start_t: "10:00", week_label: "1주", subject_id: null, staff_id: null }], mine: null, me_staff: null });
   await page.goto(`/#/weiz/class/${S.tA1}/status`);
-  await expect(page.getByRole("heading", { name: "입력 현황" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "미입력 현황" })).toBeVisible();
   const late1 = isResp("weeklyStatus", (b) => b.term_id === S.tA1);
   await termBtn(page, "[2차]").click();
   await expect.poll(() => hash(page)).toBe(`#/weiz/class/${S.tA2}/status`);
@@ -306,12 +306,12 @@ test("3차 점검 C-7: 설정 권한이 없는 분(수업 editor)이 학기 없�
   await page.goto("/");
   await loginAs(page, "cpick-ed@test.kr", "가상수업입력");
   await page.goto(`/#/weiz/class/${S.tA2}/overview`);
-  await expect(page.getByRole("heading", { name: "수업 현황" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "수업 진행 현황" })).toBeVisible();
   await course(page).selectOption(String(S.cC));
   await expect(page.locator("#toasts")).toContainText("이 과정에 아직 학기가 없습니다. 원장님께 요청하세요.");
   expect(hash(page), "주소 그대로").toBe(`#/weiz/class/${S.tA2}/overview`);
   await expect(course(page), "과정 칸도 지금 과정으로 돌아옴").toHaveValue(String(S.cA));
-  await expect(page.getByRole("heading", { name: "수업 현황" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "수업 진행 현황" })).toBeVisible();
 });
 
 test("학기를 찾을 수 없는 화면에서도 왼쪽 화면 목록 줄은 기본 학기로 가는 길(빈 # 링크 없음)", async ({ page }) => {

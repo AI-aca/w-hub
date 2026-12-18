@@ -4,6 +4,8 @@
 import { execFileSync } from "node:child_process";
 import type { APIRequestContext } from "@playwright/test";
 import { API, SIGN, WEB } from "./urls";
+import { DEFAULT_SCORING, gateByStage, scoreByStage } from "../../supabase/functions/api/lib/admission_score";
+import { makeExtract, rng } from "../server/wadmission/gen";
 
 export type J = Record<string, any>;
 export const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
@@ -143,6 +145,14 @@ export async function seedNormal(rq: APIRequestContext, owner: string, me: J): P
   for (const r of rowsA) await c("admProfileSave", { track_id: r.track_id, ver: 0, target_school: "가상과고", math_teacher: "가상수학", science_teacher: "가상과학" });
   const iq = JSON.stringify([1, 2].map((i) => ({ qNum: String(i), mainCategory: "가상 대분류", subCategory: `가상 중분류 ${i}`, subTitle: `가상 소제목 ${i}`,
     mainQuestion: `가상 면접 질문 ${i} 입니다?`, intention: `가상 출제 의도 ${i}`, tailQuestions: [`가상 꼬리 질문 ${i}`] })));
+  // 생기부 진단 한 건(첫 학생, 1-2까지): 진단 결과표·채점 근거(산정근거)까지 닿게(찾기 시험 117 E2·E3 — 진단 결과가 없어 재지 못하던 것). 점수는 계산 모듈 그대로
+  const dx = { ...scoreByStage(makeExtract(rng(117), true), "A", DEFAULT_SCORING) }, gate = gateByStage(makeExtract(rng(117), true), "A");
+  const jq = (v: unknown) => `'${JSON.stringify(v).replace(/'/g, "''")}'::jsonb`;
+  sql(`insert into admission.record_files (student_id, stage, storage_path, file_name, file_size, parsed_text, parsed_at, uploaded_by, uploaded_at)
+         values ('${ids[0]}', 'A', '${ids[0]}/1_A_audit.pdf', '[생기부] 가상학생 1학년 2학기까지.pdf', 512345, '가상 생기부 글자', now(), 'owner@test.kr', now());
+       insert into admission.diagnoses (student_id, record_file_id, stage, total, gate_status, extracted_json, scores_json, advice_json, model, created_by, created_by_role, created_at)
+         select '${ids[0]}', f.id, 'A', ${dx.currentTotal}, '${gate.status}', '{}'::jsonb, ${jq({ ...dx, gate })}, '{"summary":"가상 종합 의견입니다."}'::jsonb, 'test-model', 'owner@test.kr', 'admin', now()
+         from admission.record_files f where f.student_id = '${ids[0]}'`);
   sql(`insert into admission.interviews (track_id, kind, questions_json, model, created_by) values (${rowsA[0].track_id}, 'ps', '${iq}'::jsonb, 'test-model', 'owner@test.kr')`);
   // 작업공간 B: 학생 3명 + 외고·국제고 등록(입시 학년도 = 올해 + 1)
   const idsB: string[] = [];

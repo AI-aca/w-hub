@@ -19,7 +19,7 @@ import { downloadXlsx, type Sheet } from "../../shared/core/xlsx";
 import { type App, can } from "../../shell/app";
 import { deniedMain } from "../../shell/denied";
 import { head } from "../../shell/layout";
-import { rejected, sciSetCards, setSaveState, svSet } from "./sciset";
+import { rejected, schoolAddGo, sciSetCards, setSaveState, svSet } from "./sciset";
 import { grow } from "../../shared/ui/textbox";
 import { ciqSettingsTab } from "./common_iq";
 import { isFo } from "./fowords";
@@ -170,7 +170,7 @@ export function settingsMain(app: App): TemplateResult {
   if (!S.data) return html`${hd}<div class="loading">불러오는 중…</div>`;
   const fo = app.ws === "yonsei", prompts = myPrompts().length ? promptCard(app) : nothing;
   if (part === "essay") return html`${hd}<div class="content">${sciSetCards(app, "essay")}${prompts}</div>`;
-  if (part === "apply") return html`${hd}<div class="content">${backupCard(app)}${splitCard(app)}${sciSetCards(app, "sms")}</div>`;
+  if (part === "apply") return html`${hd}<div class="content">${schoolAddGo(app)}${backupCard(app)}${splitCard(app)}${sciSetCards(app, "sms")}</div>`;
   if (part === "interview") {
     // 작업공간 B: 공통면접질문 갈래(54번 E-11). 공통과제(E-6)는 예전 이 탭에서 찾던 분께 옮긴 곳을 한 줄로 알린다
     if (!fo) return html`${hd}<div class="content">${prompts}</div>`;
@@ -252,7 +252,7 @@ function elsewhereCard(app: App): TemplateResult {
       <li><b>학생 보관·끝낸 학생</b>: 생기부 목록에서만 숨긴 학생은 아래 '숨긴 학생' 표에서 다시 보이게 합니다. W-HUB 전체에서 빼는 보관은 ${can(app, "students", "viewer") ? html`<a href=${href(app.ws, "students")}>학생</a>` : "학생"} › 학생 한 명의 [보관]·[보관 해제](완전 삭제 대신 보관), 입시 관리를 끝낸 학생은 입시 목록 조건 줄의 '끝낸(지난 학년도) 학생도 보기'로 봅니다.</li>
       <li><b>비밀번호 변경</b>: 없습니다. 구글 계정으로 로그인합니다.</li>
       <li><b>AI 키·모델</b>: 원장님이 서버 설정에 직접 넣습니다(화면에서 받지도 보이지도 않습니다).</li>
-      <li><b>다른 설정 화면에 있는 것</b>: 자소서 문항·글자수와 자소서 AI 지시문은 <a href=${href(app.ws, "essay", "settings")}>자소서 설정</a>, 예상질문 AI 지시문${app.ws === "yonsei" ? "·공통면접질문" : ""}은 <a href=${href(app.ws, "interview", "settings")}>면접 설정</a>,${app.ws === "yonsei" ? html` 공통과제는 면접 › <a href=${href(app.ws, "interview", "assign")}>공통과제</a>,` : nothing} 엑셀 백업·나눠 내려받기·문자 추가 안내는 <a href=${href(app.ws, "apply", "settings")}>지원·합격 설정</a>에 있습니다.</li>
+      <li><b>다른 설정 화면에 있는 것</b>: ${app.ws === "yonsei" ? "학교" : "과학고"} 목록(새 학교 추가)·자소서 문항·글자수와 자소서 AI 지시문은 <a href=${href(app.ws, "essay", "settings")}>자소서 설정</a>, 예상질문 AI 지시문${app.ws === "yonsei" ? "·공통면접질문" : ""}은 <a href=${href(app.ws, "interview", "settings")}>면접 설정</a>,${app.ws === "yonsei" ? html` 공통과제는 면접 › <a href=${href(app.ws, "interview", "assign")}>공통과제</a>,` : nothing} 엑셀 백업·나눠 내려받기·문자 추가 안내는 <a href=${href(app.ws, "apply", "settings")}>지원·합격 설정</a>에 있습니다.</li>
     </ul>
   </div></div>`;
 }

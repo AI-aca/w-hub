@@ -362,7 +362,7 @@ test("엑셀 백업 권한(결정 4): 보기·입력 권한은 단추가 없고 
     await loginAs(page, email);
     await expect(page.getByRole("navigation", { name: "메뉴" })).toBeVisible();
     await page.goto(`/#/weiz/class/${S.term}/status`);
-    await expect(page.getByRole("heading", { name: "입력 현황" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "미입력 현황" })).toBeVisible();
     await expect(page.getByRole("button", { name: "다시 불러오기" })).toBeVisible();
     return { page, ctx };
   };
@@ -385,7 +385,7 @@ test("엑셀 백업 권한(결정 4): 보기·입력 권한은 단추가 없고 
 
 test("엑셀 백업: 내려받은 .xlsx 의 시트 6개와 내용", async ({ page }) => {
   await ownerAt(page, "status");
-  await expect(page.getByRole("heading", { name: "입력 현황" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "미입력 현황" })).toBeVisible();
   const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "엑셀로 내보내기", exact: true }).click()]);
   expect(dl.suggestedFilename()).toMatch(/^실전특강_.+_백업_\d{8}\.xlsx$/);
   const path = await dl.path();

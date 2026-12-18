@@ -188,6 +188,7 @@ export function openClassLog(app: App, screen: LogScreen, after: () => Promise<v
     subtitle: [SCREEN_KO[screen], course, byCourse ? "" : term, scope.extra ?? ""].filter(Boolean).join(" · "),
     empty: "이 화면에서 바뀐 내역이 아직 없습니다.",
     get note() { return box.note; },
+    undoDenied: undoable && !edit ? `되돌리기는 ${screen === "weekly" ? "실전특강 성적 입력" : "수업 편집"} 권한이 있는 분만 할 수 있습니다. 필요하면 원장님께 권한을 요청해 주세요.` : undefined,
     load: async (): Promise<HistoryRow[]> => {
       const r = await api<{ ready: boolean; rows: LogRow[] }>("classLog", { ...(byCourse ? { course_id: S.courseId } : { term_id: S.termId }), screen: SERVER_SCREEN[screen], ...where, limit: 100 });
       if (!r.ready) box.note = "바뀐 내역 저장을 아직 쓸 수 없어 반 이동 내역만 보입니다.";
@@ -196,7 +197,7 @@ export function openClassLog(app: App, screen: LogScreen, after: () => Promise<v
         target: [l.target_ko, l.label, l.name].filter(Boolean).join(" · "),
         field: l.field_ko === l.target_ko ? "" : l.field_ko,
         diff: `${l.before_ko} → ${l.after_ko}`,
-        undoable: edit && l.can_undo,
+        undoable: l.can_undo,
       }));
     },
     onUndo: edit && undoable ? async (row, send) => {

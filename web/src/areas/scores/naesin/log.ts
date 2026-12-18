@@ -25,6 +25,7 @@ export function openNaesinLog(app: App): void {
     subtitle: sub,
     empty: "바뀐 내역이 없습니다.",
     note: "최근 300건. 되돌리기는 그 학생 줄(칸)의 가장 최근 기록부터 됩니다. 되돌린 것도 기록에 남고 다시 되돌릴 수 있습니다.",
+    undoDenied: ed ? undefined : "되돌리기는 내신 성적 입력 권한이 있는 분만 할 수 있습니다. 필요하면 원장님께 권한을 요청해 주세요.",
     load: async (): Promise<HistoryRow[]> => {
       const r = await api<{ rows: Log[] }>("naesinLog", { id });
       return r.rows.map((l) => {

@@ -177,7 +177,7 @@ test("1-5: 수업의 관리 화면(평가 설정)을 보기만 선생님이 직�
   await shot2(page, "Q97_1-5_수업_평가설정_권한없음");
   await page.goto(`/#/weiz/class/${S.term}/nothing`);
   await expect(card).toHaveAttribute("data-kind", "missing");
-  await card.getByRole("link", { name: "‘수업 현황’ 화면으로 가기" }).click();
+  await card.getByRole("link", { name: "‘수업 진행 현황’ 화면으로 가기" }).click();
   await expect(page).toHaveURL(new RegExp(`#/weiz/class/${S.term}/overview$`));
   await expect(page.getByTestId("denied")).toHaveCount(0);
   // 학기 없이 들어와도(학기 번호를 고르는 사이에) 안내가 사라지지 않음

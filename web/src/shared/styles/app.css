@@ -489,7 +489,7 @@ dialog>.dh{margin-bottom:var(--net-h,0px)}
 .net-band{background:var(--bad-soft);color:var(--bad);border-bottom-color:var(--bad-line)}
 .net-conn{background:var(--warn-soft);color:var(--warn);border-bottom-color:var(--warn-line);font-size:var(--fs-s);padding:var(--sp-1) var(--sp-4)}
 /* 주소를 바꿔 불러오는 동안: 앞 자료는 두되 옅게(지금 자료로 착각하지 않게), 빈 상태 글('없습니다'·'고르세요')은 가림 */
-main.main[data-net=load]>:not(.head):not(.sidebtn){opacity:.55;transition:opacity var(--dur-fast) var(--ease-out)}
+main.main[data-net=load]>:not(.head):not(.sidebtn):not(.schips){opacity:.55;transition:opacity var(--dur-fast) var(--ease-out)}
 main.main[data-net=load] .empty{visibility:hidden}
 /* 누른 단추·링크·탭: 응답이 올 때까지 바쁜 모양(다시 눌리지 않음 — net.ts) */
 [aria-busy=true]:is(button,a,[role=tab],select){cursor:progress;opacity:.7}
@@ -959,11 +959,17 @@ table.g.st .stc{min-height:24px}
   .cond .sel{max-width:100%}
 }
 /* 휴대폰(767px 아래): 접힌 왼쪽은 아예 숨기고 본문 위 [화면 목록] 단추로 펼친다(펼치면 본문 위에 겹침) */
-.sidebtn{display:none}
+.sidebtn,.schips{display:none}
 @media (max-width:767px){
   .side.mini{display:none}
   .sidebtn{display:inline-flex;align-items:center;gap:var(--sp-dense);align-self:flex-start;flex:none;margin:var(--sp-2) var(--sp-4) 0;height:34px;padding:0 var(--sp-3);border:1px solid var(--line);border-radius:var(--r-m);background:var(--panel);color:var(--ink2);font-size:var(--fs-m);font-weight:600}
   .sidebtn svg{width:16px;height:16px}
+  /* 화면 바로가기 줄(layout.ts sideRow): [화면 목록] + 화면 칸들, 옆으로 밀고 넘치면 오른쪽 끝 칸이 잘려 보임 */
+  .schips{display:flex;align-items:center;gap:var(--sp-1);flex:none;overflow-x:auto;scrollbar-width:none;padding:var(--sp-2) var(--sp-4) 0}
+  .schips .sidebtn{margin:0}
+  .schip{display:inline-flex;align-items:center;flex:none;height:34px;padding:0 var(--sp-3);border:1px solid var(--line);border-radius:var(--r-pill);background:var(--panel);color:var(--ink2);font-size:var(--fs-m);font-weight:600;white-space:nowrap;text-decoration:none}
+  .schip.on{background:var(--brand-soft);border-color:var(--brand);color:var(--brand)}
+  .schip.off{opacity:.55}
 }
 .side-empty{padding:var(--sp-2)}
 .htitle-sub{font-size:var(--fs-m);font-weight:600;color:var(--ink2);margin-left:var(--sp-dense)}

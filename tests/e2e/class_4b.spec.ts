@@ -197,7 +197,7 @@ test("성적 열람 전용 강사: 남의 칸을 열어도 담당 안내 배너�
 
 test("입력 현황: 목록 표 · 담당 강사는 처음에 [내 칸만] · 칸에 과목·담당 · 단추 이름", async ({ page }) => {
   await as(page, T1, "가상강사일", "status");
-  await expect(page.getByRole("heading", { name: "입력 현황" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "미입력 현황" })).toBeVisible();
   const cond = page.locator(".cond");
   await expect(cond.getByRole("button", { name: "내 칸만" })).toHaveAttribute("aria-pressed", "true");
   const table = page.locator("table.t.st");
@@ -431,7 +431,7 @@ test("사진: 평가 7화면(1440·1280·390) · 성적 입력 바뀐 내역 옆
   await owner(page, "status");
   const snap = async (name: string, w: number) => { await page.setViewportSize({ width: w, height: 900 }); await page.waitForTimeout(200); await page.screenshot({ path: `${dir}/${name}_${w}.png`, fullPage: true }); };
   const screens: [string, string, string][] = [
-    ["input", `input/${S.sess[0].alg}/${S.A}`, "성적 입력"], ["status", "status", "입력 현황"], ["dash", `dash/${S.A}`, "평가 대시보드"],
+    ["input", `input/${S.sess[0].alg}/${S.A}`, "성적 입력"], ["status", "status", "미입력 현황"], ["dash", `dash/${S.A}`, "평가 대시보드"],
     ["mock", "mock", "실전특강 성적표"], ["report", `report/${S.A}/1`, "학생 리포트"], ["focus", "focus/class", "집중관리"], ["alerts", "alerts/class", "과목 경보"]];
   for (const [name, path, heading] of screens) {
     await page.setViewportSize({ width: 1440, height: 900 });

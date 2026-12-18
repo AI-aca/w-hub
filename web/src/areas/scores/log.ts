@@ -29,7 +29,8 @@ export function openMockLog(app: App, id: number): void {
     filters: FILTERS,
     empty: "바뀐 내역이 없습니다. [성적 입력]·[모의고사 설정]에서 칸을 바꾸면 여기에 남습니다.",
     note: adm ? "새것부터 200건씩 봅니다. 점수 칸의 바뀐 내역(입력·붙여넣기·되돌리기·엑셀 가져오기)은 그 칸이 그 뒤에 또 바뀌지 않았을 때만 되돌릴 수 있습니다. 모의고사 설정 기록은 보기만 합니다."
-      : "새것부터 200건씩 봅니다. 되돌리기는 관리 권한이 있는 분만 할 수 있습니다.",
+      : "새것부터 200건씩 봅니다.",
+    undoDenied: adm ? undefined : "되돌리기(그 시점으로 되돌리기)는 모의고사 관리 권한이 있는 분만 할 수 있습니다. 필요하면 원장님께 권한을 요청해 주세요.",
     load: async ({ filter, more }) => {
       const r = await api<{ rows: Row[]; next_before_id: number | null }>("mockLog", { id, v: 2, ...(filter ? { kind: filter } : {}), ...(more && next ? { before_id: next } : {}) });
       next = r.next_before_id;

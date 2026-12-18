@@ -50,7 +50,7 @@ function menuBar(app: App, menus: MenuDef[]): { bar: TemplateResult; adm: Templa
     try { if (here) localStorage.setItem(LAST_KEY + g, on); last = localStorage.getItem(LAST_KEY + g) ?? ""; } catch { /* 저장 불가 브라우저 */ }
     const first = ms.find((m) => m.key === last) ?? ms[0];
     out.push(html`<span class="mgrp" role="group" aria-label=${g} title=${g}><span class="mgl" aria-hidden="true">${g}</span>${ms.map((m) => link(m))}</span><a class="mfold ${here ? "on" : ""}" href=${href(app.ws, first.key)} aria-current=${here ? "page" : "false"}>${g}</a>`);
-    if (here) sub = html`<nav class="msub" aria-label=${`${g} 묶음`} @click=${(e: Event) => menuTap(app, e)}>${ms.map((m) => link(m))}</nav>`;
+    if (here) sub = html`<nav class="msub" aria-label=${`${g} 묶음`}>${ms.map((m) => link(m))}</nav>`;
   }
   document.body.classList.toggle("msub-on", sub !== nothing);
   return { bar: html`${out}`, adm, sub };
@@ -107,7 +107,7 @@ const screenOf = (h: string) => (h || "#").split("?")[0];
 const here = () => screenOf(location.hash);
 narrowMq?.addEventListener("change", () => { narrowOpen = ""; lastApp?.redraw(); });
 function toggleMini(app: App): void {
-  if (narrowMq?.matches) { narrowOpen = narrowOpen ? "" : here(); arrive = ""; app.redraw(); return; }
+  if (narrowMq?.matches) { narrowOpen = narrowOpen ? "" : here(); app.redraw(); return; }
   mini = !mini;
   try { localStorage.setItem(MINI_KEY, mini ? "1" : "0"); } catch { /* 저장 불가 브라우저 */ }
   app.redraw();
@@ -116,8 +116,6 @@ function toggleMini(app: App): void {
  *  그 칸의 고르기(실전특강 과정·학기)를 화면 조건 줄 맨 앞으로 옮기는 데 쓴다 — 같은 고르기가 두 곳에 있지 않게 */
 export function sideFolded(): boolean {
   if (!narrowMq?.matches) return mini;
-  // 위 띠에서 막 고른 메뉴(휴대폰): 화면이 그 메뉴를 그리는 동안 이미 펼친 것으로 센다(본문이 먼저 그려지고 layout 이 펼침 — 그 사이 고르기가 조건 줄에 갔다 오지 않게)
-  if (arrive && phoneMq?.matches && menuOf(location.hash) === arrive) return false;
   return !narrowOpen || narrowOpen !== here();
 }
 // 좁은 화면에서 펼친 왼쪽의 항목(a.item)을 고르면 저절로 닫는다(주소가 안 바뀌는 고르기도 본문을 가리지 않게). 넓은 화면은 그대로.
@@ -125,7 +123,6 @@ export function sideFolded(): boolean {
 function closeOver(app: App): void {
   if (!narrowMq?.matches || !narrowOpen) return;
   narrowOpen = "";
-  arrive = "";
   app.redraw();
 }
 // Esc: 창(dialog)이 떠 있으면 창이 먼저 받는다(창만 닫힘)
@@ -137,28 +134,13 @@ function closeOnPick(app: App, ev: Event): void {
   if (!narrowMq?.matches || !narrowOpen) return;
   if (!(ev.target as Element | null)?.closest?.("a.item")) return;
   narrowOpen = "";
-  arrive = "";
   app.redraw();
 }
-/* 휴대폰(767px 아래)은 접힌 왼쪽이 아예 숨어, 위 띠에서 메뉴를 고른 뒤 [화면 목록]을 한 번 더 눌러야 화면을 골랐다(찾기 시험 390 '3번 넘음'의 네 번째 누름).
-   위 띠에서 메뉴를 고르면 그 메뉴의 화면 목록을 펼친 채 연다 — 홈 → 메뉴 → 줄 두 번. 줄을 고르면 곧 닫혀 본문이 보인다(closeOnPick).
-   768~1099 는 접혀도 아이콘 줄이 남아 바로 누를 수 있으므로 그대로. 메뉴가 처음 화면으로 주소를 바꿔 적어도(replaceHash — 코드가 쏜 hashchange 는 isTrusted 가 아님)
-   펼친 채 따라가고, 사람이 다른 메뉴로 옮기면 펼치기 예약을 지운다 */
-const phoneMq = typeof matchMedia === "function" ? matchMedia("(max-width:767px)") : null;
-let arrive = ""; // 위 띠에서 고른 메뉴(그 메뉴의 왼쪽 목록이 그려지면 펼침)
-const menuOf = (h: string) => h.replace(/^#\/?/, "").split(/[/?]/)[1] ?? "";
-function menuTap(app: App, ev: Event): void {
-  if (!phoneMq?.matches) return;
-  const a = (ev.target as Element | null)?.closest?.("a[href]");
-  if (!a) return;
-  const to = a.getAttribute("href") ?? "";
-  arrive = menuOf(to);
-  if (to === location.hash) app.redraw(); // 주소가 같으면 hashchange 가 없다 — 지금 그대로 펼친다
-}
+/* 휴대폰(767px 아래): 접힌 왼쪽은 숨고, 본문 맨 위에 [화면 목록] + 그 메뉴 화면 이름을 가로로 미는 한 줄(.schips, 아래 layout)을 둔다.
+   메뉴를 고르면 첫 화면이 덮이지 않은 채 열리고(목록을 펼친 채 열지 않음 — 찾기 시험 117 '390 덮음'), 다른 화면도 그 줄에서 한 번에 간다(홈 → 메뉴 → 화면 2번).
+   코드가 쏜 주소 바꿈(replaceHash 등, isTrusted 아님)은 펼친 목록을 따라가게 한다 */
 if (typeof addEventListener === "function") addEventListener("hashchange", (e) => {
-  const now = here();
-  if (!e.isTrusted) { if (narrowOpen && narrowOpen === screenOf(new URL(e.oldURL).hash)) narrowOpen = now; return; }
-  if (arrive && menuOf(now) !== arrive) arrive = "";
+  if (!e.isTrusted && narrowOpen && narrowOpen === screenOf(new URL(e.oldURL).hash)) narrowOpen = here();
 });
 
 /* 머리의 경로·제목은 화면마다 손으로 쓰지 않고 왼쪽 화면 목록 정의 한 곳에서 나온다(화면_기준 3장 3번, 12-11 총괄 결정):
@@ -265,8 +247,8 @@ export function layout(app: App, view: View, onLogout: () => void): TemplateResu
   lastApp = app;
   const narrow = !!narrowMq?.matches;
   if (narrowOpen && narrowOpen !== here()) narrowOpen = "";
-  // 위 띠에서 고른 메뉴의 화면 목록이 그려지면 펼친 채(휴대폰만 — 위 menuTap)
-  if (arrive && phoneMq?.matches && view.side && app.route.menu === arrive) { narrowOpen = here(); arrive = ""; }
+  const chips = view.side ? navList : null;
+  navList = null;
   const folded = narrow ? !narrowOpen : mini;
   const mb = menuBar(app, menus);
   queueFit();
@@ -278,7 +260,7 @@ export function layout(app: App, view: View, onLogout: () => void): TemplateResu
         @click=${() => { location.hash = href(w.id, "home"); }}>${w.name}</button>`)}</div>${pickMenu({ id: "ws-pick", name: "작업공간 바꾸기", cls: "ws-pick",
         items: wss.map((w) => ({ key: w.id, label: w.name })), on: app.ws, onPick: (k) => { location.hash = href(k, "home"); }, redraw: () => app.redraw() })}`
       : html`<span class="chip wsname" title=${wss[0]?.name ?? ""}>${wss[0]?.name}</span>`}
-    <nav class="menu" aria-label="메뉴" @click=${(e: Event) => menuTap(app, e)}><div class="mlist">${mb.bar}</div>${mb.adm}</nav>
+    <nav class="menu" aria-label="메뉴"><div class="mlist">${mb.bar}</div>${mb.adm}</nav>
     <div class="sp"></div>
     ${guideBtn(app)}
     <div class="me">
@@ -294,7 +276,7 @@ export function layout(app: App, view: View, onLogout: () => void): TemplateResu
       <div class="s0"><button class="tog" @click=${() => toggleMini(app)} title=${folded ? "화면 목록 펼치기" : "화면 목록 접기"}
         aria-label=${folded ? "화면 목록 펼치기" : "화면 목록 접기"} aria-expanded=${!folded}>${icon("panel")}</button></div>
       ${view.side}</aside>` : nothing}
-    <main class="main">${view.side && narrow && folded ? html`<button class="sidebtn" @click=${() => toggleMini(app)} aria-expanded="false">${icon("panel")}<span>화면 목록</span></button>` : nothing}${view.main}</main>
+    <main class="main">${view.side && narrow && folded ? sideRow(app, chips) : nothing}${view.main}</main>
     ${view.side && narrow && !folded ? html`<div class="side-scrim" aria-hidden="true" @click=${() => closeOver(app)}></div>` : nothing}
   </div>`;
 }
@@ -304,6 +286,17 @@ export function layout(app: App, view: View, onLogout: () => void): TemplateResu
  *  아래 칸(bottom, .s3, 바닥에 붙음) = 'OO 설정'·'사용 안내'(OO = 위 띠 메뉴 이름).
  *  묶음이 둘 이상이면 줄 수와 상관없이 묶음 제목을 늘 그린다(항목과 모양이 다르고 누를 수 없음). 권한 없는 화면은 부르는 쪽이 빼고 넘긴다.
  *  켜진 줄(on)의 이름·묶음이 머리의 제목·경로가 된다(위 navOn). 아래 칸 줄의 경로는 위 메뉴 이름만. */
+/** 휴대폰 본문 맨 위 한 줄(화면_기준 8절): [화면 목록](묶음 이름까지 든 전체 목록 펼치기) + 왼쪽 목록 줄 이름 그대로의 칸(설정 줄은 맨 끝).
+ *  지금 화면 칸은 켜짐 표시(.on)이고 줄 안에서 보이는 자리로 민다(keepOn). 넘치면 오른쪽 끝 칸이 잘려 보인다. 768 위에서는 CSS 가 숨긴다.
+ *  왼쪽이 screenNav 가 아닌 화면(학생 한 명의 명단 등)은 [화면 목록] 단추만 */
+function sideRow(app: App, chips: NavLink[] | null): TemplateResult {
+  const btn = html`<button class="sidebtn" @click=${() => toggleMini(app)} aria-expanded="false">${icon("panel")}<span>화면 목록</span></button>`;
+  if (!chips?.length) return btn;
+  return html`<nav class="schips" aria-label="화면 바로가기" ${keepOn(here())}>${btn}${chips.map((i) => i.off
+    ? html`<span class="schip off" aria-disabled="true" title=${i.off}>${i.label}</span>`
+    : html`<a class="schip ${i.on ? "on" : ""}" href=${i.href} aria-current=${i.on ? "page" : "false"}>${i.label}</a>`)}</nav>`;
+}
+let navList: NavLink[] | null = null; // 이번 그림의 왼쪽 목록 줄(screenNav 가 적고 layout 이 읽어 지움 — navOn 과 같은 방식)
 export interface NavLink { href: string; label: string; icon: string; on: boolean; badge?: string | number; off?: string }
 export function screenNav(groups: { title?: string; items: NavLink[] }[], o: { top?: TemplateResult; bottom?: NavLink[]; label?: string } = {}): TemplateResult {
   const gs = groups.filter((g) => g.items.length);
@@ -312,6 +305,7 @@ export function screenNav(groups: { title?: string; items: NavLink[] }[], o: { t
   // 묶음 이름이 화면 이름과 같으면(실전특강 [성적 입력] › 성적 입력) 경로는 위 메뉴만 — 경로에 화면 이름을 되풀이하지 않는다(3장 3번)
   for (const g of gs) for (const i of g.items) if (i.on) navOn = { group: titled && g.title !== i.label ? g.title : undefined, label: i.label };
   for (const i of bottom) if (i.on) navOn = { label: i.label };
+  navList = [...gs.flatMap((g) => g.items), ...bottom];
   // 가운데·아래 칸은 한 길잡이(nav) 안에 둔다 — 화면 목록 하나를 두 덩이로 나눠 읽히지 않게(가운데만 굴러가고 아래 칸은 바닥에 붙음)
   // 제목이 있는 묶음은 role=group + aria-labelledby 로 감싸 화면 읽기 프로그램도 묶음 경계를 읽는다(검수 L-4). 제목 id 는 화면 안에서 겹치지 않게 차례 번호
   return html`${o.top ? html`<div class="s1 mtop">${o.top}</div>` : nothing}<nav class="snav" aria-label=${o.label ?? "화면 목록"}><div class="s2 tight">${gs.map((g, n) => titled && g.title

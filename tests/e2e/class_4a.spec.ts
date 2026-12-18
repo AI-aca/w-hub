@@ -281,7 +281,7 @@ test("사진: 바뀐 화면(1440·1280·390) · 바뀐 내역 옆 창 · 충돌 
   test.skip(!dir, "SHOTS_4A 가 없으면 찍지 않는다");
   await owner(page, "overview");
   const snap = async (name: string, w: number) => { await page.setViewportSize({ width: w, height: 900 }); await page.waitForTimeout(150); await page.screenshot({ path: `${dir}/${name}_${w}.png`, fullPage: true }); };
-  for (const [path, heading] of [["overview", "수업 현황"], ["summary", "시간표"], ["detail", "시간표"], ["math", "진도"], ["science", "진도"], ["roster", "학생·반편성"], ["setup", "실전특강 설정"], ["rules", "실전특강 설정"]]) {
+  for (const [path, heading] of [["overview", "수업 진행 현황"], ["summary", "시간표"], ["detail", "시간표"], ["math", "진도"], ["science", "진도"], ["roster", "학생·반편성"], ["setup", "실전특강 설정"], ["rules", "실전특강 설정"]]) {
     await page.goto(`/#/weiz/class/${S.term}/${path}`);
     await expect(page.getByRole("heading", { name: heading })).toBeVisible();
     await expect(page.locator(".loading")).toHaveCount(0);
