@@ -418,3 +418,74 @@ Deno.test("주간 기록 움직임: 복습 충돌 고르기 · 항목별 · 입�
   await c.openCell(1, 7, 11);
   eq([c.st.view, c.st.pick, S.log.at(-1)], ["week", { termId: 9, classId: 1, subjectId: 7, weekId: 11 }, ["weekSheet", { term_id: 9, class_id: 1, subject_id: 7, week_id: 11 }]]);
 });
+
+// ── 반편성 움직임(model/board_ctl.ts) — 가짜 서버로
+import { boardCtl } from "../../web/src/areas/class/model/board_ctl.ts";
+
+Deno.test("반편성 움직임: 끌어 놓기 → 옮기기 창 · 검사 글은 누른 뒤 · 저장되면 닫고 다시 받기 · 409 는 닫고 알림 · 정원(서버) 까닭은 창에", async () => {
+  const A = stu("a", "가"), B2 = stu("b", "나");
+  let mode = "ok";
+  const BOARD = (): BoardNow => ({ ok: true, on_date: "2026-10-01", classes: [
+    { id: 1, name: "가반", cap: null, rank_grp: "", active: true, count: 1 }, { id: 2, name: "나반", cap: 5, rank_grp: "", active: true, count: 1 }],
+    rows: [brow(A, 1), brow(B2, 2, [], { status: "paused" })] });
+  const S = fakeServer({
+    classBoard: () => BOARD(),
+    classMove: () => {
+      if (mode === "conflict") throw Object.assign(new Error("다른 분이 먼저 이 학생을 고쳤습니다. 새로 불러온 뒤 다시 하세요."), { code: "conflict", status: 409 });
+      if (mode === "full") throw Object.assign(new Error("나반 정원(5명)이 찼습니다."), { code: "class_full", status: 400 });
+      return { ok: true };
+    },
+    classPause: () => ({ ok: true }),
+  });
+  const c = boardCtl({ calls: S.calls, redraw: () => {}, today: () => "2026-10-01" });
+  await c.open(9);
+  const mv = () => c.st.move; // 단언(eq) 뒤 좁혀진 타입을 피해 늘 지금 값을 읽음
+  eq(S.log.map((x) => x[0]), ["classBoard"]);
+  c.drop("a", 1);
+  eq(mv(), null, "같은 반에 놓으면 창 없음");
+  c.drop("a", 2);
+  eq([mv()?.form, mv()?.tried], [{ to_class: 2, on_date: "2026-10-01", kind: "", note: "" }, false]);
+  eq(await c.submitMove(), false);
+  eq([mv()?.tried, c.moveCheck()!.errors.map((e) => e.msg)], [true, ["종류는 승급·하락·기타 중 하나입니다."]], "종류를 고르지 않음 → 보내지 않음");
+  c.setMove({ kind: "승급" });
+  mode = "full";
+  eq(await c.submitMove(), false);
+  eq([mv()?.err, S.log.at(-1)![0]], ["나반 정원(5명)이 찼습니다.", "classMove"]);
+  mode = "conflict";
+  await c.submitMove();
+  eq([mv(), S.log.at(-1)![0]], [null, "classBoard"], "409 → 창 닫고 다시 받기");
+  ok(c.st.note.includes("다른 분이 먼저"));
+  mode = "ok";
+  c.openMove("a"); c.setMove({ to_class: 2, kind: "승급", note: "월말" });
+  eq(await c.submitMove(), true);
+  eq(S.log.slice(-2), [["classMove", { course_id: 9, student_id: "a", to_class: 2, on_date: "2026-10-01", kind: "승급", note: "월말", from_ver: 3 }], ["classBoard", { course_id: 9, view: "now" }]]);
+  eq(mv(), null);
+  c.openPause("b");
+  eq(c.st.pause?.form.paused, false, "휴회 중인 학생 → 복귀 창");
+  eq(await c.submitPause(), true);
+  eq(S.log.at(-2), ["classPause", { course_id: 9, student_id: "b", paused: false, on_date: "2026-10-01", note: "", from_ver: 3 }]);
+  c.toggleHist("a"); eq(c.st.hist, "a"); c.toggleHist("a"); eq(c.st.hist, "");
+});
+
+Deno.test("반편성 움직임: 새학기 — 다음 학기 받기 · 배정 · 저장 · 지문 충돌이면 다시 받기", async () => {
+  let conflict = false;
+  const NEXT = (): BoardNext => ({ ok: true, on_date: "2026-12-01", target: { course_id: 9, term_id: 21, on_date: "2027-03-01", classes: [{ id: 31, name: "W1", cap: 1, count: 0 }] },
+    rows: [{ student: stu("s1", "가"), now_class: 1, rank: 1, sub: {}, sci100: null, final: null, paused: false, next_class: null },
+      { student: stu("s2", "나"), now_class: 1, rank: 2, sub: {}, sci100: null, final: null, paused: false, next_class: null }] });
+  const S = fakeServer({ classBoard: () => NEXT(), nextPlace: () => (conflict ? { ok: true, conflict: true, from: "[]" } : { ok: true, made: 0, moved: 1 }) });
+  const c = boardCtl({ calls: S.calls, redraw: () => {}, today: () => "2026-12-01" });
+  c.st.courseId = 9;
+  await c.pickNext({ next_course_id: 9, next_term_id: 21 });
+  eq(S.log[0], ["classBoard", { course_id: 9, next_course_id: 9, next_term_id: 21, view: "next" }]);
+  c.place("s1", 31); c.place("s2", 31);
+  eq([c.nextNow()!.errors, await c.saveNext()], [["W1 정원(1명)을 넘습니다(2명)."], false], "넘치면 보내지 않음");
+  c.place("s2", null);
+  conflict = true;
+  eq(await c.saveNext(), false);
+  eq([S.log.at(-2)![0], S.log.at(-1)![0], c.st.want.get("s1")], ["nextPlace", "classBoard", null], "충돌 → 새로 받고 배정을 처음대로");
+  conflict = false;
+  c.place("s1", 31);
+  eq(await c.saveNext(), true);
+  eq(S.log.at(-2)![1], { course_id: 9, next_course_id: 9, next_term_id: 21, rows: [{ student_id: "s1", class_id: 31 }], from: JSON.stringify([["s1", null]]) });
+  eq(c.st.note, "다음 학기 반을 저장했습니다(새로 등록 0명 · 반 정함 1명).");
+});
