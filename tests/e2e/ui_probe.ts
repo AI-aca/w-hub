@@ -20,10 +20,7 @@ export function uiProbe(): ProbeOut {
   const zone = (el: Element) => el.closest("header.top") ? "top" : el.closest("aside.side") ? "side" : el.closest("main .head") ? "head" : el.closest("main") ? "main" : "other";
   const inDialog = (el: Element) => !!el.closest("dialog");
   const ACT = "a[href],button,select,input,textarea,label,summary,[role=button],[role=tab],[tabindex]";
-  const words = (el: Element) => {
-    // 보이는 글자만(CSS 로 숨긴 글자는 빼고). 그림(svg)은 글자가 없다
-    return ((el as HTMLElement).innerText ?? el.textContent ?? "").replace(/\s+/g, " ").trim();
-  };
+  const words = (el: Element) => ((el as HTMLElement).innerText ?? el.textContent ?? "").replace(/\s+/g, " ").trim(); // 보이는 글자만(CSS 로 숨긴 글자는 빼고). 그림(svg)은 글자가 없다
   const hasWord = (s: string) => /[가-힣A-Za-z0-9]/.test(s);
   // 지우는 동작: 글자가 삭제·지우기·없애기로 끝나거나 data-del 이 붙은 것(되돌릴 수 없는 일 — 다른 누르는 것과 다른 한 모양이어야 함)
   const isDel = (el: Element) => el.matches("[data-del]") || /(삭제|지우기|없애기)$/.test(words(el));
@@ -239,7 +236,7 @@ export function uiProbe(): ProbeOut {
       if (row.length < 2) continue;
       const hMax = Math.max(...row.map((k) => k.getBoundingClientRect().height));
       if (hMax < 160) continue;
-      for (const k of row) {
+      for (const k of row.filter((x) => !x.querySelector(":scope > .empty"))) { // 공용 빈 상태 표시(.empty)가 붙은 상자는 뺌(총괄 결정 msg_b381a217f346)
         const top = k.getBoundingClientRect().top, empty = top + hMax - filledBottom(k);
         if (empty > 120 && empty / hMax > 0.3) blanks.push({ sel: sel(k), parent: sel(p), empty: Math.round(empty), of: Math.round(hMax) });
       }
@@ -294,8 +291,9 @@ export function uiProbe(): ProbeOut {
   const NUM_SRC: [string, string][] = [["제목 줄", "main .head .hrow :is(.hcount, .hchips > *, .note)"], ["고르기", "main select"], ["알약", "main :is(.chip, .qchips button, button.qc)"],
     ["숫자 카드", "main :is(.kpi .v, .kpi .s, .pg .pg-v, .pg .pg-s)"], ["카드 덧글", "main .card > .ch .note"]];
   for (const [src, css] of NUM_SRC) for (const el of document.querySelectorAll(css)) {
-    if (!vis(el) || inDialog(el) || el.closest("table") || el.closest(".hctr")) continue;
-    const t = el.matches("select") ? ((el as HTMLSelectElement).selectedOptions[0]?.textContent ?? "").replace(/\s+/g, " ").trim() : words(el);
+    // 자료의 고유 이름 표시(data-proper — 센터·반·학교·학생 이름)가 붙은 글은 수로 읽지 않음(총괄 msg_71a114c81294 · 그 글이 수 꼴이면 ui_probe2 properNum 이 잡음)
+    if (!vis(el) || inDialog(el) || el.closest("table") || el.closest(".hctr") || el.closest("[data-proper]")) continue;
+    const t = el.matches("select") ? ((el as HTMLSelectElement).selectedOptions[0]?.textContent ?? "").replace(/\s+/g, " ").trim() : [...el.querySelectorAll("[data-proper]")].reduce((x, q) => x.replace(words(q), " "), words(el));
     const clean = t.replace(/\d{1,4}-\d{1,2}(-\d{1,2})?/g, " ").replace(/\d+(?=\s*(학년도|학년|년|월|일|학기|차|회|시|분|등급|번째|위|과목))/g, " ");
     for (const m of clean.matchAll(/\d[\d,.]*/g)) nums.push({ n: m[0].replace(/,/g, "").replace(/\.$/, ""), src, sel: sel(el), text: t });
   }

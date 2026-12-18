@@ -60,6 +60,8 @@ export function uiProbe2(): Probe2Out {
   }
   // H2 · H3 격자 한 줄 칸들의 위 끝 · 아래 끝(칸 안 가장 바깥 상자들 기준): 2px 넘게 다르면 어긋남
   const rowEdges: unknown[] = [];
+  // 아래 끝 예외(총괄 결정 msg_5e0d16285888 가): 공용 빈 상태 표시(.empty) 하나와 제목(h2 · h3)만 든 상자 = 빈 안내 한 줄뿐인 상자(내용 높이만 — 결정 msg_b381a217f346 (3)). 위 끝은 예외 없음
+  const emptyOnly = (k: Element) => [k, ...boxesIn(k)].some((b) => { const kids = [...b.children].filter(vis), e = kids.filter((c) => c.matches(".empty")); return e.length === 1 && !e[0].children.length && (e[0] as HTMLElement).innerText.trim().split("\n").length === 1 && kids.every((c) => c.matches(".empty, h2, h3")); });
   for (const g of grids) {
     const kids = [...g.children].filter(vis), byRow = new Map<number, { el: Element; top: number; bottom: number }[]>();
     for (const k of kids) {
@@ -68,11 +70,14 @@ export function uiProbe2(): Probe2Out {
       const key = r0(R(k).top / 4);
       (byRow.get(key) ?? byRow.set(key, []).get(key)!).push({ el: k, top: Math.min(...bs.map((b) => R(b).top)), bottom: Math.max(...bs.map((b) => R(b).bottom)) });
     }
+    // 줄 가르기(위 끝 / 4px)가 어긋난 칸을 다른 줄로 떼어 놓아 위 끝 어긋남이 안 잡히던 구멍(총괄 msg_5e0d16285888 조건 2 확인 중 찾음): 옆으로 나란하고 위아래가 겹치는 두 칸의 위 끝이 3~40px 다르면 어긋남(같은 줄로 묶인 것은 아래에서 잼)
+    const all = [...byRow.values()].flat();
+    for (const x of all) for (const y of all) if (x.top < y.top - 2 && y.top - x.top <= 40 && r0(R(x.el).top / 4) !== r0(R(y.el).top / 4) && (R(x.el).right <= R(y.el).left || R(y.el).right <= R(x.el).left) && y.top < x.bottom) rowEdges.push({ sel: sel(g), what: "위 끝", list: [x, y].map((z) => `${sel(z.el)} ${r0(z.top)}`) });
     for (const row of byRow.values()) {
       if (row.length < 2) continue;
       for (const f of ["top", "bottom"] as const) {
-        const vs = row.map((x) => x[f]);
-        if (Math.max(...vs) - Math.min(...vs) > 2) rowEdges.push({ sel: sel(g), what: f === "top" ? "위 끝" : "아래 끝", list: row.map((x) => `${sel(x.el)} ${r0(x[f])}`) });
+        const rw = f === "bottom" ? row.filter((x) => !emptyOnly(x.el)) : row, vs = rw.map((x) => x[f]);
+        if (rw.length > 1 && Math.max(...vs) - Math.min(...vs) > 2) rowEdges.push({ sel: sel(g), what: f === "top" ? "위 끝" : "아래 끝", list: rw.map((x) => `${sel(x.el)} ${r0(x[f])}`) });
       }
     }
   }
@@ -307,9 +312,18 @@ export function uiProbe2(): Probe2Out {
       .filter((td) => ![td, ...td.querySelectorAll("*")].some((e) => cs(e).position === "sticky")).map((td) => words(td));
     if (bad.length) groupSlide.push({ sel: sel(box), rows: bad.slice(0, 4), n: bad.length });
   }
+  // 왼쪽 목록 같은 그림(총괄 판정 072532 새 G — 접으면 그림만 보여 줄을 가를 수 없음): 한 왼쪽 목록(aside.side) 안 줄(.item)의 그림(svg path d)이 같은 묶음
+  const iconMap = new Map<string, string[]>();
+  for (const it of document.querySelectorAll("aside.side .item")) {
+    const d = it.querySelector("svg path")?.getAttribute("d");
+    if (d) iconMap.set(d, [...(iconMap.get(d) ?? []), it.getAttribute("title") || words(it)]);
+  }
+  const iconDup = [...iconMap.values()].filter((v) => v.length > 1);
+  // 고유 이름 표시(data-proper)가 붙은 글이 n명 · n건 · n% 꼴 = 수를 이름 표시로 빼돌림(총괄 msg_71a114c81294)
+  const properNum = [...document.querySelectorAll("main [data-proper]")].filter((el) => vis(el) && /\d[\d,.]*\s*(명|건|%)/.test(words(el))).map((el) => `${sel(el)} "${words(el)}"`);
   // 위 띠 차례(요구 15 — 총괄 msg_c397b000cc85): 위 메뉴 칸(nav.menu)의 보이는 링크를 코드 차례대로 글자 · 왼쪽 끝 · 오른쪽 끝 · 입시 묶음(.mgrp 안 · 접힌 묶음 링크 .mfold) 여부(메뉴 칸 왼쪽에서, 옆으로 민 만큼 더함)
   const mnav = document.querySelector("header.top nav.menu");
   const topOrder = mnav ? [...mnav.querySelectorAll("a")].filter(vis).map((e, i) => ({ i, text: words(e), left: r0(R(e).left - R(mnav).left + mnav.scrollLeft), right: r0(R(e).right - R(mnav).left + mnav.scrollLeft), adm: e.classList.contains("madm"), grp: !!e.closest(".mgrp") || e.classList.contains("mfold") })) : null;
   return { actWords, actAlone, rowEdges, vLines, cardSets, moreAll, menuHit, headInfo, stuck, selEdge, emptyCols, selLooks, tableRoll, stickNotFirst, headFloat, condSum, loading, topBars, sideTitle,
-    hideRoom, barNoPct, firstTask, stackGaps, rightShort, stickArea, inputLate, cardRows, boxOver, sideRows, topOrder, pressLook, narrowHidden, rowHeights, groupSlide };
+    hideRoom, barNoPct, firstTask, stackGaps, rightShort, stickArea, inputLate, cardRows, boxOver, sideRows, topOrder, pressLook, narrowHidden, rowHeights, groupSlide, iconDup, properNum };
 }

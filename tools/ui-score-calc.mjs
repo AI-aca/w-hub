@@ -109,7 +109,7 @@ export function scoreScreen(name, p, judge = {}, kind = "") {
     if (ts.length < 2 || ts.every((t) => t.on)) continue;
     B -= 3; add("B", `같은 글자 "${text}" ${ts.length}번`, ts.map((t) => `${t.zone}: ${t.sel}`));
   }
-  // 같은 수(총괄 12-19): 제목 줄 글 · 고르기 안 글 · 알약 · 숫자 카드 · 진행 판 · 카드 덧글 가운데 두 곳 이상에 나오면 어긋남(뺀 경우 없음 — 빼려면 총괄에게 묻고 까닭을 기록)
+  // 같은 수(총괄 12-19): 제목 줄 글 · 고르기 안 글 · 알약 · 숫자 카드 · 진행 판 · 카드 덧글 가운데 두 곳 이상에 나오면 어긋남(뺀 것: 자료의 고유 이름 표시 data-proper — 총괄 msg_71a114c81294, 규칙바꾼기록 §16)
   const nums = new Map();
   // 묶음 머리(표 묶음 줄 · 홈 할 일 묶음 머리)의 수는 이름표(수 · 단위를 뺀 글)가 같은 것이 따로 있을 때만 셈(총괄 12-19: 이름표가 다른 수는 서로 다른 것을 센 수)
   const tag = (x) => x.text.replace(/\d[\d,.]*\s*(명|건|줄|칸|개|%)?/g, "").replace(/[()·\s]+/g, " ").trim();
@@ -243,6 +243,9 @@ export function scoreScreen(name, p, judge = {}, kind = "") {
     if (ad > 0 && !narrow && t[ad].left - t[ad - 1].right < 24) bad.push(`관리 앞 빈 칸 ${t[ad].left - t[ad - 1].right}px(24px 아래)`);
     if (bad.length) { instant.push(`위 띠 차례 어긋남 ${bad.length}곳`); add("즉시", `위 띠 차례가 요구 15와 다름(${t.map((x) => x.grp ? `[${x.text}]` : x.text).join(" · ")})`, bad); }
   }
+  // 왼쪽 목록 같은 그림(총괄 판정 072532 새 G, 규칙바꾼기록 §16): 한 왼쪽 목록 안에 같은 그림 둘 이상 = 흠(C −3/묶음 — 접으면 그림으로 줄을 가를 수 없음)
+  for (const x of p.properNum ?? []) { B -= 3; add("B", "고유 이름 표시(data-proper)가 붙은 글이 수 꼴(n명 · n건 · n%) — 같은 수 규칙을 빠져나감(총괄 msg_71a114c81294)", [x]); }
+  for (const x of p.iconDup ?? []) { C = Math.max(0, C - 3); add("C", `왼쪽 목록에 같은 그림 ${x.length}줄(접으면 가를 수 없음 — 072532 새 G)`, x); }
   // ── 총괄 판정 061139(msg_d1940d9a7671) 흠 A · C · D · E(측정 ui_probe2, 규칙바꾼기록 §15)
   for (const x of p.pressLook ?? []) { A = Math.max(0, A - 2); add("A", `누르는 글자 "${x.text}"의 색 ${x.color}이 .lnk 색(${x.info})과 다름(061139 D)`, [x.sel]); }
   if (narrow) for (const x of p.narrowHidden ?? []) { F = Math.max(0, F - 3); add("F", "좁은 폭(쪽 전체가 굴러 높이 제한 없음)에 숨긴 줄이 있음(061139 C)", [x]); }
