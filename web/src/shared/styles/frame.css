@@ -43,7 +43,8 @@
 .side .mt-pick .cf-l,.side .note,.side-empty{color:var(--on-brand-2)}
 /* 센터 표시(화면 제목 옆, layout.ts centerPick): 남색으로 채운 굵은 알약. 여럿이면 흰 꺾쇠가 붙은 고르기 */
 /* 센터 표시(총괄 12-19): 남색으로 채우지 않는다. 여럿이면 다른 고르기(select.sel)와 같은 꼴, 하나면 같은 테두리 상자에 이름만(꺾쇠 없음) */
-.hctr{display:inline-flex;align-items:center;height:var(--ctl);padding:0 var(--sp-3);border:1px solid var(--input-line);border-radius:var(--r-m);background:var(--panel);color:var(--head);font-size:var(--fs-m);font-weight:600;white-space:nowrap;box-sizing:border-box}
+/* 센터가 하나뿐일 때의 이름(누르지 않음): 테두리 · 흰 바탕 없는 글(고르기 상자 · 단추와 닮지 않게 — 총괄 판정 msg_61bd3f17c784 4, 기준 ③) */
+.hctr{display:inline-flex;align-items:center;height:var(--ctl);padding:0;border:0;background:transparent;color:var(--ink2);font-size:var(--fs-m);font-weight:600;white-space:nowrap;box-sizing:border-box;cursor:default}
 .hctr.pick{padding:0;border:0;background:transparent}
 .head .hctr.pick select.sel{width:auto;min-width:calc(var(--sp-7) * 2 + var(--sp-4));height:var(--ctl);cursor:pointer}
 
@@ -107,6 +108,9 @@ table.g td.act .btn.sm:hover:not(:disabled){color:var(--bad);background:var(--ba
 /* 본문 최대 폭 한 벌(총괄 결정): 머리(제목·거름 줄)와 본문(알약·표)은 1680px 에서 멈추고 왼쪽 정렬 — 아주 넓은 화면에서 줄을 가로로 따라 읽기 어렵지 않게 */
 main.main>:is(.head,.content){max-width:calc(1680px + 2 * var(--sp-6));box-sizing:border-box}
 @media (max-width:767px){.content{padding:var(--sp-3) var(--sp-4) var(--sp-6)}}
+/* 붙는 자리 한 곳(총괄 판정 msg_61bd3f17c784 2): 본문이 굴러가는 상자(main 바로 아래 .content)의 위 안쪽 여백이 있으면 굴릴 때 표 머리(sticky top:0)가 그 여백만큼 내려 붙어
+   거름 줄과 표 머리 사이로 표 줄이 보인다. 위 여백을 상자 맨 앞 빈 줄(::before)로 옮겨 굴림 상자의 위 끝 = 붙는 자리. 좁은 화면은 쪽 전체가 굴러가 해당 없음 */
+@media screen and (min-width:768px){main.main>.content{padding-top:0} main.main>.content::before{content:"";display:block;height:var(--sp-5)}}
 
 /* ── 단추 셋: 주된 단추(골드 바탕 · 짙은 남색 글자, 화면에 하나) · 보통(흰 바탕 · 가는 테두리 · 짙은 남색 글자) · 삭제(빨강 글자). 모두 알약, 높이 34(표 안 28) */
 .btn{border-radius:var(--r-pill);background:var(--panel);border-color:var(--brand-line);color:var(--head);padding:0 var(--sp-4)}

@@ -133,8 +133,10 @@ function progPart(app: App, ps: Prog[] | undefined, cards: Card[], roster: HomeD
     ? html`<span class="pg-bar" role="img" aria-label=${`${pct(p.done, p.total)}%`}><i style=${`width:${pct(p.done, p.total)}%`}></i></span>`
     : nothing);
   // 판이 같은 꼴(총괄 12-19 H4): 전체가 있으면 다 끝나도 '/ 전체 · %'. 두 칸 짜임이면 판 셋 + 재원 학생 상자 = 아래 할 일 세 칸 + 이어서 하기 칸과 같은 세로 금(H1)
-  // 칸 수 고정(판 세 칸 + 재원 학생 칸 — 판이 적어도 폭 전체로 늘지 않음, 넘으면 둘째 줄 같은 칸 폭: 총괄 결정 msg_b381a217f346 · msg_71a114c81294 가)
-  return html`<section class="hm-prog ${roster ? "has-roster" : ""}" aria-label="진행">${ps.map((p) => html`<div class="pg" data-key=${p.key}>
+  // 열 수(총괄 판정 msg_61bd3f17c784 1): 재원 학생 상자도 한 칸. (판 수 + 1)칸이 줄을 남김없이 채우는 열 수 — 6칸 3열 2줄 · 8칸 4열 · 4칸 4열 1줄, 고르게 못 채우는 수(5 · 7)는 한 줄.
+  //   칸이 셋보다 적어도 세 열(판 하나가 폭 전체로 늘지 않게 — 결정 msg_b381a217f346, 총괄에게 물음)
+  const n = ps.length + cards.length + (roster ? 1 : 0), pc = Math.max(3, n >= 6 ? [5, 4, 3].find((c) => n % c === 0) ?? n : n);
+  return html`<section class="hm-prog ${roster ? "has-roster" : ""}" style=${`--pc:${pc}`} aria-label="진행">${ps.map((p) => html`<div class="pg" data-key=${p.key}>
     <span class="pg-k">${p.label}</span>
     <span class="pg-v"><b>${p.done.toLocaleString()}</b>${p.total !== null && p.total > 0 ? html`<small>/ ${p.total.toLocaleString()}${p.unit}</small><em>${pct(p.done, p.total)}%</em>` : html`<small>${p.unit}</small>`}</span>
     ${bar(p)}<span class="pg-s">${dt(p.note)}</span>${p.basis ? html`<span class="pg-b" data-opt>${p.basis}</span>` : nothing}</div>`)}${cards.map((c) => html`<a class="pg pg-one" data-key=${c.key} href=${goHref(app.ws, c.go)}>
