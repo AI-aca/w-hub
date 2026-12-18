@@ -27,11 +27,11 @@ addEventListener("beforeunload", (e) => { if (uploading && !leavingPage()) { e.p
 
 /** [생기부 올리기] 창(항목 117 — 생기부 목록 줄 끝 · 학생 한 명 생기부 진단 탭이 같은 창을 쓴다). 칸은 uploadCard 그대로(반영 학기 1-2·2-1·2-2·3-1까지 + PDF).
  *  올리면(또는 [닫기]) 창을 닫고 목록을 새로 읽는다. 진단 진행은 이 학생 화면·목록 줄의 '진단 중'으로 보인다(창을 닫아도 진행 확인은 이어짐 — watchJob). */
-export function openUploadDialog(app: App, sid: string, name: string): void {
+export function openUploadDialog(app: App, sid: string, name: string, file: File | null = null): void {
   const sub = Object.create(app) as App;
   // 학생 자료(잠금 판정 ready 포함)가 창을 연 뒤에 오면 창도 다시 그린다 — 앞에는 화면만 다시 그려 창의 AI 단추가 잠기지 않은 채 남았다
   openStudent(sub, sid);
-  Object.assign(D.up, { open: true, stage: "", file: null, err: "", busy: "" });
+  Object.assign(D.up, { open: true, stage: "", file, err: "", busy: "" });
   let shut = false;
   openDialog(`${name} 생기부 올리기`, (close, redraw) => {
     sub.redraw = () => { redraw(); app.redraw(); };
@@ -145,10 +145,27 @@ export function startDiag(app: App, f: FileRow, diagnose: boolean): Promise<void
  *  올린 파일이 없을 때만 [생기부 올리기]. 표의 줄마다 놓이므로 주 단추 색(pri)은 쓰지 않는다(화면 기준 '주 단추 하나' — 다섯째 묶음에서 B 목록에 여러 줄이 겹쳐 드러남). 작업공간 B 도 같은 이름(#170·#174 검수 L3 — 일 이름은 사이트 어디서나 '진단') */
 export function noDiagActs(app: App, r: Row): TemplateResult {
   const ai = !!L.data?.ai, why = ai ? "" : "AI 키가 없어 쓸 수 없습니다";
-  const up = (t: string, cls: string) => html`<button class=${cls} ?disabled=${!ai} title=${why} @click=${(e: Event) => { e.stopPropagation(); openUploadDialog(app, r.student_id, label(r)); }}>${t}</button>`;
-  if (!r.files) return up("생기부 올리기", "btn sm");
+  const up = (t: string, cls: string, first = false) => html`<button class=${cls} ?disabled=${!ai} title=${why}
+    @click=${(e: Event) => { e.stopPropagation(); if (first) pickThenOpen(app, r); else openUploadDialog(app, r.student_id, label(r)); }}>${t}</button>`;
+  if (!r.files) return up("생기부 올리기", "btn sm", true);
     return html`${can(app, "admission", "admin") ? html`<button class="btn sm" ?disabled=${!ai || !!r.job || aiStarting()} title=${why || (r.job ? "진단 중입니다" : "올려 둔 생기부로 바로 진단합니다")}
     @click=${(e: Event) => { e.stopPropagation(); void diagLatest(app, r.student_id); }}>진단하기</button>` : nothing}${up("생기부 다시 올리기", "btn sm")}`;
+}
+
+/** 목록 줄의 첫 [생기부 올리기](작업공간 A, 누름 수 줄이기 — docs/화면짜임/생기부_누름수.md): 누르면 바로 PDF 고르기 창 →
+ *  고르면 그 파일이 든 [생기부 올리기] 창(반영 학기는 학교 구분으로 미리 골라 둠 · 바꾸거나 다른 파일 고르기 그대로) → [올리고 진단하기].
+ *  고르기를 그만두면 아무것도 열지 않는다. 글자로 바꾸기가 잠겼거나(까닭은 창 안에) 작업공간 B 면 전처럼 창부터 연다. */
+function pickThenOpen(app: App, r: Row): void {
+  const name = label(r);
+  if (app.ws === "yonsei" || blockOf(L.data?.ready && [L.data.ready.parse], L.data?.ai)) { openUploadDialog(app, r.student_id, name); return; }
+  const inp = document.createElement("input");
+  Object.assign(inp, { type: "file", accept: "application/pdf,.pdf", hidden: true });
+  inp.setAttribute("aria-label", "생기부 PDF 고르기");
+  const done = () => inp.remove();
+  inp.addEventListener("change", () => { const f = inp.files?.[0]; done(); if (f) openUploadDialog(app, r.student_id, name, f); }, { once: true });
+  inp.addEventListener("cancel", done, { once: true });
+  document.body.append(inp);
+  inp.click();
 }
 
 /** 목록의 [진단하기](검수 Rv162 ②): 이 학생이 올린 생기부 가운데 아직 진단하지 않은 가장 최근 파일로 바로 진단을 시작하고 학생 화면으로 간다

@@ -83,10 +83,11 @@ for (const [i, run] of RUNS.entries()) {
     await loginAs(page, "owner@test.kr", "원장");
     await page.goto("/#/weiz/record");
     await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
-    await row(page, NAME).getByRole("button", { name: "생기부 올리기" }).click();
+    // 줄의 [생기부 올리기] = 바로 PDF 고르기 → 고른 파일이 든 창(docs/화면짜임/생기부_누름수.md)
+    const [fc] = await Promise.all([page.waitForEvent("filechooser"), row(page, NAME).getByRole("button", { name: "생기부 올리기" }).click()]);
+    await fc.setFiles({ name: `가상_${run.stage}.pdf`, mimeType: "application/pdf", buffer: Buffer.from(`%PDF-1.4 가상 생기부 ${run.stage}`) });
     const up = page.getByRole("dialog", { name: `${NAME} 생기부 올리기` });
     await up.getByLabel("반영 학기").selectOption(run.stage);
-    await up.getByLabel("생기부 PDF").setInputFiles({ name: `가상_${run.stage}.pdf`, mimeType: "application/pdf", buffer: Buffer.from(`%PDF-1.4 가상 생기부 ${run.stage}`) });
     await up.getByRole("button", { name: "올리고 진단하기" }).click();
     await expect(up).toHaveCount(0, { timeout: 30_000 });
     // 진단은 서버 작업 단계(글자 바꾸기 → 근거·채점 → 조언)를 화면의 진행 확인(3초마다)이 차례로 돌린다

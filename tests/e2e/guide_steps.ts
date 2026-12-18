@@ -1259,25 +1259,24 @@ export const TASKS: Task[] = [
     "r-up-1": async (p) => {
       await click(p, top(p, ui("r-up-1", 0)));
       await expect(p.getByRole("heading", { name: ui("r-up-1", 1), exact: true })).toBeVisible(LOAD);
-      await click(p, chip(p, ui("r-up-1", 2)));
+      await point(p, chip(p, ui("r-up-1", 2))); // 칩은 거르기만(누르지 않아도 올릴 수 있음 — 누름 수 3 이하, docs/화면짜임/생기부_누름수.md)
     },
     "r-up-2": async (p) => {
-      await click(p, stuRow(p, NAMES[1]).getByRole("button", { name: ui("r-up-2", 0), exact: true }));
-      await choose(p, dlg(p).getByLabel(ui("r-up-2", 1), { exact: true }), "B");
-      await pickPdf(p, dlg(p).getByRole("button", { name: ui("r-up-2", 2), exact: true }), "가상 생기부.pdf");
+      // 줄의 [생기부 올리기] = 바로 PDF 고르기 → 고른 파일이 든 창. 반영 학기는 미리 골라 둔 값 그대로(가리키기만)
+      await pickPdf(p, stuRow(p, NAMES[1]).getByRole("button", { name: ui("r-up-2", 0), exact: true }), "가상 생기부.pdf");
+      await expect(dlg(p).getByRole("button", { name: "다른 파일 고르기", exact: true })).toBeVisible(LOAD);
+      await point(p, dlg(p).getByLabel(ui("r-up-2", 1), { exact: true }));
     },
     "r-up-3": async (p) => {
       await point(p, dlg(p).getByRole("button", { name: ui("r-up-3", 0), exact: true }));
       await point(p, dlg(p).getByRole("button", { name: ui("r-up-3", 1), exact: true }));
-      await click(p, dlg(p).getByRole("button", { name: "올리기 닫기", exact: true }));
+      await p.keyboard.press("Escape"); // 그림에서는 AI 를 부르지 않으려 창을 닫는다(실제로는 [올리고 진단하기]를 누르면 창이 저절로 닫힘)
       await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD);
     },
     "r-up-4": async (p) => {
-      await click(p, chip(p, "전체"));
       await point(p, stuRow(p, NAMES[0]).getByRole("link", { name: ui("r-up-4", 0), exact: true }));
       await point(p, stuRow(p, NAMES[0]).getByRole("link", { name: ui("r-up-4", 1), exact: true }));
-      await click(p, side(p, ui("r-up-4", 2)));
-      await expect(p.getByRole("heading", { name: ui("r-up-4", 2), exact: true })).toBeVisible(LOAD);
+      await point(p, side(p, ui("r-up-4", 2)));
     },
   } },
   { id: "r-rep", prep: (p) => go(p, `/#/${WS}/record`), steps: {
@@ -1287,15 +1286,15 @@ export const TASKS: Task[] = [
       await expect(dlg(p).locator(".dg .dg-page").first()).toBeVisible(LOAD);
     },
     "r-rep-2": async (p) => {
-      await click(p, dlg(p).getByRole("tab", { name: ui("r-rep-2", 0), exact: true }));
-      await rest(p, 600);
-      await click(p, dlg(p).getByRole("tab", { name: ui("r-rep-2", 1), exact: true }));
-      await expect(dlg(p).getByLabel("진단 요약")).toBeVisible(LOAD);
+      // 학부모용이 열린 채로 바로 뽑기(가리키기만 — 인쇄 창은 열지 않음)
+      await point(p, dlg(p).getByRole("button", { name: ui("r-rep-2", 0), exact: true }));
+      await point(p, dlg(p).getByRole("button", { name: ui("r-rep-2", 1), exact: true }));
     },
     "r-rep-3": async (p) => {
       await click(p, dlg(p).getByRole("tab", { name: ui("r-rep-3", 0), exact: true }));
-      await point(p, dlg(p).getByRole("button", { name: ui("r-rep-3", 1), exact: true }));
-      await point(p, dlg(p).getByRole("button", { name: ui("r-rep-3", 2), exact: true }));
+      await rest(p, 600);
+      await click(p, dlg(p).getByRole("tab", { name: ui("r-rep-3", 1), exact: true }));
+      await expect(dlg(p).getByLabel("진단 요약")).toBeVisible(LOAD);
       await p.keyboard.press("Escape");
       await expect(p.locator("dialog[open]")).toHaveCount(0); await rest(p, 600);
     },
