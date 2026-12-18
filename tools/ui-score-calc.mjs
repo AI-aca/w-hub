@@ -63,6 +63,10 @@ export function variants(controls) {
 export function scoreScreen(name, p, judge = {}, kind = "") {
   const v = [], instant = [];
   const add = (item, msg, list = []) => v.push({ item, msg, list: list.slice(0, 12) });
+  // 잰 칸 빠짐(총괄 msg_c397b000cc85 (가) — 잰 값이 없으면 어긋남 0 으로 넘어가던 구멍): 빈 목록은 있음, undefined 는 없음. delAsk · helps 는 상태에 따라 null 이 맞는 값이라 뺌
+  const NEED = ["side","hasCenter","crumb","marks","sets","controls","nameless","looksPress","texts","hrefs","tables","pri","priOut","blanks","sizes","small","clipped","overflowX","nums","env","filters","strips","sideOne","whoWords","rowGaps","screenBlank","selWidths","hoverLeft","focusLeft","forbidden"];
+  const missing = NEED.filter((k) => p[k] === undefined);
+  if (missing.length) add("잴 수 없음", `잰 칸 빠짐 ${missing.length}개`, missing);
   // A 같은 모양(20): 종류마다 15/종류 수 + 표 5
   let A = 0;
   const vs = variants(ctrls(p));
@@ -226,6 +230,17 @@ export function scoreScreen(name, p, judge = {}, kind = "") {
   if (p.condSum?.again) { B = Math.max(0, B - 3); add("B", `조건 요약에 늘 보이는 첫째 조건 값 "${p.condSum.again}"이 또 나옴(P5)`); }
   if (p.condSum?.lines > 1) { F = Math.max(0, F - 3); add("F", `조건 요약이 ${p.condSum.lines}줄로 꺾임(P5)`); }
   if ((p.topBars ?? []).length) { C = Math.max(0, C - 3); add("C", `위 띠에 굴림 막대가 보임(P6 — 지금 메뉴 표시와 헷갈림)`, p.topBars); }
+  // 위 띠 차례(요구 15 — 총괄 msg_c397b000cc85 (나), 규칙바꾼기록 §14): 홈 · 학생 · 내신 · 모의고사 · 입시 묶음 · 실전특강, 관리는 맨 끝.
+  //   입시 묶음 = 앞의 이름이 아닌 링크(자소서 · 생기부 · 면접 등). 768 이상은 관리 앞에 빈 칸(24px 이상) — 767 아래는 메뉴 칸 전체를 한 줄로 밀어 관리가 줄 끝에 이어 붙음(frame.css)
+  const RANK = { 홈: 0, 학생: 1, 내신: 2, 모의고사: 3, 실전특강: 5, 관리: 6 };
+  if (p.topOrder) {
+    const t = p.topOrder, rk = (x) => RANK[x.text] ?? 4, bad = [];
+    for (let i = 1; i < t.length; i++) if (rk(t[i]) < rk(t[i - 1])) bad.push(`${t[i - 1].text} 다음에 ${t[i].text}`);
+    const ad = t.findIndex((x) => x.text === "관리");
+    if (ad >= 0 && ad !== t.length - 1) bad.push(`관리 뒤에 ${t.slice(ad + 1).map((x) => x.text).join(" · ")}`);
+    if (ad > 0 && !narrow && t[ad].left - t[ad - 1].right < 24) bad.push(`관리 앞 빈 칸 ${t[ad].left - t[ad - 1].right}px(24px 아래)`);
+    if (bad.length) { D = Math.max(0, D - 3); add("D", `위 띠 차례가 요구 15와 다름(${t.map((x) => x.text).join(" · ")})`, bad); }
+  }
   // ── 총괄 판정 051252(msg_48bad8866755) 새 흠(측정 ui_probe2, 규칙바꾼기록 §11)
   for (const x of p.hideRoom ?? []) { F = Math.max(0, F - 3); add("F", `숨긴 줄이 있는데 상자 안에 그 줄이 들어갈 빈 곳 ${x.room}px(견준 높이 ${x.rowH}px = ${x.how ?? "보이는 줄 가운데 가장 낮은 줄"} — 051252 새1)`, [x.sel]); }
   for (const x of p.barNoPct ?? []) { A = Math.max(0, A - 2); add("A", `진행이 아닌 곳에 진행 막대 꼴(상자에 % 없음 — 051252 새2)`, [x.sel, x.bar]); }
@@ -255,7 +270,7 @@ export function scoreScreen(name, p, judge = {}, kind = "") {
   const judgeNo = Object.entries(j).filter(([, x]) => x && x.ok === false).map(([k]) => k);
   const low = Object.entries(items).filter(([k, x]) => x < MAX[k] * RULE.ITEM_MIN).map(([k]) => k);
   if (!kind) unscored.push("화면 종류");
-  const verdict = env.length ? "잴 수 없음(환경 알림)" : leftover.length ? "잴 수 없음(사진 상태)" : instant.length ? "즉시 불합격" : unscored.length ? "판정 보류(미채점)" : total < RULE.PASS_TOTAL || low.length || judgeNo.length ? "불합격" : "합격";
+  const verdict = missing.length ? "잴 수 없음(잰 칸 빠짐)" : env.length ? "잴 수 없음(환경 알림)" : leftover.length ? "잴 수 없음(사진 상태)" : instant.length ? "즉시 불합격" : unscored.length ? "판정 보류(미채점)" : total < RULE.PASS_TOTAL || low.length || judgeNo.length ? "불합격" : "합격";
   return { name, w: p.w, kind, route: p.route ?? "", total, items, max: MAX, verdict, instant, unscored, judge: j, violations: v, shot: p.shot, fill: 100 - (p.screenBlank ?? 0), side: p.sideRows ?? null };
 }
 
