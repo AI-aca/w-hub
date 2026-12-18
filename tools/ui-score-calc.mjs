@@ -243,6 +243,11 @@ export function scoreScreen(name, p, judge = {}, kind = "") {
     if (ad > 0 && !narrow && t[ad].left - t[ad - 1].right < 24) bad.push(`관리 앞 빈 칸 ${t[ad].left - t[ad - 1].right}px(24px 아래)`);
     if (bad.length) { instant.push(`위 띠 차례 어긋남 ${bad.length}곳`); add("즉시", `위 띠 차례가 요구 15와 다름(${t.map((x) => x.grp ? `[${x.text}]` : x.text).join(" · ")})`, bad); }
   }
+  // ── 총괄 판정 061139(msg_d1940d9a7671) 흠 A · C · D · E(측정 ui_probe2, 규칙바꾼기록 §15)
+  for (const x of p.pressLook ?? []) { A = Math.max(0, A - 2); add("A", `누르는 글자 "${x.text}"의 색 ${x.color}이 .lnk 색(${x.info})과 다름(061139 D)`, [x.sel]); }
+  if (narrow) for (const x of p.narrowHidden ?? []) { F = Math.max(0, F - 3); add("F", "좁은 폭(쪽 전체가 굴러 높이 제한 없음)에 숨긴 줄이 있음(061139 C)", [x]); }
+  for (const x of p.rowHeights ?? []) { A = Math.max(0, A - 2); add("A", `같은 목록의 줄 높이가 다름 ${x.lo}~${x.hi}px(꺾인 줄 — 061139 A)`, [x.sel, ...x.tall]); }
+  for (const x of p.groupSlide ?? []) { D = Math.max(0, D - 3); add("D", `옆으로 미는 표의 묶음 줄 글이 밀려 나감 ${x.n}줄(왼쪽에 붙어 남지 않음 — 061139 E)`, [x.sel, ...x.rows]); }
   // ── 총괄 판정 051252(msg_48bad8866755) 새 흠(측정 ui_probe2, 규칙바꾼기록 §11)
   for (const x of p.hideRoom ?? []) { F = Math.max(0, F - 3); add("F", `숨긴 줄이 있는데 상자 안에 그 줄이 들어갈 빈 곳 ${x.room}px(견준 높이 ${x.rowH}px = ${x.how ?? "보이는 줄 가운데 가장 낮은 줄"} — 051252 새1)`, [x.sel]); }
   for (const x of p.barNoPct ?? []) { A = Math.max(0, A - 2); add("A", `진행이 아닌 곳에 진행 막대 꼴(상자에 % 없음 — 051252 새2)`, [x.sel, x.bar]); }

@@ -4,6 +4,7 @@
 //   다 보이는데 '모두 보기'(H7) · 위 메뉴 겹침·못 닿음(M1) · 제목 줄 글(M2, 폭끼리 견줌) · 굳은 제목 줄(M3) · 줄 끝 할 일 글이 홀로 다음 줄(M4) ·
 //   칸 안 고르기가 칸 금에 붙음(N1) · 표 폭을 크게 차지한 빈 칸(N2) · 거름 줄 고르기 글자 꼴(N3) · 표 안 세로 굴림(P1) · 고정 칸이 맨 앞이 아님(P3) ·
 //   머리 둘째 줄 단추가 왼쪽 금에서 뜸(P4) · 조건 요약에 탭 값이 또 · 두 줄(P5) · 읽는 중에 찍힘 · 위 띠 굴림 막대(P6) · 왼쪽 묶음 제목 꼴.
+//   판 061139 총괄 판정(msg_d1940d9a7671): 누르는 글자 꼴(D) · 좁은 폭 숨긴 줄(C) · 같은 목록 줄 높이(A) · 묶음 줄 글 밀림(E).
 //   판 051252 총괄 판정(msg_48bad8866755) 새 흠: 숨긴 줄 + 빈 곳(1) · % 없는 막대(2) · 첫 화면 할 일 첫 묶음(4) · 위아래 상자 간격(5) · 넓은 상자 오른쪽 끝(6) · 붙어 남는 높이(7) · 첫 화면 넣는 칸(9) · 카드 줄 짜임(10).
 export interface Probe2Out { [k: string]: unknown }
 
@@ -268,9 +269,47 @@ export function uiProbe2(): Probe2Out {
     const s = cs(e), fade = [s.maskImage, s.getPropertyValue("-webkit-mask-image")].some((m) => m && m !== "none");
     ((/[lr]/.test(e.getAttribute("data-more") ?? "") && fade) ? sideRows : boxOver).push({ sel: sel(e), over: e.scrollWidth - e.clientWidth });
   }
+  // ── 판 061139 총괄 판정(msg_d1940d9a7671) 흠 A · C · D · E
+  // D 누르는 글자 꼴: 누르는 것(a · button · role=button) 자신이나 그 안에서 글이 할 일 글(바꾸기 · 열기 · 보기 …)인 것의 색이 .lnk 색(--info)과 다름.
+  //   단추 꼴(.btn · 테두리나 바탕이 있는 누르는 것) 자신은 뺌(단추 셈) — 그 안의 할 일 글은 셈. 위 띠 · 왼쪽 목록 · 탭 · 지우는 꼴(.bad)은 뺌
+  const infoC = (() => { const t = document.createElement("span"); t.style.color = "var(--info)"; document.body.append(t); const c = cs(t).color; t.remove(); return c; })();
+  const ACT = /^(바꾸기|열기|보기|접기|펼치기|입력|조치|대응|진단|상세|고치기|되살리기|(더|모두) 보기( \(.*\))?)$/;
+  const boxy = (e: Element) => { const s = cs(e); return parseFloat(s.borderTopWidth) + parseFloat(s.borderBottomWidth) > 0 || !clear(s.backgroundColor); };
+  const pressLook: unknown[] = [];
+  for (const c of document.querySelectorAll("a[href], button, [role=button]")) {
+    if (!vis(c) || c.closest("header.top, aside.side, .tabs, .seg, [role=tablist]")) continue;
+    for (const e of [c, ...c.querySelectorAll("*")]) {
+      if (!vis(e) || !ACT.test(words(e)) || e.closest(".bad")) continue;
+      if (e === c && (c.matches(".btn") || boxy(c))) continue;
+      if (cs(e).color !== infoC) pressLook.push({ sel: sel(e), text: words(e), color: cs(e).color, info: infoC });
+      break;
+    }
+  }
+  // C 좁은 폭 숨긴 줄: 767 아래에서 숨긴 줄(li[hidden])이 있는 상자(쪽 전체가 굴러 높이 제한이 없음 — 서버가 준 줄은 다 보임)
+  const narrowHidden = innerWidth <= 767 ? [...new Set([...document.querySelectorAll("li[hidden]")].map((li) => li.closest("section, .card, .ht-g")).filter((b): b is Element => !!b && vis(b)))].map(sel) : [];
+  // A 같은 목록의 줄 높이: 상자 안 줄 링크 목록(ul > li > a, 2줄 이상)에서 숨긴 줄까지 잠깐 보이게 해 잰 줄 높이가 4px 넘게 다르면(이름 · 대상 글이 꺾인 줄)
+  const rowHeights: unknown[] = [];
+  for (const ul of document.querySelectorAll("section ul, .card ul")) {
+    const lis = [...ul.children].filter((li) => li.tagName === "LI" && li.querySelector(":scope > a"));
+    if (lis.length < 2 || !vis(ul)) continue;
+    const hid = lis.filter((li) => (li as HTMLElement).hidden);
+    hid.forEach((li) => { (li as HTMLElement).hidden = false; });
+    const hs = lis.map((li) => r0(R(li).height));
+    hid.forEach((li) => { (li as HTMLElement).hidden = true; });
+    const lo = Math.min(...hs), hi = Math.max(...hs);
+    if (hi - lo > 4) rowHeights.push({ sel: sel(ul), lo, hi, tall: lis.filter((_, i) => hs[i] > lo + 4).map((li) => words(li)).slice(0, 4) });
+  }
+  // E 묶음 줄 글: 옆으로 넘치는 표 상자 안 한 칸짜리 줄(td colspan 3 이상)의 글이 옆으로 밀면 따라 나감(칸이나 그 안에 position sticky 없음)
+  const groupSlide: unknown[] = [];
+  for (const box of document.querySelectorAll(".tbox, .gridwrap")) {
+    if (!vis(box) || box.scrollWidth <= box.clientWidth + 1) continue;
+    const bad = [...box.querySelectorAll("tr")].map((tr) => tr.querySelector(":scope > td[colspan]")).filter((td): td is HTMLTableCellElement => !!td && td.colSpan >= 3 && !!words(td) && vis(td))
+      .filter((td) => ![td, ...td.querySelectorAll("*")].some((e) => cs(e).position === "sticky")).map((td) => words(td));
+    if (bad.length) groupSlide.push({ sel: sel(box), rows: bad.slice(0, 4), n: bad.length });
+  }
   // 위 띠 차례(요구 15 — 총괄 msg_c397b000cc85): 위 메뉴 칸(nav.menu)의 보이는 링크를 코드 차례대로 글자 · 왼쪽 끝 · 오른쪽 끝 · 입시 묶음(.mgrp 안 · 접힌 묶음 링크 .mfold) 여부(메뉴 칸 왼쪽에서, 옆으로 민 만큼 더함)
   const mnav = document.querySelector("header.top nav.menu");
   const topOrder = mnav ? [...mnav.querySelectorAll("a")].filter(vis).map((e, i) => ({ i, text: words(e), left: r0(R(e).left - R(mnav).left + mnav.scrollLeft), right: r0(R(e).right - R(mnav).left + mnav.scrollLeft), adm: e.classList.contains("madm"), grp: !!e.closest(".mgrp") || e.classList.contains("mfold") })) : null;
   return { actWords, actAlone, rowEdges, vLines, cardSets, moreAll, menuHit, headInfo, stuck, selEdge, emptyCols, selLooks, tableRoll, stickNotFirst, headFloat, condSum, loading, topBars, sideTitle,
-    hideRoom, barNoPct, firstTask, stackGaps, rightShort, stickArea, inputLate, cardRows, boxOver, sideRows, topOrder };
+    hideRoom, barNoPct, firstTask, stackGaps, rightShort, stickArea, inputLate, cardRows, boxOver, sideRows, topOrder, pressLook, narrowHidden, rowHeights, groupSlide };
 }

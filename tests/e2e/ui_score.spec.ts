@@ -110,7 +110,23 @@ test("화면 점수표 측정", async ({ page, request }) => {
         await page.waitForTimeout(400);
         await page.mouse.move(-10, -10); // 펼친 사진에 마우스 올림 꼴이 남지 않게
         await page.screenshot({ path: `${OUT}/shots/${name}-${w}-more.png`, fullPage: true });
+        // 펼친 뒤 끝(접기가 보이게 — 총괄 061139): 본문이 굴러가는 곳을 [접기]까지 내림
+        await page.locator("main button.hr-more[aria-expanded=true]").first().evaluate((e) => e.scrollIntoView({ block: "end" })).catch(() => {});
+        await page.waitForTimeout(300);
+        await page.screenshot({ path: `${OUT}/shots/${name}-${w}-more-end.png` });
         await page.locator("main button.hr-more[aria-expanded=true]").first().click().catch(() => {});
+        await page.evaluate(`(${roll})()?.scrollTo(0, 0)`);
+        await page.mouse.move(-10, -10);
+      }
+      // 왼쪽 목록을 접은 화면(총괄 061139 — 요구 19 · 20): 넓은 폭에서 접기 단추가 있으면 접고 찍은 뒤 다시 펼침
+      const tog = page.locator("aside.side button.tog").first();
+      if (w > 767 && await tog.count() && await tog.isVisible()) {
+        await tog.click();
+        await page.waitForTimeout(400);
+        await page.mouse.move(-10, -10);
+        await page.screenshot({ path: `${OUT}/shots/${name}-${w}-fold.png` });
+        await page.locator("aside.side button.tog").first().click();
+        await page.waitForTimeout(400);
         await page.mouse.move(-10, -10);
       }
       raw[`${name}@${w}`] = { ...probe, helps, shot, route: rest.join("/"), forbidden, delAsk };
