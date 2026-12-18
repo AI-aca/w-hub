@@ -28,6 +28,8 @@ export function openHistoryDrawer(o: {
   /** 되돌리기. 서버에 쓰는 부름만 send 로 감싼다 — 그 동안만 닫기·옮기기에 '저장 중' 물음(확인 창·뒤의 다시 읽기는 빼고) */
   onUndo?: (r: HistoryRow, send: <T>(p: () => Promise<T>) => Promise<T>) => Promise<boolean>;
   note?: string;
+  /** 되돌리기 권한이 없을 때(onUndo 없음) 그 까닭 — 표 위 한 줄 + 되돌릴 수 있는 줄의 단추 자리에 짧게(단추가 말없이 없지 않게, 찾기 시험 117 M8) */
+  undoDenied?: string;
   empty?: string;
   /** 거르기 단추(첫 것이 처음 고른 것, 보통 '전체') */
   filters?: { key: string; label: string }[];
@@ -38,10 +40,11 @@ export function openHistoryDrawer(o: {
       html`<button class=${st.filter === f.key ? "on" : ""} aria-pressed=${st.filter === f.key ? "true" : "false"} @click=${() => { if (st.filter !== f.key) { st.filter = f.key; void reload(); } }}>${f.label}</button>`)}</div>` : nothing;
     if (st.loading) return html`${filters}<div class="loading">불러오는 중…</div>`;
     if (st.err) return html`${filters}<div class="empty" role="alert">${st.err}<div style="margin-top:10px"><button class="btn sm" @click=${() => void reload()}>다시 시도</button></div></div>`;
-    const canUndo = !!o.onUndo;
+    const canUndo = !!o.onUndo, denied = !canUndo && o.undoDenied ? o.undoDenied : "", col = canUndo || !!denied;
     return html`${filters}
+      ${denied ? html`<div class="callout al-in" role="note" style="margin-bottom:10px">${denied}</div>` : nothing}
       <div class="tbox"><table class="t" aria-label="바뀐 내역">
-        <thead><tr><th>시각</th><th>누가</th><th>동작</th><th>대상</th><th>칸</th><th>이전 → 이후</th>${canUndo ? html`<th></th>` : nothing}</tr></thead>
+        <thead><tr><th>시각</th><th>누가</th><th>동작</th><th>대상</th><th>칸</th><th>이전 → 이후</th>${col ? html`<th></th>` : nothing}</tr></thead>
         <tbody>${st.rows.length ? st.rows.map((r) => html`<tr>
           <td>${dtcell(r.at)}</td>
           <td>${r.who}</td>
@@ -49,8 +52,9 @@ export function openHistoryDrawer(o: {
           <td data-wrap>${r.targetHref ? html`<a href=${r.targetHref}>${r.target}</a>` : r.target}</td>
           <td>${r.field}</td>
           <td data-wrap>${r.diff}</td>
-          ${canUndo ? html`<td>${r.undoable ? html`<button class="btn sm" ?disabled=${st.busy} @click=${() => void undo(r)}>${r.undoLabel ?? "되돌리기"}</button>` : nothing}</td>` : nothing}
-        </tr>`) : html`<tr><td colspan=${canUndo ? 7 : 6} class="empty">${o.empty ?? "바뀐 내역이 없습니다."}</td></tr>`}</tbody>
+          ${canUndo ? html`<td>${r.undoable ? html`<button class="btn sm" ?disabled=${st.busy} @click=${() => void undo(r)}>${r.undoLabel ?? "되돌리기"}</button>` : nothing}</td>`
+            : denied ? html`<td>${r.undoable ? html`<span class="note" title=${denied}>되돌리기: 권한 없음</span>` : nothing}</td>` : nothing}
+        </tr>`) : html`<tr><td colspan=${col ? 7 : 6} class="empty">${o.empty ?? "바뀐 내역이 없습니다."}</td></tr>`}</tbody>
       </table></div>
       ${st.more ? html`<div style="margin-top:10px"><button class="btn sm" ?disabled=${st.moreBusy} @click=${() => void more()}>${st.moreBusy ? "불러오는 중…" : "더 보기"}</button></div>` : nothing}
       ${o.note ? html`<p class="note" style="margin:10px 0 0">${o.note}</p>` : nothing}`;

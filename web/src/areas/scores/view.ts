@@ -33,11 +33,11 @@ type Need = "viewer" | "editor" | "admin";
 /** group = 왼쪽 묶음('' = 바닥에 붙은 아래 칸). 차례는 왼쪽에 보이는 차례 */
 const TABS: { key: string; label: string; need: Need; icon: string; group: string }[] = [
   { key: "input", label: "성적 입력", need: "viewer", icon: "pencil", group: "입력" },
-  { key: "manage", label: "시험 목록", need: "viewer", icon: "list", group: "입력" },
+  { key: "manage", label: "시험 목록·만들기", need: "viewer", icon: "list", group: "입력" },
   { key: "total", label: "종합성적", need: "viewer", icon: "list", group: "성적 보기" },
   { key: "rank", label: "순위별 정리", need: "viewer", icon: "bars", group: "성적 보기" },
   { key: "report", label: "성적표", need: "viewer", icon: "doc", group: "성적 보기" },
-  { key: "trend", label: "성적 추이", need: "viewer", icon: "trend", group: "성적 보기" },
+  { key: "trend", label: "학생별 성적 추이", need: "viewer", icon: "trend", group: "성적 보기" },
   { key: "settings", label: "모의고사 설정", need: "admin", icon: "gear", group: "" },
 ];
 /** 옛 주소의 화면 키(왼쪽 목록에는 없음): log = 바뀐 내역(성적 입력 + 옆 창) */
@@ -130,7 +130,7 @@ function noExam(app: App, tab: string): View {
   markQ("mock", qOf());
   if (tab === "manage" || tab === "trend") return { side: nav(app, tab, 0), main: html`${h}${tab === "trend" ? trendMain(app) : manageMain(app)}` };
   return { side: nav(app, tab, 0), main: html`${h}<div class="content"><div class="card"><div class="empty">
-    ${M.year}학년도 시험이 없습니다.${adm ? html` 오른쪽 위 <b>+ 새 시험 만들기</b>로 만들거나 [시험 목록]에서 엑셀로 가져오세요.` : " 관리 권한이 있는 분이 시험을 만들면 보입니다."}</div></div></div>` };
+    ${M.year}학년도 시험이 없습니다.${adm ? html` 오른쪽 위 <b>+ 새 시험 만들기</b>로 만들거나 [시험 목록·만들기]에서 엑셀로 가져오세요.` : " 관리 권한이 있는 분이 시험을 만들면 보입니다."}</div></div></div>` };
 }
 
 /** 왼쪽 = 화면 목록 [입력]·[성적 보기] + 아래 칸 '모의고사 설정'(관리). 시험이 없는 학년도에도 모두 보인다(누르면 그 화면 이름과 안내) */

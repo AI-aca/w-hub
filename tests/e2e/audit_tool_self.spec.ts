@@ -194,8 +194,8 @@ test("남은 것 끄기 — 바깥 주소의 같은 포트 줄은 고르지 않�
 
 test("누를 링크 다시 찾기 — 같은 주소 · 같은 모양 · 같은 이름(하나뿐일 때만)", () => {
   const key = (h: string) => h.split("/").map((x) => /^\d+$/.test(x) ? ":n" : x).join("/");
-  const links = [{ href: "#/w/class/7/weekly/3", text: "성적 입력" }, { href: "#/w/class/7/status", text: "입력 현황" }, { href: "#/w/class/7/a", text: "같은 이름" }, { href: "#/w/class/7/b", text: "같은 이름" }];
-  expect(pickLive(links, "#/w/class/7/status", "입력 현황", key)).toBe("#/w/class/7/status");
+  const links = [{ href: "#/w/class/7/weekly/3", text: "성적 입력" }, { href: "#/w/class/7/status", text: "미입력 현황" }, { href: "#/w/class/7/a", text: "같은 이름" }, { href: "#/w/class/7/b", text: "같은 이름" }];
+  expect(pickLive(links, "#/w/class/7/status", "미입력 현황", key)).toBe("#/w/class/7/status");
   expect(pickLive(links, "#/w/class/5/status", undefined, key)).toBe("#/w/class/7/status"); // 번호만 다름
   expect(pickLive(links, "#/w/class/5/weekly", "성적 입력", key)).toBe("#/w/class/7/weekly/3"); // 반 번호 마디가 나중에 붙음 — 이름으로
   expect(pickLive(links, "#/w/class/5/weekly", undefined, key)).toBeNull();

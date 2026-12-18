@@ -150,7 +150,7 @@ function edit(app: App, kind: Kind, cur: Record<string, unknown> | null): void {
     if (ok) close(); else redraw(); // 실패 알림은 call() 이 띄운다(창은 열어 두어 고쳐서 다시 저장)
   };
   openDialog(`${KO[kind]} ${cur ? "고치기" : "추가"}`, (close, redraw) => html`<div class="db"><div class="form">
-    ${inp("name", "이름")}${kind === "class" ? inp("short", "약어(선택, 10자 · 입력 현황 머리글·인원 막대)") : nothing}${inp("sort", "순서", "number")}
+    ${inp("name", "이름")}${kind === "class" ? inp("short", "약어(선택, 10자 · 미입력 현황 머리글·인원 막대)") : nothing}${inp("sort", "순서", "number")}
     ${kind === "subject" ? html`<label class="fld"><span>구분</span><select @change=${(e: Event) => { f.category = (e.target as HTMLSelectElement).value; }}>
       ${["수학", "과학", "기타"].map((c) => html`<option ?selected=${c === f.category}>${c}</option>`)}</select></label>${inp("emoji", "이모지(선택)")}` : nothing}
     ${kind === "term" ? html`${inp("starts_on", "시작일", "date")}${inp("ends_on", "끝나는 날", "date")}` : nothing}
@@ -214,10 +214,10 @@ export function setupMain(app: App): TemplateResult {
       ${classList(app)}
     </div>
     <div class="card"><div class="ch"><h3>강사</h3><span class="chip">${m.staff.filter((s) => s.active).length}</span><div class="sp"></div>
-      ${app.me.user.is_owner ? html`<a class="btn sm" href=${href(app.ws, "admin", "org")}>관리에서 고치기</a>` : nothing}</div>
-      <div class="cb">${m.staff.length ? m.staff.map((s) => html`<span class="chip" style="margin:0 6px 6px 0">${s.name}${s.subjects.length ? ` · ${s.subjects.join("·")}` : ""}${s.active ? "" : " (숨김)"}</span>`)
-        : html`<div class="note">강사는 원장님이 관리 › 센터·학교·강사에서 넣습니다.</div>`}</div></div>
+      ${app.me.user.is_owner ? html`<a class="btn sm" href=${href(app.ws, "admin", "org")}>관리에서 강사 추가·고치기</a>` : nothing}</div>
+      <div class="cb">${m.staff.map((s) => html`<span class="chip" style="margin:0 6px 6px 0">${s.name}${s.subjects.length ? ` · ${s.subjects.join("·")}` : ""}${s.active ? "" : " (숨김)"}</span>`)}
+        ${app.me.user.is_owner && m.staff.length ? nothing : html`<div class="note">강사 추가·고치기는 원장님이 관리 › 센터·학교·강사에서 합니다.</div>`}</div></div>
     ${S.termId ? nothing : html`<p class="note">과정과 학기를 만들면 시간표·진도 화면이 열립니다.</p>`}
-    ${S.termId ? html`<p class="note"><a href="#" @click=${(e: Event) => { e.preventDefault(); go(app.ws, "class", String(S.termId), "overview"); }}>수업 현황으로</a></p>` : nothing}
+    ${S.termId ? html`<p class="note"><a href="#" @click=${(e: Event) => { e.preventDefault(); go(app.ws, "class", String(S.termId), "overview"); }}>수업 진행 현황으로</a></p>` : nothing}
   </div>`;
 }

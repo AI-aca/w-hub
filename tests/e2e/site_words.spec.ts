@@ -119,7 +119,7 @@ test("빈 자리 글이 가리키는 화면 이름 = 그 메뉴의 실제 왼쪽
   const side = (name: string) => expect(page.locator(".side").getByRole("link", { name, exact: true }), `왼쪽 줄 '${name}'`).toBeVisible({ timeout: 15_000 });
   // 모의고사: [시험 목록] · [성적 입력]
   await open(page, `/#/${WS}/mock`);
-  await side("시험 목록"); await side("성적 입력");
+  await side("시험 목록·만들기"); await side("성적 입력");
   // 내신: [성적 입력] · [문항 입력] · 왼쪽 아래 [내신 설정]
   await page.goto(`/#/${WS}/naesin`);
   await side("성적 입력"); await side("문항 입력"); await side("내신 설정");

@@ -18,7 +18,7 @@ export function overviewMain(app: App): TemplateResult {
   const done = d.sessions.filter((s) => s.kind === "class" && s.on_date < now).length;
   const link = (k: string) => href(app.ws, "class", String(S.termId), k);
   const goIn = can(app, "scores_weekly", "viewer"); // 성적 입력 화면을 볼 수 있을 때만 칸이 눌린다(없으면 글자만 — 3차 점검 C-7)
-  return html`${head({ cond: classCond(app), title: "수업 현황" })}
+  return html`${head({ cond: classCond(app), title: "수업 진행 현황" })}
   <div class="content">
     <div class="kpis">
       <div class="kpi"><div class="k">다음 수업</div><div class="v">${next[0] ? dt(dlabel(next[0].on_date)) : "—"}</div><div class="s">${next[0] ? `${next[0].start_t}~${next[0].end_t} · ${next[0].week_label}` : "예정된 수업 없음"}</div></div>

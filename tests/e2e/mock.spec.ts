@@ -142,12 +142,12 @@ test("미리 훑기 ①②⑦: 메뉴 주소·옛 주소로 들어와도 [뒤로
   await expect(page).toHaveURL(/#\/weiz\/mock\/\d+\/input$/);
   const nav = page.getByRole("navigation", { name: "모의고사 화면" });
   const make = page.locator(".head").getByRole("button", { name: "+ 새 시험 만들기" });
-  for (const scr of ["종합성적", "성적표", "성적 추이", "모의고사 설정", "성적 입력"]) {
+  for (const scr of ["종합성적", "성적표", "학생별 성적 추이", "모의고사 설정", "성적 입력"]) {
     await nav.getByRole("link", { name: scr, exact: true }).click();
     await expect(page.locator(".head h1")).toHaveText(scr);
     await expect(make, scr).toHaveCount(0);
   }
-  await nav.getByRole("link", { name: "시험 목록", exact: true }).click();
+  await nav.getByRole("link", { name: "시험 목록·만들기", exact: true }).click();
   await expect(make).toHaveClass(/pri/);
 });
 

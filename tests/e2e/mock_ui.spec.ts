@@ -34,7 +34,7 @@ async function call(rq: APIRequestContext, tk: string, action: string, body: J =
 const isAction = (a: string) => (r: { method(): string; postDataJSON(): unknown }) => r.method() === "POST" && (r.postDataJSON() as J | null)?.action === a;
 const NAMES = ["가람", "나래", "다솜", "라온", "마루", "바다", "사랑", "아라"].map((n) => `시험${n}`);
 const nav = (page: Page) => page.getByRole("navigation", { name: "모의고사 화면" });
-const SCREENS: [string, string][] = [["input", "성적 입력"], ["total", "종합성적"], ["rank", "순위별 정리"], ["report", "성적표"], ["trend", "성적 추이"], ["manage", "시험 목록"], ["settings", "모의고사 설정"]];
+const SCREENS: [string, string][] = [["input", "성적 입력"], ["total", "종합성적"], ["rank", "순위별 정리"], ["report", "성적표"], ["trend", "학생별 성적 추이"], ["manage", "시험 목록·만들기"], ["settings", "모의고사 설정"]];
 async function relogin(page: Page, who: string, name: string): Promise<void> {
   await page.getByRole("button", { name: "내 계정" }).click();
   await page.getByRole("button", { name: "로그아웃" }).click();
@@ -106,11 +106,11 @@ test("조건 줄: 센터·학년이 주소에 남고 화면을 옮겨도·새로
   await expect(page.getByLabel("학생 이름 찾기", { exact: true })).toHaveCount(1);
   await expect(page.locator(".mk-rp-list tbody tr")).toHaveCount(2);
   // 성적 추이: 시험 칸 없음, 시행 칩 없음
-  await nav(page).getByRole("link", { name: "성적 추이", exact: true }).click();
+  await nav(page).getByRole("link", { name: "학생별 성적 추이", exact: true }).click();
   await expect(page.getByLabel("시험", { exact: true })).toHaveCount(0);
   await expect(page.locator(".head .chip", { hasText: "시행" })).toHaveCount(0);
   // 시험 목록: 조건 줄 없음
-  await nav(page).getByRole("link", { name: "시험 목록", exact: true }).click();
+  await nav(page).getByRole("link", { name: "시험 목록·만들기", exact: true }).click();
   await expect(page.locator(".cond")).toHaveCount(0);
 });
 

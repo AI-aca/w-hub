@@ -110,7 +110,7 @@ for (const n of [3, 5]) {
     await shot(page, `61_반${n}개_진도`);
     await ownerAt(page, T, "input"); await heading("성적 입력");
     await expect(page.locator("table.wk tbody tr")).toHaveCount(2);
-    await ownerAt(page, T, "status"); await heading("입력 현황");
+    await ownerAt(page, T, "status"); await heading("미입력 현황");
     await expect(page.locator("table.st thead th")).toHaveCount(n + 2);
     await expect(page.locator("table.st thead th").last()).toHaveText(`W${n}`); // 약어가 머리글에
     await expect(page.locator("table.st thead th").last()).toHaveAttribute("title", `W${n}반`);

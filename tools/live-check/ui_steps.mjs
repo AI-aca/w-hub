@@ -265,7 +265,7 @@ export async function runSteps(h) {
       need(/#\/[^/]+\/class\/\d+\//.test(page.url()), "수업 과정·학기가 없음(설정 화면 — 보기 건너뜀)");
     };
     await view("v_students", "학생 목록", "students", () => goto("students"), "학생");
-    await view("v_class", "실전특강 › 수업 현황", "class", openClass, "수업 현황");
+    await view("v_class", "실전특강 › 수업 진행 현황", "class", openClass, "수업 진행 현황");
     await view("v_weekly", "실전특강 › 평가 대시보드", "scores_weekly", async () => {
       await openClass();
       await page.locator("aside").getByRole("link", { name: "평가 대시보드" }).first().click();

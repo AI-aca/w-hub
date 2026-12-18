@@ -36,6 +36,14 @@ export function qSetupGo(app: App): TemplateResult {
     ? html`<a href=${href(app.ws, "essay", "settings")}>자소서 설정</a>의 '${card}'에서 넣으면 씁니다.`
     : html`자소서 설정 권한이 있는 분이 '${card}'에 넣으면 씁니다.`;
 }
+/** 지원학교를 고르는 칸 아래 한 줄(찾기 시험 117 '과학고 추가' — 자소서 설정 속 카드까지 바로 가는 길): 고르기 목록의 학교는 그 카드의 학교 목록이다.
+ *  입시 관리 권한이면 그 화면 링크, 아니면 누가 어디서 넣는지 */
+export function schoolAddGo(app: App): TemplateResult {
+  const k = app.ws === "yonsei" ? "학교" : "과학고";
+  return html`<div class="note">목록에 없는 ${k}는 ${can(app, "admission", "admin")
+    ? html`<a href=${href(app.ws, "essay", "settings")}>+ 새로운 ${k} 추가하기(자소서 설정)</a>에서 넣습니다.`
+    : html`입시 관리 권한이 있는 분이 자소서 설정 › '${k}별 자소서 문항 및 글자수'에서 넣습니다.`}</div>`;
+}
 const Q = { ws: "", head: "", data: null as Resp | null, err: "", loading: false, year: "all", edit: null as Edit | null, busy: false, msg: "", notice: "", nBusy: false, nMsg: "", nBad: false };
 /** 설정 화면 저장 표시(머리 오른쪽 끝, 화면_기준 4-5): 마지막으로 누른 저장의 결과 */
 export const SV = { st: "" as SaveSt, msg: "" };
