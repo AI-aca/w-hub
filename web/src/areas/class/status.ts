@@ -14,6 +14,7 @@ import { cf, head } from "../../shell/layout";
 import { classes, classShort, dlabel, S, staffName, subjName, today } from "./state";
 import { classCond } from "./cond";
 import { weeklyDirty } from "./weekly";
+import { kstStamp } from "../../shared/core/kst";
 
 interface Row { session_id: number; class_id: number; total: number; filled: number; on_date: string; start_t: string; week_label: string; subject_id: number | null; staff_id: string | null }
 /** only = 내 칸만 보기(null = 아직 안 고름 → 서버가 준 처음 보기 mine 을 따름) */
@@ -39,8 +40,7 @@ async function loadStatus(app: App): Promise<void> {
 async function backup(app: App): Promise<void> {
   try {
     const d = await api<{ term: string; sheets: Sheet[] }>("weeklyBackup", { term_id: S.termId });
-    const t = new Date(), p = (n: number) => String(n).padStart(2, "0");
-    const name = `실전특강_${d.term.replace(/[\\/:*?"<>|]/g, " ").trim() || "학기"}_백업_${t.getFullYear()}${p(t.getMonth() + 1)}${p(t.getDate())}.xlsx`;
+    const name = `실전특강_${d.term.replace(/[\\/:*?"<>|]/g, " ").trim() || "학기"}_백업_${kstStamp()}.xlsx`;
     downloadXlsx(name, d.sheets);
     toast(`${name} 을(를) 내려받습니다.`, "ok");
   } catch (e) { toast(errMsg(e), "bad"); }

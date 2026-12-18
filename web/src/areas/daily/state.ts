@@ -102,8 +102,9 @@ export { clientKey } from "../../shared/core/resend";
 export const guard = syncGuard();
 
 /** 오늘(한국 시각) — 주소에 날짜가 없을 때만. 서버가 준 today 가 있으면 그것을 쓴다 */
-export function todayKst(): string { return new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10); }
+export const todayKst = (): string => kstDay(); // 한국 날짜 한 곳(shared/core/kst)
 import { addDays } from "./period";
+import { kstDay } from "../../shared/core/kst";
 export { addDays };
 export const isDay = (s: string | undefined): s is string => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s) && addDays(s, 0) === s;
 

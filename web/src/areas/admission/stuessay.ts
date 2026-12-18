@@ -14,6 +14,7 @@ import type { SaveSt } from "../../shared/ui/save_state";
 import { activeSchool, currentItem, KIND_KO, type School, schoolItems, schoolsOf, schoolTabs, statusOf } from "./essayschools";
 import { retryable, stuFail } from "./stufail";
 import "./essay.css";
+import { kstDay } from "../../shared/core/kst";
 
 export const SPLIT = SPLIT_MARK;
 export interface Q { label: string; content: string; limit: number | null; details: { title: string; limit: number | null }[] }
@@ -108,7 +109,7 @@ function evPage(d: Resp): TemplateResult {
   const sc = curSchool(), target = sc?.name ?? d.target, qs = (sc ? sc.conf : d.conf)?.questions ?? [];
   return html`<div class="ev-page">
       <h1 class="ev-title">${d.student.name} 학생의 자기소개서</h1>
-      <div class="ev-meta">${sc?.kind === "gifted" ? "영재학교" : "지원학교"} <b>${target || "미정"}</b> · ${d.school_year}학년도 입시 · ${dt(ymd(new Date().toISOString()))} 기준</div>
+      <div class="ev-meta">${sc?.kind === "gifted" ? "영재학교" : "지원학교"} <b>${target || "미정"}</b> · ${d.school_year}학년도 입시 · ${dt(ymd(kstDay()))} 기준</div>
       ${qs.length ? qs.map((q) => {
         const t = saved(k2(target, q.label)), parts = q.details.length && t.includes(SPLIT) ? splitParts(t, q.details.length) : null;
         return html`<section class="ev-q"><h2>[${q.label}]</h2>${q.content ? html`<div class="ev-prompt">${q.content}</div>` : nothing}

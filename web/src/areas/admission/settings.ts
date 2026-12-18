@@ -25,6 +25,7 @@ import { ciqSettingsTab } from "./common_iq";
 import { isFo } from "./fowords";
 import { hiddenReset, hiddenStudentsCard } from "./diaghidden";
 import { admWide, wideNote } from "./wide";
+import { kstStamp } from "../../shared/core/kst";
 
 interface Cut { min: number | null; label: string }
 interface PromptRow { key: string; name: string; version: number; created_at: string | null; chars: number; by_name: string }
@@ -102,9 +103,8 @@ async function backup(app: App, pick?: { school_year: number; part?: Part }): Pr
       B.split = d;
       toast(`자료가 많아(약 ${d.size_mb}MB) 한 번에 내려받을 수 없습니다. 학년도를 골라 나눠 내려받으세요.`, "bad");
     } else {
-      const t = new Date(), p = (n: number) => String(n).padStart(2, "0");
       const tail = pick ? `_${pick.school_year}학년도${pick.part ? `_${PART_KO[pick.part].replace(" ", "")}` : ""}` : "";
-      const name = `입시_백업_${t.getFullYear()}${p(t.getMonth() + 1)}${p(t.getDate())}${tail}.xlsx`;
+      const name = `입시_백업_${kstStamp()}${tail}.xlsx`;
       downloadXlsx(name, d.sheets ?? []);
       toast(`${name} 을(를) 내려받습니다.`, "ok");
     }

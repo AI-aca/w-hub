@@ -14,6 +14,7 @@ import { type Cell, classes, dlabel, loadTerm, S, type Session, type Slot, sjKey
 import { classCond } from "./cond";
 import { innerTabs } from "./inner";
 import { classLogButton, conflictAsk, saveErr, saveOnce, saveView } from "./log";
+import { kstDay } from "../../shared/core/kst";
 
 const wrap = (app: App) => <T,>(fn: () => Promise<T>) => saveOnce(app, "timetable", fn);
 const call = (app: App, action: string, body: Record<string, unknown>, okMsg: Parameters<typeof termCall>[3] = "", sent?: () => void) => termCall(app, action, body, okMsg, wrap(app), sent);
@@ -232,7 +233,7 @@ export function detailMain(app: App): TemplateResult {
   const ed = can(app, "class", "editor");
   const score = can(app, "scores_weekly", "viewer"); // 시간표를 못 고치는 선생님은 칸을 누르면 성적 입력으로
   const cls = classes();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = kstDay();
   const rows = S.term!.sessions.filter((s) => !hidePast || s.on_date >= today);
   let lastWeek = "";
   // 반마다 과목이 몇 번째 수업인지(옛 사이트의 '대수 3차' 표시)

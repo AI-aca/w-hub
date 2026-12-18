@@ -4,8 +4,9 @@
 import { download } from "../../../shared/core/pdf";
 import type { ExamPaper } from "./types";
 import { choiceMark } from "./paper";
+import { kstDay, kstHm } from "../../../shared/core/kst";
 
-const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const ymd = (d: Date) => kstDay(d); // 한국 날짜(shared/core/kst)
 
 /** 파일 글 */
 export function answerText(name: string, p: ExamPaper, answers: Record<string, string>, now = new Date()): string {
@@ -18,7 +19,7 @@ export function answerText(name: string, p: ExamPaper, answers: Record<string, s
     "[답 백업 — 제출이 되지 않아 내려받은 파일]",
     `응시자: ${name}`,
     `시험지: ${p.title}`,
-    `내려받은 때: ${ymd(now)} ${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`,
+    `내려받은 때: ${ymd(now)} ${kstHm(now)}`,
     "",
     ...lines,
     "",
