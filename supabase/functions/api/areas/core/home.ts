@@ -258,9 +258,10 @@ export default [
         if (g?.n) todos.push({ key: t.key, title: t.title, total: g.n, items: g.items, more: { menu: "admission", screen: "list", params: { page: t.page, f: t.f } } });
       }
       // 할 일은 그 일을 하는 화면의 입력 권한이 있을 때만(H3 총괄 결정). 보기만이면 view — 홈 '현황(보기만)' 묶음으로 내린다(숫자·갈 곳 그대로).
-      //   그 일의 저장은 모두 editor: recordSave · followupSave(경보·집중관리 조치) · admDiagStart · admEssaySave · admIqAnnotSave · admPassSave. 승인 대기는 원장만 받음
-      const doer = (area: string) => !!A[area] && ROLE_RANK[A[area].role] >= ROLE_RANK.editor;
-      for (const t of todos) if (t.key !== "pending" && !doer(t.key.startsWith("weekly_") ? "scores_weekly" : "admission")) t.view = true;
+      //   그 일의 저장은 editor: recordSave · followupSave(경보·집중관리 조치) · admEssaySave · admIqAnnotSave · admPassSave. 승인 대기는 원장만 받음
+      //   '진단 전 입시 학생'의 진단(admDiagStart diagnose · admForeignSave)은 입시 admin — editor 에게는 보기만(3차 점검 C-1)
+      const doer = (area: string, need: "editor" | "admin") => !!A[area] && ROLE_RANK[A[area].role] >= ROLE_RANK[need];
+      for (const t of todos) if (t.key !== "pending" && !doer(t.key.startsWith("weekly_") ? "scores_weekly" : "admission", t.key === "admission" ? "admin" : "editor")) t.view = true;
       return { ok: true, ws, today, cards, todos, recent: await recent(tx, ws, me.email, { A, naesin: nIds, analysis: aIds }, MAX_RECENT) };
     },
   }),

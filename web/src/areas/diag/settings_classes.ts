@@ -35,6 +35,7 @@ guardLeave({ dirty, leaves: (old, now) => old.split("?")[0] !== now.split("?")[0
   msg: "저장하지 않은 학급 목록이 있습니다. 옮기면 고친 내용이 없어집니다." });
 
 async function save(app: App): Promise<void> {
+  if (C.busy) return;
   const rows = rowsNow().map((r) => ({ ...(r.id ? { id: r.id } : {}), name: r.name.trim(), is_below: r.is_below })).filter((r) => r.name);
   const names = rows.map((r) => r.name);
   if (new Set(names).size !== names.length) { toast("같은 이름의 학급이 둘 있습니다. 이름을 바꿔 주세요.", "bad"); return; }
@@ -45,8 +46,7 @@ async function save(app: App): Promise<void> {
     if (!r.grades.some((x) => x.grade === C.grade)) C.grade = r.grades[0]?.grade ?? "";
     if (r.conflict) toast("그사이 다른 분이 이 학년의 학급 목록을 고쳤습니다. 새로 불러온 목록을 보고 다시 고쳐 주세요.", "bad");
     else toast("저장했습니다.", "ok");
-  } catch (e) { toast(errMsg(e), "bad"); }
-  C.busy = false; app.redraw();
+  } catch (e) { toast(errMsg(e), "bad"); } finally { C.busy = false; app.redraw(); }
 }
 
 /** tabs = 이 분이 볼 수 있는 설정 탭(학급 목록 · 학급 평균 — view.ts 가 권한으로 정함) */

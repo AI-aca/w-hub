@@ -41,6 +41,7 @@ function open(app: App, p: Prompt, wide: boolean): void {
 }
 
 async function save(app: App, p: Prompt, restore: boolean): Promise<void> {
+  if (P.busy) return;
   if (restore && !P.restore) { toast("되돌릴 버전을 고르세요.", "bad"); return; }
   P.busy = true; dlg?.redraw();
   try {

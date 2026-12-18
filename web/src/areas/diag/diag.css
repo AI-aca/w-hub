@@ -100,7 +100,8 @@ table.t.ds-st,.ds-full table.t{width:100%}
 .diag-help dt{font-weight:600}
 .diag-help dd{margin:0;overflow-wrap:anywhere}
 .diag-h4{margin:var(--sp-4) 0 var(--sp-1);font-size:var(--fs-m)}
-@media (max-width:767px){.diag-help{grid-template-columns:1fr}.dr-edit{grid-template-columns:1fr}.dr-sug,.dr-hist{grid-column:1 / -1}.dr-kpi{grid-template-columns:repeat(2,1fr)}.dr-charts,.land .dr-charts{grid-template-columns:1fr;grid-template-areas:"tot" "sec" "bal" "tab"}}
+/* 좁은 화면만(인쇄 제외). 성적표 종이(.dr-kpi·.dr-charts)는 A4 고정 폭이라 여기서 바꾸지 않는다 — 보기 창이 종이째 줄여 보여 준다 */
+@media screen and (max-width:767px){.diag-help{grid-template-columns:1fr}.dr-edit{grid-template-columns:1fr}.dr-sug,.dr-hist{grid-column:1 / -1}.dx-donut{flex-direction:column;align-items:stretch}}
 /* 채점·응시 기록 거르기 · 여럿 고르기 · 학급 평균 '실제' 글자(8-B 채우기) */
 .diag-check{display:inline-flex;align-items:center;gap:var(--sp-1);white-space:nowrap;cursor:pointer}
 /* 응시 기록 › 한 번에 삭제한 묶음(펼치면 낱낱) */

@@ -19,10 +19,10 @@ export interface ForeignReg { id: number; school_year: number; status: "active" 
 const KO = "외고·국제고 입시";
 
 /** 입시 영역이 열렸는가(원장은 늘 — 학생 등록 창 bulkadd.ts admWs 와 같은 조건) */
-const admOpen = (app: App): boolean => !!app.me.user.is_owner || app.me.areas.some((a) => a.workspace_id === app.ws && a.area === "admission" && a.ready);
+export const admOpen = (app: App): boolean => !!app.me.user.is_owner || app.me.areas.some((a) => a.workspace_id === app.ws && a.area === "admission" && a.ready);
 
 /** 입시 칸을 넣을 수 있는가: 입시 입력 권한 + 이 학생 센터가 내 입시 센터 범위 안 */
-function admInfoOk(app: App, s: Student): boolean {
+export function admInfoOk(app: App, s: Student): boolean {
   if (!can(app, "admission", "editor")) return false;
   const ids = accessOf(app, "admission")?.center_ids;
   return !ids || (s.center_id != null && ids.includes(s.center_id));

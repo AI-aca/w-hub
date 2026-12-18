@@ -66,26 +66,26 @@ async function refresh(app: App): Promise<void> {
 }
 
 async function save(app: App): Promise<void> {
+  if (P.busy) return;
   const p = P.p!;
-  if (!await ask("지시문 저장", `‘${p.name}’ 지시문을 저장합니다. 새 ${p.current + 1}번째 버전으로 남고, 이후 AI 채점·코멘트부터 적용됩니다.`, "저장")) return;
+  if (!await ask("지시문 저장", `‘${p.name}’ 지시문을 저장합니다. 새 ${p.current + 1}번째 버전으로 남고, 이후 AI 채점·코멘트부터 적용됩니다.`, "저장") || P.busy) return;
   P.busy = true; P.sv = "saving"; app.redraw();
   try {
     const r = await api<{ version: number }>("diagPromptSave", { key: P.key, content: P.text, note: P.note, base: p.current });
     await refresh(app);
     P.msg = `저장했습니다(${r.version}번째 버전).`; P.ok = true; P.sv = "saved";
-  } catch (e) { P.msg = errMsg(e); P.ok = false; P.sv = "failed"; }
-  P.busy = false; app.redraw();
+  } catch (e) { P.msg = errMsg(e); P.ok = false; P.sv = "failed"; } finally { P.busy = false; app.redraw(); }
 }
 async function restore(app: App, version?: number): Promise<void> {
+  if (P.busy) return;
   const p = P.p!, from = version ?? p.current - 1;
-  if (!await ask("지시문 되돌리기", `${from}번째 버전의 글로 되돌립니다(새 ${p.current + 1}번째 버전으로 저장되고, 지금 글은 이력에 남습니다). 이후 AI 채점·코멘트부터 적용됩니다.`, "되돌리기")) return;
+  if (!await ask("지시문 되돌리기", `${from}번째 버전의 글로 되돌립니다(새 ${p.current + 1}번째 버전으로 저장되고, 지금 글은 이력에 남습니다). 이후 AI 채점·코멘트부터 적용됩니다.`, "되돌리기") || P.busy) return;
   P.busy = true; P.sv = "saving"; app.redraw();
   try {
     const r = await api<{ version: number; from: number }>("diagPromptRestore", { key: P.key, version: from, base: p.current });
     await refresh(app);
     P.msg = `이전 버전으로 되돌렸습니다(${r.from}번째 → ${r.version}번째 버전).`; P.ok = true; P.sv = "saved";
-  } catch (e) { P.msg = errMsg(e); P.ok = false; P.sv = "failed"; }
-  P.busy = false; app.redraw();
+  } catch (e) { P.msg = errMsg(e); P.ok = false; P.sv = "failed"; } finally { P.busy = false; app.redraw(); }
 }
 
 /** 탭 본문 + 머리 오른쪽 끝 저장 표시 */
