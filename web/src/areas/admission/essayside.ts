@@ -5,7 +5,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { sendKeys } from "../../shared/core/resend";
-import { ask, dt, errMsg, openDialog, savingLeave, toast, ymdhm } from "../../shared/ui/ui";
+import { ask, busyFlag, dt, errMsg, openDialog, savingLeave, toast, ymdhm } from "../../shared/ui/ui";
 import { type App, can } from "../../shell/app";
 import { type AiKind, type Annot, changed, E, fbOf, fbText, type Item, load, save, startAi, SPLIT, toSave } from "./essaystate";
 import { md } from "./mdview";
@@ -62,7 +62,7 @@ function aiPane(app: App, it: Item, kind: AiKind, canEdit: boolean, admin: boole
       : "지금 칸의 글이 문항의 세부 요구조건을 지켰는지 AI 가 확인합니다."} 문항 제한 글자 수의 60% 이상 써야 받을 수 있습니다. 학생 이름은 AI 에 보내지 않습니다.</p>
     <div class="ps-row">
       ${canEdit ? html`<button class="btn sm" ?disabled=${!!job || !!E.busy || !!off || undecided} @click=${() => startAi(app, kind, it)}>${kind === "help" ? "AI 도움받기" : "체크리스트 확인"}</button>` : nothing}
-      ${admin && r ? html`<button class="btn sm" ?disabled=${!!job || !canEdit} @click=${() => reset(app, kind, it, what)}>초기화</button>` : nothing}
+      ${admin && r ? html`<button class="btn sm" ?disabled=${!!job || !canEdit || ONE.busy} @click=${() => reset(app, kind, it, what)}>초기화</button>` : nothing}
       ${changed(it.key) ? html`<span class="note">저장하지 않은 고친 글로 받습니다.</span>` : nothing}
     </div>
     ${undecided ? html`<div class="note" role="status" style="color:var(--bad)">지원학교가 정해지지 않아 ${what}을(를) 받을 수 없습니다. 지원·합격 › 합격·링크 › [입시 정보]에서 지원학교를 먼저 정해 주세요.</div>` : nothing}
@@ -71,9 +71,11 @@ function aiPane(app: App, it: Item, kind: AiKind, canEdit: boolean, admin: boole
     ${r ? html`<div class="ps-ai" aria-label=${`${what} 결과`}>${kind === "checklist" ? checklistView(r.body, app.ws === "yonsei") : md(r.body)}<div class="note">${dt(ymdhm(r.created_at))} 결과</div></div>`
       : job ? nothing : html`<div class="empty">아직 받은 결과가 없습니다.</div>`}`;
 }
+/** 한 번에 하는 삭제(AI 결과 초기화·첨삭 삭제): 응답·다시 읽기 동안 다시 누르지 못하게(?disabled=${ONE.busy}) */
+const ONE = busyFlag();
 async function reset(app: App, kind: AiKind, it: Item, what: string): Promise<void> {
-  if (!(await ask(`${what} 초기화`, `이 문항의 ${what} 결과를 모두 삭제할까요?`, "삭제"))) return;
-  try { await api("admEssayAiReset", { track_id: E.tid, kind, school: it.school, label: it.label }); toast("삭제했습니다.", "ok"); await load(app, E.tid); } catch (e) { toast(errMsg(e), "bad"); }
+  if (ONE.busy || !(await ask(`${what} 초기화`, `이 문항의 ${what} 결과를 모두 삭제할까요?`, "삭제"))) return;
+  try { await ONE.run(() => app.redraw(), async () => { await api("admEssayAiReset", { track_id: E.tid, kind, school: it.school, label: it.label }); toast("삭제했습니다.", "ok"); await load(app, E.tid); }); } catch (e) { toast(errMsg(e), "bad"); }
 }
 
 
@@ -94,7 +96,7 @@ function annotPane(app: App, it: Item, canEdit: boolean): TemplateResult {
         : html`<span class="ps-q">${x.a.quote.length > 120 ? x.a.quote.slice(0, 120) + "…" : x.a.quote}</span>`}
       ${x.s < 0 ? html`<span class="chip warn">원문 수정됨</span>` : x.overlap ? html`<span class="chip">겹침</span>` : nothing}
       <div class="ps-am">${x.a.memo || html`<span class="note">(메모 없음)</span>`}</div>
-      ${canEdit ? html`<div><button class="btn sm" @click=${() => edit(app, it, x.a)}>수정</button> <button class="btn sm" @click=${() => del(app, x.a)}>삭제</button></div>` : nothing}
+      ${canEdit ? html`<div><button class="btn sm" @click=${() => edit(app, it, x.a)}>수정</button> <button class="btn sm" ?disabled=${ONE.busy} @click=${() => del(app, x.a)}>삭제</button></div>` : nothing}
     </li>`)}</ol>` : html`<div class="empty">이 문항에는 아직 첨삭이 없습니다.</div>`}`;
 }
 
@@ -126,6 +128,6 @@ async function edit(app: App, it: Item, a: Annot | null): Promise<void> {
     }}>저장</button></div>`, { leave: savingLeave(() => sv.busy) });
 }
 async function del(app: App, a: Annot): Promise<void> {
-  if (!(await ask("첨삭 삭제", "이 첨삭(색·메모)을 삭제할까요? 학생 글은 바뀌지 않습니다.", "삭제"))) return;
-  try { await api("admAnnotDelete", { track_id: E.tid, id: a.id }); toast("첨삭을 삭제했습니다.", "ok"); await load(app, E.tid); } catch (e) { toast(errMsg(e), "bad"); }
+  if (ONE.busy || !(await ask("첨삭 삭제", "이 첨삭(색·메모)을 삭제할까요? 학생 글은 바뀌지 않습니다.", "삭제"))) return;
+  try { await ONE.run(() => app.redraw(), async () => { await api("admAnnotDelete", { track_id: E.tid, id: a.id }); toast("첨삭을 삭제했습니다.", "ok"); await load(app, E.tid); }); } catch (e) { toast(errMsg(e), "bad"); }
 }

@@ -155,7 +155,12 @@ export function saveView(app: App): ReturnType<typeof saveState> | ReturnType<ty
 export function resetSaveView(): void { if (!UI.pend && !Q.size) { UI.saved = ""; UI.failed = false; UI.pastDay = false; } }
 
 // ---- 한 번에 하는 일(삭제·되살리기·가등록) ----
+/** 한 번에 하는 일이 진행 중인지(응답·다시 읽기까지). 진행 중에는 새로 보내지 않고, 그 단추들은 ?disabled=${onceBusy()} 로 잠근다(두 번 누름 막기) */
+let ONCE = false;
+export const onceBusy = (): boolean => ONCE;
 async function once(app: App, fn: () => Promise<{ conflict?: boolean } | unknown>, done: string): Promise<boolean> {
+  if (ONCE) return false;
+  ONCE = true;
   UI.pend++; UI.pastDay = !!D.data && D.day < D.data.today; app.redraw();
   try {
     const r = await guard.saving(fn, () => void loadDay(app)) as { conflict?: boolean } | null;
@@ -166,7 +171,10 @@ async function once(app: App, fn: () => Promise<{ conflict?: boolean } | unknown
   } catch (e) {
     toast(errMsg(e), "bad"); UI.failed = true; UI.saved = errMsg(e);
     return false;
-  } finally { UI.pend--; status(); await loadDay(app); }
+  } finally {
+    UI.pend--; status();
+    try { await loadDay(app); } finally { ONCE = false; app.redraw(); }
+  }
 }
 const nameOf = (r: ERow) => curE(r).student_name || "새";
 
@@ -201,6 +209,7 @@ export async function convertPre(app: App, p: EntryOut): Promise<void> {
   if (!ok || !made) return;
   const m: EntryOut = made;
   D.undo = { msg: `${p.student_name} 학생을 ${day} 등록(신규)으로 바꿨습니다. 수강료를 넣어 주세요.`, run: async () => {
+    if (ONCE) return;
     D.undo = null;
     const cur = D.rows.find((x) => x.id === m.id);
     await once(app, () => api("dailyEntryDelete", { id: m.id, ver: cur?.ver ?? m.ver }), "되돌렸습니다. 다시 등록 대기에 있습니다.");
@@ -216,6 +225,7 @@ export async function closePre(app: App, p: EntryOut): Promise<void> {
   if (!ok || !after) return;
   const a: EntryOut = after;
   D.undo = { msg: `${p.student_name} 학생을 ‘오지 않음’으로 두었습니다.`, run: async () => {
+    if (ONCE) return;
     D.undo = null;
     await once(app, () => api("dailyPreReopen", { id: a.id, ver: a.ver }), "되돌렸습니다. 다시 등록 대기에 있습니다.");
   } };

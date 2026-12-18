@@ -71,8 +71,7 @@ async function runImport(app: App): Promise<void> {
     }
     IM.info = `완료: 시험 ${done}개, 문항 ${qs}개를 가져왔습니다.`; IM.plan = null; IM.files = [];
     toast("가져오기를 마쳤습니다.", "ok");
-  } catch (e) { IM.info = `${done}/${all.length} 시험까지 가져온 뒤 멈췄습니다: ${errMsg(e)}`; toast(errMsg(e), "bad"); }
-  IM.busy = false;
+  } catch (e) { IM.info = `${done}/${all.length} 시험까지 가져온 뒤 멈췄습니다: ${errMsg(e)}`; toast(errMsg(e), "bad"); } finally { IM.busy = false; }
   await Promise.all([loadBoot(app), loadList(app, true)]);
 }
 

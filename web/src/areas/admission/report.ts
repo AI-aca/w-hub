@@ -123,7 +123,7 @@ export function reportMain(app: App, sid: string, did0: string, mode0: string): 
   <div class="content"><div class="dg-wrap">
     <div class="dg-bar noprint"><a href=${back}>← ${name} 학생</a><span class="sp"></span>
       ${a.has_file && a.record_file_id ? html`<button class="btn" @click=${() => openOriginal(a.record_file_id!)}>원본 생기부 PDF 열기</button>` : nothing}
-      ${a.has_advice && isAdmin ? html`<button class="btn" ?disabled=${!!R.busy} @click=${() => redo(app, a.id)}>${R.busy || "조언 다시 만들기"}</button>` : nothing}
+      ${a.has_advice && isAdmin ? html`<button class="btn" ?disabled=${!!R.busy} @click=${() => void redo(app, a.id)}>${R.busy || "조언 다시 만들기"}</button>` : nothing}
       ${par ? html`<button class="btn pri" id="pdfdl" @click=${(e: Event) => pdf(e.currentTarget as HTMLButtonElement, fname)}>PDF로 저장</button>
         <button class="btn" @click=${() => printIt(fname)}>인쇄</button>` : nothing}
     </div>
@@ -193,7 +193,7 @@ function pages(app: App, r: Rep, w: { name: string; school: string; center: stri
     <div class="dg-sub"><b>우선 보완 항목별 방법</b><small>우선순위 순</small></div>
     ${adv.items.map((x) => html`<div class="dg-adv"><div class="dg-ar2"><b>${x.no != null ? `${x.no}. ` : ""}${x.title}</b>${x.right ? html`<span class="dg-w">${x.right}</span>` : nothing}</div><div>${x.advice}</div>
       ${x.examples.length ? html`<div class="dg-ex"><b>합격자 기록 사례</b><div class="dg-chips">${x.examples.map((e) => html`<span>${e}</span>`)}</div></div>` : nothing}</div>`)}`
-    : html`<p class="dg-muted">조언을 만들지 못했습니다. ${can(app, "admission", "admin") ? html`<button class="btn sm noprint" ?disabled=${!!R.busy} @click=${() => redo(app, w.did)}>다시 만들기</button>` : nothing}</p>`;
+    : html`<p class="dg-muted">조언을 만들지 못했습니다. ${can(app, "admission", "admin") ? html`<button class="btn sm noprint" ?disabled=${!!R.busy} @click=${() => void redo(app, w.did)}>다시 만들기</button>` : nothing}</p>`;
 
   // 실행 계획(새 형식 = 우선순위 목록 한 쪽, 옛 형식 = 학기 카드 쪽마다)
   const rm = r.roadmap, newRm = rm.kind === "new";
@@ -367,11 +367,17 @@ async function pdfBytes(): Promise<Uint8Array> {
 
 /** 조언 다시 만들기(관리, 원본 reAdv2): 확인 → 작업 시작 → 3초마다 진행 확인 → 끝나면 진단 결과표를 새로 읽음 */
 async function redo(app: App, did: number): Promise<void> {
+  if (R.busy) return;
   if (!(await ask("조언 다시 만들기", "조언(보완 방법·실행 계획)만 새로 만듭니다. 점수는 바뀌지 않습니다.", "다시 만들기"))) return;
+  if (R.busy) return;
   const key = R.key;
+  // 보내기 전에 바쁨을 켠다(응답을 기다리는 동안 다시 누르면 같은 작업이 두 번 시작됨). 시작하지 못했으면 finally 에서 끈다
+  R.busy = "만드는 중… (몇 분 걸릴 수 있습니다)"; app.redraw();
+  let started = false;
   try {
     const { job_id } = await api<{ job_id: string }>("admAdviceRedo", { diagnosis_id: did });
-    R.busy = "만드는 중… (몇 분 걸릴 수 있습니다)"; app.redraw();
+    if (R.key !== key) return; // 그사이 다른 결과표로 옮김(바쁨은 load 가 이미 비움)
+    started = true;
     R.stop = every(3000, async () => {
       if (R.key !== key) return false;
       const j = (await api<{ job: Job }>("admJobGet", { job_id })).job;
@@ -384,5 +390,7 @@ async function redo(app: App, did: number): Promise<void> {
       }
       return true;
     });
-  } catch (e) { R.busy = ""; toast(errMsg(e), "bad"); app.redraw(); }
+  } catch (e) { toast(errMsg(e), "bad"); } finally {
+    if (!started && R.key === key) { R.busy = ""; app.redraw(); }
+  }
 }
