@@ -15,7 +15,7 @@ import { act, AIS, type Draft, type GetRes, type Job, resetAi, retryRotate, rota
 import type { Deg } from "./ai_image";
 import { openTranscript } from "./ai_text";
 import { META_KO, metaTable, openMeta } from "./ai_meta";
-import { checkNotes, gapNotes, pages, todoLeft, todoList } from "./ai_checks";
+import { checkNotes, gapNotes, pages, todoLeft, todoList, unitGap } from "./ai_checks";
 import { hxReview } from "./ai_hxview";
 
 const STEPS = ["① 쪽 방향 확인", "② 시험지 글자 읽기", "③ 문항 분석", "④ 총평 쓰기"];
@@ -124,11 +124,13 @@ function review(app: App, r: Run, ed: boolean): TemplateResult {
     return [n.difficulty_reason, n.note, unc].filter(Boolean).join(" · "); };
   const unknown = (r.meta_check?.unknown ?? []).map((f) => META_KO[f] ?? f);
   const outs = d.questions.reduce((n, q) => n + cols.filter((f) => CODE[f] && q[f] && !(CODE[f] === "unit" ? unitOptions(codesOf("unit", r.subject, r.level), r.level, r.grade, r.school_year, "") : codesOf(CODE[f]!, r.subject, r.level)).includes(q[f])).length, 0);
+  const noUnit = cols.includes("unit") ? unitGap(r.subject, r.level, r.grade, r.school_year) : "";
   const ro = !ed, j = AIS.got?.job, jobBusy = !!j && ["queued", "running"].includes(j.status);
   return html`<div class="card ai-card" role="region" aria-label="AI 분석 검수"><div class="ch"><h3>AI 분석 검수 · ${title(r)}</h3>
     <span class="note">${AIS.saving ? "초안 저장 중…" : "고친 것은 초안으로 자동 저장됩니다 · 확정해야 문항 입력에 들어갑니다"}</span></div>
     <div class="cb">
     ${unknown.length ? html`<p class="note">시험지에서 확인 못 한 정보: ${unknown.join(", ")}</p>` : nothing}
+    ${noUnit ? html`<p class="ai-warn" role="alert" data-testid="ai-unit-empty">${noUnit}</p>` : nothing}
     ${gapNotes().map((g) => html`<p class="ai-warn" role="alert">${g}</p>`)}
     ${checkNotes(r).map((g) => html`<p class=${g.warn ? "ai-warn" : "note"} role=${g.warn ? "alert" : "status"} data-testid="ai-check">${g.t}</p>`)}
     ${AIS.got?.checks?.summary_stale && ed ? html`<p class="ai-warn" role="alert">총평을 쓴 뒤에 문항 표를 고쳤습니다. 고친 표로 총평을 다시 쓰려면 <button class="btn sm" @click=${() => void redo(app, "summary")}>총평 다시</button></p>` : nothing}

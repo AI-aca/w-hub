@@ -15,6 +15,7 @@ import { type DialogHandle, openDialog } from "../../shared/ui/dialog";
 import { errMsg, openChoice, savingLeave, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { A, activeSubjects, layoutOf, schoolsOf, yearOptions } from "./state";
+import { unitGap } from "./ai_checks";
 import { asFile, type Deg, kindOf, type PageImages, pageImages, readImage } from "./ai_image";
 import { AIS, follow, subjectOff } from "./ai_state";
 import { estimate } from "./ai_view";
@@ -148,6 +149,9 @@ function body(app: App): TemplateResult {
     ?disabled=${SD.busy} @change=${(e: Event) => { set((e.target as HTMLSelectElement).value); changed(); redraw(app); }}>${opts.map(([v, l]) => html`<option value=${v} ?selected=${String(v) === String(cur)}>${l}</option>`)}</select></label>`;
   const schools = schoolsOf().filter((s) => s.active || s.id === SD.school);
   const blk = modeBlock(SD.mode);
+  // 분석까지(기본 형식 — 단원 칸 있음)인데 이 시험 학년·개정 단원 목록이 비면 시작 전에 알림(결함 4 — 막지는 않음. 알림 줄 role=alert 는 하나만 두려고 status)
+  const lv = schoolsOf().find((s) => s.id === SD.school)?.level ?? "";
+  const noUnit = SD.mode === "full" && !blk && layoutOf(SD.subject) !== "english" ? unitGap(SD.subject, lv, SD.grade, SD.year) : "";
   const radio = (m: Mode, l: string, hint: string) => { const b = modeBlock(m); return html`<label class="chk" title=${b?.msg ?? hint}><input type="radio" name="ai-mode" .checked=${live(SD.mode === m)} ?disabled=${SD.busy || !!b}
     @change=${() => { SD.mode = m; changed(); redraw(app); }}> ${l}</label>`; };
   return html`<div class="db">
@@ -162,6 +166,7 @@ function body(app: App): TemplateResult {
     <div class="an-filters" role="radiogroup" aria-label="할 일">${radio("full", "분석까지(문항 분석·총평)", "시험지 글자를 읽고 문항 분석·총평까지 합니다")}
       ${radio("hwpx", "한글 변환만(글자 읽기까지)", "시험지 글자만 읽어 한글 파일로 받습니다. 분석·총평은 나중에 이어 할 수 있습니다")}</div>
     ${blk ? html`<p class="note ai-warn" role="alert" data-testid="ai-start-block">${blk.msg}</p>` : nothing}
+    ${noUnit ? html`<p class="note ai-warn" role="status" data-testid="ai-unit-empty">${noUnit}</p>` : nothing}
     <div class="an-tools">${filePick({ label: "시험지 그림 고르기", name: "시험지 그림 파일", accept: ".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf", multiple: true,
       disabled: SD.busy, hint: "JPG·PNG 여러 장(쪽 순서대로)이나 PDF(한 개 30MB 까지 — 쪽마다 그림으로 바꿔 올림) · 휴대폰 사진은 방향을 맞춰 읽습니다", onFiles: (fs) => addFiles(app, fs) })}</div>
     ${SD.render ? html`<p class="note" role="status" data-testid="ai-render">${SD.render}</p>` : nothing}

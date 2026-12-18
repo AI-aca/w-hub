@@ -69,7 +69,10 @@ test("준비: 영역 켜기·과목·가상 학교 둘·선택 목록·저장된
   S.na = (boot.schools as J[]).find((s) => s.name === "가상나중")!.id;
   await call(request, S.owner, "anaCodesSave", { kind: "difficulty", subject: "수학", level: "중", names: ["상", "중", "하"] });
   await call(request, S.owner, "anaCodesSave", { kind: "form", subject: "수학", level: "중", names: ["객관식", "서답형"] });
-  const q = { no: "1", form: "객관식", source: "", qtype: "", unit: "", difficulty: "중", variant: "", content: "가상 기존 문항", note: "" };
+  // 단원: 형식이 틀린 것 하나 · 중3(다음 해 개정) 하나 — 중2 시험에는 고를 단원이 없음(결함 4 알림)
+  const cur3 = year + 1 - 3 >= 2024 ? "22개정" : "15개정";
+  await call(request, S.owner, "anaCodesSave", { kind: "unit", subject: "수학", level: "중", names: ["가상 단원(형식 틀림)", `[중3] 가상 단원 (${cur3})`] });
+  const q ={ no: "1", form: "객관식", source: "", qtype: "", unit: "", difficulty: "중", variant: "", content: "가상 기존 문항", note: "" };
   await call(request, S.owner, "anaSave", { school_id: S.ga, school_year: year, subject: "수학", grade: 2, semester: 1, period: "중간", comment: "", questions: [q] });
   // 첫 시험은 AI 창에서 학년도를 다음 해로 바꿔 올린다(시험지에 적힌 학년도와 달라 경고) — 그 해에도 저장된 시험을 두어 중복 경고가 뜨게
   await call(request, S.owner, "anaSave", { school_id: S.ga, school_year: year + 1, subject: "수학", grade: 2, semester: 1, period: "중간", comment: "", questions: [q] });
@@ -105,6 +108,14 @@ test("고르기·확인 → 중복 경고 → 올리기 → 진행(회전 보정
   await dlg.getByLabel("시험지 그림 파일").setInputFiles([{ name: "p1.png", mimeType: "image/png", buffer: PNG }, { name: "p2.png", mimeType: "image/png", buffer: PNG }]);
   await expect(dlg.getByRole("list", { name: "올릴 쪽" }).locator("li")).toHaveCount(2);
   await dlg.getByRole("button", { name: "1쪽 오른쪽으로 돌리기" }).click();
+  // 단원 목록 비어 있음(결함 4): 이 시험(중2) 학년·개정 단원이 없으면 시작 전에 알림(막지는 않음) — 단원이 있는 학년(중3)을 고르면 사라짐
+  const noUnit = dlg.getByTestId("ai-unit-empty");
+  await expect(noUnit).toContainText("수학 [중2]");
+  await expect(noUnit).toContainText("단원 2개 중 이 학년·개정에 맞는 것이 없습니다");
+  await dlg.getByLabel("학년", { exact: true }).selectOption("3");
+  await expect(noUnit).toHaveCount(0);
+  await dlg.getByLabel("학년", { exact: true }).selectOption("2");
+  await expect(noUnit).toBeVisible();
   await fits(page); await noOverflow(page);
   await shot(page, "ai_01_고르기_1440");
   await dlg.getByRole("button", { name: "다음" }).click();
@@ -143,6 +154,7 @@ test("고르기·확인 → 중복 경고 → 올리기 → 진행(회전 보정
   const grid = rv.getByRole("table", { name: "AI 분석 초안" });
   await expect(grid.locator("tbody tr")).toHaveCount(3);
   await expect(rv.getByRole("alert").filter({ hasText: "선택 목록에 없는 값" })).toContainText("선택 목록에 없는 값 1칸");
+  await expect(rv.getByTestId("ai-unit-empty")).toContainText("단원 목록이 비어 있어 AI 가 단원을 고르지 못합니다");
   // 앱 점검: 원문 문항(쪽마다 1번 — 앞 쪽에서 이어진 1번으로 합침)과 분석 결과 번호가 맞지 않음을 빨간 줄로
   await expect(rv.getByRole("alert").filter({ hasText: "시험지 원문에 없는 문항 번호" })).toContainText("2, 서답형 1");
   await expect(rv.getByLabel("초안 문항 분석 총평")).toHaveValue("가상 총평: 개념과 계산이 고르게 출제되었습니다.");

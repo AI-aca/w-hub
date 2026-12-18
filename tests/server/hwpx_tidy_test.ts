@@ -1,5 +1,5 @@
 // 실제 AI 시험 결함 1~3 회귀(DB 없음, 가상의 시험지만):
-//   1) 문항 번호 끝 마침표('7.' · '서술형 1.') 정리 — 원문 문항·원문 검사(readChecks)·③ 분석·q_map 잇기·한글 파일 번호가 같은 번호로
+//   1) 문항 번호 끝 마침표('7.' · '서술형 1.') 정리 — 원문 문항·원문 검사(readChecks)·한글 파일 번호가 같은 번호로(③ 분석·q_map 잇기는 DB 모듈을 가져와 exam_ai_more_test.ts)
 //   2) 본문 끝 배점 표기가 points 와 같으면 한글 파일에 한 번만(본문 중간 숫자·다른 수·points 없음은 그대로)
 //   3) 빈칸 기호 앞뒤로 끊어 적은 수식('$(x-$②$)^2=$③')을 괄호 짝이 맞는 한 수식으로
 import { deepStrictEqual, ok, strictEqual } from "node:assert";
@@ -7,9 +7,6 @@ import { buildExamHwpx, latexToHwpChecked, sourceQuestion, zipRead } from "../..
 import { joinBlankMath } from "../../supabase/functions/api/lib/hwpx/runs.ts";
 import { cleanNo, stripTailPoints } from "../../supabase/functions/api/lib/hwpx/tidy.ts";
 import { docBlocks, readChecks, transcriptItems } from "../../supabase/functions/api/lib/exam_ai_qs.ts";
-import { buildQmap } from "../../supabase/functions/api/lib/exam_ai_fig.ts";
-import { analyzeOf } from "../../supabase/functions/api/lib/exam_ai.ts";
-import type { Tx } from "../../supabase/functions/api/lib/db.ts";
 
 const dec = new TextDecoder();
 const body = (bytes: Uint8Array) => dec.decode(zipRead(bytes).find((x) => x.name === "Contents/section0.xml")!.data!);
@@ -40,18 +37,6 @@ Deno.test("결함1 원문 문항·원문 검사: '7.' 은 '7' 로, 다음 쪽의
   deepStrictEqual(items[1].pages, ["p1", "p2"]);
   const checks = readChecks({ kind: "시험문항", questions: [q("13.", [{ type: "choices", labels: ["①", "②"], items: ["a"] }])] });
   deepStrictEqual(checks.map((c) => c.number), ["13"]);
-});
-
-Deno.test("결함1 ③ 분석: number '7.' → 문항 칸 no '7'", () => {
-  const r = analyzeOf({ subject_check: "match", questions: [{ id: "p1#1", number: "7.", content: "가상 내용" }, { id: "p1#2", number: "서술형 1.", content: "가상" }] }, "basic", { ids: ["p1#1", "p1#2"] });
-  deepStrictEqual(r.questions.map((x) => x.no), ["7", "서술형 1"]);
-});
-
-Deno.test("결함1 q_map: 저장 번호 '7' 과 원문 번호 '7.' 이 이어진다(예전 저장 번호 '7.' 도)", async () => {
-  const pages = [{ page_key: "p1", t: { kind: "시험문항", questions: [q("7.", [txt("일곱째")]), q("8.", [txt("여덟째")])] } }];
-  const fake = (rows: unknown[]) => ((s: TemplateStringsArray) => Promise.resolve(s.join("?").includes("paper_questions") ? rows : pages)) as unknown as Tx;
-  const a = await buildQmap(fake([{ id: 1, seq: 1, no: "7", content: "일곱째" }, { id: 2, seq: 2, no: "8.", content: "여덟째" }]), 1, 1);
-  deepStrictEqual(a.qs.map((x) => x.src), ["p1#1", "p1#2"]);
 });
 
 Deno.test("결함1 한글 파일 번호: '7.' 도 '7' 과 같은 서식(07)", () => {
