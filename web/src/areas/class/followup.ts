@@ -2,7 +2,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { sendKeys } from "../../shared/core/resend";
-import { ask, errMsg, mdw, openDialog, savingLeave, toast } from "../../shared/ui/ui";
+import { ask, busyFlag, errMsg, mdw, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { type App, can } from "../../shell/app";
 import { track } from "./busy";
 import { S, today } from "./state";
@@ -18,15 +18,19 @@ export const fuDirty = { n: 0 };
 let fresh = 0;
 export const md = (s: string) => mdw(s);
 
+/** 기록 삭제: 확인 창 뒤 응답을 기다리는 동안 ✕ 를 다시 누르지 못하게(?disabled=${DEL.busy}, UX 3차 점검 1) */
+const DEL = busyFlag();
 /** 기록 줄들. 쓴 사람·관리 권한이면 ✕ 로 삭제할 수 있다. */
 export function logLines(app: App, L: Fu[], after: () => void): TemplateResult {
   if (!L.length) return html`<span class="note">기록 없음</span>`;
   const adm = can(app, "scores_weekly", "admin"), me = app.me.user.email;
   return html`<div class="lg-list">${L.map((f) => html`<div class=${f.id === fresh ? "lg-line row-in" : "lg-line"}><b>${md(f.on_date)}</b><span class="lg-t">${f.kind}</span><span class="note">${f.staff_name}</span>
-    <span class="lg-x">${f.body}</span>${(adm || f.created_by === me) && can(app, "scores_weekly", "editor") ? html`<button class="lg-del" title="기록 삭제" aria-label="기록 삭제"
+    <span class="lg-x">${f.body}</span>${(adm || f.created_by === me) && can(app, "scores_weekly", "editor") ? html`<button class="lg-del" title="기록 삭제" aria-label="기록 삭제" ?disabled=${DEL.busy}
       @click=${async () => {
-        if (!(await ask("기록 삭제", `${md(f.on_date)} ${f.kind} 기록을 삭제할까요?`, "삭제"))) return;
-        try { await track(api("followupDelete", { id: f.id })); fuDirty.n++; toast("삭제했습니다.", "ok"); after(); } catch (e) { toast(errMsg(e), "bad"); }
+        if (DEL.busy || !(await ask("기록 삭제", `${md(f.on_date)} ${f.kind} 기록을 삭제할까요?`, "삭제"))) return;
+        await DEL.run(() => app.redraw(), async () => {
+          try { await track(api("followupDelete", { id: f.id })); fuDirty.n++; toast("삭제했습니다.", "ok"); after(); } catch (e) { toast(errMsg(e), "bad"); }
+        });
       }}>✕</button>` : nothing}</div>`)}</div>`;
 }
 

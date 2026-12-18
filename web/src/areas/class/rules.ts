@@ -24,7 +24,7 @@ interface MaxRow { session_id: number; on_date: string; start_t: string; week_la
 /** term = 이 표를 받은 학기(칸 저장은 이 학기로 보낸다) */
 type CutData = Pick<EvResp, "weeks" | "groups" | "cut"> & { term: number };
 // rulesErr·maxErr = 읽기 실패(알림만 두면 본문이 '불러오는 중…'에 남거나 '회차가 없습니다'로 보인다 — 그 자리에 까닭 + [다시 시도], #161)
-const R = { course: 0, term: 0, cutTerm: 0, rules: null as Rules | null, form: null as Rules | null, maxes: null as MaxRow[] | null, cut: null as CutData | null, cutErr: "", rulesErr: "", maxErr: "" };
+const R = { course: 0, term: 0, cutTerm: 0, rules: null as Rules | null, form: null as Rules | null, maxes: null as MaxRow[] | null, cut: null as CutData | null, cutErr: "", rulesErr: "", maxErr: "", saving: false };
 const WL: [string, string][] = [["att", "출결"], ["book", "교재"], ["beh", "태도 점수"], ["act", "발표 점수"], ["hw", "과제"], ["test", "위클리테스트"], ["mock", EV]];
 const AL: [string, string, string][] = [["drop", `${EV} 반 평균 대비 위치 하락`, "점 이상"], ["gap", `${EV} 반 평균보다 낮음`, "점 이상"], ["rep", "연속 횟수", "회"], ["days", "대응 기한(수업일부터)", "일"]];
 const txt = (v: unknown) => (v == null || v === "" ? "" : String(v));
@@ -118,7 +118,9 @@ async function loadRules(app: App): Promise<void> {
 async function saveRules(app: App): Promise<void> {
   // 받은 과정의 기준이 있을 때만(받는 중·실패 중에는 단추도 눌리지 않음). 과정 번호는 받은 과정(R.course)으로 보낸다
   const f = R.form, from = R.rules, c = R.course;
-  if (!f || !from || c !== S.courseId) return;
+  if (!f || !from || c !== S.courseId || R.saving) return;
+  // 409 뒤 다시 받기·묻기 동안에도 [저장]을 다시 누르지 못하게(UX 3차 점검 3)
+  R.saving = true; app.redraw();
   try {
     const got = (await saveOnce(app, "rules", () => api<{ rules: Rules }>("rulesSave", { course_id: c, ...f, from }))).rules;
     if (R.course !== c) return; // 그사이 과정을 바꿨으면 새 과정 화면을 건드리지 않음
@@ -126,7 +128,7 @@ async function saveRules(app: App): Promise<void> {
     R.form = structuredClone(R.rules);
     toast("저장했습니다.", "ok");
   } catch (e) {
-    if (!isCode(e, "conflict")) { toast(errMsg(e), "bad"); app.redraw(); return; }
+    if (!isCode(e, "conflict")) { toast(errMsg(e), "bad"); return; }
     const now = (await api<{ rules: Rules }>("rulesGet", { course_id: c }).catch(() => null))?.rules;
     if (!now) { toast(errMsg(e), "bad"); return; }
     if (R.course !== c) return;
@@ -137,8 +139,7 @@ async function saveRules(app: App): Promise<void> {
     if (R.course !== c) return; // 창이 떠 있는 동안 과정을 바꿨으면 새 과정 화면을 건드리지 않음(L1)
     // 바뀐 기준으로 맞췄으면 내 저장이 없으므로 머리의 '저장 안 됨'도 지운다(4-A 검수 낮음 2)
     if (fresh) { R.form = structuredClone(now); clearSaveState("rules"); }
-  }
-  app.redraw();
+  } finally { R.saving = false; app.redraw(); }
 }
 
 export function rulesMain(app: App): TemplateResult {
@@ -153,7 +154,7 @@ export function rulesMain(app: App): TemplateResult {
     .value=${live(String(o[k] ?? 0))} ?disabled=${!ad} @input=${(e: Event) => { o[k] = Number((e.target as HTMLInputElement).value); app.redraw(); }}>`;
   const sum = Object.values(f.weights).reduce((a, b) => a + (Number(b) || 0), 0);
   return html`${top({ chips: html`<span class="chip">${S.meta?.courses.find((c) => c.id === S.courseId)?.name ?? ""}</span>`,
-    primary: ad ? html`<button class="btn pri" @click=${() => void saveRules(app)}>저장</button>` : undefined,
+    primary: ad ? html`<button class="btn pri" ?disabled=${R.saving} @click=${() => void saveRules(app)}>저장</button>` : undefined,
     actions: html`${ad ? html`<button class="btn" @click=${() => { if (R.rules) R.form = structuredClone(R.rules); app.redraw(); }}>고친 것 취소</button>` : nothing}${classLogButton(app, "rules", async () => { await loadRules(app); await loadMaxes(app); await loadCut(app); })}` })}
   <div class="content"><div class="rules">
     <div class="card"><div class="ch"><b>항목 가중치</b><span class="note">합 ${sum} (비율로 씀)</span></div><div class="cb rl">

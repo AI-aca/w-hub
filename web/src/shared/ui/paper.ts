@@ -7,6 +7,7 @@
 import { html, nothing, render, type TemplateResult } from "lit-html";
 import { brandSettled, paperLogo } from "../core/brand";
 import { safeName } from "../core/pdf";
+import { errMsg, toast } from "./ui";
 export * from "./chart";
 
 export interface PaperMeta {
@@ -122,17 +123,27 @@ export async function printPapers(t: () => TemplateResult, after?: (root: HTMLEl
   if (printing) return;
   printing = true;
   menuUndo?.(); menuUndo = null;
-  await brandSettled();
-  const root = place(t);
-  await frame();
-  const undo = dress(root, { t, after, name });
   // 끝: afterprint. 그것이 오지 않는 브라우저(인쇄 창을 못 연 경우 등)를 위해 인쇄 창이 닫힌 뒤 처음 화면을 다시 만지면(커서·누름·글쇠)도 끝으로 본다 —
   //   printing 이 true 로 남아 [인쇄]가 조용히 아무것도 안 하는 일이 없게(#158 검수 낮음 4). 끝은 한 번만
   const ENDS = ["afterprint", "focus", "pointerdown", "keydown"] as const;
-  const done = () => { if (!root.isConnected) return; for (const e of ENDS) removeEventListener(e, done, true); undo(); printing = false; };
-  addEventListener("afterprint", done, true);
-  window.print();
-  for (const e of ENDS.slice(1)) addEventListener(e, done, true);
+  let root: HTMLElement | null = null;
+  let undo: (() => void) | null = null;
+  const done = () => { if (!root?.isConnected) return; for (const e of ENDS) removeEventListener(e, done, true); undo?.(); printing = false; };
+  // 그리기·쪽 맞추기(after)에서 예외가 나도 잠금(printing)과 붙인 종이를 남기지 않는다 — 남으면 새로 고침 전까지 모든 [인쇄]가 무반응(UX 3차 점검 2)
+  try {
+    await brandSettled();
+    root = place(t);
+    await frame();
+    undo = dress(root, { t, after, name });
+    addEventListener("afterprint", done, true);
+    window.print();
+    for (const e of ENDS.slice(1)) addEventListener(e, done, true);
+  } catch (e) {
+    for (const ev of ENDS) removeEventListener(ev, done, true);
+    undo?.(); root?.remove();
+    printing = false;
+    toast(errMsg(e), "bad");
+  }
 }
 export const printJob = (j: PaperJob): Promise<void> => printPapers(j.t, j.after, j.name);
 

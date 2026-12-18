@@ -6,7 +6,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { downloadXlsx } from "../../shared/core/xlsx";
 import { readXlsx } from "../../shared/core/xlsx_read";
-import { ask, dtcell, errMsg, personName, toast } from "../../shared/ui/ui";
+import { ask, busyFlag, dtcell, errMsg, personName, toast } from "../../shared/ui/ui";
 import { filePick } from "../../shared/ui/file_pick";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
@@ -89,14 +89,19 @@ async function exportExam(e: ExamRow): Promise<void> {
   } catch (err) { toast(errMsg(err), "bad"); }
 }
 
+/** 시험 삭제: 확인 창 뒤 응답을 기다리는 동안 [삭제]를 다시 누르지 못하게(?disabled=${DEL.busy}, UX 3차 점검 1) */
+const DEL = busyFlag();
 async function del(app: App, e: ExamRow): Promise<void> {
+  if (DEL.busy) return;
   if (!(await ask("시험 삭제", `${e.school_year}학년도 ${e.round}차 시험(응시 ${e.takers}명)을 삭제할까요? 지우지 않고 '삭제' 표시만 하므로 응시 줄·점수는 남고, 되살릴 수 있습니다(실전특강 연결은 풀림).`, "삭제"))) return;
-  try {
-    const s = await api<Sheet>("mockGet", { id: e.id });
-    await api("mockDelete", { id: e.id, ver: s.exam.ver });
-    if (M.id === e.id) { M.id = 0; M.sheet = null; }
-    await loadList(app); toast("삭제했습니다.", "ok");
-  } catch (err) { toast(errMsg(err), "bad"); }
+  await DEL.run(() => app.redraw(), async () => {
+    try {
+      const s = await api<Sheet>("mockGet", { id: e.id });
+      await api("mockDelete", { id: e.id, ver: s.exam.ver });
+      if (M.id === e.id) { M.id = 0; M.sheet = null; }
+      await loadList(app); toast("삭제했습니다.", "ok");
+    } catch (err) { toast(errMsg(err), "bad"); }
+  });
 }
 
 function statusOf(x: Pend): TemplateResult {
@@ -123,7 +128,7 @@ export function manageMain(app: App): TemplateResult {
           <td style="white-space:nowrap"><button class="btn sm" @click=${() => { M.year = e.school_year; location.hash = mockHref(app, e.id, "input"); }}>열기</button>
             ${adm ? html`<button class="btn sm" aria-label=${`${e.school_year}학년도 ${e.round}차 설정`} title="이 시험의 모의고사 설정(과목·문항·배점·커트라인)" @click=${() => { M.year = e.school_year; location.hash = mockHref(app, e.id, "settings"); }}>설정</button>` : nothing}
             <button class="btn sm" title="가져오기 양식(성적입력 툴) 엑셀로 내려받기" @click=${() => exportExam(e)}>입력 양식 내보내기</button>
-            ${adm ? html`<button class="btn sm bad" @click=${() => del(app, e)}>삭제</button>` : nothing}</td></tr>`))}
+            ${adm ? html`<button class="btn sm bad" ?disabled=${DEL.busy} @click=${() => del(app, e)}>삭제</button>` : nothing}</td></tr>`))}
       </tbody></table></div>` : html`<div class="empty">아직 시험이 없습니다.${adm ? " 오른쪽 위 [+ 새 시험 만들기]로 만들거나, 아래 [엑셀 파일 고르기]로 기존 성적입력 툴 엑셀을 가져오세요." : " 관리 권한이 있는 분이 시험을 만들면 보입니다."}</div>`}
       <p class="note">입력 양식 내보내기 = 그 시험을 기존 성적입력 툴 양식 엑셀로 내려받기(다시 가져오면 같은 시험). 계산 결과는 [종합성적]·[순위별 정리]의 [결과 엑셀 내보내기]로 받습니다. 보존용 기록은 '과거 자료 보기'를 켰을 때만 들어갑니다.</p>
     </div></div>
