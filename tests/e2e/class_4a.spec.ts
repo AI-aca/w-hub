@@ -58,6 +58,7 @@ test("준비: 가상 과정·반·강사·학생·시간표를 서버 기능으�
   await call(request, "sessionSave", { term_id: S.term, on_date: "2026-03-07", start_t: "10:00", end_t: "12:00", week_label: "1주", mock: true, cells });
   const t = await call(request, "sessionSave", { term_id: S.term, on_date: "2026-03-14", start_t: "10:00", end_t: "12:00", week_label: "2주", mock: true, cells });
   [S.s1, S.s2] = t.sessions.map((x: J) => x.id);
+  for (const d of ["2026-03-07", "2026-03-14"]) await call(request, "evalRoundSave", { term_id: S.term, on_date: d, parts: [{ label: "수학", category: "수학", max_score: 100 }] }); // 커트라인 칸 = 시험 회차
   S.wk = (await call(request, "weekSave", { term_id: S.term, category: "수학" })).weeks[0].id;
   for (const [n, k] of [["가상학생가", S.A], ["가상학생나", S.B]]) {
     const s = await call(request, "studentSave", { name: n });

@@ -147,7 +147,7 @@ export async function evalData(tx: Tx, termId: number, courseId: number, classId
     x.h1 = g != null ? x.adm[g] : null; x.rec = recommend(x.adm); // 1지망 판단(원본 r.h1)·우리 판단(원본 recommend)
     x.class_id = classId; x.paused = tr.pausedOn(row.student_id, on); x.moved_in = tr.movedIn(row.student_id, on);
   }
-  return { ...out, rules: r, cut: P.cut, on, upto: o.upto ?? null, rows: out.rows as XRow[], list: out.list as XRow[] };
+  return { ...out, rules: r, cut: P.cut, on, upto: o.upto ?? null, rows: out.rows as XRow[], list: out.list as XRow[], rounds: W.rounds.map((x) => ({ round: x.round, date: x.date, has: x.has })) };
 }
 export type EvalD = Awaited<ReturnType<typeof evalData>>;
 
@@ -178,7 +178,7 @@ export default [
       const classId = numMsg(body.class_id, "반을 골라 주세요."); // 반 번호 없이 부르면 DB 오류(500) 대신 쉬운 말(400)
       const on = body.on_date == null || body.on_date === "" ? undefined : ymdDate(body.on_date);
       const d = await evalData(tx, t.id, t.course_id, classId, { on });
-      return { ok: true, on_date: d.on, rows: d.rows, cut: d.cut, groups: GROUPS, schools: SCHOOLS, st: d.st, weeks: d.weeks, subjects: d.subjects, cat_weights: d.rules.cat_weights, weights: d.rules.weights };
+      return { ok: true, on_date: d.on, rows: d.rows, cut: d.cut, groups: GROUPS, schools: SCHOOLS, st: d.st, weeks: d.weeks, rounds: d.rounds, subjects: d.subjects, cat_weights: d.rules.cat_weights, weights: d.rules.weights };
     },
   }),
 ];

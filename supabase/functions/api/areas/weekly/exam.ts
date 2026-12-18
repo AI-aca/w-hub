@@ -7,7 +7,7 @@ import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { sameVer, termOf, ymdDate } from "../../lib/scope.ts";
-import { fail, numIn, numOpt, numVal, str, uuidIn } from "../../lib/util.ts";
+import { fail, numIn, numOpt, str, uuidIn } from "../../lib/util.ts";
 import { classOn, membersOf } from "../../lib/class_on.ts";
 import { pctOf } from "../../lib/weekly_report.ts";
 import { same } from "../../lib/class_change.ts";
@@ -15,15 +15,7 @@ import { EV } from "../../lib/class_words.ts";
 import { evalData, examWorld, groupRank, termPre, type World } from "./dashboard.ts";
 import { alertsCalc, focusTop } from "./focus.ts";
 import { isOpen } from "../../lib/weekly_alerts.ts";
-
-const STATES = ["응시", "미응시", "빼기"];
-const CATS = ["수학", "과학"];
-const BASIS = ["course", "all"];
-/** 지난 회차가 없을 때 새 회차 칸 기본 구성(기록표: 수학 총점 한 칸 · 과학 네 과목) */
-export const DEFAULT_PARTS = [
-  { label: "수학", category: "수학", max_score: 100 }, { label: "물리", category: "과학", max_score: 30 }, { label: "화학", category: "과학", max_score: 30 },
-  { label: "생명", category: "과학", max_score: 30 }, { label: "지구", category: "과학", max_score: 30 },
-];
+import { BASIS, DEFAULT_PARTS, partsIn, scoreIn, STATES } from "../../lib/exam_input.ts";
 
 /** 회차 목록(A7 rounds): 칸·본 학생 수·입력 전 수·환산 평균 */
 function roundList(W: World) {
@@ -70,6 +62,11 @@ function sheetOf(W: World, no: number, classId: number | null) {
   return { round_no: no, round_id: R.id, on_date: R.date, rank_basis: R.rank_basis, cnt: S.cnt, avg_conv: S.conv.avg, rows };
 }
 
+/** 저장 뒤 칸 번호(화면이 바로 점수 칸을 열 수 있게) */
+async function partIds(tx: Tx, roundId: number) {
+  return (await tx`select id::int as id, label from class.eval_parts where round_id = ${roundId} order by sort, id`) as unknown as { id: number; label: string }[];
+}
+
 /** 회차 줄을 잠그고 읽는다(점수 저장 = for share, 고치기·지우기 = for update) */
 async function lockRound(tx: Tx, termId: number, roundId: number, mode: "share" | "update") {
   const [r] = mode === "update"
@@ -93,34 +90,6 @@ async function mayScore(tx: Tx, ws: string, courseId: number, basis: string, sid
 async function classesOn(tx: Tx, courseId: number, sids: string[], date: string) {
   const mem = await membersOf(tx, courseId), want = new Set(sids);
   return (sid: string) => { const x = want.has(sid) ? mem.get(sid) : undefined; return x ? classOn(x.e, x.moves, date) : null; };
-}
-
-/** 점수 값: 빈 값 = null, 0 ~ 만점, 소수 첫째 자리 */
-function scoreIn(v: unknown, max: number): number | null {
-  if (v == null || v === "") return null;
-  const n = numVal(v, "점수는 숫자로 넣으세요.");
-  if (!Number.isFinite(n) || n < 0) fail("점수는 0 이상입니다.");
-  if (n > max) fail(`만점(${max})을 넘을 수 없습니다.`);
-  return Math.round(n * 10) / 10;
-}
-
-interface PartIn { id: number | null; label: string; category: string; max: number; on_date: string | null }
-function partsIn(raw: unknown): PartIn[] {
-  if (!Array.isArray(raw) || !raw.length) fail("시험 칸을 하나 이상 넣으세요.");
-  const arr = raw as unknown[];
-  if (arr.length > 12) fail("시험 칸은 12개까지입니다.");
-  const out = arr.map((x) => {
-    const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
-    const label = str(o.label, 40);
-    if (!label || [...label].length > 20) fail("칸 이름은 1~20자입니다.");
-    const category = str(o.category, 4);
-    if (!CATS.includes(category)) fail("칸 갈래는 수학·과학 중 하나입니다.");
-    const max = numVal(o.max_score, "만점을 넣으세요.");
-    if (!Number.isFinite(max) || max <= 0 || max > 1000) fail("만점은 0보다 크고 1000 이하입니다.");
-    return { id: numOpt(o.id, "칸 번호"), label, category, max: Math.round(max * 10) / 10, on_date: o.on_date == null || o.on_date === "" ? null : ymdDate(o.on_date) };
-  });
-  if (new Set(out.map((p) => p.label)).size !== out.length) fail("칸 이름이 겹칩니다.");
-  return out;
 }
 
 export default [
@@ -175,7 +144,7 @@ export default [
           await tx`insert into class.eval_parts (round_id, label, category, max_score, on_date, sort) values (${r.id}, ${p.label}, ${p.category}, ${p.max}, ${p.on_date}, ${i})`;
         }
         await log(tx, me.email, `${EV} 회차 만들기`, { term: t.id, no, parts: parts.length }, ws, "scores_weekly");
-        return { ok: true, id: r.id, no, ver: r.ver };
+        return { ok: true, id: r.id, no, ver: r.ver, parts: await partIds(tx, r.id as number) };
       }
       const cur = await lockRound(tx, t.id, id, "update");
       sameVer(cur.ver, body.ver);
@@ -207,7 +176,7 @@ export default [
       const [r] = await tx`update class.eval_rounds set no = ${no}, name = ${name}, on_date = ${on}, rank_basis = ${basis}, ver = ver + 1, updated_at = now(), updated_by = ${me.email}
                            where id = ${id} returning ver::int as ver`;
       await log(tx, me.email, `${EV} 회차 고치기`, { term: t.id, id, no, was: cur.no, parts: parts.length, removed: gone.length }, ws, "scores_weekly");
-      return { ok: true, id, no, ver: r.ver };
+      return { ok: true, id, no, ver: r.ver, parts: await partIds(tx, id) };
     },
   }),
 

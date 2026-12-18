@@ -22,7 +22,7 @@ import { cellSave, classLogButton, clearSaveState, heldRaw, isCode, saveOnce, sa
 interface Rules { weights: Record<string, number>; hw_scale: Record<string, number>; note_penalty: number; alert: Record<string, number>; mock_default: Record<string, number | string>; cat_weights: Record<string, number>; updated_at: string | null; updated_by: string; updated_by_name?: string }
 interface MaxRow { session_id: number; on_date: string; start_t: string; week_label: string; subject_id: number; subject: string; category: string; max_score: number | null; default_max: number | null }
 /** term = 이 표를 받은 학기(칸 저장은 이 학기로 보낸다) */
-type CutData = Pick<EvResp, "weeks" | "groups" | "cut"> & { term: number };
+type CutData = Pick<EvResp, "rounds" | "groups" | "cut"> & { term: number };
 // rulesErr·maxErr = 읽기 실패(알림만 두면 본문이 '불러오는 중…'에 남거나 '회차가 없습니다'로 보인다 — 그 자리에 까닭 + [다시 시도], #161)
 const R = { course: 0, term: 0, cutTerm: 0, rules: null as Rules | null, form: null as Rules | null, maxes: null as MaxRow[] | null, cut: null as CutData | null, cutErr: "", rulesErr: "", maxErr: "", saving: false };
 const WL: [string, string][] = [["att", "출결"], ["book", "교재"], ["beh", "태도 점수"], ["act", "발표 점수"], ["hw", "과제"], ["test", "위클리테스트"], ["mock", EV]];
@@ -63,7 +63,7 @@ async function loadCut(app: App): Promise<void> {
     try {
       const d = await api<EvResp>("evalClass", { term_id: t, class_id: k.id });
       if (R.cutTerm !== t) return;
-      R.cut = { weeks: d.weeks, groups: d.groups, cut: d.cut, term: t };
+      R.cut = { rounds: d.rounds, groups: d.groups, cut: d.cut, term: t };
     } catch (e) { if (R.cutTerm !== t) return; R.cutErr = errMsg(e); }
   }
   app.redraw();
@@ -87,7 +87,7 @@ function saveMax(app: App, r: MaxRow, raw: string, done: Done): void {
 /** 커트라인 칸 하나(빈칸 = 비움, 0~200). 학기 번호는 이 표를 받은 학기, week_from = 그 회차 주의 첫 날(서버가 그 학기의 그 회차인지 본다 — M2) */
 function saveCut(app: App, round: number, grp: number, g: string, raw: string, done: Done): void {
   const cut = R.cut!, term = cut.term;
-  const wf = cut.weeks.find((w) => w.mock && w.round === round)?.from ?? "";
+  const wf = cut.rounds.find((w) => w.round === round)?.date ?? ""; // 서버는 회차 번호로만 본다(시험 회차 표)
   void cellSave({
     app, screen: "rules", key: `rules:cut:${term}:${round}:${grp}`, label: `${round}회차 ${g} 커트라인`, raw, before: cut.cut[round]?.[grp] ?? null,
     put: async (from) => {
@@ -201,7 +201,7 @@ function mockMaxCard(app: App, ad: boolean): TemplateResult {
 /** 회차별 실전특강 평가 커트라인(합격 안전선, 200점 만점). 줄 = 커트라인 그룹, 열 = 평가 회차(1회, 2회…). 칸을 벗어나면 그 칸만 저장(관리 권한) */
 function cutCard(app: App, ad: boolean): TemplateResult {
   const d = R.cut;
-  const rounds = d ? d.weeks.filter((w) => w.mock && w.round != null) : [];
+  const rounds = d ? d.rounds.map((x) => ({ round: x.round, from: x.date })) : [];
   const k = (round: number, gi: number) => `rules:cut:${d?.term ?? S.termId}:${round}:${gi}`;
   const body = (): TemplateResult => {
     if (R.cutErr) return failHere(R.cutErr, () => { R.cutTerm = 0; R.cutErr = ""; app.redraw(); });

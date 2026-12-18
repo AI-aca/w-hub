@@ -94,6 +94,12 @@ test("준비: 가상 과정·반·강사·학생·평가 회차 3주·성적을 
       await paste(x.alg, "hw", (n) => (P[n][w] >= 70 ? "A" : "D"));
     }
   }
+  // 실전특강 평가 시험 회차(수업과 따로 — DB 0038): 수업 칸 원점수와 같은 값을 주마다 한 회로(리포트 1차 = 3회)
+  for (const [w, d] of ["2026-03-07", "2026-03-14", "2026-03-21"].entries()) {
+    const r = await call(request, "evalRoundSave", { term_id: S.term, on_date: d, parts: [{ label: "수학", category: "수학", max_score: 40 }, { label: "물리", category: "과학", max_score: 30 }] });
+    const ps = r.parts as J[];
+    await call(request, "evalScoresPaste", { term_id: S.term, round_id: r.id, rows: Object.keys(P).map((n) => ({ student_id: S.stu[n], scores: { [ps[0].id]: Math.round(40 * P[n][w] / 100), [ps[1].id]: Math.round(30 * P[n][w] / 100) } })) });
+  }
   S.ws = (await call(request, "me")).workspaces.find((w: J) => w.id === "weiz").name;
 });
 
@@ -117,9 +123,10 @@ test("성적 입력: 회차·반은 조건 줄 · 한국어 칸 이름 · Enter�
   await page.getByLabel("가상가일 교재 미지참").focus();
   await page.keyboard.press("ArrowRight"); // 체크 칸에서도 옆 칸으로
   await expect(page.getByLabel("가상가일 태도 지적")).toBeFocused();
-  // 칸 저장 → 바뀐 내역에 그 회차·반 기록 → 되돌리기(성적 편집)
-  const t = page.getByLabel("가상가일 위클리테스트");
-  await expect(t).toHaveValue("90");
+  // 칸 저장 → 바뀐 내역에 그 회차·반 기록 → 되돌리기(성적 편집).
+  // 과제 칸으로 본다: 위클리테스트 칸은 DB 0038 부터 평가에 들어가지 않는다(복습 = review_scores, 짜임 문서 7절) — 대시보드 값이 바뀌어야 하는 칸이 필요
+  const t = page.getByLabel("가상가일 과제");
+  await expect(t).toHaveValue("A");
   // 평가 대시보드 대수 칸: 되돌리기 뒤 새로 고침 없이 처음 값으로 돌아와야 한다(검수 M-1, 되돌리기도 다른 화면 다시 읽기 신호)
   const dashCell = page.locator("table.ev tbody tr", { hasText: "가상가일" }).locator("td").nth(2);
   const toDash = async () => { await side(page).getByRole("link", { name: "평가 대시보드" }).click(); await expect(dashCell).toBeVisible(); };
@@ -128,8 +135,7 @@ test("성적 입력: 회차·반은 조건 줄 · 한국어 칸 이름 · Enter�
   const v0 = (await dashCell.textContent())!.trim();
   await back();
   const saved = res(page, "recordSave");
-  await t.fill("77");
-  await t.blur();
+  await t.selectOption("D");
   await saved;
   await expect(savest(page)).toHaveText("저장됨");
   await expect(savest(page)).not.toHaveAttribute("title", /⚠/);
@@ -141,13 +147,13 @@ test("성적 입력: 회차·반은 조건 줄 · 한국어 칸 이름 · Enter�
   expect((await logReq).postDataJSON()).toMatchObject({ screen: "input", session_id: S.sess[0].alg, class_id: S.A, term_id: S.term });
   const drawer = page.locator("dialog.drawer");
   await expect(drawer).toContainText("성적 입력");
-  const row = drawer.locator("tbody tr", { hasText: "90 → 77" });
+  const row = drawer.locator("tbody tr", { hasText: "A → D" });
   await expect(row).toBeVisible();
   await row.getByRole("button", { name: "되돌리기" }).click();
   await page.locator("dialog[open]", { hasText: "이 변경을 되돌릴까요?" }).getByRole("button", { name: "되돌리기" }).click();
   await expect(page.locator(".toast", { hasText: "되돌렸습니다." })).toBeVisible();
   await drawer.getByRole("button", { name: "닫기", exact: true }).click();
-  await expect(t).toHaveValue("90");
+  await expect(t).toHaveValue("A");
   await toDash();
   await expect(dashCell).toHaveText(v0);
   await back();
