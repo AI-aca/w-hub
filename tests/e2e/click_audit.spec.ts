@@ -53,7 +53,10 @@ const SKIP = new Map<string, { deny: number; denyLabels: string[]; overBtn: numb
 const RUN = Date.now().toString(36);
 const R: J = { started: new Date().toISOString(), head: process.env.CLICK_AUDIT_HEAD ?? "", sets: SETS, deep: DEEP, clicks: [], screens: {}, unreachable: [], reload: [], back: [], race: [], save: [], server: [], notes: [], unknownActions: [], skipped: {} };
 // 이 실행이 거른 범위(작업공간·역할·메뉴). 보고서가 누른 수 기준을 같은 범위의 앞 실행끼리만 맞댄다 — 다른 작업공간·메뉴를 0 으로 세어 '20% 넘게 줄었음'을 내지 않게(cb0021d 작업공간 B 묶음)
-R.scope = Object.entries({ ws: ONLY_WS, roles: ONLY_ROLES, menus: ONLY_MENUS }).filter(([, v]) => v.length).map(([k, v]) => `${k}=${v.join(",")}`).join(";");
+// 화면 폭(CLICK_AUDIT_W): 기본 1440×900. 세부 점수표 폭 1707 · 390 에서 돌릴 때 준다(높이는 score_ux 와 같게 1707→960 · 390→844, 총괄 msg_4c7b0d3f6453)
+const AUDIT_W = Number(process.env.CLICK_AUDIT_W || 1440);
+const AUDIT_H = ({ 1440: 900, 1707: 960, 390: 844 } as Record<number, number>)[AUDIT_W] ?? 900;
+R.scope = Object.entries({ ws: ONLY_WS, roles: ONLY_ROLES, menus: ONLY_MENUS, w: AUDIT_W === 1440 ? [] : [String(AUDIT_W)] }).filter(([, v]) => v.length).map(([k, v]) => `${k}=${v.join(",")}`).join(";");
 /** 진행 기록(어디서 멈췄는지 보려고): 누르기 하나마다 한 줄 */
 const progress = (s: string) => appendFileSync(`${OUT}/progress.log`, `${new Date().toISOString().slice(11, 19)} ${s}\n`);
 const save = () => {
@@ -162,7 +165,8 @@ const NO_SIDE = new Set(["home", "students"]);
 // ---------- 누르기 하나 재기 ----------
 type Spec = { by: "href"; scope: "header" | "aside" | "main"; href: string; text?: string } | { by: "tab"; idx: number } | { by: "row" } | { by: "rowlink" } | { by: "rowbtn"; idx: number };
 function loc(page: Page, s: Spec): Locator {
-  if (s.by === "href") return page.locator(`${s.scope === "header" ? "header nav" : s.scope} a[href="${s.href}"]`).first();
+  if (s.by === "href" && s.scope === "header") return page.locator(`header nav a[href="${s.href}"]:visible`).first(); // 좁은 폭에서 입시 묶음이 접히면 같은 주소의 접힌 묶음 링크(.mfold)가 보임 — 보이는 것을 먼저(총괄 msg_4c7b0d3f6453)
+  if (s.by === "href") return page.locator(`${s.scope} a[href="${s.href}"]`).first();
   if (s.by === "tab") return page.locator("main [role=tab]").nth(s.idx);
   if (s.by === "row") return page.locator("main tbody tr.click").first();
   if (s.by === "rowlink") return page.locator("main tbody tr").first().locator('a[href^="#/"]').first();
@@ -193,6 +197,11 @@ async function measure(c: Ctx, spec0: Spec, kind: string, mode: Mode = {}): Prom
   const { page, tr } = c;
   const spec = await liveSpec(page, spec0);
   const el = loc(page, spec);
+  // 좁은 폭(767 아래)에서 왼쪽 목록이 접혀 있으면 본문 맨 위 [화면 목록](main .sidebtn)을 먼저 눌러 펼친다 — 사람과 같은 길(CLICK_AUDIT_W=390, 총괄 msg_4c7b0d3f6453). 펼치는 누름은 재지 않음
+  if (spec.by === "href" && spec.scope === "aside" && (await el.count()) && !(await el.isVisible().catch(() => false))) {
+    const open = page.locator("main .sidebtn").first();
+    if (await open.isVisible().catch(() => false)) { await open.click(); await page.waitForTimeout(300); }
+  }
   if (!(await el.count()) || !(await el.isVisible().catch(() => false))) return null;
   const label = hide(((await el.textContent().catch(() => "")) ?? "").replace(/\s+/g, " ").trim()).slice(0, 40) || (await el.getAttribute("aria-label")) || "";
   const fromHash = await page.evaluate(() => location.hash);
@@ -209,6 +218,7 @@ async function measure(c: Ctx, spec0: Spec, kind: string, mode: Mode = {}): Prom
   setCtl(page, { delay, fail: mode.fail ?? "" });
   const x = box.x + Math.min(box.width / 2, 30), y = box.y + box.height / 2;
   const tClick = Date.now();
+  let chooser = -1; const onFc = () => { if (chooser < 0) chooser = Date.now() - tClick; }; page.on("filechooser", onFc); // 파일 고르는 창이 열림 = 반응(총괄 msg_d65f1b0f1cde)
   await page.mouse.click(x, y);
   if (mode.dbl) { await page.waitForTimeout(150); await page.mouse.click(x, y).catch(() => {}); }
   if (mode.shot) {
@@ -216,6 +226,7 @@ async function measure(c: Ctx, spec0: Spec, kind: string, mode: Mode = {}): Prom
     await page.screenshot({ path: `${OUT}/shots/${mode.shot}.png` }).catch(() => {});
   }
   const settleMs = await settle(page, tr, mode.fail ? 4000 : delay + 15_000);
+  page.off("filechooser", onFc);
   const doneMs = settleMs < 0 ? -1 : Date.now() - tClick;
   if (mode.fail || delay) { const left = sampleFor - (Date.now() - tClick); if (left > 0) await page.waitForTimeout(left + 150); }
   const ca = await page.evaluate(() => { const w = window as unknown as { __ca: J }; const c = w.__ca; return { first: c.first, firstKind: c.firstKind, content: c.content, samples: c.samples, after: c.state(), bg: [...c.bg] as string[] }; });
@@ -231,7 +242,7 @@ async function measure(c: Ctx, spec0: Spec, kind: string, mode: Mode = {}): Prom
   } : null;
   const rec: J = {
     ds: c.ds, ws: c.ws, role: c.role, kind, label, from: keyOf(fromHash), to: keyOf(ca.after.hash), fromTitle: hide(before.h1 ?? ""), toTitle: hide(ca.after.h1 ?? ""), urlChanged: ca.after.hash !== fromHash,
-    first: ca.first, firstKind: ca.firstKind, content: ca.content, settle: doneMs,
+    first: ca.first, firstKind: ca.firstKind, content: ca.content, settle: doneMs, fileChooser: chooser,
     delay, fail: mode.fail ?? "", dbl: !!mode.dbl, wasOn,
     reqs: reqs.map((q) => ({ a: q.action, k: kindOf(q.action), ms: q.ms ?? -1, b: q.bytes ?? -1, s: q.status ?? 0, f: q.failed ?? "", ...(q.bg ? { bg: true } : {}) })), dup, dupKind, bgDup,
     logs: tr.logs.slice(l0).map(hide), pend,
@@ -547,7 +558,7 @@ async function missEvidence(c: Ctx, what: string, why: string): Promise<void> {
 }
 
 async function crawl(browser: Browser, ds: string, me: J, ws: string, role: { key: string; email: string; name: string }, deep: boolean, shots: boolean) {
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "ko-KR", baseURL: test.info().project.use.baseURL });
+  const ctx = await browser.newContext({ viewport: { width: AUDIT_W, height: AUDIT_H }, locale: "ko-KR", baseURL: test.info().project.use.baseURL });
   let first: Page | null = null;
   ctx.on("page", (p) => { if (first && p !== first) { R.notes.push(`${ds}/${WSL[ws]}/${role.key}: 새 창이 열림(${hide(p.url()).slice(0, 80)}) — 닫음`); void p.close().catch(() => {}); } });
   const page = await ctx.newPage();

@@ -18,6 +18,7 @@ import { sameVer } from "../../lib/scope.ts";
 import { fail, str } from "../../lib/util.ts";
 import type { AreaAccess } from "../../lib/perm.ts";
 import { admStudent, AREA, centerIds, onlyForeignAdm } from "../../lib/admission_scope.ts";
+import { liveStudents } from "../../lib/student_live.ts";
 import { autoRound, computeWarnings, type MockDay, type MockSlot, slotTimes, toMin } from "../../lib/admission_foreign.ts";
 
 const TIME_RE = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
@@ -188,6 +189,7 @@ export default [
       }
       // 그 작업공간의 외고 입시 등록 학생인지(맡은 센터 안) — 다른 작업공간 학생 번호는 여기서 404(N-3 ②)
       const s = await admStudent(tx, ws, access!, want);
+      await liveStudents(tx, ws, [s.id]); // 보관한 학생은 칸에 넣지 않음
       const [reg] = await tx`select 1 from people.student_tracks where student_id = ${s.id} and track = 'foreign' and school_year = ${d.school_year}`;
       if (!reg) fail(`이 학생은 ${d.school_year}학년도 외고·국제고 입시 학생이 아닙니다.`, 409, "not_registered");
       await tx`select pg_advisory_xact_lock(hashtext(${`adm-mock-stu|${ws}|${s.id}`}))`; // 같은 학생 차수 계산을 차례로

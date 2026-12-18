@@ -164,6 +164,8 @@ export default [
       const e = await examOf(tx, ws, body.id, true);
       const ids = (Array.isArray(body.student_ids) ? body.student_ids : []).map((x) => str(x, 40)).filter(Boolean).slice(0, 500);
       if (!ids.length) fail("넣을 학생을 고르세요.");
+      // 잠금(보관과 차례를 정함, lib/student_live.ts)은 번호 차례로 따로 — 응시 줄을 만드는 차례(성적표 줄 차례)는 아래 읽기 그대로
+      await tx`select 1 from people.students where id::text = any(${ids}) and workspace_id = ${ws} order by id for share`;
       const studs = await tx`select s.id::text as id, s.center_id::int as center_id, coalesce(c.name, '') as center from people.students s left join org.centers c on c.id = s.center_id
                              where s.id::text = any(${ids}) and s.workspace_id = ${ws} and s.status = 'active'`;
       if (studs.length !== new Set(ids).size) fail("작업공간 명부에 없는 학생이 있습니다.");

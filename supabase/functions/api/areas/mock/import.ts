@@ -14,6 +14,7 @@ import { checkScore, type Num, R9 } from "../../lib/mock_calc.ts";
 import { areasOf, bump, DEF_AREAS, examOf, type Item, loadSheet, SUBJ, type Subj, SUBJ_KO, defaultTitle } from "../../lib/mock_data.ts";
 import { dupRound, ensureSections, type ItemIn, itemsIn, lockRound, numOrNull, roundOf, saveItems, sameItems, yearOf } from "./exams.ts";
 import { setLog } from "../../lib/mock_setup.ts";
+import { liveStudents } from "../../lib/student_live.ts";
 
 const AREA = "scores_mock";
 /** 한 번에 넣는 칸 = 고른 학생 줄 × 고른 과목 문항 수. 붙여넣기와 같은 한도 */
@@ -217,7 +218,8 @@ export default [
         await saveItems(tx, examId, sec.id, [], p.items[s]);
         if (p.exists) await tx`update assess.sections set rev = rev + 1 where id = ${sec.id}`;
       }
-      // 응시 줄: 명부 학생은 (시험, 학생), 보존용 기록은 (시험, 센터, 이름)으로 찾고 없으면 만든다
+      // 응시 줄: 명부 학생은 (시험, 학생), 보존용 기록은 (시험, 센터, 이름)으로 찾고 없으면 만든다. 잇는 학생은 먼저 잠그고 보관 안 했는지 다시 봄
+      await liveStudents(tx, ws, p.targets.flatMap((t) => (t.student_id ? [t.student_id] : [])));
       for (const t of p.targets) {
         if (t.student_id) {
           await tx`insert into assess.attempts (assessment_id, center_id, student_id, created_by, updated_by) values (${examId}, ${t.center_id}, ${t.student_id}, ${me.email}, ${me.email})
