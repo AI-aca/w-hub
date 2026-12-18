@@ -257,12 +257,12 @@ test("go → 새 주소: 서버가 주는 모든 갈 곳을 지금 화면 주소
   const vis = page.locator(".ht-list li:not([hidden])");
   await expect(vis).toHaveCount(5);
   await expect(page.locator(".ht-more")).toHaveText(`모두 보기 (${cases.length - 5}건 더)`);
-  // 빈 묶음: 할 일 없음 · 이어서 하기 없음 → 쉬운 안내
+  // 빈 묶음: 할 일 없음 → 쉬운 안내, 이어서 하기 없음 → 칸 없음
   await fakeHome(page, { cards: [{ key: "students", label: "학생", value: 0, unit: "명", note: "", go: { menu: "students", params: { year: "2026" } } }] });
   await page.goto("/#/weiz/students");
   await page.goto("/#/weiz/home");
   await expect(page.locator(".home-todo")).toContainText("지금 할 일이 없습니다.");
-  await expect(page.locator(".home-recent")).toContainText("최근 30일 동안 고친 것이 없습니다.");
+  await expect(page.locator(".home-recent")).toHaveCount(0); // 고친 것이 없으면 이어서 하기 칸을 두지 않음(빈 칸이 할 일 높이만큼 늘어나던 것 — 항목 117 총괄 061139 뒤)
   // 세 묶음이 모두 비어도 위 띠에 메뉴가 있으면 '메뉴 없음'이 아니다(작업공간 B 걷기 H1) — 그 안내는 위 띠 메뉴(홈 빼고)가 0개일 때만
   await fakeHome(page, {});
   await page.goto("/#/weiz/students");
