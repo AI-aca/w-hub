@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { EQ_SRC, EXCLUDED, PROPOSALS, SCREEN_TOOL, TREE } from "./criteria.mjs";
-import { MACHINE, NOT_SCREEN, NOT_SCREEN_WHY } from "./owner_rows.mjs";
+import { MACHINE, NOT_SCREEN, NOT_SCREEN_WHY, SAME } from "./owner_rows.mjs";
 import { REPORTS, msgBody, ownerRowNos } from "./sources.mjs";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -39,12 +39,25 @@ function walk(n, depth, parent) {
   const src = [...(n.src ?? []), ...(n.eq ? [EQ_SRC] : [])].map(resolveSrc);
   const out = { ...n, depth, parent, src, split: n.eq ? "총괄 결정(같게 나눔)" : n.p ? "일꾼 제안" : "" };
   if (!(n.src ?? []).length) errs.push(`${n.id}: 출처 없음`);
-  if (n.checks) out.checks = n.checks.map((c) => ({ ...c, src: (c.src ?? []).map(resolveSrc) }));
+  if (n.checks) out.checks = n.checks.map((c) => {
+    const o = { ...c, src: (c.src ?? []).map(resolveSrc) };
+    if (c.countOf) { // 목록 파일의 수(손으로 적지 않음)
+      const j = JSON.parse(textOf(c.countOf));
+      const v = j[c.countOf.key];
+      const k = Array.isArray(v) ? v.length : v && typeof v === "object" ? Object.keys(v).length : null;
+      if (k == null) errs.push(`${c.id}: ${c.countOf.f} 에 ${c.countOf.key} 가 없음`);
+      o.count = k;
+      o.name = `${c.name} — ${c.countOf.what} ${k}개(${c.countOf.c}:${c.countOf.f} 의 ${c.countOf.key}, 이 명령이 셈)`;
+    }
+    return o;
+  });
   if (n.ownerRows) {
     const nos = ownerRowNos(n.ownerRows);
     if (new Set(nos).size !== nos.length) errs.push(`${n.id}: 요구 목록 줄 번호 겹침`);
-    for (const k of [...NOT_SCREEN, ...Object.keys(MACHINE).map(Number)]) if (!nos.includes(k)) errs.push(`${n.id}: owner_rows 의 ${k}번이 목록에 없음`);
-    out.checks = nos.map((no) => NOT_SCREEN.includes(no)
+    for (const k of [...NOT_SCREEN, ...Object.keys(MACHINE).map(Number), ...Object.keys(SAME).map(Number)]) if (!nos.includes(k)) errs.push(`${n.id}: owner_rows 의 ${k}번이 목록에 없음`);
+    for (const k of Object.keys(SAME).map(Number)) if (MACHINE[k] || NOT_SCREEN.includes(k)) errs.push(`${n.id}: ${k}번이 같은 판정과 다른 갈래에 함께 있음`);
+    out.ownerSame = nos.filter((no) => SAME[no]).map((no) => ({ no, same: SAME[no] }));
+    out.checks = nos.filter((no) => !SAME[no]).map((no) => NOT_SCREEN.includes(no)
       ? { id: `${n.id}.${no}`, name: `요구 ${no}번`, unit: "—", how: "화면 대조 대상 아님", pass: "—", kind: "not_screen", note: NOT_SCREEN_WHY }
       : MACHINE[no]
         ? { id: `${n.id}.${no}`, name: `요구 ${no}번`, unit: "화면(주소·폭·상태·계정) 하나", how: MACHINE[no].how, pass: MACHINE[no].cond, kind: "machine", p: true }
@@ -64,7 +77,8 @@ if (Math.abs(total - 1000) > EPS) errs.push(`대분류 합 ${total} ≠ 1000`);
 const ids = new Set();
 const each = (n, f) => { f(n); (n.kids ?? []).forEach((k) => each(k, f)); };
 tree.forEach((n) => each(n, (x) => { for (const id of [x.id, ...(x.checks ?? []).map((c) => c.id)]) { if (ids.has(id)) errs.push(`번호 겹침 ${id}`); ids.add(id); } }));
-const excluded = EXCLUDED.map((e) => ({ ...e, src: e.src.map(resolveSrc) }));
+const sameRows = []; tree.forEach((n) => each(n, (x) => { for (const r of x.ownerSame ?? []) { if (!ids.has(r.same)) errs.push(`요구 ${r.no}번의 같은 판정 ${r.same} 이 표에 없음`); sameRows.push({ what: `${x.id} 요구 ${r.no}번`, why: `${r.same} 와 같은 판정 — 같은 판정을 두 번 세지 않음(재는 도구의 판단 J1~J5 를 뺀 것과 같은 규칙). 그 이름이 docs/ui-score/없앤이름.json 에 있어 S.X3 이 화면마다 잼`, src: [{ msg: "msg_5bdf196454ea", q: "요구 9 · 17 · 23번은 S.X3(없앤 이름)과 같은 판정이다." }] }); } }));
+const excluded = [...EXCLUDED, ...sameRows].map((e) => ({ ...e, src: e.src.map(resolveSrc) }));
 const proposals = PROPOSALS.map((p) => ({ ...p, src: p.src.map(resolveSrc) }));
 if (errs.length) { console.error(errs.join("\n")); process.exit(1); }
 
@@ -100,15 +114,16 @@ const L = ["# 세부 점수표 — 기준 목록 (항목 171)", "",
 const lvl = ["", "대", "중", "소", "소(아래)"];
 tree.forEach((n) => each(n, (x) => L.push(`| ${x.id} | ${lvl[x.depth] ?? "소(아래)"} | ${esc(x.name)} | ${fmt(x.w)} | ${esc(x.why ?? "")} | ${x.split} | ${esc(x.src.map(srcTxt).join("<br>"))} |`)));
 L.push("", "## 기준(재는 것) — 한 건 = 기준 하나 × 대상 하나", "", "| 기준 번호 | 소분류 | 기준 | 한 건(대상 단위) | 어떻게 재는가 | 합격 조건 | 출처(기준에만 붙은 것) |", "|---|---|---|---|---|---|---|");
-tree.forEach((n) => each(n, (x) => { for (const c of x.checks ?? []) if (!x.ownerRows) L.push(`| ${c.id} | ${x.id} | ${esc(c.name)} | ${esc(c.unit)} | ${esc(c.how)} | ${esc(c.pass)} | ${esc((c.src ?? []).map(srcTxt).join("<br>"))} |`); }));
+tree.forEach((n) => each(n, (x) => { for (const c of x.checks ?? []) L.push(`| ${c.id} | ${x.id} | ${esc(c.name)} | ${esc(c.unit)} | ${esc(c.how)} | ${esc(c.pass)} | ${esc((c.src ?? []).map(srcTxt).join("<br>"))} |`); }));
 tree.forEach((n) => each(n, (x) => {
   if (!x.ownerRows) return;
   const by = (k) => x.checks.filter((c) => c.kind === k);
   L.push("", `## ${x.id} 원장님 요구 대조 — 줄마다`, "", `목록 파일(총괄 홈 reports/${x.ownerRows}, 공개 저장소에 올리지 않음)에서 센 줄 ${x.ownerCount}개. 말씀 글자는 적지 않고 번호와 조건만 적는다.`,
-    `- 화면 대조 대상 아님 ${by("not_screen").length}줄: ${by("not_screen").map((c) => c.name.replace("요구 ", "")).join(" · ")} — ${NOT_SCREEN_WHY}`,
-    `- 총괄 판정 칸 ${by("judge").length}줄(미채점 = 불합격): ${by("judge").map((c) => c.name.replace("요구 ", "")).join(" · ")}`,
-    `- 기계로 잼(조건은 일꾼 제안, 총괄 확정 전) ${by("machine").length}줄:`, "", "| 줄 | 조건 | 어떻게 |", "|---|---|---|",
-    ...by("machine").map((c) => `| ${c.name} | ${esc(c.pass)} | ${esc(c.how)} |`));
+    "줄마다의 기준은 위 '기준(재는 것)' 표에 있다. 아래는 갈래별 모음.",
+    `- 화면 대조 대상 아님(갈래) ${by("not_screen").length}: ${by("not_screen").map((c) => c.name.replace("요구 ", "")).join(" · ")} — ${NOT_SCREEN_WHY}`,
+    `- 총괄 판정 칸(갈래) ${by("judge").length}(미채점 = 불합격): ${by("judge").map((c) => c.name.replace("요구 ", "")).join(" · ")}`,
+    `- 기계로 잼(갈래 — 조건은 일꾼 제안, 총괄 확정 전) ${by("machine").length}: ${by("machine").map((c) => c.name.replace("요구 ", "")).join(" · ")}`,
+    `- 다른 기준과 같은 판정(갈래 — 따로 세지 않음, 아래 '넣지 않은 것') ${x.ownerSame.length}: ${x.ownerSame.map((r) => `${r.no} = ${r.same}`).join(" · ")}`);
 }));
 L.push("", "## 대상 수(명령을 돌려 나온 값)", "");
 if (targets) {

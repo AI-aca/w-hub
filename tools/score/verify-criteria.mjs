@@ -5,7 +5,10 @@
 //   ③ 수: 이 파일이 따로 센 분류·기준 수 = count-criteria.mjs 출력 = 기준목록.md 본표에서 센 수 (= --reported 로 준 보고한 수)
 //   ④ 원장님 요구 대조: 목록 파일에서 다시 센 줄 수·번호 = 기준표의 줄 · 화면 대조 대상 아님 줄 = 총괄이 정한 번호
 //   ⑤ 대상 수: tools/score/targets.mjs 를 새 폴더에 다시 돌려 나온 수 = 기준표.json 의 수
-//   돌리기: WHUB_TEST_SLOT=<자리> node tools/score/verify-criteria.mjs <새 out 폴더> [--reported <보고한 수 json 파일>]
+//   ⑥ 빠짐 대조(총괄 msg_5bdf196454ea): docs/품질_기준.md 의 표 줄 전부와 2절·4절·7절·9절의 글 줄마다, 재는 도구(커밋 80061e6c tools/ui-score-calc.mjs)의 깎는 줄마다
+//      기준표의 어느 분류·기준 또는 '넣지 않은 것'이 그 줄을 출처로 대는가. 대는 것이 없으면 어긋남(= 멈춤)
+//   돌리기: WHUB_TEST_SLOT=<자리> node tools/score/verify-criteria.mjs <새 out 폴더> [--reported <보고한 수 json 파일>] [--dry]
+//   --dry = 대조기록.md 에 덧붙이지 않고 어긋난 줄만 찍음(커밋 전 미리 보기 — 기록으로 치지 않음)
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -74,9 +77,7 @@ const leafIds = nodes.filter((n) => !n.kids).map((n) => n.id);
 const mdCount = { 대: mdMain.filter((l) => / \| 대 \|/.test(l)).length, 중: mdMain.filter((l) => / \| 중 \|/.test(l)).length, 소: leafIds.filter((id) => mdIds.has(id)).length,
   기준: (() => { // '## 기준(재는 것)' 표의 줄 + 요구 대조 절에 적힌 줄 수(세 갈래 합)
     const a = md.findIndex((l) => l.startsWith("## 기준(재는 것)")), b = md.findIndex((l, i) => i > a && l.startsWith("## "));
-    const table = md.slice(a + 1, b).filter((l) => l.startsWith("| ") && !l.startsWith("| 기준 번호")).length;
-    const owner = md.flatMap((l) => { const m = /^- (화면 대조 대상 아님|총괄 판정 칸|기계로 잼)[^\d]*?(\d+)줄/.exec(l); return m ? [Number(m[2])] : []; }).reduce((x, y) => x + y, 0);
-    return table + owner;
+    return md.slice(a + 1, b).filter((l) => l.startsWith("| ") && !l.startsWith("| 기준 번호")).length; // 요구 대조 줄도 이 표에 줄마다 있음
   })() };
 for (const k of ["대", "중", "소", "기준"]) {
   const c = k === "대" ? cc.대 : cc.sum[k];
@@ -85,8 +86,10 @@ for (const k of ["대", "중", "소", "기준"]) {
 // ④ 원장님 요구 대조
 for (const n of nodes.filter((x) => x.ownerRows)) {
   const nos = readFileSync(resolve(REPORTS, n.ownerRows), "utf8").split(/\r?\n/).map((l) => /^\|\s*(\d+)\s*\|/.exec(l)).filter(Boolean).map((m) => Number(m[1]));
-  const got = n.checks.map((c) => Number(c.id.split(".").pop()));
-  add(`${n.id} 목록 파일 줄 수 = 기준표 줄 수`, nos.length === got.length && nos.every((x, i) => x === got[i]), `파일 ${nos.length}줄 · 기준표 ${got.length}줄`);
+  const got = [...n.checks.map((c) => Number(c.id.split(".").pop())), ...(n.ownerSame ?? []).map((r) => r.no)].sort((a, b) => a - b);
+  add(`${n.id} 목록 파일 줄 수 = 기준표 줄 + 같은 판정 줄`, nos.length === got.length && [...nos].sort((a, b) => a - b).every((x, i) => x === got[i]), `파일 ${nos.length}줄 · 기준표 ${n.checks.length}줄 + 같은 판정 ${(n.ownerSame ?? []).length}줄`);
+  const sameEx = (n.ownerSame ?? []).filter((r) => doc.excluded.some((e) => e.what === `${n.id} 요구 ${r.no}번`));
+  add(`${n.id} 같은 판정 줄마다 '넣지 않은 것'에 적힘`, sameEx.length === (n.ownerSame ?? []).length, (n.ownerSame ?? []).map((r) => `${r.no}=${r.same}`).join(" · ") || "없음");
   const ns = n.checks.filter((c) => c.kind === "not_screen").map((c) => Number(c.id.split(".").pop()));
   const want = [44, 45, 46, 47, 48, 49, 50, 53]; // 총괄 msg_ae06dd346cb1 「44~50 · 53번」
   add(`${n.id} 화면 대조 대상 아님 = 44~50 · 53`, ns.length === want.length && want.every((x) => ns.includes(x)), ns.join(","));
@@ -103,10 +106,40 @@ if (doc.targets) {
   }
 } else add("대상 수", false, "기준표.json 에 대상 수가 없음");
 
+// ⑥ 빠짐 대조
+{
+  const keyOf = (x) => (x.r ? `r:${x.r}` : `${x.c ?? ""}:${x.f}`);
+  const cited = new Map(); // "열쇠#줄" → 대는 것들
+  for (const [id, x] of srcList) if (!x.msg && x.line) { const k = `${keyOf(x)}#${x.line}`; cited.set(k, [...(cited.get(k) ?? []), id]); }
+  const need = (key, lines, pick, label) => {
+    for (const [no, why] of pick(lines)) {
+      const by = cited.get(`${key}#${no}`) ?? [];
+      add(`빠짐 대조 ${label}:${no} (${why}) 를 대는 분류·기준·넣지 않은 것`, by.length > 0, by.length ? [...new Set(by)].join(" · ") : `없음 — 그 줄: ${lines[no - 1].slice(0, 100)}`);
+    }
+  };
+  const QL = readFileSync(resolve(ROOT, "docs/품질_기준.md"), "utf8").split(/\r?\n/);
+  need(":docs/품질_기준.md", QL, (ls) => {
+    const out = []; let sec = 0, fence = false;
+    const sep = (l) => /^\|[\s:|-]+\|$/.test(l);
+    ls.forEach((l, i) => {
+      const h = /^## (\d+)\./.exec(l); if (h) sec = Number(h[1]);
+      if (l.startsWith("```")) { fence = !fence; return; }
+      if (fence || !l.trim() || l.startsWith("#") || sep(l)) return;
+      if (l.startsWith("|")) { if (!sep(ls[i + 1] ?? "")) out.push([i + 1, `${sec}절 표 줄`]); return; } // 머리 줄(다음 줄이 구분선)은 뺌
+      if ([2, 4, 7, 9].includes(sec)) out.push([i + 1, `${sec}절 글 줄`]);
+    });
+    return out;
+  }, "docs/품질_기준.md");
+  const CL = execFileSync("git", ["show", "80061e6c:tools/ui-score-calc.mjs"], { cwd: ROOT, encoding: "utf8" }).split(/\r?\n/);
+  const CUT = /\b[A-Z]t? -= |Math\.max\(0, [A-Z] - |instant\.push|unscored\.push|const unscored =|add\("잴 수 없음"|\b[A-Z] \+= |(?<!let )\bE = 0;/; // 'let E = 0' 은 처음 값(깎는 줄 아님)
+  need("80061e6c:tools/ui-score-calc.mjs", CL, (ls) => ls.flatMap((l, i) => (CUT.test(l) ? [[i + 1, "깎는·더하는·불합격·미채점 줄"]] : [])), "80061e6c:tools/ui-score-calc.mjs");
+}
+
 const ok = rows.filter((r) => r.ok === true).length, bad = rows.filter((r) => r.ok === false).length;
 const L = ["", `## 1회 대조(기계) — ${now()}`, "", `명령: \`WHUB_TEST_SLOT=<자리> node tools/score/verify-criteria.mjs <새 out>${reported ? " --reported <보고한 수>" : ""}\` · 커밋 ${commit} · 대조한 기준표 커밋 ${doc.commit} · 만든 때 ${doc.made_at}`, "",
   `맞음 ${ok} · 어긋남 ${bad}`, "", "| 번호 | 무엇을 대조 | 결과 | 자세히 | 때 |", "|---|---|---|---|---|",
   ...rows.map((r, i) => `| ${i + 1} | ${r.what.replace(/\|/g, "\\|")} | ${r.ok ? "맞음" : "**어긋남**"} | ${String(r.detail).replace(/\|/g, "\\|")} | ${r.at} |`)];
+if (process.argv.includes("--dry")) { for (const r of rows.filter((x) => !x.ok)) console.log(`어긋남: ${r.what} — ${r.detail}`); console.log(`(미리 보기) 맞음 ${ok} · 어긋남 ${bad}`); process.exit(bad ? 1 : 0); }
 const file = resolve(ROOT, "docs/점수/대조기록.md");
 if (!existsSync(file)) appendFileSync(file, "# 세부 점수표 — 대조 기록 (항목 171)\n\n덧붙이기만 한다(지우거나 고쳐 쓰지 않음). 1회 = 일꾼 기계 대조, 2회 = 총괄, 3회 = 만든 과정을 모르는 다른 일꾼.\n");
 appendFileSync(file, L.join("\n") + "\n");
