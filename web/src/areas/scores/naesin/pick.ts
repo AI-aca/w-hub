@@ -5,7 +5,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { api, ApiError } from "../../../shared/core/api";
 import { errMsg, openDialog, savingLeave } from "../../../shared/ui/ui";
 import type { App } from "../../../shell/app";
-import { can } from "../../../shell/app";
+import { accessOf, can } from "../../../shell/app";
 import { examId, N } from "./state";
 
 export interface Cand { id: string; name: string; name_no: number; center: string; center_id: number | null; school_name: string; entry_year: number | null; in_exam: string }
@@ -31,7 +31,9 @@ async function search(app: App, school: number): Promise<void> {
 export function nameCell(app: App, o: { k: string; now: string; school: number; grade: string; disabled: boolean; label: string; r?: number; c?: number; onKey?: (e: KeyboardEvent) => void; onPick: (p: Picked) => void }): TemplateResult {
   const open = PK.target === o.k;
   const pick = (c: Cand) => { PK.target = ""; o.onPick({ id: c.id, label: lab(c), entry_year: c.entry_year }); };
-  const stCan = can(app, "students", "editor");
+  // 새 학생 만들기(naesinStudentAdd): 학생 명부 입력 권한이 이 시험 센터까지 닿을 때만(서버 inCenters, 3차 점검 A-2)
+  const stIds = accessOf(app, "students")?.center_ids;
+  const stCan = can(app, "students", "editor") && (!stIds || stIds.includes(N.center));
   const items = PK.rows.length + (PK.q.trim() ? 1 : 0);
   const key = (e: KeyboardEvent) => {
     if (!open || !PK.q.trim()) { o.onKey?.(e); return; }

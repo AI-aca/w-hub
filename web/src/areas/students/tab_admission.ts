@@ -80,7 +80,7 @@ function trackCard(app: App, sid: string, t: FoTrack, part: AdmPart): TemplateRe
     rows = line("면접", iq?.sets
       ? html`${(["ps", "record_gifted", "record"] as const).filter((k) => iq.sets?.[k]).map((k, i) => html`${i ? " · " : ""}${k === "record" && !fo && iq.sets?.record_gifted ? "생기부(과학고용)" : IQ_KO[k]} ${iq.sets![k]!.count}개${iq.answered?.[k] ? ` (답 ${iq.answered[k]}개)` : ""}`)}
           <a class="btn sm" style="margin-left:8px" href=${admHref(app.ws, sid, "interview", tid)}>면접 보기</a>`
-      : html`<span class="note">${iq?.running?.length ? "만드는 중" : "아직 없음"}</span>${go(admHref(app.ws, sid, "interview", tid), "면접 화면에서 만들기")}`);
+      : html`<span class="note">${iq?.running?.length ? "만드는 중" : "아직 없음"}</span>${(can(app, "admission", "admin") ? btn(admHref(app.ws, sid, "interview", tid), "면접 화면에서 만들기") : nothing)}`);
   }
   return html`<div class="card" style="margin-bottom:14px" data-testid="stu-adm-track"><div class="ch">
       <h3>${t.school_year}학년도 입시</h3>

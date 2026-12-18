@@ -28,7 +28,7 @@ import { mockTab, naesinTab } from "./tab_scores";
 import { admissionTab, type AdmPart } from "./tab_admission";
 import { ADM, type TabKey } from "./tabline";
 import { thisYear, trackCard, yearsCard } from "./tracks";
-import { foreignRegCard } from "./foreign_reg";
+import { admInfoOk, admOpen, foreignRegCard } from "./foreign_reg";
 
 /** 탭마다 부를 묶음 */
 const BUNDLE: Partial<Record<TabKey, TabBundle>> = { mock: "scores", naesin: "scores", class: "cls", record: "adm", essay: "adm", interview: "adm", apply: "adm" };
@@ -83,7 +83,8 @@ export function detailMain(app: App): TemplateResult {
         studentId: s.id, admin: can(app, "students", "admin"), busy: S.trackBusy, me: app.me.user,
         setBusy: (b) => { S.trackBusy = b; app.redraw(); },
         done: (t) => { d.tracks = t; void loadList(app); void loadDetail(app, s.id); },
-        admEdit: can(app, "admission", "editor"), reload: () => { void loadList(app); void loadDetail(app, s.id); },
+        // 입시 관리 켜고 끄기(admProfileSave): 입시 입력 권한 + 입시 영역 열림 + 이 학생 센터가 내 입시 센터 범위(서버 areaOpen·inCenters, 3차 점검 A-1)
+        admEdit: admOpen(app) && admInfoOk(app, s), reload: () => { void loadList(app); void loadDetail(app, s.id); },
         work: S.pick === "record" || app.route.q.w === "record" ? "record" : "manage",
         entryYear: s.entry_year,
         classGo: menus.has("class") && can(app, "class", "editor") ? href(app.ws, "class", "0", "roster") : undefined,
