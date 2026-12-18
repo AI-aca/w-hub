@@ -1,5 +1,7 @@
-// 관리 › 같은 학생 확인 — 그리기만(상태·서버는 merge.ts). 한 건 = '이 기록'(옛 성적)과 후보 학생을 한 표에 나란히,
-//   칸마다 같으면 초록·다르면 주황. 후보 머리에 추천(서버가 계산, 표시만). 고른 것 목록은 표 + 줄 옆 [되돌리기].
+// 관리 › 같은 학생 확인 — 그리기만(상태·서버는 merge.ts).
+//   왼쪽 = 건 목록(이름 · 까닭 한마디 · 추천), 오른쪽 = 고른 건. 남은 건은 '이 기록'과 후보를 한 표에 나란히(같음·다름을 색과 글로),
+//   표 바로 아래 한 줄에 고르는 단추(후보마다 같은 사람 · 다른 사람 · 나중에)를 같은 크기로. 고른 건은 무엇을 골랐는지와 [되돌리기],
+//   되돌리기가 막히면 그 아래에 까닭과 먼저 되돌릴 건으로 가는 단추.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { gradeOf } from "../../shared/core/grade";
 import { ymd } from "../../shared/ui/ui";
@@ -9,99 +11,117 @@ export interface MCand {
   kind: "student" | "record"; id: string; name: string; name_no: number; center_id: number | null; center: string; school: string; entry: number | null;
   naesin: number; mock: number; years: string; overlap: number; clash: number; rec: "" | "same" | "diff"; why: string;
 }
+export interface MDecision { kind: "same" | "separate"; to: string | null; rows: number; created: boolean; archived: boolean; sib: number | null; by_queue: number | null }
 export interface MItem {
   id: number; source: "naesin" | "mock"; code: string; status: string; done_at: string | null; later: boolean;
   name: string; no: number; center_id: number | null; center: string; entry: number | null; school: string; schools: string[];
   exams: number; first_year: number | null; last_year: number | null; last_grade: string; rows_n: number;
-  own: MCand | null; cands: MCand[]; rec: "" | "same" | "diff"; rec_to: string;
-  decision: { kind: "same" | "separate"; to: string | null; rows: number; created: boolean; archived: boolean } | null;
+  own: MCand | null; cands: MCand[]; rec: "" | "same" | "diff"; rec_to: string; decision: MDecision | null;
 }
 export interface MTarget { id: string; name: string; name_no: number; status: string }
+/** 되돌리기가 막힌 까닭(서버 글에서 남은 자료 목록만)과 먼저 되돌릴 건 */
+export interface MBlock { id: number; why: string; first: { label: string; href: string }[] }
 
-/** 옮기기 도구가 남긴 까닭(코드)을 쉬운 말로 */
+/** 옮기기 도구가 남긴 까닭(코드)을 한마디로 */
 const WHY: Record<string, string> = {
-  q_alias: "옮겨 온 기록이 이미 서로 다른 학생 둘에 이어져 있습니다.",
-  q_a1: "같은 이름·번호인데 학교가 둘입니다(전학·입력 실수·동명이인).",
-  q_a2: "한 시험에 같은 이름·번호 성적이 두 줄 있습니다(동명이인일 수 있음).",
-  q_a3: "중학교·고등학교 기록의 학년이 이어지지 않습니다.",
-  q_roster: "명단에 같은 이름·번호 학생이 있는데 학년이 다르거나 여럿입니다.",
-  q_name_no: "명단에 같은 이름 학생이 있는데 번호가 다릅니다.",
-  q_multi: "같은 이름·번호에 학년이 다른 사람이 여럿입니다.",
-  q_elsewhere: "같은 이름 학생이 다른 센터나 보관 상태로 있습니다.",
-  q_entry: "기록마다 학년이 서로 어긋납니다.",
-  m_digit: "이름 끝에 숫자가 붙어 있습니다(동명이인 표시일 수 있음).",
-  m_center: "같은 이름이 다른 센터에도 있습니다.",
+  q_alias: "다른 학생 둘에 이어짐", q_a1: "학교가 둘", q_a2: "한 시험에 두 줄", q_a3: "중·고 학년이 안 이어짐",
+  q_roster: "명단 학생과 학년이 다름", q_name_no: "명단 학생과 번호가 다름", q_multi: "학년이 다른 같은 이름 여럿",
+  q_elsewhere: "다른 센터·보관에 같은 이름", q_entry: "기록마다 학년이 어긋남", m_digit: "이름 끝에 숫자", m_center: "다른 센터에 같은 이름",
 };
-const nm = (name: string, no: number) => (no ? `${name}${no}` : name);
+export const whyOf = (code: string) => WHY[code] ?? "같은 사람인지 확인";
+export const nm = (name: string, no: number) => (no ? `${name}${no}` : name);
 const grade = (entry: number | null) => (entry == null ? "모름" : gradeOf(entry) || "모름");
 const dash = (s: string) => s || "—";
-/** 후보 칸 표시: 둘 다 아는 값이면 같음(eq)·다름(ne) */
+/** 두 값을 다 알면 같음(eq)·다름(ne) */
 const cmp = (a: unknown, b: unknown) => (a == null || a === "" || b == null || b === "" ? "" : a === b ? "eq" : "ne");
+const mark = (k: string) => (k === "eq" ? html`<small class="mq-mk">같음</small>` : k === "ne" ? html`<small class="mq-mk">다름</small>` : nothing);
+/** 목록 줄 이름: 내신은 같은 이름·번호가 입학 학년도로 갈리므로 지금 학년을 붙여 구별 */
+const label = (it: MItem) => nm(it.name, it.no) + (it.source === "naesin" && it.entry != null ? ` · ${grade(it.entry)}` : "");
+const recText = (r: "" | "same" | "diff") => (r === "same" ? "같은 사람 추천" : r === "diff" ? "다른 사람 추천" : "");
 
-export interface CardOpt {
-  pos: string; busy: boolean; prev: (() => void) | null; next: (() => void) | null;
-  same: (to: string) => void; separate: () => void; later: () => void;
+/** 왼쪽 목록 한 줄 */
+export interface Row { id: number; href: string; on: boolean; name: string; sub: string; tag: string; rec: "" | "same" | "diff" }
+export function sideList(rows: Row[], empty: string): TemplateResult {
+  if (!rows.length) return html`<p class="note mq-empty">${empty}</p>`;
+  return html`<ul class="mq-list">${rows.map((r) => html`<li><a href=${r.href} class=${r.on ? "on" : ""} aria-current=${r.on ? "true" : "false"} data-item=${r.id}>
+    <b>${r.name}</b><small>${r.sub}</small>${r.tag ? html`<span class="mq-tag" data-rec=${r.rec}>${r.tag}</span>` : nothing}</a></li>`)}</ul>`;
 }
+export const openRow = (it: MItem, href: string, on: boolean): Row =>
+  ({ id: it.id, href, on, name: label(it), sub: whyOf(it.code) + (it.later ? " · 나중에" : ""), tag: recText(it.rec), rec: it.rec });
 
+export interface CardOpt { pos: string; busy: boolean; same: (to: string) => void; separate: () => void; later: () => void }
+
+/** 남은 건 하나: 비교 표 + 바로 아래 고르는 단추 한 줄 */
 export function compareCard(it: MItem, o: CardOpt): TemplateResult {
   const kindKo = it.source === "naesin" ? "내신" : "모의고사";
-  const recChip = it.rec === "same" ? html`<span class="chip ok" data-rec="same" title="센터·학교·학년만 같습니다. 동명이인일 수 있으니 확인해 주세요">추천(참고): 같은 사람</span>`
-    : it.rec === "diff" ? html`<span class="chip warn" data-rec="diff">추천(참고): 다른 사람</span>` : html`<span class="chip">추천 없음 — 보고 골라 주세요</span>`;
   const cs = it.cands;
   const itemSchool = it.schools.length ? it.schools.join(" · ") : it.school;
   const exams = (c: MCand) => [c.naesin ? `내신 ${c.naesin}개` : "", c.mock ? `모의 ${c.mock}개` : ""].filter(Boolean).join(" · ") || "없음";
   const row = (label: string, mine: TemplateResult | string, other: (c: MCand) => [TemplateResult | string, string]) => html`<tr>
     <th scope="row">${label}</th><td class="mq-me">${mine}</td>
-    ${cs.map((c) => { const [v, k] = other(c); return html`<td class=${k}>${v}</td>`; })}</tr>`;
-  const sepNote = it.own ? "지금 이어진 학생을 그대로 둡니다" : it.rows_n ? "새 학생으로 등록해 이 성적을 잇습니다" : "확인했다고 표시만 합니다";
+    ${cs.map((c) => { const [v, k] = other(c); return html`<td class=${k}>${v}${mark(k)}</td>`; })}</tr>`;
+  const schoolK = (c: MCand) => (it.schools.length > 1 ? (it.schools.includes(c.school) ? "eq" : cmp("x", c.school)) : cmp(it.school, c.school));
+  const one = cs.length === 1;
+  const sameBtn = (c: MCand, i: number) => html`<button type="button" class=${c.rec === "same" ? "btn pri mq-act" : "btn mq-act"} data-same=${c.id}
+    ?disabled=${o.busy || c.overlap > 0} @click=${() => o.same(c.id)}>${one ? "같은 사람 — 합치기" : `후보 ${i + 1}과 같은 사람`}
+    <small>${c.overlap > 0 ? "같은 시험에 둘 다 있어 못 합침" : c.kind === "record" ? "두 기록을 새 학생 하나로" : `${nm(c.name, c.name_no)}에 합침`}</small></button>`;
+  const sepSub = it.own ? "지금 학생 그대로" : it.rows_n ? "새 학생으로 등록" : "확인만 표시";
   return html`<div class="card mq-card" data-item=${it.id}>
-    <div class="ch"><h3>${nm(it.name, it.no)}</h3><span class="chip">${o.pos}</span>${recChip}<div class="sp"></div>
-      <button class="btn sm" ?disabled=${!o.prev} @click=${() => o.prev?.()} aria-label="앞 건">◀ 앞 건</button>
-      <button class="btn sm" ?disabled=${!o.next} @click=${() => o.next?.()} aria-label="다음 건">다음 건 ▶</button></div>
+    <div class="ch"><h3>${nm(it.name, it.no)}</h3><span class="chip">${o.pos}</span><span class="chip">${whyOf(it.code)}</span>
+      ${it.rec ? html`<span class=${it.rec === "same" ? "chip ok" : "chip warn"} data-rec=${it.rec}>${recText(it.rec)}(참고)</span>` : nothing}
+      ${it.later ? html`<span class="chip">나중에 보기로 한 건</span>` : nothing}</div>
     <div class="cb">
-      <p class="mq-why">${WHY[it.code] ?? "같은 사람인지 확인이 필요합니다."}${it.later ? html` <span class="chip">나중에 보기로 한 건</span>` : nothing}</p>
-      ${cs.length ? nothing : html`<p class="note mq-none">명단에 같은 이름 후보가 없습니다. 다른 사람으로 두거나 나중에 보세요.</p>`}
-      <div class="tbox mq-box"><table class="mq-cmp">
-        <thead><tr><th></th><th class="mq-me">이 기록<small>옮겨 온 ${kindKo} 성적</small></th>
-          ${cs.map((c, i) => html`<th data-kind=${c.kind}>후보 ${i + 1}${c.rec === "same" ? html`<span class="chip ok mini">추천</span>` : c.rec === "diff" ? html`<span class="chip warn mini">다른 사람 같음</span>` : nothing}
-            <small>${c.kind === "record" ? "다른 기록 · 아직 학생 없음" : "명단의 학생"}</small>${c.why ? html`<small>${c.why}</small>` : nothing}</th>`)}</tr></thead>
+      ${cs.length ? html`<div class="tbox mq-box"><table class="mq-cmp">
+        <thead><tr><th></th><th class="mq-me">이 기록<small>옮겨 온 ${kindKo}</small></th>
+          ${cs.map((c, i) => html`<th data-kind=${c.kind}>후보 ${i + 1}<small>${c.kind === "record" ? "다른 기록(학생 없음)" : "명단 학생"}</small>${c.why ? html`<small class="mq-why">${c.why}</small>` : nothing}</th>`)}</tr></thead>
         <tbody>
           ${row("이름", nm(it.name, it.no), (c) => [nm(c.name, c.name_no), ""])}
           ${row("센터", dash(it.center), (c) => [dash(c.center), cmp(it.center_id, c.center_id)])}
-          ${row("학교", dash(itemSchool), (c) => [dash(c.school), it.schools.length > 1 ? (it.schools.includes(c.school) ? "eq" : cmp("x", c.school)) : cmp(it.school, c.school)])}
-          ${row("학년(지금)", html`${grade(it.entry)}${it.last_grade ? html`<small>마지막 기록 ${it.last_year}년 ${it.last_grade}</small>` : nothing}`, (c) => [grade(c.entry), cmp(it.entry, c.entry)])}
+          ${row("학교", dash(itemSchool), (c) => [dash(c.school), schoolK(c)])}
+          ${row("학년(지금)", html`${grade(it.entry)}${it.last_grade ? html`<small>마지막 ${it.last_year} ${it.last_grade}</small>` : nothing}`, (c) => [grade(c.entry), cmp(it.entry, c.entry)])}
           ${row("성적 있는 시험", it.exams ? `${it.source === "naesin" ? "내신" : "모의"} ${it.exams}개` : "없음", (c) => [exams(c), ""])}
-          ${row("기록 기간", it.first_year ? (it.first_year === it.last_year ? `${it.first_year}년` : `${it.first_year}~${it.last_year}년`) : "—", (c) => [c.years ? `${c.years}년` : "—", ""])}
-          ${row("같은 시험에 둘 다", "—", (c) => [c.overlap ? html`<span class="chip bad mini">${c.overlap}개 — 합칠 수 없음</span>` : "없음", c.overlap ? "ne" : ""])}
-          ${row("같은 해 다른 학년", "—", (c) => [c.clash ? html`<span class="chip warn mini">${c.clash}개 해</span>` : "없음", c.clash ? "ne" : ""])}
-          <tr class="mq-pick"><th scope="row">고르기</th><td class="mq-me"></td>
-            ${cs.map((c, i) => html`<td><button class=${c.rec === "same" ? "btn pri" : "btn"} data-same=${c.id} ?disabled=${o.busy || c.overlap > 0}
-              aria-label=${`후보 ${i + 1}과 같은 사람 — 합치기`} @click=${() => o.same(c.id)}>같은 사람 — 합치기</button>
-              ${c.kind === "record" ? html`<small>두 기록으로 새 학생 하나를 만듭니다</small>` : nothing}</td>`)}</tr>
-        </tbody>
-      </table></div>
+          ${row("기록 기간", it.first_year ? (it.first_year === it.last_year ? `${it.first_year}` : `${it.first_year}~${it.last_year}`) : "—", (c) => [c.years || "—", ""])}
+          ${row("같은 시험에 둘 다", "—", (c) => [c.overlap ? `${c.overlap}개` : "없음", c.overlap ? "ne" : ""])}
+          ${row("같은 해 다른 학년", "—", (c) => [c.clash ? `${c.clash}개 해` : "없음", c.clash ? "ne" : ""])}
+        </tbody></table></div>` : html`<p class="mq-none"><span class="chip">명단에 같은 이름 후보 없음</span></p>`}
       <div class="mq-acts">
-        <button class="btn" data-act="separate" ?disabled=${o.busy} @click=${o.separate}>다른 사람 — 따로 두기</button><span class="note">${sepNote}</span>
-        <button class="btn" data-act="later" ?disabled=${o.busy} @click=${o.later}>나중에</button>
+        ${cs.map(sameBtn)}
+        <button type="button" class=${it.rec === "diff" ? "btn pri mq-act" : "btn mq-act"} data-act="separate" ?disabled=${o.busy} @click=${o.separate}>다른 사람 — 따로 두기<small>${sepSub}</small></button>
+        <button type="button" class="btn mq-act" data-act="later" ?disabled=${o.busy} @click=${o.later}>나중에<small>목록 맨 뒤로</small></button>
       </div>
-      <p class="note mq-foot">추천은 참고용입니다. 누르기 전에는 아무것도 바뀌지 않고, 고른 뒤에도 [되돌리기]로 되돌릴 수 있습니다.</p>
     </div></div>`;
 }
 
-/** 고른 것: 이름 · 센터 · 고른 것 · 고른 날 · [되돌리기] */
-export function doneTable(items: MItem[], targets: MTarget[], undo: (id: number) => void): TemplateResult {
-  if (!items.length) return html`<div class="card mq-empty"><div class="cb"><p class="note">아직 고른 건이 없습니다.</p></div></div>`;
-  const tn = (id: string | null) => { const t = targets.find((x) => x.id === id); return t ? nm(t.name, t.name_no) + (t.status === "active" ? "" : " (보관)") : ""; };
-  const what = (it: MItem) => {
-    const d = it.decision;
-    if (!d) return it.status === "ignored" ? "확인함" : "—";
-    if (d.kind === "same") return d.created || !d.rows ? `같은 사람 — 새 학생 ${tn(d.to)}(으)로 함께` : `같은 사람 — ${tn(d.to)}에 합침`;
-    return d.created ? `다른 사람 — 새 학생 ${tn(d.to)}` : "다른 사람 — 그대로 둠";
-  };
-  return html`<div class="tbox mq-box"><table class="mq-done">
-    <thead><tr><th>이름</th><th>센터</th><th>고른 것</th><th>고른 날</th><th></th></tr></thead>
-    <tbody>${items.map((it) => html`<tr data-item=${it.id}><td class="mq-name">${nm(it.name, it.no)}</td><td>${dash(it.center)}</td><td>${what(it)}</td>
-      <td>${it.done_at ? ymd(it.done_at) : "—"}</td>
-      <td>${it.decision ? html`<button class="btn sm" @click=${() => undo(it.id)}>되돌리기</button>` : nothing}</td></tr>`)}</tbody>
-  </table></div>`;
+/** 고른 건의 한 줄 요약(목록·오른쪽 머리) */
+export function whatOf(it: MItem, targets: MTarget[]): string {
+  const d = it.decision;
+  if (!d) return it.status === "ignored" ? "확인함" : "—";
+  const t = targets.find((x) => x.id === d.to);
+  const tn = t ? nm(t.name, t.name_no) + (t.status === "active" ? "" : "(보관)") : "";
+  if (d.kind === "same") return d.created || d.by_queue ? `같은 사람 — 새 학생 ${tn}` : `같은 사람 — ${tn}에 합침`;
+  return d.created ? `다른 사람 — 새 학생 ${tn}` : "다른 사람 — 그대로 둠";
+}
+/** 고른 건 목록 한 줄: 내신은 입학 학년도가 다르면 같은 이름 두 줄이 구별되게 지금 학년을 붙인다 */
+export const doneRow = (it: MItem, targets: MTarget[], href: string, on: boolean): Row =>
+  ({ id: it.id, href, on, name: label(it), sub: whatOf(it, targets), tag: "", rec: "" });
+
+export interface DoneOpt { busy: boolean; undo: () => void; block: MBlock | null; mate: MItem | null }
+/** 고른 건 하나: 무엇을 골랐는지 + [되돌리기] + (막혔으면) 까닭·먼저 되돌릴 건 */
+export function doneCard(it: MItem, targets: MTarget[], o: DoneOpt): TemplateResult {
+  const b = o.block && o.block.id === it.id ? o.block : null;
+  const mateName = o.mate ? label(o.mate) : "";
+  return html`<div class="card mq-card" data-item=${it.id}>
+    <div class="ch"><h3>${nm(it.name, it.no)}</h3><span class="chip">${whyOf(it.code)}</span></div>
+    <div class="cb">
+      <div class="tbox mq-box"><table class="mq-facts"><tbody>
+        <tr><th scope="row">고른 것</th><td>${whatOf(it, targets)}</td></tr>
+        ${o.mate ? html`<tr><th scope="row">함께 고른 건</th><td>${mateName}</td></tr>` : nothing}
+        <tr><th scope="row">학년(지금)</th><td>${grade(it.entry)}</td></tr>
+        <tr><th scope="row">센터</th><td>${dash(it.center)}</td></tr>
+        <tr><th scope="row">고른 날</th><td>${it.done_at ? ymd(it.done_at) : "—"}</td></tr>
+      </tbody></table></div>
+      <div class="mq-acts mq-one"><button type="button" class="btn mq-act" data-act="undo" ?disabled=${o.busy || !it.decision} @click=${o.undo}>되돌리기<small>${o.mate ? "함께 고른 건도 같이" : "다시 고를 수 있게"}</small></button></div>
+      ${b ? html`<div class="mq-block" role="alert"><b>되돌릴 수 없습니다</b><span>${b.why}</span>
+        ${b.first.length ? html`<div class="mq-first">${b.first.map((f) => html`<a class="btn sm" href=${f.href}>먼저 되돌릴 건: ${f.label}</a>`)}</div>` : nothing}</div>` : nothing}
+    </div></div>`;
 }

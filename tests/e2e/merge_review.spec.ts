@@ -1,6 +1,7 @@
 // 관리 › 같은 학생 확인(항목 67) 화면 시험 — 가짜 자료만(이름·학교 모두 지어낸 것, 시험 DB). 실제 학생 없음.
-//   왼쪽 목록 줄 · 탭(내신·모의고사, 남은 건수) · 한 건 카드(이 기록과 후보 나란히, 같음 초록·다름 주황, 추천 칩) ·
-//   [같은 사람 — 합치기] → 다음 건 · 알림 [되돌리기] · [다른 사람 — 따로 두기] · [나중에] · '고른 것' 표의 [되돌리기] · 모의고사 탭 · 1440/390 캡처
+//   왼쪽 건 목록(이름·까닭·추천) + 오른쪽 한 건(이 기록과 후보 나란히, 같음·다름을 색과 글로) · 표 바로 아래 같은 크기 단추 한 줄 ·
+//   고르면 다음 건 · 오른쪽 맨 위 '방금 한 것' [되돌리기] 한 자리(떠다니는 알림 없음) · 고른 것(같은 이름 두 줄 구별) · 되돌리기 막힘은 그 건 아래 ·
+//   390 은 목록 → 한 건, 고르는 단추가 첫 화면에 · 모의고사 탭 · 1440/390 캡처
 import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
@@ -61,7 +62,10 @@ test("준비: 가상 학교·학생·옮겨 온 성적·확인 목록", async ()
   `);
 });
 
-test("내신: 한 건씩 나란히 보고 합치기 → 되돌리기 → 다른 사람·나중에", async ({ page }) => {
+const btn = (page: Page, name: RegExp) => page.locator(".mq-acts").getByRole("button", { name });
+const slotT = (page: Page) => page.locator(".mq-slot");
+
+test("내신: 목록에서 한 건씩 보고 한 번 눌러 끝내기 → 방금 한 것 되돌리기 → 고른 것 · 되돌리기 막힘", async ({ page }) => {
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "owner@test.kr", "원장");
@@ -70,71 +74,111 @@ test("내신: 한 건씩 나란히 보고 합치기 → 되돌리기 → 다른 
   await expect(page.getByRole("heading", { level: 1, name: "같은 학생 확인" })).toBeVisible();
   await expect(page.getByRole("tab", { name: /내신/ })).toContainText("남은 것 5건");
   await expect(page.getByRole("tab", { name: /모의고사/ })).toContainText("남은 것 1건");
-  const card = page.locator(".mq-card");
-  // 첫 건: 같은 센터·학교·학년 → 추천 같은 사람, 칸은 초록, 추천 후보의 합치기 단추가 주 단추
+  const list = page.locator(".mq-list a"), card = page.locator(".mq-card");
+  await expect(list).toHaveCount(5);
+  await expect(list.first()).toHaveAttribute("aria-current", "true");
+  await expect(list.first()).toContainText("같은 사람 추천");
+  // 첫 건: 같은 센터·학교·학년 → 추천 같은 사람, 칸은 초록 + '같음' 글, 추천 후보의 단추가 주 단추
   await expect(card.locator("h3")).toHaveText("가온");
-  await expect(card.locator("[data-rec=same]")).toHaveText("추천(참고): 같은 사람");
+  await expect(card.locator("[data-rec=same]")).toHaveText("같은 사람 추천(참고)");
   await expect(card.locator(".mq-cmp td.eq")).toHaveCount(3);
+  await expect(card.locator(".mq-cmp td.eq").first()).toContainText("같음");
   await expect(card.locator(".mq-cmp td.ne")).toHaveCount(0);
-  await expect(card.getByRole("button", { name: "후보 1과 같은 사람 — 합치기" })).toHaveClass(/pri/);
+  await expect(btn(page, /^같은 사람 — 합치기/)).toHaveClass(/pri/);
+  await expect(page.locator(".mq-acts .mq-act")).toHaveCount(3);
+  await expect(page.locator(".toast")).toHaveCount(0);
   await noOverflow(page);
   await shot2(page, "merge_1_one");
   expect(await sidOf("e1"), "누르기 전에는 아무것도 바뀌지 않음").toBe("");
-  await card.getByRole("button", { name: "후보 1과 같은 사람 — 합치기" }).click();
-  await expect(page.locator(".toast").filter({ hasText: "합쳤습니다." })).toBeVisible();
+  await btn(page, /^같은 사람 — 합치기/).click();
+  await expect(slotT(page)).toContainText("방금 가온 — 같은 사람으로 합침");
   await expect(card.locator("h3")).toHaveText("나래"); // 다음 건이 바로
+  await expect(page.locator(".toast")).toHaveCount(0);
   expect(await sidOf("e1")).toBe(await val("select id::text from people.students where name = '가온'"));
-  // 다음 건: 명부 학생이 같은 해(2025)에 다른 학년 → 추천 다른 사람, 칸 주황(학교·학년·같은 해 다른 학년)
-  await expect(card.locator("[data-rec=diff]")).toHaveText("추천(참고): 다른 사람");
+  // 다음 건: 명부 학생이 같은 해(2025)에 다른 학년 → 추천 다른 사람, 칸 주황 + '다름' 글, 따로 두기가 주 단추
+  await expect(card.locator("[data-rec=diff]")).toHaveText("다른 사람 추천(참고)");
   await expect(card.locator("thead")).toContainText("같은 해에 학년이 다릅니다");
   await expect(card.locator(".mq-cmp td.ne")).toHaveCount(3);
+  await expect(card.locator(".mq-cmp td.ne").first()).toContainText("다름");
+  await expect(btn(page, /^다른 사람 — 따로 두기/)).toHaveClass(/pri/);
   await shot(page, "merge_2_diff_1440");
-  // 알림의 [되돌리기] — 첫 건이 다시 남은 것으로
-  await page.locator(".toast").filter({ hasText: "합쳤습니다." }).getByRole("button", { name: "되돌리기" }).click();
-  await expect(page.locator(".toast").filter({ hasText: "되돌렸습니다." })).toBeVisible();
+  // 방금 한 것 [되돌리기] — 첫 건이 다시 남은 것으로, 그 건이 열림
+  await slotT(page).getByRole("button", { name: "되돌리기" }).click();
+  await expect(slotT(page)).toContainText("되돌렸습니다.");
   await expect(page.getByRole("tab", { name: /내신/ })).toContainText("남은 것 5건");
+  await expect(card.locator("h3")).toHaveText("가온");
   expect(await sidOf("e1")).toBe("");
-  // 나래: 다른 사람 — 따로 두기(학생 없는 줄 → 새 학생)
-  await card.getByRole("button", { name: "다음 건" }).click();
+  // 나래: 목록에서 골라 다른 사람 — 따로 두기(학생 없는 줄 → 새 학생). 화면을 바꾸면 알림은 사라짐
+  await list.filter({ hasText: "나래" }).click();
+  await expect(slotT(page)).toHaveCount(0);
   await expect(card.locator("h3")).toHaveText("나래");
-  await expect(card).toContainText("새 학생으로 등록해 이 성적을 잇습니다");
-  await card.getByRole("button", { name: "다른 사람 — 따로 두기" }).click();
-  await expect(page.locator(".toast").filter({ hasText: "다른 사람으로 두었습니다." })).toBeVisible();
+  await expect(btn(page, /^다른 사람 — 따로 두기/)).toContainText("새 학생으로 등록");
+  await btn(page, /^다른 사람 — 따로 두기/).click();
+  await expect(slotT(page)).toContainText("나래 — 다른 사람으로 둠");
   expect(await val("select count(*) from people.students where name = '나래' and status = 'active'")).toBe("2");
-  // 후보 없는 건(남은 것의 다음 건이 바로 열림): 안내 + 나중에 → 맨 뒤로
+  // 후보 없는 건(다음 건이 바로): 단추는 따로 두기·나중에 둘 → 나중에 = 맨 뒤로
   await expect(card.locator("h3")).toHaveText("라온");
-  await expect(card.locator(".mq-none")).toBeVisible();
-  await card.getByRole("button", { name: "나중에" }).click();
-  await expect(page.locator(".toast").filter({ hasText: "나중에 보도록" })).toBeVisible();
+  await expect(card.locator(".mq-none")).toContainText("명단에 같은 이름 후보 없음");
+  await expect(page.locator(".mq-acts .mq-act")).toHaveCount(2);
+  await btn(page, /^나중에/).click();
+  await expect(slotT(page)).toContainText("라온 — 나중에 보기로 뒤로 보냄");
   // 다음 건 = 사랑: 같은 센터·이름·번호의 다른 기록(아직 학생 없음)이 후보 → 합치면 새 학생 하나에 두 기록
   await expect(card.locator("h3")).toHaveText("사랑");
-  await expect(card.locator("th[data-kind=record]")).toContainText("다른 기록 · 아직 학생 없음");
+  await expect(card.locator("th[data-kind=record]")).toContainText("다른 기록(학생 없음)");
   await expect(card.locator("[data-rec]")).toHaveCount(0);
-  await expect(card.locator(".mq-pick")).toContainText("두 기록으로 새 학생 하나를 만듭니다");
+  await expect(btn(page, /^같은 사람 — 합치기/)).toContainText("두 기록을 새 학생 하나로");
   await shot2(page, "merge_2b_record");
-  await card.getByRole("button", { name: "후보 1과 같은 사람 — 합치기" }).click();
-  await expect(page.locator(".toast").filter({ hasText: "합쳤습니다." }).last()).toBeVisible();
+  await btn(page, /^같은 사람 — 합치기/).click();
   await expect(page.getByRole("tab", { name: /내신/ })).toContainText("남은 것 2건");
   expect(await sidOf("e4a")).toBe(await sidOf("e4b"));
-  await expect(card).toContainText("나중에 보기로 한 건"); // 남은 것 = 가온 · 라온(뒤로 미룸)
-  await card.getByRole("button", { name: "앞 건" }).click();
-  await expect(card.locator("h3")).toHaveText("가온");
-  // 고른 것: 표 + 줄 옆 [되돌리기]
+  await expect(list.filter({ hasText: "라온" })).toContainText("나중에"); // 남은 것 = 가온 · 라온(뒤로 미룸)
+  // 고른 것: 왼쪽 목록 3줄, 함께 고른 같은 이름 두 줄은 학년으로 구별
   await page.getByRole("button", { name: /고른 것 3건/ }).click();
-  const row = page.locator(".mq-done tbody tr");
-  await expect(row).toHaveCount(3);
-  await expect(row.filter({ hasText: "사랑" })).toHaveCount(2);
-  await expect(row.filter({ hasText: "사랑" }).first()).toContainText("같은 사람 — 새 학생 사랑(으)로 함께");
-  await expect(row.filter({ hasText: "나래" })).toContainText("다른 사람 — 새 학생 나래");
+  await expect(list).toHaveCount(3);
+  const sa = list.filter({ hasText: "사랑" });
+  await expect(sa).toHaveCount(2);
+  expect(await sa.nth(0).locator("b").textContent()).not.toBe(await sa.nth(1).locator("b").textContent());
+  await expect(sa.first()).toContainText("같은 사람 — 새 학생 사랑");
+  await expect(list.filter({ hasText: "나래" })).toContainText("다른 사람 — 새 학생 나래");
   await noOverflow(page);
   await shot2(page, "merge_3_done");
-  await row.filter({ hasText: "나래" }).getByRole("button", { name: "되돌리기" }).click();
-  await expect(row).toHaveCount(2);
-  await row.filter({ hasText: "사랑" }).first().getByRole("button", { name: "되돌리기" }).click(); // 함께 끝낸 두 건이 함께 되돌아감
-  await expect(page.locator(".mq-empty")).toContainText("아직 고른 건이 없습니다.");
+  // 되돌리기 막힘: 새 학생에 입시 구분이 생기면 그 건 아래에 까닭(떠다니는 알림 아님)
+  sql(`insert into people.student_tracks (student_id, track, school_year) select student_id, 'sci', 2028 from assess.attempts where legacy_ref = 'e4a'`);
+  await sa.nth(1).click();
+  await expect(card).toContainText("함께 고른 건");
+  await btn(page, /^되돌리기/).click();
+  await expect(card.locator(".mq-block")).toContainText("되돌릴 수 없습니다");
+  await expect(card.locator(".mq-block")).toContainText("입시 구분 1");
+  await expect(page.locator(".toast")).toHaveCount(0);
+  expect(await sidOf("e4a")).not.toBe("");
+  await shot2(page, "merge_3b_blocked");
+  sql(`delete from people.student_tracks where student_id = (select student_id from assess.attempts where legacy_ref = 'e4a')`);
+  await btn(page, /^되돌리기/).click(); // 함께 고른 두 건이 함께 되돌아감
+  await expect(slotT(page)).toContainText("되돌렸습니다.");
   expect([await sidOf("e4a"), await sidOf("e4b")]).toEqual(["", ""]);
+  await page.getByRole("button", { name: /고른 것 1건/ }).click();
+  await list.filter({ hasText: "나래" }).click();
+  await btn(page, /^되돌리기/).click();
+  await expect(slotT(page)).toContainText("되돌렸습니다.");
   expect(await sidOf("e2")).toBe("");
   expect(await val("select count(*) from people.students where name = '나래' and status = 'active'")).toBe("1");
+});
+
+test("390: 목록 → 한 건, 고르는 단추가 첫 화면에 보임, [목록으로]", async ({ page }) => {
+  await prepare(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr", "원장");
+  await page.goto("/#/weiz/admin/merge");
+  await expect(page.locator(".mq-list a").first()).toBeVisible();
+  await expect(page.locator(".mq-pane")).toBeHidden();
+  await page.locator(".mq-list a").filter({ hasText: "나래" }).click();
+  await expect(page.locator(".mq-side")).toBeHidden();
+  await expect(page.locator(".mq-card h3")).toHaveText("나래");
+  for (const b of await page.locator(".mq-acts .mq-act").all()) await expect(b).toBeInViewport();
+  await noOverflow(page);
+  await page.getByRole("link", { name: "목록으로" }).click();
+  await expect(page.locator(".mq-list a").first()).toBeVisible();
 });
 
 test("모의고사 탭: 이 기록의 학생과 후보를 나란히 → 합치기(빈 옛 학생 보관)", async ({ page }) => {
@@ -145,13 +189,12 @@ test("모의고사 탭: 이 기록의 학생과 후보를 나란히 → 합치�
   await page.getByRole("tab", { name: /모의고사/ }).click();
   const card = page.locator(".mq-card");
   await expect(card.locator("h3")).toHaveText("바다2");
-  await expect(card).toContainText("이름 끝에 숫자가 붙어 있습니다");
-  await expect(card).toContainText("옮겨 온 모의고사 성적");
-  await expect(card).toContainText("지금 이어진 학생을 그대로 둡니다");
+  await expect(card).toContainText("이름 끝에 숫자");
+  await expect(card).toContainText("옮겨 온 모의고사");
+  await expect(btn(page, /^다른 사람 — 따로 두기/)).toContainText("지금 학생 그대로");
   await shot2(page, "merge_4_mock");
-  await card.getByRole("button", { name: "후보 1과 같은 사람 — 합치기" }).click();
-  await expect(page.locator(".toast").filter({ hasText: "합쳤습니다." })).toBeVisible();
-  await expect(page.locator(".mq-empty")).toContainText("남은 확인이 없습니다.");
+  await btn(page, /^같은 사람 — 합치기/).click();
+  await expect(card).toContainText("남은 확인이 없습니다.");
   expect(await sidOf("m1")).toBe(await val("select id::text from people.students where name = '바다'"));
   expect(await val("select status from people.students where name = '바다2'")).toBe("archived");
 });

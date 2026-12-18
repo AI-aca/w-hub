@@ -35,7 +35,9 @@ export default [
       // 화면에 줄 번호는 내지 않는다(개수만). 고른 기록은 무엇을 골랐는지만
       const out = items.map(({ rows: _r, decision, ...x }) => ({
         ...x, rows_n: _r.length,
-        decision: decision ? { kind: decision.kind, to: decision.to, rows: Array.isArray(decision.rows) ? decision.rows.length : 0, created: !!decision.created, archived: !!decision.archived } : null,
+        decision: decision ? { kind: decision.kind, to: decision.to, rows: Array.isArray(decision.rows) ? decision.rows.length : 0, created: !!decision.created, archived: !!decision.archived,
+          // 함께 끝낸 짝 건(sib = 내가 처음 고른 건일 때 짝, by_queue = 짝이 처음 고른 건) — 화면이 두 줄을 구별하고 되돌리기 막힘에서 짝을 빼려고
+          sib: Number(decision.sib) || null, by_queue: Number(decision.by_queue) || null } : null,
       }));
       // 끝낸 건의 '고른 학생' 이름(후보 칸에 없을 수 있음 — 새로 만든 학생 등)
       const tos = [...new Set(out.map((x) => x.decision?.to).filter(Boolean))] as string[];
