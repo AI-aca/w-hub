@@ -12,6 +12,7 @@ import type { Tx } from "./db.ts";
 import { sha256 } from "./util.ts";
 import { type Box, boxOf, docBlocks, type ItemFig, type TItem, transcriptItems, transcriptLoose } from "./exam_ai_qs.ts";
 import type { DocBlock, QDoc } from "./hwpx/source.ts";
+import { cleanNo } from "./hwpx/tidy.ts";
 
 export { docBlocks };
 
@@ -26,7 +27,7 @@ export type { DocBlock, QDoc };
 /** pdfno = 스캔 PDF 쪽인데 실제 쪽 번호를 믿을 수 없음(AI 가 번호를 안 적음·겹침·범위 밖 — exam_ai_pdf.ts) */
 export type Lost = { nolink: number; bad: number; changed: number; same: number; pdfno: number };
 
-const numKey = (v: unknown) => String(v ?? "").replace(/\s+/g, "");
+const numKey = (v: unknown) => cleanNo(v).replace(/\s+/g, "");
 const norm = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").trim();
 /** 문항 내용 지문(띄어쓰기 차이는 같게). 내용이 비면 "" — 잇지 않는다 */
 export const contentFp = async (v: unknown): Promise<string> => {

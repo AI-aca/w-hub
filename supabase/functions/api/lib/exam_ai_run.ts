@@ -7,6 +7,7 @@ import { fail, numIn } from "./util.ts";
 import { paperSchool } from "./paper_scope.ts";
 import { type CodeKind, type Question, unitOptions } from "./paper_calc.ts";
 import { pdfGaps } from "./exam_ai_pdf.ts";
+import { cleanNo } from "./hwpx/tidy.ts";
 import { type CurKey, META_KO, type MetaField } from "./exam_ai_meta.ts";
 import { NOT_EXAM, pointsSummary, readChecks, transcriptItems, transcriptLoose } from "./exam_ai_qs.ts";
 
@@ -175,7 +176,7 @@ function linkChecks(pages: { page_key: string; t: unknown }[]): { page: string; 
     const t = (p.t && typeof p.t === "object" ? p.t : {}) as Record<string, unknown>;
     if (NOT_EXAM.includes(String(t.kind ?? "").trim())) continue;
     for (const q0 of Array.isArray(t.questions) ? t.questions : []) {
-      const q = (q0 ?? {}) as Record<string, unknown>, n = String(q.number ?? "").trim();
+      const q = (q0 ?? {}) as Record<string, unknown>, n = cleanNo(q.number); // 끝 마침표는 같은 번호(exam_ai_qs.ts numKey 와 같게)
       if (n && q.continued !== true && n.replace(/\s+/g, "") === last.replace(/\s+/g, "")) out.push({ page: p.page_key, number: n, reason: "앞 문항과 번호가 같아 한 문항으로 이었음 — 맞는지 확인", review: true });
       if (n) last = n;
     }

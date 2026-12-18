@@ -11,6 +11,7 @@ import {
   CP_LABEL, CP_NORMAL, CP_PTB, CP_QNUM, CP_STRIP, CP_STRIPB, CP_TAG, HEADER_FOOTER, MARGIN_BOTTOM, MARGIN_TOP, PAGE_H, PP_CENTER,
   PP_CHOICE, PP_KIND, PP_NORMAL, PP_RIGHT, PP_SLOT, PP_STEM, PP_TIGHT, PP_TIGHT_R, TEXT_W, PP_BOX,
 } from "./style.ts";
+import { cleanNo } from "./tidy.ts";
 import type { HwpxBlock, HwpxDoc, HwpxQuestion } from "./types.ts";
 
 const CIRCLED = "①②③④⑤⑥⑦⑧⑨⑩";
@@ -190,7 +191,7 @@ export class Builder {
 
   /** 문항: [파란 큰 번호 · 단원 · 난이도 ………… 4점] 다음 줄부터 발문 */
   question(q: HwpxQuestion, gap = true): void {
-    const num = String(q.number || "").trim();
+    const num = cleanNo(q.number); // '7.' → '7' (tidy.ts)
     setWhere(num); // 바꾸지 못한 수식을 이 문항 번호로 알림(runs.ts withIssues)
     if (q.passage) this.passage(q.passage);
     for (const blk of q.pre || []) this.block(blk);
