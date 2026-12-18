@@ -1,8 +1,125 @@
 {
- "made_at": "2026-12-18T19:22:06.027Z",
- "commit": "19eae3e4",
+ "made_at": "2026-12-18T19:56:36.178Z",
+ "commit": "a80970a9",
  "screen_tool": "80061e6c",
  "total": 1000,
+ "rules": [
+  {
+   "id": "R.pass",
+   "name": "통과 규칙",
+   "text": "끝 분류(배점이 붙는 마지막 분류) 하나하나가 만점이어야 한다. 하나라도 아니면 그 분류 · 위 중분류 · 대분류가 불합격 — 네 대분류 모두 같음, 총점으로 통과시키지 않음. 배점 0 인 분류는 문턱: 그 아래 기준 한 건이라도 어긋나면 불합격. 잴 수단 없음 · 판정하지 않음 · 근거 없음 = 불합격(결과 보고에서는 0점도 만점도 아닌 '못 잰 건'으로 따로 셈). 합격 · 불합격은 그린 화면에서 잰 값 · 돌린 시험 결과 · 조회 결과로만 정함 — 기능 지도 '완료' 글자 · 일꾼이 적은 값은 근거가 아님",
+   "src": [
+    {
+     "r": "ui/Kz4Pm8Tq2Wd7Rx5.md",
+     "q": "- 점수표는 1000점 표 하나다",
+     "line": 6,
+     "hits": 1
+    },
+    {
+     "r": "ui/Kz4Pm8Tq2Wd7Rx5.md",
+     "q": "- 프로그램이 화면을 재는 100점짜리(ui-score)는 따로 된 점수가 아니라 화면 대분류의 소분류를 채우는 수단이다.",
+     "line": 8,
+     "hits": 1
+    },
+    {
+     "r": "ui/Kz4Pm8Tq2Wd7Rx5.md",
+     "q": "- 소분류 하나하나가 만점이어야 한다. 하나라도 아니면 그 소분류 · 중분류 · 대분류가 불합격이다. 총점으로 통과시키지 않는다.",
+     "line": 11,
+     "hits": 1
+    },
+    {
+     "r": "ui/Kz4Pm8Tq2Wd7Rx5.md",
+     "q": "- 잴 수단이 없는 것 · 판정하지 않은 것은 불합격이다.",
+     "line": 12,
+     "hits": 1
+    },
+    {
+     "r": "ui/Kz4Pm8Tq2Wd7Rx5.md",
+     "q": "- 1만 통과한 것은 통과가 아니다.",
+     "line": 19,
+     "hits": 1
+    },
+    {
+     "r": "ui/Kz4Pm8Tq2Wd7Rx5.md",
+     "q": "- 줄의 합격 · 불합격은 실제로 그린 화면에서 잰 값, 실제로 돌린 시험 결과, 실제 조회 결과로만 정한다.",
+     "line": 23,
+     "hits": 1
+    },
+    {
+     "f": "docs/품질_기준.md",
+     "q": "1. **세어서 나오는 것만 점수로 쓴다.**",
+     "line": 13,
+     "hits": 1
+    },
+    {
+     "f": "docs/품질_기준.md",
+     "q": "2. **근거가 없는 칸은 0점이고 \"확인 못 함\"이라고 적는다.**",
+     "line": 14,
+     "hits": 1
+    }
+   ]
+  },
+  {
+   "id": "R.widths",
+   "name": "화면 폭",
+   "widths": [
+    1707,
+    390
+   ],
+   "text": "화면 기준(S · U.E1)은 폭 1707 과 390 에서 따로 잰다 — 폭마다 한 건. 다른 폭(1280 등)에서 잰 값은 참고로만 적고 합격에 쓰지 않음",
+   "src": [
+    {
+     "r": "ui/Kz4Pm8Tq2Wd7Rx5.md",
+     "q": "1. 프로그램이 잰 소분류 전부 만점(1707 · 390).",
+     "line": 16,
+     "hits": 1
+    }
+   ]
+  },
+  {
+   "id": "R.records",
+   "name": "근거와 기록",
+   "text": "분류 · 기준 · 배점마다 출처(파일과 줄 · 총괄 메시지)를 붙이고, 출처가 없어 총괄이 정한 것은 '총괄 결정'과 까닭. 대조는 세 번 서로 다른 방법(1회 일꾼 기계 대조 · 2회 총괄이 출처 전부 열어 대조 · 3회 만든 과정을 모르는 검수자 — 만든 사람이 매기지 않음), 한 번이라도 어긋나면 고친 뒤 세 번 다시. 재는 판은 덮어쓰지 않고 새 때 폴더로 남김(총괄 홈 reports/score/<때>/). docs/점수 의 쳐낸기록 · 바꾼기록 · 대조기록은 덧붙이기만(verify-criteria ⑦ 이 git 이력에서 지운 줄 0 을 봄)",
+   "src": [
+    {
+     "r": "ui/Kz4Pm8Tq2Wd7Rx5.md",
+     "q": "- 분류 · 기준 · 배점은 출처(파일과 줄, 원장님 말씀 원문)를 붙인다.",
+     "line": 24,
+     "hits": 1
+    },
+    {
+     "r": "ui/Kz4Pm8Tq2Wd7Rx5.md",
+     "q": "- 대조는 세 번, 서로 다른 방법",
+     "line": 25,
+     "hits": 1
+    },
+    {
+     "r": "ui/Kz4Pm8Tq2Wd7Rx5.md",
+     "q": "- 재는 판은 덮어쓰지 않는다.",
+     "line": 26,
+     "hits": 1
+    },
+    {
+     "f": "docs/품질_기준.md",
+     "q": "3. **만든 사람이 매기지 않는다.**",
+     "line": 15,
+     "hits": 1
+    },
+    {
+     "f": "docs/품질_기준.md",
+     "q": "6. 고치면 다시 매긴다. 지난 점수표는 지우지 않고 날짜를 붙여 남긴다.",
+     "line": 18,
+     "hits": 1
+    },
+    {
+     "f": "docs/품질_기준.md",
+     "q": "- 되풀이할 때마다 점수표를 새 날짜로 남겨",
+     "line": 155,
+     "hits": 1
+    }
+   ]
+  }
+ ],
  "tree": [
   {
    "id": "S",
@@ -88,7 +205,7 @@
           {
            "id": "S.A1.1.t",
            "name": "btn 모양 ≤ 2가지 · 막힌 것이 열린 것과 같은 꼴",
-           "unit": "화면(주소·폭·상태·계정) 하나",
+           "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
            "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 controls(KEY 꼴) → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
            "pass": "그 검사의 어긋남 0건",
            "src": []
@@ -123,7 +240,7 @@
           {
            "id": "S.A1.2.t",
            "name": "btn-row 모양 ≤ 1가지 · 막힌 것이 열린 것과 같은 꼴",
-           "unit": "화면(주소·폭·상태·계정) 하나",
+           "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
            "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 controls(KEY 꼴) → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
            "pass": "그 검사의 어긋남 0건",
            "src": []
@@ -158,7 +275,7 @@
           {
            "id": "S.A1.3.t",
            "name": "link 모양 ≤ 1가지 · 막힌 것이 열린 것과 같은 꼴",
-           "unit": "화면(주소·폭·상태·계정) 하나",
+           "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
            "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 controls(KEY 꼴) → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
            "pass": "그 검사의 어긋남 0건",
            "src": []
@@ -193,7 +310,7 @@
           {
            "id": "S.A1.4.t",
            "name": "select 모양 ≤ 1가지 · 막힌 것이 열린 것과 같은 꼴",
-           "unit": "화면(주소·폭·상태·계정) 하나",
+           "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
            "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 controls(KEY 꼴) → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
            "pass": "그 검사의 어긋남 0건",
            "src": []
@@ -228,7 +345,7 @@
           {
            "id": "S.A1.5.t",
            "name": "input 모양 ≤ 1가지 · 막힌 것이 열린 것과 같은 꼴",
-           "unit": "화면(주소·폭·상태·계정) 하나",
+           "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
            "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 controls(KEY 꼴) → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
            "pass": "그 검사의 어긋남 0건",
            "src": []
@@ -263,7 +380,7 @@
           {
            "id": "S.A1.6.t",
            "name": "select-cell 모양 ≤ 1가지 · 막힌 것이 열린 것과 같은 꼴",
-           "unit": "화면(주소·폭·상태·계정) 하나",
+           "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
            "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 controls(KEY 꼴) → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
            "pass": "그 검사의 어긋남 0건",
            "src": []
@@ -298,7 +415,7 @@
           {
            "id": "S.A1.7.t",
            "name": "input-cell 모양 ≤ 1가지 · 막힌 것이 열린 것과 같은 꼴",
-           "unit": "화면(주소·폭·상태·계정) 하나",
+           "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
            "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 controls(KEY 꼴) → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
            "pass": "그 검사의 어긋남 0건",
            "src": []
@@ -333,7 +450,7 @@
           {
            "id": "S.A1.8.t",
            "name": "chip 모양 ≤ 1가지 · 막힌 것이 열린 것과 같은 꼴",
-           "unit": "화면(주소·폭·상태·계정) 하나",
+           "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
            "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 controls(KEY 꼴) → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
            "pass": "그 검사의 어긋남 0건",
            "src": []
@@ -368,7 +485,7 @@
           {
            "id": "S.A1.9.t",
            "name": "chip-btn 모양 ≤ 1가지 · 막힌 것이 열린 것과 같은 꼴",
-           "unit": "화면(주소·폭·상태·계정) 하나",
+           "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
            "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 controls(KEY 꼴) → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
            "pass": "그 검사의 어긋남 0건",
            "src": []
@@ -403,7 +520,7 @@
           {
            "id": "S.A1.10.t",
            "name": "tab 모양 ≤ 1가지 · 막힌 것이 열린 것과 같은 꼴",
-           "unit": "화면(주소·폭·상태·계정) 하나",
+           "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
            "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 controls(KEY 꼴) → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
            "pass": "그 검사의 어긋남 0건",
            "src": []
@@ -438,7 +555,7 @@
           {
            "id": "S.A1.11.t",
            "name": "del 모양 ≤ 1가지 · 막힌 것이 열린 것과 같은 꼴",
-           "unit": "화면(주소·폭·상태·계정) 하나",
+           "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
            "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 controls(KEY 꼴) → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
            "pass": "그 검사의 어긋남 0건",
            "src": []
@@ -473,7 +590,7 @@
           {
            "id": "S.A1.12.t",
            "name": "del-row 모양 ≤ 1가지 · 막힌 것이 열린 것과 같은 꼴",
-           "unit": "화면(주소·폭·상태·계정) 하나",
+           "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
            "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 controls(KEY 꼴) → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
            "pass": "그 검사의 어긋남 0건",
            "src": []
@@ -530,7 +647,7 @@
           {
            "id": "S.A2.1.t",
            "name": "표 줄 높이 섞임",
-           "unit": "화면(주소·폭·상태·계정) 하나",
+           "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
            "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 tables.tdH → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
            "pass": "그 검사의 어긋남 0건",
            "src": []
@@ -562,7 +679,7 @@
           {
            "id": "S.A2.2.t",
            "name": "표 칸 사이 세로 선",
-           "unit": "화면(주소·폭·상태·계정) 하나",
+           "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
            "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 tables.vlines → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
            "pass": "그 검사의 어긋남 0건",
            "src": []
@@ -594,7 +711,7 @@
           {
            "id": "S.A2.3.t",
            "name": "표 칸 글 두 줄",
-           "unit": "화면(주소·폭·상태·계정) 하나",
+           "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
            "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 tables.cols.multi → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
            "pass": "그 검사의 어긋남 0건",
            "src": []
@@ -630,7 +747,7 @@
           {
            "id": "S.A2.4.t",
            "name": "칸 속 요소 종류 가짓수",
-           "unit": "화면(주소·폭·상태·계정) 하나",
+           "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
            "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 tables.cols.kinds → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
            "pass": "그 검사의 어긋남 0건",
            "src": []
@@ -652,7 +769,7 @@
        "name": "A 에서 깎기만 하는 검사",
        "w": 0,
        "p": true,
-       "why": "출처는 A 에서 2점씩 깎지만 따로 배점이 없음 → 배점 0, 문턱",
+       "why": "출처는 A 에서 2점씩 깎지만 따로 배점이 없음 → 배점 0, 문턱(어긋나면 불합격)",
        "src": [
         {
          "f": "tools/ui-score-calc.mjs",
@@ -679,7 +796,7 @@
           {
            "id": "S.A3.1.t",
            "name": "같은 줄 고르기 칸 폭",
-           "unit": "화면(주소·폭·상태·계정) 하나",
+           "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
            "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 selWidths → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
            "pass": "그 검사의 어긋남 0건",
            "src": []
@@ -708,7 +825,7 @@
           {
            "id": "S.A3.2.t",
            "name": "왼쪽 묶음 제목 구별",
-           "unit": "화면(주소·폭·상태·계정) 하나",
+           "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
            "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 side.grp · side.item → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
            "pass": "그 검사의 어긋남 0건",
            "src": []
@@ -737,7 +854,7 @@
           {
            "id": "S.A3.3.t",
            "name": "나란한 같은 칸 속 구성",
-           "unit": "화면(주소·폭·상태·계정) 하나",
+           "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
            "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 sets → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
            "pass": "그 검사의 어긋남 0건",
            "src": []
@@ -795,7 +912,7 @@
         {
          "id": "S.B1.t",
          "name": "같은 글자 두 번",
-         "unit": "화면(주소·폭·상태·계정) 하나",
+         "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
          "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 texts → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
          "pass": "그 검사의 어긋남 0건",
          "src": []
@@ -827,7 +944,7 @@
         {
          "id": "S.B2.t",
          "name": "같은 수 두 곳",
-         "unit": "화면(주소·폭·상태·계정) 하나",
+         "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
          "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 nums → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
          "pass": "그 검사의 어긋남 0건",
          "src": []
@@ -863,7 +980,7 @@
         {
          "id": "S.B3.t",
          "name": "거름 묶음 수",
-         "unit": "화면(주소·폭·상태·계정) 하나",
+         "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
          "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 filters → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
          "pass": "그 검사의 어긋남 0건",
          "src": []
@@ -899,7 +1016,7 @@
         {
          "id": "S.B4.t",
          "name": "줄 하나짜리 묶음 제목",
-         "unit": "화면(주소·폭·상태·계정) 하나",
+         "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
          "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 sideOne → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
          "pass": "그 검사의 어긋남 0건",
          "src": []
@@ -931,7 +1048,7 @@
         {
          "id": "S.B5.t",
          "name": "같은 곳으로 가는 것 둘",
-         "unit": "화면(주소·폭·상태·계정) 하나",
+         "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
          "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 hrefs → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
          "pass": "그 검사의 어긋남 0건",
          "src": []
@@ -963,7 +1080,7 @@
         {
          "id": "S.B6.t",
          "name": "경로 끝 = 화면 제목",
-         "unit": "화면(주소·폭·상태·계정) 하나",
+         "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
          "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 crumb → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
          "pass": "그 검사의 어긋남 0건",
          "src": []
@@ -995,7 +1112,7 @@
         {
          "id": "S.B7.t",
          "name": "같은 것을 여는 단추 둘",
-         "unit": "화면(주소·폭·상태·계정) 하나",
+         "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
          "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 helps(눌러서 연 것 — 자료 있음 상태에서만 잼) → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
          "pass": "그 검사의 어긋남 0건",
          "src": []
@@ -1027,7 +1144,7 @@
         {
          "id": "S.B8.t",
          "name": "한 칸에 서로 다른 정보 둘",
-         "unit": "화면(주소·폭·상태·계정) 하나",
+         "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
          "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 tables.cols.two → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
          "pass": "그 검사의 어긋남 0건",
          "src": []
@@ -1079,7 +1196,7 @@
         {
          "id": "S.C1.t",
          "name": "글자 없는 누르는 것",
-         "unit": "화면(주소·폭·상태·계정) 하나",
+         "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
          "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 nameless → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
          "pass": "그 검사의 어긋남 0건",
          "src": []
@@ -1111,7 +1228,7 @@
         {
          "id": "S.C2.t",
          "name": "눌리지 않는데 눌리는 듯한 것",
-         "unit": "화면(주소·폭·상태·계정) 하나",
+         "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
          "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 looksPress → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
          "pass": "그 검사의 어긋남 0건",
          "src": []
@@ -1147,7 +1264,7 @@
         {
          "id": "S.C3.t",
          "name": "지우는 동작의 모양",
-         "unit": "화면(주소·폭·상태·계정) 하나",
+         "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
          "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 controls(del · del-row 와 다른 누르는 것의 꼴) → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
          "pass": "그 검사의 어긋남 0건",
          "src": []
@@ -1179,7 +1296,7 @@
         {
          "id": "S.C4.t",
          "name": "지우는 것을 누르면 묻는가",
-         "unit": "화면(주소·폭·상태·계정) 하나",
+         "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
          "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 delAsk → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
          "pass": "그 검사의 어긋남 0건",
          "src": []
@@ -1215,7 +1332,7 @@
         {
          "id": "S.C5.t",
          "name": "한 칸에 누르는 것 둘 이상",
-         "unit": "화면(주소·폭·상태·계정) 하나",
+         "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
          "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 tables.cols.many → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
          "pass": "그 검사의 어긋남 0건",
          "src": []
@@ -1247,7 +1364,7 @@
         {
          "id": "S.C6.t",
          "name": "한 칸에 보는 일과 할 일",
-         "unit": "화면(주소·폭·상태·계정) 하나",
+         "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
          "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 tables.cols.acts → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
          "pass": "그 검사의 어긋남 0건",
          "src": []
@@ -1279,7 +1396,7 @@
         {
          "id": "S.C7.t",
          "name": "뜻 모를 표시",
-         "unit": "화면(주소·폭·상태·계정) 하나",
+         "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
          "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 marks → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
          "pass": "그 검사의 어긋남 0건",
          "src": []
@@ -1331,7 +1448,7 @@
         {
          "id": "S.D1.t",
          "name": "머리 이름 없는 칸",
-         "unit": "화면(주소·폭·상태·계정) 하나",
+         "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
          "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 tables.cols.thAlign → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
          "pass": "그 검사의 어긋남 0건",
          "src": []
@@ -1363,7 +1480,7 @@
         {
          "id": "S.D2.t",
          "name": "머리·칸 맞춤 어긋남",
-         "unit": "화면(주소·폭·상태·계정) 하나",
+         "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
          "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 tables.cols.thAlign · tdAlign → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
          "pass": "그 검사의 어긋남 0건",
          "src": []
@@ -1399,7 +1516,7 @@
         {
          "id": "S.D3.t",
          "name": "같은 칸의 같은 요소 가로 자리 편차",
-         "unit": "화면(주소·폭·상태·계정) 하나",
+         "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
          "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 tables.cols.xDev → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
          "pass": "그 검사의 어긋남 0건",
          "src": []
@@ -1431,7 +1548,7 @@
         {
          "id": "S.D4.t",
          "name": "칸끼리 맞춤 섞임",
-         "unit": "화면(주소·폭·상태·계정) 하나",
+         "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
          "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 tables.cols.tdMixed → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
          "pass": "그 검사의 어긋남 0건",
          "src": []
@@ -1463,7 +1580,7 @@
         {
          "id": "S.D5.t",
          "name": "가운데 정렬 기본",
-         "unit": "화면(주소·폭·상태·계정) 하나",
+         "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
          "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 tables.cols 맞춤 → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
          "pass": "그 검사의 어긋남 0건",
          "src": []
@@ -1511,7 +1628,7 @@
         {
          "id": "S.E1.t",
          "name": "머리의 채운 단추 0~1",
-         "unit": "화면(주소·폭·상태·계정) 하나",
+         "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
          "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 pri → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
          "pass": "그 검사의 어긋남 0건",
          "src": []
@@ -1539,7 +1656,7 @@
         {
          "id": "S.E2.t",
          "name": "주된 단추 자리(머리 오른쪽)",
-         "unit": "화면(주소·폭·상태·계정) 하나",
+         "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
          "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 pri.rightGap · priOut → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
          "pass": "그 검사의 어긋남 0건",
          "src": []
@@ -1556,7 +1673,7 @@
        "name": "화면 종류에 맞는 주된 단추 수",
        "w": 0,
        "p": true,
-       "why": "출처는 E 를 0 으로 하거나 5 깎지만 따로 배점이 없음 → 배점 0, 문턱",
+       "why": "출처는 E 를 0 으로 하거나 5 깎지만 따로 배점이 없음 → 배점 0, 문턱(어긋나면 불합격)",
        "src": [
         {
          "f": "tools/ui-score-calc.mjs",
@@ -1577,7 +1694,7 @@
         {
          "id": "S.E3.t",
          "name": "모음 = 0개 · 넣는·목록 = 1개 이상",
-         "unit": "화면(주소·폭·상태·계정) 하나",
+         "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
          "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 pri → tools/ui-score-calc.mjs scoreScreen 의 그 검사 · 화면 종류는 docs/ui-score/화면종류.json",
          "pass": "그 검사의 어긋남 0건",
          "src": []
@@ -1627,7 +1744,7 @@
         {
          "id": "S.F1.t",
          "name": "표 오른쪽 빈 폭",
-         "unit": "화면(주소·폭·상태·계정) 하나",
+         "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
          "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 tables.blankRight(넓은 폭) → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
          "pass": "그 검사의 어긋남 0건",
          "src": []
@@ -1659,7 +1776,7 @@
         {
          "id": "S.F2.t",
          "name": "칸 사이 간격 상한",
-         "unit": "화면(주소·폭·상태·계정) 하나",
+         "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
          "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 tables.gaps → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
          "pass": "그 검사의 어긋남 0건",
          "src": []
@@ -1691,7 +1808,7 @@
         {
          "id": "S.F3.t",
          "name": "칸 사이 간격 하한",
-         "unit": "화면(주소·폭·상태·계정) 하나",
+         "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
          "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 tables.gaps → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
          "pass": "그 검사의 어긋남 0건",
          "src": []
@@ -1727,7 +1844,7 @@
         {
          "id": "S.F4.t",
          "name": "줄·띠의 한쪽 빈 폭",
-         "unit": "화면(주소·폭·상태·계정) 하나",
+         "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
          "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 strips(넓은 폭) → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
          "pass": "그 검사의 어긋남 0건",
          "src": []
@@ -1759,7 +1876,7 @@
         {
          "id": "S.F5.t",
          "name": "표 열의 빈 칸 비율",
-         "unit": "화면(주소·폭·상태·계정) 하나",
+         "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
          "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 tables.cols.blank → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
          "pass": "그 검사의 어긋남 0건",
          "src": []
@@ -1791,7 +1908,7 @@
         {
          "id": "S.F6.t",
          "name": "줄 안 정보와 누르는 것 사이",
-         "unit": "화면(주소·폭·상태·계정) 하나",
+         "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
          "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 rowGaps → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
          "pass": "그 검사의 어긋남 0건",
          "src": []
@@ -1823,7 +1940,7 @@
         {
          "id": "S.F7.t",
          "name": "왼쪽 목록 빈 면",
-         "unit": "화면(주소·폭·상태·계정) 하나",
+         "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
          "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 side.blank → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
          "pass": "그 검사의 어긋남 0건",
          "src": []
@@ -1855,7 +1972,7 @@
         {
          "id": "S.F8.t",
          "name": "본문 아래 빈 면",
-         "unit": "화면(주소·폭·상태·계정) 하나",
+         "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
          "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 screenBlank → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
          "pass": "그 검사의 어긋남 0건",
          "src": []
@@ -1887,7 +2004,7 @@
         {
          "id": "S.F9.t",
          "name": "나란한 칸 아래 빈 곳",
-         "unit": "화면(주소·폭·상태·계정) 하나",
+         "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
          "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 blanks → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
          "pass": "그 검사의 어긋남 0건",
          "src": []
@@ -1935,7 +2052,7 @@
         {
          "id": "S.T1.t",
          "name": "글자 크기 가짓수",
-         "unit": "화면(주소·폭·상태·계정) 하나",
+         "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
          "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 sizes → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
          "pass": "그 검사의 어긋남 0건",
          "src": []
@@ -1963,7 +2080,7 @@
         {
          "id": "S.T2.t",
          "name": "작은 글자",
-         "unit": "화면(주소·폭·상태·계정) 하나",
+         "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
          "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 small → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
          "pass": "그 검사의 어긋남 0건",
          "src": []
@@ -2011,14 +2128,14 @@
         {
          "id": "S.X1.t",
          "name": "가로 넘침",
-         "unit": "화면(주소·폭·상태·계정) 하나",
+         "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
          "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 overflowX → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
          "pass": "그 검사의 어긋남 0건",
          "src": []
         }
        ],
        "w": 0,
-       "why": "위와 같음",
+       "why": "위와 같음(어긋나면 불합격)",
        "depth": 3,
        "parent": "S.X",
        "split": ""
@@ -2039,14 +2156,14 @@
         {
          "id": "S.X2.t",
          "name": "글자 잘림",
-         "unit": "화면(주소·폭·상태·계정) 하나",
+         "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
          "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 clipped → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
          "pass": "그 검사의 어긋남 0건",
          "src": []
         }
        ],
        "w": 0,
-       "why": "위와 같음",
+       "why": "위와 같음(어긋나면 불합격)",
        "depth": 3,
        "parent": "S.X",
        "split": ""
@@ -2067,7 +2184,7 @@
         {
          "id": "S.X3.t",
          "name": "없애라고 하신 이름 — 없앨 이름 6개(80061e6c:docs/ui-score/없앤이름.json 의 names, 이 명령이 셈)",
-         "unit": "화면(주소·폭·상태·계정) 하나",
+         "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
          "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 forbidden(docs/ui-score/없앤이름.json) → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
          "pass": "그 검사의 어긋남 0건",
          "countOf": {
@@ -2081,7 +2198,7 @@
         }
        ],
        "w": 0,
-       "why": "위와 같음",
+       "why": "위와 같음(어긋나면 불합격)",
        "depth": 3,
        "parent": "S.X",
        "split": ""
@@ -2102,14 +2219,14 @@
         {
          "id": "S.X4.t",
          "name": "보는 사람에 맞지 않는 말",
-         "unit": "화면(주소·폭·상태·계정) 하나",
+         "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
          "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 whoWords → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
          "pass": "그 검사의 어긋남 0건",
          "src": []
         }
        ],
        "w": 0,
-       "why": "4줄 머리글의 즉시 불합격 다섯에는 없으나 코드(같은 파일)가 instant.push 함 → 코드대로 문턱(총괄 msg_5bdf196454ea 다)",
+       "why": "4줄 머리글의 즉시 불합격 다섯에는 없으나 코드(같은 파일)가 instant.push 함 → 코드대로 문턱(어긋나면 불합격, 총괄 msg_5bdf196454ea 다)",
        "depth": 3,
        "parent": "S.X",
        "split": ""
@@ -2130,14 +2247,14 @@
         {
          "id": "S.X5.t",
          "name": "글자 없는 누르는 것",
-         "unit": "화면(주소·폭·상태·계정) 하나",
+         "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
          "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 nameless → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
          "pass": "그 검사의 어긋남 0건",
          "src": []
         }
        ],
        "w": 0,
-       "why": "같은 검사가 S.C1(배점 있음)에도 있음 — 같은 잰 값 하나를 S.C1 은 깎기로, 여기는 문턱으로 씀(건을 두 번 세지 않음: 불합격 건 집계는 이 문턱 줄로)",
+       "why": "같은 검사가 S.C1(배점 있음)에도 있음 — 같은 잰 값 하나를 S.C1 은 깎기로, 여기는 문턱(어긋나면 불합격)으로 씀(건을 두 번 세지 않음: 불합격 건 집계는 이 문턱 줄로)",
        "depth": 3,
        "parent": "S.X",
        "split": ""
@@ -2158,14 +2275,14 @@
         {
          "id": "S.X6.t",
          "name": "머리·칸 정렬 어긋남",
-         "unit": "화면(주소·폭·상태·계정) 하나",
+         "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
          "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 tables.cols.thAlign · tdAlign → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
          "pass": "그 검사의 어긋남 0건",
          "src": []
         }
        ],
        "w": 0,
-       "why": "같은 검사가 S.D2(배점 있음)에도 있음 — S.X5 와 같은 방식",
+       "why": "같은 검사가 S.D2(배점 있음)에도 있음 — S.X5 와 같은 방식(문턱: 어긋나면 불합격)",
        "depth": 3,
        "parent": "S.X",
        "split": ""
@@ -2210,14 +2327,14 @@
         {
          "id": "S.N1.t",
          "name": "환경 알림",
-         "unit": "화면(주소·폭·상태·계정) 하나",
+         "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
          "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 env → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
          "pass": "그 검사의 어긋남 0건",
          "src": []
         }
        ],
        "w": 0,
-       "why": "위와 같음",
+       "why": "위와 같음(어긋나면 불합격)",
        "depth": 3,
        "parent": "S.N",
        "split": ""
@@ -2238,14 +2355,14 @@
         {
          "id": "S.N2.t",
          "name": "올림·초점 꼴 남음",
-         "unit": "화면(주소·폭·상태·계정) 하나",
+         "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
          "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 hoverLeft · focusLeft → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
          "pass": "그 검사의 어긋남 0건",
          "src": []
         }
        ],
        "w": 0,
-       "why": "위와 같음",
+       "why": "위와 같음(어긋나면 불합격)",
        "depth": 3,
        "parent": "S.N",
        "split": ""
@@ -2254,7 +2371,7 @@
        "id": "S.N3",
        "name": "화면 종류 적힘",
        "w": 0,
-       "why": "위와 같음",
+       "why": "위와 같음(어긋나면 불합격)",
        "src": [
         {
          "f": "tools/ui-score-calc.mjs",
@@ -2294,7 +2411,7 @@
      "id": "S.K",
      "name": "화면끼리 견줌",
      "w": 0,
-     "why": "출처에 배점 없음(도구는 따로 목록만 냄) → 배점 0, 문턱",
+     "why": "출처에 배점 없음(도구는 따로 목록만 냄) → 배점 0, 문턱(어긋나면 불합격)",
      "src": [
       {
        "msg": "msg_7e04a641bf72",
@@ -2313,7 +2430,7 @@
        "id": "S.K1",
        "name": "종류마다 모양 가짓수(여러 화면 합침)",
        "w": 0,
-       "why": "위와 같음",
+       "why": "위와 같음(어긋나면 불합격)",
        "src": [
         {
          "f": "tools/ui-score-calc.mjs",
@@ -2327,7 +2444,7 @@
         {
          "id": "S.K1.t",
          "name": "종류마다 모양 가짓수(여러 화면 합침)",
-         "unit": "폭 × 상태 × 계정 한 묶음(그 묶음의 화면 전부)",
+         "unit": "crossScreens 에 함께 넣은 화면 묶음의 폭 하나(코드는 폭으로만 묶고, 그 폭에 화면이 둘 미만이면 건너뜀)",
          "how": "tools/ui-score-calc.mjs crossScreens(80061e6c)",
          "pass": "그 검사의 어긋남 0건",
          "src": []
@@ -2341,7 +2458,7 @@
        "id": "S.K2",
        "name": "표 세로 선이 표마다 같음",
        "w": 0,
-       "why": "위와 같음",
+       "why": "위와 같음(어긋나면 불합격)",
        "src": [
         {
          "f": "tools/ui-score-calc.mjs",
@@ -2355,7 +2472,7 @@
         {
          "id": "S.K2.t",
          "name": "표 세로 선이 표마다 같음",
-         "unit": "폭 × 상태 × 계정 한 묶음(그 묶음의 화면 전부)",
+         "unit": "crossScreens 에 함께 넣은 화면 묶음의 폭 하나(코드는 폭으로만 묶고, 그 폭에 화면이 둘 미만이면 건너뜀)",
          "how": "tools/ui-score-calc.mjs crossScreens(80061e6c)",
          "pass": "그 검사의 어긋남 0건",
          "src": []
@@ -2369,7 +2486,7 @@
        "id": "S.K3",
        "name": "표 머리 높이·줄 높이·머리 꼴·세로 선 유무가 화면마다 같음",
        "w": 0,
-       "why": "위와 같음",
+       "why": "위와 같음(어긋나면 불합격)",
        "src": [
         {
          "f": "tools/ui-score-calc.mjs",
@@ -2383,7 +2500,7 @@
         {
          "id": "S.K3.t",
          "name": "표 머리 높이·줄 높이·머리 꼴·세로 선 유무가 화면마다 같음",
-         "unit": "폭 × 상태 × 계정 한 묶음(그 묶음의 화면 전부)",
+         "unit": "crossScreens 에 함께 넣은 화면 묶음의 폭 하나(코드는 폭으로만 묶고, 그 폭에 화면이 둘 미만이면 건너뜀)",
          "how": "tools/ui-score-calc.mjs crossScreens(80061e6c)",
          "pass": "그 검사의 어긋남 0건",
          "src": []
@@ -2395,9 +2512,9 @@
       },
       {
        "id": "S.K4",
-       "name": "센터 자리가 화면마다 같음",
+       "name": "제목 옆 센터 표시의 있고 없음이 화면마다 같음",
        "w": 0,
-       "why": "위와 같음",
+       "why": "위와 같음(어긋나면 불합격)",
        "src": [
         {
          "f": "tools/ui-score-calc.mjs",
@@ -2410,8 +2527,8 @@
        "checks": [
         {
          "id": "S.K4.t",
-         "name": "센터 자리가 화면마다 같음",
-         "unit": "폭 × 상태 × 계정 한 묶음(그 묶음의 화면 전부)",
+         "name": "제목 옆 센터 표시의 있고 없음이 화면마다 같음",
+         "unit": "crossScreens 에 함께 넣은 화면 묶음의 폭 하나(코드는 폭으로만 묶고, 그 폭에 화면이 둘 미만이면 건너뜀)",
          "how": "tools/ui-score-calc.mjs crossScreens(80061e6c)",
          "pass": "그 검사의 어긋남 0건",
          "src": []
@@ -2425,7 +2542,7 @@
        "id": "S.K5",
        "name": "왼쪽 묶음 제목 꼴이 화면마다 같음",
        "w": 0,
-       "why": "위와 같음",
+       "why": "위와 같음(어긋나면 불합격)",
        "src": [
         {
          "f": "tools/ui-score-calc.mjs",
@@ -2439,7 +2556,7 @@
         {
          "id": "S.K5.t",
          "name": "왼쪽 묶음 제목 꼴이 화면마다 같음",
-         "unit": "폭 × 상태 × 계정 한 묶음(그 묶음의 화면 전부)",
+         "unit": "crossScreens 에 함께 넣은 화면 묶음의 폭 하나(코드는 폭으로만 묶고, 그 폭에 화면이 둘 미만이면 건너뜀)",
          "how": "tools/ui-score-calc.mjs crossScreens(80061e6c)",
          "pass": "그 검사의 어긋남 0건",
          "src": []
@@ -2453,7 +2570,7 @@
        "id": "S.K6",
        "name": "주된 단추 자리가 화면마다 같음",
        "w": 0,
-       "why": "위와 같음",
+       "why": "위와 같음(어긋나면 불합격)",
        "src": [
         {
          "msg": "msg_7e04a641bf72",
@@ -2464,7 +2581,7 @@
         {
          "id": "S.K6.t",
          "name": "주된 단추 자리가 화면마다 같음",
-         "unit": "폭 × 상태 × 계정 한 묶음",
+         "unit": "폭 하나에 함께 넣은 화면 묶음",
          "how": "잴 수단 없음(재는 도구 80061e6c crossScreens 에 이 견줌이 없음)",
          "pass": "같음",
          "src": []
@@ -2478,7 +2595,7 @@
        "id": "S.K7",
        "name": "거름 줄 순서가 화면마다 같음",
        "w": 0,
-       "why": "위와 같음",
+       "why": "위와 같음(어긋나면 불합격)",
        "src": [
         {
          "msg": "msg_7e04a641bf72",
@@ -2489,8 +2606,33 @@
         {
          "id": "S.K7.t",
          "name": "거름 줄 순서가 화면마다 같음",
-         "unit": "폭 × 상태 × 계정 한 묶음",
+         "unit": "폭 하나에 함께 넣은 화면 묶음",
          "how": "잴 수단 없음(재는 도구 80061e6c crossScreens 에 이 견줌이 없음)",
+         "pass": "같음",
+         "src": []
+        }
+       ],
+       "depth": 3,
+       "parent": "S.K",
+       "split": ""
+      },
+      {
+       "id": "S.K8",
+       "name": "센터 표시 자리가 화면마다 같음",
+       "w": 0,
+       "why": "위와 같음(어긋나면 불합격)",
+       "src": [
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "센터 자리"
+        }
+       ],
+       "checks": [
+        {
+         "id": "S.K8.t",
+         "name": "센터 표시 자리가 화면마다 같음",
+         "unit": "폭 하나에 함께 넣은 화면 묶음",
+         "how": "잴 수단 없음(재는 도구 80061e6c crossScreens 에 이 견줌이 없음 — S.K4 는 있고 없음만 견줌)",
          "pass": "같음",
          "src": []
         }
@@ -2526,7 +2668,7 @@
        "id": "S.W1",
        "name": "요구 점검 목록 줄마다",
        "w": 0,
-       "why": "위와 같음",
+       "why": "위와 같음(어긋나거나 안 본 줄이 있으면 불합격)",
        "src": [
         {
          "msg": "msg_ae06dd346cb1",
@@ -2544,224 +2686,370 @@
        "ownerSame": [
         {
          "no": 9,
-         "same": "S.X3"
+         "line": 20,
+         "seen": "그 밖(총괄 홈 파일)",
+         "same": "S.X3",
+         "why": "docs/ui-score/없앤이름.json 의 '그림 글자(이모지)' 줄(re \\p{Extended_Pictographic}, where all)을 S.X3 이 화면마다 잼"
         },
         {
          "no": 17,
-         "same": "S.X3"
+         "line": 33,
+         "seen": "그 밖(총괄 홈 파일)",
+         "same": "S.X3",
+         "why": "docs/ui-score/없앤이름.json 의 '입시(위 띠 묶음 이름표)' 줄(where top)을 S.X3 이 화면마다 잼"
         },
         {
-         "no": 23,
-         "same": "S.X3"
+         "no": 44,
+         "line": 90,
+         "seen": "그 밖(총괄 홈 파일)",
+         "same": "R.widths",
+         "why": "잴 폭이 두 폭이라는 말씀 — 화면 기준마다 대상 단위가 '폭 1707 또는 390'(규칙 R.widths)"
+        },
+        {
+         "no": 45,
+         "line": 91,
+         "seen": "본 결과 없음",
+         "same": "S.W4",
+         "why": "원장님께 보이는 사진 꼴 — 화면 대조가 아니라 보내는 사진을 재는 S.W4"
+        },
+        {
+         "no": 46,
+         "line": 92,
+         "seen": "그 밖(총괄 홈 파일)",
+         "same": "S.J1",
+         "why": "통과를 쉽게 주지 말고 기준마다 대 보라는 말씀 — 총괄 사진 판정 S.J1(일곱 기준 · J5)"
+        },
+        {
+         "no": 47,
+         "line": 93,
+         "seen": "어김",
+         "same": "S.W3",
+         "why": "100 미만 화면을 보이지 않음 — S.W3"
+        },
+        {
+         "no": 48,
+         "line": 94,
+         "seen": "그 밖(총괄 홈 파일)",
+         "same": "R.pass",
+         "why": "기능 구현 · 사용자 편의도 만점이 아니면 날림 — 규칙 R.pass(끝 분류 하나라도 만점이 아니면 그 대분류 불합격, 네 대분류 모두)"
+        },
+        {
+         "no": 49,
+         "line": 95,
+         "seen": "그 밖(총괄 홈 파일)",
+         "same": "R.records",
+         "why": "산정 근거 · 쳐낸 근거를 모두 기록 — 규칙 R.records(출처 · 쳐낸기록 · 바꾼기록, 덧붙이기만)"
+        },
+        {
+         "no": 50,
+         "line": 96,
+         "seen": "그 밖(총괄 홈 파일)",
+         "same": "R.records",
+         "why": "대조 3회 이상 기록 — 규칙 R.records(대조기록.md: 1회 일꾼 · 2회 총괄 · 3회 검수)"
+        },
+        {
+         "no": 53,
+         "line": 104,
+         "seen": "그 밖(총괄 홈 파일)",
+         "same": "R.records",
+         "why": "점수표를 다시 짜고 미달을 돌려보냄 — 규칙 R.records(쳐낸기록.md 가 총괄이 돌려보낸 것을 덧붙임)"
         }
        ],
        "checks": [
         {
          "id": "S.W1.1",
          "name": "요구 1번",
-         "unit": "화면(주소·폭) 하나",
-         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "row": 1,
+         "rowLine": 12,
+         "seen": "그 밖(총괄 홈 파일)",
+         "unit": "화면(주소 · 폭 1707 또는 390) 하나 — 폭마다 따로 한 건",
+         "how": "총괄 판정 칸(예/아니오 + 사진 + 판정 까닭)",
          "pass": "예",
          "kind": "judge"
         },
         {
          "id": "S.W1.2",
          "name": "요구 2번",
-         "unit": "화면(주소·폭) 하나",
-         "how": "총괄 판정 칸(예/아니오 + 사진)",
-         "pass": "예",
-         "kind": "judge"
+         "row": 2,
+         "rowLine": 13,
+         "seen": "판정 안 함",
+         "unit": "원장님께 보인 화면 묶음 하나",
+         "how": "원장님 판정(총괄이 전달한 말씀 그대로)",
+         "pass": "좋다고 하심",
+         "kind": "owner"
         },
         {
          "id": "S.W1.3",
          "name": "요구 3번",
-         "unit": "화면(주소·폭) 하나",
-         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "row": 3,
+         "rowLine": 14,
+         "seen": "그 밖(총괄 홈 파일)",
+         "unit": "화면(주소 · 폭 1707 또는 390) 하나 — 폭마다 따로 한 건",
+         "how": "총괄 판정 칸(예/아니오 + 사진 + 판정 까닭)",
          "pass": "예",
          "kind": "judge"
         },
         {
          "id": "S.W1.4",
          "name": "요구 4번",
-         "unit": "화면(주소·폭) 하나",
-         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "row": 4,
+         "rowLine": 15,
+         "seen": "그 밖(총괄 홈 파일)",
+         "unit": "화면(주소 · 폭 1707 또는 390) 하나 — 폭마다 따로 한 건",
+         "how": "총괄 판정 칸(예/아니오 + 사진 + 판정 까닭)",
          "pass": "예",
          "kind": "judge"
         },
         {
          "id": "S.W1.5",
          "name": "요구 5번",
-         "unit": "화면(주소·폭) 하나",
-         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "row": 5,
+         "rowLine": 16,
+         "seen": "그 밖(총괄 홈 파일)",
+         "unit": "화면(주소 · 폭 1707 또는 390) 하나 — 폭마다 따로 한 건",
+         "how": "총괄 판정 칸(예/아니오 + 사진 + 판정 까닭)",
          "pass": "예",
          "kind": "judge"
         },
         {
          "id": "S.W1.6",
          "name": "요구 6번",
-         "unit": "화면(주소·폭) 하나",
-         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "row": 6,
+         "rowLine": 17,
+         "seen": "그 밖(총괄 홈 파일)",
+         "unit": "화면(주소 · 폭 1707 또는 390) 하나 — 폭마다 따로 한 건",
+         "how": "총괄 판정 칸(예/아니오 + 사진 + 판정 까닭)",
          "pass": "예",
          "kind": "judge"
         },
         {
          "id": "S.W1.7",
          "name": "요구 7번",
-         "unit": "화면(주소·폭) 하나",
-         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "row": 7,
+         "rowLine": 18,
+         "seen": "그 밖(총괄 홈 파일)",
+         "unit": "화면(주소 · 폭 1707 또는 390) 하나 — 폭마다 따로 한 건",
+         "how": "총괄 판정 칸(예/아니오 + 사진 + 판정 까닭)",
          "pass": "예",
          "kind": "judge"
         },
         {
          "id": "S.W1.8",
          "name": "요구 8번",
-         "unit": "화면(주소·폭) 하나",
-         "how": "총괄 판정 칸(예/아니오 + 사진)",
-         "pass": "예",
-         "kind": "judge"
+         "row": 8,
+         "rowLine": 19,
+         "seen": "판정 안 함",
+         "unit": "원장님께 보인 화면 묶음 하나",
+         "how": "원장님 판정(총괄이 전달한 말씀 그대로)",
+         "pass": "좋다고 하심",
+         "kind": "owner"
         },
         {
          "id": "S.W1.10",
          "name": "요구 10번",
-         "unit": "화면(주소·폭) 하나",
-         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "row": 10,
+         "rowLine": 21,
+         "seen": "그 밖(총괄 홈 파일)",
+         "unit": "화면(주소 · 폭 1707 또는 390) 하나 — 폭마다 따로 한 건",
+         "how": "총괄 판정 칸(예/아니오 + 사진 + 판정 까닭)",
          "pass": "예",
          "kind": "judge"
         },
         {
          "id": "S.W1.11",
          "name": "요구 11번",
-         "unit": "화면(주소·폭) 하나",
-         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "row": 11,
+         "rowLine": 22,
+         "seen": "그 밖(총괄 홈 파일)",
+         "unit": "화면(주소 · 폭 1707 또는 390) 하나 — 폭마다 따로 한 건",
+         "how": "총괄 판정 칸(예/아니오 + 사진 + 판정 까닭)",
          "pass": "예",
          "kind": "judge"
         },
         {
          "id": "S.W1.12",
          "name": "요구 12번",
-         "unit": "화면(주소·폭) 하나",
-         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "row": 12,
+         "rowLine": 23,
+         "seen": "본 결과 없음",
+         "unit": "화면(주소 · 폭 1707 또는 390) 하나 — 폭마다 따로 한 건",
+         "how": "총괄 판정 칸(예/아니오 + 사진 + 판정 까닭)",
          "pass": "예",
          "kind": "judge"
         },
         {
          "id": "S.W1.13",
          "name": "요구 13번",
-         "unit": "화면(주소·폭) 하나",
-         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "row": 13,
+         "rowLine": 24,
+         "seen": "본 결과 없음",
+         "unit": "화면(주소 · 폭 1707 또는 390) 하나 — 폭마다 따로 한 건",
+         "how": "총괄 판정 칸(예/아니오 + 사진 + 판정 까닭)",
          "pass": "예",
          "kind": "judge"
         },
         {
          "id": "S.W1.14",
          "name": "요구 14번",
-         "unit": "화면(주소·폭) 하나",
-         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "row": 14,
+         "rowLine": 25,
+         "seen": "본 결과 없음",
+         "unit": "화면(주소 · 폭 1707 또는 390) 하나 — 폭마다 따로 한 건",
+         "how": "총괄 판정 칸(예/아니오 + 사진 + 판정 까닭)",
          "pass": "예",
          "kind": "judge"
         },
         {
          "id": "S.W1.15",
          "name": "요구 15번",
-         "unit": "화면(주소·폭·상태·계정) 하나",
-         "how": "화면 측정의 위 띠 링크 차례",
-         "pass": "위 띠 메뉴 글자의 차례 = web/src/shared/core/menu.ts MENUS 차례, 관리는 맨 오른쪽",
+         "row": 15,
+         "rowLine": 31,
+         "seen": "그 밖(총괄 홈 파일)",
+         "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
+         "how": "화면 측정의 위 띠 링크 차례와 자리",
+         "pass": "위 띠 메뉴 글자의 차례 = web/src/shared/core/menu.ts MENUS 차례, 관리는 맨 오른쪽이고 앞 메뉴와 관리 사이에 빈 칸(관리 왼쪽 끝 − 앞 메뉴 오른쪽 끝 > 메뉴 사이 간격)",
          "kind": "machine",
          "p": true
         },
         {
          "id": "S.W1.16",
          "name": "요구 16번",
-         "unit": "화면(주소·폭) 하나",
-         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "row": 16,
+         "rowLine": 32,
+         "seen": "그 밖(총괄 홈 파일)",
+         "unit": "화면(주소 · 폭 1707 또는 390) 하나 — 폭마다 따로 한 건",
+         "how": "총괄 판정 칸(예/아니오 + 사진 + 판정 까닭)",
          "pass": "예",
          "kind": "judge"
         },
         {
          "id": "S.W1.18",
          "name": "요구 18번",
-         "unit": "화면(주소·폭) 하나",
-         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "row": 18,
+         "rowLine": 34,
+         "seen": "그 밖(총괄 홈 파일)",
+         "unit": "화면(주소 · 폭 1707 또는 390) 하나 — 폭마다 따로 한 건",
+         "how": "총괄 판정 칸(예/아니오 + 사진 + 판정 까닭)",
          "pass": "예",
          "kind": "judge"
         },
         {
          "id": "S.W1.19",
          "name": "요구 19번",
-         "unit": "화면(주소·폭) 하나",
-         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "row": 19,
+         "rowLine": 40,
+         "seen": "그 밖(총괄 홈 파일)",
+         "unit": "화면(주소 · 폭 1707 또는 390) 하나 — 폭마다 따로 한 건",
+         "how": "총괄 판정 칸(예/아니오 + 사진 + 판정 까닭)",
          "pass": "예",
          "kind": "judge"
         },
         {
          "id": "S.W1.20",
          "name": "요구 20번",
-         "unit": "화면(주소·폭) 하나",
-         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "row": 20,
+         "rowLine": 41,
+         "seen": "판정 안 함",
+         "unit": "화면(주소 · 폭 1707 또는 390) 하나 — 폭마다 따로 한 건",
+         "how": "총괄 판정 칸(예/아니오 + 사진 + 판정 까닭)",
          "pass": "예",
          "kind": "judge"
         },
         {
          "id": "S.W1.21",
          "name": "요구 21번",
-         "unit": "화면(주소·폭·상태·계정) 하나",
-         "how": "그 두 소분류의 같은 화면 결과",
-         "pass": "S.A3.2 왼쪽 묶음 제목 구별 · S.B4 줄 하나짜리 묶음 제목 둘 다 어긋남 0",
-         "kind": "machine",
-         "p": true
+         "row": 21,
+         "rowLine": 42,
+         "seen": "안 풀림",
+         "unit": "화면(주소 · 폭 1707 또는 390) 하나 — 폭마다 따로 한 건",
+         "how": "총괄 판정 칸(예/아니오 + 사진 + 판정 까닭)",
+         "pass": "예",
+         "kind": "judge"
         },
         {
          "id": "S.W1.22",
          "name": "요구 22번",
-         "unit": "화면(주소·폭) 하나",
-         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "row": 22,
+         "rowLine": 43,
+         "seen": "안 풀림",
+         "unit": "화면(주소 · 폭 1707 또는 390) 하나 — 폭마다 따로 한 건",
+         "how": "총괄 판정 칸(예/아니오 + 사진 + 판정 까닭)",
+         "pass": "예",
+         "kind": "judge"
+        },
+        {
+         "id": "S.W1.23",
+         "name": "요구 23번",
+         "row": 23,
+         "rowLine": 44,
+         "seen": "어김",
+         "unit": "화면(주소 · 폭 1707 또는 390) 하나 — 폭마다 따로 한 건",
+         "how": "총괄 판정 칸(예/아니오 + 사진 + 판정 까닭)",
          "pass": "예",
          "kind": "judge"
         },
         {
          "id": "S.W1.24",
          "name": "요구 24번",
-         "unit": "화면(주소·폭) 하나",
-         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "row": 24,
+         "rowLine": 45,
+         "seen": "그 밖(총괄 홈 파일)",
+         "unit": "화면(주소 · 폭 1707 또는 390) 하나 — 폭마다 따로 한 건",
+         "how": "총괄 판정 칸(예/아니오 + 사진 + 판정 까닭)",
          "pass": "예",
          "kind": "judge"
         },
         {
          "id": "S.W1.25",
          "name": "요구 25번",
-         "unit": "화면(주소·폭) 하나",
-         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "row": 25,
+         "rowLine": 46,
+         "seen": "그 밖(총괄 홈 파일)",
+         "unit": "화면(주소 · 폭 1707 또는 390) 하나 — 폭마다 따로 한 건",
+         "how": "총괄 판정 칸(예/아니오 + 사진 + 판정 까닭)",
          "pass": "예",
          "kind": "judge"
         },
         {
          "id": "S.W1.26",
          "name": "요구 26번",
-         "unit": "화면(주소·폭) 하나",
-         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "row": 26,
+         "rowLine": 47,
+         "seen": "그 밖(총괄 홈 파일)",
+         "unit": "화면(주소 · 폭 1707 또는 390) 하나 — 폭마다 따로 한 건",
+         "how": "총괄 판정 칸(예/아니오 + 사진 + 판정 까닭)",
          "pass": "예",
          "kind": "judge"
         },
         {
          "id": "S.W1.27",
          "name": "요구 27번",
-         "unit": "화면(주소·폭) 하나",
-         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "row": 27,
+         "rowLine": 53,
+         "seen": "그 밖(총괄 홈 파일)",
+         "unit": "화면(주소 · 폭 1707 또는 390) 하나 — 폭마다 따로 한 건",
+         "how": "총괄 판정 칸(예/아니오 + 사진 + 판정 까닭)",
          "pass": "예",
          "kind": "judge"
         },
         {
          "id": "S.W1.28",
          "name": "요구 28번",
-         "unit": "화면(주소·폭) 하나",
-         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "row": 28,
+         "rowLine": 54,
+         "seen": "그 밖(총괄 홈 파일)",
+         "unit": "화면(주소 · 폭 1707 또는 390) 하나 — 폭마다 따로 한 건",
+         "how": "총괄 판정 칸(예/아니오 + 사진 + 판정 까닭)",
          "pass": "예",
          "kind": "judge"
         },
         {
          "id": "S.W1.29",
          "name": "요구 29번",
-         "unit": "화면(주소·폭·상태·계정) 하나",
+         "row": 29,
+         "rowLine": 60,
+         "seen": "그 밖(총괄 홈 파일)",
+         "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
          "how": "그 소분류의 같은 화면 결과",
          "pass": "S.D5 가운데 정렬 기본 어긋남 0",
          "kind": "machine",
@@ -2770,16 +3058,22 @@
         {
          "id": "S.W1.30",
          "name": "요구 30번",
-         "unit": "화면(주소·폭·상태·계정) 하나",
-         "how": "그 소분류들의 같은 화면 결과",
-         "pass": "S.D4 칸끼리 맞춤 섞임 · S.D5 가운데 정렬 기본 · S.D3 같은 요소 가로 자리 편차 어긋남 0",
-         "kind": "machine",
+         "row": 30,
+         "rowLine": 61,
+         "seen": "어김",
+         "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
+         "how": "그 소분류들의 같은 화면 결과 + 총괄 판정 칸(예/아니오 + 사진 + 까닭)",
+         "pass": "S.D4 칸끼리 맞춤 섞임 · S.D5 가운데 정렬 기본 · S.D3 같은 요소 가로 자리 편차 어긋남 0 그리고 총괄 판정 '예'",
+         "kind": "both",
          "p": true
         },
         {
          "id": "S.W1.31",
          "name": "요구 31번",
-         "unit": "화면(주소·폭·상태·계정) 하나",
+         "row": 31,
+         "rowLine": 62,
+         "seen": "그 밖(총괄 홈 파일)",
+         "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
          "how": "그 소분류 결과",
          "pass": "S.A2.2 표 칸 사이 세로 선 · S.K2 · S.K3(세로 선 유무) 어긋남 0",
          "kind": "machine",
@@ -2788,190 +3082,374 @@
         {
          "id": "S.W1.32",
          "name": "요구 32번",
-         "unit": "화면(주소·폭·상태·계정) 하나",
-         "how": "그 소분류의 같은 화면 결과",
-         "pass": "S.C5 한 칸에 누르는 것 둘 이상 어긋남 0",
-         "kind": "machine",
+         "row": 32,
+         "rowLine": 63,
+         "seen": "어김",
+         "unit": "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건",
+         "how": "그 소분류의 같은 화면 결과 + 총괄 판정 칸(예/아니오 + 사진 + 까닭)",
+         "pass": "S.C5 한 칸에 누르는 것 둘 이상 · S.C6 한 칸에 보는 일과 할 일 어긋남 0 그리고 총괄 판정 '예'",
+         "kind": "both",
          "p": true
         },
         {
          "id": "S.W1.33",
          "name": "요구 33번",
-         "unit": "화면(주소·폭) 하나",
-         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "row": 33,
+         "rowLine": 64,
+         "seen": "그 밖(총괄 홈 파일)",
+         "unit": "화면(주소 · 폭 1707 또는 390) 하나 — 폭마다 따로 한 건",
+         "how": "총괄 판정 칸(예/아니오 + 사진 + 판정 까닭)",
          "pass": "예",
          "kind": "judge"
         },
         {
          "id": "S.W1.34",
          "name": "요구 34번",
-         "unit": "화면(주소·폭) 하나",
-         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "row": 34,
+         "rowLine": 65,
+         "seen": "그 밖(총괄 홈 파일)",
+         "unit": "화면(주소 · 폭 1707 또는 390) 하나 — 폭마다 따로 한 건",
+         "how": "총괄 판정 칸(예/아니오 + 사진 + 판정 까닭)",
          "pass": "예",
          "kind": "judge"
         },
         {
          "id": "S.W1.35",
          "name": "요구 35번",
-         "unit": "화면(주소·폭) 하나",
-         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "row": 35,
+         "rowLine": 66,
+         "seen": "본 결과 없음",
+         "unit": "화면(주소 · 폭 1707 또는 390) 하나 — 폭마다 따로 한 건",
+         "how": "총괄 판정 칸(예/아니오 + 사진 + 판정 까닭)",
          "pass": "예",
          "kind": "judge"
         },
         {
          "id": "S.W1.36",
          "name": "요구 36번",
-         "unit": "화면(주소·폭) 하나",
-         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "row": 36,
+         "rowLine": 72,
+         "seen": "그 밖(총괄 홈 파일)",
+         "unit": "화면(주소 · 폭 1707 또는 390) 하나 — 폭마다 따로 한 건",
+         "how": "총괄 판정 칸(예/아니오 + 사진 + 판정 까닭)",
          "pass": "예",
          "kind": "judge"
         },
         {
          "id": "S.W1.37",
          "name": "요구 37번",
-         "unit": "화면(주소·폭) 하나",
-         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "row": 37,
+         "rowLine": 73,
+         "seen": "그 밖(총괄 홈 파일)",
+         "unit": "화면(주소 · 폭 1707 또는 390) 하나 — 폭마다 따로 한 건",
+         "how": "총괄 판정 칸(예/아니오 + 사진 + 판정 까닭)",
          "pass": "예",
          "kind": "judge"
         },
         {
          "id": "S.W1.38",
          "name": "요구 38번",
-         "unit": "화면(주소·폭) 하나",
-         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "row": 38,
+         "rowLine": 74,
+         "seen": "그 밖(총괄 홈 파일)",
+         "unit": "화면(주소 · 폭 1707 또는 390) 하나 — 폭마다 따로 한 건",
+         "how": "총괄 판정 칸(예/아니오 + 사진 + 판정 까닭)",
          "pass": "예",
          "kind": "judge"
         },
         {
          "id": "S.W1.39",
          "name": "요구 39번",
-         "unit": "화면(주소·폭) 하나",
-         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "row": 39,
+         "rowLine": 80,
+         "seen": "그 밖(총괄 홈 파일)",
+         "unit": "화면(주소 · 폭 1707 또는 390) 하나 — 폭마다 따로 한 건",
+         "how": "총괄 판정 칸(예/아니오 + 사진 + 판정 까닭)",
          "pass": "예",
          "kind": "judge"
         },
         {
          "id": "S.W1.40",
          "name": "요구 40번",
-         "unit": "화면(주소·폭) 하나",
-         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "row": 40,
+         "rowLine": 81,
+         "seen": "그 밖(총괄 홈 파일)",
+         "unit": "화면(주소 · 폭 1707 또는 390) 하나 — 폭마다 따로 한 건",
+         "how": "총괄 판정 칸(예/아니오 + 사진 + 판정 까닭)",
          "pass": "예",
          "kind": "judge"
         },
         {
          "id": "S.W1.41",
          "name": "요구 41번",
-         "unit": "화면(주소·폭) 하나",
-         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "row": 41,
+         "rowLine": 82,
+         "seen": "그 밖(총괄 홈 파일)",
+         "unit": "화면(주소 · 폭 1707 또는 390) 하나 — 폭마다 따로 한 건",
+         "how": "총괄 판정 칸(예/아니오 + 사진 + 판정 까닭)",
          "pass": "예",
          "kind": "judge"
         },
         {
          "id": "S.W1.42",
          "name": "요구 42번",
-         "unit": "화면(주소·폭) 하나",
-         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "row": 42,
+         "rowLine": 83,
+         "seen": "그 밖(총괄 홈 파일)",
+         "unit": "화면(주소 · 폭 1707 또는 390) 하나 — 폭마다 따로 한 건",
+         "how": "총괄 판정 칸(예/아니오 + 사진 + 판정 까닭)",
          "pass": "예",
          "kind": "judge"
         },
         {
          "id": "S.W1.43",
          "name": "요구 43번",
-         "unit": "화면(주소·폭) 하나",
-         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "row": 43,
+         "rowLine": 84,
+         "seen": "본 결과 없음",
+         "unit": "화면(주소 · 폭 1707 또는 390) 하나 — 폭마다 따로 한 건",
+         "how": "총괄 판정 칸(예/아니오 + 사진 + 판정 까닭)",
          "pass": "예",
          "kind": "judge"
         },
         {
-         "id": "S.W1.44",
-         "name": "요구 44번",
-         "unit": "—",
-         "how": "화면 대조 대상 아님",
-         "pass": "—",
-         "kind": "not_screen",
-         "note": "사진 주는 법 · 점수 · 기록에 관한 말씀이라 화면에서 볼 것이 아님(총괄 결정 msg_ae06dd346cb1)"
-        },
-        {
-         "id": "S.W1.45",
-         "name": "요구 45번",
-         "unit": "—",
-         "how": "화면 대조 대상 아님",
-         "pass": "—",
-         "kind": "not_screen",
-         "note": "사진 주는 법 · 점수 · 기록에 관한 말씀이라 화면에서 볼 것이 아님(총괄 결정 msg_ae06dd346cb1)"
-        },
-        {
-         "id": "S.W1.46",
-         "name": "요구 46번",
-         "unit": "—",
-         "how": "화면 대조 대상 아님",
-         "pass": "—",
-         "kind": "not_screen",
-         "note": "사진 주는 법 · 점수 · 기록에 관한 말씀이라 화면에서 볼 것이 아님(총괄 결정 msg_ae06dd346cb1)"
-        },
-        {
-         "id": "S.W1.47",
-         "name": "요구 47번",
-         "unit": "—",
-         "how": "화면 대조 대상 아님",
-         "pass": "—",
-         "kind": "not_screen",
-         "note": "사진 주는 법 · 점수 · 기록에 관한 말씀이라 화면에서 볼 것이 아님(총괄 결정 msg_ae06dd346cb1)"
-        },
-        {
-         "id": "S.W1.48",
-         "name": "요구 48번",
-         "unit": "—",
-         "how": "화면 대조 대상 아님",
-         "pass": "—",
-         "kind": "not_screen",
-         "note": "사진 주는 법 · 점수 · 기록에 관한 말씀이라 화면에서 볼 것이 아님(총괄 결정 msg_ae06dd346cb1)"
-        },
-        {
-         "id": "S.W1.49",
-         "name": "요구 49번",
-         "unit": "—",
-         "how": "화면 대조 대상 아님",
-         "pass": "—",
-         "kind": "not_screen",
-         "note": "사진 주는 법 · 점수 · 기록에 관한 말씀이라 화면에서 볼 것이 아님(총괄 결정 msg_ae06dd346cb1)"
-        },
-        {
-         "id": "S.W1.50",
-         "name": "요구 50번",
-         "unit": "—",
-         "how": "화면 대조 대상 아님",
-         "pass": "—",
-         "kind": "not_screen",
-         "note": "사진 주는 법 · 점수 · 기록에 관한 말씀이라 화면에서 볼 것이 아님(총괄 결정 msg_ae06dd346cb1)"
-        },
-        {
          "id": "S.W1.51",
          "name": "요구 51번",
-         "unit": "화면(주소·폭) 하나",
-         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "row": 51,
+         "rowLine": 102,
+         "seen": "그 밖(총괄 홈 파일)",
+         "unit": "화면(주소 · 폭 1707 또는 390) 하나 — 폭마다 따로 한 건",
+         "how": "총괄 판정 칸(예/아니오 + 사진 + 판정 까닭)",
          "pass": "예",
          "kind": "judge"
         },
         {
          "id": "S.W1.52",
          "name": "요구 52번",
-         "unit": "화면(주소·폭) 하나",
-         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "row": 52,
+         "rowLine": 103,
+         "seen": "어김",
+         "unit": "화면(주소 · 폭 1707 또는 390) 하나 — 폭마다 따로 한 건",
+         "how": "총괄 판정 칸(예/아니오 + 사진 + 판정 까닭)",
          "pass": "예",
          "kind": "judge"
         },
         {
-         "id": "S.W1.53",
-         "name": "요구 53번",
-         "unit": "—",
-         "how": "화면 대조 대상 아님",
-         "pass": "—",
-         "kind": "not_screen",
-         "note": "사진 주는 법 · 점수 · 기록에 관한 말씀이라 화면에서 볼 것이 아님(총괄 결정 msg_ae06dd346cb1)"
+         "id": "S.W1.54",
+         "name": "요구 54번",
+         "row": 54,
+         "rowLine": 110,
+         "seen": "그 밖(총괄 홈 파일)",
+         "unit": "화면(주소 · 폭 1707 또는 390) 하나 — 폭마다 따로 한 건",
+         "how": "총괄 판정 칸(예/아니오 + 사진 + 판정 까닭)",
+         "pass": "예",
+         "kind": "judge"
         }
        ],
-       "ownerCount": 53
+       "ownerCount": 54
+      },
+      {
+       "id": "S.W2",
+       "name": "원장님이 보시고 좋다고 하심",
+       "w": 0,
+       "why": "품질_기준 6절: 점수보다 원장님 판단이 위 — 배점 0, 문턱(좋다고 하시기 전에는 불합격)",
+       "src": [
+        {
+         "f": "docs/품질_기준.md",
+         "q": "원장님이 보시고 좋다고 하셔야 끝이다.",
+         "line": 154,
+         "hits": 1
+        },
+        {
+         "msg": "msg_bb1aafde0e68",
+         "q": "품질_기준 154줄 \"원장님이 보시고 좋다고 하셔야 끝\"."
+        }
+       ],
+       "checks": [
+        {
+         "id": "S.W2.t",
+         "name": "원장님이 보시고 좋다고 하심",
+         "unit": "원장님께 보인 화면 묶음 하나(세 장 → 메뉴)",
+         "how": "원장님 말씀(총괄이 전달한 글 그대로)",
+         "pass": "좋다고 하심",
+         "src": []
+        }
+       ],
+       "depth": 3,
+       "parent": "S.W",
+       "split": ""
+      },
+      {
+       "id": "S.W3",
+       "name": "100점 미만 화면은 원장님께 보이지 않음",
+       "w": 0,
+       "why": "요구 47번(말씀 글자는 공개 저장소에 적지 않음) — 배점 0, 문턱(어긋나면 불합격)",
+       "src": [
+        {
+         "msg": "msg_bb1aafde0e68",
+         "q": "47번(100 미만 화면은 보여 주지 않음)은 재는 줄이 표에 없다."
+        }
+       ],
+       "checks": [
+        {
+         "id": "S.W3.t",
+         "name": "원장님께 보인 화면 사진마다 그 화면이 이 표의 화면 기준 전부 만점",
+         "unit": "원장님께 보인 화면 사진 하나",
+         "how": "잴 수단 없음(보낸 사진 목록과 그 판의 점수를 견주는 도구가 없음)",
+         "pass": "만점 아닌 사진 0",
+         "src": []
+        }
+       ],
+       "depth": 3,
+       "parent": "S.W",
+       "split": ""
+      },
+      {
+       "id": "S.W4",
+       "name": "원장님께 보이는 사진은 작은 사진(눌러 크게)",
+       "w": 0,
+       "why": "요구 45번 — 배점 0, 문턱(어긋나면 불합격)",
+       "src": [
+        {
+         "msg": "msg_bb1aafde0e68",
+         "q": "화면 대조 대상이 아니면 어디서 재는지(다른 대분류의 기준 번호)를 적고, 없으면 만든다."
+        }
+       ],
+       "checks": [
+        {
+         "id": "S.W4.t",
+         "name": "보낸 사진이 작은 사진으로 보이고 누르면 커짐",
+         "unit": "원장님께 보낸 사진 묶음 하나",
+         "how": "잴 수단 없음(보낸 사진 묶음을 읽는 도구가 없음)",
+         "pass": "그럼",
+         "src": []
+        }
+       ],
+       "depth": 3,
+       "parent": "S.W",
+       "split": ""
+      }
+     ],
+     "depth": 2,
+     "parent": "S",
+     "split": ""
+    },
+    {
+     "id": "S.Z",
+     "name": "빠짐없이 잼",
+     "w": 0,
+     "why": "총괄 확정 기준 2절 — 문턱은 건수가 아니라 빠짐없음 → 배점 0, 문턱(어긋나면 불합격)",
+     "src": [
+      {
+       "r": "ui/Kz4Pm8Tq2Wd7Rx5.md",
+       "q": "- 문턱은 건수가 아니라 빠짐없음이다: 코드가 뽑은 대상 수 = 실제로 잰 수.",
+       "line": 13,
+       "hits": 1
+      },
+      {
+       "msg": "msg_bb1aafde0e68",
+       "q": "총괄 기준 13줄 \"코드가 뽑은 대상 수 = 실제로 잰 수\" 를 재는 기준이 없다. 대분류마다 문턱으로 넣는다."
+      }
+     ],
+     "kids": [
+      {
+       "id": "S.Z1",
+       "name": "대상 수 = 잰 수",
+       "w": 0,
+       "why": "위와 같음(어긋나면 불합격)",
+       "src": [
+        {
+         "r": "ui/Kz4Pm8Tq2Wd7Rx5.md",
+         "q": "코드가 뽑은 대상 수 = 실제로 잰 수",
+         "line": 13,
+         "hits": 1
+        }
+       ],
+       "checks": [
+        {
+         "id": "S.Z1.t",
+         "name": "이 대분류 기준마다 코드가 뽑은 대상 수 = 실제로 잰 건 수(화면 주소 × 폭 1707·390 × 상태 × 계정)",
+         "unit": "이 대분류의 기준 하나",
+         "how": "score-all 이 대상 목록(tools/score/targets.mjs 출력)과 잰 결과 줄 수를 기준마다 견줌(아직 안 돌림)",
+         "pass": "같음",
+         "src": []
+        }
+       ],
+       "depth": 3,
+       "parent": "S.Z",
+       "split": ""
+      }
+     ],
+     "depth": 2,
+     "parent": "S",
+     "split": ""
+    },
+    {
+     "id": "S.R",
+     "name": "재는 규칙 지킴",
+     "w": 0,
+     "why": "총괄 확정 기준 · 재는 도구 머리글 — 배점 0, 문턱(어긋나면 불합격)",
+     "src": [
+      {
+       "msg": "msg_bb1aafde0e68",
+       "q": "3~5 는 재는 조건이 아니라 과정 규칙이라고 본다면"
+      }
+     ],
+     "kids": [
+      {
+       "id": "S.R1",
+       "name": "총괄이 찾은 흠 종류를 넣은 재는 항목이 고치기 전 사진에서 실제로 잡힘",
+       "w": 0,
+       "why": "총괄 확정 기준 — 배점 0, 문턱(어긋나면 불합격)",
+       "src": [
+        {
+         "r": "ui/Kz4Pm8Tq2Wd7Rx5.md",
+         "q": "- 총괄이 찾은 흠의 종류는 프로그램이 재는 항목으로 넣고, 넣은 뒤 고치기 전 사진에 돌려 실제로 잡는지 확인한다.",
+         "line": 20,
+         "hits": 1
+        }
+       ],
+       "checks": [
+        {
+         "id": "S.R1.t",
+         "name": "총괄이 찾은 흠 종류를 넣은 재는 항목이 고치기 전 사진에서 실제로 잡힘",
+         "how": "잴 수단 없음(넣은 항목과 고치기 전 사진을 짝지은 목록이 없음)",
+         "unit": "총괄이 찾은 흠 종류로 넣은 재는 항목 하나",
+         "pass": "잡힘",
+         "src": []
+        }
+       ],
+       "depth": 3,
+       "parent": "S.R",
+       "split": ""
+      },
+      {
+       "id": "S.R2",
+       "name": "재는 도구 기준 숫자를 승인 없이 낮추지 않음",
+       "w": 0,
+       "why": "재는 도구 머리글 — 배점 0, 문턱(어긋나면 불합격)",
+       "src": [
+        {
+         "f": "tools/ui-score-calc.mjs",
+         "c": "80061e6c",
+         "q": "점수를 맞추려고 기준을 낮추지 않는다(바꾸려면 총괄·원장님 승인).",
+         "line": 8,
+         "hits": 1
+        }
+       ],
+       "checks": [
+        {
+         "id": "S.R2.t",
+         "name": "RULE 항목이 80061e6c 와 다르면 규칙바꾼기록에 그 항목의 승인 줄이 있음",
+         "unit": "tools/ui-score-calc.mjs RULE 항목 하나",
+         "how": "재는 도구 커밋 80061e6c 와 잰 커밋의 RULE 을 항목마다 견줌(아직 안 돌림)",
+         "pass": "같음 또는 승인 기록 있음",
+         "src": []
+        }
+       ],
+       "depth": 3,
+       "parent": "S.R",
+       "split": ""
       }
      ],
      "depth": 2,
@@ -2982,7 +3460,7 @@
      "id": "S.J",
      "name": "총괄 사진 판정(기준 A~G)",
      "w": 0,
-     "why": "총괄 확정 기준 3절 셋째 — 배점 0, 문턱",
+     "why": "총괄 확정 기준 3절 셋째 — 배점 0, 문턱(어긋나면 불합격 · 판정하지 않은 것도 불합격)",
      "src": [
       {
        "r": "ui/Kz4Pm8Tq2Wd7Rx5.md",
@@ -3002,12 +3480,25 @@
        "id": "S.J1",
        "name": "일곱 기준 판정",
        "w": 0,
-       "why": "위와 같음",
+       "why": "위와 같음(어긋나면 불합격)",
        "src": [
         {
          "r": "ui/Kz4Pm8Tq2Wd7Rx5.md",
          "q": "- 잴 수단이 없는 것 · 판정하지 않은 것은 불합격이다.",
          "line": 12,
+         "hits": 1
+        },
+        {
+         "f": "docs/품질_기준.md",
+         "q": "화면 사진과 판정 이유를 그대로 붙여 원장님이 직접 보시게 한다.",
+         "line": 88,
+         "hits": 1
+        },
+        {
+         "f": "tools/ui-score-calc.mjs",
+         "c": "80061e6c",
+         "q": "const unscored = Object.entries(j).filter",
+         "line": 214,
          "hits": 1
         }
        ],
@@ -3015,8 +3506,8 @@
         {
          "id": "S.J1.A",
          "name": "기준 A",
-         "unit": "화면(주소·폭) 하나",
-         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "unit": "화면(주소 · 폭 1707 또는 390) 하나 — 폭마다 따로 한 건",
+         "how": "총괄 판정 칸(예/아니오 + 사진 + 판정 까닭)",
          "pass": "예",
          "src": [
           {
@@ -3030,8 +3521,8 @@
         {
          "id": "S.J1.B",
          "name": "기준 B",
-         "unit": "화면(주소·폭) 하나",
-         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "unit": "화면(주소 · 폭 1707 또는 390) 하나 — 폭마다 따로 한 건",
+         "how": "총괄 판정 칸(예/아니오 + 사진 + 판정 까닭)",
          "pass": "예",
          "src": [
           {
@@ -3045,8 +3536,8 @@
         {
          "id": "S.J1.C",
          "name": "기준 C",
-         "unit": "화면(주소·폭) 하나",
-         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "unit": "화면(주소 · 폭 1707 또는 390) 하나 — 폭마다 따로 한 건",
+         "how": "총괄 판정 칸(예/아니오 + 사진 + 판정 까닭)",
          "pass": "예",
          "src": [
           {
@@ -3060,8 +3551,8 @@
         {
          "id": "S.J1.D",
          "name": "기준 D",
-         "unit": "화면(주소·폭) 하나",
-         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "unit": "화면(주소 · 폭 1707 또는 390) 하나 — 폭마다 따로 한 건",
+         "how": "총괄 판정 칸(예/아니오 + 사진 + 판정 까닭)",
          "pass": "예",
          "src": [
           {
@@ -3075,8 +3566,8 @@
         {
          "id": "S.J1.E",
          "name": "기준 E",
-         "unit": "화면(주소·폭) 하나",
-         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "unit": "화면(주소 · 폭 1707 또는 390) 하나 — 폭마다 따로 한 건",
+         "how": "총괄 판정 칸(예/아니오 + 사진 + 판정 까닭)",
          "pass": "예",
          "src": [
           {
@@ -3090,8 +3581,8 @@
         {
          "id": "S.J1.F",
          "name": "기준 F",
-         "unit": "화면(주소·폭) 하나",
-         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "unit": "화면(주소 · 폭 1707 또는 390) 하나 — 폭마다 따로 한 건",
+         "how": "총괄 판정 칸(예/아니오 + 사진 + 판정 까닭)",
          "pass": "예",
          "src": [
           {
@@ -3105,14 +3596,30 @@
         {
          "id": "S.J1.G",
          "name": "기준 G",
-         "unit": "화면(주소·폭) 하나",
-         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "unit": "화면(주소 · 폭 1707 또는 390) 하나 — 폭마다 따로 한 건",
+         "how": "총괄 판정 칸(예/아니오 + 사진 + 판정 까닭)",
          "pass": "예",
          "src": [
           {
            "r": "ui/Fr117Ck4Tz8Wq3N/쳐낸기록.md",
            "q": "> G. ",
            "line": 24,
+           "hits": 1
+          }
+         ]
+        },
+        {
+         "id": "S.J1.J5",
+         "name": "사진에 겹침·잘림·빈 상자·읽을 수 없는 글자가 없음(재는 도구 판단 항목 J5 — 일곱 기준 A~G 에 없는 것)",
+         "unit": "화면(주소 · 폭 1707 또는 390) 하나 — 폭마다 따로 한 건",
+         "how": "총괄 판정 칸(예/아니오 + 사진 + 판정 까닭)",
+         "pass": "예",
+         "src": [
+          {
+           "f": "tools/ui-score-calc.mjs",
+           "c": "80061e6c",
+           "q": "J5: \"사진에 겹침·잘림·빈 상자·읽을 수 없는 글자가 없다\"",
+           "line": 28,
            "hits": 1
           }
          ]
@@ -3202,7 +3709,7 @@
          "src": []
         }
        ],
-       "w": 12.5,
+       "w": 10,
        "eq": true,
        "depth": 3,
        "parent": "U.E1",
@@ -3237,7 +3744,7 @@
          "src": []
         }
        ],
-       "w": 12.5,
+       "w": 10,
        "eq": true,
        "depth": 3,
        "parent": "U.E1",
@@ -3266,7 +3773,38 @@
          "src": []
         }
        ],
-       "w": 12.5,
+       "w": 10,
+       "eq": true,
+       "depth": 3,
+       "parent": "U.E1",
+       "split": "총괄 결정(같게 나눔)"
+      },
+      {
+       "id": "U.E1e",
+       "name": "설명 없이 찾기(찾기 시험 도구)",
+       "src": [
+        {
+         "f": "docs/품질_기준.md",
+         "q": "`npm run audit:find` 가 들어오면 그 흠 0. 그 전에는 검수 일꾼의 찾기 시험 표에 '헷갈림'·'못 찾음' 0",
+         "line": 81,
+         "hits": 1
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
+        }
+       ],
+       "checks": [
+        {
+         "id": "U.E1e.t",
+         "name": "npm run audit:find 흠 0(3번 넘는 길 · '헷갈림'(같은 단계에 일에서 멀어지는 길) · '못 찾음')",
+         "unit": "찾기 일 하나(tools/find-audit/tasks.json) × 폭",
+         "how": "npm run audit:find(아직 안 돌림) — 안내 단계를 보지 않고 화면에 보이는 것만 눌러 길을 찾음",
+         "pass": "흠 0",
+         "src": []
+        }
+       ],
+       "w": 10,
        "eq": true,
        "depth": 3,
        "parent": "U.E1",
@@ -3295,7 +3833,7 @@
          "src": []
         }
        ],
-       "w": 12.5,
+       "w": 10,
        "eq": true,
        "depth": 3,
        "parent": "U.E1",
@@ -3586,11 +4124,26 @@
        "checks": [
         {
          "id": "U.E4a.t",
-         "name": "숨은 값을 바꿔도 목록 그대로",
-         "unit": "조건 칸 하나",
-         "how": "잴 수단 없음",
+         "name": "숨은 칸(이 화면 조건 줄 안에 있으나 안 보임)의 값을 바꿔도 목록 그대로",
+         "unit": "숨은 조건 칸 하나",
+         "how": "tests/e2e/score_ux.spec.ts — 칸 값을 바꾸고 첫 표 줄 글을 견줌",
          "pass": "그대로",
          "src": []
+        },
+        {
+         "id": "U.E4a.prev",
+         "name": "전에 골라 둔 값(같은 메뉴 다른 화면에서 고른 값)을 바꿔도 이 화면 목록 그대로",
+         "unit": "같은 메뉴 다른 화면에만 있는 고르기 칸 하나",
+         "how": "tests/e2e/score_ux.spec.ts — 그 화면에서 고르고 왼쪽 목록으로 돌아와 첫 표 줄 글을 견줌(고를 다른 값이 없으면 잴 수단 없음)",
+         "pass": "그대로",
+         "src": [
+          {
+           "f": "docs/품질_기준.md",
+           "q": "화면에 안 보이는 값(숨은 칸, 전에 골라 둔 값)이 목록을 거르지 않는다.",
+           "line": 84,
+           "hits": 1
+          }
+         ]
         }
        ],
        "depth": 3,
@@ -3689,6 +4242,83 @@
      "depth": 2,
      "parent": "U",
      "split": "총괄 결정(같게 나눔)"
+    },
+    {
+     "id": "U.E6",
+     "name": "E6 옛 사이트와 견주지 않음",
+     "w": 0,
+     "why": "품질_기준 E 불합격 조건 — 배점 0, 문턱(어긋나면 불합격). 판정 칸(S.J1 · S.W1)이 있어 '잰 값뿐'이 아님(총괄 msg_bb1aafde0e68 나 6)",
+     "src": [
+      {
+       "f": "docs/품질_기준.md",
+       "q": "| E6 옛 사이트와 견주지 않음 |",
+       "line": 86,
+       "hits": 1
+      }
+     ],
+     "checks": [
+      {
+       "id": "U.E6.t",
+       "name": "판정 기록의 근거 글에 옛 사이트·옛 화면과의 비교가 없음",
+       "unit": "판정 칸(S.J1 · S.W1 총괄 판정) 하나",
+       "how": "잴 수단 없음(판정 기록이 아직 없음 — 판정 기록이 생기면 그 근거 글을 읽음)",
+       "pass": "비교 0",
+       "src": []
+      }
+     ],
+     "depth": 2,
+     "parent": "U",
+     "split": ""
+    },
+    {
+     "id": "U.Z",
+     "name": "빠짐없이 잼",
+     "w": 0,
+     "why": "총괄 확정 기준 2절 — 문턱은 건수가 아니라 빠짐없음 → 배점 0, 문턱(어긋나면 불합격)",
+     "src": [
+      {
+       "r": "ui/Kz4Pm8Tq2Wd7Rx5.md",
+       "q": "- 문턱은 건수가 아니라 빠짐없음이다: 코드가 뽑은 대상 수 = 실제로 잰 수.",
+       "line": 13,
+       "hits": 1
+      },
+      {
+       "msg": "msg_bb1aafde0e68",
+       "q": "총괄 기준 13줄 \"코드가 뽑은 대상 수 = 실제로 잰 수\" 를 재는 기준이 없다. 대분류마다 문턱으로 넣는다."
+      }
+     ],
+     "kids": [
+      {
+       "id": "U.Z1",
+       "name": "대상 수 = 잰 수",
+       "w": 0,
+       "why": "위와 같음(어긋나면 불합격)",
+       "src": [
+        {
+         "r": "ui/Kz4Pm8Tq2Wd7Rx5.md",
+         "q": "코드가 뽑은 대상 수 = 실제로 잰 수",
+         "line": 13,
+         "hits": 1
+        }
+       ],
+       "checks": [
+        {
+         "id": "U.Z1.t",
+         "name": "이 대분류 기준마다 코드가 뽑은 대상 수 = 실제로 잰 건 수(선생님 일 · 화면 · 조건 칸 · 창)",
+         "unit": "이 대분류의 기준 하나",
+         "how": "score-all 이 대상 목록(tools/score/targets.mjs 출력)과 잰 결과 줄 수를 기준마다 견줌(아직 안 돌림)",
+         "pass": "같음",
+         "src": []
+        }
+       ],
+       "depth": 3,
+       "parent": "U.Z",
+       "split": ""
+      }
+     ],
+     "depth": 2,
+     "parent": "U",
+     "split": ""
     }
    ],
    "depth": 1,
@@ -3742,6 +4372,12 @@
        "q": "사람이 쓰는 순서대로 처음부터 끝까지 실제로 눌러 본다(만들기 → 고치기 → 보기 → 지우기, 권한이 다른 계정으로도)",
        "line": 163,
        "hits": 1
+      },
+      {
+       "f": "docs/품질_기준.md",
+       "q": "코드를 읽기만 한 것, 계산 함수만 돌린 것은 \"직접 시험\"으로 치지 않는다.",
+       "line": 163,
+       "hits": 1
       }
      ],
      "kids": [
@@ -3762,9 +4398,9 @@
         {
          "id": "F.B1.1.t",
          "name": "들어가기",
-         "unit": "기능 지도 legacy 줄 하나",
-         "pass": "됨",
-         "how": "그 줄의 옮길 곳(to) 메뉴가 화면 측정의 원장 주소 목록에 있음",
+         "unit": "기능 지도 legacy 줄(기능) 하나",
+         "pass": "가상 자료로 그 기능을 실제로 눌러 됨(코드 읽기 · 계산 함수만 돌린 것은 치지 않음)",
+         "how": "잴 수단 없음(기능 단위로 그 기능 화면에 실제로 눌러 들어가는 도구가 없음. 참고 값만: 그 줄의 옮길 곳 메뉴가 화면 측정 주소 목록에 있는가 — 메뉴 안에서 기능 하나가 빠져도 '있음'이라 통과로 세지 않음)",
          "src": []
         }
        ],
@@ -3791,8 +4427,8 @@
         {
          "id": "F.B1.2.t",
          "name": "넣기",
-         "unit": "기능 지도 legacy 줄 하나",
-         "pass": "됨",
+         "unit": "기능 지도 legacy 줄(기능) 하나",
+         "pass": "가상 자료로 그 기능을 실제로 눌러 됨(코드 읽기 · 계산 함수만 돌린 것은 치지 않음)",
          "how": "잴 수단 없음",
          "src": []
         }
@@ -3820,8 +4456,8 @@
         {
          "id": "F.B1.3.t",
          "name": "저장",
-         "unit": "기능 지도 legacy 줄 하나",
-         "pass": "됨",
+         "unit": "기능 지도 legacy 줄(기능) 하나",
+         "pass": "가상 자료로 그 기능을 실제로 눌러 됨(코드 읽기 · 계산 함수만 돌린 것은 치지 않음)",
          "how": "잴 수단 없음",
          "src": []
         }
@@ -3849,8 +4485,8 @@
         {
          "id": "F.B1.4.t",
          "name": "다시 열어 값 확인",
-         "unit": "기능 지도 legacy 줄 하나",
-         "pass": "됨",
+         "unit": "기능 지도 legacy 줄(기능) 하나",
+         "pass": "가상 자료로 그 기능을 실제로 눌러 됨(코드 읽기 · 계산 함수만 돌린 것은 치지 않음)",
          "how": "잴 수단 없음",
          "src": []
         }
@@ -3878,8 +4514,8 @@
         {
          "id": "F.B1.5.t",
          "name": "고치기",
-         "unit": "기능 지도 legacy 줄 하나",
-         "pass": "됨",
+         "unit": "기능 지도 legacy 줄(기능) 하나",
+         "pass": "가상 자료로 그 기능을 실제로 눌러 됨(코드 읽기 · 계산 함수만 돌린 것은 치지 않음)",
          "how": "잴 수단 없음",
          "src": []
         }
@@ -3907,8 +4543,8 @@
         {
          "id": "F.B1.6.t",
          "name": "지우기 또는 되돌리기",
-         "unit": "기능 지도 legacy 줄 하나",
-         "pass": "됨",
+         "unit": "기능 지도 legacy 줄(기능) 하나",
+         "pass": "가상 자료로 그 기능을 실제로 눌러 됨(코드 읽기 · 계산 함수만 돌린 것은 치지 않음)",
          "how": "잴 수단 없음",
          "src": []
         }
@@ -3936,8 +4572,8 @@
         {
          "id": "F.B1.7.t",
          "name": "권한 없는 계정으로 막힘 확인",
-         "unit": "기능 지도 legacy 줄 하나",
-         "pass": "됨",
+         "unit": "기능 지도 legacy 줄(기능) 하나",
+         "pass": "가상 자료로 그 기능을 실제로 눌러 됨(코드 읽기 · 계산 함수만 돌린 것은 치지 않음)",
          "how": "그 줄 note 에 적힌 서버 동작이 서버 측정 '권한 없음'에서 모두 거부됨(적힌 동작이 없으면 잴 수단 없음)",
          "src": []
         }
@@ -3983,11 +4619,26 @@
        "checks": [
         {
          "id": "F.B2a.t",
-         "name": "들어가짐",
-         "unit": "기능 지도 legacy 줄 하나",
-         "how": "F.B1.1 결과",
-         "pass": "들어가짐",
+         "name": "그 기능이 새 화면에서 됨(빠짐 아님)",
+         "unit": "기능 지도 legacy 줄(기능) 하나",
+         "how": "잴 수단 없음(기능 단위로 재는 도구가 없음 — 메뉴 단위 F.B1.1 참고 값으로 대신하지 않음)",
+         "pass": "빠짐 아님",
          "src": []
+        },
+        {
+         "id": "F.B2a.table",
+         "name": "원본 대조표에서 빠진 것 0",
+         "unit": "원본 대조표(docs 의 대조표) 줄 하나",
+         "how": "잴 수단 없음(대조표 줄을 읽어 새 화면과 맞추는 도구가 없음)",
+         "pass": "빠짐 아님",
+         "src": [
+          {
+           "f": "docs/품질_기준.md",
+           "q": "옛 기능 표(`docs/feature-map.json`, 원본 대조표)에서 빠진 것 0.",
+           "line": 200,
+           "hits": 1
+          }
+         ]
         },
         {
          "id": "F.B2a.decided",
@@ -4057,7 +4708,7 @@
        "id": "F.X1",
        "name": "옛 기능이 빠졌는데 '빠짐'으로 적혀 있지 않음",
        "w": 0,
-       "why": "출처: 하나라도 해당하면 불합격 → 배점 0, 문턱",
+       "why": "출처: 하나라도 해당하면 불합격 → 배점 0, 문턱(어긋나면 불합격)",
        "src": [
         {
          "f": "docs/품질_기준.md",
@@ -4086,10 +4737,60 @@
      "split": ""
     },
     {
+     "id": "F.Z",
+     "name": "빠짐없이 잼",
+     "w": 0,
+     "why": "총괄 확정 기준 2절 — 문턱은 건수가 아니라 빠짐없음 → 배점 0, 문턱(어긋나면 불합격)",
+     "src": [
+      {
+       "r": "ui/Kz4Pm8Tq2Wd7Rx5.md",
+       "q": "- 문턱은 건수가 아니라 빠짐없음이다: 코드가 뽑은 대상 수 = 실제로 잰 수.",
+       "line": 13,
+       "hits": 1
+      },
+      {
+       "msg": "msg_bb1aafde0e68",
+       "q": "총괄 기준 13줄 \"코드가 뽑은 대상 수 = 실제로 잰 수\" 를 재는 기준이 없다. 대분류마다 문턱으로 넣는다."
+      }
+     ],
+     "kids": [
+      {
+       "id": "F.Z1",
+       "name": "대상 수 = 잰 수",
+       "w": 0,
+       "why": "위와 같음(어긋나면 불합격)",
+       "src": [
+        {
+         "r": "ui/Kz4Pm8Tq2Wd7Rx5.md",
+         "q": "코드가 뽑은 대상 수 = 실제로 잰 수",
+         "line": 13,
+         "hits": 1
+        }
+       ],
+       "checks": [
+        {
+         "id": "F.Z1.t",
+         "name": "이 대분류 기준마다 코드가 뽑은 대상 수 = 실제로 잰 건 수(기능 지도 legacy 줄 · 조각)",
+         "unit": "이 대분류의 기준 하나",
+         "how": "score-all 이 대상 목록(tools/score/targets.mjs 출력)과 잰 결과 줄 수를 기준마다 견줌(아직 안 돌림)",
+         "pass": "같음",
+         "src": []
+        }
+       ],
+       "depth": 3,
+       "parent": "F.Z",
+       "split": ""
+      }
+     ],
+     "depth": 2,
+     "parent": "F",
+     "split": ""
+    },
+    {
      "id": "F.C",
      "name": "상용화 조건(품질_기준 9절)",
      "w": 0,
-     "why": "출처: 점수와 따로 일곱 가지를 모두 채워야 끝 → 배점 0, 문턱",
+     "why": "출처: 점수와 따로 일곱 가지를 모두 채워야 끝 → 배점 0, 문턱(하나라도 못 채우면 불합격)",
      "src": [
       {
        "f": "docs/품질_기준.md",
@@ -4113,7 +4814,7 @@
        "id": "F.C1",
        "name": "실제 사이트에서 끝까지 돌려 봄",
        "w": 0,
-       "why": "출처: 일곱 가지를 모두 채워야 끝 → 배점 0, 문턱",
+       "why": "출처: 일곱 가지를 모두 채워야 끝 → 배점 0, 문턱(못 채우면 불합격)",
        "src": [
         {
          "f": "docs/품질_기준.md",
@@ -4126,6 +4827,12 @@
          "q": "1번(실제 사이트)은 시험 DB 시험을 대신하지 않고 **더하는** 것이다.",
          "line": 203,
          "hits": 1
+        },
+        {
+         "f": "docs/품질_기준.md",
+         "q": "실제 자료는 건드리지 않음",
+         "line": 195,
+         "hits": 1
         }
        ],
        "checks": [
@@ -4134,7 +4841,7 @@
          "name": "실제 사이트에서 끝까지 돌려 봄",
          "how": "잴 수단 없음(실서버 시험은 원장님 승인 뒤 — 승인 없음)",
          "unit": "조각 하나",
-         "pass": "만들기 → 고치기 → 보기 → 지우기 기록 · 넣은 것만 지우고 0건 확인",
+         "pass": "만들기 → 고치기 → 보기 → 지우기 기록 · 넣은 것만 지우고 0건 확인 · 실제 자료 건드림 0",
          "src": []
         }
        ],
@@ -4146,7 +4853,7 @@
        "id": "F.C2",
        "name": "실패해도 자료를 잃지 않음",
        "w": 0,
-       "why": "출처: 일곱 가지를 모두 채워야 끝 → 배점 0, 문턱. 저장 실패·끊김·만료 때 '쉬운 말 · 입력 남음'은 V.D2 와 같은 판정이라 여기서 세지 않음(넣지 않은 것에 적음)",
+       "why": "출처: 일곱 가지를 모두 채워야 끝 → 배점 0, 문턱(못 채우면 불합격). 저장 실패·끊김·만료 때 '쉬운 말 · 입력 남음'은 V.D2 와 같은 판정이라 여기서 세지 않음(넣지 않은 것에 적음)",
        "src": [
         {
          "f": "docs/품질_기준.md",
@@ -4181,7 +4888,7 @@
        "id": "F.C3",
        "name": "걸리는 시간을 재서 적음",
        "w": 0,
-       "why": "출처: 일곱 가지를 모두 채워야 끝 → 배점 0, 문턱. 기준 시간(3초·1초) 안인가는 V.D3 와 같은 판정이라 여기서 세지 않음(넣지 않은 것에 적음)",
+       "why": "출처: 일곱 가지를 모두 채워야 끝 → 배점 0, 문턱(못 채우면 불합격). 기준 시간(3초·1초) 안인가는 V.D3 와 같은 판정이라 여기서 세지 않음(넣지 않은 것에 적음)",
        "src": [
         {
          "f": "docs/품질_기준.md",
@@ -4208,7 +4915,7 @@
        "id": "F.C4",
        "name": "어떤 상태에서도 화면이 정리됨",
        "w": 0,
-       "why": "출처: 일곱 가지를 모두 채워야 끝 → 배점 0, 문턱",
+       "why": "출처: 일곱 가지를 모두 채워야 끝 → 배점 0, 문턱(못 채우면 불합격)",
        "src": [
         {
          "f": "docs/품질_기준.md",
@@ -4251,11 +4958,17 @@
        "id": "F.C5",
        "name": "AI 기능은 실제 AI 로 확인",
        "w": 0,
-       "why": "출처: 일곱 가지를 모두 채워야 끝 → 배점 0, 문턱",
+       "why": "출처: 일곱 가지를 모두 채워야 끝 → 배점 0, 문턱(못 채우면 불합격)",
        "src": [
         {
          "f": "docs/품질_기준.md",
          "q": "| 5 | **AI 기능은 실제 AI 로 확인** |",
+         "line": 199,
+         "hits": 1
+        },
+        {
+         "f": "docs/품질_기준.md",
+         "q": "(가상 자료로, 학생 정보를 보내지 않음)",
          "line": 199,
          "hits": 1
         }
@@ -4266,7 +4979,7 @@
          "name": "AI 기능은 실제 AI 로 확인",
          "how": "잴 수단 없음",
          "unit": "AI 를 쓰는 기능 하나",
-         "pass": "실제 AI 결과가 화면에 나온 기록 · 키 없음·실패 때 안내",
+         "pass": "가상 자료로 실제 AI 결과가 화면에 나온 기록 · 학생 정보 보냄 0 · 키 없음·실패 때 안내",
          "src": []
         }
        ],
@@ -4278,7 +4991,7 @@
        "id": "F.C6",
        "name": "더 낫게 고친 점을 대조표에 적음",
        "w": 0,
-       "why": "출처: 일곱 가지를 모두 채워야 끝 → 배점 0, 문턱. '빠진 것 0'은 F.B2a 와 같은 판정이라 여기서 세지 않음(넣지 않은 것에 적음)",
+       "why": "출처: 일곱 가지를 모두 채워야 끝 → 배점 0, 문턱(못 채우면 불합격). '빠진 것 0'은 F.B2a 와 같은 판정이라 여기서 세지 않음(넣지 않은 것에 적음)",
        "src": [
         {
          "f": "docs/품질_기준.md",
@@ -4305,7 +5018,7 @@
        "id": "F.C7",
        "name": "처음 쓰는 선생님이 설명 없이 씀",
        "w": 0,
-       "why": "출처: 일곱 가지를 모두 채워야 끝 → 배점 0, 문턱. U.E1(따라가며 잼)과 방법이 다르다 — 이것은 사진을 보는 판정",
+       "why": "출처: 일곱 가지를 모두 채워야 끝 → 배점 0, 문턱(못 채우면 불합격). U.E1(따라가며 잼)과 방법이 다르다 — 이것은 사진을 보는 판정",
        "src": [
         {
          "f": "docs/품질_기준.md",
@@ -4446,12 +5159,79 @@
        ],
        "checks": [
         {
-         "id": "V.A2.t",
-         "name": "경우 포함",
+         "id": "V.A2.tie",
+         "name": "동점 경우가 대조에 들어 있음",
          "unit": "대조 시험 하나",
          "how": "잴 수단 없음",
-         "pass": "포함",
-         "src": []
+         "pass": "들어 있음",
+         "src": [
+          {
+           "f": "docs/품질_기준.md",
+           "q": "동점·반올림·빈 값·경계(최소·최대) 경우가 대조에 들어 있음",
+           "line": 39,
+           "hits": 1
+          }
+         ]
+        },
+        {
+         "id": "V.A2.round",
+         "name": "반올림 경우가 대조에 들어 있음",
+         "unit": "대조 시험 하나",
+         "how": "잴 수단 없음",
+         "pass": "들어 있음",
+         "src": [
+          {
+           "f": "docs/품질_기준.md",
+           "q": "동점·반올림·빈 값·경계(최소·최대) 경우가 대조에 들어 있음",
+           "line": 39,
+           "hits": 1
+          }
+         ]
+        },
+        {
+         "id": "V.A2.empty",
+         "name": "빈 값 경우가 대조에 들어 있음",
+         "unit": "대조 시험 하나",
+         "how": "잴 수단 없음",
+         "pass": "들어 있음",
+         "src": [
+          {
+           "f": "docs/품질_기준.md",
+           "q": "동점·반올림·빈 값·경계(최소·최대) 경우가 대조에 들어 있음",
+           "line": 39,
+           "hits": 1
+          }
+         ]
+        },
+        {
+         "id": "V.A2.min",
+         "name": "경계(최소) 경우가 대조에 들어 있음",
+         "unit": "대조 시험 하나",
+         "how": "잴 수단 없음",
+         "pass": "들어 있음",
+         "src": [
+          {
+           "f": "docs/품질_기준.md",
+           "q": "동점·반올림·빈 값·경계(최소·최대) 경우가 대조에 들어 있음",
+           "line": 39,
+           "hits": 1
+          }
+         ]
+        },
+        {
+         "id": "V.A2.max",
+         "name": "경계(최대) 경우가 대조에 들어 있음",
+         "unit": "대조 시험 하나",
+         "how": "잴 수단 없음",
+         "pass": "들어 있음",
+         "src": [
+          {
+           "f": "docs/품질_기준.md",
+           "q": "동점·반올림·빈 값·경계(최소·최대) 경우가 대조에 들어 있음",
+           "line": 39,
+           "hits": 1
+          }
+         ]
         }
        ],
        "depth": 3,
@@ -4698,12 +5478,229 @@
        ],
        "checks": [
         {
-         "id": "V.C3.t",
-         "name": "새지 않음",
-         "unit": "서버 동작 하나",
+         "id": "V.C3.log.name",
+         "name": "학생 이름이(가) 기록(로그)(으)로 나가지 않음",
+         "unit": "서버 기록 줄 하나",
          "how": "잴 수단 없음",
          "pass": "0",
-         "src": []
+         "src": [
+          {
+           "f": "docs/품질_기준.md",
+           "q": "학생 이름·번호·비밀값이 기록(로그)·오류 문구·파일 이름·저장소·바깥 서비스(AI 등)로 나가지 않음",
+           "line": 61,
+           "hits": 1
+          }
+         ]
+        },
+        {
+         "id": "V.C3.log.no",
+         "name": "학생 번호이(가) 기록(로그)(으)로 나가지 않음",
+         "unit": "서버 기록 줄 하나",
+         "how": "잴 수단 없음",
+         "pass": "0",
+         "src": [
+          {
+           "f": "docs/품질_기준.md",
+           "q": "학생 이름·번호·비밀값이 기록(로그)·오류 문구·파일 이름·저장소·바깥 서비스(AI 등)로 나가지 않음",
+           "line": 61,
+           "hits": 1
+          }
+         ]
+        },
+        {
+         "id": "V.C3.log.secret",
+         "name": "비밀값이(가) 기록(로그)(으)로 나가지 않음",
+         "unit": "서버 기록 줄 하나",
+         "how": "잴 수단 없음",
+         "pass": "0",
+         "src": [
+          {
+           "f": "docs/품질_기준.md",
+           "q": "학생 이름·번호·비밀값이 기록(로그)·오류 문구·파일 이름·저장소·바깥 서비스(AI 등)로 나가지 않음",
+           "line": 61,
+           "hits": 1
+          }
+         ]
+        },
+        {
+         "id": "V.C3.err.name",
+         "name": "학생 이름이(가) 오류 문구(으)로 나가지 않음",
+         "unit": "오류 응답 하나",
+         "how": "잴 수단 없음",
+         "pass": "0",
+         "src": [
+          {
+           "f": "docs/품질_기준.md",
+           "q": "학생 이름·번호·비밀값이 기록(로그)·오류 문구·파일 이름·저장소·바깥 서비스(AI 등)로 나가지 않음",
+           "line": 61,
+           "hits": 1
+          }
+         ]
+        },
+        {
+         "id": "V.C3.err.no",
+         "name": "학생 번호이(가) 오류 문구(으)로 나가지 않음",
+         "unit": "오류 응답 하나",
+         "how": "잴 수단 없음",
+         "pass": "0",
+         "src": [
+          {
+           "f": "docs/품질_기준.md",
+           "q": "학생 이름·번호·비밀값이 기록(로그)·오류 문구·파일 이름·저장소·바깥 서비스(AI 등)로 나가지 않음",
+           "line": 61,
+           "hits": 1
+          }
+         ]
+        },
+        {
+         "id": "V.C3.err.secret",
+         "name": "비밀값이(가) 오류 문구(으)로 나가지 않음",
+         "unit": "오류 응답 하나",
+         "how": "잴 수단 없음",
+         "pass": "0",
+         "src": [
+          {
+           "f": "docs/품질_기준.md",
+           "q": "학생 이름·번호·비밀값이 기록(로그)·오류 문구·파일 이름·저장소·바깥 서비스(AI 등)로 나가지 않음",
+           "line": 61,
+           "hits": 1
+          }
+         ]
+        },
+        {
+         "id": "V.C3.file.name",
+         "name": "학생 이름이(가) 파일 이름(으)로 나가지 않음",
+         "unit": "내려받는 파일 하나",
+         "how": "잴 수단 없음",
+         "pass": "0",
+         "src": [
+          {
+           "f": "docs/품질_기준.md",
+           "q": "학생 이름·번호·비밀값이 기록(로그)·오류 문구·파일 이름·저장소·바깥 서비스(AI 등)로 나가지 않음",
+           "line": 61,
+           "hits": 1
+          }
+         ]
+        },
+        {
+         "id": "V.C3.file.no",
+         "name": "학생 번호이(가) 파일 이름(으)로 나가지 않음",
+         "unit": "내려받는 파일 하나",
+         "how": "잴 수단 없음",
+         "pass": "0",
+         "src": [
+          {
+           "f": "docs/품질_기준.md",
+           "q": "학생 이름·번호·비밀값이 기록(로그)·오류 문구·파일 이름·저장소·바깥 서비스(AI 등)로 나가지 않음",
+           "line": 61,
+           "hits": 1
+          }
+         ]
+        },
+        {
+         "id": "V.C3.file.secret",
+         "name": "비밀값이(가) 파일 이름(으)로 나가지 않음",
+         "unit": "내려받는 파일 하나",
+         "how": "잴 수단 없음",
+         "pass": "0",
+         "src": [
+          {
+           "f": "docs/품질_기준.md",
+           "q": "학생 이름·번호·비밀값이 기록(로그)·오류 문구·파일 이름·저장소·바깥 서비스(AI 등)로 나가지 않음",
+           "line": 61,
+           "hits": 1
+          }
+         ]
+        },
+        {
+         "id": "V.C3.repo.name",
+         "name": "학생 이름이(가) 저장소(으)로 나가지 않음",
+         "unit": "저장소 파일 하나",
+         "how": "잴 수단 없음",
+         "pass": "0",
+         "src": [
+          {
+           "f": "docs/품질_기준.md",
+           "q": "학생 이름·번호·비밀값이 기록(로그)·오류 문구·파일 이름·저장소·바깥 서비스(AI 등)로 나가지 않음",
+           "line": 61,
+           "hits": 1
+          }
+         ]
+        },
+        {
+         "id": "V.C3.repo.no",
+         "name": "학생 번호이(가) 저장소(으)로 나가지 않음",
+         "unit": "저장소 파일 하나",
+         "how": "잴 수단 없음",
+         "pass": "0",
+         "src": [
+          {
+           "f": "docs/품질_기준.md",
+           "q": "학생 이름·번호·비밀값이 기록(로그)·오류 문구·파일 이름·저장소·바깥 서비스(AI 등)로 나가지 않음",
+           "line": 61,
+           "hits": 1
+          }
+         ]
+        },
+        {
+         "id": "V.C3.repo.secret",
+         "name": "비밀값이(가) 저장소(으)로 나가지 않음",
+         "unit": "저장소 파일 하나",
+         "how": "잴 수단 없음",
+         "pass": "0",
+         "src": [
+          {
+           "f": "docs/품질_기준.md",
+           "q": "학생 이름·번호·비밀값이 기록(로그)·오류 문구·파일 이름·저장소·바깥 서비스(AI 등)로 나가지 않음",
+           "line": 61,
+           "hits": 1
+          }
+         ]
+        },
+        {
+         "id": "V.C3.ext.name",
+         "name": "학생 이름이(가) 바깥 서비스(AI 등)(으)로 나가지 않음",
+         "unit": "바깥으로 나가는 요청 하나",
+         "how": "잴 수단 없음",
+         "pass": "0",
+         "src": [
+          {
+           "f": "docs/품질_기준.md",
+           "q": "학생 이름·번호·비밀값이 기록(로그)·오류 문구·파일 이름·저장소·바깥 서비스(AI 등)로 나가지 않음",
+           "line": 61,
+           "hits": 1
+          }
+         ]
+        },
+        {
+         "id": "V.C3.ext.no",
+         "name": "학생 번호이(가) 바깥 서비스(AI 등)(으)로 나가지 않음",
+         "unit": "바깥으로 나가는 요청 하나",
+         "how": "잴 수단 없음",
+         "pass": "0",
+         "src": [
+          {
+           "f": "docs/품질_기준.md",
+           "q": "학생 이름·번호·비밀값이 기록(로그)·오류 문구·파일 이름·저장소·바깥 서비스(AI 등)로 나가지 않음",
+           "line": 61,
+           "hits": 1
+          }
+         ]
+        },
+        {
+         "id": "V.C3.ext.secret",
+         "name": "비밀값이(가) 바깥 서비스(AI 등)(으)로 나가지 않음",
+         "unit": "바깥으로 나가는 요청 하나",
+         "how": "잴 수단 없음",
+         "pass": "0",
+         "src": [
+          {
+           "f": "docs/품질_기준.md",
+           "q": "학생 이름·번호·비밀값이 기록(로그)·오류 문구·파일 이름·저장소·바깥 서비스(AI 등)로 나가지 않음",
+           "line": 61,
+           "hits": 1
+          }
+         ]
         }
        ],
        "depth": 3,
@@ -4941,11 +5938,34 @@
        ],
        "checks": [
         {
-         "id": "V.D3.t",
-         "name": "3초·1초 안",
-         "unit": "화면·동작 하나",
+         "id": "V.D3.first",
+         "name": "실제 규모(가장 큰 시험 · 가장 많은 학생) 자료로 처음 뜨기 3초 안",
+         "unit": "화면 하나",
          "how": "잴 수단 없음",
-         "pass": "안",
+         "pass": "3초 안",
+         "src": [
+          {
+           "f": "docs/품질_기준.md",
+           "q": "실제 규모(가장 큰 시험·가장 많은 학생)에서 화면이 멈추지 않음. 처음 뜨기 3초, 저장 1초 안",
+           "line": 69,
+           "hits": 1
+          }
+         ]
+        },
+        {
+         "id": "V.D3.save",
+         "name": "실제 규모 자료로 저장 1초 안",
+         "unit": "저장 동작 하나",
+         "how": "잴 수단 없음",
+         "pass": "1초 안",
+         "src": []
+        },
+        {
+         "id": "V.D3.freeze",
+         "name": "실제 규모 자료에서 화면이 멈추지 않음",
+         "unit": "화면 하나",
+         "how": "잴 수단 없음",
+         "pass": "멈춤 0",
          "src": []
         }
        ],
@@ -5182,6 +6202,56 @@
      "split": ""
     },
     {
+     "id": "V.Z",
+     "name": "빠짐없이 잼",
+     "w": 0,
+     "why": "총괄 확정 기준 2절 — 문턱은 건수가 아니라 빠짐없음 → 배점 0, 문턱(어긋나면 불합격)",
+     "src": [
+      {
+       "r": "ui/Kz4Pm8Tq2Wd7Rx5.md",
+       "q": "- 문턱은 건수가 아니라 빠짐없음이다: 코드가 뽑은 대상 수 = 실제로 잰 수.",
+       "line": 13,
+       "hits": 1
+      },
+      {
+       "msg": "msg_bb1aafde0e68",
+       "q": "총괄 기준 13줄 \"코드가 뽑은 대상 수 = 실제로 잰 수\" 를 재는 기준이 없다. 대분류마다 문턱으로 넣는다."
+      }
+     ],
+     "kids": [
+      {
+       "id": "V.Z1",
+       "name": "대상 수 = 잰 수",
+       "w": 0,
+       "why": "위와 같음(어긋나면 불합격)",
+       "src": [
+        {
+         "r": "ui/Kz4Pm8Tq2Wd7Rx5.md",
+         "q": "코드가 뽑은 대상 수 = 실제로 잰 수",
+         "line": 13,
+         "hits": 1
+        }
+       ],
+       "checks": [
+        {
+         "id": "V.Z1.t",
+         "name": "이 대분류 기준마다 코드가 뽑은 대상 수 = 실제로 잰 건 수(서버 동작 × 경우 · 대조 시험 · 자료 표)",
+         "unit": "이 대분류의 기준 하나",
+         "how": "score-all 이 대상 목록(tools/score/targets.mjs 출력)과 잰 결과 줄 수를 기준마다 견줌(아직 안 돌림)",
+         "pass": "같음",
+         "src": []
+        }
+       ],
+       "depth": 3,
+       "parent": "V.Z",
+       "split": ""
+      }
+     ],
+     "depth": 2,
+     "parent": "V",
+     "split": ""
+    },
+    {
      "id": "V.X",
      "name": "총점과 관계없이 불합격(품질_기준 4절 · 7절)",
      "w": 0,
@@ -5203,7 +6273,7 @@
        "id": "V.X1",
        "name": "옛 사이트와 값이 다른데 이유가 적혀 있지 않음",
        "w": 0,
-       "why": "출처: 하나라도 해당하면 불합격 → 배점 0, 문턱",
+       "why": "출처: 하나라도 해당하면 불합격 → 배점 0, 문턱(어긋나면 불합격)",
        "src": [
         {
          "f": "docs/품질_기준.md",
@@ -5257,7 +6327,7 @@
        "id": "V.X3",
        "name": "검수에서 '높음'으로 나온 문제가 열려 있음",
        "w": 0,
-       "why": "출처: 하나라도 해당하면 불합격 → 배점 0, 문턱",
+       "why": "출처: 하나라도 해당하면 불합격 → 배점 0, 문턱(어긋나면 불합격)",
        "src": [
         {
          "f": "docs/품질_기준.md",
@@ -5284,7 +6354,7 @@
        "id": "V.X4",
        "name": "실제 학생 자료를 시험에 씀",
        "w": 0,
-       "why": "출처: 하나라도 해당하면 불합격 → 배점 0, 문턱",
+       "why": "출처: 하나라도 해당하면 불합격 → 배점 0, 문턱(어긋나면 불합격)",
        "src": [
         {
          "f": "docs/품질_기준.md",
@@ -5317,7 +6387,7 @@
        "id": "V.X5",
        "name": "실서버에 가상 자료가 남음",
        "w": 0,
-       "why": "출처: 하나라도 해당하면 불합격 → 배점 0, 문턱",
+       "why": "출처: 하나라도 해당하면 불합격 → 배점 0, 문턱(어긋나면 불합격)",
        "src": [
         {
          "f": "docs/품질_기준.md",
@@ -5348,9 +6418,9 @@
       },
       {
        "id": "V.X6",
-       "name": "시험 뒤 가상 DB·임시 폴더를 지우고 남은 것 0 을 적음",
+       "name": "시험 뒤 가상 DB·임시 폴더를 지우고 띄워 둔 DB 프로그램을 끄며, 무엇을 만들고 무엇을 지웠는지 · 남은 것 0 을 적음",
        "w": 0,
-       "why": "출처: 하나라도 해당하면 불합격 → 배점 0, 문턱",
+       "why": "출처: 하나라도 해당하면 불합격 → 배점 0, 문턱(어긋나면 불합격)",
        "src": [
         {
          "f": "docs/품질_기준.md",
@@ -5368,10 +6438,37 @@
        "checks": [
         {
          "id": "V.X6.t",
-         "name": "시험 뒤 가상 DB·임시 폴더를 지우고 남은 것 0 을 적음",
+         "name": "시험 뒤 가상 DB·임시 폴더를 지우고 띄워 둔 DB 프로그램을 끄며, 무엇을 만들고 무엇을 지웠는지 · 남은 것 0 을 적음",
          "how": "잴 수단 없음",
          "unit": "시험한 일꾼 보고 하나",
-         "pass": "지운 뒤 남은 것 0 적힘",
+         "pass": "만든 것 · 지운 것 · 끈 DB 프로그램 · 남은 것 0 이 적힘",
+         "src": []
+        }
+       ],
+       "depth": 3,
+       "parent": "V.X",
+       "split": ""
+      },
+      {
+       "id": "V.X7",
+       "name": "점수를 올리려고 시험을 느슨하게 하거나 기준을 피해 가지 않음",
+       "w": 0,
+       "why": "출처: 6절 되풀이 셋째 줄 — 배점 0, 문턱(어긋나면 불합격). 화면 기준선은 U.E3a.base, 재는 도구 기준 숫자는 S.R2",
+       "src": [
+        {
+         "f": "docs/품질_기준.md",
+         "q": "| 3 | 개발 워커 | 고침. 점수를 올리려고 시험을 느슨하게 하거나 기준을 피해 가지 않음 |",
+         "line": 148,
+         "hits": 1
+        }
+       ],
+       "checks": [
+        {
+         "id": "V.X7.t",
+         "name": "점수를 올리려고 시험을 느슨하게 하거나 기준을 피해 가지 않음",
+         "how": "기준 커밋과 잰 커밋 사이 git diff 로 지운 expect · 더한 skip · 늘린 한도를 셈(아직 안 돌림)",
+         "unit": "잰 커밋에서 바뀐 시험 파일 하나(tests/ 아래)",
+         "pass": "0",
          "src": []
         }
        ],
@@ -5392,20 +6489,8 @@
  ],
  "excluded": [
   {
-   "what": "품질_기준 E6 옛 사이트와 견주지 않음",
-   "why": "재는 대상이 아니라 판정하는 법에 관한 규칙(판정 기록에 옛 화면 비교를 근거로 쓰지 않음) — 이 점수표의 줄 근거는 잰 값뿐이라 지켜짐. 일꾼 판단",
-   "src": [
-    {
-     "f": "docs/품질_기준.md",
-     "q": "| E6 옛 사이트와 견주지 않음 |",
-     "line": 86,
-     "hits": 1
-    }
-   ]
-  },
-  {
-   "what": "재는 도구의 판단 항목 J1~J5",
-   "why": "총괄 확정 기준은 사진 판정을 일곱 기준 A~G 로 한다(S.J). J1~J5 를 따로 두면 같은 판정을 두 번 셈. 일꾼 판단",
+   "what": "재는 도구의 판단 항목 J1~J5 가운데 J1~J4",
+   "why": "일곱 기준과 같은 판정이라 두 번 세지 않음: J1(같은 정보 뜻으로도 두 번 없음) = 기준 B, J2(주된 일이 머리 오른쪽 주된 단추 하나) = 기준 E, J3(빈 곳마다 까닭) = 기준 F, J4(원장님 말씀 다섯) = 기준 G — 재는 도구 글 자체가 '(B 보완)' 처럼 어느 기준인지 적음. J5(겹침·잘림·빈 상자·못 읽는 글자)는 A~G 에 없어 S.J1.J5 로 넣음. 지켜지는지: S.J1 판정 칸이 A~G 와 J5 를 화면 · 폭마다 따로 받음",
    "src": [
     {
      "f": "tools/ui-score-calc.mjs",
@@ -5417,8 +6502,53 @@
     {
      "f": "tools/ui-score-calc.mjs",
      "c": "80061e6c",
-     "q": "const unscored = Object.entries(j).filter",
-     "line": 214,
+     "q": "J1: \"같은 정보가 뜻으로도 두 번 나오지 않는다(B 보완",
+     "line": 24,
+     "hits": 1
+    },
+    {
+     "f": "tools/ui-score-calc.mjs",
+     "c": "80061e6c",
+     "q": "J2: \"화면의 주된 일이 머리 오른쪽 주된 단추 하나로 있다(E 보완",
+     "line": 25,
+     "hits": 1
+    },
+    {
+     "f": "tools/ui-score-calc.mjs",
+     "c": "80061e6c",
+     "q": "J3: \"남은 빈 곳마다 까닭이 있다(F 보완)\"",
+     "line": 26,
+     "hits": 1
+    },
+    {
+     "f": "tools/ui-score-calc.mjs",
+     "c": "80061e6c",
+     "q": "어긋나지 않는다(G)\"",
+     "line": 27,
+     "hits": 1
+    },
+    {
+     "r": "ui/Fr117Ck4Tz8Wq3N/쳐낸기록.md",
+     "q": "> B. 같은 정보·같은 기능이 한 화면에 두 번 나오지 않는다.",
+     "line": 19,
+     "hits": 1
+    },
+    {
+     "r": "ui/Fr117Ck4Tz8Wq3N/쳐낸기록.md",
+     "q": "> E. 화면마다 주된 단추는 하나, 같은 자리(머리 오른쪽).",
+     "line": 22,
+     "hits": 1
+    },
+    {
+     "r": "ui/Fr117Ck4Tz8Wq3N/쳐낸기록.md",
+     "q": "> F. 빈 곳이 한쪽에 뭉쳐 남지 않는다. 남으면 까닭이 있어야 한다.",
+     "line": 23,
+     "hits": 1
+    },
+    {
+     "r": "ui/Fr117Ck4Tz8Wq3N/쳐낸기록.md",
+     "q": "> G. 원장님이 이미 하신 말씀",
+     "line": 24,
      "hits": 1
     },
     {
@@ -5443,7 +6573,7 @@
   },
   {
    "what": "품질_기준 4절 '학생 이름·번호·비밀값이 밖으로 나감'",
-   "why": "V.C3(새는 곳 0)과 같은 판정 — 두 번 세지 않음",
+   "why": "V.C3(세 가지 값 × 다섯 곳, 15 기준)과 같은 판정 — 두 번 세지 않음",
    "src": [
     {
      "f": "docs/품질_기준.md",
@@ -5455,7 +6585,7 @@
   },
   {
    "what": "품질_기준 4절 '화면 불합격 조건(2절 E1~E6) 가운데 하나라도 어긋남'",
-   "why": "U.E1~U.E5(대분류 사용자 편의 — 소분류 하나라도 만점이 아니면 불합격)와 같은 판정, E6 은 위 첫 줄 — 두 번 세지 않음",
+   "why": "U.E1~U.E5 · U.E6(대분류 사용자 편의 — 끝 분류 하나라도 만점이 아니면 불합격, R.pass)과 같은 판정 — 두 번 세지 않음",
    "src": [
     {
      "f": "docs/품질_기준.md",
@@ -5479,7 +6609,7 @@
   },
   {
    "what": "품질_기준 9절 3 가운데 '기준(처음 뜨기 3초, 저장 1초)보다 느리면'",
-   "why": "V.D3(3초·1초 안)과 같은 판정 — 두 번 세지 않음(남은 '잰 숫자와 잰 방법을 적음'은 F.C3)",
+   "why": "V.D3.first · V.D3.save · V.D3.freeze(실제 규모에서 3초 · 1초 · 멈추지 않음)와 같은 판정 — 두 번 세지 않음(남은 '잰 숫자와 잰 방법을 적음'은 F.C3)",
    "src": [
     {
      "f": "docs/품질_기준.md",
@@ -5491,7 +6621,7 @@
   },
   {
    "what": "품질_기준 9절 6 가운데 '옛 기능 표에서 빠진 것 0'",
-   "why": "F.B2a(빠진 기능 없음)와 같은 판정 — 두 번 세지 않음(남은 '더 낫게 고친 점을 적음'은 F.C6)",
+   "why": "F.B2a.t(기능 지도 legacy 줄 = 기능 하나마다, 메뉴 단위로 대신하지 않음) · F.B2a.table(원본 대조표 줄마다)와 같은 판정 — 두 번 세지 않음(남은 '더 낫게 고친 점을 적음'은 F.C6)",
    "src": [
     {
      "f": "docs/품질_기준.md",
@@ -5502,12 +6632,24 @@
    ]
   },
   {
-   "what": "품질_기준 9절 '조건을 채우려고 기능을 숨기거나 빼지 않는다'",
-   "why": "빼면 F.B2a(빠짐), 숨기면 F.B1.1(들어가기 — 메뉴가 화면 측정 주소 목록에 없음)에서 잡힘 — 같은 판정",
+   "what": "품질_기준 9절 '조건을 채우려고 기능을 숨기거나 빼지 않는다' 첫 문장",
+   "why": "빼면 F.B2a.t · F.B2a.table(기능 하나마다 빠짐), 숨기면 F.B1(기능 하나마다 사람이 쓰는 순서대로 눌러 끝까지 됨 — 단추 하나를 숨겨도 그 기능 줄이 '닿음'이 아님)에서 잡힘 — 같은 판정. 둘째 문장은 아래 줄",
    "src": [
     {
      "f": "docs/품질_기준.md",
      "q": "- 조건을 채우려고 기능을 숨기거나 빼지 않는다.",
+     "line": 204,
+     "hits": 1
+    }
+   ]
+  },
+  {
+   "what": "품질_기준 9절 같은 줄 둘째 문장 '채우기 어려운 조건은 이유를 적어 총괄이 원장님께 보고한다'",
+   "why": "총괄이 원장님께 하는 보고 과정 — 재는 조건이 아님. 일꾼 쪽: 잴 수단 없음 · 못 잰 건을 기준 번호와 까닭으로 결과 보고에 따로 셈(0점도 만점도 아님, 총괄 msg_d5425add749f 5). 지켜지는지: 결과 폴더(총괄 홈 reports/score/<때>/)의 보고에 그 목록이 있음 — 총괄이 2회 대조에서 봄",
+   "src": [
+    {
+     "f": "docs/품질_기준.md",
+     "q": "채우기 어려운 조건은 이유를 적어 총괄이 원장님께 보고한다.",
      "line": 204,
      "hits": 1
     }
@@ -5527,7 +6669,7 @@
   },
   {
    "what": "품질_기준 2절 E 의 판정 바탕(원장님 말씀 세 가지)",
-   "why": "재는 줄이 아니라 E1~E6 을 세운 바탕 — 재는 줄은 U.E1~U.E5 와 위 E6 줄",
+   "why": "재는 줄이 아니라 E1~E6 을 세운 바탕 — 재는 줄은 U.E1~U.E6",
    "src": [
     {
      "f": "docs/품질_기준.md",
@@ -5538,8 +6680,8 @@
    ]
   },
   {
-   "what": "품질_기준 2절 E '\"보기에 좋다\" 같은 느낌은 점수로도 조건으로도 만들지 않는다'",
-   "why": "느낌 점수를 만들지 않는다는 규칙 — 이 표의 줄은 잰 값 · 판정 칸뿐이라 지켜짐(일꾼 판단)",
+   "what": "품질_기준 2절 E '\"보기에 좋다\" 같은 느낌은 점수로도 조건으로도 만들지 않는다' 첫 문장",
+   "why": "느낌을 점수 · 기계 조건 · 총괄 판정 조건으로 만들지 않음. 요구 2 · 8(본 결과 '판정 안 함')은 총괄 판정 칸이 아니라 원장님 판정 칸(S.W1.2 · S.W1.8, 합격 = 원장님이 좋다고 하심)으로 둠 — 느낌을 조건으로 만든 것이 아니라 원장님 말씀을 그대로 받음. 지켜지는지: verify-criteria ④ 가 본 결과가 '판정 안 함'인 줄이 기계 · 총괄 판정 갈래가 아닌지 봄. 같은 줄 둘째 문장(사진과 판정 이유를 붙임)은 S.J1 출처 · 재는 법(판정 까닭)",
    "src": [
     {
      "f": "docs/품질_기준.md",
@@ -5551,7 +6693,7 @@
   },
   {
    "what": "품질_기준 3절 등급 표 네 줄",
-   "why": "100점 총점의 등급 이름 — 이 점수표는 분류마다 만점이 아니면 불합격(원장님 지시 · 총괄 결정)이라 등급을 쓰지 않음",
+   "why": "100점 총점의 등급 이름 — 이 점수표는 끝 분류마다 만점이 아니면 불합격(R.pass)이라 등급을 쓰지 않음",
    "src": [
     {
      "f": "docs/품질_기준.md",
@@ -5580,8 +6722,80 @@
    ]
   },
   {
-   "what": "품질_기준 5절 '누가 언제 매기는가' 표 네 줄",
-   "why": "매기는 과정 — 이 점수표의 대조는 1회 일꾼 기계 · 2회 총괄 · 3회 만든 과정을 모르는 다른 일꾼(총괄 결정)으로 따로 정함",
+   "what": "품질_기준 3절 '메뉴를 여는 것은 등급과 별개로 원장님 승인을 받는다'",
+   "why": "메뉴를 여는 결정 — 재는 조건이 아님. 이 표 만점은 '열어도 됨'이 아니고 끝 조건은 S.W2(원장님이 보시고 좋다고 하심). 지켜지는지: 일꾼은 메뉴를 열지 않음(AGENTS.md '하지 않는 것' — main 에 올리기는 원장님 승인 뒤)",
+   "src": [
+    {
+     "f": "docs/품질_기준.md",
+     "q": "메뉴를 여는 것은 등급과 별개로 원장님 승인을 받는다.",
+     "line": 113,
+     "hits": 1
+    }
+   ]
+  },
+  {
+   "what": "품질_기준 머리글 · 3절 · 6절 · 8절의 옛 목표(총점 97 · 불합격 0 · 여섯 영역 모두 90%)",
+   "why": "100점 표의 목표 — 이 표는 끝 분류 모두 만점(R.pass)이라 더 엄함: R.pass 를 지키면 97 · 90% 는 저절로 넘음. 함께 적힌 9절 상용화 조건은 F.C1~C7, 화면 조건(2절 E)은 U.E1~U.E6",
+   "src": [
+    {
+     "f": "docs/품질_기준.md",
+     "q": "목표를 총점 97·불합격 경우 0·모든 영역 90% 이상으로 올리고",
+     "line": 7,
+     "hits": 1
+    },
+    {
+     "f": "docs/품질_기준.md",
+     "q": "**6절 목표(총점 97 이상 · 불합격 경우 0 · 모든 영역 90% 이상)와 9절 상용화 조건을 모두**",
+     "line": 115,
+     "hits": 1
+    },
+    {
+     "f": "docs/품질_기준.md",
+     "q": "- **목표**(2026-12-09 원장님 지시로 올림, 전에는 90·0·70%)",
+     "line": 152,
+     "hits": 1
+    },
+    {
+     "f": "docs/품질_기준.md",
+     "q": "목표(97 · 불합격 0 · 여섯 영역 모두 90% · 화면 조건 모두 통과): 닿음 / 못 닿음(무엇이 모자람)",
+     "line": 183,
+     "hits": 1
+    }
+   ]
+  },
+  {
+   "what": "품질_기준 머리글 '이미 올린 조각은 새 기준으로 전부 다시 매긴다'",
+   "why": "대상 범위 — 이 표의 대상은 대상 뽑기(tools/score/targets.mjs)가 기능 지도 legacy 줄 전부 · 화면 주소 전부 · 서버 동작 전부를 뽑음(이미 올린 조각 포함). 지켜지는지: S.Z · U.Z · F.Z · V.Z(대상 수 = 잰 수). 지난 점수표를 지우지 않음은 R.records",
+   "src": [
+    {
+     "f": "docs/품질_기준.md",
+     "q": "**이미 올린 조각은 새 기준으로 전부 다시 매긴다**",
+     "line": 8,
+     "hits": 1
+    }
+   ]
+  },
+  {
+   "what": "품질_기준 1절 5 '점수 대상은 조각 … 영역·사이트 점수는 조각 점수를 모아서 낸다'",
+   "why": "100점 표의 모으는 법 — 이 표는 1000점 표 하나(총괄 확정 기준 1절)이고 대상 단위는 기준마다 따로 적음(화면 · 서버 동작 · 기능 지도 줄 등), 통과는 R.pass(끝 분류 모두 만점)라 조각 점수를 모으지 않음. 조각 하나를 대상으로 하는 기준(F.C 등)은 그 기준의 대상 단위 칸에 적음",
+   "src": [
+    {
+     "f": "docs/품질_기준.md",
+     "q": "5. 점수 대상은 **조각**(한 번에 올리는 기능 묶음. 예: 내신 성적 입력)이다.",
+     "line": 17,
+     "hits": 1
+    },
+    {
+     "r": "ui/Kz4Pm8Tq2Wd7Rx5.md",
+     "q": "- 점수표는 1000점 표 하나다",
+     "line": 6,
+     "hits": 1
+    }
+   ]
+  },
+  {
+   "what": "품질_기준 4절 표 '누가 언제 매기는가' 네 줄",
+   "why": "매기는 때 — 이 점수표의 대조는 R.records(1회 일꾼 기계 · 2회 총괄 · 3회 과정을 모르는 검수자)로 따로 정함",
    "src": [
     {
      "f": "docs/품질_기준.md",
@@ -5610,8 +6824,20 @@
    ]
   },
   {
-   "what": "품질_기준 6절 되풀이 표 다섯 줄",
-   "why": "고치기 → 다시 매기기 과정 — 재는 기준이 아님. 셋째 줄('시험을 느슨하게 하거나 기준을 피해 가지 않음')의 화면 기준선 쪽은 U.E3a.base 로 잼",
+   "what": "품질_기준 5절 '점수표는 총괄 폴더 reports/quality/ 에 … 공개 저장소에는 올리지 않음'",
+   "why": "이 표의 결과(사진 포함)는 총괄 홈 reports/score/<때>/ 에 둠(같은 총괄 폴더, 항목 171 지시). 공개 저장소 docs/점수 에는 기준 · 기록만. 지켜지는지: verify-criteria ⑦ 이 docs/점수 아래 사진 파일 0 을 봄. 진행 상황판은 일꾼이 고치지 않음(AGENTS.md 6)",
+   "src": [
+    {
+     "f": "docs/품질_기준.md",
+     "q": "점수표는 총괄 폴더 `reports/quality/` 에 조각·날짜별로 둔다",
+     "line": 138,
+     "hits": 1
+    }
+   ]
+  },
+  {
+   "what": "품질_기준 6절 되풀이 표 가운데 1 · 2 · 4 · 5 줄",
+   "why": "고치기 → 다시 매기기 과정 — 재는 기준이 아님(셋째 줄은 V.X7 로 넣음)",
    "src": [
     {
      "f": "docs/품질_기준.md",
@@ -5623,12 +6849,6 @@
      "f": "docs/품질_기준.md",
      "q": "| 2 | 총괄 |",
      "line": 147,
-     "hits": 1
-    },
-    {
-     "f": "docs/품질_기준.md",
-     "q": "| 3 | 개발 워커 |",
-     "line": 148,
      "hits": 1
     },
     {
@@ -5646,8 +6866,50 @@
    ]
   },
   {
+   "what": "품질_기준 6절 '목표에 닿을 때까지 고치기 → 다시 매기기를 되풀이' · '멈추는 조건'",
+   "why": "되풀이와 멈춤 판단은 총괄 과정 — 재는 조건이 아님. 일꾼 쪽: 판마다 결과를 새 때 폴더로 남김(R.records)이라 '두 번 연속 안 오름'을 볼 수 있음. 지켜지는지: 대조기록.md · 쳐낸기록.md 에 판마다 줄이 덧붙음(verify-criteria ⑦)",
+   "src": [
+    {
+     "f": "docs/품질_기준.md",
+     "q": "**목표에 닿을 때까지 고치기 → 다시 매기기를 되풀이한다.**",
+     "line": 142,
+     "hits": 1
+    },
+    {
+     "f": "docs/품질_기준.md",
+     "q": "- **멈추는 조건**: 목표에 닿음.",
+     "line": 153,
+     "hits": 1
+    }
+   ]
+  },
+  {
+   "what": "품질_기준 6절 '점수보다 원장님 판단이 위다' 가운데 '같은 지적이 다른 조각에도 해당하면 함께 고침 · 기준이 못 잡았으면 기준도 고침'",
+   "why": "'좋다고 하셔야 끝'은 S.W2 로 넣음. 기준도 고침은 S.R1(총괄이 찾은 흠 종류를 재는 항목으로 넣고 고치기 전 사진에서 잡히는지) · R.records(바꾼기록)로 잼. 다른 조각도 함께 고침은 고치는 과정 — 같은 기준이 모든 대상(S.Z 등 빠짐없이)에 걸려 남은 조각도 불합격으로 나옴",
+   "src": [
+    {
+     "f": "docs/품질_기준.md",
+     "q": "- **점수보다 원장님 판단이 위다.**",
+     "line": 154,
+     "hits": 1
+    }
+   ]
+  },
+  {
+   "what": "품질_기준 6절 '실서버에 올리는 것은 되풀이와 별개로 계속 원장님 승인을 받는다'",
+   "why": "배포 승인 — 재는 조건이 아님. 지켜지는지: 일꾼은 main 에 올리기 · 서버 함수 배포를 하지 않음(AGENTS.md '하지 않는 것')",
+   "src": [
+    {
+     "f": "docs/품질_기준.md",
+     "q": "- 실서버에 올리는 것은 되풀이와 별개로 계속 원장님 승인을 받는다.",
+     "line": 156,
+     "hits": 1
+    }
+   ]
+  },
+  {
    "what": "품질_기준 7절 첫 줄(적용 범위: 모든 기능)",
-   "why": "적용 범위 — 대상 뽑기(tools/score/targets.mjs)가 기능 지도 legacy 줄 전부를 대상으로 함",
+   "why": "적용 범위 — 대상 뽑기(tools/score/targets.mjs)가 기능 지도 legacy 줄 전부를 대상으로 함. 지켜지는지: F.Z(대상 수 = 잰 수)",
    "src": [
     {
      "f": "docs/품질_기준.md",
@@ -5658,8 +6920,26 @@
    ]
   },
   {
-   "what": "S.W1 요구 9번",
-   "why": "S.X3 와 같은 판정 — 같은 판정을 두 번 세지 않음(재는 도구의 판단 J1~J5 를 뺀 것과 같은 규칙). 그 이름이 docs/ui-score/없앤이름.json 에 있어 S.X3 이 화면마다 잼",
+   "what": "총괄 확정 기준 5절 일의 차례(세 장 먼저 · 실전특강 먼저)",
+   "why": "무엇부터 입히는가 — 재는 조건이 아님. 지켜지는지: 화면 대상은 세 장부터 잼(총괄 msg_1681d23c79aa), 다른 메뉴로 넓히는 지시는 총괄이 줌",
+   "src": [
+    {
+     "r": "ui/Kz4Pm8Tq2Wd7Rx5.md",
+     "q": "- 화면은 세 장(홈 · 생기부 진단 · 내신 성적 입력)이 3절을 통과하고 원장님이 보신 뒤에만 다른 메뉴에 입힌다.",
+     "line": 29,
+     "hits": 1
+    },
+    {
+     "r": "ui/Kz4Pm8Tq2Wd7Rx5.md",
+     "q": "- 메뉴에 입힐 때는 실전특강이 먼저(원장님 지시).",
+     "line": 30,
+     "hits": 1
+    }
+   ]
+  },
+  {
+   "what": "S.W1 요구 9번(목록 20줄 · 본 결과 갈래 그 밖(총괄 홈 파일))",
+   "why": "S.X3 와 같은 판정 — 두 번 세지 않음: docs/ui-score/없앤이름.json 의 '그림 글자(이모지)' 줄(re \\p{Extended_Pictographic}, where all)을 S.X3 이 화면마다 잼",
    "src": [
     {
      "msg": "msg_5bdf196454ea",
@@ -5668,8 +6948,8 @@
    ]
   },
   {
-   "what": "S.W1 요구 17번",
-   "why": "S.X3 와 같은 판정 — 같은 판정을 두 번 세지 않음(재는 도구의 판단 J1~J5 를 뺀 것과 같은 규칙). 그 이름이 docs/ui-score/없앤이름.json 에 있어 S.X3 이 화면마다 잼",
+   "what": "S.W1 요구 17번(목록 33줄 · 본 결과 갈래 그 밖(총괄 홈 파일))",
+   "why": "S.X3 와 같은 판정 — 두 번 세지 않음: docs/ui-score/없앤이름.json 의 '입시(위 띠 묶음 이름표)' 줄(where top)을 S.X3 이 화면마다 잼",
    "src": [
     {
      "msg": "msg_5bdf196454ea",
@@ -5678,12 +6958,82 @@
    ]
   },
   {
-   "what": "S.W1 요구 23번",
-   "why": "S.X3 와 같은 판정 — 같은 판정을 두 번 세지 않음(재는 도구의 판단 J1~J5 를 뺀 것과 같은 규칙). 그 이름이 docs/ui-score/없앤이름.json 에 있어 S.X3 이 화면마다 잼",
+   "what": "S.W1 요구 44번(목록 90줄 · 본 결과 갈래 그 밖(총괄 홈 파일))",
+   "why": "R.widths 와 같은 판정 — 두 번 세지 않음: 잴 폭이 두 폭이라는 말씀 — 화면 기준마다 대상 단위가 '폭 1707 또는 390'(규칙 R.widths)",
    "src": [
     {
-     "msg": "msg_5bdf196454ea",
-     "q": "요구 9 · 17 · 23번은 S.X3(없앤 이름)과 같은 판정이다."
+     "msg": "msg_bb1aafde0e68",
+     "q": "화면 대조 대상이 아니면 어디서 재는지(다른 대분류의 기준 번호)를 적고, 없으면 만든다."
+    }
+   ]
+  },
+  {
+   "what": "S.W1 요구 45번(목록 91줄 · 본 결과 갈래 본 결과 없음)",
+   "why": "S.W4 와 같은 판정 — 두 번 세지 않음: 원장님께 보이는 사진 꼴 — 화면 대조가 아니라 보내는 사진을 재는 S.W4",
+   "src": [
+    {
+     "msg": "msg_bb1aafde0e68",
+     "q": "화면 대조 대상이 아니면 어디서 재는지(다른 대분류의 기준 번호)를 적고, 없으면 만든다."
+    }
+   ]
+  },
+  {
+   "what": "S.W1 요구 46번(목록 92줄 · 본 결과 갈래 그 밖(총괄 홈 파일))",
+   "why": "S.J1 와 같은 판정 — 두 번 세지 않음: 통과를 쉽게 주지 말고 기준마다 대 보라는 말씀 — 총괄 사진 판정 S.J1(일곱 기준 · J5)",
+   "src": [
+    {
+     "msg": "msg_bb1aafde0e68",
+     "q": "화면 대조 대상이 아니면 어디서 재는지(다른 대분류의 기준 번호)를 적고, 없으면 만든다."
+    }
+   ]
+  },
+  {
+   "what": "S.W1 요구 47번(목록 93줄 · 본 결과 갈래 어김)",
+   "why": "S.W3 와 같은 판정 — 두 번 세지 않음: 100 미만 화면을 보이지 않음 — S.W3",
+   "src": [
+    {
+     "msg": "msg_bb1aafde0e68",
+     "q": "화면 대조 대상이 아니면 어디서 재는지(다른 대분류의 기준 번호)를 적고, 없으면 만든다."
+    }
+   ]
+  },
+  {
+   "what": "S.W1 요구 48번(목록 94줄 · 본 결과 갈래 그 밖(총괄 홈 파일))",
+   "why": "R.pass 와 같은 판정 — 두 번 세지 않음: 기능 구현 · 사용자 편의도 만점이 아니면 날림 — 규칙 R.pass(끝 분류 하나라도 만점이 아니면 그 대분류 불합격, 네 대분류 모두)",
+   "src": [
+    {
+     "msg": "msg_bb1aafde0e68",
+     "q": "화면 대조 대상이 아니면 어디서 재는지(다른 대분류의 기준 번호)를 적고, 없으면 만든다."
+    }
+   ]
+  },
+  {
+   "what": "S.W1 요구 49번(목록 95줄 · 본 결과 갈래 그 밖(총괄 홈 파일))",
+   "why": "R.records 와 같은 판정 — 두 번 세지 않음: 산정 근거 · 쳐낸 근거를 모두 기록 — 규칙 R.records(출처 · 쳐낸기록 · 바꾼기록, 덧붙이기만)",
+   "src": [
+    {
+     "msg": "msg_bb1aafde0e68",
+     "q": "화면 대조 대상이 아니면 어디서 재는지(다른 대분류의 기준 번호)를 적고, 없으면 만든다."
+    }
+   ]
+  },
+  {
+   "what": "S.W1 요구 50번(목록 96줄 · 본 결과 갈래 그 밖(총괄 홈 파일))",
+   "why": "R.records 와 같은 판정 — 두 번 세지 않음: 대조 3회 이상 기록 — 규칙 R.records(대조기록.md: 1회 일꾼 · 2회 총괄 · 3회 검수)",
+   "src": [
+    {
+     "msg": "msg_bb1aafde0e68",
+     "q": "화면 대조 대상이 아니면 어디서 재는지(다른 대분류의 기준 번호)를 적고, 없으면 만든다."
+    }
+   ]
+  },
+  {
+   "what": "S.W1 요구 53번(목록 104줄 · 본 결과 갈래 그 밖(총괄 홈 파일))",
+   "why": "R.records 와 같은 판정 — 두 번 세지 않음: 점수표를 다시 짜고 미달을 돌려보냄 — 규칙 R.records(쳐낸기록.md 가 총괄이 돌려보낸 것을 덧붙임)",
+   "src": [
+    {
+     "msg": "msg_bb1aafde0e68",
+     "q": "화면 대조 대상이 아니면 어디서 재는지(다른 대분류의 기준 번호)를 적고, 없으면 만든다."
     }
    ]
   }
@@ -5722,8 +7072,8 @@
  ],
  "targets": {
   "command": "WHUB_TEST_SLOT=<자리> node tools/score/targets.mjs <out>",
-  "at": "2026-12-18T19:20:43.591Z",
-  "commit": "caa070e2",
+  "at": "2026-12-18T19:56:34.246Z",
+  "commit": "a80970a9",
   "counts": [
    {
     "name": "서버 동작(handler 가 싣는 수)",
