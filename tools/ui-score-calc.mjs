@@ -217,7 +217,7 @@ export function scoreScreen(name, p, judge = {}, kind = "") {
   if ((p.menuHit ?? []).length) { C = Math.max(0, C - 5); instant.push(`위 메뉴 겹침·닿지 않음 ${p.menuHit.length}곳`); add("C", `위 메뉴 겹침·닿지 않음(M1)`, p.menuHit); }
   if (kind === "모음" && narrow && p.stuck) { F = Math.max(0, F - 5); add("F", `모음 화면이 좁은 폭에서 제목 줄(${p.stuck}px)이 굳어 남고 본문만 굴러감(M3 — 쪽 전체가 굴러가야 함)`); }
   for (const x of p.actAlone ?? []) { D -= 3; add("D", `줄 끝 할 일 글 "${x.act}"이 홀로 다음 줄로 내려감(M4)`, [x.sel]); }
-  for (const x of p.selEdge ?? []) { D -= 3; add("D", `표 칸 안 고르기가 칸 금에 붙음(N1 — 오른쪽 틈 ${x.gap}px, 4px 아래)`, [x.sel]); }
+  for (const x of p.selEdge ?? []) { D -= 3; add("D", `표 칸 안 고르기가 칸을 넘어 꺾쇠가 칸 금에 붙음(N1 — ${-x.gap}px 넘침)`, [x.sel]); }
   for (const x of p.emptyCols ?? []) { F = Math.max(0, F - 3); add("F", `표 칸 "${x.head}" 가 표 폭 ${x.pct}%를 차지하는데 모든 줄이 빈 칸(N2 — 15% 넘음)`, [x.sel]); }
   if ((p.selLooks ?? []).length > 1) { A = Math.max(0, A - 2); add("A", `거름 줄 · 제목 줄 고르기 글자 꼴 ${p.selLooks.length}가지(N3)`, p.selLooks); }
   if (narrow) for (const x of p.tableRoll ?? []) { F = Math.max(0, F - 5); add("F", `좁은 폭에서 표 상자가 본문과 따로 세로로 굴러감(P1 — ${x.sh}/${x.ch}px)`, [x.sel]); }

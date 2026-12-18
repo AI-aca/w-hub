@@ -107,7 +107,7 @@ export function uiProbe2(): Probe2Out {
   for (const m of document.querySelectorAll("main a[href], main button")) {
     if (!vis(m) || !/^(모두|전체) 보기/.test(words(m))) continue;
     const box = m.closest("section, .card");
-    const head = box?.querySelector(".ht-n, .ch, h3, h4");
+    const head = box?.querySelector(".ht-n") ?? box?.querySelector(".ch, h3, h4");
     const n = Number((head ? words(head) : "").match(/\d[\d,]*/)?.[0]?.replace(/,/g, "") ?? NaN), li = box ? [...box.querySelectorAll("li")].filter(vis).length : 0;
     if (li && n === li) moreAll.push({ sel: sel(m), n, li });
   }
@@ -129,13 +129,13 @@ export function uiProbe2(): Probe2Out {
   // M3 굳은 제목 줄: 본문만 굴러가고 제목 줄(.head)은 남는가 · 그 높이
   const ct = document.querySelector<HTMLElement>("main .content"), hd = document.querySelector("main .head");
   const stuck = !!ct && !!hd && /auto|scroll/.test(cs(ct).overflowY) && ct.scrollHeight > ct.clientHeight + 1 ? r0(R(hd).height) : 0;
-  // N1 칸 안 고르기가 칸 금에 붙음(꺾쇠가 있는 고르기의 오른쪽 끝이 칸 오른쪽 금 4px 안 · 넘침)
-  const selEdge: unknown[] = [];
+  // N1 칸 안 고르기가 칸을 넘어 꺾쇠가 칸 금에 붙음(고르기 오른쪽 끝이 칸 오른쪽 금 밖). 표 · 칸마다 하나로 셈
+  const selEdge: unknown[] = [], seenCol = new Set<string>();
   for (const s of document.querySelectorAll("main table select")) {
-    const td = s.closest("td");
-    if (!vis(s) || !td || cs(s).backgroundImage === "none") continue;
-    const d = R(td).right - R(s).right;
-    if (d < 4) selEdge.push({ sel: sel(s), gap: r0(d) });
+    const td = s.closest("td"), t = s.closest("table");
+    if (!vis(s) || !td || !t) continue;
+    const d = R(td).right - R(s).right, th = t.querySelector("thead tr")?.children[(td as HTMLTableCellElement).cellIndex], key = `${sel(t)}|${th ? words(th) : (td as HTMLTableCellElement).cellIndex}`;
+    if (d < -1 && !seenCol.has(key)) { seenCol.add(key); selEdge.push({ sel: `${sel(t)} 칸 "${th ? words(th) : ""}"`, gap: r0(d) }); }
   }
   // N2 표 폭을 크게(15% 넘게) 차지하는데 모든 줄이 빈 칸
   const emptyCols: unknown[] = [];
