@@ -39,6 +39,8 @@ test("화면 점수표 측정", async ({ page, request }) => {
       await expect(page.locator("main.main .loading, main.main[aria-busy=true]")).toHaveCount(0, { timeout: 20_000 }).catch(() => {});
       await page.mouse.move(-10, -10); // 사진에 마우스 올림 모양이 남지 않게(마우스를 창 밖으로)
       await page.waitForTimeout(700);
+      // 읽는 중(본문 옅게 data-net · 띠 .net-bar)이 끝난 뒤에만 찍는다 — 읽는 중에 찍힌 사진은 글자가 옅어 판정을 그르친다(043214 내신 KPI 회색)
+      await page.waitForFunction(() => !document.querySelector("main.main[data-net], main.main[aria-busy=true], .net-bar"), null, { timeout: 20_000 }).catch(() => {});
       mkdirSync(`${OUT}/shots`, { recursive: true });
       const shot = `${OUT}/shots/${name}-${w}.png`;
       await page.screenshot({ path: shot });
