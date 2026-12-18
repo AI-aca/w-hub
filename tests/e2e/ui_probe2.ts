@@ -260,12 +260,13 @@ export function uiProbe2(): Probe2Out {
     if (new Set(kids.map(nRows)).size > 1) cardRows.push({ sel: sel(p), cls: String(kids[0].className), rows: kids.map((k) => `${words(k).slice(0, 24)}: ${nRows(k)}줄`) });
   }
   // 굴림 상자 안 가로 넘침(총괄 결정 msg_3fc3ca681ba9 — 넘침이 어느 굴림 상자 안으로 숨든 같은 흠): 문서 밖 모든 굴림 상자(overflow-x auto · scroll)의 scrollWidth − clientWidth.
-  //   뺀 것: 표를 옆으로 미는 상자(.tbox · .gridwrap). 옆으로 미는 줄로 만든 것(더 있음 흐림을 다는 줄 — layout.ts MORE_SEL 의 탭 · 고르기 묶음 · 단추 묶음 · 칩 줄, 390 위 메뉴 줄)은 따로 적고 셈에서 뺌
-  const SIDE = ".tabs, .seg, .top .msub, .hacts, .hchips, header.top nav.menu";
+  //   뺀 것: 표를 옆으로 미는 상자(.tbox · .gridwrap). 옆 밀림 줄(총괄 판정 msg_b8af87532356)은 (1) 공용 틀 표시 data-more(layout.ts markMore — 옆 밀림 줄로 등록한 줄에만 붙음)가
+  //   l · r 로 붙어 있고 (2) 더 있음 표시(끝 흐림 = mask-image)가 실제로 걸려 있을 때만 따로 적고 셈에서 뺌. 종류 이름으로 빼지 않음 — 표시가 없거나 흐림이 없는 줄의 넘침은 셈
   const boxOver: unknown[] = [], sideRows: unknown[] = [];
   for (const e of document.querySelectorAll("body *")) {
     if (!vis(e) || !/auto|scroll/.test(cs(e).overflowX) || e.scrollWidth <= e.clientWidth + 1 || e.matches(".tbox, .gridwrap")) continue;
-    (e.matches(SIDE) ? sideRows : boxOver).push({ sel: sel(e), over: e.scrollWidth - e.clientWidth });
+    const s = cs(e), fade = [s.maskImage, s.getPropertyValue("-webkit-mask-image")].some((m) => m && m !== "none");
+    ((/[lr]/.test(e.getAttribute("data-more") ?? "") && fade) ? sideRows : boxOver).push({ sel: sel(e), over: e.scrollWidth - e.clientWidth });
   }
   return { actWords, actAlone, rowEdges, vLines, cardSets, moreAll, menuHit, headInfo, stuck, selEdge, emptyCols, selLooks, tableRoll, stickNotFirst, headFloat, condSum, loading, topBars, sideTitle,
     hideRoom, barNoPct, firstTask, stackGaps, rightShort, stickArea, inputLate, cardRows, boxOver, sideRows };

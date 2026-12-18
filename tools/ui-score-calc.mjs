@@ -256,7 +256,7 @@ export function scoreScreen(name, p, judge = {}, kind = "") {
   const low = Object.entries(items).filter(([k, x]) => x < MAX[k] * RULE.ITEM_MIN).map(([k]) => k);
   if (!kind) unscored.push("화면 종류");
   const verdict = env.length ? "잴 수 없음(환경 알림)" : leftover.length ? "잴 수 없음(사진 상태)" : instant.length ? "즉시 불합격" : unscored.length ? "판정 보류(미채점)" : total < RULE.PASS_TOTAL || low.length || judgeNo.length ? "불합격" : "합격";
-  return { name, w: p.w, kind, route: p.route ?? "", total, items, max: MAX, verdict, instant, unscored, judge: j, violations: v, shot: p.shot, fill: 100 - (p.screenBlank ?? 0) };
+  return { name, w: p.w, kind, route: p.route ?? "", total, items, max: MAX, verdict, instant, unscored, judge: j, violations: v, shot: p.shot, fill: 100 - (p.screenBlank ?? 0), side: p.sideRows ?? null };
 }
 
 /** 여러 화면을 같이 넣으면: 같은 폭에서 종류마다 모양을 합쳐 가짓수를 다시 센다 · 표 머리·줄 높이·머리 꼴이 화면끼리 같은가 */
@@ -305,6 +305,8 @@ export function toMd(res, cross) {
   for (const r of res) L.push(`| ${r.name}@${r.w} | **${r.total}** | ${r.items.A}/20 | ${r.items.B}/15 | ${r.items.C}/15 | ${r.items.D}/15 | ${r.items.E}/10 | ${r.items.F}/15 | ${r.items.T}/10 | ${r.verdict} |`);
   for (const r of res) {
     L.push("", `## ${r.name}@${r.w} — ${r.total}점 · ${r.verdict}`, "", `주소: ${r.route} · 화면 종류: ${r.kind || "없음"} · 사진: ${r.shot} · 내용이 본문 높이를 채운 비율 ${r.fill ?? "-"}%(값으로만, 판정에 안 씀 — 총괄 12-19)`);
+    // 옆 밀림 줄(더 있음 표시가 보여 가로 넘침 셈에서 뺀 줄 — 총괄 판정 msg_b8af87532356): 개수 · 넘친 px. 몇 개까지인지는 사진 판정
+    if (r.side) L.push("", `옆 밀림 줄 ${r.side.length}개${r.side.length ? `: ${r.side.map((x) => `${x.sel} ${x.over}px`).join(" · ")}` : ""}`);
     if (r.instant.length) L.push("", `즉시 불합격: ${r.instant.join(" / ")}`);
     if (r.unscored.length) L.push("", `미채점(판단 칸): ${r.unscored.join(", ")}`);
     L.push("", "| 항목 | 어긋남 | 요소(선택자·값) |", "|---|---|---|");
