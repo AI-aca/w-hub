@@ -146,6 +146,15 @@ export async function askLeave(): Promise<boolean> {
   for (const x of GUARDS) if (x.dirty()) x.discard();
   return true;
 }
+/** 주소를 바꾸지 않고(조건만 바꿔 적는 keepQ 등) 화면 안에서 old → now 로 옮기려 할 때: 그 바뀜으로 사라질 고친 것(guardLeave)이 있으면 같은 물음.
+ *  [버리고 옮기기]면 그 고친 것을 버리고 true, [머무르기]면 false(부른 쪽이 고르기를 되돌린다). hashchange 를 거치지 않는 고르기(예: 온라인 진단 시험지 칸)용 */
+export async function askLeaveFor(old: string, now: string, title = "화면을 옮길까요?"): Promise<boolean> {
+  const gs = GUARDS.filter((g) => g.dirty() && g.leaves(old, now));
+  if (!gs.length) return true;
+  if (!await ask(title, gs[0].msg, "버리고 옮기기", "머무르기")) return false;
+  for (const g of gs) g.discard();
+  return true;
+}
 let leaving = false;
 // 기록 칸 번호(history.state.wIdx): 화면을 못 옮기게 되돌릴 때 링크 이동이면 뒤로 한 칸, 뒤로·앞으로 가기면 온 만큼 반대로 — 기록이 꼬이지 않게(#163 확인 검수 N2)
 //   주소를 바꿔 적는 곳은 route.ts replaceHash 로(번호를 지우지 않음 — 검수 L1). 되돌리는 중 표시(reverting)는 되돌아갈 주소이고, 그 주소로 온 이동만 되돌림으로 친다(되돌림이 안 일어나도 표시가 남아 다음 이동을 묻지 않고 넘기지 않게)
