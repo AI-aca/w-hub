@@ -199,7 +199,9 @@ export function uiProbe(): ProbeOut {
     const hs = cs(head.cells[0]);
     tables.push({ sel: sel(t), kind: t.matches(".g") ? "g" : "t", rows: body.length, thH: Math.round(head.getBoundingClientRect().height), tdH: tdh,
       thStyle: `${px(hs.fontSize)}/${hs.fontWeight}/${hs.color}/${hs.backgroundColor}`, vlines: vl, vcolor, cols, gaps,
-      blankRight: br.width > 0 && isFinite(right) ? Math.round(((br.right - right) / br.width) * 100) : 0, boxW: Math.round(br.width) });
+      blankRight: br.width > 0 && isFinite(right) ? Math.round(((br.right - right) / br.width) * 100) : 0, boxW: Math.round(br.width),
+      // 표 상자 안 가로 밀림(총괄 12-19): 밀리면 이름 칸 고정(sticky) · 더 있음 표시(data-more) · 목록 표는 좁은 폭 차례(data-narrow)가 있는가
+      xs: ["auto", "scroll"].includes(cs(box).overflowX) && box.scrollWidth - box.clientWidth > 1 ? { stick: [...(body[0]?.cells ?? [])].some((c) => cs(c).position === "sticky"), more: !!(box as HTMLElement).dataset.more, narrow: t.hasAttribute("data-narrow") } : null });
   }
 
   // ── 머리의 주된 단추(E): 머리 안 채운 단추 수와 자리, 머리 밖 주된 단추
@@ -215,7 +217,6 @@ export function uiProbe(): ProbeOut {
     }
   }
   const priOut = [...document.querySelectorAll("main .content .btn.pri")].filter((b) => vis(b) && !inDialog(b)).map(sel);
-
   // ── 빈 곳(F): 나란히 놓인 칸(같은 줄 격자·가로 줄)의 아래 빈 높이
   const blanks: unknown[] = [];
   const filledBottom = (el: Element): number => {
@@ -244,7 +245,6 @@ export function uiProbe(): ProbeOut {
       }
     }
   }
-
   // ── 글자 크기(T) · 글자 잘림 · 가로 넘침(즉시 불합격)
   const sizes: Record<string, number> = {}, small: unknown[] = [], clipped: unknown[] = [];
   for (const el of document.querySelectorAll("body *")) {

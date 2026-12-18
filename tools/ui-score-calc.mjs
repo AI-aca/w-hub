@@ -158,6 +158,14 @@ export function scoreScreen(name, p, judge = {}, kind = "") {
     const a = c.tdAlign || c.thAlign;
     if (a && a !== "center" && a !== "empty" && !c.wrap && !RULE.LONG_TEXT.test(c.head)) { D -= 3; add("D", `${label}: ${a}(기본은 가운데, 긴 글 칸만 왼쪽)`); }
   }
+  // 표 상자 안 가로 밀림(총괄 결정 12-19 msg_0380becd7d17): 밀리는 표는 이름 칸 고정(sticky)과 '더 있음' 표시(data-more — 오른쪽 끝 흐림 한 가지)가 있어야 하고,
+  //   목록 표(table.t)는 좁은 폭 차례(공용 표 opt.narrow → data-narrow) 없이 밀리면 어긋남. 표마다 5점
+  for (const t of p.tables) {
+    const x = t.xs;
+    if (!x) continue;
+    const miss = [t.kind === "t" && !x.narrow ? "좁은 폭 차례 없음" : "", x.stick ? "" : "이름 칸 고정 없음", x.more ? "" : "더 있음 표시 없음"].filter(Boolean);
+    if (miss.length) { D -= 5; add("D", `${t.kind === "g" ? "입력 표" : "목록 표"}가 상자 안에서 가로로 밀림: ${miss.join(" · ")}`, [t.sel]); }
+  }
   D = Math.max(0, D);
   // E 주된 단추(10)
   let E = 0;
