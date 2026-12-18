@@ -37,12 +37,13 @@ export function computeAlerts(inp: AInput): Alert[] {
   const { cfg } = inp, R = cfg.rep;
   const { weeks, weekOf } = weeksOf(inp.sessions);
   const sess = new Map(inp.sessions.map((s) => [s.id, s]));
+  const when = new Map(inp.sessions.map((s) => [s.id, s.on_date + s.start_t]));
   const cell = new Map(inp.cells.map((c) => [`${c.session_id}:${c.class_id}`, c]));
   const stu = new Map(inp.students.filter((s) => s.class_id != null).map((s) => [s.student_id, s]));
   const subj = new Map(inp.subjects.map((s) => [s.id, s]));
   const ser = new Map<string, Map<number, Entry>>();
   const recs = inp.records.filter((r) => stu.has(r.student_id) && weekOf.has(r.session_id))
-    .sort((a, b) => { const x = sess.get(a.session_id)!, y = sess.get(b.session_id)!; return (x.on_date + x.start_t).localeCompare(y.on_date + y.start_t); });
+    .sort((a, b) => { const x = when.get(a.session_id)!, y = when.get(b.session_id)!; return x < y ? -1 : x > y ? 1 : 0; }); // "날짜시각"은 글자 차례 그대로(localeCompare 보다 훨씬 빠르고 차례 같음 — 기록 수천 줄)
   for (const r of recs) {
     const c = cell.get(`${r.session_id}:${r.class_id}`);
     if (!c || c.subject_id == null || !subj.has(c.subject_id)) continue;
