@@ -3,11 +3,12 @@
 //   그림 이름은 dg-…(일일보고의 d-… 와 겹치지 않게). 그림은 tests/e2e/guide_steps.ts 가 가상 자료로 찍는다(npm run guide:clips).
 //   학생이 응시 화면에서 하는 일(d-student)은 선생님이 학생에게 보여 줄 수 있게 한 일로 둔다(응시 화면은 로그인 없는 ?diag=1 — [그 화면으로 가기]는 응시 관리).
 //   왼쪽 목록 아래 칸 '사용 안내' 줄과 위 띠 [사용 안내]가 이 글을 '이 메뉴 사용법 · 온라인 진단'으로 연다.
-import { href, type Route } from "../../shared/core/route";
+import { href, withQ, type Route } from "../../shared/core/route";
 import type { MenuGuide } from "./content";
 
 const to = (...parts: string[]) => (cur: Route) => ({ menu: "diag", href: href(cur.ws, "diag", ...parts) });
 const DG = "scores_diag";
+const avgTab = (cur: Route) => ({ menu: "diag", href: withQ(href(cur.ws, "diag", "settings"), { t: "avg" }) }); // 설정의 [학급 평균] 탭(view.ts 주소 조건 t=avg)
 
 export const DIAG_MENUS: Record<string, MenuGuide> = {
   diag: { name: "온라인 진단", tasks: [
@@ -54,16 +55,16 @@ export const DIAG_MENUS: Record<string, MenuGuide> = {
       { text: "왼쪽 [응시 기록]에서 위 [응시 연도]·[학년]으로 좁힙니다.", clip: "dg-rec-1", go: to("attempts") },
       { text: "줄을 누르면 이름·학년·학급·응시일을 고치는 창이 뜹니다. 고친 뒤 [저장]을 누릅니다. 그 기록을 지우려면 창의 [삭제]를 누릅니다.", clip: "dg-rec-2", go: to("attempts") },
       { text: "여럿을 지울 때는 줄 앞 칸을 고르거나 [보이는 N건 모두 고르기]를 누른 뒤 [고른 N건 삭제]를 누릅니다.", clip: "dg-rec-3", go: to("attempts") },
-      { text: "지운 기록은 [삭제한 기록 보기]를 누르고 줄 앞 칸으로 골라 [고른 N건 되살리기]를 누르면 되살아납니다.", clip: "dg-rec-4", go: to("attempts") },
+      { text: "지운 기록은 [삭제한 기록 보기]를 누르고 줄 앞 칸으로 골라 [고른 N건 되살리기]를 누르면 되살아납니다. 2건 이상 한 번에 지운 것은 위 '한 번에 삭제한 묶음' 카드에서 '묶음 되살리기'로 한꺼번에, '펼치기'를 누른 뒤 하나씩 되살립니다.", clip: "dg-rec-4", go: to("attempts") },
     ] },
     { id: "d-avg", title: "학급 평균 정하기 — 학급 추천의 기준", need: { area: DG, role: "editor" }, steps: [
       { text: "왼쪽 맨 아래 [온라인 진단 설정]에서 [학급 평균] 탭을 누르고 [학년]을 고릅니다. 칸 위 회색 글자가 그 학급 학생 기록의 실제 평균입니다.", clip: "dg-avg-1", go: to("settings") },
-      { text: "영역 점수를 고치면 Total 이 영역 합으로 다시 채워집니다. Total 만 따로 정하려면 영역을 다 고친 뒤 Total 을 고칩니다.", clip: "dg-avg-2", go: to("settings") },
-      { text: "[실제 평균 넣기]로 실제 평균을 한꺼번에 채울 수도 있습니다. 다 고쳤으면 머리의 [저장]을 누릅니다.", clip: "dg-avg-3", go: to("settings") },
+      { text: "영역 점수를 고치면 Total 이 영역 합으로 다시 채워집니다. Total 만 따로 정하려면 영역을 다 고친 뒤 Total 을 고칩니다.", clip: "dg-avg-2", go: avgTab },
+      { text: "[실제 평균 넣기]로 실제 평균을 한꺼번에 채울 수도 있습니다. 다 고쳤으면 머리의 [저장]을 누릅니다.", clip: "dg-avg-3", go: avgTab },
     ] },
     { id: "d-report", title: "성적표 보고 인쇄하기", need: { area: DG, role: "viewer" }, steps: [
       { text: "왼쪽 [성적표]에서 학생 줄의 [보기]를 누르면 성적표가 큰 창으로 열립니다.", clip: "dg-rep-1", go: to("report") },
-      { text: "창 아래 '코멘트 고치기'에서 [종합 코멘트]를 쓰고 바로 옆 [저장]을 누릅니다. 성적표에 바로 나옵니다.", clip: "dg-rep-2", go: to("report") },
+      { text: "(편집 권한이 있을 때) 창 아래 '코멘트 고치기'에서 [종합 코멘트]를 쓰고 바로 옆 [저장]을 누릅니다. 성적표에 바로 나옵니다.", clip: "dg-rep-2", go: to("report") },
       { text: "창 위 [인쇄]·[PDF로 저장]으로 내보냅니다. 다 보면 [닫기]를 누릅니다.", clip: "dg-rep-3", go: to("report") },
     ] },
   ] },
