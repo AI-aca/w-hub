@@ -8,6 +8,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
+import { guardLeave } from "../../shared/ui/dialog";
 import { busyFlag, errMsg, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 
@@ -58,6 +59,10 @@ function rowsOf(d: Resp, g: string): { cls: string; below: boolean; listed: bool
 }
 
 export const avgDirty = (): boolean => !!C.edit?.size;
+// 다른 화면·다른 설정 탭으로 옮기면(주소의 ? 앞이나 t= 가 바뀜) 저장하지 않은 학급 평균이 있으면 공용 물음. 새로 고침·탭 닫기는 ui.ts beforeunload 가 본다
+const tabOf = (h: string) => new URLSearchParams(h.split("?")[1] ?? "").get("t") ?? "";
+guardLeave({ dirty: avgDirty, leaves: (old, now) => old.split("?")[0] !== now.split("?")[0] || tabOf(old) !== tabOf(now), discard: () => { C.edit = null; C.note.clear(); },
+  msg: "저장하지 않은 학급 평균이 있습니다. 옮기면 고친 내용이 없어집니다." });
 
 export function avgTab(app: App): { body: TemplateResult; primary?: TemplateResult } {
   if (C.ws !== app.ws) { Object.assign(C, { ws: app.ws, data: null, err: "", grade: "", edit: null, sort: "", desc: true, order: [], note: new Map() }); void load(app); }

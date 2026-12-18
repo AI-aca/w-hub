@@ -8,6 +8,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import "./diag.css";
 import { href, markQ, qChanged, withQ } from "../../shared/core/route";
+import { askLeaveFor } from "../../shared/ui/dialog";
 import type { App, View } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head, screenNav, type Tab, withHead } from "../../shell/layout";
@@ -119,12 +120,23 @@ function aiMain(app: App, tabs: Tab[]): TemplateResult {
   return withHead(head({ title: "온라인 진단 설정", tabs, tab: "ai", save: t.save }), t.body);
 }
 
+/** 시험지 고르기: 바꾸면 사라질 고친 것(수동 입력 등 — guardLeave 가 p= 바뀜을 본다)이 있으면 먼저 묻고, [머무르기]면 칸을 원래 시험지로 되돌린다.
+ *  고르기는 주소를 바꿔 적기만 해서(keepQ) hashchange 물음을 거치지 않으므로 여기서 같은 물음을 부른다 */
+async function pickGuarded(app: App, el: HTMLSelectElement): Promise<void> {
+  const id = Number(el.value) || 0, old = location.hash || "#", at = old.indexOf("?");
+  const q = new URLSearchParams(at < 0 ? "" : old.slice(at + 1));
+  if (id) q.set("p", String(id)); else q.delete("p");
+  const now = withQ(at < 0 ? old : old.slice(0, at), Object.fromEntries(q));
+  if (!(await askLeaveFor(old, now, "시험지를 바꿀까요?"))) { el.value = String(S.pid || ""); return; }
+  pickPaper(app, id);
+}
+
 /** 왼쪽 위 칸: 시험지 고르기(메뉴 전체에 걸침) */
 function paperPick(app: App): TemplateResult {
   const rows = S.papers ?? [];
   return html`<label class="diag-pick"><span class="cf-l">시험지</span>
     <select class="sel" aria-label="시험지 고르기" data-testid="diag-paper-pick" .value=${live(String(S.pid || ""))}
-      @change=${(e: Event) => pickPaper(app, Number((e.target as HTMLSelectElement).value) || 0)}>
+      @change=${(e: Event) => void pickGuarded(app, e.target as HTMLSelectElement)}>
       <option value="">${S.papers === null ? "불러오는 중…" : rows.length ? "시험지를 고르세요" : "시험지가 없습니다"}</option>
       ${rows.map((p) => html`<option value=${String(p.id)} ?selected=${p.id === S.pid}>${p.name}</option>`)}
     </select>${S.err ? html`<span class="note bad">${S.err}</span>` : nothing}</label>

@@ -12,6 +12,7 @@ import { api } from "../../shared/core/api";
 import { SECTION_KO, SECTIONS } from "../../shared/core/diag_calc";
 import { sendKeys } from "../../shared/core/resend";
 import { table, type TableState } from "../../shared/ui/table";
+import { guardLeave } from "../../shared/ui/dialog";
 import { ask, busyFlag, errMsg, toast, ymd } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
@@ -25,7 +26,19 @@ interface Form { id: number | null; ver: number; taker_name: string; grade: stri
   /** 점수는 그대로(문항별 기록인데 문항 목록을 볼 권한이 없음) — 이름·학년·학급·응시일만 고침 */ keep: boolean;
   /** 학급이 추천을 따라가는 중(사람이 학급을 고르면 false — 원본처럼 점수가 바뀌어도 덮지 않음) */ auto: boolean }
 const blank = (): Form => ({ id: null, ver: 0, taker_name: "", grade: "", class_name: "", test_date: new Date().toISOString().slice(0, 10), mode: "items", items: {}, sections: {}, keep: false, auto: true });
-const C = { ws: "", pid: -1, f: blank(), err: "", rows: null as AttemptRow[] | null, all: [] as AttemptRow[] };
+const C = { ws: "", pid: -1, f: blank(), base: "", err: "", rows: null as AttemptRow[] | null, all: [] as AttemptRow[] };
+/** 고쳤는지 견줄 모양: 이름·학년·학급·응시일·넣은 점수(빈 칸은 뺌). 입력 꼴(문항별·영역별)만 바꾼 것은 고친 것으로 치지 않는다 */
+const filled = (o: Record<string, string>) => Object.entries(o).filter(([, v]) => v.trim() !== "").sort(([a], [b]) => a.localeCompare(b));
+const snap = (f: Form): string => JSON.stringify([f.id, f.taker_name.trim(), f.grade, f.class_name, f.test_date, filled(f.items), filled(f.sections)]);
+/** 칸을 새로 채운다(빈 칸·고칠 기록 불러오기·저장 뒤) — 이때의 모양이 고치지 않은 기준 */
+const setF = (f: Form): void => { C.f = f; C.base = snap(f); };
+C.base = snap(C.f);
+/** 넣거나 고친 것을 저장하지 않음 */
+export const manualDirty = (): boolean => snap(C.f) !== C.base;
+// 다른 화면으로 옮기거나(주소의 ? 앞) 시험지를 바꾸면(p=) 쓰던 칸이 비워지므로 공용 물음. 새로 고침·탭 닫기는 ui.ts beforeunload 가 같은 dirty 를 본다
+const paperOf = (h: string) => new URLSearchParams(h.split("?")[1] ?? "").get("p") ?? "";
+guardLeave({ dirty: manualDirty, leaves: (old, now) => old.split("?")[0] !== now.split("?")[0] || paperOf(old) !== paperOf(now), discard: () => setF(blank()),
+  msg: "저장하지 않은 수동 입력이 있습니다. 옮기면 넣은 이름·점수가 없어집니다." });
 const KEYS = sendKeys();
 const sv = busyFlag();
 const TS: TableState = { sort: "", desc: false };
@@ -36,10 +49,10 @@ async function loadRows(app: App): Promise<void> {
 }
 
 export function manualMain(app: App): TemplateResult {
-  if (C.ws !== app.ws) Object.assign(C, { ws: app.ws, pid: -1, f: blank(), err: "", rows: null, all: [] });
+  if (C.ws !== app.ws) { Object.assign(C, { ws: app.ws, pid: -1, err: "", rows: null, all: [] }); setF(blank()); }
   void loadClasses(app.ws, app.redraw);
   if (!S.pid) return withHead(head({ title: "수동 입력" }), pickFirst("수동 입력 칸", app.ws));
-  if (C.pid !== S.pid) { C.pid = S.pid; C.f = blank(); C.rows = null; C.err = ""; void loadRows(app); }
+  if (C.pid !== S.pid) { C.pid = S.pid; setF(blank()); C.rows = null; C.err = ""; void loadRows(app); }
   const f = C.f, qs = S.parts?.questions ?? null, itemsOk = can(app, "bank", "viewer");
   if (!itemsOk && f.mode === "items" && !f.keep) f.mode = "sections";
   const maxOf = (sec: string) => (qs ?? []).filter((q) => q.section === sec).reduce((a, q) => a + q.score, 0);
@@ -71,7 +84,7 @@ export function manualMain(app: App): TemplateResult {
             @input=${(e: Event) => { f.sections[s] = (e.target as HTMLInputElement).value; app.redraw(); }}>${qs ? html` / ${pt(maxOf(s))}` : nothing}</span></label>`)}</div>`}
       ${f.keep ? nothing : html`<p class="note diag-gap">합계 <b>${pt(sum)}</b>점 · 빈 칸은 0점으로 저장합니다.</p>`}
       ${C.err ? html`<div class="diag-err diag-gap" role="alert">${C.err}</div>` : nothing}
-      <div class="diag-row diag-gap"><button class="btn" data-testid="diag-man-reset" ?disabled=${sv.busy} @click=${() => void reset(app)}>초기화</button><div class="sp"></div>${f.id ? html`<button class="btn" @click=${() => { C.f = blank(); C.err = ""; app.redraw(); }}>고치기 그만두기</button>` : nothing}
+      <div class="diag-row diag-gap"><button class="btn" data-testid="diag-man-reset" ?disabled=${sv.busy} @click=${() => void reset(app)}>초기화</button><div class="sp"></div>${f.id ? html`<button class="btn" @click=${() => { setF(blank()); C.err = ""; app.redraw(); }}>고치기 그만두기</button>` : nothing}
         <button class="btn pri" data-testid="diag-man-save" ?disabled=${sv.busy || !f.taker_name.trim()} @click=${() => void save(app)}>${f.id ? "저장" : "넣기"}</button></div>
     </div></div>
     <div class="card"><div class="ch"><h3>수동으로 넣은 기록</h3>${C.rows ? html`<span class="chip">${C.rows.length}건</span>` : nothing}</div>
@@ -98,7 +111,7 @@ async function edit(app: App, r: AttemptRow): Promise<void> {
       const rep = await api<{ sections: { key: string; s: number }[] }>("diagReport", { attempt_id: r.id });
       for (const s of rep.sections) f.sections[s.key] = String(s.s);
     }
-    C.f = f; C.err = "";
+    setF(f); C.err = "";
   } catch (e) { toast(errMsg(e), "bad"); }
   app.redraw();
 }
@@ -117,7 +130,7 @@ async function save(app: App): Promise<void> {
     if (r.conflict) { toast("그사이 다른 분이 이 기록을 고쳤습니다. 다시 불러와 고쳐 주세요.", "bad"); return; }
     if (!f.id) KEYS.done([S.pid, values]);
     toast(f.id ? "저장했습니다." : r.again ? "앞서 넣은 기록이 있습니다." : "넣었습니다.", "ok");
-    C.f = blank();
+    setF(blank());
     void loadRows(app);
   } catch (e) { C.err = errMsg(e); }
   app.redraw();
@@ -130,7 +143,7 @@ async function keepSave(app: App, f: Form): Promise<void> {
     if (!r) return;
     if (r.conflict) { toast("그사이 다른 분이 이 기록을 고쳤습니다. 다시 불러와 고쳐 주세요.", "bad"); return; }
     toast("저장했습니다.", "ok");
-    C.f = blank();
+    setF(blank());
     void loadRows(app);
   } catch (e) { C.err = errMsg(e); }
   app.redraw();
@@ -166,5 +179,5 @@ async function reset(app: App): Promise<void> {
   const f = C.f, b = blank();
   const any = f.id != null || f.taker_name.trim() || f.grade || f.class_name || hasScores(f.items) || hasScores(f.sections);
   if (any && !(await ask("초기화", "넣은 이름·학년·학급·점수를 모두 비웁니다. 저장하지 않은 것은 사라집니다. 비울까요?", "비우기", "그대로 두기"))) return;
-  C.f = b; C.err = ""; app.redraw();
+  setF(b); C.err = ""; app.redraw();
 }
