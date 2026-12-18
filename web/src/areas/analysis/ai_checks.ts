@@ -9,6 +9,8 @@ import { errMsg, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { AIS, type Run } from "./ai_state";
 import { META_KO } from "./ai_meta";
+import { curOf, unitOptions } from "../../shared/core/paper_calc";
+import { codesOf } from "./state";
 
 /** 확정 전 확인(서버 todo): 하나씩 확인했다고 눌러야 [확정 저장]이 켜진다(총괄 ㉰ · 독립 점검 Rvk98 꼭 고칠 것 5) */
 export const todoOf = () => AIS.got?.checks?.todo ?? [];
@@ -44,6 +46,16 @@ export function checkNotes(r: Run): { t: string; warn: boolean }[] {
   }
   if (c.scope_units?.length || c.cover_scope_text) out.push({ t: `AI 가 본 시험 범위: ${c.cover_scope_text ? `표지 '${c.cover_scope_text}'` : ""}${c.scope_units?.length ? `${c.cover_scope_text ? " · " : ""}단원 ${c.scope_units.join(", ")}` : ""}`, warn: false });
   return out;
+}
+/** 이 시험(과목·학교급·학년·학년도)에 AI 가 고를 단원이 없을 때의 알림(없으면 "").
+ *  [내신 설정] 단원은 자유 글(한 줄에 하나)이라 '[중3] 단원명 (15개정)' 형식이 아니면 이 시험 목록에서 빠진다 — 조용히 빈 단원으로 넘기지 않게(실제 AI 시험 결함 4) */
+export function unitGap(subject: string, level: string, grade: number, year: number): string {
+  if (!level || !grade || !year) return "";
+  const all = codesOf("unit", subject, level);
+  if (unitOptions(all, level, grade, year, "").length) return "";
+  const tag = `[${level}${grade}]`, cur = curOf(year, grade);
+  return `${subject} ${tag} ${cur} 단원 목록이 비어 있어 AI 가 단원을 고르지 못합니다(단원 칸이 빈 채로 옵니다). ` +
+    `[내신 설정]의 단원에 '${tag} 단원명 (${cur})' 형식으로 넣어 주세요.${all.length ? ` 지금 이 과목의 단원 ${all.length}개 중 이 학년·개정에 맞는 것이 없습니다.` : ""}`;
 }
 /** 스캔 PDF: AI 가 읽지 않은 쪽(그 쪽 문항이 통째로 빠졌을 수 있음) · 쪽 번호를 확인하지 못한 파일(그 파일 문항 그림은 한글 파일에 넣지 않음) */
 export function gapNotes(): string[] {

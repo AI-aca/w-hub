@@ -70,6 +70,37 @@ export function withIssues<T>(f: () => T): { out: T; issues: HwpxIssue[] } {
 }
 // $…$ 하나짜리: 돈 표시('$5 and $10')는 수식으로 읽지 않는다 — 여는 $ 뒤가 숫자로 시작하고 닫는 $ 앞이 띄어쓰기이거나, 닫는 $ 뒤가 숫자면 수식 아님(검수 Hx7Q 나중 7)
 const MATH_RE = () => (mathOn ? /\$\$([\s\S]+?)\$\$|\$(?!\d[^$]*\s\$)([^$]+?)\$(?!\d)|\\\(([\s\S]+?)\\\)/g : /(?!)/g);
+/** 빈칸 기호(① ~ ⑳ · ㉠ ~ ㉭ · ⓐ ~ ⓩ · □)만 있는 사이 글 */
+const BLANK_MID = /^\s*[\u2460-\u2473\u3260-\u326D\u24D0-\u24E9\u25A1]+\s*$/;
+/** 괄호(( ) [ ]) 깊이: 끝 깊이와 가장 낮은 깊이 */
+function depthOf(latex: string): { end: number; min: number } {
+  let d = 0, min = 0;
+  for (const ch of latex) {
+    if (ch === "(" || ch === "[") d++;
+    else if (ch === ")" || ch === "]") min = Math.min(min, --d);
+  }
+  return { end: d, min };
+}
+/** 원문이 빈칸 기호 앞뒤로 수식을 끊어 적은 것('$(x-$②$)^2=$③')을 한 수식으로 합친다 — 그대로 두면 괄호 짝이 깨진 수식 두 개('(x-' · ')^2=')가 된다.
+ *  $…$ 두 개 사이가 빈칸 기호뿐이고, 앞 수식에 닫히지 않은 괄호가 있거나 뒤 수식에 짝 없는 닫는 괄호가 있을 때만. 짝이 맞는 수식('$a$ ② $b$')은 그대로 */
+export function joinBlankMath(text: string): string {
+  let s = text;
+  for (let k = 0; k < 20; k++) {
+    const ms = [...s.matchAll(MATH_RE())];
+    let hit = false;
+    for (let i = 0; i + 1 < ms.length && !hit; i++) {
+      const a = ms[i], b = ms[i + 1];
+      if (a[2] === undefined || b[2] === undefined) continue; // $…$ 하나짜리끼리만
+      const aEnd = (a.index ?? 0) + a[0].length, mid = s.slice(aEnd, b.index);
+      if (!BLANK_MID.test(mid) || (depthOf(a[2]).end <= 0 && depthOf(b[2]).min >= 0)) continue;
+      // 앞뒤 공백은 뺀다('$2(x-$②$) $' 가 '$2(x-②) $' 로 돈 표시 제외에 걸려 수식이 풀리지 않게)
+      s = s.slice(0, a.index) + "$" + (a[2] + mid + b[2]).trim() + "$" + s.slice((b.index ?? 0) + b[0].length);
+      hit = true;
+    }
+    if (!hit) break;
+  }
+  return s;
+}
 /** 밑줄 표시 <u>…</u> (원본에 없던 것 — W-HUB 에서 더함) */
 const UNDER_RE = /<u>([\s\S]*?)<\/u>/g;
 
@@ -112,7 +143,7 @@ function mathRuns(text: string, cp: number): string[] {
 /** 글 -> run 목록. <u>…</u> 안은 밑줄 글자(cp 대신 CP_UNDER).
  *  수식($…$ 등) 안의 글자는 가린 채 밑줄 표시를 찾는다 — 밑줄 경계가 수식을 가로지르면(<u>a $x</u>+1$ b</u>) 수식을 자르지 않고 수식 바깥의 표시로 짝을 맞춘다 */
 export function richRuns(text: unknown, cp = CP_NORMAL): string[] {
-  const s = String(text || "");
+  const s = joinBlankMath(String(text || ""));
   const masked = s.replace(MATH_RE(), (m) => "\uE000".repeat(m.length));
   const runs: string[] = [];
   let pos = 0;
@@ -137,7 +168,7 @@ function wText(s: string): number {
 
 /** 10pt 기준 눈에 보이는 폭(HWPUNIT)을 대략 */
 export function textWidth(text: unknown): number {
-  const s = String(text || "").replace(/<\/?u>/g, "");
+  const s = joinBlankMath(String(text || "").replace(/<\/?u>/g, ""));
   let w = 0, pos = 0;
   for (const m of s.matchAll(MATH_RE())) {
     const st = m.index ?? 0;

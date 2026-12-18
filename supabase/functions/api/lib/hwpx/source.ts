@@ -2,6 +2,7 @@
 //   서버(lib/exam_ai_fig.ts figuresNow)가 확정 때 이은 원문 문항을 문항 줄마다 QDoc 으로 주고, 화면(web ai_hwpx.ts)이 그림을 잘라 이 함수로 작성기 문항을 만든다.
 //   공통 지문·공통 그림(pre)은 문항 번호 앞에 원문 차례 그대로(글은 글 문단, 보기·표·그림은 그 모양으로). 배점은 원문 points.
 //   그림은 figs 차례 번호(f) — 잘라 둔 그림이 없으면 그 그림만 빠진다(화면이 내려받기 전에 개수로 알림). 그림 선지는 기호(label)를 그림 앞 줄에.
+import { stripTailPoints } from "./tidy.ts";
 import type { HwpxBlock, HwpxQuestion } from "./types.ts";
 
 /** 한글 파일 본문 블록(정답 없음). 그림은 figs 의 차례 번호(f)와 그림 선지 기호(label) */
@@ -17,5 +18,7 @@ export function sourceQuestion(d: QDoc, base: { number: string; tag?: string }, 
     const c = cut(b.f);
     return c ? [{ ...c, label: b.label }] : [];
   });
-  return { number: base.number, tag: base.tag, points: d.points || undefined, pre: d.pre.flatMap((x) => conv(x.blocks)), blocks: conv(d.blocks) };
+  // 본문 끝 배점 표기가 points 와 같으면 뺀다(번호 줄 오른쪽 배점과 두 번 나오지 않게 — tidy.ts)
+  const body = d.blocks.map((b): DocBlock => (b.type === "text" ? { ...b, text: stripTailPoints(b.text, d.points) } : b));
+  return { number: base.number, tag: base.tag, points: d.points || undefined, pre: d.pre.flatMap((x) => conv(x.blocks)), blocks: conv(body) };
 }

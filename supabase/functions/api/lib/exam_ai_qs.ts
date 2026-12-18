@@ -10,6 +10,7 @@
 //   원문 검사: kind 허용 값 · 선지 기호와 항목 수 · 그림 위치(0~1000, 넓이 있음). 고치지 않고 검수 화면에 보여 준다.
 //   분석 대조: ③ 결과가 입력 문항마다 하나인지(빠짐 · 겹침 · 목록에 없는 문항)를 id(없으면 번호)로 맞춘다.
 import type { DocBlock } from "./hwpx/source.ts";
+import { cleanNo } from "./hwpx/tidy.ts";
 
 export type Box = [number, number, number, number];
 /** 그림 위치: [위, 왼쪽, 아래, 오른쪽] 0~1000, 넓이·높이 5 이상(0.5%) */
@@ -29,8 +30,8 @@ export interface TItem {
 export const KINDS = ["표지", "시험문항", "정답해설", "혼합", "빈쪽", "기타"];
 /** 문항을 꺼내지 않는 쪽 종류 */
 export const NOT_EXAM = ["표지", "정답해설", "빈쪽"];
-/** 번호 견주기 열쇠: 띄어쓰기·괄호를 뺌('[서답형 1]' = '서답형1' — 검수 Hx7Q N3) */
-const numKey = (v: unknown) => String(v ?? "").replace(/[\s[\]()<>{}〔〕［］【】]/g, "");
+/** 번호 견주기 열쇠: 끝 마침표·띄어쓰기·괄호를 뺌('[서답형 1]' = '서답형1' — 검수 Hx7Q N3 · '7.' = '7') */
+const numKey = (v: unknown) => cleanNo(v).replace(/[\s[\]()<>{}〔〕［］【】]/g, "");
 const str = (v: unknown, n = 200) => (typeof v === "string" ? v : v == null ? "" : String(v)).slice(0, n);
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const withPage = (bs: unknown, page: string) => arr(bs).filter((b) => b && typeof b === "object" && !Array.isArray(b)).map((b) => ({ ...(b as Blk), page }));
@@ -73,7 +74,7 @@ function merged(pages: { page_key: string; t: unknown }[]): { items: TItem[]; lo
     }
     arr(t.questions).forEach((q0, i) => {
       const q = (q0 ?? {}) as Record<string, unknown>;
-      const number = str(q.number, 40).trim(), blocks = withPage(q.blocks, p.page_key), last = out.at(-1);
+      const number = cleanNo(str(q.number, 40)), blocks = withPage(q.blocks, p.page_key), last = out.at(-1);
       const cont = q.continued === true || (!!number && numKey(last?.number) === numKey(number));
       if (cont && last) {
         last.blocks.push(...blocks);
@@ -130,7 +131,7 @@ export function readChecks(t0: unknown): { number: string; reason: string; revie
   for (const k of ["questions", "shared", "review"]) if (t[k] !== undefined && !Array.isArray(t[k])) out.push({ number: "", reason: `${k} 가 목록이 아님` });
   const BLOCKS = ["text", "choices", "box", "table", "figure"];
   for (const q0 of arr(t.questions)) {
-    const q = (q0 ?? {}) as Record<string, unknown>, n = str(q.number, 40);
+    const q = (q0 ?? {}) as Record<string, unknown>, n = cleanNo(str(q.number, 40));
     if (q.number !== undefined && typeof q.number !== "string") out.push({ number: n, reason: "number 가 글자가 아님" });
     if (q.continued !== undefined && typeof q.continued !== "boolean") out.push({ number: n, reason: "continued 가 참·거짓이 아님" });
     if (!Array.isArray(q.blocks)) out.push({ number: n, reason: "blocks 가 목록이 아님" });
@@ -155,7 +156,7 @@ export function readChecks(t0: unknown): { number: string; reason: string; revie
       else if (b.type === "table" && !arr(b.rows).length) out.push({ number, reason: "표에 줄이 없음" });
     }
   };
-  for (const q0 of arr(t.questions)) { const q = (q0 ?? {}) as Record<string, unknown>; look(str(q.number, 40), q.blocks); }
+  for (const q0 of arr(t.questions)) { const q = (q0 ?? {}) as Record<string, unknown>; look(cleanNo(str(q.number, 40)), q.blocks); }
   for (const s0 of arr(t.shared)) { const s = (s0 ?? {}) as Record<string, unknown>; look(`공통 ${str(s.applies_to, 40)}`, s.blocks); }
   // AI 가 확인해 달라고 남긴 것(원문 2단계 review[] · 글 안의 〔판독 확인〕) — review = true 로 표시(검수 화면이 확정 전 확인 거리로 묻는다)
   for (const r0 of arr(t.review)) {

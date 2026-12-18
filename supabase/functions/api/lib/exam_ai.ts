@@ -7,6 +7,7 @@ import type { Tx } from "./db.ts";
 import { Fail, fail } from "./util.ts";
 import { encodeBase64 } from "./b64.ts";
 import { type AiBlock, AI_OFF_MSG, aiKey, type AiKey, blockedOf, geminiRaw, JSON_BAD, type Part } from "./admission_ai.ts";
+import { cleanNo } from "./hwpx/tidy.ts";
 import { cleanUnit, countBy, diffRank, type Entry, PAPER_LIMIT, QF, type Question } from "./paper_calc.ts";
 
 export const PROMPT_AREA = "exam_analysis";
@@ -174,7 +175,7 @@ export function analyzeOf(d: unknown, layout: string, inp: AnInput = { ids: [] }
   const scopeUnits = arr(o.scope_units).filter((x) => typeof x === "string").map((x) => s(x, 100)).filter(Boolean).slice(0, 50);
   const ids = new Set(inp.ids), forms = [...AN_FORMS, ...(inp.lists?.form ?? [])], diffs = [...AN_DIFFS, ...(inp.lists?.difficulty ?? [])];
   for (const [i, raw] of (list as unknown[]).entries()) {
-    const x = obj(raw), no = s(x.number ?? x.no, 20), id = s(x.id, 40) || `q${i + 1}`;
+    const x = obj(raw), no = cleanNo(s(x.number ?? x.no, 20)), id = s(x.id, 40) || `q${i + 1}`;
     const bad = (reason: string) => checks.push({ id, number: no || `${i + 1}번째 결과`, reason });
     if (raw === null || typeof raw !== "object" || Array.isArray(raw)) bad("문항 결과가 객체가 아님");
     if (typeof x.id !== "string" || !x.id) bad("id 가 없음");

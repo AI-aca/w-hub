@@ -11,6 +11,7 @@ import {
   CP_LABEL, CP_NORMAL, CP_PTB, CP_QNUM, CP_STRIP, CP_STRIPB, CP_TAG, HEADER_FOOTER, MARGIN_BOTTOM, MARGIN_TOP, PAGE_H, PP_CENTER,
   PP_CHOICE, PP_KIND, PP_NORMAL, PP_RIGHT, PP_SLOT, PP_STEM, PP_TIGHT, PP_TIGHT_R, TEXT_W, PP_BOX,
 } from "./style.ts";
+import { cleanNo } from "./tidy.ts";
 import type { HwpxBlock, HwpxDoc, HwpxQuestion } from "./types.ts";
 
 const CIRCLED = "①②③④⑤⑥⑦⑧⑨⑩";
@@ -190,7 +191,7 @@ export class Builder {
 
   /** 문항: [파란 큰 번호 · 단원 · 난이도 ………… 4점] 다음 줄부터 발문 */
   question(q: HwpxQuestion, gap = true): void {
-    const num = String(q.number || "").trim();
+    const num = cleanNo(q.number); // '7.' → '7' (tidy.ts)
     setWhere(num); // 바꾸지 못한 수식을 이 문항 번호로 알림(runs.ts withIssues)
     if (q.passage) this.passage(q.passage);
     for (const blk of q.pre || []) this.block(blk);
@@ -233,8 +234,8 @@ export class Builder {
     const rows: string[][][] = [];
     for (let i = 0; i < answers.length; i += per) {
       const chunk = answers.slice(i, i + per);
-      // 번호가 없으면 답만(원본은 파이썬 표기 'None. ③' 이 찍혔다 — 검수 Rv264 낮음)
-      rows.push([...chunk.map((a) => [String(a.number ?? "").trim() ? `${a.number}. ${a.answer}` : String(a.answer)]),...new Array(per - chunk.length).fill([""])]);
+      // 번호가 없으면 답만(원본은 파이썬 표기 'None. ③' 이 찍혔다 — 검수 Rv264 낮음). '7.' 도 '7. ③'(cleanNo — '7.. ③' 막기)
+      rows.push([...chunk.map((a) => [cleanNo(a.number) ? `${cleanNo(a.number)}. ${a.answer}` : String(a.answer)]),...new Array(per - chunk.length).fill([""])]);
     }
     const w = Math.floor((this.colW - 600) / per);
     this.p([table(rows, new Array(per).fill(w), true, PP_CENTER)], PP_NORMAL);

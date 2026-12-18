@@ -345,3 +345,20 @@ Deno.test({ name: "정리", ...opts, fn: async () => {
   await sql.end();
   await store.close();
 }});
+
+// 실제 AI 시험 결함 1(문항 번호 끝 마침표) — DB 없이 ③ 분석 응답·q_map 잇기만(원문·한글 파일 쪽은 hwpx_tidy_test.ts)
+Deno.test("결함1 ③ 분석: number '7.' → 문항 칸 no '7'", async () => {
+  const { analyzeOf } = await import("../../supabase/functions/api/lib/exam_ai.ts");
+  const r = analyzeOf({ subject_check: "match", questions: [{ id: "p1#1", number: "7.", content: "가상 내용" }, { id: "p1#2", number: "서술형 1.", content: "가상" }] }, "basic", { ids: ["p1#1", "p1#2"] });
+  eq(r.questions.map((x) => x.no), ["7", "서술형 1"]);
+});
+
+Deno.test("결함1 q_map: 저장 번호 '7' 과 원문 번호 '7.' 이 이어진다(예전 저장 번호 '8.' 도)", async () => {
+  const { buildQmap } = await import("../../supabase/functions/api/lib/exam_ai_fig.ts");
+  const q = (number: string, text: string) => ({ number, continued: false, points: "", blocks: [{ type: "text", text }] });
+  const pages = [{ page_key: "p1", t: { kind: "시험문항", questions: [q("7.", "일곱째"), q("8.", "여덟째")] } }];
+  // 가짜 tx: 저장 문항 질의면 rows, 쪽 원문 질의면 pages(DB 에 닿지 않음)
+  const fake = (rows: unknown[]) => ((s: TemplateStringsArray) => Promise.resolve(s.join("?").includes("paper_questions") ? rows : pages)) as unknown as Parameters<typeof buildQmap>[0];
+  const a = await buildQmap(fake([{ id: 1, seq: 1, no: "7", content: "일곱째" }, { id: 2, seq: 2, no: "8.", content: "여덟째" }]), 1, 1);
+  eq(a.qs.map((x) => x.src), ["p1#1", "p1#2"]);
+});
