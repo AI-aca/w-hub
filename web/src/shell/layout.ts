@@ -233,9 +233,9 @@ export function markMore(box: HTMLElement): void {
   }
   set();
 }
-/** 화면 어디든 가로로 넘치는 줄(탭 줄·단추 묶음 .seg·좁은 위 띠의 입시 보조 메뉴·표 상자)에 '더 있음' 표시(항목 117 2절 표 25~28).
+/** 화면 어디든 가로로 넘치는 줄(탭 줄·단추 묶음 .seg·좁은 위 띠의 입시 보조 메뉴·390 위 메뉴 줄·표 상자)에 '더 있음' 표시(항목 117 2절 표 25~28).
  *  본문·창(dialog)이 바뀌면 다음 그림 때 한 번 모아서 단다(속성 바뀜은 보지 않아 data-more 를 다는 것으로 다시 불리지 않음). main.ts 가 처음 한 번 켠다 */
-const MORE_SEL = ".tabs, .seg, .top .msub, .tbox, .gridwrap, .hacts, .hchips";
+const MORE_SEL = ".tabs, .seg, .top .msub, .top .menu, .tbox, .gridwrap, .hacts, .hchips";
 export function watchMore(root: HTMLElement = document.body): void {
   let queued = false;
   const run = () => { queued = false; for (const el of root.querySelectorAll<HTMLElement>(MORE_SEL)) markMore(el); };

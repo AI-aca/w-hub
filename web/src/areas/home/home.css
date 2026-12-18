@@ -67,7 +67,7 @@
 .hm-prog{display:grid;grid-template-columns:repeat(var(--pc,3),minmax(0,1fr));gap:var(--sp-4)}
 .hm-prog.c1{--pc:1} .hm-prog.c2{--pc:2} .hm-prog.c4{--pc:4}
 @media (max-width:1099px){.hm-prog.c4{--pc:2}}
-@media (max-width:767px){.hm-prog{grid-template-columns:minmax(0,1fr);gap:var(--sp-3)}}
+@media (max-width:767px){.hm-prog{gap:var(--sp-3)}}
 .pg{display:flex;flex-direction:column;gap:var(--sp-2);padding:var(--sp-4);background:var(--panel);border:1px solid var(--line);border-radius:var(--r-l);color:var(--ink);min-width:0}
 .pg-k{font-size:var(--fs-s);font-weight:600;color:var(--mute)}
 .pg-v{display:flex;align-items:baseline;gap:var(--sp-1)}
@@ -124,19 +124,27 @@
 .pg.roster{background:var(--brand);color:var(--on-brand)}
 .pg.roster :is(.pg-k,.pg-s,.pg-v small){color:var(--on-brand-2)}
 .pg.roster .pg-v b{color:var(--on-brand)}
-.pg.roster .pg-bar{background:transparent;gap:var(--sp-hair)}
-.pg.roster .pg-bar i{background:var(--on-brand);opacity:.85}
+/* 센터별 수 = '센터 이름 · n명' 글 줄(막대 없음 — 총괄 051252 결정 2). 이름이 길면 꺾음(말줄임 없음) */
+.pg.roster .pg-ctr{display:flex;flex-direction:column;white-space:normal;overflow:visible;word-break:keep-all}
 /* M4 할 일 줄은 한 줄: 이름 · 덧글 · 할 일 글. 자리가 모자라면 덧글만 말줄임(할 일 글이 다음 줄로 내려가지 않게 — 390 지원·합격) */
 .ht-list a{flex-wrap:nowrap}
 .ht-list a>b{flex:none;max-width:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ht-list a>span{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ht-list a>.ht-go{flex:none}
-/* M3 좁은 화면(767 아래)은 쪽 전체가 굴러간다 — 인사말 줄이 위에 붙어 남아 묶음 상자가 그 밑으로 잘려 들어가지 않게 */
-@media (max-width:767px){
-  main.main:has(>.content.home){overflow-y:auto}
-  main.main>.content.home{flex:none;overflow:visible}
-}
 /* 이어서 하기 줄(좁은 칸): 고친 것 이름 한 줄 → 한 일·때 + 열기 한 줄(열기가 홀로 셋째 줄로 내려가지 않게 — 총괄 12-19 M4 와 같은 규칙). 한 일·때는 열기 자리를 남긴 폭 안에서 줄바꿈(말줄임 없음 — 잘림은 즉시 불합격) */
 .hr-list a>b{flex:1 1 100%;min-width:0}
 .hr-list a>.hr-did{flex:0 1 auto;max-width:calc(100% - var(--sp-7))}
 .hr-list a>.ht-go{flex:none}
+/* ── 총괄 051252 판정 고침 ──
+   새3(4) 좁은 화면(767 아래) 진행 판 = 두 칸 두 줄: 이름 · 수 · 막대만. 덧글은 숨기고, 할 일 묶음과 세는 것이 다른 판은 그 까닭 한 줄(.pg-b — 결정 나): 덧글 말줄임은 글자 잘림).
+   판 수가 홀수면 마지막 판이 두 칸. 큰 수는 한 단계 작게 — 첫 화면에 할 일 첫 묶음이 다 들어오게 */
+.pg-b{display:none}
+@media (max-width:767px){
+  .hm-prog{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .hm-prog>:last-child:nth-child(odd){grid-column:span 2}
+  .hm-prog .pg-s,.hm-prog .pg.roster .pg-ctr{display:none}
+  .hm-prog .pg-b{display:block;font-size:var(--fs-s);color:var(--mute);word-break:keep-all}
+  .pg-v b{font-size:var(--fs-xl)}
+}
+/* 새3-2(5) 한 줄 짜임(1099 아래)에서 이어서 하기 상자 위 간격 = 할 일 묶음 상자 사이 간격(--sp-4) */
+@media (max-width:1099px){.hm-body.two>.home-recent{margin-top:var(--sp-4)}}

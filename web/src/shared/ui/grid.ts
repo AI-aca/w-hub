@@ -51,12 +51,10 @@ export function inputGrid(o: {
   extra?: TemplateResult;
   /** 보기 전용이면 표 위에 viewOnlyLine(이 값) — 입력 방법(note)은 넘기지 않는다 */
   viewOnly?: string;
-  /** 표 상자(.gridwrap)에 더 붙일 class(예: 내신 입력 중학교 표 'less3' — 고등학교 표보다 세 칸 좁게) */
-  wrapCls?: string;
 }): TemplateResult {
-  const unit = o.add?.unit ?? "줄", wc = o.wrapCls ?? "";
+  const unit = o.add?.unit ?? "줄";
   return html`${o.viewOnly ? viewOnlyLine(o.viewOnly) : nothing}
-    <div class="gridwrap tbox ${wc}"><table class=${`g ${o.cls ?? ""}`.trim()} aria-label=${o.label} style=${o.style ?? nothing}>
+    <div class="gridwrap tbox"><table class=${`g ${o.cls ?? ""}`.trim()} aria-label=${o.label} style=${o.style ?? nothing}>
       ${o.cols ?? nothing}
       <thead>${o.head}</thead>
       <tbody>${o.body}</tbody>

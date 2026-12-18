@@ -36,10 +36,12 @@ interface Todo { key: string; title: string; total: number; items: Item[]; more:
 /** 진행 판(항목 117 홈 — 총괄 결정): 어떻게 되어 가는가. done/total 이 있으면 가는 진행 막대, parts 는 센터별 나눔. 할 일과 같은 수는 두지 않는다 */
 /** 진행 판 덧글의 '남은 n': 시작 전(0)이면 '아직 없음', 다 끝나면 '모두 끝' — 큰 수 '0 / n' 과 같은 수를 두 번 쓰지 않게(항목 117 B) */
 const left = (done: number, total: number, unit: string, none: string) => (total <= 0 ? "" : done <= 0 ? none : done >= total ? "모두 끝" : `남은 ${total - done}${unit}`);
-interface Prog { key: string; label: string; done: number; total: number | null; unit: string; note: string; parts?: { name: string; n: number }[]; go: Go }
+/** basis = 덧글 가운데 할 일 묶음과 세는 것이 다른 까닭만(좁은 화면은 덧글 대신 이것만 보임 — 총괄 051252 결정 나)) */
+interface Prog { key: string; label: string; done: number; total: number | null; unit: string; note: string; basis?: string; parts?: { name: string; n: number }[]; go: Go }
 
 const AREAS = ["scores_weekly", "scores_mock", "scores_naesin", "analysis", "students", "admission", "class", "daily"];
-const MAX_ITEMS = 5, MAX_CARDS = 4, MAX_RECENT = 12;
+// 할 일 묶음 줄: 화면은 처음 5줄, 칸 높이를 맞춰 상자에 줄 높이 넘는 빈 곳이 생기면 8줄까지 채움(총괄 051252 새1 — 빈 곳이 있는데 줄을 숨기지 않게)
+const MAX_ITEMS = 8, MAX_CARDS = 4, MAX_RECENT = 12;
 const todayKST = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 
 /** 실전특강 기본 학기 — web class/view.ts pickTerm 과 같은 규칙: 사용 중인 첫 과정(없으면 첫 과정)의 학기 중
@@ -204,7 +206,7 @@ async function admission(tx: Tx, ws: string, acc: AreaAccess) {
   const all = await admRows(tx, ws, acc.center_ids, false, null);
   const work = oneEach(all.filter((r) => r.work_manage !== false));
   const item = (r: AdmRow, what: string, go: Go): Item => ({ text: label(r.name, r.name_no), sub: `입시 ${r.school_year}학년도 · ${what}`, go });
-  // 처음 5줄 = 목록 화면과 같은 차례(web admission/view.ts: 자소서·면접·지원·합격 목록은 참고용 학생을 맨 뒤로 — 같은 자리는 admRows 차례 그대로, #179 검수 낮음 4)
+  // 처음 줄들(MAX_ITEMS) = 목록 화면과 같은 차례(web admission/view.ts: 자소서·면접·지원·합격 목록은 참고용 학생을 맨 뒤로 — 같은 자리는 admRows 차례 그대로, #179 검수 낮음 4)
   const listOrder = (rs: AdmRow[]) => [...rs].sort((a, b) => Number(!!a.is_reference) - Number(!!b.is_reference));
   const group = (rs: AdmRow[], what: string, go: (r: AdmRow) => Go) => ({ n: rs.length, items: listOrder(rs).slice(0, MAX_ITEMS).map((r) => item(r, what, go(r))) });
   const tids = work.map((r) => r.track_id as number);
@@ -292,10 +294,10 @@ export default [
       }
       // 판과 할 일의 수가 다르게 읽히던 것(총괄 12-19 H5): 판 '남은'은 생기부 파일이 없는 학생도 세고 할 일 '진단 전'은 파일을 올린 학생만 — 덧글에 '생기부 없는 학생 포함'(수는 적지 않음 — 다른 판의 수와 같은 수로 겹쳐 읽히지 않게).
       //   실전특강 판은 이번 주 수업 칸 전체(오늘 뒤 포함), 할 일 '미입력'은 오늘까지 지난 수업 — 덧글에 '오늘 뒤 수업 포함'
-      const noFile = adm ? adm.all - adm.done - adm.n : 0;
-      if (adm) progress.push({ key: "admission", label: "생기부 진단", done: adm.done, total: adm.all, unit: "명",
-        note: [left(adm.done, adm.all, "명", "아직 진단 없음") || "관리 중인 학생 없음", noFile > 0 && adm.done < adm.all ? "생기부 없는 학생 포함" : ""].filter(Boolean).join(" · "), go: { menu: "admission", screen: "list" } });
-      if (W) progress.push({ key: "weekly", label: "실전특강 이번 주 입력", done: W.week.done, total: W.week.total, unit: "칸",
+      const noFile = adm ? adm.all - adm.done - adm.n : 0, aBasis = noFile > 0 && adm && adm.done < adm.all ? "생기부 없는 학생 포함" : "";
+      if (adm) progress.push({ key: "admission", label: "생기부 진단", done: adm.done, total: adm.all, unit: "명", basis: aBasis || undefined,
+        note: [left(adm.done, adm.all, "명", "아직 진단 없음") || "관리 중인 학생 없음", aBasis].filter(Boolean).join(" · "), go: { menu: "admission", screen: "list" } });
+      if (W) progress.push({ key: "weekly", label: "실전특강 이번 주 입력", done: W.week.done, total: W.week.total, unit: "칸", basis: W.week.total > 0 ? "오늘 뒤 수업 포함" : undefined,
         note: [`${W.week.mon.slice(5)}~${W.week.sun.slice(5)}`, W.week.total > 0 ? "오늘 뒤 수업 포함" : "", left(W.week.done, W.week.total, "칸", "아직 입력 없음") || "이번 주 수업 없음"].filter(Boolean).join(" · "), go: W.go("status") });
       const cards: Card[] = [];
       for (const c of CARDS.filter((x) => x.show).slice(0, MAX_CARDS)) cards.push(await c.make());

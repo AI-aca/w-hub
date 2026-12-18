@@ -265,7 +265,7 @@ Deno.test({ name: "센터 관리자: 기출·학생·입시(열리면)는 담당
   eq(card(h, "students").value, await screenStudents("cadm"));
   eq(card(h, "admission").value, await screenAdmission("cadm")); eq(card(h, "admission").value, 12, "소라 20명 중 진단 전 12(진단 6·생기부 없음 2·다래 5명 빼고)");
   const at = todoOf(h, "admission");
-  eq([at.total, at.items.length], [12, 5], "진단 전 할 일: 최대 5줄 + 모두 보기");
+  eq([at.total, at.items.length], [12, 8], "진단 전 할 일: 최대 8줄(화면은 5줄 + 빈 곳만큼) + 모두 보기");
   eq(card(await home("owner"), "pending").key, "pending");
   eq(((await home("owner")).cards as J[]).map((c) => c.key), ["pending", "naesin", "analysis", "students"], "원장도 닫힌 영역 카드 없음(메뉴와 같음)");
   eq((await home("mk")).cards, [], "모의만인데 모의고사가 닫힘 = 카드 없음");
@@ -718,7 +718,7 @@ Deno.test({ name: "뼈대 5: 홈 입시 할 일 세 묶음 — 두 작업공간 
     for (const k of ADM_KEYS) {
       const t = todoOf(h, k);
       eq(t.total, s[k].length, `${u} ${k}: 홈 수 = 목록 칩 수`);
-      eq(t.items.map((x: J) => x.text), s[k].slice(0, 5), `${u} ${k}: 처음 몇 줄 = 목록 차례 앞`);
+      eq(t.items.map((x: J) => x.text), s[k].slice(0, 8), `${u} ${k}: 처음 몇 줄 = 목록 차례 앞`);
       eq(t.more, { menu: "admission", screen: "list", params: ADM_MORE[k] }, `${u} ${k}: 모두 보기 = 그 목록 + 칩`);
       // H3: 입시 열람뿐이면 보기만(view) — 홈 '현황(보기만)' 묶음. 원장·입시 관리자는 할 일
       eq(t.view, u === "avw" ? true : undefined, `${u} ${k}: 할 일/현황 가름`);
@@ -781,13 +781,13 @@ Deno.test({ name: "뼈대 5: 홈 입시 할 일 세 묶음 — 두 작업공간 
   eq(todoOf(await home("owner"), "adm_iq"), { total: -1, items: [] }, "두 묶음 모두 마지막 답 뒤 선생님 첨삭 → 빠짐(0명이면 묶음 없음)");
   await sql`update admission.interview_answers set answer = '가상 고친 답', updated_at = now() + interval '2 hours' where track_id = ${t5}`;
   eq(await iqN(), 1, "그 뒤 학생이 답을 고침 → 다시 대기");
-  for (const u of ["owner", "cadm"]) { const h = await home(u), s = await screenAdmTodo(u); for (const k of ["adm_essay", "adm_iq"] as const) eq(todoOf(h, k).items.map((x: J) => x.text), s[k].slice(0, 5), `${u} ${k}: 시각 규칙 뒤에도 홈 = 목록 review_wait`); }
-  // 다섯 줄 상한: 합불 미입력을 7명 더 → 수는 다 세고 줄은 5
+  for (const u of ["owner", "cadm"]) { const h = await home(u), s = await screenAdmTodo(u); for (const k of ["adm_essay", "adm_iq"] as const) eq(todoOf(h, k).items.map((x: J) => x.text), s[k].slice(0, 8), `${u} ${k}: 시각 규칙 뒤에도 홈 = 목록 review_wait`); }
+  // 여덟 줄 상한: 합불 미입력을 7명 더 → 수는 다 세고 줄은 8
   for (const i of [1013, 1014, 1015, 1016, 1017, 1018, 1019]) await tg(i);
   const p = todoOf(await home("owner"), "adm_pass");
-  eq([p.total, p.items.length], [(await screenAdmTodo("owner")).adm_pass.length, 5]); eq(p.total, 11);
+  eq([p.total, p.items.length], [(await screenAdmTodo("owner")).adm_pass.length, 8]); eq(p.total, 11);
   const sp = (await screenAdmTodo("owner")).adm_pass;
-  eq(p.items.map((x: J) => x.text), sp.slice(0, 5), "합불 처음 5줄 = 목록 차례(참고용 맨 뒤)");
+  eq(p.items.map((x: J) => x.text), sp.slice(0, 8), "합불 처음 8줄 = 목록 차례(참고용 맨 뒤)");
   eq([sp.at(-1), p.items.some((x: J) => x.text === sp.at(-1))], [await nm(sd[1001].id), false], "참고용 학생(sd[1001])은 목록·홈 모두 맨 뒤 — 처음 5줄에 없음");
 
   // 권한 없음: 입시 권한이 없는 사람 · 입시가 닫힘 → 세 묶음 모두 없음(수도 보내지 않음)
@@ -914,6 +914,8 @@ Deno.test({ name: "진행 판(항목 117): 권한 있는 것만 · 재원 학생
   const pre = ((hc.todos as J[]).find((t) => t.key === "admission")?.total as number | undefined) ?? 0, noFile = ad.total - ad.done - pre;
   eq(ad.note, [`남은 ${ad.total - ad.done}명`, noFile > 0 ? "생기부 없는 학생 포함" : ""].filter(Boolean).join(" · "), "생기부 진단 덧글 = 남은 · 생기부 없는 학생 포함(진단 전 할 일은 파일 올린 학생만)");
   ok(wk.total === 0 || String(wk.note).includes("오늘 뒤 수업 포함"), "실전특강 판 덧글: 오늘 뒤 수업 포함");
+  // basis = 덧글 가운데 세는 것이 다른 까닭만(좁은 화면은 이것만 보임 — 총괄 051252 결정 나))
+  eq([ad.basis ?? "", wk.basis ?? ""], [noFile > 0 ? "생기부 없는 학생 포함" : "", wk.total > 0 ? "오늘 뒤 수업 포함" : ""], "판 basis");
   // 센터 고르기: 원장이 센터 하나를 고르면 학생·내신·입시가 그 센터만 = 그 센터만 맡은 센터 관리자와 같은 수. 실전특강은 센터로 나뉘지 않아 그대로
   const c1 = Number((await sql`select id from org.centers where workspace_id = 'weiz' and name = ${cp[0].name}`)[0].id);
   const h1 = await home("owner", "weiz", c1);

@@ -12,6 +12,7 @@ import { setCurrentWs } from "./shared/core/ws";
 import type { MeResp } from "./shared/core/types";
 import { errMsg, holdToasts, reloadPage, replayToasts, stopLoops, toast } from "./shared/ui/ui";
 import { initNet, quietly } from "./shared/ui/net";
+import { watchStickHeads } from "./shared/ui/stickhead";
 import type { App, View } from "./shell/app";
 import { can } from "./shell/app";
 import { stuSlot, visibleStudents } from "./shell/stuslot";
@@ -137,6 +138,8 @@ function drawNow(): void {
   if ((one || sub) && !wasIn) noteOrigin(app.route, r.ws);
   else if (!one && !sub) stuSlot.origin = null;
   stuSlot.list = null; // 그릴 화면이 명단을 내주면 다시 건다
+  // 다른 화면으로 가면 쪽 굴림을 맨 위로: 좁은 화면은 main 전체가 굴러가고 main 은 화면을 바꿔도 그대로 남는다(항목 117 총괄 051252 고침 7). 조건(주소 뒤 값)만 바뀌면 그대로
+  const moved = r.ws !== app.ws || r.menu !== app.route.menu || r.parts.join("/") !== app.route.parts.join("/");
   app.ws = r.ws; app.route = r; setCurrentWs(r.ws);
   document.body.classList.toggle("yonsei", r.ws === "yonsei");
   applyIcon(r.ws);
@@ -145,6 +148,7 @@ function drawNow(): void {
   // 학생 한 명 화면은 학생 권한으로 연다 — 볼 수 없는 메뉴의 탭 주소(옛 주소를 바꿔 적은 것 등)는 그 탭 자리에 '볼 수 없음' 안내(students/detail.ts)
   if (!one && (!allowed.includes(r.menu) || !VIEWS[r.menu])) { render(layout(app, { main: menuDenied(app, r.menu) }, logout), root); return; }
   render(layout(app, (one ? studentsView : VIEWS[r.menu])(app), logout), root);
+  if (moved) root.querySelector("main.main")?.scrollTo(0, 0);
 }
 
 /** 다른 메뉴 표의 학생 이름(data-sheet=<학생>, 비면 링크 주소의 학생)을 보통으로 누르면 화면을 옮기지 않고 학생 요약 옆 창(students/sheet.ts, 뼈대 9절).
@@ -205,6 +209,7 @@ async function boot(): Promise<void> {
   token.onChange(() => { if (!token.get()) stopLoops(); }); // 로그아웃·만료: 5초 확인·다시 보내기 등 주기 작업을 모두 멈춤
   window.addEventListener("hashchange", draw);
   document.addEventListener("click", sheetClick);
+  watchStickHeads(); // 좁은 화면에서 쪽을 굴리면 표 머리 줄이 위에 따라옴(항목 117 총괄 051252 고침 8)
   watchMore(); // 가로로 넘치는 줄의 '더 있음' 표시(탭 줄 밖 단추 묶음·표 상자도, 117 2절 표 25~28)
   // 로고(로그인 없이 받음): 바뀌면 지금 화면을 다시 그린다 — 로그인 화면이면 로그인 화면을, 들어온 뒤면 위 띠를
   onBrand(() => { if (app) draw(); else if (lastGate) { gateKey = ""; gate(lastGate); } });

@@ -175,8 +175,8 @@ div.empty:not(dialog div.empty)::before,.home-none::before{display:none}
 /* ── 저장 상태(머리 오른쪽): 알약 하나 */
 .savest{height:30px;padding:0 var(--sp-3)}
 /* 글 링크(줄의 두 번째 일 — 단추보다 한 단계 낮게): 짙은 남색 굵은 글자, 올리면 밑줄 */
-/* 누르는 글자는 사이트 한 꼴(총괄 12-19 H6): 남색 · 600 · 둘레 글자 크기 · 꺾쇠(›) 없음 — 글 링크(a.lnk) · 글 링크 모양 단추(button.lnk) · 줄 전체가 링크인 줄의 할 일 글(em.lnk) */
-:is(a,em).lnk{color:var(--brand);font-weight:600;font-style:normal;text-decoration:none;white-space:nowrap}
+/* 누르는 글자는 사이트 한 꼴(총괄 12-19 H6): 파랑(--info — 이름·본문의 짙은 글자와 색으로 갈림, 총괄 051252 결정 3) · 600 · 둘레 글자 크기 · 꺾쇠(›) 없음 — 글 링크(a.lnk) · 글 링크 모양 단추(button.lnk) · 줄 전체가 링크인 줄의 할 일 글(em.lnk) */
+:is(a,em).lnk{color:var(--info);font-weight:600;font-style:normal;text-decoration:none;white-space:nowrap}
 a.lnk:hover{text-decoration:underline}
 /* 머리의 저장 상태 · 건수: 눌리지 않으므로 알약(채운 면)이 아니라 작은 글자 */
 .hsave .savest{background:transparent;box-shadow:none;padding:0;height:auto;font-weight:600}
@@ -199,7 +199,7 @@ a.lnk:hover{text-decoration:underline}
   .tbox>table.t:not(.rp-t) :is(th,td):first-child:not([colspan]){box-shadow:inset -1px 0 0 var(--line)}
 }
 /* 글 링크 모양 단추(button.lnk — 줄의 두 번째 일) · 막힌 단추: 막힌 것은 옅은 면 + 흐린 글자 + 금지 표시 손(까닭은 마우스를 올리면 뜸 — title) */
-button.lnk{border:0;background:transparent;padding:0 var(--sp-1);height:auto;font:inherit;line-height:1.45;color:var(--brand);font-weight:600;white-space:nowrap;cursor:pointer}
+button.lnk{border:0;background:transparent;padding:0 var(--sp-1);height:auto;font:inherit;line-height:1.45;color:var(--info);font-weight:600;white-space:nowrap;cursor:pointer}
 button.lnk:hover:not(:disabled){text-decoration:underline}
 button.lnk:disabled{opacity:.45;cursor:not-allowed}
 /* 막힌 단추·링크: 같은 모양 그대로 흐리게(까닭은 마우스를 올리면 뜸 — title). 모양을 바꾸지 않는다(A — 한 표에 누르는 것은 단추 · 링크 두 모양) */
@@ -233,7 +233,7 @@ table.g td.act{text-align:center}
 .kpi-strip .kpi{display:flex;align-items:baseline;gap:var(--sp-3);padding:var(--sp-3) var(--sp-4)}
 .kpi-strip .kpi .v{font-size:var(--fs-xl);margin:0;letter-spacing:0}
 .kpi-strip .kpi .s{margin:0 0 0 auto;white-space:nowrap}
-@media (max-width:767px){.kpi-strip .kpi{flex-wrap:wrap}.kpi-strip .kpi .s{margin-left:0}}
+@media (max-width:767px){.kpi-strip .kpi{flex-wrap:wrap}.kpi-strip .kpi .s{margin-left:0;flex-basis:100%}} /* 덧글은 늘 다음 줄 — 짧은 덧글만 같은 줄에 붙어 카드 꼴이 갈리지 않게(총괄 051252 고침 10) */
 /* 입력 표 안 고르기 글자가 잘리지 않게(즉시 불합격 — 390 학년 '1학'): 고르기는 꺾쇠 자리 + 네 글자 폭은 늘 남김 */
 table.g td.inp select{min-width:calc(var(--sp-7) + var(--sp-6))}
 /* 표 덩이 제목(항목 117 총괄 12-19 — 내신 입력의 '중학교' · '고등학교'): 덩이마다 같은 꼴, 표 바로 위 */
@@ -261,5 +261,19 @@ dialog .dh h2{word-break:keep-all;overflow-wrap:break-word}
   .gridwrap{max-height:none}
   .hrow .hacts{margin-left:0}
 }
-/* 내신 입력 중학교 표 상자(총괄 12-19 N2): 고등학교 표보다 세 칸(200px) 좁게 — 같은 칸이 같은 폭·같은 차례, 비고만 남는 폭을 받는다. 좁은 화면은 둘 다 옆으로 밀므로 그대로 */
-@media (min-width:768px){.gridwrap.less3{width:calc(100% - 200px)}}
+/* ── 총괄 051252 판정 고침 7 · 8: 좁은 화면(767 아래)에서 굴려도 위에 붙어 남는 것은 위 띠와 시험 탭 한 줄(.cond-lead · 없으면 머리 탭 줄)까지만.
+   쪽(main.main) 전체가 굴러가고(본문 .content 따로 굴림 없음), 머리(.head)와 조건 줄(.cond)은 상자를 풀어(display:contents) 그 줄들이 main 의 줄이 된다 —
+   그래야 탭 줄이 main 기준으로 붙는다(sticky 는 부모 상자 안에서만 붙음). 머리 안쪽 여백은 줄마다. 표 머리 따라오기는 shared/ui/stickhead.ts(.thfloat) */
+@media (max-width:767px){
+  main.main{overflow-y:auto}
+  main.main>.content{flex:none;overflow:visible}
+  main.main>*,main.main>.head>*,main.main>.head>.cond>*{flex-shrink:0} /* 쪽이 굴러가므로 줄이 눌려 줄지 않게 */
+  main.main>.head,main.main>.head>.cond{display:contents}
+  main.main>.head>:not(.cond),main.main>.head>.cond>*{margin-left:var(--sp-4);margin-right:var(--sp-4);width:auto} /* 폭은 줄 폭에서 양옆 여백을 뺀 것(100% 면 여백만큼 넘침) */
+  main.main>.head>:first-child{margin-top:var(--sp-3)}
+  main.main>.head>.cond>:first-child{margin-top:var(--sp-3)}
+  main.main>.head>.cond>.cond-lead,main.main>.head:not(:has(.cond-lead))>.tabs{position:sticky;top:0;z-index:var(--z-sticky);margin-left:0;margin-right:0;padding-left:var(--sp-4);padding-right:var(--sp-4);background:var(--bg-main)}
+}
+.thfloat{position:fixed;z-index:var(--z-sticky);pointer-events:none;background:var(--bg-main)}
+.thf-t{padding:var(--sp-1) 0;font-size:var(--fs-m);font-weight:700;color:var(--head)}
+.thf-in{overflow:hidden;border-bottom:1px solid var(--line)}
