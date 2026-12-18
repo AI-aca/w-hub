@@ -24,7 +24,7 @@ export function playScale(done: (err?: string) => void): void {
       t += NOTE_SEC;
     });
     void ctx.resume();
-  } catch (e) {
-    done(`소리를 내지 못했습니다(${e instanceof Error ? e.message : String(e)}). 선생님께 알려 주세요.`);
+  } catch {
+    done("이 컴퓨터에서 소리를 낼 수 없습니다(브라우저가 소리를 막았을 수 있습니다). 선생님께 알려 주세요.");
   }
 }

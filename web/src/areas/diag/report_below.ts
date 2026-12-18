@@ -46,14 +46,14 @@ export function below(app: App, key: string): TemplateResult {
     R.cls.set(key, v); reloadViewer();
   };
   const saveClass = async () => {
+    if (R.busy) return;
     R.busy = true; redrawViewer();
     try {
       const x = await api<{ conflict?: boolean }>("diagAttemptSave", { id: a.id, ver: a.ver, values: { class_name: picked } });
       if (x.conflict) toast("그사이 다른 분이 이 응시 기록을 고쳤습니다. 다시 불러온 뒤 고르세요.", "bad");
       else { toast(`등록 학급을 ‘${picked || "없음"}’(으)로 저장했습니다.`, "ok"); hooks.classSaved(a.id, picked, a.ver + 1); }
       R.cls.delete(key); reloadViewer();
-    } catch (e) { toast(errMsg(e), "bad"); }
-    R.busy = false; redrawViewer();
+    } catch (e) { toast(errMsg(e), "bad"); } finally { R.busy = false; redrawViewer(); }
   };
   return html`<div class="dr-below" data-testid="diag-report-below">
     <div class="diag-row"><span class="cf-l">평균 보이기</span>
@@ -87,6 +87,7 @@ function comments(key: string, r: Rep): TemplateResult {
   const k = (kind: string, section: string) => `${key}|${kind}|${section}`;
   /** 칸 하나 저장(판 확인). sug = AI 제안을 그대로 넣기 */
   const saveOne = async (kind: string, section: string, sug?: Sug) => {
+    if (R.busy) return;
     const cur = commentOf(r, kind, section), kk = k(kind, section);
     R.busy = true; redrawViewer();
     try {
@@ -95,14 +96,15 @@ function comments(key: string, r: Rep): TemplateResult {
       if (x.conflict) toast("그사이 다른 분이 이 코멘트를 고쳤습니다. 새 글을 보고 다시 해 주세요.", "bad");
       else { R.edit.delete(kk); if (sug) R.sug.delete(kk); toast(sug ? "AI 제안으로 바꿨습니다. 바꾸기 전 글은 [바뀐 내역]에 있습니다." : "저장했습니다.", "ok"); }
       reloadViewer();
-    } catch (e) { toast(errMsg(e), "bad"); }
-    R.busy = false; redrawViewer();
+    } catch (e) { toast(errMsg(e), "bad"); } finally { R.busy = false; redrawViewer(); }
   };
   /** only = "" 모두 · "overall" · 영역 이름 */
   const ai = async (only: string) => {
+    if (R.busy) return;
     const want = only ? [only === "overall" ? k("overall", "") : k("section", only)] : [k("overall", ""), ...SECTIONS.map((s) => k("section", s))];
     const cls = R.cls.get(key) ?? r.chosen;
     if (!(await ask("AI 코멘트 만들기", `${cls ? `‘${cls}’ 학급을 기준으로` : "비교 학급 없이"} 코멘트를 만듭니다. 빈 칸·AI 가 쓴 칸은 새 글로 바꾸고(바꾸기 전 글은 [바뀐 내역]에 남음), 선생님이 쓴 칸은 바꾸지 않고 제안으로 보여 줍니다. 만들까요?`, "만들기"))) return;
+    if (R.busy) return;
     R.busy = true; redrawViewer();
     try {
       const x = await api<{ comments: Comment[]; warn?: string; suggest?: Sug[] }>("diagCommentAi", { attempt_id: Number(key), cls, ...(only ? { only } : {}) });
@@ -114,8 +116,7 @@ function comments(key: string, r: Rep): TemplateResult {
       if (x.warn) toast(x.warn, "bad"); // 일부만 읽었으면 못 만든 칸과 지시문 확인 까닭
       else toast(sg.length ? `AI 코멘트를 만들었습니다. 선생님이 쓴 글이 있거나 그사이 바뀐 ${sg.length}칸은 제안으로 보여 줍니다.` : "AI 코멘트를 만들었습니다.", "ok");
       reloadViewer();
-    } catch (e) { toast(errMsg(e), "bad"); }
-    R.busy = false; redrawViewer();
+    } catch (e) { toast(errMsg(e), "bad"); } finally { R.busy = false; redrawViewer(); }
   };
   const noScore = r.attempt.total == null;
   return html`<div class="diag-row diag-gap"><b>코멘트 고치기</b><div class="sp"></div>

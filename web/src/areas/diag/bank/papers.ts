@@ -78,8 +78,11 @@ function viewOnly(app: App): TemplateResult {
     <div class="cb flush">${table(p.questions, cols, { sort: "no", desc: false }, { redraw: app.redraw })}</div></div>`;
 }
 
+/** [되살리기] 보내는 중(화면을 다시 그려도 남도록 모듈에 둔다) */
+const restoreBusy = busyFlag();
+
 function deletedCard(app: App): TemplateResult {
-  const b = busyFlag();
+  const b = restoreBusy;
   const restore = async (p: Paper) => {
     try { await b.run(app.redraw, async () => took(app, await api<Rows>("bankPaperRestore", { id: p.id }), `‘${p.name}’ 시험지를 되살렸습니다.`)); }
     catch (e) { toast(errMsg(e), "bad"); }
