@@ -4,9 +4,7 @@ import type { Req } from "./cells.ts";
 import type { ReviewReq } from "./calls.ts";
 import type { ItemGrid, ItemRow, RecField, RecValue, ReviewGrid, ReviewState, SheetRow, StatusCell, WeekSheet, WeekStatus } from "./types.ts";
 
-/** act_g(A·B·C 등급, 짜임 문서 D1) 칸 이름 — 화면 기준(docs/화면_기준.md 금지 낱말)에 걸리지 않는 이름을 총괄 결정 전까지 한 곳에만 둔다 */
-export const ACT_LABEL = "발표 등급";
-export const REC_LABEL: Record<RecField, string> = { att: "출결", book: "교재 미지참", beh: "태도 지적", nt: "노트 미흡", hw: "과제", act_g: ACT_LABEL };
+export const REC_LABEL: Record<RecField, string> = { att: "출결", book: "교재 미지참", beh: "태도 지적", nt: "노트 미흡", hw: "과제", act_g: "적극성" }; // 칸 이름은 원장님 기록표 그대로(총괄 결정)
 export const REC_FIELDS: RecField[] = ["att", "book", "beh", "hw", "act_g", "nt"];
 
 export type Parsed<V> = { value: V } | { msg: string };
@@ -22,7 +20,7 @@ export function parseRec(f: RecField, raw: string | boolean | null): Parsed<RecV
   }
   if (f === "hw" || f === "act_g") {
     const v = s.toUpperCase(), ok = f === "hw" ? ["A", "B", "C", "D"] : ["A", "B", "C"];
-    return ok.includes(v) ? { value: v } : { msg: f === "hw" ? "과제는 A~D 입니다." : `${ACT_LABEL}은 A~C 입니다.` };
+    return ok.includes(v) ? { value: v } : { msg: f === "hw" ? "과제는 A~D 입니다." : "적극성은 A~C 입니다." };
   }
   const n = Number(s);
   if (!Number.isFinite(n) || n < 0) return { msg: "0 이상의 숫자를 넣으세요." };

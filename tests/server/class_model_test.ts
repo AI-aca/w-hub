@@ -151,7 +151,7 @@ Deno.test("주간 기록: 칸 값 검사(서버와 같은 규칙) · 복습 칸 
   eq([parseRec("att", "결"), parseRec("att", "지각"), parseRec("att", ""), parseRec("att", "조퇴")],
     [{ value: "결석" }, { value: "지각" }, { value: null }, { msg: "출결은 출석·지각·결석 중 하나입니다." }]);
   eq([parseRec("hw", "d"), parseRec("hw", "E"), parseRec("act_g", "D"), parseRec("act_g", "a")],
-    [{ value: "D" }, { msg: "과제는 A~D 입니다." }, { msg: "발표 등급은 A~C 입니다." }, { value: "A" }]);
+    [{ value: "D" }, { msg: "과제는 A~D 입니다." }, { msg: "적극성은 A~C 입니다." }, { value: "A" }]);
   eq([parseRec("beh", "1"), parseRec("beh", "2"), parseRec("nt", "3"), parseRec("nt", "1.5"), parseRec("nt", "-1"), parseRec("nt", "51")],
     [{ value: 1 }, { msg: "태도 지적은 한 주 한 과목 1회까지입니다(0 또는 1)." }, { value: 3 }, { msg: "횟수는 0~50 입니다." }, { msg: "0 이상의 숫자를 넣으세요." }, { msg: "횟수는 0~50 입니다." }]);
   eq([parseRec("book", true), parseRec("book", false), parseRec("book", null)], [{ value: true }, { value: false }, { value: null }]);
