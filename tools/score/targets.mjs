@@ -38,11 +38,24 @@ const tasks = [
   ...Object.entries(g.BY_MENU).flatMap(([k, m]) => m.tasks.map((t) => ({ menu: k, t }))),
 ].map(({ menu, t }) => ({ menu, id: t.id, title: t.title, steps: t.steps.length, need: t.need ?? null, owner: !!t.owner, ws: t.ws ?? null, first: t.steps[0] ? g.uiNames(t.steps[0].text ?? "") : [] }));
 
+const by = (xs, k) => Object.entries(xs.reduce((a, x) => ((a[x[k]] = (a[x[k]] ?? 0) + 1), a), {})).sort();
+// 사용 안내에 없는 일이 기능 지도에 있는가(총괄 msg_7e04a641bf72 사) — 규칙은 일꾼 제안:
+//   기능 지도 줄의 옮길 곳(to) 글에 메뉴 이름이나 메뉴 묶음 이름(web/src/shared/core/menu.ts MENUS · ADMIN_MENU 의 name · group)이 들어 있으면 그 메뉴로 본다.
+//   그 메뉴들 가운데 사용 안내 일이 하나라도 있으면 '안내 있음', 메뉴를 못 찾거나 찾은 메뉴에 안내 일이 없으면 차이 줄.
+//   줄 하나하나를 안내 일 하나하나와 잇는 근거(대응표)는 저장소에 없어 메뉴 단위까지만 본다.
+const menuSrc = readFileSync(resolve(ROOT, "web/src/shared/core/menu.ts"), "utf8");
+const menus = [...menuSrc.matchAll(/\{ key: "([a-z]+)", name: "([^"]+)"(?:, areas: \[[^\]]*\])?(?:, group: "([^"]+)")?/g)].map((m) => ({ key: m[1], name: m[2], group: m[3] ?? null }));
+const taskMenus = new Set(tasks.map((t) => t.menu));
+const menusOf = (to) => menus.filter((m) => to.includes(m.name) || (m.group && to.includes(m.group))).map((m) => m.key);
+const gaps = legacy.map((x) => ({ ...x, menus: menusOf(x.to) })).filter((x) => !x.menus.some((k) => taskMenus.has(k)));
+const byTo = Object.entries(legacy.reduce((a, x) => ((a[x.to] ??= { rows: 0, menus: menusOf(x.to) }).rows++, a), {})).map(([to, v]) => ({ to, rows: v.rows, menus: v.menus, guideTasks: tasks.filter((t) => v.menus.includes(t.menu)).length }));
+// 기능 B1 잴 수단을 만드는 차례(총괄 msg_7e04a641bf72 자) — 사이트·메뉴(to)마다 줄 수, 줄이 많은 곳부터(차례 매김은 일꾼 제안)
+const b1Order = { bySite: by(legacy, "site").map(([k, n]) => ({ site: k, rows: n })).sort((a, b) => b.rows - a.rows), byTo: [...byTo].sort((a, b) => b.rows - a.rows) };
+
 // 화면 주소(측정 결과가 있을 때)
 const scrPath = resolve(OUT, "screens_addr.json");
 const screens = existsSync(scrPath) ? JSON.parse(readFileSync(scrPath, "utf8")) : null;
 
-const by = (xs, k) => Object.entries(xs.reduce((a, x) => ((a[x[k]] = (a[x[k]] ?? 0) + 1), a), {})).sort();
 const counts = [
   { name: "서버 동작(handler 가 싣는 수)", n: acts.loaded, from: "handler.ts actionNames()" },
   { name: "서버 동작(가져오기 목록에서 찾은 수)", n: acts.targets.length, from: "handler.ts import → 모듈 default" },
@@ -52,8 +65,9 @@ const counts = [
   ...by(legacy, "status").map(([k, n]) => ({ name: `  └ status '${k}'(근거 아님, 나눠 셈만)`, n, from: "legacy.status" })),
   { name: "기능 지도 사이트 수", n: new Set(legacy.map((x) => x.site)).size, from: "legacy.site" },
   { name: "선생님 일(사용 안내)", n: tasks.length, from: "content.ts GENERAL_BASE·GENERAL_BY_MENU·BY_MENU" },
+  { name: "기능 지도 줄 중 사용 안내 일이 있는 메뉴를 못 찾은 것(차이 줄, 규칙은 일꾼 제안)", n: gaps.length, from: "legacy.to ↔ menu.ts name·group ↔ content.ts 메뉴" },
   { name: "화면 주소(계정 합친 것)", n: screens ? screens.addrs.length : null, from: screens ? `화면 측정 ${screens.at}` : "화면 측정을 아직 돌리지 않음" },
 ];
-const out = { command: `WHUB_TEST_SLOT=<자리> node tools/score/targets.mjs <out>`, at: new Date().toISOString(), commit, counts, actions: acts.targets, legacy, tasks, screens };
+const out = { command: `WHUB_TEST_SLOT=<자리> node tools/score/targets.mjs <out>`, at: new Date().toISOString(), commit, counts, actions: acts.targets, legacy, tasks, gaps, byTo, b1Order, screens };
 writeFileSync(resolve(OUT, "targets.json"), JSON.stringify(out, null, 1));
 for (const c of counts) console.log(`${c.name}\t${c.n ?? "확인 못 함"}`);
