@@ -1,6 +1,7 @@
 import { expect, test, type Page, type Request } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API } from "./urls";
+import { testDb } from "./test_db";
 import { closeChecks, type DlgCase, noOverflow, saveChecks } from "./dlg_checks";
 
 test.describe.configure({ mode: "serial" });
@@ -278,11 +279,18 @@ test("평가: 모의 회차 지정 → 성적 입력(칸마다 저장) → 입�
   const w = page.locator("label", { hasText: "위클리테스트" }).locator("input");
   await expect(w).toHaveValue("25"); // 새 과정 기본 = 기록표 종합 AK 의 복습 몫 AG×0.25(짜임 문서 7절·8-4, D7). 칸 이름은 옛 화면 그대로 '위클리테스트'(키 test)
   await w.fill("30");
+  // 항목 가중치 합은 100 이어야 저장(기록표는 비율을 곱해 더한다 — 총괄 결정): 105 면 까닭이 보이고 [저장]이 눌리지 않음
+  const why = page.locator("#rules-sum-why");
+  await expect(why).toHaveText("항목 가중치 합이 100 이어야 저장됩니다(지금 105)");
+  await expect(page.getByRole("button", { name: "저장", exact: true })).toBeDisabled();
+  await page.getByLabel("실전특강 평가", { exact: true }).fill("30"); // 모의 35 → 30, 합 100
+  await expect(why).toHaveCount(0);
   await page.getByLabel("대수 기본 만점").fill("40");
   await page.getByRole("button", { name: "저장", exact: true }).click();
   await expect(page.locator(".toast", { hasText: "저장했습니다" }).first()).toBeVisible();
   await page.reload();
   await expect(page.locator("label", { hasText: "위클리테스트" }).locator("input")).toHaveValue("30");
+  await expect(page.getByLabel("실전특강 평가", { exact: true })).toHaveValue("30");
   await expect(page.getByLabel("대수 기본 만점")).toHaveValue("40");
   await shot(page, "18_평가_설정");
 
@@ -359,16 +367,38 @@ test("관리: 강사 소속 센터", async ({ page }) => {
 
 test("평가 대시보드: 반 명단·석차·학생 상세·그래프", async ({ page }) => {
   await owner(page);
+  // 새 계산(짜임 7절): 테스트 = 복습 테스트(class.review_scores), 모의 = 시험 회차. 두 표에 가상 점수를 넣는다
+  //   (복습 테스트 저장 동작은 다음 묶음이라 이 시험에서는 시험 DB 에 바로 넣음)
+  const m = await apiCall(page, "classMeta");
+  const term = m.terms[0].id, alg = m.subjects.find((x: { name: string }) => x.name === "대수").id;
+  const pClass = m.classes.find((c: { name: string }) => c.name.startsWith("P반")).id;
+  const ro = (await apiCall(page, "rosterList", { course_id: m.courses[0].id })).rows as { name: string; student_id: string }[];
+  const sid = (n: string) => ro.find((r) => r.name === n)!.student_id;
+  const rd = await apiCall(page, "evalRoundSave", { term_id: term, on_date: "2026-08-22", parts: [{ label: "수학", category: "수학", max_score: 100 }, { label: "과학", category: "과학", max_score: 120 }] });
+  expect(rd.ok, JSON.stringify(rd)).toBe(true);
+  const [pm, ps] = rd.parts.map((p: { id: number }) => p.id);
+  const sc = await apiCall(page, "evalScoresPaste", { term_id: term, round_id: rd.id, rows: [
+    { student_id: sid("김하나"), scores: { [pm]: 90, [ps]: 96 } }, { student_id: sid("이두리"), scores: { [pm]: 86, [ps]: 90 } }] });
+  expect(sc.ok, JSON.stringify(sc)).toBe(true);
+  const db = testDb();
+  try {
+    for (const [n, no, v] of [["김하나", 1, 88], ["김하나", 2, 81], ["이두리", 1, 92]] as [string, number, number][]) {
+      await db`insert into class.review_scores (term_id, subject_id, student_id, no, score, state, class_id) values (${term}, ${alg}, ${sid(n)}, ${no}, ${v}, '응시', ${pClass})`;
+    }
+  } finally { await db.end(); }
   await side(page).getByRole("link", { name: "평가 대시보드" }).click();
   await expect(page.getByRole("heading", { name: "평가 대시보드" })).toBeVisible();
   const rows = page.locator("table.ev tbody tr");
   await expect(rows).toHaveCount(2);
   await expect(page.locator(".kpi", { hasText: "P반(Photon) 인원" })).toContainText("2명");
-  // 앞 시험에서 위클리테스트 가중치를 30 으로 바꿈 → 가중치 출결5·교재5·태도5·발표5·과제10·테스트30·모의50
-  // 김하나: 지각(98)·교재 미지참(95)·태도 100·발표 0·과제 A(100)·테스트 88·모의 45/50(90)
-  const kim = (5 * 98 + 5 * 95 + 5 * 100 + 5 * 0 + 10 * 100 + 30 * 88 + 50 * 90) / 110;
-  // 이두리: 테스트 92 만 → 과제·모의는 값이 없어 빼고 나눔(출결·교재·태도 100, 발표 0)
-  const lee = (5 * 100 + 5 * 100 + 5 * 100 + 5 * 0 + 30 * 92) / 50;
+  // 기록표 과목종합 식 그대로(합 100 — 나누지 않고 곱해 더함): 앞 시험에서 위클리테스트(복습) 30 · 모의 30 으로 바꿈
+  //   → 출결 5 · 교재 5 · 태도 10 · 과제 15 · 적극성 5 · 복습 30 · 모의 30. 빈 항목은 0점(D6). 대수 한 과목뿐이라 최종 = 대수 종합
+  // 김하나: 지각(98)·교재 미지참(95)·태도 100·과제 A(100)·적극성 빈칸(0)·복습 (88+81)/2·모의 (90/100×120 + 96/120×80)/2 = 86
+  const kim = (98 * 5 + 95 * 5 + 100 * 10 + 100 * 15 + 0 * 5 + ((88 + 81) / 2) * 30 + ((90 / 100) * 120 + (96 / 120) * 80) / 2 * 30) / 100;
+  // 이두리: 출결·교재·태도 100 · 과제 빈칸(0) · 적극성 0 · 복습 92(1차만) · 모의 (86/100×120 + 90/120×80)/2 = 81.6
+  //   (주간 기록의 위클리테스트 88·92 와 원점수 45 는 새 계산에 들지 않는다 — 테스트는 복습 테스트, 모의는 시험 회차)
+  const lee = (100 * 5 + 100 * 5 + 100 * 10 + 0 * 15 + 0 * 5 + 92 * 30 + ((86 / 100) * 120 + (90 / 120) * 80) / 2 * 30) / 100;
+  expect([kim.toFixed(1), lee.toFixed(1)], "손으로 셈: 8580/100 · 7208/100").toEqual(["85.8", "72.1"]);
   await expect(rows.first()).toContainText("김하나");
   await expect(rows.first().locator("td").nth(2)).toHaveText(kim.toFixed(1));
   await expect(rows.nth(1).locator("td").nth(2)).toHaveText(lee.toFixed(1));

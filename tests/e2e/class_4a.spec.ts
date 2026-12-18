@@ -229,9 +229,11 @@ test("설정: 고친 칸만 setupCell · 평가 기준은 묶음 충돌(409) 때
   await expect(page.getByLabel("2026-03-07 대수 만점")).toHaveValue("40");
   // 평가 기준 묶음: 연 뒤에 다른 분이 바꿈 → 409 → 묻고 바뀐 기준 불러오기
   const now = (await call(request, "rulesGet", { course_id: S.course })).rules;
-  await call(request, "rulesSave", { course_id: S.course, ...now, weights: { ...now.weights, test: 33 } });
+  // 항목 가중치 합은 100 이어야 저장됨(rulesSave) — 테스트를 바꾼 만큼 모의(API)·과제(화면)에서 빼고 더해 합 100 을 지킨다
+  await call(request, "rulesSave", { course_id: S.course, ...now, weights: { ...now.weights, test: 33, mock: now.weights.mock + now.weights.test - 33 } });
   const w = page.locator("label", { hasText: "위클리테스트" }).locator("input");
   await w.fill("25");
+  await page.getByLabel("과제", { exact: true }).fill(String(now.weights.hw + now.weights.test - 25));
   await page.getByRole("button", { name: "저장", exact: true }).click();
   const ask = page.locator("dialog[open]", { hasText: "다른 분이 먼저 바꿨습니다" });
   await expect(ask).toContainText("바뀐 기준을 불러올까요?");
