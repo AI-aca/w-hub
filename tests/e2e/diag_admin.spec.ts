@@ -58,7 +58,7 @@ test("응시 관리: 입장 코드 발급 창(코드 한 번만) · 목록 · �
   await page.getByRole("dialog", { name: "입장 코드 폐기" }).getByRole("button", { name: "폐기" }).click();
   await expect(rows.locator("tr", { hasText: "가상학생다" })).toContainText("폐기");
   await widthsCheck(page, "응시 관리", "sessions", shot);
-  // 왼쪽 위 칸 [+ 응시 코드 발급]도 같은 창
+  // 왼쪽 위 칸 [+ 입장 코드 발급]도 같은 창(머리 단추와 같은 이름 — 창 제목·안내도 '입장 코드')
   await page.getByTestId("diag-issue-side").click();
   await expect(dlg(page, "입장 코드 발급")).toBeVisible();
   await dlg(page, "입장 코드 발급").getByRole("button", { name: "취소" }).click();
