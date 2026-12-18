@@ -190,15 +190,18 @@ export function uiProbe2(): Probe2Out {
   const boxOf = (el: Element): Element | null => { for (let e = el.parentElement; e && e !== document.body; e = e.parentElement) if (isBox(e)) return e; return null; };
   const ctEl = document.querySelector("main .content"), cr = ctEl ? R(ctEl) : null;
   const cin = ctEl && cr ? { l: cr.left + parseFloat(cs(ctEl).paddingLeft), r: cr.right - parseFloat(cs(ctEl).paddingRight) } : null;
-  // 새1 숨긴 줄이 있는데 상자 안에 줄 높이 이상 빈 곳: '모두 보기 (n 더)' · '더 보기 (n건)' 가 있는 상자에서 (마지막 줄 아래 ~ 그 단추 위) + (단추 아래 ~ 상자 안 아래 끝) ≥ 가장 낮은 줄 높이
+  // 새1 숨긴 줄이 있는데 상자 안에 그 줄이 들어갈 빈 곳: '모두 보기 (n 더)' · '더 보기 (n건)' 가 있는 상자에서 (마지막 줄 아래 ~ 그 단추 위) + (단추 아래 ~ 상자 안 아래 끝) ≥ 견줄 높이.
+  //   견줄 높이 = 숨긴 첫 줄(li[hidden])의 실제 높이(잠깐 보이게 해 잰 뒤 되돌림 — 총괄 결정 msg_b0ef09f2de12). 숨긴 줄을 그려 두지 않은 화면은 보이는 줄 가운데 가장 낮은 높이
   const hideRoom: unknown[] = [];
   for (const m of document.querySelectorAll("main a[href], main button")) {
     if (!vis(m) || !/(모두|더) 보기\s*\(\d/.test(words(m))) continue;
     const box = m.closest("section, .card"), lis = box ? [...box.querySelectorAll("li")].filter(vis) : [];
     if (!box || !lis.length) continue;
     const bs = cs(box), inBottom = R(box).bottom - parseFloat(bs.paddingBottom) - parseFloat(bs.borderBottomWidth);
-    const room = R(m).top - R(lis[lis.length - 1]).bottom + Math.max(0, inBottom - R(m).bottom), rowH = Math.min(...lis.map((l) => R(l).height));
-    if (room >= rowH) hideRoom.push({ sel: sel(m), room: r0(room), rowH: r0(rowH) });
+    const room = R(m).top - R(lis[lis.length - 1]).bottom + Math.max(0, inBottom - R(m).bottom), next = box.querySelector<HTMLElement>("li[hidden]");
+    let rowH = Math.min(...lis.map((l) => R(l).height)), how = "보이는 줄 가운데 가장 낮은 줄";
+    if (next) { next.hidden = false; rowH = R(next).height; next.hidden = true; how = "숨긴 첫 줄"; }
+    if (room >= rowH) hideRoom.push({ sel: sel(m), room: r0(room), rowH: r0(rowH), how });
   }
   // 새2 진행이 아닌 곳의 진행 막대 꼴: 높이 2~8px · 폭 40px 넘는 띠 안에 폭·몫(style width|flex)으로 찬 조각이 있는데, 그 띠가 든 상자에 % 가 없음
   const barNoPct: unknown[] = [];

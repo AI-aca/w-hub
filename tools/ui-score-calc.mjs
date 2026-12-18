@@ -227,7 +227,7 @@ export function scoreScreen(name, p, judge = {}, kind = "") {
   if (p.condSum?.lines > 1) { F = Math.max(0, F - 3); add("F", `조건 요약이 ${p.condSum.lines}줄로 꺾임(P5)`); }
   if ((p.topBars ?? []).length) { C = Math.max(0, C - 3); add("C", `위 띠에 굴림 막대가 보임(P6 — 지금 메뉴 표시와 헷갈림)`, p.topBars); }
   // ── 총괄 판정 051252(msg_48bad8866755) 새 흠(측정 ui_probe2, 규칙바꾼기록 §11)
-  for (const x of p.hideRoom ?? []) { F = Math.max(0, F - 3); add("F", `숨긴 줄이 있는데 상자 안에 줄 높이(${x.rowH}px) 넘는 빈 곳 ${x.room}px(051252 새1)`, [x.sel]); }
+  for (const x of p.hideRoom ?? []) { F = Math.max(0, F - 3); add("F", `숨긴 줄이 있는데 상자 안에 그 줄이 들어갈 빈 곳 ${x.room}px(견준 높이 ${x.rowH}px = ${x.how ?? "보이는 줄 가운데 가장 낮은 줄"} — 051252 새1)`, [x.sel]); }
   for (const x of p.barNoPct ?? []) { A = Math.max(0, A - 2); add("A", `진행이 아닌 곳에 진행 막대 꼴(상자에 % 없음 — 051252 새2)`, [x.sel, x.bar]); }
   if (kind === "모음" && narrow && p.firstTask && p.firstTask.bottom > p.firstTask.vh) { F = Math.max(0, F - 5); add("F", `좁은 폭 첫 화면에 할 일 첫 묶음이 다 안 들어옴(아래 끝 ${p.firstTask.bottom} > 화면 ${p.firstTask.vh} — 051252 새4)`, [p.firstTask.sel]); }
   const gs = (p.stackGaps ?? []).map((x) => x.gap);

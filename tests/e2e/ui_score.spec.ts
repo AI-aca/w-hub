@@ -108,6 +108,7 @@ test("화면 점수표 측정", async ({ page, request }) => {
       if (await more.count() && await more.isVisible()) {
         await more.click();
         await page.waitForTimeout(400);
+        await page.mouse.move(-10, -10); // 펼친 사진에 마우스 올림 꼴이 남지 않게
         await page.screenshot({ path: `${OUT}/shots/${name}-${w}-more.png`, fullPage: true });
         await page.locator("main button.hr-more[aria-expanded=true]").first().click().catch(() => {});
         await page.mouse.move(-10, -10);
