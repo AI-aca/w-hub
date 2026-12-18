@@ -1,11 +1,11 @@
-// 첫 화면(areas/core/home.ts) '이어서 하기': 최근 30일 내가 고친 것 중 서로 다른 대상 3건.
+// 첫 화면(areas/core/home.ts) '이어서 하기': 최근 30일 내가 고친 것 중 서로 다른 대상 max 건(home.ts MAX_RECENT — 12).
 // 규칙(검수 K9pR 높음-1·높음-2·중간-1·낮음-2, 문서 docs/홈화면_조회.md 5절):
 //   - 올릴 기록은 '대상이 무엇인지 아는 동작'의 허용 목록(ALLOW)만. 동작마다 detail 의 어느 값이 어느 표의 번호인지 적었다. 목록에 없는 동작은 건너뛴다
 //     (지우기, 대상 없는 설정 저장, 보기·복사·백업, 존칭·오타 분석 같은 고치지 않은 기록, 번호가 다른 표의 것인 '내신 과목 저장' 등).
 //   - 대상마다 지금 다시 확인: 대상이 지금도 있음 · 그 종류의 영역 권한·열림(menuAreas 결과 A) · 센터 범위 · 보여 줄 글자(학생 이름·학교 이름)가 지금 내게 보이는 것.
 //     예외 없음(모의고사 포함 — 모의 시험은 센터가 없는 전 센터 공통이라 화면처럼 권한·열림으로 보고, 센터가 적힌 시험이면 센터 범위도 본다).
 //   - 권한·센터로 거를 수 있는 것은 SQL 에서 먼저 거른 뒤 자른다(중간-1). 읽는 줄은 변경 기록 250줄씩 4쪽(1,000줄)·칸 기록 30시험.
-//     대상 확인은 쪽마다 종류별로 한 번에 해서(검수 V3nP 낮음-2), 볼 수 없는 기록이 많아도 상한 안에서 볼 수 있는 3건을 채운다.
+//     대상 확인은 쪽마다 종류별로 한 번에 해서(검수 V3nP 낮음-2), 볼 수 없는 기록이 많아도 상한 안에서 볼 수 있는 max 건을 채운다.
 //   - 옛 기출 기록(번호 없음)은 글자로 찾되 내 기출 센터 안에서만, 같은 글자의 시험이 둘 이상이면 건너뛴다(검수 V3nP 낮음-1).
 import type { Tx } from "./db.ts";
 import type { AreaAccess } from "./perm.ts";
@@ -65,7 +65,7 @@ const uuid = (v: unknown) => (typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}
 const ymd = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
 const iso = (v: unknown) => (v instanceof Date ? v.toISOString() : String(v));
 // 읽는 양의 상한: 변경 기록은 250줄씩 4쪽(1,000줄)까지, 칸 기록은 30시험. 대상 확인은 쪽마다 종류별로 한 번에(검수 V3nP 낮음-2 —
-// 볼 수 없는 기록이 많아도 대상 확인 수 때문에 볼 수 있는 것이 밀려나지 않게). 3건이 확정되면 더 읽지 않는다.
+// 볼 수 없는 기록이 많아도 대상 확인 수 때문에 볼 수 있는 것이 밀려나지 않게). max 건이 확정되면 더 읽지 않는다.
 const PAGE = 250, PAGES = 4, READ_CELLS = 30;
 
 export interface Scope {
@@ -151,7 +151,7 @@ export async function recent(tx: Tx, ws: string, email: string, S: Scope, max: n
     const last = logs.at(-1), end = logs.length < PAGE || !last;
     if (end) break;
     before = { at: String(last.at_raw), id: Number(last.id) };
-    const edge = iso(last.at); // 이 시각보다 새 것은 다 읽었음. 그보다 새로운 3건이 정해졌으면 끝
+    const edge = iso(last.at); // 이 시각보다 새 것은 다 읽었음. 그보다 새로운 max 건이 정해졌으면 끝
     if (out.filter((o) => o.at > edge).length >= max) break;
   }
   return out;

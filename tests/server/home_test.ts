@@ -33,7 +33,7 @@ const login = async (email: string, name = email) => (await call({ action: "logi
 const opts = { sanitizeOps: false, sanitizeResources: false };
 const W = (token: string, action: string, b: J = {}, ws = "weiz") => call({ action, token, ws, ...b });
 const ok200 = (r: { status: number; json: J }) => { eq(r.status, 200, JSON.stringify(r.json)); return r.json; };
-const home = async (u: string, ws = "weiz") => ok200(await call({ action: "homeData", token: T[u], ws }));
+const home = async (u: string, ws = "weiz", center?: number) => ok200(await call({ action: "homeData", token: T[u], ws, ...(center ? { center } : {}) }));
 const T: Record<string, string> = {}, C: Record<string, number> = {}, I: J = {};
 const m = (area: string, role: string, cids: number[] | null = null, ws = "weiz") => ({ workspace_id: ws, area, role, center_ids: cids });
 const ready = async (area: string, on: boolean, ws = "weiz") => { await sql`update core.workspace_areas set ready = ${on} where workspace_id = ${ws} and area = ${area}`; };
@@ -883,6 +883,47 @@ Deno.test({ name: "일일보고(작업공간 B): 카드 '오늘 일일보고' = 
   eq(((await home("owner")).cards as J[]).some((c) => c.key === "daily"), false, "작업공간 A 원장: 일일보고 카드 없음");
   await ready("daily", false, "yonsei");
   eq(((await home("owner", "yonsei")).cards as J[]).some((c) => c.key === "daily"), false, "닫으면 카드 없음");
+}});
+
+Deno.test({ name: "진행 판(항목 117): 권한 있는 것만 · 재원 학생 센터별(제목 줄 덧글) = 학생 표 · 내신 점수 줄/응시 줄 = 내신 카드 · 생기부 진단 끝/관리 중 · 실전특강 이번 주 · 센터 고르기", ...opts, fn: async () => {
+  const prog = (h: J, key: string): J | undefined => (h.progress as J[]).find((x) => x.key === key);
+  const keys = (h: J) => (h.progress as J[]).map((x) => x.key);
+  // 원장: 입시를 닫고 봄(앞 시험이 중간에 멈춰도 이 시험은 따로 서게) → 내신 · 실전특강(재원 학생은 진행 판이 아니라 roster)
+  await ready("admission", false);
+  const ho = await home("owner");
+  eq(keys(ho), ["naesin", "weekly"], "원장 진행 판 차례(입시 닫힘)");
+  const act = await sql`select c.name, count(s.id)::int as n from org.centers c left join people.students s on s.center_id = c.id and s.status = 'active'
+    where c.workspace_id = 'weiz' group by c.id, c.name, c.sort order by c.sort, c.id`;
+  eq(ho.roster.parts, act.map((r) => ({ name: r.name, n: r.n })), "재원 학생 센터별 = 학생 표(재원)");
+  eq(ho.roster.n, act.reduce((a, r) => a + r.n, 0));
+  const wk = prog(ho, "weekly")!;
+  ok(wk.done >= 0 && wk.done <= wk.total, "실전특강 이번 주: 입력한 칸 ≤ 전체 칸");
+  eq(wk.go.screen, "status", "실전특강 진행 → 입력 현황");
+  // 센터 관리자(소라만): 학생은 소라만, 내신 응시 줄 = 내신 카드(화면 응시 줄 합), 입시가 열리면 생기부 진단
+  await ready("admission", true);
+  const hc = await home("cadm");
+  eq(keys(hc), ["naesin", "admission", "weekly"], "센터 관리자 진행 판");
+  const cp = hc.roster.parts as J[];
+  eq(cp.length, 1, "학생은 담당 센터 하나만");
+  eq(cp[0].n, act.find((r) => r.name === cp[0].name)?.n, "그 센터 재원 수 = 학생 표");
+  eq(prog(hc, "naesin")!.total, await screenNaesin("cadm"), "내신 응시 줄 = 내신 화면 응시 줄 합");
+  ok(prog(hc, "naesin")!.done <= prog(hc, "naesin")!.total);
+  const ad = prog(hc, "admission")!;
+  ok(ad.total > 0 && ad.done > 0 && ad.done < ad.total, `생기부 진단 끝 ${ad.done} / 관리 중 ${ad.total}(가상 자료에 둘 다 있음)`);
+  // 센터 고르기: 원장이 센터 하나를 고르면 학생·내신·입시가 그 센터만 = 그 센터만 맡은 센터 관리자와 같은 수. 실전특강은 센터로 나뉘지 않아 그대로
+  const c1 = Number((await sql`select id from org.centers where workspace_id = 'weiz' and name = ${cp[0].name}`)[0].id);
+  const h1 = await home("owner", "weiz", c1);
+  eq(h1.roster.parts, cp, "센터 고르기: 재원 학생 = 그 센터만");
+  eq(prog(h1, "naesin")!.total, prog(hc, "naesin")!.total, "센터 고르기: 내신 응시 줄 = 그 센터");
+  eq([prog(h1, "admission")!.done, prog(h1, "admission")!.total], [ad.done, ad.total], "센터 고르기: 생기부 진단 = 그 센터");
+  eq(prog(h1, "weekly"), prog(await home("owner"), "weekly"), "센터 고르기: 실전특강은 그대로");
+  const other = Number((await sql`select id from org.centers where workspace_id = 'weiz' and id <> ${c1} order by id limit 1`)[0]?.id ?? 0);
+  if (other) eq(prog(await home("cadm", "weiz", other), "admission")!.total, 0, "센터 관리자가 맡지 않은 센터를 고르면 빈 범위");
+  await ready("admission", false);
+  // 권한이 없으면 진행 판도 없음, 모의만이면 넣을 것이 없음
+  eq((await home("none")).progress, [], "권한 없음 = 진행 판 없음");
+  eq((await home("mk")).progress, [], "모의만 = 진행 판 없음(모의는 진행 판에 없음)");
+  eq(keys(await home("nae")), ["naesin"], "내신만 = 내신 진행만");
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); jwks.shutdown(); } });
