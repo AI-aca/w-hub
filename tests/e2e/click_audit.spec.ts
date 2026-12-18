@@ -165,7 +165,8 @@ const NO_SIDE = new Set(["home", "students"]);
 // ---------- 누르기 하나 재기 ----------
 type Spec = { by: "href"; scope: "header" | "aside" | "main"; href: string; text?: string } | { by: "tab"; idx: number } | { by: "row" } | { by: "rowlink" } | { by: "rowbtn"; idx: number };
 function loc(page: Page, s: Spec): Locator {
-  if (s.by === "href") return page.locator(`${s.scope === "header" ? "header nav" : s.scope} a[href="${s.href}"]`).first();
+  if (s.by === "href" && s.scope === "header") return page.locator(`header nav a[href="${s.href}"]:visible`).first(); // 좁은 폭에서 입시 묶음이 접히면 같은 주소의 접힌 묶음 링크(.mfold)가 보임 — 보이는 것을 먼저(총괄 msg_4c7b0d3f6453)
+  if (s.by === "href") return page.locator(`${s.scope} a[href="${s.href}"]`).first();
   if (s.by === "tab") return page.locator("main [role=tab]").nth(s.idx);
   if (s.by === "row") return page.locator("main tbody tr.click").first();
   if (s.by === "rowlink") return page.locator("main tbody tr").first().locator('a[href^="#/"]').first();
@@ -196,6 +197,11 @@ async function measure(c: Ctx, spec0: Spec, kind: string, mode: Mode = {}): Prom
   const { page, tr } = c;
   const spec = await liveSpec(page, spec0);
   const el = loc(page, spec);
+  // 좁은 폭(767 아래)에서 왼쪽 목록이 접혀 있으면 본문 맨 위 [화면 목록](main .sidebtn)을 먼저 눌러 펼친다 — 사람과 같은 길(CLICK_AUDIT_W=390, 총괄 msg_4c7b0d3f6453). 펼치는 누름은 재지 않음
+  if (spec.by === "href" && spec.scope === "aside" && (await el.count()) && !(await el.isVisible().catch(() => false))) {
+    const open = page.locator("main .sidebtn").first();
+    if (await open.isVisible().catch(() => false)) { await open.click(); await page.waitForTimeout(300); }
+  }
   if (!(await el.count()) || !(await el.isVisible().catch(() => false))) return null;
   const label = hide(((await el.textContent().catch(() => "")) ?? "").replace(/\s+/g, " ").trim()).slice(0, 40) || (await el.getAttribute("aria-label")) || "";
   const fromHash = await page.evaluate(() => location.hash);
