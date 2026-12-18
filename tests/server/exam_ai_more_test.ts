@@ -1,8 +1,8 @@
 // 항목 150 서버 시험(덧붙임 — 총괄 결정 1~13 · 검수 Rv286): 시험지로 AI 분석의 0037 기능을 handler 로 끝까지.
 //   Rv286 ① 분석 중 원문을 고치면 낡음(stale) ② 원문 점검 91건이어도 확인 거리에 'loose' 가 남음(화면 목록만 줄임) ③ 같은 쪽 원문 동시 저장 → 뒤 사람 conflict
-//   ④ 확인 거리 열쇠에 개수·지문(내용이 바뀌면 다시 확인) ⑤ 총평 다시 쓰는 중에는 확정 409 job_running
+//   ④ 확인 거리 열쇠에 개수·지문(내용이 바뀌면 다시 확인) ⑤ 분석 다시 하는 중에는 확정 409 job_running
 //   · ③ 출력 한도(MAX_TOKENS) → 문항을 나눠 다시 부르고 합침 · ② 잘림은 읽기 실패와 다른 글 · ③ 응답 점검(허용 값 아님 → an_checks)
-//   · 한글 변환 전용(mode hwpx): ①② 뒤 검수(원문) · 확정 막음 · anaAiHwpx 원문 · [분석·총평 이어 하기]로 ③④ → 보통 검수
+//   · 한글 변환 전용(mode hwpx): ①② 뒤 검수(원문) · 확정 막음 · anaAiHwpx 원문 · [분석·총평 이어 하기]로 ③ → 보통 검수(④ 는 확정 뒤)
 //   · AI 대상 과목(기본값 · 설정 · 대상 아님 409 subject_off · 센터 제한 관리 403) · 단원 설명이 ③ 입력에 · 범위 단원 저장 · 범주(category) 확정·anaSave 유지
 //   · 같은 학교 확인(school_ok) · 올리기 멈춤(서버 시각 up_stalled) · PDF 쪽 번호(pages[].no → f1p3) · 동시(race): anaAiSubjectsSave · anaUnitNoteSave.
 //   자료는 모두 가상(가상 학교·가상 시험지 그림). 실제 AI·저장소는 부르지 않는다(가짜 AI = 이 파일 · fake_storage.ts).
@@ -39,6 +39,8 @@ const AI = {
   calls: [] as { kind: string; n: number }[], inputs: [] as J[], gate: null as Promise<void> | null, gateKind: "",
   /** ③ 입력 문항이 이보다 많으면 출력 한도에서 잘림(MAX_TOKENS) */ cutOver: 0,
   /** ③ 난이도를 허용 값이 아닌 것으로 */ badDiff: false,
+  /** ③ 내용을 LaTeX 로 */ tex: false,
+  /** ③ 부름마다 함께 보낸 그림 수와 그림 설명 글 */ figs: [] as { n: number; text: string }[],
 };
 const real = globalThis.fetch;
 globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
@@ -49,9 +51,9 @@ globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
   let spec: J = {};
   if (parts[0].inline_data) { const raw = new TextDecoder().decode(Uint8Array.from(atob(parts[0].inline_data.data), (c) => c.charCodeAt(0))); spec = JSON.parse(raw.slice(3)); }
   const kind = text.match(/<<(ORIENT|READ|ANALYZE|SUMMARY)>>/)?.[1] ?? "?";
-  const inp = kind === "ANALYZE" ? JSON.parse(text.slice(text.lastIndexOf("[입력]") + 4)) as J : null;
+  const t0 = String(parts[0].text ?? ""), inp = kind === "ANALYZE" ? JSON.parse(t0.slice(t0.lastIndexOf("[입력]") + 4)) as J : null; // 첫 부분 = 지시문 + 입력(그 뒤는 그림)
   AI.calls.push({ kind, n: inp?.questions?.length ?? 0 });
-  if (inp) AI.inputs.push(inp);
+  if (inp) { AI.inputs.push(inp); AI.figs.push({ n: parts.filter((p) => p.inline_data).length, text: parts.slice(1).map((p) => p.text ?? "").join("") }); }
   if (AI.gate && (!AI.gateKind || AI.gateKind === kind)) await AI.gate;
   const res = (o: unknown, finishReason = "STOP") => new Response(JSON.stringify({ candidates: [{ finishReason, content: { parts: [{ text: typeof o === "string" ? o : JSON.stringify(o) }] } }] }), { headers: { "content-type": "application/json" } });
   if (kind === "ORIENT") return res({ page_id: spec.page, rotate_cw: 0 });
@@ -63,7 +65,7 @@ globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
   if (kind === "ANALYZE") {
     if (AI.cutOver && inp!.questions.length > AI.cutOver) return res('{"questions":[{"id":"', "MAX_TOKENS");
     return res({ subject_check: "match", cover_scope_text: "가상 범위 글", scope_units: ["[중2] 일차함수 (22개정)"],
-      questions: (inp!.questions as J[]).map((q) => ({ id: q.id, number: q.number, question_format: "객관식", content: `가상 분석 ${q.number}`, unit: "[중2] 일차함수 (22개정)",
+      questions: (inp!.questions as J[]).map((q) => ({ id: q.id, number: q.number, question_format: "객관식", content: AI.tex ? "$x^{2}-4x+3=0$ 의 두 근 $\\frac{1}{2}$" : `가상 분석 ${q.number}`, unit: "[중2] 일차함수 (22개정)",
         difficulty: AI.badDiff ? "아주어려움" : "중", difficulty_reason: "가상", category: "융합", note: "", uncertain: false })) });
   }
   if (kind === "SUMMARY") return res("가상 총평입니다.");
@@ -139,9 +141,21 @@ Deno.test({ name: "판정 규칙(순수): 1차·2차 지필 · 시·도 이름 �
   eq([b.fields.school.state, b.fields.school.sheet_id, b.blocked], ["mismatch", 2, false], "명부에 있으면 [시험지 정보로 바꾸기]");
   const ok1 = judgeMeta(m3, cur("나래중"), roster(["나래중"]), ["수학"], "가람중");
   eq([ok1.fields.school.state, ok1.mismatch], ["conflict", false], "선생님이 같은 학교라고 확인한 값(top)이 있으면 멈추지 않음(쪽마다 다름은 검수에서 확인)");
-  // 읽은 값 하나가 고른 학교와 같으면 지금처럼 '쪽마다 다름'(멈추지 않음)
+  eq(ok1.fields.school.ok_by_teacher, true, "검수 Rv304 낮음 2: 선생님 확인 표시가 남음");
+  // 검수 Rv304 중간 1: 소수 쪽만 고른 값과 같으면 통과가 아님 — 가장 많은 쪽의 값(top)으로 판정(시험지 정보 최우선)
   const c = judgeMeta(m3, cur("가랑중"), roster(["가랑중"]), ["수학"]);
-  eq([c.fields.school.state, c.mismatch, c.unknown.includes("school")], ["conflict", false, true]);
+  eq([c.fields.school.state, c.fields.school.sheet, c.mismatch], ["mismatch", "가람중", true]);
+  const per = (ps: string[]) => mergeMeta(ps.map((v, i) => ({ page_key: `f1p${i + 1}`, meta: { period: { value: v } } })));
+  const p31 = judgeMeta(per(["기말", "기말", "중간", "기말"]), cur("가람중"), roster(["가람중"]), ["수학"]);
+  eq([p31.fields.period.state, p31.fields.period.sheet, p31.mismatch, p31.blocked], ["mismatch", "기말", true, false], "기말 셋·중간 하나, 고른 값 중간 → 멈춤");
+  const p13 = judgeMeta(per(["중간", "중간", "기말", "중간"]), cur("가람중"), roster(["가람중"]), ["수학"]);
+  eq([p13.fields.period.state, p13.mismatch, p13.unknown.includes("period")], ["conflict", false, true], "다수 값이 고른 값과 같으면 멈추지 않음(쪽마다 다름은 검수에서)");
+  // 같은 수로 갈리면 하나가 고른 값과 같아도 어느 값인지 정할 수 없음 → 멈추고 고쳐 다시 비교(split)
+  const p11 = judgeMeta(per(["중간", "기말"]), cur("가람중"), roster(["가람중"]), ["수학"]);
+  eq([p11.fields.period.state, p11.fields.period.reason, p11.blocked], ["mismatch", "split", true]);
+  // 검수 Rv304 낮음 1: 가장 많은 값이 '판단할 수 없음'(과목 목록에 없음)이면 막지 않고 쪽마다 다름
+  const sj = judgeMeta(mergeMeta(["기하", "기하", "국어"].map((v, i) => ({ page_key: `f1p${i + 1}`, meta: { subject: { value: v } } }))), cur("가람중"), roster(["가람중"]), ["수학", "국어"]);
+  eq([sj.fields.subject.state, sj.blocked], ["conflict", false]);
   // 같은 수로 갈리고 둘 다 다르면 어느 값인지 정할 수 없음 → 바꾸기 막음(split)
   const d = judgeMeta(pg(["가람중학교", "가랑중학교"]), cur("나래중"), roster(["나래중", "가람중"]), ["수학"]);
   eq([d.fields.school.state, d.fields.school.reason, d.fields.school.sheet, d.mismatch, d.blocked], ["mismatch", "split", null, true, true]);
@@ -243,7 +257,7 @@ Deno.test({ name: "출력 한도(결정 5): ③ 잘리면 문항을 나눠 다�
   await cancel(id3);
 }});
 
-Deno.test({ name: "Rv286 ①⑤: 분석 중에 원문을 고치면 낡음(stale) · 총평 다시 쓰는 중 확정 409 job_running", ...opts, fn: async () => {
+Deno.test({ name: "Rv286 ①⑤: 분석 중에 원문을 고치면 낡음(stale) · 분석 다시 하는 중 확정 409", ...opts, fn: async () => {
   let open = () => {};
   AI.calls.length = 0;
   AI.gate = new Promise<void>((r) => { open = r; }); AI.gateKind = "ANALYZE";
@@ -257,11 +271,12 @@ Deno.test({ name: "Rv286 ①⑤: 분석 중에 원문을 고치면 낡음(stale)
   const g2 = await wait(id, ["review"]);
   ok(g2.checks.stale, "분석 중에 고친 원문 → 낡음");
   ok(g2.checks.todo.some((t: J) => kind(t.key) === "stale"), JSON.stringify(g2.checks.todo));
-  // ⑤ 총평 다시 쓰는 동안 확정 막음
-  AI.gate = new Promise<void>((r) => { open = r; }); AI.gateKind = "SUMMARY";
-  ok200(await W("ed", "anaAiRedo", { run_id: id, what: "summary" }));
+  // ⑤ 분석 다시 하는 동안 확정 막음(④ 총평은 확정 뒤라 검수 중 [총평 다시]는 409)
+  code(await W("ed", "anaAiRedo", { run_id: id, what: "summary" }), 409, "bad_state");
+  AI.gate = new Promise<void>((r) => { open = r; }); AI.gateKind = "ANALYZE";
+  ok200(await W("ed", "anaAiRedo", { run_id: id, what: "analyze" }));
   const cf = await W("ed", "anaAiConfirm", { run_id: id, draft_ver: g2.run.draft_ver, acks: g2.checks.todo.map((t: J) => t.key) });
-  code(cf, 409, "job_running");
+  code(cf, 409, "bad_state"); // 분석 다시 = 상태 analyzing(검수가 아님)
   open(); AI.gate = null; AI.gateKind = "";
   await wait(id, ["review"]);
   await cancel(id);
@@ -317,7 +332,7 @@ Deno.test({ name: "한글 변환 전용(결정 1): ①② 뒤 검수(원문) · 
   code(await W("ed", "anaAiRedo", { run_id: id, what: "analyze" }), 409, "duplicate");
   ok200(await W("ed", "anaAiRedo", { run_id: id, what: "analyze", dup_ok: true }));
   const g2 = await wait(id, ["review"]);
-  eq([g2.run.mode, g2.run.draft.questions.length, g2.run.draft.comment], ["full", 3, "가상 총평입니다."]);
+  eq([g2.run.mode, g2.run.draft.questions.length, g2.run.draft.comment], ["full", 3, ""], "④ 총평은 확정 뒤");
   // 빈 줄([+ 1문항] 직후)이 있어도 줄마다 딸린 id·범주를 잃지 않음(questionsIn 과 같은 빈 줄 기준 — 검수 Rv286 2차 8)
   const d = g2.run.draft, blank = { no: "", form: "", source: "", qtype: "", unit: "", difficulty: "", variant: "", content: " \u0007 ", note: "" };
   const sv = ok200(await W("ed", "anaAiDraft", { run_id: id, draft_ver: g2.run.draft_ver, ...d, questions: [d.questions[0], blank, ...d.questions.slice(1)],
@@ -363,6 +378,58 @@ Deno.test({ name: "같은 학교 확인(결정 10) · 1차 지필 → 중간(결
   eq([s.up_stalled, typeof s.now], [true, "string"]);
   await cancel(r.run_id);
 }});
+
+Deno.test({ name: "검수 Rv304: 다수 값이 고른 값과 다르면 멈춤(중간 1) · 쪽마다 다른 칸을 비워 다시 비교 막음(중간 2)", ...opts, fn: async () => {
+  // 중간 1: 쪽 셋은 기말, 한 쪽만 중간으로 잘못 읽음, 선생님은 중간을 고름 → ③ 전에 멈추고 [시험지 정보로 바꾸기] → 기말
+  // 다른 시험(2025학년도)으로 — 앞 시험들의 분석·저장 시험과 겹치지 않게
+  const BM = (o: J = {}) => META({ school: { text: "바다 중학교" }, year: { text: "2025학년도", value: 2025 }, ...o });
+  const end = BM({ period: { text: "1학기 기말고사", value: "기말" } });
+  const id = await start("ed", key("바다중", { school_year: 2025 }), [end, BM(), end, end].map((m, i) => ({ meta: m, qs: qs(1, i + 1) })));
+  const g = await wait(id, ["meta", "review"]);
+  eq([g.run.status, g.run.meta_check.fields.period.state, g.run.meta_check.fields.period.sheet], ["meta", "mismatch", "기말"]);
+  ok200(await W("ed", "anaAiMeta", { run_id: id, choice: "sheet" }));
+  eq((await wait(id, ["review"])).run.period, "기말");
+  await cancel(id);
+  // 중간 2: 학년이 쪽마다 2·3 으로(글 없이 값만) 읽혔고 고른 학년은 1 → split 으로 멈춤. 학년을 비워 다시 비교하면 '확인 못 함'으로 넘어가지 않고 409
+  const id2 = await start("ed", key("바다중", { school_year: 2025, grade: 1 }), [2, 3].map((n, i) => ({ meta: BM({ grade: { value: n } }), qs: qs(1, i + 1) })));
+  const g2 = await wait(id2, ["meta", "review"]);
+  eq([g2.run.status, g2.run.meta_check.fields.grade.reason, g2.run.meta_check.blocked], ["meta", "split", true]);
+  code(await W("ed", "anaAiMeta", { run_id: id2, choice: "sheet" }), 409, "meta_split");
+  const edit = async (pk: string, grade: unknown) => {
+    const ea = ((await W("ed", "anaAiGet", { run_id: id2, with_text: true })).json.pages as J[]).find((p) => p.page_key === pk)?.ea ?? "";
+    return W("ed", "anaAiPageEdit", { run_id: id2, page_key: pk, base: ea, transcript: { page_id: pk, kind: "시험문항", questions: [], detected_meta: BM({ grade }) } });
+  };
+  for (const pk of ["f1p1", "f1p2"]) ok200(await edit(pk, null));
+  code(await W("ed", "anaAiMeta", { run_id: id2, choice: "recheck" }), 409, "meta_blank");
+  eq((await W("ed", "anaAiGet", { run_id: id2 })).json.run.status, "meta", "그대로 멈춤");
+  // 인쇄된 값(3학년)을 적으면 고른 값(1)과 달라 [시험지 정보로 바꾸기]
+  for (const pk of ["f1p1", "f1p2"]) ok200(await edit(pk, { text: "3학년", value: 3 }));
+  const r2 = ok200(await W("ed", "anaAiMeta", { run_id: id2, choice: "recheck" }));
+  eq([r2.mismatch, r2.meta_check.fields.grade.state, r2.meta_check.fields.grade.sheet], [true, "mismatch", 3]);
+  await cancel(id2);
+}});
+
+Deno.test({ name: "③ 그림이 있는 문항은 그 쪽 그림과 함께 보냄(원장님 지시문 '함께 제공된 그림 활용') · 내용의 $…$ 수식은 읽는 글로", ...opts, fn: async () => {
+  AI.figs.length = 0; AI.tex = true;
+  const fq = [{ number: "1", points: "4", blocks: [{ type: "text", text: "그림과 같이 가상 삼각형" }, { type: "figure", box: [100, 100, 400, 500] }] }];
+  const id = await start("ed", key("마루중"), [{ meta: META({ school: { text: "마루중학교" } }), qs: fq }, { qs: qs(1, 2) }]);
+  const g = await wait(id, ["review"]);
+  AI.tex = false;
+  eq(AI.figs.map((x) => x.n), [1], "그림이 있는 쪽 하나만(그림 없는 쪽은 보내지 않음)");
+  ok(AI.figs[0].text.includes("[그림 쪽 f1p1]"), AI.figs[0].text);
+  // 문항 입력 표·리포트·홈페이지 자료에 $ 가 그대로 남지 않음(한글 파일 수식 변환은 원문에서 따로)
+  eq(g.run.draft.questions[0].content, "x²-4x+3=0 의 두 근 1/2");
+  await cancel(id);
+}});
+
+Deno.test("수식 글(latexText): $…$ 만 읽는 글로 · 돈 표시 같은 홑 $ 는 그대로", async () => {
+  const { latexText } = await import("../../supabase/functions/api/lib/exam_ai_text.ts");
+  eq(latexText("$x^{2}-4x+3=0$"), "x²-4x+3=0");
+  eq(latexText("$\\sqrt{4x^2-4x+1}$"), "√(4x²-4x+1)");
+  eq(latexText("$\\angle ABC=90^{\\circ}$"), "∠ABC=90°");
+  eq(latexText("$-\\frac{3}{20}$"), "-3/20");
+  eq(latexText("가격은 $5 입니다"), "가격은 $5 입니다");
+});
 
 Deno.test({ name: "정리", ...opts, fn: async () => {
   await sql.end();

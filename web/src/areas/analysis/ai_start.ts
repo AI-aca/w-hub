@@ -140,7 +140,7 @@ function body(app: App): TemplateResult {
     const n = SD.items.length, pdfN = SD.files.filter((x) => x.kind === "pdf").length;
     return html`<div class="db"><p class="ai-sum">${summary()}, 시험지 ${n}쪽${pdfN ? ` (PDF ${pdfN}개 포함)` : ""} — 맞습니까?</p>
       <p class="note">${hx ? html`한글 변환만: 올린 뒤 AI 가 쪽 방향 확인 → 시험지 글자 읽기까지 하고 멈춥니다. 원문을 확인한 뒤 한글 파일로 받습니다(저장된 시험은 바꾸지 않음). 나중에 같은 원문으로 분석·총평을 이어 할 수 있습니다(약 ${estimate(n)} 안쪽).`
-        : html`올린 뒤 AI 가 쪽 방향 확인 → 시험지 글자 읽기 → 문항 분석 → 총평 순서로 진행합니다(${n}쪽 — 약 ${estimate(n)}).`} 다른 화면으로 가도 계속됩니다.</p>
+        : html`올린 뒤 AI 가 쪽 방향 확인 → 시험지 글자 읽기 → 문항 분석까지 하고, 검수해 확정하면 확정한 문항으로 총평을 씁니다(${n}쪽 — 약 ${estimate(n)}).`} 다른 화면으로 가도 계속됩니다.</p>
       ${SD.msg ? html`<p class="note" role="status">${SD.msg}</p>` : nothing}</div>
       <div class="df"><button class="btn" ?disabled=${SD.busy} @click=${() => { SD.step = "pick"; redraw(app); }}>고치기</button>
         <button class="btn pri" ?disabled=${SD.busy} @click=${() => void upload(app)}>맞습니다, 올리기</button></div>`;
@@ -163,7 +163,7 @@ function body(app: App): TemplateResult {
       ${sel("시험", SD.period, [["중간", "중간"], ["기말", "기말"]], (v) => { SD.period = v; })}
       ${sel("과목", SD.subject, activeSubjects().map((s) => [s.name, s.name] as [string, string]), (v) => { SD.subject = v; })}
     </div>
-    <div class="an-filters" role="radiogroup" aria-label="할 일">${radio("full", "분석까지(문항 분석·총평)", "시험지 글자를 읽고 문항 분석·총평까지 합니다")}
+    <div class="an-filters" role="radiogroup" aria-label="할 일">${radio("full", "분석까지(문항 분석·총평)", "시험지 글자를 읽고 문항 분석까지 합니다. 총평은 확정한 문항으로 씁니다")}
       ${radio("hwpx", "한글 변환만(글자 읽기까지)", "시험지 글자만 읽어 한글 파일로 받습니다. 분석·총평은 나중에 이어 할 수 있습니다")}</div>
     ${blk ? html`<p class="note ai-warn" role="alert" data-testid="ai-start-block">${blk.msg}</p>` : nothing}
     ${noUnit ? html`<p class="note ai-warn" role="status" data-testid="ai-unit-empty">${noUnit}</p>` : nothing}

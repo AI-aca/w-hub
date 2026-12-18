@@ -3,7 +3,7 @@
 //   [시험지 정보 고치고 다시 비교](AI 가 시험 정보를 잘못 읽었을 때: 읽은 시험 정보를 고쳐 원문 사람 수정본으로 저장 anaAiPageEdit → anaAiMeta recheck, AI 다시 부르지 않음) ·
 //   [취소](분석 취소 anaAiCancel). '고른 값 그대로' 단추는 두지 않는다.
 //   학교 이름만 다르게 적힌 경우(지역 이름·꼬리말을 떼어도 다름 — 총괄 결정 10): [같은 학교가 맞음](anaAiMeta school_ok)으로 선생님이 확인한다(별칭 표는 없음). 단추는 시험지 학교가 명부에 없을 때(reason not_in_roster)만 보인다 — 명부의 다른 학교와 같으면 서버가 409.
-//   쪽마다 다르게 읽혔고 어느 값도 고른 값과 같지 않은데 가장 많은 값도 정할 수 없으면(reason split) [시험지 정보로 바꾸기]를 막고 고쳐 다시 비교하게 한다.
+//   쪽마다 다르게 읽혀 가장 많은 값을 정할 수 없으면(같은 수 — reason split) [시험지 정보로 바꾸기]를 막고 고쳐 다시 비교하게 한다. 그 칸은 빈 칸으로 열고 비운 채 비교하지 못하게 한다.
 //   판정 표의 '시험지 값' 아래에는 서버가 남긴 까닭(note — 1차 지필 → 중간 등)을 시험지 글과 함께 보인다.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
@@ -58,8 +58,9 @@ function body(app: App): TemplateResult {
         <button class="btn pri" ?disabled=${M.busy || c.blocked} @click=${() => void toSheet(app)}>시험지 정보로 바꾸기</button>`}</div>`;
 }
 
+/** 쪽마다 다르게 읽힌 칸(sheet 없음)은 빈 칸으로 연다 — '2학년 / 3학년' 처럼 이어 붙은 글을 그대로 보내면 첫 값으로 판정된다(검수 Rv304 중간 2). 시험지를 보고 적는다 */
 function startEdit(c: MetaCheck): void {
-  for (const f of FIELDS) { const x = c.fields[f]; M.vals[f] = x?.text || (x?.sheet != null ? String(x.sheet) : ""); }
+  for (const f of FIELDS) { const x = c.fields[f]; M.vals[f] = x?.state === "conflict" || x?.reason === "split" ? "" : x?.text || (x?.sheet != null ? String(x.sheet) : ""); }
   M.edit = true; dlg?.redraw();
 }
 
@@ -95,10 +96,17 @@ async function toSheet(app: App, dup = false): Promise<void> {
 /** 고친 시험 정보를 시험 정보가 있는 쪽(없으면 첫 쪽)의 원문 수정본에 넣고 다시 판정 */
 async function recheck(app: App): Promise<void> {
   // 시험지에서 읽은 칸을 비우면 '확인 못 함'이 되어 고른 값으로 넘어간다 — 시험지 정보 우선 규칙을 비켜 가지 않게 막는다
+  //   (쪽마다 다르게 읽힌 칸은 글이 없어도 읽은 칸이다 — 서버도 409 meta_blank 로 막는다)
   const c = AIS.got?.run.meta_check;
-  const blanked = FIELDS.filter((f) => { const x = c?.fields[f]; return !!(x?.text || (x?.sheet != null && String(x.sheet) !== "")) &&!(M.vals[f] ?? "").trim(); });
+  const blanked = FIELDS.filter((f) => { const x = c?.fields[f]; return !!(x && (x.state !== "unknown" || x.text || (x.sheet != null && String(x.sheet) !== ""))) && !(M.vals[f] ?? "").trim(); });
   if (blanked.length) {
     toast(`시험지에서 읽은 칸은 비울 수 없습니다(${blanked.map((f) => META_KO[f]).join(", ")}). 시험지에 인쇄된 값을 적어 주세요.`, "bad");
+    return;
+  }
+  // 학년도·학년·학기는 숫자 하나만(예: '2', '2학년') — 값이 둘이면 판정이 첫 값을 집는다
+  const many = ["year", "grade", "semester"].filter((f) => ((M.vals[f] ?? "").match(/\d+/g) ?? []).length > 1);
+  if (many.length) {
+    toast(`${many.map((f) => META_KO[f]).join(", ")}에는 시험지에 인쇄된 값 하나만 적어 주세요.`, "bad");
     return;
   }
   await run(app, async () => {
@@ -106,7 +114,8 @@ async function recheck(app: App): Promise<void> {
       "anaAiGet", { run_id: AIS.runId, with_text: true });
     const meta = Object.fromEntries(FIELDS.map((f) => {
       const t = (M.vals[f] ?? "").trim(), n = Number(t);
-      return [f, t ? (f === "school" || f === "subject" || f === "period" ? { text: t, value: t } : { text: t, value: Number.isInteger(n) ? n : null }) : null];
+      const d = t.match(/\d+/)?.[0];
+      return [f, t ? (f === "school" || f === "subject" || f === "period" ? { text: t, value: t } : { text: t, value: Number.isInteger(n) ? n : d ? Number(d) : null }) : null];
     }));
     const read = g.pages.filter((p) => p.status === "read");
     const withMeta = read.filter((p) => (p.transcript_edit ?? p.transcript ?? {}).detected_meta);
