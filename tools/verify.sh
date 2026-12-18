@@ -175,6 +175,9 @@ bash tests/local/db_reset.sh
 # 옛 진단 미디어 올리기 끝까지(가짜 저장소 + 시험 DB: 짝 표시 · diag.ts 넣기 · 되돌리기)
 bash tests/local/db_reset.sh
 (cd tests/migrate && "${DENO[@]}" test -A -q diag_media_db_test.ts)
+# 성적표 배너(core.brand_assets banner 자리 0036 — 화면에서 올린 배너는 덮지 않음)
+bash tests/local/db_reset.sh
+(cd tests/migrate && "${DENO[@]}" test -A -q diag_banner_db_test.ts)
 echo "== 4. 화면 시험"
 # 지난 실행이 남긴 서버가 있으면 옛 코드로 시험하게 되므로 멈춘다.
 if curl -s -o /dev/null -m 2 localhost:$API_PORT/api; then echo "$API_PORT 포트에 이미 서버가 켜져 있습니다(지난 시험이 남긴 것일 수 있음). 끄고 다시 실행하세요." >&2; exit 1; fi

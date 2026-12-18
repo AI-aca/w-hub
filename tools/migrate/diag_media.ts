@@ -29,12 +29,17 @@
 // 명령 줄은 diag_media_cli.ts(plan · run [--apply] · compare · undo [--apply]). 이 파일은 DB 에 닿지 않는다(DB 없는 시험이 가져옴).
 import { createHash } from "node:crypto";
 import { EXT, KIND_MIME, MEDIA_BUCKET, sniff } from "../../supabase/functions/api/lib/bank_media_rules.ts";
+import { MAX_BYTES as BANNER_MAX } from "../../supabase/functions/api/lib/brand_rules.ts";
 import { getFile, head, listLevel, putFile, redact, removeFiles, sha256Bytes as sha256Of, sizeOf, type Store } from "./storage_rest.ts";
 import type { MediaFile, Records } from "./diag_sheet.ts";
 
 export type Box = "image" | "audio" | "brand";
 /** 받은 파일. mime = 머리 바이트로 본 실제 종류(모르면 "") · 한도(30MB)를 넘는 파일은 읽지 않아 sha256·md5·mime 이 "" */
-export interface LocalFile { folder: string; backup: boolean; box: Box; name: string; path: string; bytes: number; sha256: string; md5: string; mime: string }
+export interface LocalFile {
+  folder: string; backup: boolean; box: Box; name: string; path: string; bytes: number; sha256: string; md5: string; mime: string;
+  /** 성적표 배너(academy_banner.*)는 내용을 들고 다닌다(core.brand_assets banner 자리 — 400KB 이하만, diag_sheet.ts parseBanner) */
+  data?: Uint8Array;
+}
 export interface DirEntry { name: string; isFile: boolean; isDirectory: boolean }
 /** size 가 있으면 읽기 전에 크기를 보고 한도를 넘는 파일은 읽지 않는다 */
 export interface FsLike { readDir(p: string): Promise<DirEntry[]>; readFile(p: string): Promise<Uint8Array>; size?(p: string): Promise<number> }
@@ -99,7 +104,8 @@ export async function scanMedia(root: string, fs: FsLike = denoFs): Promise<{ fi
       return;
     }
     const b = await fs.readFile(path);
-    files.push({ folder, backup, box, name, path, bytes: b.length, sha256: await sha256Bytes(b), md5: md5Bytes(b), mime: sniff(b) });
+    const keep = box === "brand" && brandRole(name) === "banner" && b.length <= BANNER_MAX;
+    files.push({ folder, backup, box, name, path, bytes: b.length, sha256: await sha256Bytes(b), md5: md5Bytes(b), mime: sniff(b), ...(keep ? { data: b } : {}) });
   };
   const paper = async (dir: string, folder: string, backup: boolean) => {
     const names = new Set((await fs.readDir(dir)).filter((e) => e.isDirectory).map((e) => e.name));
@@ -179,7 +185,7 @@ export function attachIds(files: LocalFile[], manifest: ManifestRow[]): {
       else unmatched.push(label);
     }
     if (ok && nameOnly.has(n) && f.box !== "brand") name_only.push(label);
-    const m: MediaFile = { name: f.name, drive_id, bytes: f.bytes, sha256: f.sha256, mime: realMime(f.box, null, f.name, f.mime) };
+    const m: MediaFile = { name: f.name, drive_id, bytes: f.bytes, sha256: f.sha256, mime: realMime(f.box, null, f.name, f.mime), ...(f.data ? { data: f.data } : {}) };
     if (f.box === "brand") { brand.push(m); return; }
     const g = folders.get(f.folder) ?? { images: [], audios: [] };
     (f.box === "image" ? g.images : g.audios).push(m);

@@ -1,4 +1,4 @@
-// 온라인 진단 옛 자료(받은 엑셀·시트) → 13종 옮길 줄 · 정규화(일부러 다름) · 개수/sha256 전수 대조 시험(DB 없음). 설계 Dg8 4-4·4-5.
+// 온라인 진단 옛 자료(받은 엑셀·시트) → 14종 옮길 줄 · 정규화(일부러 다름) · 개수/sha256 전수 대조 시험(DB 없음). 설계 Dg8 4-4·4-5.
 // 모든 이름·학급·지시문·코드 값은 가상(tests/migrate/diag_kit.ts).
 //   cd tests/migrate && deno test diag_test.ts
 import { deepStrictEqual, ok, strictEqual, throws } from "node:assert";
@@ -22,16 +22,17 @@ function copyRecords(rs: Records): Records {
 }
 const keysOf = (rs: Records, k: (typeof KINDS)[number]) => rs[k].map((r) => r.key);
 
-Deno.test("13종 변환: 개수", () => {
+Deno.test("14종 변환: 개수", () => {
   const p = parseDiag(fakeSource());
   const n = Object.fromEntries(KINDS.map((k) => [k, p.records[k].length]));
   deepStrictEqual(n, {
     settings: 3, classes: 4, class_avg: 3, papers: 2, deleted_papers: 1,
-    questions: 10 + 6 + 4, bundles: 2 + 1, media: (10 + 2) + (6 + 1) + 4, brand: 2,
+    questions: 10 + 6 + 4, bundles: 2 + 1, media: (10 + 2) + (6 + 1) + 4, brand: 2, banner: 0,
     attempts: 7 + 4 + 3, item_details: 7 + 4 + 3,
     comments: (3 * 3 + 1) + (2 * 3 + 1) + (1 * 3 + 1), prompts: 4,
   });
-  ok(KINDS.length === 13);
+  ok(KINDS.length === 14);
+  strictEqual(p.notes["성적표 배너가 400KB 를 넘거나 읽지 않음(배너 자리에 넣지 않음 — 원장님이 화면에서 올림)"], 1, "가상 배너는 내용이 없음");
   // 지운 시험지는 시험지 표의 지운 줄로, 그 문항·응시도 같은 key 로 이어진다
   deepStrictEqual(keysOf(p.records, "deleted_papers"), ["bak:20261101_093000"]);
   strictEqual(p.records.questions.filter((q) => q.data.paper === "bak:20261101_093000").length, 4);
@@ -92,18 +93,18 @@ Deno.test("비밀값·주소 제외: 값을 읽지 않고 키 이름만 목록�
   deepStrictEqual(keysOf(p.records, "settings"), ["set:questions", "set:logo", "set:banner"]);
 });
 
-Deno.test("전수 대조: 같으면 13종 전부 같음 · 다시 돌려도 같은 지문", async () => {
+Deno.test("전수 대조: 같으면 14종 전부 같음 · 다시 돌려도 같은 지문", async () => {
   const p = parseDiag(fakeSource());
   const r = await compareDiag(p.records, copyRecords(p.records));
   strictEqual(r.result, "같음");
   ok(r.ok);
-  strictEqual(r.kinds.length, 13);
+  strictEqual(r.kinds.length, 14);
   ok(r.kinds.every((k) => k.same === true && k.source === k.target));
   deepStrictEqual(r.sums, []);
   const again = await compareDiag(parseDiag(fakeSource()).records, {});
   deepStrictEqual(again.source_digest, r.source_digest);
   strictEqual(again.result, "부분");
-  strictEqual(again.not_checked.length, 14);
+  strictEqual(again.not_checked.length, 15);
 });
 
 Deno.test("전수 대조: 빠짐·더함·내용 다름·합계 다름·대조 안 함을 잡는다(보고에 이름·점수 없음)", async () => {
@@ -186,6 +187,10 @@ Deno.test("작은 규칙: 드라이브 주소·백업 이름·JSON 시트·지�
   strictEqual(driveId("https://drive.google.com/thumbnail?id=AbCdEfGhIjKl&sz=w1000"), "AbCdEfGhIjKl");
   strictEqual(driveId("https://example.test/a.png"), null);
   deepStrictEqual(backupKey("B_가상_백업_20260101_000000"), { key: "bak:20260101_000000", classification: "B", name: "가상", at: "20260101_000000" });
+  // 맥에서 받은 폴더 이름(NFD — 한글이 자모로 풀림)도 같은 열쇠·같은 이름(NFC)으로(검수 Rv284 N1)
+  const nfd = " A_가상반_백업_20260102_030405 ".normalize("NFD");
+  strictEqual(nfd.includes("_백업_"), false, "NFD 글자는 그대로는 '_백업_' 과 다름");
+  deepStrictEqual(backupKey(nfd), { key: "bak:20260102_030405", classification: "A", name: "가상반", at: "20260102_030405" });
   deepStrictEqual(sheetFromJson("x", [{ a: 1, b: "가" }, { a: 2, b: null }]).rows, [["a", "b"], [1, "가"], [2, ""]]);
   deepStrictEqual(sheetFromJson("x", { name: "y", rows: [[1, true]] }), { name: "y", rows: [[1, true]] });
   strictEqual(canonical({ b: 1, a: [1, { d: undefined, c: -0 }] }), '{"a":[1,{"c":0}],"b":1}');
@@ -354,6 +359,26 @@ Deno.test("검수 Rv266: 드라이브 ID 없는 미디어가 한 폴더에 여�
   // 짝표에 같은 파일 두 줄 · 안 맞는 줄은 개수로 보고
   const a2 = attachIds(scan.files, [...manifest, manifest[0], { folder: "A_없는 폴더", box: "image", name: "x.png", drive_id: "x" }]);
   deepStrictEqual([a2.dup, a2.unused], [1, 1]);
+});
+
+Deno.test("성적표 배너(core.brand_assets banner 자리): PNG·WebP 400KB 이하만 줄 하나 · JPEG·큰 그림·둘 이상은 줄 없이 알림", () => {
+  // 2×1 PNG 머리(IHDR 가로 2 · 세로 1) — 로고 자리 규칙(lib/brand_rules.ts sniff)이 가로·세로를 읽는 곳까지
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 2, 0, 0, 0, 1, 8, 6, 0, 0, 0]);
+  const withBanner = (data: Uint8Array | undefined, name = "academy_banner.png", more = false) => {
+    const src = fakeSource();
+    src.brand = [{ ...src.brand[0] }, { ...src.brand[1], name, data }, ...(more ? [{ ...src.brand[1], name: "academy_banner.webp", data }] : [])];
+    return parseDiag(src);
+  };
+  const p = withBanner(png);
+  deepStrictEqual(p.records.banner.map((r) => [r.key, r.data.mime, r.data.width, r.data.height, r.data.bytes, r.data.b64]), [["banner", "image/png", 2, 1, png.length, btoa(String.fromCharCode(...png))]]);
+  strictEqual(p.records.brand.length, 2, "배너 그림은 로고·배너 미디어로도 그대로");
+  const jpg = withBanner(new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]), "academy_banner.png");
+  deepStrictEqual([jpg.records.banner.length, jpg.notes["성적표 배너가 PNG·WebP 400KB 이하가 아님(배너 자리에 넣지 않음 — 원장님이 화면에서 올림)"]], [0, 1]);
+  const big = new Uint8Array(400 * 1024 + 1);
+  big.set(png);
+  strictEqual(withBanner(big).records.banner.length, 0, "400KB 넘음");
+  const two = withBanner(png, "academy_banner.png", true);
+  deepStrictEqual([two.records.banner.length, two.notes["성적표 배너 파일이 둘 이상(배너 자리에 넣지 않음 — 원장님이 화면에서 올림)"]], [0, 1]);
 });
 
 async function assertRejects(fn: () => Promise<unknown>, re: RegExp) {

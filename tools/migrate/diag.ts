@@ -10,11 +10,13 @@
 //   (실제 받은 파일 이름은 미확인 — 둘 이상 맞거나 짜임이 다르면 멈춘다)
 // 실서버로 보이는 곳에 run --apply · undo --apply 는 --live-ok=<LIVE_OK> 가 같아야만 돈다(원장님 승인 뒤 총괄만, 접속하기 전에 본다).
 // DB 는 diag_store.ts 의 어댑터(DiagStore)로만 만난다. SQL 어댑터는 diag_store_sql.ts(8-A 0031 표 · 장부 core.migration_rows).
-//   원본 13종은 diag_project.ts 로 0031 이 담는 칸만 남긴 꼴로 바꿔 견준다(총괄 결정 B안). 옮기지 않는 칸은 '옮기지 않는 칸'으로 출력한다.
+//   원본 14종은 diag_project.ts 로 0031 이 담는 칸만 남긴 꼴로 바꿔 견준다(총괄 결정 B안). 옮기지 않는 칸은 '옮기지 않는 칸'으로 출력한다.
 // 출력에는 개수·key·합계만(학생 이름·점수·코멘트 글 없음). 미디어 파일 올리기는 diag_media_cli.ts(같은 받은 폴더·짝표).
 // 순서는 파일 먼저, DB 줄 나중: run --apply 는 넣기 전에 DB·저장소 짝 표시가 같은지(diag_media_db.ts — 미디어 올리기가 남김) 보고,
 //   옮길 미디어·로고/배너 줄이 가리킬 파일이 저장소(bank-media)에 크기·sha256 까지 모두 같은지 본다. 하나라도 없거나 다르면 종류별 개수를 알리고 넣지 않는다
 //   (저장소 주소·키 = TARGET_STORAGE_URL·TARGET_STORAGE_KEY). 미디어 짝짓기가 애매한 파일이 있으면 --accept-ambiguous 없이는 넣지 않는다.
+//   짝 표시가 저장소에만 남아(DB 없음 · 저장소 있음) 멈추면: 이 DB 가 맞는지 확인한 뒤 diag_media_cli.ts run --apply 를 다시 돌리고,
+//   그 멈춤 안내에 나온 값을 그대로 --adopt-pair=<값> 으로 넣어 잇는다(검수 Rv284 N2). 그다음 이 run --apply 를 다시 돌린다.
 //   잠금 밖 확인은 빨리 멈추는 용도이고, 넣기 트랜잭션이 옮기기 잠금(미디어 undo 가 지울 때 잡는 것과 같은 열쇠)을 잡은 뒤 짝 표시와 파일(있는지·크기)을 다시 보고
 //   어긋나면 통째로 되돌린다(검수 Rv284 B — 확인과 넣기 사이에 미디어 undo 가 파일을 지우면 깨진 그림 줄이 들어가던 틈).
 // 받은 폴더 읽기·실서버 안전장치는 diag_source.ts, 넣기·대조·되돌리기 핵심은 diag_store.ts(둘 다 DB 없이 시험).
@@ -92,6 +94,8 @@ async function main(args: string[]) {
     console.log(`${apply ? "반영" : "시험 실행(되돌림)"} 완료:`, JSON.stringify({ total: r.plan.total, compare: r.compare.summary, skipped_diff: r.skipped_diff }, null, 1));
     // 같은 key 가 이미 있는 AI 지시문(사람이 지시문 화면에서 저장)은 덮지도 겹치지도 않고 건너뜀
     if (pr.skip) console.log(`AI 지시문 건너뜀 ${pr.skip}개(이미 있는 key — 덮지 않음):`, pr.skip_keys.join(", "));
+    // 성적표 배너 자리에 이미 배너가 있으면(원장님이 화면에서 올렸거나, 옮긴 뒤 화면에서 바꾸거나 지움) 덮지 않고 알림
+    if (r.plan.kinds.find((k) => k.kind === "banner")!.skip) console.log("성적표 배너 건너뜀: 그 자리에 화면에서 올린(또는 옮긴 뒤 바꾼·지운) 배너가 있어 덮지 않았습니다.");
   }
 }
 
