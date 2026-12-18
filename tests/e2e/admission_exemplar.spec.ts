@@ -25,7 +25,36 @@ test.afterAll(() => db.end());
 // deno-lint-ignore no-explicit-any
 type J = Record<string, any>;
 const S: J = {};
-const LONG = "가상 합격자 생기부 글 ".repeat(30);
+// 흔들림 기록(항목 169, ③ 이 한 번 실패했는데 까닭을 못 찾음): 시험마다 서버 요청·응답을 시각과 함께 적어 두고,
+// 실패하면 그 기록과 그 순간 화면 글자를 시험 결과에 붙이고 출력에도 그대로 낸다(토큰은 적지 않음, 자료는 모두 가상).
+const trail: string[] = [];
+test.beforeEach(({ page }) => {
+  trail.length = 0;
+  const t0 = Date.now(), at = () => `${String(Date.now() - t0).padStart(6)}ms`;
+  page.on("request", (r) => {
+    if (r.url() !== API) return;
+    let b: J = {};
+    try { b = r.postDataJSON() ?? {}; } catch { /* JSON 아님 */ }
+    const { token: _t, credential: _c, ...rest } = b;
+    trail.push(`${at()} → ${JSON.stringify(rest).slice(0, 300)}`);
+  });
+  page.on("response", async (r) => {
+    if (r.url() !== API) return;
+    let act = "?";
+    try { act = r.request().postDataJSON()?.action ?? "?"; } catch { /* JSON 아님 */ }
+    const j: J = await r.json().catch(() => ({}));
+    const rows = Array.isArray(j.rows) ? ` rows=${j.rows.length}` : "";
+    trail.push(`${at()} ← ${act} ${r.status()}${rows}${j.total !== undefined ? ` total=${j.total}` : ""}${j.error ? ` error=${j.error}` : ""}`);
+  });
+});
+test.afterEach(async ({ page }, ti) => {
+  if (ti.status === ti.expectedStatus) return;
+  const screen = await page.locator("main").innerText({ timeout: 2_000 }).catch((e) => `(화면 글자 못 읽음: ${e})`);
+  await ti.attach("서버 요청 기록", { body: trail.join("\n"), contentType: "text/plain" });
+  await ti.attach("실패 순간 화면 글자", { body: screen, contentType: "text/plain" });
+  console.log(`[흔들림 기록] ${ti.title}\n── 서버 요청 기록 ──\n${trail.join("\n")}\n── 실패 순간 화면 글자 ──\n${screen}`);
+});
+const LONG ="가상 합격자 생기부 글 ".repeat(30);
 
 async function token(rq: APIRequestContext, email: string, name = email): Promise<string> {
   const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(name)}`)).text();
