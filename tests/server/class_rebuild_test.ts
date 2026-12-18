@@ -7,6 +7,8 @@ import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 import { classOn, joinedOn, type MoveRow, pausedOn } from "../../supabase/functions/api/lib/class_on.ts";
 import { gradeScore, hwScore, reviewScore } from "../../supabase/functions/api/lib/week_score.ts";
+import { classAt, pausedAt } from "../../web/src/areas/class/model/board.ts";
+import type { Move } from "../../web/src/areas/class/model/types.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 
 import { testPort } from "../local/ports.mjs";
@@ -54,6 +56,26 @@ Deno.test({ name: "순수 함수: 날짜별 반·휴회·옮겨 온 날, 과제�
   eq(reviewScore([{ score: null, state: "빼기" }]), 0, "모두 빼기여도 0(기록표: 2차만 반영인데 2차가 비면 0)");
   eq(reviewScore([{ score: null, state: "빼기" }, { score: null, state: "응시" }]), 0, "2차만 반영 · 2차 빈칸 → 0");
 }});
+
+Deno.test("화면 날짜별 반·휴회(web model/board.ts classAt·pausedAt): 서버 classOn·pausedOn 과 무작위 이력 600명 × 날짜 40개 차이 0", () => {
+  let seed = 7;
+  const rnd = (n: number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
+  const day = (i: number) => new Date(Date.UTC(2026, 8, 1) + i * 86400000).toISOString().slice(0, 10);
+  const kinds = ["입반", "승급", "하락", "기타", "휴회", "복귀", "새학기"];
+  let diff = 0, n = 0;
+  for (let s = 0; s < 600; s++) {
+    const moves: MoveRow[] = Array.from({ length: rnd(5) }, (_, i) => ({ id: i + 1, student_id: "x", on_date: day(rnd(90)), from_class: rnd(4) === 0 ? null : 1 + rnd(3), to_class: rnd(5) === 0 ? null : 1 + rnd(3), kind: kinds[rnd(7)], note: "", by: "", at: "", ver: 1 }));
+    const status = (["active", "paused", "left"] as const)[rnd(3)], cls = rnd(4) === 0 ? null : 1 + rnd(3);
+    const row = { class_id: cls, status, moves: moves as Move[] };
+    for (let d = 0; d < 40; d++) {
+      const date = day(rnd(100) - 5);
+      const e = { student_id: "x", class_id: cls, status };
+      if (classAt(row, date) !== classOn(e, moves, date) || pausedAt(row, date) !== pausedOn(e, moves, date)) diff++;
+      n++;
+    }
+  }
+  eq([diff, n], [0, 24000]);
+});
 
 Deno.test({ name: "준비: 계정·과정·반(정원)·과목·강사·주차·수업·학생", ...opts, fn: async () => {
   await sql`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area in ('class', 'scores_weekly')`;
@@ -254,7 +276,7 @@ Deno.test({ name: "같은 순간: 반 이동·휴회·복습 테스트·새학�
     statuses: [200, 409], check: async () => eq(await moves(I.나학생), n0 + 1) });
   await race(["reviewSave"], { rounds: 3, setup: async (i) => ({ no: 1, score: 50 + i * 10, was: (await sql`select score::float as s, state from class.review_scores where student_id = ${I.다학생} and no = 1`)[0] ?? null }),
     calls: [0, 5].map((d) => (p: J) => W("owner", "reviewSave", { term_id: I.term, subject_id: I.alg, student_id: I.다학생, no: p.no, score: p.score + d, from: { score: p.was?.s ?? null, state: p.was?.state ?? "응시" } })),
-    statuses: [200, 200], check: async (rs: J[]) => eq(rs.filter((r) => r.json.conflict).length, 1, "하나는 지금 값을 받음") });
+    statuses: [200, 200], check: (rs: J[]) => eq(rs.filter((r) => r.json.conflict).length, 1, "하나는 지금 값을 받음") });
   const base = { course_id: I.course, next_course_id: I.next, next_term_id: I.nterm };
   await race(["nextPlace"], { rounds: 1, setup: async () => { n0 = await moves(I.라학생, I.next); return null; },
     calls: same(2, () => W("owner", "nextPlace", { ...base, rows: [{ student_id: I.라학생, class_id: I.W2 }], from: JSON.stringify([[I.라학생, null]]) })),

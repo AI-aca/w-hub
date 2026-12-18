@@ -148,7 +148,7 @@ bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q diag_locks_test.ts)
 (cd tests/server && "${DENO[@]}" test -A -q hwpx_engine_test.ts hwpx_ref_test.ts hwpx_source_test.ts hwpx_tidy_test.ts)
 (cd tests/server && "${DENO[@]}" test -A -q diag_exam_rules_test.ts)
-(cd tests/server && "${DENO[@]}" test -A -q rich_text_test.ts diag_parse_test.ts diag_dates_test.ts)
+(cd tests/server && "${DENO[@]}" test -A -q rich_text_test.ts diag_parse_test.ts diag_dates_test.ts class_model_test.ts)
 echo "== 3-2. 옮겨 오기 시험"
 (cd tools/migrate && "${DENO[@]}" check run.ts record_compare.ts record_files_copy.ts sci_compare.ts ysie_compare.ts ysie_prompts.ts && "${DENO[@]}" lint -q)
 bash tests/local/db_reset.sh
