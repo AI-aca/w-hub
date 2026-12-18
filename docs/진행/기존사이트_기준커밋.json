@@ -5,18 +5,18 @@
       "site": "과학고",
       "repo": "AI-aca/2027SCI",
       "branch": "master",
-      "base": "8816c746946ed92db4f9e6fcf2dfc8f7a740a700",
-      "base_date": "2026-12-11",
-      "applied_in": "docs/인수인계/65_과학고외고_변경확인7.md (12-11 예상질문 답변 첨삭 iv_annot.js, 6단계 52번 6-3·작업 카드 6 조각 6-14)",
+      "base": "cb5baa9de08b9d34d65329ba1c569b101defb808",
+      "base_date": "2026-12-15",
+      "applied_in": "docs/인수인계/67_과학고외고_변경확인9.md (12-15 중복 줄 방지·답 저장 실패 안내, 6단계 52번 3-5·작업 카드 6 6-D·6-E)",
       "stage": "6단계"
     },
     {
       "site": "외고·국제고",
       "repo": "AI-aca/YSIE",
       "branch": "main",
-      "base": "bb17e28eecb06d335c5ba3fe3d8d1931f6781a96",
-      "base_date": "2026-12-11",
-      "applied_in": "docs/인수인계/65_과학고외고_변경확인7.md (12-11 예상질문 답변 첨삭 iv_annot.js, 7단계 54번 3-5·작업 카드 7)",
+      "base": "76b8f3250acb4586d12c6362bb6ef3ecc1378dc2",
+      "base_date": "2026-12-15",
+      "applied_in": "docs/인수인계/67_과학고외고_변경확인9.md (12-15 중복 줄 방지·답 저장 실패 안내, 7단계 54번 3-5·작업 카드 7 7-D·7-E)",
       "stage": "7단계"
     },
     {
