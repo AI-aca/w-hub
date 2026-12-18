@@ -9,6 +9,7 @@ import { type Change, logChanges, mustOwn, rosterLog, same, teacherScope } from 
 import type { Me } from "../../lib/auth.ts";
 import type { AreaAccess } from "../../lib/perm.ts";
 import { addMove, movesOf } from "../../lib/class_move.ts";
+import { fixesOf, type MoveRow } from "../../lib/class_on.ts";
 import { kstToday } from "../../lib/week_score.ts";
 
 export const SCORE_KEYS = ["alg", "geo", "com"] as const;
@@ -123,7 +124,10 @@ export default [
                                     m.from_class::int as from_class, m.to_class::int as to_class, m.kind, m.note, coalesce(u.name, '') as by, m.updated_at as at
                              from class.class_moves m join people.students s on s.id = m.student_id left join core.users u on u.email = m.updated_by
                              where m.course_id = ${cid} order by m.on_date, m.id`;
-      return { ok: true, rows: await enrollHistory(tx, ws, { course_id: cid }), moves };
+      // fixes = 바로잡음 줄이 바로잡은 줄 번호(학생마다, lib/class_on.ts fixesOf)
+      const fx = new Map<number, number>();
+      for (const sid of new Set(moves.map((m) => m.student_id as string))) for (const [a, b] of fixesOf(moves.filter((m) => m.student_id === sid) as unknown as MoveRow[])) fx.set(a, b);
+      return { ok: true, rows: await enrollHistory(tx, ws, { course_id: cid }), moves: moves.map((m) => ({ ...m, fixes: fx.get(m.id as number) ?? null })) };
     },
   }),
 

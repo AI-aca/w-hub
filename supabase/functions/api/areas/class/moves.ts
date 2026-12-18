@@ -11,7 +11,7 @@ import { courseOf, refsOf, ymdDate } from "../../lib/scope.ts";
 import { kstToday } from "../../lib/week_score.ts";
 import { fail, numIn, strIn, uuidIn } from "../../lib/util.ts";
 
-const MOVE_KO: MoveKind[] = ["승급", "하락", "기타"];
+const MOVE_KO: MoveKind[] = ["승급", "하락", "기타", "바로잡음"];
 
 /** 공통 앞부분: 과정·학생·날짜·메모·잠근 수강 줄. 그만둔 학생은 막는다 */
 async function begin(tx: Tx, ws: string, body: Record<string, unknown>) {
@@ -28,23 +28,35 @@ async function begin(tx: Tx, ws: string, body: Record<string, unknown>) {
 }
 
 export default [
-  /** 반 옮기기: { course_id, student_id, to_class, on_date(기본 오늘), kind 승급|하락|기타, note, from_ver } → { ok, ver, class_id, move }.
-   *  반이 없던 학생이면 종류는 '입반'(그날부터 그 반). 담당 강사는 맡은 반끼리만(rosterSave 와 같음). 숨긴 반으로는 못 옮김 */
+  /** 반 옮기기: { course_id, student_id, to_class, on_date(기본 오늘), kind 승급|하락|기타|바로잡음, note, from_ver } → { ok, ver, class_id, move }.
+   *  반이 없던 학생이면 종류는 '입반'(그날부터 그 반). 담당 강사는 맡은 반끼리만(rosterSave 와 같음). 숨긴 반으로는 못 옮김.
+   *  바로잡음(잘못 옮김 바로잡음, 0040): 바로 앞 반 이동 줄만, 그 줄의 옛 반으로(to_class 는 비워도 됨). 두 줄 모두 없던 것으로 셈(lib/class_on.ts liveMoves).
+   *  응답 move.fixes = 바로잡은 줄 번호 */
   defineAction({
     name: "classMove", who: { area: "class", need: "editor" },
     run: async ({ tx, ws, body, me, access }) => {
       const kind = body.kind as MoveKind;
-      if (!MOVE_KO.includes(kind)) fail("종류는 승급·하락·기타 중 하나입니다.");
+      if (!MOVE_KO.includes(kind)) fail("종류는 승급·하락·기타·바로잡음 중 하나입니다.");
       const b = await begin(tx, ws, body);
       if (b.fromVer !== b.cur.ver) return { ok: true, conflict: true, ver: b.cur.ver, class_id: b.cur.class_id, status: b.cur.status };
-      if (body.to_class == null || body.to_class === "") fail("옮길 반을 고르세요.");
-      const to = (await refsOf(tx, ws, b.cid, { class_id: body.to_class })).class_id as number;
+      const moves = await movesOf(tx, b.cid, b.sid);
+      let fixes: number | null = null;
+      if (kind === "바로잡음") {
+        const last = moves.filter((m) => m.kind !== "휴회" && m.kind !== "복귀").at(-1);
+        if (!last) fail("바로잡을 반 이동이 없습니다.", 400, "no_fix");
+        if (last!.kind === "바로잡음") fail("바로 앞 줄이 이미 바로잡음입니다. 다시 옮기려면 승급·하락·기타로 옮기세요.", 400, "no_fix");
+        if (last!.from_class == null) fail("반이 없던 학생의 입반은 바로잡을 수 없습니다. 반편성 표에서 반을 비우세요.", 400, "no_fix");
+        if (last!.to_class !== b.cur.class_id) fail("지금 반이 마지막 반 이동과 다릅니다. 새로 불러온 뒤 다시 하세요.", 409, "conflict");
+        if (body.to_class != null && body.to_class !== "" && Number(body.to_class) !== last!.from_class) fail("바로잡음은 바로 앞 반 이동의 옛 반으로만 됩니다.", 400, "no_fix");
+        fixes = last!.id;
+      }
+      if (kind !== "바로잡음" && (body.to_class == null || body.to_class === "")) fail("옮길 반을 고르세요.");
+      const to = fixes != null ? moves.find((m) => m.id === fixes)!.from_class as number : (await refsOf(tx, ws, b.cid, { class_id: body.to_class })).class_id as number;
       if (to === b.cur.class_id) fail("이미 그 반입니다.");
       const sc = await teacherScope(tx, ws, me, access, { course_id: b.cid });
       if (sc) mustOwn(b.cur.class_id != null && sc.classes.has(b.cur.class_id) && sc.classes.has(to));
       const [k] = await tx`select active from class.classes where id = ${to}`;
       if (!k.active) fail("숨긴 반으로는 옮길 수 없습니다. 설정에서 반을 '목록에 보이기'로 되살리거나 다른 반을 고르세요.", 400, "class_hidden");
-      const moves = await movesOf(tx, b.cid, b.sid);
       const k2: MoveKind = b.cur.class_id == null ? "입반" : kind;
       moveDateOk(moves, k2, b.date);
       const move = await addMove(tx, me.email, { course_id: b.cid, student_id: b.sid, on_date: b.date, from_class: b.cur.class_id, to_class: to, kind: k2, note: b.note });
@@ -52,7 +64,7 @@ export default [
                            where course_id = ${b.cid} and student_id = ${b.sid} returning ver::int as ver`;
       await enrollLog(tx, me.email, ws, { what: "반 이동", course_id: b.cid, course: b.course, student_id: b.sid,
         changes: { 반: [await classNameOf(tx, b.cur.class_id), await classNameOf(tx, to)], "날짜·종류": ["", `${b.date} ${k2}`] } });
-      return { ok: true, ver: x.ver, class_id: to, move };
+      return { ok: true, ver: x.ver, class_id: to, move: { ...move, fixes } };
     },
   }),
 
