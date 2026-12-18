@@ -45,8 +45,10 @@ test("화면 점수표 측정", async ({ page, request }) => {
       const shot = `${OUT}/shots/${name}-${w}.png`;
       await page.screenshot({ path: shot });
       // 첫 화면 밖(본문 맨 아래)도 한 장 — 총괄이 사진으로 판정할 때 씀. 점수에는 안 씀. 본문은 main 의 .content 안에서 굴러가므로 그것을 끝까지 내렸다가 되돌린다
-      const down = await page.evaluate(() => { const m = document.querySelector<HTMLElement>("main.main .content"); if (!m || m.scrollHeight <= m.clientHeight) return false; m.scrollTop = m.scrollHeight; return true; });
-      if (down) { await page.waitForTimeout(300); await page.screenshot({ path: `${OUT}/shots/${name}-${w}-end.png` }); await page.evaluate(() => { document.querySelector<HTMLElement>("main.main .content")!.scrollTop = 0; }); await page.waitForTimeout(300); }
+      //   본문이 굴러가는 곳 = .content(보통) 또는 main 전체(좁은 화면에서 쪽 전체가 굴러가는 화면 — 홈 390, 총괄 12-19 M3)
+      const roll = () => [...document.querySelectorAll<HTMLElement>("main.main .content, main.main")].find((m) => m.scrollHeight > m.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(m).overflowY));
+      const down = await page.evaluate(`(() => { const m = (${roll})(); if (!m) return false; m.scrollTop = m.scrollHeight; return true; })()`) === true;
+      if (down) { await page.waitForTimeout(300); await page.screenshot({ path: `${OUT}/shots/${name}-${w}-end.png` }); await page.evaluate(`(${roll})()?.scrollTo(0, 0)`); await page.waitForTimeout(300); }
       const probe = await page.evaluate(uiProbe);
       // 안내류 단추(안내·도움·사용법)가 여는 것: 눌러서 열린 창의 제목(또는 바뀐 주소)을 적고 닫는다 — 글자만 다른 같은 기능을 찾음(B)
       const helps: { zone: string; text: string; opens: string }[] = [];
