@@ -16,7 +16,6 @@ export const RULE = {
   VIEW_WORDS: /보기|결과표|열기|보고서|내역/, // 보는 일(이 글자가 든 누르는 것) — 할 일과 한 칸에 섞이면 어긋남
   FILTER_GROUPS: 1, // 한 화면의 거름 묶음 수 상한
   BLANK_COL: 30, // 표 한 칸(열)에서 빈 칸 비율 상한(%) — 총괄 12-19(다른 빈 곳 규칙과 같은 30)
-  SCREEN_BLANK: 30, // 본문 아래 빈 면 비율 상한(%, 본문이 창보다 짧을 때) — 총괄 12-19
   CELL_CTL: 1, // 표 한 칸 안 누르는 것 수 상한 — 총괄 12-19
 };
 export const JUDGE = {
@@ -189,7 +188,9 @@ export function scoreScreen(name, p, judge = {}, kind = "") {
   }
   for (const g of p.rowGaps ?? []) if (g.gap > RULE.GAP_MAX) { F -= 3; add("F", `줄 안 정보와 누르는 것 사이 ${g.gap}px(상한 ${RULE.GAP_MAX})`, [g.sel]); }
   // 왼쪽 목록 빈 면(raw 의 side.blank)은 재기만 하고 점수에 넣지 않는다(총괄 결정 12-19: 줄 수가 메뉴마다 다른 것이 정상 — 재면 줄을 억지로 늘리거나 틀을 바꾸게 됨)
-  if ((p.screenBlank ?? 0) > RULE.SCREEN_BLANK) { F -= 5; add("F", `본문 아래 빈 면 ${p.screenBlank}%(상한 ${RULE.SCREEN_BLANK}%)`); }
+  // 본문 아래 빈 면(raw 의 screenBlank)은 값으로만 남기고(결과의 fill = 내용이 본문 높이를 채운 %) 판정에 쓰지 않는다(총괄 결정 12-19 msg_a7c32d0a4b5c:
+  //   본문이 스크롤 없이 한 화면에 다 들어온 화면은 내용 끝 ~ 창 아래 끝을 빈 면으로 세지 않음 — 이 항목을 맞추려 칸을 편 판을 원장님이 '더 퇴행한 느낌'이라 하심.
+  //   본문이 창보다 길면 아래 빈 면이 생기지 않으므로 이 항목은 남는 경우가 없다). 내용 안쪽 빈 곳(칸 속 · 나란한 칸 아래 · 줄 안 거리)은 그대로 잰다
   for (const b of p.blanks) { F -= 5; add("F", `나란한 칸 아래 빈 곳 ${b.empty}px / ${b.of}px`, [`${b.sel} (in ${b.parent})`]); }
   F = Math.max(0, F);
   // T 글자 크기(10)
@@ -215,7 +216,7 @@ export function scoreScreen(name, p, judge = {}, kind = "") {
   const low = Object.entries(items).filter(([k, x]) => x < MAX[k] * RULE.ITEM_MIN).map(([k]) => k);
   if (!kind) unscored.push("화면 종류");
   const verdict = env.length ? "잴 수 없음(환경 알림)" : leftover.length ? "잴 수 없음(사진 상태)" : instant.length ? "즉시 불합격" : unscored.length ? "판정 보류(미채점)" : total < RULE.PASS_TOTAL || low.length || judgeNo.length ? "불합격" : "합격";
-  return { name, w: p.w, kind, route: p.route ?? "", total, items, max: MAX, verdict, instant, unscored, judge: j, violations: v, shot: p.shot };
+  return { name, w: p.w, kind, route: p.route ?? "", total, items, max: MAX, verdict, instant, unscored, judge: j, violations: v, shot: p.shot, fill: 100 - (p.screenBlank ?? 0) };
 }
 
 /** 여러 화면을 같이 넣으면: 같은 폭에서 종류마다 모양을 합쳐 가짓수를 다시 센다 · 표 머리·줄 높이·머리 꼴이 화면끼리 같은가 */
@@ -254,7 +255,7 @@ export function toMd(res, cross) {
     "| 화면@폭 | 총점 | A 모양 | B 되풀이 | C 이름·눌림 | D 정렬 | E 주된 단추 | F 빈 곳 | T 글자 | 판정 |", "|---|---|---|---|---|---|---|---|---|---|"];
   for (const r of res) L.push(`| ${r.name}@${r.w} | **${r.total}** | ${r.items.A}/20 | ${r.items.B}/15 | ${r.items.C}/15 | ${r.items.D}/15 | ${r.items.E}/10 | ${r.items.F}/15 | ${r.items.T}/10 | ${r.verdict} |`);
   for (const r of res) {
-    L.push("", `## ${r.name}@${r.w} — ${r.total}점 · ${r.verdict}`, "", `주소: ${r.route} · 화면 종류: ${r.kind || "없음"} · 사진: ${r.shot}`);
+    L.push("", `## ${r.name}@${r.w} — ${r.total}점 · ${r.verdict}`, "", `주소: ${r.route} · 화면 종류: ${r.kind || "없음"} · 사진: ${r.shot} · 내용이 본문 높이를 채운 비율 ${r.fill ?? "-"}%(값으로만, 판정에 안 씀 — 총괄 12-19)`);
     if (r.instant.length) L.push("", `즉시 불합격: ${r.instant.join(" / ")}`);
     if (r.unscored.length) L.push("", `미채점(판단 칸): ${r.unscored.join(", ")}`);
     L.push("", "| 항목 | 어긋남 | 요소(선택자·값) |", "|---|---|---|");
