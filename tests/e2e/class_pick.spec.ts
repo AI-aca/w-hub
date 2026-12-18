@@ -298,6 +298,22 @@ test("학기 없는 과정: 고르면 그 과정의 설정(주소 c<과정>) · 
   await expect(page.getByRole("heading", { name: "실전특강 설정", exact: true })).toBeVisible();
 });
 
+test("3차 점검 C-7: 설정 권한이 없는 분(수업 editor)이 학기 없는 과정을 고르면 권한 없는 설정 화면으로 가지 않고 지금 화면·과정 그대로 + 알림", async ({ page, request }) => {
+  await token(request, "cpick-ed@test.kr");
+  await call(request, "userSave", { email: "cpick-ed@test.kr", status: "approved", memberships: [{ workspace_id: "weiz", area: "class", role: "editor", center_ids: null }] });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, "cpick-ed@test.kr", "가상수업입력");
+  await page.goto(`/#/weiz/class/${S.tA2}/overview`);
+  await expect(page.getByRole("heading", { name: "수업 현황" })).toBeVisible();
+  await course(page).selectOption(String(S.cC));
+  await expect(page.locator("#toasts")).toContainText("이 과정에 아직 학기가 없습니다. 원장님께 요청하세요.");
+  expect(hash(page), "주소 그대로").toBe(`#/weiz/class/${S.tA2}/overview`);
+  await expect(course(page), "과정 칸도 지금 과정으로 돌아옴").toHaveValue(String(S.cA));
+  await expect(page.getByRole("heading", { name: "수업 현황" })).toBeVisible();
+});
+
 test("학기를 찾을 수 없는 화면에서도 왼쪽 화면 목록 줄은 기본 학기로 가는 길(빈 # 링크 없음)", async ({ page }) => {
   await owner(page, "987654/summary");
   await expect(page.getByText("이 주소의 학기(번호 987654)를 찾을 수 없습니다.", { exact: false })).toBeVisible();
