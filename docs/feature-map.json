@@ -1894,7 +1894,7 @@
   {
    "action": "anaAiFigures",
    "area": "analysis",
-   "does": "한글 파일 문항 그림(열람): 이 시험을 확정한 최근 분석의 q_map 으로 지금 문항 줄(id)마다 그림 위치(내용 지문이 확정 때와 같은 줄 하나에만 — 번호 글자로 잇지 않음) + 쪽 그림 10분 주소(스캔 PDF 쪽은 PDF 원본 주소 + pdf_no 쪽 번호 — 화면이 pdf.js 로 그 쪽을 그려 자름, web/src/areas/analysis/ai_pdfpage.ts) + 못 넣는 그림의 까닭별 개수(nolink·bad·changed·same). 확정 뒤 칸 저장으로 오타만 고친 문항은 같은 줄 번호·같은 문항 번호·다른 확정 문항 지문 아님·글자 차이 10%(적어도 2자) 안일 때만 잇는다. 센터 범위 paperKey. 항목 150 · 검수 Rv267 3차·Rv267Dm2",
+   "does": "한글 파일 문항 그림(열람): 이 시험을 확정한 최근 분석의 q_map 으로 지금 문항 줄(id)마다 그림 위치(내용 지문이 확정 때와 같은 줄 하나에만 — 번호 글자로 잇지 않음) + 쪽 그림 10분 주소(스캔 PDF 쪽은 PDF 원본 주소 + pdf_no 쪽 번호 — 화면이 pdf.js 로 그 쪽을 그려 자름, web/src/areas/analysis/ai_pdfpage.ts) + 못 넣는 그림의 까닭별 개수(nolink·bad·changed·same). 확정 뒤 칸 저장으로 오타만 고친 문항은 같은 줄 번호·같은 문항 번호·다른 확정 문항 지문 아님·글자 차이 10%(적어도 2자) 안일 때만 잇는다. 센터 범위 paperKey. 한글 파일 본문(q_map v3): 줄마다 확정 때 이은 원문 문항(② 전사, 사람이 고친 것 우선)의 블록 docs(공통 자료 pre·배점·발문·보기·선지·표·그림 자리 — 정답 뺌, lib/exam_ai_qs.ts docBlocks) — 원문 문항 번호가 확정 때와 다르면 그 줄은 주지 않고 src_lost 로 셈. 화면(ai_hwpx.ts)은 lib/hwpx/source.ts sourceQuestion 으로 작성기 문항을 만들고, 넣지 못한 그림·원문과 잇지 못한 문항·바꾸지 못해 원래 글로 남긴 수식(문항 번호와 명령)을 내려받기 전에 창으로 알린다. 항목 150 · 검수 Rv267 3차·Rv267Dm2 · 독립 점검 Rvk98 꼭 1·10·11 좋은 7·8·9 · src_notes(붙일 문항을 못 찾은 공통 자료 · 문항마다 자른 것·선지 기호 바꿈 — 내려받기 전 알림)",
    "from": [
     "새 기능"
    ]
@@ -1919,6 +1919,46 @@
    "action": "anaAiPageEdit",
    "area": "analysis",
    "does": "시험지 원문(② 결과) 사람이 고친 것 저장(입력): AI 원본은 그대로 두고 ai_pages.transcript_edit 에 따로(③ 분석은 고친 원문을 씀). 항목 150 · migration 0033_exam_ai.sql",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "anaAiPageEdits",
+   "area": "analysis",
+   "does": "시험지 원문 고친 이력 보기(열람): 한 쪽의 최근 30판(고친 때·고친 분·AI 원본으로 되돌림·그 판 원문). 화면은 [이 판 불러오기]로 anaAiPageEdit 에 다시 저장. 검수 Rv286 좋은 6 · migration 0037_exam_ai_more.sql",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "anaAiHwpx",
+   "area": "analysis",
+   "does": "한글 변환 전용 분석(mode hwpx, 총괄 결정 1)의 원문 본문·그림 위치·쪽 그림 10분 주소(열람, 상태 review·confirmed) — 확정한 시험 없이 한글 파일. lib/exam_ai_hx.ts · migration 0037_exam_ai_more.sql",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "anaAiSubjectsSave",
+   "area": "analysis",
+   "does": "시험지 AI 분석 대상 과목 저장(관리, 센터 제한 없는 관리만): 과목 이름 목록 · reset = 작업공간 기본값(총괄 결정 11). 대상 아닌 과목은 시작 409 subject_off(까닭). lib/exam_ai_cfg.ts · migration 0037_exam_ai_more.sql",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "anaUnitNotes",
+   "area": "analysis",
+   "does": "단원 설명 보기(열람): 과목·학교급의 단원 이름 → 설명(원장님 프롬프트 63줄 — ③ 문항 분석 입력 units[].description). migration 0037_exam_ai_more.sql",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "anaUnitNoteSave",
+   "area": "analysis",
+   "does": "단원 설명 저장(관리, 센터 제한 없는 관리만): 선택 목록에 있는 단원만 · 빈 설명은 지움. migration 0037_exam_ai_more.sql",
    "from": [
     "새 기능"
    ]

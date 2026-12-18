@@ -1,5 +1,5 @@
 // HWPX 본문 조각(문단 · 글 · 수식)과 글 폭 어림 — 기출분석 도구 hwpx_writer.py 의 본문 조각 부분을 그대로 옮긴 것.
-import { convert as latexToHwp } from "./latex_hwp.ts";
+import { convertChecked } from "./latex_hwp.ts";
 import { measure as eqMeasure } from "./eq_measure.ts";
 import { CP_NORMAL, CP_UNDER, PP_NORMAL, TEXT_W } from "./style.ts";
 
@@ -34,7 +34,8 @@ export function para(runs: string[], pp = PP_NORMAL, width = TEXT_W, columnBreak
   return `<hp:p id="0" paraPrIDRef="${pp}" styleIDRef="0" pageBreak="0" columnBreak="${cb}" merged="0">${body}${seg}</hp:p>`;
 }
 
-export const t = (text: string, cp = CP_NORMAL) => `<hp:run charPrIDRef="${cp}"><hp:t>${escape(text)}</hp:t></hp:run>`;
+/** 글 run. 글 속 줄바꿈은 줄 나눔(hp:lineBreak)으로(검수 Hx7Q 나중 4 — 시·영어 지문 줄이 붙지 않게. 한글에서 보이는 모습은 미확인) */
+export const t = (text: string, cp = CP_NORMAL) => `<hp:run charPrIDRef="${cp}"><hp:t>${escape(text).replace(/\r\n?/g, "\n").replace(/\n/g, "<hp:lineBreak/>")}</hp:t></hp:run>`;
 
 export function equation(script: string, cp = CP_NORMAL, fontPt = 10.0): string {
   const [w, h, base] = eqMeasure(script, fontPt); // 한글 실측에 맞춘 크기 (한글은 열 때 다시 재지 않는다)
@@ -49,7 +50,26 @@ export function equation(script: string, cp = CP_NORMAL, fontPt = 10.0): string 
     `<hp:script>${escape(script)}</hp:script></hp:equation><hp:t/></hp:run>`;
 }
 
-const MATH_RE = () => /\$\$([\s\S]+?)\$\$|\$([\s\S]+?)\$|\\\(([\s\S]+?)\\\)/g;
+/** 수식으로 읽기(기본 켬). 영어 시험지처럼 $ 가 돈 표시인 글은 끈다(HwpxDoc.math = false — buildHwpx 가 그 문서를 만드는 동안만) */
+let mathOn = true;
+export function withMath<T>(on: boolean, f: () => T): T {
+  const was = mathOn;
+  mathOn = on;
+  try { return f(); } finally { mathOn = was; }
+}
+/** 만들면서 걸린 것(바꾸지 못한 수식 등) — 문항 번호와 함께. withIssues 가 모으는 동안만 쌓는다(내려받기 전에 알림) */
+export interface HwpxIssue { number: string; kind: "math"; text: string; why: string[] }
+let sink: HwpxIssue[] | null = null;
+let where = "";
+/** 지금 만드는 문항 번호(builder.question 이 정한다) */
+export const setWhere = (n: string) => { where = n; };
+export function withIssues<T>(f: () => T): { out: T; issues: HwpxIssue[] } {
+  const was = sink, w = where;
+  sink = [];
+  try { const out = f(); return { out, issues: sink }; } finally { sink = was; where = w; }
+}
+// $…$ 하나짜리: 돈 표시('$5 and $10')는 수식으로 읽지 않는다 — 여는 $ 뒤가 숫자로 시작하고 닫는 $ 앞이 띄어쓰기이거나, 닫는 $ 뒤가 숫자면 수식 아님(검수 Hx7Q 나중 7)
+const MATH_RE = () => (mathOn ? /\$\$([\s\S]+?)\$\$|\$(?!\d[^$]*\s\$)([^$]+?)\$(?!\d)|\\\(([\s\S]+?)\\\)/g : /(?!)/g);
 /** 밑줄 표시 <u>…</u> (원본에 없던 것 — W-HUB 에서 더함) */
 const UNDER_RE = /<u>([\s\S]*?)<\/u>/g;
 
@@ -76,8 +96,12 @@ function mathRuns(text: string, cp: number): string[] {
     const key = latex.replace(/ /g, "");
     if (has(SYMBOL_ONLY, key)) runs.push(t(SYMBOL_ONLY[key], cp)); // 기호 하나뿐이면 수식 말고 글자로 (글머리 ◦ · 빈칸 □ 등)
     else {
-      const script = latexToHwp(latex);
-      if (script) runs.push(equation(script, cp));
+      // 바꾸지 못한 것이 있는 수식은 수식 개체로 넣지 않고 원래 글($…$) 그대로 남긴다(뜻이 바뀐 수식이 조용히 나가지 않게) — 문항 번호와 함께 알림
+      const { script, bad } = convertChecked(latex);
+      if (bad.length) {
+        runs.push(t(m[0], cp));
+        sink?.push({ number: where, kind: "math", text: latex.slice(0, 200), why: bad });
+      } else if (script) runs.push(equation(script, cp));
     }
     pos = st + m[0].length;
   }

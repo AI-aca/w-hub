@@ -1,7 +1,11 @@
 // 문항 자료로 HWPX 본문 문단을 쌓는다 — 기출분석 도구 hwpx_writer.py 의 _Builder 를 그대로 옮긴 것.
-// 원본과 일부러 다른 곳: 기관 이름(brand·brand_mark 로 받음), 공통 지문(passage)·밑줄(<u>) 추가, 그림 바이트를 base64 로도 받음.
-import { cellLines, nid, para, richRuns, t, textWidth } from "./runs.ts";
-import { colCtrl, frameCtrls, grid, numLabel, picture, pointsRuns, secPr, stripMarker, table } from "./shapes.ts";
+// 원본과 일부러 다른 곳: 기관 이름(brand·brand_mark 로 받음), 공통 지문(passage·pre)·밑줄(<u>)·인쇄된 선지 기호(labels)·그림 선지 기호(label) 추가, 그림 바이트를 base64 로도 받음.
+//   원본도 시험지 뜻을 바꾸던 곳(원장님 지시문 2·5단계 '행·열 보존 · 선택지 기호 한 번'에 맞춤 — tests/server/hwpx_ref_test.ts 가 원본 결과와 함께 적어 둠):
+//   빈 선지는 빼되 뒤 선지 기호를 당기지 않는다(원본은 ③ 이 비면 ④ 가 ③ 으로) · 표의 빈 줄을 지우지 않는다 ·
+//   표 줄을 표 위 주석으로 빼는 것은 첫·끝 줄이 '(단위: …)'·'자료:'·'출처:' 로 시작하는 칸 하나뿐일 때만(원본은 '자료 A' 처럼 그 낱말이 든 칸 하나면 어디서나 뺌) ·
+//   왼쪽 위 머리칸 대각선은 table_diag 일 때만.
+import { cellLines, nid, para, richRuns, setWhere, t, textWidth } from "./runs.ts";
+import { colCtrl, frameCtrls, grid, numLabel, picture, pointsRuns, secPr, table } from "./shapes.ts";
 import {
   BF_HAIR, BF_HEADLINE, BF_INFO, BF_SCORE, BF_SOLID, BF_TOPLINE, COL_GAP, CP_BOLD, CP_BOXT, CP_BRAND, CP_BRANDB, CP_HTITLE, CP_KIND,
   CP_LABEL, CP_NORMAL, CP_PTB, CP_QNUM, CP_STRIP, CP_STRIPB, CP_TAG, HEADER_FOOTER, MARGIN_BOTTOM, MARGIN_TOP, PAGE_H, PP_CENTER,
@@ -46,10 +50,38 @@ export class Builder {
   p(runs: string[], pp = PP_NORMAL): void { this.paras.push(para(runs, pp, this.colW)); }
 
   /** 선택지: 칸을 맞춘 줄 (5 · 4 · 3 · 2 · 1 칸) */
-  choices(raw: unknown[]): void {
-    const items = raw.filter((x) => x != null && String(x).trim() !== "").map(stripMarker);
-    if (!items.length) return;
-    const marks = items.map((_x, i) => (i < CIRCLED.length ? CIRCLED[i] : `(${i + 1})`));
+  choices(raw: unknown[], labels0: unknown[] = []): void {
+    // 빈 선지도 기호와 함께 빈 채로 둔다(검수 Hx7Q 꼭 4 — 빠진 줄을 한글 파일에서 볼 수 있게). 모두 비면 넣지 않음
+    const keep = raw.map((x, i) => [x == null ? "" : x, labels0[i], i] as const);
+    if (!keep.some(([x]) => String(x).trim() !== "")) return;
+    // 인쇄된 기호가 항목마다 있으면 그것을, 아니면 ①… (빈 선지가 있어도 뒤 기호를 당기지 않음).
+    // 항목 글 앞에 기호가 또 적혀 있으면 한 번만 — 선지 전체를 함께 보고 정한다(검수 Hx7Q N1): 빈 것을 뺀 모든 항목이 제 차례의 기호로 시작할 때만 떼고,
+    //   하나라도 어긋나면 하나도 떼지 않는다(기호가 두 번 보이는 것이 값이 잘리는 것보다 낫다 — '1.5' · '1 cm' · 'A man').
+    //   제 차례의 기호: 인쇄된 기호(labels)가 있으면 그것, 없으면 ①… · (1) · 1) · 1. 중 하나. 동그라미 기호(①·㉠)는 바로 뒤에 글이 붙어도 되고,
+    //   그 밖의 기호는 뒤에 '.' 또는 ')' 와 띄어쓰기가 와야 한다(기호가 이미 '1)'·'A.' 꼴이면 띄어쓰기만)
+    const own = labels0.length === raw.length && keep.every(([, l]) => String(l ?? "").trim() !== "");
+    const marks = keep.map(([, l, i]) => (own ? String(l).trim() : i < CIRCLED.length ? CIRCLED[i] : `(${i + 1})`));
+    const cut = (x: unknown, m: string): string | null => {
+      const s = String(x).trimStart();
+      if (!s.startsWith(m)) return null;
+      const rest = s.slice(m.length);
+      if (/^[\u2460-\u24ff\u3200-\u32ff]$/u.test(m)) return rest.trimStart();
+      if (/[.)]$/.test(m)) return rest === "" || /^\s/.test(rest) ? rest.trimStart() : null;
+      const g = rest.match(/^[.)](\s+|$)/);
+      return g ? rest.slice(g[0].length) : null;
+    };
+    const tryAll = (cands: (k: number) => string[]): string[] | null => {
+      const out: string[] = [];
+      for (const [k, [x]] of keep.entries()) {
+        if (String(x).trim() === "") { out.push(""); continue; }
+        const c = cands(keep[k][2]).map((m) => cut(x, m)).find((v) => v !== null);
+        if (c == null) return null;
+        out.push(c);
+      }
+      return out;
+    };
+    const items = (own ? tryAll((i) => [marks[keep.findIndex((e) => e[2] === i)]]) : tryAll((i) => [CIRCLED[i] ?? "", `(${i + 1})`, `${i + 1})`, `${i + 1}.`].filter(Boolean)))
+      ?? keep.map(([x]) => String(x).trim() === "" ? "" : String(x));
     const avail = this.colW - 200;
     const ws = items.map((x) => textWidth(x) + 1500);
     const n = items.length;
@@ -77,8 +109,9 @@ export class Builder {
   box(title: unknown, lines: unknown[]): void {
     const w = this.colW - 300;
     const paras: [string, string][] = [];
-    const t0 = String(title || "").replace(/[<>〈〉《》[\]\s]/g, "");
-    if (t0) paras.push(["title", [...t0].length <= 3 ? [...t0].join(" ") : t0]); // 「보 기」처럼 띄움
+    // 괄호만 떼고 띄어쓰기는 남긴다(검수 Hx7Q 나중 6: '[실험 과정]' → '실험 과정'). 띄어쓰기 없는 세 글자 이하는 「보 기」처럼 띄움
+    const t0 = String(title || "").replace(/[<>〈〉《》[\]]/g, "").replace(/\s+/g, " ").trim();
+    if (t0) paras.push(["title", [...t0].length <= 3 && !t0.includes(" ") ? [...t0].join(" ") : t0]);
     for (const ln of lines || []) paras.push(["line", String(ln ?? "")]);
     let inner = "";
     for (const [kind, x] of paras) inner += kind === "title" ? para([t(x, CP_BOXT)], PP_CENTER, w) : para(richRuns(x), PP_BOX, w);
@@ -101,18 +134,14 @@ export class Builder {
   }
 
   table(raw: unknown[]): void {
-    let rows = (raw || []).filter((r): r is unknown[] => Array.isArray(r) && r.length > 0).map((r) => r.map((x) => String(x ?? "")));
-    // (단위: …) 같은 주석이 표 한 줄을 차지하면 표 위 오른쪽 글로 뺀다
-    const notes: string[] = [], body: string[][] = [];
-    for (const r of rows) {
-      const filled = r.filter((x) => x.trim());
-      if (!filled.length) continue;
-      if (filled.length === 1 && r.length > 1 && /단위|자료|출처|\(.*:.*\)/.test(filled[0])) { notes.push(filled[0]); continue; }
-      body.push(r);
-    }
+    const rows = (raw || []).filter((r): r is unknown[] => Array.isArray(r) && r.length > 0).map((r) => r.map((x) => String(x ?? "")));
+    // (단위: …) 같은 주석이 표의 첫·끝 줄을 차지하면 표 위 오른쪽 글로 뺀다. 빈 줄은 지우지 않는다(행·열 보존) — 표 전체가 비었을 때만 그리지 않음
+    const isNote = (r: string[]) => { const f = r.filter((x) => x.trim()); return f.length === 1 && r.length > 1 && /^\s*\(?\s*(단위|자료|출처)\s*[:：)]/.test(f[0]); };
+    const notes: string[] = [];
+    while (rows.length > 1 && isNote(rows[0])) notes.push(rows.shift()!.find((x) => x.trim())!);
+    while (rows.length > 1 && isNote(rows[rows.length - 1])) notes.push(rows.pop()!.find((x) => x.trim())!);
     for (const n of notes) this.p(richRuns(n), PP_RIGHT);
-    rows = body;
-    if (!rows.length) return;
+    if (!rows.some((r) => r.some((x) => x.trim()))) return;
     const ccnt = Math.max(...rows.map((r) => r.length));
     const avail = this.colW - 600;
     // 칸마다 가장 긴 줄이 꺾이지 않는 폭(글 폭 + 칸 여백)
@@ -137,7 +166,7 @@ export class Builder {
       }
     }
     const cells = rows.map((r) => Array.from({ length: ccnt }, (_x, c) => [c < r.length ? r[c] : ""]));
-    this.p([table(cells, widths, true, null, "CENTER", rows.length > 1)], PP_CENTER);
+    this.p([table(cells, widths, true, null, "CENTER", rows.length > 1, opt(this.doc.table_diag, false))], PP_CENTER);
   }
 
   figure(blk: HwpxBlock): void {
@@ -161,8 +190,10 @@ export class Builder {
 
   /** 문항: [파란 큰 번호 · 단원 · 난이도 ………… 4점] 다음 줄부터 발문 */
   question(q: HwpxQuestion, gap = true): void {
-    if (q.passage) this.passage(q.passage);
     const num = String(q.number || "").trim();
+    setWhere(num); // 바꾸지 못한 수식을 이 문항 번호로 알림(runs.ts withIssues)
+    if (q.passage) this.passage(q.passage);
+    for (const blk of q.pre || []) this.block(blk);
     const tag = opt(this.doc.show_tags, true) ? String(q.tag || "").trim() : "";
     const left = num ? [t(numLabel(num), CP_QNUM)] : [];
     if (tag) left.push(t("   ", CP_TAG), t(tag, CP_TAG));
@@ -170,14 +201,7 @@ export class Builder {
     const lw = int(this.colW * 0.78), rw = this.colW - lw;
     this.p([grid([[para(left, PP_TIGHT, lw, false, 1450), para(right, PP_TIGHT_R, rw)]], [lw, rw],
       { margin: [0, 0, 0, 120], heights: [1600], valign: "BOTTOM" })], PP_TIGHT);
-    for (const blk of q.blocks || []) {
-      const ty = blk.type;
-      if (ty === "text") this.p(richRuns(blk.text || ""), PP_STEM);
-      else if (ty === "box") this.box(blk.title || "", blk.lines || []);
-      else if (ty === "table") this.table(blk.rows || []);
-      else if (ty === "figure") this.figure(blk);
-      else if (ty === "choices") this.choices(blk.items || []);
-    }
+    for (const blk of q.blocks || []) this.block(blk);
     if (opt(this.doc.work, false)) {
       // 풀이 칸 — 가는 윗줄과 「풀 이」 (기본은 넣지 않음)
       this.p([grid([[para([t("풀 이", CP_LABEL)], PP_TIGHT, this.colW)]], [this.colW],
@@ -187,6 +211,17 @@ export class Builder {
       const g = numOpt(this.doc.gap_lines, 0);
       for (let i = 0; i < Math.max(1, g + 1); i++) this.p([]);
     }
+    setWhere("");
+  }
+
+  /** 블록 하나: 글 · 보기 상자 · 표 · 그림(그림 선지 기호가 있으면 앞 줄에) · 선지 */
+  block(blk: HwpxBlock): void {
+    const ty = blk.type;
+    if (ty === "text") this.p(richRuns(blk.text || ""), PP_STEM);
+    else if (ty === "box") this.box(blk.title || "", blk.lines || []);
+    else if (ty === "table") this.table(blk.rows || []);
+    else if (ty === "figure") { if (String(blk.label || "").trim()) this.p(richRuns(String(blk.label).trim()), PP_STEM); this.figure(blk); }
+    else if (ty === "choices") this.choices(blk.items || [], blk.labels || []);
   }
 
   answers(raw: HwpxDoc["answers"]): void {

@@ -17,6 +17,10 @@ export interface HwpxBlock {
   rows?: unknown[];
   /** choices: 선택지 글(앞의 ①·1) 같은 표시는 떼고 다시 붙인다) */
   items?: unknown[];
+  /** choices: 인쇄된 선지 기호(항목 수와 같고 모두 있으면 ①… 대신 이것을 한 번만 씀 — ㄱ·A 같은 기호) */
+  labels?: unknown[];
+  /** figure: 그림 선지의 기호(있으면 그림 앞 줄에) */
+  label?: string;
 }
 
 export interface HwpxQuestion {
@@ -27,6 +31,8 @@ export interface HwpxQuestion {
   tag?: string;
   /** 공통 지문: 이 문항 앞에 안내 글(head)과 제목 없는 상자(lines 또는 text) */
   passage?: { head?: string; lines?: string[]; text?: string };
+  /** 공통 자료 중 글이 아닌 것(그림·표·보기) — 공통 지문 뒤, 문항 번호 앞 */
+  pre?: HwpxBlock[];
   blocks?: HwpxBlock[];
 }
 
@@ -40,6 +46,10 @@ export interface HwpxDoc {
   layout?: string;
   /** 문항 뒤 풀이 여백 줄 수 */
   gap_lines?: number;
+  /** 글 속 $…$ 를 한글 수식으로 (기본 켬 — 영어 시험지처럼 $ 가 돈 표시면 끔) */
+  math?: boolean;
+  /** 표 왼쪽 위 머리칸이 두 줄이면 대각선으로 나눔(원본 작성기 동작 — 기본 끔: 두 줄 머리칸에 없는 대각선이 그어지지 않게) */
+  table_diag?: boolean;
   /** 단원 · 난이도 표시 (기본 켬) */
   show_tags?: boolean;
   /** 반 · 이름 · 날짜 · 점수 칸 (기본 켬) */

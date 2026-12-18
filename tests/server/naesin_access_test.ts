@@ -127,7 +127,16 @@ const SPECS: Spec[] = [
   { name: "anaAiRedo", need: "editor", scope: "center", body: () => ({ run_id: S.runRedo, what: "orient" }) },
   { name: "anaAiCancel", need: "editor", scope: "center", body: () => ({ run_id: S.runCancel }) },
   { name: "anaAiDraft", need: "editor", scope: "center", body: async () => ({ run_id: S.runReview, draft_ver: await draftVer(S.runReview), questions: [{ no: "1", content: "통제 초안" }], comment: "", author: "" }) },
-  { name: "anaAiPageEdit", need: "editor", scope: "center", body: () => ({ run_id: S.runReview, page_key: "f1p1", transcript: { note: "통제 원문" } }) },
+  // 원문 고치기는 창을 연 때의 고친 때(base)를 보낸다(검수 Rv286 ③) — 지금 값
+  { name: "anaAiPageEdit", need: "editor", scope: "center", body: async () => ({ run_id: S.runReview, page_key: "f1p1", transcript: { note: "통제 원문" },
+    base: (await sql`select coalesce(edited_at::text, '') as ea from exam_analysis.ai_pages where run_id = ${S.runReview} and page_key = 'f1p1'`)[0].ea }) },
+  { name: "anaAiPageEdits", need: "viewer", scope: "center", body: () => ({ run_id: S.runReview, page_key: "f1p1" }) },
+  { name: "anaAiHwpx", need: "viewer", scope: "center", body: () => ({ run_id: S.runReview }) },
+  // AI 대상 과목·단원 설명(0037)은 작업공간 공통이라 센터 한정 관리자는 못 고침 → 대조는 원장
+  { name: "anaAiSubjectsSave", need: "admin", scope: "ws", body: () => ({ subjects: ["수학", "과학"] }), ctl: "owner" },
+  { name: "anaUnitNotes", need: "viewer", scope: "none", body: () => ({ subject: "수학", level: "중" }) },
+  // 단원은 두 작업공간 선택 목록에 준비에서 넣어 둠(다른 작업공간 관리자가 자기 작업공간에 저장하는 열린 호출도 같은 단원 이름)
+  { name: "anaUnitNoteSave", need: "admin", scope: "ws", ctl: "owner", body: () => ({ subject: "수학", level: "중", name: "[중2] 통제 단원", note: "통제 설명" }) },
   { name: "anaAiConfirm", need: "editor", scope: "center", body: async () => ({ run_id: S.runConfirm, draft_ver: await draftVer(S.runConfirm) }) },
   { name: "anaAiPrompts", need: "admin", scope: "ws", body: () => ({}) },
   // 지시문은 작업공간 공통이라 센터 한정 관리자는 못 고침 → 대조는 원장. base 0 = 처음 넣는 지시문(작업공간 A 에는 이 키가 없음)
@@ -144,7 +153,7 @@ const COLS: Col[] = [
   { id: "pend", label: "(가) 승인 대기", who: "pend", ws: "weiz", deny: () => true },
   { id: "noperm", label: "(나) 권한 없음", who: "noperm", ws: "weiz", deny: () => true },
   { id: "vw", label: "(나-2) 열람만", who: "vw", ws: "weiz", deny: (s) => s.need !== "viewer" },
-  { id: "oc", label: "(다) 다른 센터", who: "oc", ws: "weiz", deny: (s) => s.scope === "center" || s.name === "anaCodesSave" || s.name === "anaAiPromptSave" },
+  { id: "oc", label: "(다) 다른 센터", who: "oc", ws: "weiz", deny: (s) => s.scope === "center" || s.name === "anaCodesSave" || s.name === "anaAiPromptSave" || s.name === "anaAiSubjectsSave" || s.name === "anaUnitNoteSave" },
   { id: "owA", label: "(라) 다른 작업공간→이 작업공간", who: "ow", ws: "weiz", deny: () => true },
   { id: "owB", label: "(라) 다른 작업공간→자기 작업공간+이 센터 번호", who: "ow", ws: "yonsei", deny: (s) => s.scope === "center" },
   { id: "ctl", label: "대조: 이 센터 관리자", who: "ctl", ws: "weiz", deny: () => false },
@@ -234,12 +243,13 @@ Deno.test({ name: "준비: 두 영역 켜기·계정 7종·이 센터의 가상 
   S.paper = sh.paper.id; S.q = sh.questions[0].id;
   ok200(await W("owner", "anaCell", { id: S.paper, q_id: S.q, field: "note", value: "접근표노트", from: "" }));
   ok200(await W("owner", "anaCodesSave", { kind: "form", subject: "수학", level: "중", names: ["접근표코드"] }));
+  for (const w of ["weiz", "yonsei"]) await sql`insert into exam_analysis.codes (workspace_id, kind, subject, level, name, sort) values (${w}, 'unit', '수학', '중', '[중2] 통제 단원', 99)`;
   Deno.env.set("WHUB_HOMEPAGE_CENTER_MAP", JSON.stringify({ [String(C.A)]: "songdo" }));
   // 우수자 명단 보내기 대조용: 1학기 기말에 90점 이상 한 줄(다른 동작이 쓰지 않는 시험)
   S.examHon = ok200(await W("owner", "naesinExamEnsure", { center_id: C.A, school_year: Y, semester: 1, period: "기말", subject: "수학" })).id;
   ok200(await W("owner", "naesinRowAdd", { id: S.examHon, school_id: S.school, grade_at: "중2", student_id: S.student, score: "95" }));
   await aiRuns();
-  deepStrictEqual(SPECS.length, 63, "내신·기출 분석 서버 동작 수(areas/naesin·areas/analysis 의 defineAction 수와 같아야 함)");
+  deepStrictEqual(SPECS.length, 68, "내신·기출 분석 서버 동작 수(areas/naesin·areas/analysis 의 defineAction 수와 같아야 함)");
 }});
 
 Deno.test({ name: "서버 동작 목록이 표와 같음(새 동작이 생기면 이 표에 넣어야 통과)", ...opts, fn: async () => {

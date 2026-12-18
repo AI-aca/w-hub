@@ -1,43 +1,24 @@
-// LaTeX 수식을 한글(한컴) 수식 문법으로 바꾼다 — 기출분석 도구의 latex_hwp.py 를 그대로 옮긴 것(순수 함수, 브라우저·Deno 공용).
+// LaTeX 수식을 한글(한컴) 수식 문법으로 바꾼다 — 기출분석 도구의 latex_hwp.py 를 옮긴 것(순수 함수, 브라우저·Deno 공용).
 // 예) \frac{a}{b} -> {a} over {b}      \sqrt[3]{x} -> root {3} of {x}
+// 원본과 일부러 다른 곳(원본 작성기도 뜻을 바꾸던 곳 — 시험 tests/server/hwpx_ref_test.ts 가 원본 결과와 함께 적어 둠):
+//   \not 뒤 관계 기호를 '아님' 기호로(원본은 \not 을 버려 ∉·≠ 가 ∈·= 로 뒤집힘) · \overrightarrow(반직선·벡터)는 vec, \overleftrightarrow(직선)만 dyad
+//   (원본은 둘 다 dyad — 반직선이 직선으로 보임) · \subsetneq 는 ⊊(원본 subset — 진부분집합 뜻이 빠짐) · \mapsto ↦ · \pmod{n} → (mod n) ·
+//   \mathbb 는 ℝℕℤℚℂ 만 그 글자로, 그 밖의 \mathbb·\mathcal(원본은 글꼴을 버려 보통 글자)과 모르는 명령(원본은 이름을 그대로 내보내 글자로 찍힘)은
+//   '바꾸지 못함'(convertChecked 의 bad)으로 알린다 — 작성기는 그 수식을 원래 글($…$) 그대로 남기고 문항 번호와 함께 알린다(runs.ts).
+// 다룰 수 있는 것(검수 Hx7Q 꼭 5 — 이 목록 밖은 모두 '바꾸지 못함'): WORDS · DROP · ACCENTS(빈 인자는 못함) · FONTS · \mathbb{R N Z Q C} · TEXTS ·
+//   frac·dfrac·tfrac·cfrac · binom · sqrt · overset·stackrel·underset · pmod · \not+NOT 표 · \{ \} \| \% \$ ·
+//   \left·\right + DELIM_CMD 의 괄호(짝 없는 \left. · \right. 는 못함. 단 \left\{ 환경 \right. 은 cases 로) ·
+//   환경 ENVS(cases·pmatrix·bmatrix·vmatrix·matrix·smallmatrix·array·aligned·align·gathered·gather·split·eqnarray). \_ \# \& 는 못함(한글 수식에서 아래첨자·줄 나눔·칸 맞춤).
+//   중·고등 시험지에 흔한 것(검수 Hx7Q N2): ≒ ≦ ≧ ⇌ 는 글자로 · \textcircled{1}·{ㄱ}·{가}·{a} → ①·㉠·㉮·ⓐ · 빈 \boxed{} → □ ·
+//   호 \overset{\frown}{AB}·\wideparen{AB}·\overarc{AB} → arch {AB}(한글 수식 호 꾸밈 — 보이는 모습은 확인용 hwpx 로 본다) ·
+//   \xrightarrow[아래]{위}·\xleftarrow·\xrightleftharpoons → 화살표 위·아래 글 · \ce{…} 쉬운 화학식(원소·아래 숫자·전하·화살표·상태 (s)(aq)) → rm 글자. 그 밖은 바꾸지 못함.
+//   글자 덩어리 안의 한글 수식 낱말(PI·in·to·le·over 등)은 글자마다 띄워 낱말로 읽히지 않게 한다(LaTeX 에서 PI 는 P·I 두 글자).
 
-const obj = (s: string): Record<string, string> => Object.fromEntries(s.trim().split(/\s+/).map((p) => p.split(":") as [string, string]));
-
-/** 이름만 바꾸면 되는 명령 (\이름 -> 한글 수식 낱말) */
-export const WORDS: Record<string, string> = {
-  // 그리스 문자
-  ...obj(`alpha:alpha beta:beta gamma:gamma delta:delta epsilon:epsilon varepsilon:epsilon zeta:zeta eta:eta theta:theta
-    vartheta:theta iota:iota kappa:kappa lambda:lambda mu:mu nu:nu xi:xi pi:pi rho:rho sigma:sigma tau:tau upsilon:upsilon
-    phi:phi varphi:phi chi:chi psi:psi omega:omega Gamma:GAMMA Delta:DELTA Theta:THETA Lambda:LAMBDA Xi:XI Pi:PI
-    Sigma:SIGMA Phi:PHI Psi:PSI Omega:OMEGA`),
-  // 연산·관계
-  ...obj(`times:times div:div pm:+- mp:-+ cdot:cdot ast:* le:le leq:le leqslant:le ge:ge geq:ge geqslant:ge ne:!= neq:!=
-    approx:approx equiv:equiv sim:sim simeq:simeq cong:cong propto:propto lt:< gt:> ll:<< gg:>> in:in notin:notin ni:owns
-    subset:subset supset:supset subseteq:subseteq supseteq:supseteq subsetneq:subset cup:cup cap:cap emptyset:emptyset
-    varnothing:emptyset setminus:- forall:forall exists:exist neg:lnot land:wedge lor:vee wedge:wedge vee:vee
-    therefore:therefore because:because to:-> rightarrow:-> leftarrow:<- Rightarrow:=> Leftarrow:<= leftrightarrow:<->
-    Leftrightarrow:<=> iff:<=> implies:=> mapsto:-> uparrow:uparrow downarrow:downarrow infty:inf partial:partial
-    nabla:nabla prime:prime angle:angle measuredangle:angle triangle:triangle perp:⊥ bot:⊥ parallel:// nparallel:∦
-    degree:deg circ:circ bullet:bullet cdots:cdots ldots:ldots dots:cdots vdots:vdots ddots:ddots square:square
-    Box:square star:star odot:odot oplus:oplus otimes:otimes hbar:hbar ell:ell Re:Re Im:Im aleph:aleph`),
-  // 함수
-  ...obj(`sin:sin cos:cos tan:tan csc:csc sec:sec cot:cot arcsin:arcsin arccos:arccos arctan:arctan sinh:sinh cosh:cosh
-    tanh:tanh log:log ln:ln exp:exp lg:log max:max min:min det:det gcd:gcd deg:deg dim:dim arg:arg mod:mod bmod:mod pmod:mod`),
-  // 큰 연산자 (뒤의 아래/위 첨자는 from/to 로)
-  ...obj(`sum:sum prod:prod int:int iint:dint iiint:tint oint:oint lim:lim bigcup:union bigcap:inter`),
-};
-const BIG_OPS = new Set(["sum", "prod", "int", "dint", "tint", "oint", "lim", "union", "inter"]);
-/** 그냥 버리는 명령 (모양만 바꾸는 것) */
-const DROP = new Set(["displaystyle", "textstyle", "scriptstyle", "limits", "nolimits", "left.", "right.",
-  "big", "Big", "bigg", "Bigg", "bigl", "bigr", "Bigl", "Bigr", "biggl", "biggr", "middle",
-  "quad", "qquad", "!", "nonumber", "notag", "medspace", "thinspace", "thickspace",
-  "negmedspace", "negthinspace", "negthickspace", "enspace", "hspace", "phantom"]);
-/** 글자 위·아래 꾸밈 */
-const ACCENTS = obj(`overline:overline bar:bar underline:underline vec:vec hat:hat widehat:hat tilde:tilde widetilde:tilde
-  dot:dot ddot:ddot overrightarrow:dyad overleftrightarrow:dyad acute:acute grave:grave check:check breve:breve`);
-const FONTS: Record<string, string> = { mathrm: "rm", textrm: "rm", mathbf: "bold", textbf: "bold", boldsymbol: "bold",
-  mathit: "it", textit: "it", mathsf: "rm", operatorname: "rm", mathbb: "", mathcal: "" };
-const TEXTS = new Set(["text", "mbox", "textnormal", "hbox"]);
+import { ACCENTS, BB, BIG_OPS, chemOf, circledOf, DELIM_CMD, DROP, ENVS, FONTS, FUNCS, NOT, TEXTS, WORDS } from "./latex_tables.ts";
+export { WORDS } from "./latex_tables.ts";
+/** 지금 바꾸는 수식에서 바꾸지 못한 것(모르는 명령 등). convertChecked 가 켜고 끈다 — 없으면(convert 만 부름) 세지 않음 */
+let bad: string[] | null = null;
+const miss = (what: string) => { if (bad && !bad.includes(what)) bad.push(what); };
 const has = (o: Record<string, string>, k: string) => Object.prototype.hasOwnProperty.call(o, k);
 const isAlpha = (c: string) => c !== "" && /^\p{L}$/u.test(c);
 const isHangulSyl = (c: string) => { const o = c.charCodeAt(0); return o >= 0xac00 && o <= 0xd7a3; };
@@ -109,19 +90,19 @@ function quoteText(t: string): string {
   return '"' + t + '"';
 }
 
-const DELIM_CMD: Record<string, string> = { "{": "lbrace", "}": "rbrace", "|": "DLINE", langle: "langle", rangle: "rangle",
-  lfloor: "lfloor", rfloor: "rfloor", lceil: "lceil", rceil: "rceil", lvert: "LINE", rvert: "LINE", lVert: "DLINE", rVert: "DLINE" };
 
-function delim(p: P): string {
+function delim(p: P, side: string): string {
   p.skipWs();
   const c = p.peek();
   if (c === "\\") {
     p.i++;
     const n = p.cmdName();
-    return has(DELIM_CMD, n) ? DELIM_CMD[n] : "";
+    if (has(DELIM_CMD, n)) return DELIM_CMD[n];
+    miss(`\\${side}\\${n}`);
+    return "";
   }
   p.i++;
-  if (c === ".") return "";
+  if (c === ".") { miss(`\\${side}.`); return ""; }
   if (c === "|") return "LINE";
   if (c === "{") return "lbrace";
   if (c === "}") return "rbrace";
@@ -138,6 +119,7 @@ function env(p: P, name: string): string {
   const rows = all.filter((r) => r.trim() || all.length === 1);
   const convRows = rows.map((r) => r.split("&").map((c) => convert(c)).join(" & "));
   const base = name.replace(/\*+$/, "");
+  if (!ENVS.has(base)) miss(`\\begin{${name}}`);
   if (base === "cases") return "cases{" + convRows.join(" # ") + "}";
   if (base === "pmatrix") return "pmatrix{" + convRows.join(" # ") + "}";
   if (base === "bmatrix") return "bmatrix{" + convRows.join(" # ") + "}";
@@ -171,8 +153,27 @@ function command(p: P, emit: (t: string) => void): void {
     if (name === "hspace" || name === "phantom") p.rawGroup();
     return;
   }
+  if (name === "left" && /^\s*\\\{/.test(p.s.slice(p.i))) {
+    // \left\{ 환경 \right. (연립방정식·조각 함수) → cases. 꼴이 다르면 아래 일반 길로
+    const m = p.s.slice(p.i).match(/^\s*\\\{\s*\\begin\{(array|aligned|gathered|matrix|split)\}/);
+    if (m) {
+      const at = p.i;
+      p.i += m[0].length;
+      const endTag = `\\end{${m[1]}}`, j = p.s.indexOf(endTag, p.i);
+      const after = j < 0 ? "" : p.s.slice(j + endTag.length).match(/^\s*\\right\s*\./)?.[0];
+      if (j >= 0 && after) {
+        let body = p.s.slice(p.i, j);
+        if (m[1] === "array") body = body.replace(/^\s*\{[^}]*\}/, "");
+        const rows = body.split("\\\\").filter((r) => r.trim()).map((r) => r.split("&").map((c) => convert(c)).join(m[1] === "array" ? " & " : " "));
+        p.i = j + endTag.length + after.length;
+        emit("cases{" + rows.join(" # ") + "}");
+        return;
+      }
+      p.i = at;
+    }
+  }
   if (name === "left" || name === "right") {
-    const d = delim(p);
+    const d = delim(p, name);
     emit((name === "left" ? "left " : "right ") + (d ? d : "."));
     return;
   }
@@ -192,7 +193,43 @@ function command(p: P, emit: (t: string) => void): void {
     emit(n ? "root {" + convert(n) + "} of {" + a + "}" : "sqrt {" + a + "}");
     return;
   }
-  if (has(ACCENTS, name)) { emit(ACCENTS[name] + " {" + arg(p) + "}"); return; }
+  if (has(ACCENTS, name)) {
+    const a = arg(p);
+    if (!a.trim() || a.trim() === "~") miss(`\\${name}{}`); // 빈 밑줄 칸(\underline{\qquad}) 등 — 한글 수식에서 꾸밀 글자가 없어 빈칸이 사라짐
+    emit(ACCENTS[name] + " {" + a + "}");
+    return;
+  }
+  if (name === "mathbb" || name === "mathcal" || name === "mathfrak" || name === "mathscr") {
+    const inner = p.rawGroup().trim();
+    if (name === "mathbb" && has(BB, inner)) emit(BB[inner]);
+    else { miss(`\\${name}{${inner}}`); emit(convert(inner)); }
+    return;
+  }
+  if (name === "textcircled" || name === "circled") {
+    const inner = p.rawGroup().trim(), c = circledOf(inner);
+    if (c) emit(c); else { miss(`\\${name}{${inner}}`); emit(convert(inner)); }
+    return;
+  }
+  if (name === "boxed" || name === "fbox") {
+    const inner = p.rawGroup().replace(/\\(?:phantom|hphantom|vphantom)\s*\{[^}]*\}|\\(?:quad|qquad|,|;|:| )|~/g, "").trim();
+    if (!inner) { emit("□"); return; } // 빈 상자(빈칸)
+    miss("\\" + name);
+    emit(convert(inner));
+    return;
+  }
+  if (name === "wideparen" || name === "overarc" || name === "arc") { emit("arch {" + arg(p) + "}"); return; }
+  if (name === "xrightarrow" || name === "xleftarrow" || name === "xrightleftharpoons" || name === "xLeftrightarrow") {
+    const bot = p.optArg(), top = arg(p);
+    const base = { xrightarrow: "->", xleftarrow: "<-", xrightleftharpoons: "⇌", xLeftrightarrow: "<=>" }[name];
+    emit("{" + base + "}" + (top ? " ^{" + top + "}" : "") + (bot ? " _{" + convert(bot) + "}" : ""));
+    return;
+  }
+  if (name === "ce") {
+    const inner = p.rawGroup(), c = chemOf(inner);
+    if (c) emit(c); else { miss(`\\ce{${inner.slice(0, 30)}}`); emit(quoteText(inner)); }
+    return;
+  }
+  if (name === "pmod") { emit("( mod {" + arg(p) + "} )"); return; }
   if (has(FONTS, name)) {
     const inner = p.rawGroup();
     if (name === "operatorname") emit(" rm " + inner + " it ");
@@ -209,6 +246,11 @@ function command(p: P, emit: (t: string) => void): void {
   }
   if (name === "begin") { emit(env(p, p.rawGroup())); return; }
   if (name === "end") { p.rawGroup(); return; }
+  if ((name === "overset" || name === "stackrel") && /^\s*\{\s*\\frown\s*\}/.test(p.s.slice(p.i))) {
+    p.rawGroup();
+    emit("arch {" + arg(p) + "}"); // 호 AB
+    return;
+  }
   if (name === "overset" || name === "stackrel") {
     const top = arg(p), base = arg(p);
     emit("{" + base + "} ^{" + top + "}");
@@ -220,17 +262,40 @@ function command(p: P, emit: (t: string) => void): void {
     return;
   }
   if (name === "{" || name === "}") { emit(name === "{" ? "lbrace" : "rbrace"); return; }
-  if (["%", "$", "&", "#", "_"].includes(name)) { emit(name); return; }
+  if (name === "%" || name === "$") { emit(name); return; }
+  if (["&", "#", "_"].includes(name)) { miss("\\" + name); emit(name); return; } // 한글 수식에서 칸 맞춤·줄 나눔·아래첨자 — 글자로 쓸 방법 미확인
   if (name === "|") { emit("DLINE"); return; }
-  if (name === "not") return;
+  if (name === "not") {
+    // \not 뒤 관계 기호를 '아님' 기호로. 원본은 \not 을 버려 ∉·≠ 가 ∈·= 로 뒤집혔다(일부러 다름 — 독립 점검 Rvk98 꼭 고칠 것 10).
+    // 표에 없는 관계는 바꾸지 못함으로 알린다(뜻이 뒤집힌 채 조용히 나가지 않게 — 작성기가 원래 글로 남김)
+    p.skipWs();
+    const at = p.i;
+    const nx = p.peek() === "\\" ? (p.i++, p.cmdName()) : p.peek();
+    if (nx && has(NOT, nx)) { if (p.i === at) p.i++; emit(NOT[nx]); return; }
+    p.i = at;
+    miss(`\\not ${nx.length === 1 ? nx : "\\" + nx}`);
+    emit("not");
+    return;
+  }
   if (has(WORDS, name)) {
     const w = WORDS[name];
     emit(w);
     if (BIG_OPS.has(w)) bigLimits(p, emit);
     return;
   }
-  // 모르는 명령: 이름 그대로 (한글 수식에도 같은 이름이 많다)
+  // 모르는 명령: 이름 그대로 내보내되(원본과 같음) 바꾸지 못함으로 알린다 — 한글 수식이 모르는 이름은 글자로 찍혀 뜻이 달라진다
+  miss("\\" + name);
   emit(name);
+}
+
+/** LaTeX 한 덩어리 -> 한글 수식 문자열 + 바꾸지 못한 것(모르는 명령 · 표에 없는 \not · 한글 수식에 없는 글꼴). bad 가 비어야 그대로 써도 된다 */
+export function convertChecked(latex: string | null | undefined): { script: string; bad: string[] } {
+  const was = bad;
+  bad = [];
+  try {
+    const script = convert(latex);
+    return { script, bad };
+  } finally { bad = was; }
 }
 
 /** LaTeX 한 덩어리 -> 한글 수식 문자열 */
@@ -276,10 +341,20 @@ export function convert(latex: string | null | undefined): string {
     let j = p.i;
     while (j < s.length && !"\\^_{}~&' \t\r\n".includes(s[j]) && !isHangulSyl(s[j])) j++;
     if (j === p.i) j++;
-    emit(s.slice(p.i, j));
+    emit(s.slice(p.i, j).replace(/[A-Za-z]+/g, (w) => (RESERVED().has(w) ? [...w].join(" ") : w)));
     p.i = j;
   }
   return out.filter((t) => t !== "").join(" ").replace(/\s+/g, " ").trim();
+}
+
+let reserved: Set<string> | null = null;
+/** 한글 수식 낱말(바꾼 결과에 쓰는 낱말 + 구조 낱말) — FUNCS 는 뺀다 */
+function RESERVED(): Set<string> {
+  if (reserved) return reserved;
+  const ws = [...Object.values(WORDS), ...Object.values(ACCENTS), ...Object.values(DELIM_CMD), ...Object.values(FONTS),
+    ..."over atop root of sqrt from to left right matrix pmatrix bmatrix dmatrix cases pile lpile rpile choose binom under not LINE DLINE DEG inf it rm bold".split(" ")];
+  reserved = new Set(ws.filter((w) => /^[A-Za-z]{2,}$/.test(w) && !FUNCS.has(w)));
+  return reserved;
 }
 
 /** 한글이 열 때 다시 계산하지만, 처음 자리를 잡도록 대략의 크기(HWPUNIT)를 추정(원본에 있던 보조 함수, 작성기는 eq_measure 를 쓴다) */

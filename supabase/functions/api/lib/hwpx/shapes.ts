@@ -1,4 +1,6 @@
-// HWPX 개체 조각(표 · 칸 · 그림 · 구역 설정 · 머리말/꼬리말) — 기출분석 도구 hwpx_writer.py 를 그대로 옮긴 것.
+// HWPX 개체 조각(표 · 칸 · 그림 · 구역 설정 · 머리말/꼬리말) — 기출분석 도구 hwpx_writer.py 를 옮긴 것.
+// 일부러 다른 곳: 표 왼쪽 위 칸 대각선은 diagHead 일 때만(원본은 두 줄이면 늘 — 두 줄 머리칸에 없는 대각선이 그어짐) ·
+//   선지 앞 '1.' 은 뒤에 빈칸이 있을 때만 뗀다(원본은 '1.5' 의 '1.' 을 떼어 '5' 가 됨).
 import { cellLines, escape, nid, para, richRuns, t } from "./runs.ts";
 import {
   BF_DIAG, BF_EDGE, BF_RUNLINE, BF_SOLID, BF_TH, COL_GAP, CP_FOOT, CP_NORMAL, CP_PN, CP_PT, CP_PTB, CP_RUN, HEADER_FOOTER, LINE,
@@ -28,7 +30,7 @@ function cell(textParas: string[], col: number, row: number, width: number, pp =
 }
 
 /** rowsCells: [[ [문단글,...], ... ], ...] */
-export function table(rowsCells: string[][][], colWidths: number[], treatChar = true, cellPp: number | null = null, valign = "CENTER", headFill = false): string {
+export function table(rowsCells: string[][][], colWidths: number[], treatChar = true, cellPp: number | null = null, valign = "CENTER", headFill = false, diagHead = false): string {
   const rcnt = rowsCells.length, ccnt = colWidths.length;
   const trs = rowsCells.map((row, r) => {
     const tcs: string[] = [];
@@ -36,7 +38,7 @@ export function table(rowsCells: string[][][], colWidths: number[], treatChar = 
       const paras = c < row.length ? row[c] : [""];
       const lines = paras.flatMap((x) => cellLines(x));
       const pp = cellPp !== null ? cellPp : ccnt > 1 ? PP_CENTER : PP_BOX;
-      const diag = r === 0 && c === 0 && rcnt > 1 && ccnt > 1 && lines.length === 2;
+      const diag = diagHead && r === 0 && c === 0 && rcnt > 1 && ccnt > 1 && lines.length === 2;
       tcs.push(cell(lines, c, r, colWidths[c], pp, valign, diag, headFill && r === 0 ? BF_TH : null));
     }
     return "<hp:tr>" + tcs.join("") + "</hp:tr>";
@@ -185,4 +187,4 @@ export function pointsRuns(pts: unknown): string[] {
   return m ? [t(m[1], CP_PTB), t("점", CP_PT)] : [];
 }
 
-export const stripMarker = (s: unknown) => String(s || "").replace(/^\s*([①-⑩]|\(\d+\)|\d+\)|[1-9]\.)\s*/, "");
+export const stripMarker = (s: unknown) => String(s || "").replace(/^\s*([①-⑩]|\(\d+\)|\d+\)|[1-9]\.(?=\s))\s*/, "");

@@ -400,6 +400,72 @@ const dgUrl = (scr: string) => `/#/${WSB}/diag/${scr}?p=${DG.pid}`;
 /** 고르는 칸을 보기 글자로 고른다(값이 서버 번호·해마다 다른 칸) */
 async function chooseLabel(page: Page, el: Locator, label: string): Promise<void> { await point(page, el); await el.selectOption({ label }); await rest(page, 900); }
 
+/** 뜻 없는 가상 스캔 시험지 PDF 두 쪽(A4): 위 굵은 띠 + 회색 글 줄(실제 시험지 아님). 둘째 쪽은 양면 스캔처럼 거꾸로 — 가짜 AI 가 180° 돌리자고 한다 */
+const EXAM_PDF = (() => {
+  const lines: string[] = ["0.25 g 40 772 515 34 re f", "0.55 g"];
+  for (let i = 0, y = 730; y > 90; i++, y -= 18) if (i % 7 !== 6) lines.push(`${i % 7 === 0 ? 40 : 58} ${y} ${300 + ((i * 53) % 190)} 7 re f`);
+  const up = lines.join(" "), down = `-1 0 0 -1 595 842 cm ${up}`;
+  const objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>"];
+  for (const body of [up, down]) objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents ${objs.length + 2} 0 R >>`, `<< /Length ${body.length} >>\nstream\n${body}\nendstream`);
+  let out = "%PDF-1.4\n";
+  const at: number[] = [];
+  objs.forEach((o, i) => { at.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+  const xref = out.length;
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${at.map((n) => `${String(n).padStart(10, "0")} 00000 n \n`).join("")}`;
+  out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(out, "latin1");
+})();
+/** 시험지로 AI 분석 준비(n-ai, 시험 DB 만): 가짜 키·가짜 AI 표지 지시문(작업공간 A 시험지 분석 — tests/local/fake_ai.ts) · 난이도·형태 선택 목록은 seedNaesin 의 것
+ *  (가짜 AI 셋째 문항 난이도 '특상'만 목록 밖). 시험지 정보는 가상여중 2025 2학년 1학기 중간 수학 · 둘째 쪽 180° · 쪽마다 가상 원문.
+ *  가짜 저장소는 시험 서버가 켜진 동안 파일을 기억한다(DB 를 되돌려도) — 분석 번호를 띄워 앞 실행의 파일 위치와 겹치지 않게(naesin_ai.spec 과 같음) */
+function aiPrep(): void {
+  sql(`insert into core.settings (key, value) values ('gemini_key', '"test-fake"'::jsonb), ('gemini_model', '"test-model"'::jsonb) on conflict (key) do nothing`);
+  sql(`select setval(pg_get_serial_sequence('exam_analysis.ai_runs', 'id'), ${1000 + Math.floor(Math.random() * 1_000_000)})`);
+  const meta = JSON.stringify({ school: { text: NS.m2 }, year: { text: `${NS.year}학년도`, value: NS.year }, grade: { text: "2학년", value: 2 }, semester: { text: "1학기", value: 1 },
+    period: { text: "1학기 중간고사", value: "중간" }, subject: { text: NS.subject, value: NS.subject } });
+  const pages = { "#1": { questions: [
+    { number: "1", blocks: [{ type: "text", text: "가상 일차함수 그래프의 기울기를 구하시오." }, { type: "choices", labels: ["①", "②", "③"], items: ["가상 1", "가상 2", "가상 3"] }] },
+    { number: "2", blocks: [{ type: "text", text: "가상 연립방정식을 세워 푸시오." }] }] },
+  "#2": { questions: [{ number: "서답형 1", blocks: [{ type: "text", text: "가상 확률을 구하는 과정을 서술하시오." }] }] } };
+  const P: [string, string][] = [["common", "가상 공통 지시문"], ["orient", `<<EX_ORIENT>>{"#2":180}<<END>>`], ["read", `<<EX_READ>>${meta}<<END>> <<EX_PAGES>>${JSON.stringify(pages)}<<END>>`],
+    ["analyze_basic", "<<EX_ANALYZE>>"], ["summary", "<<EX_SUMMARY>>"]];
+  sql(`insert into ai.prompts (workspace_id, area, key, version, content, created_by) values ${P.map(([k, c]) => `('${WS}', 'exam_analysis', '${k}', 1, '${c.replace(/'/g, "''")}', '${OWNER.email}')`).join(", ")}`);
+}
+/** 창의 [시험지 그림 고르기] → 고르는 창 대신 가상 스캔 PDF → 작은 그림 두 장이 다 그려질 때까지 */
+async function pickExam(p: Page, name: string): Promise<void> {
+  const d = dlg(p), btn = d.getByRole("button", { name, exact: true });
+  await point(p, btn);
+  const [fc] = await Promise.all([p.waitForEvent("filechooser"), btn.click()]);
+  await fc.setFiles({ name: "가상 시험지.pdf", mimeType: "application/pdf", buffer: EXAM_PDF });
+  await expect(d.getByRole("list", { name: "올릴 쪽" }).locator("li")).toHaveCount(2, { timeout: 30_000 });
+  await expect(d.getByTestId("ai-render")).toHaveCount(0, LOAD);
+  await rest(p, 900);
+}
+/** 쪽 방향 확인 카드: 둘째 쪽은 180°(가짜 AI) → [이 방향으로 읽기] */
+async function rotRead(p: Page, name: string): Promise<void> {
+  const rot = p.getByRole("region", { name: "쪽 방향 확인" });
+  await expect(rot).toBeVisible({ timeout: 60_000 });
+  await expect(rot.getByLabel("2쪽 돌릴 각도")).toHaveValue("180", LOAD);
+  await expect(rot.getByRole("img", { name: "2쪽" })).toBeVisible(LOAD);
+  await click(p, rot.getByRole("button", { name, exact: true }));
+}
+/** 원문 보기·고치기 창을 열어 첫 쪽 원문을 보고 닫는다 */
+async function peekText(p: Page, root: Locator, name: string): Promise<void> {
+  await click(p, root.getByRole("button", { name, exact: true }));
+  const tx = p.getByRole("dialog", { name: "시험지 원문 보기·고치기" });
+  await expect(tx.getByRole("img", { name: "1쪽 그림" })).toBeVisible(LOAD);
+  await point(p, tx.getByLabel("1번 문항 1번째 글", { exact: true })); await rest(p, 900);
+  await click(p, tx.getByRole("button", { name: "닫기" }).first());
+  await expect(tx).toHaveCount(0);
+}
+
+/** 내신 AI 일 뒷정리(다음 일의 시작에서 — 그림·화면 뼈대 밖): 한글 변환 분석은 취소 · AI 키는 내신 AI 일에서만 — 뒤 일(일일보고·홈·관리·학생)의 화면이 키 없을 때 찍은 그대로이게(입시 첫 일 r-up 이 다시 넣음) */
+async function aiDone(p: Page): Promise<void> {
+  const c = await pcall(p, "anaAiCheck", { school_id: S.sc[NS.m2], school_year: NS.year, subject: NS.subject, grade: 2, semester: 1, period: "중간", mode: "hwpx" });
+  if (c.open_run) await pcall(p, "anaAiCancel", { run_id: c.open_run.id });
+  sql(`delete from core.settings where key in ('gemini_key', 'gemini_model')`);
+}
+
 export interface Task { id: string; prep: (page: Page) => Promise<void>; steps: Record<string, (page: Page) => Promise<void>> }
 /** 일마다 시작 화면(prep, 찍지 않음) + 단계(clip 이름 → 동작). 차례대로 돈다(앞 일이 넣은 응시자·바뀐 내역을 뒤 일이 씀) */
 export const TASKS: Task[] = [
@@ -791,7 +857,7 @@ export const TASKS: Task[] = [
     },
   } },
   { id: "n-set", prep: (p) => go(p, naesinUrl("input", "1-중간")), steps: {
-    "n-set-1": async (p) => { await click(p, side(p, ui("n-set-1"))); await expect(p.getByRole("heading", { level: 3, name: "과목" })).toBeVisible(LOAD); },
+    "n-set-1": async (p) => { await click(p, side(p, ui("n-set-1"))); await expect(p.getByRole("heading", { level: 3, name: "과목", exact: true })).toBeVisible(LOAD); }, // exact: 아래 'AI 분석 대상 과목' 카드 제목과 겹치지 않게
     "n-set-2": async (p) => {
       await type(p, p.getByLabel(ui("n-set-2", 0), { exact: true }), "과학");
       await click(p, p.getByRole("button", { name: ui("n-set-2", 1), exact: true }));
@@ -804,8 +870,101 @@ export const TASKS: Task[] = [
       await click(p, t); await p.keyboard.press("Control+End"); await t.pressSequentially("\n증명", { delay: pace ? 130 : 0 }); await p.keyboard.press("Tab"); await rest(p, 900);
     },
   } },
+  // 시험지로 AI 분석(항목 150, 가짜 AI tests/local/fake_ai.ts · 가짜 저장소): 가상중 2학년 1학기 중간(seedNaesin·n-paper 가 문항을 넣은 시험 → 중복 경고)을 고르고
+  //   가상 스캔 PDF 두 쪽(둘째 쪽 거꾸로 → 쪽 방향 확인). 시험지 정보는 가상여중(→ 미스매칭 → 시험지 정보로 바꾸기) — 확정은 가상여중 시험에 들어간다(앞 일의 그림과 겹치지 않음).
+  //   키·지시문을 넣은 뒤 다시 읽는다(앞 내신 일이 키 없을 때 받은 AI 준비 상태가 남지 않게)
+  { id: "n-ai", prep: async (p) => { aiPrep(); await go(p, `${naesinUrl("qinput", "1-중간")}&l=${encodeURIComponent("중")}&sc=${S.sc[NS.m1]}&g=2`, true); }, steps: {
+    "n-ai-1": async (p) => {
+      await click(p, side(p, ui("n-ai-1", 0)));
+      await click(p, p.getByRole("button", { name: ui("n-ai-1", 1), exact: true }));
+      const d = dlg(p);
+      // 조건 줄 값(가상중 2학년 1학기 중간 수학)이 미리 들어 있다 — 칸을 짚어 보이기만(고르는 움직임마다 그림이 커져 300KB 를 넘었다)
+      for (const [i, v] of [[2, String(S.sc[NS.m1])], [3, "2"], [4, "1"], [5, "중간"], [6, NS.subject]] as const) {
+        const el = d.getByLabel(ui("n-ai-1", i), { exact: true });
+        await expect(el).toHaveValue(v); await point(p, el);
+      }
+      await click(p, d.getByRole("radio", { name: ui("n-ai-1", 7), exact: true }));
+      await expect(d.getByRole("radio", { name: ui("n-ai-1", 7), exact: true })).toBeChecked();
+    },
+    "n-ai-2": async (p) => {
+      await pickExam(p, ui("n-ai-2", 0));
+      await point(p, dlg(p).getByRole("button", { name: "2쪽 오른쪽으로 돌리기" })); await rest(p, 600);
+      await click(p, dlg(p).getByRole("button", { name: ui("n-ai-2", 1), exact: true }));
+      await expect(dlg(p).locator(".ai-sum")).toContainText("시험지 2쪽 (PDF 1개 포함)", LOAD);
+      await click(p, dlg(p).getByRole("button", { name: ui("n-ai-2", 2), exact: true }));
+      await expect(dlg(p).getByRole("heading", { name: "이미 등록된 시험입니다" })).toBeVisible(LOAD);
+    },
+    "n-ai-3": async (p) => {
+      await click(p, dlg(p).getByRole("button", { name: ui("n-ai-3", 0), exact: true }));
+      await rotRead(p, ui("n-ai-3", 1));
+      await expect(p.locator("dialog[open]").filter({ hasText: "시험지 정보가 우선입니다" })).toBeVisible({ timeout: 60_000 });
+    },
+    "n-ai-4": async (p) => {
+      const meta = p.locator("dialog[open]").filter({ hasText: "시험지 정보가 우선입니다" });
+      await click(p, meta.getByRole("button", { name: ui("n-ai-4", 0), exact: true }));
+      const rv = p.getByRole("region", { name: "AI 분석 검수" });
+      await expect(rv).toBeVisible({ timeout: 60_000 });
+      const out = rv.getByRole("alert").filter({ hasText: "선택 목록에 없는 값" });
+      await expect(out).toBeVisible(LOAD);
+      // 셋째 줄(가짜 AI): 난이도 '특상'·형태 '서답형'이 이 과목 선택 목록 밖 → 목록 값으로(쉬는 시간을 줄여 그림 300KB 안 — 화면이 바뀌는 동안이 커짐)
+      for (const [lab, v] of [["3번째 줄 난이도", "상"], ["3번째 줄 형태", "서술형"]]) {
+        const saved = p.waitForResponse((r) => r.url() === API && r.request().postDataJSON()?.action === "anaAiDraft");
+        const el = rv.getByRole("table", { name: "AI 분석 초안" }).getByLabel(lab, { exact: true });
+        await point(p, el); await el.selectOption(v);
+        await saved;
+      }
+      await expect(out).toHaveCount(0, LOAD);
+    },
+    "n-ai-5": async (p) => {
+      const rv = p.getByRole("region", { name: "AI 분석 검수" });
+      const ok = rv.getByRole("button", { name: ui("n-ai-5", 0), exact: true }), box = rv.getByTestId("ai-todo");
+      await expect(box).toBeVisible(LOAD);
+      // 원문 창은 한글 변환 일(n-ai-hx-3)에서 연다 — 여기서는 단추만 짚는다(창을 열면 그림이 300KB 를 넘었다)
+      await point(p, rv.getByRole("button", { name: ui("n-ai-5", 1), exact: true }));
+      // 목록은 초안 저장 뒤 다시 받으므로 다 그려질 때까지 — 남은 칸을 차례로 누름
+      await expect(async () => {
+        for (const c of await box.getByRole("checkbox").all()) if (!(await c.isChecked())) { await point(p, c); await c.check(); await rest(p, 300); }
+        await expect(ok).toBeEnabled({ timeout: 1_000 });
+      }).toPass({ timeout: 15_000 });
+      await click(p, ok);
+      await expect(p.getByText("확정했습니다(문항 3개).")).toBeVisible(LOAD);
+      await expect(p.getByRole("table", { name: "문항 입력 표" })).toBeVisible(LOAD);
+    },
+  } },
+  // 한글 변환만: 확정한 가상여중 시험(시험지 정보와 같음 → 미스매칭 없음) 그대로 — 저장된 시험은 바뀌지 않는다. 끝나면 분석을 취소하고 AI 키를 지운다
+  // 확정 알림([문항 리포트 보기] 단추가 붙어 5초)이 사라진 뒤 시작 — 빠르게 도는 시험에서 첫 단계 화면 뼈대에 남았다
+  { id: "n-ai-hx", prep: async (p) => {
+    await go(p, `${naesinUrl("qinput", "1-중간")}&l=${encodeURIComponent("중")}&sc=${S.sc[NS.m2]}&g=2`);
+    await expect(p.locator("#toasts").getByRole("button", { name: "문항 리포트 보기" })).toHaveCount(0, { timeout: 20_000 });
+  }, steps: {
+    "n-ai-hx-1": async (p) => {
+      await click(p, p.getByRole("button", { name: ui("n-ai-hx-1", 0), exact: true }));
+      const r = dlg(p).getByRole("radio", { name: ui("n-ai-hx-1", 1), exact: true });
+      await click(p, r);
+      await expect(r).toBeChecked();
+      await pickExam(p, ui("n-ai-hx-1", 2));
+    },
+    "n-ai-hx-2": async (p) => {
+      await click(p, dlg(p).getByRole("button", { name: ui("n-ai-hx-2", 0), exact: true }));
+      await expect(dlg(p)).toContainText("한글 변환만", LOAD);
+      await click(p, dlg(p).getByRole("button", { name: ui("n-ai-hx-2", 1), exact: true }));
+      await rotRead(p, ui("n-ai-hx-2", 2));
+      await expect(p.getByRole("region", { name: "한글 변환 검수" })).toBeVisible({ timeout: 60_000 });
+    },
+    "n-ai-hx-3": async (p) => {
+      const hv = p.getByRole("region", { name: "한글 변환 검수" });
+      await peekText(p, hv, ui("n-ai-hx-3", 0));
+      const dl = p.waitForEvent("download");
+      await click(p, hv.getByRole("button", { name: ui("n-ai-hx-3", 1), exact: true }));
+      const ask = p.getByRole("dialog", { name: "한글 파일 확인" });
+      if (await Promise.race([dl.then(() => false), ask.waitFor().then(() => true)])) await click(p, ask.getByRole("button", { name: "그래도 내려받기" }));
+      await dl;
+      await expect(p.locator("#toasts")).toContainText("한글 파일을 내려받았습니다", LOAD);
+      await point(p, hv.getByRole("button", { name: ui("n-ai-hx-3", 2), exact: true }));
+    },
+  } },
   // 일일보고(작업공간 B). 오늘 줄은 오늘 날짜에 넣고, 주별·월별·마감은 지난 3월(가상 줄)
-  { id: "d-day", prep: (p) => go(p, `/#/${WSB}/home`), steps: {
+  { id: "d-day", prep: async (p) => { await aiDone(p); await go(p, `/#/${WSB}/home`); }, steps: {
     "d-day-1": async (p) => { await click(p, top(p, ui("d-day-1", 0))); await expect(p.locator("h1.title")).toHaveText(ui("d-day-1", 1), LOAD); await point(p, side(p, ui("d-day-1", 1))); },
     "d-day-2": async (p) => {
       await click(p, p.locator(".head").getByRole("button", { name: ui("d-day-2"), exact: true }));
