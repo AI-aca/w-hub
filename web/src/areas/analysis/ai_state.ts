@@ -31,7 +31,6 @@ export interface Checks {
   points: { n: number; sum: number; known: number; missing: string[] };
   issues: { missing: string[]; dup: string[]; extra: string[] } | null;
   stale: boolean; items: number;
-  /** 총평을 쓴 뒤 표를 고쳤음 */ summary_stale?: boolean;
   /** 방향을 정하지 못한 쪽(AI 가 rotate_cw null) */ orient?: { page: string; note: string }[];
   /** 확정 전에 하나씩 확인해야 하는 것(서버 checksOf todo — anaAiConfirm acks) */ todo?: { key: string; text: string }[];
   /** 원문 점검 전체 수(read 는 화면용으로 줄인 것 — 넘치면 '외 n개') */ read_total?: number;
@@ -62,6 +61,7 @@ export const AIS = {
   /** 검수 화면에서 선생님이 확인했다고 누른 확인 거리(todo key) */ acks: new Set<string>(),
   /** 검수 초안(화면이 고치는 사본)과 그 번호 */ draft: null as Draft | null, draftVer: 0, saving: false,
   onMeta: null as null | ((app: App) => void),
+  /** 확정 뒤 ④ 총평 작업을 기다리는 분석(끝나면 onSummary — 문항 입력을 다시 불러 총평 칸을 보인다) */ sumWait: 0, onSummary: null as null | ((app: App, g: GetRes) => void),
 };
 /** 지금 보는 분석이 검수 중인지(문항 입력 화면이 아래 표를 접음) */
 export const inReview = (): boolean => !!AIS.runId && AIS.got?.run.status === "review";
@@ -83,7 +83,7 @@ export async function loadReady(app: App): Promise<void> {
 
 export function resetAi(): void {
   AIS.stop?.();
-  Object.assign(AIS, { runId: 0, got: null, err: "", stop: null, rotating: 0, rotateErr: "", confirming: false, metaShown: "", draft: null, draftVer: 0, saving: false, acks: new Set<string>(), rotRun: 0, rotPick: {}, thumbs: {} });
+  Object.assign(AIS, { runId: 0, got: null, err: "", stop: null, rotating: 0, rotateErr: "", confirming: false, metaShown: "", sumWait: 0, draft: null, draftVer: 0, saving: false, acks: new Set<string>(), rotRun: 0, rotPick: {}, thumbs: {} });
 }
 
 /** 문항 입력을 연 시험(keyStr)의 진행 중 분석 찾기(입력 권한만 — 열람은 anaAiCheck 를 부를 수 없음) */
@@ -123,6 +123,7 @@ export async function tick(app: App, withText = false): Promise<boolean> {
       AIS.metaShown = `${id}:${JSON.stringify(g.run.meta_check)}`;
       AIS.onMeta?.(app);
     }
+    if (st === "confirmed" && AIS.sumWait === id && !busy) { AIS.sumWait = 0; AIS.onSummary?.(app, g); }
     app.redraw();
     if (st === "rotate" && !busy) return false; // 선생님 확인을 기다림(진행 확인을 쉰다 — 누르면 rotateUp 이 다시 켬)
     if (st === "uploading" && g.up_stalled) return false;

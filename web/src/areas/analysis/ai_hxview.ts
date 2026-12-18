@@ -1,6 +1,6 @@
 // 시험지로 AI 분석(항목 150) — 한글 변환 전용(mode hwpx, 총괄 결정 1)의 검수 카드: ①② 뒤 ⑤ 원문 확인 → [한글 파일 받기].
 //   저장된 시험(문항 입력)은 바꾸지 않는다 — 확정 단추가 없다. 같은 원문으로 [분석·총평 이어 하기](anaAiRedo analyze — 서버가 mode 를 full 로 바꿈)를 누르면
-//   ③ 문항 분석 · ④ 총평으로 이어지고 그 뒤는 보통 검수(ai_view.ts review)와 같다. 이미 저장된 시험이 있으면 중복 경고를 한 번 묻는다(dup_ok).
+//   ③ 문항 분석으로 이어지고 그 뒤는 보통 검수(ai_view.ts review)와 같다(④ 총평은 확정 뒤 확정한 문항으로). 이미 저장된 시험이 있으면 중복 경고를 한 번 묻는다(dup_ok).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api, ApiError } from "../../shared/core/api";
 import { ask, errMsg, toast } from "../../shared/ui/ui";
@@ -42,7 +42,7 @@ async function hwpx(app: App, r: Run): Promise<void> {
 /** 같은 원문으로 ③ 분석 · ④ 총평 이어 하기. 저장된 시험이 있으면 중복 경고를 보고 한 번 더 묻는다 */
 async function more(app: App): Promise<void> {
   if (HV.busy || AIS.acting) return;
-  if (!(await ask("분석·총평 이어 하기", "지금 원문으로 AI 문항 분석과 총평을 이어서 합니다. AI 요금이 듭니다. 끝나면 검수한 뒤 확정해야 문항 입력에 들어갑니다.", "이어 하기"))) return;
+  if (!(await ask("분석·총평 이어 하기", "지금 원문으로 AI 문항 분석을 이어서 합니다. AI 요금이 듭니다. 끝나면 검수한 뒤 확정해야 문항 입력에 들어가고, 총평은 확정한 문항으로 씁니다.", "이어 하기"))) return;
   const id = AIS.runId;
   const go = async (dup: boolean): Promise<void> => {
     try {
