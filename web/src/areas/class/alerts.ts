@@ -187,5 +187,5 @@ export function inputAlerts(app: App, sid: number, cid: number, dirty: number): 
   if (!L.length) return html``;
   return html`<div class="callout warn al-in"><b>이번 회 ${subjName(L[0].subject_id)} 경보 ${L.length}명</b>
     ${L.map((a) => html`<span class="al-p"><b>${a.name}</b> ${a.rs.map((r) => r.x).join(", ")}</span>`)}
-    <a class="btn sm" style="margin-left:auto" href=${href(app.ws, "class", String(S.termId), "alerts")}>조치 기록하러 가기</a></div>`;
+    <a class="btn sm" style="margin-left:auto" href=${href(app.ws, "class", String(S.termId), "alerts")}>${can(app, "scores_weekly", "editor") ? "조치 기록하러 가기" : "경보 목록 보기"}</a></div>`; // 열람은 조치를 못 적는다(3차 점검 C-8)
 }

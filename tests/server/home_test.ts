@@ -273,6 +273,19 @@ Deno.test({ name: "센터 관리자: 기출·학생·입시(열리면)는 담당
   eq((await home("cadm")).todos.some((x: J) => x.key === "admission"), false, "입시 닫히면 입시 할 일 없음");
 }});
 
+Deno.test({ name: "3차 점검 C-1: '진단 전 입시 학생'은 진단(입시 admin)을 할 수 있을 때만 할 일 — 입시 editor 는 현황(보기만), 수·줄은 그대로", ...opts, fn: async () => {
+  await ready("admission", true);
+  await login("aed@test.kr", "가상입시입력");
+  ok200(await call({ action: "userSave", token: T.owner, email: "aed@test.kr", status: "approved", memberships: [m("admission", "editor", [I.SD as number])] }));
+  T.aed = await login("aed@test.kr", "가상입시입력");
+  const [ed, ad, ow] = [todoOf(await home("aed"), "admission"), todoOf(await home("cadm"), "admission"), todoOf(await home("owner"), "admission")];
+  eq([ed.total, ed.items], [ad.total, ad.items], "같은 센터 editor 와 관리자: 수·줄 같음");
+  eq(ed.view, true, "입시 editor: 진단 전 = 현황(보기만)");
+  eq([ad.view, ow.view], [undefined, undefined], "입시 관리자·원장: 지금 바로 할 일 그대로");
+  for (const t of (await home("aed")).todos as J[]) if (t.key.startsWith("adm_")) eq(t.view, undefined, `입시 editor: ${t.key} 는 editor 일이라 할 일 그대로`);
+  await ready("admission", false);
+}});
+
 Deno.test({ name: "0 건도 카드로 주고, 할 일은 있을 때만", ...opts, fn: async () => {
   // 모의고사가 하나도 없으면 0 과 '시험 없음'
   await sql`update assess.assessments set status = 'deleted' where kind = 'mock'`;

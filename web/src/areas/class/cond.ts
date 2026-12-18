@@ -7,6 +7,7 @@ import { go, href, parseRoute } from "../../shared/core/route";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { failHere } from "../../shared/ui/net";
+import { toast } from "../../shared/ui/ui";
 import { cf, condBar, sideFolded } from "../../shell/layout";
 import { classes, S, type Term, terms, today } from "./state";
 
@@ -73,7 +74,10 @@ function pickCtl(app: App): TemplateResult {
     const t = pickTerm(m.terms.filter((x) => x.course_id === courseId));
     keepFocus("select[aria-label=\"과정\"]");
     // 학기가 없는 과정 = 그 과정의 설정 화면(c<과정 id>)에서 첫 학기를 넣는다. 주소에 과정이 실려 새로 고침·뒤로 가기에도 같은 과정
-    if (t) go(app.ws, "class", String(t.id), now()); else go(app.ws, "class", `c${courseId}`, "setup");
+    //   설정 권한이 없으면 그 화면은 권한 없음이라 옮기지 않고 지금 화면·과정 그대로 두고 알린다(3차 점검 C-7)
+    if (t) go(app.ws, "class", String(t.id), now());
+    else if (can(app, "class", "admin")) go(app.ws, "class", `c${courseId}`, "setup");
+    else { toast("이 과정에 아직 학기가 없습니다. 원장님께 요청하세요."); app.redraw(); }
   };
   // 실전특강 설정(과정·반)은 과정 단위라 학기가 결과를 바꾸지 않는다 — 효과 없는 칸은 보이지 않는다(화면_기준 3-0)
   const noTerm = screen === "setup";
