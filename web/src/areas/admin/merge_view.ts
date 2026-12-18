@@ -45,8 +45,8 @@ export interface CardOpt {
 
 export function compareCard(it: MItem, o: CardOpt): TemplateResult {
   const kindKo = it.source === "naesin" ? "내신" : "모의고사";
-  const recChip = it.rec === "same" ? html`<span class="chip ok" data-rec="same">추천: 같은 사람</span>`
-    : it.rec === "diff" ? html`<span class="chip warn" data-rec="diff">추천: 다른 사람</span>` : html`<span class="chip">추천 없음 — 보고 골라 주세요</span>`;
+  const recChip = it.rec === "same" ? html`<span class="chip ok" data-rec="same" title="센터·학교·학년만 같습니다. 동명이인일 수 있으니 확인해 주세요">추천(참고): 같은 사람</span>`
+    : it.rec === "diff" ? html`<span class="chip warn" data-rec="diff">추천(참고): 다른 사람</span>` : html`<span class="chip">추천 없음 — 보고 골라 주세요</span>`;
   const cs = it.cands;
   const itemSchool = it.schools.length ? it.schools.join(" · ") : it.school;
   const exams = (c: MCand) => [c.naesin ? `내신 ${c.naesin}개` : "", c.mock ? `모의 ${c.mock}개` : ""].filter(Boolean).join(" · ") || "없음";
@@ -76,7 +76,8 @@ export function compareCard(it: MItem, o: CardOpt): TemplateResult {
           ${row("같은 해 다른 학년", "—", (c) => [c.clash ? html`<span class="chip warn mini">${c.clash}개 해</span>` : "없음", c.clash ? "ne" : ""])}
           <tr class="mq-pick"><th scope="row">고르기</th><td class="mq-me"></td>
             ${cs.map((c, i) => html`<td><button class=${c.rec === "same" ? "btn pri" : "btn"} data-same=${c.id} ?disabled=${o.busy || c.overlap > 0}
-              aria-label=${`후보 ${i + 1}과 같은 사람 — 합치기`} @click=${() => o.same(c.id)}>같은 사람 — 합치기</button></td>`)}</tr>
+              aria-label=${`후보 ${i + 1}과 같은 사람 — 합치기`} @click=${() => o.same(c.id)}>같은 사람 — 합치기</button>
+              ${c.kind === "record" ? html`<small>두 기록으로 새 학생 하나를 만듭니다</small>` : nothing}</td>`)}</tr>
         </tbody>
       </table></div>
       <div class="mq-acts">

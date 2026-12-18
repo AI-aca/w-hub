@@ -73,7 +73,7 @@ test("내신: 한 건씩 나란히 보고 합치기 → 되돌리기 → 다른 
   const card = page.locator(".mq-card");
   // 첫 건: 같은 센터·학교·학년 → 추천 같은 사람, 칸은 초록, 추천 후보의 합치기 단추가 주 단추
   await expect(card.locator("h3")).toHaveText("가온");
-  await expect(card.locator("[data-rec=same]")).toHaveText("추천: 같은 사람");
+  await expect(card.locator("[data-rec=same]")).toHaveText("추천(참고): 같은 사람");
   await expect(card.locator(".mq-cmp td.eq")).toHaveCount(3);
   await expect(card.locator(".mq-cmp td.ne")).toHaveCount(0);
   await expect(card.getByRole("button", { name: "후보 1과 같은 사람 — 합치기" })).toHaveClass(/pri/);
@@ -85,7 +85,7 @@ test("내신: 한 건씩 나란히 보고 합치기 → 되돌리기 → 다른 
   await expect(card.locator("h3")).toHaveText("나래"); // 다음 건이 바로
   expect(await sidOf("e1")).toBe(await val("select id::text from people.students where name = '가온'"));
   // 다음 건: 명부 학생이 같은 해(2025)에 다른 학년 → 추천 다른 사람, 칸 주황(학교·학년·같은 해 다른 학년)
-  await expect(card.locator("[data-rec=diff]")).toHaveText("추천: 다른 사람");
+  await expect(card.locator("[data-rec=diff]")).toHaveText("추천(참고): 다른 사람");
   await expect(card.locator("thead")).toContainText("같은 해에 학년이 다릅니다");
   await expect(card.locator(".mq-cmp td.ne")).toHaveCount(3);
   await shot(page, "merge_2_diff_1440");
@@ -110,6 +110,7 @@ test("내신: 한 건씩 나란히 보고 합치기 → 되돌리기 → 다른 
   await expect(card.locator("h3")).toHaveText("사랑");
   await expect(card.locator("th[data-kind=record]")).toContainText("다른 기록 · 아직 학생 없음");
   await expect(card.locator("[data-rec]")).toHaveCount(0);
+  await expect(card.locator(".mq-pick")).toContainText("두 기록으로 새 학생 하나를 만듭니다");
   await shot2(page, "merge_2b_record");
   await card.getByRole("button", { name: "후보 1과 같은 사람 — 합치기" }).click();
   await expect(page.locator(".toast").filter({ hasText: "합쳤습니다." }).last()).toBeVisible();

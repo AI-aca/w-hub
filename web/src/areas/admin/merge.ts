@@ -40,8 +40,10 @@ async function choose(app: App, it: MItem, kind: "same" | "separate" | "later", 
   if (S.busy) return;
   S.busy = true; app.redraw();
   try {
-    await api("mergeDecide", { id: it.id, kind, to });
-    toast(KO[kind], "ok", kind === "later" ? {} : { keep: true, act: { label: "되돌리기", run: () => void undoIt(app, it.id) } });
+    const r = await api<{ kept?: string[] }>("mergeDecide", { id: it.id, kind, to });
+    // 모의: 이 기록의 학생에 다른 자료가 남아 그 학생을 명부에 그대로 두었으면 알린다(같은 사람의 자료가 두 학생에 나뉨)
+    const kept = r.kept?.length ? ` 이 기록의 학생(${it.own ? it.own.name : it.name})에게 다른 자료(${r.kept.join(", ")})가 남아 그 학생은 명단에 그대로 둡니다.` : "";
+    toast(KO[kind] + kept, "ok", kind === "later" ? {} : { keep: true, act: { label: "되돌리기", run: () => void undoIt(app, it.id) } });
   } catch (e) { toast(errMsg(e), "bad"); }
   S.busy = false;
   await load(app);
