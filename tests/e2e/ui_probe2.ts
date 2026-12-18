@@ -338,6 +338,9 @@ export function stuckGap(): { sel: string; gap: [number, number]; hit: string }[
   const sel = (el: Element) => `${el.tagName.toLowerCase()}${[...el.classList].map((c) => "." + c).join("")} "${((el as HTMLElement).innerText ?? "").replace(/\s+/g, " ").trim().slice(0, 24)}"`;
   const m = [...document.querySelectorAll<HTMLElement>("main.main .content, main.main")].find((e) => e.scrollHeight > e.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(e).overflowY));
   if (!m) return [];
+  // 띄운 표 머리(.thfloat)는 pointer-events:none 이라 elementFromPoint 가 그 아래를 돌려줌 — 재는 동안만 auto
+  const fl = [...document.querySelectorAll<HTMLElement>(".thfloat")];
+  for (const e of fl) e.style.pointerEvents = "auto";
   const top0 = m.getBoundingClientRect().top, out: { sel: string; gap: [number, number]; hit: string }[] = [];
   // 붙어 있는 것 = sticky 인데 지금 자리가 제자리(top 을 auto 로 잠깐 바꿔 잰 자리)와 다른 것 + 띄운 표 머리(.thfloat)
   const moved = (e: HTMLElement) => { const r = e.getBoundingClientRect().top, t = e.style.top; e.style.top = "auto"; const n = e.getBoundingClientRect().top; e.style.top = t; return Math.abs(r - n) > 1; };
@@ -347,15 +350,20 @@ export function stuckGap(): { sel: string; gap: [number, number]; hit: string }[
   const rows = new Map<number, { e: Element; r: DOMRect }[]>();
   for (const x of stuck) rows.set(Math.round(x.r.top), [...(rows.get(Math.round(x.r.top)) ?? []), x]);
   let y = top0;
-  for (const [t, xs] of [...rows].sort((a, b) => a[0] - b[0])) {
-    if (t - y > 2) {
-      const L = Math.min(...xs.map((x) => x.r.left)), Rr = Math.max(...xs.map((x) => x.r.right)), mid = (y + t) / 2;
-      for (let i = 1; i < 8; i++) {
-        const h = document.elementFromPoint(L + ((Rr - L) * i) / 8, mid);
-        if (h && m.contains(h) && h !== m && !stuck.some((x) => x.e.contains(h)) && (h.closest("td, li, tr") || (h.textContent ?? "").trim())) { out.push({ sel: sel(xs[0].e), gap: [Math.round(y), t], hit: sel(h) }); break; }
-      }
+  // 틈(위 줄 아래 끝 ~ 이 줄 위 끝)과 이 줄 자체(옆 빈 곳 — 표 머리 줄 끝 빈 칸이 안 붙으면 그 자리로 표 줄이 보임)를 표 폭(표 안이면 표, 아니면 그 줄) 전체에서 찍어 봄
+  const hitAt = (L: number, Rr: number, y1: number, y2: number) => {
+    for (let x = L + 4; x < Rr - 2; x += 24) {
+      const h = document.elementFromPoint(x, (y1 + y2) / 2);
+      if (h && m.contains(h) && h !== m && !h.closest("thead") && !stuck.some((x) => x.e.contains(h)) && (h.closest("td, li, tr") || (h.textContent ?? "").trim())) return h;
     }
-    y = Math.max(y, ...xs.map((x) => x.r.bottom));
+    return null;
+  };
+  for (const [t, xs] of [...rows].sort((a, b) => a[0] - b[0])) {
+    const span = xs.map((x) => (x.e.closest("table") ?? x.e).getBoundingClientRect()), L = Math.min(...span.map((r) => r.left)), Rr = Math.max(...span.map((r) => r.right)), bot = Math.max(...xs.map((x) => x.r.bottom));
+    const h1 = t - y > 2 ? hitAt(L, Rr, y, t) : null, h2 = h1 ? null : hitAt(L, Rr, t + 2, bot - 2);
+    if (h1 || h2) out.push({ sel: sel(xs[0].e), gap: h1 ? [Math.round(y), t] : [t, Math.round(bot)], hit: sel((h1 ?? h2)!) });
+    y = Math.max(y, bot);
   }
+  for (const e of fl) e.style.pointerEvents = "";
   return out;
 }

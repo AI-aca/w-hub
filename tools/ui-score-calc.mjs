@@ -245,7 +245,7 @@ export function scoreScreen(name, p, judge = {}, kind = "") {
   }
   // 왼쪽 목록 같은 그림(총괄 판정 072532 새 G, 규칙바꾼기록 §16): 한 왼쪽 목록 안에 같은 그림 둘 이상 = 흠(C −3/묶음 — 접으면 그림으로 줄을 가를 수 없음)
   for (const x of p.properNum ?? []) { B -= 3; add("B", "고유 이름 표시(data-proper)가 붙은 글이 수 꼴(n명 · n건 · n%) — 같은 수 규칙을 빠져나감(총괄 msg_71a114c81294)", [x]); }
-  for (const x of p.stuckGap ?? []) { D = Math.max(0, D - 3); add("D", `굴린 끝 사진에서 붙은 줄 위 틈(${x.gap[0]}~${x.gap[1]}px)으로 굴러가는 내용이 보임(075838 판정 2)`, [x.sel, x.hit]); }
+  for (const x of p.stuckGap ?? []) { D = Math.max(0, D - 3); add("D", `굴린 끝 사진에서 붙은 줄 위 틈 · 줄 옆 빈 곳(${x.gap[0]}~${x.gap[1]}px)으로 굴러가는 내용이 보임(075838 판정 2)`, [x.sel, x.hit]); }
   for (const x of p.condNoValue ?? []) { A = Math.max(0, A - 2); add("A", "접은 거름 줄 요약에 고른 값이 없음(\"조건\"만 — 075838 판정 3, 다른 목록은 고른 값을 보임)", [x]); }
   for (const x of p.iconDup ?? []) { C = Math.max(0, C - 3); add("C", `왼쪽 목록에 같은 그림 ${x.length}줄(접으면 가를 수 없음 — 072532 새 G)`, x); }
   // ── 총괄 판정 061139(msg_d1940d9a7671) 흠 A · C · D · E(측정 ui_probe2, 규칙바꾼기록 §15)
