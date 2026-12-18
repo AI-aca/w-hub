@@ -12,6 +12,7 @@ import { grow } from "../../shared/ui/textbox";
 import { admYearSel } from "../../shared/ui/admyear";
 import type { App } from "../../shell/app";
 import { L } from "./state";
+import { admWide, wideNote } from "./wide";
 
 interface Group { school_name: string; questions: string[]; exclude_common: boolean; sig: string }
 interface Resp { school_year: number; groups: Group[]; for_school: { school_name: string; questions: { school_name: string; question: string }[] } | null; max: number; chars: number }
@@ -37,7 +38,7 @@ export function ciqSettingsTab(app: App): TemplateResult {
   if (!C.data) return html`<div class="loading">불러오는 중…</div>`;
   const guard = async () => !C.dirty || await ask("다른 목록 열기", "저장하지 않은 질문이 있습니다. 다른 목록을 열면 고친 내용은 사라집니다. 계속할까요?");
   const years = [...new Set([...(L.data?.years ?? []).map((y) => String(y.school_year)), C.year])].sort().reverse();
-  const set = () => { C.dirty = true; app.redraw(); };
+  const set = () => { C.dirty = true; app.redraw(); }, wide = admWide(app); // wide = 고칠 수 있음(센터 제한 관리는 보기만 — 서버 admWideOnly)
   return html`<div class="card" aria-label="공통면접질문"><div class="cb" style="display:grid;gap:10px">
     <h2 style="font-size:14px;margin:0">공통면접질문</h2>
     <p class="note" style="margin:0">학교마다 모의면접에서 쓸 공통 질문을 정합니다. '전체'에 넣은 질문은 모든 학교 학생이 받습니다(학교마다 빼기 가능). 입력 권한이 있는 선생님은 입시 각 목록 머리의 [공통면접질문]에서 봅니다. 학생 화면에는 보이지 않습니다.</p>
@@ -48,16 +49,16 @@ export function ciqSettingsTab(app: App): TemplateResult {
       <select class="sel" style="width:auto" aria-label="공통면접질문 학교" .value=${live(C.school)} @change=${async (e: Event) => {
         const s = (e.target as HTMLSelectElement).value; if (!await guard()) { app.redraw(); return; } pick(s); app.redraw(); }}>
         ${C.data.groups.map((g) => html`<option value=${g.school_name} ?selected=${g.school_name === C.school}>${g.school_name === ALL ? "전체(모든 학교 공통)" : g.school_name} · ${g.questions.length}개</option>`)}</select>
-      ${C.school !== ALL ? html`<label class="chk"><input type="checkbox" .checked=${C.ex} @change=${(e: Event) => { C.ex = (e.target as HTMLInputElement).checked; set(); }}>이 학교는 '전체' 공통 질문 빼기</label>` : nothing}</div>
+      ${C.school !== ALL ? html`<label class="chk"><input type="checkbox" ?disabled=${!wide} .checked=${C.ex} @change=${(e: Event) => { C.ex = (e.target as HTMLInputElement).checked; set(); }}>이 학교는 '전체' 공통 질문 빼기</label>` : nothing}</div>
     ${C.qs.length ? C.qs.map((q, i) => html`<div style="display:flex;gap:6px;align-items:flex-start">
       <span class="note" style="min-width:28px;padding-top:8px">${i + 1}.</span>
-      <textarea ${grow()} class="adm-ta" style="flex:1;min-width:0" aria-label=${`${i + 1}번째 질문`} maxlength=${C.data!.chars} .value=${live(q)} @input=${(e: Event) => { C.qs[i] = (e.target as HTMLTextAreaElement).value; set(); }}></textarea>
-      <button class="btn sm bad" aria-label=${`${i + 1}번째 질문 삭제`} @click=${() => { C.qs.splice(i, 1); set(); }}>삭제</button></div>`)
+      <textarea ${grow()} class="adm-ta" style="flex:1;min-width:0" aria-label=${`${i + 1}번째 질문`} maxlength=${C.data!.chars} ?readonly=${!wide} .value=${live(q)} @input=${(e: Event) => { C.qs[i] = (e.target as HTMLTextAreaElement).value; set(); }}></textarea>
+      ${wide ? html`<button class="btn sm bad" aria-label=${`${i + 1}번째 질문 삭제`} @click=${() => { C.qs.splice(i, 1); set(); }}>삭제</button>` : nothing}</div>`)
       : html`<div class="empty">${C.school === ALL ? "전체 공통" : C.school} 질문이 없습니다. 아래 [+ 1문항]으로 더하세요.</div>`}
-    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+    ${wide ? html`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       <button class="btn" ?disabled=${C.qs.length >= C.data.max} @click=${() => { C.qs.push(""); set(); }}>+ 1문항</button>
       <button class="btn pri" ?disabled=${C.busy || !C.dirty} @click=${() => save(app)}>${C.busy ? "저장 중…" : "이 학교 질문 저장"}</button>
-      ${C.dirty ? html`<span class="note">저장하지 않은 고친 내용이 있습니다.</span>` : nothing}</div>
+      ${C.dirty ? html`<span class="note">저장하지 않은 고친 내용이 있습니다.</span>` : nothing}</div>` : wideNote("공통면접질문")}
     ${C.msg ? html`<div class=${C.bad ? "callout al-in" : "note"} role=${C.bad ? "alert" : "status"}>${C.msg}</div>` : nothing}
   </div></div>`;
 }

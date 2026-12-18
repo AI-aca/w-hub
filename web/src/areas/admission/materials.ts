@@ -11,6 +11,7 @@ import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { MAT_KIND_KO, MAT_SCHOOLS, type MatKind, matSchoolOf, matYearOf } from "./sciwords";
+import { admWide, wideNote } from "./wide";
 
 const MAX = 18 * 1024 * 1024;
 interface Mat { id: number; school_name: string; file_name: string; file_size: number; created_at: string; by_name: string }
@@ -54,7 +55,8 @@ export function materialsMain(app: App): TemplateResult {
   // 작업공간을 바꾸면 앞 작업공간 요청은 버리고(번호 올림) 바로 새로 부른다
   if (M.ws !== app.ws) Object.assign(M, { ws: app.ws, rows: null, err: "", ups: [], archived: false, kind: "guide", schools: null, gifted: [], loading: false, seq: M.seq + 1 });
   if (!M.rows && !M.loading && !M.err) void load(app);
-  const admin = can(app, "admission", "admin"), ed = can(app, "admission", "editor");
+  // wide = 올리기·고치기·숨기기까지(센터 제한 관리는 숨긴 파일 보기까지만 — 모든 센터가 같이 쓰는 자료, 서버 admWideOnly)
+  const admin = can(app, "admission", "admin"), ed = can(app, "admission", "editor"), wide = admin && admWide(app);
   const kinds = html`<div class="seg" role="tablist" aria-label="자료 종류">${(Object.keys(MAT_KIND_KO) as MatKind[]).map((k) =>
     html`<button role="tab" aria-selected=${M.kind === k ? "true" : "false"} class=${M.kind === k ? "on" : ""} @click=${() => { M.kind = k; M.ups = []; reset(app); }}>${MAT_KIND_KO[k]}</button>`)}</div>`;
   const all = M.rows ?? [];
@@ -62,7 +64,7 @@ export function materialsMain(app: App): TemplateResult {
   const list = all.filter((m) => (!M.year || matYearOf(m.file_name) === M.year) && (!M.school || schoolOf(m) === M.school));
   return html`${hd}<div class="content">
     ${fo ? nothing : kinds}
-    ${admin ? uploadCard(app) : nothing}
+    ${wide ? uploadCard(app) : admin ? wideNote(fo ? "입학요강" : "입학요강·기출 자료") : nothing}
     <div class="card" aria-label=${`${MAT_KIND_KO[M.kind]} 목록`}><div class="cb">
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
         <select class="sel" aria-label="연도" style="width:auto" .value=${M.year} @change=${(e: Event) => { M.year = (e.target as HTMLSelectElement).value; app.redraw(); }}>
@@ -81,7 +83,7 @@ export function materialsMain(app: App): TemplateResult {
           <td style="white-space:nowrap">
             <button class="btn sm" aria-label=${`${m.file_name} 보기`} @click=${() => open(m, false)}>보기</button>
             ${ed ? html`<button class="btn sm" aria-label=${`${m.file_name} 내려받기`} @click=${() => open(m, true)}>내려받기</button>` : nothing}
-            ${admin ? html`<button class="btn sm" aria-label=${`${m.file_name} 고치기`} @click=${() => editDialog(app, m)}>고치기</button>
+            ${wide ? html`<button class="btn sm" aria-label=${`${m.file_name} 고치기`} @click=${() => editDialog(app, m)}>고치기</button>
               <button class="btn sm" aria-label=${`${m.file_name} ${M.archived ? "다시 보이기" : "숨기기"}`} @click=${() => archive(app, m)}>${M.archived ? "다시 보이기" : "숨기기"}</button>` : nothing}
           </td></tr>`) : html`<tr><td colspan="5" class="empty">${all.length ? "조건에 맞는 파일이 없습니다." : "파일이 없습니다."}</td></tr>`}</tbody></table></div>`}
     </div></div>

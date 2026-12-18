@@ -10,7 +10,7 @@ import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { sameVer } from "../../lib/scope.ts";
 import { fail, str } from "../../lib/util.ts";
-import { admWs, AREA, baseAtOpt, isForeign, sameAt } from "../../lib/admission_scope.ts";
+import { admWideOnly, admWs, AREA, baseAtOpt, isForeign, sameAt } from "../../lib/admission_scope.ts";
 import { SMS_NOTICE_MAX } from "../../lib/admission_sci.ts";
 import { SMS_HEAD_MAX, smsHeadKeyOf, smsKeyOf } from "./sci.ts";
 
@@ -74,8 +74,9 @@ export default [
   defineAction({
     // 학교 하나 저장(새로 = id 없음). 같은 학교 × 학년도가 이미 있으면 막음
     name: "admEssaySchoolSave", who: { area: AREA, need: "admin" },
-    run: async ({ tx, ws, me, body: b }) => {
+    run: async ({ tx, ws, me, body: b, access }) => {
       admWs(ws);
+      admWideOnly(access!, "학교별 자소서 문항");
       const name = str(b.school_name, 100).replace(/\s+/g, " ");
       if (!name) fail("학교 이름을 넣으세요.");
       if (name.length > 60) fail("학교 이름은 60자까지입니다.");
@@ -116,8 +117,9 @@ export default [
   defineAction({
     // 학교 하나 지우기(설정만 — 학생이 쓴 자소서 글은 그대로 남음)
     name: "admEssaySchoolDelete", who: { area: AREA, need: "admin" },
-    run: async ({ tx, ws, me, body: b }) => {
+    run: async ({ tx, ws, me, body: b, access }) => {
       admWs(ws);
+      admWideOnly(access!, "학교별 자소서 문항");
       const [cur] = await tx`select id::int as id, ver, school_name, school_year from admission.essay_schools where id = ${Number(b.id) || 0} and workspace_id = ${ws} for update`;
       if (!cur) fail("없는 학교 설정입니다. 새로 불러온 뒤 다시 하세요.", 404, "not_found");
       sameVer(cur.ver, b.ver);
@@ -130,8 +132,9 @@ export default [
   defineAction({
     // 문자 추가 안내 저장(원본 설정의 '문자 추가 안내' + [설정 저장])
     name: "admSmsNoticeSave", who: { area: AREA, need: "admin" },
-    run: async ({ tx, ws, me, body: b }) => {
+    run: async ({ tx, ws, me, body: b, access }) => {
       admWs(ws);
+      admWideOnly(access!, "문자 안내");
       const baseAt = baseAtOpt(b.base_at);
       const v = String(b.notice ?? "").replace(/\r\n/g, "\n").trim();
       if (v.length > SMS_NOTICE_MAX) fail(`문자 추가 안내는 ${SMS_NOTICE_MAX}자까지입니다.`);

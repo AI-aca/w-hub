@@ -62,7 +62,7 @@ function aiPane(app: App, it: Item, kind: AiKind, canEdit: boolean, admin: boole
       : "지금 칸의 글이 문항의 세부 요구조건을 지켰는지 AI 가 확인합니다."} 문항 제한 글자 수의 60% 이상 써야 받을 수 있습니다. 학생 이름은 AI 에 보내지 않습니다.</p>
     <div class="ps-row">
       ${canEdit ? html`<button class="btn sm" ?disabled=${!!job || !!E.busy || !!off || undecided} @click=${() => startAi(app, kind, it)}>${kind === "help" ? "AI 도움받기" : "체크리스트 확인"}</button>` : nothing}
-      ${admin && r ? html`<button class="btn sm" ?disabled=${!!job} @click=${() => reset(app, kind, it, what)}>초기화</button>` : nothing}
+      ${admin && r ? html`<button class="btn sm" ?disabled=${!!job || !canEdit} @click=${() => reset(app, kind, it, what)}>초기화</button>` : nothing}
       ${changed(it.key) ? html`<span class="note">저장하지 않은 고친 글로 받습니다.</span>` : nothing}
     </div>
     ${undecided ? html`<div class="note" role="status" style="color:var(--bad)">지원학교가 정해지지 않아 ${what}을(를) 받을 수 없습니다. 지원·합격 › 합격·링크 › [입시 정보]에서 지원학교를 먼저 정해 주세요.</div>` : nothing}

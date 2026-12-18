@@ -39,6 +39,12 @@ export function onlyForeignAdm(ws: string): void {
   if (ws !== FOREIGN_WS) fail("외고·국제고 입시에만 있는 기능입니다.", 404, "not_found");
 }
 
+/** 작업공간 전체가 같이 쓰는 입시 설정·자료(진단 기준·AI 지시문·자소서 문항·문자 안내·합격 사례·입학요강·공통과제·공통면접질문)는
+ *  센터 제한 없는 관리(원장님·모든 센터 관리)만 바꾼다 — 분석 ai_cfg 의 wideOnly 와 같은 규칙. 센터 제한 관리면 403 */
+export function admWideOnly(a: AreaAccess, what: string): void {
+  if (a.center_ids) fail(`${what}은(는) 모든 센터가 같이 쓰므로 원장님이나 모든 센터를 맡은 관리 권한만 바꿀 수 있습니다.`, 403, "forbidden");
+}
+
 /** 센터 조건(SQL 조각용): null = 전체 */
 export const centerIds = (a: AreaAccess): number[] | null => a.center_ids;
 

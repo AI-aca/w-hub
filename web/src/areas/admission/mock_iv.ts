@@ -130,6 +130,8 @@ function dayCard(app: App, d: Resp, x: Day): TemplateResult {
   const slotAt = (t: string, who: string) => d.slots.find((s) => s.day_id === x.id && s.slot_time === t && s.interviewer === who);
   const warn = new Set(d.warn_cells), byId = new Map(d.students.map((s) => [s.id, s]));
   const pick = d.students.filter((s) => !s.hidden && !s.other_center);
+  // 다른 센터 학생이 든 칸이 있는 날짜는 [삭제]를 미리 막고 까닭을 title 로(서버도 막음 — delDay 의 토스트까지 가지 않게)
+  const otherN = d.slots.filter((s) => s.day_id === x.id && byId.get(s.student_id)?.other_center).length;
   const cell = (t: string, who: string) => {
     if (x.breaks.includes(t)) return html`<td><span class="chip">휴식</span></td>`;
     const s = slotAt(t, who), cur = s ? byId.get(s.student_id) : undefined;
@@ -149,7 +151,7 @@ function dayCard(app: App, d: Resp, x: Day): TemplateResult {
       <h3>${nw(dayLabel(x.day_date))}${x.category ? ` · ${x.category}` : ""}</h3>
       <span class="note">${x.start_time}~${x.end_time} · ${x.slot_minutes}분 칸 · 면접관 ${x.interviewers.length}명</span><div class="sp"></div>
       <button class="btn sm" ?disabled=${M.busy} @click=${() => dayDialog(app, x)}>날짜 고치기</button>
-      <button class="btn sm bad" ?disabled=${M.busy} @click=${() => delDay(app, d, x)}>삭제</button></div>
+      <button class="btn sm bad" ?disabled=${M.busy || otherN > 0} title=${otherN ? `이 날짜에 다른 센터 학생이 든 칸이 ${otherN}개 있어 지울 수 없습니다. ${OTHER_CENTER}` : nothing} @click=${() => delDay(app, d, x)}>삭제</button></div>
     <div class="tbox"><table class="t"><thead><tr><th>시각</th>${x.interviewers.map((w) => html`<th>${w}</th>`)}</tr></thead><tbody>
       ${x.times.map((t) => html`<tr><td>${nw(t)}</td>${x.interviewers.map((w) => cell(t, w))}</tr>`)}
     </tbody></table></div></div>`;

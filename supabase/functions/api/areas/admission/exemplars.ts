@@ -11,7 +11,7 @@ import type { Tx } from "../../lib/db.ts";
 import { sameVer } from "../../lib/scope.ts";
 import { fail, str } from "../../lib/util.ts";
 import { ensureBucket, fileSize, safePath, signUpload, signView } from "../../lib/storage.ts";
-import { AREA, onlyWeizAdm, VIEW_SECONDS } from "../../lib/admission_scope.ts";
+import { admWideOnly, AREA, onlyWeizAdm, VIEW_SECONDS } from "../../lib/admission_scope.ts";
 import { claimStep, type Claim, exBlock, exReady, newExJob, registerExemplar, startStep } from "../../lib/admission_job.ts";
 import { softBlock } from "../../lib/admission_ai.ts";
 import { EX_DOC_MIN, EXEMPLAR_BUCKET } from "../../lib/admission_exemplar.ts";
@@ -50,8 +50,9 @@ export default [
   defineAction({
     // ① 올릴 주소(18MB·PDF). AI 키·PDF 지시문을 미리 확인(올린 뒤에 막히지 않게)
     name: "admExUploadUrl", who: { area: AREA, need: "admin" },
-    run: async ({ tx, ws, body: b }) => {
+    run: async ({ tx, ws, body: b, access }) => {
       onlyWeizAdm(ws); // 합격 사례 = 작업공간 A만(54번 E-12)
+      admWideOnly(access!, "합격 사례");
       const size = Number(b.size);
       if (!Number.isFinite(size) || size <= 0) fail("PDF 파일을 고르세요.");
       if (size > EXEMPLAR_BUCKET.maxBytes) fail("파일이 18MB를 넘습니다. 용량을 줄여 주세요.");
@@ -68,8 +69,9 @@ export default [
   defineAction({
     // 올린 파일 등록 + 글자로 바꾸기 작업. 같은 위치를 다시 등록하면(응답만 끊긴 경우) 새 줄 없이 앞 등록을 알려 줌(6-5 PR #53 검수와 같은 방식)
     name: "admExAdd", who: { area: AREA, need: "admin" },
-    run: async ({ tx, ws, body: b }): Promise<AddPrep> => {
+    run: async ({ tx, ws, body: b, access }): Promise<AddPrep> => {
       onlyWeizAdm(ws); // 합격 사례 = 작업공간 A만(54번 E-12)
+      admWideOnly(access!, "합격 사례");
       const path = str(b.path, 300), outcome = outcomeIn(b.outcome), person = personIn(b.person), school = schShort(b.school);
       if (!safePath(path) || !PATH_RE.test(path)) fail("파일 위치가 올바르지 않습니다. 다시 올려 주세요.");
       const [had] = await tx`select id::int as id from admission.exemplar_files where storage_bucket = ${EXEMPLAR_BUCKET.id} and storage_path = ${path}`;
@@ -135,8 +137,9 @@ export default [
   defineAction({
     // 보관 이름(합격자 이름)·학교·합격 구분 고치기(원본 exemplarRename + 학교 직접 넣기). 합격 구분을 바꾸면 이 파일에서 뽑은 사례의 구분도 같이
     name: "admExFileSave", who: { area: AREA, need: "admin" },
-    run: async ({ tx, ws, me, body: b }) => {
+    run: async ({ tx, ws, me, body: b, access }) => {
       onlyWeizAdm(ws); // 합격 사례 = 작업공간 A만(54번 E-12)
+      admWideOnly(access!, "합격 사례");
       const f = await fileOf(tx, ws, b.file_id);
       const person = personIn(b.person), school = schShort(b.school), outcome = outcomeIn(b.outcome);
       await tx`update admission.exemplar_files set display_name = ${person}, school_name = ${school}, outcome = ${outcome} where id = ${f.id}`;
@@ -149,8 +152,9 @@ export default [
   defineAction({
     // 글자로 다시 바꾸기(바꾸기가 실패한 파일)
     name: "admExParseStart", who: { area: AREA, need: "admin" },
-    run: async ({ tx, ws, me, body: b }) => {
+    run: async ({ tx, ws, me, body: b, access }) => {
       onlyWeizAdm(ws); // 합격 사례 = 작업공간 A만(54번 E-12)
+      admWideOnly(access!, "합격 사례");
       const f = await fileOf(tx, ws, b.file_id);
       if (f.status !== "active") fail("숨긴 파일입니다. 다시 보이게 한 뒤 해 주세요.");
       if (f.chars >= EX_DOC_MIN && f.parse_status === "done") fail("이 파일은 이미 글자로 바꿔 두었습니다. 다시 시작하지 않아도 됩니다.", 409, "already_text");
@@ -164,8 +168,9 @@ export default [
     // ② 뽑기 → 걸러서 바로 저장(원본처럼 사람이 고르지 않음). 이미 뽑은 파일을 다시 뽑기(AI 요금 한 번 더)는 redo(화면 확인 뒤)로만.
     //   같은 파일 작업이 돌고 있으면 새로 만들지 않고 그 작업을 돌려줌(동시에 두 번 눌러도 하나)
     name: "admExExtractStart", who: { area: AREA, need: "admin" },
-    run: async ({ tx, ws, me, body: b }) => {
+    run: async ({ tx, ws, me, body: b, access }) => {
       onlyWeizAdm(ws); // 합격 사례 = 작업공간 A만(54번 E-12)
+      admWideOnly(access!, "합격 사례");
       const f = await fileOf(tx, ws, b.file_id);
       if (f.status !== "active") fail("숨긴 파일입니다. 다시 보이게 한 뒤 해 주세요.");
       if (f.parse_status !== "done") fail("아직 글자로 바꾸지 않은 파일입니다. 바꾸기가 끝난 뒤 다시 해 주세요.", 409, "not_ready");
@@ -201,8 +206,9 @@ export default [
   defineAction({
     // 파일 숨기기·다시 보이기(원본 [삭제]는 저장소 파일과 바꾼 글자를 아주 지웠다 — W-HUB 는 지우지 않고 숨김, 52번 4-7). 뽑은 사례는 그대로 남아 계속 쓰인다
     name: "admExFileArchive", who: { area: AREA, need: "admin" },
-    run: async ({ tx, ws, me, body: b }) => {
+    run: async ({ tx, ws, me, body: b, access }) => {
       onlyWeizAdm(ws); // 합격 사례 = 작업공간 A만(54번 E-12)
+      admWideOnly(access!, "합격 사례");
       const f = await fileOf(tx, ws, b.file_id), archived = b.archived !== false;
       await tx`update admission.exemplar_files set status = ${archived ? "archived" : "active"} where id = ${f.id}`;
       await log(tx, me.email, archived ? "합격 사례 파일 숨기기" : "합격 사례 파일 다시 보이기", { file_id: f.id }, ws, AREA);
@@ -236,8 +242,9 @@ export default [
   defineAction({
     // 사례 한 줄 고치기(원본 updateExemplar): 2~800자, 분류를 바꾸면 문장형·이름형도 따라 바뀜, 같은 분류에 같은 글이 있으면 막음
     name: "admExUpdate", who: { area: AREA, need: "admin" },
-    run: async ({ tx, ws, me, body: b }) => {
+    run: async ({ tx, ws, me, body: b, access }) => {
       onlyWeizAdm(ws); // 합격 사례 = 작업공간 A만(54번 E-12)
+      admWideOnly(access!, "합격 사례");
       const id = idIn(b.id, "사례"), cat = String(b.category ?? ""), content = exNorm(b.content), kind = kindOf(cat);
       if (!kind) fail("분류를 고르세요.");
       if (content.length < EX_MIN || content.length > EX_MAX) fail("내용은 2~800자로 넣으세요.");
@@ -261,8 +268,9 @@ export default [
   defineAction({
     // 사례 한 줄 삭제(원본 deleteExemplar 와 같이 아주 지움 — 화면에서 확인 뒤). 기록에는 번호·분류만
     name: "admExDelete", who: { area: AREA, need: "admin" },
-    run: async ({ tx, ws, me, body: b }) => {
+    run: async ({ tx, ws, me, body: b, access }) => {
       onlyWeizAdm(ws); // 합격 사례 = 작업공간 A만(54번 E-12)
+      admWideOnly(access!, "합격 사례");
       const id = idIn(b.id, "사례");
       const [e] = await tx`delete from admission.exemplars where id = ${id} and workspace_id = ${ws} returning category`;
       if (!e) fail("없는 사례입니다.", 404, "not_found");

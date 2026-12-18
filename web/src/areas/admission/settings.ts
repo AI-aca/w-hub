@@ -24,6 +24,7 @@ import { grow } from "../../shared/ui/textbox";
 import { ciqSettingsTab } from "./common_iq";
 import { isFo } from "./fowords";
 import { hiddenReset, hiddenStudentsCard } from "./diaghidden";
+import { admWide, wideNote } from "./wide";
 
 interface Cut { min: number | null; label: string }
 interface PromptRow { key: string; name: string; version: number; created_at: string | null; chars: number; by_name: string }
@@ -201,23 +202,23 @@ function backupCard(app: App): TemplateResult {
 }
 
 function scoringCard(app: App): TemplateResult {
-  const last = S.cuts.length - 1;
+  const last = S.cuts.length - 1, wide = admWide(app);
   return html`<div class="card" aria-label="목표 점수와 구간 기준"><div class="cb">
     <h2 style="font-size:14px;margin:0 0 6px">목표 점수와 구간 기준</h2>
     <p class="note" style="margin:0 0 10px">3-1학기 기준 400점 체계. 이미 만든 진단 결과는 바뀌지 않고, 새로 진단·재진단할 때부터 적용됩니다.${S.data!.scoring_saved ? "" : " (지금은 처음 값입니다.)"}</p>
-    <label class="fld"><span>목표 점수</span><input type="number" aria-label="목표 점수" style="max-width:140px" .value=${live(S.target)} @input=${(e: Event) => { S.target = (e.target as HTMLInputElement).value; }}></label>
+    <label class="fld"><span>목표 점수</span><input type="number" aria-label="목표 점수" style="max-width:140px" ?disabled=${!wide} .value=${live(S.target)} @input=${(e: Event) => { S.target = (e.target as HTMLInputElement).value; }}></label>
     <div class="fld" style="margin-top:10px"><span>구간 (점수 이상 → 문구). 마지막 줄은 나머지 전부입니다.</span>
       ${S.cuts.map((c, i) => html`<div class="cut-row">
-        <input type="number" class="cut-min" aria-label=${`${i + 1}번째 구간 점수`} .value=${live(i === last ? "" : c.min)} ?disabled=${i === last} placeholder=${i === last ? "나머지" : ""}
+        <input type="number" class="cut-min" aria-label=${`${i + 1}번째 구간 점수`} .value=${live(i === last ? "" : c.min)} ?disabled=${i === last || !wide} placeholder=${i === last ? "나머지" : ""}
           @input=${(e: Event) => { c.min = (e.target as HTMLInputElement).value; }}>
-        <input class="cut-lab" aria-label=${`${i + 1}번째 구간 문구`} maxlength="40" .value=${live(c.label)} @input=${(e: Event) => { c.label = (e.target as HTMLInputElement).value; }}>
-        ${S.cuts.length > 2 && i !== last ? html`<button class="btn sm" aria-label=${`${i + 1}번째 구간 삭제`} title="이 줄 삭제" @click=${() => { S.cuts.splice(i, 1); app.redraw(); }}>삭제</button>` : nothing}
+        <input class="cut-lab" aria-label=${`${i + 1}번째 구간 문구`} maxlength="40" ?disabled=${!wide} .value=${live(c.label)} @input=${(e: Event) => { c.label = (e.target as HTMLInputElement).value; }}>
+        ${wide && S.cuts.length > 2 && i !== last ? html`<button class="btn sm" aria-label=${`${i + 1}번째 구간 삭제`} title="이 줄 삭제" @click=${() => { S.cuts.splice(i, 1); app.redraw(); }}>삭제</button>` : nothing}
       </div>`)}
-      ${S.cuts.length < 10 ? html`<button class="btn sm" style="margin-top:4px;justify-self:start;align-self:flex-start;width:auto" @click=${() => { S.cuts.splice(last, 0, { min: "", label: "" }); app.redraw(); }}>+ 1줄</button>` : nothing}
+      ${wide && S.cuts.length < 10 ? html`<button class="btn sm" style="margin-top:4px;justify-self:start;align-self:flex-start;width:auto" @click=${() => { S.cuts.splice(last, 0, { min: "", label: "" }); app.redraw(); }}>+ 1줄</button>` : nothing}
     </div>
     ${S.sMsg ? S.sOk ? html`<div class="note" role="status" style="margin-top:8px;color:var(--ok)">${S.sMsg}</div>`
       : html`<div class="callout al-in" role="alert" style="margin-top:8px">${S.sMsg}</div>` : nothing}
-    <div style="margin-top:10px"><button class="btn pri" ?disabled=${S.sBusy} @click=${() => saveScoring(app)}>기준 저장</button></div>
+    ${wide ? html`<div style="margin-top:10px"><button class="btn pri" ?disabled=${S.sBusy} @click=${() => saveScoring(app)}>기준 저장</button></div>` : wideNote("목표 점수와 구간 기준")}
   </div></div>`;
 }
 /** 목표·구간 저장(SV4): 읽은 시각(base_at, 아직 저장한 적 없으면 빈 글자)을 보낸다. 거절(403·409)되면 서버 기준을 다시 읽어 칸을 되돌리고 알린다(거절된 값을 칸에 남기지 않음) */
@@ -248,7 +249,7 @@ function elsewhereCard(app: App): TemplateResult {
     <h2 style="font-size:14px;margin:0 0 6px">다른 곳에 있는 설정</h2>
     <ul class="note" style="margin:0;padding-left:18px;line-height:1.9">
       <li><b>센터 목록</b>: ${orgGo(app, "고칩니다", "센터 목록 고치기를")}(학생 등록의 센터 고르기 목록).</li>
-      <li><b>학생 보관·끝낸 학생</b>: 생기부 목록에서만 숨긴 학생은 아래 '숨긴 학생' 표에서 다시 보이게 합니다. W-HUB 전체에서 빼는 보관은 <a href=${href(app.ws, "students")}>학생</a> › 학생 한 명의 [보관]·[보관 해제](완전 삭제 대신 보관), 입시 관리를 끝낸 학생은 입시 목록 조건 줄의 '끝낸(지난 학년도) 학생도 보기'로 봅니다.</li>
+      <li><b>학생 보관·끝낸 학생</b>: 생기부 목록에서만 숨긴 학생은 아래 '숨긴 학생' 표에서 다시 보이게 합니다. W-HUB 전체에서 빼는 보관은 ${can(app, "students", "viewer") ? html`<a href=${href(app.ws, "students")}>학생</a>` : "학생"} › 학생 한 명의 [보관]·[보관 해제](완전 삭제 대신 보관), 입시 관리를 끝낸 학생은 입시 목록 조건 줄의 '끝낸(지난 학년도) 학생도 보기'로 봅니다.</li>
       <li><b>비밀번호 변경</b>: 없습니다. 구글 계정으로 로그인합니다.</li>
       <li><b>AI 키·모델</b>: 원장님이 서버 설정에 직접 넣습니다(화면에서 받지도 보이지도 않습니다).</li>
       <li><b>다른 설정 화면에 있는 것</b>: 자소서 문항·글자수와 자소서 AI 지시문은 <a href=${href(app.ws, "essay", "settings")}>자소서 설정</a>, 예상질문 AI 지시문${app.ws === "yonsei" ? "·공통면접질문" : ""}은 <a href=${href(app.ws, "interview", "settings")}>면접 설정</a>,${app.ws === "yonsei" ? html` 공통과제는 면접 › <a href=${href(app.ws, "interview", "assign")}>공통과제</a>,` : nothing} 엑셀 백업·나눠 내려받기·문자 추가 안내는 <a href=${href(app.ws, "apply", "settings")}>지원·합격 설정</a>에 있습니다.</li>
@@ -257,7 +258,7 @@ function elsewhereCard(app: App): TemplateResult {
 }
 
 function promptCard(app: App): TemplateResult {
-  const p = S.p, old = !!p && p.version !== p.current;
+  const p = S.p, old = !!p && p.version !== p.current, wide = admWide(app);
   return html`<div class="card" style="margin-top:14px" aria-label="AI 지시문 편집"><div class="cb">
     <h2 style="font-size:14px;margin:0 0 6px">AI 지시문 편집</h2>
     <p class="note" style="margin:0 0 10px">진단 결과가 달라질 수 있습니다. 저장하면 새 버전으로 남고 이전 버전이 모두 보관되어 어느 버전으로든 되돌릴 수 있습니다. 지시문 안에서 중괄호 { } 로 된 '답 모양' 부분은 바꾸지 마세요(AI 가 이 모양대로 답해야 점수를 읽을 수 있습니다).
@@ -275,15 +276,15 @@ function promptCard(app: App): TemplateResult {
     ${p ? html`
       ${old ? html`<div class="callout al-in" role="status" style="margin-top:10px">${p.version}번째 버전(이전 버전)을 보고 있습니다. 지금 쓰는 것은 ${p.current}번째 버전입니다.
         <button class="btn sm" @click=${() => loadPrompt(app, S.key)}>지금 버전 보기</button>
-        <button class="btn sm" ?disabled=${S.pBusy} @click=${() => restore(app, p.version)}>이 버전으로 되돌리기</button></div>` : nothing}
+        ${wide ? html`<button class="btn sm" ?disabled=${S.pBusy} @click=${() => restore(app, p.version)}>이 버전으로 되돌리기</button>` : nothing}</div>` : nothing}
       ${!p.current ? html`<div class="callout al-in" role="status" style="margin-top:10px">아직 이 지시문이 없습니다. 없으면 ${p.key === "advice" ? "조언은 건너뜁니다." : p.key === "fo_report" ? "종합 총평만 건너뜁니다." : "생기부 올리기·진단을 시작할 수 없습니다."} 내용을 넣고 저장하면 1번째 버전이 됩니다.</div>` : nothing}
-      <textarea ${grow()} class="adm-ta" aria-label="지시문 내용" style="margin-top:8px;font-size:12px;font-family:inherit" ?readonly=${old || S.pBusy} .value=${live(S.text)}
+      <textarea ${grow()} class="adm-ta" aria-label="지시문 내용" style="margin-top:8px;font-size:12px;font-family:inherit" ?readonly=${old || S.pBusy || !wide} .value=${live(S.text)}
         @input=${(e: Event) => { S.text = (e.target as HTMLTextAreaElement).value; }}></textarea>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px">
+      ${wide ? html`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px">
         <input aria-label="고친 까닭(선택)" placeholder="고친 까닭(선택, 200자)" maxlength="200" style="flex:1;min-width:200px" ?disabled=${old} .value=${live(S.note)} @input=${(e: Event) => { S.note = (e.target as HTMLInputElement).value; }}>
         <button class="btn" ?disabled=${S.pBusy || old} @click=${() => save(app)}>저장</button>
         <button class="btn" ?disabled=${S.pBusy || old || p.current < 2} @click=${() => restore(app)}>이전 버전으로 되돌리기</button>
-      </div>
+      </div>` : wideNote("AI 지시문")}
       ${S.pMsg ? html`<div class="note" role=${S.pOk ? "status" : "alert"} style=${`margin-top:8px;color:var(${S.pOk ? "--ok" : "--bad"})`}>${S.pMsg}</div>` : nothing}
       ${p.history.length ? html`<h3 style="font-size:14px;margin:16px 0 6px">버전 이력</h3>
         <div class="tbox"><table class="t" aria-label="지시문 버전 이력"><thead><tr><th>버전</th><th>저장한 때</th><th>저장한 사람</th><th style="text-align:right">글자 수</th><th>메모</th><th></th></tr></thead><tbody>

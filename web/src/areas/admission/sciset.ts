@@ -17,6 +17,7 @@ import { can } from "../../shell/app";
 import { href } from "../../shared/core/route";
 import { smsText } from "./sciwords";
 import { grow } from "../../shared/ui/textbox";
+import { admWide, wideNote } from "./wide";
 
 interface Detail { title: string; limit_chars: number | null }
 interface Question { label: string; content: string; limit_chars: number | null; details: Detail[] }
@@ -61,7 +62,7 @@ export function sciSetCards(app: App, which: "essay" | "sms"): TemplateResult {
 }
 
 function essayCard(app: App): TemplateResult {
-  const all = Q.data!.schools;
+  const all = Q.data!.schools, wide = admWide(app);
   const years = [...new Set(all.map((s) => s.school_year).filter((y): y is number => y != null))].sort((a, b) => b - a);
   const list = all.filter((s) => Q.year === "all" || (Q.year === "base" ? s.school_year == null : String(s.school_year) === Q.year));
   const tab = (v: string, l: string) => html`<button role="tab" aria-selected=${Q.year === v ? "true" : "false"} class=${Q.year === v ? "on" : ""} @click=${() => { Q.year = v; app.redraw(); }}>${l}</button>`;
@@ -72,10 +73,10 @@ function essayCard(app: App): TemplateResult {
     <div class="tbox"><table class="t"><thead><tr><th>${K()}명</th><th>적용 학년도</th><th>공백</th><th>문항</th><th>고친 때</th><th></th></tr></thead>
       <tbody>${list.length ? list.map((s) => html`<tr><td><b>${s.school_name}</b></td><td>${s.school_year ?? "기본"}</td><td>${s.include_spaces ? "포함" : "제외"}</td>
         <td>${s.questions.length}개</td><td>${dtcell(s.updated_at)}${s.by_name ? html` <span class="note">${s.by_name}</span>` : nothing}</td>
-        <td style="white-space:nowrap"><button class="btn sm" aria-label=${`${s.school_name} ${s.school_year ?? "기본"} 고치기`} ?disabled=${Q.busy} @click=${() => openEdit(app, s)}>고치기</button>
-          <button class="btn sm" aria-label=${`${s.school_name} ${s.school_year ?? "기본"} 삭제`} ?disabled=${Q.busy} @click=${() => remove(app, s)}>삭제</button></td></tr>`)
+        <td style="white-space:nowrap">${wide ? html`<button class="btn sm" aria-label=${`${s.school_name} ${s.school_year ?? "기본"} 고치기`} ?disabled=${Q.busy} @click=${() => openEdit(app, s)}>고치기</button>
+          <button class="btn sm" aria-label=${`${s.school_name} ${s.school_year ?? "기본"} 삭제`} ?disabled=${Q.busy} @click=${() => remove(app, s)}>삭제</button>` : nothing}</td></tr>`)
         : html`<tr><td colspan="6" class="empty">문항을 정한 학교가 없습니다.</td></tr>`}</tbody></table></div>
-    <div style="margin-top:8px"><button class="btn" ?disabled=${Q.busy} @click=${() => openEdit(app, null)}>+ 새로운 ${K()} 추가하기</button></div>
+    ${wide ? html`<div style="margin-top:8px"><button class="btn" ?disabled=${Q.busy} @click=${() => openEdit(app, null)}>+ 새로운 ${K()} 추가하기</button></div>` : wideNote("자소서 문항")}
   </div></div>`;
 }
 /** 열린 고치기 창(하나) — 창 안의 줄 더하기·빼기는 창과 화면을 같이 다시 그린다 */
@@ -147,17 +148,17 @@ async function remove(app: App, s: School): Promise<void> {
 }
 
 function smsCard(app: App): TemplateResult {
-  const max = Q.data!.sms_max;
+  const max = Q.data!.sms_max, wide = admWide(app);
   return html`<div class="card" aria-label="문자 추가 안내"><div class="cb" style="display:grid;gap:8px">
     <h2 style="font-size:14px;margin:0">문자 추가 안내</h2>
     <p class="note" style="margin:0">지원·합격 › 합격·링크 목록의 [문자] 단추로 복사하는 배포용 문자 가운데에 들어가는 글입니다. 비우면 그 줄은 빠집니다.</p>
     ${Q.data!.sms_head_max !== undefined ? html`<label class="fld"><span>문자 머리말(맨 위 [ ] 안 글자, 비우면 머리말 줄 없음)</span>
-      <input aria-label="문자 머리말" maxlength=${Q.data!.sms_head_max} .value=${live(Q.head)} @input=${(e: Event) => { Q.head = (e.target as HTMLInputElement).value; app.redraw(); }}></label>` : nothing}
-    <textarea ${grow()} class="adm-ta" aria-label="문자 추가 안내" maxlength=${max} .value=${live(Q.notice)} @input=${(e: Event) => { Q.notice = (e.target as HTMLTextAreaElement).value; app.redraw(); }}></textarea>
+      <input aria-label="문자 머리말" maxlength=${Q.data!.sms_head_max} ?disabled=${!wide} .value=${live(Q.head)} @input=${(e: Event) => { Q.head = (e.target as HTMLInputElement).value; app.redraw(); }}></label>` : nothing}
+    <textarea ${grow()} class="adm-ta" aria-label="문자 추가 안내" maxlength=${max} ?readonly=${!wide} .value=${live(Q.notice)} @input=${(e: Event) => { Q.notice = (e.target as HTMLTextAreaElement).value; app.redraw(); }}></textarea>
     <div class="note">${Q.notice.length} / ${max}자</div>
     <details><summary class="note">문자 미리 보기(가상 이름·주소)</summary><pre style="white-space:pre-wrap;font:inherit;margin:6px 0 0">${smsText("센터", "학생", "https://…?student=…", Q.notice, Q.data!.sms_head_max !== undefined ? { head: Q.head } : undefined, app.me.workspaces.find((w) => w.id === app.ws)?.name ?? "")}</pre></details>
     ${Q.nMsg ? html`<div class=${Q.nBad ? "callout al-in" : "note"} role=${Q.nBad ? "alert" : "status"}>${Q.nMsg}</div>` : nothing}
-    <div><button class="btn" ?disabled=${Q.nBusy} @click=${() => saveNotice(app)}>설정 저장</button></div>
+    ${wide ? html`<div><button class="btn" ?disabled=${Q.nBusy} @click=${() => saveNotice(app)}>설정 저장</button></div>` : wideNote("문자 추가 안내")}
   </div></div>`;
 }
 /** 문자 안내 저장(SV5): 읽은 시각(base_at, 아직 저장한 적 없으면 빈 글자)을 보낸다. 거절(403·409)되면 서버 글을 다시 읽어 칸을 되돌리고 알린다 */

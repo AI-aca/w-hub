@@ -9,7 +9,7 @@ import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { fail, str } from "../../lib/util.ts";
-import { AREA, centerIds, onlyForeignAdm } from "../../lib/admission_scope.ts";
+import { admWideOnly, AREA, centerIds, onlyForeignAdm } from "../../lib/admission_scope.ts";
 import { essayCtx, mustBeOpen } from "../../lib/admission_essaysave.ts";
 import { BY, defineStudentAction } from "../../lib/admission_studentlink.ts";
 import { ctxOf } from "./essay.ts";
@@ -71,8 +71,9 @@ export default [
   defineAction({
     // 학년도 묶음 통째 저장(한 트랜잭션): 빠진 과제는 지우고(학생 답은 남김) · 바뀐 과제는 ver+1 · 새 과제는 넣음. sig 가 다르면 409
     name: "admAsgSave", who: { area: AREA, need: "admin" },
-    run: async ({ tx, ws, me, body: b }) => {
+    run: async ({ tx, ws, me, body: b, access }) => {
       onlyForeignAdm(ws);
+      admWideOnly(access!, "공통과제");
       const year = yearIn(b.school_year), items = itemsIn(b.items);
       await tx`select pg_advisory_xact_lock(hashtext(${`adm-asg|${ws}|${year}`}))`;
       const cur = await setOf(tx, ws, year);

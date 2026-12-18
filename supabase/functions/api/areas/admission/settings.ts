@@ -9,7 +9,7 @@
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { fail, str } from "../../lib/util.ts";
-import { admWs, AREA, baseAtOpt, isForeign, onlyWeizAdm, sameAt, scoringOf } from "../../lib/admission_scope.ts";
+import { admWideOnly, admWs, AREA, baseAtOpt, isForeign, onlyWeizAdm, sameAt, scoringOf } from "../../lib/admission_scope.ts";
 import { FOREIGN_ONLY_KEYS, PROMPT_AREA, PROMPT_KEYS, type PromptKey } from "../../lib/admission_ai.ts";
 
 /** 지시문 이름(원본 viewSettings 의 PN 그대로). fo_report = 작업공간 B AI 자동 채점의 종합 총평(7-D) */
@@ -76,8 +76,9 @@ export default [
   defineAction({
     // 목표 점수와 구간 저장(원본 setScoring). 이후 진단부터 적용
     name: "admScoringSave", who: { area: AREA, need: "admin" },
-    run: async ({ tx, ws, me, body: b }) => {
+    run: async ({ tx, ws, me, body: b, access }) => {
       onlyWeizAdm(ws); // 400점 구간 = 작업공간 A만
+      admWideOnly(access!, "400점 진단 기준");
       const baseAt = baseAtOpt(b.base_at);
       const v = checkScoring(b);
       await tx`select pg_advisory_xact_lock(hashtext('adm-setting|admission_scoring'))`;
@@ -110,8 +111,9 @@ export default [
   defineAction({
     // 지시문 저장(원본 setPrompt): 새 버전 한 줄. base = 화면이 읽은 버전 — 그새 다른 사람이 고쳤으면 막는다(덮어쓰지 않게)
     name: "admPromptSave", who: { area: AREA, need: "admin" },
-    run: async ({ tx, ws, me, body: b }) => {
+    run: async ({ tx, ws, me, body: b, access }) => {
       admWs(ws);
+      admWideOnly(access!, "AI 지시문");
       const key = keyIn(b.key, ws), content = String(b.content ?? ""), note = str(b.note, 200), base = Number(b.base ?? 0);
       if (!content.trim()) fail("지시문 내용을 넣으세요.");
       if (content.length > MAX_PROMPT) fail("지시문은 100,000자까지입니다.");
@@ -132,8 +134,9 @@ export default [
   defineAction({
     // 되돌리기(원본 restorePrompt = 직전 버전으로): 고른 옛 버전(없으면 바로 앞 버전)의 글로 새 버전을 한 줄 더. 이력은 그대로
     name: "admPromptRestore", who: { area: AREA, need: "admin" },
-    run: async ({ tx, ws, me, body: b }) => {
+    run: async ({ tx, ws, me, body: b, access }) => {
       admWs(ws);
+      admWideOnly(access!, "AI 지시문");
       const key = keyIn(b.key, ws), base = Number(b.base ?? 0);
       await tx`select pg_advisory_xact_lock(hashtext(${`adm-prompt|${ws}|${key}`}))`;
       const [m] = await tx`select coalesce(max(version), 0)::int as v from ai.prompts where workspace_id = ${ws} and area = ${PROMPT_AREA} and key = ${key}`;

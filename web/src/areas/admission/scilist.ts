@@ -162,7 +162,7 @@ export function editStudentBtn(app: App, r: Row, o: { dirty: () => boolean; clos
   // 학생 권한의 센터 밖 학생(입시 목록이 적어 둔 stuSlot.away): 학생 화면·학생 정보를 받을 수 없어 링크·단추 대신 한 줄
   if (stuSlot.away.has(r.student_id)) return html`학생 화면에서 고칩니다(<span data-testid="adm-away">${AWAY}</span>).`;
   const view = can(app, "students", "viewer") ? html` · <a href=${href(app.ws, "students", r.student_id)}>학생 화면에서 보기</a>` : nothing;
-  if (!can(app, "students", "editor") || !studentEdit.open) return html`<a href=${href(app.ws, "students", r.student_id)}>학생</a> 화면에서 고칩니다.`;
+  if (!can(app, "students", "editor") || !studentEdit.open) return can(app, "students", "viewer") ? html`<a href=${href(app.ws, "students", r.student_id)}>학생</a> 화면에서 고칩니다.` : html`학생 화면에서 고칩니다.`;
   const go = async (btn: HTMLElement) => {
     if (o.f.busy) return;
     if (o.dirty() && !await ask("닫을까요?", "고친 내용이 저장되지 않았습니다. 닫으면 고친 내용이 없어집니다.", "버리고 닫기", "취소")) return;
