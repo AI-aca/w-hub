@@ -4,25 +4,28 @@
 //   그림 위치(box)는 여기서 고치지 않는다(글자만). 모르는 블록은 글로 보이기만 한다.
 //   저장은 창을 열 때 받은 그 쪽의 고친 때(ea)를 함께 보낸다 — 그사이 다른 분이 고쳤으면 서버가 쓰지 않고 그분의 원문을 돌려준다(검수 Rv286 꼭 3).
 //   [고친 이력](anaAiPageEdits, 0037 ai_page_edits)은 그 쪽의 최근 30판을 보이고, 고른 판을 고칠 사본으로 불러온다(저장해야 반영 — 검수 Rv286 좋은 6).
+//   내신 분석 보기 권한(편집 아님)이면 읽기 전용 '시험지 원문 보기': 칸을 잠그고 [AI 원본으로]·[이 쪽 원문 저장]·[이 판 불러오기]를 두지 않으며 저장도 부르지 않는다(서버도 403).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { type DialogHandle, openDialog } from "../../shared/ui/dialog";
 import { grow } from "../../shared/ui/textbox";
 import { ask, errMsg, savingLeave, toast, ymdhm } from "../../shared/ui/ui";
-import type { App } from "../../shell/app";
+import { can, type App } from "../../shell/app";
 import { AIS, tick } from "./ai_state";
 
 type J = Record<string, unknown>;
 interface TPage { page_key: string; seq: number; status: string; transcript?: J | null; transcript_edit?: J | null; edited_by?: string; edited_at?: string | null; ea?: string }
 interface Edit { id: number; at: string; by: string; reset: boolean; transcript: J | null }
-const T = { pages: [] as TPage[], at: 0, work: null as J | null, url: "", pdf: false, busy: false, dirty: false };
+const T = { pages: [] as TPage[], at: 0, work: null as J | null, url: "", pdf: false, busy: false, dirty: false, ed: false };
 let dlg: DialogHandle | null = null;
 
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const str = (v: unknown): string => (typeof v === "string" ? v : v == null ? "" : String(v));
 const cur = (): TPage | undefined => T.pages[T.at];
 
+/** 칸을 잠글 때: 저장하는 중이거나 보기 권한만 있음 */
+const lock = (): boolean => T.busy || !T.ed;
 /** 지금 쪽의 고칠 사본(고친 것이 있으면 그것, 없으면 AI 원본) */
 function pick(i: number): void {
   T.at = i; T.dirty = false; T.url = ""; T.pdf = false;
@@ -36,7 +39,7 @@ function pick(i: number): void {
 
 const set = (o: J, k: string, v: unknown) => { o[k] = v; T.dirty = true; };
 function area(label: string, v: string, on: (s: string) => void): TemplateResult {
-  return html`<textarea ${grow()} aria-label=${label} ?disabled=${T.busy} .value=${live(v)} @input=${(e: Event) => on((e.target as HTMLTextAreaElement).value)}></textarea>`;
+  return html`<textarea ${grow()} aria-label=${label} ?disabled=${lock()} .value=${live(v)} @input=${(e: Event) => on((e.target as HTMLTextAreaElement).value)}></textarea>`;
 }
 /** 블록 하나: 글·선지(한 줄에 하나)·보기(제목 + 줄)·표(칸은 탭, 줄은 줄바꿈)·그림(위치만 보임) */
 function block(b: J, at: string): TemplateResult {
@@ -68,18 +71,19 @@ function body(): TemplateResult {
         : html`<img src=${T.url} alt=${`${p.seq}쪽 그림`}>`}</div>
       <div class="tx-text">
         ${rv.length ? html`<p class="ai-warn" role="alert">AI 확인 요청: ${rv.map((r) => `${str(r.number) || "쪽"} ${str(r.location)} ${str(r.reason)}`.trim()).join(" · ")}</p>` : nothing}
-        ${sh.map((s, i) => html`<fieldset class="tx-q"><legend>공통 자료 · 적용 <input aria-label=${`공통 자료 ${i + 1} 적용 문항`} style="width:120px" ?disabled=${T.busy} .value=${live(str(s.applies_to))}
+        ${sh.map((s, i) => html`<fieldset class="tx-q"><legend>공통 자료 · 적용 <input aria-label=${`공통 자료 ${i + 1} 적용 문항`} style="width:120px" ?disabled=${lock()} .value=${live(str(s.applies_to))}
           @input=${(e: Event) => set(s, "applies_to", (e.target as HTMLInputElement).value)}></legend>${arr(s.blocks).map((b, k) => block(b as J, `공통 자료 ${i + 1}의 ${k + 1}번째`))}</fieldset>`)}
         ${qs.map((q, i) => html`<fieldset class="tx-q" data-testid="tx-q"><legend>
-          문항 <input aria-label=${`${i + 1}번째 문항 번호`} style="width:96px" ?disabled=${T.busy} .value=${live(str(q.number))} @input=${(e: Event) => set(q, "number", (e.target as HTMLInputElement).value)}>
-          배점 <input aria-label=${`${i + 1}번째 문항 배점`} style="width:64px" ?disabled=${T.busy} .value=${live(str(q.points))} @input=${(e: Event) => set(q, "points", (e.target as HTMLInputElement).value)}>
-          <label class="note"><input type="checkbox" .checked=${live(q.continued === true)} ?disabled=${T.busy} @change=${(e: Event) => set(q, "continued", (e.target as HTMLInputElement).checked)}> 앞 쪽에서 이어짐</label></legend>
+          문항 <input aria-label=${`${i + 1}번째 문항 번호`} style="width:96px" ?disabled=${lock()} .value=${live(str(q.number))} @input=${(e: Event) => set(q, "number", (e.target as HTMLInputElement).value)}>
+          배점 <input aria-label=${`${i + 1}번째 문항 배점`} style="width:64px" ?disabled=${lock()} .value=${live(str(q.points))} @input=${(e: Event) => set(q, "points", (e.target as HTMLInputElement).value)}>
+          <label class="note"><input type="checkbox" .checked=${live(q.continued === true)} ?disabled=${lock()} @change=${(e: Event) => set(q, "continued", (e.target as HTMLInputElement).checked)}> 앞 쪽에서 이어짐</label></legend>
           ${arr(q.blocks).map((b, k) => block(b as J, `${str(q.number) || i + 1}번 문항 ${k + 1}번째`))}</fieldset>`)}
         ${!qs.length && !sh.length ? html`<p class="note">이 쪽에는 문항이 없습니다.</p>` : nothing}
       </div></div></div>
-    <div class="df">${p.transcript_edit ? html`<button class="btn" ?disabled=${T.busy} @click=${() => void save(true)}>AI 원본으로</button>` : nothing}
+    <div class="df">${T.ed && p.transcript_edit ? html`<button class="btn" ?disabled=${T.busy} @click=${() => void save(true)}>AI 원본으로</button>` : nothing}
       <button class="btn" ?disabled=${T.busy} @click=${() => void history()}>고친 이력</button>
-      <span class="sp"></span><button class="btn pri" ?disabled=${T.busy || !T.dirty} @click=${() => void save(false)}>${T.busy ? "저장하는 중…" : "이 쪽 원문 저장"}</button></div>`;
+      <span class="sp"></span>${T.ed ? html`<button class="btn pri" ?disabled=${T.busy || !T.dirty} @click=${() => void save(false)}>${T.busy ? "저장하는 중…" : "이 쪽 원문 저장"}</button>`
+        : html`<span class="note" data-testid="tx-readonly">보기 권한이라 원문을 고칠 수 없습니다.</span>`}</div>`;
 }
 
 async function move(i: number): Promise<void> {
@@ -90,7 +94,7 @@ async function move(i: number): Promise<void> {
 let appRef: App | null = null;
 async function save(reset: boolean): Promise<void> {
   const p = cur();
-  if (!p || T.busy) return;
+  if (!p || T.busy || !T.ed) return;
   if (reset && !(await ask("AI 원본으로", "이 쪽에서 사람이 고친 원문을 지우고 AI 가 읽은 원문으로 되돌릴까요?", "되돌리기", "돌아가기"))) return;
   T.busy = true; dlg?.redraw();
   try {
@@ -126,13 +130,14 @@ async function history(): Promise<void> {
   try { list = (await api<{ edits: Edit[] }>("anaAiPageEdits", { run_id: AIS.runId, page_key: p.page_key })).edits; } catch (e) { toast(errMsg(e), "bad"); return; }
   const h = openDialog(`${p.seq}쪽 원문 고친 이력`, () => html`<div class="db">${list.length ? html`<div class="tbox"><table class="t" aria-label="원문 고친 이력"><thead><tr><th>고친 때</th><th>고친 분</th><th>내용</th><th></th></tr></thead>
     <tbody>${list.map((x) => html`<tr><td>${ymdhm(x.at)}</td><td>${x.by}</td><td class="note">${x.reset ? "AI 원본으로 되돌림" : `문항 ${arr(x.transcript?.questions).length}개`}</td>
-      <td><button class="btn sm" ?disabled=${T.busy} @click=${() => { T.work = structuredClone((x.reset ? p.transcript : x.transcript) ?? {}) as J; T.dirty = true; h.close(); dlg?.redraw(); toast("그 판을 불러왔습니다. [이 쪽 원문 저장]을 눌러야 반영됩니다.", "ok"); }}>이 판 불러오기</button></td></tr>`)}</tbody></table></div>`
+      <td>${T.ed ? html`<button class="btn sm" ?disabled=${T.busy} @click=${() => { T.work = structuredClone((x.reset ? p.transcript : x.transcript) ?? {}) as J; T.dirty = true; h.close(); dlg?.redraw(); toast("그 판을 불러왔습니다. [이 쪽 원문 저장]을 눌러야 반영됩니다.", "ok"); }}>이 판 불러오기</button>` : nothing}</td></tr>`)}</tbody></table></div>`
     : html`<p class="note">이 쪽은 아직 고친 적이 없습니다.</p>`}</div>`, { size: "m", leave: null });
 }
 
-/** [원문 보기·고치기] — 검수 화면에서 */
+/** [원문 보기·고치기] — 검수 화면에서. 보기 권한이면 읽기 전용 '시험지 원문 보기' */
 export async function openTranscript(app: App): Promise<void> {
   appRef = app;
+  T.ed = can(app, "analysis", "editor");
   try { T.pages = []; T.at = 0; await load(); } catch (e) { toast(errMsg(e), "bad"); return; }
-  dlg = openDialog("시험지 원문 보기·고치기", body, { size: "l", leave: savingLeave(() => T.busy), onClose: () => { dlg = null; } });
+  dlg = openDialog(T.ed ? "시험지 원문 보기·고치기" : "시험지 원문 보기", body, { size: "l", leave: savingLeave(() => T.busy), onClose: () => { dlg = null; } });
 }

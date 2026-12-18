@@ -117,7 +117,8 @@ export async function tick(app: App, withText = false): Promise<boolean> {
     if (st !== "rotate") AIS.rotateErr = "";
     // 'rotate': 선생님이 각도를 확인한 뒤 [이 방향으로 읽기](rotateUp) — 자동으로 돌리지 않는다(총괄 ㉳). 고를 각도는 AI 값(null 은 0)으로 채워 둠
     if (st === "rotate" && AIS.rotRun !== id) { AIS.rotRun = id; AIS.rotPick = Object.fromEntries(g.pages.map((p) => [p.page_key, (p.rotate_cw ?? 0) as Deg])); AIS.thumbs = {}; }
-    if (st === "meta" && !busy && AIS.metaShown !== `${id}:${JSON.stringify(g.run.meta_check)}`) {
+    // 미스매칭 창은 고칠 수 있는 분(내신 분석 편집)에게만 — 보기 권한은 단추마다 403 이라 띄우지 않는다(권한·UX 교차 점검 보완 1)
+    if (st === "meta" && !busy && can(app, "analysis", "editor") && AIS.metaShown !== `${id}:${JSON.stringify(g.run.meta_check)}`) {
       AIS.metaShown = `${id}:${JSON.stringify(g.run.meta_check)}`;
       AIS.onMeta?.(app);
     }

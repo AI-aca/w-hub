@@ -60,6 +60,7 @@ const NEED: Record<Key, string> = {
 
 export function diagView(app: App): View {
   resetFor(app.ws);
+  S.bankOk = can(app, "bank", "viewer");
   const want = app.route.parts[0] ?? "";
   const ok = shown(app);
   const first = DIAG_SCREENS.find((s) => ok.has(s.key))?.key;

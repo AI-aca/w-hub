@@ -27,9 +27,10 @@ export const waiting = (err: string, retry: () => void): TemplateResult => html`
   ? html`<div class="card"><div class="empty" role="alert">${err}<div class="diag-gap"><button class="btn" @click=${retry}>다시 불러오기</button></div></div></div>`
   : html`<div class="loading">불러오는 중…</div>`}</div>`;
 
-/** 시험지를 먼저 골라야 하는 화면. 시험지가 하나도 없으면(처음 쓰는 때) 시험지 만들기로 가는 길을 보인다 */
+/** 시험지를 먼저 골라야 하는 화면. 시험지가 하나도 없으면(처음 쓰는 때) 시험지 만들기로 가는 길을 보인다 — 문제은행 보기 권한이 있을 때만(없으면 안내 글만) */
 export const pickFirst = (what: string, ws: string): TemplateResult => html`<div class="content"><div class="card"><div class="empty" data-testid="diag-pick-first">${S.papers && !S.papers.length
-  ? html`아직 시험지가 없습니다. 먼저 시험지를 만들고 문항을 넣으세요.<div class="diag-gap"><a class="btn pri" href=${href(ws, "diag", "papers")}>시험지 관리로 가기</a></div>`
+  ? S.bankOk ? html`아직 시험지가 없습니다. 먼저 시험지를 만들고 문항을 넣으세요.<div class="diag-gap"><a class="btn pri" href=${href(ws, "diag", "papers")}>시험지 관리로 가기</a></div>`
+    : html`아직 시험지가 없습니다. 문제은행 권한이 있는 선생님이 시험지를 만들면 여기서 고를 수 있습니다.`
   : html`왼쪽 위 ‘시험지’에서 시험지를 고르면 ${what}이(가) 보입니다.`}</div></div></div>`;
 
 /** 고른 시험지 이름 칩 */

@@ -3,7 +3,7 @@
 import { api } from "../../../shared/core/api";
 import { markQ } from "../../../shared/core/route";
 import { errMsg, toast } from "../../../shared/ui/ui";
-import type { App } from "../../../shell/app";
+import { can, type App } from "../../../shell/app";
 import { richPlain } from "../../../shared/core/rich_text";
 
 export interface Paper {
@@ -31,6 +31,8 @@ export const S = {
   partsFor: 0,
   partsErr: "",
   urls: new Map<number, string>(),
+  /** 문제은행 보기 권한(view.ts 가 그릴 때마다 적음) — 권한 없는 분에게 시험지 관리로 가는 길을 보이지 않는다(common.ts pickFirst) */
+  bankOk: false,
 };
 
 /** 작업공간이 바뀌면 처음부터 */
@@ -80,14 +82,16 @@ export function setParts(id: number, r: Parts): void {
   if (p) { p.q_count = r.questions.length; p.score_sum = r.questions.reduce((a, q) => a + q.score, 0); p.bundle_count = r.bundles.length; }
 }
 
-/** 시험지를 고르면 주소(p=)에 남기고 그 시험지의 문항을 받는다 */
+/** 시험지를 고르면 주소(p=)에 남기고 그 시험지의 문항을 받는다 — 문항(bankQuestions)은 문제은행 보기 권한이 있을 때만
+ *  (성적·온라인 진단만 있는 분은 문항 없이 쓴다: view.ts 첫 불러오기와 같은 규칙, 권한·UX 교차 점검 꼭 고칠 것 2) */
 export function pickPaper(app: App, id: number): void {
   if (id === S.pid) return;
   S.pid = id;
   S.parts = null;
   S.partsFor = id;
+  S.partsErr = "";
   markQ("diag", id ? { p: id } : {});
-  if (id) void loadParts(app, id);
+  if (id && can(app, "bank", "viewer")) void loadParts(app, id);
   app.redraw();
 }
 

@@ -9,7 +9,7 @@ import { live } from "lit-html/directives/live.js";
 import { api, ApiError } from "../../shared/core/api";
 import { type DialogHandle, openDialog } from "../../shared/ui/dialog";
 import { ask, errMsg, savingLeave, toast } from "../../shared/ui/ui";
-import type { App } from "../../shell/app";
+import { can, type App } from "../../shell/app";
 import { href, withQ } from "../../shared/core/route";
 import { A } from "./state";
 import { AIS, follow, type MetaCheck, tick } from "./ai_state";
@@ -29,8 +29,9 @@ export function metaTable(c: MetaCheck): TemplateResult {
       <td>${x.state === "match" ? "같음" : x.state === "mismatch" ? html`<b>다름</b>` : x.state === "conflict" ? "쪽마다 다름" : "확인 못 함"}</td></tr>`; })}</tbody></table></div>`;
 }
 
-/** 진행 확인이 meta 상태를 보면 부른다(ai_state AIS.onMeta) */
+/** 진행 확인이 meta 상태를 보면 부른다(ai_state AIS.onMeta). 단추가 모두 쓰기라 내신 분석 편집 권한이 없으면 열지 않는다 */
 export function openMeta(app: App): void {
+  if (!can(app, "analysis", "editor")) return;
   if (dlg) { dlg.redraw(); return; }
   M.busy = false; M.edit = false; M.vals = {};
   dlg = openDialog("시험 정보가 다릅니다", () => body(app), { size: "m", leave: savingLeave(() => M.busy), dirty: () => M.edit, onClose: () => { dlg = null; app.redraw(); } });
