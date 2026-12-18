@@ -18,6 +18,7 @@ import { type App, can } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { addLog, elapsed, flow, fmtDur, type LogLine, logBox, notice, pool, retry, sb, stopFlow, type Timed, tEnd, waitJob, wakeStopped } from "./flow";
 import { type ExRow, openExEdit } from "./exedit";
+import { admWide, wideNote } from "./wide";
 import { type AiBlock, aiWhy, blockOf } from "./ailock";
 import { CAT_KO, CAT_NAME, CAT_TEXT, exDisplayName, exPerson, kindOf, OUT_KO, OUTCOMES } from "./exwords";
 const MAX = 18 * 1024 * 1024;
@@ -95,7 +96,7 @@ export function exemplarsMain(app: App): TemplateResult {
   return html`${tabs}<div class="content">
     ${X.sLoaded ? html`<p class="ex-jump" style="margin:0 0 8px"><a href=${admHref(app.ws, "exemplars")} @click=${toSaved}>저장된 합격 사례 ${nSaved}건</a></p>` : nothing}
     <p class="note" style="margin:0 0 10px">합격자 생기부에서 예시 문장·명칭을 뽑아 바로 저장하며, 저장된 사례는 학생 조언을 만들 때와 진단 결과표의 '합격자 근거' 창에서 예시로 쓰입니다.</p>
-    ${upCard()}${extractCard()}${savedCard()}${filesCard()}
+    ${admWide(app) ? html`${upCard()}${extractCard()}` : wideNote("합격 사례")}${savedCard(admWide(app))}${filesCard(admWide(app))}
   </div>`;
 }
 // ── ① 올리기 ─────────────────────────────────────────────
@@ -303,7 +304,7 @@ async function extractStart(list: ExFile[]): Promise<void> {
   flow.redraw();
 }
 // ── ③ 저장된 합격 사례 ─────────────────────────────────────────────
-function savedCard(): TemplateResult {
+function savedCard(wide: boolean): TemplateResult {
   const all = Object.values(X.counts).reduce((a, b) => a + b, 0);
   const text = Object.entries(X.counts).filter(([c]) => kindOf(c) === "text").reduce((a, [, n]) => a + n, 0);
   const set = (k: "cat" | "out" | "q") => (e: Event) => { X.f[k] = (e.target as HTMLSelectElement | HTMLInputElement).value; X.edit = 0; void loadSaved().catch((er) => { X.sErr = errMsg(er); flow.redraw(); }); };
@@ -324,8 +325,7 @@ function savedCard(): TemplateResult {
       <tbody>${X.rows.length ? X.rows.map((x) => html`<tr>
         <td style="width:140px;font-size:13px">${CAT_KO[x.category] ?? x.category}</td><td class="note" style="white-space:nowrap">${OUT_KO[x.outcome] ?? "기존 요약"}</td>
         <td data-wrap style="font-size:13.5px">${X.newIds.has(x.id) ? html`<b style="color:var(--ok);font-size:12px">신규</b> ` : nothing}${x.content}</td>
-        <td style="width:130px;text-align:right;white-space:nowrap">${html`<button class="btn sm" @click=${() => openEx(x)}>수정</button>
-          <button class="btn sm" @click=${() => del(x)}>삭제</button>`}</td></tr>`) : !X.sLoaded ? html`<tr><td colspan="4">${X.sErr ? failHere(X.sErr, () => { X.sErr = ""; X.sLoaded = false; flow.redraw(); }) : html`<span class="note">불러오는 중…</span>`}</td></tr>` : html`<tr><td colspan="4" class="note">없음</td></tr>`}</tbody></table></div>
+        <td style="width:130px;text-align:right;white-space:nowrap">${wide ? html`<button class="btn sm" @click=${() => openEx(x)}>수정</button> <button class="btn sm" @click=${() => del(x)}>삭제</button>` : nothing}</td></tr>`) : !X.sLoaded ? html`<tr><td colspan="4">${X.sErr ? failHere(X.sErr, () => { X.sErr = ""; X.sLoaded = false; flow.redraw(); }) : html`<span class="note">불러오는 중…</span>`}</td></tr>` : html`<tr><td colspan="4" class="note">없음</td></tr>`}</tbody></table></div>
     ${X.more ? html`<div style="margin-top:8px"><button class="btn sm" @click=${() => loadSaved(true).catch((e) => { X.sErr = errMsg(e); flow.redraw(); })}>150건 더 보기</button></div>` : nothing}
   </div></div>`;
 }
@@ -335,7 +335,7 @@ async function del(x: ExRow): Promise<void> {
   try { await api("admExDelete", { id: x.id }); toast("삭제했습니다.", "ok"); await Promise.all([loadSaved(), loadFiles()]); } catch (e) { toast(errMsg(e), "bad"); }
 }
 // ── ④ 보관된 원본 PDF ─────────────────────────────────────────────
-function filesCard(): TemplateResult {
+function filesCard(wide: boolean): TemplateResult {
   const list = X.showHidden ? X.hidden : X.files, n = X.files.length, size = X.files.reduce((a, f) => a + (f.file_size || 0), 0);
   return html`<div class="card" aria-label="보관된 원본 PDF"><div class="cb">
     <h2 style="font-size:14px;margin:0 0 4px">④ 보관된 원본 PDF</h2>
@@ -347,7 +347,7 @@ function filesCard(): TemplateResult {
         <td class="note" style="white-space:nowrap">${ymd(f.created_at)}</td><td class="note">${f.cases}건</td>
         <td style="text-align:right;white-space:nowrap">
           <button class="btn sm" @click=${() => openPdf(f)}>생기부 보기</button>
-          ${f.status === "active" ? html`
+          ${!wide ? nothing : f.status === "active" ? html`
             ${parseBad(f) ? html`<button class="btn sm" ?disabled=${!!f.job_id || !!parseOff()} @click=${() => reparse(f)}>글자로 다시 바꾸기</button>` : nothing}
             ${canPick(f) ? html`<button class="btn sm" ?disabled=${X.xPhase === "run" || !!f.job_id || !!extractOff()} @click=${() => reextract(f)}>다시 추출</button>` : nothing}
             <button class="btn sm" @click=${() => rename(f)}>이름·학교 고치기</button>

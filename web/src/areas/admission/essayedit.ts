@@ -74,7 +74,7 @@ export function essayMain(app: App, sid: string, tid: number): TemplateResult {
     primary: ed ? html`<button class="btn pri" ?disabled=${!!E.busy || !open || !dirty()} @click=${() => save(app)}>${E.busy === "save" ? "저장 중…" : "저장하기"}</button>` : undefined,
     actions: html`${sh.back}<a class="btn" href=${admHref(app.ws, sid, "essay", String(tid), "view")}>보기·PDF</a>
       ${ed ? html`<button class="btn" ?disabled=${!!E.busy || !open} @click=${() => lockToggle(app)}>${p.essay_teacher_lock ? "잠금 풀기" : "선생님 잠금"}</button>` : nothing}
-      ${admin && st === "최종제출" ? html`<button class="btn" title="학생이 다시 고칠 수 있게" ?disabled=${!!E.busy} @click=${() => unlockFinal(app)}>${schools().length > 1 ? `${curSchool()?.name ?? ""} ` : ""}최종 제출 반려</button>` : nothing}`,
+      ${admin && st === "최종제출" ? html`<button class="btn" title="학생이 다시 고칠 수 있게" ?disabled=${!!E.busy || !open} @click=${() => unlockFinal(app)}>${schools().length > 1 ? `${curSchool()?.name ?? ""} ` : ""}최종 제출 반려</button>` : nothing}`,
   })}<div class="content">
     ${callouts(app, open)}
     ${schoolTabs(schools(), curSchool()?.name ?? "", (n) => { pickSchool(n); app.redraw(); })}

@@ -52,7 +52,7 @@ function cell(app: App, r: Row, k: IqKind): TemplateResult {
       <a class="btn sm" href=${go} @click=${(e: Event) => { e.stopPropagation(); if (sameTab(e)) openKind(r.track_id, k, split ? y.b : null); }}>답변 확인</a>
       <span class="note">${split ? `${BASIS_KO[y.b]} ` : ""}${x!.sets![y.key]!.count}문항 · 답 ${x?.answered?.[y.key] ?? 0}</span></span>`)
       // 미생성: [만들기](항목 117 — 줄에서 바로. 만들기·덮어쓰기·요금 확인은 그 학생 면접 화면 한 곳이라 그 화면의 이 종류를 연다)
-      : html`<span style="display:inline-flex;gap:4px;align-items:center"><span class="note">미생성</span>${!run && app.ws !== "yonsei" && can(app, "admission", "editor")
+      : html`<span style="display:inline-flex;gap:4px;align-items:center"><span class="note">미생성</span>${!run && app.ws !== "yonsei" && can(app, "admission", "admin")
         ? html`<a class="btn sm" href=${go} @click=${(e: Event) => { e.stopPropagation(); if (sameTab(e)) openKind(r.track_id, k, null); }}>만들기</a>` : nothing}</span>`}
     ${run ? html`<span class="chip info">만드는 중</span>` : nothing}</span>`;
 }

@@ -23,6 +23,7 @@ import { menuPrint, type PaperJob, printJob } from "../../shared/ui/paper";
 import type { Home } from "./studentpage";
 import { oneYear, oneYearLead, yearScreen } from "./yearsel";
 import { retryable, stuFail } from "./stufail";
+import { admWide, wideNote } from "./wide";
 import "./iq.css";
 
 interface Item { label: string; content: string; answer: string; ver: number; updated_at: string | null }
@@ -73,22 +74,22 @@ export function asgSettingsTab(app: App): TemplateResult {
   if (!A.data) return html`<div class="loading">불러오는 중…</div>`;
   // 왼쪽 학년도가 바뀌었으면 그 해 과제로(고친 것이 있으면 왼쪽 고르기가 먼저 물었다). 저장 중에는 그대로
   if (!A.busy && A.year !== oneYear()) pickYear(oneYear());
-  const set = () => { A.dirty = true; app.redraw(); };
+  const set = () => { A.dirty = true; app.redraw(); }, wide = admWide(app); // wide = 고칠 수 있음(센터 제한 관리는 보기만 — 서버 admWideOnly)
   return html`<div class="card" aria-label="공통과제"><div class="cb" style="display:grid;gap:10px">
     <h2 style="font-size:14px;margin:0">공통과제</h2>
     <p class="note" style="margin:0">입시 학년도마다 학생에게 줄 공통과제를 정합니다. 학생은 링크 화면의 [과제 및 예상질문 연습]에서 답을 쓰고, 선생님은 학생 한 명 › 면접 탭에서 읽습니다. 과제를 빼도 학생이 쓴 답은 남습니다.</p>
     <span class="note">${A.year}학년도 입시 · 과제 ${A.rows.length}개 / ${A.data.max}개</span>
     ${A.rows.length ? A.rows.map((r, i) => html`<div class="card" style="box-shadow:none" aria-label=${`${i + 1}번째 공통과제`}><div class="cb" style="display:grid;gap:6px">
       <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
-        <input style="flex:1;min-width:160px" maxlength="40" aria-label=${`${i + 1}번째 과제 이름`} placeholder="과제 이름(예: 공통과제 1)" ?readonly=${A.busy} .value=${live(r.label)} @input=${(e: Event) => { r.label = (e.target as HTMLInputElement).value; set(); }}>
-        <button class="btn sm" aria-label=${`${i + 1}번째 과제 위로`} ?disabled=${i === 0 || A.busy} @click=${() => { A.rows.splice(i - 1, 0, ...A.rows.splice(i, 1)); set(); }}>↑</button>
-        <button class="btn sm bad" aria-label=${`${i + 1}번째 과제 삭제`} ?disabled=${A.busy} @click=${() => { A.rows.splice(i, 1); set(); }}>삭제</button></div>
-      <textarea ${grow()} class="adm-ta" aria-label=${`${i + 1}번째 과제 내용`} maxlength=${A.data!.content_max} ?readonly=${A.busy} .value=${live(r.content)} @input=${(e: Event) => { r.content = (e.target as HTMLTextAreaElement).value; set(); }}></textarea>
+        <input style="flex:1;min-width:160px" maxlength="40" aria-label=${`${i + 1}번째 과제 이름`} placeholder="과제 이름(예: 공통과제 1)" ?readonly=${A.busy || !wide} .value=${live(r.label)} @input=${(e: Event) => { r.label = (e.target as HTMLInputElement).value; set(); }}>
+        ${wide ? html`<button class="btn sm" aria-label=${`${i + 1}번째 과제 위로`} ?disabled=${i === 0 || A.busy} @click=${() => { A.rows.splice(i - 1, 0, ...A.rows.splice(i, 1)); set(); }}>↑</button>
+        <button class="btn sm bad" aria-label=${`${i + 1}번째 과제 삭제`} ?disabled=${A.busy} @click=${() => { A.rows.splice(i, 1); set(); }}>삭제</button>` : nothing}</div>
+      <textarea ${grow()} class="adm-ta" aria-label=${`${i + 1}번째 과제 내용`} maxlength=${A.data!.content_max} ?readonly=${A.busy || !wide} .value=${live(r.content)} @input=${(e: Event) => { r.content = (e.target as HTMLTextAreaElement).value; set(); }}></textarea>
     </div></div>`) : html`<div class="empty">${A.year}학년도 입시 공통과제가 없습니다(학생 화면에는 '미생성'). 아래 [+ 1과제]로 더하세요.</div>`}
-    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+    ${wide ? html`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       <button class="btn" ?disabled=${A.busy || A.rows.length >= A.data.max} @click=${() => { A.rows.push({ label: `공통과제 ${A.rows.length + 1}`, content: "", was: "" }); set(); }}>+ 1과제</button>
       <button class="btn pri" ?disabled=${A.busy || !A.dirty} @click=${() => saveSettings(app)}>${A.busy ? "저장 중…" : "공통과제 저장"}</button>
-      ${A.dirty ? html`<span class="note">저장하지 않은 고친 내용이 있습니다.</span>` : nothing}</div>
+      ${A.dirty ? html`<span class="note">저장하지 않은 고친 내용이 있습니다.</span>` : nothing}</div>` : wideNote("공통과제")}
     ${A.msg ? html`<div class=${A.bad ? "callout al-in" : "note"} role=${A.bad ? "alert" : "status"}>${A.msg}</div>` : nothing}
   </div></div>`;
 }
