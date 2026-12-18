@@ -489,3 +489,77 @@ Deno.test("반편성 움직임: 새학기 — 다음 학기 받기 · 배정 · 
   eq(S.log.at(-2)![1], { course_id: 9, next_course_id: 9, next_term_id: 21, rows: [{ student_id: "s1", class_id: 31 }], from: JSON.stringify([["s1", null]]) });
   eq(c.st.note, "다음 학기 반을 저장했습니다(새로 등록 0명 · 반 정함 1명).");
 });
+
+// ── 시간표·진도 움직임(model/views_ctl.ts) — 가짜 서버로
+import { planCtl, ttCtl, ttKey } from "../../web/src/areas/class/model/views_ctl.ts";
+
+Deno.test("시간표 움직임: 간략(학기 전체·한 주) · 상세(오늘이 든 달 · 반 고름) · 칸 고치기 from · 충돌 고르기", async () => {
+  let subj: number | null = 7, conflict = false;
+  const DET = (): TimetableDetail => ({ ok: true, view: "detail", classes: [{ id: 1, name: "가반" }], subjects: [{ id: 7, name: "대수", category: "수학" }, { id: 8, name: "기하", category: "수학" }], staff: [], can_edit: true,
+    rows: [{ session_id: 1, on_date: "2026-09-05", dow: 6, week: W[0], start_t: "18:00", end_t: "20:00", kind: "class", note: "", ver: 1, exam: null, cells: [{ class_id: 1, subject_id: 7, nth: 1, staff_id: null }] },
+      { session_id: 2, on_date: "2026-10-10", dow: 6, week: W[3], start_t: "18:00", end_t: "20:00", kind: "class", note: "", ver: 1, exam: null, cells: [{ class_id: 1, subject_id: subj, nth: 2, staff_id: null }] }] });
+  const S = fakeServer({
+    timetableView: (b) => (b.view === "brief" ? { ok: true, view: "brief", classes: [], periods: [], todo: { exams: [], holidays: [], no_staff: 0 } } : DET()),
+    sessionCellSave: (b) => {
+      if (conflict) return { ok: true, conflict: true, ver: 3, cell: { subject_id: 8, staff_id: null, note: "" } };
+      if (b.from !== subj) throw new Error("from 틀림");
+      subj = b.value as number | null; return { ok: true, ver: 2, cell: { subject_id: subj, staff_id: null, note: "" } };
+    },
+  });
+  const c = ttCtl({ calls: S.calls, redraw: () => {}, today: () => "2026-10-15", clock: () => "11:00" });
+  await c.open(9);
+  await c.setWeek(12);
+  eq(S.log.map((x) => x[1]), [{ term_id: 9, view: "brief" }, { term_id: 9, week_id: 12, view: "brief" }]);
+  await c.setView("detail");
+  await c.setClass(1);
+  eq(S.log.at(-1)![1], { term_id: 9, class_id: 1, view: "detail" });
+  eq([c.st.month, c.rows().map((r) => r.session_id)], ["2026-10", [2]], "오늘이 든 달");
+  c.setMonth("2026-09");
+  eq(c.rows().map((r) => r.session_id), [1]);
+  const k = ttKey(2, 1, "subject_id");
+  await c.edit(k, 8);
+  eq([S.log.at(-1), subj, c.st.saved, c.st.savedAt], [["sessionCellSave", { term_id: 9, session_id: 2, class_id: 1, field: "subject_id", value: 8, from: 7 }], 8, "saved", "11:00"]);
+  conflict = true;
+  await c.edit(k, 7);
+  eq(c.st.cells.get(k).conflict, { mine: 7, theirs: 8 });
+  conflict = false;
+  await c.resolve(k, "mine");
+  eq([S.log.at(-1)![1].from, subj], [8, 7]);
+});
+
+Deno.test("진도 움직임: 견주기·내 반 부르기 · 글/중요 저장 · 1000자 넘음 · 충돌 고르기 · 되돌리기 · 주차 추가", async () => {
+  const cur = new Map<string, { content: string; important: boolean }>();
+  let theirs = "";
+  const S = fakeServer({
+    planGrid: (b) => ({ ok: true, view: b.view, can_edit: true, weeks: [{ ...W[0], now: true }], cols: b.view === "compare" ? [{ class_id: 1, label: "가반" }] : [{ subject_id: 7, label: "대수" }],
+      cells: [...cur].map(([k, v]) => { const [w, c2, s] = k.split("|").map(Number); return { week_id: w, class_id: c2, subject_id: s, text: v.content, important: v.important, ver: 1, by: "", at: "" }; }) }),
+    currSave: (b) => {
+      const k = `${b.week_id}|${b.class_id}|${b.subject_id}`, now = cur.get(k) ?? { content: "", important: false };
+      const f = b.field as "content" | "important";
+      if (theirs && f === "content") { now.content = theirs; theirs = ""; cur.set(k, now); return { ok: true, conflict: true, ver: 5, value: now.content }; }
+      if (now[f] !== b.from) return { ok: true, conflict: true, ver: 5, value: now[f] };
+      cur.set(k, { ...now, [f]: b.value }); return { ok: true, ver: 6, value: b.value };
+    },
+    weekSave: () => ({ weeks: [] }),
+  });
+  const c = planCtl({ calls: S.calls, redraw: () => {}, today: () => "2026-09-06", clock: () => "12:00" });
+  await c.open(9, 7, 1);
+  eq(S.log[0], ["planGrid", { term_id: 9, subject_id: 7, view: "compare" }]);
+  const tk = "11|1|7|content", ik = "11|1|7|important";
+  await c.editText(tk, "1단원");
+  await c.editImp(ik, true);
+  eq([cur.get("11|1|7"), c.st.saved, c.canUndo], [{ content: "1단원", important: true }, "saved", true]);
+  await c.editText(tk, "x".repeat(1001));
+  eq(c.st.bad.get(tk), "진도는 1000자까지입니다.");
+  await c.undo();
+  eq(S.log.at(-1), ["currSave", { week_id: 11, class_id: 1, subject_id: 7, field: "important", value: false, from: true }], "마지막 저장(중요)부터");
+  theirs = "다른 글";
+  await c.editText(tk, "2단원");
+  eq(c.st.text.get(tk).conflict, { mine: "2단원", theirs: "다른 글" });
+  await c.resolveText(tk, "theirs");
+  eq([c.st.text.get(tk).shown, cur.get("11|1|7")!.content], ["다른 글", "다른 글"]);
+  await c.setView("class");
+  eq(S.log.at(-1), ["planGrid", { term_id: 9, class_id: 1, view: "class" }]);
+  await c.addWeek();
+  eq(S.log.slice(-2).map((x) => x[0]), ["weekSave", "planGrid"]);
+});
