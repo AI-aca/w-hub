@@ -21,7 +21,8 @@ export default defineConfig({
   // CI 에서만 다시 시도: 다시 해서 통과한 시험은 '흔들림'으로 따로 집계·보고한다. 모든 시도에서 실패하면 빨강.
   retries: process.env.CI ? 2 : 0,
   reporter: [[process.env.CI ? "dot" : "list"], ["json", { outputFile: RESULTS }]],
-  use: { baseURL: `${WEB}/`, viewport: { width: 1360, height: 860 }, locale: "ko-KR" },
+  // 브라우저 날짜 = 한국 날짜(서버 todayKST 와 같게). CI 기계는 UTC 라 한국 0~9시에 화면의 '오늘'이 하루 늦어 홈 카드 수와 화면 수가 어긋났다(PR 308 CI).
+  use: { baseURL: `${WEB}/`, viewport: { width: 1360, height: 860 }, locale: "ko-KR", timezoneId: "Asia/Seoul" },
   webServer: {
     // 환경 변수는 env 로 넘긴다(명령 앞 'A=b' 는 Windows cmd 에서 안 되고, Git Bash 는 '/' 를 경로로 바꾼다).
     command: `npx vite --config web/vite.config.ts --port ${WEB_PORT} --strictPort`,
