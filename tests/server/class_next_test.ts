@@ -133,13 +133,14 @@ Deno.test({ name: "nextPlace: from 충돌 · 겹침·남의 반·수강생 아�
   const n = ok200(await board({ view: "next", next_term_id: I.tB }));
   eq(n.rows.map((r: J) => [I.name[r.student.id], r.rank, r.now_class, r.next_class, r.next_paused, r.applied]),
     [["가", 1, I.P, I.W1, false, false], ["다", 2, I.Q, I.W1, true, false], ["나", 3, I.P, I.W1, false, false], ["라", 4, I.Q, I.W2, false, false]]);
-  eq(n.target.classes.map((k: J) => [k.name, k.count, k.cap]), [["W1", 3, 2], ["W2", 1, null]]);
+  eq(n.target.classes.map((k: J) => [k.name, k.count, k.cap, k.over]), [["W1", 3, 2, true], ["W2", 1, null, false]]);
   eq(n.warnings.length, 1);
 }});
 
 Deno.test({ name: "nextPreview · nextApply: 시작일 전 거절 · 등록·휴회 · 두 번 적용해도 같음 · 같은 과정 다음 학기는 새학기 줄 · 시작 뒤 옮긴 학생은 건너뜀", ...opts, fn: async () => {
   const p = ok200(await W("cv", "nextPreview", { next_term_id: I.tB }));
   eq([p.can_apply, p.summary], [true, { made: 4, moved: 0, paused: 1, same: 0, skipped: 0 }]);
+  eq([p.classes.map((k: J) => [k.name, k.count, k.cap, k.over]), p.warnings.map((w: J) => w.name)], [[["W1", 3, 2, true], ["W2", 1, null, false]], ["W1"]], "미리 보기에도 넘친 반");
   eq(p.changes.map((c: J) => [I.name[c.student_id], c.action, c.to_class, c.pause]).sort(),
     [["가", "등록", I.W1, false], ["나", "등록", I.W1, false], ["다", "등록", I.W1, true], ["라", "등록", I.W2, false]]);
   eq((await W("cv", "nextApply", { next_term_id: I.tB })).status, 403);

@@ -30,11 +30,12 @@ export async function planPrint(tx: Tx, termId: number): Promise<string> {
   const ps = await plansOf(tx, termId);
   return (await sha256(ps.map((p) => `${p.student_id}:${p.class_id ?? ""}:${p.paused ? 1 : 0}:${p.ver}`).join("|"))).slice(0, 16);
 }
-/** 반마다 예정 인원 · 정원 넘침 경고 */
+/** 반마다 예정 인원 · 정원 · 넘침(over) + 넘친 반 경고 목록. 새학기 읽기(classBoard next)·저장 응답·미리 보기가 같은 것을 돌려준다 */
 export async function planCounts(tx: Tx, courseId: number, plans: Plan[]) {
   const ks = await tx`select id::int as id, name, cap::int as cap from class.classes where course_id = ${courseId} and active order by sort, name, id`;
-  const classes = ks.map((k) => ({ id: k.id as number, name: k.name as string, cap: (k.cap as number | null) ?? null, count: plans.filter((p) => p.class_id === k.id).length }));
-  return { classes, warnings: classes.filter((k) => k.cap != null && k.count > k.cap).map((k) => ({ class_id: k.id, name: k.name, count: k.count, cap: k.cap })) };
+  const classes = ks.map((k) => ({ id: k.id as number, name: k.name as string, cap: (k.cap as number | null) ?? null, count: plans.filter((p) => p.class_id === k.id).length }))
+    .map((k) => ({ ...k, over: k.cap != null && k.count > k.cap }));
+  return { classes, warnings: classes.filter((k) => k.over).map((k) => ({ class_id: k.id, name: k.name, count: k.count, cap: k.cap })) };
 }
 
 type Change = { student_id: string; name: string; action: "등록" | "다시 수강" | "반 바꿈" | "휴회만" | "그대로" | "건너뜀"; from_class: number | null; to_class: number | null;
