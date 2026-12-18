@@ -124,8 +124,8 @@
 .dg-xq ul{margin:0;padding-left:var(--sp-5)}
 .dg-xq li{margin:var(--sp-dense) 0;line-height:1.7;font-size:var(--fs-l);color:var(--ink)}
 .dg-xf{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);margin-top:var(--sp-3);color:var(--mute);font-size:var(--fs-s)}
-@media(max-width:1099px){.dg-cells{grid-template-columns:repeat(2,1fr)}}
-@media(max-width:767px){
+@media screen and (max-width:1099px){.dg-cells{grid-template-columns:repeat(2,1fr)}}
+@media screen and (max-width:767px){
   .dg-page{padding:var(--sp-4)}
   .dg-hero{grid-template-columns:1fr;justify-items:center;padding:var(--sp-3)}
   .dg-hs{grid-template-columns:1fr;width:100%}

@@ -12,7 +12,7 @@ import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { D, type FileRow, loadStudent } from "./state";
 import { FO_REDO_ASK, jobCard, uploadCard, watchJob } from "./upload";
-import { jobBusy, openOriginal, showText } from "./recview";
+import { jobBusy, openOriginal, showText, startOnce } from "./recview";
 import { aiWhy, blockOf } from "./ailock";
 
 const mb = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)}MB` : `${Math.max(1, Math.round(n / 1024))}KB`);
@@ -37,8 +37,8 @@ export function foRecordCard(app: App, sid: string): TemplateResult {
         <td>${f.file_name}${f.file_size ? html` <span class="note">${mb(f.file_size)}</span>` : nothing}</td><td>${f.by_name || html`<span class="note">이름 없음</span>`}</td>
         <td>${f.has_text ? html`<span class="chip ok">마침</span>` : html`<span class="chip warn">안 됨</span>`}</td>
         <td style="text-align:right;white-space:nowrap">
-          ${admin && f.has_text ? html`<button class="btn sm" ?disabled=${busy || !!diagOff} @click=${() => aiScore(app, f)}>${f.diagnosed ? "다시 진단" : "진단"}</button>` : nothing}
-          ${editor && !f.has_text && f.has_file ? html`<button class="btn sm" ?disabled=${busy || !!upOff} @click=${() => reparse(app, f)}>글자로 다시 바꾸기</button>` : nothing}
+          ${admin && f.has_text ? html`<button class="btn sm" ?disabled=${busy || !!diagOff} @click=${() => void aiScore(app, f)}>${f.diagnosed ? "다시 진단" : "진단"}</button>` : nothing}
+          ${editor && !f.has_text && f.has_file ? html`<button class="btn sm" ?disabled=${busy || !!upOff} @click=${() => void reparse(app, f)}>글자로 다시 바꾸기</button>` : nothing}
           ${f.has_file ? html`<button class="btn sm" @click=${() => openOriginal(f)}>원본 보기</button>` : html`<span class="note">원본 PDF 없음</span>`}
           ${admin && f.has_text ? html`<button class="btn sm" @click=${() => showText(f)}>바꾼 글자 보기</button>` : nothing}
         </td></tr>`) : html`<tr><td colspan="5" class="empty">올린 생기부가 없습니다.</td></tr>`}
@@ -47,25 +47,27 @@ export function foRecordCard(app: App, sid: string): TemplateResult {
 }
 
 /** AI 자동 채점(관리): 이미 이 파일로 채점했으면 확인 뒤 redo */
-async function aiScore(app: App, f: FileRow): Promise<void> {
-  const redo = f.diagnosed > 0;
-  if (redo && !await ask(...FO_REDO_ASK)) return;
-  try {
-    const r = await api<{ job_id: string; running?: boolean }>("admDiagStart", { record_file_id: f.id, diagnose: true, ...(redo ? { redo: true } : {}) });
-    toast(r.running ? "이 파일은 이미 진단 중입니다. 진행 상황을 이어서 보여 드립니다." : "진단을 시작했습니다. 1~3분 걸립니다.", "ok");
-    watchJob(app, r.job_id);
-  } catch (e) {
-    toast(errMsg(e), "bad");
-    if (e instanceof ApiError && e.code === "already_diagnosed" && D.id) await loadStudent(app, D.id);
-  }
-  app.redraw();
+function aiScore(app: App, f: FileRow): Promise<void> {
+  return startOnce(app, async () => {
+    const redo = f.diagnosed > 0;
+    if (redo && !await ask(...FO_REDO_ASK)) return;
+    try {
+      const r = await api<{ job_id: string; running?: boolean }>("admDiagStart", { record_file_id: f.id, diagnose: true, ...(redo ? { redo: true } : {}) });
+      toast(r.running ? "이 파일은 이미 진단 중입니다. 진행 상황을 이어서 보여 드립니다." : "진단을 시작했습니다. 1~3분 걸립니다.", "ok");
+      watchJob(app, r.job_id);
+    } catch (e) {
+      toast(errMsg(e), "bad");
+      if (e instanceof ApiError && e.code === "already_diagnosed" && D.id) await loadStudent(app, D.id);
+    }
+  });
 }
 
-async function reparse(app: App, f: FileRow): Promise<void> {
-  try {
-    const r = await api<{ job_id: string }>("admDiagStart", { record_file_id: f.id, diagnose: false });
-    toast("글자로 바꾸기를 시작했습니다.", "ok");
-    watchJob(app, r.job_id);
-  } catch (e) { toast(errMsg(e), "bad"); }
-  app.redraw();
+function reparse(app: App, f: FileRow): Promise<void> {
+  return startOnce(app, async () => {
+    try {
+      const r = await api<{ job_id: string }>("admDiagStart", { record_file_id: f.id, diagnose: false });
+      toast("글자로 바꾸기를 시작했습니다.", "ok");
+      watchJob(app, r.job_id);
+    } catch (e) { toast(errMsg(e), "bad"); }
+  });
 }

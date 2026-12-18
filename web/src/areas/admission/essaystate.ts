@@ -116,6 +116,7 @@ export function retry(app: App, tid: number): void { E.err = ""; void load(app, 
 
 /** 저장하기(원본 #btn-save-ps): 바뀐 글·피드백을 모아 확인 → 저장. 다른 사람이 먼저 저장했으면 묻고 다시. 저장했으면 true */
 export async function save(app: App): Promise<boolean> {
+  if (E.busy) return false; // 저장·AI 시작 응답을 기다리는 중에는 새로 보내지 않는다(두 번 누름 막기)
   const d = E.data!;
   const all = items();
   const its = all.filter((i) => changed(i.key) && !blank(text(i.key)));
@@ -126,6 +127,7 @@ export async function save(app: App): Promise<boolean> {
   const msg = [its.length ? `글: ${its.map(name).join(", ")}` : "", fbs.length ? `피드백: ${fbs.map(name).join(", ")}` : "",
     empty.length ? `빈 칸으로 바꾼 문항(${empty.map(name).join(", ")})은 저장하지 않습니다.` : ""].filter(Boolean).join(" · ");
   if (!(await ask("자소서 저장", `${msg} — 저장하시겠습니까?`, "저장"))) return false;
+  if (E.busy) return false;
   const body = {
     track_id: d.track_id, base: d.base,
     items: its.map((i) => ({ school: i.school, label: i.label, content: toSave(i) })),
@@ -156,6 +158,7 @@ export async function save(app: App): Promise<boolean> {
 
 /** AI 도움받기·체크리스트 시작 → 진행 보기. 같은 글로 이미 받았으면 묻고 다시(redo) */
 export async function startAi(app: App, kind: AiKind, it: Item): Promise<void> {
+  if (E.busy) return;
   const body = { track_id: E.tid, kind, school: it.school, label: it.label, text: toSave(it) };
   E.busy = "ai"; app.redraw();
   try {

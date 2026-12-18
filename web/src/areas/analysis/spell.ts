@@ -23,15 +23,18 @@ export async function spellCheck(app: App): Promise<void> {
   const targets: SpellTarget[] = spellTargets(savedRows, fieldsOf(E.layout, E.level), E.comment, E.memo, spellOk);
   if (!targets.length) { toast("검사할 문항 내용·총평·비고가 없거나 이미 확인했습니다."); return; }
   E.busy = true; app.redraw();
+  // 이 검사가 켠 E.busy 만 한 번 푼다(두 번 풀어 그사이 다른 작업이 켠 잠금까지 풀지 않게).
+  let released = false;
+  const release = () => { if (released) return; released = true; E.busy = false; app.redraw(); };
   try {
     const p = await api<{ disabled?: boolean }>("anaSpell", { items: [] });
     A.ai = !p.disabled;
-    if (p.disabled) { toast("AI 키가 설정되지 않아 존칭·오타 검사를 할 수 없습니다."); E.busy = false; app.redraw(); return; }
+    if (p.disabled) { toast("AI 키가 설정되지 않아 존칭·오타 검사를 할 수 없습니다."); release(); return; }
   } catch { /* 아래 본 호출에서 처리 */ }
 
   const st = { phase: "wait" as "wait" | "err" | "list", err: "", fixes: [] as Fix[], cancelled: false, applying: false };
   const byId = new Map(targets.map((t) => [t.id, t]));
-  const doneClose = (close: () => void) => { st.cancelled = true; close(); E.busy = false; app.redraw(); };
+  const doneClose = (close: () => void) => { st.cancelled = true; close(); release(); };
 
   const applyAll = async (close: () => void) => {
     if (st.applying) return;
@@ -88,7 +91,7 @@ export async function spellCheck(app: App): Promise<void> {
           if (st.fixes.every((x) => x.choice)) void applyAll(close);
         }}>${c === "fix" ? "정정" : "그대로 두기"}</button>`)}</div></div>`)}
     </div>${btns}`;
-  }, { leave: savingLeave(() => st.applying) });
+  }, { leave: savingLeave(() => st.applying), onClose: () => { st.cancelled = true; if (!st.applying) release(); } }); // 반영 중이면 applyAll 끝의 doneClose 가 푼다
 
   try {
     const r = await api<{ disabled?: boolean; fixes: Fix[] }>("anaSpell", { items: targets.map((t) => ({ id: t.id, text: t.text, honor: !!t.honor })) });

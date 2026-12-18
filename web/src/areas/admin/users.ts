@@ -151,10 +151,10 @@ function editUser(app: App, u: User | null): void {
     editUser(app, fresh ?? null);
   };
   const del = async (close: () => void, redraw: () => void) => {
-    if (!u) return;
+    if (!u || busy) return;
     // 지울 수 없는 원장 계정은 확인 창을 띄우지 않고 창 안에서 까닭을 알린다(SV6). 까닭(guard)은 같은 안내 카드 안에 이어서 보인다
     if (guard) { err = { msg: "삭제할 수 없습니다.", field: "" }; redraw(); showErr(dlg, err); return; }
-    if (!(await ask("계정 삭제", `${u.email} 계정을 삭제할까요? 이 사람이 입력한 자료는 남습니다.`, "삭제"))) return;
+    if (!(await ask("계정 삭제", `${u.email} 계정을 삭제할까요? 이 사람이 입력한 자료는 남습니다.`, "삭제")) || busy) return;
     // 창을 연 뒤 다른 창이 이 계정을 바꿨으면 서버가 지우지 않고 알린다(검수 R-13)
     busy = true; redraw();
     try { await api("userDelete", { email: u.email, stamp }); toast("삭제했습니다.", "ok"); close(); await loadUsers(app); } catch (e) { fail(e, redraw); } finally { busy = false; redraw(); }
@@ -187,7 +187,7 @@ function editUser(app: App, u: User | null): void {
         ${d.areas.filter((a) => a.workspace_id === w.id).sort((a, b) => areaRank(a.area) - areaRank(b.area) || a.sort - b.sort).map((a) => row(a, redraw))}</div>`)}
       <p class="note" style="margin-bottom:0">열람 = 보기만 · 입력 = 입력·수정 · 관리 = 보관·설정까지. 센터를 고르면 그 센터 학생만 보입니다.</p>
     </div>
-    <div class="df">${u ? html`<button class="btn bad" style="margin-right:auto" @click=${() => del(close, redraw)}>삭제</button>` : nothing}
+    <div class="df">${u ? html`<button class="btn bad" style="margin-right:auto" ?disabled=${busy} @click=${() => del(close, redraw)}>삭제</button>` : nothing}
       <button class="btn" @click=${cancel}>취소</button><button class="btn pri" ?disabled=${busy} @click=${() => save(close, redraw)}>저장</button></div>`;
   }, { dirty: () => shot() !== snap, leave: savingLeave(() => busy) });
 }

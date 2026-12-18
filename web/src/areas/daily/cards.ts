@@ -14,7 +14,7 @@ import { grow } from "../../shared/ui/textbox";
 import { dt, errMsg, mdw, nw, openDialog, openHelp, savingLeave, toast } from "../../shared/ui/ui";
 import { type App, can, wsName } from "../../shell/app";
 import { chainWhy, mko, sideOf, unlockMsg } from "./period";
-import { closePre, convertPre, restoreEntry, restoreExpense } from "./save";
+import { closePre, convertPre, onceBusy, restoreEntry, restoreExpense } from "./save";
 import { sendKeys } from "../../shared/core/resend";
 import { type Counts, COURSE_KO, D, type DayResp, type EntryOut, loadDay, NAV, type Report, type Type, TYPE_KO } from "./state";
 
@@ -68,7 +68,7 @@ export const dayCountCard = (d: DayResp): TemplateResult =>
 /** 마감을 푼 달을 보는 동안의 한 줄(일별·월별): 고친 뒤 다시 마감하도록(12-15 확인 검수 낮음 3). 다시 마감은 관리자만 */
 export function reopenedNote(admin: boolean, close: () => void): TemplateResult {
   return html`<div class="daily-lock" role="note" data-testid="daily-reopened">이 달은 마감이 풀려 있습니다 — ${admin
-    ? html`고친 뒤 <button class="btn sm" @click=${close}>다시 마감</button>`
+    ? html`고친 뒤 <button class="btn sm" ?disabled=${onceBusy()} @click=${close}>다시 마감</button>`
     : "고친 뒤 관리자가 다시 마감합니다."}</div>`;
 }
 
@@ -97,8 +97,8 @@ export function pendingCard(app: App, d: DayResp, ed: boolean): TemplateResult {
     const why = dayWhy || (early ? `가등록한 날(${mdw(p.day)})이 지금 보는 날짜보다 뒤라 바꿀 수 없습니다` : "");
     return html`<tr>
       <td>${nw(mdw(p.day))}</td><td>${p.student_name}</td>
-      ${pe ? html`<td><div class="daily-pact"><button class="btn sm" ?disabled=${!!why} title=${why} aria-label=${`${p.student_name} 등록으로 바꾸기`} @click=${() => void convertPre(app, p)}>등록으로 바꾸기</button>
-        <button class="btn sm" aria-label=${`${p.student_name} 오지 않음`} @click=${() => void closePre(app, p)}>오지 않음</button>
+      ${pe ? html`<td><div class="daily-pact"><button class="btn sm" ?disabled=${!!why || onceBusy()} title=${why} aria-label=${`${p.student_name} 등록으로 바꾸기`} @click=${() => void convertPre(app, p)}>등록으로 바꾸기</button>
+        <button class="btn sm" ?disabled=${onceBusy()} aria-label=${`${p.student_name} 오지 않음`} @click=${() => void closePre(app, p)}>오지 않음</button>
 </div></td>` : nothing}
       <td>${p.course ? COURSE_KO[p.course] : ""}</td><td>${p.school_name}</td><td>${p.grade ? `${p.grade}학년` : ""}</td><td>${p.class_name}</td>
     </tr>`;
@@ -108,7 +108,7 @@ export function pendingCard(app: App, d: DayResp, ed: boolean): TemplateResult {
     <div class="cb">
       ${pe && dayWhy && rows.length ? html`<p class="note daily-why" role="note" data-testid="daily-pre-why">${dt(`‘등록으로 바꾸기’가 꺼져 있습니다. ${dayWhy} ‘오지 않음’은 됩니다.`)}</p>` : nothing}
       ${pe && !dayWhy && ed && rows.some((p) => d.day < p.day) ? html`<p class="note daily-why" role="note">${dt(`‘등록으로 바꾸기’가 꺼진 학생은 가등록한 날이 지금 보는 날짜(${mdw(d.day)})보다 뒤입니다. 가등록한 날이나 그 뒤 날짜로 옮겨 바꾸세요.`)}</p>` : nothing}
-      ${undo ? html`<div class="daily-undo" role="status">${undo.msg}<button class="btn sm" @click=${() => void undo.run()}>되돌리기</button></div>` : nothing}
+      ${undo ? html`<div class="daily-undo" role="status">${undo.msg}<button class="btn sm" ?disabled=${onceBusy()} @click=${() => void undo.run()}>되돌리기</button></div>` : nothing}
       ${rows.length ? html`<div class="tbox"><table class="t" aria-label="등록 대기">
         <thead><tr><th>가등록한 날</th><th>학생</th>${pe ? html`<th>처리</th>` : nothing}<th>유형</th><th>학교</th><th>학년</th><th>학급</th></tr></thead>
         <tbody>${rows.map(line)}</tbody></table></div>` : html`<div class="note">등록 대기 중인 가등록 학생이 없습니다.</div>`}
@@ -126,9 +126,9 @@ export function deletedCard(app: App, d: DayResp, ed: boolean): TemplateResult |
     ${D.showDeleted ? html`<div class="cb"><div class="tbox"><table class="t" aria-label="삭제한 줄">
       <thead><tr><th>무엇</th><th>구분</th><th>학생·내용</th><th>금액</th>${ed ? html`<th></th>` : nothing}</tr></thead>
       <tbody>${e.map((o) => html`<tr><td>그날 줄</td><td>${TYPE_KO[o.type as Type]}</td><td>${o.student_name}</td><td>${o.amount == null ? "" : `${n(o.amount)}원`}</td>
-        ${ed ? html`<td><button class="btn sm" ?disabled=${!!chain && !!sideOf(o.type)} title=${chain && sideOf(o.type) ? chain : ""} aria-label=${`${o.student_name} 되살리기`} @click=${() => void restoreEntry(app, o)}>되살리기</button></td>` : nothing}</tr>`)}
+        ${ed ? html`<td><button class="btn sm" ?disabled=${(!!chain && !!sideOf(o.type)) || onceBusy()} title=${chain && sideOf(o.type) ? chain : ""} aria-label=${`${o.student_name} 되살리기`} @click=${() => void restoreEntry(app, o)}>되살리기</button></td>` : nothing}</tr>`)}
       ${x.map((o) => html`<tr><td>비용 지출</td><td>${o.method}</td><td data-wrap>${o.note}</td><td>${n(o.amount)}원</td>
-        ${ed ? html`<td><button class="btn sm" aria-label=${`비용 ${o.method} 되살리기`} @click=${() => void restoreExpense(app, o)}>되살리기</button></td>` : nothing}</tr>`)}</tbody>
+        ${ed ? html`<td><button class="btn sm" ?disabled=${onceBusy()} aria-label=${`비용 ${o.method} 되살리기`} @click=${() => void restoreExpense(app, o)}>되살리기</button></td>` : nothing}</tr>`)}</tbody>
     </table></div></div>` : nothing}</div>`;
 }
 

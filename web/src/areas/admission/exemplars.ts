@@ -12,7 +12,7 @@ import { admHref } from "../../shared/core/route";
 import { saveState, type SaveSt } from "../../shared/ui/save_state";
 import { deniedMain } from "../../shell/denied";
 import { filePick } from "../../shared/ui/file_pick";
-import { ask, errMsg, every, leavingPage, loopAlive, openDialog, savingLeave, toast, ymd } from "../../shared/ui/ui";
+import { ask, busyFlag, errMsg, every, leavingPage, loopAlive, openDialog, savingLeave, toast, ymd } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import { type App, can } from "../../shell/app";
 import { head } from "../../shell/layout";
@@ -325,14 +325,14 @@ function savedCard(wide: boolean): TemplateResult {
       <tbody>${X.rows.length ? X.rows.map((x) => html`<tr>
         <td style="width:140px;font-size:13px">${CAT_KO[x.category] ?? x.category}</td><td class="note" style="white-space:nowrap">${OUT_KO[x.outcome] ?? "기존 요약"}</td>
         <td data-wrap style="font-size:13.5px">${X.newIds.has(x.id) ? html`<b style="color:var(--ok);font-size:12px">신규</b> ` : nothing}${x.content}</td>
-        <td style="width:130px;text-align:right;white-space:nowrap">${wide ? html`<button class="btn sm" @click=${() => openEx(x)}>수정</button> <button class="btn sm" @click=${() => del(x)}>삭제</button>` : nothing}</td></tr>`) : !X.sLoaded ? html`<tr><td colspan="4">${X.sErr ? failHere(X.sErr, () => { X.sErr = ""; X.sLoaded = false; flow.redraw(); }) : html`<span class="note">불러오는 중…</span>`}</td></tr>` : html`<tr><td colspan="4" class="note">없음</td></tr>`}</tbody></table></div>
+        <td style="width:130px;text-align:right;white-space:nowrap">${wide ? html`<button class="btn sm" @click=${() => openEx(x)}>수정</button> <button class="btn sm" ?disabled=${ROW.busy} @click=${() => del(x)}>삭제</button>` : nothing}</td></tr>`) : !X.sLoaded ? html`<tr><td colspan="4">${X.sErr ? failHere(X.sErr, () => { X.sErr = ""; X.sLoaded = false; flow.redraw(); }) : html`<span class="note">불러오는 중…</span>`}</td></tr>` : html`<tr><td colspan="4" class="note">없음</td></tr>`}</tbody></table></div>
     ${X.more ? html`<div style="margin-top:8px"><button class="btn sm" @click=${() => loadSaved(true).catch((e) => { X.sErr = errMsg(e); flow.redraw(); })}>150건 더 보기</button></div>` : nothing}
   </div></div>`;
 }
 const openEx = (x: ExRow) => openExEdit(x, X, () => loadSaved());
 async function del(x: ExRow): Promise<void> {
-  if (!await ask("사례 삭제", "이 사례를 삭제할까요? 삭제하면 되돌릴 수 없습니다.", "삭제")) return;
-  try { await api("admExDelete", { id: x.id }); toast("삭제했습니다.", "ok"); await Promise.all([loadSaved(), loadFiles()]); } catch (e) { toast(errMsg(e), "bad"); }
+  if (ROW.busy || !await ask("사례 삭제", "이 사례를 삭제할까요? 삭제하면 되돌릴 수 없습니다.", "삭제")) return;
+  try { await ROW.run(() => flow.redraw(), async () => { await api("admExDelete", { id: x.id }); toast("삭제했습니다.", "ok"); await Promise.all([loadSaved(), loadFiles()]); }); } catch (e) { toast(errMsg(e), "bad"); }
 }
 // ── ④ 보관된 원본 PDF ─────────────────────────────────────────────
 function filesCard(wide: boolean): TemplateResult {
@@ -348,10 +348,10 @@ function filesCard(wide: boolean): TemplateResult {
         <td style="text-align:right;white-space:nowrap">
           <button class="btn sm" @click=${() => openPdf(f)}>생기부 보기</button>
           ${!wide ? nothing : f.status === "active" ? html`
-            ${parseBad(f) ? html`<button class="btn sm" ?disabled=${!!f.job_id || !!parseOff()} @click=${() => reparse(f)}>글자로 다시 바꾸기</button>` : nothing}
+            ${parseBad(f) ? html`<button class="btn sm" ?disabled=${!!f.job_id || !!parseOff() || ROW.busy} @click=${() => reparse(f)}>글자로 다시 바꾸기</button>` : nothing}
             ${canPick(f) ? html`<button class="btn sm" ?disabled=${X.xPhase === "run" || !!f.job_id || !!extractOff()} @click=${() => reextract(f)}>다시 추출</button>` : nothing}
             <button class="btn sm" @click=${() => rename(f)}>이름·학교 고치기</button>
-            <button class="btn sm" @click=${() => hide(f, true)}>숨기기</button>` : html`<button class="btn sm" @click=${() => hide(f, false)}>다시 보이기</button>`}
+            <button class="btn sm" ?disabled=${ROW.busy} @click=${() => hide(f, true)}>숨기기</button>` : html`<button class="btn sm" ?disabled=${ROW.busy} @click=${() => hide(f, false)}>다시 보이기</button>`}
         </td></tr>`) : html`<tr><td colspan="6" class="note">${!X.loaded ? (X.loadErr ? "파일 목록을 받지 못했습니다(위 ②의 [다시 시도])" : "불러오는 중…") : X.showHidden ? "숨긴 파일이 없습니다." : "보관 중인 파일이 없습니다."}</td></tr>`}</tbody></table></div>
     <p class="note" style="margin:8px 0 0">[숨기기]는 원본 PDF와 바꾼 글자를 지우지 않고 목록에서만 뺍니다. 이 파일에서 저장한 사례는 그대로 남아 계속 쓰입니다.</p>
   </div></div>`;
@@ -368,19 +368,19 @@ async function reextract(f: ExFile): Promise<void> {
   if (didExtract(f) && !await ask("다시 추출", `이 파일은 이미 추출했습니다(저장된 사례 ${f.cases}건). 다시 추출하면 AI 요금이 한 번 더 들고, 이미 있는 사례와 겹치는 문장은 저장하지 않습니다. 다시 추출할까요?`, "다시 추출")) return;
   await extractStart([f]);
 }
+const ROW = busyFlag(); // 줄 단추(삭제·숨기기·다시 보이기·글자로 다시 바꾸기): 응답·목록 다시 읽기 동안 다시 누르지 못하게(?disabled=${ROW.busy})
 async function reparse(f: ExFile): Promise<void> {
   try {
-    const r = await api<{ job_id: string }>("admExParseStart", { file_id: f.id });
-    toast("글자로 바꾸기를 다시 시작했습니다.", "ok");
-    await loadFiles();
+    const r = await ROW.run(() => flow.redraw(), async () => { const s = await api<{ job_id: string }>("admExParseStart", { file_id: f.id }); await loadFiles(); return s; });
+    if (!r) return; toast("글자로 바꾸기를 다시 시작했습니다.", "ok");
     const j = await waitJob(r.job_id, () => {}, "admExJobGet");
     toast(j.status === "done" ? "글자로 바꾸기를 마쳤습니다." : j.error || j.message, j.status === "done" ? "ok" : "bad");
     await loadFiles();
   } catch (e) { toast(errMsg(e), "bad"); }
 }
 async function hide(f: ExFile, on: boolean): Promise<void> {
-  if (on && !await ask("파일 숨기기", `${nameOf(f)} 파일을 목록에서 숨길까요? 원본 PDF와 바꾼 글자는 지우지 않으며, '숨긴 파일 보기'에서 다시 보이게 할 수 있습니다. 이 파일에서 저장한 사례 ${f.cases}건은 그대로 남습니다.`, "숨기기")) return;
-  try { await api("admExFileArchive", { file_id: f.id, archived: on }); await loadFiles(); } catch (e) { toast(errMsg(e), "bad"); }
+  if (ROW.busy || (on && !await ask("파일 숨기기", `${nameOf(f)} 파일을 목록에서 숨길까요? 원본 PDF와 바꾼 글자는 지우지 않으며, '숨긴 파일 보기'에서 다시 보이게 할 수 있습니다. 이 파일에서 저장한 사례 ${f.cases}건은 그대로 남습니다.`, "숨기기"))) return;
+  try { await ROW.run(() => flow.redraw(), async () => { await api("admExFileArchive", { file_id: f.id, archived: on }); await loadFiles(); }); } catch (e) { toast(errMsg(e), "bad"); }
 }
 function rename(f: ExFile): void {
   const v = { person: f.display_name, school: f.school_name, outcome: f.outcome, err: "" };

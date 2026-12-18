@@ -91,7 +91,7 @@ table.t.ds-st,.ds-full table.t{width:100%}
 .ds-st th small{font-size:var(--fs-xs);font-weight:400;color:var(--mute)}
 .ds-sum{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-4);margin:0 0 var(--sp-2);padding:var(--sp-2) var(--sp-3);border:1px solid var(--line);border-radius:var(--r-m);background:var(--panel)}
 .ds-sum .nw{white-space:nowrap;margin-right:var(--sp-2)}
-.ds-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:var(--sp-3)}
+.ds-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:var(--sp-3)}
 /* 설정 › AI 지시문 */
 .diag-ta{width:100%;min-height:160px;margin-top:var(--sp-2);border:1px solid var(--input-line);border-radius:var(--r-m);padding:var(--sp-dense) var(--sp-2);background:var(--panel);font-family:inherit;font-size:var(--fs-s);outline:0}
 .diag-ta:focus{border-color:var(--input-focus);box-shadow:var(--sh-ring)}
