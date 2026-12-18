@@ -22,10 +22,11 @@ export const ADM_MENUS: Record<string, MenuGuide> = {
       { text: "창 위 [교사용]·[점수 근거]로 종류를 바꿉니다. 교사용과 점수 근거는 학부모에게 보여 주거나 전달하지 않습니다.", clip: "r-rep-2", go: to("record") },
       { text: "[학부모용]으로 돌아와 [인쇄]·[PDF로 저장]으로 뽑습니다(교사용은 인쇄하지 않습니다). ✕·Esc 로 닫으면 보던 목록 그대로입니다.", clip: "r-rep-3", go: to("record") },
     ] },
-    { id: "r-ex", title: "합격 사례 올리고 추출하기", ws: "weiz", need: { area: ADM, role: "admin" }, steps: [
-      { text: "왼쪽 [합격 사례 올리기]를 누릅니다. ① 에서 [합격 구분]을 고르고 [PDF 고르기]로 같은 구분의 합격자 생기부를 고른 뒤 [올리기]를 누릅니다(글자로 바꾸기까지만).", clip: "r-ex-1", go: to("record", "exemplars") },
-      { text: "② 에서 추출할 파일을 고르거나 [전체 고르기]를 누르고 [고른 N건 추출]을 누르면 예시 문장·명칭이 뽑혀 고르는 단계 없이 바로 저장됩니다.", clip: "r-ex-2", go: to("record", "exemplars") },
-      { text: "③ 저장된 합격 사례에서 [분류]·[내용 검색]으로 찾아 확인하고, 잘못 뽑힌 것은 고치거나 지웁니다. ④ 의 원본 PDF 는 [숨긴 파일 보기]로 숨긴 것까지 봅니다.", clip: "r-ex-3", go: to("record", "exemplars") },
+    // 항목 169: 합격 사례는 손으로 올리지 않는다 — 지원·합격 최종 합격으로 자동 등록, 왼쪽 [합격 사례]는 보기 전용
+    { id: "r-ex", title: "합격 사례 보기", ws: "weiz", need: { area: ADM, role: "admin" }, steps: [
+      { text: "왼쪽 [합격 사례]를 누릅니다. 지원·합격에서 영재학교·과학고 최종 합격을 고르면 그 학생이 올린 생기부가 자동으로 이 목록에 들어옵니다(손으로 올리지 않습니다).", clip: "r-ex-1", go: to("record", "cases") },
+      { text: "이 기능 전에 합격을 적은 학생은 머리의 [이미 합격한 학생 채우기]로 한 번에 등록합니다. 몇 명인지 먼저 알려 주고, 문장 뽑기(AI)는 줄마다 따로 합니다.", clip: "r-ex-2", go: to("record", "cases") },
+      { text: "줄의 [원본 보기]를 누르면 원본 PDF 가 창 안에 열립니다. [어디서]로 초기 사례와 자동 사례를 나눠 봅니다.", clip: "r-ex-3", go: to("record", "cases") },
     ] },
   ] },
   essay: { name: "자소서", tasks: [

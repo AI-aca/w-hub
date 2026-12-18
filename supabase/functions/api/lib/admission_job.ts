@@ -23,6 +23,7 @@ import { AREA, isForeign, RECORD_BUCKET, scoringOf } from "./admission_scope.ts"
 import { EX_KEYS, exExtract, exParse, exSave } from "./admission_exjob.ts";
 import { EXEMPLAR_BUCKET } from "./admission_exemplar.ts";
 import { FO_KEYS, FO_PROMPT_WHERE, foScore } from "./admission_foai.ts";
+import { exAutoForStudent, inPool } from "./admission_exauto.ts";
 
 /** ex_parse·ex_extract = 합격 사례 파일(6-6, 대상 = exemplar_file_id, 학생 없음 — 관리만 보는 admExJobGet 으로 진행 확인)
  *  record_fo = 외고·국제고(작업공간 B) 생기부 AI 자동 채점(7-D, 단계 fo_score — lib/admission_foai.ts) */
@@ -226,10 +227,13 @@ async function parse(ws: string, t: JobTarget, by: string, until: number) {
   if (new TextDecoder().decode(buf.subarray(0, 1024)).indexOf("%PDF-") < 0) fail("올린 파일이 PDF가 아닙니다. 생기부 PDF 파일을 다시 올려 주세요.");
   const hash = await sha256Bytes(buf);
   const { text } = await geminiPdf(prep.key, buf, prep.prompt, until);
-  await db(async (tx) => {
+  const claims = await db(async (tx) => {
     await tx`update admission.record_files set parsed_text = ${text}, parsed_at = now(), file_size = ${buf.length}, sha256 = ${hash} where id = ${t.record_file_id}`;
     await log(tx, by, "생기부 글자로 바꾸기", { student_id: t.student_id, record_file_id: t.record_file_id, chars: text.length }, ws, AREA);
+    // 이미 최종 합격으로 적힌 학생이면 이 생기부로 합격 사례를 자동 등록(항목 169 — 합격을 먼저 넣고 생기부를 나중에 올린 경우)
+    return await exAutoForStudent(tx, ws, t.student_id, by);
   });
+  for (const c of claims) void startStep(c);
   return { chars: text.length };
 }
 
@@ -277,7 +281,7 @@ async function advise(ws: string, diagId: number, by: string, until: number, onl
       const [d] = await tx`select stage, scores_json, extracted_json from admission.diagnoses where id = ${diagId}`;
       if (!d) fail("진단을 찾지 못했습니다.");
       const key = await aiKey(tx), p = await promptsOf(tx, ws, ["advice"]);
-      const rows = await tx`select category, content from admission.exemplars where workspace_id = ${ws} order by created_at desc, id desc limit 20000`;
+      const rows = await tx`select e.category, e.content from admission.exemplars e where e.workspace_id = ${ws} and ${inPool(tx)} order by e.created_at desc, e.id desc limit 20000`; // 보관된 자동 사례 문장은 빼고(항목 169)
       const pool: Record<string, unknown[]> = {};
       for (const r of rows) (pool[r.category] ??= []).push(r.content);
       return { d, key, tpl: p.advice ?? "", pool };

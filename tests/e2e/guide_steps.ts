@@ -1301,23 +1301,18 @@ export const TASKS: Task[] = [
     },
   } },
   { id: "r-ex", prep: (p) => go(p, `/#/${WS}/record`), steps: {
+    // 항목 169: 보기 전용 '합격 사례'(excases.ts). [채우기]·[원본 보기]는 가리키기만(채우기는 자료를 바꾸고, 원본은 저장소 주소가 필요)
     "r-ex-1": async (p) => {
       await click(p, side(p, ui("r-ex-1", 0)));
       await expect(p.getByRole("heading", { name: ui("r-ex-1", 0), exact: true })).toBeVisible(LOAD);
-      const sel = p.getByLabel(ui("r-ex-1", 1), { exact: true });
-      await point(p, sel); await sel.selectOption({ index: 1 }); await rest(p, 700);
-      await pickPdf(p, p.getByRole("button", { name: ui("r-ex-1", 2), exact: true }).first(), "가상 합격자.pdf");
-      await point(p, p.getByRole("button", { name: ui("r-ex-1", 3), exact: true }));
+      await expect(p.getByRole("table", { name: "합격 사례" })).toBeVisible(LOAD);
     },
     "r-ex-2": async (p) => {
-      await click(p, p.getByRole("button", { name: ui("r-ex-2", 0), exact: true }));
-      await point(p, p.getByRole("button", { name: ui("r-ex-2", 1, 1), exact: true }));
+      await point(p, p.getByRole("button", { name: ui("r-ex-2", 0), exact: true }));
     },
     "r-ex-3": async (p) => {
-      await choose(p, p.getByLabel(ui("r-ex-3", 0), { exact: true }), "sci_research");
-      await type(p, p.getByLabel(ui("r-ex-3", 1), { exact: true }), "빛");
-      await expect(p.getByText("가상 탐구 문장으로 빛의 굴절을 실험함")).toBeVisible(LOAD);
-      await point(p, p.getByLabel(ui("r-ex-3", 2), { exact: true }));
+      await point(p, p.getByRole("table", { name: "합격 사례" }).getByRole("button", { name: ui("r-ex-3", 0), exact: true }).first());
+      await point(p, p.getByLabel(ui("r-ex-3", 1), { exact: true }));
     },
   } },
   { id: "e-edit", prep: (p) => go(p, `/#/${WS}/record`), steps: {

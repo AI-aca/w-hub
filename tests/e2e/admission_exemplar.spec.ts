@@ -83,15 +83,15 @@ test("준비: 입시 영역 켜기(시험 DB 만)·가짜 AI 설정·계정(입�
 
 test("권한: 입력은 합격 사례 탭이 없고 주소로 와도 막힘", async ({ page }) => {
   await open(page, "ex-ed@test.kr", "/#/weiz/record/exemplars");
-  await expect(tabs(page)).toHaveText(["생기부 진단", "생기부 일괄 올리기·진단"]);
+  await expect(tabs(page)).toHaveText(["생기부 진단", "생기부 일괄 올리기·진단", "올리기·진단 기록"]);
   await expect(page.getByTestId("denied")).toContainText("‘합격 사례’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다."); // 공용 권한 안내(6-C)
 });
 
 test("① 업로드(관리): 파일명에서 합격자 이름 → 고치기 → 두 개씩 업로드 → 학교를 못 찾은 파일은 ④에서 넣으라는 안내 (저장소·작업은 가짜 응답)", async ({ page }) => {
   const seen: string[] = [];
   await open(page, "ex-ad@test.kr", "/#/weiz/record/exemplars");
-  await expect(tabs(page)).toHaveText(["생기부 진단", "생기부 일괄 올리기·진단", "합격 사례 올리기", "생기부 설정"]);
-  await expect(tabs(page).filter({ hasText: "합격 사례" })).toHaveClass(/on/);
+  // 항목 169: 손으로 올리는 화면은 왼쪽 목록에서 뺐다(주소로만 열림 — 초기 사례 고치기가 필요할 때를 위해 남김). 왼쪽 목록은 '합격 사례'(보기 전용)
+  await expect(tabs(page)).toHaveText(["생기부 진단", "합격 사례", "생기부 일괄 올리기·진단", "올리기·진단 기록", "생기부 설정"]);
   await page.route(`${WEB}/__fake_store/**`, (r: Route) => { seen.push("PUT"); return r.fulfill({ status: 200, body: "{}" }); });
   let n = 0;
   await page.route(API, async (r: Route) => {

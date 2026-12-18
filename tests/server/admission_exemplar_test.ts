@@ -153,7 +153,7 @@ Deno.test({ name: "추출: 뽑기 → 걸러서 바로 저장(생기부에 없�
   const j = await waitJob(st.job_id);
   eq([j.status, j.kind, j.steps, j.message, j.result.added, j.result.skipped, j.result.keep, "cand" in j.result], ["done", "ex_extract", 2, "추출을 마쳤습니다: 5건 저장", 5, 0, "skipped", false]);
   eq(AI.calls.map((c) => c.kind).sort(), ["A1", "A2", "A3"], "근거 뽑기 3번(내신 관문 지시문은 안 씀), 거르기 지시문이 없으면 거르지 않음");
-  ok(AI.calls.every((c) => c.text.startsWith("가상 공통 지시") && c.text.includes("2학년 2학기까지 완료")), "공통 + 영역 지시문 + 3학년 1학기 시점 안내");
+  ok(AI.calls.every((c) => c.text.startsWith("가상 공통 지시") && c.text.includes("3학년 1학기까지 완료")), "공통 + 영역 지시문 + 3학년 1학기 시점 안내(과학고 합격 = 3학년 1학기까지, 항목 169)");
   const rows = await sql`select category, kind, outcome, content, file_id::int as file_id, created_by from admission.exemplars order by id`;
   eq(rows.map((r) => [r.category, r.kind, r.content]), [
     ["sci_research", "text", "가상 탐구 문장으로 물의 끓는점을 조사함"], ["math_research", "text", S2], ["seteuk_math", "text", S5], ["behavior_gifted", "text", S6], ["clubs", "name", "가상 과학 동아리"],

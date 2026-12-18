@@ -11,7 +11,8 @@ import type { Tx } from "../../lib/db.ts";
 import { sameVer } from "../../lib/scope.ts";
 import { fail, str } from "../../lib/util.ts";
 import { ensureBucket, fileSize, safePath, signUpload, signView } from "../../lib/storage.ts";
-import { admWideOnly, AREA, onlyWeizAdm, VIEW_SECONDS } from "../../lib/admission_scope.ts";
+import { admWideOnly, AREA, centerIds, onlyWeizAdm, VIEW_SECONDS } from "../../lib/admission_scope.ts";
+import { exAutoSync } from "../../lib/admission_exauto.ts";
 import { claimStep, type Claim, exBlock, exReady, newExJob, registerExemplar, startStep } from "../../lib/admission_job.ts";
 import { softBlock } from "../../lib/admission_ai.ts";
 import { EX_DOC_MIN, EXEMPLAR_BUCKET } from "../../lib/admission_exemplar.ts";
@@ -40,8 +41,10 @@ type AddPrep = { path: string; outcome: string; person: string; school: string; 
 
 /** 파일 한 줄(관리만, 같은 작업공간) */
 async function fileOf(tx: Tx, ws: string, id: unknown) {
-  const [f] = await tx`select id::int as id, outcome, display_name, school_name, storage_bucket, storage_path, status, parse_status,
-      coalesce(length(parsed_text), 0)::int as chars from admission.exemplar_files where id = ${idIn(id, "파일")} and workspace_id = ${ws}`;
+  // 자동 사례(항목 169)는 글자를 복사하지 않으므로 가리키는 학생 생기부의 글자 수
+  const [f] = await tx`select f.id::int as id, f.outcome, f.display_name, f.school_name, f.storage_bucket, f.storage_path, f.status, f.parse_status, f.source,
+      coalesce(length(coalesce(f.parsed_text, r.parsed_text)), 0)::int as chars
+    from admission.exemplar_files f left join admission.record_files r on r.id = f.record_file_id where f.id = ${idIn(id, "파일")} and f.workspace_id = ${ws}`;
   if (!f) fail("없는 합격 사례 파일입니다.", 404, "not_found");
   return f;
 }
@@ -191,9 +194,13 @@ export default [
   defineAction({
     // 원본 PDF 보기: 10분 주소. 내려받는 이름에도 합격자 이름을 넣지 않는다(파일 번호만)
     name: "admExFileUrl", who: { area: AREA, need: "admin" },
-    run: async ({ tx, ws, me, body: b }) => {
+    run: async ({ tx, ws, me, body: b, access }) => {
       onlyWeizAdm(ws); // 합격 사례 = 작업공간 A만(54번 E-12)
       const f = await fileOf(tx, ws, b.file_id);
+      // 자동 사례(항목 169)는 학생 생기부를 가리킨다 — 센터 제한 관리는 맡은 센터 학생 것만
+      const ids = centerIds(access!);
+      if (ids && f.source === "auto" && !(await tx`select 1 from admission.exemplar_files x join people.student_tracks t on t.id = x.track_id join people.students s on s.id = t.student_id
+          where x.id = ${f.id} and s.center_id = any(${ids}::int[])`).length) fail("맡은 센터 학생의 생기부가 아닙니다.", 403, "forbidden");
       await log(tx, me.email, "합격 사례 원본 보기", { file_id: f.id }, ws, AREA);
       return { bucket: f.storage_bucket, path: f.storage_path };
     },
@@ -276,6 +283,71 @@ export default [
       if (!e) fail("없는 사례입니다.", 404, "not_found");
       await log(tx, me.email, "합격 사례 삭제", { id, category: e.category }, ws, AREA);
       return { ok: true };
+    },
+  }),
+
+  defineAction({
+    // 합격 사례 보기(항목 169, 왼쪽 목록 '합격 사례' — 보기 전용, 올리기 없음): 사례 파일(초기·손으로 올림·자동) + 최종 합격인데 자동 사례가 아직 없는 학생.
+    //   이름은 센터 제한 없는 관리만 본다(센터 제한 관리는 이름 칸이 빈 값 — 다른 센터 학생 이름이 보이지 않게). 상태는 화면이 칸으로 만든다
+    name: "admExView", who: { area: AREA, need: "admin" },
+    run: async ({ tx, ws, access }) => {
+      onlyWeizAdm(ws);
+      const wide = centerIds(access!) === null;
+      const files = await tx`
+        -- 어디서: 옛 사이트에서 옮긴 줄은 legacy_key 로도 가린다(0039 뒤에 옮기기 도구가 다시 넣은 줄은 source 가 기본값 manual 이라)
+        select f.id::int as id, case when f.source = 'auto' then 'auto' when f.legacy_key is not null then 'legacy' else f.source end as source,
+               f.outcome, f.status, f.school_name, f.created_at, f.parse_status, t.school_year,
+               case when ${wide} then coalesce(nullif(f.display_name, ''), s.name, '') else '' end as name, case when ${wide} then s.name_no end as name_no,
+               coalesce(length(coalesce(f.parsed_text, r.parsed_text)), 0)::int as chars,
+               (select count(*)::int from admission.exemplars e where e.file_id = f.id) as cases,
+               exists (select 1 from core.jobs d where d.workspace_id = ${ws} and d.area = ${AREA} and d.kind = 'ex_extract' and d.status = 'done'
+                       and d.target->>'exemplar_file_id' = f.id::text) as extracted,
+               j.id as job_id, j.kind as job_kind
+        from admission.exemplar_files f
+        left join people.student_tracks t on t.id = f.track_id left join people.students s on s.id = t.student_id
+        left join admission.record_files r on r.id = f.record_file_id
+        left join (select distinct on (x.target->>'exemplar_file_id') x.target->>'exemplar_file_id' as fid, x.id::text as id, x.kind from core.jobs x
+                   where x.workspace_id = ${ws} and x.area = ${AREA} and x.kind in ('ex_parse', 'ex_extract') and x.status in ('queued', 'running')
+                   order by x.target->>'exemplar_file_id', x.created_at desc) j on j.fid = f.id::text
+        where f.workspace_id = ${ws}
+        order by f.created_at desc, f.id desc limit 1000`;
+      // 최종 합격인데 자동 사례가 없는 트랙: 쓸 생기부(PDF·글자)가 있으면 [이미 합격한 학생 채우기] 대상, 없으면 '생기부 없음 — 올리면 자동 등록'
+      const waiting = await tx`
+        select t.id::int as track_id, t.school_year, case when p.gifted_final = '합' then 'gifted_final' else 'sci_final' end as outcome,
+               case when ${wide} then s.name else '' end as name, case when ${wide} then s.name_no end as name_no,
+               exists (select 1 from admission.record_files r where r.student_id = t.student_id and r.status = 'active' and r.storage_path is not null
+                       and length(coalesce(r.parsed_text, '')) >= ${EX_DOC_MIN}) as has_record
+        from people.student_tracks t join people.students s on s.id = t.student_id join admission.profiles p on p.track_id = t.id
+        where s.workspace_id = ${ws} and t.track = 'sci' and (p.gifted_final = '합' or p.result_final = '합')
+          and not exists (select 1 from admission.exemplar_files x where x.track_id = t.id and x.source = 'auto')
+        order by t.school_year desc, s.name, s.name_no limit 500`;
+      return { ok: true, files, waiting, wide, ready: { extract: await softBlock(exBlock(tx, ws, "ex_extract")) } };
+    },
+  }),
+
+  defineAction({
+    // 이미 합격한 학생 채우기(항목 169, 관리·센터 제한 아님): 최종 합격인데 자동 사례가 없고 쓸 생기부가 있는 트랙을 등록한다.
+    //   dry = 세기만(화면이 몇 명인지 먼저 보임). 뽑기(AI 요금)는 걸지 않는다 — 목록의 [뽑기 시작]으로 사람이 하나씩. 다시 돌려도 같은 결과(트랙마다 하나)
+    name: "admExAutoFill", who: { area: AREA, need: "admin" },
+    run: async ({ tx, ws, me, body: b, access }) => {
+      onlyWeizAdm(ws);
+      admWideOnly(access!, "합격 사례");
+      const rows = await tx`
+        select t.id::int as id, exists (select 1 from admission.record_files r where r.student_id = t.student_id and r.status = 'active' and r.storage_path is not null
+                       and length(coalesce(r.parsed_text, '')) >= ${EX_DOC_MIN}) as ok
+        from people.student_tracks t join people.students s on s.id = t.student_id join admission.profiles p on p.track_id = t.id
+        where s.workspace_id = ${ws} and t.track = 'sci' and (p.gifted_final = '합' or p.result_final = '합')
+          and not exists (select 1 from admission.exemplar_files x where x.track_id = t.id and x.source = 'auto')
+        order by t.id limit 1000`;
+      const go = rows.filter((r) => r.ok), missing = rows.length - go.length;
+      if (b.dry === true) return { ok: true, can: go.length, missing };
+      let added = 0, shared = 0;
+      for (const r of go) {
+        const x = await exAutoSync(tx, ws, Number(r.id), me.email, false);
+        if (x.state === "added") added++; else if (x.state === "shared") shared++;
+      }
+      await log(tx, me.email, "합격 사례 채우기", { added, shared, missing }, ws, AREA);
+      return { ok: true, added, shared, missing };
     },
   }),
 ];
