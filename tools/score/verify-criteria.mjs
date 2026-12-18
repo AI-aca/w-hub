@@ -147,7 +147,8 @@ if (doc.targets) {
     ls.forEach((l, i) => {
       const h = /^## (\d+)\./.exec(l); if (h) sec = Number(h[1]);
       if (l.startsWith("```")) { fence = !fence; return; }
-      if (fence || !l.trim() || l.startsWith("#") || sep(l)) return;
+      if (fence) { if (l.trim()) out.push([i + 1, `${sec}절 코드 블록 줄`]); return; } // 코드 블록 안(8절 점수표 틀 174~185)도 대조(총괄 msg_e4f117a06902 다)
+      if (!l.trim() || l.startsWith("#") || sep(l)) return;
       if (l.startsWith("|")) { if (!sep(ls[i + 1] ?? "")) out.push([i + 1, `${sec}절 표 줄`]); return; } // 머리 줄(다음 줄이 구분선)은 뺌
       out.push([i + 1, sec ? `${sec}절 글 줄` : "머리 글 줄"]); // 모든 절의 글 줄 · 머리 '>' 줄(총괄 msg_68dc15daa130 8 — 1 · 3 · 5 · 6 · 8절도)
     });
@@ -247,13 +248,21 @@ const rounds = (() => {
   const f = resolve(ROOT, "docs/점수/대조기록.md");
   const by = new Map();
   if (existsSync(f)) {
-    let cur = null;
+    let cur = null, com = null; // 절(## n회) 안에서 '대조한 기준표 커밋' 과 2회 '어긋남 N' · 3회 '[가] 빠짐 N · 일부만 N · 어긋남 N · 부당 N' 을 읽음(총괄 msg_e4f117a06902 가 일부만 — S.W6 합격 조건)
     for (const l of readFileSync(f, "utf8").split(/\r?\n/)) {
-      const h = /^## ([123])회/.exec(l); if (h) cur = h[1];
-      const c = /대조한 기준표 커밋 ([0-9a-f]{8})/.exec(l); if (cur && c) { by.set(c[1], new Set([...(by.get(c[1]) ?? []), cur])); cur = null; }
+      if (l.startsWith("## ")) { const h = /^## ([123])회/.exec(l); cur = h ? h[1] : null; com = null; continue; }
+      if (!cur) continue;
+      const c = /대조한 기준표 커밋 ([0-9a-f]{8})/.exec(l);
+      if (c && !com) { com = c[1]; const e = by.get(com) ?? { n: new Set(), r2: null, r3: null }; e.n.add(cur); by.set(com, e); continue; }
+      if (!com) continue;
+      const e = by.get(com);
+      const g = /\[가\] 빠짐 (\d+) · 일부만 (\d+) · 어긋남 (\d+) · 부당 (\d+)/.exec(l);
+      if (cur === "3" && g) e.r3 = g.slice(1).map(Number);
+      const b2 = /^결과: .*어긋남 (\d+)/.exec(l);
+      if (cur === "2" && b2) e.r2 = Number(b2[1]);
     }
   }
-  return [...by].map(([c, s]) => `${c}: ${[...s].sort().join("·")}회`).join(" / ");
+  return [...by].map(([c, e]) => `${c}: ${[...e.n].sort().join("·")}회${e.r2 !== null ? ` · 2회 어긋남 ${e.r2}` : ""}${e.r3 ? ` · 3회 [가] ${e.r3.join("/")}` : ""}`).join(" / ");
 })();
 rows.push({ what: "잰 값(S.W6 — 참고 값, 맞음 · 어긋남을 내지 않음. 합격 · 불합격은 score-all) 기준표 판마다 대조기록.md 의 대조 절", ok: null, detail: rounds || "없음", at: now() });
 

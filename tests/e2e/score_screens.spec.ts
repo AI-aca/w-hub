@@ -99,11 +99,11 @@ async function settle(page: Page, mode: State): Promise<void> {
 /** 안내류 단추가 여는 것(B5) — 자료 있음 상태에서만(ui_score.spec 과 같은 방법) */
 async function helpsOf(page: Page): Promise<{ zone: string; text: string; opens: string }[]> {
   const out: { zone: string; text: string; opens: string }[] = [];
-  const hs = page.locator("header.top :is(a,button), aside.side :is(a,button), main .head :is(a,button)").filter({ hasText: /안내|도움|사용법/ });
+  const hs = page.locator("header.top :is(a,button), aside.side :is(a,button), main :is(a,button)").filter({ hasText: /안내|도움|사용법/ }); // 본문(.content) 안내류 단추도(총괄 msg_e4f117a06902 나 3)
   for (let i = 0; i < await hs.count(); i++) {
     const b = hs.nth(i);
     if (!(await b.isVisible())) continue;
-    const text = (await b.innerText()).trim(), zone = await b.evaluate((e) => e.closest("header.top") ? "top" : e.closest("aside.side") ? "side" : "head");
+    const text = (await b.innerText()).trim(), zone = await b.evaluate((e) => e.closest("header.top") ? "top" : e.closest("aside.side") ? "side" : e.closest("main .head") ? "head" : "main");
     const before = page.url();
     await b.click();
     await page.waitForTimeout(400);

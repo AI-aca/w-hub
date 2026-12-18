@@ -182,11 +182,11 @@ async function settle(p: Page): Promise<void> {
   await p.waitForTimeout(600);
 }
 /** 조건 줄 칸(보이는 것): 이름표 글 → 칸 */
-async function condFields(p: Page): Promise<{ label: string; visible: boolean; tag: string }[]> {
-  return p.locator(":is(.head .cond, main .cond) :is(select, input)").evaluateAll((els) => els.map((e) => {
+async function condFields(p: Page): Promise<{ label: string; visible: boolean; tag: string; idx: number }[]> {
+  return p.locator(":is(.head .cond, main .cond) :is(select, input)").evaluateAll((els) => els.map((e, idx) => {
     const r = e.getBoundingClientRect(), s = getComputedStyle(e);
     const lab = (e.closest("label")?.textContent ?? e.getAttribute("aria-label") ?? (e as HTMLInputElement).name ?? "").replace(/\s+/g, " ").trim().slice(0, 30);
-    return { label: lab, visible: r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none", tag: e.tagName.toLowerCase() };
+    return { label: lab, visible: r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none", tag: e.tagName.toLowerCase(), idx };
   }));
 }
 
@@ -209,18 +209,29 @@ test("U.E4a 조건 칸 · U.E5a·b 창: 세 화면", async ({ page }) => {
     // 숨은 칸(조건 줄 안에 있으나 보이지 않음)
     const hidden = here.filter((f) => !f.visible);
     for (const [i, f] of hidden.entries()) {
-      const changed = await page.locator(":is(.head .cond, main .cond) :is(select, input)").evaluateAll((els, i) => {
+      const setHidden = (to: string | null) => page.locator(":is(.head .cond, main .cond) :is(select, input)").evaluateAll((els, [i, to]) => {
         const hid = els.filter((e) => { const r = e.getBoundingClientRect(); return !(r.width > 0 && r.height > 0); });
-        const e = hid[i] as HTMLSelectElement | HTMLInputElement | undefined;
-        if (!e) return false;
-        if (e instanceof HTMLSelectElement) { const o = [...e.options].find((x) => x.value !== e.value); if (!o) return false; e.value = o.value; } else e.value = `${e.value}9`;
-        e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new Event("change", { bubbles: true })); return true;
-      }, i);
+        const e = hid[i as number] as HTMLSelectElement | HTMLInputElement | undefined;
+        if (!e) return { ok: false, was: "", now: "" };
+        const was = e.value;
+        if (to !== null) e.value = to as string;
+        else if (e instanceof HTMLSelectElement) { const o = [...e.options].find((x) => x.value !== e.value); if (!o) return { ok: false, was, now: was }; e.value = o.value; } else e.value = `${e.value}9`;
+        e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new Event("change", { bubbles: true }));
+        return { ok: e.value !== was || to !== null, was, now: e.value };
+      }, [i, to] as [number, string | null]);
+      const hv = await setHidden(null);
+      const changed = hv.ok; // 바꾸기 실패(값이 그대로)는 '그대로 = 합격'이 아니라 못 잼(총괄 msg_e4f117a06902 나 9)
       await settle(page);
       const L1 = await listOf(page);
       const empty = L0.length === 0 && L1.length === 0;
       rec({ kind: "U.E4a", screen: scr, field: `숨은 칸 ${f.label || f.tag}`, measured: changed && !empty, ok: changed && !empty ? JSON.stringify(L1) === JSON.stringify(L0) : null, value: { before: L0.length, after: L1.length }, why: !changed ? "바꿀 다른 값이 없음" : empty ? "잴 수 없음: 앞뒤 목록이 모두 비어 거르는지 볼 수 없음" : "" });
       await page.goto("about:blank"); await page.goto(url); await settle(page);
+      if (changed) { // 되돌림 — 바꾼 값이 앱에 남으면(예: 학년도) 뒤 측정이 바뀌므로, 되돌리기 실패면 이 판을 버림
+        const rv = await setHidden(hv.was); await settle(page);
+        await page.goto("about:blank"); await page.goto(url); await settle(page);
+        const now = await page.locator(":is(.head .cond, main .cond) :is(select, input)").evaluateAll((els, i) => { const hid = els.filter((e) => { const r = e.getBoundingClientRect(); return !(r.width > 0 && r.height > 0); }); return (hid[i] as HTMLInputElement | undefined)?.value ?? null; }, i);
+        if (!rv.ok || now !== hv.was) throw new Error(`되돌리기 실패 — 이 판을 버림: 숨은 칸 ${f.label || f.tag} 처음 ${hv.was} · 지금 ${now}`);
+      }
     }
     // 같은 메뉴의 다른 화면(왼쪽 목록)에만 있는 조건 칸
     const hereLabels = new Set(here.filter((f) => f.visible).map((f) => f.label));
@@ -233,13 +244,16 @@ test("U.E4a 조건 칸 · U.E5a·b 창: 세 화면", async ({ page }) => {
       for (const f of fs) {
         others++;
         console.log(`[ux]     칸 "${f.label}"`);
-        const sel = page.locator(":is(.head .cond, main .cond) label").filter({ hasText: f.label }).locator(f.tag).first();
+        const sel = page.locator(":is(.head .cond, main .cond) :is(select, input)").nth(f.idx); // 라벨 글이 아니라 조건 칸 차례로(aria-label 만 있는 칸도 — 앞 판은 <label> 로만 찾아 못 찾으면 '바꿀 값 없음'으로 잘못 적힘)
         const opts = f.tag === "select" ? await sel.locator("option").evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value)).catch(() => [] as string[]) : [];
         const curV = await sel.inputValue().catch(() => "");
         const to = f.tag === "select" ? opts.find((v) => v !== curV) : `${curV}가상`;
         if (to === undefined) { rec({ kind: "U.E4a", screen: scr, field: `${s} 의 "${f.label}"`, measured: false, why: "바꿀 다른 값이 없음" }); continue; }
-        if (f.tag === "select") await sel.selectOption(to).catch(() => {}); else { await sel.fill(to).catch(() => {}); await sel.press("Enter").catch(() => {}); }
+        const setErr = await (f.tag === "select" ? sel.selectOption(to).then(() => "") : sel.fill(to).then(() => sel.press("Enter")).then(() => "")).catch((e: Error) => e.message.split("\n")[0]);
         await settle(page);
+        const gotV = await sel.inputValue().catch(() => null);
+        if (setErr || gotV !== to) { rec({ kind: "U.E4a", screen: scr, field: `${s} 의 "${f.label}"`, measured: false, why: `바꾸기 실패(${setErr || `값 ${gotV}`}) — 못 잼(총괄 msg_e4f117a06902 나 9)` }); }
+        if (!(setErr || gotV !== to)) {
         // 이 화면으로 돌아감: 왼쪽 목록에서 누름(주소를 직접 넣으면 앱이 기억을 다시 읽지 않을 수 있어 사람처럼)
         const links = page.locator("aside.side a[href]");
         const bi = (await links.evaluateAll((els) => els.map((e) => e.getAttribute("href") ?? ""))).findIndex((h) => h.split("?")[0].endsWith(`/${scr}`));
@@ -248,10 +262,13 @@ test("U.E4a 조건 칸 · U.E5a·b 창: 세 화면", async ({ page }) => {
         const L1 = await listOf(page);
         const empty = L0.length === 0 && L1.length === 0;
         rec({ kind: "U.E4a", screen: scr, field: `${s} 의 "${f.label}"`, measured: !empty, ok: empty ? null : JSON.stringify(L1) === JSON.stringify(L0), value: { set: to, tag: f.tag, before: L0.length, after: L1.length, url: page.url() }, why: empty ? "잴 수 없음: 앞뒤 목록이 모두 비어 거르는지 볼 수 없음" : "" });
+        } // 바꾸기에 실패했어도 값이 조금이라도 바뀌었을 수 있으니 아래 되돌림은 늘 함
         await page.goto("about:blank"); await page.goto(`/${s}`); await settle(page);
-        const back = page.locator(":is(.head .cond, main .cond) label").filter({ hasText: f.label }).locator(f.tag).first(); // 되돌림
-        if (f.tag === "select") await back.selectOption(curV).catch(() => {}); else { await back.fill(curV).catch(() => {}); await back.press("Enter").catch(() => {}); }
+        const back = page.locator(":is(.head .cond, main .cond) :is(select, input)").nth(f.idx); // 되돌림(같은 화면을 다시 열어 같은 차례의 칸)
+        const backErr = await (f.tag === "select" ? back.selectOption(curV).then(() => "") : back.fill(curV).then(() => back.press("Enter")).then(() => "")).catch((e: Error) => e.message.split("\n")[0]);
         await settle(page);
+        const backV = await back.inputValue().catch(() => null);
+        if (backErr || backV !== curV) throw new Error(`되돌리기 실패 — 이 판을 버림: ${s} 의 "${f.label}" 처음 ${curV} · 지금 ${backV} ${backErr}`);
       }
     }
     rec({ kind: "U.E4a.count", screen: scr, value: { hidden: hidden.length, otherScreenFields: others, sides: sides.length } });
