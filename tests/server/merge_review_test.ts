@@ -247,4 +247,73 @@ Deno.test({ name: "같은 순간: 같은 건 두 번 고르기·두 번 되돌�
   });
 }});
 
+// ── 검수 지적(Rv305) 재현 ──
+// 높음 1: 고를 때 만든 새 학생에 그 뒤 다른 건·다른 자료가 이어지면, 그 학생을 보관하는 되돌리기는 막고 까닭·먼저 되돌릴 건을 알린다
+Deno.test({ name: "검수 높음1: 새 학생에 다른 건이 이어진 뒤 되돌리기는 막음(먼저 되돌릴 건 안내) → 그 건 먼저 되돌리면 됨", ...opts, fn: async () => {
+  const [g] = await sql`select id::int as id from org.schools where workspace_id = 'weiz' and name = '가람중'`;
+  await naesin(cA, 2026, "중간", [["t6c", "사랑", 1, g.id, "가람중", "중3", null]]);
+  await naesin(cA, 2026, "기말", [["t6d", "사랑", 1, g.id, "가람중", "중3", null]]);
+  await sql`update assess.attempts set deleted_at = now() where legacy_ref = 't6d'`; // 낮음 3: 지운 줄은 잇지 않음
+  Q.sibD = await queue("naesin", `grp:weiz|${cA}|사랑|1|2024`, { kind: "q_name_no", rows: 1 }, [], "번호");
+  ok200(await O("mergeDecide", { id: Q.sibA, kind: "same", to: `q:${Q.sibB}` }));
+  const C = (await sidOf("t6a"))!;
+  const d = await item(Q.sibD);
+  eq([d.rows_n, d.cands.some((c: J) => c.id === C)], [1, true], "지운 줄은 세지 않음 · 새 학생이 후보로 나옴");
+  ok200(await O("mergeDecide", { id: Q.sibD, kind: "same", to: C }));
+  eq([await sidOf("t6c"), await sidOf("t6d")], [C, null]);
+  const r = await O("mergeUndo", { id: Q.sibA });
+  eq(r.status, 409, "다른 건이 이어진 새 학생은 보관하지 않음");
+  ok(/먼저 되돌/.test(r.json.error ?? r.json.message ?? JSON.stringify(r.json)) && JSON.stringify(r.json).includes("사랑1"), JSON.stringify(r.json));
+  eq([await sidOf("t6a"), await sidOf("t6c"), (await sql`select status from people.students where id = ${C}::uuid`)[0].status], [C, C, "active"], "아무것도 바뀌지 않음");
+  ok200(await O("mergeUndo", { id: Q.sibD }));
+  ok200(await O("mergeUndo", { id: Q.sibA }));
+  eq([await sidOf("t6a"), await sidOf("t6c"), (await sql`select status from people.students where id = ${C}::uuid`)[0].status], [null, null, "archived"]);
+  eq((await sql`select count(*)::int as n from assess.attempts where student_id = ${C}::uuid`)[0].n, 0, "보관한 학생에 남은 성적 없음");
+}});
+
+Deno.test({ name: "검수 높음1: 따로 두기로 만든 새 학생에 다른 자료(입시 구분)가 생기면 되돌리기 막음", ...opts, fn: async () => {
+  const sid = (await sidOf("t4"))!; // 앞 시험에서 따로 두기로 새 학생에 이어 둠
+  await sql`insert into people.student_tracks (student_id, track, school_year) values (${sid}::uuid, 'sci', 2026)`;
+  const r = await O("mergeUndo", { id: Q.none });
+  eq(r.status, 409);
+  ok(JSON.stringify(r.json).includes("입시 구분"), JSON.stringify(r.json));
+  eq([await sidOf("t4"), (await sql`select status from people.students where id = ${sid}::uuid`)[0].status], [sid, "active"]);
+  await sql`delete from people.student_tracks where student_id = ${sid}::uuid`;
+  ok200(await O("mergeUndo", { id: Q.none }));
+  eq((await sql`select status from people.students where id = ${sid}::uuid`)[0].status, "archived");
+}});
+
+// 중간 1·2: 모의 '이 기록' 학생에 다른 자료가 남으면 보관하지 않고, 화면에 알릴 까닭을 돌려준다
+Deno.test({ name: "검수 중간1·2: 모의 옛 학생에 다른 자료가 있으면 보관하지 않고 남은 자료를 알림", ...opts, fn: async () => {
+  await sql`insert into people.student_tracks (student_id, track, school_year) values (${S.mockOwn}::uuid, 'sci', 2026)`;
+  const r = ok200(await O("mergeDecide", { id: Q.mock, kind: "same", to: S.mockBase }));
+  eq([r.archived, r.kept], [false, ["입시 구분 1"]]);
+  eq((await sql`select status from people.students where id = ${S.mockOwn}::uuid`)[0].status, "active");
+  ok200(await O("mergeUndo", { id: Q.mock }));
+  await sql`delete from people.student_tracks where student_id = ${S.mockOwn}::uuid`;
+}});
+
+// 학생 id 를 가리키는 표 목록(STUDENT_REFS)이 DB 와 같아야 함 — 새 표가 생기면 여기서 실패한다(목록에 넣고 이름을 붙일 것)
+Deno.test({ name: "검수 중간1: 학생을 가리키는 표 목록 = DB 의 외래 키·student 이름 uuid 칸 전부", ...opts, fn: async () => {
+  const { STUDENT_REFS } = await import("../../supabase/functions/api/lib/merge_refs.ts");
+  const db = await sql`
+    select distinct n.nspname || '.' || c.relname || '.' || a.attname as k
+    from pg_attribute a join pg_class c on c.oid = a.attrelid join pg_namespace n on n.oid = c.relnamespace
+    where c.relkind = 'r' and not a.attisdropped and a.attnum > 0 and n.nspname not in ('pg_catalog', 'information_schema') and n.nspname not like 'pg\\_%'
+      and (exists (select 1 from pg_constraint f where f.contype = 'f' and f.conrelid = c.oid and a.attnum = any(f.conkey) and f.confrelid = 'people.students'::regclass)
+           or (a.atttypid in ('uuid'::regtype, 'uuid[]'::regtype) and a.attname like '%student%'))`;
+  eq(db.map((x) => x.k as string).sort(), STUDENT_REFS.map((x) => `${x.t}.${x.c}`).sort());
+}});
+
+Deno.test({ name: "검수 낮음1·2: 나중에·되돌리기도 변경 기록에(되돌리기는 무엇을 떼었는지까지)", ...opts, fn: async () => {
+  const n0 = (await sql`select count(*)::int as n from core.audit_log where action = '같은 학생 확인 나중에'`)[0].n;
+  ok200(await O("mergeDecide", { id: Q.later, kind: "later" }));
+  eq((await sql`select count(*)::int as n from core.audit_log where action = '같은 학생 확인 나중에'`)[0].n, n0 + 1);
+  ok200(await O("mergeDecide", { id: Q.later, kind: "separate" }));
+  ok200(await O("mergeUndo", { id: Q.later }));
+  const [l] = await sql`select detail from core.audit_log where action = '같은 학생 확인 되돌리기' order by id desc limit 1`;
+  const det = typeof l.detail === "string" ? JSON.parse(l.detail) : l.detail;
+  ok(det.to && det.created && Array.isArray(det.row_ids) && det.row_ids.length === 1, JSON.stringify(det));
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); jwks.shutdown(); } });

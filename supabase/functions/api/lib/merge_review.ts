@@ -56,7 +56,7 @@ async function raw(tx: Tx, ids: number[]) {
            coalesce(t.grade_at, '') as grade, t.school_name_at as school, t.detail_subject as detail, t.center_id::int as center_id
     from k join assess.assessments a on a.workspace_id = k.ws and a.kind = k.source
     join assess.attempts t on t.assessment_id = a.id
-    where (k.source = 'naesin' and a.center_id = k.ncenter and t.student_id is null and t.taker_name = k.name and t.taker_no = k.no
+    where (k.source = 'naesin' and a.center_id = k.ncenter and t.student_id is null and t.deleted_at is null and t.taker_name = k.name and t.taker_no = k.no
            and t.grade_at ~ '^[중고][1-3]$'
            and a.school_year - substr(t.grade_at, 2)::int + case when left(t.grade_at, 1) = '고' then -2 else 1 end = k.ng)
        or (k.source = 'mock' and a.legacy_ref in (select jsonb_array_elements_text(case when jsonb_typeof(k.refs) = 'array' then k.refs else '[]' end))
