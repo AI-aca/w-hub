@@ -4,6 +4,7 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
+import { goHref } from "../../web/src/areas/home/go";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -62,33 +63,52 @@ test("준비: 가상 계정·과정·학기·반·시간표·학생을 서버 �
   await call(request, "rosterSave", { course_id: S.course, student_id: s.id, ver: r.ver, class_id: S.cls });
 });
 
-test("원장 홈: 카드 4개(차례는 위 띠 차례 — 승인 대기는 관리라 맨 뒤)·할 일·이어서 하기, 누르면 그 화면으로", async ({ page }) => {
+test("원장 홈: 할 일 묶음(급한 정도·건수)·카드의 갈 곳·이어서 하기(할 일 칸 높이만큼 + 더 보기/접기), 누르면 그 화면으로", async ({ page, request }) => {
   await login(page, "owner@test.kr", "원장");
-  const kpis = page.locator(".home .kpis a.kpi");
-  await expect(kpis).toHaveCount(4);
-  // 카드 차례 = 갈 곳 메뉴의 위 띠 차례(menu.ts, 12-16 차례 고침 — 관리는 맨 뒤). 서버가 고른 카드는 그대로
-  await expect(kpis.last()).toContainText("승인 대기 계정");
-  await expect(kpis.last()).toContainText("1개");
-  expect(await cardHref(page, "승인 대기 계정")).toBe("#/weiz/admin/users");
-  expect(await cardHref(page, "실전특강 성적 미입력")).toBe(`#/weiz/class/${S.term}/status?only=0`); // 원장 = 모든 칸(홈이 센 범위를 주소에, 누름 점검 #10)
-  expect(await cardHref(page, "처리할 과목 경보")).toBe(`#/weiz/class/${S.term}/alerts/all`); // 강사 연결 없는 원장 → 전체 현황(누름 점검 #10)
-  expect(await cardHref(page, "집중관리 학생")).toMatch(new RegExp(`^#/weiz/class/${S.term}/focus/class\\?k=\\d+$`)); // 원장 → 반별 + 센 리포트 구간(같은 꼴 2)
-  await expect(page.locator(".home a.kpi", { hasText: "실전특강 성적 미입력" })).toContainText("1건");
-  // 할 일: 승인 대기(신청자 이름) · 성적 미입력(그 반·과목·회차 칸으로 바로)
+  // 할 일을 센 카드(승인 대기·실전특강 미입력·과목 경보·집중관리)는 같은 수가 할 일 묶음에 있어 현황 카드로 두지 않는다(항목 117 B — 같은 정보 한 곳)
+  await expect(page.locator(".home .kpis a.kpi", { hasText: /승인 대기 계정|실전특강 성적 미입력|처리할 과목 경보|집중관리 학생/ })).toHaveCount(0);
+  // 서버가 주는 카드의 갈 곳은 그대로(화면에 카드로 두지 않아도 go 변환은 같음 — 아래 go 전수 시험)
+  const cards = (await call(request, "homeData")).cards as J[];
+  const href = (key: string) => goHref("weiz", cards.find((c) => c.key === key)!.go);
+  expect(href("pending")).toBe("#/weiz/admin/users");
+  expect(href("weekly_missing")).toBe(`#/weiz/class/${S.term}/status?only=0`); // 원장 = 모든 칸(홈이 센 범위를 주소에, 누름 점검 #10)
+  expect(href("weekly_alerts")).toBe(`#/weiz/class/${S.term}/alerts/all`); // 강사 연결 없는 원장 → 전체 현황(누름 점검 #10)
+  expect(href("weekly_focus")).toMatch(new RegExp(`^#/weiz/class/${S.term}/focus/class\\?k=\\d+$`)); // 원장 → 반별 + 센 리포트 구간(같은 꼴 2)
+  expect(cards.find((c) => c.key === "weekly_missing")!.value).toBe(1);
+  // 할 일: 승인 대기(신청자 이름 · 급함) · 성적 미입력(이번 주 · 그 반·과목·회차 칸으로 바로)
   const pend = page.locator('.ht-g[data-key="pending"]');
   await expect(pend).toContainText("가상신청자");
-  await expect(pend.locator(".chip")).toHaveText("1개"); // 세는 말 = 같은 것을 센 카드(승인 대기 계정 1개)와 같게(홈·관리 둘러보기)
+  await expect(pend).toHaveAttribute("data-u", "bad");
+  await expect(pend.locator(".ht-u")).toHaveText("급함");
+  await expect(pend.locator(".ht-n")).toHaveText("1개"); // 세는 말 = 같은 것을 센 카드(승인 대기 계정 1개)와 같게(홈·관리 둘러보기)
+  await expect(pend.locator(".ht-more")).toHaveAttribute("href", "#/weiz/admin/users");
   const miss = page.locator('.ht-g[data-key="weekly_missing"]');
+  await expect(miss.locator(".ht-u")).toHaveText("이번 주");
   await expect(miss.locator(".ht-list a")).toHaveCount(1);
   await expect(miss.locator(".ht-list a")).toContainText("A반 대수");
   await expect(miss.locator(".ht-list a")).toHaveAttribute("href", `#/weiz/class/${S.term}/input/${S.sess}/${S.cls}`);
   await expect(miss.locator(".ht-more")).toHaveAttribute("href", `#/weiz/class/${S.term}/status?only=0`);
   await expect(miss.locator(".ht-more")).toHaveText(/^모두 보기/);
-  // 이어서 하기: 원장이 방금 등록한 학생(학생 한 명 화면으로) · 최대 3건
+  // 이어서 하기(서버 최대 12건): 할 일 칸 높이에 들어가는 만큼만, 나머지는 [더 보기 (n건)] — 그 자리에서 펼치고 [접기](다른 화면으로 가는 '모두 보기 ›'와 다른 글자)
+  const all = (await call(request, "homeData")).recent as J[];
+  expect(all.length).toBeGreaterThan(0);
+  expect(all.length).toBeLessThanOrEqual(12);
   const rec = page.locator(".hr-list a");
-  expect(await rec.count()).toBeGreaterThan(0);
-  expect(await rec.count()).toBeLessThanOrEqual(3);
+  const shown = await rec.count();
+  expect(shown).toBeGreaterThan(0);
+  expect(shown).toBeLessThanOrEqual(all.length);
   for (const h of await rec.evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""))) expect(h).toMatch(/^#\/weiz\/(students|class|mock|naesin|record)(\/|\?|$)/);
+  const more = page.locator(".home-recent .hr-more");
+  if (shown < all.length) {
+    await expect(more).toHaveText(`더 보기 (${all.length - shown}건)`);
+    await more.click();
+    await expect(rec).toHaveCount(all.length);
+    await expect(more).toHaveText("접기");
+    await expect(more).toHaveAttribute("aria-expanded", "true");
+    await more.click();
+    await expect(rec).toHaveCount(shown);
+    await expect(more).toHaveText(`더 보기 (${all.length - shown}건)`);
+  } else await expect(more).toHaveCount(0);
   await expect(page.locator(".main")).not.toContainText("준비 중");
   await expect(page.locator(".main")).not.toContainText("옮기는 중");
   await shot(page, "01_원장_홈_1440");
@@ -96,21 +116,25 @@ test("원장 홈: 카드 4개(차례는 위 띠 차례 — 승인 대기는 관�
   await miss.locator(".ht-list a").click();
   await expect(page).toHaveURL(new RegExp(`#/weiz/class/${S.term}/input/${S.sess}/${S.cls}$`));
   await expect(page.locator(".head h1")).toHaveText("성적 입력");
-  // 카드를 누르면 그 화면(승인 대기 → 계정·권한)
+  // 묶음의 '모두 보기'를 누르면 그 화면(승인 대기 → 계정·권한)
   await page.goto("/#/weiz/home");
-  await page.locator(".home a.kpi", { hasText: "승인 대기 계정" }).click();
+  await page.locator('.ht-g[data-key="pending"] .ht-more').click();
   await expect(page).toHaveURL(/#\/weiz\/admin\/users$/);
   await expect(page.getByRole("row", { name: /wait5b@test\.kr/ })).toBeVisible();
 });
 
-test("선생님 홈: 내 담당 숫자·학생 카드 → 학생 명단 연도 그대로 · 내 권한은 영역마다", async ({ page }) => {
+test("선생님 홈: 내 담당 할 일 · 재원 학생은 인사말 줄 · 학생 카드의 갈 곳 → 학생 명단 연도 그대로 · 내 권한은 영역마다", async ({ page, request }) => {
   await login(page, TEACHER, "가상강사오");
-  const kpis = page.locator(".home .kpis a.kpi");
-  await expect(kpis).toHaveCount(4);
-  // 카드 차례 = 갈 곳 메뉴의 위 띠 차례(menu.ts, 12-16 차례 고침): 학생 카드가 실전특강 카드보다 앞
-  await expect(kpis.first().locator(".k")).toHaveText("학생");
-  await expect(kpis.filter({ hasText: "실전특강 성적 미입력" })).toContainText("내 담당");
-  await expect(page.locator(".home .kpi", { hasText: "승인 대기" })).toHaveCount(0);
+  // 학생 수는 진행이 아니라 인사말 줄 덧글(재원 학생 n명) · 할 일을 센 카드는 할 일 묶음으로(항목 117 — 같은 정보 한 곳). 현황 카드로 남는 것이 없음
+  await expect(page.locator(".home .kpis a.kpi")).toHaveCount(0);
+  await expect(page.locator(".head .hm-day")).toContainText("재원 학생");
+  const tt = await token(request, TEACHER, "가상강사오");
+  const home = await (await request.post(API, { headers: { origin: WEB }, data: { action: "homeData", token: tt, ws: "weiz" } })).json();
+  // 서버 카드 차례·내용은 그대로(학생 카드 · 실전특강 카드 '내 담당')
+  expect((home.cards as J[]).map((c) => c.key)).toContain("students");
+  expect((home.cards as J[]).find((c) => c.key === "weekly_missing")!.note).toContain("내 담당");
+  expect((home.cards as J[]).some((c) => c.key === "pending")).toBe(false);
+  await expect(page.locator('.ht-g[data-key="pending"]')).toHaveCount(0);
   await expect(page.locator('.ht-g[data-key="weekly_missing"] .ht-list a')).toHaveAttribute("href", `#/weiz/class/${S.term}/input/${S.sess}/${S.cls}`);
   await shot(page, "03_선생님_홈_1440");
   // 내 권한(원장 아님): 쓸 수 있는 영역마다 권한 단계, 관리 메뉴 없음
@@ -124,11 +148,11 @@ test("선생님 홈: 내 담당 숫자·학생 카드 → 학생 명단 연도 �
   await expect(perm.locator("li")).toHaveCount(3);
   await shot(page, "04_선생님_내권한_1440");
   await page.getByRole("button", { name: "내 계정" }).click();
-  // 학생 카드 → 학생 명단, 주소의 연도(?y=)가 명단의 연도 고르기에 그대로
-  const h = (await cardHref(page, "학생")) ?? "";
+  // 학생 카드의 갈 곳 → 학생 명단, 주소의 연도(?y=)가 명단의 연도 고르기에 그대로
+  const h = goHref("weiz", (home.cards as J[]).find((c) => c.key === "students")!.go);
   expect(h).toMatch(/^#\/weiz\/students\?y=[\w]+$/);
   const y = h.split("?y=")[1];
-  await page.locator(".home a.kpi", { has: page.locator(".k", { hasText: /^학생$/ }) }).click();
+  await page.goto(`/${h}`);
   await expect(page).toHaveURL(new RegExp(`#/weiz/students\\?y=${y}`));
   await expect(page.getByRole("combobox", { name: "연도" })).toHaveValue(y);
   // 처음 들어올 때(새 창) 주소의 연도가 풀리지 않는다: 기본과 다른 '연도 없음'으로 바로 열기

@@ -234,7 +234,8 @@ function cond(app: App, paper: boolean, tab: string): TemplateResult {
   const scopeSel = paper && tab === "list" ? cf(sel("범위", (v) => { A.listScope = v as typeof A.listScope; app.redraw(); }, html`
     ${([["school", "고른 학교·학년"], ["school_all", "고른 학교 전체 학년"], ["all", "센터 전체 학교"]] as const).map(([v, l]) => html`<option value=${v} ?disabled=${!A.school && v !== "all"} ?selected=${(A.school ? A.listScope : "all") === v}>${l}</option>`)}`)) : nothing; // 학교를 고르기 전에는 목록이 센터 전체(stats.ts listView) — 보이는 범위와 같게
   const scName = S.school ? allSchools.find((s) => s.id === S.school)?.name : paper && tab === "stats" ? statsAll : curLvl ? `${LEVEL[curLvl]} 전체` : allowAll ? "전체 학교" : "";
-  const summary = [noYear ? "모든 학년도" : `${S.year}학년도`, S.subject, centerWide ? "" : scName, centerWide ? "" : S.grade ? `${S.grade}학년` : allowAll ? "전체 학년" : "", noExam ? (paper ? "" : "모든 회차") : S.sem ? `${S.sem}학기 ${S.period}` : paper && tab === "stats" ? "전체 시험" : ""].filter(Boolean).join(" · ");
+  const summary = [noYear ? "모든 학년도" : `${S.year}학년도`, S.subject, centerWide ? "" : scName, centerWide ? "" : S.grade ? `${S.grade}학년` : allowAll ? "전체 학년" : "", noExam && !paper ? "모든 회차" : ""].filter(Boolean).join(" · ");
+  // 접힌 요약에는 시험 탭(lead — 좁은 화면에서도 늘 보임)에 없는 조건만. 시험은 탭이 없을 때(noExam)만 적는다(총괄 12-19 P5 — 390 에서 같은 시험이 두 번 · 두 줄. 모의고사 scores/cond.ts 와 같음)
   // 시험 = 첫째 조건(좁은 화면에서도 접지 않음, 덧붙임 9-10)
   const lead = noExam ? undefined : cf(segBtns("시험", examOpts, curE, (v) => {
     if (!v) { pick(app, paper, () => { A.sem = 0; A.period = ""; }, true); return; }

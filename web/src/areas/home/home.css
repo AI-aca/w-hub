@@ -20,7 +20,6 @@
 @media (max-width:767px){.ht-grid.c2,.ht-grid.c3{grid-template-columns:minmax(0,1fr)}}
 .ht-col{display:flex;flex-direction:column;gap:var(--sp-5);min-width:0}
 .ht-g{min-width:0;display:flex;flex-direction:column}
-.ht-go{margin-left:auto;font-style:normal;font-size:var(--fs-s);font-weight:700;color:var(--brand);white-space:nowrap}
 .ht-h{display:flex;align-items:center;gap:var(--sp-2);padding-bottom:var(--sp-2);border-bottom:1px solid var(--line)}
 .ht-h h4{margin:0;font-size:var(--fs-m);font-weight:700;color:var(--head);word-break:keep-all}
 .ht-n{margin-left:auto;font-size:var(--fs-m);font-weight:700;color:var(--head);font-variant-numeric:tabular-nums}
@@ -30,8 +29,8 @@
 .ht-list a:hover b,.hr-list a:hover b{color:var(--brand);text-decoration:underline}
 .ht-list b,.hr-list b{font-size:var(--fs-m);font-weight:600;color:var(--head)}
 .ht-list span{font-size:var(--fs-s);color:var(--mute)}
-.ht-more{margin-top:auto;padding-top:var(--sp-2);font-size:var(--fs-s);font-weight:700;color:var(--brand);text-decoration:none;align-self:flex-start}
-.ht-more:hover{text-decoration:underline}
+/* 누르는 글자(할 일 · 모두 보기 · 열기)는 사이트 한 꼴 .lnk(frame.css — 총괄 12-19 H6) */
+.ht-more{margin-top:auto;padding-top:var(--sp-2);align-self:flex-start}
 
 /* 본문(총괄 12-19 홈 짜임): 왼쪽 할 일 묶음 세 칸 + 오른쪽 '이어서 하기' 좁은 칸(높이는 내용만큼). 1099 아래 한 줄, 할 일 먼저 */
 .hm-body{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--sp-5);align-items:start}
@@ -63,11 +62,11 @@
 
 /* 현황(보기만): 할 일 아래 둘째 머리 — 위 묶음과 줄로 가름(H3) */
 .home-todo .ht-view{border-top:1px solid var(--line2)}
-@media (max-width:767px){.hm-day{display:none}} /* 좁은 화면: 날짜는 머리 줄 밖으로 밀리므로 뺀다 */
 /* 진행 판(할 일 위 한 줄 · view.ts progPart): 판 넷을 한 줄로(1100 아래 2열, 767 아래 1열). 이름표 → 큰 수 / 전체 · % → 가는 막대(4px) → 덧글.
    막대 색은 남색 하나(재원 학생은 센터별 조각을 옅은 남색 띠 위에 2px 틈으로) */
 .hm-prog{display:grid;grid-template-columns:repeat(var(--pc,3),minmax(0,1fr));gap:var(--sp-4)}
 .hm-prog.c1{--pc:1} .hm-prog.c2{--pc:2} .hm-prog.c4{--pc:4}
+@media (max-width:1099px){.hm-prog.c4{--pc:2}}
 @media (max-width:767px){.hm-prog{grid-template-columns:minmax(0,1fr);gap:var(--sp-3)}}
 .pg{display:flex;flex-direction:column;gap:var(--sp-2);padding:var(--sp-4);background:var(--panel);border:1px solid var(--line);border-radius:var(--r-l);color:var(--ink);min-width:0}
 .pg-k{font-size:var(--fs-s);font-weight:600;color:var(--mute)}
@@ -84,8 +83,8 @@
 
 /* ── 항목 117 총괄 12-19 판정 고침(원장님 '현대적이고 깔끔한 대시보드'): 할 일 묶음 = 흰 카드 하나씩(왼쪽 3px 급한 정도 색) · 머리 = 급한 정도 표 + 이름 + 큰 건수.
    줄의 할 일 글(조치 › 등)은 그 줄 정보 바로 옆(오른쪽 끝으로 밀지 않음 — (5)). 바깥 칸은 카드가 아닌 바탕(카드 안 카드 없음) */
-.home-todo>.ch{display:flex;align-items:baseline;gap:var(--sp-3);padding:0 0 var(--sp-3);border:0;background:transparent}
-.home-todo>.ch h3{margin:0;font-size:var(--fs-l);font-weight:700;color:var(--head)}
+.ht-head{display:flex;align-items:baseline;gap:var(--sp-3);padding:0 0 var(--sp-3)}
+.ht-head h3{margin:0;font-size:var(--fs-l);font-weight:700;color:var(--head)}
 .home-todo>.cb{padding:0}
 .ht-g{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--line);border-radius:var(--r-l);padding:var(--sp-3) var(--sp-4)}
 .ht-g[data-u=bad]{border-left-color:var(--bad)} .ht-g[data-u=warn]{border-left-color:var(--gold)} .ht-g[data-u=info]{border-left-color:var(--brand-line)}
@@ -93,8 +92,6 @@
 [data-u=bad] .ht-u{background:var(--bad-soft);color:var(--bad)} [data-u=warn] .ht-u{background:var(--warn-soft);color:var(--warn)} [data-u=info] .ht-u{background:var(--brand-soft);color:var(--brand)}
 .ht-n{font-size:var(--fs-s);color:var(--mute);font-weight:600}
 .ht-n b{font-size:var(--fs-xl);font-weight:700;color:var(--head);margin-right:var(--sp-hair)}
-.ht-go{margin-left:0}
-.hr-list .ht-go{margin-left:0}
 .pg{background:var(--panel);border:1px solid var(--line)}
 .home-todo>.home-none{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-l)}
 /* 한 화면 높이(1707×960)에 다섯 묶음이 다 들어오게(총괄 12-19): 진행 판·묶음 안 여백을 줄임 */
@@ -104,4 +101,38 @@
 .ht-col{gap:var(--sp-4)}
 .ht-more{padding-top:var(--sp-1)}
 /* 이어서 하기 [더 보기 (n건)] · [접기]: 그 자리에서 펼침(다른 화면으로 가는 '모두 보기 ›'와 다른 글자 — 총괄 12-19) */
-.home-recent .hr-more{display:block;margin-top:var(--sp-1);padding:var(--sp-1) 0}
+.home-recent .hr-more{display:block;margin-top:var(--sp-1);padding:var(--sp-1) 0;text-align:left}
+/* ── 총괄 12-19 판(043214) 고침 ──
+   H1 세로 금 하나: 진행 판 줄 = 판 셋 + 재원 학생 상자(오른쪽 좁은 칸) — 아래 본문(할 일 세 칸 + 이어서 하기 칸)과 같은 칸 넓이 · 같은 칸 사이(--sp-4).
+   H2 이어서 하기 칸 위 끝 = 묶음 상자 위 끝(머리 '지금 바로 할 일'은 왼쪽 칸 위 따로 한 줄), 아래 끝 = 할 일 칸 아래 끝(같은 줄 높이, [더 보기]는 칸 맨 아래).
+   H3 할 일 세 칸 아래 끝을 맞춤: 단마다 마지막 묶음 상자가 남은 높이를 채운다(빈 줄을 지어내지 않음 — 상자만 늘고 '모두 보기'가 상자 맨 아래) */
+.hm-body{gap:var(--sp-4)}
+.hm-body.two{align-items:stretch;column-gap:var(--sp-4);row-gap:0}
+.hm-body.two>.home-recent{display:flex;flex-direction:column}
+.hm-body.two>.home-recent>.hr-more{margin-top:auto}
+@media (min-width:1100px){
+  .hm-prog.two{grid-template-columns:repeat(3,minmax(0,1fr)) calc(var(--sp-7) * 6)}
+  .hm-prog.two>.roster{grid-column:4}
+  .hm-body.two>.ht-head{grid-column:1;grid-row:1}
+  .hm-body.two>.home-todo{grid-column:1;grid-row:2}
+  .hm-body.two>.home-recent{grid-column:2;grid-row:2}
+}
+.ht-grid{align-items:stretch}
+.ht-col>.ht-g:last-child{flex:1 0 auto}
+/* H8 재원 학생 상자: 남색 바탕 흰 글자(요구 37번). 나머지 판은 같은 남색 계열의 옅은 바탕(테두리 없음) — 색이 따로 놀지 않게 */
+.pg{background:var(--kpi-tint);border-color:transparent}
+.pg.roster{background:var(--brand);color:var(--on-brand)}
+.pg.roster :is(.pg-k,.pg-s,.pg-v small){color:var(--on-brand-2)}
+.pg.roster .pg-v b{color:var(--on-brand)}
+.pg.roster .pg-bar{background:transparent;gap:var(--sp-hair)}
+.pg.roster .pg-bar i{background:var(--on-brand);opacity:.85}
+/* M4 할 일 줄은 한 줄: 이름 · 덧글 · 할 일 글. 자리가 모자라면 덧글만 말줄임(할 일 글이 다음 줄로 내려가지 않게 — 390 지원·합격) */
+.ht-list a{flex-wrap:nowrap}
+.ht-list a>b{flex:none;max-width:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ht-list a>span{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ht-list a>.ht-go{flex:none}
+/* M3 좁은 화면(767 아래)은 쪽 전체가 굴러간다 — 인사말 줄이 위에 붙어 남아 묶음 상자가 그 밑으로 잘려 들어가지 않게 */
+@media (max-width:767px){
+  main.main:has(>.content.home){overflow-y:auto}
+  main.main>.content.home{flex:none;overflow:visible}
+}

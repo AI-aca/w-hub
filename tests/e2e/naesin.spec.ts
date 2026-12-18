@@ -117,7 +117,9 @@ test("영역을 켜면: 내신 첫 화면(조건 줄 = 센터·학년도·과목
   // 새로 열어도(주소 그대로) 풀리지 않는다
   await page.reload();
   await expect(page.locator(".cond-v")).toContainText(`${year}학년도 · 과학`); // 무엇을 보는지는 조건 줄 요약(제목은 화면 이름)
-  await expect(page.locator(".cond-v")).toContainText("2학기 기말");
+  // 시험은 요약 글이 아니라 늘 보이는 시험 탭에(요약에 두 번 적지 않음 — 항목 117 총괄 12-19 P5)
+  await expect(page.locator(".cond-v")).not.toContainText("2학기 기말");
+  await expect(cond(page, "시험").getByRole("button", { name: "2학기 기말" })).toHaveAttribute("aria-pressed", "true");
   await page.locator("nav.menu").getByRole("link", { name: "모의고사" }).click();
   await expect(page.locator(".main")).toContainText("학년도 시험이 없습니다");
 });
@@ -160,13 +162,13 @@ test("좁은 화면(1100px 아래): 펼친 왼쪽에서 화면을 고르면 왼�
   await shot(page, "67_내신_좁은화면_화면고르면_왼쪽닫힘");
   await nav(page).getByRole("link", { name: "성적 입력", exact: true }).click();
   await cond(page, "시험").getByRole("button", { name: "1학기 기말" }).click();
-  await expect(page.locator(".cond-v")).toContainText("1학기 기말");
+  await expect(cond(page, "시험").getByRole("button", { name: "1학기 기말" })).toHaveAttribute("aria-pressed", "true"); // 시험은 요약 글이 아니라 탭에(P5)
   await cond(page, "학년").getByRole("button", { name: "1학년" }).click();
   await expect(cond(page, "학년").getByRole("button", { name: "1학년" })).toHaveAttribute("aria-pressed", "true");
   // 넓은 화면에서는 왼쪽이 펼쳐진 채
   await page.setViewportSize({ width: 1360, height: 860 });
   await cond(page, "시험").getByRole("button", { name: "2학기 중간" }).click();
-  await expect(page.locator(".cond-v")).toContainText("2학기 중간");
+  await expect(cond(page, "시험").getByRole("button", { name: "2학기 중간" })).toHaveAttribute("aria-pressed", "true"); // 시험은 요약 글이 아니라 탭에(P5)
   await expect(page.locator("aside.side.mini")).toHaveCount(0);
 });
 

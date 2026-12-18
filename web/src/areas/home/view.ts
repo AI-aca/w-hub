@@ -34,7 +34,7 @@ function measureRecent(): void {
   let fit = 3;
   if (getComputedStyle(body).gridTemplateColumns.trim().split(/\s+/).length > 1) {
     const pad = parseFloat(getComputedStyle(card).paddingBottom) + 1, more = 32; // 아래 여백 + 테두리 · '더 보기' 줄 높이
-    const end = todo.getBoundingClientRect().bottom;
+    const end = (todo.lastElementChild ?? todo).getBoundingClientRect().bottom; // 할 일 칸 내용의 아래 끝(두 칸은 줄 높이를 같이 써 늘어나므로 상자 끝이 아님)
     fit = lis.filter((li, i) => li.getBoundingClientRect().bottom + pad + (i < lis.length - 1 ? more : 0) <= end).length;
     if (fit < lis.length) fit = lis.filter((li) => li.getBoundingClientRect().bottom + pad + more <= end).length;
   }
@@ -80,18 +80,29 @@ function cardsPart(app: App, all: Card[], skip: string[]): TemplateResult | type
   })))}</div></section>`;
 }
 
+/** 재원 학생 상자(남색 — 요구 37번, 총괄 12-19 H8): 재원 학생 수는 이 한 곳. 막대는 센터별 조각, 덧글은 센터별 수. 누르는 것이 아니다(학생 메뉴는 위 띠) */
+function rosterBox(r: NonNullable<HomeData["roster"]>): TemplateResult {
+  const parts = r.parts.filter((x) => x.n > 0);
+  return html`<div class="pg roster" data-key="students"><span class="pg-k">재원 학생</span>
+    <span class="pg-v"><b>${r.n.toLocaleString()}</b><small>명</small></span>
+    <span class="pg-bar" role="img" aria-label="센터별 재원 학생">${parts.map((x) => html`<i style=${`flex:${x.n} 1 0`}></i>`)}</span>
+    <span class="pg-s">${parts.length > 1 ? parts.map((x) => `${x.name} ${x.n.toLocaleString()}`).join(" · ") : parts[0]?.name ?? "재원 학생 없음"}</span></div>`;
+}
+
 /** 진행 판(할 일 위 한 줄, 서버 progress): 큰 수(끝낸 것) / 전체 + 가는 진행 막대 하나 + 덧글. 판은 누르는 것이 아니다 —
  *  그 화면으로 가는 길은 아래 할 일 묶음의 '모두 보기' 하나(같은 곳으로 가는 것을 두 번 두지 않음, 항목 117 B) */
-function progPart(ps: Prog[] | undefined): TemplateResult | typeof nothing {
-  if (!ps?.length) return nothing;
+function progPart(ps: Prog[] | undefined, roster: HomeData["roster"], two: boolean): TemplateResult | typeof nothing {
+  if (!ps?.length && !roster) return nothing;
+  ps ??= [];
   const pct = (a: number, b: number) => (b > 0 ? Math.min(100, Math.round((a / b) * 100)) : 0);
   const bar = (p: Prog) => (p.total !== null
     ? html`<span class="pg-bar" role="img" aria-label=${`${pct(p.done, p.total)}%`}><i style=${`width:${pct(p.done, p.total)}%`}></i></span>`
     : nothing);
-  return html`<section class="hm-prog c${Math.min(ps.length, 4)}" aria-label="진행">${ps.map((p) => html`<div class="pg" data-key=${p.key}>
+  // 판 넷이 같은 꼴(총괄 12-19 H4): 전체가 있으면 다 끝나도 '/ 전체 · %'. 두 칸 짜임이면 판 셋 + 재원 학생 상자 = 아래 할 일 세 칸 + 이어서 하기 칸과 같은 세로 금(H1)
+  return html`<section class="hm-prog ${two ? "two" : ""} c${Math.min(ps.length + (roster ? 1 : 0), 4)}" aria-label="진행">${ps.map((p) => html`<div class="pg" data-key=${p.key}>
     <span class="pg-k">${p.label}</span>
-    <span class="pg-v"><b>${p.done.toLocaleString()}</b>${p.total !== null && p.done < p.total ? html`<small>/ ${p.total.toLocaleString()}${p.unit}</small><em>${pct(p.done, p.total)}%</em>` : html`<small>${p.unit}</small>`}</span>
-    ${bar(p)}<span class="pg-s">${dt(p.note)}</span></div>`)}</section>`;
+    <span class="pg-v"><b>${p.done.toLocaleString()}</b>${p.total !== null && p.total > 0 ? html`<small>/ ${p.total.toLocaleString()}${p.unit}</small><em>${pct(p.done, p.total)}%</em>` : html`<small>${p.unit}</small>`}</span>
+    ${bar(p)}<span class="pg-s">${dt(p.note)}</span></div>`)}${roster ? rosterBox(roster) : nothing}</section>`;
 }
 
 /** 할 일 묶음의 세는 말 = 같은 것을 센 위 카드와 같게(승인 대기 계정 n개 · 집중관리·진단 전 학생 n명, 나머지 건) */
@@ -106,8 +117,8 @@ function todoGroup(app: App, t: Todo): TemplateResult {
   const rest = t.total - t.items.length, unit = TODO_UNIT[t.key] ?? "건", [, tone, word] = urg(t);
   return html`<section class="ht-g" data-u=${tone} data-key=${t.key} aria-label=${t.title}>
     <div class="ht-h"><span class="ht-u">${word}</span><h4>${t.title}</h4><span class="ht-n"><b>${t.total.toLocaleString()}</b>${unit}</span></div>
-    <ul class="ht-list">${t.items.map((i) => html`<li><a href=${goHref(app.ws, i.go)}><b>${i.text}</b><span>${dt(i.sub)}</span><em class="ht-go">${t.view ? "보기" : DO[t.key] ?? "열기"} ›</em></a></li>`)}</ul>
-    <a class="ht-more" href=${goHref(app.ws, t.more)}>모두 보기${rest > 0 ? ` (${rest.toLocaleString()}${unit} 더)` : ""} ›</a>
+    <ul class="ht-list">${t.items.map((i) => html`<li><a href=${goHref(app.ws, i.go)}><b>${i.text}</b><span>${dt(i.sub)}</span><em class="ht-go lnk">${t.view ? "보기" : DO[t.key] ?? "열기"}</em></a></li>`)}</ul>
+    ${rest > 0 ? html`<a class="ht-more lnk" href=${goHref(app.ws, t.more)}>모두 보기 (${rest.toLocaleString()}${unit} 더)</a>` : nothing}
   </section>`;
 }
 
@@ -128,8 +139,9 @@ function todosPart(app: App, todos: Todo[]): TemplateResult {
     return html`<div class="cb ht-grid c${cols.length}" aria-label=${label}>${cols.map((c) => html`<div class="ht-col">${c.map((t) => todoGroup(app, t))}</div>`)}</div>`;
   };
   const n = doing.reduce((a, t) => a + t.total, 0);
-  return html`<div class="home-todo">
-    <div class="ch"><h3>지금 바로 할 일</h3>${doing.length ? html`<span class="ht-sum">${doing.length}묶음 · ${n.toLocaleString()}건</span>` : nothing}</div>
+  // 머리(지금 바로 할 일)는 칸 밖 따로 — 두 칸 짜임에서 오른쪽 이어서 하기 칸 위 끝이 묶음 상자 위 끝과 맞게(총괄 12-19 H2)
+  return html`<div class="ht-head"><h3>지금 바로 할 일</h3>${doing.length ? html`<span class="ht-sum">${doing.length}묶음 · ${n.toLocaleString()}건</span>` : nothing}</div>
+  <div class="home-todo">
     ${doing.length ? grid(doing, "지금 바로 할 일") : html`<div class="cb home-none">지금 할 일이 없습니다.</div>`}
     ${seeing.length ? html`<div class="ch ht-view"><h3>현황(보기만)</h3><span class="note">보기 권한 — 눌러서 봅니다</span></div>
       ${grid(seeing, "현황(보기만)")}` : nothing}
@@ -145,7 +157,7 @@ function recentPart(app: App, all: Recent[]): TemplateResult {
   const toggle = (open: boolean) => { R.open = open; if (!open) R.fit = null; app.redraw(); };
   return html`<section class="home-recent" aria-label="이어서 하기"><h3>이어서 하기</h3>
     ${recent.length ? html`<ul class="hr-list">${recent.map((r) => html`<li><a href=${goHref(app.ws, r.go)}>
-        <b>${r.what}</b><span class="hr-did">${r.did} · ${dt(ymdhm(r.at))}</span><em class="ht-go">열기 ›</em></a></li>`)}</ul>`
+        <b>${r.what}</b><span class="hr-did">${r.did} · ${dt(ymdhm(r.at))}</span><em class="ht-go lnk">열기</em></a></li>`)}</ul>`
       : html`<span class="note">최근 30일 동안 고친 것이 없습니다.</span>`}
     ${rest > 0 ? html`<button class="lnk hr-more" aria-expanded="false" @click=${() => toggle(true)}>더 보기 (${rest}건)</button>`
       : R.open ? html`<button class="lnk hr-more" aria-expanded="true" @click=${() => toggle(false)}>접기</button>` : nothing}
@@ -157,8 +169,7 @@ export function homeView(app: App): View {
   // 이름이 비면 '선생님님'이 되던 것(처음 들어오는 길 둘러보기 12-17): 이름이 있으면 '이름님', 없으면 '선생님'
   const name = app.me.user.name;
   const d = H.ws === app.ws ? H.data : null;
-  const ro = d?.roster ? ` · 재원 학생 ${d.roster.n.toLocaleString()}명` : "";
-  const title = head({ title: `${name ? `${name}님` : "선생님"}, 안녕하세요`, center: homeCenter(app), chips: d?.today ? html`<span class="hm-day">${ymd(d.today)}${ro}</span>` : undefined });
+  const title = head({ title: `${name ? `${name}님` : "선생님"}, 안녕하세요`, center: homeCenter(app), chips: d?.today ? html`<span class="hm-day">${ymd(d.today)}</span>` : undefined });
   if (H.ws === app.ws && H.err) {
     return { main: html`${title}<div class="content"><div class="card"><div class="cb home-none" role="alert">홈 자료를 불러오지 못했습니다. ${H.err}
       <div class="home-retry"><button class="btn" @click=${() => { resetHome(); app.redraw(); }}>다시 불러오기</button></div></div></div></div>` };
@@ -173,7 +184,7 @@ export function homeView(app: App): View {
     main: html`${title}
     <div class="content home">
       ${empty ? html`<div class="card"><div class="cb home-none">이 작업공간에서 쓸 수 있는 메뉴가 아직 없습니다. 원장님께 권한을 요청하세요.</div></div>` : html`
-      ${progPart(d.progress)}
+      ${progPart(d.progress, d.roster, edits)}
       ${cardsPart(app, d.cards, [...(d.progress ?? []).map((p) => p.key), ...(d.roster ? ["students"] : [])])}
       <div class="hm-body ${edits ? "two" : ""}">${todosPart(app, d.todos)}${edits ? recentPart(app, d.recent) : nothing}</div>`}
     </div>`,

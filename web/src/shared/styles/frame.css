@@ -31,10 +31,11 @@
 .side .item.on small{color:var(--mute)}
 .side :is(.s1,.s3),.side .snav .s3,.side .s1.mtop{background:transparent;border-color:var(--side-line)}
 /* 묶음(총괄 결정 12-19 안 2 — 원장님 12-14 '묶음 이름은 줄과 구별' · 위 띠의 연남색 상자 묶음과 같은 말투): 묶음마다 옅은 연남색 상자(흰 7%),
-   상자 안 위에 제목(13px · 굵게 · 밝기 72%, 아이콘 자리에 맞춰 왼쪽). 상자 사이 12px. 줄 하나짜리 묶음은 제목 없이 상자만(layout.ts screenNav). 접으면 상자 없이 간격만 */
+   상자 안 위에 제목(아래 .grp — 아이콘 자리에 맞춰 왼쪽). 상자 사이 12px. 줄 하나짜리 묶음은 제목 없이 상자만(layout.ts screenNav). 접으면 상자 없이 간격만 */
 .side .sgrp{background:color-mix(in srgb,var(--on-brand) 7%,transparent);border-radius:var(--r-l);padding:var(--sp-1)}
 .side .sgrp+.sgrp{margin-top:var(--sp-3)}
-.side .s2.tight .grp,.side .grp{font-size:var(--fs-xs);font-weight:600;letter-spacing:0;color:color-mix(in srgb,var(--on-brand) 72%,transparent);border-top:0;margin:0;padding:var(--sp-1) var(--sp-2)}
+/* 묶음 제목(총괄 12-19 요구 21번 결정): 줄보다 작지 않은 크기(줄과 같은 --fs-m) · 굵게(700) · 짙게(바탕 남색 위 흰 글자 그대로) · 위에 간격. 옅은 상자는 그대로 */
+.side .s2.tight .grp,.side .grp{font-size:var(--fs-m);font-weight:700;letter-spacing:0;color:var(--on-brand);border-top:0;margin:0;padding:var(--sp-3) var(--sp-2) var(--sp-1)}
 .side.mini .sgrp{background:transparent;padding:0}
 .side.mini .sgrp+.sgrp{margin-top:var(--sp-5)}
 .side .tog{color:var(--on-brand-2)}
@@ -77,9 +78,9 @@
 }
 @media (max-width:767px){.cond .qchips{margin:0;width:100%}}
 .cond .cf-l{font-size:var(--fs-s);font-weight:600;color:var(--mute)}
-.cond .cond-f select{font-weight:400;color:var(--ink)}
 .cond-first .cf-l{color:var(--head);font-weight:700}
-.cond-first select{color:var(--head);font-weight:700}
+/* 거름 줄 고르기 글자는 한 가지(총괄 12-19 N3 — 범위 칸 #0e2240·700, 나머지 #2a3344·400 으로 갈려 보였다): 모두 --head · 600(제목 옆 센터 고르기와 같음) */
+.cond .cond-f select,.cond-first select{color:var(--head);font-weight:600}
 .cond-lead .seg{background:transparent;padding:0;gap:var(--sp-1);border-radius:0}
 .cond-lead .seg button{height:var(--ctl);border-radius:0;background:transparent;box-shadow:none;color:var(--mute);border-bottom:2px solid transparent;padding:0 var(--sp-2);font-size:var(--fs-m)}
 .cond-lead .seg button.on{background:transparent;box-shadow:none;color:var(--head);font-weight:700;border-bottom-color:var(--brand)}
@@ -174,7 +175,8 @@ div.empty:not(dialog div.empty)::before,.home-none::before{display:none}
 /* ── 저장 상태(머리 오른쪽): 알약 하나 */
 .savest{height:30px;padding:0 var(--sp-3)}
 /* 글 링크(줄의 두 번째 일 — 단추보다 한 단계 낮게): 짙은 남색 굵은 글자, 올리면 밑줄 */
-a.lnk{color:var(--brand);font-weight:600;text-decoration:none;white-space:nowrap}
+/* 누르는 글자는 사이트 한 꼴(총괄 12-19 H6): 남색 · 600 · 둘레 글자 크기 · 꺾쇠(›) 없음 — 글 링크(a.lnk) · 글 링크 모양 단추(button.lnk) · 줄 전체가 링크인 줄의 할 일 글(em.lnk) */
+:is(a,em).lnk{color:var(--brand);font-weight:600;font-style:normal;text-decoration:none;white-space:nowrap}
 a.lnk:hover{text-decoration:underline}
 /* 머리의 저장 상태 · 건수: 눌리지 않으므로 알약(채운 면)이 아니라 작은 글자 */
 .hsave .savest{background:transparent;box-shadow:none;padding:0;height:auto;font-weight:600}
@@ -239,3 +241,25 @@ table.g td.inp select{min-width:calc(var(--sp-7) + var(--sp-6))}
 .kpi-strip+.blk-h,.content>.blk-h:first-child{margin-top:0}
 /* 창 제목은 낱말 단위로 줄바꿈(390 에서 '합 / 격'처럼 낱말 중간에서 끊기지 않게 — 총괄 12-19, 모든 창 공통) */
 dialog .dh h2{word-break:keep-all;overflow-wrap:break-word}
+/* 390 위 메뉴 줄(총괄 12-19 M1): 메뉴 줄(.mlist)만 밀리고 '관리'(.madm)가 그 위에 덮여 '지원·합격'이 잘리고 '실전특강'이 안 보였다.
+   767 아래는 메뉴 칸(nav.menu) 전체가 한 줄로 옆으로 밀린다 — 관리도 줄 끝에 이어 붙어 겹침 0, 밀면 모두 닿는다. 끝 흐림은 메뉴 칸에(밀기 위치 따라). 굴림 막대는 숨김(P6) */
+@media (max-width:767px){
+  .top .menu{overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,var(--ink) calc(100% - 26px),transparent);mask-image:linear-gradient(90deg,var(--ink) calc(100% - 26px),transparent)}
+  .top .menu::-webkit-scrollbar{display:none}
+  .top .menu>.mlist{flex:none;overflow:visible;-webkit-mask-image:none;mask-image:none;animation:none;padding-right:0}
+  .top .menu>.madm{margin-left:0}
+  @supports (animation-timeline:scroll()){
+    .top .menu{-webkit-mask-image:linear-gradient(90deg,transparent,var(--ink) var(--mfl),var(--ink) calc(100% - var(--mfr)),transparent);
+      mask-image:linear-gradient(90deg,transparent,var(--ink) var(--mfl),var(--ink) calc(100% - var(--mfr)),transparent);
+      animation:menu-fade linear both;animation-timeline:scroll(self inline)}
+  }
+}
+/* 390 내신 입력(총괄 12-19 P1 · P4): 입력 표(.gridwrap)가 화면 안에서 따로 세로로 굴러 마지막 줄이 잘렸다 — 767 아래는 표 높이를 묶지 않고 본문 전체가 굴러간다
+   (표는 옆으로만 민다. 그래서 표 머리 줄은 따라 내려오지 않는다 — 세로 굴림이 본문 하나라 표 상자 기준 고정이 걸리지 않음).
+   머리 단추 묶음(.hacts)이 다음 줄로 내려가면 그 줄 왼쪽 금에서 시작(가운데 떠 있지 않게) — 제목 줄에 남으면 빈 칸(.sp)이 오른쪽으로 민다 */
+@media (max-width:767px){
+  .gridwrap{max-height:none}
+  .hrow .hacts{margin-left:0}
+}
+/* 내신 입력 중학교 표 상자(총괄 12-19 N2): 고등학교 표보다 세 칸(200px) 좁게 — 같은 칸이 같은 폭·같은 차례, 비고만 남는 폭을 받는다. 좁은 화면은 둘 다 옆으로 밀므로 그대로 */
+@media (min-width:768px){.gridwrap.less3{width:calc(100% - 200px)}}
