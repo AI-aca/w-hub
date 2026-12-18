@@ -158,8 +158,11 @@ export function noDiagActs(app: App, r: Row): TemplateResult {
 function pickThenOpen(app: App, r: Row): void {
   const name = label(r);
   if (app.ws === "yonsei" || blockOf(L.data?.ready && [L.data.ready.parse], L.data?.ai)) { openUploadDialog(app, r.student_id, name); return; }
+  // 앞에서 고르기를 그만둔 칸(취소 알림이 오지 않는 브라우저)이 남지 않게 지우고 새로 단다 — 취소하면 D.up 등 아무것도 바뀌지 않음
+  for (const old of document.querySelectorAll("input[data-up-pick]")) old.remove();
   const inp = document.createElement("input");
   Object.assign(inp, { type: "file", accept: "application/pdf,.pdf", hidden: true });
+  inp.dataset.upPick = "1";
   inp.setAttribute("aria-label", "생기부 PDF 고르기");
   const done = () => inp.remove();
   inp.addEventListener("change", () => { const f = inp.files?.[0]; done(); if (f) openUploadDialog(app, r.student_id, name, f); }, { once: true });
