@@ -93,6 +93,7 @@ test("화면 점수표 측정", async ({ page, request }) => {
         page.off("dialog", onDlg);
         delAsk = { sel: label, asked: !!how, how };
         await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+        await page.mouse.move(-10, -10); // 누른 지우는 단추 위에 마우스가 남아 다음 사진(표 민 사진)에 그 줄만 올림 꼴이 찍히던 것(총괄 061139)
       }
       // 사진으로 못 보던 것(총괄 051252): 390 메뉴 줄을 끝까지 민 것 · 옆으로 밀리는 표를 끝까지 민 것 · 이어서 하기 [더 보기]를 펼친 것. 점수에는 안 씀
       const side = async (css: string, tag: string) => {
