@@ -35,7 +35,7 @@ function groups(app: App, menu: AdmMenu): { title: string; items: Item[] }[] {
   const ed = can(app, "admission", "editor"), adm = can(app, "admission", "admin");
   // 작업공간 A: 영재학교가 먼저(시험이 먼저 — 원장님 12-08). 면접은 종류로 나누고 학교는 목록 위 탭(원장님: 왼쪽으로는 학교를 나누지 않아도 됨)
   if (menu === "essay") return [{ title: "자소서", items: fo ? [{ key: "essays", label: "자소서", icon: "pencil" }]
-    : [{ key: "essays_gifted", label: "영재학교 자소서", icon: "pencil" }, { key: "essays", label: "과학고 자소서", icon: "pencil" }] }];
+    : [{ key: "essays_gifted", label: "영재학교 자소서", icon: "flask" }, { key: "essays", label: "과학고 자소서", icon: "pencil" }] }];
   if (menu === "interview") return [{ title: "면접", items: [...(fo ? [{ key: "interviews", label: "예상질문·답변", icon: "list" }]
     : [{ key: "interviews", label: "생기부 기반 질문", icon: "doc" }, { key: "iq_ps", label: "자소서 기반 질문", icon: "list" }]), { key: "mock", label: "모의면접 일정", icon: "calendar", show: fo && ed }, { key: "assign", label: "공통과제", icon: "tasks", show: fo && adm }] }];
   if (menu === "apply") return [{ title: "지원·합격", items: [{ key: "apply", label: "합격·링크", icon: "target" }] },
