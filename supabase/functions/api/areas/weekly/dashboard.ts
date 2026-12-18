@@ -31,24 +31,28 @@ export const md = (s: string) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}`;
  *  칸 번호(key) = 학기 안 시험 칸 이름의 번호(1부터, 회차 번호·칸 차례 순으로 처음 나온 차례) — 성적표·리포트 표가 과목 대신 칸을 줄로 쓴다(partSubjects).
  *  학생의 '그 회차 반' = 점수 칸에 적힌 반(시험 날의 반). 회차 석차는 반과 무관(rank_basis 기준 인원 안에서). */
 export async function examWorld(tx: Tx, t: { id: number; course_id: number }) {
-  const r = await rules(tx, t.course_id);
-  const cw = { m: Number(r.cat_weights?.["수학"] ?? 60), s: Number(r.cat_weights?.["과학"] ?? 40) };
-  const subjects = await tx`select id::int as id, name, category, sort from class.subjects where course_id = ${t.course_id} order by sort, id` as unknown as Subject[];
-  const classes = await tx`select id::int as id, name, sort, rank_grp, cap from class.classes where course_id = ${t.course_id} order by sort, name, id`;
-  const enr = await tx`select e.student_id, s.name, s.name_no, e.class_id::int as class_id, k.name as class_name, e.hope1, e.hope2, e.status
+  // 서로 기대지 않는 읽기는 한꺼번에 보낸다(같은 연결에 차례로 쌓여 결과는 같고, 왕복 기다림만 준다 — 첫 화면 속도)
+  const [r, subjects, classes, enr, mem, rounds0, parts0, scores0] = await Promise.all([
+    rules(tx, t.course_id),
+    tx`select id::int as id, name, category, sort from class.subjects where course_id = ${t.course_id} order by sort, id` as unknown as Promise<Subject[]>,
+    tx`select id::int as id, name, sort, rank_grp, cap from class.classes where course_id = ${t.course_id} order by sort, name, id`,
+    tx`select e.student_id, s.name, s.name_no, e.class_id::int as class_id, k.name as class_name, e.hope1, e.hope2, e.status
                        from class.enrollments e join people.students s on s.id = e.student_id left join class.classes k on k.id = e.class_id
-                       where e.course_id = ${t.course_id} and e.status in ('active', 'paused') order by k.sort nulls last, s.name, s.name_no`;
-  const mem = await membersOf(tx, t.course_id), track = trackOf(mem);
+                       where e.course_id = ${t.course_id} and e.status in ('active', 'paused') order by k.sort nulls last, s.name, s.name_no`,
+    membersOf(tx, t.course_id),
+    tx`select id::int as id, no::int as no, name, on_date::text as on_date, rank_basis, ver::int as ver
+       from class.eval_rounds where term_id = ${t.id} order by no`,
+    tx`select p.id::int as id, p.round_id::int as round_id, p.label, p.category, p.subject_id::int as subject_id, p.max_score::float as max,
+                                 p.on_date::text as on_date, p.sort::int as sort
+                          from class.eval_parts p join class.eval_rounds x on x.id = p.round_id where x.term_id = ${t.id} order by x.no, p.sort, p.id`,
+    tx`select s.part_id::int as part_id, s.student_id, s.score::float as score, s.state, s.class_id::int as class_id, s.ver::int as ver
+                           from class.eval_scores s join class.eval_parts p on p.id = s.part_id join class.eval_rounds x on x.id = p.round_id
+                           where x.term_id = ${t.id} order by s.part_id, s.student_id`,
+  ]);
+  const cw = { m: Number(r.cat_weights?.["수학"] ?? 60), s: Number(r.cat_weights?.["과학"] ?? 40) };
+  const track = trackOf(mem);
   // 특강 학생 = 이 과정에 수강 등록이 있는 학생(그만둔 학생 포함 — 그 회차에 수강생이었을 수 있다)
   const course = new Set(mem.keys());
-  const rounds0 = await tx`select id::int as id, no::int as no, name, on_date::text as on_date, rank_basis, ver::int as ver
-                           from class.eval_rounds where term_id = ${t.id} order by no`;
-  const parts0 = await tx`select p.id::int as id, p.round_id::int as round_id, p.label, p.category, p.subject_id::int as subject_id, p.max_score::float as max,
-                                 p.on_date::text as on_date, p.sort::int as sort
-                          from class.eval_parts p join class.eval_rounds x on x.id = p.round_id where x.term_id = ${t.id} order by x.no, p.sort, p.id`;
-  const scores0 = await tx`select s.part_id::int as part_id, s.student_id, s.score::float as score, s.state, s.class_id::int as class_id, s.ver::int as ver
-                           from class.eval_scores s join class.eval_parts p on p.id = s.part_id join class.eval_rounds x on x.id = p.round_id
-                           where x.term_id = ${t.id} order by s.part_id, s.student_id`;
   const keyOf = new Map<string, number>(), catOf = new Map<string, string>();
   for (const p of parts0) if (!keyOf.has(p.label as string)) { keyOf.set(p.label as string, keyOf.size + 1); catOf.set(p.label as string, p.category as string); }
   const partSubjects: Subject[] = [...keyOf].map(([name, id]) => ({ id, name, category: catOf.get(name)!, sort: id }));
@@ -88,21 +92,25 @@ export type World = Awaited<ReturnType<typeof examWorld>>;
 
 /** 한 학기의 평가 바탕 자료를 한 번에 읽어 둔 것. 평가(evalData)·결과·집중관리·경보·첫 화면이 같은 자료로 센다(반마다 다시 읽지 않게). */
 export async function termPre(tx: Tx, t: { id: number; course_id: number }) {
-  const world = await examWorld(tx, t);
-  const sessions = await tx`select id::int as id, on_date::text as on_date, start_t, week_label from class.sessions where term_id = ${t.id} and kind = 'class' order by on_date, start_t, id` as unknown as Session[]; // sessionsOf 와 같은 순서
-  const records = await tx`select r.session_id::int as session_id, r.class_id::int as class_id, r.student_id, c.subject_id::int as subject_id, c.session_id is not null as hc,
+  const [world, sessions, records, reviews, cells, cut] = await Promise.all([examWorld(tx, t), tx`select id::int as id, on_date::text as on_date, start_t, week_label from class.sessions where term_id = ${t.id} and kind = 'class' order by on_date, start_t, id` as unknown as Promise<Session[]>, // sessionsOf 와 같은 순서
+    // 기록은 학기 전체(수천 줄)라 줄을 배열로 받아 직접 객체로 만든다(드라이버가 줄마다 객체를 만드는 것보다 빠름 — 첫 화면 속도, 값은 같음)
+    tx`select r.session_id::int, r.class_id::int, r.student_id, c.subject_id::int, c.session_id is not null,
                                   r.att, r.book, r.beh, r.nt, r.hw, r.act_g
                            from class.records r join class.sessions s on s.id = r.session_id
                            left join class.session_cells c on c.session_id = r.session_id and c.class_id = r.class_id where s.term_id = ${t.id}
-                           order by s.on_date, s.start_t, r.session_id, r.class_id, r.student_id`;
-  const reviews = await tx`select v.student_id, v.subject_id::int as subject_id, v.no::int as no, v.score::float as score, v.state, v.class_id::int as class_id,
+                           order by s.on_date, s.start_t, r.session_id, r.class_id, r.student_id`.values().then((rows) => rows.map((x) => ({
+      session_id: x[0] as number, class_id: x[1] as number, student_id: x[2] as string, subject_id: x[3] as number | null, hc: x[4] as boolean,
+      att: x[5] as string | null, book: x[6] as boolean | null, beh: x[7] as number | null, nt: x[8] as number | null, hw: x[9] as string | null, act_g: x[10] as string | null,
+    }))),
+    tx`select v.student_id, v.subject_id::int as subject_id, v.no::int as no, v.score::float as score, v.state, v.class_id::int as class_id,
                                   s.on_date::text as on_date, (v.updated_at at time zone 'Asia/Seoul')::date::text as upd
                            from class.review_scores v left join class.sessions s on s.id = v.session_id where v.term_id = ${t.id}
-                           order by v.student_id, v.subject_id, v.no`;
-  const cells = await tx`select c.session_id::int as session_id, c.class_id::int as class_id, c.subject_id::int as subject_id, c.staff_id, s.on_date::text as on_date
+                           order by v.student_id, v.subject_id, v.no`,
+    tx`select c.session_id::int as session_id, c.class_id::int as class_id, c.subject_id::int as subject_id, c.staff_id, s.on_date::text as on_date
                          from class.session_cells c join class.sessions s on s.id = c.session_id where s.term_id = ${t.id} and s.kind = 'class'
-                         order by c.session_id, c.class_id, c.subject_id, c.staff_id`; // 늘 같은 순서(경보 줄 순서가 흔들리지 않게)
-  return { r: world.rules, subjects: world.subjects, sessions, students: world.enr, records, reviews, cells, cut: await cutOf(tx, t.id), world };
+                         order by c.session_id, c.class_id, c.subject_id, c.staff_id`, // 늘 같은 순서(경보 줄 순서가 흔들리지 않게)
+    cutOf(tx, t.id)]);
+  return { r: world.rules, subjects: world.subjects, sessions, students: world.enr, records, reviews, cells, cut, world };
 }
 export type TermPre = Awaited<ReturnType<typeof termPre>>;
 

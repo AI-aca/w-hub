@@ -60,10 +60,12 @@ async function weeklyTerm(tx: Tx, ws: string, today: string) {
 async function weekly(tx: Tx, ws: string, me: Me, acc: AreaAccess, today: string) {
   const t = await weeklyTerm(tx, ws, today);
   if (!t) return null;
-  const mineA = mineOf(await assignOf(tx, t.id), await meStaff(tx, ws, me.email));
+  // 서로 기대지 않는 읽기는 한꺼번에 보낸다(같은 연결에 차례로 쌓임 — 결과 같음, 왕복 기다림만 줄임)
+  const [assign, staffId, pre, clsRows, stRows] = await Promise.all([assignOf(tx, t.id), meStaff(tx, ws, me.email), termPre(tx, t),
+    tx`select id::int as id, name from class.classes where course_id = ${t.course_id}`, statusRows(tx, t)]);
+  const mineA = mineOf(assign, staffId);
   const mine = me.is_owner || ROLE_RANK[acc.role] >= ROLE_RANK.admin ? null : mineA;
-  const pre = await termPre(tx, t);
-  const cls = new Map((await tx`select id::int as id, name from class.classes where course_id = ${t.course_id}`).map((r) => [r.id as number, String(r.name)]));
+  const cls = new Map(clsRows.map((r) => [r.id as number, String(r.name)]));
   const sub = new Map(pre.subjects.map((r) => [r.id as number, String(r.name)]));
   const P = { term_id: t.id };
   // 홈에서 연 길은 그 창이 기억한 고름(다른 교사·상태 거름·내 칸만·리포트 구간)보다 앞선다 — 센 범위를 주소에 싣는다(항목 117 누름 점검 #10, 총괄 결정):
@@ -72,7 +74,7 @@ async function weekly(tx: Tx, ws: string, me: Me, acc: AreaAccess, today: string
   //   입력 현황: 내 칸만 여부(only 1·0 — 화면의 처음 보기 규칙 weeklyStatus mine 과 같음)
   const SV = { ...P, only: mine ? "1" : "0" };
   // ① 입력 현황 화면의 '미입력' = 오늘까지의 수업 칸 중 수강생이 있고 아무도 입력하지 않은 칸(web class/status.ts 와 같은 조건)
-  const rows = (await statusRows(tx, t)).filter((r) => (!mine || r.staff_id === mine) && r.on_date <= today && r.total > 0);
+  const rows = stRows.filter((r) => (!mine || r.staff_id === mine) && r.on_date <= today && r.total > 0);
   const none = rows.filter((r) => r.filled === 0).sort((a, b) => `${b.on_date}${b.start_t}`.localeCompare(`${a.on_date}${a.start_t}`));
   const part = rows.filter((r) => r.filled > 0 && r.filled < r.total).length;
   // ② 과목 경보: 처리할 경보(대응 대기·기한 경과). 순서는 전체 현황 화면과 같게(기한 경과 먼저, 기한 빠른 것 먼저)

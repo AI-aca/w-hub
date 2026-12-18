@@ -59,10 +59,13 @@ export const mineOf = (assign: readonly Record<string, unknown>[], me: string | 
 /** 집중관리 계산(focusData 화면과 첫 화면이 같이 쓴다): 차수 구간·반마다 최종 하위 5명·맡은 반·과목마다 과목 하위 3명·그 구간 조치 기록.
  *  pre 는 첫 화면만 넘긴다(dashboard.ts termPre — 반마다 같은 표를 다시 읽지 않게, 계산은 같음). */
 export async function focusCalc(tx: Tx, t: { id: number; course_id: number }, k: unknown, pre?: TermPre) {
-  const { wins, w } = await focusWin(tx, t.id, k, pre);
-  const assign = await assignOf(tx, t.id);
-  const classes = await tx`select id::int as id, name, homeroom_staff_id from class.classes where course_id = ${t.course_id} and active order by sort, id`;
-  const P = pre ?? await termPre(tx, t); // 반마다 같은 학기 자료를 다시 읽지 않게 한 번만(결과 같음)
+  // 서로 기대지 않는 읽기는 한꺼번에(같은 연결에 차례로 쌓임 — 결과 같음)
+  const [{ wins, w }, assign, classes, P, follows0] = await Promise.all([
+    focusWin(tx, t.id, k, pre), assignOf(tx, t.id),
+    tx`select id::int as id, name, homeroom_staff_id from class.classes where course_id = ${t.course_id} and active order by sort, id`,
+    pre ?? termPre(tx, t), // 반마다 같은 학기 자료를 다시 읽지 않게 한 번만(결과 같음)
+    followsOf(tx, t.id),
+  ]);
   const out = [];
   for (const c of classes) {
     const d = await evalData(tx, t.id, t.course_id, c.id as number, { upto: w.upto, pre: P });
@@ -79,7 +82,7 @@ export async function focusCalc(tx: Tx, t: { id: number; course_id: number }, k:
     }));
     out.push({ id: c.id, name: c.name, homeroom_staff_id: c.homeroom_staff_id, n: d.list.length, focus, subjects });
   }
-  const follows = (await followsOf(tx, t.id)).filter((f) => inWin(f.on_date as string, w!));
+  const follows = follows0.filter((f) => inWin(f.on_date as string, w!));
   return { wins, w, assign, classes: out, follows };
 }
 
