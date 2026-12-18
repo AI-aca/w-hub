@@ -2,6 +2,7 @@
 import { api } from "../../shared/core/api";
 import { errMsg, mdw, toast, ymd } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
+import { kstDay, kstYear } from "../../shared/core/kst";
 
 export interface Course { id: number; name: string; sort: number; active: boolean }
 export interface Term { id: number; course_id: number; name: string; starts_on: string | null; ends_on: string | null; sort: number }
@@ -115,7 +116,7 @@ export const classShort = (c: Klass) => c.short || c.name;
  *  '15/20' 같은 분수도 날짜로 바꾸므로 사람이 쓴 글·점수 글에는 쓰지 않는다. */
 export function mdText(s: string): string {
   const t = S.meta?.terms.find((x) => x.id === S.termId);
-  const y0 = Number(t?.starts_on?.slice(0, 4)) || new Date().getFullYear();
+  const y0 = Number(t?.starts_on?.slice(0, 4)) || kstYear();
   const y1 = Number(t?.ends_on?.slice(0, 4)) || y0;
   return s.replace(/(^|[^\d/])(\d{1,2})\/(\d{1,2})(?![\d/])/g, (all, pre: string, m: string, d: string) => {
     const mm = m.padStart(2, "0"), dd = d.padStart(2, "0");
@@ -127,8 +128,5 @@ export function mdText(s: string): string {
 export function dlabel(d: string): string {
   return ymd(d) || d;
 }
-export const today = () => {
-  const d = new Date();
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-};
+/** 오늘(한국 날짜 — 서버 홈 카드와 같은 날을 셈, shared/core/kst) */
+export const today = (): string => kstDay();

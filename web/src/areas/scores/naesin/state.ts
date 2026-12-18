@@ -9,6 +9,7 @@ import { errMsg, every, inBackground } from "../../../shared/ui/ui";
 import { syncGuard } from "../../../shared/ui/cell_queue";
 import type { App } from "../../../shell/app";
 import { parseRoute } from "../../../shared/core/route";
+import { kstMonth } from "../../../shared/core/kst";
 const onInput = (): boolean => { const r = parseRoute(); return r.menu === "naesin" && (r.parts[0] ?? "input") === "input"; }; // 내신 › 성적 입력 화면에 있는지(주소 뒤 조건 ?… 은 상관없음)
 
 export type Center = PickCenter;
@@ -177,7 +178,7 @@ function watch(app: App, key: string): void {
 const ORDER = [...SLOTS].reverse(); // 2학기 기말 → 2학기 중간 → 1학기 기말 → 1학기 중간
 /** 기록이 없을 때의 지금 학기 시험(3~5월 1학기 중간 · 6~8월 1학기 기말 · 9~10월 2학기 중간 · 그 밖 2학기 기말) */
 export function nowSlot(d = new Date()): { sem: number; period: string } {
-  const m = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", month: "numeric" }).format(d));
+  const m = kstMonth(d);
   return m >= 3 && m <= 5 ? SLOTS[0] : m >= 6 && m <= 8 ? SLOTS[1] : m >= 9 && m <= 10 ? SLOTS[2] : SLOTS[3];
 }
 /** 첫 화면 시험 고르기(N.auto 일 때, 이 학년도 기록 점을 받은 뒤 부른다): 기록 있는 가장 최근 시험 → 없으면 자료 있는 앞 학년도 → 그래도 없으면 처음 학년도의 지금 학기.

@@ -20,12 +20,13 @@ import { head, withHead } from "../../shell/layout";
 import { S } from "./bank/state";
 import { type AttemptRow, paperChip, pickFirst, pt, score, ymdIn } from "./common";
 import { classesOf, classField, gradeField, loadClasses, recommendOf } from "./classpick";
+import { kstDay } from "../../shared/core/kst";
 
 type Mode = "items" | "sections";
 interface Form { id: number | null; ver: number; taker_name: string; grade: string; class_name: string; test_date: string; mode: Mode; items: Record<string, string>; sections: Record<string, string>;
   /** 점수는 그대로(문항별 기록인데 문항 목록을 볼 권한이 없음) — 이름·학년·학급·응시일만 고침 */ keep: boolean;
   /** 학급이 추천을 따라가는 중(사람이 학급을 고르면 false — 원본처럼 점수가 바뀌어도 덮지 않음) */ auto: boolean }
-const blank = (): Form => ({ id: null, ver: 0, taker_name: "", grade: "", class_name: "", test_date: new Date().toISOString().slice(0, 10), mode: "items", items: {}, sections: {}, keep: false, auto: true });
+const blank = (): Form => ({ id: null, ver: 0, taker_name: "", grade: "", class_name: "", test_date: kstDay(), mode: "items", items: {}, sections: {}, keep: false, auto: true });
 const C = { ws: "", pid: -1, f: blank(), base: "", err: "", rows: null as AttemptRow[] | null, all: [] as AttemptRow[] };
 /** 고쳤는지 견줄 모양: 이름·학년·학급·응시일·넣은 점수(빈 칸은 뺌). 입력 꼴(문항별·영역별)만 바꾼 것은 고친 것으로 치지 않는다 */
 const filled = (o: Record<string, string>) => Object.entries(o).filter(([, v]) => v.trim() !== "").sort(([a], [b]) => a.localeCompare(b));

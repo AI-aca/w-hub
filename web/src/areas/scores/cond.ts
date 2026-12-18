@@ -9,8 +9,9 @@ import { toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { cf, condBar } from "../../shell/layout";
 import { GRADES, M, qOf } from "./state";
+import { kstYear } from "../../shared/core/kst";
 
-export const thisYear = () => Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+export const thisYear = (): number => kstYear(); // 한국 연도(shared/core/kst)
 /** 조건을 바꾼 뒤: 주소에 적고 다시 그린다(뒤로 가기 기록은 늘리지 않음) */
 export function setQ(app: App, fn: () => void): void { fn(); markQ("mock", qOf()); app.redraw(); }
 /** 시험·화면 주소(지금 조건을 붙여서) */
