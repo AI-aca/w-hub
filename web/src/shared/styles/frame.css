@@ -145,7 +145,7 @@ table.t tbody tr:last-child td{border-bottom:0}
 main table.t:not(.rp-t):not(.rp-page table){width:100%}
 main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) :is(th,td){width:1%;white-space:nowrap}
 main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) tr::after{content:"";display:table-cell;border-bottom:1px solid var(--line2)}
-main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) thead tr::after{border-bottom-color:var(--line)}
+main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) thead tr::after{border-bottom-color:var(--line);position:sticky;top:0;background:var(--th-plain)} /* 머리 줄 끝 빈 칸도 머리 칸과 같이 붙음(안 붙으면 굴릴 때 그 자리로 표 줄이 보임 — 총괄 판정 075838 2 오른쪽 위 흰 조각) */
 main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) tbody tr:last-child::after{border-bottom:0}
 main table.t tbody tr.click:hover::after{background:var(--tr-hover)}
 /* 넓은 화면: 양쪽 24px. 남는 폭은 shell/table_fit.ts 가 칸 양옆 여백으로 나눔(칸 사이 글자 간격 96px 까지 — 넘는 폭만 오른쪽 빈 칸) */
