@@ -290,11 +290,11 @@ export default [
         progress.push({ key: "naesin", label: "내신 점수 입력", done: c.scored, total: c.n, unit: "줄", note: [`${c.year}학년도`, left(c.scored, c.n, "줄", "아직 넣은 점수 없음")].filter(Boolean).join(" · "),
           go: { menu: "naesin", screen: "input", params: { school_year: c.year } } });
       }
-      // 판과 할 일의 수가 다르게 읽히던 것(총괄 12-19 H5): 판 '남은'은 생기부 파일이 없는 학생도 세고 할 일 '진단 전'은 파일을 올린 학생만 — 남은 수 안의 파일 없는 수를 적는다.
+      // 판과 할 일의 수가 다르게 읽히던 것(총괄 12-19 H5): 판 '남은'은 생기부 파일이 없는 학생도 세고 할 일 '진단 전'은 파일을 올린 학생만 — 덧글에 '생기부 없는 학생 포함'(수는 적지 않음 — 다른 판의 수와 같은 수로 겹쳐 읽히지 않게).
       //   실전특강 판은 이번 주 수업 칸 전체(오늘 뒤 포함), 할 일 '미입력'은 오늘까지 지난 수업 — 덧글에 '오늘 뒤 수업 포함'
       const noFile = adm ? adm.all - adm.done - adm.n : 0;
       if (adm) progress.push({ key: "admission", label: "생기부 진단", done: adm.done, total: adm.all, unit: "명",
-        note: [left(adm.done, adm.all, "명", "아직 진단 없음") || "관리 중인 학생 없음", noFile > 0 ? `그중 생기부 없음 ${noFile}명` : ""].filter(Boolean).join(" · "), go: { menu: "admission", screen: "list" } });
+        note: [left(adm.done, adm.all, "명", "아직 진단 없음") || "관리 중인 학생 없음", noFile > 0 && adm.done < adm.all ? "생기부 없는 학생 포함" : ""].filter(Boolean).join(" · "), go: { menu: "admission", screen: "list" } });
       if (W) progress.push({ key: "weekly", label: "실전특강 이번 주 입력", done: W.week.done, total: W.week.total, unit: "칸",
         note: [`${W.week.mon.slice(5)}~${W.week.sun.slice(5)}`, W.week.total > 0 ? "오늘 뒤 수업 포함" : "", left(W.week.done, W.week.total, "칸", "아직 입력 없음") || "이번 주 수업 없음"].filter(Boolean).join(" · "), go: W.go("status") });
       const cards: Card[] = [];

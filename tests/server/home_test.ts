@@ -912,7 +912,7 @@ Deno.test({ name: "진행 판(항목 117): 권한 있는 것만 · 재원 학생
   ok(ad.total > 0 && ad.done > 0 && ad.done < ad.total, `생기부 진단 끝 ${ad.done} / 관리 중 ${ad.total}(가상 자료에 둘 다 있음)`);
   // 판 '남은 n명' = 진단 전(할 일 묶음) + 생기부 없음 — 덧글이 그 차이를 적는다(총괄 12-19 H5)
   const pre = ((hc.todos as J[]).find((t) => t.key === "admission")?.total as number | undefined) ?? 0, noFile = ad.total - ad.done - pre;
-  eq(ad.note, [`남은 ${ad.total - ad.done}명`, noFile > 0 ? `그중 생기부 없음 ${noFile}명` : ""].filter(Boolean).join(" · "), "생기부 진단 덧글 = 남은 · 그중 생기부 없음");
+  eq(ad.note, [`남은 ${ad.total - ad.done}명`, noFile > 0 ? "생기부 없는 학생 포함" : ""].filter(Boolean).join(" · "), "생기부 진단 덧글 = 남은 · 생기부 없는 학생 포함(진단 전 할 일은 파일 올린 학생만)");
   ok(wk.total === 0 || String(wk.note).includes("오늘 뒤 수업 포함"), "실전특강 판 덧글: 오늘 뒤 수업 포함");
   // 센터 고르기: 원장이 센터 하나를 고르면 학생·내신·입시가 그 센터만 = 그 센터만 맡은 센터 관리자와 같은 수. 실전특강은 센터로 나뉘지 않아 그대로
   const c1 = Number((await sql`select id from org.centers where workspace_id = 'weiz' and name = ${cp[0].name}`)[0].id);

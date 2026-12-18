@@ -136,3 +136,7 @@
   main.main:has(>.content.home){overflow-y:auto}
   main.main>.content.home{flex:none;overflow:visible}
 }
+/* 이어서 하기 줄(좁은 칸): 고친 것 이름 한 줄 → 한 일·때 + 열기 한 줄(열기가 홀로 셋째 줄로 내려가지 않게 — 총괄 12-19 M4 와 같은 규칙). 한 일·때는 열기 자리를 남긴 폭 안에서 줄바꿈(말줄임 없음 — 잘림은 즉시 불합격) */
+.hr-list a>b{flex:1 1 100%;min-width:0}
+.hr-list a>.hr-did{flex:0 1 auto;max-width:calc(100% - var(--sp-7))}
+.hr-list a>.ht-go{flex:none}

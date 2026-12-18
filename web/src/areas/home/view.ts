@@ -9,7 +9,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { menuRank } from "../../shared/core/menu";
 import { kpiGrid } from "../../shared/ui/kpi";
-import { dt, ymd, ymdhm } from "../../shared/ui/ui";
+import { dt, hm, mdw, ymd } from "../../shared/ui/ui";
 import { type App, can, centersOf, type View } from "../../shell/app";
 import { centerPick, head, visibleMenus } from "../../shell/layout";
 import { type Go, goHref } from "./go";
@@ -157,7 +157,7 @@ function recentPart(app: App, all: Recent[]): TemplateResult {
   const toggle = (open: boolean) => { R.open = open; if (!open) R.fit = null; app.redraw(); };
   return html`<section class="home-recent" aria-label="이어서 하기"><h3>이어서 하기</h3>
     ${recent.length ? html`<ul class="hr-list">${recent.map((r) => html`<li><a href=${goHref(app.ws, r.go)}>
-        <b>${r.what}</b><span class="hr-did">${r.did} · ${dt(ymdhm(r.at))}</span><em class="ht-go lnk">열기</em></a></li>`)}</ul>`
+        <b>${r.what}</b><span class="hr-did">${r.did} · ${dt(`${mdw(r.at)} ${hm(r.at)}`)}</span><em class="ht-go lnk">열기</em></a></li>`)}</ul>`
       : html`<span class="note">최근 30일 동안 고친 것이 없습니다.</span>`}
     ${rest > 0 ? html`<button class="lnk hr-more" aria-expanded="false" @click=${() => toggle(true)}>더 보기 (${rest}건)</button>`
       : R.open ? html`<button class="lnk hr-more" aria-expanded="true" @click=${() => toggle(false)}>접기</button>` : nothing}

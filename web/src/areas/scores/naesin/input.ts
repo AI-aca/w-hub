@@ -179,7 +179,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
   return html`<div class="content">
     ${rowsAll.length || examId() ? html`<div class="kpi-strip">${kpiGrid([
       { k: "응시", v: html`${st.n}<small>명</small>`, s: `통계에서 뺀 줄 ${st.all - st.n}줄` },
-      { k: "평균", v: f1(st.avg), s: `최고 ${f1(st.max)} · 최저 ${f1(st.min)}` },
+      { k: "평균", v: html`${f1(st.avg)}<small>점</small>`, s: `최고 ${f1(st.max)} · 최저 ${f1(st.min)}` },
       { k: "만점", v: html`${st.full}<small>명</small>`, s: pc(st.full, st.n) },
       { k: "90점 이상", v: html`${st.p90}<small>명</small>`, s: pc(st.p90, st.n) },
     ])}</div>` : nothing}

@@ -35,7 +35,6 @@ async function login(page: Page, email: string, name: string, path = "/#/weiz/ho
   await page.goto(path);
   await expect(page.locator(".home, .home-none").first()).toBeVisible();
 }
-const cardHref = (page: Page, label: string) => page.locator(".home a.kpi", { has: page.locator(".k", { hasText: new RegExp(`^${label}$`) }) }).getAttribute("href");
 
 test("준비: 가상 계정·과정·학기·반·시간표·학생을 서버 기능으로 넣기", async ({ request }) => {
   S.owner = await token(request, "owner@test.kr", "원장");
@@ -81,14 +80,15 @@ test("원장 홈: 할 일 묶음(급한 정도·건수)·카드의 갈 곳·이�
   await expect(pend).toHaveAttribute("data-u", "bad");
   await expect(pend.locator(".ht-u")).toHaveText("급함");
   await expect(pend.locator(".ht-n")).toHaveText("1개"); // 세는 말 = 같은 것을 센 카드(승인 대기 계정 1개)와 같게(홈·관리 둘러보기)
-  await expect(pend.locator(".ht-more")).toHaveAttribute("href", "#/weiz/admin/users");
+  // 줄이 다 보이면(건수 = 보이는 줄) '모두 보기'를 두지 않는다(총괄 12-19 H7) — 그 화면으로는 줄을 눌러 간다
+  await expect(pend.locator(".ht-more")).toHaveCount(0);
+  await expect(pend.locator(".ht-list a").first()).toHaveAttribute("href", "#/weiz/admin/users");
   const miss = page.locator('.ht-g[data-key="weekly_missing"]');
   await expect(miss.locator(".ht-u")).toHaveText("이번 주");
   await expect(miss.locator(".ht-list a")).toHaveCount(1);
   await expect(miss.locator(".ht-list a")).toContainText("A반 대수");
   await expect(miss.locator(".ht-list a")).toHaveAttribute("href", `#/weiz/class/${S.term}/input/${S.sess}/${S.cls}`);
-  await expect(miss.locator(".ht-more")).toHaveAttribute("href", `#/weiz/class/${S.term}/status?only=0`);
-  await expect(miss.locator(".ht-more")).toHaveText(/^모두 보기/);
+  await expect(miss.locator(".ht-more")).toHaveCount(0); // 1건 = 보이는 줄 1(H7)
   // 이어서 하기(서버 최대 12건): 할 일 칸 높이에 들어가는 만큼만, 나머지는 [더 보기 (n건)] — 그 자리에서 펼치고 [접기](다른 화면으로 가는 '모두 보기 ›'와 다른 글자)
   const all = (await call(request, "homeData")).recent as J[];
   expect(all.length).toBeGreaterThan(0);
@@ -116,18 +116,19 @@ test("원장 홈: 할 일 묶음(급한 정도·건수)·카드의 갈 곳·이�
   await miss.locator(".ht-list a").click();
   await expect(page).toHaveURL(new RegExp(`#/weiz/class/${S.term}/input/${S.sess}/${S.cls}$`));
   await expect(page.locator(".head h1")).toHaveText("성적 입력");
-  // 묶음의 '모두 보기'를 누르면 그 화면(승인 대기 → 계정·권한)
+  // 승인 대기 줄을 누르면 계정·권한
   await page.goto("/#/weiz/home");
-  await page.locator('.ht-g[data-key="pending"] .ht-more').click();
+  await page.locator('.ht-g[data-key="pending"] .ht-list a').first().click();
   await expect(page).toHaveURL(/#\/weiz\/admin\/users$/);
   await expect(page.getByRole("row", { name: /wait5b@test\.kr/ })).toBeVisible();
 });
 
-test("선생님 홈: 내 담당 할 일 · 재원 학생은 인사말 줄 · 학생 카드의 갈 곳 → 학생 명단 연도 그대로 · 내 권한은 영역마다", async ({ page, request }) => {
+test("선생님 홈: 내 담당 할 일 · 재원 학생은 남색 상자 · 학생 카드의 갈 곳 → 학생 명단 연도 그대로 · 내 권한은 영역마다", async ({ page, request }) => {
   await login(page, TEACHER, "가상강사오");
-  // 학생 수는 진행이 아니라 인사말 줄 덧글(재원 학생 n명) · 할 일을 센 카드는 할 일 묶음으로(항목 117 — 같은 정보 한 곳). 현황 카드로 남는 것이 없음
+  // 학생 수는 진행이 아니라 재원 학생 상자 · 할 일을 센 카드는 할 일 묶음으로(항목 117 — 같은 정보 한 곳). 현황 카드로 남는 것이 없음
   await expect(page.locator(".home .kpis a.kpi")).toHaveCount(0);
-  await expect(page.locator(".head .hm-day")).toContainText("재원 학생");
+  await expect(page.locator(".hm-prog .pg.roster")).toContainText("재원 학생"); // 재원 학생 수는 남색 상자 한 곳(총괄 12-19 H8 — 인사말 줄 덧글에서 옮김)
+  await expect(page.locator(".head .hm-day")).not.toContainText("재원 학생");
   const tt = await token(request, TEACHER, "가상강사오");
   const home = await (await request.post(API, { headers: { origin: WEB }, data: { action: "homeData", token: tt, ws: "weiz" } })).json();
   // 서버 카드 차례·내용은 그대로(학생 카드 · 실전특강 카드 '내 담당')
@@ -162,15 +163,17 @@ test("선생님 홈: 내 담당 할 일 · 재원 학생은 인사말 줄 · 학
   await expect(page).toHaveURL(/[?&]y=none/);
 });
 
-test("작업공간 B 홈: 실전특강·모의고사·입시 카드 없음(원장 — 차례는 위 띠 차례: 학생 · 내신·기출 · 승인 대기는 관리라 맨 뒤)", async ({ page }) => {
+test("작업공간 B 홈: 실전특강·모의고사·입시 없음 · 진행 판은 내신 · 재원 학생은 남색 상자 하나 · 현황 카드는 진행 판·할 일에 없는 것만", async ({ page }) => {
   await login(page, "owner@test.kr", "원장", "/#/yonsei/home");
+  // 항목 117 총괄 12-19 H8: 재원 학생 수는 남색 상자 한 곳(제목 줄 덧글에는 없음)
+  await expect(page.locator(".hm-prog .pg.roster")).toContainText("재원 학생");
+  await expect(page.locator(".head .hm-day")).not.toContainText("재원 학생");
+  const progs = await page.locator(".hm-prog .pg:not(.roster)").evaluateAll((ps) => ps.map((p) => p.getAttribute("data-key") ?? ""));
+  for (const k of progs) expect(["naesin"], "작업공간 B 진행 판 = 내신만(생기부 진단·실전특강 없음)").toContain(k);
+  // 현황 카드: 진행 판(내신 점수 입력)·재원 학생·할 일(승인 대기)에 이미 있는 수는 없음(같은 정보 한 곳 — 항목 117 B)
   const labels = await page.locator(".home .kpis .kpi .k").allInnerTexts();
-  expect(labels.length).toBeGreaterThan(0);
   expect(labels.length).toBeLessThanOrEqual(4);
-  expect(labels.at(-1)).toBe("승인 대기 계정");
-  const rank = (l: string) => ["학생", "내신 성적 입력", "기출 분석", "승인 대기 계정"].indexOf(l);
-  expect(labels.map(rank), "카드 차례 = 위 띠 차례(menu.ts)").toEqual(labels.map(rank).sort((a, b) => a - b));
-  for (const l of labels) expect(["승인 대기 계정", "내신 성적 입력", "기출 분석", "학생"], l).toContain(l);
+  for (const l of labels) expect(["기출 분석", "오늘 일일보고"], l).toContain(l);
   for (const h of await page.locator(".home a.kpi").evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""))) expect(h).toMatch(/^#\/yonsei\//);
   await expect(page.locator(".main")).not.toContainText("실전특강");
   await shot(page, "05_작업공간B_홈_1440");
@@ -233,7 +236,7 @@ test("go → 새 주소: 서버가 주는 모든 갈 곳을 지금 화면 주소
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "owner@test.kr", "원장");
-  await expect(page.locator(".home .kpis a.kpi").first()).toBeVisible();
+  await expect(page.locator(".home .ht-head")).toBeVisible();
   await fakeHome(page, {
     cards: cases.slice(0, 4).map(([go], i) => ({ key: `c${i}`, label: `카드${i}`, value: i, unit: "건", note: "", go })),
     todos: [{ key: "all", title: "모든 갈 곳", total: cases.length, items: cases.map(([go], i) => ({ text: `줄${i}`, sub: "", go })), more: { menu: "admin", screen: "users" } }],
@@ -248,7 +251,7 @@ test("go → 새 주소: 서버가 주는 모든 갈 곳을 지금 화면 주소
   const rk = (h: string) => ["home", "students", "naesin", "mock", "record", "essay", "interview", "apply", "class", "daily", "admin"].indexOf(h.replace(/^#\/?/, "").split(/[/?]/)[1] ?? "");
   expect(await page.locator(".home a.kpi").evaluateAll((as) => as.map((a) => a.getAttribute("href")))).toEqual(cases.slice(0, 4).map(([, h]) => h).sort((x, y) => rk(x) - rk(y)));
   expect(await page.locator(".hr-list a").evaluateAll((as) => as.map((a) => a.getAttribute("href")))).toEqual(cases.slice(0, 3).map(([, h]) => h));
-  await expect(page.locator(".ht-more")).toHaveText("모두 보기 ›"); // 줄을 다 보였으면 '더' 없음
+  await expect(page.locator(".ht-more")).toHaveCount(0); // 줄을 다 보였으면 '모두 보기' 없음(총괄 12-19 H7)
   // 빈 묶음: 할 일 없음 · 이어서 하기 없음 → 쉬운 안내
   await fakeHome(page, { cards: [{ key: "students", label: "학생", value: 0, unit: "명", note: "", go: { menu: "students", params: { year: "2026" } } }] });
   await page.goto("/#/weiz/students");
@@ -268,7 +271,7 @@ test("go → 새 주소: 서버가 주는 모든 갈 곳을 지금 화면 주소
   await expect(page.getByRole("alert")).toContainText("홈 자료를 불러오지 못했습니다");
   await page.unroute(API);
   await page.getByRole("button", { name: "다시 불러오기" }).click();
-  await expect(page.locator(".home .kpis a.kpi")).toHaveCount(4);
+  await expect(page.locator(".home .hm-prog .pg").first()).toBeVisible(); // 진짜 자료로 다시 그림(원장 홈 현황 카드는 진행 판·할 일과 겹쳐 없음 — 항목 117 B)
 });
 
 /** 내 계정 창이 화면 안에 있고 로그아웃까지 보이는지 */
@@ -281,22 +284,23 @@ async function popInside(page: Page, w: number, h: number): Promise<void> {
   await expect(page.locator(".top .me .pop").getByRole("button", { name: "로그아웃" })).toBeInViewport();
 }
 
-test("390px·1440px: 홈이 옆으로 밀리지 않고, 카드 2칸, 내 계정 창(내 권한)이 화면 밖으로 잘리지 않음", async ({ page }) => {
+test("390px·1440px: 홈이 옆으로 밀리지 않고, 진행 판 한 칸(현황 카드가 있으면 2칸), 내 계정 창(내 권한)이 화면 밖으로 잘리지 않음", async ({ page }) => {
   for (const [email, name, path, tag] of [["owner@test.kr", "원장", "/#/weiz/home", "원장"], [TEACHER, "가상강사오", "/#/weiz/home", "선생님"], ["owner@test.kr", "원장", "/#/yonsei/home", "작업공간B"]]) {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.context().clearCookies();
     await login(page, email, name, path);
-    await expect(page.locator(".home .kpis .kpi").first()).toBeVisible();
+    await expect(page.locator(".home .hm-prog .pg").first()).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth), `${tag} 390: 옆으로 밀림 없음`).toBeLessThanOrEqual(390);
-    const cols = await page.locator(".home .kpis").evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(" ").length);
-    expect(cols, `${tag} 390: 카드 2칸`).toBe(2);
+    const cols = (css: string) => page.locator(css).evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(" ").length);
+    expect(await cols(".home .hm-prog"), `${tag} 390: 진행 판 한 칸`).toBe(1);
+    if (await page.locator(".home .kpis").count()) expect(await cols(".home .kpis"), `${tag} 390: 현황 카드 2칸`).toBe(2);
     await shot(page, `${tag === "원장" ? "02" : tag === "선생님" ? "03" : "05"}_${tag}_홈_390`);
     await popInside(page, 390, 844);
     await shot(page, `${tag === "선생님" ? "04" : "06"}_${tag}_내권한_390`);
     await page.getByRole("button", { name: "내 계정" }).click();
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.reload();
-    await expect(page.locator(".home .kpis .kpi").first()).toBeVisible();
+    await expect(page.locator(".home .hm-prog .pg").first()).toBeVisible();
     await popInside(page, 1440, 900);
     if (tag !== "선생님") await shot(page, `06_${tag}_내권한_1440`);
     await page.getByRole("button", { name: "내 계정" }).click();
