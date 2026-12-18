@@ -346,7 +346,11 @@ export default [
         return out;
       };
       const weights = pick(body.weights, Object.keys(DEF.weights), 100);
-      if (Object.values(weights).reduce((a, b) => a + b, 0) <= 0) fail("가중치 합이 0 입니다.");
+      // 비율 합 = 100(기록표 과목종합은 비율을 곱해 더할 뿐 나누지 않는다 — 총괄 결정). 이미 저장된 합 100 이 아닌 비율은 그대로 두면 받아 준다
+      //   (다른 기준만 고칠 때 막히지 않게. 계산은 lib/weekly_eval.ts 가 지금처럼 합으로 나눠 값이 바뀌지 않음)
+      const wsum = Math.round(Object.values(weights).reduce((a, b) => a + b, 0) * 1000) / 1000;
+      const kept = Object.keys(DEF.weights).every((k) => Number((was.weights as Record<string, unknown>)[k] ?? NaN) === weights[k]);
+      if (wsum !== 100 && !kept) fail(`항목 가중치 합이 100 이어야 합니다(지금 ${wsum}). 합을 100 으로 맞춘 뒤 저장해 주세요.`, 400, "weights_sum");
       const cw = pick(body.cat_weights ?? DEF.cat_weights, ["수학", "과학"], 100);
       if (cw["수학"] + cw["과학"] <= 0) fail("수학·과학 비율 합이 0 입니다.");
       const v = {

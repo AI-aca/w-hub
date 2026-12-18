@@ -286,8 +286,8 @@ Deno.test({ name: "S4 평가 쪽: 회차별 만점·커트라인·지망·총평
   const cur = ok200(await W("adm", "rulesGet", { course_id: I.course })).rules;
   const body = { course_id: I.course, weights: { ...cur.weights, test: 30, mock: 40 }, hw_scale: cur.hw_scale, note_penalty: cur.note_penalty, alert: cur.alert, mock_default: cur.mock_default, cat_weights: cur.cat_weights };
   eq(ok200(await W("adm", "rulesSave", { ...body, from: cur })).rules.weights.test, 30);
-  eq(code(await W("adm", "rulesSave", { ...body, weights: { ...body.weights, test: 25 }, from: cur })), [409, "conflict"], "연 뒤에 바뀐 기준");
-  eq(ok200(await W("adm", "rulesSave", { ...body, weights: { ...body.weights, test: 25 } })).rules.weights.test, 25, "from 없으면 전과 같이 저장");
+  eq(code(await W("adm", "rulesSave", { ...body, weights: { ...body.weights, test: 25, mock: 45 }, from: cur })), [409, "conflict"], "연 뒤에 바뀐 기준");
+  eq(ok200(await W("adm", "rulesSave", { ...body, weights: { ...body.weights, test: 25, mock: 45 } })).rules.weights.test, 25, "from 없으면 전과 같이 저장(합 100)");
   // 바뀐 내역 종류
   const t = (await logs()).map((x) => x.target);
   for (const x of ["mock_max", "cut", "hope", "report", "rules"]) ok(t.includes(x), x);
@@ -897,7 +897,7 @@ Deno.test({ name: "동시 저장(틀): 시간표 틀 칸·설정 칸·지망·�
   // 평가 기준 묶음: 같은 from 으로 둘 → 하나 200, 하나 409
   await race(["rulesSave"], { rounds: 5, statuses: [200, 409],
     setup: async (i) => ({ cur: ok200(await W("adm", "rulesGet", { course_id: I.course })).rules as J, i }),
-    calls: [21, 22].map((t) => ({ cur, i }: { cur: J; i: number }) => W(t === 21 ? "adm" : "owner", "rulesSave", { course_id: I.course, weights: { ...cur.weights, test: t + 2 * i }, hw_scale: cur.hw_scale, note_penalty: cur.note_penalty, alert: cur.alert, mock_default: cur.mock_default, cat_weights: cur.cat_weights, from: cur })) });
+    calls: [21, 22].map((t) => ({ cur, i }: { cur: J; i: number }) => W(t === 21 ? "adm" : "owner", "rulesSave", { course_id: I.course, weights: { ...cur.weights, test: t + 2 * i, mock: cur.weights.mock + cur.weights.test - (t + 2 * i) }, hw_scale: cur.hw_scale, note_penalty: cur.note_penalty, alert: cur.alert, mock_default: cur.mock_default, cat_weights: cur.cat_weights, from: cur })) });
   // 업무 일정: 같은 ver 로 두 사람 고침 → 하나만
   const ev = ok200(await W("owner", "eventSave", { term_id: I.term, on_date: "2025-05-05", title: "가상 동시 일정" })).events.find((e: J) => e.title === "가상 동시 일정");
   await race(["eventSave"], { rounds: 5, ok: 1,
