@@ -16,6 +16,7 @@ const C = { busy: false, subj: "", level: "중" as "중" | "고", key: "", notes
 const wideOf = (app: App) => !accessOf(app, "analysis")?.center_ids;
 
 async function saveSubjects(app: App, body: Record<string, unknown>): Promise<void> {
+  if (C.busy) return;
   C.busy = true; app.redraw();
   try {
     const r = await api<{ subjects: string[]; set: boolean; base: string[] }>("anaAiSubjectsSave", body);
@@ -53,6 +54,7 @@ async function loadNotes(app: App): Promise<void> {
   app.redraw();
 }
 async function saveNote(app: App, name: string, note: string): Promise<void> {
+  if (C.busy) return;
   if ((C.notes?.[name] ?? "") === note.trim()) return;
   C.busy = true; app.redraw();
   try {

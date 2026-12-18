@@ -11,7 +11,8 @@ import { openTranscript } from "./ai_text";
 import { downloadRunHwpx } from "./ai_hwpx";
 import { cancelRun } from "./ai_view";
 
-const HV = { busy: false };
+/** busy: 한글 파일 만들기·분석 이어 하기를 보내는 중 · making: 그중 한글 파일 만들기(단추 글자용) */
+const HV = { busy: false, making: false };
 const title = (r: Run) => `${r.school} ${r.grade}학년 ${r.semester}학기 ${r.period} ${r.subject}`;
 
 export function hxReview(app: App, r: Run, ed: boolean): TemplateResult {
@@ -26,20 +27,21 @@ export function hxReview(app: App, r: Run, ed: boolean): TemplateResult {
     <div class="an-tools" style="margin-top:12px">
       <button class="btn" @click=${() => void pages()}>쪽 그림 보기</button>
       <button class="btn" @click=${() => void openTranscript(app)}>${ed ? "원문 보기·고치기" : "원문 보기"}</button>
-      <button class="btn pri" ?disabled=${HV.busy || !n} @click=${() => void hwpx(app, r)}>${HV.busy ? "한글 파일 만드는 중…" : "한글 파일 받기"}</button>
-      ${ed ? html`<span class="sp"></span><button class="btn" ?disabled=${HV.busy} @click=${() => void more(app)}>분석·총평 이어 하기</button>
-        <button class="btn" ?disabled=${HV.busy} @click=${() => void cancelRun(app)}>분석 취소</button>` : nothing}</div>
+      <button class="btn pri" ?disabled=${HV.busy || !n} @click=${() => void hwpx(app, r)}>${HV.making ? "한글 파일 만드는 중…" : "한글 파일 받기"}</button>
+      ${ed ? html`<span class="sp"></span><button class="btn" ?disabled=${HV.busy || AIS.acting} @click=${() => void more(app)}>분석·총평 이어 하기</button>
+        <button class="btn" ?disabled=${HV.busy || AIS.acting} @click=${() => void cancelRun(app)}>분석 취소</button>` : nothing}</div>
     </div></div>`;
 }
 
 async function hwpx(app: App, r: Run): Promise<void> {
   if (HV.busy) return;
-  HV.busy = true; app.redraw();
-  try { await downloadRunHwpx(r); } catch (e) { toast(`한글 파일을 만들지 못했습니다: ${errMsg(e)}`, "bad"); } finally { HV.busy = false; app.redraw(); }
+  HV.busy = HV.making = true; app.redraw();
+  try { await downloadRunHwpx(r); } catch (e) { toast(`한글 파일을 만들지 못했습니다: ${errMsg(e)}`, "bad"); } finally { HV.busy = HV.making = false; app.redraw(); }
 }
 
 /** 같은 원문으로 ③ 분석 · ④ 총평 이어 하기. 저장된 시험이 있으면 중복 경고를 보고 한 번 더 묻는다 */
 async function more(app: App): Promise<void> {
+  if (HV.busy || AIS.acting) return;
   if (!(await ask("분석·총평 이어 하기", "지금 원문으로 AI 문항 분석과 총평을 이어서 합니다. AI 요금이 듭니다. 끝나면 검수한 뒤 확정해야 문항 입력에 들어갑니다.", "이어 하기"))) return;
   const id = AIS.runId;
   const go = async (dup: boolean): Promise<void> => {
@@ -56,5 +58,7 @@ async function more(app: App): Promise<void> {
       toast(errMsg(e), "bad");
     }
   };
-  await go(false);
+  if (HV.busy || AIS.acting) return;
+  HV.busy = true; app.redraw();
+  try { await go(false); } finally { HV.busy = false; app.redraw(); }
 }

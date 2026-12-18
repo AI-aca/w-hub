@@ -28,6 +28,7 @@ const mark = (tr: Element | null) => { if (marked === tr) return; marked?.classL
 async function move(app: App, q: Question, to: number): Promise<void> {
   if (moving) return;
   moving = true;
+  app.redraw();
   try {
     const r = await api<Parts & { same?: boolean }>("bankQuestionMove", { id: q.id, ver: q.ver, to });
     setParts(S.pid, r);

@@ -55,6 +55,7 @@ export const AIS = {
   /** 회전 보정을 올리는 중(같은 분석에 두 번 돌지 않게) */ rotating: 0,
   /** 회전 보정이 실패한 까닭(있으면 자동으로 다시 하지 않고 [다시 하기]를 기다린다) */ rotateErr: "",
   /** 확정 저장을 보내는 중(두 번 누름 막기) */ confirming: false,
+  /** 다시 하기·취소 같은 서버 동작을 보내는 중(두 번 누름·확정과 겹침 막기) */ acting: false,
   /** 미스매칭 창을 이미 띄운 분석·판정(같은 판정에 창을 거듭 띄우지 않게) */ metaShown: "",
   ready: null as null | Ready, readyWs: "", readyBad: false,
   /** 쪽 방향 확인(상태 rotate): 쪽마다 고른 각도 · 작은 그림 주소 · 어느 분석의 것인지 */ rotPick: {} as Record<string, Deg>, thumbs: {} as Record<string, string>, rotRun: 0,
@@ -169,12 +170,14 @@ export async function rotateUp(app: App, id: number): Promise<void> {
 
 /** 서버 동작 하나를 부르고 진행 확인을 다시 켠다(다시 하기·취소 등) */
 export async function act(app: App, action: string, body: Record<string, unknown>, done = ""): Promise<boolean> {
+  if (AIS.acting) return false;
+  AIS.acting = true; app.redraw();
   try {
     await api(action, { run_id: AIS.runId, ...body });
     if (done) toast(done, "ok");
     follow(app, AIS.runId);
     return true;
-  } catch (e) { toast(errMsg(e), "bad"); return false; }
+  } catch (e) { toast(errMsg(e), "bad"); return false; } finally { AIS.acting = false; app.redraw(); }
 }
 
 /** 이 분석이 지금 조건 줄의 시험과 같은 열쇠인지 */

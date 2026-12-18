@@ -62,12 +62,13 @@ function progress(app: App, r: Run, j: Job | null, ed: boolean): TemplateResult 
     ${failed ? html`<p class="ai-warn" role="alert">${upBad ? UP_STALL_MSG : rotBad ? AIS.rotateErr : r.error || j?.error || "분석이 멈췄습니다."}</p>` : nothing}
     ${AIS.err ? html`<p class="note ai-warn">${AIS.err}</p>` : nothing}
     ${ed ? html`<div class="an-tools" style="margin:8px 0 0">
-      ${failed && !upBad ? html`<button class="btn pri" @click=${() => rotBad ? retryRotate(app) : void act(app, "anaAiRedo", { what: what(r) }, "다시 시작했습니다.")}>다시 하기</button>` : nothing}
+      ${failed && !upBad ? html`<button class="btn pri" ?disabled=${AIS.acting || AIS.confirming} @click=${() => rotBad ? retryRotate(app) : void act(app, "anaAiRedo", { what: what(r) }, "다시 시작했습니다.")}>다시 하기</button>` : nothing}
       ${r.status === "meta" ? html`<button class="btn pri" @click=${() => openMeta(app)}>시험 정보 확인</button>` : nothing}
-      <button class="btn" @click=${() => void cancelRun(app)}>분석 취소</button></div>` : nothing}</div></div>`;
+      <button class="btn" ?disabled=${AIS.acting || AIS.confirming} @click=${() => void cancelRun(app)}>분석 취소</button></div>` : nothing}</div></div>`;
 }
 
 export async function cancelRun(app: App): Promise<void> {
+  if (AIS.acting || AIS.confirming) return;
   if (!(await ask("분석 취소", "이 AI 분석을 취소할까요? 올린 시험지는 남지만 분석은 다시 처음부터 해야 합니다.", "분석 취소", "돌아가기"))) return;
   if (await act(app, "anaAiCancel", {}, "분석을 취소했습니다.")) resetAi();
   app.redraw();
@@ -133,9 +134,9 @@ function review(app: App, r: Run, ed: boolean): TemplateResult {
     ${noUnit ? html`<p class="ai-warn" role="alert" data-testid="ai-unit-empty">${noUnit}</p>` : nothing}
     ${gapNotes().map((g) => html`<p class="ai-warn" role="alert">${g}</p>`)}
     ${checkNotes(r).map((g) => html`<p class=${g.warn ? "ai-warn" : "note"} role=${g.warn ? "alert" : "status"} data-testid="ai-check">${g.t}</p>`)}
-    ${AIS.got?.checks?.summary_stale && ed ? html`<p class="ai-warn" role="alert">총평을 쓴 뒤에 문항 표를 고쳤습니다. 고친 표로 총평을 다시 쓰려면 <button class="btn sm" @click=${() => void redo(app, "summary")}>총평 다시</button></p>` : nothing}
+    ${AIS.got?.checks?.summary_stale && ed ? html`<p class="ai-warn" role="alert">총평을 쓴 뒤에 문항 표를 고쳤습니다. 고친 표로 총평을 다시 쓰려면 <button class="btn sm" ?disabled=${AIS.acting || AIS.confirming} @click=${() => void redo(app, "summary")}>총평 다시</button></p>` : nothing}
     ${(AIS.got?.checks?.orient ?? []).map((o) => html`<p class="note" role="status">${o.page} 쪽: AI 가 방향을 정하지 못했습니다${o.note ? `(${o.note})` : ""}. [쪽 그림 보기]로 확인해 주세요.</p>`)}
-    ${AIS.got?.checks?.stale && ed ? html`<p class="ai-warn" role="alert">분석한 뒤에 시험지 원문을 고쳤습니다. 고친 원문으로 다시 분석하려면 <button class="btn sm" @click=${() => void redo(app, "analyze")}>분석 다시</button></p>` : nothing}
+    ${AIS.got?.checks?.stale && ed ? html`<p class="ai-warn" role="alert">분석한 뒤에 시험지 원문을 고쳤습니다. 고친 원문으로 다시 분석하려면 <button class="btn sm" ?disabled=${AIS.acting || AIS.confirming} @click=${() => void redo(app, "analyze")}>분석 다시</button></p>` : nothing}
     ${outs ? html`<p class="ai-warn" role="alert">선택 목록에 없는 값 ${outs}칸(빨간 칸) — 목록에서 고른 뒤 확정할 수 있습니다.</p>` : nothing}
     <div class="gridwrap tbox"><table class="g full" aria-label="AI 분석 초안" style="min-width:1180px">
       <colgroup><col style="width:44px">${cols.map((c) => html`<col style=${COL_W[c]}>`)}<col style="width:110px"><col style="width:200px"><col style="width:44px"></colgroup><thead><tr><th>순서</th>${cols.map((c) => html`<th>${FIELD_LABEL[c]}</th>`)}<th>범주</th><th>AI 메모</th><th></th></tr></thead>
@@ -151,10 +152,10 @@ function review(app: App, r: Run, ed: boolean): TemplateResult {
     ${ed ? html`<div class="an-tools" style="margin-top:12px">
       <button class="btn" @click=${() => void pages()}>쪽 그림 보기</button>
       <button class="btn" @click=${() => void openTranscript(app)}>원문 보기·고치기</button>
-      <button class="btn" @click=${() => void redo(app, "analyze")}>분석 다시</button>
-      <button class="btn" @click=${() => void redo(app, "summary")}>총평 다시</button>
-      <button class="btn" @click=${() => void cancelRun(app)}>분석 취소</button><span class="sp"></span>
-      <button class="btn pri" ?disabled=${AIS.saving || AIS.confirming || jobBusy || outs > 0 || !d.questions.length || todoLeft() > 0} title=${jobBusy ? "AI 가 아직 총평이나 분석을 다시 쓰고 있습니다. 끝난 뒤 확정할 수 있습니다." : ""}
+      <button class="btn" ?disabled=${AIS.acting || AIS.confirming} @click=${() => void redo(app, "analyze")}>분석 다시</button>
+      <button class="btn" ?disabled=${AIS.acting || AIS.confirming} @click=${() => void redo(app, "summary")}>총평 다시</button>
+      <button class="btn" ?disabled=${AIS.acting || AIS.confirming} @click=${() => void cancelRun(app)}>분석 취소</button><span class="sp"></span>
+      <button class="btn pri" ?disabled=${AIS.saving || AIS.confirming || AIS.acting || jobBusy || outs > 0 || !d.questions.length || todoLeft() > 0} title=${jobBusy ? "AI 가 아직 총평이나 분석을 다시 쓰고 있습니다. 끝난 뒤 확정할 수 있습니다." : ""}
         @click=${() => void confirmRun(app)}>${AIS.confirming ? "확정하는 중…" : jobBusy ? "AI 작업 중…" : "확정 저장"}</button></div>` : nothing}
     </div></div>`;
 }
@@ -196,8 +197,10 @@ const layoutOfRun = (r: Run): string => subjectsOf(r.center_id).find((s) => s.na
 
 async function redo(app: App, w: "analyze" | "summary"): Promise<void> {
   const msg = w === "analyze" ? "문항 분석과 총평을 AI 로 다시 합니다. 지금 고친 초안은 새 초안으로 바뀝니다. AI 요금이 다시 듭니다." : "총평만 AI 로 다시 씁니다. AI 요금이 조금 듭니다.";
+  if (AIS.acting || AIS.confirming) return;
   if (!(await ask(w === "analyze" ? "분석 다시" : "총평 다시", msg, "다시 하기"))) return;
   await saveChain;
+  if (AIS.acting || AIS.confirming) return;
   AIS.draft = null;
   await act(app, "anaAiRedo", { what: w }, "다시 시작했습니다.");
 }
@@ -214,7 +217,7 @@ async function reloadDraft(app: App): Promise<void> {
 
 type ConfirmRes = { paper_id?: number; n?: number; conflict?: boolean; draft?: boolean; exists?: boolean; by?: string; again?: boolean; need_ack?: boolean; todo?: { key: string; text: string }[] };
 async function confirmRun(app: App): Promise<void> {
-  if (AIS.confirming) return;
+  if (AIS.confirming || AIS.acting) return;
   AIS.confirming = true; app.redraw();
   try { await confirmOnce(app, false); } finally { AIS.confirming = false; app.redraw(); }
 }
