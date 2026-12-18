@@ -1,6 +1,7 @@
 // 실전특강 평가 서버 시험 (로컬 Postgres :5433, db_reset 후)
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
+import postgres from "postgres";
 import { race, watch } from "./race.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
@@ -124,6 +125,23 @@ Deno.test({ name: "평가 규칙: 기본값, 관리 권한만 저장", ...opts, 
   eq((await W(owner, "rulesSave", body)).json.rules.weights.test, 30);
   eq((await W(tch, "rulesGet", { course_id: I.course })).json.rules.mock_default, {}, "기본 만점 안 보내면 비움");
   eq((await W(owner, "rulesSave", { ...body, weights: { ...body.weights, test: -1 } })).status, 400);
+  // 항목 가중치 합은 100(기록표 과목종합은 곱해 더할 뿐 나누지 않음 — 총괄 결정). 까닭 글에 지금 합
+  for (const [w, sum] of [[{ ...body.weights, test: 35 }, 105], [{ ...body.weights, test: 29.5 }, 99.5], [{ att: 0, book: 0, beh: 0, act: 0, hw: 0, test: 0, mock: 0 }, 0]] as [J, number][]) {
+    const r = await W(owner, "rulesSave", { ...body, weights: w });
+    eq([r.status, r.json.code], [400, "weights_sum"], JSON.stringify(w));
+    ok(String(r.json.error).includes(`지금 ${sum}`), r.json.error);
+  }
+  eq((await W(tch, "rulesGet", { course_id: I.course })).json.rules.weights.test, 30, "거절된 저장은 아무것도 바꾸지 않음");
+  eq((await W(owner, "rulesSave", { ...body, weights: { ...body.weights, test: 20.5, mock: 49.5 } })).json.rules.weights.mock, 49.5, "소수도 합 100 이면 저장");
+  // 이미 저장된 합 100 이 아닌 비율(이 규칙 전에 저장된 과정)은 그대로 두면 다른 기준을 고칠 수 있고, 계산은 지금처럼 합으로 나눔
+  const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 1, onnotice: () => {} });
+  await sql`update class.rules set weights = '{"att":5,"book":5,"beh":5,"act":5,"hw":10,"test":30,"mock":50}'::jsonb where course_id = ${I.course}`;
+  await sql.end();
+  const old = { att: 5, book: 5, beh: 5, act: 5, hw: 10, test: 30, mock: 50 };
+  eq((await W(owner, "rulesSave", { ...body, weights: old, alert: { drop: 16, gap: 20, rep: 2, days: 7 } })).json.rules.alert.drop, 16, "저장된 비율 그대로(합 110) + 경보만 고침");
+  eq((await W(owner, "rulesSave", { ...body, weights: { ...old, test: 31 } })).json.code, "weights_sum", "저장된 합 110 비율을 다른 110 이 아닌 값으로 바꾸면 거절");
+  eq((await W(owner, "rulesSave", { ...body, weights: { ...old, test: 30, mock: 50 } })).status, 200);
+  eq((await W(owner, "rulesSave", body)).status, 200); // 뒤 시험이 쓰는 기준(합 100)으로 돌림
 }});
 
 Deno.test({ name: "평가 대시보드: 반 계산, 권한", ...opts, fn: async () => {

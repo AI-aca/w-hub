@@ -295,21 +295,21 @@ Deno.test({ name: "문서 61: 모의고사는 성적 › 모의고사 한 곳에
   const [a0] = await sql`select class_session_id from assess.assessments where id = ${I.e}`;
   eq(a0.class_session_id, null, "보내도 무시");
   eq((await W(T.adm, "mockLinkOptions")).status, 400, "연결 회차 목록 액션은 없앰");
-  // 실전특강 평가(나)는 다른 시험: 같은 날짜 회차에 원점수·만점·커트라인을 그대로 넣는다
-  ok200(await W(wk, "recordSave", { session_id: I.s1, class_id: I.A, student_id: S.가, field: "mock", value: 15 }));
-  ok200(await W(wk, "recordsPaste", { session_id: I.s1, class_id: I.A, field: "mock", rows: [{ student_id: S.다, value: 4 }] }));
-  ok200(await W(wk, "mockMaxSave", { term_id: I.term, session_id: I.s1, subject_id: sub("대수"), max_score: 20 }));
-  ok200(await W(wk, "recordSave", { session_id: I.s2, class_id: I.A, student_id: S.가, field: "mock", value: 7 }));
-  ok200(await W(wk, "mockMaxSave", { term_id: I.term, session_id: I.s2, subject_id: sub("물리"), max_score: 10 }));
+  // 실전특강 평가(나)는 다른 시험: 시험 회차(eval_rounds)에 칸·만점·점수를 따로 넣는다(실전특강 짜임 3절). 커트라인도 그 회차 번호로
+  const rd = ok200(await W(wk, "evalRoundSave", { term_id: I.term, on_date: "2026-11-07", parts: [{ label: "수학", category: "수학", max_score: 20 }, { label: "물리", category: "과학", max_score: 10 }] }));
+  const parts = ok200(await W(wk, "evalRounds", { term_id: I.term })).rounds[0].parts as J[];
+  const pid = (l: string) => parts.find((p) => p.label === l)!.id;
+  ok200(await W(wk, "evalScoreSave", { term_id: I.term, part_id: pid("수학"), student_id: S.가, value: 15 }));
+  ok200(await W(wk, "evalScoresPaste", { term_id: I.term, round_id: rd.id, rows: [{ student_id: S.다, scores: { [pid("수학")]: 4 } }] }));
+  ok200(await W(wk, "evalScoreSave", { term_id: I.term, part_id: pid("물리"), student_id: S.가, value: 7 }));
   const sheet = ok200(await W(wk, "weeklySheet", { session_id: I.s1, class_id: I.A }));
   ok(!("linked" in sheet.info), "입력표에 연결 표시 없음");
-  eq(sheet.records.find((r: J) => r.student_id === S.가)?.mock, 15, "실전특강 평가 원점수는 수업에서 넣은 값");
-  const mx = ok200(await W(wk, "mockMaxList", { term_id: I.term })).rows.find((r: J) => r.session_id === I.s1);
-  eq([mx.max_score, "linked" in mx], [20, false]);
-  ok200(await W(wk, "cutSave", { term_id: I.term, round: 1, grp: 1, value: 100 }), "커트라인도 수업에서 넣음");
+  const es = ok200(await W(wk, "evalScores", { term_id: I.term, round_no: 1 })).sheet;
+  eq(Object.values(es.rows.find((r: J) => r.student.student_id === S.가).scores), [15, 7], "실전특강 평가 점수는 시험 회차에 넣은 값");
+  ok200(await W(wk, "cutSave", { term_id: I.term, round: 1, grp: 1, value: 100 }), "커트라인은 시험 회차 번호로");
   const ev = ok200(await W(wk, "evalClass", { term_id: I.term, class_id: I.A }));
   const row = ev.rows.find((r: J) => r.student_id === S.가);
-  eq([row.raw[1][sub("대수")], row.raw[1][sub("물리")]], [15, 7], "평가 계산은 수업에서 넣은 실전특강 평가 값");
+  eq(row.mock100, (15 / 20 * 120 + 7 / 10 * 80) / 2, "평가 계산은 시험 회차의 환산(수학 120 + 과학 80) ÷ 2");
   eq(ev.cut[1][1], 100);
   // 수업 화면이 읽는 모의고사(가): 권한·입력 검사
   eq((await W(wk, "mockScoresOf", { student_ids: [S.가] })).status, 403, "성적·모의고사 권한이 없으면 못 봄(수업 화면은 '권한 없음' 안내)");

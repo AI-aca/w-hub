@@ -48,6 +48,14 @@ export async function termData(tx: Tx, termId: number) {
   };
 }
 
+/** 수업 줄의 학기 주차(sessions.week_id, 0038)를 주차 이름으로 맞춘다: 같은 학기·같은 이름의 진도 '수학' 주차 줄(짜임 8-6 — 학기 주차 = 수학 줄).
+ *  이름이 비거나 맞는 줄이 없으면 비운다. 저장·이름 바꾸기·주차 일괄 생성 뒤에 부른다. */
+async function fillWeekId(tx: Tx, ids: number[]) {
+  if (!ids.length) return;
+  await tx`update class.sessions s set week_id = (select w.id from class.weeks w where w.term_id = s.term_id and w.category = '수학' and w.label = s.week_label and s.week_label <> '' order by w.id limit 1)
+           where s.id = any(${ids}::bigint[])`;
+}
+
 export default [
   defineAction({
     name: "classTerm", who: { area: ["class", "scores_weekly"], need: "viewer" },
@@ -156,6 +164,7 @@ export default [
         [{ id }] = await tx`insert into class.sessions ${tx({ ...v, term_id: t.id })} returning id::int as id`;
         await rs.keep(id!);
       }
+      await fillWeekId(tx, [id!, ...others]);
       for (const c of cells) {
         await tx`insert into class.session_cells ${tx({ ...c, session_id: id })}
                  on conflict (session_id, class_id) do update set subject_id = excluded.subject_id, staff_id = excluded.staff_id, note = excluded.note`;
@@ -256,6 +265,7 @@ export default [
           continue;
         }
         n++;
+        await fillWeekId(tx, [id]);
         const row = await sessionRow(tx, id);
         made.push({ course_id: t.course_id, term_id: t.id, target: "session", kind: "bulk", session_id: id, field: "", before: null, after: row, label: sessionLabel(row) });
       }
