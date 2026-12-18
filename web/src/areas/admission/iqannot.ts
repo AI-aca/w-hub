@@ -9,7 +9,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { sendKeys } from "../../shared/core/resend";
-import { ask, errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
+import { ask, busyFlag, errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { saveState, type SaveSt } from "../../shared/ui/save_state";
 import { grow } from "../../shared/ui/textbox";
 import type { App } from "../../shell/app";
@@ -71,7 +71,7 @@ export function notesCard(app: App, k: IqKind, title: string, answer: string): T
       ${x.s < 0 ? html`<span class="chip warn">원문 수정됨</span>` : x.overlap ? html`<span class="chip">겹침</span>` : nothing}
       <div class="ps-am">${x.a.memo || html`<span class="note">(메모 없음)</span>`}</div>
       ${ed ? html`<div class="iq-abtn"><button class="btn sm" @click=${() => edit(app, k, title, x.a)}>수정</button>
-        <button class="btn sm" @click=${() => del(app, x.a)}>삭제</button></div>` : nothing}</li>`)}</ol>`
+        <button class="btn sm" ?disabled=${DEL.busy} @click=${() => del(app, x.a)}>삭제</button></div>` : nothing}</li>`)}</ol>`
       : html`<div class="empty">이 질문에는 아직 첨삭이 없습니다.</div>`}
   </div></div>`;
 }
@@ -111,15 +111,19 @@ function edit(app: App, k: IqKind, title: string, a: IqAnnot | null): void {
   };
 }
 
+/** 첨삭 삭제: 응답·다시 읽기 동안 다시 누르지 못하게(?disabled=${DEL.busy}) */
+const DEL = busyFlag();
 async function del(app: App, a: IqAnnot): Promise<void> {
-  if (!(await ask("첨삭 삭제", "이 첨삭(색·메모)을 삭제할까요? 학생 답은 바뀌지 않습니다.", "삭제"))) return;
-  const tid = Q.tid;
-  A.tid = tid; A.st = "saving"; A.msg = ""; A.retry = null; app.redraw();
-  try {
-    await api("admIqAnnotDelete", { track_id: tid, id: a.id, ver: a.ver });
-    A.st = "saved"; toast("첨삭을 삭제했습니다.", "ok");
-  } catch (e) {
-    A.st = "failed"; A.msg = errMsg(e); toast(A.msg, "bad");
-  }
-  if (Q.tid === tid) await load(app, tid);
+  if (DEL.busy || !(await ask("첨삭 삭제", "이 첨삭(색·메모)을 삭제할까요? 학생 답은 바뀌지 않습니다.", "삭제"))) return;
+  await DEL.run(() => app.redraw(), async () => {
+    const tid = Q.tid;
+    A.tid = tid; A.st = "saving"; A.msg = ""; A.retry = null; app.redraw();
+    try {
+      await api("admIqAnnotDelete", { track_id: tid, id: a.id, ver: a.ver });
+      A.st = "saved"; toast("첨삭을 삭제했습니다.", "ok");
+    } catch (e) {
+      A.st = "failed"; A.msg = errMsg(e); toast(A.msg, "bad");
+    }
+    if (Q.tid === tid) await load(app, tid);
+  });
 }

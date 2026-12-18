@@ -6,7 +6,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api, ApiError, putFile } from "../../shared/core/api";
 import { filePick } from "../../shared/ui/file_pick";
-import { ask, errMsg, nw, openDialog, savingLeave, toast, ymd } from "../../shared/ui/ui";
+import { ask, busyFlag, errMsg, nw, openDialog, savingLeave, toast, ymd } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
@@ -84,7 +84,7 @@ export function materialsMain(app: App): TemplateResult {
             <button class="btn sm" aria-label=${`${m.file_name} 보기`} @click=${() => open(m, false)}>보기</button>
             ${ed ? html`<button class="btn sm" aria-label=${`${m.file_name} 내려받기`} @click=${() => open(m, true)}>내려받기</button>` : nothing}
             ${wide ? html`<button class="btn sm" aria-label=${`${m.file_name} 고치기`} @click=${() => editDialog(app, m)}>고치기</button>
-              <button class="btn sm" aria-label=${`${m.file_name} ${M.archived ? "다시 보이기" : "숨기기"}`} @click=${() => archive(app, m)}>${M.archived ? "다시 보이기" : "숨기기"}</button>` : nothing}
+              <button class="btn sm" ?disabled=${ARC.busy} aria-label=${`${m.file_name} ${M.archived ? "다시 보이기" : "숨기기"}`} @click=${() => archive(app, m)}>${M.archived ? "다시 보이기" : "숨기기"}</button>` : nothing}
           </td></tr>`) : html`<tr><td colspan="5" class="empty">${all.length ? "조건에 맞는 파일이 없습니다." : "파일이 없습니다."}</td></tr>`}</tbody></table></div>`}
     </div></div>
   </div>`;
@@ -98,11 +98,16 @@ async function open(m: Mat, download: boolean): Promise<void> {
     if (w) w.location.href = u; else location.assign(u);
   } catch (e) { w?.close(); toast(errMsg(e), "bad"); }
 }
+/** 숨기기·다시 보이기: 응답 동안 다시 누르지 못하게(?disabled=${ARC.busy}) */
+const ARC = busyFlag();
 async function archive(app: App, m: Mat): Promise<void> {
   const to = !M.archived;
+  if (ARC.busy) return;
   if (to && !await ask("파일 숨기기", `[${m.file_name}] 파일을 숨길까요? 목록에서 빠지지만 삭제하지는 않습니다(관리는 '숨긴 파일 보기'에서 다시 보이게 할 수 있음).`, "숨기기")) return;
-  try { await api("admMatArchive", { id: m.id, archived: to }); toast(to ? "숨겼습니다." : "다시 보이게 했습니다.", "ok"); } catch (e) { toast(errMsg(e), "bad"); }
-  void load(app);
+  await ARC.run(() => app.redraw(), async () => {
+    try { await api("admMatArchive", { id: m.id, archived: to }); toast(to ? "숨겼습니다." : "다시 보이게 했습니다.", "ok"); } catch (e) { toast(errMsg(e), "bad"); }
+    await load(app); // 다시 읽기까지 막는다(그 줄이 목록에서 빠지기 전에 다시 누르지 못하게)
+  });
 }
 function editDialog(app: App, m: Mat): void {
   const f = { name: m.file_name, school: m.school_name, err: "" };

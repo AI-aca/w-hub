@@ -88,7 +88,7 @@ export async function spellCheck(app: App): Promise<void> {
           if (st.fixes.every((x) => x.choice)) void applyAll(close);
         }}>${c === "fix" ? "정정" : "그대로 두기"}</button>`)}</div></div>`)}
     </div>${btns}`;
-  }, { leave: savingLeave(() => st.applying) });
+  }, { leave: savingLeave(() => st.applying), onClose: () => { st.cancelled = true; E.busy = false; app.redraw(); } });
 
   try {
     const r = await api<{ disabled?: boolean; fixes: Fix[] }>("anaSpell", { items: targets.map((t) => ({ id: t.id, text: t.text, honor: !!t.honor })) });

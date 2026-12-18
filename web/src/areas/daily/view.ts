@@ -19,7 +19,7 @@ import { monthMain } from "./month";
 import { chainWhy } from "./period";
 import { ensureRange, monday, nextDay, nextOpen, type Scr, shift, STEP_KO } from "./range";
 import { addEntryRow, addExpenseRow, entryGrid, expenseGrid } from "./rows";
-import { closeMonth, openMonth, queueSize, resetSaveView, saveView, unsavedHere } from "./save";
+import { closeMonth, onceBusy, openMonth, queueSize, resetSaveView, saveView, unsavedHere } from "./save";
 import { setupMain } from "./settings";
 import { resetSetup } from "./setup";
 import { addDays, D, isDay, loadDay, NAV, todayKst, waitingE, waitingX } from "./state";
@@ -130,7 +130,7 @@ function dayMain(app: App, c: TemplateResult): TemplateResult {
     title: "일별 보고", cond: c, save: saveView(app),
     chips: d?.closed ? html`<span class="chip warn" data-testid="daily-closed">마감된 달</span>` : undefined,
     primary: ed ? html`<button class="btn pri" @click=${() => addEntryRow(app)}>+ 그날 줄</button>` : undefined,
-    actions: html`${d?.closed && d.can.admin ? html`<button class="btn" @click=${() => void openMonth(app)}>마감 풀기</button>` : nothing}
+    actions: html`${d?.closed && d.can.admin ? html`<button class="btn" ?disabled=${onceBusy()} @click=${() => void openMonth(app)}>마감 풀기</button>` : nothing}
       ${ed ? html`<button class="btn" @click=${() => pasteDialog(app)}>엑셀에서 붙여넣기</button>` : nothing}
       <button class="btn" ?disabled=${!d} @click=${() => void saveCountImage()}>이미지로 저장</button>
       <button class="btn" ?disabled=${!d} title="학생수 표를 종이 모양으로 보고 인쇄(인쇄 창에서 PDF로 저장도 됨)" @click=${() => openDailyPaper(app, { title: "일별 보고", info: `${D.day} · 학생수`, id: "daily-count", base: `일별 보고_${D.day}` })}>보기·인쇄</button>

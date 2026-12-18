@@ -14,6 +14,7 @@ import { admGo } from "../../shared/core/route";
 import { D, type FileRow, type Job, L, label, loadDiag, loadList, loadStudent, openStudent, type Row, type Stage, STAGE_KO, type StudentResp, TERM_UP } from "./state";
 import { defaultStage, STAGES_A } from "./stagepick";
 import { aiWhy, blockOf } from "./ailock";
+import { aiStarting, startOnce } from "./recview";
 
 const MAX = 18 * 1024 * 1024;
 let uploading = false;
@@ -122,20 +123,22 @@ async function run(app: App, sid: string, diagnose: boolean): Promise<void> {
 }
 
 /** 이미 올린 파일로 진단(관리) 또는 글자로 다시 바꾸기(입력) */
-export async function startDiag(app: App, f: FileRow, diagnose: boolean): Promise<void> {
-  // 이미 진단한 파일을 다시 진단하기는 확인을 거친 뒤에만(서버도 redo 없이는 막음 — 같은 파일 두 번 진단 막기, PR #53 검수)
-  const redo = diagnose && f.diagnosed;
-  if (redo && !await ask("다시 진단", "이 생기부 파일은 이미 진단했습니다. 다시 진단하면 AI 요금이 한 번 더 들고, 새 진단이 이력에 하나 더 남습니다(이전 진단은 그대로). 다시 진단할까요?", "다시 진단")) return;
-  try {
-    const r = await api<{ job_id: string; running?: boolean }>("admDiagStart", { record_file_id: f.id, diagnose, ...(redo ? { redo: true } : {}) });
-    toast(r.running ? "이 파일은 이미 진단 중입니다. 진행 상황을 이어서 보여 드립니다." : diagnose ? "진단을 시작했습니다." : "글자로 바꾸기를 시작했습니다.", "ok");
-    watchJob(app, r.job_id);
-    app.redraw();
-  } catch (e) {
-    toast(errMsg(e), "bad");
-    // 그사이 다른 선생님이 진단한 경우: 목록을 새로 읽어 [다시 진단]으로 바뀌게
-    if (e instanceof ApiError && e.code === "already_diagnosed" && D.id) { await loadStudent(app, D.id); app.redraw(); }
-  }
+export function startDiag(app: App, f: FileRow, diagnose: boolean): Promise<void> {
+  return startOnce(app, async () => {
+    // 이미 진단한 파일을 다시 진단하기는 확인을 거친 뒤에만(서버도 redo 없이는 막음 — 같은 파일 두 번 진단 막기, PR #53 검수)
+    const redo = diagnose && f.diagnosed;
+    if (redo && !await ask("다시 진단", "이 생기부 파일은 이미 진단했습니다. 다시 진단하면 AI 요금이 한 번 더 들고, 새 진단이 이력에 하나 더 남습니다(이전 진단은 그대로). 다시 진단할까요?", "다시 진단")) return;
+    try {
+      const r = await api<{ job_id: string; running?: boolean }>("admDiagStart", { record_file_id: f.id, diagnose, ...(redo ? { redo: true } : {}) });
+      toast(r.running ? "이 파일은 이미 진단 중입니다. 진행 상황을 이어서 보여 드립니다." : diagnose ? "진단을 시작했습니다." : "글자로 바꾸기를 시작했습니다.", "ok");
+      watchJob(app, r.job_id);
+      app.redraw();
+    } catch (e) {
+      toast(errMsg(e), "bad");
+      // 그사이 다른 선생님이 진단한 경우: 목록을 새로 읽어 [다시 진단]으로 바뀌게
+      if (e instanceof ApiError && e.code === "already_diagnosed" && D.id) { await loadStudent(app, D.id); app.redraw(); }
+    }
+  });
 }
 
 /** 진단이 없는 줄의 단추(검수 Rv162 ②): 올린 파일이 있으면 주된 단추 = [진단하기](그 파일로 바로 — 진단은 관리자만, AI 요금) + 보조 [다시 올리기].
@@ -144,23 +147,25 @@ export function noDiagActs(app: App, r: Row): TemplateResult {
   const ai = !!L.data?.ai, why = ai ? "" : "AI 키가 없어 쓸 수 없습니다";
   const up = (t: string, cls: string) => html`<button class=${cls} ?disabled=${!ai} title=${why} @click=${(e: Event) => { e.stopPropagation(); openUploadDialog(app, r.student_id, label(r)); }}>${t}</button>`;
   if (!r.files) return up("생기부 올리기", "btn sm");
-    return html`${can(app, "admission", "admin") ? html`<button class="btn sm" ?disabled=${!ai || !!r.job} title=${why || (r.job ? "진단 중입니다" : "올려 둔 생기부로 바로 진단합니다")}
+    return html`${can(app, "admission", "admin") ? html`<button class="btn sm" ?disabled=${!ai || !!r.job || aiStarting()} title=${why || (r.job ? "진단 중입니다" : "올려 둔 생기부로 바로 진단합니다")}
     @click=${(e: Event) => { e.stopPropagation(); void diagLatest(app, r.student_id); }}>진단하기</button>` : nothing}${up("생기부 다시 올리기", "btn sm")}`;
 }
 
 /** 목록의 [진단하기](검수 Rv162 ②): 이 학생이 올린 생기부 가운데 아직 진단하지 않은 가장 최근 파일로 바로 진단을 시작하고 학생 화면으로 간다
  *  (학생 화면이 서버의 진행 중 작업 번호로 진행 상황을 이어 보여 줌). 글자로 바꾼 파일이 없으면 학생 화면에서 확인하게 안내 */
-export async function diagLatest(app: App, sid: string): Promise<void> {
-  try {
-    const d = await api<StudentResp>("admStudent", { student_id: sid });
-    const f = d.files.filter((x) => x.has_text && !x.diagnosed).sort((a, b) => b.uploaded_at.localeCompare(a.uploaded_at))[0];
-    if (f) {
-      const r = await api<{ job_id: string; running?: boolean }>("admDiagStart", { record_file_id: f.id, diagnose: true });
-      toast(r.running ? "이 파일은 이미 진단 중입니다. 진행 상황을 이어서 보여 드립니다." : app.ws === "yonsei" ? "진단을 시작했습니다. 1~3분 걸립니다." : "진단을 시작했습니다.", "ok");
-    } else toast(`진단할 수 있는 파일이 없습니다(글자로 바꾸지 못한 파일). 학생 화면에서 확인해 주세요.`, "bad");
-    D.id = ""; // 학생 화면을 새로 읽게(진행 중 작업을 이어 보임)
-    admGo(app.ws, sid);
-  } catch (e) { toast(errMsg(e), "bad"); }
+export function diagLatest(app: App, sid: string): Promise<void> {
+  return startOnce(app, async () => {
+    try {
+      const d = await api<StudentResp>("admStudent", { student_id: sid });
+      const f = d.files.filter((x) => x.has_text && !x.diagnosed).sort((a, b) => b.uploaded_at.localeCompare(a.uploaded_at))[0];
+      if (f) {
+        const r = await api<{ job_id: string; running?: boolean }>("admDiagStart", { record_file_id: f.id, diagnose: true });
+        toast(r.running ? "이 파일은 이미 진단 중입니다. 진행 상황을 이어서 보여 드립니다." : app.ws === "yonsei" ? "진단을 시작했습니다. 1~3분 걸립니다." : "진단을 시작했습니다.", "ok");
+      } else toast(`진단할 수 있는 파일이 없습니다(글자로 바꾸지 못한 파일). 학생 화면에서 확인해 주세요.`, "bad");
+      D.id = ""; // 학생 화면을 새로 읽게(진행 중 작업을 이어 보임)
+      admGo(app.ws, sid);
+    } catch (e) { toast(errMsg(e), "bad"); }
+  });
 }
 
 /** 작업 진행 보기 시작(3초마다). 끝나면 학생 화면을 새로 읽고 새 진단을 고른다 */
@@ -200,36 +205,38 @@ function restartable(app: App, j: Job): boolean {
   const fid = Number(j.result?.record_file_id ?? 0);
   return !!fid && !!D.data?.ai && can(app, "admission", isDiag(j) ? "admin" : "editor");
 }
-async function restart(app: App, j: Job): Promise<void> {
-  try {
-    if (j.kind === "record_advice") {
-      const r = await api<{ job_id: string }>("admAdviceRedo", { diagnosis_id: Number(j.result?.diagnosis_id) });
-      toast("다시 시작했습니다.", "ok");
-      watchJob(app, r.job_id);
-      return;
-    }
-    // 글자 바꾸기만 하던 작업: 멈춘 뒤에 글자가 이미 저장돼 있으면 할 일이 없다(재검수 낮음 2) — 새로 읽어 보고 쉬운 말로 알린다
-    if (!isDiag(j) && D.id) {
-      await loadStudent(app, D.id);
-      if (D.data?.files.find((f) => f.id === Number(j.result?.record_file_id))?.has_text) {
-        toast("이 파일은 이미 글자로 바꿔 두었습니다. 다시 시작하지 않아도 됩니다.", "ok");
-        D.job = null; app.redraw();
+function restart(app: App, j: Job): Promise<void> {
+  return startOnce(app, async () => {
+    try {
+      if (j.kind === "record_advice") {
+        const r = await api<{ job_id: string }>("admAdviceRedo", { diagnosis_id: Number(j.result?.diagnosis_id) });
+        toast("다시 시작했습니다.", "ok");
+        watchJob(app, r.job_id);
         return;
       }
-    }
-    // 작업공간 B AI 자동 채점: 이 파일로 이미 채점한 것이 있으면(다시 AI 채점이 멈춘 경우) [다시 AI 채점]과 같은 확인 뒤 redo(검수 L-1)
-    let redo = false;
-    if (j.kind === "record_fo" && D.id) {
-      await loadStudent(app, D.id);
-      if ((D.data?.files.find((f) => f.id === Number(j.result?.record_file_id))?.diagnosed ?? 0) > 0) {
-        if (!await ask(...FO_REDO_ASK)) return;
-        redo = true;
+      // 글자 바꾸기만 하던 작업: 멈춘 뒤에 글자가 이미 저장돼 있으면 할 일이 없다(재검수 낮음 2) — 새로 읽어 보고 쉬운 말로 알린다
+      if (!isDiag(j) && D.id) {
+        await loadStudent(app, D.id);
+        if (D.data?.files.find((f) => f.id === Number(j.result?.record_file_id))?.has_text) {
+          toast("이 파일은 이미 글자로 바꿔 두었습니다. 다시 시작하지 않아도 됩니다.", "ok");
+          D.job = null; app.redraw();
+          return;
+        }
       }
-    }
-    const r = await api<{ job_id: string }>("admDiagStart", { record_file_id: Number(j.result?.record_file_id), diagnose: isDiag(j), ...(redo ? { redo: true } : {}) });
-    toast("다시 시작했습니다.", "ok");
-    watchJob(app, r.job_id);
-  } catch (e) { toast(errMsg(e), "bad"); }
+      // 작업공간 B AI 자동 채점: 이 파일로 이미 채점한 것이 있으면(다시 AI 채점이 멈춘 경우) [다시 AI 채점]과 같은 확인 뒤 redo(검수 L-1)
+      let redo = false;
+      if (j.kind === "record_fo" && D.id) {
+        await loadStudent(app, D.id);
+        if ((D.data?.files.find((f) => f.id === Number(j.result?.record_file_id))?.diagnosed ?? 0) > 0) {
+          if (!await ask(...FO_REDO_ASK)) return;
+          redo = true;
+        }
+      }
+      const r = await api<{ job_id: string }>("admDiagStart", { record_file_id: Number(j.result?.record_file_id), diagnose: isDiag(j), ...(redo ? { redo: true } : {}) });
+      toast("다시 시작했습니다.", "ok");
+      watchJob(app, r.job_id);
+    } catch (e) { toast(errMsg(e), "bad"); }
+  });
 }
 
 export function jobCard(app: App): TemplateResult {
@@ -248,7 +255,7 @@ export function jobCard(app: App): TemplateResult {
     <progress aria-label="진행 정도" max="100" .value=${Math.round(pct * 100)} style="width:100%;margin-top:10px"></progress>
     ${end ? nothing : html`<div class="note">단계 ${Math.min(j.step + 1, j.steps)} / ${j.steps} · 창을 닫으면 진단이 지금 단계에서 쉽니다. 이 학생 화면을 다시 열면 이어집니다.</div>`}
     ${j.status === "failed" ? html`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px">
-      ${restartable(app, j) ? html`<button class="btn sm" @click=${() => restart(app, j)}>다시 시작</button>` : nothing}
+      ${restartable(app, j) ? html`<button class="btn sm" ?disabled=${aiStarting()} @click=${() => void restart(app, j)}>다시 시작</button>` : nothing}
       <span class="note">${j.kind === "record_advice" ? "점수는 바뀌지 않습니다. 이전 조언은 그대로 있습니다." : "이미 끝난 단계(글자로 바꾸기 등)는 다시 하지 않습니다."}</span></div>` : nothing}
   </div></div>`;
 }

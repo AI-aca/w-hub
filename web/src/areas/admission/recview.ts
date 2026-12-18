@@ -3,10 +3,20 @@
 import { html } from "lit-html";
 import { api } from "../../shared/core/api";
 import { errMsg, openDialog, toast } from "../../shared/ui/ui";
+import type { App } from "../../shell/app";
 import { D, type FileRow } from "./state";
 
-/** 끝나지 않은 작업이 있는지(멈춤·끝남이면 다시 진단·올리기를 할 수 있음) */
-export const jobBusy = () => !!D.job && !["done", "failed", "stopped"].includes(D.job.status);
+/** AI 작업(진단·글자로 바꾸기·다시 시작)을 시작하는 요청이 오가는 중인지. 응답 전에는 D.job 이 아직 없어 jobBusy 만으로는 두 번 누름을 못 막는다 */
+let STARTING = false;
+export const aiStarting = (): boolean => STARTING;
+/** AI 작업 시작을 한 번만: 이미 시작하는 중이면 보내지 않고, 끝나면(성공·실패 모두) 풀고 다시 그린다. 확인 창(ask)도 fn 안에서 묻는다 */
+export async function startOnce(app: App, fn: () => Promise<void>): Promise<void> {
+  if (STARTING) return;
+  STARTING = true; app.redraw();
+  try { await fn(); } finally { STARTING = false; app.redraw(); }
+}
+/** 끝나지 않은 작업이 있는지(멈춤·끝남이면 다시 진단·올리기를 할 수 있음). 시작 요청이 오가는 중도 바쁨 */
+export const jobBusy = () => STARTING || (!!D.job && !["done", "failed", "stopped"].includes(D.job.status));
 
 /** 원본 PDF: 서버가 10분짜리 주소를 만들면 새 창으로 연다(창은 누르는 순간 먼저 열어 막힘을 피한다) */
 export async function openOriginal(f: FileRow): Promise<void> {
