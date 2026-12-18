@@ -153,7 +153,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
     let cur = "";
     li = 0;
     for (const r of b.rows) {
-      if (grouped && r.school_name !== cur) { cur = r.school_name; body.push(html`<tr class="sub-h"><td colspan=${span}>${cur} <span class="note">${b.rows.filter((x) => x.school_name === cur).length}명</span></td></tr>`); }
+      if (grouped && r.school_name !== cur) { cur = r.school_name; body.push(html`<tr class="sub-h"><td colspan=${span}><span class="sub-t">${cur} <span class="note">${b.rows.filter((x) => x.school_name === cur).length}명</span></span></td></tr>`); } // 묶음 줄 글은 옆으로 밀어도 왼쪽에 붙어 남음(.sub-t, 총괄 061139 E)
       body.push(rowT(r, b.hi, b.rows));
     }
     if (b.news.length) {

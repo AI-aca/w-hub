@@ -551,8 +551,9 @@ dialog.pv .dh{flex-wrap:wrap;row-gap:var(--sp-1)}
 .pv-pages.big{margin:0}
 .pv-below{margin-top:var(--sp-4)}
 /* 목록에서 출력물 보기 창을 여는 이름(밑줄 = 누를 수 있음) */
-button.pv-open{border:0;background:none;padding:0;min-height:24px;font:inherit;font-weight:700;color:var(--brand);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
-button.pv-open:hover{color:var(--accent)}
+/* 누르는 글자 = .lnk 한 꼴(파랑 600, 올리면 밑줄 — 총괄 061139 D) */
+button.pv-open{border:0;background:none;padding:0;min-height:24px;font:inherit;font-weight:600;color:var(--info);cursor:pointer;text-decoration:none}
+button.pv-open:hover{text-decoration:underline;text-underline-offset:3px}
 /* 좁은 화면: 1줄 = 제목 + [닫기], 2줄 = 학생 옮기기, 3줄 = 출력 단추(작게) */
 @media (max-width:767px){
   dialog.pv .dh{padding:var(--sp-2) var(--sp-3);gap:var(--sp-1)}
@@ -845,7 +846,7 @@ table.t th,table.g thead th,table.g thead .fx,table.g thead tr.av th{background:
 .btn:not(:disabled):hover{border-color:var(--brand-line);color:var(--brand);background:var(--btn2-bg-h)}
 .btn.pri:not(:disabled):hover{color:var(--pri-fg);background:var(--pri-bg2);border-color:var(--pri-bg2)}
 .btn.bad:not(:disabled):hover{color:var(--bad)}
-.content a:not([class]){color:var(--brand);text-underline-offset:2px}
+.content a:not([class]){color:var(--info);font-weight:600;text-underline-offset:2px} /* 누르는 글자 = .lnk 색(총괄 061139 D) */
 .wd6{color:var(--info)} .wd0{color:var(--point)}
 /* ---- 포인트 색 B(기본, 조금 더): 위쪽 띠·작업공간 전환, 숫자 칸 표식, 과목 칩, 상태 칩 ---- */
 /* 위 띠·작업 공간 단추의 B 안 옅은 바탕은 없앰 — 위 띠는 남색 한 가지 색(덧붙임 6) */
@@ -955,7 +956,7 @@ table.g.st .stc{min-height:24px}
 @media (max-width:767px){
   .cond-sum{display:flex;width:100%;align-items:center;gap:var(--sp-2);height:var(--ctl);padding:0 var(--sp-2);border:1px solid var(--line);border-radius:var(--r-m);background:var(--panel);color:var(--ink);font-size:var(--fs-m);text-align:left}
   .cond-sum .cond-v{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .cond-sum b{flex:none;color:var(--accent);font-size:var(--fs-s)}
+  .cond-sum b{flex:none;color:var(--info);font-weight:600;font-size:var(--fs-s)} /* "바꾸기" = 누르는 글자 한 꼴(.lnk 색, 총괄 061139 D) */
   .cond:not(.open) .cond-f{display:none}
   .cond.has-lead{display:block}
   .cond.has-lead>.cond-lead{display:flex;margin-bottom:var(--sp-2)}

@@ -185,6 +185,8 @@ a.lnk:hover{text-decoration:underline}
 .chip,html[data-accent="b"] :is(.chip.ok,.chip.warn,.chip.bad,.chip.info):not(.rp-page *,table.mk *){font-weight:600} /* 알약 굵기 한 가지(A) */
 @media (max-width:767px){.cond-sum .cond-v{white-space:normal;overflow:visible;text-overflow:clip}}
 .hrow .btn.pri{margin-left:auto}
+/* 표 묶음 줄(tr.sub-h — "○○중 14명")의 글: 표를 옆으로 밀어도 왼쪽에 붙어 남음(총괄 061139 E) */
+tr.sub-h .sub-t{position:sticky;left:var(--sp-2);display:inline-block}
 /* 그림 크기 규칙(화면만): 폭을 따라 끝없이 커지는 선·막대 그림(width="100%")은 읽기 폭 760px 에서 멈춘다(높이도 비율대로 멈춤).
    남는 폭은 옆에 요약을 두는 데 쓴다(메뉴별 자리는 2단계). 종이(인쇄)·높이를 정해 둔 그림(height 있음)은 그대로 */
 @media screen{.content svg[role="img"][width="100%"]:not([height]){max-width:min(100%,760px)}}
@@ -233,7 +235,10 @@ table.g td.act{text-align:center}
 .kpi-strip .kpi{display:flex;align-items:baseline;gap:var(--sp-3);padding:var(--sp-3) var(--sp-4)}
 .kpi-strip .kpi .v{font-size:var(--fs-xl);margin:0;letter-spacing:0}
 .kpi-strip .kpi .s{margin:0 0 0 auto;white-space:nowrap}
-@media (max-width:767px){.kpi-strip .kpi{flex-wrap:wrap}.kpi-strip .kpi .s{margin-left:0;flex-basis:100%}} /* 덧글은 늘 다음 줄 — 짧은 덧글만 같은 줄에 붙어 카드 꼴이 갈리지 않게(총괄 051252 고침 10) */
+/* 767 아래 넣는 화면의 숫자 카드: 표 위 한 줄(이름 작게 · 수, 높이 64px 안) — 넣는 화면에서는 넣는 표가 먼저(총괄 061139 의심2). 덧글(.s)은 넓은 폭에서만 */
+@media (max-width:767px){.kpi-strip .kpis{--kc:4;gap:var(--sp-2)}.kpi-strip .kpis>:last-child:nth-child(odd):not(:only-child){grid-column:auto}
+  .kpi-strip .kpi{flex-direction:column;align-items:flex-start;gap:0;padding:var(--sp-2)}.kpi-strip .kpi .k{font-size:var(--fs-xs);white-space:nowrap}
+  .kpi-strip .kpi .v{font-size:var(--fs-m);white-space:nowrap}.kpi-strip .kpi .v small{font-size:var(--fs-xs)}.kpi-strip .kpi .s{display:none}}
 /* 입력 표 안 고르기 글자가 잘리지 않게(즉시 불합격 — 390 학년 '1학'): 고르기는 꺾쇠 자리 + 네 글자 폭은 늘 남김 */
 table.g td.inp select{min-width:calc(var(--sp-7) + var(--sp-6))}
 /* 표 덩이 제목(항목 117 총괄 12-19 — 내신 입력의 '중학교' · '고등학교'): 덩이마다 같은 꼴, 표 바로 위 */

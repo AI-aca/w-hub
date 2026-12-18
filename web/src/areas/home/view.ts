@@ -18,7 +18,7 @@ import "./home.css";
 interface Card { key: string; label: string; value: number; unit: string; note: string; go: Go }
 interface Item { text: string; sub: string; go: Go }
 interface Todo { key: string; title: string; total: number; items: Item[]; more: Go; view?: true } // view = 보기 권한뿐(서버가 가름 — H3)
-interface Recent { what: string; did: string; at: string; go: Go }
+interface Recent { what: string; head?: string; sub?: string; did: string; at: string; go: Go }
 interface Prog { key: string; label: string; done: number; total: number | null; unit: string; note: string; basis?: string; parts?: { name: string; n: number }[]; go: Go }
 interface HomeData { ws: string; today: string; cards: Card[]; progress?: Prog[]; roster?: { n: number; parts: { name: string; n: number }[] } | null; todos: Todo[]; recent: Recent[] }
 
@@ -31,7 +31,7 @@ function measureRecent(): void {
   const body = document.querySelector<HTMLElement>(".hm-body.two"), todo = body?.querySelector<HTMLElement>(".home-todo"), card = body?.querySelector<HTMLElement>(".home-recent");
   if (!body || !todo || !card || !R.app) return;
   const lis = Array.from(card.querySelectorAll<HTMLElement>(".hr-list>li"));
-  let fit = 3;
+  let fit = lis.length; // 한 단이면 칸 높이 제한이 없어 다 보임(총괄 061139 C — 좁은 폭에서는 서버가 준 줄을 다)
   if (getComputedStyle(body).gridTemplateColumns.trim().split(/\s+/).length > 1) {
     const pad = parseFloat(getComputedStyle(card).paddingBottom) + 1, more = 32; // 아래 여백 + 테두리 · '더 보기' 줄 높이
     const end = (todo.lastElementChild ?? todo).getBoundingClientRect().bottom; // 할 일 칸 내용의 아래 끝(두 칸은 줄 높이를 같이 써 늘어나므로 상자 끝이 아님)
@@ -58,7 +58,6 @@ function nextFits(box: Element, more: string): boolean {
 }
 function fillRoom(): void {
   if (!R.app || T.pass >= 12 || (R.fit === null && document.querySelector(".hm-body.two>.home-recent .hr-list>li"))) return;
-  T.pass++;
   let grew = false;
   for (const g of document.querySelectorAll<HTMLElement>(".home .ht-col>.ht-g:last-child")) {
     const k = g.dataset.key ?? "";
@@ -66,9 +65,16 @@ function fillRoom(): void {
   }
   const card = document.querySelector<HTMLElement>(".hm-body.two>.home-recent");
   if (card && R.fit !== null && !R.open && nextFits(card, ".hr-more")) { R.fit++; grew = true; }
-  if (grew) R.app.redraw();
+  if (grew) { T.pass++; R.app.redraw(); } // 늘었을 때만 셈(그 밖의 다시 그림 — 읽는 중 · 글꼴 — 이 횟수를 먹어 다 그려진 뒤에 못 재던 것)
 }
-const refit = () => { T.more = {}; T.pass = 0; };
+/** 상자 크기가 그린 뒤에 바뀌면(옆 칸 · 위 카드가 늦게 와 줄 높이가 늘어남) 다시 잼 — 그린 바로 뒤 한 번만 재면 늦게 생긴 빈 곳을 못 채움(한 센터 계정 사진) */
+let RO: ResizeObserver | null = null, watched = new WeakSet<Element>();
+function watchBoxes(): void {
+  if (typeof ResizeObserver === "undefined") return;
+  RO ??= new ResizeObserver(() => requestAnimationFrame(fillRoom));
+  for (const g of document.querySelectorAll(".home .ht-g, .home .home-recent")) if (!watched.has(g)) { watched.add(g); RO.observe(g); }
+}
+const refit = () => { T.more = {}; T.pass = 0; RO?.disconnect(); watched = new WeakSet(); };
 if (typeof window !== "undefined") addEventListener("resize", () => { refit(); if (R.fit !== null && !R.open) R.fit = null; R.app?.redraw(); });
 
 function load(app: App): void {
@@ -84,7 +90,10 @@ function load(app: App): void {
 export const resetHome = (): void => { Object.assign(H, { ws: "", data: null, err: "", busy: "", seq: H.seq + 1 }); Object.assign(R, { fit: null, open: false }); };
 /** 제목 옆 센터 표시(다른 화면과 같은 자리 — 항목 117 16번): 볼 수 있는 센터가 여럿이면 전체/센터 고르기, 하나면 이름만. 작업공간 B 는 두지 않음 */
 function homeCenter(app: App): TemplateResult | undefined {
-  const cs = centersOf(app);
+  // 내가 볼 수 있는 센터만: 센터를 쓰는 영역(uses_centers) 권한의 센터 제한을 모두 합침 — 제한 없는 영역이 하나라도 있으면 전체. 한 센터만 맡으면 이름만(요구 27 · 28)
+  const acc = app.me.areas.filter((x) => x.workspace_id === app.ws && x.uses_centers).map((x) => app.me.access[app.ws]?.[x.area]), ids = new Set(acc.flatMap((a) => a?.center_ids ?? []));
+  const all = app.me.user.is_owner || !acc.length || acc.some((a) => a && !a.center_ids);
+  const cs = centersOf(app).filter((c) => all || ids.has(c.id));
   if (app.ws === "yonsei" || !cs.length) return undefined;
   if (H.center && !cs.some((c) => String(c.id) === H.center)) H.center = "";
   if (cs.length < 2) return centerPick({ name: cs[0].name });
@@ -114,7 +123,7 @@ function rosterBox(r: NonNullable<HomeData["roster"]>): TemplateResult {
   const parts = r.parts.filter((x) => x.n > 0);
   return html`<div class="pg roster" data-key="students"><span class="pg-k">재원 학생</span>
     <span class="pg-v"><b>${r.n.toLocaleString()}</b><small>명</small></span>
-    <span class="pg-s pg-ctr">${parts.length > 1 ? parts.map((x) => html`<span>${x.name} · ${x.n.toLocaleString()}명</span>`) : parts[0]?.name ?? "재원 학생 없음"}</span></div>`; // 센터 하나면 이름만(큰 수와 같은 수를 두 번 쓰지 않음 — 항목 117 B)
+    <span class="pg-s pg-ctr">${parts.length ? parts.map((x) => html`<span>${x.name} · ${x.n.toLocaleString()}명</span>`) : "재원 학생 없음"}</span></div>`; // 센터마다 "센터 이름 · n명"(센터가 하나여도 — 이름만 두면 이름인지 수인지 읽히지 않음, 총괄 061139 B)
 }
 
 /** 진행 판(할 일 위 한 줄, 서버 progress): 큰 수(끝낸 것) / 전체 + 가는 진행 막대 하나 + 덧글. 판은 누르는 것이 아니다 —
@@ -142,7 +151,8 @@ const DO: Record<string, string> = { pending: "승인", weekly_missing: "입력"
 const URG: Record<string, [number, string, string]> = { weekly_alerts: [0, "bad", "급함"], weekly_focus: [0, "bad", "급함"], pending: [0, "bad", "급함"], weekly_missing: [1, "warn", "이번 주"] };
 const urg = (t: Todo): [number, string, string] => URG[t.key] ?? [2, "info", "차례대로"];
 function todoGroup(app: App, t: Todo): TemplateResult {
-  const shown = Math.min(t.items.length, FIRST + (T.more[t.key] ?? 0)), rest = t.total - shown, unit = TODO_UNIT[t.key] ?? "건", [, tone, word] = urg(t);
+  // 좁은 폭(767 아래)은 쪽 전체가 굴러 높이 제한이 없으므로 서버가 준 줄을 다 보임(총괄 061139 C)
+  const shown = matchMedia("(max-width:767px)").matches ? t.items.length : Math.min(t.items.length, FIRST + (T.more[t.key] ?? 0)), rest = t.total - shown, unit = TODO_UNIT[t.key] ?? "건", [, tone, word] = urg(t);
   return html`<section class="ht-g" data-u=${tone} data-key=${t.key} aria-label=${t.title}>
     <div class="ht-h"><span class="ht-u">${word}</span><h4>${t.title}</h4><span class="ht-n"><b>${t.total.toLocaleString()}</b>${unit}</span></div>
     <ul class="ht-list">${t.items.map((i, n) => html`<li ?hidden=${n >= shown}><a href=${goHref(app.ws, i.go)}><b>${i.text}</b><span>${dt(i.sub)}</span><em class="ht-go lnk">${t.view ? "보기" : DO[t.key] ?? "열기"}</em></a></li>`)}</ul>
@@ -176,7 +186,7 @@ function todosPart(app: App, todos: Todo[]): TemplateResult {
   </div>`;
 }
 
-/** 이어서 하기: 할 일 오른쪽 좁은 칸(최근 30일 내가 고친 것, 서버 최대 12건). 할 일 칸 높이에 들어가는 만큼만 보이고 나머지는 [더 보기 (n건)] — 그 자리에서 펼침,
+/** 이어서 하기: 할 일 오른쪽 좁은 칸(최근 30일 내가 고친 것, 서버 최대 12건). 줄은 두 줄 꼴 — 첫 줄 대상(head), 둘째 줄 학년도·날짜(sub) · 한 일 · 때(요일 뺀 날짜 · 시각) · 열기(총괄 061139 A). 할 일 칸 높이에 들어가는 만큼만 보이고 나머지는 [더 보기 (n건)] — 그 자리에서 펼침,
  *  펼친 뒤 [접기]. 다른 화면으로 가는 '모두 보기 ›'와 동작이 달라 글자·꼴을 달리함(총괄 12-19). 펼쳐도 할 일 세 칸은 그대로(칸이 아래로 길어질 뿐) */
 function recentPart(app: App, all: Recent[]): TemplateResult {
   R.app = app;
@@ -185,7 +195,7 @@ function recentPart(app: App, all: Recent[]): TemplateResult {
   const toggle = (open: boolean) => { R.open = open; if (!open) { R.fit = null; refit(); } app.redraw(); };
   return html`<section class="home-recent" aria-label="이어서 하기"><h3>이어서 하기</h3>
     ${all.length ? html`<ul class="hr-list">${all.map((r, n) => html`<li ?hidden=${n >= fit}><a href=${goHref(app.ws, r.go)}>
-        <b>${r.what}</b><span class="hr-did">${r.did} · ${dt(`${mdw(r.at)} ${hm(r.at)}`)}</span><em class="ht-go lnk">열기</em></a></li>`)}</ul>`
+        <b>${r.head ?? r.what}</b><span class="hr-did">${r.sub ? `${r.sub} · ` : ""}${r.did} · ${dt(`${mdw(r.at).slice(0, 5)} ${hm(r.at)}`)}</span><em class="ht-go lnk">열기</em></a></li>`)}</ul>`
       : html`<span class="note">최근 30일 동안 고친 것이 없습니다.</span>`}
     ${rest > 0 ? html`<button class="lnk hr-more" aria-expanded="false" @click=${() => toggle(true)}>더 보기 (${rest}건)</button>`
       : R.open ? html`<button class="lnk hr-more" aria-expanded="true" @click=${() => toggle(false)}>접기</button>` : nothing}
@@ -193,9 +203,10 @@ function recentPart(app: App, all: Recent[]): TemplateResult {
 }
 
 /** 그린 뒤 빈 곳 채우기를 한 번 부른다(그리는 글은 없음) */
-const fillLater = (): typeof nothing => { if (T.pass < 12) requestAnimationFrame(fillRoom); return nothing; };
+const fillLater = (): typeof nothing => { requestAnimationFrame(() => { fillRoom(); watchBoxes(); }); return nothing; };
 
 export function homeView(app: App): View {
+  R.app = app; // 빈 곳 채우기가 다시 그릴 때 씀(이어서 하기 칸이 없을 때도 — 한 센터 계정)
   load(app);
   // 이름이 비면 '선생님님'이 되던 것(처음 들어오는 길 둘러보기 12-17): 이름이 있으면 '이름님', 없으면 '선생님'
   const name = app.me.user.name;
@@ -211,13 +222,14 @@ export function homeView(app: App): View {
   const empty = !menus.length;
   // '이어서 하기(내가 고친 것)'는 이 작업공간에서 고칠 권한이 하나라도 있을 때만(모든 영역이 보기뿐이면 고친 것이 생길 수 없다 — 둘러보기 H2)
   const edits = app.me.user.is_owner || menus.some((m) => m.areas.some((a) => can(app, a, "editor")));
+  const recentOn = edits && d.recent.length > 0; // 고친 것이 없으면 이어서 하기 칸을 두지 않음(빈 칸이 할 일 높이만큼 늘어나 빈 곳 — 판 061139 뒤 한 센터 계정 사진)
   return {
     main: html`${title}
     <div class="content home">
       ${empty ? html`<div class="card"><div class="cb home-none">이 작업공간에서 쓸 수 있는 메뉴가 아직 없습니다. 원장님께 권한을 요청하세요.</div></div>` : html`
       ${progPart(d.progress, d.roster, edits)}
       ${cardsPart(app, d.cards, [...(d.progress ?? []).map((p) => p.key), ...(d.roster ? ["students"] : [])])}
-      <div class="hm-body ${edits ? "two" : ""}">${todosPart(app, d.todos)}${edits ? recentPart(app, d.recent) : nothing}</div>`}${fillLater()}
+      <div class="hm-body ${recentOn ? "two" : ""}">${todosPart(app, d.todos)}${recentOn ? recentPart(app, d.recent) : nothing}</div>`}${fillLater()}
     </div>`,
   };
 }

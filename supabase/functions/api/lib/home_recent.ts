@@ -16,7 +16,9 @@ import { changeLogReady } from "./class_change.ts";
 import { ADM_WS_SET, trackOfWs } from "./admission_scope.ts";
 
 export interface Go { menu: string; screen?: string; params?: Record<string, string | number> }
-export interface Recent { what: string; did: string; at: string; go: Go }
+/** head · sub(항목 117 총괄 061139 A — 더하기만, what 은 그대로): 화면 첫 줄 = head(없으면 what), 둘째 줄 앞 = sub. 기출만 나눔(학교 · 학년 · 과목 / 학년도 · 학기 · 시험) —
+ *  모의고사("2026학년도 1차 모의고사") · 실전특강 칸("가2반 2026-12-12 수업") · 일별 보고는 what 이 첫 줄에 들어가고, 나누면 둘째 줄이 칸 폭을 넘어 꺾임 */
+export interface Recent { what: string; head?: string; sub?: string; did: string; at: string; go: Go }
 export const label = (name: unknown, no: unknown) => `${name ?? ""}${Number(no) > 0 ? String(no) : ""}`; // 화면 labelOf 와 같은 모양(김가1)
 
 /** 대상 종류 → 대상 표 */
@@ -73,7 +75,7 @@ export interface Scope {
   naesin: number[]; analysis: number[]; // 그 영역 화면이 보여 주는 센터(naesinCenters: 지금 운영·사용 중 + 범위 안)
 }
 interface Cand { at: string; did: string; area: string; kind: Kind; a: unknown; b?: unknown; key?: unknown }
-interface Hit { key: string; what: string; go: Go }
+interface Hit { key: string; what: string; head?: string; sub?: string; go: Go }
 
 const keyOf = (c: Cand) => (typeof c.key === "string" && c.key.length > 0 && c.key.length <= 200 ? c.key : null);
 /** 후보의 대상 열쇠(같은 대상은 한 번만 확인). 번호가 아니면 null = 건너뜀 */
@@ -165,7 +167,7 @@ function pickOut(cand: Cand[], hit: Map<string, Hit>, A: Record<string, AreaAcce
     const k = pkOf(c), h = k ? hit.get(k) : undefined;
     if (!h || !A[c.area] || seen.has(h.key)) continue; // 그 기록 영역의 권한·열림(지금)
     seen.add(h.key);
-    out.push({ what: h.what, did: c.did, at: c.at, go: h.go });
+    out.push({ what: h.what, ...(h.head ? { head: h.head, sub: h.sub } : {}), did: c.did, at: c.at, go: h.go });
   }
   return out;
 }
@@ -215,9 +217,10 @@ async function resolve(tx: Tx, ws: string, S: Scope, cands: Cand[]): Promise<Map
     const pids = pick(["paper"], (c) => num(c.a)), keys = pick(["paper"], (c) => (num(c.a) == null ? keyOf(c) : null));
     if (pids.length || keys.length) {
       const W = () => tx`p.school_year || '학년도 ' || s.name || ' ' || p.grade || '학년 ' || p.semester || '학기 ' || p.period || ' ' || p.subject`;
-      const rows = await tx`select p.id::int as id, ${W()} as what from exam_analysis.papers p join org.schools s on s.id = p.school_id
+      const rows = await tx`select p.id::int as id, ${W()} as what, s.name || ' ' || p.grade || '학년 ' || p.subject as head,
+          p.school_year || '학년도 ' || p.semester || '학기 ' || p.period as sub from exam_analysis.papers p join org.schools s on s.id = p.school_id
         where p.workspace_id = ${ws} and s.center_id = any(${S.analysis}::bigint[]) and (p.id = any(${pids}::bigint[]) or ${W()} = any(${keys}::text[]))`;
-      const h = (r: Record<string, unknown>): Hit => ({ key: `paper:${r.id}`, what: String(r.what), go: { menu: "naesin", screen: "papers" } });
+      const h = (r: Record<string, unknown>): Hit => ({ key: `paper:${r.id}`, what: String(r.what), head: String(r.head), sub: String(r.sub), go: { menu: "naesin", screen: "papers" } });
       for (const r of rows) if (pids.includes(r.id as number)) hit.set(`paper:${r.id}`, h(r));
       // 같은 글자의 시험이 내 범위에 둘 이상이면(센터마다 같은 이름 학교) 어느 것인지 알 수 없으므로 건너뜀
       for (const k of keys) { const m = rows.filter((r) => r.what === k); if (m.length === 1) hit.set(`paperkey:${k}`, h(m[0])); }
