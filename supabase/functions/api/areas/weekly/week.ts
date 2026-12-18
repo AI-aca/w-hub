@@ -22,11 +22,11 @@ export interface Week { id: number; no: number; label: string; from: string; to:
 interface Sess { session_id: number; on_date: string; start_t: string; week_id: number; class_id: number; subject_id: number; staff_id: string | null }
 type Student = { id: string; name: string; name_no: number; center_id: number | null; school_name: string };
 
-/** 학기 주차(수학 줄). from·to = 그 주차에 붙은 수업 날짜의 처음·끝(수업이 없으면 빈 글) */
+/** 학기 주차(수학 줄). from·to = 그 주차에 붙은 수업(휴강 줄 포함) 날짜의 처음·끝(없으면 빈 글) */
 export async function termWeeks(tx: Tx, termId: number): Promise<Week[]> {
   return await tx`select w.id::int as id, w.no::int as no, w.label,
                          coalesce(min(s.on_date)::text, '') as from, coalesce(max(s.on_date)::text, '') as to
-                  from class.weeks w left join class.sessions s on s.week_id = w.id and s.kind = 'class'
+                  from class.weeks w left join class.sessions s on s.week_id = w.id
                   where w.term_id = ${termId} and w.category = '수학' group by w.id order by w.no, w.id` as unknown as Week[];
 }
 /** 학기의 수업 칸(주차가 붙은 것만), 날짜·시작 순 */

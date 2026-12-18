@@ -123,6 +123,7 @@
     "naesinStudents",
     "nextPreview",
     "orgList",
+    "planGrid",
     "reportData",
     "reviewScores",
     "rosterCandidates",
@@ -134,6 +135,7 @@
     "studentGet",
     "studentList",
     "studentScores",
+    "timetableView",
     "userList",
     "weekItemGrid",
     "weekSheet",
@@ -332,6 +334,7 @@
     "naesinUndo": "있음",
     "nextApply": "있음",
     "nextPlace": "있음",
+    "planSave": "있음",
     "recordSave": "있음",
     "recordsPaste": "있음",
     "reportTextSave": "있음",
@@ -367,6 +370,7 @@
     "studentTrackSave": "있음",
     "userDelete": "있음",
     "userSave": "있음",
+    "weekAdd": "있음",
     "weekSave": "있음",
     "weeklyBackup": "아직 없음"
   }
