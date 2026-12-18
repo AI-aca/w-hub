@@ -115,7 +115,7 @@ export function exCasesMain(app: App): TemplateResult {
     ${aiWhy(app, off, "AI 키가 아직 없어 문장 뽑기를 할 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.")}
     ${d.waiting.length ? html`<div class="card" style="margin-bottom:14px" aria-label="최종 합격 · 사례 아직 없음"><div class="cb">
       <h2 style="font-size:14px;margin:0 0 8px">최종 합격 · 사례 아직 없음 ${d.waiting.length}명</h2>
-      <div class="tbox"><table class="t" aria-label="사례 아직 없음"><thead><tr><th>학생</th><th>학년도</th><th>합격</th><th>상태</th></tr></thead><tbody>
+      <div class="tbox"><table class="t" style="width:100%" aria-label="사례 아직 없음"><thead><tr><th>학생</th><th>학년도</th><th>합격</th><th>상태</th></tr></thead><tbody>
         ${d.waiting.map((w) => html`<tr><td>${who(w) || html`<span class="note">가림</span>`}</td><td>${w.school_year}</td><td>${OUT_KO[w.outcome] ?? ""}</td>
           <td>${w.has_record ? html`채우기 대상 <span class="note">— [이미 합격한 학생 채우기]</span>` : html`생기부 없음 <span class="note">— 올리면 자동 등록</span>`}</td></tr>`)}
       </tbody></table></div></div></div>` : nothing}
@@ -123,14 +123,14 @@ export function exCasesMain(app: App): TemplateResult {
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><h2 style="font-size:14px;margin:0">합격 사례 ${list.length}개</h2>
         <label class="note" style="display:flex;gap:6px;align-items:center"><span class="nw">어디서</span><select class="sel" style="width:auto" aria-label="어디서" @change=${(e: Event) => { C.src = (e.target as HTMLSelectElement).value as "" | Src; app.redraw(); }}>
           <option value="" ?selected=${!C.src}>전체</option>${(["legacy", "auto", "manual"] as Src[]).filter((s) => s !== "manual" || n("manual")).map((s) => html`<option value=${s} ?selected=${C.src === s}>${SRC_KO[s]}</option>`)}</select></label></div>
-      <div class="tbox"><table class="t" aria-label="합격 사례"><thead><tr><th>어디서</th><th>합격</th><th>학생</th><th>학년도</th><th>상태</th><th>등록</th><th></th></tr></thead><tbody>
+      <div class="tbox"><table class="t" style="width:100%" aria-label="합격 사례"><thead><tr><th>어디서</th><th>합격</th><th>학생</th><th>학년도</th><th>상태</th><th>등록</th><th>원본</th>${d.wide ? html`<th>뽑기</th>` : nothing}</tr></thead><tbody>
         ${list.map((f) => html`<tr>
           <td><span class="chip">${SRC_KO[f.source]}</span></td><td>${OUT_KO[f.outcome] ?? ""}</td>
           <td>${who(f) || html`<span class="note">${d.wide ? "—" : "가림"}</span>`}</td><td>${f.school_year ?? html`<span class="note">—</span>`}</td>
           <td>${stateOf(f)}</td><td class="nw">${ymd(f.created_at)}</td>
-          <td style="text-align:right;white-space:nowrap"><button class="btn sm" @click=${() => void openOriginal(f)}>원본 보기</button>
-            ${d.wide && stateOf(f) === "뽑기 대기" ? html`<button class="btn sm" ?disabled=${!!C.busy || !!off} @click=${() => void extract(app, f)}>${C.busy === f.id ? "시작하는 중…" : "뽑기 시작"}</button>` : nothing}</td></tr>`)}
-        ${list.length ? nothing : html`<tr><td colspan="7" class="empty">합격 사례가 없습니다.</td></tr>`}
+          <td class="nw"><button class="btn sm" @click=${() => void openOriginal(f)}>원본 보기</button></td>
+          ${d.wide ? html`<td class="nw">${stateOf(f) === "뽑기 대기" ? html`<button class="btn sm" ?disabled=${!!C.busy || !!off} @click=${() => void extract(app, f)}>${C.busy === f.id ? "시작하는 중…" : "뽑기 시작"}</button>` : html`<span class="note">—</span>`}</td>` : nothing}</tr>`)}
+        ${list.length ? nothing : html`<tr><td colspan=${d.wide ? 8 : 7} class="empty">합격 사례가 없습니다.</td></tr>`}
       </tbody></table></div>
       <p class="note" style="margin:8px 0 0">자동 사례는 학생이 올린 생기부를 그대로 가리킵니다(파일을 따로 복사하지 않음). 초기 사례는 처음에 한꺼번에 넣어 둔 것으로 그대로 둡니다.</p>
     </div></div>`;

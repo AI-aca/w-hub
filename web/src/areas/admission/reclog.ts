@@ -49,11 +49,11 @@ export function recLogMain(app: App): TemplateResult {
   </div>`;
   const body = G.err ? failHere(G.err, () => { G.err = ""; void load(app); }) : !G.rows ? html`<div class="loading" role="status">불러오는 중…</div>` : html`
     <p class="note" style="margin:0 0 10px">올린 생기부와 AI 작업(글자로 바꾸기·진단·조언·합격 사례 뽑기)의 기록입니다. 학생별 진단 이력은 학생 화면에 있습니다. 최근 것부터 300줄까지 보입니다.</p>
-    <div class="tbox"><table class="t" aria-label="올리기·진단 기록"><thead><tr><th>때</th><th>학생</th><th>무엇</th><th>결과</th><th>누가</th></tr></thead><tbody>
+    <div class="card"><div class="cb"><div class="tbox"><table class="t" style="width:100%" aria-label="올리기·진단 기록"><thead><tr><th>때</th><th>학생</th><th>무엇</th><th>결과</th><th>누가</th></tr></thead><tbody>
       ${rows.map((r) => html`<tr><td>${dtcell(r.at)}</td>
         <td>${r.student_id && r.name ? html`<a href=${admHref(app.ws, r.student_id)}>${label({ name: r.name, name_no: r.name_no ?? 0 })}</a>` : html`<span class="note">—</span>`}</td>
         <td>${r.label}${r.file_name ? html` <span class="note">${r.file_name}</span>` : nothing}</td><td>${result(r)}</td><td>${r.by_name || html`<span class="note">—</span>`}</td></tr>`)}
       ${rows.length ? nothing : html`<tr><td colspan="5" class="empty">${G.failed ? "이 기간에 실패한 기록이 없습니다." : "이 기간의 기록이 없습니다."}</td></tr>`}
-    </tbody></table></div>${G.more ? html`<p class="note" style="margin:8px 0 0">300줄이 넘어 앞의 것만 보입니다. 기간을 줄이거나 '실패만'으로 거르세요.</p>` : nothing}`;
+    </tbody></table></div>${G.more ? html`<p class="note" style="margin:8px 0 0">300줄이 넘어 앞의 것만 보입니다. 기간을 줄이거나 '실패만'으로 거르세요.</p>` : nothing}</div></div>`;
   return html`${head({ title: "올리기·진단 기록", cond })}<div class="content">${body}</div>`;
 }
