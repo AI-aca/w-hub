@@ -1,6 +1,6 @@
 // 시험지로 AI 분석 — 내신 분석 보기 권한(편집 아님)의 읽기 전용 가드(권한·UX 교차 점검 꼭 고칠 것 1 · 보완 1).
 //   원문 창(ai_text): 보기 권한이면 제목 '시험지 원문 보기' · 칸 모두 잠김 · [AI 원본으로]·[이 쪽 원문 저장]·[이 판 불러오기] 없음 · 저장(anaAiPageEdit) 안 부름.
-//   편집 권한은 그대로(대조: 고치고 저장하면 저장을 부름). 미스매칭 창(ai_meta): 진행 확인(tick)이 meta 를 봐도 보기 권한이면 띄우지 않고, openMeta 도 열지 않는다.
+//   편집 권한: 칸을 치면 [이 쪽 원문 저장]이 켜지고(커서 그대로) 저장을 부름. [고친 이력]은 창을 겹치지 않고 같은 창 안에서 원문과 바꿔 보임(console.error 0건). 미스매칭 창(ai_meta): 진행 확인(tick)이 meta 를 봐도 보기 권한이면 띄우지 않고, openMeta 도 열지 않는다.
 //   서버 응답은 모두 가짜(page.route) — 실서버·실자료 없음. 화면 모듈은 시험 화면 서버(vite)에서 바로 불러, 내신 분석 권한만 다른 가짜 App 으로 연다.
 import { expect, test, type Page } from "@playwright/test";
 import { openAs, shooter } from "./daily_kit";
@@ -41,7 +41,15 @@ const openTx = (page: Page, role: string) => page.evaluate((role) => Promise.all
   void t.openTranscript((window as unknown as W).fakeApp(role));
 }), role);
 
-test("보기 권한: 원문 창은 '시험지 원문 보기' — 칸 모두 잠김 · 고치기 단추 없음 · 고친 이력은 보기만 · 저장 안 부름", async ({ page }) => {
+/** 화면의 console.error 모으기 — 원문 창 위에 [고친 이력] 창을 겹쳐 열면 공용 창이 console.error 를 낸다(이제 같은 창 안에서 바꿔 보이므로 0건) */
+const errors = (page: Page): string[] => {
+  const out: string[] = [];
+  page.on("console", (m) => { if (m.type() === "error") out.push(m.text()); });
+  return out;
+};
+
+test("보기 권한: 원문 창은 '시험지 원문 보기' — 칸 모두 잠김 · 고치기 단추 없음 · 고친 이력은 같은 창에서 보기만 · 저장 안 부름", async ({ page }) => {
+  const errs = errors(page);
   const saves = await start(page);
   await openTx(page, "viewer");
   const d = page.getByRole("dialog", { name: "시험지 원문 보기", exact: true });
@@ -57,27 +65,57 @@ test("보기 권한: 원문 창은 '시험지 원문 보기' — 칸 모두 잠�
   await expect(d.getByTestId("tx-readonly")).toBeVisible();
   await shot(page, "viewer_transcript");
   await d.getByRole("button", { name: "고친 이력" }).click();
-  const h = page.getByRole("dialog", { name: "1쪽 원문 고친 이력" });
-  await expect(h.getByRole("table", { name: "원문 고친 이력" })).toContainText("가상 선생님");
-  await expect(h.getByRole("button", { name: "이 판 불러오기" })).toHaveCount(0);
+  await expect(d.getByRole("table", { name: "원문 고친 이력" })).toContainText("가상 선생님");
+  await expect(d.getByRole("button", { name: "이 판 불러오기" })).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(1); // 창을 겹치지 않음
+  await shot(page, "viewer_history");
+  await d.getByRole("button", { name: "돌아가기" }).click();
+  await expect(d.getByRole("table", { name: "원문 고친 이력" })).toHaveCount(0);
+  await expect(d.getByLabel("1번 문항 1번째 글")).toBeDisabled();
   expect(saves).toEqual([]);
+  expect(errs, "console.error 0건").toEqual([]);
 });
 
-test("편집 권한(대조): 원문 창은 '시험지 원문 보기·고치기' — 칸이 열림 · 고친 이력 [이 판 불러오기] → [이 쪽 원문 저장]이 저장을 부름", async ({ page }) => {
+test("편집 권한: 칸에 글을 치면 [이 쪽 원문 저장]이 켜지고(커서 그대로) 저장을 부름 · 고친 이력·[이 판 불러오기]도 같은 창에서 · console.error 0건", async ({ page }) => {
+  const errs = errors(page);
   const saves = await start(page);
   await openTx(page, "editor");
   const d = page.getByRole("dialog", { name: "시험지 원문 보기·고치기" });
   await expect(d.getByRole("button", { name: "AI 원본으로" })).toBeVisible();
   await expect(d.getByTestId("tx-readonly")).toHaveCount(0);
-  await expect(d.getByLabel("1번째 문항 배점")).toBeEnabled();
-  await expect(d.getByRole("button", { name: "이 쪽 원문 저장" })).toBeDisabled();
-  await d.getByRole("button", { name: "고친 이력" }).click();
-  const h = page.getByRole("dialog", { name: "1쪽 원문 고친 이력" });
-  await h.getByRole("button", { name: "이 판 불러오기" }).click();
-  await expect(h).toHaveCount(0);
-  await d.getByRole("button", { name: "이 쪽 원문 저장" }).click();
+  const btn = d.getByRole("button", { name: "이 쪽 원문 저장" });
+  await expect(btn).toBeDisabled();
+  // 한 자씩 치는 동안 다시 그려져도 커서가 튀지 않아 친 차례대로 들어간다
+  const txt = d.getByLabel("1번 문항 1번째 글");
+  await txt.click();
+  await page.keyboard.press("End");
+  await txt.pressSequentially(" 더함");
+  await expect(txt).toHaveValue("가상 문제 글 더함");
+  await expect(txt).toBeFocused();
+  await expect(btn).toBeEnabled();
+  const pts = d.getByLabel("1번째 문항 배점");
+  await pts.click();
+  await page.keyboard.press("End");
+  await pts.pressSequentially("5");
+  await expect(pts).toHaveValue("45");
+  await shot(page, "editor_typed");
+  await btn.click();
   await expect(page.locator("#toasts .toast").last()).toContainText("원문을 저장했습니다.");
   expect(saves).toEqual(["f1p1"]);
+  // 고친 이력: 같은 창 안에서 열고 [돌아가기] · 다시 열어 [이 판 불러오기] → 원문으로 돌아와 저장 단추가 켜짐
+  await d.getByRole("button", { name: "고친 이력" }).click();
+  await expect(d.getByRole("table", { name: "원문 고친 이력" })).toContainText("가상 선생님");
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await d.getByRole("button", { name: "돌아가기" }).click();
+  await expect(d.getByRole("table", { name: "원문 고친 이력" })).toHaveCount(0);
+  await d.getByRole("button", { name: "고친 이력" }).click();
+  await d.getByRole("button", { name: "이 판 불러오기" }).click();
+  await expect(d.getByRole("table", { name: "원문 고친 이력" })).toHaveCount(0);
+  await expect(d.getByLabel("1번째 문항 배점")).toHaveValue("3");
+  await expect(btn).toBeEnabled();
+  await btn.click();
+  await expect.poll(() => saves.length).toBe(2);
+  expect(errs, "console.error 0건").toEqual([]);
 });
 
 test("보기 권한: 진행 확인이 미스매칭(meta)을 봐도 창을 띄우지 않음 · openMeta 도 열지 않음 — 편집 권한은 띄움(대조)", async ({ page }) => {
