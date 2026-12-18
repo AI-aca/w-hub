@@ -2,7 +2,7 @@
 //   탭 = 내신 · 모의고사(주소 ?s=mock). 갈래 = 남은 것 · 고른 것(?d=1). 고른 건 = ?i=<번호>(없으면 첫 건).
 //   왼쪽 = 건 목록, 오른쪽 = 그 건(merge_view.ts). 넓은 폭은 둘을 나란히, 767px 아래는 목록 → 한 건(?i 가 있으면 한 건만, [목록으로]).
 //   고르면 바로 다음 건으로 넘어가고, 방금 한 것은 오른쪽 맨 위 한 자리(방금 한 것 + [되돌리기])에 남는다. 이 화면은 떠다니는 알림을 쓰지 않는다
-//   (알림 글도 그 자리 한 곳, 화면을 바꾸면 사라짐). 되돌리기가 막히면 그 건 아래에 까닭과 먼저 되돌릴 건으로 가는 단추.
+//   (알림 글도 그 자리 한 곳, 화면을 바꾸면 사라짐). 되돌리기가 막히면 그 건의 [되돌리기] 자리에 까닭과 먼저 되돌릴 건으로 가는 단추.
 //   추천은 표시만 한다(서버 lib/merge_review.ts judge). 자동으로 합치지 않는다.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
@@ -21,7 +21,8 @@ const S = {
   key: "", ws: "", data: null as ListResp | null, err: "", busy: false,
   /** 방금 한 것(되돌리기 자리) */ last: null as { id: number; src: Src; text: string } | null,
   /** 한 줄 알림(화면을 바꾸면 지움) */ msg: null as { kind: "ok" | "bad"; text: string } | null,
-  block: null as MBlock | null,
+  /** 되돌리기가 막힌 건(번호 → 까닭). 아는 동안은 그 건의 [되돌리기] 자리에 까닭을 보인다. 다른 되돌리기가 되면 비움 */
+  blocked: new Map<number, MBlock>(),
   /** 방금 누른 일이 주소를 바꿀 때는 그 알림·막힘 안내를 남긴다 */ keep: false,
   /** 지금 보는 건(주소 ?i) — 바뀌면 알림을 지운다 */ pick: "",
 };
@@ -43,9 +44,9 @@ const reload = (app: App, to: string) => {
 
 /** 주소(작업공간·탭·갈래)가 바뀌었으면 새로 받는다. 알림·막힘 안내는 화면을 바꾸면 지운다 */
 export const ensureMerge = (app: App): void => {
-  if (S.ws !== app.ws) { S.ws = app.ws; S.last = null; }
+  if (S.ws !== app.ws) { S.ws = app.ws; S.last = null; S.blocked.clear(); }
   const pick = `${keyOf(app)}|${pickOf(app)}`;
-  if (S.pick !== pick && !S.keep) { S.msg = null; S.block = null; }
+  if (S.pick !== pick && !S.keep) S.msg = null;
   S.pick = pick;
   if (S.key !== keyOf(app)) { S.key = keyOf(app); S.data = null; S.err = ""; S.keep = false; void load(app); }
 };
@@ -64,7 +65,7 @@ async function choose(app: App, it: MItem, kind: "same" | "separate" | "later", 
   if (S.busy || !S.data) return;
   const list = S.data.items, at = list.findIndex((x) => x.id === it.id);
   const next = list[at + 1] ?? list[at - 1] ?? null; // 고른 건은 목록에서 빠지니 다음 건(맨 끝이면 앞 건)
-  S.busy = true; S.msg = null; S.block = null; app.redraw();
+  S.busy = true; S.msg = null; app.redraw();
   try {
     const r = await api<{ kept?: string[] }>("mergeDecide", { id: it.id, kind, to });
     // 모의: 이 기록의 학생에 다른 자료가 남아 그 학생을 명단에 그대로 두었으면 함께 적는다
@@ -79,17 +80,21 @@ async function choose(app: App, it: MItem, kind: "same" | "separate" | "later", 
 /** 되돌리기. 막히면 그 건 아래에 까닭과, 같은 학생에 그 뒤 합친 다른 건(두 탭 모두)을 먼저 되돌릴 건으로 */
 async function undoIt(app: App, id: number, src: Src): Promise<void> {
   if (S.busy) return;
-  S.busy = true; S.msg = null; S.block = null; app.redraw();
+  S.busy = true; S.msg = null; app.redraw();
   try {
     // 조용히: 막히면 이 화면이 그 건 아래에 까닭을 보이므로 공용 실패 띠를 겹쳐 띄우지 않는다
     await quietly(() => api("mergeUndo", { id }));
     if (S.last?.id === id) S.last = null;
+    S.blocked.clear(); // 먼저 되돌릴 건을 되돌렸으면 막혔던 건도 다시 해 볼 수 있다
     S.msg = { kind: "ok", text: "되돌렸습니다. 다시 고를 수 있습니다." };
     S.busy = false;
     reload(app, here(app, { s: src, d: false, i: id }));
   } catch (e) {
     const text = errMsg(e), m = /\(([^)]*)\)/.exec(text);
-    S.block = { id, why: m ? `그 뒤 이 학생에 이어진 자료: ${m[1]}` : text, first: await blockers(app, id).catch(() => []) };
+    const b: MBlock = { id, why: m ? `그 뒤 이 학생에 이어진 자료: ${m[1]}` : text, first: await blockers(app, id).catch(() => []) };
+    S.blocked.set(id, b);
+    const dc = S.data?.items.find((x) => x.id === id)?.decision, mate = dc ? dc.by_queue ?? dc.sib : null;
+    if (mate) S.blocked.set(mate, { ...b, id: mate }); // 함께 고른 건도 같은 학생이라 똑같이 막힌다
     S.busy = false;
     reload(app, here(app, { s: src, d: true, i: id }));
   }
@@ -133,7 +138,7 @@ export function mergeMain(app: App): TemplateResult {
   const body = !it
     ? html`<div class="card mq-card"><div class="cb"><p><b>${done ? "아직 고른 건이 없습니다." : "남은 확인이 없습니다."}</b></p></div></div>`
     : done
-      ? doneCard(it, d.targets, { busy: S.busy, undo: () => void undoIt(app, it.id, src), block: S.block, mate })
+      ? doneCard(it, d.targets, { busy: S.busy, undo: () => void undoIt(app, it.id, src), block: S.blocked.get(it.id) ?? null, mate })
       : compareCard(it, {
         pos: `${at + 1} / ${items.length}`, busy: S.busy,
         same: (to) => void choose(app, it, "same", to), separate: () => void choose(app, it, "separate"), later: () => void choose(app, it, "later"),

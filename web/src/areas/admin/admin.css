@@ -86,8 +86,8 @@ i.brand-txt{width:30px;height:30px;border-radius:var(--r-m);background:var(--gol
 .mq-facts{width:auto;min-width:360px}
 .mq-acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:var(--sp-2);margin-top:var(--sp-3)}
 .mq-acts.mq-one{grid-template-columns:minmax(180px,240px)}
-.btn.mq-act{height:auto;min-height:56px;flex-direction:column;gap:var(--sp-hair);white-space:normal;word-break:keep-all;text-align:center;padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m)}
-.btn.mq-act small{font-size:var(--fs-xs);font-weight:400;opacity:.85}
+.btn.mq-act{height:auto;min-height:56px;flex-direction:column;gap:var(--sp-hair);white-space:nowrap;text-align:center;padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m)}
+.btn.mq-act small{font-size:var(--fs-xs);font-weight:400;opacity:.85;white-space:normal;word-break:keep-all}
 .mq-block{display:flex;flex-direction:column;gap:var(--sp-1);margin-top:var(--sp-3);padding:var(--sp-3);border:1px solid var(--bad-line);border-radius:var(--r-m);background:var(--bad-soft);color:var(--bad);font-size:var(--fs-s)}
 .mq-first{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-top:var(--sp-1)}
 @media (max-width:1099px){
@@ -101,6 +101,10 @@ i.brand-txt{width:30px;height:30px;border-radius:var(--r-m);background:var(--gol
   .mq-cmp th,.mq-cmp td,.mq-facts th,.mq-facts td{padding:var(--sp-1) var(--sp-2)}
   .mq-cmp tbody th,.mq-facts th{width:auto}
   .mq-facts{min-width:0;width:100%}
-  .mq-acts{position:sticky;bottom:0;z-index:var(--z-sticky);grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:var(--sp-1);margin:var(--sp-2) 0 0;padding:var(--sp-2) 0;background:var(--panel)}
+  /* 고르는 단추 줄: 화면 폭 전체 바탕 + 위 경계선으로 화면 아래에 붙인다. 그 높이만큼 카드 끝에 여백을 둬 표 마지막 줄까지 밀어 올려 본다 */
+  .mq-acts:not(.mq-one){position:fixed;left:0;right:0;bottom:0;z-index:var(--z-sticky);grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:var(--sp-1);margin:0;padding:var(--sp-2) var(--sp-3);border-top:1px solid var(--line2);background:var(--panel)}
+  .mq-card:has(.mq-acts:not(.mq-one)){margin-bottom:calc(var(--sp-7) + var(--sp-5) + var(--sp-2))}
   .btn.mq-act{min-height:48px;padding:var(--sp-1) var(--sp-2);font-size:var(--fs-s)}
+  .btn.mq-act small{display:flex;flex-direction:column;white-space:nowrap}
+  .btn.mq-act .mq-dot{display:none}
 }

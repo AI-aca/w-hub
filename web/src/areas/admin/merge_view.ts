@@ -1,7 +1,7 @@
 // 관리 › 같은 학생 확인 — 그리기만(상태·서버는 merge.ts).
 //   왼쪽 = 건 목록(이름 · 까닭 한마디 · 추천), 오른쪽 = 고른 건. 남은 건은 '이 기록'과 후보를 한 표에 나란히(같음·다름을 색과 글로),
 //   표 바로 아래 한 줄에 고르는 단추(후보마다 같은 사람 · 다른 사람 · 나중에)를 같은 크기로. 고른 건은 무엇을 골랐는지와 [되돌리기],
-//   되돌리기가 막히면 그 아래에 까닭과 먼저 되돌릴 건으로 가는 단추.
+//   되돌리기가 막힌 것을 알면 [되돌리기] 자리에 까닭과 먼저 되돌릴 건으로 가는 단추(눌릴 것 같은 단추를 남기지 않음).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { gradeOf } from "../../shared/core/grade";
 import { ymd } from "../../shared/ui/ui";
@@ -49,6 +49,9 @@ export function sideList(rows: Row[], empty: string): TemplateResult {
 export const openRow = (it: MItem, href: string, on: boolean): Row =>
   ({ id: it.id, href, on, name: label(it), sub: whyOf(it.code) + (it.later ? " · 나중에" : ""), tag: recText(it.rec), rec: it.rec });
 
+/** 단추 작은 글 "누구 · 무엇": 넓은 폭은 한 줄, 좁은 폭은 '·' 자리에서 두 줄(말 중간에서 꺾이지 않게) */
+const sub = (who: string, what: string) => html`<small><span>${who}</span><span class="mq-dot"> · </span><span>${what}</span></small>`;
+
 export interface CardOpt { pos: string; busy: boolean; same: (to: string) => void; separate: () => void; later: () => void }
 
 /** 남은 건 하나: 비교 표 + 바로 아래 고르는 단추 한 줄 */
@@ -63,9 +66,10 @@ export function compareCard(it: MItem, o: CardOpt): TemplateResult {
   const schoolK = (c: MCand) => (it.schools.length > 1 ? (it.schools.includes(c.school) ? "eq" : cmp("x", c.school)) : cmp(it.school, c.school));
   const one = cs.length === 1;
   const sameBtn = (c: MCand, i: number) => html`<button type="button" class=${c.rec === "same" ? "btn pri mq-act" : "btn mq-act"} data-same=${c.id}
-    ?disabled=${o.busy || c.overlap > 0} @click=${() => o.same(c.id)}>${one ? "같은 사람 — 합치기" : `후보 ${i + 1}과 같은 사람`}
-    <small>${c.overlap > 0 ? "같은 시험에 둘 다 있어 못 합침" : c.kind === "record" ? "두 기록을 새 학생 하나로" : `${nm(c.name, c.name_no)}에 합침`}</small></button>`;
-  const sepSub = it.own ? "지금 학생 그대로" : it.rows_n ? "새 학생으로 등록" : "확인만 표시";
+    ?disabled=${o.busy || c.overlap > 0} @click=${() => o.same(c.id)}>합치기
+    ${c.overlap > 0 ? sub("같은 시험에 둘 다", "못 합침")
+      : sub(one ? "같은 사람" : `후보 ${i + 1}`, c.kind === "record" ? "새 학생 하나로" : `${nm(c.name, c.name_no)}에 합침`)}</button>`;
+  const sepSub = sub("다른 사람", it.own ? "지금 학생 그대로" : it.rows_n ? "새 학생으로" : "확인만 표시");
   return html`<div class="card mq-card" data-item=${it.id}>
     <div class="ch"><h3>${nm(it.name, it.no)}</h3><span class="chip">${o.pos}</span><span class="chip">${whyOf(it.code)}</span>
       ${it.rec ? html`<span class=${it.rec === "same" ? "chip ok" : "chip warn"} data-rec=${it.rec}>${recText(it.rec)}(참고)</span>` : nothing}
@@ -86,7 +90,7 @@ export function compareCard(it: MItem, o: CardOpt): TemplateResult {
         </tbody></table></div>` : html`<p class="mq-none"><span class="chip">명단에 같은 이름 후보 없음</span></p>`}
       <div class="mq-acts">
         ${cs.map(sameBtn)}
-        <button type="button" class=${it.rec === "diff" ? "btn pri mq-act" : "btn mq-act"} data-act="separate" ?disabled=${o.busy} @click=${o.separate}>다른 사람 — 따로 두기<small>${sepSub}</small></button>
+        <button type="button" class=${it.rec === "diff" ? "btn pri mq-act" : "btn mq-act"} data-act="separate" ?disabled=${o.busy} @click=${o.separate}>따로 두기${sepSub}</button>
         <button type="button" class="btn mq-act" data-act="later" ?disabled=${o.busy} @click=${o.later}>나중에<small>목록 맨 뒤로</small></button>
       </div>
     </div></div>`;
@@ -120,8 +124,8 @@ export function doneCard(it: MItem, targets: MTarget[], o: DoneOpt): TemplateRes
         <tr><th scope="row">센터</th><td>${dash(it.center)}</td></tr>
         <tr><th scope="row">고른 날</th><td>${it.done_at ? ymd(it.done_at) : "—"}</td></tr>
       </tbody></table></div>
-      <div class="mq-acts mq-one"><button type="button" class="btn mq-act" data-act="undo" ?disabled=${o.busy || !it.decision} @click=${o.undo}>되돌리기<small>${o.mate ? "함께 고른 건도 같이" : "다시 고를 수 있게"}</small></button></div>
       ${b ? html`<div class="mq-block" role="alert"><b>되돌릴 수 없습니다</b><span>${b.why}</span>
-        ${b.first.length ? html`<div class="mq-first">${b.first.map((f) => html`<a class="btn sm" href=${f.href}>먼저 되돌릴 건: ${f.label}</a>`)}</div>` : nothing}</div>` : nothing}
+        ${b.first.length ? html`<div class="mq-first">${b.first.map((f) => html`<a class="btn sm" href=${f.href}>먼저 되돌릴 건: ${f.label}</a>`)}</div>` : nothing}</div>`
+        : html`<div class="mq-acts mq-one"><button type="button" class="btn mq-act" data-act="undo" ?disabled=${o.busy || !it.decision} @click=${o.undo}>되돌리기<small>${o.mate ? "함께 고른 건도 같이" : "다시 고를 수 있게"}</small></button></div>`}
     </div></div>`;
 }
