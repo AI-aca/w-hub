@@ -451,7 +451,7 @@ a{color:inherit}
 .gatebox p{color:var(--ink2);line-height:1.7;margin:0 0 var(--sp-4)}
 .gatebox .gbtn{display:flex;justify-content:center;min-height:44px}
 .gatebox .mark{width:48px;height:48px;border-radius:var(--r-l);background:var(--brand-grad);color:var(--on-brand);display:inline-grid;place-items:center;font-weight:700;font-size:var(--fs-xl)}
-/* 알림(화면_기준 4-6): 자리는 오른쪽 아래 한 곳(머리 줄·조건 줄·표 머리를 가리지 않게), 좁은 화면은 아래 가운데. 창이 열려 있으면 창 아래 단추 줄 바로 위(--toast-bottom, dialog.ts placeToasts). 셋까지·같은 알림 합침은 ui.ts toast() */
+/* 알림(화면_기준 4-6): 자리는 오른쪽 아래 한 곳(머리 줄·조건 줄·표 머리를 가리지 않게), 좁은 화면은 아래 가운데. 창이 열려 있으면 창 아래 단추 줄 바로 위(--toast-bottom, dialog.ts placeToasts). 둘까지·같은 알림 합침은 ui.ts toast() */
 #toasts{position:fixed;inset:auto;margin:0;padding:0;border:0;background:transparent;overflow:visible;right:var(--sp-5);bottom:var(--toast-bottom,var(--sp-5));z-index:var(--z-modal);display:flex;flex-direction:column;gap:var(--sp-2);align-items:flex-end;pointer-events:none;max-width:min(var(--toast-w),calc(100vw - 32px))}
 .toast{background:var(--ink);color:var(--on-brand);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);font-weight:600;box-shadow:var(--sh-pop);line-height:1.45;animation:toast-in var(--dur-mid) var(--ease-out)}
 .toast.bad{background:var(--bad)} .toast.ok{background:var(--ok)}
