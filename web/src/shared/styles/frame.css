@@ -237,3 +237,5 @@ table.g td.inp select{min-width:calc(var(--sp-7) + var(--sp-6))}
 /* 표 덩이 제목(항목 117 총괄 12-19 — 내신 입력의 '중학교' · '고등학교'): 덩이마다 같은 꼴, 표 바로 위 */
 .blk-h{margin:var(--sp-4) 0 var(--sp-2);font-size:var(--fs-l);font-weight:700;color:var(--head)}
 .kpi-strip+.blk-h,.content>.blk-h:first-child{margin-top:0}
+/* 창 제목은 낱말 단위로 줄바꿈(390 에서 '합 / 격'처럼 낱말 중간에서 끊기지 않게 — 총괄 12-19, 모든 창 공통) */
+dialog .dh h2{word-break:keep-all;overflow-wrap:break-word}
