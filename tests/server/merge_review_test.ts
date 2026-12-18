@@ -1,0 +1,250 @@
+// 관리 › 같은 학생 확인(항목 67) 서버 시험 — mergeList · mergeDecide · mergeUndo. 가상 자료만(이름·학교 모두 지어낸 것).
+//   추천(같은 사람·다른 사람·없음) · 합치기(내신 보존용 줄 → 명부 학생, 모의 별칭·성적 → 다른 학생 + 빈 학생 보관) · 따로 두기(새 학생) ·
+//   나중에(뒤로) · 되돌리기(줄·별칭·보관 원래대로, 새 학생 보관) · 같은 시험 겹침은 합치기 막음 · 원장 아닌 계정 막음 · 같은 순간 두 번 고르기.
+// 로컬 Postgres(db_reset 후), 주소는 SUPABASE_DB_URL.
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
+import { deepStrictEqual, ok } from "node:assert";
+import { race, same, watch } from "./race.ts";
+import postgres from "postgres";
+import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
+const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
+
+import { testPort } from "../local/ports.mjs";
+const JWKS_PORT = testPort("WHUB_TEST_JWKS_PORT", 8097);
+const DB_URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
+Deno.env.set("SUPABASE_DB_URL", DB_URL);
+Deno.env.set("WHUB_GOOGLE_JWKS_URL", `http://localhost:${JWKS_PORT}/certs`);
+Deno.env.set("WHUB_GOOGLE_ISSUER", TEST_ISSUER);
+Deno.env.set("WHUB_GOOGLE_CLIENT_ID", TEST_CLIENT_ID);
+Deno.env.set("WHUB_OWNER_EMAILS", "owner@test.kr");
+Deno.env.set("WHUB_ALLOWED_ORIGINS", "https://ai-aca.github.io");
+const jwks = serveJwks(JWKS_PORT);
+const handle = watch((await import("../../supabase/functions/api/handler.ts")).handle);
+const sql = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {} });
+
+// deno-lint-ignore no-explicit-any
+type J = Record<string, any>;
+async function call(body: J): Promise<{ status: number; json: J }> {
+  const res = await handle(new Request("http://x/api", {
+    method: "POST", headers: { origin: "https://ai-aca.github.io", "content-type": "application/json" }, body: JSON.stringify(body),
+  }));
+  return { status: res.status, json: await res.json() };
+}
+const login = async (email: string, name = email) => (await call({ action: "login", credential: await googleToken({ email, name }) })).json.token as string;
+const opts = { sanitizeOps: false, sanitizeResources: false };
+const T: Record<string, string> = {}, S: Record<string, string> = {}, Q: Record<string, number> = {};
+let cA = 0, cB = 0;
+const O = (action: string, b: J = {}) => call({ action, token: T.owner, ws: "weiz", ...b });
+const ok200 = (r: { status: number; json: J }) => { eq(r.status, 200, JSON.stringify(r.json)); return r.json; };
+const list = async (source = "naesin", done = false) => ok200(await O("mergeList", { source, done })).items as J[];
+const item = async (id: number, source = "naesin", done = false) => (await list(source, done)).find((x) => x.id === id) as J;
+const sidOf = async (ref: string) => (await sql`select student_id::text as s from assess.attempts where legacy_ref = ${ref}`)[0].s as string | null;
+
+/** 학생 한 명(가상) */
+async function stu(name: string, center: number, school: string, entry: number | null, by = "test", no = 0): Promise<string> {
+  const [r] = await sql`insert into people.students (workspace_id, name, name_no, center_id, school_name, entry_year, created_by, updated_by)
+                        values ('weiz', ${name}, ${no}, ${center}, ${school}, ${entry}, ${by}, ${by}) returning id::text as id`;
+  return r.id;
+}
+/** 내신 시험 하나 + 줄들. rows: [legacy_ref, 이름, 번호, 학교 id, 학교 글자, 학년, 학생] */
+async function naesin(center: number, year: number, period: string, rows: [string, string, number, number, string, string, string | null][]): Promise<number> {
+  const [a] = await sql`insert into assess.assessments (workspace_id, kind, school_year, center_id, semester, period, subject, legacy_ref, created_by, updated_by)
+                        values ('weiz', 'naesin', ${year}, ${center}, 1, ${period}, '수학', ${"naesin.results:t" + year + period}, 'migrate:naesin', 'migrate:naesin') returning id::int as id`;
+  for (const [ref, n, no, sc, sname, g, sid] of rows) {
+    await sql`insert into assess.attempts (assessment_id, center_id, student_id, taker_name, taker_no, school_id, school_name_at, grade_at, score, source, legacy_ref, created_by, updated_by)
+              values (${a.id}, ${center}, ${sid}::uuid, ${sid ? "" : n}, ${sid ? 0 : no}, ${sc}, ${sname}, ${g}, 80, 'legacy', ${ref}, 'migrate:naesin', 'migrate:naesin')`;
+  }
+  return a.id;
+}
+const queue = async (source: string, key: string, payload: J, cands: string[], reason: string) =>
+  (await sql`insert into people.merge_queue (workspace_id, source, source_key, payload, candidates, reason)
+             values ('weiz', ${source}, ${key}, ${sql.json(payload)}, ${cands}::uuid[], ${reason}) returning id::int as id`)[0].id as number;
+
+Deno.test({ name: "준비: 가상 학교·학생·옛 성적(내신 보존용 줄·모의 별칭)·확인 목록", ...opts, fn: async () => {
+  T.owner = await login("owner@test.kr", "원장");
+  const cs = (await call({ action: "me", token: T.owner })).json.centers.filter((c: J) => c.workspace_id === "weiz");
+  const cur = (await sql`select id::int as id from org.centers where workspace_id = 'weiz' and kind = 'current' order by sort, id`).map((r) => r.id as number);
+  ok(cs.length >= 2 && cur.length >= 2);
+  [cA, cB] = cur;
+  const sc = async (center: number, name: string) =>
+    (await sql`insert into org.schools (workspace_id, center_id, name, level) values ('weiz', ${center}, ${name}, '중') returning id::int as id`)[0].id as number;
+  const g1 = await sc(cA, "가람중"), g2 = await sc(cA, "누리중"), g3 = await sc(cA, "다솜중");
+  // ① 추천 같은 사람: 명부 학생(가람중·중1 입학 2024)과 보존용 줄(가람중·2025 중2 → 2024)
+  S.same = await stu("가온", cA, "가람중", 2024);
+  // ② 추천 다른 사람: 명부(누리중·2022) vs 보존용(다솜중·2024)
+  S.diff = await stu("나래", cA, "누리중", 2022);
+  // ③ 겹침: 같은 시험·같은 상세 과목에 명부 학생 성적이 이미 있음
+  S.over = await stu("다온", cA, "가람중", 2024);
+  await naesin(cA, 2025, "중간", [
+    ["t1", "가온", 0, g1, "가람중", "중2", null], ["t2", "나래", 0, g3, "다솜중", "중2", null],
+    ["t3", "다온", 0, g1, "가람중", "중2", null], ["t3b", "다온", 0, g2, "누리중", "중2", S.over],
+    ["t4", "라온", 0, g2, "누리중", "중2", null], ["t5", "마루", 0, g1, "가람중", "중2", null],
+    ["t8", "하람", 0, g1, "가람중", "중2", null],
+  ]);
+  // 나래 명부 학생은 2025 기말에 중3 — 이 기록(2025 중2)과 같은 해에 학년이 다름 → 다른 사람 추천
+  await naesin(cA, 2025, "기말", [["t1x", "가온", 0, g1, "가람중", "중2", null], ["t2s", "나래", 0, g2, "누리중", "중3", S.diff],
+    ["t7", "하람", 0, g1, "가람중", "중3", null]]);
+  // 같은 센터·이름·번호, 입학 학년도만 다른 두 기록(학생 없음): 사랑 = 2023 중2(2022) · 2025 중2(2024) → 해가 달라 추천 없음, 하람 = 2025 중2 · 2025 중3 → 다른 사람
+  await naesin(cA, 2023, "중간", [["t6a", "사랑", 0, g1, "가람중", "중2", null]]);
+  await naesin(cA, 2024, "중간", [["t6b", "사랑", 0, g1, "가람중", "중1", null]]);
+  Q.same = await queue("naesin", `grp:weiz|${cA}|가온|0|2024`, { kind: "q_roster", rows: 2 }, [S.same], "명부");
+  Q.diff = await queue("naesin", `grp:weiz|${cA}|나래|0|2024`, { kind: "q_roster", rows: 1 }, [S.diff], "명부");
+  Q.over = await queue("naesin", `grp:weiz|${cA}|다온|0|2024`, { kind: "q_a2", rows: 1 }, [], "A-2");
+  Q.none = await queue("naesin", `grp:weiz|${cA}|라온|0|2024`, { kind: "q_entry", rows: 1 }, [], "A-4"); // 후보 없음 → 따로 두기 = 새 학생
+  Q.sibA = await queue("naesin", `grp:weiz|${cA}|사랑|0|2022`, { kind: "q_multi", rows: 1 }, [], "여럿");
+  Q.sibB = await queue("naesin", `grp:weiz|${cA}|사랑|0|2024`, { kind: "q_multi", rows: 1 }, [], "여럿");
+  Q.haA = await queue("naesin", `grp:weiz|${cA}|하람|0|2024`, { kind: "q_multi", rows: 1 }, [], "여럿");
+  Q.haB = await queue("naesin", `grp:weiz|${cA}|하람|0|2023`, { kind: "q_multi", rows: 1 }, [], "여럿");
+  Q.later = await queue("naesin", `grp:weiz|${cA}|마루|0|2024`, { kind: "q_multi", rows: 1 }, [], "여럿");
+  // 모의: 이름 끝 숫자 학생(옮기기 도구가 만든 학생, 별칭 있음) — 같은 센터의 숫자 뺀 이름 학생이 후보
+  S.mockOwn = await stu("바다2", cA, "", 2024, "migrate:mock");
+  S.mockBase = await stu("바다", cA, "가람중", 2024);
+  S.mockOther = await stu("바다", cB, "", null);
+  const [m] = await sql`insert into assess.assessments (workspace_id, kind, school_year, round, legacy_ref, created_by, updated_by)
+                        values ('weiz', 'mock', 2025, 1, 'mock.exams:t1', 'migrate:mock', 'migrate:mock') returning id::int as id`;
+  await sql`insert into assess.attempts (assessment_id, center_id, student_id, grade_at, legacy_ref, created_by, updated_by)
+            values (${m.id}, ${cA}, ${S.mockOwn}::uuid, '중2', 'm1', 'migrate:mock', 'migrate:mock')`;
+  await sql`insert into people.student_aliases (student_id, source, source_key) values (${S.mockOwn}::uuid, 'mock', '바다2⏐가상센터')`;
+  Q.mock = await queue("mock", "바다2⏐가상센터", { kind: "current", rows: 1, refs: ["mock.exams:t1"] }, [S.mockOwn], "이름 끝 숫자(동명이인 표시일 수 있음, Q-04 ①)");
+}});
+
+Deno.test({ name: "목록: 이 기록·후보·추천(같은 사람·다른 사람·겹침·후보 없음) · 탭 숫자", ...opts, fn: async () => {
+  const r = ok200(await O("mergeList", { source: "naesin" }));
+  eq(r.counts, { naesin: { open: 9, done: 0 }, mock: { open: 1, done: 0 } });
+  const a = r.items.find((x: J) => x.id === Q.same);
+  eq([a.exams, a.rows_n, a.entry, a.school, a.code, a.rec, a.rec_to], [2, 2, 2024, "가람중", "q_roster", "same", S.same]);
+  eq(a.cands.map((c: J) => [c.id, c.rec, c.overlap]), [[S.same, "same", 0]]);
+  eq((r.items.find((x: J) => x.id === Q.diff)).rec, "diff", "같은 해에 학년이 다른 명부 학생");
+  const o = r.items.find((x: J) => x.id === Q.over);
+  eq([o.rec, o.cands[0].id, o.cands[0].overlap], ["diff", S.over, 1], "같은 시험·상세 과목에 둘 다 성적");
+  const sa = r.items.find((x: J) => x.id === Q.sibA);
+  eq([sa.entry, sa.cands.map((c: J) => [c.kind, c.id, c.rec]), sa.rec], [2022, [["record", `q:${Q.sibB}`, ""]], ""], "해가 달라 추천 없음");
+  const ha = r.items.find((x: J) => x.id === Q.haA);
+  eq([ha.cands.map((c: J) => [c.kind, c.clash, c.rec]), ha.rec], [[["record", 1, "diff"]], "diff"], "같은 해에 학년이 다름");
+  eq([(r.items.find((x: J) => x.id === Q.none)).cands.length, (r.items.find((x: J) => x.id === Q.none)).rec], [0, ""]);
+  ok(!("rows" in a), "줄 번호는 화면에 내지 않음");
+  const mk = (await list("mock")).find((x) => x.id === Q.mock) as J;
+  eq([mk.own?.id, mk.cands.map((c: J) => c.id).sort(), mk.code, mk.exams], [S.mockOwn, [S.mockBase, S.mockOther].sort(), "m_digit", 1]);
+}});
+
+Deno.test({ name: "막음: 원장 아닌 계정 · 후보 밖 학생 · 겹침 합치기 · 잘못된 고르기", ...opts, fn: async () => {
+  T.t = await login("mq-t@test.kr", "가상선생");
+  ok200(await call({ action: "userSave", token: T.owner, email: "mq-t@test.kr", status: "approved", memberships: [{ workspace_id: "weiz", area: "students", role: "admin", center_ids: null }] }));
+  T.t = await login("mq-t@test.kr", "가상선생"); // 승인 뒤 다시 로그인
+  eq((await call({ action: "mergeList", token: T.t, ws: "weiz" })).status, 403);
+  eq((await call({ action: "mergeDecide", token: T.t, ws: "weiz", id: Q.same, kind: "same", to: S.same })).status, 403);
+  eq((await O("mergeDecide", { id: Q.same, kind: "same", to: S.diff })).status, 409, "후보 밖");
+  eq((await O("mergeDecide", { id: Q.over, kind: "same", to: S.over })).status, 409, "겹침");
+  eq((await O("mergeDecide", { id: Q.same, kind: "merge" })).status, 400);
+  eq((await O("mergeDecide", { id: Q.same, kind: "same" })).status, 400);
+  eq((await O("mergeDecide", { id: 999999, kind: "later" })).status, 404);
+  eq((await O("mergeUndo", { id: Q.same })).status, 409, "고르기 전에는 되돌릴 것이 없음");
+  eq(await sidOf("t1"), null, "아무것도 바뀌지 않음");
+}});
+
+Deno.test({ name: "합치기(내신) → 되돌리기: 줄·변경 번호·칸 기록·확인 목록·변경 기록", ...opts, fn: async () => {
+  const rev0 = (await sql`select sum(rev)::int as r from assess.assessments where kind = 'naesin'`)[0].r;
+  eq(ok200(await O("mergeDecide", { id: Q.same, kind: "same", to: S.same })).moved, 2);
+  eq([await sidOf("t1"), await sidOf("t1x")], [S.same, S.same]);
+  eq((await sql`select taker_name, taker_no from assess.attempts where legacy_ref = 't1'`)[0], { taker_name: "", taker_no: 0 });
+  eq((await sql`select sum(rev)::int as r from assess.assessments where kind = 'naesin'`)[0].r, rev0 + 2, "두 시험 변경 번호 +1");
+  eq((await sql`select count(*)::int as n from assess.attempt_log where field = 'student_id' and email = 'owner@test.kr'`)[0].n, 2);
+  eq((await sql`select status from people.merge_queue where id = ${Q.same}`)[0].status, "done");
+  const d = await item(Q.same, "naesin", true);
+  eq([d.decision.kind, d.decision.to, d.decision.rows], ["same", S.same, 2]);
+  eq((await sql`select count(*)::int as n from core.audit_log where action = '같은 학생 합치기'`)[0].n, 1);
+  eq((await O("mergeDecide", { id: Q.same, kind: "separate" })).status, 409, "이미 고른 건");
+  ok200(await O("mergeUndo", { id: Q.same }));
+  eq([await sidOf("t1"), await sidOf("t1x")], [null, null]);
+  eq((await sql`select taker_name, taker_no from assess.attempts where legacy_ref = 't1'`)[0], { taker_name: "가온", taker_no: 0 });
+  eq((await sql`select status from people.merge_queue where id = ${Q.same}`)[0].status, "open");
+  eq((await item(Q.same)).rec, "same", "되돌린 뒤 다시 고를 수 있음");
+  eq((await sql`select count(*)::int as n from core.audit_log where action = '같은 학생 확인 되돌리기'`)[0].n, 1);
+}});
+
+Deno.test({ name: "되돌리기 막음: 고른 뒤 그 줄을 누가 바꿨으면", ...opts, fn: async () => {
+  ok200(await O("mergeDecide", { id: Q.diff, kind: "same", to: S.diff }));
+  const other = await stu("나래", cA, "누리중", 2025, "test", 1);
+  await sql`update assess.attempts set student_id = ${other}::uuid where legacy_ref = 't2'`;
+  eq((await O("mergeUndo", { id: Q.diff })).status, 409);
+  await sql`update assess.attempts set student_id = ${S.diff}::uuid where legacy_ref = 't2'`;
+  ok200(await O("mergeUndo", { id: Q.diff }));
+  eq(await sidOf("t2"), null);
+}});
+
+Deno.test({ name: "따로 두기(후보 없음) → 새 학생에 잇기 → 되돌리면 새 학생 보관", ...opts, fn: async () => {
+  const r = ok200(await O("mergeDecide", { id: Q.none, kind: "separate" }));
+  eq([r.moved, r.created], [1, true]);
+  const sid = await sidOf("t4");
+  const [s] = await sql`select name, name_no, center_id::int as c, school_name, entry_year, status from people.students where id = ${sid}::uuid`;
+  eq(s, { name: "라온", name_no: 0, c: cA, school_name: "누리중", entry_year: 2024, status: "active" });
+  ok200(await O("mergeUndo", { id: Q.none }));
+  eq(await sidOf("t4"), null);
+  eq((await sql`select status from people.students where id = ${sid}::uuid`)[0].status, "archived");
+  // 다시 따로 두면 또 새 학생(보관한 학생과 겹치지 않음)
+  ok200(await O("mergeDecide", { id: Q.none, kind: "separate" }));
+  ok((await sidOf("t4")) !== sid);
+}});
+
+Deno.test({ name: "합치기(다른 기록끼리): 새 학생 하나에 두 기록 → 두 건 함께 끝 → 함께 되돌리기", ...opts, fn: async () => {
+  ok200(await O("mergeDecide", { id: Q.haA, kind: "same", to: `q:${Q.haB}` })); // 추천이 다른 사람이어도 겹침이 없으면 고를 수 있음(추천은 표시만)
+  ok200(await O("mergeUndo", { id: Q.haA }));
+  const r = ok200(await O("mergeDecide", { id: Q.sibA, kind: "same", to: `q:${Q.sibB}` }));
+  eq([r.moved, r.created], [2, true]);
+  const sid = await sidOf("t6a");
+  ok(sid);
+  eq(await sidOf("t6b"), sid);
+  eq((await sql`select entry_year, school_name, status from people.students where id = ${sid}::uuid`)[0], { entry_year: 2024, school_name: "가람중", status: "active" }, "마지막 기록이 늦은 쪽");
+  eq((await sql`select id::int as id, status from people.merge_queue where id in (${Q.sibA}, ${Q.sibB}) order by id`).map((x) => x.status), ["done", "done"]);
+  const done = await list("naesin", true);
+  eq(done.filter((x) => x.id === Q.sibA || x.id === Q.sibB).map((x) => x.decision.to), [sid, sid]);
+  ok200(await O("mergeUndo", { id: Q.sibB })); // 함께 끝낸 건에서 되돌려도 처음 고른 건이 되돌아감
+  eq([await sidOf("t6a"), await sidOf("t6b")], [null, null]);
+  eq((await sql`select status from people.merge_queue where id in (${Q.sibA}, ${Q.sibB})`).map((x) => x.status), ["open", "open"]);
+  eq((await sql`select status from people.students where id = ${sid}::uuid`)[0].status, "archived");
+}});
+
+Deno.test({ name: "나중에: 바뀌는 것 없이 목록 뒤로", ...opts, fn: async () => {
+  const before = (await list()).map((x) => x.id);
+  eq(before[0], Q.same, "처음은 번호 차례");
+  ok200(await O("mergeDecide", { id: Q.same, kind: "later" }));
+  eq((await list()).map((x) => x.id), [...before.slice(1), Q.same]);
+  eq([(await item(Q.same)).later, (await item(Q.same)).status], [true, "open"]);
+  eq(await sidOf("t1"), null);
+}});
+
+Deno.test({ name: "합치기(모의): 성적·별칭을 숫자 뺀 이름 학생에, 빈 옛 학생 보관 → 되돌리기", ...opts, fn: async () => {
+  eq(ok200(await O("mergeDecide", { id: Q.mock, kind: "same", to: S.mockBase })).archived, true);
+  eq(await sidOf("m1"), S.mockBase);
+  eq((await sql`select student_id::text as s from people.student_aliases where source = 'mock' and source_key = '바다2⏐가상센터'`)[0].s, S.mockBase);
+  eq((await sql`select status from people.students where id = ${S.mockOwn}::uuid`)[0].status, "archived");
+  eq((await sql`select field from assess.attempt_log where field = 'relink'`).length, 1);
+  ok200(await O("mergeUndo", { id: Q.mock }));
+  eq(await sidOf("m1"), S.mockOwn);
+  eq((await sql`select student_id::text as s from people.student_aliases where source = 'mock' and source_key = '바다2⏐가상센터'`)[0].s, S.mockOwn);
+  eq((await sql`select status from people.students where id = ${S.mockOwn}::uuid`)[0].status, "active");
+  // 다른 사람 — 이 기록에 학생이 이미 있으면 그대로 두고 표시만
+  eq(ok200(await O("mergeDecide", { id: Q.mock, kind: "separate" })).moved, 0);
+  eq(await sidOf("m1"), S.mockOwn);
+  ok200(await O("mergeUndo", { id: Q.mock }));
+}});
+
+// 같은 건을 두 번(두 창·두 번 누름) 같은 순간에: 하나만 합쳐지고 다른 하나는 409. 되돌리기도 같게. 매 회 되돌려 다시 연다(3회 — 잠금 순서가 확정적이라 많이 돌릴 필요 없음)
+Deno.test({ name: "같은 순간: 같은 건 두 번 고르기·두 번 되돌리기는 하나만", ...opts, fn: async () => {
+  await race(["mergeDecide"], {
+    rounds: 3,
+    setup: async () => { if ((await sql`select status from people.merge_queue where id = ${Q.same}`)[0].status === "done") ok200(await O("mergeUndo", { id: Q.same })); },
+    calls: same(2, () => O("mergeDecide", { id: Q.same, kind: "same", to: S.same })),
+    statuses: [200, 409],
+    check: async () => { eq([await sidOf("t1"), await sidOf("t1x")], [S.same, S.same]); },
+  });
+  await race(["mergeUndo"], {
+    rounds: 3,
+    setup: async () => { if ((await sql`select status from people.merge_queue where id = ${Q.same}`)[0].status === "open") ok200(await O("mergeDecide", { id: Q.same, kind: "same", to: S.same })); },
+    calls: same(2, () => O("mergeUndo", { id: Q.same })),
+    statuses: [200, 409],
+    check: async () => { eq([await sidOf("t1"), await sidOf("t1x")], [null, null]); },
+  });
+}});
+
+Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); jwks.shutdown(); } });

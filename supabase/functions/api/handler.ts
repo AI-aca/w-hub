@@ -2,6 +2,7 @@
 // 액션은 areas/*/actions.ts 에서 defineAction 으로만 만든다(권한 선언 필수).
 import core from "./areas/core/actions.ts";
 import admin from "./areas/admin/actions.ts";
+import adminMerge from "./areas/admin/merge.ts";
 import students from "./areas/students/actions.ts";
 import classSetup from "./areas/class/setup.ts";
 import classTimetable from "./areas/class/timetable.ts";
@@ -32,7 +33,7 @@ import { config } from "./lib/config.ts";
 import { errLog } from "./lib/errlog.ts";
 
 const ACTIONS = new Map<string, Action>();
-for (const a of [...core, ...admin, ...students, ...classSetup, ...classTimetable, ...classPlan, ...classRoster, ...weekly, ...weeklyDash, ...weeklyFocus, ...weeklyReport, ...mockExams, ...mockScores, ...mockReport, ...mockImport, ...naesinExams, ...naesinRows, ...naesinSync, ...naesinRoster, ...analysis, ...admission, ...daily, ...brand, ...bank, ...diag, ...diagExam]) {
+for (const a of [...core, ...admin, ...adminMerge, ...students, ...classSetup, ...classTimetable, ...classPlan, ...classRoster, ...weekly, ...weeklyDash, ...weeklyFocus, ...weeklyReport, ...mockExams, ...mockScores, ...mockReport, ...mockImport, ...naesinExams, ...naesinRows, ...naesinSync, ...naesinRoster, ...analysis, ...admission, ...daily, ...brand, ...bank, ...diag, ...diagExam]) {
   if (ACTIONS.has(a.name)) throw new Error(`액션 이름 중복: ${a.name}`);
   ACTIONS.set(a.name, a);
 }

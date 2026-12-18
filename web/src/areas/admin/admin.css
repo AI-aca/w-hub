@@ -48,3 +48,31 @@ i.brand-txt{width:30px;height:30px;border-radius:var(--r-m);background:var(--gol
 /* 계정·권한 권한 칸: 작업공간마다 한 줄 요약 칩(누르면 그 작업공간 칩 전체 — H6) */
 .perm-grp{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-hair);margin:var(--sp-hair) 0}
 .perm-sum{cursor:pointer;border:1px solid var(--line2)}
+
+/* 같은 학생 확인(항목 67): 한 건 카드 · '이 기록'과 후보를 나란히 놓는 표(가운데 정렬, 내용 폭) · 칸 같음(초록)/다름(주황) */
+.mq{display:flex;flex-direction:column;gap:var(--sp-3);align-items:flex-start}
+.mq-seg{flex:none}
+.mq-card{max-width:100%}
+.mq-card .ch{flex-wrap:wrap;gap:var(--sp-2)}
+.mq-why{margin:0 0 var(--sp-2)}
+.mq-none{margin:0 0 var(--sp-2)}
+.mq-box{max-width:100%;overflow-x:auto}
+.mq-cmp,.mq-done{border-collapse:separate;border-spacing:0;font-size:var(--fs-m)}
+.mq-cmp th,.mq-cmp td,.mq-done th,.mq-done td{border-bottom:1px solid var(--line2);padding:var(--sp-2) var(--sp-3);text-align:center;vertical-align:middle}
+.mq-cmp thead th,.mq-done thead th{background:var(--th-plain);color:var(--ink2);font-size:var(--fs-s);font-weight:700}
+.mq-cmp th small,.mq-cmp td small{display:block;font-size:var(--fs-xs);font-weight:400;color:var(--mute)}
+.mq-cmp thead .chip{margin-left:var(--sp-1)}
+.mq-cmp tbody th{color:var(--ink2);font-size:var(--fs-s);font-weight:600;text-align:left;white-space:nowrap}
+.mq-cmp .mq-me{background:var(--brand-tint)}
+.mq-cmp td.eq{background:var(--ok-soft);color:var(--ok)}
+.mq-cmp td.ne{background:var(--warn-soft);color:var(--warn)}
+.mq-pick td,.mq-pick th{border-bottom:0}
+.mq-acts{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);margin-top:var(--sp-3)}
+.mq-acts .note{margin-right:var(--sp-3)}
+.mq-foot{margin:var(--sp-2) 0 0}
+.mq-done .mq-name{text-align:left}
+.mq-empty{min-width:320px}
+@media (max-width:767px){
+  .mq-empty{min-width:0}
+  .mq-cmp th,.mq-cmp td,.mq-done th,.mq-done td{padding:var(--sp-1) var(--sp-2)}
+}
