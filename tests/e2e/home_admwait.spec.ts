@@ -10,6 +10,7 @@ import { expect, test, type APIRequestContext, type Page, type Route } from "@pl
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 import { addPromptsSql, PROMPTS_A } from "./ai_prompts";
+import { fakePdf } from "./fake_pdf";
 
 test.describe.configure({ mode: "serial" });
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
@@ -160,23 +161,24 @@ test("작업공간 A: 390 에서는 입시 학년도가 조건 줄 맨 앞(검�
   expect(l!.y <= s!.y && (l!.y < s!.y || l!.x < s!.x), "학년도가 요약 줄 앞").toBe(true);
 });
 
-test("작업공간 A [생기부 보기] 큰 창: 원본 PDF 주소를 창 안 object 로 연다 · 새 창 링크(앞 검수 지적 10 — 저장소는 가짜 응답)", async ({ page }) => {
+test("작업공간 A [생기부 보기] 큰 창: 원본 PDF 를 창 안에 쪽마다 그린다(pdf.js) · 새 창 링크(앞 검수 지적 10 — 저장소는 가짜 응답)", async ({ page }) => {
   await prepare(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
   await loginAs(page, "owner@test.kr", "원장");
-  const pdf = "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF";
   const url = `${WEB}/__fake_pdf/rec.pdf`;
-  await page.route(`${WEB}/__fake_pdf/**`, (r: Route) => r.fulfill({ status: 200, contentType: "application/pdf", body: pdf }));
+  await page.route(`${WEB}/__fake_pdf/**`, (r: Route) => r.fulfill({ status: 200, contentType: "application/pdf", body: fakePdf(1) }));
   await page.route(API, async (r: Route) => ((r.request().postDataJSON() as J).action === "admRecordUrl" ? r.fulfill({ json: { ok: true, url } }) : r.continue()));
   await page.goto("/#/weiz/record");
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
   await rows(page).filter({ hasText: "가상대기가" }).getByRole("link", { name: "생기부 보기" }).click();
   const dlg = page.getByRole("dialog");
-  await expect(dlg.locator("object.bv-frame")).toHaveAttribute("data", url);
-  await expect(dlg.locator(".btn", { hasText: "새 창으로 열기" })).toHaveAttribute("href", url); // 머리 단추(창 안 PDF 를 못 그리는 기기의 대신 글에도 같은 링크)
-  // 시험 브라우저(헤드리스 크롬)는 PDF 보기가 꺼져 있어 object 가 주소를 부르지 않고 대신 글(새 창으로 열기)을 보인다 — 창 안에 PDF 가 그려지는지는 실제 브라우저에서만 볼 수 있다
-  await expect(dlg.getByLabel(/생기부 원본$/).getByRole("link", { name: "새 창으로 열기" })).toHaveAttribute("href", url);
+  // 브라우저의 PDF 보기 설정과 상관없이 창 안에 그림(시험 브라우저는 PDF 보기가 꺼져 있어도 그려져야 함) · 대체 글 없음 · 머리 [새 창으로 열기]
+  const doc = dlg.getByRole("document", { name: /생기부 원본$/ });
+  await expect(doc).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
+  await expect(doc.getByRole("img", { name: "1쪽 / 1쪽" })).toHaveAttribute("data-drawn", "1");
+  await expect(dlg).not.toContainText("이 기기");
+  await expect(dlg.getByRole("link", { name: "새 창으로 열기" })).toHaveAttribute("href", url);
   mkdirSync(OUT, { recursive: true });
   await page.screenshot({ path: `${OUT}/생기부보기_창_1440.png` });
 });
