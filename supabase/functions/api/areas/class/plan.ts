@@ -10,7 +10,7 @@ import type { Tx } from "../../lib/db.ts";
 import type { Me } from "../../lib/auth.ts";
 import type { AreaAccess } from "../../lib/perm.ts";
 import { type Change, logChanges, mustOwn, same, teacherScope } from "../../lib/class_change.ts";
-import { termData } from "./timetable.ts";
+import { fillWeekIdTerm, termData } from "./timetable.ts";
 
 /** currSave 의 본체(되돌리기 areas/class/log.ts 도 같은 길 — kind "undo"). access = 수업 영역 권한 */
 export async function currWrite(tx: Tx, ws: string, me: Me, access: AreaAccess | null, body: Record<string, unknown>, kind: "edit" | "undo" = "edit") {
@@ -99,6 +99,7 @@ export default [
         if ((e as { code?: string }).code === "23505") fail("같은 주차가 이미 있습니다.");
         throw e;
       }
+      if (cat === "수학") await fillWeekIdTerm(tx, t.id); // 학기 주차 = 수학 줄(짜임 8-2): 같은 이름 수업을 이 주차에 붙인다
       await log(tx, me.email, "진도 주차 저장", { term_id: t.id, category: cat, label }, ws, "class");
       return await termData(tx, t.id);
     },

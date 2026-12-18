@@ -80,6 +80,12 @@ test("준비: 과정·모의 6주·학생 6명·성적·조치 기록을 서버 
     await paste(x.sci, "nt", (n) => (PCT[n][w] < 55 ? 1 : 0));
     await paste(x.sci, "act", (n, i) => (i % 3));
   }
+  // 실전특강 평가 시험 6회(수업과 따로 — 짜임 문서 3절): 수업 칸에 넣은 원점수와 같은 값을 시험 회차에도 넣는다
+  for (const [w, d] of SAT.entries()) {
+    const r = await call(request, o, "evalRoundSave", { term_id: term.id, on_date: d, parts: [{ label: "수학", category: "수학", max_score: 40 }, { label: "물리", category: "과학", max_score: 30 }] });
+    const ps = r.parts as J[];
+    await call(request, o, "evalScoresPaste", { term_id: term.id, round_id: r.id, rows: names.map((n) => ({ student_id: S.stu[n], scores: { [ps[0].id]: Math.round(40 * PCT[n][w] / 100 * 2) / 2, [ps[1].id]: Math.round(30 * PCT[n][w] / 100 * 2) / 2 } })) });
+  }
   // 커트라인 1~3회(서울·경기·한과영)는 미리 넣고, 4~6회는 화면에서 입력한다
   for (const [r, v] of [[1, 140], [2, 145], [3, 150]]) await call(request, o, "cutSave", { term_id: term.id, round: r, grp: 0, value: v });
   // 사후관리 기록: 2차 리포트의 '지난 기간(3회째 3/21 ~ 6회째 4/11 전)' 한 줄용
@@ -377,13 +383,13 @@ test("엑셀 백업 권한(결정 4): 보기·입력 권한은 단추가 없고 
   }
   const a = await rq("wc-admin@test.kr");
   expect(a.ok).not.toBe(false);
-  expect(a.sheets.length).toBe(6);
+  expect(a.sheets.length).toBe(7); // 복습 테스트 시트 더함(DB 0038)
   const { page, ctx } = await statusAs("wc-admin@test.kr");
   await expect(page.getByRole("button", { name: "엑셀로 내보내기", exact: true })).toBeVisible();
   await ctx.close();
 });
 
-test("엑셀 백업: 내려받은 .xlsx 의 시트 6개와 내용", async ({ page }) => {
+test("엑셀 백업: 내려받은 .xlsx 의 시트 7개와 내용", async ({ page }) => {
   await ownerAt(page, "status");
   await expect(page.getByRole("heading", { name: "입력 현황" })).toBeVisible();
   const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "엑셀로 내보내기", exact: true }).click()]);
@@ -405,12 +411,12 @@ test("엑셀 백업: 내려받은 .xlsx 의 시트 6개와 내용", async ({ pag
     p += 46 + nameLen + extraLen + cmLen;
   }
   expect(Object.keys(files).sort()).toEqual(["[Content_Types].xml", "_rels/.rels", "xl/_rels/workbook.xml.rels", "xl/styles.xml", "xl/workbook.xml",
-    ...[1, 2, 3, 4, 5, 6].map((i) => `xl/worksheets/sheet${i}.xml`)].sort());
-  for (const nm of ["학생", "성적기록", "실전특강 평가", "사후관리", "커트라인", "실전특강 평가 만점"]) expect(files["xl/workbook.xml"]).toContain(`name="${nm}"`);
+    ...[1, 2, 3, 4, 5, 6, 7].map((i) => `xl/worksheets/sheet${i}.xml`)].sort());
+  for (const nm of ["학생", "성적기록", "복습 테스트", "실전특강 평가", "사후관리", "커트라인", "실전특강 평가 만점"]) expect(files["xl/workbook.xml"]).toContain(`name="${nm}"`);
   expect(files["xl/worksheets/sheet1.xml"]).toContain("강나래");
   expect(files["xl/worksheets/sheet1.xml"]).toContain("서울과학고"); // 위 시험에서 고른 지망
-  expect(files["xl/worksheets/sheet5.xml"]).toContain("<v>160</v>"); // 커트라인 6회
-  expect(files["xl/worksheets/sheet4.xml"]).toContain("오답 보충 40분");
+  expect(files["xl/worksheets/sheet6.xml"]).toContain("<v>160</v>"); // 커트라인 6회
+  expect(files["xl/worksheets/sheet5.xml"]).toContain("오답 보충 40분");
   for (const f of Object.values(files)) expect(f).not.toContain("010-");
   await shot(page, "41_입력현황_백업_버튼");
 });

@@ -233,6 +233,10 @@ async function seedClass(rq: APIRequestContext, tk: string, stu: string[]): Prom
         await paste("hw", (i) => "ABCD"[i]);
       }
     }
+    // 같은 모의 점수를 시험 회차로도(평가·리포트·커트라인은 시험 회차 표를 읽는다 — 짜임 문서 3절). 회차 날 = 수학 수업 날
+    const r = await call(rq, tk, "evalRoundSave", { term_id: S.tA2, on_date: d, parts: [{ label: "수학", category: "수학", max_score: 100 }, { label: "과학", category: "과학", max_score: 120 }] });
+    const ps = r.parts as J[];
+    await call(rq, tk, "evalScoresPaste", { term_id: S.tA2, round_id: r.id, rows: stu.map((student_id, g) => ({ student_id, scores: { [ps[0].id]: (40 - 4 * g - w) * 2.5, [ps[1].id]: (30 - 4 * g - w) * 4 } })) });
   }
 }
 

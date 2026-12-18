@@ -30,7 +30,8 @@ import { passOpen } from "../../lib/admission_sci.ts";
 import { iqReviewWait } from "../admission/interview.ts";
 
 export type { Go };
-interface Card { key: string; label: string; value: number; unit: string; note: string; go: Go }
+/** value null + defer = 이 카드 숫자는 따로 받는다(실전특강 세 칸 — homeWeekly). 자리·이름·단위는 그대로 */
+interface Card { key: string; label: string; value: number | null; unit: string; note: string; go: Go; defer?: "homeWeekly" }
 interface Item { text: string; sub: string; go: Go }
 interface Todo { key: string; title: string; total: number; items: Item[]; more: Go; view?: true }
 
@@ -60,10 +61,12 @@ async function weeklyTerm(tx: Tx, ws: string, today: string) {
 async function weekly(tx: Tx, ws: string, me: Me, acc: AreaAccess, today: string) {
   const t = await weeklyTerm(tx, ws, today);
   if (!t) return null;
-  const mineA = mineOf(await assignOf(tx, t.id), await meStaff(tx, ws, me.email));
+  // 서로 기대지 않는 읽기는 한꺼번에 보낸다(같은 연결에 차례로 쌓임 — 결과 같음, 왕복 기다림만 줄임)
+  const [assign, staffId, pre, clsRows, stRows] = await Promise.all([assignOf(tx, t.id), meStaff(tx, ws, me.email), termPre(tx, t),
+    tx`select id::int as id, name from class.classes where course_id = ${t.course_id}`, statusRows(tx, t)]);
+  const mineA = mineOf(assign, staffId);
   const mine = me.is_owner || ROLE_RANK[acc.role] >= ROLE_RANK.admin ? null : mineA;
-  const pre = await termPre(tx, t);
-  const cls = new Map((await tx`select id::int as id, name from class.classes where course_id = ${t.course_id}`).map((r) => [r.id as number, String(r.name)]));
+  const cls = new Map(clsRows.map((r) => [r.id as number, String(r.name)]));
   const sub = new Map(pre.subjects.map((r) => [r.id as number, String(r.name)]));
   const P = { term_id: t.id };
   // 홈에서 연 길은 그 창이 기억한 고름(다른 교사·상태 거름·내 칸만·리포트 구간)보다 앞선다 — 센 범위를 주소에 싣는다(항목 117 누름 점검 #10, 총괄 결정):
@@ -72,7 +75,7 @@ async function weekly(tx: Tx, ws: string, me: Me, acc: AreaAccess, today: string
   //   입력 현황: 내 칸만 여부(only 1·0 — 화면의 처음 보기 규칙 weeklyStatus mine 과 같음)
   const SV = { ...P, only: mine ? "1" : "0" };
   // ① 입력 현황 화면의 '미입력' = 오늘까지의 수업 칸 중 수강생이 있고 아무도 입력하지 않은 칸(web class/status.ts 와 같은 조건)
-  const rows = (await statusRows(tx, t)).filter((r) => (!mine || r.staff_id === mine) && r.on_date <= today && r.total > 0);
+  const rows = stRows.filter((r) => (!mine || r.staff_id === mine) && r.on_date <= today && r.total > 0);
   const none = rows.filter((r) => r.filled === 0).sort((a, b) => `${b.on_date}${b.start_t}`.localeCompare(`${a.on_date}${a.start_t}`));
   const part = rows.filter((r) => r.filled > 0 && r.filled < r.total).length;
   // ② 과목 경보: 처리할 경보(대응 대기·기한 경과). 순서는 전체 현황 화면과 같게(기한 경과 먼저, 기한 빠른 것 먼저)
@@ -102,6 +105,28 @@ async function weekly(tx: Tx, ws: string, me: Me, acc: AreaAccess, today: string
       text: x.sub ? `${x.name} · ${x.sub}` : x.name, sub: `${x.cls} · 미조치`, go: { menu: "class", screen: "focus", params: FV } })) },
     go: (screen: string): Go => ({ menu: "class", screen, params: screen === "alerts" ? AV : screen === "focus" ? FV : screen === "status" ? SV : P }),
   };
+}
+
+type WeeklyW = Awaited<ReturnType<typeof weekly>>;
+const WEEKLY_CARDS = [["weekly_missing", "실전특강 성적 미입력", "건"], ["weekly_alerts", "처리할 과목 경보", "건"], ["weekly_focus", "집중관리 학생", "명"]] as const;
+/** 실전특강 세 카드(미입력·과목 경보·집중관리) — homeData(늦추지 않을 때)·homeWeekly 가 같은 함수로 만든다 */
+function weeklyCards(W: WeeklyW): Card[] {
+  const wk = (key: string, lab: string, v: number, note: string, screen: string, mine: boolean): Card =>
+    ({ key, label: lab, value: v, unit: "건", note: W ? `${W.t.course} ${W.t.name}${mine ? " · 내 담당" : ""}${note}` : "학기 없음", go: W ? W.go(screen) : { menu: "class" } });
+  return [
+    wk("weekly_missing", "실전특강 성적 미입력", W?.missing.n ?? 0, W ? ` · 일부만 ${W.missing.part}` : "", "status", !!W?.mine),
+    wk("weekly_alerts", "처리할 과목 경보", W?.alerts.n ?? 0, W ? ` · 기한 경과 ${W.alerts.over}` : "", "alerts", !!W?.mineA),
+    { ...wk("weekly_focus", "집중관리 학생", W?.focus.n ?? 0, W ? ` · 미조치 ${W.focus.pend}` : "", "focus", !!W?.mine), unit: "명" },
+  ];
+}
+/** 실전특강 할 일(미입력·경보·집중관리 미조치). view = 입력 권한이 없으면 보기만(homeData 의 규칙과 같음) */
+function weeklyTodos(W: WeeklyW, canEdit: boolean): Todo[] {
+  const out: Todo[] = [];
+  if (W?.missing.n) out.push({ key: "weekly_missing", title: "실전특강 성적 미입력", total: W.missing.n, items: W.missing.items, more: W.go("status") });
+  if (W?.alerts.n) out.push({ key: "weekly_alerts", title: "처리할 과목 경보", total: W.alerts.n, items: W.alerts.items, more: W.go("alerts") });
+  if (W?.focus.pend) out.push({ key: "weekly_focus", title: "집중관리 미조치", total: W.focus.pend, items: W.focus.items, more: W.go("focus") });
+  if (!canEdit) for (const t of out) t.view = true;
+  return out;
 }
 
 /** 모의고사: 화면이 처음 여는 시험 — web scores/view.ts 와 같은 규칙(학년도 = 올해와 시험이 있는 학년도 중 큰 것, 그 학년도의 가장 큰 차수). 숫자 = 시험 목록의 응시 인원 */
@@ -225,18 +250,17 @@ export default [
       if (!ADM_WS_SET.has(ws)) delete A.admission; // 입시가 있는 작업공간(A 영재학교·과학고, B 외고·국제고 — 7단계)만(lib/admission_scope.ts admWs)
       const nIds = A.scores_naesin ? await naesinCenters(tx, ws, A.scores_naesin) : [];
       const aIds = A.analysis ? await naesinCenters(tx, ws, A.analysis) : [];
-      const W = A.scores_weekly ? await weekly(tx, ws, me, A.scores_weekly, today) : null;
+      // weekly: "defer" = 실전특강 세 칸은 비워 두고(자리만) homeWeekly 로 따로 받는다(첫 화면을 빨리 — 실전특강 셈이 가장 무거움). 없으면 전처럼 다 센다
+      const defer = body.weekly === "defer";
+      const W = A.scores_weekly && !defer ? await weekly(tx, ws, me, A.scores_weekly, today) : null;
       const adm = A.admission ? await admission(tx, ws, A.admission) : null;
       const pending = me.is_owner ? await tx`select name, created_at from core.users where status = 'pending' order by created_at, name` : [];
-      const wk = (key: string, lab: string, v: number, note: string, screen: string, mine: boolean): Card =>
-        ({ key, label: lab, value: v, unit: "건", note: W ? `${W.t.course} ${W.t.name}${mine ? " · 내 담당" : ""}${note}` : "학기 없음", go: W ? W.go(screen) : { menu: "class" } });
+      const wcards = A.scores_weekly ? (defer ? WEEKLY_CARDS.map(([key, label, unit]): Card => ({ key, label, value: null, unit, note: "불러오는 중", go: { menu: "class" }, defer: "homeWeekly" })) : weeklyCards(W)) : [];
       // 카드 차례(작업공간 A). 작업공간 B는 영역이 없는 것이 빠져 원장 1 · 일일보고 · 내신 · 기출 · 학생 차례가 된다
       //   (일일보고는 B 의 주된 일이라 원장 다음 — 4장을 자를 때 빠지지 않게. 작업공간 A 는 일일보고가 열려 있지 않아 그대로).
       const CARDS: { show: boolean; make: () => Promise<Card> | Card }[] = [
         { show: me.is_owner, make: () => ({ key: "pending", label: "승인 대기 계정", value: pending.length, unit: "개", note: "눌러서 승인", go: { menu: "admin", screen: "users" } }) },
-        { show: !!A.scores_weekly, make: () => wk("weekly_missing", "실전특강 성적 미입력", W?.missing.n ?? 0, W ? ` · 일부만 ${W.missing.part}` : "", "status", !!W?.mine) },
-        { show: !!A.scores_weekly, make: () => wk("weekly_alerts", "처리할 과목 경보", W?.alerts.n ?? 0, W ? ` · 기한 경과 ${W.alerts.over}` : "", "alerts", !!W?.mineA) },
-        { show: !!A.scores_weekly, make: () => ({ ...wk("weekly_focus", "집중관리 학생", W?.focus.n ?? 0, W ? ` · 미조치 ${W.focus.pend}` : "", "focus", !!W?.mine), unit: "명" }) },
+        ...wcards.map((c) => ({ show: true, make: () => c })),
         { show: !!A.daily, make: () => dailyCard(tx, ws, today) },
         { show: !!A.scores_mock, make: () => mockCard(tx, ws) },
         { show: !!A.scores_naesin, make: () => naesinCard(tx, ws, nIds) },
@@ -249,9 +273,7 @@ export default [
       const todos: Todo[] = [];
       if (pending.length) todos.push({ key: "pending", title: "승인 대기 계정", total: pending.length, more: { menu: "admin", screen: "users" },
         items: pending.slice(0, MAX_ITEMS).map((u) => ({ text: String(u.name || "이름 없음"), sub: `신청 ${new Date(new Date(u.created_at).getTime() + 9 * 3600e3).toISOString().slice(0, 10)}`, go: { menu: "admin", screen: "users" } })) });
-      if (W?.missing.n) todos.push({ key: "weekly_missing", title: "실전특강 성적 미입력", total: W.missing.n, items: W.missing.items, more: W.go("status") });
-      if (W?.alerts.n) todos.push({ key: "weekly_alerts", title: "처리할 과목 경보", total: W.alerts.n, items: W.alerts.items, more: W.go("alerts") });
-      if (W?.focus.pend) todos.push({ key: "weekly_focus", title: "집중관리 미조치", total: W.focus.pend, items: W.focus.items, more: W.go("focus") });
+      todos.push(...weeklyTodos(W, true)); // 보기만 표시는 아래에서 다른 할 일과 같이 정한다
       if (adm?.n) todos.push({ key: "admission", title: "진단 전 입시 학생", total: adm.n, items: adm.items, more: { menu: "admission", screen: "list" } });
       for (const t of ADM_TODO) {
         const g = adm?.[t.part];
@@ -263,6 +285,19 @@ export default [
       const doer = (area: string, need: "editor" | "admin") => !!A[area] && ROLE_RANK[A[area].role] >= ROLE_RANK[need];
       for (const t of todos) if (t.key !== "pending" && !doer(t.key.startsWith("weekly_") ? "scores_weekly" : "admission", t.key === "admission" ? "admin" : "editor")) t.view = true;
       return { ok: true, ws, today, cards, todos, recent: await recent(tx, ws, me.email, { A, naesin: nIds, analysis: aIds }, MAX_RECENT) };
+    },
+  }),
+  defineAction({
+    // 첫 화면의 실전특강 세 칸(homeData { weekly: "defer" } 로 비워 둔 자리)과 그 할 일. 계산은 homeData 와 같은 함수(weekly) — 숫자 같음.
+    // 실전특강 성적 권한이 없으면 빈 목록. 할 일 차례는 homeData 와 같게 '승인 대기' 다음 · 입시 할 일 앞에 넣는다(화면이 할 일).
+    name: "homeWeekly", who: "user",
+    run: async ({ tx, me, body }) => {
+      const ws = str(body.ws, 20);
+      if (!ws || !(await tx`select 1 from core.workspaces where id = ${ws}`).length) fail("없는 작업공간입니다.", 404, "not_found");
+      const A = await menuAreas(tx, me, ws, ["scores_weekly"]);
+      if (!A.scores_weekly) return { ok: true, ws, cards: [], todos: [] };
+      const W = await weekly(tx, ws, me, A.scores_weekly, todayKST());
+      return { ok: true, ws, cards: weeklyCards(W), todos: weeklyTodos(W, ROLE_RANK[A.scores_weekly.role] >= ROLE_RANK.editor) };
     },
   }),
 ];

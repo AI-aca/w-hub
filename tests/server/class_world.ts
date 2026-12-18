@@ -1,7 +1,9 @@
 // 실전특강 시험용 가상 자료(학생·선생님 이름은 모두 지어낸 것). class_golden_test.ts(계산 고정·속도)가 쓴다.
 // 크기(서버 바탕 5 지시): 과정 2 · 반 8 · 학생 160 · 한 학기 회차 40 · 과목 6(첫 과정).
 // 평가 규칙을 건드리는 경우를 일부러 넣는다: 반마다 과목이 다름 · 어떤 반은 한 과목을 안 봄 · 결석(안 본 과목) · 입력 전 · 만점 없는 과목 ·
-//   반을 옮긴 학생(옛 반 기록) · 그만둔 학생 · 휴강 · 조치 기록·커트라인·지망·총평.
+//   반을 옮긴 학생(옛 반 기록 + 반 이력 class_moves) · 휴회 학생 · 그만둔 학생 · 휴강 · 조치 기록·커트라인·지망·총평.
+// 실전특강 다시 짜기(0038): 적극성 등급(act_g) · 복습 테스트(review_scores — 빈칸·미응시·빼기) · 시험 회차(eval_rounds·parts·scores —
+//   수학 미응시·과학 빈칸·빼기, 응시자 전체 석차 회차에 특강 밖 응시자 1명). 옛 칸(act·test·mock·mock_max)도 그대로 넣는다(새 계산은 읽지 않음).
 // 번호(uuid)는 정해 둔 값이라 응답을 글자 그대로 비교할 수 있다. 자료는 SQL 로 바로 넣는다(빠르게, 같은 순서로).
 import type postgres from "postgres";
 
@@ -24,14 +26,16 @@ const addDays = (ymd: string, n: number) => new Date(Date.parse(ymd + "T00:00:00
 export interface World {
   courses: number[]; terms: number[]; classes: number[][]; subjects: number[][]; students: string[]; staff: string[];
   sessions: number[][]; mockSessions: number[]; teacherEmails: string[];
+  /** 학기마다 시험 회차 id(번호 차례) */
+  rounds: number[][];
 }
 
 /** sql: 시험 DB(관리자). teacherEmails: 강사와 이어 둘 계정(이미 로그인해 core.users 에 있어야 함). */
 export async function buildWorld(sql: postgres.Sql, teacherEmails: string[]): Promise<World> {
-  const R = rng(20261211);
+  const R = rng(20261211), R2 = rng(20261219); // R2 = 0038 새 자료(옛 자료 차례를 흔들지 않게 따로)
   const ws = "weiz";
   const center = (await sql`select id::int as id from org.centers where workspace_id = ${ws} order by id limit 1`)[0].id as number;
-  const W: World = { courses: [], terms: [], classes: [], subjects: [], students: [], staff: [], sessions: [], mockSessions: [], teacherEmails };
+  const W: World = { courses: [], terms: [], classes: [], subjects: [], students: [], staff: [], sessions: [], mockSessions: [], teacherEmails, rounds: [] };
   for (let i = 0; i < 6; i++) {
     await sql`insert into org.staff (id, workspace_id, name, email, center_id) values (${stid(i)}, ${ws}, ${"가상강사" + (i + 1)}, ${teacherEmails[i] ?? null}, ${center})`;
     W.staff.push(stid(i));
@@ -111,6 +115,7 @@ export async function buildWorld(sql: postgres.Sql, teacherEmails: string[]): Pr
               beh: R() < 0.2 ? Math.floor(R() * 3) : null, nt: R() < 0.3 ? Math.floor(R() * 3) : null,
               hw: ["A", "B", "C", "D"][Math.floor(R() * 4)], act: Math.floor(R() * 4), test: Math.round(R() * 1000) / 10,
               mock: mock && att !== "결석" && !pre ? Math.round(R() * mx * 10) / 10 : null, updated_by: "",
+              act_g: R2() < 0.3 ? null : ["A", "B", "C"][Math.floor(R2() * 3)],
             });
           }
           if (rows.length) await sql`insert into class.records ${sql(rows)}`;
@@ -118,11 +123,59 @@ export async function buildWorld(sql: postgres.Sql, teacherEmails: string[]): Pr
       }
     }
     W.sessions.push(sess);
+    // 반 이력: 옮긴 학생은 6주차 첫날 옛 반 → 지금 반(승급), 한 명은 8주차에 휴회(지금 상태 paused)
+    for (const i of moved) {
+      if (Math.floor(i / 20) >= 4) continue;
+      await sql`insert into class.class_moves (course_id, student_id, on_date, from_class, to_class, kind, note)
+                values (${course}, ${mine[i]}, ${addDays(p.start, 35)}, ${cls[(Math.floor(i / 20) + 3) % 4]}, ${classOf(i)}, '승급', '가상 이동')`;
+    }
+    const pausedI = 11;
+    await sql`insert into class.class_moves (course_id, student_id, on_date, kind) values (${course}, ${mine[pausedI]}, ${addDays(p.start, 49)}, '휴회')`;
+    const homeOn = (i: number, w: number) => moved.has(i) && w < 5 ? cls[(Math.floor(i / 20) + 3) % 4] : classOf(i);
+    // 복습 테스트: 과목마다 2회. 빈칸 10% · 미응시 5% · 빼기 5%
+    const rv: Record<string, unknown>[] = [];
+    for (let i = 0; i < 80; i++) for (const sub of subs) for (const no of [1, 2]) {
+      const r = R2();
+      if (r < 0.1) continue;
+      const state = r < 0.15 ? "미응시" : r < 0.2 ? "빼기" : "응시";
+      rv.push({ term_id: term, subject_id: sub, student_id: mine[i], no, score: state === "미응시" ? null : Math.round(R2() * 1000) / 10, state, class_id: classOf(i), updated_by: "" });
+    }
+    await sql`insert into class.review_scores ${sql(rv)}`;
+    // 시험 회차: 홀수 주 토요일. 첫 과정 = 수학 100 · 물리·화학·생명·지구 30(3회는 응시자 전체 석차 + 특강 밖 응시자), 둘째 과정 = 수학 100 · 과학 60
+    const rids: number[] = [];
+    const partDefs = ci === 0 ? [["수학", "수학", 100], ["물리", "과학", 30], ["화학", "과학", 30], ["생명", "과학", 30], ["지구", "과학", 30]] : [["수학", "수학", 100], ["과학", "과학", 60]];
+    for (let w = 1, no = 1; w < p.weeks; w += 2, no++) {
+      const on = addDays(p.start, 7 * w);
+      const [{ id: rid }] = await sql`insert into class.eval_rounds (term_id, no, name, on_date, rank_basis) values (${term}, ${no}, ${`${no}차`}, ${on}, ${ci === 0 && no === 3 ? "all" : "course"}) returning id::int as id`;
+      rids.push(rid);
+      const pids: number[] = [];
+      for (const [k, [label, cat, mx]] of partDefs.entries()) {
+        pids.push((await sql`insert into class.eval_parts (round_id, label, category, max_score, sort) values (${rid}, ${label}, ${cat}, ${mx}, ${k}) returning id::int as id`)[0].id as number);
+      }
+      const sc: Record<string, unknown>[] = [];
+      for (let i = 0; i < 80; i++) {
+        const r = R2();
+        if (r < 0.04) continue; // 줄 없음(입력 전)
+        const skip = r < 0.07, noMath = r < 0.12, noSci = r > 0.95;
+        for (const [k, [, cat, mx]] of partDefs.entries()) {
+          if (cat === "과학" && noSci) continue;
+          const st = skip ? "빼기" : cat === "수학" && noMath ? "미응시" : "응시";
+          sc.push({ part_id: pids[k], student_id: mine[i], score: st === "미응시" ? null : Math.round(R2() * (mx as number)), state: st, class_id: homeOn(i, w), updated_by: "" });
+        }
+      }
+      if (ci === 0 && no === 3) {
+        const out = sid(199);
+        await sql`insert into people.students (id, workspace_id, name, name_no, center_id, school_name, entry_year) values (${out}, ${ws}, '가상밖', 0, ${center}, '가상중', 2024) on conflict do nothing`;
+        for (const [k, [, , mx]] of partDefs.entries()) sc.push({ part_id: pids[k], student_id: out, score: Math.round((mx as number) * 0.9), state: "응시", class_id: null, updated_by: "" });
+      }
+      await sql`insert into class.eval_scores ${sql(sc)}`;
+    }
+    W.rounds.push(rids);
     for (let i = 0; i < 80; i++) {
-      const left = i === 7 || i === 58;
+      const left = i === 7 || i === 58, paused = i === 11;
       await sql`insert into class.enrollments (course_id, student_id, class_id, scores, note, status, hope1, hope2)
                 values (${course}, ${mine[i]}, ${classOf(i)}, ${sql.json({ alg: 10 + (i % 30), geo: 5 + (i % 20), com: i % 15, total: 15 + (i % 30) + (i % 20) + (i % 15) })},
-                        ${i % 9 === 0 ? "메모" + i : ""}, ${left ? "left" : "active"},
+                        ${i % 9 === 0 ? "메모" + i : ""}, ${left ? "left" : paused ? "paused" : "active"},
                         ${i % 5 === 0 ? "서울과학고" : i % 5 === 1 ? "경기과학고" : ""}, ${i % 7 === 0 ? "한국과학영재학교" : ""})`;
     }
     // 커트라인 1~3회, 조치 기록, 총평

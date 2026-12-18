@@ -17,7 +17,7 @@ async function meta(tx: Tx, ws: string) {
                          from class.terms where course_id = any(${ids}) order by sort, id`;
   const subjects = await tx`select id::int as id, course_id::int as course_id, name, category, emoji, sort, active
                             from class.subjects where course_id = any(${ids}) order by sort, id`;
-  const classes = await tx`select id::int as id, course_id::int as course_id, name, short, sort, active, homeroom_staff_id
+  const classes = await tx`select id::int as id, course_id::int as course_id, name, short, sort, active, homeroom_staff_id, cap::int as cap, rank_grp
                            from class.classes where course_id = any(${ids}) order by sort, id`;
   const staff = await tx`select id, name, email, phone, subjects, memo, active, center_id::int as center_id from org.staff where workspace_id = ${ws} order by active desc, name`;
   return { ok: true, courses, terms, subjects, classes, staff };
@@ -121,6 +121,10 @@ export default [
             const hr = "homeroom_staff_id" in body ? (await refsOf(tx, ws, cid, { staff_id: body.homeroom_staff_id })).staff_id : undefined;
             // 약어: 보낸 경우만 바꾼다(10자). 이름·약어가 바뀌면 바꾸기 전·뒤를 감사 기록에 남긴다.
             const short = "short" in body ? str(body.short, 10) : undefined;
+            // 정원(반편성의 n/정원 · 새학기 반 나누기 넘침 경고, 비면 없음)·합친 석차 묶음(같은 글의 반끼리 한 석차, 비면 반 혼자): 보낸 경우만 바꾼다
+            const cap = "cap" in body ? numOpt(body.cap, "정원") : undefined;
+            if (cap != null && cap > 200) fail("정원은 1~200 명입니다.");
+            const grp = "rank_grp" in body ? str(body.rank_grp, 20) : undefined;
             let cls = id;
             if (id) {
               const [old] = await tx`select name, short, active from class.classes where id = ${id} for update`;
@@ -135,6 +139,8 @@ export default [
               cls = made = (await tx`insert into class.classes (course_id, name, short, sort) values (${cid}, ${name}, ${short ?? ""}, ${sort}) returning id::int as id`)[0].id as number;
             }
             if (hr !== undefined) await tx`update class.classes set homeroom_staff_id = ${hr} where id = ${cls}`;
+            if (cap !== undefined) await tx`update class.classes set cap = ${cap} where id = ${cls}`;
+            if (grp !== undefined) await tx`update class.classes set rank_grp = ${grp} where id = ${cls}`;
           }
         } else fail("알 수 없는 설정입니다.");
       } catch (e) {
