@@ -145,7 +145,7 @@ if (doc.targets) {
       if (l.startsWith("```")) { fence = !fence; return; }
       if (fence || !l.trim() || l.startsWith("#") || sep(l)) return;
       if (l.startsWith("|")) { if (!sep(ls[i + 1] ?? "")) out.push([i + 1, `${sec}절 표 줄`]); return; } // 머리 줄(다음 줄이 구분선)은 뺌
-      if ([2, 4, 7, 9].includes(sec)) out.push([i + 1, `${sec}절 글 줄`]);
+      out.push([i + 1, sec ? `${sec}절 글 줄` : "머리 글 줄"]); // 모든 절의 글 줄 · 머리 '>' 줄(총괄 msg_68dc15daa130 8 — 1 · 3 · 5 · 6 · 8절도)
     });
     return out;
   }, "docs/품질_기준.md");
@@ -154,6 +154,17 @@ if (doc.targets) {
   const CL = execFileSync("git", ["show", "80061e6c:tools/ui-score-calc.mjs"], { cwd: ROOT, encoding: "utf8" }).split(/\r?\n/);
   const CUT = /\b[A-Z]t? -= |Math\.max\(0, [A-Z] - |instant\.push|unscored\.push|const unscored =|add\("잴 수 없음"|\b[A-Z] \+= |(?<!let )\bE = 0;/; // 'let E = 0' 은 처음 값(깎는 줄 아님)
   need("80061e6c:tools/ui-score-calc.mjs", CL, (ls) => ls.flatMap((l, i) => (CUT.test(l) ? [[i + 1, "깎는·더하는·불합격·미채점 줄"]] : [])), "80061e6c:tools/ui-score-calc.mjs");
+  // 총괄 msg_68dc15daa130 8: RULE · JUDGE 항목 줄, crossScreens out.push 줄, 판정을 모으는 줄, 머리 주석 줄도 줄마다 댐
+  const block = (ls, head) => { const a = ls.findIndex((l) => l.startsWith(head)); const b = ls.findIndex((l, i) => i > a && l.startsWith("};")); return [a, b]; };
+  const [ra, rb] = block(CL, "export const RULE = {"), [ja, jb] = block(CL, "export const JUDGE = {");
+  need("80061e6c:tools/ui-score-calc.mjs", CL, (ls) => ls.flatMap((l, i) => {
+    if (i > ra && i < rb && /^\s+[A-Z_]+:/.test(l)) return [[i + 1, "RULE 항목 줄"]];
+    if (i > ja && i < jb && /^\s+J\d:/.test(l)) return [[i + 1, "JUDGE 항목 줄"]];
+    if (/\bout\.push\(/.test(l)) return [[i + 1, "crossScreens out.push 줄"]];
+    if (/^\s+const (low|verdict) = /.test(l)) return [[i + 1, "판정 모으는 줄"]];
+    if (i < ra && /^\/\/ /.test(l)) return [[i + 1, "머리 주석 줄"]];
+    return [];
+  }), "80061e6c:tools/ui-score-calc.mjs");
 }
 
 // ⑦ 규칙
@@ -162,12 +173,24 @@ const R = (doc.rules ?? []).find((r) => r.id === "R.pass");
 add("규칙 R.pass 가 기준표.json 에 있고 '불합격'이 적힘", !!R && /불합격/.test(R.text), R ? R.text.slice(0, 80) : "없음");
 const Wd = (doc.rules ?? []).find((r) => r.id === "R.widths")?.widths ?? [];
 add("규칙 R.widths 의 폭 = 1707 · 390", Wd.join(",") === "1707,390", Wd.join(",") || "없음");
-for (const n of nodes.filter((x) => /^U\.E[1245][a-z]?$/.test(x.id))) for (const c of n.checks ?? []) add(`${c.id} 사용자 편의 대상 단위에 폭 ${Wd.join(" · ")}(총괄 msg_fe7f8339d953 가 4)`, Wd.length > 0 && Wd.every((w) => c.unit.includes(String(w))), c.unit);
+for (const n of nodes.filter((x) => /^U\.E[1-5][a-z]?$/.test(x.id))) for (const c of n.checks ?? []) if (c.id !== "U.E3a.base") add(`${c.id} 사용자 편의 대상 단위에 폭 ${Wd.join(" · ")}(총괄 msg_fe7f8339d953 가 4 · msg_68dc15daa130 3)`, Wd.length > 0 && Wd.every((w) => c.unit.includes(String(w))), c.unit);
 for (const n of nodes.filter((x) => x.id.startsWith("S"))) for (const c of n.checks ?? []) if (/^(화면|보기 표가 있는 화면)\(/.test(c.unit ?? "")) add(`${c.id} 화면 대상 단위에 폭 ${Wd.join(" · ")}`, Wd.length > 0 && Wd.every((w) => c.unit.includes(String(w))), c.unit);
 for (const f of ["docs/점수/쳐낸기록.md", "docs/점수/바꾼기록.md", "docs/점수/대조기록.md"]) {
   const log = execFileSync("git", ["-c", "core.quotepath=false", "log", "-p", "--format=", "--", f], { cwd: ROOT, encoding: "utf8", maxBuffer: 256 << 20 }).split(/\r?\n/);
   const del = log.filter((l) => l.startsWith("-") && !l.startsWith("---"));
   add(`${f} git 이력에서 지운 줄 0(덧붙이기만)`, del.length === 0, del.length ? `지운 줄 ${del.length}: ${del[0].slice(0, 80)}` : "지운 줄 0");
+}
+{ // S.W10: 쳐낸기록 번호가 1부터 빈 곳 없이 이어짐 · 올린 기준표.json 판마다 대조기록.md 에 그 판의 1회 대조 절(총괄 msg_68dc15daa130 7 — 지운 줄 0 만이 아니라 판마다 덧붙었는지)
+  const cut = readFileSync(resolve(ROOT, "docs/점수/쳐낸기록.md"), "utf8").split(/\r?\n/).map((l) => /^\| (\d+) \|/.exec(l)).filter(Boolean).map((m) => Number(m[1]));
+  const gap = cut.map((n, i) => (n === i + 1 ? null : `${i + 1}번 자리에 ${n}`)).filter(Boolean);
+  add("쳐낸기록.md 번호가 1부터 빈 곳 · 겹침 없이 이어짐", cut.length > 0 && gap.length === 0, gap.join(" · ") || `1~${cut.length}`);
+  const one = new Set();
+  { let on = false; for (const l of readFileSync(resolve(ROOT, "docs/점수/대조기록.md"), "utf8").split(/\r?\n/)) { if (/^## /.test(l)) on = /^## 1회/.test(l); const c = on && /대조한 기준표 커밋 ([0-9a-f]{8})/.exec(l); if (c) one.add(c[1]); } }
+  const vers = execFileSync("git", ["-c", "core.quotepath=false", "log", "--format=%h", "--abbrev=8", "--", "docs/점수/기준표.json"], { cwd: ROOT, encoding: "utf8" }).split(/\r?\n/).filter(Boolean);
+  for (const v of vers) {
+    const made = String(JSON.parse(execFileSync("git", ["show", `${v}:docs/점수/기준표.json`], { cwd: ROOT, encoding: "utf8", maxBuffer: 64 << 20 })).commit ?? "").slice(0, 8);
+    add(`올린 기준표 판 ${v}(만든 커밋 ${made}) 의 1회 대조 절이 대조기록.md 에 있음`, one.has(made), one.has(made) ? "있음" : "없음");
+  }
 }
 const pics = execFileSync("git", ["-c", "core.quotepath=false", "ls-files", "docs/점수"], { cwd: ROOT, encoding: "utf8" }).split(/\r?\n/).filter((f) => /\.(png|jpe?g|webp|gif)$/i.test(f));
 add("docs/점수 아래 사진 파일 0(사진은 총괄 홈에만)", pics.length === 0, pics.join(" · ") || "0");
@@ -176,12 +199,19 @@ add("docs/점수 아래 사진 파일 0(사진은 총괄 홈에만)", pics.lengt
 {
   const P1 = ["을", "를", "이", "가", "은", "는", "의", "에", "로", "와", "과", "도", "만", "서"];
   const toks = (s) => new Set(String(s).replace(/\([^)]*\)/g, " ").split(/[^0-9A-Za-z가-힣.]+/).filter((w) => w.length >= 2).map((w) => (w.length > 2 && P1.includes(w.slice(-1)) ? w.slice(0, -1) : w)).filter((w) => w.length >= 2));
+  // 짧은 판정 말을 저절로 통과시키지 않음(총괄 msg_68dc15daa130 8). '그 검사의 어긋남 0건'만 따로: 그 검사 = 부모 소분류가 인용한 재는 도구 줄이라, 부모 출처에 재는 도구 줄이 있는지 봄
+  const SCREEN_GEN = "그 검사의 어긋남 0건";
+  const parentOf = new Map(); for (const n of nodes) for (const c of n.checks ?? []) parentOf.set(c.id, n);
   for (const n of nodes) for (const c of n.checks ?? []) {
     if (c.kind) continue; // 요구 목록 줄은 이름이 '요구 N번'(말씀 글자를 적지 않음) — 조건은 owner_rows 에서
     const p = String(c.pass), nameT = toks(c.name);
-    const short = p.length <= 12;
+    if (p === SCREEN_GEN) {
+      const calc = (parentOf.get(c.id)?.src ?? []).filter((x) => x.c && x.line);
+      add(`${c.id} 합격 조건 '${SCREEN_GEN}'의 그 검사가 재는 도구 줄로 정해짐`, calc.length > 0, calc.length ? `재는 도구 ${calc.map((x) => x.line).join(" · ")}줄` : "부모 출처에 재는 도구 줄 없음");
+      continue;
+    }
     const hit = [...toks(p)].filter((w) => nameT.has(w) || [...nameT].some((x) => x.startsWith(w) || w.startsWith(x)));
-    add(`${c.id} 이름과 합격 조건이 같은 것을 말함`, nameT.size > 0 && (short || hit.length > 0), short ? `짧은 판정 말「${p}」` : hit.length ? `겹치는 낱말: ${hit.join(" · ")}` : `겹치는 낱말 없음 — 이름「${c.name.slice(0, 50)}」 합격「${p.slice(0, 50)}」`);
+    add(`${c.id} 이름과 합격 조건이 같은 것을 말함`, nameT.size > 0 && hit.length > 0, hit.length ? `겹치는 낱말: ${hit.join(" · ")}` : `겹치는 낱말 없음 — 이름「${c.name.slice(0, 50)}」 합격「${p.slice(0, 50)}」`);
   }
   const line = md.find((l) => l.startsWith("- 수(")) ?? "";
   const num = (re) => Number((re.exec(line) ?? [])[1]);
@@ -213,7 +243,7 @@ const rounds = (() => {
   }
   return [...by].map(([c, s]) => `${c}: ${[...s].sort().join("·")}회`).join(" / ");
 })();
-rows.push({ what: "잰 값(S.W6) 기준표 판마다 대조기록.md 의 대조 절", ok: null, detail: rounds || "없음", at: now() });
+rows.push({ what: "잰 값(S.W6 — 참고 값, 맞음 · 어긋남을 내지 않음. 합격 · 불합격은 score-all) 기준표 판마다 대조기록.md 의 대조 절", ok: null, detail: rounds || "없음", at: now() });
 
 const ok = rows.filter((r) => r.ok === true).length, bad = rows.filter((r) => r.ok === false).length;
 const L = ["", `## 1회 대조(기계) — ${now()}`, "", `명령: \`WHUB_TEST_SLOT=<자리> node tools/score/verify-criteria.mjs <새 out>${reported ? " --reported <보고한 수>" : ""}\` · 커밋 ${commit} · 대조한 기준표 커밋 ${doc.commit} · 만든 때 ${doc.made_at}`, "",

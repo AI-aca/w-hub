@@ -346,13 +346,15 @@ async function layoutChecks(page: Page): Promise<void> {
 
 type Row = { screen: string; role: string; width: number; ident: string; findings: Finding[]; texts: J };
 const results: Row[] = [];
-const VIEWS: Record<string, { w: number; h: number }> = { wide: { w: 1440, h: 900 }, wide1280: { w: 1280, h: 800 }, narrow: { w: 768, h: 1000 }, phone: { w: 390, h: 844 }, phone360: { w: 360, h: 800 }, zoom150: { w: 960, h: 600 } };
+const VIEWS: Record<string, { w: number; h: number }> = { wide1707: { w: 1707, h: 960 }, wide: { w: 1440, h: 900 }, wide1280: { w: 1280, h: 800 }, narrow: { w: 768, h: 1000 }, phone: { w: 390, h: 844 }, phone360: { w: 360, h: 800 }, zoom150: { w: 960, h: 600 } };
 // 보강 7번(4폭 1440·1280·390·360): 묶음마다 첫 폭에서 화면을 한 번 열고(goto·settle) 사진을 찍은 뒤, 같은 화면에서 창 너비만 바꿔(1440→1280, 390→360) 다시 잰다.
 //   화면을 다시 열지 않으므로 늘어나는 시간은 너비 바꾸기 + 검사뿐이다. 뒤 폭 사진은 첫 폭에 없던 위반이 나왔을 때만 남긴다.
 //   두 폭은 같은 화면 배치 구간(layout.ts 의 1099px 경계 같은 쪽)이라 너비만 바꿔도 처음 연 것과 같은 화면이 된다.
-const PASSES = (role: string): string[][] => role === "원장"
+// UIUX_W1707=1 이면 폭 1707 을 더한다(세부 점수표 항목 171 — 점수표 폭. 판정은 그대로, 폭만 더함. CI 에서는 끔)
+const W1707 = process.env.UIUX_W1707 ? [["wide1707"]] : [];
+const PASSES = (role: string): string[][] => [...(role === "원장"
   ? (FULL ? [["wide", "wide1280"], ["narrow"], ["phone", "phone360"], ["zoom150"]] : [["wide", "wide1280"], ["narrow"], ["phone", "phone360"]])
-  : FULL ? [["wide", "wide1280"], ["narrow"], ["phone", "phone360"]] : [["wide", "wide1280"], ["phone", "phone360"]];
+  : FULL ? [["wide", "wide1280"], ["narrow"], ["phone", "phone360"]] : [["wide", "wide1280"], ["phone", "phone360"]]), ...W1707];
 /** 기본 규격 좌표(uiux_layout.ts): 메뉴마다 대표 화면(홈 · 목록 · 대시보드 · 넓은 입력 표)을 1440·1024·390 에서 재고 사진(base_*)을 남긴다 */
 const BASE = ["01_홈", "02_학생_목록", "03_학생_상세", "16_수업_input", "18_수업_dash", "30_모의_input", "31_모의_total", "40_내신_input", "41_내신_stats", "53_분석_list", "60_관리_users", "70_작업공간 B_홈", "71_작업공간 B_학생", "74_작업공간 B_관리", "80_입시_list"];
 test("기본 규격: 카드 줄 · 표 정렬 · 줄 단추 · 머리·조건 줄 좌표(1440·1024·390)", async ({ page }) => {

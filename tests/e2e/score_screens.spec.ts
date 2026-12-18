@@ -24,6 +24,11 @@ const KEEP = new Set(["config", "login", "me", "logout"]);
 const GONE: { name: string; where: "top" | "all"; re?: string }[] = JSON.parse(readFileSync("docs/ui-score/없앤이름.json", "utf8")).names;
 const ONE = { key: "한센터", email: "one-center@test.kr", name: "가상한센터" };
 const MAXA = Number(process.env.SCORE_MAXADDR || 0); // 시험 삼아 앞 몇 주소만(0 = 전부)
+/** 화면 종류(docs/ui-score/화면종류.json kinds — 재는 도구 E·S.N3 이 읽음). 열쇠 = 주소에서 작업공간 다음 부분(물음표 뒤 뺌) */
+const KINDS: Record<string, string> = JSON.parse(readFileSync("docs/ui-score/화면종류.json", "utf8")).kinds;
+const keyOf = (a: string) => a.replace(/^#\/[^/]+\//, "").split("?")[0];
+/** 일부 화면만 잴 때(총괄 msg_1681d23c79aa — 세 장 먼저): SCORE_SCREENS=home,record,naesin/input → 모은 주소 가운데 그 열쇠인 것만 */
+const ONLY_KEYS = (process.env.SCORE_SCREENS ?? "").split(",").filter(Boolean);
 const ONLY = process.env.SCORE_ONLY ? process.env.SCORE_ONLY.split("|") : null;
 
 // deno-lint-ignore no-explicit-any
@@ -140,7 +145,7 @@ async function measure(browser: Browser, acct: { key: string; email: string; nam
     for (const w of WIDTHS) {
       if (ONLY && Number(ONLY[2]) !== w) continue;
       await page.setViewportSize({ width: w, height: H[w] });
-      for (const a of MAXA ? addrs.slice(0, MAXA) : addrs) {
+      for (const a of (MAXA ? addrs.slice(0, MAXA) : addrs).filter((x) => !ONLY_KEYS.length || ONLY_KEYS.includes(keyOf(x)))) {
         if (ONLY && ONLY[1] !== a) continue;
         c.held = 0;
         const at = new Date().toISOString();
@@ -158,9 +163,9 @@ async function measure(browser: Browser, acct: { key: string; email: string; nam
           await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
           await page.mouse.move(-10, -10);
           const delAsk = st === "자료 있음" ? await delAskOf(page) : null;
-          line = { acct: acct.key, addr: a, w, state: st, at, url: page.url(), held: c.held, probe: { ...probe, forbidden, delAsk }, helps };
+          line = { acct: acct.key, addr: a, w, state: st, at, url: page.url(), held: c.held, kind: KINDS[keyOf(a)] ?? null, probe: { ...probe, forbidden, delAsk, helps } }; // helps 도 재는 도구가 p.helps 로 읽음(ui_score.spec 80061e6c 와 같은 자리)
         } catch (e) {
-          line = { acct: acct.key, addr: a, w, state: st, at, err: String((e as Error).message).slice(0, 300) };
+          line = { acct: acct.key, addr: a, w, state: st, at, kind: KINDS[keyOf(a)] ?? null, err: String((e as Error).message).slice(0, 300) };
         }
         c.release?.(); c.release = null;
         appendFileSync(file, JSON.stringify(line) + "\n");
