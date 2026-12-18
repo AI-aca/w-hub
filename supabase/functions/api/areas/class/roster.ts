@@ -8,6 +8,8 @@ import { fail, numVal, str, uuidIn } from "../../lib/util.ts";
 import { type Change, logChanges, mustOwn, rosterLog, same, teacherScope } from "../../lib/class_change.ts";
 import type { Me } from "../../lib/auth.ts";
 import type { AreaAccess } from "../../lib/perm.ts";
+import board, { addMove } from "./board.ts"; // 반편성(실전특강 다시 짜기) — handler.ts 를 건드리지 않고 이 묶음에 붙인다
+import { kstToday } from "../../lib/week_score.ts";
 
 export const SCORE_KEYS = ["alg", "geo", "com"] as const;
 const ROSTER_FIELDS = ["class_id", "status", "alg", "geo", "com", "note"];
@@ -69,7 +71,7 @@ export async function rosterWrite(tx: Tx, ws: string, me: Me, access: AreaAccess
     } else {
       sameVer(e.ver, body.ver);
       const r = await refsOf(tx, ws, cid, { class_id: body.class_id });
-      v = { class_id: r.class_id, scores: scores(body.scores), note: str(body.note, 500), status: body.status === "left" ? "left" : "active" };
+      v = { class_id: r.class_id, scores: scores(body.scores), note: str(body.note, 500), status: body.status === "left" ? "left" : body.status === "paused" ? "paused" : "active" };
     }
     // 숨긴 반: 새로 배정하거나, 그 반에서 '수강 중'으로 되돌리지 못한다(반 숨기기는 수강 중 학생이 없을 때만 되므로 그 상태를 지킨다)
     if (v.class_id != null && v.status === "active" && (v.class_id !== e.class_id || e.status !== "active")) {
@@ -80,6 +82,8 @@ export async function rosterWrite(tx: Tx, ws: string, me: Me, access: AreaAccess
                                 ver = ver + 1, updated_at = now(), updated_by = ${me.email}
                          where course_id = ${cid} and student_id = ${sid} and ver = ${e.ver} returning ver`;
     if (!x) fail("다른 사람이 먼저 고쳤습니다. 새로 불러온 뒤 다시 하세요.", 409, "conflict"); // 잠금과 함께 두 번째 지킴
+    // 반을 바꿨으면 반 이력(0038 class_moves)에도 오늘 날짜로 남긴다 — 날짜별 반(lib/class_on.ts)이 이 표를 본다. 날짜·승급/하락은 반편성 화면(classMove)에서
+    if (v.class_id !== e.class_id) await addMove(tx, { course_id: cid, student_id: sid, on_date: kstToday(), from_class: e.class_id, to_class: v.class_id, kind: e.class_id == null ? "입반" : "기타", note: kind === "undo" ? "되돌리기" : "", by: me.email });
     // 바뀐 내역: 누가·언제·어느 과정에서·무엇을 무엇에서 무엇으로(반은 그때 이름). 바뀐 것이 없어도 한 줄 남긴다(전과 같음 — 실전특강 '처음 알려진 해'가 읽음)
     const changes: Record<string, [unknown, unknown]> = {};
     if (v.class_id !== e.class_id) changes["반"] = [await classNameOf(tx, e.class_id), await classNameOf(tx, v.class_id)];
@@ -150,4 +154,5 @@ export default [
     name: "rosterSave", who: { area: "class", need: "editor" },
     run: async ({ tx, ws, body, me, access }) => await rosterWrite(tx, ws, me, access, body),
   }),
+  ...board,
 ];

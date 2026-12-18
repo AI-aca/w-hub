@@ -11,6 +11,7 @@ import type { Me } from "../../lib/auth.ts";
 import type { AreaAccess } from "../../lib/perm.ts";
 import { type Change, logChanges, mustOwn, same, teacherScope } from "../../lib/class_change.ts";
 import { termData } from "./timetable.ts";
+import views from "./views.ts"; // 시간표 간략·상세, 진도 표(실전특강 다시 짜기) — handler.ts 를 건드리지 않고 이 묶음에 붙인다
 
 /** currSave 의 본체(되돌리기 areas/class/log.ts 도 같은 길 — kind "undo"). access = 수업 영역 권한 */
 export async function currWrite(tx: Tx, ws: string, me: Me, access: AreaAccess | null, body: Record<string, unknown>, kind: "edit" | "undo" = "edit") {
@@ -145,4 +146,5 @@ export default [
       return await termData(tx, t.id);
     },
   }),
+  ...views,
 ];

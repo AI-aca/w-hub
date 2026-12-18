@@ -251,7 +251,7 @@ Deno.test({ name: "같이 쓰기: 고치기 전 값(from)이 지금 값과 다�
   eq((await W(tch, "recordSave", { ...cell, field: "book", value: true, from: false })).status, 200, "빈 교재 = 지참(false)");
   eq((await W(tch, "recordSave", { ...cell, field: "hw", value: "A", from: "B" })).status, 409);
   // 동시에 같은 칸: 하나만 통과
-  await race(["recordSave"], { statuses: [200, 409], calls: [80, 85].map((v) => () => W(v === 80 ? tch : owner, "recordSave", { ...cell, field: "beh", value: v % 10, from: null })) });
+  await race(["recordSave"], { statuses: [200, 409], calls: [80, 85].map((v) => () => W(v === 80 ? tch : owner, "recordSave", { ...cell, field: "beh", value: v % 2, from: null })) }); // 태도 지적 0/1(D3)
 }});
 
 Deno.test({ name: "붙여넣기: 다른 반 학생 줄이 섞이면 아무것도 넣지 않음", ...opts, fn: async () => {

@@ -96,7 +96,7 @@ export const TARGET_KO: Record<Target, string> = {
 export const KIND_KO: Record<Kind, string> = { edit: "고침", paste: "붙여넣기", add: "추가", delete: "삭제", undo: "되돌리기", bulk: "한꺼번에 만들기", order: "순서 바꿈" };
 const CELL_F = { subject_id: "과목", staff_id: "강사", note: "메모", "": "칸" };
 export const FIELD_KO: Partial<Record<Target, Record<string, string>>> = {
-  record: { att: "출결", book: "교재", beh: "태도 지적", nt: "노트 미흡", hw: "과제", act: "발표", test: "테스트", mock: `${EV} 원점수` },
+  record: { att: "출결", book: "교재", beh: "태도 지적", nt: "노트 미흡", hw: "과제", act: "발표", test: "테스트", mock: `${EV} 원점수`, act_g: "적극성" },
   slot: { weekday: "요일", start_t: "시작", end_t: "끝", "": "시간대" },
   slot_cell: CELL_F, session_cell: CELL_F,
   session: { on_date: "날짜", start_t: "시작", end_t: "끝", kind: "구분", week_label: "주차 이름", note: "메모", important: "중요", mock: `${EV} 회차`, "": "회차" },

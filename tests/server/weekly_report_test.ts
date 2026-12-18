@@ -250,11 +250,11 @@ Deno.test({ name: "엑셀 백업 자료: 시트 6개, 연락처 없음, 권한(�
   await W(tch, "recordSave", { ...c1, field: "beh", value: 0 });
   await W(tch, "recordSave", { ...c1, field: "nt", value: 0 });
   const c2 = { session_id: I.sess[0].math, class_id: I.A, student_id: I["나학생"] };
-  await W(tch, "recordSave", { ...c2, field: "beh", value: 2 });
+  await W(tch, "recordSave", { ...c2, field: "beh", value: 1 }); // 태도 지적은 한 주 한 과목 1회까지(D3, 0038)
   const rec3 = (await W(mgr, "weeklyBackup", { term_id: I.term })).json.sheets.find((s: J) => s.name === "성적기록").rows;
   const rowOf = (n: string) => rec3.find((r: J) => r[0] === "1주 (실전특강 평가)" && r[3] === n && r[4] === "대수");
   eq(rowOf("가학생").slice(7, 9), ["", ""], "0 은 빈칸(원본과 같음)");
-  eq(rowOf("나학생")[7], 2, "1 이상은 숫자");
+  eq(rowOf("나학생")[7], 1, "1 이상은 숫자");
   eq(sh("성적기록")[0].slice(0, 5), ["주차", "날짜", "반", "학생", "과목"]);
   eq(sh("성적기록")[1].slice(0, 6), ["1주 (실전특강 평가)", "2026-09-05", "A반", "가학생", "대수", "출석"]);
   eq(sh("실전특강 평가")[0].slice(0, 5), ["회차", "반", "학생", "대수", "물리"]);

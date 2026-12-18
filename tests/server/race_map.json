@@ -13,6 +13,12 @@
   "기록만_남기는_읽기": ["admBackup", "admDiagGet", "admExFileUrl", "admRecordText", "admRecordUrl", "admReport", "anaSpell"],
   "아직없음_기준선": 24,
   "읽기": [
+    "classBoard",
+    "planGrid",
+    "timetableView",
+    "weekItemGrid",
+    "weekSheet",
+    "weekStatus",
     "admAsgAnswers",
     "admAsgList",
     "admAsgSettings",
@@ -132,6 +138,10 @@
     "weeklyStatus"
   ],
   "저장": {
+    "classMove": "있음",
+    "classPause": "있음",
+    "nextPlace": "있음",
+    "reviewSave": "있음",
     "admAdviceRedo": "있음",
     "admAnnotDelete": "아직 없음",
     "admAnnotSave": "아직 없음",

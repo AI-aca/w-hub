@@ -9,7 +9,7 @@ import type { Tx } from "./db.ts";
 import { log } from "./audit.ts";
 
 export const ENROLL_ACTIONS = ["수강생 추가", "수강생 저장"];
-export const STATUS_KO: Record<string, string> = { active: "수강 중", left: "빠짐" };
+export const STATUS_KO: Record<string, string> = { active: "수강 중", left: "빠짐", paused: "휴회" };
 export type EnrollWhat = "수강 추가" | "반 이동" | "수강 빼기" | "다시 수강" | "수강생 저장";
 
 export async function enrollLog(

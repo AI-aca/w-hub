@@ -9,17 +9,21 @@ import { fail, numIn, numVal, str, uuidIn } from "../../lib/util.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
 import { EV } from "../../lib/class_words.ts";
 import { changeLogReady, logChanges, mustOwnCell, same } from "../../lib/class_change.ts";
+import week from "./week.ts"; // 주간 기록(실전특강 다시 짜기) — handler.ts 를 건드리지 않고 이 묶음에 붙인다
 
-export const FIELDS = ["att", "book", "beh", "nt", "hw", "act", "test", "mock"] as const;
+// act_g = 적극성 등급 A·B·C(0038, 실전특강 다시 짜기 D1). 옛 발표 횟수 act 는 옛 화면용으로 둔다(새 계산은 읽지 않음)
+export const FIELDS = ["att", "book", "beh", "nt", "hw", "act", "test", "mock", "act_g"] as const;
 export type Field = typeof FIELDS[number];
 
 export function clean(f: Field, v: unknown): string | number | boolean | null {
   if (v == null || v === "") return null;
   if (f === "att") { const s = str(v, 4); if (!["출석", "지각", "결석"].includes(s)) fail("출결 값이 올바르지 않습니다."); return s; }
   if (f === "hw") { const s = str(v, 1); if (!["A", "B", "C", "D"].includes(s)) fail("과제는 A~D 입니다."); return s; }
+  if (f === "act_g") { const s = str(v, 1); if (!["A", "B", "C"].includes(s)) fail("적극성은 A~C 입니다."); return s; }
   if (f === "book") return v === true || v === 1 || v === "1";
   const n = numVal(v, "0 이상의 숫자를 넣으세요."); // 참·거짓·배열·객체는 400(검수 낮음-3)
   if (!Number.isFinite(n) || n < 0) fail("0 이상의 숫자를 넣으세요.");
+  if (f === "beh" && n > 1) fail("태도 지적은 한 주 한 과목 1회까지입니다(0 또는 1)."); // D3 — DB 검사(0~50)는 그대로
   if (["beh", "nt", "act"].includes(f)) { if (!Number.isInteger(n) || n > 50) fail("횟수는 0~50 입니다."); return n; }
   if (f === "test" && n > 100) fail("위클리테스트는 100점까지입니다.");
   return Math.round(n * 10) / 10;
@@ -111,7 +115,7 @@ export function norm(f: Field, x: unknown): string | number | boolean | null {
   if (f === "att") return x == null ? "출석" : String(x);
   if (f === "book") return x === true || x === 1 || x === "1" || x === "true";
   if (x == null) return null;
-  if (f === "hw") return String(x);
+  if (f === "hw" || f === "act_g") return String(x);
   const n = Number(x);
   return Number.isFinite(n) ? n : String(x);
 }
@@ -159,7 +163,7 @@ export async function statusRows(tx: Tx, t: { id: number; course_id: number }) {
            (select count(*)::int from class.enrollments e where e.course_id = ${t.course_id} and e.class_id = sc.class_id and e.status = 'active') as total,
            (select count(*)::int from class.records r where r.session_id = sc.session_id and r.class_id = sc.class_id
               and (r.att is not null or r.book is not null or r.beh is not null or r.nt is not null or r.hw is not null
-                   or r.act is not null or r.test is not null or r.mock is not null)) as filled,
+                   or r.act is not null or r.act_g is not null or r.test is not null or r.mock is not null)) as filled,
            s.on_date::text as on_date, s.start_t, s.week_label, sc.subject_id::int as subject_id, sc.staff_id
     from class.session_cells sc join class.sessions s on s.id = sc.session_id
     where s.term_id = ${t.id} and s.kind = 'class'`;
@@ -346,4 +350,5 @@ export default [
       return { ok: true, rules: now };
     },
   }),
+  ...week,
 ];
