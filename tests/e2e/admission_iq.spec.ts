@@ -167,9 +167,11 @@ test("줄·[답변 확인]은 그 목록의 종류로 엶(생기부 기반 질�
     await row(page, "가상질을").locator("td").nth(4).getByRole("link", { name: "답변 확인" }).click();
     await at("B");
     await expect(kindOn(), "생기부 기반 질문 목록의 [답변 확인]").toContainText("생기부 기반");
-    // 목록 밖(주소)에서 열 때 생기부 기반만 있으면 생기부 기반(빈 자소서 탭이 먼저 열리지 않음 — 입시 둘러보기 117). 새로 불러오게 처음부터 연다
+    // 목록 밖(주소)에서 열 때 생기부 기반만 있으면 생기부 기반(빈 자소서 탭이 먼저 열리지 않음 — 입시 둘러보기 117). 화면 상태를 비우게 다시 불러온다(로그인은 남음)
     await db`delete from admission.interviews where track_id = ${S.tB} and kind = 'ps'`;
-    await open(page, "iq-vw@test.kr", iqUrl("B"));
+    await page.goto(iqUrl("B"));
+    await page.reload();
+    await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
     await expect(kindOn(), "질문이 있는 탭 먼저").toContainText("생기부 기반");
   } finally {
     await db`delete from admission.interviews where track_id = ${S.tB} and kind in ('record', 'ps')`;
