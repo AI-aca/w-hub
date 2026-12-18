@@ -1,7 +1,7 @@
 // 실전특강 다시 짜기 — 화면 상태·서버 부르기(web/src/areas/class/model/) 단위 시험. DB·브라우저가 필요 없다(가상 자료만).
 //   부르기 묶음(calls) · 고른 것(pick) · 칸 저장 장부(cells: 저장·충돌·되돌리기) · 주간 기록(weekly) · 반편성 창 검사(board) · 시간표·진도(views).
 //   날짜별 반(classAt·pausedAt)을 서버 lib/class_on.ts 와 무작위로 견주는 시험은 class_rebuild_test.ts 에 있다(서버 lib 은 DB 모양을 가져와 시험 DB 지킴이를 거쳐야 함).
-import { deepStrictEqual as eq, strictEqual } from "node:assert";
+import { deepStrictEqual as eq, ok, strictEqual } from "node:assert";
 import { classCalls } from "../../web/src/areas/class/model/calls.ts";
 import { fixPick, latest, parsePick, pickQuery, stepWeek, weekFor, weekTitle } from "../../web/src/areas/class/model/pick.ts";
 import { CellBook, outcome, type Req } from "../../web/src/areas/class/model/cells.ts";
@@ -307,4 +307,114 @@ Deno.test("진도: 열의 반·과목(견주기·내 반) · 칸 열쇠 → curr
   eq(planBody(q), { week_id: 12, class_id: 2, subject_id: 7, field: "content", value: "3단원", from: "2단원" });
   eq(planBody({ key: "11|1|7|important", value: true, from: false }), { week_id: 11, class_id: 1, subject_id: 7, field: "important", value: true, from: false });
   eq([importantCount(g), nowRow(g), nowRow({ ...g, weeks: [] })], [1, 1, -1]);
+});
+
+// ── 주간 기록 움직임(model/week_ctl.ts) — 가짜 서버로
+import { weekCtl } from "../../web/src/areas/class/model/week_ctl.ts";
+
+type H = (b: Record<string, unknown>) => unknown;
+function fakeServer(h: Record<string, H>) {
+  const log: [string, Record<string, unknown>][] = [];
+  const call = <T>(a: string, b: Record<string, unknown>): Promise<T> => {
+    log.push([a, b]);
+    try { return Promise.resolve(h[a](b) as T); } catch (e) { return Promise.reject(e); }
+  };
+  return { log, calls: classCalls(call) };
+}
+const ST: WeekStatus = { ok: true, weeks: [W[0], W[1]], me_staff: "t1",
+  cols: [{ class_id: 1, subject_id: 7, staff_id: "t2" }, { class_id: 2, subject_id: 7, staff_id: "t1" }],
+  cells: [{ week_id: 12, class_id: 2, subject_id: 7, session_id: 50, staff_id: "t1", done: 0, total: 1 }] };
+const SHEET = (hw: string | null, ver = 1): WeekSheet => ({ ok: true, week: W[1], cell: { session_id: 50, class_id: 2, subject_id: 7, staff_id: "t1", on_date: "2026-09-12", start_t: "18:00" },
+  others: 0, rows: [sheetRow(stu("a", "가학생"), { hw: hw as SheetRow["hw"], ver })], review: [{ no: 1, rows: [] }], fill: { done: 0, total: 1 }, mine: true, can_edit: true });
+const META = { classes: [{ id: 1 }, { id: 2 }], subjects: [{ id: 7 }] };
+const deps = (calls: ReturnType<typeof classCalls>, picks: unknown[] = []) =>
+  ({ calls, redraw: () => {}, today: () => "2026-09-12", clock: () => "10:30", onPick: (p: unknown, v: unknown) => { picks.push([p, v]); } });
+
+Deno.test("주간 기록 움직임: 열기(입력 현황 → 내 반·과목·이번 주 → 이번 주 표) · 틀린 값은 안 보냄 · 저장됨 · 되돌리기", async () => {
+  let hw: string | null = "A", ver = 1;
+  const S = fakeServer({
+    weekStatus: () => ST, weekSheet: () => SHEET(hw, ver),
+    recordSave: (b) => { hw = b.value as string | null; ver++; return { ok: true, ver, value: b.value }; },
+  });
+  const picks: unknown[] = [];
+  const c = weekCtl(deps(S.calls, picks));
+  await c.open(9, META);
+  eq(S.log.map((x) => x[0]), ["weekStatus", "weekSheet"]);
+  eq(S.log[1][1], { term_id: 9, class_id: 2, subject_id: 7, week_id: 12 }, "내가 맡은 반(2)·이번 주(2주차)");
+  eq(picks, [[{ termId: 9, classId: 2, subjectId: 7, weekId: 12 }, "week"]]);
+  await c.editRec("a|hw", "E");
+  eq([c.st.bad.get("a|hw"), S.log.length], ["과제는 A~D 입니다.", 2], "틀린 값은 보내지 않고 까닭");
+  await c.editRec("a|hw", "b");
+  eq(S.log[2], ["recordSave", { session_id: 50, class_id: 2, student_id: "a", field: "hw", value: "B", from: "A" }]);
+  eq([c.st.bad.has("a|hw"), c.st.saved, c.st.savedAt, c.canUndo], [false, "saved", "10:30", true]);
+  await c.undo();
+  eq(S.log[3], ["recordSave", { session_id: 50, class_id: 2, student_id: "a", field: "hw", value: "A", from: "B" }]);
+  eq([hw, c.canUndo], ["A", false]);
+  await c.undo();
+  eq(c.st.note, "되돌릴 저장이 없습니다.");
+});
+
+Deno.test("주간 기록 움직임: 409 충돌이면 표를 다시 받음 · 연결 끊김은 보관 후 다시 보내기 · 늦게 온 앞 반 응답은 버림", async () => {
+  let mode = "conflict";
+  const S = fakeServer({
+    weekStatus: () => ST, weekSheet: (b) => ({ ...SHEET("C", 5), cell: { ...SHEET("C").cell!, class_id: b.class_id as number } }),
+    recordSave: (b) => {
+      if (mode === "conflict") throw Object.assign(new Error("이 칸을 그사이 다른 분이 C(으)로 바꿨습니다."), { code: "cell_conflict", status: 409 });
+      if (mode === "offline") throw Object.assign(new Error("연결 끊김"), { code: "network", status: 0 });
+      return { ok: true, ver: 9, value: b.value };
+    },
+  });
+  const c = weekCtl(deps(S.calls));
+  await c.open(9, META);
+  await c.editRec("a|hw", "B");
+  eq(S.log.slice(2).map((x) => x[0]), ["recordSave", "weekSheet"], "충돌 → 다시 받기");
+  eq([c.st.rec.get("a|hw").shown, c.st.rec.get("a|hw").conflict, c.st.saved], ["C", null, "failed"]);
+  ok(c.st.note.includes("그사이 다른 분이"));
+  mode = "offline";
+  await c.editRec("a|hw", "D");
+  eq([c.st.rec.get("a|hw").shown, c.st.rec.get("a|hw").held, c.st.saved], ["D", true, "failed"]);
+  mode = "ok";
+  await c.retryAll();
+  eq([S.log.at(-1)![1].value, S.log.at(-1)![1].from, c.st.rec.get("a|hw").held, c.st.saved], ["D", "C", false, "saved"]);
+  // 늦게 온 응답: 반 1 응답이 반 2 응답보다 늦게 와도 반 2 표가 남는다
+  const slow: { cls: number; r: (v: unknown) => void }[] = [];
+  const S2 = fakeServer({ weekStatus: () => ST, weekSheet: (b) => new Promise((r) => slow.push({ cls: b.class_id as number, r })) });
+  const c2 = weekCtl(deps(S2.calls));
+  const o = c2.open(9, META);
+  await new Promise((r) => setTimeout(r, 0));
+  const p1 = c2.setClass(1);
+  const p2 = c2.setClass(2);
+  const sheetOf = (cls: number) => ({ ...SHEET(cls === 1 ? "B" : "A"), cell: { ...SHEET("A").cell!, class_id: cls } });
+  eq(slow.map((x) => x.cls), [2, 1, 2], "여는 받기(반 2) · 반 1 · 반 2");
+  slow[2].r(sheetOf(2)); await p2;
+  slow[1].r(sheetOf(1)); slow[0].r(sheetOf(2)); await p1; await o;
+  eq(c2.st.sheet?.cell?.class_id, 2);
+});
+
+Deno.test("주간 기록 움직임: 복습 충돌 고르기 · 항목별 · 입력 현황 칸 누르면 그 반·주의 이번 주", async () => {
+  let rv = { score: 60 as number | null, state: "응시" };
+  const S = fakeServer({
+    weekStatus: () => ST, weekSheet: () => SHEET("A"),
+    reviewSave: (b) => {
+      const f = b.from as { score: number | null; state: string };
+      if (f.score !== rv.score || f.state !== rv.state) return { ok: true, conflict: true, ver: 3, ...rv };
+      rv = { score: (b.score ?? null) as number | null, state: b.state as string }; return { ok: true, ver: 4, ...rv };
+    },
+    weekItemGrid: () => ({ ok: true, item: "hw", cols: [{ week: W[1], session_id: 50 }], rows: [{ student: stu("a", "가학생"), member: [true], paused: [false], values: ["A"], vers: [1], score: 100 }] }),
+  });
+  const c = weekCtl(deps(S.calls));
+  await c.open(9, META);
+  await c.editReview("a|1", "85");
+  eq(S.log.at(-1), ["reviewSave", { term_id: 9, subject_id: 7, class_id: 2, session_id: 50, student_id: "a", no: 1, score: 85, state: "응시", from: { score: null, state: "응시" } }]);
+  eq(c.st.rev.get("a|1").conflict, { mine: { score: 85, state: "응시" }, theirs: { score: 60, state: "응시" } });
+  await c.resolveReview("a|1", "mine");
+  eq([S.log.at(-1)![1].from, rv], [{ score: 60, state: "응시" }, { score: 85, state: "응시" }]);
+  await c.editReview("a|1", "101");
+  eq(c.st.bad.get("a|1"), "점수는 0~100 입니다.");
+  await c.setItem("hw");
+  eq([S.log.at(-1)![0], S.log.at(-1)![1].item, c.st.view], ["weekItemGrid", "hw", "item"]);
+  await c.setView("status");
+  eq(S.log.at(-1)![0], "weekStatus");
+  await c.openCell(1, 7, 11);
+  eq([c.st.view, c.st.pick, S.log.at(-1)], ["week", { termId: 9, classId: 1, subjectId: 7, weekId: 11 }, ["weekSheet", { term_id: 9, class_id: 1, subject_id: 7, week_id: 11 }]]);
 });

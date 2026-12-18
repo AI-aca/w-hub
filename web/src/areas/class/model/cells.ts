@@ -116,4 +116,6 @@ export class CellBook<V> {
   }
   /** 저장 중이거나 못 보낸 칸 수(창 닫기 경고·저장 표시) */
   get busy(): number { return [...this.m.values()].filter((c) => c.pending || c.held).length; }
+  /** 못 보낸 칸 열쇠(다시 보내기) */
+  heldKeys(): string[] { return [...this.m].filter(([, c]) => c.held && !c.pending).map(([k]) => k); }
 }
