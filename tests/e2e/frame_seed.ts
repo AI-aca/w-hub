@@ -1,6 +1,8 @@
 // 공용 틀 사진·화면 점수표(항목 117)가 같이 쓰는 가상 자료: 시험 DB 에만 넣는다(실서버에 아무것도 보내지 않음).
 //   FRAME_SEED=1 이면 시험 DB 를 지우고 click_audit_seed 보통 자료를 넣는다(작업공간·센터 이름도 가상 이름으로). 아니면 앞서 적어 둔 ws.json 을 읽는다.
 //   FRAME_ADM=1 이면 생기부 목록에 값이 있는 줄·없는 줄이 섞이게 가상 학생을 더 넣는다.
+//   FRAME_EXTRA_SQL = 저장소 밖 SQL 파일 경로(있으면 시험 DB 에 더 넣음) — 사진을 AI 키가 있는 상태로 찍을 때 가짜 키 값·지어낸 지시문을 넣는 데 씀.
+//   그 값은 시험 DB 에만 두고 저장소에 넣지 않는다(총괄 12-19).
 import { readFileSync, writeFileSync } from "node:fs";
 import type { APIRequestContext } from "@playwright/test";
 import { resetDb } from "./fixtures";
@@ -34,6 +36,7 @@ export async function frameWs(request: APIRequestContext, out: string): Promise<
     const { owner, me } = await seedBase(request);
     const n: J = await seedNormal(request, owner, me);
     sql(`update core.workspaces set name = case when id = '${n.wsA}' then '작업공간 A' else '작업공간 B' end; update org.centers set name = '센터 ' || id`);
+    if (process.env.FRAME_EXTRA_SQL) sql(readFileSync(process.env.FRAME_EXTRA_SQL, "utf8").replaceAll("{{wsA}}", n.wsA as string));
     ws = { A: n.wsA, B: n.wsB };
     writeFileSync(`${out}/ws.json`, JSON.stringify(ws));
   } else ws = JSON.parse(readFileSync(`${out}/ws.json`, "utf8"));

@@ -1,7 +1,9 @@
 // 화면 점수표 측정(항목 117): 고른 화면을 폭 1707 · 390 에서 열어 그려진 화면의 계산된 값을 모은다(ui_probe.ts). 점수는 tools/ui-score.mjs 가 매긴다.
 //   UI_SCORE_OUT 이 있을 때만 돈다(npm run ui-score 가 넣음). 화면 = UI_SCORE_SCREENS '이름=작업공간열쇠/주소꼬리' 쉼표 목록 · 폭 = UI_SCORE_WIDTHS.
 //   가상 자료는 frame_seed(FRAME_SEED · FRAME_ADM)와 같다. 계정 = 원장(가상). UI_SCORE_ONE=1 이면 센터 하나만 맡은 가상 계정.
-import { mkdirSync, writeFileSync } from "node:fs";
+//   작업공간 열쇠(ws.json)는 UI_SCORE_BASE(판 폴더들을 담는 폴더)에 둔다 — 판마다 새 폴더를 만들므로.
+//   더 재는 것(12-19): 없애라고 하신 이름(docs/ui-score/없앤이름.json)이 화면 글자에 있나 · 지우는 동작을 누르면 묻는가(묻고 나면 취소).
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { loginAs, prepare } from "./fixtures";
 import { OWNER } from "./click_audit_seed";
@@ -13,11 +15,15 @@ test.skip(!OUT, "UI_SCORE_OUT 이 있을 때만(npm run ui-score)");
 test.setTimeout(20 * 60_000);
 const WIDTHS = (process.env.UI_SCORE_WIDTHS ?? "1707,390").split(",").map(Number);
 const H: Record<number, number> = { 1707: 960, 390: 844, 1920: 1080, 1440: 900 };
+const PARTS: [string, string][] = [["주된 단추", "main .hrow .btn.pri"], ["보통 단추", "main .btn:not(.pri):not(.qc):not(:disabled)"], ["글 링크", "main :is(a.lnk, button.lnk)"],
+  ["고르기", "main .cond select"], ["알약", "main .chip"], ["거름 알약", "main .qchips"], ["센터 표시", "main .hctr"], ["표 머리", "main table thead tr"], ["표 줄", "main table tbody tr:has(td + td + td)"],
+  ["왼쪽 묶음", "aside.side .sgrp"]];
+const GONE: { name: string; where: "top" | "all"; re?: string }[] = JSON.parse(readFileSync("docs/ui-score/없앤이름.json", "utf8")).names;
 const SCREENS = (process.env.UI_SCORE_SCREENS ?? "home=A/home,record=A/record,naesin=A/naesin/input").split(",").map((s) => s.split("="));
 
 test("화면 점수표 측정", async ({ page, request }) => {
   mkdirSync(OUT, { recursive: true });
-  const ws = await frameWs(request, OUT);
+  const ws = await frameWs(request, process.env.UI_SCORE_BASE ?? OUT);
   const who = process.env.UI_SCORE_ONE ? await oneCenter(request, ws.A as string) : OWNER;
   await page.setViewportSize({ width: 1440, height: 900 });
   await prepare(page);
@@ -31,6 +37,7 @@ test("화면 점수표 측정", async ({ page, request }) => {
       const [k, ...rest] = tail.split("/");
       await page.goto(`/#/${ws[k]}/${rest.join("/")}`);
       await expect(page.locator("main.main .loading, main.main[aria-busy=true]")).toHaveCount(0, { timeout: 20_000 }).catch(() => {});
+      await page.mouse.move(-10, -10); // 사진에 마우스 올림 모양이 남지 않게(마우스를 창 밖으로)
       await page.waitForTimeout(700);
       mkdirSync(`${OUT}/shots`, { recursive: true });
       const shot = `${OUT}/shots/${name}-${w}.png`;
@@ -53,8 +60,46 @@ test("화면 점수표 측정", async ({ page, request }) => {
         await page.waitForTimeout(200);
         if (page.url() !== before) { await page.goto(before); await page.waitForTimeout(700); }
       }
-      raw[`${name}@${w}`] = { ...probe, helps, shot };
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur()); // 다음 화면 사진에 초점 테두리가 남지 않게
+      await page.mouse.move(-10, -10); // 마우스 올림 모양도 남지 않게
+      // 점검 그림 재료: 화면마다 같은 종류 요소 하나씩 잘라 둔다(주된 단추 · 보통 단추 · 글 링크 · 고르기 · 알약 · 거름 알약 · 센터 표시 · 표 머리 · 표 줄 · 왼쪽 묶음)
+      mkdirSync(`${OUT}/parts`, { recursive: true });
+      for (const [k, css] of PARTS) {
+        const el = page.locator(css).first();
+        if (await el.count() && await el.isVisible()) await el.screenshot({ path: `${OUT}/parts/${w}-${k}-${name}.png` }).catch(() => {});
+      }
+      // 없애라고 하신 이름(G): 위 띠·왼쪽·본문에 보이는 글자 그대로 찾음
+      const seen = { all: await page.locator("body").innerText(), top: await page.locator("header.top").innerText().catch(() => "") };
+      const forbidden = GONE.filter((g) => (g.re ? new RegExp(g.re, "u").test(seen[g.where]) : seen[g.where].includes(g.name))).map((g) => g.name);
+      // 지우는 동작을 누르면 묻는가(C): 처음 보이는 지우는 단추를 눌러 확인 창(dialog) 또는 브라우저 확인이 뜨는지 보고 취소
+      let delAsk: { sel: string; asked: boolean; how: string } | null = null;
+      const del = page.locator("main :is(button, a[href]):not([disabled])").filter({ hasText: /(삭제|지우기|없애기)\s*$/ }).first();
+      if (await del.count() && await del.isVisible()) {
+        let how = "";
+        const onDlg = (d: { dismiss: () => Promise<void> }) => { how = "브라우저 확인"; void d.dismiss(); };
+        page.once("dialog", onDlg);
+        const label = (await del.innerText()).trim();
+        await del.click();
+        await page.waitForTimeout(400);
+        if (await page.locator("dialog[open]").count()) { how = "확인 창"; await page.keyboard.press("Escape"); await page.waitForTimeout(200); }
+        page.off("dialog", onDlg);
+        delAsk = { sel: label, asked: !!how, how };
+        await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      }
+      raw[`${name}@${w}`] = { ...probe, helps, shot, route: rest.join("/"), forbidden, delAsk };
     }
   }
   writeFileSync(`${OUT}/raw.json`, JSON.stringify(raw, null, 1));
+  // 점검 그림: 폭마다 한 장 — 줄 = 요소 종류, 칸 = 화면. 같은 종류가 화면끼리 같은 꼴인지 눈으로 견줌
+  const names = SCREENS.map(([n]) => n);
+  for (const w of WIDTHS) {
+    const cell = (k: string, n: string) => existsSync(`${OUT}/parts/${w}-${k}-${n}.png`)
+      ? `<td><div class=c><img src="data:image/png;base64,${readFileSync(`${OUT}/parts/${w}-${k}-${n}.png`).toString("base64")}"></div></td>` : "<td class=x>없음</td>";
+    const doc = `<meta charset=utf-8><style>body{font:14px sans-serif;margin:16px;background:#fff}td,th{border:1px solid #ccc;padding:8px;vertical-align:top}.c{max-width:560px;overflow:hidden}img{display:block}.x{color:#999}</style>
+      <h3>점검 그림 ${w}px — 같은 종류 요소를 화면끼리</h3><table><tr><th></th>${names.map((n) => `<th>${n}</th>`).join("")}</tr>
+      ${PARTS.map(([k]) => `<tr><th>${k}</th>${names.map((n) => cell(k, n)).join("")}</tr>`).join("")}</table>`;
+    await page.setViewportSize({ width: 1800, height: 900 });
+    await page.setContent(doc);
+    await page.screenshot({ path: `${OUT}/compare-${w}.png`, fullPage: true });
+  }
 });

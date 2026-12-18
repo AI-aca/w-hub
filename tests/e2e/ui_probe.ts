@@ -1,7 +1,7 @@
 // 화면 점수표(항목 117 — 기준 A~G 를 기계로 잼)의 측정 함수: 실제 브라우저에 그려진 화면의 계산된 값을 모은다(소스 규칙을 읽지 않는다).
 //   page.evaluate(uiProbe) 로 페이지 안에서 돈다 — 바깥 이름을 쓰지 않는다. 점수 계산은 tools/ui-score-calc.mjs.
-//   모으는 것: 누르는 것·고르기·알약의 모양(A) · 머리·카드·안내의 글자와 갈 곳(B) · 글자 없는 누르는 것·눌리는 듯한 것(C) ·
-//   표 칸마다 머리·내용 맞춤(D) · 머리의 채운 단추(E) · 빈 곳·칸 사이 간격(F) · 글자 크기(T) · 가로 넘침·글자 잘림(즉시 불합격).
+//   모으는 것: 모양(A) · 글자와 갈 곳(B) · 글자 없는/눌리는 듯한 것(C) · 표 맞춤(D) · 채운 단추(E) · 빈 곳·간격(F) · 글자 크기(T) · 넘침·잘림(즉시). 12-19 더함(총괄 판정을 기계로):
+//   같은 수 · 지우는 동작 · 환경 알림 · 칸 속 꼴/자리/누르는 것 수/정보 덩이/빈 칸 · 거름 묶음 · 줄·띠 빈 폭 · 줄 하나 묶음 · 줄 안 거리 · 빈 면 · 고르기 폭 · 올림·초점 남음.
 export interface ProbeOut { [k: string]: unknown }
 
 export function uiProbe(): ProbeOut {
@@ -25,6 +25,8 @@ export function uiProbe(): ProbeOut {
     return ((el as HTMLElement).innerText ?? el.textContent ?? "").replace(/\s+/g, " ").trim();
   };
   const hasWord = (s: string) => /[가-힣A-Za-z0-9]/.test(s);
+  // 지우는 동작: 글자가 삭제·지우기·없애기로 끝나거나 data-del 이 붙은 것(되돌릴 수 없는 일 — 다른 누르는 것과 다른 한 모양이어야 함)
+  const isDel = (el: Element) => el.matches("[data-del]") || /(삭제|지우기|없애기)$/.test(words(el));
 
   // ── 누르는 것·고르기·알약 모양(A) · 글자 없는 것(C)
   const controls: unknown[] = [], nameless: unknown[] = [];
@@ -43,7 +45,8 @@ export function uiProbe(): ProbeOut {
   };
   for (const el of document.querySelectorAll("main a[href], main button, main select, main input, main textarea, main [role=button], main [role=tab]")) {
     if (!vis(el) || inDialog(el)) continue;
-    const s = cs(el), k = kindOf(el);
+    const s = cs(el), k0 = kindOf(el);
+    const k = isDel(el) && !["select", "select-cell", "input", "input-cell", "toggle"].includes(k0) ? (el.closest("table") ? "del-row" : "del") : k0;
     const r = el.getBoundingClientRect();
     const dis = (el as HTMLButtonElement).disabled === true || el.getAttribute("aria-disabled") === "true";
     controls.push({ kind: k, sel: sel(el), dis, h: Math.round(r.height), radius: px(s.borderTopLeftRadius), fs: px(s.fontSize), fw: s.fontWeight,
@@ -114,6 +117,31 @@ export function uiProbe(): ProbeOut {
     if (Math.abs(l - rt) <= 6) return "center";
     return l < rt ? "left" : "right";
   };
+  // 칸 속 요소 종류(글 · 알약 · 링크 · 단추 · 입력칸) — 한 칸 안에서 줄마다 같은 꼴인가(기준 1)
+  const cellKind = (c: Element): string => {
+    const ks = new Set<string>();
+    for (const e of c.querySelectorAll("input:not([type=hidden]), select, textarea")) if (vis(e)) ks.add(e.matches("[type=checkbox]") ? "체크" : "입력칸");
+    for (const e of c.querySelectorAll("a[href], button")) if (vis(e)) ks.add(isDel(e) ? "지우기" : e.matches(".btn, [role=button]") ? "단추" : "링크");
+    for (const e of c.querySelectorAll(".chip")) if (vis(e) && !e.closest("a,button")) ks.add("알약");
+    const w = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) {
+      const pe = n.parentElement;
+      if (!(n.textContent || "").trim() || !pe || !vis(pe) || pe.closest("a,button,.chip,select,option,label,input,textarea")) continue;
+      ks.add("글"); break;
+    }
+    return [...ks].sort().join("+");
+  };
+  // 한 칸 안의 누르는 것 수 · 정보 덩이 수(누르는 것 밖 글: 따로 된 글 요소, 또는 한 글 안 ' · ' 로 이은 것)
+  const ctlCount = (c: Element) => [...c.querySelectorAll("a[href], button, select, input:not([type=hidden]), textarea")].filter((e) => vis(e) && !e.parentElement?.closest("a,button")).length;
+  const infoUnits = (c: Element): string[] => {
+    const out: string[] = [];
+    const w = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) {
+      const pe = n.parentElement, t = (n.textContent || "").trim();
+      if (t && pe && vis(pe) && !pe.closest("a,button,select,option,input,textarea")) out.push(...t.split(/\s·\s/).map((x) => x.trim()).filter(Boolean));
+    }
+    return out;
+  };
   const tables: unknown[] = [];
   for (const t of document.querySelectorAll<HTMLTableElement>("main table")) {
     if (!vis(t) || inDialog(t) || t.closest(".rp-page") || t.matches(".rp-t")) continue;
@@ -128,8 +156,25 @@ export function uiProbe(): ProbeOut {
       const th = head.cells[i];
       const al: Record<string, number> = {};
       let l = Infinity, r = -Infinity, wrap = false, multi = 0;
+      const kinds: Record<string, number> = {}, pos: Record<string, number[]> = {}, acts = new Set<string>();
+      let many = 0, two = 0, blank = 0;
+      const twoEx: string[] = [];
       for (const row of body) {
         const c = row.cells[i];
+        if (ctlCount(c) > 1) many++;
+        const iu = infoUnits(c);
+        if (iu.length > 1) { two++; if (twoEx.length < 3) twoEx.push(iu.join(" | ")); }
+        if (!iu.length && !ctlCount(c)) blank++;
+        const ck = cellKind(c);
+        if (ck) kinds[ck] = (kinds[ck] ?? 0) + 1;
+        const cl = c.getBoundingClientRect().left;
+        for (const e of c.querySelectorAll("a[href], button, .chip")) {
+          if (!vis(e) || e.parentElement?.closest("a,button")) continue;
+          const tx = words(e);
+          if (!tx) continue;
+          (pos[`${e.tagName.toLowerCase()} "${tx}"`] ??= []).push(Math.round(e.getBoundingClientRect().left - cl));
+          if (e.matches("a[href], button")) acts.add(tx);
+        }
         if (c.hasAttribute("data-wrap")) wrap = true;
         const a = alignOf(c);
         if (a) al[a] = (al[a] ?? 0) + 1;
@@ -140,7 +185,10 @@ export function uiProbe(): ProbeOut {
       }
       lo.push(l); hi.push(r);
       const td = Object.entries(al).sort((a, b) => b[1] - a[1]);
-      cols.push({ i, head: words(th), thAlign: alignOf(th) || (th.textContent?.trim() ? "" : "empty"), tdAlign: td[0]?.[0] ?? "", tdMixed: td.length > 1 ? al : null, wrap, multi });
+      // 같은 글자 요소의 가로 자리(칸 왼쪽에서) 편차: 같은 것은 줄마다 같은 자리(기준 1·4)
+      const xDev = Object.entries(pos).filter(([, xs]) => xs.length > 1).map(([key, xs]) => ({ key, range: Math.max(...xs) - Math.min(...xs), n: xs.length })).filter((x) => x.range > 0);
+      cols.push({ i, head: words(th), thAlign: alignOf(th) || (th.textContent?.trim() ? "" : "empty"), tdAlign: td[0]?.[0] ?? "", tdMixed: td.length > 1 ? al : null, wrap, multi, kinds, xDev, acts: [...acts],
+        many, two, twoEx, blank });
     }
     const gaps: number[] = [];
     for (let i = 1; i < n; i++) if (isFinite(lo[i]) && isFinite(hi[i - 1])) gaps.push(Math.round(lo[i] - hi[i - 1]));
@@ -215,8 +263,8 @@ export function uiProbe(): ProbeOut {
   // 왼쪽 목록: 묶음 제목과 메뉴 줄의 글자 크기·굵기·색(구별되는가)
   const g0 = [...document.querySelectorAll("aside.side .grp")].find(vis), i0 = [...document.querySelectorAll("aside.side .item:not(.on)")].find(vis);
   const st = (el?: Element) => el ? { fs: px(cs(el).fontSize), fw: cs(el).fontWeight, color: cs(el).color, opacity: cs(el).opacity } : null;
-  const side = { grp: st(g0), item: st(i0) };
-  const hasCenter = !!document.querySelector("main .head .hctr");
+  const sv = [...document.querySelectorAll("aside.side .s2 .item")].filter(vis).pop(), s3 = [...document.querySelectorAll("aside.side .s3, aside.side")].find(vis), sideEl = document.querySelector("aside.side");
+  const side = { grp: st(g0), item: st(i0), /* 왼쪽 목록 빈 면(총괄 12-19 (4)): 가운데 마지막 줄 아래 ~ 아래 칸 위 / 판 높이 % */ blank: sv && s3 && sideEl && vis(sideEl) ? Math.round(((s3.matches(".s3") && vis(s3) ? s3.getBoundingClientRect().top : sideEl.getBoundingClientRect().bottom) - sv.getBoundingClientRect().bottom) / sideEl.getBoundingClientRect().height * 100) : 0 };
   // 경로 글의 마지막 마디와 화면 제목
   const crumbEl = [...document.querySelectorAll("main .head .crumb")].find(vis), h1 = [...document.querySelectorAll("main .head h1")].find(vis);
   const crumb = { last: crumbEl ? words(crumbEl).split("›").pop()!.trim() : "", title: h1 ? words(h1) : "" };
@@ -236,9 +284,117 @@ export function uiProbe(): ProbeOut {
     if (kids.length < 2 || p.closest("table")) continue;
     const cls = kids[0].className;
     if (!cls || typeof cls !== "string" || !kids.every((k) => k.className === cls)) continue;
-    const sig = (k: Element) => [...k.children].filter(vis).map((c) => c.tagName.toLowerCase() + "." + [...c.classList].join(".")).join(" ");
+    // 속 구성 = 보이는 자식 종류의 모임(같은 종류가 몇 개인지는 보지 않음 — 담는 칸(단)의 묶음 수 차이는 구성 차이가 아님)
+    const sig = (k: Element) => [...new Set([...k.children].filter(vis).map((c) => c.tagName.toLowerCase() + "." + [...c.classList].join(".")))].join(" ");
     const sigs = [...new Set(kids.map(sig))];
     if (sigs.length > 1) sets.push({ sel: sel(p), cls, sigs });
   }
-  return { w: innerWidth, side, hasCenter, crumb, marks, sets, controls, nameless, looksPress, texts, hrefs, tables, pri, priOut, blanks, sizes, small, clipped, overflowX };
+  // 같은 수(B): 제목 줄 글 · 고르기의 보이는 값 · 알약 · 숫자 카드 · 진행 판 · 카드 덧글에 나온 수(표 안은 뺌). 날짜·학년도·학년·학기처럼 이름의 일부인 수는 뺌
+  const nums: unknown[] = [];
+  const NUM_SRC: [string, string][] = [["제목 줄", "main .head .hrow :is(.hcount, .hchips > *, .note)"], ["고르기", "main select"], ["알약", "main :is(.chip, .qchips button, button.qc)"],
+    ["숫자 카드", "main :is(.kpi .v, .kpi .s, .pg .pg-v, .pg .pg-s)"], ["카드 덧글", "main .card > .ch .note"]];
+  for (const [src, css] of NUM_SRC) for (const el of document.querySelectorAll(css)) {
+    if (!vis(el) || inDialog(el) || el.closest("table") || el.closest(".hctr")) continue;
+    const t = el.matches("select") ? ((el as HTMLSelectElement).selectedOptions[0]?.textContent ?? "").replace(/\s+/g, " ").trim() : words(el);
+    const clean = t.replace(/\d{1,4}-\d{1,2}(-\d{1,2})?/g, " ").replace(/\d+(?=\s*(학년도|학년|년|월|일|학기|차|회|시|분|등급|번째|위|과목))/g, " ");
+    for (const m of clean.matchAll(/\d[\d,.]*/g)) nums.push({ n: m[0].replace(/,/g, "").replace(/\.$/, ""), src, sel: sel(el), text: t });
+  }
+  // 묶음 머리의 수(표의 묶음 줄 · 홈 할 일 묶음 머리): 이름표가 같은 수만 같은 수 규칙에 넣음(총괄 12-19 — 이름표가 다르면 서로 다른 것을 센 수)
+  for (const el of document.querySelectorAll("main table tbody tr, main .ht-h")) {
+    if (!vis(el) || inDialog(el) || (el.matches("tr") && (el as HTMLTableRowElement).cells.length !== 1)) continue;
+    const t = words(el);
+    for (const m of t.replace(/\d{1,4}-\d{1,2}(-\d{1,2})?/g, " ").matchAll(/\d[\d,.]*/g)) nums.push({ n: m[0].replace(/,/g, ""), src: "묶음 머리", sel: sel(el), text: t });
+  }
+  // 환경 알림(시험 환경 때문에 뜬 것 — AI 키 없음 등): 뜬 채로는 막힌 단추를 판정할 수 없음 → 잴 수 없음
+  const env = [...document.querySelectorAll("main [data-ai-block], main [data-env], main .callout")].filter((el) => vis(el) && !inDialog(el) && (el.matches("[data-ai-block], [data-env]") || /키가 아직|서버 설정/.test(words(el))))
+    .map((el) => ({ sel: sel(el), text: words(el) }));
+  // 거름 묶음(B·A): 표·머리 제목 줄·창 밖의 고르기·찾기·켜고 끄기·거름 알약·탭이 머리/본문의 몇 덩이에 나뉘어 있나
+  const fg = new Map<Element, string[]>();
+  for (const el of document.querySelectorAll("main select, main input, main .qchips button, main button.qc, main [role=tab]")) {
+    if (!vis(el) || inDialog(el) || el.closest("table, .hctr, .head .hrow, form, .card")) continue;
+    if (el.matches("input[type=hidden], input[type=file]")) continue;
+    let g: Element = el;
+    while (g.parentElement && !g.parentElement.matches("main .head, main .content, main")) g = g.parentElement;
+    fg.set(g, [...(fg.get(g) ?? []), sel(el)]);
+  }
+  const filters = [...fg].map(([g, l]) => ({ sel: sel(g), n: l.length, list: l.slice(0, 6) }));
+  // 줄·띠(테두리나 바탕이 있는 상자, 본문 폭의 절반 넘게, 높이 24~120) 안의 한쪽 빈 폭(F) — 안쪽 끝 요소가 둘 이상인 것만
+  const strips: unknown[] = [];
+  const mainW = document.querySelector("main .content")?.getBoundingClientRect().width ?? innerWidth;
+  for (const el of document.querySelectorAll("main *")) {
+    if (!vis(el) || inDialog(el) || el.closest("table, button, a, select, .side")) continue;
+    const s = cs(el);
+    if (s.display === "inline" || s.display === "contents" || s.display === "table-row") continue;
+    const r = el.getBoundingClientRect();
+    if (r.width < mainW * 0.5 || r.height > 120 || r.height < 24) continue;
+    const pbg = el.parentElement ? cs(el.parentElement).backgroundColor : "";
+    const boxed = px(s.borderTopWidth) > 0 || (s.backgroundColor !== "rgba(0, 0, 0, 0)" && s.backgroundColor !== pbg);
+    if (!boxed) continue;
+    // 채운 자리 = 안쪽 끝 요소(글자 마디·누르는 것·고르기·입력칸·그림)의 자리를 합침 — 꽉 찬 빈 상자(flex:1)·display:contents 감싸개에 속지 않게
+    const leaves = [...el.querySelectorAll("*")].filter((d) => vis(d) && (d.matches("button, a, select, input, textarea, img, svg") || ([...d.childNodes].some((n) => n.nodeType === 3 && (n.textContent || "").trim()) && !d.closest("button, a, select"))));
+    if (leaves.length < 2) continue;
+    const L = Math.min(...leaves.map((k) => k.getBoundingClientRect().left)), R = Math.max(...leaves.map((k) => k.getBoundingClientRect().right));
+    const inL = r.left + px(s.paddingLeft) + px(s.borderLeftWidth), inR = r.right - px(s.paddingRight) - px(s.borderRightWidth), inW = inR - inL;
+    if (inW <= 0) continue;
+    strips.push({ sel: sel(el), left: Math.round(((L - inL) / inW) * 100), right: Math.round(((inR - R) / inW) * 100), w: Math.round(r.width) });
+  }
+  // 왼쪽 목록: 줄이 하나뿐인 묶음의 제목(B — 제목이 줄 하나를 되풀이)
+  const sideOne = [...document.querySelectorAll("aside.side .sgrp")].filter((g) => vis(g) && g.querySelector(".grp") && [...g.querySelectorAll("a.item, .item")].filter(vis).length === 1)
+    .map((g) => ({ sel: sel(g), title: words(g.querySelector(".grp")!) }));
+  // 고르기 안 글자 잘림(즉시 불합격, 총괄 12-19): 고른 값 글자 폭이 고르기 안쪽 폭(양옆 안 여백 뺌)보다 넓으면
+  const cv = document.createElement("canvas").getContext("2d")!;
+  for (const el of document.querySelectorAll<HTMLSelectElement>("main select, aside select, header select")) {
+    if (!vis(el) || inDialog(el)) continue;
+    const s = cs(el), tx = (el.selectedOptions[0]?.textContent ?? "").trim();
+    cv.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+    const need = Math.ceil(cv.measureText(tx).width), room = Math.floor(el.clientWidth - px(s.paddingLeft) - px(s.paddingRight));
+    if (tx && need > room + 1) clipped.push({ sel: sel(el), sw: need, cw: room, what: "고르기" });
+  }
+  // 줄 안 정보와 그 줄의 누르는 것 사이 거리(총괄 12-19 (5)): 누르는 줄(글이 둘 이상인 링크·단추) · 누르는 것이 든 가로 줄(높이 64 아래)에서
+  //   한 줄로 놓인 덩이(글 요소·누르는 것) 사이 가장 큰 틈. 표 · 머리 제목 줄 · 조건 줄은 뺌(따로 잼)
+  const rowGaps: unknown[] = [];
+  const unitsOf = (row: Element): DOMRect[] => {
+    const us: DOMRect[] = [];
+    for (const d of row.querySelectorAll("*")) {
+      if (!vis(d)) continue;
+      const own = [...d.childNodes].some((n) => n.nodeType === 3 && (n.textContent || "").trim());
+      const ctl = d.matches("a[href], button, select, input") && d !== row;
+      if (ctl || (own && !d.parentElement?.closest("a[href], button, select") ) || (own && d.parentElement?.closest("a[href], button") === row)) us.push(d.getBoundingClientRect());
+    }
+    return us;
+  };
+  for (const row of document.querySelectorAll("main a[href], main button, main li, main .row")) {
+    if (!vis(row) || inDialog(row) || row.closest("table, .head, .cond, .qchips, .seg, [role=tablist]")) continue;
+    const r = row.getBoundingClientRect();
+    if (r.height > 64 || r.width < 300 || (!row.matches("a[href], button") && !row.querySelector("a[href], button"))) continue;
+    const us = unitsOf(row).filter((u) => u.width > 0 && u.top < r.top + r.height / 2 + 12 && u.bottom > r.top + r.height / 2 - 12).sort((a, b) => a.left - b.left);
+    if (us.length < 2) continue;
+    let gap = 0;
+    for (let i = 1; i < us.length; i++) gap = Math.max(gap, Math.round(us[i].left - Math.max(...us.slice(0, i).map((u) => u.right))));
+    rowGaps.push({ sel: sel(row), gap });
+  }
+  // 화면에서 빈 면(총괄 12-19 (8)): 본문 내용의 맨 아래에서 창 아래 끝까지 빈 높이(본문이 창보다 짧을 때만)
+  const ct = document.querySelector("main .content");
+  let screenBlank = 0;
+  if (ct && document.documentElement.scrollHeight <= innerHeight + 1) {
+    let bottom = ct.getBoundingClientRect().top;
+    for (const d of ct.querySelectorAll("*")) if (vis(d) && !d.children.length && ((d.textContent || "").trim() || d.matches("img,svg,input,select,button,canvas"))) bottom = Math.max(bottom, d.getBoundingClientRect().bottom);
+    const top = ct.getBoundingClientRect().top;
+    screenBlank = Math.round(((innerHeight - bottom) / Math.max(1, innerHeight - top)) * 100);
+  }
+  // 같은 줄 고르기 칸 폭 가짓수(총괄 12-19 (10)): 조건 줄 · 머리의 고르기를 줄(같은 높이)마다 묶어 폭이 몇 가지인지
+  const selRows = new Map<number, Set<number>>();
+  for (const el of document.querySelectorAll("main .cond select, main .head select")) {
+    if (!vis(el) || el.closest(".hctr")) continue;
+    const r = el.getBoundingClientRect(), k = Math.round(r.top / 8); (selRows.get(k) ?? selRows.set(k, new Set()).get(k)!).add(Math.round(r.width));
+  }
+  const selWidths = [...selRows.values()].filter((ws) => ws.size > 1).map((ws) => [...ws]);
+  // 찍은 화면에 마우스 올림 · 초점 꼴이 남았나(총괄 12-19 (6))
+  const hov = [...document.querySelectorAll(":hover")].pop(), hoverLeft = hov && hov.closest("a[href], button, select, input, tr, [role=button], [role=tab]") && hov.closest("main, aside.side, header.top") ? sel(hov.closest("a[href], button, select, input, tr, [role=button], [role=tab]")!) : "";
+  const fe = document.activeElement, focusLeft = fe && fe !== document.body && fe.matches(":focus-visible") ? sel(fe) : "";
+  // 보는 사람에 맞지 않는 말(G, 총괄 12-19 (10)): 화면 글에서 원장님이 할 일을 남 얘기처럼 적은 말("원장님이 …에 넣으면"). "원장님께 말씀해 주세요"(누구에게 말할지)는 맞는 말이라 뺌
+  const whoWords = [...document.querySelectorAll("header.top *, aside.side *, main *")].filter((el) => vis(el) && !inDialog(el) && [...el.childNodes].some((n) => n.nodeType === 3 && /원장님이\s/.test(n.textContent || "")))
+    .map((el) => ({ sel: sel(el), text: words(el) }));
+  return { w: innerWidth, side, hasCenter: !!document.querySelector("main .head .hctr"), crumb, marks, sets, controls, nameless, looksPress, texts, hrefs, tables, pri, priOut, blanks, sizes, small, clipped, overflowX,
+    nums, env, filters, strips, sideOne, whoWords, rowGaps, screenBlank, selWidths, hoverLeft, focusLeft };
 }
