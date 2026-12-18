@@ -97,6 +97,7 @@
     "evalScores",
     "focusData",
     "homeData",
+    "homeWeekly",
     "logList",
     "me",
     "mockChanged",

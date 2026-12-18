@@ -533,6 +533,49 @@ Deno.test({ name: "낮음-1: 학기 자료를 한 번만 읽어(termPre) 계산�
   for (const k of [null, 1, 2, 3]) eq(await focusCalc(tx, t, k, pre), await focusCalc(tx, t, k), `집중관리 k=${k}`);
 }});
 
+const homeDefer = async (u: string, ws = "weiz") => ok200(await call({ action: "homeData", token: T[u], ws, weekly: "defer" }));
+const homeWeekly = async (u: string, ws = "weiz") => ok200(await call({ action: "homeWeekly", token: T[u], ws }));
+/** 화면이 할 일: 늦춘 카드 자리에 homeWeekly 카드를 끼우고(키로), 실전특강 할 일은 '승인 대기' 다음에 넣는다 */
+function merged(h: J, w: J): J {
+  const cards = (h.cards as J[]).map((c) => c.defer ? (w.cards as J[]).find((x) => x.key === c.key) ?? c : c);
+  const t = h.todos as J[], at = t.length && t[0].key === "pending" ? 1 : 0;
+  return { ...h, cards, todos: [...t.slice(0, at), ...(w.todos as J[]), ...t.slice(at)] };
+}
+const WK = ["weekly_missing", "weekly_alerts", "weekly_focus"];
+
+Deno.test({ name: "homeWeekly: homeData { weekly: 'defer' } 는 실전특강 세 칸을 자리만(값 없음) 주고, homeWeekly 가 같은 함수로 센 숫자 = 평가 화면 숫자 = 한 번에 받은 홈", ...opts, fn: async () => {
+  await login("wv@test.kr", "보기만강사");
+  ok200(await call({ action: "userSave", token: T.owner, email: "wv@test.kr", status: "approved", memberships: [m("scores_weekly", "viewer"), m("class", "viewer")] }));
+  T.wv = await login("wv@test.kr", "보기만강사");
+  for (const u of ["owner", "cadm", "tw", "wv", "nae", "mk", "none"]) {
+    const full = await home(u), d = await homeDefer(u), w = await homeWeekly(u);
+    const has = (full.cards as J[]).some((c) => WK.includes(c.key));
+    eq((d.cards as J[]).map((c) => c.key), (full.cards as J[]).map((c) => c.key), `${u} 카드 자리·차례 같음`);
+    for (const c of d.cards as J[]) if (WK.includes(c.key)) eq([c.value, c.defer, c.note, c.go], [null, "homeWeekly", "불러오는 중", { menu: "class" }], `${u} ${c.key} 늦춤`);
+    eq((d.todos as J[]).filter((x) => x.key.startsWith("weekly_")), [], `${u} 늦추면 실전특강 할 일 없음`);
+    eq((w.cards as J[]).map((c) => c.key), has ? WK : [], `${u} homeWeekly 카드`);
+    eq(merged(d, w), full, `${u} 합친 결과 = 한 번에 받은 홈(숫자·글·갈 곳·할 일·보기만 표시)`);
+    if (has) {
+      const s = await screenWeekly(u), c = (k: string) => (w.cards as J[]).find((x) => x.key === k)!.value;
+      eq([c("weekly_missing"), c("weekly_alerts"), c("weekly_focus")], [s.none, s.open, s.fn], `${u} homeWeekly 숫자 = 화면`);
+    }
+  }
+  eq((await homeWeekly("wv")).todos.filter((x: J) => !x.view).length, 0, "실전특강 보기만 → 할 일은 모두 보기만");
+  ok((await homeWeekly("wv")).todos.length > 0, "보기만 계정에도 현황은 감");
+  eq((await homeWeekly("tw")).todos.filter((x: J) => x.view).length, 0, "입력 권한 → 할 일");
+  eq((await homeWeekly("ys", "yonsei")).cards, [], "작업공간 B(실전특강 없음) 빈 목록");
+  eq((await call({ action: "homeWeekly", token: T.owner, ws: "nope" })).status, 404, "없는 작업공간");
+  eq((await call({ action: "homeWeekly", ws: "weiz" })).status, 401, "로그인 없이");
+}});
+
+Deno.test({ name: "속도: homeData(실전특강 늦춤)·homeWeekly 따로 — 5회 중앙값", ...opts, fn: async () => {
+  const med = async (f: () => Promise<unknown>) => { await f(); const t: number[] = []; for (let i = 0; i < 5; i++) { const t0 = performance.now(); await f(); t.push(performance.now() - t0); } return Math.round(t.sort((a, b) => a - b)[2]); };
+  const ms: Record<string, number[]> = {};
+  for (const u of ["owner", "cadm", "tw"]) ms[u] = [await med(() => home(u)), await med(() => homeDefer(u)), await med(() => homeWeekly(u))];
+  console.log(`[한 번에 homeData, 늦춘 homeData, homeWeekly] 중앙값 ms ${JSON.stringify(ms)}`);
+  for (const [u, [, d, w]] of Object.entries(ms)) { ok(d < 500, `${u} 늦춘 homeData ${d}ms`); ok(w < 500, `${u} homeWeekly ${w}ms`); }
+}});
+
 Deno.test({ name: "속도: 가상 자료 수천 줄에서 0.5초 안(원장·센터 관리자·담당 강사)", ...opts, fn: async () => {
   const ms: Record<string, number> = {};
   for (const u of ["owner", "cadm", "tw"]) {
