@@ -109,7 +109,7 @@ async function saveSciTrack({ tx, ws, access, me }: Ctx, studentId: string, body
   const year = Number(body.school_year);
   if (!Number.isInteger(year) || year < 2000 || year > 2100) fail("입시 학년도를 확인하세요(예: 2028).");
   const status = body.status === "done" ? "done" : "active";
-  if (status === "active" && s.status !== "active") fail("보관한 학생입니다. 보관을 풀면 입시에 등록할 수 있습니다.", 409, "archived"); // 새 등록·다시 관리만 막음(입시 목록은 보관 아닌 학생만 — #220 검수 5), 끝냄은 받음. 여러 명 등록의 existing_id 줄도 여기를 탐
+  if (status === "active" && (await tx`select status from people.students where id = ${s.id} for share`)[0]?.status !== "active") fail("보관한 학생입니다. 보관을 풀면 입시에 등록할 수 있습니다.", 409, "archived"); // 새 등록·다시 관리만 막음(입시 목록은 보관 아닌 학생만 — #220 검수 5), 끝냄은 받음. 여러 명 등록의 existing_id 줄도 여기를 탐. 줄을 잠그고 지금 상태로 봄(보관과 차례 — lib/student_live.ts)
   // 새로 등록할 때의 구분(작업공간 A · 검수 낮음 3 — 한 명·여러 명 등록이 같은 선택): 입시 관리(기본) / 생기부 분석만(입시 칸을 꺼진 채로 만듦)
   const admWork = body.adm_work === undefined || body.adm_work === "manage" ? "manage" : body.adm_work === "record" ? "record" : fail("입시 구분은 입시 관리·생기부 분석만 중에서 고르세요.");
   // 학생 화면에서 '학년도'는 입시 학년도에만 쓴다(검수 M-2) — 변경 기록에도 '입시 N학년도'로 남긴다

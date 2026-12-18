@@ -165,7 +165,7 @@ export default [
       const ids = (Array.isArray(body.student_ids) ? body.student_ids : []).map((x) => str(x, 40)).filter(Boolean).slice(0, 500);
       if (!ids.length) fail("넣을 학생을 고르세요.");
       const studs = await tx`select s.id::text as id, s.center_id::int as center_id, coalesce(c.name, '') as center from people.students s left join org.centers c on c.id = s.center_id
-                             where s.id::text = any(${ids}) and s.workspace_id = ${ws} and s.status = 'active'`;
+                             where s.id::text = any(${ids}) and s.workspace_id = ${ws} and s.status = 'active' order by s.id for share of s`; // 보관과 차례를 정함(lib/student_live.ts)
       if (studs.length !== new Set(ids).size) fail("작업공간 명부에 없는 학생이 있습니다.");
       let added = 0;
       for (const s of studs) {

@@ -316,4 +316,46 @@ Deno.test({ name: "검수 낮음1·2: 나중에·되돌리기도 변경 기록�
   ok(det.to && det.created && Array.isArray(det.row_ids) && det.row_ids.length === 1, JSON.stringify(det));
 }});
 
+// ── 재확인 낮음 A·B: 보관과 자료 잇기의 차례 ──
+const archivedWithData = async () => (await sql`select count(*)::int as n from class.enrollments e join people.students s on s.id = e.student_id
+  where s.workspace_id = 'weiz' and s.status <> 'active' and s.created_by = 'owner@test.kr'`)[0].n as number;
+// 되돌리기(새 학생 보관) ↔ 반 배정이 같은 순간: 둘 중 하나만 되고, 보관한 학생에 반 배정이 남지 않음.
+//   잠금이 없으면 '세기 → 보관' 사이에 반 배정이 끼어 둘 다 200 이 된다. 매 회 새 학생을 만들어 8회(틈이 짧아 여러 번 겹쳐 봄)
+Deno.test({ name: "검수 재확인 A: 되돌리기와 반 배정이 같은 순간 — 하나만 되고 보관한 학생에 반 배정이 남지 않음", ...opts, fn: async () => {
+  const [co] = await sql`insert into class.courses (workspace_id, name, sort) values ('weiz', '가상확인과정', 90) returning id::int as id`;
+  Q.course = co.id;
+  await race(["mergeUndo", "rosterAdd"], {
+    rounds: 8,
+    setup: async () => {
+      if ((await sql`select status from people.merge_queue where id = ${Q.none}`)[0].status === "open") ok200(await O("mergeDecide", { id: Q.none, kind: "separate" }));
+      const sid = (await sidOf("t4"))!;
+      await sql`delete from class.enrollments where student_id = ${sid}::uuid`;
+      return sid;
+    },
+    calls: [() => O("mergeUndo", { id: Q.none }), (sid) => O("rosterAdd", { course_id: co.id, student_ids: [sid] })],
+    statuses: [200, 409],
+    check: async (rs, sid) => {
+      const [s] = await sql`select status, (select count(*)::int from class.enrollments where student_id = ${sid}::uuid) as n from people.students where id = ${sid}::uuid`;
+      eq([s.status, s.n], rs[0].status === 200 ? ["archived", 0] : ["active", 1], JSON.stringify(rs.map((r) => r.status)));
+      eq(await archivedWithData(), 0);
+    },
+  });
+}});
+
+Deno.test({ name: "검수 재확인 B: 보관한 학생에게 반 배정·입시 등록·모의 응시·내신 줄은 서버가 막음", ...opts, fn: async () => {
+  const sid = await stu("가상보관", cA, "가람중", 2024, "test", 7);
+  await sql`update people.students set status = 'archived' where id = ${sid}::uuid`;
+  const r = await O("rosterAdd", { course_id: Q.course, student_ids: [sid] });
+  eq(r.status, 409, JSON.stringify(r.json));
+  ok(JSON.stringify(r.json).includes("보관한 학생"));
+  eq((await O("studentTrackSave", { student_id: sid, school_year: 2028 })).status, 409, "입시 등록");
+  const [m] = await sql`select id::int as id from assess.assessments where legacy_ref = 'mock.exams:t1'`;
+  ok([400, 409].includes((await O("mockTakerAdd", { id: m.id, student_ids: [sid] })).status), "모의 응시");
+  const [n] = await sql`select id::int as id from assess.assessments where kind = 'naesin' order by id limit 1`;
+  ok([404, 409].includes((await O("naesinRowAdd", { id: n.id, student_id: sid, school_id: 1, grade_at: "중2" })).status), "내신 줄");
+  eq((await sql`select count(*)::int as n from class.enrollments where student_id = ${sid}::uuid`)[0].n, 0);
+  eq((await sql`select count(*)::int as n from people.student_tracks where student_id = ${sid}::uuid`)[0].n, 0);
+  eq((await sql`select count(*)::int as n from assess.attempts where student_id = ${sid}::uuid`)[0].n, 0);
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); jwks.shutdown(); } });

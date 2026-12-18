@@ -18,6 +18,7 @@ import { log } from "./audit.ts";
 import { fail } from "./util.ts";
 import { type Item, loadItems, type Src } from "./merge_review.ts";
 import { attached } from "./merge_refs.ts";
+import { liveStudents } from "./student_live.ts";
 
 export type Kind = "same" | "separate" | "later";
 interface Moved { id: number; aid: number; sid: string | null; tn: string; tno: number }
@@ -124,6 +125,7 @@ export async function decide(tx: Tx, ws: string, id: number, kind: Kind, to: str
     } else {
       if (!it.rows.length && it.source !== "mock") fail("옮길 성적이 없습니다. 새로 불러오세요.", 409, "conflict");
       dec.to = c!.id;
+      await liveStudents(tx, ws, [dec.to!]); // 후보 목록을 읽은 뒤 보관됐으면 막음(줄 잠금)
     }
   } else if (!it.own && it.rows.length) {
     dec.created = await newStudent(tx, [it], by);
@@ -183,7 +185,9 @@ export async function undo(tx: Tx, ws: string, id: number, by: string): Promise<
       });
   }
   if (d!.created) {
-    // 새 학생에 남은 자료(이 건의 줄·별칭은 위에서 되돌림)가 있으면 보관하지 않고 막는다(트랜잭션째 되돌아감)
+    // 새 학생에 남은 자료(이 건의 줄·별칭은 위에서 되돌림)가 있으면 보관하지 않고 막는다(트랜잭션째 되돌아감).
+    // 먼저 학생 줄을 FOR UPDATE 로 잠근다 — 자료를 잇는 쪽(lib/student_live.ts 의 FOR SHARE)과 차례가 정해져, 센 뒤 커밋 전에 끼어들지 못한다
+    await tx`select id from people.students where id = ${d!.created}::uuid for update`;
     const left = await attached(tx, d!.created);
     if (left.length) {
       const oq = (await tx`select id::int as id from people.merge_queue where workspace_id = ${ws} and status = 'done'
