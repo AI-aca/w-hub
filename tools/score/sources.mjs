@@ -13,7 +13,17 @@ export function msgBody(id) {
   inbox ??= JSON.parse(execSync(`orca orchestration inbox --run ${RUN} --full --json --limit 5000`, { encoding: "utf8", maxBuffer: 256 << 20 }));
   return ((inbox.result ?? inbox).messages ?? []).find((m) => m.id === id)?.body ?? null;
 }
-/** 요구 점검 목록 줄 번호(파일에서 셈 — '| 번호 |' 로 시작하는 줄) */
-export function ownerRowNos(rel) {
-  return readFileSync(resolve(REPORTS, rel), "utf8").split(/\r?\n/).flatMap((l) => { const m = /^\|\s*(\d+)\s*\|/.exec(l); return m ? [Number(m[1])] : []; });
+/** 요구 점검 목록 줄 — 번호 · '본 결과' 칸(파일에서 셈: '| 번호 |' 표 줄과 '번호. (날짜)' 목록 줄 — 총괄 msg_bb1aafde0e68 가 1: 54번이 목록 줄로 덧붙음) */
+export function ownerRows(rel) {
+  return readFileSync(resolve(REPORTS, rel), "utf8").split(/\r?\n/).flatMap((l, i) => {
+    const t = /^\|\s*(\d+)\s*\|/.exec(l);
+    if (t) { const c = l.split("|"); return [{ no: Number(t[1]), line: i + 1, seen: (c[c.length - 2] ?? "").trim() }]; }
+    const li = /^(\d+)\.\s*\(\d{4}-\d{2}-\d{2}\)/.exec(l);
+    if (li) { const k = l.indexOf("본 결과:"); return [{ no: Number(li[1]), line: i + 1, seen: k >= 0 ? l.slice(k + 6).trim() : "" }]; }
+    return [];
+  });
 }
+export const ownerRowNos = (rel) => ownerRows(rel).map((r) => r.no);
+/** 요구 목록 '본 결과' 칸의 갈래(글자는 총괄 홈 파일에만 — 공개 저장소에는 갈래만) */
+export const seenKind = (t) => (/어김/.test(t) ? "어김" : /안 풀림/.test(t) ? "안 풀림" : /판정 안 함/.test(t) ? "판정 안 함" : /^[—-]?$/.test(t.trim()) ? "본 결과 없음" : "그 밖(총괄 홈 파일)");
+export const BAD_SEEN = ["어김", "안 풀림", "판정 안 함"];

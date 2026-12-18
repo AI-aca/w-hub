@@ -3,10 +3,13 @@
 //   ① 출처마다: 저장소 파일(또는 커밋:파일)·총괄 홈 reports 파일은 적힌 줄에 인용 글자가 그대로 있는가 · 총괄 메시지는 본문에 인용 글자가 있는가
 //   ② 배점: 아래 합 = 위(따로 다시 더함) · 대분류 합 = 1000 · 같게 나눈 분류는 형제끼리 배점이 같은가
 //   ③ 수: 이 파일이 따로 센 분류·기준 수 = count-criteria.mjs 출력 = 기준목록.md 본표에서 센 수 (= --reported 로 준 보고한 수)
-//   ④ 원장님 요구 대조: 목록 파일에서 다시 센 줄 수·번호 = 기준표의 줄 · 화면 대조 대상 아님 줄 = 총괄이 정한 번호
+//   ④ 원장님 요구 대조: 목록 파일에서 다시 센 줄 수·번호('| 번호 |' 표 줄 + '번호. (날짜)' 목록 줄) = 기준표의 줄 + 같은 판정 줄 · 같은 판정이 가리키는 기준 · 규칙이 있음
+//      · '본 결과'(총괄 msg_bb1aafde0e68 다)가 어김 · 안 풀림 · 판정 안 함인 줄은 기계 조건만이 아님 · '판정 안 함'으로 시작하는 줄은 원장님 판정 칸
 //   ⑤ 대상 수: tools/score/targets.mjs 를 새 폴더에 다시 돌려 나온 수 = 기준표.json 의 수
 //   ⑥ 빠짐 대조(총괄 msg_5bdf196454ea): docs/품질_기준.md 의 표 줄 전부와 2절·4절·7절·9절의 글 줄마다, 재는 도구(커밋 80061e6c tools/ui-score-calc.mjs)의 깎는 줄마다
 //      기준표의 어느 분류·기준 또는 '넣지 않은 것'이 그 줄을 출처로 대는가. 대는 것이 없으면 어긋남(= 멈춤)
+//      + 총괄 확정 기준(총괄 홈 reports/ui/Kz4Pm8Tq2Wd7Rx5.md)의 '- ' · '번호. ' 줄마다(바꾼 기록 절 빼고 — 총괄 msg_bb1aafde0e68 다) — 규칙(rules)의 출처도 대는 것으로 셈
+//   ⑦ 규칙: 배점 0 분류의 까닭에 '불합격' · 화면 기준 대상 단위에 R.widths 의 폭이 다 있음 · docs/점수 의 기록 셋은 git 이력에서 지운 줄 0 · docs/점수 아래 사진 0
 //   돌리기: WHUB_TEST_SLOT=<자리> node tools/score/verify-criteria.mjs <새 out 폴더> [--reported <보고한 수 json 파일>] [--dry]
 //   --dry = 대조기록.md 에 덧붙이지 않고 어긋난 줄만 찍음(커밋 전 미리 보기 — 기록으로 치지 않음)
 import { execFileSync } from "node:child_process";
@@ -42,6 +45,7 @@ const srcList = [
   ...nodes.flatMap((n) => (n.checks ?? []).flatMap((c) => (c.src ?? []).map((x) => [c.id, x]))),
   ...doc.excluded.flatMap((e) => e.src.map((x) => [`넣지 않은 것 '${e.what}'`, x])),
   ...doc.proposals.flatMap((p) => p.src.map((x) => [`제안 ${p.id}`, x])),
+  ...(doc.rules ?? []).flatMap((r) => r.src.map((x) => [`규칙 ${r.id}`, x])),
 ];
 for (const [id, x] of srcList) {
   if (x.msg) {
@@ -83,18 +87,31 @@ for (const k of ["대", "중", "소", "기준"]) {
   const c = k === "대" ? cc.대 : cc.sum[k];
   add(`${k} 수: 따로 셈 ${mine[k]} = count-criteria ${c} = 기준목록.md ${mdCount[k]}${reported ? ` = 보고 ${reported[k]}` : ""}`, mine[k] === c && c === mdCount[k] && (!reported || reported[k] === c), `따로 ${mine[k]} · 명령 ${c} · md ${mdCount[k]}${reported ? ` · 보고 ${reported[k]}` : " · 보고한 수 안 줌"}`);
 }
-// ④ 원장님 요구 대조
+// ④ 원장님 요구 대조 — 목록 파일을 여기서 따로 읽음(만든 코드의 읽기와 따로)
+const ruleIds = new Set((doc.rules ?? []).map((r) => r.id)), allIds = new Set([...nodes.map((x) => x.id), ...nodes.flatMap((x) => (x.checks ?? []).map((c) => c.id))]);
+const ownerFile = (rel) => readFileSync(resolve(REPORTS, rel), "utf8").split(/\r?\n/).flatMap((l) => {
+  let m = /^\|\s*(\d+)\s*\|/.exec(l); if (m) { const c = l.split("|"); return [{ no: Number(m[1]), seen: (c[c.length - 2] ?? "").trim() }]; }
+  m = /^(\d+)\.\s*\(\d{4}-\d{2}-\d{2}\)/.exec(l); if (m) { const k = l.indexOf("본 결과:"); return [{ no: Number(m[1]), seen: k >= 0 ? l.slice(k + 6).trim() : "" }]; }
+  return [];
+});
 for (const n of nodes.filter((x) => x.ownerRows)) {
-  const nos = readFileSync(resolve(REPORTS, n.ownerRows), "utf8").split(/\r?\n/).map((l) => /^\|\s*(\d+)\s*\|/.exec(l)).filter(Boolean).map((m) => Number(m[1]));
+  const file = ownerFile(n.ownerRows), nos = file.map((r) => r.no);
   const got = [...n.checks.map((c) => Number(c.id.split(".").pop())), ...(n.ownerSame ?? []).map((r) => r.no)].sort((a, b) => a - b);
-  add(`${n.id} 목록 파일 줄 수 = 기준표 줄 + 같은 판정 줄`, nos.length === got.length && [...nos].sort((a, b) => a - b).every((x, i) => x === got[i]), `파일 ${nos.length}줄 · 기준표 ${n.checks.length}줄 + 같은 판정 ${(n.ownerSame ?? []).length}줄`);
-  const sameEx = (n.ownerSame ?? []).filter((r) => doc.excluded.some((e) => e.what === `${n.id} 요구 ${r.no}번`));
-  add(`${n.id} 같은 판정 줄마다 '넣지 않은 것'에 적힘`, sameEx.length === (n.ownerSame ?? []).length, (n.ownerSame ?? []).map((r) => `${r.no}=${r.same}`).join(" · ") || "없음");
-  const ns = n.checks.filter((c) => c.kind === "not_screen").map((c) => Number(c.id.split(".").pop()));
-  const want = [44, 45, 46, 47, 48, 49, 50, 53]; // 총괄 msg_ae06dd346cb1 「44~50 · 53번」
-  add(`${n.id} 화면 대조 대상 아님 = 44~50 · 53`, ns.length === want.length && want.every((x) => ns.includes(x)), ns.join(","));
-  const body = msgBody("msg_ae06dd346cb1") ?? "";
-  add(`${n.id} 그 번호의 출처 메시지에「44~50 · 53번」`, body.includes("44~50 · 53번"), body ? "본문 읽음" : "메시지를 못 찾음");
+  add(`${n.id} 목록 파일 줄 수 = 기준표 줄 + 같은 판정 줄`, nos.length === got.length && [...nos].sort((a, b) => a - b).every((x, i) => x === got[i]), `파일 ${nos.length}줄(가장 큰 번호 ${Math.max(...nos)}) · 기준표 ${n.checks.length}줄 + 같은 판정 ${(n.ownerSame ?? []).length}줄`);
+  for (const r of n.ownerSame ?? []) {
+    add(`${n.id} 요구 ${r.no}번 같은 판정 ${r.same} 이 기준표 · 규칙에 있음`, allIds.has(r.same) || ruleIds.has(r.same), allIds.has(r.same) ? "기준표에 있음" : ruleIds.has(r.same) ? "규칙에 있음" : "없음");
+    add(`${n.id} 요구 ${r.no}번이 '넣지 않은 것'에 적힘`, doc.excluded.some((e) => e.what.startsWith(`${n.id} 요구 ${r.no}번(`)), r.why ?? "");
+  }
+  for (const r of file) {
+    const c = n.checks.find((x) => Number(x.id.split(".").pop()) === r.no), same = (n.ownerSame ?? []).find((x) => x.no === r.no);
+    const kind = c ? c.kind : same ? `같은 판정 ${same.same}` : "없음";
+    if (/어김|안 풀림|판정 안 함/.test(r.seen)) {
+      const sameCheck = same && nodes.flatMap((x) => x.checks ?? []).find((x) => x.id === same.same || x.id.startsWith(`${same.same}.`));
+      const machineOnly = c ? c.kind === "machine" : sameCheck ? !/잴 수단 없음|판정|아직 안 돌림/.test(sameCheck.how) : false;
+      add(`${n.id} 요구 ${r.no}번 본 결과가 어김 · 안 풀림 · 판정 안 함 → 기계 조건만이 아님`, !machineOnly && kind !== "없음", kind);
+    }
+    if (/^판정 안 함/.test(r.seen)) add(`${n.id} 요구 ${r.no}번 본 결과 '판정 안 함' → 원장님 판정 칸`, c?.kind === "owner", kind);
+  }
 }
 // ⑤ 대상 수
 if (doc.targets) {
@@ -130,10 +147,27 @@ if (doc.targets) {
     });
     return out;
   }, "docs/품질_기준.md");
+  const PL = readFileSync(resolve(REPORTS, "ui/Kz4Pm8Tq2Wd7Rx5.md"), "utf8").split(/\r?\n/);
+  need("r:ui/Kz4Pm8Tq2Wd7Rx5.md", PL, (ls) => { let on = true; return ls.flatMap((l, i) => { if (/^## /.test(l)) on = !l.startsWith("## 바꾼 기록"); return on && /^(- |\d+\. )/.test(l) ? [[i + 1, "총괄 확정 기준 줄"]] : []; }); }, "reports/ui/Kz4Pm8Tq2Wd7Rx5.md");
   const CL = execFileSync("git", ["show", "80061e6c:tools/ui-score-calc.mjs"], { cwd: ROOT, encoding: "utf8" }).split(/\r?\n/);
   const CUT = /\b[A-Z]t? -= |Math\.max\(0, [A-Z] - |instant\.push|unscored\.push|const unscored =|add\("잴 수 없음"|\b[A-Z] \+= |(?<!let )\bE = 0;/; // 'let E = 0' 은 처음 값(깎는 줄 아님)
   need("80061e6c:tools/ui-score-calc.mjs", CL, (ls) => ls.flatMap((l, i) => (CUT.test(l) ? [[i + 1, "깎는·더하는·불합격·미채점 줄"]] : [])), "80061e6c:tools/ui-score-calc.mjs");
 }
+
+// ⑦ 규칙
+for (const n of nodes.filter((x) => x.w === 0)) add(`${n.id} 배점 0 분류의 까닭에 '불합격'`, /불합격/.test(n.why ?? ""), n.why ?? "까닭 없음");
+const R = (doc.rules ?? []).find((r) => r.id === "R.pass");
+add("규칙 R.pass 가 기준표.json 에 있고 '불합격'이 적힘", !!R && /불합격/.test(R.text), R ? R.text.slice(0, 80) : "없음");
+const Wd = (doc.rules ?? []).find((r) => r.id === "R.widths")?.widths ?? [];
+add("규칙 R.widths 의 폭 = 1707 · 390", Wd.join(",") === "1707,390", Wd.join(",") || "없음");
+for (const n of nodes.filter((x) => x.id.startsWith("S"))) for (const c of n.checks ?? []) if (/^화면\(/.test(c.unit ?? "")) add(`${c.id} 화면 대상 단위에 폭 ${Wd.join(" · ")}`, Wd.length > 0 && Wd.every((w) => c.unit.includes(String(w))), c.unit);
+for (const f of ["docs/점수/쳐낸기록.md", "docs/점수/바꾼기록.md", "docs/점수/대조기록.md"]) {
+  const log = execFileSync("git", ["-c", "core.quotepath=false", "log", "-p", "--format=", "--", f], { cwd: ROOT, encoding: "utf8", maxBuffer: 256 << 20 }).split(/\r?\n/);
+  const del = log.filter((l) => l.startsWith("-") && !l.startsWith("---"));
+  add(`${f} git 이력에서 지운 줄 0(덧붙이기만)`, del.length === 0, del.length ? `지운 줄 ${del.length}: ${del[0].slice(0, 80)}` : "지운 줄 0");
+}
+const pics = execFileSync("git", ["-c", "core.quotepath=false", "ls-files", "docs/점수"], { cwd: ROOT, encoding: "utf8" }).split(/\r?\n/).filter((f) => /\.(png|jpe?g|webp|gif)$/i.test(f));
+add("docs/점수 아래 사진 파일 0(사진은 총괄 홈에만)", pics.length === 0, pics.join(" · ") || "0");
 
 const ok = rows.filter((r) => r.ok === true).length, bad = rows.filter((r) => r.ok === false).length;
 const L = ["", `## 1회 대조(기계) — ${now()}`, "", `명령: \`WHUB_TEST_SLOT=<자리> node tools/score/verify-criteria.mjs <새 out>${reported ? " --reported <보고한 수>" : ""}\` · 커밋 ${commit} · 대조한 기준표 커밋 ${doc.commit} · 만든 때 ${doc.made_at}`, "",
