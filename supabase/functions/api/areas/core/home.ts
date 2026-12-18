@@ -42,6 +42,8 @@ interface Prog { key: string; label: string; done: number; total: number | null;
 const AREAS = ["scores_weekly", "scores_mock", "scores_naesin", "analysis", "students", "admission", "class", "daily"];
 // 할 일 묶음 줄: 화면은 처음 5줄, 칸 높이를 맞춰 상자에 줄 높이 넘는 빈 곳이 생기면 8줄까지 채움(총괄 051252 새1 — 빈 곳이 있는데 줄을 숨기지 않게)
 const MAX_ITEMS = 8, MAX_CARDS = 4, MAX_RECENT = 12;
+/** 할 일 묶음으로 옮겨 그리는 카드(화면 view.ts TODO_CARD 와 같음) — 4장 자르기 셈에서 뺌 */
+const TODO_CARDS = new Set(["pending", "weekly_missing", "weekly_alerts", "weekly_focus", "admission"]);
 const todayKST = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 
 /** 실전특강 기본 학기 — web class/view.ts pickTerm 과 같은 규칙: 사용 중인 첫 과정(없으면 첫 과정)의 학기 중
@@ -271,17 +273,17 @@ export default [
         ({ key, label: lab, value: v, unit: "건", note: W ? `${W.t.course} ${W.t.name}${mine ? " · 내 담당" : ""}${note}` : "학기 없음", go: W ? W.go(screen) : { menu: "class" } });
       // 카드 차례(작업공간 A). 작업공간 B는 영역이 없는 것이 빠져 원장 1 · 일일보고 · 내신 · 기출 · 학생 차례가 된다
       //   (일일보고는 B 의 주된 일이라 원장 다음 — 4장을 자를 때 빠지지 않게. 작업공간 A 는 일일보고가 열려 있지 않아 그대로).
-      const CARDS: { show: boolean; make: () => Promise<Card> | Card }[] = [
-        { show: me.is_owner, make: () => ({ key: "pending", label: "승인 대기 계정", value: pending.length, unit: "개", note: "눌러서 승인", go: { menu: "admin", screen: "users" } }) },
-        { show: !!A.scores_weekly, make: () => wk("weekly_missing", "실전특강 성적 미입력", W?.missing.n ?? 0, W ? ` · 일부만 ${W.missing.part}` : "", "status", !!W?.mine) },
-        { show: !!A.scores_weekly, make: () => wk("weekly_alerts", "처리할 과목 경보", W?.alerts.n ?? 0, W ? ` · 기한 경과 ${W.alerts.over}` : "", "alerts", !!W?.mineA) },
-        { show: !!A.scores_weekly, make: () => ({ ...wk("weekly_focus", "집중관리 학생", W?.focus.n ?? 0, W ? ` · 미조치 ${W.focus.pend}` : "", "focus", !!W?.mine), unit: "명" }) },
-        { show: !!A.daily, make: () => dailyCard(tx, ws, today) },
-        { show: !!A.scores_mock, make: () => mockCard(tx, ws) },
-        { show: !!A.scores_naesin, make: () => naesinCard(tx, ws, nIds) },
-        { show: !!A.analysis, make: () => analysisCard(tx, ws, aIds) },
-        { show: !!A.students, make: () => studentsCard(tx, ws, A.students) },
-        { show: !!adm, make: () => ({ key: "admission", label: "진단 전 입시 학생", value: adm!.n, unit: "명", note: `관리 중 ${adm!.all}명`, go: { menu: "admission", screen: "list" } }) },
+      const CARDS: { key: string; show: boolean; make: () => Promise<Card> | Card }[] = [
+        { key: "pending", show: me.is_owner, make: () => ({ key: "pending", label: "승인 대기 계정", value: pending.length, unit: "개", note: "눌러서 승인", go: { menu: "admin", screen: "users" } }) },
+        { key: "weekly_missing", show: !!A.scores_weekly, make: () => wk("weekly_missing", "실전특강 성적 미입력", W?.missing.n ?? 0, W ? ` · 일부만 ${W.missing.part}` : "", "status", !!W?.mine) },
+        { key: "weekly_alerts", show: !!A.scores_weekly, make: () => wk("weekly_alerts", "처리할 과목 경보", W?.alerts.n ?? 0, W ? ` · 기한 경과 ${W.alerts.over}` : "", "alerts", !!W?.mineA) },
+        { key: "weekly_focus", show: !!A.scores_weekly, make: () => ({ ...wk("weekly_focus", "집중관리 학생", W?.focus.n ?? 0, W ? ` · 미조치 ${W.focus.pend}` : "", "focus", !!W?.mine), unit: "명" }) },
+        { key: "daily", show: !!A.daily, make: () => dailyCard(tx, ws, today) },
+        { key: "mock", show: !!A.scores_mock, make: () => mockCard(tx, ws) },
+        { key: "naesin", show: !!A.scores_naesin, make: () => naesinCard(tx, ws, nIds) },
+        { key: "analysis", show: !!A.analysis, make: () => analysisCard(tx, ws, aIds) },
+        { key: "students", show: !!A.students, make: () => studentsCard(tx, ws, A.students) },
+        { key: "admission", show: !!adm, make: () => ({ key: "admission", label: "진단 전 입시 학생", value: adm!.n, unit: "명", note: `관리 중 ${adm!.all}명`, go: { menu: "admission", screen: "list" } }) },
       ];
       // 진행 판(총괄 결정, 할 일 위 한 줄): 내신 점수 입력 · 생기부 진단 · 실전특강 이번 주 기록. 권한 있는 것만.
       //   재원 학생은 진행(끝낸 것/전체)이 아니라 진행 판에 두지 않고 제목 줄 덧글(roster)로(항목 117 18번)
@@ -300,7 +302,13 @@ export default [
       if (W) progress.push({ key: "weekly", label: "실전특강 이번 주 입력", done: W.week.done, total: W.week.total, unit: "칸", basis: W.week.total > 0 ? "오늘 뒤 수업 포함" : undefined,
         note: [`${W.week.mon.slice(5)}~${W.week.sun.slice(5)}`, W.week.total > 0 ? "오늘 뒤 수업 포함" : "", left(W.week.done, W.week.total, "칸", "아직 입력 없음") || "이번 주 수업 없음"].filter(Boolean).join(" · "), go: W.go("status") });
       const cards: Card[] = [];
-      for (const c of CARDS.filter((x) => x.show).slice(0, MAX_CARDS)) cards.push(await c.make());
+      // 4장 자르기는 할 일로 옮겨 그리는 카드(승인 대기 · 실전특강 셋 · 입시 — 화면 view.ts TODO_CARD)를 빼고 센다(항목 117 총괄 결정 msg_b381a217f346 — 전에는
+      //   원장만 승인 대기가 한 자리를 먹어 모의고사 카드가 잘렸다: 계정에 따라 남는 카드가 달라짐). 할 일 카드는 자르지 않고 그대로 둔다
+      let kept = 0;
+      for (const c of CARDS.filter((x) => x.show)) {
+        if (!TODO_CARDS.has(c.key) && kept++ >= MAX_CARDS) continue;
+        cards.push(await c.make());
+      }
       const todos: Todo[] = [];
       if (pending.length) todos.push({ key: "pending", title: "승인 대기 계정", total: pending.length, more: { menu: "admin", screen: "users" },
         items: pending.slice(0, MAX_ITEMS).map((u) => ({ text: String(u.name || "이름 없음"), sub: `신청 ${new Date(new Date(u.created_at).getTime() + 9 * 3600e3).toISOString().slice(0, 10)}`, go: { menu: "admin", screen: "users" } })) });

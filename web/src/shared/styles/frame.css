@@ -185,6 +185,9 @@ a.lnk:hover{text-decoration:underline}
 .chip,html[data-accent="b"] :is(.chip.ok,.chip.warn,.chip.bad,.chip.info):not(.rp-page *,table.mk *){font-weight:600} /* 알약 굵기 한 가지(A) */
 @media (max-width:767px){.cond-sum .cond-v{white-space:normal;overflow:visible;text-overflow:clip}}
 .hrow .btn.pri{margin-left:auto}
+/* 누르는 문장(인용 문장 단추 — 자소서 · 면접): 글자는 본문 색 그대로, 왼쪽에 info 색 세로 띠 2px, 올리면 옅은 바탕(총괄 결정 msg_3977030b586d — .lnk 와 다른 꼴 하나) */
+button.qline{color:var(--ink);border-left:2px solid var(--info);border-radius:0;padding-left:var(--sp-2)}
+button.qline:hover{background:var(--tr-hover)}
 /* 표 묶음 줄(tr.sub-h — "○○중 14명")의 글: 표를 옆으로 밀어도 왼쪽에 붙어 남음(총괄 061139 E) */
 tr.sub-h .sub-t{position:sticky;left:var(--sp-2);display:inline-block}
 /* 그림 크기 규칙(화면만): 폭을 따라 끝없이 커지는 선·막대 그림(width="100%")은 읽기 폭 760px 에서 멈춘다(높이도 비율대로 멈춤).

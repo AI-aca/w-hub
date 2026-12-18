@@ -208,8 +208,9 @@ async function screenAdmission(u: string) { // admission/view.ts: 관리 중 전
 
 Deno.test({ name: "사람마다 카드 4개(정해진 차례에서 볼 수 있는 앞 4개) — 원장·센터 관리자·담당 강사·내신만·모의만·작업공간 B·권한 없음", ...opts, fn: async () => {
   const keys = async (u: string, ws = "weiz") => ((await home(u, ws)).cards as J[]).map((c) => c.key);
-  eq(await keys("owner"), ["pending", "weekly_missing", "weekly_alerts", "weekly_focus"], "원장");
-  eq(await keys("cadm"), ["weekly_missing", "weekly_alerts", "weekly_focus", "mock"], "센터 관리자(입시 닫힘)");
+  // 4장 자르기는 할 일 카드(승인 대기 · 실전특강 셋 · 입시)를 빼고 셈(항목 117 총괄 결정 msg_b381a217f346 — 전에는 원장만 모의고사 카드가 잘림)
+  eq(await keys("owner"), ["pending", "weekly_missing", "weekly_alerts", "weekly_focus", "mock", "naesin", "analysis", "students"], "원장");
+  eq(await keys("cadm"), ["weekly_missing", "weekly_alerts", "weekly_focus", "mock", "naesin", "analysis", "students"], "센터 관리자(입시 닫힘)");
   eq(await keys("tw"), ["weekly_missing", "weekly_alerts", "weekly_focus", "students"], "담당 강사");
   eq(await keys("nae"), ["naesin"], "내신만");
   eq(await keys("mk"), ["mock"], "모의고사만");
@@ -267,7 +268,7 @@ Deno.test({ name: "센터 관리자: 기출·학생·입시(열리면)는 담당
   const at = todoOf(h, "admission");
   eq([at.total, at.items.length], [12, 8], "진단 전 할 일: 최대 8줄(화면은 5줄 + 빈 곳만큼) + 모두 보기");
   eq(card(await home("owner"), "pending").key, "pending");
-  eq(((await home("owner")).cards as J[]).map((c) => c.key), ["pending", "naesin", "analysis", "students"], "원장도 닫힌 영역 카드 없음(메뉴와 같음)");
+  eq(((await home("owner")).cards as J[]).map((c) => c.key), ["pending", "naesin", "analysis", "students", "admission"], "원장도 닫힌 영역 카드 없음(메뉴와 같음) · 할 일 카드(입시)는 4장 셈 밖");
   eq((await home("mk")).cards, [], "모의만인데 모의고사가 닫힘 = 카드 없음");
   await ready("scores_weekly", true); await ready("scores_mock", true); await ready("admission", false);
   eq((await home("cadm")).todos.some((x: J) => x.key === "admission"), false, "입시 닫히면 입시 할 일 없음");
@@ -361,7 +362,7 @@ Deno.test({ name: "높음-2: 기출 분석 — 센터 범위가 줄면 다른 �
   await logAs("ana", "analysis", "존칭·오타 분석", { items: 1, chars: 10 }); // 고치지 않은 기록
   let r = await recentOf("ana");
   eq(r.map((x) => [x.did, x.what]), [["문항 분석 저장", `${Y}학년도 다래가상중 2학년 2학기 중간 수학`]], "지운 시험·대상 없는 기록은 건너뛰고, 있는 시험만");
-  eq([r[0].head, r[0].sub], ["다래가상중 2학년 수학", `${Y}학년도 2학기 중간`], "기출: 화면 첫 줄 = 학교·학년·과목, 둘째 줄 앞 = 학년도·학기·시험(항목 117 총괄 061139 A — what 은 그대로)");
+  eq([r[0].head, r[0].sub], ["다래가상중 2학년 수학", `${Y} 2학기 중간`], "기출: 화면 첫 줄 = 학교·학년·과목, 둘째 줄 앞 = 학년도·학기·시험(항목 117 총괄 061139 A — what 은 그대로)");
   await setMs("ana", [m("analysis", "admin", [I.SD])]); // 원장이 범위를 소라만으로 줄임
   eq(await recentOf("ana"), [], "범위 밖 다래 시험은 안 나옴(학교 이름도)");
   // 번호(paper_id)가 없는 옛 기록: 그때 적은 글자로 지금 있는 시험을 찾고, 못 찾으면 건너뜀
@@ -874,7 +875,7 @@ Deno.test({ name: "일일보고(작업공간 B): 카드 '오늘 일일보고' = 
   eq(card(await home("yv", "yonsei"), "daily").value, 2, "오늘 3줄 넣고 1줄 지움 = 2줄(어제 줄 빼고)");
   eq(live, 2, "일별 보고 화면 조회도 2줄");
   eq(((await home("yv", "yonsei")).cards as J[]).map((c) => c.key), ["daily"], "일일보고만 있는 열람 = 카드 하나");
-  eq(((await home("owner", "yonsei")).cards as J[]).map((c) => c.key), ["pending", "daily", "naesin", "analysis"], "B 원장: 원장 1 다음 일일보고");
+  eq(((await home("owner", "yonsei")).cards as J[]).map((c) => c.key), ["pending", "daily", "naesin", "analysis", "students"], "B 원장: 원장 1 다음 일일보고 · 승인 대기는 4장 셈 밖");
   ok200(await W(T.owner, "dailyMonthClose", { month: today.slice(0, 7) }, "yonsei"));
   eq(card(await home("yv", "yonsei"), "daily").note, `${mon}월 마감함`, "이 달 마감하면 '마감함'");
   const rc = (await home("yd", "yonsei")).recent as J[];
