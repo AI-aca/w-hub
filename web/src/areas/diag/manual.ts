@@ -100,6 +100,8 @@ export function manualMain(app: App): TemplateResult {
 }
 
 async function edit(app: App, r: AttemptRow): Promise<void> {
+  // 쓰던 칸에 저장하지 않은 것이 있으면 덮기 전에 묻는다([머무르기]면 쓰던 값 그대로)
+  if (manualDirty() && !(await ask("고칠 기록 불러오기", `저장하지 않은 수동 입력이 있습니다. ‘${r.taker_name}’ 기록을 불러오면 넣은 이름·점수가 없어집니다. 불러올까요?`, "버리고 불러오기", "머무르기"))) return;
   try {
     const g = await api<{ attempt: { ver: number }; items: { question_id: number | null; score: number | null }[] }>("diagGradeGet", { attempt_id: r.id });
     const f: Form = { ...blank(), auto: false, id: r.id, ver: g.attempt.ver, taker_name: r.taker_name, grade: r.grade_at ?? "", class_name: r.class_name, test_date: ymdIn(r.test_date) };

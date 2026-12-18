@@ -124,6 +124,33 @@ test("수동 입력: 쓰던 칸이 있으면 시험지 바꾸기·화면 옮기�
   await expect(page.locator("dialog[open]")).toHaveCount(0);
 });
 
+test("수동 입력: 쓰던 칸이 있으면 목록 [고치기] 전에 묻기(머무르기 = 쓰던 값 · 버리고 불러오기 = 그 기록) · 고친 것 없으면 바로 불러옴", async ({ page }) => {
+  await openAs(page, "owner@test.kr", url("manual", S.p.pid));
+  const name = page.getByTestId("diag-man-name"), h3 = page.locator(".card .ch h3").first();
+  const fix = (who: string) => page.getByTestId("diag-man-list").locator("tr", { hasText: who }).getByRole("button", { name: "고치기" });
+  // 빈 칸 → 묻지 않고 바로 불러옴(불러온 뒤 그대로면 다른 기록도 바로)
+  await fix("가상종이추천").click();
+  await expect(name).toHaveValue("가상종이추천");
+  await expect(h3).toHaveText("기록 고치기");
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  // 쓰던 값이 있으면 묻기: [머무르기]면 쓰던 값 그대로
+  await name.fill("가상덮일이름");
+  await fix("가상지난해").click();
+  await dlg(page, "고칠 기록 불러오기").getByRole("button", { name: "머무르기" }).click();
+  await expect(name).toHaveValue("가상덮일이름");
+  // [버리고 불러오기]면 그 기록(영역별 독해 1점)
+  await fix("가상지난해").click();
+  await dlg(page, "고칠 기록 불러오기").getByRole("button", { name: "버리고 불러오기" }).click();
+  await expect(name).toHaveValue("가상지난해");
+  await expect(page.getByLabel("독해 점수")).toHaveValue("1");
+  await expect(page.getByTestId("diag-man-grade")).toHaveValue("중3");
+  await fix("가상종이추천").click(); // 불러온 그대로 → 묻지 않음
+  await expect(name).toHaveValue("가상종이추천");
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await page.getByRole("button", { name: "고치기 그만두기" }).click();
+  await expect(h3).toHaveText("새로 넣기");
+});
+
 test("입장 코드 발급: 학년 → 그 학년 학급에서 고름", async ({ page }) => {
   await openAs(page, "dr-de@test.kr", url("sessions", S.p.pid));
   await page.getByTestId("diag-issue").click();
@@ -282,6 +309,14 @@ test("학급 평균·학급 목록: 저장하지 않은 것이 있으면 다른 
     await page.reload();
     await expect(first).toHaveValue(n);
   }
+  expect(kinds).toEqual(["beforeunload", "beforeunload"]);
+  // 가상A반 Vocab 을 처음 값(1)으로 되돌려 저장(뒤 시험과 섞이지 않게)
+  await tab("학급 평균").click();
+  await vocab.fill("1");
+  await saved(page, "diagClassAvgSave", () => page.getByTestId("diag-avg-save").click());
+  await expect(page.getByTestId("diag-avg-save")).toBeDisabled();
+  await page.reload();
+  await expect(vocab).toHaveValue("1");
   expect(kinds).toEqual(["beforeunload", "beforeunload"]);
   await page.locator(".side").getByRole("link", { name: "수동 입력" }).click();
   await expect(page).toHaveURL(/\/diag\/manual/);
