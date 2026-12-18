@@ -581,6 +581,30 @@
    ]
   },
   {
+   "action": "weekSheet",
+   "area": "scores_weekly",
+   "does": "실전특강 주간 기록 이번 주: 반 × 과목 × 학기 주차 한 장(그 주 수업 칸, 명단 = 그 수업 날 그 반 학생(반 이력), 옮겨 온 주·휴회 표시, 출결·교재·태도·노트·과제·적극성, 그 칸에서 본 복습 차수, 채움 n/m, 내 칸·고칠 수 있음). 부록 A1",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "weekItemGrid",
+   "area": "scores_weekly",
+   "does": "주간 기록 항목별: 학생 × 학기 주차(그 주 그 반이었는가·휴회·값·ver) + 그 항목 학기 점수(결과와 같은 계산), item = review 면 열 = 1..review_n 차. 부록 A2",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "weekStatus",
+   "area": "scores_weekly",
+   "does": "주간 기록 입력 현황: 학기 주차 × 반·과목 칸마다 넣은 학생 n/m(그 수업 날 그 반, 휴회 빼고), 내 칸만. 부록 A3",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
    "action": "focusData",
    "area": "scores_weekly",
    "does": "집중관리: n차 리포트 기준 반별 최종 하위 5명(담임)·교사별 과목 하위 3명, 기간 안 조치 기록 · 반별 표에 1지망 판단",

@@ -16,6 +16,7 @@ import weeklyFocus from "./areas/weekly/focus.ts";
 import weeklyReport from "./areas/weekly/report.ts";
 import weeklyExam from "./areas/weekly/exam.ts";
 import weeklyReview from "./areas/weekly/review.ts";
+import weeklyWeek from "./areas/weekly/week.ts";
 import mockExams from "./areas/mock/exams.ts";
 import mockScores from "./areas/mock/scores.ts";
 import mockReport from "./areas/mock/report.ts";
@@ -37,7 +38,7 @@ import { config } from "./lib/config.ts";
 import { errLog } from "./lib/errlog.ts";
 
 const ACTIONS = new Map<string, Action>();
-for (const a of [...core, ...admin, ...students, ...classSetup, ...classTimetable, ...classPlan, ...classRoster, ...classMoves, ...classBoard, ...classNext, ...weekly, ...weeklyDash, ...weeklyFocus, ...weeklyReport, ...weeklyExam, ...weeklyReview, ...mockExams, ...mockScores, ...mockReport, ...mockImport, ...naesinExams, ...naesinRows, ...naesinSync, ...naesinRoster, ...analysis, ...admission, ...daily, ...brand, ...bank, ...diag, ...diagExam]) {
+for (const a of [...core, ...admin, ...students, ...classSetup, ...classTimetable, ...classPlan, ...classRoster, ...classMoves, ...classBoard, ...classNext, ...weekly, ...weeklyDash, ...weeklyFocus, ...weeklyReport, ...weeklyExam, ...weeklyReview, ...weeklyWeek, ...mockExams, ...mockScores, ...mockReport, ...mockImport, ...naesinExams, ...naesinRows, ...naesinSync, ...naesinRoster, ...analysis, ...admission, ...daily, ...brand, ...bank, ...diag, ...diagExam]) {
   if (ACTIONS.has(a.name)) throw new Error(`액션 이름 중복: ${a.name}`);
   ACTIONS.set(a.name, a);
 }

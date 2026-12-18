@@ -55,6 +55,11 @@ async function fillWeekId(tx: Tx, ids: number[]) {
   await tx`update class.sessions s set week_id = (select w.id from class.weeks w where w.term_id = s.term_id and w.category = '수학' and w.label = s.week_label and s.week_label <> '' order by w.id limit 1)
            where s.id = any(${ids}::bigint[])`;
 }
+/** 학기의 모든 수업 줄 주차를 다시 맞춘다(진도 수학 주차를 더하거나 이름을 바꾼 뒤 — areas/class/plan.ts weekSave). 지운 주차는 FK on delete set null 이 비운다. */
+export async function fillWeekIdTerm(tx: Tx, termId: number) {
+  await tx`update class.sessions s set week_id = (select w.id from class.weeks w where w.term_id = s.term_id and w.category = '수학' and w.label = s.week_label and s.week_label <> '' order by w.id limit 1)
+           where s.term_id = ${termId} and s.week_id is distinct from (select w.id from class.weeks w where w.term_id = s.term_id and w.category = '수학' and w.label = s.week_label and s.week_label <> '' order by w.id limit 1)`;
+}
 
 export default [
   defineAction({

@@ -22,7 +22,7 @@ function reviewScore(v: unknown): number | null {
 }
 
 /** 과목이 이 과정 것인지 · 차수 한도(rules.review_n, 규칙 줄이 없으면 2) */
-async function subjectAndN(tx: Tx, courseId: number, subjectId: unknown) {
+export async function subjectAndN(tx: Tx, courseId: number, subjectId: unknown) {
   const sub = numIn(subjectId, "과목");
   const [s] = await tx`select id::int as id, name from class.subjects where id = ${sub} and course_id = ${courseId}`;
   if (!s) fail("이 과정의 과목이 아닙니다.");

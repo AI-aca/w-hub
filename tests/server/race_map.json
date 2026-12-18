@@ -135,6 +135,9 @@
     "studentList",
     "studentScores",
     "userList",
+    "weekItemGrid",
+    "weekSheet",
+    "weekStatus",
     "weeklySheet",
     "weeklyStatus"
   ],
