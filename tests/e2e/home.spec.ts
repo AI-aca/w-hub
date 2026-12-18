@@ -93,8 +93,10 @@ test("원장 홈: 할 일 묶음(급한 정도·건수)·카드의 갈 곳·이�
   const all = (await call(request, "homeData")).recent as J[];
   expect(all.length).toBeGreaterThan(0);
   expect(all.length).toBeLessThanOrEqual(12);
-  const rec = page.locator(".hr-list a");
-  const shown = await rec.count();
+  // 숨긴 줄은 hidden 으로 그려 둔다(빈 곳 채우기가 그 높이를 잼 — 총괄 051252 새1) → 보이는 줄만 셈. 채우기는 그린 뒤 몇 번 이어지므로 줄 수가 멈출 때까지 기다림
+  const rec = page.locator(".hr-list li:not([hidden]) a");
+  let shown = -1;
+  await expect.poll(async () => { const n = await rec.count(); const same = n === shown; shown = n; return same; }, { intervals: [300] }).toBe(true);
   expect(shown).toBeGreaterThan(0);
   expect(shown).toBeLessThanOrEqual(all.length);
   for (const h of await rec.evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""))) expect(h).toMatch(/^#\/weiz\/(students|class|mock|naesin|record)(\/|\?|$)/);
@@ -251,7 +253,10 @@ test("go → 새 주소: 서버가 주는 모든 갈 곳을 지금 화면 주소
   const rk = (h: string) => ["home", "students", "naesin", "mock", "record", "essay", "interview", "apply", "class", "daily", "admin"].indexOf(h.replace(/^#\/?/, "").split(/[/?]/)[1] ?? "");
   expect(await page.locator(".home a.kpi").evaluateAll((as) => as.map((a) => a.getAttribute("href")))).toEqual(cases.slice(0, 4).map(([, h]) => h).sort((x, y) => rk(x) - rk(y)));
   expect(await page.locator(".hr-list a").evaluateAll((as) => as.map((a) => a.getAttribute("href")))).toEqual(cases.slice(0, 3).map(([, h]) => h));
-  await expect(page.locator(".ht-more")).toHaveCount(0); // 줄을 다 보였으면 '모두 보기' 없음(총괄 12-19 H7)
+  // 묶음은 처음 5줄(칸 높이를 맞춰 빈 곳이 생기면 더) — 나머지 줄은 hidden 으로 그려 둠(갈 곳 변환은 위에서 다 봄). '모두 보기' = 숨긴 줄 수(총괄 051252 새1 · 12-19 H7)
+  const vis = page.locator(".ht-list li:not([hidden])");
+  await expect(vis).toHaveCount(5);
+  await expect(page.locator(".ht-more")).toHaveText(`모두 보기 (${cases.length - 5}건 더)`);
   // 빈 묶음: 할 일 없음 · 이어서 하기 없음 → 쉬운 안내
   await fakeHome(page, { cards: [{ key: "students", label: "학생", value: 0, unit: "명", note: "", go: { menu: "students", params: { year: "2026" } } }] });
   await page.goto("/#/weiz/students");
@@ -284,7 +289,7 @@ async function popInside(page: Page, w: number, h: number): Promise<void> {
   await expect(page.locator(".top .me .pop").getByRole("button", { name: "로그아웃" })).toBeInViewport();
 }
 
-test("390px·1440px: 홈이 옆으로 밀리지 않고, 진행 판 한 칸(현황 카드가 있으면 2칸), 내 계정 창(내 권한)이 화면 밖으로 잘리지 않음", async ({ page }) => {
+test("390px·1440px: 홈이 옆으로 밀리지 않고, 진행 판 두 칸(현황 카드가 있으면 2칸), 내 계정 창(내 권한)이 화면 밖으로 잘리지 않음", async ({ page }) => {
   for (const [email, name, path, tag] of [["owner@test.kr", "원장", "/#/weiz/home", "원장"], [TEACHER, "가상강사오", "/#/weiz/home", "선생님"], ["owner@test.kr", "원장", "/#/yonsei/home", "작업공간B"]]) {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.context().clearCookies();
@@ -292,7 +297,7 @@ test("390px·1440px: 홈이 옆으로 밀리지 않고, 진행 판 한 칸(현�
     await expect(page.locator(".home .hm-prog .pg").first()).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth), `${tag} 390: 옆으로 밀림 없음`).toBeLessThanOrEqual(390);
     const cols = (css: string) => page.locator(css).evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(" ").length);
-    expect(await cols(".home .hm-prog"), `${tag} 390: 진행 판 한 칸`).toBe(1);
+    expect(await cols(".home .hm-prog"), `${tag} 390: 진행 판 두 칸(총괄 051252 결정 4)`).toBe(2);
     if (await page.locator(".home .kpis").count()) expect(await cols(".home .kpis"), `${tag} 390: 현황 카드 2칸`).toBe(2);
     await shot(page, `${tag === "원장" ? "02" : tag === "선생님" ? "03" : "05"}_${tag}_홈_390`);
     await popInside(page, 390, 844);
