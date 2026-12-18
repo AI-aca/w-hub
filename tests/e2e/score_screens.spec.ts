@@ -21,6 +21,7 @@ const H: Record<number, number> = { 1707: 960, 390: 844 };
 const STATES = ["자료 있음", "긴 글", "불러오는 중", "실패", "빈 자료"] as const;
 type State = (typeof STATES)[number];
 const KEEP = new Set(["config", "login", "me", "logout"]);
+const GONE: { name: string; where: "top" | "all"; re?: string }[] = JSON.parse(readFileSync("docs/ui-score/없앤이름.json", "utf8")).names;
 const ONE = { key: "한센터", email: "one-center@test.kr", name: "가상한센터" };
 const MAXA = Number(process.env.SCORE_MAXADDR || 0); // 시험 삼아 앞 몇 주소만(0 = 전부)
 const ONLY = process.env.SCORE_ONLY ? process.env.SCORE_ONLY.split("|") : null;
@@ -110,6 +111,26 @@ async function helpsOf(page: Page): Promise<{ zone: string; text: string; opens:
   }
   return out;
 }
+/** 없애라고 하신 이름(G) — ui_score.spec.ts(80061e6c)와 같은 방법: 위 띠·화면 전체 글자에서 그대로 찾음 */
+async function forbiddenOf(page: Page): Promise<string[]> {
+  const seen = { all: await page.locator("body").innerText(), top: await page.locator("header.top").innerText().catch(() => "") };
+  return GONE.filter((g) => (g.re ? new RegExp(g.re, "u").test(seen[g.where]) : seen[g.where].includes(g.name))).map((g) => g.name);
+}
+/** 지우는 동작을 누르면 묻는가(C) — ui_score.spec.ts(80061e6c)와 같은 방법: 처음 보이는 지우는 단추를 눌러 확인 창이 뜨는지 보고 취소 */
+async function delAskOf(page: Page): Promise<{ sel: string; asked: boolean; how: string } | null> {
+  const del = page.locator("main :is(button, a[href]):not([disabled])").filter({ hasText: /(삭제|지우기|없애기)\s*$/ }).first();
+  if (!(await del.count()) || !(await del.isVisible())) return null;
+  let how = "";
+  const onDlg = (d: { dismiss: () => Promise<void> }) => { how = "브라우저 확인"; void d.dismiss(); };
+  page.once("dialog", onDlg);
+  const label = (await del.innerText()).trim();
+  await del.click();
+  await page.waitForTimeout(400);
+  if (await page.locator("dialog[open]").count()) { how = "확인 창"; await page.keyboard.press("Escape"); await page.waitForTimeout(200); }
+  page.off("dialog", onDlg);
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  return { sel: label, asked: !!how, how };
+}
 
 async function measure(browser: Browser, acct: { key: string; email: string; name: string }, addrs: string[], states: State[], file: string): Promise<void> {
   const c: Ctl = { mode: "자료 있음", release: null, held: 0 };
@@ -129,9 +150,15 @@ async function measure(browser: Browser, acct: { key: string; email: string; nam
           await page.goto("about:blank");
           await page.goto(`/${a}`);
           await settle(page, st);
+          await page.mouse.move(-10, -10); // 마우스 올림 꼴이 남지 않게(ui_score.spec 과 같음)
           const probe = await page.evaluate(uiProbe);
+          const forbidden = await forbiddenOf(page);
+          // 누르는 재료(안내류 단추 · 지우는 것)는 자료 있음에서만 — 다른 상태는 자료가 없거나 응답을 바꿔 둠
           const helps = st === "자료 있음" ? await helpsOf(page) : null;
-          line = { acct: acct.key, addr: a, w, state: st, at, url: page.url(), held: c.held, probe, helps };
+          await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+          await page.mouse.move(-10, -10);
+          const delAsk = st === "자료 있음" ? await delAskOf(page) : null;
+          line = { acct: acct.key, addr: a, w, state: st, at, url: page.url(), held: c.held, probe: { ...probe, forbidden, delAsk }, helps };
         } catch (e) {
           line = { acct: acct.key, addr: a, w, state: st, at, err: String((e as Error).message).slice(0, 300) };
         }

@@ -89,7 +89,13 @@ const L = ["# 세부 점수표 — 기준 목록 (항목 171)", "",
   "- 총점 1000. 대분류 넷 × 250. 소분류 점수 = 그 아래 잰 건 가운데 합격 비율 × 배점. 소분류 하나라도 만점이 아니면 그 소분류·중분류·대분류 불합격. 잴 수단 없음 = 불합격. 배점 0 인 분류는 문턱(어긋나면 불합격).",
   "- 출처: `파일:줄「인용」`(다른 가지 파일은 `커밋:파일:줄`, 총괄 홈 파일은 `reports/…:줄`, 총괄 메시지는 번호와 인용). 줄 번호는 인용 글자를 찾아 채운 값이고, 메시지 인용은 본문에 글자 그대로 있는지 만든 명령이 확인했다.",
   "- 나눔: **총괄 결정(같게 나눔)** = 출처에 그 배점이 없어 같게 나눔(총괄 msg_7e04a641bf72 마). **일꾼 제안** = 총괄 확정 전.",
-  "- 분류·기준 수는 `node tools/score/count-criteria.mjs` 출력으로만 적는다.", "",
+  "- 분류·기준 수는 `node tools/score/count-criteria.mjs` 출력으로만 적는다.",
+  (() => { // 보고의 '소' 가 무엇을 더한 수인지(총괄 msg_1681d23c79aa 4) — 이 표에서 센 값
+    const all = []; tree.forEach((n) => each(n, (x) => all.push(x)));
+    const per = (d) => tree.map((b) => { const xs = []; each(b, (x) => xs.push(x)); return `${b.name} ${d(xs)}`; }).join(" · ");
+    const s3 = (xs) => xs.filter((x) => x.depth === 3).length, s3leaf = (xs) => xs.filter((x) => x.depth === 3 && !x.kids).length, s4 = (xs) => xs.filter((x) => x.depth >= 4 && !x.kids).length;
+    return `- 보고의 '소'(배점이 붙는 마지막 분류) = 아래 표의 '소' 줄 가운데 아래 분류가 없는 것 ${s3leaf(all)} + '소(아래)' 줄 ${s4(all)} = ${s3leaf(all) + s4(all)}. '소' 줄 전체는 ${s3(all)}(${per(s3)}), 그 가운데 아래 분류가 있는 것 ${s3(all) - s3leaf(all)}(${all.filter((x) => x.depth === 3 && x.kids).map((x) => x.id).join(" · ")}) — 이것들은 배점을 '소(아래)'로 나눠 주는 묶음이라 세지 않는다.`;
+  })(), "",
   "| 번호 | 단계 | 이름 | 배점 | 배점 까닭 | 나눔 | 출처 |", "|---|---|---|---|---|---|---|"];
 const lvl = ["", "대", "중", "소", "소(아래)"];
 tree.forEach((n) => each(n, (x) => L.push(`| ${x.id} | ${lvl[x.depth] ?? "소(아래)"} | ${esc(x.name)} | ${fmt(x.w)} | ${esc(x.why ?? "")} | ${x.split} | ${esc(x.src.map(srcTxt).join("<br>"))} |`)));
