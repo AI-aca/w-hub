@@ -16,7 +16,6 @@ export const RULE = {
   VIEW_WORDS: /보기|결과표|열기|보고서|내역/, // 보는 일(이 글자가 든 누르는 것) — 할 일과 한 칸에 섞이면 어긋남
   FILTER_GROUPS: 1, // 한 화면의 거름 묶음 수 상한
   BLANK_COL: 30, // 표 한 칸(열)에서 빈 칸 비율 상한(%) — 총괄 12-19(다른 빈 곳 규칙과 같은 30)
-  SIDE_BLANK: 50, // 왼쪽 목록 가운데 빈 면 비율 상한(%) — 총괄 12-19 (4)
   SCREEN_BLANK: 30, // 본문 아래 빈 면 비율 상한(%, 본문이 창보다 짧을 때) — 총괄 12-19
   CELL_CTL: 1, // 표 한 칸 안 누르는 것 수 상한 — 총괄 12-19
 };
@@ -189,7 +188,7 @@ export function scoreScreen(name, p, judge = {}, kind = "") {
     if (t.rows && col.blank / t.rows * 100 > RULE.BLANK_COL) { F -= 3; add("F", `표 칸 "${col.head}" 빈 칸 ${col.blank}/${t.rows}줄(${Math.round(col.blank / t.rows * 100)}%, 상한 ${RULE.BLANK_COL}%)`, [t.sel]); }
   }
   for (const g of p.rowGaps ?? []) if (g.gap > RULE.GAP_MAX) { F -= 3; add("F", `줄 안 정보와 누르는 것 사이 ${g.gap}px(상한 ${RULE.GAP_MAX})`, [g.sel]); }
-  if ((p.side?.blank ?? 0) > RULE.SIDE_BLANK) { F -= 5; add("F", `왼쪽 목록 빈 면 ${p.side.blank}%(상한 ${RULE.SIDE_BLANK}%)`); }
+  // 왼쪽 목록 빈 면(raw 의 side.blank)은 재기만 하고 점수에 넣지 않는다(총괄 결정 12-19: 줄 수가 메뉴마다 다른 것이 정상 — 재면 줄을 억지로 늘리거나 틀을 바꾸게 됨)
   if ((p.screenBlank ?? 0) > RULE.SCREEN_BLANK) { F -= 5; add("F", `본문 아래 빈 면 ${p.screenBlank}%(상한 ${RULE.SCREEN_BLANK}%)`); }
   for (const b of p.blanks) { F -= 5; add("F", `나란한 칸 아래 빈 곳 ${b.empty}px / ${b.of}px`, [`${b.sel} (in ${b.parent})`]); }
   F = Math.max(0, F);
