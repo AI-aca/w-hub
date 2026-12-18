@@ -148,14 +148,28 @@ test("관리: 만들 기준 고르기 · 그 기준 생기부가 없으면 무�
   await d.getByRole("button", { name: "취소" }).click();
 });
 
-test("목록 [예상질문] 칸: 기준마다 한 줄 → [답변 확인]이 그 기준으로 엶", async ({ page }) => {
+test("목록 [예상질문] 칸: 위 탭 [영재학교 | 과학고]마다 그 기준 한 묶음(항목 170) → [답변 확인]이 그 기준으로 엶 · 학교 하나만 지원한 학생은 그 탭에만", async ({ page }) => {
   await open(page, "/#/weiz/interview", "bvw@test.kr");
+  // 영재학교 탭(처음): 영재학교용 묶음만 · 과학고만 지원한 학생은 없음
+  await expect(page.locator(".head .tabs").getByRole("tab", { selected: true })).toHaveText("영재학교");
   const cell = row(page, "가상기준둘다").locator("td").nth(4);
-  await expect(cell).toContainText("영재학교용 3문항 · 답 1");
-  await expect(cell).toContainText("과학고용 2문항 · 답 1");
+  await expect(cell).toContainText("3문항 · 답 1");
+  await expect(cell).not.toContainText("2문항");
   await expect(row(page, "가상기준영재").locator("td").nth(4)).toContainText("미생성");
+  await expect(row(page, "가상기준과고")).toHaveCount(0);
   await shot(page, "04_목록_두묶음");
-  await cell.getByRole("link", { name: "답변 확인" }).first().click();
+  // 과학고 탭: 과학고용 묶음만 · 영재학교만 지원한 학생은 없음
+  await page.locator(".head .tabs").getByRole("tab", { name: "과학고" }).click();
+  await expect(cell).toContainText("2문항 · 답 1");
+  await expect(cell).not.toContainText("3문항");
+  await expect(row(page, "가상기준과고").locator("td").nth(4)).toContainText("2문항 · 답 1");
+  await expect(row(page, "가상기준영재")).toHaveCount(0);
+  await cell.getByRole("link", { name: "답변 확인" }).click();
+  await expect(page).toHaveURL(new RegExp(`/interview/${S.D}/${S.tD}(\\?.*)?$`));
+  await expect(basisTabs(page).getByRole("tab", { selected: true })).toContainText("과학고용");
+  // 영재학교 탭의 [답변 확인] = 영재학교용(이미 연 학생 — 바로 바뀜)
+  await page.goto("/#/weiz/interview?kind=gifted");
+  await cell.getByRole("link", { name: "답변 확인" }).click();
   await expect(page).toHaveURL(new RegExp(`/interview/${S.D}/${S.tD}(\\?.*)?$`));
   await expect(basisTabs(page).getByRole("tab", { selected: true })).toContainText("영재학교용");
 });
