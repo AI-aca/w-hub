@@ -10,7 +10,7 @@ import { markQ } from "../../shared/core/route";
 import { ask, toast } from "../../shared/ui/ui";
 import { backToRow, closeViewer, openViewer, redrawViewer, viewerKey, type ViewerSpec } from "../../shared/ui/paper_viewer";
 import { printPapers } from "../../shared/ui/paper";
-import type { App } from "../../shell/app";
+import { can, type App } from "../../shell/app";
 import { mockHref, type Opt, stuPick } from "./cond";
 import { calcOf, labelOf, M, qOf, type Sheet, shown, stuKey, toCalc, visible } from "./state";
 import { avgBar, fitPages, reportPages } from "./report_view";
@@ -63,7 +63,7 @@ function viewerSpec(app: App, s: Sheet): ViewerSpec {
     pdf: (key) => { const p = at(key); return p ? savePdf(app, ex, k, s, p.i) : undefined; },
     more: (key) => html`<button class="btn" title="이 학생 성적표를 문자·카톡용 JPG 2장(1쪽·2쪽)으로 저장" ?disabled=${RP.busy}
       @click=${() => { const p = at(key); if (p) void saveImages(app, ex, k, s, p.i).then(redrawViewer); }}>이미지로 저장</button>`,
-    edit: () => { M.open = false; L.pushed = false; location.hash = mockHref(app, s.exam.id, "input"); }, // 점수는 [성적 입력]에서 고친다
+    edit: can(app, "scores_mock", "editor") ? () => { M.open = false; L.pushed = false; location.hash = mockHref(app, s.exam.id, "input"); } : undefined, // 점수는 [성적 입력]에서 고친다(열람은 단추 없음 — diag·class 리포트와 같게)
     moved: (key) => { M.stu = key; markQ("mock", qOf()); },
     onClose: (key, byUser) => {
       L.after = key;

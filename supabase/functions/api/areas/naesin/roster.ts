@@ -3,7 +3,8 @@
 //   후보 = 명부 학생(같은 센터·같은 학교 먼저), 이름 뒤 번호는 명부 name_no 만. 명부에 없으면 새 학생을 만든다(Q-08 ⑤ 추천: 입력 권한자 + 명부 입력 권한).
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
-import { inCenters, requireArea } from "../../lib/perm.ts";
+import { inCenters } from "../../lib/perm.ts";
+import { areaOpen } from "../../lib/area_open.ts";
 import { fail, str } from "../../lib/util.ts";
 import { naesinCenter, naesinExamOf, yearIn } from "../../lib/naesin_scope.ts";
 import type { Tx } from "../../lib/db.ts";
@@ -49,8 +50,10 @@ export default [
     name: "naesinStudentAdd", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body: b, me, access }) => {
       const e = await unitOf(tx, ws, access!, b);
-      const st = await requireArea(tx, me, ws, "students", "editor").catch(() => fail("명부에 학생을 새로 넣으려면 학생 명부 입력 권한이 필요합니다. 원장님께 요청하세요.", 403, "forbidden"));
-      if (!inCenters(st, e.center_id)) fail("이 센터 학생 명부의 입력 권한이 없습니다.", 403, "forbidden");
+      // 학생 명부 영역이 닫혀 있으면(원장 아님) 입력 권한이 있어도 막는다 — 학생 영역 액션과 같은 areaOpen(3차 점검 C-3)
+      const st = await areaOpen(tx, me, ws, "students", "editor");
+      if (!st) fail("명부에 학생을 새로 넣으려면 학생 명부 입력 권한이 필요합니다. 원장님께 요청하세요.", 403, "forbidden");
+      if (!inCenters(st!, e.center_id)) fail("이 센터 학생 명부의 입력 권한이 없습니다.", 403, "forbidden");
       const sc = await schoolOf(tx, e.center_id, b.school_id);
       const g = gradeOf(b.grade_at, sc);
       const [name, no0] = splitName(str(b.name, 40));

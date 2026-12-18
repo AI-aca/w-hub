@@ -309,6 +309,28 @@ Deno.test({ name: "열람만 있는 선생님의 읽기, 대조 계정(이 센�
   deepStrictEqual(bad, []);
 }});
 
+Deno.test({ name: "3차 점검: 센터 한정 관리자의 일괄 가져오기는 공통 선택 목록에 새 값을 붙이지 않음(전체 관리는 그대로 붙임) · 명부 새 학생은 학생 영역이 닫히면 막힘", ...opts, fn: async () => {
+  const codes = async (names: string[]) => (await sql`select name from exam_analysis.codes where workspace_id = 'weiz' and name = any(${names})`).map((r) => r.name as string).sort();
+  const imp = (who: string, grade: number, form: string, qtype: string) => W(who, "anaImport", { center_id: C.A, subject: "수학", groups: [{ school: "접근소라중", year: Y, grade, semester: 2, term: "기말", questions: [{ no: "1", form, qtype, content: "가져온 문항" }] }] });
+  // 센터 한정 관리자(ctl): 시험지는 저장되지만(문항 값 그대로) 작업공간 공통 목록에는 붙지 않는다(anaCodesSave wideOnly 와 같은 격리, B-1)
+  deepStrictEqual(ok200(await imp("ctl", 3, "센터한정형식", "센터한정유형")).exams, 1);
+  deepStrictEqual(await codes(["센터한정형식", "센터한정유형"]), [], "센터 한정 관리자가 공통 목록에 새 값을 붙임");
+  const q = (ok200(await W("owner", "anaSheet", key({ grade: 3, semester: 2, period: "기말" }))).questions as J[])[0];
+  deepStrictEqual([q.form, q.qtype], ["센터한정형식", "센터한정유형"], "문항 값은 그대로 저장");
+  // 전체 관리(원장): 지금처럼 새 값이 목록 끝에 붙는다
+  ok200(await imp("owner", 1, "전체관리형식", "전체관리유형"));
+  deepStrictEqual(await codes(["전체관리형식", "전체관리유형"]), ["전체관리유형", "전체관리형식"].sort(), "전체 관리의 자동 추가가 사라짐");
+  // naesinStudentAdd: 학생 명부 영역이 닫히면(원장 아님) 입력 권한이 있어도 403(areaOpen, C-3). 원장은 닫혀도 된다
+  const add = (who: string, name: string) => W(who, "naesinStudentAdd", { center_id: C.A, school_year: Y, school_id: S.school, grade_at: "중2", name });
+  await sql`update core.workspace_areas set ready = false where workspace_id = 'weiz' and area = 'students'`;
+  try {
+    const r = await add("ctl", "가상닫힘가");
+    deepStrictEqual([r.status, r.json.code], [403, "forbidden"], JSON.stringify(r.json));
+    ok200(await add("owner", "가상닫힘나"), "원장은 닫힌 영역도");
+  } finally { await sql`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'students'`; }
+  ok200(await add("ctl", "가상닫힘다"), "다시 열면 센터 관리자도");
+}});
+
 Deno.test({ name: "동작 × 계정 표 출력", ...opts, fn: () => {
   const head = `| 동작 | 단계 | 범위 | ${COLS.map((c) => c.label).join(" | ")} |`;
   const lines = [head, `|${"---|".repeat(COLS.length + 3)}`, ...SPECS.map((s) => `| ${s.name} | ${s.need} | ${s.scope} | ${COLS.map((c) => cell[s.name]?.[c.id] ?? "-").join(" | ")} |`)];
