@@ -51,7 +51,8 @@ Deno.test({ name: "순수 함수: 날짜별 반·휴회·옮겨 온 날, 과제�
   eq(reviewScore([{ score: 80, state: "응시" }, { score: null, state: "빼기" }]), 80, "빼기 차수는 셈에서 뺌(2차만 반영 예외)");
   eq(reviewScore([{ score: 80, state: "응시" }, { score: null, state: "미응시" }]), 40, "미응시 = 0");
   eq(reviewScore([null, null]), 0, "하나도 없으면 0(D6)");
-  eq(reviewScore([{ score: null, state: "빼기" }]), null, "모두 빼기면 항목을 뺌");
+  eq(reviewScore([{ score: null, state: "빼기" }]), 0, "모두 빼기여도 0(기록표: 2차만 반영인데 2차가 비면 0)");
+  eq(reviewScore([{ score: null, state: "빼기" }, { score: null, state: "응시" }]), 0, "2차만 반영 · 2차 빈칸 → 0");
 }});
 
 Deno.test({ name: "준비: 계정·과정·반(정원)·과목·강사·주차·수업·학생", ...opts, fn: async () => {
