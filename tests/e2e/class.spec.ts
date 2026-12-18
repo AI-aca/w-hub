@@ -276,7 +276,7 @@ test("평가: 모의 회차 지정 → 성적 입력(칸마다 저장) → 입�
   await side(page).getByRole("link", { name: "실전특강 설정" }).click();
   await page.getByRole("tab", { name: "평가·경보 기준" }).click();
   const w = page.locator("label", { hasText: "위클리테스트" }).locator("input");
-  await expect(w).toHaveValue("20");
+  await expect(w).toHaveValue("25"); // 새 과정 기본 = 기록표 종합 AK 의 복습 몫 AG×0.25(짜임 문서 7절·8-4, D7). 칸 이름은 옛 화면 그대로 '위클리테스트'(키 test)
   await w.fill("30");
   await page.getByLabel("대수 기본 만점").fill("40");
   await page.getByRole("button", { name: "저장", exact: true }).click();
