@@ -239,6 +239,7 @@ export function scoreScreen(name, p, judge = {}, kind = "") {
   D = Math.max(0, D);
   // 즉시 불합격
   if (p.overflowX > 1) instant.push(`가로 넘침 ${p.overflowX}px`);
+  if ((p.boxOver ?? []).length) { instant.push(`굴림 상자 안 가로 넘침 ${p.boxOver.length}곳`); add("즉시", `굴림 상자 안 가로 넘침 ${p.boxOver.length}곳(표 상자 · 옆으로 미는 줄 빼고 — 총괄 결정 msg_3fc3ca681ba9)`, p.boxOver.map((x) => `${x.sel} ${x.over}px`)); }
   if (p.forbidden?.length) { instant.push(`없애라고 하신 이름 ${p.forbidden.join(" · ")}`); add("G", `없애라고 하신 이름이 보임: ${p.forbidden.join(" · ")}`, ["docs/ui-score/없앤이름.json"]); }
   if (p.whoWords?.length) { instant.push(`보는 사람에 맞지 않는 말 ${p.whoWords.length}곳`); add("G", `원장님이 할 일을 남 얘기처럼 적은 말 ${p.whoWords.length}곳(보는 사람에 맞게 — 누구에게 말하면 되는지로)`, p.whoWords.map((x) => `${x.sel}: ${x.text}`)); }
   const env = p.env ?? [];
