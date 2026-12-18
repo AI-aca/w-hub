@@ -445,6 +445,62 @@
    ]
   },
   {
+   "action": "evalRounds",
+   "area": "scores_weekly",
+   "does": "실전특강 시험 회차 목록(칸·본 학생·입력 전·환산 평균) + 새 회차 기본값(다음 번호·지난 회차 칸). 짜임 문서 부록 A7",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "evalScores",
+   "area": "scores_weekly",
+   "does": "시험 한 회차 입력표(그 날 수강생 + 점수 있는 다른 학생, 반 = 시험 날의 반, 환산·석차). 부록 A7",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "evalRoundSave",
+   "area": "scores_weekly",
+   "does": "시험 회차 만들기·고치기(관리): 칸·만점·석차 기준, 번호 바꾸면 커트라인도 옮김, 점수 있는 칸 지우기·만점 낮추기 막음",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "evalRoundDelete",
+   "area": "scores_weekly",
+   "does": "점수 없는 시험 회차 지우기(관리, 그 회차 커트라인 함께)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "evalScoreSave",
+   "area": "scores_weekly",
+   "does": "시험 점수 한 칸·응시 표시(응시·미응시·빼기) 저장. from 이 다르면 200 conflict + 지금 값. 반 = 시험 날의 반",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "evalScoresPaste",
+   "area": "scores_weekly",
+   "does": "시험 점수 붙여넣기(400줄까지, 전부 검사 뒤 쓰기)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "evalResult",
+   "area": "scores_weekly",
+   "does": "실전특강 결과: 반 · 합친 석차(rank_grp) · 모의 환산석차(회·합계), 기준일. 부록 A8",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
    "action": "focusData",
    "area": "scores_weekly",
    "does": "집중관리: n차 리포트 기준 반별 최종 하위 5명(담임)·교사별 과목 하위 3명, 기간 안 조치 기록 · 반별 표에 1지망 판단",
