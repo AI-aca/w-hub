@@ -42,6 +42,8 @@ const KEY = {
 /** 지우는 것과 견줄 다른 누르는 것의 꼴(글자 크기·굵기·색·바탕·테두리) */
 const LOOK = (c) => [c.fs, c.fw, c.color, c.bg, c.border].join(" | ");
 const kindOf = (c) => (c.kind === "link-row" ? "link" : c.kind);
+/** 잰 누르는 것 + 줄 전체가 링크인 줄의 할 일 글(ui_probe2 actWords — 총괄 12-19 H6: 블록 링크는 꼴을 재지 않아 홈 할 일 글 꼴이 빠졌다) */
+const ctrls = (p) => [...p.controls, ...(p.actWords ?? [])];
 const r1 = (n) => Math.round(n * 10) / 10;
 const mode = (xs) => { const m = new Map(); for (const x of xs) m.set(x, (m.get(x) ?? 0) + 1); return [...m].sort((a, b) => b[1] - a[1])[0]?.[0]; };
 
@@ -63,7 +65,7 @@ export function scoreScreen(name, p, judge = {}, kind = "") {
   const add = (item, msg, list = []) => v.push({ item, msg, list: list.slice(0, 12) });
   // A 같은 모양(20): 종류마다 15/종류 수 + 표 5
   let A = 0;
-  const vs = variants(p.controls);
+  const vs = variants(ctrls(p));
   const per = 15 / Object.keys(RULE.LIMIT).length;
   for (const k of Object.keys(RULE.LIMIT)) {
     const g = vs[k];
@@ -89,10 +91,10 @@ export function scoreScreen(name, p, judge = {}, kind = "") {
   // 같은 줄 고르기 칸 폭 가짓수(총괄 12-19 (10))
   for (const ws of p.selWidths ?? []) { A = Math.max(0, A - 2); add("A", `같은 줄 고르기 칸 폭 ${ws.length}가지`, [ws.join(" · ") + "px"]); }
   A += Math.max(0, At);
-  // 왼쪽 목록 묶음 제목이 메뉴 줄과 구별되는가(원장님 12-14): 글자가 더 작고(0.9배 아래) 흐림(색이 다름) — A 에서 2점
+  // 왼쪽 목록 묶음 제목(총괄 결정 12-19 msg_8c8199749c6c 요구 21번 — 앞 규칙 '더 작고 흐리게'를 바꿈, 규칙바꾼기록 §10): 줄보다 작지 않고 · 굵고(700 이상) · 짙게(투명도 없음) — A 에서 2점
   if (p.side?.grp && p.side?.item) {
-    const g = p.side.grp, it = p.side.item;
-    if (!(g.fs <= it.fs * 0.9 && g.color !== it.color)) { A = Math.max(0, A - 2); add("A", `왼쪽 묶음 제목이 줄과 구별 안 됨(제목 ${g.fs}px/${g.fw}/${g.color} · 줄 ${it.fs}px/${it.fw}/${it.color})`); }
+    const g = p.side.grp, it = p.side.item, faint = /\/ 0?\.\d|rgba\([^)]*,\s*0?\.\d+\)/.test(g.color) || Number(g.opacity ?? 1) < 1;
+    if (g.fs < it.fs || Number(g.fw) < 700 || faint) { A = Math.max(0, A - 2); add("A", `왼쪽 묶음 제목이 작거나 흐림(제목 ${g.fs}px/${g.fw}/${g.color} · 줄 ${it.fs}px/${it.fw}/${it.color})`); }
   }
   for (const s of p.sets ?? []) { A = Math.max(0, A - 2); add("A", `나란한 같은 칸(${s.cls})의 속 구성이 다름`, [s.sel, ...s.sigs]); }
   // B 되풀이(15)
@@ -206,12 +208,31 @@ export function scoreScreen(name, p, judge = {}, kind = "") {
   const sizes = Object.keys(p.sizes).map(Number).sort((a, b) => a - b);
   if (sizes.length <= RULE.FONT_SIZES) T += 5; else add("T", `글자 크기 ${sizes.length}가지(상한 ${RULE.FONT_SIZES}): ${sizes.join(" · ")}px`);
   if (!p.small.length) T += 5; else add("T", `${RULE.FONT_MIN}px 이하 글자 ${p.small.length}곳`, p.small.map((x) => `${x.sel} ${x.px}px`));
+  // ── 총괄 12-19 판정(msg_8c8199749c6c) 흠을 기계로(측정 tests/e2e/ui_probe2.ts, 규칙바꾼기록 §10). 점수에서 뺀 곳: A 꼴 · B 되풀이 · C 헷갈림 · D 맞춤 · F 빈 곳·굴림
+  const narrow = p.w <= 767;
+  for (const x of p.vLines ?? []) { D -= 3; add("D", `위아래 띠의 세로 금이 다름(H1): 맞지 않는 금 ${x.miss.join("·")}px`, [`위 ${x.up}: ${x.upEdges.join("·")}`, `아래 ${x.down}: ${x.downEdges.join("·")}`]); }
+  for (const x of p.rowEdges ?? []) { D -= 3; add("D", `한 줄로 놓인 칸들의 ${x.what}이 다름(H2·H3)`, [x.sel, ...x.list]); }
+  for (const x of p.cardSets ?? []) { A = Math.max(0, A - 2); add("A", `나란한 카드(${x.cls})의 속 꼴이 다름(H4)`, [x.sel, ...x.sigs]); }
+  for (const x of p.moreAll ?? []) { B = Math.max(0, B - 3); add("B", `줄이 다 보이는데 '모두 보기'가 있음(H7 — 머리 ${x.n} = 보이는 줄 ${x.li})`, [x.sel]); }
+  if ((p.menuHit ?? []).length) { C = Math.max(0, C - 5); instant.push(`위 메뉴 겹침·닿지 않음 ${p.menuHit.length}곳`); add("C", `위 메뉴 겹침·닿지 않음(M1)`, p.menuHit); }
+  if (kind === "모음" && narrow && p.stuck) { F = Math.max(0, F - 5); add("F", `모음 화면이 좁은 폭에서 제목 줄(${p.stuck}px)이 굳어 남고 본문만 굴러감(M3 — 쪽 전체가 굴러가야 함)`); }
+  for (const x of p.actAlone ?? []) { D -= 3; add("D", `줄 끝 할 일 글 "${x.act}"이 홀로 다음 줄로 내려감(M4)`, [x.sel]); }
+  for (const x of p.selEdge ?? []) { D -= 3; add("D", `표 칸 안 고르기가 칸 금에 붙음(N1 — 오른쪽 틈 ${x.gap}px, 4px 아래)`, [x.sel]); }
+  for (const x of p.emptyCols ?? []) { F = Math.max(0, F - 3); add("F", `표 칸 "${x.head}" 가 표 폭 ${x.pct}%를 차지하는데 모든 줄이 빈 칸(N2 — 15% 넘음)`, [x.sel]); }
+  if ((p.selLooks ?? []).length > 1) { A = Math.max(0, A - 2); add("A", `거름 줄 · 제목 줄 고르기 글자 꼴 ${p.selLooks.length}가지(N3)`, p.selLooks); }
+  if (narrow) for (const x of p.tableRoll ?? []) { F = Math.max(0, F - 5); add("F", `좁은 폭에서 표 상자가 본문과 따로 세로로 굴러감(P1 — ${x.sh}/${x.ch}px)`, [x.sel]); }
+  for (const x of p.stickNotFirst ?? []) { D -= 5; add("D", `밀리는 표의 고정 칸이 맨 앞이 아님(P3 — ${x.at}번째 칸)`, [x.sel, x.cell]); }
+  for (const x of p.headFloat ?? []) { D -= 3; add("D", `제목 줄 둘째 줄이 왼쪽 금에서 ${x.left}px 떠 있음(P4)`, [x.sel]); }
+  if (p.condSum?.again) { B = Math.max(0, B - 3); add("B", `조건 요약에 늘 보이는 첫째 조건 값 "${p.condSum.again}"이 또 나옴(P5)`); }
+  if (p.condSum?.lines > 1) { F = Math.max(0, F - 3); add("F", `조건 요약이 ${p.condSum.lines}줄로 꺾임(P5)`); }
+  if ((p.topBars ?? []).length) { C = Math.max(0, C - 3); add("C", `위 띠에 굴림 막대가 보임(P6 — 지금 메뉴 표시와 헷갈림)`, p.topBars); }
+  D = Math.max(0, D);
   // 즉시 불합격
   if (p.overflowX > 1) instant.push(`가로 넘침 ${p.overflowX}px`);
   if (p.forbidden?.length) { instant.push(`없애라고 하신 이름 ${p.forbidden.join(" · ")}`); add("G", `없애라고 하신 이름이 보임: ${p.forbidden.join(" · ")}`, ["docs/ui-score/없앤이름.json"]); }
   if (p.whoWords?.length) { instant.push(`보는 사람에 맞지 않는 말 ${p.whoWords.length}곳`); add("G", `원장님이 할 일을 남 얘기처럼 적은 말 ${p.whoWords.length}곳(보는 사람에 맞게 — 누구에게 말하면 되는지로)`, p.whoWords.map((x) => `${x.sel}: ${x.text}`)); }
   const env = p.env ?? [];
-  const leftover = [p.hoverLeft ? `마우스 올림 꼴: ${p.hoverLeft}` : "", p.focusLeft ? `초점 꼴: ${p.focusLeft}` : ""].filter(Boolean);
+  const leftover = [p.hoverLeft ? `마우스 올림 꼴: ${p.hoverLeft}` : "", p.focusLeft ? `초점 꼴: ${p.focusLeft}` : "", p.loading ? "읽는 중(본문 옅게 · 띠)에 찍힘(P6)" : ""].filter(Boolean);
   if (leftover.length) add("잴 수 없음", "찍은 화면에 마우스 올림 · 초점 꼴이 남음", leftover);
   if (env.length) add("잴 수 없음", `환경 알림 ${env.length}개`, env.map((x) => `${x.sel}: ${x.text}`));
   if (p.clipped.length) { instant.push(`글자 잘림 ${p.clipped.length}곳`); add("즉시", `글자 잘림 ${p.clipped.length}곳`, p.clipped.map((x) => `${x.sel} ${x.sw}/${x.cw}`)); }
@@ -234,7 +255,7 @@ export function crossScreens(raw) {
   const out = [];
   for (const [w, list] of Object.entries(byW)) {
     if (list.length < 2) continue;
-    const all = list.flatMap(([n, p]) => p.controls.map((c) => ({ ...c, sel: `${n}: ${c.sel}` })));
+    const all = list.flatMap(([n, p]) => ctrls(p).map((c) => ({ ...c, sel: `${n}: ${c.sel}` })));
     const vs = variants(all);
     for (const k of Object.keys(RULE.LIMIT)) {
       const g = vs[k];
@@ -254,6 +275,15 @@ export function crossScreens(raw) {
     if (new Set(list.map(([, p]) => p.hasCenter)).size > 1) out.push({ w: Number(w), msg: "제목 옆 센터 표시가 화면마다 있고 없음", list: ce });
     const sg = [...new Set(list.map(([, p]) => JSON.stringify(p.side?.grp ?? null)).filter((x) => x !== "null"))];
     if (sg.length > 1) out.push({ w: Number(w), msg: "왼쪽 묶음 제목 꼴이 화면마다 다름", list: sg });
+  }
+  // 제목 줄 글이 넓은 폭에는 있고 좁은 폭에는 없음(총괄 12-19 M2 — 390 에서 날짜·재원 학생 수가 빠졌다). 수는 지워 글 모양으로 견줌
+  const byName = {};
+  for (const [k, p] of Object.entries(raw)) (byName[k.split("@")[0]] ??= []).push(p);
+  for (const [n, ps] of Object.entries(byName)) {
+    if (ps.length < 2 || !ps.every((p) => p.headInfo)) continue;
+    const s = [...ps].sort((a, b) => b.w - a.w), wide = s[0], nar = s[s.length - 1];
+    const lost = wide.headInfo.filter((t) => !nar.headInfo.includes(t));
+    if (lost.length) out.push({ w: nar.w, msg: `${n}: 제목 줄 글이 ${wide.w} 에는 있고 ${nar.w} 에는 없음(M2)`, list: lost });
   }
   return out;
 }

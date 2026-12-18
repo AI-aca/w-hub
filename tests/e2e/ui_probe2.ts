@@ -1,0 +1,188 @@
+// 화면 점수표 측정 둘째 묶음(항목 117 — 판 score-20261219-043214 총괄 판정 msg_8c8199749c6c 의 흠 H1~P6 을 기계로 잼). ui_probe.ts 가 400줄이라 나눔.
+//   page.evaluate(uiProbe2) 로 페이지 안에서 돈다 — 바깥 이름을 쓰지 않는다. 점수 계산은 tools/ui-score-calc.mjs(규칙바꾼기록 §10).
+//   모으는 것: 줄 전체가 링크인 줄의 할 일 글 꼴(H6) · 격자 한 줄 칸들의 위·아래 끝(H2·H3) · 위아래 격자의 세로 금(H1) · 나란한 카드 속 꼴(깊이 2, H4) ·
+//   다 보이는데 '모두 보기'(H7) · 위 메뉴 겹침·못 닿음(M1) · 제목 줄 글(M2, 폭끼리 견줌) · 굳은 제목 줄(M3) · 줄 끝 할 일 글이 홀로 다음 줄(M4) ·
+//   칸 안 고르기가 칸 금에 붙음(N1) · 표 폭을 크게 차지한 빈 칸(N2) · 거름 줄 고르기 글자 꼴(N3) · 표 안 세로 굴림(P1) · 고정 칸이 맨 앞이 아님(P3) ·
+//   머리 둘째 줄 단추가 왼쪽 금에서 뜸(P4) · 조건 요약에 탭 값이 또 · 두 줄(P5) · 읽는 중에 찍힘 · 위 띠 굴림 막대(P6) · 왼쪽 묶음 제목 꼴.
+export interface Probe2Out { [k: string]: unknown }
+
+export function uiProbe2(): Probe2Out {
+  const vis = (el: Element) => (el as HTMLElement).checkVisibility?.({ visibilityProperty: true }) && el.getClientRects().length > 0;
+  const cs = (el: Element) => getComputedStyle(el);
+  const words = (el: Element) => ((el as HTMLElement).innerText ?? el.textContent ?? "").replace(/\s+/g, " ").trim();
+  const sel = (el: Element) => {
+    let s = el.tagName.toLowerCase();
+    const cls = [...el.classList].slice(0, 3);
+    if (cls.length) s += `.${cls.join(".")}`;
+    const p = el.parentElement, t = (el.getAttribute("aria-label") || el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 24);
+    return `${p ? `${p.tagName.toLowerCase()}${p.classList[0] ? `.${p.classList[0]}` : ""} > ` : ""}${s}${t ? ` "${t}"` : ""}`;
+  };
+  const R = (el: Element) => el.getBoundingClientRect();
+  const r0 = (n: number) => Math.round(n);
+  const clear = (c: string) => c === "transparent" || c === "rgba(0, 0, 0, 0)";
+  const bgOf = (el: Element | null): string => { for (let e = el; e; e = e.parentElement) { const b = cs(e).backgroundColor; if (!clear(b)) return b; } return "rgb(255, 255, 255)"; };
+  /** 상자 = 세 면 이상 테두리가 있거나 둘레와 다른 바탕을 가진 60×30 넘는 요소 */
+  const isBox = (el: Element) => {
+    const r = R(el), s = cs(el);
+    if (r.width < 60 || r.height < 30) return false;
+    const sides = [s.borderTopWidth, s.borderRightWidth, s.borderBottomWidth, s.borderLeftWidth].filter((w) => parseFloat(w) > 0).length;
+    return sides >= 3 || (!clear(s.backgroundColor) && s.backgroundColor !== bgOf(el.parentElement));
+  };
+  /** 요소 안의 가장 바깥 상자들(자기가 상자면 자기 하나) */
+  const boxesIn = (el: Element): Element[] => {
+    if (isBox(el)) return [el];
+    const out: Element[] = [];
+    for (const c of el.children) if (vis(c)) out.push(...boxesIn(c));
+    return out;
+  };
+  const cols = (g: Element) => cs(g).gridTemplateColumns.trim().split(/\s+/).filter((x) => x !== "none").length;
+  const grids = [...document.querySelectorAll("main *")].filter((g) => vis(g) && !g.closest("table, dialog") && cs(g).display === "grid" && cols(g) >= 2 && [...g.children].filter(vis).length >= 2);
+
+  // H6 줄 전체가 링크인 줄(블록 링크)의 할 일 글: 줄 끝 글 요소(.lnk · em)의 꼴을 '링크' 꼴로 잼(블록 링크 자체는 정보 줄이라 꼴을 재지 않았다)
+  const actWords: unknown[] = [];
+  for (const a of document.querySelectorAll("main a[href]")) {
+    if (!vis(a) || a.closest("dialog") || cs(a).display.startsWith("inline") && cs(a).display !== "inline-flex") continue;
+    const w = [...a.querySelectorAll(".lnk, em")].filter(vis).pop();
+    if (!w) continue;
+    const s = cs(w);
+    actWords.push({ kind: a.closest("table") ? "link-row" : "link", sel: sel(w), dis: false, fs: Math.round(parseFloat(s.fontSize) * 10) / 10, fw: s.fontWeight, color: s.color, row: sel(a) });
+  }
+  // M4 줄 끝 할 일 글이 홀로 다음 줄로 내려감: 할 일 글의 위 끝이 그 줄 다른 글 요소들의 아래 끝보다 아래
+  const actAlone: unknown[] = [];
+  for (const a of document.querySelectorAll("main a[href]")) {
+    if (!vis(a) || a.closest("dialog, table")) continue;
+    const w = [...a.querySelectorAll(":scope > .lnk, :scope > em")].filter(vis).pop();
+    if (!w) continue;
+    const before = [...(w.parentElement?.children ?? [])].filter((c) => c !== w && vis(c)).map(R);
+    if (before.length && R(w).top >= Math.max(...before.map((b) => b.bottom)) - 2) actAlone.push({ sel: sel(a), act: words(w) });
+  }
+  // H2 · H3 격자 한 줄 칸들의 위 끝 · 아래 끝(칸 안 가장 바깥 상자들 기준): 2px 넘게 다르면 어긋남
+  const rowEdges: unknown[] = [];
+  for (const g of grids) {
+    const kids = [...g.children].filter(vis), byRow = new Map<number, { el: Element; top: number; bottom: number }[]>();
+    for (const k of kids) {
+      const bs = boxesIn(k);
+      if (!bs.length) continue;
+      const key = r0(R(k).top / 4);
+      (byRow.get(key) ?? byRow.set(key, []).get(key)!).push({ el: k, top: Math.min(...bs.map((b) => R(b).top)), bottom: Math.max(...bs.map((b) => R(b).bottom)) });
+    }
+    for (const row of byRow.values()) {
+      if (row.length < 2) continue;
+      for (const f of ["top", "bottom"] as const) {
+        const vs = row.map((x) => x[f]);
+        if (Math.max(...vs) - Math.min(...vs) > 2) rowEdges.push({ sel: sel(g), what: f === "top" ? "위 끝" : "아래 끝", list: row.map((x) => `${sel(x.el)} ${r0(x[f])}`) });
+      }
+    }
+  }
+  // H1 위아래로 이어진 격자(칸 셋 이상)의 세로 금: 양 끝이 같은 두 띠의 칸 금(칸 안 격자가 칸 폭 90% 이상이면 그 칸들) 모임이 다르면 어긋남
+  const edgesOf = (g: Element): number[] => {
+    const e: number[] = [];
+    for (const k of [...g.children].filter(vis)) {
+      const inner = [k, ...k.querySelectorAll("*")].find((x) => x !== g && grids.includes(x) && R(x).width >= R(k).width * 0.9);
+      const leaf = inner && inner !== k ? [...inner.children].filter(vis) : [k];
+      for (const l of leaf) e.push(r0(R(l).left), r0(R(l).right));
+    }
+    return [...new Set(e)].sort((a, b) => a - b);
+  };
+  const bands = grids.filter((g) => !grids.some((o) => o !== g && o.contains(g))).map((g) => ({ g, r: R(g), e: edgesOf(g) })).filter((b) => b.e.length >= 6);
+  const vLines: unknown[] = [];
+  for (const a of bands) for (const b of bands) {
+    if (a === b || b.r.top < a.r.bottom || b.r.top - a.r.bottom > 120 || Math.abs(a.r.left - b.r.left) > 2 || Math.abs(a.r.right - b.r.right) > 2) continue;
+    const miss = (x: number[], y: number[]) => x.filter((v) => !y.some((w) => Math.abs(v - w) <= 2));
+    const m = [...miss(a.e, b.e), ...miss(b.e, a.e)];
+    if (m.length) vLines.push({ up: sel(a.g), down: sel(b.g), upEdges: a.e, downEdges: b.e, miss: m });
+  }
+  // H4 나란한 같은 꼴 카드(상자)의 속 구성 깊이 2(자식과 손자 종류): 있을 때만 나오는 것(data-opt)은 뺌
+  const cardSets: unknown[] = [];
+  for (const p of document.querySelectorAll("main .content *")) {
+    const kids = [...p.children].filter(vis);
+    if (kids.length < 2 || p.closest("table") || !kids.every((k) => k.className === kids[0].className && isBox(k))) continue;
+    const kind = (c: Element) => c.tagName.toLowerCase() + "." + [...c.classList].join(".");
+    const sig = (k: Element) => [...k.children].filter((c) => vis(c) && !c.matches("[data-opt]")).map((c) => `${kind(c)}(${[...new Set([...c.children].filter(vis).map(kind))].join(" ")})`).join(" ");
+    const sigs = [...new Set(kids.map(sig))];
+    if (sigs.length > 1) cardSets.push({ sel: sel(p), cls: String(kids[0].className), sigs });
+  }
+  // H7 다 보이는데 '모두 보기': 묶음 머리의 수 = 보이는 줄 수
+  const moreAll: unknown[] = [];
+  for (const m of document.querySelectorAll("main a[href], main button")) {
+    if (!vis(m) || !/^(모두|전체) 보기/.test(words(m))) continue;
+    const box = m.closest("section, .card");
+    const head = box?.querySelector(".ht-n, .ch, h3, h4");
+    const n = Number((head ? words(head) : "").match(/\d[\d,]*/)?.[0]?.replace(/,/g, "") ?? NaN), li = box ? [...box.querySelectorAll("li")].filter(vis).length : 0;
+    if (li && n === li) moreAll.push({ sel: sel(m), n, li });
+  }
+  // M1 위 메뉴: 메뉴 글끼리 겹침 · 밀어도 닿지 않는 메뉴
+  const menu = document.querySelector("header.top nav.menu"), menuHit: string[] = [];
+  if (menu) {
+    const as = [...menu.querySelectorAll("a")].filter(vis), rs = as.map(R);
+    for (let i = 0; i < as.length; i++) for (let j = i + 1; j < as.length; j++) {
+      const w = Math.min(rs[i].right, rs[j].right) - Math.max(rs[i].left, rs[j].left);
+      if (w > 2 && Math.min(rs[i].bottom, rs[j].bottom) - Math.max(rs[i].top, rs[j].top) > 2) menuHit.push(`겹침 ${words(as[i])} · ${words(as[j])} ${r0(w)}px`);
+    }
+    const roll = (e: Element | null): boolean => !!e && e !== document.body && (e.scrollWidth > e.clientWidth + 1 && /auto|scroll/.test(cs(e).overflowX) || roll(e.parentElement));
+    const mr = R(menu);
+    for (let i = 0; i < as.length; i++) if ((rs[i].right > mr.right + 1 || rs[i].left < mr.left - 1) && !roll(as[i].parentElement)) menuHit.push(`닿지 않음 ${words(as[i])}`);
+  }
+  // M2 제목 줄 글(누르는 것·고르기 빼고): 폭끼리 견줌(넓은 폭에 있고 좁은 폭에 없으면 어긋남 — 계산은 화면끼리)
+  const headInfo = [...document.querySelectorAll("main .head .hrow *")].filter((el) => vis(el) && !el.closest("a, button, select, h1, .hctr") && [...el.childNodes].some((n) => n.nodeType === 3 && (n.textContent || "").trim()))
+    .flatMap((el) => [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => (n.textContent || "").trim()).filter(Boolean));
+  // M3 굳은 제목 줄: 본문만 굴러가고 제목 줄(.head)은 남는가 · 그 높이
+  const ct = document.querySelector<HTMLElement>("main .content"), hd = document.querySelector("main .head");
+  const stuck = !!ct && !!hd && /auto|scroll/.test(cs(ct).overflowY) && ct.scrollHeight > ct.clientHeight + 1 ? r0(R(hd).height) : 0;
+  // N1 칸 안 고르기가 칸 금에 붙음(꺾쇠가 있는 고르기의 오른쪽 끝이 칸 오른쪽 금 4px 안 · 넘침)
+  const selEdge: unknown[] = [];
+  for (const s of document.querySelectorAll("main table select")) {
+    const td = s.closest("td");
+    if (!vis(s) || !td || cs(s).backgroundImage === "none") continue;
+    const d = R(td).right - R(s).right;
+    if (d < 4) selEdge.push({ sel: sel(s), gap: r0(d) });
+  }
+  // N2 표 폭을 크게(15% 넘게) 차지하는데 모든 줄이 빈 칸
+  const emptyCols: unknown[] = [];
+  for (const t of document.querySelectorAll("main table")) {
+    if (!vis(t)) continue;
+    const head = t.querySelector("thead tr"), rows = [...t.querySelectorAll("tbody tr")].filter((r) => vis(r) && (r as HTMLTableRowElement).cells.length > 1);
+    if (!head || !rows.length) continue;
+    [...head.children].forEach((th, i) => {
+      const cells = rows.map((r) => (r as HTMLTableRowElement).cells[i]).filter(Boolean);
+      const empty = cells.every((c) => !words(c) && ![...c.querySelectorAll("input, textarea")].some((x) => (x as HTMLInputElement).value) && !c.querySelector("select, img, svg, button, a"));
+      const pct = r0((R(th).width / R(t).width) * 100);
+      if (empty && pct > 15) emptyCols.push({ sel: sel(t), head: words(th), pct });
+    });
+  }
+  // N3 거름 줄 · 제목 줄 고르기 글자 꼴(색 · 굵기) 가짓수
+  const selLooks = [...new Set([...document.querySelectorAll("main .cond select, main .head select")].filter(vis).map((s) => `${cs(s).color} ${cs(s).fontWeight}`))];
+  // P1 표 상자 안 세로 굴림(본문과 따로) · P3 밀리는 표의 고정 칸이 맨 앞 칸이 아님
+  const tableRoll: unknown[] = [], stickNotFirst: unknown[] = [];
+  for (const b of document.querySelectorAll("main .tbox, main .gridwrap")) {
+    if (!vis(b)) continue;
+    if (/auto|scroll/.test(cs(b).overflowY) && b.scrollHeight > b.clientHeight + 1) tableRoll.push({ sel: sel(b), sh: b.scrollHeight, ch: b.clientHeight });
+    const row = b.querySelector("tbody tr:not(.sub-h)") as HTMLTableRowElement | null;
+    if (!row || b.scrollWidth <= b.clientWidth + 1) continue;
+    const cells = [...row.cells].filter(vis), st = cells.findIndex((c) => cs(c).position === "sticky");
+    if (st > 0) stickNotFirst.push({ sel: sel(b), at: st + 1, cell: sel(cells[st]) });
+  }
+  // P4 제목 줄의 둘째 줄부터: 첫 요소가 왼쪽 금에서 떨어져 있고 줄 끝도 오른쪽 금에 닿지 않거나 요소가 둘 이상
+  const headFloat: unknown[] = [];
+  const hr = document.querySelector("main .head .hrow");
+  if (hr) {
+    const flat = (e: Element): Element[] => [...e.children].flatMap((c) => (cs(c).display === "contents" ? flat(c) : vis(c) && !c.matches(".sp") ? [c] : []));
+    const items = flat(hr), lines = new Map<number, Element[]>(), hl = R(hr);
+    for (const it of items) { const k = r0(R(it).top / 12); (lines.get(k) ?? lines.set(k, []).get(k)!).push(it); }
+    [...lines.entries()].sort((a, b) => a[0] - b[0]).slice(1).forEach(([, l]) => {
+      const left = Math.min(...l.map((x) => R(x).left)) - hl.left;
+      if (left > 2 && l.length > 1) headFloat.push({ sel: sel(l[0]), left: r0(left) });
+    });
+  }
+  // P5 조건 요약: 늘 보이는 첫째 조건(lead)의 지금 값이 요약에 또 · 요약이 두 줄
+  const sumEl = document.querySelector("main .cond .cond-v"), leadOn = document.querySelector("main .cond .cond-lead :is(button.on, [aria-pressed=true]), main .cond .cond-lead select");
+  const leadV = leadOn ? (leadOn.matches("select") ? ((leadOn as HTMLSelectElement).selectedOptions[0]?.textContent ?? "") : words(leadOn)).trim() : "";
+  const condSum = sumEl && vis(sumEl) ? { again: !!leadV && vis(leadOn!) && words(sumEl).includes(leadV) ? leadV : "", lines: Math.round(R(sumEl).height / (parseFloat(cs(sumEl).lineHeight) || parseFloat(cs(sumEl).fontSize) * 1.45)) } : null;
+  // P6 읽는 중(본문 옅게)에 찍힘 · 위 띠 안 보이는 굴림 막대
+  const loading = !!document.querySelector("main.main[data-net], .net-bar");
+  const topBars = [...document.querySelectorAll("header.top *")].filter((e) => vis(e) && /auto|scroll/.test(cs(e).overflowX) && (e as HTMLElement).offsetHeight - e.clientHeight - parseFloat(cs(e).borderTopWidth) - parseFloat(cs(e).borderBottomWidth) > 0).map(sel);
+  // 왼쪽 묶음 제목 꼴(총괄 12-19 결정: 줄보다 작지 않게 · 굵게(700 이상) · 짙게(투명도 없음))
+  const g = document.querySelector("aside.side .sgrp .grp"), it = document.querySelector("aside.side a.item:not(.on)");
+  const sideTitle = g && it && vis(g) ? { fs: parseFloat(cs(g).fontSize), fw: Number(cs(g).fontWeight), color: cs(g).color, itemFs: parseFloat(cs(it).fontSize), itemFw: Number(cs(it).fontWeight) } : null;
+  return { actWords, actAlone, rowEdges, vLines, cardSets, moreAll, menuHit, headInfo, stuck, selEdge, emptyCols, selLooks, tableRoll, stickNotFirst, headFloat, condSum, loading, topBars, sideTitle };
+}
