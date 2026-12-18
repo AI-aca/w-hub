@@ -9,7 +9,7 @@ import { loginAs, prepare } from "./fixtures";
 import { OWNER } from "./click_audit_seed";
 import { frameWs, oneCenter } from "./frame_seed";
 import { uiProbe } from "./ui_probe";
-import { uiProbe2 } from "./ui_probe2";
+import { stuckGap, uiProbe2 } from "./ui_probe2";
 
 const OUT = process.env.UI_SCORE_OUT ?? "";
 test.skip(!OUT, "UI_SCORE_OUT 이 있을 때만(npm run ui-score)");
@@ -49,8 +49,9 @@ test("화면 점수표 측정", async ({ page, request }) => {
       //   본문이 굴러가는 곳 = .content(보통) 또는 main 전체(좁은 화면에서 쪽 전체가 굴러가는 화면 — 홈 390, 총괄 12-19 M3)
       const roll = () => [...document.querySelectorAll<HTMLElement>("main.main .content, main.main")].find((m) => m.scrollHeight > m.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(m).overflowY));
       const down = await page.evaluate(`(() => { const m = (${roll})(); if (!m) return false; m.scrollTop = m.scrollHeight; return true; })()`) === true;
-      if (down) { await page.waitForTimeout(300); await page.screenshot({ path: `${OUT}/shots/${name}-${w}-end.png` }); await page.evaluate(`(${roll})()?.scrollTo(0, 0)`); await page.waitForTimeout(300); }
-      const probe = { ...await page.evaluate(uiProbe), ...await page.evaluate(uiProbe2) }; // 둘째 묶음(ui_probe2 — 총괄 12-19 H1~P6)
+      let gap: unknown[] = []; // 끝 사진 상태에서 붙은 줄 위 틈(총괄 판정 msg_61bd3f17c784 2 — 굴리지 않는 화면은 빈 목록)
+      if (down) { await page.waitForTimeout(300); await page.screenshot({ path: `${OUT}/shots/${name}-${w}-end.png` }); gap = await page.evaluate(stuckGap); await page.evaluate(`(${roll})()?.scrollTo(0, 0)`); await page.waitForTimeout(300); }
+      const probe = { ...await page.evaluate(uiProbe), ...await page.evaluate(uiProbe2), stuckGap: gap }; // 둘째 묶음(ui_probe2 — 총괄 12-19 H1~P6)
       // 안내류 단추(안내·도움·사용법)가 여는 것: 눌러서 열린 창의 제목(또는 바뀐 주소)을 적고 닫는다 — 글자만 다른 같은 기능을 찾음(B)
       const helps: { zone: string; text: string; opens: string }[] = [];
       const hs = page.locator("header.top :is(a,button), aside.side :is(a,button), main .head :is(a,button)").filter({ hasText: /안내|도움|사용법/ });

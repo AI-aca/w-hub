@@ -319,11 +319,43 @@ export function uiProbe2(): Probe2Out {
     if (d) iconMap.set(d, [...(iconMap.get(d) ?? []), it.getAttribute("title") || words(it)]);
   }
   const iconDup = [...iconMap.values()].filter((v) => v.length > 1);
+  // 접은 거름 줄 요약에 고른 값이 없음(총괄 판정 msg_61bd3f17c784 3 — "조건 · 바꾸기"만): 보이는 .cond-sum 의 요약 글이 비었거나 "조건"
+  const condNoValue = [...document.querySelectorAll("main .cond-sum .cond-v")].filter((e) => vis(e) && /^(조건)?$/.test(words(e))).map((e) => sel(e.closest(".cond-sum")!));
   // 고유 이름 표시(data-proper)가 붙은 글이 n명 · n건 · n% 꼴 = 수를 이름 표시로 빼돌림(총괄 msg_71a114c81294)
   const properNum = [...document.querySelectorAll("main [data-proper]")].filter((el) => vis(el) && /\d[\d,.]*\s*(명|건|%)/.test(words(el))).map((el) => `${sel(el)} "${words(el)}"`);
   // 위 띠 차례(요구 15 — 총괄 msg_c397b000cc85): 위 메뉴 칸(nav.menu)의 보이는 링크를 코드 차례대로 글자 · 왼쪽 끝 · 오른쪽 끝 · 입시 묶음(.mgrp 안 · 접힌 묶음 링크 .mfold) 여부(메뉴 칸 왼쪽에서, 옆으로 민 만큼 더함)
   const mnav = document.querySelector("header.top nav.menu");
   const topOrder = mnav ? [...mnav.querySelectorAll("a")].filter(vis).map((e, i) => ({ i, text: words(e), left: r0(R(e).left - R(mnav).left + mnav.scrollLeft), right: r0(R(e).right - R(mnav).left + mnav.scrollLeft), adm: e.classList.contains("madm"), grp: !!e.closest(".mgrp") || e.classList.contains("mfold") })) : null;
   return { actWords, actAlone, rowEdges, vLines, cardSets, moreAll, menuHit, headInfo, stuck, selEdge, emptyCols, selLooks, tableRoll, stickNotFirst, headFloat, condSum, loading, topBars, sideTitle,
-    hideRoom, barNoPct, firstTask, stackGaps, rightShort, stickArea, inputLate, cardRows, boxOver, sideRows, topOrder, pressLook, narrowHidden, rowHeights, groupSlide, iconDup, properNum };
+    hideRoom, barNoPct, firstTask, stackGaps, rightShort, stickArea, inputLate, cardRows, boxOver, sideRows, topOrder, pressLook, narrowHidden, rowHeights, groupSlide, iconDup, properNum, condNoValue };
+}
+
+/** 붙은 머리 사이 틈(총괄 판정 msg_61bd3f17c784 2): 본문을 끝까지 굴린 상태에서 부른다(ui_score.spec — 끝 사진 찍을 때).
+ *  굴림 상자 위 끝부터 붙어 있는 줄들(sticky 로 붙은 표 머리 · 시험 탭 줄 · 띄운 표 머리 .thfloat)을 위에서부터 쌓고, 줄과 줄 사이(굴림 상자 위 끝 ~ 첫 줄 포함)
+ *  틈 가운데 높이에 그 줄 폭 안 여러 점을 찍어 굴러가는 내용(표 칸 · 글)이 보이면 어긋남 */
+export function stuckGap(): { sel: string; gap: [number, number]; hit: string }[] {
+  const vis = (el: Element) => (el as HTMLElement).checkVisibility?.({ visibilityProperty: true }) && el.getClientRects().length > 0;
+  const sel = (el: Element) => `${el.tagName.toLowerCase()}${[...el.classList].map((c) => "." + c).join("")} "${((el as HTMLElement).innerText ?? "").replace(/\s+/g, " ").trim().slice(0, 24)}"`;
+  const m = [...document.querySelectorAll<HTMLElement>("main.main .content, main.main")].find((e) => e.scrollHeight > e.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(e).overflowY));
+  if (!m) return [];
+  const top0 = m.getBoundingClientRect().top, out: { sel: string; gap: [number, number]; hit: string }[] = [];
+  // 붙어 있는 것 = sticky 인데 지금 자리가 제자리(top 을 auto 로 잠깐 바꿔 잰 자리)와 다른 것 + 띄운 표 머리(.thfloat)
+  const moved = (e: HTMLElement) => { const r = e.getBoundingClientRect().top, t = e.style.top; e.style.top = "auto"; const n = e.getBoundingClientRect().top; e.style.top = t; return Math.abs(r - n) > 1; };
+  const stuck = [...m.querySelectorAll<HTMLElement>("*")].filter((e) => vis(e) && !e.matches("td, tbody th") && getComputedStyle(e).position === "sticky" && getComputedStyle(e).top !== "auto" && moved(e))
+    .concat([...document.querySelectorAll<HTMLElement>(".thfloat")].filter(vis))
+    .map((e) => ({ e, r: e.getBoundingClientRect() })).filter(({ r }) => r.top < top0 + 200 && r.bottom > top0);
+  const rows = new Map<number, { e: Element; r: DOMRect }[]>();
+  for (const x of stuck) rows.set(Math.round(x.r.top), [...(rows.get(Math.round(x.r.top)) ?? []), x]);
+  let y = top0;
+  for (const [t, xs] of [...rows].sort((a, b) => a[0] - b[0])) {
+    if (t - y > 2) {
+      const L = Math.min(...xs.map((x) => x.r.left)), Rr = Math.max(...xs.map((x) => x.r.right)), mid = (y + t) / 2;
+      for (let i = 1; i < 8; i++) {
+        const h = document.elementFromPoint(L + ((Rr - L) * i) / 8, mid);
+        if (h && m.contains(h) && h !== m && !stuck.some((x) => x.e.contains(h)) && (h.closest("td, li, tr") || (h.textContent ?? "").trim())) { out.push({ sel: sel(xs[0].e), gap: [Math.round(y), t], hit: sel(h) }); break; }
+      }
+    }
+    y = Math.max(y, ...xs.map((x) => x.r.bottom));
+  }
+  return out;
 }
