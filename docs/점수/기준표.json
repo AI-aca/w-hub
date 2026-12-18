@@ -1,6 +1,7 @@
 {
- "made_at": "2026-12-18T16:28:13.215Z",
- "commit": "32d2c12f",
+ "made_at": "2026-12-18T17:00:33.381Z",
+ "commit": "46bfc3ea",
+ "screen_tool": "80061e6c",
  "total": 1000,
  "tree": [
   {
@@ -14,8 +15,14 @@
      "q": "대분류 넷에 250씩: 화면 · 사용자 편의 · 기능 구현 · 서버(계산·권한·자료·안정성)"
     },
     {
-     "msg": "msg_1a829102612d",
-     "q": "프로젝트 총점 1000점 만점으로 가고"
+     "r": "ui/Kz4Pm8Tq2Wd7Rx5.md",
+     "q": "- 대분류 넷, 각 250: 화면 · 사용자 편의 · 기능 구현 · 서버(계산·권한·자료·안정성).",
+     "line": 7,
+     "hits": 1
+    },
+    {
+     "msg": "msg_8fd925e29774",
+     "q": "화면 대분류의 출처는 이 커밋으로 댄다."
     }
    ],
    "kids": [
@@ -23,11 +30,11 @@
      "id": "S.A",
      "name": "A 같은 모양",
      "w": 50,
-     "why": "출처 배점 20 × 2.5(250/100)",
+     "why": "출처 배점 20 × 2.5",
      "src": [
       {
        "f": "tools/ui-score-calc.mjs",
-       "c": "67bf4874",
+       "c": "80061e6c",
        "q": "A 같은 모양 20",
        "line": 2,
        "hits": 1
@@ -36,90 +43,708 @@
      "kids": [
       {
        "id": "S.A1",
-       "name": "누르는 것 종류마다 모양 가짓수",
+       "name": "종류마다 모양 가짓수",
        "w": 37.5,
-       "why": "출처 '종류 10개 × 1.5' = 15 × 2.5",
+       "why": "출처 '종류마다 15/종류 수' — 15 × 2.5",
        "src": [
         {
          "f": "tools/ui-score-calc.mjs",
-         "c": "67bf4874",
-         "q": "A 같은 모양(20): 종류 10개 × 1.5 + 표 5",
-         "line": 52,
-         "hits": 1
-        },
-        {
-         "f": "tools/ui-score-calc.mjs",
-         "c": "67bf4874",
-         "q": "if (n > RULE.LIMIT[k]) add(\"A\"",
-         "line": 61,
+         "c": "80061e6c",
+         "q": "const per = 15 / Object.keys(RULE.LIMIT).length;",
+         "line": 69,
          "hits": 1
         }
        ],
-       "unit": "화면(주소·폭·상태·계정) 하나 × 그 안의 누르는 것·고르기·알약 하나",
-       "how": "ui_probe controls 의 KEY 값(높이·둥글기·글자 크기·굵기·바탕·글자색·테두리)",
-       "pass": "그 요소의 꼴이 같은 화면 같은 종류에서 많이 쓰인 꼴 상한(RULE.LIMIT) 안",
-       "attr": true,
+       "kids": [
+        {
+         "id": "S.A1.1",
+         "name": "btn 모양 가짓수 · 막힌 것 꼴",
+         "w": 3.125,
+         "why": "출처 per × 2.5",
+         "src": [
+          {
+           "f": "tools/ui-score-calc.mjs",
+           "c": "80061e6c",
+           "q": "btn: 2",
+           "line": 13,
+           "hits": 1
+          },
+          {
+           "f": "tools/ui-score-calc.mjs",
+           "c": "80061e6c",
+           "q": "if (n <= RULE.LIMIT[k] && !offBad.length) A += per;",
+           "line": 75,
+           "hits": 1
+          }
+         ],
+         "checks": [
+          {
+           "id": "S.A1.1.t",
+           "name": "btn 모양 ≤ 2가지 · 막힌 것이 열린 것과 같은 꼴",
+           "unit": "화면(주소·폭·상태·계정) 하나",
+           "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 controls(KEY 꼴) → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+           "pass": "그 검사의 어긋남 0건",
+           "src": []
+          }
+         ],
+         "depth": 4,
+         "parent": "S.A1",
+         "split": ""
+        },
+        {
+         "id": "S.A1.2",
+         "name": "btn-row 모양 가짓수 · 막힌 것 꼴",
+         "w": 3.125,
+         "why": "출처 per × 2.5",
+         "src": [
+          {
+           "f": "tools/ui-score-calc.mjs",
+           "c": "80061e6c",
+           "q": "\"btn-row\": 1",
+           "line": 13,
+           "hits": 1
+          },
+          {
+           "f": "tools/ui-score-calc.mjs",
+           "c": "80061e6c",
+           "q": "if (n <= RULE.LIMIT[k] && !offBad.length) A += per;",
+           "line": 75,
+           "hits": 1
+          }
+         ],
+         "checks": [
+          {
+           "id": "S.A1.2.t",
+           "name": "btn-row 모양 ≤ 1가지 · 막힌 것이 열린 것과 같은 꼴",
+           "unit": "화면(주소·폭·상태·계정) 하나",
+           "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 controls(KEY 꼴) → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+           "pass": "그 검사의 어긋남 0건",
+           "src": []
+          }
+         ],
+         "depth": 4,
+         "parent": "S.A1",
+         "split": ""
+        },
+        {
+         "id": "S.A1.3",
+         "name": "link 모양 가짓수 · 막힌 것 꼴",
+         "w": 3.125,
+         "why": "출처 per × 2.5",
+         "src": [
+          {
+           "f": "tools/ui-score-calc.mjs",
+           "c": "80061e6c",
+           "q": "link: 1",
+           "line": 13,
+           "hits": 1
+          },
+          {
+           "f": "tools/ui-score-calc.mjs",
+           "c": "80061e6c",
+           "q": "if (n <= RULE.LIMIT[k] && !offBad.length) A += per;",
+           "line": 75,
+           "hits": 1
+          }
+         ],
+         "checks": [
+          {
+           "id": "S.A1.3.t",
+           "name": "link 모양 ≤ 1가지 · 막힌 것이 열린 것과 같은 꼴",
+           "unit": "화면(주소·폭·상태·계정) 하나",
+           "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 controls(KEY 꼴) → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+           "pass": "그 검사의 어긋남 0건",
+           "src": []
+          }
+         ],
+         "depth": 4,
+         "parent": "S.A1",
+         "split": ""
+        },
+        {
+         "id": "S.A1.4",
+         "name": "select 모양 가짓수 · 막힌 것 꼴",
+         "w": 3.125,
+         "why": "출처 per × 2.5",
+         "src": [
+          {
+           "f": "tools/ui-score-calc.mjs",
+           "c": "80061e6c",
+           "q": "select: 1",
+           "line": 13,
+           "hits": 1
+          },
+          {
+           "f": "tools/ui-score-calc.mjs",
+           "c": "80061e6c",
+           "q": "if (n <= RULE.LIMIT[k] && !offBad.length) A += per;",
+           "line": 75,
+           "hits": 1
+          }
+         ],
+         "checks": [
+          {
+           "id": "S.A1.4.t",
+           "name": "select 모양 ≤ 1가지 · 막힌 것이 열린 것과 같은 꼴",
+           "unit": "화면(주소·폭·상태·계정) 하나",
+           "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 controls(KEY 꼴) → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+           "pass": "그 검사의 어긋남 0건",
+           "src": []
+          }
+         ],
+         "depth": 4,
+         "parent": "S.A1",
+         "split": ""
+        },
+        {
+         "id": "S.A1.5",
+         "name": "input 모양 가짓수 · 막힌 것 꼴",
+         "w": 3.125,
+         "why": "출처 per × 2.5",
+         "src": [
+          {
+           "f": "tools/ui-score-calc.mjs",
+           "c": "80061e6c",
+           "q": "input: 1",
+           "line": 13,
+           "hits": 1
+          },
+          {
+           "f": "tools/ui-score-calc.mjs",
+           "c": "80061e6c",
+           "q": "if (n <= RULE.LIMIT[k] && !offBad.length) A += per;",
+           "line": 75,
+           "hits": 1
+          }
+         ],
+         "checks": [
+          {
+           "id": "S.A1.5.t",
+           "name": "input 모양 ≤ 1가지 · 막힌 것이 열린 것과 같은 꼴",
+           "unit": "화면(주소·폭·상태·계정) 하나",
+           "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 controls(KEY 꼴) → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+           "pass": "그 검사의 어긋남 0건",
+           "src": []
+          }
+         ],
+         "depth": 4,
+         "parent": "S.A1",
+         "split": ""
+        },
+        {
+         "id": "S.A1.6",
+         "name": "select-cell 모양 가짓수 · 막힌 것 꼴",
+         "w": 3.125,
+         "why": "출처 per × 2.5",
+         "src": [
+          {
+           "f": "tools/ui-score-calc.mjs",
+           "c": "80061e6c",
+           "q": "\"select-cell\": 1",
+           "line": 13,
+           "hits": 1
+          },
+          {
+           "f": "tools/ui-score-calc.mjs",
+           "c": "80061e6c",
+           "q": "if (n <= RULE.LIMIT[k] && !offBad.length) A += per;",
+           "line": 75,
+           "hits": 1
+          }
+         ],
+         "checks": [
+          {
+           "id": "S.A1.6.t",
+           "name": "select-cell 모양 ≤ 1가지 · 막힌 것이 열린 것과 같은 꼴",
+           "unit": "화면(주소·폭·상태·계정) 하나",
+           "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 controls(KEY 꼴) → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+           "pass": "그 검사의 어긋남 0건",
+           "src": []
+          }
+         ],
+         "depth": 4,
+         "parent": "S.A1",
+         "split": ""
+        },
+        {
+         "id": "S.A1.7",
+         "name": "input-cell 모양 가짓수 · 막힌 것 꼴",
+         "w": 3.125,
+         "why": "출처 per × 2.5",
+         "src": [
+          {
+           "f": "tools/ui-score-calc.mjs",
+           "c": "80061e6c",
+           "q": "\"input-cell\": 1",
+           "line": 13,
+           "hits": 1
+          },
+          {
+           "f": "tools/ui-score-calc.mjs",
+           "c": "80061e6c",
+           "q": "if (n <= RULE.LIMIT[k] && !offBad.length) A += per;",
+           "line": 75,
+           "hits": 1
+          }
+         ],
+         "checks": [
+          {
+           "id": "S.A1.7.t",
+           "name": "input-cell 모양 ≤ 1가지 · 막힌 것이 열린 것과 같은 꼴",
+           "unit": "화면(주소·폭·상태·계정) 하나",
+           "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 controls(KEY 꼴) → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+           "pass": "그 검사의 어긋남 0건",
+           "src": []
+          }
+         ],
+         "depth": 4,
+         "parent": "S.A1",
+         "split": ""
+        },
+        {
+         "id": "S.A1.8",
+         "name": "chip 모양 가짓수 · 막힌 것 꼴",
+         "w": 3.125,
+         "why": "출처 per × 2.5",
+         "src": [
+          {
+           "f": "tools/ui-score-calc.mjs",
+           "c": "80061e6c",
+           "q": "chip: 1",
+           "line": 13,
+           "hits": 1
+          },
+          {
+           "f": "tools/ui-score-calc.mjs",
+           "c": "80061e6c",
+           "q": "if (n <= RULE.LIMIT[k] && !offBad.length) A += per;",
+           "line": 75,
+           "hits": 1
+          }
+         ],
+         "checks": [
+          {
+           "id": "S.A1.8.t",
+           "name": "chip 모양 ≤ 1가지 · 막힌 것이 열린 것과 같은 꼴",
+           "unit": "화면(주소·폭·상태·계정) 하나",
+           "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 controls(KEY 꼴) → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+           "pass": "그 검사의 어긋남 0건",
+           "src": []
+          }
+         ],
+         "depth": 4,
+         "parent": "S.A1",
+         "split": ""
+        },
+        {
+         "id": "S.A1.9",
+         "name": "chip-btn 모양 가짓수 · 막힌 것 꼴",
+         "w": 3.125,
+         "why": "출처 per × 2.5",
+         "src": [
+          {
+           "f": "tools/ui-score-calc.mjs",
+           "c": "80061e6c",
+           "q": "\"chip-btn\": 1",
+           "line": 13,
+           "hits": 1
+          },
+          {
+           "f": "tools/ui-score-calc.mjs",
+           "c": "80061e6c",
+           "q": "if (n <= RULE.LIMIT[k] && !offBad.length) A += per;",
+           "line": 75,
+           "hits": 1
+          }
+         ],
+         "checks": [
+          {
+           "id": "S.A1.9.t",
+           "name": "chip-btn 모양 ≤ 1가지 · 막힌 것이 열린 것과 같은 꼴",
+           "unit": "화면(주소·폭·상태·계정) 하나",
+           "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 controls(KEY 꼴) → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+           "pass": "그 검사의 어긋남 0건",
+           "src": []
+          }
+         ],
+         "depth": 4,
+         "parent": "S.A1",
+         "split": ""
+        },
+        {
+         "id": "S.A1.10",
+         "name": "tab 모양 가짓수 · 막힌 것 꼴",
+         "w": 3.125,
+         "why": "출처 per × 2.5",
+         "src": [
+          {
+           "f": "tools/ui-score-calc.mjs",
+           "c": "80061e6c",
+           "q": "tab: 1",
+           "line": 13,
+           "hits": 1
+          },
+          {
+           "f": "tools/ui-score-calc.mjs",
+           "c": "80061e6c",
+           "q": "if (n <= RULE.LIMIT[k] && !offBad.length) A += per;",
+           "line": 75,
+           "hits": 1
+          }
+         ],
+         "checks": [
+          {
+           "id": "S.A1.10.t",
+           "name": "tab 모양 ≤ 1가지 · 막힌 것이 열린 것과 같은 꼴",
+           "unit": "화면(주소·폭·상태·계정) 하나",
+           "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 controls(KEY 꼴) → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+           "pass": "그 검사의 어긋남 0건",
+           "src": []
+          }
+         ],
+         "depth": 4,
+         "parent": "S.A1",
+         "split": ""
+        },
+        {
+         "id": "S.A1.11",
+         "name": "del 모양 가짓수 · 막힌 것 꼴",
+         "w": 3.125,
+         "why": "출처 per × 2.5",
+         "src": [
+          {
+           "f": "tools/ui-score-calc.mjs",
+           "c": "80061e6c",
+           "q": "del: 1",
+           "line": 13,
+           "hits": 1
+          },
+          {
+           "f": "tools/ui-score-calc.mjs",
+           "c": "80061e6c",
+           "q": "if (n <= RULE.LIMIT[k] && !offBad.length) A += per;",
+           "line": 75,
+           "hits": 1
+          }
+         ],
+         "checks": [
+          {
+           "id": "S.A1.11.t",
+           "name": "del 모양 ≤ 1가지 · 막힌 것이 열린 것과 같은 꼴",
+           "unit": "화면(주소·폭·상태·계정) 하나",
+           "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 controls(KEY 꼴) → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+           "pass": "그 검사의 어긋남 0건",
+           "src": []
+          }
+         ],
+         "depth": 4,
+         "parent": "S.A1",
+         "split": ""
+        },
+        {
+         "id": "S.A1.12",
+         "name": "del-row 모양 가짓수 · 막힌 것 꼴",
+         "w": 3.125,
+         "why": "출처 per × 2.5",
+         "src": [
+          {
+           "f": "tools/ui-score-calc.mjs",
+           "c": "80061e6c",
+           "q": "\"del-row\": 1",
+           "line": 13,
+           "hits": 1
+          },
+          {
+           "f": "tools/ui-score-calc.mjs",
+           "c": "80061e6c",
+           "q": "if (n <= RULE.LIMIT[k] && !offBad.length) A += per;",
+           "line": 75,
+           "hits": 1
+          }
+         ],
+         "checks": [
+          {
+           "id": "S.A1.12.t",
+           "name": "del-row 모양 ≤ 1가지 · 막힌 것이 열린 것과 같은 꼴",
+           "unit": "화면(주소·폭·상태·계정) 하나",
+           "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 controls(KEY 꼴) → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+           "pass": "그 검사의 어긋남 0건",
+           "src": []
+          }
+         ],
+         "depth": 4,
+         "parent": "S.A1",
+         "split": ""
+        }
+       ],
        "depth": 3,
-       "parent": "S.A"
+       "parent": "S.A",
+       "split": ""
       },
       {
        "id": "S.A2",
-       "name": "표 꼴(줄 높이·세로 선·한 줄 글)",
+       "name": "표 꼴",
        "w": 12.5,
        "why": "출처 '표 5' × 2.5",
        "src": [
         {
          "f": "tools/ui-score-calc.mjs",
-         "c": "67bf4874",
-         "q": "A 같은 모양(20): 종류 10개 × 1.5 + 표 5",
-         "line": 52,
-         "hits": 1
-        },
-        {
-         "f": "tools/ui-score-calc.mjs",
-         "c": "67bf4874",
-         "q": "표 줄 높이 ${tdSet.join(\"·\")}px 섞임",
-         "line": 67,
+         "c": "80061e6c",
+         "q": "// A 같은 모양(20): 종류마다 15/종류 수 + 표 5",
+         "line": 66,
          "hits": 1
         }
        ],
-       "unit": "화면 하나 × 표 하나",
-       "how": "ui_probe tables 의 tdH · vlines · cols.multi",
-       "pass": "줄 높이 한 가지 · 칸 둘 이상이면 세로 선 있음 · 긴 글 칸 밖 두 줄 칸 0",
+       "kids": [
+        {
+         "id": "S.A2.1",
+         "name": "표 줄 높이 섞임",
+         "src": [
+          {
+           "f": "tools/ui-score-calc.mjs",
+           "c": "80061e6c",
+           "q": "표 줄 높이 ${tdSet.join(\"·\")}px 섞임",
+           "line": 82,
+           "hits": 1
+          },
+          {
+           "msg": "msg_7e04a641bf72",
+           "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
+          }
+         ],
+         "checks": [
+          {
+           "id": "S.A2.1.t",
+           "name": "표 줄 높이 섞임",
+           "unit": "화면(주소·폭·상태·계정) 하나",
+           "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 tables.tdH → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+           "pass": "그 검사의 어긋남 0건",
+           "src": []
+          }
+         ],
+         "w": 3.125,
+         "eq": true,
+         "depth": 4,
+         "parent": "S.A2",
+         "split": "총괄 결정(같게 나눔)"
+        },
+        {
+         "id": "S.A2.2",
+         "name": "표 칸 사이 세로 선",
+         "src": [
+          {
+           "f": "tools/ui-score-calc.mjs",
+           "c": "80061e6c",
+           "q": "표에 칸 사이 세로 선 없음",
+           "line": 83,
+           "hits": 1
+          },
+          {
+           "msg": "msg_7e04a641bf72",
+           "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
+          }
+         ],
+         "checks": [
+          {
+           "id": "S.A2.2.t",
+           "name": "표 칸 사이 세로 선",
+           "unit": "화면(주소·폭·상태·계정) 하나",
+           "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 tables.vlines → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+           "pass": "그 검사의 어긋남 0건",
+           "src": []
+          }
+         ],
+         "w": 3.125,
+         "eq": true,
+         "depth": 4,
+         "parent": "S.A2",
+         "split": "총괄 결정(같게 나눔)"
+        },
+        {
+         "id": "S.A2.3",
+         "name": "표 칸 글 두 줄",
+         "src": [
+          {
+           "f": "tools/ui-score-calc.mjs",
+           "c": "80061e6c",
+           "q": "글이 두 줄로 쌓인 칸",
+           "line": 85,
+           "hits": 1
+          },
+          {
+           "msg": "msg_7e04a641bf72",
+           "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
+          }
+         ],
+         "checks": [
+          {
+           "id": "S.A2.3.t",
+           "name": "표 칸 글 두 줄",
+           "unit": "화면(주소·폭·상태·계정) 하나",
+           "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 tables.cols.multi → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+           "pass": "그 검사의 어긋남 0건",
+           "src": []
+          }
+         ],
+         "w": 3.125,
+         "eq": true,
+         "depth": 4,
+         "parent": "S.A2",
+         "split": "총괄 결정(같게 나눔)"
+        },
+        {
+         "id": "S.A2.4",
+         "name": "칸 속 요소 종류 가짓수",
+         "src": [
+          {
+           "f": "tools/ui-score-calc.mjs",
+           "c": "80061e6c",
+           "q": "칸 속 꼴 ${ks.length}가지(한 칸에 한 가지)",
+           "line": 89,
+           "hits": 1
+          },
+          {
+           "msg": "msg_7e04a641bf72",
+           "q": "칸 속 요소 종류 가짓수"
+          },
+          {
+           "msg": "msg_7e04a641bf72",
+           "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
+          }
+         ],
+         "checks": [
+          {
+           "id": "S.A2.4.t",
+           "name": "칸 속 요소 종류 가짓수",
+           "unit": "화면(주소·폭·상태·계정) 하나",
+           "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 tables.cols.kinds → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+           "pass": "그 검사의 어긋남 0건",
+           "src": []
+          }
+         ],
+         "w": 3.125,
+         "eq": true,
+         "depth": 4,
+         "parent": "S.A2",
+         "split": "총괄 결정(같게 나눔)"
+        }
+       ],
        "depth": 3,
-       "parent": "S.A"
+       "parent": "S.A",
+       "split": ""
       },
       {
        "id": "S.A3",
-       "name": "왼쪽 묶음 제목 구별 · 나란한 같은 칸 구성",
+       "name": "A 에서 깎기만 하는 검사",
        "w": 0,
        "p": true,
-       "why": "출처는 A 에서 깎기만 하고 배점이 없음 → 배점 0, 통과 문턱으로만",
+       "why": "출처는 A 에서 2점씩 깎지만 따로 배점이 없음 → 배점 0, 문턱",
        "src": [
         {
          "f": "tools/ui-score-calc.mjs",
-         "c": "67bf4874",
-         "q": "왼쪽 목록 묶음 제목이 메뉴 줄과 구별되는가(원장님 12-14)",
-         "line": 72,
-         "hits": 1
-        },
-        {
-         "f": "tools/ui-score-calc.mjs",
-         "c": "67bf4874",
-         "q": "나란한 같은 칸(${s.cls})의 속 구성이 다름",
-         "line": 77,
-         "hits": 1
+         "c": "80061e6c",
+         "q": "A = Math.max(0, A - 2)",
+         "line": 92,
+         "hits": 3
         }
        ],
-       "unit": "화면 하나",
-       "how": "ui_probe side · sets",
-       "pass": "묶음 제목 글자 ≤ 줄 글자 × 0.9 이고 색이 다름 · sets 0",
+       "kids": [
+        {
+         "id": "S.A3.1",
+         "name": "같은 줄 고르기 칸 폭",
+         "src": [
+          {
+           "f": "tools/ui-score-calc.mjs",
+           "c": "80061e6c",
+           "q": "같은 줄 고르기 칸 폭 ${ws.length}가지",
+           "line": 92,
+           "hits": 1
+          }
+         ],
+         "checks": [
+          {
+           "id": "S.A3.1.t",
+           "name": "같은 줄 고르기 칸 폭",
+           "unit": "화면(주소·폭·상태·계정) 하나",
+           "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 selWidths → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+           "pass": "그 검사의 어긋남 0건",
+           "src": []
+          }
+         ],
+         "w": 0,
+         "p": true,
+         "why": "출처는 이 검사로 위 항목을 깎거나 불합격으로 만들지만 따로 배점이 없음 → 배점 0, 문턱(어긋나면 불합격)",
+         "depth": 4,
+         "parent": "S.A3",
+         "split": "일꾼 제안"
+        },
+        {
+         "id": "S.A3.2",
+         "name": "왼쪽 묶음 제목 구별",
+         "src": [
+          {
+           "f": "tools/ui-score-calc.mjs",
+           "c": "80061e6c",
+           "q": "왼쪽 묶음 제목이 줄과 구별 안 됨",
+           "line": 97,
+           "hits": 1
+          }
+         ],
+         "checks": [
+          {
+           "id": "S.A3.2.t",
+           "name": "왼쪽 묶음 제목 구별",
+           "unit": "화면(주소·폭·상태·계정) 하나",
+           "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 side.grp · side.item → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+           "pass": "그 검사의 어긋남 0건",
+           "src": []
+          }
+         ],
+         "w": 0,
+         "p": true,
+         "why": "출처는 이 검사로 위 항목을 깎거나 불합격으로 만들지만 따로 배점이 없음 → 배점 0, 문턱(어긋나면 불합격)",
+         "depth": 4,
+         "parent": "S.A3",
+         "split": "일꾼 제안"
+        },
+        {
+         "id": "S.A3.3",
+         "name": "나란한 같은 칸 속 구성",
+         "src": [
+          {
+           "f": "tools/ui-score-calc.mjs",
+           "c": "80061e6c",
+           "q": "나란한 같은 칸(${s.cls})의 속 구성이 다름",
+           "line": 99,
+           "hits": 1
+          }
+         ],
+         "checks": [
+          {
+           "id": "S.A3.3.t",
+           "name": "나란한 같은 칸 속 구성",
+           "unit": "화면(주소·폭·상태·계정) 하나",
+           "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 sets → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+           "pass": "그 검사의 어긋남 0건",
+           "src": []
+          }
+         ],
+         "w": 0,
+         "p": true,
+         "why": "출처는 이 검사로 위 항목을 깎거나 불합격으로 만들지만 따로 배점이 없음 → 배점 0, 문턱(어긋나면 불합격)",
+         "depth": 4,
+         "parent": "S.A3",
+         "split": "일꾼 제안"
+        }
+       ],
        "depth": 3,
-       "parent": "S.A"
+       "parent": "S.A",
+       "split": "일꾼 제안"
       }
      ],
      "depth": 2,
-     "parent": "S"
+     "parent": "S",
+     "split": ""
     },
     {
      "id": "S.B",
@@ -129,7 +754,7 @@
      "src": [
       {
        "f": "tools/ui-score-calc.mjs",
-       "c": "67bf4874",
+       "c": "80061e6c",
        "q": "B 되풀이 15",
        "line": 2,
        "hits": 1
@@ -139,111 +764,271 @@
       {
        "id": "S.B1",
        "name": "같은 글자 두 번",
-       "w": 7.5,
-       "p": true,
-       "why": "출처에 이 아래 배점이 없어 같게 나눔",
        "src": [
         {
          "f": "tools/ui-score-calc.mjs",
-         "c": "67bf4874",
-         "q": "B -= 3; add(\"B\", `같은 글자",
-         "line": 84,
+         "c": "80061e6c",
+         "q": "같은 글자 \"${text}\" ${ts.length}번",
+         "line": 106,
          "hits": 1
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
         }
        ],
-       "unit": "화면 하나 × 글자 하나",
-       "how": "ui_probe texts",
-       "pass": "같은 글자가 두 곳 이상(지금 고른 줄·제목 짝 제외) 없음",
+       "checks": [
+        {
+         "id": "S.B1.t",
+         "name": "같은 글자 두 번",
+         "unit": "화면(주소·폭·상태·계정) 하나",
+         "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 texts → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+         "pass": "그 검사의 어긋남 0건",
+         "src": []
+        }
+       ],
+       "w": 4.6875,
+       "eq": true,
        "depth": 3,
-       "parent": "S.B"
+       "parent": "S.B",
+       "split": "총괄 결정(같게 나눔)"
       },
       {
        "id": "S.B2",
-       "name": "같은 수 두 번",
-       "w": 7.5,
-       "p": true,
-       "why": "출처에 이 아래 배점이 없어 같게 나눔",
+       "name": "같은 수 두 곳",
        "src": [
         {
          "f": "tools/ui-score-calc.mjs",
-         "c": "67bf4874",
-         "q": "같은 수 \"${k}\" ${sels.length}번(같은 뜻인지 확인)",
-         "line": 90,
+         "c": "80061e6c",
+         "q": "같은 수 ${n} 이(가) ${hit.length}곳",
+         "line": 117,
          "hits": 1
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
         }
        ],
-       "unit": "화면 하나",
-       "how": "ui_probe texts 의 'N명·건·줄·칸·개'",
-       "pass": "같은 수가 다른 두 곳에 없음",
+       "checks": [
+        {
+         "id": "S.B2.t",
+         "name": "같은 수 두 곳",
+         "unit": "화면(주소·폭·상태·계정) 하나",
+         "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 nums → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+         "pass": "그 검사의 어긋남 0건",
+         "src": []
+        }
+       ],
+       "w": 4.6875,
+       "eq": true,
        "depth": 3,
-       "parent": "S.B"
+       "parent": "S.B",
+       "split": "총괄 결정(같게 나눔)"
       },
       {
        "id": "S.B3",
-       "name": "같은 곳으로 가는 것 둘",
-       "w": 7.5,
-       "p": true,
-       "why": "출처에 이 아래 배점이 없어 같게 나눔",
+       "name": "거름 묶음 수",
        "src": [
         {
          "f": "tools/ui-score-calc.mjs",
-         "c": "67bf4874",
-         "q": "같은 곳(${h})으로 가는 것 ${sels.length}개",
-         "line": 93,
+         "c": "80061e6c",
+         "q": "거름 묶음 ${p.filters.length}곳(상한 ${RULE.FILTER_GROUPS})",
+         "line": 120,
          "hits": 1
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "거름 묶음 수"
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
         }
        ],
-       "unit": "화면 하나",
-       "how": "ui_probe hrefs",
-       "pass": "같은 주소로 가는 링크 하나",
+       "checks": [
+        {
+         "id": "S.B3.t",
+         "name": "거름 묶음 수",
+         "unit": "화면(주소·폭·상태·계정) 하나",
+         "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 filters → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+         "pass": "그 검사의 어긋남 0건",
+         "src": []
+        }
+       ],
+       "w": 4.6875,
+       "eq": true,
        "depth": 3,
-       "parent": "S.B"
+       "parent": "S.B",
+       "split": "총괄 결정(같게 나눔)"
       },
       {
        "id": "S.B4",
-       "name": "경로 끝 = 화면 제목",
-       "w": 7.5,
-       "p": true,
-       "why": "출처에 이 아래 배점이 없어 같게 나눔",
+       "name": "줄 하나짜리 묶음 제목",
        "src": [
         {
          "f": "tools/ui-score-calc.mjs",
-         "c": "67bf4874",
-         "q": "경로 마지막 마디 = 화면 제목",
-         "line": 94,
+         "c": "80061e6c",
+         "q": "에 줄이 하나뿐(묶음 제목이 줄을 되풀이)",
+         "line": 122,
          "hits": 1
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "줄 하나짜리 묶음 제목"
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
         }
        ],
-       "unit": "화면 하나",
-       "how": "ui_probe crumb",
-       "pass": "경로 마지막 마디 ≠ 제목",
+       "checks": [
+        {
+         "id": "S.B4.t",
+         "name": "줄 하나짜리 묶음 제목",
+         "unit": "화면(주소·폭·상태·계정) 하나",
+         "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 sideOne → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+         "pass": "그 검사의 어긋남 0건",
+         "src": []
+        }
+       ],
+       "w": 4.6875,
+       "eq": true,
        "depth": 3,
-       "parent": "S.B"
+       "parent": "S.B",
+       "split": "총괄 결정(같게 나눔)"
       },
       {
        "id": "S.B5",
-       "name": "같은 것을 여는 단추 둘",
-       "w": 7.5,
-       "p": true,
-       "why": "출처에 이 아래 배점이 없어 같게 나눔",
+       "name": "같은 곳으로 가는 것 둘",
        "src": [
         {
          "f": "tools/ui-score-calc.mjs",
-         "c": "67bf4874",
-         "q": "같은 것을 여는 단추 ${l.length}개(연 것: ${o})",
-         "line": 97,
+         "c": "80061e6c",
+         "q": "같은 곳(${h})으로 가는 것 ${sels.length}개",
+         "line": 125,
          "hits": 1
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
         }
        ],
-       "unit": "화면 하나",
-       "how": "ui_score.spec helps(눌러서 연 것)",
-       "pass": "같은 창·주소를 여는 단추 하나",
+       "checks": [
+        {
+         "id": "S.B5.t",
+         "name": "같은 곳으로 가는 것 둘",
+         "unit": "화면(주소·폭·상태·계정) 하나",
+         "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 hrefs → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+         "pass": "그 검사의 어긋남 0건",
+         "src": []
+        }
+       ],
+       "w": 4.6875,
+       "eq": true,
        "depth": 3,
-       "parent": "S.B"
+       "parent": "S.B",
+       "split": "총괄 결정(같게 나눔)"
+      },
+      {
+       "id": "S.B6",
+       "name": "경로 끝 = 화면 제목",
+       "src": [
+        {
+         "f": "tools/ui-score-calc.mjs",
+         "c": "80061e6c",
+         "q": "경로 마지막 마디 = 화면 제목",
+         "line": 126,
+         "hits": 1
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
+        }
+       ],
+       "checks": [
+        {
+         "id": "S.B6.t",
+         "name": "경로 끝 = 화면 제목",
+         "unit": "화면(주소·폭·상태·계정) 하나",
+         "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 crumb → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+         "pass": "그 검사의 어긋남 0건",
+         "src": []
+        }
+       ],
+       "w": 4.6875,
+       "eq": true,
+       "depth": 3,
+       "parent": "S.B",
+       "split": "총괄 결정(같게 나눔)"
+      },
+      {
+       "id": "S.B7",
+       "name": "같은 것을 여는 단추 둘",
+       "src": [
+        {
+         "f": "tools/ui-score-calc.mjs",
+         "c": "80061e6c",
+         "q": "같은 것을 여는 단추 ${l.length}개(연 것: ${o})",
+         "line": 129,
+         "hits": 1
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
+        }
+       ],
+       "checks": [
+        {
+         "id": "S.B7.t",
+         "name": "같은 것을 여는 단추 둘",
+         "unit": "화면(주소·폭·상태·계정) 하나",
+         "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 helps(눌러서 연 것 — 자료 있음 상태에서만 잼) → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+         "pass": "그 검사의 어긋남 0건",
+         "src": []
+        }
+       ],
+       "w": 4.6875,
+       "eq": true,
+       "depth": 3,
+       "parent": "S.B",
+       "split": "총괄 결정(같게 나눔)"
+      },
+      {
+       "id": "S.B8",
+       "name": "한 칸에 서로 다른 정보 둘",
+       "src": [
+        {
+         "f": "tools/ui-score-calc.mjs",
+         "c": "80061e6c",
+         "q": "한 칸에 서로 다른 정보 둘 ${col.two}줄",
+         "line": 131,
+         "hits": 1
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
+        }
+       ],
+       "checks": [
+        {
+         "id": "S.B8.t",
+         "name": "한 칸에 서로 다른 정보 둘",
+         "unit": "화면(주소·폭·상태·계정) 하나",
+         "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 tables.cols.two → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+         "pass": "그 검사의 어긋남 0건",
+         "src": []
+        }
+       ],
+       "w": 4.6875,
+       "eq": true,
+       "depth": 3,
+       "parent": "S.B",
+       "split": "총괄 결정(같게 나눔)"
       }
      ],
      "depth": 2,
-     "parent": "S"
+     "parent": "S",
+     "split": ""
     },
     {
      "id": "S.C",
@@ -253,7 +1038,7 @@
      "src": [
       {
        "f": "tools/ui-score-calc.mjs",
-       "c": "67bf4874",
+       "c": "80061e6c",
        "q": "C 이름·눌림 15",
        "line": 2,
        "hits": 1
@@ -263,70 +1048,239 @@
       {
        "id": "S.C1",
        "name": "글자 없는 누르는 것",
-       "w": 12.5,
-       "p": true,
-       "why": "출처에 이 아래 배점이 없어 같게 나눔",
        "src": [
         {
          "f": "tools/ui-score-calc.mjs",
-         "c": "67bf4874",
-         "q": "글자 없는 누르는 것 ${p.nameless.length}개`); add(\"C\"",
-         "line": 101,
+         "c": "80061e6c",
+         "q": "if (p.nameless.length) { C -= 5 * p.nameless.length;",
+         "line": 135,
          "hits": 1
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
         }
        ],
-       "unit": "화면 하나 × 누르는 것 하나",
-       "how": "ui_probe nameless",
-       "pass": "그 요소가 nameless 에 없음",
-       "attr": true,
+       "checks": [
+        {
+         "id": "S.C1.t",
+         "name": "글자 없는 누르는 것",
+         "unit": "화면(주소·폭·상태·계정) 하나",
+         "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 nameless → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+         "pass": "그 검사의 어긋남 0건",
+         "src": []
+        }
+       ],
+       "w": 5.357142857142857,
+       "eq": true,
        "depth": 3,
-       "parent": "S.C"
+       "parent": "S.C",
+       "split": "총괄 결정(같게 나눔)"
       },
       {
        "id": "S.C2",
        "name": "눌리지 않는데 눌리는 듯한 것",
-       "w": 12.5,
-       "p": true,
-       "why": "출처에 이 아래 배점이 없어 같게 나눔",
        "src": [
         {
          "f": "tools/ui-score-calc.mjs",
-         "c": "67bf4874",
-         "q": "눌리지 않는데 눌리는 듯한 것",
-         "line": 102,
+         "c": "80061e6c",
+         "q": "눌리지 않는데 눌리는 듯한 것 ${p.looksPress.length}개",
+         "line": 136,
          "hits": 1
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
         }
        ],
-       "unit": "화면 하나",
-       "how": "ui_probe looksPress",
-       "pass": "0개",
+       "checks": [
+        {
+         "id": "S.C2.t",
+         "name": "눌리지 않는데 눌리는 듯한 것",
+         "unit": "화면(주소·폭·상태·계정) 하나",
+         "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 looksPress → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+         "pass": "그 검사의 어긋남 0건",
+         "src": []
+        }
+       ],
+       "w": 5.357142857142857,
+       "eq": true,
        "depth": 3,
-       "parent": "S.C"
+       "parent": "S.C",
+       "split": "총괄 결정(같게 나눔)"
       },
       {
        "id": "S.C3",
-       "name": "뜻 모를 표시",
-       "w": 12.5,
-       "p": true,
-       "why": "출처에 이 아래 배점이 없어 같게 나눔",
+       "name": "지우는 동작의 모양",
        "src": [
         {
          "f": "tools/ui-score-calc.mjs",
-         "c": "67bf4874",
-         "q": "뜻을 알 수 없는 표시(범례·글자 이름표 없음)",
-         "line": 103,
+         "c": "80061e6c",
+         "q": "지우는 것이 다른 누르는 것과 같은 꼴 ${same.length}개",
+         "line": 141,
          "hits": 1
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "지우는 동작의 모양"
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
         }
        ],
-       "unit": "화면 하나",
-       "how": "ui_probe marks",
-       "pass": "0개",
+       "checks": [
+        {
+         "id": "S.C3.t",
+         "name": "지우는 동작의 모양",
+         "unit": "화면(주소·폭·상태·계정) 하나",
+         "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 controls(del · del-row 와 다른 누르는 것의 꼴) → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+         "pass": "그 검사의 어긋남 0건",
+         "src": []
+        }
+       ],
+       "w": 5.357142857142857,
+       "eq": true,
        "depth": 3,
-       "parent": "S.C"
+       "parent": "S.C",
+       "split": "총괄 결정(같게 나눔)"
+      },
+      {
+       "id": "S.C4",
+       "name": "지우는 것을 누르면 묻는가",
+       "src": [
+        {
+         "f": "tools/ui-score-calc.mjs",
+         "c": "80061e6c",
+         "q": "지우는 것을 눌러도 묻지 않음",
+         "line": 142,
+         "hits": 1
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
+        }
+       ],
+       "checks": [
+        {
+         "id": "S.C4.t",
+         "name": "지우는 것을 누르면 묻는가",
+         "unit": "화면(주소·폭·상태·계정) 하나",
+         "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 delAsk → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+         "pass": "그 검사의 어긋남 0건",
+         "src": []
+        }
+       ],
+       "w": 5.357142857142857,
+       "eq": true,
+       "depth": 3,
+       "parent": "S.C",
+       "split": "총괄 결정(같게 나눔)"
+      },
+      {
+       "id": "S.C5",
+       "name": "한 칸에 누르는 것 둘 이상",
+       "src": [
+        {
+         "f": "tools/ui-score-calc.mjs",
+         "c": "80061e6c",
+         "q": "에 누르는 것이 ${RULE.CELL_CTL}개 넘는 줄 ${col.many}개",
+         "line": 144,
+         "hits": 1
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "한 칸에 누르는 것 둘 이상"
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
+        }
+       ],
+       "checks": [
+        {
+         "id": "S.C5.t",
+         "name": "한 칸에 누르는 것 둘 이상",
+         "unit": "화면(주소·폭·상태·계정) 하나",
+         "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 tables.cols.many → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+         "pass": "그 검사의 어긋남 0건",
+         "src": []
+        }
+       ],
+       "w": 5.357142857142857,
+       "eq": true,
+       "depth": 3,
+       "parent": "S.C",
+       "split": "총괄 결정(같게 나눔)"
+      },
+      {
+       "id": "S.C6",
+       "name": "한 칸에 보는 일과 할 일",
+       "src": [
+        {
+         "f": "tools/ui-score-calc.mjs",
+         "c": "80061e6c",
+         "q": "에 보는 일과 할 일이 섞임",
+         "line": 145,
+         "hits": 2
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
+        }
+       ],
+       "checks": [
+        {
+         "id": "S.C6.t",
+         "name": "한 칸에 보는 일과 할 일",
+         "unit": "화면(주소·폭·상태·계정) 하나",
+         "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 tables.cols.acts → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+         "pass": "그 검사의 어긋남 0건",
+         "src": []
+        }
+       ],
+       "w": 5.357142857142857,
+       "eq": true,
+       "depth": 3,
+       "parent": "S.C",
+       "split": "총괄 결정(같게 나눔)"
+      },
+      {
+       "id": "S.C7",
+       "name": "뜻 모를 표시",
+       "src": [
+        {
+         "f": "tools/ui-score-calc.mjs",
+         "c": "80061e6c",
+         "q": "뜻을 알 수 없는 표시(범례·글자 이름표 없음)",
+         "line": 150,
+         "hits": 1
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
+        }
+       ],
+       "checks": [
+        {
+         "id": "S.C7.t",
+         "name": "뜻 모를 표시",
+         "unit": "화면(주소·폭·상태·계정) 하나",
+         "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 marks → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+         "pass": "그 검사의 어긋남 0건",
+         "src": []
+        }
+       ],
+       "w": 5.357142857142857,
+       "eq": true,
+       "depth": 3,
+       "parent": "S.C",
+       "split": "총괄 결정(같게 나눔)"
       }
      ],
      "depth": 2,
-     "parent": "S"
+     "parent": "S",
+     "split": ""
     },
     {
      "id": "S.D",
@@ -336,7 +1290,7 @@
      "src": [
       {
        "f": "tools/ui-score-calc.mjs",
-       "c": "67bf4874",
+       "c": "80061e6c",
        "q": "D 정렬 15",
        "line": 2,
        "hits": 1
@@ -346,90 +1300,171 @@
       {
        "id": "S.D1",
        "name": "머리 이름 없는 칸",
-       "w": 9.375,
-       "p": true,
-       "why": "출처에 이 아래 배점이 없어 같게 나눔",
        "src": [
         {
          "f": "tools/ui-score-calc.mjs",
-         "c": "67bf4874",
-         "q": "${label}: 머리 이름 없음",
-         "line": 109,
+         "c": "80061e6c",
+         "q": ": 머리 이름 없음",
+         "line": 156,
          "hits": 1
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
         }
        ],
-       "unit": "화면 하나 × 표 칸(열) 하나",
-       "how": "ui_probe tables.cols thAlign",
-       "pass": "내용 있는 열의 머리에 글자 있음",
+       "checks": [
+        {
+         "id": "S.D1.t",
+         "name": "머리 이름 없는 칸",
+         "unit": "화면(주소·폭·상태·계정) 하나",
+         "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 tables.cols.thAlign → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+         "pass": "그 검사의 어긋남 0건",
+         "src": []
+        }
+       ],
+       "w": 7.5,
+       "eq": true,
        "depth": 3,
-       "parent": "S.D"
+       "parent": "S.D",
+       "split": "총괄 결정(같게 나눔)"
       },
       {
        "id": "S.D2",
-       "name": "머리·내용 맞춤 어긋남",
-       "w": 9.375,
-       "p": true,
-       "why": "출처에 이 아래 배점이 없어 같게 나눔",
+       "name": "머리·칸 맞춤 어긋남",
        "src": [
         {
          "f": "tools/ui-score-calc.mjs",
-         "c": "67bf4874",
-         "q": "(어긋남)`); }",
-         "line": 110,
+         "c": "80061e6c",
+         "q": "(어긋남)",
+         "line": 157,
          "hits": 1
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
         }
        ],
-       "unit": "화면 하나 × 표 칸(열) 하나",
-       "how": "ui_probe tables.cols thAlign · tdAlign(그려진 글자 자리)",
-       "pass": "머리 맞춤 = 내용 맞춤",
+       "checks": [
+        {
+         "id": "S.D2.t",
+         "name": "머리·칸 맞춤 어긋남",
+         "unit": "화면(주소·폭·상태·계정) 하나",
+         "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 tables.cols.thAlign · tdAlign → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+         "pass": "그 검사의 어긋남 0건",
+         "src": []
+        }
+       ],
+       "w": 7.5,
+       "eq": true,
        "depth": 3,
-       "parent": "S.D"
+       "parent": "S.D",
+       "split": "총괄 결정(같게 나눔)"
       },
       {
        "id": "S.D3",
-       "name": "칸끼리 맞춤 섞임",
-       "w": 9.375,
-       "p": true,
-       "why": "출처에 이 아래 배점이 없어 같게 나눔",
+       "name": "같은 칸의 같은 요소 가로 자리 편차",
        "src": [
         {
          "f": "tools/ui-score-calc.mjs",
-         "c": "67bf4874",
-         "q": "칸끼리 맞춤 섞임",
-         "line": 111,
+         "c": "80061e6c",
+         "q": "의 가로 자리가 줄마다 ${x.range}px 다름",
+         "line": 158,
          "hits": 1
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "같은 칸의 같은 요소 가로 자리 편차"
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
         }
        ],
-       "unit": "화면 하나 × 표 칸(열) 하나",
-       "how": "ui_probe tables.cols tdMixed",
-       "pass": "섞임 없음",
+       "checks": [
+        {
+         "id": "S.D3.t",
+         "name": "같은 칸의 같은 요소 가로 자리 편차",
+         "unit": "화면(주소·폭·상태·계정) 하나",
+         "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 tables.cols.xDev → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+         "pass": "그 검사의 어긋남 0건",
+         "src": []
+        }
+       ],
+       "w": 7.5,
+       "eq": true,
        "depth": 3,
-       "parent": "S.D"
+       "parent": "S.D",
+       "split": "총괄 결정(같게 나눔)"
       },
       {
        "id": "S.D4",
-       "name": "가운데 정렬 기본",
-       "w": 9.375,
-       "p": true,
-       "why": "출처에 이 아래 배점이 없어 같게 나눔",
+       "name": "칸끼리 맞춤 섞임",
        "src": [
         {
          "f": "tools/ui-score-calc.mjs",
-         "c": "67bf4874",
-         "q": "(기본은 가운데, 긴 글 칸만 왼쪽)",
-         "line": 113,
+         "c": "80061e6c",
+         "q": ": 칸끼리 맞춤 섞임",
+         "line": 159,
          "hits": 1
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
         }
        ],
-       "unit": "화면 하나 × 표 칸(열) 하나",
-       "how": "ui_probe tables.cols",
-       "pass": "가운데, 또는 긴 글 칸(RULE.LONG_TEXT·data-wrap)",
+       "checks": [
+        {
+         "id": "S.D4.t",
+         "name": "칸끼리 맞춤 섞임",
+         "unit": "화면(주소·폭·상태·계정) 하나",
+         "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 tables.cols.tdMixed → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+         "pass": "그 검사의 어긋남 0건",
+         "src": []
+        }
+       ],
+       "w": 7.5,
+       "eq": true,
        "depth": 3,
-       "parent": "S.D"
+       "parent": "S.D",
+       "split": "총괄 결정(같게 나눔)"
+      },
+      {
+       "id": "S.D5",
+       "name": "가운데 정렬 기본",
+       "src": [
+        {
+         "f": "tools/ui-score-calc.mjs",
+         "c": "80061e6c",
+         "q": "(기본은 가운데, 긴 글 칸만 왼쪽)",
+         "line": 161,
+         "hits": 1
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
+        }
+       ],
+       "checks": [
+        {
+         "id": "S.D5.t",
+         "name": "가운데 정렬 기본",
+         "unit": "화면(주소·폭·상태·계정) 하나",
+         "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 tables.cols 맞춤 → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+         "pass": "그 검사의 어긋남 0건",
+         "src": []
+        }
+       ],
+       "w": 7.5,
+       "eq": true,
+       "depth": 3,
+       "parent": "S.D",
+       "split": "총괄 결정(같게 나눔)"
       }
      ],
      "depth": 2,
-     "parent": "S"
+     "parent": "S",
+     "split": ""
     },
     {
      "id": "S.E",
@@ -439,7 +1474,7 @@
      "src": [
       {
        "f": "tools/ui-score-calc.mjs",
-       "c": "67bf4874",
+       "c": "80061e6c",
        "q": "E 주된 단추 10",
        "line": 2,
        "hits": 1
@@ -449,67 +1484,99 @@
       {
        "id": "S.E1",
        "name": "머리의 채운 단추 0~1",
-       "w": 12.5,
-       "why": "출처 'E += 5' × 2.5",
        "src": [
         {
          "f": "tools/ui-score-calc.mjs",
-         "c": "67bf4874",
+         "c": "80061e6c",
          "q": "if (p.pri.length <= 1) E += 5;",
-         "line": 118,
+         "line": 166,
          "hits": 1
         }
        ],
-       "unit": "화면 하나",
-       "how": "ui_probe pri",
-       "pass": "1개 이하",
+       "checks": [
+        {
+         "id": "S.E1.t",
+         "name": "머리의 채운 단추 0~1",
+         "unit": "화면(주소·폭·상태·계정) 하나",
+         "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 pri → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+         "pass": "그 검사의 어긋남 0건",
+         "src": []
+        }
+       ],
+       "w": 12.5,
+       "why": "출처 'E += 5' × 2.5",
        "depth": 3,
-       "parent": "S.E"
+       "parent": "S.E",
+       "split": ""
       },
       {
        "id": "S.E2",
-       "name": "주된 단추가 머리 오른쪽 · 머리 밖 주된 단추 없음",
-       "w": 12.5,
-       "why": "출처 'E += 5' × 2.5",
+       "name": "주된 단추 자리(머리 오른쪽)",
        "src": [
         {
          "f": "tools/ui-score-calc.mjs",
-         "c": "67bf4874",
+         "c": "80061e6c",
          "q": "if (!p.priOut.length && !far.length) E += 5;",
-         "line": 120,
+         "line": 168,
          "hits": 1
         }
        ],
-       "unit": "화면 하나",
-       "how": "ui_probe pri.rightGap · priOut",
-       "pass": "priOut 0 · 오른쪽 거리 ≤ 폭 × 0.4",
+       "checks": [
+        {
+         "id": "S.E2.t",
+         "name": "주된 단추 자리(머리 오른쪽)",
+         "unit": "화면(주소·폭·상태·계정) 하나",
+         "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 pri.rightGap · priOut → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+         "pass": "그 검사의 어긋남 0건",
+         "src": []
+        }
+       ],
+       "w": 12.5,
+       "why": "출처 'E += 5' × 2.5",
        "depth": 3,
-       "parent": "S.E"
+       "parent": "S.E",
+       "split": ""
       },
       {
        "id": "S.E3",
-       "name": "머리에 주된 단추 있음",
+       "name": "화면 종류에 맞는 주된 단추 수",
        "w": 0,
        "p": true,
-       "why": "출처는 E 에서 깎기만 → 배점 0, 문턱으로만",
+       "why": "출처는 E 를 0 으로 하거나 5 깎지만 따로 배점이 없음 → 배점 0, 문턱",
        "src": [
         {
          "f": "tools/ui-score-calc.mjs",
-         "c": "67bf4874",
-         "q": "머리에 주된 단추 없음(보기 전용 화면이면 판단 칸 E0 에 까닭을 적어 면제)",
-         "line": 123,
+         "c": "80061e6c",
+         "q": "if (kind === \"모음\" && p.pri.length) { E = 0;",
+         "line": 172,
+         "hits": 1
+        },
+        {
+         "f": "tools/ui-score-calc.mjs",
+         "c": "80061e6c",
+         "q": "if (kind !== \"모음\" && !p.pri.length) { E = Math.max(0, E - 5);",
+         "line": 173,
          "hits": 1
         }
        ],
-       "unit": "화면 하나",
-       "how": "ui_probe pri",
-       "pass": "1개 있음(보기 전용 면제는 판단 칸 — 지금 잴 수단 없음)",
+       "checks": [
+        {
+         "id": "S.E3.t",
+         "name": "모음 = 0개 · 넣는·목록 = 1개 이상",
+         "unit": "화면(주소·폭·상태·계정) 하나",
+         "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 pri → tools/ui-score-calc.mjs scoreScreen 의 그 검사 · 화면 종류는 docs/ui-score/화면종류.json",
+         "pass": "그 검사의 어긋남 0건",
+         "src": []
+        }
+       ],
        "depth": 3,
-       "parent": "S.E"
+       "parent": "S.E",
+       "split": "일꾼 제안"
       }
      ],
      "depth": 2,
-     "parent": "S"
+     "parent": "S",
+     "split": ""
     },
     {
      "id": "S.F",
@@ -519,7 +1586,7 @@
      "src": [
       {
        "f": "tools/ui-score-calc.mjs",
-       "c": "67bf4874",
+       "c": "80061e6c",
        "q": "F 빈 곳·간격 15",
        "line": 2,
        "hits": 1
@@ -529,90 +1596,299 @@
       {
        "id": "S.F1",
        "name": "표 오른쪽 빈 폭",
-       "w": 9.375,
-       "p": true,
-       "why": "출처에 이 아래 배점이 없어 같게 나눔",
        "src": [
         {
          "f": "tools/ui-score-calc.mjs",
-         "c": "67bf4874",
+         "c": "80061e6c",
          "q": "표 오른쪽 빈 폭 ${t.blankRight}%(상한 ${RULE.BLANK_RIGHT}%)",
-         "line": 128,
+         "line": 178,
          "hits": 1
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
         }
        ],
-       "unit": "화면 하나 × 보기 표 하나(넓은 폭)",
-       "how": "ui_probe tables.blankRight",
-       "pass": "≤ RULE.BLANK_RIGHT",
+       "checks": [
+        {
+         "id": "S.F1.t",
+         "name": "표 오른쪽 빈 폭",
+         "unit": "화면(주소·폭·상태·계정) 하나",
+         "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 tables.blankRight(넓은 폭) → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+         "pass": "그 검사의 어긋남 0건",
+         "src": []
+        }
+       ],
+       "w": 4.166666666666667,
+       "eq": true,
        "depth": 3,
-       "parent": "S.F"
+       "parent": "S.F",
+       "split": "총괄 결정(같게 나눔)"
       },
       {
        "id": "S.F2",
-       "name": "칸 사이 글자 간격 상한",
-       "w": 9.375,
-       "p": true,
-       "why": "출처에 이 아래 배점이 없어 같게 나눔",
+       "name": "칸 사이 간격 상한",
        "src": [
         {
          "f": "tools/ui-score-calc.mjs",
-         "c": "67bf4874",
+         "c": "80061e6c",
          "q": "칸 사이 글자 간격 최대 ${mx}px(상한 ${RULE.GAP_MAX})",
-         "line": 130,
+         "line": 180,
          "hits": 1
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
         }
        ],
-       "unit": "화면 하나 × 보기 표 하나",
-       "how": "ui_probe tables.gaps",
-       "pass": "최대 ≤ RULE.GAP_MAX",
+       "checks": [
+        {
+         "id": "S.F2.t",
+         "name": "칸 사이 간격 상한",
+         "unit": "화면(주소·폭·상태·계정) 하나",
+         "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 tables.gaps → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+         "pass": "그 검사의 어긋남 0건",
+         "src": []
+        }
+       ],
+       "w": 4.166666666666667,
+       "eq": true,
        "depth": 3,
-       "parent": "S.F"
+       "parent": "S.F",
+       "split": "총괄 결정(같게 나눔)"
       },
       {
        "id": "S.F3",
-       "name": "칸 사이 글자 간격 하한",
-       "w": 9.375,
-       "p": true,
-       "why": "출처에 이 아래 배점이 없어 같게 나눔",
+       "name": "칸 사이 간격 하한",
        "src": [
         {
          "f": "tools/ui-score-calc.mjs",
-         "c": "67bf4874",
+         "c": "80061e6c",
          "q": "칸 사이 글자 간격 최소 ${mn}px(하한 ${RULE.GAP_MIN})",
-         "line": 131,
+         "line": 181,
          "hits": 1
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
         }
        ],
-       "unit": "화면 하나 × 보기 표 하나",
-       "how": "ui_probe tables.gaps",
-       "pass": "최소 ≥ RULE.GAP_MIN",
+       "checks": [
+        {
+         "id": "S.F3.t",
+         "name": "칸 사이 간격 하한",
+         "unit": "화면(주소·폭·상태·계정) 하나",
+         "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 tables.gaps → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+         "pass": "그 검사의 어긋남 0건",
+         "src": []
+        }
+       ],
+       "w": 4.166666666666667,
+       "eq": true,
        "depth": 3,
-       "parent": "S.F"
+       "parent": "S.F",
+       "split": "총괄 결정(같게 나눔)"
       },
       {
        "id": "S.F4",
-       "name": "나란한 칸 아래 빈 곳",
-       "w": 9.375,
-       "p": true,
-       "why": "출처에 이 아래 배점이 없어 같게 나눔",
+       "name": "줄·띠의 한쪽 빈 폭",
        "src": [
         {
          "f": "tools/ui-score-calc.mjs",
-         "c": "67bf4874",
-         "q": "나란한 칸 아래 빈 곳 ${b.empty}px / ${b.of}px",
-         "line": 133,
+         "c": "80061e6c",
+         "q": "빈 폭 ${side}%(상한 ${RULE.BLANK_RIGHT}%)",
+         "line": 185,
          "hits": 1
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "줄·띠의 한쪽 빈 폭"
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
         }
        ],
-       "unit": "화면 하나",
-       "how": "ui_probe blanks",
-       "pass": "0개",
+       "checks": [
+        {
+         "id": "S.F4.t",
+         "name": "줄·띠의 한쪽 빈 폭",
+         "unit": "화면(주소·폭·상태·계정) 하나",
+         "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 strips(넓은 폭) → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+         "pass": "그 검사의 어긋남 0건",
+         "src": []
+        }
+       ],
+       "w": 4.166666666666667,
+       "eq": true,
        "depth": 3,
-       "parent": "S.F"
+       "parent": "S.F",
+       "split": "총괄 결정(같게 나눔)"
+      },
+      {
+       "id": "S.F5",
+       "name": "표 열의 빈 칸 비율",
+       "src": [
+        {
+         "f": "tools/ui-score-calc.mjs",
+         "c": "80061e6c",
+         "q": "빈 칸 ${col.blank}/${t.rows}줄",
+         "line": 189,
+         "hits": 1
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
+        }
+       ],
+       "checks": [
+        {
+         "id": "S.F5.t",
+         "name": "표 열의 빈 칸 비율",
+         "unit": "화면(주소·폭·상태·계정) 하나",
+         "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 tables.cols.blank → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+         "pass": "그 검사의 어긋남 0건",
+         "src": []
+        }
+       ],
+       "w": 4.166666666666667,
+       "eq": true,
+       "depth": 3,
+       "parent": "S.F",
+       "split": "총괄 결정(같게 나눔)"
+      },
+      {
+       "id": "S.F6",
+       "name": "줄 안 정보와 누르는 것 사이",
+       "src": [
+        {
+         "f": "tools/ui-score-calc.mjs",
+         "c": "80061e6c",
+         "q": "줄 안 정보와 누르는 것 사이 ${g.gap}px(상한 ${RULE.GAP_MAX})",
+         "line": 191,
+         "hits": 1
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
+        }
+       ],
+       "checks": [
+        {
+         "id": "S.F6.t",
+         "name": "줄 안 정보와 누르는 것 사이",
+         "unit": "화면(주소·폭·상태·계정) 하나",
+         "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 rowGaps → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+         "pass": "그 검사의 어긋남 0건",
+         "src": []
+        }
+       ],
+       "w": 4.166666666666667,
+       "eq": true,
+       "depth": 3,
+       "parent": "S.F",
+       "split": "총괄 결정(같게 나눔)"
+      },
+      {
+       "id": "S.F7",
+       "name": "왼쪽 목록 빈 면",
+       "src": [
+        {
+         "f": "tools/ui-score-calc.mjs",
+         "c": "80061e6c",
+         "q": "왼쪽 목록 빈 면 ${p.side.blank}%(상한 ${RULE.SIDE_BLANK}%)",
+         "line": 192,
+         "hits": 1
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
+        }
+       ],
+       "checks": [
+        {
+         "id": "S.F7.t",
+         "name": "왼쪽 목록 빈 면",
+         "unit": "화면(주소·폭·상태·계정) 하나",
+         "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 side.blank → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+         "pass": "그 검사의 어긋남 0건",
+         "src": []
+        }
+       ],
+       "w": 4.166666666666667,
+       "eq": true,
+       "depth": 3,
+       "parent": "S.F",
+       "split": "총괄 결정(같게 나눔)"
+      },
+      {
+       "id": "S.F8",
+       "name": "본문 아래 빈 면",
+       "src": [
+        {
+         "f": "tools/ui-score-calc.mjs",
+         "c": "80061e6c",
+         "q": "본문 아래 빈 면 ${p.screenBlank}%(상한 ${RULE.SCREEN_BLANK}%)",
+         "line": 193,
+         "hits": 1
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
+        }
+       ],
+       "checks": [
+        {
+         "id": "S.F8.t",
+         "name": "본문 아래 빈 면",
+         "unit": "화면(주소·폭·상태·계정) 하나",
+         "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 screenBlank → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+         "pass": "그 검사의 어긋남 0건",
+         "src": []
+        }
+       ],
+       "w": 4.166666666666667,
+       "eq": true,
+       "depth": 3,
+       "parent": "S.F",
+       "split": "총괄 결정(같게 나눔)"
+      },
+      {
+       "id": "S.F9",
+       "name": "나란한 칸 아래 빈 곳",
+       "src": [
+        {
+         "f": "tools/ui-score-calc.mjs",
+         "c": "80061e6c",
+         "q": "나란한 칸 아래 빈 곳 ${b.empty}px / ${b.of}px",
+         "line": 194,
+         "hits": 1
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
+        }
+       ],
+       "checks": [
+        {
+         "id": "S.F9.t",
+         "name": "나란한 칸 아래 빈 곳",
+         "unit": "화면(주소·폭·상태·계정) 하나",
+         "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 blanks → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+         "pass": "그 검사의 어긋남 0건",
+         "src": []
+        }
+       ],
+       "w": 4.166666666666667,
+       "eq": true,
+       "depth": 3,
+       "parent": "S.F",
+       "split": "총괄 결정(같게 나눔)"
       }
      ],
      "depth": 2,
-     "parent": "S"
+     "parent": "S",
+     "split": ""
     },
     {
      "id": "S.T",
@@ -622,7 +1898,7 @@
      "src": [
       {
        "f": "tools/ui-score-calc.mjs",
-       "c": "67bf4874",
+       "c": "80061e6c",
        "q": "T 글자 크기 10",
        "line": 2,
        "hits": 1
@@ -632,57 +1908,74 @@
       {
        "id": "S.T1",
        "name": "글자 크기 가짓수",
-       "w": 12.5,
-       "why": "출처 'T += 5' × 2.5",
        "src": [
         {
          "f": "tools/ui-score-calc.mjs",
-         "c": "67bf4874",
+         "c": "80061e6c",
          "q": "if (sizes.length <= RULE.FONT_SIZES) T += 5;",
-         "line": 138,
+         "line": 199,
          "hits": 1
         }
        ],
-       "unit": "화면 하나",
-       "how": "ui_probe sizes",
-       "pass": "≤ RULE.FONT_SIZES",
+       "checks": [
+        {
+         "id": "S.T1.t",
+         "name": "글자 크기 가짓수",
+         "unit": "화면(주소·폭·상태·계정) 하나",
+         "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 sizes → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+         "pass": "그 검사의 어긋남 0건",
+         "src": []
+        }
+       ],
+       "w": 12.5,
+       "why": "출처 'T += 5' × 2.5",
        "depth": 3,
-       "parent": "S.T"
+       "parent": "S.T",
+       "split": ""
       },
       {
        "id": "S.T2",
        "name": "작은 글자",
-       "w": 12.5,
-       "why": "출처 'T += 5' × 2.5",
        "src": [
         {
          "f": "tools/ui-score-calc.mjs",
-         "c": "67bf4874",
+         "c": "80061e6c",
          "q": "if (!p.small.length) T += 5;",
-         "line": 139,
+         "line": 200,
          "hits": 1
         }
        ],
-       "unit": "화면 하나 × 글자 요소 하나",
-       "how": "ui_probe small",
-       "pass": "글자 크기 > RULE.FONT_MIN",
+       "checks": [
+        {
+         "id": "S.T2.t",
+         "name": "작은 글자",
+         "unit": "화면(주소·폭·상태·계정) 하나",
+         "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 small → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+         "pass": "그 검사의 어긋남 0건",
+         "src": []
+        }
+       ],
+       "w": 12.5,
+       "why": "출처 'T += 5' × 2.5",
        "depth": 3,
-       "parent": "S.T"
+       "parent": "S.T",
+       "split": ""
       }
      ],
      "depth": 2,
-     "parent": "S"
+     "parent": "S",
+     "split": ""
     },
     {
      "id": "S.X",
      "name": "즉시 불합격",
      "w": 0,
-     "why": "출처에 배점 없음(점수와 상관없이 불합격) → 배점 0, 문턱으로만",
+     "why": "출처: 점수와 상관없이 불합격 → 배점 0, 문턱",
      "src": [
       {
        "f": "tools/ui-score-calc.mjs",
-       "c": "67bf4874",
-       "q": "즉시 불합격: 가로 넘침 · 글자 잘림 · 머리와 칸 정렬 어긋남 · 글자 없는 누르는 것.",
+       "c": "80061e6c",
+       "q": "즉시 불합격: 가로 넘침 · 글자 잘림 · 머리와 칸 정렬 어긋남 · 글자 없는 누르는 것 · 없애라고 하신 이름",
        "line": 4,
        "hits": 1
       }
@@ -691,50 +1984,1082 @@
       {
        "id": "S.X1",
        "name": "가로 넘침",
-       "w": 0,
-       "why": "위와 같음",
        "src": [
         {
          "f": "tools/ui-score-calc.mjs",
-         "c": "67bf4874",
+         "c": "80061e6c",
          "q": "if (p.overflowX > 1) instant.push",
-         "line": 141,
+         "line": 202,
          "hits": 1
         }
        ],
-       "unit": "화면 하나",
-       "how": "ui_probe overflowX",
-       "pass": "≤ 1px",
+       "checks": [
+        {
+         "id": "S.X1.t",
+         "name": "가로 넘침",
+         "unit": "화면(주소·폭·상태·계정) 하나",
+         "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 overflowX → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+         "pass": "그 검사의 어긋남 0건",
+         "src": []
+        }
+       ],
+       "w": 0,
+       "why": "위와 같음",
        "depth": 3,
-       "parent": "S.X"
+       "parent": "S.X",
+       "split": ""
       },
       {
        "id": "S.X2",
        "name": "글자 잘림",
+       "src": [
+        {
+         "f": "tools/ui-score-calc.mjs",
+         "c": "80061e6c",
+         "q": "if (p.clipped.length) { instant.push",
+         "line": 209,
+         "hits": 1
+        }
+       ],
+       "checks": [
+        {
+         "id": "S.X2.t",
+         "name": "글자 잘림",
+         "unit": "화면(주소·폭·상태·계정) 하나",
+         "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 clipped → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+         "pass": "그 검사의 어긋남 0건",
+         "src": []
+        }
+       ],
+       "w": 0,
+       "why": "위와 같음",
+       "depth": 3,
+       "parent": "S.X",
+       "split": ""
+      },
+      {
+       "id": "S.X3",
+       "name": "없애라고 하신 이름",
+       "src": [
+        {
+         "f": "tools/ui-score-calc.mjs",
+         "c": "80061e6c",
+         "q": "없애라고 하신 이름 ${p.forbidden.join(\" · \")}",
+         "line": 203,
+         "hits": 1
+        }
+       ],
+       "checks": [
+        {
+         "id": "S.X3.t",
+         "name": "없애라고 하신 이름",
+         "unit": "화면(주소·폭·상태·계정) 하나",
+         "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 forbidden(docs/ui-score/없앤이름.json) → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+         "pass": "그 검사의 어긋남 0건",
+         "src": []
+        }
+       ],
+       "w": 0,
+       "why": "위와 같음",
+       "depth": 3,
+       "parent": "S.X",
+       "split": ""
+      },
+      {
+       "id": "S.X4",
+       "name": "보는 사람에 맞지 않는 말",
+       "src": [
+        {
+         "f": "tools/ui-score-calc.mjs",
+         "c": "80061e6c",
+         "q": "보는 사람에 맞지 않는 말 ${p.whoWords.length}곳",
+         "line": 204,
+         "hits": 1
+        }
+       ],
+       "checks": [
+        {
+         "id": "S.X4.t",
+         "name": "보는 사람에 맞지 않는 말",
+         "unit": "화면(주소·폭·상태·계정) 하나",
+         "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 whoWords → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+         "pass": "그 검사의 어긋남 0건",
+         "src": []
+        }
+       ],
+       "w": 0,
+       "why": "위와 같음",
+       "depth": 3,
+       "parent": "S.X",
+       "split": ""
+      }
+     ],
+     "depth": 2,
+     "parent": "S",
+     "split": ""
+    },
+    {
+     "id": "S.N",
+     "name": "잴 수 없는 화면",
+     "w": 0,
+     "why": "출처: 잴 수 없음 = 불합격 → 배점 0, 문턱",
+     "src": [
+      {
+       "f": "tools/ui-score-calc.mjs",
+       "c": "80061e6c",
+       "q": "잴 수 없음: 환경 알림(AI 키 없음 등)이 뜬 화면 — 막힌 단추를 판정할 수 없으므로 불합격.",
+       "line": 5,
+       "hits": 1
+      }
+     ],
+     "kids": [
+      {
+       "id": "S.N1",
+       "name": "환경 알림",
+       "src": [
+        {
+         "f": "tools/ui-score-calc.mjs",
+         "c": "80061e6c",
+         "q": "환경 알림 ${env.length}개",
+         "line": 208,
+         "hits": 1
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "환경 알림"
+        }
+       ],
+       "checks": [
+        {
+         "id": "S.N1.t",
+         "name": "환경 알림",
+         "unit": "화면(주소·폭·상태·계정) 하나",
+         "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 env → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+         "pass": "그 검사의 어긋남 0건",
+         "src": []
+        }
+       ],
+       "w": 0,
+       "why": "위와 같음",
+       "depth": 3,
+       "parent": "S.N",
+       "split": ""
+      },
+      {
+       "id": "S.N2",
+       "name": "올림·초점 꼴 남음",
+       "src": [
+        {
+         "f": "tools/ui-score-calc.mjs",
+         "c": "80061e6c",
+         "q": "찍은 화면에 마우스 올림 · 초점 꼴이 남음",
+         "line": 207,
+         "hits": 1
+        }
+       ],
+       "checks": [
+        {
+         "id": "S.N2.t",
+         "name": "올림·초점 꼴 남음",
+         "unit": "화면(주소·폭·상태·계정) 하나",
+         "how": "그려진 화면에서 tests/e2e/ui_probe.ts(80061e6c) 가 잰 hoverLeft · focusLeft → tools/ui-score-calc.mjs scoreScreen 의 그 검사",
+         "pass": "그 검사의 어긋남 0건",
+         "src": []
+        }
+       ],
+       "w": 0,
+       "why": "위와 같음",
+       "depth": 3,
+       "parent": "S.N",
+       "split": ""
+      },
+      {
+       "id": "S.N3",
+       "name": "화면 종류 적힘",
        "w": 0,
        "why": "위와 같음",
        "src": [
         {
          "f": "tools/ui-score-calc.mjs",
-         "c": "67bf4874",
-         "q": "if (p.clipped.length) { instant.push",
-         "line": 142,
+         "c": "80061e6c",
+         "q": "if (!kind) unscored.push(\"화면 종류\");",
+         "line": 217,
          "hits": 1
         }
        ],
-       "unit": "화면 하나 × 글자 요소 하나",
-       "how": "ui_probe clipped",
-       "pass": "잘린 요소 0",
+       "checks": [
+        {
+         "id": "S.N3.t",
+         "name": "docs/ui-score/화면종류.json 에 그 주소 열쇠가 있음",
+         "unit": "화면 주소 하나",
+         "how": "화면종류.json kinds 열쇠 = 주소에서 작업공간 다음 부분",
+         "pass": "있음",
+         "src": []
+        }
+       ],
        "depth": 3,
-       "parent": "S.X"
+       "parent": "S.N",
+       "split": ""
       }
      ],
      "depth": 2,
-     "parent": "S"
+     "parent": "S",
+     "split": ""
+    },
+    {
+     "id": "S.K",
+     "name": "화면끼리 견줌",
+     "w": 0,
+     "why": "출처에 배점 없음(도구는 따로 목록만 냄) → 배점 0, 문턱",
+     "src": [
+      {
+       "msg": "msg_7e04a641bf72",
+       "q": "화면끼리 견줌(표의 선 · 센터 자리 · 주된 단추 자리 · 거름 줄 순서가 화면마다 같은가)"
+      },
+      {
+       "f": "tools/ui-score-calc.mjs",
+       "c": "80061e6c",
+       "q": "/** 여러 화면을 같이 넣으면: 같은 폭에서 종류마다 모양을 합쳐 가짓수를 다시 센다",
+       "line": 222,
+       "hits": 1
+      }
+     ],
+     "kids": [
+      {
+       "id": "S.K1",
+       "name": "종류마다 모양 가짓수(여러 화면 합침)",
+       "w": 0,
+       "why": "위와 같음",
+       "src": [
+        {
+         "f": "tools/ui-score-calc.mjs",
+         "c": "80061e6c",
+         "q": "모양 ${g.on.size}가지(세 화면 합침, 상한 ${RULE.LIMIT[k]})",
+         "line": 233,
+         "hits": 1
+        }
+       ],
+       "checks": [
+        {
+         "id": "S.K1.t",
+         "name": "종류마다 모양 가짓수(여러 화면 합침)",
+         "unit": "폭 × 상태 × 계정 한 묶음(그 묶음의 화면 전부)",
+         "how": "tools/ui-score-calc.mjs crossScreens(80061e6c)",
+         "pass": "그 검사의 어긋남 0건",
+         "src": []
+        }
+       ],
+       "depth": 3,
+       "parent": "S.K",
+       "split": ""
+      },
+      {
+       "id": "S.K2",
+       "name": "표 세로 선이 표마다 같음",
+       "w": 0,
+       "why": "위와 같음",
+       "src": [
+        {
+         "f": "tools/ui-score-calc.mjs",
+         "c": "80061e6c",
+         "q": "표 칸 사이 세로 선이 표마다 다름",
+         "line": 236,
+         "hits": 1
+        }
+       ],
+       "checks": [
+        {
+         "id": "S.K2.t",
+         "name": "표 세로 선이 표마다 같음",
+         "unit": "폭 × 상태 × 계정 한 묶음(그 묶음의 화면 전부)",
+         "how": "tools/ui-score-calc.mjs crossScreens(80061e6c)",
+         "pass": "그 검사의 어긋남 0건",
+         "src": []
+        }
+       ],
+       "depth": 3,
+       "parent": "S.K",
+       "split": ""
+      },
+      {
+       "id": "S.K3",
+       "name": "표 머리 높이·줄 높이·머리 꼴·세로 선 유무가 화면마다 같음",
+       "w": 0,
+       "why": "위와 같음",
+       "src": [
+        {
+         "f": "tools/ui-score-calc.mjs",
+         "c": "80061e6c",
+         "q": "{ th: \"머리 높이\", td: \"줄 높이\", st: \"머리 글자 꼴\", vl: \"세로 선 유무\" }",
+         "line": 242,
+         "hits": 1
+        }
+       ],
+       "checks": [
+        {
+         "id": "S.K3.t",
+         "name": "표 머리 높이·줄 높이·머리 꼴·세로 선 유무가 화면마다 같음",
+         "unit": "폭 × 상태 × 계정 한 묶음(그 묶음의 화면 전부)",
+         "how": "tools/ui-score-calc.mjs crossScreens(80061e6c)",
+         "pass": "그 검사의 어긋남 0건",
+         "src": []
+        }
+       ],
+       "depth": 3,
+       "parent": "S.K",
+       "split": ""
+      },
+      {
+       "id": "S.K4",
+       "name": "센터 자리가 화면마다 같음",
+       "w": 0,
+       "why": "위와 같음",
+       "src": [
+        {
+         "f": "tools/ui-score-calc.mjs",
+         "c": "80061e6c",
+         "q": "제목 옆 센터 표시가 화면마다 있고 없음",
+         "line": 246,
+         "hits": 1
+        }
+       ],
+       "checks": [
+        {
+         "id": "S.K4.t",
+         "name": "센터 자리가 화면마다 같음",
+         "unit": "폭 × 상태 × 계정 한 묶음(그 묶음의 화면 전부)",
+         "how": "tools/ui-score-calc.mjs crossScreens(80061e6c)",
+         "pass": "그 검사의 어긋남 0건",
+         "src": []
+        }
+       ],
+       "depth": 3,
+       "parent": "S.K",
+       "split": ""
+      },
+      {
+       "id": "S.K5",
+       "name": "왼쪽 묶음 제목 꼴이 화면마다 같음",
+       "w": 0,
+       "why": "위와 같음",
+       "src": [
+        {
+         "f": "tools/ui-score-calc.mjs",
+         "c": "80061e6c",
+         "q": "왼쪽 묶음 제목 꼴이 화면마다 다름",
+         "line": 248,
+         "hits": 1
+        }
+       ],
+       "checks": [
+        {
+         "id": "S.K5.t",
+         "name": "왼쪽 묶음 제목 꼴이 화면마다 같음",
+         "unit": "폭 × 상태 × 계정 한 묶음(그 묶음의 화면 전부)",
+         "how": "tools/ui-score-calc.mjs crossScreens(80061e6c)",
+         "pass": "그 검사의 어긋남 0건",
+         "src": []
+        }
+       ],
+       "depth": 3,
+       "parent": "S.K",
+       "split": ""
+      },
+      {
+       "id": "S.K6",
+       "name": "주된 단추 자리가 화면마다 같음",
+       "w": 0,
+       "why": "위와 같음",
+       "src": [
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "주된 단추 자리"
+        }
+       ],
+       "checks": [
+        {
+         "id": "S.K6.t",
+         "name": "주된 단추 자리가 화면마다 같음",
+         "unit": "폭 × 상태 × 계정 한 묶음",
+         "how": "잴 수단 없음(재는 도구 80061e6c crossScreens 에 이 견줌이 없음)",
+         "pass": "같음",
+         "src": []
+        }
+       ],
+       "depth": 3,
+       "parent": "S.K",
+       "split": ""
+      },
+      {
+       "id": "S.K7",
+       "name": "거름 줄 순서가 화면마다 같음",
+       "w": 0,
+       "why": "위와 같음",
+       "src": [
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "거름 줄 순서"
+        }
+       ],
+       "checks": [
+        {
+         "id": "S.K7.t",
+         "name": "거름 줄 순서가 화면마다 같음",
+         "unit": "폭 × 상태 × 계정 한 묶음",
+         "how": "잴 수단 없음(재는 도구 80061e6c crossScreens 에 이 견줌이 없음)",
+         "pass": "같음",
+         "src": []
+        }
+       ],
+       "depth": 3,
+       "parent": "S.K",
+       "split": ""
+      }
+     ],
+     "depth": 2,
+     "parent": "S",
+     "split": ""
+    },
+    {
+     "id": "S.W",
+     "name": "원장님 요구 대조",
+     "w": 0,
+     "why": "총괄 결정: 배점 0, 즉시 불합격 문턱",
+     "src": [
+      {
+       "msg": "msg_7e04a641bf72",
+       "q": "화면에 중분류 \"원장님 요구 대조\"를 새로 둔다(배점 0, 즉시 불합격 문턱)"
+      },
+      {
+       "r": "ui/Kz4Pm8Tq2Wd7Rx5.md",
+       "q": "2. 원장님 요구 점검 목록(reports/ui/Ow7Rq2Kd9Lm4Xz8.md) 한 줄씩 대 보기. 어긴 줄 0, 안 본 줄 0.",
+       "line": 17,
+       "hits": 1
+      }
+     ],
+     "kids": [
+      {
+       "id": "S.W1",
+       "name": "요구 점검 목록 줄마다",
+       "w": 0,
+       "why": "위와 같음",
+       "src": [
+        {
+         "msg": "msg_ae06dd346cb1",
+         "q": "요구 점검 목록은 53줄 전부를 대상으로 하되"
+        },
+        {
+         "msg": "msg_ae06dd346cb1",
+         "q": "목록은 덧붙여질 수 있으니 줄 수를 손으로 적지 말고 파일에서 센다."
+        }
+       ],
+       "ownerRows": "ui/Ow7Rq2Kd9Lm4Xz8.md",
+       "depth": 3,
+       "parent": "S.W",
+       "split": "",
+       "checks": [
+        {
+         "id": "S.W1.1",
+         "name": "요구 1번",
+         "unit": "화면(주소·폭) 하나",
+         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "pass": "예",
+         "kind": "judge"
+        },
+        {
+         "id": "S.W1.2",
+         "name": "요구 2번",
+         "unit": "화면(주소·폭) 하나",
+         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "pass": "예",
+         "kind": "judge"
+        },
+        {
+         "id": "S.W1.3",
+         "name": "요구 3번",
+         "unit": "화면(주소·폭) 하나",
+         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "pass": "예",
+         "kind": "judge"
+        },
+        {
+         "id": "S.W1.4",
+         "name": "요구 4번",
+         "unit": "화면(주소·폭) 하나",
+         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "pass": "예",
+         "kind": "judge"
+        },
+        {
+         "id": "S.W1.5",
+         "name": "요구 5번",
+         "unit": "화면(주소·폭) 하나",
+         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "pass": "예",
+         "kind": "judge"
+        },
+        {
+         "id": "S.W1.6",
+         "name": "요구 6번",
+         "unit": "화면(주소·폭) 하나",
+         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "pass": "예",
+         "kind": "judge"
+        },
+        {
+         "id": "S.W1.7",
+         "name": "요구 7번",
+         "unit": "화면(주소·폭) 하나",
+         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "pass": "예",
+         "kind": "judge"
+        },
+        {
+         "id": "S.W1.8",
+         "name": "요구 8번",
+         "unit": "화면(주소·폭) 하나",
+         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "pass": "예",
+         "kind": "judge"
+        },
+        {
+         "id": "S.W1.9",
+         "name": "요구 9번",
+         "unit": "화면(주소·폭·상태·계정) 하나",
+         "how": "화면 측정 줄의 글자 전부",
+         "pass": "그려진 화면 글자에 그림 글자(이모지, Unicode Extended_Pictographic) 0",
+         "kind": "machine",
+         "p": true
+        },
+        {
+         "id": "S.W1.10",
+         "name": "요구 10번",
+         "unit": "화면(주소·폭) 하나",
+         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "pass": "예",
+         "kind": "judge"
+        },
+        {
+         "id": "S.W1.11",
+         "name": "요구 11번",
+         "unit": "화면(주소·폭) 하나",
+         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "pass": "예",
+         "kind": "judge"
+        },
+        {
+         "id": "S.W1.12",
+         "name": "요구 12번",
+         "unit": "화면(주소·폭) 하나",
+         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "pass": "예",
+         "kind": "judge"
+        },
+        {
+         "id": "S.W1.13",
+         "name": "요구 13번",
+         "unit": "화면(주소·폭) 하나",
+         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "pass": "예",
+         "kind": "judge"
+        },
+        {
+         "id": "S.W1.14",
+         "name": "요구 14번",
+         "unit": "화면(주소·폭) 하나",
+         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "pass": "예",
+         "kind": "judge"
+        },
+        {
+         "id": "S.W1.15",
+         "name": "요구 15번",
+         "unit": "화면(주소·폭·상태·계정) 하나",
+         "how": "화면 측정의 위 띠 링크 차례",
+         "pass": "위 띠 메뉴 글자의 차례 = web/src/shared/core/menu.ts MENUS 차례, 관리는 맨 오른쪽",
+         "kind": "machine",
+         "p": true
+        },
+        {
+         "id": "S.W1.16",
+         "name": "요구 16번",
+         "unit": "화면(주소·폭) 하나",
+         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "pass": "예",
+         "kind": "judge"
+        },
+        {
+         "id": "S.W1.17",
+         "name": "요구 17번",
+         "unit": "화면(주소·폭·상태·계정) 하나",
+         "how": "화면 측정의 위 띠 글자",
+         "pass": "위 띠에 '입시' 글자 0",
+         "kind": "machine",
+         "p": true
+        },
+        {
+         "id": "S.W1.18",
+         "name": "요구 18번",
+         "unit": "화면(주소·폭) 하나",
+         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "pass": "예",
+         "kind": "judge"
+        },
+        {
+         "id": "S.W1.19",
+         "name": "요구 19번",
+         "unit": "화면(주소·폭) 하나",
+         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "pass": "예",
+         "kind": "judge"
+        },
+        {
+         "id": "S.W1.20",
+         "name": "요구 20번",
+         "unit": "화면(주소·폭) 하나",
+         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "pass": "예",
+         "kind": "judge"
+        },
+        {
+         "id": "S.W1.21",
+         "name": "요구 21번",
+         "unit": "화면(주소·폭·상태·계정) 하나",
+         "how": "그 두 소분류의 같은 화면 결과",
+         "pass": "S.A3.2 왼쪽 묶음 제목 구별 · S.B4 줄 하나짜리 묶음 제목 둘 다 어긋남 0",
+         "kind": "machine",
+         "p": true
+        },
+        {
+         "id": "S.W1.22",
+         "name": "요구 22번",
+         "unit": "화면(주소·폭) 하나",
+         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "pass": "예",
+         "kind": "judge"
+        },
+        {
+         "id": "S.W1.23",
+         "name": "요구 23번",
+         "unit": "화면(주소·폭·상태·계정) 하나",
+         "how": "화면 측정의 글자 전부",
+         "pass": "화면 어디에도 '합격 사례 올리기' 글자 0",
+         "kind": "machine",
+         "p": true
+        },
+        {
+         "id": "S.W1.24",
+         "name": "요구 24번",
+         "unit": "화면(주소·폭) 하나",
+         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "pass": "예",
+         "kind": "judge"
+        },
+        {
+         "id": "S.W1.25",
+         "name": "요구 25번",
+         "unit": "화면(주소·폭) 하나",
+         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "pass": "예",
+         "kind": "judge"
+        },
+        {
+         "id": "S.W1.26",
+         "name": "요구 26번",
+         "unit": "화면(주소·폭) 하나",
+         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "pass": "예",
+         "kind": "judge"
+        },
+        {
+         "id": "S.W1.27",
+         "name": "요구 27번",
+         "unit": "화면(주소·폭) 하나",
+         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "pass": "예",
+         "kind": "judge"
+        },
+        {
+         "id": "S.W1.28",
+         "name": "요구 28번",
+         "unit": "화면(주소·폭) 하나",
+         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "pass": "예",
+         "kind": "judge"
+        },
+        {
+         "id": "S.W1.29",
+         "name": "요구 29번",
+         "unit": "화면(주소·폭·상태·계정) 하나",
+         "how": "그 소분류의 같은 화면 결과",
+         "pass": "S.D5 가운데 정렬 기본 어긋남 0",
+         "kind": "machine",
+         "p": true
+        },
+        {
+         "id": "S.W1.30",
+         "name": "요구 30번",
+         "unit": "화면(주소·폭·상태·계정) 하나",
+         "how": "그 소분류들의 같은 화면 결과",
+         "pass": "S.D4 칸끼리 맞춤 섞임 · S.D5 가운데 정렬 기본 · S.D3 같은 요소 가로 자리 편차 어긋남 0",
+         "kind": "machine",
+         "p": true
+        },
+        {
+         "id": "S.W1.31",
+         "name": "요구 31번",
+         "unit": "화면(주소·폭·상태·계정) 하나",
+         "how": "그 소분류 결과",
+         "pass": "S.A2.2 표 칸 사이 세로 선 · S.K2 · S.K3(세로 선 유무) 어긋남 0",
+         "kind": "machine",
+         "p": true
+        },
+        {
+         "id": "S.W1.32",
+         "name": "요구 32번",
+         "unit": "화면(주소·폭·상태·계정) 하나",
+         "how": "그 소분류의 같은 화면 결과",
+         "pass": "S.C5 한 칸에 누르는 것 둘 이상 어긋남 0",
+         "kind": "machine",
+         "p": true
+        },
+        {
+         "id": "S.W1.33",
+         "name": "요구 33번",
+         "unit": "화면(주소·폭) 하나",
+         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "pass": "예",
+         "kind": "judge"
+        },
+        {
+         "id": "S.W1.34",
+         "name": "요구 34번",
+         "unit": "화면(주소·폭) 하나",
+         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "pass": "예",
+         "kind": "judge"
+        },
+        {
+         "id": "S.W1.35",
+         "name": "요구 35번",
+         "unit": "화면(주소·폭) 하나",
+         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "pass": "예",
+         "kind": "judge"
+        },
+        {
+         "id": "S.W1.36",
+         "name": "요구 36번",
+         "unit": "화면(주소·폭) 하나",
+         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "pass": "예",
+         "kind": "judge"
+        },
+        {
+         "id": "S.W1.37",
+         "name": "요구 37번",
+         "unit": "화면(주소·폭) 하나",
+         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "pass": "예",
+         "kind": "judge"
+        },
+        {
+         "id": "S.W1.38",
+         "name": "요구 38번",
+         "unit": "화면(주소·폭) 하나",
+         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "pass": "예",
+         "kind": "judge"
+        },
+        {
+         "id": "S.W1.39",
+         "name": "요구 39번",
+         "unit": "화면(주소·폭) 하나",
+         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "pass": "예",
+         "kind": "judge"
+        },
+        {
+         "id": "S.W1.40",
+         "name": "요구 40번",
+         "unit": "화면(주소·폭) 하나",
+         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "pass": "예",
+         "kind": "judge"
+        },
+        {
+         "id": "S.W1.41",
+         "name": "요구 41번",
+         "unit": "화면(주소·폭) 하나",
+         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "pass": "예",
+         "kind": "judge"
+        },
+        {
+         "id": "S.W1.42",
+         "name": "요구 42번",
+         "unit": "화면(주소·폭) 하나",
+         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "pass": "예",
+         "kind": "judge"
+        },
+        {
+         "id": "S.W1.43",
+         "name": "요구 43번",
+         "unit": "화면(주소·폭) 하나",
+         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "pass": "예",
+         "kind": "judge"
+        },
+        {
+         "id": "S.W1.44",
+         "name": "요구 44번",
+         "unit": "—",
+         "how": "화면 대조 대상 아님",
+         "pass": "—",
+         "kind": "not_screen",
+         "note": "사진 주는 법 · 점수 · 기록에 관한 말씀이라 화면에서 볼 것이 아님(총괄 결정 msg_ae06dd346cb1)"
+        },
+        {
+         "id": "S.W1.45",
+         "name": "요구 45번",
+         "unit": "—",
+         "how": "화면 대조 대상 아님",
+         "pass": "—",
+         "kind": "not_screen",
+         "note": "사진 주는 법 · 점수 · 기록에 관한 말씀이라 화면에서 볼 것이 아님(총괄 결정 msg_ae06dd346cb1)"
+        },
+        {
+         "id": "S.W1.46",
+         "name": "요구 46번",
+         "unit": "—",
+         "how": "화면 대조 대상 아님",
+         "pass": "—",
+         "kind": "not_screen",
+         "note": "사진 주는 법 · 점수 · 기록에 관한 말씀이라 화면에서 볼 것이 아님(총괄 결정 msg_ae06dd346cb1)"
+        },
+        {
+         "id": "S.W1.47",
+         "name": "요구 47번",
+         "unit": "—",
+         "how": "화면 대조 대상 아님",
+         "pass": "—",
+         "kind": "not_screen",
+         "note": "사진 주는 법 · 점수 · 기록에 관한 말씀이라 화면에서 볼 것이 아님(총괄 결정 msg_ae06dd346cb1)"
+        },
+        {
+         "id": "S.W1.48",
+         "name": "요구 48번",
+         "unit": "—",
+         "how": "화면 대조 대상 아님",
+         "pass": "—",
+         "kind": "not_screen",
+         "note": "사진 주는 법 · 점수 · 기록에 관한 말씀이라 화면에서 볼 것이 아님(총괄 결정 msg_ae06dd346cb1)"
+        },
+        {
+         "id": "S.W1.49",
+         "name": "요구 49번",
+         "unit": "—",
+         "how": "화면 대조 대상 아님",
+         "pass": "—",
+         "kind": "not_screen",
+         "note": "사진 주는 법 · 점수 · 기록에 관한 말씀이라 화면에서 볼 것이 아님(총괄 결정 msg_ae06dd346cb1)"
+        },
+        {
+         "id": "S.W1.50",
+         "name": "요구 50번",
+         "unit": "—",
+         "how": "화면 대조 대상 아님",
+         "pass": "—",
+         "kind": "not_screen",
+         "note": "사진 주는 법 · 점수 · 기록에 관한 말씀이라 화면에서 볼 것이 아님(총괄 결정 msg_ae06dd346cb1)"
+        },
+        {
+         "id": "S.W1.51",
+         "name": "요구 51번",
+         "unit": "화면(주소·폭) 하나",
+         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "pass": "예",
+         "kind": "judge"
+        },
+        {
+         "id": "S.W1.52",
+         "name": "요구 52번",
+         "unit": "화면(주소·폭) 하나",
+         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "pass": "예",
+         "kind": "judge"
+        },
+        {
+         "id": "S.W1.53",
+         "name": "요구 53번",
+         "unit": "—",
+         "how": "화면 대조 대상 아님",
+         "pass": "—",
+         "kind": "not_screen",
+         "note": "사진 주는 법 · 점수 · 기록에 관한 말씀이라 화면에서 볼 것이 아님(총괄 결정 msg_ae06dd346cb1)"
+        }
+       ],
+       "ownerCount": 53
+      }
+     ],
+     "depth": 2,
+     "parent": "S",
+     "split": ""
+    },
+    {
+     "id": "S.J",
+     "name": "총괄 사진 판정(기준 A~G)",
+     "w": 0,
+     "why": "총괄 확정 기준 3절 셋째 — 배점 0, 문턱",
+     "src": [
+      {
+       "r": "ui/Kz4Pm8Tq2Wd7Rx5.md",
+       "q": "3. 총괄이 사진을 직접 보고 일곱 기준으로 판정.",
+       "line": 18,
+       "hits": 1
+      },
+      {
+       "r": "ui/Fr117Ck4Tz8Wq3N/쳐낸기록.md",
+       "q": "> [통과 기준 — 하나라도 어긋나면 불합격]",
+       "line": 17,
+       "hits": 1
+      }
+     ],
+     "kids": [
+      {
+       "id": "S.J1",
+       "name": "일곱 기준 판정",
+       "w": 0,
+       "why": "위와 같음",
+       "src": [
+        {
+         "r": "ui/Kz4Pm8Tq2Wd7Rx5.md",
+         "q": "- 잴 수단이 없는 것 · 판정하지 않은 것은 불합격이다.",
+         "line": 12,
+         "hits": 1
+        }
+       ],
+       "checks": [
+        {
+         "id": "S.J1.A",
+         "name": "기준 A",
+         "unit": "화면(주소·폭) 하나",
+         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "pass": "예",
+         "src": [
+          {
+           "r": "ui/Fr117Ck4Tz8Wq3N/쳐낸기록.md",
+           "q": "> A. ",
+           "line": 18,
+           "hits": 1
+          }
+         ]
+        },
+        {
+         "id": "S.J1.B",
+         "name": "기준 B",
+         "unit": "화면(주소·폭) 하나",
+         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "pass": "예",
+         "src": [
+          {
+           "r": "ui/Fr117Ck4Tz8Wq3N/쳐낸기록.md",
+           "q": "> B. ",
+           "line": 19,
+           "hits": 1
+          }
+         ]
+        },
+        {
+         "id": "S.J1.C",
+         "name": "기준 C",
+         "unit": "화면(주소·폭) 하나",
+         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "pass": "예",
+         "src": [
+          {
+           "r": "ui/Fr117Ck4Tz8Wq3N/쳐낸기록.md",
+           "q": "> C. ",
+           "line": 20,
+           "hits": 1
+          }
+         ]
+        },
+        {
+         "id": "S.J1.D",
+         "name": "기준 D",
+         "unit": "화면(주소·폭) 하나",
+         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "pass": "예",
+         "src": [
+          {
+           "r": "ui/Fr117Ck4Tz8Wq3N/쳐낸기록.md",
+           "q": "> D. ",
+           "line": 21,
+           "hits": 1
+          }
+         ]
+        },
+        {
+         "id": "S.J1.E",
+         "name": "기준 E",
+         "unit": "화면(주소·폭) 하나",
+         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "pass": "예",
+         "src": [
+          {
+           "r": "ui/Fr117Ck4Tz8Wq3N/쳐낸기록.md",
+           "q": "> E. ",
+           "line": 22,
+           "hits": 1
+          }
+         ]
+        },
+        {
+         "id": "S.J1.F",
+         "name": "기준 F",
+         "unit": "화면(주소·폭) 하나",
+         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "pass": "예",
+         "src": [
+          {
+           "r": "ui/Fr117Ck4Tz8Wq3N/쳐낸기록.md",
+           "q": "> F. ",
+           "line": 23,
+           "hits": 1
+          }
+         ]
+        },
+        {
+         "id": "S.J1.G",
+         "name": "기준 G",
+         "unit": "화면(주소·폭) 하나",
+         "how": "총괄 판정 칸(예/아니오 + 사진)",
+         "pass": "예",
+         "src": [
+          {
+           "r": "ui/Fr117Ck4Tz8Wq3N/쳐낸기록.md",
+           "q": "> G. ",
+           "line": 24,
+           "hits": 1
+          }
+         ]
+        }
+       ],
+       "depth": 3,
+       "parent": "S.J",
+       "split": ""
+      }
+     ],
+     "depth": 2,
+     "parent": "S",
+     "split": ""
     }
    ],
    "depth": 1,
-   "parent": null
+   "parent": null,
+   "split": ""
   },
   {
    "id": "U",
@@ -745,48 +3070,64 @@
     {
      "msg": "msg_1a829102612d",
      "q": "대분류 넷에 250씩: 화면 · 사용자 편의 · 기능 구현 · 서버(계산·권한·자료·안정성)"
+    },
+    {
+     "r": "ui/Kz4Pm8Tq2Wd7Rx5.md",
+     "q": "- 대분류 넷, 각 250: 화면 · 사용자 편의 · 기능 구현 · 서버(계산·권한·자료·안정성).",
+     "line": 7,
+     "hits": 1
     }
    ],
    "kids": [
     {
      "id": "U.E1",
      "name": "E1 찾기 시험",
-     "w": 62.5,
-     "p": true,
-     "why": "품질_기준 E 는 점수 없음 → 같게 나눔",
+     "why": "품질_기준 E 는 점수 없음",
      "src": [
       {
        "f": "docs/품질_기준.md",
        "q": "| E1 찾기 시험 | 선생님이 하려는 일을 **처음 보는 사람이 설명 없이 3번 안에 찾고 끝낸다.**",
        "line": 81,
        "hits": 1
+      },
+      {
+       "msg": "msg_7e04a641bf72",
+       "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
       }
      ],
      "kids": [
       {
        "id": "U.E1a",
        "name": "처음 화면에서 찾는가",
-       "w": 15.625,
-       "p": true,
-       "why": "출처에 이 아래 배점이 없어 같게 나눔",
        "src": [
         {
          "msg": "msg_679ca4faca21",
          "q": "처음 화면에서 찾는가"
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
         }
        ],
-       "unit": "선생님 일 하나",
-       "how": "그 일의 메뉴 첫 화면에서 첫 단계 [이름] 글자가 보이는가",
-       "pass": "보임",
+       "checks": [
+        {
+         "id": "U.E1a.t",
+         "name": "첫 단계 [이름]이 그 메뉴 첫 화면에 보임",
+         "unit": "선생님 일 하나",
+         "how": "잴 수단 없음",
+         "pass": "보임",
+         "src": []
+        }
+       ],
+       "w": 12.5,
+       "eq": true,
        "depth": 3,
-       "parent": "U.E1"
+       "parent": "U.E1",
+       "split": "총괄 결정(같게 나눔)"
       },
       {
        "id": "U.E1b",
        "name": "누른 횟수",
-       "w": 15.625,
-       "p": true,
-       "why": "출처에 이 아래 배점이 없어 같게 나눔",
        "src": [
         {
          "msg": "msg_679ca4faca21",
@@ -797,193 +3138,344 @@
          "q": "3번 안에 찾고 끝낸다",
          "line": 81,
          "hits": 1
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
         }
        ],
-       "unit": "선생님 일 하나",
-       "how": "끝까지 해 보며 센 누름 수",
-       "pass": "3번 이하",
+       "checks": [
+        {
+         "id": "U.E1b.t",
+         "name": "3번 이하",
+         "unit": "선생님 일 하나",
+         "how": "잴 수단 없음",
+         "pass": "≤ 3",
+         "src": []
+        }
+       ],
+       "w": 12.5,
+       "eq": true,
        "depth": 3,
-       "parent": "U.E1"
+       "parent": "U.E1",
+       "split": "총괄 결정(같게 나눔)"
       },
       {
        "id": "U.E1c",
        "name": "막힌 곳",
-       "w": 15.625,
-       "p": true,
-       "why": "출처에 이 아래 배점이 없어 같게 나눔",
        "src": [
         {
          "msg": "msg_679ca4faca21",
          "q": "막힌 곳"
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
         }
        ],
-       "unit": "선생님 일 하나",
-       "how": "끝까지 해 보며 단계마다 다음 누를 것이 보였는가",
-       "pass": "막힘 0",
+       "checks": [
+        {
+         "id": "U.E1c.t",
+         "name": "막힘 0",
+         "unit": "선생님 일 하나",
+         "how": "잴 수단 없음",
+         "pass": "0",
+         "src": []
+        }
+       ],
+       "w": 12.5,
+       "eq": true,
        "depth": 3,
-       "parent": "U.E1"
+       "parent": "U.E1",
+       "split": "총괄 결정(같게 나눔)"
       },
       {
        "id": "U.E1d",
        "name": "끝낸 뒤 결과가 보이는가",
-       "w": 15.625,
-       "p": true,
-       "why": "출처에 이 아래 배점이 없어 같게 나눔",
        "src": [
         {
          "msg": "msg_679ca4faca21",
          "q": "끝낸 뒤 결과가 보이는가"
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
         }
        ],
-       "unit": "선생님 일 하나",
-       "how": "끝낸 뒤 화면에 결과 글자가 보이는가",
-       "pass": "보임",
+       "checks": [
+        {
+         "id": "U.E1d.t",
+         "name": "결과 보임",
+         "unit": "선생님 일 하나",
+         "how": "잴 수단 없음",
+         "pass": "보임",
+         "src": []
+        }
+       ],
+       "w": 12.5,
+       "eq": true,
        "depth": 3,
-       "parent": "U.E1"
+       "parent": "U.E1",
+       "split": "총괄 결정(같게 나눔)"
       }
      ],
+     "w": 50,
+     "eq": true,
      "depth": 2,
-     "parent": "U"
+     "parent": "U",
+     "split": "총괄 결정(같게 나눔)"
     },
     {
      "id": "U.E2",
      "name": "E2 누름 점검",
-     "w": 62.5,
-     "p": true,
-     "why": "품질_기준 E 는 점수 없음 → 같게 나눔",
+     "why": "품질_기준 E 는 점수 없음",
      "src": [
       {
        "f": "docs/품질_기준.md",
        "q": "| E2 누름 점검 |",
        "line": 82,
        "hits": 1
+      },
+      {
+       "msg": "msg_7e04a641bf72",
+       "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
       }
      ],
      "kids": [
       {
        "id": "U.E2a",
        "name": "누른 뒤 무반응",
-       "w": 12.5,
-       "p": true,
-       "why": "출처에 이 아래 배점이 없어 같게 나눔",
        "src": [
         {
          "f": "docs/품질_기준.md",
          "q": "누른 뒤 아무 반응이 없는 곳",
          "line": 82,
          "hits": 1
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
         }
        ],
-       "unit": "화면 × 누르는 것 하나",
-       "how": "npm run audit:click 결과",
-       "pass": "무반응 0",
+       "checks": [
+        {
+         "id": "U.E2a.t",
+         "name": "0",
+         "unit": "화면 × 누르는 것 하나",
+         "how": "npm run audit:click(아직 안 돌림)",
+         "pass": "0",
+         "src": []
+        }
+       ],
+       "w": 10,
+       "eq": true,
        "depth": 3,
-       "parent": "U.E2"
+       "parent": "U.E2",
+       "split": "총괄 결정(같게 나눔)"
       },
       {
        "id": "U.E2b",
        "name": "불러오는 표시 없음",
-       "w": 12.5,
-       "p": true,
-       "why": "출처에 이 아래 배점이 없어 같게 나눔",
        "src": [
         {
          "f": "docs/품질_기준.md",
          "q": "불러오는 동안 표시가 없는 곳",
          "line": 82,
          "hits": 1
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
         }
        ],
-       "unit": "화면 × 누르는 것 하나",
-       "how": "npm run audit:click 결과",
-       "pass": "0",
+       "checks": [
+        {
+         "id": "U.E2b.t",
+         "name": "0",
+         "unit": "화면 × 누르는 것 하나",
+         "how": "npm run audit:click(아직 안 돌림)",
+         "pass": "0",
+         "src": []
+        }
+       ],
+       "w": 10,
+       "eq": true,
        "depth": 3,
-       "parent": "U.E2"
+       "parent": "U.E2",
+       "split": "총괄 결정(같게 나눔)"
       },
       {
        "id": "U.E2c",
        "name": "실패 때 안내 없음",
-       "w": 12.5,
-       "p": true,
-       "why": "출처에 이 아래 배점이 없어 같게 나눔",
        "src": [
         {
          "f": "docs/품질_기준.md",
          "q": "실패했는데 안내가 없는 곳",
          "line": 82,
          "hits": 1
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
         }
        ],
-       "unit": "화면 × 누르는 것 하나",
-       "how": "npm run audit:click 결과",
-       "pass": "0",
+       "checks": [
+        {
+         "id": "U.E2c.t",
+         "name": "0",
+         "unit": "화면 × 누르는 것 하나",
+         "how": "npm run audit:click(아직 안 돌림)",
+         "pass": "0",
+         "src": []
+        }
+       ],
+       "w": 10,
+       "eq": true,
        "depth": 3,
-       "parent": "U.E2"
+       "parent": "U.E2",
+       "split": "총괄 결정(같게 나눔)"
       },
       {
        "id": "U.E2d",
        "name": "두 번 눌림",
-       "w": 12.5,
-       "p": true,
-       "why": "출처에 이 아래 배점이 없어 같게 나눔",
        "src": [
         {
          "f": "docs/품질_기준.md",
          "q": "두 번 눌리는 곳이 없다",
          "line": 82,
          "hits": 1
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
         }
        ],
-       "unit": "화면 × 누르는 것 하나",
-       "how": "npm run audit:click 결과",
-       "pass": "0",
+       "checks": [
+        {
+         "id": "U.E2d.t",
+         "name": "0",
+         "unit": "화면 × 누르는 것 하나",
+         "how": "npm run audit:click(아직 안 돌림)",
+         "pass": "0",
+         "src": []
+        }
+       ],
+       "w": 10,
+       "eq": true,
        "depth": 3,
-       "parent": "U.E2"
+       "parent": "U.E2",
+       "split": "총괄 결정(같게 나눔)"
       },
       {
        "id": "U.E2e",
        "name": "닿지 못함",
-       "w": 12.5,
-       "p": true,
-       "why": "출처에 이 아래 배점이 없어 같게 나눔",
        "src": [
         {
          "f": "docs/품질_기준.md",
          "q": "눌러 보지 못한(닿지 못한) 곳도 없다",
          "line": 82,
          "hits": 1
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
         }
        ],
-       "unit": "화면 × 누르는 것 하나",
-       "how": "npm run audit:click 결과",
-       "pass": "0",
+       "checks": [
+        {
+         "id": "U.E2e.t",
+         "name": "0",
+         "unit": "화면 × 누르는 것 하나",
+         "how": "npm run audit:click(아직 안 돌림)",
+         "pass": "0",
+         "src": []
+        }
+       ],
+       "w": 10,
+       "eq": true,
        "depth": 3,
-       "parent": "U.E2"
+       "parent": "U.E2",
+       "split": "총괄 결정(같게 나눔)"
       }
      ],
+     "w": 50,
+     "eq": true,
      "depth": 2,
-     "parent": "U"
+     "parent": "U",
+     "split": "총괄 결정(같게 나눔)"
+    },
+    {
+     "id": "U.E3",
+     "name": "E3 화면 기준 검사",
+     "why": "품질_기준 E 는 점수 없음",
+     "src": [
+      {
+       "f": "docs/품질_기준.md",
+       "q": "| E3 화면 기준 검사 |",
+       "line": 83,
+       "hits": 1
+      },
+      {
+       "msg": "msg_7e04a641bf72",
+       "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
+      }
+     ],
+     "kids": [
+      {
+       "id": "U.E3a",
+       "name": "화면 기준 검사 위반 0",
+       "w": 50,
+       "why": "이 중분류 아래 하나",
+       "src": [
+        {
+         "f": "docs/품질_기준.md",
+         "q": "화면 기준 검사(`tests/e2e/uiux_audit.ts`) 위반 0",
+         "line": 83,
+         "hits": 1
+        }
+       ],
+       "checks": [
+        {
+         "id": "U.E3a.t",
+         "name": "위반 0",
+         "unit": "화면(주소·폭) 하나",
+         "how": "tests/e2e/uiux_audit.ts 를 그 화면에 돌린 결과(아직 안 돌림)",
+         "pass": "위반 0",
+         "src": []
+        }
+       ],
+       "depth": 3,
+       "parent": "U.E3",
+       "split": ""
+      }
+     ],
+     "w": 50,
+     "eq": true,
+     "depth": 2,
+     "parent": "U",
+     "split": "총괄 결정(같게 나눔)"
     },
     {
      "id": "U.E4",
      "name": "E4 조건 칸",
-     "w": 62.5,
-     "p": true,
-     "why": "품질_기준 E 는 점수 없음 → 같게 나눔",
+     "why": "품질_기준 E 는 점수 없음",
      "src": [
       {
        "f": "docs/품질_기준.md",
        "q": "| E4 조건 칸 |",
        "line": 84,
        "hits": 1
+      },
+      {
+       "msg": "msg_7e04a641bf72",
+       "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
       }
      ],
      "kids": [
       {
        "id": "U.E4a",
        "name": "보이는 칸 값만 거름",
-       "w": 62.5,
-       "p": true,
+       "w": 50,
        "why": "이 중분류 아래 하나",
        "src": [
         {
@@ -993,78 +3485,117 @@
          "hits": 1
         }
        ],
-       "unit": "조건 칸 하나",
-       "how": "숨은 값을 바꿔 목록이 그대로인가",
-       "pass": "그대로",
+       "checks": [
+        {
+         "id": "U.E4a.t",
+         "name": "숨은 값을 바꿔도 목록 그대로",
+         "unit": "조건 칸 하나",
+         "how": "잴 수단 없음",
+         "pass": "그대로",
+         "src": []
+        }
+       ],
        "depth": 3,
-       "parent": "U.E4"
+       "parent": "U.E4",
+       "split": ""
       }
      ],
+     "w": 50,
+     "eq": true,
      "depth": 2,
-     "parent": "U"
+     "parent": "U",
+     "split": "총괄 결정(같게 나눔)"
     },
     {
      "id": "U.E5",
      "name": "E5 창",
-     "w": 62.5,
-     "p": true,
-     "why": "품질_기준 E 는 점수 없음 → 같게 나눔",
+     "why": "품질_기준 E 는 점수 없음",
      "src": [
       {
        "f": "docs/품질_기준.md",
        "q": "| E5 창 |",
        "line": 85,
        "hits": 1
+      },
+      {
+       "msg": "msg_7e04a641bf72",
+       "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
       }
      ],
      "kids": [
       {
        "id": "U.E5a",
        "name": "고친 창은 닫기 전에 물음",
-       "w": 31.25,
-       "p": true,
-       "why": "출처에 이 아래 배점이 없어 같게 나눔",
        "src": [
         {
          "f": "docs/품질_기준.md",
          "q": "고친 것이 있는 창은 닫기 전에 묻는다.",
          "line": 85,
          "hits": 1
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
         }
        ],
-       "unit": "창 하나",
-       "how": "고친 뒤 닫기",
-       "pass": "물음",
+       "checks": [
+        {
+         "id": "U.E5a.t",
+         "name": "물음",
+         "unit": "창 하나",
+         "how": "잴 수단 없음",
+         "pass": "물음",
+         "src": []
+        }
+       ],
+       "w": 25,
+       "eq": true,
        "depth": 3,
-       "parent": "U.E5"
+       "parent": "U.E5",
+       "split": "총괄 결정(같게 나눔)"
       },
       {
        "id": "U.E5b",
        "name": "창 위 알림 보이고 누름",
-       "w": 31.25,
-       "p": true,
-       "why": "출처에 이 아래 배점이 없어 같게 나눔",
        "src": [
         {
          "f": "docs/품질_기준.md",
          "q": "알림은 창이 열려 있어도 보이고 누를 수 있다.",
          "line": 85,
          "hits": 1
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
         }
        ],
-       "unit": "창 하나",
-       "how": "창 위 알림 읽기·누르기",
-       "pass": "됨",
+       "checks": [
+        {
+         "id": "U.E5b.t",
+         "name": "됨",
+         "unit": "창 하나",
+         "how": "잴 수단 없음",
+         "pass": "됨",
+         "src": []
+        }
+       ],
+       "w": 25,
+       "eq": true,
        "depth": 3,
-       "parent": "U.E5"
+       "parent": "U.E5",
+       "split": "총괄 결정(같게 나눔)"
       }
      ],
+     "w": 50,
+     "eq": true,
      "depth": 2,
-     "parent": "U"
+     "parent": "U",
+     "split": "총괄 결정(같게 나눔)"
     }
    ],
    "depth": 1,
-   "parent": null
+   "parent": null,
+   "split": ""
   },
   {
    "id": "F",
@@ -1075,6 +3606,12 @@
     {
      "msg": "msg_1a829102612d",
      "q": "대분류 넷에 250씩: 화면 · 사용자 편의 · 기능 구현 · 서버(계산·권한·자료·안정성)"
+    },
+    {
+     "r": "ui/Kz4Pm8Tq2Wd7Rx5.md",
+     "q": "- 대분류 넷, 각 250: 화면 · 사용자 편의 · 기능 구현 · 서버(계산·권한·자료·안정성).",
+     "line": 7,
+     "hits": 1
     }
    ],
    "kids": [
@@ -1095,132 +3632,210 @@
       {
        "id": "F.B1.1",
        "name": "들어가기",
-       "w": 23.809523809523807,
-       "p": true,
-       "why": "출처에 이 아래 배점이 없어 같게 나눔",
        "src": [
         {
          "msg": "msg_679ca4faca21",
          "q": "들어가기"
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
         }
        ],
-       "unit": "기능 지도 legacy 줄 하나",
-       "how": "그 줄의 옮길 곳(to) 메뉴 화면이 원장 계정으로 열림(화면 측정의 주소 목록)",
-       "pass": "됨",
+       "checks": [
+        {
+         "id": "F.B1.1.t",
+         "name": "들어가기",
+         "unit": "기능 지도 legacy 줄 하나",
+         "pass": "됨",
+         "how": "그 줄의 옮길 곳(to) 메뉴가 화면 측정의 원장 주소 목록에 있음",
+         "src": []
+        }
+       ],
+       "w": 23.809523809523807,
+       "eq": true,
        "depth": 3,
-       "parent": "F.B1"
+       "parent": "F.B1",
+       "split": "총괄 결정(같게 나눔)"
       },
       {
        "id": "F.B1.2",
        "name": "넣기",
-       "w": 23.809523809523807,
-       "p": true,
-       "why": "출처에 이 아래 배점이 없어 같게 나눔",
        "src": [
         {
          "msg": "msg_679ca4faca21",
          "q": "넣기"
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
         }
        ],
-       "unit": "기능 지도 legacy 줄 하나",
-       "how": "잴 수단 없음",
-       "pass": "됨",
+       "checks": [
+        {
+         "id": "F.B1.2.t",
+         "name": "넣기",
+         "unit": "기능 지도 legacy 줄 하나",
+         "pass": "됨",
+         "how": "잴 수단 없음",
+         "src": []
+        }
+       ],
+       "w": 23.809523809523807,
+       "eq": true,
        "depth": 3,
-       "parent": "F.B1"
+       "parent": "F.B1",
+       "split": "총괄 결정(같게 나눔)"
       },
       {
        "id": "F.B1.3",
        "name": "저장",
-       "w": 23.809523809523807,
-       "p": true,
-       "why": "출처에 이 아래 배점이 없어 같게 나눔",
        "src": [
         {
          "msg": "msg_679ca4faca21",
          "q": "저장"
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
         }
        ],
-       "unit": "기능 지도 legacy 줄 하나",
-       "how": "잴 수단 없음",
-       "pass": "됨",
+       "checks": [
+        {
+         "id": "F.B1.3.t",
+         "name": "저장",
+         "unit": "기능 지도 legacy 줄 하나",
+         "pass": "됨",
+         "how": "잴 수단 없음",
+         "src": []
+        }
+       ],
+       "w": 23.809523809523807,
+       "eq": true,
        "depth": 3,
-       "parent": "F.B1"
+       "parent": "F.B1",
+       "split": "총괄 결정(같게 나눔)"
       },
       {
        "id": "F.B1.4",
        "name": "다시 열어 값 확인",
-       "w": 23.809523809523807,
-       "p": true,
-       "why": "출처에 이 아래 배점이 없어 같게 나눔",
        "src": [
         {
          "msg": "msg_679ca4faca21",
          "q": "다시 열어 값 확인"
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
         }
        ],
-       "unit": "기능 지도 legacy 줄 하나",
-       "how": "잴 수단 없음",
-       "pass": "됨",
+       "checks": [
+        {
+         "id": "F.B1.4.t",
+         "name": "다시 열어 값 확인",
+         "unit": "기능 지도 legacy 줄 하나",
+         "pass": "됨",
+         "how": "잴 수단 없음",
+         "src": []
+        }
+       ],
+       "w": 23.809523809523807,
+       "eq": true,
        "depth": 3,
-       "parent": "F.B1"
+       "parent": "F.B1",
+       "split": "총괄 결정(같게 나눔)"
       },
       {
        "id": "F.B1.5",
        "name": "고치기",
-       "w": 23.809523809523807,
-       "p": true,
-       "why": "출처에 이 아래 배점이 없어 같게 나눔",
        "src": [
         {
          "msg": "msg_679ca4faca21",
          "q": "고치기"
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
         }
        ],
-       "unit": "기능 지도 legacy 줄 하나",
-       "how": "잴 수단 없음",
-       "pass": "됨",
+       "checks": [
+        {
+         "id": "F.B1.5.t",
+         "name": "고치기",
+         "unit": "기능 지도 legacy 줄 하나",
+         "pass": "됨",
+         "how": "잴 수단 없음",
+         "src": []
+        }
+       ],
+       "w": 23.809523809523807,
+       "eq": true,
        "depth": 3,
-       "parent": "F.B1"
+       "parent": "F.B1",
+       "split": "총괄 결정(같게 나눔)"
       },
       {
        "id": "F.B1.6",
        "name": "지우기 또는 되돌리기",
-       "w": 23.809523809523807,
-       "p": true,
-       "why": "출처에 이 아래 배점이 없어 같게 나눔",
        "src": [
         {
          "msg": "msg_679ca4faca21",
          "q": "지우기 또는 되돌리기"
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
         }
        ],
-       "unit": "기능 지도 legacy 줄 하나",
-       "how": "잴 수단 없음",
-       "pass": "됨",
+       "checks": [
+        {
+         "id": "F.B1.6.t",
+         "name": "지우기 또는 되돌리기",
+         "unit": "기능 지도 legacy 줄 하나",
+         "pass": "됨",
+         "how": "잴 수단 없음",
+         "src": []
+        }
+       ],
+       "w": 23.809523809523807,
+       "eq": true,
        "depth": 3,
-       "parent": "F.B1"
+       "parent": "F.B1",
+       "split": "총괄 결정(같게 나눔)"
       },
       {
        "id": "F.B1.7",
        "name": "권한 없는 계정으로 막힘 확인",
-       "w": 23.809523809523807,
-       "p": true,
-       "why": "출처에 이 아래 배점이 없어 같게 나눔",
        "src": [
         {
          "msg": "msg_679ca4faca21",
          "q": "권한 없는 계정으로 막힘 확인"
+        },
+        {
+         "msg": "msg_7e04a641bf72",
+         "q": "출처에 아래 배점이 없는 곳을 같게 나누는 것은 총괄이 받아들인다"
         }
        ],
-       "unit": "기능 지도 legacy 줄 하나",
-       "how": "그 줄 note 에 적힌 서버 동작이 서버 '권한 없음' 경우에서 모두 거부됨",
-       "pass": "됨",
+       "checks": [
+        {
+         "id": "F.B1.7.t",
+         "name": "권한 없는 계정으로 막힘 확인",
+         "unit": "기능 지도 legacy 줄 하나",
+         "pass": "됨",
+         "how": "그 줄 note 에 적힌 서버 동작이 서버 측정 '권한 없음'에서 모두 거부됨(적힌 동작이 없으면 잴 수단 없음)",
+         "src": []
+        }
+       ],
+       "w": 23.809523809523807,
+       "eq": true,
        "depth": 3,
-       "parent": "F.B1"
+       "parent": "F.B1",
+       "split": "총괄 결정(같게 나눔)"
       }
      ],
      "depth": 2,
-     "parent": "F"
+     "parent": "F",
+     "split": ""
     },
     {
      "id": "F.B2",
@@ -1249,19 +3864,29 @@
          "hits": 1
         }
        ],
-       "unit": "기능 지도 legacy 줄 하나",
-       "how": "F.B1.1(들어가기) 결과",
-       "pass": "들어가짐",
+       "checks": [
+        {
+         "id": "F.B2a.t",
+         "name": "들어가짐",
+         "unit": "기능 지도 legacy 줄 하나",
+         "how": "F.B1.1 결과",
+         "pass": "들어가짐",
+         "src": []
+        }
+       ],
        "depth": 3,
-       "parent": "F.B2"
+       "parent": "F.B2",
+       "split": ""
       }
      ],
      "depth": 2,
-     "parent": "F"
+     "parent": "F",
+     "split": ""
     }
    ],
    "depth": 1,
-   "parent": null
+   "parent": null,
+   "split": ""
   },
   {
    "id": "V",
@@ -1272,28 +3897,38 @@
     {
      "msg": "msg_1a829102612d",
      "q": "대분류 넷에 250씩: 화면 · 사용자 편의 · 기능 구현 · 서버(계산·권한·자료·안정성)"
+    },
+    {
+     "r": "ui/Kz4Pm8Tq2Wd7Rx5.md",
+     "q": "- 대분류 넷, 각 250: 화면 · 사용자 편의 · 기능 구현 · 서버(계산·권한·자료·안정성).",
+     "line": 7,
+     "hits": 1
     }
    ],
    "kids": [
     {
      "id": "V.A",
      "name": "A 정확성(계산)",
-     "w": 90.9090909090909,
-     "why": "품질_기준 표 점수 20 / (A20+C15+D15+F1 5) × 250",
+     "w": 76.92307692307692,
+     "why": "표 점수 20 × 250/65",
      "src": [
       {
        "f": "docs/품질_기준.md",
        "q": "| A | 정확성 | 20 |",
        "line": 24,
        "hits": 1
+      },
+      {
+       "msg": "msg_7e04a641bf72",
+       "q": "서버 250 을 A20 · C15 · D15 · F10 · G5(합 65)의 비율로 다시 나눈다."
       }
      ],
      "kids": [
       {
        "id": "V.A1",
        "name": "A1 원본 대조",
-       "w": 45.45454545454545,
-       "why": "칸 점수 10",
+       "w": 38.46153846153846,
+       "why": "품질_기준 칸 점수 10 × 250/65",
        "src": [
         {
          "f": "docs/품질_기준.md",
@@ -1302,17 +3937,25 @@
          "hits": 1
         }
        ],
-       "unit": "대조 시험 하나",
-       "how": "잴 수단 없음(대조 시험 목록을 아직 묶지 않음)",
-       "pass": "차이 0",
+       "checks": [
+        {
+         "id": "V.A1.t",
+         "name": "차이 0",
+         "unit": "대조 시험 하나",
+         "how": "잴 수단 없음",
+         "pass": "차이 0",
+         "src": []
+        }
+       ],
        "depth": 3,
-       "parent": "V.A"
+       "parent": "V.A",
+       "split": ""
       },
       {
        "id": "V.A2",
        "name": "A2 어려운 경우",
-       "w": 22.727272727272727,
-       "why": "칸 점수 5",
+       "w": 19.23076923076923,
+       "why": "품질_기준 칸 점수 5 × 250/65",
        "src": [
         {
          "f": "docs/품질_기준.md",
@@ -1321,17 +3964,25 @@
          "hits": 1
         }
        ],
-       "unit": "대조 시험 하나",
-       "how": "잴 수단 없음",
-       "pass": "동점·반올림·빈 값·경계 포함",
+       "checks": [
+        {
+         "id": "V.A2.t",
+         "name": "경우 포함",
+         "unit": "대조 시험 하나",
+         "how": "잴 수단 없음",
+         "pass": "포함",
+         "src": []
+        }
+       ],
        "depth": 3,
-       "parent": "V.A"
+       "parent": "V.A",
+       "split": ""
       },
       {
        "id": "V.A3",
        "name": "A3 따로 만든 대조",
-       "w": 22.727272727272727,
-       "why": "칸 점수 5",
+       "w": 19.23076923076923,
+       "why": "품질_기준 칸 점수 5 × 250/65",
        "src": [
         {
          "f": "docs/품질_기준.md",
@@ -1340,35 +3991,48 @@
          "hits": 1
         }
        ],
-       "unit": "대조 시험 하나",
-       "how": "잴 수단 없음",
-       "pass": "차이 0",
+       "checks": [
+        {
+         "id": "V.A3.t",
+         "name": "차이 0",
+         "unit": "대조 시험 하나",
+         "how": "잴 수단 없음",
+         "pass": "차이 0",
+         "src": []
+        }
+       ],
        "depth": 3,
-       "parent": "V.A"
+       "parent": "V.A",
+       "split": ""
       }
      ],
      "depth": 2,
-     "parent": "V"
+     "parent": "V",
+     "split": ""
     },
     {
      "id": "V.C",
      "name": "C 권한·개인정보",
-     "w": 68.18181818181819,
-     "why": "품질_기준 표 점수 15",
+     "w": 57.69230769230769,
+     "why": "표 점수 15 × 250/65",
      "src": [
       {
        "f": "docs/품질_기준.md",
        "q": "| C | 권한·개인정보 | 15 |",
        "line": 26,
        "hits": 1
+      },
+      {
+       "msg": "msg_7e04a641bf72",
+       "q": "서버 250 을 A20 · C15 · D15 · F10 · G5(합 65)의 비율로 다시 나눈다."
       }
      ],
      "kids": [
       {
        "id": "V.C1",
        "name": "C1 서버에서 막음",
-       "w": 27.272727272727273,
-       "why": "칸 점수 6",
+       "w": 23.076923076923077,
+       "why": "품질_기준 칸 점수 6 × 250/65",
        "src": [
         {
          "f": "docs/품질_기준.md",
@@ -1377,17 +4041,26 @@
          "hits": 1
         }
        ],
-       "unit": "서버 동작 하나",
-       "how": "영역 없는 승인 계정(user 동작은 승인 안 된 계정)으로 불러 응답 상태",
-       "pass": "401·403·404",
+       "checks": [
+        {
+         "id": "V.C1.noperm",
+         "name": "권한 없는 계정 거부",
+         "unit": "서버 동작 하나",
+         "how": "시험 DB 에서 실제로 부른 응답(tests/server/score_server.ts 경우 noperm) — 영역 없는 승인 계정, user 동작은 승인 안 된 계정",
+         "pass": "401·403·404",
+         "note": "누구나(public) 동작은 대상 아님",
+         "src": []
+        }
+       ],
        "depth": 3,
-       "parent": "V.C"
+       "parent": "V.C",
+       "split": ""
       },
       {
        "id": "V.C2",
        "name": "C2 섞임 0",
-       "w": 18.181818181818183,
-       "why": "칸 점수 4",
+       "w": 15.384615384615385,
+       "why": "품질_기준 칸 점수 4 × 250/65",
        "src": [
         {
          "f": "docs/품질_기준.md",
@@ -1396,17 +4069,25 @@
          "hits": 1
         }
        ],
-       "unit": "서버 동작 하나",
-       "how": "다른 센터 자료 — 잴 수단 없음(가상 자료 없음)",
-       "pass": "섞이지 않음",
+       "checks": [
+        {
+         "id": "V.C2.other",
+         "name": "다른 센터 자료 안 섞임",
+         "unit": "서버 동작 하나",
+         "how": "시험 DB 에서 실제로 부른 응답(tests/server/score_server.ts 경우 othercenter)",
+         "pass": "섞이지 않음",
+         "src": []
+        }
+       ],
        "depth": 3,
-       "parent": "V.C"
+       "parent": "V.C",
+       "split": ""
       },
       {
        "id": "V.C3",
        "name": "C3 새는 곳 0",
-       "w": 22.727272727272727,
-       "why": "칸 점수 5",
+       "w": 19.23076923076923,
+       "why": "품질_기준 칸 점수 5 × 250/65",
        "src": [
         {
          "f": "docs/품질_기준.md",
@@ -1415,35 +4096,48 @@
          "hits": 1
         }
        ],
-       "unit": "서버 동작 하나",
-       "how": "잴 수단 없음",
-       "pass": "이름·비밀값이 기록·오류 문구로 나가지 않음",
+       "checks": [
+        {
+         "id": "V.C3.t",
+         "name": "새지 않음",
+         "unit": "서버 동작 하나",
+         "how": "잴 수단 없음",
+         "pass": "0",
+         "src": []
+        }
+       ],
        "depth": 3,
-       "parent": "V.C"
+       "parent": "V.C",
+       "split": ""
       }
      ],
      "depth": 2,
-     "parent": "V"
+     "parent": "V",
+     "split": ""
     },
     {
      "id": "V.D",
      "name": "D 안정성",
-     "w": 68.18181818181819,
-     "why": "품질_기준 표 점수 15",
+     "w": 57.69230769230769,
+     "why": "표 점수 15 × 250/65",
      "src": [
       {
        "f": "docs/품질_기준.md",
        "q": "| D | 안정성 | 15 |",
        "line": 27,
        "hits": 1
+      },
+      {
+       "msg": "msg_7e04a641bf72",
+       "q": "서버 250 을 A20 · C15 · D15 · F10 · G5(합 65)의 비율로 다시 나눈다."
       }
      ],
      "kids": [
       {
        "id": "V.D1",
        "name": "D1 같이 쓰기",
-       "w": 18.181818181818183,
-       "why": "칸 점수 4",
+       "w": 15.384615384615385,
+       "why": "품질_기준 칸 점수 4 × 250/65",
        "src": [
         {
          "f": "docs/품질_기준.md",
@@ -1452,17 +4146,30 @@
          "hits": 1
         }
        ],
-       "unit": "서버 동작 하나",
-       "how": "잴 수단 없음",
-       "pass": "동시 실행에도 자료 그대로",
+       "checks": [
+        {
+         "id": "V.D1.twice",
+         "name": "같은 요청 두 번",
+         "unit": "서버 동작 하나",
+         "how": "시험 DB 에서 실제로 부른 응답(tests/server/score_server.ts 경우 twice)",
+         "pass": "둘째 응답이 5xx·시간 넘김 아님(바른 입력이 200 일 때만 잼)",
+         "src": [
+          {
+           "msg": "msg_7e04a641bf72",
+           "q": "같은 요청 두 번은 D1 같이 쓰기에 넣는다"
+          }
+         ]
+        }
+       ],
        "depth": 3,
-       "parent": "V.D"
+       "parent": "V.D",
+       "split": ""
       },
       {
        "id": "V.D2",
        "name": "D2 오류 때",
-       "w": 13.636363636363637,
-       "why": "칸 점수 3",
+       "w": 11.538461538461538,
+       "why": "품질_기준 칸 점수 3 × 250/65",
        "src": [
         {
          "f": "docs/품질_기준.md",
@@ -1471,17 +4178,69 @@
          "hits": 1
         }
        ],
-       "unit": "서버 동작 하나",
-       "how": "잴 수단 없음",
-       "pass": "쉬운 말 안내",
+       "checks": [
+        {
+         "id": "V.D2.valid",
+         "name": "바른 입력",
+         "unit": "서버 동작 하나",
+         "how": "시험 DB 에서 실제로 부른 응답(tests/server/score_server.ts 경우 valid)",
+         "pass": "200(200 이 아니면 바른 입력을 아직 못 만든 것 = 잴 수단 없음)",
+         "src": [
+          {
+           "msg": "msg_7e04a641bf72",
+           "q": "바른 입력 · 빈 값 · 경계 값 · 잘못된 형식은 D2 오류 때에"
+          }
+         ]
+        },
+        {
+         "id": "V.D2.empty",
+         "name": "빈 값",
+         "unit": "서버 동작 하나",
+         "how": "시험 DB 에서 실제로 부른 응답(tests/server/score_server.ts 경우 empty)",
+         "pass": "5xx·시간 넘김 아님, 그리고 200 이거나 한글 오류 글",
+         "src": [
+          {
+           "msg": "msg_7e04a641bf72",
+           "q": "바른 입력 · 빈 값 · 경계 값 · 잘못된 형식은 D2 오류 때에"
+          }
+         ]
+        },
+        {
+         "id": "V.D2.boundary",
+         "name": "경계 값",
+         "unit": "서버 동작 하나",
+         "how": "시험 DB 에서 실제로 부른 응답(tests/server/score_server.ts 경우 boundary) — 읽는 칸마다 10만1자",
+         "pass": "5xx·시간 넘김 아님, 그리고 200 이거나 한글 오류 글",
+         "src": [
+          {
+           "msg": "msg_7e04a641bf72",
+           "q": "바른 입력 · 빈 값 · 경계 값 · 잘못된 형식은 D2 오류 때에"
+          }
+         ]
+        },
+        {
+         "id": "V.D2.badtype",
+         "name": "잘못된 형식",
+         "unit": "서버 동작 하나",
+         "how": "시험 DB 에서 실제로 부른 응답(tests/server/score_server.ts 경우 badtype) — 읽는 칸마다 객체",
+         "pass": "5xx·시간 넘김 아님, 그리고 200 이거나 한글 오류 글",
+         "src": [
+          {
+           "msg": "msg_7e04a641bf72",
+           "q": "바른 입력 · 빈 값 · 경계 값 · 잘못된 형식은 D2 오류 때에"
+          }
+         ]
+        }
+       ],
        "depth": 3,
-       "parent": "V.D"
+       "parent": "V.D",
+       "split": ""
       },
       {
        "id": "V.D3",
        "name": "D3 많은 자료",
-       "w": 13.636363636363637,
-       "why": "칸 점수 3",
+       "w": 11.538461538461538,
+       "why": "품질_기준 칸 점수 3 × 250/65",
        "src": [
         {
          "f": "docs/품질_기준.md",
@@ -1490,17 +4249,25 @@
          "hits": 1
         }
        ],
-       "unit": "화면·동작 하나",
-       "how": "잴 수단 없음",
-       "pass": "3초·1초 안",
+       "checks": [
+        {
+         "id": "V.D3.t",
+         "name": "3초·1초 안",
+         "unit": "화면·동작 하나",
+         "how": "잴 수단 없음",
+         "pass": "안",
+         "src": []
+        }
+       ],
        "depth": 3,
-       "parent": "V.D"
+       "parent": "V.D",
+       "split": ""
       },
       {
        "id": "V.D4",
        "name": "D4 자동 시험",
-       "w": 13.636363636363637,
-       "why": "칸 점수 3",
+       "w": 11.538461538461538,
+       "why": "품질_기준 칸 점수 3 × 250/65",
        "src": [
         {
          "f": "docs/품질_기준.md",
@@ -1509,17 +4276,25 @@
          "hits": 1
         }
        ],
-       "unit": "CI 실행 하나",
-       "how": "그 커밋의 CI 결과(gh run)",
-       "pass": "통과 · 흔들림 0",
+       "checks": [
+        {
+         "id": "V.D4.ci",
+         "name": "CI 통과 · 흔들림 0",
+         "unit": "잰 커밋의 CI 실행 하나",
+         "how": "gh run 결과(잰 커밋)",
+         "pass": "통과 · 흔들림 0",
+         "src": []
+        }
+       ],
        "depth": 3,
-       "parent": "V.D"
+       "parent": "V.D",
+       "split": ""
       },
       {
        "id": "V.D5",
        "name": "D5 시험이 잡는가",
-       "w": 9.090909090909092,
-       "why": "칸 점수 2",
+       "w": 7.6923076923076925,
+       "why": "품질_기준 칸 점수 2 × 250/65",
        "src": [
         {
          "f": "docs/품질_기준.md",
@@ -1528,35 +4303,48 @@
          "hits": 1
         }
        ],
-       "unit": "바꿔 본 것 하나",
-       "how": "잴 수단 없음",
-       "pass": "잡음",
+       "checks": [
+        {
+         "id": "V.D5.t",
+         "name": "잡음",
+         "unit": "바꿔 본 것 하나",
+         "how": "잴 수단 없음",
+         "pass": "잡음",
+         "src": []
+        }
+       ],
        "depth": 3,
-       "parent": "V.D"
+       "parent": "V.D",
+       "split": ""
       }
      ],
      "depth": 2,
-     "parent": "V"
+     "parent": "V",
+     "split": ""
     },
     {
      "id": "V.F",
-     "name": "F1 정보 한 곳(자료)",
-     "w": 22.727272727272727,
-     "why": "품질_기준 칸 점수 5",
+     "name": "F 일원화(자료)",
+     "w": 38.46153846153846,
+     "why": "표 점수 10 × 250/65",
      "src": [
       {
        "f": "docs/품질_기준.md",
-       "q": "| F1 정보 한 곳 | 5 |",
-       "line": 94,
+       "q": "| F | 일원화 | 10 |",
+       "line": 28,
        "hits": 1
+      },
+      {
+       "msg": "msg_7e04a641bf72",
+       "q": "서버 250 을 A20 · C15 · D15 · F10 · G5(합 65)의 비율로 다시 나눈다."
       }
      ],
      "kids": [
       {
        "id": "V.F1",
        "name": "F1 정보 한 곳",
-       "w": 22.727272727272727,
-       "why": "이 중분류 아래 하나",
+       "w": 19.23076923076923,
+       "why": "품질_기준 칸 점수 5 × 250/65",
        "src": [
         {
          "f": "docs/품질_기준.md",
@@ -1565,62 +4353,204 @@
          "hits": 1
         }
        ],
-       "unit": "자료 표 하나",
-       "how": "잴 수단 없음",
-       "pass": "같은 정보를 두 곳에 저장하지 않음",
+       "checks": [
+        {
+         "id": "V.F1.t",
+         "name": "두 곳 저장 0",
+         "unit": "자료 표 하나",
+         "how": "잴 수단 없음",
+         "pass": "0",
+         "src": []
+        }
+       ],
        "depth": 3,
-       "parent": "V.F"
+       "parent": "V.F",
+       "split": ""
+      },
+      {
+       "id": "V.F2",
+       "name": "F2 기능 하나",
+       "w": 19.23076923076923,
+       "why": "품질_기준 칸 점수 5 × 250/65",
+       "src": [
+        {
+         "f": "docs/품질_기준.md",
+         "q": "| F2 기능 하나 | 5 |",
+         "line": 95,
+         "hits": 1
+        }
+       ],
+       "checks": [
+        {
+         "id": "V.F2.t",
+         "name": "따로 만든 곳 0",
+         "unit": "공통 부품 하나",
+         "how": "잴 수단 없음",
+         "pass": "0",
+         "src": []
+        }
+       ],
+       "depth": 3,
+       "parent": "V.F",
+       "split": ""
       }
      ],
      "depth": 2,
-     "parent": "V"
+     "parent": "V",
+     "split": ""
+    },
+    {
+     "id": "V.G",
+     "name": "G 고치기 쉬움",
+     "w": 19.23076923076923,
+     "why": "표 점수 5 × 250/65",
+     "src": [
+      {
+       "f": "docs/품질_기준.md",
+       "q": "| G | 고치기 쉬움 | 5 |",
+       "line": 29,
+       "hits": 1
+      },
+      {
+       "msg": "msg_7e04a641bf72",
+       "q": "서버 250 을 A20 · C15 · D15 · F10 · G5(합 65)의 비율로 다시 나눈다."
+      }
+     ],
+     "kids": [
+      {
+       "id": "V.G1",
+       "name": "G1 구조 규칙",
+       "w": 11.538461538461538,
+       "why": "품질_기준 칸 점수 3 × 250/65",
+       "src": [
+        {
+         "f": "docs/품질_기준.md",
+         "q": "| G1 구조 규칙 | 3 |",
+         "line": 101,
+         "hits": 1
+        }
+       ],
+       "checks": [
+        {
+         "id": "V.G1.t",
+         "name": "arch-check 경고 0 · 파일 크기 한도",
+         "unit": "검사 규칙 하나",
+         "how": "npm run check 출력",
+         "pass": "0",
+         "src": []
+        }
+       ],
+       "depth": 3,
+       "parent": "V.G",
+       "split": ""
+      },
+      {
+       "id": "V.G2",
+       "name": "G2 문서",
+       "w": 7.6923076923076925,
+       "why": "품질_기준 칸 점수 2 × 250/65",
+       "src": [
+        {
+         "f": "docs/품질_기준.md",
+         "q": "| G2 문서 | 2 |",
+         "line": 102,
+         "hits": 1
+        }
+       ],
+       "checks": [
+        {
+         "id": "V.G2.t",
+         "name": "다르게 한 것·확인 못 한 것 적힘",
+         "unit": "작업 카드 하나",
+         "how": "잴 수단 없음",
+         "pass": "적힘",
+         "src": []
+        }
+       ],
+       "depth": 3,
+       "parent": "V.G",
+       "split": ""
+      }
+     ],
+     "depth": 2,
+     "parent": "V",
+     "split": ""
     }
    ],
    "depth": 1,
-   "parent": null
+   "parent": null,
+   "split": ""
+  }
+ ],
+ "excluded": [
+  {
+   "what": "품질_기준 E6 옛 사이트와 견주지 않음",
+   "why": "재는 대상이 아니라 판정하는 법에 관한 규칙(판정 기록에 옛 화면 비교를 근거로 쓰지 않음) — 이 점수표의 줄 근거는 잰 값뿐이라 지켜짐. 일꾼 판단",
+   "src": [
+    {
+     "f": "docs/품질_기준.md",
+     "q": "| E6 옛 사이트와 견주지 않음 |",
+     "line": 86,
+     "hits": 1
+    }
+   ]
+  },
+  {
+   "what": "재는 도구의 판단 항목 J1~J5",
+   "why": "총괄 확정 기준은 사진 판정을 일곱 기준 A~G 로 한다(S.J). J1~J5 를 따로 두면 같은 판정을 두 번 셈. 일꾼 판단",
+   "src": [
+    {
+     "f": "tools/ui-score-calc.mjs",
+     "c": "80061e6c",
+     "q": "export const JUDGE = {",
+     "line": 23,
+     "hits": 1
+    },
+    {
+     "r": "ui/Kz4Pm8Tq2Wd7Rx5.md",
+     "q": "3. 총괄이 사진을 직접 보고 일곱 기준으로 판정.",
+     "line": 18,
+     "hits": 1
+    }
+   ]
   }
  ],
  "proposals": [
   {
-   "id": "P1",
-   "text": "서버 경우 '바른 입력' · '빈 값' · '경계 값' · '잘못된 형식' · '같은 요청 두 번' 은 총괄 지시의 경우 목록에는 있으나 품질_기준 칸에 맞는 줄을 찾지 못함(D2 '오류 때' 는 저장 실패·연결 끊김·로그인 만료를 말함). 지금은 재기만 하고(서버 줄에 응답을 남김) 배점에 넣지 않음. 넣을 칸을 정해 주십시오.",
-   "src": [
-    {
-     "msg": "msg_679ca4faca21",
-     "q": "바른 입력 · 빈 값 · 경계 값 · 잘못된 형식 · 권한 없음 · 다른 센터 자료 · 같은 요청 두 번"
-    }
-   ]
-  },
-  {
-   "id": "P2",
-   "text": "선생님 일 목록: 총괄 지시는 '화면짜임 문서와 기능 지도에서 뽑는다'. 이 가지(redesign)에 화면짜임 문서가 없음(확인 못 함 — 원격 가지 docs/class-rebuild-structure 에만 실전특강 하나). 대신 사용 안내(web/src/shell/guide/content.ts)의 일(단계가 있는 일) 목록을 쓰는 안.",
-   "src": [
-    {
-     "msg": "msg_679ca4faca21",
-     "q": "선생님이 하는 일 목록(화면짜임 문서와 기능 지도에서 뽑는다)"
-    }
-   ]
-  },
-  {
    "id": "P3",
-   "text": "화면 요소 한 줄의 합격: 출처(ui-score-calc)는 화면 단위로 판정함. A1(모양)·C1(글자 없음)·T2(작은 글자)·X2(잘림)·D(표 칸)는 요소(또는 열)마다 줄을 만들고, 그 요소가 출처의 위반 목록에 들어 있으면 불합격으로 나눠 매기는 안. A1 은 같은 종류에서 많이 쓰인 꼴부터 상한 개수까지를 '허용 꼴'로 보고 그 밖의 꼴을 쓴 요소를 불합격으로.",
-   "src": []
+   "text": "화면 요소·열 단위 판정 — docs/점수/제안_P3_P4.md 1절(총괄 확정 전, 아직 하지 않음)",
+   "src": [
+    {
+     "msg": "msg_7e04a641bf72",
+     "q": "P3(요소·열 단위로 나눠 매기기)과 P4(상태 다섯 만들기)는 안을 한 쪽으로 적어 먼저 보고하고 총괄 확정 뒤에 한다."
+    }
+   ]
   },
   {
    "id": "P4",
-   "text": "화면 상태 다섯(자료 있음 · 빈 자료 · 긴 글 · 불러오는 중 · 실패)을 만드는 법: 빈 자료 = 계정만 넣은 시험 DB, 자료 있음 = frame_seed 의 가상 자료, 긴 글 = 서버 응답의 한글 글자를 늘려 그림, 불러오는 중 = 응답을 붙잡아 둔 채 잼, 실패 = 응답을 500 으로 바꿔 잼.",
+   "text": "화면 상태 다섯 만들기 — docs/점수/제안_P3_P4.md 2절(총괄 확정 전)",
    "src": [
     {
-     "msg": "msg_679ca4faca21",
-     "q": "상태(자료 있음 · 빈 자료 · 긴 글 · 불러오는 중 · 실패)"
+     "msg": "msg_7e04a641bf72",
+     "q": "P3(요소·열 단위로 나눠 매기기)과 P4(상태 다섯 만들기)는 안을 한 쪽으로 적어 먼저 보고하고 총괄 확정 뒤에 한다."
+    }
+   ]
+  },
+  {
+   "id": "W",
+   "text": "원장님 요구 대조에서 기계로 잴 줄과 그 조건(tools/score/owner_rows.mjs MACHINE) — 조건은 일꾼 안, 총괄 확정 전",
+   "src": [
+    {
+     "msg": "msg_7e04a641bf72",
+     "q": "기계로 못 보는 줄은 총괄 판정 칸으로 두고 미채점은 불합격이다."
     }
    ]
   }
  ],
  "targets": {
   "command": "WHUB_TEST_SLOT=<자리> node tools/score/targets.mjs <out>",
-  "at": "2026-12-18T16:27:04.283Z",
-  "commit": "32d2c12f",
+  "at": "2026-12-18T17:00:31.683Z",
+  "commit": "46bfc3ea",
   "counts": [
    {
     "name": "서버 동작(handler 가 싣는 수)",
@@ -1673,10 +4603,201 @@
     "from": "content.ts GENERAL_BASE·GENERAL_BY_MENU·BY_MENU"
    },
    {
+    "name": "기능 지도 줄 중 사용 안내 일이 있는 메뉴를 못 찾은 것(차이 줄, 규칙은 일꾼 제안)",
+    "n": 0,
+    "from": "legacy.to ↔ menu.ts name·group ↔ content.ts 메뉴"
+   },
+   {
     "name": "화면 주소(계정 합친 것)",
     "n": null,
     "from": "화면 측정을 아직 돌리지 않음"
    }
-  ]
+  ],
+  "b1Order": {
+   "bySite": [
+    {
+     "site": "사이트 7",
+     "rows": 191
+    },
+    {
+     "site": "사이트 2",
+     "rows": 125
+    },
+    {
+     "site": "사이트 6",
+     "rows": 110
+    },
+    {
+     "site": "사이트 3",
+     "rows": 98
+    },
+    {
+     "site": "사이트 5",
+     "rows": 90
+    },
+    {
+     "site": "사이트 4",
+     "rows": 78
+    },
+    {
+     "site": "사이트 1",
+     "rows": 73
+    },
+    {
+     "site": "사이트 8",
+     "rows": 20
+    }
+   ],
+   "byTo": [
+    {
+     "to": "옮길 곳 11",
+     "menus": [
+      "diag"
+     ],
+     "rows": 191,
+     "guideTasks": 10
+    },
+    {
+     "to": "옮길 곳 3",
+     "menus": [
+      "naesin"
+     ],
+     "rows": 115,
+     "guideTasks": 9
+    },
+    {
+     "to": "옮길 곳 10",
+     "menus": [
+      "record",
+      "essay",
+      "interview",
+      "apply"
+     ],
+     "rows": 105,
+     "guideTasks": 8
+    },
+    {
+     "to": "옮길 곳 9",
+     "menus": [
+      "record",
+      "essay",
+      "interview",
+      "apply"
+     ],
+     "rows": 78,
+     "guideTasks": 8
+    },
+    {
+     "to": "옮길 곳 4",
+     "menus": [
+      "record",
+      "essay",
+      "interview",
+      "apply"
+     ],
+     "rows": 76,
+     "guideTasks": 8
+    },
+    {
+     "to": "옮길 곳 8",
+     "menus": [
+      "class"
+     ],
+     "rows": 75,
+     "guideTasks": 11
+    },
+    {
+     "to": "옮길 곳 2",
+     "menus": [
+      "admin"
+     ],
+     "rows": 59,
+     "guideTasks": 4
+    },
+    {
+     "to": "옮길 곳 1",
+     "menus": [
+      "mock"
+     ],
+     "rows": 57,
+     "guideTasks": 11
+    },
+    {
+     "to": "옮길 곳 12",
+     "menus": [
+      "daily"
+     ],
+     "rows": 11,
+     "guideTasks": 4
+    },
+    {
+     "to": "옮길 곳 14",
+     "menus": [
+      "daily"
+     ],
+     "rows": 5,
+     "guideTasks": 4
+    },
+    {
+     "to": "옮길 곳 7",
+     "menus": [
+      "students"
+     ],
+     "rows": 3,
+     "guideTasks": 6
+    },
+    {
+     "to": "옮길 곳 15",
+     "menus": [
+      "daily"
+     ],
+     "rows": 3,
+     "guideTasks": 4
+    },
+    {
+     "to": "옮길 곳 16",
+     "menus": [
+      "record",
+      "essay",
+      "interview",
+      "apply"
+     ],
+     "rows": 3,
+     "guideTasks": 8
+    },
+    {
+     "to": "옮길 곳 5",
+     "menus": [
+      "students",
+      "record",
+      "essay",
+      "interview",
+      "apply"
+     ],
+     "rows": 2,
+     "guideTasks": 14
+    },
+    {
+     "to": "옮길 곳 6",
+     "menus": [
+      "students",
+      "record",
+      "essay",
+      "interview",
+      "apply"
+     ],
+     "rows": 1,
+     "guideTasks": 14
+    },
+    {
+     "to": "옮길 곳 13",
+     "menus": [
+      "daily"
+     ],
+     "rows": 1,
+     "guideTasks": 4
+    }
+   ]
+  }
  }
 }
