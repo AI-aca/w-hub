@@ -117,24 +117,49 @@ async function helpsOf(page: Page): Promise<{ zone: string; text: string; opens:
   return out;
 }
 /** 없애라고 하신 이름(G) — ui_score.spec.ts(80061e6c)와 같은 방법: 위 띠·화면 전체 글자에서 그대로 찾음 */
+//   더함(총괄 msg_f553881130bd 가 일부만 4 · 5): CSS ::before · ::after 로 넣은 글자(이모지 등)도 봄 — innerText 에는 들어가지 않음.
+//   위 띠(top) 이름은 정규식(앞뒤 빈칸) 말고도 앞뒤가 한글 · 영문 · 숫자가 아니면 걸림('입시▾' · '입시:' 처럼 붙은 꼴).
+const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 async function forbiddenOf(page: Page): Promise<string[]> {
-  const seen = { all: await page.locator("body").innerText(), top: await page.locator("header.top").innerText().catch(() => "") };
-  return GONE.filter((g) => (g.re ? new RegExp(g.re, "u").test(seen[g.where]) : seen[g.where].includes(g.name))).map((g) => g.name);
+  const pseudo = (root: string) => page.evaluate((sel) => {
+    const out: string[] = [];
+    for (const r of document.querySelectorAll(sel)) for (const e of [r, ...r.querySelectorAll("*")]) for (const w of ["::before", "::after"]) {
+      const s = getComputedStyle(e, w);
+      if (s.display === "none" || s.visibility === "hidden") continue;
+      const c = s.content;
+      if (c && c !== "none" && c !== "normal" && /^["']/.test(c)) out.push(c.slice(1, -1));
+    }
+    return out.join("\n");
+  }, root).catch(() => "");
+  const seen = { all: `${await page.locator("body").innerText()}\n${await pseudo("body")}`, top: `${await page.locator("header.top").innerText().catch(() => "")}\n${await pseudo("header.top")}` };
+  const glued = (g: { name: string }) => new RegExp(`(^|[^가-힣A-Za-z0-9])${esc(g.name.replace(/\(.*\)$/, ""))}(?![가-힣A-Za-z0-9])`, "u");
+  return GONE.filter((g) => (g.re ? new RegExp(g.re, "u").test(seen[g.where]) || (g.where === "top" && glued(g).test(seen.top)) : seen[g.where].includes(g.name))).map((g) => g.name);
 }
-/** 지우는 동작을 누르면 묻는가(C) — ui_score.spec.ts(80061e6c)와 같은 방법: 처음 보이는 지우는 단추를 눌러 확인 창이 뜨는지 보고 취소 */
-async function delAskOf(page: Page): Promise<{ sel: string; asked: boolean; how: string } | null> {
-  const del = page.locator("main :is(button, a[href]):not([disabled])").filter({ hasText: /(삭제|지우기|없애기)\s*$/ }).first();
-  if (!(await del.count()) || !(await del.isVisible())) return null;
-  let how = "";
-  const onDlg = (d: { dismiss: () => Promise<void> }) => { how = "브라우저 확인"; void d.dismiss(); };
-  page.once("dialog", onDlg);
-  const label = (await del.innerText()).trim();
-  await del.click();
-  await page.waitForTimeout(400);
-  if (await page.locator("dialog[open]").count()) { how = "확인 창"; await page.keyboard.press("Escape"); await page.waitForTimeout(200); }
-  page.off("dialog", onDlg);
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-  return { sel: label, asked: !!how, how };
+/** 지우는 동작을 누르면 묻는가(C) — ui_score.spec.ts(80061e6c)는 처음 보이는 지우는 단추 하나만 눌렀다. 보이는 지우는 단추를 글자마다 하나씩(12개까지) 눌러 확인 창이 뜨는지 보고 취소
+ *  (총괄 msg_f553881130bd 나 6). 묻지 않은 단추가 나오면 자료가 지워졌을 수 있어 거기서 멈춤. 돌려주는 꼴은 재는 도구가 읽는 그대로(sel · asked · how) + all */
+async function delAskOf(page: Page): Promise<{ sel: string; asked: boolean; how: string; all: { sel: string; asked: boolean; how: string }[] } | null> {
+  const dels = page.locator("main :is(button, a[href]):not([disabled])").filter({ hasText: /(삭제|지우기|없애기)\s*$/ });
+  const labels: string[] = [];
+  for (let i = 0; i < await dels.count(); i++) { const d = dels.nth(i); if (await d.isVisible()) { const t = (await d.innerText()).trim(); if (!labels.includes(t)) labels.push(t); } }
+  if (!labels.length) return null;
+  const all: { sel: string; asked: boolean; how: string }[] = [];
+  for (const label of labels.slice(0, 12)) {
+    const del = page.locator("main :is(button, a[href]):not([disabled])").filter({ hasText: /(삭제|지우기|없애기)\s*$/ }).filter({ hasText: label }).first();
+    if (!(await del.count()) || !(await del.isVisible())) continue;
+    let how = "";
+    const onDlg = (d: { dismiss: () => Promise<void> }) => { how = "브라우저 확인"; void d.dismiss(); };
+    page.once("dialog", onDlg);
+    await del.click();
+    await page.waitForTimeout(400);
+    if (await page.locator("dialog[open]").count()) { how = "확인 창"; await page.keyboard.press("Escape"); await page.waitForTimeout(200); }
+    page.off("dialog", onDlg);
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    all.push({ sel: label, asked: !!how, how });
+    if (!how) break;
+  }
+  if (!all.length) return null;
+  const bad = all.find((x) => !x.asked);
+  return { ...(bad ?? all[0]), asked: !bad, all };
 }
 
 async function measure(browser: Browser, acct: { key: string; email: string; name: string }, addrs: string[], states: State[], file: string): Promise<void> {

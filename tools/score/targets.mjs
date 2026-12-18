@@ -3,7 +3,7 @@
 //   서버 동작 = tests/server/score_server.ts --list(handler.ts 가 실제로 싣는 동작 전부와 정의 파일·입력 칸)
 //   기능 지도 줄 = docs/feature-map.json 의 legacy 전부(status 글자는 근거로 쓰지 않음 — 수만 나눠 셈)
 //   선생님 일 = 사용 안내(web/src/shell/guide/content.ts)의 GENERAL_BASE · GENERAL_BY_MENU · BY_MENU 일 전부(일꾼 제안 P2)
-//   화면 주소 = 화면 측정(tests/e2e/score_screens.spec.ts)이 계정마다 메뉴·왼쪽 목록을 눌러 모은 것 — 그 측정을 돌린 뒤에만 수가 나옴
+//   화면 메뉴 = menu.ts 정의의 메뉴 열쇠(측정과 따로). 화면 주소 = 화면 측정(tests/e2e/score_screens.spec.ts)이 계정마다 메뉴·왼쪽 목록을 눌러 모은 것 — 그 측정을 돌린 뒤에만 수가 나옴
 //   돌리기: WHUB_TEST_SLOT=<자리> node tools/score/targets.mjs <out 폴더>   (서버 동작 목록에 시험 DB 환경이 필요)
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -52,6 +52,10 @@ const byTo = Object.entries(legacy.reduce((a, x) => ((a[x.to] ??= { rows: 0, men
 // 기능 B1 잴 수단을 만드는 차례(총괄 msg_7e04a641bf72 자) — 사이트·메뉴(to)마다 줄 수, 줄이 많은 곳부터(차례 매김은 일꾼 제안)
 const b1Order = { bySite: by(legacy, "site").map(([k, n]) => ({ site: k, rows: n })).sort((a, b) => b.rows - a.rows), byTo: [...byTo].sort((a, b) => b.rows - a.rows) };
 
+// 화면 메뉴(측정과 따로 — 정의에서): web/src/shared/core/menu.ts 의 MENUS 와 ADMIN_MENU 열쇠(총괄 msg_f553881130bd 나: 대상은 측정이 아니라 정의에서).
+//   메뉴 안 화면(왼쪽 목록 · 탭)의 정의는 영역 코드마다 흩어져 있어 아직 정의에서 뽑지 못함 — 그 부분은 화면 측정이 모은 주소(screens)뿐이라 '대상 = 잰 것'이 됨(기준 S.Z1.inner 가 잴 수단 없음으로 받음)
+const adminKey = (/ADMIN_MENU: MenuDef = \{ key: "([a-z]+)"/.exec(menuSrc) ?? [])[1];
+const screenMenus = [...menus.map((m) => m.key), ...(adminKey ? [adminKey] : [])];
 // 화면 주소(측정 결과가 있을 때)
 const scrPath = resolve(OUT, "screens_addr.json");
 const screens = existsSync(scrPath) ? JSON.parse(readFileSync(scrPath, "utf8")) : null;
@@ -66,8 +70,9 @@ const counts = [
   { name: "기능 지도 사이트 수", n: new Set(legacy.map((x) => x.site)).size, from: "legacy.site" },
   { name: "선생님 일(사용 안내)", n: tasks.length, from: "content.ts GENERAL_BASE·GENERAL_BY_MENU·BY_MENU" },
   { name: "기능 지도 줄 중 사용 안내 일이 있는 메뉴를 못 찾은 것(차이 줄, 규칙은 일꾼 제안)", n: gaps.length, from: "legacy.to ↔ menu.ts name·group ↔ content.ts 메뉴" },
+  { name: "화면 메뉴(정의: menu.ts MENUS + ADMIN_MENU)", n: screenMenus.length, from: "web/src/shared/core/menu.ts" },
   { name: "화면 주소(계정 합친 것)", n: screens ? screens.addrs.length : null, from: screens ? `화면 측정 ${screens.at}` : "화면 측정을 아직 돌리지 않음" },
 ];
-const out = { command: `WHUB_TEST_SLOT=<자리> node tools/score/targets.mjs <out>`, at: new Date().toISOString(), commit, counts, actions: acts.targets, legacy, tasks, gaps, byTo, b1Order, screens };
+const out = { command: `WHUB_TEST_SLOT=<자리> node tools/score/targets.mjs <out>`, at: new Date().toISOString(), commit, counts, actions: acts.targets, legacy, tasks, gaps, byTo, b1Order, screenMenus, screens };
 writeFileSync(resolve(OUT, "targets.json"), JSON.stringify(out, null, 1));
 for (const c of counts) console.log(`${c.name}\t${c.n ?? "확인 못 함"}`);

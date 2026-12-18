@@ -6,6 +6,7 @@
 //   배점 합(소→중→대→1000)이 맞지 않으면 멈춘다. 원장님 요구 점검 목록은 그 파일에서 '| 번호 |' 줄을 세어 줄마다 기준을 만든다(말씀 글자는 적지 않음).
 //   돌리기: node tools/score/gen-criteria.mjs [targets.json]
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -37,7 +38,8 @@ function resolveSrc(x) {
   const lines = textOf(x).split(/\r?\n/);
   const hits = lines.flatMap((l, i) => (l.includes(x.q) ? [i + 1] : []));
   if (!hits.length) errs.push(`인용을 못 찾음: ${x.r ? `reports/${x.r}` : `${x.c ? `${x.c}:` : ""}${x.f}`} 「${x.q}」`);
-  return { ...x, line: hits[0] ?? null, hits: hits.length };
+  // 인용한 줄 전체의 지문(sha256 앞 16자) — 1회 대조가 줄에 글이 덧붙은 변경도 잡게(총괄 msg_f553881130bd 다). 원장님 말씀 파일 줄도 있어 글자 대신 지문만 남김
+  return { ...x, line: hits[0] ?? null, hits: hits.length, lineSha: hits.length ? createHash("sha256").update(lines[hits[0] - 1]).digest("hex").slice(0, 16) : null };
 }
 const EPS = 1e-9;
 function walk(n, depth, parent) {

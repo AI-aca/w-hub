@@ -15,6 +15,7 @@
 //   돌리기: WHUB_TEST_SLOT=<자리> node tools/score/verify-criteria.mjs <새 out 폴더> [--reported <보고한 수 json 파일>] [--dry]
 //   --dry = 대조기록.md 에 덧붙이지 않고 어긋난 줄만 찍음(커밋 전 미리 보기 — 기록으로 치지 않음)
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -60,6 +61,9 @@ for (const [id, x] of srcList) {
   if (t == null) { add(`${id} 출처 ${where} 파일 있음`, false, "파일을 읽지 못함"); continue; }
   const line = t.split(/\r?\n/)[x.line - 1] ?? "";
   add(`${id} 출처 ${where} 줄에「${x.q}」`, line.includes(x.q), line.includes(x.q) ? "글자 그대로 있음" : `그 줄: ${line.slice(0, 120)}`);
+  // 줄 전체가 만들 때와 같은가(줄 끝에 글을 덧붙인 변경도 잡음 — 총괄 msg_f553881130bd 다). 지문은 만드는 명령이 적은 sha256 앞 16자
+  const sha = createHash("sha256").update(line).digest("hex").slice(0, 16);
+  add(`${id} 출처 ${where} 줄 전체가 만들 때와 같음(지문)`, !!x.lineSha && sha === x.lineSha, x.lineSha ? (sha === x.lineSha ? "같음" : `지문 다름(만들 때 ${x.lineSha} · 지금 ${sha})`) : "만들 때 지문 없음");
 }
 // ② 배점
 const sum = (n) => (n.kids ?? []).reduce((a, k) => a + k.w, 0);
@@ -177,19 +181,27 @@ for (const n of nodes.filter((x) => /^U\.E[1-5][a-z]?$/.test(x.id))) for (const 
 for (const n of nodes.filter((x) => x.id.startsWith("S"))) for (const c of n.checks ?? []) if (/^(화면|보기 표가 있는 화면)\(/.test(c.unit ?? "")) add(`${c.id} 화면 대상 단위에 폭 ${Wd.join(" · ")}`, Wd.length > 0 && Wd.every((w) => c.unit.includes(String(w))), c.unit);
 for (const f of ["docs/점수/쳐낸기록.md", "docs/점수/바꾼기록.md", "docs/점수/대조기록.md"]) {
   const log = execFileSync("git", ["-c", "core.quotepath=false", "log", "-p", "--format=", "--", f], { cwd: ROOT, encoding: "utf8", maxBuffer: 256 << 20 }).split(/\r?\n/);
-  const del = log.filter((l) => l.startsWith("-") && !l.startsWith("---"));
+  const del = log.filter((l) => l.startsWith("-") && !/^--- (a\/|\/dev\/null)/.test(l)); // 파일 머리 줄만 뺌 — 지운 줄의 글이 '--' 로 시작해도 셈(총괄 msg_f553881130bd 다)
   add(`${f} git 이력에서 지운 줄 0(덧붙이기만)`, del.length === 0, del.length ? `지운 줄 ${del.length}: ${del[0].slice(0, 80)}` : "지운 줄 0");
 }
 { // S.W10: 쳐낸기록 번호가 1부터 빈 곳 없이 이어짐 · 올린 기준표.json 판마다 대조기록.md 에 그 판의 1회 대조 절(총괄 msg_68dc15daa130 7 — 지운 줄 0 만이 아니라 판마다 덧붙었는지)
-  const cut = readFileSync(resolve(ROOT, "docs/점수/쳐낸기록.md"), "utf8").split(/\r?\n/).map((l) => /^\| (\d+) \|/.exec(l)).filter(Boolean).map((m) => Number(m[1]));
+  const cutRows = readFileSync(resolve(ROOT, "docs/점수/쳐낸기록.md"), "utf8").split(/\r?\n/).filter((l) => /^\| \d+ \|/.test(l));
+  const cut = cutRows.map((l) => Number(/^\| (\d+) \|/.exec(l)[1]));
   const gap = cut.map((n, i) => (n === i + 1 ? null : `${i + 1}번 자리에 ${n}`)).filter(Boolean);
   add("쳐낸기록.md 번호가 1부터 빈 곳 · 겹침 없이 이어짐", cut.length > 0 && gap.length === 0, gap.join(" · ") || `1~${cut.length}`);
+  // 쳐낸 줄마다 근거 칸(다섯째 칸 '불합격 건과 근거')이 비지 않음(총괄 msg_f553881130bd 가 일부만 2)
+  const cells = (l) => l.replace(/\\\|/g, "\u0000").split("|").slice(1, -1).map((c) => c.replace(/\u0000/g, "|").trim());
+  const noWhy = cutRows.filter((l) => { const c = cells(l); return c.length < 7 || !c[4] || /^[—-]?$/.test(c[4]) || !c[5]; }).map((l) => cells(l)[0]);
+  add("쳐낸기록.md 줄마다 근거 칸 · 판정한 이 칸이 비지 않음", noWhy.length === 0, noWhy.length ? `빈 줄 ${noWhy.join(" · ")}` : `${cutRows.length}줄 모두 있음`);
   const one = new Set();
   { let on = false; for (const l of readFileSync(resolve(ROOT, "docs/점수/대조기록.md"), "utf8").split(/\r?\n/)) { if (/^## /.test(l)) on = /^## 1회/.test(l); const c = on && /대조한 기준표 커밋 ([0-9a-f]{8})/.exec(l); if (c) one.add(c[1]); } }
   const vers = execFileSync("git", ["-c", "core.quotepath=false", "log", "--format=%h", "--abbrev=8", "--", "docs/점수/기준표.json"], { cwd: ROOT, encoding: "utf8" }).split(/\r?\n/).filter(Boolean);
-  for (const v of vers) {
+  const cutText = cutRows.join("\n");
+  for (const [i, v] of vers.entries()) {
     const made = String(JSON.parse(execFileSync("git", ["show", `${v}:docs/점수/기준표.json`], { cwd: ROOT, encoding: "utf8", maxBuffer: 64 << 20 })).commit ?? "").slice(0, 8);
     add(`올린 기준표 판 ${v}(만든 커밋 ${made}) 의 1회 대조 절이 대조기록.md 에 있음`, one.has(made), one.has(made) ? "있음" : "없음");
+    // 뒤에 고친 판이 올라간 지난 판 = 돌려보낸 판 → 쳐낸기록에 그 판(올린 커밋 또는 만든 커밋)이 적힌 줄(총괄 msg_f553881130bd 가 일부만 3). 맨 위(가장 새 판)는 판정 기다림이라 뺌
+    if (i > 0) { const hit = cutText.includes(v) || cutText.includes(made); add(`지난 기준표 판 ${v}(만든 커밋 ${made}) 을 돌려보낸 줄이 쳐낸기록.md 에 있음`, hit, hit ? "있음" : "없음"); }
   }
 }
 const pics = execFileSync("git", ["-c", "core.quotepath=false", "ls-files", "docs/점수"], { cwd: ROOT, encoding: "utf8" }).split(/\r?\n/).filter((f) => /\.(png|jpe?g|webp|gif)$/i.test(f));

@@ -14,7 +14,8 @@
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
-import { OWNER, TASKS, WS, seed, seedAdm, setPace, skeleton } from "./guide_steps";
+import { OWNER, TASKS, USERS, WS, seed, seedAdm, setPace, skeleton } from "./guide_steps";
+import { sql } from "./click_audit_seed";
 import { BY_MENU, clipTasks, GENERAL_BASE, GENERAL_BY_MENU, uiNames } from "../../web/src/shell/guide/content";
 
 const OUT = process.env.SCORE_UX_OUT ?? "";
@@ -32,11 +33,11 @@ const rec = (x: J) => appendFileSync(`${OUT}/ux.jsonl`, JSON.stringify({ ...x, u
 
 /** 일 → 메뉴 · 단계 · 그 일이 걸린 화면(단계의 [그 화면으로 가기] 주소) */
 const cur = { ws: WS, menu: "home", parts: [] as string[], q: "" };
-const META = new Map<string, { menu: string; title: string; steps: { text: string; clip?: string }[]; screens: string[] }>();
+const META = new Map<string, { menu: string; title: string; owner: boolean; steps: { text: string; clip?: string }[]; screens: string[] }>();
 for (const [menu, ts] of [["(공통)", GENERAL_BASE], ...Object.entries(GENERAL_BY_MENU).map(([k, v]) => [`공통:${k}`, v]), ...Object.entries(BY_MENU).map(([k, m]) => [k, m.tasks])] as [string, J[]][]) {
   for (const t of ts) {
     const screens = t.steps.map((s: J) => { try { return s.go ? String(s.go(cur).href).replace(/^#\/[^/]+\//, "").split("?")[0] : ""; } catch { return ""; } }).filter(Boolean);
-    META.set(t.id, { menu, title: t.title, steps: t.steps.map((s: J) => ({ text: s.text, clip: s.clip })), screens: [...new Set(screens)] as string[] });
+    META.set(t.id, { menu, title: t.title, owner: !!t.owner, steps: t.steps.map((s: J) => ({ text: s.text, clip: s.clip })), screens: [...new Set(screens)] as string[] });
   }
 }
 const inScope = (id: string) => !ONLY_SCOPE || (META.get(id)?.screens ?? []).some((s) => SCREENS.includes(s));
@@ -75,7 +76,16 @@ test("준비: 사용 안내 시험의 가상 자료", async ({ request }) => {
   test.setTimeout(180_000);
   mkdirSync(`${OUT}/shots`, { recursive: true });
   await seed(request);
+  // 찾기 시험은 선생님 계정이 기본(총괄 msg_f553881130bd 나): 사용 안내 시험의 편집 계정(USERS.editor)에 입시 영역 편집 권한을 더함 — 원장 일(owner)만 원장 계정
+  sql(`insert into core.memberships (email, workspace_id, area, role) values ('${USERS.editor}', '${WS}', 'admission', 'editor') on conflict (email, workspace_id, area) do update set role = 'editor'`);
 });
+/** 일을 따라갈 계정: 원장 일(content.ts owner)만 원장, 나머지는 선생님(편집) 계정 */
+const EDITOR = { email: USERS.editor, name: USERS.editor };
+async function relogIn(p: Page, who: { email: string; name: string }): Promise<void> {
+  await p.evaluate(() => localStorage.clear()).catch(() => {});
+  await p.goto("/"); await p.reload();
+  await loginAs(p, who.email, who.name);
+}
 
 test("U.E1 찾기: 사용 안내 일을 따라가며 잼", async ({ page, browser }) => {
   test.setTimeout(60 * 60_000);
@@ -86,7 +96,8 @@ test("U.E1 찾기: 사용 안내 일을 따라가며 잼", async ({ page, browse
   await page.addInitScript(COUNTER);
   setPace(0);
   await page.goto("/");
-  await loginAs(page, OWNER.email, OWNER.name);
+  await loginAs(page, EDITOR.email, EDITOR.name);
+  let curWho = EDITOR.email, curWho2 = EDITOR.email;
   // 동작(TASKS)이 없는 일, 단계 가운데 그림(동작) 이름이 없는 단계가 있는 일 = 잴 수단 없음
   const withAct = new Set(TASKS.map((t) => t.id));
   for (const [id, m] of META) {
@@ -99,7 +110,7 @@ test("U.E1 찾기: 사용 안내 일을 따라가며 잼", async ({ page, browse
   const p2 = await ctx2.newPage();
   await prepare(p2);
   await p2.goto("/");
-  await loginAs(p2, OWNER.email, OWNER.name);
+  await loginAs(p2, EDITOR.email, EDITOR.name);
   // 범위 안 마지막 일까지만 따라감(그 뒤 일은 잴 것이 없음)
   const lastIdx = Math.max(...TASKS.map((t, i) => (META.get(t.id) && inScope(t.id) ? i : -1)));
   for (const [ti, t] of TASKS.entries()) {
@@ -109,6 +120,9 @@ test("U.E1 찾기: 사용 안내 일을 따라가며 잼", async ({ page, browse
     console.log(`[ux] ${ti + 1}/${lastIdx + 1} ${t.id}${scope ? " (잼)" : ""} ${new Date().toISOString()}`);
     // b·c·d 따라가기(범위 밖 일도 따라가야 뒤 일의 자료·상태가 사용 안내 시험과 같아짐 — 기록은 범위 안만)
     let blocked: { clip: string; why: string } | null = null;
+    const who = m?.owner ? { email: OWNER.email, name: OWNER.name } : EDITOR;
+    if (curWho !== who.email) { try { await relogIn(page, who); curWho = who.email; } catch (e) { blocked = { clip: "(계정 바꾸기)", why: String((e as Error).message).split("\n")[0] }; } }
+    if (String(t.prep).includes("relog")) curWho = ""; // 시작 화면이 스스로 다른 계정으로 다시 로그인함(h-view 등) — 다음 일에서 다시 맞춤
     try { await within(t.prep(page), 90_000, "시작 화면"); if (t.id === "r-up") admOn = true; } catch (e) { blocked = { clip: "(시작 화면)", why: String((e as Error).message).split("\n")[0] }; }
     // a 처음 화면 — 이 일의 시작 자료(prep)가 들어간 뒤, 따로 연 창에서 그 메뉴 첫 화면
     if (scope && m && m.steps.every((s) => s.clip)) {
@@ -116,13 +130,15 @@ test("U.E1 찾기: 사용 안내 일을 따라가며 잼", async ({ page, browse
       const menu = m.menu.replace(/^공통:/, "");
       const start = menu === "(공통)" ? "home" : menu;
       try {
+        const who2 = /USERS\.viewer/.test(String(t.prep)) ? { email: USERS.viewer, name: USERS.viewer } : who; // 시작 화면이 열람 계정으로 다시 로그인하는 일(h-view)은 첫 화면도 그 계정으로
+        if (curWho2 !== who2.email) { await relogIn(p2, who2); curWho2 = who2.email; }
         await p2.goto("about:blank"); await p2.goto(`/#/${WS}/${start}`); // 새로 불러옴(앞 일의 prep 이 켠 영역·설정을 다시 읽게)
         await expect(p2.locator("main.main .loading, main.main[aria-busy=true]")).toHaveCount(0, { timeout: 20_000 }).catch(() => {});
         await p2.waitForTimeout(500);
         const v = first ? await nameVisible(p2, first) : { seen: false, how: "첫 단계 글에 [ ] 이름이 없음" };
         const shot = `${OUT}/shots/E1a-${t.id}-${UXW}.png`;
         await p2.screenshot({ path: shot });
-        rec({ kind: "U.E1a", task: t.id, menu: m.menu, measured: !!first, ok: v.seen, value: { start: `#/${WS}/${start}`, name: first ?? null, how: v.how }, url: p2.url(), shot });
+        rec({ kind: "U.E1a", task: t.id, menu: m.menu, measured: !!first, ok: v.seen, value: { start: `#/${WS}/${start}`, name: first ?? null, how: v.how, acct: who2.email }, url: p2.url(), shot });
       } catch (e) { rec({ kind: "U.E1a", task: t.id, menu: m.menu, measured: false, why: `잴 수 없음: ${String((e as Error).message).split("\n")[0]}` }); }
     }
     await page.evaluate(() => { (window as unknown as { __uxClicks: number }).__uxClicks = 0; }).catch(() => {});
@@ -141,7 +157,10 @@ test("U.E1 찾기: 사용 안내 일을 따라가며 잼", async ({ page, browse
     if (!scope || !m || !m.steps.every((s) => s.clip)) continue;
     const endShot = `${OUT}/shots/E1-${t.id}-${UXW}-끝.png`;
     await page.screenshot({ path: endShot }).catch(() => {});
-    rec({ kind: "U.E1b", task: t.id, menu: m.menu, measured: !blocked, ok: !blocked && n <= 3, value: { clicks: n, steps: n0, of: steps.length, w: UXW, seq: [...seq] }, why: blocked ? "막혀서 끝까지 못 셈" : "" });
+    // 누른 횟수 = 시험 쪽에 남은 누름 · 고름 줄 수(화면을 새로 불러와도 남음 — 총괄 msg_f553881130bd 나 11: 화면 안 셈은 새로 불러오면 0 으로 돌아가 빠짐). 화면 안 셈(n)은 참고로 적음
+    await page.waitForTimeout(300);
+    const nSeq = seq.filter((x) => /^(누름|고름) /.test(x)).length;
+    rec({ kind: "U.E1b", task: t.id, menu: m.menu, measured: !blocked, ok: !blocked && nSeq <= 3, value: { clicks: nSeq, pageCount: n, steps: n0, of: steps.length, w: UXW, acct: curWho || "(시작 화면이 바꾼 계정)", seq: [...seq] }, why: blocked ? "막혀서 끝까지 못 셈" : "" });
     rec({ kind: "U.E1c", task: t.id, menu: m.menu, measured: true, ok: !blocked, value: blocked ?? { blocked: null }, shot: endShot });
     if (blocked) rec({ kind: "U.E1d", task: t.id, menu: m.menu, measured: false, why: "막혀서 끝내지 못함" });
     else {
@@ -156,8 +175,8 @@ test("U.E1 찾기: 사용 안내 일을 따라가며 잼", async ({ page, browse
 
 /** 입시 영역(생기부 화면)이 켜졌는가 — 사용 안내 일 r-up 의 시작(seedAdm)이 켬. E4·E5 만 돌릴 때(-g)는 거기서 켬 */
 let admOn = false;
-/** 목록 = 본문의 모든 표의 줄 글(줄 수 + 줄마다 글을 통째로 견줌 — 총괄 msg_68dc15daa130 4) */
-const listOf = (p: Page) => p.locator("main.main table tbody tr").allInnerTexts().catch(() => [] as string[]);
+/** 목록 = 본문의 모든 표의 줄 · 표가 아닌 목록(li · role=row · role=listitem)의 글(줄 수 + 줄마다 글을 통째로 견줌 — 총괄 msg_68dc15daa130 4 · msg_f553881130bd 나 12) */
+const listOf = (p: Page) => p.locator("main.main :is(table tbody tr, ul > li, ol > li, [role=row], [role=listitem])").allInnerTexts().catch(() => [] as string[]);
 async function settle(p: Page): Promise<void> {
   await expect(p.locator("main.main .loading, main.main[aria-busy=true]")).toHaveCount(0, { timeout: 20_000 }).catch(() => {});
   await p.waitForTimeout(600);
@@ -178,7 +197,7 @@ test("U.E4a 조건 칸 · U.E5a·b 창: 세 화면", async ({ page }) => {
   page.setDefaultNavigationTimeout(60_000); // 화면 불러오기는 더 길게(ux3: PC 에 브라우저가 여럿 떠 있을 때 15초 넘음)
   await prepare(page);
   await page.goto("/");
-  await loginAs(page, OWNER.email, OWNER.name);
+  await loginAs(page, EDITOR.email, EDITOR.name); // 선생님(편집) 계정(총괄 msg_f553881130bd 나)
   if (!admOn && SCREENS.some((x) => x.startsWith("record"))) { await seedAdm(page); admOn = true; rec({ kind: "U.E4a.prep", why: "E1 을 돌리지 않아 입시 영역을 여기서 켬(guide_steps seedAdm — r-up 시작과 같은 자료)" }); }
   for (const scr of SCREENS) {
     console.log(`[ux] E4·E5 ${scr} ${new Date().toISOString()}`);
@@ -199,7 +218,8 @@ test("U.E4a 조건 칸 · U.E5a·b 창: 세 화면", async ({ page }) => {
       }, i);
       await settle(page);
       const L1 = await listOf(page);
-      rec({ kind: "U.E4a", screen: scr, field: `숨은 칸 ${f.label || f.tag}`, measured: changed, ok: changed ? JSON.stringify(L1) === JSON.stringify(L0) : null, value: { before: L0.length, after: L1.length }, why: changed ? "" : "바꿀 다른 값이 없음" });
+      const empty = L0.length === 0 && L1.length === 0;
+      rec({ kind: "U.E4a", screen: scr, field: `숨은 칸 ${f.label || f.tag}`, measured: changed && !empty, ok: changed && !empty ? JSON.stringify(L1) === JSON.stringify(L0) : null, value: { before: L0.length, after: L1.length }, why: !changed ? "바꿀 다른 값이 없음" : empty ? "잴 수 없음: 앞뒤 목록이 모두 비어 거르는지 볼 수 없음" : "" });
       await page.goto("about:blank"); await page.goto(url); await settle(page);
     }
     // 같은 메뉴의 다른 화면(왼쪽 목록)에만 있는 조건 칸
@@ -208,17 +228,17 @@ test("U.E4a 조건 칸 · U.E5a·b 창: 세 화면", async ({ page }) => {
     let others = 0;
     for (const s of sides) {
       await page.goto("about:blank"); await page.goto(`/${s}`); await settle(page);
-      const fs = (await condFields(page)).filter((f) => f.visible && f.tag === "select" && f.label && !hereLabels.has(f.label));
+      const fs = (await condFields(page)).filter((f) => f.visible && (f.tag === "select" || f.tag === "input") && f.label && !hereLabels.has(f.label)); // 찾기 글 칸(input)도(총괄 msg_f553881130bd 나 13)
       console.log(`[ux]   옆 화면 ${s} 조건 칸 ${fs.length}`);
       for (const f of fs) {
         others++;
         console.log(`[ux]     칸 "${f.label}"`);
-        const sel = page.locator(":is(.head .cond, main .cond) label").filter({ hasText: f.label }).locator("select").first();
-        const opts = await sel.locator("option").evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value)).catch(() => [] as string[]);
+        const sel = page.locator(":is(.head .cond, main .cond) label").filter({ hasText: f.label }).locator(f.tag).first();
+        const opts = f.tag === "select" ? await sel.locator("option").evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value)).catch(() => [] as string[]) : [];
         const curV = await sel.inputValue().catch(() => "");
-        const to = opts.find((v) => v !== curV);
+        const to = f.tag === "select" ? opts.find((v) => v !== curV) : `${curV}가상`;
         if (to === undefined) { rec({ kind: "U.E4a", screen: scr, field: `${s} 의 "${f.label}"`, measured: false, why: "바꿀 다른 값이 없음" }); continue; }
-        await sel.selectOption(to).catch(() => {});
+        if (f.tag === "select") await sel.selectOption(to).catch(() => {}); else { await sel.fill(to).catch(() => {}); await sel.press("Enter").catch(() => {}); }
         await settle(page);
         // 이 화면으로 돌아감: 왼쪽 목록에서 누름(주소를 직접 넣으면 앱이 기억을 다시 읽지 않을 수 있어 사람처럼)
         const links = page.locator("aside.side a[href]");
@@ -226,9 +246,11 @@ test("U.E4a 조건 칸 · U.E5a·b 창: 세 화면", async ({ page }) => {
         if (bi >= 0) await links.nth(bi).click(); else await page.goto(url);
         await settle(page);
         const L1 = await listOf(page);
-        rec({ kind: "U.E4a", screen: scr, field: `${s} 의 "${f.label}"`, measured: true, ok: JSON.stringify(L1) === JSON.stringify(L0), value: { set: to, before: L0.length, after: L1.length, url: page.url() } });
+        const empty = L0.length === 0 && L1.length === 0;
+        rec({ kind: "U.E4a", screen: scr, field: `${s} 의 "${f.label}"`, measured: !empty, ok: empty ? null : JSON.stringify(L1) === JSON.stringify(L0), value: { set: to, tag: f.tag, before: L0.length, after: L1.length, url: page.url() }, why: empty ? "잴 수 없음: 앞뒤 목록이 모두 비어 거르는지 볼 수 없음" : "" });
         await page.goto("about:blank"); await page.goto(`/${s}`); await settle(page);
-        await page.locator(":is(.head .cond, main .cond) label").filter({ hasText: f.label }).locator("select").first().selectOption(curV).catch(() => {}); // 되돌림
+        const back = page.locator(":is(.head .cond, main .cond) label").filter({ hasText: f.label }).locator(f.tag).first(); // 되돌림
+        if (f.tag === "select") await back.selectOption(curV).catch(() => {}); else { await back.fill(curV).catch(() => {}); await back.press("Enter").catch(() => {}); }
         await settle(page);
       }
     }
@@ -271,19 +293,25 @@ test("U.E4a 조건 칸 · U.E5a·b 창: 세 화면", async ({ page }) => {
       })()`).then((x) => x as { shown: boolean; hit: boolean; where: string }).catch((e) => ({ shown: false, hit: false, where: `잴 수 없음: ${String(e).slice(0, 120)}` }));
       rec({ kind: "U.E5b", screen: scr, dialog: title, opener: name, measured: !String(tb.where).startsWith("잴 수 없음"), ok: tb.shown && tb.hit, value: tb });
       // E5a: 첫 글 칸에 글 → Esc → 묻는가
-      const field = d.locator("input[type=text]:visible:not([readonly]):not([disabled]), input:not([type]):visible:not([readonly]):not([disabled]), textarea:visible:not([readonly]):not([disabled])").first();
-      if (!(await field.count())) { rec({ kind: "U.E5a", screen: scr, dialog: title, opener: name, measured: true, ok: null, why: "고칠 글 칸이 없는 창(대상 아님)" }); await page.keyboard.press("Escape"); continue; }
+      // 고칠 칸 = 글 칸 · 글 상자 · 고르기 · 체크(총괄 msg_f553881130bd 나 14 — 글 칸만 보던 것을 넓힘)
+      const ok = ":visible:not([readonly]):not([disabled])";
+      const field = d.locator(`input[type=text]${ok}, input:not([type])${ok}, textarea${ok}`).first();
+      const pick = d.locator(`select${ok}`).first(), box = d.locator(`input[type=checkbox]${ok}, input[type=radio]${ok}`).first();
+      const kindOf = (await field.count()) ? "글" : (await pick.count()) ? "고르기" : (await box.count()) ? "체크" : "";
+      if (!kindOf) { rec({ kind: "U.E5a", screen: scr, dialog: title, opener: name, measured: true, ok: null, why: "고칠 칸(글 · 고르기 · 체크)이 없는 창(대상 아님)" }); await page.keyboard.press("Escape"); continue; }
       let how = "";
       const onDlg = (x: { dismiss: () => Promise<void> }) => { how = "브라우저 확인"; void x.dismiss(); };
       page.once("dialog", onDlg);
-      await field.fill("점수표 시험 글");
+      if (kindOf === "글") await field.fill("점수표 시험 글");
+      else if (kindOf === "고르기") { const vs = await pick.locator("option").evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value)); const cv = await pick.inputValue(); const to = vs.find((v) => v !== cv); if (to !== undefined) await pick.selectOption(to); }
+      else await box.click();
       const n0 = await page.locator("dialog[open]").count();
       await page.keyboard.press("Escape");
       await page.waitForTimeout(500);
       const n1 = await page.locator("dialog[open]").count();
       const asked = how || (n1 > n0 ? "확인 창" : n1 === n0 && (await page.locator("dialog[open]").last().innerText().catch(() => "")).match(/닫을까요|버릴까요|저장하지 않|사라집니다/) ? "창 안 물음" : "");
       page.off("dialog", onDlg);
-      rec({ kind: "U.E5a", screen: scr, dialog: title, opener: name, measured: true, ok: !!asked, value: { asked: asked || null, open_before: n0, open_after: n1 } });
+      rec({ kind: "U.E5a", screen: scr, dialog: title, opener: name, measured: true, ok: !!asked, value: { field: kindOf, asked: asked || null, open_before: n0, open_after: n1 } });
       for (let i = 0; i < 3; i++) { await page.keyboard.press("Escape"); await page.waitForTimeout(200); }
     }
     rec({ kind: "U.E5.count", screen: scr, value: { buttons: btns.length, dialogs: seenTitles.size, skippedPattern: String(SKIP), notPressed } });
