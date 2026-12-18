@@ -420,6 +420,86 @@
    ]
   },
   {
+   "action": "weekSheet",
+   "area": "scores_weekly",
+   "does": "주간 기록 이번 주: 반·과목·주차 → 학생 × 항목(그 주 날짜의 반 명단, 옮겨 온 주·휴회), 복습 차수, 입력 수. 짜임 문서 부록 A1",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "weekItemGrid",
+   "area": "scores_weekly",
+   "does": "주간 기록 항목별: 학생 × 주차(그 주 반인가·휴회) + 학기 환산, 복습 테스트 차수 표. 부록 A2",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "weekStatus",
+   "area": "scores_weekly",
+   "does": "입력 현황: 주차 × 반·과목 n/m(그 주 날짜의 반 기준), 내 칸만. 부록 A3",
+   "from": [
+    "참고사이트 입력 현황"
+   ]
+  },
+  {
+   "action": "reviewSave",
+   "area": "scores_weekly",
+   "does": "복습 테스트 칸 저장(점수·응시/미응시/빼기, 차수 ≤ 설정 횟수). from 이 다르면 200 conflict + 지금 값. 담당 강사는 자기 칸만",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "classBoard",
+   "area": "class",
+   "does": "반편성: 지금 반(기준일 반·휴회·반 이력·입학 반편성 점수) / 새학기 반 나누기(다음 과정·학기 반 정원·배정). 부록 A6",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "classMove",
+   "area": "class",
+   "does": "반 이동(날짜·승급/하락/기타·메모). 정원·숨긴 반·뒤 날짜 이력·담당 반 검사, from_ver 다르면 409",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "classPause",
+   "area": "class",
+   "does": "휴회·복귀(날짜·메모). 명단·석차에 남고 표시",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "nextPlace",
+   "area": "class",
+   "does": "새학기 반 나누기 저장(관리): 다음 과정 수강 등록·반 이력 '새학기'. 정원·겹침 막음, 지문(from) 다르면 200 conflict",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "timetableView",
+   "area": "class",
+   "does": "시간표 간략(기간마다 틀, 이번 주 할 일)·상세(수업 줄 × 반: 과목·n번째·강사, 휴강 사유, 시험 날). 부록 A5",
+   "from": [
+    "옛 시간표 사이트 간략·상세 보기"
+   ]
+  },
+  {
+   "action": "planGrid",
+   "area": "class",
+   "does": "진도 표: 학기 주차 × 반(과목 하나) 또는 × 과목(반 하나), 이번 주. 저장은 currSave. 부록 A4",
+   "from": [
+    "옛 시간표 사이트 진도표"
+   ]
+  },
+  {
    "action": "rulesGet",
    "area": "scores_weekly",
    "does": "평가 규칙 읽기",
