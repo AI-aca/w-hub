@@ -25,5 +25,5 @@ export function ownerRows(rel) {
 }
 export const ownerRowNos = (rel) => ownerRows(rel).map((r) => r.no);
 /** 요구 목록 '본 결과' 칸의 갈래(글자는 총괄 홈 파일에만 — 공개 저장소에는 갈래만) */
-export const seenKind = (t) => (/어김/.test(t) ? "어김" : /안 풀림/.test(t) ? "안 풀림" : /판정 안 함/.test(t) ? "판정 안 함" : /^[—-]?$/.test(t.trim()) ? "본 결과 없음" : "그 밖(총괄 홈 파일)");
-export const BAD_SEEN = ["어김", "안 풀림", "판정 안 함"];
+export const seenKind = (t) => { const x = t.trim(); return /어김/.test(x) ? "어김" : /안 풀림/.test(x) ? "안 풀림" : /^판정 안 함/.test(x) ? "판정 안 함" : /판정 안 함/.test(x) ? "일부 판정 안 함" : /안 봄/.test(x) ? "안 봄" : /불합격/.test(x) ? "불합격 적힘" : /^[—-]?$/.test(x) ? "본 결과 없음" : "그 밖(총괄 홈 파일)"; };
+export const BAD_SEEN = ["어김", "안 풀림", "판정 안 함", "일부 판정 안 함", "불합격 적힘"];

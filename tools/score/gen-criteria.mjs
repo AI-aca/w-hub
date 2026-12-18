@@ -14,7 +14,7 @@ import { BOTH, MACHINE, OWNER, SAME, SAME_WHY } from "./owner_rows.mjs";
 import { BAD_SEEN, REPORTS, msgBody, ownerRows, seenKind } from "./sources.mjs";
 
 const OWN_UNIT = "화면(주소 · 폭 1707 또는 390 · 상태 · 계정) 하나 — 폭마다 따로 한 건";
-const OWN_JUDGE_UNIT = "화면(주소 · 폭 1707 또는 390) 하나 — 폭마다 따로 한 건";
+const OWN_JUDGE_UNIT = "화면(주소 · 폭 1707 또는 390 · 계정 — 한 센터만 맡은 계정 화면 포함) 하나 — 폭마다 따로 한 건";
 const SAME_SRC = { 9: { msg: "msg_5bdf196454ea", q: "요구 9 · 17 · 23번은 S.X3(없앤 이름)과 같은 판정이다." }, 17: { msg: "msg_5bdf196454ea", q: "요구 9 · 17 · 23번은 S.X3(없앤 이름)과 같은 판정이다." } };
 const SAME_SRC_REST = { msg: "msg_bb1aafde0e68", q: "화면 대조 대상이 아니면 어디서 재는지(다른 대분류의 기준 번호)를 적고, 없으면 만든다." };
 
@@ -75,6 +75,7 @@ function walk(n, depth, parent) {
       if (OWNER.includes(no)) return { ...base, unit: "원장님께 보인 화면 묶음 하나", how: "원장님 판정(총괄이 전달한 말씀 그대로)", pass: "좋다고 하심", kind: "owner" };
       return { ...base, unit: OWN_JUDGE_UNIT, how: "총괄 판정 칸(예/아니오 + 사진 + 판정 까닭)", pass: "예", kind: "judge" };
     });
+    for (const r of rows) if (/^판정 안 함/.test(r.seen.trim()) && !OWNER.includes(r.no)) errs.push(`${n.id}.${r.no}: 본 결과가 '판정 안 함'으로 시작하는데 원장님 판정 칸이 아님`);
     for (const c of out.checks) if (c.kind === "machine" && BAD_SEEN.includes(c.seen)) errs.push(`${c.id}: 본 결과가 '${c.seen}'인데 기계 조건만 — 총괄 판정으로(총괄 msg_bb1aafde0e68 나 2)`);
     out.ownerCount = nos.length;
   }
@@ -126,11 +127,13 @@ const L = ["# 세부 점수표 — 기준 목록 (항목 171)", "",
   "- 출처: `파일:줄「인용」`(다른 가지 파일은 `커밋:파일:줄`, 총괄 홈 파일은 `reports/…:줄`, 총괄 메시지는 번호와 인용). 줄 번호는 인용 글자를 찾아 채운 값이고, 메시지 인용은 본문에 글자 그대로 있는지 만든 명령이 확인했다.",
   "- 나눔: **총괄 결정(같게 나눔)** = 출처에 그 배점이 없어 같게 나눔(총괄 msg_7e04a641bf72 마). **일꾼 제안** = 총괄 확정 전.",
   "- 분류·기준 수는 `node tools/score/count-criteria.mjs` 출력으로만 적는다.",
-  (() => { // 보고의 '소' 가 무엇을 더한 수인지(총괄 msg_1681d23c79aa 4) — 이 표에서 센 값
+  (() => { // md 본문의 수는 손으로 적지 않는다 — 방금 쓴 기준표.json 을 count-criteria 가 센 값(총괄 msg_fe7f8339d953 가 2)
+    const cc = JSON.parse(execFileSync(process.execPath, [resolve(ROOT, "tools/score/count-criteria.mjs"), "--json"], { cwd: ROOT, encoding: "utf8" }));
     const all = []; tree.forEach((n) => each(n, (x) => all.push(x)));
-    const per = (d) => tree.map((b) => { const xs = []; each(b, (x) => xs.push(x)); return `${b.name} ${d(xs)}`; }).join(" · ");
-    const s3 = (xs) => xs.filter((x) => x.depth === 3).length, s3leaf = (xs) => xs.filter((x) => x.depth === 3 && !x.kids).length, s4 = (xs) => xs.filter((x) => x.depth >= 4 && !x.kids).length;
-    return `- 보고의 '소'(배점이 붙는 마지막 분류) = 아래 표의 '소' 줄 가운데 아래 분류가 없는 것 ${s3leaf(all)} + '소(아래)' 줄 ${s4(all)} = ${s3leaf(all) + s4(all)}. '소' 줄 전체는 ${s3(all)}(${per(s3)}), 그 가운데 아래 분류가 있는 것 ${s3(all) - s3leaf(all)}(${all.filter((x) => x.depth === 3 && x.kids).map((x) => x.id).join(" · ")}) — 이것들은 배점을 '소(아래)'로 나눠 주는 묶음이라 세지 않는다.`;
+    const leaf = (d) => all.filter((x) => !x.kids && (d === 4 ? x.depth >= 4 : x.depth === d));
+    const l2 = leaf(2), l3 = leaf(3), l4 = leaf(4);
+    if (l2.length + l3.length + l4.length !== cc.sum.소) { console.error(`끝 분류 수 어긋남: 단계별 합 ${l2.length + l3.length + l4.length} ≠ count-criteria ${cc.sum.소}`); process.exit(1); }
+    return `- 수(\`node tools/score/count-criteria.mjs\` 가 이 표에서 센 값 — 손으로 적지 않음): 대 ${cc.대} · 중 ${cc.sum.중} · 끝 분류(배점이 붙는 마지막 분류, 단계와 상관없이 아래 분류가 없는 분류) ${cc.sum.소} · 기준 ${cc.sum.기준}. 끝 분류를 아래 표의 단계로 나누면 '중' 줄 ${l2.length}(${l2.map((x) => x.id).join(" · ") || "없음"}) + '소' 줄 ${l3.length} + '소(아래)' 줄 ${l4.length}.`;
   })(), "",
   "| 번호 | 단계 | 이름 | 배점 | 배점 까닭 | 나눔 | 출처 |", "|---|---|---|---|---|---|---|"];
 const lvl = ["", "대", "중", "소", "소(아래)"];
