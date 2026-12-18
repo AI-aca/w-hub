@@ -1,4 +1,4 @@
-import { kstDay } from "../../shared/core/kst";
+import { kstDay } from "../../shared/core/kst.ts"; // 서버 시험(Deno, tests/server/diag_dates_test.ts)도 이 파일을 불러서 확장자를 붙임
 // 온라인 진단 화면들이 함께 쓰는 응시 날짜 규칙(채점 관리 · 응시 기록 · 성적표). 모두 한국 날짜 기준 — 이 PC 의 시간대와 상관없이 같은 응시는 같은 해·같은 '최근'.
 //   응시일(test_date, 날짜 글자) 그대로 → 없으면 제출 시각 → 없으면 시작 시각을 한국 시각의 날짜로. 서버 통계(areas/diag/stats.ts 의 year)와 같은 차례(test_date → 제출).
 //   원본: 응시 연도 = 응시일의 해 · 최근 1개월 = 오늘에서 달을 하나 뺀 날 이후(날짜가 없으면 뺌).
