@@ -2,6 +2,7 @@
 //   FRAME_SEED=1 이면 시험 DB 를 지우고 click_audit_seed 보통 자료를 넣는다(작업공간·센터 이름도 가상 이름으로). 아니면 앞서 적어 둔 ws.json 을 읽는다.
 //   FRAME_ADM=1 이면 화면이 실제 쓰임 만큼 차게 가상 학생을 더 넣는다(총괄 12-19 '실제 한 반 분량'): 생기부 목록 24명(진단 끝 20 · 진단 전 3 · 생기부 없음 1 —
 //   철 중간의 흔한 비율) · 내신 이번 시험 25줄(가상중 2학년 · 가상고 1학년 반반).
+//   이어서 하기용 원장 변경 기록 12건(서로 다른 종류 · 대상 — 총괄 12-19 '시험 자료가 3건뿐인 것이 실제와 다르다').
 //   내신 관문은 통과 9 · 주의 6 · 위기 5(모두 같은 수로 나뉘는 우연을 피함 — 12-19 B 같은 수 규칙이 우연한 같은 수를 잡지 않게).
 //   FRAME_EXTRA_SQL = 저장소 밖 SQL 파일 경로(있으면 시험 DB 에 더 넣음) — 사진을 AI 키가 있는 상태로 찍을 때 가짜 키 값·지어낸 지시문을 넣는 데 씀.
 //   그 값은 시험 DB 에만 두고 저장소에 넣지 않는다(총괄 12-19).
@@ -42,6 +43,16 @@ export function seedRecordList(wsA: string): void {
         case when s.school_name = '가상고' then (array['A', 'B', 'C', 'D'])[1 + (100 - (58 + (right(s.name, 2)::int * 13) % 43)) / 11] else '' end,
         case when s.school_name = '가상고' then (1 + (100 - (58 + (right(s.name, 2)::int * 13) % 43)) / 6)::text else '' end
       from people.students s where s.name like '가상내신%';
+    -- 이어서 하기(총괄 12-19): 원장이 최근 30일에 고친 것 — 서로 다른 종류 · 대상 12건(학생 정보 4 · 생기부 진단 3 · 생기부 올리기 2 · 구분 변경 2 · 내신 붙여넣기 1).
+    --   대상은 위에서 넣은 가상 학생 · 시험. 시각은 지금보다 몇 시간씩 앞(시드가 방금 남긴 기록 3건 뒤로)
+    insert into core.audit_log (at, email, workspace_id, area, action, detail)
+      select now() - make_interval(hours => 5 * x.n), 'owner@test.kr', '${wsA}', x.area, x.action, jsonb_build_object(x.k, s.id)
+      from (values (1, '가상내신01', 'students', '학생 변경', 'id'), (2, '가상목록04', 'admission', '생기부 진단', 'student_id'), (3, '가상내신02', 'students', '학생 변경', 'id'),
+        (4, '가상목록06', 'admission', '생기부 올리기', 'student_id'), (5, '가상내신05', 'students', '구분 변경', 'id'), (6, '가상목록08', 'admission', '생기부 진단', 'student_id'),
+        (7, '가상내신07', 'students', '학생 변경', 'id'), (8, '가상목록10', 'admission', '생기부 올리기', 'student_id'), (9, '가상내신09', 'students', '구분 변경', 'id'),
+        (10, '가상목록12', 'admission', '생기부 진단', 'student_id'), (11, '가상내신11', 'students', '학생 변경', 'id')) as x(n, who, area, action, k)
+      join people.students s on s.name = x.who and s.workspace_id = '${wsA}';
+    insert into core.audit_log (at, email, workspace_id, area, action, detail) values (now() - interval '62 hours', 'owner@test.kr', '${wsA}', 'scores_naesin', '내신 성적 붙여넣기', jsonb_build_object('id', e));
   end $$`);
 }
 
