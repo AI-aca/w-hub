@@ -4,6 +4,7 @@
 //   다 보이는데 '모두 보기'(H7) · 위 메뉴 겹침·못 닿음(M1) · 제목 줄 글(M2, 폭끼리 견줌) · 굳은 제목 줄(M3) · 줄 끝 할 일 글이 홀로 다음 줄(M4) ·
 //   칸 안 고르기가 칸 금에 붙음(N1) · 표 폭을 크게 차지한 빈 칸(N2) · 거름 줄 고르기 글자 꼴(N3) · 표 안 세로 굴림(P1) · 고정 칸이 맨 앞이 아님(P3) ·
 //   머리 둘째 줄 단추가 왼쪽 금에서 뜸(P4) · 조건 요약에 탭 값이 또 · 두 줄(P5) · 읽는 중에 찍힘 · 위 띠 굴림 막대(P6) · 왼쪽 묶음 제목 꼴.
+//   판 051252 총괄 판정(msg_48bad8866755) 새 흠: 숨긴 줄 + 빈 곳(1) · % 없는 막대(2) · 첫 화면 할 일 첫 묶음(4) · 위아래 상자 간격(5) · 넓은 상자 오른쪽 끝(6) · 붙어 남는 높이(7) · 첫 화면 넣는 칸(9) · 카드 줄 짜임(10).
 export interface Probe2Out { [k: string]: unknown }
 
 export function uiProbe2(): Probe2Out {
@@ -145,7 +146,8 @@ export function uiProbe2(): Probe2Out {
     if (!head || !rows.length) continue;
     [...head.children].forEach((th, i) => {
       const cells = rows.map((r) => (r as HTMLTableRowElement).cells[i]).filter(Boolean);
-      const empty = cells.every((c) => !words(c) && ![...c.querySelectorAll("input, textarea")].some((x) => (x as HTMLInputElement).value) && !c.querySelector("select, img, svg, button, a"));
+      // 글을 쓰는 칸(input · textarea)은 비어 있어도 뺀다 — 총괄 051252 결정 6: 남는 폭은 비고 칸이 받는다(글을 쓰는 칸이라 넓어도 됨)
+      const empty = cells.every((c) => !words(c) && !c.querySelector("input:not([type=hidden]), textarea, select, img, svg, button, a"));
       const pct = r0((R(th).width / R(t).width) * 100);
       if (empty && pct > 15) emptyCols.push({ sel: sel(t), head: words(th), pct });
     });
@@ -184,5 +186,76 @@ export function uiProbe2(): Probe2Out {
   // 왼쪽 묶음 제목 꼴(총괄 12-19 결정: 줄보다 작지 않게 · 굵게(700 이상) · 짙게(투명도 없음))
   const g = document.querySelector("aside.side .sgrp .grp"), it = document.querySelector("aside.side a.item:not(.on)");
   const sideTitle = g && it && vis(g) ? { fs: parseFloat(cs(g).fontSize), fw: Number(cs(g).fontWeight), color: cs(g).color, itemFs: parseFloat(cs(it).fontSize), itemFw: Number(cs(it).fontWeight) } : null;
-  return { actWords, actAlone, rowEdges, vLines, cardSets, moreAll, menuHit, headInfo, stuck, selEdge, emptyCols, selLooks, tableRoll, stickNotFirst, headFloat, condSum, loading, topBars, sideTitle };
+  // ── 총괄 판정 051252(msg_48bad8866755) 새 흠 1 · 2 · 4 · 5 · 6 · 7 · 9 · 10 ──
+  const boxOf = (el: Element): Element | null => { for (let e = el.parentElement; e && e !== document.body; e = e.parentElement) if (isBox(e)) return e; return null; };
+  const ctEl = document.querySelector("main .content"), cr = ctEl ? R(ctEl) : null;
+  const cin = ctEl && cr ? { l: cr.left + parseFloat(cs(ctEl).paddingLeft), r: cr.right - parseFloat(cs(ctEl).paddingRight) } : null;
+  // 새1 숨긴 줄이 있는데 상자 안에 줄 높이 이상 빈 곳: '모두 보기 (n 더)' · '더 보기 (n건)' 가 있는 상자에서 (마지막 줄 아래 ~ 그 단추 위) + (단추 아래 ~ 상자 안 아래 끝) ≥ 가장 낮은 줄 높이
+  const hideRoom: unknown[] = [];
+  for (const m of document.querySelectorAll("main a[href], main button")) {
+    if (!vis(m) || !/(모두|더) 보기\s*\(\d/.test(words(m))) continue;
+    const box = m.closest("section, .card"), lis = box ? [...box.querySelectorAll("li")].filter(vis) : [];
+    if (!box || !lis.length) continue;
+    const bs = cs(box), inBottom = R(box).bottom - parseFloat(bs.paddingBottom) - parseFloat(bs.borderBottomWidth);
+    const room = R(m).top - R(lis[lis.length - 1]).bottom + Math.max(0, inBottom - R(m).bottom), rowH = Math.min(...lis.map((l) => R(l).height));
+    if (room >= rowH) hideRoom.push({ sel: sel(m), room: r0(room), rowH: r0(rowH) });
+  }
+  // 새2 진행이 아닌 곳의 진행 막대 꼴: 높이 2~8px · 폭 40px 넘는 띠 안에 폭·몫(style width|flex)으로 찬 조각이 있는데, 그 띠가 든 상자에 % 가 없음
+  const barNoPct: unknown[] = [];
+  for (const b of document.querySelectorAll("main .content *")) {
+    if (!vis(b) || b.closest("table, svg")) continue;
+    const r = R(b);
+    if (r.height > 8 || r.height < 2 || r.width < 40 || ![...b.children].some((c) => /width|flex/.test(c.getAttribute("style") ?? ""))) continue;
+    const card = boxOf(b);
+    if (card && !/\d\s*%/.test(words(card))) barNoPct.push({ sel: sel(card), bar: sel(b) });
+  }
+  // 새4 첫 화면(굴리기 전)에 할 일 첫 묶음(본문의 줄 있는 첫 section)이 다 들어오는가 — 아래 끝 · 화면 높이
+  const ft = [...document.querySelectorAll("main .content section")].find((s) => vis(s) && s.querySelector("li"));
+  const firstTask = ft ? { sel: sel(ft), bottom: r0(R(ft).bottom), vh: innerHeight } : null;
+  // 새5 본문 폭(90% 넘음)으로 위아래 붙어 놓인 상자들 사이 간격(40px 아래만): 4px 넘게 다르면 어긋남
+  const outer = ctEl ? boxesIn(ctEl) : [];
+  const wide = cin ? outer.filter((b) => R(b).width >= (cin.r - cin.l) * 0.9).sort((a, b) => R(a).top - R(b).top) : [];
+  const stackGaps: { a: string; b: string; gap: number }[] = [];
+  for (let i = 0; i + 1 < wide.length; i++) {
+    const gap = R(wide[i + 1]).top - R(wide[i]).bottom;
+    if (gap >= 0 && gap < 40) stackGaps.push({ a: sel(wide[i]), b: sel(wide[i + 1]), gap: r0(gap) });
+  }
+  // 새6 본문 왼쪽 금에서 시작하는 넓은 상자(본문 폭 50% 넘음)들의 오른쪽 끝: 가장 긴 것보다 4px 넘게 짧으면 어긋남
+  const left0 = cin ? outer.filter((b) => Math.abs(R(b).left - cin.l) <= 2 && R(b).width >= (cin.r - cin.l) * 0.5) : [];
+  const maxR = Math.max(0, ...left0.map((b) => R(b).right));
+  const rightShort = left0.filter((b) => R(b).right < maxR - 4).map((b) => ({ sel: sel(b), right: r0(R(b).right), max: r0(maxR) }));
+  // 새7 굴려도 위에 붙어 남는 높이: 본문이 굴러가는 곳의 위 끝(그 위는 늘 남음) + 그 안 붙는(sticky) 것들(표 머리 빼고) · 허용 = 위 띠 아래 끝 + 한 줄(56)
+  const roller = [...document.querySelectorAll<HTMLElement>("main.main .content, main.main")].find((m) => m.scrollHeight > m.clientHeight + 1 && /auto|scroll/.test(cs(m).overflowY));
+  const topEl = document.querySelector("header.top");
+  const stickArea = roller && topEl ? {
+    px: r0(R(roller).top + [...roller.querySelectorAll("*")].filter((e) => vis(e) && cs(e).position === "sticky" && cs(e).top !== "auto" && !e.closest("table")).reduce((a, e) => a + R(e).height, 0)),
+    limit: r0(R(topEl).bottom + 56), what: [...(roller.matches("main.main") ? [] : [...document.querySelectorAll("main.main > *")].filter((e) => vis(e) && !e.contains(roller) && R(e).bottom <= R(roller).top + 1).map(sel)),
+      ...[...roller.querySelectorAll("*")].filter((e) => vis(e) && cs(e).position === "sticky" && cs(e).top !== "auto" && !e.closest("table")).map(sel)] } : null;
+  // 새9 옆으로 밀리는 넣는 표: 첫 화면(상자 안에 다 보이는 칸, 고정 칸 빼고)에 글을 넣는 칸(input · textarea)이 없음 — 그 줄에 넣는 칸이 있을 때
+  const inputLate: unknown[] = [];
+  for (const b of document.querySelectorAll("main .gridwrap")) {
+    if (!vis(b) || b.scrollWidth <= b.clientWidth + 1) continue;
+    const row = [...b.querySelectorAll<HTMLTableRowElement>("tbody tr")].find((t) => vis(t) && t.querySelector("input:not([type=hidden]), textarea"));
+    if (!row) continue;
+    const br = R(b), seen = [...row.cells].filter((c) => vis(c) && cs(c).position !== "sticky" && R(c).left >= br.left - 1 && R(c).right <= br.right + 1);
+    if (!seen.some((c) => c.querySelector("input:not([type=hidden]), textarea"))) {
+      const ths = b.querySelector("thead tr")?.children;
+      inputLate.push({ sel: sel(b), seen: seen.map((c) => (ths?.[c.cellIndex] ? words(ths[c.cellIndex]) : String(c.cellIndex))) });
+    }
+  }
+  // 새10 나란한 같은 꼴 카드의 줄 짜임: 카드 안 조각들이 몇 줄로 놓였나(세로로 겹치는 것은 한 줄)가 카드마다 다름
+  const cardRows: unknown[] = [];
+  const nRows = (k: Element) => {
+    const rs = [...k.children].filter((c) => vis(c) && !c.matches("[data-opt]")).map(R).sort((a, b) => a.top - b.top);
+    let n = 0, bot = -1e9;
+    for (const x of rs) { if (x.top >= bot - 2) { n++; bot = x.bottom; } else bot = Math.max(bot, x.bottom); }
+    return n;
+  };
+  for (const p of document.querySelectorAll("main .content *")) {
+    const kids = [...p.children].filter(vis);
+    if (kids.length < 2 || p.closest("table") || !kids.every((k) => k.className === kids[0].className && isBox(k))) continue;
+    if (new Set(kids.map(nRows)).size > 1) cardRows.push({ sel: sel(p), cls: String(kids[0].className), rows: kids.map((k) => `${words(k).slice(0, 24)}: ${nRows(k)}줄`) });
+  }
+  return { actWords, actAlone, rowEdges, vLines, cardSets, moreAll, menuHit, headInfo, stuck, selEdge, emptyCols, selLooks, tableRoll, stickNotFirst, headFloat, condSum, loading, topBars, sideTitle,
+    hideRoom, barNoPct, firstTask, stackGaps, rightShort, stickArea, inputLate, cardRows };
 }

@@ -94,6 +94,24 @@ test("화면 점수표 측정", async ({ page, request }) => {
         delAsk = { sel: label, asked: !!how, how };
         await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
       }
+      // 사진으로 못 보던 것(총괄 051252): 390 메뉴 줄을 끝까지 민 것 · 옆으로 밀리는 표를 끝까지 민 것 · 이어서 하기 [더 보기]를 펼친 것. 점수에는 안 씀
+      const side = async (css: string, tag: string) => {
+        const moved = await page.evaluate((c) => { const e = document.querySelector<HTMLElement>(c); if (!e || e.scrollWidth <= e.clientWidth + 1) return false; e.scrollLeft = e.scrollWidth; return true; }, css);
+        if (!moved) return;
+        await page.waitForTimeout(300);
+        await page.screenshot({ path: `${OUT}/shots/${name}-${w}-${tag}.png` });
+        await page.evaluate((c) => { document.querySelector<HTMLElement>(c)?.scrollTo({ left: 0 }); }, css);
+      };
+      await side("header.top nav.menu", "menu");
+      await side("main .gridwrap", "side");
+      const more = page.locator("main button.hr-more[aria-expanded=false]").first();
+      if (await more.count() && await more.isVisible()) {
+        await more.click();
+        await page.waitForTimeout(400);
+        await page.screenshot({ path: `${OUT}/shots/${name}-${w}-more.png`, fullPage: true });
+        await page.locator("main button.hr-more[aria-expanded=true]").first().click().catch(() => {});
+        await page.mouse.move(-10, -10);
+      }
       raw[`${name}@${w}`] = { ...probe, helps, shot, route: rest.join("/"), forbidden, delAsk };
     }
   }

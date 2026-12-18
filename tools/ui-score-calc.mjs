@@ -226,6 +226,16 @@ export function scoreScreen(name, p, judge = {}, kind = "") {
   if (p.condSum?.again) { B = Math.max(0, B - 3); add("B", `조건 요약에 늘 보이는 첫째 조건 값 "${p.condSum.again}"이 또 나옴(P5)`); }
   if (p.condSum?.lines > 1) { F = Math.max(0, F - 3); add("F", `조건 요약이 ${p.condSum.lines}줄로 꺾임(P5)`); }
   if ((p.topBars ?? []).length) { C = Math.max(0, C - 3); add("C", `위 띠에 굴림 막대가 보임(P6 — 지금 메뉴 표시와 헷갈림)`, p.topBars); }
+  // ── 총괄 판정 051252(msg_48bad8866755) 새 흠(측정 ui_probe2, 규칙바꾼기록 §11)
+  for (const x of p.hideRoom ?? []) { F = Math.max(0, F - 3); add("F", `숨긴 줄이 있는데 상자 안에 줄 높이(${x.rowH}px) 넘는 빈 곳 ${x.room}px(051252 새1)`, [x.sel]); }
+  for (const x of p.barNoPct ?? []) { A = Math.max(0, A - 2); add("A", `진행이 아닌 곳에 진행 막대 꼴(상자에 % 없음 — 051252 새2)`, [x.sel, x.bar]); }
+  if (kind === "모음" && narrow && p.firstTask && p.firstTask.bottom > p.firstTask.vh) { F = Math.max(0, F - 5); add("F", `좁은 폭 첫 화면에 할 일 첫 묶음이 다 안 들어옴(아래 끝 ${p.firstTask.bottom} > 화면 ${p.firstTask.vh} — 051252 새4)`, [p.firstTask.sel]); }
+  const gs = (p.stackGaps ?? []).map((x) => x.gap);
+  if (gs.length > 1 && Math.max(...gs) - Math.min(...gs) > 4) { D -= 3; add("D", `위아래로 붙어 놓인 넓은 상자 사이 간격이 다름(${[...new Set(gs)].join(" · ")}px — 051252 새5)`, p.stackGaps.map((x) => `${x.a} ↔ ${x.b} ${x.gap}px`)); }
+  for (const x of p.rightShort ?? []) { D -= 3; add("D", `넓은 상자 오른쪽 끝이 다른 상자보다 ${x.max - x.right}px 짧음(051252 새6)`, [x.sel]); }
+  if (narrow && p.stickArea && p.stickArea.px > p.stickArea.limit) { F = Math.max(0, F - 5); add("F", `좁은 폭에서 굴려도 위에 붙어 남는 높이 ${p.stickArea.px}px(허용 = 위 띠 + 한 줄 ${p.stickArea.limit}px — 051252 새7)`, p.stickArea.what); }
+  if (narrow && kind === "넣는") for (const x of p.inputLate ?? []) { D -= 5; add("D", `옆으로 밀리는 넣는 표의 첫 화면에 넣는 칸이 없음(보이는 칸 ${x.seen.join(" · ")} — 051252 새9)`, [x.sel]); }
+  for (const x of p.cardRows ?? []) { A = Math.max(0, A - 2); add("A", `나란한 카드(${x.cls})의 줄 짜임이 다름(051252 새10)`, [x.sel, ...x.rows]); }
   D = Math.max(0, D);
   // 즉시 불합격
   if (p.overflowX > 1) instant.push(`가로 넘침 ${p.overflowX}px`);
