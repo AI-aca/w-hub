@@ -102,15 +102,14 @@ Deno.test({ name: "이번 주(weekSheet): 명단 = 그 수업 날 그 반 · 옮
   eq((await W("viewer", "weekSheet", { term_id: I.term, class_id: I.A, subject_id: 999999, week_id: I.w1 })).status, 400, "이 과정 과목 아님");
 }});
 
-Deno.test({ name: "저장: 적극성 A~C · 태도 0/1 · 그 수업 날 그 반 학생만 · 붙여넣기도 같은 명단(휴회 뺌)", ...opts, fn: async () => {
+Deno.test({ name: "저장: 적극성 A~C · 태도 0/1 · 칸 하나는 과정 수강생 · 붙여넣기는 그 수업 날 그 반 명단(휴회 뺌)", ...opts, fn: async () => {
   eq(ok200(await rec("tch", I.s1, I.A, I.가, "act_g", "A")).value, "A");
   eq((await rec("tch", I.s1, I.A, I.가, "act_g", "D")).status, 400, "적극성은 A~C");
   eq(ok200(await rec("tch", I.s1, I.A, I.나, "beh", 1)).value, 1);
   for (const v of [2, 0.5, -1]) eq((await rec("tch", I.s1, I.A, I.나, "beh", v)).status, 400, `태도 ${v}`);
   eq(ok200(await rec("tch", I.s1, I.A, I.나, "beh", 0)).value, 0, "0 은 받음");
   ok200(await rec("tch", I.s1, I.A, I.나, "beh", 1));
-  const no = await rec("owner", I.s1, I.A, I.라, "att", "지각");
-  eq([no.status, no.json.code], [400, "not_in_class"], "09-05 에 라는 A반이 아님");
+  ok200(await rec("owner", I.s1, I.A, I.라, "att", "지각")); // 칸 하나 저장은 옛 규칙(과정 수강생이면 받음) — 그날 명단으로 막는 것은 붙여넣기만
   ok200(await rec("owner", I.s1, I.B, I.라, "att", "지각"));
   ok200(await rec("owner", I.s2, I.A, I.라, "act_g", "C"));
   eq(ok200(await W("tch", "recordSave", { session_id: I.s1, class_id: I.A, student_id: I.가, field: "act_g", value: "B", from: "A" })).value, "B", "from 확인도 적극성에");
