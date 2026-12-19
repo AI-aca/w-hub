@@ -93,8 +93,10 @@ test("화면 점수표 측정", async ({ page, request }) => {
       const probe = { ...await page.evaluate(uiProbe), ...await page.evaluate(uiProbe2), ...await page.evaluate(uiProbe3), stuckGap: gap }; // 둘째 묶음(ui_probe2 — 총괄 12-19 H1~P6)
       // 안내류 단추(안내·도움·사용법)가 여는 것: 눌러서 열린 창의 제목(또는 바뀐 주소)을 적고 닫는다 — 글자만 다른 같은 기능을 찾음(B)
       const helps: { zone: string; text: string; opens: string }[] = [];
+      // 주소가 창을 여는 화면(생기부 보기 ?v=… 등): 창이 열린 채면 창 밖은 눌리지 않아(모달) 누르는 점검(안내 · 지우기 · 더 보기 · 접기)을 건너뜀 — 창 안은 probe 가 잰다
+      const modal = await page.locator("dialog[open]").count() > 0;
       const hs = page.locator("header.top :is(a,button), aside.side :is(a,button), main .head :is(a,button)").filter({ hasText: /안내|도움|사용법/ });
-      for (let i = 0; i < await hs.count(); i++) {
+      for (let i = 0; !modal && i < await hs.count(); i++) {
         const b = hs.nth(i);
         if (!(await b.isVisible())) continue;
         const text = (await b.innerText()).trim(), zone = await b.evaluate((e) => e.closest("header.top") ? "top" : e.closest("aside.side") ? "side" : "head");
@@ -122,7 +124,7 @@ test("화면 점수표 측정", async ({ page, request }) => {
       // 지우는 동작을 누르면 묻는가(C): 처음 보이는 지우는 단추를 눌러 확인 창(dialog) 또는 브라우저 확인이 뜨는지 보고 취소
       let delAsk: { sel: string; asked: boolean; how: string } | null = null;
       const del = page.locator("main :is(button, a[href]):not([disabled])").filter({ hasText: /(삭제|지우기|없애기)\s*$/ }).first();
-      if (await del.count() && await del.isVisible()) {
+      if (!modal && await del.count() && await del.isVisible()) {
         let how = "";
         const onDlg = (d: { dismiss: () => Promise<void> }) => { how = "브라우저 확인"; void d.dismiss(); };
         page.once("dialog", onDlg);
@@ -146,7 +148,7 @@ test("화면 점수표 측정", async ({ page, request }) => {
       await side("header.top nav.menu", "menu");
       await side("main .gridwrap", "side");
       const more = page.locator("main button.hr-more[aria-expanded=false]").first();
-      if (await more.count() && await more.isVisible()) {
+      if (!modal && await more.count() && await more.isVisible()) {
         await more.click();
         await page.waitForTimeout(400);
         await page.mouse.move(-10, -10); // 펼친 사진에 마우스 올림 꼴이 남지 않게
@@ -161,7 +163,7 @@ test("화면 점수표 측정", async ({ page, request }) => {
       }
       // 왼쪽 목록을 접은 화면(총괄 061139 — 요구 19 · 20): 넓은 폭에서 접기 단추가 있으면 접고 찍은 뒤 다시 펼침
       const tog = page.locator("aside.side button.tog").first();
-      if (w > 767 && await tog.count() && await tog.isVisible()) {
+      if (!modal && w > 767 && await tog.count() && await tog.isVisible()) {
         await tog.click();
         await page.waitForTimeout(400);
         await page.mouse.move(-10, -10);
