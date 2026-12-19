@@ -90,34 +90,37 @@ test("영역을 켜면: 내신 첫 화면(조건 줄 = 센터·학년도·과목
   await expect.poll(() => decodeURIComponent(page.url())).toMatch(/[?&]s=수학/);
   const kpis = page.locator(".kpis");
   await expect(kpis).toContainText("응시3명");
-  await expect(kpis).toContainText("입력 4명");
+  await expect(kpis).toContainText("통계에서 뺀 줄 1줄"); // 줄 4 · 응시 3(항목 117: '입력 n명' 대신 통계에서 뺀 줄 수 — 같은 수 두 번 없게)
   await expect(kpis).toContainText("평균91.2"); // (100+92.5+81)/3 = 91.1666 → 원본 f1 = 91.2 (특강신청 95 는 빠짐, C-03)
   await expect(kpis).toContainText("만점1명");
   await expect(kpis).toContainText("90점 이상2명");
   await expect(kpis).toContainText("66.7%");
-  const t = page.getByRole("table", { name: "내신 성적" });
+  // 중·고 줄이 같이 있으면 표가 중학교 · 고등학교 두 덩이(항목 117 총괄 12-19) — 두 표를 합쳐 셈, 고등 열은 고등학교 표에만
+  const t = page.locator('table[aria-label^="내신 성적"]');
   await expect(t.locator("tbody tr[data-row]")).toHaveCount(4);
-  await expect(t).toContainText("90점대");
-  await expect(t).toContainText("특강신청");
-  await expect(t.locator("thead")).toContainText("상세 과목");
+  await expect(page.locator(".content")).toContainText("90점대");
+  await expect(page.locator(".content")).toContainText("특강신청");
+  await expect(page.getByRole("table", { name: "내신 성적 고등학교" }).locator("thead")).toContainText("상세 과목");
   const ex = cond(page, "시험");
   await expect(ex.getByRole("button", { name: "1학기 중간" })).toHaveAttribute("aria-pressed", "true");
   await expect(ex.getByRole("button", { name: "1학기 중간" })).toHaveAttribute("title", "4명"); // 기록이 있는 시험 표시
   await shot(page, "63_내신_첫화면_요약과줄");
   await ex.getByRole("button", { name: "2학기 기말" }).click();
   await expect(page.locator(".main")).toContainText("이 시험에 입력된 성적이 없습니다");
-  await cond(page, "과목").getByRole("button", { name: "과학" }).click();
+  await page.getByRole("group", { name: "조건" }).getByLabel("과목").selectOption("과학"); // 과목은 고르기 칸(항목 117 — 시험만 늘 보이는 탭)
   await expect(page.locator(".main h1")).toHaveText("성적 입력");
   await expect.poll(() => decodeURIComponent(page.url())).toMatch(/[?&]e=2-기말/);
   await expect.poll(() => decodeURIComponent(page.url())).toMatch(/[?&]s=과학/);
   // 같은 메뉴 안에서 화면을 옮겨도 고른 조건이 이어진다
   await nav(page).getByRole("link", { name: "성적 통계", exact: true }).click();
   await expect(cond(page, "시험").getByRole("button", { name: "2학기 기말" })).toHaveAttribute("aria-pressed", "true");
-  await expect(cond(page, "과목").getByRole("button", { name: "과학" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("group", { name: "조건" }).getByLabel("과목")).toHaveValue("과학");
   // 새로 열어도(주소 그대로) 풀리지 않는다
   await page.reload();
   await expect(page.locator(".cond-v")).toContainText(`${year}학년도 · 과학`); // 무엇을 보는지는 조건 줄 요약(제목은 화면 이름)
-  await expect(page.locator(".cond-v")).toContainText("2학기 기말");
+  // 시험은 요약 글이 아니라 늘 보이는 시험 탭에(요약에 두 번 적지 않음 — 항목 117 총괄 12-19 P5)
+  await expect(page.locator(".cond-v")).not.toContainText("2학기 기말");
+  await expect(cond(page, "시험").getByRole("button", { name: "2학기 기말" })).toHaveAttribute("aria-pressed", "true");
   await page.locator("nav.menu").getByRole("link", { name: "모의고사" }).click();
   await expect(page.locator(".main")).toContainText("학년도 시험이 없습니다");
 });
@@ -126,9 +129,9 @@ test("센터 범위(소라만)·내신만 있는 계정·학생 탭 '내신' 구
   await open(page, "ns-sadm@test.kr", "/#/weiz/naesin");
   await expect(page.locator("nav.menu")).not.toContainText("모의고사"); // 모의고사 권한이 없으면 메뉴 없음
   await expect(page.locator(".cond-v")).toContainText("수학");
-  await expect(page.locator(".cond-v")).toContainText("중간");
+  await expect(cond(page, "시험").getByRole("button", { name: "1학기 중간" })).toHaveAttribute("aria-pressed", "true"); // 시험은 요약이 아니라 늘 보이는 시험 탭(항목 117 P5)
   await expect(page.getByLabel("센터")).toHaveCount(0); // 볼 수 있는 센터가 하나면 고르기 없음
-  await expect(page.getByRole("table", { name: "내신 성적" }).locator("tbody tr[data-row]")).toHaveCount(4);
+  await expect(page.locator('table[aria-label^="내신 성적"]').locator("tbody tr[data-row]")).toHaveCount(4);
   await shot(page, "64_내신_소라만계정");
   await page.goto("/#/weiz/students");
   const pick = page.getByRole("combobox", { name: "구분" });
@@ -141,7 +144,7 @@ test("센터 범위(소라만)·내신만 있는 계정·학생 탭 '내신' 구
 test("작업공간 B: 센터 고르기 없이 영어 과목", async ({ page }) => {
   await open(page, "owner@test.kr", "/#/yonsei/naesin");
   await expect(page.getByLabel("센터")).toHaveCount(0);
-  await expect(cond(page, "과목").getByRole("button", { name: "영어" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "조건" }).getByLabel("과목")).toHaveValue("영어");
   await expect(page.locator(".cond-v")).toContainText("영어");
   await expect(page.locator(".main")).toContainText("이 시험에 입력된 성적이 없습니다");
   await shot(page, "66_내신_작업공간 B_센터고르기없음");
@@ -155,18 +158,19 @@ test("좁은 화면(1100px 아래): 펼친 왼쪽에서 화면을 고르면 왼�
   await expect(page.locator("aside.side.over")).toHaveCount(1);
   await nav(page).getByRole("link", { name: "성적 통계", exact: true }).click();
   await expect(page.locator(".main h1")).toHaveText("성적 통계");
-  await expect(page.locator(".main .crumb")).toHaveText("내신"); // 기출 분석이 꺼져 있어 묶음이 하나 → 경로 = 위 메뉴 이름
+  await expect(page.locator(".main .crumb")).toHaveCount(0); // 왼쪽 화면 목록이 있는 화면은 경로 글을 두지 않음(총괄 결정 12-19 — 위 띠·왼쪽 목록이 자리를 알림)
   await expect(page.locator("aside.side.mini")).toHaveCount(1);
   await shot(page, "67_내신_좁은화면_화면고르면_왼쪽닫힘");
   await nav(page).getByRole("link", { name: "성적 입력", exact: true }).click();
   await cond(page, "시험").getByRole("button", { name: "1학기 기말" }).click();
-  await expect(page.locator(".cond-v")).toContainText("1학기 기말");
-  await cond(page, "학년").getByRole("button", { name: "1학년" }).click();
-  await expect(cond(page, "학년").getByRole("button", { name: "1학년" })).toHaveAttribute("aria-pressed", "true");
+  await expect(cond(page, "시험").getByRole("button", { name: "1학기 기말" })).toHaveAttribute("aria-pressed", "true"); // 시험은 요약 글이 아니라 탭에(P5)
+  const gr = page.getByRole("group", { name: "조건" }).getByLabel("학년", { exact: true }); // 학년은 고르기 칸(항목 117 — 시험만 늘 보이는 탭)
+  await gr.selectOption({ label: "1학년" });
+  await expect(gr.locator("option:checked")).toHaveText("1학년");
   // 넓은 화면에서는 왼쪽이 펼쳐진 채
   await page.setViewportSize({ width: 1360, height: 860 });
   await cond(page, "시험").getByRole("button", { name: "2학기 중간" }).click();
-  await expect(page.locator(".cond-v")).toContainText("2학기 중간");
+  await expect(cond(page, "시험").getByRole("button", { name: "2학기 중간" })).toHaveAttribute("aria-pressed", "true"); // 시험은 요약 글이 아니라 탭에(P5)
   await expect(page.locator("aside.side.mini")).toHaveCount(0);
 });
 

@@ -33,7 +33,7 @@
 .brand-past summary{cursor:pointer}
 .brand-past .brand-grid{margin-top:var(--sp-2)}
 .bpv{display:flex;align-items:center;justify-content:center;gap:var(--sp-2);min-height:72px;border-radius:var(--r-m);padding:var(--sp-2);overflow:hidden}
-.bpv-top{background:var(--brand);color:var(--on-brand);justify-content:flex-start;min-height:56px;font-weight:700}
+.bpv-top{background:var(--panel);border:1px solid var(--line);color:var(--head);justify-content:flex-start;min-height:56px;font-weight:700} /* 위 띠가 흰 바탕(frame.css) — 미리보기도 같은 바탕 */
 .bpv-top img{display:block;max-height:30px;max-width:120px;width:auto;height:auto;object-fit:contain}
 .bpv-doc{background:var(--panel);border:1px solid var(--line2);min-height:120px}
 .bpv-doc img{display:block;max-height:96px;max-width:100%;width:auto;height:auto;object-fit:contain}
