@@ -145,7 +145,7 @@ export function uiProbe(): ProbeOut {
     const head = t.tHead?.rows[t.tHead.rows.length - 1] ?? t.rows[0], noHead = !t.tHead; // 머리 없는 표는 첫 줄을 머리로(총괄 msg_b2348ac9fcb9 2)
     if (!head) continue;
     const span = (r: HTMLTableRowElement) => [...r.cells].reduce((a, c) => a + c.colSpan, 0), n = span(head), all = [...t.tBodies].flatMap((b) => [...b.rows]).filter((r) => r !== head && vis(r));
-    const body = all.filter((r) => span(r) === n), skipped = all.length - body.length; // 칸 수는 colspan 을 펼쳐 셈 — 거른 줄 수도 남김
+    const body = all.filter((r) => span(r) === n && (n < 2 || r.cells.length > 1)), skipped = all.length - body.length; // 칸 수는 colspan 을 펼쳐 셈(한 칸이 줄 전체인 묶음 줄은 뺌) — 거른 줄 수도 남김
     const cellAt = (r: HTMLTableRowElement, i: number) => { let k = 0; for (const c of r.cells) { k += c.colSpan; if (k > i) return c; } return r.cells[r.cells.length - 1]; };
     const vByCol: number[] = Array(n).fill(0), vNeed: number[] = Array(n).fill(0); // 칸마다 오른쪽 세로 선이 있는 줄 수 · 그 자리가 칸 사이인 줄 수(합친 칸 속은 뺌 — 3)
     const cols = [];
