@@ -58,13 +58,14 @@ const opts = { sanitizeOps: false, sanitizeResources: false };
 const TABLE = JSON.parse(await Deno.readTextFile(new URL("../../docs/점수/권한표.json", import.meta.url)));
 const BATCH = Number(Deno.env.get("PERM_BATCH") ?? "1");
 const OUT = Deno.env.get("PERM_OUT") ?? "";
-const ROWS = (TABLE.rows as J[]).filter((r) => r.batch === BATCH);
+// 묶음 9 = 묶음 1 동작(내신 · 기출 분석 · 학생)을 작업공간 B 에서
+const ROWS = (TABLE.rows as J[]).filter((r) => r.batch === (BATCH === 9 ? 1 : BATCH));
 /** 잴 작업공간: 묶음 6 부터는 작업공간 B. 다른 작업공간 열(ows)은 그 반대쪽 관리 */
 const WS = BATCH >= 6 ? "yonsei" : "weiz", OWS = WS === "weiz" ? "yonsei" : "weiz";
 const SUBS = BATCH === 1 ? (TABLE.subs as J[]) : [];
 const T: Record<string, string> = {}, C: Record<string, number> = {}, S: J = {};
-const W = (who: string, action: string, b: J = {}, ws = "weiz") => call({ action, token: T[who === "owner" ? "own" : who], ws, ...b });
-const world = naesinWorld({ W, sql, C, store });
+const W = (who: string, action: string, b: J = {}, ws = BATCH === 9 ? "yonsei" : "weiz") => call({ action, token: T[who === "owner" ? "own" : who], ws, ...b });
+const world = naesinWorld({ W, sql, C, store, ws: BATCH === 9 ? "yonsei" : "weiz", ows: BATCH === 9 ? "weiz" : "yonsei" });
 const MARK = "권한표가상학생"; // 이 센터(센터 1)에만 둔 가상 학생 이름 — 다른 센터 계정 응답에 보이면 섞인 것
 const adm = admWorld({ W, sql, S, C, mark: MARK }); // 입시(묶음 4): 이 센터 가상 입시 자료 · 동작별 요청 모양(학생 이름은 모두 MARK 로 시작)
 const leaks = (r: R) => world.leaks(r).concat(JSON.stringify(r.json).includes(MARK) ? [MARK] : []);
@@ -144,6 +145,8 @@ Deno.test({ name: "준비: 잴 작업공간 영역 모두 켜기 · 계정 · �
   const s = await call({ action: "studentSave", token: T.own, ws: WS, name: MARK, center_id: C.A, school_name: "가상중학교" });
   ok(s.status === 200, `가상 학생 ${JSON.stringify(s.json)}`);
   S.stu = s.json.id; S.ver = s.json.ver;
+  // 묶음 9(작업공간 B): 가상 자료의 과목(수학)을 이 작업공간의 AI 분석 대상 과목으로(시험 DB) — 작업공간 B 의 대상 과목 설정과 무관하게 권한 문만 재려고
+  if (BATCH === 9) await sql`insert into exam_analysis.ai_settings (workspace_id, subjects) values (${WS}, '["수학"]'::jsonb) on conflict (workspace_id) do update set subjects = excluded.subjects`;
   if (ROWS.some((r) => /^(naesin|analysis)\//.test(r.mod)) || SUBS.length) await world.setup();
   if (BATCH === 4) { // 입시: 이 센터 가상 학생을 입시(작업공간 A 구분)에 등록
     const t = await call({ action: "studentTrackSave", token: T.own, ws: "weiz", student_id: S.stu, school_year: 2028 });
@@ -169,11 +172,13 @@ Deno.test({ name: "준비: 잴 작업공간 영역 모두 켜기 · 계정 · �
   }
 }});
 
+/** 이 묶음에서의 기대값: 작업공간 A 전용 동작(표의 wsOnly)을 작업공간 B 로 부르면 모든 계정이 막힘 */
+const wantOf = (r: J, c: string): string => WS !== "weiz" && r.wsOnly === "A" ? "막힘(작업공간 A 전용)" : r.expect[c] as string;
 const ROLE_COLS = ["own", "adm", "ed", "vw", "none", "pend", "ows"];
 const res: J[] = [];
 Deno.test({ name: `표 묶음 ${BATCH}: 동작 × 계정 7열(작업공간만 주고 부름)`, ...opts, fn: async () => {
   for (const r of ROWS.filter((x) => !x.special)) for (const c of ROLE_COLS) {
-    const want = r.expect[c] as string;
+    const want = wantOf(r, c);
     const got = await call({ action: r.action, token: T[c], ws: WS });
     const blocked = got.status === 401 || got.status === 403;
     res.push({ action: r.action, col: c, want, status: got.status, code: got.json.code ?? null, ok: want.startsWith("막힘") ? blocked : want.startsWith("열림") ? !blocked : false, measured: want.startsWith("막힘") || want.startsWith("열림") });
@@ -189,7 +194,7 @@ Deno.test({ name: `표 묶음 ${BATCH}: 다른 센터 열(+ 이 센터 관리자
   const ocRes = new Map<string, J>();
   for (const name of order) {
     const r = ROWS.find((x) => x.action === name)!;
-    const want = r.expect.oc as string, sp = specs.get(name);
+    const want = wantOf(r, "oc"), sp = specs.get(name);
     if (want.startsWith("열림(영역이 센터를 안 씀)")) { // 계정에 센터를 고를 수 없는 영역 — 다른 센터 계정도 그 영역 관리자와 같아야 함(작업공간만 주고 부름)
       const got = await call({ action: name, token: T.oc, ws: WS });
       const blocked = got.status === 401 || got.status === 403;
@@ -217,6 +222,7 @@ Deno.test({ name: `표 묶음 ${BATCH}: 다른 센터 열(+ 이 센터 관리자
     const r = ROWS.find((x) => x.action === name)!;
     const sp = specs.get(name), mk = sp ? sp.body : STUDENT_BODY[name] ?? (BATCH >= 4 ? autoBody(r.fields ?? [], name) : undefined), o = ocRes.get(name)!;
     if (!mk || o.noCtl) { res.push(o); continue; }
+    if (String(o.want).startsWith("막힘(작업공간 A 전용)")) { res.push({ ...o, ctl: "작업공간 A 전용 — 대조 없음(원장도 막힘은 계정 열에서 잼)" }); continue; }
     const wideCtl = sp?.ctl === "owner" || r.center === "공통" || r.center === false; // 작업공간 공통 · 센터 범위가 아닌 동작의 대조는 원장(센터 한정 관리자는 공통을 못 고침)
     const ctlTok = wideCtl ? T.own : T.ctl;
     const ctl = await call({ action: name, token: ctlTok, ws: WS, ...(await mk()) });
@@ -460,9 +466,10 @@ Deno.test({ name: `표 묶음 ${BATCH}: 영역이 꺼져 있을 때`, ignore: BA
   const areas = [...new Set(rows.flatMap((r) => /^area:([^:]+):/.exec(r.who)![1].split("|")))];
   await sql`update core.workspace_areas set ready = false where workspace_id = ${WS} and area = any(${areas})`;
   try {
-    for (const r of rows) for (const [col, want] of [["adm", "막힘(403 area_closed)"], ["own", "열림"]] as const) {
+    for (const r of rows) for (const [col, want0] of [["adm", "막힘(403 area_closed)"], ["own", "열림"]] as const) {
+      const want = col === "own" && r.wsOnly === "A" && WS !== "weiz" ? "막힘(작업공간 A 전용)" : want0;
       const got = await call({ action: r.action, token: T[col], ws: WS });
-      const okk = col === "adm" ? got.status === 403 && got.json.code === "area_closed" : got.status !== 401 && got.status !== 403;
+      const okk = col === "adm" ? got.status === 403 && got.json.code === "area_closed" : want.startsWith("막힘") ? got.status === 403 : got.status !== 401 && got.status !== 403;
       res.push({ action: `${r.action}[영역 꺼짐]`, col, want, status: got.status, said: `${got.status}${got.json.code ? " " + got.json.code : ""}`, ok: okk, measured: true });
     }
   } finally { await sql`update core.workspace_areas set ready = true where workspace_id = ${WS} and area = any(${areas})`; }

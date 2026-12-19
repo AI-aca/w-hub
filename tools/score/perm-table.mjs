@@ -82,6 +82,17 @@ function helpersOf(path) {
   helperCache.set(path, names);
   return names;
 }
+// 작업공간 A 전용: 정의 구간에 있거나, 같은 파일의 함수(한 단계)가 그것을 하고 정의 구간이 그 함수를 부르면
+const WS_A_RE = /ws !== HOMEPAGE_WS|onlyWeizAdm\(/;
+function wsOnlyA(s, path) {
+  if (WS_A_RE.test(s)) return true;
+  const t = fileText.get(path) ?? "";
+  for (const m of t.matchAll(/(?:async )?function (\w+)\s*\(/g)) {
+    const body = t.slice(m.index, t.indexOf("\n}", m.index) + 2);
+    if (WS_A_RE.test(body) && new RegExp(`\\b${m[1]}\\(`).test(s)) return true;
+  }
+  return false;
+}
 const centerish = (s, path) => CENTER_RE.test(s) || [...helpersOf(path)].some((n) => new RegExp(`\\b${n}\\(`).test(s));
 
 function expect(who, col, center, stuLink = false) {
@@ -268,7 +279,9 @@ for (const a of [...tg.actions].sort((x, y) => x.name.localeCompare(y.name))) {
   const pn = PROSE[a.name]?.need;
   const docWho = batchOf(a.mod, s) >= DOC_FIRST_BATCH && pn && m && pn !== m[2] && !KEEP_CODE[a.name] ? a.who.replace(/:\w+$/, ":" + pn) : null; // 문서 단계로 바꾼 선언
   rows.push({
-    action: a.name, who: a.who, docWho, orig: ORIG[a.name] ?? null, mod: a.mod, src: a.src, fields: a.fields, batch: batchOf(a.mod, s), center: centerAny, centerCode: center, spec: sp ? `${SPEC_FILE}:${sp.line} ${sp.need}/${sp.scope}` : null,
+    action: a.name, who: a.who, docWho, orig: ORIG[a.name] ?? null,
+    // 작업공간 A 에서만 쓰는 동작(코드 정의 구간 · 도움 함수에 'ws !== HOMEPAGE_WS'(홈페이지 보내기) 또는 onlyWeizAdm(입시 400점 진단 등)) — 작업공간 B 로 부르면 원장도 막힘
+    wsOnly: wsOnlyA(s, a.src) ? "A" : null, mod: a.mod, src: a.src, fields: a.fields, batch: batchOf(a.mod, s), center: centerAny, centerCode: center, spec: sp ? `${SPEC_FILE}:${sp.line} ${sp.need}/${sp.scope}` : null,
     expect: Object.fromEntries(COLS.map((c) => [c.id, OVERRIDE[a.name]?.[c.id] ?? expect(docWho ?? a.who, c, centerAny, /^stu[A-Z]/.test(a.name))])),
     special: SPECIAL[a.name] ?? null,
     override: OVERRIDE[a.name] ?? null,
@@ -308,6 +321,8 @@ const md = [
   "- 셋째 출처: 기존 시험 tests/server/naesin_access_test.ts 의 SPECS(손으로 적은 need · scope). 다른 센터 열은 코드 · 문서 · 기존 시험 중 하나라도 센터 범위라 하면 '센터 자료 막힘'.",
   "",
 ];
+// 묶음 9 = 묶음 1 동작을 작업공간 B 에서 다시 잼(표 줄은 묶음 1 과 같음 — 아래에 다른 점만)
+const B9 = rows.filter((r) => r.batch === 1);
 for (const [b, label] of BATCHES) {
   const br = rows.filter((r) => r.batch === b);
   md.push(`## 묶음 ${b} — ${label} (${br.length} 동작)`, "",
@@ -349,6 +364,11 @@ for (const [b, label] of BATCHES) {
     ...(br.some((r) => r.diffs.length) ? br.filter((r) => r.diffs.length).flatMap((r) => r.diffs.map((d) => `- ${r.action}: ${d.replace(/\|/g, "/")}`)) : ["- 없음"]), "",
     `- 문서에 권한 글이 없는 동작: ${br.filter((r) => !r.docs.length).map((r) => r.action).join(" · ") || "없음"}`, "");
 }
+md.push(`## 묶음 9 — 작업공간 B 내신 · 기출 분석 · 학생 (${B9.length} 동작 — 묶음 1 표를 작업공간 B 에서)`, "",
+  "- 계정 열 · 다른 센터 열 · 영역 꺼짐 칸을 묶음 1 표 그대로 작업공간 B 에서 잰다. 다른 작업공간 열 = 작업공간 A 관리, 다른 센터 = 시험 DB 에만 둔 작업공간 B 가상 센터 둘째.",
+  "- 작업공간 A 전용 동작(코드 'ws !== HOMEPAGE_WS' — 홈페이지 보내기): " + B9.filter((r) => r.wsOnly).map((r) => r.action).join(" · ") + " → 작업공간 B 로 부르면 원장까지 모두 막힘(403).",
+  "- 가상 자료의 과목(수학)을 시험 DB 에서 작업공간 B 의 AI 분석 대상 과목으로 둠(exam_analysis.ai_settings) — 대상 과목 설정과 무관하게 권한 문만 재려고.",
+  "- 학생 탭 조회 묶음별 칸(묶음 1 의 SUBS)은 작업공간 B 에서 재지 않음(문서 학생화면_탭_조회.md 의 입시 묶음은 작업공간 A 만).", "");
 md.push(`## 아직 안 한 묶음 (${rows.length - done.length} 동작) — 표 값은 docs/점수/권한표.json, 문서 대조는 그 묶음을 할 때`, "");
 writeFileSync(resolve(ROOT, "docs/점수/권한표.md"), md.join("\n"));
 for (const [b] of BATCHES) { const br = rows.filter((r) => r.batch === b); console.log(`권한 표 묶음 ${b}: 동작 ${br.length} · 문서와 다른 곳 ${br.reduce((n, r) => n + r.diffs.length, 0)} · 문서 없는 동작 ${br.filter((r) => !r.docs.length).length}`); }

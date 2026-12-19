@@ -6,9 +6,10 @@
 import { deepStrictEqual } from "node:assert";
 type J = Record<string, any>;
 type R = { status: number; json: J };
-export interface World { W: (who: string, action: string, b?: J, ws?: string) => Promise<R>; sql: any; C: Record<string, number>; store: { files: Map<string, Uint8Array> } }
+export interface World { W: (who: string, action: string, b?: J, ws?: string) => Promise<R>; sql: any; C: Record<string, number>; store: { files: Map<string, Uint8Array> }; ws?: string; ows?: string }
 
-export function naesinWorld({ W, sql, C, store }: World) {
+// ws = 잴 작업공간(이 센터 C.A · 다른 센터 C.B 가 있는 곳), ows = 다른 작업공간(C.Y). 원본 시험은 작업공간 A 만 — 묶음 9(작업공간 B)에서 바꿔 부름
+export function naesinWorld({ W, sql, C, store, ws = "weiz", ows = "yonsei" }: World) {
   const ok200 = (r: R, m = "") => { deepStrictEqual(r.status, 200, `${m} ${JSON.stringify(r.json)}`); return r.json; };
   const Y = 2026;
   const MARK = ["접근소라중", "가상표가", "접근표메모", "접근표총평", "접근표문항", "접근표노트", "접근표코드"];
@@ -118,16 +119,16 @@ export function naesinWorld({ W, sql, C, store }: World) {
     await sql`insert into core.settings (key, value) values ('gemini_key', '"access-test-key"'::jsonb), ('gemini_model', '"access-test-model"'::jsonb)
       on conflict (key) do update set value = excluded.value`;
     for (const k of ["common", "orient", "read", "analyze_basic", "summary"]) {
-      await sql`insert into ai.prompts (workspace_id, area, key, version, content, created_by) values ('weiz', 'exam_analysis', ${k}, 1, '가상 지시문', 'owner@test.kr')`;
+      await sql`insert into ai.prompts (workspace_id, area, key, version, content, created_by) values (${ws}, 'exam_analysis', ${k}, 1, '가상 지시문', 'owner@test.kr')`;
     }
     const draft = { questions: [{ no: "1", form: "", source: "", qtype: "", unit: "", difficulty: "", variant: "", content: "통제 문항", note: "" }], comment: "", author: "" };
     const all = ["school", "year", "grade", "semester", "period", "subject"];
     const meta = { mismatch: true, blocked: false, unknown: [], fields: Object.fromEntries(all.map((f) => [f, f === "year" ? { state: "mismatch", cur: Y, sheet: Y + 1, text: "" } : { state: "match", cur: "", sheet: null, text: "" }])) };
     const mk = async (grade: number, semester: number, period: string, status: string, o: { draft?: boolean; meta?: boolean; page?: string } = {}) => {
       const [r] = await sql`insert into exam_analysis.ai_runs (workspace_id, school_id, school_year, subject, grade, semester, period, picked, status, draft, draft_ver, meta_check, created_by)
-        values ('weiz', ${S.school}, ${Y}, '수학', ${grade}, ${semester}, ${period}, '{}'::jsonb, ${status}, ${o.draft ? sql.json(draft) : null}, ${o.draft ? 1 : 0},
+        values (${ws}, ${S.school}, ${Y}, '수학', ${grade}, ${semester}, ${period}, '{}'::jsonb, ${status}, ${o.draft ? sql.json(draft) : null}, ${o.draft ? 1 : 0},
                 ${o.meta ? sql.json(meta) : null}, 'owner@test.kr') returning id::int as id`;
-      const src = `weiz/${r.id}/src/1.pdf`, th = `weiz/${r.id}/page/1_t.jpg`, im = `weiz/${r.id}/page/1.jpg`;
+      const src = `${ws}/${r.id}/src/1.pdf`, th = `${ws}/${r.id}/page/1_t.jpg`, im = `${ws}/${r.id}/page/1.jpg`;
       const [f] = await sql`insert into exam_analysis.ai_files (run_id, seq, kind, storage_bucket, storage_path) values (${r.id}, 1, 'pdf', 'exam-papers', ${src}) returning id`;
       await sql`insert into exam_analysis.ai_pages (run_id, file_id, seq, page_key, thumb_path, image_path, status) values (${r.id}, ${f.id}, 1, 'f1p1', ${th}, ${im}, ${o.page ?? "pending"})`;
       store.files.set(`exam-papers/${src}`, new TextEncoder().encode("%PDF-1.4 가상"));
@@ -146,9 +147,9 @@ export function naesinWorld({ W, sql, C, store }: World) {
   async function setup() {
     ok200(await W("owner", "naesinSubjectSave", { center_id: C.A, name: "수학", layout: "basic" }));
     ok200(await W("owner", "naesinSubjectSave", { center_id: C.B, name: "수학", layout: "basic" }));
-    ok200(await W("owner", "naesinSubjectSave", { center_id: C.Y, name: "수학", layout: "basic" }, "yonsei"));
-    for (const [ws, c, n] of [["weiz", C.A, "접근소라중"], ["weiz", C.B, "접근다래중"], ["yonsei", C.Y, "접근별빛중"]] as [string, number, string][]) {
-      const [s] = await sql`insert into org.schools (workspace_id, center_id, name, level, sort) values (${ws}, ${c}, ${n}, '중', 1) returning id::int as id`;
+    ok200(await W("owner", "naesinSubjectSave", { center_id: C.Y, name: "수학", layout: "basic" }, ows));
+    for (const [w, c, n] of [[ws, C.A, "접근소라중"], [ws, C.B, "접근다래중"], [ows, C.Y, "접근별빛중"]] as [string, number, string][]) {
+      const [s] = await sql`insert into org.schools (workspace_id, center_id, name, level, sort) values (${w}, ${c}, ${n}, '중', 1) returning id::int as id`;
       if (c === C.A) S.school = s.id;
     }
     S.subject = (ok200(await W("owner", "naesinBoot", {})).subjects as J[]).find((s) => s.center_id === C.A && s.name === "수학")!.id;
