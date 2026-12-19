@@ -94,7 +94,7 @@ test("합격 사례(관리): 어디서 칸(초기·자동) · 제목 옆 전체 
   await expect(tabs(page).filter({ hasText: /^합격 사례$/ })).toHaveClass(/on/);
   // 틀(항목 117 화면 점수표): 머리 알약 없음(누르지 않는 채운 알약 — 총괄 msg_fc97057afaa7) · 센터는 제목 옆 이름만 · 주된 단추 없음(보기 전용 목록)
   await expect(page.locator(".head .hchips .chip")).toHaveCount(0);
-  await expect(page.locator(".head .hchips")).toHaveText("최종 합격이면 자동 등록"); // 머리 옆 한 마디만(표 위아래 긴 안내 없앰 — 총괄 msg_5dd1c7a93bf0 4)
+  await expect(page.locator(".head .hchips .hfacts")).toHaveText("최종 합격이면 자동 등록"); // 머리 옆 한 마디만(표 위아래 긴 안내 없앰 — 총괄 msg_5dd1c7a93bf0 4)
   await expect(page.locator(".side .adm-yr"), "보기 전용 목록은 왼쪽 위 입시 학년도 · 학생 등록 칸 없음(msg_5dd1c7a93bf0 3)").toHaveCount(0);
   await expect(page.locator(".head .hctr")).toHaveText("전체 센터");
   await expect(page.locator(".head .btn.pri")).toHaveCount(0);

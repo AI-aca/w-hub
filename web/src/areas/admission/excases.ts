@@ -154,6 +154,6 @@ export function exCasesMain(app: App): TemplateResult {
   // 센터: 작업공간 전체를 보는 화면이라 '전체 센터' 이름만(누르지 않음 — 한 센터 계정의 이름만 표시와 같은 모양, 총괄 msg_fc97057afaa7 3)
   if (d) fillNarrow("합격 사례", 3);
   // 머리 옆 한 마디(총괄 msg_5dd1c7a93bf0 4 — 표 위아래 긴 안내는 없앰, 자세한 것은 사용 안내 3절)
-  const sub = html`<span class="note">최종 합격이면 자동 등록</span>`;
+  const sub = html`<span class="hfacts">최종 합격이면 자동 등록</span>`;
   return html`${head({ title: "합격 사례", center: d ? undefined : centerPick({ name: "전체 센터" }), chips: sub, cond, actions })}<div class="content">${body}</div>`;
 }
