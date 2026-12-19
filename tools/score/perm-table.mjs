@@ -29,8 +29,8 @@ const COLS = [
 const RANK = { viewer: 1, editor: 2, admin: 3 };
 const WORD = { viewer: "열람", editor: "입력", admin: "관리" };
 
-/** 묶음(총괄 msg_8c969eba5be7 차례): 1 = 작업공간 A 내신(내신 성적 · 기출 분석) · 학생, 2 = 실전특강(수업 · 성적 실전특강) */
-const batchOf = (mod) => /^(naesin|analysis|students)\//.test(mod) ? 1 : /^(class|weekly)\//.test(mod) ? 2 : 0;
+/** 묶음(총괄 msg_8c969eba5be7 차례): 1 = 작업공간 A 내신(내신 성적 · 기출 분석) · 학생, 2 = 실전특강(수업 · 성적 실전특강), 3 = 모의고사 */
+const batchOf = (mod) => /^(naesin|analysis|students)\//.test(mod) ? 1 : /^(class|weekly)\//.test(mod) ? 2 : /^mock\//.test(mod) ? 3 : 0;
 
 // 영역이 센터를 쓰는지(core.workspace_areas.uses_centers — DB 선언, 마이그레이션의 넣는 줄에서 읽음). 쓰지 않는 영역은 계정에 센터를 고를 수 없다(areas/admin/actions.ts userSave)
 const usesCenters = new Map();
@@ -81,7 +81,7 @@ function expect(who, col, center) {
 }
 
 // 문서의 권한 칸: 표 머리에 '권한' 또는 '볼 수 있는 사람' 칸이 있는 표에서, 동작 칸의 `이름` 마다 그 칸 글
-const DOCS = ["docs/내신화면_서버.md", "docs/학생화면_탭_조회.md", "docs/실전특강화면_서버.md"];
+const DOCS = ["docs/내신화면_서버.md", "docs/학생화면_탭_조회.md", "docs/실전특강화면_서버.md", "docs/모의고사화면_서버.md"];
 const docSay = new Map(); // 동작 → [{ doc, line, text }]
 for (const d of DOCS) {
   const lines = readFileSync(resolve(ROOT, d), "utf8").split(/\r?\n/);
@@ -170,7 +170,7 @@ const TEACH = [
 const out = { made: "node tools/score/perm-table.mjs <targets.json>", targetsCommit: tg.commit, cols: COLS, rows, subs: SUBS, teach: TEACH };
 writeFileSync(resolve(ROOT, "docs/점수/권한표.json"), JSON.stringify(out, null, 1) + "\n");
 
-const BATCHES = [[1, "작업공간 A 내신(성적 · 기출 분석) · 학생"], [2, "실전특강(수업 · 성적 실전특강)"]];
+const BATCHES = [[1, "작업공간 A 내신(성적 · 기출 분석) · 학생"], [2, "실전특강(수업 · 성적 실전특강)"], [3, "모의고사"]];
 const done = rows.filter((r) => r.batch > 0);
 const md = [
   "# 서버 권한 표 — 동작 × 계정 (항목 171)",
@@ -179,7 +179,7 @@ const md = [
   "",
   "- 첫 벌은 서버 코드의 권한 선언(who)에서 뽑았다. 코드 값을 정답으로 치지 않는다 — 문서 권한 글과 다른 곳은 묶음마다 '문서와 다른 곳'에 따로 적는다.",
   "- 열림 = 권한 검사를 지나야 함(그 뒤 입력 오류 400 은 열림으로 침). 막힘 = 401 · 403. 센터 자료 막힘 · 섞임 없음 = 다른 센터 자료를 가리키면 403 · 404 이거나, 열려도(목록) 이 센터 자료가 응답에 없고 바뀌지 않음(센터 범위는 코드 정의 구간 · 그 구간이 부르는 같은 파일 도움 함수에 center 가 나오는지로 뽑음 — 첫 벌).",
-  "- 영역이 센터를 쓰지 않으면(core.workspace_areas.uses_centers = false — supabase/migrations/0001_core.sql · 0024) 계정에 센터를 고를 수 없어 다른 센터 열은 '열림(영역이 센터를 안 씀)'.",
+  "- 영역이 센터를 쓰지 않으면(core.workspace_areas.uses_centers = false — supabase/migrations/0001_core.sql · 0024) 계정에 센터를 고를 수 없어 다른 센터 열은 '열림(영역이 센터를 안 씀)'. 근거 글: docs/계획서.md 537줄 '센터 범위: 성적-내신·분석·입시·학생(센터별 보기)에 적용. 모의는 전체(결정 사항)' — 수업 · 성적-주말반테스트는 이 목록에 없음(따로 적은 결정 글은 못 찾음).",
   "- 문서: " + DOCS.join(" · ") + " 의 권한 칸. docs/품질_기준.md C1 은 계정 다섯으로 직접 부르라는 글뿐(동작별 권한 글 없음). 한 칸에 단계가 여럿인 글은 일꾼이 읽어 가름('일꾼이 읽음' 표시).",
   "- 셋째 출처: 기존 시험 tests/server/naesin_access_test.ts 의 SPECS(손으로 적은 need · scope). 다른 센터 열은 코드 · 문서 · 기존 시험 중 하나라도 센터 범위라 하면 '센터 자료 막힘'.",
   "",
