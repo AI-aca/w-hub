@@ -108,7 +108,11 @@ function calls(): [string, string, string, J, ((j: J) => unknown)?][] {
       out.push([`evalClass ${ti}-${c}`, "owner", "evalClass", { term_id: t, class_id: c }]);
       for (const k of [1, 2, 3]) out.push([`reportData ${ti}-${c}-${k}`, "owner", "reportData", { term_id: t, class_id: c, k }, oldWords]);
     }
+    out.push([`evalRounds ${ti}`, "owner", "evalRounds", { term_id: t }]);
+    for (const v of ["group", "mock"]) out.push([`evalResult ${ti} ${v}`, "owner", "evalResult", { term_id: t, view: v, class_id: w.classes[ti][0], rank_grp: "", on_date: ti ? "2025-05-01" : "2025-07-01" }]);
+    out.push([`evalResult ${ti} class`, "owner", "evalResult", { term_id: t, view: "class", class_id: w.classes[ti][1], on_date: ti ? "2025-05-01" : "2025-07-01" }, (j) => ({ ...j, side: { ...j.side, alerts_open: null } })]);
     for (let rd = 1; rd <= (ti ? 2 : 10); rd++) {
+      out.push([`evalScores ${ti}-${rd}`, "owner", "evalScores", { term_id: t, round_no: rd }]);
       out.push([`mockSheet ${ti}-${rd}`, "owner", "mockSheet", { term_id: t, round: rd }]);
       out.push([`mockSheet ${ti}-${rd} 반`, "owner", "mockSheet", { term_id: t, round: rd, class_id: w.classes[ti][rd % 4] }]);
     }
@@ -127,9 +131,9 @@ Deno.test({ name: "계산 고정: 지금 화면이 쓰는 조회의 응답이 �
   // 계산이 실제로 무언가를 내는지(빈 응답끼리 같은 것이 아닌지) 몇 가지를 손으로 본다
   const ev = (await W("owner", "evalClass", { term_id: w.terms[0], class_id: w.classes[0][0] })).json;
   ok(ev.rows.length >= 18 && ev.rows.some((r: J) => r.final != null && r.rank > 0), "평가 대시보드 계산 결과가 있음");
-  const ms = (await W("owner", "mockSheet", { term_id: w.terms[0], round: 2 })).json;
-  ok(ms.mixed.m || ms.mixed.s, "반마다 과목이 다른 회차");
-  ok(ms.rows.some((r: J) => r.miss) || ms.rows.some((r: J) => r.part), "안 본 과목이 있는 학생");
+  const ms = (await W("owner", "mockSheet", { term_id: w.terms[0], round: 3 })).json;
+  ok(ms.rows.some((r: J) => r.miss) && ms.rows.some((r: J) => r.skip) && ms.rows.some((r: J) => r.out && r.rank != null), "과학 빈칸·빼기·특강 밖 응시자(응시자 전체 석차)");
+  ok(ev.rows.some((r: J) => r.paused) || (await W("owner", "evalClass", { term_id: w.terms[0], class_id: w.classes[0][0], on_date: "2025-06-01" })).json.rows.some((r: J) => r.paused), "휴회 학생");
   if (WRITE) {
     await Deno.writeTextFile(GOLD, JSON.stringify(got, null, 1) + "\n");
     console.log(`기준값 ${Object.keys(got).length}개를 썼습니다`);

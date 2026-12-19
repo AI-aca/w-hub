@@ -58,6 +58,7 @@ test("준비: 가상 과정·반·강사·학생·시간표를 서버 기능으�
   await call(request, "sessionSave", { term_id: S.term, on_date: "2026-03-07", start_t: "10:00", end_t: "12:00", week_label: "1주", mock: true, cells });
   const t = await call(request, "sessionSave", { term_id: S.term, on_date: "2026-03-14", start_t: "10:00", end_t: "12:00", week_label: "2주", mock: true, cells });
   [S.s1, S.s2] = t.sessions.map((x: J) => x.id);
+  for (const d of ["2026-03-07", "2026-03-14"]) await call(request, "evalRoundSave", { term_id: S.term, on_date: d, parts: [{ label: "수학", category: "수학", max_score: 100 }] }); // 커트라인 칸 = 시험 회차
   S.wk = (await call(request, "weekSave", { term_id: S.term, category: "수학" })).weeks[0].id;
   for (const [n, k] of [["가상학생가", S.A], ["가상학생나", S.B]]) {
     const s = await call(request, "studentSave", { name: n });
@@ -228,9 +229,11 @@ test("설정: 고친 칸만 setupCell · 평가 기준은 묶음 충돌(409) 때
   await expect(page.getByLabel("2026-03-07 대수 만점")).toHaveValue("40");
   // 평가 기준 묶음: 연 뒤에 다른 분이 바꿈 → 409 → 묻고 바뀐 기준 불러오기
   const now = (await call(request, "rulesGet", { course_id: S.course })).rules;
-  await call(request, "rulesSave", { course_id: S.course, ...now, weights: { ...now.weights, test: 33 } });
+  // 항목 가중치 합은 100 이어야 저장됨(rulesSave) — 테스트를 바꾼 만큼 모의(API)·과제(화면)에서 빼고 더해 합 100 을 지킨다
+  await call(request, "rulesSave", { course_id: S.course, ...now, weights: { ...now.weights, test: 33, mock: now.weights.mock + now.weights.test - 33 } });
   const w = page.locator("label", { hasText: "위클리테스트" }).locator("input");
   await w.fill("25");
+  await page.getByLabel("과제", { exact: true }).fill(String(now.weights.hw + now.weights.test - 25));
   await page.getByRole("button", { name: "저장", exact: true }).click();
   const ask = page.locator("dialog[open]", { hasText: "다른 분이 먼저 바꿨습니다" });
   await expect(ask).toContainText("바뀐 기준을 불러올까요?");

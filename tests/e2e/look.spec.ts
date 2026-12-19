@@ -50,7 +50,7 @@ test("준비: 오늘 기준 학기·시간표·성적·업무를 서버 기능�
     if (w === 2) { await call(request, "sessionSave", { term_id: term, kind: "holiday", on_date: ymd(d), note: "학교 시험 휴강" }); continue; }
     const a = await call(request, "sessionSave", { term_id: term, on_date: ymd(d), start_t: "18:30", end_t: "21:30", week_label: label, mock: w < 0, cells: satCells });
     const b = await call(request, "sessionSave", { term_id: term, on_date: ymd(plus(d, 1)), start_t: "10:00", end_t: "13:00", week_label: label, mock: w < 0, cells: sunCells });
-    if (w < 0) past.push({ math: a.sessions.find((x: J) => x.on_date === ymd(d)).id, sci: b.sessions.find((x: J) => x.on_date === ymd(plus(d, 1))).id });
+    if (w < 0) past.push({ date: ymd(d), math: a.sessions.find((x: J) => x.on_date === ymd(d)).id, sci: b.sessions.find((x: J) => x.on_date === ymd(plus(d, 1))).id });
   }
   const wk = (await call(request, "weekSave", { term_id: term, category: "수학" })).weeks.find((w: J) => w.category === "수학").id;
   for (const [i, k] of cls.entries()) await call(request, "currSave", { week_id: wk, subject_id: sub("대수"), class_id: k, content: ["S-Core 1 (Sec.1 Challenge)", "S-Core 1 (Sec.2)", "기본 개념 복습", "S-Core 1 (Sec.1)"][i], ver: 0 });
@@ -71,6 +71,13 @@ test("준비: 오늘 기준 학기·시간표·성적·업무를 서버 기능�
     await call(request, "recordsPaste", { session_id: x.math, class_id: k, field: "mock", rows: stu[k].map((sid, j) => ({ student_id: sid, value: Math.round(40 * pct(j) / 100) })) });
     await call(request, "recordsPaste", { session_id: x.sci, class_id: k, field: "mock", rows: stu[k].map((sid, j) => ({ student_id: sid, value: Math.round(30 * pct(j) / 100) })) });
     await call(request, "recordsPaste", { session_id: x.math, class_id: k, field: "test", rows: stu[k].map((sid, j) => ({ student_id: sid, value: pct(j) })) });
+  }
+  // 같은 모의 점수를 시험 회차로도(평가·리포트·커트라인은 시험 회차 표를 읽는다 — 짜임 문서 3절)
+  for (const [w, x] of past.entries()) {
+    const r = await call(request, "evalRoundSave", { term_id: term, on_date: x.date, parts: [{ label: "수학", category: "수학", max_score: 100 }, { label: "과학", category: "과학", max_score: 120 }] });
+    const ps = r.parts as J[];
+    const pct = (ci: number, j: number) => Math.max(25, 92 - ci * 7 - j * 14 - (j === 2 ? w * 6 : 0));
+    await call(request, "evalScoresPaste", { term_id: term, round_id: r.id, rows: cls.flatMap((k, ci) => stu[k].map((sid, j) => ({ student_id: sid, scores: { [ps[0].id]: Math.round(40 * pct(ci, j) / 100) * 2.5, [ps[1].id]: Math.round(30 * pct(ci, j) / 100) * 4 } }))) });
   }
   for (const [d, title, status, important] of [[0, "2차 학부모 상담 일정 안내", "todo", true], [3, "모의고사 4회 문제 검토", "todo", false], [-7, "3회 성적표 발송", "done", false]] as [number, string, string, boolean][])
     await call(request, "eventSave", { term_id: term, on_date: ymd(plus(sat(0), d)), title, status, important });

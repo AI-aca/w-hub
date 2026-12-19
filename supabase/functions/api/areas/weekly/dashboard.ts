@@ -1,162 +1,197 @@
-// 평가 대시보드(성적·주말반 열람): 학기 × 반의 평가 계산 결과. 계산 규칙은 lib/weekly_eval.ts(참고사이트와 같음).
-// 반 = 지금 그 반 수강생. 반을 옮긴 학생은 예전 반에서 받은 기록도 함께 센다(원본과 같음). 실전특강 평가 추이는 성적표 계산(mockWorld)과 같은 값.
+// 평가 대시보드(성적·주말반 열람): 학기 × 반의 평가 계산 결과. 계산 규칙은 lib/weekly_eval.ts(원장님 기록표 기준, 화면 짜임 '실전특강' 7절).
+// 반 = 기준일(기본 오늘)에 그 반에 있는 학생(class_moves 로 정함, lib/class_on.ts). 학생 점수는 학기 전체 기록(반과 무관 — 6절).
+// 시험 = 모의고사(점수는 모의고사 영역 assess.*, 학기에 이은 회차 = class.term_mocks — lib/class_mock.ts, examWorld). 회차 번호 = term_mocks.no(커트라인 round 와 같은 번호).
 import type { Tx } from "../../lib/db.ts";
 import { defineAction } from "../../lib/registry.ts";
-import { termOf } from "../../lib/scope.ts";
+import { termOf, ymdDate } from "../../lib/scope.ts";
 import { fail, numMsg } from "../../lib/util.ts";
-import { type Adm, admission, type Cut, GROUPS, grpOf, recommend, SCHOOLS } from "../../lib/weekly_admit.ts";
-import { evaluate, type Rec, type Row, type Session, type Subject, weeksOf } from "../../lib/weekly_eval.ts";
-import { type MockS, mockStats } from "../../lib/weekly_report.ts";
+import { type Adm, admission, type Cut, cutBySchool, recommend, SCHOOL_NAMES, SCHOOLS, schoolOf } from "../../lib/weekly_admit.ts";
+import { evaluate, rankOf, type Rec, type Review, type Row, type Session, type Subject } from "../../lib/weekly_eval.ts";
+import { type EPart, type EScore, type ExamS, examOf, examStats } from "../../lib/exam_calc.ts";
+import { termMockData } from "../../lib/class_mock.ts";
+import { membersOf } from "../../lib/class_on.ts";
+import { trackOf } from "../../lib/class_track.ts";
+import { kstToday as todayKST } from "../../lib/week_score.ts";
 import { rules } from "./actions.ts";
 
-/** 학기의 실전특강 평가 커트라인 표(회차 → 그룹 → 값). 회차 키가 있으면 그 회차에 커트라인 줄이 있다는 뜻(원본 cut[회차]). 입력은 평가 대시보드 한 곳. */
+/** 학기의 커트라인 표(이은 회차 번호 → 학교 번호(SCHOOLS 차례) → 값). 커트라인 = 그 회 모의고사의 커트라인 줄(assess.cutoffs, 모의고사 › 시험 설정에서 넣음 — 총괄 결정 12-19).
+ *  회차 키가 있으면 그 회 모의고사에 커트라인 줄이 있다는 뜻(원본 cut[회차]). 학교와 줄은 줄 이름의 학교 글자로 잇는다(lib/weekly_admit.ts cutBySchool — 맞는 줄이 없거나 둘 이상이면 null).
+ *  실전특강 class.cutlines(옛 입력)는 지우지 않되 읽지 않는다. */
 export async function cutOf(tx: Tx, termId: number): Promise<Cut> {
+  const rows = await tx`select m.no::int as round, c.name, c.math::float as math, c.sci::float as sci, c.total::float as total
+                        from class.term_mocks m join assess.assessments a on a.id = m.assessment_id and a.kind = 'mock' and a.status = 'active'
+                        join assess.cutoffs c on c.assessment_id = a.id where m.term_id = ${termId} order by m.no, c.sort, c.id`;
+  const by = new Map<number, { name: string; math: number | null; sci: number | null; total: number | null }[]>();
+  for (const x of rows) by.set(x.round as number, [...(by.get(x.round as number) ?? []), { name: x.name as string, math: x.math as number | null, sci: x.sci as number | null, total: x.total as number | null }]);
   const cut: Cut = {};
-  for (const x of await tx`select round::int as round, grp::int as grp, value::float as value from class.cutlines where term_id = ${termId} order by round, grp`)
-    (cut[x.round as number] = cut[x.round as number] ?? {})[x.grp as number] = x.value as number | null;
+  for (const [round, rs] of by) cut[round] = cutBySchool(rs);
   return cut;
 }
-export type XRow = Row & { hope1: string; hope2: string; adm: Adm[]; h1: Adm | null; rec: Adm | null };
-
-/** 학기의 실전특강 평가 회차 자료(칸 이름은 옛 그대로 mock): 주차·과목·수강생·원점수·만점. 회차(1부터)마다 그 회차를 본 학생 모두 기준 성적표 계산(mockStats).
- *  평가 대시보드·학생 리포트·성적표·엑셀 백업이 모두 이 계산 하나를 쓴다(문서 61 1-3, 검수 M-2).
- *  학생의 '그 회차 반' = 그 회차 기록의 반(class_id). 지금 수강 반이 아니다 — 반을 옮긴 학생의 옛 회차도 그때 반의 과목으로 계산(검수 M-1). */
-export async function mockWorld(tx: Tx, t: { id: number; course_id: number }) {
-  const sessions = await tx`select id::int as id, on_date::text as on_date, start_t, week_label, mock from class.sessions
-                            where term_id = ${t.id} and kind = 'class'` as unknown as Session[];
-  const { weeks, weekOf } = weeksOf(sessions);
-  const r = await rules(tx, t.course_id);
-  const subjects = await tx`select id::int as id, name, category, sort from class.subjects where course_id = ${t.course_id} order by sort, id` as unknown as Subject[];
-  const classes = await tx`select id::int as id, name, sort from class.classes where course_id = ${t.course_id} order by sort, name, id`;
-  const enr = await tx`select e.student_id, s.name, s.name_no, e.class_id::int as class_id, k.name as class_name, e.hope1, e.hope2
-                       from class.enrollments e join people.students s on s.id = e.student_id left join class.classes k on k.id = e.class_id
-                       where e.course_id = ${t.course_id} and e.status = 'active' order by k.sort nulls last, s.name, s.name_no`;
-  // 원점수가 있는 기록 + 원점수 없이 출결이 '결석'인 기록(그 과목 '안 봄', 검수 M-1). 결석이 아닌 빈칸은 '입력 전'
-  const all = await tx`select r.session_id::int as session_id, r.student_id, r.class_id::int as class_id, c.subject_id::int as subject_id, r.mock::float as value
-                       from class.records r join class.session_cells c on c.session_id = r.session_id and c.class_id = r.class_id
-                       join class.sessions s on s.id = r.session_id
-                       where s.term_id = ${t.id} and (r.mock is not null or r.att = '결석') and c.subject_id is not null`;
-  const recs = all.filter((x) => x.value != null), offs = all.filter((x) => x.value == null);
-  const maxes = await tx`select m.session_id::int as session_id, m.subject_id::int as subject_id, m.max_score::float as m from class.mock_max m
-                         join class.sessions s on s.id = m.session_id where s.term_id = ${t.id}`;
-  const mm = new Map(maxes.map((x) => [`${x.session_id}:${x.subject_id}`, x.m as number]));
-  const def = (r.mock_default ?? {}) as Record<string, number>;
-  const maxOf = (sid: number, sub: number) => mm.get(`${sid}:${sub}`) ?? (def[String(sub)] != null ? Number(def[String(sub)]) : null);
-  const ord = new Map(sessions.map((s) => [s.id, s.on_date + s.start_t]));
-  const bySess = new Map<number, Session[]>();
-  for (const s of [...sessions].sort((a, b) => (ord.get(a.id)!).localeCompare(ord.get(b.id)!))) {
-    const w = weekOf.get(s.id)!;
-    bySess.set(w, [...(bySess.get(w) ?? []), s]);
-  }
-  const cw = { m: Number(r.cat_weights?.["수학"] ?? 60), s: Number(r.cat_weights?.["과학"] ?? 40) };
-  const cache = new Map<number, MockS>();
-  const mockWeeks = weeks.filter((w) => w.mock);
-  /** 모의 n회 전체 수강생 성적표 계산. 같은 주 같은 과목이 두 번이면 나중 회차 값(원본도 덮어씀) */
-  const statsOf = (round: number): MockS => {
-    const hit = cache.get(round);
-    if (hit) return hit;
-    const w = mockWeeks.find((x) => x.round === round);
-    const last = new Map<string, { student_id: string; subject_id: number; value: number }>();
-    const clsOf: Record<string, number | null> = Object.fromEntries(enr.map((e) => [e.student_id as string, e.class_id as number | null]));
-    if (w) {
-      for (const x of [...recs].sort((a, b) => (ord.get(a.session_id as number) ?? "").localeCompare(ord.get(b.session_id as number) ?? ""))) {
-        if (weekOf.get(x.session_id as number) !== w.no) continue;
-        last.set(`${x.student_id}:${x.subject_id}`, { student_id: x.student_id as string, subject_id: x.subject_id as number, value: x.value as number });
-        clsOf[x.student_id as string] = x.class_id as number; // 그 회차에 점수를 받은 반(나중 기록 기준)
-      }
-    }
-    const abs: { student_id: string; subject_id: number }[] = [];
-    const scored = new Set([...last.values()].map((y) => y.student_id));
-    if (w) for (const x of offs) if (weekOf.get(x.session_id as number) === w.no) {
-      abs.push({ student_id: x.student_id as string, subject_id: x.subject_id as number });
-      if (!scored.has(x.student_id as string)) clsOf[x.student_id as string] = x.class_id as number; // 점수 없이 결석만 있는 학생의 그 회차 반
-    }
-    const max: Record<number, number | null> = {};
-    for (const sb of subjects) {
-      max[sb.id] = null;
-      for (const s of (w ? bySess.get(w.no) ?? [] : [])) {
-        const v = maxOf(s.id, sb.id);
-        if (v != null) { max[sb.id] = v; break; }
-      }
-    }
-    const S = mockStats({ students: enr.map((e) => e.student_id as string), subjects, recs: [...last.values()], max, cw, cls: clsOf, abs });
-    cache.set(round, S);
-    return S;
-  };
-  const rounds = mockWeeks.map((w) => ({ round: w.round!, date: w.from, label: md(w.from), has: [...recs].some((x) => weekOf.get(x.session_id as number) === w.no) }));
-  /** 평가 대시보드 추이용: 그 회차 그 학생의 수학·과학 백분율과 환산 총점(성적표와 같은 값, 본 과목만), 결석 과목 이름(part, '일부 과목' 표시). 환산 총점이 없으면 null */
-  const mockOf = (round: number, sid: string) => {
-    const o = statsOf(round).by[sid];
-    return o && o.conv != null ? { math: o.pm ?? null, sci: o.ps ?? null, comp: o.conv, part: o.miss ? o.miss.map((id) => subjects.find((s) => s.id === id)?.name ?? "") : null } : null;
-  };
-  return { sessions, weeks, mockWeeks, subjects, classes, enr, rules: r, cw, statsOf, mockOf, rounds, max: (round: number) => statsOf(round).max };
-}
+export type XRow = Row & {
+  hope1: string; hope2: string; adm: Adm[]; h1: Adm | null; rec: Adm | null;
+  /** 기준일의 반 · 휴회 중 · 옮겨 온 표시(기준일 전 마지막 반 이동) */
+  class_id: number; paused: boolean; moved_in: { on_date: string; from_class: number | null } | null;
+};
 export const md = (s: string) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}`;
 
-export type World = Awaited<ReturnType<typeof mockWorld>>;
+/** 학기의 시험(= 모의고사) 자료와 회차 계산. 평가·결과·리포트·성적표·엑셀 백업·경보가 모두 이 계산 하나를 쓴다.
+ *  회차 = 이 학기에 이은 모의고사(class.term_mocks), 칸·점수 = 모의고사 영역의 과목 칸 점수(lib/class_mock.ts — 읽기만).
+ *  칸 번호(key) = 학기 안 시험 칸 이름의 번호(1부터, 회차 번호·칸 차례 순으로 처음 나온 차례) — 성적표·리포트 표가 과목 대신 칸을 줄로 쓴다(partSubjects).
+ *  학생의 '그 회차 반' = 시험 날(모의고사 날짜, 비면 학기 칸 날짜)의 반(반 이력). 회차 석차는 반과 무관(rank_basis 기준 인원 안에서).
+ *  빼기(class.mock_skips) = 그 회를 그 학생 셈에서 뺌. */
+export async function examWorld(tx: Tx, t: { id: number; course_id: number }) {
+  // 서로 기대지 않는 읽기는 한꺼번에 보낸다(같은 연결에 차례로 쌓여 결과는 같고, 왕복 기다림만 준다 — 첫 화면 속도)
+  const [r, subjects, classes, enr, mem, mocks] = await Promise.all([
+    rules(tx, t.course_id),
+    tx`select id::int as id, name, category, sort from class.subjects where course_id = ${t.course_id} order by sort, id` as unknown as Promise<Subject[]>,
+    tx`select id::int as id, name, sort, rank_grp, cap from class.classes where course_id = ${t.course_id} order by sort, name, id`,
+    tx`select e.student_id, s.name, s.name_no, e.class_id::int as class_id, k.name as class_name, e.hope1, e.hope2, e.status
+                       from class.enrollments e join people.students s on s.id = e.student_id left join class.classes k on k.id = e.class_id
+                       where e.course_id = ${t.course_id} and e.status in ('active', 'paused') order by k.sort nulls last, s.name, s.name_no`,
+    membersOf(tx, t.course_id),
+    termMockData(tx, t.id),
+  ]);
+  const cw = { m: Number(r.cat_weights?.["수학"] ?? 60), s: Number(r.cat_weights?.["과학"] ?? 40) };
+  const track = trackOf(mem);
+  // 특강 학생 = 이 과정에 수강 등록이 있는 학생(그만둔 학생 포함 — 그 회차에 수강생이었을 수 있다)
+  const course = new Set(mem.keys());
+  const rounds0 = mocks.map((x) => x.m);
+  const parts0 = mocks.flatMap((x) => x.parts.map((p) => ({ ...p, round_id: x.m.id })));
+  const scores0: (EScore & { round_id: number })[] = [];
+  for (const x of mocks) {
+    const d = x.m.date;
+    const cls = new Map<string, number | null>();
+    const clsOf = (sid: string) => { if (!cls.has(sid)) cls.set(sid, d ? track.classOn(sid, d) : null); return cls.get(sid)!; };
+    for (const sc of x.scores) scores0.push({ ...sc, state: x.skip.has(sc.student_id) ? "빼기" : sc.state, class_id: clsOf(sc.student_id), round_id: x.m.id });
+    const had = new Set(x.scores.map((sc) => sc.student_id));
+    for (const sid of x.skip) if (!had.has(sid) && x.parts.length) scores0.push({ part_id: x.parts[0].id, student_id: sid, score: null, state: "빼기", class_id: clsOf(sid), round_id: x.m.id });
+  }
+  const convOf = new Map(mocks.map((x) => [x.m.no, x.conv]));
+  const keyOf = new Map<string, number>(), catOf = new Map<string, string>();
+  for (const p of parts0) if (!keyOf.has(p.label)) { keyOf.set(p.label, keyOf.size + 1); catOf.set(p.label, p.category); }
+  const partSubjects: Subject[] = [...keyOf].map(([name, id]) => ({ id, name, category: catOf.get(name)!, sort: id }));
+  const keyName = (k: number) => partSubjects[k - 1]?.name ?? "";
+  const partsOf = (roundId: number): EPart[] => parts0.filter((p) => p.round_id === roundId).map((p) => ({ ...p, key: keyOf.get(p.label)! }));
+  const hasRound = new Set(scores0.filter((x) => x.score != null).map((x) => x.round_id));
+  // 이름: 수강생 + 특강 밖 응시자(응시자 전체 석차 회차)
+  const names = new Map<string, { name: string; name_no: number }>(enr.map((e) => [e.student_id as string, { name: e.name as string, name_no: e.name_no as number }]));
+  const outs = [...new Set(scores0.map((x) => x.student_id))].filter((id) => !names.has(id));
+  if (outs.length) for (const x of await tx`select id::text as id, name, name_no from people.students where id = any(${outs}::uuid[])`) names.set(x.id as string, { name: x.name as string, name_no: x.name_no as number });
+  const cache = new Map<number, ExamS>();
+  const roundOf = (no: number) => rounds0.find((x) => x.no === no);
+  /** 시험 no 회 전체 계산(lib/exam_calc.ts) */
+  const statsOf = (no: number): ExamS => {
+    const hit = cache.get(no);
+    if (hit) return hit;
+    const x = roundOf(no), P = x ? partsOf(x.id) : [];
+    const S = examStats(P, scores0.filter((s) => s.round_id === x?.id), convOf.get(no) ?? { km: 1.2, ks: 2 / 3 }, x?.rank_basis === "all" ? null : course);
+    cache.set(no, S);
+    return S;
+  };
+  const rounds = rounds0.map((x) => ({ round: x.no, id: x.id, name: x.title, date: x.date ?? "", label: x.date ? md(x.date) : "",
+    rank_basis: x.rank_basis, ver: x.ver, has: hasRound.has(x.id), assessment_id: x.assessment_id, mock_date: x.mock_date, on_date: x.on_date,
+    school_year: x.school_year, mock_round: x.round }));
+  /** 평가 계산(evaluate)용 그 회 학생 값. 안 봤는데 시험 날 휴회 중이면 '빼기'(6절 — 휴회 기간 빈 칸은 0점으로 세지 않음) */
+  const ofEval = (no: number, sid: string) => {
+    const o = examOf(statsOf(no), sid, keyName);
+    if (o == null) { const x = roundOf(no); if (x?.date && track.pausedOn(sid, x.date)) return "skip" as const; }
+    return o;
+  };
+  /** 그 회 환산 만점(수학 · 과학) — 모의고사 만점 × 환산 비율 */
+  const convMax = (no: number) => { const S = statsOf(no), c = convOf.get(no) ?? { km: 1.2, ks: 2 / 3 }; return { m: (S.mx ?? 0) * c.km, s: (S.sx ?? 0) * c.ks }; };
+  return { rules: r, cw, subjects, classes, enr, track, rounds, parts: parts0, scores: scores0, partsOf, partSubjects, keyName, names, course, statsOf, ofEval, convMax,
+    max: (no: number) => statsOf(no).max };
+}
+export type World = Awaited<ReturnType<typeof examWorld>>;
 
-/** 한 학기의 평가 바탕 자료를 한 번에 읽어 둔 것(첫 화면 areas/core/home.ts 가 과목 경보·집중관리를 한 요청에서 같이 셀 때,
- *  반마다·계산마다 같은 표를 다시 읽지 않게). 질의마다 evalData·alertsCalc 가 따로 읽던 것과 같은 표·같은 조건이고, 거르기만 여기서 JS 로 한다.
- *  records 는 학기의 모든 기록 + 그 칸(session_cells)이 있는지(hc)·칸의 과목. evalData 는 칸이 있는 기록만(원래의 join), alertsCalc 는 모두. 화면 동작은 이것을 넘기지 않는다. */
+/** 한 학기의 평가 바탕 자료를 한 번에 읽어 둔 것. 평가(evalData)·결과·집중관리·경보·첫 화면이 같은 자료로 센다(반마다 다시 읽지 않게). */
 export async function termPre(tx: Tx, t: { id: number; course_id: number }) {
-  const r = await rules(tx, t.course_id);
-  const subjects = await tx`select id::int as id, name, category, sort from class.subjects where course_id = ${t.course_id}`;
-  const sessions = await tx`select id::int as id, on_date::text as on_date, start_t, week_label, mock from class.sessions where term_id = ${t.id} and kind = 'class' order by on_date, start_t, id` as unknown as Session[]; // sessionsOf 와 같은 순서
-  const students = await tx`select e.student_id, s.name, s.name_no, e.hope1, e.hope2, e.class_id::int as class_id from class.enrollments e join people.students s on s.id = e.student_id
-                            where e.course_id = ${t.course_id} and e.status = 'active' order by s.name, s.name_no`;
-  const records = await tx`select r.session_id::int as session_id, r.class_id::int as class_id, r.student_id, c.subject_id::int as subject_id, c.session_id is not null as hc,
-                                  r.att, r.book, r.beh, r.nt, r.hw, r.act, r.test::float as test, r.mock::float as mock
+  const [world, sessions, records, reviews, cells, cut] = await Promise.all([examWorld(tx, t), tx`select id::int as id, on_date::text as on_date, start_t, week_label from class.sessions where term_id = ${t.id} and kind = 'class' order by on_date, start_t, id` as unknown as Promise<Session[]>, // sessionsOf 와 같은 순서
+    // 기록은 학기 전체(수천 줄)라 줄을 배열로 받아 직접 객체로 만든다(드라이버가 줄마다 객체를 만드는 것보다 빠름 — 첫 화면 속도, 값은 같음)
+    tx`select r.session_id::int, r.class_id::int, r.student_id, c.subject_id::int, c.session_id is not null,
+                                  r.att, r.book, r.beh, r.nt, r.hw, r.act_g, r.act, r.test::float
                            from class.records r join class.sessions s on s.id = r.session_id
-                           left join class.session_cells c on c.session_id = r.session_id and c.class_id = r.class_id where s.term_id = ${t.id}`;
-  const maxes = await tx`select session_id::int as session_id, subject_id::int as subject_id, max_score::float as m from class.mock_max m
-                         join class.sessions s on s.id = m.session_id where s.term_id = ${t.id}`;
-  return { r, subjects, sessions, students, records, maxes, cut: await cutOf(tx, t.id) };
+                           left join class.session_cells c on c.session_id = r.session_id and c.class_id = r.class_id where s.term_id = ${t.id}
+                           order by s.on_date, s.start_t, r.session_id, r.class_id, r.student_id`.values().then((rows) => rows.map((x) => ({
+      session_id: x[0] as number, class_id: x[1] as number, student_id: x[2] as string, subject_id: x[3] as number | null, hc: x[4] as boolean,
+      att: x[5] as string | null, book: x[6] as boolean | null, beh: x[7] as number | null, nt: x[8] as number | null, hw: x[9] as string | null, act_g: x[10] as string | null,
+      act: x[11] as number | null, test: x[12] as number | null,
+    }))),
+    tx`select v.student_id, v.subject_id::int as subject_id, v.no::int as no, v.score::float as score, v.state, v.class_id::int as class_id,
+                                  s.on_date::text as on_date, (v.updated_at at time zone 'Asia/Seoul')::date::text as upd
+                           from class.review_scores v left join class.sessions s on s.id = v.session_id where v.term_id = ${t.id}
+                           order by v.student_id, v.subject_id, v.no`,
+    tx`select c.session_id::int as session_id, c.class_id::int as class_id, c.subject_id::int as subject_id, c.staff_id, s.on_date::text as on_date
+                         from class.session_cells c join class.sessions s on s.id = c.session_id where s.term_id = ${t.id} and s.kind = 'class'
+                         order by c.session_id, c.class_id, c.subject_id, c.staff_id`, // 늘 같은 순서(경보 줄 순서가 흔들리지 않게)
+    cutOf(tx, t.id)]);
+  return { r: world.rules, subjects: world.subjects, sessions, students: world.enr, records, reviews, cells, cut, world };
 }
 export type TermPre = Awaited<ReturnType<typeof termPre>>;
 
-/** upto: 이 주(회차 번호)까지의 기록만으로 계산(집중관리 n차 리포트 기준). 없으면 전체.
- *  world: 같은 학기의 mockWorld 를 이미 만들었으면 넘긴다(반마다 다시 만들지 않게 — 집중관리처럼 반을 차례로 계산할 때). 학기만으로 정해지는 값이라 결과는 같다.
- *  pre: 같은 학기의 termPre(첫 화면만). 주면 표를 다시 읽지 않고 그 반·그 학생 것만 골라 같은 계산을 한다. */
-export async function evalData(tx: Tx, termId: number, courseId: number, classId: number, upto?: number, world?: World, pre?: TermPre) {
+/** 반 하나의 평가. upto: 이 날짜까지의 기록·시험만(집중관리·리포트 n차 기준), 없으면 전체.
+ *  on: 기준일(반 명단 = 그 날 그 반 학생, 6절). 없으면 upto 가 오늘 전이면 upto, 아니면 오늘.
+ *  pre: 같은 학기의 termPre 를 이미 읽었으면 넘긴다(반마다 다시 읽지 않게 — 결과는 같음). */
+export async function evalData(tx: Tx, termId: number, courseId: number, classId: number, o: { upto?: string; on?: string; pre?: TermPre } = {}) {
   const [k] = await tx`select id from class.classes where id = ${classId} and course_id = ${courseId}`;
   if (!k) fail("이 과정의 반이 아닙니다.");
-  const r = pre ? pre.r : await rules(tx, courseId);
-  const subjects = pre ? pre.subjects : await tx`select id::int as id, name, category, sort from class.subjects where course_id = ${courseId}`;
-  let sessions = pre ? pre.sessions : await tx`select id::int as id, on_date::text as on_date, start_t, week_label, mock from class.sessions where term_id = ${termId} and kind = 'class'` as unknown as Session[];
-  if (upto != null) { const { weekOf } = weeksOf(sessions); sessions = sessions.filter((s) => (weekOf.get(s.id) ?? 0) <= upto); }
-  const students = pre ? pre.students.filter((s) => s.class_id === classId)
-    : await tx`select e.student_id, s.name, s.name_no, e.hope1, e.hope2 from class.enrollments e join people.students s on s.id = e.student_id
-               where e.course_id = ${courseId} and e.class_id = ${classId} and e.status = 'active' order by s.name, s.name_no`;
-  const ids = students.map((s) => s.student_id as string), idSet = new Set(ids);
-  const records = pre ? pre.records.filter((x) => x.hc && idSet.has(x.student_id as string))
-    : await tx`select r.session_id::int as session_id, r.student_id, c.subject_id::int as subject_id, r.att, r.book, r.beh, r.nt, r.hw, r.act,
-                      r.test::float as test, r.mock::float as mock
-               from class.records r join class.session_cells c on c.session_id = r.session_id and c.class_id = r.class_id
-               join class.sessions s on s.id = r.session_id where s.term_id = ${termId} and r.student_id = any(${ids})`;
-  const maxes = pre ? pre.maxes : await tx`select session_id::int as session_id, subject_id::int as subject_id, max_score::float as m from class.mock_max m
-                         join class.sessions s on s.id = m.session_id where s.term_id = ${termId}`;
-  const mm = new Map(maxes.map((x) => [`${x.session_id}:${x.subject_id}`, x.m as number]));
-  const def = (r.mock_default ?? {}) as Record<string, number>;
-  const cut = pre ? pre.cut : await cutOf(tx, termId);
-  const hopes = new Map(students.map((s) => [s.student_id as string, { hope1: String(s.hope1 ?? ""), hope2: String(s.hope2 ?? "") }]));
-  const W = world ?? await mockWorld(tx, { id: termId, course_id: courseId });
-  const out = evaluate({
-    rules: { weights: r.weights, hw_scale: r.hw_scale, note_penalty: Number(r.note_penalty), cat_weights: r.cat_weights ?? { 수학: 60, 과학: 40 } },
-    subjects: subjects as unknown as { id: number; name: string; category: string; sort: number }[],
-    sessions,
-    students: students as unknown as { student_id: string; name: string; name_no: number }[],
-    records: records as unknown as Rec[],
-    maxOf: (sid, sub) => mm.get(`${sid}:${sub}`) ?? (def[String(sub)] != null ? Number(def[String(sub)]) : null),
-    // 모의 종합 추이는 성적표와 같은 계산(반마다 과목·기록의 반·회차 만점)으로 — 같은 학생·같은 회차는 어느 화면에서나 같은 숫자(검수 M-2)
-    mockOf: W.mockOf,
-  });
-  // 커트라인·1지망 판단: 학생마다 모의 종합 최근 3회(커트라인이 있는 회차)와 그룹별 안전선 비교
-  for (const row of out.rows) {
-    Object.assign(row, hopes.get(row.student_id) ?? { hope1: "", hope2: "" }, { adm: admission(row.trend, cut) });
-    const x = row as unknown as XRow, g = grpOf(x.hope1);
-    x.h1 = g != null ? x.adm[g] : null; x.rec = recommend(x.adm); // 1지망 판단(원본 r.h1)·우리 판단(원본 recommend)
+  const P = o.pre ?? await termPre(tx, { id: termId, course_id: courseId });
+  const W = P.world, tr = W.track, today = todayKST();
+  const upto = o.upto ?? "9999-12-31";
+  const on = o.on ?? (o.upto && o.upto < today ? o.upto : today);
+  const students = W.enr.filter((e) => tr.classOn(e.student_id as string, on) === classId)
+    .sort((a, b) => String(a.name).localeCompare(String(b.name), "ko") || Number(a.name_no) - Number(b.name_no));
+  const sessions = P.sessions.filter((s) => s.on_date <= upto), sIds = new Set(sessions.map((s) => s.id));
+  const idSet = new Set(students.map((s) => s.student_id as string));
+  const records = P.records.filter((x) => x.hc && idSet.has(x.student_id as string) && sIds.has(x.session_id as number));
+  const reviews = P.reviews.filter((x) => idSet.has(x.student_id as string) && (x.on_date == null || x.on_date <= upto));
+  const subs = new Map<number, Set<number>>();
+  for (const c of P.cells) if (c.subject_id != null && (c.on_date as string) <= upto) {
+    const s = subs.get(c.class_id as number) ?? new Set<number>();
+    subs.set(c.class_id as number, s);
+    s.add(c.subject_id as number);
   }
-  return { ...out, rules: r, cut, rows: out.rows as XRow[], list: out.list as XRow[] };
+  const subjectsOf = (sid: string) => [...new Set(tr.classesOf(sid).flatMap((c) => [...(subs.get(c) ?? [])]))];
+  const r = W.rules;
+  const out = evaluate({
+    rules: { weights: r.weights, hw_scale: r.hw_scale, note_penalty: Number(r.note_penalty), cat_weights: r.cat_weights ?? { 수학: 60, 과학: 40 },
+      mock_mode: r.mock_mode ?? "avg", act_mode: r.act_mode ?? "grade", test_mode: r.test_mode ?? "review" },
+    subjects: W.subjects, sessions,
+    students: students as unknown as { student_id: string; name: string; name_no: number }[],
+    records: records as unknown as Rec[], reviews: reviews as unknown as Review[],
+    exam: { rounds: W.rounds.filter((x) => x.date <= upto).map((x) => x.round), of: W.ofEval },
+    subjectsOf,
+  });
+  const hopes = new Map(students.map((s) => [s.student_id as string, { hope1: String(s.hope1 ?? ""), hope2: String(s.hope2 ?? "") }]));
+  // 커트라인·1지망 판단: 학생마다 모의 종합 최근 3회(커트라인이 있는 회차)와 학교별 안전선 비교
+  for (const row of out.rows) {
+    const x = row as unknown as XRow;
+    Object.assign(x, hopes.get(row.student_id) ?? { hope1: "", hope2: "" }, { adm: admission(row.trend, P.cut, SCHOOL_NAMES) });
+    const g = schoolOf(x.hope1);
+    x.h1 = g != null ? x.adm[g] : null; x.rec = recommend(x.adm); // 1지망 판단(원본 r.h1)·우리 판단(원본 recommend)
+    x.class_id = classId; x.paused = tr.pausedOn(row.student_id, on); x.moved_in = tr.movedIn(row.student_id, on);
+  }
+  return { ...out, rules: r, cut: P.cut, on, upto: o.upto ?? null, rows: out.rows as XRow[], list: out.list as XRow[], rounds: W.rounds.map((x) => ({ round: x.round, date: x.date, has: x.has })) };
+}
+export type EvalD = Awaited<ReturnType<typeof evalData>>;
+
+/** 합친 석차(결과 '합친 석차' 보기, 기록표의 합친 석차 시트): 묶음(classes.rank_grp 가 같은 반들, 비면 그 반 혼자)의 학생을 한 줄에 모아
+ *  최종·과목마다 같은 점수 같은 석차(1,1,3). */
+export async function groupRank(tx: Tx, t: { id: number; course_id: number }, grp: { rank_grp?: string; class_id?: number }, on: string | undefined, pre?: TermPre) {
+  const P = pre ?? await termPre(tx, t);
+  const cls = grp.rank_grp ? P.world.classes.filter((k) => k.rank_grp === grp.rank_grp) : P.world.classes.filter((k) => k.id === grp.class_id);
+  if (!cls.length) fail("석차 묶음을 고르세요.");
+  const ds: EvalD[] = [];
+  for (const k of cls) ds.push(await evalData(tx, t.id, t.course_id, k.id as number, { on, pre: P }));
+  const list = ds.flatMap((d) => d.list);
+  const finals = list.map((r) => r.final!);
+  const subIds = P.world.subjects.map((s) => s.id);
+  const subVals = new Map(subIds.map((id) => [id, list.filter((r) => r.sub[id] != null).map((r) => r.sub[id])]));
+  const rows = list.map((r) => ({
+    row: r, rank: rankOf(finals, r.final!),
+    sub: Object.fromEntries(subIds.filter((id) => r.sub[id] != null).map((id) => [id, { total: r.sub[id], rank: rankOf(subVals.get(id)!, r.sub[id]) }])) as Record<number, { total: number; rank: number }>,
+  })).sort((a, b) => a.rank - b.rank || a.row.name.localeCompare(b.row.name, "ko"));
+  return { on: ds[0]?.on ?? on ?? todayKST(), classes: cls.map((k) => k.id as number), rows, subjects: ds[0]?.subjects ?? [] };
 }
 
 export default [
@@ -165,8 +200,9 @@ export default [
     run: async ({ tx, ws, body }) => {
       const t = await termOf(tx, ws, body.term_id);
       const classId = numMsg(body.class_id, "반을 골라 주세요."); // 반 번호 없이 부르면 DB 오류(500) 대신 쉬운 말(400)
-      const d = await evalData(tx, t.id, t.course_id, classId);
-      return { ok: true, rows: d.rows, cut: d.cut, groups: GROUPS, schools: SCHOOLS, st: d.st, weeks: d.weeks, missingMax: d.missingMax, subjects: d.subjects, cat_weights: d.rules.cat_weights, weights: d.rules.weights };
+      const on = body.on_date == null || body.on_date === "" ? undefined : ymdDate(body.on_date);
+      const d = await evalData(tx, t.id, t.course_id, classId, { on });
+      return { ok: true, on_date: d.on, rows: d.rows, cut: d.cut, groups: SCHOOL_NAMES, schools: SCHOOLS, st: d.st, weeks: d.weeks, rounds: d.rounds, subjects: d.subjects, cat_weights: d.rules.cat_weights, weights: d.rules.weights };
     },
   }),
 ];
