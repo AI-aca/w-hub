@@ -52,7 +52,7 @@ export function uiProbe(): ProbeOut {
   for (const el of document.querySelectorAll("a[href], button, [role=button], [role=tab], summary")) {
     if (!vis(el) || inDialog(el)) continue;
     const w = words(el);
-    if (!hasWord(w)) nameless.push({ sel: sel(el), zone: zone(el), text: (el.textContent || "").trim().slice(0, 8), aria: el.getAttribute("aria-label") || "" });
+    if (!hasWord(w) && !el.hasAttribute("data-uiscore-mini")) nameless.push({ sel: sel(el), zone: zone(el), text: (el.textContent || "").trim().slice(0, 8), aria: el.getAttribute("aria-label") || "" });
   }
   for (const el of document.querySelectorAll(".chip, .qchip")) {
     if (!vis(el) || inDialog(el)) continue;
@@ -227,7 +227,7 @@ export function uiProbe(): ProbeOut {
   };
   for (const p of document.querySelectorAll("main .content *")) {
     const s = cs(p);
-    if (!(s.display === "grid" || (s.display === "flex" && s.flexDirection.startsWith("row"))) || !vis(p) || p.closest("table")) continue;
+    if (!(s.display === "grid" || (s.display === "flex" && s.flexDirection.startsWith("row"))) || !vis(p) || p.closest("table") || p.matches("[data-flow]")) continue; // 흐름 단은 ui_probe2 flowChk
     const kids = [...p.children].filter(vis);
     if (kids.length < 2) continue;
     const rows = new Map<number, Element[]>();

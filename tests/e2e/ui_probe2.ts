@@ -76,10 +76,21 @@ export function uiProbe2(): Probe2Out {
     for (const row of byRow.values()) {
       if (row.length < 2) continue;
       for (const f of ["top", "bottom"] as const) {
+        if (f === "bottom" && g.matches("[data-flow]")) continue; // 흐름 단(총괄 결정 msg_4cb28463b030 가): 아래 끝은 재지 않음 — 아래 flowChk
         const rw = f === "bottom" ? row.filter((x) => !emptyOnly(x.el)) : row, vs = rw.map((x) => x[f]);
         if (rw.length > 1 && Math.max(...vs) - Math.min(...vs) > 2) rowEdges.push({ sel: sel(g), what: f === "top" ? "위 끝" : "아래 끝", list: rw.map((x) => `${sel(x.el)} ${r0(x[f])}`) });
       }
     }
+  }
+  // 흐름 단(data-flow — 줄 수가 자료마다 달라 아래 끝이 다른 단, 홈 할 일 단에만): 위 끝 같음(위 rowEdges) · 단 폭 같음(단 하나가 칸 하나일 때) · 단 안 묶음 사이 틈 같음, 2px 넘게 다르면 어긋남
+  const flowChk: unknown[] = [];
+  for (const g of document.querySelectorAll("main [data-flow]")) {
+    const kids = [...g.children].filter(vis);
+    const ws = kids.map((k) => R(k).width), tracks = cs(g).gridTemplateColumns.trim().split(/\s+/).length;
+    if (kids.length < 2 || tracks !== kids.length) continue; // 단 하나가 칸 하나인 흐름 단만(홈 할 일 세 단). 할 일 · 이어서 하기 줄은 아래 끝만 재지 않음
+    if (Math.max(...ws) - Math.min(...ws) > 2) flowChk.push({ sel: sel(g), what: "단 폭", list: kids.map((k) => `${sel(k)} ${r0(R(k).width)}`) });
+    const gaps = kids.flatMap((k) => { const cs2 = [...k.children].filter(vis); return cs2.slice(1).map((c, i) => ({ k, v: r0(R(c).top - R(cs2[i]).bottom) })); });
+    if (gaps.length > 1 && Math.max(...gaps.map((x) => x.v)) - Math.min(...gaps.map((x) => x.v)) > 2) flowChk.push({ sel: sel(g), what: "묶음 사이 틈", list: gaps.map((x) => `${sel(x.k)} ${x.v}`) });
   }
   // H1 위아래로 이어진 격자(칸 셋 이상)의 세로 금: 양 끝이 같은 두 띠의 칸 금(칸 안 격자가 칸 폭 90% 이상이면 그 칸들) 모임이 다르면 어긋남
   const edgesOf = (g: Element): number[] => {
@@ -234,7 +245,9 @@ export function uiProbe2(): Probe2Out {
   // 새6 본문 왼쪽 금에서 시작하는 넓은 상자(본문 폭 50% 넘음)들의 오른쪽 끝: 가장 긴 것보다 4px 넘게 짧으면 어긋남
   const left0 = cin ? outer.filter((b) => Math.abs(R(b).left - cin.l) <= 2 && R(b).width >= (cin.r - cin.l) * 0.5) : [];
   const maxR = Math.max(0, ...left0.map((b) => R(b).right));
-  const rightShort = left0.filter((b) => R(b).right < maxR - 4).map((b) => ({ sel: sel(b), right: r0(R(b).right), max: r0(maxR) }));
+  // 오른쪽이 빈 바탕일 때만 셈(총괄 결정 msg_4cb28463b030 나): 같은 줄(위아래 겹침)에 바로 옆(틈 40px 안)에서 시작해 오른쪽 끝이 가장 긴 끝과 같은 상자가 있으면 세지 않음
+  const filled = (b: Element) => [...document.querySelectorAll("main .content *")].some((x) => vis(x) && R(x).left >= R(b).right - 2 && R(x).left - R(b).right <= 40 && Math.abs(R(x).right - maxR) <= 2 && R(x).top < R(b).bottom && R(x).bottom > R(b).top);
+  const rightShort = left0.filter((b) => R(b).right < maxR - 4 && !filled(b)).map((b) => ({ sel: sel(b), right: r0(R(b).right), max: r0(maxR) }));
   // 새7 굴려도 위에 붙어 남는 높이: 본문이 굴러가는 곳의 위 끝(그 위는 늘 남음) + 그 안 붙는(sticky) 것들(표 머리 빼고) · 허용 = 위 띠 아래 끝 + 한 줄(56)
   const roller = [...document.querySelectorAll<HTMLElement>("main.main .content, main.main")].find((m) => m.scrollHeight > m.clientHeight + 1 && /auto|scroll/.test(cs(m).overflowY));
   const topEl = document.querySelector("header.top");
@@ -328,7 +341,7 @@ export function uiProbe2(): Probe2Out {
   // 위 띠 차례(요구 15 — 총괄 msg_c397b000cc85): 위 메뉴 칸(nav.menu)의 보이는 링크를 코드 차례대로 글자 · 왼쪽 끝 · 오른쪽 끝 · 입시 묶음(.mgrp 안 · 접힌 묶음 링크 .mfold) 여부(메뉴 칸 왼쪽에서, 옆으로 민 만큼 더함)
   const mnav = document.querySelector("header.top nav.menu");
   const topOrder = mnav ? [...mnav.querySelectorAll("a")].filter(vis).map((e, i) => ({ i, text: words(e), left: r0(R(e).left - R(mnav).left + mnav.scrollLeft), right: r0(R(e).right - R(mnav).left + mnav.scrollLeft), adm: e.classList.contains("madm"), grp: !!e.closest(".mgrp") || e.classList.contains("mfold") })) : null;
-  return { actWords, actAlone, rowEdges, vLines, cardSets, moreAll, menuHit, headInfo, stuck, selEdge, emptyCols, selLooks, tableRoll, stickNotFirst, headFloat, condSum, loading, topBars, sideTitle,
+  return { flowChk, actWords, actAlone, rowEdges, vLines, cardSets, moreAll, menuHit, headInfo, stuck, selEdge, emptyCols, selLooks, tableRoll, stickNotFirst, headFloat, condSum, loading, topBars, sideTitle,
     hideRoom, barNoPct, firstTask, stackGaps, rightShort, stickArea, inputLate, cardRows, boxOver, sideRows, topOrder, pressLook, narrowHidden, rowHeights, groupSlide, iconDup, properNum, condNoValue, grid12 };
 }
 

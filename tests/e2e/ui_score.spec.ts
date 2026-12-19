@@ -4,7 +4,7 @@
 //   작업공간 열쇠(ws.json)는 UI_SCORE_BASE(판 폴더들을 담는 폴더)에 둔다 — 판마다 새 폴더를 만들므로.
 //   더 재는 것(12-19): 없애라고 하신 이름(docs/ui-score/없앤이름.json)이 화면 글자에 있나 · 지우는 동작을 누르면 묻는가(묻고 나면 취소).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { loginAs, prepare } from "./fixtures";
 import { OWNER } from "./click_audit_seed";
 import { frameWs, homeKinds, oneCenter } from "./frame_seed";
@@ -21,6 +21,41 @@ const PARTS: [string, string][] = [["주된 단추", "main .hrow .btn.pri"], ["�
   ["왼쪽 묶음", "aside.side .sgrp"]];
 const GONE: { name: string; where: "top" | "all"; re?: string }[] = JSON.parse(readFileSync("docs/ui-score/없앤이름.json", "utf8")).names;
 const SCREENS = (process.env.UI_SCORE_SCREENS ?? "home=A/home,record=A/record,naesin=A/naesin/input").split(",").map((s) => s.split("="));
+
+/** 머리 줄 단추 자리 차례(총괄 판정 102516 2 — 같은 화면 · 같은 폭에서 계정이 달라도 같아야 함): 머리 줄(.hrow)의 제목 · 센터 · 저장 표시 · 단추를
+ *  줄(세로 가운데 8px 안)마다 왼쪽부터 적는다. 예 "제목 센터 저장 표시 / 바뀐 내역 + 줄 추가" */
+const HEAD_SIG = `(() => { const h = document.querySelector("main .head .hrow"); if (!h) return "";
+  const parts = []; for (const e of h.querySelectorAll(".title, .hctr, .hsave, .hacts :is(button, a), .btn.pri, :scope > a")) {
+    const r = e.getBoundingClientRect(); if (!r.width || !r.height) continue;
+    const name = e.matches(".title") ? "제목" : e.matches(".hctr") ? "센터" : e.matches(".hsave") ? "저장 표시" : (e.textContent || "").trim().replace(/\\s+/g, " ");
+    parts.push({ t: r.top + r.height / 2, l: r.left, name }); }
+  parts.sort((a, b) => a.t - b.t || a.l - b.l); const rows = [];
+  for (const x of parts) { const row = rows.find((r) => Math.abs(r.t - x.t) <= 8); if (row) row.items.push(x); else rows.push({ t: x.t, items: [x] }); }
+  return rows.map((r) => r.items.sort((a, b) => a.l - b.l).map((x) => x.name).join(" ")).join(" / "); })()`;
+
+/** 접은 왼쪽 목록의 이름 조건(총괄 결정 msg_4cb28463b030, 규칙바꾼기록 20): 접은 목록 안의 줄 · 펼치기 단추에 한해 셋을 모두 갖추면 이름 있는 것으로 본다 —
+ *  ① title 과 aria-label 이 같고 줄은 펼친 모습의 글자(.tx)와도 같음 ② 올리면 그 이름이 뜸(.minitip) ③ 한 목록 안 줄의 그림이 서로 다름.
+ *  갖춘 것에만 data-uiscore-mini 를 붙여 잼(ui_probe 글자 없는 누르는 것에서 뺌). 첫 줄에 올린 모습을 한 장 찍는다 */
+async function miniNames(page: Page, hoverShot: string): Promise<{ sel: string; ok: boolean; why: string }[]> {
+  const items = page.locator("aside.side.mini :is(a.item.nav, button.tog)");
+  const out: { sel: string; ok: boolean; why: string; icon: string; i: number }[] = [];
+  for (let i = 0; i < await items.count(); i++) {
+    const el = items.nth(i);
+    if (!(await el.isVisible())) continue;
+    const v = await el.evaluate((e) => ({ tog: e.matches("button.tog"), title: e.getAttribute("title") ?? "", aria: e.getAttribute("aria-label") ?? "",
+      tx: (e.querySelector(".tx")?.textContent ?? "").trim(), icon: e.querySelector("svg")?.innerHTML ?? "", sel: `${e.tagName.toLowerCase()}.${[...e.classList].join(".")} "${e.getAttribute("aria-label") ?? ""}"` }));
+    await el.hover();
+    await page.waitForTimeout(150);
+    const tip = await page.locator(".minitip:not([hidden])").first().innerText().catch(() => "");
+    if (!v.tog && !out.some((o) => o.icon)) await page.screenshot({ path: hoverShot }); // 첫 줄(펼치기 단추 말고)에 올린 모습
+    const why = [!v.aria || v.title !== v.aria ? "title · aria-label 다름" : "", !v.tog && v.tx !== v.aria ? "펼친 글자와 다름" : "", tip.trim() !== v.aria ? "올려도 이름 안 뜸" : ""].filter(Boolean).join(" · ");
+    out.push({ sel: v.sel, ok: !why, why, icon: v.tog ? "" : v.icon, i });
+  }
+  for (const o of out) if (o.icon && out.filter((x) => x.icon === o.icon).length > 1) { o.ok = false; o.why = [o.why, "같은 그림 되풀이"].filter(Boolean).join(" · "); }
+  for (const o of out) if (o.ok) await items.nth(o.i).evaluate((e) => e.setAttribute("data-uiscore-mini", "1"));
+  await page.mouse.move(-10, -10);
+  return out.map(({ sel, ok, why }) => ({ sel, ok, why }));
+}
 
 test("화면 점수표 측정", async ({ page, request }) => {
   mkdirSync(OUT, { recursive: true });
@@ -127,13 +162,15 @@ test("화면 점수표 측정", async ({ page, request }) => {
         await page.waitForTimeout(400);
         await page.mouse.move(-10, -10);
         await page.screenshot({ path: `${OUT}/shots/${name}-${w}-fold.png` });
+        const miniNamed = await miniNames(page, `${OUT}/shots/${name}-${w}-fold-hover.png`);
         // 접은 모습도 잰다(총괄 판정 msg_2925fc00eb13 1 — 접은 생기부 표 오른쪽 빈 폭을 점수가 못 봄): 같은 화면의 다른 한 판 "이름~접음"
-        raw[`${name}~접음@${w}`] = { ...await page.evaluate(uiProbe), ...await page.evaluate(uiProbe2), stuckGap: [], helps, shot: `${OUT}/shots/${name}-${w}-fold.png`, route: rest.join("/"), forbidden, delAsk };
+        raw[`${name}~접음@${w}`] = { ...await page.evaluate(uiProbe), ...await page.evaluate(uiProbe2), stuckGap: [], helps, shot: `${OUT}/shots/${name}-${w}-fold.png`, route: rest.join("/"), forbidden, delAsk, miniNamed };
+        await page.evaluate(() => { for (const e of document.querySelectorAll("[data-uiscore-mini]")) e.removeAttribute("data-uiscore-mini"); });
         await page.locator("aside.side button.tog").first().click();
         await page.waitForTimeout(400);
         await page.mouse.move(-10, -10);
       }
-      raw[`${name}@${w}`] = { ...probe, helps, shot, route: rest.join("/"), forbidden, delAsk };
+      raw[`${name}@${w}`] = { ...probe, helps, shot, route: rest.join("/"), forbidden, delAsk, headSig: await page.evaluate(HEAD_SIG) };
     }
   }
   writeFileSync(`${OUT}/raw.json`, JSON.stringify(raw, null, 1));
@@ -175,5 +212,23 @@ test("계정 종류별 홈", async ({ browser, request }) => {
     raw[`home~${k.tag}@1707`] = { ...await page.evaluate(uiProbe), ...await page.evaluate(uiProbe2), stuckGap: [], helps: [], shot, route: "home", forbidden, delAsk: null };
     await ctx.close();
   }
+  // 한 센터 계정의 머리 줄 차례(총괄 판정 102516 2): 같은 화면 · 같은 폭을 그 계정으로 열어 headSig 만 적는다(원장 판 줄의 headSigOne)
+  const one = await oneCenter(request, ws.A as string), ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } }), page = await ctx.newPage();
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, one.email, one.name);
+  await expect(page.getByRole("navigation", { name: "메뉴" })).toBeVisible();
+  for (const w of WIDTHS) {
+    await page.setViewportSize({ width: w, height: H[w] ?? 900 });
+    for (const [name, tail] of SCREENS) {
+      const [k, ...rest] = tail.split("/");
+      if (!raw[`${name}@${w}`]) continue;
+      await page.goto(`/#/${ws[k]}/${rest.join("/")}`);
+      await page.waitForFunction(() => !document.querySelector("main.main[data-net], main.main[aria-busy=true], .net-bar, main.main .loading"), null, { timeout: 20_000 }).catch(() => {});
+      await page.waitForTimeout(700);
+      raw[`${name}@${w}`].headSigOne = await page.evaluate(HEAD_SIG);
+    }
+  }
+  await ctx.close();
   writeFileSync(`${OUT}/raw.json`, JSON.stringify(raw, null, 1));
 });

@@ -223,6 +223,7 @@ export function scoreScreen(name, p, judge = {}, kind = "") {
   }
   for (const x of g12 ? [] : p.vLines ?? []) { D -= 3; add("D", `위아래 띠의 세로 금이 다름(H1): 맞지 않는 금 ${x.miss.join("·")}px`, [`위 ${x.up}: ${x.upEdges.join("·")}`, `아래 ${x.down}: ${x.downEdges.join("·")}`]); }
   for (const x of p.rowEdges ?? []) { D -= 3; add("D", `한 줄로 놓인 칸들의 ${x.what}이 다름(H2·H3)`, [x.sel, ...x.list]); }
+  for (const x of p.flowChk ?? []) { D -= 3; add("D", `흐름 단의 ${x.what}이 다름(총괄 결정 msg_4cb28463b030 가)`, [x.sel, ...x.list]); }
   for (const x of p.cardSets ?? []) { A = Math.max(0, A - 2); add("A", `나란한 카드(${x.cls})의 속 꼴이 다름(H4)`, [x.sel, ...x.sigs]); }
   for (const x of p.moreAll ?? []) { B = Math.max(0, B - 3); add("B", `줄이 다 보이는데 '모두 보기'가 있음(H7 — 머리 ${x.n} = 보이는 줄 ${x.li})`, [x.sel]); }
   if ((p.menuHit ?? []).length) { C = Math.max(0, C - 5); instant.push(`위 메뉴 겹침·닿지 않음 ${p.menuHit.length}곳`); add("C", `위 메뉴 겹침·닿지 않음(M1)`, p.menuHit); }
@@ -330,6 +331,9 @@ export function crossScreens(raw) {
     const lost = wide.headInfo.filter((t) => !nar.headInfo.includes(t));
     if (lost.length) out.push({ w: nar.w, msg: `${n}: 제목 줄 글이 ${wide.w} 에는 있고 ${nar.w} 에는 없음(M2)`, list: lost });
   }
+  // 계정이 달라도 머리 줄 단추 자리 차례가 같음(총괄 판정 102516 2): 원장 판(headSig)과 한 센터 계정(headSigOne, --kinds 판)
+  for (const [k, p] of Object.entries(raw)) if (p.headSigOne != null && p.headSig != null && p.headSigOne !== p.headSig)
+    out.push({ w: p.w, msg: `${k.split("@")[0]}: 계정마다 머리 줄 단추 자리 차례가 다름`, list: [`원장: ${p.headSig}`, `한 센터: ${p.headSigOne}`] });
   return out;
 }
 
