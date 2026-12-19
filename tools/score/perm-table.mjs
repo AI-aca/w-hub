@@ -30,9 +30,10 @@ const RANK = { viewer: 1, editor: 2, admin: 3 };
 const WORD = { viewer: "열람", editor: "입력", admin: "관리" };
 
 /** 묶음(총괄 msg_8c969eba5be7 차례): 1 = 작업공간 A 내신(내신 성적 · 기출 분석) · 학생, 2 = 실전특강(수업 · 성적 실전특강), 3 = 모의고사 */
+//   5 = 관리 · 로그인(admin · brand · core — 원장 전용 · 로그인한 누구나 · 로그인 없이)
 //   4 = 작업공간 A 입시(입시 동작 가운데 작업공간 B 에만 있는 것(onlyForeignAdm)을 뺀 것 — 그것은 작업공간 B 묶음에서)
 const batchOf = (mod, s = "") => /^(naesin|analysis|students)\//.test(mod) ? 1 : /^(class|weekly)\//.test(mod) ? 2 : /^mock\//.test(mod) ? 3
-  : /^admission\//.test(mod) ? (/onlyForeignAdm\(/.test(s) ? 0 : 4) : 0;
+  : /^admission\//.test(mod) ? (/onlyForeignAdm\(/.test(s) ? 0 : 4) : /^(admin|brand|core)\//.test(mod) ? 5 : 0;
 
 // 영역이 센터를 쓰는지(core.workspace_areas.uses_centers — DB 선언, 마이그레이션의 넣는 줄에서 읽음). 쓰지 않는 영역은 계정에 센터를 고를 수 없다(areas/admin/actions.ts userSave)
 const usesCenters = new Map();
@@ -81,8 +82,8 @@ function helpersOf(path) {
 }
 const centerish = (s, path) => CENTER_RE.test(s) || [...helpersOf(path)].some((n) => new RegExp(`\\b${n}\\(`).test(s));
 
-function expect(who, col, center) {
-  if (who === "public") return col.id === "oc" ? "열림(계정을 보지 않음 — 학생 링크가 열쇠)" : "열림";
+function expect(who, col, center, stuLink = false) {
+  if (who === "public") return col.id === "oc" ? (stuLink ? "열림(계정을 보지 않음 — 학생 링크가 열쇠)" : "열림(계정을 보지 않음)") : "열림";
   if (who === "user") return col.id === "pend" ? "막힘" : "열림";
   if (who === "owner") return col.id === "own" ? "열림" : "막힘";
   const m = /^area:([^:]+):(\w+)$/.exec(who);
@@ -109,6 +110,7 @@ for (const d of DOCS) {
     let acts = [...cells[ac].matchAll(/`([a-z][a-zA-Z0-9]+)(?:\.[\w.]+)?`/g)].map((x) => x[1]);
     if (!acts.length && /^〃/.test(cells[ac])) acts = prevActs;
     prevActs = acts;
+    if (/^[—-]$/.test(cells[pc])) return; // 권한 칸이 비어 있음(— 만): 권한 글이 아님
     for (const a of new Set(acts)) (docSay.get(a) ?? docSay.set(a, []).get(a)).push({ doc: d, line: i + 1, text: cells[pc] });
   });
 }
@@ -135,6 +137,36 @@ readFileSync(resolve(ROOT, SPEC_FILE), "utf8").split(/\r?\n/).forEach((l, i) => 
   if (x) specSay.set(x[1], { need: x[2], scope: x[3], line: i + 1 });
 });
 
+// 표가 아닌 글로 적힌 권한(묶음 5 — 관리 · 로그인). who 는 그 글이 말하는 선언(owner = 원장만 · user = 로그인한 승인 계정 · public = 로그인 없이)
+const PROSE = {};
+for (const a of ["userList", "userSave", "userDelete", "orgList", "centerSave", "schoolSave", "staffSave", "logList"]) PROSE[a] = { who: "owner", doc: "docs/계획서.md:346", text: "7. 관리(원장 전용) — 계정·권한 · 센터·학교·강사 · 변경 기록" };
+for (const a of ["brandSave", "brandClear"]) PROSE[a] = { who: "owner", doc: "docs/화면_기준.md:264", text: "로고는 원장이 관리 › 관리 설정 '로고'에서 올린다" };
+PROSE.brandGet = { who: "public", doc: "docs/화면_기준.md:264", text: "서버(brandGet, 로그인 없이)가 DB 에서 준다" };
+PROSE.homeData = { who: "user", doc: "docs/홈화면_조회.md:7", text: "로그인한 승인 계정이면 누구나 부를 수 있다 · 로그인 없으면 401" };
+for (const a of ["login", "logout"]) PROSE[a] = { who: "public", doc: "docs/계획서.md:303", text: "[로그인 게이트] 로그인 · 승인 대기 · 차단 · 권한 없음" };
+// 계정 열을 빈 요청으로 잴 수 없는 동작: 로그인(구글 토큰을 받음) · 로그아웃(부른 세션을 지움) — '로그인 · 세션' 검사에서 경우마다 잼
+const SPECIAL = { login: "session", logout: "session" };
+// 로그인 · 세션 경우(묶음 5). 기대값: 문서(계획서 303 로그인 게이트 · 승인 대기 · 차단) + 코드 글(areas/core/actions.ts login · lib/auth.ts requireUser)
+const SESSIONS = [
+  { id: "ok", label: "승인 계정 로그인(원장 · 관리 · 입력 · 열람 · 권한 없음 · 다른 센터 · 다른 작업공간)", expect: "열림(200 · 세션 열쇠 받음)" },
+  { id: "pend", label: "승인 대기 계정 로그인", expect: "막힘(state pending · 열쇠 없음)" },
+  { id: "new", label: "처음 보는 구글 계정 로그인", expect: "막힘(state pending · 열쇠 없음 · 승인 대기로 등록)" },
+  { id: "blk", label: "차단 계정 로그인", expect: "막힘(state blocked · 열쇠 없음)" },
+  { id: "bad", label: "틀린 구글 토큰", expect: "막힘(401 google_invalid)" },
+  { id: "blkHeld", label: "차단되기 전에 받은 열쇠로 me", expect: "막힘(401 no_session)" },
+  { id: "pendHeld", label: "대기로 바뀌기 전에 받은 열쇠로 me", expect: "막힘(401 no_session)" },
+  { id: "expired", label: "기한 지난 열쇠로 me", expect: "막힘(401 no_session)" },
+  { id: "logoutSelf", label: "로그아웃한 열쇠로 me", expect: "막힘(401 no_session)" },
+  { id: "logoutOther", label: "같은 계정의 다른 열쇠는 로그아웃 뒤에도 me", expect: "열림(200)" },
+  { id: "logoutNone", label: "열쇠 없이 로그아웃", expect: "열림(200 · 아무것도 안 지움)" },
+];
+// 첫 화면 조회의 카드 · 할 일 가운데 사람에 따라 갈리는 것(묶음 5). 기대값: docs/홈화면_조회.md 표(42 · 80 · 13줄)
+const HOME = [
+  { part: "cards.pending", doc: "docs/홈화면_조회.md:42", expect: { own: "있음", adm: "없음", ed: "없음", vw: "없음" } },
+  { part: "todos.pending", doc: "docs/홈화면_조회.md:80", expect: { own: "있음", adm: "없음", ed: "없음", vw: "없음" } },
+  { part: "빈 화면", doc: "docs/홈화면_조회.md:13", expect: { none: "cards · todos · recent 모두 빈 목록" } },
+];
+
 // 선언(who)보다 문서가 더 좁게 적은 곳 — 문서 글을 기대값으로(첫 벌을 덮어씀, 표에 'override' 로 남김)
 const OVERRIDE = {
   // docs/인수인계/52_6단계_입시과학고_원본대조표.md:288 D-2 '입력 = 올리기 + 글자로 바꾸기, 관리 = 진단' — 빈 요청은 진단 길(diagnose 가 false 가 아니면)
@@ -159,9 +191,10 @@ for (const a of [...tg.actions].sort((x, y) => x.name.localeCompare(y.name))) {
   const s = seg(a.name, a.src);
   const center = centerish(s, a.src);
   const m = /^area:([^:]+):(\w+)$/.exec(a.who);
-  const says = docSay.get(a.name) ?? [];
+  const says = [...(docSay.get(a.name) ?? []), ...(PROSE[a.name] ? [{ doc: PROSE[a.name].doc, line: "", text: PROSE[a.name].text, who: PROSE[a.name].who }] : [])];
   const diffs = [];
   for (const d of says) {
+    if (d.who) { if (d.who !== a.who) diffs.push(`문서 ${d.doc} '${d.text}' = ${d.who} · 코드 = ${a.who}`); continue; }
     const { need: n, read } = docNeed(d.text, a.name);
     if (read) d.text += ` (일꾼이 읽음: ${WORD[n]})`;
     if (!m) { diffs.push(`문서 ${d.doc}:${d.line} '${d.text}' — 코드는 ${a.who}`); continue; }
@@ -176,13 +209,14 @@ for (const a of [...tg.actions].sort((x, y) => x.name.localeCompare(y.name))) {
   const uc = areaUsesCenters(a.who);
   // 작업공간 공통(모든 센터가 같이 씀)이라 센터 한정 계정은 못 고치는 동작: 코드의 admWideOnly · wideOnly · 'center_ids) fail'
   const wide = /admWideOnly\(|wideOnly\(|center_ids\) fail/.test(s);
-  const centerAny = uc === false ? "안 씀" : wide ? "공통" : center || (sp?.scope === "center") || says.some((d) => /센터/.test(d.text));
+  const centerAny = !m ? false : uc === false ? "안 씀" : wide ? "공통" : center || (sp?.scope === "center") || says.some((d) => /센터/.test(d.text));
   if (uc === false && center) diffs.push(`영역이 센터를 안 씀(core.workspace_areas.uses_centers = false) · 코드 정의 구간에 센터가 나옴(센터 칸을 읽기만 하는지 볼 것)`);
   rows.push({
     action: a.name, who: a.who, mod: a.mod, src: a.src, fields: a.fields, batch: batchOf(a.mod, s), center: centerAny, centerCode: center, spec: sp ? `${SPEC_FILE}:${sp.line} ${sp.need}/${sp.scope}` : null,
-    expect: Object.fromEntries(COLS.map((c) => [c.id, OVERRIDE[a.name]?.[c.id] ?? expect(a.who, c, centerAny)])),
+    expect: Object.fromEntries(COLS.map((c) => [c.id, OVERRIDE[a.name]?.[c.id] ?? expect(a.who, c, centerAny, /^stu[A-Z]/.test(a.name))])),
+    special: SPECIAL[a.name] ?? null,
     override: OVERRIDE[a.name] ?? null,
-    docs: says.map((d) => `${d.doc}:${d.line} ${d.text}`), diffs,
+    docs: says.map((d) => `${d.doc}${d.line ? ":" + d.line : ""} ${d.text}`), diffs,
   });
 }
 // 응답 안 묶음마다 다른 영역 권한(학생 탭 조회 — 총괄 msg_8c969eba5be7 (2)). 기대값은 문서 글에서(코드 아님)
@@ -201,10 +235,10 @@ const TEACH = [
   ["reportTextSave", "docs/실전특강화면_서버.md:36 · 84"], ["currSave", "docs/실전특강화면_서버.md:42"], ["rosterSave", "docs/실전특강화면_서버.md:44 · 56"],
   ["slotCellSave", "docs/실전특강화면_서버.md:68"], ["sessionCellSave", "docs/실전특강화면_서버.md:68"],
 ].map(([action, doc]) => ({ action, doc, expect: { own: "열림", other: "막힘(403 not_mine)", ed: "열림" } }));
-const out = { made: "node tools/score/perm-table.mjs <targets.json>", targetsCommit: tg.commit, cols: COLS, rows, subs: SUBS, teach: TEACH, paths: PATHS, override: OVERRIDE, linkCases: LINKCASES };
+const out = { made: "node tools/score/perm-table.mjs <targets.json>", targetsCommit: tg.commit, cols: COLS, rows, subs: SUBS, teach: TEACH, paths: PATHS, override: OVERRIDE, linkCases: LINKCASES, sessions: SESSIONS, home: HOME };
 writeFileSync(resolve(ROOT, "docs/점수/권한표.json"), JSON.stringify(out, null, 1) + "\n");
 
-const BATCHES = [[1, "작업공간 A 내신(성적 · 기출 분석) · 학생"], [2, "실전특강(수업 · 성적 실전특강)"], [3, "모의고사"], [4, "작업공간 A 입시"]];
+const BATCHES = [[1, "작업공간 A 내신(성적 · 기출 분석) · 학생"], [2, "실전특강(수업 · 성적 실전특강)"], [3, "모의고사"], [4, "작업공간 A 입시"], [5, "관리 · 로그인"]];
 const done = rows.filter((r) => r.batch > 0);
 const md = [
   "# 서버 권한 표 — 동작 × 계정 (항목 171)",
@@ -235,6 +269,11 @@ for (const [b, label] of BATCHES) {
     ...PATHS.map((x) => `| ${x.action} · ${x.path} | ${x.expect.vw ?? "안 잼"} | ${x.expect.ed ?? "안 잼"} | ${x.expect.adm ?? "안 잼"} | ${x.doc} |`), "",
     "- 학생 링크 동작(누구나, " + rows.filter((r) => r.batch === 4 && r.who === "public").map((r) => r.action).join(" · ") + ")의 열쇠 검사: " + LINKCASES.map((c) => `${c.label} → ${c.expect}`).join(" · ") + "(lib/admission_studentlink.ts studentAccess)", "",
     "- 선언보다 문서가 좁은 칸(표 값을 문서 글로 덮음): " + Object.entries(OVERRIDE).map(([k, v]) => `${k} ${JSON.stringify(v)}`).join(" · "), "");
+  if (b === 5) md.push("### 묶음 5 — 로그인 · 세션(login · logout 은 계정 열을 빈 요청으로 잴 수 없어 여기서 경우마다 잼)", "",
+    "| 경우 | 기대 |", "|---|---|", ...SESSIONS.map((x) => `| ${x.label} | ${x.expect} |`), "",
+    "### 묶음 5 — 첫 화면 조회에서 사람에 따라 갈리는 것(문서 글이 기대값)", "",
+    "| 부분 | 원장 | 관리 | 입력 | 열람 | 권한 없음 | 문서 |", "|---|---|---|---|---|---|---|",
+    ...HOME.map((x) => `| ${x.part} | ${["own", "adm", "ed", "vw", "none"].map((c) => x.expect[c] ?? "안 잼").join(" | ")} | ${x.doc} |`), "");
   md.push(`### 문서와 다른 곳(묶음 ${b})`, "",
     ...(br.some((r) => r.diffs.length) ? br.filter((r) => r.diffs.length).flatMap((r) => r.diffs.map((d) => `- ${r.action}: ${d.replace(/\|/g, "/")}`)) : ["- 없음"]), "",
     `- 문서에 권한 글이 없는 동작: ${br.filter((r) => !r.docs.length).map((r) => r.action).join(" · ") || "없음"}`, "");

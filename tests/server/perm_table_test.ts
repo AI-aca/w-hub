@@ -127,7 +127,7 @@ Deno.test({ name: "준비: 작업공간 A 영역 모두 켜기 · 계정 · 이 
 const ROLE_COLS = ["own", "adm", "ed", "vw", "none", "pend", "ows"];
 const res: J[] = [];
 Deno.test({ name: `표 묶음 ${BATCH}: 동작 × 계정 7열(작업공간만 주고 부름)`, ...opts, fn: async () => {
-  for (const r of ROWS) for (const c of ROLE_COLS) {
+  for (const r of ROWS.filter((x) => !x.special)) for (const c of ROLE_COLS) {
     const want = r.expect[c] as string;
     const got = await call({ action: r.action, token: T[c], ws: "weiz" });
     const blocked = got.status === 401 || got.status === 403;
@@ -138,7 +138,7 @@ Deno.test({ name: `표 묶음 ${BATCH}: 동작 × 계정 7열(작업공간만 �
 Deno.test({ name: `표 묶음 ${BATCH}: 다른 센터 열(+ 이 센터 관리자 대조)`, ...opts, fn: async () => {
   // 대조 계정이 바꾸는 차례가 있는 동작(지우기 → 되살리기 등)이라 내신 · 기출 분석은 SPECS 차례대로
   const specs = new Map(world.SPECS.map((s) => [s.name, s]));
-  const order = [...world.SPECS.map((s) => s.name).filter((n) => ROWS.some((r) => r.action === n)), ...ROWS.map((r) => r.action).filter((n) => !specs.has(n))];
+  const order = [...world.SPECS.map((s) => s.name).filter((n) => ROWS.some((r) => r.action === n)), ...ROWS.filter((r) => !r.special).map((r) => r.action).filter((n) => !specs.has(n))];
   // 첫째 판: 다른 센터 계정만 전부(naesin_access_test.ts 처럼 대조 호출보다 먼저 — 대조가 띄운 AI 분석 작업이 뒤에서 DB 를 바꾸는 것과 섞이지 않게)
   const diff = (a: string, b: string) => { const x = new Set(a.split("\n")); return b.split("\n").filter((l) => !x.has(l)).map((l) => l.split("=")[0]); };
   const ocRes = new Map<string, J>();
@@ -183,8 +183,10 @@ Deno.test({ name: `표 묶음 ${BATCH}: 다른 센터 열(+ 이 센터 관리자
     // 센터 범위가 아닌 동작(열림 기대)은 권한 문만 보면 되므로 대조 없이 판정. 작업공간 공통(막힘 기대)은 막힌 까닭이 '모든 센터' 글이면 대조 없이 판정
     if (!sp && !STUDENT_BODY[name] && (r.center === false || r.center === "공통")) {
       // 열림 기대: 권한 문(401 · 403)만 막힘으로 봄 — 404(입력한 번호가 없음 · 학생 링크 없음)는 권한 문을 지난 것
+      const gate = o.status === 401 || o.status === 403;
       const why = r.center === "공통" ? (o.status === 403 && /모든 센터/.test(String(o.err ?? "")) ? "" : "막힌 까닭이 '모든 센터' 글이 아님")
-        : (o.status === 401 || o.status === 403) ? "권한 문에서 막힘" : "";
+        : String(o.want).startsWith("막힘") ? (gate ? "" : "권한 문에서 막히지 않음") // 원장 전용(묶음 5) 등
+        : gate ? "권한 문에서 막힘" : "";
       res.push({ ...o, ok: !why && !/섞임|DB 바뀜/.test(o.said), why2: why || undefined, ctl: `${ctlSaid}(판정에 안 씀)` }); continue;
     }
     if (!sp && !STUDENT_BODY[name] && !ctlOk) { res.push({ ...o, ok: false, measured: false, why: `요청 모양 부족(대조 ${ctlSaid} — 넣은 칸 ${Object.keys(await mk()).join(",") || "없음"})` }); continue; }
@@ -306,6 +308,71 @@ Deno.test({ name: `표 묶음 ${BATCH}: 학생 링크 열쇠`, ignore: BATCH !==
       await sql`update people.student_access set expires_at = now() - interval '1 minute' where id = ${x.id}`;
       try { await run(c, good); } finally { await sql`update people.student_access set expires_at = ${x.expires_at} where id = ${x.id}`; }
     } else await run(c, c.id === "none" ? undefined : c.id === "wrong" ? wrong : good);
+  }
+}});
+
+// 로그인 · 세션(묶음 5, 표의 sessions). login · logout 은 빈 요청으로 계정 열을 잴 수 없어(구글 토큰 · 부른 세션을 지움) 경우마다 잰다
+Deno.test({ name: `표 묶음 ${BATCH}: 로그인 · 세션`, ignore: BATCH !== 5, ...opts, fn: async () => {
+  const hash = async (t: string) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t))), (b) => b.toString(16).padStart(2, "0")).join("");
+  const lg = async (email: string) => call({ action: "login", credential: await googleToken({ email, name: email }) });
+  const me = (token: string) => call({ action: "me", token });
+  const W8 = Object.fromEntries((TABLE.sessions as J[]).map((x) => [x.id, x]));
+  const put = (id: string, who: string, got: R, okk: boolean) => res.push({ action: `login · 세션[${W8[id].label}]`, col: who, want: W8[id].expect, status: got.status,
+    said: `${got.status}${got.json.code ? " " + got.json.code : ""}${got.json.state ? " state " + got.json.state : ""}${got.json.token ? " 열쇠 받음" : ""}`, ok: okk, measured: true });
+  for (const c of ["own", "adm", "ed", "vw", "none", "oc", "ows"]) {
+    const g = await lg(c === "own" ? "owner@test.kr" : `pt-${c}@test.kr`);
+    const m = g.json.token ? await me(g.json.token) : { status: 0, json: {} };
+    put("ok", c, g, g.status === 200 && g.json.ok === true && typeof g.json.token === "string" && m.status === 200);
+  }
+  const noKey = (g: R, st: string) => g.status === 200 && g.json.ok === false && g.json.state === st && !g.json.token;
+  const pd = await lg("pt-pend@test.kr");
+  put("pend", "pend", pd, noKey(pd, "pending"));
+  const nw = await lg("pt-new@test.kr");
+  const [nu] = await sql`select status from core.users where email = 'pt-new@test.kr'`;
+  put("new", "new", nw, noKey(nw, "pending") && nu?.status === "pending");
+  // 차단 계정: 승인 → 열쇠 받음 → 원장이 차단 → 다시 로그인 · 쥔 열쇠로 me
+  await lg("pt-blk@test.kr");
+  ok((await call({ action: "userSave", token: T.own, email: "pt-blk@test.kr", status: "approved", memberships: [] })).status === 200, "차단 계정 승인");
+  const held = (await lg("pt-blk@test.kr")).json.token as string;
+  ok(held, "차단 전 열쇠");
+  ok((await call({ action: "userSave", token: T.own, email: "pt-blk@test.kr", status: "blocked", memberships: [] })).status === 200, "차단");
+  const b = await lg("pt-blk@test.kr");
+  put("blk", "blk", b, noKey(b, "blocked"));
+  const bh = await me(held);
+  put("blkHeld", "blk", bh, bh.status === 401 && bh.json.code === "no_session");
+  const [{ n: f0 }] = await sql`select count(*)::int as n from core.login_fails`;
+  const bad = await call({ action: "login", credential: "x.y.z" });
+  const [{ n: f1 }] = await sql`select count(*)::int as n from core.login_fails`;
+  put("bad", "누구나", bad, bad.status === 401 && bad.json.code === "google_invalid" && f1 === f0 + 1);
+  const ph = await me(T.pend);
+  put("pendHeld", "pend", ph, ph.status === 401 && ph.json.code === "no_session");
+  const ex = (await lg("pt-vw@test.kr")).json.token as string;
+  await sql`update core.sessions set expires_at = now() - interval '1 minute' where token_hash = ${await hash(ex)}`;
+  const eh = await me(ex);
+  put("expired", "vw", eh, eh.status === 401 && eh.json.code === "no_session");
+  const lo = (await lg("pt-vw@test.kr")).json.token as string;
+  const out = await call({ action: "logout", token: lo });
+  const after = await me(lo);
+  put("logoutSelf", "vw", after, out.status === 200 && after.status === 401 && after.json.code === "no_session");
+  const other = await me(T.vw);
+  put("logoutOther", "vw", other, other.status === 200);
+  const [{ n: s0 }] = await sql`select count(*)::int as n from core.sessions`;
+  const none = await call({ action: "logout" });
+  const [{ n: s1 }] = await sql`select count(*)::int as n from core.sessions`;
+  put("logoutNone", "누구나", none, none.status === 200 && s1 === s0);
+}});
+
+// 첫 화면 조회에서 사람에 따라 갈리는 것(묶음 5, 표의 home). 승인 대기 계정(pt-pend · pt-new)이 있는 때에 잰다
+Deno.test({ name: `표 묶음 ${BATCH}: 첫 화면 조회의 사람별 부분`, ignore: BATCH !== 5, ...opts, fn: async () => {
+  const [{ n }] = await sql`select count(*)::int as n from core.users where status = 'pending'`;
+  ok(n > 0, "승인 대기 계정이 있어야 원장 카드가 생김");
+  for (const h of TABLE.home as J[]) for (const [col, want] of Object.entries(h.expect as Record<string, string>)) {
+    const got = await call({ action: "homeData", token: T[col], ws: "weiz" });
+    const keys = (k: string) => ((got.json[k] ?? []) as J[]).map((x) => x.key);
+    const said = got.status !== 200 ? `${got.status}`
+      : h.part === "빈 화면" ? (["cards", "todos", "recent"].every((k) => Array.isArray(got.json[k]) && !got.json[k].length) ? "cards · todos · recent 모두 빈 목록" : `비지 않음(${["cards", "todos", "recent"].map((k) => `${k} ${(got.json[k] ?? []).length}`).join(" · ")})`)
+      : keys(h.part.split(".")[0]).includes(h.part.split(".")[1]) ? "있음" : "없음";
+    res.push({ action: `homeData.${h.part}`, col, want, status: got.status, said, ok: said === want, measured: true });
   }
 }});
 
