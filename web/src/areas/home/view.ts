@@ -133,10 +133,9 @@ function progPart(app: App, ps: Prog[] | undefined, cards: Card[], roster: HomeD
     ? html`<span class="pg-bar" role="img" aria-label=${`${pct(p.done, p.total)}%`}><i style=${`width:${pct(p.done, p.total)}%`}></i></span>`
     : nothing);
   // 판이 같은 꼴(총괄 12-19 H4): 전체가 있으면 다 끝나도 '/ 전체 · %'. 두 칸 짜임이면 판 셋 + 재원 학생 상자 = 아래 할 일 세 칸 + 이어서 하기 칸과 같은 세로 금(H1)
-  // 열 수(총괄 판정 msg_61bd3f17c784 1): 재원 학생 상자도 한 칸. (판 수 + 1)칸이 줄을 남김없이 채우는 열 수 — 6칸 3열 2줄 · 8칸 4열 · 4칸 4열 1줄, 고르게 못 채우는 수(5 · 7)는 한 줄.
-  //   칸이 셋보다 적어도 세 열(판 하나가 폭 전체로 늘지 않게 — 결정 msg_b381a217f346, 총괄에게 물음)
-  const n = ps.length + cards.length + (roster ? 1 : 0), pc = Math.max(3, n >= 6 ? [5, 4, 3].find((c) => n % c === 0) ?? n : n);
-  return html`<section class="hm-prog ${roster ? "has-roster" : ""}" style=${`--pc:${pc}`} aria-label="진행">${ps.map((p) => html`<div class="pg" data-key=${p.key}>
+  // 칸 수(판 + 재원 학생) → 12칸 바탕 눈금 위 짜임(home.css .hm-prog.nN — 총괄 결정 msg_8957def742e7): 6 = 3열 2줄 · 5 = 3열 2줄(재원 학생이 오른쪽 두 줄) · 4 = 4열 · 3 = 3열 · 2 = 2열 · 1 = 한 줄 전체
+  const n = ps.length + cards.length + (roster ? 1 : 0);
+  return html`<section class="hm-prog n${Math.min(n, 6)} ${roster ? "has-roster" : ""}" aria-label="진행">${ps.map((p) => html`<div class="pg" data-key=${p.key}>
     <span class="pg-k">${p.label}</span>
     <span class="pg-v"><b>${p.done.toLocaleString()}</b>${p.total !== null && p.total > 0 ? html`<small>/ ${p.total.toLocaleString()}${p.unit}</small><em>${pct(p.done, p.total)}%</em>` : html`<small>${p.unit}</small>`}</span>
     ${bar(p)}<span class="pg-s">${dt(p.note)}</span>${p.basis ? html`<span class="pg-b" data-opt>${p.basis}</span>` : nothing}</div>`)}${cards.map((c) => html`<a class="pg pg-one" data-key=${c.key} href=${goHref(app.ws, c.go)}>
@@ -162,7 +161,7 @@ function todoGroup(app: App, t: Todo): TemplateResult {
 }
 
 /** 할 일 = 이 계정이 실제로 할 수 있는 일만. 보기 권한뿐인 묶음(view)은 아래 '현황(보기만)'으로 내린다 — 숫자·갈 곳은 그대로(H3 총괄 결정) */
-function todosPart(app: App, todos: Todo[]): TemplateResult {
+function todosPart(app: App, todos: Todo[], two = false): TemplateResult {
   const doing = todos.filter((t) => !t.view), seeing = todos.filter((t) => t.view);
   // 묶음을 단(묶음 수, 많아야 3)에 나눠 담는다: 급한 것·큰 묶음부터 지금 가장 낮은 단에(줄 수로 높이를 셈) — 단 높이가 고르게(항목 117 14번)
   const split = (ts: Todo[], n: number) => {
@@ -174,7 +173,7 @@ function todosPart(app: App, todos: Todo[]): TemplateResult {
     return { cols, gap: (Math.max(...h) - Math.min(...h)) / Math.max(...h) };
   };
   const grid = (ts: Todo[], label: string) => {
-    const { cols } = split(ts, Math.min(ts.length, 3)); // 묶음이 셋 이상이면 늘 세 칸(총괄 12-19 — 두 칸이면 다섯째가 아래로 잘렸다)
+    const { cols } = split(ts, Math.min(ts.length, two ? 2 : 3)); // 이어서 하기 칸이 있으면 두 단(12칸 가운데 할 일 8 = 4 + 4), 없으면 세 단(4 + 4 + 4) — 총괄 결정 msg_8957def742e7 3
     return html`<div class="cb ht-grid c${cols.length}" aria-label=${label}>${cols.map((c) => html`<div class="ht-col">${c.map((t) => todoGroup(app, t))}</div>`)}</div>`;
   };
   const n = doing.reduce((a, t) => a + t.total, 0);
@@ -228,7 +227,7 @@ export function homeView(app: App): View {
     <div class="content home">
       ${empty ? html`<div class="card"><div class="cb home-none">이 작업공간에서 쓸 수 있는 메뉴가 아직 없습니다. 원장님께 권한을 요청하세요.</div></div>` : html`
       ${progPart(app, d.progress, cardPanels(d.cards, [...(d.progress ?? []).map((p) => p.key), ...(d.roster ? ["students"] : [])]), d.roster)}
-      <div class="hm-body ${edits ? "two" : ""}">${todosPart(app, d.todos)}${edits ? recentPart(app, d.recent) : nothing}</div>`}${fillLater()}
+      <div class="hm-body ${edits ? "two" : ""}">${todosPart(app, d.todos, !!edits)}${edits ? recentPart(app, d.recent) : nothing}</div>`}${fillLater()}
     </div>`,
   };
 }
