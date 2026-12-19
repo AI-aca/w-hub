@@ -177,10 +177,70 @@ Deno.test({ name: `표 묶음 ${BATCH}: 학생 탭 조회의 묶음별 권한`, 
   }
 }});
 
+// 담당 강사 자기 칸(묶음 2): class_screen_test.ts 준비와 같은 꼴의 가상 수업(과정 1 · 학기 1 · 과목 대수/물리 · A반/B반 · 요일 틀 · 회차 · 학생 넷)
+//   A반 대수 = 가상강사일(계정 pt-t1 에 이음) · B반 물리 = 가상강사이(계정 없음). pt-t1 = 담당 강사, pt-ed = 강사 연결 없는 편집(대조)
+Deno.test({ name: `표 묶음 ${BATCH}: 담당 강사 자기 칸`, ignore: BATCH !== 2, ...opts, fn: async () => {
+  const ok200 = (r: R, m = "") => { ok(r.status === 200, `${m} ${r.status} ${JSON.stringify(r.json)}`); return r.json; };
+  const own = (a: string, b: J = {}) => W("owner", a, b);
+  const m2 = (role: string) => [{ workspace_id: "weiz", area: "class", role }, { workspace_id: "weiz", area: "scores_weekly", role }];
+  await login("pt-t1@test.kr");
+  ok200(await call({ action: "userSave", token: T.own, email: "pt-t1@test.kr", status: "approved", memberships: m2("editor") }), "t1");
+  T.t1 = await login("pt-t1@test.kr");
+  ok200(await call({ action: "staffSave", token: T.own, ws: "weiz", name: "가상강사일", email: "pt-t1@test.kr" }), "강사일");
+  ok200(await call({ action: "staffSave", token: T.own, ws: "weiz", name: "가상강사이" }), "강사이");
+  const I: J = {};
+  await own("classSetup", { kind: "course", name: "권한표과정" });
+  I.course = (ok200(await own("classMeta")).courses as J[]).find((c) => c.name === "권한표과정")!.id;
+  await own("classSetup", { kind: "term", course_id: I.course, name: "1차", starts_on: "2025-03-01", ends_on: "2025-07-31" });
+  await own("classSetup", { kind: "subject", course_id: I.course, name: "대수", category: "수학" });
+  await own("classSetup", { kind: "subject", course_id: I.course, name: "물리", category: "과학" });
+  await own("classSetup", { kind: "class", course_id: I.course, name: "A반" });
+  await own("classSetup", { kind: "class", course_id: I.course, name: "B반" });
+  const meta = ok200(await own("classMeta", { course_id: I.course }));
+  I.term = (meta.terms as J[]).find((t) => t.course_id === I.course)?.id ?? meta.terms[0].id;
+  const subs = (meta.subjects as J[]).filter((s) => s.course_id === I.course || s.course_id === undefined), cls = (meta.classes as J[]).filter((c) => c.course_id === I.course || c.course_id === undefined);
+  I.alg = subs.find((s) => s.name === "대수")!.id; I.phy = subs.find((s) => s.name === "물리")!.id;
+  I.A = cls.find((c) => c.name === "A반")!.id; I.B = cls.find((c) => c.name === "B반")!.id;
+  I.S1 = (meta.staff as J[]).find((s) => s.name === "가상강사일")!.id; I.S2 = (meta.staff as J[]).find((s) => s.name === "가상강사이")!.id;
+  const cells = [{ class_id: I.A, subject_id: I.alg, staff_id: I.S1 }, { class_id: I.B, subject_id: I.phy, staff_id: I.S2 }];
+  I.slot = ok200(await own("slotSave", { term_id: I.term, weekday: 6, start_t: "18:30", end_t: "21:30", cells }), "요일 틀").slots[0].id;
+  I.s1 = ok200(await own("sessionSave", { term_id: I.term, on_date: "2025-03-08", start_t: "18:30", end_t: "21:30", week_label: "1주차", cells }), "회차").sessions[0].id;
+  for (const [n, c] of [["권한표가", I.A], ["권한표다", I.B]] as [string, number][]) {
+    const s = ok200(await own("studentSave", { name: n }), n);
+    await own("rosterAdd", { course_id: I.course, student_ids: [s.id] });
+    const r = (ok200(await own("rosterList", { course_id: I.course })).rows as J[]).find((x) => x.student_id === s.id)!;
+    ok200(await own("rosterSave", { course_id: I.course, student_id: s.id, ver: r.ver, class_id: c }), "반");
+    I[n] = s.id;
+  }
+  I.week = (ok200(await own("weekSave", { term_id: I.term, category: "수학" })).weeks as J[]).at(-1)!.id;
+  const side = (k: "A" | "B") => ({ cls: I[k], stu: I[k === "A" ? "권한표가" : "권한표다"], sub: I[k === "A" ? "alg" : "phy"] });
+  const BODY2: Record<string, (x: ReturnType<typeof side>) => J> = {
+    recordSave: (x) => ({ session_id: I.s1, class_id: x.cls, student_id: x.stu, field: "test", value: 77 }),
+    recordsPaste: (x) => ({ session_id: I.s1, class_id: x.cls, field: "hw", rows: [{ student_id: x.stu, value: "A" }] }),
+    hopeSave: (x) => ({ term_id: I.term, student_id: x.stu, field: "hope1", value: "서울과학고", from: "" }), // 목록에 있는 학교여야 함(areas/weekly/report.ts hopeIn — class_screen_test.ts 와 같은 값)
+    reportTextSave: (x) => ({ term_id: I.term, student_id: x.stu, k: 1, body: "가상 총평", from: "" }),
+    currSave: (x) => ({ week_id: I.week, subject_id: x.sub, class_id: x.cls, field: "content", value: "가상단원", from: "" }),
+    rosterSave: (x) => ({ course_id: I.course, student_id: x.stu, field: "note", value: "가상메모", from: "" }),
+    slotCellSave: (x) => ({ term_id: I.term, slot_id: I.slot, class_id: x.cls, field: "note", value: "가상" }),
+    sessionCellSave: (x) => ({ term_id: I.term, session_id: I.s1, class_id: x.cls, field: "note", value: "가상", from: "" }),
+  };
+  for (const x of TABLE.teach as J[]) {
+    const mk = BODY2[x.action];
+    for (const [col, tok, k] of [["other", "t1", "B"], ["own", "t1", "A"], ["ed", "ed", "B"]] as const) {
+      const want = x.expect[col] as string;
+      if (!mk) { res.push({ action: `${x.action}(담당 강사)`, col, want, ok: false, measured: false, why: "요청 모양을 적지 않음" }); continue; }
+      const got = await W(tok, x.action, mk(side(k)));
+      const said = got.status === 403 ? `막힘(403 ${got.json.code ?? ""})` : got.status === 401 ? "막힘(401)" : `열림(${got.status}${got.json.code ? " " + got.json.code : ""})`;
+      const okay = want === "열림" ? got.status === 200 : said === want;
+      res.push({ action: `${x.action}(담당 강사)`, col, want, status: got.status, said, ok: okay, measured: true });
+    }
+  }
+}});
+
 Deno.test({ name: `표 묶음 ${BATCH}: 결과`, ...opts, fn: async () => {
   if (OUT) await Deno.writeTextFile(OUT, res.map((x) => JSON.stringify(x)).join("\n") + "\n");
   const measured = res.filter((x) => x.measured), bad = measured.filter((x) => !x.ok || x.ctlOk === false), un = res.filter((x) => !x.measured);
-  console.log(`묶음 ${BATCH}: 동작 ${ROWS.length} · 칸 ${res.length}(묶음별 권한 ${res.filter((x) => x.action.includes(".")).length} 포함) · 잰 칸 ${measured.length} · 맞음 ${measured.length - bad.length} · 아님 ${bad.length} · 못 잼 ${un.length}`);
+  console.log(`묶음 ${BATCH}: 동작 ${ROWS.length} · 칸 ${res.length}(묶음별 권한 ${res.filter((x) => x.action.includes(".")).length} · 담당 강사 ${res.filter((x) => x.action.includes("(담당 강사)")).length} 포함) · 잰 칸 ${measured.length} · 맞음 ${measured.length - bad.length} · 아님 ${bad.length} · 못 잼 ${un.length}`);
   for (const x of bad) console.log(`  아님 ${x.action} × ${x.col}: 기대 ${x.want} · 받음 ${x.said ?? x.status}${x.code ? " " + x.code : ""}${x.ctlOk === false ? ` · 대조 ${x.ctl}` : ""}`);
   for (const x of un) console.log(`  못 잼 ${x.action} × ${x.col}: ${x.why}`);
   await sql.end(); await jwks.shutdown(); await homepage.close(); await store.close();

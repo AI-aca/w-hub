@@ -160,7 +160,14 @@ const SUBS = [
   { action: "studentClass", part: "courses", area: "class", doc: "docs/학생화면_탭_조회.md:22", expect: { sv: "없음", sa: "있음" }, why: "수업 열람 또는 성적·주말반 열람이면 courses, 둘 다 없으면 null(센터 글 없음 — sc 안 잼)" },
   { action: "studentAdmission", part: "admission", area: "admission", doc: "docs/학생화면_탭_조회.md:24", expect: { sv: "없음", sa: "있음", sc: "없음" }, why: "입시 열람 + 입시 권한의 센터 범위 안(입시 화면과 같음). 작업공간 A만" },
 ];
-const out = { made: "node tools/score/perm-table.mjs <targets.json>", targetsCommit: tg.commit, cols: COLS, rows, subs: SUBS };
+// 담당 강사 자기 칸(묶음 2 — 총괄 msg_a70d3c72d15f). 기대값은 docs/실전특강화면_서버.md 글(12-16 · 표 칸 · 56 · 68 · 84줄)
+//   열: own = 담당 강사(편집 + 강사 연결 + 맡은 칸)가 자기 반 · 칸 · 학생 · other = 담당 강사가 남의 반 · 칸 · 학생 · ed = 강사 연결 없는 편집이 그 남의 칸(대조)
+const TEACH = [
+  ["recordSave", "docs/실전특강화면_서버.md:30 · 16"], ["recordsPaste", "docs/실전특강화면_서버.md:31 · 16"], ["hopeSave", "docs/실전특강화면_서버.md:34 · 84"],
+  ["reportTextSave", "docs/실전특강화면_서버.md:36 · 84"], ["currSave", "docs/실전특강화면_서버.md:42"], ["rosterSave", "docs/실전특강화면_서버.md:44 · 56"],
+  ["slotCellSave", "docs/실전특강화면_서버.md:68"], ["sessionCellSave", "docs/실전특강화면_서버.md:68"],
+].map(([action, doc]) => ({ action, doc, expect: { own: "열림", other: "막힘(403 not_mine)", ed: "열림" } }));
+const out = { made: "node tools/score/perm-table.mjs <targets.json>", targetsCommit: tg.commit, cols: COLS, rows, subs: SUBS, teach: TEACH };
 writeFileSync(resolve(ROOT, "docs/점수/권한표.json"), JSON.stringify(out, null, 1) + "\n");
 
 const BATCHES = [[1, "작업공간 A 내신(성적 · 기출 분석) · 학생"], [2, "실전특강(수업 · 성적 실전특강)"]];
@@ -186,6 +193,9 @@ for (const [b, label] of BATCHES) {
   if (b === 1) md.push("### 묶음 1 — 학생 탭 조회의 묶음별 권한(문서 글이 기대값)", "",
     "| 동작.묶음 | 영역 | 학생 열람만 | 학생 열람 + 그 영역 열람 | 학생 열람 + 그 영역 열람(센터 2만) | 문서 |", "|---|---|---|---|---|---|",
     ...SUBS.map((x) => `| ${x.action}.${x.part} | ${x.area} | ${x.expect.sv ?? "안 잼"} | ${x.expect.sa ?? "안 잼"} | ${x.expect.sc ?? "안 잼"} | ${x.doc} ${x.why} |`), "");
+  if (b === 2) md.push("### 묶음 2 — 담당 강사 자기 칸(문서 글이 기대값)", "",
+    "| 동작 | 담당 강사 · 자기 칸 | 담당 강사 · 남의 칸 | 강사 연결 없는 편집 · 그 남의 칸(대조) | 문서 |", "|---|---|---|---|---|",
+    ...TEACH.map((x) => `| ${x.action} | ${x.expect.own} | ${x.expect.other} | ${x.expect.ed} | ${x.doc} |`), "");
   md.push(`### 문서와 다른 곳(묶음 ${b})`, "",
     ...(br.some((r) => r.diffs.length) ? br.filter((r) => r.diffs.length).flatMap((r) => r.diffs.map((d) => `- ${r.action}: ${d.replace(/\|/g, "/")}`)) : ["- 없음"]), "",
     `- 문서에 권한 글이 없는 동작: ${br.filter((r) => !r.docs.length).map((r) => r.action).join(" · ") || "없음"}`, "");

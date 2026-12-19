@@ -7677,5 +7677,79 @@
    },
    "why": "입시 열람 + 입시 권한의 센터 범위 안(입시 화면과 같음). 작업공간 A만"
   }
+ ],
+ "teach": [
+  {
+   "action": "recordSave",
+   "doc": "docs/실전특강화면_서버.md:30 · 16",
+   "expect": {
+    "own": "열림",
+    "other": "막힘(403 not_mine)",
+    "ed": "열림"
+   }
+  },
+  {
+   "action": "recordsPaste",
+   "doc": "docs/실전특강화면_서버.md:31 · 16",
+   "expect": {
+    "own": "열림",
+    "other": "막힘(403 not_mine)",
+    "ed": "열림"
+   }
+  },
+  {
+   "action": "hopeSave",
+   "doc": "docs/실전특강화면_서버.md:34 · 84",
+   "expect": {
+    "own": "열림",
+    "other": "막힘(403 not_mine)",
+    "ed": "열림"
+   }
+  },
+  {
+   "action": "reportTextSave",
+   "doc": "docs/실전특강화면_서버.md:36 · 84",
+   "expect": {
+    "own": "열림",
+    "other": "막힘(403 not_mine)",
+    "ed": "열림"
+   }
+  },
+  {
+   "action": "currSave",
+   "doc": "docs/실전특강화면_서버.md:42",
+   "expect": {
+    "own": "열림",
+    "other": "막힘(403 not_mine)",
+    "ed": "열림"
+   }
+  },
+  {
+   "action": "rosterSave",
+   "doc": "docs/실전특강화면_서버.md:44 · 56",
+   "expect": {
+    "own": "열림",
+    "other": "막힘(403 not_mine)",
+    "ed": "열림"
+   }
+  },
+  {
+   "action": "slotCellSave",
+   "doc": "docs/실전특강화면_서버.md:68",
+   "expect": {
+    "own": "열림",
+    "other": "막힘(403 not_mine)",
+    "ed": "열림"
+   }
+  },
+  {
+   "action": "sessionCellSave",
+   "doc": "docs/실전특강화면_서버.md:68",
+   "expect": {
+    "own": "열림",
+    "other": "막힘(403 not_mine)",
+    "ed": "열림"
+   }
+  }
  ]
 }
