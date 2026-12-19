@@ -9,7 +9,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { admGo } from "../../shared/core/route";
 import { errMsg, ymdhm } from "../../shared/ui/ui";
-import type { App } from "../../shell/app";
+import { type App, centersOf } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { D, L, label, sch, type Stage, STAGE_KO, TERM_UP } from "./state";
 import { openStudent, studentTabs } from "./student";
@@ -18,6 +18,7 @@ import { md } from "./essayside";
 import "./iq.css";
 import { admCrumb } from "./crumb";
 import { admSchoolText } from "../../shared/ui/adm_school";
+import { dgHead, dgStu } from "./dgframe";
 
 interface Card { title: string; quote: unknown[]; max?: number; score?: number; desc?: string }
 interface BasisResp {
@@ -64,7 +65,7 @@ export function basisBody(app: App, sid: string, id: number, pick: (id: string) 
   // 머리 '지원:' = 과학고 지원학교 + 영재학교(영재학교만 지원해도 '영재 ○○', 항목 116 — 원본은 과학고 칸 하나뿐이었음)
   const row = L.data?.rows.find((r) => r.student_id === sid && r.track_status === "active");
   const b = d.basis, target = admSchoolText(row?.target_school, row?.gifted_school);
-  const old = b.engine === "sci";
+  const old = b.engine === "sci", cn = centersOf(app).find((c) => c.id === s?.center_id)?.name ?? "";
   return box(html`
     <p class="note" style="margin:0 0 8px">${old ? "옮겨 온 채점 결과입니다(읽기만)." : html`${STAGE_KO[b.stage] ?? b.stage} 생기부로 진단한 결과입니다(읽기만).`}
       진단이 여러 번이면 아래에서 고릅니다.</p>
@@ -73,16 +74,16 @@ export function basisBody(app: App, sid: string, id: number, pick: (id: string) 
       ${d.list.map((x) => html`<option value=${String(x.id)} ?selected=${x.id === b.id}>${optLabel(x)}</option>`)}</select></div>` : nothing}
     ${b.missing.length || b.recomputed ? html`<div class="callout al-in" role="status">${b.missing.map((m) => html`<div>${m}</div>`)}${b.recomputed
       ? html`<div>이 결과에는 항목별 점수가 저장돼 있지 않아(옮겨 온 결과) 저장된 근거로 같은 반영 학기 계산을 다시 돌린 점수를 보여 줍니다.</div>` : nothing}</div>` : nothing}
-    <div class="card" style="margin-bottom:12px" aria-label="진단 요약"><div class="cb" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
-      <div style="flex:1;min-width:220px"><h3 style="margin:0 0 4px;font-size:14px">${s ? label(s) : ""} 학생 (${s ? sch(s.school_name) || "학교 미입력" : ""} / 지원: ${target || "미정"})</h3>
-        <span class="note">평가일시: ${ymdhm(b.created_at)}</span> <span class="chip">${old ? "옮겨 온 채점 결과" : `반영 학기 ${TERM_UP[b.stage] ?? b.stage}`}</span></div>
-      <div style="text-align:right"><b style="font-size:22px;color:var(--accent)">${b.total ?? 0}점${b.missing_terms ? " 🚨" : ""}</b>
-        ${b.missing_terms ? html`<div class="note">🚨 성적이 빠진 학기를 만점으로 본 점수입니다</div>` : nothing}</div>
-    </div></div>
-    <div class="card" style="margin-bottom:12px" aria-label="AI 종합 평가 리포트"><div class="ch"><h3>${old ? "AI 종합 평가 리포트" : "종합 평가(영역 점수·종합 의견)"}</h3></div>
-      <div class="cb bs-rep">${b.report.trim() ? b.report.split(/^\s*-{3,}\s*$/m).map((part, i) => html`${i ? html`<hr>` : nothing}${md(part)}`) : html`<span class="note">분석 리포트가 존재하지 않습니다.</span>`}</div></div>
-    <div class="card" aria-label="30개 세부 항목별 채점 주요 근거"><div class="ch"><h3>30개 세부 항목별 채점 주요 근거</h3></div>
-      <div class="cb">${b.cards.length ? html`<div class="bs-grid">${b.cards.map((c) => card(c, !!d.admin))}</div>` : html`<div class="empty">근거 자료를 읽지 못했습니다.</div>`}</div></div>
+    <div class="dg"><section class="dg-page">${dgHead(app, "점수 근거", s?.center_id ?? null, cn)}
+      <div class="bs-sum" aria-label="진단 요약">${dgStu(s ? label(s) : "", [[s ? sch(s.school_name) || "학교 미입력" : ""], ...(cn ? [[cn] as [string]] : []), [`지원: ${target || "미정"}`],
+        [`평가일시 ${ymdhm(b.created_at)}`], [old ? "옮겨 온 채점 결과" : `반영 학기 ${TERM_UP[b.stage] ?? b.stage}`, true]])}
+        <div class="bs-tot"><b>${b.total ?? 0}점${b.missing_terms ? " 🚨" : ""}</b>
+          ${b.missing_terms ? html`<div class="note">🚨 성적이 빠진 학기를 만점으로 본 점수입니다</div>` : nothing}</div></div>
+      <section aria-label="AI 종합 평가 리포트"><h3 class="dg-sec">${old ? "AI 종합 평가 리포트" : "종합 평가(영역 점수·종합 의견)"}</h3>
+        <div class="bs-rep">${b.report.trim() ? b.report.split(/^\s*-{3,}\s*$/m).map((part, i) => html`${i ? html`<hr>` : nothing}${md(part)}`) : html`<span class="note">분석 리포트가 존재하지 않습니다.</span>`}</div></section>
+      <section aria-label="30개 세부 항목별 채점 주요 근거"><h3 class="dg-sec">30개 세부 항목별 채점 주요 근거</h3>
+        ${b.cards.length ? html`<div class="bs-grid">${b.cards.map((c) => card(c, !!d.admin))}</div>` : html`<div class="empty">근거 자료를 읽지 못했습니다.</div>`}</section>
+    </section></div>
   `);
 }
 

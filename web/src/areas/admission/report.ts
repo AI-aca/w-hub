@@ -6,14 +6,14 @@
 //   상자(조언·카드·칸·문단 등) 경계에서 자르고 제목 바로 뒤에서는 자르지 않음, 3배 해상도, JPEG 92%.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
-import { brandSettled, paperLogo } from "../../shared/core/brand";
+import { brandSettled } from "../../shared/core/brand";
 import { download, jpegOf, pageImage, pdfOfJpegs, safeName } from "../../shared/core/pdf";
 import { admHref } from "../../shared/core/route";
 import { ask, errMsg, every, openDialog, toast } from "../../shared/ui/ui";
 import { marginBoxes } from "../../shared/ui/paper";
 import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
-import { can, centersOf, wsName } from "../../shell/app";
+import { can, centersOf } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { printAs } from "./print";
 import { type Job, label, sch, type Stage, TERM_UP } from "./state";
@@ -21,6 +21,7 @@ import "./report.css";
 import CSS from "./report.css?inline";
 import { admCrumb } from "./crumb";
 import { swapTo } from "./bigview";
+import { dgHead, dgStu } from "./dgframe";
 
 export type Mode = "parent" | "teacher" | "admin";
 const MODE_KO: Record<Mode, string> = { parent: "학부모용", teacher: "교사용", admin: "관리자용" };
@@ -139,10 +140,7 @@ function pages(app: App, r: Rep, w: { name: string; school: string; center: stri
   const fin = w.stage === "ALL";
   const FIN_GATE = { fail: "3학년 1학기까지 반영한 내신 기준으로는 서류 평가에서 불리한 상태입니다. 남은 학기가 없어 내신은 이대로 반영되니, 서류·면접 준비에 집중하세요.",
     warn: "3학년 1학기까지 반영한 내신에 B가 2개 있습니다. 남은 학기가 없어 내신은 이대로 반영됩니다.", pass: "3학년 1학기까지 반영한 내신 기준이 안정적입니다." } as const;
-  // 머리 로고(총괄 결정 2): 그 학생 센터의 출력물 로고 → 작업공간 출력물 로고 → 글자 상자(W 는 CSS 글 — 원본 글자 대조에 끼지 않게, 성적표와 같은 차례, shared/core/brand.ts paperLogo). 그림 설명은 DB 의 작업공간·센터 이름
-  const lg = paperLogo(app.ws, w.center_id), logoAlt = `${wsName(app)} ${w.center}`.trim();
-  const head3 = html`<div class="dg-rh"><div class="dg-rhc">생활기록부 진단 리포트</div>${lg ? html`<img class="dg-logo" src=${lg.url} alt=${logoAlt}>`
-    : html`<div class="dg-mark" role="img" aria-label=${logoAlt}></div>`}</div>`;
+  const head3 = dgHead(app, "생활기록부 진단 리포트", w.center_id, w.center); // 머리 로고 차례는 dgframe.ts(총괄 결정 2)
   const foot = html`<div class="dg-pf"><span>생활기록부 진단 · ${w.name}</span><span></span></div>`;
   const bar = (b: { name: string; cur: number; max: number; rem: number }, tot = false) => {
     // 배점(max)이 없는 진단(점수 칸이 빈 옛 자료)은 0% — NaN 이 글·막대 폭에 나오지 않게(총괄 msg_6534f48c2746 1)
@@ -222,7 +220,7 @@ function pages(app: App, r: Rep, w: { name: string; school: string; center: stri
 
   return html`
     ${page(html`
-      <div class="dg-stu"><h2>${w.name}</h2><div class="dg-meta"><span class="dg-pill none">${sch(w.school) || "학교 미입력"}</span><span class="dg-pill none">${w.center}</span><span class="dg-pill">반영 학기 ${TERM_UP[w.stage]}</span></div></div>
+      ${dgStu(w.name, [[sch(w.school) || "학교 미입력"], [w.center], [`반영 학기 ${TERM_UP[w.stage]}`, true]])}
       ${g ? html`<div class="dg-sec t0">① 내신(성취도) 관문 <small>※ 내신 등급 산정에서 음악·미술·체육 등의 과목은 제외됩니다.</small></div>` : nothing}
       ${gateHtml}
       <div class="dg-sec">② 생기부 총점 <small>내신 관문 통과 후 평가</small></div>

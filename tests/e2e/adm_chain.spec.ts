@@ -111,7 +111,7 @@ for (const [i, run] of RUNS.entries()) {
     await expect(basis, "점수 근거의 반영 학기").toContainText(`반영 학기 ${run.label}`);
     // 머리 '지원:' = 과학고 지원학교 + '영재 ○○'(영재학교만 지원한 학생도 '미정'이 아님 — 항목 116, shared/ui/adm_school.ts)
     const want지원 = [run.sci ? SCH : "", run.gifted ? `영재 ${GIFT}` : ""].filter(Boolean).join(" · ");
-    await expect(basis.getByLabel("진단 요약"), "점수 근거 머리의 지원학교").toContainText(`지원: ${want지원})`);
+    await expect(basis.getByLabel("진단 요약").getByText(`지원: ${want지원}`, { exact: true }), "점수 근거 머리의 지원학교").toBeVisible();
     await shot(page, `${i + 1}_${run.stage}_점수근거`);
 
     await basis.getByRole("tab", { name: "학부모용" }).click();
