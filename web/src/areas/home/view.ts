@@ -33,9 +33,7 @@ function measureRecent(): void {
   let fit = lis.length; // 한 단이면 칸 높이 제한이 없어 다 보임(총괄 061139 C — 좁은 폭에서는 서버가 준 줄을 다)
   if (getComputedStyle(body).gridTemplateColumns.trim().split(/\s+/).length > 1) {
     const pad = parseFloat(getComputedStyle(card).paddingBottom) + 1, more = 32; // 아래 여백 + 테두리 · '더 보기' 줄 높이
-    todo.classList.add("nat"); // 할 일 상자는 옆 칸 높이로 늘어나므로 재는 동안만 본디 높이로(늘어난 끝으로 재면 이어서 하기가 늘 다 보임)
     const end = (todo.lastElementChild ?? todo).getBoundingClientRect().bottom; // 할 일 칸 내용의 아래 끝(두 칸은 줄 높이를 같이 써 늘어나므로 상자 끝이 아님)
-    todo.classList.remove("nat");
     fit = lis.filter((li, i) => li.getBoundingClientRect().bottom + pad + (i < lis.length - 1 ? more : 0) <= end).length;
     if (fit < lis.length) fit = lis.filter((li) => li.getBoundingClientRect().bottom + pad + more <= end).length;
   }
@@ -60,10 +58,7 @@ function nextFits(box: Element, more: string): boolean {
 function fillRoom(): void {
   if (!R.app || T.pass >= 12 || (R.fit === null && document.querySelector(".hm-body.two>.home-recent .hr-list>li"))) return;
   let grew = false;
-  for (const g of document.querySelectorAll<HTMLElement>(".home .ht-col>.ht-g:last-child")) {
-    const k = g.dataset.key ?? "";
-    if (k && nextFits(g, ":scope>.ht-more")) { T.more[k] = (T.more[k] ?? 0) + 1; grew = true; }
-  }
+  // 할 일 묶음은 흐름 단(내용 높이 — 총괄 결정 msg_4cb28463b030 가)이라 늘어난 빈 곳이 없어 채우지 않는다. 이어서 하기만
   const card = document.querySelector<HTMLElement>(".hm-body.two>.home-recent");
   if (card && R.fit !== null && !R.open && nextFits(card, ".hr-more")) { R.fit++; grew = true; }
   if (grew) { T.pass++; R.app.redraw(); } // 늘었을 때만 셈(그 밖의 다시 그림 — 읽는 중 · 글꼴 — 이 횟수를 먹어 다 그려진 뒤에 못 재던 것)
@@ -89,7 +84,7 @@ function load(app: App): void {
 }
 /** 홈에 다시 들어올 때마다 새로 받는다(다른 화면에서 고친 숫자가 바로 보이게, main.ts). 보낸 요청의 응답은 버린다 */
 export const resetHome = (): void => { Object.assign(H, { ws: "", data: null, err: "", busy: "", seq: H.seq + 1 }); Object.assign(R, { fit: null, open: false }); };
-/** 제목 옆 센터 표시(다른 화면과 같은 자리 — 항목 117 16번): 볼 수 있는 센터가 여럿이면 전체/센터 고르기, 하나면 이름만. 작업공간 B 는 두지 않음 */
+/** 제목 옆 센터 표시(다른 화면과 같은 자리 — 항목 117 16번): 볼 수 있는 센터가 여럿이면 전체/센터 고르기, 하나면 이름만. 작업공간 B(센터 하나)도 이름만 — 문서의 "작업공간 B 센터 고르기를 두지 않는다"(계획서 349 · tasks 5 · 7 · 8)는 고르기 이야기라 이름만 꼴은 둠(총괄 결정 msg_4cb28463b030 다) */
 /** 제목 옆에 보이는 센터 이름(한 센터 계정 · 센터를 고른 때) — 재원 학생 상자가 같은 이름을 다시 찍지 않게(같은 글 두 번 없음, 072532 의심 4) */
 let ctrShown = "";
 function homeCenter(app: App): TemplateResult | undefined {
@@ -98,7 +93,7 @@ function homeCenter(app: App): TemplateResult | undefined {
   const acc = app.me.areas.filter((x) => x.workspace_id === app.ws && x.uses_centers).map((x) => app.me.access[app.ws]?.[x.area]), ids = new Set(acc.flatMap((a) => a?.center_ids ?? []));
   const all = app.me.user.is_owner || !acc.length || acc.some((a) => a && !a.center_ids);
   const cs = centersOf(app).filter((c) => all || ids.has(c.id));
-  if (app.ws === "yonsei" || !cs.length) return undefined;
+  if (!cs.length) return undefined;
   if (H.center && !cs.some((c) => String(c.id) === H.center)) H.center = "";
   ctrShown = cs.length < 2 ? cs[0].name : cs.find((c) => String(c.id) === H.center)?.name ?? "";
   if (cs.length < 2) return centerPick({ name: cs[0].name });
@@ -154,7 +149,9 @@ const URG: Record<string, [number, string, string]> = { weekly_alerts: [0, "bad"
 const urg = (t: Todo): [number, string, string] => URG[t.key] ?? [2, "info", "차례대로"];
 function todoGroup(app: App, t: Todo): TemplateResult {
   // 좁은 폭(767 아래)은 쪽 전체가 굴러 높이 제한이 없으므로 서버가 준 줄을 다 보임(총괄 061139 C)
-  const shown = matchMedia("(max-width:767px)").matches ? t.items.length : Math.min(t.items.length, FIRST + (T.more[t.key] ?? 0)), rest = t.total - shown, unit = TODO_UNIT[t.key] ?? "건", [, tone, word] = urg(t);
+  // 넓은 폭: 묶음마다 보이는 줄 상한은 하나(FIRST). 숨길 줄이 한 줄뿐이면 숨기지 않고 다 보임("1명 더"를 만들지 않음 — 총괄 판정 102516 7, 계정 · 단 수와 상관없이 같음)
+  const cap = Math.min(t.items.length, FIRST), shown = matchMedia("(max-width:767px)").matches ? t.items.length : t.total - cap === 1 && t.items.length > cap ? cap + 1 : cap;
+  const rest = t.total - shown, unit = TODO_UNIT[t.key] ?? "건", [, tone, word] = urg(t);
   return html`<section class="ht-g" data-u=${tone} data-key=${t.key} aria-label=${t.title}>
     <div class="ht-h"><span class="ht-u">${word}</span><h4>${t.title}</h4><span class="ht-n"><b>${t.total.toLocaleString()}</b>${unit}</span></div>
     <ul class="ht-list">${t.items.map((i, n) => html`<li ?hidden=${n >= shown}><a href=${goHref(app.ws, i.go)}><b>${i.text}</b><span>${dt(i.sub)}</span><em class="ht-go lnk">${t.view ? "보기" : DO[t.key] ?? "열기"}</em></a></li>`)}</ul>
@@ -175,8 +172,8 @@ function todosPart(app: App, todos: Todo[]): TemplateResult {
     return { cols, gap: (Math.max(...h) - Math.min(...h)) / Math.max(...h) };
   };
   const grid = (ts: Todo[], label: string) => {
-    const { cols } = split(ts, Math.min(ts.length, 3)); // 묶음이 셋 이상이면 늘 세 단(12칸 가운데 칸마다 3 — 총괄 결정 msg_be2c5afd2fa6, 두 단이면 한 단에 쌓인 묶음 꼴이 달라짐)
-    return html`<div class="cb ht-grid c${cols.length}" aria-label=${label}>${cols.map((c) => html`<div class="ht-col">${c.map((t) => todoGroup(app, t))}</div>`)}</div>`;
+    const { cols } = split(ts, 3); // 늘 세 단(12칸 가운데 칸마다 3 — 총괄 결정 msg_be2c5afd2fa6). 묶음이 하나 · 둘이어도 묶음은 한 단 폭(판정 102516 9). data-flow = 흐름 단(msg_4cb28463b030 가)
+    return html`<div class="cb ht-grid c3" data-flow aria-label=${label}>${cols.filter((c) => c.length).map((c) => html`<div class="ht-col">${c.map((t) => todoGroup(app, t))}</div>`)}</div>`;
   };
   const n = doing.reduce((a, t) => a + t.total, 0);
   // 머리(지금 바로 할 일)는 칸 밖 따로 — 두 칸 짜임에서 오른쪽 이어서 하기 칸 위 끝이 묶음 상자 위 끝과 맞게(총괄 12-19 H2)
@@ -229,7 +226,7 @@ export function homeView(app: App): View {
     <div class="content home">
       ${empty ? html`<div class="card"><div class="cb home-none">이 작업공간에서 쓸 수 있는 메뉴가 아직 없습니다. 원장님께 권한을 요청하세요.</div></div>` : html`
       ${progPart(app, d.progress, cardPanels(d.cards, [...(d.progress ?? []).map((p) => p.key), ...(d.roster ? ["students"] : [])]), d.roster)}
-      <div class="hm-body ${edits ? "two" : ""}">${todosPart(app, d.todos)}${edits ? recentPart(app, d.recent) : nothing}</div>`}${fillLater()}
+      <div class="hm-body ${edits ? "two" : ""}" ?data-flow=${edits}>${todosPart(app, d.todos)}${edits ? recentPart(app, d.recent) : nothing}</div>`}${fillLater()}
     </div>`,
   };
 }

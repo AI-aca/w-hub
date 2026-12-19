@@ -13,6 +13,7 @@ import type { MeResp } from "./shared/core/types";
 import { errMsg, holdToasts, reloadPage, replayToasts, stopLoops, toast } from "./shared/ui/ui";
 import { initNet, quietly } from "./shared/ui/net";
 import { watchStickHeads } from "./shared/ui/stickhead";
+import { watchMiniTip } from "./shell/minitip";
 import type { App, View } from "./shell/app";
 import { can } from "./shell/app";
 import { stuSlot, visibleStudents } from "./shell/stuslot";
@@ -210,6 +211,7 @@ async function boot(): Promise<void> {
   window.addEventListener("hashchange", draw);
   document.addEventListener("click", sheetClick);
   watchStickHeads(); // 좁은 화면에서 쪽을 굴리면 표 머리 줄이 위에 따라옴(항목 117 총괄 051252 고침 8)
+  watchMiniTip(); // 접은 왼쪽 목록 아이콘에 올리면 이름을 띄움(shell/minitip.ts)
   watchMore(); // 가로로 넘치는 줄의 '더 있음' 표시(탭 줄 밖 단추 묶음·표 상자도, 117 2절 표 25~28)
   // 로고(로그인 없이 받음): 바뀌면 지금 화면을 다시 그린다 — 로그인 화면이면 로그인 화면을, 들어온 뒤면 위 띠를
   onBrand(() => { if (app) draw(); else if (lastGate) { gateKey = ""; gate(lastGate); } });
