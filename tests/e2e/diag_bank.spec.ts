@@ -35,6 +35,7 @@ test("켜기·계정 + 권한: 보기는 시험지 관리만 · 문항 관리는
   await page.goto(url("papers"));
   await expect(page.locator("h1.title")).toHaveText("시험지 관리");
   await expect(page.getByTestId("diag-paper-new")).toHaveCount(0);
+  await expect(page.getByTestId("diag-papers").getByText("아직 시험지가 없습니다.", { exact: true })).toBeVisible(); // 다 불러온 뒤 사진
   await wide(page, "side_viewer_1707");
 });
 // 문항·시험지 만들기·고치기·복사·되살리기는 문제은행 관리(Q-14 — 서버와 같음): 편집도 시험지 보기만
@@ -43,6 +44,7 @@ test("권한: 편집도 시험지 관리만(첫 화면 = 시험지 관리 · 새
   await expect(side(page)).toHaveText(["시험지 관리"]);
   await expect(page.locator("h1.title")).toHaveText("시험지 관리");
   await expect(page.getByTestId("diag-paper-new")).toHaveCount(0);
+  await expect(page.getByTestId("diag-papers").getByText("아직 시험지가 없습니다.", { exact: true })).toBeVisible(); // 다 불러온 뒤 사진
   await wide(page, "side_editor_1707");
   await page.goto(url("questions"));
   await expect(page.getByText("문제은행 관리 권한이 있어야 열 수 있습니다.", { exact: false })).toBeVisible();
