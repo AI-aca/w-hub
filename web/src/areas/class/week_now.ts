@@ -31,7 +31,7 @@ export function nowView(app: App, sh: Sheet, p: Pick): TemplateResult {
   const toStudent = can(app, "students", "viewer");
   const card = phone();
   const k = (st: string, f: Field) => qKey("rec", sid, cls, st, f);
-  const save = (r: Row, f: Field, raw: string) => void send(app, { t: "rec", sid, cid: cls, sub: p.sub, st: r.student.id, f, no: 0, raw, label: `${who(r.student)} ${KO[f]}`, before: r[f] });
+  const save = (r: Row, f: Field, raw: string) => void send(app, { t: "rec", sid, cid: cls, sub: p.sub, st: r.student.id, f, no: 0, wk: sh.week.id, raw, label: `${who(r.student)} ${KO[f]}`, before: r[f] });
   const mv = (ri: number, ci: number) => (e: KeyboardEvent) => {
     const t = e.target;
     if (t instanceof HTMLInputElement && t.type === "checkbox" && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
@@ -44,10 +44,10 @@ export function nowView(app: App, sh: Sheet, p: Pick): TemplateResult {
   const dis = (r: Row) => !ed || r.paused;
   // 칸 하나의 넣는 것(표 칸 · 카드 줄이 같이 씀)
   const sel = (r: Row, ri: number, ci: number, f: Field, opts: [string, string][], cur: string) => html`<select class=${card ? "sel" : ""} .value=${live(cur)} ?disabled=${dis(r)}
-    style=${mark(k(r.student.id, f))} title=${held(k(r.student.id, f)) ? heldTip : ""} aria-label=${`${who(r.student)} ${KO[f]}`} data-k=${k(r.student.id, f)} data-gr=${ri} data-gc=${ci}
+    style=${mark(k(r.student.id, f))} aria-invalid=${held(k(r.student.id, f)) ? "true" : "false"} title=${held(k(r.student.id, f)) ? heldTip : ""} aria-label=${`${who(r.student)} ${KO[f]}`} data-k=${k(r.student.id, f)} data-gr=${ri} data-gc=${ci}
     @keydown=${mv(ri, ci)} @change=${(e: Event) => save(r, f, (e.target as HTMLSelectElement).value)}>${opts.map(([v, l]) => html`<option value=${v} ?selected=${cur === v}>${l}</option>`)}</select>`;
   const chk = (r: Row, ri: number, ci: number, f: "book" | "beh", on: boolean) => html`<input type="checkbox" .checked=${live(on)} ?disabled=${dis(r)} style=${mark(k(r.student.id, f))}
-    title=${held(k(r.student.id, f)) ? heldTip : ""} aria-label=${`${who(r.student)} ${KO[f]}`} data-k=${k(r.student.id, f)} data-gr=${ri} data-gc=${ci} @keydown=${mv(ri, ci)}
+    aria-invalid=${held(k(r.student.id, f)) ? "true" : "false"} title=${held(k(r.student.id, f)) ? heldTip : ""} aria-label=${`${who(r.student)} ${KO[f]}`} data-k=${k(r.student.id, f)} data-gr=${ri} data-gc=${ci} @keydown=${mv(ri, ci)}
     @change=${(e: Event) => save(r, f, f === "book" ? String((e.target as HTMLInputElement).checked) : (e.target as HTMLInputElement).checked ? "1" : "")}>`;
   // 노트 미흡 = 그 주 횟수(0~50, 서버 검사). 고르기 칸: — · 1~5(넣은 값이 더 크면 그 값도)
   const ntOpts = (r: Row): [string, string][] => [["", "—"], ...[...new Set([1, 2, 3, 4, 5, ...(r.nt != null && r.nt > 0 ? [r.nt] : [])])].sort((a, b) => a - b).map((n): [string, string] => [String(n), `${n}회`])];
@@ -55,12 +55,12 @@ export function nowView(app: App, sh: Sheet, p: Pick): TemplateResult {
   const rev = (r: Row, ri: number, ci: number, no: number) => {
     const m = sh.review.find((x) => x.no === no)?.rows.find((x) => x.student_id === r.student.id);
     const key = qKey("rev", no, cls, r.student.id, "score"), saved = m?.score == null ? "" : String(m.score);
-    return html`<input class=${card ? "sel" : ""} type="number" min="0" max="100" step="0.1" inputmode="decimal" placeholder="—" style=${mark(key)} ?disabled=${dis(r)}
+    return html`<input class=${card ? "sel" : ""} type="number" min="0" max="100" step="0.1" inputmode="decimal" placeholder="—" style=${mark(key)} aria-invalid=${held(key) ? "true" : "false"} ?disabled=${dis(r)}
       .value=${live(held(key) ? RQ.get(key)!.raw : D.value(key, saved))} @input=${D.input(key)} @blur=${D.blur(key, saved)} aria-label=${`${who(r.student)} 복습 ${no}차`} data-k=${key} data-gr=${ri} data-gc=${ci}
       @keydown=${mv(ri, ci)} @change=${(e: Event) => {
         const v = (e.target as HTMLInputElement).value.trim();
         if (v !== "" && !(Number(v) >= 0 && Number(v) <= 100)) { D.drop(key); (e.target as HTMLInputElement).value = saved; toast(`${who(r.student)} 복습 ${no}차: 0~100 점입니다. 저장하지 않았습니다.`, "bad"); return; }
-        void send(app, { t: "rev", sid, cid: cls, sub: p.sub, st: r.student.id, f: "score", no, raw: v, label: `${who(r.student)} 복습 ${no}차`, before: { score: m?.score ?? null, state: m?.state ?? "응시" } });
+        void send(app, { t: "rev", sid, cid: cls, sub: p.sub, st: r.student.id, f: "score", no, wk: sh.week.id, raw: v, label: `${who(r.student)} 복습 ${no}차`, before: { score: m?.score ?? null, state: m?.state ?? "응시" } });
       }}>`;
   };
   const nos = sh.review.map((x) => x.no);

@@ -5,16 +5,18 @@
 // 주소: #/<작업공간>/class/<학기>/week/<보기 now|item|fill>/<반>/<과목>/<주차 id | 항목 | mine·all>
 //   옛 주소 input/<회차>/<반> 은 그 회차가 든 주의 이번 주 보기로, status 는 입력 현황으로 보낸다(view.ts).
 import { html, nothing, type TemplateResult } from "lit-html";
+import { api } from "../../shared/core/api";
 import { go, href, replaceHash } from "../../shared/core/route";
+import { downloadXlsx, type Sheet as XSheet } from "../../shared/core/xlsx";
 import { saveState } from "../../shared/ui/save_state";
-import { mdw } from "../../shared/ui/ui";
+import { errMsg, mdw, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
 import { classCond } from "./cond";
 import { classLogButton } from "./log";
 import { className, S, staffName, subjName } from "./state";
-import { firstCol, gridKey, type Item, ITEMS, loadGrid, loadSheet, loadStatus, nowWeek, type Pick, refresh, RQ, sheetKey, status, type Status, toHref, UI, VIEWS, type View, W, weeklyDirty, weekOfSession, type Wk } from "./week_state";
+import { AREA, firstCol, gridKey, type Item, ITEMS, loadGrid, loadSheet, loadStatus, nowWeek, type Pick, refresh, RQ, sheetKey, status, type Status, toHref, UI, VIEWS, type View, W, weeklyDirty, weekOfSession, type Wk } from "./week_state";
 import { fillCond, fillView, itemView, pasteDialog } from "./week_more";
 import { nowView } from "./week_now";
 
@@ -57,7 +59,10 @@ export function weekMain(app: App, parts: string[]): TemplateResult {
   // 보기 탭(이번 주 · 항목별 · 입력 현황): 조건 줄 맨 앞(lead). 반 · 과목은 보기를 바꿔도 그대로
   const vt = html`<div class="seg" role="tablist" aria-label="보기">${VIEWS.map(([k, l]) => html`<button role="tab" class=${k === view ? "on" : ""} aria-selected=${k === view ? "true" : "false"}
     @click=${() => { location.hash = toHref(app, { view: k, cls, sub, x: k === view ? x : "" }); }}>${l}</button>`)}</div>`;
-  if (view === "fill") return shell(fillView(app, st, p), { cond: fillCond(app, p, vt) });
+  if (view === "fill") {
+    return shell(fillView(app, st, p), { cond: fillCond(app, p, vt),
+      actions: can(app, AREA, "admin") ? html`<button class="btn" @click=${() => void backup(app)}>엑셀로 내보내기</button>` : undefined });
+  }
   const cond = pickCond(app, st, p, vt);
   if (view === "item") {
     if (W.gkey !== gridKey(cls, sub, x as Item)) void loadGrid(app, cls, sub, x as Item);
@@ -74,6 +79,17 @@ export function weekMain(app: App, parts: string[]): TemplateResult {
       actions: html`${ed && sh?.cell && sh.rows.length ? html`<button class="btn" @click=${() => pasteDialog(app, sh, cls)}>엑셀에서 붙여넣기</button>` : nothing}${logBtn(app, sh?.cell?.session_id ?? null, cls)}` });
 }
 
+/** 엑셀 백업(관리 권한만, 옛 입력 현황 화면에서 옮김 — 결정 4): 서버가 시트 자료를 주면 브라우저에서 .xlsx 로 만들어 내려받는다(연락처는 안 들어감). */
+async function backup(app: App): Promise<void> {
+  try {
+    const d = await api<{ term: string; sheets: XSheet[] }>("weeklyBackup", { term_id: S.termId });
+    const t = new Date(), p = (n: number) => String(n).padStart(2, "0");
+    const name = `실전특강_${d.term.replace(/[\\/:*?"<>|]/g, " ").trim() || "학기"}_백업_${t.getFullYear()}${p(t.getMonth() + 1)}${p(t.getDate())}.xlsx`;
+    downloadXlsx(name, d.sheets);
+    toast(`${name} 을(를) 내려받습니다.`, "ok");
+  } catch (e) { toast(errMsg(e), "bad"); }
+  app.redraw();
+}
 const retryCard = (msg: string, again: () => void) => html`<div class="card"><div class="empty">${msg}<br><button class="btn" style="margin-top:var(--sp-3)" @click=${again}>다시 불러오기</button></div></div>`;
 const logBtn = (app: App, sid: number | null, cls: number) => classLogButton(app, "weekly", () => { weeklyDirty.n++; refresh(app); },
   sid ? { session_id: sid, class_id: cls, extra: className(cls) } : { class_id: cls, extra: className(cls) });

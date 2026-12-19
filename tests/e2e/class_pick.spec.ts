@@ -103,6 +103,7 @@ test("준비: 가상 과정 셋(학기 둘 · 학기 하나 · 학기 없음), �
 });
 
 test("1440: 과정·학기는 왼쪽 위 칸에만 · 학기를 고르면 다른 화면으로 옮겨도 이어지고 주소에 남음 · 주소로 바로 열림 · 학기 없는 과정은 '(학기 없음)'", async ({ page }) => {
+  test.setTimeout(60_000); // 화면 넷을 옮겨 다님(주간 기록 · 반편성 받기)
   await owner(page, `${S.tA1}/overview`);
   await expect(page.getByRole("heading", { name: "수업 현황" })).toBeVisible();
   await expect(top(page).getByLabel("과정", { exact: true })).toHaveValue(String(S.cA));
@@ -195,7 +196,7 @@ test("과정을 빨리 바꿀 때: 늦게 온 앞 과정 명단이 새 과정 �
   await expect(page.getByRole("heading", { name: "주간 기록" })).toBeVisible();
   const late1 = isResp("weekStatus", (b) => b.term_id === S.tA1);
   await termPick(page, "[2차]");
-  await expect.poll(() => hash(page)).toMatch(new RegExp(`^#/weiz/class/${S.tA2}/week/fill`));
+  await expect.poll(() => hash(page)).toMatch(new RegExp(`^#/weiz/class/${S.tA2}/week`)); // 2차는 주가 없어 보기 없이 주간 기록
   await late1;
   await page.waitForTimeout(300);
   await expect(page.locator(".main").getByText("가상주99"), "늦은 1차 응답이 2차 화면을 덮지 않음").toHaveCount(0);

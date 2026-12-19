@@ -4,7 +4,7 @@
 //       report · focus · alerts · setup·rules(실전특강 설정 안쪽 탭). 안쪽 탭은 inner.ts. [업무 일정](tasks)은 원장님 결정(2026-12-10)으로 없앰 — 그 주소는 수업 현황으로.
 // 시간표·진도·학생은 '수업' 권한, 평가(성적 입력·입력 현황·평가 설정)는 '실전특강 평가' 권한(scores_weekly). 둘은 따로 줄 수 있다.
 import { html, nothing, type TemplateResult } from "lit-html";
-import { href, replaceHash } from "../../shared/core/route";
+import { href, parseRoute, replaceHash } from "../../shared/core/route";
 import { failHere } from "../../shared/ui/net";
 import type { App, View } from "../../shell/app";
 import { can } from "../../shell/app";
@@ -132,7 +132,9 @@ export function classView(app: App): View {
     // 옛 주소: 회차가 든 주 · 그 반 · 그 칸의 과목(회차·반이 없거나 틀리면 주간 기록 처음 보기)
     const old = want0 === "input" ? S.term.sessions.find((x) => x.id === Number(p1)) : undefined;
     const cell = old?.cells.find((c) => c.class_id === Number(p2));
-    replaceHash(want0 === "status" ? href(app.ws, "class", String(term.id), "week", "fill")
+    // 옛 입력 현황 ?only=1|0(홈 '실전특강 성적 미입력' 카드에서 연 길)은 '보는 칸' 내 칸만 · 모든 칸으로(반 · 과목 0 = 첫 칸)
+    const only = parseRoute().q.only;
+    replaceHash(want0 === "status" ? href(app.ws, "class", String(term.id), "week", "fill", ...(only === "1" || only === "0" ? ["0", "0", only === "1" ? "mine" : "all"] : []))
       : cell ? href(app.ws, "class", String(term.id), "week", "now", String(cell.class_id), String(cell.subject_id ?? 0), `s${old!.id}`) : href(app.ws, "class", String(term.id), "week"));
     main = html`<div class="loading">불러오는 중…</div>`;
   } else if (screen === "week") main = weekMain(app, app.route.parts.slice(2));

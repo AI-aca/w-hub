@@ -4,7 +4,8 @@ import { api, ApiError } from "../../shared/core/api";
 import { href } from "../../shared/core/route";
 import { cellQueue, type Held } from "../../shared/ui/cell_queue";
 import { drafts } from "../../shared/ui/drafts";
-import { errMsg, toast } from "../../shared/ui/ui";
+import { html } from "lit-html";
+import { errMsg, openChoice, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { saving, track } from "./busy";
 import { isCode, NOT_MINE } from "./log";
@@ -80,8 +81,8 @@ export function refresh(app: App): void {
 export const D = drafts();
 export const UI = { pend: 0, failed: false };
 export const hm = () => new Date().toTimeString().slice(0, 5);
-/** rec = 주간 기록 칸(recordSave), rev = 복습 테스트 칸(reviewSave — f = score | state) */
-export interface Q extends Held { app: App; t: "rec" | "rev"; sid: number; cid: number; sub: number; st: string; f: string; no: number }
+/** rec = 주간 기록 칸(recordSave), rev = 복습 테스트 칸(reviewSave — f = score | state). wk = 그 칸의 주(충돌 때 그 주 표를 받아 두 값을 보임, 모르면 알림만) */
+export interface Q extends Held { app: App; t: "rec" | "rev"; sid: number; cid: number; sub: number; st: string; f: string; no: number; wk?: number }
 export const qKey = (t: string, a: number, cid: number, st: string, f: string) => `${t}:${a}:${cid}:${st}:${f}`;
 export const recValue = (f: string, raw: string): unknown => (f === "book" ? raw === "true" : f === "beh" ? (raw === "1" ? 1 : null) : raw === "" ? null : raw);
 export const RQ = cellQueue<Q>({
@@ -101,12 +102,15 @@ export const RQ = cellQueue<Q>({
   },
   dropped: (q) => D.drop(q.key),
   skipped: (q) => D.saved(q.key, q.raw),
-  failed: (q, e) => {
+  // 다시 보내지 않고 버린 칸: 지금 표를 새로 받아 서버 값으로 되돌리고, 그사이 다른 분이 바꿨으면 두 값을 보여 고르게 한다(옛 성적 입력과 같음 — PR #80 검수 R-1)
+  failed: async (q, e) => {
     UI.failed = true;
-    refresh(q.app);
-    if (isCode(e, "not_mine")) toast(`${q.label}: ${NOT_MINE}`, "bad");
-    else if (isCode(e, "cell_conflict")) toast(`${q.label}: 다른 분이 먼저 바꿔 내 값을 저장하지 않았습니다. 표를 새로 받았습니다.`, "bad");
+    const here = isHere(q);
+    if (here) await loadSheet(q.app, q.cid, q.sub, W.sheet!.week.id, true); else refresh(q.app);
+    if (isCode(e, "cell_conflict")) void conflict(q, here); // 기다리지 않는다(창이 열린 동안 이 칸 저장 줄이 막히지 않게)
+    else if (isCode(e, "not_mine")) toast(`${q.label}: ${NOT_MINE}`, "bad");
   },
+  // 충돌은 두 값을 고르는 창이 알린다(알림의 '다시 넣어 주세요'와 창의 고르기가 엇갈리지 않게)
   quiet: (e) => isCode(e, "not_mine", "cell_conflict"),
   busy: saving,
   cleared: () => { UI.failed = false; W.saved = ""; },
@@ -135,6 +139,41 @@ export async function send(app: App, q: Omit<Q, "key" | "tok" | "ws" | "exam" | 
     if (s === "ok") { W.saved = `저장됨 ${hm()}`; UI.failed = false; refresh(app); }
     if (s === "offline") { if (first) toast("저장하지 못했습니다(연결 끊김·서버 오류). 쓴 값은 화면에 남겨 두고, 연결되면 다시 보냅니다.", "bad"); RQ.arm(() => { status(); app.redraw(); }); }
   } finally { UI.pend--; status(); app.redraw(); }
+}
+/** 그 칸이 지금 보는 주간 입력 표의 칸인가 */
+const isHere = (q: Q) => !!W.sheet?.cell && W.sheet.cell.session_id === q.sid && W.sheet.cell.class_id === q.cid && W.sheet.cell.subject_id === q.sub;
+/** 표에 든 그 칸의 서버 값(rec = 학생 줄의 칸, rev = 그 차수의 점수 · 응시) */
+function valOf(sh: Sheet, q: Q): unknown {
+  if (q.t === "rec") return (sh.rows.find((r) => r.student.id === q.st) as unknown as Record<string, unknown> | undefined)?.[q.f] ?? null;
+  const m = sh.review.find((x) => x.no === q.no)?.rows.find((x) => x.student_id === q.st);
+  return q.f === "score" ? m?.score ?? null : m?.state ?? "응시";
+}
+const showVal = (q: Q, v: unknown): string =>
+  q.f === "book" ? (v === true || v === "true" ? "미지참" : "지참") : q.f === "beh" ? (v === 1 || v === "1" ? "지적" : "없음") : v == null || v === "" || (q.f === "nt" && String(v) === "0") ? "빈칸" : String(v);
+/** 충돌 창: 내가 처음 본 뒤 다른 분이 이 칸을 바꿨다 → 덮지 않고 두 값을 보여 고르게 한다(옛 성적 입력 weekly.ts 와 같음 — PR #80 검수 R-1). 닫으면 '그대로 두기' */
+let chain: Promise<unknown> = Promise.resolve();
+async function conflict(q: Q, here: boolean): Promise<void> {
+  const sh = here ? W.sheet : q.wk ? await api<Sheet>("weekSheet", { term_id: S.termId, class_id: q.cid, subject_id: q.sub, week_id: q.wk }).catch(() => null) : null;
+  if (!sh) { toast(`${q.label}: 다른 분이 먼저 바꿔 내 값(${showVal(q, q.raw)})을 저장하지 않았습니다. 표를 다시 열어 확인해 주세요.`, "bad"); return; }
+  const theirs = valOf(sh, q);
+  const mine = showVal(q, q.raw), t = showVal(q, theirs);
+  const pick = await (chain = chain.catch(() => {}).then(() => new Promise<string>((ok) => {
+    openChoice("다른 분이 먼저 바꿨습니다", (close) => html`<div class="db" data-testid="weekly-conflict">
+      <p style="margin:0 0 var(--sp-2)"><b>${q.label}</b> 칸을 내가 고치는 사이에 다른 분이 먼저 바꿨습니다. 어느 값으로 둘지 골라 주세요.</p>
+      <p style="margin:0">다른 분이 넣은 값: <b>${t}</b><br>내가 넣은 값: <b>${mine}</b></p></div>
+      <div class="df"><button class="btn" @click=${() => { ok("theirs"); close(); }}>다른 분 값(${t}) 그대로 두기</button>
+        <button class="btn pri" @click=${() => { ok("mine"); close(); }}>내 값(${mine})으로 바꾸기</button></div>`, { leave: null });
+    document.querySelector("[data-testid=weekly-conflict]")?.closest("dialog")?.addEventListener("close", () => ok("theirs"));
+  }))) as string;
+  if (pick === "mine") {
+    const m = sh.review.find((x) => x.no === q.no)?.rows.find((x) => x.student_id === q.st);
+    const before = q.t === "rec" ? theirs : { score: m?.score ?? null, state: m?.state ?? "응시" };
+    await send(q.app, { t: q.t, sid: q.sid, cid: q.cid, sub: q.sub, st: q.st, f: q.f, no: q.no, wk: q.wk, raw: q.raw, label: q.label, before });
+    return;
+  }
+  // 다른 칸이 아직 저장 안 됐으면 그 안내를 지우지 않는다(PR #80 고침 확인 검수 F-3). 내 값은 저장되지 않았으므로 저장 표시는 비우고 고른 결과는 알림으로
+  if (RQ.size) status(); else { UI.failed = false; W.saved = ""; toast(`다른 분 값을 그대로 두었습니다 ${hm()}`); }
+  q.app.redraw();
 }
 /** 보내는 중·보관 중인 값이 있으면 그 값, 없으면 서버 값(글자) */
 export const shown = (key: string, v: unknown) => RQ.current(key)?.raw ?? RQ.get(key)?.raw ?? (v == null ? "" : String(v));

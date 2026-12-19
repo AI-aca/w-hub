@@ -34,6 +34,7 @@ const SAT = ["2026-03-07", "2026-03-14", "2026-03-21", "2026-03-28", "2026-04-04
 const next = (d: string) => new Date(Date.parse(d + "T00:00:00Z") + 86400e3).toISOString().slice(0, 10);
 
 test("준비: 과정·모의 6주·학생 6명·성적·조치 기록을 서버 기능으로 넣기", async ({ request }) => {
+  test.setTimeout(90_000); // 주 6개 넣기(weekSave)가 더해짐
   S.owner = await token(request, "owner@test.kr");
   const o = S.owner;
   for (const e of ["wc-edit@test.kr", "wc-view@test.kr", "wc-admin@test.kr"]) await token(request, e);
@@ -61,6 +62,8 @@ test("준비: 과정·모의 6주·학생 6명·성적·조치 기록을 서버 
     const b = await call(request, o, "sessionSave", { term_id: term.id, on_date: next(d), start_t: "10:00", end_t: "12:00", week_label: `${i + 1}주`, mock: true, cells: [{ class_id: cls.id, subject_id: S.sci, staff_id: stf("이과학") }] });
     S.sess.push({ math: a.sessions.find((x: J) => x.on_date === d).id, sci: b.sessions.find((x: J) => x.on_date === next(d)).id });
   }
+  // 주간 기록 화면의 주(수학 주차 이름 = 회차 week_label — 서버 weekSave 가 같은 이름의 회차를 그 주에 붙임)
+  for (const i of SAT.keys()) await call(request, o, "weekSave", { term_id: term.id, category: "수학", label: `${i + 1}주` });
   S.stu = {};
   for (const n of Object.keys(PCT)) {
     const s = await call(request, o, "studentSave", { name: n });
@@ -367,9 +370,10 @@ test("엑셀 백업 권한(결정 4): 보기·입력 권한은 단추가 없고 
     await page.goto("/");
     await loginAs(page, email);
     await expect(page.getByRole("navigation", { name: "메뉴" })).toBeVisible();
+    // 옛 입력 현황 = 주간 기록 › 입력 현황 보기(옛 주소는 그리로 감)
     await page.goto(`/#/weiz/class/${S.term}/status`);
-    await expect(page.getByRole("heading", { name: "입력 현황" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "다시 불러오기" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "주간 기록" })).toBeVisible();
+    await expect(page.locator(".head .cond").getByRole("tab", { name: "입력 현황", exact: true })).toHaveAttribute("aria-selected", "true");
     return { page, ctx };
   };
   for (const [email, role] of [["wc-view@test.kr", "보기"], ["wc-edit@test.kr", "입력"]] as const) {
@@ -391,7 +395,7 @@ test("엑셀 백업 권한(결정 4): 보기·입력 권한은 단추가 없고 
 
 test("엑셀 백업: 내려받은 .xlsx 의 시트 7개와 내용", async ({ page }) => {
   await ownerAt(page, "status");
-  await expect(page.getByRole("heading", { name: "입력 현황" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "주간 기록" })).toBeVisible();
   const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "엑셀로 내보내기", exact: true }).click()]);
   expect(dl.suggestedFilename()).toMatch(/^실전특강_.+_백업_\d{8}\.xlsx$/);
   const path = await dl.path();

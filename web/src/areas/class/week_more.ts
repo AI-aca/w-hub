@@ -57,7 +57,7 @@ export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
     const w = g.weeks[j];
     if (!w.session_id || !r.member[j]) return off;
     const key = qKey("rec", w.session_id, p.cls, r.student.id, f), v = r.values[j], dis = !ed || r.paused[j];
-    const go1 = (raw: string) => void send(app, { t: "rec", sid: w.session_id!, cid: p.cls, sub: p.sub, st: r.student.id, f, no: 0, raw, label: `${who(r.student)} ${w.week.label} ${KO[f]}`, before: v });
+    const go1 = (raw: string) => void send(app, { t: "rec", sid: w.session_id!, cid: p.cls, sub: p.sub, st: r.student.id, f, no: 0, wk: w.week.id, raw, label: `${who(r.student)} ${w.week.label} ${KO[f]}`, before: v });
     const lab = `${who(r.student)} ${w.week.label} ${KO[f]}`;
     if (f === "book" || f === "beh") {
       const on = f === "book" ? shown(key, v === true) === "true" : shown(key, v === 1 ? "1" : "") === "1";
