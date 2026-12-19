@@ -102,14 +102,15 @@ Deno.test({ name: "이번 주(weekSheet): 명단 = 그 수업 날 그 반 · 옮
   eq((await W("viewer", "weekSheet", { term_id: I.term, class_id: I.A, subject_id: 999999, week_id: I.w1 })).status, 400, "이 과정 과목 아님");
 }});
 
-Deno.test({ name: "저장: 적극성 A~C · 태도 0/1 · 칸 하나는 과정 수강생 · 붙여넣기는 그 수업 날 그 반 명단(휴회 뺌)", ...opts, fn: async () => {
+Deno.test({ name: "저장: 적극성 A~C · 태도 0/1 · 칸 하나도 붙여넣기도 그 수업 날 그 반 명단(붙여넣기는 휴회 뺌)", ...opts, fn: async () => {
   eq(ok200(await rec("tch", I.s1, I.A, I.가, "act_g", "A")).value, "A");
   eq((await rec("tch", I.s1, I.A, I.가, "act_g", "D")).status, 400, "적극성은 A~C");
   eq(ok200(await rec("tch", I.s1, I.A, I.나, "beh", 1)).value, 1);
   for (const v of [2, 0.5, -1]) eq((await rec("tch", I.s1, I.A, I.나, "beh", v)).status, 400, `태도 ${v}`);
   eq(ok200(await rec("tch", I.s1, I.A, I.나, "beh", 0)).value, 0, "0 은 받음");
   ok200(await rec("tch", I.s1, I.A, I.나, "beh", 1));
-  ok200(await rec("owner", I.s1, I.A, I.라, "att", "지각")); // 칸 하나 저장은 옛 규칙(과정 수강생이면 받음) — 그날 명단으로 막는 것은 붙여넣기만
+  const no = await rec("owner", I.s1, I.A, I.라, "att", "지각");
+  eq([no.status, no.json.code, no.json.class_id, no.json.class_name, no.json.on_date], [400, "not_in_class", I.B, "B반", "2026-09-05"], "09-05 에 라는 B반(그날 반을 같이 줌)");
   ok200(await rec("owner", I.s1, I.B, I.라, "att", "지각"));
   ok200(await rec("owner", I.s2, I.A, I.라, "act_g", "C"));
   eq(ok200(await W("tch", "recordSave", { session_id: I.s1, class_id: I.A, student_id: I.가, field: "act_g", value: "B", from: "A" })).value, "B", "from 확인도 적극성에");
@@ -169,6 +170,16 @@ Deno.test({ name: "주차 이름을 바꾸면 수업이 떨어지고, 되돌리�
   eq((await sheet("viewer", I.A, I.w3)).cell, null);
   ok200(await W("owner", "weekSave", { term_id: I.term, category: "수학", id: I.w3, label: "3주차" }));
   eq((await sheet("viewer", I.A, I.w3)).cell.session_id, I.s3);
+}});
+
+Deno.test({ name: "옮긴 날짜 바로잡기: 바로잡음 → 지난 날짜로 다시 옮김 → 그날 새 반 칸 저장 됨(총괄 결정 msg_1c12b0de1a7e)", ...opts, fn: async () => {
+  const ver = async (sid: string) => (await sql`select ver::int as v from class.enrollments where course_id = ${I.course} and student_id = ${sid}`)[0].v;
+  eq((await rec("owner", I.s1, I.A, I.라, "hw", "A")).json.code, "not_in_class", "09-10 승급이라 09-05 A반 칸은 아직 막힘");
+  const fix = ok200(await W("owner", "classMove", { course_id: I.course, student_id: I.라, kind: "바로잡음", note: "날짜 잘못", from_ver: await ver(I.라) }));
+  eq([fix.class_id, fix.move.fixes != null], [I.B, true], "바로잡음: 옛 반(B)으로");
+  ok200(await W("owner", "classMove", { course_id: I.course, student_id: I.라, to_class: I.A, on_date: "2026-09-01", kind: "승급", note: "", from_ver: await ver(I.라) }));
+  eq(ok200(await rec("owner", I.s1, I.A, I.라, "hw", "A")).value, "A", "09-01 로 다시 옮기면 09-05 A반 칸 저장 됨");
+  eq((await rec("owner", I.s1, I.B, I.라, "hw", "A")).json.class_name, "A반", "그날 B반 칸은 이제 막힘(그날 반 = A반)");
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); jwks.shutdown(); } });

@@ -5,7 +5,7 @@ import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { cellOf, courseOf, termOf } from "../../lib/scope.ts";
-import { fail, numIn, numVal, str, uuidIn } from "../../lib/util.ts";
+import { Fail, fail, numIn, numVal, str, uuidIn } from "../../lib/util.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
 import { EV } from "../../lib/class_words.ts";
 import { changeLogReady, logChanges, mustOwnCell, same } from "../../lib/class_change.ts";
@@ -144,6 +144,19 @@ export async function onRoster(tx: Tx, c: { session_id: number; class_id: number
   return out;
 }
 
+/** 칸 하나 저장: 그 수업 날 이 반 학생만(반 이력 — 붙여넣기와 같은 명단, 총괄 결정 msg_1c12b0de1a7e). 아니면 400 not_in_class 에
+ *  그날 반(class_id·class_name, 반에 없던 날이면 null·빈 글)과 수업 날(on_date)을 붙인다 — 화면이 "그날은 W2반 학생입니다" 꼴 글을 쓰게. */
+async function mustBeOnRoster(tx: Tx, c: { session_id: number; class_id: number; course_id: number }, sid: string) {
+  if ((await onRoster(tx, c)).has(sid)) return;
+  const [s] = await tx`select on_date::text as d from class.sessions where id = ${c.session_id}`;
+  const m = (await membersOf(tx, c.course_id)).get(sid);
+  const k = m ? classOn(m.e.status === "left" ? { ...m.e, status: "active" } : m.e, m.moves, s.d) : null;
+  const [n] = k == null ? [] : await tx`select name from class.classes where id = ${k}`;
+  const name = n ? String(n.name) : "";
+  throw new Fail(name ? `그날(${s.d})은 ${name} 학생입니다. 옮긴 날짜가 다르면 반편성에서 이동 날짜를 고치세요.` : `그날(${s.d})은 아직 반에 없던 학생입니다. 들어온 날짜가 다르면 반편성에서 날짜를 고치세요.`,
+    400, "not_in_class", { class_id: k, class_name: name, on_date: s.d });
+}
+
 export async function mockInfo(tx: Tx, c: { session_id: number; class_id: number; course_id: number }) {
   const [m] = await tx`select s.mock, sc.subject_id::int as subject_id from class.sessions s join class.session_cells sc on sc.session_id = s.id
                        where s.id = ${c.session_id} and sc.class_id = ${c.class_id}`;
@@ -198,8 +211,7 @@ export default [
       const sid = uuidIn(body.student_id, "학생");
       await mustOwnCell(tx, ws, me, access, c);
       if (!(await tx`select 1 from class.enrollments where course_id = ${c.course_id} and student_id = ${sid}`).length) fail("이 과정의 수강생이 아닙니다.");
-      // 칸 하나 저장은 옛 규칙 그대로(과정 수강생이면 받음) — 반 이력이 생기기 전·반편성 표로 오늘 옮긴 학생의 지난 칸 고치기(student_records_test).
-      // 그날 명단으로 막는 것은 붙여넣기(recordsPaste)만.
+      await mustBeOnRoster(tx, c, sid);
       await lockCell(tx, c);
       await lockStudents(tx, c, [sid]);
       const [cur] = await tx`select ${tx(f)} as v, ver from class.records where session_id = ${c.session_id} and class_id = ${c.class_id} and student_id = ${sid}`;
