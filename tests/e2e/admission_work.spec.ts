@@ -313,3 +313,41 @@ test("끈 학생의 자소서·면접 주소 = 안내와 [학생 화면으로]�
   await expect(card).toContainText(`입시 ${Y + 1}학년도`);
   await expect(card.getByRole("checkbox", { name: `입시 ${Y + 1}학년도 입시 관리(자소서·면접·합불·학생 링크)` })).not.toBeChecked();
 });
+
+test("왼쪽 명단 거르기: 입시 목록의 칩 거름을 이어받음(거름 한 줄 · 상태 고르기 · [전체 보기]는 명단에만) / 거름을 넘기지 않으면 예전 모양", async ({ page }) => {
+  // 거름을 넘기지 않는 길(주소로 바로 연 학생 = 학생 목록 명단): 상태 고르기·[전체 보기] 없음, 명단 머리는 예전 글
+  await open(page, `/#/weiz/students/${S.MN}`);
+  const side = page.locator(".side"), grp = side.locator("nav.s2 .grp"), items = side.locator("nav.s2 a.item");
+  await expect(items.first()).toBeVisible();
+  await expect(side.getByRole("combobox", { name: "명단 상태" })).toHaveCount(0);
+  await expect(side.getByRole("button", { name: "전체 보기" })).toHaveCount(0);
+  await expect(grp).not.toContainText("목록 거름");
+
+  // 입시 [생기부] 목록에서 '생기부 없음' 칩 → 그 줄을 열면 왼쪽 명단 = 칩이 건 학생만 + 거름 한 줄
+  await page.goto("/#/weiz/record");
+  await expect(page.locator(".loading")).toHaveCount(0);
+  const t = table(page), chips = page.getByRole("group", { name: "빠른 거름" });
+  await chips.getByRole("button", { name: /^생기부 없음/ }).click();
+  const n = await t.locator("tbody tr").count();
+  await t.locator("tr", { hasText: "가상내신관리" }).first().click();
+  await expect(grp).toHaveText(`생기부 없음 ${n}명`);
+  await expect(items).toHaveCount(n);
+  const pick = side.getByRole("combobox", { name: "명단 상태" });
+  await expect(pick).toHaveValue("");
+  await expect(page.locator(".loading")).toHaveCount(0);
+  await shot(page, "14_왼쪽명단_목록거름");
+  // [전체 보기] = 칩을 뺀 그 목록 · 상태 고르기 '진단 끝' = 진단한 학생만
+  await side.getByRole("button", { name: "전체 보기" }).click();
+  await expect(grp).toHaveText(/전체 \d+명$/);
+  await expect(side.getByRole("button", { name: "전체 보기" })).toHaveCount(0);
+  expect(await items.count()).toBeGreaterThan(n);
+  await pick.selectOption("done");
+  await expect(grp).toHaveText(/^진단 끝 \d+명$/);
+  await expect(items.filter({ hasText: "가상입시관리" })).toHaveCount(1);
+  await expect(items.filter({ hasText: "가상내신관리" })).toHaveCount(0);
+  await shot(page, "15_왼쪽명단_진단끝");
+  // 목록으로 돌아가면 목록의 거름은 처음 그대로('생기부 없음' 칩 켜짐)
+  await side.getByRole("link", { name: /목록/ }).first().click();
+  await expect(chips.getByRole("button", { name: /^생기부 없음/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(t.locator("tbody tr")).toHaveCount(n);
+});

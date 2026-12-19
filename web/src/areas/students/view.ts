@@ -7,6 +7,7 @@
 // 구분은 명단·표·건수·학생 상세 머리·구분 카드 머리 모두 '고른 연도의 구분' 한 가지로 보인다(검수 M-3).
 // 센터가 하나뿐인 작업공간(작업공간 B)은 센터 고르기를 보이지 않는다(57번 4절).
 import { html, nothing, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
 import { markQ, parseRoute, qChanged, replaceHash } from "../../shared/core/route";
 import { MENUS } from "../../shared/core/menu";
 import { stuTabOf } from "../../shared/core/sturoute";
@@ -103,19 +104,34 @@ export function studentsView(app: App): View {
 
 /** 학생 한 명 화면의 왼쪽: [← ○○ 목록](처음 연 목록으로) + 그 목록의 명단(이름 · 학교 한 줄, 칩 없음). 찾기 칸은 이 명단 안에서만.
  *  명단의 학생을 누르면 지금 켜진 탭 그대로 그 학생으로. own = 학생 목록(같은 조건)의 명단 */
+const roster = { hash: "", tag: "" }; // 왼쪽 명단에서 고른 상태('' = 목록 거름 그대로, '*' = 전체, 그 밖 = 칩 열쇠)
 function sideOne(app: App, sel: string, own: StuItem[], grp: string, empty: string): TemplateResult {
   const tab = stuTabOf(app.route) ?? "info";
   const o = stuSlot.origin, fromList = !!o && o.menu !== "students";
-  const items = fromList && o.list ? o.list : own;
   const name = fromList ? MENUS.find((m) => m.key === o.menu)?.name ?? "" : "학생";
+  // 목록이 거름을 같이 넘겼으면(입시 목록 — stuslot.ts StuListMeta) 명단 위에 그 거름 한 줄 + 상태 고르기 + [전체 보기]. 바꾼 값은 이 명단에만(처음 연 목록이 바뀌면 처음 거름으로)
+  const meta = fromList && o.list?.all ? o.list : null;
+  if (roster.hash !== (o?.hash ?? "")) Object.assign(roster, { hash: o?.hash ?? "", tag: "" });
+  const tagLabel = (k: string) => meta?.tags?.find((t) => t.key === k)?.label ?? k;
+  const items = !meta ? (fromList && o.list ? o.list : own) : roster.tag === "" ? meta : roster.tag === "*" ? meta.all! : meta.all!.filter((r) => r.tags?.includes(roster.tag));
+  const grpLine = !meta ? (fromList && o.list ? `${name} 명단 ${items.length}명` : grp)
+    : roster.tag === "" ? `${meta.cond || "전체 학생"} ${items.length}명` : roster.tag === "*" ? `${name} 전체 ${items.length}명` : `${tagLabel(roster.tag)} ${items.length}명`;
+  const setTag = (k: string) => { roster.tag = k; app.redraw(); };
+  const metaBar = meta ? html`<div class="s1 stu-flt">
+      <select class="sel" aria-label="명단 상태" .value=${live(roster.tag)} @change=${(e: Event) => setTag((e.target as HTMLSelectElement).value)}>
+        <option value="" ?selected=${roster.tag === ""}>목록 거름 그대로 (${meta.length})</option>
+        <option value="*" ?selected=${roster.tag === "*"}>상태 전체 (${meta.all!.length})</option>
+        ${(meta.tags ?? []).map((t) => html`<option value=${t.key} ?selected=${roster.tag === t.key}>${t.label} (${meta.all!.filter((r) => r.tags?.includes(t.key)).length})</option>`)}</select>
+      ${roster.tag !== "*" ? html`<button type="button" class="btn sm" @click=${() => setTag("*")}>전체 보기</button>` : nothing}</div>` : nothing;
   const back = stuBack(app); // 입시 화면(자소서·면접) 머리와 같은 곳에서(stutabs.ts)
   const f = S.find.trim();
   const near = f ? items.filter((r) => r.name.includes(f) || (r.note ?? "").includes(f)) : items;
   return html`
     <div class="s1"><a class="btn wide" href=${back.href}>${back.label}</a>
       <input class="sel" type="search" data-find placeholder="명단에서 찾기" aria-label="명단에서 찾기" .value=${S.find} @input=${(e: Event) => { S.find = (e.target as HTMLInputElement).value; app.redraw(); }}></div>
+    ${metaBar}
     <nav class="s2" aria-label="학생 명단">
-      <div class="grp">${fromList && o.list ? `${name} 명단 ${items.length}명` : grp}</div>
+      <div class="grp">${grpLine}</div>
       ${near.slice(0, 400).map((r) => html`<a class="item stu ${r.id === sel ? "on" : ""}" href=${toTab(app, r.id, tab)} aria-current=${r.id === sel ? "page" : "false"}>${r.name}${r.archived ? html` <span class="note stu-arch">보관</span>` : nothing}${r.note ? html`<small>${r.note}</small>` : nothing}</a>`)}
       ${near.length > 400 ? html`<div class="note side-empty">앞의 400명만 보입니다. 찾기로 좁혀 주세요.</div>` : nothing}
       ${!near.length && (S.loaded || fromList) ? html`<div class="note side-empty">${f ? "찾는 학생이 없습니다." : empty}</div>` : nothing}

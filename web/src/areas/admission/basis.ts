@@ -18,7 +18,7 @@ import { md } from "./essayside";
 import "./iq.css";
 import { admCrumb } from "./crumb";
 import { admSchoolText } from "../../shared/ui/adm_school";
-import { dgHead, dgStu } from "./dgframe";
+import { dgHead, dgStu, noPicDeep } from "./dgframe";
 
 interface Card { title: string; quote: unknown[]; max?: number; score?: number; desc?: string }
 interface BasisResp {
@@ -26,7 +26,7 @@ interface BasisResp {
   basis: { id: number; engine: string; stage: Stage; total: number | null; missing_terms: boolean; created_at: string; report: string; cards: Card[]; missing: string[]; recomputed: boolean } | null;
 }
 /** 결과 고르기 한 줄의 이름: 날짜 · 반영 학기 · 점수 · 어디서 채점 */
-const optLabel = (x: BasisResp["list"][number]) => `${ymdhm(x.created_at)} · ${x.engine === "sci" ? "옮겨 온 채점 결과" : TERM_UP[x.stage] ?? x.stage} · ${x.total ?? "-"}점${x.missing_terms ? " 🚨" : ""}`;
+const optLabel = (x: BasisResp["list"][number]) => `${ymdhm(x.created_at)} · ${x.engine === "sci" ? "옮겨 온 채점 결과" : TERM_UP[x.stage] ?? x.stage} · ${x.total ?? "-"}점${x.missing_terms ? " · 성적 누락" : ""}`;
 // key = 지금 보는(불러오는) 학생|진단 열쇠. 바뀌면 앞 요청을 기다리지 않고 바로 부르고, 늦게 온 앞 응답은 버린다(검수 Es150 — 예전에는 표시 하나로 앞 요청이 끝날 때까지 막힘)
 export const newBasis = () => ({ key: "", data: null as BasisResp | null, err: "" });
 export type BasisState = ReturnType<typeof newBasis>;
@@ -36,7 +36,7 @@ const BASE = newBasis();
 async function loadBasis(app: App, sid: string, id: number, st: BasisState): Promise<void> {
   const key = `${sid}|${id}`;
   Object.assign(st, { key, data: null, err: "" }); // 앞 학생 자료를 새 학생 이름 아래 보이지 않게
-  try { const d = await api<BasisResp>("admSciBasis", { student_id: sid, diagnosis_id: id || undefined }); if (st.key === key) { st.data = d; st.err = ""; } } catch (e) { if (st.key === key) { st.data = null; st.err = errMsg(e); } }
+  try { const d = noPicDeep(await api<BasisResp>("admSciBasis", { student_id: sid, diagnosis_id: id || undefined })); if (st.key === key) { st.data = d; st.err = ""; } } catch (e) { if (st.key === key) { st.data = null; st.err = errMsg(e); } }
   app.redraw();
 }
 
@@ -77,8 +77,8 @@ export function basisBody(app: App, sid: string, id: number, pick: (id: string) 
     <div class="dg"><section class="dg-page">${dgHead(app, "점수 근거", s?.center_id ?? null, cn)}
       <div class="bs-sum" aria-label="진단 요약">${dgStu(s ? label(s) : "", [[s ? sch(s.school_name) || "학교 미입력" : ""], ...(cn ? [[cn] as [string]] : []), [`지원: ${target || "미정"}`],
         [`평가일시 ${ymdhm(b.created_at)}`], [old ? "옮겨 온 채점 결과" : `반영 학기 ${TERM_UP[b.stage] ?? b.stage}`, true]])}
-        <div class="bs-tot"><b>${b.total ?? 0}점${b.missing_terms ? " 🚨" : ""}</b>
-          ${b.missing_terms ? html`<div class="note">🚨 성적이 빠진 학기를 만점으로 본 점수입니다</div>` : nothing}</div></div>
+        <div class="bs-tot"><b>${b.total ?? 0}점</b>${b.missing_terms ? html` <span class="chip bad">성적 누락</span>` : nothing}
+          ${b.missing_terms ? html`<div class="note">성적이 빠진 학기를 만점으로 본 점수입니다</div>` : nothing}</div></div>
       <section aria-label="AI 종합 평가 리포트"><h3 class="dg-sec">${old ? "AI 종합 평가 리포트" : "종합 평가(영역 점수·종합 의견)"}</h3>
         <div class="bs-rep">${b.report.trim() ? b.report.split(/^\s*-{3,}\s*$/m).map((part, i) => html`${i ? html`<hr>` : nothing}${md(part)}`) : html`<span class="note">분석 리포트가 존재하지 않습니다.</span>`}</div></section>
       <section aria-label="30개 세부 항목별 채점 주요 근거"><h3 class="dg-sec">30개 세부 항목별 채점 주요 근거</h3>
@@ -87,13 +87,13 @@ export function basisBody(app: App, sid: string, id: number, pick: (id: string) 
   `);
 }
 
-/** 원본 renderScoreBasisCards 와 같은 짜임: '학기]'·'학년]' 줄은 ▶ 머리줄, 그 밑이 비면 '- 기재 내용 없음 -' */
+/** 원본 renderScoreBasisCards 와 같은 짜임: '학기]'·'학년]' 줄은 굵은 머리줄(그림 글자 ▶ 없이), 그 밑이 비면 '- 기재 내용 없음 -' */
 function card(c: Card, admin: boolean): TemplateResult {
   const qs = Array.isArray(c.quote) ? c.quote.map((q) => String(q)) : [];
   const head = (q: string) => q.includes("학기]") || q.includes("학년]");
   return html`<div class="bs-card"><h4>${c.title}<span class="sp"></span>${admin ? html`<span class="chip info">${c.score} / ${c.max} 점</span>` : nothing}</h4>
     ${admin && c.desc ? html`<div class="bs-desc">${c.desc}</div>` : nothing}
-    ${qs.length ? html`<ul>${qs.map((q, i) => (head(q) ? html`<li style="list-style:none;margin:8px 0 0 -18px;font-weight:700">▶ ${q}</li>
+    ${qs.length ? html`<ul>${qs.map((q, i) => (head(q) ? html`<li style="list-style:none;margin:8px 0 0 -18px;font-weight:700">${q}</li>
         ${i + 1 >= qs.length || head(qs[i + 1]) ? html`<li class="note" style="list-style:none;margin-left:-4px">- 기재 내용 없음 -</li>` : nothing}` : html`<li>${q}</li>`))}</ul>`
       : html`<span class="note">- 기재 내용 없음 -</span>`}</div>`;
 }

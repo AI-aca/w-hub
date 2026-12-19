@@ -46,7 +46,7 @@
 .bs-card .bs-desc{font-size:var(--fs-s);color:var(--ink2);margin-bottom:var(--sp-dense);line-height:1.45}
 .bs-card ul{margin:0;padding-left:var(--sp-4);font-size:var(--fs-m);line-height:1.45}
 .bs-sum{display:flex;justify-content:space-between;align-items:center;gap:var(--sp-3);flex-wrap:wrap}
-.bs-sum .dg-stu{margin:0}
+.bs-sum .dg-stu{margin:0;flex:1;min-width:0}
 .bs-tot{text-align:right}
 .bs-tot b{font-size:var(--fs-num);color:var(--brand)}
 .bs-rep{font-size:var(--fs-m);line-height:1.7}

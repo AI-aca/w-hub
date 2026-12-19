@@ -13,3 +13,13 @@ export function dgHead(app: App, title: string, centerId: number | null, center:
 /** 이름 상자: 큰 이름 + 학교 · 센터 · 반영 학기 같은 작은 알약(none = 흐린 알약) */
 export const dgStu = (name: string, pills: [string, boolean?][]): TemplateResult =>
   html`<div class="dg-stu"><h2>${name}</h2><div class="dg-meta">${pills.map(([t, on]) => html`<span class=${on ? "dg-pill" : "dg-pill none"}>${t}</span>`)}</div></div>`;
+/** 그림 글자(🔥 🚨 🔍 ⚠️ 같은 이모지) 지우기 — 결과표 네 탭은 옛 겉모습을 물려받지 않는다(총괄 msg_fde3e0e6c212 2).
+ *  서버·저장된 글(옛 결과 포함)에 섞여 오므로 받은 자료 전체를 한 번 거른다. 화살표(↔)·숫자처럼 글자로도 쓰는 기호는 남긴다(이모지 표시 글자만) */
+const PIC = /(?:\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F|\u26A0)(?:\uFE0F|\u200D\p{Extended_Pictographic}\uFE0F?)*[ \t]?/gu;
+export const noPic = (s: string): string => s.replace(PIC, "");
+export function noPicDeep<T>(v: T): T {
+  if (typeof v === "string") return noPic(v) as T;
+  if (Array.isArray(v)) return v.map(noPicDeep) as T;
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, noPicDeep(x)])) as T;
+  return v;
+}

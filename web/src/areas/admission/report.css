@@ -126,10 +126,11 @@
 .dg-xq li{margin:var(--sp-dense) 0;line-height:1.7;font-size:var(--fs-l);color:var(--ink)}
 .dg-xf{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);margin-top:var(--sp-3);color:var(--mute);font-size:var(--fs-s)}
 @media screen and (max-width:1099px){.dg-cells{grid-template-columns:repeat(2,1fr)}}
+/* 좁은 화면만(.dg 안). PDF 그림(.dg-pdf, 폭 726px)은 이 규칙에 걸리지 않게 — 걸리면 도넛 아래로 카드 넷이 한 줄씩 쌓여 한 쪽을 다 씀(총괄 msg_fde3e0e6c212 1) */
 @media screen and (max-width:767px){
   .dg-page{padding:var(--sp-4)}
-  .dg-hero{grid-template-columns:1fr;justify-items:center;padding:var(--sp-3)}
-  .dg-hs{grid-template-columns:1fr;width:100%}
+  .dg .dg-hero{grid-template-columns:1fr;justify-items:center;padding:var(--sp-3)}
+  .dg .dg-hs{grid-template-columns:1fr;width:100%}
   .dg-cells{grid-template-columns:1fr}
   .dg-rh{flex-wrap:wrap}
   .dg-rhc{font-size:var(--fs-xl)}

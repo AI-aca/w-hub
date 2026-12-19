@@ -21,7 +21,7 @@ import "./report.css";
 import CSS from "./report.css?inline";
 import { admCrumb } from "./crumb";
 import { swapTo } from "./bigview";
-import { dgHead, dgStu } from "./dgframe";
+import { dgHead, dgStu, noPicDeep } from "./dgframe";
 
 export type Mode = "parent" | "teacher" | "admin";
 const MODE_KO: Record<Mode, string> = { parent: "학부모용", teacher: "교사용", admin: "관리자용" };
@@ -56,7 +56,7 @@ const R = { key: "", data: null as Resp | null, err: "", busy: "", stop: null as
 
 async function load(app: App, did: number, mode: Mode): Promise<void> {
   const key = `${did}/${mode}`;
-  try { const d = await api<Resp>("admReport", { diagnosis_id: did, mode }); if (R.key === key) { R.data = d; R.err = ""; } } catch (e) { if (R.key === key) R.err = errMsg(e); }
+  try { const d = noPicDeep(await api<Resp>("admReport", { diagnosis_id: did, mode })); if (R.key === key) { R.data = d; R.err = ""; } } catch (e) { if (R.key === key) R.err = errMsg(e); }
   app.redraw();
 }
 
@@ -253,7 +253,7 @@ async function openOriginal(fid: number): Promise<void> {
  *  사례는 [합격 사례] 탭(6-6)에서 추출해 저장한 것(admission.exemplars). exHref = 관리에게만 그 탭 주소 */
 async function xShow(no: number, title: string, exHref = ""): Promise<void> {
   let pool: string[];
-  try { pool = (await api<{ items: string[] }>("admExemplars", { no })).items; } catch (e) { toast(errMsg(e), "bad"); return; }
+  try { pool = noPicDeep((await api<{ items: string[] }>("admExemplars", { no })).items); } catch (e) { toast(errMsg(e), "bad"); return; }
   const pick = () => pool.map((v) => [Math.random(), v] as const).sort((a, b) => a[0] - b[0]).slice(0, 7).map((x) => x[1]);
   let shown = pick();
   const name = `${no}. ${title} · 합격자 근거`;
