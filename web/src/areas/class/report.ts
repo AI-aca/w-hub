@@ -22,7 +22,7 @@ import { type Adm, f1, partTag, pvClass, schoolLabel, sg } from "./evaltext";
 import { cellSave, classLogButton, saveView } from "./log";
 import { classes, mdText, S } from "./state";
 import { classCond, classPicker, EVC, setupGo } from "./cond";
-import { weeklyDirty } from "./weekly";
+import { weeklyDirty } from "./week_state";
 import { mockFromScores } from "./mockread";
 import { EV } from "../../shared/core/class_words";
 import { grow } from "../../shared/ui/textbox";

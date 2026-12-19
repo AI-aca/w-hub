@@ -93,10 +93,11 @@ function pickCtl(app: App): TemplateResult {
 /** 왼쪽 위 칸(view.ts sideNav 의 top). 왼쪽이 접혀 있으면 없다 — 그때는 조건 줄 맨 앞(classCond)에 같은 칸이 나온다 */
 export const classTop = (app: App): TemplateResult | undefined => (sideFolded() ? undefined : html`<div class="mt-pick" role="group" aria-label="실전특강 고르기">${pickCtl(app)}</div>`);
 
-/** 조건 줄 = 그 화면에만 뜻이 있는 조건(more: 평가 화면의 반·회차 등). 과정·학기는 왼쪽 위 칸(classTop)이고,
+/** 조건 줄 = 그 화면에만 뜻이 있는 조건(more: 평가 화면의 반·회차 등, first: 접지 않는 첫째 조건). 과정·학기는 왼쪽 위 칸(classTop)이고,
  *  왼쪽이 접혀 있을 때(1099px 아래·접기)만 조건 줄 맨 앞(lead, 좁은 화면에서도 접지 않음)에 같은 칸을 둔다(입시 학년도와 같은 방식) */
-export function classCond(app: App, more?: { summary: string; body: TemplateResult }): TemplateResult {
+export function classCond(app: App, more?: { summary: string; body?: TemplateResult; first?: TemplateResult }): TemplateResult {
   const lead = sideFolded() ? html`<div class="mt-pick in-cond" role="group" aria-label="실전특강 고르기">${pickCtl(app)}</div>` : undefined;
   if (!lead && !more) return html``;
-  return condBar(app, { summary: more?.summary ?? "", lead, body: more?.body });
+  // first = 그 화면의 첫째 조건(주·항목 — 좁은 화면에서도 접지 않음, 화면_기준 3-0)
+  return condBar(app, { summary: more?.summary ?? "", lead, body: more?.body, first: more?.first });
 }

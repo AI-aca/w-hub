@@ -22,7 +22,7 @@ import { classes, S, today } from "./state";
 import { classCond, classPicker, EVC, setupGo } from "./cond";
 import { type EvResp, type EvRow, f1, partTag, pvClass, schoolLabel, sg, strengths } from "./evaltext";
 import { subjectBars, trendChart } from "./charts";
-import { weeklyDirty } from "./weekly";
+import { weeklyDirty } from "./week_state";
 import { cellSave, classLogButton, saveView } from "./log";
 import { mockFromScores } from "./mockread";
 import { EV } from "../../shared/core/class_words";

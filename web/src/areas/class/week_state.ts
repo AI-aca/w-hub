@@ -1,0 +1,162 @@
+// 실전특강 › 주간 기록의 자료 · 칸 저장(week.ts 가 그리고, week_more.ts 가 항목별 · 입력 현황 · 붙여넣기를 그림).
+//   읽기(weekStatus · weekSheet · weekItemGrid)와 칸 저장 줄(recordSave · reviewSave — shared/ui/cell_queue, 옛 성적 입력 weekly.ts 와 같은 장치).
+import { api, ApiError } from "../../shared/core/api";
+import { href } from "../../shared/core/route";
+import { cellQueue, type Held } from "../../shared/ui/cell_queue";
+import { drafts } from "../../shared/ui/drafts";
+import { errMsg, toast } from "../../shared/ui/ui";
+import type { App } from "../../shell/app";
+import { saving, track } from "./busy";
+import { isCode, NOT_MINE } from "./log";
+import { S, today } from "./state";
+
+export const AREA = "scores_weekly";
+export interface Wk { id: number; no: number; label: string; from: string; to: string }
+export interface St { id: string; name: string; name_no: number; center_id: number | null; school_name: string }
+export type Field = "att" | "book" | "beh" | "nt" | "hw" | "act_g";
+export interface Row { student: St; from_week: number | null; paused: boolean; att: string | null; book: boolean | null; beh: number | null; nt: number | null; hw: string | null; act_g: string | null; ver: number }
+export interface Mark { student_id: string; score: number | null; state: string; ver: number }
+export interface Sheet {
+  week: Wk; on_date: string; cell: { session_id: number; class_id: number; subject_id: number; staff_id: string | null; on_date: string; start_t: string } | null;
+  more_cells: { session_id: number; on_date: string; start_t: string; staff_id: string | null }[];
+  rows: Row[]; review: { no: number; rows: Mark[] }[]; fill: { done: number; total: number }; mine: boolean; can_edit: boolean;
+}
+export type Item = Field | "review";
+export interface GRow { student: St; member: boolean[]; paused: boolean[]; values: (string | number | boolean | null)[]; vers: number[]; score: number | null; states?: string[]; sessions?: (number | null)[] }
+export interface Grid { item: Item; weeks: { week: Wk; session_id: number | null }[]; rows: GRow[]; review_n?: number }
+export interface Status { weeks: Wk[]; cols: { class_id: number; subject_id: number; staff_id: string | null }[]; cells: { week_id: number; class_id: number; subject_id: number; session_id: number | null; done: number; total: number }[]; me_staff: string | null }
+
+/** 칸 이름(화면에 보이는 말). 적극성 등급(act_g)은 '수업 참여'로 적는다 — 사이트 글 검사(tools/ui-check.mjs)가 '적극성'을 막음(일부러 다름, PR 글에 적음) */
+export const KO: Record<Field, string> = { att: "출결", book: "교재 미지참", beh: "태도 지적", nt: "노트 미흡", hw: "과제", act_g: "수업 참여" };
+export const ITEMS: [Item, string][] = [["att", "출결"], ["book", "교재"], ["beh", "태도"], ["hw", "과제"], ["act_g", "수업 참여"], ["review", "복습 테스트"]];
+export const VIEWS = [["now", "이번 주"], ["item", "항목별"], ["fill", "입력 현황"]] as const;
+export type View = typeof VIEWS[number][0];
+
+export const W = { skey: "", st: null as Status | null, serr: "", key: "", sheet: null as Sheet | null, err: "", gkey: "", grid: null as Grid | null, gerr: "", saved: "", pf: "hw" as Field, pt: "", pmsg: "" };
+/** 다른 화면(홈 숫자 등)이 다시 불러오도록 알리는 표시(저장할 때마다 바뀜) */
+export const weeklyDirty = { n: 0 };
+
+// ---- 읽기 ----
+export async function loadStatus(app: App, term: number): Promise<void> {
+  const k = String(term);
+  W.skey = k; W.serr = ""; W.st = null;
+  try { const d = await api<Status>("weekStatus", { term_id: term }); if (W.skey === k) W.st = d; }
+  catch (e) { if (W.skey === k && !(e instanceof ApiError && e.status === 401)) W.serr = errMsg(e); }
+  app.redraw();
+}
+export const sheetKey = (cls: number, sub: number, wk: number) => `${S.termId}:${cls}:${sub}:${wk}`;
+export async function loadSheet(app: App, cls: number, sub: number, wk: number, keep = false): Promise<void> {
+  const k = sheetKey(cls, sub, wk);
+  W.key = k; W.err = "";
+  if (!keep) W.sheet = null;
+  try { const d = await api<Sheet>("weekSheet", { term_id: S.termId, class_id: cls, subject_id: sub, week_id: wk }); if (W.key === k) W.sheet = d; }
+  catch (e) {
+    if (W.key !== k || (e instanceof ApiError && e.status === 401)) return;
+    if (W.sheet) toast(`표를 새로 받지 못했습니다(${errMsg(e)}). 보이는 표는 그대로 둡니다.`, "bad"); else W.err = errMsg(e);
+  }
+  app.redraw();
+}
+export const gridKey = (cls: number, sub: number, item: Item) => `${S.termId}:${cls}:${sub}:${item}`;
+export async function loadGrid(app: App, cls: number, sub: number, item: Item, keep = false): Promise<void> {
+  const k = gridKey(cls, sub, item);
+  W.gkey = k; W.gerr = "";
+  if (!keep) W.grid = null;
+  try { const d = await api<Grid>("weekItemGrid", { term_id: S.termId, class_id: cls, subject_id: sub, item }); if (W.gkey === k) W.grid = d; }
+  catch (e) {
+    if (W.gkey !== k || (e instanceof ApiError && e.status === 401)) return;
+    if (W.grid) toast(`표를 새로 받지 못했습니다(${errMsg(e)}). 보이는 표는 그대로 둡니다.`, "bad"); else W.gerr = errMsg(e);
+  }
+  app.redraw();
+}
+/** 저장 뒤 지금 보는 표를 다시 받는다(학기 점수·채움 수) */
+export function refresh(app: App): void {
+  const r = app.route.parts;
+  const cls = Number(r[3]) || 0, sub = Number(r[4]) || 0;
+  if (r[2] === "item" && W.grid) void loadGrid(app, cls, sub, W.grid.item, true);
+  if (r[2] === "now" && W.sheet) void loadSheet(app, cls, sub, W.sheet.week.id, true);
+}
+
+// ---- 칸 저장(보관 · 다시 보내기 — 옛 성적 입력 weekly.ts 와 같은 장치) ----
+export const D = drafts();
+export const UI = { pend: 0, failed: false };
+export const hm = () => new Date().toTimeString().slice(0, 5);
+/** rec = 주간 기록 칸(recordSave), rev = 복습 테스트 칸(reviewSave — f = score | state) */
+export interface Q extends Held { app: App; t: "rec" | "rev"; sid: number; cid: number; sub: number; st: string; f: string; no: number }
+export const qKey = (t: string, a: number, cid: number, st: string, f: string) => `${t}:${a}:${cid}:${st}:${f}`;
+export const recValue = (f: string, raw: string): unknown => (f === "book" ? raw === "true" : f === "beh" ? (raw === "1" ? 1 : null) : raw === "" ? null : raw);
+export const RQ = cellQueue<Q>({
+  what: "주간 기록",
+  put: async (q) => {
+    if (q.t === "rec") {
+      const r = await api<{ ver: number; value: unknown }>("recordSave", { session_id: q.sid, class_id: q.cid, student_id: q.st, field: q.f, value: recValue(q.f, q.raw), from: q.before });
+      D.saved(q.key, q.raw); weeklyDirty.n++;
+      return r.value;
+    }
+    const body: Record<string, unknown> = { term_id: S.termId, subject_id: q.sub, student_id: q.st, no: q.no, from: q.before, ...(q.sid ? { session_id: q.sid } : {}) };
+    if (q.f === "score") body.score = q.raw === "" ? null : Number(q.raw); else body.state = q.raw;
+    const r = await api<{ conflict?: boolean; score: number | null; state: string; ver: number }>("reviewSave", body);
+    if (r.conflict) throw new ApiError("이 칸을 그사이 다른 분이 바꿨습니다. 새 값을 확인한 뒤 다시 넣어 주세요.", "cell_conflict", 409);
+    D.saved(q.key, q.raw); weeklyDirty.n++;
+    return { score: r.score, state: r.state };
+  },
+  dropped: (q) => D.drop(q.key),
+  skipped: (q) => D.saved(q.key, q.raw),
+  failed: (q, e) => {
+    UI.failed = true;
+    refresh(q.app);
+    if (isCode(e, "not_mine")) toast(`${q.label}: ${NOT_MINE}`, "bad");
+    else if (isCode(e, "cell_conflict")) toast(`${q.label}: 다른 분이 먼저 바꿔 내 값을 저장하지 않았습니다. 표를 새로 받았습니다.`, "bad");
+  },
+  quiet: (e) => isCode(e, "not_mine", "cell_conflict"),
+  busy: saving,
+  cleared: () => { UI.failed = false; W.saved = ""; },
+});
+/** 보관을 모두 비운다(작업공간을 바꿀 때) */
+export const clearWeekQueue = (why: string): void => RQ.clear(why);
+export function status(): void {
+  if (RQ.size) {
+    UI.failed = true;
+    W.saved = RQ.stuck ? `저장 못 한 칸 ${RQ.size}개 · 서버 오류 — 머리 오른쪽 [저장 안 됨]을 눌러 다시 보내 주세요`
+      : `저장 안 된 칸 ${RQ.size}개 · 연결되면 다시 보냅니다(이 탭을 닫거나 새로 고치면 사라집니다)`;
+  } else if (UI.failed) {
+    if (RQ.last === "ok") { UI.failed = false; W.saved = `저장됨 ${hm()}`; } else W.saved = "저장하지 못한 칸이 있습니다 · 알림을 확인해 주세요";
+  }
+}
+export async function send(app: App, q: Omit<Q, "key" | "tok" | "ws" | "exam" | "fails" | "app">): Promise<void> {
+  const key = qKey(q.t, q.t === "rec" ? q.sid : q.no, q.cid, q.st, q.f);
+  const before = RQ.current(key)?.before ?? q.before;
+  const item: Q = { ...q, key, app, before, ...RQ.stamp(), exam: S.termId, fails: 0 };
+  if (!RQ.has(key)) D.sending(key);
+  const first = RQ.size === 0;
+  const sent = RQ.send(item);
+  UI.pend++; app.redraw();
+  try {
+    const s = await track(sent);
+    if (s === "ok") { W.saved = `저장됨 ${hm()}`; UI.failed = false; refresh(app); }
+    if (s === "offline") { if (first) toast("저장하지 못했습니다(연결 끊김·서버 오류). 쓴 값은 화면에 남겨 두고, 연결되면 다시 보냅니다.", "bad"); RQ.arm(() => { status(); app.redraw(); }); }
+  } finally { UI.pend--; status(); app.redraw(); }
+}
+/** 보내는 중·보관 중인 값이 있으면 그 값, 없으면 서버 값(글자) */
+export const shown = (key: string, v: unknown) => RQ.current(key)?.raw ?? RQ.get(key)?.raw ?? (v == null ? "" : String(v));
+export const held = (key: string) => RQ.has(key);
+export const heldTip = "저장 안 됨 — 연결되면 다시 보냅니다(서버 오류가 이어지면 머리 오른쪽 [저장 안 됨])";
+export const mark = (key: string) => (held(key) ? "outline:2px solid var(--bad);outline-offset:-2px" : "");
+export const who = (s: St) => `${s.name}${s.name_no > 1 ? ` (${s.name_no})` : ""}`;
+
+// ---- 고르기 ----
+export interface Pick { view: View; cls: number; sub: number; x: string }
+export const toHref = (app: App, p: Pick) => href(app.ws, "class", String(S.termId), "week", p.view, String(p.cls), String(p.sub), p.x);
+/** 지금 주: 오늘이 든 주 → 오늘 앞에 시작한 마지막 주 → 첫 주 */
+export function nowWeek(ws: Wk[]): Wk | undefined {
+  const d = today();
+  return ws.find((w) => w.from && w.from <= d && d <= w.to) ?? ws.filter((w) => w.from && w.from <= d).at(-1) ?? ws[0];
+}
+/** 처음 들어오면: 내가 맡은 반·과목(강사로 이어진 계정) → 첫 반·과목 */
+export function firstCol(st: Status): { class_id: number; subject_id: number } | undefined {
+  return st.cols.find((c) => st.me_staff && c.staff_id === st.me_staff) ?? st.cols[0];
+}
+/** 옛 성적 입력 주소의 회차(s<회차 id>) → 그 회차 날짜가 든 주 */
+export function weekOfSession(st: Status, sid: number): Wk | undefined {
+  const d = S.term?.sessions.find((s) => s.id === sid)?.on_date;
+  return d ? st.weeks.find((w) => w.from && w.from <= d && d <= w.to) : undefined;
+}

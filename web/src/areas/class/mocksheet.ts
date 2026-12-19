@@ -17,7 +17,7 @@ import { classes, mdText, S } from "./state";
 import { classCond, classPicker, EVC } from "./cond";
 import { type PaperMeta, paperSheet } from "../../shared/ui/paper";
 import { openPaperOne, pagesOf } from "../../shared/ui/paper_one";
-import { weeklyDirty } from "./weekly";
+import { weeklyDirty } from "./week_state";
 
 interface Row {
   student_id: string; name: string; class_id: number | null; class_name: string | null; v: Record<string, number | null>;

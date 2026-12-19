@@ -16,7 +16,7 @@ import { classCond } from "./cond";
 import { EV } from "../../shared/core/class_words";
 import { innerTabs } from "./inner";
 import type { EvResp } from "./evaltext";
-import { weeklyDirty } from "./weekly";
+import { weeklyDirty } from "./week_state";
 import { cellSave, classLogButton, clearSaveState, heldRaw, isCode, saveOnce, saveView, sendingCell } from "./log";
 
 interface Rules { weights: Record<string, number>; hw_scale: Record<string, number>; note_penalty: number; alert: Record<string, number>; mock_default: Record<string, number | string>; cat_weights: Record<string, number>; updated_at: string | null; updated_by: string; updated_by_name?: string }
