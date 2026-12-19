@@ -248,7 +248,7 @@ const rounds = (() => {
   const f = resolve(ROOT, "docs/점수/대조기록.md");
   const by = new Map();
   if (existsSync(f)) {
-    let cur = null, com = null; // 절(## n회) 안에서 '대조한 기준표 커밋' 과 2회 '어긋남 N' · 3회 '[가] 빠짐 N · 일부만 N · 어긋남 N · 부당 N' 을 읽음(총괄 msg_e4f117a06902 가 일부만 — S.W6 합격 조건)
+    let cur = null, com = null; // 절(## n회) 안에서 '대조한 기준표 커밋' 과 2회 '어긋남 N' · 3회 (가) '[가] 빠짐 N · 일부만 N · 어긋남 N · 부당 N' 또는 (나) '앞 전체 대조 판 … 남은 N건, 고쳐진 N건' 을 읽음(총괄 msg_e4f117a06902 · msg_53d44d229d29 — S.W6 합격 조건)
     for (const l of readFileSync(f, "utf8").split(/\r?\n/)) {
       if (l.startsWith("## ")) { const h = /^## ([123])회/.exec(l); cur = h ? h[1] : null; com = null; continue; }
       if (!cur) continue;
@@ -256,13 +256,16 @@ const rounds = (() => {
       if (c && !com) { com = c[1]; const e = by.get(com) ?? { n: new Set(), r2: null, r3: null }; e.n.add(cur); by.set(com, e); continue; }
       if (!com) continue;
       const e = by.get(com);
+      // 3회 (나) 남은 건 대조: '앞 전체 대조 판 <커밋> … → 남은 N건, 고쳐진 M건'(총괄 msg_53d44d229d29) — 이 줄의 [가] 수는 앞 판 것이라 (가)로 읽지 않음
+      const nb = /앞 전체 대조 판 ([0-9a-f]{8}).*남은 (\d+)건, 고쳐진 (\d+)건/.exec(l);
+      if (cur === "3" && nb) { e.r3b = { prev: nb[1], left: Number(nb[2]), fixed: Number(nb[3]) }; continue; }
       const g = /\[가\] 빠짐 (\d+) · 일부만 (\d+) · 어긋남 (\d+) · 부당 (\d+)/.exec(l);
       if (cur === "3" && g) e.r3 = g.slice(1).map(Number);
       const b2 = /^결과: .*어긋남 (\d+)/.exec(l);
       if (cur === "2" && b2) e.r2 = Number(b2[1]);
     }
   }
-  return [...by].map(([c, e]) => `${c}: ${[...e.n].sort().join("·")}회${e.r2 !== null ? ` · 2회 어긋남 ${e.r2}` : ""}${e.r3 ? ` · 3회 [가] ${e.r3.join("/")}` : ""}`).join(" / ");
+  return [...by].map(([c, e]) => `${c}: ${[...e.n].sort().join("·")}회${e.r2 !== null ? ` · 2회 어긋남 ${e.r2}` : ""}${e.r3 ? ` · 3회 [가] ${e.r3.join("/")}` : ""}${e.r3b ? ` · 3회 (나) 앞 판 ${e.r3b.prev} · 남은 ${e.r3b.left} · 고쳐진 ${e.r3b.fixed}` : ""}`).join(" / ");
 })();
 rows.push({ what: "잰 값(S.W6 — 참고 값, 맞음 · 어긋남을 내지 않음. 합격 · 불합격은 score-all) 기준표 판마다 대조기록.md 의 대조 절", ok: null, detail: rounds || "없음", at: now() });
 
