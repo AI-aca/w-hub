@@ -126,7 +126,7 @@ test("학교별 추이: 잇달아 난 알림이 그래프·표를 덮지 않음 
 test("학생별 추이: 학교를 고르면 학생 표 → 이름을 누르면 한 학생(작년 중1 → 올해 중2 한 줄)", async ({ page }) => {
   await open(page, "nr-vw@test.kr", "student");
   const main = page.locator(".main");
-  await expect(main).toContainText("학교를 고르면");
+  await expect(main).toContainText("학교나 학생을 고르면"); // 빈 안내는 한 줄(항목 117 — 긴 안내 글 없음)
   const sel = page.getByLabel("학교", { exact: true });
   await sel.selectOption((await sel.locator("option", { hasText: "결과중" }).getAttribute("value"))!);
   const t = main.locator("table").first();

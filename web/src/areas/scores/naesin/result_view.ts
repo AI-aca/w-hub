@@ -24,7 +24,7 @@ export function donut(bands: [string, number][], n: number): TemplateResult {
 
 /** 꺾은선 그래프(여러 선). y 는 0~100 점수 눈금 */
 export function lines(labels: string[], sets: Series[], unit = ""): TemplateResult {
-  const W = 760, H = 270, L = 40, R = 34, T = 14, B = 28;
+  const W = 760, H = 270, L = 52, R = 40, T = 14, B = 28; // 왼쪽 · 오른쪽 여백: 눈금 · 회차 글(14.5px — result.css)이 잘리지 않게
   const vals = sets.flatMap((s) => s.data).filter((v): v is number => v !== null);
   const lo = Math.min(50, ...vals.map((v) => Math.floor(v / 10) * 10)), hi = 100, span = hi - lo || 1;
   const x = (j: number) => L + (labels.length <= 1 ? (W - L - R) / 2 : ((W - L - R) * j) / (labels.length - 1));

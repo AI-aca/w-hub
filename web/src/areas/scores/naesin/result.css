@@ -36,3 +36,4 @@ table.nr-band .nr-rate{display:flex;align-items:center;justify-content:center;ga
 table.nr-band .nr-rate span{min-width:40px;text-align:right;font-variant-numeric:tabular-nums}
 table.nr-band .nr-rate svg{flex:none;width:160px}
 @media (max-width:767px){table.nr-band .nr-rate svg{width:64px}} /* 390 에서 표가 옆으로 밀리지 않게 */
+.nr-line svg text{font-size:var(--fs-m)} /* 그래프 눈금 · 회차 글: 두 그래프를 나란히 두면 그림이 줄어 10px 글이 더 작아짐(항목 117) */

@@ -244,7 +244,7 @@ function cond(app: App, paper: boolean, tab: string): TemplateResult {
   }));
   // 범위 칸(센터 → 학년도)은 늘 맨 앞(공용 틀 condBar first)
   const first = html`${noYear ? nothing : cf(sel("학년도", (v) => pick(app, paper, both((s) => { s.year = Number(v); N.autoYear = false; })), html`${years.map((y) => html`<option value=${String(y)} ?selected=${y === S.year}>${y}학년도</option>`)}`), "학년도")}`;
-  return condBar(app, { summary, lead, first, center, body: html`
+  return condBar(app, { summary, lead, first: noYear ? undefined : first, center, body: html`
     ${subs.length ? cf(sel("과목", (v) => pick(app, paper, both((s) => { s.subject = v; })), html`${subs.map((x) => html`<option value=${x.name} ?selected=${x.name === S.subject}>${x.name}</option>`)}`), "과목")
       : html`<span class="note">이 센터에 쓰는 과목이 없습니다 — 왼쪽 아래 [내신 설정](관리 권한)에서 넣습니다</span>`}
     ${centerWide ? nothing : html`${noLevel ? nothing : lvlSel}
