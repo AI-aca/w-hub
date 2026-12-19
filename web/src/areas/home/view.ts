@@ -133,7 +133,7 @@ function progPart(app: App, ps: Prog[] | undefined, cards: Card[], roster: HomeD
     ? html`<span class="pg-bar" role="img" aria-label=${`${pct(p.done, p.total)}%`}><i style=${`width:${pct(p.done, p.total)}%`}></i></span>`
     : nothing);
   // 판이 같은 꼴(총괄 12-19 H4): 전체가 있으면 다 끝나도 '/ 전체 · %'. 두 칸 짜임이면 판 셋 + 재원 학생 상자 = 아래 할 일 세 칸 + 이어서 하기 칸과 같은 세로 금(H1)
-  // 칸 수(판 + 재원 학생) → 12칸 바탕 눈금 위 짜임(home.css .hm-prog.nN — 총괄 결정 msg_8957def742e7): 6 = 3열 2줄 · 5 = 3열 2줄(재원 학생이 오른쪽 두 줄) · 4 = 4열 · 3 = 3열 · 2 = 2열 · 1 = 한 줄 전체
+  // 칸 수(판 + 재원 학생) → 12칸 바탕 눈금 위 짜임(home.css .hm-prog.nN — 총괄 결정 msg_8957def742e7 · msg_be2c5afd2fa6): 6 = 3열 2줄 · 5 = 첫 줄 셋 + 둘째 줄 둘 · 4 = 4열 · 3 = 3열 · 2 = 2열 · 1 = 한 줄 전체
   const n = ps.length + cards.length + (roster ? 1 : 0);
   return html`<section class="hm-prog n${Math.min(n, 6)} ${roster ? "has-roster" : ""}" aria-label="진행">${ps.map((p) => html`<div class="pg" data-key=${p.key}>
     <span class="pg-k">${p.label}</span>
@@ -161,7 +161,7 @@ function todoGroup(app: App, t: Todo): TemplateResult {
 }
 
 /** 할 일 = 이 계정이 실제로 할 수 있는 일만. 보기 권한뿐인 묶음(view)은 아래 '현황(보기만)'으로 내린다 — 숫자·갈 곳은 그대로(H3 총괄 결정) */
-function todosPart(app: App, todos: Todo[], two = false): TemplateResult {
+function todosPart(app: App, todos: Todo[]): TemplateResult {
   const doing = todos.filter((t) => !t.view), seeing = todos.filter((t) => t.view);
   // 묶음을 단(묶음 수, 많아야 3)에 나눠 담는다: 급한 것·큰 묶음부터 지금 가장 낮은 단에(줄 수로 높이를 셈) — 단 높이가 고르게(항목 117 14번)
   const split = (ts: Todo[], n: number) => {
@@ -173,7 +173,7 @@ function todosPart(app: App, todos: Todo[], two = false): TemplateResult {
     return { cols, gap: (Math.max(...h) - Math.min(...h)) / Math.max(...h) };
   };
   const grid = (ts: Todo[], label: string) => {
-    const { cols } = split(ts, Math.min(ts.length, two ? 2 : 3)); // 이어서 하기 칸이 있으면 두 단(12칸 가운데 할 일 8 = 4 + 4), 없으면 세 단(4 + 4 + 4) — 총괄 결정 msg_8957def742e7 3
+    const { cols } = split(ts, Math.min(ts.length, 3)); // 묶음이 셋 이상이면 늘 세 단(12칸 가운데 칸마다 3 — 총괄 결정 msg_be2c5afd2fa6, 두 단이면 한 단에 쌓인 묶음 꼴이 달라짐)
     return html`<div class="cb ht-grid c${cols.length}" aria-label=${label}>${cols.map((c) => html`<div class="ht-col">${c.map((t) => todoGroup(app, t))}</div>`)}</div>`;
   };
   const n = doing.reduce((a, t) => a + t.total, 0);
@@ -227,7 +227,7 @@ export function homeView(app: App): View {
     <div class="content home">
       ${empty ? html`<div class="card"><div class="cb home-none">이 작업공간에서 쓸 수 있는 메뉴가 아직 없습니다. 원장님께 권한을 요청하세요.</div></div>` : html`
       ${progPart(app, d.progress, cardPanels(d.cards, [...(d.progress ?? []).map((p) => p.key), ...(d.roster ? ["students"] : [])]), d.roster)}
-      <div class="hm-body ${edits ? "two" : ""}">${todosPart(app, d.todos, !!edits)}${edits ? recentPart(app, d.recent) : nothing}</div>`}${fillLater()}
+      <div class="hm-body ${edits ? "two" : ""}">${todosPart(app, d.todos)}${edits ? recentPart(app, d.recent) : nothing}</div>`}${fillLater()}
     </div>`,
   };
 }

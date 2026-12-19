@@ -138,21 +138,21 @@ a.pg{text-decoration:none} a.pg:hover{background:var(--tr-hover)} /* 수 하나 
 /* 이어서 하기가 비면(총괄 결정 msg_b381a217f346): 칸은 그 자리에 두고 제목 + 안내 한 줄, 상자는 내용 높이만(공용 빈 상태 표시 .empty) */
 .hm-body.two>.home-recent:has(>.empty){align-self:start}
 .home-recent>.empty{padding:var(--sp-2) 0 0;font-size:var(--fs-s);text-align:left}
-/* ── 12칸 바탕 눈금(총괄 결정 msg_8957def742e7, 1100 이상): 홈 본문의 모든 줄의 칸 경계는 12칸(사이 16px) 금 위에 놓인다 — 계정마다 칸 수가 1~6 이라 위아래 금을 똑같이 맞출 수 없어 기준을 하나로.
-   진행 줄: 6칸 = 3열 2줄(칸마다 4, 재원 학생 첫 줄 오른쪽) · 5칸 = 판 넷 2열 2줄 + 재원 학생 오른쪽 열 두 줄 · 4칸 = 칸마다 3 · 3칸 = 칸마다 4 · 2칸 = 칸마다 6 · 1칸 = 12(막대가 폭을 채우고 글 왼쪽 · 수 오른쪽 끝).
-   아래 줄: 할 일 8 + 이어서 하기 4, 할 일 묶음은 그 8 안에서 두 단(4 + 4). 이어서 하기 칸이 없으면 할 일 12 · 세 단 */
+/* ── 12칸 바탕 눈금(총괄 결정 msg_8957def742e7 · msg_be2c5afd2fa6, 1100 이상): 홈 본문의 모든 줄의 칸 경계는 12칸(사이 16px) 금 위에 놓인다 — 계정마다 칸 수가 1~6 이라 위아래 금을 똑같이 맞출 수 없어 기준을 하나로.
+   진행 줄: 6칸 = 3열 2줄(칸마다 4, 재원 학생 첫 줄 오른쪽) · 5칸 = 첫 줄 판 · 판 · 재원 학생(칸마다 4) + 둘째 줄 판 둘(칸마다 6) · 4칸 = 칸마다 3 · 3칸 = 칸마다 4 · 2칸 = 칸마다 6 ·
+   1칸 = 12(막대가 폭을 채우고 이름 왼쪽 · 수 오른쪽 끝). 아래 줄: 할 일 세 단 + 이어서 하기, 칸마다 3(할 일 9 안에서 세 단) */
 @media (min-width:1100px){
   .hm-prog{grid-template-columns:repeat(12,minmax(0,1fr));grid-auto-rows:1fr}
   .hm-prog>*{grid-column:span 4}
   .hm-prog.n4>*{grid-column:span 3} .hm-prog.n2>*{grid-column:span 6} .hm-prog.n1>*{grid-column:1 / -1}
-  .hm-prog.n6>.roster,.hm-prog.n3>.roster{grid-column:9 / 13;grid-row:1}
-  .hm-prog.n5>.roster{grid-column:9 / 13;grid-row:1 / 3}
+  .hm-prog.n5>:nth-child(n+3){grid-column:span 6}
+  .hm-prog:is(.n6,.n5,.n3)>.roster{grid-column:9 / 13;grid-row:1}
   .hm-prog.n4>.roster{grid-column:10 / 13;grid-row:1}
   .hm-prog.n2>.roster{grid-column:7 / 13;grid-row:1}
   .hm-prog.n1>.pg{flex-flow:row wrap;align-items:baseline;column-gap:var(--sp-4)} /* 판 안을 격자로 두지 않음(판 안 칸이 줄 금으로 읽힘) */
   .hm-prog.n1>.pg>*{flex:1 0 100%} .hm-prog.n1>.pg>.pg-k{flex:1 1 auto;order:-2} .hm-prog.n1>.pg>.pg-v{flex:0 0 auto;order:-1}
   .hm-body.two{grid-template-columns:repeat(12,minmax(0,1fr))}
-  .hm-body.two>.ht-head{grid-column:1 / 9;grid-row:1}
-  .hm-body.two>.home-todo{grid-column:1 / 9;grid-row:2}
-  .hm-body.two>.home-recent{grid-column:9 / 13;grid-row:2}
+  .hm-body.two>.ht-head{grid-column:1 / 10;grid-row:1}
+  .hm-body.two>.home-todo{grid-column:1 / 10;grid-row:2}
+  .hm-body.two>.home-recent{grid-column:10 / 13;grid-row:2}
 }

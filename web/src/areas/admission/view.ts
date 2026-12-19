@@ -49,7 +49,7 @@ import { CLASSES, foTarget, isFo } from "./fowords";
 import { ciqViewDialog } from "./common_iq";
 import { isManage, WORK_KO } from "./work";
 import { autoYear, defaultYear, openCount, saveYear } from "./yearpick";
-import { onYearPick, yearLead, yearScreen, yearSel } from "./yearsel";
+import { onYearPick, yearScreen, yearSel } from "./yearsel";
 import { diagMainBtn } from "./upload";
 import { aiWhy } from "./ailock";
 
@@ -233,9 +233,9 @@ function cond(app: App, qc: TemplateResult | typeof nothing = nothing, chipLabel
   // 첫 학년도가 지난 해로 열렸을 때 까닭(확인 검수 Cf162 N2): 그 해에 결과를 적지 않은 입시 관리 학생 수
   const rows = L.data?.rows ?? [], latest = String(Math.max(0, ...rows.map((r) => r.school_year)));
   const why = L.year && L.year !== latest && L.year === autoYear(app, rows) ? `결과를 적지 않은 학생 ${openCount(app, rows, L.year)}명` : "";
-  // 차례(항목 117): 센터 → 입시 학년도 → 대상(반영 학기·지원학교·학급·진단 상태) → 검색 → 거름 더 보기. 좁은 화면은 학년도가 접지 않는 첫 칸(lead)
-  const lead = yearLead(app);
-  return condBar(app, { summary: [why, sum].filter(Boolean).join(" · "), lead, center, first: html`${lead ? nothing : cf(yearSel(app), "학년도")}`, body: html`
+  // 차례(항목 117): 센터 → 입시 학년도 → 대상 → 검색 → 거름 더 보기. 좁은 화면은 학년도도 접은 줄 안(범위 칸 first), 고른 값은 요약에 — 내신 목록과 같은 꼴(총괄 판정 msg_2925fc00eb13 2)
+  const yt = L.year ? `${L.year}학년도 입시` : L.withDone ? "전체 학년도" : "관리 중 전체";
+  return condBar(app, { summary: [yt, why, sum].filter(Boolean).join(" · "), center, first: cf(yearSel(app), "학년도"), body: html`
     ${why ? html`<span class="note adm-why" title="결과(합불)를 다 적지 않은 가장 이른 학년도로 열었습니다">${why}</span>` : nothing}${!fo && diag ? nothing : school}${foWait}${fo ? cls : nothing}${search}${qc}${doneChk(app)}
     ${more.length ? html`<button class="lnk adm-more" aria-expanded=${L.more ? "true" : "false"} @click=${() => { L.more = !L.more; app.redraw(); }}>${L.more ? "거름 접기" : "거름 더 보기"}${on ? html` <b>${on}</b>` : nothing}</button>
       ${L.more ? more.map(([, t]) => t) : nothing}` : nothing}${clear}` });
