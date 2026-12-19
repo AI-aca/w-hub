@@ -156,6 +156,16 @@ NEED("admin", "docs/인수인계/55_8단계_온라인진단_원본대조표.md:2
     "bankPaperRestore", "bankPapers", "bankPaperSave", "bankQuestionAi", "bankQuestionBulk", "bankQuestionDelete", "bankQuestionMove", "bankQuestions", "bankQuestionSave", "bankRecordsClear", "bankTrash", "bankTrashRestore"]);
 NEED("editor", "docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332)", "원본 관리자 코드 영역(채점 · 성적표 · 수동 입력 · 통계 · 학급 평균) = scores_diag 편집",
   ["diagGradeAi", "diagGradeGet", "diagGradeList", "diagGradeSave", "diagReport", "diagCommentAi", "diagCommentHistory", "diagCommentSave", "diagManualSave", "diagStats", "diagClassAvg", "diagClassAvgSave"]);
+// 묶음 7: 문서 단계와 코드 단계가 다른 곳은 문서를 기대값으로(총괄 msg_7cbcebca34fc — 기준은 결정 등록부 Q-14 '권한 배분은 원문대로'). 서버 코드는 고치지 않고 아님으로 잡음.
+//   옛 온라인 진단 원본의 값: 화면에서만 코드 확인(55번 :169 '원본의 실제 검사 전부 없음, 화면 쪽 코드만'), 화면별 누가 = 55번 4절 S 표(선 = 관리자 코드 · 마 = 마스터 코드 · 학 = 학생)
+const DOC_FIRST_BATCH = 7;
+const ORIG = {
+  bankBundleDelete: "S-19 문제은행(마)", bankBundleSave: "S-19 문제은행(마)", bankQuestionAi: "S-19 문제은행(마)", bankQuestionBulk: "S-19 문제은행(마)", bankQuestionDelete: "S-19 문제은행(마)",
+  bankQuestionMove: "S-19 문제은행(마)", bankQuestions: "S-19 문제은행(마)", bankQuestionSave: "S-19 문제은행(마)", bankMediaAdd: "S-19 문항 그림(마)", bankMediaUploadUrl: "S-19 문항 그림(마)",
+  bankMediaUrl: "S-19 문항 그림(마) · 응시 화면 S-04(학)", bankPaperSave: "S-16 시험지 만들기/수정(마)", bankPaperCopy: "S-17 시험지 복사(마)",
+  bankPapers: "S-15 시험지 관리(마) · S-02 학생 로그인(학 — 시험지 목록이 누구에게나 보임)", bankTrash: "S-18 시험지 삭제 = 백업 폴더로(마)", bankTrashRestore: "S-18 백업 폴더(마)",
+  bankConfigGet: "S-20 설정(마)", diagReport: "S-08 학생 성적표 확인(선)", diagStats: "S-12 · S-13 통계(선)",
+};
 // 계정 열을 빈 요청으로 잴 수 없는 동작: 로그인(구글 토큰을 받음) · 로그아웃(부른 세션을 지움) — '로그인 · 세션' 검사에서 경우마다 잼
 // me × 다른 센터: 센터 목록 줄에 허용하는 칸. 번호 · 이름 + 자리 값(작업공간 · 정렬 차례). 이 밖의 칸(학생 수 · 담당자 · 연락처 등)이 하나라도 있으면 아님, 다른 작업공간 센터가 하나라도 있으면 아님
 const ME_CENTERS = { keys: ["id", "name", "workspace_id", "sort"], decision: "총괄 결정 msg_f74571fc084c (가)", why: "모의고사 · 실전특강은 센터로 나누지 않는 영역이라 한 센터 계정도 다른 센터 학생 줄을 보고, 그 줄에 센터 이름을 붙이려면 작업공간의 센터 이름 목록이 있어야 함" };
@@ -237,9 +247,11 @@ for (const a of [...tg.actions].sort((x, y) => x.name.localeCompare(y.name))) {
   const wide = /admWideOnly\(|wideOnly\(|center_ids\) fail/.test(s);
   const centerAny = !m ? false : uc === false ? "안 씀" : wide ? "공통" : center || (sp?.scope === "center") || says.some((d) => /센터/.test(d.text));
   if (uc === false && center) diffs.push(`영역이 센터를 안 씀(core.workspace_areas.uses_centers = false) · 코드 정의 구간에 센터가 나옴(센터 칸을 읽기만 하는지 볼 것)`);
+  const pn = PROSE[a.name]?.need;
+  const docWho = batchOf(a.mod, s) >= DOC_FIRST_BATCH && pn && m && pn !== m[2] ? a.who.replace(/:\w+$/, ":" + pn) : null; // 문서 단계로 바꾼 선언
   rows.push({
-    action: a.name, who: a.who, mod: a.mod, src: a.src, fields: a.fields, batch: batchOf(a.mod, s), center: centerAny, centerCode: center, spec: sp ? `${SPEC_FILE}:${sp.line} ${sp.need}/${sp.scope}` : null,
-    expect: Object.fromEntries(COLS.map((c) => [c.id, OVERRIDE[a.name]?.[c.id] ?? expect(a.who, c, centerAny, /^stu[A-Z]/.test(a.name))])),
+    action: a.name, who: a.who, docWho, orig: ORIG[a.name] ?? null, mod: a.mod, src: a.src, fields: a.fields, batch: batchOf(a.mod, s), center: centerAny, centerCode: center, spec: sp ? `${SPEC_FILE}:${sp.line} ${sp.need}/${sp.scope}` : null,
+    expect: Object.fromEntries(COLS.map((c) => [c.id, OVERRIDE[a.name]?.[c.id] ?? expect(docWho ?? a.who, c, centerAny, /^stu[A-Z]/.test(a.name))])),
     special: SPECIAL[a.name] ?? null,
     override: OVERRIDE[a.name] ?? null,
     docs: says.map((d) => `${d.doc}${d.line ? ":" + d.line : ""} ${d.text}`), diffs,
@@ -301,7 +313,11 @@ for (const [b, label] of BATCHES) {
     "### 묶음 5 — 첫 화면 조회에서 사람에 따라 갈리는 것(문서 글이 기대값)", "",
     "| 부분 | 원장 | 관리 | 입력 | 열람 | 권한 없음 | 문서 |", "|---|---|---|---|---|---|---|",
     ...HOME.map((x) => `| ${x.part} | ${["own", "adm", "ed", "vw", "none"].map((c) => x.expect[c] ?? "안 잼").join(" | ")} | ${x.doc} |`), "");
-  if (b >= 6) md.push("- 영역이 꺼져 있을 때(작업공간 B 영역은 씨앗에서 꺼진 채): 그 묶음 동작마다 관리 = 막힘(403 area_closed) · 원장 = 열림을 따로 잰다(근거: 코드 글 lib/registry.ts:83 '아직 켜지 않은 영역은 서버도 원장만' — 문서 글은 못 찾음).", "");
+  if (b === 7) md.push("### 묶음 7 — 문서 단계와 코드 단계가 다른 곳(기대값 = 문서, 총괄 msg_7cbcebca34fc)", "",
+    "| 동작 | 문서 값 | 코드 값 | 옛 온라인 진단 원본의 값 |", "|---|---|---|---|",
+    ...br.filter((r) => r.docWho).map((r) => `| ${r.action} | ${WORD[r.docWho.split(":").pop()]} (${(PROSE[r.action].doc)}) | ${WORD[r.who.split(":").pop()]} (${r.who.replace(/^area:/, "")}) | ${r.orig ?? "못 찾음"} — 서버 검사 없음 · 화면에서 코드만 |`), "",
+    "- 원본의 '선'(관리자 코드) = W-HUB scores_diag 편집, '마'(마스터 코드) = bank 관리로 옮긴다는 것이 결정(56:332 Q-14). 코드 글이 근거로 단 '설계서 3-4'는 저장소에서 못 찾음.", "");
+  if (b >= 6) md.push("- 영역이 꺼져 있을 때(작업공간 B 영역은 씨앗에서 꺼진 채): 그 묶음 동작마다 관리 = 막힘(403 area_closed) · 원장 = 열림을 따로 잰다(근거: 코드 글 lib/registry.ts:83 '아직 켜지 않은 영역은 서버도 원장만' — 문서 글은 못 찾음). 총괄 결정 msg_7cbcebca34fc: 코드대로(영역이 꺼져 있으면 관리도 막히고 원장은 지나감)가 맞다.", "");
   if (b >= 6) md.push("- 이 묶음은 작업공간 B 에서 잰다. 열 이름의 '다른 작업공간'은 작업공간 A 관리, '다른 센터'는 시험 DB 에만 둔 작업공간 B 가상 센터 둘째(관리 · 그 센터만 — 센터를 안 쓰는 영역은 센터 없이).", "");
   if (b === 6) md.push("### 묶음 6 — 로고가 다른 작업공간 계정에 가는지(총괄 msg_f74571fc084c)", "", "| 경우 | 기대 |", "|---|---|", ...BRAND.map((x) => `| ${x.label} | ${x.expect} |`), "",
     "- 근거: docs/화면_기준.md:264 · 코드 글 supabase/functions/api/areas/brand/actions.ts 3 · 7 · 59줄(센터 줄은 그 사람이 들어갈 수 있는 작업공간 것만, 공통 줄은 앞과 같다 — #181 검수 3). 공통 줄을 다른 작업공간에도 주는 것은 문서 글이 없어 코드 글을 기대값으로 씀.", "");

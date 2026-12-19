@@ -47,6 +47,8 @@
   {
    "action": "admAdviceRedo",
    "who": "area:admission:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/report.ts",
    "fields": [
@@ -74,6 +76,8 @@
   {
    "action": "admAnnotDelete",
    "who": "area:admission:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/essay.ts",
    "fields": [
@@ -102,6 +106,8 @@
   {
    "action": "admAnnotSave",
    "who": "area:admission:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/essay.ts",
    "fields": [
@@ -135,6 +141,8 @@
   {
    "action": "admAsgAnswers",
    "who": "area:admission:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/assignments.ts",
    "fields": [
@@ -162,6 +170,8 @@
   {
    "action": "admAsgList",
    "who": "area:admission:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/assignments.ts",
    "fields": [],
@@ -187,6 +197,8 @@
   {
    "action": "admAsgSave",
    "who": "area:admission:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/assignments.ts",
    "fields": [
@@ -216,6 +228,8 @@
   {
    "action": "admAsgSettings",
    "who": "area:admission:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/assignments.ts",
    "fields": [],
@@ -241,6 +255,8 @@
   {
    "action": "admBackup",
    "who": "area:admission:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/backup.ts",
    "fields": [
@@ -273,6 +289,8 @@
   {
    "action": "admCiqGet",
    "who": "area:admission:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/common_iq.ts",
    "fields": [
@@ -301,6 +319,8 @@
   {
    "action": "admCiqSave",
    "who": "area:admission:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/common_iq.ts",
    "fields": [
@@ -332,6 +352,8 @@
   {
    "action": "admContacts",
    "who": "area:admission:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/contacts.ts",
    "fields": [
@@ -359,6 +381,8 @@
   {
    "action": "admDiagGet",
    "who": "area:admission:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/diagnose.ts",
    "fields": [
@@ -386,6 +410,8 @@
   {
    "action": "admDiagHide",
    "who": "area:admission:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/hide.ts",
    "fields": [
@@ -414,6 +440,8 @@
   {
    "action": "admDiagStart",
    "who": "area:admission:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/diagnose.ts",
    "fields": [
@@ -445,6 +473,8 @@
   {
    "action": "admEssayAi",
    "who": "area:admission:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/essay.ts",
    "fields": [
@@ -476,6 +506,8 @@
   {
    "action": "admEssayAiJob",
    "who": "area:admission:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/essay.ts",
    "fields": [
@@ -504,6 +536,8 @@
   {
    "action": "admEssayAiReset",
    "who": "area:admission:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/essay.ts",
    "fields": [
@@ -532,6 +566,8 @@
   {
    "action": "admEssayGet",
    "who": "area:admission:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/essay.ts",
    "fields": [
@@ -559,6 +595,8 @@
   {
    "action": "admEssayList",
    "who": "area:admission:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/essay.ts",
    "fields": [
@@ -586,6 +624,8 @@
   {
    "action": "admEssayLock",
    "who": "area:admission:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/essay.ts",
    "fields": [
@@ -615,6 +655,8 @@
   {
    "action": "admEssaySave",
    "who": "area:admission:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/essay.ts",
    "fields": [
@@ -646,6 +688,8 @@
   {
    "action": "admEssaySchoolDelete",
    "who": "area:admission:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/sciset.ts",
    "fields": [
@@ -674,6 +718,8 @@
   {
    "action": "admEssaySchoolSave",
    "who": "area:admission:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/sciset.ts",
    "fields": [
@@ -706,6 +752,8 @@
   {
    "action": "admEssayUnlock",
    "who": "area:admission:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/essay.ts",
    "fields": [
@@ -734,6 +782,8 @@
   {
    "action": "admExAdd",
    "who": "area:admission:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/exemplars.ts",
    "fields": [
@@ -764,6 +814,8 @@
   {
    "action": "admExDelete",
    "who": "area:admission:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/exemplars.ts",
    "fields": [
@@ -791,6 +843,8 @@
   {
    "action": "admExemplars",
    "who": "area:admission:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/report.ts",
    "fields": [
@@ -818,6 +872,8 @@
   {
    "action": "admExExtractStart",
    "who": "area:admission:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/exemplars.ts",
    "fields": [
@@ -846,6 +902,8 @@
   {
    "action": "admExFileArchive",
    "who": "area:admission:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/exemplars.ts",
    "fields": [
@@ -874,6 +932,8 @@
   {
    "action": "admExFiles",
    "who": "area:admission:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/exemplars.ts",
    "fields": [
@@ -901,6 +961,8 @@
   {
    "action": "admExFileSave",
    "who": "area:admission:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/exemplars.ts",
    "fields": [
@@ -931,6 +993,8 @@
   {
    "action": "admExFileUrl",
    "who": "area:admission:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/exemplars.ts",
    "fields": [
@@ -958,6 +1022,8 @@
   {
    "action": "admExJobGet",
    "who": "area:admission:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/exemplars.ts",
    "fields": [
@@ -985,6 +1051,8 @@
   {
    "action": "admExList",
    "who": "area:admission:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/exemplars.ts",
    "fields": [
@@ -1016,6 +1084,8 @@
   {
    "action": "admExParseStart",
    "who": "area:admission:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/exemplars.ts",
    "fields": [
@@ -1043,6 +1113,8 @@
   {
    "action": "admExUpdate",
    "who": "area:admission:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/exemplars.ts",
    "fields": [
@@ -1073,6 +1145,8 @@
   {
    "action": "admExUploadUrl",
    "who": "area:admission:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/exemplars.ts",
    "fields": [
@@ -1100,6 +1174,8 @@
   {
    "action": "admForeignGet",
    "who": "area:admission:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/foreign.ts",
    "fields": [
@@ -1128,6 +1204,8 @@
   {
    "action": "admForeignSave",
    "who": "area:admission:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/foreign.ts",
    "fields": [
@@ -1159,6 +1237,8 @@
   {
    "action": "admHiddenList",
    "who": "area:admission:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/hide.ts",
    "fields": [
@@ -1186,6 +1266,8 @@
   {
    "action": "admHide",
    "who": "area:admission:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/sci.ts",
    "fields": [
@@ -1215,6 +1297,8 @@
   {
    "action": "admIqAi",
    "who": "area:admission:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/interview.ts",
    "fields": [
@@ -1246,6 +1330,8 @@
   {
    "action": "admIqAiJob",
    "who": "area:admission:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/interview.ts",
    "fields": [
@@ -1274,6 +1360,8 @@
   {
    "action": "admIqAnnotDelete",
    "who": "area:admission:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/iq_annots.ts",
    "fields": [
@@ -1303,6 +1391,8 @@
   {
    "action": "admIqAnnotSave",
    "who": "area:admission:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/iq_annots.ts",
    "fields": [
@@ -1340,6 +1430,8 @@
   {
    "action": "admIqGet",
    "who": "area:admission:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/interview.ts",
    "fields": [
@@ -1367,6 +1459,8 @@
   {
    "action": "admIqList",
    "who": "area:admission:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/interview.ts",
    "fields": [
@@ -1394,6 +1488,8 @@
   {
    "action": "admIqReset",
    "who": "area:admission:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/interview.ts",
    "fields": [
@@ -1423,6 +1519,8 @@
   {
    "action": "admJobGet",
    "who": "area:admission:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/diagnose.ts",
    "fields": [
@@ -1450,6 +1548,8 @@
   {
    "action": "admLink",
    "who": "area:admission:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/sci.ts",
    "fields": [
@@ -1479,6 +1579,8 @@
   {
    "action": "admList",
    "who": "area:admission:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/students.ts",
    "fields": [
@@ -1506,6 +1608,8 @@
   {
    "action": "admMatAdd",
    "who": "area:admission:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/materials.ts",
    "fields": [
@@ -1536,6 +1640,8 @@
   {
    "action": "admMatArchive",
    "who": "area:admission:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/materials.ts",
    "fields": [
@@ -1564,6 +1670,8 @@
   {
    "action": "admMatList",
    "who": "area:admission:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/materials.ts",
    "fields": [
@@ -1592,6 +1700,8 @@
   {
    "action": "admMatSave",
    "who": "area:admission:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/materials.ts",
    "fields": [
@@ -1621,6 +1731,8 @@
   {
    "action": "admMatUploadUrl",
    "who": "area:admission:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/materials.ts",
    "fields": [
@@ -1649,6 +1761,8 @@
   {
    "action": "admMatUrl",
    "who": "area:admission:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/materials.ts",
    "fields": [
@@ -1677,6 +1791,8 @@
   {
    "action": "admMockDayDelete",
    "who": "area:admission:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/mock_iv.ts",
    "fields": [
@@ -1705,6 +1821,8 @@
   {
    "action": "admMockDaySave",
    "who": "area:admission:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/mock_iv.ts",
    "fields": [
@@ -1734,6 +1852,8 @@
   {
    "action": "admMockGet",
    "who": "area:admission:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/mock_iv.ts",
    "fields": [
@@ -1761,6 +1881,8 @@
   {
    "action": "admMockSchoolSave",
    "who": "area:admission:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/mock_iv.ts",
    "fields": [
@@ -1791,6 +1913,8 @@
   {
    "action": "admMockSlotSave",
    "who": "area:admission:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/mock_iv.ts",
    "fields": [
@@ -1823,6 +1947,8 @@
   {
    "action": "admPassSave",
    "who": "area:admission:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/sci.ts",
    "fields": [
@@ -1853,6 +1979,8 @@
   {
    "action": "admPending",
    "who": "area:admission:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/bulk.ts",
    "fields": [],
@@ -1878,6 +2006,8 @@
   {
    "action": "admProfileSave",
    "who": "area:admission:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/sci.ts",
    "fields": [
@@ -1909,6 +2039,8 @@
   {
    "action": "admPromptGet",
    "who": "area:admission:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/settings.ts",
    "fields": [
@@ -1937,6 +2069,8 @@
   {
    "action": "admPromptRestore",
    "who": "area:admission:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/settings.ts",
    "fields": [
@@ -1966,6 +2100,8 @@
   {
    "action": "admPromptSave",
    "who": "area:admission:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/settings.ts",
    "fields": [
@@ -1996,6 +2132,8 @@
   {
    "action": "admRecordAdd",
    "who": "area:admission:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/records.ts",
    "fields": [
@@ -2027,6 +2165,8 @@
   {
    "action": "admRecordCheck",
    "who": "area:admission:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/bulk.ts",
    "fields": [
@@ -2054,6 +2194,8 @@
   {
    "action": "admRecordHide",
    "who": "area:admission:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/hide.ts",
    "fields": [
@@ -2082,6 +2224,8 @@
   {
    "action": "admRecordListHidden",
    "who": "area:admission:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/diaghide.ts",
    "fields": [],
@@ -2107,6 +2251,8 @@
   {
    "action": "admRecordListHide",
    "who": "area:admission:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/diaghide.ts",
    "fields": [
@@ -2137,6 +2283,8 @@
   {
    "action": "admRecordText",
    "who": "area:admission:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/records.ts",
    "fields": [
@@ -2164,6 +2312,8 @@
   {
    "action": "admRecordUrl",
    "who": "area:admission:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/records.ts",
    "fields": [
@@ -2191,6 +2341,8 @@
   {
    "action": "admReport",
    "who": "area:admission:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/report.ts",
    "fields": [
@@ -2219,6 +2371,8 @@
   {
    "action": "admSciBasis",
    "who": "area:admission:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/scibasis.ts",
    "fields": [
@@ -2247,6 +2401,8 @@
   {
    "action": "admSciSettings",
    "who": "area:admission:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/sciset.ts",
    "fields": [],
@@ -2272,6 +2428,8 @@
   {
    "action": "admScoringSave",
    "who": "area:admission:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/settings.ts",
    "fields": [
@@ -2299,6 +2457,8 @@
   {
    "action": "admSettings",
    "who": "area:admission:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/settings.ts",
    "fields": [],
@@ -2324,6 +2484,8 @@
   {
    "action": "admSmsNoticeSave",
    "who": "area:admission:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/sciset.ts",
    "fields": [
@@ -2353,6 +2515,8 @@
   {
    "action": "admStudent",
    "who": "area:admission:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/students.ts",
    "fields": [
@@ -2380,6 +2544,8 @@
   {
    "action": "admUploadUrl",
    "who": "area:admission:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/records.ts",
    "fields": [
@@ -2410,6 +2576,8 @@
   {
    "action": "alertsTerm",
    "who": "area:scores_weekly:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "weekly/focus.ts",
    "src": "areas/weekly/focus.ts",
    "fields": [
@@ -2439,6 +2607,8 @@
   {
    "action": "anaAiCancel",
    "who": "area:analysis:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "analysis/actions.ts",
    "src": "areas/analysis/ai.ts",
    "fields": [
@@ -2468,6 +2638,8 @@
   {
    "action": "anaAiCheck",
    "who": "area:analysis:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "analysis/actions.ts",
    "src": "areas/analysis/ai.ts",
    "fields": [
@@ -2495,6 +2667,8 @@
   {
    "action": "anaAiConfirm",
    "who": "area:analysis:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "analysis/actions.ts",
    "src": "areas/analysis/ai_review.ts",
    "fields": [
@@ -2525,6 +2699,8 @@
   {
    "action": "anaAiDraft",
    "who": "area:analysis:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "analysis/actions.ts",
    "src": "areas/analysis/ai_review.ts",
    "fields": [
@@ -2560,6 +2736,8 @@
   {
    "action": "anaAiFigures",
    "who": "area:analysis:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "analysis/actions.ts",
    "src": "areas/analysis/ai_review.ts",
    "fields": [],
@@ -2585,6 +2763,8 @@
   {
    "action": "anaAiGet",
    "who": "area:analysis:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "analysis/actions.ts",
    "src": "areas/analysis/ai.ts",
    "fields": [
@@ -2613,6 +2793,8 @@
   {
    "action": "anaAiHwpx",
    "who": "area:analysis:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "analysis/actions.ts",
    "src": "areas/analysis/ai_cfg.ts",
    "fields": [
@@ -2642,6 +2824,8 @@
   {
    "action": "anaAiImage",
    "who": "area:analysis:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "analysis/actions.ts",
    "src": "areas/analysis/ai.ts",
    "fields": [
@@ -2671,6 +2855,8 @@
   {
    "action": "anaAiMeta",
    "who": "area:analysis:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "analysis/actions.ts",
    "src": "areas/analysis/ai.ts",
    "fields": [
@@ -2700,6 +2886,8 @@
   {
    "action": "anaAiPageEdit",
    "who": "area:analysis:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "analysis/actions.ts",
    "src": "areas/analysis/ai_review.ts",
    "fields": [
@@ -2732,6 +2920,8 @@
   {
    "action": "anaAiPageEdits",
    "who": "area:analysis:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "analysis/actions.ts",
    "src": "areas/analysis/ai_review.ts",
    "fields": [
@@ -2762,6 +2952,8 @@
   {
    "action": "anaAiPrompts",
    "who": "area:analysis:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "analysis/actions.ts",
    "src": "areas/analysis/ai_review.ts",
    "fields": [],
@@ -2787,6 +2979,8 @@
   {
    "action": "anaAiPromptSave",
    "who": "area:analysis:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "analysis/actions.ts",
    "src": "areas/analysis/ai_review.ts",
    "fields": [
@@ -2820,6 +3014,8 @@
   {
    "action": "anaAiReady",
    "who": "area:analysis:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "analysis/actions.ts",
    "src": "areas/analysis/ai.ts",
    "fields": [],
@@ -2845,6 +3041,8 @@
   {
    "action": "anaAiRedo",
    "who": "area:analysis:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "analysis/actions.ts",
    "src": "areas/analysis/ai.ts",
    "fields": [
@@ -2874,6 +3072,8 @@
   {
    "action": "anaAiRotate",
    "who": "area:analysis:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "analysis/actions.ts",
    "src": "areas/analysis/ai.ts",
    "fields": [
@@ -2905,6 +3105,8 @@
   {
    "action": "anaAiStart",
    "who": "area:analysis:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "analysis/actions.ts",
    "src": "areas/analysis/ai.ts",
    "fields": [
@@ -2936,6 +3138,8 @@
   {
    "action": "anaAiSubjectsSave",
    "who": "area:analysis:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "analysis/actions.ts",
    "src": "areas/analysis/ai_cfg.ts",
    "fields": [
@@ -2966,6 +3170,8 @@
   {
    "action": "anaAiUploaded",
    "who": "area:analysis:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "analysis/actions.ts",
    "src": "areas/analysis/ai.ts",
    "fields": [
@@ -2995,6 +3201,8 @@
   {
    "action": "anaCell",
    "who": "area:analysis:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "analysis/actions.ts",
    "src": "areas/analysis/cells.ts",
    "fields": [
@@ -3024,6 +3232,8 @@
   {
    "action": "anaCells",
    "who": "area:analysis:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "analysis/actions.ts",
    "src": "areas/analysis/cells.ts",
    "fields": [
@@ -3055,6 +3265,8 @@
   {
    "action": "anaCenterSave",
    "who": "area:analysis:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "analysis/actions.ts",
    "src": "areas/analysis/settings.ts",
    "fields": [
@@ -3086,6 +3298,8 @@
   {
    "action": "anaCodes",
    "who": "area:analysis:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "analysis/actions.ts",
    "src": "areas/analysis/settings.ts",
    "fields": [],
@@ -3111,6 +3325,8 @@
   {
    "action": "anaCodesSave",
    "who": "area:analysis:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "analysis/actions.ts",
    "src": "areas/analysis/settings.ts",
    "fields": [
@@ -3146,6 +3362,8 @@
   {
    "action": "anaCounts",
    "who": "area:analysis:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "analysis/actions.ts",
    "src": "areas/analysis/settings.ts",
    "fields": [
@@ -3175,6 +3393,8 @@
   {
    "action": "anaDelete",
    "who": "area:analysis:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "analysis/actions.ts",
    "src": "areas/analysis/papers.ts",
    "fields": [
@@ -3205,6 +3425,8 @@
   {
    "action": "anaEnsure",
    "who": "area:analysis:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "analysis/actions.ts",
    "src": "areas/analysis/cells.ts",
    "fields": [],
@@ -3232,6 +3454,8 @@
   {
    "action": "anaGet",
    "who": "area:analysis:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "analysis/actions.ts",
    "src": "areas/analysis/papers.ts",
    "fields": [],
@@ -3259,6 +3483,8 @@
   {
    "action": "anaImport",
    "who": "area:analysis:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "analysis/actions.ts",
    "src": "areas/analysis/settings.ts",
    "fields": [
@@ -3290,6 +3516,8 @@
   {
    "action": "anaList",
    "who": "area:analysis:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "analysis/actions.ts",
    "src": "areas/analysis/papers.ts",
    "fields": [
@@ -3321,6 +3549,8 @@
   {
    "action": "anaLog",
    "who": "area:analysis:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "analysis/actions.ts",
    "src": "areas/analysis/cells_log.ts",
    "fields": [
@@ -3350,6 +3580,8 @@
   {
    "action": "anaPushHomepage",
    "who": "area:analysis:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "analysis/actions.ts",
    "src": "areas/analysis/homepage.ts",
    "fields": [],
@@ -3375,6 +3607,8 @@
   {
    "action": "anaRestore",
    "who": "area:analysis:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "analysis/actions.ts",
    "src": "areas/analysis/papers.ts",
    "fields": [
@@ -3403,6 +3637,8 @@
   {
    "action": "anaRowAdd",
    "who": "area:analysis:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "analysis/actions.ts",
    "src": "areas/analysis/cells.ts",
    "fields": [
@@ -3435,6 +3671,8 @@
   {
    "action": "anaRowDelete",
    "who": "area:analysis:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "analysis/actions.ts",
    "src": "areas/analysis/cells.ts",
    "fields": [
@@ -3465,6 +3703,8 @@
   {
    "action": "anaRowMove",
    "who": "area:analysis:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "analysis/actions.ts",
    "src": "areas/analysis/cells.ts",
    "fields": [
@@ -3497,6 +3737,8 @@
   {
    "action": "anaSave",
    "who": "area:analysis:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "analysis/actions.ts",
    "src": "areas/analysis/papers.ts",
    "fields": [
@@ -3530,6 +3772,8 @@
   {
    "action": "anaScores",
    "who": "area:analysis:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "analysis/actions.ts",
    "src": "areas/analysis/papers.ts",
    "fields": [],
@@ -3557,6 +3801,8 @@
   {
    "action": "anaSheet",
    "who": "area:analysis:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "analysis/actions.ts",
    "src": "areas/analysis/cells.ts",
    "fields": [],
@@ -3584,6 +3830,8 @@
   {
    "action": "anaSpell",
    "who": "area:analysis:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "analysis/actions.ts",
    "src": "areas/analysis/spell.ts",
    "fields": [
@@ -3613,6 +3861,8 @@
   {
    "action": "anaStamp",
    "who": "area:analysis:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "analysis/actions.ts",
    "src": "areas/analysis/papers.ts",
    "fields": [],
@@ -3640,6 +3890,8 @@
   {
    "action": "anaStats",
    "who": "area:analysis:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "analysis/actions.ts",
    "src": "areas/analysis/settings.ts",
    "fields": [
@@ -3676,6 +3928,8 @@
   {
    "action": "anaUndo",
    "who": "area:analysis:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "analysis/actions.ts",
    "src": "areas/analysis/cells_log.ts",
    "fields": [
@@ -3706,6 +3960,8 @@
   {
    "action": "anaUnitNotes",
    "who": "area:analysis:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "analysis/actions.ts",
    "src": "areas/analysis/ai_cfg.ts",
    "fields": [
@@ -3734,6 +3990,8 @@
   {
    "action": "anaUnitNoteSave",
    "who": "area:analysis:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "analysis/actions.ts",
    "src": "areas/analysis/ai_cfg.ts",
    "fields": [
@@ -3766,6 +4024,8 @@
   {
    "action": "anaUpload",
    "who": "area:analysis:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "analysis/actions.ts",
    "src": "areas/analysis/cells.ts",
    "fields": [
@@ -3800,6 +4060,8 @@
   {
    "action": "bankBundleDelete",
    "who": "area:bank:editor",
+   "docWho": "area:bank:admin",
+   "orig": "S-19 문제은행(마)",
    "mod": "bank/actions.ts",
    "src": "areas/bank/bundles.ts",
    "fields": [
@@ -3813,7 +4075,7 @@
    "expect": {
     "own": "열림",
     "adm": "열림",
-    "ed": "열림",
+    "ed": "막힘",
     "vw": "막힘",
     "none": "막힘",
     "pend": "막힘",
@@ -3832,6 +4094,8 @@
   {
    "action": "bankBundleSave",
    "who": "area:bank:editor",
+   "docWho": "area:bank:admin",
+   "orig": "S-19 문제은행(마)",
    "mod": "bank/actions.ts",
    "src": "areas/bank/bundles.ts",
    "fields": [
@@ -3848,7 +4112,7 @@
    "expect": {
     "own": "열림",
     "adm": "열림",
-    "ed": "열림",
+    "ed": "막힘",
     "vw": "막힘",
     "none": "막힘",
     "pend": "막힘",
@@ -3867,6 +4131,8 @@
   {
    "action": "bankConfigGet",
    "who": "area:bank:viewer",
+   "docWho": "area:bank:admin",
+   "orig": "S-20 설정(마)",
    "mod": "bank/actions.ts",
    "src": "areas/bank/config.ts",
    "fields": [],
@@ -3877,8 +4143,8 @@
    "expect": {
     "own": "열림",
     "adm": "열림",
-    "ed": "열림",
-    "vw": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
     "none": "막힘",
     "pend": "막힘",
     "oc": "열림(영역이 센터를 안 씀)",
@@ -3896,6 +4162,8 @@
   {
    "action": "bankConfigSave",
    "who": "area:bank:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "bank/actions.ts",
    "src": "areas/bank/config.ts",
    "fields": [
@@ -3927,6 +4195,8 @@
   {
    "action": "bankMediaAdd",
    "who": "area:bank:editor",
+   "docWho": "area:bank:admin",
+   "orig": "S-19 문항 그림(마)",
    "mod": "bank/actions.ts",
    "src": "areas/bank/media.ts",
    "fields": [
@@ -3942,7 +4212,7 @@
    "expect": {
     "own": "열림",
     "adm": "열림",
-    "ed": "열림",
+    "ed": "막힘",
     "vw": "막힘",
     "none": "막힘",
     "pend": "막힘",
@@ -3961,6 +4231,8 @@
   {
    "action": "bankMediaUploadUrl",
    "who": "area:bank:editor",
+   "docWho": "area:bank:admin",
+   "orig": "S-19 문항 그림(마)",
    "mod": "bank/actions.ts",
    "src": "areas/bank/media.ts",
    "fields": [
@@ -3976,7 +4248,7 @@
    "expect": {
     "own": "열림",
     "adm": "열림",
-    "ed": "열림",
+    "ed": "막힘",
     "vw": "막힘",
     "none": "막힘",
     "pend": "막힘",
@@ -3995,6 +4267,8 @@
   {
    "action": "bankMediaUrl",
    "who": "area:bank|scores_diag:viewer",
+   "docWho": "area:bank|scores_diag:admin",
+   "orig": "S-19 문항 그림(마) · 응시 화면 S-04(학)",
    "mod": "bank/actions.ts",
    "src": "areas/bank/media.ts",
    "fields": [
@@ -4007,8 +4281,8 @@
    "expect": {
     "own": "열림",
     "adm": "열림",
-    "ed": "열림",
-    "vw": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
     "none": "막힘",
     "pend": "막힘",
     "oc": "열림(영역이 센터를 안 씀)",
@@ -4026,6 +4300,8 @@
   {
    "action": "bankPaperClear",
    "who": "area:bank:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "bank/actions.ts",
    "src": "areas/bank/papers.ts",
    "fields": [
@@ -4056,6 +4332,8 @@
   {
    "action": "bankPaperCopy",
    "who": "area:bank:editor",
+   "docWho": "area:bank:admin",
+   "orig": "S-17 시험지 복사(마)",
    "mod": "bank/actions.ts",
    "src": "areas/bank/papers.ts",
    "fields": [
@@ -4073,7 +4351,7 @@
    "expect": {
     "own": "열림",
     "adm": "열림",
-    "ed": "열림",
+    "ed": "막힘",
     "vw": "막힘",
     "none": "막힘",
     "pend": "막힘",
@@ -4092,6 +4370,8 @@
   {
    "action": "bankPaperDelete",
    "who": "area:bank:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "bank/actions.ts",
    "src": "areas/bank/papers.ts",
    "fields": [
@@ -4122,6 +4402,8 @@
   {
    "action": "bankPaperRestore",
    "who": "area:bank:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "bank/actions.ts",
    "src": "areas/bank/papers.ts",
    "fields": [
@@ -4151,6 +4433,8 @@
   {
    "action": "bankPapers",
    "who": "area:bank|scores_diag:viewer",
+   "docWho": "area:bank|scores_diag:admin",
+   "orig": "S-15 시험지 관리(마) · S-02 학생 로그인(학 — 시험지 목록이 누구에게나 보임)",
    "mod": "bank/actions.ts",
    "src": "areas/bank/papers.ts",
    "fields": [
@@ -4163,8 +4447,8 @@
    "expect": {
     "own": "열림",
     "adm": "열림",
-    "ed": "열림",
-    "vw": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
     "none": "막힘",
     "pend": "막힘",
     "oc": "열림(영역이 센터를 안 씀)",
@@ -4182,6 +4466,8 @@
   {
    "action": "bankPaperSave",
    "who": "area:bank:editor",
+   "docWho": "area:bank:admin",
+   "orig": "S-16 시험지 만들기/수정(마)",
    "mod": "bank/actions.ts",
    "src": "areas/bank/papers.ts",
    "fields": [
@@ -4197,7 +4483,7 @@
    "expect": {
     "own": "열림",
     "adm": "열림",
-    "ed": "열림",
+    "ed": "막힘",
     "vw": "막힘",
     "none": "막힘",
     "pend": "막힘",
@@ -4216,6 +4502,8 @@
   {
    "action": "bankQuestionAi",
    "who": "area:bank:editor",
+   "docWho": "area:bank:admin",
+   "orig": "S-19 문제은행(마)",
    "mod": "bank/actions.ts",
    "src": "areas/bank/ai.ts",
    "fields": [
@@ -4230,7 +4518,7 @@
    "expect": {
     "own": "열림",
     "adm": "열림",
-    "ed": "열림",
+    "ed": "막힘",
     "vw": "막힘",
     "none": "막힘",
     "pend": "막힘",
@@ -4249,6 +4537,8 @@
   {
    "action": "bankQuestionBulk",
    "who": "area:bank:editor",
+   "docWho": "area:bank:admin",
+   "orig": "S-19 문제은행(마)",
    "mod": "bank/actions.ts",
    "src": "areas/bank/bulk.ts",
    "fields": [
@@ -4264,7 +4554,7 @@
    "expect": {
     "own": "열림",
     "adm": "열림",
-    "ed": "열림",
+    "ed": "막힘",
     "vw": "막힘",
     "none": "막힘",
     "pend": "막힘",
@@ -4283,6 +4573,8 @@
   {
    "action": "bankQuestionDelete",
    "who": "area:bank:editor",
+   "docWho": "area:bank:admin",
+   "orig": "S-19 문제은행(마)",
    "mod": "bank/actions.ts",
    "src": "areas/bank/questions.ts",
    "fields": [
@@ -4296,7 +4588,7 @@
    "expect": {
     "own": "열림",
     "adm": "열림",
-    "ed": "열림",
+    "ed": "막힘",
     "vw": "막힘",
     "none": "막힘",
     "pend": "막힘",
@@ -4315,6 +4607,8 @@
   {
    "action": "bankQuestionMove",
    "who": "area:bank:editor",
+   "docWho": "area:bank:admin",
+   "orig": "S-19 문제은행(마)",
    "mod": "bank/actions.ts",
    "src": "areas/bank/questions.ts",
    "fields": [
@@ -4329,7 +4623,7 @@
    "expect": {
     "own": "열림",
     "adm": "열림",
-    "ed": "열림",
+    "ed": "막힘",
     "vw": "막힘",
     "none": "막힘",
     "pend": "막힘",
@@ -4348,6 +4642,8 @@
   {
    "action": "bankQuestions",
    "who": "area:bank:viewer",
+   "docWho": "area:bank:admin",
+   "orig": "S-19 문제은행(마)",
    "mod": "bank/actions.ts",
    "src": "areas/bank/questions.ts",
    "fields": [
@@ -4360,8 +4656,8 @@
    "expect": {
     "own": "열림",
     "adm": "열림",
-    "ed": "열림",
-    "vw": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
     "none": "막힘",
     "pend": "막힘",
     "oc": "열림(영역이 센터를 안 씀)",
@@ -4379,6 +4675,8 @@
   {
    "action": "bankQuestionSave",
    "who": "area:bank:editor",
+   "docWho": "area:bank:admin",
+   "orig": "S-19 문제은행(마)",
    "mod": "bank/actions.ts",
    "src": "areas/bank/questions.ts",
    "fields": [
@@ -4395,7 +4693,7 @@
    "expect": {
     "own": "열림",
     "adm": "열림",
-    "ed": "열림",
+    "ed": "막힘",
     "vw": "막힘",
     "none": "막힘",
     "pend": "막힘",
@@ -4414,6 +4712,8 @@
   {
    "action": "bankRecordsClear",
    "who": "area:bank:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "bank/actions.ts",
    "src": "areas/bank/trash.ts",
    "fields": [
@@ -4445,6 +4745,8 @@
   {
    "action": "bankTrash",
    "who": "area:bank:editor",
+   "docWho": "area:bank:admin",
+   "orig": "S-18 시험지 삭제 = 백업 폴더로(마)",
    "mod": "bank/actions.ts",
    "src": "areas/bank/trash.ts",
    "fields": [
@@ -4457,7 +4759,7 @@
    "expect": {
     "own": "열림",
     "adm": "열림",
-    "ed": "열림",
+    "ed": "막힘",
     "vw": "막힘",
     "none": "막힘",
     "pend": "막힘",
@@ -4476,6 +4778,8 @@
   {
    "action": "bankTrashRestore",
    "who": "area:bank:editor",
+   "docWho": "area:bank:admin",
+   "orig": "S-18 백업 폴더(마)",
    "mod": "bank/actions.ts",
    "src": "areas/bank/trash.ts",
    "fields": [
@@ -4488,7 +4792,7 @@
    "expect": {
     "own": "열림",
     "adm": "열림",
-    "ed": "열림",
+    "ed": "막힘",
     "vw": "막힘",
     "none": "막힘",
     "pend": "막힘",
@@ -4507,6 +4811,8 @@
   {
    "action": "brandClear",
    "who": "owner",
+   "docWho": null,
+   "orig": null,
    "mod": "brand/actions.ts",
    "src": "areas/brand/actions.ts",
    "fields": [
@@ -4537,6 +4843,8 @@
   {
    "action": "brandGet",
    "who": "public",
+   "docWho": null,
+   "orig": null,
    "mod": "brand/actions.ts",
    "src": "areas/brand/actions.ts",
    "fields": [
@@ -4566,6 +4874,8 @@
   {
    "action": "brandSave",
    "who": "owner",
+   "docWho": null,
+   "orig": null,
    "mod": "brand/actions.ts",
    "src": "areas/brand/actions.ts",
    "fields": [
@@ -4597,6 +4907,8 @@
   {
    "action": "centerSave",
    "who": "owner",
+   "docWho": null,
+   "orig": null,
    "mod": "admin/actions.ts",
    "src": "areas/admin/actions.ts",
    "fields": [
@@ -4630,6 +4942,8 @@
   {
    "action": "classLog",
    "who": "area:class|scores_weekly:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "class/setup.ts",
    "src": "areas/class/log.ts",
    "fields": [
@@ -4666,6 +4980,8 @@
   {
    "action": "classMeta",
    "who": "area:class|scores_weekly:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "class/setup.ts",
    "src": "areas/class/setup.ts",
    "fields": [],
@@ -4693,6 +5009,8 @@
   {
    "action": "classOrder",
    "who": "area:class:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "class/setup.ts",
    "src": "areas/class/setup.ts",
    "fields": [
@@ -4723,6 +5041,8 @@
   {
    "action": "classSetup",
    "who": "area:class:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "class/setup.ts",
    "src": "areas/class/setup.ts",
    "fields": [
@@ -4764,6 +5084,8 @@
   {
    "action": "classTerm",
    "who": "area:class|scores_weekly:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "class/timetable.ts",
    "src": "areas/class/timetable.ts",
    "fields": [
@@ -4791,6 +5113,8 @@
   {
    "action": "classUndo",
    "who": "area:class|scores_weekly:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "class/setup.ts",
    "src": "areas/class/log.ts",
    "fields": [
@@ -4820,6 +5144,8 @@
   {
    "action": "classUsage",
    "who": "area:class:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "class/setup.ts",
    "src": "areas/class/setup.ts",
    "fields": [
@@ -4847,6 +5173,8 @@
   {
    "action": "config",
    "who": "public",
+   "docWho": null,
+   "orig": null,
    "mod": "core/actions.ts",
    "src": "areas/core/actions.ts",
    "fields": [],
@@ -4872,6 +5200,8 @@
   {
    "action": "currSave",
    "who": "area:class:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "class/plan.ts",
    "src": "areas/class/plan.ts",
    "fields": [],
@@ -4899,6 +5229,8 @@
   {
    "action": "cutSave",
    "who": "area:scores_weekly:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "weekly/report.ts",
    "src": "areas/weekly/report.ts",
    "fields": [
@@ -4933,6 +5265,8 @@
   {
    "action": "dailyBaselineDelete",
    "who": "area:daily:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "daily/actions.ts",
    "src": "areas/daily/settings.ts",
    "fields": [
@@ -4963,6 +5297,8 @@
   {
    "action": "dailyBaselineSave",
    "who": "area:daily:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "daily/actions.ts",
    "src": "areas/daily/settings.ts",
    "fields": [
@@ -4998,6 +5334,8 @@
   {
    "action": "dailyDay",
    "who": "area:daily:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "daily/actions.ts",
    "src": "areas/daily/view.ts",
    "fields": [
@@ -5025,6 +5363,8 @@
   {
    "action": "dailyEntryDelete",
    "who": "area:daily:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "daily/actions.ts",
    "src": "areas/daily/entries.ts",
    "fields": [
@@ -5053,6 +5393,8 @@
   {
    "action": "dailyEntryPaste",
    "who": "area:daily:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "daily/actions.ts",
    "src": "areas/daily/entries.ts",
    "fields": [
@@ -5082,6 +5424,8 @@
   {
    "action": "dailyEntryRestore",
    "who": "area:daily:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "daily/actions.ts",
    "src": "areas/daily/entries.ts",
    "fields": [
@@ -5110,6 +5454,8 @@
   {
    "action": "dailyEntrySave",
    "who": "area:daily:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "daily/actions.ts",
    "src": "areas/daily/entries.ts",
    "fields": [
@@ -5141,6 +5487,8 @@
   {
    "action": "dailyExpenseDelete",
    "who": "area:daily:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "daily/actions.ts",
    "src": "areas/daily/expenses.ts",
    "fields": [
@@ -5169,6 +5517,8 @@
   {
    "action": "dailyExpenseRestore",
    "who": "area:daily:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "daily/actions.ts",
    "src": "areas/daily/expenses.ts",
    "fields": [
@@ -5197,6 +5547,8 @@
   {
    "action": "dailyExpenseSave",
    "who": "area:daily:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "daily/actions.ts",
    "src": "areas/daily/expenses.ts",
    "fields": [
@@ -5228,6 +5580,8 @@
   {
    "action": "dailyHelp",
    "who": "area:daily:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "daily/actions.ts",
    "src": "areas/daily/view.ts",
    "fields": [
@@ -5256,6 +5610,8 @@
   {
    "action": "dailyLog",
    "who": "area:daily:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "daily/actions.ts",
    "src": "areas/daily/view.ts",
    "fields": [
@@ -5287,6 +5643,8 @@
   {
    "action": "dailyMonth",
    "who": "area:daily:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "daily/actions.ts",
    "src": "areas/daily/view.ts",
    "fields": [
@@ -5315,6 +5673,8 @@
   {
    "action": "dailyMonthClose",
    "who": "area:daily:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "daily/actions.ts",
    "src": "areas/daily/settings.ts",
    "fields": [
@@ -5344,6 +5704,8 @@
   {
    "action": "dailyMonthOpen",
    "who": "area:daily:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "daily/actions.ts",
    "src": "areas/daily/settings.ts",
    "fields": [
@@ -5373,6 +5735,8 @@
   {
    "action": "dailyPreClose",
    "who": "area:daily:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "daily/actions.ts",
    "src": "areas/daily/pre.ts",
    "fields": [],
@@ -5398,6 +5762,8 @@
   {
    "action": "dailyPreConvert",
    "who": "area:daily:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "daily/actions.ts",
    "src": "areas/daily/pre.ts",
    "fields": [
@@ -5427,6 +5793,8 @@
   {
    "action": "dailyPreReopen",
    "who": "area:daily:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "daily/actions.ts",
    "src": "areas/daily/pre.ts",
    "fields": [],
@@ -5452,6 +5820,8 @@
   {
    "action": "dailySettingsGet",
    "who": "area:daily:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "daily/actions.ts",
    "src": "areas/daily/settings.ts",
    "fields": [],
@@ -5479,6 +5849,8 @@
   {
    "action": "dailySettingsSave",
    "who": "area:daily:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "daily/actions.ts",
    "src": "areas/daily/settings.ts",
    "fields": [
@@ -5511,6 +5883,8 @@
   {
    "action": "dailyWeek",
    "who": "area:daily:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "daily/actions.ts",
    "src": "areas/daily/view.ts",
    "fields": [
@@ -5538,6 +5912,8 @@
   {
    "action": "diagAttemptBatchRestore",
    "who": "area:scores_diag:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "diag/actions.ts",
    "src": "areas/diag/attempts.ts",
    "fields": [
@@ -5565,6 +5941,8 @@
   {
    "action": "diagAttemptDelete",
    "who": "area:scores_diag:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "diag/actions.ts",
    "src": "areas/diag/attempts.ts",
    "fields": [
@@ -5595,6 +5973,8 @@
   {
    "action": "diagAttempts",
    "who": "area:scores_diag:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "diag/actions.ts",
    "src": "areas/diag/attempts.ts",
    "fields": [
@@ -5623,6 +6003,8 @@
   {
    "action": "diagAttemptSave",
    "who": "area:scores_diag:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "diag/actions.ts",
    "src": "areas/diag/attempts.ts",
    "fields": [
@@ -5652,6 +6034,8 @@
   {
    "action": "diagAudioPlay",
    "who": "public",
+   "docWho": null,
+   "orig": null,
    "mod": "diag/exam.ts",
    "src": "areas/diag/exam.ts",
    "fields": [
@@ -5679,6 +6063,8 @@
   {
    "action": "diagClassAvg",
    "who": "area:scores_diag:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "diag/actions.ts",
    "src": "areas/diag/classavg.ts",
    "fields": [],
@@ -5706,6 +6092,8 @@
   {
    "action": "diagClassAvgSave",
    "who": "area:scores_diag:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "diag/actions.ts",
    "src": "areas/diag/classavg.ts",
    "fields": [
@@ -5737,6 +6125,8 @@
   {
    "action": "diagClasses",
    "who": "area:bank|scores_diag:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "bank/actions.ts",
    "src": "areas/bank/classes.ts",
    "fields": [],
@@ -5762,6 +6152,8 @@
   {
    "action": "diagClassesSave",
    "who": "area:bank:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "bank/actions.ts",
    "src": "areas/bank/classes.ts",
    "fields": [
@@ -5791,6 +6183,8 @@
   {
    "action": "diagCommentAi",
    "who": "area:scores_diag:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "diag/actions.ts",
    "src": "areas/diag/comments.ts",
    "fields": [
@@ -5822,6 +6216,8 @@
   {
    "action": "diagCommentHistory",
    "who": "area:scores_diag:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "diag/actions.ts",
    "src": "areas/diag/comments.ts",
    "fields": [
@@ -5853,6 +6249,8 @@
   {
    "action": "diagCommentSave",
    "who": "area:scores_diag:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "diag/actions.ts",
    "src": "areas/diag/comments.ts",
    "fields": [
@@ -5887,6 +6285,8 @@
   {
    "action": "diagEnter",
    "who": "public",
+   "docWho": null,
+   "orig": null,
    "mod": "diag/exam.ts",
    "src": "areas/diag/exam.ts",
    "fields": [],
@@ -5912,6 +6312,8 @@
   {
    "action": "diagGradeAi",
    "who": "area:scores_diag:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "diag/actions.ts",
    "src": "areas/diag/grade.ts",
    "fields": [
@@ -5941,6 +6343,8 @@
   {
    "action": "diagGradeGet",
    "who": "area:scores_diag:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "diag/actions.ts",
    "src": "areas/diag/grade.ts",
    "fields": [
@@ -5970,6 +6374,8 @@
   {
    "action": "diagGradeList",
    "who": "area:scores_diag:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "diag/actions.ts",
    "src": "areas/diag/grade.ts",
    "fields": [
@@ -6000,6 +6406,8 @@
   {
    "action": "diagGradeSave",
    "who": "area:scores_diag:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "diag/actions.ts",
    "src": "areas/diag/grade.ts",
    "fields": [
@@ -6032,6 +6440,8 @@
   {
    "action": "diagLoad",
    "who": "public",
+   "docWho": null,
+   "orig": null,
    "mod": "diag/exam.ts",
    "src": "areas/diag/exam.ts",
    "fields": [],
@@ -6057,6 +6467,8 @@
   {
    "action": "diagManualSave",
    "who": "area:scores_diag:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "diag/actions.ts",
    "src": "areas/diag/manual.ts",
    "fields": [
@@ -6090,6 +6502,8 @@
   {
    "action": "diagPromptGet",
    "who": "area:scores_diag:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "diag/actions.ts",
    "src": "areas/diag/prompts.ts",
    "fields": [
@@ -6118,6 +6532,8 @@
   {
    "action": "diagPromptRestore",
    "who": "area:scores_diag:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "diag/actions.ts",
    "src": "areas/diag/prompts.ts",
    "fields": [
@@ -6147,6 +6563,8 @@
   {
    "action": "diagPrompts",
    "who": "area:scores_diag:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "diag/actions.ts",
    "src": "areas/diag/prompts.ts",
    "fields": [],
@@ -6172,6 +6590,8 @@
   {
    "action": "diagPromptSave",
    "who": "area:scores_diag:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "diag/actions.ts",
    "src": "areas/diag/prompts.ts",
    "fields": [
@@ -6202,6 +6622,8 @@
   {
    "action": "diagReport",
    "who": "area:scores_diag:viewer",
+   "docWho": "area:scores_diag:editor",
+   "orig": "S-08 학생 성적표 확인(선)",
    "mod": "diag/actions.ts",
    "src": "areas/diag/report.ts",
    "fields": [
@@ -6217,7 +6639,7 @@
     "own": "열림",
     "adm": "열림",
     "ed": "열림",
-    "vw": "열림",
+    "vw": "막힘",
     "none": "막힘",
     "pend": "막힘",
     "oc": "열림(영역이 센터를 안 씀)",
@@ -6235,6 +6657,8 @@
   {
    "action": "diagSave",
    "who": "public",
+   "docWho": null,
+   "orig": null,
    "mod": "diag/exam.ts",
    "src": "areas/diag/exam.ts",
    "fields": [
@@ -6262,6 +6686,8 @@
   {
    "action": "diagSessionClose",
    "who": "area:scores_diag:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "diag/actions.ts",
    "src": "areas/diag/sessions.ts",
    "fields": [
@@ -6289,6 +6715,8 @@
   {
    "action": "diagSessionIssue",
    "who": "area:scores_diag:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "diag/actions.ts",
    "src": "areas/diag/sessions.ts",
    "fields": [
@@ -6321,6 +6749,8 @@
   {
    "action": "diagSessionResume",
    "who": "area:scores_diag:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "diag/actions.ts",
    "src": "areas/diag/sessions.ts",
    "fields": [
@@ -6349,6 +6779,8 @@
   {
    "action": "diagSessionRevoke",
    "who": "area:scores_diag:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "diag/actions.ts",
    "src": "areas/diag/sessions.ts",
    "fields": [
@@ -6376,6 +6808,8 @@
   {
    "action": "diagSessions",
    "who": "area:scores_diag:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "diag/actions.ts",
    "src": "areas/diag/sessions.ts",
    "fields": [
@@ -6403,6 +6837,8 @@
   {
    "action": "diagStart",
    "who": "public",
+   "docWho": null,
+   "orig": null,
    "mod": "diag/exam.ts",
    "src": "areas/diag/exam.ts",
    "fields": [],
@@ -6428,6 +6864,8 @@
   {
    "action": "diagStats",
    "who": "area:scores_diag:viewer",
+   "docWho": "area:scores_diag:editor",
+   "orig": "S-12 · S-13 통계(선)",
    "mod": "diag/actions.ts",
    "src": "areas/diag/stats.ts",
    "fields": [
@@ -6441,7 +6879,7 @@
     "own": "열림",
     "adm": "열림",
     "ed": "열림",
-    "vw": "열림",
+    "vw": "막힘",
     "none": "막힘",
     "pend": "막힘",
     "oc": "열림(영역이 센터를 안 씀)",
@@ -6459,6 +6897,8 @@
   {
    "action": "diagSubmit",
    "who": "public",
+   "docWho": null,
+   "orig": null,
    "mod": "diag/exam.ts",
    "src": "areas/diag/exam.ts",
    "fields": [
@@ -6486,6 +6926,8 @@
   {
    "action": "evalClass",
    "who": "area:scores_weekly:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "weekly/dashboard.ts",
    "src": "areas/weekly/dashboard.ts",
    "fields": [
@@ -6514,6 +6956,8 @@
   {
    "action": "eventSave",
    "who": "area:class:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "class/plan.ts",
    "src": "areas/class/plan.ts",
    "fields": [
@@ -6550,6 +6994,8 @@
   {
    "action": "focusData",
    "who": "area:scores_weekly:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "weekly/focus.ts",
    "src": "areas/weekly/focus.ts",
    "fields": [
@@ -6578,6 +7024,8 @@
   {
    "action": "followupDelete",
    "who": "area:scores_weekly:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "weekly/focus.ts",
    "src": "areas/weekly/focus.ts",
    "fields": [
@@ -6605,6 +7053,8 @@
   {
    "action": "followupSave",
    "who": "area:scores_weekly:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "weekly/focus.ts",
    "src": "areas/weekly/focus.ts",
    "fields": [
@@ -6640,6 +7090,8 @@
   {
    "action": "homeData",
    "who": "user",
+   "docWho": null,
+   "orig": null,
    "mod": "core/actions.ts",
    "src": "areas/core/home.ts",
    "fields": [],
@@ -6667,6 +7119,8 @@
   {
    "action": "hopeSave",
    "who": "area:scores_weekly:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "weekly/report.ts",
    "src": "areas/weekly/report.ts",
    "fields": [
@@ -6700,6 +7154,8 @@
   {
    "action": "login",
    "who": "public",
+   "docWho": null,
+   "orig": null,
    "mod": "core/actions.ts",
    "src": "areas/core/actions.ts",
    "fields": [
@@ -6729,6 +7185,8 @@
   {
    "action": "logList",
    "who": "owner",
+   "docWho": null,
+   "orig": null,
    "mod": "admin/actions.ts",
    "src": "areas/admin/actions.ts",
    "fields": [
@@ -6766,6 +7224,8 @@
   {
    "action": "logout",
    "who": "public",
+   "docWho": null,
+   "orig": null,
    "mod": "core/actions.ts",
    "src": "areas/core/actions.ts",
    "fields": [],
@@ -6793,6 +7253,8 @@
   {
    "action": "me",
    "who": "user",
+   "docWho": null,
+   "orig": null,
    "mod": "core/actions.ts",
    "src": "areas/core/actions.ts",
    "fields": [],
@@ -6820,6 +7282,8 @@
   {
    "action": "mockCell",
    "who": "area:scores_mock:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "mock/scores.ts",
    "src": "areas/mock/scores.ts",
    "fields": [
@@ -6856,6 +7320,8 @@
   {
    "action": "mockChanged",
    "who": "area:scores_mock:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "mock/scores.ts",
    "src": "areas/mock/sync.ts",
    "fields": [
@@ -6889,6 +7355,8 @@
   {
    "action": "mockConfigSave",
    "who": "area:scores_mock:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "mock/exams.ts",
    "src": "areas/mock/exams.ts",
    "fields": [
@@ -6930,6 +7398,8 @@
   {
    "action": "mockCreate",
    "who": "area:scores_mock:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "mock/exams.ts",
    "src": "areas/mock/exams.ts",
    "fields": [
@@ -6964,6 +7434,8 @@
   {
    "action": "mockCutoffAdd",
    "who": "area:scores_mock:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "mock/exams.ts",
    "src": "areas/mock/setup_cut.ts",
    "fields": [
@@ -6996,6 +7468,8 @@
   {
    "action": "mockCutoffCell",
    "who": "area:scores_mock:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "mock/exams.ts",
    "src": "areas/mock/setup_cut.ts",
    "fields": [
@@ -7029,6 +7503,8 @@
   {
    "action": "mockCutoffDelete",
    "who": "area:scores_mock:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "mock/exams.ts",
    "src": "areas/mock/setup_cut.ts",
    "fields": [
@@ -7059,6 +7535,8 @@
   {
    "action": "mockCutoffMove",
    "who": "area:scores_mock:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "mock/exams.ts",
    "src": "areas/mock/setup_cut.ts",
    "fields": [
@@ -7091,6 +7569,8 @@
   {
    "action": "mockDelete",
    "who": "area:scores_mock:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "mock/exams.ts",
    "src": "areas/mock/exams.ts",
    "fields": [
@@ -7121,6 +7601,8 @@
   {
    "action": "mockExamCell",
    "who": "area:scores_mock:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "mock/exams.ts",
    "src": "areas/mock/setup.ts",
    "fields": [
@@ -7153,6 +7635,8 @@
   {
    "action": "mockGet",
    "who": "area:scores_mock:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "mock/exams.ts",
    "src": "areas/mock/exams.ts",
    "fields": [
@@ -7183,6 +7667,8 @@
   {
    "action": "mockImport",
    "who": "area:scores_mock:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "mock/import.ts",
    "src": "areas/mock/import.ts",
    "fields": [
@@ -7217,6 +7703,8 @@
   {
    "action": "mockImportCheck",
    "who": "area:scores_mock:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "mock/import.ts",
    "src": "areas/mock/import.ts",
    "fields": [],
@@ -7246,6 +7734,8 @@
   {
    "action": "mockItemAdd",
    "who": "area:scores_mock:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "mock/exams.ts",
    "src": "areas/mock/setup.ts",
    "fields": [
@@ -7279,6 +7769,8 @@
   {
    "action": "mockItemCell",
    "who": "area:scores_mock:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "mock/exams.ts",
    "src": "areas/mock/setup.ts",
    "fields": [
@@ -7312,6 +7804,8 @@
   {
    "action": "mockItemDelete",
    "who": "area:scores_mock:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "mock/exams.ts",
    "src": "areas/mock/setup.ts",
    "fields": [
@@ -7343,6 +7837,8 @@
   {
    "action": "mockItemMove",
    "who": "area:scores_mock:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "mock/exams.ts",
    "src": "areas/mock/setup.ts",
    "fields": [
@@ -7375,6 +7871,8 @@
   {
    "action": "mockList",
    "who": "area:scores_mock:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "mock/exams.ts",
    "src": "areas/mock/exams.ts",
    "fields": [],
@@ -7402,6 +7900,8 @@
   {
    "action": "mockLog",
    "who": "area:scores_mock:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "mock/scores.ts",
    "src": "areas/mock/scores.ts",
    "fields": [
@@ -7434,6 +7934,8 @@
   {
    "action": "mockMaxList",
    "who": "area:scores_weekly:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "weekly/actions.ts",
    "src": "areas/weekly/actions.ts",
    "fields": [
@@ -7461,6 +7963,8 @@
   {
    "action": "mockMaxSave",
    "who": "area:scores_weekly:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "weekly/actions.ts",
    "src": "areas/weekly/actions.ts",
    "fields": [
@@ -7494,6 +7998,8 @@
   {
    "action": "mockPaste",
    "who": "area:scores_mock:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "mock/scores.ts",
    "src": "areas/mock/scores.ts",
    "fields": [
@@ -7526,6 +8032,8 @@
   {
    "action": "mockRev",
    "who": "area:scores_mock:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "mock/exams.ts",
    "src": "areas/mock/exams.ts",
    "fields": [
@@ -7556,6 +8064,8 @@
   {
    "action": "mockRevert",
    "who": "area:scores_mock:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "mock/scores.ts",
    "src": "areas/mock/scores.ts",
    "fields": [
@@ -7588,6 +8098,8 @@
   {
    "action": "mockScoresOf",
    "who": "area:scores_mock:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "mock/report.ts",
    "src": "areas/mock/report.ts",
    "fields": [
@@ -7617,6 +8129,8 @@
   {
    "action": "mockSetupPaste",
    "who": "area:scores_mock:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "mock/exams.ts",
    "src": "areas/mock/setup_cut.ts",
    "fields": [
@@ -7647,6 +8161,8 @@
   {
    "action": "mockSheet",
    "who": "area:scores_weekly:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "weekly/report.ts",
    "src": "areas/weekly/report.ts",
    "fields": [
@@ -7676,6 +8192,8 @@
   {
    "action": "mockStudents",
    "who": "area:scores_mock:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "mock/scores.ts",
    "src": "areas/mock/scores.ts",
    "fields": [
@@ -7708,6 +8226,8 @@
   {
    "action": "mockTakerAdd",
    "who": "area:scores_mock:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "mock/scores.ts",
    "src": "areas/mock/scores.ts",
    "fields": [
@@ -7740,6 +8260,8 @@
   {
    "action": "mockTakerDelete",
    "who": "area:scores_mock:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "mock/scores.ts",
    "src": "areas/mock/scores.ts",
    "fields": [
@@ -7772,6 +8294,8 @@
   {
    "action": "mockTakerSave",
    "who": "area:scores_mock:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "mock/scores.ts",
    "src": "areas/mock/scores.ts",
    "fields": [
@@ -7806,6 +8330,8 @@
   {
    "action": "mockTrend",
    "who": "area:scores_mock:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "mock/report.ts",
    "src": "areas/mock/report.ts",
    "fields": [
@@ -7838,6 +8364,8 @@
   {
    "action": "naesinBoot",
    "who": "area:scores_naesin|analysis:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "naesin/exams.ts",
    "src": "areas/naesin/exams.ts",
    "fields": [
@@ -7867,6 +8395,8 @@
   {
    "action": "naesinCell",
    "who": "area:scores_naesin:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "naesin/rows.ts",
    "src": "areas/naesin/rows.ts",
    "fields": [
@@ -7900,6 +8430,8 @@
   {
    "action": "naesinChanged",
    "who": "area:scores_naesin:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "naesin/sync.ts",
    "src": "areas/naesin/sync.ts",
    "fields": [
@@ -7930,6 +8462,8 @@
   {
    "action": "naesinExamEnsure",
    "who": "area:scores_naesin:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "naesin/exams.ts",
    "src": "areas/naesin/exams.ts",
    "fields": [
@@ -7961,6 +8495,8 @@
   {
    "action": "naesinExamGet",
    "who": "area:scores_naesin:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "naesin/exams.ts",
    "src": "areas/naesin/exams.ts",
    "fields": [
@@ -7993,6 +8529,8 @@
   {
    "action": "naesinExamList",
    "who": "area:scores_naesin:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "naesin/exams.ts",
    "src": "areas/naesin/exams.ts",
    "fields": [
@@ -8021,6 +8559,8 @@
   {
    "action": "naesinLog",
    "who": "area:scores_naesin:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "naesin/sync.ts",
    "src": "areas/naesin/sync.ts",
    "fields": [
@@ -8050,6 +8590,8 @@
   {
    "action": "naesinPaste",
    "who": "area:scores_naesin:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "naesin/rows.ts",
    "src": "areas/naesin/rows.ts",
    "fields": [
@@ -8080,6 +8622,8 @@
   {
    "action": "naesinPick",
    "who": "area:scores_naesin|analysis:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "naesin/exams.ts",
    "src": "areas/naesin/pick.ts",
    "fields": [
@@ -8114,6 +8658,8 @@
   {
    "action": "naesinPing",
    "who": "area:scores_naesin:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "naesin/sync.ts",
    "src": "areas/naesin/sync.ts",
    "fields": [
@@ -8143,6 +8689,8 @@
   {
    "action": "naesinPushHonors",
    "who": "area:scores_naesin:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "naesin/exams.ts",
    "src": "areas/naesin/homepage.ts",
    "fields": [
@@ -8170,6 +8718,8 @@
   {
    "action": "naesinPushHonorsList",
    "who": "area:scores_naesin:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "naesin/exams.ts",
    "src": "areas/naesin/homepage.ts",
    "fields": [
@@ -8203,6 +8753,8 @@
   {
    "action": "naesinQuery",
    "who": "area:scores_naesin:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "naesin/exams.ts",
    "src": "areas/naesin/results.ts",
    "fields": [
@@ -8232,6 +8784,8 @@
   {
    "action": "naesinRev",
    "who": "area:scores_naesin:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "naesin/sync.ts",
    "src": "areas/naesin/sync.ts",
    "fields": [
@@ -8261,6 +8815,8 @@
   {
    "action": "naesinRowAdd",
    "who": "area:scores_naesin:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "naesin/rows.ts",
    "src": "areas/naesin/rows.ts",
    "fields": [
@@ -8300,6 +8856,8 @@
   {
    "action": "naesinRowDelete",
    "who": "area:scores_naesin:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "naesin/rows.ts",
    "src": "areas/naesin/rows.ts",
    "fields": [
@@ -8330,6 +8888,8 @@
   {
    "action": "naesinRowRestore",
    "who": "area:scores_naesin:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "naesin/rows.ts",
    "src": "areas/naesin/rows.ts",
    "fields": [
@@ -8358,6 +8918,8 @@
   {
    "action": "naesinStudentAdd",
    "who": "area:scores_naesin:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "naesin/roster.ts",
    "src": "areas/naesin/roster.ts",
    "fields": [
@@ -8388,6 +8950,8 @@
   {
    "action": "naesinStudents",
    "who": "area:scores_naesin:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "naesin/roster.ts",
    "src": "areas/naesin/roster.ts",
    "fields": [
@@ -8416,6 +8980,8 @@
   {
    "action": "naesinSubjectMove",
    "who": "area:scores_naesin|analysis:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "naesin/exams.ts",
    "src": "areas/naesin/pick.ts",
    "fields": [
@@ -8448,6 +9014,8 @@
   {
    "action": "naesinSubjectSave",
    "who": "area:scores_naesin|analysis:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "naesin/exams.ts",
    "src": "areas/naesin/exams.ts",
    "fields": [
@@ -8483,6 +9051,8 @@
   {
    "action": "naesinUndo",
    "who": "area:scores_naesin:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "naesin/sync.ts",
    "src": "areas/naesin/sync.ts",
    "fields": [
@@ -8513,6 +9083,8 @@
   {
    "action": "orgList",
    "who": "owner",
+   "docWho": null,
+   "orig": null,
    "mod": "admin/actions.ts",
    "src": "areas/admin/actions.ts",
    "fields": [],
@@ -8540,6 +9112,8 @@
   {
    "action": "recordSave",
    "who": "area:scores_weekly:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "weekly/actions.ts",
    "src": "areas/weekly/actions.ts",
    "fields": [
@@ -8574,6 +9148,8 @@
   {
    "action": "recordsPaste",
    "who": "area:scores_weekly:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "weekly/actions.ts",
    "src": "areas/weekly/actions.ts",
    "fields": [
@@ -8606,6 +9182,8 @@
   {
    "action": "reportData",
    "who": "area:scores_weekly:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "weekly/report.ts",
    "src": "areas/weekly/report.ts",
    "fields": [
@@ -8635,6 +9213,8 @@
   {
    "action": "reportTextSave",
    "who": "area:scores_weekly:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "weekly/report.ts",
    "src": "areas/weekly/report.ts",
    "fields": [
@@ -8669,6 +9249,8 @@
   {
    "action": "rosterAdd",
    "who": "area:class:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "class/roster.ts",
    "src": "areas/class/roster.ts",
    "fields": [
@@ -8699,6 +9281,8 @@
   {
    "action": "rosterCandidates",
    "who": "area:class:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "class/roster.ts",
    "src": "areas/class/roster.ts",
    "fields": [
@@ -8729,6 +9313,8 @@
   {
    "action": "rosterHistory",
    "who": "area:class:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "class/roster.ts",
    "src": "areas/class/roster.ts",
    "fields": [
@@ -8756,6 +9342,8 @@
   {
    "action": "rosterList",
    "who": "area:class:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "class/roster.ts",
    "src": "areas/class/roster.ts",
    "fields": [
@@ -8785,6 +9373,8 @@
   {
    "action": "rosterSave",
    "who": "area:class:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "class/roster.ts",
    "src": "areas/class/roster.ts",
    "fields": [],
@@ -8812,6 +9402,8 @@
   {
    "action": "rulesGet",
    "who": "area:scores_weekly:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "weekly/actions.ts",
    "src": "areas/weekly/actions.ts",
    "fields": [
@@ -8839,6 +9431,8 @@
   {
    "action": "rulesSave",
    "who": "area:scores_weekly:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "weekly/actions.ts",
    "src": "areas/weekly/actions.ts",
    "fields": [
@@ -8875,6 +9469,8 @@
   {
    "action": "schoolSave",
    "who": "owner",
+   "docWho": null,
+   "orig": null,
    "mod": "admin/actions.ts",
    "src": "areas/admin/actions.ts",
    "fields": [
@@ -8910,6 +9506,8 @@
   {
    "action": "sessionCellSave",
    "who": "area:class:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "class/timetable.ts",
    "src": "areas/class/cells.ts",
    "fields": [
@@ -8940,6 +9538,8 @@
   {
    "action": "sessionDelete",
    "who": "area:class:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "class/timetable.ts",
    "src": "areas/class/timetable.ts",
    "fields": [
@@ -8970,6 +9570,8 @@
   {
    "action": "sessionSave",
    "who": "area:class:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "class/timetable.ts",
    "src": "areas/class/timetable.ts",
    "fields": [
@@ -9012,6 +9614,8 @@
   {
    "action": "sessionsFromSlots",
    "who": "area:class:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "class/timetable.ts",
    "src": "areas/class/timetable.ts",
    "fields": [
@@ -9043,6 +9647,8 @@
   {
    "action": "setupCell",
    "who": "area:class:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "class/timetable.ts",
    "src": "areas/class/cells.ts",
    "fields": [
@@ -9076,6 +9682,8 @@
   {
    "action": "slotCellSave",
    "who": "area:class:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "class/timetable.ts",
    "src": "areas/class/cells.ts",
    "fields": [
@@ -9106,6 +9714,8 @@
   {
    "action": "slotDelete",
    "who": "area:class:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "class/timetable.ts",
    "src": "areas/class/timetable.ts",
    "fields": [
@@ -9136,6 +9746,8 @@
   {
    "action": "slotSave",
    "who": "area:class:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "class/timetable.ts",
    "src": "areas/class/timetable.ts",
    "fields": [
@@ -9172,6 +9784,8 @@
   {
    "action": "staffSave",
    "who": "owner",
+   "docWho": null,
+   "orig": null,
    "mod": "admin/actions.ts",
    "src": "areas/admin/actions.ts",
    "fields": [
@@ -9209,6 +9823,8 @@
   {
    "action": "stuAsgGet",
    "who": "public",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/assignments.ts",
    "fields": [],
@@ -9234,6 +9850,8 @@
   {
    "action": "stuAsgSave",
    "who": "public",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/assignments.ts",
    "fields": [
@@ -9262,6 +9880,8 @@
   {
    "action": "studentAdmission",
    "who": "area:students:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "students/actions.ts",
    "src": "areas/students/records.ts",
    "fields": [],
@@ -9289,6 +9909,8 @@
   {
    "action": "studentArchive",
    "who": "area:students:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "students/actions.ts",
    "src": "areas/students/actions.ts",
    "fields": [
@@ -9318,6 +9940,8 @@
   {
    "action": "studentBulkSave",
    "who": "area:students:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "students/actions.ts",
    "src": "areas/students/actions.ts",
    "fields": [
@@ -9348,6 +9972,8 @@
   {
    "action": "studentClass",
    "who": "area:students:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "students/actions.ts",
    "src": "areas/students/records.ts",
    "fields": [],
@@ -9376,6 +10002,8 @@
   {
    "action": "studentGet",
    "who": "area:students:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "students/actions.ts",
    "src": "areas/students/actions.ts",
    "fields": [
@@ -9406,6 +10034,8 @@
   {
    "action": "studentList",
    "who": "area:students:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "students/actions.ts",
    "src": "areas/students/actions.ts",
    "fields": [
@@ -9434,6 +10064,8 @@
   {
    "action": "studentSave",
    "who": "area:students:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "students/actions.ts",
    "src": "areas/students/actions.ts",
    "fields": [
@@ -9462,6 +10094,8 @@
   {
    "action": "studentScores",
    "who": "area:students:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "students/actions.ts",
    "src": "areas/students/records.ts",
    "fields": [],
@@ -9490,6 +10124,8 @@
   {
    "action": "studentTrackSave",
    "who": "area:students:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "students/actions.ts",
    "src": "areas/students/actions.ts",
    "fields": [
@@ -9517,6 +10153,8 @@
   {
    "action": "stuEssayGet",
    "who": "public",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/studentpage.ts",
    "fields": [],
@@ -9542,6 +10180,8 @@
   {
    "action": "stuEssaySave",
    "who": "public",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/studentpage.ts",
    "fields": [
@@ -9571,6 +10211,8 @@
   {
    "action": "stuEssaySubmit",
    "who": "public",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/studentpage.ts",
    "fields": [
@@ -9601,6 +10243,8 @@
   {
    "action": "stuHome",
    "who": "public",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/studentpage.ts",
    "fields": [],
@@ -9626,6 +10270,8 @@
   {
    "action": "stuIqGet",
    "who": "public",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/studentpage.ts",
    "fields": [],
@@ -9651,6 +10297,8 @@
   {
    "action": "stuIqSave",
    "who": "public",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/studentpage.ts",
    "fields": [
@@ -9681,6 +10329,8 @@
   {
    "action": "stuMatList",
    "who": "public",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/studentpage.ts",
    "fields": [
@@ -9708,6 +10358,8 @@
   {
    "action": "stuMatUrl",
    "who": "public",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/studentpage.ts",
    "fields": [
@@ -9735,6 +10387,8 @@
   {
    "action": "stuMemoSave",
    "who": "public",
+   "docWho": null,
+   "orig": null,
    "mod": "admission/actions.ts",
    "src": "areas/admission/studentpage.ts",
    "fields": [
@@ -9762,6 +10416,8 @@
   {
    "action": "userDelete",
    "who": "owner",
+   "docWho": null,
+   "orig": null,
    "mod": "admin/actions.ts",
    "src": "areas/admin/actions.ts",
    "fields": [
@@ -9792,6 +10448,8 @@
   {
    "action": "userList",
    "who": "owner",
+   "docWho": null,
+   "orig": null,
    "mod": "admin/actions.ts",
    "src": "areas/admin/actions.ts",
    "fields": [],
@@ -9819,6 +10477,8 @@
   {
    "action": "userSave",
    "who": "owner",
+   "docWho": null,
+   "orig": null,
    "mod": "admin/actions.ts",
    "src": "areas/admin/actions.ts",
    "fields": [
@@ -9853,6 +10513,8 @@
   {
    "action": "weeklyBackup",
    "who": "area:scores_weekly:admin",
+   "docWho": null,
+   "orig": null,
    "mod": "weekly/report.ts",
    "src": "areas/weekly/report.ts",
    "fields": [
@@ -9882,6 +10544,8 @@
   {
    "action": "weeklySheet",
    "who": "area:scores_weekly:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "weekly/actions.ts",
    "src": "areas/weekly/actions.ts",
    "fields": [
@@ -9910,6 +10574,8 @@
   {
    "action": "weeklyStatus",
    "who": "area:scores_weekly:viewer",
+   "docWho": null,
+   "orig": null,
    "mod": "weekly/actions.ts",
    "src": "areas/weekly/actions.ts",
    "fields": [
@@ -9939,6 +10605,8 @@
   {
    "action": "weekSave",
    "who": "area:class:editor",
+   "docWho": null,
+   "orig": null,
    "mod": "class/plan.ts",
    "src": "areas/class/plan.ts",
    "fields": [
