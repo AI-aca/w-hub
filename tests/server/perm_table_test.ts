@@ -15,6 +15,7 @@ import { serveHomepage } from "./fake_homepage.ts";
 import { FAKE_KEY, serveStorage } from "./fake_storage.ts";
 import { testPort } from "../local/ports.mjs";
 import { naesinWorld } from "./perm_world_naesin.ts";
+import { admWorld, aiText } from "./perm_world_adm.ts";
 
 const JWKS_PORT = testPort("WHUB_TEST_JWKS_PORT", 8094);
 const DB_URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
@@ -34,8 +35,9 @@ const store = serveStorage(testPort("WHUB_TEST_STORE_PORT", 8095));
 Deno.env.set("SUPABASE_URL", store.url);
 Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", FAKE_KEY);
 const realFetch = globalThis.fetch;
+// 가짜 AI 답 글: 묶음 1 은 늘 '{"fixes":[]}'. 입시(묶음 4)의 예상질문 지시문(표지 있음)에만 예상질문 JSON(perm_world_adm.ts aiText)
 globalThis.fetch = ((u: string | URL | Request, init?: RequestInit) => String(u instanceof Request ? u.url : u).startsWith("https://generativelanguage.googleapis.com/")
-  ? Promise.resolve(new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"fixes":[]}' }] } }] }), { headers: { "content-type": "application/json" } }))
+  ? Promise.resolve(new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: aiText(init) }] } }] }), { headers: { "content-type": "application/json" } }))
   : realFetch(u, init)) as typeof fetch;
 const { handle } = await import("../../supabase/functions/api/handler.ts");
 const sql = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {} });
@@ -62,14 +64,16 @@ const T: Record<string, string> = {}, C: Record<string, number> = {}, S: J = {};
 const W = (who: string, action: string, b: J = {}, ws = "weiz") => call({ action, token: T[who === "owner" ? "own" : who], ws, ...b });
 const world = naesinWorld({ W, sql, C, store });
 const MARK = "권한표가상학생"; // 이 센터(센터 1)에만 둔 가상 학생 이름 — 다른 센터 계정 응답에 보이면 섞인 것
+const adm = admWorld({ W, sql, S, C, mark: MARK }); // 입시(묶음 4): 이 센터 가상 입시 자료 · 동작별 요청 모양(학생 이름은 모두 MARK 로 시작)
 const leaks = (r: R) => world.leaks(r).concat(JSON.stringify(r.json).includes(MARK) ? [MARK] : []);
 /** 섞임으로 치지 않는 것(결정 근거): 선택 목록은 작업공간 모든 센터 공통(결정 Q-14 — naesin_access_test.ts 와 같음) */
 const COMMON: Record<string, string> = { anaCodes: "선택 목록은 작업공간 공통(결정 Q-14)" };
 
 /** 요청 모양을 따로 적지 않은 동작(묶음 4 부터): 서버가 읽는 입력 칸 이름(표의 fields)마다 이 센터 가상 자료를 넣는다.
- *  모르는 칸은 넣지 않는다 — 그래서 대조(이 센터 관리자)가 200 이 아니면 '요청 모양 부족'으로 못 잼에 센다(통과로 치지 않음). */
+ *  모르는 칸은 넣지 않는다 — 그래서 대조(이 센터 관리자)가 200 이 아니면 '요청 모양 부족'으로 못 잼에 센다(통과로 치지 않음).
+ *  입시 동작 가운데 학생 번호만으로는 대조가 닿지 않는 것은 perm_world_adm.ts 가 만든 이 센터 가상 입시 자료를 가리키는 모양(adm.BODY)을 쓴다 — 판정 규칙은 같음(대조가 200 이 아니면 못 잼). */
 const AUTO: Record<string, () => unknown> = { student_id: () => S.stu, sid: () => S.stu, track_id: () => S.track, tid: () => S.track, school_year: () => 2028, include_done: () => true };
-const autoBody = (fields: string[]) => () => Object.fromEntries(fields.filter((f) => AUTO[f]).map((f) => [f, AUTO[f]()]));
+const autoBody = (fields: string[], name = "") => adm.BODY[name] ?? (() => Object.fromEntries(fields.filter((f) => AUTO[f]).map((f) => [f, AUTO[f]()])));
 
 /** 학생 동작의 다른 센터 요청 모양(이 센터 가상 학생을 가리킴). 내신 · 기출 분석은 world.SPECS */
 const STUDENT_BODY: Record<string, () => J> = {
@@ -116,6 +120,7 @@ Deno.test({ name: "준비: 작업공간 A 영역 모두 켜기 · 계정 · 이 
     const t = await call({ action: "studentTrackSave", token: T.own, ws: "weiz", student_id: S.stu, school_year: 2028 });
     ok(t.status === 200, `입시 등록 ${JSON.stringify(t.json)}`);
     S.track = (await sql`select id::text as id from people.student_tracks where student_id = ${S.stu} limit 1`)[0].id;
+    await adm.setup(); // 이 센터 가상 입시 자료(perm_world_adm.ts)
   }
 }});
 
@@ -126,7 +131,7 @@ Deno.test({ name: `표 묶음 ${BATCH}: 동작 × 계정 7열(작업공간만 �
     const want = r.expect[c] as string;
     const got = await call({ action: r.action, token: T[c], ws: "weiz" });
     const blocked = got.status === 401 || got.status === 403;
-    res.push({ action: r.action, col: c, want, status: got.status, code: got.json.code ?? null, ok: want === "막힘" ? blocked : want === "열림" ? !blocked : false, measured: want === "막힘" || want === "열림" });
+    res.push({ action: r.action, col: c, want, status: got.status, code: got.json.code ?? null, ok: want.startsWith("막힘") ? blocked : want.startsWith("열림") ? !blocked : false, measured: want.startsWith("막힘") || want.startsWith("열림") });
   }
 }});
 
@@ -146,7 +151,7 @@ Deno.test({ name: `표 묶음 ${BATCH}: 다른 센터 열(+ 이 센터 관리자
       ocRes.set(name, { action: name, col: "oc", want, status: got.status, said: `${blocked ? "막힘" : "열림"}(${got.status}${got.json.code ? " " + got.json.code : ""})`, ok: !blocked, measured: true, noCtl: true });
       continue;
     }
-    const mk = sp ? sp.body : STUDENT_BODY[name] ?? (BATCH >= 4 ? autoBody(r.fields ?? []) : undefined);
+    const mk = sp ? sp.body : STUDENT_BODY[name] ?? (BATCH >= 4 ? autoBody(r.fields ?? [], name) : undefined);
     if (!mk) { ocRes.set(name, { action: name, col: "oc", want, ok: false, measured: false, why: "요청 모양을 적지 않음" }); continue; }
     const body = await mk();
     const before = await world.snapshot();
@@ -156,7 +161,7 @@ Deno.test({ name: `표 묶음 ${BATCH}: 다른 센터 열(+ 이 센터 관리자
     const logs = await sql`select email, detail::text as d from core.audit_log where id > ${last}`;
     const badLog = logs.filter((l: J) => l.email !== "pt-oc@test.kr" || leaks({ status: 200, json: { d: l.d } }).length);
     const ch = diff(before, await world.snapshot()).filter((t) => t !== "core.audit_log").concat(badLog.length ? [`core.audit_log(남의 기록 · 이 센터 자료 ${badLog.length})`] : []);
-    const lk = COMMON[name] ? [] : leaks(got);
+    const lk = COMMON[name] || r.who === "public" ? [] : leaks(got); // 누구나 동작(학생 링크)은 계정을 보지 않으므로 계정 열의 섞임은 대상 아님 — 링크 열쇠 검사는 따로
     const blocked = got.status === 401 || got.status === 403 || got.status === 404;
     const err = got.json.error ?? "";
     const said = `${blocked ? "막힘" : "열림"}(${got.status}${got.json.code ? " " + got.json.code : ""})${lk.length ? " 섞임:" + lk.join(",") : ""}${ch.length ? " DB 바뀜:" + ch.join(",") : ""}${COMMON[name] ? " — " + COMMON[name] : ""}`;
@@ -165,7 +170,7 @@ Deno.test({ name: `표 묶음 ${BATCH}: 다른 센터 열(+ 이 센터 관리자
   // 둘째 판: 같은 요청을 대조 계정으로(SPECS 차례 — 지우기 → 되살리기 등)
   for (const name of order) {
     const r = ROWS.find((x) => x.action === name)!;
-    const sp = specs.get(name), mk = sp ? sp.body : STUDENT_BODY[name] ?? (BATCH >= 4 ? autoBody(r.fields ?? []) : undefined), o = ocRes.get(name)!;
+    const sp = specs.get(name), mk = sp ? sp.body : STUDENT_BODY[name] ?? (BATCH >= 4 ? autoBody(r.fields ?? [], name) : undefined), o = ocRes.get(name)!;
     if (!mk || o.noCtl) { res.push(o); continue; }
     const wideCtl = sp?.ctl === "owner" || r.center === "공통" || r.center === false; // 작업공간 공통 · 센터 범위가 아닌 동작의 대조는 원장(센터 한정 관리자는 공통을 못 고침)
     const ctlTok = wideCtl ? T.own : T.ctl;
@@ -257,6 +262,50 @@ Deno.test({ name: `표 묶음 ${BATCH}: 담당 강사 자기 칸`, ignore: BATCH
       const okay = want === "열림" ? got.status === 200 : said === want;
       res.push({ action: `${x.action}(담당 강사)`, col, want, status: got.status, said, ok: okay, measured: true });
     }
+  }
+}});
+
+// 입력에 따라 단계가 갈리는 길(묶음 4, 표의 paths): 열림 = 401 · 403 이 아님, 막힘 = 403
+Deno.test({ name: `표 묶음 ${BATCH}: 입력에 따라 단계가 갈리는 길`, ignore: BATCH !== 4, ...opts, fn: async () => {
+  const A = adm.A;
+  const B: Record<string, () => J> = {
+    text: () => ({ record_file_id: A.recFile, diagnose: false }), // 글자가 이미 있는 파일 — 권한을 지나면 409 already_text(일을 만들지 않음)
+    diag: () => ({ record_file_id: A.recFile }),
+    admin: () => ({ diagnosis_id: A.diag, mode: "admin" }),
+    parent: () => ({ diagnosis_id: A.diag, mode: "parent" }),
+  };
+  for (const p of TABLE.paths as J[]) for (const [col, want] of Object.entries(p.expect as Record<string, string>)) {
+    const got = await call({ action: p.action, token: T[col], ws: "weiz", ...B[p.body]() });
+    const blocked = got.status === 401 || got.status === 403;
+    res.push({ action: `${p.action}[${p.path}]`, col, want, status: got.status, said: `${blocked ? "막힘" : "열림"}(${got.status}${got.json.code ? " " + got.json.code : ""})`, ok: want === "막힘" ? blocked : !blocked, measured: true });
+  }
+}});
+
+// 학생 링크 동작의 열쇠(묶음 4, 표의 linkCases): 링크 없음 · 틀린 링크 · 기한 지난 링크는 404 link_closed, 맞는 링크는 열림
+Deno.test({ name: `표 묶음 ${BATCH}: 학생 링크 열쇠`, ignore: BATCH !== 4, ...opts, fn: async () => {
+  const good = adm.A.link as string;
+  const wrong = good.slice(0, -1) + (good.endsWith("a") ? "b" : "a");
+  const pub = (TABLE.rows as J[]).filter((r) => r.batch === 4 && r.who === "public");
+  const bodyOf = async (name: string): Promise<J> => adm.BODY[name] ? await adm.BODY[name]() : { link: good };
+  const run = async (c: J, link: string | undefined) => {
+    for (const r of pub) {
+      const b = { ...(await bodyOf(r.action)) };
+      if (link === undefined) delete b.link; else b.link = link;
+      const got = await call({ action: r.action, token: "", ws: "weiz", ...b });
+      const closedOk = got.status === 404 && got.json.code === "link_closed";
+      const ok = c.id === "good" ? got.status !== 401 && got.status !== 403 && got.json.code !== "link_closed" : closedOk;
+      res.push({ action: `${r.action}[${c.label}]`, col: "link", want: c.expect, status: got.status, said: `${got.status}${got.json.code ? " " + got.json.code : ""}`, ok, measured: true });
+    }
+  };
+  for (const c of TABLE.linkCases as J[]) {
+    if (c.id === "expired") {
+      // 시험 DB 의 이 가상 학생 링크만 기한을 지난 것으로 바꿨다가 되돌린다
+      const h = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(good)))).map((x) => x.toString(16).padStart(2, "0")).join("");
+      const [x] = await sql`select id, expires_at from people.student_access where token_hash = ${h}`;
+      ok(x, "가상 학생 링크 줄");
+      await sql`update people.student_access set expires_at = now() - interval '1 minute' where id = ${x.id}`;
+      try { await run(c, good); } finally { await sql`update people.student_access set expires_at = ${x.expires_at} where id = ${x.id}`; }
+    } else await run(c, c.id === "none" ? undefined : c.id === "wrong" ? wrong : good);
   }
 }});
 

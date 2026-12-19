@@ -1,6 +1,7 @@
 // 내신 · 기출 분석 68동작의 '다른 센터' 칸을 재는 가상 자료와 요청 모양(항목 171 서버 권한 표 — tests/server/perm_table_test.ts 가 씀).
 //   tests/server/naesin_access_test.ts 의 같은 부분(요청 모양 SPECS · 준비 자료 · 가상 AI 분석 · 섞임 표지 · DB 지문)을 그대로 옮겨 왔다(그 시험은 고치지 않음).
 //   그 시험과 다른 점: 계정은 부르는 쪽(perm_table_test)이 만든다. 여기서는 원장 열쇠로 자료만 만든다.
+//   DB 지문은 원본보다 넓다: 입시 · AI · 수업 · 일정 스키마(admission · ai · class · calendar)도 본다(묶음 2~4 의 다른 센터 칸, 검사를 좁히지 않고 넓힘).
 // deno-lint-ignore-file no-explicit-any
 import { deepStrictEqual } from "node:assert";
 type J = Record<string, any>;
@@ -103,7 +104,7 @@ export function naesinWorld({ W, sql, C, store }: World) {
   const leaks = (r: R) => { const s = JSON.stringify(r.json); return MARK.filter((m) => s.includes(m)).concat(JSON.stringify(r.json.centers ?? []).includes(`"id":${C.A},`) ? ["이 센터 번호"] : []); };
   async function snapshot(): Promise<string> {
     const tabs = await sql`select table_schema as s, table_name as t from information_schema.tables
-                           where table_type = 'BASE TABLE' and (table_schema in ('assess', 'exam_analysis', 'org', 'people') or (table_schema = 'core' and table_name not in ('sessions', 'users')))
+                           where table_type = 'BASE TABLE' and (table_schema in ('assess', 'exam_analysis', 'org', 'people', 'admission', 'ai', 'class', 'calendar') or (table_schema = 'core' and table_name not in ('sessions', 'users')))
                            order by 1, 2`;
     const out: string[] = [];
     for (const { s, t } of tabs) {

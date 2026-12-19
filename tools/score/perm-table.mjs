@@ -82,7 +82,7 @@ function helpersOf(path) {
 const centerish = (s, path) => CENTER_RE.test(s) || [...helpersOf(path)].some((n) => new RegExp(`\\b${n}\\(`).test(s));
 
 function expect(who, col, center) {
-  if (who === "public") return "열림";
+  if (who === "public") return col.id === "oc" ? "열림(계정을 보지 않음 — 학생 링크가 열쇠)" : "열림";
   if (who === "user") return col.id === "pend" ? "막힘" : "열림";
   if (who === "owner") return col.id === "own" ? "열림" : "막힘";
   const m = /^area:([^:]+):(\w+)$/.exec(who);
@@ -135,6 +135,25 @@ readFileSync(resolve(ROOT, SPEC_FILE), "utf8").split(/\r?\n/).forEach((l, i) => 
   if (x) specSay.set(x[1], { need: x[2], scope: x[3], line: i + 1 });
 });
 
+// 선언(who)보다 문서가 더 좁게 적은 곳 — 문서 글을 기대값으로(첫 벌을 덮어씀, 표에 'override' 로 남김)
+const OVERRIDE = {
+  // docs/인수인계/52_6단계_입시과학고_원본대조표.md:288 D-2 '입력 = 올리기 + 글자로 바꾸기, 관리 = 진단' — 빈 요청은 진단 길(diagnose 가 false 가 아니면)
+  admDiagStart: { ed: "막힘(빈 요청 = 진단 길 · 문서 52:288 D-2 관리만)" },
+};
+// 한 동작 안에서 입력에 따라 단계가 갈리는 길(묶음 4). 기대값은 문서 글
+const PATHS = [
+  { action: "admDiagStart", path: "글자로 바꾸기(diagnose:false)", body: "text", doc: "docs/인수인계/52_6단계_입시과학고_원본대조표.md:288 D-2", expect: { ed: "열림", vw: "막힘" } },
+  { action: "admDiagStart", path: "진단(diagnose 빈 값)", body: "diag", doc: "docs/인수인계/52_6단계_입시과학고_원본대조표.md:288 D-2", expect: { ed: "막힘", adm: "열림" } },
+  { action: "admReport", path: "관리자용 진단지(mode admin)", body: "admin", doc: "docs/인수인계/52_6단계_입시과학고_원본대조표.md:307 R-2", expect: { vw: "막힘", ed: "막힘", adm: "열림" } },
+  { action: "admReport", path: "학부모용 진단지(mode parent)", body: "parent", doc: "docs/인수인계/52_6단계_입시과학고_원본대조표.md:306 R-1(역할별 보기 · 열람의 대조)", expect: { vw: "열림" } },
+];
+// 학생 링크 동작(누구나 · 계정을 보지 않음)의 열쇠 = 링크. 세 경우 모두 막힘(lib/admission_studentlink.ts studentAccess — 404 link_closed)
+const LINKCASES = [
+  { id: "none", label: "링크 없음", expect: "막힘(404 link_closed)" },
+  { id: "wrong", label: "모양은 맞고 값이 틀린 링크", expect: "막힘(404 link_closed)" },
+  { id: "expired", label: "기한이 지난 링크", expect: "막힘(404 link_closed)" },
+  { id: "good", label: "맞는 링크(대조)", expect: "열림" },
+];
 const rows = [];
 for (const a of [...tg.actions].sort((x, y) => x.name.localeCompare(y.name))) {
   const s = seg(a.name, a.src);
@@ -161,7 +180,8 @@ for (const a of [...tg.actions].sort((x, y) => x.name.localeCompare(y.name))) {
   if (uc === false && center) diffs.push(`영역이 센터를 안 씀(core.workspace_areas.uses_centers = false) · 코드 정의 구간에 센터가 나옴(센터 칸을 읽기만 하는지 볼 것)`);
   rows.push({
     action: a.name, who: a.who, mod: a.mod, src: a.src, fields: a.fields, batch: batchOf(a.mod, s), center: centerAny, centerCode: center, spec: sp ? `${SPEC_FILE}:${sp.line} ${sp.need}/${sp.scope}` : null,
-    expect: Object.fromEntries(COLS.map((c) => [c.id, expect(a.who, c, centerAny)])),
+    expect: Object.fromEntries(COLS.map((c) => [c.id, OVERRIDE[a.name]?.[c.id] ?? expect(a.who, c, centerAny)])),
+    override: OVERRIDE[a.name] ?? null,
     docs: says.map((d) => `${d.doc}:${d.line} ${d.text}`), diffs,
   });
 }
@@ -181,7 +201,7 @@ const TEACH = [
   ["reportTextSave", "docs/실전특강화면_서버.md:36 · 84"], ["currSave", "docs/실전특강화면_서버.md:42"], ["rosterSave", "docs/실전특강화면_서버.md:44 · 56"],
   ["slotCellSave", "docs/실전특강화면_서버.md:68"], ["sessionCellSave", "docs/실전특강화면_서버.md:68"],
 ].map(([action, doc]) => ({ action, doc, expect: { own: "열림", other: "막힘(403 not_mine)", ed: "열림" } }));
-const out = { made: "node tools/score/perm-table.mjs <targets.json>", targetsCommit: tg.commit, cols: COLS, rows, subs: SUBS, teach: TEACH };
+const out = { made: "node tools/score/perm-table.mjs <targets.json>", targetsCommit: tg.commit, cols: COLS, rows, subs: SUBS, teach: TEACH, paths: PATHS, override: OVERRIDE, linkCases: LINKCASES };
 writeFileSync(resolve(ROOT, "docs/점수/권한표.json"), JSON.stringify(out, null, 1) + "\n");
 
 const BATCHES = [[1, "작업공간 A 내신(성적 · 기출 분석) · 학생"], [2, "실전특강(수업 · 성적 실전특강)"], [3, "모의고사"], [4, "작업공간 A 입시"]];
@@ -210,6 +230,11 @@ for (const [b, label] of BATCHES) {
   if (b === 2) md.push("### 묶음 2 — 담당 강사 자기 칸(문서 글이 기대값)", "",
     "| 동작 | 담당 강사 · 자기 칸 | 담당 강사 · 남의 칸 | 강사 연결 없는 편집 · 그 남의 칸(대조) | 문서 |", "|---|---|---|---|---|",
     ...TEACH.map((x) => `| ${x.action} | ${x.expect.own} | ${x.expect.other} | ${x.expect.ed} | ${x.doc} |`), "");
+  if (b === 4) md.push("### 묶음 4 — 입력에 따라 단계가 갈리는 길(문서 글이 기대값)", "",
+    "| 동작 · 길 | 열람 | 입력 | 관리 | 문서 |", "|---|---|---|---|---|",
+    ...PATHS.map((x) => `| ${x.action} · ${x.path} | ${x.expect.vw ?? "안 잼"} | ${x.expect.ed ?? "안 잼"} | ${x.expect.adm ?? "안 잼"} | ${x.doc} |`), "",
+    "- 학생 링크 동작(누구나, " + rows.filter((r) => r.batch === 4 && r.who === "public").map((r) => r.action).join(" · ") + ")의 열쇠 검사: " + LINKCASES.map((c) => `${c.label} → ${c.expect}`).join(" · ") + "(lib/admission_studentlink.ts studentAccess)", "",
+    "- 선언보다 문서가 좁은 칸(표 값을 문서 글로 덮음): " + Object.entries(OVERRIDE).map(([k, v]) => `${k} ${JSON.stringify(v)}`).join(" · "), "");
   md.push(`### 문서와 다른 곳(묶음 ${b})`, "",
     ...(br.some((r) => r.diffs.length) ? br.filter((r) => r.diffs.length).flatMap((r) => r.diffs.map((d) => `- ${r.action}: ${d.replace(/\|/g, "/")}`)) : ["- 없음"]), "",
     `- 문서에 권한 글이 없는 동작: ${br.filter((r) => !r.docs.length).map((r) => r.action).join(" · ") || "없음"}`, "");
