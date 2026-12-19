@@ -58,11 +58,11 @@ test("준비: 과정·학기·과목 둘·반 둘·주차 둘(수학 줄)·수�
   }
 });
 
-test("옛 주소 input/<회차>/<반> → 그 회차가 든 주 · 그 반 · 그 칸 과목의 [이번 주] 보기", async ({ page }) => {
+test("옛 주소 input/<회차>/<반> → 그 회차가 든 주 · 그 반 · 그 칸 과목의 [주간 입력] 보기", async ({ page }) => {
   await owner(page, `input/${S.s2}/${S.B}`);
   await expect.poll(() => hash(page), LOAD).toBe(`#/weiz/class/${S.term}/week/now/${S.B}/${S.phy}/${S.w2}`);
   await expect(page.locator("main h1")).toHaveText("주간 기록");
-  await expect(page.locator(".head .cond").getByRole("tab", { name: "이번 주", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator(".head .cond").getByRole("tab", { name: "주간 입력", exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByLabel("가상세찬 출결", { exact: true })).toBeVisible(LOAD);
   await expect(page.getByLabel("가상하나 출결", { exact: true })).toHaveCount(0); // 다른 반 학생은 없음
 });

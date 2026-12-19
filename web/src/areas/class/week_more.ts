@@ -64,8 +64,8 @@ export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
       return html`<td class="c"><input type="checkbox" .checked=${live(on)} ?disabled=${dis} style=${mark(key)} aria-label=${lab} data-k=${key} data-gr=${ri} data-gc=${j}
         @keydown=${(e: KeyboardEvent) => gridMove(e, ri, j)} @change=${(e: Event) => go1(f === "book" ? String((e.target as HTMLInputElement).checked) : (e.target as HTMLInputElement).checked ? "1" : "")}></td>`;
     }
-    const opts: [string, string][] = f === "att" ? [["", "출석"], ["지각", "지각"], ["결석", "결석"]] : (f === "hw" ? ["", "A", "B", "C", "D"] : ["", "A", "B", "C"]).map((o) => [o, o || "—"]);
-    const cur = shown(key, f === "att" && v === "출석" ? "" : v);
+    const opts: [string, string][] = f === "att" ? [["", "—"], ["출석", "출석"], ["지각", "지각"], ["결석", "결석"]] : (f === "hw" ? ["", "A", "B", "C", "D"] : ["", "A", "B", "C"]).map((o) => [o, o || "—"]);
+    const cur = shown(key, v == null ? "" : String(v));
     return html`<td class="inp sel3"><select .value=${live(cur)} ?disabled=${dis} style=${mark(key)} aria-label=${lab} data-k=${key} data-gr=${ri} data-gc=${j}
       @keydown=${(e: KeyboardEvent) => gridMove(e, ri, j)} @change=${(e: Event) => go1((e.target as HTMLSelectElement).value)}>${opts.map(([o, l]) => html`<option value=${o} ?selected=${cur === o}>${l}</option>`)}</select></td>`;
   };

@@ -133,6 +133,12 @@ function weeklyCards(W: WeeklyW): Card[] {
     { ...wk("weekly_focus", "집중관리 학생", W?.focus.n ?? 0, W ? ` · 미조치 ${W.focus.pend}` : "", "focus", !!W?.mine), unit: "명" },
   ];
 }
+/** 진행 판의 실전특강 이번 주 입력 한 칸 — homeData(늦추지 않을 때)·homeWeekly 가 같은 함수로 만든다.
+ *  판 '남은'은 이번 주 수업 칸 전체(오늘 뒤 포함), 할 일 '미입력'은 오늘까지 지난 수업 — 덧글에 '오늘 뒤 수업 포함'(총괄 12-19 H5) */
+function weeklyProg(W: NonNullable<WeeklyW>): Prog {
+  return { key: "weekly", label: "실전특강 이번 주 입력", done: W.week.done, total: W.week.total, unit: "칸", basis: W.week.total > 0 ? "오늘 뒤 수업 포함" : undefined,
+    note: [`${W.week.mon.slice(5)}~${W.week.sun.slice(5)}`, W.week.total > 0 ? "오늘 뒤 수업 포함" : "", left(W.week.done, W.week.total, "칸", "아직 입력 없음") || "이번 주 수업 없음"].filter(Boolean).join(" · "), go: W.go("status") };
+}
 /** 실전특강 할 일(미입력·경보·집중관리 미조치). view = 입력 권한이 없으면 보기만(homeData 의 규칙과 같음) */
 function weeklyTodos(W: WeeklyW, canEdit: boolean): Todo[] {
   const out: Todo[] = [];
@@ -323,8 +329,7 @@ export default [
       const noFile = adm ? adm.all - adm.done - adm.n : 0, aBasis = noFile > 0 && adm && adm.done < adm.all ? "생기부 없는 학생 포함" : "";
       if (adm) progress.push({ key: "admission", label: "생기부 진단", done: adm.done, total: adm.all, unit: "명", basis: aBasis || undefined,
         note: [left(adm.done, adm.all, "명", "아직 진단 없음") || "관리 중인 학생 없음", aBasis].filter(Boolean).join(" · "), go: { menu: "admission", screen: "list" } });
-      if (W) progress.push({ key: "weekly", label: "실전특강 이번 주 입력", done: W.week.done, total: W.week.total, unit: "칸", basis: W.week.total > 0 ? "오늘 뒤 수업 포함" : undefined,
-        note: [`${W.week.mon.slice(5)}~${W.week.sun.slice(5)}`, W.week.total > 0 ? "오늘 뒤 수업 포함" : "", left(W.week.done, W.week.total, "칸", "아직 입력 없음") || "이번 주 수업 없음"].filter(Boolean).join(" · "), go: W.go("status") });
+      if (W) progress.push(weeklyProg(W)); // 늦춘 홈(defer)은 homeWeekly 가 이 칸을 준다(진행 판 맨 뒤)
       const cards: Card[] = [];
       // 4장 자르기는 할 일로 옮겨 그리는 카드(승인 대기 · 실전특강 셋 · 입시 — 화면 view.ts TODO_CARD)를 빼고 센다(항목 117 총괄 결정 msg_b381a217f346 — 전에는
       //   원장만 승인 대기가 한 자리를 먹어 모의고사 카드가 잘렸다: 계정에 따라 남는 카드가 달라짐). 할 일 카드는 자르지 않고 그대로 둔다
@@ -358,9 +363,9 @@ export default [
       const ws = str(body.ws, 20);
       if (!ws || !(await tx`select 1 from core.workspaces where id = ${ws}`).length) fail("없는 작업공간입니다.", 404, "not_found");
       const A = await menuAreas(tx, me, ws, ["scores_weekly"]);
-      if (!A.scores_weekly) return { ok: true, ws, cards: [], todos: [] };
+      if (!A.scores_weekly) return { ok: true, ws, cards: [], todos: [], progress: [] };
       const W = await weekly(tx, ws, me, A.scores_weekly, todayKST());
-      return { ok: true, ws, cards: weeklyCards(W), todos: weeklyTodos(W, ROLE_RANK[A.scores_weekly.role] >= ROLE_RANK.editor) };
+      return { ok: true, ws, cards: weeklyCards(W), todos: weeklyTodos(W, ROLE_RANK[A.scores_weekly.role] >= ROLE_RANK.editor), progress: W ? [weeklyProg(W)] : [] };
     },
   }),
 ];

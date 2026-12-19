@@ -29,7 +29,7 @@ export interface Status { weeks: Wk[]; cols: { class_id: number; subject_id: num
 /** 칸 이름(화면에 보이는 말). 적극성 등급(act_g)은 '수업 참여'로 적는다 — 사이트 글 검사(tools/ui-check.mjs)가 '적극성'을 막음(일부러 다름, PR 글에 적음) */
 export const KO: Record<Field, string> = { att: "출결", book: "교재 미지참", beh: "태도 지적", nt: "노트 미흡", hw: "과제", act_g: "수업 참여" };
 export const ITEMS: [Item, string][] = [["att", "출결"], ["book", "교재"], ["beh", "태도"], ["hw", "과제"], ["act_g", "수업 참여"], ["review", "복습 테스트"]];
-export const VIEWS = [["now", "이번 주"], ["item", "항목별"], ["fill", "입력 현황"]] as const;
+export const VIEWS = [["now", "주간 입력"], ["item", "항목별"], ["fill", "입력 현황"]] as const;
 export type View = typeof VIEWS[number][0];
 
 export const W = { skey: "", st: null as Status | null, serr: "", key: "", sheet: null as Sheet | null, err: "", gkey: "", grid: null as Grid | null, gerr: "", saved: "", pf: "hw" as Field, pt: "", pmsg: "" };

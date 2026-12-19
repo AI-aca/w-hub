@@ -541,7 +541,8 @@ const homeWeekly = async (u: string, ws = "weiz") => ok200(await call({ action: 
 function merged(h: J, w: J): J {
   const cards = (h.cards as J[]).map((c) => c.defer ? (w.cards as J[]).find((x) => x.key === c.key) ?? c : c);
   const t = h.todos as J[], at = t.length && t[0].key === "pending" ? 1 : 0;
-  return { ...h, cards, todos: [...t.slice(0, at), ...(w.todos as J[]), ...t.slice(at)] };
+  // 진행 판의 실전특강 칸은 맨 뒤(공용 틀 홈 — 내신 · 생기부 진단 · 실전특강 차례)
+  return { ...h, cards, todos: [...t.slice(0, at), ...(w.todos as J[]), ...t.slice(at)], progress: [...(h.progress as J[]), ...(w.progress as J[])] };
 }
 const WK = ["weekly_missing", "weekly_alerts", "weekly_focus"];
 
