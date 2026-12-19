@@ -3,7 +3,7 @@
 // 이력이 '지금 반'(enrollments.class_id)과 어긋나지 않게: 새 줄은 그 학생의 마지막 같은 갈래 줄(반 바뀜 / 휴회·복귀) 날짜보다 앞설 수 없고, 오늘보다 뒤일 수 없다.
 //   (가운데에 끼우면 뒤 줄의 '옛 반'이 틀린 말이 되고, 앞날 줄이면 지금 반이 아직 오지 않은 반이 된다)
 import type { Tx } from "./db.ts";
-import { type MoveRow, MOVE_KINDS } from "./class_on.ts";
+import { liveMoves, type MoveRow, MOVE_KINDS } from "./class_on.ts";
 import { kstToday } from "./week_score.ts";
 import { fail } from "./util.ts";
 
@@ -22,7 +22,8 @@ export async function movesOf(tx: Tx, courseId: number, studentId: string): Prom
 export function moveDateOk(moves: MoveRow[], kind: MoveKind, date: string, today = kstToday()): void {
   if (date > today) fail("오늘 뒤 날짜로는 적을 수 없습니다. 그날이 되면 적으세요.");
   const pause = PAUSE.has(kind);
-  const last = moves.filter((m) => PAUSE.has(m.kind) === pause).at(-1);
+  // 반 바뀜 줄은 바로잡음으로 없던 것이 된 두 줄을 빼고 본다(liveMoves) — 잘못 옮긴 줄을 바로잡은 뒤 옮긴 날짜를 지난 날짜로 다시 적을 수 있게(총괄 결정 msg_1c12b0de1a7e)
+  const last = (pause ? moves : liveMoves(moves)).filter((m) => PAUSE.has(m.kind) === pause).at(-1);
   if (last && date < last.on_date) {
     fail(`이 학생의 마지막 ${pause ? "휴회·복귀" : "반 이동"}(${last.on_date}) 전 날짜로는 적을 수 없습니다.`, 400, "move_order");
   }
