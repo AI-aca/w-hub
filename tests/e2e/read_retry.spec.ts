@@ -138,7 +138,7 @@ test("내신 성적 시작: 기억한 센터·과목이 있으면 naesinPick 은
   await expect(page.locator("main .head")).toBeVisible();
   await page.waitForTimeout(1500); // 처음 들어옴: 기억한 고름이 없으면 두 번(목록 → 고른 센터의 기록 점)
   // 기억은 사람이 고른 것만(shell/naesin.ts pick → savePick): 지금 과목을 한 번 눌러 이 브라우저에 기억시킴
-  await page.getByRole("group", { name: "과목" }).locator("button[aria-pressed=true]").click();
+  { const sub = page.getByRole("combobox", { name: "과목" }); await sub.selectOption(await sub.inputValue()); } // 과목은 고르는 칸(같은 값을 다시 골라도 change)
   await page.waitForTimeout(500);
   calls.length = 0;
   await page.reload();
@@ -157,7 +157,7 @@ test("내신 기출 분석 시작: 기억한 센터·과목이 있으면 naesinP
   await expect(page.locator("main .head")).toBeVisible();
   await page.waitForTimeout(1500); // 처음 들어옴: 기억한 고름이 없으면 두 번(목록 → 고른 센터의 기록 표시)
   // 기억은 사람이 고른 것만(shell/naesin.ts — 저절로 고른 센터·과목은 저장하지 않음): 지금 과목을 한 번 눌러 이 브라우저에 기억시킴
-  await page.getByRole("group", { name: "과목" }).locator("button[aria-pressed=true]").click();
+  { const sub = page.getByRole("combobox", { name: "과목" }); await sub.selectOption(await sub.inputValue()); } // 과목은 고르는 칸(같은 값을 다시 골라도 change)
   await page.waitForTimeout(500);
   calls.length = 0;
   await page.reload();
