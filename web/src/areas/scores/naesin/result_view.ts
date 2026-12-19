@@ -13,9 +13,13 @@ import { scoreSummary } from "./summary";
 const CENTER_I = CHART_N - 1, CENTER_DASH = "6 4";
 const tone = (t: string) => (t === "full" ? "nr-s100" : t === "p90" ? "nr-s90" : "");
 
-/** 원형 그래프(점수 범위 5구간 — 조각마다 한 가지 색, 무늬 없음). 범위 · 인원은 아래 표(bandTable) */
-export function donut(bands: [string, number][]): TemplateResult {
-  return html`<div class="nr-donut"><svg viewBox="0 0 42 42" width="190" height="190" role="img" aria-label=${`점수 범위 분포: ${bands.map(([b, c]) => `${b} ${c}명`).join(", ")}`}>${donutSegs(bands.map(([, c]) => c))}</svg></div>`;
+/** 점수 범위 색(만점 · 90점대 · 80점대 · 70점대 · 70점 미만): 남색 한 계열, 점수가 높을수록 진하고 70점 미만만 옅은 회색 — 그래프 조각 · 표 왼쪽 띠 · 막대가 같은 색(총괄 msg_5a3b30ffffed) */
+const BAND_C = ["var(--brand-deep)", "var(--brand)", "var(--info)", "var(--chart-3)", "var(--brand-line)"];
+const bandColor = (i: number) => BAND_C[Math.min(i, BAND_C.length - 1)];
+
+/** 원형 그래프(점수 범위 5구간 — 무늬 없음) · 가운데 응시 인원. 범위 · 인원은 아래 표(bandTable) */
+export function donut(bands: [string, number][], n: number): TemplateResult {
+  return html`<div class="nr-donut"><svg viewBox="0 0 42 42" width="190" height="190" role="img" aria-label=${`점수 범위 분포(응시 ${n}명): ${bands.map(([b, c]) => `${b} ${c}명`).join(", ")}`}>${donutSegs(bands.map(([, c]) => c), { color: bandColor })}</svg><div class="nr-donut-mid" aria-hidden="true"><span>응시</span><b>${n}명</b></div></div>`;
 }
 
 /** 꺾은선 그래프(여러 선). y 는 0~100 점수 눈금 */
@@ -48,14 +52,14 @@ export function statsBody(v: StatsView, st: Stat, admin: boolean, redraw: () => 
     ${duo([
       card("학교·학년별", table(["학교", "학년", "응시", "평균", "만점", "90점 이상"], v.bySchool, "기록이 없습니다", { keys: ["학교", "응시", "평균"], redraw })),
       ...(admin ? [card("담당자별", table(["담당자", "응시", "평균", "만점", "90점 이상"], v.byTeacher, "", { keys: ["담당자", "응시", "평균"], redraw }))] : []),
-    ], html`<div class="card" data-chart-box><div class="ch"><h3>점수 범위 분포</h3></div>${st.n ? html`<div class="cb nr-donut-c">${donut(v.bands)}</div><div class="cb flush">${bandTable(v.bands, st.n)}</div>` : html`<div class="cb"><div class="note">응시 인원이 없습니다</div></div>`}</div>`, "6+6")}`;
+    ], html`<div class="card" data-chart-box><div class="ch"><h3>점수 범위 분포</h3></div>${st.n ? html`<div class="cb nr-donut-c">${donut(v.bands, st.n)}</div><div class="cb flush">${bandTable(v.bands, st.n)}</div>` : html`<div class="cb"><div class="note">응시 인원이 없습니다</div></div>`}</div>`, "6+6")}`;
 }
 
 /** 점수 범위 표: 범위(칸 왼쪽 띠 = 그래프 조각과 같은 색, 무늬 없음) · 인원 · 비율(한 칸에 % 와 가로 막대 — 막대 이름에 같은 값, 총괄 결정 msg_d8f5e1eff423) */
 function bandTable(bands: [string, number][], n: number): TemplateResult {
   return html`<div class="tbox"><table class="t nr-tbl nr-band"><thead><tr><th>범위</th><th>인원</th><th>비율</th></tr></thead>
-    <tbody>${bands.map(([b, c], i) => html`<tr><td class="c nr-sw" style=${`--sw:${chartColor(i)}`}>${b}</td><td class="c">${c}</td>
-      <td class="c"><div class="nr-rate"><span>${pc(c, n)}</span><svg viewBox="0 0 160 8" width="160" height="8" preserveAspectRatio="none" role="img" aria-label=${`비율 ${pc(c, n)}`}><rect width="160" height="8" rx="4" style="fill:var(--line2)"></rect><rect width=${n ? Math.round((c / n) * 160) : 0} height="8" rx="4" style=${`fill:${chartColor(i)}`}></rect></svg></div></td></tr>`)}</tbody></table></div>`;
+    <tbody>${bands.map(([b, c], i) => html`<tr><td class="c nr-sw" style=${`--sw:${bandColor(i)}`}>${b}</td><td class="c">${c}</td>
+      <td class="c"><div class="nr-rate"><span>${pc(c, n)}</span><svg viewBox="0 0 160 8" width="160" height="8" preserveAspectRatio="none" role="img" aria-label=${`비율 ${pc(c, n)}`}><rect width="160" height="8" rx="4" style="fill:var(--line2)"></rect><rect width=${n ? Math.round((c / n) * 160) : 0} height="8" rx="4" style=${`fill:${bandColor(i)}`}></rect></svg></div></td></tr>`)}</tbody></table></div>`;
 }
 
 /** 표 하나(첫 칸 왼쪽 맞춤). 줄이 없으면 empty 글(빈 글이면 빈 표) */
