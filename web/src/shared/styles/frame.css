@@ -136,7 +136,7 @@ main.main>:is(.head,.content){max-width:calc(1680px + 2 * var(--sp-6));box-sizin
 .cb{padding:var(--sp-4)}
 
 /* ── 목록 표(table.t): 표 상자와 줄은 본문 폭 끝까지. 칸은 모두 내용 폭이고 칸 사이 글자 간격은 넓은 화면 48px(양쪽 24) · 좁은 화면 32px —
-   검사 상한 96px(총괄 결정). 남는 폭은 마지막 칸 오른쪽 빈 칸(tr::after) 하나에 모은다. 긴 글 칸(data-wrap)이 있는 표는 그 칸이 남는 폭을 받는다.
+   남는 폭은 칸마다 고르게 나눈다(shell/table_fit.ts — 총괄 결정 msg_03985a4c924e 2, 나눈 뒤 간격이 192px 넘으면 점수표가 "칸이 적은 표"로 잡음). 1px 아래 나머지만 마지막 칸 오른쪽 빈 칸(tr::after). 긴 글 칸(data-wrap)이 있는 표는 그 칸이 남는 폭을 받는다.
    줄의 할 일 칸(act — 단추·링크)은 칸 왼쪽에서 시작해 줄마다 단추·링크 자리가 세로로 맞는다. 한 칸에는 한 가지 종류(누르는 것이 둘 이상이고 줄마다 조합이 다르면 칸을 가른다).
    머리는 한 줄(낱말 가운데서 꺾지 않음) · 흰 바탕 · 13px 굵은 흐린 글자 · 아래 가는 선. 머리 42 · 줄 높이 46 · 줄 사이 옅은 선.
    맞춤은 하나: 머리와 칸 모두 가운데(원장님 12-14 '표는 가운데 정렬이 기본'). 긴 글 칸(메모·안내, data-wrap)만 왼쪽. 숫자는 자릿수 맞춤.
@@ -153,7 +153,7 @@ main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) tr::after{c
 main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) thead tr::after{border-bottom-color:var(--line);position:sticky;top:0;background:var(--th-plain)} /* 머리 줄 끝 빈 칸도 머리 칸과 같이 붙음(안 붙으면 굴릴 때 그 자리로 표 줄이 보임 — 총괄 판정 075838 2 오른쪽 위 흰 조각) */
 main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) tbody tr:last-child::after{border-bottom:0}
 main table.t tbody tr.click:hover::after{background:var(--tr-hover)}
-/* 넓은 화면: 양쪽 24px. 남는 폭은 shell/table_fit.ts 가 칸 양옆 여백으로 나눔(칸 사이 글자 간격 96px 까지 — 넘는 폭만 오른쪽 빈 칸) */
+/* 넓은 화면: 양쪽 24px. 남는 폭은 shell/table_fit.ts 가 칸 양옆 여백으로 모두 고르게 나눔(간격 좁은 곳부터) */
 @media (min-width:768px){table.t :is(th,td){padding-left:var(--sp-5);padding-right:var(--sp-5)}}
 table.t :is(th,td).act{text-align:center}
 .card>.tbox:first-child>table.t thead th:first-child{border-top-left-radius:var(--r-l)}
