@@ -135,7 +135,16 @@ for (const a of [...tg.actions].sort((x, y) => x.name.localeCompare(y.name))) {
     docs: says.map((d) => `${d.doc}:${d.line} ${d.text}`), diffs,
   });
 }
-const out = { made: "node tools/score/perm-table.mjs <targets.json>", targetsCommit: tg.commit, cols: COLS, rows };
+// 응답 안 묶음마다 다른 영역 권한(학생 탭 조회 — 총괄 msg_8c969eba5be7 (2)). 기대값은 문서 글에서(코드 아님)
+//   열: sv = 학생 열람만 · sa = 학생 열람 + 그 영역 열람(모든 센터) · sc = 학생 열람(모든 센터) + 그 영역 열람(센터 2만). 대상 학생은 센터 1.
+//   없음 = 그 묶음 값이 null · 있음 = null 아님 · 줄 0 = 묶음은 있으나 이 센터 줄이 없음
+const SUBS = [
+  { action: "studentScores", part: "mock", area: "scores_mock", doc: "docs/학생화면_탭_조회.md:20", expect: { sv: "없음", sa: "있음" }, why: "성적·모의고사 열람이면 mock, 아니면 null(센터 글 없음 — sc 안 잼)" },
+  { action: "studentScores", part: "naesin", area: "scores_naesin", doc: "docs/학생화면_탭_조회.md:21", expect: { sv: "없음", sa: "있음 · 이 센터 줄 보임", sc: "있음 · 이 센터 줄 0" }, why: "성적·내신 열람. 줄은 그 계정이 내신 화면에서 고를 수 있는 센터 것만" },
+  { action: "studentClass", part: "courses", area: "class", doc: "docs/학생화면_탭_조회.md:22", expect: { sv: "없음", sa: "있음" }, why: "수업 열람 또는 성적·주말반 열람이면 courses, 둘 다 없으면 null(센터 글 없음 — sc 안 잼)" },
+  { action: "studentAdmission", part: "admission", area: "admission", doc: "docs/학생화면_탭_조회.md:24", expect: { sv: "없음", sa: "있음", sc: "없음" }, why: "입시 열람 + 입시 권한의 센터 범위 안(입시 화면과 같음). 작업공간 A만" },
+];
+const out = { made: "node tools/score/perm-table.mjs <targets.json>", targetsCommit: tg.commit, cols: COLS, rows, subs: SUBS };
 writeFileSync(resolve(ROOT, "docs/점수/권한표.json"), JSON.stringify(out, null, 1) + "\n");
 
 const b1 = rows.filter((r) => r.batch === 1);
@@ -154,6 +163,12 @@ const md = [
   "| 동작 | 코드 권한 | 센터 범위(코드/합침) | " + COLS.map((c) => c.label).join(" | ") + " | 문서 |",
   "|" + "---|".repeat(COLS.length + 4),
   ...b1.map((r) => `| ${r.action} | ${r.who.replace(/^area:/, "")} | ${r.centerCode ? "예" : "아니오"}/${r.center ? "예" : "아니오"} | ${COLS.map((c) => r.expect[c.id]).join(" | ")} | ${r.docs.length ? r.docs.map((d) => d.replace(/\|/g, "/")).join("<br>") : "없음"} |`),
+  "",
+  "## 묶음 1 — 학생 탭 조회의 묶음별 권한(문서 글이 기대값)",
+  "",
+  "| 동작.묶음 | 영역 | 학생 열람만 | 학생 열람 + 그 영역 열람 | 학생 열람 + 그 영역 열람(센터 2만) | 문서 |",
+  "|---|---|---|---|---|---|",
+  ...SUBS.map((x) => `| ${x.action}.${x.part} | ${x.area} | ${x.expect.sv ?? "안 잼"} | ${x.expect.sa ?? "안 잼"} | ${x.expect.sc ?? "안 잼"} | ${x.doc} ${x.why} |`),
   "",
   "## 문서와 다른 곳(묶음 1)",
   "",

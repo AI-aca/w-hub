@@ -1,17 +1,22 @@
 import "../local/guard_first.ts"; // 맨 앞: 시험 DB 지킴이(실서버에 닿지 않게)
-// 서버 권한 표(docs/점수/권한표.json — tools/score/perm-table.mjs 가 만듦)를 도는 검사(항목 171, 총괄 msg_cc23168edcd3).
-//   표의 동작 × 계정마다 화면을 거치지 않고 직접 부른다. 계정 열(원장 · 관리자 · 입력 · 열람 · 권한 없음 · 승인 대기 · 다른 작업공간)은
-//   권한 검사가 입력 읽기보다 먼저라(lib/registry.ts inTx) 작업공간만 주고 부른다:
+// 서버 권한 표(docs/점수/권한표.json — tools/score/perm-table.mjs 가 만듦)를 도는 검사(항목 171, 총괄 msg_cc23168edcd3 · msg_8c969eba5be7).
+//   표의 동작 × 계정마다 화면을 거치지 않고 직접 부른다.
+//   계정 7열(원장 · 관리자 · 입력 · 열람 · 권한 없음 · 승인 대기 · 다른 작업공간): 권한 검사가 입력 읽기보다 먼저라(lib/registry.ts inTx) 작업공간만 주고 부른다.
 //     막힘 = 401 · 403 이어야 함. 열림 = 401 · 403 이 아니어야 함(입력이 비어 400 이 나와도 권한은 지난 것).
-//   다른 센터 열은 이 센터(센터 1) 자료를 가리켜야 잴 수 있어, 요청 모양을 적은 동작만 잰다(BODY). 같은 요청을 이 센터 관리자(대조)가 부르면 막히지 않아야 함.
-//     적지 않은 동작은 '못 잼'(통과로 치지 않음). 내신 · 기출 분석의 다른 센터 경우는 tests/server/naesin_access_test.ts (다) 가 잰다.
+//   다른 센터 열(관리 · 센터 2만): 이 센터(센터 1) 자료를 가리키는 요청으로 부른다(STUDENT_BODY · 내신 · 기출 분석은 perm_world_naesin.ts 의 SPECS).
+//     센터 범위 동작: 막히거나(401 · 403 · 404), 열려도 이 센터 자료가 응답에 없고 DB 가 그대로여야 함. 센터 범위가 아닌 동작: 막히지 않고 섞임 없음.
+//     막혔어도 DB 가 바뀌면 아님. 같은 요청을 이 센터 관리자(대조)가 부르면 막히지 않아야 함(요청 모양이 맞아 막힌 것이 권한 때문임을 보임).
+//   학생 탭 조회의 묶음별 권한(표의 subs): 계정 셋(학생 열람만 · + 그 영역 열람 · + 그 영역 열람 센터 2만)으로 묶음 값이 null 인지 · 이 센터 줄이 있는지.
 //   돌리기(tests/server 에서, db_reset 뒤): deno test -A perm_table_test.ts   환경: PERM_BATCH(기본 1) · PERM_OUT(결과 jsonl, 없으면 안 씀)
 import { ok } from "node:assert";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
+import { serveHomepage } from "./fake_homepage.ts";
+import { FAKE_KEY, serveStorage } from "./fake_storage.ts";
 import { testPort } from "../local/ports.mjs";
+import { naesinWorld } from "./perm_world_naesin.ts";
 
-const JWKS_PORT = testPort("WHUB_TEST_JWKS_PORT", 8098);
+const JWKS_PORT = testPort("WHUB_TEST_JWKS_PORT", 8094);
 const DB_URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
 Deno.env.set("SUPABASE_DB_URL", DB_URL);
 Deno.env.set("WHUB_GOOGLE_JWKS_URL", `http://localhost:${JWKS_PORT}/certs`);
@@ -20,10 +25,17 @@ Deno.env.set("WHUB_GOOGLE_CLIENT_ID", TEST_CLIENT_ID);
 Deno.env.set("WHUB_OWNER_EMAILS", "owner@test.kr");
 Deno.env.set("WHUB_ALLOWED_ORIGINS", "https://ai-aca.github.io");
 const jwks = serveJwks(JWKS_PORT);
-// 바깥 AI 로는 나가지 않게(열린 계정이 빈 요청으로 불러도): 빈 결과
+// 내신 · 기출 분석 대조 계정이 200 을 받도록(naesin_access_test.ts 와 같은 가짜): 홈페이지 수신 · 저장소 · AI(밖으로 나가지 않음)
+const HP_SECRET = "perm-table-homepage-secret-0123456789abcdef";
+const homepage = serveHomepage(testPort("WHUB_TEST_HOMEPAGE_PORT", 8093), HP_SECRET);
+Deno.env.set("WHUB_HOMEPAGE_INGEST_URL", homepage.url);
+Deno.env.set("WHUB_HOMEPAGE_INGEST_SECRET", HP_SECRET);
+const store = serveStorage(testPort("WHUB_TEST_STORE_PORT", 8095));
+Deno.env.set("SUPABASE_URL", store.url);
+Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", FAKE_KEY);
 const realFetch = globalThis.fetch;
 globalThis.fetch = ((u: string | URL | Request, init?: RequestInit) => String(u instanceof Request ? u.url : u).startsWith("https://generativelanguage.googleapis.com/")
-  ? Promise.resolve(new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "{}" }] } }] }), { headers: { "content-type": "application/json" } }))
+  ? Promise.resolve(new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"fixes":[]}' }] } }] }), { headers: { "content-type": "application/json" } }))
   : realFetch(u, init)) as typeof fetch;
 const { handle } = await import("../../supabase/functions/api/handler.ts");
 const sql = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {} });
@@ -45,38 +57,45 @@ const TABLE = JSON.parse(await Deno.readTextFile(new URL("../../docs/점수/권�
 const BATCH = Number(Deno.env.get("PERM_BATCH") ?? "1");
 const OUT = Deno.env.get("PERM_OUT") ?? "";
 const ROWS = (TABLE.rows as J[]).filter((r) => r.batch === BATCH);
+const SUBS = BATCH === 1 ? (TABLE.subs as J[]) : [];
 const T: Record<string, string> = {}, C: Record<string, number> = {}, S: J = {};
+const W = (who: string, action: string, b: J = {}, ws = "weiz") => call({ action, token: T[who === "owner" ? "own" : who], ws, ...b });
+const world = naesinWorld({ W, sql, C, store });
 const MARK = "권한표가상학생"; // 이 센터(센터 1)에만 둔 가상 학생 이름 — 다른 센터 계정 응답에 보이면 섞인 것
+const leaks = (r: R) => world.leaks(r).concat(JSON.stringify(r.json).includes(MARK) ? [MARK] : []);
+/** 섞임으로 치지 않는 것(결정 근거): 선택 목록은 작업공간 모든 센터 공통(결정 Q-14 — naesin_access_test.ts 와 같음) */
+const COMMON: Record<string, string> = { anaCodes: "선택 목록은 작업공간 공통(결정 Q-14)" };
 
-/** 다른 센터 열의 요청 모양(이 센터 자료를 가리킴). judge 가 있으면 상태 말고 그것으로 막혔는지 가름 */
-const BODY: Record<string, { body: () => J; judge?: (r: R) => Promise<string> }> = {
-  studentGet: { body: () => ({ id: S.stu }) },
-  studentScores: { body: () => ({ id: S.stu }) },
-  studentClass: { body: () => ({ id: S.stu }) },
-  studentAdmission: { body: () => ({ id: S.stu }) },
-  studentSave: { body: () => ({ id: S.stu, ver: S.ver, name: MARK, center_id: C.A }) },
-  studentArchive: { body: () => ({ id: S.stu, archived: false }) },
-  studentTrackSave: { body: () => ({ student_id: S.stu, school_year: 2028, status: "active" }) },
-  // 여러 명 등록: 이 센터에 학생을 두려 하면 줄마다 실패여야 함(200 이어도) — 그 이름 학생이 생기지 않았는지로 가름
-  studentBulkSave: { body: () => ({ rows: [{ name: "권한표여럿", center_id: C.A }] }),
-    judge: async (r) => { const [{ n }] = await sql`select count(*)::int as n from people.students where name = '권한표여럿'`; if (n) { await sql`delete from people.students where name = '권한표여럿'`; } return n ? `열림(이 센터에 학생이 생김 · ${r.status})` : `막힘(${r.status})`; } },
-  // 목록: 열려 있되 이 센터 학생이 섞이지 않아야 함
-  studentList: { body: () => ({}), judge: (r) => Promise.resolve(r.status !== 200 ? `막힘(${r.status})` : JSON.stringify(r.json).includes(MARK) ? "섞임(이 센터 학생이 보임)" : "열림 · 섞임 없음") },
+/** 학생 동작의 다른 센터 요청 모양(이 센터 가상 학생을 가리킴). 내신 · 기출 분석은 world.SPECS */
+const STUDENT_BODY: Record<string, () => J> = {
+  studentGet: () => ({ id: S.stu }),
+  studentScores: () => ({ id: S.stu }),
+  studentClass: () => ({ id: S.stu }),
+  studentAdmission: () => ({ id: S.stu }),
+  studentSave: () => ({ id: S.stu, ver: S.ver, name: MARK, center_id: C.A }),
+  studentArchive: () => ({ id: S.stu, archived: false }),
+  studentTrackSave: () => ({ student_id: S.stu, school_year: 2028, status: "active" }),
+  studentBulkSave: () => ({ rows: [{ name: "권한표여럿", center_id: C.A }] }), // 이 센터에 학생을 두려 함 — 200 이어도 줄 실패 · DB 그대로여야 함
+  studentList: () => ({}), // 목록: 열리되 이 센터 학생이 섞이지 않아야 함
 };
 
-Deno.test({ name: "준비: 작업공간 A 영역 모두 켜기 · 계정 8종 · 이 센터 가상 학생", ...opts, fn: async () => {
+Deno.test({ name: "준비: 작업공간 A 영역 모두 켜기 · 계정 · 이 센터 가상 자료(학생 · 내신 · 기출 분석)", ...opts, fn: async () => {
   T.own = await login("owner@test.kr");
   const cs = (await call({ action: "me", token: T.own })).json.centers as J[];
   const wsc = (ws: string) => cs.filter((c) => c.workspace_id === ws);
-  C.A = wsc("weiz")[0]?.id; C.B = wsc("weiz")[1]?.id;
-  ok(C.A && C.B && wsc("yonsei")[0], "시험 DB 의 센터");
+  C.A = wsc("weiz")[0]?.id; C.B = wsc("weiz")[1]?.id; C.Y = wsc("yonsei")[0]?.id;
+  ok(C.A && C.B && C.Y, "시험 DB 의 센터");
   await sql`update core.workspace_areas set ready = true where workspace_id = 'weiz'`;
   const areas = (wsA: string) => sql`select area from core.workspace_areas where workspace_id = ${wsA}`.then((x) => x.map((r) => r.area as string));
   const A = await areas("weiz"), B = await areas("yonsei");
   const all = (ws: string, list: string[], role: string, cids: number[] | null = null) => list.map((area) => ({ workspace_id: ws, area, role, center_ids: cids }));
+  const m = (area: string, role: string, cids: number[] | null = null) => ({ workspace_id: "weiz", area, role, center_ids: cids });
   const acc: [string, J[]][] = [["adm", all("weiz", A, "admin")], ["ed", all("weiz", A, "editor")], ["vw", all("weiz", A, "viewer")], ["none", []],
-    ["pend", all("weiz", A, "admin")], ["oc", all("weiz", A, "admin", [C.B])], ["ows", all("yonsei", B, "admin")], ["ctl", all("weiz", A, "admin", [C.A])]];
+    ["pend", all("weiz", A, "admin")], ["oc", all("weiz", A, "admin", [C.B])], ["ows", all("yonsei", B, "admin")], ["ctl", all("weiz", A, "admin", [C.A])],
+    ["sv", [m("students", "viewer")]]];
+  for (const x of SUBS) acc.push([`sa-${x.area}`, [m("students", "viewer"), m(x.area, "viewer")]], [`sc-${x.area}`, [m("students", "viewer"), m(x.area, "viewer", [C.B])]]);
   for (const [u, ms] of acc) {
+    if (T[u]) continue;
     await login(`pt-${u}@test.kr`);
     const r = await call({ action: "userSave", token: T.own, email: `pt-${u}@test.kr`, status: "approved", memberships: ms });
     ok(r.status === 200, `${u} 계정 ${JSON.stringify(r.json)}`);
@@ -87,36 +106,77 @@ Deno.test({ name: "준비: 작업공간 A 영역 모두 켜기 · 계정 8종 ·
   const s = await call({ action: "studentSave", token: T.own, ws: "weiz", name: MARK, center_id: C.A, school_name: "가상중학교" });
   ok(s.status === 200, `가상 학생 ${JSON.stringify(s.json)}`);
   S.stu = s.json.id; S.ver = s.json.ver;
+  if (ROWS.some((r) => /^(naesin|analysis)\//.test(r.mod)) || SUBS.length) await world.setup();
 }});
 
 const ROLE_COLS = ["own", "adm", "ed", "vw", "none", "pend", "ows"];
 const res: J[] = [];
-Deno.test({ name: `표 묶음 ${BATCH}: 동작 × 계정`, ...opts, fn: async () => {
-  for (const r of ROWS) {
-    for (const c of ROLE_COLS) {
-      const want = r.expect[c] as string;
-      const got = await call({ action: r.action, token: T[c], ws: "weiz" });
-      const blocked = got.status === 401 || got.status === 403;
-      const okay = want === "막힘" ? blocked : want === "열림" ? !blocked : false;
-      res.push({ action: r.action, col: c, want, status: got.status, code: got.json.code ?? null, ok: okay, measured: want === "막힘" || want === "열림" });
-    }
-    // 다른 센터(+ 대조)
-    const want = r.expect.oc as string, b = BODY[r.action];
-    if (!b) { res.push({ action: r.action, col: "oc", want, ok: false, measured: false, why: r.mod.startsWith("students/") ? "요청 모양을 적지 않음" : "tests/server/naesin_access_test.ts (다) 가 잼" }); continue; }
-    const got = await call({ action: r.action, token: T.oc, ws: "weiz", ...b.body() });
-    const said = b.judge ? await b.judge(got) : (got.status === 403 || got.status === 404 || got.status === 401) ? `막힘(${got.status})` : `열림(${got.status})`;
-    // 센터 범위 동작: 막히거나(403 · 404), 열려도 이 센터 자료가 섞이지 않아야 함(judge 가 가름). 센터 범위가 아닌 동작: 막히지 않아야 함
-    const okay = want === "센터 자료 막힘 · 섞임 없음" ? /^막힘|^열림 · 섞임 없음/.test(said) : /^열림/.test(said) && !/섞임\(/.test(said);
-    const ctl = await call({ action: r.action, token: T.ctl, ws: "weiz", ...b.body() });
-    const ctlSaid = b.judge ? await b.judge(ctl) : `${ctl.status}`;
-    if (r.action === "studentArchive" || r.action === "studentSave") { const g = await call({ action: "studentGet", token: T.own, ws: "weiz", id: S.stu }); S.ver = g.json.student?.ver ?? S.ver; }
-    res.push({ action: r.action, col: "oc", want, status: got.status, said, ok: okay, measured: true, ctl: ctlSaid, ctlOk: b.judge ? !/^막힘/.test(ctlSaid) : !(ctl.status === 401 || ctl.status === 403 || ctl.status === 404) });
+Deno.test({ name: `표 묶음 ${BATCH}: 동작 × 계정 7열(작업공간만 주고 부름)`, ...opts, fn: async () => {
+  for (const r of ROWS) for (const c of ROLE_COLS) {
+    const want = r.expect[c] as string;
+    const got = await call({ action: r.action, token: T[c], ws: "weiz" });
+    const blocked = got.status === 401 || got.status === 403;
+    res.push({ action: r.action, col: c, want, status: got.status, code: got.json.code ?? null, ok: want === "막힘" ? blocked : want === "열림" ? !blocked : false, measured: want === "막힘" || want === "열림" });
   }
-  if (OUT) await Deno.writeTextFile(OUT, res.map((x) => JSON.stringify(x)).join("\n") + "\n");
-  const measured = res.filter((x) => x.measured), bad = measured.filter((x) => !x.ok || x.ctlOk === false), un = res.filter((x) => !x.measured);
-  console.log(`묶음 ${BATCH}: 동작 ${ROWS.length} · 칸 ${res.length} · 잰 칸 ${measured.length} · 맞음 ${measured.length - bad.length} · 아님 ${bad.length} · 못 잼 ${un.length}`);
-  for (const x of bad) console.log(`  아님 ${x.action} × ${x.col}: 기대 ${x.want} · 받음 ${x.status}${x.code ? " " + x.code : ""}${x.said ? " " + x.said : ""}${x.ctlOk === false ? ` · 대조 ${x.ctl}` : ""}`);
-  ok(bad.length === 0, `표와 다른 칸 ${bad.length}`);
 }});
 
-Deno.test({ name: "끝", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });
+Deno.test({ name: `표 묶음 ${BATCH}: 다른 센터 열(+ 이 센터 관리자 대조)`, ...opts, fn: async () => {
+  // 대조 계정이 바꾸는 차례가 있는 동작(지우기 → 되살리기 등)이라 내신 · 기출 분석은 SPECS 차례대로
+  const specs = new Map(world.SPECS.map((s) => [s.name, s]));
+  const order = [...world.SPECS.map((s) => s.name).filter((n) => ROWS.some((r) => r.action === n)), ...ROWS.map((r) => r.action).filter((n) => !specs.has(n))];
+  // 첫째 판: 다른 센터 계정만 전부(naesin_access_test.ts 처럼 대조 호출보다 먼저 — 대조가 띄운 AI 분석 작업이 뒤에서 DB 를 바꾸는 것과 섞이지 않게)
+  const diff = (a: string, b: string) => { const x = new Set(a.split("\n")); return b.split("\n").filter((l) => !x.has(l)).map((l) => l.split("=")[0]); };
+  const ocRes = new Map<string, J>();
+  for (const name of order) {
+    const r = ROWS.find((x) => x.action === name)!;
+    const want = r.expect.oc as string, sp = specs.get(name);
+    const mk = sp ? sp.body : STUDENT_BODY[name];
+    if (!mk) { ocRes.set(name, { action: name, col: "oc", want, ok: false, measured: false, why: "요청 모양을 적지 않음" }); continue; }
+    const body = await mk();
+    const before = await world.snapshot();
+    const [{ last }] = await sql`select coalesce(max(id), 0)::bigint as last from core.audit_log`;
+    const got = await call({ action: name, token: T.oc, ws: "weiz", ...body });
+    // 감사 기록(core.audit_log)은 부른 사람 자신의 기록이라 '이 센터 자료 바뀜'으로 치지 않는다. 대신 새 기록이 그 계정 것이고 이 센터 자료(표지 글자)를 담지 않았는지 본다
+    const logs = await sql`select email, detail::text as d from core.audit_log where id > ${last}`;
+    const badLog = logs.filter((l: J) => l.email !== "pt-oc@test.kr" || leaks({ status: 200, json: { d: l.d } }).length);
+    const ch = diff(before, await world.snapshot()).filter((t) => t !== "core.audit_log").concat(badLog.length ? [`core.audit_log(남의 기록 · 이 센터 자료 ${badLog.length})`] : []);
+    const lk = COMMON[name] ? [] : leaks(got);
+    const blocked = got.status === 401 || got.status === 403 || got.status === 404;
+    const said = `${blocked ? "막힘" : "열림"}(${got.status}${got.json.code ? " " + got.json.code : ""})${lk.length ? " 섞임:" + lk.join(",") : ""}${ch.length ? " DB 바뀜:" + ch.join(",") : ""}${COMMON[name] ? " — " + COMMON[name] : ""}`;
+    ocRes.set(name, { action: name, col: "oc", want, status: got.status, said, ok: !ch.length && !lk.length && (want === "열림" ? !blocked : true), measured: true });
+  }
+  // 둘째 판: 같은 요청을 대조 계정으로(SPECS 차례 — 지우기 → 되살리기 등)
+  for (const name of order) {
+    const sp = specs.get(name), mk = sp ? sp.body : STUDENT_BODY[name], o = ocRes.get(name)!;
+    if (!mk) { res.push(o); continue; }
+    const ctlTok = sp?.ctl === "owner" ? T.own : T.ctl;
+    const ctl = await call({ action: name, token: ctlTok, ws: "weiz", ...(await mk()) });
+    const ctlOk = sp?.retired ? ctl.status === 410 : ctl.status === 200;
+    if (name === "studentArchive" || name === "studentSave") { const g = await call({ action: "studentGet", token: T.own, ws: "weiz", id: S.stu }); S.ver = g.json.student?.ver ?? S.ver; }
+    if (name === "studentBulkSave") await sql`delete from people.students where name = '권한표여럿'`; // 대조가 만든 가상 학생
+    res.push({ ...o, ctl: `${sp?.ctl === "owner" ? "원장" : "이 센터 관리자"} ${ctl.status}${ctl.json.code ? " " + ctl.json.code : ""}`, ctlOk });
+  }
+}});
+
+Deno.test({ name: `표 묶음 ${BATCH}: 학생 탭 조회의 묶음별 권한`, ...opts, fn: async () => {
+  const sid = world.S.student ?? S.stu; // 이 센터 학생(내신 줄이 있는 학생)
+  for (const x of SUBS) for (const [col, tok] of [["sv", "sv"], ["sa", `sa-${x.area}`], ["sc", `sc-${x.area}`]] as const) {
+    const want = x.expect[col] as string | undefined;
+    if (!want) continue;
+    const got = await call({ action: x.action, token: T[tok], ws: "weiz", id: sid });
+    const v = got.json[x.part];
+    const rows = x.part === "naesin" && v ? (v.rows as J[]).length : null;
+    const said = got.status !== 200 ? `막힘(${got.status})` : v === null || v === undefined ? "없음" : rows === null ? "있음" : rows ? "있음 · 이 센터 줄 보임" : "있음 · 이 센터 줄 0";
+    res.push({ action: `${x.action}.${x.part}`, col, want, status: got.status, said, ok: said === want, measured: true });
+  }
+}});
+
+Deno.test({ name: `표 묶음 ${BATCH}: 결과`, ...opts, fn: async () => {
+  if (OUT) await Deno.writeTextFile(OUT, res.map((x) => JSON.stringify(x)).join("\n") + "\n");
+  const measured = res.filter((x) => x.measured), bad = measured.filter((x) => !x.ok || x.ctlOk === false), un = res.filter((x) => !x.measured);
+  console.log(`묶음 ${BATCH}: 동작 ${ROWS.length} · 칸 ${res.length}(묶음별 권한 ${res.filter((x) => x.action.includes(".")).length} 포함) · 잰 칸 ${measured.length} · 맞음 ${measured.length - bad.length} · 아님 ${bad.length} · 못 잼 ${un.length}`);
+  for (const x of bad) console.log(`  아님 ${x.action} × ${x.col}: 기대 ${x.want} · 받음 ${x.said ?? x.status}${x.code ? " " + x.code : ""}${x.ctlOk === false ? ` · 대조 ${x.ctl}` : ""}`);
+  for (const x of un) console.log(`  못 잼 ${x.action} × ${x.col}: ${x.why}`);
+  await sql.end(); await jwks.shutdown(); await homepage.close(); await store.close();
+  ok(bad.length === 0 && un.length === 0, `표와 다른 칸 ${bad.length} · 못 잰 칸 ${un.length}`);
+}});
