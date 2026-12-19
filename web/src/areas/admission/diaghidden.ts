@@ -6,6 +6,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api, ApiError } from "../../shared/core/api";
 import { ask, dtcell, errMsg, toast } from "../../shared/ui/ui";
+import { soleCenter } from "../../shared/ui/table";
 import { failHere } from "../../shared/ui/net";
 import { type App, can, centersOf } from "../../shell/app";
 import { D, L, label, type Reg } from "./state";
@@ -54,10 +55,10 @@ export function hiddenStudentsCard(app: App): TemplateResult {
     ${H.err ? failHere(H.err, () => { H.err = ""; void load(app); })
       : !H.rows ? html`<div class="loading">불러오는 중…</div>`
       : html`<div class="tbox"><table class="t" aria-label="숨긴 학생 목록">
-        <thead><tr><th>센터</th><th>학생</th><th>입시 학년도</th><th>숨긴 때</th><th></th></tr></thead><tbody>
-        ${H.rows.map((r) => html`<tr><td>${cn(r.center_id)}</td><td><b>${label(r)}</b>${st(r)}</td><td>${r.school_year}</td><td>${dtcell(r.hidden_at)}</td>
+        <thead><tr>${soleCenter() ? nothing : html`<th>센터</th>`}<th>학생</th><th>입시 학년도</th><th>숨긴 때</th><th></th></tr></thead><tbody>
+        ${H.rows.map((r) => html`<tr>${soleCenter() ? nothing : html`<td>${cn(r.center_id)}</td>`}<td><b>${label(r)}</b>${st(r)}</td><td>${r.school_year}</td><td>${dtcell(r.hidden_at)}</td>
           <td style="text-align:right"><button class="btn sm" ?disabled=${!!H.busy} aria-label=${`${label(r)} 다시 보이기`} @click=${() => void show(app, r)}>${H.busy === r.track_id ? "바꾸는 중…" : "다시 보이기"}</button></td></tr>`)}
-        ${H.rows.length ? nothing : html`<tr><td colspan="5" class="empty">숨긴 학생이 없습니다.</td></tr>`}
+        ${H.rows.length ? nothing : html`<tr><td colspan=${soleCenter() ? 4 : 5} class="empty">숨긴 학생이 없습니다.</td></tr>`}
       </tbody></table></div>`}
   </div></div>`;
 }

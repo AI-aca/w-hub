@@ -297,11 +297,12 @@ dialog .dh h2{word-break:keep-all;overflow-wrap:break-word}
 /* 접은 왼쪽 목록 이름 띄움(shell/minitip.ts — 총괄 결정 msg_4cb28463b030): 아이콘 오른쪽, 세로 가운데 */
 .minitip{position:fixed;z-index:var(--z-pop);transform:translateY(-50%);padding:var(--sp-1) var(--sp-2);border-radius:var(--r-m);background:var(--head);color:var(--panel);font-size:var(--fs-s);font-weight:600;white-space:nowrap;pointer-events:none}
 .minitip[hidden]{display:none}
-/* 390 머리 줄 한 꼴(총괄 판정 102516 2): 센터 표시와 주된 단추가 함께 있는 머리는 첫 줄 = 제목 + 센터(고르기 · 이름만) + 저장 표시(있으면 오른쪽),
-   둘째 줄 = 보조 단추(왼쪽) · 주된 단추(오른쪽). 센터 표시 폭에 따라 줄 넘김이 달라지지 않게 줄을 늘 여기서 끊는다 */
+/* 390 머리 줄 한 꼴(총괄 판정 102516 2): 센터 표시 · 보조 단추 · 주된 단추가 함께 있는 머리는 첫 줄 = 제목 + 센터(고르기 · 이름만) + 저장 표시(있으면 오른쪽),
+   둘째 줄 = 보조 단추(왼쪽) · 주된 단추(오른쪽). 센터 표시 폭에 따라 줄 넘김이 달라지지 않게 줄을 늘 여기서 끊는다.
+   보조 단추가 없는 머리(총괄 msg_e5e7a4d3bfdf 3)는 끊지 않는다 — 주된 단추가 제목 줄 오른쪽 끝에 들어가면 한 줄, 안 들어가면 다음 줄 오른쪽(.hrow .btn.pri margin-left:auto) */
 @media (max-width:767px){
-  .hrow:has(>.hctr):has(.btn.pri)::after{content:"";order:5;flex-basis:100%;height:0}
-  .hrow:has(>.hctr):has(.btn.pri)>.hacts{order:6;flex:0 1 auto;margin-left:0}
-  .hrow:has(>.hctr):has(.btn.pri)>:is(.btn.pri,:has(>.btn.pri)){order:7;margin-left:auto}
-  .hrow:has(>.hctr):has(.btn.pri)>.hsave{margin-left:auto}
+  .hrow:has(>.hctr):has(.btn.pri):has(>.hacts)::after{content:"";order:5;flex-basis:100%;height:0}
+  .hrow:has(>.hctr):has(.btn.pri):has(>.hacts)>.hacts{order:6;flex:0 1 auto;margin-left:0}
+  .hrow:has(>.hctr):has(.btn.pri):has(>.hacts)>:is(.btn.pri,:has(>.btn.pri)){order:7;margin-left:auto}
+  .hrow:has(>.hctr):has(.btn.pri):has(>.hacts)>.hsave{margin-left:auto}
 }
