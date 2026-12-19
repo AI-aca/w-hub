@@ -7,6 +7,7 @@
 //   - 이름·학교 확인(원본 '확인 필요')은 서버가 바꾼 글자 앞부분과 비교해 '있음/없음'만 알려 준다(admRecordCheck — 글자는 화면에 오지 않음).
 // 권한: ① 올리기 = 입력(한 명 올리기와 같음, 52번 4-4 D-2) · ② 진단 = 관리. 원본은 둘 다 관리자.
 import { html, nothing, type TemplateResult } from "lit-html";
+import { REC_ACT } from "../../shared/core/rec_words";
 import { api, ApiError, putFile } from "../../shared/core/api";
 import { admHref } from "../../shared/core/route";
 import { filePick } from "../../shared/ui/file_pick";
@@ -290,7 +291,7 @@ async function diagOne(i: Pend): Promise<void> {
       // 같은 파일 두 번 진단 막기(서버, PR #53 검수): 그사이 다른 화면에서 진단을 마친 파일은 건너뜀(다시 진단은 학생 화면에서 확인 뒤)
       if (!(e instanceof ApiError && e.code === "already_diagnosed")) throw e;
       const st = G.st[i.record_file_id]!; tEnd(st); G.sel.delete(i.record_file_id);
-      S({ state: "done", step: "", msg: "이미 진단됨(다시 하지 않음)" }); addLog(G.logs, `${label(i)} 이미 진단된 파일이라 다시 하지 않았습니다(다시 진단은 학생 화면에서)`, "w");
+      S({ state: "done", step: "", msg: "이미 진단됨(다시 하지 않음)" }); addLog(G.logs, `${label(i)} 이미 진단된 파일이라 다시 하지 않았습니다([${REC_ACT.rediag}]는 학생 화면에서)`, "w");
       return;
     }
     if (r.running) addLog(G.logs, `${label(i)} 이미 다른 화면에서 진단 중 → 그 진단을 이어서 지켜봅니다`, "w");

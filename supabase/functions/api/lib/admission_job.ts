@@ -106,8 +106,8 @@ export async function newJob(tx: Tx, ws: string, by: string, t: JobTarget, hasTe
   if (open && t.diagnose && open.kind === diagKind && Number(open.rf) === t.record_file_id) return { id: open.id as string, claim: null, running: true };
   if (open) fail("이 학생은 이미 진행 중인 작업이 있습니다. 끝난 뒤 다시 해 주세요.", 409, "job_running");
   if (t.diagnose && !redo && (await tx`select 1 from admission.diagnoses where record_file_id = ${t.record_file_id} and status = 'active' limit 1`).length) {
-    fail(isForeign(ws) ? "이 생기부 파일은 이미 채점했습니다. 같은 파일을 다시 채점하면 AI 요금이 한 번 더 듭니다. 꼭 다시 하려면 [생기부 채점]의 [다시 AI 채점]에서 확인한 뒤 진행해 주세요."
-      : "이 생기부 파일은 이미 진단했습니다. 같은 파일을 다시 진단하면 AI 요금이 한 번 더 듭니다. 꼭 다시 하려면 학생 화면의 [다시 진단]에서 확인한 뒤 진행해 주세요.", 409, "already_diagnosed");
+    fail(isForeign(ws) ? "이 생기부 파일은 이미 채점했습니다. 같은 파일을 다시 채점하면 AI 요금이 한 번 더 듭니다. 꼭 다시 하려면 학생 화면의 [다시 진단하기]에서 확인한 뒤 진행해 주세요."
+      : "이 생기부 파일은 이미 진단했습니다. 같은 파일을 다시 진단하면 AI 요금이 한 번 더 듭니다. 꼭 다시 하려면 학생 화면의 [다시 진단하기]에서 확인한 뒤 진행해 주세요.", 409, "already_diagnosed");
   }
   const plan = await jobReady(tx, ws, t.diagnose, hasText);
   const kind: JobKind = t.diagnose ? diagKind : "record_parse";

@@ -145,7 +145,8 @@ function pages(app: App, r: Rep, w: { name: string; school: string; center: stri
     : html`<div class="dg-mark" role="img" aria-label=${logoAlt}></div>`}</div>`;
   const foot = html`<div class="dg-pf"><span>생활기록부 진단 · ${w.name}</span><span></span></div>`;
   const bar = (b: { name: string; cur: number; max: number; rem: number }, tot = false) => {
-    const c = Math.max(0, b.cur), p1 = c / b.max * 100, p2 = Math.min(b.rem, b.max - c) / b.max * 100;
+    // 배점(max)이 없는 진단(점수 칸이 빈 옛 자료)은 0% — NaN 이 글·막대 폭에 나오지 않게(총괄 msg_6534f48c2746 1)
+    const c = Math.max(0, b.cur), p1 = b.max > 0 ? c / b.max * 100 : 0, p2 = b.max > 0 ? Math.max(0, Math.min(b.rem, b.max - c)) / b.max * 100 : 0;
     return html`<div class=${`dg-ar${tot ? " tot" : ""}`}><div class="dg-arh"><b>${b.name}</b><span class="dg-arn"><em>${b.cur}</em> / ${b.max}점</span></div>
       <div class="dg-trk"><i class="a" style=${`width:${p1}%`}></i><i class="b" style=${`left:${p1}%;width:${p2}%`}></i></div>
       <div class="dg-arf"><span>달성 ${Math.round(p1)}%</span><span>${fin ? "남은 학기 없음" : `남은 학기에 최대 +${b.rem}점`}</span><span>만점까지 ${b.max - c}점</span></div></div>`;

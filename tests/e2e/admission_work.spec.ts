@@ -12,6 +12,7 @@ import { API, SIGN, WEB } from "./urls";
 import { addPromptsSql, PROMPTS_A } from "./ai_prompts";
 import { DEFAULT_SCORING, gateByStage, scoreByStage } from "../../supabase/functions/api/lib/admission_score";
 import { makeExtract, rng } from "../server/wadmission/gen";
+import { REC_ACT } from "../../web/src/shared/core/rec_words";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -189,7 +190,7 @@ test("3학년 1학기까지 진단: 진단 결과표(학부모용·교사용)에
   await open(page, `/#/weiz/record/${S.M}`);
   await expect(page.locator(".content")).toContainText("반영 학기 3학년 1학기까지(생기부 전체)");
   await expect(page.locator(".content")).not.toContainText("반영 학기 전 학기");
-  await page.getByRole("button", { name: "생기부 다시 올리기" }).click();
+  await page.getByRole("button", { name: REC_ACT.reup }).click();
   const up = page.getByRole("combobox", { name: "반영 학기" });
   await expect(up.locator("option")).toHaveText(["고르세요", /1학년 2학기까지/, /2학년 1학기까지/, /2학년 2학기까지/, /3학년 1학기까지/]);
   await expect(up).toHaveValue("ALL");

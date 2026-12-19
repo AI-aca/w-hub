@@ -11,6 +11,7 @@ import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 import { addPromptsSql, PROMPTS_A } from "./ai_prompts";
 import { fakePdf } from "./fake_pdf";
+import { REC_ACT } from "../../web/src/shared/core/rec_words";
 
 test.describe.configure({ mode: "serial" });
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
@@ -124,23 +125,23 @@ test("작업공간 A 생기부 목록 [할 일] 칸: 줄 상태마다 하나 —
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
   const row = (n: string) => rows(page).filter({ hasText: n });
   // 줄마다 놓이는 단추라 주 단추 색 없음(화면 기준 '주 단추 하나', 다섯째 묶음)
-  await expect(row("가상대기가").getByRole("button", { name: "진단하기" })).toBeVisible();
-  await expect(row("가상대기가").getByRole("button", { name: "진단하기" })).not.toHaveClass(/\bpri\b/);
+  await expect(row("가상대기가").getByRole("button", { name: REC_ACT.diag })).toBeVisible();
+  await expect(row("가상대기가").getByRole("button", { name: REC_ACT.diag })).not.toHaveClass(/\bpri\b/);
   await expect(row("가상대기가").getByRole("button", { name: /올리기/ })).toHaveCount(0); // 한 칸에 하나 — 진단 전 줄은 [진단하기]만
   await expect(row("가상대기가").getByRole("link", { name: "원본 보기" })).toBeVisible(); // 원본 보기는 다른 칸
   await expect(row("가상대기진").getByRole("button", { name: "가상대기진 생기부 다시 올리기" })).toHaveClass(/\bbtn\b/); // 하는 일 = 테두리 단추(msg_76c35e7afbc6)
-  await expect(row("가상대기진").getByRole("button", { name: "진단하기" })).toHaveCount(0);
+  await expect(row("가상대기진").getByRole("button", { name: REC_ACT.diag })).toHaveCount(0);
   await expect(row("가상대기다").getByRole("button", { name: "생기부 올리기" })).toBeVisible();
   await expect(row("가상대기다").getByRole("button", { name: "생기부 올리기" })).not.toHaveClass(/\bpri\b/);
-  await expect(row("가상대기다").getByRole("button", { name: "진단하기" })).toHaveCount(0);
+  await expect(row("가상대기다").getByRole("button", { name: REC_ACT.diag })).toHaveCount(0);
   await expect(row("가상대기다").getByRole("link", { name: "원본 보기" })).toHaveCount(0);
-  await row("가상대기가").getByRole("button", { name: "진단하기" }).click();
+  await row("가상대기가").getByRole("button", { name: REC_ACT.diag }).click();
   await expect(page.locator("#toasts")).toContainText("진단을 시작했습니다");
   await expect(page).toHaveURL(/#\/weiz\/record\/[0-9a-f-]{36}(\?.*)?$/);
   expect(started.map((b) => [b.diagnose, b.record_file_id > 0])).toEqual([[true, true]]);
   const card = page.locator(".content .card", { hasText: "올린 생기부가 있습니다" });
-  await expect(card.getByRole("button", { name: "진단하기" })).toHaveClass(/\bpri\b/);
-  await expect(card.getByRole("button", { name: "다시 올리기" })).not.toHaveClass(/\bpri\b/); // 학생 화면 머리(student.ts — 이름은 그 파일 담당이 고침)
+  await expect(card.getByRole("button", { name: REC_ACT.diag })).toHaveClass(/\bpri\b/);
+  await expect(card.getByRole("button", { name: REC_ACT.reup })).not.toHaveClass(/\bpri\b/); // 학생 화면 머리(student.ts — 이름은 그 파일 담당이 고침)
 });
 
 test("작업공간 A: 390 에서는 입시 학년도가 접은 조건 줄 안 · 요약에 고른 학년도(총괄 판정 msg_2925fc00eb13 2 — 앞: 조건 줄 맨 앞 따로 한 줄, 검수 Rv162 ③) · 지원·합격 '과학고 지원' 칩 옆 짧은 글(⑧)", async ({ page }) => {

@@ -41,7 +41,7 @@ function cols(app: App, rows: LRow[]): Col<LRow>[] {
   return [
     { key: "at", label: "때", value: (r) => r.at, cell: (r) => html`<span class="nw">${ymdhm(r.at)}</span>` },
     { key: "n", label: "학생", left: true, value: (r) => r.name ?? "",
-      cell: (r) => (r.student_id && r.name ? html`<a href=${admHref(app.ws, r.student_id)}>${label({ name: r.name, name_no: r.name_no ?? 0 })}</a>` : dash) },
+      cell: (r) => (r.student_id && r.name ? label({ name: r.name, name_no: r.name_no ?? 0 }) : dash) }, // 이름은 글(줄을 누르면 학생 화면 — 생기부 진단 · 합격 사례 목록과 같은 꼴, 총괄 msg_6534f48c2746 6)
     // 센터 · 반영 학기: 어느 센터 · 어느 학기 생기부의 기록인지(총괄 msg_6bcb07c4214f — 기록을 읽는 사람이 찾는 값만 더함)
     { key: "c", label: "센터", center: true, value: (r) => (r.center_id == null ? "" : centersOf(app).find((c) => c.id === r.center_id)?.name ?? ""), cell: (r) => centersOf(app).find((c) => c.id === r.center_id)?.name || dash },
     { key: "t", label: "반영 학기", value: (r) => r.stage ?? "", cell: (r) => (r.stage && r.stage in TERM_UP ? TERM_UP[r.stage as keyof typeof TERM_UP] : dash) },
@@ -73,7 +73,7 @@ export function recLogMain(app: App): TemplateResult {
     ${cf(html`<label class="chk"><input type="checkbox" .checked=${live(G.failed)} @change=${(e: Event) => { G.failed = (e.target as HTMLInputElement).checked; again(app); }}> 실패만</label>`)}
     ${cf(html`<input class="sel" type="search" aria-label="학생 이름 찾기" placeholder="학생 이름 검색" .value=${live(G.q)} @input=${(e: Event) => { G.q = (e.target as HTMLInputElement).value; app.redraw(); }}>`)}` });
   const body = G.err ? failHere(G.err, () => { G.err = ""; void load(app); }) : !G.rows ? html`<div class="loading" role="status">불러오는 중…</div>` : html`
-    ${table(rows, cols(app, rows), G.tbl, { redraw: app.redraw, label: "올리기·진단 기록", narrow: ["n", "what", "res"], empty: G.failed ? "이 기간에 실패한 기록이 없습니다." : "이 기간의 기록이 없습니다." })}`;
+    ${table(rows, cols(app, rows), G.tbl, { redraw: app.redraw, onRow: (r) => { if (r.student_id) location.hash = admHref(app.ws, r.student_id); }, label: "올리기·진단 기록", narrow: ["n", "what", "res"], empty: G.failed ? "이 기간에 실패한 기록이 없습니다." : "이 기간의 기록이 없습니다." })}`;
   if (G.rows) fillNarrow("올리기·진단 기록", 3);
   // 머리 옆 한 마디(총괄 msg_5dd1c7a93bf0 4): 300줄이 넘으면 '앞 300줄만'으로 바뀜
   const sub = html`<span class="hfacts">${G.more ? "최근 300줄만 — 기간을 줄이세요" : "최근 것부터"}</span>`;

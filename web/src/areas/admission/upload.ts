@@ -5,6 +5,7 @@
 //   그래서 창을 닫으면 지금 단계까지만 하고 쉬며, 이 학생 화면을 다시 열면(누구든) 그 단계부터 이어진다.
 //   멈추면(실패) [다시 시작]으로 바로 다시 한다(이미 끝난 단계는 다시 하지 않음).
 import { html, nothing, type TemplateResult } from "lit-html";
+import { REC_ACT } from "../../shared/core/rec_words";
 import { api, ApiError, putFile } from "../../shared/core/api";
 import { filePick } from "../../shared/ui/file_pick";
 import { ask, errMsg, every, inBackground, leavingPage, openDialog, savingLeave, toast } from "../../shared/ui/ui";
@@ -22,18 +23,18 @@ let uploading = false;
  *  서버(admRecordAdd)는 같은 위치면 새 줄 없이 앞 등록을 알려 준다(again) — 파일이 둘이 되지 않는다 */
 let sent: { file: File; sid: string; stage: string; diagnose: boolean; path: string } | null = null;
 /** 작업공간 B 같은 파일 다시 진단 확인 창(제목·글·단추) — 파일 줄 [다시 진단](foreign_record.ts)과 멈춘 작업 [다시 시작]이 같이 쓴다 */
-export const FO_REDO_ASK = ["다시 진단", "이 생기부 파일은 이미 진단했습니다. 다시 진단하면 AI 요금이 한 번 더 들고, 새 진단이 이력에 하나 더 남습니다(이전 진단은 그대로). 다시 진단할까요?", "다시 진단"] as const;
+export const FO_REDO_ASK = [REC_ACT.rediag, "이 생기부 파일은 이미 진단했습니다. 다시 진단하면 AI 요금이 한 번 더 들고, 새 진단이 이력에 하나 더 남습니다(이전 진단은 그대로). 다시 진단할까요?", REC_ACT.rediag] as const;
 addEventListener("beforeunload", (e) => { if (uploading && !leavingPage()) { e.preventDefault(); e.returnValue = ""; } });
 
 /** [생기부 올리기] 창(항목 117 — 생기부 목록 줄 끝 · 학생 한 명 생기부 진단 탭이 같은 창을 쓴다). 칸은 uploadCard 그대로(반영 학기 1-2·2-1·2-2·3-1까지 + PDF).
  *  올리면(또는 [닫기]) 창을 닫고 목록을 새로 읽는다. 진단 진행은 이 학생 화면·목록 줄의 '진단 중'으로 보인다(창을 닫아도 진행 확인은 이어짐 — watchJob). */
-export function openUploadDialog(app: App, sid: string, name: string, file: File | null = null): void {
+export function openUploadDialog(app: App, sid: string, name: string, file: File | null = null, again = false): void {
   const sub = Object.create(app) as App;
   // 학생 자료(잠금 판정 ready 포함)가 창을 연 뒤에 오면 창도 다시 그린다 — 앞에는 화면만 다시 그려 창의 AI 단추가 잠기지 않은 채 남았다
   openStudent(sub, sid);
   Object.assign(D.up, { open: true, stage: "", file, err: "", busy: "" });
   let shut = false;
-  openDialog(`${name} 생기부 올리기`, (close, redraw) => {
+  openDialog(`${name} ${again ? REC_ACT.reup : REC_ACT.up}`, (close, redraw) => {
     sub.redraw = () => { redraw(); app.redraw(); };
     if (!D.up.open && !shut) { shut = true; queueMicrotask(close); if (L.data) void loadList(app); }
     // 잠김 까닭 한 줄(학생 화면 카드와 같은 판정 — 입시 둘러보기 117): A 관리는 글자로 바꾸기·진단, 그 밖(A 입력·B)은 글자로 바꾸기
@@ -85,7 +86,7 @@ function foUploadCard(app: App, sid: string, bare = false): TemplateResult {
       <button class="btn" ?disabled=${!!u.busy || !!blockOf(D.data?.ready && [D.data.ready.parse], D.data?.ai)} @click=${() => run(app, sid, false)}>올리기</button>
       <button class="btn" ?disabled=${!!u.busy} @click=${() => { Object.assign(u, { open: false, stage: "", file: null, err: "" }); app.redraw(); }}>올리기 닫기</button>
     </div>
-    <p class="note" style="margin:8px 0 0">올리면 글자로 바꾸기까지 합니다(1~2분). 진단은 관리 권한이 있는 선생님이 [진단]으로 합니다. 파일을 올리는 동안에는 창을 닫지 마세요.</p>
+    <p class="note" style="margin:8px 0 0">올리면 글자로 바꾸기까지 합니다(1~2분). 진단은 관리 권한이 있는 선생님이 [${REC_ACT.diag}]로 합니다. 파일을 올리는 동안에는 창을 닫지 마세요.</p>
   </div>`;
 }
 
@@ -127,7 +128,7 @@ export function startDiag(app: App, f: FileRow, diagnose: boolean): Promise<void
   return startOnce(app, async () => {
     // 이미 진단한 파일을 다시 진단하기는 확인을 거친 뒤에만(서버도 redo 없이는 막음 — 같은 파일 두 번 진단 막기, PR #53 검수)
     const redo = diagnose && f.diagnosed;
-    if (redo && !await ask("다시 진단", "이 생기부 파일은 이미 진단했습니다. 다시 진단하면 AI 요금이 한 번 더 들고, 새 진단이 이력에 하나 더 남습니다(이전 진단은 그대로). 다시 진단할까요?", "다시 진단")) return;
+    if (redo && !await ask(REC_ACT.rediag, "이 생기부 파일은 이미 진단했습니다. 다시 진단하면 AI 요금이 한 번 더 들고, 새 진단이 이력에 하나 더 남습니다(이전 진단은 그대로). 다시 진단할까요?", REC_ACT.rediag)) return;
     try {
       const r = await api<{ job_id: string; running?: boolean }>("admDiagStart", { record_file_id: f.id, diagnose, ...(redo ? { redo: true } : {}) });
       toast(r.running ? "이 파일은 이미 진단 중입니다. 진행 상황을 이어서 보여 드립니다." : diagnose ? "진단을 시작했습니다." : "글자로 바꾸기를 시작했습니다.", "ok");
@@ -145,19 +146,19 @@ export function startDiag(app: App, f: FileRow, diagnose: boolean): Promise<void
 const upBtn = (app: App, r: Row, t: string, cls: string, aria?: string, first = false) => {
   const ai = !!L.data?.ai;
   return html`<button class=${cls} ?disabled=${!ai} title=${ai ? "" : "AI 키가 없어 쓸 수 없습니다"} aria-label=${aria ?? t}
-    @click=${(e: Event) => { e.stopPropagation(); if (first) pickThenOpen(app, r); else openUploadDialog(app, r.student_id, label(r)); }}>${t}</button>`;
+    @click=${(e: Event) => { e.stopPropagation(); if (first) pickThenOpen(app, r); else openUploadDialog(app, r.student_id, label(r), null, true); }}>${t}</button>`;
 };
 /** 목록 [할 일] 칸(작업공간 A · B 같음 — 총괄 msg_5dd1c7a93bf0 2): 줄의 상태에 따라 하나만. 생기부 없음 = [생기부 올리기] · 진단 전 = [진단하기](진단은 입시 관리자만) ·
- *  진단 끝(done) = [다시 올리기]. 셋 다 같은 테두리 단추(하는 일 = 단추, 보는 일 = 글 링크 — 총괄 msg_76c35e7afbc6). 상태 글은 이 이름이 대신한다(진단 칸에는 날짜만). 고칠 수 없는 계정 · 끝낸 학생은 상태 글만(진단 전 · 생기부 없음) */
+ *  진단 끝(done) = [생기부 다시 올리기](이름 넷은 shared/core/rec_words.ts). 셋 다 같은 테두리 단추(하는 일 = 단추, 보는 일 = 글 링크 — 총괄 msg_76c35e7afbc6). 상태 글은 이 이름이 대신한다(진단 칸에는 날짜만). 고칠 수 없는 계정 · 끝낸 학생은 상태 글만(진단 전 · 생기부 없음) */
 export function rowTodo(app: App, r: Row, done: boolean, ed: boolean): TemplateResult | string {
   const st = done ? "" : r.files ? html`<span class="note">진단 전</span>` : html`<span class="note" title="올린 생기부 파일이 없습니다">생기부 없음</span>`;
   if (!ed || r.track_status !== "active") return st;
-  if (done) return upBtn(app, r, "다시 올리기", "btn sm", `${label(r)} 생기부 다시 올리기`);
-  if (!r.files) return upBtn(app, r, "생기부 올리기", "btn sm", undefined, true);
+  if (done) return upBtn(app, r, REC_ACT.reup, "btn sm", `${label(r)} ${REC_ACT.reup}`);
+  if (!r.files) return upBtn(app, r, REC_ACT.up, "btn sm", undefined, true);
   if (!can(app, "admission", "admin")) return st;
   const ai = !!L.data?.ai;
   return html`<button class="btn sm" ?disabled=${!ai || !!r.job || aiStarting()} title=${!ai ? "AI 키가 없어 쓸 수 없습니다" : r.job ? "진단 중입니다" : "올려 둔 생기부로 바로 진단합니다"}
-    @click=${(e: Event) => { e.stopPropagation(); void diagLatest(app, r.student_id); }}>진단하기</button>`;
+    @click=${(e: Event) => { e.stopPropagation(); void diagLatest(app, r.student_id); }}>${REC_ACT.diag}</button>`;
 }
 
 /** 목록 줄의 첫 [생기부 올리기](작업공간 A, 누름 수 줄이기 — docs/화면짜임/생기부_누름수.md): 누르면 바로 PDF 고르기 창 →

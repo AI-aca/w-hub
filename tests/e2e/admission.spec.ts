@@ -12,6 +12,7 @@ import { API, SIGN, WEB } from "./urls";
 import { addPromptsSql, PROMPTS_A } from "./ai_prompts";
 import { DEFAULT_SCORING, gateByStage, scoreByStage } from "../../supabase/functions/api/lib/admission_score";
 import { makeExtract, rng } from "../server/wadmission/gen";
+import { REC_ACT } from "../../web/src/shared/core/rec_words";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -154,7 +155,7 @@ test("학생 목록: 등록한 학생만·빠른 거름 칩(숫자)·거름·끝
 test("목록 위 큰 창: 진단 결과표 [학부모용] → 교사용 · 점수 근거 탭 · 뒤로 가기 = 닫기 · 새로 고쳐도 같은 창", async ({ page }) => {
   await open(page, "owner@test.kr");
   const row = page.locator(".content table.t tbody tr", { hasText: "가상가" });
-  await row.getByRole("link", { name: "학부모용" }).click();
+  await row.getByRole("link", { name: "결과표 보기" }).click(); // 목록 줄은 링크 하나(공용 틀 117 — 학부모용으로 열고 창 위 탭으로 바꿈)
   const dg = page.getByRole("dialog", { name: "진단 결과표" });
   await expect(dg).toBeVisible({ timeout: 2_000 });
   await expect(page).toHaveURL(/[?&]v=r\.[^&]+\.parent/);
@@ -174,7 +175,7 @@ test("목록 위 큰 창: 진단 결과표 [학부모용] → 교사용 · 점�
   await expect(bs).toHaveCount(0);
   await expect(page).not.toHaveURL(/[?&]v=/);
   // 목록에서 열고 뒤로 가기 = 닫기
-  await row.getByRole("link", { name: "교사용" }).click();
+  await row.getByRole("link", { name: "결과표 보기" }).click();
   await expect(dg).toBeVisible({ timeout: 2_000 });
   await page.goBack();
   await expect(dg).toHaveCount(0);
@@ -197,7 +198,7 @@ test("학생 한 명([생기부] 탭): 올린 생기부·진단 이력(직전 �
   await expect(sum).toContainText("가상 종합 의견입니다.");
   await expect(sum).toContainText("주의 (B 2개)");
   await expect(sum).toContainText("반영 과목 6개");
-  await expect(page.getByRole("button", { name: "다시 진단" }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: REC_ACT.rediag }).first()).toBeVisible();
   await expect(page.getByRole("button", { name: "바꾼 글자 보기" }).first()).toBeVisible();
   await expect(page.getByLabel("올린 생기부")).toContainText("입시관리");
   await expect(page.getByLabel("진단 이력")).toContainText("입시관리");
@@ -234,7 +235,7 @@ test("업로드: 학기·PDF 고르기 → 업로드 중 → 진행 표시(단�
     }
     return r.continue();
   });
-  await page.getByRole("button", { name: "생기부 다시 올리기" }).click();
+  await page.getByRole("button", { name: REC_ACT.reup }).click();
   const box = page.getByLabel("생기부 올리기");
   // 항목 116: 반영 학기는 처음부터 골라져 있음(과학고 → 3-1까지 · 영재학교만 → 2-2까지, stagepick.ts) — 네 가지 모두 고를 수 있음
   await expect(box.getByLabel("반영 학기")).not.toHaveValue("");
@@ -251,14 +252,14 @@ test("업로드: 학기·PDF 고르기 → 업로드 중 → 진행 표시(단�
   await expect(job.locator("progress")).toHaveAttribute("max", "100");
   await expect(job).toContainText("창을 닫으면 진단이 지금 단계에서 쉽니다. 이 학생 화면을 다시 열면 이어집니다.");
   expect(seen).toEqual(["url C true", "PUT application/pdf", `add ${S.A}/9_C_test.pdf`]);
-  await expect(page.getByRole("button", { name: "다시 진단" }).first(), "작업 중에는 다시 진단 막음").toBeDisabled();
+  await expect(page.getByRole("button", { name: REC_ACT.rediag }).first(), "작업 중에는 다시 진단 막음").toBeDisabled();
   await clean(page, "진행 표시");
   await shot(page, "06_진행_표시");
   // 끊겨서 멈춤 → [다시 시작] 으로 같은 파일 진단을 바로 다시
   phase = "fail";
   await expect(job).toContainText("멈췄습니다", { timeout: 10_000 });
   await expect(job).toContainText("두 번 끊겨 멈췄습니다");
-  await expect(page.getByRole("button", { name: "다시 진단" }).first(), "멈춘 뒤에는 다시 진단 가능").toBeEnabled();
+  await expect(page.getByRole("button", { name: REC_ACT.rediag }).first(), "멈춘 뒤에는 다시 진단 가능").toBeEnabled();
   await clean(page, "멈춘 작업");
   await shot(page, "07_멈춤_다시시작");
   await job.getByRole("button", { name: "다시 시작" }).click();
@@ -268,15 +269,15 @@ test("업로드: 학기·PDF 고르기 → 업로드 중 → 진행 표시(단�
   await shot(page, "07b_진행_끝");
   // 이미 진단한 파일의 [다시 진단]은 확인 창을 거친 뒤에만 redo 로 보냄(서버도 redo 없이는 막음 — 같은 파일 두 번 진단 막기, PR #53 검수)
   const n0 = seen.length;
-  await page.getByRole("button", { name: "다시 진단" }).first().click();
-  const dg = page.getByRole("dialog", { name: "다시 진단" });
+  await page.getByRole("button", { name: REC_ACT.rediag }).first().click();
+  const dg = page.getByRole("dialog", { name: REC_ACT.rediag });
   await expect(dg).toContainText("AI 요금이 한 번 더");
   await shot(page, "07c_다시진단_확인");
   await dg.getByRole("button", { name: "취소" }).click();
   await expect(dg).toHaveCount(0);
   expect(seen.length, "취소하면 보내지 않음").toBe(n0);
-  await page.getByRole("button", { name: "다시 진단" }).first().click();
-  await page.getByRole("dialog", { name: "다시 진단" }).getByRole("button", { name: "다시 진단" }).click();
+  await page.getByRole("button", { name: REC_ACT.rediag }).first().click();
+  await page.getByRole("dialog", { name: REC_ACT.rediag }).getByRole("button", { name: REC_ACT.rediag }).click();
   await expect.poll(() => seen.at(-1)).toMatch(/^restart [0-9]+ true redo$/);
 });
 
@@ -297,7 +298,7 @@ test("업로드 등록 실패: 5xx 는 같은 위치로 다시 등록 · 4xx 면
     }
     return r.continue();
   });
-  await page.getByRole("button", { name: "생기부 다시 올리기" }).click();
+  await page.getByRole("button", { name: REC_ACT.reup }).click();
   const box = page.getByLabel("생기부 올리기");
   await box.getByLabel("반영 학기").selectOption("C");
   await box.getByLabel("생기부 PDF").setInputFiles({ name: "가상n7.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 가상 n7") });
@@ -315,8 +316,8 @@ test("업로드 등록 실패: 5xx 는 같은 위치로 다시 등록 · 4xx 면
 test("권한: 열람은 보기만(업로드·진단·바꾼 글자 단추 없음, 원본 보기는 있음)", async ({ page }) => {
   await open(page, "adm-vw@test.kr", `/#/weiz/record/${S.A}`);
   await expect(page.getByLabel("진단 이력").locator("tbody tr")).toHaveCount(2);
-  await expect(page.getByRole("button", { name: "생기부 다시 올리기" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "다시 진단" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: REC_ACT.reup })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: REC_ACT.rediag })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "바꾼 글자 보기" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "원본 보기" }).first()).toBeVisible();
   await rosterOneLine(page);
@@ -325,11 +326,11 @@ test("권한: 열람은 보기만(업로드·진단·바꾼 글자 단추 없음
 
 test("권한: 입력은 업로드만(진단·바꾼 글자 단추 없음)", async ({ page: p2 }) => {
   await open(p2, "adm-ed@test.kr", `/#/weiz/record/${S.A}`);
-  await p2.getByRole("button", { name: "생기부 다시 올리기" }).click();
+  await p2.getByRole("button", { name: REC_ACT.reup }).click();
   const box = p2.getByLabel("생기부 올리기");
   await expect(box.getByRole("button", { name: "올리기", exact: true })).toBeVisible();
   await expect(box.getByRole("button", { name: "올리고 진단하기" })).toHaveCount(0);
-  await expect(p2.getByRole("button", { name: "다시 진단" })).toHaveCount(0);
+  await expect(p2.getByRole("button", { name: REC_ACT.rediag })).toHaveCount(0);
   await clean(p2, "입력 계정 학생 화면");
   await shot(p2, "09_학생_입력");
 });
