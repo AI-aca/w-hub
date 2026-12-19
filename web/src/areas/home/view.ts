@@ -33,7 +33,9 @@ function measureRecent(): void {
   let fit = lis.length; // 한 단이면 칸 높이 제한이 없어 다 보임(총괄 061139 C — 좁은 폭에서는 서버가 준 줄을 다)
   if (getComputedStyle(body).gridTemplateColumns.trim().split(/\s+/).length > 1) {
     const pad = parseFloat(getComputedStyle(card).paddingBottom) + 1, more = 32; // 아래 여백 + 테두리 · '더 보기' 줄 높이
+    todo.classList.add("nat"); // 할 일 상자는 옆 칸 높이로 늘어나므로 재는 동안만 본디 높이로(늘어난 끝으로 재면 이어서 하기가 늘 다 보임)
     const end = (todo.lastElementChild ?? todo).getBoundingClientRect().bottom; // 할 일 칸 내용의 아래 끝(두 칸은 줄 높이를 같이 써 늘어나므로 상자 끝이 아님)
+    todo.classList.remove("nat");
     fit = lis.filter((li, i) => li.getBoundingClientRect().bottom + pad + (i < lis.length - 1 ? more : 0) <= end).length;
     if (fit < lis.length) fit = lis.filter((li) => li.getBoundingClientRect().bottom + pad + more <= end).length;
   }

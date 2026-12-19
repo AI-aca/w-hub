@@ -87,7 +87,7 @@ a.pg{text-decoration:none} a.pg:hover{background:var(--tr-hover)} /* 수 하나 
 .pg{background:var(--panel);border:1px solid var(--line)}
 .home-todo>.home-none{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-l)}
 .home-todo>.home-none.cb{padding:var(--sp-6) var(--sp-4)} /* 할 일 묶음 칸(.cb 여백 0)보다 앞서 — 빈 안내가 가는 띠로 눌리던 것 */
-.hm-body.two>.home-todo:has(>.home-none){display:flex;flex-direction:column} .hm-body.two>.home-todo>.home-none{flex:1 0 auto;display:flex;align-items:center;justify-content:center} /* 옆 이어서 하기 칸과 아래 끝을 맞춤(H2 · H3) */
+.hm-body.two>.home-todo{display:flex;flex-direction:column} .hm-body.two>.home-todo:not(.nat)>.ht-grid:last-child{flex:1 0 auto} /* 할 일 묶음 상자가 옆 이어서 하기보다 짧을 때도 아래 끝을 맞춤(H2 · H3 — B 원장 532/573). .nat = 이어서 하기 줄 수를 재는 동안 본디 높이 */ .hm-body.two>.home-todo>.home-none{flex:1 0 auto;display:flex;align-items:center;justify-content:center} /* 옆 이어서 하기 칸과 아래 끝을 맞춤(H2 · H3) */
 /* 한 화면 높이(1707×960)에 다섯 묶음이 다 들어오게(총괄 12-19): 진행 판·묶음 안 여백을 줄임 */
 .home>*+*{margin-top:var(--sp-4)}
 .pg{padding:var(--sp-3) var(--sp-4);gap:var(--sp-1)}
