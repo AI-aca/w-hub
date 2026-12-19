@@ -1,6 +1,6 @@
 // 집중관리(순수 함수). 참고사이트 fuWin·cause 와 같은 규칙 — 문서 47 대조표 3절.
 // n차 리포트 = 시험(모의) 3n회까지의 성적. 조치 기록은 시험 3n회 날부터 시험 3(n+1)회 날 전까지(마지막은 학기 끝까지)만 센다.
-// 시험 회차 = class.eval_rounds(번호 차례). 예전에는 시간표의 평가 주였다.
+// 시험 회차 = 학기에 이은 모의고사 class.term_mocks(번호 차례). 예전에는 시간표의 평가 주였다.
 import type { Comp } from "./weekly_eval.ts";
 import { EV } from "./class_words.ts";
 

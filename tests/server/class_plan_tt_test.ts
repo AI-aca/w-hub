@@ -67,7 +67,9 @@ Deno.test({ name: "준비: 반 둘 · 대수(수학)·물리(과학) · 수업 �
     I[`w${i}`] = w.id;
   }
   eq((await sql`select week_id::int as w from class.sessions where term_id = ${I.term} order by on_date`).map((r) => r.w), [I.w1, I.w2, I.w3, I.w4], "주차를 더하면 같은 이름 수업이 붙음");
-  await sql`insert into class.eval_rounds (term_id, no, name, on_date) values (${I.term}, 1, '가상 1회', '2026-09-12')`;
+  // 시험 표시용: 학기에 가상 모의고사 1회를 잇는다(모의고사 날짜는 비우고 학기 칸 날짜 9/12)
+  const [{ id: aid }] = await sql`insert into assess.assessments (workspace_id, kind, school_year, round, title, date, config) values ('weiz', 'mock', 2093, 1, '가상 모의 1회', null, ${sql.json({})}) returning id::int as id`;
+  await sql`insert into class.term_mocks (term_id, no, assessment_id, on_date) values (${I.term}, 1, ${aid}, '2026-09-12')`;
 }});
 
 Deno.test({ name: "주차 더하기(weekAdd): 이름 겹침 거절 · 이름 주면 그 이름 · 열람 403 · 같은 순간 둘 → 번호 겹침 없음", ...opts, fn: async () => {
