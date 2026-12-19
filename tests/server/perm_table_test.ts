@@ -83,7 +83,19 @@ const meLeaks = (r: R): string[] => {
  *  모르는 칸은 넣지 않는다 — 그래서 대조(이 센터 관리자)가 200 이 아니면 '요청 모양 부족'으로 못 잼에 센다(통과로 치지 않음).
  *  입시 동작 가운데 학생 번호만으로는 대조가 닿지 않는 것은 perm_world_adm.ts 가 만든 이 센터 가상 입시 자료를 가리키는 모양(adm.BODY)을 쓴다 — 판정 규칙은 같음(대조가 200 이 아니면 못 잼). */
 const AUTO: Record<string, () => unknown> = { student_id: () => S.stu, sid: () => S.stu, track_id: () => S.track, tid: () => S.track, school_year: () => 2028, include_done: () => true };
-const autoBody = (fields: string[], name = "") => adm.BODY[name] ?? (() => Object.fromEntries(fields.filter((f) => AUTO[f]).map((f) => [f, AUTO[f]()])));
+/** 작업공간 B 입시(묶음 8) 동작의 요청 모양: 이 센터(작업공간 B 센터 하나) 가상 학생 · 그 입시 등록 줄 · 학생 링크 */
+const FO_BODY: Record<string, () => J | Promise<J>> = {
+  // 학생 링크를 한 번 먼저 써 둔다(링크의 마지막 사용 시각이 1분 안이면 다시 적지 않음) — 다른 센터 칸의 'DB 바뀜'이 링크 기록 때문이 아니게(묶음 4 stuHome 과 같음)
+  stuAsgGet: async () => { await call({ action: "stuAsgGet", link: S.link }); return { link: S.link }; },
+  // 모의면접: 날짜 둘(지우기용 · 칸용), 두 날짜 모두 첫 칸에 이 센터 가상 학생. ver 는 부를 때 DB 에서
+  admMockDayDelete: async () => ({ id: S.day1, ver: (await sql`select ver from admission.mock_interview_days where id = ${S.day1}`)[0]?.ver ?? 1 }),
+  admMockSlotSave: async () => {
+    const [x] = await sql`select id::int as id, ver from admission.mock_interview_slots where day_id = ${S.day2} and slot_time = '10:00' and interviewer = '가상면접관'`;
+    return { day_id: S.day2, slot_time: "10:00", interviewer: "가상면접관", slot_id: x?.id ?? null, ver: x?.ver ?? null, student_id: null };
+  },
+  stuAsgSave: () => ({ link: S.link, school_year: 2028, items: [] }),
+};
+const autoBody = (fields: string[], name = "") => (BATCH === 8 ? FO_BODY[name] : adm.BODY[name]) ?? (() => Object.fromEntries(fields.filter((f) => AUTO[f]).map((f) => [f, AUTO[f]()])));
 
 /** 학생 동작의 다른 센터 요청 모양(이 센터 가상 학생을 가리킴). 내신 · 기출 분석은 world.SPECS */
 const STUDENT_BODY: Record<string, () => J> = {
@@ -138,6 +150,22 @@ Deno.test({ name: "준비: 잴 작업공간 영역 모두 켜기 · 계정 · �
     ok(t.status === 200, `입시 등록 ${JSON.stringify(t.json)}`);
     S.track = (await sql`select id::text as id from people.student_tracks where student_id = ${S.stu} limit 1`)[0].id;
     await adm.setup(); // 이 센터 가상 입시 자료(perm_world_adm.ts)
+  }
+  if (BATCH === 8) { // 작업공간 B 입시: 이 센터 가상 학생을 입시(작업공간 B 구분)에 등록 · 학생 링크
+    const t = await call({ action: "studentTrackSave", token: T.own, ws: WS, student_id: S.stu, school_year: 2028 });
+    ok(t.status === 200, `입시 등록 ${JSON.stringify(t.json)}`);
+    S.track = (await sql`select id::text as id from people.student_tracks where student_id = ${S.stu} limit 1`)[0].id;
+    const l = await call({ action: "admLink", token: T.own, ws: WS, track_id: Number(S.track) });
+    ok(l.status === 200 && l.json.token, `학생 링크 ${JSON.stringify(l.json).slice(0, 200)}`);
+    S.link = l.json.token;
+    for (const k of ["day1", "day2"]) {
+      const d = await call({ action: "admMockDaySave", token: T.own, ws: WS, school_year: 2028, day_date: k === "day1" ? "2027-11-01" : "2027-11-02", category: "외고",
+        start_time: "10:00", end_time: "11:00", slot_minutes: 30, breaks: [], interviewers: ["가상면접관"], client_key: `perm-table-${k}` });
+      ok(d.status === 200, `모의면접 날짜 ${JSON.stringify(d.json)}`);
+      S[k] = d.json.id;
+      const s = await call({ action: "admMockSlotSave", token: T.own, ws: WS, day_id: d.json.id, slot_time: "10:00", interviewer: "가상면접관", slot_id: null, student_id: S.stu });
+      ok(s.status === 200, `모의면접 칸 ${JSON.stringify(s.json)}`);
+    }
   }
 }});
 
@@ -301,16 +329,17 @@ Deno.test({ name: `표 묶음 ${BATCH}: 입력에 따라 단계가 갈리는 길
 }});
 
 // 학생 링크 동작의 열쇠(묶음 4, 표의 linkCases): 링크 없음 · 틀린 링크 · 기한 지난 링크는 404 link_closed, 맞는 링크는 열림
-Deno.test({ name: `표 묶음 ${BATCH}: 학생 링크 열쇠`, ignore: BATCH !== 4, ...opts, fn: async () => {
-  const good = adm.A.link as string;
+Deno.test({ name: `표 묶음 ${BATCH}: 학생 링크 열쇠`, ignore: BATCH !== 4 && BATCH !== 8, ...opts, fn: async () => {
+  const good = (BATCH === 8 ? S.link : adm.A.link) as string;
   const wrong = good.slice(0, -1) + (good.endsWith("a") ? "b" : "a");
-  const pub = (TABLE.rows as J[]).filter((r) => r.batch === 4 && r.who === "public");
-  const bodyOf = async (name: string): Promise<J> => adm.BODY[name] ? await adm.BODY[name]() : { link: good };
+  const pub = (TABLE.rows as J[]).filter((r) => r.batch === BATCH && r.who === "public");
+  const BODY = BATCH === 8 ? FO_BODY : adm.BODY;
+  const bodyOf = async (name: string): Promise<J> => BODY[name] ? await BODY[name]() : { link: good };
   const run = async (c: J, link: string | undefined) => {
     for (const r of pub) {
       const b = { ...(await bodyOf(r.action)) };
       if (link === undefined) delete b.link; else b.link = link;
-      const got = await call({ action: r.action, token: "", ws: "weiz", ...b });
+      const got = await call({ action: r.action, token: "", ws: WS, ...b });
       const closedOk = got.status === 404 && got.json.code === "link_closed";
       const ok = c.id === "good" ? got.status !== 401 && got.status !== 403 && got.json.code !== "link_closed" : closedOk;
       res.push({ action: `${r.action}[${c.label}]`, col: "link", want: c.expect, status: got.status, said: `${got.status}${got.json.code ? " " + got.json.code : ""}`, ok, measured: true });

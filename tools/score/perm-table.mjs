@@ -34,7 +34,7 @@ const WORD = { viewer: "열람", editor: "입력", admin: "관리" };
 //   5 = 관리 · 로그인(admin · brand · core — 원장 전용 · 로그인한 누구나 · 로그인 없이)
 //   4 = 작업공간 A 입시(입시 동작 가운데 작업공간 B 에만 있는 것(onlyForeignAdm)을 뺀 것 — 그것은 작업공간 B 묶음에서)
 const batchOf = (mod, s = "") => /^(naesin|analysis|students)\//.test(mod) ? 1 : /^(class|weekly)\//.test(mod) ? 2 : /^mock\//.test(mod) ? 3
-  : /^admission\//.test(mod) ? (/onlyForeignAdm\(/.test(s) ? 0 : 4) : /^(admin|brand|core)\//.test(mod) ? 5
+  : /^admission\//.test(mod) ? (/onlyForeignAdm\(/.test(s) ? 8 : 4) : /^(admin|brand|core)\//.test(mod) ? 5
   : /^daily\//.test(mod) ? 6 : /^(diag|bank)\//.test(mod) ? 7 : 0;
 
 // 영역이 센터를 쓰는지(core.workspace_areas.uses_centers — DB 선언, 마이그레이션의 넣는 줄에서 읽음). 쓰지 않는 영역은 계정에 센터를 고를 수 없다(areas/admin/actions.ts userSave)
@@ -150,6 +150,10 @@ for (const a of ["login", "logout"]) PROSE[a] = { who: "public", doc: "docs/계�
 const NEED = (need, doc, text, acts) => { for (const a of acts) PROSE[a] = { need, doc, text }; };
 NEED("admin", "docs/인수인계/65_일일보고서_원본대조표.md:89", "일일보고 설정 화면 — 서버 동작은 모두 need: admin",
   ["dailySettingsGet", "dailySettingsSave", "dailyBaselineSave", "dailyBaselineDelete", "dailyMonthClose", "dailyMonthOpen"]);
+// 묶음 8(작업공간 B 입시): 54번 대조표 글. '선생님 · 관리자'처럼 W-HUB 단계 낱말이 없는 글(147 답변 확인 · 168~176 모의면접)은 견주지 않음
+NEED("admin", "docs/인수인계/54_7단계_입시외고_원본대조표.md:148", "공통과제 설정 = 관리자만(설정 탭 '공통과제')", ["admAsgSettings", "admAsgSave"]);
+NEED("admin", "docs/인수인계/54_7단계_입시외고_원본대조표.md:450 E-15", "공통면접질문 권한은 원본대로 — 관리 = 편집", ["admCiqSave"]);
+NEED("editor", "docs/인수인계/54_7단계_입시외고_원본대조표.md:450 E-15", "공통면접질문 권한은 원본대로 — 편집 권한 이상 = 보기", ["admCiqGet"]);
 // 결정 등록부 docs/인수인계/56_결정_등록부.md:332 Q-14 '예(권한 배분은 원문대로)' → 원문 = 55번 :281 · :353
 NEED("admin", "docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332)", "원본 마스터 코드 영역(문제은행 · 시험지 관리 · 설정) = bank 관리",
   ["bankBundleDelete", "bankBundleSave", "bankConfigGet", "bankConfigSave", "bankMediaAdd", "bankMediaUploadUrl", "bankMediaUrl", "bankPaperClear", "bankPaperCopy", "bankPaperDelete",
@@ -290,7 +294,7 @@ const TEACH = [
 const out = { made: "node tools/score/perm-table.mjs <targets.json>", targetsCommit: tg.commit, cols: COLS, rows, subs: SUBS, teach: TEACH, paths: PATHS, override: OVERRIDE, linkCases: LINKCASES, sessions: SESSIONS, home: HOME, meCenters: ME_CENTERS, brand: BRAND, examCases: EXAMCASES };
 writeFileSync(resolve(ROOT, "docs/점수/권한표.json"), JSON.stringify(out, null, 1) + "\n");
 
-const BATCHES = [[1, "작업공간 A 내신(성적 · 기출 분석) · 학생"], [2, "실전특강(수업 · 성적 실전특강)"], [3, "모의고사"], [4, "작업공간 A 입시"], [5, "관리 · 로그인"], [6, "작업공간 B 일일보고"], [7, "작업공간 B 온라인 진단(진단 · 문제 은행)"]];
+const BATCHES = [[1, "작업공간 A 내신(성적 · 기출 분석) · 학생"], [2, "실전특강(수업 · 성적 실전특강)"], [3, "모의고사"], [4, "작업공간 A 입시"], [5, "관리 · 로그인"], [6, "작업공간 B 일일보고"], [7, "작업공간 B 온라인 진단(진단 · 문제 은행)"], [8, "작업공간 B 입시(작업공간 B 에만 있는 동작)"]];
 const done = rows.filter((r) => r.batch > 0);
 const md = [
   "# 서버 권한 표 — 동작 × 계정 (항목 171)",
@@ -336,6 +340,9 @@ for (const [b, label] of BATCHES) {
     "- 원본의 '선'(관리자 코드) = W-HUB scores_diag 편집, '마'(마스터 코드) = bank 관리로 옮긴다는 것이 결정(56:332 Q-14). 코드 글이 근거로 단 '설계서 3-4'는 저장소에서 못 찾음.", "");
   if (b >= 6) md.push("- 영역이 꺼져 있을 때(작업공간 B 영역은 씨앗에서 꺼진 채): 그 묶음 동작마다 관리 = 막힘(403 area_closed) · 원장 = 열림을 따로 잰다(근거: 코드 글 lib/registry.ts:83 '아직 켜지 않은 영역은 서버도 원장만' — 문서 글은 못 찾음). 총괄 결정 msg_7cbcebca34fc: 코드대로(영역이 꺼져 있으면 관리도 막히고 원장은 지나감)가 맞다.", "");
   if (b >= 6) md.push("- 이 묶음은 작업공간 B 에서 잰다. 열 이름의 '다른 작업공간'은 작업공간 A 관리, '다른 센터'는 시험 DB 에만 둔 작업공간 B 가상 센터 둘째(관리 · 그 센터만 — 센터를 안 쓰는 영역은 센터 없이).", "");
+  if (b === 8) md.push("- 학생 링크 동작(누구나, " + rows.filter((r) => r.batch === 8 && r.who === "public").map((r) => r.action).join(" · ") + ")의 열쇠 검사: " + LINKCASES.map((c) => `${c.label} → ${c.expect}`).join(" · ") + "(묶음 4 와 같은 검사)", "",
+    "- 다른 센터 칸: 시험 DB 에만 둔 작업공간 B 가상 센터 둘째의 관리가, 센터 하나의 가상 학생이 든 모의면접 날짜 지우기 · 칸 비우기를 하면 403 other_center 여야 함(대조: 그 센터 관리 200).", "",
+    "- 54번 글 가운데 '선생님 · 관리자'(147 공통과제 답변 확인 · 168~176 모의면접)는 W-HUB 단계 낱말이 없어 견주지 않음.", "");
   if (b === 6) md.push("### 묶음 6 — 로고가 다른 작업공간 계정에 가는지(총괄 msg_f74571fc084c)", "", "| 경우 | 기대 |", "|---|---|", ...BRAND.map((x) => `| ${x.label} | ${x.expect} |`), "",
     "- 근거: docs/화면_기준.md:264 · 코드 글 supabase/functions/api/areas/brand/actions.ts 3 · 7 · 59줄(센터 줄은 그 사람이 들어갈 수 있는 작업공간 것만, 공통 줄은 앞과 같다 — #181 검수 3). 공통 줄을 다른 작업공간에도 주는 것은 문서 글이 없어 코드 글을 기대값으로 씀.", "");
   md.push(`### 문서와 다른 곳(묶음 ${b})`, "",
