@@ -59,7 +59,7 @@ async function open(page: Page, email: string, tab = "input", exam = true) {
   await page.getByLabel("학년도", { exact: true }).selectOption(String(year));
   const sc = page.getByLabel("학교", { exact: true });
   await sc.selectOption((await sc.locator("option", { hasText: "문항중" }).getAttribute("value"))!);
-  await page.getByRole("group", { name: "학년", exact: true }).getByRole("button", { name: "2학년" }).click();
+  await page.getByLabel("학년", { exact: true }).selectOption({ label: "2학년" });
   if (exam) await page.getByRole("group", { name: "시험", exact: true }).getByRole("button", { name: "1학기 중간" }).click();
 }
 const key = () => ({ school_id: S.school, school_year: year, subject: "수학", grade: 2, semester: 1, period: "중간" });
