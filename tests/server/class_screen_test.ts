@@ -257,8 +257,9 @@ Deno.test({ name: "S4 평가 쪽: 회차별 만점·커트라인·지망·총평
   eq(ok200(await W("adm", "mockMaxSave", { ...mm, max_score: 80, from: 1 })).conflict, undefined);
   eq(code(await W("t1", "mockMaxSave", { ...mm, max_score: 70, from: 80 })), [403, "forbidden"]);
   const ct = { term_id: I.term, round: 1, grp: 0 };
-  eq(code(await W("adm", "cutSave", { ...ct, value: 150 })), [400, "bad_request"], "시험 회차(class.eval_rounds)가 없으면 커트라인을 쓰지 않음");
-  ok200(await W("adm", "evalRoundSave", { term_id: I.term, on_date: "2025-03-15", parts: [{ label: "수학", category: "수학", max_score: 100 }] }));
+  eq(code(await W("adm", "cutSave", { ...ct, value: 150 })), [400, "bad_request"], "이은 모의고사 회차(class.term_mocks)가 없으면 커트라인을 쓰지 않음");
+  const [{ id: aid }] = await sql`insert into assess.assessments (workspace_id, kind, school_year, round, title, date) values ('weiz', 'mock', 2093, 1, '가상 모의', '2025-03-15') returning id::int as id`;
+  ok200(await W("adm", "termMockSave", { term_id: I.term, assessment_id: aid }));
   eq(Object.keys(ok200(await W("adm", "cutSave", { ...ct, value: 150 }))).sort(), ["cut", "ok"]);
   eq(ok200(await W("adm", "cutSave", { ...ct, value: 160, from: 140 })), { ok: true, conflict: true, value: 150, cut: { 1: { 0: 150 } } });
   eq(ok200(await W("adm", "cutSave", { ...ct, value: 160, from: 150 })).value, 160);
@@ -293,6 +294,17 @@ Deno.test({ name: "S4 평가 쪽: 회차별 만점·커트라인·지망·총평
   for (const x of ["mock_max", "cut", "hope", "report", "rules"]) ok(t.includes(x), x);
   const rl = (await logs()).filter((x) => x.target === "rules").at(-1)!;
   eq([rl.before.weights.test, rl.after.weights.test], [30, 25]);
+  // 셈 방식 셋 · 복습 차수(총괄 결정 12-19): 기본값 = 지금 셈, 보내지 않으면 그대로, 틀린 값은 400
+  const md = (r: J) => [r.mock_mode, r.act_mode, r.test_mode, r.review_n];
+  const r0 = ok200(await W("adm", "rulesGet", { course_id: I.course })).rules;
+  eq(md(r0).slice(0, 3), ["avg", "grade", "review"], "기본값");
+  const m1 = ok200(await W("adm", "rulesSave", { ...body, weights: { ...body.weights, test: 25, mock: 45 }, mock_mode: "subject", act_mode: "count", test_mode: "week", review_n: 6 })).rules;
+  eq(md(m1), ["subject", "count", "week", 6]);
+  eq(md(ok200(await W("adm", "rulesSave", { ...body, weights: { ...body.weights, test: 25, mock: 45 }, from: m1 })).rules), ["subject", "count", "week", 6], "옛 화면처럼 셈 방식을 안 보내면 그대로");
+  for (const [k, v] of [["mock_mode", "x"], ["act_mode", "avg"], ["test_mode", 3], ["review_n", 0], ["review_n", 21], ["review_n", 2.5]] as const) {
+    eq(code(await W("adm", "rulesSave", { ...body, weights: { ...body.weights, test: 25, mock: 45 }, [k]: v }))[0], 400, `${k}=${v}`);
+  }
+  ok200(await W("adm", "rulesSave", { ...body, weights: { ...body.weights, test: 25, mock: 45 }, mock_mode: "avg", act_mode: "grade", test_mode: "review", review_n: r0.review_n }));
 }});
 
 Deno.test({ name: "입력 현황(weeklyStatus): 줄에 날짜·과목·담당 강사를 더함 · mine = 편집까지인 담당 강사만(첫 화면 카드와 같은 규칙)", ...opts, fn: async () => {

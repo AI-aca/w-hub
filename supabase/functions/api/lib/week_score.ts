@@ -9,7 +9,14 @@ function gradeAvg(vals: string[], allowD: boolean): number {
   const ok = vals.filter((v) => v in PT && (allowD || v !== "D"));
   return ok.length ? ok.reduce((s, v) => s + PT[v], 0) / ok.length * 20 : 0;
 }
-export const hwScore = (vals: string[]): number => gradeAvg(vals, true);
+/** 과제 점수. scale = 평가 설정의 과제 등급 → 점수(hw_scale, 기본 A 100 · B 60 · C 20 · D 0). 기본값이면 기록표 식 그대로((A×5+B×3+C×1)/개수 × 20 — 소수 끝자리까지 같게),
+ *  다른 값이면 등급 점수 ÷ 20 을 같은 차례로 더한다(같은 식에 넣는 값만 바뀜) */
+export function hwScore(vals: string[], scale?: Record<string, number> | null): number {
+  if (!scale) return gradeAvg(vals, true);
+  const pt = (g: string) => Number(scale[g] ?? (PT[g] ?? 0) * 20) / 20;
+  const ok = vals.filter((v) => v in PT);
+  return ok.length ? ok.reduce((s, v) => s + pt(v), 0) / ok.length * 20 : 0;
+}
 export const gradeScore = (vals: string[]): number => gradeAvg(vals, false);
 
 export function reviewScore(xs: ({ score: number | null; state: string } | null)[]): number {
