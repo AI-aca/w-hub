@@ -13,6 +13,10 @@ table.nr-tbl td.nr-up{color:var(--accent);font-weight:700}
 table.nr-tbl td.nr-dn{color:var(--bad);font-weight:700}
 table.nr-tbl a{color:var(--info);font-weight:600;text-decoration:none;cursor:pointer} /* 누르는 글자 = .lnk 색(총괄 061139 D) */
 .nr-donut{display:flex;align-items:center;gap:var(--sp-5);flex-wrap:wrap}
+.nr-donut-c .nr-donut{position:relative;display:block} .nr-donut-c .nr-donut>svg{display:block}
+.nr-donut-mid{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;line-height:1.25} /* 도넛 가운데 응시 인원 */
+.nr-donut-mid span{font-size:var(--fs-s);color:var(--mute)}
+.nr-donut-mid b{font-size:var(--fs-xl);color:var(--ink)}
 .nr-line{display:flex;flex-direction:column;gap:var(--sp-dense)}
 .nr-legend{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--sp-dense);font-size:var(--fs-s);color:var(--ink)}
 .nr-line .nr-legend{flex-direction:row;flex-wrap:wrap;gap:var(--sp-dense) var(--sp-3)}
@@ -24,3 +28,11 @@ table.nr-tbl a{color:var(--info);font-weight:600;text-decoration:none;cursor:poi
 .nr-chk{display:flex;gap:var(--sp-2);flex-wrap:wrap;align-items:center;min-height:34px}
 .nr-chk label{display:flex;gap:var(--sp-1);align-items:center;font-weight:600}
 .nr-cut{width:88px}
+/* 성적 통계 두 구역 나란히(6+6): 오른쪽 점수 범위 상자가 왼쪽 표 둘 높이로 늘면 그래프를 상자 안 가운데에(항목 117) */
+.card[data-chart-box]{display:flex;flex-direction:column} .card[data-chart-box]>.nr-donut-c{flex:1 1 auto;display:flex;align-items:center;justify-content:center}
+/* 점수 범위 표: 범위 칸 왼쪽 4px 띠 = 그래프 조각과 같은 색(무늬 없음) · 비율 막대(200×8 그림) */
+table.nr-band td.nr-sw{box-shadow:inset 4px 0 0 var(--sw)}
+table.nr-band .nr-rate{display:flex;align-items:center;justify-content:center;gap:var(--sp-2)}
+table.nr-band .nr-rate span{min-width:40px;text-align:right;font-variant-numeric:tabular-nums}
+table.nr-band .nr-rate svg{flex:none;width:160px}
+@media (max-width:767px){table.nr-band .nr-rate svg{width:64px}} /* 390 에서 표가 옆으로 밀리지 않게 */

@@ -64,9 +64,14 @@ test("통계: 요약·점수 범위(개수)·학교·학년별, 담당자별 표
   await expect(page.getByRole("navigation", { name: "내신 화면" }).getByRole("link", { name: "성적 통계", exact: true })).toBeVisible();
   const main = page.locator(".main");
   await expect(main.locator("h1")).toHaveText("성적 통계");
-  await expect(main.locator(".kpis")).toContainText("응시 인원 (입력 4명)");
-  await expect(main.locator(".kpis")).toContainText("92.8"); // (100+85+93.5)/3, 특강신청 98 은 빠짐
-  await expect(main.locator(".nr-legend")).toContainText("90점대 1명");
+  const kpi = main.locator(".kpi-strip"); // 요약 줄은 성적 입력과 같은 부품(summary.ts)
+  await expect(kpi).toContainText("응시3명");
+  await expect(kpi).toContainText("통계에서 뺀 줄 1줄"); // 입력 4줄 중 특강신청 1줄
+  await expect(kpi).toContainText("92.8"); // (100+85+93.5)/3, 특강신청 98 은 빠짐
+  await expect(main.getByRole("img", { name: /90점대 1명/ })).toBeVisible(); // 점수 범위 그래프
+  const band = main.locator("table.nr-band tbody tr", { hasText: "90점대" }); // 범위 · 인원 · 비율(% 와 막대 한 칸)
+  await expect(band.locator("td").nth(1)).toHaveText("1");
+  await expect(band.getByRole("img", { name: "비율 33.3%" })).toBeVisible();
   await expect(main.getByRole("heading", { name: "담당자별" })).toHaveCount(0);
   await shot(page, "74_내신_통계_열람");
 });
@@ -478,7 +483,7 @@ test("서버 오류 때(품질 5-C D2): 알림과 [다시 불러오기]만 — '
   const alert = main.getByRole("alert");
   await expect(alert).toContainText("결과를 불러오지 못했습니다.");
   await expect(alert).toContainText("잠시 뒤 다시 시도해 주세요.");
-  await expect(main.locator(".kpis")).toHaveCount(0);
+  await expect(main.locator(".kpi-strip")).toHaveCount(0);
   await expect(main).not.toContainText("응시 인원");
   await shot(page, "88_내신_결과_서버오류");
   // 다른 탭(학교별·학생별 추이)도 같은 모양. 탭을 옮기면 원자료를 다시 받으므로 그 응답(실패)을 기다린 뒤 본다
@@ -495,11 +500,11 @@ test("서버 오류 때(품질 5-C D2): 알림과 [다시 불러오기]만 — '
   await page.getByRole("navigation", { name: "내신 화면" }).getByRole("link", { name: "성적 통계", exact: true }).click(); // 고른 학년도로 다시 받음 → 또 실패
   await q;
   await expect(main.getByRole("alert")).toContainText("결과를 불러오지 못했습니다.");
-  await expect(main.locator(".kpis")).toHaveCount(0);
+  await expect(main.locator(".kpi-strip")).toHaveCount(0);
   broken = false;
   await main.getByRole("button", { name: "다시 불러오기" }).click();
   await expect(main.getByRole("alert")).toHaveCount(0);
-  await expect(main.locator(".kpis")).toContainText("응시 인원 (입력 4명)");
+  await expect(main.locator(".kpi-strip")).toContainText("통계에서 뺀 줄 1줄");
   await page.unroute("**/api");
 });
 
