@@ -17,6 +17,9 @@
 .adm-yl small{display:block;font-size:var(--fs-xs);font-weight:400;color:var(--mute)}
 .adm-yr .sel{width:100%;margin:0}
 .adm-done{font-size:var(--fs-s);margin:var(--sp-1) 0}
+/* 공용 틀의 어두운 왼쪽 목록 위에서는 밝은 글자(틀 가지를 합친 뒤 글자 대비 검사 — 위 띠 글자와 같은 값) */
+.side .adm-yl,.side .adm-done{color:var(--on-brand)}
+.side .adm-yl small{color:var(--on-brand-2)}
 /* 표의 학생 칸: 이름 아래 학교(작은 글자) · 줄 단추 묶음은 정보 바로 옆에 한 줄로 */
 .adm-stu small{display:block;font-size:var(--fs-xs);color:var(--mute);font-weight:400}
 .adm-rb{display:inline-flex;gap:var(--sp-1);white-space:nowrap;align-items:center}

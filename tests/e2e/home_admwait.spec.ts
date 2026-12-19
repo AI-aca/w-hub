@@ -193,11 +193,11 @@ test("390 좁은 폭 차례: 생기부 목록 [진단 결과표]·합격·링크
   const ready = () => expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
   await page.goto("/#/weiz/record");
   await ready();
-  await expect.poll(async () => (await ths()).at(-1)).toBe("진단 결과표");
-  await expect.poll(async () => (await ths())[1]).toBe("센터");
+  await expect.poll(async () => (await ths()).at(-1)).toBe("생기부 원본"); // 공용 틀: 진단 결과표 뒤에 생기부 원본 칸
+  await expect.poll(async () => (await ths()).slice(1, 3)).toEqual(["학교", "센터"]); // 공용 틀 lean(): 학생 · 학교 · 센터
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect.poll(async () => (await ths()).slice(0, 3)).toEqual(["학생", "진단 결과표", "센터"]);
-  await expect(rows(page).filter({ hasText: "가상대기진" }).locator("td").nth(1).getByRole("link", { name: "학부모용" })).toBeVisible();
+  await expect.poll(async () => (await ths()).slice(0, 3)).toEqual(["학생", "진단", "진단 결과표"]); // 진단 칸(진단 전 · 생기부 없음 까닭 글)이 학생 바로 뒤(총괄 msg_fc97057afaa7)
+  await expect(rows(page).filter({ hasText: "가상대기진" }).locator("td").nth(2).getByRole("link", { name: "결과표 보기" })).toBeVisible(); // 공용 틀: 진단 결과표 칸 링크 글이 [결과표 보기]
   mkdirSync(OUT, { recursive: true });
   await page.screenshot({ path: `${OUT}/좁은폭차례_생기부_390.png` });
   await page.goto("/#/yonsei/apply");

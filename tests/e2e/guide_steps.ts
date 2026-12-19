@@ -1304,14 +1304,16 @@ export const TASKS: Task[] = [
     },
   } },
   { id: "r-ex", prep: (p) => go(p, `/#/${WS}/record`), steps: {
-    // 항목 169: 보기 전용 '합격 사례'(excases.ts). [채우기]·[원본 보기]는 가리키기만(채우기는 자료를 바꾸고, 원본은 저장소 주소가 필요)
+    // 항목 169: 보기 전용 '합격 사례'(excases.ts). [뽑기 시작]·[원본 보기]는 가리키기만(뽑기는 AI 를 부르고, 원본은 저장소 주소가 필요). [채우기]는 채울 학생이 있을 때만 보여 그림에 넣지 않음
     "r-ex-1": async (p) => {
       await click(p, side(p, ui("r-ex-1", 0)));
       await expect(p.getByRole("heading", { name: ui("r-ex-1", 0), exact: true })).toBeVisible(LOAD);
       await expect(p.getByRole("table", { name: "합격 사례" })).toBeVisible(LOAD);
     },
     "r-ex-2": async (p) => {
-      await point(p, p.getByRole("button", { name: ui("r-ex-2", 0), exact: true }));
+      // [뽑기 시작] 칸은 '뽑기 대기' 칩을 켰을 때만(생기부 진단 목록의 할 일 칸과 같은 꼴 — 총괄 msg_95f2e9822d59). 뽑기는 AI 를 부르므로 가리키기만
+      await click(p, chip(p, ui("r-ex-2", 0)));
+      await point(p, p.getByRole("table", { name: "합격 사례" }).getByRole("button", { name: ui("r-ex-2", 1), exact: true }).first());
     },
     "r-ex-3": async (p) => {
       await point(p, p.getByRole("table", { name: "합격 사례" }).getByRole("button", { name: ui("r-ex-3", 0), exact: true }).first());

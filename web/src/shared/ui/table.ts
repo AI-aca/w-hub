@@ -45,12 +45,12 @@ function narrowOrder<T>(cols: Col<T>[], keys: string[] | undefined, redraw: () =
   return [...first, ...cols.filter((c) => !first.includes(c))];
 }
 
-export function table<T>(rows: T[], allCols: Col<T>[], st: TableState, opt: { onRow?: (r: T) => void; redraw: () => void; empty?: string; narrow?: string[]; wide?: boolean }): TemplateResult {
+export function table<T>(rows: T[], allCols: Col<T>[], st: TableState, opt: { onRow?: (r: T) => void; redraw: () => void; empty?: string; narrow?: string[]; wide?: boolean; label?: string }): TemplateResult {
   const cols = narrowOrder(allCols, opt.narrow, opt.redraw);
   const sorted = sortRows(rows, cols, st);
   const click = (k: string) => { st.desc = st.sort === k ? !st.desc : false; st.sort = k; opt.redraw(); };
   // 표 상자(.tbox): 좁은 화면에서 이 상자 안에서만 옆으로 밀린다(화면_기준 4-3)
-  return html`<div class="tbox"><table class=${opt.wide ? "t wide" : "t"} ?data-narrow=${!!opt.narrow?.length}>
+  return html`<div class="tbox"><table class=${opt.wide ? "t wide" : "t"} ?data-narrow=${!!opt.narrow?.length} aria-label=${opt.label ?? nothing}>
     <thead><tr>${cols.map((c) => html`<th @click=${() => click(c.key)} class=${[c.left || c.wrap ? "l" : "", c.fit ? "fit" : "", c.act ? "act" : "", "sort"].filter(Boolean).join(" ")}>${c.label}${st.sort === c.key ? html` <span class="sort-ar">${st.desc ? "▼" : "▲"}</span>` : ""}</th>`)}</tr></thead>
     <tbody>${sorted.length ? sorted.map((r) => html`<tr class=${opt.onRow ? "click" : ""} tabindex=${opt.onRow ? "0" : nothing} @click=${() => opt.onRow?.(r)} @keydown=${(e: KeyboardEvent) => { if (opt.onRow && e.key === "Enter" && e.target === e.currentTarget) { e.preventDefault(); opt.onRow(r); } }}>
         ${cols.map((c) => html`<td class=${[c.num ? "num" : "", c.left ? "l" : "", c.fit ? "fit" : "", c.act ? "act" : ""].join(" ").trim()} data-wrap=${c.wrap ? "" : nothing}>${c.cell ? c.cell(r) : c.value(r) ?? ""}</td>`)}</tr>`)

@@ -49,6 +49,15 @@ async function fileOf(tx: Tx, ws: string, id: unknown) {
   return f;
 }
 
+/** 이미 합격한 학생 채우기 대상(항목 169): 최종 합격인데 자동 사례가 없는 트랙 — ok = 쓸 생기부(PDF·글자)가 있음. 채우기(admExAutoFill)와 보기(admExView 의 fill 수)가 같은 줄을 센다 */
+const fillTracks = (tx: Tx, ws: string) => tx`
+  select t.id::int as id, exists (select 1 from admission.record_files r where r.student_id = t.student_id and r.status = 'active' and r.storage_path is not null
+                 and length(coalesce(r.parsed_text, '')) >= ${EX_DOC_MIN}) as ok
+  from people.student_tracks t join people.students s on s.id = t.student_id join admission.profiles p on p.track_id = t.id
+  where s.workspace_id = ${ws} and t.track = 'sci' and (p.gifted_final = '합' or p.result_final = '합')
+    and not exists (select 1 from admission.exemplar_files x where x.track_id = t.id and x.source = 'auto')
+  order by t.id limit 1000`;
+
 export default [
   defineAction({
     // ① 올릴 주소(18MB·PDF). AI 키·PDF 지시문을 미리 확인(올린 뒤에 막히지 않게)
@@ -321,7 +330,9 @@ export default [
         where s.workspace_id = ${ws} and t.track = 'sci' and (p.gifted_final = '합' or p.result_final = '합')
           and not exists (select 1 from admission.exemplar_files x where x.track_id = t.id and x.source = 'auto')
         order by t.school_year desc, s.name, s.name_no limit 500`;
-      return { ok: true, files, waiting, wide, ready: { extract: await softBlock(exBlock(tx, ws, "ex_extract")) } };
+      // fill = [이미 합격한 학생 채우기]로 지금 등록될 학생 수(센터 제한 없는 관리만 — 채우기 자체가 그렇다). 0 이면 화면이 단추를 그리지 않는다(총괄 msg_fc97057afaa7 1)
+      const fill = wide ? (await fillTracks(tx, ws)).filter((r) => r.ok).length : 0;
+      return { ok: true, files, waiting, wide, fill, ready: { extract: await softBlock(exBlock(tx, ws, "ex_extract")) } };
     },
   }),
 
@@ -332,13 +343,7 @@ export default [
     run: async ({ tx, ws, me, body: b, access }) => {
       onlyWeizAdm(ws);
       admWideOnly(access!, "합격 사례");
-      const rows = await tx`
-        select t.id::int as id, exists (select 1 from admission.record_files r where r.student_id = t.student_id and r.status = 'active' and r.storage_path is not null
-                       and length(coalesce(r.parsed_text, '')) >= ${EX_DOC_MIN}) as ok
-        from people.student_tracks t join people.students s on s.id = t.student_id join admission.profiles p on p.track_id = t.id
-        where s.workspace_id = ${ws} and t.track = 'sci' and (p.gifted_final = '합' or p.result_final = '합')
-          and not exists (select 1 from admission.exemplar_files x where x.track_id = t.id and x.source = 'auto')
-        order by t.id limit 1000`;
+      const rows = await fillTracks(tx, ws);
       const go = rows.filter((r) => r.ok), missing = rows.length - go.length;
       if (b.dry === true) return { ok: true, can: go.length, missing };
       let added = 0, shared = 0;

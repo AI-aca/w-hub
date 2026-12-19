@@ -536,11 +536,12 @@ Deno.test({ name: "낮음-1: 학기 자료를 한 번만 읽어(termPre) 계산�
 
 const homeDefer = async (u: string, ws = "weiz") => ok200(await call({ action: "homeData", token: T[u], ws, weekly: "defer" }));
 const homeWeekly = async (u: string, ws = "weiz") => ok200(await call({ action: "homeWeekly", token: T[u], ws }));
-/** 화면이 할 일: 늦춘 카드 자리에 homeWeekly 카드를 끼우고(키로), 실전특강 할 일은 '승인 대기' 다음에 넣는다 */
+/** 화면이 할 일: 늦춘 카드 자리에 homeWeekly 카드를 끼우고(키로), 늦춘 진행 판 자리에 homeWeekly 판을 끼우며(없으면 — 학기 없음 — 자리를 뺌), 실전특강 할 일은 '승인 대기' 다음에 넣는다 */
 function merged(h: J, w: J): J {
   const cards = (h.cards as J[]).map((c) => c.defer ? (w.cards as J[]).find((x) => x.key === c.key) ?? c : c);
+  const progress = (h.progress as J[]).flatMap((p) => (p.defer ? (w.progress as J[]).filter((x) => x.key === p.key) : [p]));
   const t = h.todos as J[], at = t.length && t[0].key === "pending" ? 1 : 0;
-  return { ...h, cards, todos: [...t.slice(0, at), ...(w.todos as J[]), ...t.slice(at)] };
+  return { ...h, cards, progress, todos: [...t.slice(0, at), ...(w.todos as J[]), ...t.slice(at)] };
 }
 const WK = ["weekly_missing", "weekly_alerts", "weekly_focus"];
 
@@ -554,6 +555,11 @@ Deno.test({ name: "homeWeekly: homeData { weekly: 'defer' } 는 실전특강 세
     eq((d.cards as J[]).map((c) => c.key), (full.cards as J[]).map((c) => c.key), `${u} 카드 자리·차례 같음`);
     for (const c of d.cards as J[]) if (WK.includes(c.key)) eq([c.value, c.defer, c.note, c.go], [null, "homeWeekly", "불러오는 중", { menu: "class" }], `${u} ${c.key} 늦춤`);
     eq((d.todos as J[]).filter((x) => x.key.startsWith("weekly_")), [], `${u} 늦추면 실전특강 할 일 없음`);
+    // 진행 판(총괄 msg_5be56c5cb6e9 (1)): 늦추면 실전특강 판은 같은 자리에 값 없는 자리만 · homeWeekly 판은 한 번에 받은 홈의 그 줄과 같음(합친 progress 배열이 통째로 같음은 아래 merged 비교)
+    const fullW = (full.progress as J[]).filter((p) => p.key === "weekly");
+    eq((d.progress as J[]).map((p) => p.key), (full.progress as J[]).map((p) => p.key).concat(has && !fullW.length ? ["weekly"] : []), `${u} 진행 판 자리 · 차례`);
+    for (const p of d.progress as J[]) if (p.key === "weekly") eq([p.done, p.total, p.defer, p.note, p.go], [0, null, "homeWeekly", "불러오는 중", { menu: "class" }], `${u} 실전특강 판 늦춤`);
+    eq(w.progress, fullW, `${u} homeWeekly 진행 판 = 한 번에 받은 홈의 그 줄`);
     eq((w.cards as J[]).map((c) => c.key), has ? WK : [], `${u} homeWeekly 카드`);
     eq(merged(d, w), full, `${u} 합친 결과 = 한 번에 받은 홈(숫자·글·갈 곳·할 일·보기만 표시)`);
     if (has) {

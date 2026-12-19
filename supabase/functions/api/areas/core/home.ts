@@ -38,7 +38,8 @@ interface Todo { key: string; title: string; total: number; items: Item[]; more:
 /** 진행 판 덧글의 '남은 n': 시작 전(0)이면 '아직 없음', 다 끝나면 '모두 끝' — 큰 수 '0 / n' 과 같은 수를 두 번 쓰지 않게(항목 117 B) */
 const left = (done: number, total: number, unit: string, none: string) => (total <= 0 ? "" : done <= 0 ? none : done >= total ? "모두 끝" : `남은 ${total - done}${unit}`);
 /** basis = 덧글 가운데 할 일 묶음과 세는 것이 다른 까닭만(좁은 화면은 덧글 대신 이것만 보임 — 총괄 051252 결정 나)) */
-interface Prog { key: string; label: string; done: number; total: number | null; unit: string; note: string; basis?: string; parts?: { name: string; n: number }[]; go: Go }
+/** defer = 이 판 값은 homeWeekly 로 따로 받는다(실전특강 — 카드와 같은 늦춤). 자리 · 이름 · 단위는 그대로, 학기가 없어 판이 없으면 homeWeekly 가 판을 주지 않음(화면이 자리를 뺌) */
+interface Prog { key: string; label: string; done: number; total: number | null; unit: string; note: string; basis?: string; parts?: { name: string; n: number }[]; go: Go; defer?: "homeWeekly" }
 
 const AREAS = ["scores_weekly", "scores_mock", "scores_naesin", "analysis", "students", "admission", "class", "daily"];
 // 할 일 묶음 줄: 화면은 처음 5줄, 칸 높이를 맞춰 상자에 줄 높이 넘는 빈 곳이 생기면 8줄까지 채움(총괄 051252 새1 — 빈 곳이 있는데 줄을 숨기지 않게)
@@ -130,6 +131,14 @@ function weeklyCards(W: WeeklyW): Card[] {
     wk("weekly_alerts", "처리할 과목 경보", W?.alerts.n ?? 0, W ? ` · 기한 경과 ${W.alerts.over}` : "", "alerts", !!W?.mineA),
     { ...wk("weekly_focus", "집중관리 학생", W?.focus.n ?? 0, W ? ` · 미조치 ${W.focus.pend}` : "", "focus", !!W?.mine), unit: "명" },
   ];
+}
+/** 실전특강 진행 판 한 줄(이번 주 입력) — homeData(늦추지 않을 때)·homeWeekly 가 같은 함수로 만든다(합친 진행 판이 한 번에 받은 것과 통째로 같게, 총괄 msg_5be56c5cb6e9). 학기가 없으면 없음 */
+const WEEKLY_PROG = { key: "weekly", label: "실전특강 이번 주 입력", unit: "칸" } as const;
+function weeklyProg(W: WeeklyW): Prog[] {
+  if (!W) return [];
+  // 칸 차례는 앞과 같게(key · label · done · total · unit …) — 응답 글자가 그대로여야 계산 고정 시험(class_golden)이 같음
+  return [{ key: WEEKLY_PROG.key, label: WEEKLY_PROG.label, done: W.week.done, total: W.week.total, unit: WEEKLY_PROG.unit, basis: W.week.total > 0 ? "오늘 뒤 수업 포함" : undefined,
+    note: [`${W.week.mon.slice(5)}~${W.week.sun.slice(5)}`, W.week.total > 0 ? "오늘 뒤 수업 포함" : "", left(W.week.done, W.week.total, "칸", "아직 입력 없음") || "이번 주 수업 없음"].filter(Boolean).join(" · "), go: W.go("status") }];
 }
 /** 실전특강 할 일(미입력·경보·집중관리 미조치). view = 입력 권한이 없으면 보기만(homeData 의 규칙과 같음) */
 function weeklyTodos(W: WeeklyW, canEdit: boolean): Todo[] {
@@ -321,8 +330,8 @@ export default [
       const noFile = adm ? adm.all - adm.done - adm.n : 0, aBasis = noFile > 0 && adm && adm.done < adm.all ? "생기부 없는 학생 포함" : "";
       if (adm) progress.push({ key: "admission", label: "생기부 진단", done: adm.done, total: adm.all, unit: "명", basis: aBasis || undefined,
         note: [left(adm.done, adm.all, "명", "아직 진단 없음") || "관리 중인 학생 없음", aBasis].filter(Boolean).join(" · "), go: { menu: "admission", screen: "list" } });
-      if (W) progress.push({ key: "weekly", label: "실전특강 이번 주 입력", done: W.week.done, total: W.week.total, unit: "칸", basis: W.week.total > 0 ? "오늘 뒤 수업 포함" : undefined,
-        note: [`${W.week.mon.slice(5)}~${W.week.sun.slice(5)}`, W.week.total > 0 ? "오늘 뒤 수업 포함" : "", left(W.week.done, W.week.total, "칸", "아직 입력 없음") || "이번 주 수업 없음"].filter(Boolean).join(" · "), go: W.go("status") });
+      // 실전특강 판: 늦추면 같은 자리에 값 없는 자리만(카드와 같은 꼴) — homeWeekly 의 progress 로 채운다
+      if (A.scores_weekly) progress.push(...(defer ? [{ key: WEEKLY_PROG.key, label: WEEKLY_PROG.label, done: 0, total: null, unit: WEEKLY_PROG.unit, note: "불러오는 중", go: { menu: "class" }, defer: "homeWeekly" } as Prog] : weeklyProg(W)));
       const cards: Card[] = [];
       for (const c of CARDS.filter((x) => x.show).slice(0, MAX_CARDS)) cards.push(await c.make());
       const todos: Todo[] = [];
@@ -343,16 +352,16 @@ export default [
     },
   }),
   defineAction({
-    // 첫 화면의 실전특강 세 칸(homeData { weekly: "defer" } 로 비워 둔 자리)과 그 할 일. 계산은 homeData 와 같은 함수(weekly) — 숫자 같음.
+    // 첫 화면의 실전특강 세 칸 · 진행 판 한 줄(homeData { weekly: "defer" } 로 비워 둔 자리)과 그 할 일. 계산은 homeData 와 같은 함수(weekly) — 숫자 같음.
     // 실전특강 성적 권한이 없으면 빈 목록. 할 일 차례는 homeData 와 같게 '승인 대기' 다음 · 입시 할 일 앞에 넣는다(화면이 할 일).
     name: "homeWeekly", who: "user",
     run: async ({ tx, me, body }) => {
       const ws = str(body.ws, 20);
       if (!ws || !(await tx`select 1 from core.workspaces where id = ${ws}`).length) fail("없는 작업공간입니다.", 404, "not_found");
       const A = await menuAreas(tx, me, ws, ["scores_weekly"]);
-      if (!A.scores_weekly) return { ok: true, ws, cards: [], todos: [] };
+      if (!A.scores_weekly) return { ok: true, ws, cards: [], progress: [], todos: [] };
       const W = await weekly(tx, ws, me, A.scores_weekly, todayKST());
-      return { ok: true, ws, cards: weeklyCards(W), todos: weeklyTodos(W, ROLE_RANK[A.scores_weekly.role] >= ROLE_RANK.editor) };
+      return { ok: true, ws, cards: weeklyCards(W), progress: weeklyProg(W), todos: weeklyTodos(W, ROLE_RANK[A.scores_weekly.role] >= ROLE_RANK.editor) };
     },
   }),
 ];
