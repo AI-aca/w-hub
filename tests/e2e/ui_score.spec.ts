@@ -19,6 +19,8 @@ const H: Record<number, number> = { 1707: 960, 390: 844, 1920: 1080, 1440: 900 }
 const PARTS: [string, string][] = [["주된 단추", "main .hrow .btn.pri"], ["보통 단추", "main .btn:not(.pri):not(.qc):not(:disabled)"], ["글 링크", "main :is(a.lnk, button.lnk)"],
   ["고르기", "main .cond select"], ["알약", "main .chip"], ["거름 알약", "main .qchips"], ["센터 표시", "main .hctr"], ["표 머리", "main table thead tr"], ["표 줄", "main table tbody tr:has(td + td + td)"],
   ["왼쪽 묶음", "aside.side .sgrp"]];
+// 센터 하나만 맡은 계정(UI_SCORE_ONE)에서 보이는 목록 표의 '센터' 칸 머리(총괄 msg_e5e7a4d3bfdf 2 — 센터가 하나면 칸마다 같은 이름이 되풀이됨)
+const CENTER_COL = `(() => [...document.querySelectorAll("main table thead th")].filter((th) => th.textContent.trim() === "센터" && th.getClientRects().length).map((th) => { const t = th.closest("table"); return (t.getAttribute("aria-label") || t.className || "table") + " › 센터"; }))()`;
 const GONE: { name: string; where: "top" | "all"; re?: string }[] = JSON.parse(readFileSync("docs/ui-score/없앤이름.json", "utf8")).names;
 const SCREENS = (process.env.UI_SCORE_SCREENS ?? "home=A/home,record=A/record,naesin=A/naesin/input").split(",").map((s) => s.split("="));
 
@@ -165,13 +167,13 @@ test("화면 점수표 측정", async ({ page, request }) => {
         await page.screenshot({ path: `${OUT}/shots/${name}-${w}-fold.png` });
         const miniNamed = await miniNames(page, `${OUT}/shots/${name}-${w}-fold-hover.png`);
         // 접은 모습도 잰다(총괄 판정 msg_2925fc00eb13 1 — 접은 생기부 표 오른쪽 빈 폭을 점수가 못 봄): 같은 화면의 다른 한 판 "이름~접음"
-        raw[`${name}~접음@${w}`] = { ...await page.evaluate(uiProbe), ...await page.evaluate(uiProbe2), stuckGap: [], helps, shot: `${OUT}/shots/${name}-${w}-fold.png`, route: rest.join("/"), forbidden, delAsk, miniNamed };
+        raw[`${name}~접음@${w}`] = { ...await page.evaluate(uiProbe), ...await page.evaluate(uiProbe2), stuckGap: [], helps, shot: `${OUT}/shots/${name}-${w}-fold.png`, route: rest.join("/"), forbidden, delAsk, miniNamed, centerCol: process.env.UI_SCORE_ONE ? await page.evaluate(CENTER_COL) : [] };
         await page.evaluate(() => { for (const e of document.querySelectorAll("[data-uiscore-mini]")) e.removeAttribute("data-uiscore-mini"); });
         await page.locator("aside.side button.tog").first().click();
         await page.waitForTimeout(400);
         await page.mouse.move(-10, -10);
       }
-      raw[`${name}@${w}`] = { ...probe, helps, shot, route: rest.join("/"), forbidden, delAsk, headSig: await page.evaluate(HEAD_SIG) };
+      raw[`${name}@${w}`] = { ...probe, helps, shot, route: rest.join("/"), forbidden, delAsk, headSig: await page.evaluate(HEAD_SIG), centerCol: process.env.UI_SCORE_ONE ? await page.evaluate(CENTER_COL) : [] };
     }
   }
   writeFileSync(`${OUT}/raw.json`, JSON.stringify(raw, null, 1));

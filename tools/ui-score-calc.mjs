@@ -111,6 +111,8 @@ export function scoreScreen(name, p, judge = {}, kind = "") {
     if (ts.length < 2 || ts.every((t) => t.on)) continue;
     B -= 3; add("B", `같은 글자 "${text}" ${ts.length}번`, ts.map((t) => `${t.zone}: ${t.sel}`));
   }
+  // 센터 하나만 맡은 계정 화면의 목록 표에 센터 칸(총괄 msg_e5e7a4d3bfdf 2): 줄마다 같은 센터 이름이 되풀이됨 — 표마다 3점
+  for (const t of p.centerCol ?? []) { B -= 3; add("B", "센터 하나만 맡은 계정인데 목록 표에 센터 칸이 있음", [t]); }
   // 같은 수(총괄 12-19): 제목 줄 글 · 고르기 안 글 · 알약 · 숫자 카드 · 진행 판 · 카드 덧글 가운데 두 곳 이상에 나오면 어긋남(뺀 것: 자료의 고유 이름 표시 data-proper — 총괄 msg_71a114c81294, 규칙바꾼기록 §16)
   const nums = new Map();
   // 묶음 머리(표 묶음 줄 · 홈 할 일 묶음 머리)의 수는 이름표(수 · 단위를 뺀 글)가 같은 것이 따로 있을 때만 셈(총괄 12-19: 이름표가 다른 수는 서로 다른 것을 센 수)
