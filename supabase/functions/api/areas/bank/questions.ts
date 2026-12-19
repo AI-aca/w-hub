@@ -28,7 +28,7 @@ async function bundleIn(tx: Tx, paperId: number, v: unknown): Promise<number | n
 export default [
   /** 시험지 하나의 문항·묶음·파일: { paper_id } */
   defineAction({
-    name: "bankQuestions", who: { area: BANK, need: "admin" },
+    name: "bankQuestions", who: { area: BANK, need: "viewer" },
     run: async ({ tx, ws, body }) => {
       const p = await paperOf(tx, ws, body.paper_id);
       const [paper] = await tx`select id::int as id, name, classification, target_grade, time_limit_min, ver from bank.papers where id = ${p.id}`;

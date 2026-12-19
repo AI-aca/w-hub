@@ -67,14 +67,12 @@ Deno.test({ name: "준비: 계정 8종(문제은행 보기·편집 둘·관리, 
 }});
 
 // 권한 단계(55번 대조표 :281 · :353, 결정 등록부 56:332 Q-14 '권한 배분은 원문대로' — 원본 마스터 코드 영역 = 문제은행 관리, 항목 171 서버 권한 표):
-//   보기 = 시험지 목록 · 학급 목록 · 파일 보기(진단 보기도) · 그 밖(문항 목록 · 만들기 · 고치기 · 복사 · 파일 올리기 · AI · 휴지통 · 설정)은 관리. 편집은 보기와 같다.
-Deno.test({ name: "권한: 보기·편집은 시험지 목록만 · 문항 목록·만들기·고치기는 관리 · 진단 보기는 시험지·학급 목록만 · 영역 없음·작업공간 A(원장 포함) 거절 · 꺼진 영역은 원장만", ...opts, fn: async () => {
+//   보기 = 시험지 목록 · 학급 목록 · 파일 보기(진단 보기도) · 문항 목록(수동 입력 문항별 칸이 읽음 — 총괄 결정) · 그 밖(만들기 · 고치기 · 복사 · 파일 올리기 · AI · 휴지통 · 설정)은 관리. 편집은 보기와 같다.
+Deno.test({ name: "권한: 보기·편집은 시험지·문항 목록만 · 만들기·고치기는 관리 · 진단 보기는 시험지·학급 목록만 · 영역 없음·작업공간 A(원장 포함) 거절 · 꺼진 영역은 원장만", ...opts, fn: async () => {
   const pid = await newPaper("가상 권한 시험지");
   ok200(await W("bv", "bankPapers"), "보기: 목록");
   ok200(await W("be", "bankPapers"), "편집: 목록");
-  ok200(await W("ba", "bankQuestions", { paper_id: pid }), "관리: 문항");
-  no(await W("bv", "bankQuestions", { paper_id: pid }), 403, "보기: 문항 목록은 관리");
-  no(await W("be", "bankQuestions", { paper_id: pid }), 403, "편집: 문항 목록은 관리");
+  ok200(await W("bv", "bankQuestions", { paper_id: pid }), "보기: 문항");
   no(await W("be", "bankPaperSave", { client_key: key(), values: { name: "가상 편집만" } }), 403, "편집: 만들기는 관리");
   no(await W("be", "bankQuestionSave", { paper_id: pid, client_key: key(), values: QV() }), 403, "편집: 문항 만들기는 관리");
   no(await W("be", "bankPaperCopy", { id: pid, client_key: key() }), 403, "편집: 복사는 관리");
@@ -126,7 +124,7 @@ Deno.test({ name: "시험지: 만들기(진단 시험 한 줄과 함께)·다시
   const cp = ok200(await W("ba", "bankPaperCopy", { id: a.id, client_key: key() }));
   const c = cp.rows.find((r: J) => r.id === cp.id);
   eq([c.name, c.q_count, c.bundle_count, c.score_sum], ["가상 레벨 테스트 2 (복사본)", 2, 1, 4]);
-  const parts = ok200(await W("ba", "bankQuestions", { paper_id: cp.id }));
+  const parts = ok200(await W("bv", "bankQuestions", { paper_id: cp.id }));
   eq(parts.questions.map((q: J) => [q.no, q.image_media_id, q.bundle_id === parts.bundles[0].id]), [[1, img, true], [2, null, true]]);
   eq(parts.bundles[0].linked_nos, "1, 2");
   ok(parts.media.some((m: J) => m.id === img), "복사본도 같은 파일");
@@ -134,7 +132,7 @@ Deno.test({ name: "시험지: 만들기(진단 시험 한 줄과 함께)·다시
   ok200(await W("ba", "bankPaperDelete", { id: cp.id, ver: 1 }));
   ok(!ok200(await W("bv", "bankPapers")).rows.some((r: J) => r.id === cp.id));
   ok(ok200(await W("ba", "bankPapers", { deleted: true })).rows.some((r: J) => r.id === cp.id && r.deleted_at));
-  no(await W("ba", "bankQuestions", { paper_id: cp.id }), 404, "지운 시험지 문항");
+  no(await W("bv", "bankQuestions", { paper_id: cp.id }), 404, "지운 시험지 문항");
   const dup = await newPaper("가상 레벨 테스트 2 (복사본)");
   no(await W("ba", "bankPaperRestore", { id: cp.id }), 409, "같은 이름이 있으면 되살리기 거절");
   ok200(await W("ba", "bankPaperDelete", { id: dup, ver: 1 }));

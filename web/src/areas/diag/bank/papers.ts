@@ -1,5 +1,5 @@
-// 온라인 진단 › 시험지 관리(문제은행 보기): 시험지 목록 · 만들기·이름 고치기·복사(편집) · 삭제·비우기·되살리기(관리).
-// 줄을 누르면 시험지 창(편집이면 칸을 고치고 아래 줄에 복사·비우기·삭제, 보기만이면 내용만). [문항 보기]는 그 시험지를 고르고 문항 관리로.
+// 온라인 진단 › 시험지 관리(문제은행 보기): 시험지 목록(보기) · 만들기·이름 고치기·복사·삭제·비우기·되살리기(관리 — 결정 등록부 56:332 Q-14).
+// 줄을 누르면 시험지 창(관리면 칸을 고치고 아래 줄에 복사·비우기·삭제, 보기만이면 내용만). [문항 보기]는 그 시험지를 고르고 문항 관리로.
 // 서버: bankPapers · bankPaperSave · bankPaperCopy · bankPaperDelete · bankPaperRestore · bankPaperClear(응답의 rows 로 목록을 바로 바꿈).
 // 구분(A/B)은 만들 때만 고른다(대조서 S-16, 고치기 때 잠김). 복사는 복사 창(paper_copy.ts), 되살리기·학생 기록 비우기는 trash.ts.
 import { html, nothing, type TemplateResult } from "lit-html";
@@ -33,7 +33,7 @@ function took(app: App, r: Rows, msg: string): boolean {
 }
 
 export function papersMain(app: App): TemplateResult {
-  const ed = can(app, "bank", "editor"), admin = can(app, "bank", "admin");
+  const ed = can(app, "bank", "admin"), admin = ed; // 만들기·고치기·복사도 문제은행 관리(Q-14 — 서버와 같음)
   const rows = S.papers;
   const hd = head({
     title: "시험지 관리",
@@ -106,7 +106,7 @@ function rowOf(name: string): HTMLElement | null {
 
 /** 시험지 창: 새로 만들기(p = null) · 고치기 · 보기만 */
 function paperDialog(app: App, p: Paper | null): void {
-  const ed = can(app, "bank", "editor"), admin = can(app, "bank", "admin");
+  const ed = can(app, "bank", "admin"), admin = ed; // 만들기·고치기·복사도 문제은행 관리(Q-14 — 서버와 같음)
   const f = { name: p?.name ?? "", classification: p?.classification ?? "A", target_grade: p?.target_grade ?? "", time_limit_min: String(p?.time_limit_min ?? 40) };
   const sv = busyFlag();
   let err = "";

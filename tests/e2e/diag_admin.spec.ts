@@ -1,5 +1,5 @@
 // 온라인 진단 › 평가·채점 관리 화면 시험(8-B). 자료는 모두 지어낸 가상 자료.
-// 차례: 권한별 왼쪽 목록(진단 보기 = 성적표·응시 기록·통계 · 편집 = 응시 관리·채점 관리·수동 입력·설정 학급 평균까지) → 응시 관리(코드 발급 창 · 한 번만 보임)
+// 차례: 권한별 왼쪽 목록(진단 보기 = 응시 기록 · 편집 = 응시 관리·채점 관리·수동 입력·설정 학급 평균까지) → 응시 관리(코드 발급 창 · 한 번만 보임)
 //       → 채점 관리(서술형 점수 넣기 · 확정) → 성적표 보기 창(고친 코멘트는 옮기기·닫기 전에 물음) → 수동 입력(영역별 새로 · 고치기 ·
 //       문제은행 권한 없이 문항별 기록 고치기는 점수 그대로) → 응시 기록 · 통계 · 학급 평균 탭 → 두 너비 사진
 //       → 응시 관리 폐기 까닭(이름 5번 틀림·선생님) · 응시 중 폐기한 응시 [제출로 마감](묻고 → 제출함 → 채점 관리에 보임).
@@ -13,6 +13,8 @@ import { API } from "./urls";
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
 const shot = shooter("diag_admin");
+/** 1707 너비 사진 한 장(찍은 뒤 원래 너비로) */
+const wide = async (page: Page, name: string) => { const vp = page.viewportSize(); await page.setViewportSize({ width: 1707, height: 960 }); await shot(page, name); if (vp) await page.setViewportSize(vp); };
 const S: J = {};
 const url = (scr: string, p?: number) => `/#/${WS}/diag/${scr}${p ? `?p=${p}` : ""}`;
 const side = (page: Page) => page.locator(".side").getByRole("link");
@@ -26,12 +28,16 @@ test("준비: 계정 · 시험지 · 제출한 응시 둘(API)", async ({ reques
   S.a2 = await diagTake(request, S.T.de, S.p.pid, "가상학생나", { [q[0]]: "1", [q[2]]: "red car" }, "가상A반");
 });
 
-test("권한: 진단 보기는 성적표·응시 기록·통계만 · 응시 관리는 막힘", async ({ page }) => {
-  await openAs(page, "da-dv@test.kr", url("report", S.p.pid));
-  await expect(side(page)).toHaveText(["성적표", "응시 기록", "통계"]);
-  await expect(page.getByTestId("diag-report-list")).toContainText("가상학생가");
-  await page.goto(url("sessions", S.p.pid));
-  await expect(page.getByText("성적·온라인 진단 편집 권한이 있어야 열 수 있습니다.", { exact: false })).toBeVisible();
+// 성적표·통계는 온라인 진단 편집부터(결정 등록부 56:332 Q-14 — 서버 diagReport · diagStats 와 같음)
+test("권한: 진단 보기는 응시 기록만 · 응시 관리 · 성적표 · 통계는 막힘", async ({ page }) => {
+  await openAs(page, "da-dv@test.kr", url("attempts", S.p.pid));
+  await expect(side(page)).toHaveText(["응시 기록"]);
+  await expect(page.getByTestId("diag-attempts")).toContainText("가상학생가");
+  await wide(page, "side_viewer_1707"); // 숨긴 뒤 왼쪽 목록에 빈 묶음이 없는지 보는 사진
+  for (const scr of ["sessions", "report", "stats"]) {
+    await page.goto(url(scr, S.p.pid));
+    await expect(page.getByText("성적·온라인 진단 편집 권한이 있어야 열 수 있습니다.", { exact: false })).toBeVisible();
+  }
 });
 
 test("권한: 진단 편집은 응시 관리·채점·수동 입력·설정(학급 평균 탭만)", async ({ page }) => {
@@ -84,13 +90,12 @@ test("채점 관리: 서술형 점수 넣기 → 저장 → 확정", async ({ pa
   expect([one.attempt.grade_status, one.attempt.total_score]).toEqual(["confirmed", 2 + 1 + 3 + 3.5]);
 });
 
-test("성적표: 보기 창(앞·뒤 학생) · 확정 전 표시 · 보기만은 코멘트 칸 없음", async ({ page }) => {
-  await openAs(page, "da-dv@test.kr", url("report", S.p.pid));
+test("성적표: 보기 창(앞·뒤 학생) · 확정 전 표시", async ({ page }) => {
+  await openAs(page, "da-de@test.kr", url("report", S.p.pid));
   await page.getByTestId("diag-report-list").locator("tr", { hasText: "가상학생가" }).getByRole("button", { name: "보기" }).click();
   const v = dlg(page, "진단 성적표");
   await expect(v.locator(".pv-pages")).toContainText("가상학생가");
   await expect(v.locator(".pv-pages")).toContainText("성취 단계");
-  await expect(v.getByTestId("diag-comment-ai")).toHaveCount(0);
   await shot(page, "report_viewer");
   await v.getByRole("button", { name: "◀ 앞 학생" }).click(); // 목록 차례 = 늦게 제출한 학생이 위
   await expect(v.locator(".pv-pages")).toContainText("가상학생나");
@@ -227,13 +232,13 @@ test("응시 관리: 폐기 까닭(이름 5번 틀림·선생님) · 응시 중 
   await expect(page.getByTestId("diag-grading")).toContainText("가상학생마");
 });
 
-// 권한·UX 교차 점검 꼭 고칠 것 2 · 보완 2: 성적·온라인 진단만 있고 문제은행 권한이 없는 분(da-dv)
-test("권한: 문제은행 없는 진단 보기 — 시험지를 바꿔도 문항(bankQuestions)을 부르지 않음(403 없음) · 시험지가 없으면 시험지 관리 길 없이 안내만", async ({ page, request }) => {
+// 권한·UX 교차 점검 꼭 고칠 것 2 · 보완 2: 성적·온라인 진단만 있고 문제은행 권한이 없는 분(da-de — 성적표는 진단 편집부터, Q-14)
+test("권한: 문제은행 없는 진단 편집 — 시험지를 바꿔도 문항(bankQuestions)을 부르지 않음(403 없음) · 시험지가 없으면 시험지 관리 길 없이 안내만", async ({ page, request }) => {
   const p2 = await diagPaper(request, S.T.owner, "가상 진단 관리 B", 30);
   const parts: string[] = [], denied: string[] = [];
   page.on("request", (r) => { if (r.url() === API && JSON.parse(r.postData() ?? "{}").action === "bankQuestions") parts.push(r.postData() ?? ""); });
   page.on("response", (r) => { if (r.url() === API && r.status() === 403) denied.push(r.request().postData() ?? ""); });
-  await openAs(page, "da-dv@test.kr", url("report", S.p.pid));
+  await openAs(page, "da-de@test.kr", url("report", S.p.pid));
   await expect(page.getByTestId("diag-report-list")).toContainText("가상학생가");
   const pick = page.getByTestId("diag-paper-pick");
   await pick.selectOption(String(p2.pid));
