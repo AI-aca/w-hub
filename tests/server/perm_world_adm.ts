@@ -1,4 +1,4 @@
-// 입시(작업공간 A, 묶음 4) '다른 센터' 칸을 재는 가상 자료와 요청 모양(항목 171 서버 권한 표 — tests/server/perm_table_test.ts 가 씀).
+// 입시(작업공간 A 묶음 4 · 작업공간 B 묶음 10 — ws) '다른 센터' 칸을 재는 가상 자료와 요청 모양(항목 171 서버 권한 표 — tests/server/perm_table_test.ts 가 씀).
 //   이 센터(센터 1)에 가상 입시 자료(생기부 파일·작업·진단 · 자소서 문항·글·최종 제출·첨삭·AI 결과 · 예상질문·학생 답·답 첨삭 · 학생 링크)를 원장 열쇠로 만들고,
 //   동작마다 그 자료를 가리키는 요청 모양(BODY)을 준다. 다른 센터 계정 판과 대조(이 센터 관리자) 판이 같은 모양을 쓴다.
 //   만드는 방법은 admission_api_test.ts(올리기 세 단계 · 작업 기다리기) · admission_psedit_test.ts(자소서·첨삭·AI) · admission_iq_test.ts(예상질문·답 첨삭)와 같다.
@@ -11,7 +11,7 @@ import { makeExtract, rng } from "./wadmission/gen.ts";
 import { DEFAULT_SCORING, gateByStage, scoreByStage } from "../../supabase/functions/api/lib/admission_score.ts";
 type J = Record<string, any>;
 type R = { status: number; json: J };
-export interface AdmWorldIn { W: (who: string, action: string, b?: J, ws?: string) => Promise<R>; sql: any; S: J; C: Record<string, number>; mark: string }
+export interface AdmWorldIn { W: (who: string, action: string, b?: J, ws?: string) => Promise<R>; sql: any; S: J; C: Record<string, number>; mark: string; ws?: string }
 
 const SCH = "권한표가상과고", Q1 = "가상 동기";
 const TXT = "가상 학생이 쓴 지어낸 자기소개서 문장입니다. 탐구를 좋아합니다. 가상 문장을 조금 더 씁니다.";
@@ -27,7 +27,7 @@ export function aiText(init?: RequestInit): string {
   return text.includes(IQ_MARK) ? "```json\n" + JSON.stringify(QS) + "\n```" : '{"fixes":[]}';
 }
 
-export function admWorld({ W, sql, S, C, mark }: AdmWorldIn) {
+export function admWorld({ W, sql, S, C, mark, ws = "weiz" }: AdmWorldIn) {
   const ok200 = (r: R, m = "") => { deepStrictEqual(r.status, 200, `${m} ${JSON.stringify(r.json)}`); return r.json; };
   const A: J = {}; // 만든 자료 번호
   const sleep = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
@@ -63,7 +63,7 @@ export function admWorld({ W, sql, S, C, mark }: AdmWorldIn) {
       on conflict (key) do update set value = excluded.value`;
     const P: J = { pdf: "가상 PDF 지시문", advice: "ADVICE {{PLAN}} 값={{PAYLOAD}}", essay_help: "가상 지시문 essay_help", essay_check: "가상 지시문 essay_check",
       iq_ps: `${IQ_MARK} 가상 지시문 iq_ps`, iq_record: `${IQ_MARK} 가상 지시문 iq_record` };
-    for (const k of Object.keys(P)) await sql`insert into ai.prompts (workspace_id, area, key, version, content) values ('weiz', 'admission', ${k}, 1, ${P[k]})`;
+    for (const k of Object.keys(P)) await sql`insert into ai.prompts (workspace_id, area, key, version, content) values (${ws}, 'admission', ${k}, 1, ${P[k]})`;
 
     // ① 자소서 · 예상질문 · 링크 · 합불: 준비에서 이미 등록한 가상 학생(S.stu · S.track)
     const tid = Number(S.track);
