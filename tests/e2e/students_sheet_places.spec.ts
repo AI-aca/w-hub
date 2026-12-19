@@ -27,7 +27,7 @@ const PLACES: [string, () => string, ((p: Page) => Promise<void>) | null, (p: Pa
   ["실전특강 성적표", () => `${D.wsA}/class/${D.term}/mock`, null, first],
   ["실전특강 학생 리포트(상세)", () => `${D.wsA}/class/${D.term}/report`, null, first],
   ["실전특강 학생·반편성", () => `${D.wsA}/class/${D.term}/roster`, null, first],
-  ["실전특강 성적 입력", () => `${D.wsA}/class/${D.term}/input`, null, first],
+  ["실전특강 주간 기록(항목별 — 학생 줄이 늘 있음)", () => `${D.wsA}/class/${D.term}/week/item`, null, first],
   ["실전특강 평가 대시보드(반 명단)", () => `${D.wsA}/class/${D.term}/dash`, null, first],
   ["일일보고 일별 보고(→)", () => `${D.wsB}/daily/day?d=${DAY}`, null, first],
   ["모의고사 성적 입력", () => `${D.wsA}/mock/${D.mock}/input`, null, first],

@@ -22,7 +22,7 @@ import { type Adm, f1, partTag, pvClass, schoolLabel, sg } from "./evaltext";
 import { cellSave, classLogButton, saveView } from "./log";
 import { classes, mdText, S } from "./state";
 import { classCond, classPicker, EVC, setupGo } from "./cond";
-import { weeklyDirty } from "./weekly";
+import { weeklyDirty } from "./week_state";
 import { mockFromScores } from "./mockread";
 import { EV } from "../../shared/core/class_words";
 import { grow } from "../../shared/ui/textbox";
@@ -188,7 +188,7 @@ function summaryEditor(app: App, r: Rep, k: number): void {
 
 const kpiCls = (v: number | null, c: number | null) => v == null || c == null ? "" : v - c >= 0 ? "p" : "n";
 
-function sheet(app: App, r: Rep, cname: string, k: number, _editable: boolean, schools: [string, number][]): TemplateResult {
+function sheet(app: App, r: Rep, cname: string, k: number, _editable: boolean, _schools: [string, number][]): TemplateResult {
   const a = 3 * k - 2, b = 3 * k;
   const term = S.meta?.terms.find((t) => t.id === S.termId)?.name ?? "";
   const course = S.meta?.courses.find((x) => x.id === S.courseId)?.name ?? "";
@@ -213,7 +213,7 @@ function sheet(app: App, r: Rep, cname: string, k: number, _editable: boolean, s
     <h3 class="rp-h"><span class="dot">2</span>${EV} 성적표 <small>${a}~${b}회차 · 과목별 원점수 · 평균 · 상위 %</small></h3>
     ${mockTable(r.mock)}
     <h3 class="rp-h"><span class="dot">3</span>지원 가능 영재학교 <small>최근 ${EV} 3개 회차 · 우리 판단 ${r.rec ? `${r.rec.gname} (${r.rec.pv})` : "-"}</small></h3>
-    ${admTable(r, schools)}
+    ${admTable(r)}
     <p class="note">커트라인은 합격 안전선(합격률 80% 이상)입니다. 안전선에 못 미쳐도 합격할 수 있습니다. 안전: 안전선 이상 · 근접: −10점 이내 · 소신: −20점 이내 · 도전: 그 아래</p>
     <h3 class="rp-h"><span class="dot">4</span>과목별 성취 <small>과목 종합점수 · 점선 반 평균</small></h3>
     <div class="rp-card fill">${barsChart(r.bars)}</div>
@@ -244,9 +244,12 @@ function mockTable(ms: MockTable[]): TemplateResult {
       <tr class="sumr cv"><td><b>환산 총점</b></td>${ms.map((m) => mockCell(m.conv, true, true))}</tr></tbody></table></div>
     <p class="note">환산 총점 = 수학 100환산 × 비율 + 과학 100환산 × 비율 (200점 만점, 기본 수학 60 : 과학 40) · 평균·상위 %는 그 회차를 본 학생 모두 기준(상위 % = 석차 ÷ 본 학생 수, 작을수록 잘함) · 합계·만점은 그 학생의 반이 그 회차에 본 과목만(반마다 과목이 다르면 상위 %는 만점 대비 백분율로)${ms.some((m) => m.miss) ? html` · <b>일부 과목</b>: 그 회차에 안 본 과목(${ms.filter((m) => m.miss).map((m) => `${m.round}회 ${m.miss!.join("·")}`).join(", ")})은 빼고 본 과목만으로 합계·환산 총점을 냈습니다` : nothing}</p>`;
 }
-function admTable(r: Rep, schools: [string, number][]): TemplateResult {
-  return html`<div class="tbox"><table class="t rp-t"><thead><tr><th>커트라인 그룹 (영재학교)</th><th class="num">안전선 평균</th><th class="num">학생 평균</th><th class="num">차이</th><th>판단</th><th>지망</th></tr></thead>
-    <tbody>${r.adm.map((a) => html`<tr><td><b>${a.gname}</b> <span class="note">${schools.filter((x) => x[1] === a.gi).map((x) => schoolLabel(x[0])).join(" · ")}</span></td><td class="num">${f1(a.cut)}</td><td class="num" style="white-space:nowrap">${f1(a.stu)}${partTag(a.part)}</td>
+/** 종이 한 쪽에 맞게: 그 기간에 커트라인이 있는 학교 + 1·2지망 학교만(학교 8곳 모두 커트라인이 없으면 한 줄 안내) */
+function admTable(r: Rep): TemplateResult {
+  const rows = r.adm.filter((a) => a.cut != null || r.hopeG[0] === a.gi || r.hopeG[1] === a.gi);
+  if (!rows.length) return html`<p class="note">이 기간의 모의고사에 커트라인이 없어 지원 가능 판단을 하지 않았습니다.</p>`;
+  return html`<div class="tbox"><table class="t rp-t"><thead><tr><th>영재학교</th><th class="num">안전선 평균</th><th class="num">학생 평균</th><th class="num">차이</th><th>판단</th><th>지망</th></tr></thead>
+    <tbody>${rows.map((a) => html`<tr><td><b>${schoolLabel(a.gname)}</b></td><td class="num">${a.cut == null ? html`<span class="note">커트라인 없음</span>` : f1(a.cut)}</td><td class="num" style="white-space:nowrap">${f1(a.stu)}${partTag(a.part)}</td>
       <td class="num" style=${a.m == null ? "" : a.m >= 0 ? "color:var(--ok);font-weight:800" : "color:var(--warn);font-weight:800"}>${a.m == null ? "-" : sg(a.m)}</td>
       <td>${a.pv ? html`<span class="chip ${pvClass(a.pv)}">${a.pv}</span>` : html`<span class="note">-</span>`}</td>
       <td style="white-space:nowrap">${r.hopeG[0] === a.gi ? html`<span class="chip info">1지망</span>` : nothing} ${r.hopeG[1] === a.gi ? html`<span class="chip">2지망</span>` : nothing}</td></tr>`)}</tbody></table></div>`;

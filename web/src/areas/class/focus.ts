@@ -14,7 +14,7 @@ import { f1, partTag, pvClass, sg } from "./evaltext";
 import { type Fu, fuDirty, logLines, md, openFu } from "./followup";
 import { mdText, S, staffName, subjName } from "./state";
 import { classCond } from "./cond";
-import { weeklyDirty } from "./weekly";
+import { weeklyDirty } from "./week_state";
 import { EV } from "../../shared/core/class_words";
 const ver = () => `${weeklyDirty.n}:${fuDirty.n}`;
 

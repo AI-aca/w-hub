@@ -4,6 +4,7 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
+import { seedTermMock } from "./term_mock_seed";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -72,12 +73,11 @@ test("준비: 오늘 기준 학기·시간표·성적·업무를 서버 기능�
     await call(request, "recordsPaste", { session_id: x.sci, class_id: k, field: "mock", rows: stu[k].map((sid, j) => ({ student_id: sid, value: Math.round(30 * pct(j) / 100) })) });
     await call(request, "recordsPaste", { session_id: x.math, class_id: k, field: "test", rows: stu[k].map((sid, j) => ({ student_id: sid, value: pct(j) })) });
   }
-  // 같은 모의 점수를 시험 회차로도(평가·리포트·커트라인은 시험 회차 표를 읽는다 — 짜임 문서 3절)
+  // 같은 모의 점수를 학기 모의고사로도(평가·리포트·커트라인은 학기에 이은 모의고사를 읽는다 — 실전특강 시험 = 모의고사, 총괄 결정 12-19)
   for (const [w, x] of past.entries()) {
-    const r = await call(request, "evalRoundSave", { term_id: term, on_date: x.date, parts: [{ label: "수학", category: "수학", max_score: 100 }, { label: "과학", category: "과학", max_score: 120 }] });
-    const ps = r.parts as J[];
     const pct = (ci: number, j: number) => Math.max(25, 92 - ci * 7 - j * 14 - (j === 2 ? w * 6 : 0));
-    await call(request, "evalScoresPaste", { term_id: term, round_id: r.id, rows: cls.flatMap((k, ci) => stu[k].map((sid, j) => ({ student_id: sid, scores: { [ps[0].id]: Math.round(40 * pct(ci, j) / 100) * 2.5, [ps[1].id]: Math.round(30 * pct(ci, j) / 100) * 4 } }))) });
+    await seedTermMock((a, b) => call(request, a, b), { term_id: term, school_year: 2097, round: w + 1, date: x.date, mathMax: 100, sciMax: 120,
+      rows: cls.flatMap((k, ci) => stu[k].map((sid, j) => ({ student_id: sid, m: Math.round(40 * pct(ci, j) / 100) * 2.5, s: Math.round(30 * pct(ci, j) / 100) * 4 }))) });
   }
   for (const [d, title, status, important] of [[0, "2차 학부모 상담 일정 안내", "todo", true], [3, "모의고사 4회 문제 검토", "todo", false], [-7, "3회 성적표 발송", "done", false]] as [number, string, string, boolean][])
     await call(request, "eventSave", { term_id: term, on_date: ymd(plus(sat(0), d)), title, status, important });

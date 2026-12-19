@@ -3,12 +3,13 @@
 .top .guide-btn:hover{background:var(--on-brand-raise)}
 .top .guide-btn:focus-visible{outline:2px solid var(--on-brand);outline-offset:2px}
 .top .guide-btn i{font-style:normal;font-weight:700;width:20px;height:20px;border-radius:50%;display:inline-grid;place-items:center;background:var(--on-brand-raise);font-size:var(--fs-s)}
-/* 1399 아래(화면 폭 기준선): 글 없는 동그라미 단추(44px, 이름은 aria-label·title). 자리는 내 계정 단추 바로 앞 그대로(검수 Rv164 ①).
+/* 1399 아래(화면 폭 기준선): 짧은 글자 단추 '안내'(높이 44px — 글자 없는 그림 단추는 두지 않는다, 항목 117 C). 자리는 내 계정 단추 바로 앞 그대로(검수 Rv164 ①).
    위 띠 메뉴는 줄이지 않는다 — 768~1099 에서 모자란 자리는 위 띠 안 여백(app.css --top-gap)을 좁혀 낸다 */
+.top .guide-btn .gs{display:none}
 @media (max-width:1399px){
-  .top .guide-btn{width:44px;height:44px;padding:0;gap:0;border:0;border-radius:50%;justify-content:center}
-  .top .guide-btn span{display:none}
-  .top .guide-btn i{width:30px;height:30px;font-size:var(--fs-m)}
+  .top .guide-btn{height:44px;padding:0 var(--sp-2);gap:0;border:0;justify-content:center}
+  .top .guide-btn i,.top .guide-btn span:not(.gs){display:none}
+  .top .guide-btn .gs{display:inline}
 }
 button.item.gd-row{width:100%;border:0;background:transparent;font:inherit;text-align:left}
 

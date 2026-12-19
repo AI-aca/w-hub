@@ -78,15 +78,20 @@ test("회차 고치기: 주차 이름을 바꾸면 같은 주차 다른 회차�
   await expect(page.locator("dialog[open]")).toHaveCount(0);
 });
 
-test("성적 입력: 그사이 다른 분이 같은 칸을 바꿨으면 거절하고 그 값을 보여 줌", async ({ page, request }) => {
+// 옛 성적 입력 = 주간 기록 › 주간 입력(점수 칸 = 그 수업 날 본 복습 1차, reviewSave). 위 시험이 회차 주차 이름을 '첫주'로 바꿨으므로 그 이름의 주를 만든다
+const weekUrl = () => `/#/weiz/class/${S.term}/week/now/${S.cls}/${S.sub}/${S.wk}`;
+const revOf = async (rq: APIRequestContext) => (await call(rq, "weekSheet", { term_id: S.term, class_id: S.cls, subject_id: S.sub, week_id: S.wk })).review.find((x: J) => x.no === 1)?.rows[0]?.score ?? null;
+test("주간 기록: 그사이 다른 분이 같은 칸을 바꿨으면 거절하고 그 값을 보여 줌", async ({ page, request }) => {
+  S.wk = (await call(request, "weekSave", { term_id: S.term, category: "수학", label: "첫주" })).weeks.find((x: J) => x.category === "수학" && x.label === "첫주").id;
+  await call(request, "reviewSave", { term_id: S.term, subject_id: S.sub, student_id: S.stu, no: 1, score: 30, session_id: S.sat }); // 이 수업 날 본 복습 1차(점수 칸이 표에 생김)
   await owner(page);
-  await page.goto(`/#/weiz/class/${S.term}/input/${S.sat}/${S.cls}`);
+  await page.goto(weekUrl());
   const row = page.locator("table.wk tbody tr", { hasText: "가상수강" });
-  const test1 = row.getByLabel("위클리테스트");
+  const test1 = row.getByLabel("복습 1차");
   await test1.fill("70"); await test1.blur();
   await expect(page.locator(".hsave .savest")).toHaveText("저장됨");
   // 다른 분(서버로 직접)이 70 을 보고 85 로 바꿈
-  await call(request, "recordSave", { session_id: S.sat, class_id: S.cls, student_id: S.stu, field: "test", value: 85, from: 70 });
+  await call(request, "reviewSave", { term_id: S.term, subject_id: S.sub, student_id: S.stu, no: 1, score: 85, session_id: S.sat, from: { score: 70, state: "응시" } });
   await test1.fill("90"); await test1.blur();
   // 덮지 않고 두 값을 보여 고르게 한다(PR #80 검수 R-1). 알림 대신 창으로(알림의 '다시 넣어 주세요'와 엇갈리지 않게)
   const box = page.getByTestId("weekly-conflict");
@@ -96,23 +101,22 @@ test("성적 입력: 그사이 다른 분이 같은 칸을 바꿨으면 거절�
   await shot(page, "QF_성적칸_충돌");
   await page.getByRole("button", { name: "다른 분 값(85) 그대로 두기" }).click();
   await expect(box).toHaveCount(0);
-  const sh = await call(request, "weeklySheet", { session_id: S.sat, class_id: S.cls });
-  expect(sh.records[0].test).toBe(85);
+  expect(await revOf(request)).toBe(85);
 });
 
-test("성적 입력: 같은 칸을 응답 전에 또 고쳐도(서버가 반올림하는 값 포함) 자기 입력으로 거절되지 않음(검수 PR #38-4)", async ({ page }) => {
+test("주간 기록: 같은 칸을 응답 전에 또 고쳐도(서버가 반올림하는 값 포함) 자기 입력으로 거절되지 않음(검수 PR #38-4)", async ({ page }) => {
   await owner(page);
   const sent: J[] = [];
   // 저장 응답을 늦춰 '응답 전에 또 고치기'를 만든다. 요청은 보낸 차례대로 적어 둔다.
   await page.route(API, async (route) => {
     const b = route.request().postDataJSON() as J;
-    if (b?.action !== "recordSave") return route.continue();
-    sent.push({ value: b.value, from: b.from });
+    if (b?.action !== "reviewSave") return route.continue();
+    sent.push({ value: b.score, from: b.from?.score });
     await new Promise((ok) => setTimeout(ok, 400));
     await route.continue();
   });
-  await page.goto(`/#/weiz/class/${S.term}/input/${S.sat}/${S.cls}`);
-  const test1 = page.locator("table.wk tbody tr", { hasText: "가상수강" }).getByLabel("위클리테스트");
+  await page.goto(weekUrl());
+  const test1 = page.locator("table.wk tbody tr", { hasText: "가상수강" }).getByLabel("복습 1차");
   await expect(test1).toHaveValue("85");
   for (const v of ["87.25", "88", "88.04"]) { await test1.fill(v); await test1.blur(); }
   await expect.poll(() => sent.length, { timeout: 10_000 }).toBe(2);
@@ -120,10 +124,9 @@ test("성적 입력: 같은 칸을 응답 전에 또 고쳐도(서버가 반올�
   await expect(page.locator(".toast").filter({ hasText: "다른 분" })).toHaveCount(0);
   // 같은 칸은 차례로 보내고, 앞 저장이 끝나기 전에 더 새 값이 들어오면 사이 값(88)은 보내지 않는다(PR #80 검수 R-5: 늦게 실패한 옛 값이 새 값을 덮지 않게).
   // from 은 서버가 돌려준 마지막 값(87.25 → 87.3)
-  expect(sent).toEqual([{ value: "87.25", from: 85 }, { value: "88.04", from: 87.3 }]);
+  expect(sent).toEqual([{ value: 87.25, from: 85 }, { value: 88.04, from: 87.3 }]);
   await page.unroute(API);
-  const sh = await call(page.request, "weeklySheet", { session_id: S.sat, class_id: S.cls });
-  expect(sh.records[0].test).toBe(88);
+  expect(await revOf(page.request)).toBe(88);
 });
 
 test("학생 등록: 연락처 자동 형식·학교 이름 정리, 같은 학생 보관 해제는 쉬운 말로 거절", async ({ page, request }) => {

@@ -146,14 +146,14 @@ export const BY_MENU: Record<string, MenuGuide> = {
     { id: "c-pick", title: "과정·학기 고르기", need: { area: CLASS, role: "viewer" }, steps: [
       { text: "위 띠의 [실전특강]을 누르면 왼쪽 목록 맨 위 칸에 과정·학기가 있습니다.", clip: "c-pick-1", go: to("class") },
       { text: "[과정] 칸에서 과정을 고르면 그 과정의 기본 학기로 바뀝니다. 학기가 아직 없는 과정은 이름 뒤에 '(학기 없음)'이 붙습니다.", clip: "c-pick-2", go: cls("summary") },
-      { text: "[학기] 단추로 차수를 바꿉니다. 다른 화면(예: [학생·반편성])으로 옮겨도, 주소를 저장해 다시 열어도 고른 학기가 그대로입니다.", clip: "c-pick-3", go: cls("roster") },
+      { text: "[학기] 칸에서 차수를 고릅니다. 다른 화면(예: [학생·반편성])으로 옮겨도, 주소를 저장해 다시 열어도 고른 학기가 그대로입니다.", clip: "c-pick-3", go: cls("roster") },
       { text: "왼쪽 목록을 [화면 목록 접기]로 접거나 창이 좁아 왼쪽이 접히면, 같은 칸이 제목 아래 조건 줄 맨 앞에 나옵니다. [화면 목록 펼치기]로 다시 펼칩니다.", clip: "c-pick-4", go: cls("roster") },
     ] },
-    { id: "c-input", title: "성적 입력", need: { area: WEEKLY, role: "editor" }, steps: [
-      { text: "왼쪽 목록의 [성적 입력]을 누릅니다.", clip: "c-input-1", go: cls("input") },
-      { text: "조건 줄의 [회차] 칸(또는 ◀ ▶)으로 회차를, [반] 단추로 반을 고릅니다.", clip: "c-input-2", go: cls("input") },
-      { text: "출결·과제는 고르고, 점수 칸은 쓰고 Enter 로 아래 칸에 갑니다. 칸을 떠나면 그 칸만 바로 저장됩니다(머리 오른쪽 '저장됨').", clip: "c-input-3", go: cls("input") },
-      { text: "엑셀 표는 머리의 [엑셀에서 붙여넣기]로 한 번에 넣습니다.", clip: "c-input-4", go: cls("input") },
+    { id: "c-input", title: "주간 기록 넣기", need: { area: WEEKLY, role: "editor" }, steps: [
+      { text: "왼쪽 목록의 [주간 기록]을 누릅니다. 처음에는 이번 주가 열립니다(선생님으로 이어진 계정은 맡은 반·과목).", clip: "c-input-1", go: cls("week") },
+      { text: "조건 줄의 [주] 칸으로 주를, [반] 칸으로 반을 고릅니다. [과목] 칸에는 그 반의 과목과 담당 선생님이 나옵니다.", clip: "c-input-2", go: cls("week") },
+      { text: "출결·과제는 고르고, 횟수 칸은 쓰고 Enter 로 아래 칸에 갑니다. 칸을 바꾸면 그 칸만 바로 저장됩니다(머리 오른쪽 '저장됨').", clip: "c-input-3", go: cls("week") },
+      { text: "엑셀 표는 머리의 [엑셀에서 붙여넣기]로 한 번에 넣습니다.", clip: "c-input-4", go: cls("week") },
     ] },
     { id: "c-dash", title: "평가 대시보드에서 학생 찾기", need: { area: WEEKLY, role: "viewer" }, steps: [
       { text: "왼쪽 목록의 [평가 대시보드]를 누르고 조건 줄의 [반] 단추로 반을 고릅니다.", clip: "c-dash-1", go: cls("dash") },
@@ -178,9 +178,9 @@ export const BY_MENU: Record<string, MenuGuide> = {
       { text: "그 학생 줄의 반 칸에서 반을 고르면 바로 저장됩니다. 그만둔 학생은 줄 끝 상태 단추로 바꿉니다.", clip: "c-ros-4", go: cls("roster") },
     ] },
     { id: "c-status", title: "입력이 빠진 곳 찾기", need: { area: WEEKLY, role: "viewer" }, steps: [
-      { text: "왼쪽 목록의 [입력 현황]을 누르면 회차 × 반 표에 '넣은 학생 / 수강생' 수가 나옵니다. 지난 회차의 빈칸은 빨강, 일부만 넣은 칸은 주황입니다.", clip: "c-stat-1", go: cls("status") },
-      { text: "칸을 누르면 그 회차·그 반의 [성적 입력] 표로 갑니다.", clip: "c-stat-2", go: cls("status") },
-      { text: "[입력 현황]으로 돌아와 [다시 불러오기]를 누르면 다른 분이 넣은 것까지 다시 셉니다. [엑셀로 내보내기]로 표를 받습니다.", clip: "c-stat-3", go: cls("status") },
+      { text: "[주간 기록]에서 조건 줄 맨 앞의 [입력 현황]을 누르면 주차 × 반·과목 표에 '넣은 학생 / 그 주 학생' 수가 나옵니다. 이번 주 줄은 색으로 표시됩니다.", clip: "c-stat-1", go: cls("week") },
+      { text: "수를 누르면 그 주 · 그 반 · 그 과목의 [주간 입력] 표로 갑니다.", clip: "c-stat-2", go: cls("week") },
+      { text: "[항목별]을 누르면 한 항목(예: 출결)을 학생 × 주차 표로 학기 전체에 걸쳐 봅니다.", clip: "c-stat-3", go: cls("week") },
     ] },
     { id: "c-sheet", title: "실전특강 성적표 보기", need: { area: WEEKLY, role: "viewer" }, steps: [
       { text: "왼쪽 목록의 [실전특강 성적표]를 누르고 회차 단추(예: [2회차])를 누릅니다.", clip: "c-sht-1", go: cls("mock") },

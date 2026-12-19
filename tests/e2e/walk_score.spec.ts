@@ -1,7 +1,7 @@
 // 모의고사·내신·실전특강 둘러보기(항목 117, 처음 보는 선생님 눈) 고침 넷 — 가상 자료(사용 안내 시험 seed, 작업공간·센터 가명)
 //   1 모의고사 설정 끝에 '다음 할 일' → 성적 입력(+ 학생 넣기)으로 이어짐
 //   2 기출 시험 목록: 학교를 고르기 전에는 목록이 센터 전체 → 범위 칸도 '센터 전체 학교'(앞 둘은 고를 수 없음), 학교를 고르면 '고른 학교·학년'
-//   3·4 학생·반편성의 반 칸(1440·390) · 성적 입력의 출결 칸(390)이 글자를 자르지 않을 만큼 넓음
+//   3·4 학생·반편성의 반 칸(1440·390) · 주간 기록의 출결 칸(390)이 글자를 자르지 않을 만큼 넓음
 //   5 (D1) 열람 계정은 모의고사·내신 첫 화면이 보는 화면(종합성적·성적 통계), 입력 화면을 열면 입력 방법 대신 '보기 전용' 한 줄. 입력 계정은 그대로
 //   6 (D3) 요일 틀이 비어 있으면 [주차 일괄 생성]이 잠기고 까닭 한 줄(날짜별 회차에서는 요일 틀로 가는 링크) — 12-17 결정 Q2 로 머리 단추 줄 밖 본문 맨 위
 //   7 (D2) 리포트 차수는 '리포트 n차'(묶음 이름 '리포트 차수'), 실전특강 성적표 회차는 'n회차'
@@ -55,7 +55,7 @@ test("2 기출 시험 목록: 학교를 고르기 전에는 범위 칸이 '센�
   await expect(scope.locator("option[value=school]")).toBeEnabled();
 });
 
-test("3·4 학생·반편성 반 칸(1440·390) · 성적 입력 출결 칸(390)이 글자를 자르지 않음", async ({ page }) => {
+test("3·4 학생·반편성 반 칸(1440·390) · 주간 기록 출결 칸(390)이 글자를 자르지 않음", async ({ page }) => {
   await open(page, `/#/${WS}/class`);
   await calm(page);
   await page.locator("aside.side").getByRole("link", { name: "학생·반편성", exact: true }).click();
@@ -64,8 +64,9 @@ test("3·4 학생·반편성 반 칸(1440·390) · 성적 입력 출결 칸(390)
   // 1440: 칸이 글자 폭보다 좁아져 반 이름이 잘려 보이던 곳
   const c0 = await fits(page.getByLabel(/ 반$/).first());
   expect(c0.need, `1440 반 칸 '${c0.text}'`).toBeLessThanOrEqual(c0.have);
-  await page.locator("aside.side").getByRole("link", { name: "성적 입력", exact: true }).click();
-  await expect(page.locator("main h1")).toHaveText("성적 입력");
+  await page.locator("aside.side").getByRole("link", { name: "주간 기록", exact: true }).click();
+  await expect(page.locator("main h1")).toHaveText("주간 기록");
+  await calm(page);
   const input = page.url();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(roster); await calm(page);
@@ -74,10 +75,11 @@ test("3·4 학생·반편성 반 칸(1440·390) · 성적 입력 출결 칸(390)
   const a = await fits(cls);
   expect(a.need, `반 칸 '${a.text}'`).toBeLessThanOrEqual(a.have);
   await page.goto(input); await calm(page);
-  const att = page.locator("main table select").first();
+  // 390 은 학생 한 명씩 카드(칸마다 이름 + 고르기). 출결 칸 = 빈 칸 '—' 또는 출석 · 지각 · 결석
+  const att = page.locator("main select[aria-label$=' 출결']").first();
   await expect(att).toBeVisible();
   const b = await fits(att);
-  expect(b.text).toBe("출석");
+  expect(["—", "출석", "지각", "결석"]).toContain(b.text);
   expect(b.need, `출결 칸 '${b.text}'`).toBeLessThanOrEqual(b.have);
 });
 

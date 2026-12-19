@@ -58,8 +58,8 @@ const CASES = () => [
   { key: "setup", hash: `#/${N.wsA}/class/${N.term}/setup`, action: "classUsage", where: "main .card" },
   { key: "alerts", hash: `#/${N.wsA}/class/${N.term}/alerts`, action: "alertsTerm", where: "main" },
   { key: "report", hash: `#/${N.wsA}/class/${N.term}/report`, action: "reportData", where: "main" },
-  { key: "mock", hash: `#/${N.wsA}/class/${N.term}/mock`, action: "mockSheet", where: "main" },
-  { key: "rules_cut", hash: `#/${N.wsA}/class/${N.term}/rules`, action: "evalClass", where: "main .card" },
+  // 설정의 학기 모의고사 칸(실전특강 시험 = 모의고사 — 옛 커트라인 칸 대신)
+  { key: "rules_mock", hash: `#/${N.wsA}/class/${N.term}/rules`, action: "evalRounds", where: "main .card" },
   // 내신 실행에서 같은 꼴: 기출 분석 시작 자료(naesinPick — 글만 보이고 다시 받을 길이 없었다) · 출제 통계
   { key: "naesin_boot", hash: `#/${N.wsA}/naesin/qinput`, action: "naesinPick", where: "main" },
   { key: "naesin_stats", hash: `#/${N.wsA}/naesin/qstats`, action: "anaStats", where: "main" },
@@ -138,7 +138,7 @@ test("내신 성적 시작: 기억한 센터·과목이 있으면 naesinPick 은
   await expect(page.locator("main .head")).toBeVisible();
   await page.waitForTimeout(1500); // 처음 들어옴: 기억한 고름이 없으면 두 번(목록 → 고른 센터의 기록 점)
   // 기억은 사람이 고른 것만(shell/naesin.ts pick → savePick): 지금 과목을 한 번 눌러 이 브라우저에 기억시킴
-  await page.getByRole("group", { name: "과목" }).locator("button[aria-pressed=true]").click();
+  { const sub = page.getByRole("combobox", { name: "과목" }); await sub.selectOption(await sub.inputValue()); } // 과목은 고르는 칸(같은 값을 다시 골라도 change)
   await page.waitForTimeout(500);
   calls.length = 0;
   await page.reload();
@@ -157,7 +157,7 @@ test("내신 기출 분석 시작: 기억한 센터·과목이 있으면 naesinP
   await expect(page.locator("main .head")).toBeVisible();
   await page.waitForTimeout(1500); // 처음 들어옴: 기억한 고름이 없으면 두 번(목록 → 고른 센터의 기록 표시)
   // 기억은 사람이 고른 것만(shell/naesin.ts — 저절로 고른 센터·과목은 저장하지 않음): 지금 과목을 한 번 눌러 이 브라우저에 기억시킴
-  await page.getByRole("group", { name: "과목" }).locator("button[aria-pressed=true]").click();
+  { const sub = page.getByRole("combobox", { name: "과목" }); await sub.selectOption(await sub.inputValue()); } // 과목은 고르는 칸(같은 값을 다시 골라도 change)
   await page.waitForTimeout(500);
   calls.length = 0;
   await page.reload();

@@ -13,7 +13,7 @@ import { cf, head } from "../../shell/layout";
 import { type Fu, fuDirty, logLines, md, openFu } from "./followup";
 import { classes, className, S, staffName, subjName, subjects } from "./state";
 import { classCond } from "./cond";
-import { weeklyDirty } from "./weekly";
+import { weeklyDirty } from "./week_state";
 import { EV } from "../../shared/core/class_words";
 const ver = () => `${weeklyDirty.n}:${fuDirty.n}`;
 

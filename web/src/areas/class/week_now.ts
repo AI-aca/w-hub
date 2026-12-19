@@ -1,0 +1,113 @@
+// 실전특강 › 주간 기록 › 보기 '주간 입력'(짜임 1절 · 부록 A1): 반 × 과목 × 주 한 장 — 줄 = 그 주 그 반 학생, 칸 = 여섯(출결 · 교재 미지참 · 태도 지적 · 노트 미흡 · 과제 · 수업 참여) + 그 주 복습 n차.
+//   빈 칸은 모두 '—'(아직 안 넣음 — 넣은 줄과 안 넣은 줄이 눈으로 갈림). 셈에서는 빈 출결 = 출석 · 빈 교재 = 지참 · 빈 태도 = 지적 없음(원본 기록표와 같음, 출결 머리에 마우스를 올리면 보임).
+//   넓은 화면 = 표(Enter·화살표로 칸 옮김), 좁은 화면(767 아래) = 학생 한 명씩 카드에 여섯 칸을 세로로(총괄 판정 Jg120747 라-다 — 표는 한 번에 두 칸만 보여 여러 번 밀어야 했음).
+import { html, nothing, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
+import { href } from "../../shared/core/route";
+import { stuHref } from "../../shared/core/sturoute";
+import { gridMove, inputGrid } from "../../shared/ui/grid";
+import { toast } from "../../shared/ui/ui";
+import type { App } from "../../shell/app";
+import { can } from "../../shell/app";
+import { NOT_MINE } from "./log";
+import { className, S, staffName, subjName } from "./state";
+import { AREA, D, type Field, held, heldTip, KO, mark, type Pick, qKey, type Row, RQ, send, type Sheet, shown, W, who } from "./week_state";
+
+const ATT_HINT = "빈 칸(—)은 출석으로 셉니다";
+const phone = () => typeof matchMedia === "function" && matchMedia("(max-width:767px)").matches;
+
+export function nowView(app: App, sh: Sheet, p: Pick): TemplateResult {
+  const ed = sh.can_edit;
+  if (!sh.cell) {
+    return html`<div class="card"><div class="empty">이 반에 이 주 ${subjName(p.sub)} 수업이 없습니다.
+      ${can(app, "class", "editor") ? html`<div style="margin-top:var(--sp-3)"><a class="btn" href=${href(app.ws, "class", String(S.termId), "detail")}>수업 칸 고치기</a></div>` : nothing}</div></div>`;
+  }
+  if (!sh.rows.length) {
+    return html`<div class="card"><div class="empty">이 주에 ${className(p.cls)} 학생이 없습니다.
+      ${can(app, "class", "editor") ? html`<div style="margin-top:var(--sp-3)"><a class="btn" href=${href(app.ws, "class", String(S.termId), "roster")}>학생 넣기</a></div>` : nothing}</div></div>`;
+  }
+  const c = sh.cell, sid = c.session_id, cls = p.cls;
+  const lock = !ed && can(app, AREA, "editor") && !sh.mine ? `이 칸(${className(cls)} ${subjName(p.sub)})의 담당은 ${staffName(c.staff_id) || "아직 정하지 않은 선생님"}입니다. ${NOT_MINE}` : "";
+  const toStudent = can(app, "students", "viewer");
+  const card = phone();
+  const k = (st: string, f: Field) => qKey("rec", sid, cls, st, f);
+  const save = (r: Row, f: Field, raw: string) => void send(app, { t: "rec", sid, cid: cls, sub: p.sub, st: r.student.id, f, no: 0, wk: sh.week.id, raw, label: `${who(r.student)} ${KO[f]}`, before: r[f] });
+  const mv = (ri: number, ci: number) => (e: KeyboardEvent) => {
+    const t = e.target;
+    if (t instanceof HTMLInputElement && t.type === "checkbox" && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+      const next = document.querySelector<HTMLElement>(`[data-gr="${ri}"][data-gc="${ci + (e.key === "ArrowLeft" ? -1 : 1)}"]`);
+      if (next) { e.preventDefault(); next.focus(); }
+      return;
+    }
+    gridMove(e, ri, ci);
+  };
+  const dis = (r: Row) => !ed || r.paused;
+  // 칸 하나의 넣는 것(표 칸 · 카드 줄이 같이 씀)
+  const sel = (r: Row, ri: number, ci: number, f: Field, opts: [string, string][], cur: string) => html`<select class=${card ? "sel" : ""} .value=${live(cur)} ?disabled=${dis(r)}
+    style=${mark(k(r.student.id, f))} aria-invalid=${held(k(r.student.id, f)) ? "true" : "false"} title=${held(k(r.student.id, f)) ? heldTip : ""} aria-label=${`${who(r.student)} ${KO[f]}`} data-k=${k(r.student.id, f)} data-gr=${ri} data-gc=${ci}
+    @keydown=${mv(ri, ci)} @change=${(e: Event) => save(r, f, (e.target as HTMLSelectElement).value)}>${opts.map(([v, l]) => html`<option value=${v} ?selected=${cur === v}>${l}</option>`)}</select>`;
+  const chk = (r: Row, ri: number, ci: number, f: "book" | "beh", on: boolean) => html`<input type="checkbox" .checked=${live(on)} ?disabled=${dis(r)} style=${mark(k(r.student.id, f))}
+    aria-invalid=${held(k(r.student.id, f)) ? "true" : "false"} title=${held(k(r.student.id, f)) ? heldTip : ""} aria-label=${`${who(r.student)} ${KO[f]}`} data-k=${k(r.student.id, f)} data-gr=${ri} data-gc=${ci} @keydown=${mv(ri, ci)}
+    @change=${(e: Event) => save(r, f, f === "book" ? String((e.target as HTMLInputElement).checked) : (e.target as HTMLInputElement).checked ? "1" : "")}>`;
+  // 노트 미흡 = 그 주 횟수(0~50, 서버 검사). 고르기 칸: — · 1~5(넣은 값이 더 크면 그 값도)
+  const ntOpts = (r: Row): [string, string][] => [["", "—"], ...[...new Set([1, 2, 3, 4, 5, ...(r.nt != null && r.nt > 0 ? [r.nt] : [])])].sort((a, b) => a - b).map((n): [string, string] => [String(n), `${n}회`])];
+  // 복습 n차(이 수업 칸이 본 날인 차수만): 점수 칸 하나(응시 표시는 항목별 › 복습 테스트에서)
+  const rev = (r: Row, ri: number, ci: number, no: number) => {
+    const m = sh.review.find((x) => x.no === no)?.rows.find((x) => x.student_id === r.student.id);
+    const key = qKey("rev", no, cls, r.student.id, "score"), saved = m?.score == null ? "" : String(m.score);
+    return html`<input class=${card ? "sel" : ""} type="number" min="0" max="100" step="0.1" inputmode="decimal" placeholder="—" style=${mark(key)} aria-invalid=${held(key) ? "true" : "false"} ?disabled=${dis(r)}
+      .value=${live(held(key) ? RQ.get(key)!.raw : D.value(key, saved))} @input=${D.input(key)} @blur=${D.blur(key, saved)} aria-label=${`${who(r.student)} 복습 ${no}차`} data-k=${key} data-gr=${ri} data-gc=${ci}
+      @keydown=${mv(ri, ci)} @change=${(e: Event) => {
+        const v = (e.target as HTMLInputElement).value.trim();
+        if (v !== "" && !(Number(v) >= 0 && Number(v) <= 100)) { D.drop(key); (e.target as HTMLInputElement).value = saved; toast(`${who(r.student)} 복습 ${no}차: 0~100 점입니다. 저장하지 않았습니다.`, "bad"); return; }
+        void send(app, { t: "rev", sid, cid: cls, sub: p.sub, st: r.student.id, f: "score", no, wk: sh.week.id, raw: v, label: `${who(r.student)} 복습 ${no}차`, before: { score: m?.score ?? null, state: m?.state ?? "응시" } });
+      }}>`;
+  };
+  const nos = sh.review.map((x) => x.no);
+  // 옮겨 온 주 · 휴회는 칸 하나(비고)에 글 한 가지로(칸 속 꼴 한 가지)
+  const moved = sh.rows.some((r) => r.from_week != null || r.paused);
+  const memo = (r: Row) => [r.from_week != null ? `${wkLabel(r.from_week)}부터` : "", r.paused ? "휴회" : ""].filter(Boolean).join(" · ");
+  const wkLabel = (no: number) => (W.st?.weeks.find((w) => w.no === no)?.label ?? `${no}주차`);
+  // 카드(좁은 화면)는 옮겨 온 주 · 휴회를 이름 굵은 글 안 작은 글로(카드마다 속 꼴 한 가지)
+  const nameOf = (r: Row, withMemo = false) => html`<b>${toStudent ? html`<a href=${stuHref(app.ws, "class", r.student.id)} data-sheet=${r.student.id}>${r.student.name}</a>` : r.student.name}${r.student.name_no > 1 ? html`<small class="note"> (${r.student.name_no})</small>` : nothing}${withMemo && memo(r) ? html`<small class="note"> · ${memo(r)}</small>` : nothing}</b>`;
+  // 한 줄의 여섯 칸 + 복습: [머리 이름, 넣는 것, 체크 칸인가]
+  const cells = (r: Row, ri: number): [string, TemplateResult, boolean][] => {
+    const id = r.student.id;
+    return [
+      ["출결", sel(r, ri, 0, "att", [["", "—"], ["출석", "출석"], ["지각", "지각"], ["결석", "결석"]], shown(k(id, "att"), r.att ?? "")), false],
+      // 카드(좁은 화면)는 칸마다 '이름 + 고르기' 한 모양이라 체크 칸 대신 고르기(— · 미지참 / — · 지적)
+      card ? ["교재 미지참", sel(r, ri, 1, "book", [["", "—"], ["true", "미지참"]], shown(k(id, "book"), r.book === true ? "true" : "") === "true" ? "true" : ""), false]
+        : ["교재 미지참", chk(r, ri, 1, "book", shown(k(id, "book"), r.book === true) === "true"), true],
+      card ? ["태도 지적", sel(r, ri, 2, "beh", [["", "—"], ["1", "지적"]], shown(k(id, "beh"), r.beh === 1 ? "1" : "") === "1" ? "1" : ""), false]
+        : ["태도 지적", chk(r, ri, 2, "beh", shown(k(id, "beh"), r.beh === 1 ? "1" : "") === "1"), true],
+      ["노트 미흡", sel(r, ri, 3, "nt", ntOpts(r), shown(k(id, "nt"), r.nt == null || r.nt === 0 ? "" : String(r.nt))), false],
+      ["과제", sel(r, ri, 4, "hw", ["", "A", "B", "C", "D"].map((o) => [o, o || "—"]), shown(k(id, "hw"), r.hw)), false],
+      ["수업 참여", sel(r, ri, 5, "act_g", ["", "A", "B", "C"].map((o) => [o, o || "—"]), shown(k(id, "act_g"), r.act_g)), false],
+      ...nos.map((no, j): [string, TemplateResult, boolean] => [`복습 ${no}차`, rev(r, ri, 6 + j, no), false]),
+    ];
+  };
+  const count = html`<p class="note" style="margin:var(--sp-2) 0 0">${sh.fill.done}/${sh.fill.total}명 입력</p>`;
+  const top = html`${lock ? html`<div class="callout warn" style="margin-bottom:var(--sp-3)">${lock}</div>` : nothing}`;
+  if (card) {
+    return html`${top}${ed ? nothing : html`<div class="note" role="note" data-testid="view-only" style="margin:0 0 var(--sp-2)"><b>보기 전용입니다.</b> 기록은 입력 권한이 있는 분이 넣습니다.</div>`}
+      <div role="list" aria-label=${`${className(cls)} ${subjName(p.sub)} 주간 기록`}>${sh.rows.map((r, ri) => html`<div class="card" role="listitem" style="margin-bottom:var(--sp-3)">
+        <div class="ch">${nameOf(r, true)}</div>
+        ${[cells(r, ri).slice(0, 6), cells(r, ri).slice(6)].filter((g) => g.length).map((g) => html`<div class="cb form">${g.map(([l, ctl]) =>
+          html`<label class="cf" title=${l === "출결" ? ATT_HINT : ""}><span class="cf-l">${l}</span>${ctl}</label>`)}</div>`)}</div>`)}</div>${count}`;
+  }
+  const ncol = 7 + (moved ? 1 : 0) + nos.length;
+  return html`${top}
+  ${inputGrid({
+    label: `${className(cls)} ${subjName(p.sub)} 주간 기록 표`, cls: "wk full",
+    // 칸 폭을 고르게(공용 틀 목록 표와 같은 규칙 — 남는 폭을 칸마다 나눔, 학생 이름 칸만 두 몫)
+    cols: html`${Array.from({ length: ncol }, (_, i) => html`<col style=${`width:${(i ? 100 : 200) / (ncol + 1)}%`}>`)}`, style: `min-width:${(ncol + 1) * 96}px;table-layout:fixed`,
+    head: html`<tr><th class="fx" style="left:0">학생</th>${moved ? html`<th>비고</th>` : nothing}
+      ${cells(sh.rows[0], 0).map(([l]) => html`<th title=${l === "출결" ? ATT_HINT : ""}>${l}</th>`)}</tr>`,
+    body: html`${sh.rows.map((r, ri) => html`<tr class=${r.att === "결석" ? "abs" : ""}>
+        <td class="fx c" style="left:0">${nameOf(r)}</td>
+        ${moved ? html`<td class="c note">${memo(r) || "-"}</td>` : nothing}
+        ${cells(r, ri).map(([, ctl, box]) => box ? html`<td class="c">${ctl}</td>` : html`<td class="inp sel3">${ctl}</td>`)}
+      </tr>`)}`,
+    viewOnly: ed ? undefined : "기록은",
+  })}${count}`;
+}

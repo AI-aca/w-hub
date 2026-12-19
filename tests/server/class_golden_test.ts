@@ -2,6 +2,8 @@
 // 지금 화면이 쓰는 조회의 응답을 글자 그대로(시각만 뺀 JSON 의 sha256) 고정한다. 기준값(class_golden.json)은 고치기 전 코드(99cfe4e)로 만들었다.
 //   평가 규칙(반마다 과목이 다름 · 안 본 과목은 빼고 본 과목만으로 합계·등수 · 등수는 그 시험을 본 학생 모두 기준)이 그대로인지를 이것으로 지킨다.
 //   응답에 칸을 더한 동작(weeklyStatus · homeData 갈 곳의 보기·범위 칸 view·t·f·k·only — 항목 117 누름 점검 #10, weeklyBackup 시트의 머리 줄 수 head)은 옛 칸만 골라 비교한다(더하기만 했는지).
+//   homeData 는 공용 틀(항목 117, ui/frame-117)이 응답을 바꿨다: 진행 판 progress · 재원 roster 를 더하고, 할 일 줄 5 → 8 · 이어서 하기 3 → 12 · 카드 4장 자르기에서 할 일 카드를 뺌,
+//     이어서 하기 줄에 head · sub 를 더함. 옛 모양으로 되돌려(더한 칸 빼고 · 앞 5줄 · 앞 3건 · 앞 4장) 비교한다 — 실전특강 셈(숫자·줄·갈 곳)은 그대로인지 지킴(oldHome)
 // 기준값 다시 만들기(계산을 일부러 바꿀 때만): CLASS_GOLDEN=write 로 돌린다.
 // 속도: classTerm · weeklyStatus · alertsTerm · homeData(원장·담당 강사)를 5번씩 재어 가운데 값을 적는다.
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
@@ -39,6 +41,12 @@ const GOLD = new URL("./class_golden.json", import.meta.url);
 /** homeData: 갈 곳(go·more·할 일 줄 go)의 params 에 더한 칸(view·t·f·k·only)만 빼고 나머지는 그대로 비교 */
 const NEW_GO = ["view", "t", "f", "k", "only"];
 const oldGo = (j: J): unknown => JSON.parse(JSON.stringify(j), (k: string, v: unknown) => (k === "params" && v && typeof v === "object" ? Object.fromEntries(Object.entries(v).filter(([x]) => !NEW_GO.includes(x))) : v));
+/** homeData: 공용 틀이 바꾼 모양을 옛 모양으로(머리 글 참고). 옛 카드 = 보이는 카드 앞 4장 — 새 규칙은 같은 차례에서 할 일 카드만 더 두므로 앞 4장이 옛 것과 같다 */
+const oldHome = (j: J): unknown => {
+  const { progress: _p, roster: _r, ...rest } = j;
+  return oldGo({ ...rest, cards: (j.cards as J[]).slice(0, 4), todos: (j.todos as J[]).map((t) => ({ ...t, items: (t.items as J[]).slice(0, 5) })),
+    recent: (j.recent as J[]).slice(0, 3).map(({ head: _h, sub: _s, ...r }) => r) });
+};
 /** reportData: 자동 총평 글의 낱말만 바꿈(둘러보기 D2 — '1차 기간(… 1~3회)' → '리포트 1차 기간(… 1~3회차)', '종합 2회 → 3회' → '2회차 → 3회차').
  *  옛 낱말로 되돌려 비교한다 — 계산·나머지 글은 그대로인지 지킨다 */
 const oldWords = (j: J): unknown => JSON.parse(JSON.stringify(j).replace(/리포트 (\d+)차 기간\(([^()]*?)~(\d+)회차\)/g, "$1차 기간($2~$3회)").replace(/(종합|→) (\d+)회차 /g, "$1 $2회 "));
@@ -99,8 +107,8 @@ function calls(): [string, string, string, J, ((j: J) => unknown)?][] {
     ["alertsTerm P 칸", "t1", "alertsTerm", { term_id: tP, session_id: w.sessions[0][6], class_id: w.classes[0][1] }],
     ["focusData P", "owner", "focusData", { term_id: tP }],
     ["focusData P k1", "t3", "focusData", { term_id: tP, k: 1 }],
-    ["homeData 원장", "owner", "homeData", {}, oldGo],
-    ["homeData 강사", "t2", "homeData", {}, oldGo],
+    ["homeData 원장", "owner", "homeData", {}, oldHome],
+    ["homeData 강사", "t2", "homeData", {}, oldHome],
     ["weeklyBackup P", "owner", "weeklyBackup", { term_id: tP }, noHead],
     ["weeklyBackup Q", "owner", "weeklyBackup", { term_id: tQ }, noHead],
   ];

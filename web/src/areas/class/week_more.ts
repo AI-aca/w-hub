@@ -1,0 +1,153 @@
+// 실전특강 › 주간 기록의 항목별(학생 × 주차 + 학기 점수) · 입력 현황(주차 × 반·과목 n/m) · 엑셀에서 붙여넣기. 머리 · 조건 · 이번 주는 week.ts.
+import { html, nothing, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
+import { api } from "../../shared/core/api";
+import { go, href } from "../../shared/core/route";
+import { stuHref } from "../../shared/core/sturoute";
+import { gridMove, inputGrid } from "../../shared/ui/grid";
+import { grow } from "../../shared/ui/textbox";
+import { busyFlag, mdw, openDialog, savingLeave, toast } from "../../shared/ui/ui";
+import type { App } from "../../shell/app";
+import { can } from "../../shell/app";
+import { cf } from "../../shell/layout";
+import { classCond } from "./cond";
+import { track } from "./busy";
+import { saveErr } from "./log";
+import { className, S, staffName, subjName } from "./state";
+import { AREA, D, type Field, type Grid, type GRow, held, KO, mark, nowWeek, type Pick, qKey, refresh, RQ, send, type Sheet, shown, type Status, toHref, W, weeklyDirty, who, type Wk } from "./week_state";
+
+// ---- 항목별 ----
+export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
+  const ed = can(app, AREA, "editor");
+  if (!g.rows.length) {
+    return html`<div class="card"><div class="empty">이 학기에 ${className(p.cls)} 학생이 없습니다.
+      ${can(app, "class", "editor") ? html`<div style="margin-top:var(--sp-3)"><a class="btn" href=${href(app.ws, "class", String(S.termId), "roster")}>학생 넣기</a></div>` : nothing}</div></div>`;
+  }
+  const toStudent = can(app, "students", "viewer");
+  const name = (r: GRow) => html`<td class="fx c" style="left:0"><b>${toStudent ? html`<a href=${stuHref(app.ws, "class", r.student.id)} data-sheet=${r.student.id}>${r.student.name}</a>` : r.student.name}</b>${r.student.name_no > 1 ? html`<small class="note"> (${r.student.name_no})</small>` : nothing}</td>`;
+  const scoreTd = (r: GRow) => html`<td class="c"><b>${r.score == null ? "-" : r.score.toFixed(1).replace(/\.0$/, "")}</b></td>`;
+  const off = html`<td class="c note">-</td>`;
+  if (g.item === "review") {
+    const ns = Array.from({ length: g.review_n ?? 0 }, (_, i) => i + 1);
+    return inputGrid({
+      label: `${className(p.cls)} ${subjName(p.sub)} 복습 테스트 표`, cls: "wk full",
+      head: html`<tr><th class="fx" style="left:0">학생</th>${ns.map((n) => html`<th>${n}차 점수</th><th>${n}차 응시</th>`)}<th>학기 점수</th></tr>`,
+      body: html`${g.rows.map((r, ri) => html`<tr>${name(r)}${ns.map((no, j) => {
+        if (!r.member[j]) return html`${off}${off}`;
+        const v = r.values[j] as number | null, s = r.states?.[j] ?? "응시", before = { score: v, state: s };
+        const ks = qKey("rev", no, p.cls, r.student.id, "score"), kt = qKey("rev", no, p.cls, r.student.id, "state"), saved = v == null ? "" : String(v);
+        const dis = !ed || r.paused[j];
+        return html`<td class="inp"><input type="number" min="0" max="100" step="0.1" inputmode="decimal" style=${mark(ks)} ?disabled=${dis}
+            .value=${live(held(ks) ? RQ.get(ks)!.raw : D.value(ks, saved))} @input=${D.input(ks)} @blur=${D.blur(ks, saved)} aria-label=${`${who(r.student)} 복습 ${no}차 점수`}
+            data-k=${ks} data-gr=${ri} data-gc=${j * 2} @keydown=${(e: KeyboardEvent) => gridMove(e, ri, j * 2)}
+            @change=${(e: Event) => { const x = (e.target as HTMLInputElement).value.trim();
+              if (x !== "" && !(Number(x) >= 0 && Number(x) <= 100)) { D.drop(ks); (e.target as HTMLInputElement).value = saved; toast(`${who(r.student)} 복습 ${no}차: 0~100 점입니다. 저장하지 않았습니다.`, "bad"); return; }
+              void send(app, { t: "rev", sid: r.sessions?.[j] ?? 0, cid: p.cls, sub: p.sub, st: r.student.id, f: "score", no, raw: x, label: `${who(r.student)} 복습 ${no}차`, before }); }}></td>
+          <td class="inp sel3"><select .value=${live(shown(kt, s))} ?disabled=${dis} style=${mark(kt)} aria-label=${`${who(r.student)} 복습 ${no}차 응시`} data-k=${kt} data-gr=${ri} data-gc=${j * 2 + 1}
+            @keydown=${(e: KeyboardEvent) => gridMove(e, ri, j * 2 + 1)}
+            @change=${(e: Event) => void send(app, { t: "rev", sid: r.sessions?.[j] ?? 0, cid: p.cls, sub: p.sub, st: r.student.id, f: "state", no, raw: (e.target as HTMLSelectElement).value, label: `${who(r.student)} 복습 ${no}차 응시`, before })}>
+            ${["응시", "미응시", "빼기"].map((o) => html`<option value=${o} ?selected=${o === s}>${o}</option>`)}</select></td>`;
+      })}${scoreTd(r)}</tr>`)}`,
+      viewOnly: ed ? undefined : "점수는",
+      note: "‘빼기’로 둔 차수는 학기 점수 평균에서 뺍니다. 학기 점수는 결과 화면과 같은 계산입니다(읽기만).",
+    });
+  }
+  const f = g.item as Field;
+  const cellOf = (r: GRow, ri: number, j: number): TemplateResult => {
+    const w = g.weeks[j];
+    if (!w.session_id || !r.member[j]) return off;
+    const key = qKey("rec", w.session_id, p.cls, r.student.id, f), v = r.values[j], dis = !ed || r.paused[j];
+    const go1 = (raw: string) => void send(app, { t: "rec", sid: w.session_id!, cid: p.cls, sub: p.sub, st: r.student.id, f, no: 0, wk: w.week.id, raw, label: `${who(r.student)} ${w.week.label} ${KO[f]}`, before: v });
+    const lab = `${who(r.student)} ${w.week.label} ${KO[f]}`;
+    if (f === "book" || f === "beh") {
+      const on = f === "book" ? shown(key, v === true) === "true" : shown(key, v === 1 ? "1" : "") === "1";
+      return html`<td class="c"><input type="checkbox" .checked=${live(on)} ?disabled=${dis} style=${mark(key)} aria-label=${lab} data-k=${key} data-gr=${ri} data-gc=${j}
+        @keydown=${(e: KeyboardEvent) => gridMove(e, ri, j)} @change=${(e: Event) => go1(f === "book" ? String((e.target as HTMLInputElement).checked) : (e.target as HTMLInputElement).checked ? "1" : "")}></td>`;
+    }
+    const opts: [string, string][] = f === "att" ? [["", "—"], ["출석", "출석"], ["지각", "지각"], ["결석", "결석"]] : (f === "hw" ? ["", "A", "B", "C", "D"] : ["", "A", "B", "C"]).map((o) => [o, o || "—"]);
+    const cur = shown(key, v == null ? "" : String(v));
+    return html`<td class="inp sel3"><select .value=${live(cur)} ?disabled=${dis} style=${mark(key)} aria-label=${lab} data-k=${key} data-gr=${ri} data-gc=${j}
+      @keydown=${(e: KeyboardEvent) => gridMove(e, ri, j)} @change=${(e: Event) => go1((e.target as HTMLSelectElement).value)}>${opts.map(([o, l]) => html`<option value=${o} ?selected=${cur === o}>${l}</option>`)}</select></td>`;
+  };
+  return inputGrid({
+    label: `${className(p.cls)} ${subjName(p.sub)} ${KO[f]} 표`, cls: "wk full",
+    head: html`<tr><th class="fx" style="left:0">학생</th>${g.weeks.map((w) => html`<th title=${w.week.from ? mdw(w.week.from) : ""}>${w.week.label}</th>`)}<th>학기 점수</th></tr>`,
+    body: html`${g.rows.map((r, ri) => html`<tr>${name(r)}${g.weeks.map((_, j) => cellOf(r, ri, j))}${scoreTd(r)}</tr>`)}`,
+    viewOnly: ed ? undefined : "기록은",
+    note: "‘-’ 칸은 그 주에 이 반 수업이 없거나 그 학생이 이 반이 아니던 주입니다. 학기 점수는 결과 화면과 같은 계산입니다(읽기만).",
+  });
+}
+
+// ---- 입력 현황 ----
+export function fillCond(app: App, p: Pick, vt: TemplateResult): TemplateResult {
+  const to = (x: string) => go(app.ws, "class", String(S.termId), "week", "fill", String(p.cls), String(p.sub), x);
+  return classCond(app, { summary: p.x === "mine" ? "내 칸만" : "모든 칸", lead: vt, body: cf(html`<select class="sel" aria-label="보는 칸" @change=${(e: Event) => to((e.target as HTMLSelectElement).value)}>
+    <option value="all" ?selected=${p.x !== "mine"}>모든 칸</option>${W.st?.me_staff ? html`<option value="mine" ?selected=${p.x === "mine"}>내 칸만</option>` : nothing}</select>`, "보는 칸") });
+}
+export function fillView(app: App, st: Status, p: Pick): TemplateResult {
+  const cols = st.cols.filter((c) => p.x !== "mine" || (st.me_staff && c.staff_id === st.me_staff));
+  if (!cols.length) return html`<div class="card"><div class="empty">내가 맡은 수업 칸이 없습니다. 시간표에서 수업 칸의 담당 선생님을 정합니다.</div></div>`;
+  const now = nowWeek(st.weeks)?.id;
+  const cell = (w: Wk, c: (typeof cols)[number]) => st.cells.find((x) => x.week_id === w.id && x.class_id === c.class_id && x.subject_id === c.subject_id);
+  return html`<div class="tbox"><table class="t" aria-label="주간 기록 입력 현황">
+    <thead><tr><th class="l">주</th>${cols.map((c) => html`<th title=${staffName(c.staff_id)}>${className(c.class_id)} ${subjName(c.subject_id)}</th>`)}</tr></thead>
+    <tbody>${st.weeks.map((w) => html`<tr class=${w.id === now ? "pick" : ""}>
+      <td class="l">${w.label}${w.from ? html` <span class="note">${mdw(w.from)}</span>` : nothing}${w.id === now ? html` <span class="chip info">이번 주</span>` : nothing}</td>
+      ${cols.map((c) => {
+        const x = cell(w, c);
+        if (!x || !x.session_id) return html`<td class="note">-</td>`;
+        return html`<td><a href=${toHref(app, { view: "now", cls: c.class_id, sub: c.subject_id, x: String(w.id) })}
+          aria-label=${`${w.label} ${className(c.class_id)} ${subjName(c.subject_id)} ${x.done}/${x.total}명 입력`}>${x.done}/${x.total}</a></td>`;
+      })}</tr>`)}</tbody></table></div>
+  <p class="note">칸의 수 = 입력한 학생 / 그 주 그 반 학생(휴회 빼고). 누르면 그 반 · 과목의 이번 주 보기로 갑니다.</p>`;
+}
+
+// ---- 엑셀에서 붙여넣기(이번 주 한 항목 한 열) ----
+export function pasteDialog(app: App, sh: Sheet, cls: number): void {
+  if (!sh.cell) return;
+  const sid = sh.cell.session_id, list = sh.rows.filter((r) => !r.paused);
+  W.pmsg = ""; W.pt = "";
+  const sv = busyFlag();
+  openDialog("엑셀에서 붙여넣기", (close, redraw) => {
+    const fields: [Field, string][] = [["hw", "과제 (A~D)"], ["act_g", "수업 참여 (A~C)"], ["nt", "노트 미흡 횟수"], ["att", "출결 (출석/지각/결석)"]];
+    const apply = async () => {
+      const lines = W.pt.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      const count = new Map<string, number>();
+      for (const r of list) count.set(r.student.name, (count.get(r.student.name) ?? 0) + 1);
+      const rows: { student_id: string; value: string }[] = [], unknown: string[] = [];
+      let byName = 0;
+      lines.forEach((l, i) => {
+        const parts = l.split(/\t|,|\s+/).filter(Boolean);
+        const nameLike = parts.length >= 2 && Number.isNaN(Number(parts[0]));
+        if (nameLike && count.get(parts[0]) !== 1) { unknown.push(parts[0]); return; }
+        const r = nameLike ? list.find((x) => x.student.name === parts[0]) : list[i];
+        if (nameLike) byName++;
+        if (r) rows.push({ student_id: r.student.id, value: parts[parts.length - 1] });
+      });
+      if (unknown.length) W.pmsg = `이 주 이 반에서 찾지 못했거나 동명이인인 이름: ${unknown.join(", ")}. 아무것도 넣지 않았습니다.`;
+      else if (lines.length > list.length && !byName) W.pmsg = `줄 수(${lines.length})가 학생 수(${list.length})보다 많습니다. 아무것도 넣지 않았습니다.`;
+      else if (!rows.length) W.pmsg = "읽을 수 있는 값이 없습니다. 한 줄에 값 하나, 또는 '이름 값' 형식으로 붙여넣어 주세요.";
+      else {
+        try {
+          const got = await sv.run(redraw, () => track(api("recordsPaste", { session_id: sid, class_id: cls, field: W.pf, rows })));
+          if (!got) return;
+          weeklyDirty.n++;
+          W.pmsg = `${rows.length}명에게 넣었습니다${byName ? "(이름으로 맞춤)" : "(표 순서대로)"}.`;
+          W.pt = "";
+          refresh(app);
+        } catch (e) { W.pmsg = `${saveErr(e)} 아무것도 넣지 않았습니다.`; }
+      }
+      redraw();
+    };
+    return html`<div class="db">
+      <div class="note" style="margin-bottom:var(--sp-2)">${sh.week.label} ${className(cls)} ${subjName(sh.cell!.subject_id)}에 들어갑니다. 값 열만 복사하면 표의 차례대로(휴회 학생 빼고), '이름 값' 두 열을 복사하면 이름으로 맞춰 넣습니다. 하나라도 틀린 값이 있으면 아무것도 넣지 않습니다.</div>
+      <div style="display:flex;gap:var(--sp-2);flex-wrap:wrap;align-items:flex-start">
+        <select class="sel" style="width:auto" aria-label="붙여넣을 항목" @change=${(e: Event) => { W.pf = (e.target as HTMLSelectElement).value as Field; }}>
+          ${fields.map(([f, l]) => html`<option value=${f} ?selected=${f === W.pf}>${l}</option>`)}</select>
+        <textarea ${grow()} class="cellta" style="flex:1;min-width:240px;border-color:var(--input-line)" aria-label="붙여넣을 내용" placeholder="엑셀에서 복사한 내용을 붙여넣으세요"
+          .value=${live(W.pt)} @input=${(e: Event) => { W.pt = (e.target as HTMLTextAreaElement).value; }}></textarea>
+      </div>
+      ${W.pmsg ? html`<div class="note" style="margin-top:var(--sp-2)"><b>${W.pmsg}</b></div>` : nothing}
+    </div><div class="df"><button class="btn" @click=${close}>닫기</button><button class="btn pri" ?disabled=${sv.busy} @click=${apply}>넣기</button></div>`;
+  }, { leave: savingLeave(() => sv.busy) });
+}

@@ -213,18 +213,16 @@ export async function audit(page: Page, wide = false): Promise<{ findings: Findi
         for (const w of words) add("영어_낱말", el, w, text(el));
       }
     }
-    // 16. (3장 3번, 12-11) 머리 규칙: 왼쪽 화면 목록이 있는 화면은 제목(h1) = 켜진 화면 이름, 경로 = 위 메뉴 이름(묶음이 있으면 '위 메뉴 › 묶음').
+    // 16. (3장 3번, 12-11 · 4-11 로 바뀜) 머리 규칙: 왼쪽 화면 목록이 있는 화면은 제목(h1) = 켜진 화면 이름, 경로 글 없음.
     //     한 건을 연 화면(왼쪽 맨 위 '목록으로' 줄 .s1)은 빼고 본다. 메뉴 전체 고르기 위 칸(.s1.mtop, screenNav)은 한 건 화면이 아니다. 예외 없이 0건(STRICT).
     {
       const on = document.querySelector(".side a.item.nav.on .tx");
       const h1 = document.querySelector(".head h1");
       if (on && h1 && !document.querySelector(".side .s1:not(.mtop)")) {
         if (text(h1) !== text(on)) add("머리_제목", h1, "h1 ≠ 켜진 화면", `${text(h1)} / ${text(on)}`);
-        const menu = text(document.querySelector(".top .menu a.on") ?? document.body).trim();
-        const crumb = text(document.querySelector(".head .crumb") ?? document.body);
-        // 일하는 줄이 하나뿐이고 그 이름이 위 메뉴 이름과 같은 메뉴(입시 › 자소서 › 줄 '자소서')만 경로 = 켜진 줄 이름을 허용
-        const one = crumb === menu && text(on) === menu && document.querySelectorAll(".side .snav .s2 a.item.nav").length === 1;
-        if (!document.querySelector(".head .crumb") || !(crumb === menu || crumb.startsWith(`${menu} › `)) || (crumb.includes(text(on)) && !one)) add("머리_경로", h1, "경로 ≠ 위 메뉴(› 묶음)", crumb);
+        // 경로 글(화면_기준 3장 3번 · 4-11 로 바뀜, 총괄 결정 12-19 — 되풀이 B): 왼쪽 화면 목록이 있는 화면에는 경로 글을 두지 않는다(위 띠 · 왼쪽 목록이 자리를 알림)
+        const crumb = document.querySelector(".head .crumb");
+        if (crumb && vis(crumb)) add("머리_경로", h1, "왼쪽 목록이 있는 화면에 경로 글", text(crumb));
       }
     }
     // 17. (3장 3번·4장 4번, 미리 훑기 ⑦) 주 단추(.btn.pri)는 한 화면에 하나까지 — 열린 창(dialog) 안은 따로 본다. 예외 없이 0건(STRICT).
