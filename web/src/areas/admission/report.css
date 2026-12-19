@@ -6,7 +6,7 @@
    PDF 로 저장할 때도 이 파일 글자를 그림 안에 그대로 넣는다(shared/core/pdf.ts). '@media print' 안의 .dg 규칙은 PDF 를 만들 때 .dg-pdf 로 바꿔 함께 쓴다(원본 downloadPdf 와 같은 방식).
    길이는 px 만(인쇄 여백만 mm). */
 /* 색: 주색 = 사이트 남색(--brand · --brand-soft · --brand-tint), 금색(--gold)은 목표 위치 같은 강조에만(원장님 — 옛 분석표 색에 맞추지 않음, 총괄 msg_a65f99fe2c49) */
-.dg{max-width:900px;margin:0 auto;color:var(--ink);font-size:var(--fs-m);line-height:1.45}
+.dg{max-width:900px;margin:0 auto;color:var(--ink);font-size:var(--fs-m);line-height:1.45;word-break:keep-all;overflow-wrap:break-word} /* 낱말 단위 줄바꿈(한 글자만 다음 줄로 넘어가지 않게) */
 .dg-wrap{max-width:900px;margin:0 auto}
 .dg-bar{display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap;margin-bottom:var(--sp-3)}
 .dg-bar .sp{flex:1}

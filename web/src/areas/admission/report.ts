@@ -307,7 +307,9 @@ function pdfCss(): string {
   }
   const cs = getComputedStyle(document.documentElement);
   const vars = [...new Set([...CSS.matchAll(/var\((--[\w-]+)\)/g)].map((x) => x[1]))].map((v) => `${v}:${cs.getPropertyValue(v).trim()}`).join(";");
-  return `.dg-pdf{${vars};color:var(--ink);font-size:14px;line-height:1.5;background:var(--panel)}${CSS.replace(/@media print\{[\s\S]*$/, "")}${extra}.dg-pdf .dg-page{border:0;border-radius:0;padding:0;margin:0}`;
+  // 글꼴은 화면 body 와 같게 적는다 — 그림 안에는 body 규칙이 없어 기본 글꼴로 그려지면 쪽을 자를 자리(화면에서 잰 높이)와 그림 속 줄 높이가 어긋나 줄이 쪽 사이에서 잘림(총괄 msg_13ddb8dc9814 3)
+  const font = getComputedStyle(document.body).fontFamily.replace(/[{}<]/g, "");
+  return `.dg-pdf{${vars};font-family:${font};color:var(--ink);font-size:14px;line-height:1.5;background:var(--panel);word-break:keep-all;overflow-wrap:break-word}${CSS.replace(/@media print\{[\s\S]*$/, "")}${extra}.dg-pdf .dg-page{border:0;border-radius:0;padding:0;margin:0}`;
 }
 
 async function pdfBytes(): Promise<Uint8Array> {
@@ -339,7 +341,7 @@ async function pdfBytes(): Promise<Uint8Array> {
           let cand = -1;
           for (let i = 0; i < T.length; i++) if (T[i].t > y0 + 4 && T[i].t <= y0 + H) cand = i;
           let c = y0 + H;
-          if (cand >= 0) { let i = cand; while (i > 0 && T[i - 1].h && T[i - 1].t > y0 + 4) i--; c = T[i].t; }
+          if (cand >= 0) { let i = cand; while (i > 0 && T[i - 1].h && T[i - 1].t > y0 + 4) i--; c = Math.max(y0 + 5, T[i].t - 12); } // 덩어리 위 12px 에서 자름 — 큰 숫자 글자는 줄 상자 위로 삐져나와 덩어리 맨 위에서 자르면 윗부분이 앞 쪽에 남음(총괄 msg_13ddb8dc9814 3)
           cuts.push(c); y0 = c;
         }
         cuts.push(total);
