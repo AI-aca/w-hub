@@ -1,12 +1,11 @@
 // 목록 표 남는 폭 나눔(항목 117 F — 표 오른쪽 빈 폭을 한쪽에 모으지 않음): 넓은 화면(768 이상)에서 표 상자 폭이 칸 폭 합보다 넓으면
 //   남는 폭을 모두 칸 양옆 여백으로 고르게 나눈다(오른쪽에 모으지 않음 — 총괄 결정 msg_03985a4c924e 2). 칸 사이 글자 간격(이웃 두 칸 본문 글자 사이)이
-//   좁은 곳부터 채운다 — 상한을 96px 에서 1px 씩 올려 가며 그 상한을 넘지 않는 칸만 1px 씩 돌아가며 늘림(물 채우기). 머리 글자가 길어 이미 간격이 넓은 칸은
-//   덜 받고 좁은 칸이 더 받는다. 다 나눈 뒤 간격이 192px 를 넘는 표는 화면 점수표가 "칸이 적은 표"로 잡는다(틀은 막지 않음). 1px 아래 나머지만 tr::after 에 남는다.
+//   좁은 곳부터 1px 씩 채운다(물 채우기 — 칸 사이에만, 표 양 끝 여백은 그대로). 머리 글자가 길어 이미 간격이 넓은 곳은 덜 받고 좁은 곳이 더 받는다. 다 나눈 뒤 간격이 192px 를 넘는 표는 화면 점수표가 "칸이 적은 표"로 잡는다(틀은 막지 않음). 1px 아래 나머지만 tr::after 에 남는다.
 //   긴 글 칸(data-wrap)이 있는 표·종이(인쇄 꼴) 표·좁은 화면은 그대로. layout.ts markMore 가 표 상자(.tbox)를 볼 때마다(그린 뒤 · 크기가 바뀔 때) 부른다.
-const GAP0 = 96, ROWS = 60;
+const ROWS = 60;
 const wide = typeof matchMedia === "function" ? matchMedia("(min-width:768px)") : null;
 
-/** 칸 안 글자들이 그려진 왼쪽·오른쪽 끝(글자 마디의 사각형을 합침) */
+/** 칸 안 글자들이 그려진 왼쪽·오른쪽 끝(글자 마디의 사각형을 합침). 글자가 없으면 고르기 · 넣는 칸 · 단추 · 그림의 끝 */
 function textSpan(c: Element): [number, number] | null {
   let l = Infinity, r = -Infinity;
   const w = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
@@ -16,6 +15,9 @@ function textSpan(c: Element): [number, number] | null {
     rg.selectNodeContents(n);
     for (const q of rg.getClientRects()) if (q.width) { l = Math.min(l, q.left); r = Math.max(r, q.right); }
   }
+  if (isFinite(l)) return [l, r];
+  // 글자가 없는 칸(고르기 · 넣는 칸 · 그림 단추만): 그 안 요소들이 그려진 끝 — 칸 사이를 잴 수 있게(잴 수 없으면 그 사이가 남는 폭을 못 받아 다른 사이에 몰림)
+  for (const e of c.querySelectorAll("input, select, textarea, button, img, svg")) { const q = e.getBoundingClientRect(); if (q.width) { l = Math.min(l, q.left); r = Math.max(r, q.right); } }
   return isFinite(l) ? [l, r] : null;
 }
 
@@ -38,20 +40,19 @@ export function fitTables(box: HTMLElement): void {
     const gap = (i: number) => (isFinite(lo[i]) && isFinite(hi[i - 1]) ? lo[i] - hi[i - 1] : -Infinity);
     const g = Array.from({ length: n }, (_, i) => (i ? gap(i) : -Infinity));
     let room = t.getBoundingClientRect().width - [...head.cells].reduce((a, c) => a + c.getBoundingClientRect().width, 0);
-    const add = new Array<number>(n).fill(0);
-    // 칸 j 양옆을 1px 씩 늘리면 왼쪽 간격 g[j] 와 오른쪽 간격 g[j+1] 이 1px 씩 는다. 상한을 넘지 않는 칸만 돌아가며 늘림
-    for (let GAP = GAP0, moved = true; room >= 2 && GAP < 4000; GAP += moved ? 0 : 1) { // 4000 = 멈춤 안전값
-      moved = false;
-      for (let j = 0; j < n && room >= 2; j++) {
-        if (j > 0 && g[j] + add[j - 1] + add[j] + 1 > GAP) continue;
-        if (j < n - 1 && g[j + 1] + add[j] + add[j + 1] + 1 > GAP) continue;
-        add[j]++; room -= 2; moved = true;
-      }
+    // 남는 폭은 칸 사이(이웃 두 칸 글자 사이)에만 준다 — 표 양 끝 여백은 그대로(양 끝에 주면 첫 칸 왼쪽 · 끝 칸 오른쪽이 비어 표 오른쪽 빈 폭이 다시 생김).
+    //   지금 가장 좁은 칸 사이부터 1px 씩(물 채우기). 칸 사이 하나가 받은 폭은 왼쪽 칸 오른쪽 여백과 오른쪽 칸 왼쪽 여백에 반씩. 글자가 없는 칸 옆 사이(잴 수 없음)는 받지 않음
+    const e = new Array<number>(n).fill(0), open = g.map((v, k) => k > 0 && isFinite(v));
+    if (!open.some(Boolean)) continue;
+    for (; room >= 1; room--) {
+      let k = -1;
+      for (let x = 1; x < n; x++) if (open[x] && (k < 0 || g[x] + e[x] < g[k] + e[k])) k = x;
+      e[k]++;
     }
-    if (!add.some(Boolean)) continue;
-    for (const r of rows) for (let j = 0; j < n; j++) {
-      const c = r.cells[j], p = `calc(var(--sp-5) + ${add[j]}px)`;
-      c.style.paddingLeft = p; c.style.paddingRight = p;
+    if (!e.some(Boolean)) continue;
+    for (const r of rows) for (let x = 0; x < n; x++) {
+      const c = r.cells[x], L = x > 0 ? Math.ceil(e[x] / 2) : 0, R = x < n - 1 ? Math.floor(e[x + 1] / 2) : 0;
+      c.style.paddingLeft = `calc(var(--sp-5) + ${L}px)`; c.style.paddingRight = `calc(var(--sp-5) + ${R}px)`;
     }
   }
 }
