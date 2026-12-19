@@ -26,13 +26,15 @@ export async function assignOf(tx: Tx, termId: number) {
                   where s.term_id = ${termId} and s.kind = 'class' and c.subject_id is not null and c.staff_id is not null`;
 }
 /** 집중관리 차수(리포트 구간): k 를 주면 그 차수, 아니면 점수가 들어온 가장 최근 리포트(3k회 시험에 점수가 있는 차수, 원본 latestK).
- *  학생 한 명 화면 [실전특강] 탭도 이것을 쓴다. 차수 = 시험 회차(class.eval_rounds) 3회씩. pre(첫 화면만): 이미 읽은 회차를 쓴다. */
+ *  학생 한 명 화면 [실전특강] 탭도 이것을 쓴다. 차수 = 시험 회차(학기에 이은 모의고사 class.term_mocks) 3회씩. pre(첫 화면만): 이미 읽은 회차를 쓴다. */
 export async function focusWin(tx: Tx, termId: number, k: unknown, pre?: TermPre) {
   const [term] = await tx`select ends_on::text as ends_on from class.terms where id = ${termId}`;
   const rounds = pre ? pre.world.rounds
-    : (await tx`select x.no::int as round, x.on_date::text as date,
-                       exists (select 1 from class.eval_parts p join class.eval_scores s on s.part_id = p.id where p.round_id = x.id and s.score is not null) as has
-                from class.eval_rounds x where x.term_id = ${termId} order by x.no`) as unknown as { round: number; date: string; has: boolean }[];
+    : (await tx`select m.no::int as round, coalesce(coalesce(a.date, m.on_date)::text, '') as date,
+                       exists (select 1 from assess.attempts t join assess.item_scores sc on sc.attempt_id = t.id
+                               where t.assessment_id = a.id and t.student_id is not null and sc.score is not null) as has
+                from class.term_mocks m join assess.assessments a on a.id = m.assessment_id and a.kind = 'mock' and a.status = 'active'
+                where m.term_id = ${termId} order by m.no`) as unknown as { round: number; date: string; has: boolean }[];
   const wins = windowsOf(rounds, term?.ends_on ?? null);
   const used = new Set(rounds.filter((x) => x.has).map((x) => x.date));
   let w = wins.find((x) => x.k === Number(k));

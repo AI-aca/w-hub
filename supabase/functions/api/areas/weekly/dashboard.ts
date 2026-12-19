@@ -1,6 +1,6 @@
 // 평가 대시보드(성적·주말반 열람): 학기 × 반의 평가 계산 결과. 계산 규칙은 lib/weekly_eval.ts(원장님 기록표 기준, 화면 짜임 '실전특강' 7절).
 // 반 = 기준일(기본 오늘)에 그 반에 있는 학생(class_moves 로 정함, lib/class_on.ts). 학생 점수는 학기 전체 기록(반과 무관 — 6절).
-// 시험(모의) = class.eval_rounds·eval_parts·eval_scores(examWorld). 회차 번호는 시험 표의 no(커트라인 round 와 같은 번호).
+// 시험 = 모의고사(점수는 모의고사 영역 assess.*, 학기에 이은 회차 = class.term_mocks — lib/class_mock.ts, examWorld). 회차 번호 = term_mocks.no(커트라인 round 와 같은 번호).
 import type { Tx } from "../../lib/db.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { termOf, ymdDate } from "../../lib/scope.ts";
@@ -8,6 +8,7 @@ import { fail, numMsg } from "../../lib/util.ts";
 import { type Adm, admission, type Cut, GROUPS, grpOf, recommend, SCHOOLS } from "../../lib/weekly_admit.ts";
 import { evaluate, rankOf, type Rec, type Review, type Row, type Session, type Subject } from "../../lib/weekly_eval.ts";
 import { type EPart, type EScore, type ExamS, examOf, examStats } from "../../lib/exam_calc.ts";
+import { termMockData } from "../../lib/class_mock.ts";
 import { membersOf } from "../../lib/class_on.ts";
 import { trackOf } from "../../lib/class_track.ts";
 import { kstToday as todayKST } from "../../lib/week_score.ts";
@@ -27,12 +28,14 @@ export type XRow = Row & {
 };
 export const md = (s: string) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}`;
 
-/** 학기의 시험(모의) 자료와 회차 계산. 평가·결과·리포트·성적표·엑셀 백업·경보가 모두 이 계산 하나를 쓴다.
+/** 학기의 시험(= 모의고사) 자료와 회차 계산. 평가·결과·리포트·성적표·엑셀 백업·경보가 모두 이 계산 하나를 쓴다.
+ *  회차 = 이 학기에 이은 모의고사(class.term_mocks), 칸·점수 = 모의고사 영역의 과목 칸 점수(lib/class_mock.ts — 읽기만).
  *  칸 번호(key) = 학기 안 시험 칸 이름의 번호(1부터, 회차 번호·칸 차례 순으로 처음 나온 차례) — 성적표·리포트 표가 과목 대신 칸을 줄로 쓴다(partSubjects).
- *  학생의 '그 회차 반' = 점수 칸에 적힌 반(시험 날의 반). 회차 석차는 반과 무관(rank_basis 기준 인원 안에서). */
+ *  학생의 '그 회차 반' = 시험 날(모의고사 날짜, 비면 학기 칸 날짜)의 반(반 이력). 회차 석차는 반과 무관(rank_basis 기준 인원 안에서).
+ *  빼기(class.mock_skips) = 그 회를 그 학생 셈에서 뺌. */
 export async function examWorld(tx: Tx, t: { id: number; course_id: number }) {
   // 서로 기대지 않는 읽기는 한꺼번에 보낸다(같은 연결에 차례로 쌓여 결과는 같고, 왕복 기다림만 준다 — 첫 화면 속도)
-  const [r, subjects, classes, enr, mem, rounds0, parts0, scores0] = await Promise.all([
+  const [r, subjects, classes, enr, mem, mocks] = await Promise.all([
     rules(tx, t.course_id),
     tx`select id::int as id, name, category, sort from class.subjects where course_id = ${t.course_id} order by sort, id` as unknown as Promise<Subject[]>,
     tx`select id::int as id, name, sort, rank_grp, cap from class.classes where course_id = ${t.course_id} order by sort, name, id`,
@@ -40,30 +43,33 @@ export async function examWorld(tx: Tx, t: { id: number; course_id: number }) {
                        from class.enrollments e join people.students s on s.id = e.student_id left join class.classes k on k.id = e.class_id
                        where e.course_id = ${t.course_id} and e.status in ('active', 'paused') order by k.sort nulls last, s.name, s.name_no`,
     membersOf(tx, t.course_id),
-    tx`select id::int as id, no::int as no, name, on_date::text as on_date, rank_basis, ver::int as ver
-       from class.eval_rounds where term_id = ${t.id} order by no`,
-    tx`select p.id::int as id, p.round_id::int as round_id, p.label, p.category, p.subject_id::int as subject_id, p.max_score::float as max,
-                                 p.on_date::text as on_date, p.sort::int as sort
-                          from class.eval_parts p join class.eval_rounds x on x.id = p.round_id where x.term_id = ${t.id} order by x.no, p.sort, p.id`,
-    tx`select s.part_id::int as part_id, s.student_id, s.score::float as score, s.state, s.class_id::int as class_id, s.ver::int as ver
-                           from class.eval_scores s join class.eval_parts p on p.id = s.part_id join class.eval_rounds x on x.id = p.round_id
-                           where x.term_id = ${t.id} order by s.part_id, s.student_id`,
+    termMockData(tx, t.id),
   ]);
   const cw = { m: Number(r.cat_weights?.["수학"] ?? 60), s: Number(r.cat_weights?.["과학"] ?? 40) };
   const track = trackOf(mem);
   // 특강 학생 = 이 과정에 수강 등록이 있는 학생(그만둔 학생 포함 — 그 회차에 수강생이었을 수 있다)
   const course = new Set(mem.keys());
+  const rounds0 = mocks.map((x) => x.m);
+  const parts0 = mocks.flatMap((x) => x.parts.map((p) => ({ ...p, round_id: x.m.id })));
+  const scores0: (EScore & { round_id: number })[] = [];
+  for (const x of mocks) {
+    const d = x.m.date;
+    const cls = new Map<string, number | null>();
+    const clsOf = (sid: string) => { if (!cls.has(sid)) cls.set(sid, d ? track.classOn(sid, d) : null); return cls.get(sid)!; };
+    for (const sc of x.scores) scores0.push({ ...sc, state: x.skip.has(sc.student_id) ? "빼기" : sc.state, class_id: clsOf(sc.student_id), round_id: x.m.id });
+    const had = new Set(x.scores.map((sc) => sc.student_id));
+    for (const sid of x.skip) if (!had.has(sid) && x.parts.length) scores0.push({ part_id: x.parts[0].id, student_id: sid, score: null, state: "빼기", class_id: clsOf(sid), round_id: x.m.id });
+  }
+  const convOf = new Map(mocks.map((x) => [x.m.no, x.conv]));
   const keyOf = new Map<string, number>(), catOf = new Map<string, string>();
-  for (const p of parts0) if (!keyOf.has(p.label as string)) { keyOf.set(p.label as string, keyOf.size + 1); catOf.set(p.label as string, p.category as string); }
+  for (const p of parts0) if (!keyOf.has(p.label)) { keyOf.set(p.label, keyOf.size + 1); catOf.set(p.label, p.category); }
   const partSubjects: Subject[] = [...keyOf].map(([name, id]) => ({ id, name, category: catOf.get(name)!, sort: id }));
   const keyName = (k: number) => partSubjects[k - 1]?.name ?? "";
-  const partsOf = (roundId: number): EPart[] => parts0.filter((p) => p.round_id === roundId)
-    .map((p) => ({ id: p.id as number, key: keyOf.get(p.label as string)!, label: p.label as string, category: p.category as string, max: p.max as number, sort: p.sort as number }));
-  const roundOfPart = new Map(parts0.map((p) => [p.id as number, p.round_id as number]));
-  const hasRound = new Set(scores0.filter((x) => x.score != null).map((x) => roundOfPart.get(x.part_id as number)));
+  const partsOf = (roundId: number): EPart[] => parts0.filter((p) => p.round_id === roundId).map((p) => ({ ...p, key: keyOf.get(p.label)! }));
+  const hasRound = new Set(scores0.filter((x) => x.score != null).map((x) => x.round_id));
   // 이름: 수강생 + 특강 밖 응시자(응시자 전체 석차 회차)
   const names = new Map<string, { name: string; name_no: number }>(enr.map((e) => [e.student_id as string, { name: e.name as string, name_no: e.name_no as number }]));
-  const outs = [...new Set(scores0.map((x) => x.student_id as string))].filter((id) => !names.has(id));
+  const outs = [...new Set(scores0.map((x) => x.student_id))].filter((id) => !names.has(id));
   if (outs.length) for (const x of await tx`select id::text as id, name, name_no from people.students where id = any(${outs}::uuid[])`) names.set(x.id as string, { name: x.name as string, name_no: x.name_no as number });
   const cache = new Map<number, ExamS>();
   const roundOf = (no: number) => rounds0.find((x) => x.no === no);
@@ -71,21 +77,23 @@ export async function examWorld(tx: Tx, t: { id: number; course_id: number }) {
   const statsOf = (no: number): ExamS => {
     const hit = cache.get(no);
     if (hit) return hit;
-    const x = roundOf(no), P = x ? partsOf(x.id as number) : [];
-    const ids = new Set(P.map((p) => p.id));
-    const S = examStats(P, scores0.filter((s) => ids.has(s.part_id as number)) as unknown as EScore[], cw, x?.rank_basis === "all" ? null : course);
+    const x = roundOf(no), P = x ? partsOf(x.id) : [];
+    const S = examStats(P, scores0.filter((s) => s.round_id === x?.id), convOf.get(no) ?? { km: 1.2, ks: 2 / 3 }, x?.rank_basis === "all" ? null : course);
     cache.set(no, S);
     return S;
   };
-  const rounds = rounds0.map((x) => ({ round: x.no as number, id: x.id as number, name: x.name as string, date: x.on_date as string, label: md(x.on_date as string),
-    rank_basis: x.rank_basis as string, ver: x.ver as number, has: hasRound.has(x.id as number) }));
+  const rounds = rounds0.map((x) => ({ round: x.no, id: x.id, name: x.title, date: x.date ?? "", label: x.date ? md(x.date) : "",
+    rank_basis: x.rank_basis, ver: x.ver, has: hasRound.has(x.id), assessment_id: x.assessment_id, mock_date: x.mock_date, on_date: x.on_date,
+    school_year: x.school_year, mock_round: x.round }));
   /** 평가 계산(evaluate)용 그 회 학생 값. 안 봤는데 시험 날 휴회 중이면 '빼기'(6절 — 휴회 기간 빈 칸은 0점으로 세지 않음) */
   const ofEval = (no: number, sid: string) => {
     const o = examOf(statsOf(no), sid, keyName);
-    if (o == null) { const x = roundOf(no); if (x && track.pausedOn(sid, x.on_date as string)) return "skip" as const; }
+    if (o == null) { const x = roundOf(no); if (x?.date && track.pausedOn(sid, x.date)) return "skip" as const; }
     return o;
   };
-  return { rules: r, cw, subjects, classes, enr, track, rounds, parts: parts0, scores: scores0, partsOf, partSubjects, keyName, names, course, statsOf, ofEval,
+  /** 그 회 환산 만점(수학 · 과학) — 모의고사 만점 × 환산 비율 */
+  const convMax = (no: number) => { const S = statsOf(no), c = convOf.get(no) ?? { km: 1.2, ks: 2 / 3 }; return { m: (S.mx ?? 0) * c.km, s: (S.sx ?? 0) * c.ks }; };
+  return { rules: r, cw, subjects, classes, enr, track, rounds, parts: parts0, scores: scores0, partsOf, partSubjects, keyName, names, course, statsOf, ofEval, convMax,
     max: (no: number) => statsOf(no).max };
 }
 export type World = Awaited<ReturnType<typeof examWorld>>;

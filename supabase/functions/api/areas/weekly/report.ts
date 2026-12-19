@@ -120,7 +120,7 @@ export default [
     },
   }),
 
-  /** 커트라인 한 칸 저장(관리 권한). 빈 값이면 비운다(그 회차 줄은 남음 — 원본과 같음). 0~200 밖은 거절. 회차 = 이 학기 시험 회차 번호(class.eval_rounds.no). */
+  /** 커트라인 한 칸 저장(관리 권한). 빈 값이면 비운다(그 회차 줄은 남음 — 원본과 같음). 0~200 밖은 거절. 회차 = 이 학기 시험 회차 번호(학기에 이은 모의고사 class.term_mocks.no). */
   defineAction({
     name: "cutSave", who: { area: "scores_weekly", need: "admin" },
     run: async ({ tx, ws, body, me }) => {
@@ -128,7 +128,7 @@ export default [
       const round = numIn(body.round, "회차"), grp = numIn(body.grp, "커트라인 그룹", 0);
       // 회차 = 이 학기 시험 회차 번호. 시험 표에 번호가 고정이라(시간표를 바꿔도 밀리지 않음) 예전의 week_from 확인은 필요 없다(보내도 무시).
       //   회차 줄을 함께 잠가(for share) 저장 도중 회차가 지워지지 않게 한다
-      if (!Number.isInteger(round) || !(await tx`select 1 from class.eval_rounds where term_id = ${t.id} and no = ${round} for share`).length) fail(`이 학기의 ${EV} 회차가 아닙니다.`);
+      if (!Number.isInteger(round) || !(await tx`select 1 from class.term_mocks where term_id = ${t.id} and no = ${round} for share`).length) fail(`이 학기의 ${EV} 회차가 아닙니다.`);
       if (!Number.isInteger(grp) || grp < 0 || grp >= GROUPS.length) fail("커트라인 그룹이 올바르지 않습니다.");
       const v = body.value == null || body.value === "" ? null : numVal(body.value, "커트라인은 0~200점 사이로 입력하세요.");
       if (v != null && (!Number.isFinite(v) || v < 0 || v > 200)) fail("커트라인은 0~200점 사이로 입력하세요.");
@@ -209,7 +209,7 @@ export default [
         };
       }).sort((a, b) => (b.conv ?? -1) - (a.conv ?? -1));
       return {
-        ok: true, convMax: { m: 200 * W.cw.m / (W.cw.m + W.cw.s), s: 200 * W.cw.s / (W.cw.m + W.cw.s) }, rounds: W.rounds, round, rank_basis: R.rank_basis,
+        ok: true, convMax: W.convMax(R.round), rounds: W.rounds, round, rank_basis: R.rank_basis,
         subjects: cols, max: S.max, mx: S.mx, sx: S.sx, cnt: S.cnt, rows, mixed: S.mixed, groups: [], waiting,
         avg: { sub: Object.fromEntries(cols.map((s) => [s.id, S.sub[s.id].avg])), ms: S.ms.avg, ss: S.ss.avg, tot: S.tot.avg, cm: S.cm.avg, cs: S.cs.avg, conv: S.conv.avg },
       };

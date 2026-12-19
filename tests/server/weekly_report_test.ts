@@ -1,9 +1,11 @@
 // 커트라인·1지망·학생 리포트·모의고사 성적표·엑셀 백업 서버 시험 (로컬 Postgres :5433, db_reset 후)
-// 숫자는 손으로 계산한 값: 시험 회차(class.eval_rounds) 3회, 칸 = 대수(수학 40점)·물리(과학 30점), 수학:과학 60:40 → 환산(200) = 수학%×120 + 과학%×80
+// 숫자는 손으로 계산한 값: 시험 = 모의고사(원장님 확정 2026-12-19) 3회 — 모의고사 영역 꼴(과목 칸 대수 40점 · 물리 30점, 환산 비율 3 · 8/3 → 120 · 80)을
+//   학기에 잇는다(termMockSave). 환산(200) = 수학%×120 + 과학%×80
 //   가 = 대수 40·물리 30 → 100%·100% → 200   나 = 20·15 → 50%·50% → 100   다 = 30·24 → 75%·80% → 154
 // 과목 종합(7절): 빈 항목 0점, 모의 몫 = 회 환산 ÷ 2 의 평균(세 과목 같은 값). 시험 동작 자체의 시험은 class_exam_test.ts.
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual } from "node:assert";
+import postgres from "postgres";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 
@@ -31,15 +33,27 @@ let owner = "", tch = "", viewer = "", onlyClass = "", mgr = "";
 const I: J = {};
 const near = (a: number, b: number, m: string) => eq(Math.abs(a - b) < 1e-9, true, `${m}: ${a} ≠ ${b}`);
 
-/** 시험 회차 하나 만들기(관리 권한): 칸 대수(수학 40)·물리(과학 30). 돌려줌 { id, math, sci } = 칸 번호 */
+const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 1, onnotice: () => {} });
+let mockNo = 0;
+/** 가상 모의고사 한 회(모의고사 영역 꼴: 대수 40 한 문항 · 물리 30 한 문항)를 만들어 학기에 잇는다(관리 권한). 돌려줌 { id(학기 회차), aid, math, sci } — math·sci = 문항 번호 */
 async function mkRound(term: number, on_date: string): Promise<J> {
-  const r = await W(mgr, "evalRoundSave", { term_id: term, on_date, parts: [{ label: "대수", category: "수학", max_score: 40 }, { label: "물리", category: "과학", max_score: 30 }] });
+  const [{ id: aid }] = await sql`insert into assess.assessments (workspace_id, kind, school_year, round, title, date, config)
+    values ('weiz', 'mock', 2092, ${++mockNo}, ${`가상 모의 ${mockNo}`}, ${on_date}, ${sql.json({ conv: { math: "3", sci: "8/3" }, areas: { math: ["대수"], sci: ["물리"] } })}) returning id::int as id`;
+  const [{ id: m }] = await sql`insert into assess.sections (assessment_id, key, name, sort) values (${aid}, 'math', '수학', 0) returning id::int as id`;
+  const [{ id: c }] = await sql`insert into assess.sections (assessment_id, key, name, sort) values (${aid}, 'sci', '과학', 1) returning id::int as id`;
+  const [{ id: math }] = await sql`insert into assess.items (assessment_id, section_id, no, area, max, sort) values (${aid}, ${m}, '1', '대수', 40, 0) returning id::int as id`;
+  const [{ id: sci }] = await sql`insert into assess.items (assessment_id, section_id, no, area, max, sort) values (${aid}, ${c}, '1', '물리', 30, 1) returning id::int as id`;
+  const r = await W(mgr, "termMockSave", { term_id: term, assessment_id: aid });
   eq(r.status, 200, JSON.stringify(r.json));
-  const x = (await W(mgr, "evalRounds", { term_id: term })).json.rounds.find((y: J) => y.id === r.json.id);
-  return { id: x.id, math: x.parts[0].id, sci: x.parts[1].id };
+  return { id: r.json.id, aid, math, sci };
 }
-const score = async (term: number, part_id: number, student_id: string, value: unknown) =>
-  eq((await W(tch, "evalScoreSave", { term_id: term, part_id, student_id, value })).status, 200);
+/** 모의고사 문항 점수 넣기(모의고사 영역 자료 — 시험 준비용으로 바로 넣음) */
+async function score(_term: number, item: number, student_id: string, value: number) {
+  const [{ aid, center }] = await sql`select i.assessment_id::int as aid, (select id::int from org.centers where workspace_id = 'weiz' order by id limit 1) as center from assess.items i where i.id = ${item}`;
+  const [{ id: at }] = await sql`insert into assess.attempts (assessment_id, center_id, student_id) values (${aid}, ${center}, ${student_id})
+    on conflict (assessment_id, student_id) where kind = 'mock' and student_id is not null do update set ver = assess.attempts.ver returning id::int as id`;
+  await sql`insert into assess.item_scores (attempt_id, item_id, score) values (${at}, ${item}, ${value}) on conflict (attempt_id, item_id) do update set score = excluded.score`;
+}
 
 Deno.test({ name: "준비: 시험 3회(대수·물리 칸), 학생 3명, 시험 점수", ...opts, fn: async () => {
   owner = await login("owner@test.kr");
@@ -154,11 +168,11 @@ Deno.test({ name: "학생 리포트: 차수·성적표(평균·상위 %)·지원
   const r = (n: string) => d.reports.find((x: J) => x.student_id === I[n]);
   const ga = r("가학생");
   eq([ga.rank, ga.n, ga.hope1, ga.hopeG], [1, 3, "서울과학고", [0, null]]);
-  eq(ga.kpi.map((k: J) => k.l), ["실전특강 평가 환산 총점 (200)", "실전특강 평가 수학 (100)", "실전특강 평가 과학 (100 환산)", "최종 종합점수"]);
+  eq(ga.kpi.map((k: J) => k.l), ["모의고사 환산 총점 (200)", "모의고사 수학 (100)", "모의고사 과학 (100 환산)", "최종 종합점수"]);
   near(ga.kpi[0].v, 200, "가 환산"); near(ga.kpi[0].c, (200 + 100 + 154) / 3, "반 평균 환산"); near(ga.kpi[1].v, 100, "가 수학");
   eq(ga.chart.rounds, [1, 2, 3]); eq(ga.chart.cut, [{ round: 1, value: 90 }, { round: 2, value: 110 }, { round: 3, value: 130 }], "1지망(그룹0) 안전선 선");
   eq(ga.summary.saved, false);
-  eq(ga.summary.text.startsWith("가학생 학생은 리포트 1차 기간(실전특강 평가 1~3회차) 실전특강 평가 종합 평균 200.0점(200점 만점)으로 반 평균 151.3점보다 48.7점 높습니다. "), true, ga.summary.text);
+  eq(ga.summary.text.startsWith("가학생 학생은 리포트 1차 기간(모의고사 1~3회차) 모의고사 종합 평균 200.0점(200점 만점)으로 반 평균 151.3점보다 48.7점 높습니다. "), true, ga.summary.text);
   eq(ga.summary.text.includes("1지망(서울과학고)은 합격 안전선보다 90.0점 높아 '안전' 구간입니다."), true);
   eq(ga.care, null, "1차 리포트에는 사후관리 한 줄 없음");
   // 모의고사 성적표: 대수 원점수 40·20·30 → 평균 30, 상위 % = 석차 ÷ 3명 = 33.3, 100, 66.7(작을수록 잘함, 문서 61 1-5)
@@ -213,7 +227,7 @@ Deno.test({ name: "차수: 모의 3회 미만이면 없음, 6회면 2차에 지�
   const ga = d.reports.find((x: J) => x.student_id === I["가학생"]);
   eq(ga.care, "지난 리포트 이후(1/16 ~ 2/6) 학원에서 보충수업 2회, 학부모 상담 1회를 진행했습니다.", "1차 기간 안의 기록만(2/10·1/10 제외)");
   eq(ga.chart.rounds, [1, 2, 3, 4, 5, 6]);
-  eq(ga.summary.text.startsWith("가학생 학생은 리포트 2차 기간(실전특강 평가 4~6회차)"), true);
+  eq(ga.summary.text.startsWith("가학생 학생은 리포트 2차 기간(모의고사 4~6회차)"), true);
   const d1 = (await W(viewer, "reportData", { term_id: t2, class_id: I.A, k: 1 })).json;
   eq(d1.reports.find((x: J) => x.student_id === I["가학생"]).care, null);
 }});
@@ -244,7 +258,7 @@ Deno.test({ name: "엑셀 백업 자료: 시트 7개, 연락처 없음, 권한(�
   const row = (await W(owner, "studentSave", { id: I["가학생"], name: "가학생", parent_phone: "010-1111-2222", student_phone: "010-3333-4444" })).json;
   void row;
   const d = (await W(mgr, "weeklyBackup", { term_id: I.term })).json;
-  eq(d.sheets.map((s: J) => s.name), ["학생", "성적기록", "복습 테스트", "실전특강 평가", "사후관리", "커트라인", "실전특강 평가 만점"]);
+  eq(d.sheets.map((s: J) => s.name), ["학생", "성적기록", "복습 테스트", "모의고사", "사후관리", "커트라인", "모의고사 만점"]);
   const sh = (n: string) => d.sheets.find((s: J) => s.name === n).rows;
   eq(sh("학생")[0], ["이름", "반", "센터", "학교", "입학연도", "1지망", "2지망", "비고", "상태"]);
   eq(sh("학생").length, 4);
@@ -266,15 +280,15 @@ Deno.test({ name: "엑셀 백업 자료: 시트 7개, 연락처 없음, 권한(�
   eq(rowOf("가학생").slice(0, 9), ["1주", "2026-09-05", "A반", "가학생", "대수", "지각", "", "", ""], "0 은 빈칸(원본과 같음)");
   eq(rowOf("나학생").slice(5, 8), ["출석", "", 1], "빈 출결 = 출석, 1 이상은 숫자");
   eq(sh("복습 테스트")[0], ["과목", "회", "반", "학생", "점수", "응시"]);
-  const ex = sh("실전특강 평가");
+  const ex = sh("모의고사");
   eq(ex[0].slice(0, 6), ["회차", "날짜", "반", "학생", "대수", "물리"]);
   eq(ex.length, 1 + 9, "3회 × 3명");
   eq(ex.find((r: J) => r[0] === "1회" && r[3] === "가학생").slice(0, 6), ["1회", "2026-09-05", "A반", "가학생", 40, 30]);
   eq(sh("커트라인")[0], ["회차", "서울·경기·한과영", "인천·대구", "대전·세종", "광주"]);
   eq(sh("커트라인")[1], ["1회", 90, 160, "", ""]); eq(sh("커트라인")[3], ["3회", 130, "", "", ""]);
-  eq(sh("실전특강 평가 만점")[0], ["회차", "날짜", "대수", "물리"]);
-  eq(sh("실전특강 평가 만점")[1], ["1회", "2026-09-05", 40, 30]);
+  eq(sh("모의고사 만점")[0], ["회차", "날짜", "대수", "물리"]);
+  eq(sh("모의고사 만점")[1], ["1회", "2026-09-05", 40, 30]);
   eq(d.term, "1차");
 }});
 
-Deno.test({ name: "정리", ...opts, fn: async () => { await jwks.shutdown(); } });
+Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });

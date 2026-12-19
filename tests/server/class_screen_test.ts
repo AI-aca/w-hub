@@ -257,8 +257,9 @@ Deno.test({ name: "S4 평가 쪽: 회차별 만점·커트라인·지망·총평
   eq(ok200(await W("adm", "mockMaxSave", { ...mm, max_score: 80, from: 1 })).conflict, undefined);
   eq(code(await W("t1", "mockMaxSave", { ...mm, max_score: 70, from: 80 })), [403, "forbidden"]);
   const ct = { term_id: I.term, round: 1, grp: 0 };
-  eq(code(await W("adm", "cutSave", { ...ct, value: 150 })), [400, "bad_request"], "시험 회차(class.eval_rounds)가 없으면 커트라인을 쓰지 않음");
-  ok200(await W("adm", "evalRoundSave", { term_id: I.term, on_date: "2025-03-15", parts: [{ label: "수학", category: "수학", max_score: 100 }] }));
+  eq(code(await W("adm", "cutSave", { ...ct, value: 150 })), [400, "bad_request"], "이은 모의고사 회차(class.term_mocks)가 없으면 커트라인을 쓰지 않음");
+  const [{ id: aid }] = await sql`insert into assess.assessments (workspace_id, kind, school_year, round, title, date) values ('weiz', 'mock', 2093, 1, '가상 모의', '2025-03-15') returning id::int as id`;
+  ok200(await W("adm", "termMockSave", { term_id: I.term, assessment_id: aid }));
   eq(Object.keys(ok200(await W("adm", "cutSave", { ...ct, value: 150 }))).sort(), ["cut", "ok"]);
   eq(ok200(await W("adm", "cutSave", { ...ct, value: 160, from: 140 })), { ok: true, conflict: true, value: 150, cut: { 1: { 0: 150 } } });
   eq(ok200(await W("adm", "cutSave", { ...ct, value: 160, from: 150 })).value, 160);
