@@ -1,20 +1,23 @@
 // 내신 › 성적 입력(원본 V-09): 센터 한 표에 모든 학교·학년(학교를 안 고르면 학교별로 묶어 보임).
+// 학교급 '전체'에 중·고 줄이 같이 있으면 표를 '중학교' · '고등학교' 두 덩이로(중학생 줄은 상세 과목·성취도·등급을 넣지 않아 칸 구성이 다른 표 — 항목 117 총괄 12-19).
+// 두 덩이의 같은 칸은 순서·폭이 같다: 고등학교만의 세 칸은 비고 바로 앞(비고가 남는 폭을 받으므로 뒤 칸까지 세로로 맞음). 원본은 세 칸이 점수 범위 뒤 — 일부러 다름.
 // 공용 입력 표(shared/ui/grid) · 공용 숫자 카드(shared/ui/kpi) · 칸 자동 저장(save.ts) · 학생 이름 링크(학생 요약 옆 창).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { stuHref as oneHref } from "../../../shared/core/sturoute";
 import { live } from "lit-html/directives/live.js";
-import { band, f1, pc, stat, STATUSES } from "../../../shared/core/naesin_calc";
+import { band, stat, STATUSES } from "../../../shared/core/naesin_calc";
 import { gridMove, inputGrid } from "../../../shared/ui/grid";
-import { kpiGrid } from "../../../shared/ui/kpi";
-import { mdw, nw, ymdhm } from "../../../shared/ui/ui";
+import { mdw, ymdhm } from "../../../shared/ui/ui";
 import type { App } from "../../../shell/app";
 import { can } from "../../../shell/app";
 import { examId, N, type Row, schoolsOf } from "./state";
 import { nameCell } from "./pick";
+import { scoreSummary } from "./summary";
 import { addRows, cellKey, commitNew, D, type Field, label, newRows, type NewRow, paste, removeRow, saveCell, shown } from "./save";
 import { stuSees } from "../../../shell/studentreg";
 
 const AREA = "scores_naesin";
+const md = (v: unknown) => mdw(v).split(" ")[0]; // 입력일 칸('12-19') — 입력자와 칸을 나눔(한 칸 한 정보, 117 총괄 12-19)
 const schoolOrder = (id: number) => { const s = N.boot?.schools ?? []; const i = s.findIndex((x) => x.id === id); return i < 0 ? 9999 : i; };
 /** 지금 고른 학교급·학교·학년에 맞는 줄(원본 rVisibleRaw), 학교 → 학년 → 이름 순 */
 export function visibleRows(rows: Row[]): Row[] {
@@ -23,22 +26,36 @@ export function visibleRows(rows: Row[]): Row[] {
       || a.name.localeCompare(b.name) || a.name_no - b.name_no || a.id - b.id);
 }
 const byWho = (r: Row) => (r.source === "legacy" ? "과거 자료" : r.by_name || r.updated_by);
+/** 새 줄의 기본값(학교·학년·담당자) = 조건 줄에서 고른 것, 없으면 마지막 줄 */
+function lastOf() {
+  const rows = visibleRows(N.sheet?.rows ?? []), news = newRows();
+  const l = rows[rows.length - 1], n = news[news.length - 1];
+  return { school_id: N.school || n?.school_id || l?.school_id || 0, grade: N.grade || n?.grade || Number(l?.grade_at.slice(1) ?? 0), teacher: n?.f.teacher_name ?? l?.teacher_name ?? "" };
+}
+/** 머리의 주된 단추 [+ 줄 추가](항목 117 E — 내신 성적 입력의 주된 일 = 줄 넣기): 누르면 1·5·10줄 고르기. 입력 권한만 */
+let addOpen = false;
+/** 좁은 화면(767 아래)은 이름 칸을 맨 앞에(고정), 바로 다음에 넣는 칸(점수) — 번호 · 학교 · 학년은 그 뒤(총괄 12-19 P3 · 051252 고침 9: 점수 칸이 옆으로 밀어야 나왔다). 넓이가 바뀌면 다시 그림 */
+const nameMq = typeof matchMedia === "function" ? matchMedia("(max-width:767px)") : null;
+let lastApp: App | null = null;
+nameMq?.addEventListener("change", () => lastApp?.redraw());
+export function addLinesBtn(app: App): TemplateResult | undefined {
+  if (!can(app, AREA, "editor") || !N.sheet) return undefined;
+  const add = (n: number) => { addLines(n); addOpen = false; app.redraw(); };
+  return html`<span class="addwrap"><button class="btn pri" aria-haspopup="menu" aria-expanded=${addOpen ? "true" : "false"} @click=${() => { addOpen = !addOpen; app.redraw(); }}>+ 줄 추가</button>
+    ${addOpen ? html`<span class="addpop" role="menu" aria-label="넣을 줄 수">${[1, 5, 10].map((n) => html`<button class="btn" role="menuitem" @click=${() => add(n)}>${n}줄</button>`)}</span>` : nothing}</span>`;
+}
+const addLines = (n: number) => addRows(n, lastOf());
 
 export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
-  const ed = can(app, AREA, "editor");
+  const ed = can(app, AREA, "editor"), nf = !!nameMq?.matches;
+  lastApp = app;
   const rows = visibleRows(rowsAll), news = ed ? newRows() : [];
   const schools = schoolsOf(N.center).filter((s) => !N.level || s.level === N.level);
-  const hi = N.level === "고" || rows.some((r) => r.level === "고") || news.some((n) => schools.find((s) => s.id === n.school_id)?.level === "고");
-  const vcols: Field[] = ["score", ...(hi ? ["detail_subject", "achievement", "rank_grade"] as Field[] : []), "status", "teacher_name", "memo"];
+  const lvOf = (n: NewRow) => schools.find((s) => s.id === n.school_id)?.level ?? "";
+  const hiAll = N.level === "고" || rows.some((r) => r.level === "고") || news.some((n) => lvOf(n) === "고");
+  const split = !N.level && hiAll && (rows.some((r) => r.level === "중") || news.some((n) => lvOf(n) === "중"));
+  const vcolsOf = (hi: boolean): Field[] => ["score", "status", "teacher_name", ...(hi ? ["detail_subject", "achievement", "rank_grade"] as Field[] : []), "memo"];
   const st = stat(rows), grouped = !N.school;
-  const lastOf = () => {
-    const l = rows[rows.length - 1], n = news[news.length - 1];
-    return {
-      school_id: N.school || n?.school_id || l?.school_id || 0,
-      grade: N.grade || n?.grade || Number(l?.grade_at.slice(1) ?? 0),
-      teacher: n?.f.teacher_name ?? l?.teacher_name ?? "",
-    };
-  };
   if (ed && !rows.length && !news.length && !rowsAll.length) addRows(5, lastOf());
   // 조건 줄에서 학교·학년을 골랐으면 아직 비어 있는 새 줄에 미리 반영
   for (const n of news) {
@@ -59,102 +76,110 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
     return l;
   };
   const gradeOpts: [string, string][] = [["0", ""], ["1", "1학년"], ["2", "2학년"], ["3", "3학년"]];
-  let ri = 0;
-  const rowT = (r: Row): TemplateResult => {
-    const i = ri++;
+  // 줄 끝 두 칸(한 칸에 한 가지 — 항목 117): [학생 화면] 칸의 '열기' 글 링크 · [삭제] 칸의 '삭제' 글 링크. 둘 다 칸 가운데
+  const acts = (a: TemplateResult | typeof nothing, b: TemplateResult | typeof nothing) => html`<td class="act">${a}</td><td class="act">${b}</td>`;
+  let ri = 0, li = 0; // ri = 화면 전체 줄 번호(Enter·화살표 이동), li = 덩이 안 저장된 줄 번호(붙여넣기)
+  const rowT = (r: Row, hi: boolean, bRows: Row[]): TemplateResult => {
+    const i = ri++, pi = li++, vcols = vcolsOf(hi);
     const inp = (f: Field, c: number, lab: string, extra = "", cls = "") => {
       const k = cellKey(r.id, f), saved = shown(r, f);
       return html`<td class="inp ${cls}"><input style=${extra} aria-label=${`${label(r)} ${lab}`} ?disabled=${!ed} data-gr=${i} data-gc=${c} inputmode=${f === "score" ? "decimal" : "text"}
         .value=${live(D.value(k, saved))} @input=${(e: Event) => { D.input(k)(e); if (f === "score") app.redraw(); }} @blur=${D.blur(k, saved)}
         @change=${(e: Event) => saveCell(app, r.id, f, (e.target as HTMLInputElement).value)}
         @keydown=${(e: KeyboardEvent) => move(e, i, c)}
-        @paste=${ed ? (e: ClipboardEvent) => paste(app, e, rows, i, vcols, vcols.indexOf(f)) : null}></td>`;
+        @paste=${ed ? (e: ClipboardEvent) => paste(app, e, bRows, pi, vcols, vcols.indexOf(f)) : null}></td>`;
     };
     const sc = D.value(cellKey(r.id, "score"), shown(r, "score"));
     const b = band(/^\d{1,3}(\.\d)?$/.test(sc) ? sc : r.score);
     const dispName = `${r.name}${r.name_no || ""}`;
     const stuHref = r.student_id && stuSees(app, N.center) ? oneHref(app.ws, "naesin", r.student_id) : "";
     const nameTd = ed
-      ? html`<td class="inp l" title=${dispName}><div class="name-wrap">${nameCell(app, { k: `r${r.id}`, now: dispName, school: r.school_id, grade: r.grade_at, disabled: !r.student_id,
-          label: `${label(r)} 이름`, r: i, c: 2, onKey: (e) => move(e, i, 2), onPick: (p) => saveCell(app, r.id, "student_id", p.id) })}${stuHref ? html`<a class="stu-go" data-name=${dispName} href=${stuHref} data-sheet=${r.student_id} title=${`${dispName} 학생 요약`} aria-label=${`${dispName} 학생 요약`}>↗</a>` : nothing}</div></td>`
+      ? html`<td class="inp stk" title=${dispName}><div class="name-wrap">${nameCell(app, { k: `r${r.id}`, now: dispName, school: r.school_id, grade: r.grade_at, disabled: !r.student_id,
+          label: `${label(r)} 이름`, r: i, c: 2, onKey: (e) => move(e, i, 2), onPick: (p) => saveCell(app, r.id, "student_id", p.id) })}</div></td>`
       : html`<td>${stuHref ? html`<a href=${stuHref} data-sheet=${r.student_id}>${dispName}</a>` : dispName}</td>`;
-    return html`<tr data-row=${r.id}>
+    const scoreTd = inp("score", 3, "점수", "font-weight:700");
+    return html`<tr data-row=${r.id}>${nf ? html`${nameTd}${scoreTd}` : nothing}
       <td class="c note">${i + 1}</td>
       ${sel({ lab: `${label(r)} 학교`, val: String(r.school_id), opts: schoolOpts(r.school_id, r.school_name), dis: !ed, r: i, c: 0, k: cellKey(r.id, "school_id"), on: (v) => saveCell(app, r.id, "school_id", v) })}
       ${sel({ lab: `${label(r)} 학년`, val: r.grade_at.slice(1), opts: gradeOpts.slice(1), dis: !ed, r: i, c: 1, k: cellKey(r.id, "grade_at"), on: (v) => saveCell(app, r.id, "grade_at", r.level + v) })}
-      ${nameTd}
-      ${inp("score", 3, "점수", "font-weight:700")}
+      ${nf ? nothing : html`${nameTd}${scoreTd}`}
       <td class="c">${b ? html`<span class="chip">${b}</span>` : html`<span class="note">-</span>`}</td>
-      ${hi ? html`${r.level === "고" ? html`${inp("detail_subject", 4, "상세 과목")}${inp("achievement", 5, "성취도")}${inp("rank_grade", 6, "등급")}` : html`<td></td><td></td><td></td>`}` : nothing}
-      ${sel({ lab: `${label(r)} 상태`, val: shown(r, "status"), opts: STATUSES.map((s) => [s, s]), dis: !ed, r: i, c: hi ? 7 : 4, k: cellKey(r.id, "status"), on: (v) => saveCell(app, r.id, "status", v) })}
-      ${inp("teacher_name", hi ? 8 : 5, "담당자")}${inp("memo", hi ? 9 : 6, "비고", "", "l")}
-      <td class="note who2" title=${`${byWho(r)}${r.updated_at ? ` · 마지막 수정 ${ymdhm(r.updated_at)}` : ""}`}><span>${byWho(r)}</span>${r.source === "legacy" ? nothing : html`<small>${nw(mdw(r.updated_at))}</small>`}</td>
-      <td class="act">${ed ? html`<button class="btn sm" aria-label=${`${label(r)} 줄 삭제`} title="이 줄 삭제" @click=${() => removeRow(app, r)}>✕</button>` : nothing}</td>
+      ${sel({ lab: `${label(r)} 상태`, val: shown(r, "status"), opts: STATUSES.map((s) => [s, s]), dis: !ed, r: i, c: 4, k: cellKey(r.id, "status"), on: (v) => saveCell(app, r.id, "status", v) })}
+      ${inp("teacher_name", 5, "담당자")}
+      ${hi ? html`${inp("detail_subject", 6, "상세 과목")}${inp("achievement", 7, "성취도")}${inp("rank_grade", 8, "등급")}` : nothing}
+      ${inp("memo", hi ? 9 : 6, "비고", "", "l")}
+      <td class="note who1">${byWho(r)}</td><td class="note who1" title=${r.updated_at ? `마지막 수정 ${ymdhm(r.updated_at)}` : ""}>${r.source === "legacy" || !r.updated_at ? "-" : md(r.updated_at)}</td>
+      ${acts(stuHref ? html`<a class="lnk" href=${stuHref} data-sheet=${r.student_id} aria-label=${`${dispName} 학생 화면 열기`}>열기</a>` : nothing,
+        ed ? html`<button class="lnk bad" aria-label=${`${label(r)} 줄 삭제`} @click=${() => removeRow(app, r)}>삭제</button>` : nothing)}
     </tr>`;
   };
-  const newT = (n: NewRow): TemplateResult => {
-    const i = ri++, lv = schools.find((s) => s.id === n.school_id)?.level ?? "";
+  const newT = (n: NewRow, hi: boolean): TemplateResult => {
+    const i = ri++, lv = lvOf(n);
     const set = (k: keyof NewRow["f"]) => (e: Event) => { n.f[k] = (e.target as HTMLInputElement).value; if (k === "score") app.redraw(); };
     const txt = (k: keyof NewRow["f"], c: number, lab: string, cls = "") => html`<td class="inp ${cls}"><input aria-label=${`새 줄 ${lab}`} data-gr=${i} data-gc=${c} .value=${live(n.f[k])} @input=${set(k)}
       @keydown=${(e: KeyboardEvent) => move(e, i, c)}></td>`;
     const b = band(/^\d{1,3}(\.\d)?$/.test(n.f.score) ? n.f.score : null);
-    return html`<tr class="past" data-new=${n.lk}>
-      <td class="c note">${i + 1}</td>
-      ${sel({ lab: "새 줄 학교", val: String(n.school_id || ""), opts: [["", "학교"], ...schoolOpts(0, "")], dis: !!n.busy, r: i, c: 0, on: (v) => { n.school_id = Number(v); void commitNew(app, n); app.redraw(); } })}
-      ${sel({ lab: "새 줄 학년", val: String(n.grade), opts: gradeOpts, dis: !!n.busy, r: i, c: 1, on: (v) => { n.grade = Number(v); void commitNew(app, n); app.redraw(); } })}
-      <td class="inp l">${nameCell(app, { k: `n${n.lk}`, now: n.student?.label ?? "", school: n.school_id, grade: lv && n.grade ? lv + n.grade : "", disabled: !!n.busy, label: "새 줄 이름",
+    const nameTd = html`<td class="inp stk">${nameCell(app, { k: `n${n.lk}`, now: n.student?.label ?? "", school: n.school_id, grade: lv && n.grade ? lv + n.grade : "", disabled: !!n.busy, label: "새 줄 이름",
         r: i, c: 2, onKey: (e) => move(e, i, 2),
         onPick: (p) => {
           n.student = { id: p.id, label: p.label };
           const g = p.entry_year ? N.year - p.entry_year + 1 : 0;
           if (!n.grade && lv === "중" && g >= 1 && g <= 3) n.grade = g;
           void commitNew(app, n); app.redraw();
-        } })}</td>
-      ${txt("score", 3, "점수")}
+        } })}</td>`;
+    const scoreTd = txt("score", 3, "점수");
+    return html`<tr class="past" data-new=${n.lk}>${nf ? html`${nameTd}${scoreTd}` : nothing}
+      <td class="c note">${i + 1}</td>
+      ${sel({ lab: "새 줄 학교", val: String(n.school_id || ""), opts: [["", "학교"], ...schoolOpts(0, "")], dis: !!n.busy, r: i, c: 0, on: (v) => { n.school_id = Number(v); void commitNew(app, n); app.redraw(); } })}
+      ${sel({ lab: "새 줄 학년", val: String(n.grade), opts: gradeOpts, dis: !!n.busy, r: i, c: 1, on: (v) => { n.grade = Number(v); void commitNew(app, n); app.redraw(); } })}
+      ${nf ? nothing : html`${nameTd}${scoreTd}`}
       <td class="c">${b ? html`<span class="chip">${b}</span>` : html`<span class="note">-</span>`}</td>
-      ${hi ? html`${txt("detail_subject", 4, "상세 과목")}${txt("achievement", 5, "성취도")}${txt("rank_grade", 6, "등급")}` : nothing}
-      ${sel({ lab: "새 줄 상태", val: n.f.status, opts: STATUSES.map((s) => [s, s]), dis: !!n.busy, r: i, c: hi ? 7 : 4, on: (v) => { n.f.status = v; } })}
-      ${txt("teacher_name", hi ? 8 : 5, "담당자")}${txt("memo", hi ? 9 : 6, "비고", "l")}
-      <td class="note">${n.busy ? "저장 중…" : n.err ? html`<span style="color:var(--bad)" title=${n.err}>저장 안 됨</span> <button class="btn sm" @click=${() => commitNew(app, n)}>다시</button>` : "새 줄"}</td>
-      <td class="act"><button class="btn sm" aria-label="새 줄 삭제" title="이 줄 삭제" @click=${() => { const l = newRows(); l.splice(l.indexOf(n), 1); app.redraw(); }}>✕</button></td>
+      ${sel({ lab: "새 줄 상태", val: n.f.status, opts: STATUSES.map((s) => [s, s]), dis: !!n.busy, r: i, c: 4, on: (v) => { n.f.status = v; } })}
+      ${txt("teacher_name", 5, "담당자")}
+      ${hi ? html`${txt("detail_subject", 6, "상세 과목")}${txt("achievement", 7, "성취도")}${txt("rank_grade", 8, "등급")}` : nothing}
+      ${txt("memo", hi ? 9 : 6, "비고", "l")}
+      <td class="note">${n.busy ? "저장 중…" : n.err ? html`<span style="color:var(--bad)" title=${n.err}>저장 안 됨</span> <button class="btn sm" @click=${() => commitNew(app, n)}>다시</button>` : "새 줄"}</td><td class="note">-</td>
+      ${acts(nothing, html`<button class="lnk bad" aria-label="새 줄 삭제" @click=${() => { const l = newRows(); l.splice(l.indexOf(n), 1); app.redraw(); }}>삭제</button>`)}
     </tr>`;
   };
-  const span = hi ? 14 : 11;
-  const body: TemplateResult[] = [];
-  if (!rowsAll.length) {
-    body.push(html`<tr class="sub-h"><td colspan=${span}>이 시험에 입력된 성적이 없습니다.${ed ? " 아래 빈 줄에 학교·학년·이름을 고르면 저장됩니다." : ""}</td></tr>`);
-  }
-  let cur = "";
-  for (const r of rows) {
-    if (grouped && r.school_name !== cur) { cur = r.school_name; body.push(html`<tr class="sub-h"><td colspan=${span}>${cur} <span class="note">${rows.filter((x) => x.school_name === cur).length}명</span></td></tr>`); }
-    body.push(rowT(r));
-  }
-  if (news.length) {
-    if (rowsAll.length) body.push(html`<tr class="sub-h"><td colspan=${span}>새로 추가한 줄</td></tr>`);
-    for (const n of news) body.push(newT(n));
-  }
-  const cols = html`<colgroup>
-    <col style="width:44px"><col style="width:116px"><col style="width:68px"><col style="min-width:170px">
-    <col style="width:60px"><col style="width:80px">
-    ${hi ? html`<col style="width:92px"><col style="width:56px"><col style="width:52px">` : nothing}
-    <col style="width:82px"><col style="width:80px"><col style="min-width:120px"><col style="width:98px"><col style="width:42px">
-  </colgroup>`;
-  const head = html`<tr><th>번호</th><th>학교</th><th>학년</th><th>이름</th><th>점수</th><th>점수 범위</th>${hi ? html`<th>상세 과목</th><th>성취도</th><th>등급</th>` : nothing}<th>상태</th><th>담당자</th><th>비고</th><th>입력자</th><th></th></tr>`;
+  // 덩이: 학교급 '전체'에 중·고가 같이 있으면 둘(중학교 · 고등학교), 아니면 하나
+  const blocks = split
+    ? [{ t: "중학교", hi: false, rows: rows.filter((r) => r.level === "중"), news: news.filter((n) => lvOf(n) === "중") },
+      { t: "고등학교", hi: true, rows: rows.filter((r) => r.level !== "중"), news: news.filter((n) => lvOf(n) !== "중") }]
+    : [{ t: "", hi: hiAll, rows, news }];
+  const tableOf = (b: typeof blocks[number]) => {
+    const span = b.hi ? 16 : 13, body: TemplateResult[] = [];
+    if (!rowsAll.length) body.push(html`<tr class="sub-h"><td colspan=${span}>이 시험에 입력된 성적이 없습니다.${ed ? " 아래 빈 줄에 학교·학년·이름을 고르면 저장됩니다." : ""}</td></tr>`);
+    let cur = "";
+    li = 0;
+    for (const r of b.rows) {
+      if (grouped && r.school_name !== cur) { cur = r.school_name; body.push(html`<tr class="sub-h"><td colspan=${span}><span class="sub-t">${cur} <span class="note">${b.rows.filter((x) => x.school_name === cur).length}명</span></span></td></tr>`); } // 묶음 줄 글은 옆으로 밀어도 왼쪽에 붙어 남음(.sub-t, 총괄 061139 E)
+      body.push(rowT(r, b.hi, b.rows));
+    }
+    if (b.news.length) {
+      if (rowsAll.length) body.push(html`<tr class="sub-h"><td colspan=${span}>새로 추가한 줄</td></tr>`);
+      for (const n of b.news) body.push(newT(n, b.hi));
+    }
+    const cols = html`<colgroup>
+      ${nf ? html`<col style="width:170px"><col style="width:60px">` : nothing}<col style="width:44px"><col style="width:116px"><col style="width:88px">${nf ? nothing : html`<col style=${split ? "width:170px" : "min-width:170px"}><col style="width:60px">`}
+      <col style="width:96px"><col style="width:82px"><col style="width:80px">
+      ${b.hi ? html`<col style="width:92px"><col style="width:56px"><col style="width:52px">` : nothing}
+      <col style="min-width:120px"><col style="width:96px"><col style="width:72px"><col style="width:84px"><col style="width:64px">
+    </colgroup>`;
+    const nameTh = html`<th class="stk">이름</th>`;
+    const head = html`<tr>${nf ? html`${nameTh}<th>점수</th>` : nothing}<th>번호</th><th>학교</th><th>학년</th>${nf ? nothing : html`${nameTh}<th>점수</th>`}<th>점수 범위</th><th>상태</th><th>담당자</th>${b.hi ? html`<th>상세 과목</th><th>성취도</th><th>등급</th>` : nothing}<th class="l">비고</th><th>입력자</th><th>입력일</th><th>학생 화면</th><th>삭제</th></tr>`;
+    // 두 덩이면 칸 폭을 고정(table-layout:fixed — 비고만 남는 폭을 받음): 같은 칸이 세로로 맞게. 두 표 모두 본문 폭을 다 쓰고 중학교 표는 비고가 고등학교만의 세 칸 폭까지 받는다
+    //   (총괄 051252 결정 6 — 앞 판 N2 로 중학교 표 상자를 좁혔더니 오른쪽 끝이 다른 상자와 안 맞았다)
+    return { label: b.t ? `내신 성적 ${b.t}` : "내신 성적", cls: "mk full", style: `min-width:${b.hi ? 1140 : 940}px${split ? ";table-layout:fixed" : ""}`, cols, head, body: html`${body}`};
+  };
   const note = ed
-    ? html`<span data-testid="naesin-fresh">칸을 벗어나면 바로 저장됩니다 · Enter·화살표로 이동 · 엑셀 붙여넣기 지원 · 이름은 명부에서 고릅니다${N.fresh ? ` · ${N.fresh}` : ""}</span>`
+    ? html`<span data-testid="naesin-fresh">${rowsAll.length < 5 ? "학생은 머리의 [+ 줄 추가]로 넣습니다 · " : ""}Enter·화살표로 이동 · 엑셀 붙여넣기${N.fresh ? ` · ${N.fresh}` : ""}</span>`
     : "";
   return html`<div class="content">
-    ${rowsAll.length || examId() ? kpiGrid([
-      { k: "응시", v: html`${st.n}<small>명</small>`, s: `입력 ${st.all}명` },
-      { k: "평균", v: f1(st.avg), s: `최고 ${f1(st.max)} · 최저 ${f1(st.min)}` },
-      { k: "만점", v: html`${st.full}<small>명</small>`, s: pc(st.full, st.n) },
-      { k: "90점 이상", v: html`${st.p90}<small>명</small>`, s: pc(st.p90, st.n) },
-    ]) : nothing}
-    ${inputGrid({
-      label: "내신 성적", cls: "mk full", style: `min-width:${hi ? 1120 : 920}px`,
-      cols, head, body: html`${body}`,
-      add: ed ? { on1: () => { addRows(1, lastOf()); app.redraw(); }, on5: () => { addRows(5, lastOf()); app.redraw(); }, on10: () => { addRows(10, lastOf()); app.redraw(); } } : null,
-      note, viewOnly: ed ? undefined : "점수는",
+    ${rowsAll.length || examId() ? scoreSummary(st) : nothing}
+    ${blocks.map((b, k) => { // 줄 넣기는 머리의 주된 단추 [+ 줄 추가] 하나(addLinesBtn) · 안내 한 줄은 마지막 덩이 아래에만
+      const last = k === blocks.length - 1;
+      return html`${b.t ? html`<h3 class="blk-h">${b.t}</h3>` : nothing}${inputGrid({ ...tableOf(b), add: null, note: last ? note : undefined, viewOnly: ed || k ? undefined : "점수는" })}`;
     })}
   </div>`;
 }

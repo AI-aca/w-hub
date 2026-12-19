@@ -1,6 +1,7 @@
 // 입시 네 메뉴(위 띠 〔입시: 생기부 · 자소서 · 면접 · 지원·합격〕, 뼈대 확정 1·2절)의 왼쪽 화면 목록. 설계 8-2 표:
-//   생기부 = [생기부] 생기부 진단 / [여러 명 한꺼번에] 생기부 일괄 올리기·진단(입력 이상) · 합격 사례 올리기(관리)
+//   생기부 = [진단] 생기부 진단 · 생기부 일괄 올리기·진단(입력 이상) / [합격 사례] 합격 사례 올리기(관리, 항목 169 에서 바뀜)
 //   자소서 = [자소서] 자소서 · 면접 = [면접] 예상질문·답변 (+ 작업공간 B 모의면접 일정(입력 이상) · 공통과제(관리))
+//   작업공간 A(항목 170): 자소서 = 영재학교 자소서 · 과학고 자소서 / 면접 = 생기부 기반 질문 · 자소서 기반 질문(두 화면 위 탭 [영재학교 | 과학고] — kindslice.ts)
 //   지원·합격 = [지원·합격] 합격·링크 / [자료] 입학요강·기출(B 는 입학요강)
 //   아래 칸(바닥) = 그 메뉴의 설정(관리, 생기부 설정·자소서 설정·면접 설정·지원·합격 설정 — settings.ts).
 //   입시 사용 안내 글은 위 띠 [사용 안내] › '이 메뉴 사용법'(하려는 일 아래 '입시 사용법 글')에서 본다(shell/guide/guide.ts).
@@ -16,22 +17,32 @@ import { SET_TITLE } from "./settings";
 
 /** 학생 번호 자리(안쪽 꼴 첫 칸)에 오는 화면 이름 */
 export const PAGES = new Set<string>(["bulk", "exemplars", "mock", "assign", "materials", "settings", "guide"]);
-/** 메뉴마다 첫 화면인 학생 목록(안쪽 꼴 이름 → 표 보기·제목). 생기부 = 입시 등록 학생 모두, 나머지 = 입시 관리 학생만(항목 116) */
-export const LIST_PAGES: Record<string, { view: "diag" | "essay" | "iq" | "sci"; label: string }> = {
-  record: { view: "diag", label: "생기부 진단" }, essays: { view: "essay", label: "자소서" }, interviews: { view: "iq", label: "예상질문·답변" }, apply: { view: "sci", label: "합격·링크" },
+/** 메뉴마다 첫 화면인 학생 목록(안쪽 꼴 이름 → 표 보기·제목). 생기부 = 입시 등록 학생 모두, 나머지 = 입시 관리 학생만(항목 116).
+ *  a = 작업공간 A 의 제목(다르면) · kind = 그 목록의 학교 구분 · iq = 면접 목록의 종류 · onlyA = 작업공간 A 에만 있는 목록(항목 170) */
+export const LIST_PAGES: Record<string, { view: "diag" | "essay" | "iq" | "sci"; label: string; a?: string; kind?: "gifted" | "sci"; iq?: "record" | "ps"; onlyA?: boolean }> = {
+  record: { view: "diag", label: "생기부 진단" },
+  essays_gifted: { view: "essay", label: "영재학교 자소서", kind: "gifted", onlyA: true }, essays: { view: "essay", label: "자소서", a: "과학고 자소서", kind: "sci" },
+  interviews: { view: "iq", label: "예상질문·답변", a: "생기부 기반 질문", iq: "record" }, iq_ps: { view: "iq", label: "자소서 기반 질문", iq: "ps", onlyA: true },
+  apply: { view: "sci", label: "합격·링크" },
 };
+/** 그 목록의 제목(작업공간마다) */
+export const listLabel = (app: App, sel: string): string => (app.ws === "yonsei" ? LIST_PAGES[sel].label : LIST_PAGES[sel].a ?? LIST_PAGES[sel].label);
 
 type Item = { key: string; label: string; icon: string; show?: boolean };
 /** 지금 켜진 입시 메뉴의 가운데 묶음(권한 없는 줄은 뺌) */
 function groups(app: App, menu: AdmMenu): { title: string; items: Item[] }[] {
   const fo = app.ws === "yonsei";
   const ed = can(app, "admission", "editor"), adm = can(app, "admission", "admin");
-  if (menu === "essay") return [{ title: "자소서", items: [{ key: "essays", label: "자소서", icon: "pencil" }] }];
-  if (menu === "interview") return [{ title: "면접", items: [{ key: "interviews", label: "예상질문·답변", icon: "list" }, { key: "mock", label: "모의면접 일정", icon: "calendar", show: fo && ed }, { key: "assign", label: "공통과제", icon: "tasks", show: fo && adm }] }];
+  // 작업공간 A: 영재학교가 먼저(시험이 먼저 — 원장님 12-08). 면접은 종류로 나누고 학교는 목록 위 탭(원장님: 왼쪽으로는 학교를 나누지 않아도 됨)
+  if (menu === "essay") return [{ title: "자소서", items: fo ? [{ key: "essays", label: "자소서", icon: "pencil" }]
+    : [{ key: "essays_gifted", label: "영재학교 자소서", icon: "flask" }, { key: "essays", label: "과학고 자소서", icon: "pencil" }] }];
+  if (menu === "interview") return [{ title: "면접", items: [...(fo ? [{ key: "interviews", label: "예상질문·답변", icon: "list" }]
+    : [{ key: "interviews", label: "생기부 기반 질문", icon: "doc" }, { key: "iq_ps", label: "자소서 기반 질문", icon: "list" }]), { key: "mock", label: "모의면접 일정", icon: "calendar", show: fo && ed }, { key: "assign", label: "공통과제", icon: "tasks", show: fo && adm }] }];
   if (menu === "apply") return [{ title: "지원·합격", items: [{ key: "apply", label: "합격·링크", icon: "target" }] },
     { title: "자료", items: [{ key: "materials", label: fo ? "입학요강" : "입학요강·기출", icon: "doc" }] }];
-  return [{ title: "생기부", items: [{ key: "record", label: "생기부 진단", icon: "doc" }] },
-    { title: "여러 명 한꺼번에", items: [{ key: "bulk", label: "생기부 일괄 올리기·진단", icon: "tasks", show: !fo && ed }, { key: "exemplars", label: "합격 사례 올리기", icon: "flask", show: !fo && adm }] }];
+  // 묶음(총괄 결정 12-19): '진단'(생기부 진단 · 일괄 올리기·진단) · '합격 사례'(항목 169 뒤 합격 사례 · 올리기·진단 기록). 위 띠 이름('생기부')과 겹치지 않게
+  return [{ title: "진단", items: [{ key: "record", label: "생기부 진단", icon: "doc" }, { key: "bulk", label: "생기부 일괄 올리기·진단", icon: "tasks", show: !fo && ed }] },
+    { title: "합격 사례", items: [{ key: "exemplars", label: "합격 사례 올리기", icon: "flask", show: !fo && adm }] }];
 }
 
 /** 왼쪽 = 지금 켜진 입시 메뉴의 화면 목록(on = 지금 화면의 안쪽 꼴 이름). top = 위 칸(입시 학년도 · [+ 학생 등록], 네 메뉴 같은 자리 — view.ts navTop) */

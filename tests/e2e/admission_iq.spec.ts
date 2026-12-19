@@ -86,22 +86,36 @@ test("준비: 입시 영역 켜기(시험 DB 만)·계정(열람·관리·소라
     values (${S.A}, 'sci', 'ALL', 301, true, ${db.json(ex)}, ${"# 가상 종합 평가\n**학업역량 (210점 만점)**: 999 점\n- 가상 목록 한 줄\n<!-- ADMIN_ONLY_START -->\n가상 관리자 전용\n<!-- ADMIN_ONLY_END -->\n---\n## SYSTEM_DATA\n{}"}, now() - interval '1 year')`;
 });
 
-test("예상질문 보기(열람): 원본 칸 · 미생성/답변 확인 · 줄을 누르면 예상질문 탭", async ({ page }) => {
+test("예상질문 보기(열람): 왼쪽 생기부 기반 질문 · 자소서 기반 질문 + 위 탭 [영재학교 | 과학고](항목 170) · 원본 칸 · 미생성/답변 확인 · 줄을 누르면 예상질문 탭", async ({ page }) => {
   await open(page, "iq-vw@test.kr");
   await page.locator(".top").getByRole("link", { name: "면접", exact: true }).click();
-  // 위 띠 입시 메뉴의 첫 목록(옛 전체 목록·표 보기 줄은 없앰, 항목 117): 제목 = 왼쪽에서 켜진 줄 이름
-  await expect(page.getByRole("heading", { name: "예상질문·답변" })).toBeVisible();
-  await expect(page.locator(".content table.t thead th")).toHaveText(["센터", "학생", "지원학교", "수학/과학 담당", "생기부 기반 연습", "자소서 기반 연습"]); // 첫 화면 학년도 = 지금 학년도(검수 Rv162 ⑤) → 표의 학년도 칸은 '관리 중 전체'일 때만(lean, 설계 2-2)
-  // '관리 중 전체'를 고르면 학년도 칸이 돌아오고 이름은 네 목록 모두 '입시 학년도'(확인 검수 Cf162 N3). 아래 시험은 다시 지금 학년도로
+  // 위 띠 입시 메뉴의 첫 목록(옛 전체 목록·표 보기 줄은 없앰, 항목 117): 제목 = 왼쪽에서 켜진 줄 이름. 작업공간 A 면접 왼쪽 = 생기부 기반 질문 · 자소서 기반 질문(항목 170)
+  await expect(page.getByRole("heading", { name: "생기부 기반 질문" })).toBeVisible();
+  await expect(page.locator(".side a.item").filter({ hasText: "질문" })).toHaveText(["생기부 기반 질문", "자소서 기반 질문"]);
+  // 목록 위 탭(공용 머리 탭): 처음은 영재학교. 두 가상 학생은 과학고만 지원 → 영재학교 탭에는 없고 과학고 탭에 있음
+  const tabs = page.locator(".head .tabs");
+  await expect(tabs.getByRole("tab")).toHaveText(["영재학교", "과학고"]);
+  await expect(tabs.getByRole("tab", { selected: true })).toHaveText("영재학교");
+  await expect(row(page, "가상질갑")).toHaveCount(0);
+  await tabs.getByRole("tab", { name: "과학고" }).click();
+  await expect(page).toHaveURL(/[?&]kind=sci(&|$)/);
+  await expect(tabs.getByRole("tab", { selected: true })).toHaveText("과학고");
+  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "학교", "센터", "지원학교", "수학/과학 담당", "질문", "답변"]); // 첫 화면 학년도 = 지금 학년도(검수 Rv162 ⑤) → 표의 학년도 칸은 '관리 중 전체'일 때만(lean, 설계 2-2)
+  // '관리 중 전체'를 고르면 학년도 칸이 돌아오고 이름은 네 목록 모두 '입시 학년도'(확인 검수 Cf162 N3). 아래 시험은 다시 지금 학년도로. 탭(주소 kind)은 그대로
   const yr = page.locator(".side").getByLabel("입시 학년도", { exact: true });
   await yr.selectOption("");
-  await expect(page.locator(".content table.t thead th")).toHaveText(["입시 학년도", "센터", "학생", "지원학교", "수학/과학 담당", "생기부 기반 연습", "자소서 기반 연습"]);
+  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "학교", "센터", "입시 학년도", "지원학교", "수학/과학 담당", "질문", "답변"]);
   await yr.selectOption("2028");
+  await expect(page).toHaveURL(/[?&]kind=sci(&|$)/);
   // 통계 상자 대신 숫자 붙은 빠른 거름 칩(설계 2-2: 미생성 · 생성됨 · 답변 있음, 항목 117)
   await expect(page.getByRole("group", { name: "빠른 거름" }).getByRole("button")).toHaveText([/^전체\d+$/, /^미생성\d+$/, /^생성됨\d+$/, /^답변 있음\d+$/, /^답 확인 대기\d+$/]);
   const a = row(page, "가상질갑");
-  await expect(a.locator("td").nth(4)).toContainText("미생성");
-  await expect(a.locator("td").nth(5)).toContainText("답변 확인");
+  await expect(a.locator("td").nth(5), "생기부 기반(과학고용) 질문 없음 — 열람은 [질문 만들기] 없이 '-'").toHaveText("-");
+  // 왼쪽 [자소서 기반 질문]으로 옮겨도 고른 탭(과학고)은 그대로
+  await page.locator(".side").getByRole("link", { name: "자소서 기반 질문" }).click();
+  await expect(page.getByRole("heading", { name: "자소서 기반 질문" })).toBeVisible();
+  await expect(tabs.getByRole("tab", { selected: true })).toHaveText("과학고");
+  await expect(a.locator("td").nth(6), "답변 칸(질문 칸과 따로 — 한 칸에 한 종류 단추)").toContainText("답변 확인");
   await expect(a.locator("td").nth(5)).toContainText("3문항 · 답 1");
   await expect(row(page, "가상질을")).not.toContainText("답변 확인");
   await clean(page, "예상질문 보기");
@@ -110,38 +124,55 @@ test("예상질문 보기(열람): 원본 칸 · 미생성/답변 확인 · 줄�
   await expect(page).toHaveURL(new RegExp(`/interview/${S.A}/${S.tA}(\\?.*)?$`));
   await expect(page.getByRole("heading", { name: "가상질갑", exact: true })).toBeVisible();
   await expect(page.locator("aside.side"), "예상질문 탭은 왼쪽 칸 없이").toHaveCount(0);
+  await expect(page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { selected: true }), "자소서 기반 질문 목록에서 연 학생").toContainText("자소서 기반");
+  // 학급 거르기(주소 k)를 건 채 학교 탭을 눌러도 학급 값은 그대로(탭 주소 꼬리는 kind — k 는 학급, 총괄 결정)
+  await page.goto("/#/weiz/interview?kind=gifted&k=-");
+  await expect(page.getByRole("heading", { name: "생기부 기반 질문" })).toBeVisible();
+  await tabs.getByRole("tab", { name: "과학고" }).click();
+  await expect(page).toHaveURL(/[?&]kind=sci(&|$)/);
+  await expect(page, "학급 값 남음").toHaveURL(/[?&]k=-(&|$)/);
+  await expect(page.getByRole("button", { name: "거르기 풀기" }), "학급 거름이 걸린 채").toBeVisible();
+  await expect(row(page, "가상질갑")).toHaveCount(1);
 });
 
-test("[답변 확인]은 누른 칸의 종류 탭으로 엶 · 줄을 누르면 질문이 있는 탭(둘 다 있으면 자소서 기반) (품질 E4 — 작업공간 A·B 같은 목록 부품 iqlist.ts)", async ({ page }) => {
-  // 가상질을에게만 생기부·자소서 기반 질문을 잠시 넣는다(이 시험 끝에 지움 — 뒤 시험의 '미생성' 기대를 건드리지 않게).
-  //   둘 다 있어야 '줄을 누르면 자소서 기반'과 '[답변 확인] = 누른 칸'이 갈린다(줄을 누르면 질문이 있는 탭 먼저 — 입시 둘러보기 117)
+test("줄·[답변 확인]은 그 목록의 종류로 엶(생기부 기반 질문 → 생기부 기반 · 자소서 기반 질문 → 자소서 기반, 항목 170) · Ctrl+누름은 이 탭에 남지 않음 · 목록 밖에서 열면 질문이 있는 탭 (품질 E4 — 작업공간 A·B 같은 목록 부품 iqlist.ts)", async ({ page }) => {
+  // 가상질을에게만 생기부·자소서 기반 질문을 잠시 넣는다(이 시험 끝에 지움 — 뒤 시험의 '미생성' 기대를 건드리지 않게)
   await db`insert into admission.interviews (track_id, kind, questions_json, base_version, model, created_by) values (${S.tB}, 'record', ${db.json(QS)}, '가상 생기부', 'test-model', 'owner@test.kr')`;
   await db`insert into admission.interviews (track_id, kind, questions_json, base_version, model, created_by) values (${S.tB}, 'ps', ${db.json(QS)}, '자소서 최신버전', 'test-model', 'owner@test.kr')`;
+  const kindOn = () => page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { selected: true });
+  const at = (k: string) => expect(page).toHaveURL(new RegExp(`/interview/${S[k]}/${S["t" + k]}(\\?.*)?$`));
   try {
-    await open(page, "iq-vw@test.kr", "/#/weiz/interview");
-    // Ctrl+누름 = 새 탭: 이 탭에는 고른 종류가 남지 않아야 한다(PR #143 확인 검수 낮음) — 이 탭에서 그 학생 줄을 누르면 전처럼 자소서 기반
-    const [tab2] = await Promise.all([page.context().waitForEvent("page"), row(page, "가상질을").locator("td").nth(4).getByRole("link", { name: "답변 확인" }).click({ modifiers: ["Control"] })]);
+    await open(page, "iq-vw@test.kr", "/#/weiz/interview?kind=sci");
+    // Ctrl+누름 = 새 탭: 이 탭에는 고른 종류가 남지 않아야 한다(PR #143 확인 검수 낮음) — 목록 밖(주소)으로 그 학생을 열면 전처럼 자소서 기반(둘 다 있으면)
+    const [tab2] = await Promise.all([page.context().waitForEvent("page"), row(page, "가상질을").locator("td").nth(5).getByRole("link", { name: "답변 확인" }).click({ modifiers: ["Control"] })]);
     await tab2.close();
-    await row(page, "가상질을").locator("td").nth(1).click(); // 학생 칸을 누름(학년도 칸이 빠져 줄 가운데가 [답변 확인] 단추 위가 됨)
-    await expect(page).toHaveURL(new RegExp(`/interview/${S.B}/${S.tB}(\\?.*)?$`));
-    await expect(page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { selected: true }), "새 탭으로 연 뒤 이 탭은 그대로").toContainText("자소서 기반");
-    await page.goto("/#/weiz/interview");
-    await row(page, "가상질갑").locator("td").nth(1).click(); // 다른 학생을 한 번 열어 둔다(아래 [답변 확인]이 '새로 여는 학생' 길을 지나게)
-    await expect(page).toHaveURL(new RegExp(`/interview/${S.A}/${S.tA}(\\?.*)?$`));
-    await page.goto("/#/weiz/interview");
-    await row(page, "가상질을").locator("td").nth(4).getByRole("link", { name: "답변 확인" }).click();
-    await expect(page).toHaveURL(new RegExp(`/interview/${S.B}/${S.tB}(\\?.*)?$`));
-    await expect(page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { selected: true }), "누른 칸 = 생기부 기반").toContainText("생기부 기반");
-    await page.goto("/#/weiz/interview");
-    await row(page, "가상질갑").locator("td").nth(1).click();
-    await expect(page).toHaveURL(new RegExp(`/interview/${S.A}/${S.tA}(\\?.*)?$`));
-    await expect(page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { selected: true }), "줄을 누르면 자소서 기반").toContainText("자소서 기반");
-    // 생기부 기반만 있으면 줄을 눌러도 생기부 기반(빈 자소서 탭이 먼저 열리지 않음 — 역할과 상관없이, 입시 둘러보기 117)
-    await db`delete from admission.interviews where track_id = ${S.tB} and kind = 'ps'`;
-    await page.goto("/#/weiz/interview");
+    await page.goto(iqUrl("B"));
+    await at("B");
+    await expect(kindOn(), "새 탭으로 연 뒤 이 탭은 그대로").toContainText("자소서 기반");
+    // 생기부 기반 질문 목록: 줄(학생 칸)을 누르면 생기부 기반(이미 연 학생 — 바로 바뀜)
+    await page.goto("/#/weiz/interview?kind=sci");
     await row(page, "가상질을").locator("td").nth(1).click();
-    await expect(page).toHaveURL(new RegExp(`/interview/${S.B}/${S.tB}(\\?.*)?$`));
-    await expect(page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { selected: true }), "질문이 있는 탭 먼저").toContainText("생기부 기반");
+    await at("B");
+    await expect(kindOn(), "생기부 기반 질문 목록의 줄").toContainText("생기부 기반");
+    // 자소서 기반 질문 목록: 다른 학생을 한 번 열어 둔 뒤([답변 확인]이 '새로 여는 학생' 길을 지나게) [답변 확인] = 자소서 기반
+    await page.goto("/#/weiz/interview/ps?kind=sci");
+    await row(page, "가상질갑").locator("td").nth(1).click();
+    await at("A");
+    await expect(kindOn(), "자소서 기반 질문 목록의 줄").toContainText("자소서 기반");
+    await page.goto("/#/weiz/interview/ps?kind=sci");
+    await row(page, "가상질을").locator("td").nth(5).getByRole("link", { name: "답변 확인" }).click();
+    await at("B");
+    await expect(kindOn(), "자소서 기반 질문 목록의 [답변 확인]").toContainText("자소서 기반");
+    await page.goto("/#/weiz/interview?kind=sci");
+    await row(page, "가상질을").locator("td").nth(5).getByRole("link", { name: "답변 확인" }).click();
+    await at("B");
+    await expect(kindOn(), "생기부 기반 질문 목록의 [답변 확인]").toContainText("생기부 기반");
+    // 목록 밖(주소)에서 열 때 생기부 기반만 있으면 생기부 기반(빈 자소서 탭이 먼저 열리지 않음 — 입시 둘러보기 117). 화면 상태를 비우게 다시 불러온다(로그인은 남음)
+    await db`delete from admission.interviews where track_id = ${S.tB} and kind = 'ps'`;
+    await page.goto(iqUrl("B"));
+    await page.reload();
+    await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
+    await expect(kindOn(), "질문이 있는 탭 먼저").toContainText("생기부 기반");
   } finally {
     await db`delete from admission.interviews where track_id = ${S.tB} and kind in ('record', 'ps')`;
   }
@@ -195,6 +226,16 @@ test("만들기(관리): 이미 있으면 '되돌릴 수 없음·요금' 확인 
   await expect(page.getByText("AI 지시문이 아직 없습니다(예상질문(생기부 기반))")).toBeVisible();
   await clean(page, "예상질문 탭(관리)");
   await shot(page, "04_생기부기반_지시문없음");
+  // 목록 [질문] 칸: 질문이 있으면 [다시 만들기] → 같은 확인 창 → 취소하면 서버에 안 감 · [답변] 칸은 [답변 확인]만(원장님 확정 12-19, 총괄 msg_224bb1dc4d1b)
+  await page.goto("/#/weiz/interview/ps?kind=sci");
+  const r = row(page, "가상질갑");
+  await expect(r.getByRole("link", { name: "답변 확인" })).toBeVisible();
+  await r.getByRole("button", { name: "다시 만들기" }).click();
+  const d2 = dlg(page, "자소서 예상질문 다시 만들기");
+  await expect(d2).toContainText("기존 질문이 새 질문으로 바뀌고 되돌릴 수 없습니다");
+  await d2.getByRole("button", { name: "취소" }).click();
+  await expect(page).toHaveURL(/\/interview\/ps\?kind=sci$/);
+  expect((await db`select count(*)::int as n from core.jobs where kind like 'iq_%'`)[0].n, "목록에서 취소해도 작업을 만들지 않음").toBe(0);
 });
 
 test("진행 보기: 만드는 중 작업이 있으면 안내·단추 꺼짐 · 실패로 끝나면 쉬운 말 알림(멈춘 채 남지 않음)", async ({ page }) => {
@@ -223,7 +264,8 @@ test("전체 초기화(관리): 지울 질문·답 개수를 보이는 확인 �
   expect((await db`select count(*)::int as n from admission.interview_answers where track_id = ${S.tA}`)[0].n).toBe(0);
   await page.locator(".head .crumb").getByRole("link", { name: "면접" }).click(); // 경로 = 지금 입시 메뉴(누르면 그 목록, 항목 117)
   await page.locator(".top").getByRole("link", { name: "면접", exact: true }).click();
-  await expect(row(page, "가상질갑").locator("td").nth(5)).toContainText("미생성");
+  await page.goto("/#/weiz/interview/ps?kind=sci"); // 과학고만 지원한 학생 → 자소서 기반 질문 · 과학고 탭(항목 170)
+  await expect(row(page, "가상질갑").locator("td").nth(4)).toContainText("질문 만들기") // 관리: 질문이 없으면 [질문 만들기](만든 뒤에는 [다시 만들기], 총괄 msg_224bb1dc4d1b);
 });
 
 test("인쇄: [인쇄·PDF] = 공용 종이 틀(로고 · 작업공간 · 만든 날 · 누구 것) · 질문·꼬리 질문 | 학생 답 표 · 파일 이름(학교가 비면 \"학교 미입력\")", async ({ page }) => {

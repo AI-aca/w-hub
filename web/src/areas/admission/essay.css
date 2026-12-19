@@ -48,8 +48,7 @@
 .an-tip{position:fixed;z-index:var(--z-modal);max-width:300px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:var(--r-m);padding:var(--sp-dense) var(--sp-2);font-size:var(--fs-m);line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;pointer-events:none;box-shadow:var(--sh-pop)}
 .an-tip[hidden]{display:none}
 /* 첨삭 목록의 문장: 누르면 쓰는 칸에서 그 문장을 고름 */
-.ps-qbtn{border:0;background:none;padding:0;min-height:24px;font:inherit;font-size:var(--fs-s);color:var(--ink2);text-align:left;cursor:pointer;flex:1 1 160px;min-width:0;overflow-wrap:anywhere}
-.ps-qbtn:hover{text-decoration:underline}
+.ps-qbtn{border:0;background:none;padding:0;min-height:24px;font:inherit;font-size:var(--fs-s);text-align:left;cursor:pointer;flex:1 1 160px;min-width:0;overflow-wrap:anywhere}
 .ps-schools{margin-bottom:var(--sp-2)}
 .ps-ai{border:1px solid var(--line);border-radius:var(--r-m);padding:var(--sp-2) var(--sp-3);margin-top:var(--sp-2);font-size:var(--fs-m);line-height:1.7;max-height:520px;overflow:auto}
 .ps-ai h4{margin:var(--sp-2) 0 var(--sp-1);font-size:var(--fs-m)}

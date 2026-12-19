@@ -4,7 +4,7 @@
 // 다른 탭(성적 입력)에 다녀오면 새로 받는다(원본은 탭을 옮길 때 다시 계산). 담당자별 통계는 관리 권한만(원본 '관리자만', Q-03).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { stuHref as oneHref } from "../../../shared/core/sturoute";
-import { examName, gradeTxt, inSchoolOf, peopleOf, personKey, personView, type QRow, schoolTable, schoolTrend, statsView } from "../../../shared/core/naesin_calc";
+import { gradeTxt, inSchoolOf, peopleOf, personKey, personView, type QRow, qFilter, schoolTable, schoolTrend, stat, statsView } from "../../../shared/core/naesin_calc";
 import { api } from "../../../shared/core/api";
 import { errMsg, toast } from "../../../shared/ui/ui";
 import type { App } from "../../../shell/app";
@@ -53,8 +53,7 @@ const loading = html`<div class="loading">불러오는 중…</div>`;
 export function statsMain(app: App): TemplateResult {
   const rows = qRows(app, false);
   if (!rows) return loading;
-  const sub = `${examName(N.year, N.sem, N.period)} · ${centerName()}${N.school ? " · " + schoolName() : ""}${N.grade ? " · " + N.grade + "학년" : ""}`;
-  return wrap(statsBody(statsView(rows, pick()), N.subject, sub, can(app, "scores_naesin", "admin")));
+  return wrap(statsBody(statsView(rows, pick()), stat(qFilter(rows, pick())), can(app, "scores_naesin", "admin"), () => app.redraw()));
 }
 
 /** 학교별 재원생 평균 추이(원본 rRenderTSchool): 전 학년도, 학년·학교급만 거름 */

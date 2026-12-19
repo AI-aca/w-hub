@@ -55,10 +55,10 @@ test("준비: 입시 영역 켜기(시험 DB 만)·가상 학생(보통·참고�
 test("E8 참고용 학생: 자소서 칸은 '-'(상태·글자수·선생님 수정·마지막 저장) · 작성전 칩에 세지 않음 · 보통 학생은 그대로", async ({ page }) => {
   await open(page, "owner@test.kr", "/#/weiz/record");
   await page.locator(".top").getByRole("link", { name: "자소서", exact: true }).click();
-  await expect(page.locator(".content table.t thead th")).toHaveText(["센터", "학생", "지원학교", "자소서 상태", "글자수 현황", "선생님 수정", "마지막 저장", "열기"]);
+  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "학교", "센터", "지원학교", "자소서 상태", "글자수 현황", "선생님 수정", "마지막 저장", "첨삭", "자소서 보기"]);
   const cells = (name: string) => row(page, name).locator("td");
-  await expect(cells("가상남갑").nth(3)).toHaveText("작성전");
-  for (const i of [3, 4, 5, 6]) await expect(cells("가상남참고").nth(i), `참고용 칸 ${i}`).toHaveText("-");
+  await expect(cells("가상남갑").nth(4)).toHaveText("작성전");
+  for (const i of [4, 5, 6, 7]) await expect(cells("가상남참고").nth(i), `참고용 칸 ${i}`).toHaveText("-");
   await expect(chip(page, "작성전")).toHaveText("작성전1");
   await chip(page, "작성전").click();
   await expect(row(page, "가상남참고")).toHaveCount(0);
@@ -97,17 +97,17 @@ test("167 지원·합격 [연락처·담당] 표: 지원학교 둘·수학/과�
   await open(page, "owner@test.kr", "/#/weiz/apply");
   const seg = page.getByRole("tablist", { name: "지원·합격 표" });
   await seg.getByRole("tab", { name: "연락처·담당" }).click();
-  await expect(page.locator(".content table.t thead th")).toHaveText(["센터", "학생", "영재학교 지원학교", "과학고 지원학교", "수학 담당", "과학 담당", "학부모 연락처", "학생 연락처", "관리"]);
+  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "학교", "센터", "영재학교 지원학교", "과학고 지원학교", "수학 담당", "과학 담당", "학부모 연락처", "학생 연락처", "관리"]);
   const a = row(page, "가상남갑").locator("td");
-  // 현재 학교는 학생 칸 아래(두 작업공간 같은 lean)
+  // 앞 세 칸 = 학생 · 학교 · 센터(입시 네 목록 같은 lean)
   await expect(a.nth(1)).toContainText("가상중");
-  await expect(a.nth(2)).toHaveText("가상영재학교");
-  await expect(a.nth(3)).toHaveText(SCH);
-  await expect(a.nth(4)).toHaveText("가상수학쌤");
-  await expect(a.nth(5)).toHaveText("가상과학쌤");
-  await expect(a.nth(6)).toHaveText("010-0000-2222");
-  await expect(a.nth(7)).toHaveText("010-0000-1111");
-  await expect(row(page, "가상남참고").locator("td").nth(6)).toHaveText("-");
+  await expect(a.nth(3)).toHaveText("가상영재학교");
+  await expect(a.nth(4)).toHaveText(SCH);
+  await expect(a.nth(5)).toHaveText("가상수학쌤");
+  await expect(a.nth(6)).toHaveText("가상과학쌤");
+  await expect(a.nth(7)).toHaveText("010-0000-2222");
+  await expect(a.nth(8)).toHaveText("010-0000-1111");
+  await expect(row(page, "가상남참고").locator("td").nth(7)).toHaveText("-");
   await shot(page, "167_학생정보_표");
   await seg.getByRole("tab", { name: "합격·링크" }).click();
   await expect(page.getByRole("tablist", { name: "학교 구분" })).toBeVisible();
@@ -122,7 +122,7 @@ test("167 열람 계정: 지원·합격에 표 고르기 없음 · 연락처가 
   await expect(page.locator(".content")).not.toContainText("010-0000");
 });
 
-test("167 작업공간 B 지원·합격 [연락처·담당] 표: 학급·학생·지원학교·담당 강사·학부모/학생 연락처 한 표(옛 외고 학생정보 탭, 문서 54 92줄)", async ({ page, request }) => {
+test("167 작업공간 B 지원·합격 [연락처·담당] 표: 학생·학교·학급·지원학교·담당 강사·학부모/학생 연락처 한 표(옛 외고 학생정보 탭, 문서 54 92줄)", async ({ page, request }) => {
   sql(`update core.workspace_areas set ready = true where area = 'admission' and workspace_id = 'yonsei'`);
   const cid = ((await call(request, "me")).centers as { workspace_id: string; id: number }[]).find((c) => c.workspace_id === "yonsei")!.id;
   const tk = String(S.owner), yo = (a: string, b: J = {}) => call(request, a, b, tk, "yonsei");
@@ -133,13 +133,13 @@ test("167 작업공간 B 지원·합격 [연락처·담당] 표: 학급·학생�
   await yo("admProfileSave", { track_id: t, target_school: "가상남외고", teacher_name: "가상담당", class_group: "가상반", ver: 0 });
   await open(page, "owner@test.kr", "/#/yonsei/apply");
   await page.getByRole("tablist", { name: "지원·합격 표" }).getByRole("tab", { name: "연락처·담당" }).click();
-  await expect(page.locator(".content table.t thead th")).toHaveText(["학급", "학생", "지원학교", "담당 강사", "학부모 연락처", "학생 연락처", "관리"]);
+  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "학교", "학급", "지원학교", "담당 강사", "학부모 연락처", "학생 연락처", "관리"]);
   const c = row(page, "가상남외").locator("td");
-  await expect(c.nth(0)).toHaveText("가상반");
-  await expect(c.nth(2)).toHaveText("가상남외고");
-  await expect(c.nth(3)).toHaveText("가상담당");
-  await expect(c.nth(4)).toHaveText("010-0000-8888");
-  await expect(c.nth(5)).toHaveText("010-0000-7777");
+  await expect(c.nth(2)).toHaveText("가상반");
+  await expect(c.nth(3)).toHaveText("가상남외고");
+  await expect(c.nth(4)).toHaveText("가상담당");
+  await expect(c.nth(5)).toHaveText("010-0000-8888");
+  await expect(c.nth(6)).toHaveText("010-0000-7777");
   await shot(page, "167_B_연락처담당_표");
 });
 

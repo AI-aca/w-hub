@@ -118,7 +118,7 @@ export async function start(app: App, kind: IqKind): Promise<void> {
   const opt = split(kind) ? d.bases?.list.find((x) => x.basis === b) : undefined;
   const src = !opt ? `${IQ_KO[kind]} 내용으로` : kind === "ps" ? `${opt.school || BASIS_KO[b]} 자소서로` : `${opt.stage_ko} 생기부로`;
   const ok = has
-    ? await ask(`${ko} 예상질문 다시 만들기`, `이 학생은 이미 ${ko} 예상질문이 ${has.questions.length}개 있습니다. 다시 만들면 기존 질문이 새 질문으로 바뀌고 되돌릴 수 없습니다. AI 요금도 한 번 더 듭니다. 학생이 쓴 답은 지우지 않지만, 질문 제목이 바뀌면 새 질문 옆에는 나오지 않습니다. 그래도 다시 만드시겠습니까?`, "다시 만들기")
+    ? await ask(`${ko} 예상질문 다시 만들기`, `${answered(kind) ? `학생 답변 ${answered(kind)}개가 있습니다. ` : ""}이 학생은 이미 ${ko} 예상질문이 ${has.questions.length}개 있습니다. 다시 만들면 기존 질문이 새 질문으로 바뀌고 되돌릴 수 없습니다. AI 요금도 한 번 더 듭니다. 학생이 쓴 답은 지우지 않지만, 질문 제목이 바뀌면 새 질문 옆에는 나오지 않습니다. 그래도 다시 만드시겠습니까?`, "다시 만들기")
     : await ask(`${ko} 예상질문 만들기`, `${src} AI 예상질문을 만듭니다(AI 요금이 듭니다).${opt ? ` 다른 기준(${BASIS_KO[b ? "" : "gifted"]}) 예상질문은 바뀌지 않습니다.` : ""} 실행하시겠습니까?`, "만들기");
   if (!ok || Q.busy) return;
   Q.busy = jobKey(kind, b); app.redraw();

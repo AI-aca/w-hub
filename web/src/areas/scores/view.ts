@@ -34,7 +34,7 @@ type Need = "viewer" | "editor" | "admin";
 const TABS: { key: string; label: string; need: Need; icon: string; group: string }[] = [
   { key: "input", label: "성적 입력", need: "viewer", icon: "pencil", group: "입력" },
   { key: "manage", label: "시험 목록", need: "viewer", icon: "list", group: "입력" },
-  { key: "total", label: "종합성적", need: "viewer", icon: "list", group: "성적 보기" },
+  { key: "total", label: "종합성적", need: "viewer", icon: "grid", group: "성적 보기" }, // 시험 목록(list)과 그림이 겹치지 않게(총괄 판정 072532 새 G)
   { key: "rank", label: "순위별 정리", need: "viewer", icon: "bars", group: "성적 보기" },
   { key: "report", label: "성적표", need: "viewer", icon: "doc", group: "성적 보기" },
   { key: "trend", label: "성적 추이", need: "viewer", icon: "trend", group: "성적 보기" },

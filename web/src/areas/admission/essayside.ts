@@ -92,7 +92,7 @@ function annotPane(app: App, it: Item, canEdit: boolean): TemplateResult {
     <div class="ps-read ps-prev" aria-label="첨삭 미리 보기">${full.trim() ? view : html`<span class="note">글이 없습니다.</span>`}</div>
     ${L.ordered.length ? html`<ol class="ps-alist">${L.ordered.map((x) => html`<li>
       <span class=${`ps-no ${x.a.color}`} aria-label=${COLOR_KO[x.a.color]}>${x.no}</span>${x.s >= 0 && !x.overlap
-        ? html`<button class="ps-qbtn" title="쓰는 칸에서 이 문장 보기" @click=${() => annotGoTo(document.querySelector(".ps-main") ?? document, x)}>${x.a.quote.length > 120 ? x.a.quote.slice(0, 120) + "…" : x.a.quote}</button>`
+        ? html`<button class="ps-qbtn qline" title="쓰는 칸에서 이 문장 보기" @click=${() => annotGoTo(document.querySelector(".ps-main") ?? document, x)}>${x.a.quote.length > 120 ? x.a.quote.slice(0, 120) + "…" : x.a.quote}</button>`
         : html`<span class="ps-q">${x.a.quote.length > 120 ? x.a.quote.slice(0, 120) + "…" : x.a.quote}</span>`}
       ${x.s < 0 ? html`<span class="chip warn">원문 수정됨</span>` : x.overlap ? html`<span class="chip">겹침</span>` : nothing}
       <div class="ps-am">${x.a.memo || html`<span class="note">(메모 없음)</span>`}</div>
