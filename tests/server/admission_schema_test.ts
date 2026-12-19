@@ -47,7 +47,7 @@ const TABLES: Record<string, string[]> = {
   "admission.common_interview_questions": ["id", "workspace_id", "school_year", "school_name", "sort_order", "question", "created_by", "created_at", "legacy_key"],
   "admission.common_interview_flags": ["id", "workspace_id", "school_year", "school_name", "exclude_common", "ver", "updated_by", "updated_at"],
   "admission.mock_interview_days": ["id", "workspace_id", "school_year", "day_date", "category", "start_time", "end_time", "slot_minutes", "breaks", "interviewers", "ver",
-    "created_by", "updated_by", "created_at", "updated_at", "legacy_key"],
+    "created_by", "updated_by", "created_at", "updated_at", "legacy_key", "kind"], // kind = 0041(영재학교·과학고 탭, 항목 170)
   "admission.mock_interview_slots": ["id", "workspace_id", "day_id", "slot_time", "interviewer", "student_id", "round", "ver", "created_by", "updated_by", "created_at",
     "updated_at", "legacy_key"],
   "admission.mock_interview_schools": ["id", "workspace_id", "school_year", "school_name", "actual_date", "ver", "updated_by", "updated_at"],
