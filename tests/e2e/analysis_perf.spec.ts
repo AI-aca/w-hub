@@ -38,7 +38,7 @@ test(`문항 분석 ${N}문항 저장: 총평 자동 저장 → '저장됨'·표
   await page.getByLabel("학년도", { exact: true }).selectOption(String(year));
   const sc = page.getByLabel("학교", { exact: true });
   await sc.selectOption((await sc.locator("option", { hasText: "속도00중" }).getAttribute("value"))!);
-  await page.getByRole("group", { name: "학년", exact: true }).getByRole("button", { name: "2학년" }).click();
+  await page.getByLabel("학년", { exact: true }).selectOption({ label: "2학년" });
   await page.getByRole("group", { name: "시험", exact: true }).getByRole("button", { name: "1학기 중간" }).click();
   const rows = page.getByRole("table", { name: "문항 입력 표" }).locator("tbody tr");
   await expect(rows).toHaveCount(N, { timeout: 30_000 });
