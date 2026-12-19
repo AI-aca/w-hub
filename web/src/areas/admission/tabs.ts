@@ -1,5 +1,5 @@
 // 입시 네 메뉴(위 띠 〔입시: 생기부 · 자소서 · 면접 · 지원·합격〕, 뼈대 확정 1·2절)의 왼쪽 화면 목록. 설계 8-2 표:
-//   생기부 = [생기부] 생기부 진단 / [여러 명 한꺼번에] 생기부 일괄 올리기·진단(입력 이상) · 합격 사례 올리기(관리)
+//   생기부 = [진단] 생기부 진단 · 생기부 일괄 올리기·진단(입력 이상) / [합격 사례] 합격 사례 올리기(관리, 항목 169 에서 바뀜)
 //   자소서 = [자소서] 자소서 · 면접 = [면접] 예상질문·답변 (+ 작업공간 B 모의면접 일정(입력 이상) · 공통과제(관리))
 //   지원·합격 = [지원·합격] 합격·링크 / [자료] 입학요강·기출(B 는 입학요강)
 //   아래 칸(바닥) = 그 메뉴의 설정(관리, 생기부 설정·자소서 설정·면접 설정·지원·합격 설정 — settings.ts).
@@ -30,8 +30,9 @@ function groups(app: App, menu: AdmMenu): { title: string; items: Item[] }[] {
   if (menu === "interview") return [{ title: "면접", items: [{ key: "interviews", label: "예상질문·답변", icon: "list" }, { key: "mock", label: "모의면접 일정", icon: "calendar", show: fo && ed }, { key: "assign", label: "공통과제", icon: "tasks", show: fo && adm }] }];
   if (menu === "apply") return [{ title: "지원·합격", items: [{ key: "apply", label: "합격·링크", icon: "target" }] },
     { title: "자료", items: [{ key: "materials", label: fo ? "입학요강" : "입학요강·기출", icon: "doc" }] }];
-  return [{ title: "생기부", items: [{ key: "record", label: "생기부 진단", icon: "doc" }] },
-    { title: "여러 명 한꺼번에", items: [{ key: "bulk", label: "생기부 일괄 올리기·진단", icon: "tasks", show: !fo && ed }, { key: "exemplars", label: "합격 사례 올리기", icon: "flask", show: !fo && adm }] }];
+  // 묶음(총괄 결정 12-19): '진단'(생기부 진단 · 일괄 올리기·진단) · '합격 사례'(항목 169 뒤 합격 사례 · 올리기·진단 기록). 위 띠 이름('생기부')과 겹치지 않게
+  return [{ title: "진단", items: [{ key: "record", label: "생기부 진단", icon: "doc" }, { key: "bulk", label: "생기부 일괄 올리기·진단", icon: "tasks", show: !fo && ed }] },
+    { title: "합격 사례", items: [{ key: "exemplars", label: "합격 사례 올리기", icon: "flask", show: !fo && adm }] }];
 }
 
 /** 왼쪽 = 지금 켜진 입시 메뉴의 화면 목록(on = 지금 화면의 안쪽 꼴 이름). top = 위 칸(입시 학년도 · [+ 학생 등록], 네 메뉴 같은 자리 — view.ts navTop) */

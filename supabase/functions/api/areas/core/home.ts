@@ -1,4 +1,4 @@
-// 첫 화면(홈) 조회 하나(homeData): ① 오늘 챙길 숫자 카드(최대 4개) ② 지금 바로 할 일 ③ 이어서 하기(최근 내가 고친 것 3건).
+// 첫 화면(홈) 조회 하나(homeData): ① 오늘 챙길 숫자 카드(최대 4개) ② 지금 바로 할 일 ③ 이어서 하기(최근 내가 고친 것 최대 12건 — 화면이 할 일 칸 높이에 들어가는 만큼만 보임, 항목 117 총괄 12-19).
 // 규칙(총괄 확정, docs/홈화면_조회.md):
 //   - 사용자 유형을 따로 두지 않는다. 카드·할 일마다 '어느 영역 권한이 있어야 보이는가'가 정해져 있고(아래 CARDS 의 area),
 //     볼 수 있는 것 가운데 정해진 차례대로 앞에서 4개를 카드로 준다. 0 도 준다.
@@ -20,7 +20,7 @@ import { statusRows } from "../weekly/actions.ts";
 import { alertsCalc, assignOf, focusCalc, meStaff, mineOf } from "../weekly/focus.ts";
 import { termPre } from "../weekly/dashboard.ts";
 import { mockRows } from "../mock/exams.ts";
-import { naesinExams, naesinYears } from "../naesin/exams.ts";
+import { naesinYears } from "../naesin/exams.ts";
 import { paperList } from "../analysis/papers.ts";
 import { studentYearCounts } from "../../lib/student_tracks.ts";
 import { admRows } from "../admission/students.ts";
@@ -34,9 +34,17 @@ export type { Go };
 interface Card { key: string; label: string; value: number | null; unit: string; note: string; go: Go; defer?: "homeWeekly" }
 interface Item { text: string; sub: string; go: Go }
 interface Todo { key: string; title: string; total: number; items: Item[]; more: Go; view?: true }
+/** 진행 판(항목 117 홈 — 총괄 결정): 어떻게 되어 가는가. done/total 이 있으면 가는 진행 막대, parts 는 센터별 나눔. 할 일과 같은 수는 두지 않는다 */
+/** 진행 판 덧글의 '남은 n': 시작 전(0)이면 '아직 없음', 다 끝나면 '모두 끝' — 큰 수 '0 / n' 과 같은 수를 두 번 쓰지 않게(항목 117 B) */
+const left = (done: number, total: number, unit: string, none: string) => (total <= 0 ? "" : done <= 0 ? none : done >= total ? "모두 끝" : `남은 ${total - done}${unit}`);
+/** basis = 덧글 가운데 할 일 묶음과 세는 것이 다른 까닭만(좁은 화면은 덧글 대신 이것만 보임 — 총괄 051252 결정 나)) */
+interface Prog { key: string; label: string; done: number; total: number | null; unit: string; note: string; basis?: string; parts?: { name: string; n: number }[]; go: Go }
 
 const AREAS = ["scores_weekly", "scores_mock", "scores_naesin", "analysis", "students", "admission", "class", "daily"];
-const MAX_ITEMS = 5, MAX_CARDS = 4, MAX_RECENT = 3;
+// 할 일 묶음 줄: 화면은 처음 5줄, 칸 높이를 맞춰 상자에 줄 높이 넘는 빈 곳이 생기면 8줄까지 채움(총괄 051252 새1 — 빈 곳이 있는데 줄을 숨기지 않게)
+const MAX_ITEMS = 8, MAX_CARDS = 4, MAX_RECENT = 12;
+/** 할 일 묶음으로 옮겨 그리는 카드(화면 view.ts TODO_CARD 와 같음) — 4장 자르기 셈에서 뺌 */
+const TODO_CARDS = new Set(["pending", "weekly_missing", "weekly_alerts", "weekly_focus", "admission"]);
 const todayKST = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 
 /** 실전특강 기본 학기 — web class/view.ts pickTerm 과 같은 규칙: 사용 중인 첫 과정(없으면 첫 과정)의 학기 중
@@ -75,7 +83,12 @@ async function weekly(tx: Tx, ws: string, me: Me, acc: AreaAccess, today: string
   //   입력 현황: 내 칸만 여부(only 1·0 — 화면의 처음 보기 규칙 weeklyStatus mine 과 같음)
   const SV = { ...P, only: mine ? "1" : "0" };
   // ① 입력 현황 화면의 '미입력' = 오늘까지의 수업 칸 중 수강생이 있고 아무도 입력하지 않은 칸(web class/status.ts 와 같은 조건)
-  const rows = stRows.filter((r) => (!mine || r.staff_id === mine) && r.on_date <= today && r.total > 0);
+  const allRows = stRows.filter((r) => (!mine || r.staff_id === mine) && r.total > 0);
+  const rows = allRows.filter((r) => r.on_date <= today);
+  // 이번 주(월~일, 오늘이 든 주) 수업 칸 중 한 명이라도 입력한 칸 — 진행 판(입력 현황 화면과 같은 칸·같은 범위)
+  const d0 = new Date(`${today}T00:00:00Z`), mon = new Date(d0.getTime() - ((d0.getUTCDay() + 6) % 7) * 864e5).toISOString().slice(0, 10);
+  const sun = new Date(new Date(`${mon}T00:00:00Z`).getTime() + 6 * 864e5).toISOString().slice(0, 10);
+  const wk = allRows.filter((r) => r.on_date >= mon && r.on_date <= sun);
   const none = rows.filter((r) => r.filled === 0).sort((a, b) => `${b.on_date}${b.start_t}`.localeCompare(`${a.on_date}${a.start_t}`));
   const part = rows.filter((r) => r.filled > 0 && r.filled < r.total).length;
   // ② 과목 경보: 처리할 경보(대응 대기·기한 경과). 순서는 전체 현황 화면과 같게(기한 경과 먼저, 기한 빠른 것 먼저)
@@ -95,6 +108,7 @@ async function weekly(tx: Tx, ws: string, me: Me, acc: AreaAccess, today: string
   const FV = mine ? { ...P, view: "teacher", t: mine, k: String(f.w.k) } : { ...P, view: "class", k: String(f.w.k) };
   return {
     t, mine: !!mine, mineA: !!mineA,
+    week: { done: wk.filter((r) => r.filled > 0).length, total: wk.length, mon, sun },
     missing: { n: none.length, part, items: none.slice(0, MAX_ITEMS).map((r): Item => ({
       text: `${cls.get(r.class_id) ?? ""} ${sub.get(r.subject_id) ?? ""}`.trim(), sub: `${t.course} · ${r.week_label || r.on_date} (${r.on_date})`,
       go: { menu: "class", screen: "input", params: { ...P, session_id: r.session_id, class_id: r.class_id } } })) },
@@ -150,15 +164,32 @@ async function activeSubjects(tx: Tx, ws: string, ids: number[]): Promise<Map<nu
 
 /** 내신: 학년도 = 화면 기본값(web scores/naesin/view.ts: 올해와 자료가 있는 학년도 중 큰 것). 숫자 = 볼 수 있는 센터 모두의 시험 목록 응시 줄 합(화면 시험 칸 옆 'n명'의 합), 사용 중인 과목 시험만 */
 async function naesinCard(tx: Tx, ws: string, ids: number[]): Promise<Card> {
+  const c = await naesinCount(tx, ws, ids);
+  return { key: "naesin", label: "내신 성적 입력", value: c.n, unit: "건", note: `${c.year}학년도 · 점수 넣은 줄 ${c.scored}건`,
+    go: { menu: "naesin", screen: "input", params: { school_year: c.year } } };
+}
+/** 내신 카드·진행 판이 같이 쓰는 셈: 화면 기본 학년도의 응시 줄 수(n)와 점수 넣은 줄 수(scored). 사용 중인 과목 시험만.
+ *  화면 시험 목록(naesinExams)의 rows·scored 합과 같은 조건을 한 번의 집계로(센터마다 따로 묻지 않음 — 홈 0.5초) */
+async function naesinCount(tx: Tx, ws: string, ids: number[]) {
   const year = Math.max(thisSchoolYear(), ...(await naesinYears(tx, ws, ids)));
-  const subs = await activeSubjects(tx, ws, ids);
-  let n = 0, scored = 0;
-  for (const cid of ids) for (const e of await naesinExams(tx, ws, cid, year)) {
-    if (!subs.get(cid)?.includes(String(e.subject))) continue;
-    n += Number(e.rows); scored += Number(e.scored);
-  }
-  return { key: "naesin", label: "내신 성적 입력", value: n, unit: "건", note: `${year}학년도 · 점수 넣은 줄 ${scored}건`,
-    go: { menu: "naesin", screen: "input", params: { school_year: year } } };
+  const [r] = await tx`select count(a.id)::int as n, count(a.id) filter (where a.score is not null)::int as scored
+    from assess.assessments x
+    left join assess.attempts a on a.assessment_id = x.id and a.deleted_at is null
+    where x.workspace_id = ${ws} and x.kind = 'naesin' and x.status = 'active' and x.center_id = any(${ids}::bigint[]) and x.school_year = ${year}
+      and exists (select 1 from exam_analysis.subjects s where s.workspace_id = ${ws} and s.active and s.center_id = x.center_id and s.name = x.subject)`;
+  return { year, n: Number(r?.n ?? 0), scored: Number(r?.scored ?? 0) };
+}
+
+/** 재원 학생(진행 판): 볼 수 있는 센터마다 재원(status active) 학생 수 — 학생 화면과 같은 범위(studentYearCounts 의 act) */
+async function studentsByCenter(tx: Tx, ws: string, acc: AreaAccess): Promise<Prog> {
+  const cids = acc.center_ids;
+  const rows = await tx`select c.name, count(s.id)::int as n from org.centers c
+      left join people.students s on s.center_id = c.id and s.workspace_id = ${ws} and s.status = 'active'
+      where c.workspace_id = ${ws} and (${cids === null} or c.id = any(${cids ?? []}::bigint[]))
+      group by c.id, c.name, c.sort order by c.sort, c.id`;
+  const parts = rows.map((r) => ({ name: String(r.name), n: Number(r.n) }));
+  return { key: "students", label: "재원 학생", done: parts.reduce((a, x) => a + x.n, 0), total: null, unit: "명",
+    note: parts.filter((x) => x.n > 0).map((x) => `${x.name} ${x.n}명`).join(" · ") || "재원 학생 없음", parts, go: { menu: "students" } };
 }
 
 /** 기출 분석: 학년도 = 화면 기본값(web analysis/view.ts: 올해 학년도). 숫자 = 볼 수 있는 센터 × 사용 중인 과목마다 화면 시험 목록(anaList) 수의 합 */
@@ -202,7 +233,7 @@ async function admission(tx: Tx, ws: string, acc: AreaAccess) {
   const all = await admRows(tx, ws, acc.center_ids, false, null);
   const work = oneEach(all.filter((r) => r.work_manage !== false));
   const item = (r: AdmRow, what: string, go: Go): Item => ({ text: label(r.name, r.name_no), sub: `입시 ${r.school_year}학년도 · ${what}`, go });
-  // 처음 5줄 = 목록 화면과 같은 차례(web admission/view.ts: 자소서·면접·지원·합격 목록은 참고용 학생을 맨 뒤로 — 같은 자리는 admRows 차례 그대로, #179 검수 낮음 4)
+  // 처음 줄들(MAX_ITEMS) = 목록 화면과 같은 차례(web admission/view.ts: 자소서·면접·지원·합격 목록은 참고용 학생을 맨 뒤로 — 같은 자리는 admRows 차례 그대로, #179 검수 낮음 4)
   const listOrder = (rs: AdmRow[]) => [...rs].sort((a, b) => Number(!!a.is_reference) - Number(!!b.is_reference));
   const group = (rs: AdmRow[], what: string, go: (r: AdmRow) => Go) => ({ n: rs.length, items: listOrder(rs).slice(0, MAX_ITEMS).map((r) => item(r, what, go(r))) });
   const tids = work.map((r) => r.track_id as number);
@@ -224,7 +255,7 @@ async function admission(tx: Tx, ws: string, acc: AreaAccess) {
   const diag = oneEach(all.filter((r) => !r.diag_hidden_at));
   const none = diag.filter((r) => !r.diag_id && (fo || r.files > 0));
   return {
-    n: none.length, all: diag.length, items: none.slice(0, MAX_ITEMS).map((r) => item(r, "진단 전", { menu: "admission", screen: "student", params: { student_id: r.student_id } })),
+    n: none.length, all: diag.length, done: diag.filter((r) => !!r.diag_id).length, items: none.slice(0, MAX_ITEMS).map((r) => item(r, "진단 전", { menu: "admission", screen: "student", params: { student_id: r.student_id } })),
     // 참고용 학생은 자소서 목록 칩(essaylist.ts — 자소서 칸 '-', 칩에 세지 않음)처럼 빼고 셈(PR #195 검수 2). 면접 답 확인 대기·합불 미입력·진단 전은 목록 칩도 참고용을 세므로 그대로
     essay: group(work.filter((r) => !r.is_reference && essay(r) === "최종제출" && rv.has(r.track_id)), "자소서 첨삭 대기", stu("essay")),
     iq: group(work.filter((r) => ans.has(r.track_id)), "면접 답 확인 대기", stu("interview")),
@@ -248,6 +279,16 @@ export default [
       const today = todayKST();
       const A = await menuAreas(tx, me, ws, AREAS); // 권한·열림을 한 번에(검수 낮음-2)
       if (!ADM_WS_SET.has(ws)) delete A.admission; // 입시가 있는 작업공간(A 영재학교·과학고, B 외고·국제고 — 7단계)만(lib/admission_scope.ts admWs)
+      // 센터 고르기(항목 117 — 홈 제목 옆): 센터로 나뉘는 영역(학생·내신·기출·입시)의 범위를 그 센터 하나로 좁힌다(권한 밖 센터면 그 영역은 빈 범위).
+      //   실전특강·모의고사·일일보고는 센터로 나뉘지 않아 그대로
+      const cid = Number(body.center) || 0;
+      if (cid) {
+        if (!(await tx`select 1 from org.centers where id = ${cid} and workspace_id = ${ws}`).length) fail("없는 센터입니다.", 404, "not_found");
+        for (const k of ["students", "scores_naesin", "analysis", "admission"]) {
+          const a = A[k];
+          if (a) A[k] = { ...a, center_ids: a.center_ids === null || a.center_ids.includes(cid) ? [cid] : [] };
+        }
+      }
       const nIds = A.scores_naesin ? await naesinCenters(tx, ws, A.scores_naesin) : [];
       const aIds = A.analysis ? await naesinCenters(tx, ws, A.analysis) : [];
       // weekly: "defer" = 실전특강 세 칸은 비워 두고(자리만) homeWeekly 로 따로 받는다(첫 화면을 빨리 — 실전특강 셈이 가장 무거움). 없으면 전처럼 다 센다
@@ -258,18 +299,40 @@ export default [
       const wcards = A.scores_weekly ? (defer ? WEEKLY_CARDS.map(([key, label, unit]): Card => ({ key, label, value: null, unit, note: "불러오는 중", go: { menu: "class" }, defer: "homeWeekly" })) : weeklyCards(W)) : [];
       // 카드 차례(작업공간 A). 작업공간 B는 영역이 없는 것이 빠져 원장 1 · 일일보고 · 내신 · 기출 · 학생 차례가 된다
       //   (일일보고는 B 의 주된 일이라 원장 다음 — 4장을 자를 때 빠지지 않게. 작업공간 A 는 일일보고가 열려 있지 않아 그대로).
-      const CARDS: { show: boolean; make: () => Promise<Card> | Card }[] = [
-        { show: me.is_owner, make: () => ({ key: "pending", label: "승인 대기 계정", value: pending.length, unit: "개", note: "눌러서 승인", go: { menu: "admin", screen: "users" } }) },
-        ...wcards.map((c) => ({ show: true, make: () => c })),
-        { show: !!A.daily, make: () => dailyCard(tx, ws, today) },
-        { show: !!A.scores_mock, make: () => mockCard(tx, ws) },
-        { show: !!A.scores_naesin, make: () => naesinCard(tx, ws, nIds) },
-        { show: !!A.analysis, make: () => analysisCard(tx, ws, aIds) },
-        { show: !!A.students, make: () => studentsCard(tx, ws, A.students) },
-        { show: !!adm, make: () => ({ key: "admission", label: "진단 전 입시 학생", value: adm!.n, unit: "명", note: `관리 중 ${adm!.all}명`, go: { menu: "admission", screen: "list" } }) },
+      const CARDS: { key: string; show: boolean; make: () => Promise<Card> | Card }[] = [
+        { key: "pending", show: me.is_owner, make: () => ({ key: "pending", label: "승인 대기 계정", value: pending.length, unit: "개", note: "눌러서 승인", go: { menu: "admin", screen: "users" } }) },
+        ...wcards.map((c) => ({ key: c.key, show: true, make: () => c })), // 실전특강 세 칸(첫 화면은 defer 로 비워 두고 homeWeekly 가 채움 — PR 310)
+        { key: "daily", show: !!A.daily, make: () => dailyCard(tx, ws, today) },
+        { key: "mock", show: !!A.scores_mock, make: () => mockCard(tx, ws) },
+        { key: "naesin", show: !!A.scores_naesin, make: () => naesinCard(tx, ws, nIds) },
+        { key: "analysis", show: !!A.analysis, make: () => analysisCard(tx, ws, aIds) },
+        { key: "students", show: !!A.students, make: () => studentsCard(tx, ws, A.students) },
+        { key: "admission", show: !!adm, make: () => ({ key: "admission", label: "진단 전 입시 학생", value: adm!.n, unit: "명", note: `관리 중 ${adm!.all}명`, go: { menu: "admission", screen: "list" } }) },
       ];
+      // 진행 판(총괄 결정, 할 일 위 한 줄): 내신 점수 입력 · 생기부 진단 · 실전특강 이번 주 기록. 권한 있는 것만.
+      //   재원 학생은 진행(끝낸 것/전체)이 아니라 진행 판에 두지 않고 제목 줄 덧글(roster)로(항목 117 18번)
+      const progress: Prog[] = [];
+      const roster = A.students ? await studentsByCenter(tx, ws, A.students) : null;
+      if (A.scores_naesin) {
+        const c = await naesinCount(tx, ws, nIds);
+        progress.push({ key: "naesin", label: "내신 점수 입력", done: c.scored, total: c.n, unit: "줄", note: [`${c.year}학년도`, left(c.scored, c.n, "줄", "아직 넣은 점수 없음")].filter(Boolean).join(" · "),
+          go: { menu: "naesin", screen: "input", params: { school_year: c.year } } });
+      }
+      // 판과 할 일의 수가 다르게 읽히던 것(총괄 12-19 H5): 판 '남은'은 생기부 파일이 없는 학생도 세고 할 일 '진단 전'은 파일을 올린 학생만 — 덧글에 '생기부 없는 학생 포함'(수는 적지 않음 — 다른 판의 수와 같은 수로 겹쳐 읽히지 않게).
+      //   실전특강 판은 이번 주 수업 칸 전체(오늘 뒤 포함), 할 일 '미입력'은 오늘까지 지난 수업 — 덧글에 '오늘 뒤 수업 포함'
+      const noFile = adm ? adm.all - adm.done - adm.n : 0, aBasis = noFile > 0 && adm && adm.done < adm.all ? "생기부 없는 학생 포함" : "";
+      if (adm) progress.push({ key: "admission", label: "생기부 진단", done: adm.done, total: adm.all, unit: "명", basis: aBasis || undefined,
+        note: [left(adm.done, adm.all, "명", "아직 진단 없음") || "관리 중인 학생 없음", aBasis].filter(Boolean).join(" · "), go: { menu: "admission", screen: "list" } });
+      if (W) progress.push({ key: "weekly", label: "실전특강 이번 주 입력", done: W.week.done, total: W.week.total, unit: "칸", basis: W.week.total > 0 ? "오늘 뒤 수업 포함" : undefined,
+        note: [`${W.week.mon.slice(5)}~${W.week.sun.slice(5)}`, W.week.total > 0 ? "오늘 뒤 수업 포함" : "", left(W.week.done, W.week.total, "칸", "아직 입력 없음") || "이번 주 수업 없음"].filter(Boolean).join(" · "), go: W.go("status") });
       const cards: Card[] = [];
-      for (const c of CARDS.filter((x) => x.show).slice(0, MAX_CARDS)) cards.push(await c.make());
+      // 4장 자르기는 할 일로 옮겨 그리는 카드(승인 대기 · 실전특강 셋 · 입시 — 화면 view.ts TODO_CARD)를 빼고 센다(항목 117 총괄 결정 msg_b381a217f346 — 전에는
+      //   원장만 승인 대기가 한 자리를 먹어 모의고사 카드가 잘렸다: 계정에 따라 남는 카드가 달라짐). 할 일 카드는 자르지 않고 그대로 둔다
+      let kept = 0;
+      for (const c of CARDS.filter((x) => x.show)) {
+        if (!TODO_CARDS.has(c.key) && kept++ >= MAX_CARDS) continue;
+        cards.push(await c.make());
+      }
       const todos: Todo[] = [];
       if (pending.length) todos.push({ key: "pending", title: "승인 대기 계정", total: pending.length, more: { menu: "admin", screen: "users" },
         items: pending.slice(0, MAX_ITEMS).map((u) => ({ text: String(u.name || "이름 없음"), sub: `신청 ${new Date(new Date(u.created_at).getTime() + 9 * 3600e3).toISOString().slice(0, 10)}`, go: { menu: "admin", screen: "users" } })) });
@@ -284,7 +347,7 @@ export default [
       //   '진단 전 입시 학생'의 진단(admDiagStart diagnose · admForeignSave)은 입시 admin — editor 에게는 보기만(3차 점검 C-1)
       const doer = (area: string, need: "editor" | "admin") => !!A[area] && ROLE_RANK[A[area].role] >= ROLE_RANK[need];
       for (const t of todos) if (t.key !== "pending" && !doer(t.key.startsWith("weekly_") ? "scores_weekly" : "admission", t.key === "admission" ? "admin" : "editor")) t.view = true;
-      return { ok: true, ws, today, cards, todos, recent: await recent(tx, ws, me.email, { A, naesin: nIds, analysis: aIds }, MAX_RECENT) };
+      return { ok: true, ws, today, cards, progress, roster: roster && { n: roster.done, parts: roster.parts }, todos, recent: await recent(tx, ws, me.email, { A, naesin: nIds, analysis: aIds }, MAX_RECENT) };
     },
   }),
   defineAction({
