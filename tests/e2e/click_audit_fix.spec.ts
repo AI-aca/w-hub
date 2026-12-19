@@ -232,9 +232,9 @@ async function classOpen(page: Page, screen: string): Promise<string> {
 }
 const mainText = async (page: Page) => (await page.locator("main").innerText()).replace(/\s+/g, " ");
 
-test("6. 실전특강 성적 입력: 옆 건 명단(입력 현황 → 평가 대시보드)을 빠르게 두 번 — 끝 주소·화면 = 나중 것", async ({ page }) => {
+test("6. 실전특강 주간 기록: 옆 건 명단(다음 두 줄)을 빠르게 두 번 — 끝 주소·화면 = 나중 것", async ({ page }) => {
   test.setTimeout(120_000);
-  await classOpen(page, "input");
+  await classOpen(page, "week");
   const from = new URL(page.url()).hash;
   // 왼쪽 줄은 이름으로 누른다: 화면을 옮기면 같은 줄의 주소가 바뀐다(평가 대시보드 = 입력 화면에서는 …/dash, 입력 현황에서는 …/dash/<반>) —
   // 누름 점검은 앞 화면의 주소로 둘째 줄을 찾다가 못 찾아 둘째 누름이 빠졌다(그래서 끝 화면 = 입력 현황, 도구 헛짚음)
@@ -260,10 +260,14 @@ test("6. 실전특강 성적 입력: 옆 건 명단(입력 현황 → 평가 대
   await expect(page.locator("main .loading")).toHaveCount(0, { timeout: 10_000 });
 });
 
-test("7. 실전특강 성적 입력: 조건 줄 회차를 빠르게 두 번 — 끝 화면 = 나중 회차", async ({ page }) => {
+test("7. 실전특강 주간 기록: 조건 줄 주를 빠르게 두 번 — 끝 화면 = 나중 주", async ({ page }) => {
   test.setTimeout(120_000);
-  await classOpen(page, "input");
-  const sel = page.getByLabel("회차", { exact: true });
+  // 주간 기록의 주 = 수학 주차 이름(보통 자료 회차 이름 1주~5주와 같은 이름 — 그 회차가 주에 붙음)
+  const tk = await token(page.request, ADMIN.email, ADMIN.name);
+  const term = ((await call(page.request, tk, "classMeta", {}, S.wss[0])).terms as J[]).find((t) => t.name === "가상 학기").id;
+  for (let w = 1; w <= 5; w++) await call(page.request, tk, "weekSave", { term_id: term, category: "수학", label: `${w}주` }, S.wss[0]);
+  await classOpen(page, "week");
+  const sel = page.locator(".head .cond").getByLabel("주", { exact: true });
   const opts = await sel.locator("option").evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
   const cur = await sel.inputValue();
   const [r1, r2] = opts.filter((v) => v !== cur);
@@ -276,7 +280,7 @@ test("7. 실전특강 성적 입력: 조건 줄 회차를 빠르게 두 번 — 
   await expect(page.locator("main .loading"), "끝내 불러오는 중에 머물지 않음").toHaveCount(0, { timeout: 10_000 });
   const got = { hash: new URL(page.url()).hash, txt: await mainText(page), sel: await sel.inputValue() };
   console.log("[7] 요청", JSON.stringify(w.log), "끝", got.hash);
-  expect(got.hash.split("/")[5], "주소의 회차").toBe(r2);
+  expect(got.hash.split("?")[0].split("/").at(-1), "주소의 주").toBe(r2);
   expect(got.sel).toBe(r2);
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await page.reload();

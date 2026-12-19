@@ -1,4 +1,4 @@
-// 반 이름·반 개수 화면 시험: 반이 3개일 때와 5개일 때 시간표·진도·성적 입력·입력 현황·평가 대시보드·모의 성적표·리포트·집중관리·과목 경보·반편성·엑셀 백업이 깨지지 않는지.
+// 반 이름·반 개수 화면 시험: 반이 3개일 때와 5개일 때 시간표·진도·주간 기록(입력 · 입력 현황)·평가 대시보드·모의 성적표·리포트·집중관리·과목 경보·반편성·엑셀 백업이 깨지지 않는지.
 // 이어서 설정 화면에서 반 이름·약어 바꾸기, 순서 바꾸기, 묶인 자료가 있는 반 숨기기를 해 본다.
 // 자료는 서버 기능으로 넣는다(정해진 가짜 자료, 실제 학생 아님). 파일마다 DB 를 비우고(resetDb) 스스로 과정·강사·학생을 만든다.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
@@ -55,6 +55,8 @@ async function build(rq: APIRequestContext, n: number): Promise<J> {
   }
   const wk = (await call(rq, "weekSave", { term_id: term, category: "수학" })).weeks.find((w: J) => w.category === "수학").id;
   for (const k of cls) await call(rq, "currSave", { week_id: wk, subject_id: math, class_id: k, content: `진도 ${k}`, ver: 0 });
+  // 주간 기록의 주(수학 주차 이름 = 회차 week_label — 같은 이름의 회차가 그 주에 붙음)
+  for (const i of SAT.keys()) await call(rq, "weekSave", { term_id: term, category: "수학", label: `${i + 1}주` });
   const stu: J = {};
   for (const [ci, k] of cls.entries()) {
     stu[k] = [];
@@ -118,12 +120,14 @@ for (const n of [3, 5]) {
     await ownerAt(page, T, "math"); await heading("진도");
     await expect(page.getByLabel(`1주차 W${n}반`)).toHaveValue(`진도 ${S[n].cls[n - 1]}`);
     await shot(page, `61_반${n}개_진도`);
-    await ownerAt(page, T, "input"); await heading("성적 입력");
+    // 옛 성적 입력 · 입력 현황 = 주간 기록(옛 주소는 같은 보기로)
+    await ownerAt(page, T, "input"); await heading("주간 기록");
     await expect(page.locator("table.wk tbody tr")).toHaveCount(2);
-    await ownerAt(page, T, "status"); await heading("입력 현황");
-    await expect(page.locator("table.st thead th")).toHaveCount(n + 2);
-    await expect(page.locator("table.st thead th").last()).toHaveText(`W${n}`); // 약어가 머리글에
-    await expect(page.locator("table.st thead th").last()).toHaveAttribute("title", `W${n}반`);
+    await ownerAt(page, T, "status"); await heading("주간 기록");
+    const st = page.getByRole("table", { name: "주간 기록 입력 현황" });
+    await expect(st.locator("thead th")).toHaveCount(n * 2 + 1); // 주 + 반마다 수학·과학
+    await expect(st.locator("thead th").last()).toContainText(`W${n}반`);
+    await expect(st.locator("thead th").last()).toHaveAttribute("title", "반과학");
     await shot(page, `62_반${n}개_입력현황`);
     await ownerAt(page, T, `dash/${S[n].cls[n - 1]}`); await heading("평가 대시보드");
     await expect(tabs()).toHaveCount(n);
@@ -209,7 +213,10 @@ test("설정: 반 이름·약어 바꾸기 → 기존 기록에 바로 반영, �
   await expect(page.locator("table.tt thead th").nth(3)).toHaveText("W2반");
   await expect(page.locator("table.tt thead th").nth(4)).toHaveText("Photon");
   await expect(page.locator("table.tt thead th")).toHaveCount(5);
+  // 주간 기록 › 입력 현황: 칸 머리 = 반 이름 + 과목(새 이름), 숨긴 반은 빠짐
   await ownerAt(page, T, "status");
-  await expect(page.locator("table.st thead th").nth(3)).toHaveText("P");
+  const st = page.getByRole("table", { name: "주간 기록 입력 현황" });
+  await expect(st.locator("thead")).toContainText("Photon");
+  await expect(st.locator("thead")).not.toContainText("W3반");
   await shot(page, "73_반이름_바꾼뒤_입력현황");
 });

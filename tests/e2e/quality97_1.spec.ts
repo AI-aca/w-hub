@@ -116,7 +116,7 @@ test("1-1 주간 기록: 서버 오류(500)가 나도 값이 되돌아가지 않
   expect(was).not.toBe("81");
   let fails = 1;
   await page.route((u) => u.href === API, (route) => {
-    if (fails > 0 && isAction("recordSave")(route.request().postData())) { fails--; return route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ ok: false, error: "서버 오류가 발생했습니다." }) }); }
+    if (fails > 0 && isAction("reviewSave")(route.request().postData())) { fails--; return route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ ok: false, error: "서버 오류가 발생했습니다." }) }); }
     return route.fallback();
   });
   await cell(page, "가상하나", "test").fill("81"); await cell(page, "가상하나", "test").blur();
@@ -132,7 +132,7 @@ test("1-1 주간 기록: 서버 오류(500)가 나도 값이 되돌아가지 않
 test("1-1 주간 기록: 틀린 값(101점·횟수 2.5)은 보내지 않고 누구의 어느 칸인지 쉬운 말로 알린다", async ({ page, request }) => {
   await as(page, "owner@test.kr", "원장");
   const sent: J[] = [];
-  page.on("request", (r) => { if (r.url() === API && isAction("recordSave")(r.postData())) sent.push(JSON.parse(r.postData()!)); });
+  page.on("request", (r) => { if (r.url() === API && isAction("reviewSave")(r.postData())) sent.push(JSON.parse(r.postData()!)); });
   await page.goto(`/#/weiz/class/${S.term}/input/${S.sess}/${S.cls}`);
   await expect(cell(page, "가상하나", "test")).toBeEditable();
   const was = await cell(page, "가상하나", "test").inputValue();
