@@ -275,7 +275,7 @@ test("끈 학생의 자소서·면접 주소 = 안내와 [학생 화면으로]�
   await page.goto("/#/weiz/record");
   await expect(page.locator(".loading")).toHaveCount(0);
   const t = table(page);
-  await expect(t.locator("tr", { hasText: "가상내신관리" })).toContainText("생기부 없음");
+  await expect(t.locator("tr", { hasText: "가상내신관리" }).getByRole("button", { name: REC_ACT.up })).toBeVisible(); // 할 일 칸: 생기부 없음 = [생기부 올리기](상태 글은 이 이름이 대신 — 항목 169)
   // 통계 상자 대신 숫자 칩(항목 117): 진단 전 0 · 생기부 없음 1(따로)
   const chips = page.getByRole("group", { name: "빠른 거름" });
   await expect(chips.getByRole("button", { name: /^진단 전/ })).toHaveText("진단 전0");
