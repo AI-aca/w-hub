@@ -73,7 +73,8 @@ export async function frameWs(request: APIRequestContext, out: string): Promise<
 }
 
 /** 작업공간 B 홈 판의 수가 서로 겹치지 않게(총괄 결정 msg_be2c5afd2fa6 5 — 3/3줄 · 0/3명 · 3명이 같은 수로 잡힘): 재원 학생 2명 더(5명) ·
- *  그 가운데 1명의 내신 줄 더(4/4줄) · 입시 학생 3명 가운데 2명만 생기부 진단(2/3명 — 4/4줄 100% 와 겹치지 않게). 한 번만 넣는다 */
+ *  그 가운데 1명의 내신 줄 더(4/4줄) · 입시 학생 3명 가운데 2명만 생기부 진단(2/3명 — 4/4줄 100% 와 겹치지 않게) ·
+ *  기출 분석 5건 더(6건 — 남은 1명과 겹치지 않게). 한 번만 넣는다 */
 function seedBNums(wsB: string): void {
   sql(`do $$ declare c int; e bigint; sc bigint; g text; begin
     if exists (select 1 from people.students where name like '가상B더함%') then return; end if;
@@ -89,7 +90,12 @@ function seedBNums(wsB: string): void {
     insert into admission.diagnoses (student_id, record_file_id, stage, total, gate_status, model, created_by, created_by_role, created_at)
       select f.student_id, f.id, f.stage, 270, 'pass', 'test-model', 'owner@test.kr', 'admin', f.uploaded_at + interval '5 minutes'
       from admission.record_files f join people.students s on s.id = f.student_id where s.workspace_id = '${wsB}'
-        and f.student_id > (select min(f2.student_id) from admission.record_files f2 join people.students s2 on s2.id = f2.student_id where s2.workspace_id = '${wsB}');
+        and f.student_id::text > (select min(f2.student_id::text) from admission.record_files f2 join people.students s2 on s2.id = f2.student_id where s2.workspace_id = '${wsB}');
+    insert into exam_analysis.papers (workspace_id, school_id, school_year, subject, grade, semester, period, created_by, updated_by)
+      select p.workspace_id, p.school_id, p.school_year, p.subject, k.g, k.s, k.p, 'owner@test.kr', 'owner@test.kr'
+      from (select * from exam_analysis.papers where workspace_id = '${wsB}' order by school_year desc, id limit 1) p
+      cross join (values (1, 1, '중간'), (1, 1, '기말'), (1, 2, '중간'), (1, 2, '기말'), (2, 1, '중간'), (2, 1, '기말')) k(g, s, p)
+      where (k.g, k.s, k.p) <> (p.grade, p.semester, p.period) limit 5;
   end $$`);
 }
 
