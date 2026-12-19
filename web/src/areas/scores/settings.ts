@@ -1,5 +1,5 @@
 // 모의고사 › 모의고사 설정(관리 권한, Q-03. 원본 L1091~L1206): 기본 정보·시행일(Q-08)·환산 비율·'모의 종합 반영 안 함'(Q-09)·
-// 영역 이름·문항(번호·영역·배점)·학교별 합격 커트라인 줄. 실전특강 회차 연결(Q-01)·커트라인 그룹 번호(Q-10)는 없앴다(문서 61: 실전특강 평가는 다른 시험).
+// 영역 이름·문항(번호·영역·배점)·학교별 합격 커트라인 줄. 실전특강 회차 연결(Q-01)·커트라인 그룹 번호(Q-10)는 없앴다. 실전특강 시험 = 모의고사(총괄 결정 12-19) — 실전특강이 학기에 이어 읽는다.
 // 칸마다 자동 저장(setup_save.ts — 성적 입력과 같은 장치, 통째 저장 단추 없음). 배점을 줄여 넣은 점수가 넘치면 그 칸만 거절(원본은 깎음 — 일부러 다름, D-04).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
@@ -42,8 +42,8 @@ function basic(app: App, s: Sheet): TemplateResult {
     <div class="card"><div class="ch"><h3>모의 종합 반영</h3></div><div class="cb frm">
       <label class="mk-chk"><input type="checkbox" .checked=${live(e.in_mock_total)}
         @change=${(ev: Event) => void saveSetup(app, "exam", e.id, "in_mock_total", (ev.target as HTMLInputElement).checked ? "1" : "0", "모의 종합 반영")}> 모의 종합에 반영(형성평가 등은 끄세요)</label>
-      <div class="note">모의고사 점수는 여기(모의고사)에서만 넣습니다. 실전특강(평가 대시보드 학생 상세·학생 리포트)은 이 점수를 읽기만 합니다.
-        실전특강의 '실전특강 평가'는 다른 시험이라 따로 넣습니다.</div>
+      <div class="note">모의고사 점수·커트라인은 여기(모의고사)에서만 넣습니다. 실전특강은 이 시험을 학기에 이어(실전특강 설정 › 학기 모의고사) 평가·학생 리포트에서 읽기만 합니다.
+        커트라인 줄은 학교마다 이름에 그 학교가 든 줄 하나를 읽으니, 한 학교를 두 줄에 넣지 마세요.</div>
       <h3 class="mk-sub">영역 이름</h3><div class="note">쉼표로 구분, 과목마다 10개까지(순서대로 성적표에 표시). 같은 자리의 이름을 바꾸면 그 영역 문항도 함께 바뀝니다.</div>
       ${f("areas.math")}${f("areas.sci")}
     </div></div>

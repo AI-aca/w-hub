@@ -6,6 +6,7 @@ import { execFileSync } from "node:child_process";
 import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { deflateSync } from "node:zlib";
 import { API, SIGN, WEB } from "./urls";
+import { seedTermMock } from "./term_mock_seed";
 import { loginAs } from "./fixtures";
 import { clipTasks, uiNames } from "../../web/src/shell/guide/content";
 import { DEFAULT_SCORING, gateByStage, scoreByStage } from "../../supabase/functions/api/lib/admission_score";
@@ -235,10 +236,9 @@ async function seedClass(rq: APIRequestContext, tk: string, stu: string[]): Prom
     }
     // 학기 주차(진도 수학 줄 — 주간 기록은 이 주차로 본다, 짜임 8-2): 같은 이름의 수업이 이 주차에 붙는다
     S.wk.push((await call(rq, tk, "weekSave", { term_id: S.tA2, category: "수학", label: `${w + 1}주` })).weeks.find((x: J) => x.category === "수학" && x.label === `${w + 1}주`).id as number);
-    // 같은 모의 점수를 시험 회차로도(평가·리포트·커트라인은 시험 회차 표를 읽는다 — 짜임 문서 3절). 회차 날 = 수학 수업 날
-    const r = await call(rq, tk, "evalRoundSave", { term_id: S.tA2, on_date: d, parts: [{ label: "수학", category: "수학", max_score: 100 }, { label: "과학", category: "과학", max_score: 120 }] });
-    const ps = r.parts as J[];
-    await call(rq, tk, "evalScoresPaste", { term_id: S.tA2, round_id: r.id, rows: stu.map((student_id, g) => ({ student_id, scores: { [ps[0].id]: (40 - 4 * g - w) * 2.5, [ps[1].id]: (30 - 4 * g - w) * 4 } })) });
+    // 같은 모의 점수를 학기 모의고사로도(평가·리포트·커트라인은 학기에 이은 모의고사를 읽는다 — 실전특강 시험 = 모의고사, 총괄 결정 12-19). 회 날 = 수학 수업 날
+    await seedTermMock((a, b) => call(rq, tk, a, b), { term_id: S.tA2, school_year: 2096, round: w + 1, date: d, mathMax: 100, sciMax: 120,
+      rows: stu.map((student_id, g) => ({ student_id, m: (40 - 4 * g - w) * 2.5, s: (30 - 4 * g - w) * 4 })) });
   }
 }
 

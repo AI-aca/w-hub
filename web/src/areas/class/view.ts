@@ -23,7 +23,6 @@ import { rulesMain } from "./rules";
 import { dashMain } from "./dash";
 import { focusMain } from "./focus";
 import { reportMain } from "./report";
-import { mockSheetMain } from "./mocksheet";
 import { alertBadge, alertsMain } from "./alerts";
 
 type Need = "viewer" | "editor" | "admin";
@@ -36,7 +35,6 @@ const SCREENS: { key: string; label: string; group: string; icon: string; area: 
   // 주간 기록(짜임 문서 1절): 옛 성적 입력 · 입력 현황을 합친 화면(보기 이번 주 · 항목별 · 입력 현황). 옛 주소 input · status 는 classView 가 이리로 보낸다
   { key: "week", label: "주간 기록", group: "매주", icon: "pencil", area: "scores_weekly", need: "viewer" },
   { key: "dash", label: "평가 대시보드", group: "성적 보기·보내기", icon: "trend", area: "scores_weekly", need: "viewer" },
-  { key: "mock", label: "실전특강 성적표", group: "성적 보기·보내기", icon: "list", area: "scores_weekly", need: "viewer" },
   { key: "report", label: "학생 리포트", group: "성적 보기·보내기", icon: "doc", area: "scores_weekly", need: "viewer" },
   { key: "focus", label: "집중관리", group: "성적 보기·보내기", icon: "target", area: "scores_weekly", need: "viewer" },
   { key: "alerts", label: "과목 경보", group: "성적 보기·보내기", icon: "bell", area: "scores_weekly", need: "viewer" },
@@ -67,6 +65,8 @@ export function classView(app: App): View {
   const m = S.meta!;
   const mine = screensFor(app);
   const [termPart, want0, p1, p2] = app.route.parts;
+  // 옛 실전특강 성적표 주소(mock) → 모의고사 시험 목록(성적표·종합성적은 모의고사 한 곳 — 짜임 글 3절, 총괄 결정 12-19)
+  if (want0 === "mock") { replaceHash(href(app.ws, "mock")); return { main: html`<div class="loading">불러오는 중…</div>` }; }
   // 옛 주소(성적 입력 input/<회차>/<반> · 입력 현황 status)는 주간 기록 화면으로 친다 — 학기를 받은 뒤 같은 보기로 보낸다(아래 screen === "week")
   const want = want0 === "input" || want0 === "status" ? "week" : want0;
   const screen = openable(app).includes(want) ? want : mine[0]?.key ?? "overview";
@@ -140,7 +140,6 @@ export function classView(app: App): View {
   } else if (screen === "week") main = weekMain(app, app.route.parts.slice(2));
   else if (screen === "rules") main = rulesMain(app);
   else if (screen === "dash") main = dashMain(app, p1, p2);
-  else if (screen === "mock") main = mockSheetMain(app, p1, p2);
   else if (screen === "report") main = reportMain(app, p1, p2);
   else if (screen === "focus") main = focusMain(app, p1);
   else if (screen === "alerts") main = alertsMain(app, p1);
@@ -149,7 +148,7 @@ export function classView(app: App): View {
 }
 
 /** 평가 화면 주소에 고른 반을 붙인다(화면을 옮겨도 반이 이어지고 주소에 남음, 미리 훑기 ⑥). 성적표는 <회차>/<반>(0 = 마지막 회차) */
-const evPart = (key: string): string[] => !EVC.cls ? [] : key === "dash" || key === "report" ? [String(EVC.cls)] : key === "mock" ? ["0", String(EVC.cls)] : [];
+const evPart = (key: string): string[] => !EVC.cls ? [] : key === "dash" || key === "report" ? [String(EVC.cls)] : [];
 
 /** 왼쪽 = 위 칸 과정·학기(cond.ts classTop) + 화면 목록(묶음 [수업]·[성적 입력]·[성적 보기·보내기] + 아래 칸 '실전특강 설정').
  *  과정·학기를 받기 전에는 주소의 학기 번호로 길을 만든다(그 사이 눌러도 같은 학기로) */

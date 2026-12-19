@@ -5,6 +5,7 @@ import { expect, test, type Page, type Route } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { call, type J, OWNER, ROLES, seedBase, seedNormal, sql, token } from "./click_audit_seed";
 import { API } from "./urls";
+import { seedTermMock } from "./term_mock_seed";
 
 test.describe.configure({ mode: "serial" });
 const ADMIN = ROLES[0];
@@ -292,7 +293,7 @@ test("7. 실전특강 주간 기록: 조건 줄 주를 빠르게 두 번 — 끝
 
 test("5. 실전특강 집중관리: 조건 줄 리포트 단추를 빠르게 두 번 — 끝 화면 = 나중 단추", async ({ page }) => {
   test.setTimeout(120_000);
-  // 리포트 단추(차수)는 시험 회차 3개마다 하나 — 보통 자료(시험 3회)에 시험 회차 6개를 더해 단추 3개(1·2·3차)
+  // 리포트 단추(차수)는 학기 모의고사 3회마다 하나 — 보통 자료(모의 3회)에 6회를 더해 단추 3개(1·2·3차)
   const tk = await token(page.request, ADMIN.email, ADMIN.name), c = (action: string, b: J = {}) => call(page.request, tk, action, b, S.wss[0]);
   const m = await c("classMeta"), term = (m.terms as J[]).find((t) => t.name === "가상 학기");
   const sub = (x: string) => (m.subjects as J[]).find((v) => v.name === x).id, stf = (x: string) => (m.staff as J[]).find((v) => v.name === x).id;
@@ -301,8 +302,8 @@ test("5. 실전특강 집중관리: 조건 줄 리포트 단추를 빠르게 두
   const sat = (n: number) => { const t = new Date(); t.setHours(0, 0, 0, 0); t.setDate(t.getDate() - ((t.getDay() + 1) % 7) + n * 7); return t; };
   for (let w = 2; w <= 7; w++) {
     await c("sessionSave", { term_id: term.id, on_date: ymd(sat(w)), start_t: "18:30", end_t: "21:30", week_label: `가상${w + 4}주`, mock: true, cells });
-    // 리포트 차수는 시험 회차(eval_rounds) 3개마다 — 같은 날 시험 회차도 만든다(칸은 보통 자료 회차와 같게)
-    await c("evalRoundSave", { term_id: term.id, on_date: ymd(sat(w)), parts: [{ label: "수학", category: "수학", max_score: 100 }, { label: "과학", category: "과학", max_score: 120 }] });
+    // 리포트 차수는 학기에 이은 모의고사 3회마다(실전특강 시험 = 모의고사, 총괄 결정 12-19) — 같은 날 가상 모의고사도 잇는다(점수 없음)
+    await seedTermMock(c, { term_id: term.id, school_year: 2094, round: w, date: ymd(sat(w)), mathMax: 100, sciMax: 120, rows: [] });
   }
   await classOpen(page, "focus");
   const tabs = page.getByRole("tablist", { name: "리포트 차수" }).getByRole("tab");

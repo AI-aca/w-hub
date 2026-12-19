@@ -186,19 +186,22 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
     })}</tr>`)}</tbody></table></div></div>`;
 }
 
-/** 학교 고르기(그룹별 묶음). 입력 권한이 있을 때만 바꿀 수 있다. */
+/** 학교 고르기(영재학교 8곳). 입력 권한이 있을 때만 바꿀 수 있다. */
 function schoolSel(app: App, d: EvResp, r: EvRow, f: "hope1" | "hope2", ed: boolean): TemplateResult {
   const cur = r[f];
   return html`<select class="sel" aria-label=${f === "hope1" ? "1지망" : "2지망"} ?disabled=${!ed} .value=${live(cur ?? "")}
     @change=${(e: Event) => { const el = e.target as HTMLSelectElement, prev = r[f] ?? ""; r[f] = el.value; saveHope(app, r, f, prev, el.value); app.redraw(); }}>
-    <option value="">선택 안 함</option>${d.groups.map((g, gi) => html`<optgroup label=${g}>${d.schools.filter((s) => s[1] === gi).map((s) => html`<option value=${s[0]} ?selected=${cur === s[0]}>${schoolLabel(s[0])}</option>`)}</optgroup>`)}</select>`;
+    <option value="">선택 안 함</option>${d.groups.map((g) => html`<option value=${g} ?selected=${cur === g}>${schoolLabel(g)}</option>`)}</select>`;
 }
 
+/** 학교 이름 → 지원 가능 표의 줄 번호(서버 groups = 학교 8곳 차례). 없으면 null */
+const schoolAt = (d: EvResp, name: string | null | undefined): number | null => { const i = d.groups.indexOf(name ?? ""); return i < 0 ? null : i; };
+
 function admTable(d: EvResp, r: EvRow): TemplateResult {
-  const g1 = d.schools.find((s) => s[0] === r.hope1)?.[1], g2 = d.schools.find((s) => s[0] === r.hope2)?.[1];
-  return html`<div class="tbox" style="overflow:auto"><table class="t"><thead><tr><th>커트라인 그룹 (영재학교)</th><th class="num">안전선 평균</th><th class="num">학생 평균</th><th class="num">차이</th><th>판단</th><th>지망</th></tr></thead>
-    <tbody>${r.adm.map((a) => html`<tr><td data-wrap><b>${a.gname}</b> <span class="note">${d.schools.filter((s) => s[1] === a.gi).map((s) => schoolLabel(s[0])).join(" · ")}</span></td>
-      <td class="num">${f1(a.cut)}</td><td class="num" style="white-space:nowrap">${f1(a.stu)}${partTag(a.part, r.trend)}</td><td class="num" style=${a.m == null ? "" : a.m >= 0 ? "color:var(--ok);font-weight:800" : "color:var(--warn);font-weight:800"}>${a.m == null ? "-" : sg(a.m)}</td>
+  const g1 = schoolAt(d, r.hope1), g2 = schoolAt(d, r.hope2);
+  return html`<div class="tbox" style="overflow:auto"><table class="t"><thead><tr><th>영재학교</th><th class="num">안전선 평균</th><th class="num">학생 평균</th><th class="num">차이</th><th>판단</th><th>지망</th></tr></thead>
+    <tbody>${r.adm.map((a) => html`<tr><td data-wrap><b>${schoolLabel(a.gname)}</b></td>
+      <td class="num">${a.cut == null ? html`<span class="note">커트라인 없음</span>` : f1(a.cut)}</td><td class="num" style="white-space:nowrap">${f1(a.stu)}${partTag(a.part, r.trend)}</td><td class="num" style=${a.m == null ? "" : a.m >= 0 ? "color:var(--ok);font-weight:800" : "color:var(--warn);font-weight:800"}>${a.m == null ? "-" : sg(a.m)}</td>
       <td>${a.pv ? html`<span class="chip ${pvClass(a.pv)}">${a.pv}</span>` : html`<span class="note">-</span>`}</td>
       <td style="white-space:nowrap">${g1 === a.gi ? html`<span class="chip info">1지망</span>` : nothing} ${g2 === a.gi ? html`<span class="chip">2지망</span>` : nothing}</td></tr>`)}</tbody></table></div>`;
 }
@@ -213,7 +216,7 @@ function detail(app: App, d: EvResp, r: EvRow, subj: (id: number | null) => stri
   const HOW: Record<string, string> = { att: "100 − 결석×5 − 지각×2", book: "100 − 교재 미지참×5", beh: "100 − 성적 입력의 '태도 지적' 횟수×3", act: "성적 입력의 '발표' 횟수×5 (100까지)", hw: "과제 등급 점수 평균", test: "위클리 테스트 평균", mock: `${EV} (원점수 ÷ 만점 × 100) 평균` };
   const wsum = items.reduce((a, [, , k]) => a + Number(W[k] ?? 0), 0) || 1;
   const ed = can(app, "scores_weekly", "editor");
-  const g1 = d.schools.find((x) => x[0] === r.hope1)?.[1];
+  const g1 = schoolAt(d, r.hope1);
   const cutPts = g1 == null ? [] : Object.entries(d.cut).filter(([, v]) => v[g1] != null).map(([k, v]) => ({ round: Number(k), value: v[g1] as number }));
   const now = today();
   const weeks = d.weeks.filter((w) => w.from <= now); // 지난 주차까지
@@ -224,10 +227,9 @@ function detail(app: App, d: EvResp, r: EvRow, subj: (id: number | null) => stri
       <div class="rec"><span class="note">우리 판단 · 지원 가능 (안전선 기준)</span>
         <b>${r.rec ? html`${r.rec.gname} <span class="chip ${pvClass(r.rec.pv)}">${r.rec.pv}</span>` : "커트라인 입력 후 표시"}</b>
         ${r.h1?.pv ? html`<span class="note">1지망 ${r.hope1} → ${r.h1.pv} (안전선 ${sg(r.h1.m)})</span>` : nothing}
-        ${(() => { const g = d.schools.find((s) => s[0] === r.hope2)?.[1], a = g != null ? r.adm[g] : null; return a?.pv ? html`<span class="note">2지망 ${r.hope2} → ${a.pv} (안전선 ${sg(a.m)})</span>` : nothing; })()}</div></div>
+        ${(() => { const g = schoolAt(d, r.hope2), a = g != null ? r.adm[g] : null; return a?.pv ? html`<span class="note">2지망 ${r.hope2} → ${a.pv} (안전선 ${sg(a.m)})</span>` : nothing; })()}</div></div>
     <h4>지원 가능 영재학교</h4>${admTable(d, r)}
-    <p class="note" style="margin:4px 0 12px">커트라인은 합격 안전선(합격률 80% 이상)입니다. 안전선에 못 미쳐도 합격할 수 있습니다. 안전: 안전선 이상 · 근접: −10점 이내 · 소신: −20점 이내 · 도전: 그 아래. 학생 점수는 커트라인이 입력된 최근 3회 ${EV} 환산 총점 평균입니다.${can(app, "scores_weekly", "admin")
-      ? html` <a href=${href(app.ws, "class", String(S.termId), "rules")} title="실전특강 설정 › 평가·경보 기준의 회차별 커트라인 표로 갑니다">커트라인 입력(설정)</a>` : nothing}</p>
+    <p class="note" style="margin:4px 0 12px">커트라인은 합격 안전선(합격률 80% 이상)입니다. 안전선에 못 미쳐도 합격할 수 있습니다. 안전: 안전선 이상 · 근접: −10점 이내 · 소신: −20점 이내 · 도전: 그 아래. 학생 점수는 커트라인이 있는 최근 3회 ${EV} 환산 총점 평균입니다. 커트라인은 ${EV} 설정의 커트라인 줄을 학교마다 읽습니다(그 학교가 든 줄이 없거나 둘 이상이면 ‘커트라인 없음’).${can(app, "scores_mock", "viewer") ? html` <a href=${href(app.ws, "mock")} title="모의고사 시험 목록으로 갑니다. 시험을 열고 설정에서 커트라인을, 종합성적에서 점수를 봅니다">모의고사 설정·종합성적</a>` : nothing}</p>
     <div class="two">
       <div><h4>강점</h4><ul class="sw">${sw.good.length ? sw.good.map((x) => html`<li>${x.t}</li>`) : html`<li class="note">반 평균보다 3점 이상 높은 항목이 아직 없습니다</li>`}</ul></div>
       <div><h4>보완할 점</h4><ul class="sw bad">${sw.bad.length ? sw.bad.map((x) => html`<li>${x.t}</li>`) : html`<li class="note">반 평균보다 3점 이상 낮은 항목이 없습니다</li>`}</ul></div>

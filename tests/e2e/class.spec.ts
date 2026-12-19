@@ -3,6 +3,7 @@ import { loginAs, prepare, resetDb } from "./fixtures";
 import { API } from "./urls";
 import { testDb } from "./test_db";
 import { closeChecks, type DlgCase, noOverflow, saveChecks } from "./dlg_checks";
+import { seedTermMock } from "./term_mock_seed";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -215,9 +216,9 @@ test("평가: 모의 회차 지정 → 성적 입력(칸마다 저장) → 입�
   await side(page).getByRole("link", { name: "시간표" }).click();
   await page.getByRole("tab", { name: "날짜별 회차" }).click();
   await page.locator("table.tt tbody tr").first().locator("td").nth(1).click();
-  await dlg(page).getByLabel(/실전특강 평가 회차/).check();
+  await dlg(page).getByLabel(/모의고사 회차/).check();
   await dlg(page).getByRole("button", { name: "저장" }).click();
-  await expect(page.locator("table.tt tbody tr").first()).toContainText("실전특강 평가");
+  await expect(page.locator("table.tt tbody tr").first()).toContainText("모의고사");
 
   // 만점은 평가 설정에서(원장), 회차 × 과목
   await side(page).getByRole("link", { name: "실전특강 설정" }).click();
@@ -231,7 +232,7 @@ test("평가: 모의 회차 지정 → 성적 입력(칸마다 저장) → 입�
   await side(page).getByRole("link", { name: "성적 입력" }).click();
   await expect(page.getByRole("heading", { name: "성적 입력" })).toBeVisible();
   await expect(page.locator("table.wk tbody tr")).toHaveCount(2);
-  await expect(page.locator(".content .note", { hasText: "실전특강 평가 만점 50점" })).toBeVisible();
+  await expect(page.locator(".content .note", { hasText: "모의고사 만점 50점" })).toBeVisible();
   const row = page.locator("table.wk tbody tr", { hasText: "김하나" });
   await expect(row.getByLabel("출결")).toHaveValue("");
   await expect(row.getByLabel("출결").locator("option:checked")).toHaveText("출석");
@@ -283,14 +284,14 @@ test("평가: 모의 회차 지정 → 성적 입력(칸마다 저장) → 입�
   const why = page.locator("#rules-sum-why");
   await expect(why).toHaveText("항목 가중치 합이 100 이어야 저장됩니다(지금 105)");
   await expect(page.getByRole("button", { name: "저장", exact: true })).toBeDisabled();
-  await page.getByLabel("실전특강 평가", { exact: true }).fill("30"); // 모의 35 → 30, 합 100
+  await page.getByLabel("모의고사", { exact: true }).fill("30"); // 모의 35 → 30, 합 100
   await expect(why).toHaveCount(0);
   await page.getByLabel("대수 기본 만점").fill("40");
   await page.getByRole("button", { name: "저장", exact: true }).click();
   await expect(page.locator(".toast", { hasText: "저장했습니다" }).first()).toBeVisible();
   await page.reload();
   await expect(page.locator("label", { hasText: "위클리테스트" }).locator("input")).toHaveValue("30");
-  await expect(page.getByLabel("실전특강 평가", { exact: true })).toHaveValue("30");
+  await expect(page.getByLabel("모의고사", { exact: true })).toHaveValue("30");
   await expect(page.getByLabel("대수 기본 만점")).toHaveValue("40");
   await shot(page, "18_평가_설정");
 
@@ -367,19 +368,16 @@ test("관리: 강사 소속 센터", async ({ page }) => {
 
 test("평가 대시보드: 반 명단·석차·학생 상세·그래프", async ({ page }) => {
   await owner(page);
-  // 새 계산(짜임 7절): 테스트 = 복습 테스트(class.review_scores), 모의 = 시험 회차. 두 표에 가상 점수를 넣는다
+  // 새 계산(짜임 7절): 테스트 = 복습 테스트(class.review_scores), 모의 = 학기에 이은 모의고사(총괄 결정 12-19). 두 곳에 가상 점수를 넣는다
   //   (복습 테스트 저장 동작은 다음 묶음이라 이 시험에서는 시험 DB 에 바로 넣음)
   const m = await apiCall(page, "classMeta");
   const term = m.terms[0].id, alg = m.subjects.find((x: { name: string }) => x.name === "대수").id;
   const pClass = m.classes.find((c: { name: string }) => c.name.startsWith("P반")).id;
   const ro = (await apiCall(page, "rosterList", { course_id: m.courses[0].id })).rows as { name: string; student_id: string }[];
   const sid = (n: string) => ro.find((r) => r.name === n)!.student_id;
-  const rd = await apiCall(page, "evalRoundSave", { term_id: term, on_date: "2026-08-22", parts: [{ label: "수학", category: "수학", max_score: 100 }, { label: "과학", category: "과학", max_score: 120 }] });
-  expect(rd.ok, JSON.stringify(rd)).toBe(true);
-  const [pm, ps] = rd.parts.map((p: { id: number }) => p.id);
-  const sc = await apiCall(page, "evalScoresPaste", { term_id: term, round_id: rd.id, rows: [
-    { student_id: sid("김하나"), scores: { [pm]: 90, [ps]: 96 } }, { student_id: sid("이두리"), scores: { [pm]: 86, [ps]: 90 } }] });
-  expect(sc.ok, JSON.stringify(sc)).toBe(true);
+  const rd = await seedTermMock((a, b) => apiCall(page, a, b), { term_id: term, school_year: 2091, round: 1, date: "2026-08-22", mathMax: 100, sciMax: 120,
+    rows: [{ student_id: sid("김하나"), m: 90, s: 96 }, { student_id: sid("이두리"), m: 86, s: 90 }] });
+  expect(rd.no).toBe(1);
   const db = testDb();
   try {
     for (const [n, no, v] of [["김하나", 1, 88], ["김하나", 2, 81], ["이두리", 1, 92]] as [string, number, number][]) {

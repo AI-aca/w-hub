@@ -5,6 +5,7 @@ import { writeFileSync } from "node:fs";
 import { inflateRawSync } from "node:zlib";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
+import { seedTermMock } from "./term_mock_seed";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -83,14 +84,14 @@ test("준비: 과정·모의 6주·학생 6명·성적·조치 기록을 서버 
     await paste(x.sci, "nt", (n) => (PCT[n][w] < 55 ? 1 : 0));
     await paste(x.sci, "act", (n, i) => (i % 3));
   }
-  // 실전특강 평가 시험 6회(수업과 따로 — 짜임 문서 3절): 수업 칸에 넣은 원점수와 같은 값을 시험 회차에도 넣는다
+  // 실전특강 시험 = 학기에 이은 모의고사 6회(총괄 결정 12-19): 수업 칸에 넣은 원점수와 같은 값을 모의고사에도 넣는다.
+  //   커트라인 = 그 모의고사의 커트라인 줄(학교 단위): 서울·경기·KSA 140 → 160(수학 + 과학 환산 눈금), 6회만 인천·대구 140
+  const CUT = [140, 145, 150, 150, 155, 160];
   for (const [w, d] of SAT.entries()) {
-    const r = await call(request, o, "evalRoundSave", { term_id: term.id, on_date: d, parts: [{ label: "수학", category: "수학", max_score: 40 }, { label: "물리", category: "과학", max_score: 30 }] });
-    const ps = r.parts as J[];
-    await call(request, o, "evalScoresPaste", { term_id: term.id, round_id: r.id, rows: names.map((n) => ({ student_id: S.stu[n], scores: { [ps[0].id]: Math.round(40 * PCT[n][w] / 100 * 2) / 2, [ps[1].id]: Math.round(30 * PCT[n][w] / 100 * 2) / 2 } })) });
+    await seedTermMock((a, b) => call(request, o, a, b), { term_id: term.id, school_year: 2098, round: w + 1, date: d, mathMax: 40, sciMax: 30,
+      rows: names.map((n) => ({ student_id: S.stu[n], m: Math.round(40 * PCT[n][w] / 100 * 2) / 2, s: Math.round(30 * PCT[n][w] / 100 * 2) / 2 })),
+      cutoffs: [{ name: "서울, 경기, KSA", math: CUT[w] - 60, sci: 60 }, ...(w === 5 ? [{ name: "인천, 대구", math: 80, sci: 60 }] : [])] });
   }
-  // 커트라인 1~3회(서울·경기·한과영)는 미리 넣고, 4~6회는 화면에서 입력한다
-  for (const [r, v] of [[1, 140], [2, 145], [3, 150]]) await call(request, o, "cutSave", { term_id: term.id, round: r, grp: 0, value: v });
   // 사후관리 기록: 2차 리포트의 '지난 기간(3회째 3/21 ~ 6회째 4/11 전)' 한 줄용
   for (const [n, d, k, b] of [["박서연", "2026-03-25", "보충수업", "오답 보충 40분"], ["박서연", "2026-04-01", "학부모 상담", "전화 15분"], ["최민서", "2026-03-30", "보충수업", "개념 보충"]]) {
     await call(request, o, "followupSave", { term_id: term.id, student_id: S.stu[n], subject_id: S.math, staff_id: stf("김수학"), on_date: d, kind: k, body: b });
@@ -105,46 +106,30 @@ async function ownerAt(page: Page, path: string) {
   await page.goto(`/#/weiz/class/${S.term}/${path}`);
 }
 
-test("커트라인·1지망: 실전특강 설정에서 커트라인을 넣고 평가 대시보드에 판단이 붙음", async ({ page }) => {
-  // 커트라인 입력은 관리 권한 설정이라 실전특강 설정 › 평가·경보 기준에 있다(4회차 결정 — 평가 대시보드 맨 위에서 옮김)
+test("커트라인·1지망: 모의고사 커트라인 줄을 학교마다 읽어 평가 대시보드에 판단이 붙음", async ({ page }) => {
+  // 커트라인은 모의고사 설정에서 넣고 실전특강은 읽기만(짜임 글 3절 · 4-2). 실전특강 설정에는 커트라인 입력 칸이 없다
   await ownerAt(page, "rules");
   await expect(page.getByRole("heading", { name: "실전특강 설정" })).toBeVisible();
-  const cutCard = page.locator(".card", { hasText: "회차별 실전특강 평가 커트라인" });
-  await expect(cutCard).toBeVisible();
-  // 결정 12: 커트라인은 모의 표시 순번에 붙으므로, 표시를 바꾸면 밀린다는 안내가 입력 칸 바로 아래에 있다
-  await expect(cutCard.locator(".note").last()).toContainText("다른 회차로 밀립니다");
-  const cut = (round: number, g: string) => page.getByLabel(`${round}회차 ${g} 커트라인`);
-  // 모의 종합 200점 환산 최근 3회 평균 기준: 그룹0 안전선 150~160, 그룹1 140
-  // 칸 하나를 고치고 서버 응답이 올 때까지 기다린 뒤 다음 칸으로(토스트 글자는 겹쳐 보여 기준이 못 됨)
-  const put = async (r: number, g: string, v: string) => {
-    await cut(r, g).fill(v);
-    await Promise.all([page.waitForResponse((res) => (res.request().postData() ?? "").includes('"cutSave"')), cut(r, g).press("Tab")]);
-  };
-  for (const [r, v] of [[4, "150"], [5, "155"], [6, "160"]] as [number, string][]) await put(r, "서울·경기·한과영", v);
-  await put(6, "인천·대구", "140");
-  await expect(cut(6, "인천·대구")).toHaveValue("140");
-  await put(6, "서울·경기·한과영", "999");
-  await expect(page.getByText("커트라인은 0~200점 사이로 입력하세요.").first()).toBeVisible();
-  await expect(cut(6, "서울·경기·한과영")).toHaveValue("160"); // 거절되면 저장돼 있던 값
-  // 평가 대시보드: 커트라인 입력 칸은 없고, 관리 권한이라 설정으로 가는 바로가기만
+  await expect(page.getByRole("table", { name: "학기 모의고사 표" }).locator("tbody tr")).toHaveCount(6);
+  await expect(page.getByLabel(/커트라인$/)).toHaveCount(0);
   await page.goto(`/#/weiz/class/${S.term}/dash/${S.cls}`);
   await expect(page.getByRole("heading", { name: "평가 대시보드" })).toBeVisible();
   // 학생 상세 옆 창에서 1지망 고르기 → 뒤 표의 '1지망 판단' 칸·KPI
   const rows = page.locator("table.ev tbody tr");
   const sheet = page.locator("dialog.ev-sheet");
   await expect(rows).toHaveCount(6);
-  // 이준호: 최근 3회 평균 약 150 → 그룹0 안전선 평균 155 보다 5점 모자라 '근접', 그룹1(140, 6회만)은 안전 → 우리 판단 = 인천·대구
+  // 이준호: 최근 3회 평균 약 150 → 서울 안전선 평균 155 보다 5점 모자라 '근접', 인천(140, 6회만)은 안전 → 우리 판단 = 인천(학교 차례에서 첫 안전)
   await rows.filter({ hasText: "이준호" }).click();
   await expect(sheet.locator(".dh .note")).toContainText("이준호");
   await expect(sheet.locator(".mini4")).toBeVisible(); // 아래 '없음' 은 옆 창이 열린 뒤 그 창 안에서 잰다(닫힌 채 재면 늘 통과)
   await expect(sheet.getByLabel(/커트라인$/)).toHaveCount(0);
-  await expect(sheet.getByRole("link", { name: "커트라인 입력(설정)" })).toHaveAttribute("href", new RegExp(`/class/${S.term}/rules$`));
+  await expect(sheet.getByRole("link", { name: "모의고사 설정·종합성적" })).toHaveAttribute("href", /#\/weiz\/mock$/);
   await page.getByLabel("1지망").selectOption({ label: "서울과학고" });
   await page.getByLabel("2지망").selectOption({ label: "대구과학고" });
   const row = rows.filter({ hasText: "이준호" });
   await expect(row.locator("td").last()).toContainText("서울과학고");
   await expect(row.locator("td").last().locator(".chip")).toHaveText("근접");
-  await expect(page.locator(".rec")).toContainText("인천·대구");
+  await expect(page.locator(".rec")).toContainText("인천과학예술영재학교");
   await expect(page.locator(".rec")).toContainText("1지망 서울과학고 → 근접");
   await expect(page.locator(".rec")).toContainText("2지망 대구과학고 → 안전");
   await shot(page, "32_학생_상세_지원가능");
@@ -155,7 +140,8 @@ test("커트라인·1지망: 실전특강 설정에서 커트라인을 넣고 �
   await page.getByLabel("1지망").selectOption({ label: "경기과학고" });
   await expect(rows.filter({ hasText: "강나래" }).locator("td").last().locator(".chip")).toHaveText("안전");
   await expect(page.locator(".kpi", { hasText: "1지망 안전선 통과" })).toContainText("1명");
-  await expect(page.locator("table.t", { hasText: "커트라인 그룹 (영재학교)" })).toBeVisible();
+  await expect(page.locator("table.t", { hasText: "영재학교" }).first()).toBeVisible();
+  await expect(page.locator("table.t", { hasText: "영재학교" }).first()).toContainText("커트라인 없음"); // 줄이 없는 학교
   await page.locator(".content").evaluate((el) => { el.scrollTop = 0; });
   await shot(page, "31_커트라인_1지망_판단");
   // 새로고침해도 남아 있음(DB 저장) — 주소에 학생이 있어 같은 옆 창(강나래)이 다시 열림
@@ -165,8 +151,6 @@ test("커트라인·1지망: 실전특강 설정에서 커트라인을 넣고 �
   await page.keyboard.press("Escape");
   await page.locator("table.ev tbody tr").filter({ hasText: "이준호" }).click();
   await expect(page.getByLabel("1지망")).toHaveValue("서울과학고");
-  await page.goto(`/#/weiz/class/${S.term}/rules`);
-  await expect(page.getByLabel("6회차 서울·경기·한과영 커트라인")).toHaveValue("160");
 });
 
 test("집중관리 반별 표에 1지망 판단 칸", async ({ page }) => {
@@ -187,10 +171,10 @@ test("학생 리포트: 1차·2차, 총평 고치기, 사후관리 한 줄, 인�
   };
   await openStu("강나래");
   await expect(dlg.locator(".rp-page")).toHaveCount(3);
-  await expect(dlg.locator(".rp-sum p")).toHaveText(/강나래 학생은 리포트 1차 기간\(실전특강 평가 1~3회차\)/);
-  await expect(dlg.locator(".rp-kpi")).toContainText("실전특강 평가 환산 총점 (200)");
-  await expect(dlg.locator("svg[aria-label='실전특강 평가 종합 추이(200점)']")).toBeVisible();
-  await expect(dlg.locator(".rp-page").nth(1)).toContainText("실전특강 평가 성적표");
+  await expect(dlg.locator(".rp-sum p")).toHaveText(/강나래 학생은 리포트 1차 기간\(모의고사 1~3회차\)/);
+  await expect(dlg.locator(".rp-kpi")).toContainText("모의고사 환산 총점 (200)");
+  await expect(dlg.locator("svg[aria-label='모의고사 종합 추이(200점)']")).toBeVisible();
+  await expect(dlg.locator(".rp-page").nth(1)).toContainText("모의고사 성적표");
   await expect(dlg.locator(".rp-page").nth(2)).toContainText("다음 리포트까지 실행 계획");
   await expect(dlg.locator(".rp-care")).toHaveCount(0); // 1차에는 사후관리 한 줄 없음
   await shot(page, "34_리포트_화면");
@@ -258,78 +242,15 @@ test("학생 리포트: 1차·2차, 총평 고치기, 사후관리 한 줄, 인�
   await page.getByRole("tab", { name: /^리포트 2차/ }).click();
   await openStu("박서연");
   await expect(dlg.locator(".rp-care")).toContainText("지난 리포트 이후(03-21 (토) ~ 04-11 (토)) 학원에서 보충수업 1회, 학부모 상담 1회를 진행했습니다.");
-  await expect(dlg.locator("svg[aria-label='실전특강 평가 종합 추이(200점)']")).toBeVisible();
+  await expect(dlg.locator("svg[aria-label='모의고사 종합 추이(200점)']")).toBeVisible();
   await shot(page, "38_리포트_2차_사후관리");
   await dlg.locator(".rp-page").nth(2).screenshot({ path: shots ? `${shots}/39_리포트_2차_3쪽.png` : undefined });
   await dlg.locator(".rp-page").nth(1).screenshot({ path: shots ? `${shots}/39_리포트_2차_2쪽.png` : undefined });
 });
 
-test("실전특강 평가 성적표: 회차·반, 평균·상위 %·환산·석차", async ({ page }) => {
-  await ownerAt(page, "mock");
-  await expect(page.getByRole("heading", { name: "실전특강 성적표" })).toBeVisible();
-  const rows = page.locator("table.mk tbody tr:not(.sub-h)");
-  await expect(rows).toHaveCount(6);
-  await expect(rows.first()).toContainText("강나래"); // 마지막 회차 환산 1등
-  await expect(rows.first().locator("td").last()).toHaveText("1");
-  // 백분위는 '상위 %'(작을수록 잘함, 성적 › 모의고사와 같은 뜻 — 문서 61 1-5)
-  await expect(page.locator("table.mk thead")).toContainText("상위 %");
-  await expect(page.locator("table.mk thead")).not.toContainText("백분위");
-  // 만점 줄의 환산 만점은 원본처럼 정수(120·80, 검수 L-4)
-  const mx = page.locator("table.mk tbody tr.sub-h").first().locator("td");
-  await expect(mx.nth(8)).toHaveText("120");
-  await expect(mx.nth(9)).toHaveText("80");
-  await expect(mx.nth(10)).toHaveText("200");
-  await page.getByRole("tab", { name: "2회차", exact: true }).click();
-  await expect(page.locator(".card .ch b", { hasText: "2회차 · 03-14 (토)" })).toBeVisible();
-  await shot(page, "40_모의고사_성적표");
-  // 보통 인쇄(브라우저 인쇄): 가상 자료 6명·과목·석차가 찬 본을 PDF 로 남긴다(#154 검수 L-4)
-  if (shots) {
-    await page.emulateMedia({ media: "print" });
-    await shot(page, "40b_실전특강_성적표_인쇄");
-    writeFileSync(`${shots}/40c_실전특강_성적표_인쇄.pdf`, await page.pdf({ preferCSSPageSize: true }));
-    await page.emulateMedia({ media: "screen" });
-  }
-  // 공용 틀(paper-rest-117): [보기·인쇄] = 보기 창 안 A4 가로 종이(머리·로고·꼬리) — 표 칸·값은 화면 표와 글자 그대로 같음, 쪽 수 = 줄 수 ÷ 20(올림)
-  const cells = (sel: string) => page.locator(sel).evaluateAll((trs) => trs.map((tr) => [...tr.querySelectorAll("th,td")].map((c) => (c.textContent ?? "").replace(/\s+/g, " ").trim())));
-  const screen = await cells(".content table.mk tr");
-  await page.getByRole("button", { name: "보기·인쇄" }).click();
-  const pv = page.locator("dialog.pv");
-  await expect(pv.locator(".paper.land")).toHaveCount(1);
-  await expect(pv.locator(".paper-title")).toHaveText("실전특강 평가 성적표");
-  await expect(pv.locator(".paper-info")).toContainText("2회차 · 03-14 (토)");
-  await expect(pv.locator(".paper-f .paper-pg")).toHaveText("1 / 1");
-  expect(await cells("dialog.pv .paper table.mk tr")).toEqual(screen);
-  await expect(pv.locator(".paper.over")).toHaveCount(0);
-  // 한 쪽에 20줄(SHEET_ROWS)이 들어가는지: 종이 안 학생 줄을 20줄로 늘려도 잘리지 않음
-  const fits = await pv.locator(".paper").first().evaluate((p) => {
-    const tb = p.querySelector("table.mk tbody")!, rows = [...tb.querySelectorAll("tr:not(.sub-h)")];
-    for (let i = rows.length; i < 20; i++) tb.appendChild(rows[i % rows.length].cloneNode(true));
-    const b = p.querySelector(".paper-b") as HTMLElement;
-    return { n: tb.querySelectorAll("tr:not(.sub-h)").length, paper: p.scrollHeight <= p.clientHeight + 1, body: b.scrollHeight <= b.clientHeight + 1 };
-  });
-  expect(fits).toEqual({ n: 20, paper: true, body: true });
-  // 종이 폭을 채우고 글자를 키움(둘러보기 12-17 결정 5): 표 폭 = 종이 본문 폭 · 칸 글자 12px 이상 · 옆으로 넘치지 않음
-  const fill = await pv.locator(".paper table.mk").first().evaluate((t) => { const b = t.closest(".paper-b") as HTMLElement; return { w: t.getBoundingClientRect().width / b.getBoundingClientRect().width, fs: parseFloat(getComputedStyle(t.querySelector("tbody td")!).fontSize), over: b.scrollWidth > b.clientWidth + 1 }; });
-  expect(fill.w, "표 폭 = 종이 폭").toBeGreaterThan(0.95);
-  expect(fill.fs, "칸 글자 크기").toBeGreaterThanOrEqual(12);
-  expect(fill.over, "옆 넘침 없음").toBe(false);
-  await page.waitForFunction(() => !document.querySelector("dialog.pv")?.getAnimations().length);
-  await shot(page, "40d_실전특강_성적표_보기창");
-  // 인쇄: 종이만 인쇄 자리로(1쪽, A4 가로)
-  await page.evaluate(() => { window.print = () => {}; });
-  await pv.getByRole("button", { name: "인쇄", exact: true }).click();
-  await expect(page.locator("#paper-print .paper.land")).toHaveCount(1);
-  expect(await cells("#paper-print .paper table.mk tr")).toEqual(screen);
-  await page.emulateMedia({ media: "print" });
-  const pdf = await page.pdf({ preferCSSPageSize: true, path: shots ? `${shots}/40e_실전특강_성적표_공용틀.pdf` : undefined });
-  expect((pdf.toString("latin1").match(/\/Type\s*\/Page[^s]/g) ?? []).length).toBe(1);
-  await page.emulateMedia({ media: "screen" });
-  await page.evaluate(() => { if (document.getElementById("paper-print")) dispatchEvent(new Event("afterprint")); });
-  await pv.getByRole("button", { name: "닫기", exact: true }).click();
-  await expect(pv).toHaveCount(0);
-});
+// 실전특강 성적표 화면은 없앴다(모의고사 › 성적표·종합성적 한 곳 — 짜임 글 3절, 총괄 결정 12-19). 옛 주소는 class_4b.spec.ts 에서 모의고사로 가는지 본다
 
-test("성적 보기 권한만: 커트라인 바로가기 없음·지망 칸 잠김", async ({ page }) => {
+test("성적 보기 권한만(모의고사 권한 없음): 모의고사 바로가기 없음·지망 칸 잠김", async ({ page }) => {
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "wc-view@test.kr");
@@ -343,7 +264,7 @@ test("성적 보기 권한만: 커트라인 바로가기 없음·지망 칸 잠�
   await expect(sheet.getByLabel("1지망")).toBeDisabled();
   await expect(sheet.getByLabel(/커트라인$/)).toHaveCount(0);
   await expect(sheet.getByText("커트라인은 합격 안전선")).toBeVisible(); // 바로가기가 붙는 설명 줄은 있고
-  await expect(sheet.getByRole("link", { name: "커트라인 입력(설정)" })).toHaveCount(0); // 바로가기만 없음
+  await expect(sheet.getByRole("link", { name: "모의고사 설정·종합성적" })).toHaveCount(0); // 바로가기만 없음
 });
 
 test("입력 권한 선생님: 지망은 고치고 커트라인은 못 고침", async ({ page }) => {
@@ -357,7 +278,7 @@ test("입력 권한 선생님: 지망은 고치고 커트라인은 못 고침", 
   const sheet = page.locator("dialog.ev-sheet");
   await expect(sheet.getByLabel("1지망")).toBeEnabled();
   await expect(sheet.getByText("커트라인은 합격 안전선")).toBeVisible();
-  await expect(sheet.getByRole("link", { name: "커트라인 입력(설정)" }), "입력 권한에게는 설정 바로가기 없음(옆 창 안에서 잼)").toHaveCount(0);
+  await expect(sheet.getByRole("link", { name: "커트라인 입력(설정)" }), "옛 설정 바로가기는 없음(옆 창 안에서 잼)").toHaveCount(0);
 });
 
 test("엑셀 백업 권한(결정 4): 보기·입력 권한은 단추가 없고 서버도 거절, 관리 권한은 받음", async ({ browser, request }) => {
@@ -416,7 +337,7 @@ test("엑셀 백업: 내려받은 .xlsx 의 시트 7개와 내용", async ({ pag
   }
   expect(Object.keys(files).sort()).toEqual(["[Content_Types].xml", "_rels/.rels", "xl/_rels/workbook.xml.rels", "xl/styles.xml", "xl/workbook.xml",
     ...[1, 2, 3, 4, 5, 6, 7].map((i) => `xl/worksheets/sheet${i}.xml`)].sort());
-  for (const nm of ["학생", "성적기록", "복습 테스트", "실전특강 평가", "사후관리", "커트라인", "실전특강 평가 만점"]) expect(files["xl/workbook.xml"]).toContain(`name="${nm}"`);
+  for (const nm of ["학생", "성적기록", "복습 테스트", "모의고사", "사후관리", "커트라인", "모의고사 만점"]) expect(files["xl/workbook.xml"]).toContain(`name="${nm}"`);
   expect(files["xl/worksheets/sheet1.xml"]).toContain("강나래");
   expect(files["xl/worksheets/sheet1.xml"]).toContain("서울과학고"); // 위 시험에서 고른 지망
   expect(files["xl/worksheets/sheet6.xml"]).toContain("<v>160</v>"); // 커트라인 6회

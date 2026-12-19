@@ -58,8 +58,8 @@ const CASES = () => [
   { key: "setup", hash: `#/${N.wsA}/class/${N.term}/setup`, action: "classUsage", where: "main .card" },
   { key: "alerts", hash: `#/${N.wsA}/class/${N.term}/alerts`, action: "alertsTerm", where: "main" },
   { key: "report", hash: `#/${N.wsA}/class/${N.term}/report`, action: "reportData", where: "main" },
-  { key: "mock", hash: `#/${N.wsA}/class/${N.term}/mock`, action: "mockSheet", where: "main" },
-  { key: "rules_cut", hash: `#/${N.wsA}/class/${N.term}/rules`, action: "evalClass", where: "main .card" },
+  // 설정의 학기 모의고사 칸(실전특강 시험 = 모의고사 — 옛 커트라인 칸 대신)
+  { key: "rules_mock", hash: `#/${N.wsA}/class/${N.term}/rules`, action: "evalRounds", where: "main .card" },
   // 내신 실행에서 같은 꼴: 기출 분석 시작 자료(naesinPick — 글만 보이고 다시 받을 길이 없었다) · 출제 통계
   { key: "naesin_boot", hash: `#/${N.wsA}/naesin/qinput`, action: "naesinPick", where: "main" },
   { key: "naesin_stats", hash: `#/${N.wsA}/naesin/qstats`, action: "anaStats", where: "main" },

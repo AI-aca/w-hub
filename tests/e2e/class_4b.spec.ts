@@ -6,6 +6,7 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
+import { seedTermMock } from "./term_mock_seed";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -98,11 +99,10 @@ test("준비: 가상 과정·반·강사·학생·평가 회차 3주·성적을 
       await paste(x.alg, "hw", (n) => (P[n][w] >= 70 ? "A" : "D"));
     }
   }
-  // 실전특강 평가 시험 회차(수업과 따로 — DB 0038): 수업 칸 원점수와 같은 값을 주마다 한 회로(리포트 1차 = 3회)
+  // 실전특강 시험 = 학기에 이은 모의고사(총괄 결정 12-19): 수업 칸 원점수와 같은 값을 주마다 한 회로(리포트 1차 = 3회)
   for (const [w, d] of ["2026-03-07", "2026-03-14", "2026-03-21"].entries()) {
-    const r = await call(request, "evalRoundSave", { term_id: S.term, on_date: d, parts: [{ label: "수학", category: "수학", max_score: 40 }, { label: "물리", category: "과학", max_score: 30 }] });
-    const ps = r.parts as J[];
-    await call(request, "evalScoresPaste", { term_id: S.term, round_id: r.id, rows: Object.keys(P).map((n) => ({ student_id: S.stu[n], scores: { [ps[0].id]: Math.round(40 * P[n][w] / 100), [ps[1].id]: Math.round(30 * P[n][w] / 100) } })) });
+    await seedTermMock((a, b) => call(request, a, b), { term_id: S.term, school_year: 2093, round: w + 1, date: d, mathMax: 40, sciMax: 30,
+      rows: Object.keys(P).map((n) => ({ student_id: S.stu[n], m: Math.round(40 * P[n][w] / 100), s: Math.round(30 * P[n][w] / 100) })) });
   }
   S.ws = (await call(request, "me")).workspaces.find((w: J) => w.id === "weiz").name;
 });
@@ -223,7 +223,7 @@ test("주간 기록 › 입력 현황: 목록 표 · 담당 강사는 처음에 
   await expect(cond.getByRole("tab", { name: "주간 입력", exact: true })).toHaveAttribute("aria-selected", "true");
 });
 
-test("평가 대시보드: 커트라인 표 없음·설정 바로가기 · 지망 칸 저장(from) · 충돌 창 · [바뀐 내역] · 학생 이름 링크", async ({ page, request }) => {
+test("평가 대시보드: 커트라인 표 없음·모의고사 바로가기 · 지망 칸 저장(from) · 충돌 창 · [바뀐 내역] · 학생 이름 링크", async ({ page, request }) => {
   const got = spy(page);
   await owner(page, `dash/${S.A}`);
   await expect(page.getByRole("heading", { name: "평가 대시보드" })).toBeVisible();
@@ -231,8 +231,8 @@ test("평가 대시보드: 커트라인 표 없음·설정 바로가기 · 지�
   const sheet = page.locator("dialog.ev-sheet");
   await rows.filter({ hasText: "가상가이" }).click();
   await expect(sheet.locator(".dh .note")).toContainText("가상가이");
-  await expect(sheet.locator(".tbox", { hasText: "커트라인 그룹" }).locator("input")).toHaveCount(0);
-  await expect(sheet.getByRole("link", { name: "커트라인 입력(설정)" })).toHaveAttribute("href", new RegExp(`/class/${S.term}/rules$`));
+  await expect(sheet.locator(".tbox", { hasText: "영재학교" }).locator("input")).toHaveCount(0);
+  await expect(sheet.getByRole("link", { name: "모의고사 설정·종합성적" })).toHaveAttribute("href", /#\/weiz\/mock$/); // 커트라인은 모의고사 설정에서(짜임 글 4-2)
   await page.getByLabel("1지망").selectOption({ label: "서울과학고" });
   await expect(savest(page)).toHaveText("저장됨");
   expect(got.find((b) => b.action === "hopeSave")).toMatchObject({ field: "hope1", value: "서울과학고", from: "" });
@@ -394,12 +394,12 @@ test("집중관리·과목 경보·실전특강 성적표: 고르기는 조건 �
   await expect(page.locator(".head").getByRole("button", { name: "전체 요약 복사" })).toBeVisible();
   await expect(page.locator(".content")).not.toContainText("🔔");
 
+  // 옛 실전특강 성적표 주소는 모의고사로 간다(성적표·종합성적은 모의고사 한 곳 — 짜임 글 3절)
   await page.goto(`/#/weiz/class/${S.term}/mock`);
-  await expect(page.getByRole("heading", { name: "실전특강 성적표" })).toBeVisible();
-  await expect(page.locator("table.mk").getByRole("link", { name: "가상가일" })).toHaveAttribute("href", new RegExp(`class/${S.stu["가상가일"]}$`));
+  await expect(page).toHaveURL(/#\/weiz\/mock$/);
 });
 
-test("4-A 검수 낮음: 반 0개 → 기준 탭 → 반 추가 → 돌아오면 커트라인을 다시 읽음 · 409 뒤 '바뀐 기준 불러오기'면 저장 표시를 비움", async ({ page, request }) => {
+test("4-A 검수 낮음: 반 0개 → 기준 탭 → 반 추가 → 돌아와도 학기 모의고사 칸이 멈추지 않음 · 409 뒤 '바뀐 기준 불러오기'면 저장 표시를 비움", async ({ page, request }) => {
   await call(request, "classSetup", { kind: "course", name: "가상 빈과정" });
   const m = await call(request, "classMeta");
   const c = m.courses.find((x: J) => x.name === "가상 빈과정").id;
@@ -410,15 +410,15 @@ test("4-A 검수 낮음: 반 0개 → 기준 탭 → 반 추가 → 돌아오면
   await loginAs(page, "owner@test.kr", "원장");
   await expect(page.getByRole("navigation", { name: "메뉴" })).toBeVisible();
   await page.goto(`/#/weiz/class/${term}/rules`);
-  const cut = page.locator(".card", { hasText: "회차별 실전특강 평가 커트라인" });
-  await expect(cut).toContainText("반이 없습니다");
+  const cut = page.locator(".card", { hasText: "학기 모의고사" });
+  await expect(cut).toContainText("이 학기에 이은 모의고사가 없습니다");
   await page.getByRole("tab", { name: "과정·반" }).click();
   await page.locator(".card", { has: page.getByRole("heading", { name: "반", exact: true }) }).getByRole("button", { name: "+ 추가" }).click();
   await dlg(page).getByLabel("이름").fill("빈과정반");
   await dlg(page).getByRole("button", { name: "저장" }).click();
   await expect(dlg(page)).toHaveCount(0);
   await page.getByRole("tab", { name: "평가·경보 기준" }).click();
-  await expect(cut).toContainText("이 학기에는 실전특강 평가 회차가 없습니다");
+  await expect(cut).toContainText("이 학기에 이은 모의고사가 없습니다");
   await expect(cut.locator(".loading")).toHaveCount(0);
   // 409: 연 뒤에 다른 분이 기준을 바꿈 → 바뀐 기준 불러오기 → 머리 '저장 안 됨'이 남지 않음
   const now = (await call(request, "rulesGet", { course_id: c })).rules;
@@ -441,7 +441,7 @@ test("사진: 평가 7화면(1440·1280·390) · 주간 기록 바뀐 내역 옆
   const snap = async (name: string, w: number) => { await page.setViewportSize({ width: w, height: 900 }); await page.waitForTimeout(200); await page.screenshot({ path: `${dir}/${name}_${w}.png`, fullPage: true }); };
   const screens: [string, string, string][] = [
     ["input", `input/${S.sess[0].alg}/${S.A}`, "주간 기록"], ["status", "status", "주간 기록"], ["dash", `dash/${S.A}`, "평가 대시보드"],
-    ["mock", "mock", "실전특강 성적표"], ["report", `report/${S.A}/1`, "학생 리포트"], ["focus", "focus/class", "집중관리"], ["alerts", "alerts/class", "과목 경보"]];
+    ["report", `report/${S.A}/1`, "학생 리포트"], ["focus", "focus/class", "집중관리"], ["alerts", "alerts/class", "과목 경보"]];
   for (const [name, path, heading] of screens) {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/#/weiz/class/${S.term}/${path}`);
