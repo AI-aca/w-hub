@@ -130,6 +130,7 @@ export function uiProbe(): ProbeOut {
   };
   // 한 칸 안의 누르는 것 수 · 정보 덩이 수(누르는 것 밖 글: 따로 된 글 요소, 또는 한 글 안 ' · ' 로 이은 것)
   const ctlCount = (c: Element) => [...c.querySelectorAll("a[href], button, select, input:not([type=hidden]), textarea")].filter((e) => vis(e) && !e.parentElement?.closest("a,button")).length;
+  const namedPic = (c: Element) => [...c.querySelectorAll("img[aria-label], svg[aria-label]")].some((e) => vis(e) && /\d/.test(e.getAttribute("aria-label") || "")); // 값(숫자)을 이름에 담은 그림은 내용(총괄 msg_d8f5e1eff423) — 이름 없는 그림은 빈 칸
   const infoUnits = (c: Element): string[] => {
     const out: string[] = [];
     const w = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
@@ -163,7 +164,7 @@ export function uiProbe(): ProbeOut {
         if (ctlCount(c) > 1) many++;
         const iu = infoUnits(c);
         if (iu.length > 1) { two++; if (twoEx.length < 3) twoEx.push(iu.join(" | ")); }
-        if (!iu.length && !ctlCount(c)) blank++;
+        if (!iu.length && !ctlCount(c) && !namedPic(c)) blank++;
         const ck = cellKind(c);
         if (ck) kinds[ck] = (kinds[ck] ?? 0) + 1;
         const cl = c.getBoundingClientRect().left;
