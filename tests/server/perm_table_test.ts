@@ -66,6 +66,11 @@ const leaks = (r: R) => world.leaks(r).concat(JSON.stringify(r.json).includes(MA
 /** 섞임으로 치지 않는 것(결정 근거): 선택 목록은 작업공간 모든 센터 공통(결정 Q-14 — naesin_access_test.ts 와 같음) */
 const COMMON: Record<string, string> = { anaCodes: "선택 목록은 작업공간 공통(결정 Q-14)" };
 
+/** 요청 모양을 따로 적지 않은 동작(묶음 4 부터): 서버가 읽는 입력 칸 이름(표의 fields)마다 이 센터 가상 자료를 넣는다.
+ *  모르는 칸은 넣지 않는다 — 그래서 대조(이 센터 관리자)가 200 이 아니면 '요청 모양 부족'으로 못 잼에 센다(통과로 치지 않음). */
+const AUTO: Record<string, () => unknown> = { student_id: () => S.stu, sid: () => S.stu, track_id: () => S.track, tid: () => S.track, school_year: () => 2028, include_done: () => true };
+const autoBody = (fields: string[]) => () => Object.fromEntries(fields.filter((f) => AUTO[f]).map((f) => [f, AUTO[f]()]));
+
 /** 학생 동작의 다른 센터 요청 모양(이 센터 가상 학생을 가리킴). 내신 · 기출 분석은 world.SPECS */
 const STUDENT_BODY: Record<string, () => J> = {
   studentGet: () => ({ id: S.stu }),
@@ -107,6 +112,11 @@ Deno.test({ name: "준비: 작업공간 A 영역 모두 켜기 · 계정 · 이 
   ok(s.status === 200, `가상 학생 ${JSON.stringify(s.json)}`);
   S.stu = s.json.id; S.ver = s.json.ver;
   if (ROWS.some((r) => /^(naesin|analysis)\//.test(r.mod)) || SUBS.length) await world.setup();
+  if (ROWS.some((r) => /^admission\//.test(r.mod))) { // 입시: 이 센터 가상 학생을 입시(작업공간 A 구분)에 등록
+    const t = await call({ action: "studentTrackSave", token: T.own, ws: "weiz", student_id: S.stu, school_year: 2028 });
+    ok(t.status === 200, `입시 등록 ${JSON.stringify(t.json)}`);
+    S.track = (await sql`select id::text as id from people.student_tracks where student_id = ${S.stu} limit 1`)[0].id;
+  }
 }});
 
 const ROLE_COLS = ["own", "adm", "ed", "vw", "none", "pend", "ows"];
@@ -136,7 +146,7 @@ Deno.test({ name: `표 묶음 ${BATCH}: 다른 센터 열(+ 이 센터 관리자
       ocRes.set(name, { action: name, col: "oc", want, status: got.status, said: `${blocked ? "막힘" : "열림"}(${got.status}${got.json.code ? " " + got.json.code : ""})`, ok: !blocked, measured: true, noCtl: true });
       continue;
     }
-    const mk = sp ? sp.body : STUDENT_BODY[name];
+    const mk = sp ? sp.body : STUDENT_BODY[name] ?? (BATCH >= 4 ? autoBody(r.fields ?? []) : undefined);
     if (!mk) { ocRes.set(name, { action: name, col: "oc", want, ok: false, measured: false, why: "요청 모양을 적지 않음" }); continue; }
     const body = await mk();
     const before = await world.snapshot();
@@ -148,19 +158,32 @@ Deno.test({ name: `표 묶음 ${BATCH}: 다른 센터 열(+ 이 센터 관리자
     const ch = diff(before, await world.snapshot()).filter((t) => t !== "core.audit_log").concat(badLog.length ? [`core.audit_log(남의 기록 · 이 센터 자료 ${badLog.length})`] : []);
     const lk = COMMON[name] ? [] : leaks(got);
     const blocked = got.status === 401 || got.status === 403 || got.status === 404;
+    const err = got.json.error ?? "";
     const said = `${blocked ? "막힘" : "열림"}(${got.status}${got.json.code ? " " + got.json.code : ""})${lk.length ? " 섞임:" + lk.join(",") : ""}${ch.length ? " DB 바뀜:" + ch.join(",") : ""}${COMMON[name] ? " — " + COMMON[name] : ""}`;
-    ocRes.set(name, { action: name, col: "oc", want, status: got.status, said, ok: !ch.length && !lk.length && (want === "열림" ? !blocked : true), measured: true });
+    ocRes.set(name, { action: name, col: "oc", want, status: got.status, said, ok: !ch.length && !lk.length && (want === "열림" ? !blocked : want.startsWith("막힘") ? blocked : true), measured: true, err });
   }
   // 둘째 판: 같은 요청을 대조 계정으로(SPECS 차례 — 지우기 → 되살리기 등)
   for (const name of order) {
-    const sp = specs.get(name), mk = sp ? sp.body : STUDENT_BODY[name], o = ocRes.get(name)!;
+    const r = ROWS.find((x) => x.action === name)!;
+    const sp = specs.get(name), mk = sp ? sp.body : STUDENT_BODY[name] ?? (BATCH >= 4 ? autoBody(r.fields ?? []) : undefined), o = ocRes.get(name)!;
     if (!mk || o.noCtl) { res.push(o); continue; }
-    const ctlTok = sp?.ctl === "owner" ? T.own : T.ctl;
+    const wideCtl = sp?.ctl === "owner" || r.center === "공통" || r.center === false; // 작업공간 공통 · 센터 범위가 아닌 동작의 대조는 원장(센터 한정 관리자는 공통을 못 고침)
+    const ctlTok = wideCtl ? T.own : T.ctl;
     const ctl = await call({ action: name, token: ctlTok, ws: "weiz", ...(await mk()) });
     const ctlOk = sp?.retired ? ctl.status === 410 : ctl.status === 200;
     if (name === "studentArchive" || name === "studentSave") { const g = await call({ action: "studentGet", token: T.own, ws: "weiz", id: S.stu }); S.ver = g.json.student?.ver ?? S.ver; }
     if (name === "studentBulkSave") await sql`delete from people.students where name = '권한표여럿'`; // 대조가 만든 가상 학생
-    res.push({ ...o, ctl: `${sp?.ctl === "owner" ? "원장" : "이 센터 관리자"} ${ctl.status}${ctl.json.code ? " " + ctl.json.code : ""}`, ctlOk });
+    const ctlSaid = `${wideCtl ? "원장" : "이 센터 관리자"} ${ctl.status}${ctl.json.code ? " " + ctl.json.code : ""}`;
+    // 자동 요청 모양인데 대조가 200 이 아니면 요청이 그 동작에 닿지 못한 것 — 다른 센터 칸이 막혔어도 권한 때문인지 모름 → 못 잼
+    // 센터 범위가 아닌 동작(열림 기대)은 권한 문만 보면 되므로 대조 없이 판정. 작업공간 공통(막힘 기대)은 막힌 까닭이 '모든 센터' 글이면 대조 없이 판정
+    if (!sp && !STUDENT_BODY[name] && (r.center === false || r.center === "공통")) {
+      // 열림 기대: 권한 문(401 · 403)만 막힘으로 봄 — 404(입력한 번호가 없음 · 학생 링크 없음)는 권한 문을 지난 것
+      const why = r.center === "공통" ? (o.status === 403 && /모든 센터/.test(String(o.err ?? "")) ? "" : "막힌 까닭이 '모든 센터' 글이 아님")
+        : (o.status === 401 || o.status === 403) ? "권한 문에서 막힘" : "";
+      res.push({ ...o, ok: !why && !/섞임|DB 바뀜/.test(o.said), why2: why || undefined, ctl: `${ctlSaid}(판정에 안 씀)` }); continue;
+    }
+    if (!sp && !STUDENT_BODY[name] && !ctlOk) { res.push({ ...o, ok: false, measured: false, why: `요청 모양 부족(대조 ${ctlSaid} — 넣은 칸 ${Object.keys(await mk()).join(",") || "없음"})` }); continue; }
+    res.push({ ...o, ctl: ctlSaid, ctlOk });
   }
 }});
 

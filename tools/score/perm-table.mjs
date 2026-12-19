@@ -30,7 +30,9 @@ const RANK = { viewer: 1, editor: 2, admin: 3 };
 const WORD = { viewer: "열람", editor: "입력", admin: "관리" };
 
 /** 묶음(총괄 msg_8c969eba5be7 차례): 1 = 작업공간 A 내신(내신 성적 · 기출 분석) · 학생, 2 = 실전특강(수업 · 성적 실전특강), 3 = 모의고사 */
-const batchOf = (mod) => /^(naesin|analysis|students)\//.test(mod) ? 1 : /^(class|weekly)\//.test(mod) ? 2 : /^mock\//.test(mod) ? 3 : 0;
+//   4 = 작업공간 A 입시(입시 동작 가운데 작업공간 B 에만 있는 것(onlyForeignAdm)을 뺀 것 — 그것은 작업공간 B 묶음에서)
+const batchOf = (mod, s = "") => /^(naesin|analysis|students)\//.test(mod) ? 1 : /^(class|weekly)\//.test(mod) ? 2 : /^mock\//.test(mod) ? 3
+  : /^admission\//.test(mod) ? (/onlyForeignAdm\(/.test(s) ? 0 : 4) : 0;
 
 // 영역이 센터를 쓰는지(core.workspace_areas.uses_centers — DB 선언, 마이그레이션의 넣는 줄에서 읽음). 쓰지 않는 영역은 계정에 센터를 고를 수 없다(areas/admin/actions.ts userSave)
 const usesCenters = new Map();
@@ -58,13 +60,23 @@ function seg(name, path) {
 }
 const CENTER_RE = /center|inCenters|loadOne|centerOk|access!?\.center_ids/;
 // 같은 파일 안의 도움 함수가 센터로 거르면(예: student(r) → loadOne, saveSciTrack → loadOne) 그 함수를 부르는 동작도 센터 범위로 침 — 한 단계만
+// 그 파일이 가져오는 파일(상대 경로 import, 한 단계)의 함수도 본다(예: areas/admission/students.ts → lib/admission_scope.ts admStudent)
+const helperCache = new Map();
 function helpersOf(path) {
-  const t = fileText.get(path) ?? "";
+  if (helperCache.has(path)) return helperCache.get(path);
   const names = new Set();
-  for (const m of t.matchAll(/(?:async )?function (\w+)\s*\(/g)) {
-    const body = t.slice(m.index, t.indexOf("\n}", m.index) + 2);
-    if (CENTER_RE.test(body)) names.add(m[1]);
+  const scan = (t) => {
+    for (const m of t.matchAll(/(?:async )?function (\w+)\s*\(/g)) {
+      const body = t.slice(m.index, t.indexOf("\n}", m.index) + 2);
+      if (CENTER_RE.test(body)) names.add(m[1]);
+    }
+  };
+  const t = fileText.get(path) ?? "";
+  scan(t);
+  for (const m of t.matchAll(/from "(\.\.?\/[^"]+\.ts)"/g)) {
+    try { scan(readFileSync(resolve(API, dirname(path), m[1]), "utf8")); } catch { /* 못 읽는 파일은 건너뜀 */ }
   }
+  helperCache.set(path, names);
   return names;
 }
 const centerish = (s, path) => CENTER_RE.test(s) || [...helpersOf(path)].some((n) => new RegExp(`\\b${n}\\(`).test(s));
@@ -76,7 +88,7 @@ function expect(who, col, center) {
   const m = /^area:([^:]+):(\w+)$/.exec(who);
   if (!m) return "모름";
   const need = RANK[m[2]];
-  if (col.id === "oc") return center === "안 씀" ? "열림(영역이 센터를 안 씀)" : center ? "센터 자료 막힘 · 섞임 없음" : "열림";
+  if (col.id === "oc") return center === "안 씀" ? "열림(영역이 센터를 안 씀)" : center === "공통" ? "막힘(모든 센터를 맡은 관리 · 원장만)" : center ? "센터 자료 막힘 · 섞임 없음" : "열림";
   return col.rank >= need ? "열림" : "막힘";
 }
 
@@ -143,10 +155,12 @@ for (const a of [...tg.actions].sort((x, y) => x.name.localeCompare(y.name))) {
   if (sp && (sp.scope === "center") !== center) diffs.push(`기존 시험 ${SPEC_FILE}:${sp.line} scope = ${sp.scope} · 코드 정의 구간에 센터가 ${center ? "나옴" : "안 나옴"}`);
   // 다른 센터 열의 기대: 코드 · 문서 · 기존 시험 가운데 하나라도 센터 범위라 하면 '센터 자료 막힘'(어긋남은 위 diffs 에 남음)
   const uc = areaUsesCenters(a.who);
-  const centerAny = uc === false ? "안 씀" : center || (sp?.scope === "center") || says.some((d) => /센터/.test(d.text));
+  // 작업공간 공통(모든 센터가 같이 씀)이라 센터 한정 계정은 못 고치는 동작: 코드의 admWideOnly · wideOnly · 'center_ids) fail'
+  const wide = /admWideOnly\(|wideOnly\(|center_ids\) fail/.test(s);
+  const centerAny = uc === false ? "안 씀" : wide ? "공통" : center || (sp?.scope === "center") || says.some((d) => /센터/.test(d.text));
   if (uc === false && center) diffs.push(`영역이 센터를 안 씀(core.workspace_areas.uses_centers = false) · 코드 정의 구간에 센터가 나옴(센터 칸을 읽기만 하는지 볼 것)`);
   rows.push({
-    action: a.name, who: a.who, mod: a.mod, src: a.src, batch: batchOf(a.mod), center: centerAny, centerCode: center, spec: sp ? `${SPEC_FILE}:${sp.line} ${sp.need}/${sp.scope}` : null,
+    action: a.name, who: a.who, mod: a.mod, src: a.src, fields: a.fields, batch: batchOf(a.mod, s), center: centerAny, centerCode: center, spec: sp ? `${SPEC_FILE}:${sp.line} ${sp.need}/${sp.scope}` : null,
     expect: Object.fromEntries(COLS.map((c) => [c.id, expect(a.who, c, centerAny)])),
     docs: says.map((d) => `${d.doc}:${d.line} ${d.text}`), diffs,
   });
@@ -170,7 +184,7 @@ const TEACH = [
 const out = { made: "node tools/score/perm-table.mjs <targets.json>", targetsCommit: tg.commit, cols: COLS, rows, subs: SUBS, teach: TEACH };
 writeFileSync(resolve(ROOT, "docs/점수/권한표.json"), JSON.stringify(out, null, 1) + "\n");
 
-const BATCHES = [[1, "작업공간 A 내신(성적 · 기출 분석) · 학생"], [2, "실전특강(수업 · 성적 실전특강)"], [3, "모의고사"]];
+const BATCHES = [[1, "작업공간 A 내신(성적 · 기출 분석) · 학생"], [2, "실전특강(수업 · 성적 실전특강)"], [3, "모의고사"], [4, "작업공간 A 입시"]];
 const done = rows.filter((r) => r.batch > 0);
 const md = [
   "# 서버 권한 표 — 동작 × 계정 (항목 171)",
@@ -189,7 +203,7 @@ for (const [b, label] of BATCHES) {
   md.push(`## 묶음 ${b} — ${label} (${br.length} 동작)`, "",
     "| 동작 | 코드 권한 | 센터 범위(코드/합침) | " + COLS.map((c) => c.label).join(" | ") + " | 문서 |",
     "|" + "---|".repeat(COLS.length + 4),
-    ...br.map((r) => `| ${r.action} | ${r.who.replace(/^area:/, "")} | ${r.centerCode ? "예" : "아니오"}/${r.center === "안 씀" ? "영역이 안 씀" : r.center ? "예" : "아니오"} | ${COLS.map((c) => r.expect[c.id]).join(" | ")} | ${r.docs.length ? r.docs.map((d) => d.replace(/\|/g, "/")).join("<br>") : "없음"} |`), "");
+    ...br.map((r) => `| ${r.action} | ${r.who.replace(/^area:/, "")} | ${r.centerCode ? "예" : "아니오"}/${r.center === "안 씀" ? "영역이 안 씀" : r.center === "공통" ? "작업공간 공통" : r.center ? "예" : "아니오"} | ${COLS.map((c) => r.expect[c.id]).join(" | ")} | ${r.docs.length ? r.docs.map((d) => d.replace(/\|/g, "/")).join("<br>") : "없음"} |`), "");
   if (b === 1) md.push("### 묶음 1 — 학생 탭 조회의 묶음별 권한(문서 글이 기대값)", "",
     "| 동작.묶음 | 영역 | 학생 열람만 | 학생 열람 + 그 영역 열람 | 학생 열람 + 그 영역 열람(센터 2만) | 문서 |", "|---|---|---|---|---|---|",
     ...SUBS.map((x) => `| ${x.action}.${x.part} | ${x.area} | ${x.expect.sv ?? "안 잼"} | ${x.expect.sa ?? "안 잼"} | ${x.expect.sc ?? "안 잼"} | ${x.doc} ${x.why} |`), "");
