@@ -35,7 +35,7 @@ const HEAD_SIG = `(() => { const h = document.querySelector("main .head .hrow");
 
 /** 접은 왼쪽 목록의 이름 조건(총괄 결정 msg_4cb28463b030, 규칙바꾼기록 20): 접은 목록 안의 줄 · 펼치기 단추에 한해 셋을 모두 갖추면 이름 있는 것으로 본다 —
  *  ① title 과 aria-label 이 같고 줄은 펼친 모습의 글자(.tx)와도 같음 ② 올리면 그 이름이 뜸(.minitip) ③ 한 목록 안 줄의 그림이 서로 다름.
- *  갖춘 것에만 data-uiscore-mini 를 붙여 잼(ui_probe 글자 없는 누르는 것에서 뺌). 첫 줄에 올린 모습을 한 장 찍는다 */
+ *  갖춘 것에만 data-uiscore-mini 를 붙여 잼(ui_probe 글자 없는 누르는 것에서 뺌). 줄마다 올린 모습을 찍는다 */
 async function miniNames(page: Page, hoverShot: string): Promise<{ sel: string; ok: boolean; why: string }[]> {
   const items = page.locator("aside.side.mini :is(a.item.nav, button.tog)");
   const out: { sel: string; ok: boolean; why: string; icon: string; i: number }[] = [];
@@ -47,7 +47,8 @@ async function miniNames(page: Page, hoverShot: string): Promise<{ sel: string; 
     await el.hover();
     await page.waitForTimeout(150);
     const tip = await page.locator(".minitip:not([hidden])").first().innerText().catch(() => "");
-    if (!v.tog && !out.some((o) => o.icon)) await page.screenshot({ path: hoverShot }); // 첫 줄(펼치기 단추 말고)에 올린 모습
+    // 올린 모습: 첫 줄(펼치기 단추 말고)은 hoverShot, 나머지(줄 · 아래 칸 톱니 · 펼치기 단추)는 -n 붙여 모두(총괄 판정 msg_e5e7a4d3bfdf 1 · 5 — 맨 위 · 맨 아래 말풍선이 잘리지 않는지)
+    await page.screenshot({ path: !v.tog && !out.some((o) => o.icon) ? hoverShot : hoverShot.replace(/\.png$/, `-${i}.png`) });
     const why = [!v.aria || v.title !== v.aria ? "title · aria-label 다름" : "", !v.tog && v.tx !== v.aria ? "펼친 글자와 다름" : "", tip.trim() !== v.aria ? "올려도 이름 안 뜸" : ""].filter(Boolean).join(" · ");
     out.push({ sel: v.sel, ok: !why, why, icon: v.tog ? "" : v.icon, i });
   }

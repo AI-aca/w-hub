@@ -8,7 +8,9 @@
 //   기준 숫자는 이 파일 맨 위 한 곳. 점수를 맞추려고 기준을 낮추지 않는다(바꾸려면 총괄·원장님 승인).
 export const RULE = {
   PASS_TOTAL: 100, ITEM_MIN: 1, // 원장님(12-19): 100점 미만 화면은 보이지 않는다 — 1707·390 모두 기계 100점 + 즉시 불합격 0
-  GAP_MAX: 96, GAP_MIN: 24, BLANK_RIGHT: 10, FONT_SIZES: 6, FONT_MIN: 11,
+  GAP_MAX: 96, GAP_MIN: 24, BLANK_RIGHT: 10,
+  // 목록 표 칸 사이 글자 간격 상한(총괄 결정 msg_03985a4c924e 2, 규칙바꾼기록 21): 남는 폭을 칸마다 고르게 나눈 뒤 이보다 넓으면 "칸이 적은 표". 줄 안 간격(GAP_MAX)은 그대로
+  TABLE_GAP_MAX: 192, FONT_SIZES: 6, FONT_MIN: 11,
   // 모양 가짓수 상한(화면 하나 · 여러 화면 합친 것 모두): 단추 = 주된 단추 + 보통 단추, 나머지는 한 모양
   LIMIT: { btn: 2, "btn-row": 1, link: 1, select: 1, input: 1, "select-cell": 1, "input-cell": 1, chip: 1, "chip-btn": 1, tab: 1, del: 1, "del-row": 1 },
   LONG_TEXT: /비고|메모|코멘트|안내|내용|사유/,
@@ -189,7 +191,7 @@ export function scoreScreen(name, p, judge = {}, kind = "") {
     const desk = p.w >= 768;
     if (desk && t.blankRight > RULE.BLANK_RIGHT && t.kind === "t") { F -= 5; add("F", `표 오른쪽 빈 폭 ${t.blankRight}%(상한 ${RULE.BLANK_RIGHT}%)`, [t.sel]); }
     const mx = Math.max(...t.gaps), mn = Math.min(...t.gaps);
-    if (t.kind === "t" && t.gaps.length && mx > RULE.GAP_MAX) { F -= 5; add("F", `칸 사이 글자 간격 최대 ${mx}px(상한 ${RULE.GAP_MAX})`, [t.sel]); }
+    if (t.kind === "t" && t.gaps.length && mx > RULE.TABLE_GAP_MAX) { F -= 5; add("F", `칸이 적은 표 — 고르게 나눈 칸 사이 글자 간격 최대 ${mx}px(상한 ${RULE.TABLE_GAP_MAX})`, [t.sel]); }
     if (t.kind === "t" && t.gaps.length && mn < RULE.GAP_MIN) { F -= 3; add("F", `칸 사이 글자 간격 최소 ${mn}px(하한 ${RULE.GAP_MIN})`, [t.sel]); }
   }
   if (p.w >= 768) for (const x of p.strips ?? []) {
