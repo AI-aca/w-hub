@@ -10,6 +10,7 @@ import { OWNER } from "./click_audit_seed";
 import { frameWs, homeKinds, oneCenter } from "./frame_seed";
 import { uiProbe } from "./ui_probe";
 import { stuckGap, uiProbe2 } from "./ui_probe2";
+import { uiProbe3 } from "./ui_probe3";
 
 const OUT = process.env.UI_SCORE_OUT ?? "";
 test.skip(!OUT, "UI_SCORE_OUT 이 있을 때만(npm run ui-score)");
@@ -89,7 +90,7 @@ test("화면 점수표 측정", async ({ page, request }) => {
       const down = await page.evaluate(`(() => { const m = (${roll})(); if (!m) return false; m.scrollTop = m.scrollHeight; return true; })()`) === true;
       let gap: unknown[] = []; // 끝 사진 상태에서 붙은 줄 위 틈(총괄 판정 msg_61bd3f17c784 2 — 굴리지 않는 화면은 빈 목록)
       if (down) { await page.waitForTimeout(300); await page.screenshot({ path: `${OUT}/shots/${name}-${w}-end.png` }); gap = await page.evaluate(stuckGap); await page.evaluate(`(${roll})()?.scrollTo(0, 0)`); await page.waitForTimeout(300); }
-      const probe = { ...await page.evaluate(uiProbe), ...await page.evaluate(uiProbe2), stuckGap: gap }; // 둘째 묶음(ui_probe2 — 총괄 12-19 H1~P6)
+      const probe = { ...await page.evaluate(uiProbe), ...await page.evaluate(uiProbe2), ...await page.evaluate(uiProbe3), stuckGap: gap }; // 둘째 묶음(ui_probe2 — 총괄 12-19 H1~P6)
       // 안내류 단추(안내·도움·사용법)가 여는 것: 눌러서 열린 창의 제목(또는 바뀐 주소)을 적고 닫는다 — 글자만 다른 같은 기능을 찾음(B)
       const helps: { zone: string; text: string; opens: string }[] = [];
       const hs = page.locator("header.top :is(a,button), aside.side :is(a,button), main .head :is(a,button)").filter({ hasText: /안내|도움|사용법/ });
@@ -167,7 +168,7 @@ test("화면 점수표 측정", async ({ page, request }) => {
         await page.screenshot({ path: `${OUT}/shots/${name}-${w}-fold.png` });
         const miniNamed = await miniNames(page, `${OUT}/shots/${name}-${w}-fold-hover.png`);
         // 접은 모습도 잰다(총괄 판정 msg_2925fc00eb13 1 — 접은 생기부 표 오른쪽 빈 폭을 점수가 못 봄): 같은 화면의 다른 한 판 "이름~접음"
-        raw[`${name}~접음@${w}`] = { ...await page.evaluate(uiProbe), ...await page.evaluate(uiProbe2), stuckGap: [], helps, shot: `${OUT}/shots/${name}-${w}-fold.png`, route: rest.join("/"), forbidden, delAsk, miniNamed, centerCol: process.env.UI_SCORE_ONE ? await page.evaluate(CENTER_COL) : [] };
+        raw[`${name}~접음@${w}`] = { ...await page.evaluate(uiProbe), ...await page.evaluate(uiProbe2), ...await page.evaluate(uiProbe3), stuckGap: [], helps, shot: `${OUT}/shots/${name}-${w}-fold.png`, route: rest.join("/"), forbidden, delAsk, miniNamed, centerCol: process.env.UI_SCORE_ONE ? await page.evaluate(CENTER_COL) : [] };
         await page.evaluate(() => { for (const e of document.querySelectorAll("[data-uiscore-mini]")) e.removeAttribute("data-uiscore-mini"); });
         await page.locator("aside.side button.tog").first().click();
         await page.waitForTimeout(400);
@@ -212,7 +213,7 @@ test("계정 종류별 홈", async ({ browser, request }) => {
     await page.screenshot({ path: shot });
     const seen = { all: await page.locator("body").innerText(), top: await page.locator("header.top").innerText().catch(() => "") };
     const forbidden = GONE.filter((g) => (g.re ? new RegExp(g.re, "u").test(seen[g.where]) : seen[g.where].includes(g.name))).map((g) => g.name);
-    raw[`home~${k.tag}@1707`] = { ...await page.evaluate(uiProbe), ...await page.evaluate(uiProbe2), stuckGap: [], helps: [], shot, route: "home", forbidden, delAsk: null };
+    raw[`home~${k.tag}@1707`] = { ...await page.evaluate(uiProbe), ...await page.evaluate(uiProbe2), ...await page.evaluate(uiProbe3), stuckGap: [], helps: [], shot, route: "home", forbidden, delAsk: null };
     await ctx.close();
   }
   // 한 센터 계정의 머리 줄 차례(총괄 판정 102516 2): 같은 화면 · 같은 폭을 그 계정으로 열어 headSig 만 적는다(원장 판 줄의 headSigOne)
