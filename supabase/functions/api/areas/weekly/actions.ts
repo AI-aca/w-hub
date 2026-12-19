@@ -25,9 +25,9 @@ export function clean(f: Field, v: unknown): string | number | boolean | null {
   return Math.round(n * 10) / 10;
 }
 
-const DEF = { mock_default: {} as Record<string, number>, cat_weights: { 수학: 60, 과학: 40 }, weights: { att: 5, book: 5, beh: 10, hw: 15, act: 5, test: 25, mock: 35 }, hw_scale: { A: 100, B: 60, C: 20, D: 0 }, note_penalty: 0, review_n: 2, alert: { drop: 15, gap: 20, rep: 2, days: 7 } };
+const DEF = { mock_default: {} as Record<string, number>, cat_weights: { 수학: 60, 과학: 40 }, weights: { att: 5, book: 5, beh: 10, hw: 15, act: 5, test: 25, mock: 35 }, hw_scale: { A: 100, B: 60, C: 20, D: 0 }, note_penalty: 0, review_n: 2, mock_mode: "avg", act_mode: "grade", test_mode: "review", alert: { drop: 15, gap: 20, rep: 2, days: 7 } };
 export async function rules(tx: Tx, courseId: number) {
-  const [r] = await tx`select r.weights, r.hw_scale, r.note_penalty::float as note_penalty, r.review_n, r.alert, r.mock_default, r.cat_weights, r.updated_at, r.updated_by,
+  const [r] = await tx`select r.weights, r.hw_scale, r.note_penalty::float as note_penalty, r.review_n, r.alert, r.mock_default, r.cat_weights, r.mock_mode, r.act_mode, r.test_mode, r.updated_at, r.updated_by,
                               coalesce(u.name, '') as updated_by_name
                        from class.rules r left join core.users u on u.email = r.updated_by where r.course_id = ${courseId}`;
   return r ?? { ...DEF, updated_at: null, updated_by: "", updated_by_name: "" };
@@ -41,6 +41,7 @@ export function ruleSet(r: Record<string, unknown>) {
   return {
     weights: o(r.weights, Object.keys(DEF.weights)), hw_scale: o(r.hw_scale, ["A", "B", "C", "D"]), note_penalty: Number(r.note_penalty ?? DEF.note_penalty),
     alert: o(r.alert, ["drop", "gap", "rep", "days"]), mock_default: o(r.mock_default), cat_weights: o(r.cat_weights ?? DEF.cat_weights, ["수학", "과학"]),
+    review_n: Number(r.review_n ?? DEF.review_n), mock_mode: String(r.mock_mode ?? DEF.mock_mode), act_mode: String(r.act_mode ?? DEF.act_mode), test_mode: String(r.test_mode ?? DEF.test_mode),
   };
 }
 
@@ -336,14 +337,25 @@ export default [
       if (wsum !== 100 && !kept) fail(`항목 가중치 합이 100 이어야 합니다(지금 ${wsum}). 합을 100 으로 맞춘 뒤 저장해 주세요.`, 400, "weights_sum");
       const cw = pick(body.cat_weights ?? DEF.cat_weights, ["수학", "과학"], 100);
       if (cw["수학"] + cw["과학"] <= 0) fail("수학·과학 비율 합이 0 입니다.");
+      // 셈 방식 셋 · 복습 차수(review_n): 보내지 않으면 지금 값 그대로(옛 화면이 보내지 않아도 바뀌지 않게)
+      const mode = (k: "mock_mode" | "act_mode" | "test_mode", ok: string[]) => {
+        if (body[k] == null || body[k] === "") return was[k];
+        const x = str(body[k], 10);
+        if (!ok.includes(x)) fail("셈 방식이 올바르지 않습니다.");
+        return x;
+      };
+      const rn = body.review_n == null || body.review_n === "" ? was.review_n : numVal(body.review_n, "복습 테스트 차수가 올바르지 않습니다.");
+      if (!Number.isInteger(rn) || rn < 1 || rn > 20) fail("복습 테스트 차수는 1~20 입니다.");
       const v = {
         course_id: cid, weights: tx.json(weights), hw_scale: tx.json(pick(body.hw_scale, ["A", "B", "C", "D"], 100)),
+        mock_mode: mode("mock_mode", ["avg", "subject"]), act_mode: mode("act_mode", ["grade", "count"]), test_mode: mode("test_mode", ["review", "week"]), review_n: rn,
         note_penalty: pick({ p: body.note_penalty }, ["p"], 20).p, alert: tx.json(pick(body.alert, ["drop", "gap", "rep", "days"], 100)),
         mock_default: tx.json(await mockDefaults(tx, cid, body.mock_default)), updated_by: me.email,
         cat_weights: tx.json(cw),
       };
       await tx`insert into class.rules ${tx(v)} on conflict (course_id) do update set weights = excluded.weights, hw_scale = excluded.hw_scale,
-               note_penalty = excluded.note_penalty, alert = excluded.alert, mock_default = excluded.mock_default, cat_weights = excluded.cat_weights, updated_by = excluded.updated_by, updated_at = now()`;
+               note_penalty = excluded.note_penalty, alert = excluded.alert, mock_default = excluded.mock_default, cat_weights = excluded.cat_weights,
+               mock_mode = excluded.mock_mode, act_mode = excluded.act_mode, test_mode = excluded.test_mode, review_n = excluded.review_n, updated_by = excluded.updated_by, updated_at = now()`;
       await log(tx, me.email, "평가 규칙 저장", { course_id: cid, weights }, ws, "scores_weekly");
       const now = await rules(tx, cid), after = ruleSet(now);
       if (JSON.stringify(after) !== JSON.stringify(was)) await logChanges(tx, ws, me.email, [{ course_id: cid, target: "rules", kind: "edit", field: "*", before: was, after }]);

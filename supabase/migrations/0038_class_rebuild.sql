@@ -4,7 +4,7 @@
 --   1) 시험 = 모의고사: term_mocks(학기에 반영하는 모의고사 회차) · mock_skips(빼기). 점수는 모의고사 영역(assess.*)에만 있다
 --   2) 주간 기록: records.act_g(적극성 등급) · review_scores(복습 테스트) · sessions.week_id(시간표 ↔ 진도 같은 주차)
 --   3) 반·반 이동·휴회: enrollments.status 'paused' · class_moves · classes.cap · classes.rank_grp
---   4) 규칙: rules.review_n, 새 과정 기본 비율(기록표)·노트 감점 0 — 이미 있는 줄은 바꾸지 않는다
+--   4) 규칙: rules.review_n · 셈 방식 셋(mock_mode · act_mode · test_mode, 기본 = 기록표 꼴), 새 과정 기본 비율(기록표)·노트 감점 0 — 이미 있는 줄은 바꾸지 않는다
 --   잠금 기다림 한도: 칸 더하기는 표 독점 잠금을 잡는다 — 운영 중 요청과 겹치면 5초 넘게 기다리지 않고 실패(다시 돌리면 됨).
 
 set lock_timeout = '5s';
@@ -96,6 +96,13 @@ alter table class.classes add column if not exists rank_grp text not null defaul
 alter table class.rules add column if not exists review_n int not null default 2 check (review_n between 1 and 20);
 alter table class.rules alter column weights set default '{"att":5,"book":5,"beh":10,"hw":15,"act":5,"test":25,"mock":35}'::jsonb;
 alter table class.rules alter column note_penalty set default 0;
+-- 셈 방식(과정마다, 총괄 결정 12-19 — 기본값은 지금 셈 그대로 = 원장님 기록표 꼴):
+--   mock_mode 모의 몫: avg = 회 환산 평균을 모든 과목에 같게(기록표) · subject = 과목마다 그 과목 칸 원점수를 만점 대비 100점으로(구성 정리)
+--   act_mode 적극성: grade = 등급 평균(기록표) · count = 발표 1회 5점, 최대 100(구성 정리 — records.act 횟수 칸)
+--   test_mode 테스트: review = 정한 차수(review_scores 1..review_n) 평균(기록표) · week = 수업마다 테스트 칸(records.test, 0~100) 본 것 평균(구성 정리)
+alter table class.rules add column if not exists mock_mode text not null default 'avg' check (mock_mode in ('avg', 'subject'));
+alter table class.rules add column if not exists act_mode  text not null default 'grade' check (act_mode in ('grade', 'count'));
+alter table class.rules add column if not exists test_mode text not null default 'review' check (test_mode in ('review', 'week'));
 
 -- 권한 ---------------------------------------------------------------------
 do $$

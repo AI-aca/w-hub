@@ -1,7 +1,7 @@
 // 커트라인·1지망 판단·리포트 계산 단위 시험(DB 없음). 숫자는 손으로 계산한 값(문서 50 규칙).
 // 참고사이트 admission·recommend·mockStats·fuSummary 와의 대조는 무작위 자료 10묶음(약 12만 건)으로 따로 함.
 import { deepStrictEqual } from "node:assert";
-import { admission, grpOf, GROUPS, isSchool, pvOf, recommend, SCHOOLS } from "../../supabase/functions/api/lib/weekly_admit.ts";
+import { admission, cutBySchool, grpOf, GROUPS, isSchool, pvOf, recommend, SCHOOL_NAMES, SCHOOL_WORDS, SCHOOLS, schoolOf } from "../../supabase/functions/api/lib/weekly_admit.ts";
 import { fuSummary, mockStats, mockTable, pctOf, roundSubjects, sg, sumPct } from "../../supabase/functions/api/lib/weekly_report.ts";
 import type { Row, Subject } from "../../supabase/functions/api/lib/weekly_eval.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
@@ -243,4 +243,23 @@ Deno.test("문서 61 1-3-3 본 과목만(손 계산): 결석 1과목 · 수학 �
   const row = { student_id: "a2", raw: { 1: { 1: 30, 3: 24 } } } as unknown as Row;
   const T = mockTable(row, 1, 1, subjects, () => S, () => "7/24")[0];
   eq([T.miss, T.rows.find((x) => x.label === "총점")!.c, T.rows.find((x) => x.label === "수학 합계")!.c.avg], [["정수"], { v: 54, max: 70, avg: null, pct: sumPct(S, S.by.a2, "tot") }, null], "일부 과목 학생의 합계 칸에는 다 본 학생끼리의 평균을 보이지 않음");
+});
+
+Deno.test("커트라인 = 모의고사 커트라인 줄, 학교 단위로 잇기(총괄 결정 12-19): 줄 이름의 학교 글자 · 맞는 줄이 없거나 둘 이상이면 커트라인 없음", () => {
+  eq([SCHOOL_NAMES.length, Object.keys(SCHOOL_WORDS).sort(), schoolOf("대구과학고"), schoolOf("없는학교"), schoolOf("")], [8, [...SCHOOL_NAMES].sort(), 4, null, null]);
+  const row = (name: string, math: number | null, sci: number | null, total: number | null = null) => ({ name, math, sci, total });
+  // 묶음이 다른 두 시험(실서버 줄 이름 꼴): 세종이 셋째 줄 / 둘째 줄
+  const a = cutBySchool([row("서울, 경기, KSA", 90, 60), row("인천, 대구, 대전", 80, 50), row("광주, 세종", 70, 40)]);
+  eq(SCHOOL_NAMES.map((_, i) => a[i]), [150, 150, 150, 130, 130, 130, 110, 110], "값 = 수학 + 과학(환산 눈금)");
+  const b = cutBySchool([row("서울, 경기, 한과영", 90, 60), row("인천, 대구, 대전, 세종", 80, 50), row("광주", null, null, 100)]);
+  eq(SCHOOL_NAMES.map((_, i) => b[i]), [150, 150, 150, 130, 130, 130, 130, 100], "한과영도 같은 학교, 수학 · 과학이 다 비면 total");
+  // 맞는 줄이 없음(경기 없음) · 둘 이상(서울이 두 줄) → 값을 지어내지 않음
+  const c = cutBySchool([row("서울, KSA", 90, 60), row("서울, 인천", 80, 50)]);
+  eq([c[0], c[1], c[2], c[3], c[7]], [null, null, 150, 130, null], "서울 두 줄 = 없음, 경기 줄 없음 = 없음, 광주 줄 없음 = 없음");
+  // 판단: 커트라인 없는 학교는 판단 칸이 비고, 그 회는 그 학교 평균에서 빠짐
+  const trend = [1, 2].map((round, i) => ({ round, math: 0, sci: 0, comp: 140 + 10 * i }));
+  const adm = admission(trend, { 1: c, 2: a }, SCHOOL_NAMES);
+  eq([adm[0].rounds, adm[0].cut, adm[1].rounds, adm[2].rounds, adm[2].cut], [[2], 150, [2], [1, 2], 150]);
+  eq([adm.length, adm[0].gname], [8, "서울과학고"]);
+  eq(admission(trend, { 1: c }, SCHOOL_NAMES)[0].pv, null, "그 회에 서울 커트라인이 없으면 판단 없음");
 });

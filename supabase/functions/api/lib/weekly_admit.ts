@@ -1,5 +1,8 @@
 // 커트라인·1지망 판단(순수 함수). 참고사이트 SCHOOLS·GROUPS·admission·recommend·pvOf 와 같은 규칙 — 문서 50 대조표.
-// 모의 종합(200점)의 최근 3회 평균을, 그 회차에 커트라인(합격 안전선)이 입력된 그룹별 안전선 평균과 비교한다.
+// 모의 종합(200점)의 최근 3회 평균을, 그 회차에 커트라인(합격 안전선)이 입력된 학교(또는 그룹)별 안전선 평균과 비교한다.
+// 커트라인 = 모의고사 쪽 assess.cutoffs 하나(총괄 결정 12-19). 그 줄 이름(예: "서울, 경기, KSA")은 시험마다 묶음이 달라(세종이 둘째 · 셋째 묶음에 번갈아 듦)
+//   묶음 번호로 잇지 않고 **학교 단위**로 잇는다: 학교마다 그 회 커트라인 줄 가운데 이름에 그 학교 글자(SCHOOL_WORDS — 이 파일 한 곳)가 든 줄 하나의 값.
+//   맞는 줄이 없거나 둘 이상이면 값을 지어내지 않는다(null = 커트라인 없음, 그 회는 판단에서 빠짐). 실전특강 class.cutlines(옛 4묶음 GROUPS)는 지우지 않되 셈이 읽지 않는다.
 import { mean, type Trend } from "./weekly_eval.ts";
 
 /** 영재학교와 커트라인 그룹(원본 상수 그대로). [학교, 그룹 번호] */
@@ -13,6 +16,27 @@ export const GROUPS = ["서울·경기·한과영", "인천·대구", "대전·�
 export const schoolLabel = (n: string) => n === "한국과학영재학교" ? n + "(부산)" : n;
 export const grpOf = (sch: string | null | undefined): number | null => SCHOOLS.find((s) => s[0] === sch)?.[1] ?? null;
 export const isSchool = (n: string) => SCHOOLS.some((s) => s[0] === n);
+/** 학교 → 모의고사 커트라인 줄 이름에 쓰는 글자(같은 학교의 다른 글자 포함). 학교와 줄 이름을 잇는 표는 이 한 곳에만 둔다 */
+export const SCHOOL_WORDS: Record<string, readonly string[]> = {
+  서울과학고: ["서울"], 경기과학고: ["경기"], 한국과학영재학교: ["KSA", "한과영", "부산"],
+  인천과학예술영재학교: ["인천"], 대구과학고: ["대구"], 대전과학고: ["대전"], 세종과학예술영재학교: ["세종"], 광주과학고: ["광주"],
+};
+/** 1지망 판단의 줄 = 학교(SCHOOLS 차례) */
+export const SCHOOL_NAMES: readonly string[] = SCHOOLS.map((s) => s[0]);
+export const schoolOf = (sch: string | null | undefined): number | null => { const i = SCHOOL_NAMES.indexOf(sch ?? ""); return i < 0 ? null : i; };
+/** 커트라인 줄 이름의 글자들(쉼표 · 가운뎃점 · 빗금 · 띄어쓰기로 나눔) */
+const wordsOf = (name: string) => name.split(/[,·/\s]+/).map((w) => w.trim()).filter(Boolean);
+/** 한 회 모의고사 커트라인 줄들 → 학교 번호 → 값(환산 눈금: 수학 + 과학 — 모의고사 계산 파일과 같음, 둘 다 비면 total). 맞는 줄이 없거나 둘 이상이면 null */
+export function cutBySchool(rows: { name: string; math: number | null; sci: number | null; total: number | null }[]): Record<number, number | null> {
+  const out: Record<number, number | null> = {};
+  SCHOOL_NAMES.forEach((sch, i) => {
+    const hit = rows.filter((r) => wordsOf(r.name).some((w) => SCHOOL_WORDS[sch].includes(w)));
+    if (hit.length !== 1) { out[i] = null; return; }
+    const r = hit[0];
+    out[i] = r.math != null || r.sci != null ? (r.math ?? 0) + (r.sci ?? 0) : r.total;
+  });
+  return out;
+}
 
 /** 커트라인 표: 모의 회차 → 그룹 번호 → 값(빈 칸 null). 회차 키가 있으면 '그 회차에 커트라인 줄이 있음'(원본 cut[회차]). */
 export type Cut = Record<number, Record<number, number | null>>;
@@ -25,9 +49,9 @@ export const pvOf = (m: number | null): string | null => m == null ? null : PVL.
 export interface Adm { gi: number; gname: string; cut: number | null; stu: number | null; m: number | null; pv: string | null; rounds?: number[]; part?: number[] }
 
 /** 학생의 모의 종합 추이에서 커트라인이 있는 최근 3회를 골라 그룹마다 비교 */
-export function admission(trend: Trend[], cut: Cut): Adm[] {
+export function admission(trend: Trend[], cut: Cut, names: readonly string[] = GROUPS): Adm[] {
   const rounds = trend.filter((t) => cut[t.round] != null).slice(-3);
-  return GROUPS.map((gname, gi) => {
+  return names.map((gname, gi) => {
     const rs = rounds.filter((t) => cut[t.round][gi] != null);
     if (!rs.length) return { gi, gname, cut: null, stu: null, m: null, pv: null };
     const c = mean(rs.map((t) => cut[t.round][gi] as number))!, s = mean(rs.map((t) => t.comp))!, m = s - c;

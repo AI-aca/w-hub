@@ -101,3 +101,23 @@ Deno.test("복습 테스트: 미응시 = 0점, 빼기 회는 빼고, 모두 빼�
   const t = (sid: string) => out.rows.find((r) => r.student_id === sid)!.comp[1].test;
   deepStrictEqual([t("a"), t("b"), t("c")], [45, 50, 0]);
 });
+
+Deno.test("과정 설정 셈 방식(총괄 결정 12-19): 모의 몫 과목마다 · 적극성 발표 횟수 · 테스트 수업마다 · 과제 등급표(hw_scale). 기본값은 기록표 셈 그대로", () => {
+  // 모의 2회: a = 1회 대수 30/40(75) · 기하 15/30(50) · 물리 24/30(80), 환산 150 / 2회 대수 20/40(50) · 기하 없음, 환산 100
+  const exA: ExamIn = { rounds: [1, 2], of: (no, sid) => sid !== "a" ? null : no === 1
+    ? { math: null, sci: null, comp: 150, areas: { 대수: 75, 기하: 50, 물리: 80 } } : { math: null, sci: null, comp: 100, areas: { 대수: 50 } } };
+  const records = [R(1, "a", 1, { hw: "A", act_g: "B", act: 3, test: 80 }), R(3, "a", 1, { hw: "B", act: 2, test: null }), R(4, "a", 1, { test: 60 }), R(2, "a", 2, { act: 30, test: 90 })];
+  const reviews = [V("a", 1, 1, 70), V("a", 1, 2, 50)];
+  const run = (more: Record<string, unknown>) => evaluate({ ...base, rules: { ...base.rules, ...more }, records, reviews, exam: exA, subjectsOf: () => [1, 2, 3] }).rows.find((r) => r.student_id === "a")!;
+  const d = run({}), dm = run({ mock_mode: "avg", act_mode: "grade", test_mode: "review", hw_scale: { A: 100, B: 60, C: 20, D: 0 } });
+  deepStrictEqual(JSON.stringify(d.comp), JSON.stringify(dm.comp), "기본값 = 셈 방식을 적지 않은 것과 같음");
+  deepStrictEqual([d.comp[1].mock, d.comp[2].mock, d.comp[1].activity, d.comp[1].test, d.comp[1].homework], [62.5, 62.5, 60, 60, 80], "기록표 꼴: 모의 (150 + 100) / 2 / 2 · 적극성 B · 복습 평균 · 과제 (A5 + B3) / 2 × 20");
+  const s = run({ mock_mode: "subject" });
+  deepStrictEqual([s.comp[1].mock, s.comp[2].mock, s.comp[3].mock], [62.5, 50, 80], "과목마다: 대수 (75 + 50) / 2 · 기하 50(본 회 하나) · 물리 80");
+  const c = run({ act_mode: "count" });
+  deepStrictEqual([c.comp[1].activity, c.comp[1].actN, c.comp[2].activity], [25, 5, 100], "발표 1회 5점: 대수 5회 = 25, 기하 30회 = 최대 100");
+  const w = run({ test_mode: "week" });
+  deepStrictEqual([w.comp[1].test, w.comp[2].test, w.comp[3].test, w.agg.test], [70, 90, 0, 80], "수업마다: 대수 (80 + 60) / 2(빈칸 = 안 봄), 기하 90, 물리 넣은 칸 없음 = 0점 · 평균은 넣은 과목만");
+  const h = run({ hw_scale: { A: 90, B: 50, C: 10, D: 0 } });
+  deepStrictEqual(h.comp[1].homework, 70, "과제 등급표를 바꾸면 그 값으로: (90 + 50) / 2");
+});

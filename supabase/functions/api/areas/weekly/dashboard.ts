@@ -5,7 +5,7 @@ import type { Tx } from "../../lib/db.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { termOf, ymdDate } from "../../lib/scope.ts";
 import { fail, numMsg } from "../../lib/util.ts";
-import { type Adm, admission, type Cut, GROUPS, grpOf, recommend, SCHOOLS } from "../../lib/weekly_admit.ts";
+import { type Adm, admission, type Cut, cutBySchool, recommend, SCHOOL_NAMES, SCHOOLS, schoolOf } from "../../lib/weekly_admit.ts";
 import { evaluate, rankOf, type Rec, type Review, type Row, type Session, type Subject } from "../../lib/weekly_eval.ts";
 import { type EPart, type EScore, type ExamS, examOf, examStats } from "../../lib/exam_calc.ts";
 import { termMockData } from "../../lib/class_mock.ts";
@@ -14,11 +14,17 @@ import { trackOf } from "../../lib/class_track.ts";
 import { kstToday as todayKST } from "../../lib/week_score.ts";
 import { rules } from "./actions.ts";
 
-/** 학기의 실전특강 평가 커트라인 표(회차 → 그룹 → 값). 회차 키가 있으면 그 회차에 커트라인 줄이 있다는 뜻(원본 cut[회차]). 입력은 평가 대시보드 한 곳. */
+/** 학기의 커트라인 표(이은 회차 번호 → 학교 번호(SCHOOLS 차례) → 값). 커트라인 = 그 회 모의고사의 커트라인 줄(assess.cutoffs, 모의고사 › 시험 설정에서 넣음 — 총괄 결정 12-19).
+ *  회차 키가 있으면 그 회 모의고사에 커트라인 줄이 있다는 뜻(원본 cut[회차]). 학교와 줄은 줄 이름의 학교 글자로 잇는다(lib/weekly_admit.ts cutBySchool — 맞는 줄이 없거나 둘 이상이면 null).
+ *  실전특강 class.cutlines(옛 입력)는 지우지 않되 읽지 않는다. */
 export async function cutOf(tx: Tx, termId: number): Promise<Cut> {
+  const rows = await tx`select m.no::int as round, c.name, c.math::float as math, c.sci::float as sci, c.total::float as total
+                        from class.term_mocks m join assess.assessments a on a.id = m.assessment_id and a.kind = 'mock' and a.status = 'active'
+                        join assess.cutoffs c on c.assessment_id = a.id where m.term_id = ${termId} order by m.no, c.sort, c.id`;
+  const by = new Map<number, { name: string; math: number | null; sci: number | null; total: number | null }[]>();
+  for (const x of rows) by.set(x.round as number, [...(by.get(x.round as number) ?? []), { name: x.name as string, math: x.math as number | null, sci: x.sci as number | null, total: x.total as number | null }]);
   const cut: Cut = {};
-  for (const x of await tx`select round::int as round, grp::int as grp, value::float as value from class.cutlines where term_id = ${termId} order by round, grp`)
-    (cut[x.round as number] = cut[x.round as number] ?? {})[x.grp as number] = x.value as number | null;
+  for (const [round, rs] of by) cut[round] = cutBySchool(rs);
   return cut;
 }
 export type XRow = Row & {
@@ -103,12 +109,13 @@ export async function termPre(tx: Tx, t: { id: number; course_id: number }) {
   const [world, sessions, records, reviews, cells, cut] = await Promise.all([examWorld(tx, t), tx`select id::int as id, on_date::text as on_date, start_t, week_label from class.sessions where term_id = ${t.id} and kind = 'class' order by on_date, start_t, id` as unknown as Promise<Session[]>, // sessionsOf 와 같은 순서
     // 기록은 학기 전체(수천 줄)라 줄을 배열로 받아 직접 객체로 만든다(드라이버가 줄마다 객체를 만드는 것보다 빠름 — 첫 화면 속도, 값은 같음)
     tx`select r.session_id::int, r.class_id::int, r.student_id, c.subject_id::int, c.session_id is not null,
-                                  r.att, r.book, r.beh, r.nt, r.hw, r.act_g
+                                  r.att, r.book, r.beh, r.nt, r.hw, r.act_g, r.act, r.test::float
                            from class.records r join class.sessions s on s.id = r.session_id
                            left join class.session_cells c on c.session_id = r.session_id and c.class_id = r.class_id where s.term_id = ${t.id}
                            order by s.on_date, s.start_t, r.session_id, r.class_id, r.student_id`.values().then((rows) => rows.map((x) => ({
       session_id: x[0] as number, class_id: x[1] as number, student_id: x[2] as string, subject_id: x[3] as number | null, hc: x[4] as boolean,
       att: x[5] as string | null, book: x[6] as boolean | null, beh: x[7] as number | null, nt: x[8] as number | null, hw: x[9] as string | null, act_g: x[10] as string | null,
+      act: x[11] as number | null, test: x[12] as number | null,
     }))),
     tx`select v.student_id, v.subject_id::int as subject_id, v.no::int as no, v.score::float as score, v.state, v.class_id::int as class_id,
                                   s.on_date::text as on_date, (v.updated_at at time zone 'Asia/Seoul')::date::text as upd
@@ -147,7 +154,8 @@ export async function evalData(tx: Tx, termId: number, courseId: number, classId
   const subjectsOf = (sid: string) => [...new Set(tr.classesOf(sid).flatMap((c) => [...(subs.get(c) ?? [])]))];
   const r = W.rules;
   const out = evaluate({
-    rules: { weights: r.weights, hw_scale: r.hw_scale, note_penalty: Number(r.note_penalty), cat_weights: r.cat_weights ?? { 수학: 60, 과학: 40 } },
+    rules: { weights: r.weights, hw_scale: r.hw_scale, note_penalty: Number(r.note_penalty), cat_weights: r.cat_weights ?? { 수학: 60, 과학: 40 },
+      mock_mode: r.mock_mode ?? "avg", act_mode: r.act_mode ?? "grade", test_mode: r.test_mode ?? "review" },
     subjects: W.subjects, sessions,
     students: students as unknown as { student_id: string; name: string; name_no: number }[],
     records: records as unknown as Rec[], reviews: reviews as unknown as Review[],
@@ -155,11 +163,11 @@ export async function evalData(tx: Tx, termId: number, courseId: number, classId
     subjectsOf,
   });
   const hopes = new Map(students.map((s) => [s.student_id as string, { hope1: String(s.hope1 ?? ""), hope2: String(s.hope2 ?? "") }]));
-  // 커트라인·1지망 판단: 학생마다 모의 종합 최근 3회(커트라인이 있는 회차)와 그룹별 안전선 비교
+  // 커트라인·1지망 판단: 학생마다 모의 종합 최근 3회(커트라인이 있는 회차)와 학교별 안전선 비교
   for (const row of out.rows) {
     const x = row as unknown as XRow;
-    Object.assign(x, hopes.get(row.student_id) ?? { hope1: "", hope2: "" }, { adm: admission(row.trend, P.cut) });
-    const g = grpOf(x.hope1);
+    Object.assign(x, hopes.get(row.student_id) ?? { hope1: "", hope2: "" }, { adm: admission(row.trend, P.cut, SCHOOL_NAMES) });
+    const g = schoolOf(x.hope1);
     x.h1 = g != null ? x.adm[g] : null; x.rec = recommend(x.adm); // 1지망 판단(원본 r.h1)·우리 판단(원본 recommend)
     x.class_id = classId; x.paused = tr.pausedOn(row.student_id, on); x.moved_in = tr.movedIn(row.student_id, on);
   }
@@ -194,7 +202,7 @@ export default [
       const classId = numMsg(body.class_id, "반을 골라 주세요."); // 반 번호 없이 부르면 DB 오류(500) 대신 쉬운 말(400)
       const on = body.on_date == null || body.on_date === "" ? undefined : ymdDate(body.on_date);
       const d = await evalData(tx, t.id, t.course_id, classId, { on });
-      return { ok: true, on_date: d.on, rows: d.rows, cut: d.cut, groups: GROUPS, schools: SCHOOLS, st: d.st, weeks: d.weeks, rounds: d.rounds, subjects: d.subjects, cat_weights: d.rules.cat_weights, weights: d.rules.weights };
+      return { ok: true, on_date: d.on, rows: d.rows, cut: d.cut, groups: SCHOOL_NAMES, schools: SCHOOLS, st: d.st, weeks: d.weeks, rounds: d.rounds, subjects: d.subjects, cat_weights: d.rules.cat_weights, weights: d.rules.weights };
     },
   }),
 ];

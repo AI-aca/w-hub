@@ -144,7 +144,7 @@ export async function buildWorld(sql: postgres.Sql, teacherEmails: string[]): Pr
     // 시험 = 모의고사(홀수 주 토요일). 모의고사 영역 꼴: 수학 = 대수 40(20점 2문항) · 기하 30 · 조합 30, 과학 = 첫 과정 물리·화학·생명과학·지구과학 30 · 둘째 과정 과학 60.
     //   환산 1.2 · 2/3(첫 과정 과학 120 → 80) / 둘째 과정 과학 60 → 4/3(80). 짝수 회는 모의고사 날짜가 비어 학기 칸 날짜(term_mocks.on_date)를 쓴다.
     //   첫 과정 3회 = 응시자 전체 석차 + 특강 밖 응시자. 학년도는 과정마다 따로(같은 작업공간 모의고사 회차 번호가 겹치지 않게).
-    const rids: number[] = [];
+    const rids: number[] = [], aids: number[] = [];
     const sciAreas = ci === 0 ? ["물리", "화학", "생명과학", "지구과학"] : ["과학"];
     const items: [string, string, string, number][] = [["math", "1", "대수", 20], ["math", "2", "대수", 20], ["math", "3", "기하", 30], ["math", "4", "조합", 30],
       ...sciAreas.map((ar, k): [string, string, string, number] => ["sci", String(k + 1), ar, ci === 0 ? 30 : 60])];
@@ -153,6 +153,7 @@ export async function buildWorld(sql: postgres.Sql, teacherEmails: string[]): Pr
       const [{ id: aid }] = await sql`insert into assess.assessments (workspace_id, kind, school_year, round, title, date, config)
         values (${ws}, 'mock', ${2090 + ci}, ${no}, ${`가상 모의 ${no}회`}, ${no % 2 ? on : null},
                 ${sql.json({ conv: { math: "1.2", sci: ci === 0 ? "2/3" : "4/3" }, areas: { math: ["대수", "기하", "조합"], sci: sciAreas } })}) returning id::int as id`;
+      aids.push(aid);
       const secs: Record<string, number> = {};
       for (const [k, key] of ["math", "sci"].entries()) secs[key] = (await sql`insert into assess.sections (assessment_id, key, name, sort) values (${aid}, ${key}, ${key === "math" ? "수학" : "과학"}, ${k}) returning id::int as id`)[0].id as number;
       const iids: number[] = [];
@@ -191,9 +192,14 @@ export async function buildWorld(sql: postgres.Sql, teacherEmails: string[]): Pr
                         ${i % 9 === 0 ? "메모" + i : ""}, ${left ? "left" : paused ? "paused" : "active"},
                         ${i % 5 === 0 ? "서울과학고" : i % 5 === 1 ? "경기과학고" : ""}, ${i % 7 === 0 ? "한국과학영재학교" : ""})`;
     }
-    // 커트라인 1~3회, 조치 기록, 총평
+    // 커트라인 1~3회(옛 실전특강 표 class.cutlines — 셈이 읽지 않음을 지키려고 그대로 넣음), 조치 기록, 총평
     for (let rd = 1; rd <= 3; rd++) for (let g = 0; g < 4; g++) {
       await sql`insert into class.cutlines (term_id, round, grp, value) values (${term}, ${rd}, ${g}, ${120 + rd * 3 + g * 5})`;
+    }
+    // 모의고사 커트라인 줄(assess.cutoffs — 셈이 읽는 것) 1~3회: 묶음 이름이 회마다 다름(세종이 둘째 · 셋째 묶음에 번갈아), 3회는 '서울'이 두 줄에 들어 서울과학고 = 커트라인 없음
+    const cutNames = [["서울, 경기, KSA", "인천, 대구, 대전", "광주, 세종"], ["서울, 경기, KSA", "인천, 대구, 대전, 세종", "광주"], ["서울, 경기, KSA", "서울, 인천", "광주"]];
+    for (let rd = 1; rd <= 3; rd++) for (const [g, name] of cutNames[rd - 1].entries()) {
+      await sql`insert into assess.cutoffs (assessment_id, name, math, sci, sort) values (${aids[rd - 1]}, ${name}, ${70 + rd * 2 + g * 3}, ${50 + g * 2}, ${g})`;
     }
     for (let i = 0; i < 10; i++) {
       await sql`insert into class.followups (course_id, term_id, student_id, class_id, subject_id, staff_id, on_date, kind, body, created_by)

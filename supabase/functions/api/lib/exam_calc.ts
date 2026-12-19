@@ -77,10 +77,13 @@ export function examStats(parts: EPart[], scores: EScore[], conv: { km: number; 
 }
 
 /** 시험 한 회의 학생 값(평가 계산 evaluate 의 추이 한 칸). skip = '빼기' 회 */
-export interface ExamOf { math: number | null; sci: number | null; comp: number; part?: string[] | null }
+/** areas = 그 회 과목 칸 이름 → 만점 대비 100점(점수가 있는 칸만) — 과정 설정 '모의 몫 = 과목마다'(mock_mode subject)가 쓴다 */
+export interface ExamOf { math: number | null; sci: number | null; comp: number; part?: string[] | null; areas?: Record<string, number> }
 export function examOf(S: ExamS, sid: string, nameOf: (key: number) => string): ExamOf | "skip" | null {
   if (S.skip.has(sid)) return "skip";
   const o = S.by[sid];
   if (!o || o.conv == null) return null;
-  return { math: o.pm ?? null, sci: o.ps ?? null, comp: o.conv, part: o.miss ? o.miss.map(nameOf) : null };
+  const areas: Record<string, number> = {};
+  for (const [k, mx] of Object.entries(S.max)) { const v = o[Number(k)]; if (v != null && mx) areas[nameOf(Number(k))] = v / mx * 100; }
+  return { math: o.pm ?? null, sci: o.ps ?? null, comp: o.conv, part: o.miss ? o.miss.map(nameOf) : null, areas };
 }
