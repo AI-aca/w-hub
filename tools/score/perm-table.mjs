@@ -159,6 +159,20 @@ NEED("editor", "docs/인수인계/55_8단계_온라인진단_원본대조표.md:
 // 묶음 7: 문서 단계와 코드 단계가 다른 곳은 문서를 기대값으로(총괄 msg_7cbcebca34fc — 기준은 결정 등록부 Q-14 '권한 배분은 원문대로'). 서버 코드는 고치지 않고 아님으로 잡음.
 //   옛 온라인 진단 원본의 값: 화면에서만 코드 확인(55번 :169 '원본의 실제 검사 전부 없음, 화면 쪽 코드만'), 화면별 누가 = 55번 4절 S 표(선 = 관리자 코드 · 마 = 마스터 코드 · 학 = 학생)
 const DOC_FIRST_BATCH = 7;
+// 총괄 결정 msg_d78a065ce384: 19곳 중 2곳은 코드대로 — 채점 · 성적 화면이 시험지 목록과 문항 그림을 읽어야 하고, 원본에서도 시험지 목록은 누구에게나 보였다. 나머지 17곳은 문서대로 서버를 고친다(묶음 8 · 9 뒤)
+const KEEP_CODE = {
+  bankMediaUrl: "문제 은행 열람 또는 온라인 진단 열람(총괄 결정 msg_d78a065ce384 — 채점 · 성적 화면이 문항 그림을 읽음)",
+  bankPapers: "문제 은행 열람 또는 온라인 진단 열람(총괄 결정 msg_d78a065ce384 — 채점 · 성적 화면이 시험지 목록을 읽음 · 원본도 누구에게나 보임)",
+};
+// 응시 동작(누구나 · 계정을 보지 않음)의 열쇠 = 입장 코드 + 이름 · 세션 토큰(lib/diag_exam.ts 문지기). 틀린 열쇠는 모두 막힘. 맞는 열쇠 · 폐기 · 제출 뒤는 기존 시험 tests/server/diag_exam_test.ts 가 잼(여기서는 안 잼)
+const EXAMCASES = [
+  { action: "diagEnter", label: "없는 입장 코드", body: "badCode", expect: "막힘(200 ok:false reason wrong 또는 locked — 같은 곳에서 5번 틀리면 locked)" },
+  { action: "diagStart", label: "없는 입장 코드", body: "badCode", expect: "막힘(200 ok:false · 세션 없음)" },
+  ...["diagLoad", "diagSave", "diagAudioPlay", "diagSubmit"].flatMap((action) => [
+    { action, label: "세션 토큰 없음", body: "noSession", expect: "막힘(404 session_closed)" },
+    { action, label: "틀린 세션 토큰", body: "badSession", expect: "막힘(404 session_closed)" },
+  ]),
+];
 const ORIG = {
   bankBundleDelete: "S-19 문제은행(마)", bankBundleSave: "S-19 문제은행(마)", bankQuestionAi: "S-19 문제은행(마)", bankQuestionBulk: "S-19 문제은행(마)", bankQuestionDelete: "S-19 문제은행(마)",
   bankQuestionMove: "S-19 문제은행(마)", bankQuestions: "S-19 문제은행(마)", bankQuestionSave: "S-19 문제은행(마)", bankMediaAdd: "S-19 문항 그림(마)", bankMediaUploadUrl: "S-19 문항 그림(마)",
@@ -230,7 +244,7 @@ for (const a of [...tg.actions].sort((x, y) => x.name.localeCompare(y.name))) {
   const diffs = [];
   for (const d of says) {
     if (d.who) { if (d.who !== a.who) diffs.push(`문서 ${d.doc} '${d.text}' = ${d.who} · 코드 = ${a.who}`); continue; }
-    if (d.need) { if (!m || d.need !== m[2]) diffs.push(`문서 ${d.doc} '${d.text}' = ${WORD[d.need]} · 코드 = ${m ? WORD[m[2]] : a.who}`); continue; }
+    if (d.need) { if (!m || d.need !== m[2]) diffs.push(`문서 ${d.doc} '${d.text}' = ${WORD[d.need]} · 코드 = ${m ? WORD[m[2]] : a.who}${KEEP_CODE[a.name] ? ` → 결정: 코드대로 — ${KEEP_CODE[a.name]}` : ""}`); continue; }
     const { need: n, read } = docNeed(d.text, a.name);
     if (read) d.text += ` (일꾼이 읽음: ${WORD[n]})`;
     if (!m) { diffs.push(`문서 ${d.doc}:${d.line} '${d.text}' — 코드는 ${a.who}`); continue; }
@@ -248,7 +262,7 @@ for (const a of [...tg.actions].sort((x, y) => x.name.localeCompare(y.name))) {
   const centerAny = !m ? false : uc === false ? "안 씀" : wide ? "공통" : center || (sp?.scope === "center") || says.some((d) => /센터/.test(d.text));
   if (uc === false && center) diffs.push(`영역이 센터를 안 씀(core.workspace_areas.uses_centers = false) · 코드 정의 구간에 센터가 나옴(센터 칸을 읽기만 하는지 볼 것)`);
   const pn = PROSE[a.name]?.need;
-  const docWho = batchOf(a.mod, s) >= DOC_FIRST_BATCH && pn && m && pn !== m[2] ? a.who.replace(/:\w+$/, ":" + pn) : null; // 문서 단계로 바꾼 선언
+  const docWho = batchOf(a.mod, s) >= DOC_FIRST_BATCH && pn && m && pn !== m[2] && !KEEP_CODE[a.name] ? a.who.replace(/:\w+$/, ":" + pn) : null; // 문서 단계로 바꾼 선언
   rows.push({
     action: a.name, who: a.who, docWho, orig: ORIG[a.name] ?? null, mod: a.mod, src: a.src, fields: a.fields, batch: batchOf(a.mod, s), center: centerAny, centerCode: center, spec: sp ? `${SPEC_FILE}:${sp.line} ${sp.need}/${sp.scope}` : null,
     expect: Object.fromEntries(COLS.map((c) => [c.id, OVERRIDE[a.name]?.[c.id] ?? expect(docWho ?? a.who, c, centerAny, /^stu[A-Z]/.test(a.name))])),
@@ -273,7 +287,7 @@ const TEACH = [
   ["reportTextSave", "docs/실전특강화면_서버.md:36 · 84"], ["currSave", "docs/실전특강화면_서버.md:42"], ["rosterSave", "docs/실전특강화면_서버.md:44 · 56"],
   ["slotCellSave", "docs/실전특강화면_서버.md:68"], ["sessionCellSave", "docs/실전특강화면_서버.md:68"],
 ].map(([action, doc]) => ({ action, doc, expect: { own: "열림", other: "막힘(403 not_mine)", ed: "열림" } }));
-const out = { made: "node tools/score/perm-table.mjs <targets.json>", targetsCommit: tg.commit, cols: COLS, rows, subs: SUBS, teach: TEACH, paths: PATHS, override: OVERRIDE, linkCases: LINKCASES, sessions: SESSIONS, home: HOME, meCenters: ME_CENTERS, brand: BRAND };
+const out = { made: "node tools/score/perm-table.mjs <targets.json>", targetsCommit: tg.commit, cols: COLS, rows, subs: SUBS, teach: TEACH, paths: PATHS, override: OVERRIDE, linkCases: LINKCASES, sessions: SESSIONS, home: HOME, meCenters: ME_CENTERS, brand: BRAND, examCases: EXAMCASES };
 writeFileSync(resolve(ROOT, "docs/점수/권한표.json"), JSON.stringify(out, null, 1) + "\n");
 
 const BATCHES = [[1, "작업공간 A 내신(성적 · 기출 분석) · 학생"], [2, "실전특강(수업 · 성적 실전특강)"], [3, "모의고사"], [4, "작업공간 A 입시"], [5, "관리 · 로그인"], [6, "작업공간 B 일일보고"], [7, "작업공간 B 온라인 진단(진단 · 문제 은행)"]];
@@ -316,6 +330,9 @@ for (const [b, label] of BATCHES) {
   if (b === 7) md.push("### 묶음 7 — 문서 단계와 코드 단계가 다른 곳(기대값 = 문서, 총괄 msg_7cbcebca34fc)", "",
     "| 동작 | 문서 값 | 코드 값 | 옛 온라인 진단 원본의 값 |", "|---|---|---|---|",
     ...br.filter((r) => r.docWho).map((r) => `| ${r.action} | ${WORD[r.docWho.split(":").pop()]} (${(PROSE[r.action].doc)}) | ${WORD[r.who.split(":").pop()]} (${r.who.replace(/^area:/, "")}) | ${r.orig ?? "못 찾음"} — 서버 검사 없음 · 화면에서 코드만 |`), "",
+    "### 묶음 7 — 응시 동작의 열쇠(누구나 · 계정을 보지 않음)", "", "| 동작 | 경우 | 기대 |", "|---|---|---|", ...EXAMCASES.map((x) => `| ${x.action} | ${x.label} | ${x.expect} |`), "",
+    "- 맞는 열쇠 · 폐기한 코드 · 제출한 세션 · 영역 꺼짐은 기존 시험 tests/server/diag_exam_test.ts 가 잰다(이 표에서는 안 잼).", "",
+    "- 결정(총괄 msg_d78a065ce384): 위 표의 17곳은 문서대로 서버를 고친다(문제 은행 만들기 · 고치기 · 지우기 · 옮기기 · 복사 · 그림 올리기 · AI · 휴지통 · 설정 읽기 · 문항 목록 = bank 관리, diagReport · diagStats = 온라인 진단 편집). " + Object.entries(KEEP_CODE).map(([k, v]) => `${k} = ${v}`).join(" · ") + ".", "",
     "- 원본의 '선'(관리자 코드) = W-HUB scores_diag 편집, '마'(마스터 코드) = bank 관리로 옮긴다는 것이 결정(56:332 Q-14). 코드 글이 근거로 단 '설계서 3-4'는 저장소에서 못 찾음.", "");
   if (b >= 6) md.push("- 영역이 꺼져 있을 때(작업공간 B 영역은 씨앗에서 꺼진 채): 그 묶음 동작마다 관리 = 막힘(403 area_closed) · 원장 = 열림을 따로 잰다(근거: 코드 글 lib/registry.ts:83 '아직 켜지 않은 영역은 서버도 원장만' — 문서 글은 못 찾음). 총괄 결정 msg_7cbcebca34fc: 코드대로(영역이 꺼져 있으면 관리도 막히고 원장은 지나감)가 맞다.", "");
   if (b >= 6) md.push("- 이 묶음은 작업공간 B 에서 잰다. 열 이름의 '다른 작업공간'은 작업공간 A 관리, '다른 센터'는 시험 DB 에만 둔 작업공간 B 가상 센터 둘째(관리 · 그 센터만 — 센터를 안 쓰는 영역은 센터 없이).", "");

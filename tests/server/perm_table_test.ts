@@ -413,6 +413,17 @@ Deno.test({ name: `표 묶음 ${BATCH}: 로고와 작업공간`, ignore: BATCH !
   }
 }});
 
+// 응시 동작의 열쇠(묶음 7, 표의 examCases): 없는 입장 코드 · 세션 토큰 없음 · 틀린 세션 토큰은 막힘
+Deno.test({ name: `표 묶음 ${BATCH}: 응시 열쇠`, ignore: BATCH !== 7, ...opts, fn: async () => {
+  const B: Record<string, J> = { badCode: { code: "ZZZZZZZZ", name: "가상응시" }, noSession: {}, badSession: { session: "a".repeat(43) } };
+  for (const c of TABLE.examCases as J[]) {
+    const got = await call({ action: c.action, ...B[c.body] });
+    const okk = c.body === "badCode" ? got.status === 200 && got.json.ok === false && !got.json.session && (c.action !== "diagEnter" || ["wrong", "locked"].includes(got.json.reason))
+      : got.status === 404 && got.json.code === "session_closed";
+    res.push({ action: `${c.action}[${c.label}]`, col: "응시 열쇠", want: c.expect, status: got.status, said: `${got.status}${got.json.code ? " " + got.json.code : ""}${got.json.reason ? " reason " + got.json.reason : ""}${got.json.session ? " 세션 받음" : ""}`, ok: okk, measured: true });
+  }
+}});
+
 // 영역이 꺼져 있을 때(묶음 6 부터 — 작업공간 B 영역은 씨앗에서 꺼진 채): 관리도 403 area_closed, 원장은 지나감(코드 글 lib/registry.ts:83 — 문서 글은 못 찾음)
 //   그 묶음 동작이 쓰는 영역만 잠깐 끄고 잰 뒤 다시 켠다(시험 DB)
 Deno.test({ name: `표 묶음 ${BATCH}: 영역이 꺼져 있을 때`, ignore: BATCH < 6, ...opts, fn: async () => {

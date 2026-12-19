@@ -4267,7 +4267,7 @@
   {
    "action": "bankMediaUrl",
    "who": "area:bank|scores_diag:viewer",
-   "docWho": "area:bank|scores_diag:admin",
+   "docWho": null,
    "orig": "S-19 문항 그림(마) · 응시 화면 S-04(학)",
    "mod": "bank/actions.ts",
    "src": "areas/bank/media.ts",
@@ -4281,8 +4281,8 @@
    "expect": {
     "own": "열림",
     "adm": "열림",
-    "ed": "막힘",
-    "vw": "막힘",
+    "ed": "열림",
+    "vw": "열림",
     "none": "막힘",
     "pend": "막힘",
     "oc": "열림(영역이 센터를 안 씀)",
@@ -4294,7 +4294,7 @@
     "docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) 원본 마스터 코드 영역(문제은행 · 시험지 관리 · 설정) = bank 관리"
    ],
    "diffs": [
-    "문서 docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) '원본 마스터 코드 영역(문제은행 · 시험지 관리 · 설정) = bank 관리' = 관리 · 코드 = 열람"
+    "문서 docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) '원본 마스터 코드 영역(문제은행 · 시험지 관리 · 설정) = bank 관리' = 관리 · 코드 = 열람 → 결정: 코드대로 — 문제 은행 열람 또는 온라인 진단 열람(총괄 결정 msg_d78a065ce384 — 채점 · 성적 화면이 문항 그림을 읽음)"
    ]
   },
   {
@@ -4433,7 +4433,7 @@
   {
    "action": "bankPapers",
    "who": "area:bank|scores_diag:viewer",
-   "docWho": "area:bank|scores_diag:admin",
+   "docWho": null,
    "orig": "S-15 시험지 관리(마) · S-02 학생 로그인(학 — 시험지 목록이 누구에게나 보임)",
    "mod": "bank/actions.ts",
    "src": "areas/bank/papers.ts",
@@ -4447,8 +4447,8 @@
    "expect": {
     "own": "열림",
     "adm": "열림",
-    "ed": "막힘",
-    "vw": "막힘",
+    "ed": "열림",
+    "vw": "열림",
     "none": "막힘",
     "pend": "막힘",
     "oc": "열림(영역이 센터를 안 씀)",
@@ -4460,7 +4460,7 @@
     "docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) 원본 마스터 코드 영역(문제은행 · 시험지 관리 · 설정) = bank 관리"
    ],
    "diffs": [
-    "문서 docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) '원본 마스터 코드 영역(문제은행 · 시험지 관리 · 설정) = bank 관리' = 관리 · 코드 = 열람"
+    "문서 docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) '원본 마스터 코드 영역(문제은행 · 시험지 관리 · 설정) = bank 관리' = 관리 · 코드 = 열람 → 결정: 코드대로 — 문제 은행 열람 또는 온라인 진단 열람(총괄 결정 msg_d78a065ce384 — 채점 · 성적 화면이 시험지 목록을 읽음 · 원본도 누구에게나 보임)"
    ]
   },
   {
@@ -10954,6 +10954,68 @@
    "id": "noTokenCenter",
    "label": "로그인 없이 센터 로고",
    "expect": "없음"
+  }
+ ],
+ "examCases": [
+  {
+   "action": "diagEnter",
+   "label": "없는 입장 코드",
+   "body": "badCode",
+   "expect": "막힘(200 ok:false reason wrong 또는 locked — 같은 곳에서 5번 틀리면 locked)"
+  },
+  {
+   "action": "diagStart",
+   "label": "없는 입장 코드",
+   "body": "badCode",
+   "expect": "막힘(200 ok:false · 세션 없음)"
+  },
+  {
+   "action": "diagLoad",
+   "label": "세션 토큰 없음",
+   "body": "noSession",
+   "expect": "막힘(404 session_closed)"
+  },
+  {
+   "action": "diagLoad",
+   "label": "틀린 세션 토큰",
+   "body": "badSession",
+   "expect": "막힘(404 session_closed)"
+  },
+  {
+   "action": "diagSave",
+   "label": "세션 토큰 없음",
+   "body": "noSession",
+   "expect": "막힘(404 session_closed)"
+  },
+  {
+   "action": "diagSave",
+   "label": "틀린 세션 토큰",
+   "body": "badSession",
+   "expect": "막힘(404 session_closed)"
+  },
+  {
+   "action": "diagAudioPlay",
+   "label": "세션 토큰 없음",
+   "body": "noSession",
+   "expect": "막힘(404 session_closed)"
+  },
+  {
+   "action": "diagAudioPlay",
+   "label": "틀린 세션 토큰",
+   "body": "badSession",
+   "expect": "막힘(404 session_closed)"
+  },
+  {
+   "action": "diagSubmit",
+   "label": "세션 토큰 없음",
+   "body": "noSession",
+   "expect": "막힘(404 session_closed)"
+  },
+  {
+   "action": "diagSubmit",
+   "label": "틀린 세션 토큰",
+   "body": "badSession",
+   "expect": "막힘(404 session_closed)"
   }
  ]
 }
