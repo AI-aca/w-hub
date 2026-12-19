@@ -62,7 +62,7 @@ export function wordsTab(app: App): { body: TemplateResult; save: TemplateResult
   </div>` };
 }
 
-/** 문항 창의 세부영역 고르기 목록(관리 권한이 없어도 보기 권한으로 읽음) */
+/** 문항 창의 세부영역 고르기 목록(문항 창은 문제은행 관리만 열고, bankConfigGet 도 관리 — Q-14) */
 let subsCache: { ws: string; c: Record<string, string[]> } | null = null;
 export async function subTypesOf(ws: string): Promise<Record<string, string[]>> {
   if (subsCache?.ws === ws) return subsCache.c;
