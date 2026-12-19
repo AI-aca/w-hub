@@ -17,16 +17,16 @@ import { passOpen } from "./sciwords";
 import { iqCols } from "./iqlist";
 import { asgOpenFor } from "./assignments";
 import { sameTab } from "./iqstate";
-import { noDiagActs } from "./upload";
+import { rowTodo } from "./upload";
 
 /** 지원학교 칸: 정했으면 이름, 아니면 '미정' — 작업공간 A 와 같은 말 · 같은 모양(총괄 결정 E3, 12-17) */
 export const targetCell = (r: { target_school: string }): TemplateResult | string =>
   foTarget(r.target_school) || html`<span class="note">미정</span>`;
 /** 학급 칸('' = 미정) */
 export const classCell = (r: Row): TemplateResult | string => r.class_group || html`<span class="note">미정</span>`;
-/** 160점 글자(채점 전이면 '-') — '158.8 점 (A-B-미정-A) 🚨' */
+/** 160점 글자(채점 전이면 '') — 목록에서는 원본 끝 그림 글자(🚨) 대신 글 '주의'(화면 점수 G — 총괄 msg_b6df37807f04 1). 원본 글자는 scoreText 그대로 */
 const scored = (r: Row) => r.last?.engine === "foreign" && r.last.total != null;
-export const scoreOf = (r: Row): string => (scored(r) ? scoreText(r.last!.total!, r.tb_string ?? "", r.alert === true) : "");
+export const scoreOf = (r: Row): string => (scored(r) ? scoreText(r.last!.total!, r.tb_string ?? "", false) + (r.alert === true ? " 주의" : "") : "");
 const one = (t: TemplateResult | string) => html`<span style="white-space:nowrap">${t}</span>`;
 
 /** 원본 목록 정렬 순서(160점 → 동점자 앞 4칸) 그대로의 차례 번호 — 공용 표가 숫자로 정렬하게 */
@@ -35,32 +35,34 @@ function rankOf(rows: Row[]): Map<number, number> {
   return new Map(s.map((r, i) => [r.track_id, i]));
 }
 
-/** [생기부] 표 칸: 학생 · 학교 · 학급 · 입시 학년도 · 지원학교 · 생기부 점수(160점) · 진단일 */
-/*  다섯째 묶음(항목 117): 작업공간 A 와 같은 부품 — 학생 칸 아래 학교·학년도 칸은 '관리 중 전체'일 때만(view.ts lean) · 줄 끝 단추 칸(진단 전 = [진단하기]/[생기부 올리기], [생기부 보기] 큰 창 또는 '원본 없음') */
+/** [생기부] 표 칸(작업공간 A 와 같은 꼴 — 한 칸에 한 가지, 총괄 msg_b6df37807f04 1): 학생 · 학교 · 학급 · 입시 학년도 · 지원학교 · 생기부 점수(160점) ·
+ *  진단(날짜) · [할 일](줄 상태에 따라 하나 — upload.ts rowTodo) · [생기부 원본](보는 링크). 진단 전만 볼 때(칩 '진단 전' · 진단 상태 '진단 전')는 점수 칸을 뺀다 */
 export function foDiagCols(app: App, rows: Row[], fileLink: (r: Row) => TemplateResult): Col<Row>[] {
-  const rank = rankOf(rows), ed = can(app, "admission", "editor");
-  return [
+  const rank = rankOf(rows), ed = can(app, "admission", "editor"), todo = L.chip === "wait" || L.gate === "none";
+  const cols: Col<Row>[] = [
     { key: "n", label: "학생 이름", value: (r) => label(r), cell: (r) => one(html`<b>${label(r)}</b>${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing}`) },
     { key: "s", label: "학교", value: (r) => sch(r.school_name), cell: (r) => one(sch(r.school_name)) },
     { key: "cg", label: "학급", value: (r) => r.class_group || "~", cell: classCell },
     { key: "y", label: "입시 학년도", value: (r) => r.school_year, num: true },
     { key: "t", label: "지원학교", value: (r) => foTarget(r.target_school) || null, cell: targetCell },
     { key: "p", label: "생기부 점수", num: true, value: (r) => rank.get(r.track_id) ?? null,
-      cell: (r) => (scored(r) ? html`<b style=${r.alert ? "color:var(--bad)" : ""}>${one(scoreOf(r))}</b>` : html`<span class="note">진단 전</span>`) },
-    { key: "d", label: "진단일", value: (r) => (scored(r) ? r.last!.created_at : null), cell: (r) => (scored(r) ? nw(ymd(r.last!.created_at)) : html`<span class="note">-</span>`) },
-    { key: "r", label: "생기부", value: () => "", cell: (r) => html`<span class="adm-rb">${!scored(r) && ed && r.track_status === "active" ? noDiagActs(app, r) : nothing}
-      ${r.files ? fileLink(r) : html`<span class="note">원본 없음</span>`}</span>` },
+      cell: (r) => (scored(r) ? html`<b style=${r.alert ? "color:var(--bad)" : ""}>${one(scoreOf(r))}</b>` : "") },
+    { key: "d", label: "진단", value: (r) => (scored(r) ? r.last!.created_at : r.files ? "1" : "0"),
+      cell: (r) => (scored(r) ? nw(ymd(r.last!.created_at)) : "") },
+    { key: "r", label: "할 일", act: true, value: (r) => (scored(r) ? 2 : r.files ? 1 : 0), cell: (r) => rowTodo(app, r, scored(r), ed) },
+    { key: "f", label: "생기부 원본", act: true, value: (r) => r.files, cell: (r) => (r.files ? fileLink(r) : "") },
   ];
+  return cols.filter((c) => !todo || c.key !== "p");
 }
 
 /** 빠른 거름 칩(다섯째 묶음 — 숫자 상자 5칸을 작업공간 A 와 같은 칩으로, 같은 셈).
- *  [생기부] 진단 끝 · 진단 전 · 주의(🚨) · 지원학교 미지정 / [지원·합격] 서류 전형 합격 · 최종 합격 · 불합격 · 지원학교 미지정 */
+ *  [생기부] 진단 끝 · 진단 전(올린 파일이 없는 학생 포함 — 홈 '진단 전 입시 학생' · 진단 상태 '진단 전'과 같은 셈) · 주의 · 지원학교 미지정 / [지원·합격] 서류 전형 합격 · 최종 합격 · 불합격 · 지원학교 미지정 */
 export function foChips(view: "diag" | "sci"): QChip<Row>[] {
   const nt: QChip<Row> = { key: "nt", label: "지원학교 미정", test: (r) => !foTarget(r.target_school), tone: "warn" };
   return view === "diag" ? [
     { key: "done", label: "진단 끝", test: scored },
     { key: "wait", label: "진단 전", test: (r) => !scored(r) },
-    { key: "alert", label: "주의(🚨)", test: (r) => scored(r) && r.alert === true, tone: "bad", note: "영어 B 이하 또는 국어·사회 B 이하" },
+    { key: "alert", label: "주의", test: (r) => scored(r) && r.alert === true, tone: "bad", title: "영어 B 이하 또는 국어·사회 B 이하" },
     nt,
   ] : [
     { key: "p1", label: "서류 전형 합격", test: (r) => r.result_1st === "합", tone: "ok" },
