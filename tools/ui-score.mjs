@@ -51,6 +51,7 @@ if (opt("--from")) {
   if (flag("--seed")) Object.assign(env, { FRAME_SEED: "1", FRAME_ADM: "1" });
   if (opt("--seed-sql")) env.FRAME_EXTRA_SQL = resolve(opt("--seed-sql"));
   if (flag("--one")) env.UI_SCORE_ONE = "1";
+  if (flag("--kinds")) env.UI_SCORE_KINDS = "1"; // 계정 종류별 홈 1707 도(총괄 결정 msg_be2c5afd2fa6 6)
   const r = spawnSync(process.execPath, [resolve(ROOT, "tools/e2e.mjs"), "ui_score"], { cwd: ROOT, stdio: "inherit", env });
   if (r.status !== 0) { console.error("측정(화면 시험)이 실패했습니다. 위 출력을 보십시오."); process.exit(r.status ?? 1); }
 }

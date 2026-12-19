@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { loginAs, prepare } from "./fixtures";
 import { OWNER } from "./click_audit_seed";
-import { frameWs, oneCenter } from "./frame_seed";
+import { frameWs, homeKinds, oneCenter } from "./frame_seed";
 import { uiProbe } from "./ui_probe";
 import { stuckGap, uiProbe2 } from "./ui_probe2";
 
@@ -127,6 +127,8 @@ test("화면 점수표 측정", async ({ page, request }) => {
         await page.waitForTimeout(400);
         await page.mouse.move(-10, -10);
         await page.screenshot({ path: `${OUT}/shots/${name}-${w}-fold.png` });
+        // 접은 모습도 잰다(총괄 판정 msg_2925fc00eb13 1 — 접은 생기부 표 오른쪽 빈 폭을 점수가 못 봄): 같은 화면의 다른 한 판 "이름~접음"
+        raw[`${name}~접음@${w}`] = { ...await page.evaluate(uiProbe), ...await page.evaluate(uiProbe2), stuckGap: [], helps, shot: `${OUT}/shots/${name}-${w}-fold.png`, route: rest.join("/"), forbidden, delAsk };
         await page.locator("aside.side button.tog").first().click();
         await page.waitForTimeout(400);
         await page.mouse.move(-10, -10);
@@ -147,4 +149,31 @@ test("화면 점수표 측정", async ({ page, request }) => {
     await page.setContent(doc);
     await page.screenshot({ path: `${OUT}/compare-${w}.png`, fullPage: true });
   }
+});
+
+// 계정 종류별 홈(총괄 결정 msg_be2c5afd2fa6 6 — 진행 줄 칸 수 6~1): UI_SCORE_KINDS=1 일 때만. 그 권한의 가상 계정(frame_seed homeKinds)으로 들어가 홈 1707 을 재고 찍어
+//   같은 판(raw.json)에 "home~종류@1707" 로 더한다. 앞 시험이 raw.json 을 쓴 뒤에 돈다
+test("계정 종류별 홈", async ({ browser, request }) => {
+  test.setTimeout(10 * 60_000);
+  test.skip(!process.env.UI_SCORE_KINDS, "UI_SCORE_KINDS 가 있을 때만");
+  const ws = JSON.parse(readFileSync(`${process.env.UI_SCORE_BASE ?? OUT}/ws.json`, "utf8")); // 앞 시험이 넣은 자료 그대로(다시 넣지 않음)
+  const raw = JSON.parse(readFileSync(`${OUT}/raw.json`, "utf8"));
+  for (const k of await homeKinds(request, ws)) {
+    const ctx = await browser.newContext({ viewport: { width: 1707, height: 960 } }), page = await ctx.newPage();
+    await prepare(page);
+    await page.goto("/");
+    await loginAs(page, k.email, k.name);
+    await expect(page.getByRole("navigation", { name: "메뉴" })).toBeVisible();
+    await page.goto(`/#/${ws[k.ws]}/home`);
+    await expect(page.locator("main.main .loading, main.main[aria-busy=true]")).toHaveCount(0, { timeout: 20_000 }).catch(() => {});
+    await page.waitForTimeout(1500);
+    await page.mouse.move(-10, -10);
+    const shot = `${OUT}/shots/home~${k.tag}-1707.png`;
+    await page.screenshot({ path: shot });
+    const seen = { all: await page.locator("body").innerText(), top: await page.locator("header.top").innerText().catch(() => "") };
+    const forbidden = GONE.filter((g) => (g.re ? new RegExp(g.re, "u").test(seen[g.where]) : seen[g.where].includes(g.name))).map((g) => g.name);
+    raw[`home~${k.tag}@1707`] = { ...await page.evaluate(uiProbe), ...await page.evaluate(uiProbe2), stuckGap: [], helps: [], shot, route: "home", forbidden, delAsk: null };
+    await ctx.close();
+  }
+  writeFileSync(`${OUT}/raw.json`, JSON.stringify(raw, null, 1));
 });
