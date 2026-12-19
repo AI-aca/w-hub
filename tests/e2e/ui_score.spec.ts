@@ -23,7 +23,7 @@ const PARTS: [string, string][] = [["주된 단추", "main .hrow .btn.pri"], ["�
 // 센터 하나만 맡은 계정(UI_SCORE_ONE)에서 보이는 목록 표의 '센터' 칸 머리(총괄 msg_e5e7a4d3bfdf 2 — 센터가 하나면 칸마다 같은 이름이 되풀이됨)
 const CENTER_COL = `(() => [...document.querySelectorAll("main table thead th")].filter((th) => th.textContent.trim() === "센터" && th.getClientRects().length).map((th) => { const t = th.closest("table"); return (t.getAttribute("aria-label") || t.className || "table") + " › 센터"; }))()`;
 const GONE: { name: string; where: "top" | "all"; re?: string }[] = JSON.parse(readFileSync("docs/ui-score/없앤이름.json", "utf8")).names;
-const SCREENS = (process.env.UI_SCORE_SCREENS ?? "home=A/home,record=A/record,naesin=A/naesin/input").split(",").map((s) => s.split("="));
+const SCREENS = (process.env.UI_SCORE_SCREENS ?? "home=A/home,record=A/record,naesin=A/naesin/input").split(",").map((s) => { const i = s.indexOf("="); return [s.slice(0, i), s.slice(i + 1)]; }); // 이름은 첫 "=" 앞 — 주소에 "=" 가 있어도(?v=f. 꼴) 주소 전체를 받음
 
 /** 머리 줄 단추 자리 차례(총괄 판정 102516 2 — 같은 화면 · 같은 폭에서 계정이 달라도 같아야 함): 머리 줄(.hrow)의 제목 · 센터 · 저장 표시 · 단추를
  *  줄(세로 가운데 8px 안)마다 왼쪽부터 적는다. 예 "제목 센터 저장 표시 / 바뀐 내역 + 줄 추가" */
