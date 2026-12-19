@@ -1,16 +1,10 @@
-/* 홈(첫 화면, 항목 117 공용 틀의 대시보드): 위에서 아래로 진행 판(한 줄) → 현황(있을 때만) → 본문(왼쪽 지금 바로 할 일 세 칸 + 오른쪽 이어서 하기 칸).
+/* 홈(첫 화면, 항목 117 공용 틀의 대시보드): 위에서 아래로 진행 판 줄(진행 판 · 수 하나 판 · 재원 학생 — 따로 현황 상자 없음) → 본문(왼쪽 지금 바로 할 일 세 칸 + 오른쪽 이어서 하기 칸).
    총괄 12-19 홈 짜임 결정(앞 판 짜임으로 되돌림, 옆 칸 높이는 내용만큼). 길이는 px 만, 색은 app.css 토큰만 */
 .home>*+*{margin-top:var(--sp-5)}
 .home-none{color:var(--mute);font-size:var(--fs-m);padding:var(--sp-6) var(--sp-4);text-align:center;word-break:keep-all}
 .home-retry{margin-top:var(--sp-3)}
 .hm-day{font-size:var(--fs-m);font-weight:600;color:var(--mute)}
 
-/* 현황(어떻게 되어 가는가): 진행 판·할 일에 없는 수만(view.ts) */
-.hm-sec .kpis{margin:0}
-/* 현황 칸 안의 숫자 카드: 테두리 대신 옅은 면(카드 안의 카드처럼 겹쳐 보이지 않게) */
-.hm-sec .kpis .kpi{margin-bottom:var(--sp-3);background:var(--bg);border-color:transparent}
-.hm-sec .kpis .kpi.link:hover{background:var(--brand-soft);border-color:transparent}
-.hm-sec>.cb{padding-bottom:var(--sp-1)}
 
 /* 지금 바로 할 일: 묶음 수에 맞춘 단(1 · 2 · 3, 넷은 2 — view.ts) · 묶음 = 제목 + 건수 · 줄(최대 5, 한 줄 44px) · 모두 보기 */
 .ht-sum{font-size:var(--fs-m);font-weight:600;color:var(--mute)}
@@ -34,7 +28,6 @@
 
 /* 본문(총괄 12-19 홈 짜임): 왼쪽 할 일 묶음 세 칸 + 오른쪽 '이어서 하기' 좁은 칸(높이는 내용만큼). 1099 아래 한 줄, 할 일 먼저 */
 .hm-body{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--sp-5);align-items:start}
-.hm-body.two{grid-template-columns:minmax(0,1fr) calc(var(--sp-7) * 6)}
 @media (max-width:1099px){.hm-body.two{grid-template-columns:minmax(0,1fr)}}
 /* 이어서 하기 칸: 흰 카드 하나 · 머리 + 줄(고친 것 이름 → 한 일·때 → 열기) */
 .home-recent{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-l);padding:var(--sp-3) var(--sp-4)}
@@ -43,7 +36,6 @@
 .hr-list li+li{border-top:1px solid var(--line2)}
 .hr-list a{min-height:36px}
 .hr-did{font-size:var(--fs-s);color:var(--mute);min-width:0}
-.home-recent>.note{display:block;padding-top:var(--sp-2)}
 
 /* 내 계정 메뉴(.me .pop) 안의 내 권한. 창은 화면 밖으로 나가지 않게(390px 포함) 넓이·높이를 화면에 맞춘다 */
 .top .me .pop{width:300px;max-width:calc(100vw - 20px);max-height:calc(100vh - 120px);overflow-y:auto;box-sizing:border-box}
@@ -62,12 +54,12 @@
 
 /* 현황(보기만): 할 일 아래 둘째 머리 — 위 묶음과 줄로 가름(H3) */
 .home-todo .ht-view{border-top:1px solid var(--line2)}
-/* 진행 판(할 일 위 한 줄 · view.ts progPart): 판 넷을 한 줄로(1100 아래 2열, 767 아래 1열). 이름표 → 큰 수 / 전체 · % → 가는 막대(4px) → 덧글.
+/* 진행 판(할 일 위 한 줄 · view.ts progPart): 판 셋 + 재원 학생 한 줄(1100 아래 2열). 이름표 → 큰 수 / 전체 · % → 가는 막대(4px) → 덧글.
    막대 색은 남색 하나(재원 학생은 센터별 조각을 옅은 남색 띠 위에 2px 틈으로) */
-.hm-prog{display:grid;grid-template-columns:repeat(var(--pc,3),minmax(0,1fr));gap:var(--sp-4)}
-.hm-prog.c1{--pc:1} .hm-prog.c2{--pc:2} .hm-prog.c4{--pc:4}
-@media (max-width:1099px){.hm-prog.c4{--pc:2}}
-@media (max-width:767px){.hm-prog{gap:var(--sp-3)}}
+.hm-prog{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-4)}
+a.pg{text-decoration:none} a.pg:hover{background:var(--tr-hover)} /* 수 하나 판은 그 화면으로 가는 링크(전 현황 카드와 같음) */
+.hm-prog .pg>.pg-s{margin-top:auto} /* 덧글은 판 아래 끝(막대 없는 수 하나 판과 줄이 맞게) */
+@media (max-width:767px){.hm-prog{gap:var(--sp-3);grid-auto-rows:auto}} /* 좁은 폭은 줄마다 높이(모든 줄을 가장 높은 줄에 맞추면 할 일 첫 묶음이 첫 화면 밖 — 051252 새4) */
 .pg{display:flex;flex-direction:column;gap:var(--sp-2);padding:var(--sp-4);background:var(--panel);border:1px solid var(--line);border-radius:var(--r-l);color:var(--ink);min-width:0}
 .pg-k{font-size:var(--fs-s);font-weight:600;color:var(--mute)}
 .pg-v{display:flex;align-items:baseline;gap:var(--sp-1)}
@@ -94,6 +86,10 @@
 .ht-n b{font-size:var(--fs-xl);font-weight:700;color:var(--head);margin-right:var(--sp-hair)}
 .pg{background:var(--panel);border:1px solid var(--line)}
 .home-todo>.home-none{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-l)}
+.home-todo>.home-none.cb{padding:var(--sp-6) var(--sp-4)} /* 할 일 묶음 칸(.cb 여백 0)보다 앞서 — 빈 안내가 가는 띠로 눌리던 것 */
+/* 할 일과 이어서 하기가 둘 다 빈 안내일 때만 두 상자 높이를 같게(총괄 판정 102516 8 — 약 4px 다름). 그 밖에는 흐름 단이라 내용 높이 */
+.hm-body.two:has(>.home-todo>.home-none):has(>.home-recent>.empty){align-items:stretch}
+.hm-body.two:has(>.home-recent>.empty)>.home-todo:has(>.home-none){display:flex;flex-direction:column} .hm-body.two>.home-todo>.home-none{flex:1 0 auto;display:flex;align-items:center;justify-content:center}
 /* 한 화면 높이(1707×960)에 다섯 묶음이 다 들어오게(총괄 12-19): 진행 판·묶음 안 여백을 줄임 */
 .home>*+*{margin-top:var(--sp-4)}
 .pg{padding:var(--sp-3) var(--sp-4);gap:var(--sp-1)}
@@ -107,18 +103,10 @@
    H2 이어서 하기 칸 위 끝 = 묶음 상자 위 끝(머리 '지금 바로 할 일'은 왼쪽 칸 위 따로 한 줄), 아래 끝 = 할 일 칸 아래 끝(같은 줄 높이, [더 보기]는 칸 맨 아래).
    H3 할 일 세 칸 아래 끝을 맞춤: 단마다 마지막 묶음 상자가 남은 높이를 채운다(빈 줄을 지어내지 않음 — 상자만 늘고 '모두 보기'가 상자 맨 아래) */
 .hm-body{gap:var(--sp-4)}
-.hm-body.two{align-items:stretch;column-gap:var(--sp-4);row-gap:0}
+.hm-body.two{align-items:start;column-gap:var(--sp-4);row-gap:0} /* 흐름 단(총괄 결정 msg_4cb28463b030 가): 할 일 · 이어서 하기 모두 내용 높이, 위 끝만 같음 */
 .hm-body.two>.home-recent{display:flex;flex-direction:column}
 .hm-body.two>.home-recent>.hr-more{margin-top:auto}
-@media (min-width:1100px){
-  .hm-prog.two{grid-template-columns:repeat(3,minmax(0,1fr)) calc(var(--sp-7) * 6)}
-  .hm-prog.two>.roster{grid-column:4}
-  .hm-body.two>.ht-head{grid-column:1;grid-row:1}
-  .hm-body.two>.home-todo{grid-column:1;grid-row:2}
-  .hm-body.two>.home-recent{grid-column:2;grid-row:2}
-}
-.ht-grid{align-items:stretch}
-.ht-col>.ht-g:last-child{flex:1 0 auto}
+.ht-grid{align-items:start} /* 단은 내용 높이(묶음 줄 수가 자료마다 달라 아래 끝은 다름 — 흐름 단 표지 data-flow) */
 /* H8 재원 학생 상자: 남색 바탕 흰 글자(요구 37번). 나머지 판은 같은 남색 계열의 옅은 바탕(테두리 없음) — 색이 따로 놀지 않게 */
 .pg{background:var(--kpi-tint);border-color:transparent}
 .pg.roster{background:var(--brand);color:var(--on-brand)}
@@ -148,3 +136,23 @@
 }
 /* 새3-2(5) 한 줄 짜임(1099 아래)에서 이어서 하기 상자 위 간격 = 할 일 묶음 상자 사이 간격(--sp-4) */
 @media (max-width:1099px){.hm-body.two>.home-recent{margin-top:var(--sp-4)}}
+/* 이어서 하기가 비면(총괄 결정 msg_b381a217f346): 칸은 그 자리에 두고 제목 + 안내 한 줄, 상자는 내용 높이만(공용 빈 상태 표시 .empty). 할 일도 비었으면 두 빈 상자는 같은 높이(위 91줄, 판정 102516 8) */
+.home-recent>.empty{padding:var(--sp-2) 0 0;font-size:var(--fs-s);text-align:left}
+/* ── 12칸 바탕 눈금(총괄 결정 msg_8957def742e7 · msg_be2c5afd2fa6, 1100 이상): 홈 본문의 모든 줄의 칸 경계는 12칸(사이 16px) 금 위에 놓인다 — 계정마다 칸 수가 1~6 이라 위아래 금을 똑같이 맞출 수 없어 기준을 하나로.
+   진행 줄: 6칸 = 3열 2줄(칸마다 4, 재원 학생 첫 줄 오른쪽) · 5칸 = 첫 줄 판 · 판 · 재원 학생(칸마다 4) + 둘째 줄 판 둘(칸마다 6) · 4칸 = 칸마다 3 · 3칸 = 칸마다 4 · 2칸 = 칸마다 6 ·
+   1칸 = 12(막대가 폭을 채우고 이름 왼쪽 · 수 오른쪽 끝). 아래 줄: 할 일 세 단 + 이어서 하기, 칸마다 3(할 일 9 안에서 세 단) */
+@media (min-width:1100px){
+  .hm-prog{grid-template-columns:repeat(12,minmax(0,1fr));grid-auto-rows:1fr}
+  .hm-prog>*{grid-column:span 4}
+  .hm-prog.n4>*{grid-column:span 3} .hm-prog.n2>*{grid-column:span 6} .hm-prog.n1>*{grid-column:1 / -1}
+  .hm-prog.n5>:nth-child(n+3){grid-column:span 6}
+  .hm-prog:is(.n6,.n5,.n3)>.roster{grid-column:9 / 13;grid-row:1}
+  .hm-prog.n4>.roster{grid-column:10 / 13;grid-row:1}
+  .hm-prog.n2>.roster{grid-column:7 / 13;grid-row:1}
+  .hm-prog.n1>.pg{flex-flow:row wrap;align-items:baseline;column-gap:var(--sp-4)} /* 판 안을 격자로 두지 않음(판 안 칸이 줄 금으로 읽힘) */
+  .hm-prog.n1>.pg>*{flex:1 0 100%} .hm-prog.n1>.pg>.pg-k{flex:1 1 auto;order:-2} .hm-prog.n1>.pg>.pg-v{flex:0 0 auto;order:-1}
+  .hm-body.two{grid-template-columns:repeat(12,minmax(0,1fr))}
+  .hm-body.two>.ht-head{grid-column:1 / 10;grid-row:1}
+  .hm-body.two>.home-todo{grid-column:1 / 10;grid-row:2}
+  .hm-body.two>.home-recent{grid-column:10 / 13;grid-row:2}
+}

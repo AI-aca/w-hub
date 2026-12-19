@@ -37,14 +37,10 @@ export function yearSel(app: App): TemplateResult {
         ${all.map((o) => html`<option value=${o.y} ?selected=${L.year === o.y}>${o.y}학년도 입시</option>`)}
       </select>`;
 }
-/** 좁은 화면(767px 이하)에서는 왼쪽 칸이 접히므로 학년도를 조건 줄 맨 앞에 둔다 */
+/** 좁은 화면(767px 이하) — 한 학년도만 보는 화면의 조건 줄 앞 글(oneYearLead). 목록 화면의 학년도는 접은 조건 줄 안(view.ts cond first) */
 const narrowMq = typeof matchMedia === "function" ? matchMedia("(max-width:767px)") : null;
 let narrowApp: App | null = null;
 narrowMq?.addEventListener("change", () => narrowApp?.redraw());
-export function yearLead(app: App): TemplateResult | undefined {
-  narrowApp = app;
-  return narrowMq?.matches ? cf(yearSel(app), "학년도") : undefined;
-}
 /** 한 학년도만 보는 화면의 조건 줄 앞: 지금 학년도 글(좁은 화면은 고르기 + '관리 중 전체'일 때만 글) */
 export function oneYearLead(app: App): TemplateResult {
   narrowApp = app;

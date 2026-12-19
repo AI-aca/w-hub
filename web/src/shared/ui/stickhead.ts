@@ -4,7 +4,7 @@
 //   옆 밀림(scrollLeft)을 표 상자와 맞춘다. 칸 폭은 진짜 머리 칸의 그려진 폭 그대로. 복제는 보이기만(aria-hidden · 눌리지 않음, body 바로 아래).
 //   넓은 화면은 표 상자 안에서 굴러 머리가 제자리에 붙으므로 띄우지 않는다.
 const narrow = typeof matchMedia === "function" ? matchMedia("(max-width:767px)") : null;
-let box: HTMLDivElement | null = null, inner: HTMLDivElement | null = null, from: HTMLElement | null = null, ask = 0;
+let box: HTMLDivElement | null = null, inner: HTMLDivElement | null = null, from: HTMLElement | null = null, sub: Element | null = null, ask = 0;
 
 /** 붙어 남는 줄의 아래 끝: main 위 끝, 붙어 있는(sticky 로 main 위 끝에 닿은) 시험 탭 줄 · 탭 줄이 있으면 그 아래 끝 */
 function lineOf(main: HTMLElement): number {
@@ -20,7 +20,7 @@ function lineOf(main: HTMLElement): number {
 
 function hide(): void {
   box?.remove();
-  box = inner = from = null;
+  box = inner = from = sub = null;
 }
 
 function build(wrap: HTMLElement, t: HTMLTableElement): void {
@@ -57,6 +57,15 @@ function update(): void {
   if (from !== wrap || !box?.isConnected) { hide(); build(wrap, wrap.querySelector<HTMLTableElement>(":scope>table")!); }
   const r = wrap.getBoundingClientRect();
   Object.assign(box!.style, { top: `${line}px`, left: `${r.left + wrap.clientLeft}px`, width: `${wrap.clientWidth}px` });
+  // 묶음 줄(tr.sub-h — 예 "가상고 14명")이 띄운 머리 밑으로 들어가면 그 줄도 띄운 머리 아래에 붙여 다 보이게(총괄 판정 102516 5 — 끝까지 굴린 390 에서
+  //   묶음 줄이 띄운 머리 아래로 반쯤 걸쳐 보임: 띄운 머리 128~198 · 묶음 줄 174~214). 지금 덩이의 마지막으로 가려진 묶음 줄 하나만
+  const ft = box!.querySelector("table")!, head = ft.tHead!.getBoundingClientRect().bottom;
+  const cur = [...wrap.querySelectorAll(":scope>table>tbody>tr.sub-h")].filter((tr) => tr.getBoundingClientRect().top < head - 1).pop() ?? null;
+  if (cur !== sub) {
+    sub = cur;
+    ft.tBodies[0]?.remove();
+    if (cur) { const tb = document.createElement("tbody"); tb.append(cur.cloneNode(true)); ft.append(tb); }
+  }
   inner!.scrollLeft = wrap.scrollLeft;
 }
 

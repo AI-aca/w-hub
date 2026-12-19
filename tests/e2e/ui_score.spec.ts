@@ -4,12 +4,12 @@
 //   작업공간 열쇠(ws.json)는 UI_SCORE_BASE(판 폴더들을 담는 폴더)에 둔다 — 판마다 새 폴더를 만들므로.
 //   더 재는 것(12-19): 없애라고 하신 이름(docs/ui-score/없앤이름.json)이 화면 글자에 있나 · 지우는 동작을 누르면 묻는가(묻고 나면 취소).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { loginAs, prepare } from "./fixtures";
 import { OWNER } from "./click_audit_seed";
-import { frameWs, oneCenter } from "./frame_seed";
+import { frameWs, homeKinds, oneCenter } from "./frame_seed";
 import { uiProbe } from "./ui_probe";
-import { uiProbe2 } from "./ui_probe2";
+import { stuckGap, uiProbe2 } from "./ui_probe2";
 
 const OUT = process.env.UI_SCORE_OUT ?? "";
 test.skip(!OUT, "UI_SCORE_OUT 이 있을 때만(npm run ui-score)");
@@ -19,8 +19,46 @@ const H: Record<number, number> = { 1707: 960, 390: 844, 1920: 1080, 1440: 900 }
 const PARTS: [string, string][] = [["주된 단추", "main .hrow .btn.pri"], ["보통 단추", "main .btn:not(.pri):not(.qc):not(:disabled)"], ["글 링크", "main :is(a.lnk, button.lnk)"],
   ["고르기", "main .cond select"], ["알약", "main .chip"], ["거름 알약", "main .qchips"], ["센터 표시", "main .hctr"], ["표 머리", "main table thead tr"], ["표 줄", "main table tbody tr:has(td + td + td)"],
   ["왼쪽 묶음", "aside.side .sgrp"]];
+// 센터 하나만 맡은 계정(UI_SCORE_ONE)에서 보이는 목록 표의 '센터' 칸 머리(총괄 msg_e5e7a4d3bfdf 2 — 센터가 하나면 칸마다 같은 이름이 되풀이됨)
+const CENTER_COL = `(() => [...document.querySelectorAll("main table thead th")].filter((th) => th.textContent.trim() === "센터" && th.getClientRects().length).map((th) => { const t = th.closest("table"); return (t.getAttribute("aria-label") || t.className || "table") + " › 센터"; }))()`;
 const GONE: { name: string; where: "top" | "all"; re?: string }[] = JSON.parse(readFileSync("docs/ui-score/없앤이름.json", "utf8")).names;
 const SCREENS = (process.env.UI_SCORE_SCREENS ?? "home=A/home,record=A/record,naesin=A/naesin/input").split(",").map((s) => s.split("="));
+
+/** 머리 줄 단추 자리 차례(총괄 판정 102516 2 — 같은 화면 · 같은 폭에서 계정이 달라도 같아야 함): 머리 줄(.hrow)의 제목 · 센터 · 저장 표시 · 단추를
+ *  줄(세로 가운데 8px 안)마다 왼쪽부터 적는다. 예 "제목 센터 저장 표시 / 바뀐 내역 + 줄 추가" */
+const HEAD_SIG = `(() => { const h = document.querySelector("main .head .hrow"); if (!h) return "";
+  const parts = []; for (const e of h.querySelectorAll(".title, .hctr, .hsave, .hacts :is(button, a), .btn.pri, :scope > a")) {
+    const r = e.getBoundingClientRect(); if (!r.width || !r.height) continue;
+    const name = e.matches(".title") ? "제목" : e.matches(".hctr") ? "센터" : e.matches(".hsave") ? "저장 표시" : (e.textContent || "").trim().replace(/\\s+/g, " ");
+    parts.push({ t: r.top + r.height / 2, l: r.left, name }); }
+  parts.sort((a, b) => a.t - b.t || a.l - b.l); const rows = [];
+  for (const x of parts) { const row = rows.find((r) => Math.abs(r.t - x.t) <= 8); if (row) row.items.push(x); else rows.push({ t: x.t, items: [x] }); }
+  return rows.map((r) => r.items.sort((a, b) => a.l - b.l).map((x) => x.name).join(" ")).join(" / "); })()`;
+
+/** 접은 왼쪽 목록의 이름 조건(총괄 결정 msg_4cb28463b030, 규칙바꾼기록 20): 접은 목록 안의 줄 · 펼치기 단추에 한해 셋을 모두 갖추면 이름 있는 것으로 본다 —
+ *  ① title 과 aria-label 이 같고 줄은 펼친 모습의 글자(.tx)와도 같음 ② 올리면 그 이름이 뜸(.minitip) ③ 한 목록 안 줄의 그림이 서로 다름.
+ *  갖춘 것에만 data-uiscore-mini 를 붙여 잼(ui_probe 글자 없는 누르는 것에서 뺌). 줄마다 올린 모습을 찍는다 */
+async function miniNames(page: Page, hoverShot: string): Promise<{ sel: string; ok: boolean; why: string }[]> {
+  const items = page.locator("aside.side.mini :is(a.item.nav, button.tog)");
+  const out: { sel: string; ok: boolean; why: string; icon: string; i: number }[] = [];
+  for (let i = 0; i < await items.count(); i++) {
+    const el = items.nth(i);
+    if (!(await el.isVisible())) continue;
+    const v = await el.evaluate((e) => ({ tog: e.matches("button.tog"), title: e.getAttribute("title") ?? "", aria: e.getAttribute("aria-label") ?? "",
+      tx: (e.querySelector(".tx")?.textContent ?? "").trim(), icon: e.querySelector("svg")?.innerHTML ?? "", sel: `${e.tagName.toLowerCase()}.${[...e.classList].join(".")} "${e.getAttribute("aria-label") ?? ""}"` }));
+    await el.hover();
+    await page.waitForTimeout(150);
+    const tip = await page.locator(".minitip:not([hidden])").first().innerText().catch(() => "");
+    // 올린 모습: 첫 줄(펼치기 단추 말고)은 hoverShot, 나머지(줄 · 아래 칸 톱니 · 펼치기 단추)는 -n 붙여 모두(총괄 판정 msg_e5e7a4d3bfdf 1 · 5 — 맨 위 · 맨 아래 말풍선이 잘리지 않는지)
+    await page.screenshot({ path: !v.tog && !out.some((o) => o.icon) ? hoverShot : hoverShot.replace(/\.png$/, `-${i}.png`) });
+    const why = [!v.aria || v.title !== v.aria ? "title · aria-label 다름" : "", !v.tog && v.tx !== v.aria ? "펼친 글자와 다름" : "", tip.trim() !== v.aria ? "올려도 이름 안 뜸" : ""].filter(Boolean).join(" · ");
+    out.push({ sel: v.sel, ok: !why, why, icon: v.tog ? "" : v.icon, i });
+  }
+  for (const o of out) if (o.icon && out.filter((x) => x.icon === o.icon).length > 1) { o.ok = false; o.why = [o.why, "같은 그림 되풀이"].filter(Boolean).join(" · "); }
+  for (const o of out) if (o.ok) await items.nth(o.i).evaluate((e) => e.setAttribute("data-uiscore-mini", "1"));
+  await page.mouse.move(-10, -10);
+  return out.map(({ sel, ok, why }) => ({ sel, ok, why }));
+}
 
 test("화면 점수표 측정", async ({ page, request }) => {
   mkdirSync(OUT, { recursive: true });
@@ -49,8 +87,9 @@ test("화면 점수표 측정", async ({ page, request }) => {
       //   본문이 굴러가는 곳 = .content(보통) 또는 main 전체(좁은 화면에서 쪽 전체가 굴러가는 화면 — 홈 390, 총괄 12-19 M3)
       const roll = () => [...document.querySelectorAll<HTMLElement>("main.main .content, main.main")].find((m) => m.scrollHeight > m.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(m).overflowY));
       const down = await page.evaluate(`(() => { const m = (${roll})(); if (!m) return false; m.scrollTop = m.scrollHeight; return true; })()`) === true;
-      if (down) { await page.waitForTimeout(300); await page.screenshot({ path: `${OUT}/shots/${name}-${w}-end.png` }); await page.evaluate(`(${roll})()?.scrollTo(0, 0)`); await page.waitForTimeout(300); }
-      const probe = { ...await page.evaluate(uiProbe), ...await page.evaluate(uiProbe2) }; // 둘째 묶음(ui_probe2 — 총괄 12-19 H1~P6)
+      let gap: unknown[] = []; // 끝 사진 상태에서 붙은 줄 위 틈(총괄 판정 msg_61bd3f17c784 2 — 굴리지 않는 화면은 빈 목록)
+      if (down) { await page.waitForTimeout(300); await page.screenshot({ path: `${OUT}/shots/${name}-${w}-end.png` }); gap = await page.evaluate(stuckGap); await page.evaluate(`(${roll})()?.scrollTo(0, 0)`); await page.waitForTimeout(300); }
+      const probe = { ...await page.evaluate(uiProbe), ...await page.evaluate(uiProbe2), stuckGap: gap }; // 둘째 묶음(ui_probe2 — 총괄 12-19 H1~P6)
       // 안내류 단추(안내·도움·사용법)가 여는 것: 눌러서 열린 창의 제목(또는 바뀐 주소)을 적고 닫는다 — 글자만 다른 같은 기능을 찾음(B)
       const helps: { zone: string; text: string; opens: string }[] = [];
       const hs = page.locator("header.top :is(a,button), aside.side :is(a,button), main .head :is(a,button)").filter({ hasText: /안내|도움|사용법/ });
@@ -126,11 +165,15 @@ test("화면 점수표 측정", async ({ page, request }) => {
         await page.waitForTimeout(400);
         await page.mouse.move(-10, -10);
         await page.screenshot({ path: `${OUT}/shots/${name}-${w}-fold.png` });
+        const miniNamed = await miniNames(page, `${OUT}/shots/${name}-${w}-fold-hover.png`);
+        // 접은 모습도 잰다(총괄 판정 msg_2925fc00eb13 1 — 접은 생기부 표 오른쪽 빈 폭을 점수가 못 봄): 같은 화면의 다른 한 판 "이름~접음"
+        raw[`${name}~접음@${w}`] = { ...await page.evaluate(uiProbe), ...await page.evaluate(uiProbe2), stuckGap: [], helps, shot: `${OUT}/shots/${name}-${w}-fold.png`, route: rest.join("/"), forbidden, delAsk, miniNamed, centerCol: process.env.UI_SCORE_ONE ? await page.evaluate(CENTER_COL) : [] };
+        await page.evaluate(() => { for (const e of document.querySelectorAll("[data-uiscore-mini]")) e.removeAttribute("data-uiscore-mini"); });
         await page.locator("aside.side button.tog").first().click();
         await page.waitForTimeout(400);
         await page.mouse.move(-10, -10);
       }
-      raw[`${name}@${w}`] = { ...probe, helps, shot, route: rest.join("/"), forbidden, delAsk };
+      raw[`${name}@${w}`] = { ...probe, helps, shot, route: rest.join("/"), forbidden, delAsk, headSig: await page.evaluate(HEAD_SIG), centerCol: process.env.UI_SCORE_ONE ? await page.evaluate(CENTER_COL) : [] };
     }
   }
   writeFileSync(`${OUT}/raw.json`, JSON.stringify(raw, null, 1));
@@ -146,4 +189,49 @@ test("화면 점수표 측정", async ({ page, request }) => {
     await page.setContent(doc);
     await page.screenshot({ path: `${OUT}/compare-${w}.png`, fullPage: true });
   }
+});
+
+// 계정 종류별 홈(총괄 결정 msg_be2c5afd2fa6 6 — 진행 줄 칸 수 6~1): UI_SCORE_KINDS=1 일 때만. 그 권한의 가상 계정(frame_seed homeKinds)으로 들어가 홈 1707 을 재고 찍어
+//   같은 판(raw.json)에 "home~종류@1707" 로 더한다. 앞 시험이 raw.json 을 쓴 뒤에 돈다
+test("계정 종류별 홈", async ({ browser, request }) => {
+  test.setTimeout(10 * 60_000);
+  test.skip(!process.env.UI_SCORE_KINDS, "UI_SCORE_KINDS 가 있을 때만");
+  const ws = JSON.parse(readFileSync(`${process.env.UI_SCORE_BASE ?? OUT}/ws.json`, "utf8")); // 앞 시험이 넣은 자료 그대로(다시 넣지 않음)
+  const raw = JSON.parse(readFileSync(`${OUT}/raw.json`, "utf8"));
+  for (const k of await homeKinds(request, ws)) {
+    const ctx = await browser.newContext({ viewport: { width: 1707, height: 960 } }), page = await ctx.newPage();
+    await prepare(page);
+    await page.goto("/");
+    await loginAs(page, k.email, k.name);
+    await expect(page.getByRole("navigation", { name: "메뉴" })).toBeVisible();
+    await page.goto(`/#/${ws[k.ws]}/home`);
+    await expect(page.locator("main.main .loading, main.main[aria-busy=true]")).toHaveCount(0, { timeout: 20_000 }).catch(() => {});
+    await page.waitForTimeout(1500);
+    await page.mouse.move(-10, -10);
+    const shot = `${OUT}/shots/home~${k.tag}-1707.png`;
+    await page.screenshot({ path: shot });
+    const seen = { all: await page.locator("body").innerText(), top: await page.locator("header.top").innerText().catch(() => "") };
+    const forbidden = GONE.filter((g) => (g.re ? new RegExp(g.re, "u").test(seen[g.where]) : seen[g.where].includes(g.name))).map((g) => g.name);
+    raw[`home~${k.tag}@1707`] = { ...await page.evaluate(uiProbe), ...await page.evaluate(uiProbe2), stuckGap: [], helps: [], shot, route: "home", forbidden, delAsk: null };
+    await ctx.close();
+  }
+  // 한 센터 계정의 머리 줄 차례(총괄 판정 102516 2): 같은 화면 · 같은 폭을 그 계정으로 열어 headSig 만 적는다(원장 판 줄의 headSigOne)
+  const one = await oneCenter(request, ws.A as string), ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } }), page = await ctx.newPage();
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, one.email, one.name);
+  await expect(page.getByRole("navigation", { name: "메뉴" })).toBeVisible();
+  for (const w of WIDTHS) {
+    await page.setViewportSize({ width: w, height: H[w] ?? 900 });
+    for (const [name, tail] of SCREENS) {
+      const [k, ...rest] = tail.split("/");
+      if (!raw[`${name}@${w}`]) continue;
+      await page.goto(`/#/${ws[k]}/${rest.join("/")}`);
+      await page.waitForFunction(() => !document.querySelector("main.main[data-net], main.main[aria-busy=true], .net-bar, main.main .loading"), null, { timeout: 20_000 }).catch(() => {});
+      await page.waitForTimeout(700);
+      raw[`${name}@${w}`].headSigOne = await page.evaluate(HEAD_SIG);
+    }
+  }
+  await ctx.close();
+  writeFileSync(`${OUT}/raw.json`, JSON.stringify(raw, null, 1));
 });

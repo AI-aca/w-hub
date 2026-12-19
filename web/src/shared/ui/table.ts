@@ -16,6 +16,8 @@ export interface Col<T> {
   fit?: boolean;
   /** 줄의 할 일 칸(단추·링크): 내용 폭으로 표 오른쪽 끝에 붙고 왼쪽 맞춤 — 줄마다 단추 시작 자리가 같다 */
   act?: boolean;
+  /** 센터 칸: 볼 수 있는 센터가 하나뿐인 계정에서는 그리지 않는다(soleCenter — 항목 117 총괄 msg_e5e7a4d3bfdf 2) */
+  center?: boolean;
 }
 export interface TableState { sort: string; desc: boolean }
 
@@ -30,6 +32,12 @@ export function sortRows<T>(rows: T[], cols: Col<T>[], st: TableState): T[] {
     })
     : rows;
 }
+
+// 볼 수 있는 센터가 하나뿐인 계정인가(화면을 그릴 때마다 main.ts 가 정함). 목록 표의 센터 칸은 이 값 하나로 빼고 그린다 —
+// 열 정의(Col.center)로 그리는 표는 table() 이, 표를 손으로 그리는 곳은 soleCenter() 를 물어 센터 칸을 뺀다
+let sole = false;
+export const setSoleCenter = (v: boolean): void => { sole = v; };
+export const soleCenter = (): boolean => sole;
 
 const narrowMq = typeof matchMedia === "function" ? matchMedia("(max-width:767px)") : null;
 let narrowRedraw: (() => void) | null = null;
@@ -46,7 +54,7 @@ function narrowOrder<T>(cols: Col<T>[], keys: string[] | undefined, redraw: () =
 }
 
 export function table<T>(rows: T[], allCols: Col<T>[], st: TableState, opt: { onRow?: (r: T) => void; redraw: () => void; empty?: string; narrow?: string[]; wide?: boolean; label?: string }): TemplateResult {
-  const cols = narrowOrder(allCols, opt.narrow, opt.redraw);
+  const cols = narrowOrder(sole ? allCols.filter((c) => !c.center) : allCols, opt.narrow, opt.redraw);
   const sorted = sortRows(rows, cols, st);
   const click = (k: string) => { st.desc = st.sort === k ? !st.desc : false; st.sort = k; opt.redraw(); };
   // 표 상자(.tbox): 좁은 화면에서 이 상자 안에서만 옆으로 밀린다(화면_기준 4-3)

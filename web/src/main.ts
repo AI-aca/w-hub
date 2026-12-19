@@ -13,8 +13,10 @@ import type { MeResp } from "./shared/core/types";
 import { errMsg, holdToasts, reloadPage, replayToasts, stopLoops, toast } from "./shared/ui/ui";
 import { initNet, quietly } from "./shared/ui/net";
 import { watchStickHeads } from "./shared/ui/stickhead";
+import { watchMiniTip } from "./shell/minitip";
 import type { App, View } from "./shell/app";
-import { can } from "./shell/app";
+import { can, seenCenters } from "./shell/app";
+import { setSoleCenter } from "./shared/ui/table";
 import { stuSlot, visibleStudents } from "./shell/stuslot";
 import { studentSheet } from "./shell/studentreg";
 import { renderGate } from "./shell/gate";
@@ -143,6 +145,8 @@ function drawNow(): void {
   app.ws = r.ws; app.route = r; setCurrentWs(r.ws);
   document.body.classList.toggle("yonsei", r.ws === "yonsei");
   applyIcon(r.ws);
+  // 목록 표의 센터 칸(shared/ui/table.ts): 이 화면 메뉴의 영역에서 볼 수 있는 센터가 하나뿐이면 빼고 그린다(학생 한 명 화면은 학생 영역)
+  setSoleCenter(seenCenters(app, one ? ["students"] : MENUS.find((m) => m.key === r.menu)?.areas ?? []) === 1);
   const allowed = visibleMenus(app).map((m) => m.key);
   // 못 여는 메뉴(권한 없음·없는 주소·준비 중)는 홈으로 말없이 보내지 않고 까닭과 갈 곳을 보인다(품질 97 재검수 X-2)
   // 학생 한 명 화면은 학생 권한으로 연다 — 볼 수 없는 메뉴의 탭 주소(옛 주소를 바꿔 적은 것 등)는 그 탭 자리에 '볼 수 없음' 안내(students/detail.ts)
@@ -210,6 +214,7 @@ async function boot(): Promise<void> {
   window.addEventListener("hashchange", draw);
   document.addEventListener("click", sheetClick);
   watchStickHeads(); // 좁은 화면에서 쪽을 굴리면 표 머리 줄이 위에 따라옴(항목 117 총괄 051252 고침 8)
+  watchMiniTip(); // 접은 왼쪽 목록 아이콘에 올리면 이름을 띄움(shell/minitip.ts)
   watchMore(); // 가로로 넘치는 줄의 '더 있음' 표시(탭 줄 밖 단추 묶음·표 상자도, 117 2절 표 25~28)
   // 로고(로그인 없이 받음): 바뀌면 지금 화면을 다시 그린다 — 로그인 화면이면 로그인 화면을, 들어온 뒤면 위 띠를
   onBrand(() => { if (app) draw(); else if (lastGate) { gateKey = ""; gate(lastGate); } });

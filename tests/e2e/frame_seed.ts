@@ -68,8 +68,35 @@ export async function frameWs(request: APIRequestContext, out: string): Promise<
     ws = { A: n.wsA, B: n.wsB };
     writeFileSync(`${out}/ws.json`, JSON.stringify(ws));
   } else ws = JSON.parse(readFileSync(`${out}/ws.json`, "utf8"));
-  if (process.env.FRAME_ADM) seedRecordList(ws.A as string);
+  if (process.env.FRAME_ADM) { seedRecordList(ws.A as string); seedBNums(ws.B as string); }
   return ws;
+}
+
+/** 작업공간 B 홈 판의 수가 서로 겹치지 않게(총괄 결정 msg_be2c5afd2fa6 5 — 3/3줄 · 0/3명 · 3명이 같은 수로 잡힘): 재원 학생 2명 더(5명) ·
+ *  그 가운데 1명의 내신 줄 더(4/4줄) · 입시 학생 3명 가운데 2명만 생기부 진단(2/3명 — 4/4줄 100% 와 겹치지 않게) ·
+ *  기출 분석 5건 더(6건 — 남은 1명과 겹치지 않게). 한 번만 넣는다 */
+function seedBNums(wsB: string): void {
+  sql(`do $$ declare c int; e bigint; sc bigint; g text; begin
+    if exists (select 1 from people.students where name like '가상B더함%') then return; end if;
+    select min(id) into c from org.centers where workspace_id = '${wsB}';
+    insert into people.students (workspace_id, name, center_id, school_name, entry_year)
+      select '${wsB}', '가상B더함' || n, c, '가상중학교', extract(year from now())::int - 1 from generate_series(1, 2) n;
+    select a.assessment_id, a.school_id, a.grade_at into e, sc, g from assess.attempts a join people.students s on s.id = a.student_id where s.workspace_id = '${wsB}' limit 1;
+    insert into assess.attempts (assessment_id, student_id, center_id, school_id, grade_at, score, status, teacher_name, updated_by)
+      select e, s.id, c, sc, g, 77, '정상', '담당B', 'owner@test.kr' from people.students s where s.name = '가상B더함1';
+    insert into admission.record_files (student_id, stage, file_name, parsed_text, parsed_at, uploaded_by, uploaded_at)
+      select distinct t.student_id, 'A', '가상 생기부.pdf', '가상 생기부 글자', now(), 'owner@test.kr', now() - interval '2 days'
+      from people.student_tracks t join people.students s on s.id = t.student_id where s.workspace_id = '${wsB}';
+    insert into admission.diagnoses (student_id, record_file_id, stage, total, gate_status, model, created_by, created_by_role, created_at)
+      select f.student_id, f.id, f.stage, 270, 'pass', 'test-model', 'owner@test.kr', 'admin', f.uploaded_at + interval '5 minutes'
+      from admission.record_files f join people.students s on s.id = f.student_id where s.workspace_id = '${wsB}'
+        and f.student_id::text > (select min(f2.student_id::text) from admission.record_files f2 join people.students s2 on s2.id = f2.student_id where s2.workspace_id = '${wsB}');
+    insert into exam_analysis.papers (workspace_id, school_id, school_year, subject, grade, semester, period, created_by, updated_by)
+      select p.workspace_id, p.school_id, p.school_year, p.subject, k.g, k.s, k.p, 'owner@test.kr', 'owner@test.kr'
+      from (select * from exam_analysis.papers where workspace_id = '${wsB}' order by school_year desc, id limit 1) p
+      cross join (values (1, 1, '중간'), (1, 1, '기말'), (1, 2, '중간'), (1, 2, '기말'), (2, 1, '중간'), (2, 1, '기말')) k(g, s, p)
+      where (k.g, k.s, k.p) <> (p.grade, p.semester, p.period) limit 5;
+  end $$`);
 }
 
 /** 센터 하나만 맡은 가상 계정(작업공간 A 모든 영역 관리, 첫 센터만) — 센터 표시가 이름만인 모양 */
@@ -82,4 +109,24 @@ export async function oneCenter(request: APIRequestContext, wsA: string): Promis
   await call(request, owner, "userSave", { email: one.email, status: "approved",
     memberships: (me.areas as J[]).filter((a) => a.workspace_id === wsA).map((a) => ({ workspace_id: wsA, area: a.area, role: "admin", center_ids: [c1] })) });
   return one;
+}
+
+/** 계정 종류별 홈(총괄 결정 msg_be2c5afd2fa6 6): 진행 줄 칸 수(판 + 재원 학생)가 6~1 인 가상 계정. 원장(6 · 작업공간 B 5)은 있는 계정, 나머지는 영역만 골라 새로 만든다(관리 권한, 센터 제한 없음) */
+export async function homeKinds(request: APIRequestContext, ws: J): Promise<{ tag: string; email: string; name: string; ws: "A" | "B" }[]> {
+  const owner = await token(request, OWNER.email, OWNER.name);
+  const kinds: [string, "A" | "B", string[]][] = [
+    ["5칸-센터관리자-입시닫힘", "A", ["students", "scores_mock", "scores_naesin", "scores_weekly", "class", "analysis"]],
+    ["4칸-내신모의고사", "A", ["students", "scores_mock", "scores_naesin", "analysis"]],
+    ["3칸-B강사", "B", ["students", "scores_naesin", "analysis"]],
+    ["2칸-담당강사", "A", ["students", "scores_weekly", "class"]],
+    ["1칸-내신만", "A", ["scores_naesin"]],
+  ];
+  const out: { tag: string; email: string; name: string; ws: "A" | "B" }[] = [{ tag: "6칸-원장", ...OWNER, ws: "A" }, { tag: "5칸-B원장", ...OWNER, ws: "B" }];
+  for (const [i, [tag, w, areas]] of kinds.entries()) {
+    const k = { email: `kind${i + 1}@test.kr`, name: `가상종류${i + 1}` };
+    await token(request, k.email, k.name);
+    await call(request, owner, "userSave", { email: k.email, status: "approved", memberships: areas.map((area) => ({ workspace_id: ws[w], area, role: "admin", center_ids: null })) });
+    out.push({ tag, ...k, ws: w });
+  }
+  return out;
 }

@@ -142,7 +142,7 @@ test("작업공간 A 생기부 목록: 파일만 있고 진단 전 = 주된 [진
   await expect(card.getByRole("button", { name: "다시 올리기" })).not.toHaveClass(/\bpri\b/); // 학생 화면 머리(student.ts — 이름은 그 파일 담당이 고침)
 });
 
-test("작업공간 A: 390 에서는 입시 학년도가 조건 줄 맨 앞(검수 Rv162 ③) · 지원·합격 '과학고 지원' 칩 옆 짧은 글(⑧)", async ({ page }) => {
+test("작업공간 A: 390 에서는 입시 학년도가 접은 조건 줄 안 · 요약에 고른 학년도(총괄 판정 msg_2925fc00eb13 2 — 앞: 조건 줄 맨 앞 따로 한 줄, 검수 Rv162 ③) · 지원·합격 '과학고 지원' 칩 옆 짧은 글(⑧)", async ({ page }) => {
   await prepare(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
@@ -154,11 +154,11 @@ test("작업공간 A: 390 에서는 입시 학년도가 조건 줄 맨 앞(검�
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/#/weiz/record");
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
-  const lead = page.locator(".cond .cond-lead").getByLabel("입시 학년도", { exact: true });
-  await expect(lead).toBeVisible();
-  await expect(lead).toHaveValue("2028");
-  const [l, s] = await Promise.all([page.locator(".cond .cond-lead").boundingBox(), page.locator(".cond .cond-sum").boundingBox()]);
-  expect(l!.y <= s!.y && (l!.y < s!.y || l!.x < s!.x), "학년도가 요약 줄 앞").toBe(true);
+  // 앞 값: 학년도 고르기가 .cond-lead(접지 않는 첫 칸)에 따로 보임. 새 값: 접은 줄 안(.cond-f) — 요약 글에 "2028학년도 입시". 까닭: 내신 390 과 같은 꼴(같은 것은 같은 모양)
+  await expect(page.locator(".cond .cond-lead")).toHaveCount(0);
+  await expect(page.locator(".cond .cond-v")).toContainText("2028학년도 입시");
+  await page.locator(".cond .cond-sum").click();
+  await expect(page.locator(".cond .cond-f").getByLabel("입시 학년도", { exact: true })).toHaveValue("2028");
 });
 
 test("작업공간 A [생기부 보기] 큰 창: 원본 PDF 를 창 안에 쪽마다 그린다(pdf.js) · 새 창 링크(앞 검수 지적 10 — 저장소는 가짜 응답)", async ({ page }) => {

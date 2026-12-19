@@ -1,5 +1,5 @@
 // 홈(첫 화면, 항목 117 공용 틀의 대시보드): 서버 조회 하나(homeData, docs/홈화면_조회.md)로 한 화면에 '어떻게 되어 가는가'와 '지금 무엇을 할까'를 읽힌다.
-//   ① 현황 — 숫자 카드(최대 4개, 공용 kpiGrid)마다 상태 알약(처리할 것 n · 없음) ② 지금 할 일 — 묶음마다 처음 5줄(칸 높이를 맞춰 상자에 빈 곳이 생기면 8줄까지) + 모두 보기, 묶음 수에 맞춘 격자(빈 칸 없이)
+//   ① 진행 판 줄 — 진행 판 · 수 하나 판(할 일이 아닌 숫자 카드) · 재원 학생, 칸 수 고정 ② 지금 할 일 — 묶음마다 처음 5줄(칸 높이를 맞춰 상자에 빈 곳이 생기면 8줄까지) + 모두 보기, 묶음 수에 맞춘 격자(빈 칸 없이)
 //   ③ 이어서 하기(최근 내가 고친 것, 오른쪽 좁은 칸 — 할 일 칸 높이에 들어가는 만큼).
 //   짜임(항목 117 총괄 12-19 홈 짜임 결정): 진행 판 한 줄 → 본문 = 왼쪽 할 일 묶음 세 칸 + 오른쪽 '이어서 하기' 칸. 1707 한 화면에 다섯 묶음이 다 보이게(줄 높이를 줄임).
 // 어느 카드·할 일을 보일지는 서버가 권한·열림으로 정해 준다(화면은 고르지 않는다). 보이는 차례는 갈 곳 메뉴의 위 띠 차례(menu.ts 한 곳 — 뼈대 확정 1절),
@@ -8,7 +8,6 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { menuRank } from "../../shared/core/menu";
-import { kpiGrid } from "../../shared/ui/kpi";
 import { dt, hm, mdw, ymd } from "../../shared/ui/ui";
 import { type App, can, centersOf, type View } from "../../shell/app";
 import { centerPick, head, visibleMenus } from "../../shell/layout";
@@ -59,10 +58,7 @@ function nextFits(box: Element, more: string): boolean {
 function fillRoom(): void {
   if (!R.app || T.pass >= 12 || (R.fit === null && document.querySelector(".hm-body.two>.home-recent .hr-list>li"))) return;
   let grew = false;
-  for (const g of document.querySelectorAll<HTMLElement>(".home .ht-col>.ht-g:last-child")) {
-    const k = g.dataset.key ?? "";
-    if (k && nextFits(g, ":scope>.ht-more")) { T.more[k] = (T.more[k] ?? 0) + 1; grew = true; }
-  }
+  // 할 일 묶음은 흐름 단(내용 높이 — 총괄 결정 msg_4cb28463b030 가)이라 늘어난 빈 곳이 없어 채우지 않는다. 이어서 하기만
   const card = document.querySelector<HTMLElement>(".hm-body.two>.home-recent");
   if (card && R.fit !== null && !R.open && nextFits(card, ".hr-more")) { R.fit++; grew = true; }
   if (grew) { T.pass++; R.app.redraw(); } // 늘었을 때만 셈(그 밖의 다시 그림 — 읽는 중 · 글꼴 — 이 횟수를 먹어 다 그려진 뒤에 못 재던 것)
@@ -88,14 +84,18 @@ function load(app: App): void {
 }
 /** 홈에 다시 들어올 때마다 새로 받는다(다른 화면에서 고친 숫자가 바로 보이게, main.ts). 보낸 요청의 응답은 버린다 */
 export const resetHome = (): void => { Object.assign(H, { ws: "", data: null, err: "", busy: "", seq: H.seq + 1 }); Object.assign(R, { fit: null, open: false }); };
-/** 제목 옆 센터 표시(다른 화면과 같은 자리 — 항목 117 16번): 볼 수 있는 센터가 여럿이면 전체/센터 고르기, 하나면 이름만. 작업공간 B 는 두지 않음 */
+/** 제목 옆 센터 표시(다른 화면과 같은 자리 — 항목 117 16번): 볼 수 있는 센터가 여럿이면 전체/센터 고르기, 하나면 이름만. 작업공간 B(센터 하나)도 이름만 — 문서의 "작업공간 B 센터 고르기를 두지 않는다"(계획서 349 · tasks 5 · 7 · 8)는 고르기 이야기라 이름만 꼴은 둠(총괄 결정 msg_4cb28463b030 다) */
+/** 제목 옆에 보이는 센터 이름(한 센터 계정 · 센터를 고른 때) — 재원 학생 상자가 같은 이름을 다시 찍지 않게(같은 글 두 번 없음, 072532 의심 4) */
+let ctrShown = "";
 function homeCenter(app: App): TemplateResult | undefined {
+  ctrShown = "";
   // 내가 볼 수 있는 센터만: 센터를 쓰는 영역(uses_centers) 권한의 센터 제한을 모두 합침 — 제한 없는 영역이 하나라도 있으면 전체. 한 센터만 맡으면 이름만(요구 27 · 28)
   const acc = app.me.areas.filter((x) => x.workspace_id === app.ws && x.uses_centers).map((x) => app.me.access[app.ws]?.[x.area]), ids = new Set(acc.flatMap((a) => a?.center_ids ?? []));
   const all = app.me.user.is_owner || !acc.length || acc.some((a) => a && !a.center_ids);
   const cs = centersOf(app).filter((c) => all || ids.has(c.id));
-  if (app.ws === "yonsei" || !cs.length) return undefined;
+  if (!cs.length) return undefined;
   if (H.center && !cs.some((c) => String(c.id) === H.center)) H.center = "";
+  ctrShown = cs.length < 2 ? cs[0].name : cs.find((c) => String(c.id) === H.center)?.name ?? "";
   if (cs.length < 2) return centerPick({ name: cs[0].name });
   return centerPick({ name: "", value: H.center, options: [["", "전체 센터"], ...cs.map((c): [string, string] => [String(c.id), c.name])],
     onPick: (v) => { H.center = v; resetHome(); app.redraw(); } });
@@ -105,17 +105,11 @@ function homeCenter(app: App): TemplateResult | undefined {
 const goRank = (g: Go): number => menuRank(g.menu === "admission" ? String(g.params?.page ?? "") || "record" : g.menu);
 const byMenu = <T,>(xs: T[], go: (x: T) => Go): T[] => [...xs].sort((a, b) => goRank(go(a)) - goRank(go(b)));
 
-/** 할 일을 센 카드(승인 대기·실전특강 미입력·과목 경보·집중관리·진단 전) — 같은 수가 왼쪽 할 일 묶음에 있으므로 현황에서는 뺀다(한 정보는 한 번만).
- *  현황 = 어떻게 되어 가는가(학생 수·내신 입력·모의고사 응시·기출·일일보고). 그런 카드가 없으면 현황 판을 그리지 않는다 */
+/** 할 일을 센 카드(승인 대기·실전특강 미입력·과목 경보·집중관리·진단 전) — 같은 수가 왼쪽 할 일 묶음에 있으므로 판으로 그리지 않는다(한 정보는 한 번만).
+ *  나머지 카드(모의고사 응시 · 기출 · 일일보고 등 — 진행 판 · 재원 학생에 이미 있는 것 빼고)는 따로 현황 상자를 두지 않고 진행 판 줄에 같은 꼴의 판으로(총괄 결정 msg_b381a217f346
+ *  — 홈의 짜임은 계정에 따라 달라지지 않는다). 수 하나 판 = 이름표 · 큰 수 · 덧글(막대 없음 — 막대는 진행에만) */
 const TODO_CARD = new Set(["pending", "weekly_missing", "weekly_alerts", "weekly_focus", "admission"]);
-function cardsPart(app: App, all: Card[], skip: string[]): TemplateResult | typeof nothing {
-  // 진행 판·제목 줄(재원 학생)에 이미 있는 수도 뺀다(같은 정보 한 곳 — 항목 117 B)
-  const cards = all.filter((c) => !TODO_CARD.has(c.key) && !skip.includes(c.key));
-  if (!cards.length) return nothing;
-  return html`<section class="card hm-sec" aria-label="현황"><div class="ch"><h3>현황</h3></div><div class="cb">${kpiGrid(byMenu(cards, (c) => c.go).map((c) => ({
-    k: c.label, v: html`${c.value.toLocaleString()}<small>${c.unit}</small>`, s: dt(c.note), href: goHref(app.ws, c.go),
-  })))}</div></section>`;
-}
+const cardPanels = (all: Card[], skip: string[]): Card[] => byMenu(all.filter((c) => !TODO_CARD.has(c.key) && !skip.includes(c.key)), (c) => c.go);
 
 /** 재원 학생 상자(남색 — 요구 37번, 총괄 12-19 H8): 재원 학생 수는 이 한 곳. 센터별 수는 '센터 이름 · n명' 글 줄(막대 없음 — 진행 막대는 진행에만, 총괄 051252 결정 2).
  *  누르는 것이 아니다(학생 메뉴는 위 띠) */
@@ -123,23 +117,26 @@ function rosterBox(r: NonNullable<HomeData["roster"]>): TemplateResult {
   const parts = r.parts.filter((x) => x.n > 0);
   return html`<div class="pg roster" data-key="students"><span class="pg-k">재원 학생</span>
     <span class="pg-v"><b>${r.n.toLocaleString()}</b><small>명</small></span>
-    <span class="pg-s pg-ctr">${parts.length ? parts.map((x) => html`<span>${x.name} · ${x.n.toLocaleString()}명</span>`) : "재원 학생 없음"}</span></div>`; // 센터마다 "센터 이름 · n명"(센터가 하나여도 — 이름만 두면 이름인지 수인지 읽히지 않음, 총괄 061139 B)
+    <span class="pg-s pg-ctr">${parts.length > 1 ? parts.map((x) => html`<span><span data-proper>${x.name}</span> · ${x.n.toLocaleString()}명</span>`) : parts[0] ? (parts[0].name === ctrShown ? nothing : html`<span data-proper>${parts[0].name}</span>`) : "재원 학생 없음"}</span></div>`; // 센터가 둘 이상일 때만 센터마다 "이름 · n명", 하나면 이름만 — 제목 옆에 같은 센터 이름이 보이면 그것도 뺌(상자의 큰 수가 그 센터의 수 — 같은 수 두 번 없음, 총괄 결정 msg_3977030b586d). 센터 이름 = 자료의 고유 이름 표시 data-proper(점수표가 수로 읽지 않음 — msg_71a114c81294)
 }
 
 /** 진행 판(할 일 위 한 줄, 서버 progress): 큰 수(끝낸 것) / 전체 + 가는 진행 막대 하나 + 덧글. 판은 누르는 것이 아니다 —
  *  그 화면으로 가는 길은 아래 할 일 묶음의 '모두 보기' 하나(같은 곳으로 가는 것을 두 번 두지 않음, 항목 117 B) */
-function progPart(ps: Prog[] | undefined, roster: HomeData["roster"], two: boolean): TemplateResult | typeof nothing {
-  if (!ps?.length && !roster) return nothing;
+function progPart(app: App, ps: Prog[] | undefined, cards: Card[], roster: HomeData["roster"]): TemplateResult | typeof nothing {
+  if (!ps?.length && !cards.length && !roster) return nothing;
   ps ??= [];
   const pct = (a: number, b: number) => (b > 0 ? Math.min(100, Math.round((a / b) * 100)) : 0);
   const bar = (p: Prog) => (p.total !== null
     ? html`<span class="pg-bar" role="img" aria-label=${`${pct(p.done, p.total)}%`}><i style=${`width:${pct(p.done, p.total)}%`}></i></span>`
     : nothing);
-  // 판 넷이 같은 꼴(총괄 12-19 H4): 전체가 있으면 다 끝나도 '/ 전체 · %'. 두 칸 짜임이면 판 셋 + 재원 학생 상자 = 아래 할 일 세 칸 + 이어서 하기 칸과 같은 세로 금(H1)
-  return html`<section class="hm-prog ${two ? "two" : ""} c${Math.min(ps.length + (roster ? 1 : 0), 4)}" aria-label="진행">${ps.map((p) => html`<div class="pg" data-key=${p.key}>
+  // 판이 같은 꼴(총괄 12-19 H4): 전체가 있으면 다 끝나도 '/ 전체 · %'. 두 칸 짜임이면 판 셋 + 재원 학생 상자 = 아래 할 일 세 칸 + 이어서 하기 칸과 같은 세로 금(H1)
+  // 칸 수(판 + 재원 학생) → 12칸 바탕 눈금 위 짜임(home.css .hm-prog.nN — 총괄 결정 msg_8957def742e7 · msg_be2c5afd2fa6): 6 = 3열 2줄 · 5 = 첫 줄 셋 + 둘째 줄 둘 · 4 = 4열 · 3 = 3열 · 2 = 2열 · 1 = 한 줄 전체
+  const n = ps.length + cards.length + (roster ? 1 : 0);
+  return html`<section class="hm-prog n${Math.min(n, 6)} ${roster ? "has-roster" : ""}" aria-label="진행">${ps.map((p) => html`<div class="pg" data-key=${p.key}>
     <span class="pg-k">${p.label}</span>
     <span class="pg-v"><b>${p.done.toLocaleString()}</b>${p.total !== null && p.total > 0 ? html`<small>/ ${p.total.toLocaleString()}${p.unit}</small><em>${pct(p.done, p.total)}%</em>` : html`<small>${p.unit}</small>`}</span>
-    ${bar(p)}<span class="pg-s">${dt(p.note)}</span>${p.basis ? html`<span class="pg-b" data-opt>${p.basis}</span>` : nothing}</div>`)}${roster ? rosterBox(roster) : nothing}</section>`;
+    ${bar(p)}<span class="pg-s">${dt(p.note)}</span>${p.basis ? html`<span class="pg-b" data-opt>${p.basis}</span>` : nothing}</div>`)}${cards.map((c) => html`<a class="pg pg-one" data-key=${c.key} href=${goHref(app.ws, c.go)}>
+    <span class="pg-k">${c.label}</span><span class="pg-v"><b>${c.value.toLocaleString()}</b><small>${c.unit}</small></span><span class="pg-s">${dt(c.note)}</span></a>`)}${roster ? rosterBox(roster) : nothing}</section>`;
 }
 
 /** 할 일 묶음의 세는 말 = 같은 것을 센 위 카드와 같게(승인 대기 계정 n개 · 집중관리·진단 전 학생 n명, 나머지 건) */
@@ -152,7 +149,9 @@ const URG: Record<string, [number, string, string]> = { weekly_alerts: [0, "bad"
 const urg = (t: Todo): [number, string, string] => URG[t.key] ?? [2, "info", "차례대로"];
 function todoGroup(app: App, t: Todo): TemplateResult {
   // 좁은 폭(767 아래)은 쪽 전체가 굴러 높이 제한이 없으므로 서버가 준 줄을 다 보임(총괄 061139 C)
-  const shown = matchMedia("(max-width:767px)").matches ? t.items.length : Math.min(t.items.length, FIRST + (T.more[t.key] ?? 0)), rest = t.total - shown, unit = TODO_UNIT[t.key] ?? "건", [, tone, word] = urg(t);
+  // 넓은 폭: 묶음마다 보이는 줄 상한은 하나(FIRST). 숨길 줄이 한 줄뿐이면 숨기지 않고 다 보임("1명 더"를 만들지 않음 — 총괄 판정 102516 7, 계정 · 단 수와 상관없이 같음)
+  const cap = Math.min(t.items.length, FIRST), shown = matchMedia("(max-width:767px)").matches ? t.items.length : t.total - cap === 1 && t.items.length > cap ? cap + 1 : cap;
+  const rest = t.total - shown, unit = TODO_UNIT[t.key] ?? "건", [, tone, word] = urg(t);
   return html`<section class="ht-g" data-u=${tone} data-key=${t.key} aria-label=${t.title}>
     <div class="ht-h"><span class="ht-u">${word}</span><h4>${t.title}</h4><span class="ht-n"><b>${t.total.toLocaleString()}</b>${unit}</span></div>
     <ul class="ht-list">${t.items.map((i, n) => html`<li ?hidden=${n >= shown}><a href=${goHref(app.ws, i.go)}><b>${i.text}</b><span>${dt(i.sub)}</span><em class="ht-go lnk">${t.view ? "보기" : DO[t.key] ?? "열기"}</em></a></li>`)}</ul>
@@ -173,8 +172,8 @@ function todosPart(app: App, todos: Todo[]): TemplateResult {
     return { cols, gap: (Math.max(...h) - Math.min(...h)) / Math.max(...h) };
   };
   const grid = (ts: Todo[], label: string) => {
-    const { cols } = split(ts, Math.min(ts.length, 3)); // 묶음이 셋 이상이면 늘 세 칸(총괄 12-19 — 두 칸이면 다섯째가 아래로 잘렸다)
-    return html`<div class="cb ht-grid c${cols.length}" aria-label=${label}>${cols.map((c) => html`<div class="ht-col">${c.map((t) => todoGroup(app, t))}</div>`)}</div>`;
+    const { cols } = split(ts, 3); // 늘 세 단(12칸 가운데 칸마다 3 — 총괄 결정 msg_be2c5afd2fa6). 묶음이 하나 · 둘이어도 묶음은 한 단 폭(판정 102516 9). data-flow = 흐름 단(msg_4cb28463b030 가)
+    return html`<div class="cb ht-grid c3" data-flow aria-label=${label}>${cols.filter((c) => c.length).map((c) => html`<div class="ht-col">${c.map((t) => todoGroup(app, t))}</div>`)}</div>`;
   };
   const n = doing.reduce((a, t) => a + t.total, 0);
   // 머리(지금 바로 할 일)는 칸 밖 따로 — 두 칸 짜임에서 오른쪽 이어서 하기 칸 위 끝이 묶음 상자 위 끝과 맞게(총괄 12-19 H2)
@@ -196,7 +195,7 @@ function recentPart(app: App, all: Recent[]): TemplateResult {
   return html`<section class="home-recent" aria-label="이어서 하기"><h3>이어서 하기</h3>
     ${all.length ? html`<ul class="hr-list">${all.map((r, n) => html`<li ?hidden=${n >= fit}><a href=${goHref(app.ws, r.go)}>
         <b>${r.head ?? r.what}</b><span class="hr-did">${r.sub ? `${r.sub} · ` : ""}${r.did} · ${dt(`${mdw(r.at).slice(0, 5)} ${hm(r.at)}`)}</span><em class="ht-go lnk">열기</em></a></li>`)}</ul>`
-      : html`<span class="note">최근 30일 동안 고친 것이 없습니다.</span>`}
+      : html`<div class="empty">최근 30일 동안 고친 것이 없습니다.</div>`}
     ${rest > 0 ? html`<button class="lnk hr-more" aria-expanded="false" @click=${() => toggle(true)}>더 보기 (${rest}건)</button>`
       : R.open ? html`<button class="lnk hr-more" aria-expanded="true" @click=${() => toggle(false)}>접기</button>` : nothing}
   </section>`;
@@ -222,14 +221,12 @@ export function homeView(app: App): View {
   const empty = !menus.length;
   // '이어서 하기(내가 고친 것)'는 이 작업공간에서 고칠 권한이 하나라도 있을 때만(모든 영역이 보기뿐이면 고친 것이 생길 수 없다 — 둘러보기 H2)
   const edits = app.me.user.is_owner || menus.some((m) => m.areas.some((a) => can(app, a, "editor")));
-  const recentOn = edits && d.recent.length > 0; // 고친 것이 없으면 이어서 하기 칸을 두지 않음(빈 칸이 할 일 높이만큼 늘어나 빈 곳 — 판 061139 뒤 한 센터 계정 사진)
   return {
     main: html`${title}
     <div class="content home">
       ${empty ? html`<div class="card"><div class="cb home-none">이 작업공간에서 쓸 수 있는 메뉴가 아직 없습니다. 원장님께 권한을 요청하세요.</div></div>` : html`
-      ${progPart(d.progress, d.roster, edits)}
-      ${cardsPart(app, d.cards, [...(d.progress ?? []).map((p) => p.key), ...(d.roster ? ["students"] : [])])}
-      <div class="hm-body ${recentOn ? "two" : ""}">${todosPart(app, d.todos)}${recentOn ? recentPart(app, d.recent) : nothing}</div>`}${fillLater()}
+      ${progPart(app, d.progress, cardPanels(d.cards, [...(d.progress ?? []).map((p) => p.key), ...(d.roster ? ["students"] : [])]), d.roster)}
+      <div class="hm-body ${edits ? "two" : ""}" ?data-flow=${edits}>${todosPart(app, d.todos)}${edits ? recentPart(app, d.recent) : nothing}</div>`}${fillLater()}
     </div>`,
   };
 }

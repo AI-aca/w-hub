@@ -49,7 +49,7 @@ import { CLASSES, foTarget, isFo } from "./fowords";
 import { ciqViewDialog } from "./common_iq";
 import { isManage, WORK_KO } from "./work";
 import { autoYear, defaultYear, openCount, saveYear } from "./yearpick";
-import { onYearPick, yearLead, yearScreen, yearSel } from "./yearsel";
+import { onYearPick, yearScreen, yearSel } from "./yearsel";
 import { diagMainBtn } from "./upload";
 import { aiWhy } from "./ailock";
 
@@ -190,16 +190,16 @@ const regBtn = (app: App, cls: string) => (can(app, "students", "editor") && stu
   work: isFo(app.ws) ? "manage" : addWork(), year: L.year, schools: L.data?.schools, done: () => { L.data = null; void loadList(app); } })}>+ 학생 등록</button>` : undefined);
 
 /** 조건 줄(머리 3줄째): 그 목록의 거름 2~3칸 + '거름 더 보기'(나머지 칸 — 접혀 있어도 고른 값은 걸리고 단추에 개수가 보임). 학년도·끝낸 학생은 왼쪽 위 칸 */
-function cond(app: App, qc: TemplateResult | typeof nothing = nothing): TemplateResult {
+function cond(app: App, qc: TemplateResult | typeof nothing = nothing, chipLabel = ""): TemplateResult {
   const cens = myCenters(app, "admission");
   const fo = isFo(app.ws), diag = L.view === "diag";
   const set = (k: "center" | "gate" | "stage" | "school" | "cls" | "work") => (e: Event) => { (L as Record<string, unknown>)[k] = (e.target as HTMLSelectElement).value; markQ("admission", qOf(true)); app.redraw(); };
   // 구분 거름(작업공간 A 생기부 목록만 — 다른 목록은 이미 입시 관리 학생만). 숫자 = 지금 학년도·센터 조건의 학생 수
   const wk = (L.data?.rows ?? []).filter((r) => (!L.year || String(r.school_year) === L.year) && (!L.center || String(r.center_id ?? "") === L.center));
   const wn = (m: boolean) => new Set(wk.filter((r) => isManage(r) === m).map((r) => r.student_id)).size;
-  const sum = [cens.find((c) => String(c.id) === L.center)?.name ?? "", L.school === "-" ? "지원학교 미정" : L.school,
+  const sum = [L.chip ? chipLabel : "", cens.find((c) => String(c.id) === L.center)?.name ?? "", L.school === "-" ? "지원학교 미정" : L.school,
     L.q.trim() ? `검색: ${L.q.trim()}` : "", !diag ? "" : L.gate === "none" ? "진단 전" : L.gate === "nofile" ? "생기부 없음" : L.gate ? "내신 관문 거름" : "", diag && L.stage ? "반영 학기 거름" : "", L.cls ? (L.cls === "-" ? "학급 미정" : L.cls) : "",
-    !fo && diag && L.work ? WORK_KO[L.work] : ""].filter(Boolean).join(" · ");
+    !fo && diag && L.work ? WORK_KO[L.work] : "", L.withDone ? "끝낸 학생 포함" : ""].filter(Boolean).join(" · ") || "전체 학생"; // 접은 요약(좁은 화면)은 늘 고른 값(총괄 판정 msg_61bd3f17c784 3 — 내신 목록과 같은 모양)
   const search = cf(html`<input class="sel" type="search" placeholder="학생 이름·학교 검색" aria-label="학생 검색" .value=${L.q} @input=${(e: Event) => { L.q = (e.target as HTMLInputElement).value; markQ("admission", qOf(true)); app.redraw(); }}>`);
   // 센터는 거름 줄이 아니라 화면 제목 옆(centerPick): 여럿 보면 '전체'와 센터를 눌러 바꿈, 하나면 이름만. 작업공간 B 는 두지 않음
   const center = fo ? undefined : cens.length > 1
@@ -233,9 +233,9 @@ function cond(app: App, qc: TemplateResult | typeof nothing = nothing): Template
   // 첫 학년도가 지난 해로 열렸을 때 까닭(확인 검수 Cf162 N2): 그 해에 결과를 적지 않은 입시 관리 학생 수
   const rows = L.data?.rows ?? [], latest = String(Math.max(0, ...rows.map((r) => r.school_year)));
   const why = L.year && L.year !== latest && L.year === autoYear(app, rows) ? `결과를 적지 않은 학생 ${openCount(app, rows, L.year)}명` : "";
-  // 차례(항목 117): 센터 → 입시 학년도 → 대상(반영 학기·지원학교·학급·진단 상태) → 검색 → 거름 더 보기. 좁은 화면은 학년도가 접지 않는 첫 칸(lead)
-  const lead = yearLead(app);
-  return condBar(app, { summary: [why, sum].filter(Boolean).join(" · "), lead, center, first: html`${lead ? nothing : cf(yearSel(app), "학년도")}`, body: html`
+  // 차례(항목 117): 센터 → 입시 학년도 → 대상 → 검색 → 거름 더 보기. 좁은 화면은 학년도도 접은 줄 안(범위 칸 first), 고른 값은 요약에 — 내신 목록과 같은 꼴(총괄 판정 msg_2925fc00eb13 2)
+  const yt = L.year ? `${L.year}학년도 입시` : L.withDone ? "전체 학년도" : "관리 중 전체";
+  return condBar(app, { summary: [yt, why, sum].filter(Boolean).join(" · "), center, first: cf(yearSel(app), "학년도"), body: html`
     ${why ? html`<span class="note adm-why" title="결과(합불)를 다 적지 않은 가장 이른 학년도로 열었습니다">${why}</span>` : nothing}${!fo && diag ? nothing : school}${foWait}${fo ? cls : nothing}${search}${qc}${doneChk(app)}
     ${more.length ? html`<button class="lnk adm-more" aria-expanded=${L.more ? "true" : "false"} @click=${() => { L.more = !L.more; app.redraw(); }}>${L.more ? "거름 접기" : "거름 더 보기"}${on ? html` <b>${on}</b>` : nothing}</button>
       ${L.more ? more.map(([, t]) => t) : nothing}` : nothing}${clear}` });
@@ -300,7 +300,7 @@ function diagCols(app: App, target: number): Col<Row>[] {
   const todo = L.chip === "wait" || L.chip === "nofile" || no(L.gate) || no(L.stage), nof = L.chip === "nofile" || L.gate === "nofile" || L.stage === "nofile";
   const cols: Col<Row>[] = [
     { key: "n", label: "학생", left: true, value: (r) => label(r), cell: (r) => html`<b>${label(r)}</b>${isManage(r) ? nothing : html` <span class="chip" title="자소서·면접·합불·학생 링크는 하지 않음">${WORK_KO.record}</span>`}${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing} ${jobChip(r)}` },
-    { key: "c", label: "센터", value: (r) => cn(app, r.center_id) },
+    { key: "c", label: "센터", center: true, value: (r) => cn(app, r.center_id) },
     { key: "y", label: "입시 학년도", value: (r) => r.school_year, num: true },
     { key: "d", label: "진단", value: (r) => r.last?.created_at ?? (r.files ? "1" : "0"),
       cell: (r) => (r.last ? nw(ymd(r.last.created_at)) : r.files ? html`<span class="note">진단 전</span>` : html`<span class="note" title="올린 생기부 파일이 없습니다">생기부 없음</span>`) },
@@ -378,7 +378,7 @@ function listMain(app: App, only = ""): TemplateResult {
   const setChip = (k: string) => { L.chip = k; markQ("admission", qOf(true)); app.redraw(); };
   const loadErr = (msg: string, retry: () => void) => html`<div class="callout al-in" role="alert">${msg} <button class="btn sm" @click=${retry}>다시 시도</button></div>`;
   const qc = chips.length ? qchips(list, chips, L.chip, setChip) : nothing; // 거름은 한 줄 한 곳 — 알약도 조건 줄 안. 건수가 알약 '전체'에 있으면 제목 옆엔 안 적음(같은 수 한 곳)
-  return html`${head({ title: only, chips: chips.length ? undefined : html`<span class="hcount">${shown.length}명</span>`, cond: cond(app, qc), primary: regBtn(app, "btn pri"),
+  return html`${head({ title: only, chips: chips.length ? undefined : html`<span class="hcount">${shown.length}명</span>`, cond: cond(app, qc, chips.find((c) => c.key === L.chip)?.label ?? ""), primary: regBtn(app, "btn pri"),
     // 합격·링크: 합불은 고르면 바로 저장 — 머리 오른쪽 공용 저장 표시(화면_기준 4-5)
     save: sci ? passSave() : undefined,
     // 작업공간 B: 공통면접질문 보기(입력 권한 이상, 54번 E-11) — 면접 목록에만(다섯째 묶음)

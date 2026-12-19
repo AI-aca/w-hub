@@ -60,6 +60,8 @@ export function uiProbe2(): Probe2Out {
   }
   // H2 · H3 격자 한 줄 칸들의 위 끝 · 아래 끝(칸 안 가장 바깥 상자들 기준): 2px 넘게 다르면 어긋남
   const rowEdges: unknown[] = [];
+  // 아래 끝 예외(총괄 결정 msg_5e0d16285888 가): 공용 빈 상태 표시(.empty) 하나와 제목(h2 · h3)만 든 상자 = 빈 안내 한 줄뿐인 상자(내용 높이만 — 결정 msg_b381a217f346 (3)). 위 끝은 예외 없음
+  const emptyOnly = (k: Element) => [k, ...boxesIn(k)].some((b) => { const kids = [...b.children].filter(vis), e = kids.filter((c) => c.matches(".empty")); return e.length === 1 && !e[0].children.length && (e[0] as HTMLElement).innerText.trim().split("\n").length === 1 && kids.every((c) => c.matches(".empty, h2, h3")); });
   for (const g of grids) {
     const kids = [...g.children].filter(vis), byRow = new Map<number, { el: Element; top: number; bottom: number }[]>();
     for (const k of kids) {
@@ -68,13 +70,27 @@ export function uiProbe2(): Probe2Out {
       const key = r0(R(k).top / 4);
       (byRow.get(key) ?? byRow.set(key, []).get(key)!).push({ el: k, top: Math.min(...bs.map((b) => R(b).top)), bottom: Math.max(...bs.map((b) => R(b).bottom)) });
     }
+    // 줄 가르기(위 끝 / 4px)가 어긋난 칸을 다른 줄로 떼어 놓아 위 끝 어긋남이 안 잡히던 구멍(총괄 msg_5e0d16285888 조건 2 확인 중 찾음): 옆으로 나란하고 위아래가 겹치는 두 칸의 위 끝이 3~40px 다르면 어긋남(같은 줄로 묶인 것은 아래에서 잼)
+    const all = [...byRow.values()].flat();
+    for (const x of all) for (const y of all) if (x.top < y.top - 2 && y.top - x.top <= 40 && r0(R(x.el).top / 4) !== r0(R(y.el).top / 4) && (R(x.el).right <= R(y.el).left || R(y.el).right <= R(x.el).left) && y.top < x.bottom) rowEdges.push({ sel: sel(g), what: "위 끝", list: [x, y].map((z) => `${sel(z.el)} ${r0(z.top)}`) });
     for (const row of byRow.values()) {
       if (row.length < 2) continue;
       for (const f of ["top", "bottom"] as const) {
-        const vs = row.map((x) => x[f]);
-        if (Math.max(...vs) - Math.min(...vs) > 2) rowEdges.push({ sel: sel(g), what: f === "top" ? "위 끝" : "아래 끝", list: row.map((x) => `${sel(x.el)} ${r0(x[f])}`) });
+        if (f === "bottom" && g.matches("[data-flow]")) continue; // 흐름 단(총괄 결정 msg_4cb28463b030 가): 아래 끝은 재지 않음 — 아래 flowChk
+        const rw = f === "bottom" ? row.filter((x) => !emptyOnly(x.el)) : row, vs = rw.map((x) => x[f]);
+        if (rw.length > 1 && Math.max(...vs) - Math.min(...vs) > 2) rowEdges.push({ sel: sel(g), what: f === "top" ? "위 끝" : "아래 끝", list: rw.map((x) => `${sel(x.el)} ${r0(x[f])}`) });
       }
     }
+  }
+  // 흐름 단(data-flow — 줄 수가 자료마다 달라 아래 끝이 다른 단, 홈 할 일 단에만): 위 끝 같음(위 rowEdges) · 단 폭 같음(단 하나가 칸 하나일 때) · 단 안 묶음 사이 틈 같음, 2px 넘게 다르면 어긋남
+  const flowChk: unknown[] = [];
+  for (const g of document.querySelectorAll("main [data-flow]")) {
+    const kids = [...g.children].filter(vis);
+    const ws = kids.map((k) => R(k).width), tracks = cs(g).gridTemplateColumns.trim().split(/\s+/).length;
+    if (kids.length < 2 || tracks !== kids.length) continue; // 단 하나가 칸 하나인 흐름 단만(홈 할 일 세 단). 할 일 · 이어서 하기 줄은 아래 끝만 재지 않음
+    if (Math.max(...ws) - Math.min(...ws) > 2) flowChk.push({ sel: sel(g), what: "단 폭", list: kids.map((k) => `${sel(k)} ${r0(R(k).width)}`) });
+    const gaps = kids.flatMap((k) => { const cs2 = [...k.children].filter(vis); return cs2.slice(1).map((c, i) => ({ k, v: r0(R(c).top - R(cs2[i]).bottom) })); });
+    if (gaps.length > 1 && Math.max(...gaps.map((x) => x.v)) - Math.min(...gaps.map((x) => x.v)) > 2) flowChk.push({ sel: sel(g), what: "묶음 사이 틈", list: gaps.map((x) => `${sel(x.k)} ${x.v}`) });
   }
   // H1 위아래로 이어진 격자(칸 셋 이상)의 세로 금: 양 끝이 같은 두 띠의 칸 금(칸 안 격자가 칸 폭 90% 이상이면 그 칸들) 모임이 다르면 어긋남
   const edgesOf = (g: Element): number[] => {
@@ -87,6 +103,8 @@ export function uiProbe2(): Probe2Out {
     return [...new Set(e)].sort((a, b) => a - b);
   };
   const bands = grids.filter((g) => !grids.some((o) => o !== g && o.contains(g))).map((g) => ({ g, r: R(g), e: edgesOf(g) })).filter((b) => b.e.length >= 6);
+  // H1 12칸 바탕 눈금(총괄 결정 msg_8957def742e7 — 모음 화면): 맨 바깥 격자(칸 둘 이상)마다 칸 금. 계산 쪽이 가장 넓은 띠로 12칸(사이 16px) 금을 만들고 모든 금이 그 위인지 봄
+  const grid12 = grids.filter((g) => !grids.some((o) => o !== g && o.contains(g))).map((g) => ({ sel: sel(g), left: r0(R(g).left), right: r0(R(g).right), edges: edgesOf(g) })).filter((b) => b.edges.length >= 4);
   const vLines: unknown[] = [];
   for (const a of bands) for (const b of bands) {
     if (a === b || b.r.top < a.r.bottom || b.r.top - a.r.bottom > 120 || Math.abs(a.r.left - b.r.left) > 2 || Math.abs(a.r.right - b.r.right) > 2) continue;
@@ -227,7 +245,9 @@ export function uiProbe2(): Probe2Out {
   // 새6 본문 왼쪽 금에서 시작하는 넓은 상자(본문 폭 50% 넘음)들의 오른쪽 끝: 가장 긴 것보다 4px 넘게 짧으면 어긋남
   const left0 = cin ? outer.filter((b) => Math.abs(R(b).left - cin.l) <= 2 && R(b).width >= (cin.r - cin.l) * 0.5) : [];
   const maxR = Math.max(0, ...left0.map((b) => R(b).right));
-  const rightShort = left0.filter((b) => R(b).right < maxR - 4).map((b) => ({ sel: sel(b), right: r0(R(b).right), max: r0(maxR) }));
+  // 오른쪽이 빈 바탕일 때만 셈(총괄 결정 msg_4cb28463b030 나): 같은 줄(위아래 겹침)에 바로 옆(틈 40px 안)에서 시작해 오른쪽 끝이 가장 긴 끝과 같은 상자가 있으면 세지 않음
+  const filled = (b: Element) => [...document.querySelectorAll("main .content *")].some((x) => vis(x) && R(x).left >= R(b).right - 2 && R(x).left - R(b).right <= 40 && Math.abs(R(x).right - maxR) <= 2 && R(x).top < R(b).bottom && R(x).bottom > R(b).top);
+  const rightShort = left0.filter((b) => R(b).right < maxR - 4 && !filled(b)).map((b) => ({ sel: sel(b), right: r0(R(b).right), max: r0(maxR) }));
   // 새7 굴려도 위에 붙어 남는 높이: 본문이 굴러가는 곳의 위 끝(그 위는 늘 남음) + 그 안 붙는(sticky) 것들(표 머리 빼고) · 허용 = 위 띠 아래 끝 + 한 줄(56)
   const roller = [...document.querySelectorAll<HTMLElement>("main.main .content, main.main")].find((m) => m.scrollHeight > m.clientHeight + 1 && /auto|scroll/.test(cs(m).overflowY));
   const topEl = document.querySelector("header.top");
@@ -307,9 +327,58 @@ export function uiProbe2(): Probe2Out {
       .filter((td) => ![td, ...td.querySelectorAll("*")].some((e) => cs(e).position === "sticky")).map((td) => words(td));
     if (bad.length) groupSlide.push({ sel: sel(box), rows: bad.slice(0, 4), n: bad.length });
   }
+  // 왼쪽 목록 같은 그림(총괄 판정 072532 새 G — 접으면 그림만 보여 줄을 가를 수 없음): 한 왼쪽 목록(aside.side) 안 줄(.item)의 그림(svg path d)이 같은 묶음
+  const iconMap = new Map<string, string[]>();
+  for (const it of document.querySelectorAll("aside.side .item")) {
+    const d = it.querySelector("svg path")?.getAttribute("d");
+    if (d) iconMap.set(d, [...(iconMap.get(d) ?? []), it.getAttribute("title") || words(it)]);
+  }
+  const iconDup = [...iconMap.values()].filter((v) => v.length > 1);
+  // 접은 거름 줄 요약에 고른 값이 없음(총괄 판정 msg_61bd3f17c784 3 — "조건 · 바꾸기"만): 보이는 .cond-sum 의 요약 글이 비었거나 "조건"
+  const condNoValue = [...document.querySelectorAll("main .cond-sum .cond-v")].filter((e) => vis(e) && /^(조건)?$/.test(words(e))).map((e) => sel(e.closest(".cond-sum")!));
+  // 고유 이름 표시(data-proper)가 붙은 글이 n명 · n건 · n% 꼴 = 수를 이름 표시로 빼돌림(총괄 msg_71a114c81294)
+  const properNum = [...document.querySelectorAll("main [data-proper]")].filter((el) => vis(el) && /\d[\d,.]*\s*(명|건|%)/.test(words(el))).map((el) => `${sel(el)} "${words(el)}"`);
   // 위 띠 차례(요구 15 — 총괄 msg_c397b000cc85): 위 메뉴 칸(nav.menu)의 보이는 링크를 코드 차례대로 글자 · 왼쪽 끝 · 오른쪽 끝 · 입시 묶음(.mgrp 안 · 접힌 묶음 링크 .mfold) 여부(메뉴 칸 왼쪽에서, 옆으로 민 만큼 더함)
   const mnav = document.querySelector("header.top nav.menu");
   const topOrder = mnav ? [...mnav.querySelectorAll("a")].filter(vis).map((e, i) => ({ i, text: words(e), left: r0(R(e).left - R(mnav).left + mnav.scrollLeft), right: r0(R(e).right - R(mnav).left + mnav.scrollLeft), adm: e.classList.contains("madm"), grp: !!e.closest(".mgrp") || e.classList.contains("mfold") })) : null;
-  return { actWords, actAlone, rowEdges, vLines, cardSets, moreAll, menuHit, headInfo, stuck, selEdge, emptyCols, selLooks, tableRoll, stickNotFirst, headFloat, condSum, loading, topBars, sideTitle,
-    hideRoom, barNoPct, firstTask, stackGaps, rightShort, stickArea, inputLate, cardRows, boxOver, sideRows, topOrder, pressLook, narrowHidden, rowHeights, groupSlide };
+  return { flowChk, actWords, actAlone, rowEdges, vLines, cardSets, moreAll, menuHit, headInfo, stuck, selEdge, emptyCols, selLooks, tableRoll, stickNotFirst, headFloat, condSum, loading, topBars, sideTitle,
+    hideRoom, barNoPct, firstTask, stackGaps, rightShort, stickArea, inputLate, cardRows, boxOver, sideRows, topOrder, pressLook, narrowHidden, rowHeights, groupSlide, iconDup, properNum, condNoValue, grid12 };
+}
+
+/** 붙은 머리 사이 틈(총괄 판정 msg_61bd3f17c784 2): 본문을 끝까지 굴린 상태에서 부른다(ui_score.spec — 끝 사진 찍을 때).
+ *  굴림 상자 위 끝부터 붙어 있는 줄들(sticky 로 붙은 표 머리 · 시험 탭 줄 · 띄운 표 머리 .thfloat)을 위에서부터 쌓고, 줄과 줄 사이(굴림 상자 위 끝 ~ 첫 줄 포함)
+ *  틈 가운데 높이에 그 줄 폭 안 여러 점을 찍어 굴러가는 내용(표 칸 · 글)이 보이면 어긋남 */
+export function stuckGap(): { sel: string; gap: [number, number]; hit: string }[] {
+  const vis = (el: Element) => (el as HTMLElement).checkVisibility?.({ visibilityProperty: true }) && el.getClientRects().length > 0;
+  const sel = (el: Element) => `${el.tagName.toLowerCase()}${[...el.classList].map((c) => "." + c).join("")} "${((el as HTMLElement).innerText ?? "").replace(/\s+/g, " ").trim().slice(0, 24)}"`;
+  const m = [...document.querySelectorAll<HTMLElement>("main.main .content, main.main")].find((e) => e.scrollHeight > e.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(e).overflowY));
+  if (!m) return [];
+  // 띄운 표 머리(.thfloat)는 pointer-events:none 이라 elementFromPoint 가 그 아래를 돌려줌 — 재는 동안만 auto
+  const fl = [...document.querySelectorAll<HTMLElement>(".thfloat")];
+  for (const e of fl) e.style.pointerEvents = "auto";
+  const top0 = m.getBoundingClientRect().top, out: { sel: string; gap: [number, number]; hit: string }[] = [];
+  // 붙어 있는 것 = sticky 인데 지금 자리가 제자리(top 을 auto 로 잠깐 바꿔 잰 자리)와 다른 것 + 띄운 표 머리(.thfloat)
+  const moved = (e: HTMLElement) => { const r = e.getBoundingClientRect().top, t = e.style.top; e.style.top = "auto"; const n = e.getBoundingClientRect().top; e.style.top = t; return Math.abs(r - n) > 1; };
+  const stuck = [...m.querySelectorAll<HTMLElement>("*")].filter((e) => vis(e) && !e.matches("td, tbody th") && getComputedStyle(e).position === "sticky" && getComputedStyle(e).top !== "auto" && moved(e))
+    .concat([...document.querySelectorAll<HTMLElement>(".thfloat")].filter(vis))
+    .map((e) => ({ e, r: e.getBoundingClientRect() })).filter(({ r }) => r.top < top0 + 200 && r.bottom > top0);
+  const rows = new Map<number, { e: Element; r: DOMRect }[]>();
+  for (const x of stuck) rows.set(Math.round(x.r.top), [...(rows.get(Math.round(x.r.top)) ?? []), x]);
+  let y = top0;
+  // 틈(위 줄 아래 끝 ~ 이 줄 위 끝)과 이 줄 자체(옆 빈 곳 — 표 머리 줄 끝 빈 칸이 안 붙으면 그 자리로 표 줄이 보임)를 표 폭(표 안이면 표, 아니면 그 줄) 전체에서 찍어 봄
+  const hitAt = (L: number, Rr: number, y1: number, y2: number) => {
+    for (let x = L + 4; x < Rr - 2; x += 24) {
+      const h = document.elementFromPoint(x, (y1 + y2) / 2);
+      if (h && m.contains(h) && h !== m && !h.closest("thead") && !stuck.some((x) => x.e.contains(h)) && (h.closest("td, li, tr") || (h.textContent ?? "").trim())) return h;
+    }
+    return null;
+  };
+  for (const [t, xs] of [...rows].sort((a, b) => a[0] - b[0])) {
+    const span = xs.map((x) => (x.e.closest("table") ?? x.e).getBoundingClientRect()), L = Math.min(...span.map((r) => r.left)), Rr = Math.max(...span.map((r) => r.right)), bot = Math.max(...xs.map((x) => x.r.bottom));
+    const h1 = t - y > 2 ? hitAt(L, Rr, y, t) : null, h2 = h1 ? null : hitAt(L, Rr, t + 2, bot - 2);
+    if (h1 || h2) out.push({ sel: sel(xs[0].e), gap: h1 ? [Math.round(y), t] : [t, Math.round(bot)], hit: sel((h1 ?? h2)!) });
+    y = Math.max(y, bot);
+  }
+  for (const e of fl) e.style.pointerEvents = "";
+  return out;
 }

@@ -27,3 +27,9 @@ export const myCenters = (app: App, area: string): Center[] => {
   const ids = accessOf(app, area)?.center_ids;
   return centersOf(app).filter((c) => !ids || ids.includes(c.id));
 };
+/** 이 계정이 이 작업공간의 그 영역들(메뉴 하나의 영역들)에서 볼 수 있는 센터 수 — 영역마다 센터 제한이 다르면 합친 수.
+ *  모의고사·실전특강처럼 센터를 나누지 않는 영역은 서버가 센터 제한을 비워(null) 주므로 모든 센터로 센다 */
+export const seenCenters = (app: App, areas: string[], ws = app.ws): number => {
+  const all = centersOf(app, ws), acc = areas.map((x) => accessOf(app, x, ws)).filter((a): a is AreaAccess => !!a);
+  return acc.some((a) => !a.center_ids) ? all.length : all.filter((c) => acc.some((a) => a.center_ids?.includes(c.id))).length;
+};

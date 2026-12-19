@@ -65,7 +65,7 @@ test("준비: 가상 계정·과정·학기·반·시간표·학생을 서버 �
 test("원장 홈: 할 일 묶음(급한 정도·건수)·카드의 갈 곳·이어서 하기(할 일 칸 높이만큼 + 더 보기/접기), 누르면 그 화면으로", async ({ page, request }) => {
   await login(page, "owner@test.kr", "원장");
   // 할 일을 센 카드(승인 대기·실전특강 미입력·과목 경보·집중관리)는 같은 수가 할 일 묶음에 있어 현황 카드로 두지 않는다(항목 117 B — 같은 정보 한 곳)
-  await expect(page.locator(".home .kpis a.kpi", { hasText: /승인 대기 계정|실전특강 성적 미입력|처리할 과목 경보|집중관리 학생/ })).toHaveCount(0);
+  await expect(page.locator(".hm-prog .pg", { hasText: /승인 대기 계정|실전특강 성적 미입력|처리할 과목 경보|집중관리 학생/ })).toHaveCount(0); // 할 일이 아닌 카드는 진행 판 줄의 수 하나 판(.pg-one — 따로 현황 상자 없음, 총괄 결정 msg_b381a217f346)
   // 서버가 주는 카드의 갈 곳은 그대로(화면에 카드로 두지 않아도 go 변환은 같음 — 아래 go 전수 시험)
   const cards = (await call(request, "homeData")).cards as J[];
   const href = (key: string) => goHref("weiz", cards.find((c) => c.key === key)!.go);
@@ -128,7 +128,8 @@ test("원장 홈: 할 일 묶음(급한 정도·건수)·카드의 갈 곳·이�
 test("선생님 홈: 내 담당 할 일 · 재원 학생은 남색 상자 · 학생 카드의 갈 곳 → 학생 명단 연도 그대로 · 내 권한은 영역마다", async ({ page, request }) => {
   await login(page, TEACHER, "가상강사오");
   // 학생 수는 진행이 아니라 재원 학생 상자 · 할 일을 센 카드는 할 일 묶음으로(항목 117 — 같은 정보 한 곳). 현황 카드로 남는 것이 없음
-  await expect(page.locator(".home .kpis a.kpi")).toHaveCount(0);
+  await expect(page.locator(".home .kpis")).toHaveCount(0); // 현황 상자 없음 — 남는 카드는 진행 판 줄의 판으로(총괄 결정 msg_b381a217f346)
+  await expect(page.locator(".hm-prog .pg", { hasText: /승인 대기 계정|실전특강 성적 미입력|처리할 과목 경보|집중관리 학생|진단 전 입시 학생/ })).toHaveCount(0);
   await expect(page.locator(".hm-prog .pg.roster")).toContainText("재원 학생"); // 재원 학생 수는 남색 상자 한 곳(총괄 12-19 H8 — 인사말 줄 덧글에서 옮김)
   await expect(page.locator(".head .hm-day")).not.toContainText("재원 학생");
   const tt = await token(request, TEACHER, "가상강사오");
@@ -173,10 +174,9 @@ test("작업공간 B 홈: 실전특강·모의고사·입시 없음 · 진행 �
   const progs = await page.locator(".hm-prog .pg:not(.roster)").evaluateAll((ps) => ps.map((p) => p.getAttribute("data-key") ?? ""));
   for (const k of progs) expect(["naesin"], "작업공간 B 진행 판 = 내신만(생기부 진단·실전특강 없음)").toContain(k);
   // 현황 카드: 진행 판(내신 점수 입력)·재원 학생·할 일(승인 대기)에 이미 있는 수는 없음(같은 정보 한 곳 — 항목 117 B)
-  const labels = await page.locator(".home .kpis .kpi .k").allInnerTexts();
+  const labels = await page.locator(".hm-prog .pg-one .pg-k").allInnerTexts(); // 현황 카드 = 진행 판 줄의 수 하나 판(총괄 결정 msg_b381a217f346)
   expect(labels.length).toBeLessThanOrEqual(4);
   for (const l of labels) expect(["기출 분석", "오늘 일일보고"], l).toContain(l);
-  for (const h of await page.locator(".home a.kpi").evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""))) expect(h).toMatch(/^#\/yonsei\//);
   await expect(page.locator(".main")).not.toContainText("실전특강");
   await shot(page, "05_작업공간B_홈_1440");
   await page.getByRole("button", { name: "내 계정" }).click();
@@ -249,20 +249,20 @@ test("go → 새 주소: 서버가 주는 모든 갈 곳을 지금 화면 주소
   await expect(page.locator(".ht-list a")).toHaveCount(cases.length);
   const got = await page.locator(".ht-list a").evaluateAll((as) => as.map((a) => a.getAttribute("href")));
   expect(got).toEqual(cases.map(([, h]) => h));
-  // 숫자 카드는 갈 곳 메뉴의 위 띠 차례로 선다(menu.ts — 같은 메뉴끼리는 받은 차례)
+  // 수 하나 판(전 현황 카드 · a.kpi → .hm-prog a.pg-one, 총괄 결정 msg_b381a217f346)은 갈 곳 메뉴의 위 띠 차례로 선다(menu.ts — 같은 메뉴끼리는 받은 차례)
   const rk = (h: string) => ["home", "students", "naesin", "mock", "record", "essay", "interview", "apply", "class", "daily", "admin"].indexOf(h.replace(/^#\/?/, "").split(/[/?]/)[1] ?? "");
-  expect(await page.locator(".home a.kpi").evaluateAll((as) => as.map((a) => a.getAttribute("href")))).toEqual(cases.slice(0, 4).map(([, h]) => h).sort((x, y) => rk(x) - rk(y)));
+  expect(await page.locator(".hm-prog a.pg-one").evaluateAll((as) => as.map((a) => a.getAttribute("href")))).toEqual(cases.slice(0, 4).map(([, h]) => h).sort((x, y) => rk(x) - rk(y)));
   expect(await page.locator(".hr-list a").evaluateAll((as) => as.map((a) => a.getAttribute("href")))).toEqual(cases.slice(0, 3).map(([, h]) => h));
   // 묶음은 처음 5줄(칸 높이를 맞춰 빈 곳이 생기면 더) — 나머지 줄은 hidden 으로 그려 둠(갈 곳 변환은 위에서 다 봄). '모두 보기' = 숨긴 줄 수(총괄 051252 새1 · 12-19 H7)
   const vis = page.locator(".ht-list li:not([hidden])");
   await expect(vis).toHaveCount(5);
   await expect(page.locator(".ht-more")).toHaveText(`모두 보기 (${cases.length - 5}건 더)`);
-  // 빈 묶음: 할 일 없음 → 쉬운 안내, 이어서 하기 없음 → 칸 없음
+  // 빈 묶음: 할 일 없음 · 이어서 하기 없음 → 쉬운 안내
   await fakeHome(page, { cards: [{ key: "students", label: "학생", value: 0, unit: "명", note: "", go: { menu: "students", params: { year: "2026" } } }] });
   await page.goto("/#/weiz/students");
   await page.goto("/#/weiz/home");
   await expect(page.locator(".home-todo")).toContainText("지금 할 일이 없습니다.");
-  await expect(page.locator(".home-recent")).toHaveCount(0); // 고친 것이 없으면 이어서 하기 칸을 두지 않음(빈 칸이 할 일 높이만큼 늘어나던 것 — 항목 117 총괄 061139 뒤)
+  await expect(page.locator(".home-recent")).toContainText("최근 30일 동안 고친 것이 없습니다."); // 고친 것이 없어도 칸은 그 자리에(짜임은 계정에 따라 달라지지 않음 — 총괄 결정 msg_b381a217f346)
   // 세 묶음이 모두 비어도 위 띠에 메뉴가 있으면 '메뉴 없음'이 아니다(작업공간 B 걷기 H1) — 그 안내는 위 띠 메뉴(홈 빼고)가 0개일 때만
   await fakeHome(page, {});
   await page.goto("/#/weiz/students");
@@ -298,7 +298,6 @@ test("390px·1440px: 홈이 옆으로 밀리지 않고, 진행 판 두 칸(현�
     expect(await page.evaluate(() => document.documentElement.scrollWidth), `${tag} 390: 옆으로 밀림 없음`).toBeLessThanOrEqual(390);
     const cols = (css: string) => page.locator(css).evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(" ").length);
     expect(await cols(".home .hm-prog"), `${tag} 390: 진행 판 두 칸(총괄 051252 결정 4)`).toBe(2);
-    if (await page.locator(".home .kpis").count()) expect(await cols(".home .kpis"), `${tag} 390: 현황 카드 2칸`).toBe(2);
     await shot(page, `${tag === "원장" ? "02" : tag === "선생님" ? "03" : "05"}_${tag}_홈_390`);
     await popInside(page, 390, 844);
     await shot(page, `${tag === "선생님" ? "04" : "06"}_${tag}_내권한_390`);

@@ -8,7 +8,9 @@
 //   기준 숫자는 이 파일 맨 위 한 곳. 점수를 맞추려고 기준을 낮추지 않는다(바꾸려면 총괄·원장님 승인).
 export const RULE = {
   PASS_TOTAL: 100, ITEM_MIN: 1, // 원장님(12-19): 100점 미만 화면은 보이지 않는다 — 1707·390 모두 기계 100점 + 즉시 불합격 0
-  GAP_MAX: 96, GAP_MIN: 24, BLANK_RIGHT: 10, FONT_SIZES: 6, FONT_MIN: 11,
+  GAP_MAX: 96, GAP_MIN: 24, BLANK_RIGHT: 10,
+  // 목록 표 칸 사이 글자 간격 상한(총괄 결정 msg_03985a4c924e 2, 규칙바꾼기록 21): 남는 폭을 칸마다 고르게 나눈 뒤 이보다 넓으면 "칸이 적은 표". 줄 안 간격(GAP_MAX)은 그대로
+  TABLE_GAP_MAX: 192, FONT_SIZES: 6, FONT_MIN: 11,
   // 모양 가짓수 상한(화면 하나 · 여러 화면 합친 것 모두): 단추 = 주된 단추 + 보통 단추, 나머지는 한 모양
   LIMIT: { btn: 2, "btn-row": 1, link: 1, select: 1, input: 1, "select-cell": 1, "input-cell": 1, chip: 1, "chip-btn": 1, tab: 1, del: 1, "del-row": 1 },
   LONG_TEXT: /비고|메모|코멘트|안내|내용|사유/,
@@ -109,7 +111,9 @@ export function scoreScreen(name, p, judge = {}, kind = "") {
     if (ts.length < 2 || ts.every((t) => t.on)) continue;
     B -= 3; add("B", `같은 글자 "${text}" ${ts.length}번`, ts.map((t) => `${t.zone}: ${t.sel}`));
   }
-  // 같은 수(총괄 12-19): 제목 줄 글 · 고르기 안 글 · 알약 · 숫자 카드 · 진행 판 · 카드 덧글 가운데 두 곳 이상에 나오면 어긋남(뺀 경우 없음 — 빼려면 총괄에게 묻고 까닭을 기록)
+  // 센터 하나만 맡은 계정 화면의 목록 표에 센터 칸(총괄 msg_e5e7a4d3bfdf 2): 줄마다 같은 센터 이름이 되풀이됨 — 표마다 3점
+  for (const t of p.centerCol ?? []) { B -= 3; add("B", "센터 하나만 맡은 계정인데 목록 표에 센터 칸이 있음", [t]); }
+  // 같은 수(총괄 12-19): 제목 줄 글 · 고르기 안 글 · 알약 · 숫자 카드 · 진행 판 · 카드 덧글 가운데 두 곳 이상에 나오면 어긋남(뺀 것: 자료의 고유 이름 표시 data-proper — 총괄 msg_71a114c81294, 규칙바꾼기록 §16)
   const nums = new Map();
   // 묶음 머리(표 묶음 줄 · 홈 할 일 묶음 머리)의 수는 이름표(수 · 단위를 뺀 글)가 같은 것이 따로 있을 때만 셈(총괄 12-19: 이름표가 다른 수는 서로 다른 것을 센 수)
   const tag = (x) => x.text.replace(/\d[\d,.]*\s*(명|건|줄|칸|개|%)?/g, "").replace(/[()·\s]+/g, " ").trim();
@@ -191,7 +195,7 @@ export function scoreScreen(name, p, judge = {}, kind = "") {
     const desk = p.w >= 768;
     if (desk && t.blankRight > RULE.BLANK_RIGHT && t.kind === "t") { F -= 5; add("F", `표 오른쪽 빈 폭 ${t.blankRight}%(상한 ${RULE.BLANK_RIGHT}%)`, [t.sel]); }
     const mx = Math.max(...t.gaps), mn = Math.min(...t.gaps);
-    if (t.kind === "t" && t.gaps.length && mx > RULE.GAP_MAX) { F -= 5; add("F", `칸 사이 글자 간격 최대 ${mx}px(상한 ${RULE.GAP_MAX})`, [t.sel]); }
+    if (t.kind === "t" && t.gaps.length && mx > RULE.TABLE_GAP_MAX) { F -= 5; add("F", `칸이 적은 표 — 고르게 나눈 칸 사이 글자 간격 최대 ${mx}px(상한 ${RULE.TABLE_GAP_MAX})`, [t.sel]); }
     if (t.kind === "t" && t.gaps.length && mn < RULE.GAP_MIN) { F -= 3; add("F", `칸 사이 글자 간격 최소 ${mn}px(하한 ${RULE.GAP_MIN})`, [t.sel]); }
   }
   if (p.w >= 768) for (const x of p.strips ?? []) {
@@ -216,8 +220,16 @@ export function scoreScreen(name, p, judge = {}, kind = "") {
   if (!p.small.length) T += 5; else add("T", `${RULE.FONT_MIN}px 이하 글자 ${p.small.length}곳`, p.small.map((x) => `${x.sel} ${x.px}px`));
   // ── 총괄 12-19 판정(msg_8c8199749c6c) 흠을 기계로(측정 tests/e2e/ui_probe2.ts, 규칙바꾼기록 §10). 점수에서 뺀 곳: A 꼴 · B 되풀이 · C 헷갈림 · D 맞춤 · F 빈 곳·굴림
   const narrow = p.w <= 767;
-  for (const x of p.vLines ?? []) { D -= 3; add("D", `위아래 띠의 세로 금이 다름(H1): 맞지 않는 금 ${x.miss.join("·")}px`, [`위 ${x.up}: ${x.upEdges.join("·")}`, `아래 ${x.down}: ${x.downEdges.join("·")}`]); }
+  // H1(총괄 결정 msg_8957def742e7 — 규칙바꾼기록 §18): 모음 화면(홈)은 "위아래 줄의 금이 같음" 대신 "모든 줄의 칸 금이 12칸 바탕 금(사이 16px) 위" — 바탕 = 가장 넓은 맨 바깥 격자. 허용 2px 그대로
+  const g12 = kind === "모음" && p.grid12?.length ? p.grid12 : null;
+  if (g12) {
+    const base = g12.reduce((a, b) => (b.right - b.left > a.right - a.left ? b : a)), c = (base.right - base.left - 11 * 16) / 12;
+    const lines = Array.from({ length: 13 }, (_, k) => [base.left + k * (c + 16), base.left + k * (c + 16) - 16]).flat();
+    for (const b of g12) { const miss = b.edges.filter((v) => !lines.some((w) => Math.abs(v - w) <= 2)); if (miss.length) { D -= 3; add("D", `줄의 칸 금이 12칸 바탕 금 위가 아님(H1): ${miss.join("·")}px`, [`${b.sel}: ${b.edges.join("·")}`, `바탕 ${base.left}~${base.right} 칸 ${Math.round(c * 10) / 10}px`]); } }
+  }
+  for (const x of g12 ? [] : p.vLines ?? []) { D -= 3; add("D", `위아래 띠의 세로 금이 다름(H1): 맞지 않는 금 ${x.miss.join("·")}px`, [`위 ${x.up}: ${x.upEdges.join("·")}`, `아래 ${x.down}: ${x.downEdges.join("·")}`]); }
   for (const x of p.rowEdges ?? []) { D -= 3; add("D", `한 줄로 놓인 칸들의 ${x.what}이 다름(H2·H3)`, [x.sel, ...x.list]); }
+  for (const x of p.flowChk ?? []) { D -= 3; add("D", `흐름 단의 ${x.what}이 다름(총괄 결정 msg_4cb28463b030 가)`, [x.sel, ...x.list]); }
   for (const x of p.cardSets ?? []) { A = Math.max(0, A - 2); add("A", `나란한 카드(${x.cls})의 속 꼴이 다름(H4)`, [x.sel, ...x.sigs]); }
   for (const x of p.moreAll ?? []) { B = Math.max(0, B - 3); add("B", `줄이 다 보이는데 '모두 보기'가 있음(H7 — 머리 ${x.n} = 보이는 줄 ${x.li})`, [x.sel]); }
   if ((p.menuHit ?? []).length) { C = Math.max(0, C - 5); instant.push(`위 메뉴 겹침·닿지 않음 ${p.menuHit.length}곳`); add("C", `위 메뉴 겹침·닿지 않음(M1)`, p.menuHit); }
@@ -233,9 +245,9 @@ export function scoreScreen(name, p, judge = {}, kind = "") {
   if (p.condSum?.lines > 1) { F = Math.max(0, F - 3); add("F", `조건 요약이 ${p.condSum.lines}줄로 꺾임(P5)`); }
   if ((p.topBars ?? []).length) { C = Math.max(0, C - 3); add("C", `위 띠에 굴림 막대가 보임(P6 — 지금 메뉴 표시와 헷갈림)`, p.topBars); }
   // 위 띠 차례(요구 15 — 총괄 msg_c397b000cc85 (나) · 판정 msg_49643cff8a71, 규칙바꾼기록 §14): 작업공간 A = 홈 · 학생 · 내신 · 모의고사 · 입시 묶음 · 실전특강 · 빈 칸 · 관리,
-  //   작업공간 B = 홈 · 학생 · 내신 · 입시 묶음 · 일일보고 · 빈 칸 · 관리. 입시 묶음 = 위 메뉴의 묶음(.mgrp) 안 링크 · 접힌 묶음 링크(.mfold). 차례를 모르는 링크도 어긋남.
+  //   작업공간 B = 홈 · 학생 · 내신 · 온라인 진단 · 입시 묶음 · 일일보고 · 빈 칸 · 관리(온라인 진단 = A 의 모의고사 자리 — 총괄 결정 msg_be2c5afd2fa6, 규칙바꾼기록 §19). 입시 묶음 = 위 메뉴의 묶음(.mgrp) 안 링크 · 접힌 묶음 링크(.mfold). 차례를 모르는 링크도 어긋남.
   //   768 이상은 관리 앞에 빈 칸(24px 이상) — 767 아래는 메뉴 칸 전체를 한 줄로 밀어 관리가 줄 끝에 이어 붙음(frame.css). 원장님이 말씀으로 정하신 차례라 어긋나면 즉시 불합격
-  const RANK = { 홈: 0, 학생: 1, 내신: 2, 모의고사: 3, 실전특강: 5, 일일보고: 5, 관리: 6 };
+  const RANK = { 홈: 0, 학생: 1, 내신: 2, 모의고사: 3, "온라인 진단": 3, 실전특강: 5, 일일보고: 5, 관리: 6 };
   if (p.topOrder) {
     const t = p.topOrder, rk = (x) => (x.grp ? 4 : RANK[x.text] ?? -1), bad = [];
     for (const x of t) if (rk(x) < 0) bad.push(`차례를 모르는 링크 ${x.text}`);
@@ -245,6 +257,11 @@ export function scoreScreen(name, p, judge = {}, kind = "") {
     if (ad > 0 && !narrow && t[ad].left - t[ad - 1].right < 24) bad.push(`관리 앞 빈 칸 ${t[ad].left - t[ad - 1].right}px(24px 아래)`);
     if (bad.length) { instant.push(`위 띠 차례 어긋남 ${bad.length}곳`); add("즉시", `위 띠 차례가 요구 15와 다름(${t.map((x) => x.grp ? `[${x.text}]` : x.text).join(" · ")})`, bad); }
   }
+  // 왼쪽 목록 같은 그림(총괄 판정 072532 새 G, 규칙바꾼기록 §16): 한 왼쪽 목록 안에 같은 그림 둘 이상 = 흠(C −3/묶음 — 접으면 그림으로 줄을 가를 수 없음)
+  for (const x of p.properNum ?? []) { B -= 3; add("B", "고유 이름 표시(data-proper)가 붙은 글이 수 꼴(n명 · n건 · n%) — 같은 수 규칙을 빠져나감(총괄 msg_71a114c81294)", [x]); }
+  for (const x of p.stuckGap ?? []) { D = Math.max(0, D - 3); add("D", `굴린 끝 사진에서 붙은 줄 위 틈 · 줄 옆 빈 곳(${x.gap[0]}~${x.gap[1]}px)으로 굴러가는 내용이 보임(075838 판정 2)`, [x.sel, x.hit]); }
+  for (const x of p.condNoValue ?? []) { A = Math.max(0, A - 2); add("A", "접은 거름 줄 요약에 고른 값이 없음(\"조건\"만 — 075838 판정 3, 다른 목록은 고른 값을 보임)", [x]); }
+  for (const x of p.iconDup ?? []) { C = Math.max(0, C - 3); add("C", `왼쪽 목록에 같은 그림 ${x.length}줄(접으면 가를 수 없음 — 072532 새 G)`, x); }
   // ── 총괄 판정 061139(msg_d1940d9a7671) 흠 A · C · D · E(측정 ui_probe2, 규칙바꾼기록 §15)
   for (const x of p.pressLook ?? []) { A = Math.max(0, A - 2); add("A", `누르는 글자 "${x.text}"의 색 ${x.color}이 .lnk 색(${x.info})과 다름(061139 D)`, [x.sel]); }
   if (narrow) for (const x of p.narrowHidden ?? []) { F = Math.max(0, F - 3); add("F", "좁은 폭(쪽 전체가 굴러 높이 제한 없음)에 숨긴 줄이 있음(061139 C)", [x]); }
@@ -320,6 +337,9 @@ export function crossScreens(raw) {
     const lost = wide.headInfo.filter((t) => !nar.headInfo.includes(t));
     if (lost.length) out.push({ w: nar.w, msg: `${n}: 제목 줄 글이 ${wide.w} 에는 있고 ${nar.w} 에는 없음(M2)`, list: lost });
   }
+  // 계정이 달라도 머리 줄 단추 자리 차례가 같음(총괄 판정 102516 2): 원장 판(headSig)과 한 센터 계정(headSigOne, --kinds 판)
+  for (const [k, p] of Object.entries(raw)) if (p.headSigOne != null && p.headSig != null && p.headSigOne !== p.headSig)
+    out.push({ w: p.w, msg: `${k.split("@")[0]}: 계정마다 머리 줄 단추 자리 차례가 다름`, list: [`원장: ${p.headSig}`, `한 센터: ${p.headSigOne}`] });
   return out;
 }
 

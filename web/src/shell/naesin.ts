@@ -19,8 +19,9 @@ import { qRows } from "../areas/scores/naesin/results";
 import { analysisView, PAPER_SCREENS, paperPick } from "../areas/analysis/view";
 import { A, activeSubjects, loadMarks as loadAMarks, schoolsOf as aSchools, shownSchools, statsLevel, yearOptions } from "../areas/analysis/state";
 
-const ICON: Record<string, string> = { input: "pencil", stats: "bars", school: "trend", student: "users", honor: "list", log: "history",
-  qinput: "pencil", qreport: "doc", qstats: "bars", qlist: "list", qsettings: "gear" };
+// 한 왼쪽 목록 안에서 그림이 겹치지 않게(접으면 그림만 보임 — 총괄 판정 072532 새 G): 성적 입력 연필 · 문항 입력 할 일, 성적 통계 막대 · 출제 통계 시그마, 우수자 명단 과녁 · 기출 시험 목록 목록
+const ICON: Record<string, string> = { input: "pencil", stats: "bars", school: "trend", student: "users", honor: "target", log: "history",
+  qinput: "tasks", qreport: "doc", qstats: "sigma", qlist: "list", qsettings: "gear" };
 const toPaper = Object.fromEntries(Object.entries(PAPER_KEYS).map(([k, v]) => [v, k])) as Record<string, string>;
 const SLOTS: [number, string][] = [[1, "중간"], [1, "기말"], [2, "중간"], [2, "기말"]];
 const LEVEL: Record<string, string> = { 중: "중학교", 고: "고등학교" };

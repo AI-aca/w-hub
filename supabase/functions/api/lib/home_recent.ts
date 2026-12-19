@@ -16,7 +16,7 @@ import { changeLogReady } from "./class_change.ts";
 import { ADM_WS_SET, trackOfWs } from "./admission_scope.ts";
 
 export interface Go { menu: string; screen?: string; params?: Record<string, string | number> }
-/** head · sub(항목 117 총괄 061139 A — 더하기만, what 은 그대로): 화면 첫 줄 = head(없으면 what), 둘째 줄 앞 = sub. 기출만 나눔(학교 · 학년 · 과목 / 학년도 · 학기 · 시험) —
+/** head · sub(항목 117 총괄 061139 A — 더하기만, what 은 그대로): 화면 첫 줄 = head(없으면 what), 둘째 줄 앞 = sub. 기출만 나눔(학교 · 학년 · 과목 / "2026 1학기 중간" — 1707 이어서 하기 칸 360px 에서 두 줄에 들어가게, 총괄 결정 msg_3977030b586d) —
  *  모의고사("2026학년도 1차 모의고사") · 실전특강 칸("가2반 2026-12-12 수업") · 일별 보고는 what 이 첫 줄에 들어가고, 나누면 둘째 줄이 칸 폭을 넘어 꺾임 */
 export interface Recent { what: string; head?: string; sub?: string; did: string; at: string; go: Go }
 export const label = (name: unknown, no: unknown) => `${name ?? ""}${Number(no) > 0 ? String(no) : ""}`; // 화면 labelOf 와 같은 모양(김가1)
@@ -218,7 +218,7 @@ async function resolve(tx: Tx, ws: string, S: Scope, cands: Cand[]): Promise<Map
     if (pids.length || keys.length) {
       const W = () => tx`p.school_year || '학년도 ' || s.name || ' ' || p.grade || '학년 ' || p.semester || '학기 ' || p.period || ' ' || p.subject`;
       const rows = await tx`select p.id::int as id, ${W()} as what, s.name || ' ' || p.grade || '학년 ' || p.subject as head,
-          p.school_year || '학년도 ' || p.semester || '학기 ' || p.period as sub from exam_analysis.papers p join org.schools s on s.id = p.school_id
+          p.school_year || ' ' || p.semester || '학기 ' || p.period as sub from exam_analysis.papers p join org.schools s on s.id = p.school_id
         where p.workspace_id = ${ws} and s.center_id = any(${S.analysis}::bigint[]) and (p.id = any(${pids}::bigint[]) or ${W()} = any(${keys}::text[]))`;
       const h = (r: Record<string, unknown>): Hit => ({ key: `paper:${r.id}`, what: String(r.what), head: String(r.head), sub: String(r.sub), go: { menu: "naesin", screen: "papers" } });
       for (const r of rows) if (pids.includes(r.id as number)) hit.set(`paper:${r.id}`, h(r));

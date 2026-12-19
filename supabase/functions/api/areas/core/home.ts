@@ -44,6 +44,8 @@ interface Prog { key: string; label: string; done: number; total: number | null;
 const AREAS = ["scores_weekly", "scores_mock", "scores_naesin", "analysis", "students", "admission", "class", "daily"];
 // 할 일 묶음 줄: 화면은 처음 5줄, 칸 높이를 맞춰 상자에 줄 높이 넘는 빈 곳이 생기면 8줄까지 채움(총괄 051252 새1 — 빈 곳이 있는데 줄을 숨기지 않게)
 const MAX_ITEMS = 8, MAX_CARDS = 4, MAX_RECENT = 12;
+/** 할 일 묶음으로 옮겨 그리는 카드(화면 view.ts TODO_CARD 와 같음) — 4장 자르기 셈에서 뺌 */
+const TODO_CARDS = new Set(["pending", "weekly_missing", "weekly_alerts", "weekly_focus", "admission"]);
 const todayKST = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 
 /** 실전특강 기본 학기 — web class/view.ts pickTerm 과 같은 규칙: 사용 중인 첫 과정(없으면 첫 과정)의 학기 중
@@ -306,15 +308,15 @@ export default [
       const wcards = A.scores_weekly ? (defer ? WEEKLY_CARDS.map(([key, label, unit]): Card => ({ key, label, value: null, unit, note: "불러오는 중", go: { menu: "class" }, defer: "homeWeekly" })) : weeklyCards(W)) : [];
       // 카드 차례(작업공간 A). 작업공간 B는 영역이 없는 것이 빠져 원장 1 · 일일보고 · 내신 · 기출 · 학생 차례가 된다
       //   (일일보고는 B 의 주된 일이라 원장 다음 — 4장을 자를 때 빠지지 않게. 작업공간 A 는 일일보고가 열려 있지 않아 그대로).
-      const CARDS: { show: boolean; make: () => Promise<Card> | Card }[] = [
-        { show: me.is_owner, make: () => ({ key: "pending", label: "승인 대기 계정", value: pending.length, unit: "개", note: "눌러서 승인", go: { menu: "admin", screen: "users" } }) },
-        ...wcards.map((c) => ({ show: true, make: () => c })),
-        { show: !!A.daily, make: () => dailyCard(tx, ws, today) },
-        { show: !!A.scores_mock, make: () => mockCard(tx, ws) },
-        { show: !!A.scores_naesin, make: () => naesinCard(tx, ws, nIds) },
-        { show: !!A.analysis, make: () => analysisCard(tx, ws, aIds) },
-        { show: !!A.students, make: () => studentsCard(tx, ws, A.students) },
-        { show: !!adm, make: () => ({ key: "admission", label: "진단 전 입시 학생", value: adm!.n, unit: "명", note: `관리 중 ${adm!.all}명`, go: { menu: "admission", screen: "list" } }) },
+      const CARDS: { key: string; show: boolean; make: () => Promise<Card> | Card }[] = [
+        { key: "pending", show: me.is_owner, make: () => ({ key: "pending", label: "승인 대기 계정", value: pending.length, unit: "개", note: "눌러서 승인", go: { menu: "admin", screen: "users" } }) },
+        ...wcards.map((c) => ({ key: c.key, show: true, make: () => c })),
+        { key: "daily", show: !!A.daily, make: () => dailyCard(tx, ws, today) },
+        { key: "mock", show: !!A.scores_mock, make: () => mockCard(tx, ws) },
+        { key: "naesin", show: !!A.scores_naesin, make: () => naesinCard(tx, ws, nIds) },
+        { key: "analysis", show: !!A.analysis, make: () => analysisCard(tx, ws, aIds) },
+        { key: "students", show: !!A.students, make: () => studentsCard(tx, ws, A.students) },
+        { key: "admission", show: !!adm, make: () => ({ key: "admission", label: "진단 전 입시 학생", value: adm!.n, unit: "명", note: `관리 중 ${adm!.all}명`, go: { menu: "admission", screen: "list" } }) },
       ];
       // 진행 판(총괄 결정, 할 일 위 한 줄): 내신 점수 입력 · 생기부 진단 · 실전특강 이번 주 기록. 권한 있는 것만.
       //   재원 학생은 진행(끝낸 것/전체)이 아니라 진행 판에 두지 않고 제목 줄 덧글(roster)로(항목 117 18번)
@@ -333,7 +335,13 @@ export default [
       // 실전특강 판: 늦추면 같은 자리에 값 없는 자리만(카드와 같은 꼴) — homeWeekly 의 progress 로 채운다
       if (A.scores_weekly) progress.push(...(defer ? [{ key: WEEKLY_PROG.key, label: WEEKLY_PROG.label, done: 0, total: null, unit: WEEKLY_PROG.unit, note: "불러오는 중", go: { menu: "class" }, defer: "homeWeekly" } as Prog] : weeklyProg(W)));
       const cards: Card[] = [];
-      for (const c of CARDS.filter((x) => x.show).slice(0, MAX_CARDS)) cards.push(await c.make());
+      // 4장 자르기는 할 일로 옮겨 그리는 카드(승인 대기 · 실전특강 셋 · 입시 — 화면 view.ts TODO_CARD)를 빼고 센다(항목 117 총괄 결정 msg_b381a217f346 — 전에는
+      //   원장만 승인 대기가 한 자리를 먹어 모의고사 카드가 잘렸다: 계정에 따라 남는 카드가 달라짐). 할 일 카드는 자르지 않고 그대로 둔다
+      let kept = 0;
+      for (const c of CARDS.filter((x) => x.show)) {
+        if (!TODO_CARDS.has(c.key) && kept++ >= MAX_CARDS) continue;
+        cards.push(await c.make());
+      }
       const todos: Todo[] = [];
       if (pending.length) todos.push({ key: "pending", title: "승인 대기 계정", total: pending.length, more: { menu: "admin", screen: "users" },
         items: pending.slice(0, MAX_ITEMS).map((u) => ({ text: String(u.name || "이름 없음"), sub: `신청 ${new Date(new Date(u.created_at).getTime() + 9 * 3600e3).toISOString().slice(0, 10)}`, go: { menu: "admin", screen: "users" } })) });
