@@ -41,51 +41,53 @@ Deno.test({ name: "한꺼번에 더하기: 맨 뒤부터 번호 · 묶음 연결
   };
   no(await W("dv", "bankQuestionBulk", body), 403, "진단 보기");
   no(await W("de", "bankQuestionBulk", body), 403, "진단 편집(문제은행 없음)");
-  const r = ok200(await W("be", "bankQuestionBulk", body));
+  no(await W("be", "bankQuestionBulk", body), 403, "문제은행 편집(한꺼번에 더하기는 관리 — 결정 56:332 Q-14)");
+  const r = ok200(await W("ba", "bankQuestionBulk", body));
   eq(r.added, 3);
   eq((await nos(pid)).slice(before), [[before + 1, "가상 <u>밑줄</u>"], [before + 2, "가상 둘"], [before + 3, "가상 셋"]]);
   const bs = await sql`select id::int as id, title, linked_nos from bank.bundles where paper_id = ${pid} and title like '%가상 묶음%'`;
   eq(bs.map((b) => [b.title, b.linked_nos]), [["<b>가상 묶음</b>", `${before + 1}, ${before + 2}`]]);
   eq((await sql`select count(*)::int as n from bank.bundles where paper_id = ${pid} and title = '쓰지 않는 묶음'`)[0].n, 0);
   // 같은 열쇠로 다시 보내면 더하지 않음
-  eq(ok200(await W("be", "bankQuestionBulk", body)).again, true);
+  eq(ok200(await W("ba", "bankQuestionBulk", body)).again, true);
   eq((await nos(pid)).length, before + 3);
 }});
 
 Deno.test({ name: "한꺼번에 더하기: 하나라도 틀리면 아무것도 더하지 않음(몇째 문항인지 알림) · 한도 · 없는 묶음 차례", ...opts, fn: async () => {
   const pid = await newPaper("가상 한꺼번에 B");
   const n0 = (await nos(pid)).length;
-  const bad = no(await W("be", "bankQuestionBulk", { paper_id: pid, client_key: key(), questions: [{ values: QV() }, { values: QV({ section: "Speaking" }) }] }), 400);
+  const bad = no(await W("ba", "bankQuestionBulk", { paper_id: pid, client_key: key(), questions: [{ values: QV() }, { values: QV({ section: "Speaking" }) }] }), 400);
   eq(String(bad.error ?? bad.message ?? JSON.stringify(bad)).includes("2번째 문항"), true, JSON.stringify(bad));
-  no(await W("be", "bankQuestionBulk", { paper_id: pid, client_key: key(), questions: [{ values: QV(), bundle: 3 }], bundles: [] }), 400, "없는 묶음 차례");
-  no(await W("be", "bankQuestionBulk", { paper_id: pid, client_key: key(), questions: [] }), 400, "빈 목록");
-  no(await W("be", "bankQuestionBulk", { paper_id: pid, client_key: key(), questions: Array.from({ length: 201 }, () => ({ values: QV() })) }), 400, "201문항");
+  no(await W("ba", "bankQuestionBulk", { paper_id: pid, client_key: key(), questions: [{ values: QV(), bundle: 3 }], bundles: [] }), 400, "없는 묶음 차례");
+  no(await W("ba", "bankQuestionBulk", { paper_id: pid, client_key: key(), questions: [] }), 400, "빈 목록");
+  no(await W("ba", "bankQuestionBulk", { paper_id: pid, client_key: key(), questions: Array.from({ length: 201 }, () => ({ values: QV() })) }), 400, "201문항");
   eq((await nos(pid)).length, n0, "아무것도 더하지 않음");
 }});
 
 Deno.test({ name: "경합: 한꺼번에 더하기 둘(다른 열쇠) → 번호 빈틈 없음 · 같은 열쇠 둘 → 한 번만", ...opts, fn: async () => {
   await race(["bankQuestionBulk"], {
     rounds: R, setup: async () => await newPaper(`가상 경합 ${Date.now()}`), statuses: [200, 200],
-    calls: same(2, (pid: number, i) => W("be", "bankQuestionBulk", { paper_id: pid, client_key: key(), questions: [{ values: QV({ title_html: `가상 ${i}-1` }) }, { values: QV({ title_html: `가상 ${i}-2` }) }] })),
+    calls: same(2, (pid: number, i) => W("ba", "bankQuestionBulk", { paper_id: pid, client_key: key(), questions: [{ values: QV({ title_html: `가상 ${i}-1` }) }, { values: QV({ title_html: `가상 ${i}-2` }) }] })),
     check: async (_rs, pid) => { const ns = (await nos(pid)).map((x) => x[0]); eq(ns, ns.map((_, i) => i + 1)); },
   });
   await race(["bankQuestionBulk"], {
     rounds: R, setup: async () => ({ pid: await newPaper(`가상 경합 열쇠 ${Date.now()}`), k: key() }), statuses: [200, 200],
-    calls: same(2, (s: J) => W("be", "bankQuestionBulk", { paper_id: s.pid, client_key: s.k, questions: [{ values: QV({ title_html: "가상 같은 열쇠" }) }] })),
+    calls: same(2, (s: J) => W("ba", "bankQuestionBulk", { paper_id: s.pid, client_key: s.k, questions: [{ values: QV({ title_html: "가상 같은 열쇠" }) }] })),
     check: async (_rs, s) => eq((await sql`select count(*)::int as n from bank.questions where paper_id = ${s.pid} and title_html = '가상 같은 열쇠'`)[0].n, 1),
   });
 }});
 
-Deno.test({ name: "문항 보조 AI: 편집만 · 키·지시문 없으면 까닭 · 4종 제안 모양 · 저장하지 않음 · 못 읽으면 까닭", ...opts, fn: async () => {
+Deno.test({ name: "문항 보조 AI: 문제은행 관리만 · 키·지시문 없으면 까닭 · 4종 제안 모양 · 저장하지 않음 · 못 읽으면 까닭", ...opts, fn: async () => {
   const pid = await newPaper("가상 AI 도움");
   const values = { section: "Reading", qtype: "객관형", difficulty: "중", title_html: "가상 <u>질문</u>", passage_html: "Tom go to school yesterday.", choices: [] };
-  const ai = (kind: string, who = "be", v: J = values) => W(who, "bankQuestionAi", { kind, paper_id: pid, values: v });
+  const ai = (kind: string, who = "ba", v: J = values) => W(who, "bankQuestionAi", { kind, paper_id: pid, values: v });
   no(await ai("q_analyze", "dv"), 403, "보기 권한");
+  no(await ai("q_analyze", "be"), 403, "문제은행 편집(AI 는 관리 — 결정 56:332 Q-14)");
   await sql`delete from core.settings where key in ('gemini_key', 'gemini_model')`;
   eq(no(await ai("q_analyze"), 409).code, "ai_off");
   await sql`insert into core.settings (key, value) values ('gemini_key', '"test-key"'::jsonb), ('gemini_model', '"test-model"'::jsonb)`;
   eq(no(await ai("q_analyze"), 409).code, "prompt_missing");
-  no(await ai("q_refine", "be", { ...values, passage_html: "" }), 400, "다듬을 지문 없음");
+  no(await ai("q_refine", "ba", { ...values, passage_html: "" }), 400, "다듬을 지문 없음");
   no(await ai("q_nope"), 400);
   for (const k of ["q_analyze", "q_choices", "q_model", "q_refine"]) {
     await sql`insert into ai.prompts (workspace_id, area, key, version, content, created_by) values ('yonsei', 'diag', ${k}, 1, ${"가상 지시문 " + k}, 'owner@test.kr')`;
@@ -112,7 +114,7 @@ Deno.test({ name: "문항 보조 AI: 편집만 · 키·지시문 없으면 까�
   eq(await sql`select count(*)::int as n, max(updated_at) as u from bank.questions where paper_id = ${pid}`, before, "아무것도 저장하지 않음");
 }});
 
-const trashOf = async (pid: number) => ok200(await W("be", "bankTrash", { paper_id: pid })).rows as J[];
+const trashOf = async (pid: number) => ok200(await W("ba", "bankTrash", { paper_id: pid })).rows as J[];
 const qrow = async (id: number) => (await sql`select no, bundle_id::int as b, title_html from bank.questions where id = ${id}`)[0];
 
 Deno.test({ name: "되살리기: 문항 삭제 → 같은 번호 자리·묶음·시험 문항 연결까지 · 한 번만 · 묶음 삭제 → 묶였던 문항 다시 묶음 · 권한", ...opts, fn: async () => {
@@ -122,24 +124,24 @@ Deno.test({ name: "되살리기: 문항 삭제 → 같은 번호 자리·묶음�
   const [it] = await sql`select id::int as id from assess.items where bank_question_id = ${P.q[0]}`;
   const q0 = await qrow(P.q[0]);
   const ver = (await sql`select ver from bank.questions where id = ${P.q[0]}`)[0].ver;
-  ok200(await W("be", "bankQuestionDelete", { id: P.q[0], ver }));
+  ok200(await W("ba", "bankQuestionDelete", { id: P.q[0], ver }));
   eq((await sql`select bank_question_id from assess.items where id = ${it.id}`)[0].bank_question_id, null, "지우면 연결이 비워짐");
   no(await W("dv", "bankTrash", { paper_id: P.pid }), 403, "진단 보기");
   const t = (await trashOf(P.pid)).find((x) => x.kind === "question")!;
   eq(t.label.startsWith("1번"), true, t.label);
-  const r = ok200(await W("be", "bankTrashRestore", { id: t.id }));
+  const r = ok200(await W("ba", "bankTrashRestore", { id: t.id }));
   eq(r.restored, 1);
   eq(await qrow(P.q[0]), q0, "같은 번호·묶음·질문");
   eq((await sql`select bank_question_id::int as q from assess.items where id = ${it.id}`)[0].q, P.q[0], "시험 문항 다시 이음");
   eq((await sql`select linked_nos from bank.bundles where id = ${P.bundle}`)[0].linked_nos, "1");
-  eq(ok200(await W("be", "bankTrashRestore", { id: t.id })).same, true, "두 번째는 이미 되살림");
+  eq(ok200(await W("ba", "bankTrashRestore", { id: t.id })).same, true, "두 번째는 이미 되살림");
   eq((await trashOf(P.pid)).some((x) => x.id === t.id), false);
   // 묶음
   const bver = (await sql`select ver from bank.bundles where id = ${P.bundle}`)[0].ver;
-  ok200(await W("be", "bankBundleDelete", { id: P.bundle, ver: bver }));
+  ok200(await W("ba", "bankBundleDelete", { id: P.bundle, ver: bver }));
   eq((await qrow(P.q[0])).b, null);
   const tb = (await trashOf(P.pid)).find((x) => x.kind === "bundle")!;
-  ok200(await W("be", "bankTrashRestore", { id: tb.id }));
+  ok200(await W("ba", "bankTrashRestore", { id: tb.id }));
   eq((await qrow(P.q[0])).b, P.bundle, "묶였던 문항 다시 묶음");
   eq((await sql`select audio_media_id is not null as a from bank.bundles where id = ${P.bundle}`)[0].a, true, "듣기 파일 그대로");
 }});
@@ -149,7 +151,7 @@ Deno.test({ name: "되살리기: 시험지 비우기 → 관리만 되살림 · 
   const before = await nos(P.pid);
   const pv = (await sql`select ver from bank.papers where id = ${P.pid}`)[0].ver;
   ok200(await W("owner", "bankPaperClear", { id: P.pid, ver: pv }));
-  ok200(await W("be", "bankQuestionSave", { paper_id: P.pid, client_key: key(), values: QV({ title_html: "가상 새 문항" }) }));
+  ok200(await W("ba", "bankQuestionSave", { paper_id: P.pid, client_key: key(), values: QV({ title_html: "가상 새 문항" }) }));
   const t = (await trashOf(P.pid)).find((x) => x.kind === "clear")!;
   no(await W("be", "bankTrashRestore", { id: t.id }), 403, "편집은 비우기 되살리기 못 함");
   eq(ok200(await W("owner", "bankTrashRestore", { id: t.id })).restored, 4);
@@ -350,7 +352,7 @@ Deno.test({ name: "시험지 복사: 이름·구분·학년·시간 · 문항 �
   const vals = { name: "가상 복사 B", classification: "B", target_grade: "중3", time_limit_min: 50 };
   no(await W("be", "bankPaperCopy", { id: P.pid, client_key: key(), values: vals, records: true }), 403, "편집은 학생 기록 복사 못 함");
   no(await W("ba", "bankPaperCopy", { id: P.pid, client_key: key(), values: vals, records: true }), 403, "문제은행 관리만은 학생 기록 복사 못 함");
-  const r1 = ok200(await W("be", "bankPaperCopy", { id: P.pid, client_key: key(), values: { ...vals, name: "가상 복사 문항없음" }, questions: false }));
+  const r1 = ok200(await W("ba", "bankPaperCopy", { id: P.pid, client_key: key(), values: { ...vals, name: "가상 복사 문항없음" }, questions: false }));
   eq((await nos(r1.id)).length, 0);
   eq((await sql`select classification, target_grade, time_limit_min from bank.papers where id = ${r1.id}`)[0], { classification: "B", target_grade: "중3", time_limit_min: 50 });
   const r2 = ok200(await W("owner", "bankPaperCopy", { id: P.pid, client_key: key(), values: vals, records: true }));
@@ -363,20 +365,20 @@ Deno.test({ name: "시험지 복사: 이름·구분·학년·시간 · 문항 �
   eq(links.length > 0 && links.every((x) => x.p === r2.id), true, "새 시험지 문항을 가리킴");
   // 구분 잠금
   const pv = (await sql`select ver from bank.papers where id = ${r2.id}`)[0].ver;
-  no(await W("be", "bankPaperSave", { id: r2.id, ver: pv, values: { ...vals, classification: "A" } }), 409, "구분 바꾸기");
-  ok200(await W("be", "bankPaperSave", { id: r2.id, ver: pv, values: { ...vals, target_grade: "고1" } }));
+  no(await W("ba", "bankPaperSave", { id: r2.id, ver: pv, values: { ...vals, classification: "A" } }), 409, "구분 바꾸기");
+  ok200(await W("ba", "bankPaperSave", { id: r2.id, ver: pv, values: { ...vals, target_grade: "고1" } }));
 }});
 
 Deno.test({ name: "경합: 같은 항목 되살리기 둘 → 하나만 되살림 · 문항 삭제와 되살리기 · 학생 기록 비우기 둘", ...opts, fn: async () => {
   const del = async (name: string) => {
     const P = await paper(name);
     const ver = (await sql`select ver from bank.questions where id = ${P.q[1]}`)[0].ver;
-    ok200(await W("be", "bankQuestionDelete", { id: P.q[1], ver }));
+    ok200(await W("ba", "bankQuestionDelete", { id: P.q[1], ver }));
     return { P, t: (await trashOf(P.pid)).find((x) => x.kind === "question")!.id as number };
   };
   await race(["bankTrashRestore"], {
     rounds: R, setup: async () => await del(`가상 경합 되살림 ${Date.now()}`), statuses: [200, 200],
-    calls: same(2, (x: J) => W("be", "bankTrashRestore", { id: x.t })),
+    calls: same(2, (x: J) => W("ba", "bankTrashRestore", { id: x.t })),
     check: async (rs, x) => {
       eq(rs.filter((r) => r.json.same).length, 1, "하나는 이미 되살림");
       const ns = (await nos(x.P.pid)).map((y) => y[0]); eq(ns, [1, 2, 3, 4]);
@@ -429,7 +431,7 @@ Deno.test({ name: "위험한 글 12가지: 저장(질문·지문·보기·묶음
   ];
   const SAFE = /^(?:<\/?(?:b|i|u|s|sub|sup|ul|ol|li)>|<br>|&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[a-zA-Z][a-zA-Z0-9]{1,31});|[^<>&])*$/;
   const P = await paper("가상 위험한 글");
-  ok200(await W("be", "bankQuestionBulk", {
+  ok200(await W("ba", "bankQuestionBulk", {
     paper_id: P.pid, client_key: key(), bundles: [{ title: BAD.join(" "), body_html: BAD.join("\n") }],
     questions: BAD.map((b, i) => ({ values: QV({ title_html: `가상 ${i} ${b}`, passage_html: b, choices: [b, `가상 보기 ${i}`] }), bundle: i === 0 ? 0 : null })),
   }));

@@ -28,7 +28,7 @@ async function bundleIn(tx: Tx, paperId: number, v: unknown): Promise<number | n
 export default [
   /** 시험지 하나의 문항·묶음·파일: { paper_id } */
   defineAction({
-    name: "bankQuestions", who: { area: BANK, need: "viewer" },
+    name: "bankQuestions", who: { area: BANK, need: "admin" },
     run: async ({ tx, ws, body }) => {
       const p = await paperOf(tx, ws, body.paper_id);
       const [paper] = await tx`select id::int as id, name, classification, target_grade, time_limit_min, ver from bank.papers where id = ${p.id}`;
@@ -38,7 +38,7 @@ export default [
 
   /** 문항 만들기 { paper_id, client_key, values } (맨 뒤 번호) · 고치기 { id, ver, values } → 시험지의 문항·묶음 · 그사이 바뀜 { conflict: true } */
   defineAction({
-    name: "bankQuestionSave", who: { area: BANK, need: "editor" },
+    name: "bankQuestionSave", who: { area: BANK, need: "admin" },
     run: async ({ tx, ws, me, body }) => {
       const raw = body.values;
       if (!raw || typeof raw !== "object" || Array.isArray(raw)) fail("문항 칸이 올바르지 않습니다.");
@@ -79,7 +79,7 @@ export default [
 
   /** 문항 삭제: { id, ver } — 뒤 문항 번호가 하나씩 당겨진다(원본 updateQuestionNumbers). 지난 응시의 시험 시점 문항(assess.items)은 그대로 */
   defineAction({
-    name: "bankQuestionDelete", who: { area: BANK, need: "editor" },
+    name: "bankQuestionDelete", who: { area: BANK, need: "admin" },
     run: async ({ tx, ws, me, body }) => {
       const q0 = await questionOf(tx, ws, body.id);
       await lockPaper(tx, q0.paper_id);
@@ -97,7 +97,7 @@ export default [
 
   /** 문항 순서 바꾸기: { id, ver, to(새 번호 1~) } — 번호를 다시 매기고 묶음 연결 번호도 고친다 */
   defineAction({
-    name: "bankQuestionMove", who: { area: BANK, need: "editor" },
+    name: "bankQuestionMove", who: { area: BANK, need: "admin" },
     run: async ({ tx, ws, me, body }) => {
       const q0 = await questionOf(tx, ws, body.id);
       await lockPaper(tx, q0.paper_id);
