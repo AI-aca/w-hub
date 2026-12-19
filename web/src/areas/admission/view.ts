@@ -201,7 +201,7 @@ function cond(app: App, qc: TemplateResult | typeof nothing = nothing, chipLabel
   const sum = [L.chip ? chipLabel : "", cens.find((c) => String(c.id) === L.center)?.name ?? "", L.school === "-" ? "지원학교 미정" : L.school,
     L.q.trim() ? `검색: ${L.q.trim()}` : "", !diag ? "" : L.gate === "none" ? "진단 전" : L.gate === "nofile" ? "생기부 없음" : L.gate ? "내신 관문 거름" : "", diag && L.stage ? "반영 학기 거름" : "", L.cls ? (L.cls === "-" ? "학급 미정" : L.cls) : "",
     !fo && diag && L.work ? WORK_KO[L.work] : "", L.withDone ? "끝낸 학생 포함" : ""].filter(Boolean).join(" · ") || "전체 학생"; // 접은 요약(좁은 화면)은 늘 고른 값(총괄 판정 msg_61bd3f17c784 3 — 내신 목록과 같은 모양)
-  const search = cf(html`<input class="sel" type="search" placeholder="학생 이름·학교 검색" aria-label="학생 검색" .value=${L.q} @input=${(e: Event) => { L.q = (e.target as HTMLInputElement).value; markQ("admission", qOf(true)); app.redraw(); }}>`);
+  const search = cf(html`<input class="sel adm-q" type="search" placeholder="학생 이름·학교 검색" aria-label="학생 검색" .value=${L.q} @input=${(e: Event) => { L.q = (e.target as HTMLInputElement).value; markQ("admission", qOf(true)); app.redraw(); }}>`);
   // 센터는 거름 줄이 아니라 화면 제목 옆(centerPick): 여럿 보면 '전체'와 센터를 눌러 바꿈, 하나면 이름만. 작업공간 B 는 두지 않음
   const center = fo ? undefined : cens.length > 1
     ? centerPick({ name: "", value: L.center, options: [["", cens.length === centersOf(app).length ? "전체 센터" : "내 담당 센터 전체"], ...cens.map((c): [string, string] => [String(c.id), c.name])],

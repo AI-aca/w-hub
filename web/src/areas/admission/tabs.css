@@ -25,3 +25,5 @@
 .adm-more b{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;border-radius:var(--r-pill);background:var(--brand);color:var(--on-brand);font-size:var(--fs-xs)}
 /* 표 줄의 글 링크 모양 단추(원본 보기 · 다시 올리기): 누르는 곳 24px 이상(화면 기준 4-1 — 공용 button.lnk 는 글 높이뿐) */
 button.lnk.adm-lnk{min-height:24px}
+/* 입시 목록 조건 줄 검색 칸: 거름 칸이 많은 목록(작업공간 B)에서 칩이 같은 줄로 올라와 검색 칸이 글자도 안 보이게 줄지 않게(넘치면 칩이 다음 줄로) */
+.cond .adm-q{min-width:200px}
