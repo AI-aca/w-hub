@@ -1,6 +1,6 @@
 // 커트라인·1지망 판단(순수 함수). 참고사이트 SCHOOLS·GROUPS·admission·recommend·pvOf 와 같은 규칙 — 문서 50 대조표.
 // 모의 종합(200점)의 최근 3회 평균을, 그 회차에 커트라인(합격 안전선)이 입력된 학교(또는 그룹)별 안전선 평균과 비교한다.
-// 커트라인 = 모의고사 쪽 assess.cutoffs 하나(총괄 결정 12-19). 그 줄 이름(예: "서울, 경기, KSA")은 시험마다 묶음이 달라(세종이 둘째 · 셋째 묶음에 번갈아 듦)
+// 커트라인 = 모의고사 쪽 assess.cutoffs 하나(총괄 결정 12-19). 그 줄 이름(예: "서울, 경기, KSA")은 시험마다 묶음이 달라(같은 도시가 회마다 다른 묶음에 듦)
 //   묶음 번호로 잇지 않고 **학교 단위**로 잇는다: 학교마다 그 회 커트라인 줄 가운데 이름에 그 학교 글자(SCHOOL_WORDS — 이 파일 한 곳)가 든 줄 하나의 값.
 //   맞는 줄이 없거나 둘 이상이면 값을 지어내지 않는다(null = 커트라인 없음, 그 회는 판단에서 빠짐). 실전특강 class.cutlines(옛 4묶음 GROUPS)는 지우지 않되 셈이 읽지 않는다.
 import { mean, type Trend } from "./weekly_eval.ts";
@@ -16,11 +16,10 @@ export const GROUPS = ["서울·경기·한과영", "인천·대구", "대전·�
 export const schoolLabel = (n: string) => n === "한국과학영재학교" ? n + "(부산)" : n;
 export const grpOf = (sch: string | null | undefined): number | null => SCHOOLS.find((s) => s[0] === sch)?.[1] ?? null;
 export const isSchool = (n: string) => SCHOOLS.some((s) => s[0] === n);
-/** 학교 → 모의고사 커트라인 줄 이름에 쓰는 글자(같은 학교의 다른 글자 포함). 학교와 줄 이름을 잇는 표는 이 한 곳에만 둔다 */
-export const SCHOOL_WORDS: Record<string, readonly string[]> = {
-  서울과학고: ["서울"], 경기과학고: ["경기"], 한국과학영재학교: ["KSA", "한과영", "부산"],
-  인천과학예술영재학교: ["인천"], 대구과학고: ["대구"], 대전과학고: ["대전"], 세종과학예술영재학교: ["세종"], 광주과학고: ["광주"],
-};
+/** 학교 → 모의고사 커트라인 줄 이름에 쓰는 글자. 학교와 줄 이름을 잇는 표는 이 한 곳에만 둔다.
+ *  기본 = 학교 이름 앞 두 글자(도시 이름, 예: 대구과학고 → 대구). 다른 글자로 적히는 학교만 MORE_WORDS 에 적는다 */
+const MORE_WORDS: Record<string, readonly string[]> = { 한국과학영재학교: ["KSA", "한과영", "부산"] };
+export const SCHOOL_WORDS: Record<string, readonly string[]> = Object.fromEntries(SCHOOLS.map(([s]) => [s, MORE_WORDS[s] ?? [s.slice(0, 2)]]));
 /** 1지망 판단의 줄 = 학교(SCHOOLS 차례) */
 export const SCHOOL_NAMES: readonly string[] = SCHOOLS.map((s) => s[0]);
 export const schoolOf = (sch: string | null | undefined): number | null => { const i = SCHOOL_NAMES.indexOf(sch ?? ""); return i < 0 ? null : i; };

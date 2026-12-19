@@ -78,7 +78,7 @@ Deno.test("시험 회차 계산: 환산 120·80, 수학 빈칸 = 안 본 회, �
   deepStrictEqual([S.by.y.conv, S.skip.has("z"), S.ranked.has("v"), S.cnt], [undefined, true, false, 2], "y 수학 빈칸 → 환산 없음, z 빼기, v 는 기준 인원 밖");
   deepStrictEqual([S.rank(S.by.x.conv!), S.rank(S.by.w.conv!)], [1, 1]);
   deepStrictEqual(examOf(S, "z", () => ""), "skip");
-  deepStrictEqual(examOf(S, "x", (k) => P[k - 1].label), { math: 80, sci: 15 / 60 * 100, comp: 116, part: ["화학"] });
+  deepStrictEqual(examOf(S, "x", (k) => P[k - 1].label), { math: 80, sci: 15 / 60 * 100, comp: 116, part: ["화학"], areas: { 수학: 80, 물리: 50 } }); // areas = 본 영역마다 100점 눈금(mock_mode subject)
   const N = examStats(P, [sc(1, "v", 50), sc(2, "v", 30), sc(3, "v", 30)], { km: 1.2, ks: 4 / 3 }, null);
   deepStrictEqual([N.cnt, N.rank(N.by.v.conv!)], [1, 1], "응시자 전체 기준이면 수강생 밖도 석차");
 });
@@ -105,7 +105,7 @@ Deno.test("복습 테스트: 미응시 = 0점, 빼기 회는 빼고, 모두 빼�
 Deno.test("과정 설정 셈 방식(총괄 결정 12-19): 모의 몫 과목마다 · 적극성 발표 횟수 · 테스트 수업마다 · 과제 등급표(hw_scale). 기본값은 기록표 셈 그대로", () => {
   // 모의 2회: a = 1회 대수 30/40(75) · 기하 15/30(50) · 물리 24/30(80), 환산 150 / 2회 대수 20/40(50) · 기하 없음, 환산 100
   const exA: ExamIn = { rounds: [1, 2], of: (no, sid) => sid !== "a" ? null : no === 1
-    ? { math: null, sci: null, comp: 150, areas: { 대수: 75, 기하: 50, 물리: 80 } } : { math: null, sci: null, comp: 100, areas: { 대수: 50 } } };
+    ? { math: null, sci: null, comp: 150, areas: { 대수: 75, 기하: 50, 물리: 80 } } : { math: null, sci: null, comp: 100, areas: { 대수: 50 } as Record<string, number> } };
   const records = [R(1, "a", 1, { hw: "A", act_g: "B", act: 3, test: 80 }), R(3, "a", 1, { hw: "B", act: 2, test: null }), R(4, "a", 1, { test: 60 }), R(2, "a", 2, { act: 30, test: 90 })];
   const reviews = [V("a", 1, 1, 70), V("a", 1, 2, 50)];
   const run = (more: Record<string, unknown>) => evaluate({ ...base, rules: { ...base.rules, ...more }, records, reviews, exam: exA, subjectsOf: () => [1, 2, 3] }).rows.find((r) => r.student_id === "a")!;

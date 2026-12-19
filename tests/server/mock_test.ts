@@ -10,6 +10,7 @@ import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_goog
 import type { Tx } from "../../supabase/functions/api/lib/db.ts";
 import { examOf, loadSheet, toCalc } from "../../supabase/functions/api/lib/mock_data.ts";
 import { calc } from "../../supabase/functions/api/lib/mock_calc.ts";
+import { cutBySchool } from "../../supabase/functions/api/lib/weekly_admit.ts";
 
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 import { testPort } from "../local/ports.mjs";
@@ -295,7 +296,7 @@ Deno.test({ name: "문서 61: 모의고사는 성적 › 모의고사 한 곳에
   const [a0] = await sql`select class_session_id from assess.assessments where id = ${I.e}`;
   eq(a0.class_session_id, null, "보내도 무시");
   eq((await W(T.adm, "mockLinkOptions")).status, 400, "연결 회차 목록 액션은 없앰");
-  // 실전특강의 시험 = 모의고사(원장님 확정 2026-12-19): 학기에 이 모의고사를 잇고(term_mocks), 점수는 모의고사 영역 값을 그대로 읽는다. 커트라인도 그 회차 번호로.
+  // 실전특강의 시험 = 모의고사(원장님 확정 2026-12-19): 학기에 이 모의고사를 잇고(term_mocks), 점수는 모의고사 영역 값을 그대로 읽는다. 커트라인 = 이 모의고사의 커트라인 줄(학교 단위, 총괄 결정 12-19).
   //   수업 권한만 있는 분(wk — 성적·모의고사 권한 없음)도 평가 셈에는 모의 몫이 들어간다(서버 안에서 권한 검사 없는 lib 로 읽음). 모의고사 영역 자료는 건드리지 않는다.
   const fp = async () => (await sql`select coalesce(string_agg(attempt_id || ':' || item_id || ':' || score, ',' order by attempt_id, item_id), '') as v from assess.item_scores`)[0].v;
   const fp0 = await fp();
@@ -307,11 +308,14 @@ Deno.test({ name: "문서 61: 모의고사는 성적 › 모의고사 한 곳에
   const kOf = (sid: string) => k0.rows[sh0.takers.findIndex((t) => t.student_id === sid)];
   const rg = es.rows.find((r: J) => r.student.student_id === S.가);
   ok(rg.conv != null && Math.abs(rg.conv - kOf(S.가).conv!) < 1e-9, `실전특강 회차 환산 = 모의고사 종합성적 환산(${rg.conv} · ${kOf(S.가).conv})`);
-  ok200(await W(wk, "cutSave", { term_id: I.term, round: 1, grp: 1, value: 100 }), "커트라인은 이은 회차 번호로");
+  ok200(await W(wk, "cutSave", { term_id: I.term, round: 1, grp: 1, value: 100 }), "옛 실전특강 커트라인 칸: 이은 회차 번호로 저장은 되지만 셈은 읽지 않음");
   const ev = ok200(await W(wk, "evalClass", { term_id: I.term, class_id: I.A }));
   const row = ev.rows.find((r: J) => r.student_id === S.가);
   ok(Math.abs(row.mock100 - kOf(S.가).conv! / 2) < 1e-9, "평가 모의 몫 = 그 회 환산 ÷ 2");
-  eq(ev.cut[1][1], 100);
+  const cr = await sql`select name, math::float as math, sci::float as sci, total::float as total from assess.cutoffs where assessment_id = ${I.e} order by sort, id`;
+  ok(cr.length > 0, "이 모의고사에 커트라인 줄이 있음");
+  eq(ev.cut[1], cutBySchool(cr as unknown as Parameters<typeof cutBySchool>[0]), "평가 커트라인 = 모의고사 커트라인 줄");
+  ok(ev.cut[1][1] !== 100, "옛 칸 값(100)은 읽지 않음");
   eq(await fp(), fp0, "모의고사 점수는 그대로");
   // 수업 화면이 읽는 모의고사(가): 권한·입력 검사
   eq((await W(wk, "mockScoresOf", { student_ids: [S.가] })).status, 403, "성적·모의고사 권한이 없으면 못 봄(수업 화면은 '권한 없음' 안내)");

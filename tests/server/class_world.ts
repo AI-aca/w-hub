@@ -196,9 +196,9 @@ export async function buildWorld(sql: postgres.Sql, teacherEmails: string[]): Pr
     for (let rd = 1; rd <= 3; rd++) for (let g = 0; g < 4; g++) {
       await sql`insert into class.cutlines (term_id, round, grp, value) values (${term}, ${rd}, ${g}, ${120 + rd * 3 + g * 5})`;
     }
-    // 모의고사 커트라인 줄(assess.cutoffs — 셈이 읽는 것) 1~3회: 묶음 이름이 회마다 다름(세종이 둘째 · 셋째 묶음에 번갈아), 3회는 '서울'이 두 줄에 들어 서울과학고 = 커트라인 없음
-    const cutNames = [["서울, 경기, KSA", "인천, 대구, 대전", "광주, 세종"], ["서울, 경기, KSA", "인천, 대구, 대전, 세종", "광주"], ["서울, 경기, KSA", "서울, 인천", "광주"]];
-    for (let rd = 1; rd <= 3; rd++) for (const [g, name] of cutNames[rd - 1].entries()) {
+    // 모의고사 커트라인 줄(assess.cutoffs — 셈이 읽는 것) 1~3회: 묶음 이름이 회마다 다름(대전이 둘째 · 셋째 묶음에 번갈아), 3회는 '서울'이 두 줄에 들어 서울과학고 = 커트라인 없음
+    const cutNames = [["서울, 경기, KSA", "인천, 대구", "광주, 대전"], ["서울, 경기, KSA", "인천, 대구, 대전", "광주"], ["서울, 경기, KSA", "서울, 인천", "광주"]];
+    for (let rd = 1; rd <= Math.min(3, aids.length); rd++) for (const [g, name] of cutNames[rd - 1].entries()) {
       await sql`insert into assess.cutoffs (assessment_id, name, math, sci, sort) values (${aids[rd - 1]}, ${name}, ${70 + rd * 2 + g * 3}, ${50 + g * 2}, ${g})`;
     }
     for (let i = 0; i < 10; i++) {

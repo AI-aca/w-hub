@@ -6,6 +6,7 @@
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual } from "node:assert";
 import postgres from "postgres";
+import { SCHOOL_NAMES } from "../../supabase/functions/api/lib/weekly_admit.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 
@@ -97,7 +98,7 @@ Deno.test({ name: "준비: 시험 3회(대수·물리 칸), 학생 3명, 시험 
   }
 }});
 
-Deno.test({ name: "커트라인: 관리 권한만, 0~200, 회차·그룹 검사, 빈 칸 저장", ...opts, fn: async () => {
+Deno.test({ name: "(옛 입력 — 셈은 읽지 않음) 실전특강 커트라인 칸: 관리 권한만, 0~200, 회차·그룹 검사, 빈 칸 저장", ...opts, fn: async () => {
   const put = (token: string, round: number, grp: number, value: unknown) => W(token, "cutSave", { term_id: I.term, round, grp, value });
   eq((await put(tch, 1, 0, 90)).status, 403, "입력 권한으로는 못 고침");
   eq((await put(viewer, 1, 0, 90)).status, 403);
@@ -124,24 +125,31 @@ Deno.test({ name: "1·2지망: 입력 권한, 목록 학교만, 평가 결과에
   eq((await hp(tch, I["가학생"], "hope1", "서울과학고")).json.value, "서울과학고");
   await hp(tch, I["나학생"], "hope1", "경기과학고"); await hp(tch, I["나학생"], "hope2", "인천과학예술영재학교");
   await hp(tch, I["다학생"], "hope1", "인천과학예술영재학교");
+  // 커트라인 = 모의고사 커트라인 줄(assess.cutoffs, 총괄 결정 12-19). 학교마다 이름에 그 학교 글자가 든 줄 하나의 값(수학 + 과학, 둘 다 비면 total).
+  //   1회: 서울·경기·한과영 90, 인천·대구·대전 160 / 2회: 서울·경기·한과영 110(total만) / 3회: 경기·한과영 130, '서울'이 두 줄 → 서울 = 커트라인 없음, 인천 150
+  const cuts: [number, string, number | null, number | null, number | null][] = [
+    [0, "서울, 경기, KSA", 60, 30, null], [0, "인천, 대구, 대전", 100, 60, null], [1, "서울, 경기, KSA", null, null, 110],
+    [2, "서울, 경기, 한과영", 80, 50, null], [2, "서울, 인천", 90, 60, null]];
+  for (const [i, [r, name, math, sci, total]] of cuts.entries()) await sql`insert into assess.cutoffs (assessment_id, name, math, sci, total, sort) values (${I.rounds[r].aid}, ${name}, ${math}, ${sci}, ${total}, ${i})`;
   const d = (await W(viewer, "evalClass", { term_id: I.term, class_id: I.A })).json;
-  eq(d.groups, ["서울·경기·한과영", "인천·대구", "대전·세종", "광주"]);
-  eq(d.cut[1], { 0: 90, 1: 160 });
+  eq(d.groups, SCHOOL_NAMES, "줄 = 학교 8곳(SCHOOLS 차례)");
+  eq([d.cut[1], d.cut[2][0], d.cut[3]], [{ 0: 90, 1: 90, 2: 90, 3: 160, 4: 160, 5: 160, 6: null, 7: null }, 110, { 0: null, 1: 130, 2: 130, 3: 150, 4: null, 5: null, 6: null, 7: null }], "옛 실전특강 칸(cutSave)은 읽지 않음");
   const by = (n: string) => d.rows.find((r: J) => r.student_id === I[n]);
   for (const [n, comp] of [["가학생", 200], ["나학생", 100], ["다학생", 154]] as [string, number][]) near(by(n).mockRecent, comp, n + " 모의 환산");
-  // 그룹0 안전선 = (90+110+130)/3 = 110, 그룹1 = 160(1회만, 3회는 빈 칸), 그룹2·3 없음
-  const g0 = by("가학생").adm[0];
-  near(g0.cut, 110, "그룹0 안전선"); near(g0.m, 90, "가 차이"); eq(g0.pv, "안전"); eq(g0.rounds, [1, 2, 3]);
-  eq(by("가학생").adm[1].rounds, [1], "빈 칸인 회차는 그 그룹에서 빠짐");
-  eq([by("가학생").adm[2].cut, by("가학생").adm[2].pv], [null, null]);
-  near(by("나학생").adm[0].m, -10, "나 차이"); eq(by("나학생").adm[0].pv, "근접", "−10 은 근접(경계)");
-  near(by("나학생").adm[1].m, -60, "나 그룹1"); eq(by("나학생").adm[1].pv, "도전");
-  near(by("다학생").adm[1].m, -6, "다 그룹1"); eq(by("다학생").adm[1].pv, "근접");
-  // 1지망 판단: 지망 학교의 그룹 칸
-  eq([by("가학생").h1.gname, by("가학생").h1.pv, by("나학생").h1.pv, by("다학생").h1.pv], ["서울·경기·한과영", "안전", "근접", "근접"]);
-  // 우리 판단: 안전인 첫 그룹, 없으면 차이가 가장 큰 그룹
-  eq([by("가학생").rec.gname, by("가학생").rec.pv], ["서울·경기·한과영", "안전"]);
-  eq([by("나학생").rec.gname, by("나학생").rec.pv], ["서울·경기·한과영", "근접"]);
+  // 서울 안전선 = (90+110)/2 = 100(3회는 줄이 둘 → 빠짐) · 경기 = (90+110+130)/3 = 110 · 인천 = (160+150)/2 = 155 · 대구 = 160(1회만) · 세종 = 없음
+  const ga = by("가학생").adm;
+  near(ga[0].cut, 100, "서울 안전선"); near(ga[0].m, 100, "가 차이"); eq([ga[0].pv, ga[0].rounds], ["안전", [1, 2]], "커트라인 없는 회는 그 학교에서 빠짐");
+  eq([ga[1].rounds, ga[3].rounds, ga[4].rounds], [[1, 2, 3], [1, 3], [1]]); near(ga[3].cut, 155, "인천 안전선");
+  eq([ga[6].cut, ga[6].pv, ga[6].m], [null, null, null], "맞는 줄이 없으면 커트라인 없음 · 판단 빈칸");
+  near(by("나학생").adm[1].m, -10, "나 경기"); eq(by("나학생").adm[1].pv, "근접", "−10 은 근접(경계)");
+  near(by("나학생").adm[3].m, -55, "나 인천"); eq(by("나학생").adm[3].pv, "도전");
+  near(by("다학생").adm[3].m, -1, "다 인천"); eq(by("다학생").adm[3].pv, "근접");
+  near(by("다학생").adm[4].m, -6, "다 대구"); eq(by("다학생").adm[4].pv, "근접");
+  // 1지망 판단: 지망 학교 칸
+  eq([by("가학생").h1.gname, by("가학생").h1.pv, by("나학생").h1.pv, by("다학생").h1.pv], ["서울과학고", "안전", "근접", "근접"]);
+  // 우리 판단: 안전인 첫 학교, 없으면 차이가 가장 큰 학교
+  eq([by("가학생").rec.gname, by("가학생").rec.pv], ["서울과학고", "안전"]);
+  eq([by("나학생").rec.gname, by("나학생").rec.pv], ["서울과학고", "안전"], "나 서울 차이 0 = 안전");
   eq((await W(onlyClass, "evalClass", { term_id: I.term, class_id: I.A })).status, 403);
   // 반 번호 없이(또는 글자로) 부르면 서버 오류(500)가 아니라 쉬운 말 400(품질 고치기 2차)
   for (const class_id of [undefined, "", "가"]) {
@@ -170,10 +178,10 @@ Deno.test({ name: "학생 리포트: 차수·성적표(평균·상위 %)·지원
   eq([ga.rank, ga.n, ga.hope1, ga.hopeG], [1, 3, "서울과학고", [0, null]]);
   eq(ga.kpi.map((k: J) => k.l), ["모의고사 환산 총점 (200)", "모의고사 수학 (100)", "모의고사 과학 (100 환산)", "최종 종합점수"]);
   near(ga.kpi[0].v, 200, "가 환산"); near(ga.kpi[0].c, (200 + 100 + 154) / 3, "반 평균 환산"); near(ga.kpi[1].v, 100, "가 수학");
-  eq(ga.chart.rounds, [1, 2, 3]); eq(ga.chart.cut, [{ round: 1, value: 90 }, { round: 2, value: 110 }, { round: 3, value: 130 }], "1지망(그룹0) 안전선 선");
+  eq(ga.chart.rounds, [1, 2, 3]); eq(ga.chart.cut, [{ round: 1, value: 90 }, { round: 2, value: 110 }], "1지망(서울) 안전선 선 — 3회는 커트라인 없음");
   eq(ga.summary.saved, false);
   eq(ga.summary.text.startsWith("가학생 학생은 리포트 1차 기간(모의고사 1~3회차) 모의고사 종합 평균 200.0점(200점 만점)으로 반 평균 151.3점보다 48.7점 높습니다. "), true, ga.summary.text);
-  eq(ga.summary.text.includes("1지망(서울과학고)은 합격 안전선보다 90.0점 높아 '안전' 구간입니다."), true);
+  eq(ga.summary.text.includes("1지망(서울과학고)은 합격 안전선보다 100.0점 높아 '안전' 구간입니다."), true);
   eq(ga.care, null, "1차 리포트에는 사후관리 한 줄 없음");
   // 모의고사 성적표: 대수 원점수 40·20·30 → 평균 30, 상위 % = 석차 ÷ 3명 = 33.3, 100, 66.7(작을수록 잘함, 문서 61 1-5)
   eq(ga.mock.map((m: J) => [m.round, m.date]), [[1, "9/5"], [2, "9/19"], [3, "10/3"]]);
@@ -182,7 +190,7 @@ Deno.test({ name: "학생 리포트: 차수·성적표(평균·상위 %)·지원
   eq([row("나학생", "대수").pct, row("다학생", "대수").pct, row("가학생", "대수").avg], [100, 66.7, 30]);
   eq([row("가학생", "수학 합계").v, row("가학생", "과학 합계").max, row("가학생", "총점").max, row("가학생", "총점").v], [40, 30, 70, 70]);
   near(ga.mock[0].conv.v, 200, "환산 총점"); eq(ga.mock[0].conv.pct, 33.3); near(ga.mock[0].conv.avg, (200 + 100 + 154) / 3, "환산 평균");
-  eq(ga.adm.length, 4); eq(ga.rec, { gname: "서울·경기·한과영", pv: "안전" });
+  eq(ga.adm.length, 8); eq(ga.rec, { gname: "서울과학고", pv: "안전" });
   eq(ga.plan.length >= 1 && ga.plan.every((p: J) => p.t && p.a && p.h && p.goal), true, "실행 계획");
   // 과목 종합(7절, 이 과정 비율 출결·교재·태도·적극성 5 · 과제 10 · 복습 20 · 모의 50) = 출결·교재·태도 100×5% ×3 + 빈 항목 0 + 모의 몫 m×50%
   //   모의 몫 = 회 환산 ÷ 2 의 평균, 과목마다 같은 값 → 가 100 · 나 50 · 다 77
@@ -284,8 +292,8 @@ Deno.test({ name: "엑셀 백업 자료: 시트 7개, 연락처 없음, 권한(�
   eq(ex[0].slice(0, 6), ["회차", "날짜", "반", "학생", "대수", "물리"]);
   eq(ex.length, 1 + 9, "3회 × 3명");
   eq(ex.find((r: J) => r[0] === "1회" && r[3] === "가학생").slice(0, 6), ["1회", "2026-09-05", "A반", "가학생", 40, 30]);
-  eq(sh("커트라인")[0], ["회차", "서울·경기·한과영", "인천·대구", "대전·세종", "광주"]);
-  eq(sh("커트라인")[1], ["1회", 90, 160, "", ""]); eq(sh("커트라인")[3], ["3회", 130, "", "", ""]);
+  eq(sh("커트라인")[0], ["회차", ...SCHOOL_NAMES]);
+  eq(sh("커트라인")[1], ["1회", 90, 90, 90, 160, 160, 160, "", ""]); eq(sh("커트라인")[3], ["3회", "", 130, 130, 150, "", "", "", ""], "학교 단위 · 커트라인 없음은 빈칸");
   eq(sh("모의고사 만점")[0], ["회차", "날짜", "대수", "물리"]);
   eq(sh("모의고사 만점")[1], ["1회", "2026-09-05", 40, 30]);
   eq(d.term, "1차");

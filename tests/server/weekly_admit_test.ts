@@ -247,12 +247,13 @@ Deno.test("문서 61 1-3-3 본 과목만(손 계산): 결석 1과목 · 수학 �
 
 Deno.test("커트라인 = 모의고사 커트라인 줄, 학교 단위로 잇기(총괄 결정 12-19): 줄 이름의 학교 글자 · 맞는 줄이 없거나 둘 이상이면 커트라인 없음", () => {
   eq([SCHOOL_NAMES.length, Object.keys(SCHOOL_WORDS).sort(), schoolOf("대구과학고"), schoolOf("없는학교"), schoolOf("")], [8, [...SCHOOL_NAMES].sort(), 4, null, null]);
+  eq([SCHOOL_WORDS["대구과학고"], SCHOOL_WORDS["한국과학영재학교"]], [["대구"], ["KSA", "한과영", "부산"]], "기본 = 학교 이름 앞 두 글자, 다른 글자로 적히는 학교만 따로");
   const row = (name: string, math: number | null, sci: number | null, total: number | null = null) => ({ name, math, sci, total });
-  // 묶음이 다른 두 시험(실서버 줄 이름 꼴): 세종이 셋째 줄 / 둘째 줄
-  const a = cutBySchool([row("서울, 경기, KSA", 90, 60), row("인천, 대구, 대전", 80, 50), row("광주, 세종", 70, 40)]);
-  eq(SCHOOL_NAMES.map((_, i) => a[i]), [150, 150, 150, 130, 130, 130, 110, 110], "값 = 수학 + 과학(환산 눈금)");
-  const b = cutBySchool([row("서울, 경기, 한과영", 90, 60), row("인천, 대구, 대전, 세종", 80, 50), row("광주", null, null, 100)]);
-  eq(SCHOOL_NAMES.map((_, i) => b[i]), [150, 150, 150, 130, 130, 130, 130, 100], "한과영도 같은 학교, 수학 · 과학이 다 비면 total");
+  // 묶음이 다른 두 시험(실서버 줄 이름 꼴): 대전이 셋째 줄 / 둘째 줄
+  const a = cutBySchool([row("서울, 경기, KSA", 90, 60), row("인천, 대구", 80, 50), row("광주, 대전", 70, 40)]);
+  eq(SCHOOL_NAMES.map((_, i) => a[i]), [150, 150, 150, 130, 130, 110, null, 110], "값 = 수학 + 과학(환산 눈금) · 이름에 없는 학교는 없음");
+  const b = cutBySchool([row("서울, 경기, 한과영", 90, 60), row("인천, 대구, 대전", 80, 50), row("광주", null, null, 100)]);
+  eq(SCHOOL_NAMES.map((_, i) => b[i]), [150, 150, 150, 130, 130, 130, null, 100], "한과영도 같은 학교, 수학 · 과학이 다 비면 total");
   // 맞는 줄이 없음(경기 없음) · 둘 이상(서울이 두 줄) → 값을 지어내지 않음
   const c = cutBySchool([row("서울, KSA", 90, 60), row("서울, 인천", 80, 50)]);
   eq([c[0], c[1], c[2], c[3], c[7]], [null, null, 150, 130, null], "서울 두 줄 = 없음, 경기 줄 없음 = 없음, 광주 줄 없음 = 없음");
