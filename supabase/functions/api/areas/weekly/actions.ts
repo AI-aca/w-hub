@@ -198,7 +198,8 @@ export default [
       const sid = uuidIn(body.student_id, "학생");
       await mustOwnCell(tx, ws, me, access, c);
       if (!(await tx`select 1 from class.enrollments where course_id = ${c.course_id} and student_id = ${sid}`).length) fail("이 과정의 수강생이 아닙니다.");
-      if (!(await onRoster(tx, c)).has(sid)) fail("이 수업 날 이 반 학생이 아닙니다(반 이력).", 400, "not_in_class");
+      // 칸 하나 저장은 옛 규칙 그대로(과정 수강생이면 받음) — 반 이력이 생기기 전·반편성 표로 오늘 옮긴 학생의 지난 칸 고치기(student_records_test).
+      // 그날 명단으로 막는 것은 붙여넣기(recordsPaste)만.
       await lockCell(tx, c);
       await lockStudents(tx, c, [sid]);
       const [cur] = await tx`select ${tx(f)} as v, ver from class.records where session_id = ${c.session_id} and class_id = ${c.class_id} and student_id = ${sid}`;
