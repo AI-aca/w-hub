@@ -100,11 +100,11 @@ test("예상질문 보기(열람): 왼쪽 생기부 기반 질문 · 자소서 �
   await tabs.getByRole("tab", { name: "과학고" }).click();
   await expect(page).toHaveURL(/[?&]kind=sci(&|$)/);
   await expect(tabs.getByRole("tab", { selected: true })).toHaveText("과학고");
-  await expect(page.locator(".content table.t thead th")).toHaveText(["센터", "학생", "지원학교", "수학/과학 담당", "과학고용 질문"]); // 첫 화면 학년도 = 지금 학년도(검수 Rv162 ⑤) → 표의 학년도 칸은 '관리 중 전체'일 때만(lean, 설계 2-2)
+  await expect(page.locator(".content table.t thead th")).toHaveText(["센터", "학생", "지원학교", "수학/과학 담당", "과학고용 질문", "할 일"]); // 첫 화면 학년도 = 지금 학년도(검수 Rv162 ⑤) → 표의 학년도 칸은 '관리 중 전체'일 때만(lean, 설계 2-2)
   // '관리 중 전체'를 고르면 학년도 칸이 돌아오고 이름은 네 목록 모두 '입시 학년도'(확인 검수 Cf162 N3). 아래 시험은 다시 지금 학년도로. 탭(주소 kind)은 그대로
   const yr = page.locator(".side").getByLabel("입시 학년도", { exact: true });
   await yr.selectOption("");
-  await expect(page.locator(".content table.t thead th")).toHaveText(["입시 학년도", "센터", "학생", "지원학교", "수학/과학 담당", "과학고용 질문"]);
+  await expect(page.locator(".content table.t thead th")).toHaveText(["입시 학년도", "센터", "학생", "지원학교", "수학/과학 담당", "과학고용 질문", "할 일"]);
   await yr.selectOption("2028");
   await expect(page).toHaveURL(/[?&]kind=sci(&|$)/);
   // 통계 상자 대신 숫자 붙은 빠른 거름 칩(설계 2-2: 미생성 · 생성됨 · 답변 있음, 항목 117)
@@ -115,7 +115,7 @@ test("예상질문 보기(열람): 왼쪽 생기부 기반 질문 · 자소서 �
   await page.locator(".side").getByRole("link", { name: "자소서 기반 질문" }).click();
   await expect(page.getByRole("heading", { name: "자소서 기반 질문" })).toBeVisible();
   await expect(tabs.getByRole("tab", { selected: true })).toHaveText("과학고");
-  await expect(a.locator("td").nth(4)).toContainText("답변 확인");
+  await expect(a.locator("td").nth(5), "할 일 칸(상태 글과 따로)").toContainText("답변 확인");
   await expect(a.locator("td").nth(4)).toContainText("3문항 · 답 1");
   await expect(row(page, "가상질을")).not.toContainText("답변 확인");
   await clean(page, "예상질문 보기");
@@ -144,7 +144,7 @@ test("줄·[답변 확인]은 그 목록의 종류로 엶(생기부 기반 질�
   try {
     await open(page, "iq-vw@test.kr", "/#/weiz/interview?kind=sci");
     // Ctrl+누름 = 새 탭: 이 탭에는 고른 종류가 남지 않아야 한다(PR #143 확인 검수 낮음) — 목록 밖(주소)으로 그 학생을 열면 전처럼 자소서 기반(둘 다 있으면)
-    const [tab2] = await Promise.all([page.context().waitForEvent("page"), row(page, "가상질을").locator("td").nth(4).getByRole("link", { name: "답변 확인" }).click({ modifiers: ["Control"] })]);
+    const [tab2] = await Promise.all([page.context().waitForEvent("page"), row(page, "가상질을").locator("td").nth(5).getByRole("link", { name: "답변 확인" }).click({ modifiers: ["Control"] })]);
     await tab2.close();
     await page.goto(iqUrl("B"));
     await at("B");
@@ -160,11 +160,11 @@ test("줄·[답변 확인]은 그 목록의 종류로 엶(생기부 기반 질�
     await at("A");
     await expect(kindOn(), "자소서 기반 질문 목록의 줄").toContainText("자소서 기반");
     await page.goto("/#/weiz/interview/ps?kind=sci");
-    await row(page, "가상질을").locator("td").nth(4).getByRole("link", { name: "답변 확인" }).click();
+    await row(page, "가상질을").locator("td").nth(5).getByRole("link", { name: "답변 확인" }).click();
     await at("B");
     await expect(kindOn(), "자소서 기반 질문 목록의 [답변 확인]").toContainText("자소서 기반");
     await page.goto("/#/weiz/interview?kind=sci");
-    await row(page, "가상질을").locator("td").nth(4).getByRole("link", { name: "답변 확인" }).click();
+    await row(page, "가상질을").locator("td").nth(5).getByRole("link", { name: "답변 확인" }).click();
     await at("B");
     await expect(kindOn(), "생기부 기반 질문 목록의 [답변 확인]").toContainText("생기부 기반");
     // 목록 밖(주소)에서 열 때 생기부 기반만 있으면 생기부 기반(빈 자소서 탭이 먼저 열리지 않음 — 입시 둘러보기 117). 화면 상태를 비우게 다시 불러온다(로그인은 남음)

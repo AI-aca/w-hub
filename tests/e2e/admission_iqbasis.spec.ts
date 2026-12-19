@@ -164,12 +164,12 @@ test("목록 [예상질문] 칸: 위 탭 [영재학교 | 과학고]마다 그 �
   await expect(cell).not.toContainText("3문항");
   await expect(row(page, "가상기준과고").locator("td").nth(4)).toContainText("2문항 · 답 1");
   await expect(row(page, "가상기준영재")).toHaveCount(0);
-  await cell.getByRole("link", { name: "답변 확인" }).click();
+  await row(page, "가상기준둘다").locator("td").nth(5).getByRole("link", { name: "답변 확인" }).click();
   await expect(page).toHaveURL(new RegExp(`/interview/${S.D}/${S.tD}(\\?.*)?$`));
   await expect(basisTabs(page).getByRole("tab", { selected: true })).toContainText("과학고용");
   // 영재학교 탭의 [답변 확인] = 영재학교용(이미 연 학생 — 바로 바뀜)
   await page.goto("/#/weiz/interview?kind=gifted");
-  await cell.getByRole("link", { name: "답변 확인" }).click();
+  await row(page, "가상기준둘다").locator("td").nth(5).getByRole("link", { name: "답변 확인" }).click();
   await expect(page).toHaveURL(new RegExp(`/interview/${S.D}/${S.tD}(\\?.*)?$`));
   await expect(basisTabs(page).getByRole("tab", { selected: true })).toContainText("영재학교용");
 });

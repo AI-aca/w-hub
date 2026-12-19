@@ -54,15 +54,15 @@ export function openSlice(r: Row): void {
   if (SL.iq) openKind(r.track_id, SL.iq, sliceKey(r).b);
 }
 /** 작업공간 A 면접 목록의 한 칸: 그 묶음 하나(답변 확인 · 문항 수 · 답 수, 없으면 미생성 [만들기]) */
-function sliceCell(app: App, r: Row): TemplateResult {
+/** part = "s" 상태 칸(문항 수 · 답 수 / 미생성 / 만드는 중) · "a" 할 일 칸(단추 하나 — 상태 글과 단추를 한 칸에 두면 칸 정렬이 어긋남, PR 315 판) */
+function sliceCell(app: App, r: Row, part: "s" | "a"): TemplateResult {
   if (!IL.data) return html`<span class="note">${IL.err ? "?" : "…"}</span>`;
   const x = of(r), { key } = sliceKey(r), set = x?.sets?.[key], run = !!x?.running?.includes(`iq_${key}`);
+  if (part === "s") return run ? html`<span class="chip info">만드는 중</span>` : set ? html`${set.count}문항 · 답 ${x?.answered?.[key] ?? 0}` : html`<span class="note">미생성</span>`;
   const go = admHref(app.ws, r.student_id, "interview", String(r.track_id));
   const open = (e: Event) => { e.stopPropagation(); if (sameTab(e)) openSlice(r); };
-  return html`<span style="display:inline-flex;gap:4px;align-items:center;white-space:nowrap">${set
-    ? html`<a class="btn sm" href=${go} @click=${open}>답변 확인</a><span class="note">${set.count}문항 · 답 ${x?.answered?.[key] ?? 0}</span>`
-    : html`<span class="note">미생성</span>${!run && can(app, "admission", "admin") ? html`<a class="btn sm" href=${go} @click=${open}>만들기</a>` : nothing}`}
-    ${run ? html`<span class="chip info">만드는 중</span>` : nothing}</span>`;
+  return set ? html`<a class="btn sm" href=${go} @click=${open}>답변 확인</a>`
+    : !run && can(app, "admission", "admin") ? html`<a class="btn sm" href=${go} @click=${open}>만들기</a>` : html``;
 }
 
 function cell(app: App, r: Row, k: IqKind): TemplateResult {
@@ -96,7 +96,8 @@ export function iqCols(app: App): Col<Row>[] {
       cell: (r) => (app.ws === "yonsei" ? r.target_school || html`<span class="note">미정</span>` : admSchoolCell(r.target_school, r.gifted_school)) },
     { key: "m", label: "수학/과학 담당", value: (r) => `${r.math_teacher}/${r.science_teacher}`, cell: (r) => html`<span class="note">${r.math_teacher || "-"} / ${r.science_teacher || "-"}</span>` },
     // 작업공간 A(항목 170): 왼쪽에서 고른 종류 · 위 탭 학교의 묶음 한 칸. 작업공간 B 는 두 종류 칸 그대로
-    ...(SL.iq ? [{ key: "q", label: `${BASIS_KO[SL.kind === "gifted" ? "gifted" : ""]} 질문`, value: (r: Row) => sliceSet(r)?.count ?? -1, cell: (r: Row) => sliceCell(app, r) }] : [
+    ...(SL.iq ? [{ key: "q", label: `${BASIS_KO[SL.kind === "gifted" ? "gifted" : ""]} 질문`, value: (r: Row) => sliceSet(r)?.count ?? -1, cell: (r: Row) => sliceCell(app, r, "s") },
+      { key: "qa", label: "할 일", act: true, value: () => "", cell: (r: Row) => sliceCell(app, r, "a") }] : [
       { key: "rec", label: "생기부 기반 연습", value: (r: Row) => (has(r, "record") ? countOf(r, "record") : -1), cell: (r: Row) => cell(app, r, "record") },
       { key: "ps", label: "자소서 기반 연습", value: (r: Row) => (has(r, "ps") ? countOf(r, "ps") : -1), cell: (r: Row) => cell(app, r, "ps") }]),
   ];
