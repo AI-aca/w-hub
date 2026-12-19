@@ -14,7 +14,7 @@ const nameIn = (v: unknown): string => str(v, 200).replace(/[\\/:*?"<>|]/g, "").
 export default [
   /** 올릴 위치·주소: { paper_id, kind, mime, size } */
   defineAction({
-    name: "bankMediaUploadUrl", who: { area: BANK, need: "editor" },
+    name: "bankMediaUploadUrl", who: { area: BANK, need: "admin" },
     run: async ({ tx, ws, body: b }) => {
       const p = await paperOf(tx, ws, b.paper_id);
       const kind = oneOf(b.kind, KINDS, "파일 종류");
@@ -34,7 +34,7 @@ export default [
 
   /** 올린 파일 등록: { paper_id, kind, path, file_name } → { id } (같은 위치를 다시 보내면 앞 번호, again) */
   defineAction({
-    name: "bankMediaAdd", who: { area: BANK, need: "editor" },
+    name: "bankMediaAdd", who: { area: BANK, need: "admin" },
     run: async ({ tx, ws, body: b }) => {
       const p = await paperOf(tx, ws, b.paper_id);
       const kind = oneOf(b.kind, KINDS, "파일 종류");

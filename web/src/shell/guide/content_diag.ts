@@ -12,12 +12,12 @@ const avgTab = (cur: Route) => ({ menu: "diag", href: withQ(href(cur.ws, "diag",
 
 export const DIAG_MENUS: Record<string, MenuGuide> = {
   diag: { name: "온라인 진단", tasks: [
-    { id: "d-paper", title: "시험지 만들기", need: { area: "bank", role: "editor" }, steps: [
+    { id: "d-paper", title: "시험지 만들기", need: { area: "bank", role: "admin" }, steps: [
       { text: "왼쪽 [시험지 관리]를 누르고 머리의 [+ 새 시험지]를 누릅니다.", clip: "dg-paper-1", go: to("papers") },
       { text: "[시험지 이름]을 쓰고 구분·대상 학년·제한 시간(분)을 정한 뒤 [만들기]를 누릅니다.", clip: "dg-paper-2", go: to("papers") },
       { text: "왼쪽 위 [시험지 고르기]에서 시험지를 고릅니다. 온라인 진단의 모든 화면이 고른 시험지로 바뀝니다.", clip: "dg-paper-3", go: to("papers") },
     ] },
-    { id: "d-question", title: "문항 넣기 — 지문·듣기 묶음까지", need: { area: "bank", role: "editor" }, steps: [
+    { id: "d-question", title: "문항 넣기 — 지문·듣기 묶음까지", need: { area: "bank", role: "admin" }, steps: [
       { text: "왼쪽 [문항 관리]를 누르고 머리의 [+ 새 문항]을 누릅니다.", clip: "dg-q-1", go: to("questions") },
       { text: "영역·유형·난이도·배점을 고르고 [질문]과 보기를 씁니다. 맞는 보기 앞의 정답 칸을 켭니다.", clip: "dg-q-2", go: to("questions") },
       { text: "[더하기]를 누르면 문항 표에 줄이 생깁니다. 번호는 차례대로 저절로 매겨집니다.", clip: "dg-q-3", go: to("questions") },
@@ -62,7 +62,7 @@ export const DIAG_MENUS: Record<string, MenuGuide> = {
       { text: "영역 점수를 고치면 Total 이 영역 합으로 다시 채워집니다. Total 만 따로 정하려면 영역을 다 고친 뒤 Total 을 고칩니다.", clip: "dg-avg-2", go: avgTab },
       { text: "[실제 평균 넣기]로 실제 평균을 한꺼번에 채울 수도 있습니다. 다 고쳤으면 머리의 [저장]을 누릅니다.", clip: "dg-avg-3", go: avgTab },
     ] },
-    { id: "d-report", title: "성적표 보고 인쇄하기", need: { area: DG, role: "viewer" }, steps: [
+    { id: "d-report", title: "성적표 보고 인쇄하기", need: { area: DG, role: "editor" }, steps: [
       { text: "왼쪽 [성적표]에서 학생 줄의 [보기]를 누르면 성적표가 큰 창으로 열립니다.", clip: "dg-rep-1", go: to("report") },
       { text: "(편집 권한이 있을 때) 창 아래 '코멘트 고치기'에서 [종합 코멘트]를 쓰고 바로 옆 [저장]을 누릅니다. 성적표에 바로 나옵니다.", clip: "dg-rep-2", go: to("report") },
       { text: "창 위 [인쇄]·[PDF로 저장]으로 내보냅니다. 다 보면 [닫기]를 누릅니다.", clip: "dg-rep-3", go: to("report") },

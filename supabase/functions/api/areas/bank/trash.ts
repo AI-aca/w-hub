@@ -37,7 +37,7 @@ async function recordsOf(tx: Tx, ws: string, paperId: number, assessmentId: numb
 export default [
   /** 되살리기 상자: { paper_id } → rows(아직 되살리지 않은 것, 최근 차례) */
   defineAction({
-    name: "bankTrash", who: { area: BANK, need: "editor" },
+    name: "bankTrash", who: { area: BANK, need: "admin" },
     run: async ({ tx, ws, body }) => {
       const p = await paperOf(tx, ws, body.paper_id);
       return { ok: true, rows: await list(tx, ws, p.id) };
@@ -46,7 +46,7 @@ export default [
 
   /** 되살리기: { id } → rows + 시험지의 문항·묶음(parts) · 이미 되살렸으면 same */
   defineAction({
-    name: "bankTrashRestore", who: { area: BANK, need: "editor" },
+    name: "bankTrashRestore", who: { area: BANK, need: "admin" },
     run: async ({ tx, ws, me, body }) => {
       const id = numIn(body.id, "되살릴 번호");
       const [t0] = await tx`select paper_id::int as paper_id, kind from bank.trash where id = ${id} and workspace_id = ${ws}`;

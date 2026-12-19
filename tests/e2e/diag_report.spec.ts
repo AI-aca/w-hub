@@ -79,7 +79,7 @@ test("성적표: 그래프 셋 · 평균 보이기(모두·전체만·학급만)
 });
 
 test("성적표: 연도·학년 고르기는 목록만 거르고 백분위·모집단은 그대로(이 시험지를 본 전체 학생)", async ({ page }) => {
-  await openAs(page, "dr-dv@test.kr", url("report", S.p.pid));
+  await openAs(page, "dr-de@test.kr", url("report", S.p.pid));
   await expect(page.getByTestId("diag-report-filter")).toContainText("백분위·전체 평균은 이 시험지를 본 전체 학생 기준");
   // '최근 1개월만'(원본 chk-report-recent-1m, 처음 켜짐): 지난해 응시(가상학생삼)는 목록에서만 빠짐
   const list = page.getByTestId("diag-report-list");
@@ -230,7 +230,7 @@ async function a4(page: Page, land: boolean): Promise<{ w: number; h: number; pa
 }
 
 test("인쇄: 실제 A4 PDF — 세로는 세로 쪽, 가로는 가로 쪽", async ({ page }) => {
-  await openAs(page, "dr-dv@test.kr", url("report", S.p.pid));
+  await openAs(page, "dr-de@test.kr", url("report", S.p.pid));
   const por = await a4(page, false), lan = await a4(page, true);
   expect(Math.round(por.w) < Math.round(por.h) && Math.abs(por.w - 595) < 3).toBe(true);
   expect(Math.round(lan.w) > Math.round(lan.h) && Math.abs(lan.w - 842) < 3).toBe(true);
@@ -292,7 +292,7 @@ async function pdfBoxes(file: string): Promise<{ w: number; h: number; imgs: num
 }
 
 test("인쇄: 성적표 배너 — 없으면 아무것도 안 붙음 · 올리면 쪽마다 오른쪽 아래, 글이 가장 긴 성적표에서도 내용과 겹치지 않음", async ({ page, request }) => {
-  await openAs(page, "dr-dv@test.kr", url("report", S.p.pid));
+  await openAs(page, "dr-de@test.kr", url("report", S.p.pid));
   // 코멘트를 칸마다 길게(이 시험의 가장 긴 성적표 — 여러 쪽으로 흐름)
   const long = (t: string, n: number) => Array.from({ length: n }, (_, i) => `${t} 가상 코멘트 ${i + 1}번째 줄입니다. 쪽이 넘어가도 배너와 겹치지 않아야 합니다.`).join("\n");
   await apiCall(request, "diagCommentSave", { attempt_id: S.a2, kind: "overall", section: "", body: long("종합", 30), ver: 0 }, S.T.de, WS);
@@ -325,7 +325,7 @@ test("인쇄: 성적표 배너 — 없으면 아무것도 안 붙음 · 올리�
 });
 
 test("통계: 문항 통계(시험지 짜임) · 학생 통계(연도 · 학급별 · 학년마다 그래프) — 두 너비", async ({ page }) => {
-  await openAs(page, "dr-dv@test.kr", url("stats", S.p.pid));
+  await openAs(page, "dr-de@test.kr", url("stats", S.p.pid));
   const comp = page.getByTestId("diag-stats-composition");
   await expect(page.locator(".ds-sum")).toContainText("총 문항 4개");
   await expect(page.locator(".ds-sum")).toContainText("총 배점 10점");
