@@ -4,14 +4,14 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { admHref } from "../../shared/core/route";
-import { errMsg } from "../../shared/ui/ui";
+import { ask, errMsg, toast } from "../../shared/ui/ui";
 import type { Col } from "../../shared/ui/table";
 import type { App } from "../../shell/app";
 import { centersOf } from "../../shell/app";
 import { label, type Row, sch } from "./state";
-import { BASIS_KO, type IqBasis, type IqKind, openKind, sameTab } from "./iqstate";
+import { BASIS_KO, IQ_KO, type IqBasis, type IqKind, openKind, sameTab } from "./iqstate";
 import type { QChip } from "../../shared/ui/qchips";
-import { can } from "../../shell/app";
+import { accessOf, can } from "../../shell/app";
 import { admSchoolCell, admSchoolText } from "../../shared/ui/adm_school";
 import { SL, sliceSchool, sliceSchoolCell } from "./kindslice";
 
@@ -53,34 +53,50 @@ const sliceSet = (r: Row) => of(r)?.sets?.[sliceKey(r).key];
 export function openSlice(r: Row): void {
   if (SL.iq) openKind(r.track_id, SL.iq, sliceKey(r).b);
 }
-/** 작업공간 A 면접 목록의 한 칸: 그 묶음 하나(답변 확인 · 문항 수 · 답 수, 없으면 미생성 [만들기]) */
-/** part = "s" 상태 칸(문항 수 · 답 수 / 미생성 / 만드는 중) · "a" 할 일 칸(단추 하나 — 상태 글과 단추를 한 칸에 두면 칸 정렬이 어긋남, PR 315 판) */
-function sliceCell(app: App, r: Row, part: "s" | "a"): TemplateResult {
+/** 작업공간 A 면접 목록의 그 묶음 하나(왼쪽 종류 · 위 탭 학교). 한 칸에는 한 종류 단추만 · 칸 제목 '할 일' 없음(원장님 12-19, 총괄 msg_4dddd61655c8):
+ *  part "q" = [질문] 칸(관리만, 아니면 '-'): 만들기 전 [질문 만들기](그 학생 면접 화면을 엶) · 만든 뒤 [다시 만들기](확인 창 → 서버가 다시 만듦) · 만드는 중이면 그 표시(원장님 확정 12-19, 총괄 msg_224bb1dc4d1b)
+ *    학생 답이 있으면 원장만 [다시 만들기](확인 창에 답 수), 다른 계정은 까닭 한 줄(서버 startIq 도 막음, 총괄 msg_fea2cdb2e323)
+ *  part "a" = [답변] 칸: 만들어졌으면 [답변 확인] · 없으면 '-' */
+function sliceCell(app: App, r: Row, part: "q" | "a"): TemplateResult {
   if (!IL.data) return html`<span class="note">${IL.err ? "?" : "…"}</span>`;
   const x = of(r), { key } = sliceKey(r), set = x?.sets?.[key], run = !!x?.running?.includes(`iq_${key}`);
-  if (part === "s") return run ? html`<span class="chip info">만드는 중</span>` : set ? html`${set.count}문항 · 답 ${x?.answered?.[key] ?? 0}` : html`<span class="note">미생성</span>`;
   const go = admHref(app.ws, r.student_id, "interview", String(r.track_id));
   const open = (e: Event) => { e.stopPropagation(); if (sameTab(e)) openSlice(r); };
-  return set ? html`<a class="btn sm" href=${go} @click=${open}>답변 확인</a>`
-    : !run && can(app, "admission", "admin") ? html`<a class="btn sm" href=${go} @click=${open}>만들기</a>` : html``;
+  if (part === "a") return set ? html`<a class="btn sm" href=${go} @click=${open}>답변 확인</a>` : DASH;
+  return run ? html`<span class="chip info">만드는 중</span>` : !can(app, "admission", "admin") ? DASH
+    : set && (x?.answered?.[key] ?? 0) > 0 && accessOf(app, "admission")?.role !== "owner" ? html`<span class="note">답변이 있어 다시 만들 수 없음</span>`
+    : set ? html`<button class="btn sm" ?disabled=${redoing === r.track_id} @click=${(e: Event) => { e.stopPropagation(); void redo(app, r); }}>다시 만들기</button>`
+    : html`<a class="btn sm" href=${go} @click=${open}>질문 만들기</a>`;
 }
+let redoing = 0;
+/** [다시 만들기]: 학생 면접 화면의 만들기와 같은 확인 창(기존 질문이 바뀜 · 되돌릴 수 없음 · 요금 한 번 더) → 서버 admIqAi(redo) → 목록을 다시 불러 '만드는 중' */
+async function redo(app: App, r: Row): Promise<void> {
+  const k = SL.iq, { key, b } = sliceKey(r), set = of(r)?.sets?.[key];
+  if (!k || !set || redoing) return;
+  const ko = b === null ? IQ_KO[k] : `${IQ_KO[k]}(${BASIS_KO[b]})`, n = of(r)?.answered?.[key] ?? 0;
+  if (!(await ask(`${ko} 예상질문 다시 만들기`, `${n ? `학생 답변 ${n}개가 있습니다. ` : ""}${label(r)} 학생은 이미 ${ko} 예상질문이 ${set.count}개 있습니다. 다시 만들면 기존 질문이 새 질문으로 바뀌고 되돌릴 수 없습니다. AI 요금도 한 번 더 듭니다. 학생이 쓴 답은 지우지 않지만, 질문 제목이 바뀌면 새 질문 옆에는 나오지 않습니다. 그래도 다시 만드시겠습니까?`, "다시 만들기"))) return;
+  redoing = r.track_id; app.redraw();
+  try {
+    await api("admIqAi", { track_id: r.track_id, kind: k, ...(b === null ? {} : { basis: b }), req: crypto.randomUUID(), redo: true });
+    toast(`${label(r)} · ${ko} 예상질문을 다시 만드는 중입니다.`, "ok");
+  } catch (e) { toast(errMsg(e), "bad"); } finally { redoing = 0; }
+  await loadIqList(app, IL.done);
+}
+const DASH = html`<span class="note">-</span>`;
 
-function cell(app: App, r: Row, k: IqKind): TemplateResult {
-  // 칸 자료를 받기 전·받지 못했을 때 모든 줄이 '미생성 [만들기]'로 보이지 않게(#161)
+/** 종류 하나(생기부 기반 · 자소서 기반)를 두 칸으로(작업공간 B 목록 — 한 칸에 한 종류 단추, 총괄 msg_4dddd61655c8): part "q" = 'N문항 · 답 M' 글(없으면 '-', 만드는 중이면 그 표시) ·
+ *  part "a" = [답변 확인](없으면 '-'). 기준(영재학교용·과학고용)이 둘이면 기준마다 한 줄(한 번에 한 묶음씩 연다). 목록에서 만들지 않음(그 학생 면접 화면 한 곳) */
+function cell(app: App, r: Row, k: IqKind, part: "q" | "a"): TemplateResult {
+  // 칸 자료를 받기 전·받지 못했을 때 모든 줄이 '미생성'으로 보이지 않게(#161)
   if (!IL.data) return html`<span class="note">${IL.err ? "?" : "…"}</span>`;
   const x = of(r), run = keysOf(k).some((y) => x?.running?.includes(`iq_${y.key}`));
   const go = admHref(app.ws, r.student_id, "interview", String(r.track_id));
-  // 작업공간 A 생기부 기반 · 두 학교 학생의 자소서 기반: 기준(영재학교용·과학고용)마다 한 줄 — 둘 다 있으면 두 줄(한 번에 한 묶음씩 연다)
   const split = app.ws !== "yonsei" && (k === "record" || twoSchools(app, r) || !!x?.sets?.ps_gifted);
   const sets = keysOf(k).filter((y) => !!x?.sets?.[y.key]);
-  return html`<span style="display:inline-flex;flex-direction:column;gap:4px;align-items:flex-start;white-space:nowrap">
-    ${sets.length ? sets.map((y) => html`<span style="display:inline-flex;gap:4px;align-items:center">
-      <a class="btn sm" href=${go} @click=${(e: Event) => { e.stopPropagation(); if (sameTab(e)) openKind(r.track_id, k, split ? y.b : null); }}>답변 확인</a>
-      <span class="note">${split ? `${BASIS_KO[y.b]} ` : ""}${x!.sets![y.key]!.count}문항 · 답 ${x?.answered?.[y.key] ?? 0}</span></span>`)
-      // 미생성: [만들기](항목 117 — 줄에서 바로. 만들기·덮어쓰기·요금 확인은 그 학생 면접 화면 한 곳이라 그 화면의 이 종류를 연다)
-      : html`<span style="display:inline-flex;gap:4px;align-items:center"><span class="note">미생성</span>${!run && app.ws !== "yonsei" && can(app, "admission", "admin")
-        ? html`<a class="btn sm" href=${go} @click=${(e: Event) => { e.stopPropagation(); if (sameTab(e)) openKind(r.track_id, k, null); }}>만들기</a>` : nothing}</span>`}
-    ${run ? html`<span class="chip info">만드는 중</span>` : nothing}</span>`;
+  if (!sets.length) return part === "q" && run ? html`<span class="chip info">만드는 중</span>` : DASH;
+  return html`<span style="display:inline-flex;flex-direction:column;gap:4px;white-space:nowrap">${sets.map((y) => (part === "a"
+    ? html`<a class="btn sm" href=${go} @click=${(e: Event) => { e.stopPropagation(); if (sameTab(e)) openKind(r.track_id, k, split ? y.b : null); }}>답변 확인</a>`
+    : html`<span>${split ? `${BASIS_KO[y.b]} ` : ""}${x!.sets![y.key]!.count}문항 · 답 ${x?.answered?.[y.key] ?? 0}</span>`))}</span>`;
 }
 
 export function iqCols(app: App): Col<Row>[] {
@@ -94,12 +110,14 @@ export function iqCols(app: App): Col<Row>[] {
     // 작업공간 A: 영재학교만 지원한 학생도 '영재 ○○'(항목 116 — 자소서 목록과 같은 규칙, shared/ui/adm_school.ts). 작업공간 B 는 지원학교 하나
     SL.iq ? { key: "t", label: "지원학교", value: (r: Row) => sliceSchool(r), cell: sliceSchoolCell } : { key: "t", label: "지원학교", value: (r) => (app.ws === "yonsei" ? r.target_school || "" : admSchoolText(r.target_school, r.gifted_school)),
       cell: (r) => (app.ws === "yonsei" ? r.target_school || html`<span class="note">미정</span>` : admSchoolCell(r.target_school, r.gifted_school)) },
-    { key: "m", label: "수학/과학 담당", value: (r) => `${r.math_teacher}/${r.science_teacher}`, cell: (r) => html`<span class="note">${r.math_teacher || "-"} / ${r.science_teacher || "-"}</span>` },
+    { key: "m", label: "수학/과학 담당", value: (r) => `${r.math_teacher}/${r.science_teacher}`, cell: (r) => (r.math_teacher || r.science_teacher ? `${r.math_teacher || "미정"} / ${r.science_teacher || "미정"}` : html`<span class="note">미정</span>`) }, // 둘 다 없으면 한 낱말(총괄 msg_b77750c154e8 4)
     // 작업공간 A(항목 170): 왼쪽에서 고른 종류 · 위 탭 학교의 묶음 한 칸. 작업공간 B 는 두 종류 칸 그대로
-    ...(SL.iq ? [{ key: "q", label: `${BASIS_KO[SL.kind === "gifted" ? "gifted" : ""]} 질문`, value: (r: Row) => sliceSet(r)?.count ?? -1, cell: (r: Row) => sliceCell(app, r, "s") },
-      { key: "qa", label: "할 일", act: true, value: () => "", cell: (r: Row) => sliceCell(app, r, "a") }] : [
-      { key: "rec", label: "생기부 기반 연습", value: (r: Row) => (has(r, "record") ? countOf(r, "record") : -1), cell: (r: Row) => cell(app, r, "record") },
-      { key: "ps", label: "자소서 기반 연습", value: (r: Row) => (has(r, "ps") ? countOf(r, "ps") : -1), cell: (r: Row) => cell(app, r, "ps") }]),
+    ...(SL.iq ? [{ key: "q", label: "질문", value: (r: Row) => sliceSet(r)?.count ?? -1, cell: (r: Row) => sliceCell(app, r, "q") },
+      { key: "qa", label: "답변", act: true, value: (r: Row) => (sliceSet(r) ? 1 : 0), cell: (r: Row) => sliceCell(app, r, "a") }] : [
+      { key: "rec", label: "생기부 기반 질문", value: (r: Row) => (has(r, "record") ? countOf(r, "record") : -1), cell: (r: Row) => cell(app, r, "record", "q") },
+      { key: "reca", label: "생기부 기반 답변", act: true, value: (r: Row) => (has(r, "record") ? 1 : 0), cell: (r: Row) => cell(app, r, "record", "a") },
+      { key: "ps", label: "자소서 기반 질문", value: (r: Row) => (has(r, "ps") ? countOf(r, "ps") : -1), cell: (r: Row) => cell(app, r, "ps", "q") },
+      { key: "psa", label: "자소서 기반 답변", act: true, value: (r: Row) => (has(r, "ps") ? 1 : 0), cell: (r: Row) => cell(app, r, "ps", "a") }]),
   ];
 }
 

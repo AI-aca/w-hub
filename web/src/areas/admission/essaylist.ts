@@ -44,6 +44,10 @@ const of = (r: Row) => (r.is_reference ? undefined : EL.data?.get(r.track_id));
 /** 작업공간 A 영재학교 자소서·과학고 자소서 목록(항목 170): 그 구분 학교의 상태·글자수(학교 미정 등 그 학교가 없으면 학생 값) */
 const sl = (x: ERowL): ESchool | undefined => (SL.kind ? x.schools?.find((s) => s.kind === SL.kind) : undefined);
 const stOf = (x: ERowL): string => sl(x)?.status ?? x.essay_status;
+/** 목록 끝 [첨삭] · [자소서 보기] 칸을 '-' 로 비우는 줄: 학생이 아직 한 글자도 안 쓴 줄(작성전) · 참고용 학생(볼 것 · 고칠 것이 없음 — 원장님 의견, 총괄 msg_26c80c9147f9).
+ *  선생님이 먼저 써 넣는 길은 그대로: 줄을 누르면 편집창 */
+const blank = (r: Row): boolean => { const x = of(r); return !x || stOf(x) === "작성전"; };
+const dash = html`<span class="note">-</span>`;
 const pgOf = (x: ERowL): ERowL => { const s = sl(x); return s ? { ...x, progress: s.progress, target: s.name } : x; };
 
 /** 빠른 거름 칩(항목 117 — 통계 상자 대신, 같은 셈): 작성전 · 작성중 · 최종제출 · 첨삭 대기 · 선생님 잠금.
@@ -61,7 +65,7 @@ export function essayCols(app: App, viewHref?: (r: Row) => string): Col<Row>[] {
   const fo = isFo(app.ws);
   return [
     ...(fo ? [] : [{ key: "c", label: "센터", center: true, value: (r: Row) => cn(r.center_id) }]),
-    { key: "n", label: "학생 이름", value: (r) => label(r), cell: (r) => html`<b>${label(r)}</b>${of(r)?.locked ? html` <span class="chip warn" title=${of(r)!.lock_note || "선생님 잠금"}>🔒 잠금</span>` : nothing}${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing}` },
+    { key: "n", label: "학생 이름", value: (r) => label(r), cell: (r) => html`<b>${label(r)}</b>${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing}` },
     ...(fo ? [{ key: "cg", label: "학급", value: (r: Row) => r.class_group || "~", cell: classCell }] : []),
     { key: "y", label: "입시 학년도", value: (r) => r.school_year, num: true },
     fo ? { key: "t", label: "지원학교", value: (r) => foTarget(r.target_school), cell: targetCell }
@@ -71,15 +75,18 @@ export function essayCols(app: App, viewHref?: (r: Row) => string): Col<Row>[] {
       : { key: "t", label: "지원학교", value: (r) => [r.target_school, r.gifted_school].filter(Boolean).join(" "),
         cell: (r) => admSchoolCell(r.target_school, r.gifted_school) }, // 규칙은 shared/ui/adm_school.ts 한 곳(점수 근거·면접 목록·학생 화면과 같음)
     { key: "st", label: "자소서 상태", value: (r) => ({ 작성전: 0, 작성중: 1, 최종제출: 2 } as Record<string, number>)[of(r) ? stOf(of(r)!) : ""] ?? -1,
-      cell: (r) => (!of(r) ? html`<span class="note">-</span>` : SL.kind ? html`<span class=${STATUS_CLS[stOf(of(r)!)] ?? "chip"}>${stOf(of(r)!)}</span>` : perSchool(of(r)!, (s) => html`<span class=${STATUS_CLS[s.status] ?? "chip"}>${s.status}</span>`,
-        html`<span class=${STATUS_CLS[of(r)!.essay_status] ?? "chip"}>${of(r)!.essay_status}</span>`)) },
+      // 선생님 잠금 = 상태 칩 뒤 '잠금' 칩(그림 글자 없이 · 학생 칸은 이름만, 항목 170)
+      cell: (r) => (!of(r) ? html`<span class="note">-</span>` : html`${SL.kind ? html`<span class=${STATUS_CLS[stOf(of(r)!)] ?? "chip"}>${stOf(of(r)!)}</span>` : perSchool(of(r)!, (s) => html`<span class=${STATUS_CLS[s.status] ?? "chip"}>${s.status}</span>`,
+        html`<span class=${STATUS_CLS[of(r)!.essay_status] ?? "chip"}>${of(r)!.essay_status}</span>`)}${of(r)!.locked ? html` <span class="chip warn" title=${of(r)!.lock_note || "선생님 잠금"}>잠금</span>` : nothing}`) },
     { key: "pg", label: "글자수 현황", value: (r) => (of(r) ? pgOf(of(r)!).progress?.percent ?? -1 : -1), cell: (r) => (!of(r) ? progress(undefined) : SL.kind ? progress(pgOf(of(r)!)) : perSchool(of(r)!, (s) => progress({ ...of(r)!, progress: s.progress, target: s.name }), progress(of(r)))) },
     { key: "te", label: "선생님 수정", num: true, value: (r) => of(r)?.teacher_edits ?? 0, cell: (r) => (of(r)?.teacher_edits ? `${of(r)!.teacher_edits}회` : html`<span class="note">-</span>`) },
     { key: "la", label: "마지막 저장", value: (r) => of(r)?.last_at ?? "", cell: (r) => (of(r)?.last_at ? html`<span class="note" style="white-space:nowrap">${ymdhm(of(r)!.last_at)}</span>` : html`<span class="note">-</span>`) },
-    { key: "go", label: "열기", value: () => "", cell: (r) => html`<span style="display:inline-flex;gap:4px;white-space:nowrap">
-      ${viewHref ? html`<a class="btn sm" href=${viewHref(r)} @click=${(e: Event) => { e.stopPropagation(); preferKind(r.track_id, SL.kind); markOpen(); }}>보기</a>`
-        : html`<a class="btn sm" href=${admHref(app.ws, r.student_id, "essay", String(r.track_id), "view")} @click=${(e: Event) => { e.stopPropagation(); preferKind(r.track_id, SL.kind); }}>보기</a>`}
-      ${can(app, "admission", "editor") ? html`<a class="btn sm" href=${admHref(app.ws, r.student_id, "essay", String(r.track_id))} @click=${(e: Event) => { e.stopPropagation(); preferKind(r.track_id, SL.kind); }}>첨삭</a>` : nothing}</span>` }, // 열람은 [보기]만(첨삭할 수 없음, 입시 둘러보기 117)
+    // 하는 일 칸 먼저 · 보는 일 칸 뒤(생기부 목록과 같은 차례): [첨삭] = 단추 [첨삭하기](입력 이상) · [자소서 보기] = 글 링크 '보기'(원장님 의견, 총괄 msg_26c80c9147f9)
+    { key: "todo", label: "첨삭", act: true, value: () => "", cell: (r) => (blank(r) || !can(app, "admission", "editor") ? dash
+      : html`<a class="btn sm" href=${admHref(app.ws, r.student_id, "essay", String(r.track_id))} @click=${(e: Event) => { e.stopPropagation(); preferKind(r.track_id, SL.kind); }}>첨삭하기</a>`) },
+    { key: "go", label: "자소서 보기", act: true, value: () => "", cell: (r) => (blank(r) ? dash : viewHref
+      ? html`<a class="lnk" href=${viewHref(r)} @click=${(e: Event) => { e.stopPropagation(); preferKind(r.track_id, SL.kind); markOpen(); }}>보기</a>`
+      : html`<a class="lnk" href=${admHref(app.ws, r.student_id, "essay", String(r.track_id), "view")} @click=${(e: Event) => { e.stopPropagation(); preferKind(r.track_id, SL.kind); }}>보기</a>`) },
   ];
 }
 

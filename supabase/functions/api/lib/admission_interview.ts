@@ -173,7 +173,7 @@ export async function iqReady(tx: Tx, ctx: EssayCtx, basis: IqBasis = ""): Promi
 }
 
 /** 시작(트랜잭션 안). 돌려줌: 이미 있는 작업(again·running) 또는 새 작업 + 뒤에서 돌릴 것(go) */
-export async function startIq(tx: Tx, ctx: EssayCtx, by: string, p: { kind: IqKind; basis: IqBasis; req: string; redo: boolean }): Promise<IqStart> {
+export async function startIq(tx: Tx, ctx: EssayCtx, by: string, p: { kind: IqKind; basis: IqBasis; req: string; redo: boolean; owner: boolean }): Promise<IqStart> {
   mustBeOpen(ctx, "선생님", "iq");
   const split = splitOf(ctx, p.kind, p.basis), kind = IQ_JOB[p.kind], ko = setKo(ctx.workspace_id, p.kind, p.basis, split);
   await tx`select pg_advisory_xact_lock(hashtext(${`adm-iq|${ctx.track_id}`}))`;
@@ -190,7 +190,10 @@ export async function startIq(tx: Tx, ctx: EssayCtx, by: string, p: { kind: IqKi
   if (open) await stopStale(tx, open.id as string);
   const why = (await iqReady(tx, ctx, p.basis))[p.kind];
   if (why) fail(why, 409, "not_ready");
-  const [has] = await tx`select 1 from admission.interviews where track_id = ${ctx.track_id} and kind = ${p.kind} and basis = ${p.basis}`;
+  const [has] = await tx`select questions_json as q from admission.interviews where track_id = ${ctx.track_id} and kind = ${p.kind} and basis = ${p.basis}`;
+  // 답이 있는 묶음은 원장만 다시 만든다(원장님 12-19 — 다시 만들면 질문 제목이 바뀌어 답이 화면에서 사라짐, 총괄 msg_fea2cdb2e323). 답 = 지금 질문 제목에 쓴 빈칸 아닌 답(목록 '답 n'과 같은 셈)
+  const answered = has ? await iqAnswered(tx, ctx.track_id, p.kind, p.basis, has.q) : 0;
+  if (answered && !p.owner) fail(`학생 답변이 ${answered}개 있어 ${ko} 예상질문을 다시 만들 수 없습니다(다시 만들면 답이 화면에서 사라집니다). 원장만 다시 만들 수 있습니다.`, 403, "has_answers");
   if (has && !p.redo) fail(`이미 ${ko} 예상질문이 있습니다. 다시 만들면 기존 질문이 새 질문으로 바뀌고 되돌릴 수 없습니다(AI 요금도 한 번 더 듭니다).`, 409, "exists");
   const key = await aiKey(tx);
   if (!key) fail("AI 키가 아직 없습니다. 원장님이 서버 설정에 직접 넣은 뒤 다시 해 주세요.", 409, "ai_off");
@@ -284,6 +287,14 @@ export async function resetIq(tx: Tx, ctx: EssayCtx, by: string, kind: IqKind, b
   return n;
 }
 
+/** 이 등록 줄 × 묶음의 지금 질문(q = questions_json)에 쓴 빈칸 아닌 학생 답 수 */
+async function iqAnswered(tx: Tx, trackId: number, kind: IqKind, basis: IqBasis, q: unknown): Promise<number> {
+  const titles = (Array.isArray(q) ? q as IqQuestion[] : []).map(questionTitle);
+  if (!titles.length) return 0;
+  const [r] = await tx`select count(*)::int as n from admission.interview_answers
+    where track_id = ${trackId} and kind = ${kind} and basis = ${basis} and question_title = any(${titles}::text[]) and trim(answer) <> ''`;
+  return r.n as number;
+}
 /** 이 등록 줄 × 묶음의 현재 질문들에 저장된 학생 답 마지막 시각(UTC ISO 문자열, 없으면 null) */
 export async function iqAnswersAt(tx: Tx, trackId: number, kind: IqKind, basis: IqBasis = ""): Promise<string | null> {
   const [set] = await tx`select questions_json as q from admission.interviews where track_id = ${trackId} and kind = ${kind} and basis = ${basis}`;
