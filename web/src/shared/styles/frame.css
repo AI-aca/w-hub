@@ -305,4 +305,8 @@ dialog .dh h2{word-break:keep-all;overflow-wrap:break-word}
   .hrow:has(>.hctr):has(.btn.pri):has(>.hacts)>.hacts{order:6;flex:0 1 auto;margin-left:0}
   .hrow:has(>.hctr):has(.btn.pri):has(>.hacts)>:is(.btn.pri,:has(>.btn.pri)){order:7;margin-left:auto}
   .hrow:has(>.hctr):has(.btn.pri):has(>.hacts)>.hsave{margin-left:auto}
+  /* 보조 단추 없는 머리: 빈 칸(.sp)이 줄 사이 틈(--sp-3)을 하나 더 먹어 들어갈 단추도 다음 줄로 밀었다 — 빈 칸을 빼고 오른쪽 밀기는 margin-left:auto 로 */
+  .hrow:not(:has(>.hacts))>.sp{display:none}
+  .hrow:not(:has(>.hacts))>.hsave{margin-left:auto}
+  .hrow:not(:has(>.hacts))>.hsave~*{margin-left:0}
 }
