@@ -5,6 +5,7 @@ import { html, nothing, svg, type TemplateResult } from "lit-html";
 import { CHART_N, chartColor, chartDash, chartMark, chartSwatch, chartYAxis, donutSegs } from "../../../shared/ui/chart";
 import { type Series, type StatsView, type TableLine } from "../../../shared/core/naesin_calc";
 import { kpiGrid } from "../../../shared/ui/kpi";
+import { duo } from "../../../shared/ui/duo";
 
 /** 센터 평균 선: 마지막 색(회남색) + 긴 점선 + 빈 원 — 학생 선들과 모양으로도 갈린다 */
 const CENTER_I = CHART_N - 1, CENTER_DASH = "6 4";
@@ -37,16 +38,15 @@ export function lines(labels: string[], sets: Series[], unit = ""): TemplateResu
     <ul class="nr-legend">${sets.map((s, i) => html`<li>${chartSwatch({ i: s.center ? 4 : idx[i], kind: "line", color: chartColor(idx[i]), dash: dash(i) })}${s.label}</li>`)}</ul></div>`;
 }
 
-/** 통계(원본 rRenderStats): 요약 5칸(공용 kpiGrid) · 점수 범위 · 학교·학년별 · 담당자별(관리만) */
+/** 통계(원본 rRenderStats): 요약 5칸(공용 kpiGrid) · 두 구역 나란히 6+6(왼쪽 표 둘 — 학교·학년별 · 담당자별(관리만), 오른쪽 점수 범위 — 칸이 적은 표가 폭 전체로 벌어지지 않게, 항목 117. 오른쪽 상자가 왼쪽 높이로 늘면 그래프는 상자 가운데) */
 export function statsBody(v: StatsView, _subject: string, _sub: string, admin: boolean): TemplateResult {
   const n = Number(v.kpi[0][0]);
   return html`
     ${kpiGrid(v.kpi.map(([b, s]) => ({ k: s, v: b })), 5)}
-    <div class="nr-grid2">
-      <div class="card"><div class="ch"><h3>점수 범위 분포</h3></div><div class="cb">${n ? donut(v.bands) : html`<div class="note">응시 인원이 없습니다</div>`}</div></div>
-      <div class="card"><div class="ch"><h3>학교·학년별</h3></div><div class="cb nr-scroll">${table(["학교", "학년", "응시", "평균", "만점", "90점 이상"], v.bySchool, "기록이 없습니다")}</div></div>
-    </div>
-    ${admin ? html`<div class="card nr-mt"><div class="ch"><h3>담당자별</h3><span class="note">관리 권한만 보임</span></div><div class="cb">${table(["담당자", "응시", "평균", "만점", "90점 이상"], v.byTeacher, "")}</div></div>` : nothing}`;
+    ${duo([
+      html`<div class="card"><div class="ch"><h3>학교·학년별</h3></div><div class="cb nr-scroll">${table(["학교", "학년", "응시", "평균", "만점", "90점 이상"], v.bySchool, "기록이 없습니다")}</div></div>`,
+      ...(admin ? [html`<div class="card"><div class="ch"><h3>담당자별</h3></div><div class="cb nr-scroll">${table(["담당자", "응시", "평균", "만점", "90점 이상"], v.byTeacher, "")}</div></div>`] : []),
+    ], html`<div class="card" data-chart-box><div class="ch"><h3>점수 범위 분포</h3></div><div class="cb">${n ? donut(v.bands) : html`<div class="note">응시 인원이 없습니다</div>`}</div></div>`, "6+6")}`;
 }
 
 /** 표 하나(첫 칸 왼쪽 맞춤). 줄이 없으면 empty 글(빈 글이면 빈 표) */

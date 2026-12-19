@@ -310,3 +310,11 @@ dialog .dh h2{word-break:keep-all;overflow-wrap:break-word}
   .hrow:not(:has(>.hacts))>.hsave{margin-left:auto}
   .hrow:not(:has(>.hacts))>.hsave~*{margin-left:0}
 }
+/* 두 구역 나란히(shared/ui/duo.ts — 총괄 결정 msg_03985a4c924e 4): 12칸 바탕 금(사이 16px) 위 8+4 · 6+6. 구역은 세로 줄(상자 사이 16px).
+   1100 아래는 한 줄로 쌓는다(넓은 쪽 먼저). 두 구역의 아래 끝은 같게 — 구역의 마지막 상자가 남는 높이를 받는다 */
+.duo{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:var(--sp-4);align-items:stretch;margin:0}
+.duo>.duo-col>:last-child{flex:1 1 auto}
+.duo>.duo-col{display:flex;flex-direction:column;gap:var(--sp-4);min-width:0}
+.duo>.s8{grid-column:span 8} .duo>.s4{grid-column:span 4} .duo>.s6{grid-column:span 6}
+.duo>.duo-col>.card{margin:0}
+@media (max-width:1099px){.duo{grid-template-columns:minmax(0,1fr)} .duo>.duo-col{grid-column:auto}}

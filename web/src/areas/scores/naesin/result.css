@@ -24,3 +24,6 @@ table.nr-tbl a{color:var(--info);font-weight:600;text-decoration:none;cursor:poi
 .nr-chk{display:flex;gap:var(--sp-2);flex-wrap:wrap;align-items:center;min-height:34px}
 .nr-chk label{display:flex;gap:var(--sp-1);align-items:center;font-weight:600}
 .nr-cut{width:88px}
+/* 성적 통계 두 구역 나란히(6+6): 오른쪽 점수 범위 상자가 왼쪽 표 둘 높이로 늘면 그래프를 상자 안 가운데에(항목 117) */
+.card[data-chart-box]{display:flex;flex-direction:column} .card[data-chart-box]>.cb{flex:1 1 auto;display:flex;align-items:center;justify-content:center}
+.card[data-chart-box] .nr-donut>svg{width:240px;height:240px}
