@@ -1,0 +1,168 @@
+// 서버 권한 표(항목 171 — 총괄 msg_cc23168edcd3): 서버 동작 × 계정 8가지의 '막혀야 함 / 열려야 함'.
+//   첫 벌은 서버 코드의 권한 선언(defineAction 의 who)에서 뽑는다. 코드에서 뽑은 값을 정답으로 치지 않으므로,
+//   동작마다 문서(docs/내신화면_서버.md · docs/학생화면_탭_조회.md 의 권한 칸)와 대어 다른 곳을 따로 적는다.
+//   docs/품질_기준.md C1 은 계정 다섯(선생님·관리자·원장·다른 센터·다른 작업공간)으로 직접 부르라는 글만 있고 동작별 권한 글은 없다.
+//   돌리기: node tools/score/perm-table.mjs <targets.json>  (targets.json = WHUB_TEST_SLOT=<자리> node tools/score/targets.mjs <out>)
+//   만드는 것: docs/점수/권한표.json · docs/점수/권한표.md (덮어씀 — 같은 targets 면 같은 결과)
+//   표를 도는 검사: tests/server/perm_table_test.ts
+import { readFileSync, writeFileSync } from "node:fs";
+import { resolve, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const src = process.argv[2];
+if (!src) { console.error("targets.json 을 주세요: node tools/score/perm-table.mjs <targets.json>"); process.exit(2); }
+const tg = JSON.parse(readFileSync(src, "utf8"));
+const API = resolve(ROOT, "supabase/functions/api");
+
+/** 계정(열). 모두 작업공간 A 로 부른다(다른 작업공간 계정만 자기 작업공간 B 권한). 영역 권한은 그 동작의 영역 전부에 줌 */
+const COLS = [
+  { id: "own", label: "원장", rank: 4 },
+  { id: "adm", label: "관리자(모든 센터)", rank: 3 },
+  { id: "ed", label: "입력(모든 센터)", rank: 2 },
+  { id: "vw", label: "열람(모든 센터)", rank: 1 },
+  { id: "none", label: "권한 없음(승인 · 영역 없음)", rank: 0 },
+  { id: "pend", label: "승인 대기(세션을 쥔 채 대기로)", rank: -1 },
+  { id: "oc", label: "다른 센터(관리 · 센터 2만)", rank: 3 },
+  { id: "ows", label: "다른 작업공간(작업공간 B 관리)", rank: 0 },
+];
+const RANK = { viewer: 1, editor: 2, admin: 3 };
+const WORD = { viewer: "열람", editor: "입력", admin: "관리" };
+
+/** 묶음: 1 = 작업공간 A 내신(내신 성적 · 기출 분석) · 학생 */
+const batchOf = (mod) => /^(naesin|analysis|students)\//.test(mod) ? 1 : 0;
+
+// 코드: 정의 구간(그 파일의 name: "<동작>" 부터 다음 name: 까지)에 센터가 나오는가 — 센터 범위로 거르는 동작인지의 첫 벌(코드 글 찾기라 틀릴 수 있음)
+const fileText = new Map();
+function seg(name, path) {
+  if (!path) return "";
+  let t = fileText.get(path);
+  if (t === undefined) { try { t = readFileSync(resolve(API, path), "utf8"); } catch { t = ""; } fileText.set(path, t); }
+  const i = t.indexOf(`name: "${name}"`);
+  if (i < 0) return "";
+  const re = /name: "[a-z][a-zA-Z0-9]*"/g; re.lastIndex = i + 1;
+  const n = re.exec(t);
+  return t.slice(i, n ? n.index : t.length);
+}
+const CENTER_RE = /center|inCenters|loadOne|centerOk|access!?\.center_ids/;
+// 같은 파일 안의 도움 함수가 센터로 거르면(예: student(r) → loadOne, saveSciTrack → loadOne) 그 함수를 부르는 동작도 센터 범위로 침 — 한 단계만
+function helpersOf(path) {
+  const t = fileText.get(path) ?? "";
+  const names = new Set();
+  for (const m of t.matchAll(/(?:async )?function (\w+)\s*\(/g)) {
+    const body = t.slice(m.index, t.indexOf("\n}", m.index) + 2);
+    if (CENTER_RE.test(body)) names.add(m[1]);
+  }
+  return names;
+}
+const centerish = (s, path) => CENTER_RE.test(s) || [...helpersOf(path)].some((n) => new RegExp(`\\b${n}\\(`).test(s));
+
+function expect(who, col, center) {
+  if (who === "public") return "열림";
+  if (who === "user") return col.id === "pend" ? "막힘" : "열림";
+  if (who === "owner") return col.id === "own" ? "열림" : "막힘";
+  const m = /^area:([^:]+):(\w+)$/.exec(who);
+  if (!m) return "모름";
+  const need = RANK[m[2]];
+  if (col.id === "oc") return center ? "센터 자료 막힘 · 섞임 없음" : "열림";
+  return col.rank >= need ? "열림" : "막힘";
+}
+
+// 문서의 권한 칸: 표 머리에 '권한' 또는 '볼 수 있는 사람' 칸이 있는 표에서, 동작 칸의 `이름` 마다 그 칸 글
+const DOCS = ["docs/내신화면_서버.md", "docs/학생화면_탭_조회.md"];
+const docSay = new Map(); // 동작 → [{ doc, line, text }]
+for (const d of DOCS) {
+  const lines = readFileSync(resolve(ROOT, d), "utf8").split(/\r?\n/);
+  let head = null, prevActs = [];
+  lines.forEach((l, i) => {
+    if (!l.startsWith("|")) { head = null; return; }
+    const cells = l.split("|").slice(1, -1).map((c) => c.trim());
+    if (!head) { head = cells; return; }
+    if (/^-+$/.test(cells[0].replace(/:/g, ""))) return;
+    const pc = head.findIndex((h) => /^권한$|볼 수 있는 사람/.test(h));
+    const ac = head.findIndex((h) => /^동작$|^조회$/.test(h));
+    if (pc < 0 || ac < 0) return;
+    let acts = [...cells[ac].matchAll(/`([a-z][a-zA-Z0-9]+)(?:\.[\w.]+)?`/g)].map((x) => x[1]);
+    if (!acts.length && /^〃/.test(cells[ac])) acts = prevActs;
+    prevActs = acts;
+    for (const a of new Set(acts)) (docSay.get(a) ?? docSay.set(a, []).get(a)).push({ doc: d, line: i + 1, text: cells[pc] });
+  });
+}
+/** 문서 글에서 단계 낱말(열람 · 입력 · 관리). 한 칸에 동작 여럿 · 단계 여럿이 같이 적힌 칸은 아래 READ(일꾼이 읽은 것)로 동작마다 가름 */
+const READ = {
+  // docs/내신화면_서버.md:27 · :36 '열람 / 되돌리기 = 입력' — 바뀐 내역 보기는 열람, 되돌리기(…Undo)는 입력
+  naesinUndo: "editor", anaUndo: "editor", naesinLog: "viewer", anaLog: "viewer",
+  // docs/내신화면_서버.md:26 '성적내신 입력(보기는 열람)' — 다른 분 반영 알아채기(naesinRev · naesinChanged · naesinPing)는 보기라 열람
+  naesinRev: "viewer", naesinChanged: "viewer", naesinPing: "viewer",
+};
+function docNeed(text, action) {
+  if (/\s\/\s|\(보기는/.test(text) && READ[action]) return { need: READ[action], read: true };
+  const main = text.split(/\s\/\s/)[0];
+  const w = /관리/.test(main) ? "admin" : /입력/.test(main) ? "editor" : /열람/.test(main) ? "viewer" : null;
+  return { need: w, read: false };
+}
+// 이미 있는 시험이 손으로 적은 값: tests/server/naesin_access_test.ts 의 SPECS(need · scope) — 코드 · 문서와 다른 셋째 출처
+const SPEC_FILE = "tests/server/naesin_access_test.ts";
+const specSay = new Map();
+readFileSync(resolve(ROOT, SPEC_FILE), "utf8").split(/\r?\n/).forEach((l, i) => {
+  const x = /\{ name: "(\w+)", need: "(\w+)", scope: "(\w+)"/.exec(l);
+  if (x) specSay.set(x[1], { need: x[2], scope: x[3], line: i + 1 });
+});
+
+const rows = [];
+for (const a of [...tg.actions].sort((x, y) => x.name.localeCompare(y.name))) {
+  const s = seg(a.name, a.src);
+  const center = centerish(s, a.src);
+  const m = /^area:([^:]+):(\w+)$/.exec(a.who);
+  const says = docSay.get(a.name) ?? [];
+  const diffs = [];
+  for (const d of says) {
+    const { need: n, read } = docNeed(d.text, a.name);
+    if (read) d.text += ` (일꾼이 읽음: ${WORD[n]})`;
+    if (!m) { diffs.push(`문서 ${d.doc}:${d.line} '${d.text}' — 코드는 ${a.who}`); continue; }
+    if (!n) diffs.push(`문서 ${d.doc}:${d.line} '${d.text}' — 단계 낱말(열람 · 입력 · 관리)이 없어 견주지 못함`);
+    else if (n !== m[2]) diffs.push(`문서 ${d.doc}:${d.line} '${d.text}' = ${WORD[n]} · 코드 = ${WORD[m[2]]}`);
+    if (/센터/.test(d.text) && !center) diffs.push(`문서 ${d.doc}:${d.line} 는 센터로 거른다는데 코드 정의 구간에 센터가 안 나옴`);
+  }
+  const sp = specSay.get(a.name);
+  if (sp && m && sp.need !== m[2]) diffs.push(`기존 시험 ${SPEC_FILE}:${sp.line} need = ${WORD[sp.need]} · 코드 = ${WORD[m[2]]}`);
+  if (sp && (sp.scope === "center") !== center) diffs.push(`기존 시험 ${SPEC_FILE}:${sp.line} scope = ${sp.scope} · 코드 정의 구간에 센터가 ${center ? "나옴" : "안 나옴"}`);
+  // 다른 센터 열의 기대: 코드 · 문서 · 기존 시험 가운데 하나라도 센터 범위라 하면 '센터 자료 막힘'(어긋남은 위 diffs 에 남음)
+  const centerAny = center || (sp?.scope === "center") || says.some((d) => /센터/.test(d.text));
+  rows.push({
+    action: a.name, who: a.who, mod: a.mod, src: a.src, batch: batchOf(a.mod), center: centerAny, centerCode: center, spec: sp ? `${SPEC_FILE}:${sp.line} ${sp.need}/${sp.scope}` : null,
+    expect: Object.fromEntries(COLS.map((c) => [c.id, expect(a.who, c, centerAny)])),
+    docs: says.map((d) => `${d.doc}:${d.line} ${d.text}`), diffs,
+  });
+}
+const out = { made: "node tools/score/perm-table.mjs <targets.json>", targetsCommit: tg.commit, cols: COLS, rows };
+writeFileSync(resolve(ROOT, "docs/점수/권한표.json"), JSON.stringify(out, null, 1) + "\n");
+
+const b1 = rows.filter((r) => r.batch === 1);
+const md = [
+  "# 서버 권한 표 — 동작 × 계정 (항목 171)",
+  "",
+  "만든 명령: `node tools/score/perm-table.mjs <targets.json>` · 동작 목록 커밋 " + tg.commit + " · 표를 도는 검사: `tests/server/perm_table_test.ts`",
+  "",
+  "- 첫 벌은 서버 코드의 권한 선언(who)에서 뽑았다. 코드 값을 정답으로 치지 않는다 — 문서 권한 글과 다른 곳은 아래 '문서와 다른 곳'에 따로 적는다.",
+  "- 열림 = 권한 검사를 지나야 함(그 뒤 입력 오류 400 은 열림으로 침). 막힘 = 401 · 403. 센터 자료 막힘 · 섞임 없음 = 다른 센터 자료를 가리키면 403 · 404 이거나, 열려도(목록) 이 센터 자료가 응답에 없고 바뀌지 않음(센터 범위는 코드 정의 구간에 center 가 나오는지로 뽑음 — 첫 벌).",
+  "- 문서: docs/내신화면_서버.md · docs/학생화면_탭_조회.md 의 권한 칸. docs/품질_기준.md C1 은 계정 다섯으로 직접 부르라는 글뿐(동작별 권한 글 없음). 한 칸에 단계가 여럿인 글은 일꾼이 읽어 가름('일꾼이 읽음' 표시).",
+  "- 셋째 출처: 기존 시험 tests/server/naesin_access_test.ts 의 SPECS(손으로 적은 need · scope). 다른 센터 열은 코드 · 문서 · 기존 시험 중 하나라도 센터 범위라 하면 '센터 자료 막힘'.",
+  "",
+  `## 묶음 1 — 작업공간 A 내신(성적 · 기출 분석) · 학생 (${b1.length} 동작)`,
+  "",
+  "| 동작 | 코드 권한 | 센터 범위(코드/합침) | " + COLS.map((c) => c.label).join(" | ") + " | 문서 |",
+  "|" + "---|".repeat(COLS.length + 4),
+  ...b1.map((r) => `| ${r.action} | ${r.who.replace(/^area:/, "")} | ${r.centerCode ? "예" : "아니오"}/${r.center ? "예" : "아니오"} | ${COLS.map((c) => r.expect[c.id]).join(" | ")} | ${r.docs.length ? r.docs.map((d) => d.replace(/\|/g, "/")).join("<br>") : "없음"} |`),
+  "",
+  "## 문서와 다른 곳(묶음 1)",
+  "",
+  ...(b1.some((r) => r.diffs.length) ? b1.filter((r) => r.diffs.length).flatMap((r) => r.diffs.map((d) => `- ${r.action}: ${d.replace(/\|/g, "/")}`)) : ["- 없음"]),
+  "",
+  `- 문서에 권한 글이 없는 동작: ${b1.filter((r) => !r.docs.length).map((r) => r.action).join(" · ") || "없음"}`,
+  "",
+  `## 나머지 묶음 (${rows.length - b1.length} 동작) — 표 값은 docs/점수/권한표.json, 문서 대조는 그 묶음을 할 때`,
+  "",
+];
+writeFileSync(resolve(ROOT, "docs/점수/권한표.md"), md.join("\n"));
+console.log(`권한 표: 동작 ${rows.length} · 묶음 1 ${b1.length} · 문서와 다른 곳(묶음 1) ${b1.reduce((n, r) => n + r.diffs.length, 0)} · 문서 없는 동작(묶음 1) ${b1.filter((r) => !r.docs.length).length}`);

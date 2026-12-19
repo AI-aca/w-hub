@@ -1,0 +1,7553 @@
+{
+ "made": "node tools/score/perm-table.mjs <targets.json>",
+ "targetsCommit": "2873065a",
+ "cols": [
+  {
+   "id": "own",
+   "label": "원장",
+   "rank": 4
+  },
+  {
+   "id": "adm",
+   "label": "관리자(모든 센터)",
+   "rank": 3
+  },
+  {
+   "id": "ed",
+   "label": "입력(모든 센터)",
+   "rank": 2
+  },
+  {
+   "id": "vw",
+   "label": "열람(모든 센터)",
+   "rank": 1
+  },
+  {
+   "id": "none",
+   "label": "권한 없음(승인 · 영역 없음)",
+   "rank": 0
+  },
+  {
+   "id": "pend",
+   "label": "승인 대기(세션을 쥔 채 대기로)",
+   "rank": -1
+  },
+  {
+   "id": "oc",
+   "label": "다른 센터(관리 · 센터 2만)",
+   "rank": 3
+  },
+  {
+   "id": "ows",
+   "label": "다른 작업공간(작업공간 B 관리)",
+   "rank": 0
+  }
+ ],
+ "rows": [
+  {
+   "action": "admAdviceRedo",
+   "who": "area:admission:admin",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/report.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admAnnotDelete",
+   "who": "area:admission:editor",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/essay.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admAnnotSave",
+   "who": "area:admission:editor",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/essay.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admAsgAnswers",
+   "who": "area:admission:viewer",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/assignments.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admAsgList",
+   "who": "area:admission:viewer",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/assignments.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admAsgSave",
+   "who": "area:admission:admin",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/assignments.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admAsgSettings",
+   "who": "area:admission:admin",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/assignments.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admBackup",
+   "who": "area:admission:admin",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/backup.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admCiqGet",
+   "who": "area:admission:editor",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/common_iq.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admCiqSave",
+   "who": "area:admission:admin",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/common_iq.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admContacts",
+   "who": "area:admission:editor",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/contacts.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admDiagGet",
+   "who": "area:admission:viewer",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/diagnose.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admDiagHide",
+   "who": "area:admission:admin",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/hide.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admDiagStart",
+   "who": "area:admission:editor",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/diagnose.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admEssayAi",
+   "who": "area:admission:editor",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/essay.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admEssayAiJob",
+   "who": "area:admission:viewer",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/essay.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admEssayAiReset",
+   "who": "area:admission:admin",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/essay.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admEssayGet",
+   "who": "area:admission:viewer",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/essay.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admEssayList",
+   "who": "area:admission:viewer",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/essay.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admEssayLock",
+   "who": "area:admission:editor",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/essay.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admEssaySave",
+   "who": "area:admission:editor",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/essay.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admEssaySchoolDelete",
+   "who": "area:admission:admin",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/sciset.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admEssaySchoolSave",
+   "who": "area:admission:admin",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/sciset.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admEssayUnlock",
+   "who": "area:admission:admin",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/essay.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admExAdd",
+   "who": "area:admission:admin",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/exemplars.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admExDelete",
+   "who": "area:admission:admin",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/exemplars.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admExemplars",
+   "who": "area:admission:viewer",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/report.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admExExtractStart",
+   "who": "area:admission:admin",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/exemplars.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admExFileArchive",
+   "who": "area:admission:admin",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/exemplars.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admExFiles",
+   "who": "area:admission:admin",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/exemplars.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admExFileSave",
+   "who": "area:admission:admin",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/exemplars.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admExFileUrl",
+   "who": "area:admission:admin",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/exemplars.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admExJobGet",
+   "who": "area:admission:admin",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/exemplars.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admExList",
+   "who": "area:admission:admin",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/exemplars.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admExParseStart",
+   "who": "area:admission:admin",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/exemplars.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admExUpdate",
+   "who": "area:admission:admin",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/exemplars.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admExUploadUrl",
+   "who": "area:admission:admin",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/exemplars.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admForeignGet",
+   "who": "area:admission:viewer",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/foreign.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admForeignSave",
+   "who": "area:admission:admin",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/foreign.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admHiddenList",
+   "who": "area:admission:admin",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/hide.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admHide",
+   "who": "area:admission:admin",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/sci.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admIqAi",
+   "who": "area:admission:admin",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/interview.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admIqAiJob",
+   "who": "area:admission:viewer",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/interview.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admIqAnnotDelete",
+   "who": "area:admission:editor",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/iq_annots.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admIqAnnotSave",
+   "who": "area:admission:editor",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/iq_annots.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admIqGet",
+   "who": "area:admission:viewer",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/interview.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admIqList",
+   "who": "area:admission:viewer",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/interview.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admIqReset",
+   "who": "area:admission:admin",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/interview.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admJobGet",
+   "who": "area:admission:viewer",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/diagnose.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admLink",
+   "who": "area:admission:editor",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/sci.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admList",
+   "who": "area:admission:viewer",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/students.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admMatAdd",
+   "who": "area:admission:admin",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/materials.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admMatArchive",
+   "who": "area:admission:admin",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/materials.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admMatList",
+   "who": "area:admission:viewer",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/materials.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admMatSave",
+   "who": "area:admission:admin",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/materials.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admMatUploadUrl",
+   "who": "area:admission:admin",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/materials.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admMatUrl",
+   "who": "area:admission:viewer",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/materials.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admMockDayDelete",
+   "who": "area:admission:editor",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/mock_iv.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admMockDaySave",
+   "who": "area:admission:editor",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/mock_iv.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admMockGet",
+   "who": "area:admission:editor",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/mock_iv.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admMockSchoolSave",
+   "who": "area:admission:editor",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/mock_iv.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admMockSlotSave",
+   "who": "area:admission:editor",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/mock_iv.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admPassSave",
+   "who": "area:admission:editor",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/sci.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admPending",
+   "who": "area:admission:admin",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/bulk.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admProfileSave",
+   "who": "area:admission:editor",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/sci.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admPromptGet",
+   "who": "area:admission:admin",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/settings.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admPromptRestore",
+   "who": "area:admission:admin",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/settings.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admPromptSave",
+   "who": "area:admission:admin",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/settings.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admRecordAdd",
+   "who": "area:admission:editor",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/records.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admRecordCheck",
+   "who": "area:admission:editor",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/bulk.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admRecordHide",
+   "who": "area:admission:admin",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/hide.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admRecordListHidden",
+   "who": "area:admission:editor",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/diaghide.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admRecordListHide",
+   "who": "area:admission:editor",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/diaghide.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admRecordText",
+   "who": "area:admission:admin",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/records.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admRecordUrl",
+   "who": "area:admission:viewer",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/records.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admReport",
+   "who": "area:admission:viewer",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/report.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admSciBasis",
+   "who": "area:admission:viewer",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/scibasis.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admSciSettings",
+   "who": "area:admission:admin",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/sciset.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admScoringSave",
+   "who": "area:admission:admin",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/settings.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admSettings",
+   "who": "area:admission:admin",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/settings.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admSmsNoticeSave",
+   "who": "area:admission:admin",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/sciset.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admStudent",
+   "who": "area:admission:viewer",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/students.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "admUploadUrl",
+   "who": "area:admission:editor",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/records.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "alertsTerm",
+   "who": "area:scores_weekly:viewer",
+   "mod": "weekly/focus.ts",
+   "src": "areas/weekly/focus.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "anaAiCancel",
+   "who": "area:analysis:editor",
+   "mod": "analysis/actions.ts",
+   "src": "areas/analysis/ai.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": false,
+   "spec": "tests/server/naesin_access_test.ts:128 editor/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": [
+    "기존 시험 tests/server/naesin_access_test.ts:128 scope = center · 코드 정의 구간에 센터가 안 나옴"
+   ]
+  },
+  {
+   "action": "anaAiCheck",
+   "who": "area:analysis:editor",
+   "mod": "analysis/actions.ts",
+   "src": "areas/analysis/ai.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": false,
+   "spec": "tests/server/naesin_access_test.ts:119 editor/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": [
+    "기존 시험 tests/server/naesin_access_test.ts:119 scope = center · 코드 정의 구간에 센터가 안 나옴"
+   ]
+  },
+  {
+   "action": "anaAiConfirm",
+   "who": "area:analysis:editor",
+   "mod": "analysis/actions.ts",
+   "src": "areas/analysis/ai_review.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": true,
+   "spec": "tests/server/naesin_access_test.ts:140 editor/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "anaAiDraft",
+   "who": "area:analysis:editor",
+   "mod": "analysis/actions.ts",
+   "src": "areas/analysis/ai_review.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": false,
+   "spec": "tests/server/naesin_access_test.ts:129 editor/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": [
+    "기존 시험 tests/server/naesin_access_test.ts:129 scope = center · 코드 정의 구간에 센터가 안 나옴"
+   ]
+  },
+  {
+   "action": "anaAiFigures",
+   "who": "area:analysis:viewer",
+   "mod": "analysis/actions.ts",
+   "src": "areas/analysis/ai_review.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": false,
+   "spec": "tests/server/naesin_access_test.ts:120 viewer/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": [
+    "기존 시험 tests/server/naesin_access_test.ts:120 scope = center · 코드 정의 구간에 센터가 안 나옴"
+   ]
+  },
+  {
+   "action": "anaAiGet",
+   "who": "area:analysis:viewer",
+   "mod": "analysis/actions.ts",
+   "src": "areas/analysis/ai.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": true,
+   "spec": "tests/server/naesin_access_test.ts:123 viewer/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "anaAiHwpx",
+   "who": "area:analysis:viewer",
+   "mod": "analysis/actions.ts",
+   "src": "areas/analysis/ai_cfg.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": false,
+   "spec": "tests/server/naesin_access_test.ts:134 viewer/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": [
+    "기존 시험 tests/server/naesin_access_test.ts:134 scope = center · 코드 정의 구간에 센터가 안 나옴"
+   ]
+  },
+  {
+   "action": "anaAiImage",
+   "who": "area:analysis:viewer",
+   "mod": "analysis/actions.ts",
+   "src": "areas/analysis/ai.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": true,
+   "spec": "tests/server/naesin_access_test.ts:124 viewer/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "anaAiMeta",
+   "who": "area:analysis:editor",
+   "mod": "analysis/actions.ts",
+   "src": "areas/analysis/ai.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": false,
+   "spec": "tests/server/naesin_access_test.ts:126 editor/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": [
+    "기존 시험 tests/server/naesin_access_test.ts:126 scope = center · 코드 정의 구간에 센터가 안 나옴"
+   ]
+  },
+  {
+   "action": "anaAiPageEdit",
+   "who": "area:analysis:editor",
+   "mod": "analysis/actions.ts",
+   "src": "areas/analysis/ai_review.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": false,
+   "spec": "tests/server/naesin_access_test.ts:131 editor/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": [
+    "기존 시험 tests/server/naesin_access_test.ts:131 scope = center · 코드 정의 구간에 센터가 안 나옴"
+   ]
+  },
+  {
+   "action": "anaAiPageEdits",
+   "who": "area:analysis:viewer",
+   "mod": "analysis/actions.ts",
+   "src": "areas/analysis/ai_review.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": false,
+   "spec": "tests/server/naesin_access_test.ts:133 viewer/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": [
+    "기존 시험 tests/server/naesin_access_test.ts:133 scope = center · 코드 정의 구간에 센터가 안 나옴"
+   ]
+  },
+  {
+   "action": "anaAiPrompts",
+   "who": "area:analysis:admin",
+   "mod": "analysis/actions.ts",
+   "src": "areas/analysis/ai_review.ts",
+   "batch": 1,
+   "center": false,
+   "centerCode": false,
+   "spec": "tests/server/naesin_access_test.ts:141 admin/ws",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "anaAiPromptSave",
+   "who": "area:analysis:admin",
+   "mod": "analysis/actions.ts",
+   "src": "areas/analysis/ai_review.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": true,
+   "spec": "tests/server/naesin_access_test.ts:143 admin/ws",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": [
+    "기존 시험 tests/server/naesin_access_test.ts:143 scope = ws · 코드 정의 구간에 센터가 나옴"
+   ]
+  },
+  {
+   "action": "anaAiReady",
+   "who": "area:analysis:viewer",
+   "mod": "analysis/actions.ts",
+   "src": "areas/analysis/ai.ts",
+   "batch": 1,
+   "center": false,
+   "centerCode": false,
+   "spec": "tests/server/naesin_access_test.ts:118 viewer/none",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "anaAiRedo",
+   "who": "area:analysis:editor",
+   "mod": "analysis/actions.ts",
+   "src": "areas/analysis/ai.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": true,
+   "spec": "tests/server/naesin_access_test.ts:127 editor/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "anaAiRotate",
+   "who": "area:analysis:editor",
+   "mod": "analysis/actions.ts",
+   "src": "areas/analysis/ai.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": false,
+   "spec": "tests/server/naesin_access_test.ts:125 editor/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": [
+    "기존 시험 tests/server/naesin_access_test.ts:125 scope = center · 코드 정의 구간에 센터가 안 나옴"
+   ]
+  },
+  {
+   "action": "anaAiStart",
+   "who": "area:analysis:editor",
+   "mod": "analysis/actions.ts",
+   "src": "areas/analysis/ai.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": false,
+   "spec": "tests/server/naesin_access_test.ts:121 editor/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": [
+    "기존 시험 tests/server/naesin_access_test.ts:121 scope = center · 코드 정의 구간에 센터가 안 나옴"
+   ]
+  },
+  {
+   "action": "anaAiSubjectsSave",
+   "who": "area:analysis:admin",
+   "mod": "analysis/actions.ts",
+   "src": "areas/analysis/ai_cfg.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": true,
+   "spec": "tests/server/naesin_access_test.ts:136 admin/ws",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": [
+    "기존 시험 tests/server/naesin_access_test.ts:136 scope = ws · 코드 정의 구간에 센터가 나옴"
+   ]
+  },
+  {
+   "action": "anaAiUploaded",
+   "who": "area:analysis:editor",
+   "mod": "analysis/actions.ts",
+   "src": "areas/analysis/ai.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": false,
+   "spec": "tests/server/naesin_access_test.ts:122 editor/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": [
+    "기존 시험 tests/server/naesin_access_test.ts:122 scope = center · 코드 정의 구간에 센터가 안 나옴"
+   ]
+  },
+  {
+   "action": "anaCell",
+   "who": "area:analysis:editor",
+   "mod": "analysis/actions.ts",
+   "src": "areas/analysis/cells.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": false,
+   "spec": "tests/server/naesin_access_test.ts:96 editor/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [
+    "docs/내신화면_서버.md:30 분석 입력"
+   ],
+   "diffs": [
+    "기존 시험 tests/server/naesin_access_test.ts:96 scope = center · 코드 정의 구간에 센터가 안 나옴"
+   ]
+  },
+  {
+   "action": "anaCells",
+   "who": "area:analysis:editor",
+   "mod": "analysis/actions.ts",
+   "src": "areas/analysis/cells.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": false,
+   "spec": "tests/server/naesin_access_test.ts:97 editor/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [
+    "docs/내신화면_서버.md:31 분석 입력"
+   ],
+   "diffs": [
+    "기존 시험 tests/server/naesin_access_test.ts:97 scope = center · 코드 정의 구간에 센터가 안 나옴"
+   ]
+  },
+  {
+   "action": "anaCenterSave",
+   "who": "area:analysis:admin",
+   "mod": "analysis/actions.ts",
+   "src": "areas/analysis/settings.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": true,
+   "spec": "tests/server/naesin_access_test.ts:113 admin/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [
+    "docs/내신화면_서버.md:44 분석 관리"
+   ],
+   "diffs": []
+  },
+  {
+   "action": "anaCodes",
+   "who": "area:analysis:viewer",
+   "mod": "analysis/actions.ts",
+   "src": "areas/analysis/settings.ts",
+   "batch": 1,
+   "center": false,
+   "centerCode": false,
+   "spec": "tests/server/naesin_access_test.ts:94 viewer/ws",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "anaCodesSave",
+   "who": "area:analysis:admin",
+   "mod": "analysis/actions.ts",
+   "src": "areas/analysis/settings.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": true,
+   "spec": "tests/server/naesin_access_test.ts:114 admin/ws",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [
+    "docs/내신화면_서버.md:43 분석 관리(센터 제한 없는 분)"
+   ],
+   "diffs": [
+    "기존 시험 tests/server/naesin_access_test.ts:114 scope = ws · 코드 정의 구간에 센터가 나옴"
+   ]
+  },
+  {
+   "action": "anaCounts",
+   "who": "area:analysis:admin",
+   "mod": "analysis/actions.ts",
+   "src": "areas/analysis/settings.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": true,
+   "spec": "tests/server/naesin_access_test.ts:112 admin/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [
+    "docs/내신화면_서버.md:45 분석 관리"
+   ],
+   "diffs": []
+  },
+  {
+   "action": "anaDelete",
+   "who": "area:analysis:admin",
+   "mod": "analysis/actions.ts",
+   "src": "areas/analysis/papers.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": false,
+   "spec": "tests/server/naesin_access_test.ts:116 admin/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [
+    "docs/내신화면_서버.md:37 분석 관리"
+   ],
+   "diffs": [
+    "기존 시험 tests/server/naesin_access_test.ts:116 scope = center · 코드 정의 구간에 센터가 안 나옴"
+   ]
+  },
+  {
+   "action": "anaEnsure",
+   "who": "area:analysis:editor",
+   "mod": "analysis/actions.ts",
+   "src": "areas/analysis/cells.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": false,
+   "spec": "tests/server/naesin_access_test.ts:95 editor/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [
+    "docs/내신화면_서버.md:29 분석 입력"
+   ],
+   "diffs": [
+    "기존 시험 tests/server/naesin_access_test.ts:95 scope = center · 코드 정의 구간에 센터가 안 나옴"
+   ]
+  },
+  {
+   "action": "anaGet",
+   "who": "area:analysis:viewer",
+   "mod": "analysis/actions.ts",
+   "src": "areas/analysis/papers.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": false,
+   "spec": "tests/server/naesin_access_test.ts:88 viewer/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [
+    "docs/내신화면_서버.md:38 분석 열람"
+   ],
+   "diffs": [
+    "기존 시험 tests/server/naesin_access_test.ts:88 scope = center · 코드 정의 구간에 센터가 안 나옴"
+   ]
+  },
+  {
+   "action": "anaImport",
+   "who": "area:analysis:admin",
+   "mod": "analysis/actions.ts",
+   "src": "areas/analysis/settings.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": true,
+   "spec": "tests/server/naesin_access_test.ts:115 admin/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [
+    "docs/내신화면_서버.md:45 분석 관리"
+   ],
+   "diffs": []
+  },
+  {
+   "action": "anaList",
+   "who": "area:analysis:viewer",
+   "mod": "analysis/actions.ts",
+   "src": "areas/analysis/papers.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": true,
+   "spec": "tests/server/naesin_access_test.ts:87 viewer/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [
+    "docs/내신화면_서버.md:40 분석 열람"
+   ],
+   "diffs": []
+  },
+  {
+   "action": "anaLog",
+   "who": "area:analysis:viewer",
+   "mod": "analysis/actions.ts",
+   "src": "areas/analysis/cells_log.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": false,
+   "spec": "tests/server/naesin_access_test.ts:92 viewer/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [
+    "docs/내신화면_서버.md:36 열람 / 되돌리기 = 입력 (일꾼이 읽음: 열람)"
+   ],
+   "diffs": [
+    "기존 시험 tests/server/naesin_access_test.ts:92 scope = center · 코드 정의 구간에 센터가 안 나옴"
+   ]
+  },
+  {
+   "action": "anaPushHomepage",
+   "who": "area:analysis:admin",
+   "mod": "analysis/actions.ts",
+   "src": "areas/analysis/homepage.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": true,
+   "spec": "tests/server/naesin_access_test.ts:105 admin/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "anaRestore",
+   "who": "area:analysis:editor",
+   "mod": "analysis/actions.ts",
+   "src": "areas/analysis/papers.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": false,
+   "spec": "tests/server/naesin_access_test.ts:104 editor/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": [
+    "기존 시험 tests/server/naesin_access_test.ts:104 scope = center · 코드 정의 구간에 센터가 안 나옴"
+   ]
+  },
+  {
+   "action": "anaRowAdd",
+   "who": "area:analysis:editor",
+   "mod": "analysis/actions.ts",
+   "src": "areas/analysis/cells.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": false,
+   "spec": "tests/server/naesin_access_test.ts:98 editor/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [
+    "docs/내신화면_서버.md:32 분석 입력"
+   ],
+   "diffs": [
+    "기존 시험 tests/server/naesin_access_test.ts:98 scope = center · 코드 정의 구간에 센터가 안 나옴"
+   ]
+  },
+  {
+   "action": "anaRowDelete",
+   "who": "area:analysis:editor",
+   "mod": "analysis/actions.ts",
+   "src": "areas/analysis/cells.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": false,
+   "spec": "tests/server/naesin_access_test.ts:100 editor/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [
+    "docs/내신화면_서버.md:32 분석 입력"
+   ],
+   "diffs": [
+    "기존 시험 tests/server/naesin_access_test.ts:100 scope = center · 코드 정의 구간에 센터가 안 나옴"
+   ]
+  },
+  {
+   "action": "anaRowMove",
+   "who": "area:analysis:editor",
+   "mod": "analysis/actions.ts",
+   "src": "areas/analysis/cells.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": false,
+   "spec": "tests/server/naesin_access_test.ts:99 editor/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [
+    "docs/내신화면_서버.md:32 분석 입력"
+   ],
+   "diffs": [
+    "기존 시험 tests/server/naesin_access_test.ts:99 scope = center · 코드 정의 구간에 센터가 안 나옴"
+   ]
+  },
+  {
+   "action": "anaSave",
+   "who": "area:analysis:editor",
+   "mod": "analysis/actions.ts",
+   "src": "areas/analysis/papers.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": true,
+   "spec": "tests/server/naesin_access_test.ts:103 editor/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "anaScores",
+   "who": "area:analysis:viewer",
+   "mod": "analysis/actions.ts",
+   "src": "areas/analysis/papers.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": true,
+   "spec": "tests/server/naesin_access_test.ts:91 viewer/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [
+    "docs/내신화면_서버.md:38 분석 열람"
+   ],
+   "diffs": []
+  },
+  {
+   "action": "anaSheet",
+   "who": "area:analysis:viewer",
+   "mod": "analysis/actions.ts",
+   "src": "areas/analysis/cells.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": false,
+   "spec": "tests/server/naesin_access_test.ts:89 viewer/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [
+    "docs/내신화면_서버.md:28 분석 열람"
+   ],
+   "diffs": [
+    "기존 시험 tests/server/naesin_access_test.ts:89 scope = center · 코드 정의 구간에 센터가 안 나옴"
+   ]
+  },
+  {
+   "action": "anaSpell",
+   "who": "area:analysis:editor",
+   "mod": "analysis/actions.ts",
+   "src": "areas/analysis/spell.ts",
+   "batch": 1,
+   "center": false,
+   "centerCode": false,
+   "spec": "tests/server/naesin_access_test.ts:111 editor/none",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [
+    "docs/내신화면_서버.md:34 분석 입력"
+   ],
+   "diffs": []
+  },
+  {
+   "action": "anaStamp",
+   "who": "area:analysis:viewer",
+   "mod": "analysis/actions.ts",
+   "src": "areas/analysis/papers.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": false,
+   "spec": "tests/server/naesin_access_test.ts:90 viewer/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [
+    "docs/내신화면_서버.md:35 분석 열람"
+   ],
+   "diffs": [
+    "기존 시험 tests/server/naesin_access_test.ts:90 scope = center · 코드 정의 구간에 센터가 안 나옴"
+   ]
+  },
+  {
+   "action": "anaStats",
+   "who": "area:analysis:viewer",
+   "mod": "analysis/actions.ts",
+   "src": "areas/analysis/settings.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": true,
+   "spec": "tests/server/naesin_access_test.ts:93 viewer/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [
+    "docs/내신화면_서버.md:39 분석 열람"
+   ],
+   "diffs": []
+  },
+  {
+   "action": "anaUndo",
+   "who": "area:analysis:editor",
+   "mod": "analysis/actions.ts",
+   "src": "areas/analysis/cells_log.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": false,
+   "spec": "tests/server/naesin_access_test.ts:101 editor/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [
+    "docs/내신화면_서버.md:36 열람 / 되돌리기 = 입력 (일꾼이 읽음: 입력)"
+   ],
+   "diffs": [
+    "기존 시험 tests/server/naesin_access_test.ts:101 scope = center · 코드 정의 구간에 센터가 안 나옴"
+   ]
+  },
+  {
+   "action": "anaUnitNotes",
+   "who": "area:analysis:viewer",
+   "mod": "analysis/actions.ts",
+   "src": "areas/analysis/ai_cfg.ts",
+   "batch": 1,
+   "center": false,
+   "centerCode": false,
+   "spec": "tests/server/naesin_access_test.ts:137 viewer/none",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "anaUnitNoteSave",
+   "who": "area:analysis:admin",
+   "mod": "analysis/actions.ts",
+   "src": "areas/analysis/ai_cfg.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": true,
+   "spec": "tests/server/naesin_access_test.ts:139 admin/ws",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": [
+    "기존 시험 tests/server/naesin_access_test.ts:139 scope = ws · 코드 정의 구간에 센터가 나옴"
+   ]
+  },
+  {
+   "action": "anaUpload",
+   "who": "area:analysis:editor",
+   "mod": "analysis/actions.ts",
+   "src": "areas/analysis/cells.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": false,
+   "spec": "tests/server/naesin_access_test.ts:102 editor/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [
+    "docs/내신화면_서버.md:33 분석 입력"
+   ],
+   "diffs": [
+    "기존 시험 tests/server/naesin_access_test.ts:102 scope = center · 코드 정의 구간에 센터가 안 나옴"
+   ]
+  },
+  {
+   "action": "bankBundleDelete",
+   "who": "area:bank:editor",
+   "mod": "bank/actions.ts",
+   "src": "areas/bank/bundles.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "bankBundleSave",
+   "who": "area:bank:editor",
+   "mod": "bank/actions.ts",
+   "src": "areas/bank/bundles.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "bankConfigGet",
+   "who": "area:bank:viewer",
+   "mod": "bank/actions.ts",
+   "src": "areas/bank/config.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "bankConfigSave",
+   "who": "area:bank:admin",
+   "mod": "bank/actions.ts",
+   "src": "areas/bank/config.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "bankMediaAdd",
+   "who": "area:bank:editor",
+   "mod": "bank/actions.ts",
+   "src": "areas/bank/media.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "bankMediaUploadUrl",
+   "who": "area:bank:editor",
+   "mod": "bank/actions.ts",
+   "src": "areas/bank/media.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "bankMediaUrl",
+   "who": "area:bank|scores_diag:viewer",
+   "mod": "bank/actions.ts",
+   "src": "areas/bank/media.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "bankPaperClear",
+   "who": "area:bank:admin",
+   "mod": "bank/actions.ts",
+   "src": "areas/bank/papers.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "bankPaperCopy",
+   "who": "area:bank:editor",
+   "mod": "bank/actions.ts",
+   "src": "areas/bank/papers.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "bankPaperDelete",
+   "who": "area:bank:admin",
+   "mod": "bank/actions.ts",
+   "src": "areas/bank/papers.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "bankPaperRestore",
+   "who": "area:bank:admin",
+   "mod": "bank/actions.ts",
+   "src": "areas/bank/papers.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "bankPapers",
+   "who": "area:bank|scores_diag:viewer",
+   "mod": "bank/actions.ts",
+   "src": "areas/bank/papers.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "bankPaperSave",
+   "who": "area:bank:editor",
+   "mod": "bank/actions.ts",
+   "src": "areas/bank/papers.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "bankQuestionAi",
+   "who": "area:bank:editor",
+   "mod": "bank/actions.ts",
+   "src": "areas/bank/ai.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "bankQuestionBulk",
+   "who": "area:bank:editor",
+   "mod": "bank/actions.ts",
+   "src": "areas/bank/bulk.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "bankQuestionDelete",
+   "who": "area:bank:editor",
+   "mod": "bank/actions.ts",
+   "src": "areas/bank/questions.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "bankQuestionMove",
+   "who": "area:bank:editor",
+   "mod": "bank/actions.ts",
+   "src": "areas/bank/questions.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "bankQuestions",
+   "who": "area:bank:viewer",
+   "mod": "bank/actions.ts",
+   "src": "areas/bank/questions.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "bankQuestionSave",
+   "who": "area:bank:editor",
+   "mod": "bank/actions.ts",
+   "src": "areas/bank/questions.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "bankRecordsClear",
+   "who": "area:bank:admin",
+   "mod": "bank/actions.ts",
+   "src": "areas/bank/trash.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "bankTrash",
+   "who": "area:bank:editor",
+   "mod": "bank/actions.ts",
+   "src": "areas/bank/trash.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "bankTrashRestore",
+   "who": "area:bank:editor",
+   "mod": "bank/actions.ts",
+   "src": "areas/bank/trash.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "brandClear",
+   "who": "owner",
+   "mod": "brand/actions.ts",
+   "src": "areas/brand/actions.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "막힘",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "막힘",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "brandGet",
+   "who": "public",
+   "mod": "brand/actions.ts",
+   "src": "areas/brand/actions.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "열림",
+    "pend": "열림",
+    "oc": "열림",
+    "ows": "열림"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "brandSave",
+   "who": "owner",
+   "mod": "brand/actions.ts",
+   "src": "areas/brand/actions.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "막힘",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "막힘",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "centerSave",
+   "who": "owner",
+   "mod": "admin/actions.ts",
+   "src": "areas/admin/actions.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "막힘",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "막힘",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "classLog",
+   "who": "area:class|scores_weekly:viewer",
+   "mod": "class/setup.ts",
+   "src": "areas/class/log.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "classMeta",
+   "who": "area:class|scores_weekly:viewer",
+   "mod": "class/setup.ts",
+   "src": "areas/class/setup.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "classOrder",
+   "who": "area:class:admin",
+   "mod": "class/setup.ts",
+   "src": "areas/class/setup.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "classSetup",
+   "who": "area:class:admin",
+   "mod": "class/setup.ts",
+   "src": "areas/class/setup.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "classTerm",
+   "who": "area:class|scores_weekly:viewer",
+   "mod": "class/timetable.ts",
+   "src": "areas/class/timetable.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "classUndo",
+   "who": "area:class|scores_weekly:editor",
+   "mod": "class/setup.ts",
+   "src": "areas/class/log.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "classUsage",
+   "who": "area:class:admin",
+   "mod": "class/setup.ts",
+   "src": "areas/class/setup.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "config",
+   "who": "public",
+   "mod": "core/actions.ts",
+   "src": "areas/core/actions.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "열림",
+    "pend": "열림",
+    "oc": "열림",
+    "ows": "열림"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "currSave",
+   "who": "area:class:editor",
+   "mod": "class/plan.ts",
+   "src": "areas/class/plan.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "cutSave",
+   "who": "area:scores_weekly:admin",
+   "mod": "weekly/report.ts",
+   "src": "areas/weekly/report.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "dailyBaselineDelete",
+   "who": "area:daily:admin",
+   "mod": "daily/actions.ts",
+   "src": "areas/daily/settings.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "dailyBaselineSave",
+   "who": "area:daily:admin",
+   "mod": "daily/actions.ts",
+   "src": "areas/daily/settings.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "dailyDay",
+   "who": "area:daily:viewer",
+   "mod": "daily/actions.ts",
+   "src": "areas/daily/view.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "dailyEntryDelete",
+   "who": "area:daily:editor",
+   "mod": "daily/actions.ts",
+   "src": "areas/daily/entries.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "dailyEntryPaste",
+   "who": "area:daily:editor",
+   "mod": "daily/actions.ts",
+   "src": "areas/daily/entries.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "dailyEntryRestore",
+   "who": "area:daily:editor",
+   "mod": "daily/actions.ts",
+   "src": "areas/daily/entries.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "dailyEntrySave",
+   "who": "area:daily:editor",
+   "mod": "daily/actions.ts",
+   "src": "areas/daily/entries.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "dailyExpenseDelete",
+   "who": "area:daily:editor",
+   "mod": "daily/actions.ts",
+   "src": "areas/daily/expenses.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "dailyExpenseRestore",
+   "who": "area:daily:editor",
+   "mod": "daily/actions.ts",
+   "src": "areas/daily/expenses.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "dailyExpenseSave",
+   "who": "area:daily:editor",
+   "mod": "daily/actions.ts",
+   "src": "areas/daily/expenses.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "dailyHelp",
+   "who": "area:daily:editor",
+   "mod": "daily/actions.ts",
+   "src": "areas/daily/view.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "dailyLog",
+   "who": "area:daily:viewer",
+   "mod": "daily/actions.ts",
+   "src": "areas/daily/view.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "dailyMonth",
+   "who": "area:daily:viewer",
+   "mod": "daily/actions.ts",
+   "src": "areas/daily/view.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "dailyMonthClose",
+   "who": "area:daily:admin",
+   "mod": "daily/actions.ts",
+   "src": "areas/daily/settings.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "dailyMonthOpen",
+   "who": "area:daily:admin",
+   "mod": "daily/actions.ts",
+   "src": "areas/daily/settings.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "dailyPreClose",
+   "who": "area:daily:editor",
+   "mod": "daily/actions.ts",
+   "src": "areas/daily/pre.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "dailyPreConvert",
+   "who": "area:daily:editor",
+   "mod": "daily/actions.ts",
+   "src": "areas/daily/pre.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "dailyPreReopen",
+   "who": "area:daily:editor",
+   "mod": "daily/actions.ts",
+   "src": "areas/daily/pre.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "dailySettingsGet",
+   "who": "area:daily:admin",
+   "mod": "daily/actions.ts",
+   "src": "areas/daily/settings.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "dailySettingsSave",
+   "who": "area:daily:admin",
+   "mod": "daily/actions.ts",
+   "src": "areas/daily/settings.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "dailyWeek",
+   "who": "area:daily:viewer",
+   "mod": "daily/actions.ts",
+   "src": "areas/daily/view.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "diagAttemptBatchRestore",
+   "who": "area:scores_diag:editor",
+   "mod": "diag/actions.ts",
+   "src": "areas/diag/attempts.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "diagAttemptDelete",
+   "who": "area:scores_diag:editor",
+   "mod": "diag/actions.ts",
+   "src": "areas/diag/attempts.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "diagAttempts",
+   "who": "area:scores_diag:viewer",
+   "mod": "diag/actions.ts",
+   "src": "areas/diag/attempts.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "diagAttemptSave",
+   "who": "area:scores_diag:editor",
+   "mod": "diag/actions.ts",
+   "src": "areas/diag/attempts.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "diagAudioPlay",
+   "who": "public",
+   "mod": "diag/exam.ts",
+   "src": "areas/diag/exam.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "열림",
+    "pend": "열림",
+    "oc": "열림",
+    "ows": "열림"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "diagClassAvg",
+   "who": "area:scores_diag:editor",
+   "mod": "diag/actions.ts",
+   "src": "areas/diag/classavg.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "diagClassAvgSave",
+   "who": "area:scores_diag:editor",
+   "mod": "diag/actions.ts",
+   "src": "areas/diag/classavg.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "diagClasses",
+   "who": "area:bank|scores_diag:viewer",
+   "mod": "bank/actions.ts",
+   "src": "areas/bank/classes.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "diagClassesSave",
+   "who": "area:bank:admin",
+   "mod": "bank/actions.ts",
+   "src": "areas/bank/classes.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "diagCommentAi",
+   "who": "area:scores_diag:editor",
+   "mod": "diag/actions.ts",
+   "src": "areas/diag/comments.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "diagCommentHistory",
+   "who": "area:scores_diag:editor",
+   "mod": "diag/actions.ts",
+   "src": "areas/diag/comments.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "diagCommentSave",
+   "who": "area:scores_diag:editor",
+   "mod": "diag/actions.ts",
+   "src": "areas/diag/comments.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "diagEnter",
+   "who": "public",
+   "mod": "diag/exam.ts",
+   "src": "areas/diag/exam.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "열림",
+    "pend": "열림",
+    "oc": "열림",
+    "ows": "열림"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "diagGradeAi",
+   "who": "area:scores_diag:editor",
+   "mod": "diag/actions.ts",
+   "src": "areas/diag/grade.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "diagGradeGet",
+   "who": "area:scores_diag:editor",
+   "mod": "diag/actions.ts",
+   "src": "areas/diag/grade.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "diagGradeList",
+   "who": "area:scores_diag:editor",
+   "mod": "diag/actions.ts",
+   "src": "areas/diag/grade.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "diagGradeSave",
+   "who": "area:scores_diag:editor",
+   "mod": "diag/actions.ts",
+   "src": "areas/diag/grade.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "diagLoad",
+   "who": "public",
+   "mod": "diag/exam.ts",
+   "src": "areas/diag/exam.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "열림",
+    "pend": "열림",
+    "oc": "열림",
+    "ows": "열림"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "diagManualSave",
+   "who": "area:scores_diag:editor",
+   "mod": "diag/actions.ts",
+   "src": "areas/diag/manual.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "diagPromptGet",
+   "who": "area:scores_diag:admin",
+   "mod": "diag/actions.ts",
+   "src": "areas/diag/prompts.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "diagPromptRestore",
+   "who": "area:scores_diag:admin",
+   "mod": "diag/actions.ts",
+   "src": "areas/diag/prompts.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "diagPrompts",
+   "who": "area:scores_diag:admin",
+   "mod": "diag/actions.ts",
+   "src": "areas/diag/prompts.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "diagPromptSave",
+   "who": "area:scores_diag:admin",
+   "mod": "diag/actions.ts",
+   "src": "areas/diag/prompts.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "diagReport",
+   "who": "area:scores_diag:viewer",
+   "mod": "diag/actions.ts",
+   "src": "areas/diag/report.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "diagSave",
+   "who": "public",
+   "mod": "diag/exam.ts",
+   "src": "areas/diag/exam.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "열림",
+    "pend": "열림",
+    "oc": "열림",
+    "ows": "열림"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "diagSessionClose",
+   "who": "area:scores_diag:editor",
+   "mod": "diag/actions.ts",
+   "src": "areas/diag/sessions.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "diagSessionIssue",
+   "who": "area:scores_diag:editor",
+   "mod": "diag/actions.ts",
+   "src": "areas/diag/sessions.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "diagSessionResume",
+   "who": "area:scores_diag:editor",
+   "mod": "diag/actions.ts",
+   "src": "areas/diag/sessions.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "diagSessionRevoke",
+   "who": "area:scores_diag:editor",
+   "mod": "diag/actions.ts",
+   "src": "areas/diag/sessions.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "diagSessions",
+   "who": "area:scores_diag:editor",
+   "mod": "diag/actions.ts",
+   "src": "areas/diag/sessions.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "diagStart",
+   "who": "public",
+   "mod": "diag/exam.ts",
+   "src": "areas/diag/exam.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "열림",
+    "pend": "열림",
+    "oc": "열림",
+    "ows": "열림"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "diagStats",
+   "who": "area:scores_diag:viewer",
+   "mod": "diag/actions.ts",
+   "src": "areas/diag/stats.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "diagSubmit",
+   "who": "public",
+   "mod": "diag/exam.ts",
+   "src": "areas/diag/exam.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "열림",
+    "pend": "열림",
+    "oc": "열림",
+    "ows": "열림"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "evalClass",
+   "who": "area:scores_weekly:viewer",
+   "mod": "weekly/dashboard.ts",
+   "src": "areas/weekly/dashboard.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "eventSave",
+   "who": "area:class:editor",
+   "mod": "class/plan.ts",
+   "src": "areas/class/plan.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "focusData",
+   "who": "area:scores_weekly:viewer",
+   "mod": "weekly/focus.ts",
+   "src": "areas/weekly/focus.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "followupDelete",
+   "who": "area:scores_weekly:editor",
+   "mod": "weekly/focus.ts",
+   "src": "areas/weekly/focus.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "followupSave",
+   "who": "area:scores_weekly:editor",
+   "mod": "weekly/focus.ts",
+   "src": "areas/weekly/focus.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "homeData",
+   "who": "user",
+   "mod": "core/actions.ts",
+   "src": "areas/core/home.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "열림",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "열림"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "hopeSave",
+   "who": "area:scores_weekly:editor",
+   "mod": "weekly/report.ts",
+   "src": "areas/weekly/report.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "login",
+   "who": "public",
+   "mod": "core/actions.ts",
+   "src": "areas/core/actions.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "열림",
+    "pend": "열림",
+    "oc": "열림",
+    "ows": "열림"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "logList",
+   "who": "owner",
+   "mod": "admin/actions.ts",
+   "src": "areas/admin/actions.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "막힘",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "막힘",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "logout",
+   "who": "public",
+   "mod": "core/actions.ts",
+   "src": "areas/core/actions.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "열림",
+    "pend": "열림",
+    "oc": "열림",
+    "ows": "열림"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "me",
+   "who": "user",
+   "mod": "core/actions.ts",
+   "src": "areas/core/actions.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "열림",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "열림"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "mockCell",
+   "who": "area:scores_mock:editor",
+   "mod": "mock/scores.ts",
+   "src": "areas/mock/scores.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "mockChanged",
+   "who": "area:scores_mock:viewer",
+   "mod": "mock/scores.ts",
+   "src": "areas/mock/sync.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "mockConfigSave",
+   "who": "area:scores_mock:admin",
+   "mod": "mock/exams.ts",
+   "src": "areas/mock/exams.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "mockCreate",
+   "who": "area:scores_mock:admin",
+   "mod": "mock/exams.ts",
+   "src": "areas/mock/exams.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "mockCutoffAdd",
+   "who": "area:scores_mock:admin",
+   "mod": "mock/exams.ts",
+   "src": "areas/mock/setup_cut.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "mockCutoffCell",
+   "who": "area:scores_mock:admin",
+   "mod": "mock/exams.ts",
+   "src": "areas/mock/setup_cut.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "mockCutoffDelete",
+   "who": "area:scores_mock:admin",
+   "mod": "mock/exams.ts",
+   "src": "areas/mock/setup_cut.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "mockCutoffMove",
+   "who": "area:scores_mock:admin",
+   "mod": "mock/exams.ts",
+   "src": "areas/mock/setup_cut.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "mockDelete",
+   "who": "area:scores_mock:admin",
+   "mod": "mock/exams.ts",
+   "src": "areas/mock/exams.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "mockExamCell",
+   "who": "area:scores_mock:admin",
+   "mod": "mock/exams.ts",
+   "src": "areas/mock/setup.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "mockGet",
+   "who": "area:scores_mock:viewer",
+   "mod": "mock/exams.ts",
+   "src": "areas/mock/exams.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "mockImport",
+   "who": "area:scores_mock:admin",
+   "mod": "mock/import.ts",
+   "src": "areas/mock/import.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "mockImportCheck",
+   "who": "area:scores_mock:admin",
+   "mod": "mock/import.ts",
+   "src": "areas/mock/import.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "mockItemAdd",
+   "who": "area:scores_mock:admin",
+   "mod": "mock/exams.ts",
+   "src": "areas/mock/setup.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "mockItemCell",
+   "who": "area:scores_mock:admin",
+   "mod": "mock/exams.ts",
+   "src": "areas/mock/setup.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "mockItemDelete",
+   "who": "area:scores_mock:admin",
+   "mod": "mock/exams.ts",
+   "src": "areas/mock/setup.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "mockItemMove",
+   "who": "area:scores_mock:admin",
+   "mod": "mock/exams.ts",
+   "src": "areas/mock/setup.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "mockList",
+   "who": "area:scores_mock:viewer",
+   "mod": "mock/exams.ts",
+   "src": "areas/mock/exams.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "mockLog",
+   "who": "area:scores_mock:editor",
+   "mod": "mock/scores.ts",
+   "src": "areas/mock/scores.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "mockMaxList",
+   "who": "area:scores_weekly:viewer",
+   "mod": "weekly/actions.ts",
+   "src": "areas/weekly/actions.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "mockMaxSave",
+   "who": "area:scores_weekly:admin",
+   "mod": "weekly/actions.ts",
+   "src": "areas/weekly/actions.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "mockPaste",
+   "who": "area:scores_mock:editor",
+   "mod": "mock/scores.ts",
+   "src": "areas/mock/scores.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "mockRev",
+   "who": "area:scores_mock:viewer",
+   "mod": "mock/exams.ts",
+   "src": "areas/mock/exams.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "mockRevert",
+   "who": "area:scores_mock:admin",
+   "mod": "mock/scores.ts",
+   "src": "areas/mock/scores.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "mockScoresOf",
+   "who": "area:scores_mock:viewer",
+   "mod": "mock/report.ts",
+   "src": "areas/mock/report.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "mockSetupPaste",
+   "who": "area:scores_mock:admin",
+   "mod": "mock/exams.ts",
+   "src": "areas/mock/setup_cut.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "mockSheet",
+   "who": "area:scores_weekly:viewer",
+   "mod": "weekly/report.ts",
+   "src": "areas/weekly/report.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "mockStudents",
+   "who": "area:scores_mock:editor",
+   "mod": "mock/scores.ts",
+   "src": "areas/mock/scores.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "mockTakerAdd",
+   "who": "area:scores_mock:editor",
+   "mod": "mock/scores.ts",
+   "src": "areas/mock/scores.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "mockTakerDelete",
+   "who": "area:scores_mock:editor",
+   "mod": "mock/scores.ts",
+   "src": "areas/mock/scores.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "mockTakerSave",
+   "who": "area:scores_mock:editor",
+   "mod": "mock/scores.ts",
+   "src": "areas/mock/scores.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "mockTrend",
+   "who": "area:scores_mock:viewer",
+   "mod": "mock/report.ts",
+   "src": "areas/mock/report.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "naesinBoot",
+   "who": "area:scores_naesin|analysis:viewer",
+   "mod": "naesin/exams.ts",
+   "src": "areas/naesin/exams.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": true,
+   "spec": "tests/server/naesin_access_test.ts:67 viewer/none",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": [
+    "기존 시험 tests/server/naesin_access_test.ts:67 scope = none · 코드 정의 구간에 센터가 나옴"
+   ]
+  },
+  {
+   "action": "naesinCell",
+   "who": "area:scores_naesin:editor",
+   "mod": "naesin/rows.ts",
+   "src": "areas/naesin/rows.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": false,
+   "spec": "tests/server/naesin_access_test.ts:80 editor/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [
+    "docs/내신화면_서버.md:26 성적내신 입력(보기는 열람)"
+   ],
+   "diffs": [
+    "기존 시험 tests/server/naesin_access_test.ts:80 scope = center · 코드 정의 구간에 센터가 안 나옴"
+   ]
+  },
+  {
+   "action": "naesinChanged",
+   "who": "area:scores_naesin:viewer",
+   "mod": "naesin/sync.ts",
+   "src": "areas/naesin/sync.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": false,
+   "spec": "tests/server/naesin_access_test.ts:73 viewer/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [
+    "docs/내신화면_서버.md:26 성적내신 입력(보기는 열람) (일꾼이 읽음: 열람)"
+   ],
+   "diffs": [
+    "기존 시험 tests/server/naesin_access_test.ts:73 scope = center · 코드 정의 구간에 센터가 안 나옴"
+   ]
+  },
+  {
+   "action": "naesinExamEnsure",
+   "who": "area:scores_naesin:editor",
+   "mod": "naesin/exams.ts",
+   "src": "areas/naesin/exams.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": true,
+   "spec": "tests/server/naesin_access_test.ts:76 editor/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "naesinExamGet",
+   "who": "area:scores_naesin:viewer",
+   "mod": "naesin/exams.ts",
+   "src": "areas/naesin/exams.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": true,
+   "spec": "tests/server/naesin_access_test.ts:70 viewer/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "naesinExamList",
+   "who": "area:scores_naesin:viewer",
+   "mod": "naesin/exams.ts",
+   "src": "areas/naesin/exams.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": true,
+   "spec": "tests/server/naesin_access_test.ts:69 viewer/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "naesinLog",
+   "who": "area:scores_naesin:viewer",
+   "mod": "naesin/sync.ts",
+   "src": "areas/naesin/sync.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": false,
+   "spec": "tests/server/naesin_access_test.ts:75 viewer/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [
+    "docs/내신화면_서버.md:27 열람 / 되돌리기 = 입력 (일꾼이 읽음: 열람)"
+   ],
+   "diffs": [
+    "기존 시험 tests/server/naesin_access_test.ts:75 scope = center · 코드 정의 구간에 센터가 안 나옴"
+   ]
+  },
+  {
+   "action": "naesinPaste",
+   "who": "area:scores_naesin:editor",
+   "mod": "naesin/rows.ts",
+   "src": "areas/naesin/rows.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": false,
+   "spec": "tests/server/naesin_access_test.ts:81 editor/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [
+    "docs/내신화면_서버.md:26 성적내신 입력(보기는 열람)"
+   ],
+   "diffs": [
+    "기존 시험 tests/server/naesin_access_test.ts:81 scope = center · 코드 정의 구간에 센터가 안 나옴"
+   ]
+  },
+  {
+   "action": "naesinPick",
+   "who": "area:scores_naesin|analysis:viewer",
+   "mod": "naesin/exams.ts",
+   "src": "areas/naesin/pick.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": true,
+   "spec": "tests/server/naesin_access_test.ts:68 viewer/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [
+    "docs/내신화면_서버.md:23 그 화면 영역 열람",
+    "docs/내신화면_서버.md:24 분석 열람 + 그 센터",
+    "docs/내신화면_서버.md:25 성적내신 열람 + 그 센터"
+   ],
+   "diffs": []
+  },
+  {
+   "action": "naesinPing",
+   "who": "area:scores_naesin:viewer",
+   "mod": "naesin/sync.ts",
+   "src": "areas/naesin/sync.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": false,
+   "spec": "tests/server/naesin_access_test.ts:74 viewer/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [
+    "docs/내신화면_서버.md:26 성적내신 입력(보기는 열람) (일꾼이 읽음: 열람)"
+   ],
+   "diffs": [
+    "기존 시험 tests/server/naesin_access_test.ts:74 scope = center · 코드 정의 구간에 센터가 안 나옴"
+   ]
+  },
+  {
+   "action": "naesinPushHonors",
+   "who": "area:scores_naesin:admin",
+   "mod": "naesin/exams.ts",
+   "src": "areas/naesin/homepage.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": true,
+   "spec": "tests/server/naesin_access_test.ts:107 admin/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "naesinPushHonorsList",
+   "who": "area:scores_naesin:admin",
+   "mod": "naesin/exams.ts",
+   "src": "areas/naesin/homepage.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": true,
+   "spec": "tests/server/naesin_access_test.ts:109 admin/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "naesinQuery",
+   "who": "area:scores_naesin:viewer",
+   "mod": "naesin/exams.ts",
+   "src": "areas/naesin/results.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": true,
+   "spec": "tests/server/naesin_access_test.ts:71 viewer/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "naesinRev",
+   "who": "area:scores_naesin:viewer",
+   "mod": "naesin/sync.ts",
+   "src": "areas/naesin/sync.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": false,
+   "spec": "tests/server/naesin_access_test.ts:72 viewer/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [
+    "docs/내신화면_서버.md:26 성적내신 입력(보기는 열람) (일꾼이 읽음: 열람)"
+   ],
+   "diffs": [
+    "기존 시험 tests/server/naesin_access_test.ts:72 scope = center · 코드 정의 구간에 센터가 안 나옴"
+   ]
+  },
+  {
+   "action": "naesinRowAdd",
+   "who": "area:scores_naesin:editor",
+   "mod": "naesin/rows.ts",
+   "src": "areas/naesin/rows.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": true,
+   "spec": "tests/server/naesin_access_test.ts:79 editor/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [
+    "docs/내신화면_서버.md:26 성적내신 입력(보기는 열람)"
+   ],
+   "diffs": []
+  },
+  {
+   "action": "naesinRowDelete",
+   "who": "area:scores_naesin:editor",
+   "mod": "naesin/rows.ts",
+   "src": "areas/naesin/rows.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": false,
+   "spec": "tests/server/naesin_access_test.ts:83 editor/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [
+    "docs/내신화면_서버.md:26 성적내신 입력(보기는 열람)"
+   ],
+   "diffs": [
+    "기존 시험 tests/server/naesin_access_test.ts:83 scope = center · 코드 정의 구간에 센터가 안 나옴"
+   ]
+  },
+  {
+   "action": "naesinRowRestore",
+   "who": "area:scores_naesin:editor",
+   "mod": "naesin/rows.ts",
+   "src": "areas/naesin/rows.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": false,
+   "spec": "tests/server/naesin_access_test.ts:84 editor/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": [
+    "기존 시험 tests/server/naesin_access_test.ts:84 scope = center · 코드 정의 구간에 센터가 안 나옴"
+   ]
+  },
+  {
+   "action": "naesinStudentAdd",
+   "who": "area:scores_naesin:editor",
+   "mod": "naesin/roster.ts",
+   "src": "areas/naesin/roster.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": true,
+   "spec": "tests/server/naesin_access_test.ts:78 editor/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "naesinStudents",
+   "who": "area:scores_naesin:editor",
+   "mod": "naesin/roster.ts",
+   "src": "areas/naesin/roster.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": true,
+   "spec": "tests/server/naesin_access_test.ts:77 editor/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "naesinSubjectMove",
+   "who": "area:scores_naesin|analysis:admin",
+   "mod": "naesin/exams.ts",
+   "src": "areas/naesin/pick.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": true,
+   "spec": "tests/server/naesin_access_test.ts:86 admin/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [
+    "docs/내신화면_서버.md:42 관리"
+   ],
+   "diffs": []
+  },
+  {
+   "action": "naesinSubjectSave",
+   "who": "area:scores_naesin|analysis:admin",
+   "mod": "naesin/exams.ts",
+   "src": "areas/naesin/exams.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": true,
+   "spec": "tests/server/naesin_access_test.ts:85 admin/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [
+    "docs/내신화면_서버.md:41 관리"
+   ],
+   "diffs": []
+  },
+  {
+   "action": "naesinUndo",
+   "who": "area:scores_naesin:editor",
+   "mod": "naesin/sync.ts",
+   "src": "areas/naesin/sync.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": false,
+   "spec": "tests/server/naesin_access_test.ts:82 editor/center",
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [
+    "docs/내신화면_서버.md:27 열람 / 되돌리기 = 입력 (일꾼이 읽음: 입력)"
+   ],
+   "diffs": [
+    "기존 시험 tests/server/naesin_access_test.ts:82 scope = center · 코드 정의 구간에 센터가 안 나옴"
+   ]
+  },
+  {
+   "action": "orgList",
+   "who": "owner",
+   "mod": "admin/actions.ts",
+   "src": "areas/admin/actions.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "막힘",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "막힘",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "recordSave",
+   "who": "area:scores_weekly:editor",
+   "mod": "weekly/actions.ts",
+   "src": "areas/weekly/actions.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "recordsPaste",
+   "who": "area:scores_weekly:editor",
+   "mod": "weekly/actions.ts",
+   "src": "areas/weekly/actions.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "reportData",
+   "who": "area:scores_weekly:viewer",
+   "mod": "weekly/report.ts",
+   "src": "areas/weekly/report.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "reportTextSave",
+   "who": "area:scores_weekly:editor",
+   "mod": "weekly/report.ts",
+   "src": "areas/weekly/report.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "rosterAdd",
+   "who": "area:class:editor",
+   "mod": "class/roster.ts",
+   "src": "areas/class/roster.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "rosterCandidates",
+   "who": "area:class:editor",
+   "mod": "class/roster.ts",
+   "src": "areas/class/roster.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "rosterHistory",
+   "who": "area:class:viewer",
+   "mod": "class/roster.ts",
+   "src": "areas/class/roster.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "rosterList",
+   "who": "area:class:viewer",
+   "mod": "class/roster.ts",
+   "src": "areas/class/roster.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "rosterSave",
+   "who": "area:class:editor",
+   "mod": "class/roster.ts",
+   "src": "areas/class/roster.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "rulesGet",
+   "who": "area:scores_weekly:viewer",
+   "mod": "weekly/actions.ts",
+   "src": "areas/weekly/actions.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "rulesSave",
+   "who": "area:scores_weekly:admin",
+   "mod": "weekly/actions.ts",
+   "src": "areas/weekly/actions.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "schoolSave",
+   "who": "owner",
+   "mod": "admin/actions.ts",
+   "src": "areas/admin/actions.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "막힘",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "막힘",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "sessionCellSave",
+   "who": "area:class:editor",
+   "mod": "class/timetable.ts",
+   "src": "areas/class/cells.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "sessionDelete",
+   "who": "area:class:editor",
+   "mod": "class/timetable.ts",
+   "src": "areas/class/timetable.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "sessionSave",
+   "who": "area:class:editor",
+   "mod": "class/timetable.ts",
+   "src": "areas/class/timetable.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "sessionsFromSlots",
+   "who": "area:class:editor",
+   "mod": "class/timetable.ts",
+   "src": "areas/class/timetable.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "setupCell",
+   "who": "area:class:admin",
+   "mod": "class/timetable.ts",
+   "src": "areas/class/cells.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "slotCellSave",
+   "who": "area:class:editor",
+   "mod": "class/timetable.ts",
+   "src": "areas/class/cells.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "slotDelete",
+   "who": "area:class:editor",
+   "mod": "class/timetable.ts",
+   "src": "areas/class/timetable.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "slotSave",
+   "who": "area:class:editor",
+   "mod": "class/timetable.ts",
+   "src": "areas/class/timetable.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "staffSave",
+   "who": "owner",
+   "mod": "admin/actions.ts",
+   "src": "areas/admin/actions.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "막힘",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "막힘",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "stuAsgGet",
+   "who": "public",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/assignments.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "열림",
+    "pend": "열림",
+    "oc": "열림",
+    "ows": "열림"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "stuAsgSave",
+   "who": "public",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/assignments.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "열림",
+    "pend": "열림",
+    "oc": "열림",
+    "ows": "열림"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "studentAdmission",
+   "who": "area:students:viewer",
+   "mod": "students/actions.ts",
+   "src": "areas/students/records.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [
+    "docs/학생화면_탭_조회.md:24 입시 열람 + 입시 권한의 센터 범위 안(입시 화면과 같음). 작업공간 A만"
+   ],
+   "diffs": []
+  },
+  {
+   "action": "studentArchive",
+   "who": "area:students:admin",
+   "mod": "students/actions.ts",
+   "src": "areas/students/actions.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "studentBulkSave",
+   "who": "area:students:editor",
+   "mod": "students/actions.ts",
+   "src": "areas/students/actions.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "studentClass",
+   "who": "area:students:viewer",
+   "mod": "students/actions.ts",
+   "src": "areas/students/records.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [
+    "docs/학생화면_탭_조회.md:22 수업 열람 → 수강 줄 전부(빠짐·닫은 과정 포함, `rosterList` 와 같음) / 성적·주말반 열람만 → 반에 수강 중인 줄만(`evalClass` 가 보는 학생) / 둘 다 → 합친 것",
+    "docs/학생화면_탭_조회.md:23 성적·주말반 열람(`evalClass`·`focusData`·`reportData` 와 같음)이고 그 줄이 반에 수강 중일 때만. 응답의 `see_eval` = 성적·주말반 열람"
+   ],
+   "diffs": []
+  },
+  {
+   "action": "studentGet",
+   "who": "area:students:viewer",
+   "mod": "students/actions.ts",
+   "src": "areas/students/actions.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [
+    "docs/학생화면_탭_조회.md:19 학생 열람 + 담당 센터",
+    "docs/학생화면_탭_조회.md:25 학생 열람. 수강 줄은 수업 열람(그리고 수업 영역이 열림)일 때만 섞여 나옴(`rosterHistory` 와 같음 — 성적·주말반 화면에는 반편성 점수·메모·반 이동이 없음)"
+   ],
+   "diffs": []
+  },
+  {
+   "action": "studentList",
+   "who": "area:students:viewer",
+   "mod": "students/actions.ts",
+   "src": "areas/students/actions.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "studentSave",
+   "who": "area:students:editor",
+   "mod": "students/actions.ts",
+   "src": "areas/students/actions.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "studentScores",
+   "who": "area:students:viewer",
+   "mod": "students/actions.ts",
+   "src": "areas/students/records.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [
+    "docs/학생화면_탭_조회.md:20 성적·모의고사 열람",
+    "docs/학생화면_탭_조회.md:21 성적·내신 열람. **줄은 그 계정이 내신 화면에서 고를 수 있는 센터 것만**"
+   ],
+   "diffs": []
+  },
+  {
+   "action": "studentTrackSave",
+   "who": "area:students:admin",
+   "mod": "students/actions.ts",
+   "src": "areas/students/actions.ts",
+   "batch": 1,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "stuEssayGet",
+   "who": "public",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/studentpage.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "열림",
+    "pend": "열림",
+    "oc": "열림",
+    "ows": "열림"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "stuEssaySave",
+   "who": "public",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/studentpage.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "열림",
+    "pend": "열림",
+    "oc": "열림",
+    "ows": "열림"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "stuEssaySubmit",
+   "who": "public",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/studentpage.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "열림",
+    "pend": "열림",
+    "oc": "열림",
+    "ows": "열림"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "stuHome",
+   "who": "public",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/studentpage.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "열림",
+    "pend": "열림",
+    "oc": "열림",
+    "ows": "열림"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "stuIqGet",
+   "who": "public",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/studentpage.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "열림",
+    "pend": "열림",
+    "oc": "열림",
+    "ows": "열림"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "stuIqSave",
+   "who": "public",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/studentpage.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "열림",
+    "pend": "열림",
+    "oc": "열림",
+    "ows": "열림"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "stuMatList",
+   "who": "public",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/studentpage.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "열림",
+    "pend": "열림",
+    "oc": "열림",
+    "ows": "열림"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "stuMatUrl",
+   "who": "public",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/studentpage.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "열림",
+    "pend": "열림",
+    "oc": "열림",
+    "ows": "열림"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "stuMemoSave",
+   "who": "public",
+   "mod": "admission/actions.ts",
+   "src": "areas/admission/studentpage.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "열림",
+    "pend": "열림",
+    "oc": "열림",
+    "ows": "열림"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "userDelete",
+   "who": "owner",
+   "mod": "admin/actions.ts",
+   "src": "areas/admin/actions.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "막힘",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "막힘",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "userList",
+   "who": "owner",
+   "mod": "admin/actions.ts",
+   "src": "areas/admin/actions.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "막힘",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "막힘",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "userSave",
+   "who": "owner",
+   "mod": "admin/actions.ts",
+   "src": "areas/admin/actions.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "막힘",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "막힘",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "weeklyBackup",
+   "who": "area:scores_weekly:admin",
+   "mod": "weekly/report.ts",
+   "src": "areas/weekly/report.ts",
+   "batch": 0,
+   "center": true,
+   "centerCode": true,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "막힘",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "센터 자료 막힘 · 섞임 없음",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "weeklySheet",
+   "who": "area:scores_weekly:viewer",
+   "mod": "weekly/actions.ts",
+   "src": "areas/weekly/actions.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "weeklyStatus",
+   "who": "area:scores_weekly:viewer",
+   "mod": "weekly/actions.ts",
+   "src": "areas/weekly/actions.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "열림",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  },
+  {
+   "action": "weekSave",
+   "who": "area:class:editor",
+   "mod": "class/plan.ts",
+   "src": "areas/class/plan.ts",
+   "batch": 0,
+   "center": false,
+   "centerCode": false,
+   "spec": null,
+   "expect": {
+    "own": "열림",
+    "adm": "열림",
+    "ed": "열림",
+    "vw": "막힘",
+    "none": "막힘",
+    "pend": "막힘",
+    "oc": "열림",
+    "ows": "막힘"
+   },
+   "docs": [],
+   "diffs": []
+  }
+ ]
+}
