@@ -841,18 +841,19 @@ Deno.test({ name: "속도: 입시를 켠 채 입시 학생 500명(자소서 글�
   await sql`insert into admission.interview_answers (track_id, kind, question_title, answer, updated_at)
     select t, k, '📝 Q' || g || '. [가상대 - 가상중] 가상소' || g, repeat('가상 답 ', 50), now() - interval '1 hour' from unnest(${tids}::bigint[]) t, unnest(array['record', 'ps']) k, generate_series(1, 10) g`;
   await sql`insert into admission.interview_annotations (workspace_id, track_id, kind, question_title, quote, color) select 'weiz', t, 'record', '📝 Q1. [가상대 - 가상중] 가상소1', '가상', 'red' from unnest(${tids}::bigint[]) t where t % 2 = 0`;
-  // 방금 넣은 줄의 통계(운영 DB 는 자동으로 모아 둠) — 통계 없이 재면 줄 수를 모르는 계획으로 잰다
-  await sql`analyze people.student_tracks, admission.profiles, admission.targets, admission.essays, admission.essay_feedback, admission.interviews, admission.interview_answers, admission.interview_annotations`;
-  const ms: Record<string, number> = {};
+  // 방금 넣은 줄의 통계(운영 DB 는 자동으로 모아 둠) — 통계 없이 재면 줄 수를 모르는 계획으로 잰다.
+  // vacuum 도 미리: 재는 동안 DB 의 자동 정리가 방금 넣은 큰 표를 훑는 일과 겹치지 않게(CI 에서 owner 만 821 · 640ms 로 튐 — 총괄 msg_949064ff5790 (나))
+  await sql`vacuum analyze people.student_tracks, admission.profiles, admission.targets, admission.essays, admission.essay_feedback, admission.interviews, admission.interview_answers, admission.interview_annotations`;
+  const ms: Record<string, number> = {}, all: Record<string, number[]> = {};
   for (const u of ["owner", "cadm", "avw"]) {
     const h = await home(u); // 한 번 데워 둠
     if (u === "owner") { ok(todoOf(h, "adm_iq").total >= 500, `면접 대기 ${todoOf(h, "adm_iq").total}명(묶음 하나만 첨삭해도 대기)`); ok(todoOf(h, "adm_essay").total >= 250, `자소서 대기 ${todoOf(h, "adm_essay").total}명`); }
     const t: number[] = [];
     for (let i = 0; i < 3; i++) { const t0 = performance.now(); await home(u); t.push(Math.round(performance.now() - t0)); }
-    ms[u] = t.sort((x, y) => x - y)[1];
+    all[u] = [...t]; ms[u] = t.sort((x, y) => x - y)[1];
   }
-  console.log(`homeData(입시 500명) 중앙값 ms ${JSON.stringify(ms)}`);
-  for (const [u, v] of Object.entries(ms)) ok(v < 500, `${u} ${v}ms`);
+  console.log(`homeData(입시 500명) 중앙값 ms ${JSON.stringify(ms)} · 잰 차례대로 ${JSON.stringify(all)}`);
+  for (const [u, v] of Object.entries(ms)) ok(v < 500, `${u} 가운데 ${v}ms(세 번 잰 값 ${all[u].join(" · ")}ms)`); // 실패 때 세 값을 모두 — 한 번 튄 것인지 늘 느린 것인지 가림
   await ready("admission", false);
 }});
 
