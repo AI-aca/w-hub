@@ -3,7 +3,7 @@
 //   판단 항목(J1~J5)은 예/아니오 + 증거 사진 경로만(느낌 점수 없음). 적지 않은 칸은 미채점 → 합격 아님.
 //   즉시 불합격: 가로 넘침 · 글자 잘림 · 머리와 칸 정렬 어긋남 · 글자 없는 누르는 것 · 없애라고 하신 이름(G, docs/ui-score/없앤이름.json).
 //   잴 수 없음: 환경 알림(AI 키 없음 등)이 뜬 화면 — 막힌 단추를 판정할 수 없으므로 불합격.
-//   E 는 화면 종류(docs/ui-score/화면종류.json: 넣는 · 목록 = 주된 단추 하나, 모음 = 없음)를 읽어 잰다. 종류가 없으면 판정 보류.
+//   E 는 화면 종류(docs/ui-score/화면종류.json: 넣는 · 목록 = 주된 단추 하나, 모음 · 보기 전용 목록 = 없음)를 읽어 잰다. 종류가 없으면 판정 보류.
 //   바꾼 기록: reports 의 규칙바꾼기록(12-19 — 총괄 판정 12가지를 기계로 넣음 · E0 면제 없앰 · 같은 수 규칙을 넓힘 · 지우는 동작을 따로 한 종류로).
 //   기준 숫자는 이 파일 맨 위 한 곳. 점수를 맞추려고 기준을 낮추지 않는다(바꾸려면 총괄·원장님 승인).
 export const RULE = {
@@ -190,8 +190,10 @@ export function scoreScreen(name, p, judge = {}, kind = "") {
   if (p.priOut.length) add("E", `머리 밖 주된 단추 ${p.priOut.length}개`, p.priOut);
   if (far.length) add("E", "주된 단추가 머리 오른쪽에 있지 않음", far.map((x) => `${x.sel} 오른쪽에서 ${x.rightGap}px`));
   // 화면 종류(총괄 12-19): 넣는·목록 = 주된 단추 하나 · 모음 = 없음. 화면 하나하나를 판단 칸에서 면제하지 않는다
-  if (kind === "모음" && p.pri.length) { E = 0; add("E", `모음 화면에 주된 단추 ${p.pri.length}개(없어야 함)`, p.pri.map((x) => x.sel)); }
-  if (kind !== "모음" && !p.pri.length) { E = Math.max(0, E - 5); add("E", `머리에 주된 단추 없음(화면 종류 ${kind || "없음"})`); }
+  // 보기 전용 목록(총괄 결정 msg_2f64bae6bc24 ⑤ — 내신 성적 통계): 넣거나 만드는 일이 없는 목록 — 모음과 같이 주된 단추 없음(보조 단추는 둠)
+  const noPri = kind === "모음" || kind === "보기 전용 목록";
+  if (noPri && p.pri.length) { E = 0; add("E", `${kind} 화면에 주된 단추 ${p.pri.length}개(없어야 함)`, p.pri.map((x) => x.sel)); }
+  if (!noPri && !p.pri.length) { E = Math.max(0, E - 5); add("E", `머리에 주된 단추 없음(화면 종류 ${kind || "없음"})`); }
   // F 빈 곳·간격(15)
   let F = 15;
   for (const t of p.tables) {
