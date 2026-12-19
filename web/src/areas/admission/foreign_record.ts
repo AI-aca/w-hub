@@ -6,6 +6,7 @@
 //     같은 파일을 다시 채점하면 AI 요금이 한 번 더 들어 확인 창을 거친다(서버도 redo 없이는 막음).
 //   주 단추(.btn.pri)는 머리의 [채점 저장] 하나 — 여기 단추는 모두 보통 단추.
 import { html, nothing, type TemplateResult } from "lit-html";
+import { REC_ACT } from "../../shared/core/rec_words";
 import { api, ApiError } from "../../shared/core/api";
 import { ask, dtcell, errMsg, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
@@ -27,20 +28,20 @@ export function foRecordCard(app: App, sid: string): TemplateResult {
   return html`${D.job ? jobCard(app) : nothing}<div class="card" style="margin-bottom:12px" aria-label="생기부 PDF"><div class="ch"><h3>생기부 PDF</h3>
       <span class="note">원본은 비공개 저장소에 있고, 보기 주소는 10분 동안만 열립니다.</span><div class="sp"></div>
       ${editor && !D.up.open && !busy ? html`<button class="btn sm" ?disabled=${!!upOff}
-        @click=${() => { D.up.open = true; app.redraw(); }}>${d.files.length ? "생기부 다시 올리기" : "생기부 올리기"}</button>` : nothing}</div>
+        @click=${() => { D.up.open = true; app.redraw(); }}>${d.files.length ? REC_ACT.reup : REC_ACT.up}</button>` : nothing}</div>
     <div class="cb">
       ${aiWhy(app, why, "AI 키가 아직 없어 올리기·진단을 할 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.")}
       ${D.up.open ? uploadCard(app, sid) : nothing}
       <div class="tbox" style="margin-top:8px"><table class="t"><thead><tr><th>올린 날</th><th>파일</th><th>올린 사람</th><th>글자로 바꾸기</th><th></th></tr></thead><tbody>
       ${d.files.length ? d.files.map((f) => html`<tr>
         <td>${dtcell(f.uploaded_at)}</td>
-        <td>${f.file_name}${f.file_size ? html` <span class="note">${mb(f.file_size)}</span>` : nothing}</td><td>${f.by_name || html`<span class="note">이름 없음</span>`}</td>
+        <td data-wrap>${f.file_name}${f.file_size ? html` <span class="note">${mb(f.file_size)}</span>` : nothing}</td><td>${f.by_name || html`<span class="note">이름 없음</span>`}</td>
         <td>${f.has_text ? html`<span class="chip ok">마침</span>` : html`<span class="chip warn">안 됨</span>`}</td>
         <td style="text-align:right;white-space:nowrap">
-          ${admin && f.has_text ? html`<button class="btn sm" ?disabled=${busy || !!diagOff} @click=${() => void aiScore(app, f)}>${f.diagnosed ? "다시 진단" : "진단"}</button>` : nothing}
+          ${admin && f.has_text ? html`<button class="btn sm" ?disabled=${busy || !!diagOff} @click=${() => void aiScore(app, f)}>${f.diagnosed ? REC_ACT.rediag : REC_ACT.diag}</button>` : nothing}
           ${editor && !f.has_text && f.has_file ? html`<button class="btn sm" ?disabled=${busy || !!upOff} @click=${() => void reparse(app, f)}>글자로 다시 바꾸기</button>` : nothing}
-          ${f.has_file ? html`<button class="btn sm" @click=${() => openOriginal(f)}>원본 보기</button>` : html`<span class="note">원본 PDF 없음</span>`}
-          ${admin && f.has_text ? html`<button class="btn sm" @click=${() => showText(f)}>바꾼 글자 보기</button>` : nothing}
+          ${f.has_file ? html`<button class="lnk adm-lnk" @click=${() => openOriginal(f)}>원본 보기</button>` : html`<span class="note">원본 PDF 없음</span>`}
+          ${admin && f.has_text ? html`<button class="lnk adm-lnk" @click=${() => showText(f)}>바꾼 글자 보기</button>` : nothing}
         </td></tr>`) : html`<tr><td colspan="5" class="empty">올린 생기부가 없습니다.</td></tr>`}
       </tbody></table></div>
     </div></div>`;

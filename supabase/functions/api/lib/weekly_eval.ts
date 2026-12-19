@@ -1,44 +1,68 @@
-// 주말반 평가 계산(순수 함수, DB 없음). 참고사이트 computeEval 과 같은 규칙 — 문서 47 대조표.
-// 회차 n = 같은 주차의 수업들(토·일)을 묶은 한 주. 학생 × 과목마다 항목 점수를 내고 가중 평균한다.
+// 실전특강 평가 계산(순수 함수, DB 없음). 기준 = 원장님 기록표(화면 짜임 '실전특강' 7절, 총괄 결정 D1~D10). 시험 대조 = tests/server/class_sheet_compare_test.ts.
+// 학생 × 과목마다 항목 점수를 내고 기본 비율(출결 5 · 교재 5 · 태도 10 · 과제 15 · 적극성 5 · 복습 25 · 모의 35, 평가 설정에서 바꿈)로 더한다.
+//   출결 = max(0, 100 − 5×결석 주 − 2×지각 주) · 교재 = max(0, 100 − 5×미지참 주) · 태도 = max(0, 100 − 3×지적 주)(한 주 한 과목 1회, D3)
+//   과제 = 넣은 칸의 A5·B3·C1·D0 평균 × 20 · 적극성 = 넣은 칸의 A5·B3·C1 평균 × 20(D1) · 복습 = 그 과목 복습 테스트(class.review_scores, D2)
+//     — 세 항목 모두 lib/week_score.ts(주간 기록 화면과 같은 함수, 화면끼리 숫자가 같게). 과제 환산은 기록표 고정값이라 평가 설정의 hw_scale 은 읽지 않는다.
+//   모의 = 시험 회차마다 환산(200) ÷ 2 의 평균을 세 과목에 같게(D4·D5)
+//   **빈 항목은 0점**(D6, 기록표 IFERROR(...,0)). '빼기' 표시한 회(복습 테스트 회·시험 회)는 평균에서 빼고, 남는 회가 없으면 0점(기록표 '2차만 반영' =AF 와 같음).
+//   비율 합이 100 이 아니면(설정에서 바꾼 경우) 넣은 비율 합으로 나눠 100점 기준으로 맞춘다.
+//   노트 감점 = 설정값 × 노트 미흡 횟수(기록표에 없음 — 새 과정 기본 0).
+// 최종 = 수학 과목 종합 평균(과학 과목 점수가 있으면 수학:과학 비율). 석차 = 같은 점수 같은 석차(D8).
+// 주(주차) = 같은 주차 이름의 수업들(비면 날짜) — 출결·교재·태도는 주마다 한 번만 센다. 경보(lib/weekly_alerts.ts)도 이 주를 쓴다.
+
+import { gradeScore, hwScore, reviewScore } from "./week_score.ts";
 
 export interface Rules {
   weights: Record<string, number>; hw_scale: Record<string, number>; note_penalty: number; cat_weights: Record<string, number>;
 }
 export interface Subject { id: number; name: string; category: string; sort: number }
-export interface Session { id: number; on_date: string; start_t: string; week_label: string; mock: boolean }
+export interface Session { id: number; on_date: string; start_t: string; week_label: string }
 export interface Rec {
   session_id: number; student_id: string; subject_id: number | null;
-  att: string | null; book: boolean | null; beh: number | null; nt: number | null; hw: string | null; act: number | null; test: number | null; mock: number | null;
+  att: string | null; book: boolean | null; beh: number | null; nt: number | null; hw: string | null; act_g: string | null;
 }
+/** 복습 테스트 한 칸: state 응시·미응시·빼기(점수 셈은 week_score.ts reviewScore — 빼기 회 제외, 미응시 0, 셀 것이 없으면 0) */
+export interface Review { student_id: string; subject_id: number; no: number; score: number | null; state: string }
+/** 시험 회차의 학생 값(lib/exam_calc.ts examOf): 'skip' = 빼기 회, null = 안 본 회 */
+export interface ExamIn { rounds: number[]; of: (round: number, studentId: string) => { math: number | null; sci: number | null; comp: number; part?: string[] | null } | "skip" | null }
 export interface Input {
   rules: Rules; subjects: Subject[]; sessions: Session[]; students: { student_id: string; name: string; name_no: number }[];
-  records: Rec[]; maxOf: (sessionId: number, subjectId: number) => number | null;
-  /** 실전특강 평가 회차의 학생 수학·과학 백분율(만점 대비 %)과 환산 총점(200)을 밖에서 줄 때. 주면 모의 종합 추이(trend)는 이 값으로만 만든다 —
-   *  서버는 성적표와 같은 계산(lib/weekly_report.ts mockStats, 반마다 과목·본 과목만 규칙)을 넘겨 두 화면 숫자를 하나로 맞춘다(문서 61 1-3).
-   *  한 갈래(수학·과학)를 통째로 안 본 회차는 그 갈래가 null. 없으면 원본 computeEval 규칙(학생이 본 과목만, 수학·과학 둘 다 있어야). */
-  mockOf?: (round: number, studentId: string) => { math: number | null; sci: number | null; comp: number; part?: string[] | null } | null;
+  records: Rec[]; reviews: Review[]; exam: ExamIn;
+  /** 학생이 듣는 과목(그 학생이 있었던 반의 시간표 칸). 기록이 하나도 없어도 이 과목들은 0점 항목으로 계산한다(기록표의 과목 시트) */
+  subjectsOf: (studentId: string) => number[];
 }
 
-export interface Comp { attendance: number; textbook: number; attitude: number; activity: number; homework: number | null; test: number | null; mock: number | null; nt: number; ded: number; total: number; actN: number }
-/** math·sci: 그 회차 수학·과학 백분율. 학생이 한 갈래를 통째로 안 본 회차(본 과목만 규칙)는 null.
- *  part: 그 회차에 결석한 과목 이름 — 있으면 본 과목만으로 낸 값이라 화면마다 '일부 과목'을 붙인다(검수 M-2) */
+export interface Comp {
+  attendance: number; textbook: number; attitude: number; activity: number | null; homework: number | null; test: number | null; mock: number | null;
+  nt: number; ded: number; total: number; actN: number;
+  /** 비율에서 뺀 항목(값이 없는 항목 — 지금 규칙에서는 늘 빈 목록, 화면 호환용) */
+  off: string[];
+}
+/** round = 시험 회차 번호. math·sci = 그 회 수학·과학 백분율, comp = 환산(200). part = 빈 칸(미응시·빈칸) 이름 */
 export interface Trend { round: number; math: number | null; sci: number | null; comp: number; part?: string[] }
 export interface Row {
   student_id: string; name: string; name_no: number; comp: Record<number, Comp>; sub: Record<number, number>;
   math: number | null; sci: number | null; final: number | null; weak: number | null; rank: number;
   note: number; ntM: number; ntS: number; ntBy: { m: Record<number, number>; s: Record<number, number> };
+  /** act = 과목 적극성 점수(0~100) 평균 */
   agg: { att: number | null; hw: number | null; test: number | null; act: number };
   trend: Trend[]; raw: Record<number, Record<number, number>>; mockMath: number | null; mockSci: number | null; mockRecent: number | null;
-  /** 최근 3회(mockRecent) 중 '일부 과목' 회차 */
+  /** 모의 몫(100점 기준 회 평균, 세 과목 공통) */
+  mock100: number;
   mockPart: number[];
 }
-export interface Week { no: number; label: string; from: string; to: string; mock: boolean; round: number | null }
+export interface Week { no: number; label: string; from: string; to: string }
 
 export const mean = (a: number[]): number | null => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
 const nums = (a: (number | null)[]): number[] => a.filter((v): v is number => v != null);
 const MATH = "수학", SCI = "과학";
+/** 비율을 더하는 차례 = 기록표 과목종합 산식 차례(출결·교재·태도·과제·적극성·복습·모의) — 같은 차례여야 소수 끝자리까지 같다 */
+const ORDER: [keyof Comp, string][] = [["attendance", "att"], ["textbook", "book"], ["attitude", "beh"], ["homework", "hw"], ["activity", "act"], ["test", "test"], ["mock", "mock"]];
 
-/** 학기 회차를 주차로 묶는다. 주차 이름이 같으면 한 주, 비어 있으면 날짜마다 한 주. 날짜 순. */
+/** 같은 점수 같은 석차(1,1,3) */
+export const rankOf = (vals: number[], v: number): number => 1 + vals.filter((x) => x > v).length;
+
+/** 학기 수업을 주차로 묶는다. 주차 이름이 같으면 한 주, 비어 있으면 날짜마다 한 주. 날짜 순. */
 export function weeksOf(sessions: Session[]): { weeks: Week[]; weekOf: Map<number, number> } {
   const byKey = new Map<string, Session[]>();
   for (const s of [...sessions].sort((a, b) => (a.on_date + a.start_t).localeCompare(b.on_date + b.start_t))) {
@@ -46,119 +70,112 @@ export function weeksOf(sessions: Session[]): { weeks: Week[]; weekOf: Map<numbe
     byKey.set(k, [...(byKey.get(k) ?? []), s]);
   }
   const weeks: Week[] = [], weekOf = new Map<number, number>();
-  let no = 0, round = 0;
+  let no = 0;
   for (const [k, ss] of byKey) {
     no++;
-    const mock = ss.some((s) => s.mock);
-    weeks.push({ no, label: k, from: ss[0].on_date, to: ss[ss.length - 1].on_date, mock, round: mock ? ++round : null });
+    weeks.push({ no, label: k, from: ss[0].on_date, to: ss[ss.length - 1].on_date });
     for (const s of ss) weekOf.set(s.id, no);
   }
   return { weeks, weekOf };
 }
 
-interface Acc { weeks: Set<number>; attBy: Map<number, number>; bookBy: Set<number>; beh: number; nt: number; ntBy: Map<number, number>; act: number; hw: number[]; test: number[]; mock: Map<number, number>; raw: Map<number, number>; max: Map<number, number> }
-const newAcc = (): Acc => ({ weeks: new Set(), attBy: new Map(), bookBy: new Set(), beh: 0, nt: 0, ntBy: new Map(), act: 0, hw: [], test: [], mock: new Map(), raw: new Map(), max: new Map() });
+interface Acc { attBy: Map<number, number>; bookBy: Set<number>; behBy: Set<number>; nt: number; ntBy: Map<number, number>; act: string[]; hw: string[] }
+const newAcc = (): Acc => ({ attBy: new Map(), bookBy: new Set(), behBy: new Set(), nt: 0, ntBy: new Map(), act: [], hw: [] });
 
 export function evaluate(inp: Input) {
   const { rules, subjects } = inp;
   const { weeks, weekOf } = weeksOf(inp.sessions);
-  const sessOrder = new Map(inp.sessions.map((s) => [s.id, s.on_date + s.start_t]));
   const subj = new Map(subjects.map((s) => [s.id, s]));
   const ids = new Set(inp.students.map((s) => s.student_id));
   const acc = new Map<string, Map<number, Acc>>();
-  let missingMax = 0;
-  // 같은 주·같은 과목 모의가 두 번이면 나중 회차 값(원본도 덮어씀)
-  const recs = inp.records.filter((r) => ids.has(r.student_id) && r.subject_id != null && subj.has(r.subject_id) && weekOf.has(r.session_id))
-    .sort((a, b) => (sessOrder.get(a.session_id) ?? "").localeCompare(sessOrder.get(b.session_id) ?? ""));
-  for (const r of recs) {
-    const n = weekOf.get(r.session_id)!, sid = r.subject_id!;
-    const vals = [r.att, r.book, r.beh, r.nt, r.hw, r.act, r.test, r.mock];
-    if (vals.every((v) => v == null)) continue;
-    const bySub = acc.get(r.student_id) ?? new Map<number, Acc>();
-    acc.set(r.student_id, bySub);
-    const a = bySub.get(sid) ?? newAcc();
-    bySub.set(sid, a);
-    a.weeks.add(n);
+  const take = (sid: string, sub: number) => {
+    const bySub = acc.get(sid) ?? new Map<number, Acc>();
+    acc.set(sid, bySub);
+    const a = bySub.get(sub) ?? newAcc();
+    bySub.set(sub, a);
+    return a;
+  };
+  for (const r of inp.records) {
+    if (!ids.has(r.student_id) || r.subject_id == null || !subj.has(r.subject_id) || !weekOf.has(r.session_id)) continue;
+    const n = weekOf.get(r.session_id)!, a = take(r.student_id, r.subject_id);
     if (r.att != null) a.attBy.set(n, Math.max(a.attBy.get(n) ?? 0, r.att === "결석" ? 2 : r.att === "지각" ? 1 : 0));
     if (r.book === true) a.bookBy.add(n);
-    if (r.beh != null) a.beh += r.beh;
-    if (r.nt != null) { a.nt += r.nt; if (r.nt) a.ntBy.set(n, (a.ntBy.get(n) ?? 0) + r.nt); }
-    if (r.act != null) a.act += r.act;
-    if (r.hw != null && rules.hw_scale[r.hw] != null) a.hw.push(Number(rules.hw_scale[r.hw]));
-    if (r.test != null) a.test.push(r.test);
-    if (r.mock != null) {
-      const mx = inp.maxOf(r.session_id, sid);
-      a.raw.set(n, r.mock);
-      if (mx) { a.max.set(n, mx); a.mock.set(n, r.mock / mx * 100); } else { a.mock.delete(n); a.max.delete(n); missingMax++; }
-    }
+    if (r.beh != null && r.beh > 0) a.behBy.add(n);
+    if (r.nt != null && r.nt > 0) { a.nt += r.nt; a.ntBy.set(n, (a.ntBy.get(n) ?? 0) + r.nt); }
+    if (r.act_g != null && ["A", "B", "C"].includes(r.act_g)) a.act.push(r.act_g);
+    if (r.hw != null && ["A", "B", "C", "D"].includes(r.hw)) a.hw.push(r.hw);
   }
-  // 가중치·비율은 원본처럼 소수로 곱한다(5 → 0.05, 60:40 → 0.6·0.4, 모의 환산 ×1.2·×0.8). 같은 식·같은 순서여야 표시 글자까지 원본과 같다(문서 50 4절).
-  const W = Object.fromEntries(Object.entries(rules.weights).map(([k, v]) => [k, Number(v) / 100]));
+  const rev = new Map<string, Review[]>();
+  for (const x of inp.reviews) if (ids.has(x.student_id) && subj.has(x.subject_id)) {
+    const k = `${x.student_id}|${x.subject_id}`;
+    rev.set(k, [...(rev.get(k) ?? []), x]);
+  }
+  const W = Object.fromEntries(Object.entries(rules.weights).map(([k, v]) => [k, Number(v)]));
   const cw = { m: Number(rules.cat_weights[MATH] ?? 60), s: Number(rules.cat_weights[SCI] ?? 40) };
-  const fm = cw.m / (cw.m + cw.s), fs = cw.s / (cw.m + cw.s); // 최종 = 수학×fm + 과학×fs
-  const fm2 = 2 * cw.m / (cw.m + cw.s), fs2 = 2 * cw.s / (cw.m + cw.s); // 모의 종합(200점) = 수학%×fm2 + 과학%×fs2
+  const fm = cw.m / (cw.m + cw.s), fs = cw.s / (cw.m + cw.s);
   const ordered = [...subjects].sort((a, b) => a.sort - b.sort || a.id - b.id);
   const rows: Row[] = inp.students.map((s) => {
     const r: Row = { student_id: s.student_id, name: s.name, name_no: s.name_no, comp: {}, sub: {}, math: null, sci: null, final: null, weak: null, rank: 0,
-      note: 0, ntM: 0, ntS: 0, ntBy: { m: {}, s: {} }, agg: { att: null, hw: null, test: null, act: 0 }, trend: [], raw: {}, mockMath: null, mockSci: null, mockRecent: null, mockPart: [] };
-    const att: number[] = [], hw: number[] = [], test: number[] = [];
+      note: 0, ntM: 0, ntS: 0, ntBy: { m: {}, s: {} }, agg: { att: null, hw: null, test: null, act: 0 }, trend: [], raw: {}, mockMath: null, mockSci: null,
+      mockRecent: null, mock100: 0, mockPart: [] };
+    // 시험: 회마다 환산(200). 모의 몫 = 본 회 환산 합 ÷ 2 ÷ 본 회 수(기록표 산식 차례 그대로). 빼기 회는 건너뜀, 본 회가 없으면 0
+    let sum = 0, n = 0;
+    for (const no of inp.exam.rounds) {
+      const o = inp.exam.of(no, s.student_id);
+      if (o === "skip") continue;
+      if (!o) continue;
+      r.trend.push({ round: no, math: o.math, sci: o.sci, comp: o.comp, ...(o.part ? { part: o.part } : {}) });
+      r.raw[no] = {};
+      sum += o.comp; n++;
+    }
+    r.mock100 = n ? sum / 2 / n : 0;
+    const att: number[] = [], hw: number[] = [], test: number[] = [], act: number[] = [];
+    const mine = new Set([...inp.subjectsOf(s.student_id), ...(acc.get(s.student_id)?.keys() ?? [])]);
     for (const sb of ordered) {
-      const a = acc.get(s.student_id)?.get(sb.id);
-      if (!a || !a.weeks.size) continue;
+      if (!mine.has(sb.id)) continue;
+      const a = acc.get(s.student_id)?.get(sb.id) ?? newAcc();
       const abs = [...a.attBy.values()].filter((w) => w === 2).length, late = [...a.attBy.values()].filter((w) => w === 1).length;
-      const c = {
-        attendance: Math.max(0, 100 - 5 * abs - 2 * late), textbook: Math.max(0, 100 - 5 * a.bookBy.size), attitude: Math.max(0, 100 - 3 * a.beh),
-        activity: Math.min(100, 5 * a.act), homework: mean(a.hw), test: mean(a.test), mock: mean([...a.mock.values()]),
+      const rv = rev.get(`${s.student_id}|${sb.id}`) ?? [];
+      const rvs = [...rv].sort((x, y) => x.no - y.no).map((x) => ({ score: x.score == null ? null : Number(x.score), state: x.state }));
+      const rvScore = reviewScore(rvs); // 모두 '빼기'·없음 = 0(기록표 '2차만 반영' =AF 빈칸 = 0)
+      const c: Comp = {
+        attendance: Math.max(0, 100 - 5 * abs - 2 * late), textbook: Math.max(0, 100 - 5 * a.bookBy.size), attitude: Math.max(0, 100 - 3 * a.behBy.size),
+        homework: hwScore(a.hw), activity: gradeScore(a.act), test: rvScore, mock: r.mock100,
+        nt: a.nt, ded: 0, total: 0, actN: a.act.length, off: [],
       };
-      const key: Record<string, string> = { attendance: "att", textbook: "book", attitude: "beh", activity: "act", homework: "hw", test: "test", mock: "mock" };
+      // 기록표 과목종합 = D×0.05 + F×0.05 + H×0.1 + S×0.15 + AD×0.05 + AG×0.25 + AJ×0.35 — 비율 합이 100 이고 뺀 항목이 없으면 같은 식·같은 차례
       let sw = 0, sv = 0;
-      for (const [k, v] of Object.entries(c)) if (v != null) { sw += Number(W[key[k]] ?? 0); sv += Number(W[key[k]] ?? 0) * v; }
-      const ded = rules.note_penalty * a.nt;
+      for (const [k, key] of ORDER) {
+        const v = c[k] as number | null;
+        if (v == null) { c.off.push(key); continue; }
+        const w = W[key] ?? 0;
+        sw += w; sv += v * (w / 100);
+      }
       if (!sw) continue;
-      const total = Math.max(0, sv / sw - ded);
-      r.comp[sb.id] = { ...c, nt: a.nt, ded, total, actN: a.act };
-      r.sub[sb.id] = total;
+      const base = sw === 100 ? sv : sv * 100 / sw;
+      c.ded = rules.note_penalty * a.nt;
+      c.total = Math.max(0, base - c.ded);
+      r.comp[sb.id] = c;
+      r.sub[sb.id] = c.total;
       const ar = sb.category === MATH ? "m" : sb.category === SCI ? "s" : null;
       if (ar === "m") r.ntM += a.nt; else if (ar === "s") r.ntS += a.nt;
-      if (ar) for (const [n, k] of a.ntBy) r.ntBy[ar][n] = (r.ntBy[ar][n] ?? 0) + k;
-      att.push(c.attendance); if (c.homework != null) hw.push(c.homework); test.push(...a.test); r.agg.act += a.act;
+      if (ar) for (const [wk, k] of a.ntBy) r.ntBy[ar][wk] = (r.ntBy[ar][wk] ?? 0) + k;
+      att.push(c.attendance); if (a.hw.length) hw.push(c.homework!); if (rv.some((x) => x.state !== "빼기")) test.push(rvScore); act.push(c.activity ?? 0);
     }
     r.note = r.ntM + r.ntS;
-    r.agg.att = mean(att); r.agg.hw = mean(hw); r.agg.test = mean(test);
-    const catMean = (cat: string) => mean(ordered.filter((x) => x.category === cat && r.sub[x.id] != null).map((x) => r.sub[x.id]));
+    r.agg.att = mean(att); r.agg.hw = mean(hw); r.agg.test = mean(test); r.agg.act = mean(act) ?? 0;
+    const catMean = (cat: string) => { const xs = ordered.filter((x) => x.category === cat && r.sub[x.id] != null).map((x) => r.sub[x.id]); return xs.length ? xs.reduce((p, q) => p + q, 0) / xs.length : null; };
     r.math = catMean(MATH); r.sci = catMean(SCI);
     r.final = r.math != null && r.sci != null ? r.math * fm + r.sci * fs : (r.math ?? r.sci);
     const av = ordered.filter((x) => r.sub[x.id] != null);
     r.weak = av.length ? av.reduce((p, q) => r.sub[p.id] <= r.sub[q.id] ? p : q).id : null;
-    // 모의 종합(200점): 같은 회차에 수학·과학이 둘 다 있을 때만
-    for (const w of weeks.filter((x) => x.mock)) {
-      const raw: Record<number, number> = {};
-      let mr = 0, mx = 0, sr = 0, sx = 0, hasM = false, hasS = false;
-      for (const sb of ordered) {
-        const a = acc.get(s.student_id)?.get(sb.id);
-        const v = a?.raw.get(w.no), m = a?.max.get(w.no);
-        if (v == null) continue;
-        raw[sb.id] = v;
-        if (sb.category === MATH) hasM = true; else if (sb.category === SCI) hasS = true;
-        if (m == null) continue;
-        if (sb.category === MATH) { mr += v; mx += m; } else if (sb.category === SCI) { sr += v; sx += m; }
-      }
-      if (hasM && hasS) r.raw[w.round!] = raw; // 원본: 수학·과학 원점수가 둘 다 있는 회차만 리포트 성적표 열이 된다
-      if (inp.mockOf) {
-        const o = inp.mockOf(w.round!, s.student_id);
-        if (o) r.trend.push({ round: w.round!, math: o.math, sci: o.sci, comp: o.comp, ...(o.part ? { part: o.part } : {}) });
-        if (o) r.raw[w.round!] = raw; // 본 과목만: 한 갈래를 통째로 안 봤어도 환산 총점이 있는 회차는 리포트 성적표 열에 넣는다('일부 과목', 문서 61 1-3-3)
-      } else if (mx && sx) {
-        const a = mr / mx * 100, b = sr / sx * 100;
-        r.trend.push({ round: w.round!, math: a, sci: b, comp: a * fm2 + b * fs2 });
-      }
-    }
     r.mockMath = mean(nums(r.trend.map((t) => t.math))); r.mockSci = mean(nums(r.trend.map((t) => t.sci)));
     r.mockRecent = mean(r.trend.slice(-3).map((t) => t.comp)); r.mockPart = r.trend.slice(-3).filter((t) => t.part).map((t) => t.round);
     return r;
   });
   const list = rows.filter((r) => r.final != null).sort((a, b) => b.final! - a.final!);
-  list.forEach((r, i) => { r.rank = i + 1; });
+  const finals = list.map((r) => r.final!);
+  for (const r of list) r.rank = rankOf(finals, r.final!);
   const avg = (f: (r: Row) => number | null) => mean(list.map(f).filter((v): v is number => v != null));
   const st = {
     n: list.length, sub: Object.fromEntries(ordered.map((x) => [x.id, avg((r) => r.sub[x.id] ?? null)])) as Record<number, number | null>,
@@ -167,9 +184,9 @@ export function evaluate(inp: Input) {
     test: avg((r) => r.agg.test), hw: avg((r) => r.agg.hw), act: avg((r) => r.agg.act), att: avg((r) => r.agg.att),
     round: {} as Record<number, { comp: number; math: number | null; sci: number | null }>,
   };
-  for (const w of weeks.filter((x) => x.mock)) {
-    const v = list.map((r) => r.trend.find((t) => t.round === w.round)).filter((t): t is Trend => !!t);
-    if (v.length) st.round[w.round!] = { comp: mean(v.map((t) => t.comp))!, math: mean(nums(v.map((t) => t.math))), sci: mean(nums(v.map((t) => t.sci))) };
+  for (const no of inp.exam.rounds) {
+    const v = list.map((r) => r.trend.find((t) => t.round === no)).filter((t): t is Trend => !!t);
+    if (v.length) st.round[no] = { comp: mean(v.map((t) => t.comp))!, math: mean(nums(v.map((t) => t.math))), sci: mean(nums(v.map((t) => t.sci))) };
   }
-  return { rows, list, st, weeks, missingMax, subjects: ordered };
+  return { rows, list, st, weeks, subjects: ordered };
 }

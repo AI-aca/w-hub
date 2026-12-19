@@ -233,6 +233,10 @@ async function seedClass(rq: APIRequestContext, tk: string, stu: string[]): Prom
         await paste("hw", (i) => "ABCD"[i]);
       }
     }
+    // 같은 모의 점수를 시험 회차로도(평가·리포트·커트라인은 시험 회차 표를 읽는다 — 짜임 문서 3절). 회차 날 = 수학 수업 날
+    const r = await call(rq, tk, "evalRoundSave", { term_id: S.tA2, on_date: d, parts: [{ label: "수학", category: "수학", max_score: 100 }, { label: "과학", category: "과학", max_score: 120 }] });
+    const ps = r.parts as J[];
+    await call(rq, tk, "evalScoresPaste", { term_id: S.tA2, round_id: r.id, rows: stu.map((student_id, g) => ({ student_id, scores: { [ps[0].id]: (40 - 4 * g - w) * 2.5, [ps[1].id]: (30 - 4 * g - w) * 4 } })) });
   }
 }
 
@@ -1259,25 +1263,23 @@ export const TASKS: Task[] = [
     "r-up-1": async (p) => {
       await click(p, top(p, ui("r-up-1", 0)));
       await expect(p.getByRole("heading", { name: ui("r-up-1", 1), exact: true })).toBeVisible(LOAD);
-      await click(p, chip(p, ui("r-up-1", 2)));
+      await point(p, chip(p, ui("r-up-1", 2))); // 칩은 거르기만(누르지 않아도 올릴 수 있음 — 누름 수 3 이하, docs/화면짜임/생기부_누름수.md)
     },
     "r-up-2": async (p) => {
-      await click(p, stuRow(p, NAMES[1]).getByRole("button", { name: ui("r-up-2", 0), exact: true }));
-      await choose(p, dlg(p).getByLabel(ui("r-up-2", 1), { exact: true }), "B");
-      await pickPdf(p, dlg(p).getByRole("button", { name: ui("r-up-2", 2), exact: true }), "가상 생기부.pdf");
+      // 줄의 [생기부 올리기] = 바로 PDF 고르기 → 고른 파일이 든 창. 반영 학기는 미리 골라 둔 값 그대로(가리키기만)
+      await pickPdf(p, stuRow(p, NAMES[1]).getByRole("button", { name: ui("r-up-2", 0), exact: true }), "가상 생기부.pdf");
+      await expect(dlg(p).getByRole("button", { name: "다른 파일 고르기", exact: true })).toBeVisible(LOAD);
+      await point(p, dlg(p).getByLabel(ui("r-up-2", 1), { exact: true }));
     },
     "r-up-3": async (p) => {
       await point(p, dlg(p).getByRole("button", { name: ui("r-up-3", 0), exact: true }));
       await point(p, dlg(p).getByRole("button", { name: ui("r-up-3", 1), exact: true }));
-      await click(p, dlg(p).getByRole("button", { name: "올리기 닫기", exact: true }));
+      await p.keyboard.press("Escape"); // 그림에서는 AI 를 부르지 않으려 창을 닫는다(실제로는 [올리고 진단하기]를 누르면 창이 저절로 닫힘)
       await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD);
     },
     "r-up-4": async (p) => {
-      await click(p, chip(p, "전체"));
-      await point(p, stuRow(p, NAMES[0]).getByRole("link", { name: ui("r-up-4", 0), exact: true }));
-      await point(p, stuRow(p, NAMES[0]).getByRole("link", { name: ui("r-up-4", 1), exact: true }));
-      await click(p, side(p, ui("r-up-4", 2)));
-      await expect(p.getByRole("heading", { name: ui("r-up-4", 2), exact: true })).toBeVisible(LOAD);
+      await point(p, stuRow(p, NAMES[0]).getByRole("link", { name: ui("r-up-4", 0), exact: true })); // 목록의 결과표 링크(학부모용 · 교사용 둘 → [결과표 보기] 하나, 공용 틀 2642ca4b)
+      await point(p, side(p, ui("r-up-4", 1)));
     },
   } },
   { id: "r-rep", prep: (p) => go(p, `/#/${WS}/record`), steps: {
@@ -1287,37 +1289,34 @@ export const TASKS: Task[] = [
       await expect(dlg(p).locator(".dg .dg-page").first()).toBeVisible(LOAD);
     },
     "r-rep-2": async (p) => {
-      await click(p, dlg(p).getByRole("tab", { name: ui("r-rep-2", 0), exact: true }));
-      await rest(p, 600);
-      await click(p, dlg(p).getByRole("tab", { name: ui("r-rep-2", 1), exact: true }));
-      await expect(dlg(p).getByLabel("진단 요약")).toBeVisible(LOAD);
+      // 학부모용이 열린 채로 바로 뽑기(가리키기만 — 인쇄 창은 열지 않음)
+      await point(p, dlg(p).getByRole("button", { name: ui("r-rep-2", 0), exact: true }));
+      await point(p, dlg(p).getByRole("button", { name: ui("r-rep-2", 1), exact: true }));
     },
     "r-rep-3": async (p) => {
       await click(p, dlg(p).getByRole("tab", { name: ui("r-rep-3", 0), exact: true }));
-      await point(p, dlg(p).getByRole("button", { name: ui("r-rep-3", 1), exact: true }));
-      await point(p, dlg(p).getByRole("button", { name: ui("r-rep-3", 2), exact: true }));
+      await rest(p, 600);
+      await click(p, dlg(p).getByRole("tab", { name: ui("r-rep-3", 1), exact: true }));
+      await expect(dlg(p).getByLabel("진단 요약")).toBeVisible(LOAD);
       await p.keyboard.press("Escape");
       await expect(p.locator("dialog[open]")).toHaveCount(0); await rest(p, 600);
     },
   } },
   { id: "r-ex", prep: (p) => go(p, `/#/${WS}/record`), steps: {
+    // 항목 169: 보기 전용 '합격 사례'(excases.ts). [뽑기 시작]·[원본 보기]는 가리키기만(뽑기는 AI 를 부르고, 원본은 저장소 주소가 필요). [채우기]는 채울 학생이 있을 때만 보여 그림에 넣지 않음
     "r-ex-1": async (p) => {
       await click(p, side(p, ui("r-ex-1", 0)));
       await expect(p.getByRole("heading", { name: ui("r-ex-1", 0), exact: true })).toBeVisible(LOAD);
-      const sel = p.getByLabel(ui("r-ex-1", 1), { exact: true });
-      await point(p, sel); await sel.selectOption({ index: 1 }); await rest(p, 700);
-      await pickPdf(p, p.getByRole("button", { name: ui("r-ex-1", 2), exact: true }).first(), "가상 합격자.pdf");
-      await point(p, p.getByRole("button", { name: ui("r-ex-1", 3), exact: true }));
+      await expect(p.getByRole("table", { name: "합격 사례" })).toBeVisible(LOAD);
     },
     "r-ex-2": async (p) => {
-      await click(p, p.getByRole("button", { name: ui("r-ex-2", 0), exact: true }));
-      await point(p, p.getByRole("button", { name: ui("r-ex-2", 1, 1), exact: true }));
+      // [뽑기 시작] 칸은 '뽑기 대기' 칩을 켰을 때만(생기부 진단 목록의 할 일 칸과 같은 꼴 — 총괄 msg_95f2e9822d59). 뽑기는 AI 를 부르므로 가리키기만
+      await click(p, chip(p, ui("r-ex-2", 0)));
+      await point(p, p.getByRole("table", { name: "합격 사례" }).getByRole("button", { name: ui("r-ex-2", 1), exact: true }).first());
     },
     "r-ex-3": async (p) => {
-      await choose(p, p.getByLabel(ui("r-ex-3", 0), { exact: true }), "sci_research");
-      await type(p, p.getByLabel(ui("r-ex-3", 1), { exact: true }), "빛");
-      await expect(p.getByText("가상 탐구 문장으로 빛의 굴절을 실험함")).toBeVisible(LOAD);
-      await point(p, p.getByLabel(ui("r-ex-3", 2), { exact: true }));
+      await point(p, p.getByRole("table", { name: "합격 사례" }).getByRole("button", { name: ui("r-ex-3", 0), exact: true }).first());
+      await point(p, p.getByLabel(ui("r-ex-3", 1), { exact: true }));
     },
   } },
   { id: "e-edit", prep: (p) => go(p, `/#/${WS}/record`), steps: {

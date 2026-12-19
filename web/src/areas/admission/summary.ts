@@ -9,6 +9,8 @@ import { reportLinks } from "./student";
 
 const AREA_KO = ["영역 1 · 학업역량", "영역 2 · 진로적합성", "영역 3 · 인성"];
 const GATE_HEAD = { fail: "위기", warn: "주의 (B 2개)", pass: "현재 통과" } as const;
+/** 진단에 그 값이 없을 때(점수 칸이 빈 옛 자료) — '-' · '목표 -점' 대신 말로(총괄 msg_6534f48c2746 3) */
+const NONE = html`<span class="note">기록 없음</span>`;
 
 function bar(name: string, cur: number, max: number, best: number | null): TemplateResult {
   const p = max ? Math.max(0, Math.min(100, (cur / max) * 100)) : 0, add = best != null ? Math.max(0, best - cur) : 0;
@@ -39,9 +41,9 @@ export function summaryCard(app: App): TemplateResult {
       <h4 style="margin:0 0 6px">② 생기부 총점 <span class="note">내신 관문 통과 후 평가</span></h4>
       <div class="kpis" style="margin:6px 0 14px">
         ${box("현재 점수", `${cur} / 400점`)}
-        ${box(`목표 ${target ?? "-"}점까지 (3-1학기 생기부 기준)`, gap == null ? "-" : gap > 0 ? `${gap}점 부족` : "달성")}
-        ${box("남은 학기 최대 도달", best == null ? "-" : `${best}점`)}
-        ${box("최대 도달 시 지원 구간", s.bestCaseBand ?? "-")}
+        ${box(`목표 ${target == null ? "점수" : `${target}점`}까지 (3-1학기 생기부 기준)`, gap == null ? NONE : gap > 0 ? `${gap}점 부족` : "달성")}
+        ${box("남은 학기 최대 도달", best == null ? NONE : `${best}점`)}
+        ${box("최대 도달 시 지원 구간", s.bestCaseBand ?? NONE)}
       </div>
       <h4 style="margin:0 0 6px">③ 영역별 현황</h4>
       ${ac.map((c, i) => bar(AREA_KO[i] ?? `영역 ${i + 1}`, c, am[i] ?? 0, null))}

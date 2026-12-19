@@ -13,6 +13,8 @@ import { menuPaper, stuPaper } from "./print_engines";
 import { audit } from "./uiux_audit";
 import { API, SIGN, WEB } from "./urls";
 import { addPromptsSql, dropPromptsSql, PROMPTS_B } from "./ai_prompts";
+import { fakePdf } from "./fake_pdf";
+import { REC_ACT } from "../../web/src/shared/core/rec_words";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -162,10 +164,10 @@ test("입시 목록(입력): 센터 거르기·센터 칸 없음 · 학급 거�
   await page.getByLabel("학급", { exact: true }).selectOption("");
   await view(page, "생기부");
   await expect(row(page, "가상외가")).toContainText("점");
-  await expect(chips.getByRole("button")).toHaveText([/^전체3$/, /^진단 끝\d+$/, /^진단 전\d+$/, /^주의\(🚨\)\d+$/, /^지원학교 미정\d+$/]);
-  // 학생 칸 아래 학교(lean) · 학교 칸 없음 · 줄 끝 '생기부' 칸(원본 있으면 [생기부 보기], 없으면 '원본 없음')
-  await expect.poll(() => heads(page).allInnerTexts()).toEqual(expect.arrayContaining(["학생", "생기부"]));
-  expect(await heads(page).allInnerTexts()).not.toContain("학교");
+  await expect(chips.getByRole("button")).toHaveText([/^전체3$/, /^진단 끝\d+$/, /^진단 전\d+$/, /^주의\d+$/, /^지원학교 미정\d+$/]);
+  // 작업공간 A 와 같은 꼴(총괄 msg_b6df37807f04 1 · msg_5dd1c7a93bf0 2): [할 일](줄 상태마다 하나) · [생기부 원본](원본 보기 링크) 따로
+  await expect.poll(() => heads(page).allInnerTexts()).toEqual(expect.arrayContaining(["학생", "진단", "할 일", "생기부 원본"]));
+  expect(await heads(page).allInnerTexts()).toContain("학교"); // 공용 틀 lean(): 학생 · 학교 칸을 따로(항목 117 원리 14)
   await expect(page.locator(".head").getByRole("button", { name: "공통면접질문" }), "공통면접질문 단추는 면접 목록에만").toHaveCount(0);
   await widths(page, "생기부", "02_생기부");
   await view(page, "면접");
@@ -257,7 +259,7 @@ test("생기부 PDF(7-D): 입력 = 업로드·원본 보기 · 관리 = 바꾼 �
     await open(page, "ys-ed@test.kr", `/#/${WS}/record/${S.F3}`);
     const card = page.getByLabel("생기부 PDF");
     await expect(card).toContainText("[생기부] 가상외다 가상중 전 학기.pdf");
-    await expect(card.getByRole("button", { name: "진단", exact: true })).toHaveCount(0);
+    await expect(card.getByRole("button", { name: REC_ACT.diag, exact: true })).toHaveCount(0);
     await expect(card.getByRole("button", { name: "바꾼 글자 보기" })).toHaveCount(0);
     await page.route(`${WEB}/__fake_store/**`, (r: Route) => { seen.push(`${r.request().method()} ${r.request().headers()["content-type"] ?? ""}`.trim()); return r.fulfill({ status: 200, contentType: "application/pdf", body: "%PDF-1.4 가상" }); });
     await page.route(API, async (r: Route) => {
@@ -271,7 +273,7 @@ test("생기부 PDF(7-D): 입력 = 업로드·원본 보기 · 관리 = 바꾼 �
       }
       return r.continue();
     });
-    await card.getByRole("button", { name: "생기부 다시 올리기", exact: true }).click();
+    await card.getByRole("button", { name: REC_ACT.reup, exact: true }).click();
     const box = page.getByLabel("생기부 올리기");
     await expect(box.getByLabel("반영 학기"), "작업공간 B 는 학기 고르기 없음").toHaveCount(0);
     await box.getByRole("button", { name: "올리기", exact: true }).click();
@@ -313,9 +315,9 @@ test("생기부 PDF(7-D): 입력 = 업로드·원본 보기 · 관리 = 바꾼 �
       }
       return r.continue();
     });
-    await c2.getByRole("button", { name: "진단", exact: true }).click();
+    await c2.getByRole("button", { name: REC_ACT.diag, exact: true }).click();
     await expect(p2.getByLabel("작업 진행")).toContainText("AI가 성적·출결을 뽑고 160점을 계산하는 중");
-    await expect(c2.getByRole("button", { name: "진단", exact: true }), "채점 중에는 막음").toBeDisabled();
+    await expect(c2.getByRole("button", { name: REC_ACT.diag, exact: true }), "채점 중에는 막음").toBeDisabled();
     await expect(p2.getByLabel("작업 진행")).toContainText("AI 자동 채점을 마쳤습니다", { timeout: 15_000 });
     expect(started).toEqual([`${f.id} true`]);
     await expect(p2.getByLabel("지금 점수")).toContainText("156 점", { timeout: 10_000 });
@@ -332,28 +334,30 @@ test("생기부 PDF(7-D): 입력 = 업로드·원본 보기 · 관리 = 바꾼 �
 });
 
 // #170·#174 검수: 작업공간 B 생기부 목록 줄 단추를 실제로 누름 — [생기부 올리기] 창 · [진단하기](관리, 작업은 가짜) → 학생 화면에서 진행 · [생기부 보기] 큰 창(저장소는 가짜)
-test("작업공간 B 생기부 목록 줄 단추: [생기부 올리기] 창 · [진단하기] → 학생 화면 · [생기부 보기] 큰 창", async ({ page }) => {
+test("작업공간 B 생기부 목록 [할 일] 칸: [생기부 올리기] 창 · [진단하기] → 학생 화면 · [원본 보기] 큰 창", async ({ page }) => {
   sql(`insert into core.settings (key, value) values ('gemini_key', '"test-fake"'::jsonb), ('gemini_model', '"test-model"'::jsonb) on conflict (key) do update set value = excluded.value`);
   sql(addPromptsSql(WS, PROMPTS_B)); // AI 잠금을 푸는 지어낸 지시문(끝에 지움)
   try {
     await open(page, "ys-ad@test.kr");
-    // 가상외나: 채점 기록·올린 파일 없음 → [생기부 올리기](주 단추 색 없음) · 원본 없음
+    // 가상외나: 채점 기록·올린 파일 없음 → [할 일] = [생기부 올리기](주 단추 색 없음) · 원본 칸 비어 있음
     const b = row(page, "가상외나");
-    await expect(b.getByRole("button", { name: "진단하기" })).toHaveCount(0);
-    await expect(b).toContainText("원본 없음");
-    await expect(b.getByRole("button", { name: "생기부 올리기" })).not.toHaveClass(/\bpri\b/);
-    await b.getByRole("button", { name: "생기부 올리기" }).click();
-    const up = page.getByRole("dialog", { name: "가상외나 생기부 올리기" });
+    await expect(b.getByRole("button", { name: REC_ACT.diag })).toHaveCount(0);
+    await expect(b.getByRole("link", { name: "원본 보기" })).toHaveCount(0);
+    await expect(b.getByRole("button", { name: REC_ACT.up })).not.toHaveClass(/\bpri\b/);
+    await b.getByRole("button", { name: REC_ACT.up }).click();
+    const up = page.getByRole("dialog", { name: `가상외나 ${REC_ACT.up}` });
     await expect(up).toBeVisible();
     await expect(up.getByLabel("반영 학기"), "작업공간 B 는 학기 고르기 없음").toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(up).toHaveCount(0);
-    // 글자로 바꾼 가상 파일 하나를 넣고 목록을 새로 → [진단하기] · [다시 올리기] · [생기부 보기]
+    // 글자로 바꾼 가상 파일 하나를 넣고 목록을 새로 → [할 일] = [진단하기] 하나(다시 올리기는 진단 끝 줄만) · [원본 보기]
     const [f] = await db`insert into admission.record_files (student_id, stage, storage_path, file_name, file_size, parsed_text, parsed_at, uploaded_by)
       values (${S.F2}, 'ALL', ${S.F2 + "/1_ALL_e2e.pdf"}, '[생기부] 가상외나 목록 단추.pdf', 1234, '가상 바꾼 글자', now(), 'ys-ad@test.kr') returning id::int as id`;
     const started: string[] = [];
     const pdf = `${WEB}/__fake_pdf/fo.pdf`;
-    await page.route(`${WEB}/__fake_pdf/**`, (r: Route) => r.fulfill({ status: 200, contentType: "application/pdf", body: "%PDF-1.4 가상" }));
+    // 가상 2쪽 PDF. 틀 안 보이기를 막는 머리·내려받기 머리를 붙여도(브라우저 PDF 보기 <object> 는 대체 글만 보이던 경우) 창 안에 그려져야 한다(#169 일 2)
+    await page.route(`${WEB}/__fake_pdf/**`, (r: Route) => r.fulfill({ status: 200, contentType: "application/pdf", body: fakePdf(2),
+      headers: { "x-frame-options": "DENY", "content-disposition": "attachment", "access-control-allow-origin": "*" } }));
     await page.route(API, async (r: Route) => {
       const q = r.request().postDataJSON() as J;
       if (q.action === "admDiagStart") { started.push(`${q.record_file_id} ${q.diagnose}`); return r.fulfill({ json: { ok: true, job_id: "00000000-0000-4000-8000-000000000081" } }); }
@@ -366,17 +370,23 @@ test("작업공간 B 생기부 목록 줄 단추: [생기부 올리기] 창 · [
     });
     await page.reload();
     await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
-    await expect(b.getByRole("button", { name: "생기부 다시 올리기" })).toBeVisible();
-    await expect(b.getByRole("link", { name: "생기부 보기" })).toBeVisible();
-    // [생기부 보기] 큰 창: 원본 주소를 창 안에 · 닫으면 목록 그대로
-    await b.getByRole("link", { name: "생기부 보기" }).click();
+    await expect(b.getByRole("button", { name: /올리기/ })).toHaveCount(0);
+    await expect(b.getByRole("link", { name: "원본 보기" })).toBeVisible();
+    // [원본 보기] 큰 창: 원본을 창 안에 쪽마다 그림(pdf.js) · 대체 글 없음 · [새 창으로 열기]는 같은 주소 · 닫으면 목록 그대로
+    await b.getByRole("link", { name: "원본 보기" }).click();
     const big = page.getByRole("dialog", { name: "생기부 보기" });
-    await expect(big.locator("object.bv-frame")).toHaveAttribute("data", pdf);
+    const doc = big.getByRole("document", { name: /생기부 원본$/ });
+    await expect(doc).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
+    await expect(doc.getByRole("img")).toHaveCount(2);
+    await expect(doc.getByRole("img", { name: "1쪽 / 2쪽" })).toHaveAttribute("data-drawn", "1");
+    await expect(big).not.toContainText("이 기기");
+    await expect(big.getByRole("link", { name: "새 창으로 열기" })).toHaveAttribute("href", pdf);
+    await widths(page, "생기부 보기 큰 창", "28_생기부보기_큰창");
     await page.keyboard.press("Escape");
     await expect(big).toHaveCount(0);
     await expect(page).toHaveURL(new RegExp(`#/${WS}/record(\\?.*)?$`));
     // [진단하기]: 그 파일로 진단을 시작하고 학생 화면으로 감(진행 카드는 서버의 작업 줄을 읽어 보이는데 여기선 시작을 가짜로 받아 줄이 없음 — 진행 보기는 7-D 시험)
-    const go = b.getByRole("button", { name: "진단하기" });
+    const go = b.getByRole("button", { name: REC_ACT.diag });
     await expect(go).not.toHaveClass(/\bpri\b/);
     await go.click();
     await expect(page.locator("#toasts")).toContainText("진단을 시작했습니다");

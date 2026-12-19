@@ -381,7 +381,7 @@ test("점수 근거 탭: 관리 = 점수/배점·설명 · 열람 = 근거 문�
   // 진단 이력의 [점수 근거] = 학생 화면 위 큰 겹침(항목 117 뼈대 9절 6번) — 주소엔 ?v=b.… 만
   await expect(page).toHaveURL(new RegExp(`/record/${S.A}\\?(.*&)?v=b\\.${S.A}\\.\\d+(&|$)`));
   await expect(page.getByRole("dialog", { name: "점수 근거" })).toBeVisible();
-  await expect(page.getByLabel("진단 요약")).toContainText("301점 🚨");
+  await expect(page.getByLabel("진단 요약")).toContainText("301점 성적 누락");
   // 옛 과학고 채점 결과: 서버가 진단 결과표를 주지 않으므로(admReport 409) 겹침에 결과표 탭을 두지 않음(#204 검수 A)
   await expect(page.getByRole("dialog", { name: "점수 근거" }).getByRole("tab", { name: "학부모용" })).toHaveCount(0);
   await expect(page.getByRole("dialog", { name: "점수 근거" }).getByRole("tab", { name: "점수 근거" })).toBeVisible();

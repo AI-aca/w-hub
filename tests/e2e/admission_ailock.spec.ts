@@ -8,6 +8,7 @@ import { mkdirSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
+import { REC_ACT } from "../../web/src/shared/core/rec_words";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -92,23 +93,29 @@ async function look(page: Page, btn: ReturnType<Page["getByRole"]>, c: typeof CA
 for (const c of CASES) {
   test(`${c.name}: 다섯 화면의 AI 단추가 ${c.off ? "잠기고 까닭 한 줄" : "풀리고 까닭 줄 없음"}`, async ({ page }) => {
     setState(c.k);
-    // 생기부 한 명(작업공간 A): 주 단추 [진단하기] · 파일 줄 [진단]
+    // 생기부 한 명(작업공간 A): 머리 카드 주 단추 [진단하기] · 올린 생기부 파일 줄 [진단하기](같은 이름 — rec_words.ts)
     await open(page, `/#/weiz/record/${S.A}`);
-    await look(page, page.getByRole("button", { name: "진단하기" }), c, page.locator("main"), "생기부 설정");
-    await look(page, page.getByRole("button", { name: "진단", exact: true }), c, page.locator("main"), "생기부 설정");
+    await look(page, page.locator(".content .card", { hasText: "올린 생기부가 있습니다" }).getByRole("button", { name: REC_ACT.diag }), c, page.locator("main"), "생기부 설정");
+    await look(page, page.getByLabel("올린 생기부", { exact: true }).getByRole("button", { name: REC_ACT.diag, exact: true }), c, page.locator("main"), "생기부 설정");
     await shot(page, `${c.k}_1_생기부A`);
     if (c.why === "prompt_missing") { // 링크는 그 지시문이 사는 설정으로
       await page.locator("main [data-ai-block]").first().getByRole("link", { name: "생기부 설정 › AI 지시문" }).click();
       await expect(page).toHaveURL(/#\/weiz\/record\/settings/);
     }
-    // 생기부 목록 줄 [생기부 다시 올리기] 창(키가 있을 때만 열림): 학생 자료(잠금 판정)가 창을 연 뒤에 와도 창의 [올리고 진단하기]에 잠김이 보임
+    // 학생 화면 [다시 올리기] 창(키가 있을 때만 열림 — 진단 전 줄의 목록 [할 일]은 [진단하기] 하나라 다시 올리기는 학생 화면에서, 총괄 msg_5dd1c7a93bf0 2): 학생 자료(잠금 판정)가 창을 연 뒤에 와도 창의 [올리고 진단하기]에 잠김이 보임
     //   (앞에는 창을 다시 그리지 않아 지시문이 없어도 눌렸다 — 통합 가지 검사에서 느린 회차에만 잠겨 흐름 시험이 운에 따라 실패하던 까닭)
     if (c.k !== "none") {
       await page.goto("/#/weiz/record");
       await page.reload(); // 앞에서 연 학생 자료를 지워 창이 자료를 새로 받게
       await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
-      await page.locator(".content table.t tbody tr").filter({ hasText: "가상잠금갑" }).getByRole("button", { name: "생기부 다시 올리기" }).click();
-      const up = page.getByRole("dialog", { name: "가상잠금갑 생기부 올리기" });
+      await page.locator(".content table.t tbody tr").filter({ hasText: "가상잠금갑" }).locator("td").first().click(); // 목록 → 학생 화면
+      await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
+      const reup = page.locator(".content .card", { hasText: "올린 생기부가 있습니다" }).getByRole("button", { name: REC_ACT.reup });
+      // 잠기면 학생 화면 [생기부 다시 올리기]부터 막힘(창을 열기 전에 까닭이 카드에 보임) — 앞에는 목록 줄 단추로 창을 열어 창 안 잠김을 봤다
+      if (c.off) { await expect(reup).toBeDisabled(); await shot(page, `${c.k}_2_올리기창`); }
+      else {
+      await reup.click();
+      const up = page.getByRole("dialog", { name: `가상잠금갑 ${REC_ACT.reup}` }) // 다시 올리기로 연 창은 제목도 다시 올리기(rec_words.ts);
       const go = up.getByRole("button", { name: "올리고 진단하기" });
       if (c.off) await expect(go).toBeDisabled(); else await expect(go).toBeEnabled();
       // 창 맨 위 잠김 까닭 한 줄(학생 화면 카드와 같은 판정 — 입시 둘러보기 117): 잠기면 있고, 풀리면 없음
@@ -116,11 +123,12 @@ for (const c of CASES) {
       await shot(page, `${c.k}_2_올리기창`);
       await up.getByRole("button", { name: "올리기 닫기" }).click();
       await expect(up).toHaveCount(0);
+      }
     }
-    // 생기부 한 명(작업공간 B): 파일 줄 [진단](자동 채점)
+    // 생기부 한 명(작업공간 B): 파일 줄 [진단하기](자동 채점)
     await page.goto(`/#/yonsei/record/${S.F}`);
     await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
-    await look(page, page.getByLabel("생기부 PDF").getByRole("button", { name: "진단", exact: true }), c, page.getByLabel("생기부 PDF"), "생기부 설정");
+    await look(page, page.getByLabel("생기부 PDF").getByRole("button", { name: REC_ACT.diag, exact: true }), c, page.getByLabel("생기부 PDF"), "생기부 설정");
     // 자소서 편집창: [AI 도움받기]
     await page.goto(`/#/weiz/essay/${S.A}/${S.tA}`);
     await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });

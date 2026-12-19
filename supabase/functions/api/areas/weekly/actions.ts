@@ -25,9 +25,9 @@ export function clean(f: Field, v: unknown): string | number | boolean | null {
   return Math.round(n * 10) / 10;
 }
 
-const DEF = { mock_default: {} as Record<string, number>, cat_weights: { 수학: 60, 과학: 40 }, weights: { att: 5, book: 5, beh: 5, act: 5, hw: 10, test: 20, mock: 50 }, hw_scale: { A: 100, B: 60, C: 20, D: 0 }, note_penalty: 2, alert: { drop: 15, gap: 20, rep: 2, days: 7 } };
+const DEF = { mock_default: {} as Record<string, number>, cat_weights: { 수학: 60, 과학: 40 }, weights: { att: 5, book: 5, beh: 10, hw: 15, act: 5, test: 25, mock: 35 }, hw_scale: { A: 100, B: 60, C: 20, D: 0 }, note_penalty: 0, review_n: 2, alert: { drop: 15, gap: 20, rep: 2, days: 7 } };
 export async function rules(tx: Tx, courseId: number) {
-  const [r] = await tx`select r.weights, r.hw_scale, r.note_penalty::float as note_penalty, r.alert, r.mock_default, r.cat_weights, r.updated_at, r.updated_by,
+  const [r] = await tx`select r.weights, r.hw_scale, r.note_penalty::float as note_penalty, r.review_n, r.alert, r.mock_default, r.cat_weights, r.updated_at, r.updated_by,
                               coalesce(u.name, '') as updated_by_name
                        from class.rules r left join core.users u on u.email = r.updated_by where r.course_id = ${courseId}`;
   return r ?? { ...DEF, updated_at: null, updated_by: "", updated_by_name: "" };
@@ -329,7 +329,11 @@ export default [
         return out;
       };
       const weights = pick(body.weights, Object.keys(DEF.weights), 100);
-      if (Object.values(weights).reduce((a, b) => a + b, 0) <= 0) fail("가중치 합이 0 입니다.");
+      // 비율 합 = 100(기록표 과목종합은 비율을 곱해 더할 뿐 나누지 않는다 — 총괄 결정). 이미 저장된 합 100 이 아닌 비율은 그대로 두면 받아 준다
+      //   (다른 기준만 고칠 때 막히지 않게. 계산은 lib/weekly_eval.ts 가 지금처럼 합으로 나눠 값이 바뀌지 않음)
+      const wsum = Math.round(Object.values(weights).reduce((a, b) => a + b, 0) * 1000) / 1000;
+      const kept = Object.keys(DEF.weights).every((k) => Number((was.weights as Record<string, unknown>)[k] ?? NaN) === weights[k]);
+      if (wsum !== 100 && !kept) fail(`항목 가중치 합이 100 이어야 합니다(지금 ${wsum}). 합을 100 으로 맞춘 뒤 저장해 주세요.`, 400, "weights_sum");
       const cw = pick(body.cat_weights ?? DEF.cat_weights, ["수학", "과학"], 100);
       if (cw["수학"] + cw["과학"] <= 0) fail("수학·과학 비율 합이 0 입니다.");
       const v = {

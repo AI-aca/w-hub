@@ -288,14 +288,18 @@ test("7. 실전특강 성적 입력: 조건 줄 회차를 빠르게 두 번 — 
 
 test("5. 실전특강 집중관리: 조건 줄 리포트 단추를 빠르게 두 번 — 끝 화면 = 나중 단추", async ({ page }) => {
   test.setTimeout(120_000);
-  // 리포트 단추(차수)는 모의 회차 3개마다 하나 — 보통 자료(모의 3회)에 모의 회차 6개를 더해 단추 3개(1·2·3차)
+  // 리포트 단추(차수)는 시험 회차 3개마다 하나 — 보통 자료(시험 3회)에 시험 회차 6개를 더해 단추 3개(1·2·3차)
   const tk = await token(page.request, ADMIN.email, ADMIN.name), c = (action: string, b: J = {}) => call(page.request, tk, action, b, S.wss[0]);
   const m = await c("classMeta"), term = (m.terms as J[]).find((t) => t.name === "가상 학기");
   const sub = (x: string) => (m.subjects as J[]).find((v) => v.name === x).id, stf = (x: string) => (m.staff as J[]).find((v) => v.name === x).id;
   const cells = ((m.classes as J[]).filter((k) => k.course_id === term.course_id)).map((k, i) => ({ class_id: k.id, subject_id: sub(["대수", "기하"][i]), staff_id: stf("가상수학") }));
   const ymd = (t: Date) => `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
   const sat = (n: number) => { const t = new Date(); t.setHours(0, 0, 0, 0); t.setDate(t.getDate() - ((t.getDay() + 1) % 7) + n * 7); return t; };
-  for (let w = 2; w <= 7; w++) await c("sessionSave", { term_id: term.id, on_date: ymd(sat(w)), start_t: "18:30", end_t: "21:30", week_label: `가상${w + 4}주`, mock: true, cells });
+  for (let w = 2; w <= 7; w++) {
+    await c("sessionSave", { term_id: term.id, on_date: ymd(sat(w)), start_t: "18:30", end_t: "21:30", week_label: `가상${w + 4}주`, mock: true, cells });
+    // 리포트 차수는 시험 회차(eval_rounds) 3개마다 — 같은 날 시험 회차도 만든다(칸은 보통 자료 회차와 같게)
+    await c("evalRoundSave", { term_id: term.id, on_date: ymd(sat(w)), parts: [{ label: "수학", category: "수학", max_score: 100 }, { label: "과학", category: "과학", max_score: 120 }] });
+  }
   await classOpen(page, "focus");
   const tabs = page.getByRole("tablist", { name: "리포트 차수" }).getByRole("tab");
   await expect(tabs).toHaveCount(3);

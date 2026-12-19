@@ -100,6 +100,14 @@ export async function seedNormal(rq: APIRequestContext, owner: string, me: J): P
     await c("recordsPaste", { session_id: x.math, class_id: k, field: "mock", rows: stu[k].map((sid, j) => ({ student_id: sid, value: drop(xi, ci, j, 30 - ci * 3 - j * 4) })) });
     await c("recordsPaste", { session_id: x.sci, class_id: k, field: "mock", rows: stu[k].map((sid, j) => ({ student_id: sid, value: 25 - ci * 2 - j * 3 })) });
     await c("recordsPaste", { session_id: x.math, class_id: k, field: "test", rows: stu[k].map((sid, j) => ({ student_id: sid, value: 90 - ci * 7 - j * 10 })) });
+    // 수학 수업 출결(출석): 새 경보 계산은 학생의 과목을 주간 기록 줄(출결·과제 등이 있는 줄)로 정하고 시험 경보를 그 과목에 단다 — 수학 칸에만 넣어 시험 경보가 '가상수학' 담당에만 생기게(과학 담당 경보 0 은 그대로)
+    await c("recordsPaste", { session_id: x.math, class_id: k, field: "att", rows: stu[k].map((sid) => ({ student_id: sid, value: "출석" })) });
+  }
+  // 같은 모의 점수를 시험 회차로도(평가·리포트 차수·커트라인·모의 경보는 시험 회차 표 eval_rounds 를 읽는다 — 짜임 문서 3절). 회차 날 = 지난 토요일, 칸 = 기록표처럼 수학 100 · 과학 120(수업 칸 점수 40·30 만점을 같은 비율로 늘림 — 환산은 원점수로 셈)
+  for (const [xi] of past.entries()) {
+    const r = await c("evalRoundSave", { term_id: term, on_date: ymd(sat(xi - past.length)), parts: [{ label: "수학", category: "수학", max_score: 100 }, { label: "과학", category: "과학", max_score: 120 }] });
+    const ps = r.parts as J[];
+    await c("evalScoresPaste", { term_id: term, round_id: r.id, rows: cls.flatMap((k, ci) => stu[k].map((sid, j) => ({ student_id: sid, scores: { [ps[0].id]: drop(xi, ci, j, 30 - ci * 3 - j * 4) * 2.5, [ps[1].id]: (25 - ci * 2 - j * 3) * 4 } }))) });
   }
   // 진도 주차(수학·과학 하나씩 — 찾기 시험 4-1 cl-plan: 주차가 없어 진도 표가 그려지지 않던 것)
   for (const category of ["수학", "과학"]) await c("weekSave", { term_id: term, category, label: "가상 1주차" });

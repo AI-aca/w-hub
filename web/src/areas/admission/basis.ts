@@ -9,7 +9,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { admGo } from "../../shared/core/route";
 import { errMsg, ymdhm } from "../../shared/ui/ui";
-import type { App } from "../../shell/app";
+import { type App, centersOf } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { D, L, label, sch, type Stage, STAGE_KO, TERM_UP } from "./state";
 import { openStudent, studentTabs } from "./student";
@@ -18,6 +18,7 @@ import { md } from "./essayside";
 import "./iq.css";
 import { admCrumb } from "./crumb";
 import { admSchoolText } from "../../shared/ui/adm_school";
+import { dgHead, dgStu, noPicDeep } from "./dgframe";
 
 interface Card { title: string; quote: unknown[]; max?: number; score?: number; desc?: string }
 interface BasisResp {
@@ -25,7 +26,7 @@ interface BasisResp {
   basis: { id: number; engine: string; stage: Stage; total: number | null; missing_terms: boolean; created_at: string; report: string; cards: Card[]; missing: string[]; recomputed: boolean } | null;
 }
 /** 결과 고르기 한 줄의 이름: 날짜 · 반영 학기 · 점수 · 어디서 채점 */
-const optLabel = (x: BasisResp["list"][number]) => `${ymdhm(x.created_at)} · ${x.engine === "sci" ? "옮겨 온 채점 결과" : TERM_UP[x.stage] ?? x.stage} · ${x.total ?? "-"}점${x.missing_terms ? " 🚨" : ""}`;
+const optLabel = (x: BasisResp["list"][number]) => `${ymdhm(x.created_at)} · ${x.engine === "sci" ? "옮겨 온 채점 결과" : TERM_UP[x.stage] ?? x.stage} · ${x.total ?? "-"}점${x.missing_terms ? " · 성적 누락" : ""}`;
 // key = 지금 보는(불러오는) 학생|진단 열쇠. 바뀌면 앞 요청을 기다리지 않고 바로 부르고, 늦게 온 앞 응답은 버린다(검수 Es150 — 예전에는 표시 하나로 앞 요청이 끝날 때까지 막힘)
 export const newBasis = () => ({ key: "", data: null as BasisResp | null, err: "" });
 export type BasisState = ReturnType<typeof newBasis>;
@@ -35,7 +36,7 @@ const BASE = newBasis();
 async function loadBasis(app: App, sid: string, id: number, st: BasisState): Promise<void> {
   const key = `${sid}|${id}`;
   Object.assign(st, { key, data: null, err: "" }); // 앞 학생 자료를 새 학생 이름 아래 보이지 않게
-  try { const d = await api<BasisResp>("admSciBasis", { student_id: sid, diagnosis_id: id || undefined }); if (st.key === key) { st.data = d; st.err = ""; } } catch (e) { if (st.key === key) { st.data = null; st.err = errMsg(e); } }
+  try { const d = noPicDeep(await api<BasisResp>("admSciBasis", { student_id: sid, diagnosis_id: id || undefined })); if (st.key === key) { st.data = d; st.err = ""; } } catch (e) { if (st.key === key) { st.data = null; st.err = errMsg(e); } }
   app.redraw();
 }
 
@@ -64,7 +65,7 @@ export function basisBody(app: App, sid: string, id: number, pick: (id: string) 
   // 머리 '지원:' = 과학고 지원학교 + 영재학교(영재학교만 지원해도 '영재 ○○', 항목 116 — 원본은 과학고 칸 하나뿐이었음)
   const row = L.data?.rows.find((r) => r.student_id === sid && r.track_status === "active");
   const b = d.basis, target = admSchoolText(row?.target_school, row?.gifted_school);
-  const old = b.engine === "sci";
+  const old = b.engine === "sci", cn = centersOf(app).find((c) => c.id === s?.center_id)?.name ?? "";
   return box(html`
     <p class="note" style="margin:0 0 8px">${old ? "옮겨 온 채점 결과입니다(읽기만)." : html`${STAGE_KO[b.stage] ?? b.stage} 생기부로 진단한 결과입니다(읽기만).`}
       진단이 여러 번이면 아래에서 고릅니다.</p>
@@ -73,26 +74,26 @@ export function basisBody(app: App, sid: string, id: number, pick: (id: string) 
       ${d.list.map((x) => html`<option value=${String(x.id)} ?selected=${x.id === b.id}>${optLabel(x)}</option>`)}</select></div>` : nothing}
     ${b.missing.length || b.recomputed ? html`<div class="callout al-in" role="status">${b.missing.map((m) => html`<div>${m}</div>`)}${b.recomputed
       ? html`<div>이 결과에는 항목별 점수가 저장돼 있지 않아(옮겨 온 결과) 저장된 근거로 같은 반영 학기 계산을 다시 돌린 점수를 보여 줍니다.</div>` : nothing}</div>` : nothing}
-    <div class="card" style="margin-bottom:12px" aria-label="진단 요약"><div class="cb" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
-      <div style="flex:1;min-width:220px"><h3 style="margin:0 0 4px;font-size:14px">${s ? label(s) : ""} 학생 (${s ? sch(s.school_name) || "학교 미입력" : ""} / 지원: ${target || "미정"})</h3>
-        <span class="note">평가일시: ${ymdhm(b.created_at)}</span> <span class="chip">${old ? "옮겨 온 채점 결과" : `반영 학기 ${TERM_UP[b.stage] ?? b.stage}`}</span></div>
-      <div style="text-align:right"><b style="font-size:22px;color:var(--accent)">${b.total ?? 0}점${b.missing_terms ? " 🚨" : ""}</b>
-        ${b.missing_terms ? html`<div class="note">🚨 성적이 빠진 학기를 만점으로 본 점수입니다</div>` : nothing}</div>
-    </div></div>
-    <div class="card" style="margin-bottom:12px" aria-label="AI 종합 평가 리포트"><div class="ch"><h3>${old ? "AI 종합 평가 리포트" : "종합 평가(영역 점수·종합 의견)"}</h3></div>
-      <div class="cb bs-rep">${b.report.trim() ? b.report.split(/^\s*-{3,}\s*$/m).map((part, i) => html`${i ? html`<hr>` : nothing}${md(part)}`) : html`<span class="note">분석 리포트가 존재하지 않습니다.</span>`}</div></div>
-    <div class="card" aria-label="30개 세부 항목별 채점 주요 근거"><div class="ch"><h3>30개 세부 항목별 채점 주요 근거</h3></div>
-      <div class="cb">${b.cards.length ? html`<div class="bs-grid">${b.cards.map((c) => card(c, !!d.admin))}</div>` : html`<div class="empty">근거 자료를 읽지 못했습니다.</div>`}</div></div>
+    <div class="dg"><section class="dg-page">${dgHead(app, "점수 근거", s?.center_id ?? null, cn)}
+      <div class="bs-sum" aria-label="진단 요약">${dgStu(s ? label(s) : "", [[s ? sch(s.school_name) || "학교 미입력" : ""], ...(cn ? [[cn] as [string]] : []), [`지원: ${target || "미정"}`],
+        [`평가일시 ${ymdhm(b.created_at)}`], [old ? "옮겨 온 채점 결과" : `반영 학기 ${TERM_UP[b.stage] ?? b.stage}`, true]])}
+        <div class="bs-tot"><b>${b.total ?? 0}점</b>${b.missing_terms ? html` <span class="chip bad">성적 누락</span>` : nothing}
+          ${b.missing_terms ? html`<div class="note">성적이 빠진 학기를 만점으로 본 점수입니다</div>` : nothing}</div></div>
+      <section aria-label="AI 종합 평가 리포트"><h3 class="dg-sec">${old ? "AI 종합 평가 리포트" : "종합 평가(영역 점수·종합 의견)"}</h3>
+        <div class="bs-rep">${b.report.trim() ? b.report.split(/^\s*-{3,}\s*$/m).map((part, i) => html`${i ? html`<hr>` : nothing}${md(part)}`) : html`<span class="note">분석 리포트가 존재하지 않습니다.</span>`}</div></section>
+      <section aria-label="30개 세부 항목별 채점 주요 근거"><h3 class="dg-sec">30개 세부 항목별 채점 주요 근거</h3>
+        ${b.cards.length ? html`<div class="bs-grid">${b.cards.map((c) => card(c, !!d.admin))}</div>` : html`<div class="empty">근거 자료를 읽지 못했습니다.</div>`}</section>
+    </section></div>
   `);
 }
 
-/** 원본 renderScoreBasisCards 와 같은 짜임: '학기]'·'학년]' 줄은 ▶ 머리줄, 그 밑이 비면 '- 기재 내용 없음 -' */
+/** 원본 renderScoreBasisCards 와 같은 짜임: '학기]'·'학년]' 줄은 굵은 머리줄(그림 글자 ▶ 없이), 그 밑이 비면 '- 기재 내용 없음 -' */
 function card(c: Card, admin: boolean): TemplateResult {
   const qs = Array.isArray(c.quote) ? c.quote.map((q) => String(q)) : [];
   const head = (q: string) => q.includes("학기]") || q.includes("학년]");
   return html`<div class="bs-card"><h4>${c.title}<span class="sp"></span>${admin ? html`<span class="chip info">${c.score} / ${c.max} 점</span>` : nothing}</h4>
     ${admin && c.desc ? html`<div class="bs-desc">${c.desc}</div>` : nothing}
-    ${qs.length ? html`<ul>${qs.map((q, i) => (head(q) ? html`<li style="list-style:none;margin:8px 0 0 -18px;font-weight:700">▶ ${q}</li>
+    ${qs.length ? html`<ul>${qs.map((q, i) => (head(q) ? html`<li style="list-style:none;margin:8px 0 0 -18px;font-weight:700">${q}</li>
         ${i + 1 >= qs.length || head(qs[i + 1]) ? html`<li class="note" style="list-style:none;margin-left:-4px">- 기재 내용 없음 -</li>` : nothing}` : html`<li>${q}</li>`))}</ul>`
       : html`<span class="note">- 기재 내용 없음 -</span>`}</div>`;
 }

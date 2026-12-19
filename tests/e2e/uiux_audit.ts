@@ -149,7 +149,8 @@ export async function audit(page: Page, wide = false): Promise<{ findings: Findi
     }
     // 11. (6-2 ②) 왼쪽에는 화면 목록·옆 건 명단만: 조건 칸(select·input)이 있으면 위반. 예외 둘: 한 건을 연 화면의 명단 찾기 칸 [data-find],
     //     메뉴 전체에 걸치는 고르기를 두는 왼쪽 위 칸 .mtop(뼈대 확정 2절 — 입시 네 메뉴의 '입시 학년도'·끝낸 학생 보기, 항목 117)
-    for (const el of document.querySelectorAll(".side select, .side input:not([type=hidden])")) if (vis(el) && !el.hasAttribute("data-find") && !el.closest(".mtop")) add("왼쪽_조건칸", el, nameOf(el));
+    //     + 한 건을 연 화면의 명단 상태 고르기 하나(.stu-flt > select[data-roster] — 목록이 거름을 넘긴 때만, 원장님 의견 12-19 · 총괄 msg_5d312433e36a)
+    for (const el of document.querySelectorAll(".side select, .side input:not([type=hidden])")) if (vis(el) && !el.hasAttribute("data-find") && !el.closest(".mtop") && !el.matches(".stu-flt > select[data-roster]")) add("왼쪽_조건칸", el, nameOf(el));
     // 12. (6-2 ②) 왼쪽과 본문에 같은 항목(목록 표의 첫 칸 글)이 셋 넘게 겹치면 같은 명단을 두 번 보인 것
     {
       const sideT = new Set([...document.querySelectorAll(".side a.item .tx")].filter(vis).map(text).filter((t) => t.length > 1));
@@ -213,18 +214,16 @@ export async function audit(page: Page, wide = false): Promise<{ findings: Findi
         for (const w of words) add("영어_낱말", el, w, text(el));
       }
     }
-    // 16. (3장 3번, 12-11) 머리 규칙: 왼쪽 화면 목록이 있는 화면은 제목(h1) = 켜진 화면 이름, 경로 = 위 메뉴 이름(묶음이 있으면 '위 메뉴 › 묶음').
+    // 16. (3장 3번, 12-11 · 4-11 로 바뀜) 머리 규칙: 왼쪽 화면 목록이 있는 화면은 제목(h1) = 켜진 화면 이름, 경로 글 없음.
     //     한 건을 연 화면(왼쪽 맨 위 '목록으로' 줄 .s1)은 빼고 본다. 메뉴 전체 고르기 위 칸(.s1.mtop, screenNav)은 한 건 화면이 아니다. 예외 없이 0건(STRICT).
     {
       const on = document.querySelector(".side a.item.nav.on .tx");
       const h1 = document.querySelector(".head h1");
       if (on && h1 && !document.querySelector(".side .s1:not(.mtop)")) {
         if (text(h1) !== text(on)) add("머리_제목", h1, "h1 ≠ 켜진 화면", `${text(h1)} / ${text(on)}`);
-        const menu = text(document.querySelector(".top .menu a.on") ?? document.body).trim();
-        const crumb = text(document.querySelector(".head .crumb") ?? document.body);
-        // 일하는 줄이 하나뿐이고 그 이름이 위 메뉴 이름과 같은 메뉴(입시 › 자소서 › 줄 '자소서')만 경로 = 켜진 줄 이름을 허용
-        const one = crumb === menu && text(on) === menu && document.querySelectorAll(".side .snav .s2 a.item.nav").length === 1;
-        if (!document.querySelector(".head .crumb") || !(crumb === menu || crumb.startsWith(`${menu} › `)) || (crumb.includes(text(on)) && !one)) add("머리_경로", h1, "경로 ≠ 위 메뉴(› 묶음)", crumb);
+        // 경로 글(화면_기준 3장 3번 · 4-11 로 바뀜, 총괄 결정 12-19 — 되풀이 B): 왼쪽 화면 목록이 있는 화면에는 경로 글을 두지 않는다(위 띠 · 왼쪽 목록이 자리를 알림)
+        const crumb = document.querySelector(".head .crumb");
+        if (crumb && vis(crumb)) add("머리_경로", h1, "왼쪽 목록이 있는 화면에 경로 글", text(crumb));
       }
     }
     // 17. (3장 3번·4장 4번, 미리 훑기 ⑦) 주 단추(.btn.pri)는 한 화면에 하나까지 — 열린 창(dialog) 안은 따로 본다. 예외 없이 0건(STRICT).

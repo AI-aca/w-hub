@@ -4,7 +4,8 @@
 // 두 보기는 본문 맨 위의 작은 고르기(생기부 진단 · 점수 근거)로 오간다. 학생 권한이 없는 입시 계정은 예전 입시 학생 화면(student.ts studentMain)을 그대로 쓴다.
 import { html } from "lit-html";
 import { go } from "../../shared/core/route";
-import { stuSlot, type StuItem, type StuPart } from "../../shell/stuslot";
+import { type StuItem, type StuList, type StuPart, stuSlot } from "../../shell/stuslot";
+import { byChip, type QChip } from "../../shared/ui/qchips";
 import { accessOf, type App } from "../../shell/app";
 import { basisBody } from "./basis";
 import { recordPart } from "./student";
@@ -15,10 +16,25 @@ export { studentMain } from "./student"; // 학생 권한이 없는 입시 계�
 
 /** 입시 목록 화면이 그릴 때 건다: 이 목록에서 학생을 열면 그 학생 화면의 왼쪽 명단 = 지금 이 목록(뼈대 확정 3절 — 처음 연 목록 그대로, 같은 학생은 한 줄).
  *  학생 권한의 센터 밖 학생은 학생 화면(studentGet 403)이 아니라 예전 입시 학생 화면으로 연다 — 목록 줄이 센터를 알고 있으니 여기서 적어 둔다(#193 검수 2) */
-export function offerList(app: App, rows: () => (StuItem & { center: number | null })[]): void {
+/*  거름(opt, 총괄 msg_73a5e0d0250f 1 · msg_8729fa154250): 명단 = 목록에서 고른 칩까지 건 학생, cond = 목록의 거름 한 줄, all = 칩·검색 등을 뺀 그 목록(학년도·센터·보기만),
+ *  학생마다 걸리는 칩 열쇠(tags)와 칩 이름 — 왼쪽 명단의 상태 고르기·[전체 보기]가 쓴다. 명단에서 바꾼 거름은 명단에만(목록의 L 은 건드리지 않음) */
+type Item = StuItem & { center: number | null };
+export function offerList<R>(app: App, rows: () => R[], item: (r: R) => Item, opt?: () => { all: R[]; chips: QChip<R>[]; on: string; cond: string }): void {
   const ids = accessOf(app, "students")?.center_ids;
-  if (ids) for (const r of rows()) if (r.center == null || !ids.includes(r.center)) stuSlot.away.add(r.id);
-  stuSlot.list = () => rows().filter((r, i, a) => a.findIndex((x) => x.id === r.id) === i).map(({ center: _c, ...x }) => x);
+  if (ids) for (const r of rows()) { const c = item(r).center; if (c == null || !ids.includes(c)) stuSlot.away.add(item(r).id); }
+  const one = (xs: R[], chips: QChip<R>[] = []): StuItem[] => {
+    const m = new Map<string, StuItem>(); // 같은 학생은 한 줄(학년도 '전체'의 여러 줄) — 걸리는 칩은 합친다
+    for (const r of xs) {
+      const { center: _c, ...x } = item(r), tags = chips.filter((c) => c.test(r)).map((c) => c.key), had = m.get(x.id);
+      if (had) had.tags = [...new Set([...(had.tags ?? []), ...tags])]; else m.set(x.id, chips.length ? { ...x, tags } : x);
+    }
+    return [...m.values()];
+  };
+  stuSlot.list = () => {
+    if (!opt) return one(rows());
+    const o = opt(), chips = o.chips;
+    return Object.assign(one(byChip(rows(), chips, o.on)), { cond: o.cond, all: one(o.all, chips), tags: chips.map((c) => ({ key: c.key, label: c.label })) }) as StuList;
+  };
 }
 
 /** 생기부 진단 ↔ 점수 근거(작업공간 A 만) */
