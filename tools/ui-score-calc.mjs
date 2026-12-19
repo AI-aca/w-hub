@@ -214,7 +214,14 @@ export function scoreScreen(name, p, judge = {}, kind = "") {
   if (!p.small.length) T += 5; else add("T", `${RULE.FONT_MIN}px 이하 글자 ${p.small.length}곳`, p.small.map((x) => `${x.sel} ${x.px}px`));
   // ── 총괄 12-19 판정(msg_8c8199749c6c) 흠을 기계로(측정 tests/e2e/ui_probe2.ts, 규칙바꾼기록 §10). 점수에서 뺀 곳: A 꼴 · B 되풀이 · C 헷갈림 · D 맞춤 · F 빈 곳·굴림
   const narrow = p.w <= 767;
-  for (const x of p.vLines ?? []) { D -= 3; add("D", `위아래 띠의 세로 금이 다름(H1): 맞지 않는 금 ${x.miss.join("·")}px`, [`위 ${x.up}: ${x.upEdges.join("·")}`, `아래 ${x.down}: ${x.downEdges.join("·")}`]); }
+  // H1(총괄 결정 msg_8957def742e7 — 규칙바꾼기록 §18): 모음 화면(홈)은 "위아래 줄의 금이 같음" 대신 "모든 줄의 칸 금이 12칸 바탕 금(사이 16px) 위" — 바탕 = 가장 넓은 맨 바깥 격자. 허용 2px 그대로
+  const g12 = kind === "모음" && p.grid12?.length ? p.grid12 : null;
+  if (g12) {
+    const base = g12.reduce((a, b) => (b.right - b.left > a.right - a.left ? b : a)), c = (base.right - base.left - 11 * 16) / 12;
+    const lines = Array.from({ length: 13 }, (_, k) => [base.left + k * (c + 16), base.left + k * (c + 16) - 16]).flat();
+    for (const b of g12) { const miss = b.edges.filter((v) => !lines.some((w) => Math.abs(v - w) <= 2)); if (miss.length) { D -= 3; add("D", `줄의 칸 금이 12칸 바탕 금 위가 아님(H1): ${miss.join("·")}px`, [`${b.sel}: ${b.edges.join("·")}`, `바탕 ${base.left}~${base.right} 칸 ${Math.round(c * 10) / 10}px`]); } }
+  }
+  for (const x of g12 ? [] : p.vLines ?? []) { D -= 3; add("D", `위아래 띠의 세로 금이 다름(H1): 맞지 않는 금 ${x.miss.join("·")}px`, [`위 ${x.up}: ${x.upEdges.join("·")}`, `아래 ${x.down}: ${x.downEdges.join("·")}`]); }
   for (const x of p.rowEdges ?? []) { D -= 3; add("D", `한 줄로 놓인 칸들의 ${x.what}이 다름(H2·H3)`, [x.sel, ...x.list]); }
   for (const x of p.cardSets ?? []) { A = Math.max(0, A - 2); add("A", `나란한 카드(${x.cls})의 속 꼴이 다름(H4)`, [x.sel, ...x.sigs]); }
   for (const x of p.moreAll ?? []) { B = Math.max(0, B - 3); add("B", `줄이 다 보이는데 '모두 보기'가 있음(H7 — 머리 ${x.n} = 보이는 줄 ${x.li})`, [x.sel]); }

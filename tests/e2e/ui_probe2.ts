@@ -92,6 +92,8 @@ export function uiProbe2(): Probe2Out {
     return [...new Set(e)].sort((a, b) => a - b);
   };
   const bands = grids.filter((g) => !grids.some((o) => o !== g && o.contains(g))).map((g) => ({ g, r: R(g), e: edgesOf(g) })).filter((b) => b.e.length >= 6);
+  // H1 12칸 바탕 눈금(총괄 결정 msg_8957def742e7 — 모음 화면): 맨 바깥 격자(칸 둘 이상)마다 칸 금. 계산 쪽이 가장 넓은 띠로 12칸(사이 16px) 금을 만들고 모든 금이 그 위인지 봄
+  const grid12 = grids.filter((g) => !grids.some((o) => o !== g && o.contains(g))).map((g) => ({ sel: sel(g), left: r0(R(g).left), right: r0(R(g).right), edges: edgesOf(g) })).filter((b) => b.edges.length >= 4);
   const vLines: unknown[] = [];
   for (const a of bands) for (const b of bands) {
     if (a === b || b.r.top < a.r.bottom || b.r.top - a.r.bottom > 120 || Math.abs(a.r.left - b.r.left) > 2 || Math.abs(a.r.right - b.r.right) > 2) continue;
@@ -327,7 +329,7 @@ export function uiProbe2(): Probe2Out {
   const mnav = document.querySelector("header.top nav.menu");
   const topOrder = mnav ? [...mnav.querySelectorAll("a")].filter(vis).map((e, i) => ({ i, text: words(e), left: r0(R(e).left - R(mnav).left + mnav.scrollLeft), right: r0(R(e).right - R(mnav).left + mnav.scrollLeft), adm: e.classList.contains("madm"), grp: !!e.closest(".mgrp") || e.classList.contains("mfold") })) : null;
   return { actWords, actAlone, rowEdges, vLines, cardSets, moreAll, menuHit, headInfo, stuck, selEdge, emptyCols, selLooks, tableRoll, stickNotFirst, headFloat, condSum, loading, topBars, sideTitle,
-    hideRoom, barNoPct, firstTask, stackGaps, rightShort, stickArea, inputLate, cardRows, boxOver, sideRows, topOrder, pressLook, narrowHidden, rowHeights, groupSlide, iconDup, properNum, condNoValue };
+    hideRoom, barNoPct, firstTask, stackGaps, rightShort, stickArea, inputLate, cardRows, boxOver, sideRows, topOrder, pressLook, narrowHidden, rowHeights, groupSlide, iconDup, properNum, condNoValue, grid12 };
 }
 
 /** 붙은 머리 사이 틈(총괄 판정 msg_61bd3f17c784 2): 본문을 끝까지 굴린 상태에서 부른다(ui_score.spec — 끝 사진 찍을 때).
