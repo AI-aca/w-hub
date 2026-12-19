@@ -1,7 +1,7 @@
 // 실전특강 수강 바뀐 내역(반 이동 W2반 → W3반 등) — 남기기와 읽기를 이 한 곳에서 한다.
 // 저장은 기존 변경 기록 표(core.audit_log, lib/audit.ts)에 영역 'class' 로 남긴다(새 표를 만들지 않음).
 //   action 이름은 그대로 둔다: '수강생 추가'(수강 추가) · '수강생 저장'(반 화면 한 학생 저장) — lib/student_tracks.ts 의 '처음 알려진 해'가 '수강생 저장'을 읽는다.
-//   무엇을 했는지는 detail.what(수강 추가 · 반 이동 · 수강 빼기 · 다시 수강 · 수강생 저장)에 쓴다.
+//   무엇을 했는지는 detail.what(수강 추가 · 반 이동 · 수강 빼기 · 다시 수강 · 수강생 저장 · 휴회 · 복귀 — 뒤 둘은 areas/class/moves.ts)에 쓴다.
 //   detail: { what, course_id, course(그때 과정 이름), student_id, changes: { 칸 이름: [전, 후] } } — 반 이름은 그때의 이름(뒤에 반 이름이 바뀌어도 읽히게).
 // 읽기: 학생 한 명(students 영역 studentGet 의 바뀐 내역)과 과정 하나(rosterHistory). 사람은 이메일이 아니라 계정 이름으로 준다.
 // 이 변경 전에 남은 기록(무엇에서 무엇으로가 없는 '수강생 저장'·여러 명을 한 줄로 남긴 '수강생 추가')은 changes 가 없어 읽기에서 뺀다.
@@ -9,8 +9,8 @@ import type { Tx } from "./db.ts";
 import { log } from "./audit.ts";
 
 export const ENROLL_ACTIONS = ["수강생 추가", "수강생 저장"];
-export const STATUS_KO: Record<string, string> = { active: "수강 중", left: "빠짐" };
-export type EnrollWhat = "수강 추가" | "반 이동" | "수강 빼기" | "다시 수강" | "수강생 저장";
+export const STATUS_KO: Record<string, string> = { active: "수강 중", left: "빠짐", paused: "휴회" };
+export type EnrollWhat = "수강 추가" | "반 이동" | "수강 빼기" | "다시 수강" | "수강생 저장" | "휴회" | "복귀";
 
 export async function enrollLog(
   tx: Tx, email: string, ws: string,

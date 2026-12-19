@@ -129,18 +129,9 @@ export async function termPre(tx: Tx, t: { id: number; course_id: number }) {
 }
 export type TermPre = Awaited<ReturnType<typeof termPre>>;
 
-/** 반 하나의 평가. upto: 이 날짜까지의 기록·시험만(집중관리·리포트 n차 기준), 없으면 전체.
- *  on: 기준일(반 명단 = 그 날 그 반 학생, 6절). 없으면 upto 가 오늘 전이면 upto, 아니면 오늘.
- *  pre: 같은 학기의 termPre 를 이미 읽었으면 넘긴다(반마다 다시 읽지 않게 — 결과는 같음). */
-export async function evalData(tx: Tx, termId: number, courseId: number, classId: number, o: { upto?: string; on?: string; pre?: TermPre } = {}) {
-  const [k] = await tx`select id from class.classes where id = ${classId} and course_id = ${courseId}`;
-  if (!k) fail("이 과정의 반이 아닙니다.");
-  const P = o.pre ?? await termPre(tx, { id: termId, course_id: courseId });
-  const W = P.world, tr = W.track, today = todayKST();
-  const upto = o.upto ?? "9999-12-31";
-  const on = o.on ?? (o.upto && o.upto < today ? o.upto : today);
-  const students = W.enr.filter((e) => tr.classOn(e.student_id as string, on) === classId)
-    .sort((a, b) => String(a.name).localeCompare(String(b.name), "ko") || Number(a.name_no) - Number(b.name_no));
+/** 학생 몇 명의 평가(학기 전체 기록 — 반과 무관, 6절). upto: 이 날짜까지의 기록·시험만. 반 평가(evalData)·주간 기록 항목별 학기 점수(week.ts)가 같이 쓴다. */
+export function evalOf(P: TermPre, students: readonly Record<string, unknown>[], upto = "9999-12-31") {
+  const W = P.world, tr = W.track;
   const sessions = P.sessions.filter((s) => s.on_date <= upto), sIds = new Set(sessions.map((s) => s.id));
   const idSet = new Set(students.map((s) => s.student_id as string));
   const records = P.records.filter((x) => x.hc && idSet.has(x.student_id as string) && sIds.has(x.session_id as number));
@@ -153,7 +144,7 @@ export async function evalData(tx: Tx, termId: number, courseId: number, classId
   }
   const subjectsOf = (sid: string) => [...new Set(tr.classesOf(sid).flatMap((c) => [...(subs.get(c) ?? [])]))];
   const r = W.rules;
-  const out = evaluate({
+  return evaluate({
     rules: { weights: r.weights, hw_scale: r.hw_scale, note_penalty: Number(r.note_penalty), cat_weights: r.cat_weights ?? { 수학: 60, 과학: 40 },
       mock_mode: r.mock_mode ?? "avg", act_mode: r.act_mode ?? "grade", test_mode: r.test_mode ?? "review" },
     subjects: W.subjects, sessions,
@@ -162,6 +153,22 @@ export async function evalData(tx: Tx, termId: number, courseId: number, classId
     exam: { rounds: W.rounds.filter((x) => x.date <= upto).map((x) => x.round), of: W.ofEval },
     subjectsOf,
   });
+}
+
+/** 반 하나의 평가. upto: 이 날짜까지의 기록·시험만(집중관리·리포트 n차 기준), 없으면 전체.
+ *  on: 기준일(반 명단 = 그 날 그 반 학생, 6절). 없으면 upto 가 오늘 전이면 upto, 아니면 오늘.
+ *  pre: 같은 학기의 termPre 를 이미 읽었으면 넘긴다(반마다 다시 읽지 않게 — 결과는 같음). */
+export async function evalData(tx: Tx, termId: number, courseId: number, classId: number, o: { upto?: string; on?: string; pre?: TermPre } = {}) {
+  const [k] = await tx`select id from class.classes where id = ${classId} and course_id = ${courseId}`;
+  if (!k) fail("이 과정의 반이 아닙니다.");
+  const P = o.pre ?? await termPre(tx, { id: termId, course_id: courseId });
+  const W = P.world, tr = W.track, today = todayKST();
+  const upto = o.upto ?? "9999-12-31";
+  const on = o.on ?? (o.upto && o.upto < today ? o.upto : today);
+  const students = W.enr.filter((e) => tr.classOn(e.student_id as string, on) === classId)
+    .sort((a, b) => String(a.name).localeCompare(String(b.name), "ko") || Number(a.name_no) - Number(b.name_no));
+  const r = W.rules;
+  const out = evalOf(P, students, upto);
   const hopes = new Map(students.map((s) => [s.student_id as string, { hope1: String(s.hope1 ?? ""), hope2: String(s.hope2 ?? "") }]));
   // 커트라인·1지망 판단: 학생마다 모의 종합 최근 3회(커트라인이 있는 회차)와 학교별 안전선 비교
   for (const row of out.rows) {

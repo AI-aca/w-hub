@@ -3,18 +3,35 @@
 //   반이 바뀌는 줄: 입반·승급·하락·기타·새학기(to_class = 그날부터의 반). 휴회·복귀 줄은 반을 바꾸지 않고 휴회 여부만 바꾼다.
 //   그날까지 반이 바뀐 줄이 없으면: 이력이 있으면 첫 줄의 from_class(입반이면 null = 아직 반에 없음), 이력이 없으면 지금 반.
 //   그만둠(left)은 어느 날에도 반 명단에 넣지 않는다(지금과 같음).
+//   바로잡음(0040): 바로 앞 반 바뀜 줄이 잘못이었다는 줄. 그 줄과 바로잡음 줄을 둘 다 없던 것으로 본다(잘못 옮긴 동안에도 옛 반) — liveMoves.
 import type { Tx } from "./db.ts";
 
 export interface Enr { student_id: string; class_id: number | null; status: string }
 export interface MoveRow { id: number; student_id: string; on_date: string; from_class: number | null; to_class: number | null; kind: string; note: string; by: string; at: string; ver: number }
-export const MOVE_KINDS = ["입반", "승급", "하락", "기타", "휴회", "복귀", "새학기"] as const;
+export const MOVE_KINDS = ["입반", "승급", "하락", "기타", "휴회", "복귀", "새학기", "바로잡음"] as const;
 const PAUSE = new Set(["휴회", "복귀"]);
 const byDate = (a: MoveRow, b: MoveRow) => a.on_date.localeCompare(b.on_date) || a.id - b.id;
+
+/** 바로잡음 줄 번호 → 그 줄이 바로잡은(바로 앞 반 바뀜) 줄 번호 */
+export function fixesOf(moves: MoveRow[]): Map<number, number> {
+  const out = new Map<number, number>();
+  let prev: MoveRow | null = null;
+  for (const m of moves.filter((x) => !PAUSE.has(x.kind)).sort(byDate)) {
+    if (m.kind === "바로잡음" && prev) out.set(m.id, prev.id);
+    prev = m;
+  }
+  return out;
+}
+/** 바로잡음 줄과 그 줄이 바로잡은 줄을 뺀 이력(날짜별 반·옮겨 온 표시·지나간 반 셈에 씀) */
+export function liveMoves(moves: MoveRow[]): MoveRow[] {
+  const f = fixesOf(moves), gone = new Set([...f.keys(), ...f.values()]);
+  return gone.size ? moves.filter((m) => !gone.has(m.id)) : moves;
+}
 
 /** 그날의 반(없으면 null). moves = 그 학생 줄(차례 상관없음) */
 export function classOn(e: Enr, moves: MoveRow[], date: string): number | null {
   if (e.status === "left") return null;
-  const cm = moves.filter((m) => !PAUSE.has(m.kind)).sort(byDate);
+  const cm = liveMoves(moves).filter((m) => !PAUSE.has(m.kind)).sort(byDate);
   if (!cm.length) return e.class_id;
   let cur: number | null = cm[0].from_class;
   for (const m of cm) { if (m.on_date > date) break; cur = m.to_class; }
@@ -32,7 +49,7 @@ export function pausedOn(e: Enr, moves: MoveRow[], date: string): boolean {
 
 /** 그 반에 처음 들어온 날(그날 반 기준, 마지막으로 이 반이 된 반 바뀜 줄). 학기 처음부터면 null */
 export function joinedOn(moves: MoveRow[], classId: number, date: string): MoveRow | null {
-  const cm = moves.filter((m) => !PAUSE.has(m.kind) && m.on_date <= date).sort(byDate);
+  const cm = liveMoves(moves).filter((m) => !PAUSE.has(m.kind) && m.on_date <= date).sort(byDate);
   const last = cm.at(-1);
   return last && last.to_class === classId && last.from_class != null && last.from_class !== classId && last.kind !== "입반" ? last : null;
 }

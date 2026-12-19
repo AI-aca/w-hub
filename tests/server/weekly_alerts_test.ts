@@ -5,7 +5,7 @@ import { cause, windowsOf } from "../../supabase/functions/api/lib/weekly_focus.
 
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 const day = (n: number) => `2026-09-${String(n).padStart(2, "0")}`;
-// 1주 = 토요일 한 회차, 5주. 시험은 따로(class.eval_rounds) — 시험 1회 = 2주차 날, 2회 = 4주차 날.
+// 1주 = 토요일 한 회차, 5주. 시험 = 학기에 이은 모의고사(class.term_mocks) — 시험 1회 = 2주차 날, 2회 = 4주차 날.
 const sessions = [1, 2, 3, 4, 5].map((n) => ({ id: n, on_date: new Date(Date.UTC(2026, 8, 7 * n - 2)).toISOString().slice(0, 10), start_t: "18:30", week_label: `${n}주차` }));
 const cells = sessions.map((s) => ({ session_id: s.id, class_id: 1, subject_id: 10, staff_id: "t1" }));
 const R = (sid: number, st: string, f: Partial<ARec>): ARec => ({ session_id: sid, class_id: 1, student_id: st, att: null, hw: null, nt: null, ...f });

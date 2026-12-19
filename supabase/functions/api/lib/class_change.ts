@@ -96,7 +96,7 @@ export const TARGET_KO: Record<Target, string> = {
 export const KIND_KO: Record<Kind, string> = { edit: "고침", paste: "붙여넣기", add: "추가", delete: "삭제", undo: "되돌리기", bulk: "한꺼번에 만들기", order: "순서 바꿈" };
 const CELL_F = { subject_id: "과목", staff_id: "강사", note: "메모", "": "칸" };
 export const FIELD_KO: Partial<Record<Target, Record<string, string>>> = {
-  record: { att: "출결", book: "교재", beh: "태도 지적", nt: "노트 미흡", hw: "과제", act: "발표", test: "테스트", mock: `${EV} 원점수` },
+  record: { att: "출결", book: "교재", beh: "태도 지적", nt: "노트 미흡", hw: "과제", act: "발표", test: "테스트", mock: `${EV} 원점수`, act_g: "적극성" },
   slot: { weekday: "요일", start_t: "시작", end_t: "끝", "": "시간대" },
   slot_cell: CELL_F, session_cell: CELL_F,
   session: { on_date: "날짜", start_t: "시작", end_t: "끝", kind: "구분", week_label: "주차 이름", note: "메모", important: "중요", mock: `${EV} 회차`, "": "회차" },
@@ -104,7 +104,7 @@ export const FIELD_KO: Partial<Record<Target, Record<string, string>>> = {
   roster: { class_id: "반", status: "수강 상태", alg: "반편성 대수", geo: "반편성 기하", com: "반편성 조합", note: "메모", "": "수강" },
   course: { name: "이름", sort: "순서", active: "목록에 보이기" }, term: { name: "이름", starts_on: "시작일", ends_on: "끝일", sort: "순서", "": "학기" },
   subject: { name: "이름", category: "구분", emoji: "이모지", sort: "순서", active: "목록에 보이기", "": "과목" },
-  class: { name: "이름", short: "약어", sort: "순서", active: "목록에 보이기", homeroom_staff_id: "담임", "": "반" },
+  class: { name: "이름", short: "약어", sort: "순서", active: "목록에 보이기", homeroom_staff_id: "담임", cap: "정원", rank_grp: "석차 묶음", "": "반" },
   rules: { "*": "평가·경보 기준" }, mock_max: { max_score: "만점" }, cut: Object.fromEntries(GROUPS.map((g, i) => [`g${i}`, g])),
   hope: { hope1: "1지망", hope2: "2지망" }, report: { body: "총평" },
 };
