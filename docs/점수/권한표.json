@@ -3806,7 +3806,7 @@
     "id",
     "ver"
    ],
-   "batch": 0,
+   "batch": 7,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -3822,8 +3822,12 @@
    },
    "special": null,
    "override": null,
-   "docs": [],
-   "diffs": []
+   "docs": [
+    "docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) 원본 마스터 코드 영역(문제은행 · 시험지 관리 · 설정) = bank 관리"
+   ],
+   "diffs": [
+    "문서 docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) '원본 마스터 코드 영역(문제은행 · 시험지 관리 · 설정) = bank 관리' = 관리 · 코드 = 입력"
+   ]
   },
   {
    "action": "bankBundleSave",
@@ -3837,7 +3841,7 @@
     "values",
     "ver"
    ],
-   "batch": 0,
+   "batch": 7,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -3853,8 +3857,12 @@
    },
    "special": null,
    "override": null,
-   "docs": [],
-   "diffs": []
+   "docs": [
+    "docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) 원본 마스터 코드 영역(문제은행 · 시험지 관리 · 설정) = bank 관리"
+   ],
+   "diffs": [
+    "문서 docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) '원본 마스터 코드 영역(문제은행 · 시험지 관리 · 설정) = bank 관리' = 관리 · 코드 = 입력"
+   ]
   },
   {
    "action": "bankConfigGet",
@@ -3862,7 +3870,7 @@
    "mod": "bank/actions.ts",
    "src": "areas/bank/config.ts",
    "fields": [],
-   "batch": 0,
+   "batch": 7,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -3878,8 +3886,12 @@
    },
    "special": null,
    "override": null,
-   "docs": [],
-   "diffs": []
+   "docs": [
+    "docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) 원본 마스터 코드 영역(문제은행 · 시험지 관리 · 설정) = bank 관리"
+   ],
+   "diffs": [
+    "문서 docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) '원본 마스터 코드 영역(문제은행 · 시험지 관리 · 설정) = bank 관리' = 관리 · 코드 = 열람"
+   ]
   },
   {
    "action": "bankConfigSave",
@@ -3891,7 +3903,7 @@
     "sub_types",
     "ver"
    ],
-   "batch": 0,
+   "batch": 7,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -3907,7 +3919,9 @@
    },
    "special": null,
    "override": null,
-   "docs": [],
+   "docs": [
+    "docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) 원본 마스터 코드 영역(문제은행 · 시험지 관리 · 설정) = bank 관리"
+   ],
    "diffs": []
   },
   {
@@ -3921,7 +3935,7 @@
     "paper_id",
     "path"
    ],
-   "batch": 0,
+   "batch": 7,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -3937,8 +3951,12 @@
    },
    "special": null,
    "override": null,
-   "docs": [],
-   "diffs": []
+   "docs": [
+    "docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) 원본 마스터 코드 영역(문제은행 · 시험지 관리 · 설정) = bank 관리"
+   ],
+   "diffs": [
+    "문서 docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) '원본 마스터 코드 영역(문제은행 · 시험지 관리 · 설정) = bank 관리' = 관리 · 코드 = 입력"
+   ]
   },
   {
    "action": "bankMediaUploadUrl",
@@ -3951,7 +3969,7 @@
     "paper_id",
     "size"
    ],
-   "batch": 0,
+   "batch": 7,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -3967,8 +3985,12 @@
    },
    "special": null,
    "override": null,
-   "docs": [],
-   "diffs": []
+   "docs": [
+    "docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) 원본 마스터 코드 영역(문제은행 · 시험지 관리 · 설정) = bank 관리"
+   ],
+   "diffs": [
+    "문서 docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) '원본 마스터 코드 영역(문제은행 · 시험지 관리 · 설정) = bank 관리' = 관리 · 코드 = 입력"
+   ]
   },
   {
    "action": "bankMediaUrl",
@@ -3978,7 +4000,7 @@
    "fields": [
     "ids"
    ],
-   "batch": 0,
+   "batch": 7,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -3994,8 +4016,12 @@
    },
    "special": null,
    "override": null,
-   "docs": [],
-   "diffs": []
+   "docs": [
+    "docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) 원본 마스터 코드 영역(문제은행 · 시험지 관리 · 설정) = bank 관리"
+   ],
+   "diffs": [
+    "문서 docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) '원본 마스터 코드 영역(문제은행 · 시험지 관리 · 설정) = bank 관리' = 관리 · 코드 = 열람"
+   ]
   },
   {
    "action": "bankPaperClear",
@@ -4006,7 +4032,7 @@
     "id",
     "ver"
    ],
-   "batch": 0,
+   "batch": 7,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -4022,7 +4048,9 @@
    },
    "special": null,
    "override": null,
-   "docs": [],
+   "docs": [
+    "docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) 원본 마스터 코드 영역(문제은행 · 시험지 관리 · 설정) = bank 관리"
+   ],
    "diffs": []
   },
   {
@@ -4038,7 +4066,7 @@
     "records",
     "values"
    ],
-   "batch": 0,
+   "batch": 7,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -4054,8 +4082,12 @@
    },
    "special": null,
    "override": null,
-   "docs": [],
-   "diffs": []
+   "docs": [
+    "docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) 원본 마스터 코드 영역(문제은행 · 시험지 관리 · 설정) = bank 관리"
+   ],
+   "diffs": [
+    "문서 docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) '원본 마스터 코드 영역(문제은행 · 시험지 관리 · 설정) = bank 관리' = 관리 · 코드 = 입력"
+   ]
   },
   {
    "action": "bankPaperDelete",
@@ -4066,7 +4098,7 @@
     "id",
     "ver"
    ],
-   "batch": 0,
+   "batch": 7,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -4082,7 +4114,9 @@
    },
    "special": null,
    "override": null,
-   "docs": [],
+   "docs": [
+    "docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) 원본 마스터 코드 영역(문제은행 · 시험지 관리 · 설정) = bank 관리"
+   ],
    "diffs": []
   },
   {
@@ -4093,7 +4127,7 @@
    "fields": [
     "id"
    ],
-   "batch": 0,
+   "batch": 7,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -4109,7 +4143,9 @@
    },
    "special": null,
    "override": null,
-   "docs": [],
+   "docs": [
+    "docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) 원본 마스터 코드 영역(문제은행 · 시험지 관리 · 설정) = bank 관리"
+   ],
    "diffs": []
   },
   {
@@ -4120,7 +4156,7 @@
    "fields": [
     "deleted"
    ],
-   "batch": 0,
+   "batch": 7,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -4136,8 +4172,12 @@
    },
    "special": null,
    "override": null,
-   "docs": [],
-   "diffs": []
+   "docs": [
+    "docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) 원본 마스터 코드 영역(문제은행 · 시험지 관리 · 설정) = bank 관리"
+   ],
+   "diffs": [
+    "문서 docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) '원본 마스터 코드 영역(문제은행 · 시험지 관리 · 설정) = bank 관리' = 관리 · 코드 = 열람"
+   ]
   },
   {
    "action": "bankPaperSave",
@@ -4150,7 +4190,7 @@
     "values",
     "ver"
    ],
-   "batch": 0,
+   "batch": 7,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -4166,8 +4206,12 @@
    },
    "special": null,
    "override": null,
-   "docs": [],
-   "diffs": []
+   "docs": [
+    "docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) 원본 마스터 코드 영역(문제은행 · 시험지 관리 · 설정) = bank 관리"
+   ],
+   "diffs": [
+    "문서 docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) '원본 마스터 코드 영역(문제은행 · 시험지 관리 · 설정) = bank 관리' = 관리 · 코드 = 입력"
+   ]
   },
   {
    "action": "bankQuestionAi",
@@ -4179,7 +4223,7 @@
     "paper_id",
     "values"
    ],
-   "batch": 0,
+   "batch": 7,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -4195,8 +4239,12 @@
    },
    "special": null,
    "override": null,
-   "docs": [],
-   "diffs": []
+   "docs": [
+    "docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) 원본 마스터 코드 영역(문제은행 · 시험지 관리 · 설정) = bank 관리"
+   ],
+   "diffs": [
+    "문서 docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) '원본 마스터 코드 영역(문제은행 · 시험지 관리 · 설정) = bank 관리' = 관리 · 코드 = 입력"
+   ]
   },
   {
    "action": "bankQuestionBulk",
@@ -4209,7 +4257,7 @@
     "paper_id",
     "questions"
    ],
-   "batch": 0,
+   "batch": 7,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -4225,8 +4273,12 @@
    },
    "special": null,
    "override": null,
-   "docs": [],
-   "diffs": []
+   "docs": [
+    "docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) 원본 마스터 코드 영역(문제은행 · 시험지 관리 · 설정) = bank 관리"
+   ],
+   "diffs": [
+    "문서 docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) '원본 마스터 코드 영역(문제은행 · 시험지 관리 · 설정) = bank 관리' = 관리 · 코드 = 입력"
+   ]
   },
   {
    "action": "bankQuestionDelete",
@@ -4237,7 +4289,7 @@
     "id",
     "ver"
    ],
-   "batch": 0,
+   "batch": 7,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -4253,8 +4305,12 @@
    },
    "special": null,
    "override": null,
-   "docs": [],
-   "diffs": []
+   "docs": [
+    "docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) 원본 마스터 코드 영역(문제은행 · 시험지 관리 · 설정) = bank 관리"
+   ],
+   "diffs": [
+    "문서 docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) '원본 마스터 코드 영역(문제은행 · 시험지 관리 · 설정) = bank 관리' = 관리 · 코드 = 입력"
+   ]
   },
   {
    "action": "bankQuestionMove",
@@ -4266,7 +4322,7 @@
     "to",
     "ver"
    ],
-   "batch": 0,
+   "batch": 7,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -4282,8 +4338,12 @@
    },
    "special": null,
    "override": null,
-   "docs": [],
-   "diffs": []
+   "docs": [
+    "docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) 원본 마스터 코드 영역(문제은행 · 시험지 관리 · 설정) = bank 관리"
+   ],
+   "diffs": [
+    "문서 docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) '원본 마스터 코드 영역(문제은행 · 시험지 관리 · 설정) = bank 관리' = 관리 · 코드 = 입력"
+   ]
   },
   {
    "action": "bankQuestions",
@@ -4293,7 +4353,7 @@
    "fields": [
     "paper_id"
    ],
-   "batch": 0,
+   "batch": 7,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -4309,8 +4369,12 @@
    },
    "special": null,
    "override": null,
-   "docs": [],
-   "diffs": []
+   "docs": [
+    "docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) 원본 마스터 코드 영역(문제은행 · 시험지 관리 · 설정) = bank 관리"
+   ],
+   "diffs": [
+    "문서 docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) '원본 마스터 코드 영역(문제은행 · 시험지 관리 · 설정) = bank 관리' = 관리 · 코드 = 열람"
+   ]
   },
   {
    "action": "bankQuestionSave",
@@ -4324,7 +4388,7 @@
     "values",
     "ver"
    ],
-   "batch": 0,
+   "batch": 7,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -4340,8 +4404,12 @@
    },
    "special": null,
    "override": null,
-   "docs": [],
-   "diffs": []
+   "docs": [
+    "docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) 원본 마스터 코드 영역(문제은행 · 시험지 관리 · 설정) = bank 관리"
+   ],
+   "diffs": [
+    "문서 docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) '원본 마스터 코드 영역(문제은행 · 시험지 관리 · 설정) = bank 관리' = 관리 · 코드 = 입력"
+   ]
   },
   {
    "action": "bankRecordsClear",
@@ -4353,7 +4421,7 @@
     "id",
     "name"
    ],
-   "batch": 0,
+   "batch": 7,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -4369,7 +4437,9 @@
    },
    "special": null,
    "override": null,
-   "docs": [],
+   "docs": [
+    "docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) 원본 마스터 코드 영역(문제은행 · 시험지 관리 · 설정) = bank 관리"
+   ],
    "diffs": []
   },
   {
@@ -4380,7 +4450,7 @@
    "fields": [
     "paper_id"
    ],
-   "batch": 0,
+   "batch": 7,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -4396,8 +4466,12 @@
    },
    "special": null,
    "override": null,
-   "docs": [],
-   "diffs": []
+   "docs": [
+    "docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) 원본 마스터 코드 영역(문제은행 · 시험지 관리 · 설정) = bank 관리"
+   ],
+   "diffs": [
+    "문서 docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) '원본 마스터 코드 영역(문제은행 · 시험지 관리 · 설정) = bank 관리' = 관리 · 코드 = 입력"
+   ]
   },
   {
    "action": "bankTrashRestore",
@@ -4407,7 +4481,7 @@
    "fields": [
     "id"
    ],
-   "batch": 0,
+   "batch": 7,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -4423,8 +4497,12 @@
    },
    "special": null,
    "override": null,
-   "docs": [],
-   "diffs": []
+   "docs": [
+    "docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) 원본 마스터 코드 영역(문제은행 · 시험지 관리 · 설정) = bank 관리"
+   ],
+   "diffs": [
+    "문서 docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) '원본 마스터 코드 영역(문제은행 · 시험지 관리 · 설정) = bank 관리' = 관리 · 코드 = 입력"
+   ]
   },
   {
    "action": "brandClear",
@@ -4861,7 +4939,7 @@
     "id",
     "ver"
    ],
-   "batch": 0,
+   "batch": 6,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -4877,7 +4955,9 @@
    },
    "special": null,
    "override": null,
-   "docs": [],
+   "docs": [
+    "docs/인수인계/65_일일보고서_원본대조표.md:89 일일보고 설정 화면 — 서버 동작은 모두 need: admin"
+   ],
    "diffs": []
   },
   {
@@ -4894,7 +4974,7 @@
     "special",
     "ver"
    ],
-   "batch": 0,
+   "batch": 6,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -4910,7 +4990,9 @@
    },
    "special": null,
    "override": null,
-   "docs": [],
+   "docs": [
+    "docs/인수인계/65_일일보고서_원본대조표.md:89 일일보고 설정 화면 — 서버 동작은 모두 need: admin"
+   ],
    "diffs": []
   },
   {
@@ -4921,7 +5003,7 @@
    "fields": [
     "day"
    ],
-   "batch": 0,
+   "batch": 6,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -4949,7 +5031,7 @@
     "id",
     "ver"
    ],
-   "batch": 0,
+   "batch": 6,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -4978,7 +5060,7 @@
     "day",
     "rows"
    ],
-   "batch": 0,
+   "batch": 6,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -5006,7 +5088,7 @@
     "id",
     "ver"
    ],
-   "batch": 0,
+   "batch": 6,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -5037,7 +5119,7 @@
     "values",
     "ver"
    ],
-   "batch": 0,
+   "batch": 6,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -5065,7 +5147,7 @@
     "id",
     "ver"
    ],
-   "batch": 0,
+   "batch": 6,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -5093,7 +5175,7 @@
     "id",
     "ver"
    ],
-   "batch": 0,
+   "batch": 6,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -5124,7 +5206,7 @@
     "values",
     "ver"
    ],
-   "batch": 0,
+   "batch": 6,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -5152,7 +5234,7 @@
     "class_q",
     "q"
    ],
-   "batch": 0,
+   "batch": 6,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -5183,7 +5265,7 @@
     "month",
     "setup"
    ],
-   "batch": 0,
+   "batch": 6,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -5211,7 +5293,7 @@
     "day",
     "group"
    ],
-   "batch": 0,
+   "batch": 6,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -5238,7 +5320,7 @@
    "fields": [
     "month"
    ],
-   "batch": 0,
+   "batch": 6,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -5254,7 +5336,9 @@
    },
    "special": null,
    "override": null,
-   "docs": [],
+   "docs": [
+    "docs/인수인계/65_일일보고서_원본대조표.md:89 일일보고 설정 화면 — 서버 동작은 모두 need: admin"
+   ],
    "diffs": []
   },
   {
@@ -5265,7 +5349,7 @@
    "fields": [
     "month"
    ],
-   "batch": 0,
+   "batch": 6,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -5281,7 +5365,9 @@
    },
    "special": null,
    "override": null,
-   "docs": [],
+   "docs": [
+    "docs/인수인계/65_일일보고서_원본대조표.md:89 일일보고 설정 화면 — 서버 동작은 모두 need: admin"
+   ],
    "diffs": []
   },
   {
@@ -5290,7 +5376,7 @@
    "mod": "daily/actions.ts",
    "src": "areas/daily/pre.ts",
    "fields": [],
-   "batch": 0,
+   "batch": 6,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -5319,7 +5405,7 @@
     "id",
     "ver"
    ],
-   "batch": 0,
+   "batch": 6,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -5344,7 +5430,7 @@
    "mod": "daily/actions.ts",
    "src": "areas/daily/pre.ts",
    "fields": [],
-   "batch": 0,
+   "batch": 6,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -5369,7 +5455,7 @@
    "mod": "daily/actions.ts",
    "src": "areas/daily/settings.ts",
    "fields": [],
-   "batch": 0,
+   "batch": 6,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -5385,7 +5471,9 @@
    },
    "special": null,
    "override": null,
-   "docs": [],
+   "docs": [
+    "docs/인수인계/65_일일보고서_원본대조표.md:89 일일보고 설정 화면 — 서버 동작은 모두 need: admin"
+   ],
    "diffs": []
   },
   {
@@ -5399,7 +5487,7 @@
     "type_help",
     "ver"
    ],
-   "batch": 0,
+   "batch": 6,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -5415,7 +5503,9 @@
    },
    "special": null,
    "override": null,
-   "docs": [],
+   "docs": [
+    "docs/인수인계/65_일일보고서_원본대조표.md:89 일일보고 설정 화면 — 서버 동작은 모두 need: admin"
+   ],
    "diffs": []
   },
   {
@@ -5426,7 +5516,7 @@
    "fields": [
     "day"
    ],
-   "batch": 0,
+   "batch": 6,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -5453,7 +5543,7 @@
    "fields": [
     "id"
    ],
-   "batch": 0,
+   "batch": 7,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -5483,7 +5573,7 @@
     "restore",
     "ver"
    ],
-   "batch": 0,
+   "batch": 7,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -5511,7 +5601,7 @@
     "deleted",
     "paper_id"
    ],
-   "batch": 0,
+   "batch": 7,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -5540,7 +5630,7 @@
     "values",
     "ver"
    ],
-   "batch": 0,
+   "batch": 7,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -5567,7 +5657,7 @@
    "fields": [
     "bundle_id"
    ],
-   "batch": 0,
+   "batch": 7,
    "center": false,
    "centerCode": false,
    "spec": null,
@@ -5592,7 +5682,7 @@
    "mod": "diag/actions.ts",
    "src": "areas/diag/classavg.ts",
    "fields": [],
-   "batch": 0,
+   "batch": 7,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -5608,7 +5698,9 @@
    },
    "special": null,
    "override": null,
-   "docs": [],
+   "docs": [
+    "docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) 원본 관리자 코드 영역(채점 · 성적표 · 수동 입력 · 통계 · 학급 평균) = scores_diag 편집"
+   ],
    "diffs": []
   },
   {
@@ -5621,7 +5713,7 @@
     "rows",
     "stamp"
    ],
-   "batch": 0,
+   "batch": 7,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -5637,7 +5729,9 @@
    },
    "special": null,
    "override": null,
-   "docs": [],
+   "docs": [
+    "docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) 원본 관리자 코드 영역(채점 · 성적표 · 수동 입력 · 통계 · 학급 평균) = scores_diag 편집"
+   ],
    "diffs": []
   },
   {
@@ -5646,7 +5740,7 @@
    "mod": "bank/actions.ts",
    "src": "areas/bank/classes.ts",
    "fields": [],
-   "batch": 0,
+   "batch": 7,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -5675,7 +5769,7 @@
     "rows",
     "stamp"
    ],
-   "batch": 0,
+   "batch": 7,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -5704,7 +5798,7 @@
     "cls",
     "only"
    ],
-   "batch": 0,
+   "batch": 7,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -5720,7 +5814,9 @@
    },
    "special": null,
    "override": null,
-   "docs": [],
+   "docs": [
+    "docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) 원본 관리자 코드 영역(채점 · 성적표 · 수동 입력 · 통계 · 학급 평균) = scores_diag 편집"
+   ],
    "diffs": []
   },
   {
@@ -5733,7 +5829,7 @@
     "kind",
     "section"
    ],
-   "batch": 0,
+   "batch": 7,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -5749,7 +5845,9 @@
    },
    "special": null,
    "override": null,
-   "docs": [],
+   "docs": [
+    "docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) 원본 관리자 코드 영역(채점 · 성적표 · 수동 입력 · 통계 · 학급 평균) = scores_diag 편집"
+   ],
    "diffs": []
   },
   {
@@ -5765,7 +5863,7 @@
     "section",
     "ver"
    ],
-   "batch": 0,
+   "batch": 7,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -5781,7 +5879,9 @@
    },
    "special": null,
    "override": null,
-   "docs": [],
+   "docs": [
+    "docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) 원본 관리자 코드 영역(채점 · 성적표 · 수동 입력 · 통계 · 학급 평균) = scores_diag 편집"
+   ],
    "diffs": []
   },
   {
@@ -5790,7 +5890,7 @@
    "mod": "diag/exam.ts",
    "src": "areas/diag/exam.ts",
    "fields": [],
-   "batch": 0,
+   "batch": 7,
    "center": false,
    "centerCode": false,
    "spec": null,
@@ -5817,7 +5917,7 @@
    "fields": [
     "attempt_id"
    ],
-   "batch": 0,
+   "batch": 7,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -5833,7 +5933,9 @@
    },
    "special": null,
    "override": null,
-   "docs": [],
+   "docs": [
+    "docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) 원본 관리자 코드 영역(채점 · 성적표 · 수동 입력 · 통계 · 학급 평균) = scores_diag 편집"
+   ],
    "diffs": []
   },
   {
@@ -5844,7 +5946,7 @@
    "fields": [
     "attempt_id"
    ],
-   "batch": 0,
+   "batch": 7,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -5860,7 +5962,9 @@
    },
    "special": null,
    "override": null,
-   "docs": [],
+   "docs": [
+    "docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) 원본 관리자 코드 영역(채점 · 성적표 · 수동 입력 · 통계 · 학급 평균) = scores_diag 편집"
+   ],
    "diffs": []
   },
   {
@@ -5872,7 +5976,7 @@
     "paper_id",
     "status"
    ],
-   "batch": 0,
+   "batch": 7,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -5888,7 +5992,9 @@
    },
    "special": null,
    "override": null,
-   "docs": [],
+   "docs": [
+    "docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) 원본 관리자 코드 영역(채점 · 성적표 · 수동 입력 · 통계 · 학급 평균) = scores_diag 편집"
+   ],
    "diffs": []
   },
   {
@@ -5902,7 +6008,7 @@
     "scores",
     "ver"
    ],
-   "batch": 0,
+   "batch": 7,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -5918,7 +6024,9 @@
    },
    "special": null,
    "override": null,
-   "docs": [],
+   "docs": [
+    "docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) 원본 관리자 코드 영역(채점 · 성적표 · 수동 입력 · 통계 · 학급 평균) = scores_diag 편집"
+   ],
    "diffs": []
   },
   {
@@ -5927,7 +6035,7 @@
    "mod": "diag/exam.ts",
    "src": "areas/diag/exam.ts",
    "fields": [],
-   "batch": 0,
+   "batch": 7,
    "center": false,
    "centerCode": false,
    "spec": null,
@@ -5958,7 +6066,7 @@
     "values",
     "ver"
    ],
-   "batch": 0,
+   "batch": 7,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -5974,7 +6082,9 @@
    },
    "special": null,
    "override": null,
-   "docs": [],
+   "docs": [
+    "docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) 원본 관리자 코드 영역(채점 · 성적표 · 수동 입력 · 통계 · 학급 평균) = scores_diag 편집"
+   ],
    "diffs": []
   },
   {
@@ -5986,7 +6096,7 @@
     "key",
     "version"
    ],
-   "batch": 0,
+   "batch": 7,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -6015,7 +6125,7 @@
     "key",
     "version"
    ],
-   "batch": 0,
+   "batch": 7,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -6040,7 +6150,7 @@
    "mod": "diag/actions.ts",
    "src": "areas/diag/prompts.ts",
    "fields": [],
-   "batch": 0,
+   "batch": 7,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -6070,7 +6180,7 @@
     "key",
     "note"
    ],
-   "batch": 0,
+   "batch": 7,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -6099,7 +6209,7 @@
     "cls",
     "lowest"
    ],
-   "batch": 0,
+   "batch": 7,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -6115,8 +6225,12 @@
    },
    "special": null,
    "override": null,
-   "docs": [],
-   "diffs": []
+   "docs": [
+    "docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) 원본 관리자 코드 영역(채점 · 성적표 · 수동 입력 · 통계 · 학급 평균) = scores_diag 편집"
+   ],
+   "diffs": [
+    "문서 docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) '원본 관리자 코드 영역(채점 · 성적표 · 수동 입력 · 통계 · 학급 평균) = scores_diag 편집' = 입력 · 코드 = 열람"
+   ]
   },
   {
    "action": "diagSave",
@@ -6126,7 +6240,7 @@
    "fields": [
     "answers"
    ],
-   "batch": 0,
+   "batch": 7,
    "center": false,
    "centerCode": false,
    "spec": null,
@@ -6153,7 +6267,7 @@
    "fields": [
     "id"
    ],
-   "batch": 0,
+   "batch": 7,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -6185,7 +6299,7 @@
     "paper_id",
     "taker_name"
    ],
-   "batch": 0,
+   "batch": 7,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -6213,7 +6327,7 @@
     "hours",
     "id"
    ],
-   "batch": 0,
+   "batch": 7,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -6240,7 +6354,7 @@
    "fields": [
     "id"
    ],
-   "batch": 0,
+   "batch": 7,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -6267,7 +6381,7 @@
    "fields": [
     "paper_id"
    ],
-   "batch": 0,
+   "batch": 7,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -6292,7 +6406,7 @@
    "mod": "diag/exam.ts",
    "src": "areas/diag/exam.ts",
    "fields": [],
-   "batch": 0,
+   "batch": 7,
    "center": false,
    "centerCode": false,
    "spec": null,
@@ -6319,7 +6433,7 @@
    "fields": [
     "paper_id"
    ],
-   "batch": 0,
+   "batch": 7,
    "center": "안 씀",
    "centerCode": false,
    "spec": null,
@@ -6335,8 +6449,12 @@
    },
    "special": null,
    "override": null,
-   "docs": [],
-   "diffs": []
+   "docs": [
+    "docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) 원본 관리자 코드 영역(채점 · 성적표 · 수동 입력 · 통계 · 학급 평균) = scores_diag 편집"
+   ],
+   "diffs": [
+    "문서 docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332) '원본 관리자 코드 영역(채점 · 성적표 · 수동 입력 · 통계 · 학급 평균) = scores_diag 편집' = 입력 · 코드 = 열람"
+   ]
   },
   {
    "action": "diagSubmit",
@@ -6346,7 +6464,7 @@
    "fields": [
     "answers"
    ],
-   "batch": 0,
+   "batch": 7,
    "center": false,
    "centerCode": false,
    "spec": null,
@@ -10142,5 +10260,32 @@
   ],
   "decision": "총괄 결정 msg_f74571fc084c (가)",
   "why": "모의고사 · 실전특강은 센터로 나누지 않는 영역이라 한 센터 계정도 다른 센터 학생 줄을 보고, 그 줄에 센터 이름을 붙이려면 작업공간의 센터 이름 목록이 있어야 함"
- }
+ },
+ "brand": [
+  {
+   "id": "centerOther",
+   "label": "작업공간 A 센터 로고 → 작업공간 B 계정(관리)",
+   "expect": "없음"
+  },
+  {
+   "id": "centerMine",
+   "label": "작업공간 A 센터 로고 → 작업공간 A 계정(대조)",
+   "expect": "있음"
+  },
+  {
+   "id": "commonOther",
+   "label": "작업공간 A 공통 위 띠 로고 → 작업공간 B 계정",
+   "expect": "있음(공통 줄은 모두 — 코드 글 59줄)"
+  },
+  {
+   "id": "noTokenTop",
+   "label": "로그인 없이 위 띠 로고",
+   "expect": "없음(로그인 화면 자리 doc 만)"
+  },
+  {
+   "id": "noTokenCenter",
+   "label": "로그인 없이 센터 로고",
+   "expect": "없음"
+  }
+ ]
 }

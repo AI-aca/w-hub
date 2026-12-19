@@ -30,10 +30,12 @@ const RANK = { viewer: 1, editor: 2, admin: 3 };
 const WORD = { viewer: "열람", editor: "입력", admin: "관리" };
 
 /** 묶음(총괄 msg_8c969eba5be7 차례): 1 = 작업공간 A 내신(내신 성적 · 기출 분석) · 학생, 2 = 실전특강(수업 · 성적 실전특강), 3 = 모의고사 */
+//   6 = 작업공간 B 일일보고 · 7 = 작업공간 B 온라인 진단(진단 · 문제 은행) — 잴 때 작업공간은 B, 다른 작업공간 열은 작업공간 A 관리
 //   5 = 관리 · 로그인(admin · brand · core — 원장 전용 · 로그인한 누구나 · 로그인 없이)
 //   4 = 작업공간 A 입시(입시 동작 가운데 작업공간 B 에만 있는 것(onlyForeignAdm)을 뺀 것 — 그것은 작업공간 B 묶음에서)
 const batchOf = (mod, s = "") => /^(naesin|analysis|students)\//.test(mod) ? 1 : /^(class|weekly)\//.test(mod) ? 2 : /^mock\//.test(mod) ? 3
-  : /^admission\//.test(mod) ? (/onlyForeignAdm\(/.test(s) ? 0 : 4) : /^(admin|brand|core)\//.test(mod) ? 5 : 0;
+  : /^admission\//.test(mod) ? (/onlyForeignAdm\(/.test(s) ? 0 : 4) : /^(admin|brand|core)\//.test(mod) ? 5
+  : /^daily\//.test(mod) ? 6 : /^(diag|bank)\//.test(mod) ? 7 : 0;
 
 // 영역이 센터를 쓰는지(core.workspace_areas.uses_centers — DB 선언, 마이그레이션의 넣는 줄에서 읽음). 쓰지 않는 영역은 계정에 센터를 고를 수 없다(areas/admin/actions.ts userSave)
 const usesCenters = new Map();
@@ -144,9 +146,28 @@ for (const a of ["brandSave", "brandClear"]) PROSE[a] = { who: "owner", doc: "do
 PROSE.brandGet = { who: "public", doc: "docs/화면_기준.md:264", text: "서버(brandGet, 로그인 없이)가 DB 에서 준다" };
 PROSE.homeData = { who: "user", doc: "docs/홈화면_조회.md:7", text: "로그인한 승인 계정이면 누구나 부를 수 있다 · 로그인 없으면 401" };
 for (const a of ["login", "logout"]) PROSE[a] = { who: "public", doc: "docs/계획서.md:303", text: "[로그인 게이트] 로그인 · 승인 대기 · 차단 · 권한 없음" };
+// 묶음 6 · 7: 단계(need)만 적힌 글. 동작마다 어느 글에 드는지는 일꾼이 읽어 가름(아래 줄의 묶음)
+const NEED = (need, doc, text, acts) => { for (const a of acts) PROSE[a] = { need, doc, text }; };
+NEED("admin", "docs/인수인계/65_일일보고서_원본대조표.md:89", "일일보고 설정 화면 — 서버 동작은 모두 need: admin",
+  ["dailySettingsGet", "dailySettingsSave", "dailyBaselineSave", "dailyBaselineDelete", "dailyMonthClose", "dailyMonthOpen"]);
+// 결정 등록부 docs/인수인계/56_결정_등록부.md:332 Q-14 '예(권한 배분은 원문대로)' → 원문 = 55번 :281 · :353
+NEED("admin", "docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332)", "원본 마스터 코드 영역(문제은행 · 시험지 관리 · 설정) = bank 관리",
+  ["bankBundleDelete", "bankBundleSave", "bankConfigGet", "bankConfigSave", "bankMediaAdd", "bankMediaUploadUrl", "bankMediaUrl", "bankPaperClear", "bankPaperCopy", "bankPaperDelete",
+    "bankPaperRestore", "bankPapers", "bankPaperSave", "bankQuestionAi", "bankQuestionBulk", "bankQuestionDelete", "bankQuestionMove", "bankQuestions", "bankQuestionSave", "bankRecordsClear", "bankTrash", "bankTrashRestore"]);
+NEED("editor", "docs/인수인계/55_8단계_온라인진단_원본대조표.md:281 · 353(결정 56:332)", "원본 관리자 코드 영역(채점 · 성적표 · 수동 입력 · 통계 · 학급 평균) = scores_diag 편집",
+  ["diagGradeAi", "diagGradeGet", "diagGradeList", "diagGradeSave", "diagReport", "diagCommentAi", "diagCommentHistory", "diagCommentSave", "diagManualSave", "diagStats", "diagClassAvg", "diagClassAvgSave"]);
 // 계정 열을 빈 요청으로 잴 수 없는 동작: 로그인(구글 토큰을 받음) · 로그아웃(부른 세션을 지움) — '로그인 · 세션' 검사에서 경우마다 잼
 // me × 다른 센터: 센터 목록 줄에 허용하는 칸. 번호 · 이름 + 자리 값(작업공간 · 정렬 차례). 이 밖의 칸(학생 수 · 담당자 · 연락처 등)이 하나라도 있으면 아님, 다른 작업공간 센터가 하나라도 있으면 아님
 const ME_CENTERS = { keys: ["id", "name", "workspace_id", "sort"], decision: "총괄 결정 msg_f74571fc084c (가)", why: "모의고사 · 실전특강은 센터로 나누지 않는 영역이라 한 센터 계정도 다른 센터 학생 줄을 보고, 그 줄에 센터 이름을 붙이려면 작업공간의 센터 이름 목록이 있어야 함" };
+// 로고(brandGet)가 다른 작업공간 계정에 가는지(묶음 6 — 총괄 msg_f74571fc084c). 원장이 시험 DB 에 가상 로고를 올린 뒤 잼.
+//   기대값 근거: docs/화면_기준.md:264(로그인 없이 · 작업공간마다) + 코드 글 areas/brand/actions.ts 3 · 7 · 59줄(센터 줄은 들어갈 수 있는 작업공간 것만 — #181 검수 3, 공통 줄은 모두)
+const BRAND = [
+  { id: "centerOther", label: "작업공간 A 센터 로고 → 작업공간 B 계정(관리)", expect: "없음" },
+  { id: "centerMine", label: "작업공간 A 센터 로고 → 작업공간 A 계정(대조)", expect: "있음" },
+  { id: "commonOther", label: "작업공간 A 공통 위 띠 로고 → 작업공간 B 계정", expect: "있음(공통 줄은 모두 — 코드 글 59줄)" },
+  { id: "noTokenTop", label: "로그인 없이 위 띠 로고", expect: "없음(로그인 화면 자리 doc 만)" },
+  { id: "noTokenCenter", label: "로그인 없이 센터 로고", expect: "없음" },
+];
 const SPECIAL = { login: "session", logout: "session" };
 // 로그인 · 세션 경우(묶음 5). 기대값: 문서(계획서 303 로그인 게이트 · 승인 대기 · 차단) + 코드 글(areas/core/actions.ts login · lib/auth.ts requireUser)
 const SESSIONS = [
@@ -195,10 +216,11 @@ for (const a of [...tg.actions].sort((x, y) => x.name.localeCompare(y.name))) {
   const s = seg(a.name, a.src);
   const center = centerish(s, a.src);
   const m = /^area:([^:]+):(\w+)$/.exec(a.who);
-  const says = [...(docSay.get(a.name) ?? []), ...(PROSE[a.name] ? [{ doc: PROSE[a.name].doc, line: "", text: PROSE[a.name].text, who: PROSE[a.name].who }] : [])];
+  const says = [...(docSay.get(a.name) ?? []), ...(PROSE[a.name] ? [{ doc: PROSE[a.name].doc, line: "", text: PROSE[a.name].text, who: PROSE[a.name].who, need: PROSE[a.name].need }] : [])];
   const diffs = [];
   for (const d of says) {
     if (d.who) { if (d.who !== a.who) diffs.push(`문서 ${d.doc} '${d.text}' = ${d.who} · 코드 = ${a.who}`); continue; }
+    if (d.need) { if (!m || d.need !== m[2]) diffs.push(`문서 ${d.doc} '${d.text}' = ${WORD[d.need]} · 코드 = ${m ? WORD[m[2]] : a.who}`); continue; }
     const { need: n, read } = docNeed(d.text, a.name);
     if (read) d.text += ` (일꾼이 읽음: ${WORD[n]})`;
     if (!m) { diffs.push(`문서 ${d.doc}:${d.line} '${d.text}' — 코드는 ${a.who}`); continue; }
@@ -239,10 +261,10 @@ const TEACH = [
   ["reportTextSave", "docs/실전특강화면_서버.md:36 · 84"], ["currSave", "docs/실전특강화면_서버.md:42"], ["rosterSave", "docs/실전특강화면_서버.md:44 · 56"],
   ["slotCellSave", "docs/실전특강화면_서버.md:68"], ["sessionCellSave", "docs/실전특강화면_서버.md:68"],
 ].map(([action, doc]) => ({ action, doc, expect: { own: "열림", other: "막힘(403 not_mine)", ed: "열림" } }));
-const out = { made: "node tools/score/perm-table.mjs <targets.json>", targetsCommit: tg.commit, cols: COLS, rows, subs: SUBS, teach: TEACH, paths: PATHS, override: OVERRIDE, linkCases: LINKCASES, sessions: SESSIONS, home: HOME, meCenters: ME_CENTERS };
+const out = { made: "node tools/score/perm-table.mjs <targets.json>", targetsCommit: tg.commit, cols: COLS, rows, subs: SUBS, teach: TEACH, paths: PATHS, override: OVERRIDE, linkCases: LINKCASES, sessions: SESSIONS, home: HOME, meCenters: ME_CENTERS, brand: BRAND };
 writeFileSync(resolve(ROOT, "docs/점수/권한표.json"), JSON.stringify(out, null, 1) + "\n");
 
-const BATCHES = [[1, "작업공간 A 내신(성적 · 기출 분석) · 학생"], [2, "실전특강(수업 · 성적 실전특강)"], [3, "모의고사"], [4, "작업공간 A 입시"], [5, "관리 · 로그인"]];
+const BATCHES = [[1, "작업공간 A 내신(성적 · 기출 분석) · 학생"], [2, "실전특강(수업 · 성적 실전특강)"], [3, "모의고사"], [4, "작업공간 A 입시"], [5, "관리 · 로그인"], [6, "작업공간 B 일일보고"], [7, "작업공간 B 온라인 진단(진단 · 문제 은행)"]];
 const done = rows.filter((r) => r.batch > 0);
 const md = [
   "# 서버 권한 표 — 동작 × 계정 (항목 171)",
@@ -279,6 +301,10 @@ for (const [b, label] of BATCHES) {
     "### 묶음 5 — 첫 화면 조회에서 사람에 따라 갈리는 것(문서 글이 기대값)", "",
     "| 부분 | 원장 | 관리 | 입력 | 열람 | 권한 없음 | 문서 |", "|---|---|---|---|---|---|---|",
     ...HOME.map((x) => `| ${x.part} | ${["own", "adm", "ed", "vw", "none"].map((c) => x.expect[c] ?? "안 잼").join(" | ")} | ${x.doc} |`), "");
+  if (b >= 6) md.push("- 영역이 꺼져 있을 때(작업공간 B 영역은 씨앗에서 꺼진 채): 그 묶음 동작마다 관리 = 막힘(403 area_closed) · 원장 = 열림을 따로 잰다(근거: 코드 글 lib/registry.ts:83 '아직 켜지 않은 영역은 서버도 원장만' — 문서 글은 못 찾음).", "");
+  if (b >= 6) md.push("- 이 묶음은 작업공간 B 에서 잰다. 열 이름의 '다른 작업공간'은 작업공간 A 관리, '다른 센터'는 시험 DB 에만 둔 작업공간 B 가상 센터 둘째(관리 · 그 센터만 — 센터를 안 쓰는 영역은 센터 없이).", "");
+  if (b === 6) md.push("### 묶음 6 — 로고가 다른 작업공간 계정에 가는지(총괄 msg_f74571fc084c)", "", "| 경우 | 기대 |", "|---|---|", ...BRAND.map((x) => `| ${x.label} | ${x.expect} |`), "",
+    "- 근거: docs/화면_기준.md:264 · 코드 글 supabase/functions/api/areas/brand/actions.ts 3 · 7 · 59줄(센터 줄은 그 사람이 들어갈 수 있는 작업공간 것만, 공통 줄은 앞과 같다 — #181 검수 3). 공통 줄을 다른 작업공간에도 주는 것은 문서 글이 없어 코드 글을 기대값으로 씀.", "");
   md.push(`### 문서와 다른 곳(묶음 ${b})`, "",
     ...(br.some((r) => r.diffs.length) ? br.filter((r) => r.diffs.length).flatMap((r) => r.diffs.map((d) => `- ${r.action}: ${d.replace(/\|/g, "/")}`)) : ["- 없음"]), "",
     `- 문서에 권한 글이 없는 동작: ${br.filter((r) => !r.docs.length).map((r) => r.action).join(" · ") || "없음"}`, "");

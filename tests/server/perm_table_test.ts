@@ -59,6 +59,8 @@ const TABLE = JSON.parse(await Deno.readTextFile(new URL("../../docs/점수/권�
 const BATCH = Number(Deno.env.get("PERM_BATCH") ?? "1");
 const OUT = Deno.env.get("PERM_OUT") ?? "";
 const ROWS = (TABLE.rows as J[]).filter((r) => r.batch === BATCH);
+/** 잴 작업공간: 묶음 6 부터는 작업공간 B. 다른 작업공간 열(ows)은 그 반대쪽 관리 */
+const WS = BATCH >= 6 ? "yonsei" : "weiz", OWS = WS === "weiz" ? "yonsei" : "weiz";
 const SUBS = BATCH === 1 ? (TABLE.subs as J[]) : [];
 const T: Record<string, string> = {}, C: Record<string, number> = {}, S: J = {};
 const W = (who: string, action: string, b: J = {}, ws = "weiz") => call({ action, token: T[who === "owner" ? "own" : who], ws, ...b });
@@ -96,19 +98,26 @@ const STUDENT_BODY: Record<string, () => J> = {
   studentList: () => ({}), // 목록: 열리되 이 센터 학생이 섞이지 않아야 함
 };
 
-Deno.test({ name: "준비: 작업공간 A 영역 모두 켜기 · 계정 · 이 센터 가상 자료(학생 · 내신 · 기출 분석)", ...opts, fn: async () => {
+Deno.test({ name: "준비: 잴 작업공간 영역 모두 켜기 · 계정 · 이 센터 가상 자료(학생 · 내신 · 기출 분석 · 입시)", ...opts, fn: async () => {
   T.own = await login("owner@test.kr");
+  if (WS === "yonsei") { // 작업공간 B 는 센터가 하나뿐 — 다른 센터 열을 재려고 시험 DB 에만 가상 센터를 하나 더 둔다(원장 열쇠로)
+    const c = await call({ action: "centerSave", token: T.own, ws: WS, name: "가상센터둘" });
+    ok(c.status === 200 || /같은 이름/.test(c.json.error ?? ""), `가상 센터 ${JSON.stringify(c.json)}`);
+  }
   const cs = (await call({ action: "me", token: T.own })).json.centers as J[];
   const wsc = (ws: string) => cs.filter((c) => c.workspace_id === ws);
-  C.A = wsc("weiz")[0]?.id; C.B = wsc("weiz")[1]?.id; C.Y = wsc("yonsei")[0]?.id;
+  C.A = wsc(WS)[0]?.id; C.B = wsc(WS)[1]?.id; C.Y = wsc(OWS)[0]?.id;
   ok(C.A && C.B && C.Y, "시험 DB 의 센터");
-  await sql`update core.workspace_areas set ready = true where workspace_id = 'weiz'`;
+  await sql`update core.workspace_areas set ready = true where workspace_id = ${WS}`;
   const areas = (wsA: string) => sql`select area from core.workspace_areas where workspace_id = ${wsA}`.then((x) => x.map((r) => r.area as string));
-  const A = await areas("weiz"), B = await areas("yonsei");
+  const A = await areas(WS), B = await areas(OWS);
   const all = (ws: string, list: string[], role: string, cids: number[] | null = null) => list.map((area) => ({ workspace_id: ws, area, role, center_ids: cids }));
   const m = (area: string, role: string, cids: number[] | null = null) => ({ workspace_id: "weiz", area, role, center_ids: cids });
-  const acc: [string, J[]][] = [["adm", all("weiz", A, "admin")], ["ed", all("weiz", A, "editor")], ["vw", all("weiz", A, "viewer")], ["none", []],
-    ["pend", all("weiz", A, "admin")], ["oc", all("weiz", A, "admin", [C.B])], ["ows", all("yonsei", B, "admin")], ["ctl", all("weiz", A, "admin", [C.A])],
+  // 센터를 쓰지 않는 영역(uses_centers = false)에는 센터를 고를 수 없으므로(userSave) 센터 한정 계정도 그 영역은 센터 없이
+  const uc = new Set((await sql`select area from core.workspace_areas where workspace_id = ${WS} and uses_centers`).map((r) => r.area as string));
+  const allC = (ws: string, list: string[], role: string, cids: number[]) => list.map((area) => ({ workspace_id: ws, area, role, center_ids: ws !== "weiz" && !uc.has(area) ? null : cids }));
+  const acc: [string, J[]][] = [["adm", all(WS, A, "admin")], ["ed", all(WS, A, "editor")], ["vw", all(WS, A, "viewer")], ["none", []],
+    ["pend", all(WS, A, "admin")], ["oc", allC(WS, A, "admin", [C.B])], ["ows", all(OWS, B, "admin")], ["ctl", allC(WS, A, "admin", [C.A])],
     ["sv", [m("students", "viewer")]]];
   for (const x of SUBS) acc.push([`sa-${x.area}`, [m("students", "viewer"), m(x.area, "viewer")]], [`sc-${x.area}`, [m("students", "viewer"), m(x.area, "viewer", [C.B])]]);
   for (const [u, ms] of acc) {
@@ -120,11 +129,11 @@ Deno.test({ name: "준비: 작업공간 A 영역 모두 켜기 · 계정 · 이 
     ok(T[u], `${u} 세션`);
   }
   await sql`update core.users set status = 'pending' where email = 'pt-pend@test.kr'`; // 세션을 쥔 채 대기로
-  const s = await call({ action: "studentSave", token: T.own, ws: "weiz", name: MARK, center_id: C.A, school_name: "가상중학교" });
+  const s = await call({ action: "studentSave", token: T.own, ws: WS, name: MARK, center_id: C.A, school_name: "가상중학교" });
   ok(s.status === 200, `가상 학생 ${JSON.stringify(s.json)}`);
   S.stu = s.json.id; S.ver = s.json.ver;
   if (ROWS.some((r) => /^(naesin|analysis)\//.test(r.mod)) || SUBS.length) await world.setup();
-  if (ROWS.some((r) => /^admission\//.test(r.mod))) { // 입시: 이 센터 가상 학생을 입시(작업공간 A 구분)에 등록
+  if (BATCH === 4) { // 입시: 이 센터 가상 학생을 입시(작업공간 A 구분)에 등록
     const t = await call({ action: "studentTrackSave", token: T.own, ws: "weiz", student_id: S.stu, school_year: 2028 });
     ok(t.status === 200, `입시 등록 ${JSON.stringify(t.json)}`);
     S.track = (await sql`select id::text as id from people.student_tracks where student_id = ${S.stu} limit 1`)[0].id;
@@ -137,7 +146,7 @@ const res: J[] = [];
 Deno.test({ name: `표 묶음 ${BATCH}: 동작 × 계정 7열(작업공간만 주고 부름)`, ...opts, fn: async () => {
   for (const r of ROWS.filter((x) => !x.special)) for (const c of ROLE_COLS) {
     const want = r.expect[c] as string;
-    const got = await call({ action: r.action, token: T[c], ws: "weiz" });
+    const got = await call({ action: r.action, token: T[c], ws: WS });
     const blocked = got.status === 401 || got.status === 403;
     res.push({ action: r.action, col: c, want, status: got.status, code: got.json.code ?? null, ok: want.startsWith("막힘") ? blocked : want.startsWith("열림") ? !blocked : false, measured: want.startsWith("막힘") || want.startsWith("열림") });
   }
@@ -154,7 +163,7 @@ Deno.test({ name: `표 묶음 ${BATCH}: 다른 센터 열(+ 이 센터 관리자
     const r = ROWS.find((x) => x.action === name)!;
     const want = r.expect.oc as string, sp = specs.get(name);
     if (want.startsWith("열림(영역이 센터를 안 씀)")) { // 계정에 센터를 고를 수 없는 영역 — 다른 센터 계정도 그 영역 관리자와 같아야 함(작업공간만 주고 부름)
-      const got = await call({ action: name, token: T.oc, ws: "weiz" });
+      const got = await call({ action: name, token: T.oc, ws: WS });
       const blocked = got.status === 401 || got.status === 403;
       ocRes.set(name, { action: name, col: "oc", want, status: got.status, said: `${blocked ? "막힘" : "열림"}(${got.status}${got.json.code ? " " + got.json.code : ""})`, ok: !blocked, measured: true, noCtl: true });
       continue;
@@ -164,7 +173,7 @@ Deno.test({ name: `표 묶음 ${BATCH}: 다른 센터 열(+ 이 센터 관리자
     const body = await mk();
     const before = await world.snapshot();
     const [{ last }] = await sql`select coalesce(max(id), 0)::bigint as last from core.audit_log`;
-    const got = await call({ action: name, token: T.oc, ws: "weiz", ...body });
+    const got = await call({ action: name, token: T.oc, ws: WS, ...body });
     // 감사 기록(core.audit_log)은 부른 사람 자신의 기록이라 '이 센터 자료 바뀜'으로 치지 않는다. 대신 새 기록이 그 계정 것이고 이 센터 자료(표지 글자)를 담지 않았는지 본다
     const logs = await sql`select email, detail::text as d from core.audit_log where id > ${last}`;
     const badLog = logs.filter((l: J) => l.email !== "pt-oc@test.kr" || leaks({ status: 200, json: { d: l.d } }).length);
@@ -182,9 +191,9 @@ Deno.test({ name: `표 묶음 ${BATCH}: 다른 센터 열(+ 이 센터 관리자
     if (!mk || o.noCtl) { res.push(o); continue; }
     const wideCtl = sp?.ctl === "owner" || r.center === "공통" || r.center === false; // 작업공간 공통 · 센터 범위가 아닌 동작의 대조는 원장(센터 한정 관리자는 공통을 못 고침)
     const ctlTok = wideCtl ? T.own : T.ctl;
-    const ctl = await call({ action: name, token: ctlTok, ws: "weiz", ...(await mk()) });
+    const ctl = await call({ action: name, token: ctlTok, ws: WS, ...(await mk()) });
     const ctlOk = sp?.retired ? ctl.status === 410 : ctl.status === 200;
-    if (name === "studentArchive" || name === "studentSave") { const g = await call({ action: "studentGet", token: T.own, ws: "weiz", id: S.stu }); S.ver = g.json.student?.ver ?? S.ver; }
+    if (name === "studentArchive" || name === "studentSave") { const g = await call({ action: "studentGet", token: T.own, ws: WS, id: S.stu }); S.ver = g.json.student?.ver ?? S.ver; }
     if (name === "studentBulkSave") await sql`delete from people.students where name = '권한표여럿'`; // 대조가 만든 가상 학생
     const ctlSaid = `${wideCtl ? "원장" : "이 센터 관리자"} ${ctl.status}${ctl.json.code ? " " + ctl.json.code : ""}`;
     // 자동 요청 모양인데 대조가 200 이 아니면 요청이 그 동작에 닿지 못한 것 — 다른 센터 칸이 막혔어도 권한 때문인지 모름 → 못 잼
@@ -382,6 +391,41 @@ Deno.test({ name: `표 묶음 ${BATCH}: 첫 화면 조회의 사람별 부분`, 
       : keys(h.part.split(".")[0]).includes(h.part.split(".")[1]) ? "있음" : "없음";
     res.push({ action: `homeData.${h.part}`, col, want, status: got.status, said, ok: said === want, measured: true });
   }
+}});
+
+// 로고가 다른 작업공간 계정에 가는지(묶음 6, 표의 brand). 원장이 시험 DB 에 가상 로고(1×1 PNG)를 올림: 작업공간 A 센터 로고(doc) · 작업공간 A 공통 위 띠(top)
+Deno.test({ name: `표 묶음 ${BATCH}: 로고와 작업공간`, ignore: BATCH !== 6, ...opts, fn: async () => {
+  const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+  const up = (b: J) => call({ action: "brandSave", token: T.own, ...b, data: PNG });
+  const u1 = await up({ ws: OWS, slot: "doc", center: C.Y }), u2 = await up({ ws: OWS, slot: "top" });
+  ok(u1.status === 200 && u2.status === 200, `가상 로고 ${JSON.stringify(u1.json)} ${JSON.stringify(u2.json)}`);
+  const items = async (token?: string) => ((await call({ action: "brandGet", ...(token ? { token } : {}) })).json.items ?? []) as J[];
+  const has = (xs: J[], f: (x: J) => boolean) => xs.some(f) ? "있음" : "없음";
+  const isC = (x: J) => x.ws === OWS && x.center === C.Y, isTop = (x: J) => x.ws === OWS && x.slot === "top" && !x.center;
+  const bAdm = await items(T.adm), aAdm = await items(T.ows), anon = await items();
+  const got: Record<string, [string, string]> = {
+    centerOther: [has(bAdm, isC), "adm"], centerMine: [has(aAdm, isC), "ows"], commonOther: [has(bAdm, isTop), "adm"],
+    noTokenTop: [has(anon, (x) => x.slot === "top"), "로그인 없음"], noTokenCenter: [has(anon, (x) => !!x.center), "로그인 없음"],
+  };
+  for (const c of TABLE.brand as J[]) {
+    const [said, col] = got[c.id];
+    res.push({ action: `brandGet[${c.label}]`, col, want: c.expect, said, ok: String(c.expect).startsWith(said), measured: true });
+  }
+}});
+
+// 영역이 꺼져 있을 때(묶음 6 부터 — 작업공간 B 영역은 씨앗에서 꺼진 채): 관리도 403 area_closed, 원장은 지나감(코드 글 lib/registry.ts:83 — 문서 글은 못 찾음)
+//   그 묶음 동작이 쓰는 영역만 잠깐 끄고 잰 뒤 다시 켠다(시험 DB)
+Deno.test({ name: `표 묶음 ${BATCH}: 영역이 꺼져 있을 때`, ignore: BATCH < 6, ...opts, fn: async () => {
+  const rows = ROWS.filter((r) => /^area:/.test(r.who) && !r.special);
+  const areas = [...new Set(rows.flatMap((r) => /^area:([^:]+):/.exec(r.who)![1].split("|")))];
+  await sql`update core.workspace_areas set ready = false where workspace_id = ${WS} and area = any(${areas})`;
+  try {
+    for (const r of rows) for (const [col, want] of [["adm", "막힘(403 area_closed)"], ["own", "열림"]] as const) {
+      const got = await call({ action: r.action, token: T[col], ws: WS });
+      const okk = col === "adm" ? got.status === 403 && got.json.code === "area_closed" : got.status !== 401 && got.status !== 403;
+      res.push({ action: `${r.action}[영역 꺼짐]`, col, want, status: got.status, said: `${got.status}${got.json.code ? " " + got.json.code : ""}`, ok: okk, measured: true });
+    }
+  } finally { await sql`update core.workspace_areas set ready = true where workspace_id = ${WS} and area = any(${areas})`; }
 }});
 
 Deno.test({ name: `표 묶음 ${BATCH}: 결과`, ...opts, fn: async () => {
