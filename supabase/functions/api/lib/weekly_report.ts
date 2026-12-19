@@ -1,6 +1,6 @@
 // 학생 리포트·모의고사 성적표 계산(순수 함수, DB 없음). 참고사이트 strengths·actionPlan·summaryText·mockStats·mockReportTable·fuSummary 와
 // 같은 규칙·같은 문구 — 문서 50 대조표. 원본의 하드코딩(교사 이름·과목 7개·모의 11회)만 W-HUB 자료(과목·시간표 담당)로 바꿨다.
-import { type Adm, grpOf } from "./weekly_admit.ts";
+import { type Adm, schoolOf } from "./weekly_admit.ts";
 import { mean, type Row, type Subject, type Trend } from "./weekly_eval.ts";
 import type { Win } from "./weekly_focus.ts";
 import { EV } from "./class_words.ts";
@@ -95,7 +95,7 @@ export function actionPlan(r: Row, st: Stats, adm: Adm[], subjects: Subject[], h
     }
     if (x) out.push(x);
   }
-  const g1 = grpOf(hope1), h1 = g1 != null ? adm[g1] : null;
+  const g1 = schoolOf(hope1), h1 = g1 != null ? adm[g1] : null;
   if (out.length < 3 && h1 && h1.m != null && h1.m < 0) {
     out.push({ t: `1지망 ${hope1} 안전선`, tag: "학원", a: `${EV} 과목별로 반 평균과 차이가 가장 큰 과목부터 보강하고, 매 회 오답노트 정리로 같은 유형을 두 번 틀리지 않도록 합니다.`, h: `${EV}가 끝날 때마다 안전선과의 차이를 함께 확인해 주세요.`, goal: `${EV} 종합 ${f1(h1.stu)} → 안전선 ${f1(h1.cut)} 이상 (차이 ${sg(h1.m)})` });
   }
@@ -116,7 +116,7 @@ export function summaryText(r: Row, st: Stats, adm: Adm[], k: number, subjects: 
   let s = `${r.name} 학생은 리포트 ${k}차 기간(${EV} ${a}~${b}회차) ${EV} 종합 평균 ${f1(x)}점(200점 만점)으로 반 평균 ${f1(y)}점보다 ${Math.abs(diff).toFixed(1)}점 ${(x as number) >= (y ?? 0) ? "높습니다" : "낮습니다"}. `;
   if (sw.good[0]) s += `가장 큰 강점은 ${sw.good[0].s}이고, `;
   if (sw.bad[0]) s += `${sw.bad[0].s} 부분은 보완이 필요합니다. `; else if (sw.good[0]) s += "뚜렷한 약점 없이 고르게 유지되고 있습니다. ";
-  const h = hope1 && grpOf(hope1) != null ? adm[grpOf(hope1)!] : null;
+  const h = hope1 && schoolOf(hope1) != null ? adm[schoolOf(hope1)!] : null;
   if (h && h.m != null) s += h.m >= 0 ? `1지망(${hope1})은 합격 안전선보다 ${Math.abs(h.m).toFixed(1)}점 높아 '안전' 구간입니다. ` : `1지망(${hope1})은 합격 안전선까지 ${Math.abs(h.m).toFixed(1)}점 남아 '${h.pv}' 구간입니다. `;
   s += `다음 리포트까지 ${sw.bad[0] ? sw.bad[0].g : "지금의 흐름을 유지하는 것"}이 목표입니다.`;
   return s;

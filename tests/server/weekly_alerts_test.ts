@@ -5,7 +5,7 @@ import { cause, windowsOf } from "../../supabase/functions/api/lib/weekly_focus.
 
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 const day = (n: number) => `2026-09-${String(n).padStart(2, "0")}`;
-// 1주 = 토요일 한 회차, 5주. 시험은 따로(class.eval_rounds) — 시험 1회 = 2주차 날, 2회 = 4주차 날.
+// 1주 = 토요일 한 회차, 5주. 시험 = 학기에 이은 모의고사(class.term_mocks) — 시험 1회 = 2주차 날, 2회 = 4주차 날.
 const sessions = [1, 2, 3, 4, 5].map((n) => ({ id: n, on_date: new Date(Date.UTC(2026, 8, 7 * n - 2)).toISOString().slice(0, 10), start_t: "18:30", week_label: `${n}주차` }));
 const cells = sessions.map((s) => ({ session_id: s.id, class_id: 1, subject_id: 10, staff_id: "t1" }));
 const R = (sid: number, st: string, f: Partial<ARec>): ARec => ({ session_id: sid, class_id: 1, student_id: st, att: null, hw: null, nt: null, ...f });
@@ -40,7 +40,7 @@ Deno.test("경보 종류: 과제 C·D 연속, 노트 미흡 연속, 복습 테�
 Deno.test("시험: 반 평균 대비 위치 하락·평균보다 낮음(100점 기준), 학생이 듣는 과목마다", () => {
   const out = computeAlerts({ ...base, records: [R(1, "a", { att: "출석" }), R(1, "b", { att: "출석" })],
     exam: exam({ a: { 1: 80, 2: 50 }, b: { 1: 60, 2: 90 } }) }); // 1회 평균 70 → 가 +10, 나 −10 · 2회 평균 70 → 가 −20(30 하락), 나 +20
-  eq(out.map((a) => [a.name, a.week, a.id, a.staff_id, a.rs[0].x]), [["가", 4, "a_10_r2", "t1", "실전특강 평가 반 평균 대비 +10.0 → −20.0 (30.0점 하락)"]], "하락 경보가 나면 '평균보다 낮음'은 겹쳐 내지 않음");
+  eq(out.map((a) => [a.name, a.week, a.id, a.staff_id, a.rs[0].x]), [["가", 4, "a_10_r2", "t1", "모의고사 반 평균 대비 +10.0 → −20.0 (30.0점 하락)"]], "하락 경보가 나면 '평균보다 낮음'은 겹쳐 내지 않음");
 });
 
 Deno.test("상태: 대응 대기 → 기한 경과, 조치 완료·늦은 조치", () => {

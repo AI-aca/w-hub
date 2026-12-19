@@ -8,9 +8,10 @@ import { defineAction } from "../../lib/registry.ts";
 import { termOf, ymdDate } from "../../lib/scope.ts";
 import { fail, numIn, numOpt, numVal, str, uuidIn } from "../../lib/util.ts";
 import { classOn, membersOf, pausedOn } from "../../lib/class_on.ts";
-import { STATES } from "../../lib/exam_input.ts";
 
 const MAX_PASTE = 400;
+/** 복습 테스트 응시 표시(옛 lib/exam_input.ts 에 있던 것 — 실전특강 시험 점수 입력을 없애며 여기로) */
+const STATES = ["응시", "미응시", "빼기"];
 const todayKST = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 
 /** 복습 점수: 빈 값 = null, 0~100, 소수 첫째 자리 */

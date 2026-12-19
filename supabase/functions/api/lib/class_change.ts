@@ -119,7 +119,9 @@ export function valueKo(target: string, field: string, v: unknown): string {
     if ("name" in o && "id" in o) return String(o.name ?? "") || "빈칸";
     if (target === "rules") {
       const w = (o.weights ?? {}) as Record<string, number>, cw = (o.cat_weights ?? {}) as Record<string, number>;
-      return `${Object.entries(w).map(([k, x]) => `${RULE_KO[k] ?? k} ${x}`).join(" · ")} / 수학 ${cw["수학"] ?? 60} : 과학 ${cw["과학"] ?? 40}`;
+      const how = [o.mock_mode === "subject" ? "모의 과목별" : "", o.act_mode === "count" ? "적극성 발표 횟수" : "", o.test_mode === "week" ? "테스트 수업마다" : "",
+        o.review_n != null && Number(o.review_n) !== 2 ? `복습 ${o.review_n}차` : ""].filter(Boolean);
+      return `${Object.entries(w).map(([k, x]) => `${RULE_KO[k] ?? k} ${x}`).join(" · ")} / 수학 ${cw["수학"] ?? 60} : 과학 ${cw["과학"] ?? 40}${how.length ? ` / ${how.join(" · ")}` : ""}`;
     }
     const parts = [o.subject, o.staff].map((x) => (x && typeof x === "object" ? String((x as Record<string, unknown>).name ?? "") : "")).filter(Boolean);
     if ("note" in o && o.note) parts.push(String(o.note));
