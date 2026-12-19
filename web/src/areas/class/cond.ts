@@ -96,13 +96,14 @@ export const classTop = (app: App): TemplateResult | undefined => (sideFolded() 
 
 /** 조건 줄 = 그 화면에만 뜻이 있는 조건(more: 평가 화면의 반·회차 등, first: 접지 않는 첫째 조건, lead: 화면 안 보기 탭 — 내신 시험 탭과 같은 자리). 과정·학기는 왼쪽 위 칸(classTop)이고,
  *  왼쪽이 접혀 있을 때(1099px 아래·접기)만 조건 줄 맨 앞(lead, 좁은 화면에서도 접지 않음)에 같은 칸을 둔다(입시 학년도와 같은 방식) */
-export function classCond(app: App, more?: { summary: string; body?: TemplateResult; first?: TemplateResult; lead?: TemplateResult }): TemplateResult {
+export function classCond(app: App, more?: { summary: string; short?: string; body?: TemplateResult; first?: TemplateResult; lead?: TemplateResult }): TemplateResult {
   const pick = sideFolded() ? html`<div class="mt-pick in-cond" role="group" aria-label="실전특강 고르기">${pickCtl(app)}</div>` : undefined;
   // 화면의 보기 탭(more.lead)이 있으면: 좁은 화면(767 아래)은 굴려도 붙어 남는 줄이 하나뿐이라(frame.css 051252 새7) 보기 탭만 맨 앞에 두고 과정·학기는 '바꾸기' 안으로(요약 맨 앞에 학기)
   const phone = typeof matchMedia === "function" && matchMedia("(max-width:767px)").matches;
   if (pick && more?.lead && phone) {
-    const tn = terms().find((t) => t.id === S.termId)?.name ?? "", cn = S.meta?.courses.find((x) => x.id === S.courseId)?.name ?? "";
-    return condBar(app, { summary: [cn, tn, more.summary].filter(Boolean).join(" · "), lead: more.lead, body: html`${pick}${more.body ?? nothing}`, first: more.first });
+    // 요약 한 줄: 과정 이름 + 화면의 짧은 요약(학기 이름은 '바꾸기' 안 학기 칸에 — 둘 다 넣으면 390 에서 두 줄로 꺾임)
+    const cn = S.meta?.courses.find((x) => x.id === S.courseId)?.name ?? "";
+    return condBar(app, { summary: [cn, more.short ?? more.summary].filter(Boolean).join(" · "), lead: more.lead, body: html`${pick}${more.body ?? nothing}`, first: more.first });
   }
   // 넓은 화면에서 왼쪽을 접었고 보기 탭이 있으면: 탭 자리(맨 앞)는 보기 탭만, 과정·학기는 다른 고르기 칸과 같은 줄(같은 모양 · 같은 폭 규칙 — frame.css 거름 줄)
   if (pick && more?.lead) return condBar(app, { summary: more.summary, lead: more.lead, body: html`${pickCtl(app)}${more.body ?? nothing}`, first: more.first });

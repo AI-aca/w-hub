@@ -87,19 +87,20 @@ function pickCond(app: App, st: Status, p: Pick, vt: TemplateResult): TemplateRe
   const toCls = (c: number) => to({ cls: c, sub: st.cols.some((k) => k.class_id === c && k.subject_id === p.sub) ? p.sub : st.cols.find((k) => k.class_id === c)!.subject_id });
   const pickOne = (label: string, items: [number, string][], cur: number, on: (v: number) => void) => cf(html`<select class="sel" aria-label=${label} @change=${(e: Event) => on(Number((e.target as HTMLSelectElement).value))}>
     ${items.map(([v, l]) => html`<option value=${String(v)} ?selected=${v === cur}>${l}</option>`)}</select>`, label);
-  let first: TemplateResult, sum: string;
+  let first: TemplateResult, sum: string, short: string | undefined;
   if (p.view === "now") {
     const w = st.weeks.find((k) => k.id === Number(p.x))!;
     const lab = (k: Wk) => `${k.label}${k.from ? ` · ${mdw(k.from)}` : ""}`;
     first = cf(html`<select class="sel" aria-label="주" @change=${(e: Event) => to({ x: (e.target as HTMLSelectElement).value })}>
         ${st.weeks.map((k) => html`<option value=${String(k.id)} ?selected=${k.id === w.id}>${lab(k)}</option>`)}</select>`, "주");
     sum = `${lab(w)} · ${className(p.cls)} · ${subjName(p.sub)}`;
+    short = `${w.label} · ${className(p.cls)} · ${subjName(p.sub)}`;
   } else {
     first = cf(html`<select class="sel" aria-label="항목" @change=${(e: Event) => to({ x: (e.target as HTMLSelectElement).value })}>
       ${ITEMS.map(([k, l]) => html`<option value=${k} ?selected=${k === p.x}>${l}</option>`)}</select>`, "항목");
     sum = `${ITEMS.find(([k]) => k === p.x)?.[1] ?? ""} · ${className(p.cls)} · ${subjName(p.sub)}`;
   }
-  return classCond(app, { summary: sum, lead: vt, body: html`${first}
+  return classCond(app, { summary: sum, short, lead: vt, body: html`${first}
     ${pickOne("반", clsIds.map((c) => [c, className(c)]), p.cls, toCls)}
     ${pickOne("과목", subs.map((c) => [c.subject_id, `${subjName(c.subject_id)}${staffName(c.staff_id) ? ` · ${staffName(c.staff_id)}` : ""}`]), p.sub, (s) => to({ sub: s }))}` });
 }

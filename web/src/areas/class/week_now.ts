@@ -64,16 +64,22 @@ export function nowView(app: App, sh: Sheet, p: Pick): TemplateResult {
       }}>`;
   };
   const nos = sh.review.map((x) => x.no);
-  const moved = sh.rows.some((r) => r.from_week != null), paused = sh.rows.some((r) => r.paused);
+  // 옮겨 온 주 · 휴회는 칸 하나(비고)에 글 한 가지로(칸 속 꼴 한 가지)
+  const moved = sh.rows.some((r) => r.from_week != null || r.paused);
+  const memo = (r: Row) => [r.from_week != null ? `${wkLabel(r.from_week)}부터` : "", r.paused ? "휴회" : ""].filter(Boolean).join(" · ");
   const wkLabel = (no: number) => (W.st?.weeks.find((w) => w.no === no)?.label ?? `${no}주차`);
-  const nameOf = (r: Row) => html`<b>${toStudent ? html`<a href=${stuHref(app.ws, "class", r.student.id)} data-sheet=${r.student.id}>${r.student.name}</a>` : r.student.name}</b>${r.student.name_no > 1 ? html`<small class="note"> (${r.student.name_no})</small>` : nothing}`;
+  // 카드(좁은 화면)는 옮겨 온 주 · 휴회를 이름 굵은 글 안 작은 글로(카드마다 속 꼴 한 가지)
+  const nameOf = (r: Row, withMemo = false) => html`<b>${toStudent ? html`<a href=${stuHref(app.ws, "class", r.student.id)} data-sheet=${r.student.id}>${r.student.name}</a>` : r.student.name}${r.student.name_no > 1 ? html`<small class="note"> (${r.student.name_no})</small>` : nothing}${withMemo && memo(r) ? html`<small class="note"> · ${memo(r)}</small>` : nothing}</b>`;
   // 한 줄의 여섯 칸 + 복습: [머리 이름, 넣는 것, 체크 칸인가]
   const cells = (r: Row, ri: number): [string, TemplateResult, boolean][] => {
     const id = r.student.id;
     return [
       ["출결", sel(r, ri, 0, "att", [["", "—"], ["출석", "출석"], ["지각", "지각"], ["결석", "결석"]], shown(k(id, "att"), r.att ?? "")), false],
-      ["교재 미지참", chk(r, ri, 1, "book", shown(k(id, "book"), r.book === true) === "true"), true],
-      ["태도 지적", chk(r, ri, 2, "beh", shown(k(id, "beh"), r.beh === 1 ? "1" : "") === "1"), true],
+      // 카드(좁은 화면)는 칸마다 '이름 + 고르기' 한 모양이라 체크 칸 대신 고르기(— · 미지참 / — · 지적)
+      card ? ["교재 미지참", sel(r, ri, 1, "book", [["", "—"], ["true", "미지참"]], shown(k(id, "book"), r.book === true ? "true" : "") === "true" ? "true" : ""), false]
+        : ["교재 미지참", chk(r, ri, 1, "book", shown(k(id, "book"), r.book === true) === "true"), true],
+      card ? ["태도 지적", sel(r, ri, 2, "beh", [["", "—"], ["1", "지적"]], shown(k(id, "beh"), r.beh === 1 ? "1" : "") === "1" ? "1" : ""), false]
+        : ["태도 지적", chk(r, ri, 2, "beh", shown(k(id, "beh"), r.beh === 1 ? "1" : "") === "1"), true],
       ["노트 미흡", sel(r, ri, 3, "nt", ntOpts(r), shown(k(id, "nt"), r.nt == null || r.nt === 0 ? "" : String(r.nt))), false],
       ["과제", sel(r, ri, 4, "hw", ["", "A", "B", "C", "D"].map((o) => [o, o || "—"]), shown(k(id, "hw"), r.hw)), false],
       ["수업 참여", sel(r, ri, 5, "act_g", ["", "A", "B", "C"].map((o) => [o, o || "—"]), shown(k(id, "act_g"), r.act_g)), false],
@@ -85,23 +91,21 @@ export function nowView(app: App, sh: Sheet, p: Pick): TemplateResult {
   if (card) {
     return html`${top}${ed ? nothing : html`<div class="note" role="note" data-testid="view-only" style="margin:0 0 var(--sp-2)"><b>보기 전용입니다.</b> 기록은 입력 권한이 있는 분이 넣습니다.</div>`}
       <div role="list" aria-label=${`${className(cls)} ${subjName(p.sub)} 주간 기록`}>${sh.rows.map((r, ri) => html`<div class="card" role="listitem" style="margin-bottom:var(--sp-3)">
-        <div class="ch">${nameOf(r)}${r.from_week != null ? html`<span class="note">${wkLabel(r.from_week)}부터</span>` : nothing}${r.paused ? html`<span class="chip">휴회</span>` : nothing}</div>
-        <div class="cb form">${cells(r, ri).map(([l, ctl, box]) => box
-          ? html`<label class="cf">${ctl}<span class="cf-l">${l}</span></label>`
-          : html`<label class="cf" title=${l === "출결" ? ATT_HINT : ""}><span class="cf-l">${l}</span>${ctl}</label>`)}</div></div>`)}</div>${count}`;
+        <div class="ch">${nameOf(r, true)}</div>
+        ${[cells(r, ri).slice(0, 6), cells(r, ri).slice(6)].filter((g) => g.length).map((g) => html`<div class="cb form">${g.map(([l, ctl]) =>
+          html`<label class="cf" title=${l === "출결" ? ATT_HINT : ""}><span class="cf-l">${l}</span>${ctl}</label>`)}</div>`)}</div>`)}</div>${count}`;
   }
-  const ncol = 7 + (moved ? 1 : 0) + (paused ? 1 : 0) + nos.length;
+  const ncol = 7 + (moved ? 1 : 0) + nos.length;
   return html`${top}
   ${inputGrid({
     label: `${className(cls)} ${subjName(p.sub)} 주간 기록 표`, cls: "wk full",
     // 칸 폭을 고르게(공용 틀 목록 표와 같은 규칙 — 남는 폭을 칸마다 나눔, 학생 이름 칸만 두 몫)
     cols: html`${Array.from({ length: ncol }, (_, i) => html`<col style=${`width:${(i ? 100 : 200) / (ncol + 1)}%`}>`)}`, style: `min-width:${(ncol + 1) * 96}px;table-layout:fixed`,
-    head: html`<tr><th class="fx" style="left:0">학생</th>${moved ? html`<th>옮겨 온 주</th>` : nothing}${paused ? html`<th>상태</th>` : nothing}
+    head: html`<tr><th class="fx" style="left:0">학생</th>${moved ? html`<th>비고</th>` : nothing}
       ${cells(sh.rows[0], 0).map(([l]) => html`<th title=${l === "출결" ? ATT_HINT : ""}>${l}</th>`)}</tr>`,
     body: html`${sh.rows.map((r, ri) => html`<tr class=${r.att === "결석" ? "abs" : ""}>
         <td class="fx c" style="left:0">${nameOf(r)}</td>
-        ${moved ? html`<td class="note">${r.from_week != null ? `${wkLabel(r.from_week)}부터` : "-"}</td>` : nothing}
-        ${paused ? html`<td>${r.paused ? html`<span class="chip">휴회</span>` : html`<span class="note">-</span>`}</td>` : nothing}
+        ${moved ? html`<td class="c note">${memo(r) || "-"}</td>` : nothing}
         ${cells(r, ri).map(([, ctl, box]) => box ? html`<td class="c">${ctl}</td>` : html`<td class="inp sel3">${ctl}</td>`)}
       </tr>`)}`,
     viewOnly: ed ? undefined : "기록은",

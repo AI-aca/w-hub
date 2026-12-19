@@ -38,6 +38,10 @@ test("주간 기록 덧붙임 사진", async ({ page, request }) => {
   await page.getByRole("button", { name: "엑셀에서 붙여넣기", exact: true }).click();
   await expect(page.locator("dialog[open]")).toBeVisible(); await snap(page, "week-1707-paste");
   await page.keyboard.press("Escape"); await expect(page.locator("dialog[open]")).toHaveCount(0);
+  // 바뀐 내역에 한 줄이 보이게 칸 하나를 바꾼 뒤 연다(넣어 둔 자료는 서버 기능을 거치지 않아 내역이 없다)
+  const att = page.locator(".main table select[aria-label$=' 출결']").nth(1);
+  await att.selectOption("지각");
+  await expect(page.locator(".hsave .savest")).toHaveText("저장됨", { timeout: 10_000 });
   await page.getByRole("button", { name: "바뀐 내역", exact: true }).click();
   await page.waitForTimeout(800); await snap(page, "week-1707-log");
   await page.keyboard.press("Escape"); await page.waitForTimeout(400);
