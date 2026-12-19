@@ -5,14 +5,14 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { stuHref as oneHref } from "../../../shared/core/sturoute";
 import { live } from "lit-html/directives/live.js";
-import { band, f1, pc, stat, STATUSES } from "../../../shared/core/naesin_calc";
+import { band, stat, STATUSES } from "../../../shared/core/naesin_calc";
 import { gridMove, inputGrid } from "../../../shared/ui/grid";
-import { kpiGrid } from "../../../shared/ui/kpi";
 import { mdw, ymdhm } from "../../../shared/ui/ui";
 import type { App } from "../../../shell/app";
 import { can } from "../../../shell/app";
 import { examId, N, type Row, schoolsOf } from "./state";
 import { nameCell } from "./pick";
+import { scoreSummary } from "./summary";
 import { addRows, cellKey, commitNew, D, type Field, label, newRows, type NewRow, paste, removeRow, saveCell, shown } from "./save";
 import { stuSees } from "../../../shell/studentreg";
 
@@ -176,12 +176,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
     ? html`<span data-testid="naesin-fresh">${rowsAll.length < 5 ? "학생은 머리의 [+ 줄 추가]로 넣습니다 · " : ""}Enter·화살표로 이동 · 엑셀 붙여넣기${N.fresh ? ` · ${N.fresh}` : ""}</span>`
     : "";
   return html`<div class="content">
-    ${rowsAll.length || examId() ? html`<div class="kpi-strip">${kpiGrid([
-      { k: "응시", v: html`${st.n}<small>명</small>`, s: `통계에서 뺀 줄 ${st.all - st.n}줄` },
-      { k: "평균", v: html`${f1(st.avg)}<small>점</small>`, s: `최고 ${f1(st.max)} · 최저 ${f1(st.min)}` },
-      { k: "만점", v: html`${st.full}<small>명</small>`, s: pc(st.full, st.n) },
-      { k: "90점 이상", v: html`${st.p90}<small>명</small>`, s: pc(st.p90, st.n) },
-    ])}</div>` : nothing}
+    ${rowsAll.length || examId() ? scoreSummary(st) : nothing}
     ${blocks.map((b, k) => { // 줄 넣기는 머리의 주된 단추 [+ 줄 추가] 하나(addLinesBtn) · 안내 한 줄은 마지막 덩이 아래에만
       const last = k === blocks.length - 1;
       return html`${b.t ? html`<h3 class="blk-h">${b.t}</h3>` : nothing}${inputGrid({ ...tableOf(b), add: null, note: last ? note : undefined, viewOnly: ed || k ? undefined : "점수는" })}`;
