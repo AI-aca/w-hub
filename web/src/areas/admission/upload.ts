@@ -148,11 +148,11 @@ const upBtn = (app: App, r: Row, t: string, cls: string, aria?: string, first = 
     @click=${(e: Event) => { e.stopPropagation(); if (first) pickThenOpen(app, r); else openUploadDialog(app, r.student_id, label(r)); }}>${t}</button>`;
 };
 /** 목록 [할 일] 칸(작업공간 A · B 같음 — 총괄 msg_5dd1c7a93bf0 2): 줄의 상태에 따라 하나만. 생기부 없음 = [생기부 올리기] · 진단 전 = [진단하기](진단은 입시 관리자만) ·
- *  진단 끝(done) = '다시 올리기'(조용한 글 링크). 상태 글은 이 이름이 대신한다(진단 칸에는 날짜만). 고칠 수 없는 계정 · 끝낸 학생은 상태 글만(진단 전 · 생기부 없음) */
+ *  진단 끝(done) = [다시 올리기]. 셋 다 같은 테두리 단추(하는 일 = 단추, 보는 일 = 글 링크 — 총괄 msg_76c35e7afbc6). 상태 글은 이 이름이 대신한다(진단 칸에는 날짜만). 고칠 수 없는 계정 · 끝낸 학생은 상태 글만(진단 전 · 생기부 없음) */
 export function rowTodo(app: App, r: Row, done: boolean, ed: boolean): TemplateResult | string {
   const st = done ? "" : r.files ? html`<span class="note">진단 전</span>` : html`<span class="note" title="올린 생기부 파일이 없습니다">생기부 없음</span>`;
   if (!ed || r.track_status !== "active") return st;
-  if (done) return upBtn(app, r, "다시 올리기", "lnk adm-lnk", `${label(r)} 생기부 다시 올리기`);
+  if (done) return upBtn(app, r, "다시 올리기", "btn sm", `${label(r)} 생기부 다시 올리기`);
   if (!r.files) return upBtn(app, r, "생기부 올리기", "btn sm", undefined, true);
   if (!can(app, "admission", "admin")) return st;
   const ai = !!L.data?.ai;

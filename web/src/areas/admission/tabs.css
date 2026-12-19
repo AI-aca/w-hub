@@ -27,3 +27,5 @@
 button.lnk.adm-lnk{min-height:24px}
 /* 입시 목록 조건 줄 검색 칸: 거름 칸이 많은 목록(작업공간 B)에서 칩이 같은 줄로 올라와 검색 칸이 글자도 안 보이게 줄지 않게(넘치면 칩이 다음 줄로) */
 .cond .cond-f>.cf:has(>input.adm-q){min-width:200px}
+/* 좁은 화면 보기 전용 표(narrowfill.ts): 첫 화면 마지막 칸(k번째)에 오른쪽 흐림 폭(40px) + 여백 — 글자가 흐림에 걸리지 않게 */
+@media (max-width:767px){table.t[data-nfill="3"] :is(th,td):nth-child(3){padding-right:calc(40px + var(--sp-2))}}

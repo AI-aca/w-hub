@@ -128,7 +128,7 @@ test("작업공간 A 생기부 목록 [할 일] 칸: 줄 상태마다 하나 —
   await expect(row("가상대기가").getByRole("button", { name: "진단하기" })).not.toHaveClass(/\bpri\b/);
   await expect(row("가상대기가").getByRole("button", { name: /올리기/ })).toHaveCount(0); // 한 칸에 하나 — 진단 전 줄은 [진단하기]만
   await expect(row("가상대기가").getByRole("link", { name: "원본 보기" })).toBeVisible(); // 원본 보기는 다른 칸
-  await expect(row("가상대기진").getByRole("button", { name: "가상대기진 생기부 다시 올리기" })).toHaveClass(/\blnk\b/);
+  await expect(row("가상대기진").getByRole("button", { name: "가상대기진 생기부 다시 올리기" })).toHaveClass(/\bbtn\b/); // 하는 일 = 테두리 단추(msg_76c35e7afbc6)
   await expect(row("가상대기진").getByRole("button", { name: "진단하기" })).toHaveCount(0);
   await expect(row("가상대기다").getByRole("button", { name: "생기부 올리기" })).toBeVisible();
   await expect(row("가상대기다").getByRole("button", { name: "생기부 올리기" })).not.toHaveClass(/\bpri\b/);
