@@ -130,6 +130,12 @@ Deno.test({ name: `표 묶음 ${BATCH}: 다른 센터 열(+ 이 센터 관리자
   for (const name of order) {
     const r = ROWS.find((x) => x.action === name)!;
     const want = r.expect.oc as string, sp = specs.get(name);
+    if (want.startsWith("열림(영역이 센터를 안 씀)")) { // 계정에 센터를 고를 수 없는 영역 — 다른 센터 계정도 그 영역 관리자와 같아야 함(작업공간만 주고 부름)
+      const got = await call({ action: name, token: T.oc, ws: "weiz" });
+      const blocked = got.status === 401 || got.status === 403;
+      ocRes.set(name, { action: name, col: "oc", want, status: got.status, said: `${blocked ? "막힘" : "열림"}(${got.status}${got.json.code ? " " + got.json.code : ""})`, ok: !blocked, measured: true, noCtl: true });
+      continue;
+    }
     const mk = sp ? sp.body : STUDENT_BODY[name];
     if (!mk) { ocRes.set(name, { action: name, col: "oc", want, ok: false, measured: false, why: "요청 모양을 적지 않음" }); continue; }
     const body = await mk();
@@ -148,7 +154,7 @@ Deno.test({ name: `표 묶음 ${BATCH}: 다른 센터 열(+ 이 센터 관리자
   // 둘째 판: 같은 요청을 대조 계정으로(SPECS 차례 — 지우기 → 되살리기 등)
   for (const name of order) {
     const sp = specs.get(name), mk = sp ? sp.body : STUDENT_BODY[name], o = ocRes.get(name)!;
-    if (!mk) { res.push(o); continue; }
+    if (!mk || o.noCtl) { res.push(o); continue; }
     const ctlTok = sp?.ctl === "owner" ? T.own : T.ctl;
     const ctl = await call({ action: name, token: ctlTok, ws: "weiz", ...(await mk()) });
     const ctlOk = sp?.retired ? ctl.status === 410 : ctl.status === 200;
