@@ -44,12 +44,12 @@ const setupLink = (app: App, msg: string): TemplateResult => html`<p class="note
 /** 좁은 폭에서 펼친 왼쪽의 고르기를 키보드로 바꾸면 주소가 바뀌며 왼쪽이 닫히고 같은 칸이 조건 줄 맨 앞으로 옮겨 간다 —
  *  초점이 사라지지 않게, 고르기 안에 있던 초점을 다시 그린 뒤 같은 칸(과정 칸 또는 켜진 학기 단추)으로 옮긴다(#183 검수 4) */
 function keepFocus(sel: string): void {
-  if (!document.activeElement?.closest(".mt-pick")) return;
+  if (!document.activeElement?.closest(".mt-pick, .mt-c")) return;
   let n = 0;
   const step = () => {
     const a = document.activeElement;
-    if (a && a !== document.body && a.isConnected && a.closest(".mt-pick")) { if (++n < 20) requestAnimationFrame(step); return; }
-    const el = document.querySelector<HTMLElement>(`.mt-pick ${sel}`);
+    if (a && a !== document.body && a.isConnected && a.closest(".mt-pick, .mt-c")) { if (++n < 20) requestAnimationFrame(step); return; }
+    const el = document.querySelector<HTMLElement>(`:is(.mt-pick, .cond) ${sel}`);
     if (el) el.focus(); else if (++n < 20) requestAnimationFrame(step);
   };
   requestAnimationFrame(step);
@@ -59,17 +59,19 @@ function keepFocus(sel: string): void {
 export const metaFail = (app: App): TemplateResult => failHere(S.metaErr, () => { S.metaErr = ""; app.redraw(); });
 
 /** 과정·학기 고르기 칸 둘(뼈대 2절 왼쪽 위 칸). 학기는 전처럼 단추 묶음(한 번 누르면 바뀜 — 고르기 칸이면 열고 고르는 두 번). 받기 전 = '…', 못 받음 = 까닭 + [다시 시도], 과정이 없음·학기가 없음 = 글 한 줄 + 설정으로 가는 길.
- *  과정을 바꾸면 그 과정의 기본 학기로, 학기를 바꾸면 그 학기로 — 지금 화면 그대로 주소만 바뀐다(#/<작업공간>/class/<학기 id>/<화면>) */
-function pickCtl(app: App): TemplateResult {
-  if (S.metaErr) return metaFail(app);
+ *  과정을 바꾸면 그 과정의 기본 학기로, 학기를 바꾸면 그 학기로 — 지금 화면 그대로 주소만 바뀐다(#/<작업공간>/class/<학기 id>/<화면>).
+ *  part = 둘 중 하나만(넓은 화면에서 왼쪽을 접고 화면 보기 탭이 있을 때 — 과정은 다른 고르기 칸과 같은 줄·같은 폭, 학기는 탭 자리) */
+function pickCtl(app: App, part: "all" | "course" | "term" = "all"): TemplateResult {
+  const C = part !== "term", T = part !== "course";
+  if (S.metaErr) return C ? metaFail(app) : html``;
   const m = S.meta;
-  const wait = (label: string) => html`<select class="sel" aria-label=${label} disabled><option>…</option></select>`;
-  if (!m) return html`${cf(wait("과정"), "과정")}${cf(wait("학기"), "학기")}`;
+  const wait = (label: string) => html`<select class="sel mt-c" aria-label=${label} disabled><option>…</option></select>`;
+  if (!m) return html`${C ? cf(wait("과정"), "과정") : nothing}${T ? cf(wait("학기"), "학기") : nothing}`;
   const screen = app.route.parts[1] ?? "overview";
   // 누른 때의 주소에서 화면을 읽는다(그린 때·app.route 가 아니라) — 화면을 막 옮긴 직후에는 아직 앞 화면으로 그려져 있을 수 있다
   const now = () => { const r = parseRoute(); return r.menu === "class" ? r.parts[1] ?? "overview" : screen; };
   const courses = m.courses.filter((c) => c.active || c.id === S.courseId);
-  if (!courses.length) return setupLink(app, "아직 과정이 없습니다.");
+  if (!courses.length) return C ? setupLink(app, "아직 과정이 없습니다.") : html``;
   const pick = (courseId: number) => {
     const t = pickTerm(m.terms.filter((x) => x.course_id === courseId));
     keepFocus("select[aria-label=\"과정\"]");
@@ -82,9 +84,9 @@ function pickCtl(app: App): TemplateResult {
   // 실전특강 설정(과정·반)은 과정 단위라 학기가 결과를 바꾸지 않는다 — 효과 없는 칸은 보이지 않는다(화면_기준 3-0)
   const noTerm = screen === "setup";
   const ts = terms();
-  return html`${cf(html`<select class="sel" aria-label="과정" .value=${live(String(S.courseId))} @change=${(e: Event) => pick(Number((e.target as HTMLSelectElement).value))}>
-      ${courses.map((c) => html`<option value=${String(c.id)} ?selected=${c.id === S.courseId}>${c.name}${hasTerm(c.id) ? "" : " (학기 없음)"}</option>`)}</select>`, "과정")}
-    ${noTerm ? nothing : ts.length ? cf(html`<div class="seg" role="group" aria-label="학기">${ts.map((t) => html`
+  return html`${C ? cf(html`<select class="sel mt-c" aria-label="과정" .value=${live(String(S.courseId))} @change=${(e: Event) => pick(Number((e.target as HTMLSelectElement).value))}>
+      ${courses.map((c) => html`<option value=${String(c.id)} ?selected=${c.id === S.courseId}>${c.name}${hasTerm(c.id) ? "" : " (학기 없음)"}</option>`)}</select>`, "과정") : nothing}
+    ${noTerm || !T ? nothing : ts.length ? cf(html`<div class="seg" role="group" aria-label="학기">${ts.map((t) => html`
       <button class=${t.id === S.termId ? "on" : ""} aria-pressed=${t.id === S.termId ? "true" : "false"} title=${t.name}
         @click=${() => { keepFocus("[aria-label=\"학기\"] button[aria-pressed=\"true\"]"); go(app.ws, "class", String(t.id), now()); }}>${t.name.match(/^\[[^\]]+\]/)?.[0] ?? t.name}</button>`)}</div>`, "학기")
     : setupLink(app, "이 과정에 학기가 없습니다.")}`;
@@ -93,10 +95,22 @@ function pickCtl(app: App): TemplateResult {
 /** 왼쪽 위 칸(view.ts sideNav 의 top). 왼쪽이 접혀 있으면 없다 — 그때는 조건 줄 맨 앞(classCond)에 같은 칸이 나온다 */
 export const classTop = (app: App): TemplateResult | undefined => (sideFolded() ? undefined : html`<div class="mt-pick" role="group" aria-label="실전특강 고르기">${pickCtl(app)}</div>`);
 
-/** 조건 줄 = 그 화면에만 뜻이 있는 조건(more: 평가 화면의 반·회차 등, first: 접지 않는 첫째 조건). 과정·학기는 왼쪽 위 칸(classTop)이고,
+/** 조건 줄 = 그 화면에만 뜻이 있는 조건(more: 평가 화면의 반·회차 등, first: 접지 않는 첫째 조건, lead: 화면 안 보기 탭 — 내신 시험 탭과 같은 자리). 과정·학기는 왼쪽 위 칸(classTop)이고,
  *  왼쪽이 접혀 있을 때(1099px 아래·접기)만 조건 줄 맨 앞(lead, 좁은 화면에서도 접지 않음)에 같은 칸을 둔다(입시 학년도와 같은 방식) */
-export function classCond(app: App, more?: { summary: string; body?: TemplateResult; first?: TemplateResult }): TemplateResult {
-  const lead = sideFolded() ? html`<div class="mt-pick in-cond" role="group" aria-label="실전특강 고르기">${pickCtl(app)}</div>` : undefined;
+export function classCond(app: App, more?: { summary: string; body?: TemplateResult; first?: TemplateResult; lead?: TemplateResult }): TemplateResult {
+  const pick = sideFolded() ? html`<div class="mt-pick in-cond" role="group" aria-label="실전특강 고르기">${pickCtl(app)}</div>` : undefined;
+  // 화면의 보기 탭(more.lead)이 있으면: 좁은 화면(767 아래)은 굴려도 붙어 남는 줄이 하나뿐이라(frame.css 051252 새7) 보기 탭만 맨 앞에 두고 과정·학기는 '바꾸기' 안으로(요약 맨 앞에 학기)
+  const phone = typeof matchMedia === "function" && matchMedia("(max-width:767px)").matches;
+  if (pick && more?.lead && phone) {
+    const tn = terms().find((t) => t.id === S.termId)?.name ?? "";
+    return condBar(app, { summary: [tn, more.summary].filter(Boolean).join(" · "), lead: more.lead, body: html`${pick}${more.body ?? nothing}`, first: more.first });
+  }
+  // 넓은 화면에서 왼쪽을 접었고 보기 탭이 있으면: 학기 단추는 보기 탭과 같은 맨 앞(탭 자리), 과정은 다른 고르기 칸과 같은 줄(같은 폭 규칙 — frame.css 거름 줄)
+  if (pick && more?.lead) {
+    return condBar(app, { summary: more.summary, lead: html`<div class="mt-pick in-cond" role="group" aria-label="실전특강 학기">${pickCtl(app, "term")}</div>${more.lead}`,
+      body: html`${pickCtl(app, "course")}${more.body ?? nothing}`, first: more.first });
+  }
+  const lead = pick ?? more?.lead;
   if (!lead && !more) return html``;
   // first = 그 화면의 첫째 조건(주·항목 — 좁은 화면에서도 접지 않음, 화면_기준 3-0)
   return condBar(app, { summary: more?.summary ?? "", lead, body: more?.body, first: more?.first });

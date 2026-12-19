@@ -304,12 +304,12 @@ img.brand-doc{display:block;width:auto;height:auto;max-height:64px;max-width:220
   .hrow .hacts:empty{display:none}
   .hrow .hacts::-webkit-scrollbar{display:none}
   .hrow .hacts>*{flex:none;white-space:nowrap}
-  /* 실전특강 과정·학기(조건 줄 맨 앞 lead, class/cond.ts): 한 줄 — 과정 고르기 칸이 줄어들고(긴 과정 이름은 칸 안에서 잘림) 학기 단추는 그대로.
-     글꼴이 조금 넓어져도 과정 줄과 학기 줄로 나뉘지 않게 */
+  /* 실전특강 과정·학기(조건 줄 맨 앞 lead, class/cond.ts): 한 줄 — 과정 고르기 칸은 이름 길이만큼(그보다 좁으면 칸 안에서 잘림), 학기 단추 묶음은 남은 폭에서 옆으로 민다.
+     글꼴이 조금 넓어져도 과정 줄과 학기 줄로 나뉘지 않게. 전에는 학기 단추를 줄이지 않아 학기가 셋이면 과정 칸이 폭 0 으로 사라졌다(주간 기록 390 점수표, 항목 117) */
   .cond-lead>.mt-pick.in-cond{flex-wrap:nowrap}
-  .cond-lead>.mt-pick.in-cond>.cf:first-child{flex:1 1 auto;min-width:0}
+  .cond-lead>.mt-pick.in-cond>.cf:first-child{flex:0 1 auto;min-width:0}
   .cond-lead>.mt-pick.in-cond>.cf:first-child>.sel{flex:1 1 auto;min-width:0;width:auto}
-  .cond-lead>.mt-pick.in-cond>.cf+.cf{flex:none}
+  .cond-lead>.mt-pick.in-cond>.cf+.cf{flex:1 1 0;min-width:0}
 }
 /* 저장 표시 자리: 머리 오른쪽 끝 고정(shared/ui/save_state.ts). 말 세 가지 · 색 뜻(초록 저장됨 · 파랑 저장 중 · 빨강 저장 안 됨) */
 .hsave{display:inline-flex;align-items:center;min-width:72px;justify-content:flex-end}

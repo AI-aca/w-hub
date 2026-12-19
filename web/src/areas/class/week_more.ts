@@ -24,13 +24,13 @@ export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
       ${can(app, "class", "editor") ? html`<div style="margin-top:var(--sp-3)"><a class="btn" href=${href(app.ws, "class", String(S.termId), "roster")}>학생 넣기</a></div>` : nothing}</div></div>`;
   }
   const toStudent = can(app, "students", "viewer");
-  const name = (r: GRow) => html`<td class="fx" style="left:0"><b>${toStudent ? html`<a href=${stuHref(app.ws, "class", r.student.id)} data-sheet=${r.student.id}>${r.student.name}</a>` : r.student.name}</b>${r.student.name_no > 1 ? html`<small class="note"> (${r.student.name_no})</small>` : nothing}</td>`;
+  const name = (r: GRow) => html`<td class="fx c" style="left:0"><b>${toStudent ? html`<a href=${stuHref(app.ws, "class", r.student.id)} data-sheet=${r.student.id}>${r.student.name}</a>` : r.student.name}</b>${r.student.name_no > 1 ? html`<small class="note"> (${r.student.name_no})</small>` : nothing}</td>`;
   const scoreTd = (r: GRow) => html`<td class="c"><b>${r.score == null ? "-" : r.score.toFixed(1).replace(/\.0$/, "")}</b></td>`;
   const off = html`<td class="c note">-</td>`;
   if (g.item === "review") {
     const ns = Array.from({ length: g.review_n ?? 0 }, (_, i) => i + 1);
     return inputGrid({
-      label: `${className(p.cls)} ${subjName(p.sub)} 복습 테스트 표`, cls: "wk",
+      label: `${className(p.cls)} ${subjName(p.sub)} 복습 테스트 표`, cls: "wk full",
       head: html`<tr><th class="fx" style="left:0">학생</th>${ns.map((n) => html`<th>${n}차 점수</th><th>${n}차 응시</th>`)}<th>학기 점수</th></tr>`,
       body: html`${g.rows.map((r, ri) => html`<tr>${name(r)}${ns.map((no, j) => {
         if (!r.member[j]) return html`${off}${off}`;
@@ -70,7 +70,7 @@ export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
       @keydown=${(e: KeyboardEvent) => gridMove(e, ri, j)} @change=${(e: Event) => go1((e.target as HTMLSelectElement).value)}>${opts.map(([o, l]) => html`<option value=${o} ?selected=${cur === o}>${l}</option>`)}</select></td>`;
   };
   return inputGrid({
-    label: `${className(p.cls)} ${subjName(p.sub)} ${KO[f]} 표`, cls: "wk",
+    label: `${className(p.cls)} ${subjName(p.sub)} ${KO[f]} 표`, cls: "wk full",
     head: html`<tr><th class="fx" style="left:0">학생</th>${g.weeks.map((w) => html`<th title=${w.week.from ? mdw(w.week.from) : ""}>${w.week.label}</th>`)}<th>학기 점수</th></tr>`,
     body: html`${g.rows.map((r, ri) => html`<tr>${name(r)}${g.weeks.map((_, j) => cellOf(r, ri, j))}${scoreTd(r)}</tr>`)}`,
     viewOnly: ed ? undefined : "기록은",
@@ -79,10 +79,10 @@ export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
 }
 
 // ---- 입력 현황 ----
-export function fillCond(app: App, p: Pick): TemplateResult {
+export function fillCond(app: App, p: Pick, vt: TemplateResult): TemplateResult {
   const to = (x: string) => go(app.ws, "class", String(S.termId), "week", "fill", String(p.cls), String(p.sub), x);
-  const segBtn = (v: string, l: string) => html`<button role="tab" class=${p.x === v ? "on" : ""} aria-selected=${p.x === v ? "true" : "false"} @click=${() => to(v)}>${l}</button>`;
-  return classCond(app, { summary: p.x === "mine" ? "내 칸만" : "모든 칸", first: cf(html`<div class="seg" role="tablist" aria-label="보는 칸">${segBtn("all", "모든 칸")}${W.st?.me_staff ? segBtn("mine", "내 칸만") : nothing}</div>`, "보는 칸") });
+  return classCond(app, { summary: p.x === "mine" ? "내 칸만" : "모든 칸", lead: vt, body: cf(html`<select class="sel" aria-label="보는 칸" @change=${(e: Event) => to((e.target as HTMLSelectElement).value)}>
+    <option value="all" ?selected=${p.x !== "mine"}>모든 칸</option>${W.st?.me_staff ? html`<option value="mine" ?selected=${p.x === "mine"}>내 칸만</option>` : nothing}</select>`, "보는 칸") });
 }
 export function fillView(app: App, st: Status, p: Pick): TemplateResult {
   const cols = st.cols.filter((c) => p.x !== "mine" || (st.me_staff && c.staff_id === st.me_staff));
