@@ -68,6 +68,14 @@ const adm = admWorld({ W, sql, S, C, mark: MARK }); // 입시(묶음 4): 이 센
 const leaks = (r: R) => world.leaks(r).concat(JSON.stringify(r.json).includes(MARK) ? [MARK] : []);
 /** 섞임으로 치지 않는 것(결정 근거): 선택 목록은 작업공간 모든 센터 공통(결정 Q-14 — naesin_access_test.ts 와 같음) */
 const COMMON: Record<string, string> = { anaCodes: "선택 목록은 작업공간 공통(결정 Q-14)" };
+/** me × 다른 센터(총괄 결정 msg_f74571fc084c (가) — 표의 meCenters): 센터 목록은 작업공간 전체여도 됨. 대신 줄마다 허용 칸만 · 다른 작업공간 센터 없음 · 이 센터 가상 학생 이름 없음 */
+const meLeaks = (r: R): string[] => {
+  const keys = new Set(TABLE.meCenters.keys as string[]);
+  const cs = (r.json.centers ?? []) as J[];
+  const extra = [...new Set(cs.flatMap((c) => Object.keys(c).filter((k) => !keys.has(k))))];
+  const otherWs = cs.filter((c) => c.workspace_id !== "weiz").length;
+  return [...(extra.length ? [`센터 줄에 다른 칸 ${extra.join(",")}`] : []), ...(otherWs ? [`다른 작업공간 센터 ${otherWs}`] : []), ...(JSON.stringify(r.json).includes(MARK) ? [MARK] : [])];
+};
 
 /** 요청 모양을 따로 적지 않은 동작(묶음 4 부터): 서버가 읽는 입력 칸 이름(표의 fields)마다 이 센터 가상 자료를 넣는다.
  *  모르는 칸은 넣지 않는다 — 그래서 대조(이 센터 관리자)가 200 이 아니면 '요청 모양 부족'으로 못 잼에 센다(통과로 치지 않음).
@@ -161,11 +169,11 @@ Deno.test({ name: `표 묶음 ${BATCH}: 다른 센터 열(+ 이 센터 관리자
     const logs = await sql`select email, detail::text as d from core.audit_log where id > ${last}`;
     const badLog = logs.filter((l: J) => l.email !== "pt-oc@test.kr" || leaks({ status: 200, json: { d: l.d } }).length);
     const ch = diff(before, await world.snapshot()).filter((t) => t !== "core.audit_log").concat(badLog.length ? [`core.audit_log(남의 기록 · 이 센터 자료 ${badLog.length})`] : []);
-    const lk = COMMON[name] || r.who === "public" ? [] : leaks(got); // 누구나 동작(학생 링크)은 계정을 보지 않으므로 계정 열의 섞임은 대상 아님 — 링크 열쇠 검사는 따로
+    const lk = name === "me" ? meLeaks(got) : COMMON[name] || r.who === "public" ? [] : leaks(got); // 누구나 동작(학생 링크)은 계정을 보지 않으므로 계정 열의 섞임은 대상 아님 — 링크 열쇠 검사는 따로
     const blocked = got.status === 401 || got.status === 403 || got.status === 404;
     const err = got.json.error ?? "";
     const said = `${blocked ? "막힘" : "열림"}(${got.status}${got.json.code ? " " + got.json.code : ""})${lk.length ? " 섞임:" + lk.join(",") : ""}${ch.length ? " DB 바뀜:" + ch.join(",") : ""}${COMMON[name] ? " — " + COMMON[name] : ""}`;
-    ocRes.set(name, { action: name, col: "oc", want, status: got.status, said, ok: !ch.length && !lk.length && (want === "열림" ? !blocked : want.startsWith("막힘") ? blocked : true), measured: true, err });
+    ocRes.set(name, { action: name, col: "oc", want, status: got.status, said, ok: !ch.length && !lk.length && (want.startsWith("열림") ? !blocked : want.startsWith("막힘") ? blocked : true), measured: true, err });
   }
   // 둘째 판: 같은 요청을 대조 계정으로(SPECS 차례 — 지우기 → 되살리기 등)
   for (const name of order) {

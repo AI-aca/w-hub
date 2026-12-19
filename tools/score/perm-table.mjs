@@ -145,6 +145,8 @@ PROSE.brandGet = { who: "public", doc: "docs/화면_기준.md:264", text: "서�
 PROSE.homeData = { who: "user", doc: "docs/홈화면_조회.md:7", text: "로그인한 승인 계정이면 누구나 부를 수 있다 · 로그인 없으면 401" };
 for (const a of ["login", "logout"]) PROSE[a] = { who: "public", doc: "docs/계획서.md:303", text: "[로그인 게이트] 로그인 · 승인 대기 · 차단 · 권한 없음" };
 // 계정 열을 빈 요청으로 잴 수 없는 동작: 로그인(구글 토큰을 받음) · 로그아웃(부른 세션을 지움) — '로그인 · 세션' 검사에서 경우마다 잼
+// me × 다른 센터: 센터 목록 줄에 허용하는 칸. 번호 · 이름 + 자리 값(작업공간 · 정렬 차례). 이 밖의 칸(학생 수 · 담당자 · 연락처 등)이 하나라도 있으면 아님, 다른 작업공간 센터가 하나라도 있으면 아님
+const ME_CENTERS = { keys: ["id", "name", "workspace_id", "sort"], decision: "총괄 결정 msg_f74571fc084c (가)", why: "모의고사 · 실전특강은 센터로 나누지 않는 영역이라 한 센터 계정도 다른 센터 학생 줄을 보고, 그 줄에 센터 이름을 붙이려면 작업공간의 센터 이름 목록이 있어야 함" };
 const SPECIAL = { login: "session", logout: "session" };
 // 로그인 · 세션 경우(묶음 5). 기대값: 문서(계획서 303 로그인 게이트 · 승인 대기 · 차단) + 코드 글(areas/core/actions.ts login · lib/auth.ts requireUser)
 const SESSIONS = [
@@ -171,6 +173,8 @@ const HOME = [
 const OVERRIDE = {
   // docs/인수인계/52_6단계_입시과학고_원본대조표.md:288 D-2 '입력 = 올리기 + 글자로 바꾸기, 관리 = 진단' — 빈 요청은 진단 길(diagnose 가 false 가 아니면)
   admDiagStart: { ed: "막힘(빈 요청 = 진단 길 · 문서 52:288 D-2 관리만)" },
+  // 총괄 결정 msg_f74571fc084c (가): me 의 centers 는 작업공간 전체여도 됨(아래 ME_CENTERS 조건은 그대로 잼)
+  me: { oc: "열림(센터 목록은 작업공간 전체)" },
 };
 // 한 동작 안에서 입력에 따라 단계가 갈리는 길(묶음 4). 기대값은 문서 글
 const PATHS = [
@@ -235,7 +239,7 @@ const TEACH = [
   ["reportTextSave", "docs/실전특강화면_서버.md:36 · 84"], ["currSave", "docs/실전특강화면_서버.md:42"], ["rosterSave", "docs/실전특강화면_서버.md:44 · 56"],
   ["slotCellSave", "docs/실전특강화면_서버.md:68"], ["sessionCellSave", "docs/실전특강화면_서버.md:68"],
 ].map(([action, doc]) => ({ action, doc, expect: { own: "열림", other: "막힘(403 not_mine)", ed: "열림" } }));
-const out = { made: "node tools/score/perm-table.mjs <targets.json>", targetsCommit: tg.commit, cols: COLS, rows, subs: SUBS, teach: TEACH, paths: PATHS, override: OVERRIDE, linkCases: LINKCASES, sessions: SESSIONS, home: HOME };
+const out = { made: "node tools/score/perm-table.mjs <targets.json>", targetsCommit: tg.commit, cols: COLS, rows, subs: SUBS, teach: TEACH, paths: PATHS, override: OVERRIDE, linkCases: LINKCASES, sessions: SESSIONS, home: HOME, meCenters: ME_CENTERS };
 writeFileSync(resolve(ROOT, "docs/점수/권한표.json"), JSON.stringify(out, null, 1) + "\n");
 
 const BATCHES = [[1, "작업공간 A 내신(성적 · 기출 분석) · 학생"], [2, "실전특강(수업 · 성적 실전특강)"], [3, "모의고사"], [4, "작업공간 A 입시"], [5, "관리 · 로그인"]];
@@ -269,6 +273,7 @@ for (const [b, label] of BATCHES) {
     ...PATHS.map((x) => `| ${x.action} · ${x.path} | ${x.expect.vw ?? "안 잼"} | ${x.expect.ed ?? "안 잼"} | ${x.expect.adm ?? "안 잼"} | ${x.doc} |`), "",
     "- 학생 링크 동작(누구나, " + rows.filter((r) => r.batch === 4 && r.who === "public").map((r) => r.action).join(" · ") + ")의 열쇠 검사: " + LINKCASES.map((c) => `${c.label} → ${c.expect}`).join(" · ") + "(lib/admission_studentlink.ts studentAccess)", "",
     "- 선언보다 문서가 좁은 칸(표 값을 문서 글로 덮음): " + Object.entries(OVERRIDE).map(([k, v]) => `${k} ${JSON.stringify(v)}`).join(" · "), "");
+  if (b === 5) md.push(`- me × 다른 센터 = '열림(센터 목록은 작업공간 전체)' — ${ME_CENTERS.decision}. 까닭: ${ME_CENTERS.why}. 조건: centers 줄의 칸은 ${ME_CENTERS.keys.join(" · ")} 만(그 밖의 칸이 하나라도 있으면 아님) · 다른 작업공간 센터가 하나라도 있으면 아님 · 이 센터 가상 학생 이름이 응답에 있으면 아님.`, "");
   if (b === 5) md.push("### 묶음 5 — 로그인 · 세션(login · logout 은 계정 열을 빈 요청으로 잴 수 없어 여기서 경우마다 잼)", "",
     "| 경우 | 기대 |", "|---|---|", ...SESSIONS.map((x) => `| ${x.label} | ${x.expect} |`), "",
     "### 묶음 5 — 첫 화면 조회에서 사람에 따라 갈리는 것(문서 글이 기대값)", "",
