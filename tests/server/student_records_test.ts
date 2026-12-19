@@ -183,7 +183,16 @@ Deno.test({ name: "탭 조회 [성적]: 권한 조합마다 모의고사·내신
 
 Deno.test({ name: "탭 조회 [실전특강]: 과정·반·평가 요약(evalClass 와 같음)·집중관리(focusData 와 같음)·리포트, 권한 조합", ...opts, fn: async () => {
   // 평가 자료: 기록가(W3반)에게 회차 기록
-  const cell = { session_id: I.sess, class_id: I.W3 };
+  // 앞 기대: 03-07 W3 칸에 기록가 저장 = 200(반 이력이 없던 때 — 과정 수강생이면 받음).
+  // 새 기대(총괄 결정 msg_1c12b0de1a7e): 칸 하나 저장도 그 수업 날 그 반 학생만. 기록가는 오늘 반편성 표에서 W2 → W3 으로 옮겨 03-07 에는 W2 였다
+  //   → 그날 W2 칸 = 200, 그날 W3 칸 = 거절(그날 반 이름을 같이 줌), 옮긴 날(오늘)부터의 W3 칸 = 200.
+  //   까닭: 반 이력 규칙(짜임 6절)대로면 그 학생은 03-07 에 W2 였고, 그날 W3 칸에 기록이 들어가면 원장님 기록표의 "주차마다 그 주 반" 계산과 어긋난다.
+  const no = await W(T.owner, "recordSave", { session_id: I.sess, class_id: I.W3, student_id: S.기록가, field: "att", value: "출석" });
+  eq([no.status, no.json.code, no.json.class_id, no.json.class_name, no.json.on_date], [400, "not_in_class", I.W2, "W2반(옛)", `${y}-03-07`], "그날 W3 칸 = 거절(그날 반 W2)");
+  ok200(await W(T.owner, "recordSave", { session_id: I.sess, class_id: I.W2, student_id: S.기록가, field: "att", value: "출석" }));
+  const nowS = (ok200(await W(T.owner, "sessionSave", { term_id: I.term, on_date: today, start_t: "18:30", end_t: "21:30", cells: [{ class_id: I.W3, subject_id: I.sub }] })).sessions as J[])
+    .find((x) => x.on_date === today)!.id;
+  const cell = { session_id: nowS, class_id: I.W3 };
   for (const [field, value] of [["att", "출석"], ["hw", "A"], ["test", 80]] as [string, unknown][]) ok200(await W(T.owner, "recordSave", { ...cell, student_id: S.기록가, field, value }));
   ok200(await W(T.owner, "reportTextSave", { term_id: I.term, student_id: S.기록가, k: 1, body: "가상 총평" }));
   const own = ok200(await W(T.owner, "studentClass", { id: S.기록가 }));
