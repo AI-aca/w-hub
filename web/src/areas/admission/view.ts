@@ -294,7 +294,7 @@ const dlgHref = (app: App, ...v: (string | number)[]) => withQ(listHref(app), { 
 const openA = (e: Event) => { stop(e); markOpen(); };
 
 /** 생기부 진단 표 칸(작업공간 A): 학생 · 학교 · 센터 · 진단(날짜 / 진단 전 / 생기부 없음) 다음은 보는 거름에 따라(한 칸 누르는 것 하나 · 빈 칸이 많은 칸을 두지 않음 — 117 총괄 12-19):
- *  보통 = 반영 학기 · 점수 · 내신 관문 · [진단 결과표] · [생기부 원본](보는 링크) / 진단 전·생기부 없음만 볼 때 = [할 일](진단하기 · 생기부 올리기 단추 하나) (+ 진단 전은 원본) */
+ *  보통 = 반영 학기 · 점수 · 내신 관문 · [진단 결과표] · [생기부 원본](보는 링크) / 진단 전만 볼 때 = [진단하기] 칸 + 원본, 생기부 없음만 볼 때 = [생기부 올리기] 칸 */
 function diagCols(app: App, target: number): Col<Row>[] {
   const ed = can(app, "admission", "editor"), no = (v: string) => v === "none" || v === "nofile";
   const todo = L.chip === "wait" || L.chip === "nofile" || no(L.gate) || no(L.stage), nof = L.chip === "nofile" || L.gate === "nofile" || L.stage === "nofile";
@@ -309,7 +309,9 @@ function diagCols(app: App, target: number): Col<Row>[] {
       cell: (r) => (r.last?.total != null ? html`<b style=${r.last.total >= target ? "color:var(--ok)" : ""}>${r.last.total}</b>` : "") },
     { key: "g", label: "내신 관문", value: (r) => (r.last?.gate ? ({ fail: 0, warn: 1, pass: 2 })[r.last.gate] : null),
       cell: (r) => (r.last?.gate ? html`<span class=${GATE_CLS[r.last.gate]}>${GATE_KO[r.last.gate]}</span>` : "") },
-    { key: "r", label: "할 일", act: true, value: () => "", cell: (r) => (!r.last && ed && r.track_status === "active" ? diagMainBtn(app, r) as TemplateResult : "") },
+    // 칸 이름 = 그 칸에서 하는 일(총괄 공통 규칙 12-20: '할 일' 이름 금지 · 아직 못 하는 줄은 '-'). 생기부 없음 = 올리기, 진단 전 = 진단하기
+    { key: "r", label: nof ? "생기부 올리기" : "진단하기", act: true, value: () => "",
+      cell: (r) => { const b = !r.last && ed && r.track_status === "active" ? diagMainBtn(app, r) : nothing; return b === nothing ? html`<span class="note">-</span>` : b as TemplateResult; } },
     { key: "v", label: "진단 결과표", act: true, value: (r) => (r.last ? 1 : 0), cell: (r) => (r.last ? html`<a class="lnk" href=${dlgHref(app, "r", r.student_id, r.last.id, "parent")} @click=${openA}>결과표 보기</a>` : "") },
     { key: "f", label: "생기부 원본", act: true, value: (r) => r.files, cell: (r) => (r.files ? html`<a class="lnk" href=${dlgHref(app, "f", r.student_id)} @click=${openA}>원본 보기</a>` : "") },
   ];

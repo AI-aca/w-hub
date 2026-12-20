@@ -41,7 +41,7 @@ export function reportExport(v: ReportView, qs: Question[], h: PaperHead): Templ
       <thead><tr><th class="no">No.</th><th>${FIELD_LABEL[dk]}</th><th>형태</th><th>출처</th><th>유형</th><th>세부 내용</th></tr></thead><tbody>${qs.map((q) => html`<tr><td class="no">${q.no}</td><td class="nw">${dPill(q[dk], d)}</td><td class="nw">${fPill(q)}</td><td class="nw u">${q.source}</td><td class="nw">${q.qtype}</td><td>${q.content}</td></tr>`)}</tbody>`;
   const kpis = html`<div class="rp-kpis">
     <div class="rp-kpi dark"><b>${v.n}<em>문항</em></b><span>총 문항 수</span></div>
-    <div class="rp-kpi"><b style="font-size:13px;line-height:1.5">${v.formTxt}</b><span>문항 형태</span></div>
+    <div class="rp-kpi"><b style="font-size:var(--fs-s);line-height:1.5">${v.formTxt}</b><span>문항 형태</span></div>
     <div class="rp-kpi"><b>${v.pct}<em>%</em></b><span>${v.hardLabel} (${v.hard}문항)</span></div>
     <div class="rp-kpi"><b>${v.kinds}<em>개</em></b><span>${v.kindsLabel}</span></div></div>`;
   return html`
@@ -66,7 +66,7 @@ export function reportScreen(v: ReportView, qs: Question[], h: PaperHead): Templ
   return html`<div class="rs">
     <div class="rs-head">
       <h2>${h.school} ${h.grade}학년 ${h.sem}학기 ${h.period}고사<small>${h.year}학년도</small></h2>
-      <div class="rs-meta"><span class="tag on">${h.subject}</span>${v.curTxt ? html`<span class="tag">${v.curTxt}</span>` : nothing}<span class="muted" style="font-size:12px">${h.center}</span></div>
+      <div class="rs-meta"><span class="tag on">${h.subject}</span>${v.curTxt ? html`<span class="tag">${v.curTxt}</span>` : nothing}<span class="muted" style="font-size:var(--fs-s)">${h.center}</span></div>
     </div>
     ${v.n ? html`<div class="rs-grid">
       <aside class="rs-left">

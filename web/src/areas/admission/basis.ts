@@ -74,9 +74,9 @@ export function basisBody(app: App, sid: string, id: number, pick: (id: string) 
     ${b.missing.length || b.recomputed ? html`<div class="callout al-in" role="status">${b.missing.map((m) => html`<div>${m}</div>`)}${b.recomputed
       ? html`<div>이 결과에는 항목별 점수가 저장돼 있지 않아(옮겨 온 결과) 저장된 근거로 같은 반영 학기 계산을 다시 돌린 점수를 보여 줍니다.</div>` : nothing}</div>` : nothing}
     <div class="card" style="margin-bottom:12px" aria-label="진단 요약"><div class="cb" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
-      <div style="flex:1;min-width:220px"><h3 style="margin:0 0 4px;font-size:14px">${s ? label(s) : ""} 학생 (${s ? sch(s.school_name) || "학교 미입력" : ""} / 지원: ${target || "미정"})</h3>
+      <div style="flex:1;min-width:220px"><h3 style="margin:0 0 4px;font-size:var(--fs-l)">${s ? label(s) : ""} 학생 (${s ? sch(s.school_name) || "학교 미입력" : ""} / 지원: ${target || "미정"})</h3>
         <span class="note">평가일시: ${ymdhm(b.created_at)}</span> <span class="chip">${old ? "옮겨 온 채점 결과" : `반영 학기 ${TERM_UP[b.stage] ?? b.stage}`}</span></div>
-      <div style="text-align:right"><b style="font-size:22px;color:var(--accent)">${b.total ?? 0}점${b.missing_terms ? " 🚨" : ""}</b>
+      <div style="text-align:right"><b style="font-size:var(--fs-xxl);color:var(--accent)">${b.total ?? 0}점${b.missing_terms ? " 🚨" : ""}</b>
         ${b.missing_terms ? html`<div class="note">🚨 성적이 빠진 학기를 만점으로 본 점수입니다</div>` : nothing}</div>
     </div></div>
     <div class="card" style="margin-bottom:12px" aria-label="AI 종합 평가 리포트"><div class="ch"><h3>${old ? "AI 종합 평가 리포트" : "종합 평가(영역 점수·종합 의견)"}</h3></div>

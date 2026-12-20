@@ -96,7 +96,7 @@ function regDialog(app: App, s: Student, regs: ForeignReg[], reload: () => void)
     };
     const txt = (k: "tgt" | "tch") => (e: Event) => { f[k] = (e.target as HTMLInputElement).value; };
     return html`<form class="db" style="display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:var(--sp-3)" @submit=${go}>
-        ${f.err ? html`<div role="alert" style="color:var(--bad);font-size:13px">${f.err}</div>` : nothing}
+        ${f.err ? html`<div role="alert" style="color:var(--bad);font-size:var(--fs-s)">${f.err}</div>` : nothing}
         <label class="fld"><span>입시 학년도</span>${admYearSel({ value: f.year, label: `${KO} 학년도`, have: [...taken], disabled: f.busy, onChange: (v) => { f.year = v; f.err = ""; redraw(); } })}</label>
         <p class="note" style="margin:0">처음 값은 학생 학년으로(중3 = 다음 학년도 입시). 끝내도 삭제하지 않고 '끝냄'으로 남습니다.</p>
         ${info ? html`<div role="group" aria-label="입시 정보" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:6px var(--sp-3)">

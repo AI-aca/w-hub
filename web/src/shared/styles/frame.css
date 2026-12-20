@@ -41,6 +41,8 @@
 .side .tog{color:var(--on-brand-2)}
 .side .tog:hover{background:var(--side-hover);color:var(--on-brand)}
 .side .mt-pick .cf-l,.side .note,.side-empty{color:var(--on-brand-2)}
+/* 왼쪽(남색) 위 칸의 이름 · 덧글 · 고르기 글(입시 학년도 · 끝낸 학생도 보기 · 진단 시험지 등) — 진한 글자를 남색 위에 두지 않음(화면 기준 글자 대비) */
+.side :is(.cf-l,.adm-yl,.adm-done),.side .adm-yl small{color:var(--on-brand-2)}
 /* 센터 표시(화면 제목 옆, layout.ts centerPick): 남색으로 채운 굵은 알약. 여럿이면 흰 꺾쇠가 붙은 고르기 */
 /* 센터 표시(총괄 12-19): 남색으로 채우지 않는다. 여럿이면 다른 고르기(select.sel)와 같은 꼴, 하나면 같은 테두리 상자에 이름만(꺾쇠 없음) */
 /* 센터가 하나뿐일 때의 이름(누르지 않음): 테두리 · 흰 바탕 없는 글(고르기 상자 · 단추와 닮지 않게 — 총괄 판정 msg_61bd3f17c784 4, 기준 ③) */
@@ -213,7 +215,7 @@ tr.sub-h .sub-t{position:sticky;left:var(--sp-2);display:inline-block}
   .tbox>table.t:not(.rp-t) :is(th,td):first-child:not([colspan]){box-shadow:inset -1px 0 0 var(--line)}
 }
 /* 글 링크 모양 단추(button.lnk — 줄의 두 번째 일) · 막힌 단추: 막힌 것은 옅은 면 + 흐린 글자 + 금지 표시 손(까닭은 마우스를 올리면 뜸 — title) */
-button.lnk{border:0;background:transparent;padding:0 var(--sp-1);height:auto;font:inherit;line-height:1.45;color:var(--info);font-weight:600;white-space:nowrap;cursor:pointer}
+button.lnk{border:0;background:transparent;padding:0 var(--sp-1);height:auto;min-height:24px;font:inherit;line-height:1.45;color:var(--info);font-weight:600;white-space:nowrap;cursor:pointer}
 button.lnk:hover:not(:disabled){text-decoration:underline}
 button.lnk:disabled{opacity:.45;cursor:not-allowed}
 /* 막힌 단추·링크: 같은 모양 그대로 흐리게(까닭은 마우스를 올리면 뜸 — title). 모양을 바꾸지 않는다(A — 한 표에 누르는 것은 단추 · 링크 두 모양) */

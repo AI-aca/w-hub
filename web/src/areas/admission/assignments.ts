@@ -76,7 +76,7 @@ export function asgSettingsTab(app: App): TemplateResult {
   if (!A.busy && A.year !== oneYear()) pickYear(oneYear());
   const set = () => { A.dirty = true; app.redraw(); }, wide = admWide(app); // wide = 고칠 수 있음(센터 제한 관리는 보기만 — 서버 admWideOnly)
   return html`<div class="card" aria-label="공통과제"><div class="cb" style="display:grid;gap:10px">
-    <h2 style="font-size:14px;margin:0">공통과제</h2>
+    <h2 style="font-size:var(--fs-l);margin:0">공통과제</h2>
     <p class="note" style="margin:0">입시 학년도마다 학생에게 줄 공통과제를 정합니다. 학생은 링크 화면의 [과제 및 예상질문 연습]에서 답을 쓰고, 선생님은 학생 한 명 › 면접 탭에서 읽습니다. 과제를 빼도 학생이 쓴 답은 남습니다.</p>
     <span class="note">${A.year}학년도 입시 · 과제 ${A.rows.length}개 / ${A.data.max}개</span>
     ${A.rows.length ? A.rows.map((r, i) => html`<div class="card" style="box-shadow:none" aria-label=${`${i + 1}번째 공통과제`}><div class="cb" style="display:grid;gap:6px">
@@ -160,7 +160,7 @@ export function stuAsgPage(sapi: Sapi, redraw: () => void, h: Home): TemplateRes
       <div class="ps-row" style="margin-top:8px"><button class="btn" @click=${() => stuLoad(sapi, redraw, true)}>최신 불러오기(내 고친 답 버림)</button>
       <button class="btn" @click=${async () => { await stuLoad(sapi, redraw, false); P.conflict = false; void stuSave(sapi, redraw); }}>내 내용 유지</button></div></div>` : nothing}
     ${P.data.items.map((x) => html`<div class="card noprint" aria-label=${x.label}><div class="cb" style="display:grid;gap:6px">
-      <h3 style="font-size:14px;margin:0">${x.label}${draftOf(x) !== x.answer ? html` <span class="chip info">고침</span>` : nothing}</h3>
+      <h3 style="font-size:var(--fs-l);margin:0">${x.label}${draftOf(x) !== x.answer ? html` <span class="chip info">고침</span>` : nothing}</h3>
       <div style="white-space:pre-wrap;line-height:1.6">${x.content}</div>
       <textarea ${grow()} class="ps-ta" maxlength="20000" aria-label=${`${x.label} 내 답`} placeholder="이 과제에 대한 내 답을 쓰세요. [답 저장하기]를 눌러야 저장됩니다." .value=${live(draftOf(x))}
         @input=${(e: Event) => { const v = (e.target as HTMLTextAreaElement).value; if (v === x.answer) delete P.drafts[x.label]; else P.drafts[x.label] = v; redraw(); }}></textarea>
