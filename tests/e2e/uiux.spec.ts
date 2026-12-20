@@ -249,7 +249,7 @@ async function pick(page: Page, area: "naesin" | "analysis"): Promise<boolean> {
     await settle(page);
     const sc = cond.getByLabel("학교", { exact: true });
     await sc.selectOption((await sc.locator("option", { hasText: "가상중" }).getAttribute("value"))!);
-    await cond.getByRole("group", { name: "학년", exact: true }).getByRole("button", { name: "2학년" }).click();
+    await cond.getByLabel("학년", { exact: true }).selectOption({ label: "2학년" });
   }
   await cond.getByRole("group", { name: "시험", exact: true }).getByRole("button", { name: /^1학기 중간/ }).click();
   await settle(page);

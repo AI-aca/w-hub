@@ -46,7 +46,7 @@ async function openReport(page: Page, email: string) {
   await page.getByLabel("학년도", { exact: true }).selectOption(String(year));
   const sc = page.getByLabel("학교", { exact: true });
   await sc.selectOption((await sc.locator("option", { hasText: "홈가중" }).getAttribute("value"))!);
-  await page.getByRole("group", { name: "학년", exact: true }).getByRole("button", { name: "2학년" }).click();
+  await page.getByLabel("학년", { exact: true }).selectOption({ label: "2학년" });
   await page.getByRole("group", { name: "시험", exact: true }).getByRole("button", { name: "1학기 중간" }).click();
 }
 async function openHonor(page: Page, email: string) {

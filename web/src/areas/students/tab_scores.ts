@@ -65,7 +65,7 @@ function naesinCard(app: App, n: NonNullable<Scores["naesin"]>): TemplateResult 
   const cols: Col<NaesinRow>[] = [
     { key: "exam", label: "시험", value: ord, cell: (r) => nw(examShort(r.school_year, r.semester, r.period)) },
     { key: "subject", label: "과목", value: (r) => r.subject },
-    { key: "center", label: "센터", value: (r) => r.center },
+    { key: "center", label: "센터", center: true, value: (r) => r.center },
     { key: "school", label: "학교", left: true, value: (r) => r.school_name, cell: (r) => nw(r.school_name) },
     { key: "grade", label: "학년", value: (r) => `${r.level}${r.grade}`, cell: (r) => nw(`${r.level}${r.grade}`) },
     { key: "score", label: "점수", num: true, value: (r) => r.score, cell: scoreText },

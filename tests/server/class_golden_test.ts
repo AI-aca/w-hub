@@ -41,7 +41,8 @@ const GOLD = new URL("./class_golden.json", import.meta.url);
 /** homeData: 갈 곳(go·more·할 일 줄 go)의 params 에 더한 칸(view·t·f·k·only)만 빼고 나머지는 그대로 비교 */
 const NEW_GO = ["view", "t", "f", "k", "only"];
 const oldGo = (j: J): unknown => JSON.parse(JSON.stringify(j), (k: string, v: unknown) => (k === "params" && v && typeof v === "object" ? Object.fromEntries(Object.entries(v).filter(([x]) => !NEW_GO.includes(x))) : v));
-/** homeData: 공용 틀이 바꾼 모양을 옛 모양으로(머리 글 참고). 옛 카드 = 보이는 카드 앞 4장 — 새 규칙은 같은 차례에서 할 일 카드만 더 두므로 앞 4장이 옛 것과 같다 */
+/** homeData 홈 짜임(항목 117 — 총괄 결정 msg_b381a217f346 · msg_4cb28463b030): 진행 판(progress) · 재원 학생 덧글(roster)을 더하고, 할 일 줄 상한 5 → 8 ·
+ *  이어서 하기 3 → 12 건, 카드 4장 자르기에서 할 일로 옮겨 그리는 카드를 뺌(앞 4장은 그대로). 옛 모양(앞 4장 · 할 일 앞 5줄 · 이어서 하기 앞 3건, 더한 칸 뺌)으로 되돌려 비교 */
 const oldHome = (j: J): unknown => {
   const { progress: _p, roster: _r, ...rest } = j;
   return oldGo({ ...rest, cards: (j.cards as J[]).slice(0, 4), todos: (j.todos as J[]).map((t) => ({ ...t, items: (t.items as J[]).slice(0, 5) })),
@@ -114,7 +115,7 @@ function calls(): [string, string, string, J, ((j: J) => unknown)?][] {
   ];
   for (const [ti, t] of w.terms.entries()) {
     for (const c of w.classes[ti]) {
-      out.push([`evalClass ${ti}-${c}`, "owner", "evalClass", { term_id: t, class_id: c }]);
+      out.push([`evalClass ${ti}-${c}`, "owner", "evalClass", { term_id: t, class_id: c }, (j) => ({ ...j, on_date: null })]); // 기준일을 주지 않으면 오늘(날마다 바뀜) — 기준일만 뺌
       for (const k of [1, 2, 3]) out.push([`reportData ${ti}-${c}-${k}`, "owner", "reportData", { term_id: t, class_id: c, k }, oldWords]);
     }
     out.push([`evalRounds ${ti}`, "owner", "evalRounds", { term_id: t }]);

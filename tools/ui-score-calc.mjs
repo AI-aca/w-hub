@@ -3,12 +3,14 @@
 //   판단 항목(J1~J5)은 예/아니오 + 증거 사진 경로만(느낌 점수 없음). 적지 않은 칸은 미채점 → 합격 아님.
 //   즉시 불합격: 가로 넘침 · 글자 잘림 · 머리와 칸 정렬 어긋남 · 글자 없는 누르는 것 · 없애라고 하신 이름(G, docs/ui-score/없앤이름.json).
 //   잴 수 없음: 환경 알림(AI 키 없음 등)이 뜬 화면 — 막힌 단추를 판정할 수 없으므로 불합격.
-//   E 는 화면 종류(docs/ui-score/화면종류.json: 넣는 · 목록 = 주된 단추 하나, 모음 = 없음, 칸 넣기 = 없음 + 머리 저장 표시)를 읽어 잰다. 종류가 없으면 판정 보류.
+//   E 는 화면 종류(docs/ui-score/화면종류.json: 넣는 · 목록 = 주된 단추 하나, 모음 · 보기 전용 목록 = 없음, 칸 넣기 = 없음 + 머리 저장 표시)를 읽어 잰다. 종류가 없으면 판정 보류.
 //   바꾼 기록: reports 의 규칙바꾼기록(12-19 — 총괄 판정 12가지를 기계로 넣음 · E0 면제 없앰 · 같은 수 규칙을 넓힘 · 지우는 동작을 따로 한 종류로).
 //   기준 숫자는 이 파일 맨 위 한 곳. 점수를 맞추려고 기준을 낮추지 않는다(바꾸려면 총괄·원장님 승인).
 export const RULE = {
   PASS_TOTAL: 100, ITEM_MIN: 1, // 원장님(12-19): 100점 미만 화면은 보이지 않는다 — 1707·390 모두 기계 100점 + 즉시 불합격 0
-  GAP_MAX: 96, GAP_MIN: 24, BLANK_RIGHT: 10, FONT_SIZES: 6, FONT_MIN: 11,
+  GAP_MAX: 96, GAP_MIN: 24, BLANK_RIGHT: 10,
+  // 목록 표 칸 사이 글자 간격 상한(총괄 결정 msg_03985a4c924e 2, 규칙바꾼기록 21): 남는 폭을 칸마다 고르게 나눈 뒤 이보다 넓으면 "칸이 적은 표". 줄 안 간격(GAP_MAX)은 그대로
+  TABLE_GAP_MAX: 192, FONT_SIZES: 6, FONT_MIN: 11,
   // 모양 가짓수 상한(화면 하나 · 여러 화면 합친 것 모두): 단추 = 주된 단추 + 보통 단추, 나머지는 한 모양
   LIMIT: { btn: 2, "btn-row": 1, link: 1, select: 1, input: 1, "select-cell": 1, "input-cell": 1, chip: 1, "chip-btn": 1, tab: 1, del: 1, "del-row": 1 },
   LONG_TEXT: /비고|메모|코멘트|안내|내용|사유/,
@@ -64,7 +66,7 @@ export function scoreScreen(name, p, judge = {}, kind = "") {
   const v = [], instant = [];
   const add = (item, msg, list = []) => v.push({ item, msg, list: list.slice(0, 12) });
   // 잰 칸 빠짐(총괄 msg_c397b000cc85 (가) — 잰 값이 없으면 어긋남 0 으로 넘어가던 구멍): 빈 목록은 있음, undefined 는 없음. delAsk · helps 는 상태에 따라 null 이 맞는 값이라 뺌
-  const NEED = ["side","hasCenter","crumb","marks","sets","controls","nameless","looksPress","texts","hrefs","tables","pri","priOut","blanks","sizes","small","clipped","overflowX","nums","env","filters","strips","sideOne","whoWords","rowGaps","screenBlank","selWidths","hoverLeft","focusLeft","forbidden"];
+  const NEED = ["side","hasCenter","crumb","marks","sets","controls","nameless","looksPress","texts","hrefs","tables","pri","priOut","blanks","sizes","small","clipped","overflowX","nums","env","filters","strips","sideOne","whoWords","rowGaps","screenBlank","selWidths","hoverLeft","focusLeft","forbidden","clipV","topLinks","sideShown"];
   const missing = NEED.filter((k) => p[k] === undefined);
   if (missing.length) add("잴 수 없음", `잰 칸 빠짐 ${missing.length}개`, missing);
   // A 같은 모양(20): 종류마다 15/종류 수 + 표 5
@@ -76,7 +78,9 @@ export function scoreScreen(name, p, judge = {}, kind = "") {
     if (!g) { A += per; continue; }
     const n = g.on.size;
     const offBad = g.off.filter((o) => g.on.size && !g.on.has(o.key)); // 막힌 것 = 열린 것과 같은 꼴(흐림만 다름)
-    if (n <= RULE.LIMIT[k] && !offBad.length) A += per;
+    const offKinds = new Set(g.off.map((o) => o.key)), allOff = !n && offKinds.size > RULE.LIMIT[k]; // 모두 막힌 종류는 막힌 꼴 가짓수를 셈(총괄 msg_b2348ac9fcb9 7)
+    if (allOff) add("A", `${k} 모두 막힘 · 막힌 꼴 ${offKinds.size}가지(상한 ${RULE.LIMIT[k]})`, [...offKinds]);
+    if (n <= RULE.LIMIT[k] && !offBad.length && !allOff) A += per;
     if (n > RULE.LIMIT[k]) add("A", `${k} 모양 ${n}가지(상한 ${RULE.LIMIT[k]})`, [...g.on].map(([key, sels]) => `${key} ← ${sels.slice(0, 3).join(" / ")}${sels.length > 3 ? ` 외 ${sels.length - 3}` : ""}`));
     if (offBad.length) add("A", `${k} 막힌 것이 열린 것과 다른 꼴 ${offBad.length}개`, offBad.map((o) => `${o.key} ← ${o.c.sel}`));
   }
@@ -84,7 +88,10 @@ export function scoreScreen(name, p, judge = {}, kind = "") {
   for (const t of p.tables) {
     const tdSet = [...new Set(t.tdH)];
     if (tdSet.length > 1) { At -= 1; add("A", `표 줄 높이 ${tdSet.join("·")}px 섞임`, [t.sel]); }
-    if (t.vlines === 0 && t.cols.length > 1) { At -= 2; add("A", "표에 칸 사이 세로 선 없음(규칙: 모든 표는 같은 옅은 세로 선 하나 — 총괄 결정 12-19)", [t.sel]); }
+    // 칸 사이마다 세로 선(총괄 msg_b2348ac9fcb9 3): 줄마다 선이 있어야 하는 칸 사이 가운데 한 줄이라도 빠진 곳
+    const miss = (t.vByCol ?? []).slice(0, -1).filter((x, i) => x < (t.vNeed?.[i] ?? t.rows)).length; // 합친 칸 속은 칸 사이가 아니라 뺌
+    if (t.cols.length > 1 && (t.vlines === 0 || miss)) { At -= 2; add("A", `표에 칸 사이 세로 선 빠진 곳 ${t.vlines === 0 ? t.cols.length - 1 : miss}(규칙: 모든 표는 같은 옅은 세로 선 하나 — 총괄 결정 12-19)`, [t.sel]); }
+    if (t.noHead) { At -= 1; add("A", "표에 머리(thead) 없음", [t.sel]); } // 총괄 msg_b2348ac9fcb9 2
   }
   for (const t of p.tables) for (const col of t.cols) if (col.multi && !col.wrap && !RULE.LONG_TEXT.test(col.head)) { At -= 1; add("A", `표 칸 "${col.head}" 글이 두 줄로 쌓인 칸 ${col.multi}개(한 줄로)`, [t.sel]); }
   // 한 칸에 꼴 한 가지(총괄 12-19 (5)): 칸 속 요소 종류 모임이 줄마다 다르면 어긋남(빈 칸은 뺌)
@@ -109,6 +116,8 @@ export function scoreScreen(name, p, judge = {}, kind = "") {
     if (ts.length < 2 || ts.every((t) => t.on)) continue;
     B -= 3; add("B", `같은 글자 "${text}" ${ts.length}번`, ts.map((t) => `${t.zone}: ${t.sel}`));
   }
+  // 센터 하나만 맡은 계정 화면의 목록 표에 센터 칸(총괄 msg_e5e7a4d3bfdf 2): 줄마다 같은 센터 이름이 되풀이됨 — 표마다 3점
+  for (const t of p.centerCol ?? []) { B -= 3; add("B", "센터 하나만 맡은 계정인데 목록 표에 센터 칸이 있음", [t]); }
   // 같은 수(총괄 12-19): 제목 줄 글 · 고르기 안 글 · 알약 · 숫자 카드 · 진행 판 · 카드 덧글 가운데 두 곳 이상에 나오면 어긋남(뺀 것: 자료의 고유 이름 표시 data-proper — 총괄 msg_71a114c81294, 규칙바꾼기록 §16)
   const nums = new Map();
   // 묶음 머리(표 묶음 줄 · 홈 할 일 묶음 머리)의 수는 이름표(수 · 단위를 뺀 글)가 같은 것이 따로 있을 때만 셈(총괄 12-19: 이름표가 다른 수는 서로 다른 것을 센 수)
@@ -181,8 +190,10 @@ export function scoreScreen(name, p, judge = {}, kind = "") {
   if (p.priOut.length) add("E", `머리 밖 주된 단추 ${p.priOut.length}개`, p.priOut);
   if (far.length) add("E", "주된 단추가 머리 오른쪽에 있지 않음", far.map((x) => `${x.sel} 오른쪽에서 ${x.rightGap}px`));
   // 화면 종류(총괄 12-19): 넣는·목록 = 주된 단추 하나 · 모음 = 없음. 화면 하나하나를 판단 칸에서 면제하지 않는다
-  if (kind === "모음" && p.pri.length) { E = 0; add("E", `모음 화면에 주된 단추 ${p.pri.length}개(없어야 함)`, p.pri.map((x) => x.sel)); }
-  if (kind !== "모음" && kind !== "칸 넣기" && !p.pri.length) { E = Math.max(0, E - 5); add("E", `머리에 주된 단추 없음(화면 종류 ${kind || "없음"})`); }
+  // 보기 전용 목록(총괄 결정 msg_2f64bae6bc24 ⑤ — 내신 성적 통계): 넣거나 만드는 일이 없는 목록 — 모음과 같이 주된 단추 없음(보조 단추는 둠)
+  const noPri = kind === "모음" || kind === "보기 전용 목록";
+  if (noPri && p.pri.length) { E = 0; add("E", `${kind} 화면에 주된 단추 ${p.pri.length}개(없어야 함)`, p.pri.map((x) => x.sel)); }
+  if (!noPri && kind !== "칸 넣기" && !p.pri.length) { E = Math.max(0, E - 5); add("E", `머리에 주된 단추 없음(화면 종류 ${kind || "없음"})`); }
   // 칸 넣기(총괄 결정 msg_4a25120fc931 — 규칙바꾼기록 §21): 명단이 정해진 표의 칸에 쓰면 바로 저장되는 화면. 주된 단추가 없어야 하고(줄 더하기·한꺼번에 저장 단추가 있으면 넣는 화면),
   //   머리 오른쪽에 저장 표시(.hsave — 내신 성적 입력과 같은 자리 · 같은 모양)가 있어야 한다. 어긋나면 E 0
   if (kind === "칸 넣기" && p.pri.length) { E = 0; add("E", `칸 넣기 화면에 주된 단추 ${p.pri.length}개(없어야 함 — 줄 더하기·한꺼번에 저장 단추가 있으면 넣는 화면)`, p.pri.map((x) => x.sel)); }
@@ -193,7 +204,7 @@ export function scoreScreen(name, p, judge = {}, kind = "") {
     const desk = p.w >= 768;
     if (desk && t.blankRight > RULE.BLANK_RIGHT && t.kind === "t") { F -= 5; add("F", `표 오른쪽 빈 폭 ${t.blankRight}%(상한 ${RULE.BLANK_RIGHT}%)`, [t.sel]); }
     const mx = Math.max(...t.gaps), mn = Math.min(...t.gaps);
-    if (t.kind === "t" && t.gaps.length && mx > RULE.GAP_MAX) { F -= 5; add("F", `칸 사이 글자 간격 최대 ${mx}px(상한 ${RULE.GAP_MAX})`, [t.sel]); }
+    if (t.kind === "t" && t.gaps.length && mx > RULE.TABLE_GAP_MAX) { F -= 5; add("F", `칸이 적은 표 — 고르게 나눈 칸 사이 글자 간격 최대 ${mx}px(상한 ${RULE.TABLE_GAP_MAX})`, [t.sel]); }
     if (t.kind === "t" && t.gaps.length && mn < RULE.GAP_MIN) { F -= 3; add("F", `칸 사이 글자 간격 최소 ${mn}px(하한 ${RULE.GAP_MIN})`, [t.sel]); }
   }
   if (p.w >= 768) for (const x of p.strips ?? []) {
@@ -286,6 +297,11 @@ export function scoreScreen(name, p, judge = {}, kind = "") {
   if (leftover.length) add("잴 수 없음", "찍은 화면에 마우스 올림 · 초점 꼴이 남음", leftover);
   if (env.length) add("잴 수 없음", `환경 알림 ${env.length}개`, env.map((x) => `${x.sel}: ${x.text}`));
   if (p.clipped.length) { instant.push(`글자 잘림 ${p.clipped.length}곳`); add("즉시", `글자 잘림 ${p.clipped.length}곳`, p.clipped.map((x) => `${x.sel} ${x.sw}/${x.cw}`)); }
+  if (p.clipV?.length) { instant.push(`세로 글자 잘림 ${p.clipV.length}곳`); add("즉시", `세로 글자 잘림 ${p.clipV.length}곳(총괄 msg_b2348ac9fcb9 4)`, p.clipV.map((x) => `${x.sel} ${x.sh}/${x.ch}`)); }
+  // 왼쪽 목록 칸 못 찾음(총괄 msg_b2348ac9fcb9 6): 왼쪽 목록이 보이는데 줄(.item)을 하나도 못 찾으면 빈 면 0% 로 치지 않음.
+  //   묶음 제목(grp) · 안 켜진 줄(item)이 없는 것은 그런 목록(묶음 없는 목록 · 줄 하나)일 수 있어 못 찾음으로 치지 않는다
+  const sideMiss = p.sideShown && p.side && p.side.blankFrom === null ? ["왼쪽 목록 칸 못 찾음"] : [];
+  if (sideMiss.length) add("잴 수 없음", "왼쪽 목록 칸 못 찾음", [`grp ${p.side.grp ? "있음" : "없음"} · item ${p.side.item ? "있음" : "없음"} · 빈 면 기준 ${p.side.blankFrom ?? "없음"}`]);
   const items = { A: r1(A), B: r1(B), C: r1(C), D: r1(D), E: r1(E), F: r1(F), T: r1(T) };
   const MAX = { A: 20, B: 15, C: 15, D: 15, E: 10, F: 15, T: 10 };
   const total = r1(Object.values(items).reduce((a, b) => a + b, 0));
@@ -294,7 +310,7 @@ export function scoreScreen(name, p, judge = {}, kind = "") {
   const judgeNo = Object.entries(j).filter(([, x]) => x && x.ok === false).map(([k]) => k);
   const low = Object.entries(items).filter(([k, x]) => x < MAX[k] * RULE.ITEM_MIN).map(([k]) => k);
   if (!kind) unscored.push("화면 종류");
-  const verdict = missing.length ? "잴 수 없음(잰 칸 빠짐)" : env.length ? "잴 수 없음(환경 알림)" : leftover.length ? "잴 수 없음(사진 상태)" : instant.length ? "즉시 불합격" : unscored.length ? "판정 보류(미채점)" : total < RULE.PASS_TOTAL || low.length || judgeNo.length ? "불합격" : "합격";
+  const verdict = missing.length ? "잴 수 없음(잰 칸 빠짐)" : sideMiss.length ? "잴 수 없음(왼쪽 목록 칸 못 찾음)" : env.length ? "잴 수 없음(환경 알림)" : leftover.length ? "잴 수 없음(사진 상태)" : instant.length ? "즉시 불합격" : unscored.length ? "판정 보류(미채점)" : total < RULE.PASS_TOTAL || low.length || judgeNo.length ? "불합격" : "합격";
   return { name, w: p.w, kind, route: p.route ?? "", total, items, max: MAX, verdict, instant, unscored, judge: j, violations: v, shot: p.shot, fill: 100 - (p.screenBlank ?? 0), side: p.sideRows ?? null };
 }
 
