@@ -397,7 +397,7 @@ test("평가 › 반 명단: 석차·학생 상세·그래프", async ({ page })
   // 칸 차례: 석차 · 이름 · 종합 · 집중관리 · 대수
   await expect(rows.first().locator("td").nth(4)).toHaveText(kim.toFixed(1));
   await expect(rows.nth(1).locator("td").nth(4)).toHaveText(lee.toFixed(1));
-  await rows.nth(1).locator('[data-act="detail"]').click(); // 학생 상세 = 종합 칸의 [보기](줄 누르기 없음 — 짜임 승인 12-20)
+  await rows.nth(1).locator('[data-act="detail"]').click(); // 학생 상세 = 평가 상세 칸의 [보기](줄 누르기 없음 — 짜임 승인 12-20)
   const sheet = page.locator("dialog.ev-sheet");
   await expect(sheet.locator(".dh .note")).toContainText("이두리");
   await expect(sheet.locator("svg[aria-label='과목별 종합 점수']")).toBeVisible();
@@ -427,7 +427,7 @@ test("평가 › 반 명단 학생 상세 옆 창: 넘기기·기록·주소·�
   const dashUrl = page.url();
   await expect(sheet, "학생을 고르기 전에는 옆 창이 없음").toHaveCount(0);
   const n0 = (await rows.nth(0).locator("td.l b").innerText()).trim(), n1 = (await rows.nth(1).locator("td.l b").innerText()).trim();
-  await expect(see(0), "종합 [보기]의 읽는 이름").toHaveAttribute("aria-label", `${n0} 종합 보기`);
+  await expect(see(0), "평가 상세 [보기]의 읽는 이름").toHaveAttribute("aria-label", `${n0} 평가 상세 보기`);
   await expect(rows.nth(0), "줄은 누르지 않는다(커서도 받지 않음)").not.toHaveAttribute("tabindex", /.*/);
   // 열기 → 읽기 알림: 머리 아래 줄(이름·반·석차)이 창 설명이고 바뀌면 알림
   await see(0).click();

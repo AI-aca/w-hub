@@ -1,5 +1,5 @@
 // 실전특강 › 평가 › 반 명단(옛 평가 대시보드): 반 고르기 → 요약 칸 · 관리 대상 한 줄(관리 대상 탭으로) · 반 명단(정렬) · 학생 상세 옆 창(강점·보완, 그래프, 항목별 표).
-//   학생 이름 = 학생 요약 옆 창(어느 메뉴에서나 같음), 학생 상세 = 학생 칸 뒤 '종합' 칸의 [보기](총괄 답 12-20 — 줄 누르기 없음). 390 은 학생 카드.
+//   학생 이름 = 학생 요약 옆 창(어느 메뉴에서나 같음), 학생 상세 = 학생 칸 뒤 '평가 상세' 칸의 [보기](총괄 답 12-20 — 줄 누르기 없음 · 칸 이름은 총괄 12-21 63). 390 은 학생 카드.
 // 커트라인은 모의고사 설정에서 넣고 여기서는 읽기만(짜임 글 4-2) — 모의고사 보기 권한이 있으면 학생 상세의 커트라인 설명 끝에 [모의고사 설정·종합성적] 링크(앱 안 화면).
 // 지망 칸은 공용 칸 저장 줄(log.ts cellSave — from · 충돌 창 · 담당 강사 403 안내 · 머리 저장 표시). 학생 이름을 누르면 학생 화면으로(줄 누르기와 따로).
 // 주소: #/weiz/class/<학기>/dash/<반 id>/<학생 id> — 학생 id 가 있으면 그 학생의 학생 상세 옆 창이 열린 것(바로 들어오거나 새로 고쳐도 같은 창).
@@ -98,7 +98,7 @@ function sheetSync(): void {
     // 1지망·2지망 칸은 바꾸면 바로 저장(cellSave — 머리 저장 표시·충돌 창)이라 창에 '고친 것'이 남지 않고, 닫아도 저장은 끝까지 된다
     dirty: () => false, leave: null,
     keep: (now) => at(now) && !!parseRoute(now).parts[3],
-    // 넘기지 않고 닫으면 누른 것(종합 [보기])으로. 넘긴 뒤나 주소로 바로 연 창은 지금 학생 줄의 [보기]로(줄은 커서를 받지 않음)
+    // 넘기지 않고 닫으면 누른 것(평가 상세 [보기])으로. 넘긴 뒤나 주소로 바로 연 창은 지금 학생 줄의 [보기]로(줄은 커서를 받지 않음)
     returnTo: () => {
       if (SH.byClick && !SH.stepped && SH.from?.isConnected) return SH.from;
       const row = document.querySelector<HTMLElement>(`main [data-sid="${CSS.escape(SH.last)}"] [data-act="detail"]`); // 표 줄 · 390 카드
@@ -159,8 +159,8 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
   const base = href(app.ws, "class", String(S.termId), "dash", cls);
   // 옆 창 안에서 넘기기는 주소를 바꿔 적음(기록 칸을 늘리지 않음 — 20명을 넘겨도 [뒤로] 한 번)
   SH.ctx = { app, d, cname, subj, link, step: (s) => replaceHash(`${base}/${encodeURIComponent(s)}`), reload, base, term: String(S.termId), cls };
-  // 학생 상세 = 종합 칸의 글 링크 [보기](줄 누르기 없음 — 틀 기준 12-20: 이름은 학생 요약, 같은 곳 두 번째 길 없음). 닫으면 커서가 이 링크로 돌아옴
-  const see = (r: EvRow) => html`<a class="lnk" href=${`${base}/${encodeURIComponent(r.student_id)}`} data-act="detail" aria-label=${`${r.name} 종합 보기`}
+  // 학생 상세 = 평가 상세 칸의 글 링크 [보기](줄 누르기 없음 — 틀 기준 12-20: 이름은 학생 요약, 같은 곳 두 번째 길 없음). 닫으면 커서가 이 링크로 돌아옴
+  const see = (r: EvRow) => html`<a class="lnk" href=${`${base}/${encodeURIComponent(r.student_id)}`} data-act="detail" aria-label=${`${r.name} 평가 상세 보기`}
     @click=${(e: MouseEvent) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); choose(r.student_id, e.currentTarget as HTMLElement); }}>보기</a>`;
   const h1 = (r: EvRow) => r.h1 && r.h1.pv ? html`<span class="chip ${pvClass(r.h1.pv)}">${r.h1.pv}</span> <span class="note">${r.hope1} ${sg(r.h1.m)}</span>${partTag(r.h1.part, r.trend)}` : html`<span class="note">-</span>`;
   const nPart = list.filter((r) => r.mockPart?.length).length;
@@ -174,8 +174,8 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
     <div class="kpi"><div class="k">노트 미흡 평균</div><div class="v">${f1(st.note)}<small>회</small></div><div class="s">오답 ${f1(st.ntM)} · 이론 ${f1(st.ntS)}</div></div>
   </div>
   ${careLine(app, Number(cls))}
-  ${phone() ? cards(rows, fset, link, see) : html`<div class="card" style="margin-bottom:12px;overflow:auto"><div class="ch"><b>반 명단</b><span class="note">머리글을 누르면 정렬 · 종합의 [보기]는 학생 상세</span></div>
-    <div class="tbox"><table class="t ev"><thead><tr>${cols.map((c) => html`<th class=${c.num ? "num sort" : c.k === "name" ? "l sort" : "sort"} @click=${() => sortBy(c.k)}>${c.l}${D.sort === c.k ? html` <span class="sort-ar">${D.desc ? "▼" : "▲"}</span>` : nothing}</th>${c.k === "name" ? html`<th class="c">종합</th><th class="c" title="최종 종합 하위 5명(관리 대상 › 반별)">집중관리</th>` : nothing}`)}</tr></thead>
+  ${phone() ? cards(rows, fset, link, see) : html`<div class="card" style="margin-bottom:12px;overflow:auto"><div class="ch"><b>반 명단</b><span class="note">머리글을 누르면 정렬</span></div>
+    <div class="tbox"><table class="t ev"><thead><tr>${cols.map((c) => html`<th class=${c.num ? "num sort" : c.k === "name" ? "l sort" : "sort"} @click=${() => sortBy(c.k)}>${c.l}${D.sort === c.k ? html` <span class="sort-ar">${D.desc ? "▼" : "▲"}</span>` : nothing}</th>${c.k === "name" ? html`<th class="c">평가 상세</th><th class="c" title="최종 종합 하위 5명(관리 대상 › 반별)">집중관리</th>` : nothing}`)}</tr></thead>
     <tbody>${rows.map((r) => html`<tr class=${r.student_id === pick ? "pick" : ""} data-sid=${r.student_id}>${cols.map((c) => {
       const v = c.v(r);
       if (c.k === "name") return html`<td class="l"><b>${link(r)}</b></td><td class="c">${see(r)}</td><td class="c">${fset.has(r.student_id) ? "집중" : "-"}</td>`;
@@ -260,7 +260,7 @@ function careLine(app: App, cls: number): TemplateResult {
   return html`<p style="margin:0 0 var(--sp-2)" data-testid="care-line">${c ? html`<a class="lnk" href=${careHref(app, "class", String(cls), c.open ? "open" : "all")}>관리 대상 ${c.n}건 · 처리할 것 ${c.open}건</a>` : "관리 대상 세는 중…"}</p>`;
 }
 
-/** 390: 학생 카드(석차 · 이름 · 최종 · 수학 · 과학 · 1지망 판단 · 종합 보기). 나머지는 학생 상세 옆 창 */
+/** 390: 학생 카드(석차 · 이름 · 최종 · 수학 · 과학 · 1지망 판단 · 평가 상세 보기). 나머지는 학생 상세 옆 창 */
 function cards(rows: EvRow[], fset: Set<string>, link: (r: EvRow) => TemplateResult | string, see: (r: EvRow) => TemplateResult): TemplateResult {
   return html`<div role="list" aria-label="반 명단">${rows.map((r) => html`<div class="card" role="listitem" data-sid=${r.student_id} style="margin-bottom:var(--sp-3)">
     <div class="ch"><b>${r.rank}위 ${link(r)}</b>${fset.has(r.student_id) ? html` <span class="chip warn">집중</span>` : nothing}<span style="margin-left:auto">${see(r)}</span></div>

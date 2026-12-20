@@ -229,7 +229,7 @@ test("평가 › 반 명단: 커트라인 표 없음·모의고사 바로가기 
   await expect(page.getByRole("heading", { name: "평가", exact: true })).toBeVisible();
   const rows = page.locator("table.ev tbody tr");
   const sheet = page.locator("dialog.ev-sheet");
-  await rows.filter({ hasText: "가상가이" }).locator('[data-act="detail"]').click(); // 학생 상세 = 종합 칸의 [보기](줄 누르기 없음 — 짜임 승인 12-20)
+  await rows.filter({ hasText: "가상가이" }).locator('[data-act="detail"]').click(); // 학생 상세 = 평가 상세 칸의 [보기](줄 누르기 없음 — 짜임 승인 12-20)
   await expect(sheet.locator(".dh .note")).toContainText("가상가이");
   await expect(sheet.locator(".tbox", { hasText: "영재학교" }).locator("input")).toHaveCount(0);
   await expect(sheet.getByRole("link", { name: "모의고사 설정·종합성적" })).toHaveAttribute("href", /#\/weiz\/mock$/); // 커트라인은 모의고사 설정에서(짜임 글 4-2)
