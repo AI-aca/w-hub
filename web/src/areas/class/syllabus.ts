@@ -13,6 +13,7 @@ import { grow } from "../../shared/ui/textbox";
 import { drafts } from "../../shared/ui/drafts";
 import { type App, can } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
+import { href } from "../../shared/core/route";
 import { classes, className, loadRoster, S, staffName, subjName } from "./state";
 import { classCond } from "./cond";
 import { viewTabs } from "./inner";
@@ -80,13 +81,13 @@ export function syllabusMain(app: App): TemplateResult {
   const sel = (label: string, cur: string, opts: [string, string][], on: (v: string) => void) => html`<select class="sel" style=${SEL_W} aria-label=${label}
     @change=${(e: Event) => { on((e.target as HTMLSelectElement).value); app.redraw(); }}>${opts.map(([v, l]) => html`<option value=${v} ?selected=${v === cur}>${l}</option>`)}</select>`;
   const body = cf(html`${sel("분야", YF.cat, [["", "모든 분야"], ["수학", "수학"], ["과학", "과학"]], (v) => { YF.cat = v; })}
-    ${sel("상태", YF.st, [["all", "모든 상태"], ["wip", "작성 중만"]], (v) => { YF.st = v as typeof YF.st; })}`);
+    ${sel("상태", YF.st, [["all", "모든 상태"], ["wip", "작성 중만"]], (v) => { YF.st = v as typeof YF.st; })}
+    <span class="note" style="margin-left:auto">${Y.data ? `작성 완료 ${Y.data.subjects.filter(done).length} / ${Y.data.subjects.length}과목` : ""}</span>`);
   const hd = head({ cond: classCond(app, { summary: [YF.cat || "모든 분야", YF.st === "wip" ? "작성 중만" : ""].filter(Boolean).join(" · "), lead: viewTabs(app, "plan", "syllabus"), body }),
     title: "진도·계획", save: saveView(app, "plan") });
   const wait = ready(app, hd);
   if (wait) return wait;
   const d = Y.data!;
-  const n = d.subjects.filter(done).length;
   const shown = d.subjects.filter((s) => (!YF.cat || s.category === YF.cat) && (YF.st === "all" || !done(s)));
   const card = (s: Sub) => html`<section class="card" style="padding:var(--sp-4)" aria-label=${`${s.name} 수업 계획서`}>
     <div style="display:flex;align-items:center;gap:var(--sp-2);margin-bottom:var(--sp-3)">
@@ -100,7 +101,7 @@ export function syllabusMain(app: App): TemplateResult {
     <div class="note" style="margin-top:var(--sp-2)">${s.updated_at ? `저장 ${String(s.updated_at).slice(0, 10)} · ${s.updated_name || "-"}` : "아직 쓰지 않음"}</div>
   </section>`;
   return html`${hd}<div class="content">
-    <div class="kpis"><div class="kpi"><div class="k">작성 완료</div><div class="v">${`${n} / ${d.subjects.length}과목`}</div></div></div>
+    <p class="note" style="margin:0 0 var(--sp-3)">칸을 옮기면 저장됩니다.</p>
     ${shown.length ? html`<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(420px,100%),1fr));gap:var(--sp-4)">${shown.map(card)}</div>`
       : html`<div class="card"><div class="empty">${d.subjects.length ? "조건에 맞는 과목이 없습니다." : "과목이 없습니다. 실전특강 설정 › 과정·반에서 먼저 넣으세요."}</div></div>`}
     <p style="margin-top:var(--sp-3)"><a class="lnk" href=${`#/${app.ws}/class/${S.termId}/letter`}>학부모 안내장 보기</a></p>
@@ -118,8 +119,8 @@ export function letterMain(app: App): TemplateResult {
   const body = cf(html`<select class="sel" style=${SEL_W} aria-label="반" @change=${(e: Event) => { L.cls = Number((e.target as HTMLSelectElement).value); app.redraw(); }}>
       <option value="0" ?selected=${!L.cls}>통합(모든 반)</option>${cls.map((c) => html`<option value=${String(c.id)} ?selected=${c.id === L.cls}>${c.name}</option>`)}</select>
     <select class="sel" style=${SEL_W} aria-label="보기" @change=${(e: Event) => { L.view = (e.target as HTMLSelectElement).value as typeof L.view; app.redraw(); }}>
-      <option value="letter" ?selected=${L.view === "letter"}>안내장</option><option value="sends" ?selected=${L.view === "sends"}>발송 기록</option></select>`);
-  const hd = head({ cond: classCond(app, { summary: `${L.cls ? className(L.cls) : "통합"} · ${L.view === "letter" ? "안내장" : "발송 기록"}`, lead: viewTabs(app, "plan", "letter"), body }),
+      <option value="letter" ?selected=${L.view === "letter"}>안내장 내용 보기</option><option value="sends" ?selected=${L.view === "sends"}>안내장 발송 기록</option></select>`);
+  const hd = head({ cond: classCond(app, { summary: `${L.cls ? className(L.cls) : "통합"} · ${L.view === "letter" ? "안내장 내용 보기" : "안내장 발송 기록"}`, lead: viewTabs(app, "plan", "letter"), body }),
     title: "진도·계획", save: saveView(app, "plan") });
   const wait = ready(app, hd);
   if (wait) return wait;
@@ -133,11 +134,8 @@ function letterPaper(app: App): TemplateResult {
   const subIds = new Set([...t.slots.flatMap((x) => x.cells), ...t.sessions.flatMap((x) => x.cells)].filter((c) => inCls(c) && c.subject_id != null).map((c) => c.subject_id as number));
   const subs = d.subjects.filter((s) => !L.cls || subIds.has(s.id));
   const roster = (S.roster ?? []).filter((r) => r.status !== "left");
-  const part = (p: Part) => d.admin
-    ? textCell({ key: `letter:${S.courseId}:${p}`, label: PART_KO[p], saved: d.texts[p].body, max: 3000, edit: true, bare: true,
-      save: (v, before) => saveCell(app, { key: `letter:${S.courseId}:${p}`, label: `안내장 ${PART_KO[p]}`, before, value: v,
-        call: (from) => api("letterTextSave", { course_id: S.courseId, part: p, value: v, from }), set: (x) => { d.texts[p].body = x; } }) })
-    : d.texts[p].body ? html`<p style="white-space:pre-wrap;margin:0">${d.texts[p].body}</p>` : html`<p class="note">아직 쓰지 않았습니다.</p>`;
+  const part = (p: Part) => d.texts[p].body ? html`<p style="white-space:pre-wrap;margin:0">${d.texts[p].body}</p>`
+    : html`<p class="note" style="margin:0">(아직 넣지 않음)${d.admin ? html` <a class="lnk" href=${href(app.ws, "class", String(S.termId), "setup")}>설정에서 넣기</a>` : nothing}</p>`;
   const sec = (title: string, inner: TemplateResult) => html`<section style="margin-top:var(--sp-5)"><h3 style="margin:0 0 var(--sp-2)">${title}</h3>${inner}</section>`;
   const sessions = t.sessions.filter((x) => x.kind === "holiday" || x.cells.some(inCls));
   return html`<article class="card" style="padding:var(--sp-5)" aria-label="학부모 안내장">
@@ -147,7 +145,7 @@ function letterPaper(app: App): TemplateResult {
     ${sec(PART_KO.overview, part("overview"))}
     ${sec(PART_KO.rules, part("rules"))}
     ${sec("과목별 수업 계획", subs.length ? html`<ul style="margin:0;padding-left:var(--sp-5);line-height:1.9">${subs.map((s) => html`<li><b>${s.name}</b> ${s.summary || "(아직 쓰지 않음)"}</li>`)}</ul>` : html`<p class="note">과목이 없습니다.</p>`)}
-    ${sec("일정", sessions.length ? html`<ul style="margin:0;padding-left:var(--sp-5);line-height:1.9">${sessions.map((x) => html`<li>${[`${x.on_date.slice(5).replace("-", "/")} (${WD[new Date(`${x.on_date}T00:00:00`).getDay()]})`, x.week_label, x.kind === "holiday" ? "휴강" : x.mock ? "모의고사" : ""].filter(Boolean).join(" · ")}</li>`)}</ul>` : html`<p class="note">회차가 없습니다.</p>`)}
+    ${sec("일정", sessions.length ? html`<ul style="margin:0;padding-left:var(--sp-5);line-height:1.9">${sessions.map((x) => html`<li>${[`${x.on_date.slice(5).replace("-", "/")} (${WD[new Date(`${x.on_date}T00:00:00`).getDay()]})`, x.week_label, x.kind === "holiday" ? "휴강" : [...new Set(x.cells.filter(inCls).map((y) => subjName(y.subject_id)).filter(Boolean))].join(", "), x.mock ? "모의고사" : ""].filter(Boolean).join(" · ")}</li>`)}</ul>` : html`<p class="note">회차가 없습니다.</p>`)}
     ${sec("시간표", t.slots.length ? html`<ul style="margin:0;padding-left:var(--sp-5);line-height:1.9">${t.slots.map((x) => html`<li><b>${`${WD[x.weekday]} ${x.start_t}~${x.end_t}`}</b> ${cls.map((c) => { const k = x.cells.find((y) => y.class_id === c.id); return `${c.name} ${k?.subject_id ? `${subjName(k.subject_id)}${k.staff_id ? `(${staffName(k.staff_id)})` : ""}` : "-"}`; }).join(" · ")}</li>`)}</ul>` : html`<p class="note">요일 틀이 없습니다.</p>`)}
     ${sec(PART_KO.notice, part("notice"))}
   </article>`;
@@ -176,15 +174,29 @@ export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; 
   });
   const sent = rows.filter((r) => sendOf(r.student_id)?.sent_on).length;
   return html`<div class="kpis"><div class="kpi"><div class="k">보낸 학생</div><div class="v">${`${sent} / ${rows.length}명`}</div></div></div>
-    ${rows.length ? html`<div class="tbox"><table class="t wide"><thead><tr><th>학생</th><th>반</th><th>보낸 날</th><th>보낸 사람</th><th class="l">메모</th></tr></thead><tbody>
+    ${rows.length ? html`<div class="tbox"><table class="t wide"><thead><tr><th>학생</th><th>반</th><th>보낸 날</th><th>보낸 사람</th><th>메모</th></tr></thead><tbody>
       ${rows.map((r) => {
         const s = sendOf(r.student_id), on = s?.sent_on ?? "", note = s?.note ?? "";
         const kd = `send:${S.termId}:${o.kind}:${o.k}:${r.student_id}:sent_on`, kn = `send:${S.termId}:${o.kind}:${o.k}:${r.student_id}:note`;
         return html`<tr><td>${r.name}</td><td>${className(r.class_id) || "-"}</td>
-          <td class=${sendingCell(kd) ? "saving" : ""}><input type="date" class="sel" aria-label=${`${r.name} 보낸 날`} ?disabled=${!ed} .value=${live(heldRaw(kd) ?? on)}
+          <td class=${sendingCell(kd) ? "c saving" : "c"}><input type="date" class="sel" style="text-align:center" aria-label=${`${r.name} 보낸 날`} ?disabled=${!ed} .value=${live(heldRaw(kd) ?? on)}
             @change=${(e: Event) => save(r.student_id, r.name, "sent_on", (e.target as HTMLInputElement).value, on)}></td>
           <td>${s?.sent_by || "-"}</td>
-          <td class="l ${sendingCell(kn) ? "saving" : ""}"><input class="sel" maxlength="200" aria-label=${`${r.name} 메모`} ?readonly=${!ed} .value=${live(D.value(kn, heldRaw(kn) ?? note))}
+          <td class=${sendingCell(kn) ? "c saving" : "c"}><input class="sel" style="text-align:center;width:100%" maxlength="200" aria-label=${`${r.name} 메모`} ?readonly=${!ed} .value=${live(D.value(kn, heldRaw(kn) ?? note))}
             @input=${D.input(kn)} @blur=${D.blur(kn, note)} @change=${(e: Event) => save(r.student_id, r.name, "note", (e.target as HTMLInputElement).value, note)}></td></tr>`;
       })}</tbody></table></div>` : html`<div class="card"><div class="empty">학생이 없습니다.</div></div>`}`;
+}
+
+/** 실전특강 설정 › 과정·반 아래 카드: 학부모 안내장의 손글 셋(운영 개요 · 학생 관리 원칙 · 안내 사항). 과정마다, 처음 값 비움. 칸을 옮기면 저장 */
+export function letterTextsCard(app: App): TemplateResult {
+  if (!S.termId) return html``;
+  if (Y.term !== S.termId && Y.loading !== S.termId) { Y.data = null; void load(app); }
+  const d = Y.term === S.termId ? Y.data : null;
+  return html`<div class="card"><div class="ch"><h3>학부모 안내장 글</h3></div><div class="cb">
+    ${!d ? (Y.err ? failHere(Y.err, () => { Y.term = 0; Y.err = ""; void load(app); }) : html`<div class="loading">불러오는 중…</div>`) : html`<div class="form">
+      ${(Object.keys(PART_KO) as Part[]).map((p) => textCell({ key: `letter:${S.courseId}:${p}`, label: PART_KO[p], saved: d.texts[p].body, max: 3000, edit: d.admin,
+        save: (v, before) => saveCell(app, { key: `letter:${S.courseId}:${p}`, label: `안내장 ${PART_KO[p]}`, before, value: v,
+          call: (from) => api("letterTextSave", { course_id: S.courseId, part: p, value: v, from }), set: (x) => { d.texts[p].body = x; } }) }))}
+    </div><p class="note">칸을 옮기면 저장됩니다. 비워 두면 안내장에 ‘(아직 넣지 않음)’으로 나갑니다.</p>`}
+  </div></div>`;
 }

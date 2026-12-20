@@ -20,7 +20,7 @@ import { barsChart, trendFromSeries } from "./charts";
 import { type Adm, f1, partTag, pvClass, schoolLabel, sg } from "./evaltext";
 import { cellSave, classLogButton, saveView } from "./log";
 import { classes, mdText, S } from "./state";
-import { classCond, classPicker, EVC, setupGo } from "./cond";
+import { classCond, EVC, setupGo } from "./cond";
 import { weeklyDirty } from "./week_state";
 import { mockFromScores } from "./mockread";
 import { EV } from "../../shared/core/class_words";
@@ -109,7 +109,7 @@ export function reportMain(app: App, cPart?: string, kPart?: string): TemplateRe
   const reload = () => { R.dirty = -1; app.redraw(); };
   const picked = d ? d.reports.filter((r) => V.pick.has(r.student_id)) : [];
   if (d) syncViewer(app, d, c.name);
-  return html`${head({ cond: classCond(app, { summary, lead: viewTabs(app, "report", "report"), body: html`${classPicker(c.id, false, (id) => to(id, kq))}${more}` }), title: "학생 리포트", save: saveView(app, "report"),
+  return html`${head({ cond: classCond(app, { summary, lead: viewTabs(app, "report", "report"), body: html`${clsSelect(c.id, (id) => to(id, kq))}${more}` }), title: "학생 리포트", save: saveView(app, "report"),
     primary: d?.reports.length ? html`<button class="btn pri" ?disabled=${!picked.length} title="체크한 학생 리포트를 한 번에 인쇄(학생마다 새 쪽, 인쇄 창에서 PDF로 저장도 됨)"
       @click=${() => d && printReps(app, d, c.name, picked)}>고른 학생 인쇄${picked.length ? ` (${picked.length}명)` : ""}</button>` : undefined,
     actions: html`${d?.reports.length ? html`<button class="btn" @click=${() => d && printReps(app, d, c.name, d.reports)}>반 전체 인쇄·PDF</button>` : nothing}${classLogButton(app, "report", reload, { extra: c.name })}` })}
@@ -163,7 +163,7 @@ function body(app: App, d: Resp, cid: number, kq: number): TemplateResult {
   const allOn = d.reports.length > 0 && d.reports.every((r) => V.pick.has(r.student_id));
   return html`<p class="note no-print" style="margin:0 0 10px">리포트 ${k}차 = ${EV} ${3 * k - 2}~${3 * k}회차 · 기간 <span class="nw">${mdText(w.label)}</span> · 모의 평균 = 이 기간 ${EV} 환산 총점 평균(200점)</p>
   <div class="card"><div class="tbox"><table class="t rp-list" aria-label="학생 리포트 목록">
-    <thead><tr><th class="c" style="width:36px"><input type="checkbox" aria-label="모두 고르기" .checked=${allOn} ?disabled=${!d.reports.length}
+    <thead><tr><th class="c" style="width:64px;text-align:center">선택 <input type="checkbox" aria-label="모두 고르기" .checked=${allOn} ?disabled=${!d.reports.length}
         @change=${(e: Event) => { const on = (e.target as HTMLInputElement).checked; for (const r of d.reports) toggle(r.student_id, on); }}></th>
       <th>학생</th><th>모의 평균</th><th>총평</th><th>실행 계획</th><th>보낸 날</th><th>고치기</th></tr></thead>
     <tbody>${d.students.map((s) => { const r = d.reports.find((x) => x.student_id === s.student_id);
@@ -286,7 +286,7 @@ function admTable(r: Rep): TemplateResult {
 /** 리포트 차수 고르기(조건 줄) */
 function kSelect(wins: Win[], k: number, on: (k: number) => void): TemplateResult {
   return cf(html`<select class="sel" style=${SEL_W} aria-label="리포트 차수" @change=${(e: Event) => on(Number((e.target as HTMLSelectElement).value))}>
-    ${wins.map((x) => html`<option value=${String(x.k)} ?selected=${x.k === k}>${`리포트 ${x.k}차 (${EV} ${3 * x.k - 2}~${3 * x.k}회)`}</option>`)}</select>`);
+    ${wins.map((x) => html`<option value=${String(x.k)} ?selected=${x.k === k}>${`리포트 ${x.k}차 · ${3 * x.k - 2}~${3 * x.k}회`}</option>`)}</select>`);
 }
 
 /** 학생 리포트 › 발송 기록(보기 탭): 반 · 차수마다 학생별 보낸 날 · 보낸 사람 · 메모(칸 하나씩 저장 — 안내장 발송 기록과 같은 표) */
@@ -302,7 +302,7 @@ export function reportSendMain(app: App, cPart?: string, kPart?: string): Templa
   const d = R.key === key ? R.data : null;
   const to = (cid: number, k = 0) => go(app.ws, "class", String(S.termId), "reportsend", String(cid), ...(k ? [String(k)] : []));
   if (d && d.k && E.key !== `${S.termId}:${d.k}`) void loadExtra(app, d.k);
-  const body = html`${classPicker(c.id, false, (id) => to(id, kq))}${d && d.wins.length ? kSelect(d.wins, d.k, (k) => to(c.id, k)) : nothing}`;
+  const body = html`${clsSelect(c.id, (id) => to(id, kq))}${d && d.wins.length ? kSelect(d.wins, d.k, (k) => to(c.id, k)) : nothing}`;
   const hd = hd0(body, [c.name, d?.k ? `리포트 ${d.k}차` : ""].filter(Boolean).join(" · "));
   if (R.err) return html`${hd}<div class="content">${failHere(R.err, () => { R.key = ""; R.err = ""; app.redraw(); })}</div>`;
   if (!d || (d.k && !extraOk(d.k))) return html`${hd}<div class="loading">불러오는 중…</div>`;
@@ -338,4 +338,10 @@ function planEditor(app: App, r: Rep, k: number, redraw: () => void): TemplateRe
         <textarea ${grow()} maxlength=${max} aria-label=${`실행 계획 ${line} ${label}`} placeholder=${autoOf(line, f)} .value=${live(v)}
           @change=${(e: Event) => save(line, f, label, (e.target as HTMLTextAreaElement).value, v)}></textarea></label>`; })}
     </div></fieldset>`)}`;
+}
+
+/** 반 고르기(조건 줄 — 보기 탭과 모양이 겹치지 않게 고르기) */
+function clsSelect(cur: number, on: (id: number) => void): TemplateResult {
+  return cf(html`<select class="sel" style=${SEL_W} aria-label="반" @change=${(e: Event) => on(Number((e.target as HTMLSelectElement).value))}>
+    ${classes().map((c) => html`<option value=${String(c.id)} ?selected=${c.id === cur}>${c.name}</option>`)}</select>`);
 }

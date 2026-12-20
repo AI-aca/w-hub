@@ -106,24 +106,26 @@ export function planMain(app: App, cat: Cat): TemplateResult {
     const dk = key(w.id, s, k), saved = heldRaw(qk(w.id, s, k, "content")) ?? cur?.content ?? "";
     const imp = cur?.important ?? false;
     const busy = sendingCell(qk(w.id, s, k, "content")) || sendingCell(qk(w.id, s, k, "important"));
-    return html`<td class="txt ${imp ? "imp" : ""} ${busy ? "saving" : ""}">
+    return html`<td class="txt l ${imp ? "imp" : ""} ${busy ? "saving" : ""}">
       <textarea ${grow()} aria-label=${`${w.label} ${col.name}`} ?readonly=${!ed} data-gr=${r} data-gc=${ci} .value=${live(D.value(dk, saved))}
         @input=${D.input(dk)} @blur=${D.blur(dk, saved)} @keydown=${(e: KeyboardEvent) => move(e, r, ci)}
         @change=${(e: Event) => saveText(app, w, s, k, col.name, e.target as HTMLTextAreaElement)}></textarea>
-      ${ed ? html`<button class="star ${imp ? "on" : ""}" title="중요 표시" aria-label="중요 표시" aria-pressed=${imp ? "true" : "false"}
-        @click=${() => saveField(app, w, s, k, col.name, "important", !imp, imp)}>${imp ? "★" : "☆"}</button>` : nothing}</td>`;
+      </td><td class="c imp-c">${ed ? html`<button class="btn sm" style=${imp ? "background:var(--mock-soft);border-color:currentColor;color:var(--warn)" : ""} aria-label=${`${w.label} ${col.name} 중요`} aria-pressed=${imp ? "true" : "false"}
+        @click=${() => saveField(app, w, s, k, col.name, "important", !imp, imp)}>중요</button>` : imp ? "중요" : "-"}</td>`;
   };
   const grid = !weeks.length || !cols.length || !v.pick
     ? html`<div class="card"><div class="empty">${!cols.length || !opts.length ? `${cat} 과목이나 반이 없습니다. 실전특강 설정 › 과정·반에서 먼저 넣으세요.` : `주차가 없습니다. ${ed ? "‘+ 주차 추가’를 누르세요." : ""}`}</div></div>`
     : inputGrid({
       label: `${cat} 진도 표`, cls: "plan",
-      head: html`<tr><th class="fx" style="left:0;min-width:90px">주차</th>${cols.map((c) => html`<th style="min-width:170px">${c.name}</th>`)}</tr>`,
-      body: html`${weeks.map((w, r) => html`<tr><td class="fx ${ed ? "click" : ""}" style="left:0" @click=${() => ed && editWeek(app, cat, w)}><b>${w.label}</b></td>
-        ${cols.map((c, ci) => cell(w, r, ci, c))}</tr>`)}`,
+      // 머리 두 줄(rowspan 없이 — 위 줄 빈 칸): 반(과목)마다 진도 · 중요. 주차 고치기는 맨 오른쪽(짜임 12-20 (1)~(4))
+      head: html`<tr><th class="fx" style="left:0;border-bottom:0"></th>${cols.map((c) => html`<th colspan="2">${c.name}</th>`)}${ed ? html`<th style="border-bottom:0"></th>` : nothing}</tr>
+        <tr><th class="fx" style="left:0;min-width:90px">주차</th>${cols.map(() => html`<th class="l" style="min-width:170px">진도</th><th style="width:64px">중요</th>`)}${ed ? html`<th>주차 고치기</th>` : nothing}</tr>`,
+      body: html`${weeks.map((w, r) => html`<tr><td class="fx" style="left:0;text-align:center"><b>${w.label}</b></td>
+        ${cols.map((c, ci) => cell(w, r, ci, c))}${ed ? html`<td class="c"><button class="btn sm" aria-label=${`${w.label} 고치기`} @click=${() => editWeek(app, cat, w)}>고치기</button></td>` : nothing}</tr>`)}`,
     });
-  return html`${head({ cond, title: "진도·계획", chips: html`<span class="chip">${weeks.length}주</span>`,
+  return html`${head({ cond, title: "진도·계획",
     save: saveView(app, "plan"),
     primary: ed ? html`<button class="btn pri" @click=${() => editWeek(app, cat, null)}>+ 주차 추가</button>` : undefined,
     actions: classLogButton(app, "plan", () => loadTerm(app, S.termId)) })}
-  <div class="content">${grid}<div class="note" style="margin-top:8px">${ed ? "칸에 쓰고 다른 곳을 누르면 그 칸만 저장됩니다. Enter·화살표로 칸을 옮기고, 줄을 바꾸려면 Shift+Enter 를 누르세요. 주차 이름을 누르면 바꾸거나 삭제할 수 있습니다." : "보기 전용입니다. 진도는 수업 입력 권한이 있는 선생님이 넣습니다."}</div></div>`;
+  <div class="content">${grid}<div class="note" style="margin-top:8px">${ed ? "칸에 쓰고 다른 곳을 누르면 그 칸만 저장됩니다. Enter·화살표로 칸을 옮기고, 줄을 바꾸려면 Shift+Enter 를 누르세요. 주차 이름 바꾸기 · 삭제는 [고치기]에서 합니다." : "보기 전용입니다. 진도는 수업 입력 권한이 있는 선생님이 넣습니다."}</div></div>`;
 }

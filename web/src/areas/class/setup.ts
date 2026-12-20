@@ -10,6 +10,7 @@ import type { App } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { classes, type Klass, loadMeta, type Meta, metaDirty, S, setMeta, staffName, subjects, terms } from "./state";
 import { classCond, pickTerm } from "./cond";
+import { letterTextsCard } from "./syllabus";
 import { innerTabs } from "./inner";
 import { classLogButton, conflictAsk, isCode, saveErr, saveOnce, saveView } from "./log";
 
@@ -217,6 +218,7 @@ export function setupMain(app: App): TemplateResult {
       ${app.me.user.is_owner ? html`<a class="btn sm" href=${href(app.ws, "admin", "org")}>관리에서 고치기</a>` : nothing}</div>
       <div class="cb">${m.staff.length ? m.staff.map((s) => html`<span class="chip" style="margin:0 6px 6px 0">${s.name}${s.subjects.length ? ` · ${s.subjects.join("·")}` : ""}${s.active ? "" : " (숨김)"}</span>`)
         : html`<div class="note">강사는 원장님이 관리 › 센터·학교·강사에서 넣습니다.</div>`}</div></div>
+    ${letterTextsCard(app)}
     ${S.termId ? nothing : html`<p class="note">과정과 학기를 만들면 시간표·진도 화면이 열립니다.</p>`}
     ${S.termId ? html`<p class="note"><a href="#" @click=${(e: Event) => { e.preventDefault(); go(app.ws, "class", String(S.termId), "overview"); }}>수업 현황으로</a></p>` : nothing}
   </div>`;
