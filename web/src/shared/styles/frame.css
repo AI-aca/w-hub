@@ -8,6 +8,8 @@
 .top{background:var(--panel);border-bottom:1px solid var(--line);color:var(--head);
   --on-brand:var(--head);--on-brand-2:var(--ink2);--on-brand-line:var(--line);--on-brand-raise:var(--bg);--gold-on-brand:var(--gold)}
 .top .logo{color:var(--head);font-size:var(--fs-l);gap:var(--sp-2);letter-spacing:-.2px}
+/* 1099 아래는 로고 'W' 표시만(app.css 좁은 화면 규칙) — 위 줄이 그 규칙을 덮어 768 에서 'W-HUB' 글자가 메뉴 자리를 먹고 '실전특강'이 밀려 숨었다(CI run 50608886546 top_narrow·guide) */
+@media (max-width:1099px){.top .logo{font-size:0;gap:0}}
 .top .logo img.brand-top{max-height:32px}
 .top .logo i{background:var(--brand);color:var(--panel)}
 .top .menu a{color:var(--ink2)}

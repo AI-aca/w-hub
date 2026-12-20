@@ -498,10 +498,10 @@ test("학생 한 명 화면은 하나: 메뉴마다 그 탭이 켜진 채 열림
   await at("apply", I.탭가);
   await on("apply", "지원·합격", "apply");
   await expect(back).toHaveText("← 지원·합격 목록");
-  // ⑥ 내신 › 성적 입력에서(학생 화면 내신 탭 → 내신 줄 → 성적 입력 → ↗): 내신 탭, [← 내신 목록] = 그 성적 입력
+  // ⑥ 내신 › 성적 입력에서(학생 화면 내신 탭 → 내신 줄의 시험 링크 → 성적 입력 → ↗): 내신 탭, [← 내신 목록] = 그 성적 입력
   await tabOf(page, "naesin").click();
   await at("naesin", I.탭가);
-  await page.getByTestId("stu-naesin").locator("tbody tr").first().click();
+  await page.getByTestId("stu-naesin").locator("tbody tr").first().locator("a.lnk").first().click(); // 줄 누르기 대신 시험 링크(항목 117 짜임 글 2)
   await expect(page).toHaveURL(new RegExp(`#/${WS}/naesin/input\\?`));
   await viaSheet(page, page.getByRole("link", { name: "탭가 학생 요약" }).first());
   await at("naesin", I.탭가);
