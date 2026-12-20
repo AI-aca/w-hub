@@ -140,7 +140,7 @@ test("기출 분석 리포트(관리 권한): 확인 창 → 설정 없음 안�
 
 test("우수자 명단(입력 권한): [홈페이지로 보내기] 단추가 없음", async ({ page }) => {
   await openHonor(page, "hp-ed@test.kr");
-  const bar = page.locator(".main .nr-bar");
+  const bar = page; // 단추 자리(머리·본문)와 상관없이 화면 어디에도 없어야 한다
   await expect(page.getByRole("table", { name: "우수자 명단" })).toBeVisible();
   await expect(bar.getByRole("button", { name: "이미지로 저장" })).toHaveCount(0);
   await expect(bar.getByRole("button", { name: "홈페이지로 보내기" })).toHaveCount(0);
@@ -150,12 +150,12 @@ test("우수자 명단(입력 권한): [홈페이지로 보내기] 단추가 없
 test("우수자 명단(관리 권한): 실제 이름을 켜도 가린 이름 미리 보기 · 동의 전 막힘 · 시험 서버 503 안내 · 보냄(이름·점수는 보내지 않음), 1440·390px", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openHonor(page, "hp-adm@test.kr");
-  const main = page.locator(".main"), bar = main.locator(".nr-bar"), btn = bar.getByRole("button", { name: "명단으로 홈페이지 보내기" });
+  const main = page.locator(".main"), bar = page.locator(".head"), btn = bar.getByRole("button", { name: "명단으로 홈페이지 보내기" }); // 머리 주된 단추(항목 117)
   await main.getByLabel("실제 이름 확인").check();
   await expect(main.getByRole("table", { name: "우수자 명단" })).toContainText("푸른솔");
   await expect(btn).toBeEnabled();
-  await expect(btn).not.toHaveClass(/pri/);
-  await expect(page.locator(".main .btn.pri")).toHaveCount(0); // 그림 저장(주 단추)을 없애 이 화면의 주 단추는 없다
+  await expect(btn).toHaveClass(/pri/); // 이 화면에서 끝내는 일 하나 = 머리 주된 단추
+  await expect(page.locator(".main .btn.pri")).toHaveCount(1); // 주된 단추는 이것 하나
   await btn.click();
   const dlg = page.locator("dialog[open]");
   await expect(dlg.getByRole("heading", { name: "홈페이지로 명단 보내기" })).toBeVisible();
@@ -208,7 +208,7 @@ test("우수자 명단(관리 권한): 실제 이름을 켜도 가린 이름 미
 test("우수자(관리 권한): 홈페이지로는 명단 단추만(그림 보내기·저장 단추 없음, 그만둔 유형) · 기준 점수가 규격 밖이면 막힘 · 받는 쪽이 막으면 어느 묶음 몇째 줄인지 안내, 1440px", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openHonor(page, "hp-adm@test.kr");
-  const main = page.locator(".main"), bar = main.locator(".nr-bar");
+  const main = page.locator(".main"), bar = page.locator(".head");
   await expect(bar.getByRole("button", { name: "명단으로 홈페이지 보내기" })).toBeEnabled();
   await expect(bar.getByRole("button", { name: "홈페이지로 보내기", exact: true })).toHaveCount(0);
   await expect(bar.getByRole("button", { name: "이미지로 저장" })).toHaveCount(0);
