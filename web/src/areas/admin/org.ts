@@ -11,6 +11,7 @@ import "./admin.css";
 
 // stamp: 목록을 받은 때의 지문(서버 orgList). 저장할 때 돌려보내 그사이 다른 창이 바꿨으면 서버가 409 conflict 로 거절한다(SV2).
 interface OrgCenter { id: number; name: string; sort: number; active: boolean; kind?: string; stamp: string }
+const LEVEL_KO: Record<string, string> = { 초: "초등학교", 중: "중학교", 고: "고등학교" }; // 표의 학교급은 내신 설정 학교 목록과 같은 말(항목 117 총괄 판정 msg_a84d3e2d5e31)
 interface OrgSchool { id: number; center_id: number | null; name: string; level: string; sort: number; active: boolean; stamp: string }
 interface OrgStaff { id: string; name: string; email: string | null; phone: string; subjects: string[]; memo: string; active: boolean; center_id: number | null; stamp: string }
 interface Org { centers: OrgCenter[]; schools: OrgSchool[]; staff: OrgStaff[] }
@@ -48,7 +49,7 @@ export function orgMain(app: App): TemplateResult {
   <div class="content org-grid">
     ${card("center", ["센터"], o.centers.map((c) => html`<tr><td>${c.name}${c.kind === "past" ? html` <span class="chip">과거 자료용</span>` : nothing}</td><td>${use(c.active)}</td>${edit("center", c)}</tr>`),
       "등록된 센터가 없습니다. [+ 추가]를 눌러 센터를 등록하세요.")}
-    ${card("school", ["학교", "학교급", "센터"], o.schools.map((s) => html`<tr><td>${s.name}</td><td>${s.level}</td><td>${cn(s.center_id)}</td><td>${use(s.active)}</td>${edit("school", s)}</tr>`),
+    ${card("school", ["학교", "학교급", "센터"], o.schools.map((s) => html`<tr><td>${s.name}</td><td>${LEVEL_KO[s.level] ?? s.level}</td><td>${cn(s.center_id)}</td><td>${use(s.active)}</td>${edit("school", s)}</tr>`),
       "등록된 학교가 없습니다. [+ 추가]를 눌러 학교를 등록하면 학생 정보와 내신에서 고를 수 있습니다.")}
     ${card("staff", ["강사", "센터", "과목"], o.staff.map((s) => html`<tr><td>${s.name}</td><td>${s.center_id ? cn(s.center_id) : "-"}</td><td>${s.subjects.join("·") || "-"}</td><td>${use(s.active)}</td>${edit("staff", s)}</tr>`),
       "등록된 강사가 없습니다. [+ 추가]를 눌러 강사를 등록하세요.")}
