@@ -102,7 +102,7 @@ test("세 줄기: 생기부(등록 → 올리기 → 진단 결과표·점수 �
   await shot(page, "첫화면_생기부목록", [1440, 1024, 390]);
   done("홈 → 생기부 목록");
 
-  await press(page.locator(".side").getByRole("button", { name: "+ 학생 등록" }));
+  await press(page.getByRole("button", { name: "+ 학생 등록" }));
   const reg = page.getByRole("dialog", { name: "학생 등록" });
   await expect(reg).toBeVisible();
   await type(reg.getByLabel("1번째 줄 이름"), NAME);

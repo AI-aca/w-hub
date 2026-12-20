@@ -7,7 +7,7 @@ import { head } from "../../shell/layout";
 
 type Item = TemplateResult | string;
 const sec = (t: string, items: Item[]) => html`<div class="card" style="margin-bottom:12px"><div class="cb">
-  <h2 style="font-size:14px;margin:0 0 8px">${t}</h2>
+  <h2 style="font-size:var(--fs-l);margin:0 0 8px">${t}</h2>
   <ul style="margin:0;padding-left:20px;line-height:1.85">${items.map((x) => html`<li style="margin:3px 0">${x}</li>`)}</ul></div></div>`;
 
 export function foGuideMain(app: App): TemplateResult {

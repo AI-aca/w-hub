@@ -152,7 +152,7 @@ export function noDiagActs(app: App, r: Row): TemplateResult {
   return html`${admin ? html`<button class="btn sm" ?disabled=${!ai || !!r.job || aiStarting()} title=${why || (r.job ? "진단 중입니다" : "올려 둔 생기부로 바로 진단합니다")}
     @click=${(e: Event) => { e.stopPropagation(); void diagLatest(app, r.student_id); }}>진단하기</button>` : nothing}${up("생기부 다시 올리기", admin ? "lnk" : "btn sm")}`;
 }
-/** 생기부 목록(작업공간 A) 칸 가르기(항목 117 — 한 칸에는 한 가지 종류): [할 일] 칸의 주된 단추 하나 · [생기부 원본] 칸의 '다시 올리기' 링크 */
+/** 생기부 목록(작업공간 A) 칸 가르기(항목 117 — 한 칸에는 한 가지 종류): [진단하기] · [생기부 올리기] 칸의 단추 하나 · [생기부 원본] 칸의 '다시 올리기' 링크 */
 const upBtn = (app: App, r: Row, t: string, cls: string, aria?: string) => {
   const ai = !!L.data?.ai;
   return html`<button class=${cls} ?disabled=${!ai} title=${ai ? "" : "AI 키가 없어 쓸 수 없습니다"} aria-label=${aria ?? t} @click=${(e: Event) => { e.stopPropagation(); openUploadDialog(app, r.student_id, label(r)); }}>${t}</button>`;

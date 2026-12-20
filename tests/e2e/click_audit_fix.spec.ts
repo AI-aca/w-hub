@@ -358,12 +358,12 @@ test("같은 꼴 1. 입시 공통면접질문 설정: 학년도를 빠르게 두
   await expect(ciq.getByLabel("1번째 질문", { exact: true }), "칸 = 고른 학년도의 질문").toHaveValue(`가상 ${first} 공통 질문`);
 });
 
-/** 홈 카드 하나: 센 수 · 누르면 갈 주소 */
-async function homeCard(page: Page, ws: string, label: string): Promise<{ n: number; href: string }> {
+/** 홈 할 일 묶음 하나(항목 117 공용 틀 — 옛 숫자 카드 대신): 머리의 수 · 묶음 전체 목록 주소(data-more = '모두 보기'가 가는 곳) */
+async function homeCard(page: Page, ws: string, key: string): Promise<{ n: number; href: string }> {
   await page.goto(`/#/${ws}/home`);
-  const card = page.locator(".home a.kpi", { has: page.locator(".k", { hasText: new RegExp(`^${label}$`) }) });
-  await expect(card).toBeVisible({ timeout: 20_000 });
-  return { n: Number((await card.locator(".v").innerText()).replace(/[^0-9]/g, "")), href: String(await card.getAttribute("href")) };
+  const g = page.locator(`.ht-g[data-key="${key}"]`);
+  await expect(g).toBeVisible({ timeout: 20_000 });
+  return { n: Number((await g.locator(".ht-n b").innerText()).replace(/[^0-9]/g, "")), href: String(await g.getAttribute("data-more")) };
 }
 /** 과목 경보 화면에서 지금 보이는 '처리할 경보' 수(숫자 칸)와 표 줄 수 */
 async function alertsShown(page: Page): Promise<{ tile: number; rows: number }> {
@@ -389,10 +389,11 @@ test("10. 홈 '처리할 과목 경보' 카드: 강사 연결 없는 관리자·
       await prepare(page);
       await page.goto("/");
       await loginAs(page, who.email, who.name);
-      const c = await homeCard(page, ws, "처리할 과목 경보");
+      const c = await homeCard(page, ws, "weekly_alerts");
       expect(c.n, `${who.key}: 가상 자료에 처리할 경보가 있어야 시험이 뜻이 있다`).toBeGreaterThan(0);
-      await expect(page.locator('.ht-g[data-key="weekly_alerts"] a.ht-more'), "할 일 '모두 보기'도 같은 곳").toHaveAttribute("href", c.href);
-      await page.locator(".home a.kpi", { has: page.locator(".k", { hasText: /^처리할 과목 경보$/ }) }).click();
+      const more = page.locator('.ht-g[data-key="weekly_alerts"] a.ht-more');
+      if (await more.count()) { await expect(more, "'모두 보기'도 같은 곳").toHaveAttribute("href", c.href); await more.click(); }
+      else await page.goto(`/${c.href}`);
       expect(await alertsShown(page), `${who.key} → ${view}`).toEqual({ tile: c.n, rows: c.n });
       expect(page.url()).toMatch(new RegExp(`/alerts/${view}(\\?|$)`));
     } finally { await ctx.close(); }
@@ -418,7 +419,7 @@ test("10-2. 홈에서 연 길은 그 창의 기억(다른 교사·상태 거름�
     await loginAs(page, EDITOR.email, EDITOR.name);
     const tab = (name: RegExp) => page.locator("main").getByRole("tab", { name });
     // ① 과목 경보: 홈 → 교사별(가상수학). 그 뒤 전체 현황에서 '가상과학' 줄을 눌러 교사를 바꾸고 상태 [전체]로 → 다시 홈 카드
-    const a = await homeCard(page, ws, "처리할 과목 경보");
+    const a = await homeCard(page, ws, "weekly_alerts");
     expect(a.n).toBeGreaterThan(0);
     await page.goto(`/${a.href}`);
     expect(await alertsShown(page), "처음").toEqual({ tile: a.n, rows: a.n });
@@ -427,29 +428,29 @@ test("10-2. 홈에서 연 길은 그 창의 기억(다른 교사·상태 거름�
     await expect(page).toHaveURL(/\/alerts\/teacher$/);
     await tab(/^전체 \d/).click();
     expect((await alertsShown(page)).tile, "가상과학을 고름(경보 0)").toBe(0);
-    const a2 = await homeCard(page, ws, "처리할 과목 경보");
-    await page.locator(".home a.kpi", { has: page.locator(".k", { hasText: /^처리할 과목 경보$/ }) }).click();
+    const a2 = await homeCard(page, ws, "weekly_alerts");
+    await page.goto(`/${a2.href}`); // 홈 묶음의 전체 목록 주소(data-more)
     expect(await alertsShown(page), "다른 교사·[전체]를 고른 뒤 홈 카드").toEqual({ tile: a2.n, rows: a2.n });
     await expect(tab(/^처리할 경보/), "상태 = 처리할 경보").toHaveAttribute("aria-selected", "true");
     // ② 집중관리: 홈 → 교사별(가상수학). '가상과학' 줄을 고른 뒤 다시 홈 카드
-    await homeCard(page, ws, "집중관리 학생");
-    await page.locator(".home a.kpi", { has: page.locator(".k", { hasText: /^집중관리 학생$/ }) }).click();
+    const f1 = await homeCard(page, ws, "weekly_focus");
+    await page.goto(`/${f1.href}`); // 홈 묶음의 전체 목록 주소(data-more)
     await expect(page.locator("main h3", { hasText: "가상수학 선생님 대상 학생" })).toBeVisible({ timeout: 20_000 });
     await page.locator("main tr.click", { hasText: "가상과학" }).click();
     await expect(page.locator("main h3", { hasText: "가상과학 선생님 대상 학생" })).toBeVisible();
-    const f2 = await homeCard(page, ws, "집중관리 학생");
-    await page.locator(".home a.kpi", { has: page.locator(".k", { hasText: /^집중관리 학생$/ }) }).click();
+    const f2 = await homeCard(page, ws, "weekly_focus");
+    await page.goto(`/${f2.href}`); // 홈 묶음의 전체 목록 주소(data-more)
     await expect(page.locator("main h3", { hasText: "가상수학 선생님 대상 학생" }), "다른 교사를 고른 뒤 홈 카드 → 다시 내 교사").toBeVisible({ timeout: 20_000 });
     expect(await page.locator("main table.fu > tbody > tr").count()).toBe(f2.n);
     // ③ 입력 현황: 홈 → 내 칸만. [모든 칸]으로 바꾼 뒤 다시 홈 카드
-    const m = await homeCard(page, ws, "실전특강 성적 미입력");
-    await page.locator(".home a.kpi", { has: page.locator(".k", { hasText: /^실전특강 성적 미입력$/ }) }).click();
+    const m = await homeCard(page, ws, "weekly_missing");
+    await page.goto(`/${m.href}`); // 홈 묶음의 전체 목록 주소(data-more)
     const mineBtn = page.locator("main").getByRole("button", { name: "내 칸만" });
     await expect(mineBtn).toHaveAttribute("aria-pressed", "true", { timeout: 20_000 });
     await page.locator("main").getByRole("button", { name: "모든 칸" }).click();
     await expect(mineBtn).toHaveAttribute("aria-pressed", "false");
-    await homeCard(page, ws, "실전특강 성적 미입력");
-    await page.locator(".home a.kpi", { has: page.locator(".k", { hasText: /^실전특강 성적 미입력$/ }) }).click();
+    const m2 = await homeCard(page, ws, "weekly_missing");
+    await page.goto(`/${m2.href}`); // 홈 묶음의 전체 목록 주소(data-more)
     await expect(mineBtn, "[모든 칸]을 고른 뒤 홈 카드 → 다시 내 칸만").toHaveAttribute("aria-pressed", "true", { timeout: 20_000 });
     await expect(page.locator("main .chip.bad", { hasText: /^미입력 / })).toHaveText(`미입력 ${m.n}`);
   } finally {
@@ -468,9 +469,9 @@ test("같은 꼴 2. 홈 '집중관리 학생' 카드: 강사로 연결된 담당
       await prepare(page);
       await page.goto("/");
       await loginAs(page, who.email, who.name);
-      const c = await homeCard(page, ws, "집중관리 학생");
+      const c = await homeCard(page, ws, "weekly_focus");
       expect(c.n, `${who.key}: 집중관리 대상이 있어야 시험이 뜻이 있다`).toBeGreaterThan(0);
-      await page.locator(".home a.kpi", { has: page.locator(".k", { hasText: /^집중관리 학생$/ }) }).click();
+      await page.goto(`/${c.href}`); // 홈 묶음의 전체 목록 주소(data-more)
       await expect(page.locator("main table.fu").first()).toBeVisible({ timeout: 20_000 });
       expect.soft(await page.locator("main table.fu > tbody > tr").count(), `${who.key} → ${view}: 대상 줄 수`).toBe(c.n);
       expect.soft(page.url(), `${who.key} 주소`).toMatch(new RegExp(`/focus/${view}(\\?|$)`));

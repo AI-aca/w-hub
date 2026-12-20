@@ -107,8 +107,8 @@ test("H3: 홈 할 일은 할 수 있는 것만, 보기만(view)은 아래 '현�
   await expect(doing).toContainText("실전특강 성적 미입력");
   await expect(seeing.locator(".ht-g")).toHaveCount(1);
   await expect(seeing).toContainText("처리할 과목 경보");
-  await expect(seeing.locator(".chip")).toHaveText("2건"); // 숫자 그대로
-  await expect(seeing.locator(".chip.warn")).toHaveCount(0);
+  await expect(seeing.locator(".ht-n")).toHaveText("2건"); // 숫자 그대로(묶음 머리의 수, 항목 117 공용 틀)
+  await expect(seeing.locator(".ht-go")).toHaveText("보기"); // 줄 끝 글자는 하는 일이 아니라 '보기'
   await expect(seeing.locator(".ht-list a")).toHaveAttribute("href", /#\/weiz\/class\/1\/status/);
   await shot(page, "홈_현황");
   data = { todos: [todo("weekly_alerts", "처리할 과목 경보", true)] };

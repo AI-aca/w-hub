@@ -46,7 +46,7 @@ async function cell(page: Page, name: string, head: string) {
 }
 /** 입시 메뉴 왼쪽 위 [+ 학생 등록] → 창 */
 async function regOpen(page: Page) {
-  await page.locator(".side").getByRole("button", { name: "+ 학생 등록" }).click();
+  await page.getByRole("button", { name: "+ 학생 등록" }).click();
   const reg = page.getByRole("dialog", { name: "학생 등록" });
   await expect(reg.getByLabel("1번째 줄 이름")).toBeVisible();
   return reg;
@@ -242,7 +242,7 @@ test("검수 3·8: 입시 권한이 한 센터뿐이면 그 밖 센터를 고를
   // 학생 입력 권한만(관리 아님): 입시 등록 칸이 잠겨 있고 입시 정보 칸 없음
   const p2 = await page.context().browser()!.newPage();
   await open(p2, "reg-ed@test.kr", "/#/weiz/essay");
-  await p2.locator(".side").getByRole("button", { name: "+ 학생 등록" }).click();
+  await p2.getByRole("button", { name: "+ 학생 등록" }).click();
   const reg2 = p2.getByRole("dialog", { name: "학생 등록" });
   await expect(reg2.getByLabel("영재학교·과학고 입시 등록까지 함께")).toBeDisabled();
   await expect(reg2.getByLabel("영재학교·과학고 입시 등록까지 함께")).not.toBeChecked();

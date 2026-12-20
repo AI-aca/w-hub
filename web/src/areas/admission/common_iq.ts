@@ -40,7 +40,7 @@ export function ciqSettingsTab(app: App): TemplateResult {
   const years = [...new Set([...(L.data?.years ?? []).map((y) => String(y.school_year)), C.year])].sort().reverse();
   const set = () => { C.dirty = true; app.redraw(); }, wide = admWide(app); // wide = 고칠 수 있음(센터 제한 관리는 보기만 — 서버 admWideOnly)
   return html`<div class="card" aria-label="공통면접질문"><div class="cb" style="display:grid;gap:10px">
-    <h2 style="font-size:14px;margin:0">공통면접질문</h2>
+    <h2 style="font-size:var(--fs-l);margin:0">공통면접질문</h2>
     <p class="note" style="margin:0">학교마다 모의면접에서 쓸 공통 질문을 정합니다. '전체'에 넣은 질문은 모든 학교 학생이 받습니다(학교마다 빼기 가능). 입력 권한이 있는 선생님은 입시 각 목록 머리의 [공통면접질문]에서 봅니다. 학생 화면에는 보이지 않습니다.</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       <select class="sel" style="width:auto" aria-label="공통면접질문 학년도" .value=${live(C.year)} @change=${async (e: Event) => {

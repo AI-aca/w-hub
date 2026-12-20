@@ -29,6 +29,10 @@ export function fitTables(box: HTMLElement): void {
     const rows = [...t.rows].filter((r) => r.cells.length === n);
     for (const r of rows) for (const c of r.cells) { c.style.paddingLeft = ""; c.style.paddingRight = ""; }
     if (!wide?.matches || t.querySelector("td[data-wrap]")) continue;
+    // 칸이 많아 표가 상자보다 넓으면(넓은 화면에서 본문 밖으로 나감 — CI 화면 흠 '표_카드밖') 칸 양옆 여백을 24 → 12px 로 줄여 상자 안에 넣는다
+    //   (줄인 뒤 남는 폭은 아래 물 채우기로 칸 사이에 다시 나눔 — 오른쪽 빈 칸이 생기지 않게)
+    const base = t.getBoundingClientRect().width > box.clientWidth + 1 ? "var(--sp-3)" : "var(--sp-5)";
+    if (base !== "var(--sp-5)") for (const r of rows) for (const c of r.cells) { c.style.paddingLeft = base; c.style.paddingRight = base; }
     const body = rows.filter((r) => r.parentElement?.tagName === "TBODY").slice(0, ROWS);
     const lo: number[] = [], hi: number[] = [];
     for (let i = 0; i < n; i++) {
@@ -52,7 +56,7 @@ export function fitTables(box: HTMLElement): void {
     if (!e.some(Boolean)) continue;
     for (const r of rows) for (let x = 0; x < n; x++) {
       const c = r.cells[x], L = x > 0 ? Math.ceil(e[x] / 2) : 0, R = x < n - 1 ? Math.floor(e[x + 1] / 2) : 0;
-      c.style.paddingLeft = `calc(var(--sp-5) + ${L}px)`; c.style.paddingRight = `calc(var(--sp-5) + ${R}px)`;
+      c.style.paddingLeft = `calc(${base} + ${L}px)`; c.style.paddingRight = `calc(${base} + ${R}px)`;
     }
   }
 }

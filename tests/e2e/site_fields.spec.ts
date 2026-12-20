@@ -94,7 +94,7 @@ test("20 범위 밖 학년도(2020)는 [입시 정보] 창 고르기에 남고, 
   await call(request, "studentTrackSave", { student_id: I.m1, school_year: 2020, status: "active" });
   await open(page, `/#/${WS}/apply`);
   await calm(page);
-  await page.locator(".side").getByLabel("입시 학년도", { exact: true }).selectOption("");
+  await page.getByRole("combobox", { name: "입시 학년도", exact: true }).selectOption("");
   await page.getByRole("button", { name: "칸모양일 입시 정보" }).click();
   const d = page.getByRole("dialog", { name: "입시 정보" });
   const yr = d.getByLabel("입시 학년도");

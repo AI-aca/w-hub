@@ -145,7 +145,7 @@ test("입시 목록: 등록 안 한 학생은 없음 · 생기부 분석만은 �
   await page.goto("/#/weiz/record");
   await expect(table(page)).toContainText("가상생기부만");
   // [생기부] 목록 왼쪽 위 [+ 학생 등록] 창(한 명 / 여러 명 탭, 항목 117) → 입시 등록이 켜져 있고 '생기부 분석만'이 미리 골라져 있음
-  await page.locator(".side").getByRole("button", { name: "+ 학생 등록" }).click();
+  await page.getByRole("button", { name: "+ 학생 등록" }).click();
   const reg = page.getByRole("dialog", { name: "학생 등록" });
   await expect(reg.getByLabel("1번째 줄 이름")).toBeVisible();
   await expect(reg.getByRole("button", { name: "+ 5줄" }), "한 명 탭은 한 줄").toHaveCount(0);

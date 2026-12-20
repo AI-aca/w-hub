@@ -50,7 +50,7 @@ export function hiddenStudentsCard(app: App): TemplateResult {
   const cn = (id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "—";
   const st = (r: HRow) => (r.student_status !== "active" ? html` <span class="chip">보관</span>` : r.track_status !== "active" ? html` <span class="chip">끝냄</span>` : nothing);
   return html`<div class="card" style="margin-top:14px" aria-label="숨긴 학생"><div class="cb">
-    <h2 style="font-size:14px;margin:0 0 6px">숨긴 학생</h2>
+    <h2 style="font-size:var(--fs-l);margin:0 0 6px">숨긴 학생</h2>
     <p class="note" style="margin:0 0 10px">생기부 목록에서만 숨긴 학생입니다. 자소서·면접·지원·합격 목록과 학생 링크는 그대로입니다. [다시 보이기]를 누르면 생기부 목록에 다시 나옵니다.</p>
     ${H.err ? failHere(H.err, () => { H.err = ""; void load(app); })
       : !H.rows ? html`<div class="loading">불러오는 중…</div>`

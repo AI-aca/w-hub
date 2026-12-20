@@ -1,7 +1,8 @@
 // 기본 규격 좌표 점검(docs/화면_기준.md 3-6·4-3, 항목 117): 대표 화면을 1440·1024·390 에서 열어 실제 좌표로 단언한다.
 //   ① 숫자 카드 줄(.kpis): 한 줄의 카드 폭·높이·사이 간격이 같고, 줄 양끝이 본문(카드 줄의 부모) 양끝과 맞고, 이름표·숫자 줄이 옆 카드와 같은 높이
-//   ② 목록 표(table.t, .wide 아님): 화면 폭에 맞춰 늘지 않고 내용 폭(지금 폭 ≤ max-content 폭), 칸은 가운데 기본 · 이름·제목 칸(.l·data-wrap)만 왼쪽, 숫자 자릿수 맞춤
-//   ③ 줄 단추: 단추가 든 칸이 단추보다 크게 벌어지지 않음(정보 칸 바로 옆) ④ 머리 줄: 제목·단추의 세로 가운데가 한 줄 ⑤ 조건 줄: 칸 높이가 같음(34px)
+//   ② 목록 표(table.t, .wide 아님): 화면 폭에 맞춰 늘지 않고 내용 폭(지금 폭 ≤ max-content 폭 — 긴 글 칸 data-wrap 이 있는 표는 그 칸이 남는 폭을 받으므로 뺌),
+//      칸은 모두 가운데 · 긴 글 칸(data-wrap)만 왼쪽(원장님 12-14 "표는 가운데 정렬이 기본", 공용 틀 frame.css), 숫자 자릿수 맞춤
+//   ③ 줄 단추: 단추가 든 칸이 단추보다 크게 벌어지지 않음(정보 칸 바로 옆) ④ 머리 줄: 제목·단추의 세로 가운데가 한 줄 ⑤ 조건 줄: 칸 높이가 틀의 --ctl(app.css)과 같음
 // 사진은 OUT/base_<화면>_<폭>.png. 단언은 expect.soft 라 어긋나도 모든 화면 사진을 다 찍은 뒤 실패로 모인다.
 import { expect, type Page } from "@playwright/test";
 
@@ -14,6 +15,7 @@ type Geo = {
   btnCells: { cw: number; bw: number; hw: number }[];
   head: { cy: number; what: string }[];
   cond: { h: number; what: string }[];
+  ctl: number;
 };
 
 export async function measure(page: Page): Promise<Geo> {
@@ -38,12 +40,12 @@ export async function measure(page: Page): Promise<Geo> {
       const el = t as HTMLElement; const tw = r(t).width; const old = el.style.width; el.style.width = "max-content"; const nat = r(t).width; el.style.width = old;
       for (const c of t.querySelectorAll("th, td")) {
         if ((c as HTMLTableCellElement).colSpan > 1 || c.classList.contains("empty")) continue;
-        const want = c.matches(".l, [data-wrap]") ? ["left", "start"] : ["center"];
+        const want = c.matches("[data-wrap]") ? ["left", "start"] : ["center"];
         const ta = getComputedStyle(c).textAlign;
         if (!want.includes(ta)) bad.push(`${c.tagName} '${(c.textContent ?? "").trim().slice(0, 12)}' ${ta}`);
       }
       if (getComputedStyle(t).fontVariantNumeric !== "tabular-nums") bad.push("tabular-nums 아님");
-      return { tw, nat, wide: t.classList.contains("wide"), bad: bad.slice(0, 5) };
+      return { tw, nat, wide: t.classList.contains("wide") || !!t.querySelector("td[data-wrap]"), bad: bad.slice(0, 5) };
     });
     const btnCells = [...document.querySelectorAll(".content table.t td")].filter((td) => vis(td) && td.querySelector("button, a.btn") && td.children.length === 1).map((td) => {
       const th = (td.closest("table") as HTMLTableElement).tHead?.rows[0]?.cells[(td as HTMLTableCellElement).cellIndex];
@@ -57,7 +59,7 @@ export async function measure(page: Page): Promise<Geo> {
     const line = t0 ? head.filter((h) => h.top < t0.bottom && h.bottom > t0.top) : [];
     const cond = [...document.querySelectorAll(".cond-f select, .cond-f input:not([type=checkbox]):not([type=radio]), .cond-f .seg, .cond-f > .btn")].filter(vis)
       .map((e) => ({ h: r(e).height, what: e.getAttribute("aria-label") ?? e.tagName }));
-    return { kpis, tables, btnCells, head: line.map(({ cy, what }) => ({ cy, what })), cond };
+    return { kpis, tables, btnCells, head: line.map(({ cy, what }) => ({ cy, what })), cond, ctl: parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--ctl")) };
   });
 }
 
@@ -90,5 +92,5 @@ export function assertGeo(g: Geo, name: string): void {
   }
   for (const c of g.btnCells) expect.soft(c.cw, `${name}: 줄 단추 칸이 벌어지지 않음(정보 칸 바로 옆)`).toBeLessThanOrEqual(Math.max(c.bw, c.hw) + 2 * 12 + 4);
   if (g.head.length > 1) expect.soft(g.head.every((h) => Math.abs(h.cy - g.head[0].cy) <= 1.5), `${name}: 머리 줄 세로 가운데 ${g.head.map((h) => `${h.what}@${h.cy.toFixed(1)}`)}`).toBe(true);
-  for (const c of g.cond) expect.soft(Math.abs(c.h - 34), `${name}: 조건 줄 칸 높이 34px (${c.what} ${c.h})`).toBeLessThanOrEqual(1);
+  for (const c of g.cond) expect.soft(Math.abs(c.h - g.ctl), `${name}: 조건 줄 칸 높이 ${g.ctl}px(--ctl) (${c.what} ${c.h})`).toBeLessThanOrEqual(1);
 }

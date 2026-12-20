@@ -78,7 +78,7 @@ export function recordPart(app: App, id: string): StuPart {
     body: html`
     <div class="card" style="margin-bottom:12px"><div class="cb">
       <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
-        <div style="flex:1;min-width:240px"><h2 style="margin:0;font-size:14px">${last ? html`현재 반영 학기 <b>${TERM_UP[last.stage]}</b> · <b>${last.total ?? ""}점</b>` : ready ? "올린 생기부가 있습니다 · 진단 전" : "아직 진단 기록이 없습니다"}</h2>
+        <div style="flex:1;min-width:240px"><h2 style="margin:0;font-size:var(--fs-l)">${last ? html`현재 반영 학기 <b>${TERM_UP[last.stage]}</b> · <b>${last.total ?? ""}점</b>` : ready ? "올린 생기부가 있습니다 · 진단 전" : "아직 진단 기록이 없습니다"}</h2>
           <div class="note" style="margin-top:4px">${last ? "새 학기가 끝나면 최신 생기부를 다시 올리세요. 이전 진단은 이력에 남습니다." : ready ? `올려 둔 파일(${TERM_UP[ready.stage]})로 바로 진단할 수 있습니다.` : "생기부 PDF를 올려 첫 진단을 시작하세요."}</div></div>
         ${ready && can(app, "admission", "admin") && !jobBusy() ? html`<button class="btn pri" ?disabled=${!!diagOff} @click=${() => startDiag(app, ready, true)}>진단하기</button>` : nothing}
         ${can(app, "admission", "editor") && !jobBusy() ? html`<button class=${ready ? "btn" : "btn pri"} ?disabled=${!!upOff}
