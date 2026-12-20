@@ -4,6 +4,7 @@
 // 다른 탭(성적 입력)에 다녀오면 새로 받는다(원본은 탭을 옮길 때 다시 계산). 담당자별 통계는 관리 권한만(원본 '관리자만', Q-03).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { stuHref as oneHref } from "../../../shared/core/sturoute";
+import { stuName } from "../../../shared/ui/stuname";
 import { gradeTxt, inSchoolOf, peopleOf, personKey, personView, type QRow, qFilter, schoolTable, schoolTrend, stat, statsView } from "../../../shared/core/naesin_calc";
 import { api } from "../../../shared/core/api";
 import { errMsg, toast } from "../../../shared/ui/ui";
@@ -103,11 +104,11 @@ export function studentMain(app: App): TemplateResult {
     if (!N.school) return wrap(html`${bar}<div class="card"><div class="empty">학교나 학생을 고르면 회차별 점수가 나옵니다</div></div>`);
     const t = schoolTable(all, inSchool, N.school);
     return wrap(html`${bar}<div class="card"><div class="ch"><h3>${schoolName()} ${N.grade ? `${N.grade}학년(올해 기준)` : "전체"} 학생별 점수</h3>
-      <span class="note">${inSchool.length}명 · 이름을 누르면 개인 추이, ↗ 를 누르면 학생 요약</span></div><div class="cb">${studentTable(t.labels, t.lines, go, stuHref)}</div></div>`);
+      <span class="note">${inSchool.length}명 · 이름을 누르면 개인 추이</span></div><div class="cb">${studentTable(t.labels, t.lines, go)}</div></div>`);
   }
   const v = personView(all, me.key);
   const meUrl = stuHref(me.key);
-  return wrap(html`${bar}<div class="card"><div class="ch"><h3>${meUrl ? html`<a href=${meUrl} data-sheet>${me.name}</a>` : me.name}</h3>
+  return wrap(html`${bar}<div class="card"><div class="ch"><h3>${stuName(me.name, meUrl, { sheet: "" })}</h3>
     <span class="note">${me.school} · ${me.grade >= 1 && me.grade <= 3 ? `지금 ${me.grade}학년` : `${me.entry}입학`} · ${N.subject}</span>
     <span class="sp"></span>${meUrl ? html`<a class="btn sm" href=${meUrl}>학생 상세</a>` : nothing}</div>
     <div class="cb">${lines(v.labels, [{ label: me.name, data: v.score }, { label: "같은 학교·학년 평균", data: v.avg, center: true }])}

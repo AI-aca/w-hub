@@ -95,12 +95,12 @@ export function pendingCard(app: App, d: DayResp, ed: boolean): TemplateResult {
   const line = (p: EntryOut) => {
     const early = d.day < p.day;
     const why = dayWhy || (early ? `가등록한 날(${mdw(p.day)})이 지금 보는 날짜보다 뒤라 바꿀 수 없습니다` : "");
+    // 한 칸에 단추 한 종류 · 칸 제목 = 하는 일(항목 117 목록 표 규칙) — 두 단추 칸을 학생 바로 뒤에 둬 390 에서도 옆으로 밀지 않고 보임
     return html`<tr>
-      <td>${nw(mdw(p.day))}</td><td>${p.student_name}</td>
-      ${pe ? html`<td><div class="daily-pact"><button class="btn sm" ?disabled=${!!why || onceBusy()} title=${why} aria-label=${`${p.student_name} 등록으로 바꾸기`} @click=${() => void convertPre(app, p)}>등록으로 바꾸기</button>
-        <button class="btn sm" ?disabled=${onceBusy()} aria-label=${`${p.student_name} 오지 않음`} @click=${() => void closePre(app, p)}>오지 않음</button>
-</div></td>` : nothing}
-      <td>${p.course ? COURSE_KO[p.course] : ""}</td><td>${p.school_name}</td><td>${p.grade ? `${p.grade}학년` : ""}</td><td>${p.class_name}</td>
+      <td>${p.student_name}</td>
+      ${pe ? html`<td class="act"><button class="btn sm" ?disabled=${!!why || onceBusy()} title=${why} aria-label=${`${p.student_name} 등록으로 바꾸기`} @click=${() => void convertPre(app, p)}>바꾸기</button></td>
+        <td class="act"><button class="btn sm" ?disabled=${onceBusy()} aria-label=${`${p.student_name} 오지 않음`} @click=${() => void closePre(app, p)}>오지 않음</button></td>` : nothing}
+      <td>${nw(mdw(p.day))}</td><td>${p.course ? COURSE_KO[p.course] : ""}</td><td>${p.school_name}</td><td>${p.grade ? `${p.grade}학년` : ""}</td><td>${p.class_name}</td>
     </tr>`;
   };
   return html`<div class="card"><div class="ch"><h3>등록 대기(가등록)</h3><span class="chip">${rows.length}${d.pending.more ? "+" : ""}명</span>
@@ -110,7 +110,7 @@ export function pendingCard(app: App, d: DayResp, ed: boolean): TemplateResult {
       ${pe && !dayWhy && ed && rows.some((p) => d.day < p.day) ? html`<p class="note daily-why" role="note">${dt(`‘등록으로 바꾸기’가 꺼진 학생은 가등록한 날이 지금 보는 날짜(${mdw(d.day)})보다 뒤입니다. 가등록한 날이나 그 뒤 날짜로 옮겨 바꾸세요.`)}</p>` : nothing}
       ${undo ? html`<div class="daily-undo" role="status">${undo.msg}<button class="btn sm" ?disabled=${onceBusy()} @click=${() => void undo.run()}>되돌리기</button></div>` : nothing}
       ${rows.length ? html`<div class="tbox"><table class="t" aria-label="등록 대기">
-        <thead><tr><th>가등록한 날</th><th>학생</th>${pe ? html`<th>처리</th>` : nothing}<th>유형</th><th>학교</th><th>학년</th><th>학급</th></tr></thead>
+        <thead><tr><th>학생</th>${pe ? html`<th>등록으로 바꾸기</th><th>오지 않음</th>` : nothing}<th>가등록한 날</th><th>유형</th><th>학교</th><th>학년</th><th>학급</th></tr></thead>
         <tbody>${rows.map(line)}</tbody></table></div>` : html`<div class="note">등록 대기 중인 가등록 학생이 없습니다.</div>`}
       ${d.pending.more ? html`<div class="note" style="margin-top:8px">먼저 가등록한 500명까지 보입니다.</div>` : nothing}
     </div></div>`;

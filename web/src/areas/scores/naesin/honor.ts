@@ -18,6 +18,7 @@ import { can } from "../../../shell/app";
 import { N } from "./state";
 import { centerName, qRows, wrap } from "./results";
 import { stuSees } from "../../../shell/studentreg";
+import { stuName } from "../../../shared/ui/stuname";
 
 const GROUP_LABEL: Record<HonorGroup, string> = { 중1: "중1", 중2: "중2", 중3: "중3", 고등: "고등학교" };
 const FULL = 100, BASE = 90;
@@ -101,7 +102,7 @@ export function honorMain(app: App): TemplateResult {
   const nameCell = (r: QRow) => {
     if (!real) return maskName(r.name);
     const t = nameDisp(r.name, r.name_no);
-    return r.student_id && stuSees(app, N.center) ? html`<a href=${stuHref(app.ws, "naesin", r.student_id)} data-sheet=${r.student_id}>${t}</a>` : t;
+    return stuName(t, r.student_id && stuSees(app, N.center) ? stuHref(app.ws, "naesin", r.student_id) : "", { sheet: r.student_id ?? undefined });
   };
   // [만점만] 하나만(총괄 판정 — 기준 점수 칸과 같은 정보를 두 번 보이지 않음): 누르면 기준이 만점, 켜진 채 다시 누르면 90점 이상
   const full = H.cut >= FULL;

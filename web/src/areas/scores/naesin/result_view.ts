@@ -70,12 +70,11 @@ export function table(head: string[], rows: string[][], empty: string, narrow?: 
     <tbody>${rows.length ? rows.map((r) => html`<tr>${ix.map((i) => html`<td class=${i ? "c" : "l"}>${r[i]}</td>`)}</tr>`) : empty ? html`<tr><td colspan=${head.length} class="note c">${empty}</td></tr>` : nothing}</tbody></table></div>`;
 }
 
-/** 학생 × 회차 표(원본 L2694~L2703). 이름을 누르면 개인 추이, 옆 ↗ 로 학생 요약 옆 창 */
-export function studentTable(labels: string[], ls: TableLine[], pick: (key: string) => void, stuHref?: (key: string) => string): TemplateResult {
+/** 학생 × 회차 표(원본 L2694~L2703). 이름을 누르면 개인 추이(학생 요약은 개인 추이 머리의 이름 — 이름 링크 하나, 틀 기준 msg_29167e16f833) */
+export function studentTable(labels: string[], ls: TableLine[], pick: (key: string) => void): TemplateResult {
   return html`<div class="tbox"><table class="t nr-tbl nr-st"><thead><tr><th>이름</th><th>학년</th>${labels.map((l) => html`<th>${l}</th>`)}<th>추이</th><th>직전 대비</th></tr></thead>
     <tbody>${ls.map((p) => {
-      const u = stuHref?.(p.key) ?? "";
-      return html`<tr><td class="l"><a href="#" @click=${(e: Event) => { e.preventDefault(); pick(p.key); }}>${p.name}</a>${u ? html` <a class="stu-go" data-name=${p.name} href=${u} data-sheet title=${`${p.name} 학생 요약`} aria-label=${`${p.name} 학생 요약`}>↗</a>` : nothing}</td><td class="c">${p.grade}</td>
+      return html`<tr><td><a class="stu-name" href="#" @click=${(e: Event) => { e.preventDefault(); pick(p.key); }}>${p.name}</a></td><td class="c">${p.grade}</td>
         ${p.cells.map((c) => html`<td class="c ${tone(c.tone)}">${c.text}</td>`)}
         <td class="c">${p.spark ? html`<svg width="70" height="20" aria-hidden="true"><polyline fill="none" style="stroke:var(--chart-1)" stroke-width="1.6" points=${p.spark}/></svg>` : nothing}</td>
         <td class="c ${p.diff.dir > 0 ? "nr-up" : p.diff.dir < 0 ? "nr-dn" : ""}">${p.diff.text}</td></tr>`;

@@ -19,6 +19,7 @@ import { calcOf, GRADES, isPast, type Item, labelOf, loadList, M, qOf, type Shee
 import { D, grade, keyOf, paste, removeTaker, saveCell, SAVING, TAKER_DEL, TOUCH } from "./input_save";
 import { mockHref } from "./cond";
 import { stuSees } from "../../shell/studentreg";
+import { stuName } from "../../shared/ui/stuname";
 
 type V = Subj | "all";
 /** 문항 머리의 영역 이름: 두 글자까지는 그대로(대수·기하·물리), 더 길면 첫 글자(생명과학 → 생) */
@@ -127,7 +128,7 @@ function row(app: App, s: Sheet, t: Taker, r: number, ri: number, can2: boolean,
   areaCols: { sb: Subj; ai: number }[], aval: (sb: Subj, ai: number, ri: number) => number | null, both: boolean, ed: boolean): TemplateResult {
   const k = calcOf(s);
   const name = labelOf(t);
-  const nameEl = t.student_id && stuSees(app, t.center_id) ? html`<a href=${stuHref(app.ws, "mock", t.student_id)} data-sheet=${t.student_id} title=${`${name} 학생 요약`}><b>${name}</b></a>` : html`<b>${name}</b>`;
+  const nameEl = stuName(name, t.student_id && stuSees(app, t.center_id) ? stuHref(app.ws, "mock", t.student_id) : "", { sheet: t.student_id ?? undefined }); // 목록 학생 이름 한 꼴(틀 기준 msg_29167e16f833)
   return html`<tr class=${isPast(t) ? "past" : ""}>
     <td class="fx c" style="left:0">${r + 1}</td>
     <td class="fx" style="left:40px" title=${name}>${nameEl}${t.keep ? html` <span class="chip" title="다른 센터의 과거 응시자 — 명부 학생이 아니고 어떤 구분에도 들어가지 않습니다">보존용</span>` : nothing}</td>
