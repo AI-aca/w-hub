@@ -263,12 +263,12 @@ test("우수자 명단(관리 권한): 기준 점수 직접 넣기 · 만점만 
   await expect(page.locator(".toast", { hasText: "기준 점수는 0~100" })).toBeVisible();
   await expect(main.getByLabel("기준 점수")).toHaveValue("85");
   // 만점만 빠른 고르기 → 1명, 보내기 다시 됨
-  await main.getByRole("group", { name: "기준 빠른 고르기" }).getByRole("button", { name: "만점만" }).click();
+  await main.locator("[data-cut=full]").click(); // [만점만] 하나(총괄 판정 076d8e)
   await expect(main.getByLabel("기준 점수")).toHaveValue("100");
   await expect(total).toHaveText("1");
   await expect(push).toBeEnabled();
   // 90점 이상으로 돌리고 고등 묶음 끄기 → 1명(중2만), 고등학교 칸이 숫자 줄·학교별 표에서 빠짐
-  await main.getByRole("group", { name: "기준 빠른 고르기" }).getByRole("button", { name: "90점 이상" }).click();
+  await main.locator("[data-cut=full]").click(); // 켜진 [만점만]을 다시 누르면 90점 이상
   await main.getByLabel("묶음 고등학교").uncheck();
   await expect(total).toHaveText("1");
   await expect(main.getByRole("table", { name: "학교별 우수자 수" }).locator("thead th")).toHaveText(["학교", "중1", "중2", "중3", "모두"]);
