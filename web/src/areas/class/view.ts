@@ -22,8 +22,7 @@ import { clearWeekQueue, weekMain } from "./week";
 import { rulesMain } from "./rules";
 import { dashMain } from "./dash";
 import { reportMain } from "./report";
-import { alertBadge } from "./alerts";
-import { careMain, oldCareHref } from "./care";
+import { careBadge, careMain, oldCareHref } from "./care";
 
 type Need = "viewer" | "editor" | "admin";
 /** 왼쪽 화면 목록(12개, group '' = 바닥에 붙은 아래 칸). inner = 안쪽 탭 묶음(inner.ts) — 그 묶음의 탭 하나라도 볼 수 있으면 보이고, 누르면 볼 수 있는 첫 탭으로 */
@@ -166,7 +165,7 @@ function sideNav(app: App, screen: string): TemplateResult {
   const link = (s: (typeof mine)[number]) => ({
     off: noTerm && s.key !== "setup" ? "과정과 학기가 있어야 열립니다. 실전특강 설정에서 만듭니다." : undefined,
     href: tid ? href(app.ws, "class", String(tid), s.key, ...evPart(s.key)) : s.key === "setup" ? setupHref(app) : href(app.ws, "class", "0", s.key), label: s.label, icon: s.icon, on: s.key === navKey(app, screen),
-    badge: s.key === navKey(app, "dash") && S.term ? alertBadge(app) : "" });
+    badge: s.key === navKey(app, "dash") && S.term ? careBadge(app) : "" });
   const groups = [...new Set(mine.map((s) => s.group).filter(Boolean))].map((g) => ({ title: g, items: mine.filter((s) => s.group === g).map(link) }));
   return screenNav(groups, { top: classTop(app), bottom: mine.filter((s) => !s.group).map(link), label: "실전특강 화면" });
 }

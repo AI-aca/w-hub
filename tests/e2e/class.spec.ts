@@ -153,7 +153,7 @@ test("진도 수학: 주차 추가·칸 자동 저장 / 업무 일정은 없앰"
   await expect(cell).toHaveValue("S-Core 1 (Sec.1 Challenge)");
   await cell.fill("S-Core 1 (Sec.1 늦은 응답)");
   release();
-  await expect(side(page).getByRole("link", { name: "평가", exact: true }), "왼쪽 [평가]의 처리할 경보 수").toContainText("1");
+  await expect(side(page).getByRole("link", { name: "평가", exact: true }), "왼쪽 [평가]의 숫자(관리 대상 처리할 것 — 학생이 없어 경보 하나)").toContainText("1");
   const saved2 = page.waitForResponse((r) => isAction(r.request(), "currSave"));
   await cell.blur();
   await saved2;
@@ -624,8 +624,11 @@ test("평가 › 관리 대상(옛 집중관리 · 과목 경보): 담임 지정
   await apiCall(page, "recordSave", { session_id: s1, class_id: pClass, student_id: kim, field: "hw", value: "C" });
   await apiCall(page, "recordSave", { session_id: s2, class_id: pClass, student_id: kim, field: "hw", value: "D" });
   await page.goto(`/#/weiz/class/${term}/care/class/${pClass}?f=open`);
-  await expect(side(page).getByRole("link", { name: "평가", exact: true }), "왼쪽 [평가]의 처리할 경보 수").toContainText("1");
   const row = page.locator('table.fu tbody tr[data-kind="alert"]', { hasText: "김하나" });
+  await expect(row).toBeVisible();
+  // 왼쪽 [평가] 숫자 = 관리 대상 처리할 것(처음 보기 = 반별 전체 — 학생은 P반뿐이라 이 반의 수와 같음, 총괄 결정 12-20): 김하나 반 하위 5 미조치 + 경보
+  await expect(page.locator(".kpi", { hasText: "처리할 것" }).locator(".v")).toHaveText("2건");
+  await expect(side(page).getByRole("link", { name: "평가", exact: true }).locator("small")).toHaveText("2");
   await expect(row).toContainText("과제 C·D 2회 연속");
   await expect(row).toContainText("기한 경과");
   await expect(page.locator(".head").getByRole("button", { name: "요약 복사" })).toBeEnabled();

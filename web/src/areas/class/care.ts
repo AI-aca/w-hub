@@ -39,7 +39,7 @@ const RANK: Record<Row["st"], number> = { over: 0, wait: 1, pend: 2, late: 3, do
 const open = (r: Row) => r.st === "over" || r.st === "wait" || r.st === "pend";
 
 const ver = () => `${weeklyDirty.n}:${fuDirty.n}`;
-const C = { key: "", dirty: "", f: null as FResp | null, a: null as AResp | null, err: "", seq: 0 };
+const C = { key: "", k: null as number | null, dirty: "", f: null as FResp | null, a: null as AResp | null, err: "", seq: 0 };
 /** 리포트 차수 k(null = 서버 기본) 의 자료 둘(집중관리 · 경보)을 같이 받는다 */
 async function load(app: App, key: string, k: number | null): Promise<void> {
   const my = ++C.seq;
@@ -54,7 +54,7 @@ async function load(app: App, key: string, k: number | null): Promise<void> {
 /** 반 명단 · 관리 대상이 같이 쓰는 자료(반 명단 위 한 줄 '관리 대상 n건'도 같은 수) */
 export function careData(app: App, k: number | null): { f: FResp; a: AResp } | null {
   const key = `${S.termId}:${k ?? ""}`;
-  if (C.key !== key) { C.f = null; C.a = null; }
+  if (C.key !== key) { C.f = null; C.a = null; C.k = k; }
   if (C.key !== key || C.dirty !== ver()) void load(app, key, k);
   return C.f && C.a ? { f: C.f, a: C.a } : null;
 }
@@ -166,8 +166,8 @@ export function careMain(app: App, parts: string[]): TemplateResult {
   const c = d.a.cfg;
   const F = p.f === "open" ? L.filter(open) : p.f === "done" ? L.filter((r) => !open(r)) : L;
   return html`${hd}<div class="content">
-    <p class="lead note">${d.f.win.k ? `하위 5 · 하위 3 은 리포트 ${d.f.win.k}차(${EV} ${3 * d.f.win.k}회차까지) 성적 기준 · 조치는 ${mdText(d.f.win.label)} 사이만 셉니다.` : "하위 5 · 하위 3 은 지금까지의 성적 기준 · 조치는 학기 전체를 셉니다."}
-      경보: ${EV} 위치 ${c.drop}점↓ 또는 반 평균보다 ${c.gap}점↓ · 테스트 하락·과제 C·D·노트 미흡 ${c.rep}회 연속 · 결석·지각 최근 3회 중 ${c.rep}회 · 조치 기한 ${c.days}일</p>
+    <details class="note" style="margin:0 0 var(--sp-3)" data-testid="care-rule"><summary>셈 기준 보기</summary><p class="note" style="margin:var(--sp-2) 0 0">${d.f.win.k ? `하위 5 · 하위 3 은 리포트 ${d.f.win.k}차(${EV} ${3 * d.f.win.k}회차까지) 성적 기준 · 조치는 ${mdText(d.f.win.label)} 사이만 셉니다.` : "하위 5 · 하위 3 은 지금까지의 성적 기준 · 조치는 학기 전체를 셉니다."}
+      경보: ${EV} 위치 ${c.drop}점↓ 또는 반 평균보다 ${c.gap}점↓ · 테스트 하락·과제 C·D·노트 미흡 ${c.rep}회 연속 · 결석·지각 최근 3회 중 ${c.rep}회 · 조치 기한 ${c.days}일</p></details>
     <div class="kpis">
       <div class="kpi"><div class="k">처리할 것</div><div class="v" style=${s.open ? "color:var(--bad)" : ""}>${s.open}<small>건</small></div><div class="s">미조치 ${s.pend} · 경보 대기 ${s.wait} · 기한 경과 ${s.over}</div></div>
       <div class="kpi"><div class="k">조치 완료</div><div class="v">${s.done}<small>/ ${s.n}건</small></div><div class="s">늦은 조치 포함</div></div>
@@ -193,10 +193,10 @@ function table(app: App, L: Row[], after: () => void): TemplateResult {
       <div class="cb"><div>${r.date === "-" ? "" : `${r.date} · `}${r.why}</div><div style="margin:var(--sp-2) 0">${r.chip}${r.score == null ? "" : html` <span class="note">점수 ${f1(r.score)} (${gap(r)})</span>`}</div>
         ${logLines(app, r.logs.slice(0, 2), after)}<div style="margin-top:var(--sp-2)">${btn(r)}</div></div></div>`)}</div>`;
   }
-  return html`<div class="card tbox" style="overflow:auto"><table class="t fu" aria-label="관리 대상"><thead><tr><th>학생</th><th>반</th><th>과목</th><th>종류</th><th class="l">까닭</th><th>날짜</th><th class="num">점수</th><th class="num">반 평균 대비</th>
+  return html`<div class="card tbox" style="overflow:auto"><table class="t fu" aria-label="관리 대상"><thead><tr><th class="c">학생</th><th>반</th><th>과목</th><th>종류</th><th class="l">까닭</th><th>날짜</th><th class="num">점수</th><th class="num">반 평균 대비</th>
     <th class="c">상태</th><th>최근 기록</th><th class="c">기록 남기기</th></tr></thead>
-    <tbody>${L.map((r) => html`<tr class=${r.st === "over" ? "warnrow" : ""} data-sid=${r.student_id} data-kind=${r.kind} data-st=${r.st}>
-      <td style="white-space:nowrap"><b>${name(r)}</b></td><td style="white-space:nowrap">${className(r.class_id)}</td>
+    <tbody>${L.map((r) => html`<tr data-sid=${r.student_id} data-kind=${r.kind} data-st=${r.st}>
+      <td class="c" style="white-space:nowrap"><b>${name(r)}</b></td><td style="white-space:nowrap">${className(r.class_id)}</td>
       <td style="white-space:nowrap">${r.subject_id ? subjName(r.subject_id) : "-"}</td>
       <td>${kind(r)}</td><td class="l">${r.why}</td><td style="white-space:nowrap">${r.date}</td><td class="num">${r.score == null ? "-" : f1(r.score)}</td><td class="num">${gap(r)}</td><td class="c">${r.chip}</td>
       <td>${logLines(app, r.logs.slice(0, 2), after)}</td><td class="c">${btn(r)}</td></tr>`)}</tbody></table></div>`;
@@ -228,6 +228,17 @@ export function oldCareHref(app: App, screen: string, view: string | undefined):
   if (view === "class") return careHref(app, "class", "all", f, k);
   if (view === "all") return careHref(app, "teacher", "all", f, k);
   return q.t ? careHref(app, "teacher", q.t, f, k) : `${href(app.ws, "class", String(S.termId), "care")}?f=${f}`;
+}
+
+/** 왼쪽 [평가] 숫자 = 관리 대상 '처리할 것'(처음 보기와 같은 묶음 — 강사로 이어진 계정은 내 것, 그 밖은 반별 전체 · 총괄 결정 12-20).
+ *  관리 대상 화면이 리포트 차수를 고른 채면 그 자료를 그대로 쓴다(차수마다 다시 받지 않게) */
+export function careBadge(app: App): string {
+  if (!S.termId || !can(app, "scores_weekly", "viewer")) return "";
+  const d = careData(app, C.key.startsWith(`${S.termId}:`) ? C.k : null);
+  if (!d) return "";
+  const p = readPick(d, []);
+  const n = pickRows(allRows(d), p.by, p.pick).filter(open).length;
+  return n ? String(n) : "";
 }
 
 /** 반 명단 위 한 줄: 그 반의 관리 대상 줄 수 · 처리할 것(관리 대상 › 반별 · 그 반과 같은 수). 자료를 받기 전이면 null */
