@@ -48,7 +48,7 @@ function preview(app: App): void {
     const years = [...new Set(r.groups.map((g) => g.year))].sort().join(", ");
     const big = r.groups.filter((g) => (g.questions?.length ?? 0) > 40);
     IM.info = `${centerName()}(으)로 · ${[...bySubj].map(([k, v]) => `${k} 시험 ${v.e}개·문항 ${v.q}개`).join(" / ")} · 총평 ${r.cn}개 · 학년도 ${years}` +
-      (r.newSchools.length ? `\n⚠ 학교 명부에 없는 학교 ${r.newSchools.length}곳(${r.newSchools.join(", ")}) — 원장님이 관리 › [센터·학교·강사]에서 먼저 추가해야 가져올 수 있습니다` : "") +
+      (r.newSchools.length ? `\n학교 명부에 없는 학교 ${r.newSchools.length}곳(${r.newSchools.join(", ")}) — 원장님이 관리 › [센터·학교·강사]에서 먼저 추가해야 가져올 수 있습니다` : "") +
       (big.length ? `\n문항 40개 넘는 시험 ${big.map((g) => `${g.school} ${g.year % 100}년 ${g.semester}학기 ${g.term} ${g.grade}학년(${g.questions!.length})`).join(", ")} — 같은 시험이 두 번 들어갔는지 확인` : "") +
       (r.skipped.length ? `\n건너뜀 ${r.skipped.length}행 (${r.skipped.slice(0, 4).join(", ")}${r.skipped.length > 4 ? " …" : ""})` : "");
   } catch (e) { IM.plan = null; IM.info = ""; toast(errMsg(e), "bad"); }
@@ -85,7 +85,7 @@ export function importBox(app: App): TemplateResult {
       <button class="btn" ?disabled=${!IM.files.length || IM.busy} @click=${() => preview(app)}>미리보기</button>
       <button class="btn pri" ?disabled=${!IM.plan?.groups.length || !!IM.plan?.newSchools.length || IM.busy} @click=${() => void runImport(app)}>가져오기 실행</button></div>
     ${IM.files.map((f, i) => !f.kind ? html`<div class="note">－ ${f.name} · 학교·학기·중간/기말·학년 제목 줄이 없어 건너뜀 (분석 보고서 탭 등)</div>`
-      : html`<div>✔ ${f.name} · ${f.kind === "question" ? "문항" : "총평"} ${f.grid.length - 1}행 · 과목
+      : html`<div><span class="chip ok">읽음</span> ${f.name} · ${f.kind === "question" ? "문항" : "총평"} ${f.grid.length - 1}행 · 과목
         <select class="sel" style="width:auto" aria-label=${`${f.name} 과목`} @change=${(e: Event) => { IM.files[i].subject = (e.target as HTMLSelectElement).value; IM.files[i].guessed = true; IM.plan = null; IM.info = ""; app.redraw(); }}>
           ${subs.map((x) => html`<option ?selected=${x === f.subject}>${x}</option>`)}</select>
         ${f.guessed ? nothing : html`<span style="color:var(--warn)">← 과목 확인</span>`}

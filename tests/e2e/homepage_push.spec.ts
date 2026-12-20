@@ -92,7 +92,7 @@ test("준비: 두 영역 켜기·계정(관리·입력)·과목·학교·선택 
 
 test("기출 분석 리포트(입력 권한): [홈페이지로 보내기] 단추가 없음", async ({ page }) => {
   await openReport(page, "hp-ed@test.kr");
-  const tools = page.locator(".main .an-tools");
+  const tools = page.locator("main .head"); // 리포트 단추는 머리(항목 117 짜임 글 5)
   await expect(tools.getByRole("button", { name: "PDF로 저장" })).toBeVisible();
   await expect(tools.getByRole("button", { name: "홈페이지로 보내기" })).toHaveCount(0);
 });
@@ -100,7 +100,7 @@ test("기출 분석 리포트(입력 권한): [홈페이지로 보내기] 단추
 test("기출 분석 리포트(관리 권한): 확인 창 → 설정 없음 안내 → 보냄·중복 안내, 1440·390px", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openReport(page, "hp-adm@test.kr");
-  const tools = page.locator(".main .an-tools"), btn = tools.getByRole("button", { name: "홈페이지로 보내기" });
+  const tools = page.locator("main .head"), btn = tools.getByRole("button", { name: "홈페이지로 보내기" });
   await expect(btn).toBeEnabled();
   await expect(btn).not.toHaveClass(/pri/);
   await expect(tools.locator(".btn.pri")).toHaveCount(1);

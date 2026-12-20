@@ -15,7 +15,7 @@ import { openPaperLog } from "./log";
 import { inputMain } from "./input";
 import { uploadButton, uploadGuard } from "./upload";
 import { spellCheck } from "./spell";
-import { reportMain, staleReport } from "./report";
+import { reportActions, reportMain, reportPrimary, staleReport } from "./report";
 import { listMain, statsMain, statsPaperBtn, statsPrimary } from "./stats";
 import { settingsMain, settingsSave, staleSettings } from "./settings";
 import { analysisHelp } from "./help";
@@ -76,11 +76,10 @@ function main(app: App, tab: string, cond: TemplateResult): TemplateResult {
     c: A.center, y: A.year, s: A.subject, l: A.level, sc: A.school, g: A.grade, e: `${A.sem}-${A.period}`,
   })}>이 시험의 성적 통계 보기</a>` : nothing;
 
-  const inputActions = tab === "input" && isPicked && !E.loading && !E.err ? html`
-    ${ed ? aiButton(app) : nothing}
+  const inputOk = tab === "input" && isPicked && !E.loading && !E.err;
+  const inputActions = inputOk ? html`
     ${ed ? uploadButton(app, "엑셀로 올리기", E.busy) : nothing}
-    ${savedCount ? html`<label class="chk" title="켜면 한글 파일의 문항 번호 옆에 확정한 단원·난이도를 적습니다(학생용은 끈 채로)"><input type="checkbox" data-testid="ana-hwpx-tags" .checked=${live(HX.tags)} @change=${(e: Event) => { HX.tags = (e.target as HTMLInputElement).checked; }}>단원·난이도 표시</label>
-      <button class="btn" ?disabled=${E.busy} @click=${() => void downloadHwpx(app)} title="시험지 한글 파일(.hwpx)을 만들어 내려받습니다">한글 파일로 내려받기</button>` : nothing}
+    ${savedCount ? html`<button class="btn" ?disabled=${E.busy} @click=${() => void downloadHwpx(app)} title="시험지 한글 파일(.hwpx)을 만들어 내려받습니다">한글 파일로 내려받기</button>` : nothing}
     ${ed ? html`<button class="btn" ?disabled=${E.busy} @click=${() => void spellCheck(app)}>존칭·오타 검사</button>` : nothing}` : nothing;
   // [시험 삭제]는 자주 쓰는 단추와 떨어뜨려 문항 표 아래 따로(둘러보기 Wk150 — 권한·지우기 전 확인은 그대로)
   const delBtn = tab === "input" && isPicked && !E.loading && !E.err && adm && E.paper
@@ -94,8 +93,9 @@ function main(app: App, tab: string, cond: TemplateResult): TemplateResult {
     cond,
     chips: tab === "input" && isPicked && !E.loading && !E.err ? html`<span class="chip">${savedCount}문항</span>` : undefined,
     save: tab === "input" && isPicked ? paperSave(app) : tab === "settings" && adm ? settingsSave(app) : undefined,
-    primary: tab === "stats" ? statsPrimary(app) : undefined,
-    actions: html`${tab === "stats" && A.subject ? statsPaperBtn(app) : nothing}${toStats}${inputActions}<button class="btn" @click=${analysisHelp}>사용법 안내</button>${inputLog}`,
+    // 문항 입력의 주된 일 = [시험지로 AI 분석](짜임 글 Zj4Wq8Rt2Kp6Ym3 4 — 승인 msg_cf40a2eaba08)
+    primary: tab === "stats" ? statsPrimary(app) : tab === "report" && isPicked ? reportPrimary(app) : inputOk && ed ? aiButton(app) : undefined,
+    actions: html`${tab === "stats" && A.subject ? statsPaperBtn(app) : nothing}${tab === "report" && isPicked ? reportActions(app) : nothing}${toStats}${inputActions}<button class="btn" @click=${analysisHelp}>사용법 안내</button>${inputLog}`,
   });
   const body = (t: TemplateResult) => html`${hd}<div class="content ana">${t}</div>`;
   if (tab === "settings") return body(adm ? html`${A.boot!.centers.length > 1 && app.ws !== "yonsei" ? html`<p class="note" style="margin:0 0 12px">과목·가져오기·학원 표시 이름은 조건 줄에서 고른 센터(${centerName()})에 들어갑니다. 선택 목록은 모든 센터 공통입니다.</p>` : nothing}${settingsMain(app)}`
@@ -105,16 +105,18 @@ function main(app: App, tab: string, cond: TemplateResult): TemplateResult {
   if (tab === "list") return body(listMain(app, (p: PaperItem) => void openFromList(app, p)));
   if (!isPicked) return body(guide(app));
   // AI 검수 중에는 아래 문항 표를 접고 한 줄만(어느 표를 고치는지 헷갈리지 않게 — 둘러보기 Wk150)
-  return body(tab === "report" ? reportMain(app) : inReview() ? html`${aiCard(app)}<p class="note an-folded">확정하면 여기로 들어갑니다.</p>` : html`${aiCard(app)}${inputMain(app)}${delBtn}`);
+  // 한글 파일 [단원·난이도 표시]는 머리가 아니라 표 위 줄(짜임 글 4)
+  const tags = inputOk && savedCount ? html`<div class="an-tools an-tags"><label class="chk" title="켜면 한글 파일의 문항 번호 옆에 확정한 단원·난이도를 적습니다(학생용은 끈 채로)"><input type="checkbox" data-testid="ana-hwpx-tags" .checked=${live(HX.tags)} @change=${(e: Event) => { HX.tags = (e.target as HTMLInputElement).checked; }}>단원·난이도 표시</label></div>` : nothing;
+  return body(tab === "report" ? reportMain(app) : inReview() ? html`${aiCard(app)}<p class="note an-folded">확정하면 여기로 들어갑니다.</p>` : html`${aiCard(app)}${tags}${inputMain(app)}${delBtn}`);
 }
 
 /** [시험지로 AI 분석]: 이 과목 형식의 AI 키·지시문이 없으면(한글 변환 전용도 못 하면) 꺼 두고 까닭을 단추 설명으로(입시 aiBlock 과 같은 방식). 따라 보는 분석이 있으면 숨김
  *  AI 대상 과목이 아니면 까닭을 옆에 글로 보인다(총괄 결정 11). 한글 변환 전용은 대상 과목과 상관없이 쓸 수 있어 그때는 단추를 켜 둔다(검수 Rv286 2차 7) */
-function aiButton(app: App): TemplateResult {
-  if (AIS.runId && AIS.got && !["confirmed", "cancelled"].includes(AIS.got.run.status)) return html``;
+function aiButton(app: App): TemplateResult | undefined {
+  if (AIS.runId && AIS.got && !["confirmed", "cancelled"].includes(AIS.got.run.status)) return undefined;
   const full = AIS.ready ? AIS.ready[E.layout === "english" ? "english" : "basic"] : null;
   const off = subjectOff(A.subject), hx = AIS.ready?.hwpx ?? null, b = off ? hx : full && hx ? full : null; // 대상 과목이 아니어도 한글 변환만은 됨 — 그것도 못 하면(키·지시문) 끔
-  return html`${off ? html`<span class="note" data-testid="ai-subject-off">${off.msg}${hx ? "" : " 한글 변환만 할 수 있습니다."}</span>` : nothing}<button class="btn" ?disabled=${E.busy || !AIS.ready || !!b} title=${b?.msg ?? (AIS.ready ? "시험지 그림을 올려 AI 가 문항을 분석합니다" : AIS.readyBad ? "AI 준비 상태를 받지 못했습니다. 잠시 뒤 다시 확인합니다." : "AI 준비 상태를 확인하는 중…")}
+  return html`${off ? html`<span class="note" data-testid="ai-subject-off">${off.msg}${hx ? "" : " 한글 변환만 할 수 있습니다."}</span>` : nothing}<button class="btn pri" ?disabled=${E.busy || !AIS.ready || !!b} title=${b?.msg ?? (AIS.ready ? "시험지 그림을 올려 AI 가 문항을 분석합니다" : AIS.readyBad ? "AI 준비 상태를 받지 못했습니다. 잠시 뒤 다시 확인합니다." : "AI 준비 상태를 확인하는 중…")}
     @click=${() => openAiStart(app)}>시험지로 AI 분석</button>`;
 }
 

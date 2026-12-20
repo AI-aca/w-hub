@@ -226,7 +226,7 @@ test("고르기·확인 → 중복 경고 → 올리기 → 진행(회전 보정
   await expect(page.locator("#toasts")).not.toContainText("문항 그림");
   // 문항 리포트 → 홈페이지로 보내기(보내기 응답은 흉내 — 시험 서버에는 홈페이지 설정이 없음)
   await page.getByRole("link", { name: "문항 리포트", exact: true }).first().click();
-  const tools = page.locator(".main .an-tools");
+  const tools = page.locator("main .head"); // 리포트 단추는 머리(항목 117 짜임 글 5)
   await expect(tools.getByRole("button", { name: "홈페이지로 보내기" })).toBeEnabled();
   const sent: J[] = [];
   await page.route(API, async (r: Route) => {

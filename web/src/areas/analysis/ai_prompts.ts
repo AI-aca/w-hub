@@ -64,8 +64,8 @@ export function promptsCard(app: App): TemplateResult {
   return card("AI 지시문(시험지로 AI 분석)", html`
     <p class="note" style="margin:0 0 8px">AI 키·모델: ${ready ? (ready.basic?.code === "ai_off" ? "없음" : "있음") : "…"} · 수학·과학(단원·난이도형): ${st(ready?.basic)} · 영어(출처·유형형): ${st(ready?.english)}</p>
     ${P.err ? html`<p class="ai-warn" role="alert">${P.err}</p>` : nothing}
-    <div class="tbox"><table class="t" aria-label="AI 지시문 목록"><thead><tr><th>지시문</th><th>지금 버전</th><th>고친 날</th><th>고친 분</th><th></th></tr></thead>
+    <div class="tbox"><table class="t" aria-label="AI 지시문 목록"><thead><tr><th>지시문</th><th>지금 버전</th><th>고친 날</th><th>고친 분</th><th>${wide ? "고치기" : "보기"}</th></tr></thead>
       <tbody>${(P.list ?? []).map((p) => html`<tr><td>${p.label}</td><td>${p.version ? `${p.version}판` : "없음"}</td><td>${p.at ? ymdhm(p.at) : ""}</td><td>${p.by}</td>
-        <td><button class="btn sm" @click=${() => open(app, p, wide)}>${wide ? "고치기" : "보기"}</button></td></tr>`)}</tbody></table></div>`,
+        <td>${wide ? html`<button class="btn sm" @click=${() => open(app, p, wide)}>고치기</button>` : html`<button class="lnk" @click=${() => open(app, p, wide)}>보기</button>`}</td></tr>`)}</tbody></table></div>`,
   "작업공간마다 · 저장하면 새 버전");
 }

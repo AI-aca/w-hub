@@ -88,10 +88,11 @@ export function statsMain(app: App): TemplateResult {
 
 /** 기출 시험 목록: 공용 table.t, 범위는 조건 줄(A.listScope). 줄을 누르면 그 시험의 문항 입력으로 */
 const LST: TableState = { sort: "updated_at", desc: true };
-const LIST_COLS: Col<PaperItem>[] = [
+/** 줄 누르기는 학생 목록에만(총괄 결정 msg_cf40a2eaba08 1) — 시험 칸 글 링크가 그 시험의 문항 입력을 연다 */
+const listCols = (open: (p: PaperItem) => void): Col<PaperItem>[] => [
   { key: "school", label: "학교", left: true, value: (p) => p.school },
   { key: "grade", label: "학년", value: (p) => p.grade, cell: (p) => `${p.grade}학년` },
-  { key: "exam", label: "시험", value: (p) => `${p.semester}학기 ${p.period}` },
+  { key: "exam", label: "시험", value: (p) => `${p.semester}학기 ${p.period}`, cell: (p) => html`<button class="lnk" @click=${() => open(p)}>${p.semester}학기 ${p.period}</button>` },
   { key: "n", label: "문항", value: (p) => p.n, num: true },
   { key: "comment", label: "총평", value: (p) => (p.has_comment ? "있음" : "-") },
   { key: "author", label: "작성자", value: (p) => p.author },
@@ -105,8 +106,7 @@ export function listMain(app: App, open: (p: PaperItem) => void): TemplateResult
   if (!all) return html`<div class="loading">불러오는 중…</div>`;
   const scope = A.school ? A.listScope : "all";
   const rows = all.filter((p) => scope === "all" || (p.school_id === A.school && (scope === "school_all" || p.grade === A.grade)));
-  return html`<div class="card"><div class="cb flush">${table(rows, LIST_COLS, LST, {
-    onRow: open,
+  return html`<div class="card"><div class="cb flush">${table(rows, listCols(open), LST, {
     redraw: () => app.redraw(),
     empty: noRecord(app),
   })}</div></div>`;
