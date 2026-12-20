@@ -72,6 +72,16 @@ async function build(rq: APIRequestContext, n: number): Promise<J> {
     await call(rq, "recordsPaste", { session_id: x.sci, class_id: k, field: "mock", rows: stu[k].map((sid: string, j: number) => ({ student_id: sid, value: Math.round(30 * pct(j) / 100) })) });
     await call(rq, "recordsPaste", { session_id: x.math, class_id: k, field: "test", rows: stu[k].map((sid: string, j: number) => ({ student_id: sid, value: pct(j) })) });
   }
+  // 실전특강 평가 시험 회차(수업과 따로 — DB 0038): 수업 칸 원점수와 같은 값을 주마다 한 회로
+  for (const [w, d] of SAT.entries()) {
+    const r = await call(rq, "evalRoundSave", { term_id: term, on_date: d, parts: [{ label: "수학", category: "수학", max_score: 40 }, { label: "물리", category: "과학", max_score: 30 }] });
+    const ps = r.parts as J[];
+    const rows = cls.flatMap((k: number, ci: number) => stu[k].map((sid: string, j: number) => {
+      const p = Math.max(20, 90 - ci * 8 - j * 15 - (j ? w * 6 : 0));
+      return { student_id: sid, scores: { [ps[0].id]: Math.round(40 * p / 100), [ps[1].id]: Math.round(30 * p / 100) } };
+    }));
+    await call(rq, "evalScoresPaste", { term_id: term, round_id: r.id, rows });
+  }
   await call(rq, "followupSave", { term_id: term, student_id: stu[cls[0]][1], subject_id: math, staff_id: stf("반수학"), on_date: "2026-03-25", kind: "보충수업", body: "오답 보충" });
   return { course: c, term, cls, stu };
 }
@@ -138,9 +148,9 @@ for (const n of [3, 5]) {
     await ownerAt(page, T, "roster"); await heading("학생·반편성");
     await expect(page.locator(`span[title="W${n}반"]`).first()).toContainText("2명");
     await shot(page, `68_반${n}개_반편성`);
-    // 엑셀 백업(서버): 반 이름이 시트에 들어가고 반 수와 관계없이 시트 6개
+    // 엑셀 백업(서버): 반 이름이 시트에 들어가고 반 수와 관계없이 시트 7개(복습 테스트 더함)
     const b = await call(request, "weeklyBackup", { term_id: T });
-    expect(b.sheets.length).toBe(6);
+    expect(b.sheets.length).toBe(7);
     expect(JSON.stringify(b.sheets)).toContain(`W${n}반`);
     expect(errs, "화면 오류 없음").toEqual([]);
   });

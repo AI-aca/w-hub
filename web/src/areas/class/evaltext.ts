@@ -22,10 +22,12 @@ export interface EvStats {
   round: Record<string, { comp: number; math: number | null; sci: number | null }>;
 }
 export interface EvWeek { no: number; label: string; from: string; to: string; mock: boolean; round: number | null }
+/** 실전특강 평가 시험 회차(DB 0038 eval_rounds — 수업과 따로). 커트라인은 이 번호에 붙는다 */
+export interface EvRound { round: number; date: string; has: boolean }
 export interface EvSubject { id: number; name: string; category: string; sort: number }
 export type Cut = Record<string, Record<string, number | null>>;
 export interface EvResp {
-  rows: EvRow[]; st: EvStats; weeks: EvWeek[]; missingMax: number; subjects: EvSubject[]; cat_weights: Record<string, number>; weights: Record<string, number>;
+  rows: EvRow[]; st: EvStats; weeks: EvWeek[]; rounds: EvRound[]; missingMax: number; subjects: EvSubject[]; cat_weights: Record<string, number>; weights: Record<string, number>;
   cut: Cut; groups: string[]; schools: [string, number][];
 }
 
