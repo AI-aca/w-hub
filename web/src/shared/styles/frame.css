@@ -35,7 +35,7 @@
 .side .sgrp{background:color-mix(in srgb,var(--on-brand) 7%,transparent);border-radius:var(--r-l);padding:var(--sp-1)}
 .side .sgrp+.sgrp{margin-top:var(--sp-3)}
 /* 묶음 제목(총괄 12-19 요구 21번 결정): 줄보다 작지 않은 크기(줄과 같은 --fs-m) · 굵게(700) · 짙게(바탕 남색 위 흰 글자 그대로) · 위에 간격. 옅은 상자는 그대로 */
-.side .s2.tight .grp,.side .grp{font-size:var(--fs-m);font-weight:700;letter-spacing:0;color:var(--on-brand);border-top:0;margin:0;padding:var(--sp-3) var(--sp-2) var(--sp-1)}
+.side .s2.tight .grp,.side .grp{font-size:var(--fs-m);font-weight:700;letter-spacing:0;color:var(--on-brand);border-top:0;margin:0;padding:var(--sp-2) var(--sp-2) var(--sp-1)} /* 위 8px — 1366×768 에서 실전특강 목록이 굴리지 않고 다 들어가게 */
 .side.mini .sgrp{background:transparent;padding:0}
 .side.mini .sgrp+.sgrp{margin-top:var(--sp-5)}
 .side .tog{color:var(--on-brand-2)}
@@ -118,7 +118,7 @@ main.main>:is(.head,.content){max-width:calc(1680px + 2 * var(--sp-6));box-sizin
 @media (max-width:767px){.content{padding:var(--sp-3) var(--sp-4) var(--sp-6)}}
 /* 붙는 자리 한 곳(총괄 판정 msg_61bd3f17c784 2): 본문이 굴러가는 상자(main 바로 아래 .content)의 위 안쪽 여백이 있으면 굴릴 때 표 머리(sticky top:0)가 그 여백만큼 내려 붙어
    거름 줄과 표 머리 사이로 표 줄이 보인다. 위 여백을 상자 맨 앞 빈 줄(::before)로 옮겨 굴림 상자의 위 끝 = 붙는 자리. 좁은 화면은 쪽 전체가 굴러가 해당 없음 */
-@media screen and (min-width:768px){main.main>.content{padding-top:0} main.main>.content::before{content:"";display:block;height:var(--sp-5)}}
+@media screen and (min-width:768px){main.main>.content{padding-top:0} main.main>.content::before{content:"";display:block;height:var(--sp-5);grid-column:1/-1}} /* 격자 본문에서는 띄움 칸이 한 줄을 다 차지(첫 칸을 먹지 않게 — 관리 센터·학교·강사 3열이 2줄로 밀리던 것) */
 
 /* ── 단추 셋: 주된 단추(골드 바탕 · 짙은 남색 글자, 화면에 하나) · 보통(흰 바탕 · 가는 테두리 · 짙은 남색 글자) · 삭제(빨강 글자). 모두 알약, 높이 34(표 안 28) */
 .btn{border-radius:var(--r-pill);background:var(--panel);border-color:var(--brand-line);color:var(--head);padding:0 var(--sp-4)}
@@ -153,6 +153,7 @@ table.t :is(th,td).l{text-align:center}
 table.t tbody tr:last-child td{border-bottom:0}
 main table.t:not(.rp-t):not(.rp-page table){width:100%}
 main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) :is(th,td){width:1%;white-space:nowrap}
+main table.t.fit-wrap:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) :is(th,td){white-space:normal;word-break:keep-all} /* 여백을 줄여도 상자보다 넓은 표만(table_fit.ts) — 낱말 단위로 줄바꿈해 카드 안에 */
 main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) tr::after{content:"";display:table-cell;border-bottom:1px solid var(--line2)}
 main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) thead tr::after{border-bottom-color:var(--line);position:sticky;top:0;background:var(--th-plain)} /* 머리 줄 끝 빈 칸도 머리 칸과 같이 붙음(안 붙으면 굴릴 때 그 자리로 표 줄이 보임 — 총괄 판정 075838 2 오른쪽 위 흰 조각) */
 main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) tbody tr:last-child::after{border-bottom:0}

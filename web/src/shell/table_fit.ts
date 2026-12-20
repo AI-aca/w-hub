@@ -28,6 +28,7 @@ export function fitTables(box: HTMLElement): void {
     const n = head.cells.length;
     const rows = [...t.rows].filter((r) => r.cells.length === n);
     for (const r of rows) for (const c of r.cells) { c.style.paddingLeft = ""; c.style.paddingRight = ""; }
+    t.classList.remove("fit-wrap");
     if (t.querySelector("td[data-wrap]")) continue;
     const over = t.getBoundingClientRect().width > box.clientWidth + 1;
     if (!wide?.matches && over) continue;
@@ -35,6 +36,8 @@ export function fitTables(box: HTMLElement): void {
     //   (줄인 뒤 남는 폭은 아래 물 채우기로 칸 사이에 다시 나눔 — 오른쪽 빈 칸이 생기지 않게)
     const base = !wide?.matches ? getComputedStyle(head.cells[0]).paddingLeft : over ? "var(--sp-3)" : "var(--sp-5)";
     if (base === "var(--sp-3)") for (const r of rows) for (const c of r.cells) { c.style.paddingLeft = base; c.style.paddingRight = base; }
+    // 여백을 줄여도 넓은 화면에서 상자보다 넓으면 칸 글자를 낱말 단위로 줄바꿈하게 한다(frame.css .fit-wrap — 카드 밖으로 나가지 않게, CI 화면 흠 '표_카드밖' 둘째)
+    if (wide?.matches && base === "var(--sp-3)" && t.getBoundingClientRect().width > box.clientWidth + 1) t.classList.add("fit-wrap");
     const body = rows.filter((r) => r.parentElement?.tagName === "TBODY").slice(0, ROWS);
     const lo: number[] = [], hi: number[] = [];
     for (let i = 0; i < n; i++) {
