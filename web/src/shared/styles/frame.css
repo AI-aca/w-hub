@@ -61,12 +61,6 @@
 .crumb{font-size:var(--fs-s);font-weight:600;color:var(--mute);margin-bottom:var(--sp-1)}
 .title{font-size:var(--fs-xxl);font-weight:700;letter-spacing:-.4px;color:var(--head)}
 .hrow{min-height:var(--ctl)}
-/* 머리 단추 묶음(.hacts)은 모든 폭에서 767 아래와 같은 한 줄(app.css): 제목 줄에 가장 넓은 단추 하나 폭이 남으면 제목 줄 끝에서 옆으로 밀고 끝을 흐림.
-   넓은 화면에서 단추가 많으면(기출 문항 입력 — 단추 다섯 + 주된 단추) 단추끼리 둘째 줄로 꺾여 조건 줄이 다른 화면보다 48px 아래로 내려갔다(uiux 385 · 총괄 msg_604f05281fcd) */
-.hrow .hacts{display:flex;flex:999 1 var(--hacts-min,auto);min-width:0;max-width:max-content;margin:calc(var(--sp-hair)*-1) 0 calc(var(--sp-hair)*-1) auto;flex-wrap:nowrap;align-items:center;gap:var(--sp-3);overflow-x:auto;scrollbar-width:none;padding:var(--sp-hair)}
-.hrow .hacts:empty{display:none}
-.hrow .hacts::-webkit-scrollbar{display:none}
-.hrow .hacts>*{flex:none;white-space:nowrap}
 /* 고르는 칸 줄(거름 줄): 흰 판 하나 안에 한 줄. 차례는 모든 화면 같게 — 학년도 | 화면 고유 탭(시험 등) | 좁히기(고르기, 이름표) → 찾기 → 더 보기
    (layout.ts condBar 의 first · lead · body). 급이 다르다:
    - 센터는 거름 줄이 아니라 화면 제목 옆 남색 알약(.hctr). 거름 줄 맨 앞은 학년도(굵은 글자 · 굵은 이름표), 뒤와는 세로 줄로 가른다.
@@ -313,7 +307,7 @@ dialog .dh h2{word-break:keep-all;overflow-wrap:break-word}
    머리 단추 묶음(.hacts)이 다음 줄로 내려가면 그 줄 왼쪽 금에서 시작(가운데 떠 있지 않게) — 제목 줄에 남으면 빈 칸(.sp)이 오른쪽으로 민다 */
 @media (max-width:767px){
   .gridwrap{max-height:none}
-  .hrow .hacts{margin-left:0;gap:var(--sp-2)} /* 넓은 화면은 단추 사이 --sp-3(머리 줄 틈과 같게), 좁은 화면은 전과 같이 --sp-2 */
+  .hrow .hacts{margin-left:0}
 }
 /* ── 총괄 051252 판정 고침 7 · 8: 좁은 화면(767 아래)에서 굴려도 위에 붙어 남는 것은 위 띠와 시험 탭 한 줄(.cond-lead · 없으면 머리 탭 줄)까지만.
    쪽(main.main) 전체가 굴러가고(본문 .content 따로 굴림 없음), 머리(.head)와 조건 줄(.cond)은 상자를 풀어(display:contents) 그 줄들이 main 의 줄이 된다 —
