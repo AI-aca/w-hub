@@ -92,7 +92,11 @@ for (const ws of ["weiz", "yonsei"]) {
     await go("생기부");
     await expect(rows(page)).toHaveCount(4);
     // A = 반영 학기 '2-2까지'(진단한 한 명) · B = 진단 상태 '진단 전'(셋)
-    if (ws === "weiz") await page.locator(".cond").getByLabel("반영 학기").selectOption("C");
+    if (ws === "weiz") { // 반영 학기는 '거름 더 보기' 안(항목 117 — 접혀 있어도 고른 값은 걸림)
+      const more = page.locator(".cond button.adm-more");
+      if ((await more.getAttribute("aria-expanded")) === "false") await more.click();
+      await page.locator(".cond").getByLabel("반영 학기").selectOption("C");
+    }
     else await page.locator(".cond").getByLabel("진단 상태").selectOption("none");
     const narrow = ws === "weiz" ? 1 : 3;
     await expect(rows(page)).toHaveCount(narrow);

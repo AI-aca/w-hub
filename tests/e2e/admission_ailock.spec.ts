@@ -108,7 +108,12 @@ for (const c of CASES) {
       await page.goto(`/#/weiz/record/${S.A}`);
       await page.reload(); // 앞에서 연 학생 자료를 지워 창이 자료를 새로 받게
       await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
-      await page.locator("main").getByRole("button", { name: "생기부 다시 올리기" }).click();
+      const reup = page.locator("main").getByRole("button", { name: "생기부 다시 올리기" });
+      // 학생 화면 단추는 잠김 판정(지시문 없음 포함)을 받은 뒤 그려져 잠기면 아예 막힌다 — 막힌 단추로는 창을 열 수 없어 창 안 잠김은 풀린 경우만 본다
+      if (c.off) { await expect(reup).toBeDisabled(); await shot(page, `${c.k}_2_올리기단추`); }
+      else await reup.click();
+    }
+    if (c.k === "both") {
       const up = page.getByRole("dialog", { name: "가상잠금갑 생기부 올리기" });
       const go = up.getByRole("button", { name: "올리고 진단하기" });
       if (c.off) await expect(go).toBeDisabled(); else await expect(go).toBeEnabled();

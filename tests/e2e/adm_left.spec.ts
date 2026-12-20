@@ -97,17 +97,17 @@ test("167 지원·합격 [연락처·담당] 표: 지원학교 둘·수학/과�
   await open(page, "owner@test.kr", "/#/weiz/apply");
   const seg = page.getByRole("tablist", { name: "지원·합격 표" });
   await seg.getByRole("tab", { name: "연락처·담당" }).click();
-  await expect(page.locator(".content table.t thead th")).toHaveText(["센터", "학생", "영재학교 지원학교", "과학고 지원학교", "수학 담당", "과학 담당", "학부모 연락처", "학생 연락처", "관리"]);
+  await expect(page.locator(".content table.t thead th")).toHaveText(["센터", "학생", "현재 학교", "영재학교 지원학교", "과학고 지원학교", "수학 담당", "과학 담당", "학부모 연락처", "학생 연락처", "관리"]);
   const a = row(page, "가상남갑").locator("td");
-  // 현재 학교는 학생 칸 아래(두 작업공간 같은 lean)
-  await expect(a.nth(1)).toContainText("가상중");
-  await expect(a.nth(2)).toHaveText("가상영재학교");
-  await expect(a.nth(3)).toHaveText(SCH);
-  await expect(a.nth(4)).toHaveText("가상수학쌤");
-  await expect(a.nth(5)).toHaveText("가상과학쌤");
-  await expect(a.nth(6)).toHaveText("010-0000-2222");
-  await expect(a.nth(7)).toHaveText("010-0000-1111");
-  await expect(row(page, "가상남참고").locator("td").nth(6)).toHaveText("-");
+  // 현재 학교는 따로 칸(항목 117 — 한 칸에 한 정보, 학생 칸 아래 두 줄 대신)
+  await expect(a.nth(2)).toHaveText("가상중");
+  await expect(a.nth(3)).toHaveText("가상영재학교");
+  await expect(a.nth(4)).toHaveText(SCH);
+  await expect(a.nth(5)).toHaveText("가상수학쌤");
+  await expect(a.nth(6)).toHaveText("가상과학쌤");
+  await expect(a.nth(7)).toHaveText("010-0000-2222");
+  await expect(a.nth(8)).toHaveText("010-0000-1111");
+  await expect(row(page, "가상남참고").locator("td").nth(7)).toHaveText("-");
   await shot(page, "167_학생정보_표");
   await seg.getByRole("tab", { name: "합격·링크" }).click();
   await expect(page.getByRole("tablist", { name: "학교 구분" })).toBeVisible();

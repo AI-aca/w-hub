@@ -100,8 +100,9 @@ test("선생님: 작업공간 A만 보이고, 담당 센터 학생만 등록", a
   await expect(menu(page)).toContainText("학생");
   await expect(menu(page)).not.toContainText("관리");
   // 홈 카드·내 권한은 켜진 영역만 — 시험 DB 에서 꺼져 있는 성적·내신은 카드에도 내 권한에도 없다
-  await expect(page.locator(".home .kpi .k").filter({ hasText: /^학생$/ })).toBeVisible();
-  await expect(page.locator(".home .kpi", { hasText: "내신 성적 입력" })).toHaveCount(0);
+  // 항목 117 홈: 숫자 카드 대신 진행 판(.pg) · 재원 학생 상자(data-key=students)
+  await expect(page.locator(".home .pg[data-key=students]")).toBeVisible();
+  await expect(page.locator(".home .pg", { hasText: "내신" })).toHaveCount(0);
   await page.getByRole("button", { name: "내 계정" }).click();
   const perm = page.locator(".top .me .pop .myperm");
   await expect(perm.locator('li[data-area="scores_weekly"]')).toContainText("성적·실전특강");

@@ -163,7 +163,7 @@ test("390: 작업공간 B 입시 → 면접 → 모의면접 일정 3번", async
   await tap(row);
   await expect(page).toHaveURL(/#\/yonsei\/interview\/mock/);
   await bodyShown(page, 844);
-  expect(taps, "홈에서 누른 횟수").toBe(3);
+  expect(taps, "홈에서 누른 횟수(위 띠 면접 → 모의면접 일정)").toBe(2);
 });
 
 // 사람이 펼친 목록은 화면이 자료를 받아 다시 그려도 닫히지 않는다(닫는 것은 줄 고르기·목록 밖 누름·Esc·다른 메뉴로 옮김뿐).

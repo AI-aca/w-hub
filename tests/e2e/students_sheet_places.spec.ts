@@ -29,12 +29,11 @@ const PLACES: [string, () => string, ((p: Page) => Promise<void>) | null, (p: Pa
   ["실전특강 학생·반편성", () => `${D.wsA}/class/${D.term}/roster`, null, first],
   ["실전특강 성적 입력", () => `${D.wsA}/class/${D.term}/input`, null, first],
   ["실전특강 평가 대시보드(반 명단)", () => `${D.wsA}/class/${D.term}/dash`, null, first],
-  ["일일보고 일별 보고(→)", () => `${D.wsB}/daily/day?d=${DAY}`, null, first],
+  ["일일보고 일별 보고(요약)", () => `${D.wsB}/daily/day?d=${DAY}`, null, first],
   ["모의고사 성적 입력", () => `${D.wsA}/mock/${D.mock}/input`, null, first],
   ["모의고사 종합성적", () => `${D.wsA}/mock/${D.mock}/total`, null, first],
   ["내신 성적 입력(학생 요약 칸의 보기)", () => `${D.wsA}/${nsq("input")}`, null, (p) => p.locator(".main td.act a[data-sheet]").first()],
   ["내신 우수자 명단(실제 이름)", () => `${D.wsA}/${nsq("honor")}`, async (p) => { await p.getByLabel("실제 이름 확인", { exact: true }).check(); }, first],
-  ["내신 학생별 추이(학교 표의 ↗)", () => `${D.wsA}/${nsq("student")}`, async (p) => { await p.locator(".head .cond").getByLabel("학교", { exact: true }).selectOption({ label: "가상중" }); }, (p) => p.locator(".main a.stu-go[data-sheet]").first()],
   ["내신 학생별 추이(학생 이름 제목)", () => `${D.wsA}/${nsq("student")}`, async (p) => { await p.getByLabel("학생", { exact: true }).selectOption({ index: 1 }); }, (p) => p.locator(".main h3 a[data-sheet]")],
 ];
 
@@ -56,7 +55,7 @@ async function tryPlace(page: Page, [name, path, prep, pick]: typeof PLACES[numb
   await expect(a, `${name}: 닫으면 누른 이름으로`).toBeFocused();
 }
 
-test("15곳 중 14곳(원장): 이름 누름 → 학생 요약 옆 창(주소 그대로) → Esc 로 닫으면 그 이름으로 커서", async ({ page }) => {
+test("14곳 중 13곳(원장 — 학교 표의 ↗ 는 없앰, 이름 링크 하나 틀 기준 msg_29167e16f833): 이름 누름 → 학생 요약 옆 창(주소 그대로) → Esc 로 닫으면 그 이름으로 커서", async ({ page }) => {
   test.setTimeout(240_000);
   await prepare(page);
   await page.goto("/");
@@ -64,7 +63,7 @@ test("15곳 중 14곳(원장): 이름 누름 → 학생 요약 옆 창(주소 �
   for (const p of PLACES) await tryPlace(page, p);
 });
 
-test("15번째: 내신 성적 입력 표의 이름 칸(열람 계정 — 고칠 수 없어 이름이 글자 링크)", async ({ page }) => {
+test("14번째: 내신 성적 입력 표의 이름 칸(열람 계정 — 고칠 수 없어 이름이 글자 링크)", async ({ page }) => {
   const viewer = ROLES.find((r) => r.role === "viewer")!;
   await prepare(page);
   await page.goto("/");

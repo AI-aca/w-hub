@@ -536,10 +536,13 @@ test("좁은 화면(390px): 합격·링크 보기·입학요강이 가로로 넘
   for (const a of await page.getByRole("navigation", { name: "메뉴" }).locator("a:visible").all()) expect((await a.boundingBox())!.height, (await a.textContent()) ?? "").toBeLessThanOrEqual(57);
   expect(await page.getByRole("navigation", { name: "메뉴" }).evaluate((n) => [...n.querySelectorAll("a")].filter((a) => a.offsetParent !== null).every((a) => { const r = document.createRange(); r.selectNodeContents(a); return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size === 1; })), "메뉴 글자 한 줄").toBe(true);
   // 숫자 칩 글자가 세로로 쌓이지 않음(PR #55 검수 낮음 3 — 통계 상자 대신 칩, 항목 117): 칩 한 줄(높이 34px 이하)
-  const oneLine = async () => { for (const k of await chipsOf(page).getByRole("button").all()) expect((await k.boundingBox())!.height, (await k.textContent()) ?? "").toBeLessThanOrEqual(34); };
+  // 390 에서는 조건 줄(빠른 거름 알약 포함)이 접혀 있다 — 요약 줄을 눌러 편 뒤 본다(항목 117)
+  const openCond = async () => { const b = page.locator(".cond-sum"); if (await b.isVisible() && (await b.getAttribute("aria-expanded")) === "false") await b.click(); };
+  const oneLine = async () => { await openCond(); expect(await chipsOf(page).getByRole("button").count(), "빠른 거름 알약이 보임").toBeGreaterThan(0); for (const k of await chipsOf(page).getByRole("button").all()) expect((await k.boundingBox())!.height, (await k.textContent()) ?? "").toBeLessThanOrEqual(34); };
   await oneLine();
   await page.locator(".top").getByRole("link", { name: "생기부", exact: true }).click();
   await toPage();
+  await openCond();
   await expect(chipsOf(page).getByRole("button", { name: /^진단 끝/ })).toBeVisible();
   await oneLine();
   await sciView(page);

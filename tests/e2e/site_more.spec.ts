@@ -91,7 +91,7 @@ test("28 표 상자: 768 학생 목록 표가 넘치면 오른쪽 끝 흐림 · 
 test("27 좁은 위 띠의 메뉴 줄(입시 보조 줄 대신 — 원장님 12-19 접지 않음): 넘치면 표시 · 끝까지 밀면 바뀜(390)", async ({ page }) => {
   await open(page, `/#/${WS}/record`, 390);
   await calm(page);
-  const sub = page.locator(".top .menu .mlist");
+  const sub = page.locator(".top .menu"); // 767 아래는 메뉴 칸 전체가 한 줄로 밀린다(총괄 12-19 M1 — frame.css). 넘침 표시도 메뉴 칸에
   await expect(sub).toBeVisible();
   const over = await sub.evaluate((el) => el.scrollWidth - el.clientWidth > 1);
   if (over) await expect(sub).toHaveAttribute("data-more", /[lr]/); // 켜진 메뉴(생기부)가 보이게 밀려 있을 수 있음

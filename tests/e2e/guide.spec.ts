@@ -112,7 +112,7 @@ async function open(page: Page, path: string, w = 1440, h = 900, who: { email: s
   await expect(page.locator(".main .loading")).toHaveCount(0, { timeout: 15_000 });
 }
 
-test("창(1440): 위 띠 [사용 안내] → 이 메뉴(모의고사)가 먼저, 하려는 일·갈래 바꾸기, 그림 재생, 왼쪽 맨 아래 줄로도 열림", async ({ page }) => {
+test("창(1440): 위 띠 [사용 안내] → 이 메뉴(모의고사)가 먼저, 하려는 일·갈래 바꾸기, 그림 재생, 왼쪽 목록에는 두 번째 단추 없음", async ({ page }) => {
   test.skip(REC, "그림을 찍을 때는 창 시험을 건너뜀");
   await open(page, `/#/${WS}/mock/${S.e2}/input`);
   await expect(page.locator(".head").getByRole("button", { name: "사용법 안내" }), "모의고사 옛 [사용법 안내]는 없앰").toHaveCount(0);
@@ -146,11 +146,8 @@ test("창(1440): 위 띠 [사용 안내] → 이 메뉴(모의고사)가 먼저,
   await snap(page, "g02_사용안내_1440_전체");
   await page.keyboard.press("Escape");
   await expect(d).toHaveCount(0);
-  // 왼쪽 맨 아래 줄
-  await page.locator("aside.side .s3").getByRole("button", { name: "사용 안내" }).click();
-  await expect(guide(page)).toBeVisible();
-  await guide(page).getByRole("button", { name: "닫기" }).click();
-  await expect(guide(page)).toHaveCount(0);
+  // 왼쪽 맨 아래 줄의 두 번째 [사용 안내]는 없앰(항목 117 공용 틀 — 같은 곳으로 가는 길은 위 띠 단추 하나, 총괄 msg_29167e16f833)
+  await expect(page.locator("aside.side").getByRole("button", { name: "사용 안내" })).toHaveCount(0);
 });
 
 // 검수 Cf164 H1(총괄 결정): 없앤 모의고사 옛 사용법 글 전체를 '이 메뉴 사용법 · 모의고사'의 하려는 일 아래에 그대로. 대조표 줄마다 글귀 하나 이상.
