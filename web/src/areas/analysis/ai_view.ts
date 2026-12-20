@@ -142,7 +142,7 @@ function review(app: App, r: Run, ed: boolean): TemplateResult {
       <colgroup><col style="width:44px">${cols.map((c) => html`<col style=${COL_W[c]}>`)}<col style="width:110px"><col style="width:200px">${ro ? nothing : html`<col style="width:72px">`}</colgroup><thead><tr><th>순서</th>${cols.map((c) => html`<th>${FIELD_LABEL[c]}</th>`)}<th>범주</th><th>AI 메모</th>${ro ? nothing : html`<th>삭제</th>`}</tr></thead>
       <tbody>${d.questions.map((q, i) => { const memo = memoText(i);
         return html`<tr><td class="c note">${i + 1}</td>${cols.map((c) => cell(app, r, q, i, c, ro))}${catCell(app, d, i, ro)}<td class="note ai-memo">${memo}</td>
-        ${ro ? nothing : html`<td class="act"><button class="btn sm" aria-label=${`${i + 1}번째 줄 삭제`} @click=${() => void delRow(app, d, i)}>삭제</button></td>`}</tr>`; })}</tbody></table></div>
+        ${ro ? nothing : html`<td class="act"><button class="btn sm bad" aria-label=${`${i + 1}번째 줄 삭제`} @click=${() => void delRow(app, d, i)}>삭제</button></td>`}</tr>`; })}</tbody></table></div>
     ${ro ? nothing : html`<div class="an-tools" style="margin-top:8px"><button class="btn" @click=${() => { d.questions.push(blankQ()); d.ids?.push(""); d.cats?.push(""); saveDraft(app); }}>+ 1문항</button></div>`}
     <div class="an-text" style="margin-top:12px">
       <label class="fld"><span>총평 작성자</span><input aria-label="초안 총평 작성자" maxlength="40" ?disabled=${ro} .value=${live(d.author)} @input=${(e: Event) => { d.author = (e.target as HTMLInputElement).value; }} @change=${() => saveDraft(app)}></label>

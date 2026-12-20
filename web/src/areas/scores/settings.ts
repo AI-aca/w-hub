@@ -87,7 +87,7 @@ function cutTable(app: App, s: Sheet): TemplateResult {
       ${NEW.map((n) => { const rl = `새 커트라인 줄`; const inp = (k: "name" | "math" | "sci", lab: string, type = "text") => html`<input type=${type} aria-label=${`${rl} ${lab}`} placeholder=${k === "name" ? "학교 이름" : ""} .value=${live(n[k])}
           @input=${(e: Event) => { n[k] = (e.target as HTMLInputElement).value; }} @change=${() => void make(n)}>`;
         return html`<tr class="mk-new"><td class="inp">${inp("name", "이름")}</td><td class="inp">${inp("math", "수학", "number")}</td><td class="inp">${inp("sci", "과학", "number")}</td><td class="note">이름을 넣으면 저장</td><td class="mk-act">-</td>
-          <td class="mk-act"><button class="btn sm" @click=${() => { NEW.splice(NEW.indexOf(n), 1); app.redraw(); }}>빼기</button></td></tr>`; })}
+          <td class="mk-act"><button class="btn sm bad" @click=${() => { NEW.splice(NEW.indexOf(n), 1); app.redraw(); }}>빼기</button></td></tr>`; })}
     </tbody></table></div>${cs.length || NEW.length ? nothing : html`<div class="empty">커트라인 줄이 없습니다. [+ 커트라인]을 누르고 학교 이름을 넣으세요.</div>`}</div></div>`;
 }
 

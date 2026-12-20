@@ -111,9 +111,7 @@ input.sel,.cond input{border-radius:var(--r-m)}
 select:not([multiple]):not([size]){appearance:none;-webkit-appearance:none;background-image:var(--pic-caret);background-repeat:no-repeat;background-position:right 12px center;background-size:10px 6px;padding-right:var(--sp-6)}
 select:not([multiple]):not([size]):disabled{background-image:none}
 table.g td.inp select:not([multiple]):not([size]){background-image:var(--pic-caret);background-repeat:no-repeat;background-position:right 8px center;background-size:10px 6px;padding-right:var(--sp-5)}
-/* 입력 표 줄 끝 지우기(✕): 줄마다 도드라지지 않게 테두리 없이 흐리게, 올리면 빨강. 이름은 마우스를 올리면 뜬다(title) */
-table.g td.act .btn.sm{border-color:transparent;background:transparent;color:var(--mute);box-shadow:none}
-table.g td.act .btn.sm:hover:not(:disabled){color:var(--bad);background:var(--bad-soft)}
+/* 표 안 단추는 입력 표(table.g)도 목록 표와 같은 한 모양: 보통 표 단추(테두리 알약) · 지우기·빼기(.bad — 빨강 굵은 글자, 아래 "지우는 동작은 한 모양"). 입력 표만 흐리게 하던 규칙은 없앰(항목 117 총괄 판정 msg_834934aba1dd 1) */
 /* 입력 표의 줄 열쇠 칸(맨 앞 고정 칸 .stk — 학생 이름)은 목록 표의 이름(굵게 700)과 같은 굵기(총괄 판정 msg_2925fc00eb13 3) */
 table.g td.stk :is(input,select){font-weight:700}
 

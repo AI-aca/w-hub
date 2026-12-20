@@ -6,7 +6,8 @@
 /* 학생수: 세 덩어리를 한 줄에, 좁으면 아래로 */
 .daily-rep{display:flex;flex-wrap:wrap;gap:var(--sp-3);align-items:flex-start}
 .daily-rep>.tbox{flex:1 1 180px;min-width:0}
-.daily-rep>.tbox:nth-child(2){flex:2 1 300px}
+.daily-rep>.tbox:has(>table[aria-label$="변화"]){flex:2 1 300px} /* 변화 표(칸 넷)가 두 배 — 앞 학생수 표가 없을 때도 같은 표 */
+.daily-msg-top{margin-bottom:var(--sp-3)}
 .daily table.t.rep tr.sum td{font-weight:700;background:var(--th-plain)}
 /* 주별·월별: 조건 줄의 보는 기간 · 요일별 표의 묶음 줄 · 숫자 카드 · 구분 거르기 갈래 */
 .daily-period{font-size:var(--fs-m);color:var(--ink2);white-space:nowrap;margin-left:var(--sp-1)}

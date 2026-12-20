@@ -59,7 +59,7 @@ export function inputMain(app: App): TemplateResult {
     ${cols.map((c, ci) => cell(app, i, ci, c, cols, ro, onEnd))}
     ${ro ? nothing : html`<td class="act"><button class="btn sm" ?disabled=${E.busy || i === 0} aria-label=${`${i + 1}번째 줄 위로`} @click=${() => void moveRowUp(app, i)}>위로</button>
       <button class="btn sm" ?disabled=${E.busy || i === E.rows.length - 1} aria-label=${`${i + 1}번째 줄 아래로`} @click=${() => void moveRowUp(app, i + 1)}>아래로</button></td>
-      <td class="act"><button class="btn sm" ?disabled=${E.busy} aria-label=${`${i + 1}번째 줄 삭제`} @click=${() => void deleteRow(app, i)}>삭제</button></td>`}
+      <td class="act"><button class="btn sm bad" ?disabled=${E.busy} aria-label=${`${i + 1}번째 줄 삭제`} @click=${() => void deleteRow(app, i)}>삭제</button></td>`}
   </tr>`)}`;
   // 긴 입력 방법은 [설명] 풍선으로(짜임 글 4)
   const note = ed

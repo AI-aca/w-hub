@@ -41,8 +41,9 @@ export function countBody(o: CountOpt): TemplateResult {
   if (o.needs_start) return html`<div class="daily-msg" role="note">시작 기준값이 아직 없습니다. 관리자가 ${NAV.setup ? html`<a href=${NAV.setup} data-testid="daily-go-setup">일일보고 설정</a>` : html`<b>일일보고 설정</b>`}에서 한 번 넣으면 학생수가 나옵니다.</div>`;
   if (!r.cur) return html`<div class="daily-msg" role="note">${dt(`${o.what} 시작 기준값(${o.start})보다 앞이라 학생수가 없습니다. 그 뒤 날짜를 고르세요.`)}</div>`;
   const a = r.adjust, moved = !o.day && a && (a.regular || a.special || a.separate);
-  return html`<div class="daily-rep" data-testid="daily-rep">
-    ${r.prev ? block(pl, [["학생수", r.prev]], pl) : html`<div class="daily-msg">${dt(`${pl} 없음(시작 기준값 ${o.start})`)}</div>`}
+  // 앞 학생수가 없으면(시작 기준값 날) 알림은 표 위 한 줄, 두 표가 카드 폭을 나눔(항목 117 총괄 판정 msg_834934aba1dd 2)
+  return html`${r.prev ? nothing : html`<div class="daily-msg daily-msg-top">${dt(`${pl} 없음(시작 기준값 ${o.start})`)}</div>`}<div class="daily-rep" data-testid="daily-rep">
+    ${r.prev ? block(pl, [["학생수", r.prev]], pl) : nothing}
     ${block(cl, [["신규 및 재등록", r.inc], ["퇴원 및 휴원", r.dec], ["계", r.change]], cl)}
     ${block(ul, [["학생수", r.cur]], ul)}</div>
     ${moved && a ? html`<p class="note daily-why" role="note" style="margin:10px 0 0">학생수 보정으로 생긴 차이(끝 학생수에 들어 있음): 정규 ${signed(a.regular)} · 특강 ${signed(a.special)} · 별도 ${signed(a.separate)} · 계 ${signed(a.total)}</p>` : nothing}`;
