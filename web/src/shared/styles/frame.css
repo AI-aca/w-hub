@@ -66,6 +66,7 @@
 @media (min-width:768px){
   .cond{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-3)}
   .cond>.cond-f{display:contents}
+  .cond .cf:has(>input[type=search]){flex:0 1 200px;min-width:160px} /* 검색 칸은 알약이 많아도 160px 아래로 줄지 않고 다음 줄로(생기부 진단 1280 에서 17px 로 눌리던 것) */
   .cond>.cond-first,.cond.has-lead>.cond-lead{display:flex;align-items:center;gap:var(--sp-2) var(--sp-3);padding-right:var(--sp-3);border-right:1px solid var(--line)}
 }
 .cond-f{gap:var(--sp-2) var(--sp-3)}

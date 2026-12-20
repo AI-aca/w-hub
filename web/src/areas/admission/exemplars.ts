@@ -140,7 +140,7 @@ function upCard(): TemplateResult {
           <td><input class="sel" style="max-width:200px" aria-label=${`${i + 1}번째 파일의 합격자 이름`} ?disabled=${run || u.state === "done"} .value=${live(u.person)}
             @input=${(e: Event) => { u.person = (e.target as HTMLInputElement).value; }}></td>
           <td style="white-space:nowrap">${ready && u.state === "wait" ? nothing : sb(m[0], m[1], m[2])}</td><td style="white-space:nowrap">${fmtDur(elapsed(u))}</td>
-          <td style="font-size:var(--fs-s);color:${u.state === "fail" ? "var(--bad)" : "var(--mute)"}">${u.msg}</td></tr>`;
+          <td data-wrap style="font-size:var(--fs-s);color:${u.state === "fail" ? "var(--bad)" : "var(--mute)"}">${u.msg}</td></tr>`;
       })}</tbody></table></div>` : nothing}
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px">
       <button class="btn pri" ?disabled=${run || !!parseOff()} @click=${go}>올리기</button>
@@ -223,7 +223,7 @@ function extractCard(): TemplateResult {
         const stc = m ? sb(m[0], m[1], s?.state === "ext" ? m[2] : s?.msg) : f.job_id ? sb("run", "진행 중", f.job_kind === "ex_parse" ? "글자로 바꾸기" : "추출") : didExtract(f) ? sb("done", "완료", `사례 ${f.cases}건`) : sb("wait", "대기");
         return html`<tr><td style="width:34px"><input type="checkbox" aria-label=${`${nameOf(f)} 고르기`} .checked=${X.sel.has(f.id)} ?disabled=${run || !canPick(f) || s?.state === "ext" || !!f.job_id}
             @change=${(e: Event) => { if ((e.target as HTMLInputElement).checked) X.sel.add(f.id); else X.sel.delete(f.id); flow.redraw(); }}></td>
-          <td style="font-size:var(--fs-s)">${nameOf(f)}${parseNote(f)}</td><td class="note">${OUT_KO[f.outcome] ?? "-"}</td><td class="note" style="white-space:nowrap">${ymd(f.created_at)}</td>
+          <td data-wrap style="font-size:var(--fs-s)">${nameOf(f)}${parseNote(f)}</td><td class="note">${OUT_KO[f.outcome] ?? "-"}</td><td class="note" style="white-space:nowrap">${ymd(f.created_at)}</td>
           <td style="white-space:nowrap">${stc}</td><td style="white-space:nowrap">${fmtDur(elapsed(s))}</td></tr>`;
       }) : !X.loaded ? html`<tr><td colspan="6" class="note" style="padding:14px">불러오는 중…</td></tr>` : html`<tr><td colspan="6" class="note" style="padding:14px">추출 대기 중인 파일이 없습니다. 먼저 ①에서 올려 주세요.</td></tr>`}</tbody></table></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px">
@@ -343,7 +343,7 @@ function filesCard(wide: boolean): TemplateResult {
       <label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${X.showHidden} @change=${(e: Event) => { X.showHidden = (e.target as HTMLInputElement).checked; void loadFiles().catch((er) => { X.loadErr = errMsg(er); flow.redraw(); }); }}> 숨긴 파일 보기</label></div>
     <div class="tbox"><table class="t" style="font-size:var(--fs-m)"><thead><tr><th style="text-align:left">파일명</th><th style="text-align:left">구분</th><th>크기</th><th>올린 날</th><th>사례</th><th></th></tr></thead>
       <tbody>${list.length ? list.map((f) => html`<tr>
-        <td style="font-size:var(--fs-s)">${nameOf(f)}${parseNote(f)}</td><td class="note">${OUT_KO[f.outcome] ?? "-"}</td><td class="note">${mb(f.file_size || 0)}</td>
+        <td data-wrap style="font-size:var(--fs-s)">${nameOf(f)}${parseNote(f)}</td><td class="note">${OUT_KO[f.outcome] ?? "-"}</td><td class="note">${mb(f.file_size || 0)}</td>
         <td class="note" style="white-space:nowrap">${ymd(f.created_at)}</td><td class="note">${f.cases}건</td>
         <td style="text-align:right;white-space:nowrap">
           <button class="btn sm" @click=${() => openPdf(f)}>생기부 보기</button>
