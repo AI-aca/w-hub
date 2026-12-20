@@ -232,23 +232,29 @@ test("뷰어·인쇄: 지원학교 문항마다 저장된 글(세부 문항은 �
   await expect(page.locator(".ev-q h2")).toHaveText([`[${Q1}]`, `[${Q2}]`]);
   await expect(page.locator(".ev-q").nth(0)).toContainText(ED);
   await expect(page.locator(".ev-part b")).toHaveText(["[가상 소문항 1]", "[가상 소문항 2]"]);
-  // 머리(공용 head): 경로 = 지금 입시 메뉴(자소서) · 제목 = 학생 이름 · 주 단추 하나 [인쇄·PDF로 저장]
+  // 머리(공용 head): 경로 = 지금 입시 메뉴(자소서) · 제목 = 학생 이름 · 주 단추 하나 [인쇄·PDF]
   await expect(page.locator(".head h1")).toHaveText("가상자갑");
   await expect(page.locator(".head .crumb")).toHaveText("자소서");
-  await expect(page.locator(".head").getByRole("button", { name: "인쇄·PDF로 저장" })).toHaveClass(/pri/);
+  await expect(page.locator(".head").getByRole("button", { name: "인쇄·PDF", exact: true })).toHaveClass(/pri/);
   await expect(page.locator(".btn.pri")).toHaveCount(1);
   await clean(page, "뷰어");
   await sizes(page, "뷰어");
   await shot(page, "04_뷰어");
-  // [인쇄·PDF로 저장] = 공용 종이 틀(둘러보기 12-17 결정 3): 머리 제목 '자기소개서' · 누구 것인지 한 줄 · 글 그대로 · 학교 고르기 단추는 종이에 없음 · 인쇄 창 파일 이름 = [자소서] 이름(학교)
+  // [인쇄·PDF] = 공용 종이 틀(둘러보기 12-17 결정 3): 머리 제목 '자기소개서' · 누구 것인지 한 줄 · 글 그대로 · 학교 고르기 단추는 종이에 없음 · 인쇄 창 파일 이름 = [자소서] 이름(학교)
   await page.evaluate(() => { const w = window as unknown as { __pt: string[] }; w.__pt = []; window.print = () => { w.__pt.push(document.title); }; });
-  await page.locator(".head").getByRole("button", { name: "인쇄·PDF로 저장" }).click();
+  await page.locator(".head").getByRole("button", { name: "인쇄·PDF", exact: true }).click();
   const pp = page.locator("#paper-print .paper");
   await expect(pp).toHaveCount(1);
   await expect(pp.locator(".paper-title")).toHaveText("자기소개서");
-  await expect(pp.locator(".paper-info")).toHaveText(`가상자갑 · 지원학교 ${SCH} · ${await page.locator(".ev-meta").first().evaluate((e) => /(\d{4})학년도/.exec(e.textContent ?? "")?.[1])}학년도 입시`);
+  // 누구 것인지 한 줄 끝에 날짜 기준 · 본문 첫머리 제목·정보 두 줄은 종이에서 빠짐(같은 정보 두 번 — 항목 170 A10)
+  const yr = await page.locator(".ev-meta").first().evaluate((e) => /(\d{4})학년도/.exec(e.textContent ?? "")?.[1]);
+  await expect(pp.locator(".paper-info")).toHaveText(new RegExp(`^가상자갑 · 지원학교 ${SCH} · ${yr}학년도 입시 · \\d{4}-\\d{2}-\\d{2} \\(.\\) 기준$`));
   await expect(pp.locator(".ev-q").nth(0)).toContainText(ED);
-  await expect(pp.locator(".noprint, button")).toHaveCount(0);
+  await expect(pp.locator("button")).toHaveCount(0);
+  await page.emulateMedia({ media: "print" });
+  await expect(pp.locator(".ev-title")).toBeHidden();
+  await expect(pp.locator(".ev-meta")).toBeHidden();
+  await page.emulateMedia({ media: "screen" });
   await expect.poll(() => page.evaluate(() => (window as unknown as { __pt: string[] }).__pt)).toEqual([`[자소서] 가상자갑(${SCH})`]);
   await expect(pp, "여백 칸을 그리는 브라우저(Chrome): 쪽 여백 칸에 꼬리 · 종이 안 꼬리는 인쇄에서 뺌").toHaveClass(/\bmbox\b/);
   await page.evaluate(() => dispatchEvent(new Event("afterprint")));
@@ -262,7 +268,7 @@ test("뷰어·인쇄: 지원학교 문항마다 저장된 글(세부 문항은 �
   await page.addInitScript(noMarginBoxes);
   await page.reload();
   await page.evaluate(() => { const w = window as unknown as { __pt: string[] }; w.__pt = []; window.print = () => { w.__pt.push(document.title); }; });
-  await page.locator(".head").getByRole("button", { name: "인쇄·PDF로 저장" }).click();
+  await page.locator(".head").getByRole("button", { name: "인쇄·PDF", exact: true }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { __pt: string[] }).__pt.length)).toBe(1);
   await expect(pp).not.toHaveClass(/\bmbox\b/);
   expect(await pp.evaluate((e) => (e as HTMLElement).style.getPropertyValue("page")), "쪽 이름 없음").toBe("");

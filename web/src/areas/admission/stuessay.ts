@@ -93,13 +93,13 @@ export function essayPage(): TemplateResult {
   return ST.page === "view" ? viewer(P.data) : editPage(P.data);
 }
 
-/** 뷰어·PDF(원본 openPsViewerModal): 지원학교 문항마다 저장된 최신 글. [인쇄·PDF로 저장] = 공용 종이 틀(stupaper.ts — 만든 날 · 쪽 번호 · 누구 것) */
+/** 뷰어·PDF(원본 openPsViewerModal): 지원학교 문항마다 저장된 최신 글. [인쇄·PDF] = 공용 종이 틀(stupaper.ts — 만든 날 · 쪽 번호 · 누구 것) */
 function viewer(d: Resp): TemplateResult {
   const sc = curSchool(), target = sc?.name ?? d.target, fname = essayFileName(d.student.name, target);
   const info = [stuWho(ST.home, d.student.name), `${sc?.kind === "gifted" ? "영재학교" : "지원학교"} ${target || "미정"}`, `${d.school_year}학년도 입시`].join(" · ");
   return html`<div class="adm-ev">
     <div class="ev-bar noprint"><button class="btn sm" @click=${() => closePage()}>← 닫기</button><span class="sp"></span>
-      <button class="btn pri" @click=${() => void stuPrint(ST.home, "자기소개서", info, html`<div class="adm-ev ev-sheet">${evPage(d)}</div>`, fname)}>인쇄·PDF로 저장</button></div>
+      <button class="btn pri" @click=${() => void stuPrint(ST.home, "자기소개서", info, html`<div class="adm-ev ev-sheet">${evPage(d)}</div>`, fname)}>인쇄·PDF</button></div>
     <div class="noprint">${schoolTabs(schools(), target, (n) => { pickSchool(n); redraw(); })}</div>
     ${evPage(d)}</div>`;
 }

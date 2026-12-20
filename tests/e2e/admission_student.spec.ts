@@ -203,8 +203,8 @@ test("최종 제출: 빈 문항이면 거부 → 두 번 확인 → 먼저 저�
   await page.emulateMedia({ media: "print" });
   expect(await page.locator(".adm-ev").evaluate((e) => [Math.round(e.getBoundingClientRect().width), Math.round(e.closest(".stu-main")!.getBoundingClientRect().width)])).toEqual(await page.locator(".stu-main").evaluate((m) => [Math.round(m.getBoundingClientRect().width), Math.round(m.getBoundingClientRect().width)]));
   await page.emulateMedia({ media: "screen" });
-  // [인쇄·PDF로 저장] = 공용 종이 틀(출력물 둘러보기 12-17 결정 (가)): 제목 · 누구 것(이름 · 학교) · 만든 날 · 머리 작업공간 자리 = 센터 이름 · 로고 없음
-  const t1 = await stuPaper(page, page.getByRole("button", { name: "인쇄·PDF로 저장" }), "자기소개서", "가상링학생 · 가상중", async (pp) => {
+  // [인쇄·PDF] = 공용 종이 틀(출력물 둘러보기 12-17 결정 (가)): 제목 · 누구 것(이름 · 학교) · 만든 날 · 머리 작업공간 자리 = 센터 이름 · 로고 없음
+  const t1 = await stuPaper(page, page.getByRole("button", { name: "인쇄·PDF", exact: true }), "자기소개서", "가상링학생 · 가상중", async (pp) => {
     await expect(pp.locator(".paper-org"), "머리 작업공간 자리 = 학생 화면 자료의 센터 이름").not.toHaveText("");
     await expect(pp).toContainText("가상 탐구 글입니다.");
     await expect(pp.locator("button")).toHaveCount(0);
