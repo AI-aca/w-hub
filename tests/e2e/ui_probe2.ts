@@ -336,13 +336,15 @@ export function uiProbe2(): Probe2Out {
   const iconDup = [...iconMap.values()].filter((v) => v.length > 1);
   // 접은 거름 줄 요약에 고른 값이 없음(총괄 판정 msg_61bd3f17c784 3 — "조건 · 바꾸기"만): 보이는 .cond-sum 의 요약 글이 비었거나 "조건"
   const condNoValue = [...document.querySelectorAll("main .cond-sum .cond-v")].filter((e) => vis(e) && /^(조건)?$/.test(words(e))).map((e) => sel(e.closest(".cond-sum")!));
+  // 조건 줄 안 단추 묶음의 단추 수(총괄 msg_9bd8f1613a3c): 여섯을 넘으면 즉시 불합격 — 넘침 흐림 화면 시험(site_more 25)을 그런 묶음이 없어 뺐으므로, 다시 생기면 시험을 되살릴 때를 알린다
+  const condSegBig = [...document.querySelectorAll("main .cond .seg")].map((e) => ({ sel: sel(e), n: e.querySelectorAll("button, a").length })).filter((x) => x.n > 6);
   // 고유 이름 표시(data-proper)가 붙은 글이 n명 · n건 · n% 꼴 = 수를 이름 표시로 빼돌림(총괄 msg_71a114c81294)
   const properNum = [...document.querySelectorAll("main [data-proper]")].filter((el) => vis(el) && /\d[\d,.]*\s*(명|건|%)/.test(words(el))).map((el) => `${sel(el)} "${words(el)}"`);
   // 위 띠 차례(요구 15 — 총괄 msg_c397b000cc85): 위 메뉴 칸(nav.menu)의 보이는 링크를 코드 차례대로 글자 · 왼쪽 끝 · 오른쪽 끝 · 입시 묶음(.mgrp 안 · 접힌 묶음 링크 .mfold) 여부(메뉴 칸 왼쪽에서, 옆으로 민 만큼 더함)
   const mnav = document.querySelector("header.top nav.menu");
   const topOrder = mnav ? [...mnav.querySelectorAll("a")].filter(vis).map((e, i) => ({ i, text: words(e), left: r0(R(e).left - R(mnav).left + mnav.scrollLeft), right: r0(R(e).right - R(mnav).left + mnav.scrollLeft), adm: e.classList.contains("madm"), grp: !!e.closest(".mgrp") || e.classList.contains("mfold") })) : null;
   return { flowChk, actWords, actAlone, rowEdges, vLines, cardSets, moreAll, menuHit, headInfo, stuck, selEdge, emptyCols, selLooks, tableRoll, stickNotFirst, headFloat, condSum, loading, topBars, sideTitle,
-    hideRoom, barNoPct, firstTask, stackGaps, rightShort, stickArea, inputLate, cardRows, boxOver, sideRows, topOrder, pressLook, narrowHidden, rowHeights, groupSlide, iconDup, properNum, condNoValue, grid12 };
+    hideRoom, barNoPct, firstTask, stackGaps, rightShort, stickArea, inputLate, cardRows, boxOver, sideRows, topOrder, pressLook, narrowHidden, rowHeights, groupSlide, iconDup, properNum, condNoValue, condSegBig, grid12 };
 }
 
 /** 붙은 머리 사이 틈(총괄 판정 msg_61bd3f17c784 2): 본문을 끝까지 굴린 상태에서 부른다(ui_score.spec — 끝 사진 찍을 때).

@@ -19,6 +19,7 @@ export const RULE = {
   FILTER_GROUPS: 1, // 한 화면의 거름 묶음 수 상한
   BLANK_COL: 30, // 표 한 칸(열)에서 빈 칸 비율 상한(%) — 총괄 12-19(다른 빈 곳 규칙과 같은 30)
   CELL_CTL: 1, // 표 한 칸 안 누르는 것 수 상한 — 총괄 12-19
+  COND_SEG_MAX: 6, // 조건 줄 안 단추 묶음 단추 수 상한 — 넘으면 즉시 불합격(총괄 msg_9bd8f1613a3c, 넘침 흐림 시험 site_more 25 를 다시 둘 때를 알림)
 };
 export const JUDGE = {
   J1: "같은 정보가 뜻으로도 두 번 나오지 않는다(B 보완 — 글자가 달라도 같은 뜻)",
@@ -269,6 +270,8 @@ export function scoreScreen(name, p, judge = {}, kind = "") {
   // 왼쪽 목록 같은 그림(총괄 판정 072532 새 G, 규칙바꾼기록 §16): 한 왼쪽 목록 안에 같은 그림 둘 이상 = 흠(C −3/묶음 — 접으면 그림으로 줄을 가를 수 없음)
   for (const x of p.properNum ?? []) { B -= 3; add("B", "고유 이름 표시(data-proper)가 붙은 글이 수 꼴(n명 · n건 · n%) — 같은 수 규칙을 빠져나감(총괄 msg_71a114c81294)", [x]); }
   for (const x of p.stuckGap ?? []) { D = Math.max(0, D - 3); add("D", `굴린 끝 사진에서 붙은 줄 위 틈 · 줄 옆 빈 곳(${x.gap[0]}~${x.gap[1]}px)으로 굴러가는 내용이 보임(075838 판정 2)`, [x.sel, x.hit]); }
+  const segBig = (p.condSegBig ?? []).filter((x) => x.n > RULE.COND_SEG_MAX);
+  if (segBig.length) { instant.push(`조건 줄 단추 묶음 ${RULE.COND_SEG_MAX}개 넘음 ${segBig.length}곳`); add("즉시", `조건 줄 안 단추 묶음이 ${RULE.COND_SEG_MAX}개를 넘음 — 넘침 흐림 화면 시험(site_more 25, 319 에서 뺌)을 이 화면으로 되살릴 것(총괄 msg_9bd8f1613a3c)`, segBig.map((x) => `${x.sel} ${x.n}개`)); }
   for (const x of p.condNoValue ?? []) { A = Math.max(0, A - 2); add("A", "접은 거름 줄 요약에 고른 값이 없음(\"조건\"만 — 075838 판정 3, 다른 목록은 고른 값을 보임)", [x]); }
   for (const x of p.iconDup ?? []) { C = Math.max(0, C - 3); add("C", `왼쪽 목록에 같은 그림 ${x.length}줄(접으면 가를 수 없음 — 072532 새 G)`, x); }
   // ── 총괄 판정 061139(msg_d1940d9a7671) 흠 A · C · D · E(측정 ui_probe2, 규칙바꾼기록 §15)
