@@ -1273,7 +1273,7 @@ export const TASKS: Task[] = [
     "r-up-3": async (p) => {
       await point(p, dlg(p).getByRole("button", { name: ui("r-up-3", 0), exact: true }));
       await point(p, dlg(p).getByRole("button", { name: ui("r-up-3", 1), exact: true }));
-      await click(p, dlg(p).getByRole("button", { name: "올리기 닫기", exact: true }));
+      await click(p, dlg(p).getByRole("button", { name: "닫기", exact: true }));
       await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD);
     },
     "r-up-4": async (p) => {
