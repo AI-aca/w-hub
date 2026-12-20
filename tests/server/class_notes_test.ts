@@ -2,7 +2,7 @@
 // 권한: 수업 영역 viewer 보기 · editor 쓰기 · admin 확인/상태/답글. 분류는 한글, 정도 · 상태는 영문 코드(총괄 12-20).
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
-import { watch } from "./race.ts";
+import { race, same, watch } from "./race.ts";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 import { testPort } from "../local/ports.mjs";
@@ -106,6 +106,47 @@ Deno.test({ name: "요청: 쓰기 · 상태(open → review → done) · 답글�
   const l = ok200(await W("ne", "notesList", { course_id: I.c }));
   eq([l.requests[0].replies, l.requests[0].status], [2, "done"]);
   eq((await sql`select count(*)::int as n from class.request_replies where request_id = ${q.id}`)[0].n, 2);
+}});
+
+Deno.test({ name: "동시 저장: 같은 열쇠 쓰기 둘은 한 줄 · 고치기와 확인 · 확인 둘은 한 번 · 같은 ver 상태 둘은 하나만(진 쪽 답글도 되돌림)", ...opts, fn: async () => {
+  // 되풀이 6회: 행 잠금(for update) · 다시 보내기 열쇠로 막는 경합이라, 홀수 회는 출발 차례를 바꿔(flip) 양쪽 차례를 다 본다
+  const base = { course_id: I.c, on_date: today, kind: "수업 운영", level: "normal", class_id: I.Q };
+  await race(["incidentSave"], { rounds: 6, ok: 2,
+    setup: (i: number) => `kincrace${i}`,
+    calls: same(2, (k: string) => W("ne", "incidentSave", { ...base, body: `가상 동시 ${k}`, client_key: k })),
+    check: async (_rs, k: string) => eq((await sql`select count(*)::int as n from class.incidents where body = ${`가상 동시 ${k}`}`)[0].n, 1),
+  });
+  await race(["incidentSave", "incidentCheck"], { rounds: 6, ok: [1, 2],
+    setup: async () => ok200(await W("ne", "incidentSave", { ...base, body: "가상 동시 고치기" })),
+    calls: [(x: J) => W("ne", "incidentSave", { ...base, id: x.id, ver: x.ver, body: "가상 동시 고침" }), (x: J) => W("na", "incidentCheck", { id: x.id })],
+    check: async (rs: J[], x: J) => {
+      eq(rs[1].status, 200);
+      ok([200, 409].includes(rs[0].status), String(rs[0].status));
+      const [r] = await sql`select body, checked_by from class.incidents where id = ${x.id}`;
+      eq(r.checked_by, "na@test.kr");
+      eq(r.body === "가상 동시 고침", rs[0].status === 200, "고치기가 됐으면 고친 글");
+    },
+  });
+  await race(["incidentCheck"], { rounds: 6, ok: 2,
+    setup: async () => ok200(await W("ne", "incidentSave", { ...base, body: "가상 동시 확인" })),
+    calls: [(x: J) => W("na", "incidentCheck", { id: x.id }), (x: J) => W("owner", "incidentCheck", { id: x.id })],
+    check: (rs: J[]) => eq(rs.filter((r) => r.json.already).length, 1, "하나는 이미 확인"),
+  });
+  await race(["requestSave"], { rounds: 6, ok: 2,
+    setup: (i: number) => `kreqrace${i}`,
+    calls: same(2, (k: string) => W("ne", "requestSave", { course_id: I.c, on_date: today, kind: "운영", title: k, client_key: k })),
+    check: async (_rs, k: string) => eq((await sql`select count(*)::int as n from class.requests where title = ${k}`)[0].n, 1),
+  });
+  await race(["requestAnswer"], { rounds: 6, ok: 1,
+    setup: async () => ok200(await W("ne", "requestSave", { course_id: I.c, on_date: today, kind: "운영", title: "가상 동시 상태" })),
+    calls: [(x: J) => W("na", "requestAnswer", { id: x.id, ver: x.ver, status: "review", reply: "가상 하나" }),
+      (x: J) => W("owner", "requestAnswer", { id: x.id, ver: x.ver, status: "done", reply: "가상 둘" })],
+    check: async (rs: J[], x: J) => {
+      eq(rs.map((r) => r.status).sort(), [200, 409], "같은 ver 상태 바꾸기는 하나만");
+      eq((await sql`select ver from class.requests where id = ${x.id}`)[0].ver, x.ver + 1);
+      eq((await sql`select count(*)::int as n from class.request_replies where request_id = ${x.id}`)[0].n, 1, "진 쪽 답글은 함께 되돌림");
+    },
+  });
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); jwks.shutdown(); } });
