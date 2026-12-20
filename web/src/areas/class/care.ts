@@ -1,0 +1,239 @@
+// 실전특강 › 평가 › 관리 대상(짜임 글 2절 5번 · 4-2, 총괄 승인 12-20): 옛 집중관리(반별 하위 5명 · 교사별 과목 하위 3명)와 과목 경보를 한 표로.
+//   묶음 반별 = 반 하위 5명 + 그 반 경보(담임이 봄) · 강사별 = 맡은 반·과목 하위 3명 + 그 강사 경보. 상태(처리할 것 · 조치 완료 · 전체)로 거름.
+//   하는 일은 줄의 [기록 남기기] 하나(조치 기록 — followup.ts openFu). 서버는 그대로(focusData · alertsTerm — 숫자는 옛 두 화면과 같음).
+// 주소: #/<ws>/class/<학기>/care/<class|teacher>/<반 id | 강사 id | all>?k=<리포트 차수>&f=<open|done|all>. 옛 focus · alerts 주소는 view.ts 가 이리로 바꿔 적는다.
+import { html, nothing, type TemplateResult } from "lit-html";
+import { stuHref } from "../../shared/core/sturoute";
+import { api } from "../../shared/core/api";
+import { href, parseRoute } from "../../shared/core/route";
+import { errMsg, toast } from "../../shared/ui/ui";
+import { failHere } from "../../shared/ui/net";
+import type { App } from "../../shell/app";
+import { can } from "../../shell/app";
+import { cf, head } from "../../shell/layout";
+import { f1, sg } from "./evaltext";
+import { type Fu, fuDirty, logLines, md, openFu } from "./followup";
+import { classes, className, mdText, S, staffName, subjName, subjects } from "./state";
+import { classCond, EVC } from "./cond";
+import { weeklyDirty } from "./week_state";
+import { type Alert, isOpen, stChip } from "./alerts";
+import { EV } from "../../shared/core/class_words";
+
+interface Item { student_id: string; name: string; score: number; avg: number | null; weak?: number | null; weakScore?: number | null; cause?: string; hope1?: string; h1pv?: string | null; h1part?: number[] | null }
+interface Win { k: number; upto: number; from: string; to: string; label: string }
+interface FClass { id: number; name: string; homeroom_staff_id: string | null; n: number; focus: Item[]; subjects: { subject_id: number; staff_id: string; items: Item[] }[] }
+interface FResp { wins: Win[]; k: number; win: Win; classes: FClass[]; follows: Fu[]; me_staff: string | null }
+interface Cfg { drop: number; gap: number; rep: number; days: number }
+interface AResp { alerts: Alert[]; cfg: Cfg; today: string; assign: { class_id: number; subject_id: number; staff_id: string }[]; me_staff: string | null }
+
+type By = "class" | "teacher";
+type St = "open" | "done" | "all";
+/** 표의 한 줄 = 학생 × 까닭 하나(반 하위 5 · 과목 하위 3 · 경보). 기록은 까닭마다 따로 센다(옛 두 화면 규칙 그대로) */
+interface Row {
+  kind: "low5" | "low3" | "alert"; student_id: string; name: string; class_id: number; subject_id: number | null; staff_id: string | null;
+  why: string; date: string; score: number | null; avg: number | null; logs: Fu[]; st: "over" | "wait" | "pend" | "late" | "done";
+  chip: TemplateResult; fu: { from: string; alert_key?: string };
+}
+const KIND: Record<Row["kind"], string> = { low5: "반 하위 5", low3: "과목 하위 3", alert: "경보" };
+const RANK: Record<Row["st"], number> = { over: 0, wait: 1, pend: 2, late: 3, done: 4 };
+const open = (r: Row) => r.st === "over" || r.st === "wait" || r.st === "pend";
+
+const ver = () => `${weeklyDirty.n}:${fuDirty.n}`;
+const C = { key: "", dirty: "", f: null as FResp | null, a: null as AResp | null, err: "", seq: 0 };
+/** 리포트 차수 k(null = 서버 기본) 의 자료 둘(집중관리 · 경보)을 같이 받는다 */
+async function load(app: App, key: string, k: number | null): Promise<void> {
+  const my = ++C.seq;
+  C.key = key; C.dirty = ver(); C.err = "";
+  try {
+    const [f, a] = await Promise.all([api<FResp>("focusData", { term_id: S.termId, k }), api<AResp>("alertsTerm", { term_id: S.termId })]);
+    if (C.seq !== my) return;
+    C.f = f; C.a = a;
+  } catch (e) { if (C.seq === my) C.err = errMsg(e); }
+  app.redraw();
+}
+/** 반 명단 · 관리 대상이 같이 쓰는 자료(반 명단 위 한 줄 '관리 대상 n건'도 같은 수) */
+export function careData(app: App, k: number | null): { f: FResp; a: AResp } | null {
+  const key = `${S.termId}:${k ?? ""}`;
+  if (C.key !== key) { C.f = null; C.a = null; }
+  if (C.key !== key || C.dirty !== ver()) void load(app, key, k);
+  return C.f && C.a ? { f: C.f, a: C.a } : null;
+}
+
+/** 모든 줄(거르기 전) */
+function allRows(d: { f: FResp; a: AResp }): Row[] {
+  const { f, a } = d, out: Row[] = [];
+  const pend = (n: number) => n ? html`<span class="chip ok">조치 ${n}건</span>` : html`<span class="chip bad">미조치</span>`;
+  for (const c of f.classes) {
+    for (const r of c.focus) {
+      const logs = f.follows.filter((x) => x.student_id === r.student_id);
+      out.push({ kind: "low5", student_id: r.student_id, name: r.name, class_id: c.id, subject_id: null, staff_id: c.homeroom_staff_id, score: r.score, avg: r.avg, logs,
+        st: logs.length ? "done" : "pend", chip: pend(logs.length), fu: { from: f.win.from }, date: "-", why: `취약 과목 ${subjName(r.weak ?? null) || "-"}` });
+    }
+    for (const s of c.subjects) for (const r of s.items) {
+      const logs = f.follows.filter((x) => x.student_id === r.student_id && x.subject_id === s.subject_id);
+      out.push({ kind: "low3", student_id: r.student_id, name: r.name, class_id: c.id, subject_id: s.subject_id, staff_id: s.staff_id, score: r.score, avg: r.avg, logs,
+        st: logs.length ? "done" : "pend", chip: pend(logs.length), fu: { from: f.win.from }, date: "-", why: `낮은 항목 ${r.cause || "-"}` });
+    }
+  }
+  for (const x of a.alerts) {
+    out.push({ kind: "alert", student_id: x.student_id, name: x.name, class_id: x.class_id, subject_id: x.subject_id, staff_id: x.staff_id, score: null, avg: null, logs: x.logs,
+      st: x.st === "done" ? "done" : x.st, chip: stChip(x), fu: { from: x.date, alert_key: x.id }, date: md(x.date), why: x.rs.map((y) => y.x).join(" · ") });
+  }
+  return out;
+}
+
+/** 강사 목록(경보 담당 + 과목 하위 3 담당), 이름 차례 */
+const staffOf = (d: { f: FResp; a: AResp }) => [...new Set([...d.a.assign.map((x) => x.staff_id), ...d.f.classes.flatMap((c) => c.subjects.map((s) => s.staff_id))])]
+  .sort((x, y) => staffName(x).localeCompare(staffName(y), "ko"));
+
+/** 거르기: 반별 = 반 하위 5 + 경보(그 반) · 강사별 = 과목 하위 3 + 경보(그 강사). pick 'all' = 전부 */
+function pickRows(rows: Row[], by: By, pick: string): Row[] {
+  return rows.filter((r) => by === "class"
+    ? r.kind !== "low3" && (pick === "all" || r.class_id === Number(pick))
+    : r.kind !== "low5" && (pick === "all" || r.staff_id === pick));
+}
+const sortRows = (L: Row[]) => [...L].sort((x, y) => RANK[x.st] - RANK[y.st] || (x.score ?? 1e9) - (y.score ?? 1e9) || x.name.localeCompare(y.name, "ko"));
+
+/** 주소 → 고름. 빈 칸이면 기본(강사 계정이면 내 경보·과목, 아니면 반별 전체) */
+function readPick(d: { f: FResp; a: AResp } | null, parts: string[]): { by: By; pick: string; f: St; k: number | null } {
+  const q = parseRoute().q;
+  const f: St = q.f === "done" || q.f === "all" ? q.f : "open";
+  const k = q.k != null && q.k !== "" && Number.isInteger(Number(q.k)) ? Number(q.k) : null;
+  const me = d?.a.me_staff ?? null;
+  const mine = !!me && !!d && staffOf(d).includes(me);
+  const by: By = parts[0] === "class" || parts[0] === "teacher" ? parts[0] : mine ? "teacher" : "class";
+  const pick = parts[1] || (by === "teacher" && mine ? me! : "all");
+  return { by, pick, f, k };
+}
+/** 관리 대상 주소(다른 화면이 거른 채 열 때도 씀 — 반 명단 위 한 줄) */
+export const careHref = (app: App, by: By, pick: string, f: St = "open", k: number | null = null): string =>
+  `${href(app.ws, "class", String(S.termId), "care", by, pick)}?${new URLSearchParams({ f, ...(k != null ? { k: String(k) } : {}) })}`;
+
+/** 평가 보기 탭(반 명단 · 관리 대상) — 조건 줄 맨 앞(주간 기록 보기 탭과 같은 자리) */
+export function evalTabs(app: App, cur: "dash" | "care"): TemplateResult {
+  const tabs: [string, string, string][] = [["dash", "반 명단", href(app.ws, "class", String(S.termId), "dash", ...(EVC.cls ? [String(EVC.cls)] : []))],
+    ["care", "관리 대상", href(app.ws, "class", String(S.termId), "care")]];
+  return html`<div class="seg" role="tablist" aria-label="보기">${tabs.map(([k, l, h]) => html`<button role="tab" class=${k === cur ? "on" : ""} aria-selected=${k === cur ? "true" : "false"}
+    data-view=${k} @click=${() => { if (k !== cur) location.hash = h; }}>${l}</button>`)}</div>`;
+}
+
+function stats(L: Row[]) {
+  const al = L.filter((r) => r.kind === "alert"), done = al.filter((r) => r.st === "done" || r.st === "late"), judged = al.filter((r) => r.st !== "wait").length;
+  const days = done.map((r) => C.a?.alerts.find((x) => x.id === r.fu.alert_key)?.days ?? 0);
+  return { n: L.length, open: L.filter(open).length, wait: al.filter((r) => r.st === "wait").length, over: al.filter((r) => r.st === "over").length,
+    pend: L.filter((r) => r.st === "pend").length, done: L.filter((r) => !open(r)).length,
+    rate: done.length && judged ? done.filter((r) => r.st === "done").length / judged * 100 : null, avg: days.length ? days.reduce((x, y) => x + y, 0) / days.length : null };
+}
+
+function summaryText(L: Row[], title: string, today: string): string {
+  const O = sortRows(L.filter(open));
+  return `[관리 대상] ${title} · 처리할 것 ${O.length}건 (${md(today)} 기준)\n` + O.map((r) =>
+    `- ${className(r.class_id)} ${r.name}${r.subject_id ? ` ${subjName(r.subject_id)}` : ""}: ${KIND[r.kind]}${r.kind === "alert" ? ` ${C.a?.alerts.find((x) => x.id === r.fu.alert_key)?.rs.map((x) => x.x).join(", ") ?? ""}` : ""} [${r.st === "over" ? "기한 경과" : r.st === "wait" ? "대응 대기" : "미조치"}]`).join("\n");
+}
+async function copy(text: string): Promise<void> {
+  try { await navigator.clipboard.writeText(text); toast("요약을 복사했습니다. 메신저에 붙여넣으세요.", "ok"); }
+  catch { toast("복사하지 못했습니다. 브라우저 권한을 확인하세요.", "bad"); }
+}
+const phone = () => typeof matchMedia === "function" && matchMedia("(max-width:767px)").matches;
+
+export function careMain(app: App, parts: string[]): TemplateResult {
+  const p0 = readPick(C.f && C.a ? { f: C.f, a: C.a } : null, parts);
+  const d = careData(app, p0.k);
+  const p = readPick(d, parts);
+  const to = (q: Partial<typeof p>) => { const n = { ...p, ...q }; location.hash = careHref(app, n.by, n.pick, n.f, n.k); };
+  const after = () => { fuDirty.n++; app.redraw(); };
+  const L = d ? sortRows(pickRows(allRows(d), p.by, p.pick)) : [];
+  const s = stats(L);
+  const title = p.by === "class" ? (p.pick === "all" ? "모든 반" : className(Number(p.pick))) : (p.pick === "all" ? "모든 강사" : staffName(p.pick));
+  const win = d?.f.wins.find((w) => w.k === d.f.k);
+  const winLab = (w: Win) => (w.k ? `리포트 ${w.k}차 후 · ${mdText(w.label)}` : "지금까지");
+  const ST: [St, string][] = [["open", `처리할 것 ${s.open}`], ["done", `조치 완료 ${s.done}`], ["all", `전체 ${s.n}`]];
+  const body = d ? html`
+    ${cf(html`<select class="sel" aria-label="묶음" @change=${(e: Event) => to({ by: (e.target as HTMLSelectElement).value as By, pick: "all" })}>
+      ${([["class", "반별"], ["teacher", "강사별"]] as [By, string][]).map(([v, l]) => html`<option value=${v} ?selected=${p.by === v}>${l}</option>`)}</select>`, "묶음")}
+    ${cf(html`<select class="sel" aria-label=${p.by === "class" ? "반" : "강사"} @change=${(e: Event) => to({ pick: (e.target as HTMLSelectElement).value })}>
+      <option value="all" ?selected=${p.pick === "all"}>전체</option>
+      ${p.by === "class" ? classes().map((k) => html`<option value=${String(k.id)} ?selected=${p.pick === String(k.id)}>${k.name}</option>`)
+        : staffOf(d).map((id) => html`<option value=${id} ?selected=${p.pick === id}>${staffName(id) || "이름 없음"}</option>`)}</select>`, p.by === "class" ? "반" : "강사")}
+    ${cf(html`<select class="sel" aria-label="리포트 차수" @change=${(e: Event) => to({ k: Number((e.target as HTMLSelectElement).value) })}>
+      ${d.f.wins.map((w) => html`<option value=${String(w.k)} ?selected=${w.k === d.f.k}>${w.k ? `${w.k}차 리포트 후` : "지금까지"}</option>`)}</select>`, "리포트 차수")}
+    ${cf(html`<select class="sel" aria-label="상태" @change=${(e: Event) => to({ f: (e.target as HTMLSelectElement).value as St })}>
+      ${ST.map(([v, l]) => html`<option value=${v} ?selected=${p.f === v}>${l}</option>`)}</select>`, "상태")}` : undefined;
+  const cond = classCond(app, { summary: [p.by === "class" ? "반별" : "강사별", title, win ? winLab(win) : ""].filter(Boolean).join(" · "), lead: evalTabs(app, "care"), body });
+  const hd = head({ cond, title: "평가", actions: d ? html`<button class="btn" ?disabled=${!s.open} @click=${() => copy(summaryText(L, title, d.a.today))}>요약 복사</button>` : undefined });
+  if (C.err) return html`${hd}<div class="content">${failHere(C.err, () => { C.key = ""; C.err = ""; app.redraw(); })}</div>`;
+  if (!d) return html`${hd}<div class="content"><div class="loading">계산 중…</div></div>`;
+  const c = d.a.cfg;
+  const F = p.f === "open" ? L.filter(open) : p.f === "done" ? L.filter((r) => !open(r)) : L;
+  return html`${hd}<div class="content">
+    <p class="lead note">${d.f.win.k ? `하위 5 · 하위 3 은 리포트 ${d.f.win.k}차(${EV} ${3 * d.f.win.k}회차까지) 성적 기준 · 조치는 ${mdText(d.f.win.label)} 사이만 셉니다.` : "하위 5 · 하위 3 은 지금까지의 성적 기준 · 조치는 학기 전체를 셉니다."}
+      경보: ${EV} 위치 ${c.drop}점↓ 또는 반 평균보다 ${c.gap}점↓ · 테스트 하락·과제 C·D·노트 미흡 ${c.rep}회 연속 · 결석·지각 최근 3회 중 ${c.rep}회 · 조치 기한 ${c.days}일</p>
+    <div class="kpis">
+      <div class="kpi"><div class="k">처리할 것</div><div class="v" style=${s.open ? "color:var(--bad)" : ""}>${s.open}<small>건</small></div><div class="s">미조치 ${s.pend} · 경보 대기 ${s.wait} · 기한 경과 ${s.over}</div></div>
+      <div class="kpi"><div class="k">조치 완료</div><div class="v">${s.done}<small>/ ${s.n}건</small></div><div class="s">늦은 조치 포함</div></div>
+      <div class="kpi"><div class="k">경보 기한 내 대응률</div><div class="v">${s.rate == null ? "-" : s.rate.toFixed(0)}<small>%</small></div><div class="s">기한 ${c.days}일 안에 조치 기록</div></div>
+      <div class="kpi"><div class="k">경보 평균 대응 일수</div><div class="v">${s.avg == null ? "-" : s.avg.toFixed(1)}<small>일</small></div><div class="s">경보 뒤 첫 조치까지</div></div></div>
+    ${p.pick === "all" && p.by === "teacher" ? overall(app, d, p) : nothing}
+    ${table(app, F, after)}</div>`;
+}
+
+/** 표(넓은 화면) · 학생 카드(390). 학생 이름 = 학생 요약 옆 창(틀 기준 — 합칠 때 stuName 으로) */
+function table(app: App, L: Row[], after: () => void): TemplateResult {
+  if (!L.length) return html`<div class="card"><div class="empty">해당하는 학생이 없습니다.</div></div>`;
+  const ed = can(app, "scores_weekly", "editor");
+  const toStudent = can(app, "students", "viewer");
+  const name = (r: Row) => toStudent ? html`<a class="lnk" href=${stuHref(app.ws, "class", r.student_id)} data-sheet=${r.student_id}>${r.name}</a>` : r.name;
+  const kind = (r: Row) => html`<span class="chip ${r.kind === "alert" ? "warn" : ""}">${KIND[r.kind]}</span>`;
+  const gap = (r: Row) => r.score == null || r.avg == null ? "-" : sg(r.score - r.avg);
+  const btn = (r: Row) => ed ? html`<button class="btn sm" data-act="fu" @click=${() => openFu({ student_id: r.student_id, name: r.name, subject_id: r.subject_id, staff_id: r.staff_id, from: r.fu.from,
+    alert_key: r.fu.alert_key ?? null, hint: "내용 (예: 오답 유형 보충 40분, 학부모 전화 상담 15분 등)" }, after)}>기록 남기기</button>` : "-";
+  if (phone()) {
+    return html`<div role="list" aria-label="관리 대상">${L.map((r) => html`<div class="card" role="listitem" data-sid=${r.student_id} style="margin-bottom:var(--sp-3)">
+      <div class="ch"><b>${name(r)}</b> <span class="note">${className(r.class_id)}${r.subject_id ? ` · ${subjName(r.subject_id)}` : ""}</span> ${kind(r)}</div>
+      <div class="cb"><div>${r.date === "-" ? "" : `${r.date} · `}${r.why}</div><div style="margin:var(--sp-2) 0">${r.chip}${r.score == null ? "" : html` <span class="note">점수 ${f1(r.score)} (${gap(r)})</span>`}</div>
+        ${logLines(app, r.logs.slice(0, 2), after)}<div style="margin-top:var(--sp-2)">${btn(r)}</div></div></div>`)}</div>`;
+  }
+  return html`<div class="card tbox" style="overflow:auto"><table class="t fu" aria-label="관리 대상"><thead><tr><th>학생</th><th>반</th><th>과목</th><th>종류</th><th class="l">까닭</th><th>날짜</th><th class="num">점수</th><th class="num">반 평균 대비</th>
+    <th class="c">상태</th><th>최근 기록</th><th class="c">기록 남기기</th></tr></thead>
+    <tbody>${L.map((r) => html`<tr class=${r.st === "over" ? "warnrow" : ""} data-sid=${r.student_id} data-kind=${r.kind}>
+      <td style="white-space:nowrap"><b>${name(r)}</b></td><td style="white-space:nowrap">${className(r.class_id)}</td>
+      <td style="white-space:nowrap">${r.subject_id ? subjName(r.subject_id) : "-"}</td>
+      <td>${kind(r)}</td><td class="l">${r.why}</td><td style="white-space:nowrap">${r.date}</td><td class="num">${r.score == null ? "-" : f1(r.score)}</td><td class="num">${gap(r)}</td><td class="c">${r.chip}</td>
+      <td>${logLines(app, r.logs.slice(0, 2), after)}</td><td class="c">${btn(r)}</td></tr>`)}</tbody></table></div>`;
+}
+
+/** 강사별 · 전체: 강사별 대응 현황 · 과목·반별 경보 수(접힌 칸 둘, 나란히 — 총괄 답 12-20). 강사 이름 = 그 강사로 거름 */
+function overall(app: App, d: { f: FResp; a: AResp }, p: { f: St; k: number | null }): TemplateResult {
+  const all = allRows(d), al = d.a.alerts;
+  const subs = subjects().filter((x) => al.some((a) => a.subject_id === x.id) || d.a.assign.some((y) => y.subject_id === x.id));
+  return html`<div class="two" style="margin-bottom:var(--sp-3)">
+    <details class="card"><summary class="ch"><b>강사별 대응 현황</b></summary>
+      <div class="tbox" style="overflow:auto"><table class="t"><thead><tr><th>강사</th><th class="num">처리할 것</th><th class="num">기한 경과</th><th class="num">조치 완료</th><th class="num">기한 내 대응률</th></tr></thead>
+      <tbody>${staffOf(d).map((id) => { const t = stats(pickRows(all, "teacher", id)); return html`<tr class=${t.over ? "warnrow" : ""}>
+        <td><a class="lnk" href=${careHref(app, "teacher", id, p.f, p.k)}>${staffName(id) || "이름 없음"}</a></td><td class="num">${t.open}</td>
+        <td class="num" style=${t.over ? "color:var(--bad);font-weight:800" : ""}>${t.over}</td><td class="num">${t.done}</td><td class="num">${t.rate == null ? "-" : `${t.rate.toFixed(0)}%`}</td></tr>`; })}</tbody></table></div></details>
+    <details class="card"><summary class="ch"><b>과목·반별 경보 수</b><span class="note">학기 전체 · 괄호는 지금 처리할 경보</span></summary>
+      <div class="tbox" style="overflow:auto"><table class="t"><thead><tr><th>반</th>${subs.map((x) => html`<th class="c">${x.name}</th>`)}<th class="c">합계</th></tr></thead>
+      <tbody>${classes().map((k) => { const r = al.filter((a) => a.class_id === k.id); return html`<tr><td><b>${k.name}</b></td>${subs.map((x) => {
+        const q = r.filter((a) => a.subject_id === x.id), o = q.filter(isOpen).length;
+        return html`<td class="c">${q.length}${o ? html` <b style="color:var(--bad)">(${o})</b>` : nothing}</td>`; })}<td class="c"><b>${r.length}</b></td></tr>`; })}</tbody></table></div></details></div>`;
+}
+
+/** 옛 주소(focus/<보기>?t&k · alerts/<보기>?t&f — 홈 카드 · 즐겨찾기) → 관리 대상의 같은 거르기 */
+export function oldCareHref(app: App, screen: string, view: string | undefined): string {
+  const q = parseRoute().q;
+  const f: St = q.f === "done" || q.f === "all" ? q.f : "open";
+  const k = q.k != null && q.k !== "" && Number.isInteger(Number(q.k)) ? Number(q.k) : null;
+  if (screen === "focus") return careHref(app, view === "teacher" ? "teacher" : "class", view === "teacher" && q.t ? q.t : "all", f, k);
+  if (view === "class") return careHref(app, "class", "all", f, k);
+  if (view === "all") return careHref(app, "teacher", "all", f, k);
+  return q.t ? careHref(app, "teacher", q.t, f, k) : `${href(app.ws, "class", String(S.termId), "care")}?f=${f}`;
+}
+
+/** 반 명단 위 한 줄: 그 반의 관리 대상 줄 수 · 처리할 것(관리 대상 › 반별 · 그 반과 같은 수). 자료를 받기 전이면 null */
+export function careCount(app: App, classId: number): { n: number; open: number } | null {
+  const d = careData(app, null);
+  if (!d) return null;
+  const L = pickRows(allRows(d), "class", String(classId));
+  return { n: L.length, open: L.filter(open).length };
+}

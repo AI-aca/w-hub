@@ -179,7 +179,7 @@ export function rulesMain(app: App): TemplateResult {
     최종 = 수학 평균 × 수학 비율 + 과학 평균 × 과학 비율 (기본 60 : 40). ${EV} 종합 = 같은 비율 × 2 (기본 수학×1.2 + 과학×0.8, 200점, 그 회차에 본 과목만).<br>
     출결 100 − 결석×5 − 지각×2 · 교재 100 − 미지참×5 · 태도 100 − 지적×3 · 발표 횟수×5(100까지) · 과제 등급 점수 평균 · 위클리 평균 · ${EV} (원점수÷만점×100) 평균.<br>
     경보: ${EV} 위치 하락·반 평균보다 낮음(100점 환산) · 테스트 연속 하락 · 과제 C·D 연속 · 노트 미흡 연속 · 최근 3회 중 결석·지각이 ‘연속 횟수’ 이상.<br>
-    이 기준은 평가 대시보드·학생 리포트·집중관리·과목 경보가 씁니다.${R.rules?.updated_at ? ` 마지막 저장 ${ymdhm(R.rules.updated_at)} · ${personName(R.rules.updated_by, R.rules.updated_by_name, app.me.user)}` : " 아직 저장한 적 없음(기본값)."}
+    이 기준은 평가(반 명단 · 관리 대상)·학생 리포트가 씁니다.${R.rules?.updated_at ? ` 마지막 저장 ${ymdhm(R.rules.updated_at)} · ${personName(R.rules.updated_by, R.rules.updated_by_name, app.me.user)}` : " 아직 저장한 적 없음(기본값)."}
     ${ad ? "" : " (보기 전용 — 평가 관리 권한이 없습니다.)"}</div>
   ${mockMaxCard(app, ad)}
   ${termMockCard(app, ad)}</div>`;

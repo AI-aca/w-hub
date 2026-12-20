@@ -161,7 +161,7 @@ interface LogRow {
   before_ko: string; after_ko: string; can_undo: boolean;
 }
 const SCREEN_KO: Record<LogScreen, string> = { timetable: "시간표", plan: "진도", roster: "학생·반편성", setup: "과정·반 설정", rules: "평가·경보 기준",
-  weekly: "주간 기록", dash: "평가 대시보드", report: "학생 리포트" };
+  weekly: "주간 기록", dash: "평가 › 반 명단", report: "학생 리포트" };
 const SERVER_SCREEN: Record<LogScreen, string> = { timetable: "timetable", plan: "plan", roster: "roster", setup: "setup", rules: "rules", weekly: "input", dash: "dash", report: "report" };
 const NOTE_UNDO = "최근 100건. 되돌리기는 그 칸의 가장 최근 기록부터 됩니다. 되돌린 것도 기록에 남고 다시 되돌릴 수 있습니다.";
 const NOTE_VIEW = "최근 100건. 이 화면의 기록은 보기만 합니다(되돌리기는 성적·진도·반편성 칸만 됩니다).";
