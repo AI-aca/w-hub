@@ -6,6 +6,9 @@
   "naesin/input": "넣는",
   "naesin/stats": "보기 전용 목록",
   "class/0/dash": "보기 전용 목록",
-  "class/0/care": "목록"
+  "class/0/care": "목록",
+  "class/0/overview": "보기 전용 목록",
+  "class/0/calendar": "보기 전용 목록",
+  "class/0/byteacher": "보기 전용 목록"
  }
 }
