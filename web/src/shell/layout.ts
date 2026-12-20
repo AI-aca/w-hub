@@ -79,7 +79,7 @@ if (typeof document !== "undefined") {
 /* 작업공간 바꾸기 접기(총괄 결정, 검수 Rv164 뒤): 768 이상에서 위 띠 메뉴가 다 들어가지 않으면 작업공간 칸을 단추 하나(지금 이름 + ▾ → 목록, 공용 pick_menu)로 접는다.
    메뉴는 줄이지 않는다. 넓어서 펼쳐도 들어가면 다시 펼친다(펼친 넓이는 접기 전에 잰 값). 767 아래(메뉴가 둘째 줄)는 그대로. 그린 뒤·넓이가 바뀔 때·글꼴을 받은 뒤 잰다 */
 const wideMq = typeof matchMedia === "function" ? matchMedia("(min-width:768px)") : null;
-let wsFull = 0;
+let wsFull = 0, logoFull = 0; // 접기 전에 잰 작업공간 칸·로고 넓이(접히면 로고 글자도 숨김 — frame.css .ws-fold .logo)
 function fitWs(): void {
   const top = document.querySelector<HTMLElement>("header.top");
   if (!top) return;
@@ -92,11 +92,11 @@ function fitWs(): void {
   const kids = [...list.children].filter((k) => (k as HTMLElement).offsetParent !== null);
   const used = kids.length ? Math.max(...kids.map((k) => k.getBoundingClientRect().right)) + list.scrollLeft - m.left + parseFloat(getComputedStyle(list).paddingRight) : 0;
   const over = list.scrollWidth > list.clientWidth + 1 || used > list.clientWidth + 1;
-  if (!top.classList.contains("ws-fold")) { if (over) { wsFull = full.offsetWidth; top.classList.add("ws-fold"); } return; }
+  if (!top.classList.contains("ws-fold")) { if (over) { wsFull = full.offsetWidth; logoFull = top.querySelector<HTMLElement>(":scope > .logo")?.offsetWidth ?? 0; top.classList.add("ws-fold"); } return; }
   const fold = top.querySelector<HTMLElement>(":scope > .ws-pick, :scope > .chip.wsname");
   const adm = menu.querySelector<HTMLElement>(":scope > .madm");
   const free = menu.clientWidth - Math.max(used, list.offsetWidth) - (adm?.offsetWidth ?? 0);
-  if (!over && free - 4 >= wsFull - (fold?.offsetWidth ?? 0)) top.classList.remove("ws-fold");
+  if (!over && free - 4 >= wsFull - (fold?.offsetWidth ?? 0) + Math.max(0, logoFull - (top.querySelector<HTMLElement>(":scope > .logo")?.offsetWidth ?? 0))) top.classList.remove("ws-fold");
 }
 let fitQueued = false;
 const queueFit = () => { if (fitQueued) return; fitQueued = true; requestAnimationFrame(() => { fitQueued = false; fitWs(); }); };

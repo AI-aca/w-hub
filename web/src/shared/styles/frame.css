@@ -10,6 +10,8 @@
 .top .logo{color:var(--head);font-size:var(--fs-l);gap:var(--sp-2);letter-spacing:-.2px}
 /* 1099 아래는 로고 'W' 표시만(app.css 좁은 화면 규칙) — 위 줄이 그 규칙을 덮어 768 에서 'W-HUB' 글자가 메뉴 자리를 먹고 '실전특강'이 밀려 숨었다(CI run 50608886546 top_narrow·guide) */
 @media (max-width:1099px){.top .logo{font-size:0;gap:0}}
+/* 1399 아래에서 위 띠가 모자라 작업공간 칸이 접힐 때(layout.ts fitWs → .ws-fold)도 같게 — 리눅스 글꼴(CI) 1100 · 작업공간 12글자 · 계정 14글자에서 '실전특강'이 밀려 숨었다(CI run 50633008045 guide 560) */
+@media (max-width:1399px){.top.ws-fold .logo{font-size:0;gap:0}}
 .top .logo img.brand-top{max-height:32px}
 .top .logo i{background:var(--brand);color:var(--panel)}
 .top .menu a{color:var(--ink2)}
