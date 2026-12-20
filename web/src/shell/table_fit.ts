@@ -1,7 +1,7 @@
 // 목록 표 남는 폭 나눔(항목 117 F — 표 오른쪽 빈 폭을 한쪽에 모으지 않음): 넓은 화면(768 이상)에서 표 상자 폭이 칸 폭 합보다 넓으면
 //   남는 폭을 모두 칸 양옆 여백으로 고르게 나눈다(오른쪽에 모으지 않음 — 총괄 결정 msg_03985a4c924e 2). 칸 사이 글자 간격(이웃 두 칸 본문 글자 사이)이
 //   좁은 곳부터 1px 씩 채운다(물 채우기 — 칸 사이에만, 표 양 끝 여백은 그대로). 머리 글자가 길어 이미 간격이 넓은 곳은 덜 받고 좁은 곳이 더 받는다. 다 나눈 뒤 간격이 192px 를 넘는 표는 화면 점수표가 "칸이 적은 표"로 잡는다(틀은 막지 않음). 1px 아래 나머지만 tr::after 에 남는다.
-//   긴 글 칸(data-wrap)이 있는 표·종이(인쇄 꼴) 표·좁은 화면은 그대로. layout.ts markMore 가 표 상자(.tbox)를 볼 때마다(그린 뒤 · 크기가 바뀔 때) 부른다.
+//   긴 글 칸(data-wrap)이 있는 표·종이(인쇄 꼴) 표는 그대로. 좁은 화면(767 아래)은 표가 상자 안에 들 때만 나눈다(넘치면 옆으로 굴림 — 그대로). layout.ts markMore 가 표 상자(.tbox)를 볼 때마다(그린 뒤 · 크기가 바뀔 때) 부른다.
 const ROWS = 60;
 const wide = typeof matchMedia === "function" ? matchMedia("(min-width:768px)") : null;
 
@@ -28,11 +28,13 @@ export function fitTables(box: HTMLElement): void {
     const n = head.cells.length;
     const rows = [...t.rows].filter((r) => r.cells.length === n);
     for (const r of rows) for (const c of r.cells) { c.style.paddingLeft = ""; c.style.paddingRight = ""; }
-    if (!wide?.matches || t.querySelector("td[data-wrap]")) continue;
+    if (t.querySelector("td[data-wrap]")) continue;
+    const over = t.getBoundingClientRect().width > box.clientWidth + 1;
+    if (!wide?.matches && over) continue;
     // 칸이 많아 표가 상자보다 넓으면(넓은 화면에서 본문 밖으로 나감 — CI 화면 흠 '표_카드밖') 칸 양옆 여백을 24 → 12px 로 줄여 상자 안에 넣는다
     //   (줄인 뒤 남는 폭은 아래 물 채우기로 칸 사이에 다시 나눔 — 오른쪽 빈 칸이 생기지 않게)
-    const base = t.getBoundingClientRect().width > box.clientWidth + 1 ? "var(--sp-3)" : "var(--sp-5)";
-    if (base !== "var(--sp-5)") for (const r of rows) for (const c of r.cells) { c.style.paddingLeft = base; c.style.paddingRight = base; }
+    const base = !wide?.matches ? getComputedStyle(head.cells[0]).paddingLeft : over ? "var(--sp-3)" : "var(--sp-5)";
+    if (base === "var(--sp-3)") for (const r of rows) for (const c of r.cells) { c.style.paddingLeft = base; c.style.paddingRight = base; }
     const body = rows.filter((r) => r.parentElement?.tagName === "TBODY").slice(0, ROWS);
     const lo: number[] = [], hi: number[] = [];
     for (let i = 0; i < n; i++) {
