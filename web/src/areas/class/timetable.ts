@@ -42,7 +42,7 @@ function cellView(c: Cell | undefined, nth = 0): TemplateResult {
 /** 칸을 누르면 하는 일(고치기 창)이 있는 칸: 칸 전체가 단추 하나(눌리는 것은 단추 — 손가락 커서만 있는 칸 없음) */
 //   단추 글자색은 늘 같게(지난 회차 줄의 흐린 글자는 단추 안 글에만 — 단추 모양이 줄마다 갈리지 않게)
 const cellBtn = (label: string, on: () => void, body: TemplateResult | string, past = false) => html`<button type="button" class="ttb" aria-label=${label} @click=${on}
-  style="background:none;border:0;padding:0;margin:0;width:100%;min-height:var(--row);font:inherit;color:var(--ink);cursor:pointer;text-align:center"><span style=${past ? "color:var(--mute)" : ""}>${body}</span></button>`;
+  style="background:none;border:0;padding:0;margin:0;width:100%;font:inherit;color:var(--ink);cursor:pointer;text-align:center"><span style=${past ? "color:var(--mute)" : ""}>${body}</span></button>`;
 
 type Row = Slot | Session;
 type Field = "subject_id" | "staff_id" | "note";
@@ -189,7 +189,7 @@ export function summaryMain(app: App): TemplateResult {
   return html`${head({ cond, title: "시간표", save: saveView(app, "timetable"),
     primary: ed ? html`<button class="btn pri" @click=${() => editSlot(app, null)}>+ 시간대 추가</button>` : undefined,
     actions: html`${ed ? batchBtn(app) : nothing}${logBtn(app)}` })}
-  <div class="content">${batchWhy(app, "summary")}${slots.length ? html`<div class="gridwrap tbox"><table class="g tt">
+  <div class="content">${batchWhy(app, "summary")}${slots.length ? html`<div class="gridwrap tbox"><table class="g tt" style="width:100%">
     <thead><tr><th class="fx" style="left:0;min-width:110px">요일·시간</th>${cls.map((c) => html`<th style="min-width:130px">${c.name}</th>`)}</tr></thead>
     <tbody>${slots.map((s) => { const when = `${WD[s.weekday]}요일 ${s.start_t}~${s.end_t}${mins(s.start_t, s.end_t) ? ` (${mins(s.start_t, s.end_t)}분)` : ""}`;
       const whenV = html`<span class=${`nw wd${s.weekday}`}>${when}</span>`;
@@ -319,7 +319,8 @@ export function teacherMain(app: App, want?: string): TemplateResult {
   const today = new Date().toISOString().slice(0, 10);
   // 내 수업 줄: 회차 × 반(같은 회차에 두 반을 맡으면 두 줄)
   const mineRows = ss.flatMap((s, i) => cls.flatMap((c) => { const x = s.cells.find((y) => y.class_id === c.id && y.staff_id === sid); return x ? [{ s, no: i + 1, c, x }] : []; }));
-  const total = mineRows.reduce((a, r) => a + mins(r.s.start_t, r.s.end_t), 0);
+  // 맡은 시간: 회차마다 한 번(같은 시간에 두 반을 맡아도 그 시간은 한 번)
+  const total = [...new Map(mineRows.map((r) => [r.s.id, r.s])).values()].reduce((a, s) => a + mins(s.start_t, s.end_t), 0);
   const left = new Set(mineRows.filter((r) => r.s.on_date >= today).map((r) => r.s.id)).size;
   const phone = typeof matchMedia === "function" && matchMedia("(max-width:767px)").matches;
   type R = (typeof mineRows)[number];
