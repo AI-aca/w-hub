@@ -91,8 +91,8 @@ export function detailMain(app: App): TemplateResult {
         archived: s.status === "archived",
       })
       : html`${d.adm_regs ? foreignRegCard(app, s, d.adm_regs, { busy: S.trackBusy, setBusy: (b) => { S.trackBusy = b; app.redraw(); }, reload: () => { void loadList(app); void loadDetail(app, s.id); } }) : nothing}${yearsCard(years)}`;
-    // 학생 정보 카드([정보 고치기])가 먼저 — 390 첫 화면에 바로 보이게(둘러보기 S5). 구분 카드는 그 아래
-    body = html`${infoCard(app, s)}${tracks}`;
+    // 넓은 화면은 학생 정보 | 구분 두 칸(총괄 판정 msg_b45fa9211ba9 — 오른쪽 절반이 비던 것), 1099 아래는 학생 정보가 먼저 위(390 첫 화면 — 둘러보기 S5)
+    body = html`<div class="duo"><div class="duo-col s6">${infoCard(app, s)}</div><div class="duo-col s6">${tracks}</div></div>`;
   }
   const facts = stuFacts(app, s);
   return html`${head({

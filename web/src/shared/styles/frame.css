@@ -152,6 +152,10 @@ table.t td{height:46px;padding:var(--sp-dense) var(--sp-4);border-bottom:1px sol
 /* 칸 사이 세로 선: 모든 표(보기 표 · 입력 표)가 같은 옅은 선 하나(총괄 결정 12-19 — 원장님 '어디는 열 구분선이 있고 어디는 없고') */
 main table.t:not(.rp-t):not(.rp-page table) :is(th,td):not(:last-child){border-right:1px solid var(--line2)}
 table.t :is(th,td).l{text-align:center}
+/* 맞춤 규칙 한 곳(총괄 판정 msg_3b47c89607e6): 머리와 칸은 같은 맞춤, 기본 가운데. 긴 글 칸(공용 표 wrap)만 머리도 칸도 왼쪽(th.w) */
+table.t th.w{text-align:left}
+table.g td,table.g td:is(.sum,.tot){text-align:center}
+table.g :is(th,td).l{text-align:left}
 table.t tbody tr:last-child td{border-bottom:0}
 main table.t:not(.rp-t):not(.rp-page table){width:100%}
 main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) :is(th,td){width:1%;white-space:nowrap}
@@ -330,6 +334,7 @@ dialog .dh h2{word-break:keep-all;overflow-wrap:break-word}
 @media (max-width:1099px){.duo{grid-template-columns:minmax(0,1fr)} .duo>.duo-col{grid-column:auto}}
 /* 학생 한 명 화면 카드 폭(학생 정보 · 구분 · 연도 · 외고·국제고 입시) — 화면마다 적던 820px 를 한 곳에 */
 .stu-card{max-width:820px;margin-bottom:var(--sp-3)}
+.duo .stu-card{max-width:none} /* 학생 정보 탭 두 칸(학생 정보 | 구분) 안에서는 칸 폭대로 */
 /* 설명 풍선(shared/ui/qtip.ts): 글자 [설명] 을 누르면 바로 아래에 뜬다. 긴 안내 문장은 화면에 늘어놓지 않고 여기에 */
 .qtip{position:relative;display:inline-block;vertical-align:middle}
 .qtip>summary{list-style:none;cursor:pointer;color:var(--info);font-size:var(--fs-s);font-weight:600;line-height:1.45}

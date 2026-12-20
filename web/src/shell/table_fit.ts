@@ -62,8 +62,10 @@ export function fitTables(box: HTMLElement): void {
       e[k]++;
     }
     if (!e.some(Boolean)) continue;
+    // 칸 하나가 받은 폭(왼쪽 사이 반 + 오른쪽 사이 반)은 그 칸 양옆에 똑같이 — 글자가 칸 가운데(머리와 같은 가운데)에 온다.
+    //   한쪽에만 주면 첫 칸 글자는 표 왼쪽 끝, 끝 칸 글자는 오른쪽 끝에 붙어 보임(총괄 판정 msg_3b47c89607e6 학생 목록)
     for (const r of rows) for (let x = 0; x < n; x++) {
-      const c = r.cells[x], L = x > 0 ? Math.ceil(e[x] / 2) : 0, R = x < n - 1 ? Math.floor(e[x + 1] / 2) : 0;
+      const c = r.cells[x], w = (x > 0 ? Math.ceil(e[x] / 2) : 0) + (x < n - 1 ? Math.floor(e[x + 1] / 2) : 0), L = Math.floor(w / 2), R = w - L;
       c.style.paddingLeft = `calc(${base} + ${L}px)`; c.style.paddingRight = `calc(${base} + ${R}px)`;
     }
   }
