@@ -153,6 +153,8 @@ table.t :is(th,td).l{text-align:center}
 table.t tbody tr:last-child td{border-bottom:0}
 main table.t:not(.rp-t):not(.rp-page table){width:100%}
 main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) :is(th,td){width:1%;white-space:nowrap}
+/* 넓은 표 상자(칸이 많은 표 — 총괄 msg_fb82cc9f1e7b): .tbox 에 .tbox-wide 를 붙이면 1599 아래에서 표 상자가 옆으로 밀리고, 1600 이상은 보통 상자처럼 밀지 않아 표 머리가 붙는다. 표시 없는 상자는 그대로(1099 아래만 밀림) */
+@media screen and (max-width:1599px){.tbox.tbox-wide{overflow-x:auto;max-width:100%}}
 main table.t.fit-wrap:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) :is(th,td){white-space:normal;word-break:keep-all} /* 여백을 줄여도 상자보다 넓은 표만(table_fit.ts) — 낱말 단위로 줄바꿈해 카드 안에 */
 main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) tr::after{content:"";display:table-cell;border-bottom:1px solid var(--line2)}
 main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) thead tr::after{border-bottom-color:var(--line);position:sticky;top:0;background:var(--th-plain)} /* 머리 줄 끝 빈 칸도 머리 칸과 같이 붙음(안 붙으면 굴릴 때 그 자리로 표 줄이 보임 — 총괄 판정 075838 2 오른쪽 위 흰 조각) */

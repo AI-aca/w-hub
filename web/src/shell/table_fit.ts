@@ -4,6 +4,7 @@
 //   긴 글 칸(data-wrap)이 있는 표·종이(인쇄 꼴) 표는 그대로. 좁은 화면(767 아래)은 표가 상자 안에 들 때만 나눈다(넘치면 옆으로 굴림 — 그대로). layout.ts markMore 가 표 상자(.tbox)를 볼 때마다(그린 뒤 · 크기가 바뀔 때) 부른다.
 const ROWS = 60;
 const wide = typeof matchMedia === "function" ? matchMedia("(min-width:768px)") : null;
+const wide1600 = typeof matchMedia === "function" ? matchMedia("(min-width:1600px)") : null;
 
 /** 칸 안 글자들이 그려진 왼쪽·오른쪽 끝(글자 마디의 사각형을 합침). 글자가 없으면 고르기 · 넣는 칸 · 단추 · 그림의 끝 */
 function textSpan(c: Element): [number, number] | null {
@@ -37,7 +38,9 @@ export function fitTables(box: HTMLElement): void {
     const base = !wide?.matches ? getComputedStyle(head.cells[0]).paddingLeft : over ? "var(--sp-3)" : "var(--sp-5)";
     if (base === "var(--sp-3)") for (const r of rows) for (const c of r.cells) { c.style.paddingLeft = base; c.style.paddingRight = base; }
     // 여백을 줄여도 넓은 화면에서 상자보다 넓으면 칸 글자를 낱말 단위로 줄바꿈하게 한다(frame.css .fit-wrap — 카드 밖으로 나가지 않게, CI 화면 흠 '표_카드밖' 둘째)
-    if (wide?.matches && base === "var(--sp-3)" && t.getBoundingClientRect().width > box.clientWidth + 1) t.classList.add("fit-wrap");
+    //   넓은 표 상자(.tbox-wide)는 1599 아래에서 옆으로 밀리므로 줄바꿈하지 않는다(1600 이상에서 넘칠 때만)
+    const rolls = box.classList.contains("tbox-wide") && !wide1600?.matches;
+    if (wide?.matches && !rolls && base === "var(--sp-3)" && t.getBoundingClientRect().width > box.clientWidth + 1) t.classList.add("fit-wrap");
     const body = rows.filter((r) => r.parentElement?.tagName === "TBODY").slice(0, ROWS);
     const lo: number[] = [], hi: number[] = [];
     for (let i = 0; i < n; i++) {
