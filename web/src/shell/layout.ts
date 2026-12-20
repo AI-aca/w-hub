@@ -385,7 +385,7 @@ function tabRow(tabs: Tab[], on: string | undefined): TemplateResult[] {
   return out;
 }
 export function head(o: { crumb?: string | TemplateResult; title: string | TemplateResult; chips?: TemplateResult; actions?: TemplateResult; primary?: TemplateResult;
-  save?: TemplateResult | typeof nothing; cond?: TemplateResult; tabs?: Tab[]; tab?: string; center?: TemplateResult }): TemplateResult {
+  save?: TemplateResult | typeof nothing; cond?: TemplateResult; tabs?: Tab[]; tab?: string; center?: TemplateResult; tabEnd?: TemplateResult }): TemplateResult { // tabEnd = 탭 줄 오른쪽 끝(그 탭에만 쓰는 고르기 — 모의고사 시험 둘 합계의 견줄 시험, 총괄 msg_51e70bd50811)
   const tabs = (o.tabs ?? []).filter((t) => !t.off);
   // 센터 표시: 직접 준 것, 없으면 이 머리의 조건 줄(condBar)이 넘긴 것. 한 번 쓰면 비운다(다른 화면으로 새지 않게)
   const center = o.center ?? (o.cond ? headCenter : undefined);
@@ -394,6 +394,6 @@ export function head(o: { crumb?: string | TemplateResult; title: string | Templ
     ${fromNav("crumb", o.crumb)}
     <div class="hrow"><h1 class="title">${fromNav("title", o.title)}</h1>${center ?? nothing}${o.chips ? html`<div class="hchips">${o.chips}</div>` : nothing}<div class="sp"></div>${o.save && o.save !== nothing ? html`<span class="hsave">${o.save}</span>` : nothing}${o.actions ? html`<div class="hacts" role="group" aria-label="화면 단추">${o.actions}</div>` : nothing}${o.primary ?? nothing}</div>
     ${o.cond ?? nothing}
-    ${tabs.length ? html`<div class="tabs" role="tablist" ${keepOn(o.tab)}>${tabRow(tabs, o.tab)}</div>` : nothing}
+    ${tabs.length ? (o.tabEnd ? html`<div class="tabrow"><div class="tabs" role="tablist" ${keepOn(o.tab)}>${tabRow(tabs, o.tab)}</div><div class="tabend">${o.tabEnd}</div></div>` : html`<div class="tabs" role="tablist" ${keepOn(o.tab)}>${tabRow(tabs, o.tab)}</div>`) : nothing}
   </div>`;
 }

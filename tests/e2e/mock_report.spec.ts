@@ -353,6 +353,22 @@ test("종합성적 › 시험 둘 합계: 1차 + 2차 합계 석차 · 변화 ·
   await expect(page).not.toHaveURL(/[?&]w=sum/);
 });
 
+// 원장 계정 1707 · 1440 사진(총괄 msg_51e70bd50811): 견줄 시험은 탭 줄 오른쪽 끝, 숫자 카드 값은 한 줄
+test("종합성적 › 시험 둘 합계: 원장 1707 · 1440 — 견줄 시험은 탭 줄 오른쪽 끝 · 숫자 카드 값 한 줄 + 캡처", async ({ page }) => {
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr", "원장");
+  for (const w of [1707, 1440]) {
+    await page.setViewportSize({ width: w, height: 1000 });
+    await page.goto(`/#/weiz/mock/${S.e2}/total?w=sum`);
+    await expect(page.locator("table[aria-label=\"시험 둘 합계\"]")).toBeVisible();
+    await expect(page.locator(".head .tabend").getByLabel("견줄 시험", { exact: true })).toBeVisible();
+    for (const v of await page.locator(".kpis .kpi .v").all()) expect((await v.boundingBox())!.height, `숫자 카드 값 한 줄(${w})`).toBeLessThan(60);
+    await shot(page, `56b_모의_시험둘합계_원장_${w}`);
+  }
+  await page.setViewportSize({ width: 1360, height: 860 });
+});
+
 test("시험 목록·가져오기: 내보낸 엑셀로 새 차수 가져오기 → 덮어쓰기(바뀐 칸 1) → 만점 초과 파일은 실행 막힘, 입력 계정은 가져오기 없음 + 캡처", async ({ page, request }) => {
   test.setTimeout(120_000);
   await prepare(page);

@@ -10,7 +10,7 @@ import { type Cell, downloadXlsx, numFmt } from "../../shared/core/xlsx";
 import { errMsg } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
-import { cf, type Tab } from "../../shell/layout";
+import type { Tab } from "../../shell/layout";
 import { setQ } from "./cond";
 import { nameLink } from "./results";
 import { isPast, labelOf, M, qOf, type Sheet, shown, toCalc } from "./state";
@@ -31,11 +31,11 @@ export function pairTabs(app: App, id: number): { tabs: Tab[]; on: string } {
   const to = (sum: boolean) => withQ(href(app.ws, "mock", String(id), "total"), { ...qOf(), w: sum ? "sum" : "", b: sum && M.pairId ? M.pairId : "" });
   return { on: M.pair ? "sum" : "one", tabs: [{ key: "one", label: "이 시험", href: to(false) }, { key: "sum", label: "시험 둘 합계", href: to(true) }] };
 }
-/** 조건 줄 끝: 견줄 시험 고르기(합계 보기일 때만) */
+/** 탭 줄 오른쪽 끝: 견줄 시험 고르기(합계 보기일 때만 — 조건 줄 고르기 다섯이 한 줄에 못 들어가 글이 잘리던 것, 총괄 msg_51e70bd50811) */
 export function pairCond(app: App, s: Sheet): TemplateResult {
   const o = others(s), cur = partnerOf(s);
-  return cf(html`<select class="sel" aria-label="견줄 시험" ?disabled=${!o.length} @change=${(e: Event) => setQ(app, () => { M.pairId = Number((e.target as HTMLSelectElement).value); })}>
-    ${o.length ? o.map((e) => html`<option value=${String(e.id)} ?selected=${e.id === cur}>${e.round}차 · ${e.title}</option>`) : html`<option>없음</option>`}</select>`, "견줄 시험");
+  return html`<span class="note" aria-hidden="true">견줄 시험</span><select class="sel" aria-label="견줄 시험" ?disabled=${!o.length} @change=${(e: Event) => setQ(app, () => { M.pairId = Number((e.target as HTMLSelectElement).value); })}>
+    ${o.length ? o.map((e) => html`<option value=${String(e.id)} ?selected=${e.id === cur}>${e.round}차 · ${e.title}</option>`) : html`<option>없음</option>`}</select>`;
 }
 
 async function load(app: App, key: string, year: number): Promise<void> {

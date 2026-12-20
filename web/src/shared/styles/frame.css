@@ -102,6 +102,10 @@
 .cond-lead .seg button.on{background:transparent;box-shadow:none;color:var(--head);font-weight:700;border-bottom-color:var(--brand)}
 .cond-lead .seg button:hover:not(.on){color:var(--ink)}
 .head .tabs{margin-top:var(--sp-4);border-bottom:1px solid var(--line)}
+/* 탭 줄 오른쪽 끝 고르기(head tabEnd — 모의고사 시험 둘 합계의 견줄 시험, 총괄 msg_51e70bd50811): 탭과 한 줄, 밑줄은 줄 전체. 좁으면 탭 아래 줄로 */
+.head .tabrow{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--sp-2) var(--sp-3);margin-top:var(--sp-4);border-bottom:1px solid var(--line)}
+.head .tabrow>.tabs{flex:1 1 auto;min-width:0;margin-top:0;border-bottom:0}
+.head .tabend{flex:none;display:flex;align-items:center;gap:var(--sp-2);padding-bottom:var(--sp-1)} .head .tabend select.sel{width:auto}
 @media (max-width:767px){
   .head{padding:var(--sp-3) var(--sp-4) 0}
   .cond{margin-top:var(--sp-3);background:transparent;border:0;border-radius:0;padding:0}

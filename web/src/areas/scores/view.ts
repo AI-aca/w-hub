@@ -100,7 +100,7 @@ export function mockView(app: App): View {
   const label = TABS.find((t) => t.key === tab)!.label;
   const rc = tab === "report" && s ? reportCond(app, s) : null, tc = tab === "trend" ? trendCond(app) : null;
   const cond = tab === "manage" ? undefined : tab === "trend" ? mockCond(app, { tab, id, centers: tc!.centers, extra: tc!.extra, stuLabel: tc!.label })
-    : mockCond(app, { tab, id, centers, past, extra: rc?.extra ?? (tab === "total" && M.pair && s ? pairCond(app, s) : undefined), stuLabel: rc?.label });
+    : mockCond(app, { tab, id, centers, past, extra: rc?.extra, stuLabel: rc?.label });
   const tt: { tabs: Tab[]; on: string } | undefined = tab === "input" && s ? inputTabs(app) : tab === "trend" ? trendTabs(app) : tab === "total" && s ? pairTabs(app, id) : undefined;
   const examChips = tab !== "trend" && tab !== "manage";
   const date = s ? s.exam.date : ex.date, inTotal = s ? s.exam.in_mock_total : ex.in_mock_total; // 칸 저장 직후에도 맞게(시험 한 장이 목록보다 새것)
@@ -114,7 +114,7 @@ export function mockView(app: App): View {
       primary: tab === "manage" ? makeBtn(app) : tab === "report" && s ? reportPrimary(app, s) : undefined,
       actions: html`${tab === "report" && s ? reportActions(app, s) : nothing}${tab === "input" || tab === "settings" ? logBtn(app, s) : nothing}`,
       save: tab === "input" && s ? mockSave(app) : tab === "settings" && s ? setupSave(app) : undefined,
-      cond, tabs: tt?.tabs, tab: tt?.on,
+      cond, tabs: tt?.tabs, tab: tt?.on, tabEnd: tab === "total" && M.pair && s ? pairCond(app, s) : undefined,
     })}${body}`,
   };
   markQ("mock", qOf());
