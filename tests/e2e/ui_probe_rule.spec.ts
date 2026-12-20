@@ -30,3 +30,24 @@ test("표 칸 맞춤: '막대 + 숫자' 칸은 막대와 숫자를 한 묶음으
   expect(await alignOf("left")).toBe("left");
   expect(await alignOf("right")).toBe("right");
 });
+
+test("표 빈 폭: 오른쪽 빈 폭에서 왼쪽 빈 폭을 뺀 값(한쪽으로 몰린 폭)으로 잼 — 양쪽이 같으면 0(총괄 msg_c5db2d230566 1)", async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 800 });
+  const blankOf = async (style: string) => {
+    await page.setContent(`<!doctype html><html><head><style>td,th{text-align:center}</style></head><body style="margin:0;font:14px sans-serif"><main><div class="tbox" style="width:1000px"><table style="${style}"><thead><tr><th>가</th><th>나</th></tr></thead><tbody><tr><td>가나다</td><td>라마바</td></tr></tbody></table></div></main></body></html>`);
+    const p = await page.evaluate(uiProbe) as { tables: { blankRight: number }[] };
+    return p.tables[0].blankRight;
+  };
+  expect(await blankOf("margin:0 auto;width:400px")).toBeLessThanOrEqual(1); // 가운데: 양쪽 빈 폭이 같음
+  expect(await blankOf("width:400px")).toBeGreaterThan(50); // 왼쪽에 붙음: 빈 폭이 오른쪽에 몰림
+});
+
+test("표 칸 정보 수: 같은 부모 안에서 바로 붙은 글 마디(\"0\" + \"명\")는 한 덩이 — ' · '로 나눈 것만 둘(총괄 msg_c5db2d230566 2)", async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await page.setContent(`<!doctype html><html><body style="margin:0;font:14px sans-serif"><main><table><thead><tr><th>구간</th><th>인원</th><th>둘</th></tr></thead><tbody><tr><td>가</td><td id="a"></td><td>3명 · 5%</td></tr><tr><td>나</td><td id="b"></td><td>1명 · 2%</td></tr></tbody></table></main></body></html>`);
+  await page.evaluate(() => { for (const id of ["a", "b"]) { const c = document.getElementById(id)!; c.append(document.createComment("?lit$1$"), document.createTextNode("0"), document.createTextNode("명")); } });
+  const p = await page.evaluate(uiProbe) as { tables: { cols: { head: string; two: number }[] }[] };
+  const two = (h: string) => p.tables[0].cols.find((c) => c.head === h)!.two;
+  expect(two("인원")).toBe(0);
+  expect(two("둘")).toBe(2);
+});
