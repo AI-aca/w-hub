@@ -33,6 +33,8 @@ do $$ begin
   end if;
 end $$;
 grant select, insert on admission.interview_history to whub_app;
+-- 0015 의 '스키마 안 모든 표에 읽기·쓰기' 를 다시 돌려도(시험 DB 는 두 번 적용) 이 파일이 그 뒤에 돌아 고치기 · 지우기를 다시 거둔다
+revoke update, delete, truncate on admission.interview_history from whub_app;
 grant usage, select on sequence admission.interview_history_id_seq to whub_app;
 do $$ begin
   if exists (select 1 from pg_roles where rolname = 'anon') then
