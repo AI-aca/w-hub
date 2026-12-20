@@ -153,7 +153,7 @@ test("목록 [예상질문] 칸: 위 탭 [영재학교 | 과학고]마다 그 �
   // 영재학교 탭(처음): 영재학교용 묶음만 · 과학고만 지원한 학생은 없음
   await expect(page.locator(".head .tabs").getByRole("tab", { selected: true })).toHaveText("영재학교");
   // 열람: [질문] 칸은 단추가 없어 '-' · [답변] 칸은 묶음이 있을 때만 [답변 확인](총괄 msg_4dddd61655c8). 어느 기준 묶음인지는 아래 [답변 확인]이 여는 기준으로 본다
-  const ans = (who: string) => row(page, who).locator("td").nth(6);
+  const ans = (who: string) => row(page, who).locator("td").nth(7); // 질문 · 문항 · 답 · 답변 차례(총괄 msg_6c7ae424412a 나)
   await expect(row(page, "가상기준둘다").locator("td").nth(5)).toHaveText("-");
   await expect(ans("가상기준둘다").locator('[data-act="iq-answers"]')).toBeVisible();
   await expect(ans("가상기준영재"), "영재학교용 묶음 없음").toHaveText("-");
@@ -163,12 +163,12 @@ test("목록 [예상질문] 칸: 위 탭 [영재학교 | 과학고]마다 그 �
   await page.locator(".head .tabs").getByRole("tab", { name: "과학고" }).click();
   await expect(ans("가상기준과고").locator('[data-act="iq-answers"]')).toBeVisible();
   await expect(row(page, "가상기준영재")).toHaveCount(0);
-  await row(page, "가상기준둘다").locator("td").nth(6).getByRole("link", { name: "답변 확인" }).click();
+  await ans("가상기준둘다").locator('[data-act="iq-answers"]').click();
   await expect(page).toHaveURL(new RegExp(`/interview/${S.D}/${S.tD}(\\?.*)?$`));
   await expect(basisTabs(page).getByRole("tab", { selected: true })).toContainText("과학고용");
   // 영재학교 탭의 [답변 확인] = 영재학교용(이미 연 학생 — 바로 바뀜)
   await page.goto("/#/weiz/interview?kind=gifted");
-  await row(page, "가상기준둘다").locator("td").nth(6).getByRole("link", { name: "답변 확인" }).click();
+  await ans("가상기준둘다").locator('[data-act="iq-answers"]').click();
   await expect(page).toHaveURL(new RegExp(`/interview/${S.D}/${S.tD}(\\?.*)?$`));
   await expect(basisTabs(page).getByRole("tab", { selected: true })).toContainText("영재학교용");
 });
