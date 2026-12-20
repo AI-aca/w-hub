@@ -66,7 +66,7 @@ test("준비: 입시 영역 켜기(시험 DB 만) · 가상 센터 둘 · 센터
   await call(request, "admMockSlotSave", { day_id: d.id, slot_time: "09:00", interviewer: "나", student_id: S.A1, slot_id: "", ver: 0 }); // 자기 센터 학생
 });
 
-test("센터가 정해진 편집자: 다른 센터 칸은 잠기고 까닭 글이 보임 · 그 날짜 [삭제]는 미리 막힘(까닭 title) · 자기 센터 칸은 바꿈 · 390 너비에서도 까닭 글이 보임", async ({ page }) => {
+test("센터가 정해진 편집자: 다른 센터 칸은 잠기고 까닭 글이 보임 · [날짜 고치기] 창의 [날짜 삭제]는 미리 막힘(까닭 글) · 자기 센터 칸은 바꿈 · 390 너비에서도 까닭 글이 보임", async ({ page }) => {
   await page.setViewportSize({ width: 1360, height: 860 });
   await open(page, "mc-ed@test.kr");
   const other = page.getByLabel(/09:00 가 학생$/), mine = page.getByLabel(/09:00 나 학생$/);
@@ -78,11 +78,14 @@ test("센터가 정해진 편집자: 다른 센터 칸은 잠기고 까닭 글�
   await expect(mine).toBeEnabled();
   await shot(page, "01_다른센터칸_잠김", false);
 
-  // 날짜 [삭제]: 다른 센터 학생 칸이 있으면 단추부터 막고 까닭은 title(누르기 전에 알림 — 권한 2차 점검 보완), 날짜·칸 그대로
+  // 날짜 삭제는 [날짜 고치기] 창 안(날짜 머리에는 단추 하나 — 총괄 msg_d037b7478786 나): 다른 센터 학생 칸이 있으면 [날짜 삭제]부터 막고 까닭은 창 안 글, 날짜·칸 그대로
   const card = page.locator(".content .card").filter({ has: other });
-  const del = card.getByRole("button", { name: "삭제", exact: true });
-  await expect(del).toBeDisabled();
-  await expect(del).toHaveAttribute("title", `이 날짜에 다른 센터 학생이 든 칸이 1개 있어 지울 수 없습니다. ${WHY}`);
+  await expect(card.getByRole("button", { name: "삭제", exact: true }), "날짜 머리에 삭제 단추 없음").toHaveCount(0);
+  await card.locator('[data-act="mock-day-edit"]').click();
+  const dd = page.getByRole("dialog");
+  await expect(dd.locator('[data-act="mock-day-delete"]')).toBeDisabled();
+  await expect(dd).toContainText(`이 날짜에 다른 센터 학생이 든 칸이 1개 있어 날짜를 삭제할 수 없습니다. ${WHY}`);
+  await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog"), "묻지 않고 막음").toHaveCount(0);
   expect((await db`select count(*)::int as n from admission.mock_interview_days where id = ${S.day}`)[0].n).toBe(1);
   expect((await db`select count(*)::int as n from admission.mock_interview_slots where day_id = ${S.day}`)[0].n).toBe(2);

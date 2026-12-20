@@ -86,7 +86,7 @@ test("탭: 열람은 학생 목록·사용 안내만, 입력은 일괄 업로드
   await page.goto("/#/weiz/record/bulk");
   await expect(page.getByTestId("denied")).toHaveAttribute("data-kind", "perm");
   await expect(page.getByTestId("denied")).toContainText("입력 권한이 있는 선생님만");
-  await expect(page.getByLabel("생기부 일괄 올리기")).toHaveCount(0);
+  await expect(page.getByLabel("생기부 일괄 올리기", { exact: true })).toHaveCount(0);
   await expect(page.getByTestId("denied").getByRole("link", { name: "생기부 목록으로" })).toHaveAttribute("href", "#/weiz/record");
   await clean(page, "일괄 업로드(열람 — 권한 없음)");
   await page.goto("/#/weiz/record/settings");
@@ -117,7 +117,7 @@ test("일괄 업로드(입력): 파일명으로 학생 연결 → 두 명씩 업
     }
     return r.continue();
   });
-  const card = page.getByLabel("생기부 일괄 올리기");
+  const card = page.getByLabel("생기부 일괄 올리기", { exact: true });
   await expect(card).toContainText("학기가 같은 파일끼리만 한 번에 올려 주세요.");
   const pdf = (name: string) => ({ name, mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 가상 " + name) });
   const files = [pdf("[생기부] 가상가 가상중.pdf"), pdf("가상나_2학년.pdf"), pdf("모르는학생.pdf")];
@@ -167,7 +167,7 @@ test("일괄 진단(관리): 두 명 진단 → 한 명 실패해도 다른 한 
   const pri = page.locator(".main .btn.pri");
   await expect(pri).toHaveCount(1);
   await expect(pri).toHaveText("선택한 0명 진단");
-  const up = page.getByLabel("생기부 일괄 올리기");
+  const up = page.getByLabel("생기부 일괄 올리기", { exact: true });
   await up.getByLabel("반영 학기").selectOption("B");
   await up.getByLabel("생기부 PDF 여러 개").setInputFiles([{ name: "[생기부] 가상가 가상중.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 가상") }]);
   await expect(pri).toHaveCount(1);

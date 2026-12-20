@@ -82,7 +82,7 @@ export function asgSettingsTab(app: App): TemplateResult {
     ${A.rows.length ? A.rows.map((r, i) => html`<div class="card" style="box-shadow:none" aria-label=${`${i + 1}번째 공통과제`}><div class="cb" style="display:grid;gap:6px">
       <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
         <input style="flex:1;min-width:160px" maxlength="40" aria-label=${`${i + 1}번째 과제 이름`} placeholder="과제 이름(예: 공통과제 1)" ?readonly=${A.busy || !wide} .value=${live(r.label)} @input=${(e: Event) => { r.label = (e.target as HTMLInputElement).value; set(); }}>
-        ${wide ? html`<button class="btn sm" aria-label=${`${i + 1}번째 과제 위로`} ?disabled=${i === 0 || A.busy} @click=${() => { A.rows.splice(i - 1, 0, ...A.rows.splice(i, 1)); set(); }}>↑</button>
+        ${wide ? html`<button class="btn sm" aria-label=${`${i + 1}번째 과제 위로`} ?disabled=${i === 0 || A.busy} @click=${() => { A.rows.splice(i - 1, 0, ...A.rows.splice(i, 1)); set(); }}>위로</button>
         <button class="btn sm bad" aria-label=${`${i + 1}번째 과제 삭제`} ?disabled=${A.busy} @click=${() => { A.rows.splice(i, 1); set(); }}>삭제</button>` : nothing}</div>
       <textarea ${grow()} class="adm-ta" aria-label=${`${i + 1}번째 과제 내용`} maxlength=${A.data!.content_max} ?readonly=${A.busy || !wide} .value=${live(r.content)} @input=${(e: Event) => { r.content = (e.target as HTMLTextAreaElement).value; set(); }}></textarea>
     </div></div>`) : html`<div class="empty">${A.year}학년도 입시 공통과제가 없습니다(학생 화면에는 '미생성'). 아래 [+ 1과제]로 더하세요.</div>`}

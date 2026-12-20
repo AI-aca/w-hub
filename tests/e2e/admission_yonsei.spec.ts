@@ -169,13 +169,13 @@ test("입시 목록(입력): 센터 거르기·센터 칸 없음 · 학급 거�
   await expect(page.locator(".head").getByRole("button", { name: "공통면접질문" }), "공통면접질문 단추는 면접 목록에만").toHaveCount(0);
   await widths(page, "생기부", "02_생기부");
   await view(page, "면접");
-  await expect.poll(() => heads(page).allInnerTexts()).toEqual(expect.arrayContaining(["학급", "담당 강사", "공통과제"]));
+  await expect.poll(() => heads(page).allInnerTexts()).toEqual(expect.arrayContaining(["학급", "담당 강사", "공통과제 답", "공통과제 보기"]));
   await widths(page, "면접", "03_면접");
   await view(page, "자소서");
   await widths(page, "자소서", "04_자소서");
   // 위 띠 [생기부]·[자소서]·[면접](항목 117): 그 메뉴의 첫 목록 · 제목 = 왼쪽에서 켜진 줄 이름 · 표 보기 줄 없음
   const nav = page.locator("nav[aria-label='입시 화면']");
-  for (const [m, t, h] of [["생기부", "생기부 진단", "생기부 점수"], ["자소서", "자소서", "자소서 상태"], ["면접", "예상질문·답변", "공통과제"]]) {
+  for (const [m, t, h] of [["생기부", "생기부 진단", "생기부 점수"], ["자소서", "자소서", "자소서 상태"], ["면접", "예상질문·답변", "공통과제 답"]]) {
     await view(page, m);
     await expect(page.getByRole("heading", { name: t, exact: true })).toBeVisible();
     await expect(nav.locator("a.on, a[aria-current=page]")).toHaveText(t);

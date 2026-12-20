@@ -102,12 +102,13 @@ export async function loadAsgList(app: App): Promise<void> {
 /** 공통과제 상태 읽기 실패 자리(그 자리에 까닭 + [다시 시도] — 항목 117) */
 export const asgErr = (app: App): TemplateResult | typeof nothing => (AL.err ? failHere(AL.err, () => { AL.err = ""; void loadAsgList(app); }) : nothing);
 const asgOf = (r: Row) => AL.data?.get(r.track_id);
-function asgCell(app: App, r: Row): TemplateResult {
+/** 공통과제 두 칸(한 칸에 한 종류 — 총괄 msg_d037b7478786 마): part "n" = [공통과제 답] 글 '답 2/5'(그 학년도 과제가 없으면 '미생성') · part "go" = [공통과제 보기] [답 보기]만(없으면 '-') */
+function asgCell(app: App, r: Row, part: "n" | "go"): TemplateResult {
   const a = asgOf(r);
-  if (!a) return html`<span class="note">-</span>`;
+  if (!a || (part === "go" && !a.generated)) return html`<span class="note">-</span>`;
   if (!a.generated) return html`<span class="note" title="그 학년도 공통과제가 아직 없습니다(면접 › 공통과제)">미생성</span>`;
-  return one(html`<a class="btn sm" href=${admHref(app.ws, r.student_id, "interview", String(r.track_id))} @click=${(e: Event) => { e.stopPropagation(); if (sameTab(e)) asgOpenFor(r.track_id); }}>답 보기</a>
-    <span class="note">${a.answered}/${a.total}</span>`);
+  if (part === "n") return one(html`<span data-act="asg-count">답 ${a.answered}/${a.total}</span>`);
+  return html`<a class="btn sm" data-act="asg-answers" href=${admHref(app.ws, r.student_id, "interview", String(r.track_id))} @click=${(e: Event) => { e.stopPropagation(); if (sameTab(e)) asgOpenFor(r.track_id); }}>답 보기</a>`;
 }
 /** 예상질문 칸에서 센터·수학/과학 담당을 빼고 학급·담당 1칸·공통과제를 더한다 */
 export function foIqCols(app: App): Col<Row>[] {
@@ -116,7 +117,8 @@ export function foIqCols(app: App): Col<Row>[] {
   return [...base.slice(0, at),
     { key: "cg", label: "학급", value: (r) => r.class_group || "~", cell: classCell },
     { key: "tn", label: "담당 강사", value: (r) => r.teacher_name ?? "", cell: (r) => one(r.teacher_name || html`<span class="note">-</span>`) },
-    { key: "asg", label: "공통과제", value: (r) => (asgOf(r)?.generated ? asgOf(r)!.answered : -1), cell: (r) => asgCell(app, r) },
+    { key: "asg", label: "공통과제 답", value: (r) => (asgOf(r)?.generated ? asgOf(r)!.answered : -1), cell: (r) => asgCell(app, r, "n") },
+    { key: "asgo", label: "공통과제 보기", act: true, value: (r) => (asgOf(r)?.generated ? 1 : 0), cell: (r) => asgCell(app, r, "go") },
     ...base.slice(at)];
 }
 /** [면접] 빠른 거름 칩에 더하는 공통과제 칩(답을 쓴 학생) */
