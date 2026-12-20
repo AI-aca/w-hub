@@ -10,6 +10,7 @@ import { api } from "../../shared/core/api";
 import { clientKey } from "../../shared/core/resend";
 import { busyFlag, errMsg, openDialog, openSheet, savingLeave, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
+import { grow } from "../../shared/ui/textbox";
 import { type Col, table, type TableState } from "../../shared/ui/table";
 import { type App, can } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
@@ -61,11 +62,11 @@ function ready(app: App, hd: TemplateResult): TemplateResult | null {
 export function incidentsMain(app: App): TemplateResult {
   const ed = can(app, "class", "editor");
   const f = N.inc;
-  const sel = (label: string, cur: string, opts: [string, string][], on: (v: string) => void) => cf(html`<select class="sel" aria-label=${label}
-    @change=${(e: Event) => { on((e.target as HTMLSelectElement).value); app.redraw(); }}>${opts.map(([v, l]) => html`<option value=${v} ?selected=${v === cur}>${l}</option>`)}</select>`);
-  const body = html`${sel("상태", f.st, [["all", "모든 상태"], ["open", "확인 전"]], (v) => { f.st = v as typeof f.st; })}
+  const sel = (label: string, cur: string, opts: [string, string][], on: (v: string) => void) => html`<select class="sel" style="flex:none;width:auto" aria-label=${label}
+    @change=${(e: Event) => { on((e.target as HTMLSelectElement).value); app.redraw(); }}>${opts.map(([v, l]) => html`<option value=${v} ?selected=${v === cur}>${l}</option>`)}</select>`;
+  const body = cf(html`${sel("상태", f.st, [["all", "모든 상태"], ["open", "확인 전"]], (v) => { f.st = v as typeof f.st; })}
     ${sel("중요도", f.lv, [["all", "모든 중요도"], ["urgent", "긴급만"]], (v) => { f.lv = v as typeof f.lv; })}
-    ${sel("반", String(f.cls), [["0", "모든 반"], ...classes().map((c): [string, string] => [String(c.id), c.name])], (v) => { f.cls = Number(v); })}`;
+    ${sel("반", String(f.cls), [["0", "모든 반"], ...classes().map((c): [string, string] => [String(c.id), c.name])], (v) => { f.cls = Number(v); })}`);
   const summary = [f.st === "open" ? "확인 전" : "", f.lv === "urgent" ? "긴급" : "", f.cls ? className(f.cls) : ""].filter(Boolean).join(" · ") || "모든 기록";
   const hd = head({ cond: classCond(app, { summary, lead: viewTabs(app, "notes", "incidents"), body }), title: "보고·요청",
     primary: ed ? html`<button class="btn pri" @click=${() => editIncident(app, null)}>+ 보고 쓰기</button>` : undefined });
@@ -83,7 +84,7 @@ export function incidentsMain(app: App): TemplateResult {
     { key: "body", label: "내용", wrap: true, left: true, value: (i) => i.body },
     { key: "by", label: "쓴 사람", fit: true, value: (i) => i.by || dash },
     { key: "st", label: "상태", fit: true, value: (i) => (i.checked_at ? "확인함" : "확인 전"),
-      cell: (i) => html`<span class="nw" title=${i.checked_at ? `확인: ${i.checked_name || "-"}` : ""}>${i.checked_at ? "확인함" : "확인 전"}</span>` },
+      cell: (i) => html`<span class=${i.checked_at ? "chip ok" : "chip warn"} title=${i.checked_at ? `확인: ${i.checked_name || "-"}` : ""}>${i.checked_at ? "확인함" : "확인 전"}</span>` },
     { key: "check", label: "확인", act: true, value: () => "", cell: (i) => d.admin && !i.checked_at
       ? html`<button class="btn sm" aria-label=${`${i.on_date} ${i.kind} 확인`} @click=${() => check(app, i)}>확인</button>` : dash },
     { key: "edit", label: "고치기", act: true, value: () => "", cell: (i) => i.mine && ed
@@ -111,14 +112,14 @@ function editIncident(app: App, i: Inc | null): void {
     const studs = (S.roster ?? []).filter((r) => r.status !== "left" && (!f.class_id || r.class_id === f.class_id));
     const opt = (v: string, l: string, cur: string) => html`<option value=${v} ?selected=${v === cur}>${l}</option>`;
     return html`<div class="db"><div class="form">
-      <label class="fld"><span>날짜</span><input type="date" .value=${f.on_date} @input=${(e: Event) => { f.on_date = (e.target as HTMLInputElement).value; }}></label>
+      <label class="fld"><span>날짜</span><input type="date" .value=${live(f.on_date)} @input=${(e: Event) => { f.on_date = (e.target as HTMLInputElement).value; }}></label>
       <label class="fld"><span>분류</span><select .value=${live(f.kind)} @change=${(e: Event) => { f.kind = (e.target as HTMLSelectElement).value; }}>${INCIDENT_KINDS.map((k) => opt(k, k, f.kind))}</select></label>
       <label class="fld"><span>중요도</span><select .value=${live(f.level)} @change=${(e: Event) => { f.level = (e.target as HTMLSelectElement).value; }}>${Object.entries(LEVEL_KO).map(([v, l]) => opt(v, l, f.level))}</select></label>
       <label class="fld"><span>반</span><select .value=${live(String(f.class_id))} @change=${(e: Event) => { f.class_id = Number((e.target as HTMLSelectElement).value); f.student_id = ""; redraw(); }}>
         ${opt("0", "반 전체 · 해당 없음", String(f.class_id))}${classes().map((c) => opt(String(c.id), c.name, String(f.class_id)))}</select></label>
       <label class="fld"><span>학생</span><select .value=${live(f.student_id)} @change=${(e: Event) => { f.student_id = (e.target as HTMLSelectElement).value; }}>
         ${opt("", "해당 학생 없음", f.student_id)}${studs.map((r) => opt(r.student_id, r.name, f.student_id))}</select></label>
-      <label class="fld full"><span>내용</span><textarea rows="5" maxlength="2000" .value=${f.body} @input=${(e: Event) => { f.body = (e.target as HTMLTextAreaElement).value; }}></textarea></label>
+      <label class="fld full"><span>내용</span><textarea ${grow()} maxlength="2000" .value=${live(f.body)} @input=${(e: Event) => { f.body = (e.target as HTMLTextAreaElement).value; }}></textarea></label>
     </div></div><div class="df"><div class="sp"></div><button class="btn" @click=${close}>취소</button>
       <button class="btn pri" ?disabled=${sv.busy} @click=${async () => {
         if (!f.body.trim()) { toast("내용을 입력하세요.", "bad"); return; }
@@ -170,11 +171,11 @@ function editRequest(app: App, q: Req | null, after?: () => void): void {
   const key = clientKey();
   const sv = busyFlag();
   openDialog(q ? "요청 고치기" : "요청·건의 쓰기", (close, redraw) => html`<div class="db"><div class="form">
-      <label class="fld"><span>날짜</span><input type="date" .value=${f.on_date} @input=${(e: Event) => { f.on_date = (e.target as HTMLInputElement).value; }}></label>
+      <label class="fld"><span>날짜</span><input type="date" .value=${live(f.on_date)} @input=${(e: Event) => { f.on_date = (e.target as HTMLInputElement).value; }}></label>
       <label class="fld"><span>분류</span><select .value=${live(f.kind)} @change=${(e: Event) => { f.kind = (e.target as HTMLSelectElement).value; }}>
         ${REQUEST_KINDS.map((k) => html`<option value=${k} ?selected=${k === f.kind}>${k}</option>`)}</select></label>
-      <label class="fld full"><span>제목</span><input maxlength="80" .value=${f.title} @input=${(e: Event) => { f.title = (e.target as HTMLInputElement).value; }}></label>
-      <label class="fld full"><span>내용</span><textarea rows="5" maxlength="2000" .value=${f.body} @input=${(e: Event) => { f.body = (e.target as HTMLTextAreaElement).value; }}></textarea></label>
+      <label class="fld full"><span>제목</span><input maxlength="80" .value=${live(f.title)} @input=${(e: Event) => { f.title = (e.target as HTMLInputElement).value; }}></label>
+      <label class="fld full"><span>내용</span><textarea ${grow()} maxlength="2000" .value=${live(f.body)} @input=${(e: Event) => { f.body = (e.target as HTMLTextAreaElement).value; }}></textarea></label>
     </div></div><div class="df"><div class="sp"></div><button class="btn" @click=${close}>취소</button>
       <button class="btn pri" ?disabled=${sv.busy} @click=${async () => {
         if (!f.title.trim()) { toast("제목을 입력하세요.", "bad"); return; }
@@ -212,7 +213,7 @@ function openRequest(app: App, id: number): void {
       ${one.admin ? html`<div class="form" style="margin-top:var(--sp-4)">
         <label class="fld"><span>상태</span><select .value=${live(f.status)} @change=${(e: Event) => { f.status = (e.target as HTMLSelectElement).value; }}>
           ${Object.entries(STATUS_KO).map(([v, l]) => html`<option value=${v} ?selected=${v === f.status}>${l}</option>`)}</select></label>
-        <label class="fld full"><span>답글</span><textarea rows="3" maxlength="1000" .value=${f.reply} @input=${(e: Event) => { f.reply = (e.target as HTMLTextAreaElement).value; }}></textarea></label>
+        <label class="fld full"><span>답글</span><textarea ${grow()} maxlength="1000" .value=${live(f.reply)} @input=${(e: Event) => { f.reply = (e.target as HTMLTextAreaElement).value; }}></textarea></label>
       </div>
       <div class="df"><div class="sp"></div><button class="btn pri" ?disabled=${sv.busy} @click=${async () => {
         const ok = await sv.run(redraw, async () => {
