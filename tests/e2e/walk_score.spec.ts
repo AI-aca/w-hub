@@ -159,7 +159,8 @@ test("8-2 원장: 시간표 · 출제 통계 안내 글은 그대로", async ({ 
 /** 본문(표·칸) 위 안내 글 줄 수(390) — 줄 높이로 나눈 값의 합 */
 const linesAbove = (page: Page) => page.evaluate(() => {
   const c = document.querySelector("main .content")!;
-  const body = c.querySelector("table, .tbox, .gridwrap");
+  // 본문 = 표, 또는 390 에서 표 대신 놓는 카드 목록(role=list — 평가 › 관리 대상)
+  const body = c.querySelector("table, .tbox, .gridwrap, [role=list]");
   const bt = body ? body.getBoundingClientRect().top : Infinity;
   return [...c.querySelectorAll(".note, p, .callout")].filter((e) => { const r = e.getBoundingClientRect(); return r.height > 0 && r.bottom <= bt + 1 && !e.closest("table, .head") && !e.parentElement?.closest(".note, p, .callout"); })
     .reduce((n, e) => n + Math.round(e.getBoundingClientRect().height / (parseFloat(getComputedStyle(e).lineHeight) || 20)), 0);
@@ -209,12 +210,12 @@ test("9 (12-17 결정) Q4 표 위 안내는 390 에서 세 줄 이하 · 옮긴 
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, `/#/${WS}/class/${S.tA2}/input`);
   await calm(page);
-  await expect(page.locator("main h1")).toHaveText("성적 입력");
-  const note = page.locator("main .content .note").filter({ hasText: "시험을 안 본 학생은" });
-  await expect(note).toContainText("출결을 ‘결석’으로 고르면 그 과목이 ‘안 봄’이 됩니다.");
-  await expect(note.locator(".chip")).toHaveText(/만점 (\d+점|미정)/);
+  // 옛 성적 입력 주소는 주간 기록으로(319). 표 위 안내는 입력 수 · 빈 출결 · 과제 한 줄(만점은 모의고사에서 넣어 칩 없음 — 0044)
+  await expect(page.locator("main h1")).toHaveText("주간 기록");
+  const note = page.getByTestId("week-note");
+  await expect(note).toContainText("명 입력 · 빈 출결(-)은 출석으로 셉니다");
   await expect(page.locator("main .content")).not.toContainText("원점수 ÷ 만점");
-  expect(await linesAbove(page), "성적 입력").toBeLessThanOrEqual(3);
+  expect(await linesAbove(page), "주간 기록").toBeLessThanOrEqual(3);
   for (const k of ["focus", "alerts"]) {
     await page.goto(`/#/${WS}/class/${S.tA2}/${k}`); await calm(page);
     expect(await linesAbove(page), k).toBeLessThanOrEqual(3);
