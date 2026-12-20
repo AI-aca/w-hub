@@ -217,7 +217,7 @@ test("엑셀로 내보내기: 한 파일에 총계·날짜별·모든 줄·비�
 test("주별 엑셀로 내보내기: 총계·요일별 두 시트 — 파일을 열어 화면 숫자 · 서버 값과 같음", async ({ page, request }) => {
   await openAs(page, "dr-vw@test.kr", url("week", WEEK));
   await expect.poll(() => repCounts(page, "주 끝 학생수")).toEqual([101, 11, 5, 117]);
-  await expect(page.locator(".head").getByRole("button", { name: "이미지로 저장" })).toHaveClass(/pri/); // 주 단추는 그대로
+  await expect(page.locator(".head").getByRole("button", { name: "엑셀로 내보내기" })).toHaveClass(/pri/); // 주된 단추 = 엑셀로 내보내기(월별과 같음, 총괄 msg_9c79e5aa9db4)
   const [dl] = await Promise.all([page.waitForEvent("download"), page.locator(".head").getByRole("button", { name: "엑셀로 내보내기" }).click()]);
   expect(dl.suggestedFilename()).toBe(`주별 보고_${MON}.xlsx`);
   const sheets = await readXlsx(new Uint8Array(readFileSync(await dl.path())));

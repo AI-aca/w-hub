@@ -168,6 +168,7 @@ main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) :is(th,td){
 @media screen and (max-width:1599px){.tbox.tbox-wide{overflow-x:auto;max-width:100%}}
 main table.t.fit-wrap:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) :is(th,td){width:auto;white-space:normal;word-break:keep-all} /* 여백을 줄여도 상자보다 넓은 표만(table_fit.ts) — 낱말 단위로 줄바꿈해 카드 안에. 칸 폭은 브라우저가 글 분량대로 나눔(내용 폭 1% 로 두면 칸마다 가장 좁게 꺾이고 남는 폭이 오른쪽 빈 칸으로 감) */
 main table.t.fit-wrap:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) tr::after{display:none}
+main table.t.fit-wrap:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) :is(th,td).nw{white-space:nowrap} /* 꺾는 표에서도 짧은 이름 칸(센터·이름·학년)은 한 줄 — '센터 / 1'로 꺾이던 것(모의고사 종합성적 1707, 총괄 msg_2bb2779a0563 2) */
 main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) tr::after{content:"";display:table-cell;border-bottom:1px solid var(--line2)}
 main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) thead tr::after{border-bottom-color:var(--line);position:sticky;top:0;background:var(--panel)} /* 머리 줄 끝 빈 칸도 머리 칸과 같이 붙음(안 붙으면 굴릴 때 그 자리로 표 줄이 보임 — 총괄 판정 075838 2 오른쪽 위 흰 조각) */
 main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) tbody tr:last-child::after{border-bottom:0}
@@ -337,9 +338,8 @@ dialog .dh h2{word-break:keep-all;overflow-wrap:break-word}
   .hrow:not(:has(>.hacts))>.hsave~*{margin-left:0}
 }
 /* 두 구역 나란히(shared/ui/duo.ts — 총괄 결정 msg_03985a4c924e 4): 12칸 바탕 금(사이 16px) 위 8+4 · 6+6. 구역은 세로 줄(상자 사이 16px).
-   1100 아래는 한 줄로 쌓는다(넓은 쪽 먼저). 두 구역의 아래 끝은 같게 — 구역의 마지막 상자가 남는 높이를 받는다 */
-.duo{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:var(--sp-4);align-items:stretch;margin:0}
-.duo>.duo-col>:last-child{flex:1 1 auto}
+   1100 아래는 한 줄로 쌓는다(넓은 쪽 먼저). 두 구역의 아래 끝은 내용대로(data-flow) — 마지막 상자를 옆 구역 높이로 늘리면 짧은 표 아래에 빈 곳이 남았다(총괄 msg_2bb2779a0563 3) */
+.duo{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:var(--sp-4);align-items:start;margin:0}
 .duo>.duo-col{display:flex;flex-direction:column;gap:var(--sp-4);min-width:0}
 .duo>.s8{grid-column:span 8} .duo>.s4{grid-column:span 4} .duo>.s6{grid-column:span 6}
 .duo>.duo-col>.card{margin:0}

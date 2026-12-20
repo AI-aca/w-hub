@@ -36,11 +36,11 @@ export function totalMain(app: App, s: Sheet): TemplateResult {
     downloadXlsx(`${s.exam.school_year}학년도 ${s.exam.round}차 종합성적${M.center ? "_" + M.center : ""}${gradeTag()}.xlsx`, [{ name: "종합성적", rows, head: 1 }]);
   };
   return html`<div class="content">
-    <div class="pickbar"><span class="note">석차·백분위는 전체(전 센터) 기준입니다. ${PCT_NOTE}</span><div class="sp"></div><button class="btn sm" @click=${xls}>결과 엑셀 내보내기</button></div>
+    <div class="pickbar"><div class="sp"></div><button class="btn sm" @click=${xls}>결과 엑셀 내보내기</button></div>
     <div class="card" style="margin-bottom:14px"><div class="ch"><h3>백분위 구간별 환산 점수 평균</h3></div><div class="cb tbox">
       <table class="t mk-band"><thead><tr><th>구분</th>${k.bands.map((b) => html`<th>${Math.round(b.lo * 100)}~${Math.round(b.hi * 100)}%</th>`)}</tr></thead>
       <tbody><tr><td>수학 환산</td>${k.bands.map((b) => html`<td class="num">${f1(b.m)}</td>`)}</tr><tr><td>과학 환산</td>${k.bands.map((b) => html`<td class="num">${f1(b.s)}</td>`)}</tr></tbody></table></div></div>
-    <div class="pickbar"><span class="note">머리글의 [수학]·[과학]을 누르면 영역별 점수를 접거나 펼칩니다.</span><div class="sp"></div>
+    <div class="pickbar"><div class="sp"></div>
       <button class="btn sm" @click=${() => { const f = !(R.foldM || R.foldS); R.foldM = R.foldS = f; app.redraw(); }}>${R.foldM || R.foldS ? "전체 펼치기" : "전체 접기"}</button></div>
     <div class="gridwrap tbox tbox-wide"><table class="t mkr res" aria-label="종합성적">
       <thead>
@@ -52,10 +52,11 @@ export function totalMain(app: App, s: Sheet): TemplateResult {
         <tr class="r3">${vis.map(() => html`<th class="num">점수</th><th class="num">석차</th><th class="num">백분위</th>`)}</tr>
       </thead>
       <tbody>${shownIdx.length ? shownIdx.map((i, n) => { const t = s.takers[i]; return html`<tr class=${isPast(t) ? "past" : ""}>
-        <td class="num">${n + 1}</td><td>${nameLink(app, t)}</td><td>${t.center || "-"}</td><td>${t.grade || "-"}</td>
+        <td class="num">${n + 1}</td><td class="nw">${nameLink(app, t)}</td><td class="nw">${t.center || "-"}</td><td class="nw">${t.grade || "-"}</td>
         ${vis.map(([key]) => { const c = k.cols[key]; return html`<td class="num ${sumCls(key)}">${f1(c.v[i])}</td><td class="num note">${c.rk[i] ?? "미응시"}</td><td class="num note">${fp(c.pct[i], "미응시")}</td>`; })}</tr>`; })
         : html`<tr><td colspan=${4 + vis.length * 3} class="empty">고른 센터·학년에 해당하는 학생이 없습니다. 위 조건 줄에서 [전체 센터]·[전체 학년]을 고르세요.</td></tr>`}
-      </tbody></table></div></div>`;
+      </tbody></table></div>
+    <p class="note" style="margin:var(--sp-2) 0 0">석차·백분위는 전체(전 센터) 기준입니다. 머리글의 [수학]·[과학]을 누르면 영역별 점수를 접거나 펼칩니다. ${PCT_NOTE}</p></div>`;
 }
 
 const BY: Record<string, string> = { mt: "수학 석차", st: "과학 석차", tot: "총점(종합) 석차", conv: "환산 석차" };
