@@ -12,7 +12,7 @@ import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { NOT_MINE } from "./log";
 import { className, S, staffName, subjName } from "./state";
-import { AREA, D, type Field, held, heldTip, hwLine, KO, mark, numStyle, type Pick, qKey, type Row, RQ, send, type Sheet, shown, W, who } from "./week_state";
+import { AREA, BOX_SEL, D, type Field, held, heldTip, hwLine, KO, mark, numStyle, type Pick, qKey, type Row, RQ, send, type Sheet, shown, W, who } from "./week_state";
 
 const ATT_HINT = "빈 출결(-)은 출석으로 셉니다";
 const phone = () => typeof matchMedia === "function" && matchMedia("(max-width:767px)").matches;
@@ -44,8 +44,8 @@ export function nowView(app: App, sh: Sheet, p: Pick): TemplateResult {
   };
   const dis = (r: Row) => !ed || r.paused;
   // 칸 하나의 넣는 것(표 칸 · 카드 줄이 같이 씀)
-  const sel = (r: Row, ri: number, ci: number, f: Field, opts: [string, string][], cur: string) => html`<select class=${card ? "sel" : ""} .value=${live(cur)} ?disabled=${dis(r)}
-    style=${mark(k(r.student.id, f))} aria-invalid=${held(k(r.student.id, f)) ? "true" : "false"} title=${held(k(r.student.id, f)) ? heldTip : ""} aria-label=${`${who(r.student)} ${KO[f]}`} data-k=${k(r.student.id, f)} data-f=${f} data-gr=${ri} data-gc=${ci}
+  const sel = (r: Row, ri: number, ci: number, f: Field, opts: [string, string][], cur: string) => html`<select class="sel" .value=${live(cur)} ?disabled=${dis(r)}
+    style=${card ? mark(k(r.student.id, f)) : `${BOX_SEL};${mark(k(r.student.id, f))}`} aria-invalid=${held(k(r.student.id, f)) ? "true" : "false"} title=${held(k(r.student.id, f)) ? heldTip : ""} aria-label=${`${who(r.student)} ${KO[f]}`} data-k=${k(r.student.id, f)} data-f=${f} data-gr=${ri} data-gc=${ci}
     @keydown=${mv(ri, ci)} @change=${(e: Event) => save(r, f, (e.target as HTMLSelectElement).value)}>${opts.map(([v, l]) => html`<option value=${v} ?selected=${cur === v}>${l}</option>`)}</select>`;
   const chk = (r: Row, ri: number, ci: number, f: "book", on: boolean) => html`<input type="checkbox" .checked=${live(on)} ?disabled=${dis(r)} style=${mark(k(r.student.id, f))}
     aria-invalid=${held(k(r.student.id, f)) ? "true" : "false"} title=${held(k(r.student.id, f)) ? heldTip : ""} aria-label=${`${who(r.student)} ${KO[f]}`} data-k=${k(r.student.id, f)} data-f=${f} data-gr=${ri} data-gc=${ci} @keydown=${mv(ri, ci)}
@@ -123,7 +123,7 @@ export function nowView(app: App, sh: Sheet, p: Pick): TemplateResult {
       ${cells(sh.rows[0], 0).map(([l]) => html`<th title=${l === "출결" ? ATT_HINT : ""}>${l}</th>`)}${moved ? html`<th>비고</th>` : nothing}</tr>`,
     body: html`${sh.rows.map((r, ri) => html`<tr class=${r.att === "결석" ? "abs" : ""}>
         <td class="fx c" style="left:0">${nameOf(r)}</td>
-        ${cells(r, ri).map(([, ctl, box]) => box ? html`<td class="c">${ctl}</td>` : html`<td class="inp sel3">${ctl}</td>`)}
+        ${cells(r, ri).map(([, ctl, box]) => box ? html`<td class="c">${ctl}</td>` : html`<td class="c">${ctl}</td>`)}
         ${moved ? html`<td class="c note">${memo(r) || "-"}</td>` : nothing}
       </tr>`)}`,
     viewOnly: ed ? undefined : "기록은",

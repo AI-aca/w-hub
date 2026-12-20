@@ -14,7 +14,7 @@ import { classCond } from "./cond";
 import { track } from "./busy";
 import { saveErr } from "./log";
 import { className, classes, S, staffName, subjName } from "./state";
-import { AREA, D, type Field, type Grid, type GRow, held, hwLine, KO, mark, nowWeek, numStyle, type Pick, qKey, refresh, RQ, send, type Sheet, shown, type Status, toHref, W, weeklyDirty, who, type Wk } from "./week_state";
+import { AREA, BOX_SEL, D, type Field, type Grid, type GRow, held, hwLine, KO, mark, nowWeek, numStyle, type Pick, qKey, refresh, RQ, send, type Sheet, shown, type Status, toHref, W, weeklyDirty, who, type Wk } from "./week_state";
 
 // ---- 항목별 ----
 export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
@@ -43,7 +43,7 @@ export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
             @change=${(e: Event) => { const x = (e.target as HTMLInputElement).value.trim();
               if (x !== "" && !(Number(x) >= 0 && Number(x) <= 100)) { D.drop(ks); (e.target as HTMLInputElement).value = saved; toast(`${who(r.student)} 복습 ${no}차: 0~100 점입니다. 저장하지 않았습니다.`, "bad"); return; }
               void send(app, { t: "rev", sid: r.sessions?.[j] ?? 0, cid: p.cls, sub: p.sub, st: r.student.id, f: "score", no, raw: x, label: `${who(r.student)} 복습 ${no}차`, before }); }}></td>
-          <td class="inp sel3"><select .value=${live(shown(kt, s))} ?disabled=${dis} style=${mark(kt)} aria-label=${`${who(r.student)} 복습 ${no}차 응시`} data-k=${kt} data-gr=${ri} data-gc=${j * 2 + 1}
+          <td class="c"><select class="sel" .value=${live(shown(kt, s))} ?disabled=${dis} style=${`${BOX_SEL};${mark(kt)}`} aria-label=${`${who(r.student)} 복습 ${no}차 응시`} data-k=${kt} data-gr=${ri} data-gc=${j * 2 + 1}
             @keydown=${(e: KeyboardEvent) => gridMove(e, ri, j * 2 + 1)}
             @change=${(e: Event) => void send(app, { t: "rev", sid: r.sessions?.[j] ?? 0, cid: p.cls, sub: p.sub, st: r.student.id, f: "state", no, raw: (e.target as HTMLSelectElement).value, label: `${who(r.student)} 복습 ${no}차 응시`, before })}>
             ${["응시", "미응시", "빼기"].map((o) => html`<option value=${o} ?selected=${o === s}>${o}</option>`)}</select></td>`;
@@ -76,7 +76,7 @@ export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
     const opts: [string, string][] = f === "att" ? [["", "-"], ["출석", "출석"], ["지각", "지각"], ["결석", "결석"]]
       : (f === "hw" ? ["", "A", "B", "C", "D"] : ["", "A", "B", "C"]).map((o) => [o, o || "-"]);
     const cur = shown(key, v == null ? "" : String(v));
-    return html`<td class="inp sel3"><select .value=${live(cur)} ?disabled=${dis} style=${mark(key)} aria-label=${lab} data-k=${key} data-f=${f} data-gr=${ri} data-gc=${j}
+    return html`<td class="c"><select class="sel" .value=${live(cur)} ?disabled=${dis} style=${`${BOX_SEL};${mark(key)}`} aria-label=${lab} data-k=${key} data-f=${f} data-gr=${ri} data-gc=${j}
       @keydown=${(e: KeyboardEvent) => gridMove(e, ri, j)} @change=${(e: Event) => go1((e.target as HTMLSelectElement).value)}>${opts.map(([o, l]) => html`<option value=${o} ?selected=${cur === o}>${l}</option>`)}</select></td>`;
   };
   return inputGrid({

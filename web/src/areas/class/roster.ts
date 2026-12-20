@@ -2,23 +2,25 @@
 //   조건 줄 거르기(반 · 센터 · 이름 찾기 · 그만둔 학생), 머리글 정렬. 지난 반 · 승급·유급 후보 · 담임 탭은 DB 칸(앞 과정 · 학생 담임)이 들어온 뒤(0043, 따로 PR).
 // 칸 저장은 rosterSave 칸 길(field·value·from): 칸마다 따로 보내 같은 학생의 다른 칸을 두 분이 동시에 고쳐도 둘 다 남는다.
 // 공용 칸 저장 줄(log.ts cellSave — 연결 끊김 보관·충돌 창·저장 표시)과 공용 입력 표(shared/ui/grid)를 쓴다. 학생 이름을 누르면 학생 요약 옆 창(센터 밖 학생은 이름 글자만).
-import { html, type TemplateResult } from "lit-html";
+import { html, nothing, type TemplateResult } from "lit-html";
 import { stuHref } from "../../shared/core/sturoute";
 import { live } from "lit-html/directives/live.js";
 import { repeat } from "lit-html/directives/repeat.js";
 import { drafts } from "../../shared/ui/drafts";
 import { api } from "../../shared/core/api";
 import { gridMove, inputGrid } from "../../shared/ui/grid";
-import { errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
+import { ask, errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { can, centersOf } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
 import { classes, className, type Enr, loadRoster, S } from "./state";
 import { classCond } from "./cond";
+import { BOX_SEL } from "./week_state";
 import { cellSave, classLogButton, heldRaw, saveOnce, saveView, sendingCell } from "./log";
 import { stuSees } from "../../shell/studentreg";
 
+const ST_KO: Record<string, string> = { active: "수강 중", paused: "휴회", left: "그만둠" };
 const SC = [["alg", "대수"], ["geo", "기하"], ["com", "조합"]] as const;
 type F = "class_id" | "status" | "alg" | "geo" | "com" | "note";
 const F_KO: Record<F, string> = { class_id: "반", status: "수강 상태", alg: "대수", geo: "기하", com: "조합", note: "메모" };
@@ -139,21 +141,24 @@ export function rosterMain(app: App): TemplateResult {
     @change=${(e: Event) => saveText(app, r, f, (e.target as HTMLInputElement).value)}></td>`; };
   const body = html`${repeat(rows, (r) => r.student_id, (r, i) => { const n = keep(r, "note"); const cls = heldRaw(qk(r, "class_id")) ?? (r.class_id == null ? "" : String(r.class_id)); return html`<tr class=${r.status === "left" ? "past" : ""}>
     <td class="fx c" style="left:0"><b>${toStudent && stuSees(app, r.center_id) ? html`<a class="lnk" href=${stuHref(app.ws, "class", r.student_id)} data-sheet=${r.student_id} title="학생 요약 보기">${nameOf(r)}</a>` : nameOf(r)}</b></td>
-    <td class="inp ${busy(r, "class_id")}" style="padding:0;min-width:96px"><select aria-label=${`${nameOf(r)} 반`} ?disabled=${!ed} .value=${live(cls)} data-gr=${i} data-gc=${0} @keydown=${(e: KeyboardEvent) => gridMove(e, i, 0)}
+    <td class="c ${busy(r, "class_id")}"><select class="sel" style=${`${BOX_SEL};min-width:96px`} aria-label=${`${nameOf(r)} 반`} ?disabled=${!ed} .value=${live(cls)} data-gr=${i} data-gc=${0} @keydown=${(e: KeyboardEvent) => gridMove(e, i, 0)}
       @change=${(e: Event) => save(app, r, "class_id", (e.target as HTMLSelectElement).value)}>
       <option value="" ?selected=${!cls}>미배정</option>${classes(true).filter((c) => c.active || c.id === r.class_id).map((c) => html`<option value=${String(c.id)} ?selected=${String(c.id) === cls}>${c.name}</option>`)}</select></td>
     ${SC.map(([k], j) => num(r, i, k, j + 1))}<td class="tot" style="text-align:center">${r.scores.total ?? "-"}</td><td class="c">${cn(r.center_id) || "-"}</td><td class="c">${r.school_name || "-"}</td>
     <td class="c ${busy(r, "note")}"><input class="cin" style="width:100%;text-align:left" aria-label=${`${nameOf(r)} 메모`} ?readonly=${!ed} data-gr=${i} data-gc=${4} .value=${n.v} @input=${n.input} @blur=${n.blur}
       @keydown=${(e: KeyboardEvent) => gridMove(e, i, 4)} @change=${(e: Event) => saveText(app, r, "note", (e.target as HTMLInputElement).value)}></td>
-    <td class="c">${ed ? html`<button class="chip ${r.status === "left" ? "" : "ok"}" aria-label=${`${nameOf(r)} 수강 상태: ${r.status === "left" ? "그만둠" : "수강 중"} (누르면 바꿈)`}
-      @click=${() => save(app, r, "status", r.status === "left" ? "active" : "left")}>${r.status === "left" ? "그만둠" : "수강 중"}</button>` : r.status === "left" ? "그만둠" : "수강 중"}</td>
+    <td class="c"><span class="chip ${r.status === "active" ? "ok" : ""}" data-st=${r.status}>${ST_KO[r.status] ?? r.status}</span></td>
+    ${ed ? html`<td class="c">${r.status === "left"
+      ? html`<button class="btn sm" aria-label=${`${nameOf(r)} 다시 수강`} @click=${() => save(app, r, "status", "active")}>다시 수강</button>`
+      : r.status === "active" ? html`<button class="btn sm" aria-label=${`${nameOf(r)} 그만둠`} @click=${async () => { if (await ask("그만둠", `${nameOf(r)} 학생을 이 과정에서 그만둠으로 바꿀까요? 바뀐 내역에 남고 [다시 수강]으로 되돌릴 수 있습니다.`, "그만둠")) save(app, r, "status", "left"); }}>그만둠</button>` : "-"}</td>` : nothing}
   </tr>`; })}`;
   return html`${hd()}
   <div class="content">
     ${kpis(S.roster.filter((r) => r.status === "active"))}
     ${rows.length ? inputGrid({
       label: "학생·반편성 표", cls: "roster full",
-      head: html`<tr>${th("name", "학생")}${th("class", "반")}${SC.map(([k, n]) => th(k, n))}${th("total", "합")}${th("center", "센터")}<th>학교</th><th style="min-width:160px;text-align:left">메모</th><th class="c">상태</th></tr>`,
+      head: html`<tr><th class="fx" style="left:0;border-bottom:0"></th><th style="border-bottom:0"></th><th colspan="4">반편성 시험 점수</th>${[0, 1, 2, 3, ...(ed ? [4] : [])].map(() => html`<th style="border-bottom:0"></th>`)}</tr>
+        <tr>${th("name", "학생")}${th("class", "반")}${SC.map(([k, n]) => th(k, n))}${th("total", "합")}${th("center", "센터")}<th>학교</th><th style="min-width:160px;text-align:left">메모</th><th class="c">상태</th>${ed ? html`<th class="c">그만둠</th>` : nothing}</tr>`,
       body,
     }) : html`<div class="card"><div class="empty">${act.length ? "조건에 맞는 학생이 없습니다. 조건 줄의 반 · 센터 · 찾기를 바꿔 보세요." : S.roster.length ? "수강 중인 학생이 없습니다. 그만둔 학생은 조건 줄의 ‘그만둔 학생도 보기’로 봅니다." : `수강생이 없습니다. ${ed ? "‘+ 학생 추가’로 학생 명부에서 고르세요." : ""}`}</div></div>`}
     <div class="note" style="margin-top:8px">${ed ? "대수 · 기하 · 조합은 반편성 시험 점수입니다. 고치면 합이 자동으로 계산되어 저장됩니다. Enter·화살표로 칸을 옮깁니다. 머리글을 누르면 정렬되고, 이름을 누르면 학생 요약이 옆에 열립니다." : "보기 전용입니다. 머리글을 누르면 정렬됩니다."}</div>
