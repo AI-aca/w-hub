@@ -30,6 +30,7 @@ import { grow } from "../../shared/ui/textbox";
 import { viewTabs } from "./inner";
 import { admTable, goodNone, hasK, kName, type KP, kpiCls, kRounds, kSeg, mockTable, NOV, novSheet, type Plan, type Rep, type Resp } from "./report_paper";
 import { type Send, SEL_W, sendsTable } from "./syllabus";
+import { stuHref } from "../../shared/core/sturoute";
 
 
 const R = { key: "", dirty: -1, data: null as Resp | null, err: "", sid: "", all: false };
@@ -145,7 +146,7 @@ function body(app: App, d: Resp, cid: number, kq: KP): TemplateResult {
   if (!hasK(d)) return html`<div class="card"><div class="empty">아직 리포트 기간이 없습니다. 학기에 이은 ${EV}가 3회 이상이면 3회씩 한 기간이 저절로 생기고,
     실전특강 설정 › 평가·경보 기준의 ‘리포트 기간’에서 기간을 직접 정할 수도 있습니다. 지금 학기 ${EV}는 ${d.mockCount}회입니다.</div></div>`;
   const k = d.k, kn = kName(d);
-  const ed = can(app, "scores_weekly", "editor");
+  const ed = can(app, "scores_weekly", "editor"), stuOk = can(app, "students", "viewer");
   if (!d.students.length) return html`<div class="card"><div class="empty">이 반에 수강생이 없습니다.${can(app, "class", "editor") ? html` <a href=${href(app.ws, "class", String(S.termId), "roster")}>학생·반편성</a>에서 반에 넣습니다.` : nothing}</div></div>`;
   const open = (sid: string) => { V.open = sid; V.pushed = true; location.hash = reportHref(app, cid, kq, sid); };
   const toggle = (sid: string, on: boolean) => { if (on) V.pick.add(sid); else V.pick.delete(sid); app.redraw(); };
@@ -158,7 +159,7 @@ function body(app: App, d: Resp, cid: number, kq: KP): TemplateResult {
       const n = linesOf(s.student_id).length, sent = E.sends.find((x) => x.student_id === s.student_id)?.sent_on;
       return html`<tr data-stu=${s.student_id} class=${s.student_id === R.sid ? "pick" : ""}>
         <td class="c">${r ? html`<input type="checkbox" aria-label=${`${s.name} 고르기`} .checked=${V.pick.has(s.student_id)} @change=${(e: Event) => toggle(s.student_id, (e.target as HTMLInputElement).checked)}>` : "-"}</td>
-        <td>${r ? html`<button class="pv-open" @click=${() => open(s.student_id)}>${s.name}</button>` : s.name}</td>
+        <td>${r ? html`<button class="pv-open" @click=${() => open(s.student_id)}>${s.name}</button>` : s.name}${stuOk ? html` <a class="note" data-name=${s.name} href=${stuHref(app.ws, "class", s.student_id)} data-sheet=${s.student_id} title="학생 요약 보기">상세</a>` : nothing}</td>
         <td class="num">${r ? f1(r.kpi[0]?.v ?? null) : d.nov ? `11월 ${EV} 안 봄` : `${EV} 점수 없음`}</td>
         <td>${r ? (r.summary.saved ? "고침" : "자동") : "-"}</td>
         <td>${r ? `${n} / 3` : "-"}</td>
@@ -251,7 +252,7 @@ function kSelect(d: Resp, on: (k: KP) => void): TemplateResult | typeof nothing 
   const nov = d.periods?.find((p) => p.no === 0);
   if (!d.wins.length && !nov) return nothing;
   const cur = d.nov ? "nov" : String(d.k);
-  return cf(html`<select class="sel" style=${SEL_W} aria-label="리포트 기간" @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; on(v === "nov" ? NOV : Number(v)); }}>
+  return cf(html`<select class="sel" style=${SEL_W} aria-label="리포트 차수" @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; on(v === "nov" ? NOV : Number(v)); }}>
     ${nov ? html`<option value="nov" ?selected=${cur === "nov"}>${nov.name}</option>` : nothing}
     ${d.wins.map((x) => html`<option value=${String(x.k)} ?selected=${String(x.k) === cur}>${`리포트 ${d.periods?.find((p) => p.no === x.k)?.name ?? `${x.k}차`} · ${kRounds(d, x.k)}회`}</option>`)}</select>`);
 }

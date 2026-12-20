@@ -276,7 +276,7 @@ function termMockCard(app: App, ad: boolean): TemplateResult {
       <label><span style="white-space:nowrap">이을 모의고사</span><select class="sel" aria-label="이을 모의고사" ?disabled=${R.tmBusy} @change=${(e: Event) => { R.pick = Number((e.target as HTMLSelectElement).value); app.redraw(); }}>
         <option value="0" ?selected=${!pick}>고르세요</option>${opts.map((m) => html`<option value=${String(m.id)} ?selected=${m.id === R.pick}>${mlabel(m.school_year, m.round, m.title)}${m.date ? ` (${dlabel(m.date)})` : " (날짜 없음)"} · 응시 ${m.takers}명</option>`)}</select></label>
       ${needDate ? html`<label>시험 날<input class="sel" type="date" aria-label="시험 날" .value=${live(R.pickDate)} @input=${(e: Event) => { R.pickDate = (e.target as HTMLInputElement).value; app.redraw(); }}></label>` : nothing}
-      <button class="btn pri" ?disabled=${!pick || R.tmBusy || (needDate && !R.pickDate)}
+      <button class="btn" ?disabled=${!pick || R.tmBusy || (needDate && !R.pickDate)}
         @click=${() => void tmDo(app, "termMockSave", { assessment_id: R.pick, on_date: needDate ? R.pickDate : "" }, "학기에 이었습니다.")}>학기에 잇기</button></div>` : nothing}`;
   };
   return html`<div class="card" style="margin-top:12px"><div class="ch"><b>학기 모의고사</b>
