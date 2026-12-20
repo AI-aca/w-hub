@@ -218,7 +218,7 @@ test("채점 관리: 최근 1개월(기본 켬)·응시 연도 거르기 · 끝�
   await page.getByTestId("diag-grade-year").selectOption("");
   await shot(page, "grading_filter");
   // 빈 점수가 남는 응시(서술형 — AI 키 없음): 확정하지 않음
-  await list.locator("tr", { hasText: "가상기록다" }).click();
+  await list.locator("tr", { hasText: "가상기록다" }).getByRole("button", { name: "채점하기" }).click();
   const sheet = page.getByTestId("diag-grade-dlg");
   await expect(sheet).toBeVisible();
   await page.getByTestId("diag-grade-auto").check();
@@ -227,7 +227,7 @@ test("채점 관리: 최근 1개월(기본 켬)·응시 연도 거르기 · 끝�
   await page.keyboard.press("Escape");
   await expect(sheet).toHaveCount(0);
   // 빈 점수가 없는 응시: 바로 확정
-  await list.locator("tr", { hasText: "가상기록가" }).click();
+  await list.locator("tr", { hasText: "가상기록가" }).getByRole("button", { name: "채점하기" }).click();
   await expect(page.getByTestId("diag-grade-auto")).toBeChecked(); // 켠 것은 이 화면에서 이어짐
   await page.getByRole("button", { name: "AI 채점 다시 하기" }).click();
   await expect(toast(page)).toContainText("바로 확정했습니다.");

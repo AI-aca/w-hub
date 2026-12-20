@@ -82,7 +82,7 @@ export function reportScreen(v: ReportView, qs: Question[], h: PaperHead): Templ
       <section class="rs-right">
         <div class="rs-card"><h3>문항별 분석 <small>${v.n}문항</small></h3><div class="rs-qwrap tbox"><table class="rs-q">${srows}</table></div></div>
       </section>
-    </div>` : html`<div class="rs-card" style="text-align:center;padding:40px;color:var(--muted)">이 시험은 아직 입력된 문항이 없습니다.</div>`}
+    </div>` : html`<div class="rs-card">이 시험은 아직 입력된 문항이 없습니다.</div>`}
   </div>`;
 }
 

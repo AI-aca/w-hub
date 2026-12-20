@@ -80,7 +80,7 @@ export function materialsMain(app: App): TemplateResult {
         <thead><tr><th>파일 이름</th><th>학교</th><th>크기</th><th>올린 날</th><th></th></tr></thead>
         <tbody>${list.length ? list.map((m) => html`<tr>
           <td><b>${m.file_name}</b></td><td>${schoolOf(m)}</td><td class="num">${mb(m.file_size)}</td><td>${nw(ymd(m.created_at))}${m.by_name ? html` <span class="note">${m.by_name}</span>` : nothing}</td>
-          <td style="white-space:nowrap">
+          <td>
             <button class="btn sm" aria-label=${`${m.file_name} 보기`} @click=${() => open(m, false)}>보기</button>
             ${ed ? html`<button class="btn sm" aria-label=${`${m.file_name} 내려받기`} @click=${() => open(m, true)}>내려받기</button>` : nothing}
             ${wide ? html`<button class="btn sm" aria-label=${`${m.file_name} 고치기`} @click=${() => editDialog(app, m)}>고치기</button>

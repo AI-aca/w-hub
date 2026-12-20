@@ -6,7 +6,6 @@
 table.nr-tbl th{text-align:center}
 table.nr-tbl td{white-space:nowrap}
 table.nr-tbl td.c{text-align:center}
-table.nr-tbl td.l{text-align:left}
 table.nr-tbl td.nr-s100{background:var(--s100-bg);color:var(--s100-fg);font-weight:700}
 table.nr-tbl td.nr-s90{background:var(--s90-bg);color:var(--s90-fg);font-weight:600}
 table.nr-tbl td.nr-up{color:var(--accent);font-weight:700}

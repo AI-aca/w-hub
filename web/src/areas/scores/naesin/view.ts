@@ -13,7 +13,7 @@ import { clearQueue, naesinSave } from "./save";
 import { addLinesBtn, inputMain } from "./input";
 import { openNaesinLog } from "./log";
 import { markStale, resetResults, schoolMain, statsMain, studentMain } from "./results";
-import { honorMain } from "./honor";
+import { honorMain, honorPushBtn } from "./honor";
 
 /** 화면 이름(왼쪽 [성적] 묶음과 같은 순서) */
 export const NAESIN_SCREENS = [{ key: "input", label: "성적 입력" }, { key: "stats", label: "성적 통계" }, { key: "school", label: "학교별 추이" }, { key: "student", label: "학생별 추이" },
@@ -69,11 +69,11 @@ function main(app: App, want: string, cond: TemplateResult): TemplateResult {
     ? html`<span class="hcount" title="같은 시험을 보고 있는 분">함께 보는 중: ${N.viewers.join(", ")}</span>` : undefined;
   const hd = head({
     title: scr, cond, chips,
-    primary: tab === "input" && N.subject ? addLinesBtn(app) : undefined,
+    primary: tab === "input" && N.subject ? addLinesBtn(app) : tab === "honor" && N.subject ? honorPushBtn(app) : undefined,
     actions: html`${toReport}${logBtn}`,
     save: tab === "input" && N.subject ? naesinSave(app) : undefined,
   });
-  if (!N.subject) return html`${hd}<div class="content"><div class="card"><div class="empty">과목이 없습니다. 관리 권한이 있는 분이 과목을 만들면 보입니다.</div></div></div>`;
+  if (!N.subject) return html`${hd}<div class="content"><div class="card"><div class="empty">과목이 없습니다. 과목은 [내신 설정]에서 만듭니다(관리 권한).</div></div></div>`;
   if (tab === "stats") return html`${hd}${statsMain(app)}`;
   if (tab === "school") return html`${hd}${schoolMain(app)}`;
   if (tab === "student") return html`${hd}${studentMain(app)}`;

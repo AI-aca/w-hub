@@ -450,17 +450,22 @@ test("10-2. 홈에서 연 길은 그 창의 기억(다른 교사·상태 거름�
     await page.goto(`/${f2.href}`); // 홈 묶음의 전체 목록 주소(data-more)
     await expect.poll(pickedName, { message: "다른 교사를 고른 뒤 홈 카드 → 다시 내 교사", timeout: 20_000 }).toBe("가상수학");
     expect(await careShown(page, ["low3"])).toBe(f2.n);
-    // ③ 입력 현황: 홈 → 내 칸만. [모든 칸]으로 바꾼 뒤 다시 홈 카드
-    const m = await homeCard(page, ws, "weekly_missing");
-    await page.goto(`/${m.href}`); // 홈 묶음의 전체 목록 주소(data-more)
-    const mineBtn = page.locator("main").getByRole("button", { name: "내 칸만" });
-    await expect(mineBtn).toHaveAttribute("aria-pressed", "true", { timeout: 20_000 });
-    await page.locator("main").getByRole("button", { name: "모든 칸" }).click();
-    await expect(mineBtn).toHaveAttribute("aria-pressed", "false");
-    const m2 = await homeCard(page, ws, "weekly_missing");
-    await page.goto(`/${m2.href}`); // 홈 묶음의 전체 목록 주소(data-more)
-    await expect(mineBtn, "[모든 칸]을 고른 뒤 홈 카드 → 다시 내 칸만").toHaveAttribute("aria-pressed", "true", { timeout: 20_000 });
-    await expect(page.locator("main .chip.bad", { hasText: /^미입력 / })).toHaveText(`미입력 ${m.n}`);
+    // ③ 입력 현황: 홈 → 내 칸만. [모든 칸]으로 바꾼 뒤 다시 홈 카드.
+    //    항목 117 홈: 미입력이 없으면 할 일 묶음이 없고 진행 판(이번 주 입력 n / n칸)에만 남는다 — 그때는 홈에서 여는 길이 없어 이 단계는 건너뜀
+    await page.goto(`/#/${ws}/home`);
+    await expect(page.getByRole("region", { name: "진행" })).toBeVisible({ timeout: 20_000 });
+    if (await page.locator('.ht-g[data-key="weekly_missing"]').count()) {
+      const m = await homeCard(page, ws, "weekly_missing");
+      await page.goto(`/${m.href}`); // 홈 묶음의 전체 목록 주소(data-more)
+      const mineBtn = page.locator("main").getByRole("button", { name: "내 칸만" });
+      await expect(mineBtn).toHaveAttribute("aria-pressed", "true", { timeout: 20_000 });
+      await page.locator("main").getByRole("button", { name: "모든 칸" }).click();
+      await expect(mineBtn).toHaveAttribute("aria-pressed", "false");
+      const m2 = await homeCard(page, ws, "weekly_missing");
+      await page.goto(`/${m2.href}`); // 홈 묶음의 전체 목록 주소(data-more)
+      await expect(mineBtn, "[모든 칸]을 고른 뒤 홈 카드 → 다시 내 칸만").toHaveAttribute("aria-pressed", "true", { timeout: 20_000 });
+      await expect(page.locator("main .chip.bad", { hasText: /^미입력 / })).toHaveText(`미입력 ${m.n}`);
+    }
   } finally {
     await ctx.close();
     sql(`update org.staff set email = null where name = '가상수학' and workspace_id = '${ws}'`);

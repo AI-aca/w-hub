@@ -107,7 +107,7 @@ export function avgTab(app: App): { body: TemplateResult; primary?: TemplateResu
   const primary = C.grade && rows.length ? html`<button class="btn pri" data-testid="diag-avg-save" ?disabled=${sv.busy || !avgDirty()} @click=${() => void save()}>저장</button>` : undefined;
   return { primary, body: html`<div class="content diag">
     <div class="card"><div class="ch"><h3>학년</h3><span class="note">학년마다 따로 저장합니다. 학급은 ‘학급 목록’ 탭에서 더합니다.</span></div><div class="cb diag-row">
-      <select class="sel" aria-label="학년" data-testid="diag-avg-grade" .value=${live(C.grade)} @change=${(e: Event) => {
+      <select class="sel fit" aria-label="학년" data-testid="diag-avg-grade" .value=${live(C.grade)} @change=${(e: Event) => {
         if (avgDirty()) { toast("고친 학급 평균을 먼저 저장하거나 다시 불러오세요.", "bad"); (e.target as HTMLSelectElement).value = C.grade; return; }
         C.grade = (e.target as HTMLSelectElement).value; C.sort = ""; app.redraw(); }}>
         ${d.grades.length ? nothing : html`<option value="">학년이 없습니다</option>`}${d.grades.map((g) => html`<option value=${g} ?selected=${g === C.grade}>${g}</option>`)}</select>

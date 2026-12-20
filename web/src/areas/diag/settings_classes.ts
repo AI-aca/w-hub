@@ -65,7 +65,7 @@ export function settingsMain(app: App, tabs: Tab[]): TemplateResult {
   const removed = C.data.removed.filter((r) => r.grade === C.grade);
   return withHead(hd, html`<div class="content diag">
     <div class="card"><div class="ch"><h3>학년</h3><span class="note">학년을 고른 뒤 학급을 차례대로 넣고 저장하세요. 학년마다 따로 저장합니다.</span></div><div class="cb diag-row">
-      <select class="sel" aria-label="학년" data-testid="diag-grade" .value=${live(C.grade)} @change=${(e: Event) => {
+      <select class="sel fit" aria-label="학년" data-testid="diag-grade" .value=${live(C.grade)} @change=${(e: Event) => {
         if (dirty()) { toast("고친 학급 목록을 먼저 저장하거나 다시 불러오세요.", "bad"); (e.target as HTMLSelectElement).value = C.grade; return; }
         C.grade = (e.target as HTMLSelectElement).value; C.edit = null; app.redraw(); }}>
         ${grades.length ? nothing : html`<option value="">학년이 없습니다</option>`}${grades.map((g) => html`<option value=${g} ?selected=${g === C.grade}>${g}</option>`)}</select>
@@ -81,9 +81,9 @@ export function settingsMain(app: App, tabs: Tab[]): TemplateResult {
         <span class="diag-n">${i + 1}</span>
         <input aria-label=${`${i + 1}번째 학급 이름`} maxlength="40" placeholder="학급 이름" .value=${live(r.name)} @input=${(e: Event) => { const n = rowsNow(); n[i].name = (e.target as HTMLInputElement).value; C.edit = n; app.redraw(); }}>
         <span class="diag-class-act"><label class="diag-inline"><input type="checkbox" aria-label=${`${i + 1}번째 학급 미달반`} .checked=${live(r.is_below)} @change=${(e: Event) => { const n = rowsNow(); n[i].is_below = (e.target as HTMLInputElement).checked; set(n); }}>미달반</label>
-        <button class="btn sm" aria-label=${`${i + 1}번째 학급 위로`} title="위로" ?disabled=${i === 0} @click=${() => { const n = rowsNow(); [n[i - 1], n[i]] = [n[i], n[i - 1]]; set(n); }}>↑</button>
-        <button class="btn sm" aria-label=${`${i + 1}번째 학급 아래로`} title="아래로" ?disabled=${i === rows.length - 1} @click=${() => { const n = rowsNow(); [n[i + 1], n[i]] = [n[i], n[i + 1]]; set(n); }}>↓</button>
-        <button class="btn sm" aria-label=${`${i + 1}번째 학급 빼기`} title="빼기" @click=${() => { const n = rowsNow(); n.splice(i, 1); set(n); }}>✕</button></span></div>`)}</div>
+        <button class="btn sm" aria-label=${`${i + 1}번째 학급 위로`} ?disabled=${i === 0} @click=${() => { const n = rowsNow(); [n[i - 1], n[i]] = [n[i], n[i - 1]]; set(n); }}>위로</button>
+        <button class="btn sm" aria-label=${`${i + 1}번째 학급 아래로`} ?disabled=${i === rows.length - 1} @click=${() => { const n = rowsNow(); [n[i + 1], n[i]] = [n[i], n[i + 1]]; set(n); }}>아래로</button>
+        <button class="btn sm bad" aria-label=${`${i + 1}번째 학급 빼기`} @click=${() => { const n = rowsNow(); n.splice(i, 1); set(n); }}>빼기</button></span></div>`)}</div>
         <div class="diag-row diag-gap"><button class="btn sm" @click=${() => set([...rowsNow(), { name: "", is_below: false }])}>+ 1개 학급</button>
           ${C.edit ? html`<button class="btn sm" @click=${() => { C.edit = null; app.redraw(); }}>고친 것 버리기</button>` : nothing}</div>
         ${removed.length ? html`<p class="note diag-gap">뺀 학급: ${removed.map((r) => r.name).join(", ")} — 같은 이름을 다시 넣고 저장하면 되살아납니다.</p>` : nothing}

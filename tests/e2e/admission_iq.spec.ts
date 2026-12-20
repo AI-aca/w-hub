@@ -129,7 +129,7 @@ test("[답변 확인]은 누른 칸의 종류 탭으로 엶 · 줄을 누르면 
     await row(page, "가상질갑").locator("td").nth(1).click(); // 다른 학생을 한 번 열어 둔다(아래 [답변 확인]이 '새로 여는 학생' 길을 지나게)
     await expect(page).toHaveURL(new RegExp(`/interview/${S.A}/${S.tA}(\\?.*)?$`));
     await page.goto("/#/weiz/interview");
-    await row(page, "가상질을").locator("td").nth(4).getByRole("link", { name: "답변 확인" }).click();
+    await row(page, "가상질을").locator("td").nth(5).getByRole("link", { name: "답변 확인" }).click();
     await expect(page).toHaveURL(new RegExp(`/interview/${S.B}/${S.tB}(\\?.*)?$`));
     await expect(page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { selected: true }), "누른 칸 = 생기부 기반").toContainText("생기부 기반");
     await page.goto("/#/weiz/interview");

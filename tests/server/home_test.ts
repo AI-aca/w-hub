@@ -910,15 +910,24 @@ Deno.test({ name: "속도: 입시를 켠 채 입시 학생 500명(자소서 글�
   // vacuum 도 미리: 재는 동안 DB 의 자동 정리가 방금 넣은 큰 표를 훑는 일과 겹치지 않게(CI 에서 owner 만 821 · 640ms 로 튐 — 총괄 msg_949064ff5790 (나))
   await sql`vacuum analyze people.student_tracks, admission.profiles, admission.targets, admission.essays, admission.essay_feedback, admission.interviews, admission.interview_answers, admission.interview_annotations`;
   const ms: Record<string, number> = {}, all: Record<string, number[]> = {};
+  Deno.env.set("WHUB_HOME_TIMING", "1"); // 임시(항목 117 홈 속도 원인 찾기, 찾으면 되돌림): 서버가 부분별 ms 를 찍음
+  //   찍은 줄을 계정별로 모아, 기준을 넘으면 실패 글에 그 실행의 부분별 시간을 같이 낸다(총괄 msg_0123d3cac136 2)
+  const parts: Record<string, string[]> = {}, log0 = console.log;
+  let cur = "";
+  console.log = (...a: unknown[]) => { if (typeof a[0] === "string" && a[0].startsWith("homeTiming {")) (parts[cur] ??= []).push(a[0].slice(11)); log0(...a); };
   for (const u of ["owner", "cadm", "avw"]) {
+    cur = u;
+    console.log(`homeTiming 계정 ${u}`);
     const h = await home(u); // 한 번 데워 둠
     if (u === "owner") { ok(todoOf(h, "adm_iq").total >= 500, `면접 대기 ${todoOf(h, "adm_iq").total}명(묶음 하나만 첨삭해도 대기)`); ok(todoOf(h, "adm_essay").total >= 250, `자소서 대기 ${todoOf(h, "adm_essay").total}명`); }
     const t: number[] = [];
     for (let i = 0; i < 3; i++) { const t0 = performance.now(); await home(u); t.push(Math.round(performance.now() - t0)); }
     all[u] = [...t]; ms[u] = t.sort((x, y) => x - y)[1];
   }
+  Deno.env.delete("WHUB_HOME_TIMING");
+  console.log = log0;
   console.log(`homeData(입시 500명) 중앙값 ms ${JSON.stringify(ms)} · 잰 차례대로 ${JSON.stringify(all)}`);
-  for (const [u, v] of Object.entries(ms)) ok(v < 500, `${u} 가운데 ${v}ms(세 번 잰 값 ${all[u].join(" · ")}ms)`); // 실패 때 세 값을 모두 — 한 번 튄 것인지 늘 느린 것인지 가림
+  for (const [u, v] of Object.entries(ms)) ok(v < 500, `${u} 가운데 ${v}ms(세 번 잰 값 ${all[u].join(" · ")}ms) · 부분별 ms(데움 1번 + 잰 3번) ${(parts[u] ?? []).join(" / ")}`); // 실패 때 세 값을 모두 — 한 번 튄 것인지 늘 느린 것인지 가림
   await ready("admission", false);
 }});
 

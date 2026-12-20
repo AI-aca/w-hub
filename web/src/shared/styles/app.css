@@ -843,6 +843,8 @@ table.t th,table.g thead th,table.g thead .fx,table.g thead tr.av th{background:
 .btn.pri:not(:disabled):hover{color:var(--pri-fg);background:var(--pri-bg2);border-color:var(--pri-bg2)}
 .btn.bad:not(:disabled):hover{color:var(--bad)}
 .content a:not([class]){color:var(--info);font-weight:600;text-underline-offset:2px} /* 누르는 글자 = .lnk 색(총괄 061139 D) */
+a.stu-name{color:var(--info);font-weight:600;text-decoration:none;text-underline-offset:2px} a.stu-name:hover{text-decoration:underline} /* 목록의 학생 이름 한 꼴 = .lnk 모양(항목 117 틀 기준, 총괄 msg_29167e16f833 — shared/ui/stuname.ts) */
+:where(input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=color],[type=hidden]),select,textarea):focus:not(:where(table.g,.search) *){outline:0;border-color:var(--input-focus);box-shadow:var(--sh-ring)} /* 넣는 칸 초점 한 꼴(남색 테두리 + 옅은 고리 — .fld 와 같음). 표 입력 칸(table.g)·검색 상자는 제 규칙 */
 .wd6{color:var(--info)} .wd0{color:var(--point)}
 /* ---- 포인트 색 B(기본, 조금 더): 위쪽 띠·작업공간 전환, 숫자 칸 표식, 과목 칩, 상태 칩 ---- */
 /* 위 띠·작업 공간 단추의 B 안 옅은 바탕은 없앰 — 위 띠는 남색 한 가지 색(덧붙임 6) */

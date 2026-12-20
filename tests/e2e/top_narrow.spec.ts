@@ -93,7 +93,7 @@ test("위쪽 띠: 영역 5개 × 1360·700·390 — 메뉴가 밀지 않아도 �
   // 390 에서 메뉴를 처음·가운데·끝까지 밀며 흐림(검수 12-08): 처음엔 오른쪽만, 가운데는 양쪽, 끝에선 왼쪽만.
   // 지금 메뉴 5개는 아래 줄에 다 들어가므로, 메뉴가 더 많아 넘칠 때를 흉내 내려고 이 시험에서만 메뉴 글자 칸을 넓힌다.
   await page.addStyleTag({ content: ".top .menu a{padding:0 40px!important}" });
-  const menu = page.locator(".top .menu .mlist");
+  const menu = page.locator(".top .menu"); // 767 아래는 메뉴 칸 전체가 한 줄로 밀리고 끝 흐림도 메뉴 칸에(총괄 12-19 M1 — frame.css)
   expect(await menu.evaluate((el) => el.scrollWidth > el.clientWidth + 1), "흉내: 메뉴가 넘침").toBe(true);
   const fades: Record<string, string[]> = {};
   for (const [at, x] of [["처음", 0], ["가운데", 0.5], ["끝", 1]] as [string, number][]) {

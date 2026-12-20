@@ -198,7 +198,7 @@ test("6-1: 두 창에서 같은 계정 권한을 저장하면 뒤 창은 덮지 
   await prepare(b);
   const open = async (p: Page) => {
     await p.goto("/#/weiz/admin/users");
-    await p.getByRole("row", { name: /target97@test.kr/ }).click();
+    await p.getByRole("row", { name: /target97@test.kr/ }).getByRole("button", { name: /고치기$/ }).click(); // 줄 누르기 대신 [고치기](항목 117 짜임 글 26)
     return p.getByRole("dialog", { name: "계정 편집" });
   };
   const da = await open(page), db = await open(b);
@@ -228,7 +228,7 @@ test("6-1: 두 창에서 같은 계정 권한을 저장하면 뒤 창은 덮지 
 test("6-6: 긴 이름은 잘라 저장하지 않고 몇 자까지인지 알린다", async ({ page, request }) => {
   await as(page, "owner@test.kr", "원장");
   await page.goto("/#/weiz/admin/users");
-  await page.getByRole("row", { name: /target97@test.kr/ }).click();
+  await page.getByRole("row", { name: /target97@test.kr/ }).getByRole("button", { name: /고치기$/ }).click(); // 줄 누르기 대신 [고치기](항목 117 짜임 글 26)
   const d = page.getByRole("dialog", { name: "계정 편집" });
   await expect(d.getByText("이름 (60자까지)")).toBeVisible(); // 한도를 미리 알림(PR #80 검수 R-14)
   await d.getByLabel("이름").fill("가".repeat(70));

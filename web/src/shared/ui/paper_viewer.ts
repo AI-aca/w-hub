@@ -160,6 +160,7 @@ export function backToRow(sel: string): void {
     if (!row) return;
     const r = row.getBoundingClientRect();
     if (r.top < 0 || r.bottom > innerHeight) row.scrollIntoView({ block: "center" });
-    (row.querySelector<HTMLElement>("button.pv-open, a, button") ?? row).focus({ preventScroll: true });
+    // 그 줄의 [보기] 먼저 — 여러 선택자를 한 번에 주면 문서 차례로 첫 것(이름 링크)이 잡힌다(항목 117: 성적표 학생 이름이 링크가 된 뒤)
+    (row.querySelector<HTMLElement>("button.pv-open") ?? row.querySelector<HTMLElement>("a, button") ?? row).focus({ preventScroll: true });
   });
 }

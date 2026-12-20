@@ -112,7 +112,7 @@ async function open(page: Page, path: string, w = 1440, h = 900, who: { email: s
   await expect(page.locator(".main .loading")).toHaveCount(0, { timeout: 15_000 });
 }
 
-test("창(1440): 위 띠 [사용 안내] → 이 메뉴(모의고사)가 먼저, 하려는 일·갈래 바꾸기, 그림 재생, 왼쪽 맨 아래 줄로도 열림", async ({ page }) => {
+test("창(1440): 위 띠 [사용 안내] → 이 메뉴(모의고사)가 먼저, 하려는 일·갈래 바꾸기, 그림 재생, 왼쪽 목록에는 두 번째 단추 없음", async ({ page }) => {
   test.skip(REC, "그림을 찍을 때는 창 시험을 건너뜀");
   await open(page, `/#/${WS}/mock/${S.e2}/input`);
   await expect(page.locator(".head").getByRole("button", { name: "사용법 안내" }), "모의고사 옛 [사용법 안내]는 없앰").toHaveCount(0);
@@ -146,11 +146,8 @@ test("창(1440): 위 띠 [사용 안내] → 이 메뉴(모의고사)가 먼저,
   await snap(page, "g02_사용안내_1440_전체");
   await page.keyboard.press("Escape");
   await expect(d).toHaveCount(0);
-  // 왼쪽 맨 아래 줄
-  await page.locator("aside.side .s3").getByRole("button", { name: "사용 안내" }).click();
-  await expect(guide(page)).toBeVisible();
-  await guide(page).getByRole("button", { name: "닫기" }).click();
-  await expect(guide(page)).toHaveCount(0);
+  // 왼쪽 맨 아래 줄의 두 번째 [사용 안내]는 없앰(항목 117 공용 틀 — 같은 곳으로 가는 길은 위 띠 단추 하나, 총괄 msg_29167e16f833)
+  await expect(page.locator("aside.side").getByRole("button", { name: "사용 안내" })).toHaveCount(0);
 });
 
 // 검수 Cf164 H1(총괄 결정): 없앤 모의고사 옛 사용법 글 전체를 '이 메뉴 사용법 · 모의고사'의 하려는 일 아래에 그대로. 대조표 줄마다 글귀 하나 이상.
@@ -491,7 +488,7 @@ test("홈·학생·기출 분석·입시 자소서: 위 띠 단추로 열림(128
       await expect(guide(page)).toHaveCount(0);
       if (name === "입시 자소서" && w === 1280) {
         await expect(page.locator("aside.side .s3").getByText("입시 사용 안내")).toHaveCount(0);
-        await expect(page.locator("aside.side .s3").getByRole("button", { name: "사용 안내" })).toHaveCount(1);
+        await expect(page.locator("aside.side .s3").getByRole("button", { name: "사용 안내" })).toHaveCount(0); // 사용 안내는 위 띠 단추 하나로만(총괄 msg_1703a11cf06b)
       }
     }
   }
@@ -585,7 +582,7 @@ test("작업공간 이름 4·6·12 글자 × 내 계정 이름 짧음·긺 × 76
           return { fold: top.classList.contains("ws-fold"), me: me.getBoundingClientRect().right <= innerWidth && me.checkVisibility(), cut: v ? v.scrollWidth > v.clientWidth + 1 : false,
             nameW: Math.round(n.getBoundingClientRect().width), nameCut: n.scrollWidth > n.clientWidth + 1,
             // 메뉴 상자 이름(입시)이 몇 줄로 그려졌는지(글자 조각의 윗줄 위치 수) — 세로로 쌓이면 2
-            mglLines: (() => { const g = document.querySelector(".top .menu .mgl"); if (!g) return 0; const rg = document.createRange(); rg.selectNodeContents(g); return new Set([...rg.getClientRects()].map((r) => Math.round(r.top))).size; })() };
+            mglLines: (() => { const g = document.querySelector(".top .menu .mgl"); if (!g) return 0; if (!(g as HTMLElement).checkVisibility()) return 1; /* 틀이 상자 이름을 숨기면(frame.css .top .menu .mgl — 상자 테두리로 묶음) 쌓일 일이 없음 */ const rg = document.createRange(); rg.selectNodeContents(g); return new Set([...rg.getClientRects()].map((r) => Math.round(r.top))).size; })() };
         });
         rows.push({ acct: acct.length, len: a.length, w, ...m, ...st });
         if (w === 1440) continue;

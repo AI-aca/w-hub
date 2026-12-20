@@ -11,6 +11,7 @@ import "./admin.css";
 
 // stamp: 목록을 받은 때의 지문(서버 orgList). 저장할 때 돌려보내 그사이 다른 창이 바꿨으면 서버가 409 conflict 로 거절한다(SV2).
 interface OrgCenter { id: number; name: string; sort: number; active: boolean; kind?: string; stamp: string }
+const LEVEL_KO: Record<string, string> = { 초: "초등학교", 중: "중학교", 고: "고등학교" }; // 표의 학교급은 내신 설정 학교 목록과 같은 말(항목 117 총괄 판정 msg_a84d3e2d5e31)
 interface OrgSchool { id: number; center_id: number | null; name: string; level: string; sort: number; active: boolean; stamp: string }
 interface OrgStaff { id: string; name: string; email: string | null; phone: string; subjects: string[]; memo: string; active: boolean; center_id: number | null; stamp: string }
 interface Org { centers: OrgCenter[]; schools: OrgSchool[]; staff: OrgStaff[] }
@@ -37,17 +38,20 @@ export function orgMain(app: App): TemplateResult {
   const ws = app.me.workspaces.find((w) => w.id === app.ws)?.name ?? "";
   if (!o) return html`${head({ title: "센터·학교·강사" })}${S.err ? html`<div class="content">${failHere(S.err, () => { S.ws = ""; S.err = ""; app.redraw(); })}</div>` : html`<div class="loading">불러오는 중…</div>`}`;
   const cn = (id: number | null) => o.centers.find((c) => c.id === id)?.name ?? "—";
-  const off = (a: boolean) => a ? nothing : html` <span class="chip">사용 안 함</span>`;
-  const card = (kind: OrgKind, items: TemplateResult[], empty: string) => html`<div class="card" data-org=${kind}>
+  const use = (a: boolean) => a ? "사용" : html`<span class="chip">사용 안 함</span>`;
+  // 명부 셋은 표(항목 117 짜임 글 27 승인 msg_cf40a2eaba08): 줄 누르기 대신 끝 칸 [고치기]. 칸 = 이름 · 그 명부의 구분 · 사용 · 고치기
+  const edit = (kind: OrgKind, r: OrgCenter | OrgSchool | OrgStaff) => html`<td><button class="btn sm" aria-label=${`${r.name} 고치기`} @click=${() => editOrg(app, kind, r)}>고치기</button></td>`;
+  const card = (kind: OrgKind, heads: string[], rows: TemplateResult[], empty: string) => html`<div class="card" data-org=${kind}>
     <div class="ch"><h3>${KO[kind]}</h3><div class="sp"></div><button class="btn sm" @click=${() => editOrg(app, kind, null)}>+ 추가</button></div>
-    <div class="cb org-list">${items.length ? items : html`<div class="note org-empty">${empty}</div>`}</div></div>`;
+    <div class="cb">${rows.length ? html`<div class="tbox"><table class="t" aria-label=${`${KO[kind]} 목록`}><thead><tr>${heads.map((h) => html`<th>${h}</th>`)}<th>사용</th><th>고치기</th></tr></thead>
+      <tbody>${rows}</tbody></table></div>` : html`<div class="note org-empty">${empty}</div>`}</div></div>`;
   return html`${head({ title: "센터·학교·강사", chips: html`<span class="chip">${ws} 것만 보입니다</span>` })}
   <div class="content org-grid">
-    ${card("center", o.centers.map((c) => html`<a class="item" @click=${() => editOrg(app, "center", c)}>${c.name}${off(c.active)}${c.kind === "past" ? html` <span class="chip">과거 자료용</span>` : nothing}</a>`),
+    ${card("center", ["센터"], o.centers.map((c) => html`<tr><td>${c.name}${c.kind === "past" ? html` <span class="chip">과거 자료용</span>` : nothing}</td><td>${use(c.active)}</td>${edit("center", c)}</tr>`),
       "등록된 센터가 없습니다. [+ 추가]를 눌러 센터를 등록하세요.")}
-    ${card("school", o.schools.map((s) => html`<a class="item" @click=${() => editOrg(app, "school", s)}>${s.name}${off(s.active)}<small>${s.level} · ${cn(s.center_id)}</small></a>`),
+    ${card("school", ["학교", "학교급", "센터"], o.schools.map((s) => html`<tr><td>${s.name}</td><td>${LEVEL_KO[s.level] ?? s.level}</td><td>${cn(s.center_id)}</td><td>${use(s.active)}</td>${edit("school", s)}</tr>`),
       "등록된 학교가 없습니다. [+ 추가]를 눌러 학교를 등록하면 학생 정보와 내신에서 고를 수 있습니다.")}
-    ${card("staff", o.staff.map((s) => html`<a class="item" @click=${() => editOrg(app, "staff", s)}>${s.name}${off(s.active)}<small>${[s.center_id ? cn(s.center_id) : "", s.subjects.join("·")].filter(Boolean).join(" · ")}</small></a>`),
+    ${card("staff", ["강사", "센터", "과목"], o.staff.map((s) => html`<tr><td>${s.name}</td><td>${s.center_id ? cn(s.center_id) : "-"}</td><td>${s.subjects.join("·") || "-"}</td><td>${use(s.active)}</td>${edit("staff", s)}</tr>`),
       "등록된 강사가 없습니다. [+ 추가]를 눌러 강사를 등록하세요.")}
   </div>`;
 }
