@@ -16,7 +16,7 @@ export function setQ(app: App, fn: () => void): void { fn(); markQ("mock", qOf()
 /** 시험·화면 주소(지금 조건을 붙여서) */
 export const mockHref = (app: App, id: number | string, tab: string): string => withQ(href(app.ws, "mock", String(id), tab), qOf());
 
-/** 학생 고르기(성적 추이 조건 줄 끝): 이름 찾기(전체 센터) · 학생 · ◀ ▶. find 를 주면(성적표) 이름 찾기만 두고 찾은 학생을 넘긴다(보기 창) */
+/** 학생 고르기(성적 추이 조건 줄 끝): 이름 찾기(전체 센터) · 학생 · [앞 학생][다음 학생](글자 단추 — 짜임 글 11). find 를 주면(성적표) 이름 찾기만 두고 찾은 학생을 넘긴다(보기 창) */
 export interface Opt { key: string; label: string; center: string }
 /** ready = 학생 목록을 받았는가 — 받기 전에는 '학생 없음' 대신 '…', 받지 못했으면(fail) '받지 못함'(#161) */
 export function stuPick(app: App, o: { all: Opt[]; list: Opt[]; cur: string; id: string; ready?: boolean | "fail"; find?: (hit: Opt) => void }): TemplateResult {
@@ -40,7 +40,7 @@ export function stuPick(app: App, o: { all: Opt[]; list: Opt[]; cur: string; id:
     ${cf(html`<select class="sel mk-stu" aria-label="학생" @change=${(e: Event) => goTo((e.target as HTMLSelectElement).value)}>
       ${o.list.length ? nothing : html`<option value="">${o.ready === false ? "…" : o.ready === "fail" ? "받지 못함" : "학생 없음"}</option>`}
       ${o.list.map((x) => html`<option value=${x.key} ?selected=${x.key === o.cur}>${x.label}</option>`)}</select>`)}
-    ${cf(html`<span class="mk-step"><button class="btn sm" aria-label="앞 학생" @click=${() => step(-1)}>◀</button><button class="btn sm" aria-label="다음 학생" @click=${() => step(1)}>▶</button></span>`)}`}`;
+    ${cf(html`<span class="mk-step"><button class="btn sm" @click=${() => step(-1)}>앞 학생</button><button class="btn sm" @click=${() => step(1)}>다음 학생</button></span>`)}`}`;
 }
 
 /** 조건 줄. tab = 화면 키, id = 고른 시험(0 = 이 학년도 시험 없음), centers = 고를 수 있는 센터, past = 과거 자료 줄이 있는지, extra = 학생 고르기 */

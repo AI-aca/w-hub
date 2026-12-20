@@ -219,7 +219,7 @@ const jpegSize = (b: Buffer) => { for (let p = 2; p < b.length;) { const m = b[p
 test("성적표 이미지: 이 학생 JPG 2장(1389×1965, 한 장 296,960바이트 이하) · 일괄 ZIP 이미지(학생마다 2장, 이름 규칙)", async ({ page }) => {
   test.setTimeout(120_000);
   await open(page, "owner@test.kr", "원장", `/#/weiz/mock/${S.e1}/report`);
-  await page.locator(".mk-rp-list").getByRole("button", { name: NAMES[4], exact: true }).click();
+  await page.locator(".mk-rp-list").getByRole("button", { name: `${NAMES[4]} 성적표 보기`, exact: true }).click();
   await expect(page.locator("dialog.pv .mrp")).toHaveCount(2);
   const got: Download[] = [];
   page.on("download", (d) => got.push(d));

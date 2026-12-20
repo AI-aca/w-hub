@@ -110,12 +110,13 @@ function groupView(app: App, data: TExam[]): TemplateResult {
   return html`<div class="mk-pbar"><span class="note">값</span>
       <select class="sel" style="width:auto" aria-label="평균 값" @change=${(e: Event) => { T.metric = (e.target as HTMLSelectElement).value; app.redraw(); }}>
         ${TG.map(([g, l]) => html`<option value=${g} ?selected=${g === T.metric}>${l} 평균</option>`)}</select>
-      <span class="note">${byClass ? "반 = 지금 실전특강 반 배정(쓰는 중인 과정에서 수강 중)." : "센터 = 그 시험을 볼 때 센터(지금 운영 센터만)."} 평균은 그 ${byClass ? "반" : "센터"} 학생만으로 다시 계산한 평균입니다(성적표 학년 평균과 같은 방법).</span></div>
+    </div>
     ${!groups.length ? html`<div class="card"><div class="empty">${byClass ? "실전특강 반에 배정된 응시 학생이 없습니다. 실전특강 › 반 편성에서 학생을 반에 넣으면 보입니다." : "고른 센터에 지금 운영 센터의 응시 학생이 없습니다. 위 조건 줄에서 [전체 센터]를 고르세요."}</div></div>` : html`
     <div class="gridwrap tbox" style="margin-bottom:16px"><table class="t mk-tr" aria-label=${byClass ? "반 평균 추이" : "센터 평균 추이"}><thead>
       <tr><th rowspan="2">차수</th><th colspan="2" class="grp">전체</th>${groups.map((g) => html`<th colspan="2" class="grp">${g.label}</th>`)}</tr>
       <tr class="r2"><th class="num">${metric[1]} 평균</th><th class="num">인원</th>${groups.map(() => html`<th class="num">${metric[1]} 평균</th><th class="num">인원</th>`)}</tr></thead>
       <tbody>${cells.map((c) => html`<tr><td><b>${c.d.round}차</b></td>${show(c.all)}${c.g.map(show)}</tr>`)}</tbody></table></div>
+    <p class="note" style="margin:calc(var(--sp-4) * -1 + var(--sp-2)) 0 var(--sp-4)">${byClass ? "반 = 지금 실전특강 반 배정(쓰는 중인 과정에서 수강 중)." : "센터 = 그 시험을 볼 때 센터(지금 운영 센터만)."} 평균은 그 ${byClass ? "반" : "센터"} 학생만으로 다시 계산한 평균입니다(성적표 학년 평균과 같은 방법).</p>
     <div class="trgrid">${[{ label: "전체", raw: cells.map((c) => c.all.v) }, ...groups.map((g, n) => ({ label: g.label, raw: cells.map((c) => c.g[n]?.v ?? null) }))].map((x, n) =>
       html`<div class="card trc"><div class="trt">${x.label} ${metric[1]} 평균 추이</div><div class="trbox">${lineSvg(labels, x.raw, 0, top, false, (y) => f1(y), lineIdx(TG[n % TG.length][0]))}</div></div>`)}</div>`}`;
 }
@@ -129,8 +130,8 @@ export function trendMain(app: App): TemplateResult {
     : !T.data.length ? html`<div class="card"><div class="empty">${year}학년도에 학생이 입력된 시험이 없습니다. [성적 입력]에서 점수를 넣으면 보입니다.</div></div>`
     : M.mode === "stu" ? stuView(T.data) : groupView(app, T.data);
   return html`<div class="content mtrend">
-    <p class="note" style="margin:0 0 10px"><b>${year}학년도</b> 전체 차수를 함께 봅니다(위 조건 줄의 학년도를 바꾸면 바뀝니다).</p>
     ${body}
+    <p class="note" style="margin:var(--sp-2) 0 0"><b>${year}학년도</b> 전체 차수를 함께 봅니다(위 조건 줄의 학년도를 바꾸면 바뀝니다).</p>
     ${T.fresh ? html`<div class="mk-fresh" role="status">다른 분이 새로 입력한 점수가 있습니다 <button class="btn sm" @click=${() => load(app, year, true)}>다시 불러오기</button></div>` : nothing}
   </div>`;
 }

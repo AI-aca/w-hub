@@ -8,6 +8,7 @@ import { fmax, parseRatio } from "../../shared/core/mock_calc";
 import { go, href } from "../../shared/core/route";
 import { gridMove } from "../../shared/ui/grid";
 import { grow } from "../../shared/ui/textbox";
+import { qtip } from "../../shared/ui/qtip";
 import { ask, errMsg, personName, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { addCutoff, addItems, cur, delCutoff, delItem, type Kind, labelOfCell, moveRow, pasteSetup, saveSetup, SD, SET_DEL, sKey, SSAVING, txt } from "./setup_save";
@@ -42,9 +43,8 @@ function basic(app: App, s: Sheet): TemplateResult {
     <div class="card"><div class="ch"><h3>모의 종합 반영</h3></div><div class="cb frm">
       <label class="mk-chk"><input type="checkbox" .checked=${live(e.in_mock_total)}
         @change=${(ev: Event) => void saveSetup(app, "exam", e.id, "in_mock_total", (ev.target as HTMLInputElement).checked ? "1" : "0", "모의 종합 반영")}> 모의 종합에 반영(형성평가 등은 끄세요)</label>
-      <div class="note">모의고사 점수는 여기(모의고사)에서만 넣습니다. 실전특강(평가 대시보드 학생 상세·학생 리포트)은 이 점수를 읽기만 합니다.
-        실전특강의 '실전특강 평가'는 다른 시험이라 따로 넣습니다.</div>
-      <h3 class="mk-sub">영역 이름</h3><div class="note">쉼표로 구분, 과목마다 10개까지(순서대로 성적표에 표시). 같은 자리의 이름을 바꾸면 그 영역 문항도 함께 바뀝니다.</div>
+      <div class="note">점수는 모의고사에서만 넣습니다 ${qtip("모의고사 점수는 여기(모의고사)에서만 넣습니다. 실전특강(평가 대시보드 학생 상세·학생 리포트)은 이 점수를 읽기만 합니다. 실전특강의 '실전특강 평가'는 다른 시험이라 따로 넣습니다.")}</div>
+      <h3 class="mk-sub">영역 이름 ${qtip("쉼표로 구분, 과목마다 10개까지(순서대로 성적표에 표시). 같은 자리의 이름을 바꾸면 그 영역 문항도 함께 바뀝니다.")}</h3>
       ${f("areas.math")}${f("areas.sci")}
     </div></div>
   </div>`;
@@ -62,12 +62,12 @@ function itemTable(app: App, s: Sheet, sb: Subj): TemplateResult {
   return html`<div class="card"><div class="ch"><h3>${SUBJ_KO[sb]} 문항</h3><span class="note">${its.length}문항 · 만점 ${fmax(total)}</span><div class="sp"></div>
       <button class="btn sm" @click=${() => void addItems(app, sb, 1)}>+ 문항</button><button class="btn sm" @click=${() => void addItems(app, sb, 10)}>+ 10문항</button></div>
     <div class="cb"><div class="gridwrap tbox mk-setbox"><table class="g mk-items" aria-label=${`${SUBJ_KO[sb]} 문항`}>
-      <thead><tr><th>번호</th><th>영역</th><th>배점</th><th class="mk-act">순서·삭제</th></tr></thead><tbody>
+      <thead><tr><th>번호</th><th>영역</th><th>배점</th><th class="mk-act">순서</th><th class="mk-act">삭제</th></tr></thead><tbody>
       ${its.map((x, i) => { const id = x.id!; const rl = `${SUBJ_KO[sb]} ${x.no}번`; return html`<tr>
         <td class=${tdCls("item", id, "no")} @paste=${(e: ClipboardEvent) => void pasteSetup(app, "item", sb, i, 0, e)}>${cell(app, "item", id, "no", `${SUBJ_KO[sb]} ${i + 1}번째 문항번호`, { gr: i, gc: base, cls: "" })}</td>
         <td class=${tdCls("item", id, "area")}>${area(id, x.area, i)}</td>
         <td class=${tdCls("item", id, "max")} @paste=${(e: ClipboardEvent) => void pasteSetup(app, "item", sb, i, 2, e)}>${cell(app, "item", id, "max", `${rl} 배점`, { type: "number", gr: i, gc: base + 2, cls: "" })}</td>
-        <td class="mk-act"><button class="btn sm" aria-label=${`${rl} 위로`} ?disabled=${i === 0} @click=${() => void moveRow(app, "item", id, "up", its[i - 1].id!)}>↑</button><button class="btn sm" aria-label=${`${rl} 아래로`} ?disabled=${i === its.length - 1} @click=${() => void moveRow(app, "item", id, "down", its[i + 1].id!)}>↓</button><button class="btn sm bad" ?disabled=${SET_DEL.busy} aria-label=${`${rl} 문항 삭제`} @click=${() => void delItem(app, x, sb)}>삭제</button></td></tr>`; })}
+        <td class="mk-act"><button class="btn sm" aria-label=${`${rl} 위로`} ?disabled=${i === 0} @click=${() => void moveRow(app, "item", id, "up", its[i - 1].id!)}>위로</button><button class="btn sm" aria-label=${`${rl} 아래로`} ?disabled=${i === its.length - 1} @click=${() => void moveRow(app, "item", id, "down", its[i + 1].id!)}>아래로</button></td><td class="mk-act"><button class="btn sm bad" ?disabled=${SET_DEL.busy} aria-label=${`${rl} 문항 삭제`} @click=${() => void delItem(app, x, sb)}>삭제</button></td></tr>`; })}
     </tbody></table></div>${its.length ? html`<div class="note" style="margin-top:6px">엑셀에서 번호·영역·배점을 복사해 번호 칸에 붙여넣으면 한 번에 들어갑니다(넘친 줄은 새 문항으로).</div>` : html`<div class="empty">문항이 없습니다. [+ 문항]·[+ 10문항]으로 문항을 더하세요.</div>`}</div></div>`;
 }
 
@@ -77,16 +77,16 @@ function cutTable(app: App, s: Sheet): TemplateResult {
   return html`<div class="card" style="margin-top:12px"><div class="ch"><h3>학교별 합격 커트라인(환산 점수)</h3><span class="note">최대 20줄</span><div class="sp"></div>
       <button class="btn sm" ?disabled=${full} @click=${() => { NEW.push({ k: ++nk, name: "", math: "", sci: "" }); app.redraw(); }}>+ 커트라인</button></div>
     <div class="cb"><div class="gridwrap tbox mk-setbox"><table class="g mk-cut" aria-label="합격 커트라인">
-      <thead><tr><th>구분(학교)</th><th>수학 환산</th><th>과학 환산</th><th>총점</th><th class="mk-act">순서·삭제</th></tr></thead><tbody>
+      <thead><tr><th>구분(학교)</th><th>수학 환산</th><th>과학 환산</th><th>총점</th><th class="mk-act">순서</th><th class="mk-act">삭제</th></tr></thead><tbody>
       ${cs.map((c, i) => { const id = c.id!; const rl = `커트라인 ${i + 1}`; return html`<tr>
         <td class=${tdCls("cutoff", id, "name")} @paste=${(e: ClipboardEvent) => void pasteSetup(app, "cutoff", "math", i, 0, e)}>${cell(app, "cutoff", id, "name", `${rl} 이름`, { gr: 1000 + i, gc: 40, cls: "" })}</td>
         <td class=${tdCls("cutoff", id, "math")} @paste=${(e: ClipboardEvent) => void pasteSetup(app, "cutoff", "math", i, 1, e)}>${cell(app, "cutoff", id, "math", `${rl} 수학`, { type: "number", gr: 1000 + i, gc: 41, cls: "" })}</td>
         <td class=${tdCls("cutoff", id, "sci")} @paste=${(e: ClipboardEvent) => void pasteSetup(app, "cutoff", "math", i, 2, e)}>${cell(app, "cutoff", id, "sci", `${rl} 과학`, { type: "number", gr: 1000 + i, gc: 42, cls: "" })}</td>
         <td class="num">${c.math == null && c.sci == null ? "-" : fmax((c.math ?? 0) + (c.sci ?? 0))}</td>
-        <td class="mk-act"><button class="btn sm" aria-label=${`${rl} 위로`} ?disabled=${i === 0} @click=${() => void moveRow(app, "cutoff", id, "up", cs[i - 1].id!)}>↑</button><button class="btn sm" aria-label=${`${rl} 아래로`} ?disabled=${i === cs.length - 1} @click=${() => void moveRow(app, "cutoff", id, "down", cs[i + 1].id!)}>↓</button><button class="btn sm bad" ?disabled=${SET_DEL.busy} aria-label=${`${rl} 삭제`} @click=${() => void delCutoff(app, c)}>삭제</button></td></tr>`; })}
+        <td class="mk-act"><button class="btn sm" aria-label=${`${rl} 위로`} ?disabled=${i === 0} @click=${() => void moveRow(app, "cutoff", id, "up", cs[i - 1].id!)}>위로</button><button class="btn sm" aria-label=${`${rl} 아래로`} ?disabled=${i === cs.length - 1} @click=${() => void moveRow(app, "cutoff", id, "down", cs[i + 1].id!)}>아래로</button></td><td class="mk-act"><button class="btn sm bad" ?disabled=${SET_DEL.busy} aria-label=${`${rl} 삭제`} @click=${() => void delCutoff(app, c)}>삭제</button></td></tr>`; })}
       ${NEW.map((n) => { const rl = `새 커트라인 줄`; const inp = (k: "name" | "math" | "sci", lab: string, type = "text") => html`<input type=${type} aria-label=${`${rl} ${lab}`} placeholder=${k === "name" ? "학교 이름" : ""} .value=${live(n[k])}
           @input=${(e: Event) => { n[k] = (e.target as HTMLInputElement).value; }} @change=${() => void make(n)}>`;
-        return html`<tr class="mk-new"><td class="inp">${inp("name", "이름")}</td><td class="inp">${inp("math", "수학", "number")}</td><td class="inp">${inp("sci", "과학", "number")}</td><td class="note">이름을 넣으면 저장</td>
+        return html`<tr class="mk-new"><td class="inp">${inp("name", "이름")}</td><td class="inp">${inp("math", "수학", "number")}</td><td class="inp">${inp("sci", "과학", "number")}</td><td class="note">이름을 넣으면 저장</td><td class="mk-act">-</td>
           <td class="mk-act"><button class="btn sm" @click=${() => { NEW.splice(NEW.indexOf(n), 1); app.redraw(); }}>빼기</button></td></tr>`; })}
     </tbody></table></div>${cs.length || NEW.length ? nothing : html`<div class="empty">커트라인 줄이 없습니다. [+ 커트라인]을 누르고 학교 이름을 넣으세요.</div>`}</div></div>`;
 }
