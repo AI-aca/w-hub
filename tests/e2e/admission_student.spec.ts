@@ -104,17 +104,18 @@ test("첫 화면: 메뉴 5개 · 경고 띠 · 자기 한 줄(원본 칸) · 학
   expect(acts.every((a) => a.startsWith("stu")), `학생용 동작만: ${acts.join(",")}`).toBe(true);
 });
 
-test("자소서 쓰기: 저장 확인 줄(✅·❌) → 저장 · 메모 저장 · 덮어쓰기 경고 · 콘솔 오류 0", async ({ page, request }) => {
+test("자소서 쓰기: 저장 확인 줄(칩: 저장 대기·저장 불가 — 그림 글자 없음, 항목 170) → 저장 · 메모 저장 · 덮어쓰기 경고 · 콘솔 오류 0", async ({ page, request }) => {
   const errs = await watchErrors(page);
   await openStu(page);
   await page.getByRole("button", { name: "본인 자소서 쓰기" }).click();
   await expect(page.getByRole("heading", { name: "가상링학생 학생의 자기소개서 편집 및 피드백" })).toBeVisible();
-  await expect(page.getByText("🔒 선생님 문항별 피드백 조회 전용 영역입니다.")).toBeVisible();
+  await expect(page.getByText("선생님 문항별 피드백 조회 전용 영역입니다.")).toBeVisible();
   await page.getByLabel("자소서 글").fill("가상 학생이 링크로 쓴 첫 글입니다.");
   await page.getByRole("button", { name: "저장하기" }).click();
   const d = dlg(page, "자소서 저장");
-  await expect(d).toContainText(`✅ ${Q1} : 내용 수정됨 (저장 대기)`);
-  await expect(d).toContainText(`❌ ${Q2} : 빈 칸 (저장 불가)`);
+  await expect(d).toContainText(`저장 대기 ${Q1} : 내용 수정됨`);
+  await expect(d, "확인 창에 그림 글자 없음").not.toContainText(/\p{Extended_Pictographic}/u);
+  await expect(d).toContainText(`저장 불가 ${Q2} : 빈 칸`);
   await shot(page, "03_저장_확인창", false);
   await d.getByRole("button", { name: "저장" }).click();
   await expect(page.getByText("전체 문항의 저장이 성공적으로 완료되었습니다.")).toBeVisible();
@@ -180,7 +181,7 @@ test("최종 제출: 빈 문항이면 거부 → 두 번 확인 → 먼저 저�
   await openStu(page);
   await page.getByRole("button", { name: "본인 자소서 쓰기" }).click();
   await page.getByRole("button", { name: "모든 문항을 최종본으로 제출하기" }).click();
-  await expect(page.getByText(`🚨 제출 거부: [${Q2}] 내용이 작성되지 않았습니다.`)).toBeVisible();
+  await expect(page.getByText(`제출 거부: [${Q2}] 내용이 작성되지 않았습니다.`)).toBeVisible();
   await page.getByLabel("문항").selectOption({ label: Q2 });
   await page.getByLabel("자소서 글").fill("가상 탐구 글입니다.");
   await page.getByRole("button", { name: "모든 문항을 최종본으로 제출하기" }).click();
@@ -221,10 +222,11 @@ test("예상질문 연습: 연습하기 → 답 쓰기 → 바뀐 질문 표시 
   await card.getByRole("button", { name: "연습하기" }).click();
   await expect(page.getByLabel("고른 질문")).toContainText("가상 출제 의도 1");
   await page.getByLabel("내 답").fill("가상 학생 면접 답입니다.");
-  await expect(page.getByLabel("저장 상태")).toContainText("💾 답변이 변경된 질문(저장 반영) : 📝 Q1");
+  await expect(page.getByLabel("저장 상태")).toContainText("저장 반영 답변이 변경된 질문 : Q1");
+  await expect(page.locator("body"), "학생 링크 예상질문 화면에 그림 글자 없음").not.toContainText(/\p{Extended_Pictographic}/u);
   await page.getByRole("button", { name: "답변 저장하기" }).click();
   const d = dlg(page, "답변 저장하기");
-  await expect(d).toContainText("🔒 답변의 변경이 없는 질문(저장 미반영) : 📝 Q2");
+  await expect(d).toContainText("답변의 변경이 없는 질문(저장 미반영) : Q2");
   await d.getByRole("button", { name: "저장" }).click();
   await expect(page.getByText("작성하신 모든 답변 내용을 저장했습니다.")).toBeVisible();
   expect((await db`select answer from admission.interview_answers where track_id = ${S.t}`).map((r) => r.answer)).toEqual(["가상 학생 면접 답입니다."]);

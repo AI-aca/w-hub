@@ -87,4 +87,4 @@ export const rowCard = (cells: [string, TemplateResult | string][], label: strin
 const stChip = (st: string, pre = "") => (st === "최종제출" ? html`<span class="chip ok">${pre}최종제출</span>` : html`<span class="chip">${pre}${st}</span>`);
 /** 최종여부: 학교가 둘이면 학교마다(항목 116 — 최종 제출은 학교마다 따로), 하나면 지금처럼 */
 export const chips = (h: Home) => html`${(h.schools?.length ?? 0) > 1 ? h.schools!.map((s) => html`${stChip(s.status ?? h.essay_status, `${s.kind === "gifted" ? "영재학교" : "과학고"} `)} `) : stChip(h.essay_status)}
-  ${h.locked ? html` <span class="chip warn">🔒 선생님 잠금</span>` : nothing}`;
+  ${h.locked ? html` <span class="chip warn">선생님 잠금</span>` : nothing}`;

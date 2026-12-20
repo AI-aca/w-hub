@@ -276,7 +276,13 @@ test("권한: 열람은 읽기만(저장·잠금·AI 단추 없음) · 맡지 �
   await open(page, "es-vw@test.kr", edUrl());
   await expect(page.getByRole("textbox", { name: "자소서 글" })).toHaveAttribute("readonly", "");
   // 잠긴 까닭이 보임(둘러보기 12-17 — 전에는 회색 칸만 있고 왜 못 고치는지 없었음)
+  // 까닭은 한 줄만(항목 170 — 최종 제출 > 선생님 잠금 > 끝낸 학생 > 열람): 앞 시험이 잠근 채라 잠금 줄이 먼저, 잠금을 풀면 열람 줄
+  await expect(page.getByText("메모: 가상 잠금 메모")).toBeVisible();
+  await expect(page.getByTestId("essay-viewer")).toHaveCount(0);
+  sql(`update admission.profiles set essay_teacher_lock = false where track_id = ${S.tA}`);
+  await page.reload();
   await expect(page.getByTestId("essay-viewer")).toHaveText("열람 권한이라 볼 수만 있습니다(고치려면 원장님께 입력 권한 요청).");
+  sql(`update admission.profiles set essay_teacher_lock = true where track_id = ${S.tA}`); // 뒤 시험이 보던 상태 그대로
   for (const b of ["저장하기", "선생님 잠금", "잠금 풀기"]) await expect(page.getByRole("button", { name: b })).toHaveCount(0);
   // 열람은 AI 도움받기·체크리스트 탭 자체가 없음(피드백·첨삭만 — 입시 둘러보기 117)
   for (const t of ["AI 도움받기", "체크리스트"]) await expect(page.locator(".ps-side").getByRole("tab", { name: t })).toHaveCount(0);

@@ -28,7 +28,7 @@ export function editPage(d: Resp): TemplateResult {
       ${w || (!p.locked && dirty()) ? html`<button class="btn pri" ?disabled=${!!P.busy} @click=${() => save()}>${P.busy === "save" ? "저장 중…" : "저장하기"}</button>` : nothing}</div>
     <h1 class="stu-h">${d.student.name} 학생의 자기소개서 편집 및 피드백</h1>
     <div class="ps-row">${schools().length > 1 || curSchool()?.kind === "gifted" ? schools().map((s) => html`<span>${KIND_KO[s.kind]}: <b>${s.name}</b></span>`)
-      : html`<span>지원 학교: <b>${d.target || "미정"}</b></span>`}${two ? schools().filter((s) => isFinal(s.name)).map((s) => html`<span class="chip ok">🔒 ${KIND_KO[s.kind]} 최종 제출 완료</span>`) : fin ? html`<span class="chip ok">🔒 최종 제출 완료</span>` : nothing}</div>
+      : html`<span>지원 학교: <b>${d.target || "미정"}</b></span>`}${two ? schools().filter((s) => isFinal(s.name)).map((s) => html`<span class="chip ok">${KIND_KO[s.kind]} 최종 제출 완료</span>`) : fin ? html`<span class="chip ok">최종 제출 완료</span>` : nothing}</div>
     ${p.locked ? html`<div class="callout al-in" role="alert"><b>[선생님 잠금]</b> 선생님이 자기소개서를 잠갔습니다. 지금은 수정·저장·최종제출을 할 수 없고 읽기만 할 수 있습니다.
       ${p.lock_note ? html`<div style="white-space:pre-wrap;margin-top:4px">선생님 메모: ${p.lock_note}</div>` : nothing}</div>` : nothing}
     ${fin && two ? html`<div class="callout al-in" role="alert"><b>[최종 제출 완료]</b> ${sname} 자기소개서는 최종 제출되었습니다. 이 학교 자소서는 더 이상 수정할 수 없습니다. 다른 학교 자소서는 계속 쓸 수 있습니다. 수정하려면 담당 선생님께 반려(잠금 해제)를 요청하십시오.</div>` : nothing}
@@ -99,13 +99,13 @@ function side(d: Resp, it: Item): TemplateResult {
 function feedback(d: Resp, it: Item): TemplateResult {
   const f = d.feedback.find((x) => k2(x.school_name, x.question_label) === it.key);
   return f ? html`<div class="ps-read stu-fb" aria-label="문항별 선생님 피드백">${f.feedback}</div><div class="note">${dt(ymdhm(f.updated_at))} 저장</div>`
-    : html`<div class="empty stu-lockbox">🔒 선생님 문항별 피드백 조회 전용 영역입니다. 학생은 수정할 수 없습니다.</div>`;
+    : html`<div class="empty stu-lockbox">선생님 문항별 피드백 조회 전용 영역입니다. 학생은 수정할 수 없습니다.</div>`;
 }
 function checklist(d: Resp, it: Item): TemplateResult {
   const c = d.checklist.find((x) => k2(x.school_name, x.question_label) === it.key);
   return html`<h4 class="stu-h4">항목별 체크리스트 확인하기${c ? html` <span class="note">(기준일: ${yymmdd(c.created_at)})</span>` : nothing}</h4>
     ${c ? html`<div class="ps-ai" aria-label="항목별 체크리스트 결과">${checklistView(c.body, ST.home?.ws === "yonsei")}</div>`
-      : html`<div class="empty stu-lockbox">🚫 기재하면 절대 안되는 사항이나 질문의 핵심요점과 어울리지 않는지 등을 체크합니다.<br><br>📝 적어도 자소서 초안이 입력되어야만, 선생님들이 확인하여 작성할 수 있습니다.</div>`}`;
+      : html`<div class="empty stu-lockbox">기재하면 절대 안되는 사항이나 질문의 핵심요점과 어울리지 않는지 등을 체크합니다.<br><br>적어도 자소서 초안이 입력되어야만, 선생님들이 확인하여 작성할 수 있습니다.</div>`}`;
 }
 
 /** 첨삭(원본 annot.js 학생 보기 = 보기만): 색은 쓰는 칸 안에(위 writePane), 여기는 색칠 미리 보기 + 목록(번호·색·문장·메모 — 문장을 누르면 쓰는 칸의 그 문장으로). 위치 계산·그리기는 공용 annot_layout.ts */
