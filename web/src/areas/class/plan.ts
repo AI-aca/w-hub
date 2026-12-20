@@ -13,7 +13,9 @@ import { classes, type Curr, loadTerm, S, subjects, termCall, type Week } from "
 import { classCond } from "./cond";
 import { drafts } from "../../shared/ui/drafts";
 import { grow } from "../../shared/ui/textbox";
-import { innerTabs } from "./inner";
+import { viewTabs } from "./inner";
+import { SEL_W } from "./syllabus";
+import { href } from "../../shared/core/route";
 import { cellSave, classLogButton, heldRaw, saveOnce, saveView, sendingCell } from "./log";
 
 type Cat = "수학" | "과학";
@@ -89,11 +91,14 @@ export function planMain(app: App, cat: Cat): TemplateResult {
   const pickName = opts.find((o) => o.id === v.pick)?.name ?? "";
   const unit = v.mode === "subject" ? "과목" : "반";
   const cond = classCond(app, {
-    summary: [v.mode === "subject" ? "과목별 보기" : "학급별 보기", pickName].filter(Boolean).join(" · "),
-    body: html`${cf(html`<div class="seg" role="group" aria-label="보기">${(["subject", "class"] as const).map((m) => html`<button class=${v.mode === m ? "on" : ""}
-        aria-pressed=${v.mode === m ? "true" : "false"} @click=${() => { v.mode = m; v.pick = 0; app.redraw(); }}>${m === "subject" ? "과목별 보기" : "학급별 보기"}</button>`)}</div>`)}
-      ${cf(opts.length ? html`<select class="sel" style="width:auto" aria-label=${`보기 ${unit}`} @change=${(e: Event) => { v.pick = Number((e.target as HTMLSelectElement).value); app.redraw(); }}>
-        ${opts.map((o) => html`<option value=${String(o.id)} ?selected=${o.id === v.pick}>${o.name}</option>`)}</select>` : html`<span class="note">고를 ${cat} ${unit}이 없습니다</span>`)}`,
+    summary: [cat, v.mode === "subject" ? "과목별 보기" : "학급별 보기", pickName].filter(Boolean).join(" · "),
+    lead: viewTabs(app, "plan", "math"),
+    body: cf(html`${html`<select class="sel" style=${SEL_W} aria-label="분야" @change=${(e: Event) => { location.hash = href(app.ws, "class", String(S.termId), (e.target as HTMLSelectElement).value); }}>
+        ${(["math", "science"] as const).map((k) => html`<option value=${k} ?selected=${(k === "math") === (cat === "수학")}>${k === "math" ? "수학" : "과학"}</option>`)}</select>`}
+      ${html`<select class="sel" style=${SEL_W} aria-label="보기" @change=${(e: Event) => { v.mode = (e.target as HTMLSelectElement).value as typeof v.mode; v.pick = 0; app.redraw(); }}>
+        ${(["subject", "class"] as const).map((m) => html`<option value=${m} ?selected=${v.mode === m}>${m === "subject" ? "과목별 보기" : "학급별 보기"}</option>`)}</select>`}
+      ${opts.length ? html`<select class="sel" style=${SEL_W} aria-label=${`보기 ${unit}`} @change=${(e: Event) => { v.pick = Number((e.target as HTMLSelectElement).value); app.redraw(); }}>
+        ${opts.map((o) => html`<option value=${String(o.id)} ?selected=${o.id === v.pick}>${o.name}</option>`)}</select>` : html`<span class="note">고를 ${cat} ${unit}이 없습니다</span>`}`),
   });
   const cell = (w: Week, r: number, ci: number, col: { id: number; name: string }) => {
     const [s, k] = sc(col.id);
@@ -116,7 +121,7 @@ export function planMain(app: App, cat: Cat): TemplateResult {
       body: html`${weeks.map((w, r) => html`<tr><td class="fx ${ed ? "click" : ""}" style="left:0" @click=${() => ed && editWeek(app, cat, w)}><b>${w.label}</b></td>
         ${cols.map((c, ci) => cell(w, r, ci, c))}</tr>`)}`,
     });
-  return html`${head({ cond, title: "진도", tabs: innerTabs(app, "plan"), tab: cat === "수학" ? "math" : "science", chips: html`<span class="chip">${weeks.length}주</span>`,
+  return html`${head({ cond, title: "진도·계획", chips: html`<span class="chip">${weeks.length}주</span>`,
     save: saveView(app, "plan"),
     primary: ed ? html`<button class="btn pri" @click=${() => editWeek(app, cat, null)}>+ 주차 추가</button>` : undefined,
     actions: classLogButton(app, "plan", () => loadTerm(app, S.termId)) })}

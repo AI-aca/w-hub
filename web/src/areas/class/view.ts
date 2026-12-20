@@ -18,6 +18,7 @@ import { detailMain, summaryMain, teacherMain } from "./timetable";
 import { planMain } from "./plan";
 import { rosterMain } from "./roster";
 import { incidentsMain, requestsMain } from "./notes";
+import { letterMain, syllabusMain } from "./syllabus";
 import { setupMain } from "./setup";
 import { clearWeekQueue, weekMain } from "./week";
 import { rulesMain } from "./rules";
@@ -50,12 +51,13 @@ const screensFor = (app: App) => SCREENS.flatMap((s) => {
   return ok.length ? [{ ...s, key: ok[0].key }] : [];
 });
 /** 주소 키 → 왼쪽에서 켜 둘 화면(안쪽 탭이면 그 묶음 화면) */
-const navKey = (app: App, screen: string): string => {
+const navKey = (app: App, screen0: string): string => {
+  const screen = screen0 === "science" ? "math" : screen0; // 진도의 과학 분야 주소
   for (const s of SCREENS) if (s.inner && INNER[s.inner].some((t) => t.key === screen)) return innerOk(app, s.inner)[0]?.key ?? screen;
   return screen;
 };
 /** 이 사람이 열 수 있는 주소 키(왼쪽 화면 + 안쪽 탭 전부) */
-const openable = (app: App): string[] => [...SCREENS.filter((s) => !s.inner && can(app, s.area, s.need)).map((s) => s.key),
+const openable = (app: App): string[] => [...SCREENS.filter((s) => !s.inner && can(app, s.area, s.need)).map((s) => s.key), ...(can(app, "class", "viewer") ? ["science"] : []),
   ...(Object.keys(INNER) as (keyof typeof INNER)[]).flatMap((g) => innerOk(app, g).map((t) => t.key))];
 
 export function classView(app: App): View {
@@ -135,6 +137,8 @@ export function classView(app: App): View {
   else if (screen === "byteacher") main = teacherMain(app, p1);
   else if (screen === "calendar") main = calendarMain(app, p1);
   else if (screen === "math" || screen === "science") main = planMain(app, screen === "math" ? "수학" : "과학");
+  else if (screen === "syllabus") main = syllabusMain(app);
+  else if (screen === "letter") main = letterMain(app);
   else if (screen === "week" && want !== want0) {
     // 옛 주소: 회차가 든 주 · 그 반 · 그 칸의 과목(회차·반이 없거나 틀리면 주간 기록 처음 보기)
     const old = want0 === "input" ? S.term.sessions.find((x) => x.id === Number(p1)) : undefined;

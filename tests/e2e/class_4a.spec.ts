@@ -119,7 +119,7 @@ test("진도: 칸 길(field·from) · 충돌 창 그대로 두기 · Enter 로 �
   await expect(savest(page)).toHaveText("저장됨");
   expect(got.find((b) => b.action === "currSave")).toMatchObject({ field: "content", value: "진도 하나", from: "" });
   await expect(page.locator(".chip.ok")).toHaveCount(0); // 본문 자체 저장 칩은 없앰(머리 공용 저장 표시 하나)
-  await expect(page.getByRole("group", { name: "조건" }).getByRole("button", { name: "학급별 보기" })).toBeVisible(); // 보기 고르기는 조건 줄
+  await expect(page.getByRole("group", { name: "조건" }).getByRole("combobox", { name: "보기", exact: true })).toBeVisible(); // 보기 고르기는 조건 줄
   // 다른 분이 같은 칸을 먼저 바꿈 → 내 저장은 쓰이지 않고 충돌 창 → 그대로 두기
   await call(request, "currSave", { week_id: S.wk, subject_id: S.alg, class_id: S.A, field: "content", value: "다른 분 진도", from: "진도 하나" });
   await cell.fill("내 진도");

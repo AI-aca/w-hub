@@ -178,14 +178,14 @@ test("진도 수학: 주차 추가·칸 자동 저장 / 업무 일정은 없앰"
   await expect(page.locator(".toast.bad")).toHaveCount(0);
   await shot(page, "14_진도_수학");
   await planAligned(page, "진도 수학 과목별 보기");
-  await page.getByRole("button", { name: "학급별 보기" }).click();
+  await page.getByRole("combobox", { name: "보기", exact: true }).selectOption({ label: "학급별 보기" }); // 보기 방식은 조건 줄 고르기(0044 — 보기 탭과 모양이 겹치지 않게)
   await planAligned(page, "진도 수학 학급별 보기");
   await side(page).getByRole("link", { name: "진도" }).click();
-  await page.getByRole("tab", { name: "과학" }).click();
+  await page.getByRole("combobox", { name: "분야" }).selectOption({ label: "과학" }); // 분야(수학 · 과학)는 진도 보기 탭의 조건 줄 고르기(0044)
   await page.getByRole("button", { name: "+ 주차 추가" }).click();
   await dlg(page).getByRole("button", { name: "저장" }).click();
   await planAligned(page, "진도 과학 과목별 보기");
-  await page.getByRole("button", { name: "학급별 보기" }).click();
+  await page.getByRole("combobox", { name: "보기", exact: true }).selectOption({ label: "학급별 보기" }); // 보기 방식은 조건 줄 고르기(0044 — 보기 탭과 모양이 겹치지 않게)
   await planAligned(page, "진도 과학 학급별 보기");
   // 업무 일정은 원장님 결정(2026-12-10)으로 없앰: 왼쪽에 없고, 옛 주소는 수업 현황으로 간다
   await expect(side(page).getByRole("link", { name: "업무 일정" })).toHaveCount(0);

@@ -15,7 +15,9 @@ export const INNER: Record<"overview" | "timetable" | "plan" | "eval" | "setting
   // 시간표: 요일 틀 · 날짜별 회차 · 강사별(짜임 승인 12-20 — 강사 하나의 회차마다 수업 · 반 × 회차 한눈표)
   timetable: [{ key: "summary", label: "요일 틀", area: "class", need: "viewer" }, { key: "detail", label: "날짜별 회차", area: "class", need: "viewer" },
     { key: "byteacher", label: "강사별", area: "class", need: "viewer" }],
-  plan: [{ key: "math", label: "수학", area: "class", need: "viewer" }, { key: "science", label: "과학", area: "class", need: "viewer" }],
+  // 진도·계획(0044 짜임 승인 12-20): 진도(분야 수학 · 과학은 조건 줄 고르기 — 주소 math · science 그대로) · 수업 계획서 · 학부모 안내장
+  plan: [{ key: "math", label: "진도", area: "class", need: "viewer" }, { key: "syllabus", label: "수업 계획서", area: "class", need: "viewer" },
+    { key: "letter", label: "학부모 안내장", area: "class", need: "viewer" }],
   // 평가(짜임 글 2절 5번): 반 명단(옛 평가 대시보드) · 관리 대상(옛 집중관리 · 과목 경보를 한 표로). 보기 탭은 조건 줄 맨 앞(care.ts evalTabs)
   eval: [{ key: "dash", label: "반 명단", area: "scores_weekly", need: "viewer" }, { key: "care", label: "관리 대상", area: "scores_weekly", need: "viewer" }],
   settings: [{ key: "setup", label: "과정·반", area: "class", need: "admin" }, { key: "rules", label: "평가·경보 기준", area: "scores_weekly", need: "admin" }],
