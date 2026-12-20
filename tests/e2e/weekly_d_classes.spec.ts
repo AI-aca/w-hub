@@ -108,7 +108,6 @@ for (const n of [3, 5]) {
     await expect(page.getByRole("navigation", { name: "메뉴" })).toBeVisible();
     const T = S[n].term;
     const heading = (t: string) => expect(page.getByRole("heading", { name: t, exact: true })).toBeVisible();
-    const tabs = () => page.locator(".seg[aria-label='반'] button");
 
     await ownerAt(page, T, "summary"); await heading("시간표");
     await expect(page.locator("table.tt thead th")).toHaveCount(n + 1);
@@ -135,7 +134,7 @@ for (const n of [3, 5]) {
     await expect(page.locator("table.ev tbody tr")).toHaveCount(2);
     await shot(page, `63_반${n}개_평가_반명단`);
     await ownerAt(page, T, `report/${S[n].cls[n - 1]}`); await heading("학생 리포트");
-    await expect(tabs()).toHaveCount(n);
+    await expect(clsPick.locator("option")).toHaveCount(n); // 리포트의 반 고르기도 고르기 칸(0044)
     // 학생 리포트는 목록 → 이름을 누르면 보기 창(화면_기준 4-8): 창 안 리포트의 반 표시
     await page.locator(".rp-list button.pv-open").first().click();
     await expect(page.locator("dialog.pv .rp-id .pill.t").first()).toHaveText(`W${n}반`);
