@@ -156,7 +156,7 @@ table.t td{height:46px;padding:var(--sp-dense) var(--sp-4);border-bottom:1px sol
 main table.t:not(.rp-t):not(.rp-page table) :is(th,td):not(:last-child){border-right:1px solid var(--line2)}
 table.t :is(th,td).l{text-align:center}
 /* 맞춤 규칙 한 곳(총괄 판정 msg_3b47c89607e6): 머리와 칸은 같은 맞춤, 기본 가운데. 긴 글 칸(공용 표 wrap)만 머리도 칸도 왼쪽(th.w) */
-table.t th.w{text-align:left}
+table.t :is(th.w,td[data-wrap]){text-align:left} /* 긴 글 칸은 이름 칸(.l)이어도 칸도 왼쪽 — 머리와 같게(총괄 msg_50e8bd75bd03 문항 관리 질문 칸) */
 table.g td,table.g td:is(.sum,.tot){text-align:center}
 table.g :is(th,td).l{text-align:left}
 table.t tbody tr:last-child td{border-bottom:0}
@@ -168,6 +168,10 @@ main table.t.fit-wrap:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) :i
 main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) tr::after{content:"";display:table-cell;border-bottom:1px solid var(--line2)}
 main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) thead tr::after{border-bottom-color:var(--line);position:sticky;top:0;background:var(--panel)} /* 머리 줄 끝 빈 칸도 머리 칸과 같이 붙음(안 붙으면 굴릴 때 그 자리로 표 줄이 보임 — 총괄 판정 075838 2 오른쪽 위 흰 조각) */
 main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) tbody tr:last-child::after{border-bottom:0}
+/* 빈 표(줄 없이 '… 없습니다' 한 칸): 머리 칸이 카드 폭을 나눠 가지고 빈 글은 가운데(총괄 msg_50e8bd75bd03 — 칸이 내용 폭이면 표가 반만 차고 글이 한쪽에 치우침) */
+main table.t:not(.rp-t):not(.rp-page table):has(>tbody>tr>td.empty:only-child) :is(th,td){width:auto}
+main table.t:not(.rp-t):not(.rp-page table):has(>tbody>tr>td.empty:only-child) tr::after{display:none}
+main table.t td.empty{text-align:center}
 main table.t tbody tr.click:hover::after{background:var(--tr-hover)}
 /* 넓은 화면: 양쪽 24px. 남는 폭은 shell/table_fit.ts 가 칸 양옆 여백으로 모두 고르게 나눔(간격 좁은 곳부터) */
 @media (min-width:768px){table.t :is(th,td){padding-left:var(--sp-5);padding-right:var(--sp-5)}}
@@ -351,3 +355,15 @@ dialog .dh h2{word-break:keep-all;overflow-wrap:break-word}
 .stu-next{margin:var(--sp-2) 0 0;text-align:center}
 .stu-trends{margin:var(--sp-3) 0;padding-left:var(--sp-4);line-height:1.7}
 .stu-trends .stu-trend{margin-left:var(--sp-2)}
+/* 공용 AI 지시문 고치기 창(shared/ui/ai_prompts.ts — 내신 · 온라인 진단 · 입시 설정이 같은 꼴) */
+.aip>*+*{margin-top:var(--sp-3)}
+.aip-help{display:grid;grid-template-columns:auto 1fr;gap:var(--sp-1) var(--sp-3);margin-bottom:0;font-size:var(--fs-s);color:var(--mute)}
+.aip-help dt{font-weight:600}
+.aip-help dd{margin:0;overflow-wrap:anywhere}
+textarea.ta.aip-ta{display:block;width:100%;min-height:240px;padding:var(--sp-2) var(--sp-3);border:1px solid var(--input-line);border-radius:var(--r-m);background:var(--panel);font-family:inherit;font-size:var(--fs-m);line-height:1.45}
+textarea.ta.aip-ta:focus{border-color:var(--input-focus);box-shadow:var(--sh-ring);outline:0}
+.aip-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2)}
+.aip-row select.sel{width:auto;max-width:100%}
+.aip-add pre{margin:var(--sp-2) 0 0;white-space:pre-wrap}
+.aip-err{margin-bottom:0;padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);background:var(--bad-soft);color:var(--bad);font-size:var(--fs-m)}
+@media screen and (max-width:767px){.aip-help{grid-template-columns:1fr}}
