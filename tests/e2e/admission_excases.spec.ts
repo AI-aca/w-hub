@@ -156,7 +156,12 @@ test("올리기·진단 기록(입력): 올린 생기부 줄 · 학생 이름 �
   await expect(tabs(page).filter({ hasText: "올리기·진단 기록" })).toHaveClass(/on/);
   const t = page.getByRole("table", { name: "올리기·진단 기록" });
   await expect(t.getByRole("row", { name: /가상합격가/ })).toContainText("올림");
-  await expect(t.getByRole("link", { name: "가상합격가" })).toHaveAttribute("href", new RegExp(`#/weiz/record/${S.A}$`));
+  // 학생 이름은 글(링크 아님) — 줄을 누르면 그 학생 화면(생기부 진단 · 합격 사례 목록과 같은 꼴, 항목 169)
+  await expect(t.getByRole("link", { name: "가상합격가" })).toHaveCount(0);
+  await t.getByRole("row", { name: /가상합격가/ }).first().click();
+  await expect(page).toHaveURL(new RegExp(`#/weiz/record/${S.A}(\\?.*)?$`));
+  await page.goBack();
+  await expect(t.getByRole("row", { name: /가상합격가/ }).first()).toBeVisible();
   await page.getByLabel("학생 이름 찾기").fill("가상합격다");
   await expect(t.locator("tbody tr")).toHaveCount(1);
   await page.getByLabel("학생 이름 찾기").fill("");
