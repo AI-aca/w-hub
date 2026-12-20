@@ -59,6 +59,7 @@ jobs:
       - name: 배포 도구 단위 시험(가짜 CLI, 실서버 접근 없음)
         run: node tools/deploy_test.mjs
       - name: 시험 DB 준비
+        id: dbprep
         run: psql -q -v ON_ERROR_STOP=1 -c "create role anon nologin; create role authenticated nologin;"
       - name: 서버 시험
         env: { PGHOST: localhost }
@@ -108,6 +109,8 @@ jobs:
           (cd tests/server && npx deno test -A diag_exam_rules_test.ts)
           (cd tests/server && npx deno test -A rich_text_test.ts diag_parse_test.ts diag_dates_test.ts)
       - name: 옮겨 오기 시험
+        # 서버 시험이 실패해도 돈다(한 시험이 다른 결과를 가리지 않게). run 은 그대로 빨강. 그 앞(설치·타입·구조·DB 준비)이 실패하면 지금처럼 멈춘다.
+        if: ${{ !cancelled() && steps.dbprep.outcome == 'success' }}
         env: { PGHOST: localhost }
         run: |
           (cd tools/migrate && npx deno check run.ts record_compare.ts record_files_copy.ts sci_compare.ts ysie_compare.ts && npx deno lint)
@@ -128,6 +131,8 @@ jobs:
           bash tests/local/db_reset.sh && (cd tests/migrate && npx deno test -A diag_media_db_test.ts)
           bash tests/local/db_reset.sh && (cd tests/migrate && npx deno test -A diag_banner_db_test.ts)
       - name: 화면 시험
+        # 서버 시험이 실패해도 돈다(한 시험이 다른 결과를 가리지 않게). run 은 그대로 빨강. 그 앞(설치·타입·구조·DB 준비)이 실패하면 지금처럼 멈춘다.
+        if: ${{ !cancelled() && steps.dbprep.outcome == 'success' }}
         env: { PGHOST: localhost }
         run: |
           bash tests/local/db_reset.sh
