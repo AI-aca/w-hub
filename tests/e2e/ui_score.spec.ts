@@ -25,6 +25,15 @@ const CENTER_COL = `(() => [...document.querySelectorAll("main table thead th")]
 const GONE: { name: string; where: "top" | "all"; re?: string }[] = JSON.parse(readFileSync("docs/ui-score/없앤이름.json", "utf8")).names;
 const SCREENS = (process.env.UI_SCORE_SCREENS ?? "home=A/home,record=A/record,naesin=A/naesin/input").split(",").map((s) => { const i = s.indexOf("="); return [s.slice(0, i), s.slice(i + 1)]; }); // 이름은 첫 "=" 앞 — 주소에 "=" 가 있어도(?v=f. 꼴) 주소 전체를 받음
 
+/** 화면 '이름=열쇠/주소!누를 이름': 연 뒤 본문(또는 열린 창)에서 그 이름의 단추·링크 하나를 눌러 그 상태(창이 열린 상태 등)를 잰다 — 창 안 표도 같은 점수표로(총괄 msg_8d4680aa2bfc).
+ *  창이 열리면 창 밖을 누르는 점검(안내 · 지우기 · 접기)은 아래 modal 로 건너뛴다 */
+async function openBy(page: Page, name: string): Promise<void> {
+  const b = page.locator("main, dialog[open]").getByRole("button", { name, exact: true }).or(page.locator("main").getByRole("link", { name, exact: true })).first();
+  await b.click({ timeout: 10_000 }).catch(() => {});
+  await page.locator("dialog[open], .side-panel, aside.panel").first().waitFor({ timeout: 5_000 }).catch(() => {});
+  await page.waitForTimeout(700);
+}
+
 /** 머리 줄 단추 자리 차례(총괄 판정 102516 2 — 같은 화면 · 같은 폭에서 계정이 달라도 같아야 함): 머리 줄(.hrow)의 제목 · 센터 · 저장 표시 · 단추를
  *  줄(세로 가운데 8px 안)마다 왼쪽부터 적는다. 예 "제목 센터 저장 표시 / 바뀐 내역 + 줄 추가" */
 const HEAD_SIG = `(() => { const h = document.querySelector("main .head .hrow"); if (!h) return "";
@@ -74,9 +83,10 @@ test("화면 점수표 측정", async ({ page, request }) => {
   for (const w of WIDTHS) {
     await page.setViewportSize({ width: w, height: H[w] ?? 900 });
     for (const [name, tail] of SCREENS) {
-      const [k, ...rest] = tail.split("/");
+      const [path, click] = tail.split("!"), [k, ...rest] = path.split("/");
       await page.goto(`/#/${ws[k]}/${rest.join("/")}`);
       await expect(page.locator("main.main .loading, main.main[aria-busy=true]")).toHaveCount(0, { timeout: 20_000 }).catch(() => {});
+      if (click) await openBy(page, click);
       await page.mouse.move(-10, -10); // 사진에 마우스 올림 모양이 남지 않게(마우스를 창 밖으로)
       await page.waitForTimeout(700);
       // 읽는 중(본문 옅게 data-net · 띠 .net-bar)이 끝난 뒤에만 찍는다 — 읽는 중에 찍힌 사진은 글자가 옅어 판정을 그르친다(043214 내신 KPI 회색)
@@ -227,7 +237,7 @@ test("계정 종류별 홈", async ({ browser, request }) => {
   for (const w of WIDTHS) {
     await page.setViewportSize({ width: w, height: H[w] ?? 900 });
     for (const [name, tail] of SCREENS) {
-      const [k, ...rest] = tail.split("/");
+      const [k, ...rest] = tail.split("!")[0].split("/");
       if (!raw[`${name}@${w}`]) continue;
       await page.goto(`/#/${ws[k]}/${rest.join("/")}`);
       await page.waitForFunction(() => !document.querySelector("main.main[data-net], main.main[aria-busy=true], .net-bar, main.main .loading"), null, { timeout: 20_000 }).catch(() => {});
