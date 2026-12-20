@@ -6,7 +6,7 @@
 import { html, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
-import { admHref } from "../../shared/core/route";
+import { admHref, parseRoute } from "../../shared/core/route";
 import { ask, errMsg, every, loopAlive, openDialog, toast, ymd } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import { pdfView } from "../../shared/ui/pdf_view";
@@ -34,10 +34,13 @@ interface CData { files: CFile[]; waiting: CWait[]; wide: boolean; fill: number;
 const SRC_KO: Record<Src, string> = { legacy: "초기", manual: "손으로 올림", auto: "자동" };
 const C = { ws: "", data: null as CData | null, err: "", loading: false, seq: 0, busy: 0, src: "" as "" | Src, ft: { sort: "", desc: false } as TableState, chip: "", q: "" };
 let tick: (() => void) | null = null;
+/** 다른 주소로 떠났다가 다시 들어오면 목록을 다시 불러온다(지원·합격에서 최종 합격을 넣으면 자동 사례가 바로 생김 — 불러오는 동안은 앞 목록을 그대로 보임) */
+let away = false;
+addEventListener("hashchange", () => { if (parseRoute().parts.at(-1) !== "cases") away = true; });
 
 async function load(app: App): Promise<void> {
   const my = ++C.seq;
-  C.loading = true;
+  C.loading = true; away = false;
   try {
     const r = await api<CData>("admExView");
     if (my !== C.seq) return;
@@ -110,13 +113,13 @@ async function fill(app: App): Promise<void> {
 export function exCasesMain(app: App): TemplateResult {
   if (!can(app, "admission", "admin")) return deniedMain({ kind: "perm", msg: "‘합격 사례’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다. 필요하면 원장님께 권한을 요청해 주세요.", go: { href: admHref(app.ws), label: "학생 목록으로 가기" } });
   if (C.ws !== app.ws) { Object.assign(C, { ws: app.ws, data: null, err: "", loading: false, src: "", chip: "", q: "" }); C.seq++; }
-  if (!C.data && !C.err && !C.loading) void load(app);
+  if ((!C.data || away) && !C.err && !C.loading) void load(app);
   const d = C.data;
   const n = (s: Src) => d?.files.filter((f) => f.source === s).length ?? 0;
   // [이미 합격한 학생 채우기]: 처음 한 번 쓰는 일이라 주된 단추가 아닌 보통 단추, 채울 학생이 0명이면 그리지 않음(총괄 msg_fc97057afaa7 1 — 화면 종류 '보기 전용 목록')
   const actions = d?.wide && d.fill > 0 ? html`<button class="btn" ?disabled=${!!C.busy} @click=${() => void fill(app)}>${C.busy === -1 ? "세는 중…" : "이미 합격한 학생 채우기"}</button>` : undefined;
   const off = d?.ready.extract ?? null;
-  // 최종 합격인데 자동 사례가 아직 없는 학생은 같은 표의 '등록 전' 줄(어디서 = 자동, 상태 = 채우기 대상 / 생기부 없음 — 등록·원본·뽑기 칸 없음). 표 둘로 나누면 칸이 적은 표가 넓은 화면에서 비어 보여 하나로(화면 점수표 F)
+  // 최종 합격인데 자동 사례가 아직 없는 학생은 같은 표의 '등록 전' 줄(등록 방식 = 자동, 상태 = 채우기 대상 / 생기부 없음 — 등록·원본·뽑기 칸 없음). 표 둘로 나누면 칸이 적은 표가 넓은 화면에서 비어 보여 하나로(화면 점수표 F)
   const pend: Row[] = (d?.waiting ?? []).map((w) => ({ id: -w.track_id, source: "auto", outcome: w.outcome, status: "active", school_name: "", created_at: "", parse_status: "", school_year: w.school_year,
     name: w.name, name_no: w.name_no, chars: 0, cases: 0, extracted: false, job_id: null, job_kind: null, wait: w }));
   const q = C.q.trim();
@@ -134,17 +137,17 @@ export function exCasesMain(app: App): TemplateResult {
     { key: "o", label: "합격", fit: true, value: (f) => OUT_KO[f.outcome] ?? "" },
     { key: "sc", label: "학교", fit: true, value: (f) => f.school_name, cell: (f) => f.school_name || dash() }, // 어느 학교 합격 사례인지(사례 파일에 적힌 학교 — 등록 전 줄은 아직 없음)
     { key: "y", label: "학년도", num: true, fit: true, value: (f) => f.school_year, cell: (f) => (f.school_year == null ? dash() : String(f.school_year)) },
-    { key: "src", label: "어디서", fit: true, value: (f) => SRC_KO[f.source] },
+    { key: "src", label: "등록 방식", fit: true, value: (f) => SRC_KO[f.source] },
     { key: "st", label: "상태", value: (f) => (f.wait ? (f.wait.has_record ? "채우기 대상" : "생기부 없음") : stateOf(f)) },
-    { key: "at", label: "등록", fit: true, value: (f) => f.created_at, cell: (f) => (f.wait ? "" : html`<span class="nw">${ymd(f.created_at)}</span>`) },
+    { key: "at", label: "등록한 날", fit: true, value: (f) => f.created_at, cell: (f) => (f.wait ? "" : html`<span class="nw">${ymd(f.created_at)}</span>`) },
     { key: "orig", label: "원본", act: true, value: () => null, cell: (f) => (f.wait ? "" : html`<button class="lnk adm-lnk" @click=${() => void openOriginal(f)}>원본 보기</button>`) },
     ...(exOn ? [{ key: "ex", label: "할 일", act: true, value: () => null, cell: (f: Row) => (!f.wait && stateOf(f) === "뽑기 대기"
       ? html`<button class="btn sm" ?disabled=${!!C.busy || !!off} @click=${() => void extract(app, f)}>${C.busy === f.id ? "시작하는 중…" : "뽑기 시작"}</button>` : "") } as Col<Row>] : []),
   ];
   const setChip = (k: string) => { C.chip = k; app.redraw(); };
-  const cond = d ? condBar(app, { summary: [`어디서 ${C.src ? SRC_KO[C.src] : "전체"}`, q ? `검색: ${q}` : "", chips.find((c) => c.key === C.chip)?.label ?? ""].filter(Boolean).join(" · "), center: centerPick({ name: "전체 센터" }),
-    first: cf(html`<select class="sel" aria-label="어디서" @change=${(e: Event) => { C.src = (e.target as HTMLSelectElement).value as "" | Src; app.redraw(); }}>
-      <option value="" ?selected=${!C.src}>전체</option>${(["legacy", "auto", "manual"] as Src[]).filter((s) => s !== "manual" || n("manual")).map((s) => html`<option value=${s} ?selected=${C.src === s}>${SRC_KO[s]}</option>`)}</select>`, "어디서"),
+  const cond = d ? condBar(app, { summary: [`등록 방식 ${C.src ? SRC_KO[C.src] : "전체"}`, q ? `검색: ${q}` : "", chips.find((c) => c.key === C.chip)?.label ?? ""].filter(Boolean).join(" · "), center: centerPick({ name: "전체 센터" }),
+    first: cf(html`<select class="sel" aria-label="등록 방식" @change=${(e: Event) => { C.src = (e.target as HTMLSelectElement).value as "" | Src; app.redraw(); }}>
+      <option value="" ?selected=${!C.src}>전체</option>${(["legacy", "auto", "manual"] as Src[]).filter((s) => s !== "manual" || n("manual")).map((s) => html`<option value=${s} ?selected=${C.src === s}>${SRC_KO[s]}</option>`)}</select>`, "등록 방식"),
     body: html`${cf(html`<input class="sel" type="search" aria-label="학생 검색" placeholder="학생 이름 검색" .value=${live(C.q)} @input=${(e: Event) => { C.q = (e.target as HTMLInputElement).value; app.redraw(); }}>`)}${qchips(base, chips, C.chip, setChip)}` }) : undefined;
   const body = C.err ? failHere(C.err, () => { C.err = ""; void load(app); }) : !d ? html`<div class="loading" role="status">불러오는 중…</div>` : html`
     ${aiWhy(app, off, "AI 키가 아직 없어 문장 뽑기를 할 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.")}

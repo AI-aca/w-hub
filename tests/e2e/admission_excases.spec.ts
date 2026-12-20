@@ -1,6 +1,6 @@
 // 항목 169 화면 시험: 입시 › 생기부 › 합격 사례(보기 전용, 관리) · 올리기·진단 기록(입력 이상).
 //   왼쪽 목록: '합격 사례 올리기' 없음 → '합격 사례'(관리) · '올리기·진단 기록'(입력 이상).
-//   합격 사례: 어디서 칸(초기·자동) · 제목 옆 '전체 센터' · 최종 합격인데 사례 없는 학생(생기부 없음 / 채우기 대상) · [원본 보기]는 창 안에 PDF 를 그림 · [이미 합격한 학생 채우기]는 몇 명인지 먼저 묻고 등록.
+//   합격 사례: 등록 방식 칸(초기·자동) · 제목 옆 '전체 센터' · 최종 합격인데 사례 없는 학생(생기부 없음 / 채우기 대상) · [원본 보기]는 창 안에 PDF 를 그림 · [이미 합격한 학생 채우기]는 몇 명인지 먼저 묻고 등록.
 //   AI 키가 없는 시험 DB 라 뽑기는 걸리지 않고 '뽑기 대기'(뽑기 시작 단추는 잠기고 까닭 한 줄). 서버 쪽 흐름은 tests/server/admission_exauto_test.ts.
 // 자료는 모두 지어낸 가상 자료(가상 학생·가상 생기부 글). 합격은 시험 서버(admPassSave)로 넣어 자동 등록이 실제로 돈다. 원본 PDF 만 가짜 응답(fake_pdf).
 // 입시 영역은 운영에서 꺼져 있고(ready=false) 이 시험 DB 에서만 켠다. 사진은 SHOTS_DIR(없으면 test-results/shots) 아래 admission_excases/.
@@ -88,7 +88,7 @@ test("입력: 왼쪽 목록에 합격 사례 없음 · 올리기·진단 기록 
   await expect(page.getByTestId("denied")).toContainText("‘합격 사례’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다.");
 });
 
-test("합격 사례(관리): 어디서 칸(초기·자동) · 제목 옆 전체 센터 · 사례 없는 합격생(생기부 없음 / 채우기 대상) · 뽑기 대기(AI 키 없음 → 잠김과 까닭) · 올리기 단추 없음", async ({ page }) => {
+test("합격 사례(관리): 등록 방식 칸(초기·자동) · 제목 옆 전체 센터 · 사례 없는 합격생(생기부 없음 / 채우기 대상) · 뽑기 대기(AI 키 없음 → 잠김과 까닭) · 올리기 단추 없음", async ({ page }) => {
   await open(page, "cs-ad@test.kr", "/#/weiz/record/cases");
   await expect(tabs(page)).toHaveText(ADM);
   await expect(tabs(page).filter({ hasText: /^합격 사례$/ })).toHaveClass(/on/);
@@ -186,4 +186,25 @@ test("올리기·진단 기록(센터 하나만 맡은 입력): 그 센터 학�
   await expect(t.getByRole("row", { name: /가상합격가/ })).toContainText("올림");
   await expect(t.getByRole("row", { name: /가상합격다/ }), "다른 센터 학생 줄은 안 보임").toHaveCount(0);
   await widths(page, "올리기·진단 기록(센터 제한)", "04_올리기진단기록_센터제한");
+});
+
+test("다시 들어오면 새로 읽음: 합격 사례를 본 뒤 지원·합격에서 최종 합격을 고르고 메뉴로 돌아오면 그 학생 자동 사례 줄이 보임(새로 고치지 않아도)", async ({ page }) => {
+  const [s] = await db`insert into people.students (workspace_id, name, school_name) values ('weiz', '가상합격라', '가상별중') returning id::text as id`;
+  await db`insert into people.student_tracks (student_id, track, school_year) values (${s.id}, 'sci', 2028)`;
+  await db`insert into admission.record_files (student_id, stage, storage_path, file_name, parsed_text) values (${s.id}, 'ALL', ${s.id + "/ALL.pdf"}, '[생기부] 가상.pdf', ${DOC})`;
+  await open(page, "cs-ad@test.kr", "/#/weiz/record/cases");
+  const list = page.getByRole("table", { name: "합격 사례" });
+  await expect(list.getByRole("row", { name: /가상합격가/ })).toBeVisible();
+  await expect(list.getByRole("row", { name: /가상합격라/ })).toHaveCount(0);
+  await page.goto("/#/weiz/apply");
+  await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
+  for (const [k, col] of [["1차", "result_1st"], ["2차", "result_2nd"], ["최종", "result_final"]]) {
+    await page.getByLabel(`가상합격라 과학고 ${k} 합불`).selectOption("합");
+    // 한 칸씩 서버 저장을 기다린 뒤 다음 칸(바로 이어 고르면 같은 줄 ver 가 겹쳐 409)
+    await expect.poll(async () => (await db`select p.${db(col)} as v from admission.profiles p join people.student_tracks t on t.id = p.track_id where t.student_id = ${s.id}`)[0]?.v, { message: `${k} 저장` }).toBe("합");
+  }
+  await expect.poll(async () => (await db`select count(*)::int as n from admission.exemplar_files f join people.student_tracks t on t.id = f.track_id where t.student_id = ${s.id} and f.source = 'auto'`)[0].n, { message: "최종 합격 저장 → 자동 등록(서버)" }).toBe(1);
+  await page.goto("/#/weiz/record/cases"); // 같은 문서 안 주소 바꿈(메뉴를 누른 것과 같음 — 새로 고침 아님)
+  await expect(list.getByRole("row", { name: /가상합격라/ })).toContainText("과학고 최종 합격");
+  await expect(list.getByRole("row", { name: /가상합격라/ })).toContainText("자동");
 });

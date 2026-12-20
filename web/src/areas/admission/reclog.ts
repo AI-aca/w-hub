@@ -7,7 +7,7 @@
 import { html, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
-import { admHref } from "../../shared/core/route";
+import { admHref, parseRoute } from "../../shared/core/route";
 import { errMsg, ymdhm } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import { type Col, table, type TableState } from "../../shared/ui/table";
@@ -23,7 +23,7 @@ const G = { ws: "", rows: null as LRow[] | null, more: false, err: "", loading: 
 
 async function load(app: App): Promise<void> {
   const my = ++G.seq;
-  G.loading = true;
+  G.loading = true; away = false;
   try {
     const r = await api<{ rows: LRow[]; more: boolean }>("admRecLog", { days: G.days, failed: G.failed, ...(G.center ? { center: Number(G.center) } : {}) });
     if (my !== G.seq) return;
@@ -33,6 +33,9 @@ async function load(app: App): Promise<void> {
   app.redraw();
 }
 const again = (app: App) => { G.rows = null; void load(app); };
+/** 다른 주소로 떠났다가 다시 들어오면 목록을 다시 불러온다(다른 화면에서 생기부를 올리거나 진단하면 기록이 늘어남 — 불러오는 동안은 앞 목록을 그대로 보임) */
+let away = false;
+addEventListener("hashchange", () => { if (parseRoute().parts.at(-1) !== "reclog") away = true; });
 const RES_KO: Record<string, string> = { failed: "실패", done: "완료" };
 const daysKo = (d: number) => (d === 365 ? "1년" : `${d}일`);
 
@@ -58,7 +61,7 @@ function cols(app: App, rows: LRow[]): Col<LRow>[] {
 export function recLogMain(app: App): TemplateResult {
   if (!can(app, "admission", "editor")) return deniedMain({ kind: "perm", msg: "‘올리기·진단 기록’은 입시 입력 권한이 있는 분만 볼 수 있습니다.", go: { href: admHref(app.ws), label: "학생 목록으로 가기" } });
   if (G.ws !== app.ws) { Object.assign(G, { ws: app.ws, rows: null, err: "", loading: false, center: "" }); G.seq++; }
-  if (!G.rows && !G.err && !G.loading) void load(app);
+  if ((!G.rows || away) && !G.err && !G.loading) void load(app);
   const q = G.q.trim();
   const rows = (G.rows ?? []).filter((r) => !q || (r.name ?? "").includes(q));
   // 센터(제목 옆): 여럿 보면 '전체'와 센터를 골라 서버가 거름, 하나면 이름만 — 생기부 진단 목록과 같은 부품
