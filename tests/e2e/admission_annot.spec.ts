@@ -306,8 +306,8 @@ test("예상질문 답(선생님·학생 링크): 답은 한 칸에만 · 색은
   await page.getByLabel("첨삭 메모").locator(".ps-qbtn").first().click();
   expect(await st.evaluate((t: HTMLTextAreaElement) => t.value.slice(t.selectionStart, t.selectionEnd))).toBe("지어낸 답");
   await page.setViewportSize({ width: 390, height: 844 });
+  await st.scrollIntoViewIfNeeded(); // 줄인 뒤 칸이 창 아래에 걸침 — 화면 안으로 굴린 뒤 잼(리눅스 글꼴은 칠이 창 밖이라 잴 점 0, CI run 50647912888)
   await aligned(st, "학생 답 390");
-  await st.scrollIntoViewIfNeeded();
   await shot(page, "10_학생_예상질문_답_390", false);
 });
 
