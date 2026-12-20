@@ -166,8 +166,7 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
   const nPart = list.filter((r) => r.mockPart?.length).length;
   const pass = list.filter((r) => r.h1 && r.h1.m != null && r.h1.m >= 0).length;
   const near = list.filter((r) => r.h1 && r.h1.m != null && r.h1.m < 0 && r.h1.m >= -10).length;
-  return html`${d.missingMax ? html`<div class="note" style="margin-bottom:8px">${can(app, "scores_weekly", "admin") ? html`<a class="chip warn" href=${href(app.ws, "class", String(S.termId), "rules")} title="실전특강 설정 › 평가·경보 기준으로 갑니다">만점 미정 ${d.missingMax}건 →</a>` : html`<span class="chip warn">만점 미정 ${d.missingMax}건</span>`} 만점이 없는 ${EV} 원점수는 평가에서 빠져 있습니다. 실전특강 설정 › 평가·경보 기준에서 회차·과목 만점을 정하세요.</div>` : nothing}
-  <div class="kpis k5">
+  return html`<div class="kpis k5">
     <div class="kpi"><div class="k">${cname} 인원</div><div class="v">${d.rows.length}<small>명</small></div><div class="s">성적 기록 ${list.length}명</div></div>
     <div class="kpi"><div class="k">최종 종합 평균</div><div class="v">${f1(st.final)}</div><div class="s">수학 ${cw["수학"] ?? 60} · 과학 ${cw["과학"] ?? 40}</div></div>
     <div class="kpi"><div class="k">${EV} 환산 총점 평균</div><div class="v">${f1(st.mockRecent)}<small>/200</small></div><div class="s">최근 3개 회차 · 수학·과학 같은 비율${nPart ? ` · 일부 과목 ${nPart}명 포함` : ""}</div></div>
