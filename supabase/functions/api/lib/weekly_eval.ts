@@ -85,11 +85,8 @@ export function weeksOf(sessions: Session[]): { weeks: Week[]; weekOf: Map<numbe
   return { weeks, weekOf };
 }
 
-interface Acc { attBy: Map<number, number>; bookBy: Set<number>; behBy: Set<number>; beh: number; nt: number; ntBy: Map<number, number>; act: string[]; hw: string[]; actCnt: number; tests: number[] }
-/** 태도 지적 셈은 이 한 곳: 지적 횟수 합(총괄 결정 12-20 — 지금 사이트 숫자 칸 · '지적 1회 3점', 짜임 8-2 D3 '한 주 한 과목 1회'를 바꿈).
- *  원장님 답이 '한 주에 한 번만'이면 a.behBy.size(지적이 있던 주 수)로 되돌린다(기록표 대조 시험 class_sheet_compare_test 의 behSum 도 함께) */
-const behCount = (a: Acc) => a.beh;
-const newAcc = (): Acc => ({ attBy: new Map(), bookBy: new Set(), behBy: new Set(), beh: 0, nt: 0, ntBy: new Map(), act: [], hw: [], actCnt: 0, tests: [] });
+interface Acc { attBy: Map<number, number>; bookBy: Set<number>; beh: number; nt: number; ntBy: Map<number, number>; act: string[]; hw: string[]; actCnt: number; tests: number[] }
+const newAcc = (): Acc => ({ attBy: new Map(), bookBy: new Set(), beh: 0, nt: 0, ntBy: new Map(), act: [], hw: [], actCnt: 0, tests: [] });
 
 export function evaluate(inp: Input) {
   const { rules, subjects } = inp;
@@ -109,7 +106,7 @@ export function evaluate(inp: Input) {
     const n = weekOf.get(r.session_id)!, a = take(r.student_id, r.subject_id);
     if (r.att != null) a.attBy.set(n, Math.max(a.attBy.get(n) ?? 0, r.att === "결석" ? 2 : r.att === "지각" ? 1 : 0));
     if (r.book === true) a.bookBy.add(n);
-    if (r.beh != null && r.beh > 0) { a.beh += Number(r.beh); a.behBy.add(n); }
+    if (r.beh != null && r.beh > 0) a.beh += Number(r.beh);
     if (r.nt != null && r.nt > 0) { a.nt += r.nt; a.ntBy.set(n, (a.ntBy.get(n) ?? 0) + r.nt); }
     if (r.act_g != null && ["A", "B", "C"].includes(r.act_g)) a.act.push(r.act_g);
     if (r.hw != null && ["A", "B", "C", "D"].includes(r.hw)) a.hw.push(r.hw);
@@ -155,7 +152,7 @@ export function evaluate(inp: Input) {
       const testV = byWeek ? (mean(a.tests) ?? 0) : rvScore;
       const subjMock = () => { const v = nums(areaBy.map((x) => x[sb.name] ?? null)); return mean(v) ?? 0; };
       const c: Comp = {
-        attendance: Math.max(0, 100 - 5 * abs - 2 * late), textbook: Math.max(0, 100 - 5 * a.bookBy.size), attitude: Math.max(0, 100 - 3 * behCount(a)),
+        attendance: Math.max(0, 100 - 5 * abs - 2 * late), textbook: Math.max(0, 100 - 5 * a.bookBy.size), attitude: Math.max(0, 100 - 3 * a.beh) /* 태도 지적은 횟수대로(원장님 확정 12-20 — 2회면 6점) */,
         homework: hwScore(a.hw, rules.hw_scale), activity: byCount ? Math.min(100, 5 * a.actCnt) : gradeScore(a.act), test: testV,
         mock: rules.mock_mode === "subject" ? subjMock() : r.mock100,
         nt: a.nt, ded: 0, total: 0, actN: byCount ? a.actCnt : a.act.length, off: [],

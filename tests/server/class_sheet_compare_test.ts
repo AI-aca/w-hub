@@ -35,7 +35,7 @@ const WEEKS = 12;
 const RANK = (v: number, all: number[]) => 1 + all.filter((x) => x > v).length;
 const AVERAGE = (xs: (number | null)[]) => { const v = xs.filter((x): x is number => x != null); if (!v.length) throw new Error("#DIV/0!"); let s = 0; for (const x of v) s += x; return s / v.length; };
 const IFERROR = (f: () => number, d: number) => { try { const v = f(); return Number.isFinite(v) ? v : d; } catch { return d; } };
-/** G 저해 = 지적 횟수 합: 지적 주마다 1 + 짝수 주에 같은 주 두 번째 줄 2(아래 기록 만들기와 같음). '한 주에 한 번만'으로 되돌리면 x.beh */
+/** G 저해 = 지적 횟수 합: 지적 주마다 1 + 짝수 주에 같은 주 두 번째 줄 2(아래 기록 만들기와 같음). 태도 지적은 횟수대로(원장님 확정 12-20) */
 const behSum = (x: Stu["sub"][number]) => { let n = 0; for (let w = WEEKS - x.beh; w < WEEKS; w++) n += w % 2 === 0 ? 3 : 1; return n; };
 function sheetSubject(x: Stu["sub"][number], AJ: number): number {
   const D = Math.max(0, 100 - 5 * x.abs - 2 * x.late), F = Math.max(0, 100 - 5 * x.book), H = Math.max(0, 100 - 3 * behSum(x));
