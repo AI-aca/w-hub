@@ -150,8 +150,17 @@ for (const n of [3, 5]) {
     await ownerAt(page, T, "care/teacher/all"); await heading("평가");
     await shot(page, `67_반${n}개_관리대상_강사별`);
     await ownerAt(page, T, "roster"); await heading("학생·반편성");
-    await expect(page.locator(`span[title="W${n}반"]`).first()).toContainText("2명");
+    await expect(page.locator(`.kpi[title="W${n}반"] .v`)).toHaveText("2명"); // 위 숫자 칸: 반마다 인원
     await shot(page, `68_반${n}개_반편성`);
+    // 조건 줄 거르기(짜임 4-4 · 7절): 반 · 이름 찾기 → 줄 수 · 거른 뒤 빈 칸 글. 끝나면 전체로 되돌림(고름은 창 안에서 기억)
+    const rc = page.locator(".head .cond");
+    await rc.getByLabel("반", { exact: true }).selectOption({ label: `W${n}반` });
+    await expect(page.locator("table.roster tbody tr")).toHaveCount(2);
+    await rc.getByLabel("명단에서 찾기").fill("가상없는이름");
+    await expect(page.locator(".content .empty")).toContainText("조건에 맞는 학생이 없습니다");
+    await rc.getByLabel("명단에서 찾기").fill("");
+    await rc.getByLabel("반", { exact: true }).selectOption("all");
+    await expect(page.locator("table.roster tbody tr")).toHaveCount(2 * n);
     // 엑셀 백업(서버): 반 이름이 시트에 들어가고 반 수와 관계없이 시트 7개(복습 테스트 더함)
     const b = await call(request, "weeklyBackup", { term_id: T });
     expect(b.sheets.length).toBe(7);
@@ -196,7 +205,7 @@ test("설정: 반 이름·약어 바꾸기 → 기존 기록에 바로 반영, �
     const row = page.locator("table.roster tbody tr", { hasText: nm });
     await Promise.all([page.waitForResponse((res) => (res.request().postData() ?? "").includes('"rosterSave"')), row.getByLabel(`${nm} 반`, { exact: true }).selectOption({ label: "W2반" })]);
   }
-  await expect(page.locator('span[title="W3반"]')).toContainText("0명");
+  await expect(page.locator('.kpi[title="W3반"] .v')).toHaveText("0명");
   await shot(page, "71b_반편성_학생옮김");
   // 학생을 옮긴 뒤: 묶인 자료(시간표·성적)가 있으므로 지우지 않고 숨기기만
   await ownerAt(page, T, "setup");
