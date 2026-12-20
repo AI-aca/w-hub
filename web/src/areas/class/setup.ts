@@ -1,5 +1,5 @@
 // 수업: 설정(관리 권한) — 과정·학기·과목(수학/과학, 이모지)·반(이름·약어·순서·담임 강사). 지우면 쓰인 곳이 있을 때 숨김. 강사는 관리 › 센터·학교·강사.
-// 반: 묶인 자료 건수(학생·시간표·진도·성적·조치)를 목록과 지우기 확인 창에 보여 주고, ▲▼ 로 순서를 바꾼다.
+// 반: 묶인 자료 건수(학생·시간표·진도·성적·조치)를 목록과 지우기 확인 창에 보여 주고, 올리기 · 내리기 칸의 [위로] · [아래로]로 순서를 바꾼다.
 // 이미 있는 항목을 고치면 바뀐 칸만 칸 저장(setupCell + from) — 그사이 다른 분이 같은 칸을 바꿨으면 충돌 창. 만들기·삭제는 그대로 classSetup.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
@@ -185,18 +185,18 @@ async function move(app: App, id: number, d: -1 | 1): Promise<void> {
   try { setMeta(await saveOnce(app, "setup", () => api<Meta>("classOrder", { course_id: S.courseId, ids }))); app.redraw(); } catch (e) { toast(errMsg(e), "bad"); }
 }
 
-/** 반 목록: 이름(약어) · 묶인 자료 · 담임, ▲▼ 순서 바꾸기 */
+/** 반 목록 표: 반(이름 · 약어 · 묶인 자료 · 담임 — 누르면 고치기 창) · 올리기 · 내리기(사이트 순서 칸과 같은 꼴 — 총괄 12-21) */
 function classList(app: App): TemplateResult {
   const ks = classes(true);
   const hr = (k: Klass) => S.meta?.staff.find((s) => s.id === k.homeroom_staff_id)?.name;
   return html`<div class="card"><div class="ch"><h3>반</h3><span class="chip">${ks.filter((k) => k.active).length}</span><div class="sp"></div>
     ${S.courseId ? html`<button class="btn sm" @click=${() => edit(app, "class", null)}>+ 추가</button>` : nothing}</div>
     ${U.err ? html`<div class="cb">${failHere(`반마다 묶인 자료 수를 받지 못했습니다 — ${U.err}`, () => { U.course = 0; U.err = ""; app.redraw(); })}</div>` : nothing}
-    <div class="cb" style="padding:4px 8px">${ks.length ? ks.map((k, i) => html`<div style="display:flex;align-items:center;gap:4px">
-      <a class="item" style="flex:1;min-width:0;flex-wrap:wrap;row-gap:2px" @click=${() => edit(app, "class", k as unknown as Record<string, unknown>)}><span class="kn" style="display:inline-block;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis">${k.name}</span>${k.short ? html` <span class="chip">${k.short}</span>` : nothing}
-        ${k.active ? nothing : html`<span class="chip">숨김</span>`}<small>${[usageText(usageOf(k.id)), hr(k) ? `담임 ${hr(k)}` : ""].filter(Boolean).join(" · ")}</small></a>
-      <button class="btn sm" aria-label=${`${k.name} 위로`} ?disabled=${i === 0} @click=${() => void move(app, k.id, -1)}>▲</button>
-      <button class="btn sm" aria-label=${`${k.name} 아래로`} ?disabled=${i === ks.length - 1} @click=${() => void move(app, k.id, 1)}>▼</button></div>`)
+    <div class="cb" style="padding:4px 8px">${ks.length ? html`<div class="tbox"><table class="t" aria-label="반 목록"><thead><tr><th>반</th><th>올리기</th><th>내리기</th></tr></thead><tbody>${ks.map((k, i) => html`<tr><td>
+      <a class="item" style="display:block;min-width:0;text-align:center" @click=${() => edit(app, "class", k as unknown as Record<string, unknown>)}><span class="kn" style="display:inline-block;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis">${k.name}</span>${k.short ? html` <span class="chip">${k.short}</span>` : nothing}
+        ${k.active ? nothing : html`<span class="chip">숨김</span>`}<small style="display:block">${[usageText(usageOf(k.id)), hr(k) ? `담임 ${hr(k)}` : ""].filter(Boolean).join(" · ")}</small></a></td>
+      <td class="act"><button class="btn sm" aria-label=${`${k.name} 위로`} ?disabled=${i === 0} @click=${() => void move(app, k.id, -1)}>위로</button></td>
+      <td class="act"><button class="btn sm" aria-label=${`${k.name} 아래로`} ?disabled=${i === ks.length - 1} @click=${() => void move(app, k.id, 1)}>아래로</button></td></tr>`)}</tbody></table></div>`
       : html`<div class="note" style="padding:8px">${S.courseId ? "아직 반이 없습니다. [+ 추가]로 넣으세요." : "없습니다."}</div>`}
       <div class="note" style="padding:6px 2px">반 이름을 바꾸면 시간표·진도·성적·리포트에 바로 바뀌어 보입니다. 수강 중 학생이 있는 반은 먼저 학생을 옮겨야 숨길 수 있고, 시간표·성적이 묶인 반은 삭제하지 않고 숨깁니다.</div></div></div>`;
 }

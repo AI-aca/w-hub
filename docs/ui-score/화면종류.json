@@ -4,12 +4,21 @@
   "home": "모음",
   "record": "목록",
   "naesin/input": "넣는",
-  "class/0/week": "칸 넣기",
   "naesin/stats": "보기 전용 목록",
-  "class/0/dash": "보기 전용 목록",
-  "class/0/care": "목록",
-  "class/0/overview": "보기 전용 목록",
-  "class/0/calendar": "보기 전용 목록",
-  "class/0/byteacher": "보기 전용 목록"
+  "class/*/overview": "보기 전용 목록",
+  "class/*/calendar": "보기 전용 목록",
+  "class/*/byteacher": "보기 전용 목록",
+  "class/*/summary": "넣는",
+  "class/*/detail": "넣는",
+  "class/*/math": "넣는",
+  "class/*/letter": "보기 전용 목록",
+  "class/*/week": "칸 넣기",
+  "class/*/dash": "보기 전용 목록",
+  "class/*/care": "목록",
+  "class/*/report": "목록",
+  "class/*/roster": "목록",
+  "class/*/incidents": "목록",
+  "class/*/requests": "목록",
+  "class/*/rules": "넣는"
  }
 }

@@ -109,8 +109,9 @@ export function rosterMain(app: App): TemplateResult {
   const ed = can(app, "class", "editor");
   const toStudent = can(app, "students", "viewer");
   const cn = (id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "";
-  // 무엇을 볼지(반 · 센터 · 찾기 · 그만둔 학생)는 조건 줄(화면_기준 3-0). 센터 고르기는 명단에 있는 센터만
+  // 무엇을 볼지(반 · 센터 · 찾기 · 그만둔 학생)는 조건 줄(화면_기준 3-0). 센터 고르기는 명단에 있는 센터만 · 고를 센터가 하나뿐이면 칸을 숨김(표의 센터 칸은 그대로 — 총괄 12-21)
   const cls0 = classes(), cens = [...new Set((S.roster ?? []).map((r) => r.center_id).filter((x): x is number => x != null))].sort((x, y) => cn(x).localeCompare(cn(y), "ko"));
+  if (cens.length < 2) V.center = 0;
   if (V.cls !== "all" && V.cls !== "none" && !cls0.some((c) => String(c.id) === V.cls)) V.cls = "all";
   const set = (q: Partial<typeof V>) => { Object.assign(V, q); app.redraw(); };
   const cond = classCond(app, {
@@ -118,8 +119,8 @@ export function rosterMain(app: App): TemplateResult {
     body: html`${cf(html`<select class="sel" aria-label="반" @change=${(e: Event) => set({ cls: (e.target as HTMLSelectElement).value })}>
       <option value="all" ?selected=${V.cls === "all"}>전체</option>${cls0.map((c) => html`<option value=${String(c.id)} ?selected=${V.cls === String(c.id)}>${c.name}</option>`)}
       <option value="none" ?selected=${V.cls === "none"}>미배정</option></select>`, "반")}
-      ${cf(html`<select class="sel" aria-label="센터" @change=${(e: Event) => set({ center: Number((e.target as HTMLSelectElement).value) })}>
-      <option value="0" ?selected=${!V.center}>전체</option>${cens.map((id) => html`<option value=${String(id)} ?selected=${V.center === id}>${cn(id) || "센터 없음"}</option>`)}</select>`, "센터")}
+      ${cens.length > 1 ? cf(html`<select class="sel" aria-label="센터" @change=${(e: Event) => set({ center: Number((e.target as HTMLSelectElement).value) })}>
+      <option value="0" ?selected=${!V.center}>전체</option>${cens.map((id) => html`<option value=${String(id)} ?selected=${V.center === id}>${cn(id) || "센터 없음"}</option>`)}</select>`, "센터") : nothing}
       ${cf(html`<input class="sel" style="width:200px" type="search" placeholder="이름·학교" aria-label="명단에서 찾기" .value=${live(V.q)} @input=${(e: Event) => set({ q: (e.target as HTMLInputElement).value })}>`, "찾기")}
       ${cf(html`<label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${V.showLeft} @change=${(e: Event) => set({ showLeft: (e.target as HTMLInputElement).checked })}>그만둔 학생도 보기</label>`)}`,
   });

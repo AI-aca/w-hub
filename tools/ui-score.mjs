@@ -55,9 +55,11 @@ if (opt("--from")) {
   const r = spawnSync(process.execPath, [resolve(ROOT, "tools/e2e.mjs"), "ui_score"], { cwd: ROOT, stdio: "inherit", env });
   if (r.status !== 0) { console.error("측정(화면 시험)이 실패했습니다. 위 출력을 보십시오."); process.exit(r.status ?? 1); }
 }
+// 실전특강 주소의 학기 번호(class/<학기>/화면)는 자료마다 달라 열쇠를 class/*/화면 으로도 찾는다(총괄 12-21)
+const kindOfRoute = (r) => kinds[r] ?? kinds[r.replace(/^class\/[^/]+\//, "class/*/")] ?? "";
 const raw = JSON.parse(readFileSync(resolve(out, "raw.json"), "utf8"));
 const judge = opt("--judge") ? JSON.parse(readFileSync(resolve(opt("--judge")), "utf8")) : {};
-const res = Object.entries(raw).map(([k, p]) => scoreScreen(k.split("@")[0], p, judge[k] ?? {}, kinds[p.route ?? ""] ?? ""));
+const res = Object.entries(raw).map(([k, p]) => scoreScreen(k.split("@")[0], p, judge[k] ?? {}, kindOfRoute(p.route ?? "")));
 const cross = crossScreens(raw);
 writeFileSync(resolve(out, "score.json"), JSON.stringify({ meta, res, cross }, null, 1));
 writeFileSync(resolve(out, "score.md"), `> 판: ${out}\n> 때 ${meta.time} · 커밋 ${meta.commit} (${meta.branch}) · 작업 중 바뀐 파일 ${meta.dirty.length}개(지문 ${meta.dirtyDiffSha256.slice(0, 12)}) · 명령 \`${meta.command}\`\n\n${toMd(res, cross)}`);
