@@ -109,7 +109,7 @@ function practice(): TemplateResult {
   menuPrint("body.stu-body .iq-grid", () => (Q.data && qs().length ? iqJob(Q.data, qs()) : null)); // 브라우저 메뉴 인쇄(Ctrl+P)도 같은 종이
   const ch = list.filter((x) => isChanged(x.title)).map((x) => short(x.title)), un = list.filter((x) => !isChanged(x.title)).map((x) => short(x.title));
   return html`${top}
-    <h1 class="stu-h noprint">${Q.data.student.name} 학생 ${setName()} 기반 예상 면접 질문 연습</h1>
+    <h1 class="stu-h noprint">${setName()} 기반 예상 질문 연습</h1>
     ${Q.conflict ? conflictBox() : nothing}
     ${Q.qchg ? html`<div class="callout al-in noprint" role="alert" aria-label="질문이 바뀜"><b>질문이 바뀌었습니다.</b> ${QCHG}</div>` : nothing}
     <div class="card stu-ind noprint" role="status" aria-label="저장 상태"><div class="cb">

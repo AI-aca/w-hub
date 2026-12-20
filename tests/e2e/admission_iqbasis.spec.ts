@@ -183,7 +183,7 @@ test("학생 링크: 기준마다 [연습하기] → 그 묶음만 · 저장도 
   await expect(card).toContainText("과학고용 2문항");
   await shot(page, "05_학생_두묶음");
   await card.getByRole("button", { name: "연습하기" }).first().click();
-  await expect(page.getByRole("heading", { name: /생기부\(영재학교용\) 기반 예상 면접 질문 연습/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^생기부\(영재학교용\) 기반 예상 질문 연습$/ })).toBeVisible();
   await expect(page.getByLabel("질문 목록")).toContainText("영재 셋");
   await expect(page.getByLabel("질문 목록")).not.toContainText("옛 과학고");
   await page.getByLabel("질문 목록").getByRole("button", { name: /영재 둘/ }).click();
@@ -270,7 +270,7 @@ test("두 학교 자소서 기반: 영재학교 자소서만 최종 제출 → �
   const card = page.getByLabel("내 예상질문 연습");
   await expect(card.getByRole("button", { name: "연습하기" })).toHaveCount(4);
   await card.getByRole("button", { name: "연습하기" }).nth(2).click();
-  await expect(page.getByRole("heading", { name: /자소서\(영재학교용\) 기반 예상 면접 질문 연습/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^자소서\(영재학교용\) 기반 예상 질문 연습$/ })).toBeVisible();
   await expect(page.getByLabel("질문 목록")).toContainText("영재 하나");
   await page.getByLabel("내 답").fill("가상 영재 자소서 답");
   await page.getByRole("button", { name: "답변 저장하기" }).click();
