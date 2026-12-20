@@ -583,7 +583,7 @@ test("M2 실전특강 설정: 학기를 바꾼 뒤 늦게 온 앞 학기 만점�
   const c2 = (m.courses as J[]).find((x) => x.name === "가상 과정 둘")!.id;
   const t2 = (m.terms as J[]).find((x) => x.course_id === c2)!.id;
   const h = await open(page);
-  const maxIn = page.locator("main input[aria-label$=' 만점']:not([aria-label$='기본 만점'])"), tmEmpty = page.locator("main .card").filter({ hasText: "학기 모의고사" }).locator(".empty");
+  const maxIn = page.locator("main input[aria-label$=' 만점']:not([aria-label$='기본 만점'])"), tmEmpty = page.locator("main .card:not([data-card=report-periods])").filter({ hasText: "학기 모의고사" }).locator(".empty");
   // 학기 1 에는 만점 칸이 있다(앞 학기 표가 실제로 있음)
   await go(page, `#/${N.wsA}/class/${N.term}/rules`);
   await expect(maxIn.first()).toBeVisible({ timeout: 15_000 });

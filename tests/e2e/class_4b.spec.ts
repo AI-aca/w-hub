@@ -412,7 +412,7 @@ test("4-A 검수 낮음: 반 0개 → 기준 탭 → 반 추가 → 돌아와도
   await loginAs(page, "owner@test.kr", "원장");
   await expect(page.getByRole("navigation", { name: "메뉴" })).toBeVisible();
   await page.goto(`/#/weiz/class/${term}/rules`);
-  const cut = page.locator(".card", { hasText: "학기 모의고사" });
+  const cut = page.locator(".card:not([data-card=report-periods])", { hasText: "학기 모의고사" }) // 리포트 기간 카드 글에도 "학기 모의고사"가 있음(0044);
   await expect(cut).toContainText("이 학기에 이은 모의고사가 없습니다");
   await page.getByRole("tab", { name: "과정·반" }).click();
   await page.locator(".card", { has: page.getByRole("heading", { name: "반", exact: true }) }).getByRole("button", { name: "+ 추가" }).click();
