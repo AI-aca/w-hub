@@ -28,7 +28,7 @@ import { mockFromScores } from "./mockread";
 import { EV } from "../../shared/core/class_words";
 import { grow } from "../../shared/ui/textbox";
 import { viewTabs } from "./inner";
-import { admTable, hasK, kName, type KP, kpiCls, kRounds, kSeg, mockTable, NOV, novSheet, type Plan, type Rep, type Resp } from "./report_paper";
+import { admTable, goodNone, hasK, kName, type KP, kpiCls, kRounds, kSeg, mockTable, NOV, novSheet, type Plan, type Rep, type Resp } from "./report_paper";
 import { type Send, SEL_W, sendsTable } from "./syllabus";
 
 
@@ -221,7 +221,7 @@ function sheet(app: App, r: Rep, cname: string, d: Resp): TemplateResult {
     <h3 class="rp-h"><span class="dot">1</span>${EV} 흐름 <small>환산 총점 200점 · 학생 / 반 평균 / 1지망 합격 안전선 · 연한 칸이 이번 기간</small></h3>
     <div class="rp-card">${trendFromSeries(r.name, r.chart)}</div>
     <div class="rp-call"><b>이 차트에서 보이는 것</b>${r.chartNote}</div>
-    <div class="two rp-two"><div class="rp-box g"><b>이번 기간 강점</b><ul>${r.good.length ? r.good.map((x) => html`<li>${x}</li>`) : html`<li>반 평균 수준에서 고르게 유지</li>`}</ul></div>
+    <div class="two rp-two"><div class="rp-box g"><b>이번 기간 강점</b><ul>${r.good.length ? r.good.map((x) => html`<li>${x}</li>`) : html`<li>${goodNone(r)}</li>`}</ul></div>
       <div class="rp-box b"><b>보완할 점</b><ul>${r.bad.length ? r.bad.map((x) => html`<li>${x}</li>`) : html`<li>반 평균보다 크게 낮은 항목 없음</li>`}</ul></div></div>
   `)}
   ${page(2, html`

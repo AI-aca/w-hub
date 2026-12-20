@@ -149,7 +149,7 @@ export async function novChoices(tx: Tx, ws: string, termId: number) {
                   from assess.assessments a
                   where a.workspace_id = ${ws} and a.kind = 'mock' and a.status = 'active'
                     and not exists (select 1 from class.term_mocks m where m.term_id = ${termId} and m.assessment_id = a.id)
-                  order by a.date desc nulls last, a.school_year desc, a.round desc, a.id desc`;
+                  order by a.date nulls last, a.school_year, a.round, a.id`;
 }
 
 /** 회차 이름: 날짜 차례로 'n월 i차'(같은 달 안에서 i). 날짜가 없으면 시험 제목 */

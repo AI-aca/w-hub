@@ -221,7 +221,7 @@ Deno.test({ name: "리포트 기간: 이어지지 않는 기간(1·3회) · 11�
 
   let v = ok200(await W("nv", "reportPeriods", { term_id: I.t }));
   eq([v.saved, v.periods.map((p: J) => [p.no, p.name, p.rounds])], [false, [[1, "1차", [1, 2, 3]]]], "저장본 없음 = 3회씩(4회째는 아직 기간 없음)");
-  eq(v.choices.map((x: J) => x.title).filter((t: string) => t.startsWith("가상 11월")), ["가상 11월 2차", "가상 11월 1차"], "11월 후보 = 학기에 잇지 않은 모의(늦은 것 먼저)");
+  eq(v.choices.map((x: J) => x.title).filter((t: string) => t.startsWith("가상 11월")), ["가상 11월 1차", "가상 11월 2차"], "11월 후보 = 학기에 잇지 않은 모의(늦은 것 먼저)");
   ok(!v.choices.some((x: J) => tm.includes(x.id)), "학기 회차는 후보가 아님");
   const P = [{ no: 0, name: "11월 진단", ids: [n1, n2] }, { no: 1, name: "가을 1차", ids: [tm[0], tm[2]] }, { no: 2, name: "가을 2차", ids: [tm[3]] }];
   eq((await W("ne", "reportPeriodSave", { term_id: I.t, from: [], periods: P })).status, 403, "editor 는 못 바꿈");

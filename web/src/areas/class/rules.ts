@@ -27,7 +27,8 @@ interface Rules {
   updated_at: string | null; updated_by: string; updated_by_name?: string;
 }
 /** 학기에 이은 모의고사 한 회(evalRounds) */
-interface TermMock { round: number; id: number; name: string; date: string; rank_basis: string; ver: number; has: boolean; assessment_id: number; mock_date: string | null; on_date: string | null; school_year: number; mock_round: number }
+/** evalRounds 의 회차 줄: no = 학기 회차 번호, on_date = 쓰는 시험 날(모의고사 날 · 없으면 학기 칸 날), own_date = 학기에서 넣은 날 */
+interface TermMock { no: number; id: number; name: string; on_date: string | null; own_date: string | null; rank_basis: string; ver: number; has: boolean; assessment_id: number; mock_date: string | null; school_year: number; mock_round: number }
 interface MockOpt { id: number; school_year: number; round: number; title: string; date: string | null; takers: number }
 interface MaxRow { session_id: number; on_date: string; start_t: string; week_label: string; subject_id: number; subject: string; category: string; max_score: number | null; default_max: number | null }
 /** term = 이 표를 받은 학기(잇기·풀기는 이 학기로 보낸다) */
@@ -258,21 +259,21 @@ function termMockCard(app: App, ad: boolean): TemplateResult {
     if (R.tmErr) return failHere(R.tmErr, () => { R.tmTerm = 0; R.tmErr = ""; app.redraw(); });
     if (!d) return html`<div class="loading">불러오는 중…</div>`;
     return html`${d.rounds.length ? html`<div class="tbox" style="overflow:auto"><table class="t" aria-label="학기 모의고사 표"><thead><tr><th class="num">회차</th><th>모의고사</th><th>시험 날</th><th>석차 기준</th><th>점수</th>${ad ? html`<th></th>` : nothing}</tr></thead>
-      <tbody>${d.rounds.map((r) => html`<tr><td class="num">${r.round}회</td>
+      <tbody>${d.rounds.map((r) => html`<tr><td class="num">${r.no}회</td>
         <td><a href=${href(app.ws, "mock", String(r.assessment_id), "total")} title="모의고사 종합성적으로 갑니다">${mlabel(r.school_year, r.mock_round, r.name)}</a></td>
-        <td>${nw(dlabel(r.date))}${r.mock_date ? nothing : html` <span class="note">(학기 칸 날짜)</span>`}</td>
-        <td>${ad ? html`<select class="sel" aria-label=${`${r.round}회 석차 기준`} ?disabled=${R.tmBusy}
-          @change=${(e: Event) => void tmDo(app, "termMockSave", { id: r.id, ver: r.ver, assessment_id: r.assessment_id, on_date: r.on_date ?? "", rank_basis: (e.target as HTMLSelectElement).value }, "석차 기준을 바꿨습니다.")}>
+        <td>${r.on_date ? nw(dlabel(r.on_date)) : html`<span class="note">날짜 없음</span>`}${r.mock_date || !r.on_date ? nothing : html` <span class="note">(학기 칸 날짜)</span>`}</td>
+        <td>${ad ? html`<select class="sel" style="min-width:120px" aria-label=${`${r.no}회 석차 기준`} ?disabled=${R.tmBusy}
+          @change=${(e: Event) => void tmDo(app, "termMockSave", { id: r.id, ver: r.ver, assessment_id: r.assessment_id, on_date: r.own_date ?? "", rank_basis: (e.target as HTMLSelectElement).value }, "석차 기준을 바꿨습니다.")}>
           <option value="course" ?selected=${r.rank_basis === "course"}>특강 수강생</option><option value="all" ?selected=${r.rank_basis === "all"}>응시자 전체</option></select>`
           : r.rank_basis === "all" ? "응시자 전체" : "특강 수강생"}</td>
         <td>${r.has ? "있음" : html`<span class="note">아직 없음</span>`}</td>
         ${ad ? html`<td><button class="btn sm" ?disabled=${R.tmBusy} @click=${async () => {
-          if (!await ask("학기에서 풀까요?", `${r.round}회(${r.name})를 이 학기에서 풉니다. 모의고사 점수는 그대로 남고, 이 학기 평가·리포트에서만 빠집니다.`, "풀기")) return;
+          if (!await ask("학기에서 풀까요?", `${r.no}회(${r.name})를 이 학기에서 풉니다. 모의고사 점수는 그대로 남고, 이 학기 평가·리포트에서만 빠집니다.`, "풀기")) return;
           await tmDo(app, "termMockDelete", { id: r.id, ver: r.ver }, "학기에서 풀었습니다.");
         }}>풀기</button></td>` : nothing}</tr>`)}</tbody></table></div>`
       : html`<div class="empty">이 학기에 이은 모의고사가 없습니다.${ad ? " 아래에서 모의고사를 골라 이으세요." : ""}</div>`}
     ${ad ? html`<div class="rl" style="margin-top:var(--sp-3)">
-      <label>이을 모의고사<select class="sel" aria-label="이을 모의고사" ?disabled=${R.tmBusy} @change=${(e: Event) => { R.pick = Number((e.target as HTMLSelectElement).value); app.redraw(); }}>
+      <label><span style="white-space:nowrap">이을 모의고사</span><select class="sel" aria-label="이을 모의고사" ?disabled=${R.tmBusy} @change=${(e: Event) => { R.pick = Number((e.target as HTMLSelectElement).value); app.redraw(); }}>
         <option value="0" ?selected=${!pick}>고르세요</option>${opts.map((m) => html`<option value=${String(m.id)} ?selected=${m.id === R.pick}>${mlabel(m.school_year, m.round, m.title)}${m.date ? ` (${dlabel(m.date)})` : " (날짜 없음)"} · 응시 ${m.takers}명</option>`)}</select></label>
       ${needDate ? html`<label>시험 날<input class="sel" type="date" aria-label="시험 날" .value=${live(R.pickDate)} @input=${(e: Event) => { R.pickDate = (e.target as HTMLInputElement).value; app.redraw(); }}></label>` : nothing}
       <button class="btn pri" ?disabled=${!pick || R.tmBusy || (needDate && !R.pickDate)}
@@ -286,8 +287,8 @@ function termMockCard(app: App, ad: boolean): TemplateResult {
       석차 기준 ‘응시자 전체’는 특강 밖 응시자까지 넣어 석차를 냅니다.</div></div></div>`;
 }
 
-/** 리포트 기간(0044): 기간마다 이름과 묶을 모의고사. 저장본이 없으면 학기 모의고사를 3회씩 나눈 기간(흐린 글)을 쓰고, [이 값으로 시작]으로 고치기 시작한다.
- *  11월 진단 = 새학기 전 11월 모의고사(학기에 잇지 않은 모의고사에서 고름 — 학기 평가에는 들어가지 않고 학생 리포트 '11월 진단'에만). 저장은 [저장]으로 한 번에(관리 권한) */
+/** 리포트 기간(0044): 기간마다 이름과 묶을 모의고사. 저장본이 없으면 학기 모의고사를 3회씩 나눈 기간(흐린 글)을 쓰고, [고치기]로 고치기 시작한다(카드 단추는 보통 모양 — 주된 단추는 화면 위 [저장] 하나).
+ *  11월 진단 = 새학기 전 11월 모의고사(학기에 잇지 않은 모의고사에서 고름 — 학기 평가에는 들어가지 않고 학생 리포트 '11월 진단'에만). 저장은 [리포트 기간 저장]으로 한 번에(관리 권한) */
 function periodCard(app: App, ad: boolean): TemplateResult {
   const d = PR.data;
   const termName = S.meta?.terms.find((t) => t.id === S.termId)?.name ?? "";
@@ -309,8 +310,8 @@ function periodCard(app: App, ad: boolean): TemplateResult {
     return wrap(html`${list.length ? html`<div role="list" aria-label="리포트 기간">${list.map((p) => html`<div role="listitem">${line(p.no, d.saved ? p.name : html`<span class="note">${p.name}</span>`,
         d.saved ? view(p) : html`<span class="note">${view(p)} (3회씩 자동)</span>`)}</div>`)}</div>`
       : html`<div class="empty">아직 리포트 기간이 없습니다. 학기 모의고사가 3회 이상이면 3회씩 자동으로 묶습니다.</div>`}
-      ${ad ? html`<div class="rl" style="margin-top:var(--sp-3)"><button class="btn pri" ?disabled=${PR.busy}
-        @click=${() => { PR.draft = d.periods.map((p) => ({ no: p.no, name: p.name, ids: [...p.ids] })); app.redraw(); }}>${d.saved ? "고치기" : "이 값으로 시작"}</button>
+      ${ad ? html`<div class="rl" style="margin-top:var(--sp-3)"><button class="btn" ?disabled=${PR.busy}
+        @click=${() => { PR.draft = d.periods.map((p) => ({ no: p.no, name: p.name, ids: [...p.ids] })); app.redraw(); }}>고치기</button>
         ${d.saved ? html`<button class="btn" ?disabled=${PR.busy} @click=${async () => {
           if (!await ask("3회씩으로 되돌릴까요?", "저장한 리포트 기간을 모두 지우고 3회씩 자동으로 묶습니다. 11월 진단도 빠집니다. 손으로 고친 총평 · 실행 계획은 남습니다.", "되돌리기")) return;
           await savePeriods(app, [], "3회씩으로 되돌렸습니다.");
@@ -340,6 +341,6 @@ function periodCard(app: App, ad: boolean): TemplateResult {
       <span style="flex:1"></span>
       ${bad ? html`<span class="note bad" id="rp-why">${bad}</span>` : nothing}
       <button class="btn" ?disabled=${PR.busy} @click=${() => { PR.draft = null; app.redraw(); }}>고친 것 취소</button>
-      <button class="btn pri" ?disabled=${PR.busy || !!bad} aria-describedby=${bad ? "rp-why" : nothing} @click=${() => void savePeriods(app, dr, "리포트 기간을 저장했습니다.")}>저장</button></div>`,
-    `${termName} · 고치는 중 — [저장]을 눌러야 바뀝니다`);
+      <button class="btn" ?disabled=${PR.busy || !!bad} aria-describedby=${bad ? "rp-why" : nothing} @click=${() => void savePeriods(app, dr, "리포트 기간을 저장했습니다.")}>리포트 기간 저장</button></div>`,
+    `${termName} · 고치는 중 — [리포트 기간 저장]을 눌러야 바뀝니다`);
 }

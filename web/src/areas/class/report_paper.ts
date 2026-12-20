@@ -47,6 +47,8 @@ export const kName = (d: Resp) => d.periods?.find((p) => p.no === (d.nov ? 0 : d
 export const rlOf = (R: number[]) => { const s = [...R].sort((a, b) => a - b); return s.length > 1 && s.every((v, i) => !i || v === s[i - 1] + 1) ? `${s[0]}~${s[s.length - 1]}` : s.join("·"); };
 export const kRounds = (d: Resp, k = d.k) => rlOf(d.periods?.find((p) => p.no === k)?.rounds ?? [3 * k - 2, 3 * k - 1, 3 * k]);
 
+/** 강점이 없을 때 글: 보완할 점이 있으면 '고르게 유지'는 숫자와 어긋나므로 쓰지 않는다(1차 이후 리포트 · 11월 진단 같은 조건) */
+export const goodNone = (r: { bad: string[] }) => r.bad.length ? "반 평균보다 뚜렷이 높은 항목 없음" : "반 평균 수준에서 고르게 유지";
 export const kpiCls = (v: number | null, c: number | null) => v == null || c == null ? "" : v - c >= 0 ? "p" : "n";
 
 /** 11월 진단 두 쪽(사이트 11월 진단 구성): 1쪽 총평 · KPI(환산 · 수학 · 과학 · 합계) · ① ${EV} 흐름 · 강점/보완, 2쪽 ② 성적표 · ③ 지원 가능 영재학교 · ④ 새학기 실행 계획 */
@@ -67,7 +69,7 @@ export function novSheet(app: App, r: Rep, cname: string, d: Resp, plans: Plan[]
     <h3 class="rp-h"><span class="dot">1</span>${EV} 흐름 <small>환산 총점 200점 · 학생 / 반 평균 / 1지망 합격 안전선</small></h3>
     <div class="rp-card">${trendFromSeries(r.name, { ...r.chart, from: r.chart.rounds[0] ?? 0 }, rn)}</div>
     <div class="rp-call"><b>이 차트에서 보이는 것</b>${r.chartNote}</div>
-    <div class="two rp-two"><div class="rp-box g"><b>강점</b><ul>${r.good.length ? r.good.map((x) => html`<li>${x}</li>`) : html`<li>반 평균 수준에서 고르게 유지</li>`}</ul></div>
+    <div class="two rp-two"><div class="rp-box g"><b>강점</b><ul>${r.good.length ? r.good.map((x) => html`<li>${x}</li>`) : html`<li>${goodNone(r)}</li>`}</ul></div>
       <div class="rp-box b"><b>보완할 점</b><ul>${r.bad.length ? r.bad.map((x) => html`<li>${x}</li>`) : html`<li>반 평균보다 크게 낮은 항목 없음</li>`}</ul></div></div>
   `)}
   ${page(2, html`<div class="rp-dense">
