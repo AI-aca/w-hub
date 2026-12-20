@@ -56,13 +56,13 @@ export function openSlice(r: Row): void {
 /** 작업공간 A 면접 목록의 그 묶음 하나(왼쪽 종류 · 위 탭 학교). 한 칸에는 한 종류 단추만 · 칸 제목 '할 일' 없음(원장님 12-19, 총괄 msg_4dddd61655c8):
  *  part "q" = [질문] 칸(관리만, 아니면 '-'): 만들기 전 [질문 만들기](그 학생 면접 화면을 엶) · 만든 뒤 [다시 만들기](확인 창 → 서버가 다시 만듦) · 만드는 중이면 그 표시(원장님 확정 12-19, 총괄 msg_224bb1dc4d1b)
  *    학생 답이 있으면 원장만 [다시 만들기](확인 창에 답 수), 다른 계정은 까닭 한 줄(서버 startIq 도 막음, 총괄 msg_fea2cdb2e323)
- *  part "a" = [답변] 칸: 만들어졌으면 [답변 확인] · 없으면 '-' */
+ *  part "a" = [답변] 칸: 만들어졌으면 'N문항 · 답 M' 글 + [답변 확인](작업공간 B 와 같은 글 — 총괄 msg_8a37a6466e00 5) · 없으면 '-' */
 function sliceCell(app: App, r: Row, part: "q" | "a"): TemplateResult {
   if (!IL.data) return html`<span class="note">${IL.err ? "?" : "…"}</span>`;
   const x = of(r), { key } = sliceKey(r), set = x?.sets?.[key], run = !!x?.running?.includes(`iq_${key}`);
   const go = admHref(app.ws, r.student_id, "interview", String(r.track_id));
   const open = (e: Event) => { e.stopPropagation(); if (sameTab(e)) openSlice(r); };
-  if (part === "a") return set ? html`<a class="btn sm" data-act="iq-answers" href=${go} @click=${open}>답변 확인</a>` : DASH;
+  if (part === "a") return set ? html`<span class="adm-rb"><span class="note" data-act="iq-count">${set.count}문항 · 답 ${x?.answered?.[key] ?? 0}</span><a class="btn sm" data-act="iq-answers" href=${go} @click=${open}>답변 확인</a></span>` : DASH;
   return run ? html`<span class="chip info">만드는 중</span>` : !can(app, "admission", "admin") ? DASH
     : set && (x?.answered?.[key] ?? 0) > 0 && accessOf(app, "admission")?.role !== "owner" ? html`<span class="note" data-act="iq-redo-blocked">답변이 있어 다시 만들 수 없음</span>`
     : set ? html`<button class="btn sm" data-act="iq-redo" ?disabled=${redoing === r.track_id} @click=${(e: Event) => { e.stopPropagation(); void redo(app, r); }}>다시 만들기</button>`

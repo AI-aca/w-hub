@@ -49,23 +49,23 @@ export function foDiagCols(app: App, rows: Row[], fileLink: (r: Row) => Template
     { key: "p", label: "생기부 점수", num: true, value: (r) => rank.get(r.track_id) ?? null,
       cell: (r) => (scored(r) ? html`<b style=${r.alert ? "color:var(--bad)" : ""}>${one(scoreOf(r))}</b>` : html`<span class="note">진단 전</span>`) },
     { key: "d", label: "진단일", value: (r) => (scored(r) ? r.last!.created_at : null), cell: (r) => (scored(r) ? nw(ymd(r.last!.created_at)) : html`<span class="note">-</span>`) },
-    // 한 칸에 한 종류(작업공간 A 생기부 목록과 같은 꼴, 총괄 msg_c95a9ad83beb 2): [생기부 올리기] · [진단하기] 칸은 그 일이 있는 줄이 있을 때만, 못 하는 줄은 '-'.
+    // 한 칸에 한 종류(작업공간 A 생기부 목록과 같은 꼴, 총괄 msg_c95a9ad83beb 2): [생기부 올리기] · [진단하기] 칸은 거름과 상관없이 늘 두고, 못 하는 줄은 '-'(총괄 msg_8a37a6466e00 1).
     //   보는 일 = [생기부 원본] 칸 글 링크. 다시 올리기는 학생 화면 [생기부] 탭(foreign_record.ts)
-    ...(rows.some(canUp) ? [{ key: "up", label: "생기부 올리기", act: true, value: () => "", cell: (r: Row) => (canUp(r) ? diagMainBtn(app, r) as TemplateResult : DASH) }] : []),
-    ...(rows.some(canDiag) ? [{ key: "dg", label: "진단하기", act: true, value: () => "", cell: (r: Row) => (canDiag(r) ? diagMainBtn(app, r) as TemplateResult : DASH) }] : []),
+    { key: "up", label: "생기부 올리기", act: true, value: () => "", cell: (r: Row) => (canUp(r) ? diagMainBtn(app, r) as TemplateResult : DASH) },
+    { key: "dg", label: "진단하기", act: true, value: () => "", cell: (r: Row) => (canDiag(r) ? diagMainBtn(app, r) as TemplateResult : DASH) },
     { key: "f", label: "생기부 원본", act: true, value: (r) => r.files, cell: (r) => (r.files ? fileLink(r) : DASH) },
   ];
 }
 const DASH = html`<span class="note">-</span>`;
 
 /** 빠른 거름 칩(다섯째 묶음 — 숫자 상자 5칸을 작업공간 A 와 같은 칩으로, 같은 셈).
- *  [생기부] 진단 끝 · 진단 전 · 주의(🚨) · 지원학교 미지정 / [지원·합격] 서류 전형 합격 · 최종 합격 · 불합격 · 지원학교 미지정 */
+ *  [생기부] 진단 끝 · 진단 전 · 주의(그림 글자 없이 — 총괄 msg_8a37a6466e00 3) · 지원학교 미지정 / [지원·합격] 서류 전형 합격 · 최종 합격 · 불합격 · 지원학교 미지정 */
 export function foChips(view: "diag" | "sci"): QChip<Row>[] {
   const nt: QChip<Row> = { key: "nt", label: "지원학교 미정", test: (r) => !foTarget(r.target_school), tone: "warn" };
   return view === "diag" ? [
     { key: "done", label: "진단 끝", test: scored },
     { key: "wait", label: "진단 전", test: (r) => !scored(r) },
-    { key: "alert", label: "주의(🚨)", test: (r) => scored(r) && r.alert === true, tone: "bad", note: "영어 B 이하 또는 국어·사회 B 이하" },
+    { key: "alert", label: "주의", test: (r) => scored(r) && r.alert === true, tone: "bad", note: "영어 B 이하 또는 국어·사회 B 이하" },
     nt,
   ] : [
     { key: "p1", label: "서류 전형 합격", test: (r) => r.result_1st === "합", tone: "ok" },

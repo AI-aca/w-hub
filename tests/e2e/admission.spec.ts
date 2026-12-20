@@ -110,7 +110,7 @@ test("학생 목록: 등록한 학생만·빠른 거름 칩(숫자)·거름·끝
   await expect(page.locator(".kpis")).toHaveCount(0);
   await expect(chips.getByRole("button")).toHaveText(["전체2", "진단 끝1", "진단 전0", "내신 주의1", "내신 위기0", "생기부 없음1"]);
   await expect(t.locator("tr", { hasText: "가상가" })).toContainText(String(S.totalB));
-  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "학교", "센터", "입시 학년도", "반영 학기", /^점수 \(목표 \d+\)$/, "내신 관문", "진단일", "진단 결과표"]);
+  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "학교", "센터", "입시 학년도", "진단", "반영 학기", /^점수 \(목표 \d+\)$/, "내신 관문", "생기부 올리기", "진단하기", "진단 결과표", "생기부 원본"]); // 거름과 상관없이 같은 칸(총괄 msg_8a37a6466e00 1)
   await clean(page, "학생 목록");
   await shot(page, "01_목록_원장");
   // 칩: 진단 전만(파일 있고 진단 없음 — 없음) · 생기부 없음만(가상나) · 켜진 칩은 주소에 남음(?f=)

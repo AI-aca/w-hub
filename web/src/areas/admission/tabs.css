@@ -21,3 +21,5 @@
 .adm-stu small{display:block;font-size:var(--fs-xs);color:var(--mute);font-weight:400}
 .adm-rb{display:inline-flex;gap:var(--sp-1);white-space:nowrap;align-items:center}
 .adm-more b{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;border-radius:var(--r-pill);background:var(--brand);color:var(--on-brand);font-size:var(--fs-xs)}
+/* 입시 목록 조건 줄 검색 칸: 거름 칸이 많은 목록(작업공간 B)에서 칩이 같은 줄로 올라와 검색 칸이 글자도 안 보이게 줄지 않게(넘치면 칩이 다음 줄로) */
+.cond .cond-f>.cf:has(>input.adm-q){min-width:200px}

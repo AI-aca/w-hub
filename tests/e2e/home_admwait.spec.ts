@@ -123,16 +123,16 @@ test("작업공간 A 생기부 목록: 파일만 있고 진단 전 = 주된 [진
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
   const row = (n: string) => rows(page).filter({ hasText: n });
   // 줄마다 놓이는 단추라 주 단추 색 없음(화면 기준 '주 단추 하나', 다섯째 묶음)
-  await expect(row("가상대기가").getByRole("button", { name: "진단하기" })).toBeVisible();
-  await expect(row("가상대기가").getByRole("button", { name: "진단하기" })).not.toHaveClass(/\bpri\b/);
-  await expect(row("가상대기가").getByRole("button", { name: "생기부 다시 올리기" })).not.toHaveClass(/\bpri\b/);
-  await expect(row("가상대기가").getByRole("button", { name: "생기부 올리기" })).toHaveCount(0);
-  await expect(row("가상대기가").getByRole("link", { name: "생기부 보기" })).toBeVisible();
-  await expect(row("가상대기다").getByRole("button", { name: "생기부 올리기" })).toBeVisible();
-  await expect(row("가상대기다").getByRole("button", { name: "생기부 올리기" })).not.toHaveClass(/\bpri\b/);
-  await expect(row("가상대기다").getByRole("button", { name: "진단하기" })).toHaveCount(0);
-  await expect(row("가상대기다")).toContainText("원본 없음");
-  await row("가상대기가").getByRole("button", { name: "진단하기" }).click();
+  // 칸은 거름과 상관없이 같음 — [생기부 올리기] · [진단하기] 칸, 못 하는 줄은 '-'(총괄 msg_8a37a6466e00 1). 다시 올리기는 학생 화면에만
+  await expect(row("가상대기가").locator('[data-act="record-diag"]')).toBeVisible();
+  await expect(row("가상대기가").locator('[data-act="record-diag"]')).not.toHaveClass(/\bpri\b/);
+  await expect(row("가상대기가").locator('[data-act="record-up"]')).toHaveCount(0);
+  await expect(row("가상대기가").locator('[data-act="record-file"]')).toBeVisible();
+  await expect(row("가상대기다").locator('[data-act="record-up"]')).toBeVisible();
+  await expect(row("가상대기다").locator('[data-act="record-up"]')).not.toHaveClass(/\bpri\b/);
+  await expect(row("가상대기다").locator('[data-act="record-diag"]')).toHaveCount(0);
+  await expect(row("가상대기다").locator('[data-act="record-file"]')).toHaveCount(0);
+  await row("가상대기가").locator('[data-act="record-diag"]').click();
   await expect(page.locator("#toasts")).toContainText("진단을 시작했습니다");
   await expect(page).toHaveURL(/#\/weiz\/record\/[0-9a-f-]{36}(\?.*)?$/);
   expect(started.map((b) => [b.diagnose, b.record_file_id > 0])).toEqual([[true, true]]);
@@ -171,7 +171,7 @@ test("작업공간 A [생기부 보기] 큰 창: 원본 PDF 주소를 창 안 ob
   await page.route(API, async (r: Route) => ((r.request().postDataJSON() as J).action === "admRecordUrl" ? r.fulfill({ json: { ok: true, url } }) : r.continue()));
   await page.goto("/#/weiz/record");
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
-  await rows(page).filter({ hasText: "가상대기가" }).getByRole("link", { name: "생기부 보기" }).click();
+  await rows(page).filter({ hasText: "가상대기가" }).locator('[data-act="record-file"]').click();
   const dlg = page.getByRole("dialog");
   await expect(dlg.locator("object.bv-frame")).toHaveAttribute("data", url);
   await expect(dlg.locator(".btn", { hasText: "새 창으로 열기" })).toHaveAttribute("href", url); // 머리 단추(창 안 PDF 를 못 그리는 기기의 대신 글에도 같은 링크)
@@ -191,11 +191,11 @@ test("390 좁은 폭 차례: 생기부 목록 [진단 결과표]·합격·링크
   const ready = () => expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
   await page.goto("/#/weiz/record");
   await ready();
-  await expect.poll(async () => (await ths()).at(-1)).toBe("진단 결과표");
-  await expect.poll(async () => (await ths())[1]).toBe("센터");
+  await expect.poll(async () => (await ths()).at(-1)).toBe("생기부 원본");
+  await expect.poll(async () => (await ths()).slice(1, 3)).toEqual(["학교", "센터"]);
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect.poll(async () => (await ths()).slice(0, 3)).toEqual(["학생", "진단 결과표", "센터"]);
-  await expect(rows(page).filter({ hasText: "가상대기진" }).locator("td").nth(1).getByRole("link", { name: "학부모용" })).toBeVisible();
+  await expect.poll(async () => (await ths()).slice(0, 4)).toEqual(["학생", "생기부 올리기", "진단하기", "진단 결과표"]);
+  await expect(rows(page).filter({ hasText: "가상대기진" }).locator("td").nth(3).getByRole("link", { name: "결과표 보기" })).toBeVisible();
   mkdirSync(OUT, { recursive: true });
   await page.screenshot({ path: `${OUT}/좁은폭차례_생기부_390.png` });
   await page.goto("/#/yonsei/apply");
@@ -208,7 +208,7 @@ test("390 좁은 폭 차례: 생기부 목록 [진단 결과표]·합격·링크
   await expect.poll(async () => (await ths()).slice(0, 4)).toEqual(["학생", "학부모 연락처", "학생 연락처", "입시 정보"]);
   await page.screenshot({ path: `${OUT}/좁은폭차례_연락처담당_390.png` });
   await page.setViewportSize({ width: 1440, height: 900 });
-  await expect.poll(async () => (await ths()).at(-1)).toBe("관리");
+  await expect.poll(async () => (await ths()).at(-1)).toBe("입시 정보");
   await page.getByRole("tablist", { name: "지원·합격 표" }).getByRole("tab", { name: "합격·링크" }).click();
   await expect.poll(async () => (await ths()).indexOf("서류 전형")).toBeGreaterThan(2);
 });
