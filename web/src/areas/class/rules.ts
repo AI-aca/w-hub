@@ -262,7 +262,7 @@ function termMockCard(app: App, ad: boolean): TemplateResult {
       <tbody>${d.rounds.map((r) => html`<tr><td class="num">${r.no}회</td>
         <td><a href=${href(app.ws, "mock", String(r.assessment_id), "total")} title="모의고사 종합성적으로 갑니다">${mlabel(r.school_year, r.mock_round, r.name)}</a></td>
         <td>${r.on_date ? nw(dlabel(r.on_date)) : html`<span class="note">날짜 없음</span>`}${r.mock_date || !r.on_date ? nothing : html` <span class="note">(학기 칸 날짜)</span>`}</td>
-        <td>${ad ? html`<select class="sel" style="min-width:120px" aria-label=${`${r.no}회 석차 기준`} ?disabled=${R.tmBusy}
+        <td>${ad ? html`<select class="sel" style="min-width:120px;text-align:center;text-align-last:center" aria-label=${`${r.no}회 석차 기준`} ?disabled=${R.tmBusy}
           @change=${(e: Event) => void tmDo(app, "termMockSave", { id: r.id, ver: r.ver, assessment_id: r.assessment_id, on_date: r.own_date ?? "", rank_basis: (e.target as HTMLSelectElement).value }, "석차 기준을 바꿨습니다.")}>
           <option value="course" ?selected=${r.rank_basis === "course"}>특강 수강생</option><option value="all" ?selected=${r.rank_basis === "all"}>응시자 전체</option></select>`
           : r.rank_basis === "all" ? "응시자 전체" : "특강 수강생"}</td>
