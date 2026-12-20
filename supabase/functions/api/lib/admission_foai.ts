@@ -31,8 +31,8 @@ export const FO_MIN_TEXT = 100;
 const ATT_KEYS = ["unexcusedAbsences", "unexcusedLates", "unexcusedEarlyLeaves", "unexcusedResults"] as const;
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {});
 
-/** 작업공간 B 의 지시문 없음 안내 끝말(넣는 곳) — 화면 이름은 tabs.ts '입시 설정' · settings.ts '기본 설정' 갈래 · 'AI 지시문 편집' 카드 */
-export const FO_PROMPT_WHERE = "원장님이 입시 › 입시 설정 › 기본 설정의 'AI 지시문 편집'에서 넣은 뒤 다시 해 주세요.";
+/** 작업공간 B 의 지시문 없음 안내 끝말(넣는 곳) — 화면 이름은 tabs.ts '입시 설정' · settings.ts '기본 설정' 갈래 · 'AI 지시문' 카드 */
+export const FO_PROMPT_WHERE = "원장님이 입시 › 입시 설정 › 기본 설정의 'AI 지시문'에서 넣은 뒤 다시 해 주세요.";
 
 /** 출결 한 칸: 원본 calculateRecordScore 와 같이 앞의 숫자만 읽는다(parseInt — '2회'→2, '1e9'→1, 숫자로 시작하지 않으면 0).
  *  일부러 다름: 음수는 0(원본은 음수를 그대로 더해 점수가 오름) · 365 넘으면 365(admForeignSave 상한과 같음) */
