@@ -118,7 +118,9 @@ test("편집창(입력): 문항·세부 문항·글자 수 · 저장(확인 창)
   await expect(ta).toHaveValue(TXT);
   await expect(page.locator(".ps-cnt").last()).toHaveText(`전체 ${TXT.length}자 / 100자`);
   await ta.fill(ED);
-  await expect(page.getByText("저장하지 않은 고친 글이 있습니다.")).toBeVisible();
+  // 저장하지 않은 고침은 띠 대신 머리 저장 표시(항목 170) — 저장 단추가 켜짐
+  await expect(page.getByText("저장하지 않은 고친 글이 있습니다.")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "저장하기" })).toBeEnabled();
   await expect(page.locator(".ps-cnt.over")).toHaveCount(1); // 100자 넘으면 빨강(저장은 됨)
   // 그사이 학생이 저장 → 덮어쓰기 경고
   await db`insert into admission.essays (track_id, school_name, question_label, content, writer) values (${S.tA}, ${SCH}, ${Q1}, ${"가상 학생이 그사이 쓴 글"}, '학생')`;
@@ -202,7 +204,8 @@ test("편집창(입력): 문항·세부 문항·글자 수 · 저장(확인 창)
   await ld.getByLabel(/학생에게 보일 메모/).fill("가상 잠금 메모");
   await ld.getByRole("button", { name: "잠그기" }).click();
   await expect(page.locator(".toast").last()).toContainText("잠갔습니다.");
-  await expect(page.locator(".head")).toContainText("🔒 선생님 잠금");
+  await expect(page.locator(".head")).toContainText("선생님 잠금");
+  await expect(page.locator(".head"), "그림 글자 없음(항목 170)").not.toContainText("🔒");
   await expect(page.getByText("메모: 가상 잠금 메모")).toBeVisible();
   await page.getByRole("tab", { name: /첨삭/ }).click();
   await clean(page, "편집창(잠금)");
@@ -273,7 +276,7 @@ test("권한: 열람은 읽기만(저장·잠금·AI 단추 없음) · 맡지 �
   await open(page, "es-vw@test.kr", edUrl());
   await expect(page.getByRole("textbox", { name: "자소서 글" })).toHaveAttribute("readonly", "");
   // 잠긴 까닭이 보임(둘러보기 12-17 — 전에는 회색 칸만 있고 왜 못 고치는지 없었음)
-  await expect(page.getByTestId("essay-viewer")).toHaveText("보기만 할 수 있는 권한(열람)입니다. 글을 고치거나 피드백·첨삭을 쓰려면 원장님께 입력 권한을 요청하세요.");
+  await expect(page.getByTestId("essay-viewer")).toHaveText("열람 권한이라 볼 수만 있습니다(고치려면 원장님께 입력 권한 요청).");
   for (const b of ["저장하기", "선생님 잠금", "잠금 풀기"]) await expect(page.getByRole("button", { name: b })).toHaveCount(0);
   // 열람은 AI 도움받기·체크리스트 탭 자체가 없음(피드백·첨삭만 — 입시 둘러보기 117)
   for (const t of ["AI 도움받기", "체크리스트"]) await expect(page.locator(".ps-side").getByRole("tab", { name: t })).toHaveCount(0);
