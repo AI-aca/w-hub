@@ -108,7 +108,8 @@ export function uiProbe(): ProbeOut {
       const a = ctl.tagName === "SELECT" ? s.textAlignLast !== "auto" ? s.textAlignLast : s.textAlign : s.textAlign;
       return a === "start" ? "left" : a === "end" ? "right" : a === "-webkit-center" ? "center" : a;
     }
-    const b = textRect(c), r = c.getBoundingClientRect(), s = cs(c);
+    // 맞춤은 칸에 그려진 내용 묶음으로 잰다: 글자 + 그림(막대 · svg · img — 글자 없는 aria-hidden 요소). 글자만 재면 '막대 + 숫자' 칸이 가운데여도 숫자만 오른쪽으로 잡힘(온라인 진단 통계, 총괄 msg_772c136f18ba (3))
+    const t0 = textRect(c), g = [...c.querySelectorAll("svg, img, canvas, [aria-hidden=true]")].filter((e) => vis(e) && !e.parentElement?.closest("svg, [aria-hidden=true]")).map((e) => e.getBoundingClientRect()).filter((q) => q.width), b = g.length ? { left: Math.min(t0.width ? t0.left : Infinity, ...g.map((q) => q.left)), right: Math.max(t0.width ? t0.right : -Infinity, ...g.map((q) => q.right)), width: 1 } : t0, r = c.getBoundingClientRect(), s = cs(c);
     if (!b.width) return "";
     const l = b.left - (r.left + px(s.paddingLeft)), rt = r.right - px(s.paddingRight) - b.right;
     if (Math.abs(l - rt) <= 6) return "center";
