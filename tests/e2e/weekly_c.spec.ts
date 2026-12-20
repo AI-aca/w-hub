@@ -220,7 +220,7 @@ test("학생 리포트: 1차·2차, 총평 고치기, 사후관리 한 줄, 인�
   await dlg.getByRole("button", { name: "닫기", exact: true }).click();
   await expect(dlg).toHaveCount(0);
   // 총평 고치기(옆 창) → 저장 → 다시 열어도 유지 → 자동 문안으로 되돌리기
-  const edit = () => page.locator(".rp-list tbody tr", { hasText: "강나래" }).getByRole("button", { name: "총평 고치기" }).click();
+  const edit = () => page.locator(".rp-list tbody tr", { hasText: "강나래" }).getByRole("button", { name: /리포트 고치기$/ }).click();
   await edit();
   const ta = page.locator("dialog.sheet .rp-sum textarea");
   await expect(ta).toHaveValue(/강나래 학생은 리포트 1차 기간/);
@@ -243,7 +243,7 @@ test("학생 리포트: 1차·2차, 총평 고치기, 사후관리 한 줄, 인�
   await page.getByRole("dialog", { name: "닫을까요?" }).getByRole("button", { name: "버리고 닫기" }).click();
   await expect(page.locator("dialog.sheet")).toHaveCount(0);
   // 2차: 지난 기간 사후관리 한 줄(박서연 = 보충수업 1회, 학부모 상담 1회)
-  await page.getByRole("tab", { name: /^리포트 2차/ }).click();
+  await page.locator(".head .cond").getByLabel("리포트 차수", { exact: true }).selectOption({ index: 1 }); // 2차(0044 — 차수는 조건 줄 고르기)
   await openStu("박서연");
   await expect(dlg.locator(".rp-care")).toContainText("지난 리포트 이후(03-21 (토) ~ 04-11 (토)) 학원에서 보충수업 1회, 학부모 상담 1회를 진행했습니다.");
   await expect(dlg.locator("svg[aria-label='모의고사 종합 추이(200점)']")).toBeVisible();

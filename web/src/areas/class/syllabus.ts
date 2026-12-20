@@ -24,7 +24,7 @@ export const SYL: [Field, string, number][] = [["goal", "목표", 70], ["content
 const PART_KO: Record<Part, string> = { overview: "운영 개요", rules: "학생 관리 원칙", notice: "안내 사항" };
 type Part = "overview" | "rules" | "notice";
 interface Sub { id: number; name: string; category: string; goal: string; content: string; diff: string; summary: string; ver: number; updated_at: string | null; updated_name: string; teachers: string[]; can: boolean }
-interface Send { student_id: string; k: number; sent_on: string | null; sent_by: string; note: string; ver: number }
+export interface Send { student_id: string; k: number; sent_on: string | null; sent_by: string; note: string; ver: number }
 interface Resp { admin: boolean; subjects: Sub[]; texts: Record<Part, { body: string; ver: number }>; sends: Send[] }
 
 const Y = { term: 0, data: null as Resp | null, err: "", loading: 0 };
@@ -123,7 +123,7 @@ export function letterMain(app: App): TemplateResult {
     title: "진도·계획", save: saveView(app, "plan") });
   const wait = ready(app, hd);
   if (wait) return wait;
-  return html`${hd}<div class="content">${L.view === "letter" ? letterPaper(app) : sendsTable(app)}</div>`;
+  return html`${hd}<div class="content">${L.view === "letter" ? letterPaper(app) : sendsTable(app, { kind: "letter", k: 0, cls: L.cls, sends: Y.data!.sends })}</div>`;
 }
 
 function letterPaper(app: App): TemplateResult {
@@ -153,20 +153,22 @@ function letterPaper(app: App): TemplateResult {
   </article>`;
 }
 
-function sendsTable(app: App): TemplateResult {
-  const d = Y.data!;
+/** 발송 기록 표(안내장 · 리포트 함께): 학생마다 보낸 날 · 보낸 사람 · 메모. 칸 하나씩 저장(sendSave). sends 는 화면 자료 — 저장하면 그 자리에서 고친다 */
+export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; cls: number; sends: Send[] }): TemplateResult {
+  const d = { sends: o.sends };
   const ed = can(app, "class", "editor");
+  if (S.rosterCourse !== S.courseId) void loadRoster(app, S.courseId);
   if (!S.roster) return html`<div class="loading">불러오는 중…</div>`;
-  const rows = S.roster.filter((r) => r.status !== "left" && (!L.cls || r.class_id === L.cls));
+  const rows = S.roster.filter((r) => r.status !== "left" && (!o.cls || r.class_id === o.cls));
   const sendOf = (sid: string) => d.sends.find((s) => s.student_id === sid);
   const put = (sid: string, patch: Partial<Send>) => {
     const cur = sendOf(sid);
-    if (cur) Object.assign(cur, patch); else d.sends.push({ student_id: sid, k: 0, sent_on: null, sent_by: "", note: "", ver: 0, ...patch });
+    if (cur) Object.assign(cur, patch); else d.sends.push({ student_id: sid, k: o.k, sent_on: null, sent_by: "", note: "", ver: 0, ...patch });
   };
   const save = (sid: string, name: string, f: "sent_on" | "note", v: string, before: string) => saveCell(app, {
-    key: `send:${S.termId}:${sid}:${f}`, label: `${name} ${f === "sent_on" ? "보낸 날" : "메모"}`, before, value: v,
+    key: `send:${S.termId}:${o.kind}:${o.k}:${sid}:${f}`, label: `${name} ${f === "sent_on" ? "보낸 날" : "메모"}`, before, value: v,
     call: async (from) => {
-      const r = await api<{ conflict?: boolean; value: unknown; ver: number; sent_by?: string }>("sendSave", { term_id: S.termId, student_id: sid, kind: "letter", field: f, value: v, from });
+      const r = await api<{ conflict?: boolean; value: unknown; ver: number; sent_by?: string }>("sendSave", { term_id: S.termId, student_id: sid, kind: o.kind, k: o.k, field: f, value: v, from });
       if (!r.conflict && f === "sent_on") put(sid, { sent_by: r.sent_by ?? "" });
       return r;
     },
@@ -177,7 +179,7 @@ function sendsTable(app: App): TemplateResult {
     ${rows.length ? html`<div class="tbox"><table class="t wide"><thead><tr><th>학생</th><th>반</th><th>보낸 날</th><th>보낸 사람</th><th class="l">메모</th></tr></thead><tbody>
       ${rows.map((r) => {
         const s = sendOf(r.student_id), on = s?.sent_on ?? "", note = s?.note ?? "";
-        const kd = `send:${S.termId}:${r.student_id}:sent_on`, kn = `send:${S.termId}:${r.student_id}:note`;
+        const kd = `send:${S.termId}:${o.kind}:${o.k}:${r.student_id}:sent_on`, kn = `send:${S.termId}:${o.kind}:${o.k}:${r.student_id}:note`;
         return html`<tr><td>${r.name}</td><td>${className(r.class_id) || "-"}</td>
           <td class=${sendingCell(kd) ? "saving" : ""}><input type="date" class="sel" aria-label=${`${r.name} 보낸 날`} ?disabled=${!ed} .value=${live(heldRaw(kd) ?? on)}
             @change=${(e: Event) => save(r.student_id, r.name, "sent_on", (e.target as HTMLInputElement).value, on)}></td>

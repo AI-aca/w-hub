@@ -6,7 +6,6 @@
 // 종이 머리·꼬리 = 출력물 공용 틀(paper.ts). 학원 이름은 코드에 적지 않고 서버가 준 작업공간 이름(wsName — 공개 저장소 규칙).
 // 주소: #/weiz/class/<학기>/report/<반 id>/<차수>[?o=<학생> — 보기 창, 뒤로 가기 = 닫기, 새로 고침·공유 = 같은 창]
 import { html, nothing, type TemplateResult } from "lit-html";
-import { stuHref } from "../../shared/core/sturoute";
 import { api } from "../../shared/core/api";
 import { live } from "lit-html/directives/live.js";
 import { go, href, markQ, qChanged, withQ } from "../../shared/core/route";
@@ -26,6 +25,8 @@ import { weeklyDirty } from "./week_state";
 import { mockFromScores } from "./mockread";
 import { EV } from "../../shared/core/class_words";
 import { grow } from "../../shared/ui/textbox";
+import { viewTabs } from "./inner";
+import { type Send, SEL_W, sendsTable } from "./syllabus";
 
 interface MockCell { v: number | null; max: number | null; avg: number | null; pct: number | null }
 interface MockTable { round: number; date: string; rows: { label: string; sum: boolean; c: MockCell }[]; conv: MockCell; miss?: string[] | null }
@@ -44,6 +45,31 @@ interface Win { k: number; upto: number; from: string; to: string; label: string
 interface Resp { wins: Win[]; k: number; win: Win | null; students: { student_id: string; name: string; has: boolean }[]; reports: Rep[]; groups: string[]; schools: [string, number][]; mockCount: number }
 
 const R = { key: "", dirty: -1, data: null as Resp | null, err: "", sid: "", all: false };
+
+// ── 0044: 손으로 적는 실행 계획(학생 × 차수마다 최대 3줄) · 리포트 발송 기록 ──────────────────────
+interface PlanRow { student_id: string; line: number; title: string; academy: string; home: string; goal: string; ver: number }
+type PlanF = "title" | "academy" | "home" | "goal";
+const PLAN_F: [PlanF, string, number][] = [["title", "제목", 40], ["academy", "학원에서 할 일", 300], ["home", "가정에서 할 일", 300], ["goal", "목표", 120]];
+const E = { key: "", plans: [] as PlanRow[], sends: [] as Send[], err: "" };
+async function loadExtra(app: App, k: number): Promise<void> {
+  const key = `${S.termId}:${k}`;
+  E.key = key; E.err = "";
+  try { const x = await api<{ plans: PlanRow[]; sends: Send[] }>("reportExtra", { term_id: S.termId, k }); if (E.key === key) { E.plans = x.plans; E.sends = x.sends; } }
+  catch (e) { if (E.key === key) E.err = errMsg(e); }
+  app.redraw();
+}
+const extraOk = (k: number) => E.key === `${S.termId}:${k}`;
+const linesOf = (sid: string) => E.plans.filter((p) => p.student_id === sid);
+/** 종이의 실행 계획: 자동 문안 줄(서버 actionPlan) 위에 손으로 적은 칸을 덮는다(적은 칸만). 손으로만 적은 줄은 더한다(3줄까지) */
+function planOf(r: Rep): Plan[] {
+  const out = r.plan.slice(0, 3).map((x) => ({ ...x }));
+  for (const p of linesOf(r.student_id)) {
+    const i = p.line - 1;
+    const base = out[i] ?? { t: "", tag: "학원", a: "", h: "", goal: "" };
+    out[i] = { ...base, t: p.title || base.t, a: p.academy || base.a, h: p.home || base.h, goal: p.goal || base.goal };
+  }
+  return out.filter(Boolean);
+}
 
 async function load(app: App, key: string, classId: number, k: number): Promise<void> {
   const same = R.key === key; // 같은 반·차수를 다시 불러올 때는 지금 화면을 그대로 둔다
@@ -69,6 +95,7 @@ export function reportMain(app: App, cPart?: string, kPart?: string): TemplateRe
   const kq = Number(kPart) || 0;
   const key = `${S.termId}:${c.id}:${kq}`;
   if (R.key !== key || R.dirty !== weeklyDirty.n) void load(app, key, c.id, kq);
+  if (R.data && R.key === key && R.data.k && !extraOk(R.data.k) && E.key !== `${S.termId}:${R.data.k}`) void loadExtra(app, R.data.k);
   const d = R.key === key ? R.data : null;
   if (V.pickKey !== key) { V.pickKey = key; V.pick.clear(); }
   if (qChanged("classReport", app.route.q)) V.open = app.route.q.o ?? "";
@@ -77,13 +104,12 @@ export function reportMain(app: App, cPart?: string, kPart?: string): TemplateRe
   // 반이 바뀌어 없는 학생일 때만 첫 학생으로(목록에서 마지막에 본 줄 표시용)
   if (d && !d.students.some((s) => s.student_id === R.sid)) R.sid = d.reports[0]?.student_id ?? d.students[0]?.student_id ?? "";
   // 반 · 차수 = 무엇을 볼지(조건 줄). 학생은 목록에서 고른다(줄을 누르면 보기 창)
-  const more = d && d.wins.length ? html`${cf(html`<div class="seg" role="tablist" aria-label="리포트 차수">${d.wins.map((x) => html`<button role="tab" class=${x.k === d.k ? "on" : ""} aria-selected=${x.k === d.k ? "true" : "false"}
-      @click=${() => to(c.id, x.k)}><span class="nw">리포트 ${x.k}차</span> <span class="nw">(${EV} ${3 * x.k - 2}~${3 * x.k}회차)</span></button>`)}</div>`, "리포트 차수")}` : nothing;
+  const more = d && d.wins.length ? kSelect(d.wins, d.k, (k) => to(c.id, k)) : nothing;
   const summary = [c.name, d?.wins.length ? `리포트 ${d.k}차` : ""].filter(Boolean).join(" · ");
   const reload = () => { R.dirty = -1; app.redraw(); };
   const picked = d ? d.reports.filter((r) => V.pick.has(r.student_id)) : [];
   if (d) syncViewer(app, d, c.name);
-  return html`${head({ cond: classCond(app, { summary, body: html`${classPicker(c.id, false, (id) => to(id, kq))}${more}` }), title: "학생 리포트", save: saveView(app, "report"),
+  return html`${head({ cond: classCond(app, { summary, lead: viewTabs(app, "report", "report"), body: html`${classPicker(c.id, false, (id) => to(id, kq))}${more}` }), title: "학생 리포트", save: saveView(app, "report"),
     primary: d?.reports.length ? html`<button class="btn pri" ?disabled=${!picked.length} title="체크한 학생 리포트를 한 번에 인쇄(학생마다 새 쪽, 인쇄 창에서 PDF로 저장도 됨)"
       @click=${() => d && printReps(app, d, c.name, picked)}>고른 학생 인쇄${picked.length ? ` (${picked.length}명)` : ""}</button>` : undefined,
     actions: html`${d?.reports.length ? html`<button class="btn" @click=${() => d && printReps(app, d, c.name, d.reports)}>반 전체 인쇄·PDF</button>` : nothing}${classLogButton(app, "report", reload, { extra: c.name })}` })}
@@ -131,24 +157,25 @@ function body(app: App, d: Resp, cid: number, kq: number): TemplateResult {
   if (!d.wins.length) return html`<div class="card"><div class="empty">리포트는 ${EV} 회차가 3회 이상 정해지면(시간표 › 날짜별 회차의 ‘${EV} 회차’ 표시) 3회마다 한 차수씩 만들어집니다. 지금 ${EV} 회차는 ${d.mockCount}개입니다.</div></div>`;
   const w = d.win!, k = d.k;
   const ed = can(app, "scores_weekly", "editor");
-  const stuOk = can(app, "students", "viewer");
   if (!d.students.length) return html`<div class="card"><div class="empty">이 반에 수강생이 없습니다.${can(app, "class", "editor") ? html` <a href=${href(app.ws, "class", String(S.termId), "roster")}>학생·반편성</a>에서 반에 넣습니다.` : nothing}</div></div>`;
   const open = (sid: string) => { V.open = sid; V.pushed = true; location.hash = reportHref(app, cid, kq, sid); };
   const toggle = (sid: string, on: boolean) => { if (on) V.pick.add(sid); else V.pick.delete(sid); app.redraw(); };
   const allOn = d.reports.length > 0 && d.reports.every((r) => V.pick.has(r.student_id));
-  return html`<p class="note no-print" style="margin:0 0 10px">리포트 ${k}차 = ${EV} ${3 * k}회차까지의 성적 기준 · 기간 <span class="nw">${mdText(w.label)}</span> · 이름을 누르면 리포트가 열립니다(인쇄·PDF는 창에서).</p>
+  return html`<p class="note no-print" style="margin:0 0 10px">리포트 ${k}차 = ${EV} ${3 * k - 2}~${3 * k}회차 · 기간 <span class="nw">${mdText(w.label)}</span> · 모의 평균 = 이 기간 ${EV} 환산 총점 평균(200점)</p>
   <div class="card"><div class="tbox"><table class="t rp-list" aria-label="학생 리포트 목록">
     <thead><tr><th class="c" style="width:36px"><input type="checkbox" aria-label="모두 고르기" .checked=${allOn} ?disabled=${!d.reports.length}
         @change=${(e: Event) => { const on = (e.target as HTMLInputElement).checked; for (const r of d.reports) toggle(r.student_id, on); }}></th>
-      <th>학생</th><th>리포트</th><th>1지망</th><th>2지망</th><th>총평</th>${ed ? html`<th></th>` : nothing}</tr></thead>
+      <th>학생</th><th>모의 평균</th><th>총평</th><th>실행 계획</th><th>보낸 날</th><th>고치기</th></tr></thead>
     <tbody>${d.students.map((s) => { const r = d.reports.find((x) => x.student_id === s.student_id);
+      const n = linesOf(s.student_id).length, sent = E.sends.find((x) => x.student_id === s.student_id)?.sent_on;
       return html`<tr data-stu=${s.student_id} class=${s.student_id === R.sid ? "pick" : ""}>
-        <td class="c">${r ? html`<input type="checkbox" aria-label=${`${s.name} 고르기`} .checked=${V.pick.has(s.student_id)} @change=${(e: Event) => toggle(s.student_id, (e.target as HTMLInputElement).checked)}>` : nothing}</td>
-        <td>${r ? html`<button class="pv-open" @click=${() => open(s.student_id)}>${s.name}</button>` : s.name}${stuOk ? html` <a class="note" data-name=${s.name} href=${stuHref(app.ws, "class", s.student_id)} data-sheet=${s.student_id} title="학생 요약 보기">상세</a>` : nothing}</td>
-        <td>${r ? `리포트 ${k}차 3쪽` : html`<span class="note">${EV} 성적 없음</span>`}</td>
-        <td>${r?.hope1 || "-"}</td><td>${r?.hope2 || "-"}</td>
-        <td>${r ? (r.summary.saved ? html`<span class="chip info">저장된 총평</span>` : html`<span class="note">자동 문안</span>`) : "-"}</td>
-        ${ed ? html`<td>${r ? html`<button class="btn sm" @click=${() => summaryEditor(app, r, k)}>총평 고치기</button>` : nothing}</td>` : nothing}</tr>`; })}</tbody>
+        <td class="c">${r ? html`<input type="checkbox" aria-label=${`${s.name} 고르기`} .checked=${V.pick.has(s.student_id)} @change=${(e: Event) => toggle(s.student_id, (e.target as HTMLInputElement).checked)}>` : "-"}</td>
+        <td>${r ? html`<button class="pv-open" @click=${() => open(s.student_id)}>${s.name}</button>` : s.name}</td>
+        <td class="num">${r ? f1(r.kpi[0]?.v ?? null) : "-"}</td>
+        <td>${r ? (r.summary.saved ? "고침" : "자동") : "-"}</td>
+        <td>${r ? `${n} / 3` : "-"}</td>
+        <td>${sent ?? "-"}</td>
+        <td>${ed && r ? html`<button class="btn sm" aria-label=${`${s.name} 리포트 고치기`} @click=${() => summaryEditor(app, r, k)}>고치기</button>` : "-"}</td></tr>`; })}</tbody>
   </table></div></div>`;
 }
 
@@ -177,12 +204,13 @@ function summaryEditor(app: App, r: Rep, k: number): void {
     });
     return true;
   };
-  openSheet(`${r.name} 리포트 ${k}차 총평`, (_close, redraw) => html`<div class="db"><div class="rp-sum">
+  openSheet(`${r.name} 리포트 ${k}차 고치기`, (_close, redraw) => html`<div class="db"><div class="rp-sum">
       <textarea ${grow()} aria-label="총평" .value=${live(r.summary.text)} @input=${(e: Event) => { typed = (e.target as HTMLTextAreaElement).value; }}
         @change=${(e: Event) => { if (save((e.target as HTMLTextAreaElement).value, false, redraw)) typed = null; }}></textarea>
       <div class="rp-tools"><span class="note">${r.summary.saved ? "저장된 총평 · 고치면 바로 저장" : "자동 문안 · 고치면 바로 저장"}</span>
         <button class="btn sm" @click=${() => { typed = null; save("", true, redraw); }}>자동 문안 다시 넣기</button></div></div>
-      <p class="note">리포트 1쪽 맨 위 총평 칸에 들어갑니다. 비우고 저장하면 자동 문안으로 돌아갑니다.</p></div>`,
+      <p class="note">리포트 1쪽 맨 위 총평 칸에 들어갑니다. 비우고 저장하면 자동 문안으로 돌아갑니다.</p>
+      ${planEditor(app, r, k, redraw)}</div>`,
     { subtitle: () => `${r.name} · 리포트 ${k}차`, dirty: () => typed !== null && typed !== r.summary.text, leave: null }); // 칸 저장 실패는 창 없이도 알림·저장 표시로 보임(dialog.ts leave 주석) — 학생 상세(dash)와 같게
 }
 
@@ -226,7 +254,7 @@ function sheet(app: App, r: Rep, cname: string, k: number, _editable: boolean, _
         <td>${h.ntM}회 <span class="note">반 ${f1(h.ntMAvg)}회</span></td><td>${h.ntS}회 <span class="note">반 ${f1(h.ntSAvg)}회</span></td></tr></tbody></table></div>
     ${r.care ? html`<div class="rp-care"><b>학원 사후관리</b><span>${mdText(r.care)}</span></div>` : nothing}
     <h3 class="rp-h"><span class="dot">6</span>다음 리포트까지 실행 계획 <small>학원에서 할 일 · 가정에서 함께해 주실 일</small></h3>
-    <div class="rp-plan">${r.plan.map((x, i) => html`<div class="pl"><span class="pn">${i + 1}</span><div class="pt"><b>${x.t}</b><span class="pill ${x.tag === "학원" ? "t" : ""}">${x.tag}</span></div>
+    <div class="rp-plan">${planOf(r).map((x, i) => html`<div class="pl"><span class="pn">${i + 1}</span><div class="pt"><b>${x.t}</b><span class="pill ${x.tag === "학원" ? "t" : ""}">${x.tag}</span></div>
       <div class="pd"><p><b>학원</b>${x.a}</p><p><b>가정</b>${x.h}</p></div><div class="pg"><span>목표</span>${x.goal}</div></div>`)}</div>
   `)}</div>`;
 }
@@ -253,4 +281,61 @@ function admTable(r: Rep): TemplateResult {
       <td class="num" style=${a.m == null ? "" : a.m >= 0 ? "color:var(--ok);font-weight:800" : "color:var(--warn);font-weight:800"}>${a.m == null ? "-" : sg(a.m)}</td>
       <td>${a.pv ? html`<span class="chip ${pvClass(a.pv)}">${a.pv}</span>` : html`<span class="note">-</span>`}</td>
       <td style="white-space:nowrap">${r.hopeG[0] === a.gi ? html`<span class="chip info">1지망</span>` : nothing} ${r.hopeG[1] === a.gi ? html`<span class="chip">2지망</span>` : nothing}</td></tr>`)}</tbody></table></div>`;
+}
+
+/** 리포트 차수 고르기(조건 줄) */
+function kSelect(wins: Win[], k: number, on: (k: number) => void): TemplateResult {
+  return cf(html`<select class="sel" style=${SEL_W} aria-label="리포트 차수" @change=${(e: Event) => on(Number((e.target as HTMLSelectElement).value))}>
+    ${wins.map((x) => html`<option value=${String(x.k)} ?selected=${x.k === k}>${`리포트 ${x.k}차 (${EV} ${3 * x.k - 2}~${3 * x.k}회)`}</option>`)}</select>`);
+}
+
+/** 학생 리포트 › 발송 기록(보기 탭): 반 · 차수마다 학생별 보낸 날 · 보낸 사람 · 메모(칸 하나씩 저장 — 안내장 발송 기록과 같은 표) */
+export function reportSendMain(app: App, cPart?: string, kPart?: string): TemplateResult {
+  const cls = classes();
+  const c = cls.find((x) => x.id === Number(cPart)) ?? cls.find((x) => x.id === EVC.cls) ?? cls[0];
+  const hd0 = (body?: TemplateResult, summary = "") => head({ cond: classCond(app, { summary, lead: viewTabs(app, "report", "reportsend"), body }), title: "학생 리포트", save: saveView(app, "plan") });
+  if (!c) return html`${hd0()}<div class="content"><div class="empty">반이 없습니다.${setupGo(app, "반")}</div></div>`;
+  EVC.cls = c.id;
+  const kq = Number(kPart) || 0;
+  const key = `${S.termId}:${c.id}:${kq}`;
+  if (R.key !== key || R.dirty !== weeklyDirty.n) void load(app, key, c.id, kq);
+  const d = R.key === key ? R.data : null;
+  const to = (cid: number, k = 0) => go(app.ws, "class", String(S.termId), "reportsend", String(cid), ...(k ? [String(k)] : []));
+  if (d && d.k && E.key !== `${S.termId}:${d.k}`) void loadExtra(app, d.k);
+  const body = html`${classPicker(c.id, false, (id) => to(id, kq))}${d && d.wins.length ? kSelect(d.wins, d.k, (k) => to(c.id, k)) : nothing}`;
+  const hd = hd0(body, [c.name, d?.k ? `리포트 ${d.k}차` : ""].filter(Boolean).join(" · "));
+  if (R.err) return html`${hd}<div class="content">${failHere(R.err, () => { R.key = ""; R.err = ""; app.redraw(); })}</div>`;
+  if (!d || (d.k && !extraOk(d.k))) return html`${hd}<div class="loading">불러오는 중…</div>`;
+  if (!d.wins.length) return html`${hd}<div class="content"><div class="card"><div class="empty">아직 리포트 차수가 없습니다(${EV} 회차 3회마다 한 차수).</div></div></div>`;
+  return html`${hd}<div class="content">${sendsTable(app, { kind: "report", k: d.k, cls: c.id, sends: E.sends })}</div>`;
+}
+
+/** 고치기 옆 창의 실행 계획(3줄 × 제목 · 학원 · 가정 · 목표). 칸을 옮기면 그 칸만 저장. 빈 칸은 종이에 자동 문안이 그대로 나간다 */
+function planEditor(app: App, r: Rep, k: number, redraw: () => void): TemplateResult {
+  const auto = r.plan;
+  const val = (line: number, f: PlanF) => E.plans.find((p) => p.student_id === r.student_id && p.line === line)?.[f] ?? "";
+  const put = (line: number, f: PlanF, v: string) => {
+    const cur = E.plans.find((p) => p.student_id === r.student_id && p.line === line);
+    if (cur) cur[f] = v; else E.plans.push({ student_id: r.student_id, line, title: "", academy: "", home: "", goal: "", ver: 0, [f]: v });
+    E.plans = E.plans.filter((p) => p.title || p.academy || p.home || p.goal);
+  };
+  const autoOf = (line: number, f: PlanF) => { const a = auto[line - 1]; return a ? (f === "title" ? a.t : f === "academy" ? a.a : f === "home" ? a.h : a.goal) : ""; };
+  const save = (line: number, f: PlanF, label: string, v: string, before: string) => void cellSave({
+    app, screen: "report", key: `rplan:${S.termId}:${r.student_id}:${k}:${line}:${f}`, label: `${r.name} 실행 계획 ${line} ${label}`, raw: v, before,
+    put: async (from) => {
+      const x = await api<{ conflict?: boolean; value: unknown }>("reportPlanSave", { term_id: S.termId, student_id: r.student_id, k, line, field: f, value: v, from: String(from ?? "") });
+      if (x.conflict) return { conflict: x.value };
+      put(line, f, String(x.value ?? "")); redraw(); app.redraw();
+      return { value: x.value };
+    },
+    show: (x) => String(x ?? "") || "(빈칸)",
+    set: (x) => { put(line, f, String(x ?? "")); redraw(); },
+  });
+  return html`<h3 style="margin:var(--sp-5) 0 var(--sp-2)">실행 계획</h3>
+    <p class="note">비운 칸은 리포트에 자동 문안이 나갑니다(흐린 글).</p>
+    ${[1, 2, 3].map((line) => html`<fieldset class="card" style="padding:var(--sp-3);margin-bottom:var(--sp-3)"><legend class="note">${`${line}줄`}</legend><div class="form">
+      ${PLAN_F.map(([f, label, max]) => { const v = val(line, f); return html`<label class="fld full"><span>${label}</span>
+        <textarea ${grow()} maxlength=${max} aria-label=${`실행 계획 ${line} ${label}`} placeholder=${autoOf(line, f)} .value=${live(v)}
+          @change=${(e: Event) => save(line, f, label, (e.target as HTMLTextAreaElement).value, v)}></textarea></label>`; })}
+    </div></fieldset>`)}`;
 }

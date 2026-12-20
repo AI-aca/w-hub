@@ -23,7 +23,7 @@ import { setupMain } from "./setup";
 import { clearWeekQueue, weekMain } from "./week";
 import { rulesMain } from "./rules";
 import { dashMain } from "./dash";
-import { reportMain } from "./report";
+import { reportMain, reportSendMain } from "./report";
 import { careBadge, careMain, oldCareHref } from "./care";
 
 type Need = "viewer" | "editor" | "admin";
@@ -37,7 +37,7 @@ const SCREENS: { key: string; label: string; group: string; icon: string; area: 
   { key: "week", label: "주간 기록", group: "성적", icon: "pencil", area: "scores_weekly", need: "viewer" },
   // 평가: 반 명단 · 관리 대상(옛 평가 대시보드 · 집중관리 · 과목 경보). 옛 주소 focus · alerts 는 관리 대상의 같은 거르기로
   { key: "dash", label: "평가", group: "성적", icon: "trend", area: "scores_weekly", need: "viewer", inner: "eval" },
-  { key: "report", label: "학생 리포트", group: "성적", icon: "doc", area: "scores_weekly", need: "viewer" },
+  { key: "report", label: "학생 리포트", group: "성적", icon: "doc", area: "scores_weekly", need: "viewer", inner: "report" },
   { key: "roster", label: "학생·반편성", group: "운영", icon: "users", area: "class", need: "viewer" },
   { key: "incidents", label: "보고·요청", group: "운영", icon: "bell", area: "class", need: "viewer", inner: "notes" },
   { key: "setup", label: "실전특강 설정", group: "", icon: "gear", area: "class", need: "admin", inner: "settings" },
@@ -152,6 +152,7 @@ export function classView(app: App): View {
   else if (screen === "rules") main = rulesMain(app);
   else if (screen === "dash") main = dashMain(app, p1, p2);
   else if (screen === "report") main = reportMain(app, p1, p2);
+  else if (screen === "reportsend") main = reportSendMain(app, p1, p2);
   else if (screen === "care" && oldCare) {
     replaceHash(oldCareHref(app, want0, p1));
     main = html`<div class="loading">불러오는 중…</div>`;

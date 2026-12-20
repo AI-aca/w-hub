@@ -287,13 +287,12 @@ test("학생 리포트: 반·차수는 조건 줄 · 학생은 목록 → 보기
   await owner(page, `report/${S.A}/1`);
   await expect(page.getByRole("heading", { name: "학생 리포트" })).toBeVisible();
   const cond = page.locator(".cond");
-  await expect(cond.getByRole("tab", { name: /^리포트 1차/ })).toHaveAttribute("aria-selected", "true");
+  await expect(cond.getByLabel("리포트 차수", { exact: true }).locator("option:checked")).toHaveText(/^리포트 1차/); // 차수는 조건 줄 고르기(0044 — 보기 탭과 모양이 겹치지 않게)
   await expect(cond.getByLabel("학생")).toHaveCount(0); // 학생은 목록에서 고른다
   await expect(page.locator(".head .btn.pri")).toHaveText("고른 학생 인쇄");
   await expect(page.locator(".head .btn.pri")).toBeDisabled();
   await expect(page.locator(".content .pickbar")).toHaveCount(0);
   const row = page.locator(".rp-list tbody tr", { hasText: "가상가이" });
-  await expect(row.getByRole("link", { name: "상세" })).toHaveAttribute("href", new RegExp(`class/${S.stu["가상가이"]}$`));
   await row.getByRole("button", { name: "가상가이", exact: true }).click();
   const dlg = page.locator("dialog.pv");
   await expect(dlg.locator(".namebox")).toHaveText("가상가이");
@@ -320,14 +319,14 @@ test("학생 리포트: 반·차수는 조건 줄 · 학생은 목록 → 보기
   expect(sent[0]).toMatchObject({ body: "내 총평", from: "" });
   expect(sent[1]).toMatchObject({ body: "내 총평", from: "다른 분 총평" });
   await page.reload();
-  await page.locator(".rp-list tbody tr", { hasText: "가상가이" }).getByRole("button", { name: "총평 고치기" }).click();
+  await page.locator(".rp-list tbody tr", { hasText: "가상가이" }).getByRole("button", { name: /리포트 고치기$/ }).click(); // 칸 이름 = 고치기(0044 — 총평 · 실행 계획 옆 창 하나)
   await expect(page.locator("dialog.sheet .rp-sum textarea")).toHaveValue("내 총평");
   await expect(page.locator("dialog.sheet .rp-tools")).toContainText("저장된 총평");
 });
 
 test("학생 리포트: 담당 강사가 맡지 않은 반 학생 총평은 서버가 막고(403) 쉬운 말로", async ({ page }) => {
   await as(page, T1, "가상강사일", `report/${S.B}/1`);
-  await page.locator(".rp-list tbody tr", { hasText: "가상나일" }).getByRole("button", { name: "총평 고치기" }).click();
+  await page.locator(".rp-list tbody tr", { hasText: "가상나일" }).getByRole("button", { name: /리포트 고치기$/ }).click(); // 칸 이름 = 고치기(0044 — 총평 · 실행 계획 옆 창 하나)
   const ta = page.locator("dialog.sheet .rp-sum textarea");
   await ta.fill("남의 반 총평");
   await ta.press("Tab");
