@@ -10,7 +10,7 @@ import { fail, numIn, numOpt, str, uuidIn } from "../../lib/util.ts";
 import { type ACell, type AFollow, type ARec, type AReview, computeAlerts } from "../../lib/weekly_alerts.ts";
 import { type Session, weeksOf } from "../../lib/weekly_eval.ts";
 import { cause, inWin, windowsOf } from "../../lib/weekly_focus.ts";
-import { evalData, termPre, type TermPre } from "./dashboard.ts";
+import { evalData, evalOf, termPre, type TermPre } from "./dashboard.ts";
 import { kstToday as todayKST } from "../../lib/week_score.ts";
 
 export const KINDS = ["보충수업", "학생 상담", "학부모 상담", "과제 재제출", "기타"];
@@ -86,6 +86,33 @@ export async function focusCalc(tx: Tx, t: { id: number; course_id: number }, k:
   }
   const follows = follows0.filter((f) => inWin(f.on_date as string, w!));
   return { wins, w, assign, classes: out, follows };
+}
+
+/** 홈 숫자용 집중관리(가벼운 길 — 총괄 결정 12-20 홈 속도): focusCalc 와 같은 학생을 고르되, 반마다 evalData(지원 가능 판단 · 통계까지)를 돌리지 않고
+ *  학기 평가(evalOf)를 한 번만 센 뒤 반으로 나눈다. 반 · 학생 차례를 evalData 와 같게 두어(반 → 이름 → 같은 이름 번호) 같은 점수일 때 고르는 학생도 같다.
+ *  돌려주는 것은 홈이 쓰는 칸만(학생 id · 이름 · 과목 담당). 같은 결과인지는 class_screen_test 가 focusCalc 와 견준다. */
+export async function focusLight(tx: Tx, t: { id: number; course_id: number }, pre: TermPre) {
+  const [{ w }, assign, classes, follows0] = await Promise.all([focusWin(tx, t.id, null, pre), assignOf(tx, t.id),
+    tx`select id::int as id, name from class.classes where course_id = ${t.course_id} and active order by sort, id`, followsOf(tx, t.id)]);
+  const W = pre.world, tr = W.track, today = todayKST();
+  const on = w.upto && w.upto < today ? w.upto : today; // evalData(upto) 의 기준일과 같음
+  const at = new Map(classes.map((c, i) => [c.id as number, i]));
+  const pick = W.enr.map((e) => ({ e, c: tr.classOn(e.student_id as string, on) })).filter((x) => x.c != null && at.has(x.c))
+    .sort((a, b) => at.get(a.c!)! - at.get(b.c!)! || String(a.e.name).localeCompare(String(b.e.name), "ko") || Number(a.e.name_no) - Number(b.e.name_no));
+  const cOf = new Map(pick.map((x) => [x.e.student_id as string, x.c!]));
+  const ev = evalOf(pre, pick.map((x) => x.e), w.upto);
+  const out = classes.map((c) => {
+    const list = ev.list.filter((r) => cOf.get(r.student_id) === c.id);
+    return {
+      id: c.id as number, name: c.name as string,
+      focus: focusTop(list).map((r) => ({ student_id: r.student_id, name: r.name })),
+      subjects: assign.filter((a) => a.class_id === c.id).map((a) => ({
+        subject_id: a.subject_id as number, staff_id: a.staff_id as string,
+        items: list.filter((r) => r.sub[a.subject_id] != null).sort((x, y) => x.sub[a.subject_id] - y.sub[a.subject_id]).slice(0, 3).map((r) => ({ student_id: r.student_id, name: r.name })),
+      })),
+    };
+  });
+  return { w, classes: out, follows: follows0.filter((f) => inWin(f.on_date as string, w)) };
 }
 
 /** test_mode week 의 테스트 칸을 경보 차례 칸으로: 학생 × 과목마다 수업 날 · 시작 차례로 1, 2, … (점수가 있는 칸만 — 빈칸은 안 본 것) */

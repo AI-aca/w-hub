@@ -571,6 +571,27 @@ Deno.test({ name: "homeWeekly: homeData { weekly: 'defer' } 는 실전특강 세
   eq((await call({ action: "homeWeekly", ws: "weiz" })).status, 401, "로그인 없이");
 }});
 
+Deno.test({ name: "홈 집중관리 가벼운 길(focusLight) = 집중관리 화면 계산(focusCalc): 반마다 같은 학생 · 과목 담당마다 같은 학생 · 같은 차수 · 같은 조치 기록", ...opts, fn: async () => {
+  const { focusCalc, focusLight } = await import("../../supabase/functions/api/areas/weekly/focus.ts");
+  const { termPre } = await import("../../supabase/functions/api/areas/weekly/dashboard.ts");
+  const tx = sql as unknown as Parameters<typeof termPre>[0];
+  const terms = await sql`select t.id::int as id, t.course_id::int as course_id from class.terms t join class.courses c on c.id = t.course_id where c.workspace_id = 'weiz' order by t.id`;
+  ok(terms.length > 0, "학기가 있음");
+  let seen = 0;
+  for (const t of terms as unknown as { id: number; course_id: number }[]) {
+    const pre = await termPre(tx, t);
+    const t0 = performance.now(), a = await focusCalc(tx, t, null, pre), t1 = performance.now(), b = await focusLight(tx, t, pre), t2 = performance.now();
+    console.log(`학기 ${t.id}: focusCalc ${Math.round(t1 - t0)}ms · focusLight ${Math.round(t2 - t1)}ms`);
+    const ids = (xs: { student_id: unknown }[]) => xs.map((x) => String(x.student_id));
+    const shape = (cs: { id: number; focus: { student_id: unknown }[]; subjects: { subject_id: number; staff_id: string; items: { student_id: unknown }[] }[] }[]) =>
+      cs.map((c) => ({ id: c.id, focus: ids(c.focus), subjects: c.subjects.map((x) => ({ subject_id: x.subject_id, staff_id: x.staff_id, items: ids(x.items) })) }));
+    eq(shape(b.classes), shape(a.classes), `학기 ${t.id}`);
+    eq([b.w.k, b.follows.length], [a.w.k, a.follows.length], `학기 ${t.id} 차수 · 조치 기록`);
+    seen += a.classes.reduce((n, c) => n + c.focus.length, 0);
+  }
+  ok(seen > 0, `집중관리 학생이 실제로 있음(${seen}명)`);
+}});
+
 Deno.test({ name: "속도: homeData(실전특강 늦춤)·homeWeekly 따로 — 5회 중앙값", ...opts, fn: async () => {
   const med = async (f: () => Promise<unknown>) => { await f(); const t: number[] = []; for (let i = 0; i < 5; i++) { const t0 = performance.now(); await f(); t.push(performance.now() - t0); } return Math.round(t.sort((a, b) => a - b)[2]); };
   const ms: Record<string, number[]> = {};

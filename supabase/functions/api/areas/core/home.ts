@@ -17,7 +17,7 @@ import { naesinCenters } from "../../lib/naesin_scope.ts";
 import { thisSchoolYear } from "../../lib/naesin_calc.ts";
 import { type Go, label, recent } from "../../lib/home_recent.ts";
 import { statusRows } from "../weekly/actions.ts";
-import { alertsCalc, assignOf, focusCalc, meStaff, mineOf } from "../weekly/focus.ts";
+import { alertsCalc, assignOf, focusLight, meStaff, mineOf } from "../weekly/focus.ts";
 import { termPre } from "../weekly/dashboard.ts";
 import { mockRows } from "../mock/exams.ts";
 import { naesinYears } from "../naesin/exams.ts";
@@ -95,7 +95,7 @@ async function weekly(tx: Tx, ws: string, me: Me, acc: AreaAccess, today: string
   const al = (await alertsCalc(tx, t, pre)).alerts.filter((a) => (a.st === "wait" || a.st === "over") && (!mineA || a.staff_id === mineA))
     .sort((a, b) => (a.st === "over" ? 0 : 1) - (b.st === "over" ? 0 : 1) || a.due.localeCompare(b.due));
   // ③ 집중관리(가장 최근 리포트 구간): 내 담당이면 교사별(맡은 반·과목의 과목 하위 3명), 아니면 반별(반마다 최종 하위 5명). 조치 기록이 없으면 미조치
-  const f = await focusCalc(tx, t, null, pre);
+  const f = await focusLight(tx, t, pre); // 홈은 가벼운 길(반마다 지원 가능 판단까지 세지 않음 — 고르는 학생은 focusCalc 와 같음)
   const fo = mine
     ? f.classes.flatMap((c) => c.subjects.filter((s) => s.staff_id === mine).flatMap((s) => s.items.map((i) => ({
       student_id: String(i.student_id), name: String(i.name), cls: c.name as string, sub: sub.get(s.subject_id) ?? "",
