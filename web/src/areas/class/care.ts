@@ -14,7 +14,7 @@ import { cf, head } from "../../shell/layout";
 import { f1, sg } from "./evaltext";
 import { type Fu, fuDirty, logLines, md, openFu } from "./followup";
 import { classes, className, mdText, metaDirty, S, staffName, subjName, subjects } from "./state";
-import { classCond, EVC } from "./cond";
+import { condRow, classCond, EVC } from "./cond";
 import { weeklyDirty } from "./week_state";
 import { type Alert, isOpen, stChip } from "./alerts";
 import { EV } from "../../shared/core/class_words";
@@ -163,7 +163,7 @@ export function careMain(app: App, parts: string[]): TemplateResult {
       ${d.f.wins.map((w) => html`<option value=${String(w.k)} ?selected=${w.k === d.f.k}>${w.k ? `${w.k}차 리포트 후` : "지금까지"}</option>`)}</select>`, "리포트 차수")}
     ${cf(html`<select class="sel" aria-label="상태" @change=${(e: Event) => to({ f: (e.target as HTMLSelectElement).value as St })}>
       ${ST.map(([v, l]) => html`<option value=${v} ?selected=${p.f === v}>${l}</option>`)}</select>`, "상태")}` : undefined;
-  const cond = classCond(app, { summary: [p.by === "class" ? "반별" : "강사별", title, win ? winLab(win) : ""].filter(Boolean).join(" · "), lead: evalTabs(app, "care"), body });
+  const cond = classCond(app, { summary: [p.by === "class" ? "반별" : "강사별", title, win ? winLab(win) : ""].filter(Boolean).join(" · "), lead: evalTabs(app, "care"), body: body && condRow(body) }); // 고르기 넷을 왼쪽에 붙임(흩어지지 않게 — 총괄 12-20)
   const hd = head({ cond, title: "평가", actions: d ? html`<button class="btn" ?disabled=${!s.open} @click=${() => copy(summaryText(L, title, d.a.today))}>요약 복사</button>` : undefined });
   if (C.err) return html`${hd}<div class="content">${failHere(C.err, () => { C.key = ""; C.err = ""; app.redraw(); })}</div>`;
   if (!d) return html`${hd}<div class="content"><div class="loading">계산 중…</div></div>`;

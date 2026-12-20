@@ -13,7 +13,7 @@ import { errMsg, mdw, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
-import { classCond } from "./cond";
+import { classCond, condRow } from "./cond";
 import { classLogButton } from "./log";
 import { className, S, staffName, subjName } from "./state";
 import { AREA, firstCol, gridKey, type Item, itemsOf, loadGrid, loadSheet, loadStatus, nowWeek, type Pick, refresh, RQ, sheetKey, status, type Status, toHref, UI, VIEWS, type View, W, weeklyDirty, weekOfSession, type Wk } from "./week_state";
@@ -116,7 +116,7 @@ function pickCond(app: App, st: Status, p: Pick, vt: TemplateResult): TemplateRe
       ${itemsOf(st.modes).map(([k, l]) => html`<option value=${k} ?selected=${k === p.x}>${l}</option>`)}</select>`, "항목");
     sum = `${itemsOf(st.modes).find(([k]) => k === p.x)?.[1] ?? ""} · ${className(p.cls)} · ${subjName(p.sub)}`;
   }
-  return classCond(app, { summary: sum, short, lead: vt, body: html`${first}
+  return classCond(app, { summary: sum, short, lead: vt, body: condRow(html`${first}
     ${pickOne("반", clsIds.map((c) => [c, className(c)]), p.cls, toCls)}
-    ${pickOne("과목", subs.map((c) => [c.subject_id, `${subjName(c.subject_id)}${staffName(c.staff_id) ? ` · ${staffName(c.staff_id)}` : ""}`]), p.sub, (s) => to({ sub: s }))}` });
+    ${pickOne("과목", subs.map((c) => [c.subject_id, `${subjName(c.subject_id)}${staffName(c.staff_id) ? ` · ${staffName(c.staff_id)}` : ""}`]), p.sub, (s) => to({ sub: s }))}`) }); // 고르기를 왼쪽에 붙임(총괄 12-20)
 }

@@ -164,7 +164,7 @@ test("진도 수학: 주차 추가·칸 자동 저장 / 업무 일정은 없앰"
   await page.route("**/api", async (r) => { await new Promise((x) => setTimeout(x, 700)); await r.continue(); });
   await page.getByLabel("1주차 P반(Photon)").fill("S-Core 1 (Sec.1~2)");
   await page.getByLabel("1주차 P반(Photon)").blur();
-  const star = page.getByRole("button", { name: "1주차 P반(Photon) 중요", exact: true }); // 중요 = 글자 단추(0044 진도 짜임 — 글자 없는 단추 없앰)
+  const star = page.getByRole("button", { name: "P반(Photon) 1주차 중요", exact: true }); // 중요 = 글자 단추(0044 진도 짜임 — 글자 없는 단추 없앰)
   // 켜짐은 색만이 아니라 aria-pressed 로도 구별(PR #46 검수)
   await expect(star).toHaveAttribute("aria-pressed", "false"); await expect(star).toHaveText("중요");
   await star.click();

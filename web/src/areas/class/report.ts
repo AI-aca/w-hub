@@ -20,7 +20,7 @@ import { barsChart, trendFromSeries } from "./charts";
 import { type Adm, f1, partTag, pvClass, schoolLabel, sg } from "./evaltext";
 import { cellSave, classLogButton, saveView } from "./log";
 import { classes, mdText, S } from "./state";
-import { classCond, EVC, setupGo } from "./cond";
+import { classCond, condRow, EVC, setupGo } from "./cond";
 import { weeklyDirty } from "./week_state";
 import { mockFromScores } from "./mockread";
 import { EV } from "../../shared/core/class_words";
@@ -109,7 +109,7 @@ export function reportMain(app: App, cPart?: string, kPart?: string): TemplateRe
   const reload = () => { R.dirty = -1; app.redraw(); };
   const picked = d ? d.reports.filter((r) => V.pick.has(r.student_id)) : [];
   if (d) syncViewer(app, d, c.name);
-  return html`${head({ cond: classCond(app, { summary, lead: viewTabs(app, "report", "report"), body: html`${clsSelect(c.id, (id) => to(id, kq))}${more}` }), title: "학생 리포트", save: saveView(app, "report"),
+  return html`${head({ cond: classCond(app, { summary, lead: viewTabs(app, "report", "report"), body: condRow(html`${clsSelect(c.id, (id) => to(id, kq))}${more}`) }), title: "학생 리포트", save: saveView(app, "report"), chips: d?.win ? html`<span class="note">${`기간 ${mdText(d.win.label)}`}</span>` : undefined,
     primary: d?.reports.length ? html`<button class="btn pri" ?disabled=${!picked.length} title="체크한 학생 리포트를 한 번에 인쇄(학생마다 새 쪽, 인쇄 창에서 PDF로 저장도 됨)"
       @click=${() => d && printReps(app, d, c.name, picked)}>고른 학생 인쇄${picked.length ? ` (${picked.length}명)` : ""}</button>` : undefined,
     actions: html`${d?.reports.length ? html`<button class="btn" @click=${() => d && printReps(app, d, c.name, d.reports)}>반 전체 인쇄·PDF</button>` : nothing}${classLogButton(app, "report", reload, { extra: c.name })}` })}
@@ -161,17 +161,17 @@ function body(app: App, d: Resp, cid: number, kq: number): TemplateResult {
   const open = (sid: string) => { V.open = sid; V.pushed = true; location.hash = reportHref(app, cid, kq, sid); };
   const toggle = (sid: string, on: boolean) => { if (on) V.pick.add(sid); else V.pick.delete(sid); app.redraw(); };
   const allOn = d.reports.length > 0 && d.reports.every((r) => V.pick.has(r.student_id));
-  return html`<p class="note no-print" style="margin:0 0 10px">리포트 ${k}차 = ${EV} ${3 * k - 2}~${3 * k}회차 · 기간 <span class="nw">${mdText(w.label)}</span> · 모의 평균 = 이 기간 ${EV} 환산 총점 평균(200점)</p>
-  <div class="card"><div class="tbox"><table class="t rp-list" aria-label="학생 리포트 목록">
+  void w;
+  return html`  <div class="card"><div class="tbox"><table class="t rp-list" aria-label="학생 리포트 목록">
     <thead><tr><th class="c" style="width:64px;text-align:center">선택 <input type="checkbox" aria-label="모두 고르기" .checked=${allOn} ?disabled=${!d.reports.length}
         @change=${(e: Event) => { const on = (e.target as HTMLInputElement).checked; for (const r of d.reports) toggle(r.student_id, on); }}></th>
       <th>학생</th><th>모의 평균</th><th>총평</th><th>실행 계획</th><th>보낸 날</th><th>고치기</th></tr></thead>
-    <tbody>${d.students.map((s) => { const r = d.reports.find((x) => x.student_id === s.student_id);
+    <tbody>${[...d.students].sort((a, b) => Number(!d.reports.some((x) => x.student_id === a.student_id)) - Number(!d.reports.some((x) => x.student_id === b.student_id)) || a.name.localeCompare(b.name, "ko")).map((s) => { const r = d.reports.find((x) => x.student_id === s.student_id);
       const n = linesOf(s.student_id).length, sent = E.sends.find((x) => x.student_id === s.student_id)?.sent_on;
       return html`<tr data-stu=${s.student_id} class=${s.student_id === R.sid ? "pick" : ""}>
         <td class="c">${r ? html`<input type="checkbox" aria-label=${`${s.name} 고르기`} .checked=${V.pick.has(s.student_id)} @change=${(e: Event) => toggle(s.student_id, (e.target as HTMLInputElement).checked)}>` : "-"}</td>
         <td>${r ? html`<button class="pv-open" @click=${() => open(s.student_id)}>${s.name}</button>` : s.name}</td>
-        <td class="num">${r ? f1(r.kpi[0]?.v ?? null) : "-"}</td>
+        <td class="num">${r ? f1(r.kpi[0]?.v ?? null) : `${EV} 점수 없음`}</td>
         <td>${r ? (r.summary.saved ? "고침" : "자동") : "-"}</td>
         <td>${r ? `${n} / 3` : "-"}</td>
         <td>${sent ?? "-"}</td>
@@ -302,7 +302,7 @@ export function reportSendMain(app: App, cPart?: string, kPart?: string): Templa
   const d = R.key === key ? R.data : null;
   const to = (cid: number, k = 0) => go(app.ws, "class", String(S.termId), "reportsend", String(cid), ...(k ? [String(k)] : []));
   if (d && d.k && E.key !== `${S.termId}:${d.k}`) void loadExtra(app, d.k);
-  const body = html`${clsSelect(c.id, (id) => to(id, kq))}${d && d.wins.length ? kSelect(d.wins, d.k, (k) => to(c.id, k)) : nothing}`;
+  const body = condRow(html`${clsSelect(c.id, (id) => to(id, kq))}${d && d.wins.length ? kSelect(d.wins, d.k, (k) => to(c.id, k)) : nothing}${E.sends && d?.k ? sentNote(d.students.length) : nothing}`);
   const hd = hd0(body, [c.name, d?.k ? `리포트 ${d.k}차` : ""].filter(Boolean).join(" · "));
   if (R.err) return html`${hd}<div class="content">${failHere(R.err, () => { R.key = ""; R.err = ""; app.redraw(); })}</div>`;
   if (!d || (d.k && !extraOk(d.k))) return html`${hd}<div class="loading">불러오는 중…</div>`;
@@ -344,4 +344,10 @@ function planEditor(app: App, r: Rep, k: number, redraw: () => void): TemplateRe
 function clsSelect(cur: number, on: (id: number) => void): TemplateResult {
   return cf(html`<select class="sel" style=${SEL_W} aria-label="반" @change=${(e: Event) => on(Number((e.target as HTMLSelectElement).value))}>
     ${classes().map((c) => html`<option value=${String(c.id)} ?selected=${c.id === cur}>${c.name}</option>`)}</select>`);
+}
+
+/** 조건 줄 끝 작은 글: 보낸 학생 수(이 반 · 이 차수) */
+function sentNote(n: number): TemplateResult {
+  const sent = E.sends.filter((x) => x.sent_on && R.data?.students.some((s) => s.student_id === x.student_id)).length;
+  return html`<span class="note" style="margin-left:auto">${`보낸 학생 ${sent} / ${n}명`}</span>`;
 }

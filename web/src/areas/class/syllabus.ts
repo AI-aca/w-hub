@@ -119,7 +119,8 @@ export function letterMain(app: App): TemplateResult {
   const body = cf(html`<select class="sel" style=${SEL_W} aria-label="반" @change=${(e: Event) => { L.cls = Number((e.target as HTMLSelectElement).value); app.redraw(); }}>
       <option value="0" ?selected=${!L.cls}>통합(모든 반)</option>${cls.map((c) => html`<option value=${String(c.id)} ?selected=${c.id === L.cls}>${c.name}</option>`)}</select>
     <select class="sel" style=${SEL_W} aria-label="보기" @change=${(e: Event) => { L.view = (e.target as HTMLSelectElement).value as typeof L.view; app.redraw(); }}>
-      <option value="letter" ?selected=${L.view === "letter"}>안내장 내용 보기</option><option value="sends" ?selected=${L.view === "sends"}>안내장 발송 기록</option></select>`);
+      <option value="letter" ?selected=${L.view === "letter"}>안내장 내용 보기</option><option value="sends" ?selected=${L.view === "sends"}>안내장 발송 기록</option></select>
+    ${L.view === "sends" && Y.data && S.roster ? html`<span class="note" style="margin-left:auto">${`보낸 학생 ${S.roster.filter((r) => r.status !== "left" && (!L.cls || r.class_id === L.cls) && Y.data!.sends.some((x) => x.student_id === r.student_id && x.sent_on)).length} / ${S.roster.filter((r) => r.status !== "left" && (!L.cls || r.class_id === L.cls)).length}명`}</span>` : nothing}`);
   const hd = head({ cond: classCond(app, { summary: `${L.cls ? className(L.cls) : "통합"} · ${L.view === "letter" ? "안내장 내용 보기" : "안내장 발송 기록"}`, lead: viewTabs(app, "plan", "letter"), body }),
     title: "진도·계획", save: saveView(app, "plan") });
   const wait = ready(app, hd);
@@ -141,7 +142,7 @@ function letterPaper(app: App): TemplateResult {
   return html`<article class="card" style="padding:var(--sp-5)" aria-label="학부모 안내장">
     <h2 style="margin:0">${`${S.meta?.courses.find((c) => c.id === S.courseId)?.name ?? ""} 안내`}</h2>
     <div class="note">${L.cls ? className(L.cls) : "모든 반"}</div>
-    ${sec("반 배정 안내", html`<ul style="margin:0;padding-left:var(--sp-5);line-height:1.9">${cls.map((c) => html`<li>${`${c.name} ${roster.filter((r) => r.class_id === c.id).length}명`}</li>`)}</ul>`)}
+    ${sec("반 배정 안내", html`<ul style="margin:0;padding-left:var(--sp-5);line-height:1.9">${cls.filter((c) => roster.some((r) => r.class_id === c.id)).map((c) => html`<li>${`${c.name} ${roster.filter((r) => r.class_id === c.id).length}명`}</li>`)}</ul>`)}
     ${sec(PART_KO.overview, part("overview"))}
     ${sec(PART_KO.rules, part("rules"))}
     ${sec("과목별 수업 계획", subs.length ? html`<ul style="margin:0;padding-left:var(--sp-5);line-height:1.9">${subs.map((s) => html`<li><b>${s.name}</b> ${s.summary || "(아직 쓰지 않음)"}</li>`)}</ul>` : html`<p class="note">과목이 없습니다.</p>`)}
@@ -173,8 +174,8 @@ export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; 
     set: (x) => put(sid, f === "sent_on" ? { sent_on: x || null } : { note: x }),
   });
   const sent = rows.filter((r) => sendOf(r.student_id)?.sent_on).length;
-  return html`<div class="kpis"><div class="kpi"><div class="k">보낸 학생</div><div class="v">${`${sent} / ${rows.length}명`}</div></div></div>
-    ${rows.length ? html`<div class="tbox"><table class="t wide"><thead><tr><th>학생</th><th>반</th><th>보낸 날</th><th>보낸 사람</th><th>메모</th></tr></thead><tbody>
+  void sent;
+  return html`<p class="note" style="margin:0 0 var(--sp-3)">칸을 옮기면 저장됩니다.</p>    ${rows.length ? html`<div class="tbox"><table class="t wide"><thead><tr><th>학생</th><th>반</th><th>보낸 날</th><th>보낸 사람</th><th class="l" style="width:45%;text-align:left">메모</th></tr></thead><tbody>
       ${rows.map((r) => {
         const s = sendOf(r.student_id), on = s?.sent_on ?? "", note = s?.note ?? "";
         const kd = `send:${S.termId}:${o.kind}:${o.k}:${r.student_id}:sent_on`, kn = `send:${S.termId}:${o.kind}:${o.k}:${r.student_id}:note`;
@@ -182,7 +183,7 @@ export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; 
           <td class=${sendingCell(kd) ? "c saving" : "c"}><input type="date" class="sel" style="text-align:center" aria-label=${`${r.name} 보낸 날`} ?disabled=${!ed} .value=${live(heldRaw(kd) ?? on)}
             @change=${(e: Event) => save(r.student_id, r.name, "sent_on", (e.target as HTMLInputElement).value, on)}></td>
           <td>${s?.sent_by || "-"}</td>
-          <td class=${sendingCell(kn) ? "c saving" : "c"}><input class="sel" style="text-align:center;width:100%" maxlength="200" aria-label=${`${r.name} 메모`} ?readonly=${!ed} .value=${live(D.value(kn, heldRaw(kn) ?? note))}
+          <td class=${sendingCell(kn) ? "l saving" : "l"}><input class="sel" style="width:100%;max-width:none" maxlength="200" aria-label=${`${r.name} 메모`} ?readonly=${!ed} .value=${live(D.value(kn, heldRaw(kn) ?? note))}
             @input=${D.input(kn)} @blur=${D.blur(kn, note)} @change=${(e: Event) => save(r.student_id, r.name, "note", (e.target as HTMLInputElement).value, note)}></td></tr>`;
       })}</tbody></table></div>` : html`<div class="card"><div class="empty">학생이 없습니다.</div></div>`}`;
 }

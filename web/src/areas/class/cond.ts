@@ -16,6 +16,9 @@ import { classes, S, type Term, terms, today } from "./state";
 export const EVC = { cls: 0 };
 
 /** 반 고르기(조건 줄 한 칸). withAll = '전체'도 고를 수 있음(실전특강 성적표) */
+/** 조건 줄 고르기 여럿을 왼쪽에 붙여 한 묶음으로(내용 폭 · 좁으면 다음 줄로). frame.css 는 줄 바로 아래 칸(.cf)만 늘리므로 묶음 안 칸은 늘지 않는다(총괄 12-20 — 고르기 흩어짐) */
+export const condRow = (t: TemplateResult): TemplateResult => html`<div class="cond-row" style="display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-3);min-width:0;flex:1 1 auto">${t}</div>`;
+
 export function classPicker(cur: number, withAll: boolean, to: (id: number) => void): TemplateResult {
   return cf(html`<div class="seg" role="tablist" aria-label="반">${withAll ? html`<button role="tab" class=${!cur ? "on" : ""} aria-selected=${!cur ? "true" : "false"} @click=${() => to(0)}>전체</button>` : nothing}
     ${classes().map((c) => html`<button role="tab" class=${c.id === cur ? "on" : ""} aria-selected=${c.id === cur ? "true" : "false"} @click=${() => to(c.id)}>${c.name}</button>`)}</div>`);
