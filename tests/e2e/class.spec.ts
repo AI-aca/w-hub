@@ -586,8 +586,8 @@ test("평가 › 관리 대상(옛 집중관리 · 과목 경보): 담임 지정
   await expect(low.first()).toContainText("이두리"); // 점수 낮은 차례
   await expect(page.locator(".kpi", { hasText: "처리할 것" }).locator(".v")).toHaveText("2건");
   // [기록 남기기] → 조치 기록 창(뼈대 9절). 창 제목은 그 줄의 학생, 저장은 그 학생 번호로만 간다
-  const fu1 = low.first();
-  const who1 = (await fu1.locator("a[data-sheet]").getAttribute("data-sheet"))!;
+  const who1 = (await low.first().locator("a[data-sheet]").getAttribute("data-sheet"))!;
+  const fu1 = page.locator(`table.fu tbody tr[data-kind="low5"][data-sid="${who1}"]`); // 조치하면 줄 차례가 바뀐다(처리할 것 먼저) — 차례가 아니라 학생으로 집는다
   const fuBtn = () => fu1.getByRole("button", { name: "기록 남기기" });
   const fuCase: DlgCase = { name: "조치 기록 — 이두리", open: () => fuBtn().click(), opener: fuBtn, edit: () => dlg(page).getByLabel("내용").fill("가상 버릴 글"),
     save: () => dlg(page).getByRole("button", { name: "저장", exact: true }), action: "followupSave" };

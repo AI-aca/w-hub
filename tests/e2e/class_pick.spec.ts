@@ -375,7 +375,8 @@ test("휴대폰 390×844: 고르기 한 줄이 더해져도 평가 대시보드�
     await page.goto(`/#/weiz/class/${S.tA2}/${k}`);
     await expect(cond(page)).toBeVisible();
     await expect(page.locator("main.main .loading")).toHaveCount(0);
-    const body = await page.evaluate(() => { const c = document.querySelector("main.main .content")!.getBoundingClientRect(); return Math.min(innerHeight, c.bottom) - Math.max(c.top, 0); });
+    // 본문이 시작하는 곳 아래의 높이(위 띠 + 머리 + 조건 줄을 뺀 자리). 본문 길이로 재면 자료가 적어 본문이 짧은 화면까지 머리 탓으로 센다
+    const body = await page.evaluate(() => innerHeight - Math.max(document.querySelector("main.main .content")!.getBoundingClientRect().top, 0));
     expect(body, `${k}: 본문이 보이는 높이(px)`).toBeGreaterThan(844 / 2);
   }
 });

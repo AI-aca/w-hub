@@ -8,7 +8,7 @@ import { ask, dt, errMsg, openDialog, savingLeave, toast } from "../../shared/ui
 import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { head } from "../../shell/layout";
-import { classes, type Klass, loadMeta, type Meta, S, setMeta, staffName, subjects, terms } from "./state";
+import { classes, type Klass, loadMeta, type Meta, metaDirty, S, setMeta, staffName, subjects, terms } from "./state";
 import { classCond, pickTerm } from "./cond";
 import { innerTabs } from "./inner";
 import { classLogButton, conflictAsk, isCode, saveErr, saveOnce, saveView } from "./log";
@@ -55,7 +55,7 @@ const showSetup = (k: string, v: unknown): string => k === "active" ? (v === fal
 function patchMeta(kind: Kind, row: Record<string, unknown>): void {
   const list = S.meta?.[ARR[kind]] as unknown as Record<string, unknown>[] | undefined;
   const x = list?.find((y) => y.id === row.id);
-  if (x) Object.assign(x, row);
+  if (x) { Object.assign(x, row); metaDirty.n++; }
 }
 
 /** 있는 항목 고치기: 바뀐 칸만 차례로 setupCell. 충돌이면 창으로 묻고, 내 값이면 지금 값을 from 으로 다시 */

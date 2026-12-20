@@ -13,7 +13,7 @@ import { can } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
 import { f1, sg } from "./evaltext";
 import { type Fu, fuDirty, logLines, md, openFu } from "./followup";
-import { classes, className, mdText, S, staffName, subjName, subjects } from "./state";
+import { classes, className, mdText, metaDirty, S, staffName, subjName, subjects } from "./state";
 import { classCond, EVC } from "./cond";
 import { weeklyDirty } from "./week_state";
 import { type Alert, isOpen, stChip } from "./alerts";
@@ -38,7 +38,8 @@ const KIND: Record<Row["kind"], string> = { low5: "반 하위 5", low3: "과목 
 const RANK: Record<Row["st"], number> = { over: 0, wait: 1, pend: 2, late: 3, done: 4 };
 const open = (r: Row) => r.st === "over" || r.st === "wait" || r.st === "pend";
 
-const ver = () => `${weeklyDirty.n}:${fuDirty.n}`;
+// 설정이 바뀌면(metaDirty — 반 담임 등) 다시 받는다: 왼쪽 [평가] 숫자가 어느 화면에서나 이 자료를 미리 받아 두므로, 담임을 바꾼 뒤 조치 기록 창의 작성 교사가 옛 담임(빈 값)으로 남던 것
+const ver = () => `${weeklyDirty.n}:${fuDirty.n}:${metaDirty.n}`;
 const C = { key: "", k: null as number | null, dirty: "", f: null as FResp | null, a: null as AResp | null, err: "", seq: 0 };
 /** 리포트 차수 k(null = 서버 기본) 의 자료 둘(집중관리 · 경보)을 같이 받는다 */
 async function load(app: App, key: string, k: number | null): Promise<void> {
@@ -185,7 +186,8 @@ function table(app: App, L: Row[], after: () => void): TemplateResult {
   const name = (r: Row) => toStudent ? html`<a class="lnk" href=${stuHref(app.ws, "class", r.student_id)} data-sheet=${r.student_id}>${r.name}</a>` : r.name;
   const kind = (r: Row) => html`<span class="chip ${r.kind === "alert" ? "warn" : ""}">${KIND[r.kind]}</span>`;
   const gap = (r: Row) => r.score == null || r.avg == null ? "-" : sg(r.score - r.avg);
-  const btn = (r: Row) => ed ? html`<button class="btn sm" data-act="fu" @click=${() => openFu({ student_id: r.student_id, name: r.name, subject_id: r.subject_id, staff_id: r.staff_id, from: r.fu.from,
+  const fuKey = (r: Row) => `${r.kind}:${r.student_id}:${r.subject_id ?? ""}:${r.fu.alert_key ?? ""}`;
+  const btn = (r: Row) => ed ? html`<button class="btn sm" data-act="fu" data-fu=${fuKey(r)} @click=${() => openFu({ student_id: r.student_id, name: r.name, subject_id: r.subject_id, staff_id: r.staff_id, from: r.fu.from, back: fuKey(r),
     alert_key: r.fu.alert_key ?? null, hint: "내용 (예: 오답 유형 보충 40분, 학부모 전화 상담 15분 등)" }, after)}>기록 남기기</button>` : "-";
   if (phone()) {
     return html`<div role="list" aria-label="관리 대상">${L.map((r) => html`<div class="card" role="listitem" data-sid=${r.student_id} data-kind=${r.kind} data-st=${r.st} style="margin-bottom:var(--sp-3)">

@@ -44,7 +44,10 @@ export async function loadMeta(app: App): Promise<void> {
 }
 export function setMeta(m: Meta): void {
   S.meta = { courses: m.courses, terms: m.terms, subjects: m.subjects, classes: m.classes, staff: m.staff };
+  metaDirty.n++;
 }
+/** 설정(반 담임·이름·강사 등)이 바뀐 횟수 — 설정에서 받은 값을 들고 있는 다른 화면 자료(관리 대상의 담임 등)가 다시 받게 한다 */
+export const metaDirty = { n: 0 };
 
 // 응답 뒤 지금 학기와 견준다: 학기를 빨리 바꾸면 늦게 온 앞 학기 응답은 버린다(지금 학기 시간표를 덮지 않음 · 지금 학기 불러오는 표시도 지우지 않음, 검수 Lq7 낮음 2)
 export async function loadTerm(app: App, termId: number): Promise<void> {
