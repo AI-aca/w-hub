@@ -118,7 +118,7 @@ export function rosterMain(app: App): TemplateResult {
       <option value="none" ?selected=${V.cls === "none"}>미배정</option></select>`, "반")}
       ${cf(html`<select class="sel" aria-label="센터" @change=${(e: Event) => set({ center: Number((e.target as HTMLSelectElement).value) })}>
       <option value="0" ?selected=${!V.center}>전체</option>${cens.map((id) => html`<option value=${String(id)} ?selected=${V.center === id}>${cn(id) || "센터 없음"}</option>`)}</select>`, "센터")}
-      ${cf(html`<input class="sel" type="search" placeholder="이름·학교" aria-label="명단에서 찾기" .value=${live(V.q)} @input=${(e: Event) => set({ q: (e.target as HTMLInputElement).value })}>`, "찾기")}
+      ${cf(html`<input class="sel" style="width:200px" type="search" placeholder="이름·학교" aria-label="명단에서 찾기" .value=${live(V.q)} @input=${(e: Event) => set({ q: (e.target as HTMLInputElement).value })}>`, "찾기")}
       ${cf(html`<label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${V.showLeft} @change=${(e: Event) => set({ showLeft: (e.target as HTMLInputElement).checked })}>그만둔 학생도 보기</label>`)}`,
   });
   const hd = (chips?: TemplateResult) => head({ cond, title: "학생·반편성", chips, save: saveView(app, "roster"),
@@ -132,28 +132,28 @@ export function rosterMain(app: App): TemplateResult {
     && (!V.center || r.center_id === V.center) && (!q || r.name.includes(q) || (r.school_name ?? "").includes(q)));
   const val = (r: Enr): string | number => V.sort === "name" ? r.name : V.sort === "center" ? cn(r.center_id) : V.sort === "class" ? className(r.class_id) : (r.scores[V.sort] ?? -1);
   const rows = [...all].sort((a, b) => { const x = val(a), y = val(b); const c = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), "ko"); return V.desc ? -c : c; });
-  const th = (k: string, label: string) => html`<th class="click" @click=${() => { V.desc = V.sort === k ? !V.desc : k !== "name" && k !== "center" && k !== "class"; V.sort = k; app.redraw(); }}>${label}${V.sort === k ? (V.desc ? " ▼" : " ▲") : ""}</th>`;
+  const th = (k: string, label: string) => html`<th class=${k === "name" ? "sort fx" : "sort"} style=${k === "name" ? "left:0" : ""} @click=${() => { V.desc = V.sort === k ? !V.desc : k !== "name" && k !== "center" && k !== "class"; V.sort = k; app.redraw(); }}>${label}${V.sort === k ? (V.desc ? " ▼" : " ▲") : ""}</th>`;
   const busy = (r: Enr, f: F) => (sendingCell(qk(r, f)) ? "saving" : "");
-  const num = (r: Enr, i: number, f: F, c: number) => { const d = keep(r, f); return html`<td class="inp ${busy(r, f)}"><input type="number" step="0.5" min="0" aria-label=${`${nameOf(r)} ${F_KO[f]}`}
+  const num = (r: Enr, i: number, f: F, c: number) => { const d = keep(r, f); return html`<td class="c ${busy(r, f)}"><input class="cin" type="number" step="0.5" min="0" placeholder="-" aria-label=${`${nameOf(r)} ${F_KO[f]}`}
     ?readonly=${!ed} data-gr=${i} data-gc=${c} .value=${d.v} @input=${d.input} @blur=${d.blur} @keydown=${(e: KeyboardEvent) => gridMove(e, i, c)}
     @change=${(e: Event) => saveText(app, r, f, (e.target as HTMLInputElement).value)}></td>`; };
   const body = html`${repeat(rows, (r) => r.student_id, (r, i) => { const n = keep(r, "note"); const cls = heldRaw(qk(r, "class_id")) ?? (r.class_id == null ? "" : String(r.class_id)); return html`<tr class=${r.status === "left" ? "past" : ""}>
-    <td class="c"><b>${toStudent && stuSees(app, r.center_id) ? html`<a class="lnk" href=${stuHref(app.ws, "class", r.student_id)} data-sheet=${r.student_id} title="학생 요약 보기">${nameOf(r)}</a>` : nameOf(r)}</b></td>
+    <td class="fx c" style="left:0"><b>${toStudent && stuSees(app, r.center_id) ? html`<a class="lnk" href=${stuHref(app.ws, "class", r.student_id)} data-sheet=${r.student_id} title="학생 요약 보기">${nameOf(r)}</a>` : nameOf(r)}</b></td>
     <td class="inp ${busy(r, "class_id")}" style="padding:0;min-width:96px"><select aria-label=${`${nameOf(r)} 반`} ?disabled=${!ed} .value=${live(cls)} data-gr=${i} data-gc=${0} @keydown=${(e: KeyboardEvent) => gridMove(e, i, 0)}
       @change=${(e: Event) => save(app, r, "class_id", (e.target as HTMLSelectElement).value)}>
       <option value="" ?selected=${!cls}>미배정</option>${classes(true).filter((c) => c.active || c.id === r.class_id).map((c) => html`<option value=${String(c.id)} ?selected=${String(c.id) === cls}>${c.name}</option>`)}</select></td>
-    ${SC.map(([k], j) => num(r, i, k, j + 1))}<td class="tot">${r.scores.total ?? "-"}</td><td>${cn(r.center_id) || "-"}</td><td>${r.school_name || "-"}</td>
-    <td class="inp ${busy(r, "note")}" style="padding:0"><input class="cellin" aria-label=${`${nameOf(r)} 메모`} ?readonly=${!ed} data-gr=${i} data-gc=${4} .value=${n.v} @input=${n.input} @blur=${n.blur}
+    ${SC.map(([k], j) => num(r, i, k, j + 1))}<td class="tot" style="text-align:center">${r.scores.total ?? "-"}</td><td class="c">${cn(r.center_id) || "-"}</td><td class="c">${r.school_name || "-"}</td>
+    <td class="c ${busy(r, "note")}"><input class="cin" style="width:100%;text-align:left" aria-label=${`${nameOf(r)} 메모`} ?readonly=${!ed} data-gr=${i} data-gc=${4} .value=${n.v} @input=${n.input} @blur=${n.blur}
       @keydown=${(e: KeyboardEvent) => gridMove(e, i, 4)} @change=${(e: Event) => saveText(app, r, "note", (e.target as HTMLInputElement).value)}></td>
     <td class="c">${ed ? html`<button class="chip ${r.status === "left" ? "" : "ok"}" aria-label=${`${nameOf(r)} 수강 상태: ${r.status === "left" ? "그만둠" : "수강 중"} (누르면 바꿈)`}
       @click=${() => save(app, r, "status", r.status === "left" ? "active" : "left")}>${r.status === "left" ? "그만둠" : "수강 중"}</button>` : r.status === "left" ? "그만둠" : "수강 중"}</td>
   </tr>`; })}`;
-  return html`${hd(html`<span class="chip">${all.length}명</span>`)}
+  return html`${hd()}
   <div class="content">
     ${kpis(S.roster.filter((r) => r.status === "active"))}
     ${rows.length ? inputGrid({
-      label: "학생·반편성 표", cls: "roster",
-      head: html`<tr>${th("name", "학생")}${th("class", "반")}${SC.map(([k, n]) => th(k, n))}${th("total", "합")}${th("center", "센터")}<th>학교</th><th style="min-width:160px">메모</th><th class="c">상태</th></tr>`,
+      label: "학생·반편성 표", cls: "roster full",
+      head: html`<tr>${th("name", "학생")}${th("class", "반")}${SC.map(([k, n]) => th(k, n))}${th("total", "합")}${th("center", "센터")}<th>학교</th><th style="min-width:160px;text-align:left">메모</th><th class="c">상태</th></tr>`,
       body,
     }) : html`<div class="card"><div class="empty">${act.length ? "조건에 맞는 학생이 없습니다. 조건 줄의 반 · 센터 · 찾기를 바꿔 보세요." : S.roster.length ? "수강 중인 학생이 없습니다. 그만둔 학생은 조건 줄의 ‘그만둔 학생도 보기’로 봅니다." : `수강생이 없습니다. ${ed ? "‘+ 학생 추가’로 학생 명부에서 고르세요." : ""}`}</div></div>`}
     <div class="note" style="margin-top:8px">${ed ? "대수 · 기하 · 조합은 반편성 시험 점수입니다. 고치면 합이 자동으로 계산되어 저장됩니다. Enter·화살표로 칸을 옮깁니다. 머리글을 누르면 정렬되고, 이름을 누르면 학생 요약이 옆에 열립니다." : "보기 전용입니다. 머리글을 누르면 정렬됩니다."}</div>
