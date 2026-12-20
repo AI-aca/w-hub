@@ -582,7 +582,7 @@ test("작업공간 이름 4·6·12 글자 × 내 계정 이름 짧음·긺 × 76
           return { fold: top.classList.contains("ws-fold"), me: me.getBoundingClientRect().right <= innerWidth && me.checkVisibility(), cut: v ? v.scrollWidth > v.clientWidth + 1 : false,
             nameW: Math.round(n.getBoundingClientRect().width), nameCut: n.scrollWidth > n.clientWidth + 1,
             // 메뉴 상자 이름(입시)이 몇 줄로 그려졌는지(글자 조각의 윗줄 위치 수) — 세로로 쌓이면 2
-            mglLines: (() => { const g = document.querySelector(".top .menu .mgl"); if (!g) return 0; if (!(g as HTMLElement).checkVisibility()) return 1; // 틀이 상자 이름을 숨기면(frame.css .top .menu .mgl — 상자 테두리로 묶음) 쌓일 일이 없음 const rg = document.createRange(); rg.selectNodeContents(g); return new Set([...rg.getClientRects()].map((r) => Math.round(r.top))).size; })() };
+            mglLines: (() => { const g = document.querySelector(".top .menu .mgl"); if (!g) return 0; if (!(g as HTMLElement).checkVisibility()) return 1; /* 틀이 상자 이름을 숨기면(frame.css .top .menu .mgl — 상자 테두리로 묶음) 쌓일 일이 없음 */ const rg = document.createRange(); rg.selectNodeContents(g); return new Set([...rg.getClientRects()].map((r) => Math.round(r.top))).size; })() };
         });
         rows.push({ acct: acct.length, len: a.length, w, ...m, ...st });
         if (w === 1440) continue;
