@@ -125,7 +125,7 @@ test("선생님: 작업공간 A만 보이고, 담당 센터 학생만 등록", a
   await expect(page.getByRole("heading", { name: "홍길동" })).toBeVisible();
   // 학생 한 명 화면은 읽는 모양으로 열고 고치기는 [정보 고치기] 창 [저장](뼈대 확정 3절 · 원장님 결정)
   await expect(page.getByRole("button", { name: "저장", exact: true })).toHaveCount(0);
-  await page.getByTestId("stu-info").getByRole("button", { name: "정보 고치기" }).click();
+  await page.locator("main .head").getByRole("button", { name: "정보 고치기" }).click();
   const ed = page.getByRole("dialog", { name: "학생 정보 고치기" });
   await ed.locator('textarea[name="memo"]').fill("물리 강함");
   await ed.getByRole("button", { name: "저장", exact: true }).click();

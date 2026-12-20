@@ -4,6 +4,7 @@
 //   [입시 등록] 창은 학생 등록 창과 같은 서버 길(studentBulkSave 의 '이미 있는 학생' 줄 existing_id)로 입시 칸(지원학교·담당 강사·학급·참고용, #207)까지 한 번에 넣는다.
 //   입시 칸은 입시 입력 권한 + 그 센터 입시 권한이 있을 때만 보인다(학생 등록 창과 같은 규칙 — 서버도 같은 검사).
 import { html, nothing, type TemplateResult } from "lit-html";
+import { qtip } from "../../shared/ui/qtip";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { FO_CLASSES } from "../../shared/core/adm_fields";
@@ -31,7 +32,7 @@ export function admInfoOk(app: App, s: Student): boolean {
 export function foreignRegCard(app: App, s: Student, regs: ForeignReg[], o: { busy: boolean; setBusy: (b: boolean) => void; reload: () => void }): TemplateResult {
   // 입시 영역이 열린 작업공간에서만(학생 등록 창의 입시 등록 칸과 같은 조건 — bulkadd.ts admWs, #220 검수 6)
   if (!admOpen(app)) {
-    return html`<div class="card" style="max-width:820px;margin-bottom:12px" aria-label=${KO} data-testid="stu-foreign-reg"><div class="ch"><h3>${KO}</h3></div>
+    return html`<div class="card stu-card" aria-label=${KO} data-testid="stu-foreign-reg"><div class="ch"><h3>${KO}</h3></div>
       <div class="cb"><span class="note">입시 메뉴가 아직 열리지 않아 입시 등록을 할 수 없습니다.</span></div></div>`;
   }
   const admin = can(app, "students", "admin"), archived = s.status === "archived";
@@ -48,13 +49,13 @@ export function foreignRegCard(app: App, s: Student, regs: ForeignReg[], o: { bu
     o.reload(); // 실패해도(다른 사람이 먼저 바꿈 409 등) 다시 읽어 다음 누름이 새 값으로(#220 검수 3)
   };
   const active = regs.some((g) => g.status === "active");
-  return html`<div class="card" style="max-width:820px;margin-bottom:12px" aria-label=${KO} data-testid="stu-foreign-reg"><div class="ch"><h3>${KO}</h3></div>
+  return html`<div class="card stu-card" aria-label=${KO} data-testid="stu-foreign-reg"><div class="ch"><h3>${KO}</h3></div>
     <div class="cb">
       ${regs.length ? regs.map((g) => html`<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:2px 0">
           <b>입시 ${g.school_year}학년도</b><span class=${g.status === "active" ? "chip info" : "chip"}>${g.status === "active" ? "관리 중" : "끝냄"}</span>
           <span class="note">${nw(ymd(g.updated_at))} · ${personName(g.updated_by, g.updated_by_name, app.me.user)}</span>
           ${admin && !(archived && g.status !== "active") ? html`<button class="btn sm" ?disabled=${o.busy} @click=${() => void flip(g)}>${g.status === "active" ? "끝냄" : "다시 관리"}</button>
-            <span class="note">${g.status === "active" ? "끝내면 입시 목록에서 빠집니다. 입시 메뉴 왼쪽 위 '끝낸 학생도 보기'로 다시 봅니다(지우지 않음)." : "다시 관리하면 입시 목록에 다시 나옵니다."}</span>` : nothing}</div>`)
+            ${qtip(g.status === "active" ? "끝내면 입시 목록에서 빠집니다. 입시 메뉴 왼쪽 위 '끝낸 학생도 보기'로 다시 봅니다(지우지 않음)." : "다시 관리하면 입시 목록에 다시 나옵니다.")}` : nothing}</div>`)
         : html`<span class="note">${KO}에 등록되지 않았습니다.</span>`}
       ${admin && archived ? html`<div class="note" style="margin-top:6px">${ARCHIVED_NOTE}</div>`
         : admin

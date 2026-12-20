@@ -118,7 +118,7 @@ test("원장: 탭 여덟(위 띠 이름·차례, 입시 넷은 상자) · 모의
   for (const k of ["info", "mock", "naesin", "class"]) await expect(tabOf(page, k)).not.toHaveClass(/\bdim\b/);
   // 학생 정보: 읽는 모양(칸 없음) + [정보 고치기](뼈대 확정 3절)
   await expect(page.getByRole("button", { name: "저장", exact: true })).toHaveCount(0);
-  await expect(page.getByTestId("stu-info").getByRole("button", { name: "정보 고치기" })).toBeVisible();
+  await expect(page.locator("main .head").getByRole("button", { name: "정보 고치기" })).toBeVisible();
   await expect(page.getByTestId("stu-last")).toContainText("마지막 수정");
   await shot(page, "5a_01_기본정보_1440");
   await tabOf(page, "mock").click();
@@ -133,13 +133,13 @@ test("원장: 탭 여덟(위 띠 이름·차례, 입시 넷은 상자) · 모의
   await expect(nae).toContainText("88");
   await expect(nae).toContainText("91");
   await shot(page, "5a_02_내신_1440");
-  // 내신 줄 → 내신 성적 입력(센터·학년도·과목·시험 조건이 주소에)
-  await nae.locator("tbody tr").first().click();
+  // 내신 시험 칸 링크 → 내신 성적 입력(센터·학년도·과목·시험 조건이 주소에). 줄 누르기는 학생 목록에만(항목 117)
+  await nae.locator("tbody tr").first().getByRole("link").first().click();
   await expect(page).toHaveURL(new RegExp(`#/${WS}/naesin/input\\?.*c=${I.center}.*e=1-`));
   // 옛 [성적] 주소는 [모의고사] 탭으로 바꿔 적음
   await page.goto(one(I.탭가, "scores"));
   await expect(page).toHaveURL(new RegExp(`/mock/${I.탭가}(\\?[^?]*)?$`));
-  await page.getByTestId("stu-mock").locator("tbody tr").first().click();
+  await page.getByTestId("stu-mock").locator("tbody tr").first().getByRole("link").first().click();
   await expect(page).toHaveURL(new RegExp(`#/${WS}/mock/${I.mock}/input`));
   // 실전특강
   await page.goto(one(I.탭가, "class"));
@@ -287,7 +287,7 @@ test("학생 정보는 읽는 모양 · [정보 고치기] 창 [저장] · 동�
   await expect(info).toContainText("가상중");
   await expect(page.locator('input[name="school_name"]'), "화면에는 고치는 칸이 없음(읽는 모양)").toHaveCount(0);
   const d = page.getByRole("dialog", { name: "학생 정보 고치기" });
-  const edit = async () => { await info.getByRole("button", { name: "정보 고치기" }).click(); await expect(d).toBeVisible(); };
+  const edit = async () => { await page.locator("main .head").getByRole("button", { name: "정보 고치기" }).click(); await expect(d).toBeVisible(); }; // 머리 주 단추(항목 117)
   // 고치고 [저장] → 창이 닫히고 카드에 새 값(서버가 답한 뒤)
   await edit();
   await d.locator('input[name="school_name"]').fill("가상중2");
@@ -341,7 +341,7 @@ test("[정보 고치기] 창: 고친 채로 닫기·다른 학생 주소로 옮�
   await open(page, "owner@test.kr", one(id));
   await expect(page.getByRole("heading", { name: "탭라" })).toBeVisible();
   const d = page.getByRole("dialog", { name: "학생 정보 고치기" });
-  await page.getByTestId("stu-info").getByRole("button", { name: "정보 고치기" }).click();
+  await page.locator("main .head").getByRole("button", { name: "정보 고치기" }).click();
   await d.locator('input[name="school_name"]').fill("고치는중");
   // [취소] → '닫을까요?' → [취소]면 창과 고친 글 그대로
   await d.getByRole("button", { name: "취소" }).click();
@@ -362,12 +362,12 @@ test("[정보 고치기] 창: 고친 채로 닫기·다른 학생 주소로 옮�
   expect((await call(request, "studentGet", { id })).student.school_name).toBe("가상중");
   // 다시 열어 고친 뒤 [버리고 닫기] → 저장 안 됨, 다음에 열면 서버 값
   await page.goto(one(id));
-  await page.getByTestId("stu-info").getByRole("button", { name: "정보 고치기" }).click();
+  await page.locator("main .head").getByRole("button", { name: "정보 고치기" }).click();
   await d.locator('input[name="school_name"]').fill("버릴중");
   await page.keyboard.press("Escape");
   await q.getByRole("button", { name: "버리고 닫기" }).click();
   await expect(d).toHaveCount(0);
-  await page.getByTestId("stu-info").getByRole("button", { name: "정보 고치기" }).click();
+  await page.locator("main .head").getByRole("button", { name: "정보 고치기" }).click();
   await expect(d.locator('input[name="school_name"]')).toHaveValue("가상중");
   expect((await call(request, "studentGet", { id })).student.school_name).toBe("가상중");
 });
@@ -386,7 +386,7 @@ test("[정보 고치기] 창: 저장 응답을 기다리는 동안 칸·단추�
     await r.continue();
   });
   const d = page.getByRole("dialog", { name: "학생 정보 고치기" });
-  await page.getByTestId("stu-info").getByRole("button", { name: "정보 고치기" }).click();
+  await page.locator("main .head").getByRole("button", { name: "정보 고치기" }).click();
   await d.locator('input[name="school_name"]').fill("새학교중");
   await d.getByRole("button", { name: "저장", exact: true }).click();
   await expect(d.locator('input[name="school_name"]')).toHaveAttribute("readonly", "");
