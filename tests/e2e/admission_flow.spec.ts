@@ -139,13 +139,13 @@ test("세 줄기: 생기부(등록 → 올리기 → 진단 결과표·점수 �
   await shot(page, "생기부올리기_창");
   await press(up.getByRole("button", { name: "올리고 진단하기" }));
   await expect(up).toHaveCount(0, { timeout: 15_000 });
-  await expect(row(page).getByRole("link", { name: "학부모용" })).toBeVisible({ timeout: 15_000 });
+  await expect(row(page).getByRole("link", { name: "결과표 보기" })).toBeVisible({ timeout: 15_000 });
   await expect(row(page)).toContainText(String(sc.currentTotal));
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await shot(page, "진단_끝난_목록");
   done("생기부 올리기 → 진단");
 
-  await press(row(page).getByRole("link", { name: "학부모용" }));
+  await press(row(page).getByRole("link", { name: "결과표 보기" }));
   const rep = page.getByRole("dialog", { name: "진단 결과표" });
   await expect(rep.locator(".bv-t")).toContainText(NAME);
   await idle(page);
@@ -205,6 +205,7 @@ test("세 줄기: 생기부(등록 → 올리기 → 진단 결과표·점수 �
   await expect(page.locator(".head .savest"), "서버가 답한 뒤 머리 저장 표시").toHaveText("저장됨", { timeout: 15_000 });
   await expect(page.getByText("저장하지 않은 고친 글이 있습니다")).toHaveCount(0);
   await shot(page, "자소서_첨삭_저장");
+  done("자소서 첨삭 → 저장"); // 보기는 따로 한 일(목록 → 보기 → 닫기 — 항목 170 목록 판에서 [보기]가 글이 생긴 줄에만 있어 한 걸음에 다 하면 7번)
   // 글이 생기면(작성중) 목록 끝 두 칸: [첨삭하기] 단추 · '보기' 링크(큰 창)
   await press(top(page, "자소서"));
   await idle(page);
@@ -215,7 +216,7 @@ test("세 줄기: 생기부(등록 → 올리기 → 진단 결과표·점수 �
   await idle(page);
   await shot(page, "자소서보기_창");
   await press(ev.getByRole("button", { name: "닫기" }));
-  done("자소서 첨삭 → 저장 → 보기");
+  done("자소서 보기(목록 → 큰 창)");
 
   // ── 지원·합격 ──
   await press(top(page, "지원·합격"));

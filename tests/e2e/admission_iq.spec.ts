@@ -451,6 +451,7 @@ test("점수 근거 탭: 관리 = 점수/배점·설명 · 열람 = 근거 문�
   await expect(page.getByRole("dialog", { name: "점수 근거" })).toBeVisible();
   // 뒤 학생 화면 생기부 탭에도 점수 근거 본문이 있어 창 안만 본다
   await expect(page.getByRole("dialog", { name: "점수 근거" }).getByLabel("진단 요약")).toContainText("301점 빠진 학기 있음");
+  await expect(page.getByRole("dialog", { name: "점수 근거" }), "점수 근거 창에 그림 글자 없음(항목 170)").not.toContainText(/\p{Extended_Pictographic}/u);
   // 옛 과학고 채점 결과: 서버가 진단 결과표를 주지 않으므로(admReport 409) 겹침에 결과표 탭을 두지 않음(#204 검수 A)
   await expect(page.getByRole("dialog", { name: "점수 근거" }).getByRole("tab", { name: "학부모용" })).toHaveCount(0);
   await expect(page.getByRole("dialog", { name: "점수 근거" }).getByRole("tab", { name: "점수 근거" })).toBeVisible();
