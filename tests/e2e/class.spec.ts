@@ -75,22 +75,22 @@ test("시간표 요약 → 주차 일괄 생성 → 상세", async ({ page }) =>
   await shot(page, "13_시간표_상세");
 });
 
-test("수업 현황: 다가오는 수업의 반·과목 칸을 누르면 그 회차·그 반의 성적 입력(덧붙임 9-9)", async ({ page }) => {
+test("수업 현황: 다가오는 수업의 반·과목 칸을 누르면 그 회차·그 반의 주간 기록(덧붙임 9-9)", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-08-20T10:00:00+09:00")); // 첫 회차(08-22)가 '다가오는 수업'에 들게
   await owner(page);
   await side(page).getByRole("link", { name: "수업 현황", exact: true }).click();
   const card = page.locator(".card", { has: page.getByRole("heading", { name: "다가오는 수업" }) });
-  const go = card.locator("a.ov-go").first();
+  const go = card.locator("tbody a.lnk").first();
   await expect(go).toBeVisible();
-  await expect(go).toHaveAttribute("aria-label", /성적 입력$/);
+  await expect(go).toHaveAttribute("aria-label", /주간 기록$/);
   await go.click();
-  await expect(page).toHaveURL(/\/input\/\d+\/\d+/);
+  await expect(page).toHaveURL(/\/week\/now\/\d+\/\d+\/s\d+/);
   await expect(page.locator(".head h1")).toHaveText("주간 기록"); // 옛 성적 입력 = 주간 기록
   const u = await apiCall(page, "userSave", { email: "cls-only@test.kr", name: "가상수업열람", status: "approved", memberships: [{ workspace_id: "weiz", area: "class", role: "viewer" }] });
   expect(u.ok).toBe(true);
 });
 
-test("3차 점검 C-7: 실전특강 성적 권한이 없으면 다가오는 수업 칸은 글자만(성적 입력 링크 없음)", async ({ page }) => {
+test("3차 점검 C-7: 실전특강 성적 권한이 없으면 다가오는 수업 칸은 글자만(주간 기록 링크 없음)", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-08-20T10:00:00+09:00"));
   await prepare(page);
   await page.goto("/");
@@ -98,8 +98,8 @@ test("3차 점검 C-7: 실전특강 성적 권한이 없으면 다가오는 수�
   await page.getByRole("navigation", { name: "메뉴" }).getByRole("link", { name: "실전특강" }).click();
   await side(page).getByRole("link", { name: "수업 현황", exact: true }).click();
   const card = page.locator(".card", { has: page.getByRole("heading", { name: "다가오는 수업" }) });
-  await expect(card.locator("tbody b.sj").first()).toBeVisible();
-  await expect(card.locator("a.ov-go")).toHaveCount(0);
+  await expect(card.locator("tbody td").nth(5)).not.toHaveText("-"); // 반 칸에 과목(강사) 글자
+  await expect(card.locator("tbody a")).toHaveCount(0);
 });
 
 /** 진도 표(table.g.plan)가 표 모양 그대로인지: 머리 칸과 첫 줄 칸의 가로 위치·폭이 같고, 머리와 본문 사이 틈이 없다.

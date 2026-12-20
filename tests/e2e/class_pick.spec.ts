@@ -221,6 +221,8 @@ test("왼쪽이 접히는 폭(1024·768·390 — 1099 아래)과 접기: 같은 
     await page.setViewportSize({ width: w, height: 900 });
     await page.goto(`/#/weiz/class/${S.tA1}/summary`);
     await expect(page.getByRole("heading", { name: "시간표" })).toBeVisible();
+    // 보기 탭(요일 틀 · 날짜별 회차 · 강사별)이 조건 줄 맨 앞에 있는 화면: 767 아래는 과정·학기가 [바꾸기] 안(classCond — 주간 기록 · 평가와 같음)
+    if (w < 768) await cond(page).locator(".cond-sum").click();
     await expect(cond(page).getByLabel("과정", { exact: true }), `${w}: 조건 줄 맨 앞`).toBeVisible();
     await expect(course(page), `${w}: 한 곳`).toHaveCount(1);
     await expect(top(page)).toHaveCount(0);

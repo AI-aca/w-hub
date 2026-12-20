@@ -12,9 +12,9 @@ import { head, screenNav, sideFolded } from "../../shell/layout";
 import { areaName, deniedMain, unknownScreen } from "../../shell/denied";
 import { loadMeta, loadRoster, loadTerm, reset, S, terms } from "./state";
 import { classCond, classTop, EVC, metaFail, pickTerm, setupHref } from "./cond";
-import { overviewMain } from "./overview";
+import { calendarMain, overviewMain } from "./overview";
 import { INNER, innerTabs } from "./inner";
-import { detailMain, summaryMain } from "./timetable";
+import { detailMain, summaryMain, teacherMain } from "./timetable";
 import { planMain } from "./plan";
 import { rosterMain } from "./roster";
 import { setupMain } from "./setup";
@@ -28,7 +28,7 @@ type Need = "viewer" | "editor" | "admin";
 /** 왼쪽 화면 목록(12개, group '' = 바닥에 붙은 아래 칸). inner = 안쪽 탭 묶음(inner.ts) — 그 묶음의 탭 하나라도 볼 수 있으면 보이고, 누르면 볼 수 있는 첫 탭으로 */
 const SCREENS: { key: string; label: string; group: string; icon: string; area: string; need: Need; inner?: keyof typeof INNER }[] = [
   // 짜임 글 2절(총괄 답 12-20): 묶음 셋 — 수업 · 성적 · 운영, 맨 아래 실전특강 설정. 보고·요청은 화면을 만들 때 운영 묶음에 넣는다
-  { key: "overview", label: "수업 현황", group: "수업", icon: "dashboard", area: "class", need: "viewer" },
+  { key: "overview", label: "수업 현황", group: "수업", icon: "dashboard", area: "class", need: "viewer", inner: "overview" },
   { key: "summary", label: "시간표", group: "수업", icon: "calendar", area: "class", need: "viewer", inner: "timetable" },
   { key: "math", label: "진도·계획", group: "수업", icon: "sigma", area: "class", need: "viewer", inner: "plan" },
   // 주간 기록(짜임 문서 1절): 옛 성적 입력 · 입력 현황을 합친 화면(보기 이번 주 · 항목별 · 입력 현황). 옛 주소 input · status 는 classView 가 이리로 보낸다
@@ -128,6 +128,8 @@ export function classView(app: App): View {
   else if (!S.term) main = S.termErr ? html`<div class="content">${failHere(S.termErr, () => { S.termErr = ""; app.redraw(); })}</div>` : html`<div class="loading">불러오는 중…</div>`;
   else if (screen === "summary") main = summaryMain(app);
   else if (screen === "detail") main = detailMain(app);
+  else if (screen === "byteacher") main = teacherMain(app, p1);
+  else if (screen === "calendar") main = calendarMain(app, p1);
   else if (screen === "math" || screen === "science") main = planMain(app, screen === "math" ? "수학" : "과학");
   else if (screen === "week" && want !== want0) {
     // 옛 주소: 회차가 든 주 · 그 반 · 그 칸의 과목(회차·반이 없거나 틀리면 주간 기록 처음 보기)
