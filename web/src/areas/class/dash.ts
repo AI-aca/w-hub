@@ -98,10 +98,10 @@ function sheetSync(): void {
     // 1지망·2지망 칸은 바꾸면 바로 저장(cellSave — 머리 저장 표시·충돌 창)이라 창에 '고친 것'이 남지 않고, 닫아도 저장은 끝까지 된다
     dirty: () => false, leave: null,
     keep: (now) => at(now) && !!parseRoute(now).parts[3],
-    // 넘기지 않고 닫으면 누른 것(줄·칩)으로. 넘긴 뒤나 주소로 바로 연 창은 지금 학생의 줄로
+    // 넘기지 않고 닫으면 누른 것(종합 [보기])으로. 넘긴 뒤나 주소로 바로 연 창은 지금 학생 줄의 [보기]로(줄은 커서를 받지 않음)
     returnTo: () => {
       if (SH.byClick && !SH.stepped && SH.from?.isConnected) return SH.from;
-      const row = document.querySelector<HTMLElement>(`table.ev tbody tr[data-sid="${CSS.escape(SH.last)}"]`);
+      const row = document.querySelector<HTMLElement>(`main [data-sid="${CSS.escape(SH.last)}"] [data-act="detail"]`); // 표 줄 · 390 카드
       row?.scrollIntoView({ block: "nearest" });
       return row;
     },

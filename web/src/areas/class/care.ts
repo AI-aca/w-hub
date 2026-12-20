@@ -188,14 +188,14 @@ function table(app: App, L: Row[], after: () => void): TemplateResult {
   const btn = (r: Row) => ed ? html`<button class="btn sm" data-act="fu" @click=${() => openFu({ student_id: r.student_id, name: r.name, subject_id: r.subject_id, staff_id: r.staff_id, from: r.fu.from,
     alert_key: r.fu.alert_key ?? null, hint: "내용 (예: 오답 유형 보충 40분, 학부모 전화 상담 15분 등)" }, after)}>기록 남기기</button>` : "-";
   if (phone()) {
-    return html`<div role="list" aria-label="관리 대상">${L.map((r) => html`<div class="card" role="listitem" data-sid=${r.student_id} style="margin-bottom:var(--sp-3)">
+    return html`<div role="list" aria-label="관리 대상">${L.map((r) => html`<div class="card" role="listitem" data-sid=${r.student_id} data-kind=${r.kind} data-st=${r.st} style="margin-bottom:var(--sp-3)">
       <div class="ch"><b>${name(r)}</b> <span class="note">${className(r.class_id)}${r.subject_id ? ` · ${subjName(r.subject_id)}` : ""}</span> ${kind(r)}</div>
       <div class="cb"><div>${r.date === "-" ? "" : `${r.date} · `}${r.why}</div><div style="margin:var(--sp-2) 0">${r.chip}${r.score == null ? "" : html` <span class="note">점수 ${f1(r.score)} (${gap(r)})</span>`}</div>
         ${logLines(app, r.logs.slice(0, 2), after)}<div style="margin-top:var(--sp-2)">${btn(r)}</div></div></div>`)}</div>`;
   }
   return html`<div class="card tbox" style="overflow:auto"><table class="t fu" aria-label="관리 대상"><thead><tr><th>학생</th><th>반</th><th>과목</th><th>종류</th><th class="l">까닭</th><th>날짜</th><th class="num">점수</th><th class="num">반 평균 대비</th>
     <th class="c">상태</th><th>최근 기록</th><th class="c">기록 남기기</th></tr></thead>
-    <tbody>${L.map((r) => html`<tr class=${r.st === "over" ? "warnrow" : ""} data-sid=${r.student_id} data-kind=${r.kind}>
+    <tbody>${L.map((r) => html`<tr class=${r.st === "over" ? "warnrow" : ""} data-sid=${r.student_id} data-kind=${r.kind} data-st=${r.st}>
       <td style="white-space:nowrap"><b>${name(r)}</b></td><td style="white-space:nowrap">${className(r.class_id)}</td>
       <td style="white-space:nowrap">${r.subject_id ? subjName(r.subject_id) : "-"}</td>
       <td>${kind(r)}</td><td class="l">${r.why}</td><td style="white-space:nowrap">${r.date}</td><td class="num">${r.score == null ? "-" : f1(r.score)}</td><td class="num">${gap(r)}</td><td class="c">${r.chip}</td>

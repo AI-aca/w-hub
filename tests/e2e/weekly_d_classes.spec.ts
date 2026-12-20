@@ -116,7 +116,7 @@ for (const n of [3, 5]) {
     await shot(page, `60_반${n}개_시간표요약`);
     await ownerAt(page, T, "detail"); await heading("시간표");
     await expect(page.locator("table.tt thead th")).toHaveCount(n + 3);
-    await ownerAt(page, T, "math"); await heading("진도");
+    await ownerAt(page, T, "math"); await heading("진도·계획");
     await expect(page.getByLabel(`1주차 W${n}반`)).toHaveValue(`진도 ${S[n].cls[n - 1]}`);
     await shot(page, `61_반${n}개_진도`);
     // 옛 성적 입력 · 입력 현황 = 주간 기록(옛 주소는 같은 보기로)
@@ -128,10 +128,12 @@ for (const n of [3, 5]) {
     await expect(st.locator("thead th").last()).toContainText(`W${n}반`);
     await expect(st.locator("thead th").last()).toHaveAttribute("title", "반과학");
     await shot(page, `62_반${n}개_입력현황`);
-    await ownerAt(page, T, `dash/${S[n].cls[n - 1]}`); await heading("평가 대시보드");
-    await expect(tabs()).toHaveCount(n);
+    await ownerAt(page, T, `dash/${S[n].cls[n - 1]}`); await heading("평가");
+    const clsPick = page.locator(".head .cond").getByLabel("반", { exact: true });
+    await expect(clsPick.locator("option")).toHaveCount(n); // 평가의 반 고르기는 고르기 칸(보기 탭과 모양을 나눔)
+    await expect(clsPick).toHaveValue(String(S[n].cls[n - 1]));
     await expect(page.locator("table.ev tbody tr")).toHaveCount(2);
-    await shot(page, `63_반${n}개_평가대시보드`);
+    await shot(page, `63_반${n}개_평가_반명단`);
     await ownerAt(page, T, `report/${S[n].cls[n - 1]}`); await heading("학생 리포트");
     await expect(tabs()).toHaveCount(n);
     // 학생 리포트는 목록 → 이름을 누르면 보기 창(화면_기준 4-8): 창 안 리포트의 반 표시
@@ -140,11 +142,13 @@ for (const n of [3, 5]) {
     await shot(page, `65_반${n}개_리포트`);
     await page.locator("dialog.pv").getByRole("button", { name: "닫기", exact: true }).click();
     await expect(page.locator("dialog.pv")).toHaveCount(0);
-    await ownerAt(page, T, "focus"); await heading("집중관리");
-    await expect(page.locator(".card .ch b", { hasText: "집중관리 대상" })).toHaveCount(n);
-    await shot(page, `66_반${n}개_집중관리`);
-    await ownerAt(page, T, "alerts"); await heading("과목 경보");
-    await shot(page, `67_반${n}개_과목경보`);
+    // 평가 › 관리 대상(옛 집중관리 · 과목 경보): 반 고르기 = 전체 + 반 n개 · 반마다 하위 5(반에 2명)
+    await ownerAt(page, T, "care/class/all?f=all"); await heading("평가");
+    await expect(page.locator(".head .cond").getByLabel("반", { exact: true }).locator("option")).toHaveCount(n + 1);
+    await expect(page.locator("table.fu tbody tr[data-kind=\"low5\"]")).toHaveCount(2 * n);
+    await shot(page, `66_반${n}개_관리대상`);
+    await ownerAt(page, T, "care/teacher/all"); await heading("평가");
+    await shot(page, `67_반${n}개_관리대상_강사별`);
     await ownerAt(page, T, "roster"); await heading("학생·반편성");
     await expect(page.locator(`span[title="W${n}반"]`).first()).toContainText("2명");
     await shot(page, `68_반${n}개_반편성`);

@@ -314,12 +314,12 @@ test("실전특강 '이 메뉴 사용법': 하려는 일(과정·학기 고르�
     await expect(guide(page).locator(".gd-step video")).toHaveCount(t.steps.length);
   }
   await snap(page, "g07_사용안내_실전특강");
-  // [그 화면으로 가기]: 보고 있던 학기 그대로 평가 대시보드로
+  // [그 화면으로 가기]: 보고 있던 학기 그대로 평가(반 명단)로
   await titles(page).filter({ hasText: cls.find((t) => t.id === "c-dash")!.title }).click();
   await guide(page).locator(".gd-step").first().getByRole("link", { name: "그 화면으로 가기" }).click();
   await expect(guide(page)).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`#/${WS}/class/${S.tA2}/dash$`));
-  await expect(page.getByRole("heading", { level: 1, name: "평가 대시보드" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "평가", exact: true })).toBeVisible();
   // 권한: 평가 열람은 성적 입력 일이 없음, 평가 입력은 있음. 둘 다 수업 열람뿐이라 시간표·진도·수강생(수업 입력)과 설정(수업 관리)은 없음
   const see = ["c-pick", "c-dash", "c-status", "c-sheet", "c-report", "c-focus"];
   for (const [email, ids] of [[USERS.viewer, see], [USERS.editor, ["c-input", ...see]]] as const) {

@@ -133,9 +133,9 @@ test("주간 기록 › 주간 입력: 주·반·과목은 조건 줄 고르기 
   // 칸 저장 → 바뀐 내역에 그 회차·반 기록 → 되돌리기(성적 편집). 과제 칸: 대시보드 값이 바뀌는 칸
   const t = page.getByLabel("가상가일 과제");
   await expect(t).toHaveValue("A");
-  // 평가 대시보드 대수 칸: 되돌리기 뒤 새로 고침 없이 처음 값으로 돌아와야 한다(검수 M-1, 되돌리기도 다른 화면 다시 읽기 신호)
-  const dashCell = page.locator("table.ev tbody tr", { hasText: "가상가일" }).locator("td").nth(2);
-  const toDash = async () => { await side(page).getByRole("link", { name: "평가 대시보드" }).click(); await expect(dashCell).toBeVisible(); };
+  // 평가 › 반 명단 대수 칸: 되돌리기 뒤 새로 고침 없이 처음 값으로 돌아와야 한다(검수 M-1, 되돌리기도 다른 화면 다시 읽기 신호)
+  const dashCell = page.locator("table.ev tbody tr", { hasText: "가상가일" }).locator("td").nth(4); // 석차 · 이름 · 종합 · 집중관리 · 대수
+  const toDash = async () => { await side(page).getByRole("link", { name: "평가", exact: true }).click(); await expect(dashCell).toBeVisible(); };
   const back = async () => { await page.goBack(); await expect(t).toBeVisible(); };
   await toDash();
   const v0 = (await dashCell.textContent())!.trim();
@@ -223,13 +223,13 @@ test("주간 기록 › 입력 현황: 목록 표 · 담당 강사는 처음에 
   await expect(cond.getByRole("tab", { name: "주간 입력", exact: true })).toHaveAttribute("aria-selected", "true");
 });
 
-test("평가 대시보드: 커트라인 표 없음·모의고사 바로가기 · 지망 칸 저장(from) · 충돌 창 · [바뀐 내역] · 학생 이름 링크", async ({ page, request }) => {
+test("평가 › 반 명단: 커트라인 표 없음·모의고사 바로가기 · 지망 칸 저장(from) · 충돌 창 · [바뀐 내역] · 학생 이름 링크", async ({ page, request }) => {
   const got = spy(page);
   await owner(page, `dash/${S.A}`);
-  await expect(page.getByRole("heading", { name: "평가 대시보드" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "평가", exact: true })).toBeVisible();
   const rows = page.locator("table.ev tbody tr");
   const sheet = page.locator("dialog.ev-sheet");
-  await rows.filter({ hasText: "가상가이" }).click();
+  await rows.filter({ hasText: "가상가이" }).locator('[data-act="detail"]').click(); // 학생 상세 = 종합 칸의 [보기](줄 누르기 없음 — 짜임 승인 12-20)
   await expect(sheet.locator(".dh .note")).toContainText("가상가이");
   await expect(sheet.locator(".tbox", { hasText: "영재학교" }).locator("input")).toHaveCount(0);
   await expect(sheet.getByRole("link", { name: "모의고사 설정·종합성적" })).toHaveAttribute("href", /#\/weiz\/mock$/); // 커트라인은 모의고사 설정에서(짜임 글 4-2)
@@ -248,9 +248,9 @@ test("평가 대시보드: 커트라인 표 없음·모의고사 바로가기 ·
   await page.getByRole("button", { name: "바뀐 내역" }).click();
   await expect(page.locator("dialog.drawer tbody")).toContainText("1지망");
   await page.locator("dialog.drawer").getByRole("button", { name: "닫기", exact: true }).click();
-  // 이름 링크는 학생 요약 옆 창(다른 메뉴 표와 같음, #204 검수 6) — 줄 누르기(학생 상세 옆 창)와 따로, 주소 그대로 · 거기서 [학생 화면 열기]
+  // 이름 링크는 학생 요약 옆 창(다른 메뉴 표와 같음, #204 검수 6) — 종합 [보기](학생 상세 옆 창)와 따로, 주소 그대로 · 거기서 [학생 화면 열기]
   const url = page.url();
-  await rows.filter({ hasText: "가상가일" }).getByRole("link", { name: "가상가일" }).click();
+  await rows.filter({ hasText: "가상가일" }).getByRole("link", { name: "가상가일", exact: true }).click();
   await expect(page.getByTestId("stu-sheet")).toBeVisible();
   await expect(page.getByRole("dialog", { name: "학생 상세" })).toHaveCount(0);
   expect(page.url()).toBe(url);
@@ -259,13 +259,13 @@ test("평가 대시보드: 커트라인 표 없음·모의고사 바로가기 ·
 });
 
 // #203 확인 검수: 옆 창이 열린 채 다른 반 학생 주소로 옮기면(즐겨찾기·주소 붙여넣기·뒤로 가기) 닫히는 창이 그 이동을 무르지 않음 — 눌러 연 창·주소로 연 창 둘 다
-test("평가 대시보드 옆 창이 열린 채 다른 반 학생 주소로: 주소는 그대로 그 반 학생 · 그 반 창이 열림(눌러 연 창 · 주소로 연 창)", async ({ page }) => {
+test("평가 › 반 명단 옆 창이 열린 채 다른 반 학생 주소로: 주소는 그대로 그 반 학생 · 그 반 창이 열림(눌러 연 창 · 주소로 연 창)", async ({ page }) => {
   const sheet = page.locator("dialog.ev-sheet"), sub = sheet.locator(".dh .note");
   const toB = `#/weiz/class/${S.term}/dash/${S.B}/${S.stu["가상나일"]}`;
   const atB = new RegExp(`/dash/${S.B}/${S.stu["가상나일"]}$`);
   // 눌러 연 창
   await owner(page, `dash/${S.A}`);
-  await page.locator("table.ev tbody tr").filter({ hasText: "가상가이" }).click();
+  await page.locator("table.ev tbody tr").filter({ hasText: "가상가이" }).locator('[data-act="detail"]').click();
   await expect(sub).toContainText("가상가이");
   await page.evaluate((h) => { location.hash = h; }, toB);
   await expect(sub).toContainText("가상나일");
@@ -374,25 +374,28 @@ test("학생 리포트 출력물 머리: 출력물 로고가 있으면 그림, �
   await page.evaluate(() => dispatchEvent(new Event("afterprint")));
 });
 
-test("집중관리·과목 경보·실전특강 성적표: 고르기는 조건 줄 · 요약 복사는 머리 · 학생 이름 링크 · 그림 문자 없음", async ({ page }) => {
-  await owner(page, "focus/class");
-  await expect(page.getByRole("heading", { name: "집중관리" })).toBeVisible();
-  await expect(page.locator(".cond").getByRole("tab", { name: /리포트 1차 후/ })).toBeVisible();
+test("평가 › 관리 대상(옛 집중관리·과목 경보)·실전특강 성적표: 고르기는 조건 줄 · 요약 복사는 머리 · 학생 이름 링크 · 그림 문자 없음 · 옛 주소", async ({ page }) => {
+  await owner(page, "care/class/all?f=all");
+  await expect(page.getByRole("heading", { name: "평가", exact: true })).toBeVisible();
+  const cond = page.locator(".head .cond");
+  await expect(cond.getByRole("tab", { name: "관리 대상" })).toHaveAttribute("aria-selected", "true");
+  await expect(cond.getByLabel("리포트 차수", { exact: true }).locator("option", { hasText: /1차 리포트 후/ })).toHaveCount(1);
   await expect(page.locator(".content .pickbar")).toHaveCount(0);
-  await expect(page.locator("table.fu").first().getByRole("link").first()).toHaveAttribute("href", /\/class\/[0-9a-f-]{36}$/); // 학생 한 명 화면의 [실전특강] 탭(차례 4-2)
-  await page.getByRole("tab", { name: "교사별" }).click();
-  await expect(page.locator(".cond").getByLabel("교사")).toBeVisible();
+  await expect(page.locator("table.fu").first().locator("a[data-sheet]").first()).toHaveAttribute("href", /\/class\/[0-9a-f-]{36}$/); // 학생 한 명 화면의 [실전특강] 탭(차례 4-2)
+  await expect(cond.getByLabel("반", { exact: true }).locator("option", { hasText: "가반" })).toHaveCount(1);
+  await cond.getByLabel("묶음", { exact: true }).selectOption("teacher");
+  await expect(page).toHaveURL(/\/care\/teacher\/all\?/);
+  await expect(cond.getByLabel("강사", { exact: true })).toBeVisible();
   await expect(page.locator(".content .seg[aria-label='교사']")).toHaveCount(0);
-
-  await page.goto(`/#/weiz/class/${S.term}/alerts/class`);
-  await expect(page.getByRole("heading", { name: "과목 경보" })).toBeVisible();
-  await expect(page.locator(".cond").getByRole("tab", { name: "가반" })).toBeVisible();
-  await expect(page.locator(".head").getByRole("button", { name: "경보 요약 복사" })).toBeVisible();
-  await page.getByRole("tab", { name: "교사별" }).click();
-  await expect(page.locator(".cond").getByLabel("교사")).toBeVisible();
-  await page.getByRole("tab", { name: "전체 현황" }).click();
-  await expect(page.locator(".head").getByRole("button", { name: "전체 요약 복사" })).toBeVisible();
+  await expect(page.locator(".head").getByRole("button", { name: "요약 복사" })).toBeVisible();
   await expect(page.locator(".content")).not.toContainText("🔔");
+
+  // 옛 집중관리 · 과목 경보 주소(즐겨찾기 · 홈 카드)는 관리 대상의 같은 묶음으로
+  await page.goto(`/#/weiz/class/${S.term}/alerts/class`);
+  await expect(page).toHaveURL(/\/care\/class\/all\?f=open$/);
+  await page.goto(`/#/weiz/class/${S.term}/focus/class`);
+  await expect(page).toHaveURL(/\/care\/class\/all\?f=open$/);
+  await expect(page.getByRole("heading", { name: "평가", exact: true })).toBeVisible();
 
   // 옛 실전특강 성적표 주소는 모의고사로 간다(성적표·종합성적은 모의고사 한 곳 — 짜임 글 3절)
   await page.goto(`/#/weiz/class/${S.term}/mock`);
@@ -434,18 +437,18 @@ test("4-A 검수 낮음: 반 0개 → 기준 탭 → 반 추가 → 돌아와도
   await expect(savest(page)).toHaveCount(0);
 });
 
-test("사진: 평가 7화면(1440·1280·390) · 주간 기록 바뀐 내역 옆 창", async ({ page }) => {
+test("사진: 평가 화면(1440·1280·390) · 주간 기록 바뀐 내역 옆 창", async ({ page }) => {
   const dir = process.env.SHOTS_4B;
   test.skip(!dir, "SHOTS_4B 가 없으면 찍지 않는다");
   await owner(page, "status");
   const snap = async (name: string, w: number) => { await page.setViewportSize({ width: w, height: 900 }); await page.waitForTimeout(200); await page.screenshot({ path: `${dir}/${name}_${w}.png`, fullPage: true }); };
   const screens: [string, string, string][] = [
-    ["input", `input/${S.sess[0].alg}/${S.A}`, "주간 기록"], ["status", "status", "주간 기록"], ["dash", `dash/${S.A}`, "평가 대시보드"],
-    ["report", `report/${S.A}/1`, "학생 리포트"], ["focus", "focus/class", "집중관리"], ["alerts", "alerts/class", "과목 경보"]];
+    ["input", `input/${S.sess[0].alg}/${S.A}`, "주간 기록"], ["status", "status", "주간 기록"], ["dash", `dash/${S.A}`, "평가"],
+    ["report", `report/${S.A}/1`, "학생 리포트"], ["care", "care/class/all", "평가"], ["care_t", "care/teacher/all", "평가"]];
   for (const [name, path, heading] of screens) {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/#/weiz/class/${S.term}/${path}`);
-    await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+    await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
     await expect(page.locator(".loading")).toHaveCount(0);
     for (const w of [1440, 1280, 390]) await snap(name, w);
   }

@@ -119,9 +119,9 @@ test("주요 화면을 같은 자료로 캡처", async ({ page }) => {
     const past = page.locator("table.tt tr.past .sj").first();
     expect(await past.evaluate((e) => getComputedStyle(e).color)).toBe(await page.locator("table.tt tr.past td").first().evaluate((e) => getComputedStyle(e).color));
   }
-  await at(page, `${T}/math`, "진도"); await shot(page, "05_진도_수학");
+  await at(page, `${T}/math`, "진도·계획"); await shot(page, "05_진도_수학");
   await at(page, `${T}/input`, "주간 기록"); await shot(page, "07_성적_입력"); // 옛 성적 입력 주소 = 주간 기록
-  await at(page, `${T}/dash`, "평가 대시보드");
+  await at(page, `${T}/dash`, "평가");
   await expect(page.locator(".kpis .kpi")).toHaveCount(5);
   await shot(page, "08_평가_대시보드");
   await at(page, `${T}/roster`, "학생·반편성"); await shot(page, "09_학생_반편성");
@@ -135,7 +135,7 @@ test("주요 화면을 같은 자료로 캡처", async ({ page }) => {
   // 좁은 화면(1366·768): 숫자 칸 제목이 줄바뀌지 않고, 과목 칩은 글자마다 줄바뀌지 않음
   for (const w of [1366, 768]) {
     await page.setViewportSize({ width: w, height: 860 });
-    for (const [path, heading, nm] of [["overview", "수업 현황", "수업_대시보드"], ["dash", "평가 대시보드", "평가_대시보드"], ["detail", "시간표", "시간표_상세"]]) {
+    for (const [path, heading, nm] of [["overview", "수업 현황", "수업_대시보드"], ["dash", "평가", "평가_대시보드"], ["detail", "시간표", "시간표_상세"]]) {
       await at(page, `${T}/${path}`, heading);
       // 숫자 칸 제목: B 의 표식 때문에 줄바뀜이 더 생기지 않음(A 로 바꿔 높이 비교 — 768px 의 긴 제목은 A 에서도 두 줄)
       const kh = () => page.locator(".kpi .k").evaluateAll((ks) => ks.map((k) => Math.round(k.getBoundingClientRect().height)));

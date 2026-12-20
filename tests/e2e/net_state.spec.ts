@@ -197,7 +197,7 @@ test("8초 넘는 누름(저장): [그만두기] 없이 '저장이 끝나는 대
 /** 실전특강 평가 대시보드 학생 상세 옆 창의 1지망 고르기 칸(바꾸면 바로 hopeSave — cell_queue 를 거치지 않는 저장) */
 async function hopeSel(page: Page) {
   await go(page, `#/${N.wsA}/class/${N.term}/dash`);
-  await page.locator("main table.ev tbody tr").first().click(); // 지망 칸은 학생 상세 옆 창 안
+  await page.locator("main table.ev tbody tr").first().locator('[data-act="detail"]').click(); // 지망 칸은 학생 상세 옆 창 안(종합 [보기])
   const sel = page.locator("dialog.ev-sheet select[aria-label='1지망']:not([disabled])").first();
   await expect(sel).toBeVisible({ timeout: 15_000 });
   const vals = await sel.locator("option").evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value).filter(Boolean));

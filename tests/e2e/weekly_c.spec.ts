@@ -113,13 +113,13 @@ test("커트라인·1지망: 모의고사 커트라인 줄을 학교마다 읽�
   await expect(page.getByRole("table", { name: "학기 모의고사 표" }).locator("tbody tr")).toHaveCount(6);
   await expect(page.getByLabel(/커트라인$/)).toHaveCount(0);
   await page.goto(`/#/weiz/class/${S.term}/dash/${S.cls}`);
-  await expect(page.getByRole("heading", { name: "평가 대시보드" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "평가", exact: true })).toBeVisible();
   // 학생 상세 옆 창에서 1지망 고르기 → 뒤 표의 '1지망 판단' 칸·KPI
   const rows = page.locator("table.ev tbody tr");
   const sheet = page.locator("dialog.ev-sheet");
   await expect(rows).toHaveCount(6);
   // 이준호: 최근 3회 평균 약 150 → 서울 안전선 평균 155 보다 5점 모자라 '근접', 인천(140, 6회만)은 안전 → 우리 판단 = 인천(학교 차례에서 첫 안전)
-  await rows.filter({ hasText: "이준호" }).click();
+  await rows.filter({ hasText: "이준호" }).locator('[data-act="detail"]').click();
   await expect(sheet.locator(".dh .note")).toContainText("이준호");
   await expect(sheet.locator(".mini4")).toBeVisible(); // 아래 '없음' 은 옆 창이 열린 뒤 그 창 안에서 잰다(닫힌 채 재면 늘 통과)
   await expect(sheet.getByLabel(/커트라인$/)).toHaveCount(0);
@@ -135,7 +135,7 @@ test("커트라인·1지망: 모의고사 커트라인 줄을 학교마다 읽�
   await shot(page, "32_학생_상세_지원가능");
   await page.keyboard.press("Escape"); // 옆 창이 열린 동안 뒤 표는 누를 수 없다(모달) — 닫고 다른 줄
   await expect(sheet).toHaveCount(0);
-  await rows.filter({ hasText: "강나래" }).click();
+  await rows.filter({ hasText: "강나래" }).locator('[data-act="detail"]').click();
   await expect(sheet.locator(".dh .note")).toContainText("강나래"); // 상세가 바뀐 뒤에 고른다
   await page.getByLabel("1지망").selectOption({ label: "경기과학고" });
   await expect(rows.filter({ hasText: "강나래" }).locator("td").last().locator(".chip")).toHaveText("안전");
@@ -149,14 +149,18 @@ test("커트라인·1지망: 모의고사 커트라인 줄을 학교마다 읽�
   await expect(sheet.locator(".dh .note")).toContainText("강나래");
   await expect(page.getByLabel("1지망")).toHaveValue("경기과학고");
   await page.keyboard.press("Escape");
-  await page.locator("table.ev tbody tr").filter({ hasText: "이준호" }).click();
+  await page.locator("table.ev tbody tr").filter({ hasText: "이준호" }).locator('[data-act="detail"]').click();
   await expect(page.getByLabel("1지망")).toHaveValue("서울과학고");
 });
 
-test("집중관리 반별 표에 1지망 판단 칸", async ({ page }) => {
-  await ownerAt(page, "focus");
-  await expect(page.locator("th", { hasText: "1지망 판단" }).first()).toBeVisible();
-  await shot(page, "33_집중관리_1지망_판단");
+// 옛 집중관리 반별 표의 1지망 판단 칸은 평가 › 반 명단에만 둔다(관리 대상 표는 까닭 · 상태 · 기록 — 짜임 승인 12-20, 일부러 다름)
+test("1지망 판단 칸은 평가 › 반 명단에 있고, 관리 대상 표에는 없음", async ({ page }) => {
+  await ownerAt(page, `dash/${S.cls}`);
+  await expect(page.locator("table.ev th", { hasText: "1지망 판단" })).toBeVisible();
+  await page.goto(`/#/weiz/class/${S.term}/care/class/all?f=all`);
+  await expect(page.locator("table.fu").first()).toBeVisible();
+  await expect(page.locator("table.fu th", { hasText: "1지망" })).toHaveCount(0);
+  await shot(page, "33_관리대상");
 });
 
 test("학생 리포트: 1차·2차, 총평 고치기, 사후관리 한 줄, 인쇄용 3쪽", async ({ page }) => {
@@ -256,9 +260,9 @@ test("성적 보기 권한만(모의고사 권한 없음): 모의고사 바로�
   await loginAs(page, "wc-view@test.kr");
   await expect(page.getByRole("navigation", { name: "메뉴" })).toBeVisible();
   await page.goto(`/#/weiz/class/${S.term}/dash/${S.cls}`);
-  await expect(page.getByRole("heading", { name: "평가 대시보드" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "평가", exact: true })).toBeVisible();
   await expect(page.locator("table.ev tbody tr").first()).toBeVisible();
-  await page.locator("table.ev tbody tr").first().click();
+  await page.locator("table.ev tbody tr").first().locator('[data-act="detail"]').click();
   const sheet = page.locator("dialog.ev-sheet");
   await expect(sheet.locator(".mini4")).toBeVisible(); // '없음' 은 옆 창이 열린 뒤 그 창 안에서 잰다(닫힌 채 재면 늘 통과)
   await expect(sheet.getByLabel("1지망")).toBeDisabled();
@@ -274,7 +278,7 @@ test("입력 권한 선생님: 지망은 고치고 커트라인은 못 고침", 
   await expect(page.getByRole("navigation", { name: "메뉴" })).toBeVisible();
   await page.goto(`/#/weiz/class/${S.term}/dash/${S.cls}`);
   await expect(page.locator("table.ev tbody tr").first()).toBeVisible();
-  await page.locator("table.ev tbody tr").filter({ hasText: "최민서" }).click();
+  await page.locator("table.ev tbody tr").filter({ hasText: "최민서" }).locator('[data-act="detail"]').click();
   const sheet = page.locator("dialog.ev-sheet");
   await expect(sheet.getByLabel("1지망")).toBeEnabled();
   await expect(sheet.getByText("커트라인은 합격 안전선")).toBeVisible();
