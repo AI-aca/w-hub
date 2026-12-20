@@ -27,7 +27,9 @@ async function saveSubjects(app: App, body: Record<string, unknown>): Promise<vo
 
 export function aiSubjectsCard(app: App): TemplateResult {
   void loadReady(app);
-  const r = AIS.ready, wide = wideOf(app), subs = subjectsOf();
+  // 고를 과목 = 과목 표의 과목 + 지금 대상·기본값에 든 과목(과목 표에 아직 없는 '과학' 같은 것도 보이게 — 항목 117 총괄 판정 msg_d25bb3d6a1a7)
+  const r = AIS.ready, wide = wideOf(app);
+  const subs = [...new Set([...subjectsOf().map((s) => s.name), ...(r?.subjects ?? []), ...(r?.base ?? [])])].map((name) => ({ name }));
   const on = (name: string) => !subjectOff(name);
   const flip = (name: string, v: boolean) => {
     const list = subs.filter((s) => (s.name === name ? v : on(s.name))).map((s) => s.name);

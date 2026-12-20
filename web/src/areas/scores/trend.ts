@@ -10,6 +10,7 @@ import { calc, f1, type Num } from "../../shared/core/mock_calc";
 import { href, parseRoute, withQ } from "../../shared/core/route";
 import { errMsg, every, loopAlive } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
+import { qtip } from "../../shared/ui/qtip";
 import type { App } from "../../shell/app";
 import type { Tab } from "../../shell/layout";
 import { type Opt, stuPick } from "./cond";
@@ -80,6 +81,9 @@ export function trendTabs(app: App): { tabs: Tab[]; on: string } {
   return { on: M.mode, tabs: ([["stu", "학생"], ["class", "반"], ["center", "센터"]] as const).map(([m, label]) => ({ key: m, label, href: withQ(href(app.ws, "mock", id, "trend"), { ...qOf(), m: m === "stu" ? "" : m }) })) };
 }
 
+/** 그래프 카드 제목: '환산 점수 점수 추이'처럼 낱말이 겹치지 않게 — 환산 점수 추이 · 환산 석차 추이 · 환산 백분위 추이 · 총점 추이(항목 117 총괄 판정 msg_d25bb3d6a1a7) */
+const chartTitle = (l: string, t: string): string => { const g = l.replace(/ 점수$/, ""); return t === "점수" ? (g === "총점" ? "총점 추이" : `${g} 점수 추이`) : `${g} ${t} 추이`; };
+
 function stuView(data: TExam[]): TemplateResult {
   const { list } = people();
   const sid = (list.find((o) => o.key === M.stu) ?? list[0])?.key ?? "";
@@ -87,10 +91,10 @@ function stuView(data: TExam[]): TemplateResult {
   const labels = rows.map((r) => r.round + "차");
   if (!list.length) return html`<div class="card"><div class="empty">${T.students.length ? "고른 센터·학년에 해당하는 학생이 없습니다. 위 조건 줄에서 [전체 센터]·[전체 학년]을 고르세요." : "이 학년도 시험에 응시한 명부 학생이 없습니다. [성적 입력]에서 + 학생 넣기로 응시자를 넣으세요."}</div></div>`;
   return html`${trendTable(rows)}
-    <p class="note" style="margin:-8px 0 14px">${T.year}학년도 시험 ${data.length}개에서 같은 학생(명부의 한 사람)을 묶어 보여 줍니다. 석차·백분위는 그 시험 전체(전 센터) 기준입니다. 백분위는 석차 ÷ 응시자 수(작을수록 상위)입니다.</p>
+    <div class="mk-tip">${qtip(`${T.year}학년도 시험 ${data.length}개(전체 차수)에서 같은 학생(명부의 한 사람)을 묶어 보여 줍니다. 위 조건 줄의 학년도를 바꾸면 바뀝니다. 석차·백분위는 그 시험 전체(전 센터) 기준입니다. 백분위는 석차 ÷ 응시자 수(작을수록 상위)입니다.`)}</div>
     ${rows.length ? html`<div class="trgrid">${TG.map(([g, l]) => ["점수", "석차", "백분위"].map((t) => {
       const c = trendChart(rows, g, t);
-      return html`<div class="card trc"><div class="trt">${l} ${t} 추이</div><div class="trbox">${lineSvg(labels, c.raw, t === "석차" ? 1 : 0, c.maxY, t !== "점수", c.fmt, lineIdx(g))}</div></div>`; }))}</div>` : nothing}`;
+      return html`<div class="card trc"><div class="trt">${chartTitle(l, t)}</div><div class="trbox">${lineSvg(labels, c.raw, t === "석차" ? 1 : 0, c.maxY, t !== "점수", c.fmt, lineIdx(g))}</div></div>`; }))}</div>` : nothing}`;
 }
 
 /** 반·센터 평균 흐름: 줄 = 차수, 칸 = 무리마다 평균(인원). 맨 앞 칸 = 시험 전체 평균 */
@@ -116,7 +120,7 @@ function groupView(app: App, data: TExam[]): TemplateResult {
       <tr><th rowspan="2">차수</th><th colspan="2" class="grp">전체</th>${groups.map((g) => html`<th colspan="2" class="grp">${g.label}</th>`)}</tr>
       <tr class="r2"><th class="num">${metric[1]} 평균</th><th class="num">인원</th>${groups.map(() => html`<th class="num">${metric[1]} 평균</th><th class="num">인원</th>`)}</tr></thead>
       <tbody>${cells.map((c) => html`<tr><td><b>${c.d.round}차</b></td>${show(c.all)}${c.g.map(show)}</tr>`)}</tbody></table></div>
-    <p class="note" style="margin:calc(var(--sp-4) * -1 + var(--sp-2)) 0 var(--sp-4)">${byClass ? "반 = 지금 실전특강 반 배정(쓰는 중인 과정에서 수강 중)." : "센터 = 그 시험을 볼 때 센터(지금 운영 센터만)."} 평균은 그 ${byClass ? "반" : "센터"} 학생만으로 다시 계산한 평균입니다(성적표 학년 평균과 같은 방법).</p>
+    <div class="mk-tip">${qtip(`${byClass ? "반 = 지금 실전특강 반 배정(쓰는 중인 과정에서 수강 중)." : "센터 = 그 시험을 볼 때 센터(지금 운영 센터만)."} 평균은 그 ${byClass ? "반" : "센터"} 학생만으로 다시 계산한 평균입니다(성적표 학년 평균과 같은 방법). ${T.year}학년도 전체 차수를 함께 봅니다(위 조건 줄의 학년도를 바꾸면 바뀝니다).`)}</div>
     <div class="trgrid">${[{ label: "전체", raw: cells.map((c) => c.all.v) }, ...groups.map((g, n) => ({ label: g.label, raw: cells.map((c) => c.g[n]?.v ?? null) }))].map((x, n) =>
       html`<div class="card trc"><div class="trt">${x.label} ${metric[1]} 평균 추이</div><div class="trbox">${lineSvg(labels, x.raw, 0, top, false, (y) => f1(y), lineIdx(TG[n % TG.length][0]))}</div></div>`)}</div>`}`;
 }
@@ -131,7 +135,6 @@ export function trendMain(app: App): TemplateResult {
     : M.mode === "stu" ? stuView(T.data) : groupView(app, T.data);
   return html`<div class="content mtrend">
     ${body}
-    <p class="note" style="margin:var(--sp-2) 0 0"><b>${year}학년도</b> 전체 차수를 함께 봅니다(위 조건 줄의 학년도를 바꾸면 바뀝니다).</p>
     ${T.fresh ? html`<div class="mk-fresh" role="status">다른 분이 새로 입력한 점수가 있습니다 <button class="btn sm" @click=${() => load(app, year, true)}>다시 불러오기</button></div>` : nothing}
   </div>`;
 }

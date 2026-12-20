@@ -20,6 +20,7 @@ import { listMain, statsMain, statsPaperBtn, statsPrimary } from "./stats";
 import { settingsMain, settingsSave, staleSettings } from "./settings";
 import { analysisHelp } from "./help";
 import { failHere } from "../../shared/ui/net";
+import { qtip } from "../../shared/ui/qtip";
 import { aiCard } from "./ai_view";
 import { openAiStart } from "./ai_start";
 import { AIS, findRun, inReview, loadReady, subjectOff } from "./ai_state";
@@ -91,14 +92,16 @@ function main(app: App, tab: string, cond: TemplateResult): TemplateResult {
   const hd = head({
     title: PAPER_SCREENS.find((t) => t.key === tab)?.label ?? "기출 분석",
     cond,
-    chips: tab === "input" && isPicked && !E.loading && !E.err ? html`<span class="chip">${savedCount}문항</span>` : undefined,
+    chips: tab === "input" && isPicked && !E.loading && !E.err ? html`<span class="chip">${savedCount}문항</span>`
+      // 내신 설정: 어느 센터에 들어가는지 안내는 본문 위가 아니라 제목 옆 [설명](항목 117 총괄 판정 msg_d25bb3d6a1a7)
+      : tab === "settings" && adm && A.boot!.centers.length > 1 && app.ws !== "yonsei" ? qtip(`과목·가져오기·학원 표시 이름은 제목 옆에서 고른 센터(${centerName()})에 들어갑니다. 선택 목록은 모든 센터 공통입니다.`) : undefined,
     save: tab === "input" && isPicked ? paperSave(app) : tab === "settings" && adm ? settingsSave(app) : undefined,
     // 문항 입력의 주된 일 = [시험지로 AI 분석](짜임 글 Zj4Wq8Rt2Kp6Ym3 4 — 승인 msg_cf40a2eaba08)
     primary: tab === "stats" ? statsPrimary(app) : tab === "report" && isPicked ? reportPrimary(app) : inputOk && ed ? aiButton(app) : undefined,
     actions: html`${tab === "stats" && A.subject ? statsPaperBtn(app) : nothing}${tab === "report" && isPicked ? reportActions(app) : nothing}${toStats}${inputActions}<button class="btn" @click=${analysisHelp}>사용법 안내</button>${inputLog}`,
   });
   const body = (t: TemplateResult) => html`${hd}<div class="content ana">${t}</div>`;
-  if (tab === "settings") return body(adm ? html`${A.boot!.centers.length > 1 && app.ws !== "yonsei" ? html`<p class="note" style="margin:0 0 12px">과목·가져오기·학원 표시 이름은 조건 줄에서 고른 센터(${centerName()})에 들어갑니다. 선택 목록은 모든 센터 공통입니다.</p>` : nothing}${settingsMain(app)}`
+  if (tab === "settings") return body(adm ? settingsMain(app)
     : html`<div class="card"><div class="empty">내신 설정은 관리 권한이 있는 분만 쓸 수 있습니다.</div></div>`);
   if (!A.subject) return body(guide(app));
   if (tab === "stats") return body(statsMain(app));

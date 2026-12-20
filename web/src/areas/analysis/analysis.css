@@ -128,8 +128,10 @@
 .rs-comment .by{text-align:right;margin-top:var(--sp-2);font-size:var(--fs-s);color:var(--muted)}
 .rs-comment{box-shadow:inset 3px 0 0 var(--accent)}
 .rs-q{width:100%;border-collapse:collapse;table-layout:fixed}
-.rs-q th{font-size:var(--fs-s);color:var(--muted);font-weight:600;text-align:left;padding:var(--sp-2) var(--sp-3);white-space:nowrap;border-bottom:1px solid var(--line);background:var(--th-plain)}
-.rs-q td{padding:var(--sp-2) var(--sp-3);border-bottom:1px solid var(--line2);font-size:var(--fs-m);vertical-align:middle;text-align:left}
+.rs-q th{font-size:var(--fs-s);color:var(--muted);font-weight:600;text-align:center;padding:var(--sp-2) var(--sp-3);white-space:nowrap;border-bottom:1px solid var(--line);background:var(--th-plain)}
+.rs-q td{padding:var(--sp-2) var(--sp-3);border-bottom:1px solid var(--line2);font-size:var(--fs-m);vertical-align:middle;text-align:center}
+/* 짧은 칸(번호·난이도·형태·유형·출처)은 머리·칸 가운데, 길게 쓰는 글 칸(단원·세부 내용)만 머리·칸 왼쪽(항목 117 총괄 판정 msg_d25bb3d6a1a7) */
+.rs-q th.l,.rs-q td.u{text-align:left}
 .rs-q tr:hover td{background:var(--brand-tint)}
 .rs-q td.no{font-weight:700;width:1%;white-space:nowrap;text-align:center}
 .rs-q th.no{text-align:center}
@@ -155,6 +157,7 @@
 .an-up .err{color:var(--bad);font-weight:700}
 .an-filters{display:flex;gap:var(--sp-2);flex-wrap:wrap;align-items:flex-end;margin-bottom:var(--sp-3)}
 .an-filters label{display:flex;flex-direction:column;gap:var(--sp-1);font-size:var(--fs-s);color:var(--ink2)}
+.an-filters label.chk{flex-direction:row;align-items:center;gap:var(--sp-dense)} /* 체크 칸 이름은 칸 옆(항목 117 총괄 판정 msg_d25bb3d6a1a7 — 아래 줄로 떨어지던 것) */
 .an-filters select{height:var(--ctl);min-width:110px;border:1px solid var(--input-line);border-radius:var(--r-m);padding:0 var(--sp-2);background:var(--panel);font-size:var(--fs-m);color:var(--ink)}
 .set-stack{display:flex;flex-direction:column;gap:var(--sp-3)}
 .an-scores{margin-top:var(--sp-3)}

@@ -256,15 +256,15 @@ test("내신 설정: AI 지시문 카드 — 목록·새 버전 저장, 1440·39
   await page.goto(`/#/weiz/naesin/qsettings?c=${S.cid}`);
   const t = page.getByRole("table", { name: "AI 지시문 목록" });
   await expect(t.locator("tbody tr")).toHaveCount(6);
-  await expect(t.locator("tbody tr").filter({ hasText: "④ 총평" })).toContainText("1판");
-  await t.locator("tbody tr").filter({ hasText: "④ 총평" }).getByRole("button", { name: "고치기" }).click();
+  await expect(t.locator("tbody tr").filter({ hasText: "4. 총평" })).toContainText("1판"); // 동그라미 숫자는 '4.' 꼴(항목 117)
+  await t.locator("tbody tr").filter({ hasText: "4. 총평" }).getByRole("button", { name: "고치기" }).click();
   const dlg = page.locator("dialog[open]");
   await dlg.getByLabel("지시문 글").fill("<<EX_SUMMARY>> 가상 총평 지시문 2판");
   await fits(page);
   await shot(page, "ai_07_지시문_1440");
   await dlg.getByRole("button", { name: "저장" }).click();
   await expect(page.getByText("저장했습니다(2판).")).toBeVisible();
-  await expect(t.locator("tbody tr").filter({ hasText: "④ 총평" })).toContainText("2판");
+  await expect(t.locator("tbody tr").filter({ hasText: "4. 총평" })).toContainText("2판");
   await page.setViewportSize({ width: 390, height: 844 });
   await noOverflow(page);
   await shot(page, "ai_08_지시문_390");

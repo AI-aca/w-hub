@@ -19,8 +19,15 @@ table.t.mkr td,table.t.mkr th,table.t.mk-tr td,table.t.mk-tr th{white-space:nowr
 table.t.mkr td.sum{background:var(--brand-tint)}
 table.t.mkr tr.past td{color:var(--mute);background:var(--neutral-soft)}
 table.t.mk-tr .big{font-weight:700}
+/* 성적 추이 표: 머리가 두 줄(묶음 칸)이라 공용 물 채우기(shell/table_fit.ts)가 칸 수를 못 맞춰 남는 폭이 끝 칸 하나에 몰렸다.
+   1400 이상에서는 표 폭에 칸을 고르게 편다(항목 117 총괄 판정 msg_d25bb3d6a1a7). 칸 양옆 여백은 8px — 13칸에서 글자가 잘리지 않게 */
+@media (min-width:1400px){
+  .mtrend table.t.mk-tr{width:100%;table-layout:fixed}
+  .mtrend table.t.mk-tr :is(th,td){padding-left:var(--sp-2);padding-right:var(--sp-2)}
+}
 table.t .empty{text-align:center;white-space:normal}
 /* 모의고사 설정 표(칸마다 자동 저장) */
+.mk-danger{display:flex;justify-content:flex-end;margin-top:var(--sp-3)} /* [시험 삭제]: 본문 맨 아래 오른쪽(내신 문항 입력 .an-danger 와 같은 자리) */
 .mk-set .mk-setbox{max-height:420px;overflow:auto}
 .mk-set table.g{width:100%}
 .mk-set table.g td.inp{width:auto}

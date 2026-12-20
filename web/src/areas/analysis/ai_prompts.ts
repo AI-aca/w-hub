@@ -15,6 +15,8 @@ interface Ver { version: number; at: string; by: string; note: string; chars: nu
 interface Prompt { key: string; label: string; addon?: string; version: number; content: string; at: string | null; by: string; versions: Ver[] }
 const P = { ws: "", list: null as Prompt[] | null, err: "", busy: false, text: "", restore: 0 };
 let dlg: DialogHandle | null = null;
+/** 지시문 이름의 동그라미 숫자(서버 이름 ① ~ ⑨)는 '1.' 꼴로 보인다 — 입시 쪽과 같게(항목 117 총괄 판정 msg_d25bb3d6a1a7) */
+const nameOf = (label: string): string => label.replace(/[①-⑨]/g, (c) => `${c.charCodeAt(0) - 0x245f}.`);
 
 async function load(app: App): Promise<void> {
   try { P.list = (await api<{ prompts: Prompt[] }>("anaAiPrompts", {})).prompts; P.err = ""; } catch (e) { P.err = errMsg(e); }
@@ -24,7 +26,7 @@ export const stalePrompts = (): void => { P.ws = ""; };
 
 function open(app: App, p: Prompt, wide: boolean): void {
   P.text = p.content; P.restore = 0;
-  dlg = openDialog(`AI 지시문 · ${p.label}`, () => {
+  dlg = openDialog(`AI 지시문 · ${nameOf(p.label)}`, () => {
     const cur = P.list?.find((x) => x.key === p.key) ?? p;
     return html`<div class="db">
       <p class="note">지금 버전 ${cur.version || "없음"}${cur.at ? ` · ${ymdhm(cur.at)} · ${cur.by}` : ""} · 저장하면 새 버전이 되고, 다음 분석부터 씁니다.</p>
@@ -60,12 +62,12 @@ export function promptsCard(app: App): TemplateResult {
   void loadReady(app);
   const wide = !accessOf(app, "analysis")?.center_ids;
   const ready = AIS.ready;
-  const st = (b: { msg: string } | null | undefined) => (b === undefined ? "…" : b ? b.msg : "준비됨");
+  // 과목 형식마다 막힘(지시문 없음 등)은 아래 표의 '없음'과 같은 말이라 되풀이하지 않는다 — 키·모델만 제목 옆 작은 표시(항목 117 총괄 판정 msg_d25bb3d6a1a7)
+  const key = !ready ? html`<span class="chip">AI 키·모델 …</span>` : ready.basic?.code === "ai_off" ? html`<span class="chip warn">AI 키·모델 없음</span>` : html`<span class="chip ok">AI 키·모델 있음</span>`;
   return card("AI 지시문(시험지로 AI 분석)", html`
-    <p class="note" style="margin:0 0 8px">AI 키·모델: ${ready ? (ready.basic?.code === "ai_off" ? "없음" : "있음") : "…"} · 수학·과학(단원·난이도형): ${st(ready?.basic)} · 영어(출처·유형형): ${st(ready?.english)}</p>
     ${P.err ? html`<p class="ai-warn" role="alert">${P.err}</p>` : nothing}
     <div class="tbox"><table class="t" aria-label="AI 지시문 목록"><thead><tr><th>지시문</th><th>지금 버전</th><th>고친 날</th><th>고친 분</th><th>${wide ? "고치기" : "보기"}</th></tr></thead>
-      <tbody>${(P.list ?? []).map((p) => html`<tr><td>${p.label}</td><td>${p.version ? `${p.version}판` : "없음"}</td><td>${p.at ? ymdhm(p.at) : ""}</td><td>${p.by}</td>
+      <tbody>${(P.list ?? []).map((p) => html`<tr><td>${nameOf(p.label)}</td><td>${p.version ? `${p.version}판` : "없음"}</td><td>${p.at ? ymdhm(p.at) : ""}</td><td>${p.by}</td>
         <td>${wide ? html`<button class="btn sm" @click=${() => open(app, p, wide)}>고치기</button>` : html`<button class="lnk" @click=${() => open(app, p, wide)}>보기</button>`}</td></tr>`)}</tbody></table></div>`,
-  "작업공간마다 · 저장하면 새 버전");
+  html`작업공간마다 · 저장하면 새 버전 ${key}`);
 }

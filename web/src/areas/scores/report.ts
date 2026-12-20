@@ -13,7 +13,8 @@ import { printPapers } from "../../shared/ui/paper";
 import { can, type App } from "../../shell/app";
 import { mockHref, type Opt, stuPick } from "./cond";
 import { calcOf, labelOf, M, qOf, type Sheet, shown, stuKey, toCalc, visible } from "./state";
-import { avgBar, fitPages, reportPages } from "./report_view";
+import { avgBar, avgNote, fitPages, reportPages } from "./report_view";
+import { qtip } from "../../shared/ui/qtip";
 import { nameLink } from "./results";
 import { pdfName, RP, saveImages, savePdf, whoOf, zipAll } from "./report_export";
 import "./report.css";
@@ -124,10 +125,9 @@ export function reportMain(app: App, s: Sheet): TemplateResult {
   const allOn = list.length > 0 && picked.length === list.length;
   const toggle = (key: string, on: boolean) => { if (on) L.pick.add(key); else L.pick.delete(key); app.redraw(); };
   const conv = k.cols.conv;
-  // 표 위 안내는 390 에서 세 줄 이하로: 백분위 뜻(석차 ÷ 응시자 수)은 [사용 안내] › 모의고사 사용법 글 '종합성적·순위별 정리'에 있다
+  // 표 위 안내는 고르기 줄의 [설명] 하나에. 백분위 뜻(석차 ÷ 응시자 수)은 [사용 안내] › 모의고사 사용법 글 '종합성적·순위별 정리'에 있다
   return html`<div class="content">
-    ${avgBar(ex, k, cur.i, { mode: RP.mode, sel: RP.sel }, onPick)}
-    <p class="note no-print" style="margin:0 0 8px">석차·백분위·평균은 이 시험 응시자 전체(전 센터) 기준입니다. 성적표 칸의 [보기]로 성적표를 엽니다.</p>
+    <div class="mk-avgrow">${avgBar(ex, k, cur.i, { mode: RP.mode, sel: RP.sel }, onPick)}${qtip(html`${[...avgNote(ex, k, cur.i, { mode: RP.mode, sel: RP.sel }), "석차·백분위·평균은 이 시험 응시자 전체(전 센터) 기준입니다. 성적표 칸의 [보기]로 성적표를 엽니다."].map((t) => html`<span class="mk-note">${t}</span>`)}`)}</div>
     <div class="card"><div class="tbox"><table class="t mk-rp-list" aria-label="성적표 학생 목록">
       <thead><tr><th class="c" style="width:36px"><input type="checkbox" aria-label="모두 고르기" .checked=${allOn} @change=${(e: Event) => { const on = (e.target as HTMLInputElement).checked; for (const p of list) toggle(p.key, on); }}></th>
         <th>학생</th><th>센터</th><th>학년</th><th class="num">환산 총점</th><th class="num">환산 백분위</th><th class="num">종합 점수</th><th>성적표</th></tr></thead>
