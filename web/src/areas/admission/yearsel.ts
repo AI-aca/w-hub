@@ -38,8 +38,9 @@ export function yearSel(app: App): TemplateResult {
       </select>`;
 }
 /** 한 학년도만 보는 화면(작업공간 B 모의면접 일정 · 공통과제)의 조건 줄: 목록 화면과 같은 자리에 같은 학년도 고르기(총괄 msg_4e09e65cf885 4).
- *  '관리 중 전체'를 고르면 가장 최근 학년도를 본다는 글을 옆에 */
+ *  '관리 중 전체'를 고르면 가장 최근 학년도를 본다는 글을 옆에.
+ *  옆 글이 없을 때는 고르기를 앞 칸(first)이 아닌 본문으로 — 앞 칸의 오른쪽 가름 줄이 뒤에 아무것도 없이 상자 끝에 홀로 남던 것(총괄 msg_cdcceec10c69 2) */
 export function oneYearCond(app: App): TemplateResult {
-  return condBar(app, { summary: `${oneYear()}학년도 입시`, first: cf(yearSel(app), "학년도"),
-    body: L.year ? undefined : html`<span class="note" data-testid="one-year">${oneYearText()}</span>` });
+  const y = cf(yearSel(app), "학년도"), summary = `${oneYear()}학년도 입시`;
+  return condBar(app, L.year ? { summary, body: y } : { summary, first: y, body: html`<span class="note" data-testid="one-year">${oneYearText()}</span>` });
 }
