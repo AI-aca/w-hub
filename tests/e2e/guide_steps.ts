@@ -1128,7 +1128,7 @@ export const TASKS: Task[] = [
       await expect(p.locator(".card[data-org=staff]")).toContainText("가상 강사", LOAD); await rest(p, 600);
     },
     "a-org-4": async (p) => {
-      await click(p, p.locator(".card[data-org=school] a.item").filter({ hasText: new RegExp(`^${NS.m1}`) }));
+      await click(p, p.locator(".card[data-org=school]").getByRole("button", { name: `${NS.m1} 고치기`, exact: true })); // 명부 표 [고치기](항목 117 짜임 글 27)
       await point(p, dlg(p).getByRole("checkbox")); await rest(p, 600);
       await click(p, dlg(p).getByRole("button", { name: ui("a-org-4"), exact: true }));
       await expect(p.locator("dialog[open]")).toHaveCount(0);

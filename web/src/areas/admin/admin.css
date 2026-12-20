@@ -1,8 +1,7 @@
 /* 관리 화면 전용(공용 app.css 는 건드리지 않는다). 단위는 px 만, 색은 app.css 토큰 var(--…) 만 */
 
-/* 센터·학교·강사: 넓은 화면 3열, 767px 아래는 1열(좁은 화면에서 칸이 좁아 이름이 꺾이지 않게) */
+/* 센터·학교·강사: 넓은 화면 3열, 767px 아래는 1열(좁은 화면에서 칸이 좁아 이름이 꺾이지 않게). 카드마다 명부 표(항목 117 짜임 글 27) */
 .org-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp-3);align-items:start;align-content:start} /* 남는 높이를 줄 사이에 나눠 벌어지지 않게 */
-.org-list{padding:var(--sp-1) var(--sp-2)}
 .org-empty{padding:var(--sp-2)}
 @media (max-width:767px){
   .org-grid{grid-template-columns:minmax(0,1fr)}
