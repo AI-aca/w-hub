@@ -53,7 +53,7 @@ export function mockCond(app: App, o: { tab: string; id: number; centers?: strin
   const pickYear = (y: number) => { M.year = y; const f = list.filter((x) => x.school_year === y).sort((a, b) => b.round - a.round)[0]; goExam(f ? f.id : 0); app.redraw(); };
   const centers = [...new Set([...(o.centers ?? []), ...(M.center ? [M.center] : [])])].sort((a, b) => a.localeCompare(b, "ko"));
   const grade = M.grade === "none" ? "학년 미입력" : M.grade;
-  const yearSel = cf(html`<select class="sel" aria-label="학년도" @change=${(e: Event) => pickYear(Number((e.target as HTMLSelectElement).value))}>
+  const yearSel = cf(html`<select class="sel fit" aria-label="학년도" @change=${(e: Event) => pickYear(Number((e.target as HTMLSelectElement).value))}>
       ${years.map((y) => html`<option value=${String(y)} ?selected=${y === M.year}>${y}학년도 (총 ${list.filter((e) => e.school_year === y).length}회)</option>`)}</select>`);
   // 시험 고르기 = 첫째 조건(좁은 화면에서도 접지 않음, 덧붙임 9-10). 모의고사 설정에서는 이 칸이 화면의 첫 칸(9-2)
   const lead = !trend && mine.length ? cf(html`<select class="sel mk-exam" aria-label="시험" @change=${(e: Event) => goExam((e.target as HTMLSelectElement).value)}>

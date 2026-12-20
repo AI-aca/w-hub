@@ -81,7 +81,8 @@
   .cond .qchips{margin:0}
   /* 찾기 칸이 없는 거름 줄: 좁히기 고르기 칸들이 남는 폭을 똑같이 나눠 받는다(칸마다 상한 304px — 총괄 판정 102516 1, 접은 내신 조건 줄 오른쪽 13% 빔). 바탕 폭은 96px(늘 때는 남는 폭을 받으므로 보이는 폭은 같다) — 리눅스 글꼴에서 1440 내신 조건 줄이 두 줄로 꺾이던 것(CI run 50592182493 uiux)
      첫째 조건(lead)의 고르기 칸(모의고사 시험 등)은 글자 폭대로(상한 304px) — 고정 폭이면 시험 이름이 잘림(총괄 판정 msg_c8f2979bc43b) */
-  .cond .cond-lead select.sel{width:auto;max-width:calc(var(--sp-7) * 6 + var(--sp-2) * 2)}
+  /* 글자가 152px 를 넘는 고르기(모의고사 학년도 '2026학년도 (총 1회)')는 .fit — 글자 폭대로(상한 304px). 고정 폭이면 잘림(항목 117 사진 192130) */
+  .cond .cond-lead select.sel,.cond select.sel.fit{width:auto;max-width:calc(var(--sp-7) * 6 + var(--sp-2) * 2)}
   .cond:not(:has(input.sel)) :is(.cond-f>.cf:has(>select.sel),.cond-first,.cond-first>.cf){flex:1 1 auto}
   .cond:not(:has(input.sel)) :is(.cond-f>.cf,.cond-first .cf)>select.sel{flex:1 1 auto;width:calc(var(--sp-7) * 2);max-width:calc(var(--sp-7) * 6 + var(--sp-2) * 2)}
 }
