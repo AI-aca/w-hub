@@ -194,7 +194,7 @@ test("반편성: 한국어 칸 이름 · 학생 상세 링크 · 칸 길 저장 
   await expect(page.locator("dialog.drawer tbody")).toContainText("가상학생가");
 });
 
-test("설정: 고친 칸만 setupCell · 평가 기준은 묶음 충돌(409) 때 묻기 · 학기 모의고사 잇기 · 만점은 칸 저장", async ({ page, request }) => {
+test("설정: 고친 칸만 setupCell · 평가 기준은 묶음 충돌(409) 때 묻기 · 학기 모의고사 잇기 · 만점 칸 없음", async ({ page, request }) => {
   const got = spy(page);
   await owner(page, "setup");
   const card = page.locator(".card", { has: page.getByRole("heading", { name: "반", exact: true }) });
@@ -222,16 +222,10 @@ test("설정: 고친 칸만 setupCell · 평가 기준은 묶음 충돌(409) 때
   expect(got.find((b) => b.action === "termMockSave")).toMatchObject({ assessment_id: S.mockA });
   await expect(tmTable.locator("tbody tr")).toHaveCount(1);
   await expect(tmTable).toContainText("1회");
-  const mx = page.getByLabel("2026-03-07 대수 만점");
-  const mxRes = page.waitForResponse((r) => (r.request().postDataJSON() as J | null)?.action === "mockMaxSave");
-  await mx.fill("40");
-  await mx.blur();
-  await mxRes;
-  await expect(savest(page)).toHaveText("저장됨");
-  expect(got.find((b) => b.action === "mockMaxSave")).toMatchObject({ max_score: "40", from: null });
+  // 회차별 만점 · 과목별 기본 만점 칸은 화면에 없다(총괄 결정 12-21 — 어느 셈에도 쓰이지 않음)
+  await expect(page.locator("main input[aria-label$=' 만점']")).toHaveCount(0);
   await page.reload();
   await expect(tmTable.locator("tbody tr")).toHaveCount(1);
-  await expect(page.getByLabel("2026-03-07 대수 만점")).toHaveValue("40");
   // 평가 기준 묶음: 연 뒤에 다른 분이 바꿈 → 409 → 묻고 바뀐 기준 불러오기
   const now = (await call(request, "rulesGet", { course_id: S.course })).rules;
   // 항목 가중치 합은 100 이어야 저장됨(rulesSave) — 테스트를 바꾼 만큼 모의(API)·과제(화면)에서 빼고 더해 합 100 을 지킨다
@@ -245,7 +239,7 @@ test("설정: 고친 칸만 setupCell · 평가 기준은 묶음 충돌(409) 때
   await ask.getByRole("button", { name: "바뀐 기준 불러오기" }).click();
   await expect(w).toHaveValue("33");
   await page.getByRole("button", { name: "바뀐 내역" }).click();
-  await expect(page.locator("dialog.drawer tbody")).toContainText("만점");
+  await expect(page.locator("dialog.drawer tbody")).toContainText("평가·경보 기준");
 });
 
 test("설정: 768·390·360px 에서 반 목록 이름이 두 줄로 꺾이지 않고 화면도 옆으로 밀리지 않음", async ({ page }) => {

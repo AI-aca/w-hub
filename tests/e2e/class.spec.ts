@@ -220,14 +220,7 @@ test("평가: 모의 회차 지정 → 성적 입력(칸마다 저장) → 입�
   await dlg(page).getByRole("button", { name: "저장" }).click();
   await expect(page.locator("table.tt tbody tr").first()).toContainText("모의고사");
 
-  // 만점은 평가 설정에서(원장), 회차 × 과목
-  await side(page).getByRole("link", { name: "실전특강 설정" }).click();
-  await page.getByRole("tab", { name: "평가·경보 기준" }).click();
-  const mx = page.getByLabel("2026-08-22 대수 만점");
-  await expect(mx).toHaveAttribute("placeholder", "미정");
-  await mx.fill("50");
-  await mx.blur();
-  await expect(page.locator(".hsave .savest")).toHaveText("저장됨"); // 만점 칸은 칸 저장(공용 저장 표시)
+  // (회차별 만점 칸은 화면에서 뺐다 — 총괄 결정 12-21, 어느 셈에도 쓰이지 않음. 시험 만점은 모의고사에서)
 
   // 주간 기록(옛 성적 입력 · 입력 현황 — 짜임 1절): 그 회차·반 칸은 옛 주소(input/<회차>/<반>)로도 열린다. 칸마다 바로 저장
   const db0 = testDb();
@@ -291,13 +284,11 @@ test("평가: 모의 회차 지정 → 성적 입력(칸마다 저장) → 입�
   await expect(page.getByRole("button", { name: "저장", exact: true })).toBeDisabled();
   await page.getByLabel("모의고사", { exact: true }).fill("30"); // 모의 35 → 30, 합 100
   await expect(why).toHaveCount(0);
-  await page.getByLabel("대수 기본 만점").fill("40");
   await page.getByRole("button", { name: "저장", exact: true }).click();
   await expect(page.locator(".toast", { hasText: "저장했습니다" }).first()).toBeVisible();
   await page.reload();
   await expect(page.locator("label", { hasText: "위클리테스트" }).locator("input")).toHaveValue("30");
   await expect(page.getByLabel("모의고사", { exact: true })).toHaveValue("30");
-  await expect(page.getByLabel("대수 기본 만점")).toHaveValue("40");
   await shot(page, "18_평가_설정");
 
   // 선생님(성적·실전특강 입력만): 수업 메뉴 안에서 평가 화면만 보임
