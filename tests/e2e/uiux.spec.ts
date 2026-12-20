@@ -241,7 +241,7 @@ async function pick(page: Page, area: "naesin" | "analysis"): Promise<boolean> {
   await openCond(page);
   const cond = page.locator(".cond");
   if (!(await cond.getByRole("group", { name: "시험", exact: true }).count())) return false;
-  const center = cond.getByLabel("센터", { exact: true });
+  const center = page.getByRole("combobox", { name: "센터", exact: true }); // 센터 고르기는 머리 제목 옆(항목 117 공용 틀) — 조건 줄 밖
   if (await center.count()) await center.selectOption({ label: "송도" });
   await settle(page);
   if (area === "analysis") {
