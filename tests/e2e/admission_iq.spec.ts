@@ -193,7 +193,7 @@ test("예상질문 탭(열람): 질문 목록 · 면접 질문·출제 의도·�
   await expect(d.locator("textarea")).toHaveJSProperty("readOnly", true);
   await list.locator(".iq-item").nth(1).click();
   await expect(d).toContainText("학생이 아직 답을 쓰지 않았습니다");
-  for (const b of [/만들기/, /질문과 답 지우기/]) await expect(page.getByRole("button", { name: b })).toHaveCount(0);
+  for (const b of [/만들기/, /질문과 답 삭제/]) await expect(page.getByRole("button", { name: b })).toHaveCount(0);
   await expect(page.locator(".btn.pri"), "열람은 주 단추 없음").toHaveCount(0);
   await expect(page.locator(".head")).toContainText("지원학교 가상질문과고");
   await expect(page.getByText("첨삭"), "첨삭이 없으면 열람에게는 첨삭 칩·미리 보기·첨삭 메모 상자가 보이지 않음").toHaveCount(0);
@@ -224,7 +224,7 @@ test("만들기: 학생 답이 있는 묶음은 원장만 [다시 만들기](관
   await expect(page.locator(".btn.pri")).toHaveCount(1);
   await expect(page.locator(".head").getByRole("button", { name: "인쇄·PDF" })).toBeVisible();
   await expect(page.locator(".head .btn.bad")).toHaveCount(0);
-  await expect(page.locator(".iq-made [data-act=iq-reset]")).toHaveText("자소서 질문과 답 지우기");
+  await expect(page.locator(".iq-made [data-act=iq-reset]")).toHaveText("자소서 질문과 답 삭제");
   await expect(page.getByTestId("iq-made")).toContainText("만듦");
   // 고른 질문의 칸 이름에 그림 글자 없음(총괄 (나))
   await expect(page.getByLabel("고른 질문").locator(".iq-sec > b")).toHaveText(["면접 질문", "출제 의도", "꼬리 질문", "학생 답"]);
@@ -271,19 +271,19 @@ test("진행 보기: 만드는 중 작업이 있으면 안내·단추 꺼짐 · 
   await expect(page.getByRole("button", { name: "만들기", exact: true })).toBeEnabled();
 });
 
-test("질문과 답 지우기: 답이 있으면 관리는 까닭만(원장만 — 서버도 막음) · 원장은 지울 질문·답 개수를 보이는 확인 창 → 지움 → 미생성 · 목록도 미생성", async ({ page, browser }) => {
+test("질문과 답 삭제: 답이 있으면 관리는 까닭만(원장만 — 서버도 막음) · 원장은 지울 질문·답 개수를 보이는 확인 창 → 지움 → 미생성 · 목록도 미생성", async ({ page, browser }) => {
   const pa = await browser.newPage();
   await open(pa, "iq-ad@test.kr", iqUrl());
-  await expect(pa.locator("[data-act=iq-reset-blocked]")).toHaveText("답변이 있어 지울 수 없음(원장만)");
-  await expect(pa.getByRole("button", { name: /질문과 답 지우기/ })).toHaveCount(0);
+  await expect(pa.locator("[data-act=iq-reset-blocked]")).toHaveText("답변이 있어 삭제할 수 없음(원장만)");
+  await expect(pa.getByRole("button", { name: /질문과 답 삭제/ })).toHaveCount(0);
   await pa.close();
   await open(page, "owner@test.kr", iqUrl());
-  await page.getByRole("button", { name: "자소서 질문과 답 지우기" }).click();
-  const d = dlg(page, "자소서 질문과 답 지우기");
-  await expect(d).toContainText("질문 3개 · 학생 답 1개가 지워집니다");
+  await page.getByRole("button", { name: "자소서 질문과 답 삭제" }).click();
+  const d = dlg(page, "자소서 질문과 답 삭제");
+  await expect(d).toContainText("질문 3개 · 학생 답 1개가 삭제됩니다");
   await shot(page, "06_초기화_확인창", false);
-  await d.getByRole("button", { name: "지우기" }).click();
-  await expect(page.locator("#toasts")).toContainText("자소서 질문 3개와 학생 답 1개를 지웠습니다");
+  await d.getByRole("button", { name: "삭제" }).click();
+  await expect(page.locator("#toasts")).toContainText("자소서 질문 3개와 학생 답 1개를 삭제했습니다");
   await expect(page.getByText("아직 만든 자소서 기반 예상질문이 없습니다")).toBeVisible();
   expect((await db`select count(*)::int as n from admission.interview_answers where track_id = ${S.tA}`)[0].n).toBe(0);
   await page.locator(".head .crumb").getByRole("link", { name: "면접" }).click(); // 경로 = 지금 입시 메뉴(누르면 그 목록, 항목 117)

@@ -282,7 +282,7 @@ export async function resetIq(tx: Tx, ctx: EssayCtx, by: string, kind: IqKind, b
   await tx`select pg_advisory_xact_lock(hashtext(${`adm-iq|${ctx.track_id}`}))`;
   const [has] = await tx`select questions_json as q from admission.interviews where track_id = ${ctx.track_id} and kind = ${kind} and basis = ${basis}`;
   const answered = has ? await iqAnswered(tx, ctx.track_id, kind, basis, has.q) : 0;
-  if (answered && !owner) fail(`학생 답변이 ${answered}개 있어 ${ko} 예상질문을 지울 수 없습니다(지우면 학생 답도 함께 지워집니다). 원장만 지울 수 있습니다.`, 403, "has_answers");
+  if (answered && !owner) fail(`학생 답변이 ${answered}개 있어 ${ko} 예상질문을 삭제할 수 없습니다(삭제하면 학생 답도 함께 삭제됩니다). 원장만 삭제할 수 있습니다.`, 403, "has_answers");
   await keepSet(tx, ctx.track_id, kind, basis, "reset", by); // 지우기 전 질문을 남김(답 지우기는 그대로, 총괄 msg_d224a6557dcf)
   const [set] = await tx`delete from admission.interviews where track_id = ${ctx.track_id} and kind = ${kind} and basis = ${basis} returning questions_json as q`;
   if (!set) fail(`지울 ${ko} 예상질문이 없습니다. 새로 불러온 뒤 확인하세요.`, 404, "not_found");

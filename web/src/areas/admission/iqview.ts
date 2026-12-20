@@ -1,6 +1,6 @@
 // 입시 › 학생 한 명 › [예상질문] 탭(원본 과학고 사이트 '예상 면접 질문 연습' 창의 선생님 보기 = 답변 확인). 6-10.
 //   머리: 학생·학년도·학교·지원학교 칩 + 주 단추 (관리) [만들기/다시 만들기] + [인쇄·PDF]. 본문 위: [자소서 기반 | 생기부 기반] 고르기
-//   맨 아래 만든 날 줄 옆: (관리) [○○ 질문과 답 지우기] — 지울 질문 수 · 답 수를 적은 확인 창. 답이 있는 묶음은 원장만(서버 resetIq · 다시 만들기와 같은 규칙, 항목 170)
+//   맨 아래 만든 날 줄 옆: (관리) [○○ 질문과 답 삭제] — 지울 질문 수 · 답 수를 적은 확인 창. 답이 있는 묶음은 원장만(서버 resetIq · 다시 만들기와 같은 규칙, 항목 170)
 //   안내 띠는 까닭이 있을 때 한 줄만(만드는 중 > 끝낸 학생 > 지원학교 미정 > 준비 까닭 > AI) · 긴 안내 문장 · 그림 글자 없음(총괄 msg_6193d5f6fc2e)
 //   첨삭(6-14, 문서 65 — iqannot.ts): 질문 목록에 '첨삭 n' 칩, 질문 목록 아래 '첨삭 메모 n' 상자, 학생 답 칸에서 문장을 골라 색·메모 달기·색칠 미리 보기
 //   왼쪽: 질문 목록(제목 = 원본과 같은 '📝 Q번호. [대분류 - 중분류] 소제목', 답을 썼으면 '답 있음')
@@ -111,13 +111,13 @@ function makeBtn(app: App, k: IqKind): TemplateResult | undefined {
 }
 function resetBtn(app: App, k: IqKind): TemplateResult | typeof nothing {
   if (!can(app, "admission", "admin") || !setOf(k)) return nothing;
-  // 학생 답이 있는 묶음은 원장만 지운다 — 다른 계정은 단추 대신 까닭 한 줄(서버 resetIq 도 막음, 다시 만들기와 같은 규칙)
-  if (answered(k) && accessOf(app, "admission")?.role !== "owner") return html`<span class="note" data-act="iq-reset-blocked">답변이 있어 지울 수 없음(원장만)</span>`;
+  // 학생 답이 있는 묶음은 원장만 삭제한다 — 다른 계정은 단추 대신 까닭 한 줄(서버 resetIq 도 막음, 다시 만들기와 같은 규칙)
+  if (answered(k) && accessOf(app, "admission")?.role !== "owner") return html`<span class="note" data-act="iq-reset-blocked">답변이 있어 삭제할 수 없음(원장만)</span>`;
   const key = jobKey(k, bOf(k));
-  return html`<button class="btn bad" data-act="iq-reset" ?disabled=${!!Q.busy || !!Q.jobs[key] || !open()} @click=${() => reset(app, k)}>${Q.busy === `reset-${key}` ? "지우는 중…" : resetKo(k)}</button>`;
+  return html`<button class="btn bad" data-act="iq-reset" ?disabled=${!!Q.busy || !!Q.jobs[key] || !open()} @click=${() => reset(app, k)}>${Q.busy === `reset-${key}` ? "삭제 중…" : resetKo(k)}</button>`;
 }
-/** 지우기 단추 · 확인 창 이름 = 하는 일 그대로(질문과 그 질문에 쓴 학생 답이 함께 지워짐) */
-export const resetKo = (k: IqKind): string => `${setKo(k)} 질문과 답 지우기`;
+/** 지우기 단추 · 확인 창 이름 = 하는 일 그대로(질문과 그 질문에 쓴 학생 답이 함께 삭제됨) */
+export const resetKo = (k: IqKind): string => `${setKo(k)} 질문과 답 삭제`;
 
 /** AI 키 없음 · 이 종류의 지시문 없음(서버 응답 ai_ready · missing) → 공용 까닭 줄(ailock.ts — 이 화면의 꼴을 공용으로 올림) */
 function iqBlock(k: IqKind): AiBlock | null {

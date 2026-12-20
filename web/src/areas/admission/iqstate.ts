@@ -150,11 +150,11 @@ export async function reset(app: App, kind: IqKind): Promise<void> {
   const d = Q.data!, b = bOf(kind), s = setOf(kind, b), ko = setKo(kind, b);
   if (!s) return;
   const titles = new Set(s.questions.map((q) => q.title)), n = (d.answers ?? []).filter((a) => a.kind === kind && (a.basis ?? "") === b && titles.has(a.title)).length;
-  if (!(await ask(`${ko} 질문과 답 지우기`, `질문 ${s.questions.length}개 · 학생 답 ${n}개가 지워집니다. 되돌릴 수 없고, 다시 만들기 전까지 '미생성'으로 보입니다.`, "지우기")) || Q.busy) return;
+  if (!(await ask(`${ko} 질문과 답 삭제`, `질문 ${s.questions.length}개 · 학생 답 ${n}개가 삭제됩니다. 되돌릴 수 없고, 다시 만들기 전까지 '미생성'으로 보입니다.`, "삭제")) || Q.busy) return;
   Q.busy = `reset-${jobKey(kind, b)}`; app.redraw();
   try {
     const r = await api<{ deleted: { questions: number; answers: number } }>("admIqReset", { track_id: d.track_id, kind, ...(split(kind) ? { basis: b } : {}) });
-    toast(`${ko} 질문 ${r.deleted.questions}개와 학생 답 ${r.deleted.answers}개를 지웠습니다.`, "ok");
+    toast(`${ko} 질문 ${r.deleted.questions}개와 학생 답 ${r.deleted.answers}개를 삭제했습니다.`, "ok");
     Q.sel = "";
     await load(app, d.track_id);
   } catch (e) { toast(errMsg(e), "bad"); } finally { Q.busy = ""; app.redraw(); }

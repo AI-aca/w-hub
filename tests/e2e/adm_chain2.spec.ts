@@ -181,7 +181,7 @@ test("4. 열람 계정: 첨삭·AI·만들기 단추가 없고, 서버에 직접
   await page.goto(iqUrl());
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
   await expect(page.getByText("가상 AI 면접 질문 1").first(), "질문은 읽을 수 있음").toBeVisible();
-  for (const b of [/만들기/, /질문과 답 지우기/]) await expect(page.getByRole("button", { name: b })).toHaveCount(0);
+  for (const b of [/만들기/, /질문과 답 삭제/]) await expect(page.getByRole("button", { name: b })).toHaveCount(0);
   await shot(page, "4_열람_예상질문");
   const vw = String(S.vw);
   for (const [action, body] of [

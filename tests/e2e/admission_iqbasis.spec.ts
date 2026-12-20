@@ -105,7 +105,7 @@ test("두 묶음(열람): 기준 고르기 → 한 번에 한 묶음만 · 답�
   await expect(page.getByLabel("질문 목록")).not.toContainText("옛 과학고 하나");
   await expect(page.getByLabel("고른 질문")).toContainText("가상 영재 답");
   await expect(tabs.getByRole("tab", { name: /영재학교용/ })).toHaveAttribute("title", "영재학교용 = 2학년 2학기까지 생기부로 만든 예상질문");
-  await expect(page.getByRole("button", { name: /질문과 답 지우기/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /질문과 답 삭제/ })).toHaveCount(0);
   await clean(page, "두 묶음 열람");
   await shot(page, "01_두묶음_영재학교용_1440");
   await page.setViewportSize({ width: 390, height: 844 });
@@ -142,9 +142,9 @@ test("관리: 만들 기준 고르기 · 그 기준 생기부가 없으면 무�
   await page.goto(iqUrl("D"));
   await kindTab(page, /생기부 기반/).click();
   await basisTabs(page).getByRole("tab", { name: /영재학교용/ }).click();
-  await expect(page.getByRole("button", { name: "생기부(영재학교용) 질문과 답 지우기" })).toBeVisible();
-  await page.getByRole("button", { name: "생기부(영재학교용) 질문과 답 지우기" }).click();
-  const d = page.getByRole("dialog", { name: "생기부(영재학교용) 질문과 답 지우기" });
+  await expect(page.getByRole("button", { name: "생기부(영재학교용) 질문과 답 삭제" })).toBeVisible();
+  await page.getByRole("button", { name: "생기부(영재학교용) 질문과 답 삭제" }).click();
+  const d = page.getByRole("dialog", { name: "생기부(영재학교용) 질문과 답 삭제" });
   await expect(d).toContainText("질문 3개 · 학생 답 1개");
   await d.getByRole("button", { name: "취소" }).click();
 });
