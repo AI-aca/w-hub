@@ -448,10 +448,12 @@ test("두 학교 지원 학생(학생 링크): 영재학교 먼저 최종 제출
   await expect(ta).toHaveAttribute("readonly", "");
   await page.getByRole("button", { name: "← 닫기" }).click();
   const card = page.getByLabel("내 자기소개서");
-  await expect(card.locator("dd").nth(5)).toContainText("과학고 최종제출");
-  await expect(card.locator("dd").nth(5)).toContainText("영재학교 최종제출");
-  await expect(card.locator("dd").nth(6)).toContainText("과학고");
-  await expect(card.locator("dd").nth(6)).toContainText("영재학교");
+  // 칸은 이름(dt)으로 찾음 — 학생 링크 첫 화면에서 학년도 · 학생명 줄을 뺀 뒤(항목 170 A11 · db285280) 차례 번호가 바뀌어 옛 화면 기준이던 것
+  const kv = (k: string) => card.locator(`dt:text-is("${k}") + dd`);
+  await expect(kv("최종여부")).toContainText("과학고 최종제출");
+  await expect(kv("최종여부")).toContainText("영재학교 최종제출");
+  await expect(kv("글자수 현황")).toContainText("과학고");
+  await expect(kv("글자수 현황")).toContainText("영재학교");
   await clean(page, "두 학교 제출 뒤 첫 화면");
   await shot(page, "16_두학교_둘다_제출_첫화면");
   await narrow("16_두학교_둘다_제출_첫화면_390");
