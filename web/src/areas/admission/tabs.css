@@ -3,12 +3,6 @@
 /* 입시 목록 표(합격·링크 보기는 칸이 많다): 공용 표 상자는 1100px 이하에서만 옆으로 밀리므로, 1101~1400px 에서 표가 카드 밖으로 나가지 않게
    이 카드의 표 상자만 그 너비까지 옆으로 밀리게 한다(6-A — 예전 카드 전체 overflow:auto 를 표 상자 하나로 좁힘) */
 @media screen and (max-width:1399px){.adm-list>.tbox{overflow-x:auto;max-width:100%}}
-/* 생기부 진단 목록(두 작업공간, 칸 11개): 1440 에서 표가 상자 밖으로 나가지 않게(총괄 msg_3dcd53f77672 — 칸을 합치거나 빼지 않음)
-   - 칸 머리 글은 띄어쓰기에서 두 줄로 꺾일 수 있다(반영 학기 · 점수 (목표 310) · 내신 관문 · 생기부 올리기 · 진단 결과표 · 생기부 원본). 넓으면 한 줄 그대로
-   - '생기부 분석만' 칩은 이름 아래 줄. 남는 넘침(A 1440 · 목록 펼침 약 70px)은 공용 틀 다음 PR(넘칠 때 칸 여백 16px)로 풀림 */
-/*   공용 표의 한 줄 규칙(frame.css main table.t … :is(th,td) nowrap)보다 앞서야 해서 선택자가 길다 */
-main .lst .adm-list.adm-diag table.t:not(.rp-t) thead th{white-space:normal}
-.adm-diag table.t td .chip.under{display:block;width:fit-content;margin-top:var(--sp-hair)}
 @media (max-width:767px){
   .kpis:is(.k5,.k6):is([aria-label="진단 현황"],[aria-label="합격 현황"],[aria-label="자소서 현황"],[aria-label="예상질문 현황"]){grid-template-columns:repeat(2,minmax(0,1fr))}
 }
