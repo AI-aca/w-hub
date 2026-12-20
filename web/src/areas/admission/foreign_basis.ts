@@ -102,13 +102,11 @@ export function foPart(app: App, id: string): StuPart {
     actions: hideBtn(app, id), // 보조 단추: 생기부 목록에서만 숨기기 ↔ 다시 보이기(B 도 생기부 목록·홈이 숨긴 줄을 뺌 — PR #195 검수 10)
     primary: admin ? html`<button class="btn pri" ?disabled=${B.busy || !B.form} @click=${() => save(app, id)}>${B.busy ? "저장 중…" : "점수 저장"}</button>` : undefined,
     body: html`
-    <div class="callout al-in" role="note"><span>160점 = <b>3학년 1학기까지</b> 영어 4학기 성취도 − 출결 감점. 빈 학기 채우기·동점자 순서는 사용 안내에 있습니다.</span></div>
     ${B.err ? html`<div class="card"><div class="empty" role="alert">${B.err}<div style="margin-top:12px"><button class="btn pri" @click=${() => { B.err = ""; void load(app, id, B.pick); app.redraw(); }}>다시 시도</button></div></div></div>`
       : !B.data ? html`<div class="loading" role="status" aria-live="polite">${label(s)} · 생기부 진단 불러오는 중…</div>` : html`
       <div class="card" style="margin-bottom:12px" aria-label="지금 점수"><div class="cb">
-        <h2 style="margin:0;font-size:14px">${cur ? html`생기부 점수 <b>${B.data.list.find((x) => x.id === cur.id)?.text ?? cur.total}</b>` : "아직 점수 기록이 없습니다"}</h2>
-        <div class="note" style="margin-top:4px">${cur ? html`${dt(ymdhm(cur.created_at))} 기록 · 괄호 안은 동점자 순서 앞 4칸(3학년 2학기 국어·사회, 3학년 1학기 국어·사회), 기록이 없으면 '미정'`
-          : admin ? "아래 점수 넣기에 성적을 넣고 [점수 저장]을 누르세요." : "관리 권한이 있는 선생님이 점수를 넣거나 진단하면 여기에 점수 근거가 나옵니다."}</div></div></div>
+        <h2 style="margin:0;font-size:14px">${cur ? html`생기부 점수 <b>${B.data.list.find((x) => x.id === cur.id)?.text ?? cur.total}</b>` : "아직 점수 기록이 없습니다"}
+          <span class="note" style="font-weight:400"> · 160점 만점 · 3학년 1학기까지${cur ? html` · ${dt(ymdhm(cur.created_at))} 기록` : nothing}</span></h2></div></div>
       ${cur?.missing_terms ? missingNote() : nothing}
       ${foRecordCard(app, id)}
       ${cur ? cardsView(cur.cards, B.data.admin === true) : nothing}
@@ -138,17 +136,17 @@ function missingNote(): TemplateResult {
 
 /** 종합 총평 읽기 칸(열람 이상). 글자로만 넣는다(HTML 로 풀지 않음) · 줄바꿈 그대로 · 긴 낱말도 칸 안에서 꺾음 */
 function reportCard(text: string): TemplateResult {
-  return html`<div class="card" style="margin-bottom:12px" aria-label="종합 총평"><div class="ch"><h3>종합 총평</h3><span class="note">점수를 넣을 때 남긴 사정관 총평입니다(AI 진단이면 AI 가 씀). 점수에는 들어가지 않습니다.</span></div>
+  return html`<div class="card" style="margin-bottom:12px" aria-label="종합 총평"><div class="ch"><h3>종합 총평</h3></div>
     <div class="cb"><div style="white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;font-size:13.5px">${text}</div></div></div>`;
 }
 
 function histCard(app: App, id: string): TemplateResult {
   const list = B.data!.list, on = B.data!.basis?.id;
   if (!list.length) return html`${nothing}`;
-  return html`<div class="card" style="margin-bottom:12px" aria-label="점수 이력"><div class="ch"><h3>점수 이력</h3><span class="note">줄을 누르면 그 때의 점수 근거를 봅니다.</span></div>
-    <div class="tbox"><table class="t"><thead><tr><th>일시</th><th>점수</th><th>넣은 사람</th></tr></thead><tbody>
-      ${list.map((h) => html`<tr class="click ${h.id === on ? "on" : ""}" aria-selected=${h.id === on} @click=${() => load(app, id, h.id)}>
-        <td>${dtcell(h.created_at)}</td><td><b style=${h.alert ? "color:var(--bad)" : ""}><span style="white-space:nowrap">${h.text}</span></b></td><td>${h.by_name || html`<span class="note">이름 없음</span>`}${h.ai ? html` <span class="chip info">AI 진단</span>` : nothing}${h.missing_terms ? html` <span class="chip warn">빠진 학기 있음</span>` : nothing}</td></tr>`)}
+  return html`<div class="card" style="margin-bottom:12px" aria-label="점수 이력"><div class="ch"><h3>점수 이력</h3></div>
+    <div class="tbox rec-t"><table class="t"><thead><tr><th>일시</th><th>점수</th><th>넣은 사람</th></tr></thead><tbody>
+      ${list.map((h) => html`<tr class=${h.id === on ? "on" : ""}>
+        <td><button class="lnk" data-act="fo-hist" aria-pressed=${h.id === on ? "true" : "false"} aria-label=${`${ymdhm(h.created_at)} 점수 근거 보기`} @click=${() => load(app, id, h.id)}>${dtcell(h.created_at)}</button></td><td><b style=${h.alert ? "color:var(--bad)" : ""}><span style="white-space:nowrap">${h.text}</span></b></td><td>${h.by_name || html`<span class="note">이름 없음</span>`}${h.ai ? html` <span class="chip info">AI 진단</span>` : nothing}${h.missing_terms ? html` <span class="chip warn">빠진 학기 있음</span>` : nothing}</td></tr>`)}
     </tbody></table></div></div>`;
 }
 
@@ -157,7 +155,7 @@ function formCard(app: App, id: string): TemplateResult {
   const gsel = (k: string, sem: string, ko: string) => html`<select class="sel" style="width:76px" aria-label=${`${ko} ${sem}`} .value=${live(f.g[k][sem] ?? "")}
     @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; if (v) f.g[k][sem] = v; else delete f.g[k][sem]; touch(); }}>
     ${["", "A", "B", "C", "D", "E"].map((v) => html`<option value=${v} ?selected=${(f.g[k][sem] ?? "") === v}>${v || "없음"}</option>`)}</select>`;
-  return html`<div class="card" aria-label="점수 넣기"><div class="ch"><h3>점수 넣기</h3><span class="note">관리 권한만 보입니다. 저장하면 서버가 점수를 다시 계산해 새 이력으로 남깁니다.</span></div><div class="cb">
+  return html`<div class="card" aria-label="점수 넣기"><div class="ch"><h3>점수 넣기</h3></div><div class="cb">
     ${B.fresh ? html`<div class="callout al-in" role="status" style="margin-bottom:10px"><span>새 AI 진단 결과가 있습니다. 칸에는 고치던 값이 그대로 있습니다. [불러오기]를 누르면 고치던 값 대신 새 결과로 바뀝니다.</span>
       <button class="btn sm" @click=${() => { B.form = null; void load(app, id); }}>불러오기</button></div>` : nothing}
     <div class="tbox"><table class="t"><thead><tr><th>과목</th>${SEMS.map((s) => html`<th>${s}</th>`)}</tr></thead><tbody>

@@ -198,9 +198,11 @@ test("3학년 1학기까지 진단: 진단 결과표(학부모용·교사용)에
   await expect(page.getByRole("dialog")).toHaveCount(0);
   const hist = page.getByLabel("진단 이력");
   await expect(hist).toContainText("3-1까지");
+  // 결과표 칸 = 글 링크 하나(항목 170) → 창 맨 위 탭으로 종류를 고름
   for (const [m, name] of [["parent", "학부모용"], ["teacher", "교사용"]]) {
-    await hist.getByRole("link", { name }).first().click();
+    await hist.getByRole("link", { name: "결과표 보기" }).first().click();
     const rep = page.getByRole("dialog", { name: "진단 결과표" }); // 학생 화면 쪽은 큰 겹침(항목 117 뼈대 9절 6번)
+    if (m !== "parent") await rep.getByRole("tab", { name }).click();
     await expect(rep).toContainText("반영 학기 3-1까지");
     await expect(rep).toContainText("남은 학기 없음");
     await expect(rep).toContainText("3학년 1학기까지 반영");
@@ -211,12 +213,14 @@ test("3학년 1학기까지 진단: 진단 결과표(학부모용·교사용)에
     await page.goBack(); // 뒤로 가기 = 겹침 닫기
     await expect(rep).toHaveCount(0);
   }
-  await hist.getByRole("link", { name: "점수 근거" }).first().click();
-  await expect(page.getByRole("dialog", { name: "점수 근거" })).toBeVisible();
-  await expect(page.getByLabel("진단 요약")).toContainText("반영 학기 3-1까지");
-  await expect(page.locator(".bs-card")).toHaveCount(30);
-  await expect(page.getByLabel("AI 종합 평가 리포트")).toContainText("가상 종합 의견");
-  await expect(page.getByLabel("AI 종합 평가 리포트")).toContainText("3학년 1학기까지 반영한 내신");
+  await hist.getByRole("link", { name: "결과표 보기" }).first().click();
+  await page.getByRole("dialog", { name: "진단 결과표" }).getByRole("tab", { name: "점수 근거" }).click();
+  const bz = page.getByRole("dialog", { name: "점수 근거" }); // 뒤 학생 화면의 결과 요약과 섞이지 않게 창 안만
+  await expect(bz).toBeVisible();
+  await expect(bz.getByLabel("진단 요약")).toContainText("반영 학기 3-1까지");
+  await expect(bz.locator(".bs-card")).toHaveCount(30);
+  await expect(bz.getByLabel("AI 종합 평가 리포트")).toContainText("가상 종합 의견");
+  await expect(bz.getByLabel("AI 종합 평가 리포트")).toContainText("3학년 1학기까지 반영한 내신");
   await expect(page.getByRole("status").filter({ hasText: "강점·약점" })).toBeVisible();
   await clean(page, "점수 근거(3-1까지)");
   await shot(page, "08_채점근거_3-1까지_1440");

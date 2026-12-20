@@ -199,6 +199,10 @@ test("학생 한 명([생기부] 탭): 올린 생기부·진단 이력(직전 �
   await expect(sum).toContainText("반영 과목 6개");
   await expect(page.getByRole("button", { name: "다시 진단" }).first()).toBeVisible();
   await expect(page.getByRole("button", { name: "바꾼 글자 보기" }).first()).toBeVisible();
+  // 표 칸 이름(항목 170): 칸마다 한 종류 · 이름 없는 칸 없음
+  await expect(page.getByLabel("올린 생기부").locator("thead th")).toHaveText(["올린 날", "반영 학기", "파일", "올린 사람", "바꾼 글자", "진단", "파일 관리"]);
+  await expect(page.getByLabel("진단 이력").locator("thead th")).toHaveText(["진단일", "반영 학기", "점수", "변화", "내신 관문", "조언", "진단한 사람", "결과표", "숨기기"]);
+  await expect(page.getByLabel("진단 이력").getByRole("link", { name: "결과표 보기" })).toHaveCount(2);
   await expect(page.getByLabel("올린 생기부")).toContainText("입시관리");
   await expect(page.getByLabel("진단 이력")).toContainText("입시관리");
   await expect(page.locator(".content"), "올린 사람·진단한 사람은 이름만(이메일 안 보임)").not.toContainText("@test.kr");
@@ -206,8 +210,9 @@ test("학생 한 명([생기부] 탭): 올린 생기부·진단 이력(직전 �
   await shot(page, "03_학생_원장");
   await page.getByLabel("결과 요약").scrollIntoViewIfNeeded();
   await shot(page, "04_학생_결과요약");
-  // 이력 줄을 누르면 그 진단의 요약
-  await hist.nth(1).click();
+  // 진단일 글 링크를 누르면 그 진단의 요약(항목 170 — 예전의 줄 누르기를 드러냄)
+  await hist.nth(1).getByRole("button", { name: /진단 요약 보기$/ }).click();
+  await expect(hist.nth(1).getByRole("button", { name: /진단 요약 보기$/ })).toHaveAttribute("aria-pressed", "true");
   await expect(sum).toContainText(`${S.totalA} / 400점`);
 });
 
@@ -388,7 +393,12 @@ test("숨기기(관리): 진단 숨기기 → 확인 창이 '지금 진단'이 �
   await expect(page.locator(".toast").last()).toContainText("다시 보이게 했습니다.");
   await expect(hist.locator("tbody tr")).toHaveCount(nD);
   // 원본 PDF 숨기기 → 목록에서 빠지고 진단은 남음
-  await files.locator("tbody tr").first().getByRole("button", { name: /이 파일 숨기기$/ }).click();
+  // 드문 일(글자로 다시 바꾸기 · 숨기기)은 [관리] 창 안(항목 170)
+  await files.locator("tbody tr").first().getByRole("button", { name: /파일 관리$/ }).click();
+  const fm = page.getByRole("dialog", { name: "파일 관리" });
+  await expect(fm.getByRole("button", { name: "글자로 다시 바꾸기" }), "이미 글자로 바꾼 파일").toBeDisabled();
+  await expect(fm).toContainText("이미 글자로 바꾼 파일입니다.");
+  await fm.getByRole("button", { name: "이 파일 숨기기" }).click();
   const fa = page.getByRole("dialog", { name: "이 파일 숨기기" });
   await expect(fa).toContainText("이 파일로 만든 진단");
   await shot(page, "q6_03_원본숨기기_확인");

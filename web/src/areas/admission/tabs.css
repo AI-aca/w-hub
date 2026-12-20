@@ -21,3 +21,6 @@
 .adm-more b{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;border-radius:var(--r-pill);background:var(--brand);color:var(--on-brand);font-size:var(--fs-xs)}
 /* 입시 목록 조건 줄 검색 칸: 거름 칸이 많은 목록(작업공간 B)에서 칩이 같은 줄로 올라와 검색 칸이 글자도 안 보이게 줄지 않게(넘치면 칩이 다음 줄로) */
 .cond .cond-f>.cf:has(>input.adm-q){min-width:200px}
+/* 학생 한 명 생기부 탭의 표(recfiles.ts 올린 생기부 · 진단 이력 · B 점수 이력): 표 안 글 링크 단추는 누르는 곳 24px, 파일 이름 · 날짜 링크는 꺾여도 됨(틀이 표 칸을 글 폭으로 줄여 1440 에서 진단 이력이 카드 밖으로 밀리지 않게 — 날짜·시각 두 줄) */
+.rec-t button.lnk{min-height:24px;white-space:normal}
+.rec-t td[data-wrap] button.lnk{text-align:left}
