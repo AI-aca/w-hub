@@ -13,6 +13,8 @@
 .ps-ph{display:flex;align-items:center;gap:var(--sp-2);margin-bottom:var(--sp-1);font-size:var(--fs-m)}
 .ps-ta{width:100%;box-sizing:border-box;font:inherit;font-size:var(--fs-m);line-height:1.7;padding:var(--sp-2);border:1px solid var(--input-line);border-radius:var(--r-m);background:var(--panel);color:var(--ink)}
 .ps-ta[readonly]{background:var(--neutral-soft)}
+/* 글자 수 한도가 있는 자소서 글 칸(선생님 편집창 · 학생 링크 편집): 처음 높이 6줄, 그 뒤로는 글에 맞춰 늘어남(grow) — 총괄 msg_da32c6d43ecb */
+.ps-ta.ps-body{min-height:calc(var(--fs-m) * 1.7 * 6 + var(--sp-2) * 2 + 2px)}
 .ps-cnt{font-size:var(--fs-s);color:var(--mute);font-variant-numeric:tabular-nums}
 .ps-cnt.over{color:var(--bad);font-weight:700}
 /* 자소서 목록: 과학고·영재학교 둘 다 지원한 학생은 상태·글자수 현황을 학교마다 한 줄(항목 116) */

@@ -116,6 +116,8 @@ test("편집창(입력): 문항·세부 문항·글자 수 · 저장(확인 창)
   await open(page, "es-ed@test.kr", edUrl());
   const ta = page.getByRole("textbox", { name: "자소서 글" });
   await expect(ta).toHaveValue(TXT);
+  // 글자 수 한도가 있는 자소서 글 칸은 처음 높이 6줄(글이 짧아도 — 총괄 msg_da32c6d43ecb), 그 뒤로는 글에 맞춰 늘어남
+  expect(await ta.evaluate((el) => el.offsetHeight / parseFloat(getComputedStyle(el).lineHeight))).toBeGreaterThanOrEqual(6);
   await expect(page.locator(".ps-cnt").last()).toHaveText(`전체 ${TXT.length}자 / 100자`);
   await ta.fill(ED);
   // 저장하지 않은 고침은 띠 대신 머리 저장 표시(항목 170) — 저장 단추가 켜짐
