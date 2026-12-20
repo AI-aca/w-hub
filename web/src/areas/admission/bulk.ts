@@ -127,7 +127,7 @@ function upCard(app: App): TemplateResult {
       <label class="fld"><span>반영 학기(생기부가 어디까지 쓰였나요) *</span>
         <select aria-label="반영 학기" ?disabled=${run} .value=${B.stage} @change=${(e: Event) => { B.stage = (e.target as HTMLSelectElement).value as Stage; flow.redraw(); }}>
           <option value="">고르세요</option>${STAGES_A.map((k) => html`<option value=${k} ?selected=${B.stage === k}>${STAGE_KO[k]} (${TERM_UP[k]})</option>`)}</select>
-        <span class="note" style="font-size:12px;margin-top:4px">학기가 같은 파일끼리만 한 번에 올립니다. 진행 중에는 창을 닫지 마세요.</span></label>
+        <span class="note" style="font-size:var(--fs-s);margin-top:4px">학기가 같은 파일끼리만 한 번에 올립니다. 진행 중에는 창을 닫지 마세요.</span></label>
       <div class="fld"><span>생기부 PDF (여러 개 고르기)</span>
         <div>${filePick({ name: "생기부 PDF 여러 개", accept: "application/pdf,.pdf", multiple: true, disabled: run, label: "PDF 고르기", hint: "18MB까지", onFiles: build })}</div></div>
     </div>
@@ -143,7 +143,7 @@ function upCard(app: App): TemplateResult {
           <td><select class="sel" style="width:auto;max-width:320px" aria-label=${`${i + 1}번째 파일의 학생`} ?disabled=${!ready} .value=${it.sid} @change=${(e: Event) => { it.sid = (e.target as HTMLSelectElement).value; flow.redraw(); }}>
             <option value="">— 고르지 않음(건너뜀) —</option>${B.students.map((x) => html`<option value=${x.id} ?selected=${x.id === it.sid}>${x.shown} (${sch(x.school) || "학교 없음"}·${x.center})</option>`)}</select></td>
           <td style="white-space:nowrap">${ready ? nothing : sb(m[0], m[1], m[2])}</td><td style="white-space:nowrap">${ready ? "" : fmtDur(elapsed(it))}</td>
-          <td data-wrap style=${`text-align:left;font-size:13px;color:${dp ? "var(--bad)" : "var(--mute)"}`}>${note}</td>
+          <td data-wrap style=${`text-align:left;font-size:var(--fs-s);color:${dp ? "var(--bad)" : "var(--mute)"}`}>${note}</td>
           <td style="white-space:nowrap">${it.state === "mis" ? html`<button class="btn sm" @click=${() => { it.state = "done"; it.msg = DIAG_WAIT; G.loaded = false; flow.redraw(); }}>맞음, 그대로 사용</button>` : "-"}</td></tr>`;
       })}</tbody></table></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px">
@@ -250,7 +250,7 @@ function diagCard(app: App): TemplateResult {
           <td style="white-space:nowrap"><b>${label(i)}</b></td><td style="white-space:nowrap">${sch(i.school_name) || "-"}</td><td style="white-space:nowrap">${TERM_UP[i.stage] ?? ""}</td>
           <td data-wrap style="text-align:left;max-width:240px;overflow-wrap:anywhere">${i.file_name}</td><td class="note" style="white-space:nowrap">${ymd(i.uploaded_at)}</td>
           <td style="white-space:nowrap">${m ? sb(m[0], m[1], s?.state === "run" ? s.step : undefined) : sb("wait", "대기")}</td><td style="white-space:nowrap">${fmtDur(elapsed(s))}</td>
-          <td style="font-size:13px;white-space:nowrap;text-align:left">${s?.did ? html`<a href=${admHref(app.ws, i.student_id, "report", String(s.did), "parent")}>결과 열기</a>` : s?.msg ?? ""}</td></tr>`;
+          <td style="font-size:var(--fs-s);white-space:nowrap;text-align:left">${s?.did ? html`<a href=${admHref(app.ws, i.student_id, "report", String(s.did), "parent")}>결과 열기</a>` : s?.msg ?? ""}</td></tr>`;
       }) : html`<tr><td colspan="9" class="note" style="padding:16px">진단할 생기부가 없습니다. 위 1.에서 올리기·글자로 바꾸기가 끝난 학생이 여기에 나타납니다. (이미 진단된 학생을 다시 진단하려면 학생 화면의 [다시 진단])</td></tr>`}</tbody></table></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px">
       <button class=${upFocus() ? "btn" : "btn pri"} ?disabled=${!selN || run || !!diagBlock()} @click=${async () => { if (await ask("일괄 진단", `선택한 ${selN}명을 진단합니다. 시작할까요?`)) void diagStart(); }}>선택한 ${selN}명 진단</button>

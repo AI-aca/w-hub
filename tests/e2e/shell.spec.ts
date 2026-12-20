@@ -42,14 +42,12 @@ test("원장: 홈 · 작업공간 전환", async ({ page }) => {
   await expect(page.locator(".ws-switch")).toBeVisible();
   await expect(menu(page)).toContainText("학생");
   await expect(menu(page)).toContainText("관리");
-  await expect(page.locator(".kpi", { hasText: "승인 대기 계정" })).toContainText("1개");
-  // 홈 = homeData 세 묶음(화면_기준 1-9): 숫자 카드(최대 4개, 차례는 서버) · 지금 바로 할 일 · 이어서 하기. 옛 '내 업무' 권한 표는 없음
-  await expect(page.locator(".home .kpis .kpi").first()).toBeVisible();
-  expect(await page.locator(".home .kpis .kpi").count(), "숫자 카드 최대 4개").toBeLessThanOrEqual(4);
-  // 카드 차례 = 갈 곳 메뉴의 위 띠 차례(menu.ts — 관리는 맨 뒤, 12-16 차례 고침). 서버가 고른 카드는 그대로
-  await expect(page.locator(".home .kpi").last()).toContainText("승인 대기 계정");
-  await expect(page.locator(".card", { hasText: "지금 바로 할 일" })).toBeVisible();
-  await expect(page.locator(".card", { hasText: "이어서 하기" })).toBeVisible();
+  // 홈 = homeData(항목 117 공용 틀): 맨 위 '진행' 판 줄 · 지금 바로 할 일(묶음 머리의 수) · 이어서 하기. 옛 숫자 카드(.kpi)와 '내 업무' 권한 표는 없음
+  await expect(page.locator(".ht-g[data-key=pending] .ht-n")).toHaveText("1개");
+  await expect(page.getByRole("region", { name: "진행" })).toBeVisible();
+  await expect(page.locator(".home .kpi")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "지금 바로 할 일" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "이어서 하기" })).toBeVisible();
   await expect(page.locator(".main")).not.toContainText("내 업무");
   await expect(page.locator(".main table")).toHaveCount(0);
   // 영역 표시 이름(migration 0011): 주말반 → 실전특강. 꺼진 입시·미완성 표현은 보이지 않는다(화면_기준 1-6)
@@ -79,7 +77,7 @@ test("원장: 한 선생님에게 학생(소라)·내신·실전특강 권한", 
   await page.goto("/#/weiz/admin/users");
   await loginAs(page, "owner@test.kr");
   await page.goto("/#/weiz/admin/users");
-  await page.getByRole("row", { name: /kim@test.kr/ }).click();
+  await page.getByRole("row", { name: /kim@test.kr/ }).getByRole("button", { name: /고치기$/ }).click(); // 줄 누르기 대신 [고치기](항목 117 짜임 글 26)
   const d = page.getByRole("dialog", { name: "계정 편집" });
   const weiz = d.locator('.perm-ws[data-ws="weiz"]');
   const stu = weiz.locator('.perm-row[data-area="students"]');
@@ -102,8 +100,9 @@ test("선생님: 작업공간 A만 보이고, 담당 센터 학생만 등록", a
   await expect(menu(page)).toContainText("학생");
   await expect(menu(page)).not.toContainText("관리");
   // 홈 카드·내 권한은 켜진 영역만 — 시험 DB 에서 꺼져 있는 성적·내신은 카드에도 내 권한에도 없다
-  await expect(page.locator(".home .kpi .k").filter({ hasText: /^학생$/ })).toBeVisible();
-  await expect(page.locator(".home .kpi", { hasText: "내신 성적 입력" })).toHaveCount(0);
+  // 항목 117 홈: 숫자 카드 대신 진행 판(.pg) · 재원 학생 상자(data-key=students)
+  await expect(page.locator(".home .pg[data-key=students]")).toBeVisible();
+  await expect(page.locator(".home .pg", { hasText: "내신" })).toHaveCount(0);
   await page.getByRole("button", { name: "내 계정" }).click();
   const perm = page.locator(".top .me .pop .myperm");
   await expect(perm.locator('li[data-area="scores_weekly"]')).toContainText("성적·실전특강");
@@ -126,7 +125,7 @@ test("선생님: 작업공간 A만 보이고, 담당 센터 학생만 등록", a
   await expect(page.getByRole("heading", { name: "홍길동" })).toBeVisible();
   // 학생 한 명 화면은 읽는 모양으로 열고 고치기는 [정보 고치기] 창 [저장](뼈대 확정 3절 · 원장님 결정)
   await expect(page.getByRole("button", { name: "저장", exact: true })).toHaveCount(0);
-  await page.getByTestId("stu-info").getByRole("button", { name: "정보 고치기" }).click();
+  await page.locator("main .head").getByRole("button", { name: "정보 고치기" }).click();
   const ed = page.getByRole("dialog", { name: "학생 정보 고치기" });
   await ed.locator('textarea[name="memo"]').fill("물리 강함");
   await ed.getByRole("button", { name: "저장", exact: true }).click();

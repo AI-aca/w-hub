@@ -31,7 +31,7 @@ const otherSave = async (rq: APIRequestContext, id: string, more: J) => { const 
 const dlg = (page: Page) => page.getByRole("dialog", { name: "학생 정보 고치기" });
 async function edit(page: Page, name: string) {
   await expect(page.getByRole("heading", { name })).toBeVisible();
-  await page.getByTestId("stu-info").getByRole("button", { name: "정보 고치기" }).click();
+  await page.locator("main .head").getByRole("button", { name: "정보 고치기" }).click();
   await expect(dlg(page)).toBeVisible();
 }
 /** studentSave 만 가로챔: wait ms 늦추고, fail 이면 그 응답으로(아니면 서버로). 부른 횟수를 센다 */

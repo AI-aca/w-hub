@@ -108,7 +108,7 @@ export function foPart(app: App, id: string): StuPart {
     ${B.err ? html`<div class="card"><div class="empty" role="alert">${B.err}<div style="margin-top:12px"><button class="btn pri" @click=${() => { B.err = ""; void load(app, id, B.pick); app.redraw(); }}>다시 시도</button></div></div></div>`
       : !B.data ? html`<div class="loading" role="status" aria-live="polite">${label(s)} · 생기부 진단 불러오는 중…</div>` : html`
       <div class="card" style="margin-bottom:12px" aria-label="지금 점수"><div class="cb">
-        <h2 style="margin:0;font-size:14px">${cur ? html`생기부 점수 <b>${noPic(B.data.list.find((x) => x.id === cur.id)?.text ?? String(cur.total))}</b>${B.data.list.find((x) => x.id === cur.id)?.alert ? html` ${ALERT}` : nothing}` : "아직 점수 기록이 없습니다"}
+        <h2 style="margin:0;font-size:var(--fs-l)">${cur ? html`생기부 점수 <b>${noPic(B.data.list.find((x) => x.id === cur.id)?.text ?? String(cur.total))}</b>${B.data.list.find((x) => x.id === cur.id)?.alert ? html` ${ALERT}` : nothing}` : "아직 점수 기록이 없습니다"}
           <span class="note" style="font-weight:400"> · 160점 만점 · 3학년 1학기까지${cur ? html` · ${dt(ymdhm(cur.created_at))} 기록` : nothing}</span></h2></div></div>
       ${cur?.missing_terms ? missingNote() : nothing}
       ${foRecordCard(app, id)}
@@ -124,7 +124,7 @@ export function foPart(app: App, id: string): StuPart {
 function cardsView(cards: Card[], admin: boolean): TemplateResult {
   return html`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:12px;margin-bottom:12px" aria-label="점수 근거 카드">
     ${cards.map((c) => html`<div class="card fo-card" data-card=${c.key}><div class="cb">
-      <div class="note">${noPic(c.range)}</div><h3 style="font-size:14px;margin:4px 0 6px">${cardTitle(c.title)}</h3>
+      <div class="note">${noPic(c.range)}</div><h3 style="font-size:var(--fs-l);margin:4px 0 6px">${cardTitle(c.title)}</h3>
       ${admin && c.desc !== undefined ? html`<div class="note" style="margin-bottom:6px">${c.desc}</div>
         ${c.max ? html`<div><b>${c.score}</b> / ${c.max}점</div>` : c.score ? html`<div><b style="color:var(--bad)">${c.score}점</b></div>` : nothing}` : nothing}
       <ul style="margin:6px 0 0;padding-left:18px;line-height:1.7">${c.quote.map(quoteLine)}</ul></div></div>`)}</div>`;
@@ -154,7 +154,7 @@ function missingNote(): TemplateResult {
 /** 종합 총평 읽기 칸(열람 이상). 글자로만 넣는다(HTML 로 풀지 않음) · 줄바꿈 그대로 · 긴 낱말도 칸 안에서 꺾음 */
 function reportCard(text: string): TemplateResult {
   return html`<div class="card" style="margin-bottom:12px" aria-label="종합 총평"><div class="ch"><h3>종합 총평</h3></div>
-    <div class="cb"><div style="white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;font-size:13.5px">${text}</div></div></div>`;
+    <div class="cb"><div style="white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;font-size:var(--fs-m)">${text}</div></div></div>`;
 }
 
 function histCard(app: App, id: string): TemplateResult {

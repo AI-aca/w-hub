@@ -46,7 +46,7 @@ const origExam = (g: J) => ({ year: g.exam.school_year, round: g.exam.round,
 const domTokens = (h: string) => orgFree(tokens(h).map((t) => (t.startsWith("<div.mrp") ? t.replace(/\.(g1|g2|f1|f2|f3|fz)\b/g, "") : t)));
 /** 성적표 목록에서 학생 이름을 눌러 보기 창을 연다(창 안 성적표 2쪽까지) */
 async function openRp(page: Page, name: string): Promise<void> {
-  await page.locator(".mk-rp-list").getByRole("button", { name, exact: true }).click();
+  await page.locator(".mk-rp-list").getByRole("button", { name: `${name} 성적표 보기`, exact: true }).click(); // 이름은 학생 링크, 성적표는 [보기] 칸(항목 117 짜임 글 10)
   await expect(page.locator("dialog.pv .mrp")).toHaveCount(2);
   await expect(page.locator("dialog.pv .mrp .who .v").first()).toHaveText(name);
   await page.waitForFunction(() => !document.querySelector("dialog.pv")?.getAnimations().length); // 여는 움직임 끝(사진용)
@@ -217,7 +217,7 @@ test("성적표: PDF로 저장(A4 2쪽) · 일괄 PDF ZIP(고른 센터 전원, 
   // 과거 자료용 센터 보기를 켜면 보존용 기록도 고를 수 있음
   await page.getByLabel("센터", { exact: true }).selectOption("");
   await page.getByRole("checkbox", { name: "과거 자료 보기" }).click();
-  await page.locator(".mk-rp-list").getByRole("button", { name: "옛응시가", exact: true }).click();
+  await page.locator(".mk-rp-list").getByRole("button", { name: "옛응시가 성적표 보기", exact: true }).click();
   await expect(page.locator("dialog.pv .mrp .who .c").first()).toHaveText("대치 센터");
   await closeRp(page);
   await page.getByRole("checkbox", { name: "과거 자료 보기" }).click();
@@ -381,8 +381,8 @@ test("보기 창: 앞·뒤 = 목록 차례·거른 그대로(끝에서 못 누�
   const rows = page.locator(".mk-rp-list tbody tr");
   const n = await rows.count();
   expect(n).toBeGreaterThan(2);
-  const names = await rows.locator("button.pv-open").allTextContents();
-  await rows.nth(1).getByRole("button", { name: names[1], exact: true }).click();
+  const names = (await rows.locator("td:nth-child(2)").allTextContents()).map((x) => x.trim());
+  await rows.nth(1).getByRole("button", { name: `${names[1]} 성적표 보기`, exact: true }).click();
   await expect(pvName(page)).toHaveText(names[1]);
   await expect(pvPos(page)).toHaveText(`2번째 / 모두 ${n}명`);
   await expect(page).toHaveURL(/[?&]o=1(&|$)/);
@@ -415,13 +415,13 @@ test("보기 창: 앞·뒤 = 목록 차례·거른 그대로(끝에서 못 누�
   await expect(p2.locator("dialog.pv .mrp .who .v").first()).toHaveText(names[n - 2]);
   await p2.close();
   // 뒤로 가기 = 닫기(주소에서 o 가 빠짐) · 목록은 마지막에 본 학생 줄
-  await page.locator(".mk-rp-list").getByRole("button", { name: names[0], exact: true }).count(); // 목록이 그려져 있음(창 뒤)
+  await page.locator(".mk-rp-list").getByRole("button", { name: `${names[0]} 성적표 보기`, exact: true }).count(); // 목록이 그려져 있음(창 뒤)
   await page.keyboard.press("Escape");
   await expect(dlg).toHaveCount(0);
   await expect(page).not.toHaveURL(/[?&]o=1/);
   await expect(page.locator(".mk-rp-list tr.pick")).toContainText(names[n - 2]);
   await expect(page.locator(".mk-rp-list tr.pick button.pv-open")).toBeFocused();
-  await page.locator(".mk-rp-list").getByRole("button", { name: names[0], exact: true }).click();
+  await page.locator(".mk-rp-list").getByRole("button", { name: `${names[0]} 성적표 보기`, exact: true }).click();
   await expect(pvName(page)).toHaveText(names[0]);
   await page.goBack();
   await expect(dlg).toHaveCount(0);

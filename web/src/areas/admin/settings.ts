@@ -73,7 +73,7 @@ async function upload(app: App, ws: string, slot: Slot, files: File[], center?: 
   busy.delete(key); app.redraw();
 }
 async function clear(app: App, ws: string, wsLabel: string, slot: Slot, center?: { id: number; name: string }): Promise<void> {
-  const after = center ? "삭제하면 큰 로고(공통, 없으면 글자 표시)를 씁니다." : slot === "banner" ? "삭제하면 성적표에 배너를 붙이지 않습니다." : "삭제하면 글자 표시(W · W-HUB)로 돌아갑니다.";
+  const after = center ? "삭제하면 큰 로고(공통, 없으면 글자 표시)를 씁니다." : slot === "banner" ? "삭제하면 성적표에 배너를 붙이지 않습니다." : ws === "weiz" && slot === "top" ? "삭제하면 기본 그림(원 + W)으로 돌아갑니다." : "삭제하면 글자 표시(W · W-HUB)로 돌아갑니다.";
   const key = `${ws}/${slot}${center ? `/${center.id}` : ""}`;
   // 올리기·삭제 응답을 기다리는 동안 다시 누른 삭제는 묻지도 보내지도 않는다(UX 3차 점검 1)
   if (busy.has(key)) return;
@@ -128,7 +128,7 @@ export function settingsMain(app: App): TemplateResult {
         ${SLOTS.map((slot) => {
           const key = `${w.id}/${slot}`, on = !!logo(w.id, slot), b = busy.has(key), info = SLOT_INFO[slot];
           return html`<div class="brand-slot" data-slot=${slot} role="group" aria-label=${`${w.name} ${info.label} 로고`}>
-            <div class="brand-slot-h"><b>${info.label}</b>${on ? html`<span class="chip ok">올림</span>` : html`<span class="chip">${slot === "banner" ? "없음" : "글자 표시"}</span>`}</div>
+            <div class="brand-slot-h"><b>${info.label}</b>${on ? html`<span class="chip ok">올림</span>` : html`<span class="chip">${slot === "banner" ? "없음" : w.id === "weiz" && slot === "top" ? "기본 그림" : "글자 표시"}</span>`}</div>
             ${preview(w.id, slot)}
             <p class="note">${info.where} · 긴 변 ${info.edge}px 로 줄임</p>
             <div class="brand-act">${filePick({ label: b ? "올리는 중…" : "올리기", name: `${w.name} ${info.label} 로고 파일`, accept: "image/png,image/webp", disabled: b,

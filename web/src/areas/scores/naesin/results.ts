@@ -4,6 +4,7 @@
 // 다른 탭(성적 입력)에 다녀오면 새로 받는다(원본은 탭을 옮길 때 다시 계산). 담당자별 통계는 관리 권한만(원본 '관리자만', Q-03).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { stuHref as oneHref } from "../../../shared/core/sturoute";
+import { stuName } from "../../../shared/ui/stuname";
 import { gradeTxt, inSchoolOf, peopleOf, personKey, personView, type QRow, qFilter, schoolTable, schoolTrend, stat, statsView } from "../../../shared/core/naesin_calc";
 import { api } from "../../../shared/core/api";
 import { errMsg, toast } from "../../../shared/ui/ui";
@@ -11,6 +12,7 @@ import type { App } from "../../../shell/app";
 import { can } from "../../../shell/app";
 import { N, schoolsOf } from "./state";
 import { lines, personTable, statsBody, studentTable, table } from "./result_view";
+import { duo } from "../../../shared/ui/duo";
 import "./result.css";
 import { stuSees } from "../../../shell/studentreg";
 
@@ -62,14 +64,15 @@ export function schoolMain(app: App): TemplateResult {
   if (!all) return loading;
   const t = schoolTrend(all, { school: N.school, schoolName: schoolName(), grade: N.grade, level: N.level });
   if (!t.labels.length) return wrap(html`<div class="card"><div class="empty">기록이 없습니다. 점수는 [성적 입력]에서 넣습니다.</div></div>`);
-  return wrap(html`
-    <div class="card"><div class="ch"><h3>평균 점수</h3><span class="note">${N.school ? schoolName() : "기록 많은 학교 8곳 · 센터 전체"}</span></div><div class="cb">${lines(t.labels, t.avg)}</div></div>
-    <div class="card nr-mt"><div class="ch"><h3>90점 이상 비율 (%)</h3></div><div class="cb">${lines(t.labels, t.p90, "%")}</div></div>
+  // 두 그래프는 나란히(공용 두 구역 6+6 — 그래프는 읽기 폭 760 에서 멈추므로 넓은 화면의 남는 폭을 둘째 그래프에, 1100 아래 한 줄) · 표는 상자 폭 그대로(항목 117)
+  return wrap(html`${duo(
+    html`<div class="card"><div class="ch"><h3>평균 점수</h3><span class="note">${N.school ? schoolName() : "기록 많은 학교 8곳 · 센터 전체"}</span></div><div class="cb">${lines(t.labels, t.avg)}</div></div>`,
+    html`<div class="card"><div class="ch"><h3>90점 이상 비율 (%)</h3></div><div class="cb">${lines(t.labels, t.p90, "%")}</div></div>`, "6+6")}
     <div class="card nr-mt"><div class="ch"><h3>회차별 표</h3><span class="note">${N.school ? schoolName() : "센터 전체"}</span></div>
-      <div class="cb">${table(["회차", "응시", "평균", "만점", "90점 이상", "최고", "최저"], t.table, "")}</div></div>`);
+      <div class="cb flush">${table(["회차", "응시", "평균", "만점", "90점 이상", "최고", "최저"], t.table, "", { keys: ["회차", "응시", "평균"], redraw: () => app.redraw() })}</div></div>`);
 }
 
-/** 학생별 점수 추이(원본 rRenderTStudent): 위 = 이름 검색(센터 전체)·학생 고르기·◀ ▶, 아래 = 학교 표 또는 한 학생 */
+/** 학생별 점수 추이(원본 rRenderTStudent): 위 = 이름 검색(센터 전체)·학생 고르기·앞 학생 · 다음 학생, 아래 = 학교 표 또는 한 학생 */
 export function studentMain(app: App): TemplateResult {
   const all = qRows(app, true);
   if (!all) return loading;
@@ -95,20 +98,20 @@ export function studentMain(app: App): TemplateResult {
       <select class="sel" style="width:auto;min-width:180px;max-width:100%" aria-label="학생" @change=${(e: Event) => go((e.target as HTMLSelectElement).value)}>
         <option value="" ?selected=${!me}>학생 선택 (${list.length}명)</option>
         ${list.map((p) => html`<option value=${p.key} ?selected=${!!me && p.key === me.key}>${p.name} (${p.school} ${gradeTxt(p)})</option>`)}</select>
-      <span class="nr-step"><button class="btn sm" aria-label="앞 학생" @click=${() => step(-1)}>◀</button><button class="btn sm" aria-label="다음 학생" @click=${() => step(1)}>▶</button></span>
+      <span class="nr-step"><button class="btn sm" @click=${() => step(-1)}>앞 학생</button><button class="btn sm" @click=${() => step(1)}>다음 학생</button></span>
       <span class="note">위 조건 줄에서 학교·학년을 고르면 목록이 좁혀집니다</span></div></div>`;
   if (!me) {
-    if (!N.school) return wrap(html`${bar}<div class="card"><div class="empty">위 조건 줄에서 <b>학교</b>를 고르면 그 학교 학생들의 회차별 점수 표가 나옵니다. 또는 바로 위 학생 고르기에서 학생을 고르세요.</div></div>`);
+    if (!N.school) return wrap(html`${bar}<div class="card"><div class="empty">학교나 학생을 고르면 회차별 점수가 나옵니다</div></div>`);
     const t = schoolTable(all, inSchool, N.school);
     return wrap(html`${bar}<div class="card"><div class="ch"><h3>${schoolName()} ${N.grade ? `${N.grade}학년(올해 기준)` : "전체"} 학생별 점수</h3>
-      <span class="note">${inSchool.length}명 · 이름을 누르면 개인 추이, ↗ 를 누르면 학생 요약</span></div><div class="cb">${studentTable(t.labels, t.lines, go, stuHref)}</div></div>`);
+      <span class="note">${inSchool.length}명 · 이름을 누르면 개인 추이</span></div><div class="cb">${studentTable(t.labels, t.lines, go)}</div></div>`);
   }
   const v = personView(all, me.key);
   const meUrl = stuHref(me.key);
-  return wrap(html`${bar}<div class="card"><div class="ch"><h3>${meUrl ? html`<a href=${meUrl} data-sheet>${me.name}</a>` : me.name}</h3>
+  return wrap(html`${bar}<div class="card"><div class="ch"><h3>${stuName(me.name, meUrl, { sheet: "" })}</h3>
     <span class="note">${me.school} · ${me.grade >= 1 && me.grade <= 3 ? `지금 ${me.grade}학년` : `${me.entry}입학`} · ${N.subject}</span>
-    <span class="sp"></span>${meUrl ? html`<a class="btn sm" href=${meUrl}>학생 상세</a>` : nothing}</div>
-    <div class="cb">${lines(v.labels, [{ label: me.name, data: v.score }, { label: "같은 학교·학년 평균", data: v.avg, center: true }])}
+    <span class="sp"></span>${meUrl ? html`<a class="lnk" href=${meUrl}>학생 상세</a>` : nothing}</div>
+    <div class="cb">${lines(v.labels, [{ label: me.name, data: v.score }, { label: "같은 학교·학년 평균", data: v.avg, center: true }], "", true)}
       <div style="margin-top:12px">${personTable(v.cells, v.tones)}</div>
       <div style="margin-top:10px"><button class="btn sm" @click=${() => go("")}>← 학교 표로</button></div></div></div>`);
 }

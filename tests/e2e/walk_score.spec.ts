@@ -242,8 +242,8 @@ test("10 (12-17 결정) Q1 모의 성적 입력 표: 만점 · 평균 줄 첫 �
   await open(page, `/#/${WS}/mock`);
   await calm(page);
   await expect(page.locator("main h1")).toHaveText("성적 입력");
-  await expect(page.locator("table.mki thead tr.mx th.rl")).toHaveText("만점");
-  await expect(page.locator("table.mki thead tr.av th.rl")).toHaveText("평균");
+  await expect(page.locator("table.mki thead tr.mx th.mk-rl")).toHaveText("만점"); // 이름 칸 = mk-rl(전역 .rl 과 겹치지 않게 — 항목 117)
+  await expect(page.locator("table.mki thead tr.av th.mk-rl")).toHaveText("평균");
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.locator("table.mki thead tr.mx th.rl")).toBeVisible(); // 왼쪽 고정 칸이라 390 에서도 보임
+  await expect(page.locator("table.mki thead tr.mx th.mk-rl")).toBeVisible(); // 왼쪽 고정 칸이라 390 에서도 보임
 });

@@ -123,7 +123,7 @@ function splitCard(app: App): TemplateResult | typeof nothing {
   // 학년도 한 쪽도 한도보다 크면 이 화면에서는 더 나눌 수 없다 — 누가 봐도 할 일을 알게(다른 단추는 받고, 이 쪽은 관리 담당에게 알림)
   const tooBig = (part: Part, mb: number | undefined, sy: number, limit: number | undefined) => html`<span class="note">${PART_KO[part]}은 약 ${mb}MB로, 한 번에 받을 수 있는 ${limit}MB보다 커서 여기서는 받을 수 없습니다. 다른 단추는 그대로 받으세요. 이 쪽은 사이트 관리 담당에게 "${sy}학년도 ${PART_KO[part]} 백업이 커서 못 받는다"고 알려 주세요.</span>`;
   return html`<div class="card" aria-label="나눠 내려받기"><div class="cb">
-    <h2 style="font-size:14px;margin:0 0 6px">나눠 내려받기</h2>
+    <h2 style="font-size:var(--fs-l);margin:0 0 6px">나눠 내려받기</h2>
     <p class="note" style="margin:0 0 10px">자료가 많아(약 ${d.size_mb}MB) 한 번에 내려받을 수 없습니다. 한 번에 ${d.limit_mb}MB까지 받을 수 있으니 <b>학년도를 골라 나눠 내려받으세요.</b>
       글은 자르지 않습니다. 생기부 파일·진단은 학생에 붙어 있어, 두 학년도에 등록된 학생은 두 파일 모두에 들어갑니다.</p>
     <div style="display:flex;flex-direction:column;gap:6px">
@@ -292,7 +292,7 @@ function promptBody(app: App): TemplateResult {
   const p = S.p, old = !!p && p.version !== p.current, wide = admWide(app);
   return html`<div class="db" aria-label="AI 지시문 편집">
     <p class="note" style="margin:0 0 10px">저장할 때마다 새 버전으로 남고 언제든 되돌릴 수 있습니다. 중괄호 { } 로 된 '답 모양' 부분은 바꾸지 마세요(AI 답을 읽는 자리).</p>
-    ${S.part === "record" && S.key === "advice" ? html`<dl class="phold" aria-label="조언 지시문 자리 표시" style="display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0 0 10px;font-size:12px;color:var(--mute)">
+    ${S.part === "record" && S.key === "advice" ? html`<dl class="phold" aria-label="조언 지시문 자리 표시" style="display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0 0 10px;font-size:var(--fs-s);color:var(--mute)">
       <dt><code>{{PAYLOAD}}</code></dt><dd style="margin:0">학생 자료 자리(학생 점수·항목이 들어갈 자리). 없으면 저장되지 않습니다.</dd>
       <dt><code>{{PLAN}}</code></dt><dd style="margin:0">학기별 계획 자리. 없으면 조언은 건너뛰고 진단(점수)만 저장합니다.</dd>
     </dl>` : nothing}
@@ -301,7 +301,7 @@ function promptBody(app: App): TemplateResult {
         <button class="btn sm" @click=${() => loadPrompt(app, S.key)}>지금 버전 보기</button>
         ${wide ? html`<button class="btn sm" ?disabled=${S.pBusy} @click=${() => restore(app, p.version)}>이 버전으로 되돌리기</button>` : nothing}</div>` : nothing}
       ${!p.current ? html`<div class="callout al-in" role="status">아직 이 지시문이 없습니다. 없으면 ${blockedBy(p.key)} 내용을 넣고 저장하면 1번째 버전이 됩니다.</div>` : nothing}
-      <textarea ${grow()} class="adm-ta" aria-label="지시문 내용" style="margin-top:8px;font-size:12px;line-height:1.6;font-family:inherit;min-height:calc(12px * 1.6 * 10 + var(--sp-dense) * 2 + 2px)" ?readonly=${old || S.pBusy || !wide} .value=${live(S.text)}
+      <textarea ${grow()} class="adm-ta" aria-label="지시문 내용" style="margin-top:8px;font-size:var(--fs-s);line-height:1.6;font-family:inherit;min-height:calc(var(--fs-s) * 1.6 * 10 + var(--sp-dense) * 2 + 2px)" ?readonly=${old || S.pBusy || !wide} .value=${live(S.text)}
         @input=${(e: Event) => { S.text = (e.target as HTMLTextAreaElement).value; }}></textarea>
       ${wide ? html`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px">
         <input aria-label="고친 까닭(선택)" placeholder="고친 까닭(선택, 200자)" maxlength="200" style="flex:1;min-width:200px" ?disabled=${old} .value=${live(S.note)} @input=${(e: Event) => { S.note = (e.target as HTMLInputElement).value; }}>
@@ -309,7 +309,7 @@ function promptBody(app: App): TemplateResult {
         <button class="btn pri" ?disabled=${S.pBusy || old} @click=${() => save(app)}>저장</button>
       </div>` : wideNote("AI 지시문")}
       ${S.pMsg ? html`<div class="note" role=${S.pOk ? "status" : "alert"} style=${`margin-top:8px;color:var(${S.pOk ? "--ok" : "--bad"})`}>${S.pMsg}</div>` : nothing}
-      ${p.history.length ? html`<h3 style="font-size:14px;margin:16px 0 6px">버전 이력</h3>
+      ${p.history.length ? html`<h3 style="font-size:var(--fs-l);margin:16px 0 6px">버전 이력</h3>
         <div class="tbox"><table class="t" aria-label="지시문 버전 이력"><thead><tr><th>버전</th><th>저장한 때</th><th>저장한 사람</th><th style="text-align:right">글자 수</th><th>메모</th><th>보기</th></tr></thead><tbody>
           ${p.history.map((h) => html`<tr><td>${h.version}번째${h.version === p.current ? html` <span class="chip ok">지금 씀</span>` : nothing}</td><td>${dtcell(h.created_at)}</td><td>${h.by_name || "이름 없음"}</td>
             <td style="text-align:right">${h.chars.toLocaleString()}</td><td class="note">${h.note}</td>

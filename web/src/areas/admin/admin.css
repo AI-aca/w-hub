@@ -1,8 +1,9 @@
 /* 관리 화면 전용(공용 app.css 는 건드리지 않는다). 단위는 px 만, 색은 app.css 토큰 var(--…) 만 */
 
-/* 센터·학교·강사: 넓은 화면 3열, 767px 아래는 1열(좁은 화면에서 칸이 좁아 이름이 꺾이지 않게) */
-.org-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp-3);align-items:start;align-content:start} /* 남는 높이를 줄 사이에 나눠 벌어지지 않게 */
-.org-list{padding:var(--sp-1) var(--sp-2)}
+/* 센터·학교·강사: 1400 이상은 한 줄에 셋 — 센터 카드(칸 셋)는 좁게, 학교·강사 카드(칸 다섯)는 넓게(1440 에서 셋을 같은 폭으로 나누면 학교 표가 카드 밖으로 나가 옆 카드 밑에 깔림 — CI admin 232·uiux 표_카드밖).
+   1399 아래는 카드 폭 420px 이상으로 들어가는 만큼(1280 = 2열), 767px 아래는 1열(좁은 화면에서 칸이 좁아 이름이 꺾이지 않게). 카드마다 명부 표(항목 117 짜임 글 27) */
+.org-grid{display:grid;grid-template-columns:minmax(0,.7fr) minmax(0,1.15fr) minmax(0,1.15fr);gap:var(--sp-3);align-items:start;align-content:start} /* 남는 높이를 줄 사이에 나눠 벌어지지 않게 */
+@media (max-width:1399px){.org-grid{grid-template-columns:repeat(auto-fill,minmax(420px,1fr))}}
 .org-empty{padding:var(--sp-2)}
 @media (max-width:767px){
   .org-grid{grid-template-columns:minmax(0,1fr)}
@@ -12,6 +13,7 @@
 
 /* 변경 기록 */
 .log-who{white-space:nowrap}
+@media (min-width:1100px){.log-card table.t td:not([data-wrap]){white-space:nowrap}} /* 넓은 화면: 시각·누가·무엇을은 한 줄, 남는 폭은 내용 칸이(항목 117 관리 묶음) */
 .log-ws{font-size:var(--fs-s);color:var(--mute);white-space:nowrap}
 .log-detail{font-size:var(--fs-s);color:var(--mute)}
 .log-detail-in{margin-top:var(--sp-hair)}
@@ -23,9 +25,12 @@
 .brand-ws+.brand-ws{margin-top:var(--sp-4);padding-top:var(--sp-3);border-top:1px solid var(--line2)}
 .brand-ws h4{margin:0 0 var(--sp-2);font-size:var(--fs-m)}
 .brand-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp-3)}
+/* 작업공간 자리 넷: 1600 이상 한 줄 넷, 그 아래 두 줄 둘(한 카드만 다음 줄에 남지 않게 — 항목 117 총괄 판정 msg_a84d3e2d5e31) */
+.brand-ws>.brand-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media (min-width:1600px){.brand-ws>.brand-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .brand-slot,.brand-cslot{border:1px solid var(--line);border-radius:var(--r-l);padding:var(--sp-3);display:flex;flex-direction:column;gap:var(--sp-2);min-width:0}
 .brand-slot-h{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2)}
-.brand-act{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center}
+.brand-act{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;margin-top:auto} /* 한 줄 카드는 높이가 같고(격자) 단추 줄은 카드 맨 아래 */
 .brand-centers{margin-top:var(--sp-3)}
 .brand-centers h5{margin:0 0 var(--sp-2);font-size:var(--fs-m)}
 .brand-centers .brand-inherit{opacity:.45}
@@ -38,12 +43,13 @@
 .bpv-doc{background:var(--panel);border:1px solid var(--line2);min-height:120px}
 .bpv-doc img{display:block;max-height:96px;max-width:100%;width:auto;height:auto;object-fit:contain}
 .bpv-banner{justify-content:flex-end}
+.bpv-banner:not(:has(img)){justify-content:center} /* 그림이 없을 때 "없음"은 상자 가운데 */
 .bpv-icon{background:var(--bg);gap:var(--sp-4)}
 .bpv-i32{width:32px;height:32px;object-fit:contain}
 .bpv-i16{width:16px;height:16px;object-fit:contain}
 i.brand-txt{width:30px;height:30px;border-radius:var(--r-m);background:var(--gold-on-brand);color:var(--brand);display:grid;place-items:center;font-style:normal;font-weight:700;font-size:var(--fs-m)}
 .brand-txt-doc{display:inline-flex;align-items:center;gap:var(--sp-2);font-weight:700;font-size:var(--fs-l);color:var(--head)}
-@media (max-width:767px){ .brand-grid{grid-template-columns:minmax(0,1fr)} }
+@media (max-width:767px){ .brand-grid,.brand-ws>.brand-grid{grid-template-columns:minmax(0,1fr)} }
 
 /* 계정·권한 권한 칸: 작업공간마다 한 줄 요약 칩(누르면 그 작업공간 칩 전체 — H6) */
 .perm-grp{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-hair);margin:var(--sp-hair) 0}

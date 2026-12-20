@@ -15,6 +15,7 @@ import { nameCell } from "./pick";
 import { scoreSummary } from "./summary";
 import { addRows, cellKey, commitNew, D, type Field, label, newRows, type NewRow, paste, removeRow, saveCell, shown } from "./save";
 import { stuSees } from "../../../shell/studentreg";
+import { stuName } from "../../../shared/ui/stuname";
 
 const AREA = "scores_naesin";
 const md = (v: unknown) => mdw(v).split(" ")[0]; // 입력일 칸('12-19') — 입력자와 칸을 나눔(한 칸 한 정보, 117 총괄 12-19)
@@ -76,8 +77,9 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
     return l;
   };
   const gradeOpts: [string, string][] = [["0", ""], ["1", "1학년"], ["2", "2학년"], ["3", "3학년"]];
-  // 줄 끝 두 칸(한 칸에 한 가지 — 항목 117): [학생 화면] 칸의 '열기' 글 링크 · [삭제] 칸의 '삭제' 글 링크. 둘 다 칸 가운데
-  const acts = (a: TemplateResult | typeof nothing, b: TemplateResult | typeof nothing) => html`<td class="act">${a}</td><td class="act">${b}</td>`;
+  // 줄 끝 두 칸(한 칸에 한 가지 — 항목 117): [학생 요약] 칸의 '보기' 글 링크(옆 창 — 고치는 중이라 이름 칸이 넣는 칸일 때만. 읽기만이면 이름이 링크라 '-', 틀 기준 msg_29167e16f833) · [삭제] 칸의 '삭제' 글 링크. 둘 다 칸 가운데, 할 수 없는 줄은 '-'(총괄 공통 규칙 12-20)
+  const dash = html`<span class="note">-</span>`;
+  const acts = (a: TemplateResult | typeof nothing, b: TemplateResult | typeof nothing) => html`<td class="act">${a === nothing ? dash : a}</td><td class="act">${b === nothing ? dash : b}</td>`;
   let ri = 0, li = 0; // ri = 화면 전체 줄 번호(Enter·화살표 이동), li = 덩이 안 저장된 줄 번호(붙여넣기)
   const rowT = (r: Row, hi: boolean, bRows: Row[]): TemplateResult => {
     const i = ri++, pi = li++, vcols = vcolsOf(hi);
@@ -96,7 +98,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
     const nameTd = ed
       ? html`<td class="inp stk" title=${dispName}><div class="name-wrap">${nameCell(app, { k: `r${r.id}`, now: dispName, school: r.school_id, grade: r.grade_at, disabled: !r.student_id,
           label: `${label(r)} 이름`, r: i, c: 2, onKey: (e) => move(e, i, 2), onPick: (p) => saveCell(app, r.id, "student_id", p.id) })}</div></td>`
-      : html`<td>${stuHref ? html`<a href=${stuHref} data-sheet=${r.student_id}>${dispName}</a>` : dispName}</td>`;
+      : html`<td>${stuName(dispName, stuHref, { sheet: r.student_id ?? undefined })}</td>`;
     const scoreTd = inp("score", 3, "점수", "font-weight:700");
     return html`<tr data-row=${r.id}>${nf ? html`${nameTd}${scoreTd}` : nothing}
       <td class="c note">${i + 1}</td>
@@ -109,7 +111,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
       ${hi ? html`${inp("detail_subject", 6, "상세 과목")}${inp("achievement", 7, "성취도")}${inp("rank_grade", 8, "등급")}` : nothing}
       ${inp("memo", hi ? 9 : 6, "비고", "", "l")}
       <td class="note who1">${byWho(r)}</td><td class="note who1" title=${r.updated_at ? `마지막 수정 ${ymdhm(r.updated_at)}` : ""}>${r.source === "legacy" || !r.updated_at ? "-" : md(r.updated_at)}</td>
-      ${acts(stuHref ? html`<a class="lnk" href=${stuHref} data-sheet=${r.student_id} aria-label=${`${dispName} 학생 화면 열기`}>열기</a>` : nothing,
+      ${acts(ed && stuHref ? html`<a class="lnk" href=${stuHref} data-sheet=${r.student_id} aria-label=${`${dispName} 학생 요약`}>보기</a>` : nothing,
         ed ? html`<button class="lnk bad" aria-label=${`${label(r)} 줄 삭제`} @click=${() => removeRow(app, r)}>삭제</button>` : nothing)}
     </tr>`;
   };
@@ -167,7 +169,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
       <col style="min-width:120px"><col style="width:96px"><col style="width:72px"><col style="width:84px"><col style="width:64px">
     </colgroup>`;
     const nameTh = html`<th class="stk">이름</th>`;
-    const head = html`<tr>${nf ? html`${nameTh}<th>점수</th>` : nothing}<th>번호</th><th>학교</th><th>학년</th>${nf ? nothing : html`${nameTh}<th>점수</th>`}<th>점수 범위</th><th>상태</th><th>담당자</th>${b.hi ? html`<th>상세 과목</th><th>성취도</th><th>등급</th>` : nothing}<th class="l">비고</th><th>입력자</th><th>입력일</th><th>학생 화면</th><th>삭제</th></tr>`;
+    const head = html`<tr>${nf ? html`${nameTh}<th>점수</th>` : nothing}<th>번호</th><th>학교</th><th>학년</th>${nf ? nothing : html`${nameTh}<th>점수</th>`}<th>점수 범위</th><th>상태</th><th>담당자</th>${b.hi ? html`<th>상세 과목</th><th>성취도</th><th>등급</th>` : nothing}<th class="l">비고</th><th>입력자</th><th>입력일</th><th>학생 요약</th><th>삭제</th></tr>`;
     // 두 덩이면 칸 폭을 고정(table-layout:fixed — 비고만 남는 폭을 받음): 같은 칸이 세로로 맞게. 두 표 모두 본문 폭을 다 쓰고 중학교 표는 비고가 고등학교만의 세 칸 폭까지 받는다
     //   (총괄 051252 결정 6 — 앞 판 N2 로 중학교 표 상자를 좁혔더니 오른쪽 끝이 다른 상자와 안 맞았다)
     return { label: b.t ? `내신 성적 ${b.t}` : "내신 성적", cls: "mk full", style: `min-width:${b.hi ? 1140 : 940}px${split ? ";table-layout:fixed" : ""}`, cols, head, body: html`${body}`};

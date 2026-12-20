@@ -90,7 +90,7 @@ test("2 등록 창: [한 명]은 센터 칸 하나 · 두 탭 처음 값이 같�
 
 test("3 고치기 창: 학년 고르기(저장 = 입학 연도) · 고르기 밖은 '그 밖' + 입학 연도 칸", async ({ page, request }) => {
   await open(page, `/#/${WS}/students/${I.다}`);
-  await page.getByTestId("stu-info").getByRole("button", { name: "정보 고치기" }).click();
+  await page.locator("main .head").getByRole("button", { name: "정보 고치기" }).click();
   const d = page.getByRole("dialog", { name: "학생 정보 고치기" });
   await expect(d.locator('input[name="entry_year"]')).toHaveCount(0);
   await d.getByLabel("학년", { exact: true }).selectOption({ label: "중2" });
@@ -98,7 +98,7 @@ test("3 고치기 창: 학년 고르기(저장 = 입학 연도) · 고르기 밖
   await d.getByRole("button", { name: "저장", exact: true }).click();
   await expect(d).toHaveCount(0);
   expect((await call(request, "studentGet", { id: I.다 })).student.entry_year).toBe(gradeYear() - 1);
-  await page.getByTestId("stu-info").getByRole("button", { name: "정보 고치기" }).click();
+  await page.locator("main .head").getByRole("button", { name: "정보 고치기" }).click();
   await expect(d.getByLabel("학년", { exact: true })).toHaveValue("m2");
   await d.getByLabel("학년", { exact: true }).selectOption("x");
   await expect(d.locator('input[name="entry_year"]')).toHaveValue(String(gradeYear() - 1));

@@ -359,8 +359,8 @@ test("관리: 강사 소속 센터", async ({ page }) => {
   await dlg(page).getByLabel("소속 센터").selectOption({ label: "송도" });
   await dlg(page).getByRole("button", { name: "저장" }).click();
   await expect(dlg(page)).toHaveCount(0);
-  await expect(page.locator(".item", { hasText: "소속선생" })).toContainText("송도");
-  await page.locator(".item", { hasText: "소속선생" }).click();
+  await expect(page.locator("[data-org=staff] tr", { hasText: "소속선생" })).toContainText("송도");
+  await page.locator("[data-org=staff]").getByRole("button", { name: "소속선생 고치기" }).click(); // 명부 표 [고치기](항목 117 짜임 글 27)
   await expect(dlg(page).getByLabel("소속 센터").locator("option:checked")).toHaveText("송도");
   await shot(page, "20_강사_소속센터");
 });

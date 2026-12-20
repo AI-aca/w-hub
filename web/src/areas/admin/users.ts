@@ -44,7 +44,7 @@ export function usersMain(app: App): TemplateResult {
   const wsAt = (id: string) => d?.workspaces.findIndex((w) => w.id === id) ?? 0;
   const memOrder = (ms: Mem[]) => [...ms].sort((a, b) => wsAt(a.workspace_id) - wsAt(b.workspace_id) || areaRank(a.area) - areaRank(b.area));
   // 권한 칩: 작업공간별로 묶어 줄임(H6 총괄 결정) — 한 단계뿐이면 '모든 영역 관리'(그 작업공간 영역 전부) 또는 '관리 n', 섞였으면 '관리 3 · 입력 2 · 열람 1'.
-  //   누르면 그 작업공간의 칩 전체(전과 같은 칩)를 펼친다. 줄 누르기(계정 편집 창)로 번지지 않게 막는다
+  //   누르면 그 작업공간의 칩 전체(전과 같은 칩)를 펼친다
   const permCell = (u: User) => {
     const byWs = new Map<string, Mem[]>();
     for (const m of memOrder(u.memberships)) byWs.set(m.workspace_id, [...(byWs.get(m.workspace_id) ?? []), m]);
@@ -55,8 +55,8 @@ export function usersMain(app: App): TemplateResult {
       const all = d?.areas.filter((a) => a.workspace_id === ws).length ?? 0;
       const sum = roles.length === 1 ? (ms.length === all ? `모든 영역 ${ROLE_KO[roles[0]]}` : `${ROLE_KO[roles[0]]} ${ms.length}`) : roles.map((r) => `${ROLE_KO[r]} ${n(r)}`).join(" · ");
       return html`<div class="perm-grp"><button type="button" class="chip perm-sum" aria-expanded=${open ? "true" : "false"} title=${open ? "접기" : "영역마다 펼쳐 보기"}
-        @click=${(e: Event) => { e.stopPropagation(); if (open) S.open.delete(k); else S.open.add(k); app.redraw(); }}>${wname(ws)} · ${sum} ${open ? "▴" : "▾"}</button>
-        ${open ? ms.map((m) => html`<span class="chip" style="margin:1px">${wname(ws)} ${aname(m)} ${ROLE_KO[m.role]}</span>`) : nothing}</div>`;
+        @click=${() => { if (open) S.open.delete(k); else S.open.add(k); app.redraw(); }}>${wname(ws)} · ${sum} ${open ? "▴" : "▾"}</button>
+        ${open ? ms.map((m) => html`<span class="chip">${wname(ws)} ${aname(m)} ${ROLE_KO[m.role]}</span>`) : nothing}</div>`;
     })}`;
   };
   const cols: Col<User>[] = [
@@ -67,12 +67,15 @@ export function usersMain(app: App): TemplateResult {
     { key: "perm", label: "권한", wrap: true, value: (u) => u.memberships.length,
       cell: (u) => u.is_owner ? "전체" : u.memberships.length ? permCell(u) : html`<span class="note">없음</span>` },
     { key: "seen", label: "최근 접속", value: (u) => u.last_seen ?? "", cell: (u) => dtcell(u.last_seen) },
+    // 줄 누르기 대신 끝 칸 [고치기](항목 117 짜임 글 26 승인 msg_cf40a2eaba08)
+    { key: "edit", label: "고치기", act: true, value: () => null,
+      cell: (u) => html`<button class="btn sm" aria-label=${`${u.name || u.email} 고치기`} @click=${() => editUser(app, u)}>고치기</button>` },
   ];
   const narrow = ["name", "perm"]; // 좁은 폭 차례(공용 표 opt.narrow): 이름(고정 칸) 다음 권한(H5)
   // 주 단추는 화면에 하나 — 머리의 주 단추 자리(primary, 화면_기준 3-3)
   return html`${head({ title: "계정·권한", primary: html`<button class="btn pri" @click=${() => editUser(app, null)}>+ 계정 추가</button>` })}
     <div class="content">
-      <div class="card" style="overflow:auto">${d ? table(d.users, cols, S.t, { redraw: app.redraw, narrow, onRow: (u) => editUser(app, u) }) : S.err ? failHere(S.err, () => { S.err = ""; app.redraw(); }) : html`<div class="loading">불러오는 중…</div>`}</div>
+      <div class="card">${d ? table(d.users, cols, S.t, { redraw: app.redraw, narrow }) : S.err ? failHere(S.err, () => { S.err = ""; app.redraw(); }) : html`<div class="loading">불러오는 중…</div>`}</div>
     </div>`;
 }
 

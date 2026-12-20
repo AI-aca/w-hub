@@ -6,7 +6,6 @@
 table.nr-tbl th{text-align:center}
 table.nr-tbl td{white-space:nowrap}
 table.nr-tbl td.c{text-align:center}
-table.nr-tbl td.l{text-align:left}
 table.nr-tbl td.nr-s100{background:var(--s100-bg);color:var(--s100-fg);font-weight:700}
 table.nr-tbl td.nr-s90{background:var(--s90-bg);color:var(--s90-fg);font-weight:600}
 table.nr-tbl td.nr-up{color:var(--accent);font-weight:700}
@@ -36,3 +35,4 @@ table.nr-band .nr-rate{display:flex;align-items:center;justify-content:center;ga
 table.nr-band .nr-rate span{min-width:40px;text-align:right;font-variant-numeric:tabular-nums}
 table.nr-band .nr-rate svg{flex:none;width:160px}
 @media (max-width:767px){table.nr-band .nr-rate svg{width:64px}} /* 390 에서 표가 옆으로 밀리지 않게 */
+.nr-line svg text{font-size:var(--fs-m)} /* 그래프 눈금 · 회차 글: 두 그래프를 나란히 두면 그림이 줄어 10px 글이 더 작아짐(항목 117) */
