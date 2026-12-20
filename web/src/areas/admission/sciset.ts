@@ -71,11 +71,11 @@ function essayCard(app: App): TemplateResult {
     <div class="seg" role="tablist" aria-label="적용 학년도 거르기" style="margin-bottom:8px">${tab("all", "전체")}${tab("base", "기본(모든 학년도)")}${years.map((y) => tab(String(y), `${y}학년도`))}</div>
     <div class="tbox"><table class="t"><thead><tr><th>${K()}명</th><th>적용 학년도</th><th>공백</th><th>문항</th><th>고친 때</th><th>고친 사람</th>${wide ? html`<th>고치기</th><th>삭제</th>` : nothing}</tr></thead>
       <tbody>${list.length ? list.map((s) => html`<tr><td><b>${s.school_name}</b></td><td>${s.school_year ?? "기본"}</td><td>${s.include_spaces ? "포함" : "제외"}</td>
-        <td>${s.questions.length}개</td><td>${dtcell(s.updated_at)}</td><td>${s.by_name ?? "-"}</td>
+        <td>${s.questions.length}개</td><td>${dtcell(s.updated_at)}</td><td>${s.by_name || "-"}</td>
         ${wide ? html`<td><button class="btn sm" aria-label=${`${s.school_name} ${s.school_year ?? "기본"} 고치기`} ?disabled=${Q.busy} @click=${() => openEdit(app, s)}>고치기</button></td>
           <td><button class="btn sm bad" aria-label=${`${s.school_name} ${s.school_year ?? "기본"} 삭제`} ?disabled=${Q.busy} @click=${() => remove(app, s)}>삭제</button></td>` : nothing}</tr>`)
         : html`<tr><td colspan=${wide ? 8 : 6} class="empty">문항을 정한 학교가 없습니다.</td></tr>`}</tbody></table></div>
-    ${wide ? html`<div style="margin-top:8px"><button class="btn" ?disabled=${Q.busy} @click=${() => openEdit(app, null)}>+ 새로운 ${K()} 추가하기</button></div>` : wideNote("자소서 문항")}
+    ${wide ? html`<div style="margin-top:8px"><button class="btn" ?disabled=${Q.busy} @click=${() => openEdit(app, null)}>+ ${K()} 추가</button></div>` : wideNote("자소서 문항")}
   </div></div>`;
 }
 /** 열린 고치기 창(하나) — 창 안의 줄 더하기·빼기는 창과 화면을 같이 다시 그린다 */
@@ -156,7 +156,7 @@ function smsCard(app: App): TemplateResult {
     <div class="note">${Q.notice.length} / ${max}자</div>
     <details><summary class="note">문자 미리 보기(가상 이름·주소)</summary><pre style="white-space:pre-wrap;font:inherit;margin:6px 0 0">${smsText("센터", "학생", "https://…?student=…", Q.notice, Q.data!.sms_head_max !== undefined ? { head: Q.head } : undefined, app.me.workspaces.find((w) => w.id === app.ws)?.name ?? "")}</pre></details>
     ${Q.nMsg ? html`<div class=${Q.nBad ? "callout al-in" : "note"} role=${Q.nBad ? "alert" : "status"}>${Q.nMsg}</div>` : nothing}
-    ${wide ? html`<div><button class="btn" ?disabled=${Q.nBusy} @click=${() => saveNotice(app)}>저장</button></div>` : wideNote("문자 추가 안내")}
+    ${wide ? html`<div><button class="btn pri" ?disabled=${Q.nBusy} @click=${() => saveNotice(app)}>저장</button></div>` : wideNote("문자 추가 안내")}
   </div></div>`;
 }
 /** 문자 안내 저장(SV5): 읽은 시각(base_at, 아직 저장한 적 없으면 빈 글자)을 보낸다. 거절(403·409)되면 서버 글을 다시 읽어 칸을 되돌리고 알린다 */
