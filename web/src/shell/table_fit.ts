@@ -42,7 +42,7 @@ export function fitTables(box: HTMLElement): void {
     // 여백을 줄여도 넓은 화면에서 상자보다 넓으면 칸 글자를 낱말 단위로 줄바꿈하게 한다(frame.css .fit-wrap — 카드 밖으로 나가지 않게, CI 화면 흠 '표_카드밖' 둘째)
     //   넓은 표 상자(.tbox-wide)는 1599 아래에서 옆으로 밀리므로 줄바꿈하지 않는다(1600 이상에서 넘칠 때만)
     const rolls = box.classList.contains("tbox-wide") && !wide1600?.matches;
-    if (wide?.matches && !rolls && base === "var(--sp-3)" && t.getBoundingClientRect().width > box.clientWidth + 1) t.classList.add("fit-wrap");
+    if (wide?.matches && !rolls && base === "var(--sp-3)" && t.getBoundingClientRect().width > box.clientWidth + 1) { t.classList.add("fit-wrap"); continue; } // 꺾는 표는 남는 폭이 없음(나누면 여백이 늘어 더 꺾임)
     const body = rows.filter((r) => r.parentElement?.tagName === "TBODY").slice(0, ROWS);
     const lo: number[] = [], hi: number[] = [];
     for (let i = 0; i < n; i++) {
