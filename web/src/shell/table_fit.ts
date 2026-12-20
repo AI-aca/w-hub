@@ -1,6 +1,6 @@
 // 목록 표 남는 폭 나눔(항목 117 F — 표 오른쪽 빈 폭을 한쪽에 모으지 않음): 넓은 화면(768 이상)에서 표 상자 폭이 칸 폭 합보다 넓으면
 //   남는 폭을 모두 칸 양옆 여백으로 고르게 나눈다(오른쪽에 모으지 않음 — 총괄 결정 msg_03985a4c924e 2). 칸 사이 글자 간격(이웃 두 칸 본문 글자 사이)이
-//   좁은 곳부터 1px 씩 채운다(물 채우기 — 칸 사이에만, 표 양 끝 여백은 그대로). 머리 글자가 길어 이미 간격이 넓은 곳은 덜 받고 좁은 곳이 더 받는다. 다 나눈 뒤 간격이 192px 를 넘는 표는 화면 점수표가 "칸이 적은 표"로 잡는다(틀은 막지 않음). 1px 아래 나머지만 tr::after 에 남는다.
+//   좁은 곳부터 1px 씩 채운다(물 채우기 — 칸 사이와 표 양 끝, 끝은 표 끝에서 글자까지 거리의 두 배로 셈). 머리 글자가 길어 이미 간격이 넓은 곳은 덜 받고 좁은 곳이 더 받는다. 다 나눈 뒤 간격이 192px 를 넘는 표는 화면 점수표가 "칸이 적은 표"로 잡는다(틀은 막지 않음). 1px 아래 나머지만 tr::after 에 남는다.
 //   긴 글 칸(data-wrap)이 있는 표·종이(인쇄 꼴) 표는 그대로. 좁은 화면(767 아래)은 표가 상자 안에 들 때만 나눈다(넘치면 옆으로 굴림 — 그대로). layout.ts markMore 가 표 상자(.tbox)를 볼 때마다(그린 뒤 · 크기가 바뀔 때) 부른다.
 const ROWS = 60;
 const wide = typeof matchMedia === "function" ? matchMedia("(min-width:768px)") : null;
@@ -50,24 +50,28 @@ export function fitTables(box: HTMLElement): void {
       for (const row of body) { const s = textSpan(row.cells[i]); if (s) { l = Math.min(l, s[0]); r = Math.max(r, s[1]); } }
       lo.push(l); hi.push(r);
     }
-    // 지금 이웃 칸 글자 사이 간격(본문 글자 기준 — 화면 점수표와 같은 잼)
-    const gap = (i: number) => (isFinite(lo[i]) && isFinite(hi[i - 1]) ? lo[i] - hi[i - 1] : -Infinity);
-    const g = Array.from({ length: n }, (_, i) => (i ? gap(i) : -Infinity));
-    let room = t.getBoundingClientRect().width - [...head.cells].reduce((a, c) => a + c.getBoundingClientRect().width, 0);
-    // 남는 폭은 칸 사이(이웃 두 칸 글자 사이)에만 준다 — 표 양 끝 여백은 그대로(양 끝에 주면 첫 칸 왼쪽 · 끝 칸 오른쪽이 비어 표 오른쪽 빈 폭이 다시 생김).
-    //   지금 가장 좁은 칸 사이부터 1px 씩(물 채우기). 칸 사이 하나가 받은 폭은 왼쪽 칸 오른쪽 여백과 오른쪽 칸 왼쪽 여백에 반씩. 글자가 없는 칸 옆 사이(잴 수 없음)는 받지 않음
-    const e = new Array<number>(n).fill(0), open = g.map((v, k) => k > 0 && isFinite(v));
+    // 지금 칸 글자 사이 간격(본문 글자 기준 — 화면 점수표와 같은 잼). 자리 k = 0 은 표 왼쪽 끝, 1..n-1 은 칸 k-1 과 k 사이, n 은 표 오른쪽 끝.
+    //   양 끝 자리는 첫 칸 왼쪽 끝 · 끝 칸 오른쪽 끝에서 글자까지 거리의 두 배로 친다(칸 사이 = 두 칸의 여백, 끝 = 한 칸의 여백이라 같은 잣대로).
+    //   표 오른쪽 끝이 아니라 끝 칸의 끝으로 잰다 — 나눌 남는 폭이 끝 칸 뒤에 있어 표 끝으로 재면 오른쪽 끝이 늘 넓게 잡혀 받지 못함
+    const tr = t.getBoundingClientRect(), c0 = head.cells[0].getBoundingClientRect(), cn = head.cells[n - 1].getBoundingClientRect();
+    const gap = (k: number) => k === 0 ? (isFinite(lo[0]) ? 2 * (lo[0] - c0.left) : -Infinity) : k === n ? (isFinite(hi[n - 1]) ? 2 * (cn.right - hi[n - 1]) : -Infinity)
+      : isFinite(lo[k]) && isFinite(hi[k - 1]) ? lo[k] - hi[k - 1] : -Infinity;
+    const g = Array.from({ length: n + 1 }, (_, k) => gap(k));
+    let room = tr.width - [...head.cells].reduce((a, c) => a + c.getBoundingClientRect().width, 0);
+    // 남는 폭은 칸 사이와 표 양 끝(자리 n+1 곳)에 나눈다 — 가장 좁은 자리부터 1px 씩(물 채우기). 칸 사이가 받은 폭은 양옆 두 칸에 반씩, 양 끝이 받은 폭은 그 끝 칸에 다.
+    //   전에는 칸 사이에만 주어 첫 칸 · 끝 칸이 다른 칸의 절반만 넓어졌다(총괄 msg_b2f00b100d29 — 입시 점수 넣기 표의 끝 칸). 잴 수 없는 자리(글자 없는 칸 옆)는 받지 않음
+    const e = new Array<number>(n + 1).fill(0), open = g.map((v) => isFinite(v));
     if (!open.some(Boolean)) continue;
     for (; room >= 1; room--) {
       let k = -1;
-      for (let x = 1; x < n; x++) if (open[x] && (k < 0 || g[x] + e[x] < g[k] + e[k])) k = x;
+      for (let x = 0; x <= n; x++) if (open[x] && (k < 0 || g[x] + e[x] < g[k] + e[k])) k = x;
       e[k]++;
     }
     if (!e.some(Boolean)) continue;
-    // 칸 하나가 받은 폭(왼쪽 사이 반 + 오른쪽 사이 반)은 그 칸 양옆에 똑같이 — 글자가 칸 가운데(머리와 같은 가운데)에 온다.
+    // 칸 하나가 받은 폭(왼쪽 자리 몫 + 오른쪽 자리 몫)은 그 칸 양옆에 똑같이 — 글자가 칸 가운데(머리와 같은 가운데)에 온다.
     //   한쪽에만 주면 첫 칸 글자는 표 왼쪽 끝, 끝 칸 글자는 오른쪽 끝에 붙어 보임(총괄 판정 msg_3b47c89607e6 학생 목록)
     for (const r of rows) for (let x = 0; x < n; x++) {
-      const c = r.cells[x], w = (x > 0 ? Math.ceil(e[x] / 2) : 0) + (x < n - 1 ? Math.floor(e[x + 1] / 2) : 0), L = Math.floor(w / 2), R = w - L;
+      const c = r.cells[x], w = (x > 0 ? Math.ceil(e[x] / 2) : e[0]) + (x < n - 1 ? Math.floor(e[x + 1] / 2) : e[n]), L = Math.floor(w / 2), R = w - L;
       c.style.paddingLeft = `calc(${base} + ${L}px)`; c.style.paddingRight = `calc(${base} + ${R}px)`;
     }
   }

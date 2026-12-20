@@ -234,12 +234,12 @@ export function markMore(box: HTMLElement): void {
   set();
 }
 /** 화면 어디든 가로로 넘치는 줄(탭 줄·단추 묶음 .seg·좁은 위 띠의 입시 보조 메뉴·390 위 메뉴 줄·표 상자)에 '더 있음' 표시(항목 117 2절 표 25~28).
- *  본문·창(dialog)이 바뀌면 다음 그림 때 한 번 모아서 단다(속성 바뀜은 보지 않아 data-more 를 다는 것으로 다시 불리지 않음). main.ts 가 처음 한 번 켠다 */
+ *  본문·창(dialog)이 바뀌면 그 차례가 끝날 때(그리기 전) 한 번 모아서 단다(속성 바뀜은 보지 않아 data-more 를 다는 것으로 다시 불리지 않음). main.ts 가 처음 한 번 켠다.
+ *  다음 그림 차례로 미루면 표 맞춤 전의 표가 한 번 그려져 카드 밖으로 넘친 채 보이고(가로 굴림 막대 깜빡임), 그 틈에 잰 시험이 실패했다(CI admission_sci 277, 총괄 msg_713b3f42516f) */
 const MORE_SEL = ".tabs, .seg, .top .msub, .top .menu, .tbox, .gridwrap, .hacts, .hchips";
 export function watchMore(root: HTMLElement = document.body): void {
-  let queued = false;
-  const run = () => { queued = false; for (const el of root.querySelectorAll<HTMLElement>(MORE_SEL)) markMore(el); };
-  new MutationObserver(() => { if (!queued) { queued = true; requestAnimationFrame(run); } }).observe(root, { childList: true, subtree: true, characterData: true });
+  const run = () => { for (const el of root.querySelectorAll<HTMLElement>(MORE_SEL)) markMore(el); };
+  new MutationObserver(run).observe(root, { childList: true, subtree: true, characterData: true });
   run();
 }
 /** 탭 줄이 넘쳐 옆으로 밀릴 때 켜진 탭이 보이게(뼈대 확정 3절 — 좁은 화면). 그릴 때마다 켜진 탭이 상자 밖이면 그만큼만 민다.
