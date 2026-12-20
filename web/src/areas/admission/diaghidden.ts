@@ -49,16 +49,16 @@ export function hiddenStudentsCard(app: App): TemplateResult {
   if (!H.rows && !H.err && !H.loading) void load(app);
   const cn = (id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "—";
   const st = (r: HRow) => (r.student_status !== "active" ? html` <span class="chip">보관</span>` : r.track_status !== "active" ? html` <span class="chip">끝냄</span>` : nothing);
-  return html`<div class="card" style="margin-top:14px" aria-label="숨긴 학생"><div class="cb">
-    <h2 style="font-size:14px;margin:0 0 6px">숨긴 학생</h2>
-    <p class="note" style="margin:0 0 10px">생기부 목록에서만 숨긴 학생입니다. 자소서·면접·지원·합격 목록과 학생 링크는 그대로입니다. [다시 보이기]를 누르면 생기부 목록에 다시 나옵니다.</p>
+  return html`<div class="card" style="margin-top:14px" aria-label="숨긴 학생"><div class="ch"><h3>숨긴 학생</h3></div><div class="cb">
+    <p class="note" style="margin:0 0 10px">생기부 목록에서만 숨긴 학생입니다(자소서·면접·지원·합격 목록과 학생 링크는 그대로).</p>
     ${H.err ? failHere(H.err, () => { H.err = ""; void load(app); })
       : !H.rows ? html`<div class="loading">불러오는 중…</div>`
+      // 없으면 빈 머리 줄 표 대신 한 줄(총괄 msg_a4987f725cdb (마))
+      : !H.rows.length ? html`<p class="note" role="status" style="margin:0">숨긴 학생이 없습니다.</p>`
       : html`<div class="tbox"><table class="t" aria-label="숨긴 학생 목록">
-        <thead><tr>${soleCenter() ? nothing : html`<th>센터</th>`}<th>학생</th><th>입시 학년도</th><th>숨긴 때</th><th></th></tr></thead><tbody>
+        <thead><tr>${soleCenter() ? nothing : html`<th>센터</th>`}<th>학생</th><th>입시 학년도</th><th>숨긴 때</th><th>다시 보이기</th></tr></thead><tbody>
         ${H.rows.map((r) => html`<tr>${soleCenter() ? nothing : html`<td>${cn(r.center_id)}</td>`}<td><b>${label(r)}</b>${st(r)}</td><td>${r.school_year}</td><td>${dtcell(r.hidden_at)}</td>
-          <td style="text-align:right"><button class="btn sm" ?disabled=${!!H.busy} aria-label=${`${label(r)} 다시 보이기`} @click=${() => void show(app, r)}>${H.busy === r.track_id ? "바꾸는 중…" : "다시 보이기"}</button></td></tr>`)}
-        ${H.rows.length ? nothing : html`<tr><td colspan=${soleCenter() ? 4 : 5} class="empty">숨긴 학생이 없습니다.</td></tr>`}
+          <td><button class="btn sm" ?disabled=${!!H.busy} aria-label=${`${label(r)} 다시 보이기`} @click=${() => void show(app, r)}>${H.busy === r.track_id ? "바꾸는 중…" : "다시 보이기"}</button></td></tr>`)}
       </tbody></table></div>`}
   </div></div>`;
 }

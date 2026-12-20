@@ -421,7 +421,7 @@ test("설정(관리): 과학고별 자소서 문항(문항·상세 추가 → �
   await page.locator(".side").getByRole("link", { name: "지원·합격 설정" }).click();
   await expect(page.getByRole("textbox", { name: "문자 추가 안내" })).toHaveValue("가상 추가 안내 문장");
   await page.getByRole("textbox", { name: "문자 추가 안내" }).fill("가상 바뀐 안내");
-  await page.locator('[aria-label="문자 추가 안내"]').getByRole("button", { name: "설정 저장" }).click();
+  await page.locator('[aria-label="문자 추가 안내"]').getByRole("button", { name: "저장", exact: true }).click();
   await expect(page.locator('[aria-label="문자 추가 안내"]').getByRole("status")).toHaveText("저장했습니다.");
   expect((await db`select value from core.settings where key = 'admission_sms_notice'`)[0].value).toBe("가상 바뀐 안내");
 });

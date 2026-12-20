@@ -10,7 +10,7 @@ import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { fail, str } from "../../lib/util.ts";
 import { admWideOnly, admWs, AREA, baseAtOpt, isForeign, onlyWeizAdm, sameAt, scoringOf } from "../../lib/admission_scope.ts";
-import { FOREIGN_ONLY_KEYS, PROMPT_AREA, PROMPT_KEYS, type PromptKey } from "../../lib/admission_ai.ts";
+import { aiReady, FOREIGN_ONLY_KEYS, PROMPT_AREA, PROMPT_KEYS, type PromptKey } from "../../lib/admission_ai.ts";
 
 /** 지시문 이름(원본 viewSettings 의 PN 그대로). fo_report = 작업공간 B AI 자동 채점의 종합 총평(7-D) */
 export const PROMPT_NAME: Record<PromptKey, string> = {
@@ -67,7 +67,7 @@ export default [
         from ai.prompts p left join core.users u on u.email = p.created_by
         where p.workspace_id = ${ws} and p.area = ${PROMPT_AREA} order by p.key, p.version desc`;
       return {
-        ok: true, ...(fo ? { scoring: null } : { scoring: toScreen(await scoringOf(tx)), scoring_saved: !!raw, scoring_at: raw?.updated_at ?? null, updated_at: raw?.updated_at ?? null }),
+        ok: true, ai: await aiReady(tx), ...(fo ? { scoring: null } : { scoring: toScreen(await scoringOf(tx)), scoring_saved: !!raw, scoring_at: raw?.updated_at ?? null, updated_at: raw?.updated_at ?? null }),
         prompts: keysOf(ws).map((k) => { const r = rows.find((x) => x.key === k); return { key: k, name: PROMPT_NAME[k], version: r?.version ?? 0, created_at: r?.created_at ?? null, chars: r?.chars ?? 0, by_name: r?.by_name ?? "" }; }),
       };
     },

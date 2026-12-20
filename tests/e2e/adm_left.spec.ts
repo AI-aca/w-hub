@@ -83,7 +83,8 @@ test("71·25·92 생기부 목록에서만 숨기기: 숨긴 학생은 생기부
   await expect(t.locator("tbody tr").first()).toContainText("2028");
   await shot(page, "71_숨긴학생_표");
   await t.getByRole("button", { name: "가상남갑 다시 보이기" }).click();
-  await expect(t.locator("tbody tr")).toHaveText(["숨긴 학생이 없습니다."]);
+  await expect(t).toHaveCount(0);
+  await expect(card.getByRole("status")).toHaveText("숨긴 학생이 없습니다.");
   await page.goto("/#/weiz/record");
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
   await expect(row(page, "가상남갑"), "생기부 목록에 돌아옴").toHaveCount(1);
@@ -150,7 +151,7 @@ test("71 학생 화면 [생기부] 탭 머리 보조 단추: [생기부 목록�
   const hideB = page.getByRole("button", { name: "생기부 목록에서 숨기기" });
   await expect(hideB).toBeVisible({ timeout: 15_000 });
   await expect(hideB, "보조 단추(주 단추 아님)").not.toHaveClass(/pri/);
-  await expect(page.locator(".btn.pri"), "주 단추는 화면에 하나").toHaveCount(1);
+  expect(await page.locator(".btn.pri").count(), "주 단추는 화면에 하나를 넘지 않음([생기부 다시 올리기]는 보조 btn sm — 543026ab)").toBeLessThanOrEqual(1);
   await shot(page, "71_학생화면_숨기기단추");
   await hideB.click();
   const d = page.getByRole("dialog", { name: "생기부 목록에서 숨기기" });

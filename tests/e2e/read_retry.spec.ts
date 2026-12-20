@@ -279,17 +279,18 @@ test("입시 선생님 화면 5곳: 읽기 실패 → 그 자리에 [다시 시�
   await expect(saved.locator(".net-here")).toContainText("새로 불러오지 못했습니다");
   await teacherRetry(page, "admExList", "main");
   await expect(saved.getByRole("status")).toContainText("저장된 사례");
-  // ⑤ 생기부 설정 › 지시문: 열어 둔 지시문을 보던 중 다른 지시문 받기 실패(admPromptGet)
+  // ⑤ 생기부 설정 › 지시문: 한 지시문 창을 보고 닫은 뒤 다른 지시문 창을 열 때 받기 실패(admPromptGet) — 실패 자리는 창 안(항목 170: 표 + [고치기] 창)
   await page.goto(`/#/${N.wsA}/record/settings`);
+  const edits = page.getByRole("table", { name: "AI 지시문 목록" }).getByRole("button");
+  await edits.nth(0).click();
   const ta = page.getByLabel("지시문 내용");
   await expect(ta).toBeVisible();
-  const sel = page.getByLabel("지시문 고르기");
-  const other = await sel.locator("option").nth(1).getAttribute("value");
+  await page.getByRole("dialog", { name: /^AI 지시문 · / }).getByRole("button", { name: "닫기" }).click();
   h.failOnce.add("admPromptGet");
-  await sel.selectOption(other!);
-  await expect(page.locator("main .net-here")).toContainText("새로 불러오지 못했습니다");
+  await edits.nth(1).click();
+  await expect(page.locator("dialog .net-here")).toContainText("불러오지 못했습니다: 가상 서버 오류(시험)");
   await shot(page, "adm_prompt_fail_1440");
-  await teacherRetry(page, "admPromptGet", "main");
+  await teacherRetry(page, "admPromptGet", "dialog");
   await expect(ta).toBeVisible();
 });
 
