@@ -82,21 +82,21 @@ const wideMq = typeof matchMedia === "function" ? matchMedia("(min-width:768px)"
 let wsFull = 0, logoFull = 0; // 접기 전에 잰 작업공간 칸·로고 넓이(접히면 로고 글자도 숨김 — frame.css .ws-fold .logo)
 function fitWs(): void {
   const top = document.querySelector<HTMLElement>("header.top");
-  if (!top) return;
-  if (!wideMq?.matches) { top.classList.remove("ws-fold"); return; }
+  if (!top) return; else if (!wideMq?.matches) { top.classList.remove("ws-fold"); return; }
   const menu = top.querySelector<HTMLElement>(":scope > nav.menu"), list = menu?.querySelector<HTMLElement>(":scope > .mlist");
   const full = top.querySelector<HTMLElement>(":scope > .ws-switch, :scope > .chip.wsname");
   if (!menu || !list || !full) return;
   // 밀리는 메뉴 줄(.mlist)이 다 들어가는지 잰다. 관리(.madm)는 줄 밖 오른쪽 끝이라 그 사이 빈 칸이 남는 자리
-  const m = list.getBoundingClientRect();
-  const kids = [...list.children].filter((k) => (k as HTMLElement).offsetParent !== null);
-  const used = kids.length ? Math.max(...kids.map((k) => k.getBoundingClientRect().right)) + list.scrollLeft - m.left + parseFloat(getComputedStyle(list).paddingRight) : 0;
-  const over = list.scrollWidth > list.clientWidth + 1 || used > list.clientWidth + 1;
-  if (!top.classList.contains("ws-fold")) { if (over) { wsFull = full.offsetWidth; logoFull = top.querySelector<HTMLElement>(":scope > .logo")?.offsetWidth ?? 0; top.classList.add("ws-fold"); } return; }
-  const fold = top.querySelector<HTMLElement>(":scope > .ws-pick, :scope > .chip.wsname");
-  const adm = menu.querySelector<HTMLElement>(":scope > .madm");
+  const usedW = (): number => { const m = list.getBoundingClientRect(), kids = [...list.children].filter((k) => (k as HTMLElement).offsetParent !== null);
+    return kids.length ? Math.max(...kids.map((k) => k.getBoundingClientRect().right)) + list.scrollLeft - m.left + parseFloat(getComputedStyle(list).paddingRight) : 0; };
+  const isOver = (u = usedW()): boolean => list.scrollWidth > list.clientWidth + 1 || u > list.clientWidth + 1;
+  const logo = top.querySelector<HTMLElement>(":scope > .logo"), foldNow = (): void => { wsFull = full.offsetWidth; logoFull = logo?.offsetWidth ?? 0; top.classList.add("ws-fold"); };
+  const used = usedW(), over = isOver(used);
+  if (!top.classList.contains("ws-fold")) { if (over) foldNow(); return; }
+  const fold = top.querySelector<HTMLElement>(":scope > .ws-pick, :scope > .chip.wsname"), adm = menu.querySelector<HTMLElement>(":scope > .madm");
   const free = menu.clientWidth - Math.max(used, list.offsetWidth) - (adm?.offsetWidth ?? 0);
-  if (!over && free - 4 >= wsFull - (fold?.offsetWidth ?? 0) + Math.max(0, logoFull - (top.querySelector<HTMLElement>(":scope > .logo")?.offsetWidth ?? 0))) top.classList.remove("ws-fold");
+  if (over || free - 4 < wsFull - (fold?.offsetWidth ?? 0) + Math.max(0, logoFull - (logo?.offsetWidth ?? 0))) return;
+  top.classList.remove("ws-fold"); if (isOver()) foldNow(); // 펼쳐 본 뒤 넘치면(접을 때 잰 넓이가 다른 폭 — 768 에서 접고 1440 으로) 바로 다시 접고 지금 폭으로 다시 잰다
 }
 let fitQueued = false;
 const queueFit = () => { if (fitQueued) return; fitQueued = true; requestAnimationFrame(() => { fitQueued = false; fitWs(); }); };
