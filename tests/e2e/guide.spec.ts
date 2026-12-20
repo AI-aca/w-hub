@@ -19,6 +19,11 @@ test.afterAll(resetDb);
 const CLIPS = `${import.meta.dirname}/../../web/src/shell/guide/clips`;
 const PRINTS = `${CLIPS}/prints.json`;
 const REC = process.env.GUIDE_CLIPS === "1";
+// 쉬는 중(총괄 공통 규칙, 2026-12-20 — 원장님 말씀 "두 번 일하지 않기"): 사용 안내 글·그림은 맨 끝 단계로 미뤘다. 화면을 바꾸는 동안
+//   ① 단계·그림 검사와 ② 단계 끝까지 눌러 보기는 돌리지 않는다(지우지 않음). 다시 켤 조건: 맨 끝 사용 안내 단계에서 글·그림을 고치고 다시 찍을 때
+//   PAUSED 를 false 로( GUIDE_CLIPS=1 로 찍을 때는 늘 돈다). 규칙바꾼기록 28절.
+const PAUSED = !REC;
+const PAUSE_WHY = "사용 안내 단계·그림 검사는 맨 끝 단계까지 쉼(규칙바꾼기록 28절)";
 const MAX = 300 * 1024;
 const CLIP_SIZE = { width: 720, height: 450 };
 const OUT = process.env.SHOTS_DIR;
@@ -35,6 +40,7 @@ test("준비: 가상 자료(작업공간·센터 가명, 학생 6명, 모의고�
 });
 
 test("단계 = 글 한 줄 + 누르는 동작 하나 + 그림 하나(300KB 이하) + 화면 뼈대 지문, 남는 그림 없음", () => {
+  test.skip(PAUSED, PAUSE_WHY);
   const clips = allClips();
   expect(new Set(clips).size, "그림 이름이 겹침").toBe(clips.length);
   const tasks = clipTasks();
@@ -55,6 +61,7 @@ test("단계 = 글 한 줄 + 누르는 동작 하나 + 그림 하나(300KB 이�
 test.describe(() => {
   test.use({ viewport: { width: 1280, height: 800 } });
   test(`단계마다 실제 화면을 끝까지 눌러 봄(단추가 없어지면 실패, 화면 뼈대가 달라지면 다시 찍어야 함)${REC ? " + 영상 찍기" : ""}`, async ({ page }, info) => {
+    test.skip(PAUSED, PAUSE_WHY);
     test.setTimeout(REC ? 1_800_000 : 300_000);
     await prepare(page);
     if (REC) await page.addInitScript(CURSOR);

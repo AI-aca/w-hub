@@ -157,20 +157,26 @@ export async function audit(page: Page, wide = false): Promise<{ findings: Findi
       const dup = mainT.filter((t) => sideT.has(t)).length;
       if (dup > 3) add("왼쪽본문_중복", document.querySelector(".side") ?? document.body, `${dup}건`);
     }
-    // 13. (6-2 ③) 칸·단추 규격(4-2·4-4): 단추 34px(작은 단추 .sm 28px), 일반 칸 34px — 표 안 칸(30px)·인쇄 본은 뺀다. 글자 크기는 6단계(+단추 13px)
-    const SIZES = new Set([11, 12, 13, 13.5, 14, 19, 22]);
+    // 13. (6-2 ③) 칸·단추 규격(4-2·4-4): 단추·일반 칸은 틀의 --ctl, 작은 단추는 틀의 .btn.sm 높이 — 표 안 칸·인쇄 본은 뺀다. 글자 크기는 틀의 --fs-* 값만.
+    //     값을 여기 숫자로 박지 않고 app.css 에서 읽는다(틀과 검사가 다시 어긋나지 않게, 규칙바꾼기록 27절)
+    const root = getComputedStyle(document.documentElement), tok = (n: string) => parseFloat(root.getPropertyValue(n));
+    const fsNames = new Set<string>();
+    for (const sh of document.styleSheets) { let rs: CSSRuleList; try { rs = sh.cssRules; } catch { continue; } for (const r of rs) if (r instanceof CSSStyleRule && r.selectorText === ":root") for (const p of r.style) if (p.startsWith("--fs-")) fsNames.add(p); }
+    const SIZES = new Set([...fsNames].map((n) => Math.round(tok(n) * 2) / 2).filter((v) => v > 0)), CTL = Math.round(tok("--ctl"));
+    const probe = Object.assign(document.createElement("button"), { className: "btn sm", textContent: "가" }); document.body.append(probe);
+    const SM = Math.round(probe.getBoundingClientRect().height); probe.remove();
     if (wide) {
     // .dg-page = 입시 진단 결과표 A4 인쇄 본(원본 인쇄 비율을 지키는 글자 크기라 6단계 검사에서 뺀다, 6-A)
     const inPrint = (el: Element) => !!el.closest(".paper, .rp-page, .mrp, .dg-page, .print, svg, .gatebox, .top");
     for (const el of document.querySelectorAll(".btn")) {
       if (!vis(el) || inPrint(el)) continue;
-      const h = Math.round(el.getBoundingClientRect().height), want = el.classList.contains("sm") ? 28 : 34;
+      const h = Math.round(el.getBoundingClientRect().height), want = el.classList.contains("sm") ? SM : CTL;
       if (Math.abs(h - want) > 1) add("규격_높이", el, `${h}px`, nameOf(el));
     }
     for (const el of document.querySelectorAll("input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]):not([type=range]):not([type=color]),select")) {
       if (!vis(el) || inPrint(el) || el.closest("table")) continue;
       const h = Math.round(el.getBoundingClientRect().height);
-      if (Math.abs(h - 34) > 1) add("규격_높이", el, `${h}px`, nameOf(el));
+      if (Math.abs(h - CTL) > 1) add("규격_높이", el, `${h}px`, nameOf(el));
     }
     for (const el of textEls) {
       if (!vis(el) || inPrint(el)) continue;
