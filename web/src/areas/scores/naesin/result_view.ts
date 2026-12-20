@@ -23,8 +23,10 @@ export function donut(bands: [string, number][], n: number): TemplateResult {
 }
 
 /** 꺾은선 그래프(여러 선). y 는 0~100 점수 눈금 */
-export function lines(labels: string[], sets: Series[], unit = ""): TemplateResult {
-  const W = 760, H = 270, L = 52, R = 40, T = 14, B = 28; // 왼쪽 · 오른쪽 여백: 눈금 · 회차 글(14.5px — result.css)이 잘리지 않게
+/** fill = 카드 한 장 폭을 혼자 쓰는 그래프(학생별 추이): 넓은 화면(1400 이상)에서는 그림 폭을 넓혀 카드 폭을 채우고 높이는 그대로(총괄 판정 msg_3b47c89607e6) */
+export function lines(labels: string[], sets: Series[], unit = "", fill = false): TemplateResult {
+  const wide = fill && window.innerWidth >= 1400;
+  const W = wide ? 1300 : 760, H = 270, L = 52, R = 40, T = 14, B = 28; // 왼쪽 · 오른쪽 여백: 눈금 · 회차 글(14.5px — result.css)이 잘리지 않게
   const vals = sets.flatMap((s) => s.data).filter((v): v is number => v !== null);
   const lo = Math.min(50, ...vals.map((v) => Math.floor(v / 10) * 10)), hi = 100, span = hi - lo || 1;
   const x = (j: number) => L + (labels.length <= 1 ? (W - L - R) / 2 : ((W - L - R) * j) / (labels.length - 1));
@@ -34,7 +36,7 @@ export function lines(labels: string[], sets: Series[], unit = ""): TemplateResu
   const idx = sets.map((s) => (s.center ? CENTER_I : ci++ % (CHART_N - 1))); // 학생 선은 1~5번 색, 6번은 센터 평균
   const dash = (k: number) => (sets[k].center ? CENTER_DASH : chartDash(idx[k]));
   const path = (d: (number | null)[]) => { let p = "", on = false; d.forEach((v, j) => { if (v === null) return; p += `${on ? "L" : "M"}${x(j).toFixed(1)} ${y(v).toFixed(1)} `; on = true; }); return p; };
-  return html`<div class="nr-line"><svg viewBox="0 0 ${W} ${H}" width="100%" preserveAspectRatio="xMidYMid meet" role="img" aria-label="추이 그래프">
+  return html`<div class="nr-line"><svg viewBox="0 0 ${W} ${H}" width="100%" height=${wide ? H : nothing} preserveAspectRatio="xMidYMid meet" role="img" aria-label="추이 그래프">
       ${chartYAxis(ticks, y, L, W - R, (t) => `${t}${unit}`)}
       ${labels.map((l, j) => svg`<text x=${x(j)} y=${H - 8} text-anchor="middle" font-size="11" style="fill:var(--chart-text)">${l}</text>`)}
       ${sets.map((s, i) => svg`<path d=${path(s.data)} fill="none" style=${`stroke:${chartColor(idx[i])}`} stroke-width="2" stroke-dasharray=${dash(i) || "none"}/>

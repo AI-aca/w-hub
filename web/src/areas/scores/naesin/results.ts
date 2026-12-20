@@ -110,8 +110,8 @@ export function studentMain(app: App): TemplateResult {
   const meUrl = stuHref(me.key);
   return wrap(html`${bar}<div class="card"><div class="ch"><h3>${stuName(me.name, meUrl, { sheet: "" })}</h3>
     <span class="note">${me.school} · ${me.grade >= 1 && me.grade <= 3 ? `지금 ${me.grade}학년` : `${me.entry}입학`} · ${N.subject}</span>
-    <span class="sp"></span>${meUrl ? html`<a class="btn sm" href=${meUrl}>학생 상세</a>` : nothing}</div>
-    <div class="cb">${lines(v.labels, [{ label: me.name, data: v.score }, { label: "같은 학교·학년 평균", data: v.avg, center: true }])}
+    <span class="sp"></span>${meUrl ? html`<a class="lnk" href=${meUrl}>학생 상세</a>` : nothing}</div>
+    <div class="cb">${lines(v.labels, [{ label: me.name, data: v.score }, { label: "같은 학교·학년 평균", data: v.avg, center: true }], "", true)}
       <div style="margin-top:12px">${personTable(v.cells, v.tones)}</div>
       <div style="margin-top:10px"><button class="btn sm" @click=${() => go("")}>← 학교 표로</button></div></div></div>`);
 }

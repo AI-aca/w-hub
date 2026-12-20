@@ -5,6 +5,7 @@
 // 줄 누르기는 학생 목록에만 둔다(총괄 msg_cf40a2eaba08 1 — 학생 한 명 화면의 두 탭도 시험 칸을 글 링크로).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { examOrder, examShort, f1, stat } from "../../shared/core/naesin_calc";
+import { f1 as mf1, fp } from "../../shared/core/mock_calc"; // 모의고사 점수·백분위는 순위별 정리와 같은 함수(점수 소수 한 자리 · 백분위 = 석차 ÷ 응시자 수 %)
 import { href, withQ } from "../../shared/core/route";
 import { kpiGrid } from "../../shared/ui/kpi";
 import { type Col, table, type TableState } from "../../shared/ui/table";
@@ -21,12 +22,12 @@ function mockCard(app: App, m: NonNullable<Scores["mock"]>): TemplateResult {
   const cols: Col<MockLine>[] = [
     { key: "date", label: "시행일", value: (l) => l.ex.date, cell: (l) => nw(ymd(l.ex.date)) },
     { key: "exam", label: "시험", left: true, value: (l) => l.ex.school_year * 100 + l.ex.round, cell: (l) => html`<a class="lnk" href=${href(app.ws, "mock", String(l.ex.id), "input")}><span class="nw">${l.ex.school_year}학년도 ${l.ex.round}차</span> ${l.ex.title}</a>${l.ex.in_mock_total ? nothing : html` <span class="chip">모의 종합 반영 안 함</span>`}` },
-    { key: "mt", label: "수학", num: true, value: (l) => l.r?.mt ?? null, cell: (l) => num(l.r?.mt) },
-    { key: "st", label: "과학", num: true, value: (l) => l.r?.st ?? null, cell: (l) => num(l.r?.st) },
-    { key: "tot", label: "총점", num: true, value: (l) => l.r?.tot ?? null, cell: (l) => num(l.r?.tot) },
-    { key: "conv", label: "환산 점수", num: true, value: (l) => l.r?.conv ?? null, cell: (l) => num(l.r?.conv) },
+    { key: "mt", label: "수학", num: true, value: (l) => l.r?.mt ?? null, cell: (l) => mf1(l.r?.mt) },
+    { key: "st", label: "과학", num: true, value: (l) => l.r?.st ?? null, cell: (l) => mf1(l.r?.st) },
+    { key: "tot", label: "총점", num: true, value: (l) => l.r?.tot ?? null, cell: (l) => mf1(l.r?.tot) },
+    { key: "conv", label: "환산 점수", num: true, value: (l) => l.r?.conv ?? null, cell: (l) => mf1(l.r?.conv) },
     { key: "rank", label: "석차", num: true, value: (l) => l.r?.rank ?? null, cell: (l) => (l.r?.rank == null ? "-" : nw(`${l.r.rank} / ${l.ex.n}`)) },
-    { key: "pct", label: "백분위", num: true, value: (l) => l.r?.pct ?? null, cell: (l) => num(l.r?.pct) },
+    { key: "pct", label: "백분위", num: true, value: (l) => l.r?.pct ?? null, cell: (l) => fp(l.r?.pct) },
   ];
   return html`<div class="card" data-testid="stu-mock"><div class="ch"><h3>모의고사</h3></div><div class="cb">
     ${table(lines, cols, T.mock, { redraw: app.redraw, empty: "아직 모의고사 기록이 없습니다." })}

@@ -200,6 +200,22 @@ test("원장: 탭 여덟(위 띠 이름·차례, 입시 넷은 상자) · 모의
   await expect(page.getByTestId("stu-adm-none")).toContainText("입시 관리에 등록되지 않았습니다");
 });
 
+test("모의고사 탭 석차·백분위 = 순위별 정리(환산 기준)의 그 학생 값(같은 계산 함수 — 총괄 판정 msg_b6edaef6a473)", async ({ page }) => {
+  await open(page, "owner@test.kr", one(I.탭가, "scores"));
+  const row = page.getByTestId("stu-mock").locator("tbody tr").first();
+  await expect(row).toContainText(`${Y + 2}학년도 1차`);
+  const tc = row.locator("td"), tn = await tc.count();
+  const rank = ((await tc.nth(tn - 2).innerText()).split("/")[0] ?? "").trim(), pct = (await tc.nth(tn - 1).innerText()).trim();
+  expect(rank, "석차가 숫자").toMatch(/^\d+$/);
+  expect(pct, "백분위는 % 단위(순위별 정리와 같은 꼴)").toMatch(/^\d+\.\d%$/);
+  await page.goto(`/#/${WS}/mock/${I.mock}/rank`);
+  const rr = page.locator("main table tbody tr", { hasText: "탭가" }).first();
+  await expect(rr).toBeVisible();
+  const rc = rr.locator("td"), rn = await rc.count();
+  await expect(rc.nth(rn - 2), "환산 순위").toHaveText(rank);
+  await expect(rc.nth(rn - 1), "환산 백분위").toHaveText(pct);
+});
+
 test("권한 조합(학생만): 볼 수 없는 영역의 탭은 숨김(흐리게 두지 않음), 주소로 들어오면 안내", async ({ page }) => {
   await open(page, "tab-v@test.kr", one(I.탭가));
   await expect(page.getByRole("heading", { name: "탭가" })).toBeVisible();
