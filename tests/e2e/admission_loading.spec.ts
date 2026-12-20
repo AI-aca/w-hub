@@ -203,3 +203,21 @@ async function clean(page: Page) {
   const f = (await audit(page)).findings;
   expect(f.map((x) => `${x.rule} ${x.sig} ${x.sample}`), "화면 기준 위반").toEqual([]);
 }
+
+test("학생 번호 꼴이 틀린 주소(학생 한 명 · 자소서 · 면접 · 결과표): 제목 '학생을 찾을 수 없습니다' · 본문 · 주된 단추 [목록으로] · 다시 시도 없음 · 서버에 묻지 않음", async ({ page }) => {
+  await open(page, "/#/weiz/record");
+  const asked: string[] = [];
+  page.on("request", (r) => { if (r.url() === API && JSON.stringify(body(r)).includes("not-a-student")) asked.push(String(body(r).action)); });
+  for (const h of ["#/weiz/record/not-a-student", "#/weiz/essay/not-a-student/1", "#/weiz/interview/not-a-student/1", "#/weiz/record/not-a-student/report/1"]) {
+    await go(page, h);
+    await expect(page.locator(".head h1"), h).toContainText("학생을 찾을 수 없습니다");
+    const box = page.locator(".main .content [role=alert]");
+    await expect(box, h).toContainText("주소의 학생을 찾을 수 없습니다. 목록에서 학생을 골라 주세요.");
+    await expect(box.getByRole("link", { name: "목록으로" }), h).toHaveClass(/\bpri\b/);
+    await expect(page.getByRole("button", { name: "다시 시도" }), h).toHaveCount(0);
+  }
+  await clean(page);
+  expect(asked, "틀린 학생 번호로 서버에 묻지 않음").toEqual([]);
+  await page.locator(".main .content [role=alert]").getByRole("link", { name: "목록으로" }).click();
+  await expect(page).toHaveURL(/#\/weiz\/record(\?.*)?$/);
+});

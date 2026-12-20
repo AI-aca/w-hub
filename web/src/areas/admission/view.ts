@@ -9,6 +9,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { admGo, admHref, forgetQ, href, markQ, qChanged, replaceHash, withQ } from "../../shared/core/route";
 import { admInner, admOuter, isAdmMenu } from "../../shared/core/admroute";
+import { isStuId } from "../../shared/core/sturoute";
 import { nw, ymd } from "../../shared/ui/ui";
 import { type Col, sortRows, table } from "../../shared/ui/table";
 import { byChip, type QChip, qchips } from "../../shared/ui/qchips";
@@ -16,6 +17,7 @@ import { type App, can, centersOf, myCenters, type View } from "../../shell/app"
 import { cf, centerPick, condBar, head } from "../../shell/layout";
 import { deniedMain, unknownScreen } from "../../shell/denied";
 import { GATE_CLS, GATE_KO, L, label, loadList, type Row, sch, TERM_UP } from "./state";
+import { noStudentView } from "./loading";
 import { offerList, studentMain } from "./stupart"; // stupart = 학생 한 명 화면(사이트에 하나)의 [생기부] 탭 본문·왼쪽 명단을 자리(shell/stuslot.ts)에 건다
 import { reportDialog, reportMain } from "./report";
 import { basisBody, basisMain } from "./basis";
@@ -99,6 +101,8 @@ export function admissionView(app: App): View {
   if (L.data) { applyQ(app, app.route.q); markQ("admission", qOf()); }
   // 자소서·예상질문 주소의 등록 번호가 없거나 숫자가 아니면 서버를 부르지 않고 없는 화면 안내(NaN 이면 400 요청이 끝없이 되풀이됨 — 마지막 검수 낮음-3)
   //   진단 결과표(report)의 진단 번호·점수 근거(basis)의 결과 번호도 같다(basis 는 번호 없이 = 가장 최근). 모르는 세부 이름도 같은 안내(화면_기준 5-4)
+  // 학생 번호 꼴이 틀린 주소(학생을 고르지 않음 · 잘못 적음 — 총괄 msg_632c4e36a0c8 (3)): 서버에 묻지 않고 '학생을 찾을 수 없습니다' + [목록으로](다시 시도는 같은 결과라 두지 않음)
+  if (!page && sel && !isStuId(sel)) return { main: noStudentView(app) };
   const tid = Number(p[2]), posInt = (s: string | undefined) => !!s && /^[1-9]\d*$/.test(s);
   const badSub = !page && !!sel && (p[1] !== undefined && !SUBS.has(p[1])
     || (essay && !(Number.isInteger(tid) && tid > 0))
