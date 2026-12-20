@@ -110,7 +110,7 @@ const admAt = (page: Page) => page.evaluate(() => {
     sameRow: Math.abs(b.top - last.top) < 2, onScreen: b.right <= innerWidth && !!hit && adm.contains(hit) };
 });
 
-test("관리는 메뉴 줄과 떨어져 오른쪽 끝(사용 안내·내 계정 앞) — 1440·1024·390 · 메뉴가 넘치는 폭에서도 숨지 않음 · 글 차례(Tab)는 보이는 차례", async ({ page }) => {
+test("관리는 메뉴 줄과 떨어져 오른쪽 끝(사용 안내·내 계정 앞) — 1440·1024 · 390 은 밀어서 닿음 · 메뉴가 넘치는 폭에서도 숨지 않음 · 글 차례(Tab)는 보이는 차례", async ({ page }) => {
   test.setTimeout(90_000);
   sql(`update core.workspace_areas set ready = true where workspace_id in ('weiz','yonsei')`); // 이 시험만 돌려도 되게(시험 DB 만)
   await prepare(page);
@@ -122,6 +122,8 @@ test("관리는 메뉴 줄과 떨어져 오른쪽 끝(사용 안내·내 계정 
   for (const w of [1440, 1024, 390]) {
     await page.setViewportSize({ width: w, height: 860 });
     await page.waitForTimeout(250);
+    // 767 아래는 메뉴 칸 전체가 한 줄로 밀리고 관리는 그 줄 끝(총괄 12-19 M1 — frame.css) → 끝까지 밀어 본 뒤 잰다(밀면 닿는지)
+    if (w < 768) { await page.locator(".top .menu").evaluate((e) => { e.scrollLeft = e.scrollWidth; }); await page.waitForTimeout(150); }
     const a = await admAt(page);
     expect.soft(a.name, `${w}: 메뉴 칸 맨 끝은 관리`).toBe("관리");
     expect.soft(a.toEnd, `${w}: 관리는 메뉴 칸 오른쪽 끝`).toBeLessThanOrEqual(8);
@@ -130,6 +132,7 @@ test("관리는 메뉴 줄과 떨어져 오른쪽 끝(사용 안내·내 계정 
     if (w >= 768) expect.soft(a.beforeGuide, `${w}: 관리는 사용 안내 단추 앞`).toBe(true);
     if (w === 1440) expect.soft(a.gap, `${w}: 메뉴 줄과 관리 사이 빈 칸`).toBeGreaterThan(40);
     await shot(page, `A_관리_${w}`);
+    if (w < 768) await page.locator(".top .menu").evaluate((e) => { e.scrollLeft = 0; });
   }
   // 메뉴 줄이 넘치게(칸 사이를 억지로 넓힘): 줄은 밀리고 관리는 그대로 오른쪽 끝에 보임
   await page.setViewportSize({ width: 1024, height: 860 });
@@ -186,7 +189,7 @@ test("보통 계정(관리 없음)도 같은 차례 A·B · 내 권한 차례", 
   expect(await barText(page)).toEqual(["홈", "학생", "내신", "생기부", "자소서", "면접", "지원·합격", "일일보고"]);
 });
 
-test("원장 홈: 카드·할 일 묶음이 가는 메뉴가 위 띠 차례(서버가 고른 것 안에서 — 관리 카드는 맨 뒤) · 학생 구분 고르기 차례", async ({ page }) => {
+test("원장 홈: 숫자 판이 가는 메뉴가 위 띠 차례(서버가 고른 것 안에서 — 관리 카드는 맨 뒤) · 학생 구분 고르기 차례", async ({ page }) => {
   sql(`update core.workspace_areas set ready = true where workspace_id in ('weiz','yonsei')`); // 이 시험만 돌려도 되게(시험 DB 만)
   await prepare(page);
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -194,12 +197,11 @@ test("원장 홈: 카드·할 일 묶음이 가는 메뉴가 위 띠 차례(서�
   await loginAs(page, "owner@test.kr", "원장");
   await page.goto("/#/weiz/home");
   await idle(page);
-  await expect(page.locator(".home .kpis .kpi").first()).toBeVisible();
-  for (const [sel, what] of [[".home .kpis a.kpi", "숫자 카드"], [".home .ht-g .ht-more", "할 일 묶음"]] as const) {
-    const r = await homeRanks(page, sel);
-    if (sel.includes("kpi")) expect(r.length, `${what}가 둘 이상(차례를 잴 수 있음 — 시험 자료의 할 일 묶음은 하나뿐이라 카드로 잼)`).toBeGreaterThan(1);
-    expect(r, `${what} 차례 = 위 띠 차례`).toEqual([...r].sort((x, y) => x - y));
-  }
+  // 항목 117 홈: 숫자 카드는 진행 판 줄의 수 하나 판(a.pg-one, 갈 곳 메뉴의 위 띠 차례). 할 일 묶음은 급한 차례(원장님 12-19)라 여기서 재지 않음
+  await expect(page.getByRole("region", { name: "진행" })).toBeVisible();
+  const r = await homeRanks(page, ".home .hm-prog a.pg-one");
+  expect(r.length, "숫자 판이 둘 이상(차례를 잴 수 있음)").toBeGreaterThan(1);
+  expect(r, "숫자 판 차례 = 위 띠 차례").toEqual([...r].sort((x, y) => x - y));
   await shot(page, "A_홈_차례_1440");
   // 학생 구분 고르기: 내신 · 입시 관리 · 생기부 분석만 · 실전특강(그 구분이 속한 메뉴의 차례)
   await page.goto("/#/weiz/students");
