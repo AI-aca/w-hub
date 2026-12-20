@@ -24,6 +24,9 @@ table.t.mk-tr .big{font-weight:700}
 @media (min-width:1400px){
   .mtrend table.t.mk-tr{width:100%;table-layout:fixed}
   .mtrend table.t.mk-tr :is(th,td){padding-left:var(--sp-2);padding-right:var(--sp-2)}
+  /* 공용 표 규칙의 칸 폭 1%·끝 빈 칸(tr::after)이 고정 배치에서는 칸을 1% 로 줄인다 — 이 표만 풀어 줌 */
+  main .mtrend table.t.mk-tr:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) :is(th,td){width:auto}
+  main .mtrend table.t.mk-tr:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) tr::after{display:none}
 }
 table.t .empty{text-align:center;white-space:normal}
 /* 모의고사 설정 표(칸마다 자동 저장) */
