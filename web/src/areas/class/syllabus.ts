@@ -175,7 +175,7 @@ export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; 
   });
   const sent = rows.filter((r) => sendOf(r.student_id)?.sent_on).length;
   void sent;
-  return html`<p class="note" style="margin:0 0 var(--sp-3)">칸을 옮기면 저장됩니다.</p>    ${rows.length ? html`<div class="tbox"><table class="t wide"><thead><tr><th>학생</th><th>반</th><th>보낸 날</th><th>보낸 사람</th><th class="l" style="width:45%;text-align:left">메모</th></tr></thead><tbody>
+  return html`<p class="note" style="margin:0 0 var(--sp-3)">칸을 옮기면 저장됩니다.</p>    ${rows.length ? html`<div class="tbox"><table class="t wide"><thead><tr><th>학생</th><th>반</th><th>보낸 날</th><th>보낸 사람</th><th>메모</th></tr></thead><tbody>
       ${rows.map((r) => {
         const s = sendOf(r.student_id), on = s?.sent_on ?? "", note = s?.note ?? "";
         const kd = `send:${S.termId}:${o.kind}:${o.k}:${r.student_id}:sent_on`, kn = `send:${S.termId}:${o.kind}:${o.k}:${r.student_id}:note`;
@@ -183,7 +183,7 @@ export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; 
           <td class=${sendingCell(kd) ? "c saving" : "c"}><input type="date" class="sel" style="text-align:center" aria-label=${`${r.name} 보낸 날`} ?disabled=${!ed} .value=${live(heldRaw(kd) ?? on)}
             @change=${(e: Event) => save(r.student_id, r.name, "sent_on", (e.target as HTMLInputElement).value, on)}></td>
           <td>${s?.sent_by || "-"}</td>
-          <td class=${sendingCell(kn) ? "l saving" : "l"}><input class="sel" style="width:100%;max-width:none" maxlength="200" aria-label=${`${r.name} 메모`} ?readonly=${!ed} .value=${live(D.value(kn, heldRaw(kn) ?? note))}
+          <td data-wrap class=${sendingCell(kn) ? "l saving" : "l"}><input class="sel" style="width:100%;max-width:none;min-width:200px" maxlength="200" aria-label=${`${r.name} 메모`} ?readonly=${!ed} .value=${live(D.value(kn, heldRaw(kn) ?? note))}
             @input=${D.input(kn)} @blur=${D.blur(kn, note)} @change=${(e: Event) => save(r.student_id, r.name, "note", (e.target as HTMLInputElement).value, note)}></td></tr>`;
       })}</tbody></table></div>` : html`<div class="card"><div class="empty">학생이 없습니다.</div></div>`}`;
 }
