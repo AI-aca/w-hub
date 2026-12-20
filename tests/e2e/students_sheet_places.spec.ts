@@ -26,7 +26,7 @@ const PLACES: [string, () => string, ((p: Page) => Promise<void>) | null, (p: Pa
   ["실전특강 평가 › 관리 대상(강사별 전체)", () => `${D.wsA}/class/${D.term}/care/teacher/all?f=all`, null, first],
   ["실전특강 평가 › 관리 대상(반별 전체)", () => `${D.wsA}/class/${D.term}/care/class/all?f=all`, null, first],
   ["실전특강 성적표", () => `${D.wsA}/class/${D.term}/mock`, null, first],
-  ["실전특강 학생 리포트(상세)", () => `${D.wsA}/class/${D.term}/report`, null, first],
+  ["실전특강 학생 리포트(상세 칸)", () => `${D.wsA}/class/${D.term}/report`, null, (p) => p.locator(".rp-list td.det a[data-sheet]").first()],
   ["실전특강 학생·반편성", () => `${D.wsA}/class/${D.term}/roster`, null, first],
   // 주간 기록의 칸은 주(수학 주차)에 붙은 회차만 — 보통 자료의 주차(가상 1주차)는 회차 이름(1주~5주)과 달라, 회차 이름과 같은 주를 하나 넣는다(weekSave 가 같은 이름의 회차를 붙임)
   ["실전특강 주간 기록(항목별 — 학생 줄이 늘 있음)", () => `${D.wsA}/class/${D.term}/week/item`, async (p) => {
