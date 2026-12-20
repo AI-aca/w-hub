@@ -12,7 +12,7 @@ import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { NOT_MINE } from "./log";
 import { className, S, staffName, subjName } from "./state";
-import { AREA, D, type Field, held, heldTip, hwLine, KO, mark, type Pick, qKey, type Row, RQ, send, type Sheet, shown, W, who } from "./week_state";
+import { AREA, D, type Field, held, heldTip, hwLine, KO, mark, numStyle, type Pick, qKey, type Row, RQ, send, type Sheet, shown, W, who } from "./week_state";
 
 const ATT_HINT = "빈 출결(-)은 출석으로 셉니다";
 const phone = () => typeof matchMedia === "function" && matchMedia("(max-width:767px)").matches;
@@ -55,7 +55,7 @@ export function nowView(app: App, sh: Sheet, p: Pick): TemplateResult {
   const num = (r: Row, ri: number, ci: number, f: "beh" | "nt" | "act" | "test") => {
     const int = f !== "test", max = int ? 50 : 100, v = r[f];
     const key = k(r.student.id, f), saved = v == null || (int && v === 0) ? "" : String(v);
-    return html`<input class=${card ? "sel" : ""} type="number" min="0" max=${max} step=${int ? "1" : "0.1"} inputmode=${int ? "numeric" : "decimal"} placeholder="-" style=${mark(key)}
+    return html`<input class=${card ? "sel" : "cin"} type="number" min="0" max=${max} step=${int ? "1" : "0.1"} inputmode=${int ? "numeric" : "decimal"} placeholder="-" style=${numStyle(key, dis(r))}
       aria-invalid=${held(key) ? "true" : "false"} ?disabled=${dis(r)} .value=${live(held(key) ? RQ.get(key)!.raw : D.value(key, saved))} @input=${D.input(key)} @blur=${D.blur(key, saved)}
       aria-label=${`${who(r.student)} ${KO[f]}`} data-k=${key} data-f=${f} data-gr=${ri} data-gc=${ci} @keydown=${mv(ri, ci)} @change=${(e: Event) => {
         const x = (e.target as HTMLInputElement).value.trim(), n = Number(x);
@@ -70,7 +70,7 @@ export function nowView(app: App, sh: Sheet, p: Pick): TemplateResult {
   const rev = (r: Row, ri: number, ci: number, no: number) => {
     const m = sh.review.find((x) => x.no === no)?.rows.find((x) => x.student_id === r.student.id);
     const key = qKey("rev", no, cls, r.student.id, "score"), saved = m?.score == null ? "" : String(m.score);
-    return html`<input class=${card ? "sel" : ""} type="number" min="0" max="100" step="0.1" inputmode="decimal" placeholder="-" style=${mark(key)} aria-invalid=${held(key) ? "true" : "false"} ?disabled=${dis(r)}
+    return html`<input class=${card ? "sel" : "cin"} type="number" min="0" max="100" step="0.1" inputmode="decimal" placeholder="-" style=${numStyle(key, dis(r))} aria-invalid=${held(key) ? "true" : "false"} ?disabled=${dis(r)}
       .value=${live(held(key) ? RQ.get(key)!.raw : D.value(key, saved))} @input=${D.input(key)} @blur=${D.blur(key, saved)} aria-label=${`${who(r.student)} 복습 ${no}차`} data-k=${key} data-f=${`rev${no}`} data-gr=${ri} data-gc=${ci}
       @keydown=${mv(ri, ci)} @change=${(e: Event) => {
         const v = (e.target as HTMLInputElement).value.trim();
@@ -86,7 +86,7 @@ export function nowView(app: App, sh: Sheet, p: Pick): TemplateResult {
   const wkLabel = (no: number) => (W.st?.weeks.find((w) => w.no === no)?.label ?? `${no}주차`);
   // 카드(좁은 화면)는 옮겨 온 주 · 휴회를 이름 굵은 글 안 작은 글로(카드마다 속 꼴 한 가지)
   const nameOf = (r: Row, withMemo = false) => html`<b>${toStudent ? html`<a href=${stuHref(app.ws, "class", r.student.id)} data-sheet=${r.student.id}>${r.student.name}</a>` : r.student.name}${r.student.name_no > 1 ? html`<small class="note"> (${r.student.name_no})</small>` : nothing}${withMemo && memo(r) ? html`<small class="note"> · ${memo(r)}</small>` : nothing}</b>`;
-  // 한 줄의 칸: [머리 이름(단위 붙임), 넣는 것, 체크 칸인가]
+  // 한 줄의 칸: [머리 이름(단위 붙임), 넣는 것, 제 모양 칸인가(체크 · 숫자 칸 — 칸에 꽉 찬 고르기가 아니라 틀의 넣는 칸 상자 input.cin 그대로: 처음 보는 분도 넣는 곳인 줄 알게, 총괄 판정 12-20)]
   const cells = (r: Row, ri: number): [string, TemplateResult, boolean][] => {
     const id = r.student.id;
     return [
@@ -95,12 +95,12 @@ export function nowView(app: App, sh: Sheet, p: Pick): TemplateResult {
       card ? ["교재 미지참", sel(r, ri, 1, "book", [["", "-"], ["true", "미지참"]], shown(k(id, "book"), r.book === true ? "true" : "") === "true" ? "true" : ""), false]
         : ["교재 미지참", chk(r, ri, 1, "book", shown(k(id, "book"), r.book === true) === "true"), true],
       // 태도 지적 = 그 주 횟수(셈 = 횟수 × 3 — 총괄 결정 12-20)
-      ["태도 지적(횟수)", num(r, ri, 2, "beh"), false],
-      ["노트 미흡(횟수)", num(r, ri, 3, "nt"), false],
+      ["태도 지적(횟수)", num(r, ri, 2, "beh"), true],
+      ["노트 미흡(횟수)", num(r, ri, 3, "nt"), true],
       ["과제(A~D)", sel(r, ri, 4, "hw", ["", "A", "B", "C", "D"].map((o) => [o, o || "-"]), shown(k(id, "hw"), r.hw)), false],
-      byCount ? ["발표(횟수)", num(r, ri, 5, "act"), false] : ["수업 참여(A~C)", sel(r, ri, 5, "act_g", ["", "A", "B", "C"].map((o) => [o, o || "-"]), shown(k(id, "act_g"), r.act_g)), false],
-      ...(byWeek ? [["테스트(점수)", num(r, ri, 6, "test"), false] as [string, TemplateResult, boolean]] : []),
-      ...nos.map((no, j): [string, TemplateResult, boolean] => [`복습 ${no}차`, rev(r, ri, 6 + j, no), false]),
+      byCount ? ["발표(횟수)", num(r, ri, 5, "act"), true] : ["수업 참여(A~C)", sel(r, ri, 5, "act_g", ["", "A", "B", "C"].map((o) => [o, o || "-"]), shown(k(id, "act_g"), r.act_g)), false],
+      ...(byWeek ? [["테스트(점수)", num(r, ri, 6, "test"), true] as [string, TemplateResult, boolean]] : []),
+      ...nos.map((no, j): [string, TemplateResult, boolean] => [`복습 ${no}차`, rev(r, ri, 6 + j, no), true]),
     ];
   };
   // 셈 안내는 마우스를 올리지 않아도(키보드 · 390) 보이게 표 아래 한 줄로(총괄 결정 12-20)

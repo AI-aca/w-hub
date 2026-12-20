@@ -187,6 +187,8 @@ export const shown = (key: string, v: unknown) => RQ.current(key)?.raw ?? RQ.get
 export const held = (key: string) => RQ.has(key);
 export const heldTip = "저장 안 됨 — 연결되면 다시 보냅니다(서버 오류가 이어지면 머리 오른쪽 [저장 안 됨])";
 export const mark = (key: string) => (held(key) ? "outline:2px solid var(--bad);outline-offset:-2px" : "");
+/** 숫자 칸(input.cin 상자): 꺼지면(휴회 · 보기 전용) 상자를 지우고 옅은 글로 — 틀이 꺼진 고르기를 글처럼 보이게 하는 것(app.css select:disabled)과 같은 뜻 */
+export const numStyle = (key: string, off: boolean) => mark(key) || (off ? "border-color:transparent;background:transparent;color:var(--ink2)" : "");
 export const who = (s: St) => `${s.name}${s.name_no > 1 ? ` (${s.name_no})` : ""}`;
 
 // ---- 고르기 ----

@@ -14,7 +14,7 @@ import { classCond } from "./cond";
 import { track } from "./busy";
 import { saveErr } from "./log";
 import { className, classes, S, staffName, subjName } from "./state";
-import { AREA, D, type Field, type Grid, type GRow, held, hwLine, KO, mark, nowWeek, type Pick, qKey, refresh, RQ, send, type Sheet, shown, type Status, toHref, W, weeklyDirty, who, type Wk } from "./week_state";
+import { AREA, D, type Field, type Grid, type GRow, held, hwLine, KO, mark, nowWeek, numStyle, type Pick, qKey, refresh, RQ, send, type Sheet, shown, type Status, toHref, W, weeklyDirty, who, type Wk } from "./week_state";
 
 // ---- 항목별 ----
 export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
@@ -37,7 +37,7 @@ export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
         const v = r.values[j] as number | null, s = r.states?.[j] ?? "응시", before = { score: v, state: s };
         const ks = qKey("rev", no, p.cls, r.student.id, "score"), kt = qKey("rev", no, p.cls, r.student.id, "state"), saved = v == null ? "" : String(v);
         const dis = !ed || r.paused[j];
-        return html`<td class="inp"><input type="number" min="0" max="100" step="0.1" inputmode="decimal" style=${mark(ks)} ?disabled=${dis}
+        return html`<td class="c"><input class="cin" type="number" min="0" max="100" step="0.1" inputmode="decimal" style=${numStyle(ks, dis)} ?disabled=${dis}
             .value=${live(held(ks) ? RQ.get(ks)!.raw : D.value(ks, saved))} @input=${D.input(ks)} @blur=${D.blur(ks, saved)} aria-label=${`${who(r.student)} 복습 ${no}차 점수`}
             data-k=${ks} data-gr=${ri} data-gc=${j * 2} @keydown=${(e: KeyboardEvent) => gridMove(e, ri, j * 2)}
             @change=${(e: Event) => { const x = (e.target as HTMLInputElement).value.trim();
@@ -67,7 +67,7 @@ export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
     if (f === "test" || f === "beh" || f === "nt" || f === "act") {
       // 숫자 칸(주간 입력과 같은 모양 — 총괄 판정 12-20): 횟수 = 0~50 정수(빈 칸 = 0) · 테스트 = 0~100 점(빈 칸 = 안 봄)
       const int = f !== "test", max = int ? 50 : 100, saved = v == null || (int && v === 0) ? "" : String(v);
-      return html`<td class="inp"><input type="number" min="0" max=${max} step=${int ? "1" : "0.1"} inputmode=${int ? "numeric" : "decimal"} placeholder="-" style=${mark(key)} ?disabled=${dis}
+      return html`<td class="c"><input class="cin" type="number" min="0" max=${max} step=${int ? "1" : "0.1"} inputmode=${int ? "numeric" : "decimal"} placeholder="-" style=${numStyle(key, dis)} ?disabled=${dis}
         .value=${live(held(key) ? RQ.get(key)!.raw : D.value(key, saved))} @input=${D.input(key)} @blur=${D.blur(key, saved)} aria-label=${lab} data-k=${key} data-f=${f} data-gr=${ri} data-gc=${j}
         @keydown=${(e: KeyboardEvent) => gridMove(e, ri, j)} @change=${(e: Event) => { const x = (e.target as HTMLInputElement).value.trim(), n = Number(x);
           if (x !== "" && !(n >= 0 && n <= max && (!int || Number.isInteger(n)))) { D.drop(key); (e.target as HTMLInputElement).value = saved; toast(`${lab}: ${int ? "0~50 회(정수)" : "0~100 점"}입니다. 저장하지 않았습니다.`, "bad"); return; }

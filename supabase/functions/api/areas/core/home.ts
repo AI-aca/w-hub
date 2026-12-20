@@ -169,8 +169,7 @@ async function activeSubjects(tx: Tx, ws: string, ids: number[]): Promise<Map<nu
 }
 
 /** 내신: 학년도 = 화면 기본값(web scores/naesin/view.ts: 올해와 자료가 있는 학년도 중 큰 것). 숫자 = 볼 수 있는 센터 모두의 시험 목록 응시 줄 합(화면 시험 칸 옆 'n명'의 합), 사용 중인 과목 시험만 */
-async function naesinCard(tx: Tx, ws: string, ids: number[]): Promise<Card> {
-  const c = await naesinCount(tx, ws, ids);
+function naesinCard(c: Awaited<ReturnType<typeof naesinCount>>): Card {
   return { key: "naesin", label: "내신 성적 입력", value: c.n, unit: "건", note: `${c.year}학년도 · 점수 넣은 줄 ${c.scored}건`,
     go: { menu: "naesin", screen: "input", params: { school_year: c.year } } };
 }
@@ -295,13 +294,17 @@ export default [
           if (a) A[k] = { ...a, center_ids: a.center_ids === null || a.center_ids.includes(cid) ? [cid] : [] };
         }
       }
-      const nIds = A.scores_naesin ? await naesinCenters(tx, ws, A.scores_naesin) : [];
-      const aIds = A.analysis ? await naesinCenters(tx, ws, A.analysis) : [];
+      const [nIds, aIds] = await Promise.all([A.scores_naesin ? naesinCenters(tx, ws, A.scores_naesin) : [], A.analysis ? naesinCenters(tx, ws, A.analysis) : []]);
       // weekly: "defer" = 실전특강 세 칸은 비워 두고(자리만) homeWeekly 로 따로 받는다(첫 화면을 빨리 — 실전특강 셈이 가장 무거움). 없으면 전처럼 다 센다
       const defer = body.weekly === "defer";
-      const W = A.scores_weekly && !defer ? await weekly(tx, ws, me, A.scores_weekly, today) : null;
-      const adm = A.admission ? await admission(tx, ws, A.admission) : null;
-      const pending = me.is_owner ? await tx`select name, created_at from core.users where status = 'pending' order by created_at, name` : [];
+      // 서로 기대지 않는 셈은 한꺼번에 보낸다(같은 연결에 차례로 쌓여 결과는 같고, 왕복 기다림과 계산이 겹침 — 홈 0.5초, 총괄 msg_43f83b5418a0)
+      const [W, adm, pending, roster, nc] = await Promise.all([
+        A.scores_weekly && !defer ? weekly(tx, ws, me, A.scores_weekly, today) : null,
+        A.admission ? admission(tx, ws, A.admission) : null,
+        me.is_owner ? tx`select name, created_at from core.users where status = 'pending' order by created_at, name` : [],
+        A.students ? studentsByCenter(tx, ws, A.students) : null,
+        A.scores_naesin ? naesinCount(tx, ws, nIds) : null, // 내신 카드·진행 판이 같이 씀(한 번만 셈)
+      ]);
       const wcards = A.scores_weekly ? (defer ? WEEKLY_CARDS.map(([key, label, unit]): Card => ({ key, label, value: null, unit, note: "불러오는 중", go: { menu: "class" }, defer: "homeWeekly" })) : weeklyCards(W)) : [];
       // 카드 차례(작업공간 A). 작업공간 B는 영역이 없는 것이 빠져 원장 1 · 일일보고 · 내신 · 기출 · 학생 차례가 된다
       //   (일일보고는 B 의 주된 일이라 원장 다음 — 4장을 자를 때 빠지지 않게. 작업공간 A 는 일일보고가 열려 있지 않아 그대로).
@@ -310,7 +313,7 @@ export default [
         ...wcards.map((c) => ({ key: c.key, show: true, make: () => c })), // 실전특강 세 칸(첫 화면은 defer 로 비워 두고 homeWeekly 가 채움 — PR 310)
         { key: "daily", show: !!A.daily, make: () => dailyCard(tx, ws, today) },
         { key: "mock", show: !!A.scores_mock, make: () => mockCard(tx, ws) },
-        { key: "naesin", show: !!A.scores_naesin, make: () => naesinCard(tx, ws, nIds) },
+        { key: "naesin", show: !!nc, make: () => naesinCard(nc!) },
         { key: "analysis", show: !!A.analysis, make: () => analysisCard(tx, ws, aIds) },
         { key: "students", show: !!A.students, make: () => studentsCard(tx, ws, A.students) },
         { key: "admission", show: !!adm, make: () => ({ key: "admission", label: "진단 전 입시 학생", value: adm!.n, unit: "명", note: `관리 중 ${adm!.all}명`, go: { menu: "admission", screen: "list" } }) },
@@ -318,9 +321,8 @@ export default [
       // 진행 판(총괄 결정, 할 일 위 한 줄): 내신 점수 입력 · 생기부 진단 · 실전특강 이번 주 기록. 권한 있는 것만.
       //   재원 학생은 진행(끝낸 것/전체)이 아니라 진행 판에 두지 않고 제목 줄 덧글(roster)로(항목 117 18번)
       const progress: Prog[] = [];
-      const roster = A.students ? await studentsByCenter(tx, ws, A.students) : null;
-      if (A.scores_naesin) {
-        const c = await naesinCount(tx, ws, nIds);
+      if (nc) {
+        const c = nc;
         progress.push({ key: "naesin", label: "내신 점수 입력", done: c.scored, total: c.n, unit: "줄", note: [`${c.year}학년도`, left(c.scored, c.n, "줄", "아직 넣은 점수 없음")].filter(Boolean).join(" · "),
           go: { menu: "naesin", screen: "input", params: { school_year: c.year } } });
       }
@@ -330,14 +332,12 @@ export default [
       if (adm) progress.push({ key: "admission", label: "생기부 진단", done: adm.done, total: adm.all, unit: "명", basis: aBasis || undefined,
         note: [left(adm.done, adm.all, "명", "아직 진단 없음") || "관리 중인 학생 없음", aBasis].filter(Boolean).join(" · "), go: { menu: "admission", screen: "list" } });
       if (W) progress.push(weeklyProg(W)); // 늦춘 홈(defer)은 homeWeekly 가 이 칸을 준다(진행 판 맨 뒤)
-      const cards: Card[] = [];
       // 4장 자르기는 할 일로 옮겨 그리는 카드(승인 대기 · 실전특강 셋 · 입시 — 화면 view.ts TODO_CARD)를 빼고 센다(항목 117 총괄 결정 msg_b381a217f346 — 전에는
       //   원장만 승인 대기가 한 자리를 먹어 모의고사 카드가 잘렸다: 계정에 따라 남는 카드가 달라짐). 할 일 카드는 자르지 않고 그대로 둔다
       let kept = 0;
-      for (const c of CARDS.filter((x) => x.show)) {
-        if (!TODO_CARDS.has(c.key) && kept++ >= MAX_CARDS) continue;
-        cards.push(await c.make());
-      }
+      const make = CARDS.filter((x) => x.show).filter((c) => TODO_CARDS.has(c.key) || kept++ < MAX_CARDS);
+      // 카드 셈과 이어서 하기도 한꺼번에(차례는 CARDS 그대로)
+      const [cards, rc] = await Promise.all([Promise.all(make.map((c) => c.make())), recent(tx, ws, me.email, { A, naesin: nIds, analysis: aIds }, MAX_RECENT)]);
       const todos: Todo[] = [];
       if (pending.length) todos.push({ key: "pending", title: "승인 대기 계정", total: pending.length, more: { menu: "admin", screen: "users" },
         items: pending.slice(0, MAX_ITEMS).map((u) => ({ text: String(u.name || "이름 없음"), sub: `신청 ${new Date(new Date(u.created_at).getTime() + 9 * 3600e3).toISOString().slice(0, 10)}`, go: { menu: "admin", screen: "users" } })) });
@@ -352,7 +352,7 @@ export default [
       //   '진단 전 입시 학생'의 진단(admDiagStart diagnose · admForeignSave)은 입시 admin — editor 에게는 보기만(3차 점검 C-1)
       const doer = (area: string, need: "editor" | "admin") => !!A[area] && ROLE_RANK[A[area].role] >= ROLE_RANK[need];
       for (const t of todos) if (t.key !== "pending" && !doer(t.key.startsWith("weekly_") ? "scores_weekly" : "admission", t.key === "admission" ? "admin" : "editor")) t.view = true;
-      return { ok: true, ws, today, cards, progress, roster: roster && { n: roster.done, parts: roster.parts }, todos, recent: await recent(tx, ws, me.email, { A, naesin: nIds, analysis: aIds }, MAX_RECENT) };
+      return { ok: true, ws, today, cards, progress, roster: roster && { n: roster.done, parts: roster.parts }, todos, recent: rc };
     },
   }),
   defineAction({
