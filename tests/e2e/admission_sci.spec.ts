@@ -308,6 +308,9 @@ test("입학요강·기출(관리): 업로드(학교는 파일 이름에서) →
   const list = page.getByLabel("입학요강 목록");
   await expect(list.locator("tbody tr")).toHaveCount(2);
   await expect(list.locator("tbody tr").first(), "최근 업로드한 것부터").toContainText("2026 가상 요강.pdf");
+  // 한 칸에 한 가지 일(요구 목록 63): 보기 = 글자 링크 꼴, 내려받기·고치기·숨기기는 칸마다 단추 하나 · 올린 사람은 따로 칸
+  await expect(list.locator("thead th")).toHaveText(["파일 이름", "학교", "크기", "올린 날", "올린 사람", "보기", "내려받기", "고치기", "숨기기"]);
+  await expect(list.locator("tbody tr").first().locator("td").nth(5).locator("button.lnk")).toHaveText("보기");
   await expect(list.locator("tbody tr").filter({ hasText: "인천진산과학고" })).toContainText("인천진산과고");
   await list.getByLabel("연도").selectOption("2026");
   await expect(list.locator("tbody tr")).toHaveText([/2026 가상 요강\.pdf.*서울과고/]);
@@ -370,6 +373,7 @@ test("입학요강(열람): 목록·보기만(업로드·내려받기·고치기
   await expect(list.locator("tbody tr")).toHaveCount(2);
   await expect(page.getByLabel("입학요강 올리기")).toHaveCount(0);
   await expect(list.getByRole("button", { name: /내려받기|고치기|숨기기/ })).toHaveCount(0);
+  await expect(list.locator("thead th"), "권한 없는 일 칸은 빠짐").toHaveText(["파일 이름", "학교", "크기", "올린 날", "올린 사람", "보기"]);
   await expect(list.getByRole("button", { name: /보기$/ })).toHaveCount(2);
   await clean(page, "입학요강(열람)");
 });

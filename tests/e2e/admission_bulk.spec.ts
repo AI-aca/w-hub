@@ -195,7 +195,7 @@ test("일괄 진단(관리): 두 명 진단 → 한 명 실패해도 다른 한 
     return r.continue();
   });
   await expect(card.getByRole("button", { name: "선택한 0명 진단" })).toBeDisabled();
-  await card.getByRole("button", { name: "전체 선택" }).click();
+  await card.getByRole("checkbox", { name: "모두 고르기" }).check();
   await clean(page, "일괄 진단 준비");
   await shot(page, "03_일괄진단_준비", true);
   await card.getByRole("button", { name: "선택한 2명 진단" }).click();

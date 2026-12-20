@@ -7,6 +7,7 @@
 //   - 이름·학교 확인(원본 '확인 필요')은 서버가 바꾼 글자 앞부분과 비교해 '있음/없음'만 알려 준다(admRecordCheck — 글자는 화면에 오지 않음).
 // 권한: ① 올리기 = 입력(한 명 올리기와 같음, 52번 4-4 D-2) · ② 진단 = 관리. 원본은 둘 다 관리자.
 import { html, nothing, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
 import { api, ApiError, putFile } from "../../shared/core/api";
 import { admHref } from "../../shared/core/route";
 import { filePick } from "../../shared/ui/file_pick";
@@ -231,21 +232,23 @@ function diagCard(app: App): TemplateResult {
   const list = rows(), run = G.phase === "run";
   const c = (s: DgState) => Object.values(G.st).filter((x) => x.state === s).length;
   const selN = list.filter((i) => G.sel.has(i.record_file_id)).length;
+  // 머리 체크 = 고를 수 있는 줄 모두(진행 중·완료 줄은 줄 체크도 꺼져 있어 뺌 — 모의고사 성적표와 같은 꼴)
+  const pickable = list.filter((i) => { const x = G.st[i.record_file_id]?.state; return x !== "run" && x !== "done"; });
+  const allOn = pickable.length > 0 && pickable.every((i) => G.sel.has(i.record_file_id));
   const SST: Record<DgState, [string, string]> = { wait: ["wait", "대기"], run: ["run", "진행 중"], done: ["done", "완료"], fail: ["fail", "실패"], skip: ["skip", "건너뜀"] };
   return html`<div class="card" id="diagTop" style="margin-top:16px" aria-label="올린 생기부 진단"><div class="ch"><h3>2. 올린 생기부 진단(관리)</h3></div><div class="cb">
     ${aiWhy(app, diagBlock(), OFF_TEXT)}
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-      <button class="btn sm" ?disabled=${run} @click=${() => { list.forEach((i) => G.sel.add(i.record_file_id)); flow.redraw(); }}>전체 선택</button>
-      <button class="btn sm" ?disabled=${run} @click=${() => { G.sel.clear(); flow.redraw(); }}>전체 해제</button>
       <select class="sel" aria-label="학기 고르기" style="width:auto" .value=${G.stage} @change=${(e: Event) => { G.stage = (e.target as HTMLSelectElement).value; flow.redraw(); }}>
         <option value="">모든 학기</option>${STAGES_A.map((k) => html`<option value=${k} ?selected=${G.stage === k}>${TERM_UP[k]}</option>`)}</select>
     </div>
-    <div class="tbox" style="margin-top:12px;overflow-x:auto"><table class="t"><thead><tr><th style="width:34px">고르기</th><th style="text-align:left">학생</th><th style="text-align:left">학교</th><th style="text-align:left">학기</th><th style="text-align:left">파일명</th><th style="text-align:left">올린 날</th><th>상태</th><th>경과</th><th style="text-align:left">결과</th></tr></thead>
+    <div class="tbox" style="margin-top:12px;overflow-x:auto"><table class="t"><thead><tr><th class="c" style="width:36px"><input type="checkbox" aria-label="모두 고르기" .checked=${live(allOn)} ?disabled=${run || !pickable.length}
+      @change=${(e: Event) => { const on = (e.target as HTMLInputElement).checked; for (const i of pickable) { if (on) G.sel.add(i.record_file_id); else G.sel.delete(i.record_file_id); } flow.redraw(); }}></th><th>학생</th><th style="text-align:left">학교</th><th style="text-align:left">학기</th><th style="text-align:left">파일명</th><th style="text-align:left">올린 날</th><th>상태</th><th>경과</th><th style="text-align:left">결과</th></tr></thead>
       <tbody>${list.length ? list.map((i) => {
         const s = G.st[i.record_file_id], m = s ? SST[s.state] : null;
         return html`<tr><td style="width:34px"><input type="checkbox" aria-label=${`${label(i)} 고르기`} .checked=${G.sel.has(i.record_file_id)} ?disabled=${run || s?.state === "run" || s?.state === "done"}
             @change=${(e: Event) => { if ((e.target as HTMLInputElement).checked) G.sel.add(i.record_file_id); else G.sel.delete(i.record_file_id); flow.redraw(); }}></td>
-          <td style="white-space:nowrap;text-align:left"><b>${label(i)}</b></td><td style="white-space:nowrap">${sch(i.school_name) || "-"}</td><td style="white-space:nowrap">${TERM_UP[i.stage] ?? ""}</td>
+          <td style="white-space:nowrap"><b>${label(i)}</b></td><td style="white-space:nowrap">${sch(i.school_name) || "-"}</td><td style="white-space:nowrap">${TERM_UP[i.stage] ?? ""}</td>
           <td data-wrap style="text-align:left;max-width:240px;overflow-wrap:anywhere">${i.file_name}</td><td class="note" style="white-space:nowrap">${ymd(i.uploaded_at)}</td>
           <td style="white-space:nowrap">${m ? sb(m[0], m[1], s?.state === "run" ? s.step : undefined) : sb("wait", "대기")}</td><td style="white-space:nowrap">${fmtDur(elapsed(s))}</td>
           <td style="font-size:13px;white-space:nowrap;text-align:left">${s?.did ? html`<a href=${admHref(app.ws, i.student_id, "report", String(s.did), "parent")}>결과 열기</a>` : s?.msg ?? ""}</td></tr>`;
