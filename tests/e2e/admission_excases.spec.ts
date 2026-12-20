@@ -137,6 +137,21 @@ test("합격 사례 [원본 보기]: 학생 생기부를 창 안에 그림(브�
   await expect(dlg).toHaveCount(0);
 });
 
+test("합격 사례 [원본 보기]: 그리지 못하면 쉬운 글과 [새 창으로 열기]만(영어 오류 글은 보이지 않음)", async ({ page }) => {
+  await open(page, "cs-ad@test.kr", "/#/weiz/record/cases");
+  const url = `${WEB}/__fake_pdf/broken.pdf`;
+  await page.route(`${WEB}/__fake_pdf/**`, (r: Route) => r.fulfill({ status: 200, contentType: "application/pdf", body: "PDF 가 아닌 가상 글", headers: { "access-control-allow-origin": "*" } }));
+  await page.route(API, async (r: Route) => ((r.request().postDataJSON() as J).action === "admExFileUrl" ? r.fulfill({ json: { ok: true, url, seconds: 600 } }) : r.continue()));
+  await page.getByRole("table", { name: "합격 사례" }).getByRole("row", { name: /가상합격가/ }).getByRole("button", { name: "원본 보기" }).click();
+  const dlg = page.getByRole("dialog", { name: "합격 사례 원본 — 과학고 최종 합격" });
+  const doc = dlg.getByRole("document", { name: "합격 사례 원본" });
+  await expect(doc).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
+  await expect(doc.getByRole("alert")).toHaveText("원본을 창 안에 그리지 못했습니다. 새 창으로 열기");
+  await expect(doc.getByRole("alert").getByRole("link", { name: "새 창으로 열기" })).toHaveAttribute("href", url);
+  await page.keyboard.press("Escape");
+  await expect(dlg).toHaveCount(0);
+});
+
 test("[이미 합격한 학생 채우기]: 몇 명인지 먼저 묻고 등록 → 자동 사례가 늘고 단추는 사라짐(채울 학생 0명) · 등록 전 줄에는 생기부 없는 학생만", async ({ page }) => {
   await open(page, "cs-ad@test.kr", "/#/weiz/record/cases");
   await page.getByRole("button", { name: "이미 합격한 학생 채우기" }).click();

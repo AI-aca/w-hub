@@ -58,7 +58,9 @@ async function draw(box: HTMLElement, url: string, open: string): Promise<void> 
     const msg = document.createElement("div");
     msg.className = "empty";
     msg.setAttribute("role", "alert");
-    msg.append(`원본을 창 안에 그리지 못했습니다(${e instanceof Error ? e.message : String(e)}). `);
+    // 선생님께는 쉬운 글과 [새 창으로 열기]만. 영어 오류 글은 콘솔에만(총괄 msg_2628382c5163 2)
+    console.error("원본 PDF 를 창 안에 그리지 못함:", e);
+    msg.append("원본을 창 안에 그리지 못했습니다. ");
     const a = document.createElement("a");
     a.href = open; a.target = "_blank"; a.rel = "noopener"; a.textContent = "새 창으로 열기";
     msg.append(a);
