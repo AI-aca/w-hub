@@ -60,7 +60,7 @@ export function foreignRegCard(app: App, s: Student, regs: ForeignReg[], o: { bu
       ${admin && archived ? html`<div class="note" style="margin-top:6px">${ARCHIVED_NOTE}</div>`
         : admin
         ? html`<div style="margin-top:6px"><button class="btn sm" ?disabled=${o.busy} @click=${() => regDialog(app, s, regs, o.reload)}>${active ? "다른 학년도 입시 등록" : "입시 등록"}</button></div>`
-        : html`<div class="note" style="margin-top:6px">입시 등록·끝내기는 학생 관리 권한이 있는 분이 합니다.</div>`}
+        : html`<div class="note" style="margin-top:6px">입시 등록·끝내기는 학생 관리 권한이 필요합니다.</div>`}
     </div></div>`;
 }
 
@@ -108,7 +108,7 @@ function regDialog(app: App, s: Student, regs: ForeignReg[], reload: () => void)
               <option value="" ?selected=${!f.cls}>미정</option>${FO_CLASSES.map((c) => html`<option value=${c} ?selected=${f.cls === c}>${c}</option>`)}</select></label>
             <label style="display:flex;gap:6px;align-items:center;grid-column:1/-1"><input type="checkbox" aria-label="참고용 학생" ?disabled=${f.busy} .checked=${live(f.ref)}
               @change=${(e: Event) => { f.ref = (e.target as HTMLInputElement).checked; }}>참고용 학생(목록 맨 뒤, 링크·문자 없음)</label></div>`
-          : html`<span class="note">입시 정보(지원학교·담당 강사·학급)는 입시 입력 권한이 있는 선생님이 입시 화면의 [입시 정보]에서 넣습니다.</span>`}
+          : html`<span class="note">입시 정보(지원학교·담당 강사·학급)는 입시 화면의 [입시 정보]에서 넣습니다(입시 입력 권한).</span>`}
       </form>
       <div class="df"><button class="btn" ?disabled=${f.busy} @click=${cancel}>취소</button>
         <button class="btn pri" ?disabled=${f.busy} @click=${() => void go()}>${f.busy ? "등록 중…" : "입시 등록"}</button></div>`;

@@ -39,7 +39,7 @@ export const mko = (m: string): string => `${Number(m.slice(0, 4))}년 ${Number(
  *  마감 풀기는 위 띠 [관리]가 아니라 일일보고 [월별 보고]·[일일보고 설정]에 있다 */
 export const unlockMsg = (what: string, admin: boolean): string => (admin
   ? `[월별 보고]나 [일일보고 설정]에서 ${what}마감을 먼저 푸세요.`
-  : `일일보고 관리 권한이 있는 분이 [월별 보고]나 [일일보고 설정]에서 ${what}마감을 풀어야 고칠 수 있습니다.`);
+  : `${what}마감을 풀어야 고칠 수 있습니다(일일보고 관리 권한 — [월별 보고]·[일일보고 설정]).`);
 /** 뒤에 마감한 달이 있어 학생수를 바꾸는 쓰기를 막을 때의 글. 앞 문장은 서버 lib/daily_data.ts laterMsg 와 같고, 뒤 한마디는 권한에 따라(admin 기본 = 관리 화면에서 부름) */
 export const laterMsg = (months: string[], admin = true): string => { const ko = months.map(mko).join("·"); return `${ko}이 마감돼 있어 그 앞 날짜의 학생수는 바꿀 수 없습니다(신규·재등록·퇴원·휴원 줄과 기준값). ${unlockMsg(`${ko} `, admin)}`; };
 /** 구분이 학생수의 어느 쪽에 드는지(서버 chainKey): 신규·재등록(옛 in) = 들어옴, 퇴원·휴원(옛 out) = 나감, 진단·가등록 = "" (학생수에 넣지 않음) */

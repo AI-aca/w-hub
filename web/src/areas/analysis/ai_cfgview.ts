@@ -42,7 +42,7 @@ export function aiSubjectsCard(app: App): TemplateResult {
     <div class="an-filters">${subs.map((s) => html`<label class="chk"><input type="checkbox" aria-label=${`${s.name} AI 분석 대상`} .checked=${live(!!r && on(s.name))}
       ?disabled=${!wide || !r || C.busy} @change=${(e: Event) => flip(s.name, (e.target as HTMLInputElement).checked)}> ${s.name}</label>`)}</div>
     ${wide && r?.set ? html`<div class="an-tools" style="margin-top:8px"><button class="btn sm" ?disabled=${C.busy} @click=${() => void saveSubjects(app, { reset: true })}>기본값으로(${r.base.length ? r.base.join("·") : "모든 과목"})</button></div>` : nothing}
-    ${wide ? nothing : html`<div class="note">모든 센터가 같이 씁니다. 바꾸려면 원장님이나 모든 센터를 맡은 관리 권한이 필요합니다(보기만).</div>`}`,
+    ${wide ? nothing : html`<div class="note">모든 센터가 같이 씁니다. 모든 센터를 맡은 관리 권한이 있어야 바꿀 수 있습니다(보기만).</div>`}`,
   "작업공간마다");
 }
 

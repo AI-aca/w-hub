@@ -35,7 +35,7 @@ export function promptsCard(app: App): TemplateResult {
     save: async (key, base, what) => (await api<{ version: number }>("anaAiPromptSave", { key, base, ...what })).version,
     after: async () => { AIS.readyWs = ""; await load(app); }, // 준비 상태(지시문 있음/없음) 다시 받기
     addon: (k) => byKey(k)?.addon,
-    viewOnly: "지시문은 모든 센터가 같이 씁니다. 바꾸려면 원장님이나 모든 센터를 맡은 관리 권한이 필요합니다(보기만).",
+    viewOnly: "지시문은 모든 센터가 같이 씁니다. 모든 센터를 맡은 관리 권한이 있어야 바꿀 수 있습니다(보기만).",
   };
   // 과목 형식마다 막힘(지시문 없음 등)은 아래 표의 '없음'과 같은 말이라 되풀이하지 않는다 — 키·모델만 제목 옆 작은 표시(항목 117 총괄 판정 msg_d25bb3d6a1a7)
   const key = !ready ? html`<span class="chip">AI 키·모델 …</span>` : ready.basic?.code === "ai_off" ? html`<span class="chip warn">AI 키·모델 없음</span>` : html`<span class="chip ok">AI 키·모델 있음</span>`;

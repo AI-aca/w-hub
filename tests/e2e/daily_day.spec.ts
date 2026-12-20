@@ -115,7 +115,7 @@ test("빈 날: 시작 기준값이 없으면 숫자 대신 안내, 줄이 없으
   await open(page, "dd-ed@test.kr", dayUrl(EMPTY));
   await expect(page.locator("h1.title")).toHaveText("일별 보고");
   await expect(page.locator(".side").getByRole("link")).toHaveText(["일별 보고", "주별 보고", "월별 보고"]);
-  await expect(page.getByText("시작 기준값이 아직 없습니다. 관리자가 일일보고 설정에서 한 번 넣으면 학생수가 나옵니다.")).toBeVisible();
+  await expect(page.getByText("시작 기준값이 아직 없습니다. 일일보고 설정에서 한 번 넣으면 학생수가 나옵니다(관리 권한).")).toBeVisible();
   await expect(page.getByText("이 날 넣은 줄이 없습니다. + 그날 줄을 눌러 넣으세요.")).toBeVisible();
   await expect(page.getByLabel("날짜", { exact: true })).toHaveValue(EMPTY);
   await call(request, "dailyBaselineSave", { day: "2026-03-01", regular: 100, special: 10, separate: 5, memo: "가상 시작" }, S.ad);

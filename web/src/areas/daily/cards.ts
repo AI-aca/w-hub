@@ -38,7 +38,7 @@ const signed = (v: number) => (v > 0 ? `+${n(v)}` : n(v));
 /** 학생수 카드 안쪽(세 덩어리 + 안내). 일별·주별·월별이 같은 부품·같은 말을 쓴다 */
 export function countBody(o: CountOpt): TemplateResult {
   const r = o.report, [pl, cl, ul] = o.labels;
-  if (o.needs_start) return html`<div class="daily-msg" role="note">시작 기준값이 아직 없습니다. 관리자가 ${NAV.setup ? html`<a href=${NAV.setup} data-testid="daily-go-setup">일일보고 설정</a>` : html`<b>일일보고 설정</b>`}에서 한 번 넣으면 학생수가 나옵니다.</div>`;
+  if (o.needs_start) return html`<div class="daily-msg" role="note">시작 기준값이 아직 없습니다. ${NAV.setup ? html`<a href=${NAV.setup} data-testid="daily-go-setup">일일보고 설정</a>` : html`<b>일일보고 설정</b>`}에서 한 번 넣으면 학생수가 나옵니다(관리 권한).</div>`;
   if (!r.cur) return html`<div class="daily-msg" role="note">${dt(`${o.what} 시작 기준값(${o.start})보다 앞이라 학생수가 없습니다. 그 뒤 날짜를 고르세요.`)}</div>`;
   const a = r.adjust, moved = !o.day && a && (a.regular || a.special || a.separate);
   // 앞 학생수가 없으면(시작 기준값 날) 알림은 표 위 한 줄, 두 표가 카드 폭을 나눔(항목 117 총괄 판정 msg_834934aba1dd 2)
@@ -70,7 +70,7 @@ export const dayCountCard = (d: DayResp): TemplateResult =>
 export function reopenedNote(admin: boolean, close: () => void): TemplateResult {
   return html`<div class="daily-lock" role="note" data-testid="daily-reopened">이 달은 마감이 풀려 있습니다 — ${admin
     ? html`고친 뒤 <button class="btn sm" ?disabled=${onceBusy()} @click=${close}>다시 마감</button>`
-    : "고친 뒤 관리자가 다시 마감합니다."}</div>`;
+    : "고친 뒤 다시 마감합니다(관리 권한)."}</div>`;
 }
 
 /** 작업공간에서 마감을 풀어 둔 달(보고 있는 달은 빼고 — 그 달은 reopenedNote): 일별·주별·월별 어느 달을 보든 한 줄로 보인다.

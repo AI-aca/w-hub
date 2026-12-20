@@ -82,11 +82,11 @@ test("켜기·계정 + 시작 기준값이 없으면 주별·월별도 숫자 �
   await openAs(page, "dr-ed@test.kr", url("week", WEEK));
   await expect(page.locator(".side").getByRole("link")).toHaveText(["일별 보고", "주별 보고", "월별 보고"]);
   await expect(page.locator("h1.title")).toHaveText("주별 보고");
-  await expect(page.getByText("시작 기준값이 아직 없습니다. 관리자가 일일보고 설정에서 한 번 넣으면 학생수가 나옵니다.")).toBeVisible();
+  await expect(page.getByText("시작 기준값이 아직 없습니다. 일일보고 설정에서 한 번 넣으면 학생수가 나옵니다(관리 권한).")).toBeVisible();
   await page.locator(".side").getByRole("link", { name: "월별 보고" }).click();
   await expect(page).toHaveURL(new RegExp(`/daily/month\\?d=${WEEK}`));
   await expect(page.locator("h1.title")).toHaveText("월별 보고");
-  await expect(page.getByText("시작 기준값이 아직 없습니다. 관리자가 일일보고 설정에서 한 번 넣으면 학생수가 나옵니다.")).toBeVisible();
+  await expect(page.getByText("시작 기준값이 아직 없습니다. 일일보고 설정에서 한 번 넣으면 학생수가 나옵니다(관리 권한).")).toBeVisible();
 });
 
 test("가상 자료 한 달: 시작 기준값 02-27 끝 100·10·5 + 3월 줄", async ({ request }) => {

@@ -48,7 +48,7 @@ function preview(app: App): void {
     const years = [...new Set(r.groups.map((g) => g.year))].sort().join(", ");
     const big = r.groups.filter((g) => (g.questions?.length ?? 0) > 40);
     IM.info = `${centerName()}(으)로 · ${[...bySubj].map(([k, v]) => `${k} 시험 ${v.e}개·문항 ${v.q}개`).join(" / ")} · 총평 ${r.cn}개 · 학년도 ${years}` +
-      (r.newSchools.length ? `\n학교 명부에 없는 학교 ${r.newSchools.length}곳(${r.newSchools.join(", ")}) — 원장님이 관리 › [센터·학교·강사]에서 먼저 추가해야 가져올 수 있습니다` : "") +
+      (r.newSchools.length ? `\n학교 명부에 없는 학교 ${r.newSchools.length}곳(${r.newSchools.join(", ")}) — 관리 › [센터·학교·강사]에서 먼저 넣어야 가져올 수 있습니다` : "") +
       (big.length ? `\n문항 40개 넘는 시험 ${big.map((g) => `${g.school} ${g.year % 100}년 ${g.semester}학기 ${g.term} ${g.grade}학년(${g.questions!.length})`).join(", ")} — 같은 시험이 두 번 들어갔는지 확인` : "") +
       (r.skipped.length ? `\n건너뜀 ${r.skipped.length}행 (${r.skipped.slice(0, 4).join(", ")}${r.skipped.length > 4 ? " …" : ""})` : "");
   } catch (e) { IM.plan = null; IM.info = ""; toast(errMsg(e), "bad"); }

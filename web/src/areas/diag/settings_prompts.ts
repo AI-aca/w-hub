@@ -59,7 +59,7 @@ export function promptsTab(app: App): TemplateResult {
     help: (k) => HELP[k], empty: emptyMsg,
   });
   return html`<div class="content diag">
-    ${P.ready ? nothing : html`<div class="callout al-in" role="status">AI 키가 아직 없습니다. 원장님이 서버 설정에 직접 넣어야 AI 채점·코멘트가 돕니다(화면에서 받지도 보이지도 않습니다).</div>`}
+    ${P.ready ? nothing : html`<div class="callout al-in" role="status">AI 키가 아직 없어 AI 채점·코멘트를 쓸 수 없습니다. 키는 서버 설정에서 넣습니다.</div>`}
     ${card("AI 지시문", table, html`저장하면 새 버전 ${qtip("AI 채점 점수와 성적표 코멘트가 달라질 수 있습니다. 저장하면 새 버전으로 남고 이전 버전이 모두 보관되어 어느 버전으로든 되돌릴 수 있습니다. 지시문 안의 '답 모양'(중괄호 { } 로 된 부분)은 이름을 바꾸지 마세요(AI 가 이 모양대로 답해야 서버가 점수·코멘트를 읽습니다). 지시문이 비어 있으면 그 AI 는 돌지 않습니다.")}`)}
   </div>`;
 }
