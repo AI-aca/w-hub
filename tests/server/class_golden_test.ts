@@ -39,6 +39,12 @@ const GOLD = new URL("./class_golden.json", import.meta.url);
 /** homeData: 갈 곳(go·more·할 일 줄 go)의 params 에 더한 칸(view·t·f·k·only)만 빼고 나머지는 그대로 비교 */
 const NEW_GO = ["view", "t", "f", "k", "only"];
 const oldGo = (j: J): unknown => JSON.parse(JSON.stringify(j), (k: string, v: unknown) => (k === "params" && v && typeof v === "object" ? Object.fromEntries(Object.entries(v).filter(([x]) => !NEW_GO.includes(x))) : v));
+/** homeData 홈 짜임(항목 117 — 총괄 결정 msg_b381a217f346 · msg_4cb28463b030): 진행 판(progress) · 재원 학생 덧글(roster)을 더하고, 할 일 줄 상한 5 → 8 ·
+ *  이어서 하기 3 → 12 건, 카드 4장 자르기에서 할 일로 옮겨 그리는 카드를 뺌(앞 4장은 그대로). 옛 모양(앞 4장 · 할 일 앞 5줄 · 이어서 하기 앞 3건, 더한 칸 뺌)으로 되돌려 비교 */
+const oldHome = (j: J): unknown => {
+  const { progress: _p, roster: _r, ...rest } = j;
+  return oldGo({ ...rest, cards: (j.cards as J[]).slice(0, 4), todos: (j.todos as J[]).map((t) => ({ ...t, items: (t.items as J[]).slice(0, 5) })), recent: (j.recent as J[]).slice(0, 3) });
+};
 /** reportData: 자동 총평 글의 낱말만 바꿈(둘러보기 D2 — '1차 기간(… 1~3회)' → '리포트 1차 기간(… 1~3회차)', '종합 2회 → 3회' → '2회차 → 3회차').
  *  옛 낱말로 되돌려 비교한다 — 계산·나머지 글은 그대로인지 지킨다 */
 const oldWords = (j: J): unknown => JSON.parse(JSON.stringify(j).replace(/리포트 (\d+)차 기간\(([^()]*?)~(\d+)회차\)/g, "$1차 기간($2~$3회)").replace(/(종합|→) (\d+)회차 /g, "$1 $2회 "));
@@ -98,14 +104,14 @@ function calls(): [string, string, string, J, ((j: J) => unknown)?][] {
     ["alertsTerm P 칸", "t1", "alertsTerm", { term_id: tP, session_id: w.sessions[0][6], class_id: w.classes[0][1] }],
     ["focusData P", "owner", "focusData", { term_id: tP }],
     ["focusData P k1", "t3", "focusData", { term_id: tP, k: 1 }],
-    ["homeData 원장", "owner", "homeData", {}, oldGo],
-    ["homeData 강사", "t2", "homeData", {}, oldGo],
+    ["homeData 원장", "owner", "homeData", {}, oldHome],
+    ["homeData 강사", "t2", "homeData", {}, oldHome],
     ["weeklyBackup P", "owner", "weeklyBackup", { term_id: tP }, noHead],
     ["weeklyBackup Q", "owner", "weeklyBackup", { term_id: tQ }, noHead],
   ];
   for (const [ti, t] of w.terms.entries()) {
     for (const c of w.classes[ti]) {
-      out.push([`evalClass ${ti}-${c}`, "owner", "evalClass", { term_id: t, class_id: c }]);
+      out.push([`evalClass ${ti}-${c}`, "owner", "evalClass", { term_id: t, class_id: c, on_date: "2026-12-19" }]); // 기준일을 정해 둠 — 없으면 오늘이라 응답 on_date 가 날마다 바뀜(입시 일꾼 보고 12-20)
       for (const k of [1, 2, 3]) out.push([`reportData ${ti}-${c}-${k}`, "owner", "reportData", { term_id: t, class_id: c, k }, oldWords]);
     }
     out.push([`evalRounds ${ti}`, "owner", "evalRounds", { term_id: t }]);
