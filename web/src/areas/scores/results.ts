@@ -42,7 +42,7 @@ export function totalMain(app: App, s: Sheet): TemplateResult {
       <tbody><tr><td>수학 환산</td>${k.bands.map((b) => html`<td class="num">${f1(b.m)}</td>`)}</tr><tr><td>과학 환산</td>${k.bands.map((b) => html`<td class="num">${f1(b.s)}</td>`)}</tr></tbody></table></div></div>
     <div class="pickbar"><span class="note">머리글의 [수학]·[과학]을 누르면 영역별 점수를 접거나 펼칩니다.</span><div class="sp"></div>
       <button class="btn sm" @click=${() => { const f = !(R.foldM || R.foldS); R.foldM = R.foldS = f; app.redraw(); }}>${R.foldM || R.foldS ? "전체 펼치기" : "전체 접기"}</button></div>
-    <div class="gridwrap tbox"><table class="t mkr res" aria-label="종합성적">
+    <div class="gridwrap tbox tbox-wide"><table class="t mkr res" aria-label="종합성적">
       <thead>
         <tr><th rowspan="3">번호</th><th rowspan="3">이름</th><th rowspan="3">센터</th><th rowspan="3">학년</th>
           <th class="grp click" colspan=${(R.foldM ? 1 : k.mA.length + 1) * 3} @click=${() => { R.foldM = !R.foldM; app.redraw(); }}>수학 ${R.foldM ? "▸" : "▾"}</th>
@@ -85,8 +85,7 @@ export function rankMain(app: App, s: Sheet): TemplateResult {
       <select class="sel" style="width:auto" aria-label="기준" @change=${(e: Event) => { R.by = (e.target as HTMLSelectElement).value; R.sort = null; app.redraw(); }}>${Object.entries(BY).map(([key, l]) => html`<option value=${key} ?selected=${key === R.by}>${l}</option>`)}</select>
       ${sr ? html`<button class="btn sm" @click=${() => { R.sort = null; app.redraw(); }}>기준 순위로</button>` : nothing}
       <div class="sp"></div><button class="btn sm" @click=${xls}>결과 엑셀 내보내기</button></div>
-    <p class="note" style="margin:0 0 8px">미응시 학생은 빠집니다. 순위는 전체 기준, 학년 석차는 같은 학년(전 센터) 안에서 기준 항목으로 매긴 순위입니다. ${PCT_NOTE}</p>
-    <div class="gridwrap tbox"><table class="t mkr res" aria-label="순위별 정리">
+    <div class="gridwrap tbox tbox-wide"><table class="t mkr res" aria-label="순위별 정리">
       <thead><tr><th rowspan="2" class="num">기준 순위</th><th rowspan="2" class="num">학년 석차</th><th rowspan="2">이름</th><th rowspan="2">센터</th><th rowspan="2">학년</th>
         <th class="grp" colspan="3">수학</th><th class="grp" colspan="3">과학</th><th class="grp" colspan="3">총점</th><th class="grp" colspan="3">환산 점수</th></tr>
         <tr class="r2">${["mt", "st", "tot", "conv"].map((key) => html`${sh(key, "v", "점수")}${sh(key, "rk", "순위")}${sh(key, "pct", "백분위")}`)}</tr></thead>
@@ -94,5 +93,6 @@ export function rankMain(app: App, s: Sheet): TemplateResult {
         <td class="num"><b>${col.rk[i]}</b></td><td class="num" title=${k.rows[i].grade ? `${k.rows[i].grade} ${gN(k.rows[i].grade)}명 중` : "학년 미입력"}>${gRk[i] ?? "-"}</td>
         <td>${nameLink(app, s.takers[i])}</td><td>${s.takers[i].center || "-"}</td><td>${k.rows[i].grade || "-"}</td>
         ${c3("mt", i)}${c3("st", i)}${c3("tot", i)}${c3("conv", i)}</tr>`)
-        : html`<tr><td colspan="17" class="empty">고른 센터·학년에 해당하는 학생이 없습니다. 위 조건 줄에서 [전체 센터]·[전체 학년]을 고르세요.</td></tr>`}</tbody></table></div></div>`;
+        : html`<tr><td colspan="17" class="empty">고른 센터·학년에 해당하는 학생이 없습니다. 위 조건 줄에서 [전체 센터]·[전체 학년]을 고르세요.</td></tr>`}</tbody></table></div>
+    <p class="note" style="margin:var(--sp-2) 0 0">미응시 학생은 빠집니다. 순위는 전체 기준, 학년 석차는 같은 학년(전 센터) 안에서 기준 항목으로 매긴 순위입니다. ${PCT_NOTE}</p></div>`;
 }
