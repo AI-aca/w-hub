@@ -119,7 +119,9 @@ export async function audit(page: Page, wide = false): Promise<{ findings: Findi
       }
     };
     boxChecks("처음");
-    for (const el of document.querySelectorAll(".top *")) if (vis(el) && el.getBoundingClientRect().right > innerWidth + 1) { add("가로_넘침", el, "위쪽 띠"); break; }
+    // 옆으로 미는 상자(메뉴 칸 — 390 은 메뉴 칸 전체 .menu, 그 밖은 .mlist) 안에서 밀려 나간 것은 넘침이 아니다(밀어서 닿음, 끝 흐림). 상자 자체가 화면 밖이면 넘침
+    const rolled = (el: Element): boolean => { for (let a = el.parentElement; a && !a.matches(".top"); a = a.parentElement) { const o = getComputedStyle(a).overflowX; if ((o === "auto" || o === "scroll") && a.getBoundingClientRect().right <= innerWidth + 1) return true; } return false; };
+    for (const el of document.querySelectorAll(".top *")) if (vis(el) && el.getBoundingClientRect().right > innerWidth + 1 && !rolled(el)) { add("가로_넘침", el, "위쪽 띠"); break; }
     const main = document.querySelector(".main");
     // 본문이 왼쪽 칸에 밀려 좁아진 것만(휴대폰 390px 는 화면 자체가 좁으므로 뺀다)
     if (main && innerWidth >= 600 && main.getBoundingClientRect().width < 420) add("본문_좁음", main, "420px 미만");

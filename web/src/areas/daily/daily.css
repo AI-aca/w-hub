@@ -71,3 +71,5 @@ table.g.daily-g td.inp.num input{text-align:center}
 .daily-paper .daily-rep{flex-wrap:nowrap}
 /* 종이 안 단추·링크는 누를 수 없음(inert) — 단추 모양 대신 글자로 */
 .daily-paper :is(a,button){display:inline;height:auto;min-height:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:inherit;font:inherit;text-decoration:none;cursor:default}
+/* 등록 대기 표: 휴대폰에서 [바꾸기]·[오지 않음] 두 단추 칸이 표 상자를 밀지 않게 칸 양옆 여백을 8px 로(리눅스 글꼴에서 13px 넘침 — CI run 50592182493) */
+@media (max-width:767px){table.t.daily-pend :is(th,td){padding-left:var(--sp-2);padding-right:var(--sp-2)}}

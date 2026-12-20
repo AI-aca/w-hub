@@ -488,7 +488,7 @@ test("홈·학생·기출 분석·입시 자소서: 위 띠 단추로 열림(128
       await expect(guide(page)).toHaveCount(0);
       if (name === "입시 자소서" && w === 1280) {
         await expect(page.locator("aside.side .s3").getByText("입시 사용 안내")).toHaveCount(0);
-        await expect(page.locator("aside.side .s3").getByRole("button", { name: "사용 안내" })).toHaveCount(1);
+        await expect(page.locator("aside.side .s3").getByRole("button", { name: "사용 안내" })).toHaveCount(0); // 사용 안내는 위 띠 단추 하나로만(총괄 msg_1703a11cf06b)
       }
     }
   }

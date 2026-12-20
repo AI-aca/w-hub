@@ -183,6 +183,8 @@ test("선생님 자소서 편집창(1440): 색이 쓰는 칸 안에 · 글자와
   // 칸 안 굴림 → 아래 첨삭(초록)이 보이고 자리가 맞음
   const scrolled = await ta.evaluate((t: HTMLTextAreaElement) => { t.scrollTop = t.scrollHeight; t.dispatchEvent(new Event("scroll")); return t.scrollHeight > t.clientHeight; });
   expect(scrolled, "글이 칸보다 길어 칸 안에서 굴러감").toBe(true);
+  // 칸 아랫부분이 창 안에 보이게(공용 틀 여백으로 칸이 창 아래로 내려가면 아래 첨삭 점이 창 밖이라 잴 것이 없음 — 항목 117)
+  await ta.evaluate((t: HTMLTextAreaElement) => t.scrollIntoView({ block: "end" }));
   await aligned(ta, "칸 안을 굴린 뒤");
   // 글자 크기를 바꿔도(칸 크기는 그대로) 따라감
   await page.addStyleTag({ content: ".ps-main .ps-ta{font-size:17px}" });

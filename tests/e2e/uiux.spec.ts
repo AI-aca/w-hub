@@ -319,8 +319,9 @@ async function layoutChecks(page: Page): Promise<void> {
     // 위쪽 띠: 메뉴 하나하나가 화면 안(가로로 굴려 닿는 것은 됨 — 잘린 채 못 누르는 것만 안 됨)
     const top = await page.evaluate(() => [...document.querySelectorAll(".top a, .top button")].filter((e) => {
       const r = e.getBoundingClientRect(); if (!r.width) return false;
-      const sc = e.closest(".mlist, .menu, nav") as HTMLElement | null;
-      return sc && sc.scrollWidth > sc.clientWidth ? false : r.right > innerWidth + 1 || r.left < -1;
+      // 밀리는 상자는 메뉴 목록(.mlist)이나 390 의 메뉴 칸 전체(.menu — 항목 117 M1) 어느 쪽이든
+      const sc = [e.closest(".mlist"), e.closest(".menu"), e.closest("nav")].some((x) => !!x && x.scrollWidth > x.clientWidth);
+      return sc ? false : r.right > innerWidth + 1 || r.left < -1;
     }).map((e) => (e.textContent ?? "").trim()));
     expect(top, `390px ${n}: 위쪽 띠 잘림`).toEqual([]);
     // 조건 줄: 요약 한 줄 → 펼치면 칸마다 화면 안
