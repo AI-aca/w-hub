@@ -78,11 +78,11 @@ export async function closePage(): Promise<void> {
 export function essayHome(h: Home): TemplateResult {
   const pr = h.progress;
   return rowCard([
-    ["학년도", String(h.school_year)], ...(isFoHome(h) ? [] : [["센터명", h.student.center] as [string, string]]), ["학생명", h.student.name], ["현재 학교", h.student.school_name], ["지원학교", homeSchools(h)],
+    ...(isFoHome(h) ? [] : [["센터명", h.student.center] as [string, string]]), ["현재 학교", h.student.school_name], ["지원학교", homeSchools(h)],
     ["최종여부", chips(h)],
     // 학교가 둘이면 학교마다 한 줄(항목 116 — 선생님 목록과 같음)
     ["글자수 현황", (h.schools?.length ?? 0) > 1 ? html`${h.schools!.map((s, i) => html`${i ? html`<br>` : nothing}<span class="note">${KIND_KO[s.kind]} </span>${cnt(s.progress)}`)}` : cnt(pr)],
-    ["자소서 보기", html`<button class="btn sm" @click=${() => openPage("view")}>보기</button>`],
+    ["자소서 보기", html`<button class="lnk" style="min-height:24px" @click=${() => openPage("view")}>보기</button>`], // 보기 = 글 링크(화면 기준)
     ["쓰기", html`<button class="btn sm pri" @click=${() => openPage("edit")}>본인 자소서 쓰기</button>`], // 학생에게 '관리'는 뜻이 맞지 않아 '쓰기'(둘러보기 12-17)
   ], "내 자기소개서");
 }
@@ -96,7 +96,7 @@ export function essayPage(): TemplateResult {
 /** 뷰어·PDF(원본 openPsViewerModal): 지원학교 문항마다 저장된 최신 글. [인쇄·PDF] = 공용 종이 틀(stupaper.ts — 만든 날 · 쪽 번호 · 누구 것) */
 function viewer(d: Resp): TemplateResult {
   const sc = curSchool(), target = sc?.name ?? d.target, fname = essayFileName(d.student.name, target);
-  const info = [stuWho(ST.home, d.student.name), `${sc?.kind === "gifted" ? "영재학교" : "지원학교"} ${target || "미정"}`, `${d.school_year}학년도 입시`].join(" · ");
+  const info = [stuWho(ST.home, d.student.name), `${sc?.kind === "gifted" ? "영재학교" : "지원학교"} ${target || "미정"}`, `${d.school_year}학년도 입시`, `${ymd(new Date())} 기준`].join(" · "); // 날짜 기준은 머리 한 줄 끝(A10 과 같은 꼴)
   return html`<div class="adm-ev">
     <div class="ev-bar noprint"><button class="btn sm" @click=${() => closePage()}>← 닫기</button><span class="sp"></span>
       <button class="btn pri" @click=${() => void stuPrint(ST.home, "자기소개서", info, html`<div class="adm-ev ev-sheet">${evPage(d)}</div>`, fname)}>인쇄·PDF</button></div>
@@ -107,14 +107,14 @@ function viewer(d: Resp): TemplateResult {
 function evPage(d: Resp): TemplateResult {
   const sc = curSchool(), target = sc?.name ?? d.target, qs = (sc ? sc.conf : d.conf)?.questions ?? [];
   return html`<div class="ev-page">
-      <h1 class="ev-title">${d.student.name} 학생의 자기소개서</h1>
-      <div class="ev-meta">${sc?.kind === "gifted" ? "영재학교" : "지원학교"} <b>${target || "미정"}</b> · ${d.school_year}학년도 입시 · ${dt(ymd(new Date().toISOString()))} 기준</div>
+      <h1 class="ev-title noprint">${d.student.name} 학생의 자기소개서</h1>
+      <div class="ev-meta noprint">${sc?.kind === "gifted" ? "영재학교" : "지원학교"} <b>${target || "미정"}</b> · ${d.school_year}학년도 입시 · ${dt(ymd(new Date().toISOString()))} 기준</div>
       ${qs.length ? qs.map((q) => {
         const t = saved(k2(target, q.label)), parts = q.details.length && t.includes(SPLIT) ? splitParts(t, q.details.length) : null;
         return html`<section class="ev-q"><h2>[${q.label}]</h2>${q.content ? html`<div class="ev-prompt">${q.content}</div>` : nothing}
           <div class="ev-ans">${!t.trim() ? html`<span class="note">내용 없음</span>` : parts ? parts.map((p, i) => html`<div class="ev-part"><b>[${q.details[i]?.title || `세부항목 ${i + 1}`}]</b><div class="ev-txt">${p.trim() || html`<span class="note">내용 없음</span>`}</div></div>`)
             : html`<div class="ev-txt">${t}</div>`}</div></section>`;
-      }) : html`<div class="empty">작성된 자소서 내용이 없습니다. 지원학교 문항이 아직 준비되지 않았습니다. 선생님께 문의하세요.</div>`}
+      }) : html`<div class="empty">작성된 자소서 내용이 없습니다.<span class="noprint"> 지원학교 문항이 아직 준비되지 않았습니다. 선생님께 문의하세요.</span></div>`}
     </div>`;
 }
 
@@ -188,7 +188,7 @@ export async function submit(): Promise<void> {
 
 const cnt = (pr: Home["progress"] | undefined) => (pr ? html`<span class="ps-cnt">${pr.written.toLocaleString()} / ${pr.limit.toLocaleString()}자</span>` : html`<span class="note">정보없음</span>`);
 /** 첫 화면 지원학교 칸: 과학고·영재학교 둘이면 둘 다(영재학교는 '영재' 표시) */
-const homeSchools = (h: Home) => (h.schools?.length
+export const homeSchools = (h: Home) => (h.schools?.length
   ? html`${h.schools.map((s, i) => html`${i ? html`<br>` : nothing}${s.kind === "gifted" ? html`<span class="note">${KIND_KO.gifted} </span>` : nothing}${s.name}`)}` : h.target || "미정");
 
 /** 메모 저장(원본 saveMemo — 학생만) */

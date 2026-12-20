@@ -12,6 +12,7 @@ import { live } from "lit-html/directives/live.js";
 import { ask, errMsg, leavingPage, toast } from "../../shared/ui/ui";
 import { saveState, type SaveSt } from "../../shared/ui/save_state";
 import { type Home, isFoHome, redraw, rowCard, sapi, ST } from "./studentpage";
+import { homeSchools } from "./stuessay";
 import { retryable, stuFail } from "./stufail";
 import { stuAsgOpen } from "./assignments";
 import { iqFileName } from "./print";
@@ -67,21 +68,21 @@ export function iqHome(h: Home): TemplateResult {
   const split = !isFoHome(h), psSplit = split && ((h.schools?.length ?? 0) > 1 || !!h.interviews.ps_gifted);
   const one = (k: Kind, b: Basis) => {
     const n = h.interviews[setKey(k, b) as keyof Home["interviews"]];
-    return n ? html`<span style="display:inline-flex;gap:4px;align-items:center"><button class="btn sm" @click=${() => open(k, b)}>연습하기</button>
-      <span class="note">${(k === "record" ? split : psSplit) ? `${BASIS_KO[b]} ` : ""}${n}문항</span></span>` : null;
+    return n ? html`<span style="display:inline-flex;gap:4px;align-items:center"><span class="note">${(k === "record" ? split : psSplit) ? `${BASIS_KO[b]} ` : ""}${n}문항</span>
+      <button class="btn sm" @click=${() => open(k, b)}>연습하기</button></span>` : null; // 설명 다음 단추
   };
   const cell = (k: Kind) => {
     const list = (["gifted", ""] as Basis[]).map((b) => one(k, b)).filter((x) => !!x);
-    return list.length ? html`<span style="display:inline-flex;flex-direction:column;gap:4px;align-items:flex-start">${list}</span>` : html`<span class="note">미생성</span>`;
+    return list.length ? html`<span style="display:inline-flex;flex-direction:column;gap:4px;align-items:flex-start">${list}</span>` : html`<span class="note">아직 없음</span>`;
   };
   // 작업공간 B(외고·국제고): 담당 1칸·공통과제 줄, 자소서 기반은 지원학교 미정이면 막힘(선생님도 만들 수 없음)
   if (isFoHome(h)) return html`<h1 class="stu-h">과제 및 예상질문 연습</h1>${rowCard([
-    ["학년도", String(h.school_year)], ["학생명", h.student.name], ["현재 학교", h.student.school_name], ["지원학교", h.undecided || !h.target ? "미정" : h.target],
-    ["담당 강사", h.teacher_name ?? ""], ["공통과제", h.has_common_assignment ? html`<button class="btn sm" @click=${() => stuAsgOpen(sapi, redraw)}>연습하기</button>` : html`<span class="note">미생성</span>`],
+    ["현재 학교", h.student.school_name], ["지원학교", h.undecided || !h.target ? "미정" : h.target],
+    ["담당 강사", h.teacher_name ?? ""], ["공통과제", h.has_common_assignment ? html`<button class="btn sm" @click=${() => stuAsgOpen(sapi, redraw)}>연습하기</button>` : html`<span class="note">아직 없음</span>`],
     ["생기부 기반 연습", cell("record")], ["자소서 기반 연습", h.undecided && !h.interviews.ps ? html`<span class="note">지원학교를 정한 뒤 만들어집니다</span>` : cell("ps")],
   ], "내 과제 및 예상질문 연습")}`;
   return html`<h1 class="stu-h">예상질문 연습</h1>${rowCard([
-    ["학년도", String(h.school_year)], ["센터명", h.student.center], ["학생명", h.student.name], ["현재 학교", h.student.school_name], ["지원학교", h.target || "미정"],
+    ["센터명", h.student.center], ["현재 학교", h.student.school_name], ["지원학교", homeSchools(h)], // 학년도·학생명은 화면 맨 위 한 줄에 있음 · 지원학교는 자기소개서 카드와 같은 꼴
     ["수학 담당", h.math_teacher], ["과학 담당", h.science_teacher], ["생기부 기반 연습", cell("record")], ["자소서 기반 연습", cell("ps")],
   ], "내 예상질문 연습")}`;
 }

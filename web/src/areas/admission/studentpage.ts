@@ -76,10 +76,8 @@ function body(h: Home): TemplateResult {
   }
 }
 
-/** 원본 학생 경고 띠(자기소개서 메뉴). 기기 권장은 W-HUB 에 맞게 고침(휴대폰에서도 씀) — 공용 PC 주의는 원본 그대로 */
-const warning = () => html`<div class="callout al-in stu-warn" role="note"><b>[기기 권장 및 보안 경고]</b>
-  긴 글은 PC 의 크롬(Chrome) 브라우저에서 쓰는 것이 가장 편합니다(휴대폰에서도 쓸 수 있습니다). 공용 PC 사용 후에는 개인 정보 및 합격 전략 노출을 방지하기 위해 반드시 브라우저를 완전히 종료해 주시기 바랍니다.
-  이 화면의 주소(링크)는 다른 사람에게 보내지 마세요.</div>`;
+/** 학생 경고 띠(자기소개서 메뉴): 지켜야 할 것 한 줄만. 크롬 권장 글은 사용안내 메뉴에 둔다(총괄 msg_18847f17d3c4) */
+const warning = () => html`<div class="callout al-in stu-warn" role="note">공용 PC 에서는 다 쓴 뒤 브라우저를 닫아 주세요. 이 화면의 주소는 다른 사람에게 보내지 마세요.</div>`;
 
 /** 원본 표의 한 줄을 칸 이름 · 값으로 쌓아 보인다(휴대폰에서 옆으로 밀지 않게) */
 export const rowCard = (cells: [string, TemplateResult | string][], label: string): TemplateResult => html`<div class="card" aria-label=${label}><dl class="stu-kv">
