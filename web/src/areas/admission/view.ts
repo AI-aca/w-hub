@@ -73,9 +73,9 @@ export function admissionView(app: App): View {
   // 자소서 목록·자소서 화면 밖으로 나가면 '그 학교 탭으로 열기'는 잊는다(다른 길로 연 자소서는 첫 학교부터, 항목 170)
   if (p[1] !== "essay" && !(Object.hasOwn(LIST_PAGES, sel) && LIST_PAGES[sel].view === "essay")) E.pref = "";
   yearScreen(); // 화면이 더하는 학년도·물음은 그 화면이 그릴 때 다시 정한다(모의면접 일정·공통과제)
-  // 작업공간마다 없는 화면(B: 일괄 진단·합격 사례 / A: 모의면접 일정)은 모르는 화면 안내
+  // 작업공간마다 없는 화면(B: 일괄 진단·합격 사례)은 모르는 화면 안내. 모의면접 일정은 두 작업공간 모두(A 는 영재학교 · 과학고 탭, 항목 170 3단계)
   //   작업공간 A 에만 있는 둘째 목록(영재학교 자소서·자소서 기반 질문, 항목 170)도 B 에서는 모르는 화면
-  if ((isFo(app.ws) ? ["bulk", "exemplars"] : ["mock"]).includes(sel) || (isFo(app.ws) && Object.hasOwn(LIST_PAGES, sel) && LIST_PAGES[sel].onlyA)) return { main: unknownScreen("입시", sel, [], { href: admHref(app.ws), label: "생기부 목록으로" })! };
+  if ((isFo(app.ws) && ["bulk", "exemplars"].includes(sel)) || (isFo(app.ws) && Object.hasOwn(LIST_PAGES, sel) && LIST_PAGES[sel].onlyA)) return { main: unknownScreen("입시", sel, [], { href: admHref(app.ws), label: "생기부 목록으로" })! };
   if (sel !== "bulk") bulkForget();
   // 왼쪽 [생기부]·[자소서]·[면접](원장님 12-14): 입시 목록을 그 보기로 고정해 연다
   if (Object.hasOwn(LIST_PAGES, sel) && p.length === 1) {
@@ -98,7 +98,9 @@ export function admissionView(app: App): View {
   // 일괄·합격 사례·입학요강·기출·설정·사용 안내는 학생 거르기와 상관없어 왼쪽 칸을 두지 않는다(PR #55 검수 알림)
   // 자소서 편집창·뷰어도 왼쪽 칸 없이 넓게(다른 학생을 눌러 고친 글을 두고 떠나지 않게)
   const essay = !page && (p[1] === "essay" || p[1] === "interview");
-  if (L.data) { applyQ(app, app.route.q); markQ("admission", qOf()); }
+  // 작업공간 A 모의면접 일정의 학교 탭(?kind=)은 목록 조건이 아니라 이 화면 것 — 주소를 다시 적을 때 지우지 않는다(mock_iv.ts)
+  const pageQ = sel === "mock" && !isFo(app.ws) && app.route.q.kind ? { kind: app.route.q.kind } : {};
+  if (L.data) { applyQ(app, app.route.q); markQ("admission", { ...qOf(), ...pageQ }); }
   // 자소서·예상질문 주소의 등록 번호가 없거나 숫자가 아니면 서버를 부르지 않고 없는 화면 안내(NaN 이면 400 요청이 끝없이 되풀이됨 — 마지막 검수 낮음-3)
   //   진단 결과표(report)의 진단 번호·점수 근거(basis)의 결과 번호도 같다(basis 는 번호 없이 = 가장 최근). 모르는 세부 이름도 같은 안내(화면_기준 5-4)
   // 학생 번호 꼴이 틀린 주소(학생을 고르지 않음 · 잘못 적음 — 총괄 msg_632c4e36a0c8 (3)): 서버에 묻지 않고 '학생을 찾을 수 없습니다' + [목록으로](다시 시도는 같은 결과라 두지 않음)
