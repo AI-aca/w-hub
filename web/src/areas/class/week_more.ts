@@ -64,20 +64,18 @@ export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
       return html`<td class="c"><input type="checkbox" .checked=${live(on)} ?disabled=${dis} style=${mark(key)} aria-label=${lab} data-k=${key} data-f=${f} data-gr=${ri} data-gc=${j}
         @keydown=${(e: KeyboardEvent) => gridMove(e, ri, j)} @change=${(e: Event) => go1(String((e.target as HTMLInputElement).checked))}></td>`;
     }
-    if (f === "test") {
-      const saved = v == null ? "" : String(v);
-      return html`<td class="inp"><input type="number" min="0" max="100" step="0.1" inputmode="decimal" placeholder="—" style=${mark(key)} ?disabled=${dis}
+    if (f === "test" || f === "beh" || f === "nt" || f === "act") {
+      // 숫자 칸(주간 입력과 같은 모양 — 총괄 판정 12-20): 횟수 = 0~50 정수(빈 칸 = 0) · 테스트 = 0~100 점(빈 칸 = 안 봄)
+      const int = f !== "test", max = int ? 50 : 100, saved = v == null || (int && v === 0) ? "" : String(v);
+      return html`<td class="inp"><input type="number" min="0" max=${max} step=${int ? "1" : "0.1"} inputmode=${int ? "numeric" : "decimal"} placeholder="-" style=${mark(key)} ?disabled=${dis}
         .value=${live(held(key) ? RQ.get(key)!.raw : D.value(key, saved))} @input=${D.input(key)} @blur=${D.blur(key, saved)} aria-label=${lab} data-k=${key} data-f=${f} data-gr=${ri} data-gc=${j}
-        @keydown=${(e: KeyboardEvent) => gridMove(e, ri, j)} @change=${(e: Event) => { const x = (e.target as HTMLInputElement).value.trim();
-          if (x !== "" && !(Number(x) >= 0 && Number(x) <= 100)) { D.drop(key); (e.target as HTMLInputElement).value = saved; toast(`${lab}: 0~100 점입니다. 저장하지 않았습니다.`, "bad"); return; }
+        @keydown=${(e: KeyboardEvent) => gridMove(e, ri, j)} @change=${(e: Event) => { const x = (e.target as HTMLInputElement).value.trim(), n = Number(x);
+          if (x !== "" && !(n >= 0 && n <= max && (!int || Number.isInteger(n)))) { D.drop(key); (e.target as HTMLInputElement).value = saved; toast(`${lab}: ${int ? "0~50 회(정수)" : "0~100 점"}입니다. 저장하지 않았습니다.`, "bad"); return; }
           go1(x); }}></td>`;
     }
-    // 횟수 칸(태도 지적 · 노트 미흡 · 발표): — · 1~5회(넣은 값이 더 크면 그 값도)
-    const n = typeof v === "number" && v > 0 ? v : null;
-    const opts: [string, string][] = f === "att" ? [["", "—"], ["출석", "출석"], ["지각", "지각"], ["결석", "결석"]]
-      : f === "beh" || f === "nt" || f === "act" ? [["", "—"], ...[...new Set([1, 2, 3, 4, 5, ...(n ? [n] : [])])].sort((a, b) => a - b).map((x): [string, string] => [String(x), `${x}회`])]
-      : (f === "hw" ? ["", "A", "B", "C", "D"] : ["", "A", "B", "C"]).map((o) => [o, o || "—"]);
-    const cur = shown(key, v == null || v === 0 ? "" : String(v));
+    const opts: [string, string][] = f === "att" ? [["", "-"], ["출석", "출석"], ["지각", "지각"], ["결석", "결석"]]
+      : (f === "hw" ? ["", "A", "B", "C", "D"] : ["", "A", "B", "C"]).map((o) => [o, o || "-"]);
+    const cur = shown(key, v == null ? "" : String(v));
     return html`<td class="inp sel3"><select .value=${live(cur)} ?disabled=${dis} style=${mark(key)} aria-label=${lab} data-k=${key} data-f=${f} data-gr=${ri} data-gc=${j}
       @keydown=${(e: KeyboardEvent) => gridMove(e, ri, j)} @change=${(e: Event) => go1((e.target as HTMLSelectElement).value)}>${opts.map(([o, l]) => html`<option value=${o} ?selected=${cur === o}>${l}</option>`)}</select></td>`;
   };
