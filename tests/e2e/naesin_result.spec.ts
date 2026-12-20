@@ -166,7 +166,7 @@ test("학생별 추이 한 학생: 머리 글(지금 n학년 · 졸업한 학생
     const main = page.locator(".main");
     const sel = page.getByLabel("학교", { exact: true });
     await sel.selectOption((await sel.locator("option", { hasText: "결과고" }).getAttribute("value"))!);
-    await page.getByRole("group", { name: "조건" }).getByLabel("학년", { exact: true }).selectOption({ label: "전체" }); // 학년은 고르기 칸(항목 117)
+    await page.getByRole("group", { name: "조건" }).getByLabel("학년", { exact: true }).selectOption({ label: "전체 학년" }); // 학년은 고르기 칸(항목 117)
     const t = main.locator("table").first();
     await expect(main.locator(".ch h3")).toHaveText("결과고 전체 학생별 점수");
     await expect(main.locator(".ch .note")).toContainText("이름을 누르면 개인 추이");
@@ -191,11 +191,11 @@ test("성적 입력 전체 보기: 학교·학년을 고르면 그 줄만, '전�
   const rows = page.getByRole("table", { name: "내신 성적" }).locator("tbody tr[data-row]");
   const sel = page.getByLabel("학교", { exact: true }), grade = cond.getByLabel("학년", { exact: true }); // 학년은 고르기 칸(항목 117)
   await sel.selectOption((await sel.locator("option", { hasText: "결과중" }).getAttribute("value"))!);
-  await grade.selectOption({ label: "전체" });
+  await grade.selectOption({ label: "전체 학년" });
   await expect(rows).toHaveCount(2); // 결과중 중2 둘
   await grade.selectOption({ label: "1학년" });
   await expect(rows).toHaveCount(0);
-  await grade.selectOption({ label: "전체" });
+  await grade.selectOption({ label: "전체 학년" });
   await expect(rows).toHaveCount(2);
   await sel.selectOption("0");
   await expect(rows).toHaveCount(2); // 학교를 고를 때 학교급이 그 학교 것(중)으로 따라가 남음 → 중학교 전체
@@ -203,7 +203,7 @@ test("성적 입력 전체 보기: 학교·학년을 고르면 그 줄만, '전�
   await expect(rows).toHaveCount(4); // 결과중 둘 + 결과고 둘(특강신청 포함)
   await grade.selectOption({ label: "1학년" });
   await expect(rows).toHaveCount(2); // 결과고 고1 둘
-  await grade.selectOption({ label: "전체" });
+  await grade.selectOption({ label: "전체 학년" });
   await expect(rows).toHaveCount(4);
 });
 

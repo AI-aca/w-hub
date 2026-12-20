@@ -356,7 +356,7 @@ export function centerPick(o: { name: string; value?: string; options?: [string,
     ${o.options.map(([v, l]) => html`<option value=${v} ?selected=${v === o.value}>${l}</option>`)}</select></span>`;
 }
 /** 조건 줄 칸 하나(보이는 이름이 필요할 때만 label) */
-export const cf = (ctl: TemplateResult, label = ""): TemplateResult => html`<div class="cf">${label ? html`<span class="cf-l">${label}</span>` : nothing}${ctl}</div>`;
+export const cf = (ctl: TemplateResult, label = "", hl = false): TemplateResult => html`<div class=${hl ? "cf cf-hl" : "cf"}>${label ? html`<span class="cf-l">${label}</span>` : nothing}${ctl}</div>`; // hl = 1599 아래 이름표 숨김(고르기 첫 줄이 스스로 뜻을 말하고 aria-label 이 있을 때만 — frame.css .cf-hl)
 
 /** 화면 머리 하나(docs/화면_기준.md 3-3): 1줄 경로(한 건을 연 화면만) · 2줄 제목(h1 하나) + 건수 + 오른쪽에 저장 표시(save) · 보조 단추 · 맨 오른쪽 주 단추 하나(primary, .btn.pri — 항목 117 E) ·
  *  보조 단추(actions, 사용법 포함 — 767 아래는 줄바꿈 없이 한 줄(.hacts)로 두고 넘치면 옆으로 민다. 감추지 않음. 칩(.hchips)도 같게) · 3줄 조건 줄(cond, 있을 때만) · 4줄 한 화면 안의 갈래 탭(있을 때만). 아직 만들지 않은 탭(off)은 그리지 않는다(1-6). */
