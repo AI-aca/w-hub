@@ -183,7 +183,9 @@ test("예상질문 탭(열람): 질문 목록 · 면접 질문·출제 의도·�
   await open(page, "iq-vw@test.kr", iqUrl());
   const list = page.getByLabel("질문 목록");
   await expect(list.locator(".iq-item")).toHaveCount(3);
-  await expect(list.locator(".iq-item").first()).toContainText(T1);
+  // 질문 제목 앞 그림 글자(📝)는 화면에 그릴 때만 뗌 — 저장된 제목은 그대로(항목 170 · 총괄 msg_94d32029c18d)
+  await expect(list.locator(".iq-item").first()).toContainText(T1.replace("📝 ", ""));
+  await expect(page.locator(".content"), "질문 제목에 그림 글자 없음").not.toContainText("📝");
   await expect(list.locator(".iq-item").first()).toContainText("답 있음");
   const d = page.getByLabel("고른 질문");
   for (const t of ["가상 면접 질문 1 입니다?", "가상 출제 의도 1", "가상 꼬리 질문 1-2", ANS]) await expect(d).toContainText(t);
@@ -441,14 +443,14 @@ test("6-14 답 첨삭(관리): 문장 골라 색·메모 달기 · 목록·칩·
   await p2.close();
 });
 
-test("점수 근거 탭: 관리 = 점수/배점·설명 · 열람 = 근거 문장만 · 요약(🚨) · 리포트(관리자 전용·SYSTEM_DATA 지움) · 진단 이력에서 열기", async ({ page, browser }) => {
+test("점수 근거 탭: 관리 = 점수/배점·설명 · 열람 = 근거 문장만 · 요약(빠진 학기 칩) · 리포트(관리자 전용·SYSTEM_DATA 지움) · 진단 이력에서 열기", async ({ page, browser }) => {
   await open(page, "iq-ad@test.kr", `/#/weiz/record/${S.A}`);
   await page.getByRole("link", { name: "점수 근거" }).first().click();
   // 진단 이력의 [점수 근거] = 학생 화면 위 큰 겹침(항목 117 뼈대 9절 6번) — 주소엔 ?v=b.… 만
   await expect(page).toHaveURL(new RegExp(`/record/${S.A}\\?(.*&)?v=b\\.${S.A}\\.\\d+(&|$)`));
   await expect(page.getByRole("dialog", { name: "점수 근거" })).toBeVisible();
   // 뒤 학생 화면 생기부 탭에도 점수 근거 본문이 있어 창 안만 본다
-  await expect(page.getByRole("dialog", { name: "점수 근거" }).getByLabel("진단 요약")).toContainText("301점 🚨");
+  await expect(page.getByRole("dialog", { name: "점수 근거" }).getByLabel("진단 요약")).toContainText("301점 빠진 학기 있음");
   // 옛 과학고 채점 결과: 서버가 진단 결과표를 주지 않으므로(admReport 409) 겹침에 결과표 탭을 두지 않음(#204 검수 A)
   await expect(page.getByRole("dialog", { name: "점수 근거" }).getByRole("tab", { name: "학부모용" })).toHaveCount(0);
   await expect(page.getByRole("dialog", { name: "점수 근거" }).getByRole("tab", { name: "점수 근거" })).toBeVisible();

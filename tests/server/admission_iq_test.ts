@@ -130,7 +130,7 @@ Deno.test({ name: "권한: 열람은 보기만 · 만들기·초기화는 관리
 Deno.test({ name: "만들기: 먼저 할 것(자소서 최종제출·생기부 글자) · 키·지시문 없으면 멈춤 · 같은 요청 두 번·같이 와도 작업 하나 · 이미 있으면 확인(redo) 뒤에만 · 이름 안 보냄 · JSON 으로 받음", ...opts, fn: async () => {
   let r = await W(T.ad, "admIqAi", { track_id: K.A9, kind: "ps", req: "p0" });
   eq([r.status, r.json.code], [409, "not_ready"], "자소서가 최종제출이 아님");
-  ok(/최종제출/.test(r.json.error));
+  ok(/자소서가 최종 제출 전입니다/.test(r.json.error), r.json.error);
   eq((await W(T.ad, "admIqAi", { track_id: K.B, kind: "record", req: "p0b" })).json.code, "not_ready", "글자로 바꾼 생기부 없음");
   r = await W(T.ad, "admIqAi", { track_id: K.A, kind: "ps", req: "p1" });
   eq([r.status, r.json.code], [409, "ai_off"]);

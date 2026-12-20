@@ -210,7 +210,7 @@ test("지원학교 미정 4가지 막음: 자소서 AI 도움받기·체크리�
   await widths(page, "자소서 편집(미정)", "06_자소서_미정");
   await page.goto(`/#/${WS}/interview/${S.F2}/${S.tF2}`);
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
-  await expect(page.getByText("자소서 기반 예상질문을 만들 수 없습니다")).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "지원학교가 미정입니다. 지원·합격 › 합격·링크 › [입시 정보]에서 정해 주세요." })).toBeVisible();
   await expect(page.locator(".head .chip", { hasText: "지원학교 미정" }), "작업공간 A 와 같은 칩 — 미지정·빨강 아님").toBeVisible();
   await expect(page.locator(".head").getByText("미지정")).toHaveCount(0);
   await widths(page, "예상질문(미정)", "07_예상질문_미정");
@@ -231,6 +231,8 @@ test("160점 근거 카드 4장: 열람은 근거 문장만 · 관리는 점수/
   const cards = page.getByLabel("점수 근거 카드").locator(".fo-card");
   await expect(cards).toHaveCount(4);
   await expect(page.getByLabel("점수 근거 카드"), "열람: 점수/배점 없음").not.toContainText(/\/ \d+점/);
+  // 그림 글자(돋보기·경광등·체크)는 화면에 그릴 때 뗌 — 저장된 글은 그대로(항목 170 · 총괄 msg_94d32029c18d)
+  await expect(page.locator(".content"), "생기부 탭에 그림 글자 없음").not.toContainText(/\p{Extended_Pictographic}/u);
   await expect(page.getByLabel("점수 넣기")).toHaveCount(0);
   await widths(page, "160점(열람)", "09_160점_열람");
   const p2 = await browser.newPage();
@@ -757,7 +759,7 @@ test("선생님 예상질문 탭: 공통과제 답 카드 · 답 첨삭 공유(i
   await expect(page.locator(".head .tabs a")).toHaveText(["학생 정보", "생기부", "자소서", "면접", "지원·합격"].map((x) => new RegExp(`^${x}`)));
   await expect(page.locator(".head .tabs a.on")).toHaveText(/^면접/);
   const c = page.getByLabel("공통과제 답");
-  await expect(c).toContainText("1/2개 답함");
+  await expect(c).toContainText("1/2 답함");
   await c.locator("summary").click();
   await expect(c).toContainText("가상 학생 공통과제 답");
   await page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { name: /생기부 기반/ }).click();

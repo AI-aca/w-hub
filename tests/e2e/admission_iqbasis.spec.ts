@@ -233,13 +233,13 @@ test("두 학교 자소서 기반: 영재학교 자소서만 최종 제출 → �
   // 과학고용: 과학고 자소서가 제출 전 → 까닭 · [만들기] 꺼짐
   await tabs.getByRole("tab", { name: /과학고용/ }).click();
   await expect(tabs.getByRole("tab", { name: /과학고용/ })).toHaveAttribute("title", "과학고용 = 가상과고 자소서로 만든 예상질문");
-  await expect(page.getByRole("status").filter({ hasText: "가상과고 자소서가 '최종제출' 상태여야 과학고용 자소서 기반 예상질문을 만들 수 있습니다" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "가상과고 자소서가 최종 제출 전입니다(지금 작성중). [자소서] 탭에서 최종 제출해 주세요." })).toBeVisible();
   await expect(page.getByRole("button", { name: "만들기", exact: true })).toBeDisabled();
   await shot(page, "08_두학교_자소서기반_과학고용_까닭");
   // 영재학교용: 영재학교 자소서가 최종 제출 → 만들 수 있음(까닭 없음)
   await tabs.getByRole("tab", { name: /영재학교용/ }).click();
   await expect(tabs.getByRole("tab", { name: /영재학교용/ })).toHaveAttribute("title", "영재학교용 = 가상영재고 자소서로 만든 예상질문");
-  await expect(page.getByRole("status").filter({ hasText: "'최종제출' 상태여야" })).toHaveCount(0);
+  await expect(page.getByRole("status").filter({ hasText: "최종 제출 전입니다" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "만들기", exact: true })).toBeEnabled();
   await expect(page.getByText("아직 만든 자소서(영재학교용) 기반 예상질문이 없습니다")).toBeVisible();
   await clean(page, "두 학교 자소서 기반");

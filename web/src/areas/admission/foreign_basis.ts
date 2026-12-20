@@ -27,6 +27,7 @@ import { SEMS } from "./fowords";
 import { foRecordCard } from "./foreign_record";
 import { admCrumb } from "./crumb";
 import { hideBtn } from "./diaghidden";
+import { noPic } from "./nopic";
 
 interface Card { key: string; range: string; title: string; quote: string[]; max?: number; desc?: string; score?: number }
 interface Hist { id: number; total: number; tb_string: string; alert: boolean; missing_terms?: boolean; created_at: string; by_name: string; text: string; ai?: boolean }
@@ -105,7 +106,7 @@ export function foPart(app: App, id: string): StuPart {
     ${B.err ? html`<div class="card"><div class="empty" role="alert">${B.err}<div style="margin-top:12px"><button class="btn pri" @click=${() => { B.err = ""; void load(app, id, B.pick); app.redraw(); }}>다시 시도</button></div></div></div>`
       : !B.data ? html`<div class="loading" role="status" aria-live="polite">${label(s)} · 생기부 진단 불러오는 중…</div>` : html`
       <div class="card" style="margin-bottom:12px" aria-label="지금 점수"><div class="cb">
-        <h2 style="margin:0;font-size:14px">${cur ? html`생기부 점수 <b>${B.data.list.find((x) => x.id === cur.id)?.text ?? cur.total}</b>` : "아직 점수 기록이 없습니다"}
+        <h2 style="margin:0;font-size:14px">${cur ? html`생기부 점수 <b>${noPic(B.data.list.find((x) => x.id === cur.id)?.text ?? String(cur.total))}</b>${cur.alert ? html` ${ALERT}` : nothing}` : "아직 점수 기록이 없습니다"}
           <span class="note" style="font-weight:400"> · 160점 만점 · 3학년 1학기까지${cur ? html` · ${dt(ymdhm(cur.created_at))} 기록` : nothing}</span></h2></div></div>
       ${cur?.missing_terms ? missingNote() : nothing}
       ${foRecordCard(app, id)}
@@ -121,10 +122,24 @@ export function foPart(app: App, id: string): StuPart {
 function cardsView(cards: Card[], admin: boolean): TemplateResult {
   return html`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:12px;margin-bottom:12px" aria-label="점수 근거 카드">
     ${cards.map((c) => html`<div class="card fo-card" data-card=${c.key}><div class="cb">
-      <div class="note">${c.range}</div><h3 style="font-size:14px;margin:4px 0 6px">${c.title}</h3>
+      <div class="note">${noPic(c.range)}</div><h3 style="font-size:14px;margin:4px 0 6px">${cardTitle(c.title)}</h3>
       ${admin && c.desc !== undefined ? html`<div class="note" style="margin-bottom:6px">${c.desc}</div>
         ${c.max ? html`<div><b>${c.score}</b> / ${c.max}점</div>` : c.score ? html`<div><b style="color:var(--bad)">${c.score}점</b></div>` : nothing}` : nothing}
-      <ul style="margin:6px 0 0;padding-left:18px;line-height:1.7">${c.quote.map((q) => html`<li>${q}</li>`)}</ul></div></div>`)}</div>`;
+      <ul style="margin:6px 0 0;padding-left:18px;line-height:1.7">${c.quote.map(quoteLine)}</ul></div></div>`)}</div>`;
+}
+
+/** 점수 글자 끝 경광등(원본 🚨) 대신 — 생기부 목록 '주의' 칩과 같은 말·같은 풀이 */
+const ALERT = html`<span class="chip bad" title="영어 B 이하 또는 국어·사회 B 이하">주의</span>`;
+/** 카드 제목: 그림 글자를 떼고, '[컷오프 위험]' 은 칩으로 */
+function cardTitle(t: string): TemplateResult {
+  const p = noPic(t), risk = p.includes("[컷오프 위험]");
+  return html`${risk ? p.replace("[컷오프 위험]", "").trim() : p}${risk ? html` <span class="chip bad">컷오프 위험</span>` : nothing}`;
+}
+/** 근거 한 줄: 🚨(컷오프 감점 요인) → 칩, ⚠️(학폭 기록) → 칩, ✅ 는 뗌 */
+function quoteLine(q: string): TemplateResult {
+  if (q.includes("🚨")) return html`<li>${noPic(q).replace("(컷오프 감점 요인)", "").trim()} <span class="chip bad">컷오프 감점 요인</span></li>`;
+  if (q.startsWith("⚠️")) return html`<li><span class="chip bad">주의</span> ${noPic(q)}</li>`;
+  return html`<li>${noPic(q)}</li>`;
 }
 
 /** 성적 누락 안내(원본 보고서 머리 '[주의] 생기부에 성적이 누락된 학기가 감지되어…'): AI 채점이 2-1·2-2·3-1 중 성적을 못 찾은 학기가 있을 때(열람 이상) */
@@ -146,7 +161,7 @@ function histCard(app: App, id: string): TemplateResult {
   return html`<div class="card" style="margin-bottom:12px" aria-label="점수 이력"><div class="ch"><h3>점수 이력</h3></div>
     <div class="tbox rec-t"><table class="t"><thead><tr><th>일시</th><th>점수</th><th>넣은 사람</th></tr></thead><tbody>
       ${list.map((h) => html`<tr class=${h.id === on ? "on" : ""}>
-        <td><button class="lnk" data-act="fo-hist" aria-pressed=${h.id === on ? "true" : "false"} aria-label=${`${ymdhm(h.created_at)} 점수 근거 보기`} @click=${() => load(app, id, h.id)}>${dtcell(h.created_at)}</button></td><td><b style=${h.alert ? "color:var(--bad)" : ""}><span style="white-space:nowrap">${h.text}</span></b></td><td>${h.by_name || html`<span class="note">이름 없음</span>`}${h.ai ? html` <span class="chip info">AI 진단</span>` : nothing}${h.missing_terms ? html` <span class="chip warn">빠진 학기 있음</span>` : nothing}</td></tr>`)}
+        <td><button class="lnk" data-act="fo-hist" aria-pressed=${h.id === on ? "true" : "false"} aria-label=${`${ymdhm(h.created_at)} 점수 근거 보기`} @click=${() => load(app, id, h.id)}>${dtcell(h.created_at)}</button></td><td><b style=${h.alert ? "color:var(--bad)" : ""}><span style="white-space:nowrap">${noPic(h.text)}</span></b>${h.alert ? html` ${ALERT}` : nothing}</td><td>${h.by_name || html`<span class="note">이름 없음</span>`}${h.ai ? html` <span class="chip info">AI 진단</span>` : nothing}${h.missing_terms ? html` <span class="chip warn">빠진 학기 있음</span>` : nothing}</td></tr>`)}
     </tbody></table></div></div>`;
 }
 
@@ -190,8 +205,8 @@ async function save(app: App, id: string): Promise<void> {
     const b = { student_id: id, basis, report: f.report };
     const r = await api<{ text: string }>("admForeignSave", { ...b, client_key: KEYS.of(b) }); // 다시 보내기 열쇠(항목 128): 응답을 못 받아 다시 저장해도 이력이 한 줄 더 생기지 않는다
     KEYS.done(b);
-    if (gone()) { toast(`앞 학생의 점수를 저장했습니다: ${r.text}`, "ok"); if (L.data) void loadList(app); return; }
-    B.st = "saved"; B.msg = `점수를 저장했습니다: ${r.text}`; toast(`점수를 저장했습니다: ${r.text}`, "ok");
+    if (gone()) { toast(`앞 학생의 점수를 저장했습니다: ${noPic(r.text)}`, "ok"); if (L.data) void loadList(app); return; }
+    B.st = "saved"; B.msg = `점수를 저장했습니다: ${noPic(r.text)}`; toast(`점수를 저장했습니다: ${noPic(r.text)}`, "ok");
     if (L.data) void loadList(app);
     B.dirty = false; B.fresh = false; // 칸의 값 = 방금 저장한 값
     await load(app, id);

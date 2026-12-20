@@ -25,6 +25,7 @@ import { UNASSIGNED } from "./fowords";
 import { asgTeacherCard } from "./assignments";
 import { admCrumb } from "./crumb";
 import { type AiBlock, aiWhy } from "./ailock";
+import { noPic } from "./nopic";
 
 export function iqMain(app: App, sid: string, tid: number): TemplateResult {
   const off = workOffPage(app, sid, tid);
@@ -60,7 +61,7 @@ export function iqMain(app: App, sid: string, tid: number): TemplateResult {
     ${s ? html`<div class="iq-grid noprint">
         <div class="card iq-list" aria-label="질문 목록"><div class="ch"><h3>학생 답 ${answered(k)}/${qs.length}</h3></div>
           <div class="cb">${qs.map((q) => html`<button class="iq-item ${q === sel ? "on" : ""}" aria-pressed=${q === sel ? "true" : "false"} @click=${() => { Q.sel = q.title; app.redraw(); }}>
-            <span class="iq-t">${q.title}</span>${(answerOf(k, q.title)?.answer ?? "").trim() ? html`<span class="chip ok">답 있음</span>` : html`<span class="chip">답 없음</span>`}
+            <span class="iq-t">${noPic(q.title)}</span>${(answerOf(k, q.title)?.answer ?? "").trim() ? html`<span class="chip ok">답 있음</span>` : html`<span class="chip">답 없음</span>`}
             ${annotsOf(k, q.title).length ? html`<span class="chip">첨삭 ${annotsOf(k, q.title).length}</span>` : nothing}</button>`)}</div></div>
         ${sel ? detail(app, k, sel) : nothing}
         ${sel ? notesCard(app, k, sel.title, answerOf(k, sel.title)?.answer ?? "") : nothing}
@@ -131,7 +132,7 @@ function callouts(app: App, k: IqKind): TemplateResult | typeof nothing {
   const line = (t: TemplateResult | string) => html`<div class="callout al-in noprint" role="status">${t}</div>`;
   if (j) return line(html`<b>${j.msg}</b> · 1~2분(다른 화면에 가도 계속 만듭니다)`);
   if (!open()) return line("입시 관리를 끝냈거나 보관한 학생이라 볼 수만 있습니다.");
-  if (k === "ps" && d.target === UNASSIGNED) return line("지원학교가 미정이라 자소서 기반은 만들 수 없습니다(지원·합격 › 합격·링크 › [입시 정보]에서 정함).");
+  if (k === "ps" && d.target === UNASSIGNED) return line("지원학교가 미정입니다. 지원·합격 › 합격·링크 › [입시 정보]에서 정해 주세요.");
   if (admin && why) return line(why);
   return admin ? aiWhy(app, iqBlock(k), "AI 키가 아직 없어 만들 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.") : nothing;
 }
@@ -139,7 +140,7 @@ function callouts(app: App, k: IqKind): TemplateResult | typeof nothing {
 function detail(app: App, k: IqKind, q: IqQ): TemplateResult {
   const a = answerOf(k, q.title);
   return html`<div class="card iq-detail" aria-label="고른 질문"><div class="cb">
-    <h3 class="iq-h">${q.title}</h3>
+    <h3 class="iq-h">${noPic(q.title)}</h3>
     <div class="iq-sec"><b>면접 질문</b><div class="iq-txt">${q.mainQuestion || "내용 없음"}</div></div>
     <div class="iq-sec"><b>출제 의도</b><div class="iq-txt">${q.intention || "내용 없음"}</div></div>
     ${q.tailQuestions.length ? html`<div class="iq-sec"><b>꼬리 질문</b><ul>${q.tailQuestions.map((t) => html`<li>${t}</li>`)}</ul></div>` : nothing}
@@ -155,7 +156,7 @@ function iqJob(app: App, k: IqKind, qs: IqQ[]): PaperJob {
   const info = [label(d.student), sch(d.student.school_name), `지원학교 ${target}`].filter(Boolean).join(" · ");
   return { t: () => paperSheet({ ws: app.ws, org: wsName(app), title: `${setKo(k)} 기반 예상 면접 질문`, info, center: d.student.center_id },
     html`<div class="tbox"><table class="sp-t"><thead><tr><th>질문</th><th>학생 답</th></tr></thead><tbody>
-      ${qs.map((q) => html`<tr><td><b>${q.title}</b><div>${q.mainQuestion}</div>${q.tailQuestions.length ? html`<ul>${q.tailQuestions.map((t) => html`<li>${t}</li>`)}</ul>` : nothing}</td>
+      ${qs.map((q) => html`<tr><td><b>${noPic(q.title)}</b><div>${q.mainQuestion}</div>${q.tailQuestions.length ? html`<ul>${q.tailQuestions.map((t) => html`<li>${t}</li>`)}</ul>` : nothing}</td>
         <td>${answerOf(k, q.title)?.answer || ""}</td></tr>`)}
     </tbody></table></div>`, { page: 1, pages: 1, cls: "flow" }), name: iqFileName(setKo(k), label(d.student), sch(d.student.school_name)) };
 }

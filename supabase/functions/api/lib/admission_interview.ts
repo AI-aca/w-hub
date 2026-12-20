@@ -148,11 +148,12 @@ async function recordFile(tx: Tx, ctx: EssayCtx, basis: IqBasis): Promise<{ id: 
     and (${!split} or stage = ${stage}) order by uploaded_at desc, id desc limit 1`;
   return (f as unknown as { id: number; parsed_text: string }) ?? null;
 }
-/** 그 기준의 생기부가 없을 때 말(무엇이 없는지) */
+/** 그 기준의 생기부가 없을 때 말 — 한 줄(무엇이 없는지 + 어디서 하는지, 항목 170 · 총괄 msg_94d32029c18d). 다른 학기 생기부로 대신 만들지 않는다 */
+const NO_RECORD = "글자로 바꾼 생기부가 없습니다. [생기부 진단] 탭에서 올려 주세요.";
 function noRecordMsg(ws: string, basis: IqBasis): string {
-  if (!splitBasis(ws, "record")) return "글자로 바꾼 생기부가 없습니다. [생기부 진단] 탭에서 생기부를 올리고 글자로 바꾼 뒤 만드세요.";
+  if (!splitBasis(ws, "record")) return NO_RECORD;
   const t = STAGE_TXT[BASIS_STAGE[basis]];
-  return `${BASIS_KO[basis]} 예상질문은 ${t} 생기부로 만듭니다. 글자로 바꾼 '${t}' 생기부가 없습니다(다른 학기 생기부로 대신 만들지 않습니다). [생기부 진단] 탭에서 반영 학기 '${t}'로 생기부를 올리고 글자로 바꾼 뒤 만드세요.`;
+  return `글자로 바꾼 '${t}' 생기부가 없습니다. [생기부 진단] 탭에서 '${t}'로 올려 주세요.`;
 }
 
 /** recordInput 과 같고 어느 파일을 읽었는지도 돌려준다(작업 result.src_record_file_id — 이 작업이 도는 동안 그 파일 숨기기를 막음, 품질 2차) */
@@ -165,11 +166,11 @@ async function recordSrc(tx: Tx, ctx: EssayCtx, basis: IqBasis): Promise<{ id: n
 /** 만들 수 있는지(원본 runSingleAIQuestions 의 앞 확인): 자소서 기반은 그 기준 학교 자소서가 '최종제출'(두 학교 학생은 학교마다 — 0026), 생기부 기반은 그 기준의 글자로 바꾼 생기부가 있어야 */
 export async function iqReady(tx: Tx, ctx: EssayCtx, basis: IqBasis = ""): Promise<Record<IqKind, string>> {
   const f = await recordFile(tx, ctx, basis), pc = psSchool(ctx, basis), two = splitOf(ctx, "ps", basis);
-  return { ps: !pc ? `${BASIS_KO[basis]} 학교(${basis === "gifted" ? "영재학교" : "과학고"} 지원학교)가 없어 ${BASIS_KO[basis]} 자소서 기반 예상질문을 만들 수 없습니다.`
+  return { ps: !pc ? `${basis === "gifted" ? "영재학교" : "과학고"} 지원학교가 없습니다. 지원·합격 › 합격·링크 › [입시 정보]에서 정해 주세요.`
       : pc.profile.essay_status === "최종제출" ? ""
-      : two ? `${pc.target} 자소서가 '최종제출' 상태여야 ${BASIS_KO[basis]} 자소서 기반 예상질문을 만들 수 있습니다(지금 ${pc.profile.essay_status}).`
-      : "자소서가 '최종제출' 상태여야 자소서 기반 예상질문을 만들 수 있습니다.",
-    record: f ? "" : splitBasis(ctx.workspace_id, "record") ? noRecordMsg(ctx.workspace_id, basis) : "생기부 글자 바꾸기가 먼저 끝나야 생기부 기반 예상질문을 만들 수 있습니다." };
+      : two ? `${pc.target} 자소서가 최종 제출 전입니다(지금 ${pc.profile.essay_status}). [자소서] 탭에서 최종 제출해 주세요.`
+      : "자소서가 최종 제출 전입니다. [자소서] 탭에서 최종 제출해 주세요.",
+    record: f ? "" : splitBasis(ctx.workspace_id, "record") ? noRecordMsg(ctx.workspace_id, basis) : NO_RECORD };
 }
 
 /** 시작(트랜잭션 안). 돌려줌: 이미 있는 작업(again·running) 또는 새 작업 + 뒤에서 돌릴 것(go) */

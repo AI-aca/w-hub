@@ -78,15 +78,13 @@ export function recordPart(app: App, id: string): StuPart {
       ${workCtl(app, id, "record")}`,
     save: workSave(), actions: hideBtn(app, id), // 보조 단추: 생기부 목록에서만 숨기기 ↔ 다시 보이기(항목 116 71번)
     body: html`
-    <div class="card" style="margin-bottom:12px"><div class="cb">
-      <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
-        <div style="flex:1;min-width:240px"><h2 style="margin:0;font-size:14px">${last ? html`현재 반영 학기 <b>${TERM_UP[last.stage]}</b> · <b>${last.total ?? ""}점</b>` : ready ? "올린 생기부가 있습니다 · 진단 전" : "아직 진단 기록이 없습니다"}</h2></div></div></div>
-        ${ready && can(app, "admission", "admin") && !jobBusy() ? html`<button class="btn pri" ?disabled=${!!diagOff} @click=${() => startDiag(app, ready, true)}>진단하기</button>` : nothing}
-        ${can(app, "admission", "editor") && !jobBusy() ? html`<button class=${ready ? "btn" : "btn pri"} ?disabled=${!!upOff}
-          @click=${() => openUploadDialog(app, id, label(d.student))}>${last || ready ? "생기부 다시 올리기" : "생기부 올리기"}</button>` : nothing}
-      </div>
-      <div style="margin-top:8px">${aiWhy(app, why, "AI 키가 아직 없어 올리기·진단을 할 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.")}</div>
-    </div></div>
+    <div class="card" style="margin-bottom:12px" aria-label="생기부 상태"><div class="ch">
+      <h2 style="margin:0;font-size:14px">${last ? html`현재 반영 학기 <b>${TERM_UP[last.stage]}</b> · <b>${last.total ?? ""}점</b>` : ready ? "올린 생기부가 있습니다 · 진단 전" : "아직 진단 기록이 없습니다"}</h2><div class="sp"></div>
+      ${ready && can(app, "admission", "admin") && !jobBusy() ? html`<button class="btn sm pri" ?disabled=${!!diagOff} @click=${() => startDiag(app, ready, true)}>진단하기</button>` : nothing}
+      ${can(app, "admission", "editor") && !jobBusy() ? html`<button class=${ready ? "btn sm" : "btn sm pri"} ?disabled=${!!upOff}
+        @click=${() => openUploadDialog(app, id, label(d.student))}>${last || ready ? "생기부 다시 올리기" : "생기부 올리기"}</button>` : nothing}</div>
+      ${why ? html`<div class="cb">${aiWhy(app, why, "AI 키가 아직 없어 올리기·진단을 할 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.")}</div>` : nothing}
+    </div>
     ${D.job ? jobCard(app) : nothing}
     ${filesCard(app, d.files)}
     ${historyCard(app, id, d.diagnoses)}

@@ -21,6 +21,7 @@ import { annotList, type AnnotView, layoutAnnots, segsOf } from "./annot_layout"
 import { annotField, annotGoTo, annotSync } from "./annot_field";
 import "./iq.css";
 import { grow } from "../../shared/ui/textbox";
+import { noPic } from "./nopic";
 
 type Kind = "ps" | "record";
 const KO: Record<Kind, string> = { ps: "자소서", record: "생기부" };
@@ -115,11 +116,11 @@ function practice(): TemplateResult {
       <div>🔒 답변의 변경이 없는 질문(저장 미반영) : ${un.join(" / ") || "없음"}</div></div></div>
     <div class="iq-grid noprint">
       <div class="card iq-list" aria-label="질문 목록"><div class="cb">${list.map((x) => html`<button class=${x.title === q.title ? "iq-item on" : "iq-item"}
-        aria-current=${x.title === q.title ? "true" : "false"} @click=${() => { Q.sel = x.title; redraw(); }}><span class="iq-t">${x.title}</span>
+        aria-current=${x.title === q.title ? "true" : "false"} @click=${() => { Q.sel = x.title; redraw(); }}><span class="iq-t">${noPic(x.title)}</span>
         ${isChanged(x.title) ? html`<span class="chip info">고침</span>` : draft(x.title).trim() ? html`<span class="chip ok">답 있음</span>` : nothing}
         ${annotsOf(x.title).length ? html`<span class="chip">첨삭 ${annotsOf(x.title).length}</span>` : nothing}</button>`)}</div></div>
       <div class="card iq-detail" aria-label="고른 질문"><div class="cb">
-        <h3 class="iq-h">${q.title}</h3>
+        <h3 class="iq-h">${noPic(q.title)}</h3>
         <div class="iq-sec"><b>🗣️ 면접 질문</b><div class="iq-txt">${q.mainQuestion || "내용 없음"}</div></div>
         <div class="iq-sec"><b>🎯 출제 의도</b><div class="iq-txt">${q.intention || "내용 없음"}</div></div>
         ${q.tailQuestions.length ? html`<div class="iq-sec"><b>🔗 꼬리 질문</b><ul>${q.tailQuestions.map((t) => html`<li>${t}</li>`)}</ul></div>` : nothing}
@@ -204,7 +205,7 @@ async function save(): Promise<void> {
 function iqJob(d: Resp, list: IqQ[]): PaperJob {
   const info = [stuWho(ST.home, d.student.name || "이름없음"), `지원학교 ${d.target || "미정"}`].join(" · ");
   return stuJob(ST.home, `${setName()} 기반 예상 면접 질문`, info, html`<div class="tbox"><table class="sp-t"><thead><tr><th>질문</th><th>학생 답</th></tr></thead><tbody>
-      ${list.map((q) => html`<tr><td><b>${q.title}</b><div>${q.mainQuestion}</div>${q.tailQuestions.length ? html`<ul>${q.tailQuestions.map((t) => html`<li>${t}</li>`)}</ul>` : nothing}</td>
+      ${list.map((q) => html`<tr><td><b>${noPic(q.title)}</b><div>${q.mainQuestion}</div>${q.tailQuestions.length ? html`<ul>${q.tailQuestions.map((t) => html`<li>${t}</li>`)}</ul>` : nothing}</td>
         <td>${draft(q.title)}</td></tr>`)}
     </tbody></table></div>`, iqFileName(setName(), d.student.name || "이름없음", d.student.school_name));
 }

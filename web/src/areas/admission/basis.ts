@@ -76,8 +76,8 @@ export function basisBody(app: App, sid: string, id: number, pick: (id: string) 
     <div class="card" style="margin-bottom:12px" aria-label="진단 요약"><div class="cb" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
       <div style="flex:1;min-width:220px"><h3 style="margin:0 0 4px;font-size:14px">${s ? label(s) : ""} 학생 (${s ? sch(s.school_name) || "학교 미입력" : ""} / 지원: ${target || "미정"})</h3>
         <span class="note">평가일시: ${ymdhm(b.created_at)}</span> <span class="chip">${old ? "옮겨 온 채점 결과" : `반영 학기 ${TERM_UP[b.stage] ?? b.stage}`}</span></div>
-      <div style="text-align:right"><b style="font-size:22px;color:var(--accent)">${b.total ?? 0}점${b.missing_terms ? " 🚨" : ""}</b>
-        ${b.missing_terms ? html`<div class="note">🚨 성적이 빠진 학기를 만점으로 본 점수입니다</div>` : nothing}</div>
+      <div style="text-align:right"><b style="font-size:22px;color:var(--accent)">${b.total ?? 0}점</b>${b.missing_terms ? html` <span class="chip warn">빠진 학기 있음</span>` : nothing}
+        ${b.missing_terms ? html`<div class="note">성적이 빠진 학기를 만점으로 본 점수입니다</div>` : nothing}</div>
     </div></div>
     <div class="card" style="margin-bottom:12px" aria-label="AI 종합 평가 리포트"><div class="ch"><h3>${old ? "AI 종합 평가 리포트" : "종합 평가(영역 점수·종합 의견)"}</h3></div>
       <div class="cb bs-rep">${b.report.trim() ? b.report.split(/^\s*-{3,}\s*$/m).map((part, i) => html`${i ? html`<hr>` : nothing}${md(part)}`) : html`<span class="note">분석 리포트가 존재하지 않습니다.</span>`}</div></div>
