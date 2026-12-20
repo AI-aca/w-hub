@@ -247,6 +247,7 @@ test("160점 근거 카드 4장: 열람은 근거 문장만 · 관리는 점수/
   await expect(form.getByLabel("영어 3학년 2학기").locator("option").first()).toHaveText("미정");
   const gw = await form.locator("table.fo-grade").evaluate((t) => ({ cols: [...t.querySelectorAll("thead th")].slice(1).map((h) => Math.round(h.getBoundingClientRect().width)), over: t.parentElement!.scrollWidth - t.parentElement!.clientWidth }));
   expect(Math.max(...gw.cols) - Math.min(...gw.cols), `네 학기 칸 폭 ${gw.cols.join(",")}`).toBeLessThanOrEqual(1);
+  expect(Math.min(...gw.cols), "학기 칸이 고르기(76px)보다 좁지 않음").toBeGreaterThanOrEqual(76);
   expect(gw.over, "점수 넣기 표 넘침").toBeLessThanOrEqual(0);
   await expect(form.getByRole("textbox", { name: "종합 총평", exact: true })).toBeVisible();
   await widths(p2, "160점(관리)", "10_160점_관리");
