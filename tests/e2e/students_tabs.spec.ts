@@ -81,7 +81,14 @@ test("준비: 영역 켜기 · 가상 학생 · 실전특강 과정(반 이동) 
   }
   // 모의고사 하나에 응시, 내신 수학 두 시험(88 → 91)
   I.mock = (await call(request, "mockCreate", { school_year: Y + 2, round: 1, title: "가상 모의" })).id;
-  await call(request, "mockTakerAdd", { id: I.mock, student_ids: [I.탭가] });
+  { // 석차·백분위 시험(203줄)이 숫자를 보려면 점수가 있어야 함 — 문항 하나씩 짜고 탭가 점수를 붙여넣음(click_audit_seed 와 같은 길)
+    let g = await call(request, "mockGet", { id: I.mock });
+    g = await call(request, "mockConfigSave", { id: I.mock, ver: g.exam.ver, revs: g.exam.revs, school_year: Y + 2, round: 1, title: g.exam.title, date: g.exam.date ?? null, conv: g.exam.conv, memo: "",
+      areas: g.exam.areas, in_mock_total: true, class_session_id: null,
+      items: { math: [{ id: null, no: "1", area: "대수", max: 10 }], sci: [{ id: null, no: "1", area: "물리", max: 10 }] }, cutoffs: [] });
+    g = await call(request, "mockTakerAdd", { id: I.mock, student_ids: [I.탭가] });
+    await call(request, "mockPaste", { id: I.mock, cells: ["math", "sci"].map((k) => ({ attempt_id: g.takers[0].id, item_id: g.items[k][0].id, value: 7, from: null })) });
+  }
   await call(request, "naesinSubjectSave", { center_id: I.center, name: "수학", layout: "basic" });
   sql(`insert into org.schools (workspace_id, center_id, name, level, sort) values ('${WS}', ${I.center}, '가상중', '중', 1) on conflict do nothing`);
   const ex = async (sem: number, per: string) => (await call(request, "naesinExamEnsure", { center_id: I.center, school_year: Y, semester: sem, period: per, subject: "수학" })).id;

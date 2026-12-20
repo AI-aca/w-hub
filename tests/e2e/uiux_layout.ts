@@ -40,7 +40,7 @@ export async function measure(page: Page): Promise<Geo> {
       const el = t as HTMLElement; const tw = r(t).width; const old = el.style.width; el.style.width = "max-content"; const nat = r(t).width; el.style.width = old;
       for (const c of t.querySelectorAll("th, td")) {
         if ((c as HTMLTableCellElement).colSpan > 1 || c.classList.contains("empty")) continue;
-        const want = c.matches("[data-wrap]") ? ["left", "start"] : ["center"];
+        const want = c.matches("[data-wrap], th.w") ? ["left", "start"] : ["center"]; // 긴 글 칸(공용 표 wrap)은 머리(th.w)도 칸도 왼쪽 — 화면_기준 4-11 · 총괄 msg_50e8bd75bd03
         const ta = getComputedStyle(c).textAlign;
         if (!want.includes(ta)) bad.push(`${c.tagName} '${(c.textContent ?? "").trim().slice(0, 12)}' ${ta}`);
       }
