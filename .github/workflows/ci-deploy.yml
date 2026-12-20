@@ -170,12 +170,14 @@ jobs:
           (cd tests/local && nohup npx deno run -A serve.ts > /tmp/serve.log 2>&1 &)
           for i in $(seq 1 30); do curl -sf -X POST localhost:8000/api -d '{"action":"config"}' && break; sleep 1; done
           mkdir -p test-results
-          # 첫 묶음이 전체 시험 목록을 남긴다 — e2e-report 가 묶음 결과의 합과 견줌(다르면 빨강)
-          if [ "${{ matrix.shard }}" = "1" ]; then npx playwright test -c tests/e2e/playwright.config.ts --list --reporter=json > test-results/e2e-list.json; fi
+          # 첫 묶음이 전체 시험 목록을 남긴다 — e2e-report 가 묶음 결과의 합과 견줌(다르면 빨강). 목록은 결과 폴더 밖($RUNNER_TEMP)에 두었다가 시험 뒤 옮김 — Playwright 가 시작할 때 test-results 를 비움
+          if [ "${{ matrix.shard }}" = "1" ]; then npx playwright test -c tests/e2e/playwright.config.ts --list --reporter=json > "$RUNNER_TEMP/e2e-list.json"; fi
           SHOTS_DIR=$PWD/test-results/shots npm run test:e2e -- --shard=${{ matrix.shard }}/4
       - name: 결과 이름에 묶음 번호
         if: always()
-        run: if [ -f test-results/e2e-results.json ]; then mv test-results/e2e-results.json test-results/e2e-results-s${{ matrix.shard }}.json; fi
+        run: |
+          if [ -f test-results/e2e-results.json ]; then mv test-results/e2e-results.json test-results/e2e-results-s${{ matrix.shard }}.json; fi
+          if [ -f "$RUNNER_TEMP/e2e-list.json" ]; then mkdir -p test-results && cp "$RUNNER_TEMP/e2e-list.json" test-results/e2e-list.json; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
