@@ -17,6 +17,7 @@ import { INNER, innerTabs } from "./inner";
 import { detailMain, summaryMain, teacherMain } from "./timetable";
 import { planMain } from "./plan";
 import { rosterMain } from "./roster";
+import { incidentsMain, requestsMain } from "./notes";
 import { setupMain } from "./setup";
 import { clearWeekQueue, weekMain } from "./week";
 import { rulesMain } from "./rules";
@@ -37,6 +38,7 @@ const SCREENS: { key: string; label: string; group: string; icon: string; area: 
   { key: "dash", label: "평가", group: "성적", icon: "trend", area: "scores_weekly", need: "viewer", inner: "eval" },
   { key: "report", label: "학생 리포트", group: "성적", icon: "doc", area: "scores_weekly", need: "viewer" },
   { key: "roster", label: "학생·반편성", group: "운영", icon: "users", area: "class", need: "viewer" },
+  { key: "incidents", label: "보고·요청", group: "운영", icon: "bell", area: "class", need: "viewer", inner: "notes" },
   { key: "setup", label: "실전특강 설정", group: "", icon: "gear", area: "class", need: "admin", inner: "settings" },
 ];
 const NEED_KO: Record<Need, string> = { viewer: "보기", editor: "입력", admin: "관리" };
@@ -125,6 +127,8 @@ export function classView(app: App): View {
   }
   if (screen === "setup") main = setupMain(app);
   else if (screen === "roster") main = rosterMain(app);
+  else if (screen === "incidents") main = incidentsMain(app);
+  else if (screen === "requests") main = requestsMain(app);
   else if (!S.term) main = S.termErr ? html`<div class="content">${failHere(S.termErr, () => { S.termErr = ""; app.redraw(); })}</div>` : html`<div class="loading">불러오는 중…</div>`;
   else if (screen === "summary") main = summaryMain(app);
   else if (screen === "detail") main = detailMain(app);
