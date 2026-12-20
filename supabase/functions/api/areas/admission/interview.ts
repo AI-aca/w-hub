@@ -117,12 +117,13 @@ export default [
 
   defineAction({
     // 전체 초기화(원본 '○○ 예상질문 전체 초기화', 관리자만): 그 종류 질문 + 그 질문들에 쓴 학생 답을 지움. 화면이 지울 개수를 보여 주고 확인한 뒤에만 부른다
+    //   학생 답이 있는 묶음은 원장만(owner — 다시 만들기와 같은 규칙, lib resetIq)
     name: "admIqReset", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }) => {
       const c = await ctxOf(tx, ws, access!, b.track_id, true);
       await mustManage(tx, c.track_id); // 입시 관리를 끈 학생(생기부 분석만)은 쓰기·AI 막음
       const kind = kindOf(b.kind);
-      return { ok: true, deleted: await resetIq(tx, c, me.email, kind, await basisOf(tx, c, kind, b.basis, true)) };
+      return { ok: true, deleted: await resetIq(tx, c, me.email, kind, await basisOf(tx, c, kind, b.basis, true), access!.role === "owner") };
     },
   }),
   ...annots,

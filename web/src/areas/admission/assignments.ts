@@ -128,12 +128,11 @@ export function asgTeacherCard(app: App, tid: number): TemplateResult {
   const d = T.data;
   // 읽기 실패는 접힌 카드 밖(위)에 까닭 + [다시 시도](항목 117) — 접혀 있으면 안에 둔 단추가 보이지 않는다
   return html`${T.err ? html`<div style="margin-bottom:8px">${failHere(T.err, () => { T.tid = 0; app.redraw(); })}</div>` : nothing}<details class="card noprint" style="margin-bottom:12px" aria-label="공통과제 답" ${cardOpen(tid)}><summary class="ch" style="cursor:pointer"><h3>공통과제 답</h3>
-      <span class="note">${T.err ? "불러오지 못했습니다" : !d ? "불러오는 중…" : !d.generated ? `${d.school_year}학년도 공통과제 미생성` : `${d.items.filter((x) => x.answer.trim()).length}/${d.items.length}개 답함 · 눌러서 펼치기`}</span></summary>
+      <span class="note">${T.err ? "불러오지 못했습니다" : !d ? "불러오는 중…" : !d.generated ? `${d.school_year}학년도 공통과제 미생성` : `${d.items.filter((x) => x.answer.trim()).length}/${d.items.length} 답함`}</span></summary>
     ${d?.generated ? html`<div class="cb" style="display:grid;gap:10px">${d.items.map((x) => html`<div><b>${x.label}</b>
       <div class="note" style="white-space:pre-wrap;margin:4px 0">${x.content}</div>
       <div style="white-space:pre-wrap;border:1px solid var(--line);border-radius:8px;padding:8px 10px">${x.answer || html`<span class="note">아직 답이 없습니다.</span>`}</div>
-      ${x.updated_at ? html`<div class="note">${ymd(x.updated_at)} 저장</div>` : nothing}</div>`)}
-      <div class="note">학생 답은 학생이 링크 화면에서 씁니다. 선생님 화면에서는 읽기만 합니다.</div></div>` : nothing}</details>`;
+      ${x.updated_at ? html`<div class="note">${ymd(x.updated_at)} 저장</div>` : nothing}</div>`)}</div>` : nothing}</details>`;
 }
 
 // ── ③ 학생 링크: 공통과제 연습 ───────────────────────────────────────────────

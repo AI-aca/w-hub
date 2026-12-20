@@ -274,11 +274,15 @@ export async function iqRows(tx: Tx, trackId: number) {
   return { sets, answers };
 }
 
-/** 초기화(원본 resetAIQuestions, 관리만): 그 묶음(종류 × 기준) 질문을 지우고, 그 질문들에 쓴 그 묶음 학생 답도 함께 지운다(원본과 같음 — 다른 답·다른 기준 묶음은 그대로). 돌려줌 = 지운 개수 */
-export async function resetIq(tx: Tx, ctx: EssayCtx, by: string, kind: IqKind, basis: IqBasis = ""): Promise<{ questions: number; answers: number }> {
+/** 초기화(원본 resetAIQuestions, 관리만): 그 묶음(종류 × 기준) 질문을 지우고, 그 질문들에 쓴 그 묶음 학생 답도 함께 지운다(원본과 같음 — 다른 답·다른 기준 묶음은 그대로). 돌려줌 = 지운 개수
+ *  학생 답이 하나라도 있는 묶음은 원장만 지운다(다시 만들기 startIq 와 같은 규칙 · 같은 셈 — 원장님 12-19 '기존 답변이 있는 경우 … 원천적으로 막아주세요. 이건 저만', 총괄 msg_6193d5f6fc2e) */
+export async function resetIq(tx: Tx, ctx: EssayCtx, by: string, kind: IqKind, basis: IqBasis = "", owner = false): Promise<{ questions: number; answers: number }> {
   mustBeOpen(ctx, "선생님", "iq");
   const ko = setKo(ctx.workspace_id, kind, basis, splitOf(ctx, kind, basis));
   await tx`select pg_advisory_xact_lock(hashtext(${`adm-iq|${ctx.track_id}`}))`;
+  const [has] = await tx`select questions_json as q from admission.interviews where track_id = ${ctx.track_id} and kind = ${kind} and basis = ${basis}`;
+  const answered = has ? await iqAnswered(tx, ctx.track_id, kind, basis, has.q) : 0;
+  if (answered && !owner) fail(`학생 답변이 ${answered}개 있어 ${ko} 예상질문을 지울 수 없습니다(지우면 학생 답도 함께 지워집니다). 원장만 지울 수 있습니다.`, 403, "has_answers");
   await keepSet(tx, ctx.track_id, kind, basis, "reset", by); // 지우기 전 질문을 남김(답 지우기는 그대로, 총괄 msg_d224a6557dcf)
   const [set] = await tx`delete from admission.interviews where track_id = ${ctx.track_id} and kind = ${kind} and basis = ${basis} returning questions_json as q`;
   if (!set) fail(`지울 ${ko} 예상질문이 없습니다. 새로 불러온 뒤 확인하세요.`, 404, "not_found");

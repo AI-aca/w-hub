@@ -187,7 +187,8 @@ Deno.test({ name: "④ 둘 다 지원: 영재학교용을 만들어도 과학고
   eq(iv.map((r) => r[2]), ["생기부(영재학교용)", "생기부(과학고용)"]);
   // 초기화: 기준이 없으면 409 · 영재학교용만 지우면 과학고용 묶음·답은 남음
   eq((await W(T.ad, "admIqReset", { track_id: K["둘다"], kind: "record" })).json.code, "basis_needed");
-  eq(ok200(await W(T.ad, "admIqReset", { track_id: K["둘다"], kind: "record", basis: "gifted" })).deleted, { questions: 3, answers: 1 });
+  eq((await W(T.ad, "admIqReset", { track_id: K["둘다"], kind: "record", basis: "gifted" })).json.code, "has_answers", "답이 있는 묶음은 관리 막힘(원장만)");
+  eq(ok200(await W(T.owner, "admIqReset", { track_id: K["둘다"], kind: "record", basis: "gifted" })).deleted, { questions: 3, answers: 1 });
   const after = await get(K["둘다"]);
   eq([after.sets.map((x: J) => x.basis), after.answers.map((a: J) => a.answer)], [[""], ["가상 옛 답 둘다"]]);
   ok((await sql`select 1 from core.audit_log where action = '예상질문 초기화(생기부(영재학교용))'`).length >= 1, "기록 이름에 기준");

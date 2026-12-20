@@ -48,3 +48,5 @@
 .bs-rep{font-size:var(--fs-m);line-height:1.7}
 .bs-rep h4{font-size:var(--fs-m);margin:var(--sp-3) 0 var(--sp-dense)}
 .bs-rep p{margin:0 0 var(--sp-dense)}
+/* 예상질문 맨 아래 만든 날 줄 + (관리) [○○ 질문과 답 지우기](항목 170 — 머리에서 옮김) */
+.iq-made{display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap;margin-top:8px}

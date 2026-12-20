@@ -377,15 +377,22 @@ Deno.test({ name: "답 첨삭 동시 저장(race): 고치기×고치기 · 고�
     check: async (rs) => { eq(rs[0].json.id, rs[1].json.id, "같은 줄"); eq(rs.filter((r) => r.json.again).length, 1); } });
 }});
 
-Deno.test({ name: "초기화: 관리만 · 그 종류 질문과 그 질문들에 쓴 답만 지움(다른 종류·지난 질문의 답은 남음) · 없으면 404", ...opts, fn: async () => {
+Deno.test({ name: "초기화: 관리만 · 학생 답이 있으면 원장만(관리 403 has_answers — 다시 만들기와 같은 규칙) · 그 종류 질문과 그 질문들에 쓴 답만 지움(다른 종류·지난 질문의 답은 남음) · 없으면 404", ...opts, fn: async () => {
   await sql`insert into admission.interview_answers (track_id, kind, question_title, answer) values (${K.A}, 'ps', '📝 Q7. [지난 - 질문] 가상', '가상 지난 답')`;
   eq((await W(T.ed, "admIqReset", { track_id: K.A, kind: "ps" })).status, 403);
   const an0 = (await sql`select count(*)::int as n from admission.interview_annotations where track_id = ${K.A}`)[0].n;
   const [before] = await sql`select questions_json as q, created_at from admission.interviews where track_id = ${K.A} and kind = 'ps' and basis = ''`;
-  eq(ok200(await W(T.ad, "admIqReset", { track_id: K.A, kind: "ps" })).deleted, { questions: 2, answers: 1 });
+  // 지금 질문에 쓴 학생 답이 1개 → 관리는 막힘(서버에서 — 지우지 않고 지난 묶음 줄도 없음), 원장만 지움(총괄 msg_6193d5f6fc2e (가))
+  const h0 = (await sql`select count(*)::int as n from admission.interview_history where track_id = ${K.A} and kind = 'ps'`)[0].n;
+  const rb = await W(T.ad, "admIqReset", { track_id: K.A, kind: "ps" });
+  eq([rb.status, rb.json.code], [403, "has_answers"], "관리: 답이 있으면 초기화 막힘");
+  ok(/학생 답변이 1개 있어/.test(rb.json.error) && /원장만/.test(rb.json.error), "까닭에 답 수와 원장만");
+  eq((await sql`select count(*)::int as n from admission.interviews where track_id = ${K.A} and kind = 'ps'`)[0].n, 1, "막히면 그대로");
+  eq((await sql`select count(*)::int as n from admission.interview_history where track_id = ${K.A} and kind = 'ps'`)[0].n, h0, "막히면 지난 묶음 줄도 없음");
+  eq(ok200(await W(T.owner, "admIqReset", { track_id: K.A, kind: "ps" })).deleted, { questions: 2, answers: 1 });
   // 지우기 전 질문 묶음은 지난 묶음 표에 남음(0042 — 답 지우기는 그대로, 총괄 msg_d224a6557dcf)
   const [h] = await sql`select questions_json as q, created_at, answered, why, replaced_by from admission.interview_history where track_id = ${K.A} and kind = 'ps' order by id desc limit 1`;
-  eq([h.q, +h.created_at, h.answered, h.why, h.replaced_by], [before.q, +before.created_at, 1, "reset", "qad@test.kr"], "초기화 전 묶음이 그대로 남음");
+  eq([h.q, +h.created_at, h.answered, h.why, h.replaced_by], [before.q, +before.created_at, 1, "reset", "owner@test.kr"], "초기화 전 묶음이 그대로 남음");
   eq((await sql`select count(*)::int as n from admission.interview_annotations where track_id = ${K.A}`)[0].n, an0, "첨삭은 초기화로 지우지 않음(원본과 같음)");
   const g = await get();
   eq([g.sets.map((s: J) => s.kind), g.answers.map((a: J) => a.title).sort()], [["record"], ["📝 Q7. [지난 - 질문] 가상", T2].sort()]);
