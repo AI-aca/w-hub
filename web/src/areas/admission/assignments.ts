@@ -16,12 +16,12 @@ import { grow } from "../../shared/ui/textbox";
 import { type App, can } from "../../shell/app";
 import { admHref } from "../../shared/core/route";
 import { deniedMain } from "../../shell/denied";
-import { condBar, head } from "../../shell/layout";
+import { head } from "../../shell/layout";
 import { admYears } from "../../shared/ui/admyear";
 import { stuJob, stuWho } from "./stupaper";
 import { menuPrint, type PaperJob, printJob } from "../../shared/ui/paper";
 import type { Home } from "./studentpage";
-import { oneYear, oneYearLead, yearScreen } from "./yearsel";
+import { oneYear, oneYearCond, yearScreen } from "./yearsel";
 import { retryable, stuFail } from "./stufail";
 import { admWide, wideNote } from "./wide";
 import "./iq.css";
@@ -65,7 +65,7 @@ export function asgMain(app: App): TemplateResult {
   // 학년도 = 왼쪽 '입시 학년도'(화면 안 고르기 없음, 항목 117 E5). 왼쪽 고르기에 공용 범위 + 과제가 있는 학년도를 더하고, 고친 것이 있으면 바꾸기 전에 묻는다
   yearScreen({ extra: admYears(A.data?.sets.map((s) => s.school_year), A.year),
     guard: async () => !A.dirty || await ask("학년도 바꾸기", "저장하지 않은 공통과제가 있습니다. 다른 학년도를 열면 고친 내용은 사라집니다. 계속할까요?") });
-  return html`${head({ title: "공통과제", cond: condBar(app, { summary: "", lead: oneYearLead(app) }), chips: html`<span class="chip">학생 답은 학생 한 명 › 면접 탭</span>` })}<div class="content">${asgSettingsTab(app)}</div>`;
+  return html`${head({ title: "공통과제", cond: oneYearCond(app), chips: html`<span class="chip">학생 답은 학생 한 명 › 면접 탭</span>` })}<div class="content">${asgSettingsTab(app)}</div>`;
 }
 /** 위 화면의 본문(학년도 고르기·과제 칸·저장) */
 export function asgSettingsTab(app: App): TemplateResult {

@@ -149,7 +149,7 @@ test("작업공간 A: 390 에서는 입시 학년도가 접은 조건 줄 안 ·
   await page.goto("/#/weiz/apply");
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
   await expect(page.locator(".cond .cond-lead"), "넓은 화면은 왼쪽 위 칸에만").toHaveCount(0);
-  await expect(page.locator(".qchips .qc-note")).toHaveText("영재학교 최종 합격 학생은 뺌");
+  await expect(page.locator(".qchips .qc-note")).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/#/weiz/record");
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
@@ -215,30 +215,32 @@ test("390 좁은 폭 차례: 생기부 목록 [진단 결과표]·합격·링크
 
 /** 올해 입시 학년도(3월 기준, 한국 시간) — 공용 고르기 범위의 처음 */
 const GY = (() => { const p = new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric", month: "numeric" }).formatToParts(new Date()); const y = Number(p.find((x) => x.type === "year")!.value); return Number(p.find((x) => x.type === "month")!.value) >= 3 ? y : y - 1; })();
-// 항목 117 E5: 작업공간 B 면접 › 모의면접 일정·공통과제는 화면 안 학년도 고르기 없이 왼쪽 '입시 학년도' 하나를 따른다
-test("작업공간 B 모의면접 일정·공통과제: 왼쪽 입시 학년도를 따름 · 조건 줄에 지금 학년도 글 · 고친 공통과제가 있으면 바꾸기 전에 물음", async ({ page }) => {
+// 항목 117 E5 · 총괄 msg_4e09e65cf885 4: 작업공간 B 면접 › 모의면접 일정·공통과제는 목록 화면과 같은 자리(조건 줄)의 입시 학년도 하나를 따른다. 왼쪽 목록에는 학년도 칸이 없다
+test("작업공간 B 모의면접 일정·공통과제: 조건 줄 입시 학년도를 따름 · '관리 중 전체'면 가장 최근 학년도 글 · 고친 공통과제가 있으면 바꾸기 전에 물음", async ({ page }) => {
   await prepare(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
   await loginAs(page, "owner@test.kr", "원장");
   const far = String(GY + 3), one = page.getByTestId("one-year");
-  const yr = page.locator(".side").getByLabel("입시 학년도", { exact: true });
+  const yr = page.locator(".cond").getByLabel("입시 학년도", { exact: true });
   await page.goto("/#/yonsei/interview/mock");
-  await expect(one).toHaveText("2028학년도 입시");
-  await expect(page.locator(".head select, .content select[aria-label='입시 학년도']"), "화면 안 학년도 고르기 없음").toHaveCount(0);
-  // 왼쪽 고르기가 화면 안 고르기가 고르던 학년도(올해 학년도 ~ 3년 뒤 + 자료가 있는 해)를 모두 가짐
+  await expect(yr).toHaveValue("2028");
+  await expect(one, "학년도를 고르면 따로 글 없음").toHaveCount(0);
+  await expect(page.locator(".side").getByRole("button", { name: "+ 학생 등록" }), "왼쪽 목록에 학년도 · 학생 등록 없음").toHaveCount(0);
+  await expect(page.locator(".side select")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "+ 학생 등록" }), "일정 화면의 주된 단추는 [+ 날짜 추가]").toHaveCount(0);
+  // 고르기가 화면 안 고르기가 고르던 학년도(올해 학년도 ~ 3년 뒤 + 자료가 있는 해)를 모두 가짐
   const vals = await yr.locator("option").evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
   expect(vals).toEqual(expect.arrayContaining(["", "2028", ...[0, 1, 2, 3].map((i) => String(GY + i))]));
   await yr.selectOption(far);
-  await expect(one).toHaveText(`${far}학년도 입시`);
   await expect(page.locator(".content")).toContainText(`${far}학년도 모의면접 날짜가 없습니다`);
   await yr.selectOption("");
-  await expect(one).toHaveText("2028학년도 입시 (왼쪽 '관리 중 전체' — 가장 최근 학년도)");
+  await expect(one).toHaveText("관리 중 전체 — 가장 최근 2028학년도 입시를 봅니다");
   await yr.selectOption("2028");
   await page.goto("/#/yonsei/interview/assign");
-  const asg = page.getByLabel("공통과제", { exact: true });
+  const asg = page.locator("main").getByLabel("공통과제", { exact: true }); // 왼쪽 목록 줄도 같은 이름표(aria-label)라 본문 안에서
   await expect(asg.getByRole("button", { name: "+ 1과제" })).toBeVisible();
-  await expect(one).toHaveText("2028학년도 입시");
+  await expect(yr).toHaveValue("2028");
   await expect(asg.getByLabel("공통과제 학년도")).toHaveCount(0);
   await asg.getByRole("button", { name: "+ 1과제" }).click();
   await yr.selectOption(far);
@@ -249,10 +251,10 @@ test("작업공간 B 모의면접 일정·공통과제: 왼쪽 입시 학년도�
   await expect(asg.getByLabel("1번째 과제 이름")).toHaveValue("공통과제 1");
   await yr.selectOption(far);
   await d.getByRole("button", { name: "확인" }).click();
-  await expect(one).toHaveText(`${far}학년도 입시`);
+  await expect(yr).toHaveValue(far);
   await expect(asg).toContainText(`${far}학년도 입시 공통과제가 없습니다`);
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.locator(".cond .cond-lead").getByLabel("입시 학년도", { exact: true }), "좁은 화면은 조건 줄 맨 앞에 같은 고르기").toHaveValue(far);
+  await expect(page.locator(".cond .cond-sum"), "좁은 화면은 목록처럼 접은 조건 줄 요약에 학년도").toContainText(`${far}학년도 입시`);
   mkdirSync(OUT, { recursive: true });
   await page.screenshot({ path: `${OUT}/공통과제_학년도_390.png` });
 });
@@ -268,7 +270,7 @@ test("작업공간 A: 지난 학년도에 결과를 적지 않은 학생이 있�
   await loginAs(page, "owner@test.kr", "원장");
   await page.goto("/#/weiz/record");
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
-  const yr = page.locator(".side").getByLabel("입시 학년도", { exact: true });
+  const yr = page.locator(".cond").getByLabel("입시 학년도", { exact: true });
   await expect(yr).toHaveValue("2027");
   await expect(page.locator(".cond .adm-why")).toHaveText("결과를 적지 않은 학생 1명");
   await expect(page, "고른 학년도는 늘 주소에").toHaveURL(/[?&]y=2027(&|$)/);

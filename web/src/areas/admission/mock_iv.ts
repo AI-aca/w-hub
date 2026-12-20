@@ -12,12 +12,12 @@ import { ask, errMsg, nw, openDialog, savingLeave, toast } from "../../shared/ui
 import { saveState, type SaveSt } from "../../shared/ui/save_state";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
-import { condBar, head } from "../../shell/layout";
+import { head } from "../../shell/layout";
 import { deniedMain } from "../../shell/denied";
 import { label } from "./state";
 import { dayLabel, slotTimes } from "./fowords";
 import { admYears } from "../../shared/ui/admyear";
-import { oneYear, oneYearLead, yearScreen } from "./yearsel";
+import { oneYear, oneYearCond, yearScreen } from "./yearsel";
 
 interface Day { id: number; school_year: number; day_date: string; category: string; start_time: string; end_time: string; slot_minutes: number; breaks: string[]; interviewers: string[]; ver: number; times: string[] }
 interface Slot { id: number; day_id: number; slot_time: string; interviewer: string; student_id: string; round: number; ver: number }
@@ -66,16 +66,15 @@ export function mockMain(app: App): TemplateResult {
   if (M.err && M.errY !== yearOf()) M.err = "";
   yearScreen({ extra: admYears() });
   if ((!M.data || String(M.data.school_year) !== yearOf()) && M.loadingYear !== yearOf() && !M.err) void load(app);
-  const cond = condBar(app, { summary: "", lead: oneYearLead(app) });
+  const cond = oneYearCond(app);
   const hd = head({ title: "모의면접 일정", cond, save: saveState(M.st, { detail: M.msg }),
-    chips: M.data ? html`<span class="chip">날짜 ${M.data.days.length}일</span><span class="chip">배정 ${M.data.slots.length}칸</span>` : undefined,
+    chips: M.data ? html`<span class="chip">날짜 ${M.data.days.length}일</span><span class="chip">배정 ${M.data.slots.length}칸</span><span class="note">칸에 학생을 고르면 바로 저장</span>` : undefined,
     primary: html`<button class="btn pri" ?disabled=${M.busy || !M.data} @click=${() => dayDialog(app, null)}>+ 날짜 추가</button>` });
   if (M.err) return html`${hd}<div class="content"><div class="card"><div class="empty" role="alert">${M.err}
     <div style="margin-top:12px"><button class="btn pri" @click=${() => { M.err = ""; app.redraw(); }}>다시 시도</button></div></div></div></div>`;
   if (!M.data) return html`${hd}<div class="loading">불러오는 중…</div>`;
   const d = M.data;
   return html`${hd}<div class="content">
-    <p class="note" style="margin:0 0 8px">날짜마다 칸(시각 × 면접관)에 학생을 고르면 바로 저장됩니다. 1차·2차는 자동으로 정해집니다(그 학생의 다른 칸에 1차만 있으면 2차). 학생 화면에는 보이지 않습니다.</p>
     ${d.warnings.length ? html`<div class="callout al-in" role="alert" aria-label="확인 필요"><b>확인 필요 ${d.warnings.length}건</b>
       <ul style="margin:6px 0 0;padding-left:18px">${d.warnings.map((w) => html`<li>${w}</li>`)}</ul></div>` : nothing}
     ${schoolsCard(app, d)}

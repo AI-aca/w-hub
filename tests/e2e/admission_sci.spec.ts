@@ -58,7 +58,7 @@ const sciView = async (page: Page) => { await page.locator(".top").getByRole("li
 /** 학교 구분(영재학교 | 과학고) 고르기 — 지금 보는 구분이 늘 보임 */
 const kind = async (page: Page, k: "영재학교" | "과학고") => {
   await page.getByRole("tablist", { name: "학교 구분" }).getByRole("tab", { name: k }).click();
-  await expect(page.locator(".kindbar")).toContainText(`지금 보는 것: ${k}`);
+  await expect(page.getByRole("tablist", { name: "학교 구분" }).getByRole("tab", { name: k })).toHaveAttribute("aria-selected", "true");
 };
 /** 빠른 거름 칩의 숫자(통계 상자 대신, 항목 117) */
 const chipsOf = (page: Page) => page.getByRole("group", { name: "빠른 거름" });
@@ -93,12 +93,14 @@ test("합격·링크(입력): 원본 칸 · 학교 구분(영재학교·과학�
   await expect(page.getByRole("heading", { name: "합격·링크" })).toBeVisible();
   // 학교 구분: 영재학교가 먼저, 처음은 과학고. 같은 자리의 지원학교·1차·2차·최종이 고른 구분의 것(칸을 여섯 개 늘어놓지 않음)
   await expect(page.getByRole("tablist", { name: "학교 구분" }).getByRole("tab")).toHaveText(["영재학교", "과학고"]);
-  await expect(page.locator(".kindbar")).toContainText("지금 보는 것: 과학고");
+  await expect(page.getByRole("tablist", { name: "학교 구분" }).getByRole("tab", { name: "과학고" }), "지금 보는 구분 = 켜진 탭(따로 칩 없음)").toHaveAttribute("aria-selected", "true");
+  await expect(page.locator(".kindbar .chip")).toHaveCount(0);
+  await expect(page.locator("[data-ai-block]"), "합격·링크는 AI 를 쓰지 않아 AI 키 띠 없음").toHaveCount(0);
   await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "학교", "센터", "과학고 지원학교", "과학고 1차", "2차", "최종", "링크 복사", "문자 복사", "입시 정보 고치기"]); // 첫 화면 학년도 = 지금 학년도(검수 Rv162 ⑤) → 표의 학년도 칸은 '관리 중 전체'일 때만(lean, 설계 2-2)
   // '관리 중 전체'를 고르면 학년도 칸이 돌아오고 이름은 네 목록 모두 '입시 학년도'(확인 검수 Cf162 N3). 아래 시험은 다시 지금 학년도로
-  const yr = page.locator(".side").getByLabel("입시 학년도", { exact: true });
+  const yr = page.locator(".cond").getByLabel("입시 학년도", { exact: true });
   await yr.selectOption("");
-  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "학교", "센터", "입시 학년도", "과학고 지원학교", "과학고 1차", "2차", "최종", "링크 복사", "문자 복사", "입시 정보 고치기"]);
+  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "학교", "입시 학년도", "센터", "과학고 지원학교", "과학고 1차", "2차", "최종", "링크 복사", "문자 복사", "입시 정보 고치기"]);
   await yr.selectOption("2028");
   // 통계 상자 대신 숫자 붙은 빠른 거름 칩(같은 셈, 항목 117) — 합격·링크에는 진단 숫자 대신 합격 숫자(PR #55 검수 낮음 3)
   await expect(page.locator(".kpis")).toHaveCount(0);
@@ -125,7 +127,8 @@ test("합격·링크(입력): 원본 칸 · 학교 구분(영재학교·과학�
   await expect(kv(page, "영재학교 최종 합격")).toHaveText("1");
   await expect(kv(page, "합격 합계")).toHaveText("1");
   await expect(kv(page, "과학고 지원")).toHaveText("2");
-  await expect(chipsOf(page).locator(".qc-note"), "마우스를 올리지 않아도 보이는 칩 옆 짧은 글(검수 Rv162 ⑧)").toHaveText("영재학교 최종 합격 학생은 뺌");
+  await expect(chipsOf(page).locator(".qc-note"), "알약 줄 안에 설명 글 없음(총괄 msg_4e09e65cf885 1)").toHaveCount(0);
+  await expect(chipsOf(page).getByRole("button", { name: /^과학고 지원/ })).toHaveAttribute("title", "영재학교 최종 합격 학생은 뺌");
   await clean(page, "합격·링크(영재학교)");
   await shot(page, "01a_영재학교_보기");
   // 과학고로 돌아가면: 영재학교 합격 — 과학고 지원 안 함(고를 수 없음) · 이미 있던 과학고 값(불)은 지우지 않고 '확인' 표시
@@ -261,7 +264,7 @@ test("관리: 입시 학년도·입시 관리 끝내기(확인 창 → 목록에
   await expect(page.locator(".toast").last()).toContainText("입시 관리를 끝냈습니다. 학생 링크 1개를 막았습니다.");
   await expect(row(page, "가상과을")).toHaveCount(0);
   expect((await db`select count(*)::int as n from people.student_access where student_id = ${S.B} and expires_at > now()`)[0].n, "링크 막힘").toBe(0);
-  await page.locator(".side").getByText("끝낸 학생도 보기").click();
+  await page.locator(".cond").getByText("끝낸 학생도 보기").click();
   await expect(row(page, "가상과을")).toContainText("끝냄");
   await page.locator(".top").getByRole("link", { name: "생기부", exact: true }).click();
   await expect(row(page, "가상과을"), "보기마다 같은 말(PR #55 검수 낮음 2)").toContainText("끝냄");
@@ -540,6 +543,8 @@ test("좁은 화면(390px): 합격·링크 보기·입학요강이 가로로 넘
   await oneLine();
   await page.locator(".top").getByRole("link", { name: "생기부", exact: true }).click();
   await toPage();
+  // 좁은 화면의 거름 알약은 접은 조건 줄 안(항목 117 틀) — [바꾸기]로 펼쳐 봄
+  await page.locator(".cond .cond-sum").click();
   await expect(chipsOf(page).getByRole("button", { name: /^진단 끝/ })).toBeVisible();
   await oneLine();
   await sciView(page);

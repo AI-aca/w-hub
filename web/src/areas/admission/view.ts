@@ -105,7 +105,7 @@ export function admissionView(app: App): View {
     || (p[1] === "report" && (!posInt(p[2]) || (p[3] !== undefined && !MODES.has(p[3]))))
     || (p[1] === "basis" && p[2] !== undefined && !posInt(p[2])));
   if (badSub) return { main: unknownScreen("입시", p.slice(1).join("/"), [], { href: admHref(app.ws, sel), label: "학생 화면으로" })! };
-  return { side: page ? admNav(app, sel, navTop(app)) : essay ? undefined : sel ? side(app, sel) : admNav(app, "list", navTop(app)), main: page ?? (!sel ? listMain(app) : p[1] === "report" ? reportMain(app, sel, p[2] ?? "", p[3] ?? "")
+  return { side: page ? admNav(app, sel) : essay ? undefined : sel ? side(app, sel) : admNav(app, "list"), main: page ?? (!sel ? listMain(app) : p[1] === "report" ? reportMain(app, sel, p[2] ?? "", p[3] ?? "")
     : p[1] === "interview" ? iqMain(app, sel, Number(p[2])) : p[1] === "basis" ? basisMain(app, sel, Number(p[2] ?? 0))
     : essay ? (p[3] === "view" ? essayViewMain(app, sel, Number(p[2])) : essayMain(app, sel, Number(p[2]))) : studentMain(app, sel)) };
 }
@@ -179,11 +179,6 @@ function side(app: App, sel: string): TemplateResult {
 
 /** 입시 학년도 고르기(yearsel.ts): 고른 값은 사람마다 기억(검수 Rv162 ⑤)하고 주소에 적는다 */
 onYearPick((app, y) => { saveYear(app, y); markQ("admission", qOf(true)); });
-/** 왼쪽 위 칸(목록이 아닌 입시 화면): 입시 학년도 · 끝낸 학생도 보기 · + 학생 등록. 목록 화면은 이 셋이 화면 머리에 있다(고르는 칸 줄 · 주된 단추 — 항목 117 공용 틀) */
-function navTop(app: App): TemplateResult {
-  return html`<label class="adm-yr"><span class="adm-yl">입시 학년도 <small>입시 네 메뉴에 같이 적용</small></span>
-      ${yearSel(app)}</label>${doneChk(app)}${regBtn(app, "btn wide")}`;
-}
 const doneChk = (app: App) => html`<label class="chk adm-done"><input type="checkbox" .checked=${L.withDone}
       @change=${(e: Event) => { L.withDone = (e.target as HTMLInputElement).checked; L.data = null; markQ("admission", qOf(true)); void loadList(app); }}>끝낸 학생도 보기</label>`;
 const regBtn = (app: App, cls: string) => (can(app, "students", "editor") && studentReg.open ? html`<button class=${cls} @click=${() => studentReg.open?.(app, { sci: true,
@@ -243,12 +238,11 @@ function cond(app: App, qc: TemplateResult | typeof nothing = nothing, chipLabel
 /** 학년도 밖의 거르기(검색·센터·지원학교·학급·구분·내신 관문·반영 학기·빠른 거름 칩)가 하나라도 걸렸나 */
 const narrowed = () => !!((L.view === "diag" && (L.gate || L.stage || L.work)) || L.school || L.q.trim() || L.cls || L.center || L.chip);
 
-/** 학교 구분 고르기(합격·링크). 영재학교가 먼저(시험이 먼저 — 떨어지면 과학고에 지원, 원장님 12-08). 지금 보는 구분이 늘 보인다 */
+/** 학교 구분 고르기(합격·링크). 영재학교가 먼저(시험이 먼저 — 떨어지면 과학고에 지원, 원장님 12-08). 지금 보는 구분 = 켜진 탭(따로 '지금 보는 것' 칩은 두지 않음 — 총괄 msg_4e09e65cf885 2) */
 function kindSeg(app: App): TemplateResult {
   return html`<div class="kindbar"><span class="note">학교 구분</span><div class="seg" role="tablist" aria-label="학교 구분">${(["gifted", "sci"] as const).map((k) =>
     html`<button role="tab" aria-selected=${L.kind === k ? "true" : "false"} class=${L.kind === k ? "on" : ""}
-      @click=${() => { L.kind = k; L.school = ""; L.chip = ""; L.tbl.sort = ""; app.redraw(); }}>${KIND_KO[k]}</button>`)}</div>
-    <span class="chip info" aria-live="polite">지금 보는 것: ${KIND_KO[L.kind]}</span></div>`;
+      @click=${() => { L.kind = k; L.school = ""; L.chip = ""; L.tbl.sort = ""; app.redraw(); }}>${KIND_KO[k]}</button>`)}</div></div>`;
 }
 
 /** 빠른 거름 칩(작업공간 A, 통계 상자 대신 — 같은 셈, 설계 2-2) */
@@ -263,7 +257,7 @@ function chipsOf(rows: Row[]): QChip<Row>[] {
       { key: "gf", label: "영재학교 최종 합격", test: (r) => r.gifted_final === "합", tone: "ok" },
       { key: "sf", label: "과학고 최종 합격", test: (r) => !giftedPassed(r) && r.result_final === "합", tone: "ok" },
       { key: "pf", label: "합격 합계", test: (r) => r.gifted_final === "합" || r.result_final === "합", title: "둘 다 합격해도 한 명" },
-      { key: "sa", label: "과학고 지원", test: (r) => !giftedPassed(r), note: "영재학교 최종 합격 학생은 뺌" },
+      { key: "sa", label: "과학고 지원", test: (r) => !giftedPassed(r), title: "영재학교 최종 합격 학생은 뺌" },
       { key: "nd", label: `지원학교 미정(${KIND_KO[L.kind]})`, test: (r) => (L.kind === "gifted" ? !r.gifted_school : !giftedPassed(r) && !r.target_school), tone: "warn" },
       // 홈 할 일 '지원·합격 · 합불 미입력'과 같은 판정(lib admission_sci passOpen, 주소 f=nr)
       { key: "nr", label: "합불 미입력", test: (r) => passOpen(r, foTarget(r.target_school), false), tone: "warn", title: "지원했는데 최종 합불이 비어 있고 1·2차에서 떨어지지 않은 학생" },
@@ -385,7 +379,7 @@ function listMain(app: App, only = ""): TemplateResult {
       ${sci ? infoBar(app, L.withDone, fo ? nothing : kindSeg(app)) : nothing}
       ${fo ? classLine(all) : nothing}
       ${all.some((r) => r.job === "queued") ? html`<div class="callout al-in" role="status">'진단 대기' 학생은 창이 닫혀 진단이 다음 단계에서 쉬고 있습니다. 그 학생 화면을 열면 이어집니다.</div>` : nothing}
-      ${L.data.ai || es || iq || fo ? nothing : aiWhy(app, { code: "ai_off", msg: "" }, "AI 키가 아직 없어 생기부 올리기·진단을 할 수 없습니다. 원장님께 AI 키를 넣어 달라고 말씀해 주세요.")}
+      ${L.data.ai || es || iq || fo || sci ? nothing : aiWhy(app, { code: "ai_off", msg: "" }, "AI 키가 아직 없어 생기부 올리기·진단을 할 수 없습니다. 원장님께 AI 키를 넣어 달라고 말씀해 주세요.")}
       ${iq && IL.err ? loadErr(IL.err, () => { IL.err = ""; void loadIqList(app, L.withDone); }) : nothing}
       ${fo && iq ? asgErr(app) : nothing}
       ${es && EL.err ? loadErr(EL.err, () => { EL.err = ""; void loadEssayList(app, L.withDone); }) : nothing}
