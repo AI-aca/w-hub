@@ -117,7 +117,7 @@ test("일괄 업로드(입력): 파일명으로 학생 연결 → 두 명씩 업
     }
     return r.continue();
   });
-  const card = page.getByLabel("생기부 일괄 올리기");
+  const card = page.getByLabel("생기부 일괄 올리기", { exact: true }); // 왼쪽 줄 이름(생기부 일괄 올리기·진단)과 갈리게
   await expect(card).toContainText("학기가 같은 파일끼리만 한 번에 올려 주세요.");
   const pdf = (name: string) => ({ name, mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 가상 " + name) });
   const files = [pdf("[생기부] 가상가 가상중.pdf"), pdf("가상나_2학년.pdf"), pdf("모르는학생.pdf")];

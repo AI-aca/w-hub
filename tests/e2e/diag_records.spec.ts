@@ -323,9 +323,9 @@ test("학급 평균·학급 목록: 저장하지 않은 것이 있으면 다른 
   await expect(page.locator("dialog[open]")).toHaveCount(0);
 });
 
-test("사용 안내: 온라인 진단 '이 메뉴 사용법'이 왼쪽 아래 '사용 안내' 줄에서 열림", async ({ page }) => {
+test("사용 안내: 온라인 진단 '이 메뉴 사용법'이 위 띠 [사용 안내]에서 열림(왼쪽 아래 줄은 공용 틀에서 없앰, 항목 117)", async ({ page }) => {
   await openAs(page, "dr-de@test.kr", url("attempts", S.p.pid));
-  await page.locator(".side .gd-row").click();
+  await page.locator("header.top").getByRole("button", { name: "사용 안내" }).click();
   const d = page.locator("dialog[open][aria-label='사용 안내']");
   await expect(d.getByRole("tab", { name: "이 메뉴 사용법 · 온라인 진단" })).toHaveAttribute("aria-selected", "true");
   await expect(d.getByRole("navigation", { name: "하려는 일" })).toContainText("응시 기록 고치기·여럿 삭제·되살리기");

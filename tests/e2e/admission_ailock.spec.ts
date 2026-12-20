@@ -101,13 +101,14 @@ for (const c of CASES) {
       await page.locator("main [data-ai-block]").first().getByRole("link", { name: "생기부 설정 › AI 지시문" }).click();
       await expect(page).toHaveURL(/#\/weiz\/record\/settings/);
     }
-    // 생기부 목록 줄 [생기부 다시 올리기] 창(키가 있을 때만 열림): 학생 자료(잠금 판정)가 창을 연 뒤에 와도 창의 [올리고 진단하기]에 잠김이 보임
-    //   (앞에는 창을 다시 그리지 않아 지시문이 없어도 눌렸다 — 통합 가지 검사에서 느린 회차에만 잠겨 흐름 시험이 운에 따라 실패하던 까닭)
+    // [생기부 다시 올리기] 창(키가 있을 때만 열림): 학생 자료(잠금 판정)가 창을 연 뒤에 와도 창의 [올리고 진단하기]에 잠김이 보임
+    //   (앞에는 창을 다시 그리지 않아 지시문이 없어도 눌렸다 — 통합 가지 검사에서 느린 회차에만 잠겨 흐름 시험이 운에 따라 실패하던 까닭).
+    //   목록 줄에는 파일이 있는 학생의 다시 올리기가 없어져(항목 117 공용 틀 — 진단 전 줄은 [진단하기] 하나) 같은 창을 여는 학생 화면 단추로 연다
     if (c.k !== "none") {
-      await page.goto("/#/weiz/record");
+      await page.goto(`/#/weiz/record/${S.A}`);
       await page.reload(); // 앞에서 연 학생 자료를 지워 창이 자료를 새로 받게
       await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
-      await page.locator(".content table.t tbody tr").filter({ hasText: "가상잠금갑" }).getByRole("button", { name: "생기부 다시 올리기" }).click();
+      await page.locator("main").getByRole("button", { name: "생기부 다시 올리기" }).click();
       const up = page.getByRole("dialog", { name: "가상잠금갑 생기부 올리기" });
       const go = up.getByRole("button", { name: "올리고 진단하기" });
       if (c.off) await expect(go).toBeDisabled(); else await expect(go).toBeEnabled();

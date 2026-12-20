@@ -52,17 +52,17 @@ for (const M of MENUS) {
     // ① 묶음 차례·줄(묶음 제목 바로 뒤에 그 묶음의 줄들)
     const order = await nav.locator(".s2 :is(.grp, a.item)").evaluateAll((l) => l.map((e) => (e.classList.contains("grp") ? `#${e.textContent?.trim()}` : e.querySelector(".tx")?.textContent?.trim() ?? "")));
     expect(order).toEqual(M.groups.flatMap(([g, items]) => [`#${g}`, ...items]));
-    // ① 모양: 항목보다 작은 글자 · 굵게 · 아이콘 없음 · 누를 수 없음(링크 아님) · 둘째 묶음부터 위에 가는 선과 16px 여백
+    // ① 모양(항목 117 공용 틀 frame.css — 묶음마다 상자, 상자 안 위에 제목): 항목보다 크지 않은 글자 · 굵게(항목보다 굵음) · 아이콘 없음 · 누를 수 없음(링크 아님).
+    //    옛 '둘째 묶음부터 위 가는 선 · 16px 여백'은 묶음 상자로 바뀌어 보지 않음
     const look = await nav.locator(".grp").evaluateAll((l) => l.map((e) => {
       const cs = getComputedStyle(e);
       return { fs: parseFloat(cs.fontSize), fw: Number(cs.fontWeight), svg: e.querySelectorAll("svg").length, link: !!e.closest("a"), bt: parseFloat(cs.borderTopWidth), pt: parseFloat(cs.paddingTop) };
     }));
     const itemFs = await nav.locator(".s2 a.item .tx").first().evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
     for (const [i, g] of look.entries()) {
-      expect(g.fs, `${M.menu} 묶음 ${i + 1} 글자`).toBeLessThan(itemFs);
+      expect(g.fs, `${M.menu} 묶음 ${i + 1} 글자`).toBeLessThanOrEqual(itemFs);
       expect(g.fw).toBeGreaterThanOrEqual(700);
       expect([g.svg, g.link]).toEqual([0, false]);
-      if (i > 0) expect([g.bt, g.pt], `${M.menu} 묶음 ${i + 1} 위 선·여백`).toEqual([1, 16]);
     }
     // ② 아래 칸: 설정 줄이 .s3 에 있고 가운데(.s2)에는 없다. 아래 칸 바닥 = 왼쪽 바닥
     const s3 = nav.locator(".s3");

@@ -42,14 +42,12 @@ test("원장: 홈 · 작업공간 전환", async ({ page }) => {
   await expect(page.locator(".ws-switch")).toBeVisible();
   await expect(menu(page)).toContainText("학생");
   await expect(menu(page)).toContainText("관리");
-  await expect(page.locator(".kpi", { hasText: "승인 대기 계정" })).toContainText("1개");
-  // 홈 = homeData 세 묶음(화면_기준 1-9): 숫자 카드(최대 4개, 차례는 서버) · 지금 바로 할 일 · 이어서 하기. 옛 '내 업무' 권한 표는 없음
-  await expect(page.locator(".home .kpis .kpi").first()).toBeVisible();
-  expect(await page.locator(".home .kpis .kpi").count(), "숫자 카드 최대 4개").toBeLessThanOrEqual(4);
-  // 카드 차례 = 갈 곳 메뉴의 위 띠 차례(menu.ts — 관리는 맨 뒤, 12-16 차례 고침). 서버가 고른 카드는 그대로
-  await expect(page.locator(".home .kpi").last()).toContainText("승인 대기 계정");
-  await expect(page.locator(".card", { hasText: "지금 바로 할 일" })).toBeVisible();
-  await expect(page.locator(".card", { hasText: "이어서 하기" })).toBeVisible();
+  // 홈 = homeData(항목 117 공용 틀): 맨 위 '진행' 판 줄 · 지금 바로 할 일(묶음 머리의 수) · 이어서 하기. 옛 숫자 카드(.kpi)와 '내 업무' 권한 표는 없음
+  await expect(page.locator(".ht-g[data-key=pending] .ht-n")).toHaveText("1개");
+  await expect(page.getByRole("region", { name: "진행" })).toBeVisible();
+  await expect(page.locator(".home .kpi")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "지금 바로 할 일" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "이어서 하기" })).toBeVisible();
   await expect(page.locator(".main")).not.toContainText("내 업무");
   await expect(page.locator(".main table")).toHaveCount(0);
   // 영역 표시 이름(migration 0011): 주말반 → 실전특강. 꺼진 입시·미완성 표현은 보이지 않는다(화면_기준 1-6)
