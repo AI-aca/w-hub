@@ -40,7 +40,7 @@ const open = (r: Row) => r.st === "over" || r.st === "wait" || r.st === "pend";
 
 // 설정이 바뀌면(metaDirty — 반 담임 등) 다시 받는다: 왼쪽 [평가] 숫자가 어느 화면에서나 이 자료를 미리 받아 두므로, 담임을 바꾼 뒤 조치 기록 창의 작성 교사가 옛 담임(빈 값)으로 남던 것
 const ver = () => `${weeklyDirty.n}:${fuDirty.n}:${metaDirty.n}`;
-const C = { key: "", k: null as number | null, dirty: "", f: null as FResp | null, a: null as AResp | null, err: "", seq: 0 };
+const C = { key: "", k: null as number | null, dirty: "", at: "", f: null as FResp | null, a: null as AResp | null, err: "", seq: 0 };
 /** 리포트 차수 k(null = 서버 기본) 의 자료 둘(집중관리 · 경보)을 같이 받는다 */
 async function load(app: App, key: string, k: number | null): Promise<void> {
   const my = ++C.seq;
@@ -138,6 +138,9 @@ async function copy(text: string): Promise<void> {
 const phone = () => typeof matchMedia === "function" && matchMedia("(max-width:767px)").matches;
 
 export function careMain(app: App, parts: string[]): TemplateResult {
+  // 이 화면으로 들어오거나 고르기를 바꿀 때마다(주소가 바뀔 때) 한 번 다시 받는다 — 왼쪽 [평가] 숫자가 다른 화면에서 미리 받아 둔 자료가
+  //   그사이 다른 분이 넣은 성적·기록(경보)을 모른 채 남지 않게. 받는 동안은 받아 둔 표를 그대로 보인다
+  if (C.at !== location.hash) { C.at = location.hash; C.dirty = ""; }
   const p0 = readPick(C.f && C.a ? { f: C.f, a: C.a } : null, parts);
   const d = careData(app, p0.k);
   const p = readPick(d, parts);
