@@ -855,7 +855,7 @@ export const TASKS: Task[] = [
     "n-qst-3": async (p) => {
       await click(p, side(p, ui("n-qst-3", 0)));
       await choose(p, hcond(p).getByLabel(ui("n-qst-3", 1), { exact: true }), "all");
-      await click(p, p.locator(".main table tbody tr").first());
+      await click(p, p.locator(".main table tbody tr").first().getByRole("button").first()); // 시험 칸 글 링크(줄 누르기 없음 — 항목 117)
       await expect(p.getByRole("heading", { level: 1, name: "문항 입력" })).toBeVisible(LOAD);
     },
   } },
@@ -1096,7 +1096,7 @@ export const TASKS: Task[] = [
       await point(p, p.locator("aside.side").getByRole("link", { name: new RegExp(`^${ui("a-user-1", 1)}`) })); // 승인 대기 수가 이름 뒤에 붙음
     },
     "a-user-2": async (p) => {
-      await click(p, p.locator(".main table tbody tr", { hasText: PEND.email }));
+      await click(p, p.locator(".main table tbody tr", { hasText: PEND.email }).getByRole("button", { name: "고치기" }));
       const st = dlg(p).getByLabel(ui("a-user-2"), { exact: true });
       await point(p, st); await st.selectOption("approved"); await rest(p, 600);
     },
@@ -1628,7 +1628,7 @@ export const TASKS: Task[] = [
       await expect(p.getByTestId("diag-grading")).toContainText(DG.taker, LOAD);
     },
     "dg-grade-2": async (p) => {
-      await click(p, p.getByTestId("diag-grading").getByText(DG.taker, { exact: true }));
+      await click(p, p.getByTestId("diag-grading").locator("tr", { hasText: DG.taker }).getByRole("button", { name: "채점하기" }));
       const d = dlg(p);
       await expect(d.getByRole("heading", { name: "채점" })).toBeVisible(LOAD);
       await type(p, d.getByTestId("diag-score-4"), "3");
@@ -1670,7 +1670,7 @@ export const TASKS: Task[] = [
       await chooseLabel(p, mfld(p, ui("dg-rec-1", 2)), "중2");
     },
     "dg-rec-2": async (p) => {
-      await click(p, p.locator(".main table").getByText("가상학생나", { exact: true }));
+      await click(p, p.locator(".main table tr", { hasText: "가상학생나" }).getByRole("button", { name: "고치기" }));
       const d = dlg(p);
       await expect(d.getByRole("heading", { name: "응시 기록 고치기" })).toBeVisible(LOAD);
       await chooseLabel(p, fld(p, "학급"), "가상A반");

@@ -70,7 +70,7 @@ test("채점 관리: 서술형 점수 넣기 → 저장 → 확정", async ({ pa
   const list = page.getByTestId("diag-grading");
   await expect(list).toContainText("가상학생가");
   await widthsCheck(page, "채점 관리", "grading", shot);
-  await list.getByText("가상학생가", { exact: true }).click();
+  await list.locator("tr", { hasText: "가상학생가" }).getByRole("button", { name: "채점하기" }).click();
   const d = dlg(page, "채점");
   await expect(d).toContainText("가상 작문 모범");
   await expect(d.getByTestId("diag-grade-confirm")).toBeDisabled();

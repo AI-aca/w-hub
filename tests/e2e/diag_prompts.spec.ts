@@ -45,7 +45,7 @@ test("채점 관리: AI 를 못 쓰는 까닭 — 키 없음 → 지시문 없�
   await expect(off).toContainText("AI 지시문(주관형 채점)이 아직 없어");
   await expect(off).toContainText("온라인 진단 설정 › AI 지시문");
   await shot(page, "grading_ai_off");
-  await page.getByTestId("diag-grading").getByText("가상학생다", { exact: true }).click();
+  await page.getByTestId("diag-grading").locator("tr", { hasText: "가상학생다" }).getByRole("button", { name: "채점하기" }).click();
   await expect(page.getByRole("dialog", { name: "채점" }).getByTestId("diag-ai-off-dlg")).toContainText("AI 지시문(주관형 채점)");
 });
 

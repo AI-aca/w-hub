@@ -45,8 +45,7 @@ function filters(app: App, rows: AttemptRow[]): TemplateResult {
   return html`<div class="diag-row" data-testid="diag-report-filter">
     ${sel("응시 연도", C.year, years.map((y) => [y, `${y}년`]), (v) => { C.year = v; if (C.grade && !rows.some((r) => (!v || yearOf(r) === v) && normGrade(r.grade_at) === C.grade)) C.grade = ""; })}
     ${sel("학년", C.grade, grades.map((g) => [g, /^\d+$/.test(g) ? `${g}학년` : g]), (v) => { C.grade = v; })}
-    <label class="diag-inline"><input type="checkbox" data-testid="diag-report-recent" .checked=${live(C.recent)} @change=${(e: Event) => { C.recent = (e.target as HTMLInputElement).checked; app.redraw(); }}>최근 1개월만</label>
-    <span class="note">고르기는 목록만 거릅니다. 백분위·전체 평균은 이 시험지를 본 전체 학생 기준입니다.</span></div>`;
+    <label class="diag-inline"><input type="checkbox" data-testid="diag-report-recent" .checked=${live(C.recent)} @change=${(e: Event) => { C.recent = (e.target as HTMLInputElement).checked; app.redraw(); }}>최근 1개월만</label></div>`;
 }
 
 export function reportMain(app: App): TemplateResult {
@@ -65,11 +64,13 @@ export function reportMain(app: App): TemplateResult {
     { key: "date", label: "응시일", value: (r) => r.test_date, cell: (r) => ymd(r.test_date) || "-" },
     { key: "score", label: "점수", value: (r) => r.total, num: true, cell: (r) => score(r.total, r.max) },
     { key: "gs", label: "채점", value: (r) => r.grade_status, cell: (r) => gradeChip(r.grade_status) },
-    { key: "go", label: "성적표", value: () => null, cell: (r) => html`<button class="btn sm pv-open" @click=${(e: Event) => { e.stopPropagation(); open(app, r.id); }}>보기</button>` },
+    // 보기는 글 링크 꼴(항목 117 짜임 글 15 — 줄 누르기 없앰)
+    { key: "go", label: "성적표", act: true, value: () => null, cell: (r) => html`<button class="lnk pv-open" aria-label=${`${r.taker_name} 성적표 보기`} @click=${() => open(app, r.id)}>보기</button>` },
   ];
   C.cols = cols; // 보기 창의 앞·뒤 학생 = 표에 보이는 차례(고른 정렬·거름 그대로)
   return withHead(hd, html`<div class="content diag">${filters(app, all)}<div class="card"><div class="cb flush" data-testid="diag-report-list">${table(rows, cols, TS,
-    { redraw: app.redraw, narrow: ["name", "go"], onRow: (r) => open(app, r.id), empty: all.length ? `고른 조건에 맞는 응시가 없습니다.${C.recent ? " ‘최근 1개월만’을 끄면 지난 응시도 보입니다." : ""}` : "아직 제출한 응시가 없습니다." })}</div></div></div>`);
+    { redraw: app.redraw, narrow: ["name", "go"], empty: all.length ? `고른 조건에 맞는 응시가 없습니다.${C.recent ? " ‘최근 1개월만’을 끄면 지난 응시도 보입니다." : ""}` : "아직 제출한 응시가 없습니다." })}</div></div>
+    <p class="note">고르기는 목록만 거릅니다. 백분위·전체 평균은 이 시험지를 본 전체 학생 기준입니다.</p></div>`);
 }
 
 async function fetchRep(key: string): Promise<Rep> {

@@ -132,9 +132,9 @@ function body(app: App, p: One, old: boolean): TemplateResult {
     </div>
     ${P.msg ? html`<div class=${P.ok ? "note diag-gap" : "diag-err diag-gap"} role=${P.ok ? "status" : "alert"}>${P.msg}</div>` : nothing}
     ${p.history.length ? html`<h4 class="diag-h4">버전 이력</h4>
-      <div class="tbox"><table class="t" aria-label="지시문 버전 이력"><thead><tr><th>버전</th><th>저장한 때</th><th>저장한 사람</th><th class="num">글자 수</th><th class="left">메모</th><th></th></tr></thead><tbody>
+      <div class="tbox"><table class="t" aria-label="지시문 버전 이력"><thead><tr><th>버전</th><th>저장한 때</th><th>저장한 사람</th><th class="num">글자 수</th><th class="left">메모</th><th>보기</th></tr></thead><tbody>
         ${p.history.map((x) => html`<tr><td>${x.version}번째${x.version === p.current ? html` <span class="chip ok">지금 씀</span>` : nothing}</td><td>${dtcell(x.created_at)}</td><td>${x.by_name || "이름 없음"}</td>
           <td class="num">${x.chars.toLocaleString()}</td><td class="left note">${x.note}</td>
-          <td>${x.version !== p.version ? html`<button class="btn sm" @click=${async () => { if (!promptDirty() || await ask("이전 버전 보기", "저장하지 않은 글이 있습니다. 이전 버전을 열면 고친 글은 사라집니다. 계속할까요?")) void loadOne(app, P.key, x.version); }}>보기</button>` : html`<span class="note">보는 중</span>`}</td></tr>`)}
+          <td class="act">${x.version !== p.version ? html`<button class="lnk" aria-label=${`${x.version}번째 버전 보기`} @click=${async () => { if (!promptDirty() || await ask("이전 버전 보기", "저장하지 않은 글이 있습니다. 이전 버전을 열면 고친 글은 사라집니다. 계속할까요?")) void loadOne(app, P.key, x.version); }}>보기</button>` : html`<span class="note">보는 중</span>`}</td></tr>`)}
       </tbody></table></div>` : nothing}`;
 }

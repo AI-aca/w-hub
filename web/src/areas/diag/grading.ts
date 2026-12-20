@@ -61,12 +61,14 @@ export function gradingMain(app: App): TemplateResult {
     { key: "pending", label: "빈 점수", value: (r) => r.pending, num: true, cell: (r) => (r.pending ? html`<b>${r.pending}</b>` : "0") },
     { key: "aif", label: "AI 실패", value: (r) => r.ai_failed, num: true, cell: (r) => (r.ai_failed ? html`<span class="chip bad">${r.ai_failed}</span>` : "0") },
     { key: "gs", label: "상태", value: (r) => r.grade_status, cell: (r) => gradeChip(r.grade_status) },
+    // 줄 누르기 대신 칸 단추(항목 117 짜임 글 14 — 학생 목록 말고는 줄 누르기 없음)
+    { key: "go", label: "채점", act: true, value: () => null, cell: (r) => html`<button class="btn sm" aria-label=${`${r.taker_name} 채점하기`} @click=${() => void gradeDialog(app, r.id)}>채점하기</button>` },
   ];
   return withHead(hd, html`<div class="content diag">
     ${C.aiOff ? html`<div class="callout al-in" role="status" data-testid="diag-ai-off">${C.aiOff}</div>` : nothing}
-    <div class="card"><div class="cb flush" data-testid="diag-grading">${table(rows, cols, TS, { redraw: app.redraw, narrow: ["name", "score", "gs"], onRow: (r) => void gradeDialog(app, r.id),
+    <div class="card"><div class="cb flush" data-testid="diag-grading">${table(rows, cols, TS, { redraw: app.redraw, narrow: ["name", "score", "gs", "go"],
       empty: all?.length ? "고른 조건에 맞는 응시가 없습니다. ‘최근 1개월만’을 끄거나 연도를 바꿔 보세요." : "채점할 응시가 없습니다." })}</div></div>
-    <p class="note">줄을 누르면 문항별 답과 점수를 보고 고칠 수 있습니다. 점수가 빈 문항이 없어야 [확정]할 수 있습니다.</p>
+    <p class="note">[채점하기]를 누르면 문항별 답과 점수를 보고 고칠 수 있습니다. 점수가 빈 문항이 없어야 [확정]할 수 있습니다.</p>
   </div>`);
 }
 

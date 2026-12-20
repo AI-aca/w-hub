@@ -72,7 +72,7 @@ export function attemptsMain(app: App): TemplateResult {
   if (!rows) return withHead(hd, waiting(C.err, () => void load(app)));
   const cols: Col<AttemptRow>[] = [
     ...(ed ? [{ key: "pick", label: "고르기", value: (r: AttemptRow) => (C.sel.has(r.id) ? 0 : 1), cell: (r: AttemptRow) => html`<input type="checkbox" class="diag-pickcol" aria-label=${`${r.taker_name} 고르기`}
-      data-testid="diag-att-pick" .checked=${live(C.sel.has(r.id))} @click=${(e: Event) => e.stopPropagation()} @keydown=${(e: Event) => e.stopPropagation()}
+      data-testid="diag-att-pick" .checked=${live(C.sel.has(r.id))}
       @change=${(e: Event) => { if ((e.target as HTMLInputElement).checked) C.sel.add(r.id); else C.sel.delete(r.id); app.redraw(); }}>` }] : []),
     { key: "name", label: "이름", value: (r) => r.taker_name, left: true, cell: (r) => html`<b>${r.taker_name}</b>` },
     { key: "grade", label: "학년", value: (r) => r.grade_at ?? "" },
@@ -84,6 +84,8 @@ export function attemptsMain(app: App): TemplateResult {
     { key: "score", label: "점수", value: (r) => r.total, num: true, cell: (r) => score(r.total, r.max) },
     { key: "gs", label: "채점", value: (r) => r.grade_status, cell: (r) => (r.status === "submitted" ? gradeChip(r.grade_status) : "-") },
     ...(C.deleted ? [{ key: "del", label: "삭제한 때", value: (r: AttemptRow) => r.deleted_at, cell: (r: AttemptRow) => ymdhm(r.deleted_at) }] : []),
+    // 줄 누르기 대신 칸 단추(항목 117 짜임 글 17)
+    ...(ed ? [{ key: "edit", label: "고치기", act: true, value: () => null, cell: (r: AttemptRow) => html`<button class="btn sm" aria-label=${`${r.taker_name} 고치기`} @click=${() => editDialog(app, r)}>고치기</button>` }] : []),
   ];
   // 한 번에 보내는 기록은 200건까지(서버 diagAttemptDelete items 한도) — 모두 고르기도 위에서 200건만, 넘으면 까닭을 보임(검수 Rv277 낮음 3)
   const cap = Math.min(rows.length, MAX_BULK), allOn = rows.length > 0 && picked.length >= cap, over = picked.length > MAX_BULK;
@@ -94,9 +96,9 @@ export function attemptsMain(app: App): TemplateResult {
         ${over ? html`<span class="note bad" role="status">한 번에 ${MAX_BULK}건까지 할 수 있습니다. 고른 것을 줄여 주세요.</span>` : nothing}` : nothing}</div>` : nothing;
   return withHead(hd, html`<div class="content diag">
     ${C.deleted && C.batches.length ? batchCard(app, (all ?? []).filter(fit)) : nothing}
-    <div class="card">${bar ? html`<div class="ch">${bar}</div>` : nothing}<div class="cb flush" data-testid="diag-attempts">${table(rows, cols, TS, { redraw: app.redraw, narrow: ed ? ["pick", "name", "score"] : ["name", "score"], onRow: ed ? (r) => editDialog(app, r) : undefined,
+    <div class="card">${bar ? html`<div class="ch">${bar}</div>` : nothing}<div class="cb flush" data-testid="diag-attempts">${table(rows, cols, TS, { redraw: app.redraw, narrow: ed ? ["pick", "name", "score", "edit"] : ["name", "score"],
       empty: all?.length ? "고른 연도·학년에 맞는 기록이 없습니다." : C.deleted ? "삭제한 기록이 없습니다." : "아직 응시 기록이 없습니다." })}</div></div>
-    ${ed && !C.deleted ? html`<p class="note">줄을 누르면 이름·학년·학급·응시일을 고치거나 기록을 삭제할 수 있습니다. 여럿을 삭제하려면 줄 앞 칸을 고르세요.</p>` : nothing}
+    ${ed && !C.deleted ? html`<p class="note">[고치기]로 이름·학년·학급·응시일을 고치거나 기록을 삭제합니다. 여럿을 삭제하려면 줄 앞 칸을 고르세요.</p>` : nothing}
   </div>`);
 }
 
