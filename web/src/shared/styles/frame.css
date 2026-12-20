@@ -94,7 +94,8 @@
   /* 글자가 152px 를 넘는 고르기(모의고사 학년도 '2026학년도 (총 1회)')는 .fit — 글자 폭대로(상한 304px). 고정 폭이면 잘림(항목 117 사진 192130) */
   .cond .cond-lead select.sel,.cond select.sel.fit{width:auto;max-width:calc(var(--sp-7) * 6 + var(--sp-2) * 2)}
   .cond:not(:has(input.sel)) :is(.cond-f>.cf:has(>select.sel),.cond-first,.cond-first>.cf){flex:1 1 auto}
-  .cond:not(:has(input.sel)) :is(.cond-f>.cf,.cond-first .cf)>select.sel{flex:1 1 auto;width:calc(var(--sp-7) * 2);max-width:calc(var(--sp-7) * 6 + var(--sp-2) * 2)}
+  /* 고르기 칸은 제 칸(.cf)을 다 채운다(상한 없음): 칸 상자는 남는 폭을 받아 커지는데 고르기만 304px 에서 멈춰 칸마다 오른쪽이 비었다 — 1707 모의고사 종합성적에서 고르기 사이가 64px 씩 벌어지고 줄 끝도 빔(총괄 msg_e28a490a0d74) */
+  .cond:not(:has(input.sel)) :is(.cond-f>.cf,.cond-first .cf)>select.sel{flex:1 1 auto;width:calc(var(--sp-7) * 2);max-width:none}
 }
 @media (max-width:767px){.cond .qchips{margin:0;width:100%}}
 .cond .cf-l{font-size:var(--fs-s);font-weight:600;color:var(--mute)}
