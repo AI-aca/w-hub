@@ -181,8 +181,13 @@ test("선생님 자소서 편집창(1440): 색이 쓰는 칸 안에 · 글자와
   await page.keyboard.press("Enter");
   await aligned(ta, "줄바꿈을 넣은 뒤");
   // 칸 안 굴림 → 아래 첨삭(초록)이 보이고 자리가 맞음
-  const scrolled = await ta.evaluate((t: HTMLTextAreaElement) => { t.scrollTop = t.scrollHeight; t.dispatchEvent(new Event("scroll")); return t.scrollHeight > t.clientHeight; });
-  expect(scrolled, "글이 칸보다 길어 칸 안에서 굴러감").toBe(true);
+  // 맨 아래까지가 아니라 초록 첨삭 줄이 칸 가운데 오게 굴린다 — 리눅스 글꼴(CI)은 문단이 두 줄로 꺾여 맨 아래로 굴리면 스무째 문단이 칸 위로 지나가 잴 점이 없었다(checked 0, 윈도 글꼴은 한 줄이라 보임)
+  const scrolled = await ta.evaluate((t: HTMLTextAreaElement) => {
+    const inn = t.previousElementSibling!.firstElementChild!, mk = inn.querySelector("mark.an-mk.green")!;
+    t.scrollTop = Math.max(0, mk.getBoundingClientRect().top - inn.getBoundingClientRect().top - t.clientHeight / 2); t.dispatchEvent(new Event("scroll"));
+    return t.scrollHeight > t.clientHeight && t.scrollTop > 0;
+  });
+  expect(scrolled, "글이 칸보다 길어 칸 안에서 굴러감(초록 첨삭 줄까지)").toBe(true);
   // 칸 아랫부분이 창 안에 보이게(공용 틀 여백으로 칸이 창 아래로 내려가면 아래 첨삭 점이 창 밖이라 잴 것이 없음 — 항목 117)
   await ta.evaluate((t: HTMLTextAreaElement) => t.scrollIntoView({ block: "end" }));
   await aligned(ta, "칸 안을 굴린 뒤");
