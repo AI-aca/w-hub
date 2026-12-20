@@ -18,7 +18,6 @@ import { spellCheck } from "./spell";
 import { reportActions, reportMain, reportPrimary, staleReport } from "./report";
 import { listMain, statsMain, statsPaperBtn, statsPrimary } from "./stats";
 import { settingsMain, settingsSave, staleSettings } from "./settings";
-import { analysisHelp } from "./help";
 import { failHere } from "../../shared/ui/net";
 import { qtip } from "../../shared/ui/qtip";
 import { aiCard } from "./ai_view";
@@ -85,7 +84,7 @@ function main(app: App, tab: string, cond: TemplateResult): TemplateResult {
   // [시험 삭제]는 자주 쓰는 단추와 떨어뜨려 문항 표 아래 따로(둘러보기 Wk150 — 권한·지우기 전 확인은 그대로)
   const delBtn = tab === "input" && isPicked && !E.loading && !E.err && adm && E.paper
     ? html`<div class="an-danger"><button class="btn bad" ?disabled=${E.busy} @click=${() => void deletePaper(app)}>시험 삭제</button></div>` : nothing;
-  // 바뀐 내역은 머리 보조 단추 맨 뒤(사용법 안내 다음 — 항목 117 390 결정)
+  // 바뀐 내역은 머리 보조 단추 맨 뒤(항목 117 390 결정). [사용법 안내]는 위 띠 [사용 안내]의 내신 사용법 글로 옮김(msg_7f6aa2614db5)
   const inputLog = tab === "input" && isPicked && !E.loading && !E.err ? html`<button class="btn" ?disabled=${E.busy} @click=${() => openPaperLog(app)}>바뀐 내역</button>` : nothing;
 
   if (tab !== "settings") staleSettings();
@@ -98,7 +97,7 @@ function main(app: App, tab: string, cond: TemplateResult): TemplateResult {
     save: tab === "input" && isPicked ? paperSave(app) : tab === "settings" && adm ? settingsSave(app) : undefined,
     // 문항 입력의 주된 일 = [시험지로 AI 분석](짜임 글 Zj4Wq8Rt2Kp6Ym3 4 — 승인 msg_cf40a2eaba08)
     primary: tab === "stats" ? statsPrimary(app) : tab === "report" && isPicked ? reportPrimary(app) : inputOk && ed ? aiButton(app) : undefined,
-    actions: html`${tab === "stats" && A.subject ? statsPaperBtn(app) : nothing}${tab === "report" && isPicked ? reportActions(app) : nothing}${toStats}${inputActions}<button class="btn" @click=${analysisHelp}>사용법 안내</button>${inputLog}`,
+    actions: html`${tab === "stats" && A.subject ? statsPaperBtn(app) : nothing}${tab === "report" && isPicked ? reportActions(app) : nothing}${toStats}${inputActions}${inputLog}`,
   });
   const body = (t: TemplateResult) => html`${hd}<div class="content ana">${t}</div>`;
   if (tab === "settings") return body(adm ? settingsMain(app)
