@@ -152,6 +152,32 @@ Deno.test({ name: "수업 계획서: 칸 하나씩 저장 · from 충돌 · 담�
   eq(ok200(await W("ne", "sendSave", { ...s, field: "sent_on", value: "", from: "2026-09-10" })).sent_by, "", "보낸 날을 비우면 보낸 사람도 비움");
 }});
 
+Deno.test({ name: "리포트 실행 계획 · 발송 기록: 칸 하나씩 저장 · from 충돌 · 줄 1~3 · 넷 다 비면 줄 지움 · 성적 영역 권한", ...opts, fn: async () => {
+  for (const [u, role] of [["ne", "editor"], ["nv", "viewer"]]) {
+    ok200(await call({ action: "userSave", token: T.owner, email: `${u}@test.kr`, name: `가상${u}`, status: "approved",
+      memberships: [{ workspace_id: "weiz", area: "class", role }, { workspace_id: "weiz", area: "scores_weekly", role }] }));
+    T[u] = await login(`${u}@test.kr`);
+  }
+  const p = { term_id: I.t, student_id: I.가, k: 1, line: 1 };
+  eq((await W("ne2", "reportPlanSave", { ...p, field: "title", value: "x", from: "" })).status, 403, "성적 영역 권한 없음");
+  eq((await W("nv", "reportPlanSave", { ...p, field: "title", value: "x", from: "" })).status, 403, "viewer");
+  eq((await W("ne", "reportPlanSave", { ...p, line: 4, field: "title", value: "x", from: "" })).status, 400, "4줄째");
+  eq((await W("ne", "reportPlanSave", { ...p, field: "memo", value: "x", from: "" })).status, 400, "없는 칸");
+  eq((await W("ne", "reportPlanSave", { ...p, field: "title", value: "가".repeat(41), from: "" })).status, 400, "한도");
+  eq(ok200(await W("ne", "reportPlanSave", { ...p, field: "title", value: "가상 계산 실수 줄이기", from: "" })), { ok: true, ver: 1, value: "가상 계산 실수 줄이기" });
+  ok200(await W("ne", "reportPlanSave", { ...p, field: "home", value: "가상 오답 노트 주 2회", from: "" }));
+  eq(ok200(await W("ne", "reportPlanSave", { ...p, field: "home", value: "가상 다른 값", from: "" })).conflict, true, "앞 값이 다르면 충돌");
+  ok200(await W("ne", "sendSave", { term_id: I.t, student_id: I.가, kind: "report", k: 1, field: "sent_on", value: "2026-10-01", from: "" }));
+  ok200(await W("ne", "sendSave", { term_id: I.t, student_id: I.가, kind: "report", k: 2, field: "note", value: "가상 2차", from: "" }));
+  let x = ok200(await W("nv", "reportExtra", { term_id: I.t, k: 1 }));
+  eq(x.plans, [{ student_id: I.가, line: 1, title: "가상 계산 실수 줄이기", academy: "", home: "가상 오답 노트 주 2회", goal: "", ver: 2 }]);
+  eq(x.sends.map((s: J) => [s.k, s.sent_on, s.sent_by]), [[1, "2026-10-01", "가상ne"]], "그 차수만");
+  ok200(await W("ne", "reportPlanSave", { ...p, field: "title", value: "", from: "가상 계산 실수 줄이기" }));
+  ok200(await W("ne", "reportPlanSave", { ...p, field: "home", value: "", from: "가상 오답 노트 주 2회" }));
+  x = ok200(await W("nv", "reportExtra", { term_id: I.t, k: 1 }));
+  eq(x.plans, [], "넷 다 비면 줄 지움");
+}});
+
 Deno.test({ name: "동시 저장: 같은 열쇠 쓰기 둘은 한 줄 · 고치기와 확인 · 확인 둘은 한 번 · 같은 ver 상태 둘은 하나만(진 쪽 답글도 되돌림)", ...opts, fn: async () => {
   // 되풀이 6회: 행 잠금(for update) · 다시 보내기 열쇠로 막는 경합이라, 홀수 회는 출발 차례를 바꿔(flip) 양쪽 차례를 다 본다
   const base = { course_id: I.c, on_date: today, kind: "수업 운영", level: "normal", class_id: I.Q };
@@ -192,22 +218,31 @@ Deno.test({ name: "동시 저장: 같은 열쇠 쓰기 둘은 한 줄 · 고치�
     },
   });
   // 칸 저장 셋: 줄이 아직 없을 때 둘이 같은 앞 값(from "")으로 다른 값을 넣으면 하나만 들어가고 다른 하나는 충돌(줄은 하나)
-  const cellRace = async (action: string, setup: () => Promise<unknown>, b: (v: string) => J, count: () => Promise<number>) =>
-    await race([action], { rounds: 6, ok: 2, setup,
+  const cellRace = (action: string, setup: () => Promise<unknown>, b: (v: string) => J, count: () => Promise<number>) =>
+    ({ rounds: 6, ok: 2, setup,
       calls: [() => W("na", action, b("가상 하나")), () => W("owner", action, b("가상 둘"))],
       check: async (rs: J[]) => {
         eq(rs.filter((r) => r.json.conflict === true).length, 1, "하나는 충돌");
         eq(await count(), 1, "줄은 하나");
       } });
-  await cellRace("syllabusSave", () => sql`delete from class.syllabus where term_id = ${I.t} and subject_id = ${I.phy}`,
+
+  await race(["syllabusSave"], cellRace("syllabusSave", () => sql`delete from class.syllabus where term_id = ${I.t} and subject_id = ${I.phy}`,
     (v) => ({ term_id: I.t, subject_id: I.phy, field: "diff", value: v, from: "" }),
-    async () => (await sql`select count(*)::int as n from class.syllabus where term_id = ${I.t} and subject_id = ${I.phy}`)[0].n);
-  await cellRace("letterTextSave", () => sql`delete from class.letter_texts where course_id = ${I.c} and part = 'rules'`,
+    async () => (await sql`select count(*)::int as n from class.syllabus where term_id = ${I.t} and subject_id = ${I.phy}`)[0].n));
+  await race(["letterTextSave"], cellRace("letterTextSave", () => sql`delete from class.letter_texts where course_id = ${I.c} and part = 'rules'`,
     (v) => ({ course_id: I.c, part: "rules", value: v, from: "" }),
-    async () => (await sql`select count(*)::int as n from class.letter_texts where course_id = ${I.c} and part = 'rules'`)[0].n);
-  await cellRace("sendSave", () => sql`delete from class.sends where term_id = ${I.t} and student_id = ${I.나}`,
+    async () => (await sql`select count(*)::int as n from class.letter_texts where course_id = ${I.c} and part = 'rules'`)[0].n));
+  await race(["sendSave"], cellRace("sendSave", () => sql`delete from class.sends where term_id = ${I.t} and student_id = ${I.나}`,
     (v) => ({ term_id: I.t, student_id: I.나, kind: "letter", field: "note", value: v, from: "" }),
-    async () => (await sql`select count(*)::int as n from class.sends where term_id = ${I.t} and student_id = ${I.나}`)[0].n);
+    async () => (await sql`select count(*)::int as n from class.sends where term_id = ${I.t} and student_id = ${I.나}`)[0].n));
+  await race(["reportPlanSave"], { rounds: 6, ok: 2,
+    setup: () => sql`delete from class.report_plans where term_id = ${I.t} and student_id = ${I.나}`,
+    calls: [() => W("ne", "reportPlanSave", { term_id: I.t, student_id: I.나, k: 1, line: 2, field: "goal", value: "가상 하나", from: "" }),
+      () => W("owner", "reportPlanSave", { term_id: I.t, student_id: I.나, k: 1, line: 2, field: "goal", value: "가상 둘", from: "" })],
+    check: async (rs: J[]) => {
+      eq(rs.filter((r) => r.json.conflict === true).length, 1, "하나는 충돌");
+      eq((await sql`select count(*)::int as n from class.report_plans where term_id = ${I.t} and student_id = ${I.나}`)[0].n, 1, "줄은 하나");
+    } });
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); jwks.shutdown(); } });
