@@ -298,7 +298,7 @@ const openA = (e: Event) => { stop(e); markOpen(); };
 function diagCols(app: App, target: number): Col<Row>[] {
   const ed = can(app, "admission", "editor"), D = html`<span class="note">-</span>`;
   return [
-    { key: "n", label: "학생", left: true, value: (r) => label(r), cell: (r) => html`<b>${label(r)}</b>${isManage(r) ? nothing : html` <span class="chip" title="자소서·면접·합불·학생 링크는 하지 않음">${WORK_KO.record}</span>`}${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing} ${jobChip(r)}` },
+    { key: "n", label: "학생", left: true, value: (r) => label(r), cell: (r) => html`<b>${label(r)}</b>${isManage(r) ? nothing : html` <span class="chip under" title="자소서·면접·합불·학생 링크는 하지 않음">${WORK_KO.record}</span>`}${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing} ${jobChip(r)}` },
     { key: "c", label: "센터", center: true, value: (r) => cn(app, r.center_id) },
     { key: "y", label: "입시 학년도", value: (r) => r.school_year, num: true },
     { key: "d", label: "진단", value: (r) => r.last?.created_at ?? (r.files ? "1" : "0"),
@@ -389,7 +389,7 @@ function listMain(app: App, only = ""): TemplateResult {
       ${iq && IL.err ? loadErr(IL.err, () => { IL.err = ""; void loadIqList(app, L.withDone); }) : nothing}
       ${fo && iq ? asgErr(app) : nothing}
       ${es && EL.err ? loadErr(EL.err, () => { EL.err = ""; void loadEssayList(app, L.withDone); }) : nothing}
-      <div class="lst"><div class="card adm-list">
+      <div class="lst"><div class=${iq || es || info || sci ? "card adm-list" : "card adm-list adm-diag"}>
         ${table(shown, cols, L.tbl, { redraw: app.redraw, narrow, onRow: (r) => (iq ? (openSlice(r), admGo(app.ws, r.student_id, "interview", String(r.track_id))) : es ? (preferKind(r.track_id, SL.kind), admGo(app.ws, r.student_id, "essay", String(r.track_id))) : void (location.hash = withQ(admHref(app.ws, r.student_id), qOf()))),
           empty: all.length ? "조건에 맞는 학생이 없습니다." : `입시 학생이 없습니다. 왼쪽 위 [+ 학생 등록]으로 '${fo ? "외고·국제고" : "영재학교·과학고"}' 입시 학생을 등록하세요.` })}
       </div></div>
