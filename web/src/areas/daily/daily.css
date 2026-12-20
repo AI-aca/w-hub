@@ -47,7 +47,8 @@ table.g.daily-g td.daily-wait.soft{background:var(--neutral-soft);color:var(--in
 .daily-typehelp{margin:var(--sp-2) var(--sp-3);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);background:var(--info-soft);color:var(--ink2);font-size:var(--fs-s);line-height:1.7;white-space:pre-line}
 /* 일일보고 설정: 기준값 표 · 비용 구분 표 · 진단비 칸 */
 table.g.daily-base{min-width:980px;width:100%}
-.daily-methw{max-width:420px}
+.daily-methw{max-width:520px}
+.daily-tip{margin-top:var(--sp-2)} /* 표 아래 [설명](긴 안내는 펼쳐 보는 곳에 — 항목 117 짜임 글 25) */
 .daily-methw table.g{width:100%}
 table.g.daily-g td.num{text-align:center}
 table.g.daily-g td.inp.num input{text-align:center}

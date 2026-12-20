@@ -7,6 +7,7 @@ import { href, withQ } from "../../shared/core/route";
 import { gridMove, inputGrid } from "../../shared/ui/grid";
 import { saveState } from "../../shared/ui/save_state";
 import { type Col, table, type TableState } from "../../shared/ui/table";
+import { qtip } from "../../shared/ui/qtip";
 import { grow } from "../../shared/ui/textbox";
 import { ask, dtcell, errMsg, nw, openDialog, savingLeave, toast, ymd } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
@@ -74,7 +75,7 @@ function baseCard(app: App, s: SetupResp): TemplateResult {
       cols: html`<colgroup><col style="width:96px"><col style="width:132px"><col style="width:64px"><col style="width:64px"><col style="width:64px"><col style="width:70px"><col style="min-width:200px"><col style="width:110px"><col style="width:84px"></colgroup>`,
       head: html`<tr><th>구분</th><th>날짜</th><th>정규</th><th>특강</th><th>별도</th><th>계</th><th>까닭</th><th>고친 분</th><th>삭제</th></tr>`,
       body: html`${bs.map((b, i) => baseRow(app, b, i))}`,
-    })}<div class="note" style="margin-top:8px">고치면 바뀌는 기간을 먼저 보여 묻습니다(자세히는 머리의 ‘사용법 안내’).</div>`
+    })}<div class="daily-tip">${qtip("고치면 바뀌는 기간을 먼저 보여 묻습니다(자세히는 머리의 ‘사용법 안내’).")}</div>`
       : html`<div class="daily-msg" role="note" data-testid="daily-base-none">시작 기준값이 아직 없습니다. 위의 <b>시작 기준값 넣기</b>를 누르고, 시작하는 날 마감 뒤의 정규·특강·별도 인원을 넣으세요.
         그 뒤의 학생수는 일별 보고에 넣은 줄로 저절로 셉니다.</div>`}</div></div>`;
 }
@@ -145,11 +146,12 @@ function methodsBox(app: App, ms: string[]): TemplateResult {
   const mv = (r: number) => (e: KeyboardEvent) => gridMove(e, 400 + r, 0);
   return html`<div class="daily-methw">${inputGrid({
     label: "비용 구분 목록", cls: "daily-g daily-meth",
-    head: html`<tr><th>구분 이름</th><th>순서·빼기</th></tr>`,
+    head: html`<tr><th>구분 이름</th><th>순서</th><th>빼기</th></tr>`, // 한 칸에 한 가지 단추(항목 117 짜임 글 25)
     body: html`
     ${ms.map((m, i) => html`<tr><td class="inp"><input aria-label=${`비용 구분 ${i + 1}`} maxlength="20" data-gr=${400 + i} data-gc="0" @keydown=${mv(i)} .value=${val(`m:${i}`, m)} @input=${keep(`m:${i}`)}
         @change=${(e: Event) => rename(i, (e.target as HTMLInputElement).value)}></td>
-      <td class="act"><button class="btn sm" aria-label=${`${m} 위로`} ?disabled=${i === 0} @click=${() => move(i, -1)}>↑</button><button class="btn sm" aria-label=${`${m} 아래로`} ?disabled=${i === ms.length - 1} @click=${() => move(i, 1)}>↓</button><button class="btn sm bad" aria-label=${`${m} 빼기`} ?disabled=${ms.length < 2} title=${ms.length < 2 ? "하나는 있어야 합니다" : ""} @click=${() => void remove(i)}>빼기</button></td></tr>`)}
+      <td class="act"><button class="btn sm" aria-label=${`${m} 위로`} ?disabled=${i === 0} @click=${() => move(i, -1)}>위로</button><button class="btn sm" aria-label=${`${m} 아래로`} ?disabled=${i === ms.length - 1} @click=${() => move(i, 1)}>아래로</button></td>
+      <td class="act"><button class="btn sm bad" aria-label=${`${m} 빼기`} ?disabled=${ms.length < 2} title=${ms.length < 2 ? "하나는 있어야 합니다" : ""} @click=${() => void remove(i)}>빼기</button></td></tr>`)}
     ${NEWM.map((n, j) => html`<tr class="draft"><td class="inp"><input aria-label="새 비용 구분" maxlength="20" placeholder="이름을 넣으면 저장" data-gr=${400 + ms.length + j} data-gc="0" @keydown=${mv(ms.length + j)}
         @change=${(e: Event) => {
           const t = (e.target as HTMLInputElement).value.trim();
@@ -157,7 +159,7 @@ function methodsBox(app: App, ms: string[]): TemplateResult {
           if (ms.includes(t)) { toast(`‘${t}’은(는) 이미 목록에 있습니다.`, "bad"); return; }
           NEWM.splice(NEWM.indexOf(n), 1);
           saveList((cur) => (cur.includes(t) ? cur : [...cur, t]), "m:new");
-        }}></td><td class="act"><button class="btn sm" @click=${() => { NEWM.splice(NEWM.indexOf(n), 1); app.redraw(); }}>빼기</button></td></tr>`)}`,
+        }}></td><td class="act">-</td><td class="act"><button class="btn sm bad" @click=${() => { NEWM.splice(NEWM.indexOf(n), 1); app.redraw(); }}>빼기</button></td></tr>`)}`,
   })}</div>
     <button class="btn sm daily-addm" ?disabled=${ms.length + NEWM.length >= 20} @click=${() => { NEWM.push({ k: ++nk }); app.redraw(); }}>+ 구분 더하기</button>`;
 }
@@ -173,9 +175,9 @@ function helpCard(app: App, s: SetupResp): TemplateResult {
           @input=${(e: Event) => { keep("diag_fee")(e); app.redraw(); }}
           @change=${(e: Event) => { const n = num((e.target as HTMLInputElement).value); if (n == null || Number.isNaN(n) || n > 1_000_000) return; void saveSetting(app, "diag_fee", n); }}> 원</span>
         ${feeBad ? html`<div class="daily-ferr" role="alert">0부터 1,000,000까지 숫자(원 단위)로 넣으세요. 이 값은 아직 저장하지 않았습니다.</div>` : nothing}
-        <div class="note">일별 보고에서 구분을 ‘진단’으로 고르면 금액 칸에 미리 들어갑니다(무료 진단이면 그 줄에서 0으로).</div></div>
+        ${qtip("일별 보고에서 구분을 ‘진단’으로 고르면 금액 칸에 미리 들어갑니다(무료 진단이면 그 줄에서 0으로).")}</div>
       <div class="fld"><span>비용 구분 목록</span>${methodsBox(app, st.expense_methods)}
-        <div class="note">맨 위 구분이 새 비용 줄에 먼저 들어갑니다. 이름을 바꾸거나 빼도 이미 넣은 비용 줄은 그대로입니다.</div></div>
+        ${qtip("맨 위 구분이 새 비용 줄에 먼저 들어갑니다. 이름을 바꾸거나 빼도 이미 넣은 비용 줄은 그대로입니다.")}</div>
       <div class="fld full"><span>유형 안내 글</span>
         <textarea class="ta" ${grow()} aria-label="유형 안내 글" maxlength="1000" placeholder="예: [정규] 정규 수업 · [특강] 문법특강·내신특강 · [별도] … · 진단은 유형을 고르지 않음"
           .value=${live(help)} @input=${(e: Event) => { keep("type_help")(e); app.redraw(); }}

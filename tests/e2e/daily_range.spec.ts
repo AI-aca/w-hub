@@ -134,7 +134,7 @@ test("주별: 세 덩어리(주 시작 전 · 이번 주 변화 · 주 끝) · �
   expect(await g.evaluate((el) => el.getBoundingClientRect().right), "묶음 이름 칸 오른쪽").toBeLessThan(390);
   await page.setViewportSize({ width: 1360, height: 860 });
   // ◀ 한 주: 그 주(03-02~03-08)에는 일요일 기록이 없어 일 열이 없다
-  await page.getByRole("button", { name: "앞 주" }).click();
+  await page.getByRole("button", { name: "지난주" }).click();
   await expect(page).toHaveURL(/d=2026-03-04/);
   await expect(page.getByTestId("daily-period")).toHaveText("이 주 03-02 (월) ~ 03-08 (일)");
   await expect(tbl(page, "요일별").locator("thead th")).toHaveCount(8);
@@ -164,7 +164,7 @@ test("월별: 세 덩어리(전월 말일 · 당월 변화 · 당월) · 숫자 
   await expect(days).toHaveCount(8);
   expect((await days.last().locator("td").allInnerTexts()).map((s) => s.trim())).toEqual(["계", "115", "4", "3", "116", "2", "1", "50,000"]);
   await paperSame(page, "#daily-month", "월별 보고", 1);
-  // 이 달 모든 줄: 전체 10 → 퇴원·휴원 3 → 줄을 누르면 그 날 일별 보고
+  // 이 달 모든 줄: 전체 10 → 퇴원·휴원 3 → 날짜 링크로 그 날 일별 보고(줄 누르기는 없앰 — 항목 117)
   const card = page.getByTestId("daily-month-rows");
   await expect(card.getByRole("tab", { name: "전체 10" })).toHaveAttribute("aria-selected", "true");
   await expect(card.locator("tbody tr")).toHaveCount(10);
@@ -173,7 +173,7 @@ test("월별: 세 덩어리(전월 말일 · 당월 변화 · 당월) · 숫자 
   await expect(card.locator("tbody")).toContainText("가상학생07");
   await expect(card.locator("tbody")).not.toContainText("가상학생02");
   await widthsCheck(page, "월별 보고", "month", shot, "[data-testid=daily-month-rows]");
-  await card.locator("tbody tr").filter({ hasText: "가상학생07" }).click();
+  await card.locator("tbody tr").filter({ hasText: "가상학생07" }).getByRole("link").click();
   await expect(page).toHaveURL(/\/daily\/day\?d=2026-03-20/);
   await expect(page.getByLabel("1번째 줄 학생", { exact: true })).toHaveValue("가상학생07");
 });
@@ -314,11 +314,11 @@ test("달 마감: 관리자 '이 달 마감' → 마감된 달 칩·안내, 입�
 
 test("달 넘김: 말일에서 ◀ 는 앞 달 말일 · 시작 기준값이 든 달은 전월 말일 없음 · 그 앞 달은 안내 · 이번 달은 ▶ 꺼짐", async ({ page }) => {
   await openAs(page, "dr-vw@test.kr", url("month", "2026-03-31"));
-  await page.getByRole("button", { name: "앞 달" }).click();
+  await page.getByRole("button", { name: "지난달" }).click();
   await expect(date(page)).toHaveValue("2026-02-28");
   await expect(page.getByText("전월 말일 학생수 없음(시작 기준값 2026-02-27)")).toBeVisible();
   await expect.poll(() => repCounts(page, "당월 학생수")).toEqual([100, 10, 5, 115]);
-  await page.getByRole("button", { name: "앞 달" }).click();
+  await page.getByRole("button", { name: "지난달" }).click();
   await expect(date(page)).toHaveValue("2026-01-28");
   await expect(page.getByText("이 달은 시작 기준값(2026-02-27)보다 앞이라 학생수가 없습니다. 그 뒤 날짜를 고르세요.")).toBeVisible();
   await page.getByRole("button", { name: "오늘" }).click();

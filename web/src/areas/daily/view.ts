@@ -91,7 +91,7 @@ async function goDay(app: App, day: string, scr: Scr, el?: HTMLInputElement): Pr
 }
 
 const NOT_YET: Record<Scr, string> = { day: "오늘보다 뒤 날에는 넣을 수 없습니다", week: "다음 주는 아직 오지 않았습니다", month: "다음 달은 아직 오지 않았습니다" };
-/** 조건 줄: ◀ 날짜(요일) ▶ 오늘 — 주별·월별은 옆에 보는 기간 */
+/** 조건 줄: [전날] 날짜(요일) [다음 날] [오늘] — 주별·월별은 [지난주]·[지난달] 꼴, 옆에 보는 기간. 단추는 글자(기호만 단추 금지 — 항목 117 짜임 글 22) */
 function cond(app: App, scr: Scr): TemplateResult {
   const day = D.day, today = D.data?.today ?? todayKst();
   const [pl, nl] = STEP_KO[scr];
@@ -100,10 +100,10 @@ function cond(app: App, scr: Scr): TemplateResult {
   const period = scr === "week" ? `${mdw(mon)} ~ ${mdw(addDays(mon, 6))}` : scr === "month" ? monthTitle(day) : "";
   // 날짜가 이 화면의 조건 전부 = 첫째 조건(lead): 좁은 화면에서도 접지 않는다(덧붙임 9-10)
   return condBar(app, { summary: "", lead: html`${cf(html`<span class="daily-date">
-    <button class="btn sm" aria-label=${pl} title=${pl} @click=${() => void goDay(app, shift(scr, day, -1), scr)}>◀</button>
+    <button class="btn sm" @click=${() => void goDay(app, shift(scr, day, -1), scr)}>${pl}</button>
     <input class="sel" type="date" aria-label="날짜" .value=${day} max=${today} @change=${(e: Event) => { const el = e.target as HTMLInputElement; void goDay(app, el.value, scr, el); }}>
     <span class="daily-wd" aria-hidden="true">(${ymd(day).slice(-2, -1)})</span>
-    <button class="btn sm" aria-label=${nl} title=${open ? nl : NOT_YET[scr]} ?disabled=${!open} @click=${() => void goDay(app, nextDay(scr, day, today), scr)}>▶</button>
+    <button class="btn sm" title=${open ? nothing : NOT_YET[scr]} ?disabled=${!open} @click=${() => void goDay(app, nextDay(scr, day, today), scr)}>${nl}</button>
     <button class="btn sm" ?disabled=${day === today} @click=${() => void goDay(app, today, scr)}>오늘</button>
     ${period ? html`<span class="daily-period" data-testid="daily-period">${scr === "week" ? "이 주" : "이 달"} ${period}</span>` : nothing}</span>`, "날짜")}` });
 }

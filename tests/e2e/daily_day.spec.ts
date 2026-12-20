@@ -241,7 +241,7 @@ test("진단 → 신규에서 유형을 안 고르면: 저장됨이 아니라 �
   await expect(date).toHaveValue("2026-03-06");
   await expect(page.getByTestId("daily-wait-other")).toContainText("03-05 (목)");
   await expect(page.locator(".savest.bad")).toHaveText("저장 안 됨");
-  await page.getByRole("button", { name: "앞 날" }).click();
+  await page.getByRole("button", { name: "전날" }).click();
   await expect(date).toHaveValue(WAIT);
   await expect(cell(page, 1, "구분")).toHaveValue("new");
   await expect(page.getByTestId("daily-wait")).toBeVisible();
@@ -405,7 +405,7 @@ test("끊겨 보관 중인 새 줄: 날짜를 옮기려 하면 묻고, 갔다 �
   await dlg(page, "저장 안 된 줄").getByRole("button", { name: "옮기기" }).click();
   await expect(page.getByLabel("날짜", { exact: true })).toHaveValue("2026-03-04");
   await expect(cell(page, 1, "학생")).toHaveCount(0);
-  await page.getByRole("button", { name: "앞 날" }).click();
+  await page.getByRole("button", { name: "전날" }).click();
   await expect(page.getByLabel("날짜", { exact: true })).toHaveValue(HOLD);
   await expect(cell(page, 1, "학생")).toHaveValue("가상끊김01");
   down = false;

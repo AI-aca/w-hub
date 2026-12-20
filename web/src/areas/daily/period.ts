@@ -59,4 +59,4 @@ export function closedWhy(day: string, closed: string[], admin = true): string {
   const later = closed.map(monthStart).filter((c) => c > m).sort();
   return later.length ? laterMsg(later, admin) : "";
 }
-export const STEP_KO: Record<Scr, [string, string]> = { day: ["앞 날", "다음 날"], week: ["앞 주", "다음 주"], month: ["앞 달", "다음 달"] };
+export const STEP_KO: Record<Scr, [string, string]> = { day: ["전날", "다음 날"], week: ["지난주", "다음 주"], month: ["지난달", "다음 달"] };
