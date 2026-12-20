@@ -51,15 +51,21 @@ export async function termMocks(tx: Tx, termId: number): Promise<TermMock[]> {
                    where m.term_id = ${termId} order by m.no`) as unknown as TermMock[];
 }
 
+/** 모의고사 회차 목록의 칸·점수·환산 비율(빼기 없음). 학기 회차(termMockData)와 11월 진단(학기에 잇지 않은 시험, areas/class/report_nov.ts)이 같이 쓴다 */
+export async function mocksLoad(tx: Tx, list: TermMock[]) {
+  return await Promise.all(list.map(async (m) => {
+    const [e] = await tx`select config from assess.assessments where id = ${m.assessment_id}`;
+    const sh = await loadSheet(tx, m.assessment_id);
+    return { m, ...mockParts(toCalc({ config: (e?.config ?? {}) as never }, sh), sh.takers.map((t) => t.student_id), m.id * 1000) };
+  }));
+}
+export type MockData = (Awaited<ReturnType<typeof mocksLoad>>[number] & { skip: Set<string> })[];
+
 /** 학기 모의고사 회차마다 칸·점수·환산 비율·빼기 학생을 읽는다 */
 export async function termMockData(tx: Tx, termId: number) {
   const list = await termMocks(tx, termId);
   const [loaded, skips] = await Promise.all([
-    Promise.all(list.map(async (m) => {
-      const [e] = await tx`select config from assess.assessments where id = ${m.assessment_id}`;
-      const sh = await loadSheet(tx, m.assessment_id);
-      return { m, ...mockParts(toCalc({ config: (e?.config ?? {}) as never }, sh), sh.takers.map((t) => t.student_id), m.id * 1000) };
-    })),
+    mocksLoad(tx, list),
     tx`select s.mock_id::int as mock_id, s.student_id::text as student_id from class.mock_skips s join class.term_mocks m on m.id = s.mock_id where m.term_id = ${termId}`,
   ]);
   const skip = new Map<number, Set<string>>();

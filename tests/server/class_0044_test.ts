@@ -178,6 +178,115 @@ Deno.test({ name: "리포트 실행 계획 · 발송 기록: 칸 하나씩 저�
   eq(x.plans, [], "넷 다 비면 줄 지움");
 }});
 
+/** 가상 모의고사 하나(수학 대수 100점 한 문항 · 과학 물리 120점 한 문항, 환산 1.2 · 2/3 → 종합 = 수학 × 1.2 + 과학 × 2/3). sc: [학생, 수학, 과학] */
+async function mockA(title: string, date: string, sc: [string, number, number][], cut?: [string, number, number]) {
+  const center = (await sql`select id::int as id from org.centers where workspace_id = 'weiz' order by id limit 1`)[0].id;
+  const [{ id: aid }] = await sql`insert into assess.assessments (workspace_id, kind, school_year, round, title, date, config)
+    values ('weiz', 'mock', 2095, ${(await sql`select count(*)::int + 1 as n from assess.assessments where school_year = 2095`)[0].n}, ${title}, ${date},
+            ${sql.json({ conv: { math: "1.2", sci: "2/3" }, areas: { math: ["대수"], sci: ["물리"] } })}) returning id::int as id`;
+  const sec: number[] = [];
+  for (const [k, key] of ["math", "sci"].entries()) sec.push((await sql`insert into assess.sections (assessment_id, key, name, sort) values (${aid}, ${key}, ${key === "math" ? "수학" : "과학"}, ${k}) returning id::int as id`)[0].id);
+  const im = (await sql`insert into assess.items (assessment_id, section_id, no, area, max, sort) values (${aid}, ${sec[0]}, '1', '대수', 100, 0) returning id::int as id`)[0].id;
+  const is = (await sql`insert into assess.items (assessment_id, section_id, no, area, max, sort) values (${aid}, ${sec[1]}, '1', '물리', 120, 1) returning id::int as id`)[0].id;
+  for (const [s, m, c] of sc) {
+    const [{ id: tid }] = await sql`insert into assess.attempts (assessment_id, center_id, student_id) values (${aid}, ${center}, ${s}) returning id::int as id`;
+    await sql`insert into assess.item_scores (attempt_id, item_id, score, updated_by) values (${tid}, ${im}, ${m}, ''), (${tid}, ${is}, ${c}, '')`;
+  }
+  if (cut) await sql`insert into assess.cutoffs (assessment_id, name, math, sci, sort) values (${aid}, ${cut[0]}, ${cut[1]}, ${cut[2]}, 0)`;
+  return aid as number;
+}
+const near = (a: number, b: number, m: string) => ok(Math.abs(a - b) < 1e-9, `${m}: ${a} ≠ ${b}`);
+
+Deno.test({ name: "리포트 기간: 이어지지 않는 기간(1·3회) · 11월 진단(학기에 잇지 않은 모의 — 반 평균은 본 학생만 · 한 회 빠지면 합계 '-' · 빠진 회 알림) 손 계산 · 저장 권한 · 값 검사", ...opts, fn: async () => {
+  for (const n of ["다", "라"]) {
+    const s = ok200(await W("owner", "studentSave", { name: `가상보고${n}` }));
+    ok200(await W("owner", "rosterAdd", { course_id: I.c, student_ids: [s.id] }));
+    ok200(await W("owner", "rosterSave", { course_id: I.c, student_id: s.id, field: "class_id", value: I.P }));
+    I[n] = s.id;
+  }
+  await sql`update class.enrollments set hope1 = '서울과학고' where course_id = ${I.c} and student_id = ${I.가}`;
+  // 학기 회차 1~4(가 · 다 · 라 — 다는 2회를 안 봄)
+  const tm: number[] = [];
+  const S4: [number, number][][] = [[[50, 60], [40, 30], [70, 90]], [[60, 60], [0, 0], [80, 60]], [[70, 90], [50, 30], [60, 60]], [[90, 120], [30, 30], [80, 90]]];
+  for (const [i, d] of ["2026-09-12", "2026-09-26", "2026-10-10", "2026-10-24"].entries()) {
+    const sc = ([I.가, I.다, I.라] as string[]).map((s, j) => [s, ...S4[i][j]] as [string, number, number]).filter((x) => !(i === 1 && x[0] === I.다));
+    const aid = await mockA(`가상 학기 모의 ${i + 1}회`, d, sc);
+    await sql`insert into class.term_mocks (term_id, no, assessment_id) values (${I.t}, ${i + 1}, ${aid})`;
+    tm.push(aid);
+  }
+  // 11월 진단 시험 둘(학기에 잇지 않음). 1차에만 커트라인 줄(서울 · 경기 · KSA = 수학 80 + 과학 50 = 130)
+  const n1 = await mockA("가상 11월 1차", "2026-11-07", [[I.가, 80, 90], [I.다, 50, 45], [I.라, 70, 120]], ["서울, 경기, KSA", 80, 50]);
+  const n2 = await mockA("가상 11월 2차", "2026-11-21", [[I.가, 90, 120], [I.라, 60, 90]]);
+  const comp = (m: number, s: number) => m * 1.2 + s * 2 / 3;
+
+  let v = ok200(await W("nv", "reportPeriods", { term_id: I.t }));
+  eq([v.saved, v.periods.map((p: J) => [p.no, p.name, p.rounds])], [false, [[1, "1차", [1, 2, 3]]]], "저장본 없음 = 3회씩(4회째는 아직 기간 없음)");
+  eq(v.choices.map((x: J) => x.title).filter((t: string) => t.startsWith("가상 11월")), ["가상 11월 2차", "가상 11월 1차"], "11월 후보 = 학기에 잇지 않은 모의(늦은 것 먼저)");
+  ok(!v.choices.some((x: J) => tm.includes(x.id)), "학기 회차는 후보가 아님");
+  const P = [{ no: 0, name: "11월 진단", ids: [n1, n2] }, { no: 1, name: "가을 1차", ids: [tm[0], tm[2]] }, { no: 2, name: "가을 2차", ids: [tm[3]] }];
+  eq((await W("ne", "reportPeriodSave", { term_id: I.t, from: [], periods: P })).status, 403, "editor 는 못 바꿈");
+  eq((await W("owner", "reportPeriodSave", { term_id: I.t, from: [], periods: [{ no: 0, name: "11월", ids: [tm[0]] }] })).status, 400, "11월에 학기 회차");
+  eq((await W("owner", "reportPeriodSave", { term_id: I.t, from: [], periods: [{ no: 1, name: "x", ids: [n1] }] })).status, 400, "n차에 학기 밖 시험");
+  eq((await W("owner", "reportPeriodSave", { term_id: I.t, from: [], periods: [{ no: 1, name: "x", ids: [tm[0]] }, { no: 2, name: "y", ids: [tm[0]] }] })).status, 400, "한 시험 두 기간");
+  eq((await W("owner", "reportPeriodSave", { term_id: I.t, from: [], periods: [{ no: 1, name: "", ids: [tm[0]] }] })).status, 400, "빈 이름");
+  eq((await W("owner", "reportPeriodSave", { term_id: I.t, from: [], periods: [{ no: 1, name: "x", ids: [] }] })).status, 400, "빈 기간");
+  v = ok200(await W("owner", "reportPeriodSave", { term_id: I.t, from: [], periods: P }));
+  eq([v.saved, v.periods.map((p: J) => [p.no, p.name, p.rounds, p.ver])], [true, [[0, "11월 진단", [], 1], [1, "가을 1차", [1, 3], 1], [2, "가을 2차", [4], 1]]]);
+  eq(ok200(await W("owner", "reportPeriodSave", { term_id: I.t, from: [], periods: P })).conflict, true, "낡은 from 은 충돌");
+
+  // 다) 이어지지 않는 기간: 가을 1차 = 1 · 3회
+  const r1 = ok200(await W("nv", "reportData", { term_id: I.t, class_id: I.P, k: 1 }));
+  eq([r1.k, r1.wins.map((x: J) => x.k), r1.periods.length], [1, [1, 2], 3]);
+  const g = r1.reports.find((x: J) => x.student_id === I.가);
+  const c1 = (i: number) => [0, 1, 2].map((j) => comp(...S4[i][j])), avg = (a: number[]) => a.reduce((p, q) => p + q, 0) / a.length;
+  near(g.kpi[0].v, avg([comp(...S4[0][0]), comp(...S4[2][0])]), "가: 1 · 3회 평균");
+  near(g.kpi[0].c, avg([avg(c1(0)), avg(c1(2))]), "반 평균: 1 · 3회 반 평균의 평균");
+  eq(g.mock.map((m: J) => m.round), [1, 3], "성적표는 1 · 3회만");
+  ok(g.summary.auto.includes("리포트 가을 1차 기간(모의고사 1·3회차)"), g.summary.auto);
+  ok(g.chartNote.startsWith("1·3회 모의고사 환산 총점은 "), g.chartNote);
+  const r2 = ok200(await W("nv", "reportData", { term_id: I.t, class_id: I.P, k: 2 }));
+  eq(r2.reports.find((x: J) => x.student_id === I.가).mock.map((m: J) => m.round), [4]);
+
+  // 11월 진단(k 0)
+  const nv = ok200(await W("nv", "reportData", { term_id: I.t, class_id: I.P, k: 0 }));
+  eq([nv.nov, nv.k, nv.names, nv.title, nv.noCut], [true, 0, { 1: "11월 1차", 2: "11월 2차" }, "11월 1·2차", false]);
+  const C1 = [comp(80, 90), comp(50, 45), comp(70, 120)], C2 = [comp(90, 120), comp(60, 90)];
+  near(nv.st.round[1].comp, avg(C1), "1차 반 평균 = 본 세 명");
+  near(nv.st.round[2].comp, avg(C2), "2차 반 평균 = 본 두 명(다는 빠짐)");
+  const ga = nv.reports.find((x: J) => x.student_id === I.가), da = nv.reports.find((x: J) => x.student_id === I.다);
+  near(ga.kpi[0].v, avg([C1[0], C2[0]]), "가 평균");
+  near(ga.kpi[0].c, avg([avg(C1), avg(C2)]), "가 반 평균");
+  near(ga.kpi[3].v, C1[0] + C2[0], "가 합계");
+  near(ga.kpi[3].c, avg(C1) + avg(C2), "합계 반 평균 = 회 반 평균의 합");
+  eq([ga.kpi[3].l, ga.miss, ga.missNote], ["1·2차 합계 (400)", [], ""]);
+  near(ga.kpi[1].v, (80 + 90) / 2, "가 수학(100)");
+  near(ga.kpi[2].v, (90 / 120 * 100 + 100) / 2, "가 과학(100 환산)");
+  eq([da.kpi[3].v, da.miss], [null, ["11월 2차"]], "다: 한 회 빠지면 합계 '-'");
+  near(da.kpi[0].v, C1[1], "다: 본 회만 평균");
+  near(da.kpi[0].c, avg(C1), "다: 본 회의 반 평균만");
+  ok(da.missNote.includes("11월 2차"), da.missNote);
+  const sg = ga.adm[0];
+  eq([sg.gname, sg.cut, sg.pv], ["서울과학고", 130, "안전"], "커트라인은 1차 줄만(2차는 없음)");
+  near(sg.stu, C1[0], "안전선 비교는 커트라인 있는 회만");
+  eq(ga.mock.map((m: J) => [m.round, m.date]), [[1, "11/7"], [2, "11/21"]]);
+  eq(ga.grp.map((x: J) => [x.name, x.cut, x.pv, x.hope]), [["서울, 경기, KSA", 130, "안전", [1]]], "지원 가능 표 = 커트라인 줄(그룹) 하나씩 · 1지망이 든 줄");
+  near(ga.grp[0].stu, C1[0], "그룹 학생 평균 = 그 줄이 있는 회만");
+  eq(ga.rec, { gname: "서울, 경기, KSA", pv: "안전" });
+  ok(ga.summary.auto.startsWith("가상보고가 학생은 새학기 전 11월 1·2차 모의고사에서 모의고사 종합 평균 "), ga.summary.auto);
+  ok(ga.good.some((t: string) => t.includes("11월 1차") && t.includes("11월 2차")), "흐름 글은 회차 이름으로");
+  eq(nv.students.map((s: J) => s.has), [true, true, true]);
+
+  // 11월 총평 저장(k 0) · 기간을 바꿔도 손으로 고친 총평은 그대로
+  ok200(await W("ne", "reportTextSave", { term_id: I.t, student_id: I.가, k: 0, body: "가상 11월 총평" }));
+  v = ok200(await W("owner", "reportPeriodSave", { term_id: I.t, from: v.periods.map((p: J) => ({ no: p.no, ver: p.ver })), periods: [P[0], { no: 1, name: "가을 1차", ids: [tm[0], tm[1], tm[2]] }] }));
+  eq(v.periods.map((p: J) => [p.no, p.rounds, p.ver]), [[0, [], 1], [1, [1, 2, 3], 2]], "바꾼 줄만 ver +1 · 지운 기간 2");
+  eq(ok200(await W("nv", "reportData", { term_id: I.t, class_id: I.P, k: 0 })).reports.find((x: J) => x.student_id === I.가).summary, { text: "가상 11월 총평", auto: ga.summary.auto, saved: true });
+  // 빈 목록 = 3회씩으로 돌아감
+  v = ok200(await W("owner", "reportPeriodSave", { term_id: I.t, from: v.periods.map((p: J) => ({ no: p.no, ver: p.ver })), periods: [] }));
+  eq(v.saved, false);
+  I.periodP = P;
+}});
+
 Deno.test({ name: "동시 저장: 같은 열쇠 쓰기 둘은 한 줄 · 고치기와 확인 · 확인 둘은 한 번 · 같은 ver 상태 둘은 하나만(진 쪽 답글도 되돌림)", ...opts, fn: async () => {
   // 되풀이 6회: 행 잠금(for update) · 다시 보내기 열쇠로 막는 경합이라, 홀수 회는 출발 차례를 바꿔(flip) 양쪽 차례를 다 본다
   const base = { course_id: I.c, on_date: today, kind: "수업 운영", level: "normal", class_id: I.Q };
@@ -242,6 +351,17 @@ Deno.test({ name: "동시 저장: 같은 열쇠 쓰기 둘은 한 줄 · 고치�
     check: async (rs: J[]) => {
       eq(rs.filter((r) => r.json.conflict === true).length, 1, "하나는 충돌");
       eq((await sql`select count(*)::int as n from class.report_plans where term_id = ${I.t} and student_id = ${I.나}`)[0].n, 1, "줄은 하나");
+    } });
+  // 리포트 기간: 같은 앞 상태(from)로 둘이 다른 기간을 저장하면 하나만 들어가고 다른 하나는 충돌
+  await race(["reportPeriodSave"], { rounds: 6, ok: 2,
+    setup: () => sql`delete from class.report_periods where term_id = ${I.t}`,
+    calls: [() => W("owner", "reportPeriodSave", { term_id: I.t, from: [], periods: [I.periodP[1]] }),
+      () => W("owner", "reportPeriodSave", { term_id: I.t, from: [], periods: [I.periodP[0], I.periodP[2]] })],
+    check: async (rs: J[]) => {
+      eq(rs.filter((r) => r.json.conflict === true).length, 1, "하나는 충돌");
+      const n = (await sql`select count(*)::int as n from class.report_periods where term_id = ${I.t}`)[0].n;
+      ok(n === 1 || n === 2, String(n));
+      eq(n, rs.find((r) => !r.json.conflict)!.json.periods.length, "이긴 쪽 기간만");
     } });
 }});
 

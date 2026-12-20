@@ -50,7 +50,9 @@ const oldHome = (j: J): unknown => {
 };
 /** reportData: 자동 총평 글의 낱말만 바꿈(둘러보기 D2 — '1차 기간(… 1~3회)' → '리포트 1차 기간(… 1~3회차)', '종합 2회 → 3회' → '2회차 → 3회차').
  *  옛 낱말로 되돌려 비교한다 — 계산·나머지 글은 그대로인지 지킨다 */
-const oldWords = (j: J): unknown => JSON.parse(JSON.stringify(j).replace(/리포트 (\d+)차 기간\(([^()]*?)~(\d+)회차\)/g, "$1차 기간($2~$3회)").replace(/(종합|→) (\d+)회차 /g, "$1 $2회 "));
+/** 리포트 기간(0044)이 더한 칸 periods · saved 는 빼고 비교(더하기만 했는지) */
+const oldWords = (j0: J): unknown => { const { periods: _p, saved: _s, ...j } = j0; return oldWords0(j); };
+const oldWords0 = (j: J): unknown => JSON.parse(JSON.stringify(j).replace(/리포트 (\d+)차 기간\(([^()]*?)~(\d+)회차\)/g, "$1차 기간($2~$3회)").replace(/(종합|→) (\d+)회차 /g, "$1 $2회 "));
 /** weeklyBackup: 시트마다 더한 머리 줄 수(head — 화면 xlsx.ts 가 굵게 · 틀 고정, 항목 117 출력물 둘째 차례)만 빼고 나머지는 그대로 비교 */
 const noHead = (j: J): unknown => ({ ...j, sheets: (j.sheets as J[]).map((s) => Object.fromEntries(Object.entries(s).filter(([k]) => k !== "head"))) });
 const WRITE = Deno.env.get("CLASS_GOLDEN") === "write";
@@ -154,6 +156,27 @@ Deno.test({ name: "계산 고정: 지금 화면이 쓰는 조회의 응답이 �
   eq(Object.keys(got).sort(), Object.keys(want).sort(), "고정한 조회 목록이 같음");
   const diff = Object.keys(want).filter((k) => want[k] !== got[k]);
   eq(diff, [], `응답이 달라진 조회: ${diff.join(", ")}`);
+}});
+
+Deno.test({ name: "리포트 기간(0044): 3회씩과 같은 기간을 저장해도 리포트 · 집중관리 응답이 고치기 전과 같음 · 저장본을 지우면 처음으로", ...opts, fn: async () => {
+  if (WRITE) return;
+  const want = JSON.parse(await Deno.readTextFile(GOLD)) as Record<string, string>;
+  const pick = calls().filter(([n]) => n.startsWith("reportData") || n.startsWith("focusData"));
+  for (const t of w.terms) {
+    const v = (await W("owner", "reportPeriods", { term_id: t })).json;
+    eq([v.saved, v.periods.every((p: J) => p.rounds.length === 3)], [false, true], "저장본 없음 = 3회씩");
+    if (!v.periods.length) continue; // 회차가 3회 미만인 학기(Q)는 기간이 없음
+    const r = await W("owner", "reportPeriodSave", { term_id: t, from: [], periods: v.periods.map((p: J) => ({ no: p.no, name: p.name, ids: p.ids })) });
+    eq([r.status, r.json.saved], [200, true], JSON.stringify(r.json).slice(0, 200));
+  }
+  const diff: string[] = [];
+  for (const [name, who, action, body, pick1] of pick) {
+    const r = await W(who, action, body);
+    eq(r.status, 200, name);
+    if (await sha(pick1 ? pick1(r.json) : r.json) !== want[name]) diff.push(name);
+  }
+  eq(diff, [], `3회씩과 같은 기간 저장 뒤 달라진 조회: ${diff.join(", ")}`);
+  await sql`delete from class.report_periods`;
 }});
 
 Deno.test({ name: "속도: classTerm · weeklyStatus · alertsTerm · homeData(원장·담당 강사) — 5번 재어 가운데 값", ...opts, fn: async () => {

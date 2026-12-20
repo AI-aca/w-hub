@@ -6,7 +6,8 @@ import { defineAction } from "../../lib/registry.ts";
 import { termOf } from "../../lib/scope.ts";
 import { fail, numIn, numMsg, numOpt, numVal, str, uuidIn } from "../../lib/util.ts";
 import { type Adm, GROUPS, isSchool, recommend, SCHOOL_NAMES, SCHOOLS, schoolOf } from "../../lib/weekly_admit.ts";
-import { windowsOf } from "../../lib/weekly_focus.ts";
+import { termPeriods } from "../../lib/report_periods.ts";
+import { novData } from "../class/report_more.ts";
 import { actionPlan, chartNote, fuSummary, hwLetter, mockTable, pctOf, strengths, summaryText, sumPct } from "../../lib/weekly_report.ts";
 import { mean } from "../../lib/weekly_eval.ts";
 import { cutOf, evalData, examWorld, termPre } from "./dashboard.ts";
@@ -20,6 +21,14 @@ const hopeIn = (v: unknown, what: string): string => {
   if (s && !isSchool(s)) fail(`${what}: 목록에 있는 학교를 고르세요.`);
   return s;
 };
+
+/** 그 반 · 과목 담당 선생님 이름(시간표 칸, 처음 맡은 차례) */
+async function tchOf(tx: Tx, termId: number, classId: number) {
+  const names = await tx`select c.subject_id::int as subject_id, f.name from class.session_cells c join class.sessions s on s.id = c.session_id
+                         join org.staff f on f.id = c.staff_id where s.term_id = ${termId} and s.kind = 'class' and c.class_id = ${classId} and c.subject_id is not null
+                         group by c.subject_id, f.name order by c.subject_id, min(s.on_date::text || s.start_t)`;
+  return (sub: number) => names.filter((x) => x.subject_id === sub).map((x) => x.name as string).join(" · ") || "담당";
+}
 
 /** 옛 실전특강 커트라인 표(class.cutlines — 회차 → 옛 4묶음 → 값). cutSave 응답에만 쓴다(셈은 읽지 않음) */
 async function oldCut(tx: Tx, termId: number) {
@@ -39,30 +48,38 @@ export default [
       const classId = numMsg(body.class_id, "반을 골라 주세요."); // 반 번호 없이 부르면 DB 오류(500) 대신 쉬운 말(400) — evalClass 와 같음
       const kIn = numOpt(body.k, "차수", 0); // 없거나 0 이면 첫 차수(전과 같음). 참·거짓·배열·글자는 400(차수 없어도 먼저 검사)
       const P = await termPre(tx, t), W = P.world;
-      const wins = windowsOf(W.rounds, term?.ends_on ?? null);
+      // 리포트 기간(0044): 저장본이 없으면 3회씩(windowsOf · 3k-2~3k — 바꾸기 전과 같은 값), 있으면 그 기간의 회차
+      const TP = await termPeriods(tx, t.id, W.rounds, term?.ends_on ?? null), wins = TP.wins;
+      const periods = TP.list.map((p) => ({ no: p.no, name: p.name, ids: p.ids, rounds: p.rounds, ver: p.ver }));
       const kwins = wins.filter((w) => w.k >= 1);
-      if (!kwins.length) return { ok: true, wins: [], k: 0, win: null, students: [], reports: [], mockCount: W.rounds.length };
+      const nov = TP.list.find((p) => p.no === 0);
+      if (nov && (body.k === 0 || body.k === "0")) {
+        // 11월 진단(기간 0): 학기 평가와 따로 — report_nov.ts
+        const tch = await tchOf(tx, t.id, classId);
+        const saved0 = new Map((await tx`select student_id, body from class.reports where term_id = ${t.id} and k = 0`).map((x) => [x.student_id as string, x.body as string]));
+        const N = await novData(tx, ws, t, classId, nov.ids, tch, saved0);
+        return { ok: true, nov: true, wins: kwins, k: 0, win: null, periods, saved: TP.saved, mockCount: W.rounds.length, ...N };
+      }
+      if (!kwins.length) return { ok: true, wins: [], k: 0, win: null, students: [], reports: [], mockCount: W.rounds.length, periods, saved: TP.saved };
       const w = kwins.find((x) => x.k === kIn) ?? kwins[0];
-      const k = w.k, a = 3 * k - 2, b = 3 * k;
+      const k = w.k, R = TP.roundsOf(k), a = Math.min(...R), b = Math.max(...R);
+      const RR = TP.saved ? R : undefined, pname = TP.saved ? TP.list.find((p) => p.no === k)?.name : undefined;
       const d = await evalData(tx, t.id, t.course_id, classId, { upto: w.upto, pre: P });
       const follows = await followsOf(tx, t.id) as unknown as { student_id: string; on_date: string; kind: string }[];
       const saved = new Map((await tx`select student_id, body from class.reports where term_id = ${t.id} and k = ${k}`).map((x) => [x.student_id as string, x.body as string]));
-      const names = await tx`select c.subject_id::int as subject_id, f.name from class.session_cells c join class.sessions s on s.id = c.session_id
-                             join org.staff f on f.id = c.staff_id where s.term_id = ${t.id} and s.kind = 'class' and c.class_id = ${classId} and c.subject_id is not null
-                             group by c.subject_id, f.name order by c.subject_id, min(s.on_date::text || s.start_t)`;
-      const tch = (sub: number) => names.filter((x) => x.subject_id === sub).map((x) => x.name as string).join(" · ") || "담당";
+      const tch = await tchOf(tx, t.id, classId);
       const dateOf = (m: number) => W.rounds.find((y) => y.round === m)?.label ?? "";
       const st = d.st;
       const reports: Record<string, unknown>[] = [];
       for (const r of d.rows) {
         if (!r.trend.some((x) => x.round === b)) continue;
-        const rs = r.trend.filter((x) => x.round >= a && x.round <= b);
+        const rs = r.trend.filter((x) => R.includes(x.round));
         const part = rs.filter((x) => x.part).map((x) => x.round); // 이 기간의 '일부 과목' 회차(검수 M-2)
         const pm = (f: "comp" | "math" | "sci") => mean(rs.map((x) => x[f]).filter((v): v is number => v != null));
         const pc = (f: "comp" | "math" | "sci") => mean(rs.map((x) => st.round[x.round] && st.round[x.round][f]).filter((v): v is number => v != null));
         const g1 = schoolOf(r.hope1), h1: Adm | null = g1 != null ? r.adm[g1] : null, rec = recommend(r.adm);
         const sw = strengths(r, st, d.subjects);
-        const auto = summaryText(r, st, r.adm, k, d.subjects, r.hope1);
+        const auto = summaryText(r, st, r.adm, k, d.subjects, r.hope1, RR, pname);
         const rounds: number[] = [];
         for (let m = 1; m <= b; m++) if (st.round[m] || r.trend.some((x) => x.round === m)) rounds.push(m);
         reports.push({
@@ -77,9 +94,9 @@ export default [
             avg: rounds.filter((m) => st.round[m]).map((m) => ({ round: m, comp: st.round[m].comp })),
             cut: g1 != null ? rounds.filter((m) => d.cut[m] && d.cut[m][g1] != null).map((m) => ({ round: m, value: d.cut[m][g1] as number })) : [],
           },
-          chartNote: chartNote(r, st, k, h1, r.hope1),
+          chartNote: chartNote(r, st, k, h1, r.hope1, RR),
           good: sw.good.map((x) => x.t), bad: sw.bad.map((x) => x.t),
-          mock: mockTable(r, a, b, W.partSubjects, W.statsOf, dateOf),
+          mock: mockTable(r, a, b, W.partSubjects, W.statsOf, dateOf, RR),
           adm: r.adm, rec: rec ? { gname: rec.gname, pv: rec.pv } : null, hopeG: [schoolOf(r.hope1), schoolOf(r.hope2)],
           bars: d.subjects.filter((s) => r.sub[s.id] != null).map((s) => ({ name: s.name, v: r.sub[s.id], avg: st.sub[s.id] ?? null })),
           habit: {
@@ -92,7 +109,7 @@ export default [
       }
       return {
         ok: true, wins: kwins, k, win: w, students: d.rows.map((r) => ({ student_id: r.student_id, name: r.name, has: reports.some((x) => x.student_id === r.student_id) })),
-        reports, cut: d.cut, groups: SCHOOL_NAMES, schools: SCHOOLS, mockCount: W.rounds.length,
+        reports, cut: d.cut, groups: SCHOOL_NAMES, schools: SCHOOLS, mockCount: W.rounds.length, periods, saved: TP.saved,
       };
     },
   }),
@@ -104,8 +121,8 @@ export default [
     //   from 을 보내는 길에서는 담당 강사(편집까지 + 강사 연결)가 맡은 반 학생만 고친다(403 not_mine). from 이 없으면 전과 같다.
     run: async ({ tx, ws, body, me, access }) => {
       const t = await termOf(tx, ws, body.term_id);
-      const sid = uuidIn(body.student_id, "학생"), k = numIn(body.k, "차수");
-      if (!Number.isInteger(k) || k < 1 || k > 9) fail("차수가 올바르지 않습니다.");
+      const sid = uuidIn(body.student_id, "학생"), k = numIn(body.k, "차수", 0);
+      if (!Number.isInteger(k) || k < 0 || k > 9) fail("차수가 올바르지 않습니다."); // 0 = 11월 진단(0044)
       const [en] = await tx`select class_id::int as class_id from class.enrollments where course_id = ${t.course_id} and student_id = ${sid}`;
       if (!en) fail("이 과정의 학생이 아닙니다.");
       const cell = "from" in body;

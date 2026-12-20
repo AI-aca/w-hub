@@ -19,7 +19,7 @@ create table if not exists class.report_periods (
   term_id    bigint not null references class.terms(id) on delete cascade,
   no         int    not null check (no between 0 and 9),
   name       text   not null check (length(name) between 1 and 30),
-  mock_ids   bigint[] not null default '{}',
+  mock_ids   bigint[] not null default '{}', -- 고른 모의고사 시험 번호(assess.assessments.id). 1~9 = 이 학기에 이은 시험(class.term_mocks), 0 = 학기에 잇지 않은 시험(11월 진단)
   ver        int    not null default 1,
   updated_at timestamptz not null default now(),
   updated_by text   not null default '',

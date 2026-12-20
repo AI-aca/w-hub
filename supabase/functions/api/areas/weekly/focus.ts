@@ -9,7 +9,8 @@ import { refsOf, termOf, ymdDate } from "../../lib/scope.ts";
 import { fail, numIn, numOpt, str, uuidIn } from "../../lib/util.ts";
 import { type ACell, type AFollow, type ARec, type AReview, computeAlerts } from "../../lib/weekly_alerts.ts";
 import { type Session, weeksOf } from "../../lib/weekly_eval.ts";
-import { cause, inWin, windowsOf } from "../../lib/weekly_focus.ts";
+import { cause, inWin } from "../../lib/weekly_focus.ts";
+import { termPeriods } from "../../lib/report_periods.ts";
 import { evalData, evalOf, termPre, type TermPre } from "./dashboard.ts";
 import { kstToday as todayKST } from "../../lib/week_score.ts";
 
@@ -30,12 +31,13 @@ export async function assignOf(tx: Tx, termId: number) {
 export async function focusWin(tx: Tx, termId: number, k: unknown, pre?: TermPre) {
   const [term] = await tx`select ends_on::text as ends_on from class.terms where id = ${termId}`;
   const rounds = pre ? pre.world.rounds
-    : (await tx`select m.no::int as round, coalesce(coalesce(a.date, m.on_date)::text, '') as date,
+    : (await tx`select m.no::int as round, coalesce(coalesce(a.date, m.on_date)::text, '') as date, m.assessment_id::int as assessment_id,
                        exists (select 1 from assess.attempts t join assess.item_scores sc on sc.attempt_id = t.id
                                where t.assessment_id = a.id and t.student_id is not null and sc.score is not null) as has
                 from class.term_mocks m join assess.assessments a on a.id = m.assessment_id and a.kind = 'mock' and a.status = 'active'
-                where m.term_id = ${termId} order by m.no`) as unknown as { round: number; date: string; has: boolean }[];
-  const wins = windowsOf(rounds, term?.ends_on ?? null);
+                where m.term_id = ${termId} order by m.no`) as unknown as { round: number; date: string; has: boolean; assessment_id: number }[];
+  // 리포트 기간 설정이 있으면 그 기간대로(11월 진단은 빼고), 없으면 3회씩 — windowsOf 그대로(lib/report_periods.ts)
+  const { wins } = await termPeriods(tx, termId, rounds, term?.ends_on ?? null);
   const used = new Set(rounds.filter((x) => x.has).map((x) => x.date));
   let w = wins.find((x) => x.k === Number(k));
   if (!w) w = [...wins].reverse().find((x) => used.has(x.upto)) ?? wins[0];

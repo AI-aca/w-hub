@@ -118,7 +118,7 @@ export default [
       const t = await termOf(tx, ws, body.term_id);
       const sid = uuidIn(body.student_id, "학생");
       const kind = body.kind === "report" ? "report" : body.kind === "letter" ? "letter" : fail("리포트 · 안내장 가운데 고르세요.");
-      const k = kind === "letter" ? 0 : numIn(body.k, "리포트 기간");
+      const k = kind === "letter" ? 0 : numIn(body.k, "리포트 기간", 0);
       if (k < 0 || k > 9) fail("리포트 기간은 0~9 입니다.");
       const [e] = await tx`select 1 from class.enrollments where course_id = ${t.course_id} and student_id = ${sid}`;
       if (!e) fail("이 과정의 학생이 아닙니다.");

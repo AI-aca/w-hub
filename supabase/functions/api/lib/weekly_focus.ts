@@ -25,6 +25,32 @@ export function windowsOf(rounds: { round: number; date: string }[], termEnd: st
 }
 export const inWin = (d: string, w: Win) => d >= w.from && d < w.to;
 
+/** 회차 목록 글: 이어지면 'a~b', 아니면 'a·b·c' */
+export const roundsLabel = (R: number[]): string => {
+  if (!R.length) return "";
+  const s = [...R].sort((a, b) => a - b);
+  return s.every((v, i) => i === 0 || v === s[i - 1] + 1) && s.length > 1 ? `${s[0]}~${s[s.length - 1]}` : s.join("·");
+};
+
+/** 리포트 기간 하나(0044 class.report_periods). no 0 = 11월 진단(학기에 잇지 않은 모의 — rounds 없음), 1~9 = n차.
+ *  ids = 고른 모의고사 시험 번호(assess.assessments.id), rounds = 그중 이 학기에 이은 시험의 회차 번호(차례대로) */
+export interface Period { no: number; name: string; ids: number[]; rounds: number[]; ver: number }
+
+/** 저장된 기간으로 만든 기간 목록(windowsOf 와 같은 꼴). k = 기간 번호(1~9), upto = 그 기간 마지막 회차 날,
+ *  조치 셈 기간 = upto ~ 다음 기간의 upto 전(마지막은 학기 끝까지). 11월 진단(no 0)과 회차가 없는 기간은 넣지 않는다(총괄 승인 12-21).
+ *  기간 줄이 하나도 없으면 이 함수를 쓰지 않고 windowsOf(3회씩) 그대로 — 바꾸기 전과 같은 값 */
+export function windowsFrom(ps: Period[], rounds: { round: number; date: string }[], termEnd: string | null): Win[] {
+  const dateOf = (n: number) => rounds.find((x) => x.round === n)?.date ?? "";
+  const L = ps.filter((p) => p.no >= 1 && p.rounds.length).sort((a, b) => a.no - b.no);
+  const end = termEnd ?? "9999-12-30", out: Win[] = [];
+  L.forEach((p, i) => {
+    const a = dateOf(Math.max(...p.rounds)), nx = L[i + 1], b = nx ? dateOf(Math.max(...nx.rounds)) : "";
+    out.push({ k: p.no, upto: a, from: a, to: b || addD(end, 1), label: `${md(a)} ~ ${b ? md(b) : termEnd ? md(termEnd) : "학기 끝"}` });
+  });
+  if (!out.length) out.push({ k: 0, upto: end, from: "0000-01-01", to: addD(end, 1), label: "지금까지" });
+  return out;
+}
+
 const f1 = (v: number | null) => v == null ? "-" : v.toFixed(1);
 /** 과목 종합이 낮은 까닭: 모의·테스트·과제 중 가장 낮은 것, 노트 미흡, 태도 지적 */
 export function cause(c: Comp | undefined): string {
