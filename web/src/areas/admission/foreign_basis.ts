@@ -106,7 +106,7 @@ export function foPart(app: App, id: string): StuPart {
     ${B.err ? html`<div class="card"><div class="empty" role="alert">${B.err}<div style="margin-top:12px"><button class="btn pri" @click=${() => { B.err = ""; void load(app, id, B.pick); app.redraw(); }}>다시 시도</button></div></div></div>`
       : !B.data ? html`<div class="loading" role="status" aria-live="polite">${label(s)} · 생기부 진단 불러오는 중…</div>` : html`
       <div class="card" style="margin-bottom:12px" aria-label="지금 점수"><div class="cb">
-        <h2 style="margin:0;font-size:14px">${cur ? html`생기부 점수 <b>${noPic(B.data.list.find((x) => x.id === cur.id)?.text ?? String(cur.total))}</b>${cur.alert ? html` ${ALERT}` : nothing}` : "아직 점수 기록이 없습니다"}
+        <h2 style="margin:0;font-size:14px">${cur ? html`생기부 점수 <b>${noPic(B.data.list.find((x) => x.id === cur.id)?.text ?? String(cur.total))}</b>${B.data.list.find((x) => x.id === cur.id)?.alert ? html` ${ALERT}` : nothing}` : "아직 점수 기록이 없습니다"}
           <span class="note" style="font-weight:400"> · 160점 만점 · 3학년 1학기까지${cur ? html` · ${dt(ymdhm(cur.created_at))} 기록` : nothing}</span></h2></div></div>
       ${cur?.missing_terms ? missingNote() : nothing}
       ${foRecordCard(app, id)}
