@@ -185,7 +185,7 @@ export function summaryMain(app: App): TemplateResult {
   const slots = S.term!.slots.filter((x) => TV.wd < 0 || x.weekday === TV.wd);
   const wdSel = wds.length > 1 ? cf(html`<select class="sel" aria-label="요일" @change=${(e: Event) => { TV.wd = Number((e.target as HTMLSelectElement).value); app.redraw(); }}>
     <option value="-1" ?selected=${TV.wd < 0}>모든 요일</option>${wds.map((w) => html`<option value=${String(w)} ?selected=${TV.wd === w}>${WD[w]}요일</option>`)}</select>`) : undefined;
-  const cond = classCond(app, { summary: TV.wd < 0 ? "모든 요일" : `${WD[TV.wd]}요일`, lead: viewTabs(app, "timetable", "summary"), first: wdSel });
+  const cond = classCond(app, { summary: TV.wd < 0 ? "모든 요일" : `${WD[TV.wd]}요일`, lead: viewTabs(app, "timetable", "summary"), body: wdSel });
   return html`${head({ cond, title: "시간표", save: saveView(app, "timetable"),
     primary: ed ? html`<button class="btn pri" @click=${() => editSlot(app, null)}>+ 시간대 추가</button>` : undefined,
     actions: html`${ed ? batchBtn(app) : nothing}${logBtn(app)}` })}
@@ -268,11 +268,11 @@ export function detailMain(app: App): TemplateResult {
   const clsSel = cf(html`<select class="sel" aria-label="반" @change=${(e: Event) => { TV.cls = Number((e.target as HTMLSelectElement).value); app.redraw(); }}>
     <option value="0" ?selected=${!TV.cls}>모든 반</option>${all.map((c) => html`<option value=${String(c.id)} ?selected=${TV.cls === c.id}>${c.name}</option>`)}</select>`);
   const past = cf(html`<label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${hidePast} @change=${(e: Event) => { hidePast = (e.target as HTMLInputElement).checked; app.redraw(); }}>지난 회차 숨기기</label>`);
-  const cond = classCond(app, { summary: [TV.cls ? className(TV.cls) : "모든 반", hidePast ? "지난 회차 숨김" : ""].filter(Boolean).join(" · "), lead: viewTabs(app, "timetable", "detail"), first: clsSel, body: past });
+  const cond = classCond(app, { summary: [TV.cls ? className(TV.cls) : "모든 반", hidePast ? "지난 회차 숨김" : ""].filter(Boolean).join(" · "), lead: viewTabs(app, "timetable", "detail"), body: html`${clsSel}${past}` });
   return html`${head({ cond, title: "시간표", save: saveView(app, "timetable"),
     primary: ed ? html`<button class="btn pri" @click=${() => editSession(app, null, "class")}>+ 회차 추가</button>` : undefined,
     actions: html`${ed ? html`${batchBtn(app)}<button class="btn" @click=${() => editSession(app, null, "holiday")}>+ 휴강 추가</button>` : nothing}${logBtn(app)}` })}
-  <div class="content">${batchWhy(app, "detail")}${TV.cls ? orderLine(TV.cls) : nothing}${rows.length ? html`<div class="gridwrap tbox"><table class="g tt">
+  <div class="content">${batchWhy(app, "detail")}${TV.cls ? orderLine(TV.cls) : nothing}${rows.length ? html`<div class="gridwrap tbox"><table class="g tt" style="width:100%">
     <thead><tr><th class="fx" style="left:0;min-width:70px">주차</th><th style="min-width:110px">날짜</th><th>시간</th>${cls.map((c) => html`<th style="min-width:130px">${c.name}</th>`)}<th>구분</th></tr></thead>
     <tbody>${rows.map((s) => {
       const day = html`<span class="nw">${dlabel(s.on_date)}</span>`;
@@ -313,7 +313,7 @@ export function teacherMain(app: App, want?: string): TemplateResult {
   const sid = want && ids.includes(want) ? want : mine && ids.includes(mine) ? mine : ids[0] ?? "";
   const sel = ids.length ? cf(html`<select class="sel" aria-label="강사" @change=${(e: Event) => { location.hash = href(app.ws, "class", String(S.termId), "byteacher", (e.target as HTMLSelectElement).value); }}>
     ${ids.map((i) => html`<option value=${i} ?selected=${i === sid}>${staffName(i)}${i === mine ? " (나)" : ""}</option>`)}</select>`) : undefined;
-  const cond = classCond(app, { summary: sid ? staffName(sid) : "강사 없음", lead: viewTabs(app, "timetable", "byteacher"), first: sel });
+  const cond = classCond(app, { summary: sid ? staffName(sid) : "강사 없음", lead: viewTabs(app, "timetable", "byteacher"), body: sel });
   const hd = head({ cond, title: "시간표" });
   if (!sid) return html`${hd}<div class="content"><div class="card"><div class="empty">날짜별 회차에 강사가 정해진 칸이 없습니다.${can(app, "class", "editor") ? " 날짜별 회차의 반 칸에서 강사를 정합니다." : ""}</div></div></div>`;
   const today = new Date().toISOString().slice(0, 10);
@@ -344,7 +344,7 @@ export function teacherMain(app: App, want?: string): TemplateResult {
       ${mineRows.length ? table(mineRows, tCols, TST, { redraw: () => app.redraw(), narrow: ["date"] }) : html`<div class="empty">이 학기에 맡은 수업이 없습니다.</div>`}
     </div>
     ${phone ? nothing : html`<div class="card"><div class="ch"><h3>한눈표</h3><div class="sp"></div><span class="note">반 × 회차, 맡은 칸에 과목</span></div>
-      <div class="gridwrap tbox"><table class="g" aria-label="강사 한눈표">
+      <div class="tbox"><table class="t wide" aria-label="강사 한눈표">
         <thead><tr><th class="fx" style="left:0">반</th>${ss.map((s, i) => html`<th title=${dlabel(s.on_date)}>${i + 1}</th>`)}</tr></thead>
         <tbody>${cls.map((c) => html`<tr><td class="fx c" style="left:0">${c.name}</td>${ss.map((s) => { const x = s.cells.find((y) => y.class_id === c.id && y.staff_id === sid);
           return html`<td class="c">${x ? html`<span class="sj" data-sj=${sjKey(x.subject_id)}>${subjName(x.subject_id) || "●"}</span>` : "-"}</td>`; })}</tr>`)}</tbody>
