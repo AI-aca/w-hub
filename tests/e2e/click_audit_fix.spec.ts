@@ -249,7 +249,7 @@ test("6. 실전특강 주간 기록: 옆 건 명단(다음 두 줄)을 빠르게
   const want = { hash: new URL(page.url()).hash, h1: await page.locator("main h1").innerText() };
   await page.goto("/" + from); await expect(page.locator("main .loading")).toHaveCount(0);
   const w = await lateWindow(page, 3000);
-  await page.locator(`aside a[href="${ha}"]`).first().click();
+  await page.locator("aside a").filter({ hasText: ia.t }).first().click(); // 주소는 보기마다 바뀌므로 이름으로
   await page.waitForTimeout(300);
   w.close();
   await page.locator("aside a").filter({ hasText: ib.t }).first().click();

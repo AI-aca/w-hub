@@ -329,15 +329,15 @@ test("학기를 찾을 수 없는 화면에서도 왼쪽 화면 목록 줄은 �
   await expect.poll(() => hash(page)).toMatch(/^#\/weiz\/class\/\d+\/summary$/);
 });
 
-test("좁은 폭(1024)에서 펼친 왼쪽의 학기 단추를 키보드로 바꾸면 왼쪽이 닫혀도 초점이 조건 줄의 같은 칸(켜진 학기)으로", async ({ page }) => {
+test("좁은 폭(1024)에서 펼친 왼쪽의 학기 칸을 키보드로 바꾸면 왼쪽이 닫혀도 초점이 조건 줄의 같은 칸(켜진 학기)으로", async ({ page }) => {
   await owner(page, `${S.tA1}/summary`, 1024);
   await page.getByRole("button", { name: "화면 목록 펼치기" }).click();
   await expect(top(page).getByLabel("과정", { exact: true })).toBeVisible();
-  await top(page).getByRole("button", { name: "[2차]", exact: true }).focus();
-  await page.keyboard.press("Enter");
+  await top(page).getByLabel("학기", { exact: true }).focus(); // 학기도 고르기 칸(과정과 같은 모양)
+  await top(page).getByLabel("학기", { exact: true }).selectOption(String(S.tA2));
   await expect.poll(() => hash(page)).toBe(`#/weiz/class/${S.tA2}/summary`);
   await expect(top(page)).toHaveCount(0);
-  await expect(cond(page).getByRole("button", { name: "[2차]", exact: true })).toBeFocused();
+  await expect(cond(page).getByLabel("학기", { exact: true })).toBeFocused();
   // 과정 칸도: 초점을 둔 채 키보드로 바꾸면 조건 줄의 과정 칸에 초점
   await page.getByRole("button", { name: "화면 목록 펼치기" }).click();
   await top(page).getByLabel("과정", { exact: true }).focus();
@@ -355,7 +355,7 @@ test("학기 여섯인 과정: 768·900·1099 에서 조건 줄 맨 앞 고르�
   for (const w of [1099, 900, 768]) {
     await page.setViewportSize({ width: w, height: 900 });
     await page.goto(`/#/weiz/class/${t6}/summary`);
-    await expect(cond(page).getByRole("group", { name: "학기", exact: true }).getByRole("button")).toHaveCount(6);
+    await expect(cond(page).getByLabel("학기", { exact: true }).locator("option")).toHaveCount(6);
     const st = await page.evaluate(() => {
       const c = document.querySelector<HTMLElement>(".head .cond")!, h = document.querySelector<HTMLElement>("main.main .head")!;
       const out = [...c.querySelectorAll<HTMLElement>(".mt-pick button, .mt-pick select")].filter((e) => { const r = e.getBoundingClientRect(); return r.right > h.getBoundingClientRect().right + 1; }).length;

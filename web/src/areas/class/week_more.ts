@@ -13,7 +13,7 @@ import { cf } from "../../shell/layout";
 import { classCond } from "./cond";
 import { track } from "./busy";
 import { saveErr } from "./log";
-import { className, S, staffName, subjName } from "./state";
+import { className, classes, S, staffName, subjName } from "./state";
 import { AREA, D, type Field, type Grid, type GRow, held, KO, mark, nowWeek, type Pick, qKey, refresh, RQ, send, type Sheet, shown, type Status, toHref, W, weeklyDirty, who, type Wk } from "./week_state";
 
 // ---- 항목별 ----
@@ -85,7 +85,8 @@ export function fillCond(app: App, p: Pick, vt: TemplateResult): TemplateResult 
     <option value="all" ?selected=${p.x !== "mine"}>모든 칸</option>${W.st?.me_staff ? html`<option value="mine" ?selected=${p.x === "mine"}>내 칸만</option>` : nothing}</select>`, "보는 칸") });
 }
 export function fillView(app: App, st: Status, p: Pick): TemplateResult {
-  const cols = st.cols.filter((c) => p.x !== "mine" || (st.me_staff && c.staff_id === st.me_staff));
+  const live = new Set(classes().map((k) => k.id)); // 숨긴 반은 빼고(옛 입력 현황과 같음)
+  const cols = st.cols.filter((c) => live.has(c.class_id) && (p.x !== "mine" || (st.me_staff && c.staff_id === st.me_staff)));
   if (!cols.length) return html`<div class="card"><div class="empty">내가 맡은 수업 칸이 없습니다. 시간표에서 수업 칸의 담당 선생님을 정합니다.</div></div>`;
   const now = nowWeek(st.weeks)?.id;
   const cell = (w: Wk, c: (typeof cols)[number]) => st.cells.find((x) => x.week_id === w.id && x.class_id === c.class_id && x.subject_id === c.subject_id);

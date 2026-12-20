@@ -85,7 +85,7 @@ test("수업 현황: 다가오는 수업의 반·과목 칸을 누르면 그 회
   await expect(go).toHaveAttribute("aria-label", /성적 입력$/);
   await go.click();
   await expect(page).toHaveURL(/\/input\/\d+\/\d+/);
-  await expect(page.locator(".head h1")).toHaveText("성적 입력");
+  await expect(page.locator(".head h1")).toHaveText("주간 기록"); // 옛 성적 입력 = 주간 기록
   const u = await apiCall(page, "userSave", { email: "cls-only@test.kr", name: "가상수업열람", status: "approved", memberships: [{ workspace_id: "weiz", area: "class", role: "viewer" }] });
   expect(u.ok).toBe(true);
 });
