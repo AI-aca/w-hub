@@ -141,8 +141,8 @@ export function exCasesMain(app: App): TemplateResult {
     { key: "st", label: "상태", value: (f) => (f.wait ? (f.wait.has_record ? "채우기 대상" : "생기부 없음") : stateOf(f)) },
     { key: "at", label: "등록한 날", fit: true, value: (f) => f.created_at, cell: (f) => (f.wait ? "" : html`<span class="nw">${ymd(f.created_at)}</span>`) },
     { key: "orig", label: "원본", act: true, value: () => null, cell: (f) => (f.wait ? "" : html`<button class="lnk adm-lnk" @click=${() => void openOriginal(f)}>원본 보기</button>`) },
-    ...(exOn ? [{ key: "ex", label: "할 일", act: true, value: () => null, cell: (f: Row) => (!f.wait && stateOf(f) === "뽑기 대기"
-      ? html`<button class="btn sm" ?disabled=${!!C.busy || !!off} @click=${() => void extract(app, f)}>${C.busy === f.id ? "시작하는 중…" : "뽑기 시작"}</button>` : "") } as Col<Row>] : []),
+    ...(exOn ? [{ key: "ex", label: "사례 뽑기" /* 칸 이름 = 하는 일('할 일' 금지, 총괄 msg_c873b931c9db 3) */, act: true, value: () => null, cell: (f: Row) => (!f.wait && stateOf(f) === "뽑기 대기"
+      ? html`<button class="btn sm" ?disabled=${!!C.busy || !!off} @click=${() => void extract(app, f)}>${C.busy === f.id ? "시작하는 중…" : "뽑기 시작"}</button>` : dash("-")) } as Col<Row>] : []),
   ];
   const setChip = (k: string) => { C.chip = k; app.redraw(); };
   const cond = d ? condBar(app, { summary: [`등록 방식 ${C.src ? SRC_KO[C.src] : "전체"}`, q ? `검색: ${q}` : "", chips.find((c) => c.key === C.chip)?.label ?? ""].filter(Boolean).join(" · "), center: centerPick({ name: "전체 센터" }),
