@@ -14,22 +14,28 @@ import { S, today } from "./state";
 export const AREA = "scores_weekly";
 export interface Wk { id: number; no: number; label: string; from: string; to: string }
 export interface St { id: string; name: string; name_no: number; center_id: number | null; school_name: string }
-export type Field = "att" | "book" | "beh" | "nt" | "hw" | "act_g";
-export interface Row { student: St; from_week: number | null; paused: boolean; att: string | null; book: boolean | null; beh: number | null; nt: number | null; hw: string | null; act_g: string | null; ver: number }
+export type Field = "att" | "book" | "beh" | "nt" | "hw" | "act_g" | "act" | "test";
+/** 과정 셈 방식(평가·경보 기준): 발표 칸 = act 횟수(count) 또는 수업 참여 act_g 등급(grade) · 테스트 칸 = 수업마다 점수 test(week) 또는 복습 n차(review) · 과제 환산 */
+export interface Modes { act: "grade" | "count"; test: "review" | "week"; hw_scale: Record<string, number> }
+export interface Row { student: St; from_week: number | null; paused: boolean; att: string | null; book: boolean | null; beh: number | null; nt: number | null; hw: string | null; act_g: string | null; act: number | null; test: number | null; ver: number }
 export interface Mark { student_id: string; score: number | null; state: string; ver: number }
 export interface Sheet {
   week: Wk; on_date: string; cell: { session_id: number; class_id: number; subject_id: number; staff_id: string | null; on_date: string; start_t: string } | null;
   more_cells: { session_id: number; on_date: string; start_t: string; staff_id: string | null }[];
-  rows: Row[]; review: { no: number; rows: Mark[] }[]; fill: { done: number; total: number }; mine: boolean; can_edit: boolean;
+  rows: Row[]; review: { no: number; rows: Mark[] }[]; fill: { done: number; total: number }; mine: boolean; can_edit: boolean; modes: Modes;
 }
 export type Item = Field | "review";
 export interface GRow { student: St; member: boolean[]; paused: boolean[]; values: (string | number | boolean | null)[]; vers: number[]; score: number | null; states?: string[]; sessions?: (number | null)[] }
-export interface Grid { item: Item; weeks: { week: Wk; session_id: number | null }[]; rows: GRow[]; review_n?: number }
-export interface Status { weeks: Wk[]; cols: { class_id: number; subject_id: number; staff_id: string | null }[]; cells: { week_id: number; class_id: number; subject_id: number; session_id: number | null; done: number; total: number }[]; me_staff: string | null }
+export interface Grid { item: Item; modes: Modes; weeks: { week: Wk; session_id: number | null }[]; rows: GRow[]; review_n?: number }
+export interface Status { weeks: Wk[]; cols: { class_id: number; subject_id: number; staff_id: string | null }[]; cells: { week_id: number; class_id: number; subject_id: number; session_id: number | null; done: number; total: number }[]; modes: Modes; me_staff: string | null }
 
 /** 칸 이름(화면에 보이는 말). 적극성 등급(act_g)은 '수업 참여'로 적는다 — 사이트 글 검사(tools/ui-check.mjs)가 '적극성'을 막음(일부러 다름, PR 글에 적음) */
-export const KO: Record<Field, string> = { att: "출결", book: "교재 미지참", beh: "태도 지적", nt: "노트 미흡", hw: "과제", act_g: "수업 참여" };
-export const ITEMS: [Item, string][] = [["att", "출결"], ["book", "교재"], ["beh", "태도"], ["hw", "과제"], ["act_g", "수업 참여"], ["review", "복습 테스트"]];
+export const KO: Record<Field, string> = { att: "출결", book: "교재 미지참", beh: "태도 지적", nt: "노트 미흡", hw: "과제", act_g: "수업 참여", act: "발표", test: "테스트" };
+/** 항목별 보기의 항목: 셈이 읽는 칸만(셈 방식을 바꿔도 넣은 값은 지우지 않음 — 보이지만 않음, 총괄 결정 12-20) */
+export const itemsOf = (m: Modes | undefined): [Item, string][] => [["att", "출결"], ["book", "교재"], ["beh", "태도"], ["hw", "과제"],
+  m?.act === "count" ? ["act", "발표"] : ["act_g", "수업 참여"], m?.test === "week" ? ["test", "테스트"] : ["review", "복습 테스트"]];
+/** 과제 환산 한 줄(과정 설정 hw_scale) */
+export const hwLine = (m: Modes | undefined) => `과제 환산 ${["A", "B", "C", "D"].map((g) => `${g} ${m?.hw_scale?.[g] ?? "-"}`).join(" · ")}(과정 설정)`;
 export const VIEWS = [["now", "주간 입력"], ["item", "항목별"], ["fill", "입력 현황"]] as const;
 export type View = typeof VIEWS[number][0];
 
@@ -84,7 +90,7 @@ export const hm = () => new Date().toTimeString().slice(0, 5);
 /** rec = 주간 기록 칸(recordSave), rev = 복습 테스트 칸(reviewSave — f = score | state). wk = 그 칸의 주(충돌 때 그 주 표를 받아 두 값을 보임, 모르면 알림만) */
 export interface Q extends Held { app: App; t: "rec" | "rev"; sid: number; cid: number; sub: number; st: string; f: string; no: number; wk?: number }
 export const qKey = (t: string, a: number, cid: number, st: string, f: string) => `${t}:${a}:${cid}:${st}:${f}`;
-export const recValue = (f: string, raw: string): unknown => (f === "book" ? raw === "true" : f === "beh" ? (raw === "1" ? 1 : null) : raw === "" ? null : raw);
+export const recValue = (f: string, raw: string): unknown => (f === "book" ? raw === "true" : raw === "" ? null : f === "beh" || f === "act" || f === "test" ? Number(raw) : raw);
 export const RQ = cellQueue<Q>({
   what: "주간 기록",
   put: async (q) => {
@@ -126,6 +132,7 @@ export function status(): void {
     if (RQ.last === "ok") { UI.failed = false; W.saved = `저장됨 ${hm()}`; } else W.saved = "저장하지 못한 칸이 있습니다 · 알림을 확인해 주세요";
   }
 }
+/** 저절로 다시 보내기(5초)가 끝나 줄이 비면 표를 새로 받는다(저장된 값으로 그리게 — 보관 글은 저장되면 지움) */
 export async function send(app: App, q: Omit<Q, "key" | "tok" | "ws" | "exam" | "fails" | "app">): Promise<void> {
   const key = qKey(q.t, q.t === "rec" ? q.sid : q.no, q.cid, q.st, q.f);
   const before = RQ.current(key)?.before ?? q.before;
@@ -137,7 +144,7 @@ export async function send(app: App, q: Omit<Q, "key" | "tok" | "ws" | "exam" | 
   try {
     const s = await track(sent);
     if (s === "ok") { W.saved = `저장됨 ${hm()}`; UI.failed = false; refresh(app); }
-    if (s === "offline") { if (first) toast("저장하지 못했습니다(연결 끊김·서버 오류). 쓴 값은 화면에 남겨 두고, 연결되면 다시 보냅니다.", "bad"); RQ.arm(() => { status(); app.redraw(); }); }
+    if (s === "offline") { if (first) toast("저장하지 못했습니다(연결 끊김·서버 오류). 쓴 값은 화면에 남겨 두고, 연결되면 다시 보냅니다.", "bad"); RQ.arm(() => { status(); if (!RQ.size) refresh(app); app.redraw(); }); }
   } finally { UI.pend--; status(); app.redraw(); }
 }
 /** 그 칸이 지금 보는 주간 입력 표의 칸인가 */
@@ -149,7 +156,7 @@ function valOf(sh: Sheet, q: Q): unknown {
   return q.f === "score" ? m?.score ?? null : m?.state ?? "응시";
 }
 const showVal = (q: Q, v: unknown): string =>
-  q.f === "book" ? (v === true || v === "true" ? "미지참" : "지참") : q.f === "beh" ? (v === 1 || v === "1" ? "지적" : "없음") : v == null || v === "" || (q.f === "nt" && String(v) === "0") ? "빈칸" : String(v);
+  q.f === "book" ? (v === true || v === "true" ? "미지참" : "지참") : v == null || v === "" || (["nt", "beh", "act"].includes(q.f) && String(v) === "0") ? "빈칸" : ["nt", "beh", "act"].includes(q.f) ? `${v}회` : String(v);
 /** 충돌 창: 내가 처음 본 뒤 다른 분이 이 칸을 바꿨다 → 덮지 않고 두 값을 보여 고르게 한다(옛 성적 입력 weekly.ts 와 같음 — PR #80 검수 R-1). 닫으면 '그대로 두기' */
 let chain: Promise<unknown> = Promise.resolve();
 async function conflict(q: Q, here: boolean): Promise<void> {

@@ -1,6 +1,6 @@
 // 실전특강 평가 계산(순수 함수, DB 없음). 기준 = 원장님 기록표(화면 짜임 '실전특강' 7절, 총괄 결정 D1~D10). 시험 대조 = tests/server/class_sheet_compare_test.ts.
 // 학생 × 과목마다 항목 점수를 내고 기본 비율(출결 5 · 교재 5 · 태도 10 · 과제 15 · 적극성 5 · 복습 25 · 모의 35, 평가 설정에서 바꿈)로 더한다.
-//   출결 = max(0, 100 − 5×결석 주 − 2×지각 주) · 교재 = max(0, 100 − 5×미지참 주) · 태도 = max(0, 100 − 3×지적 주)(한 주 한 과목 1회, D3)
+//   출결 = max(0, 100 − 5×결석 주 − 2×지각 주) · 교재 = max(0, 100 − 5×미지참 주) · 태도 = max(0, 100 − 3×지적 횟수)(총괄 결정 12-20 — 짜임 8-2 D3 '한 주 한 과목 1회'를 바꿈)
 //   과제 = 넣은 칸의 A5·B3·C1·D0 평균 × 20 · 적극성 = 넣은 칸의 A5·B3·C1 평균 × 20(D1) · 복습 = 그 과목 복습 테스트(class.review_scores, D2)
 //     — 세 항목 모두 lib/week_score.ts(주간 기록 화면과 같은 함수, 화면끼리 숫자가 같게).
 //   모의 = 시험 회차마다 환산(200) ÷ 2 의 평균을 세 과목에 같게(D4·D5)
@@ -85,8 +85,11 @@ export function weeksOf(sessions: Session[]): { weeks: Week[]; weekOf: Map<numbe
   return { weeks, weekOf };
 }
 
-interface Acc { attBy: Map<number, number>; bookBy: Set<number>; behBy: Set<number>; nt: number; ntBy: Map<number, number>; act: string[]; hw: string[]; actCnt: number; tests: number[] }
-const newAcc = (): Acc => ({ attBy: new Map(), bookBy: new Set(), behBy: new Set(), nt: 0, ntBy: new Map(), act: [], hw: [], actCnt: 0, tests: [] });
+interface Acc { attBy: Map<number, number>; bookBy: Set<number>; behBy: Set<number>; beh: number; nt: number; ntBy: Map<number, number>; act: string[]; hw: string[]; actCnt: number; tests: number[] }
+/** 태도 지적 셈은 이 한 곳: 지적 횟수 합(총괄 결정 12-20 — 지금 사이트 숫자 칸 · '지적 1회 3점', 짜임 8-2 D3 '한 주 한 과목 1회'를 바꿈).
+ *  원장님 답이 '한 주에 한 번만'이면 a.behBy.size(지적이 있던 주 수)로 되돌린다(기록표 대조 시험 class_sheet_compare_test 의 behSum 도 함께) */
+const behCount = (a: Acc) => a.beh;
+const newAcc = (): Acc => ({ attBy: new Map(), bookBy: new Set(), behBy: new Set(), beh: 0, nt: 0, ntBy: new Map(), act: [], hw: [], actCnt: 0, tests: [] });
 
 export function evaluate(inp: Input) {
   const { rules, subjects } = inp;
@@ -106,7 +109,7 @@ export function evaluate(inp: Input) {
     const n = weekOf.get(r.session_id)!, a = take(r.student_id, r.subject_id);
     if (r.att != null) a.attBy.set(n, Math.max(a.attBy.get(n) ?? 0, r.att === "결석" ? 2 : r.att === "지각" ? 1 : 0));
     if (r.book === true) a.bookBy.add(n);
-    if (r.beh != null && r.beh > 0) a.behBy.add(n);
+    if (r.beh != null && r.beh > 0) { a.beh += Number(r.beh); a.behBy.add(n); }
     if (r.nt != null && r.nt > 0) { a.nt += r.nt; a.ntBy.set(n, (a.ntBy.get(n) ?? 0) + r.nt); }
     if (r.act_g != null && ["A", "B", "C"].includes(r.act_g)) a.act.push(r.act_g);
     if (r.hw != null && ["A", "B", "C", "D"].includes(r.hw)) a.hw.push(r.hw);
@@ -152,7 +155,7 @@ export function evaluate(inp: Input) {
       const testV = byWeek ? (mean(a.tests) ?? 0) : rvScore;
       const subjMock = () => { const v = nums(areaBy.map((x) => x[sb.name] ?? null)); return mean(v) ?? 0; };
       const c: Comp = {
-        attendance: Math.max(0, 100 - 5 * abs - 2 * late), textbook: Math.max(0, 100 - 5 * a.bookBy.size), attitude: Math.max(0, 100 - 3 * a.behBy.size),
+        attendance: Math.max(0, 100 - 5 * abs - 2 * late), textbook: Math.max(0, 100 - 5 * a.bookBy.size), attitude: Math.max(0, 100 - 3 * behCount(a)),
         homework: hwScore(a.hw, rules.hw_scale), activity: byCount ? Math.min(100, 5 * a.actCnt) : gradeScore(a.act), test: testV,
         mock: rules.mock_mode === "subject" ? subjMock() : r.mock100,
         nt: a.nt, ded: 0, total: 0, actN: byCount ? a.actCnt : a.act.length, off: [],

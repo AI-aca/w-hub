@@ -88,6 +88,20 @@ export async function focusCalc(tx: Tx, t: { id: number; course_id: number }, k:
   return { wins, w, assign, classes: out, follows };
 }
 
+/** test_mode week 의 테스트 칸을 경보 차례 칸으로: 학생 × 과목마다 수업 날 · 시작 차례로 1, 2, … (점수가 있는 칸만 — 빈칸은 안 본 것) */
+function weekTests(P: TermPre): AReview[] {
+  const at = new Map(P.sessions.map((s) => [s.id, s]));
+  const L = P.records.filter((x) => x.test != null && x.subject_id != null && at.has(x.session_id))
+    .map((x) => ({ x, s: at.get(x.session_id)! }))
+    .sort((a, b) => (a.s.on_date + a.s.start_t).localeCompare(b.s.on_date + b.s.start_t) || a.x.session_id - b.x.session_id);
+  const n = new Map<string, number>();
+  return L.map(({ x, s }) => {
+    const k = `${x.student_id}|${x.subject_id}`, no = (n.get(k) ?? 0) + 1;
+    n.set(k, no);
+    return { student_id: x.student_id, subject_id: x.subject_id!, no, score: x.test, state: "응시", date: s.on_date, session_id: x.session_id };
+  });
+}
+
 /** 과목 경보 계산(alertsTerm 화면과 첫 화면이 같이 쓴다): 학기 전체 경보(상태 포함)·경보 기준·회차 칸.
  *  pre 는 첫 화면만 넘긴다(기준·과목·회차·기록·만점을 다시 읽지 않음, 같은 표·같은 조건). */
 export async function alertsCalc(tx: Tx, t: { id: number; course_id: number }, pre?: TermPre) {
@@ -98,7 +112,10 @@ export async function alertsCalc(tx: Tx, t: { id: number; course_id: number }, p
   const cells = P.cells as unknown as ACell[];
   // 학생의 반 = 지금 반(수강 중·휴회). 경보는 지금 반 담당이 챙긴다
   const students = W.enr.map((e) => ({ student_id: e.student_id as string, name: e.name as string, class_id: e.class_id as number | null }));
-  const reviews = P.reviews.map((x) => ({ ...x, date: (x.on_date ?? x.upd) as string })) as unknown as AReview[];
+  // 테스트 경보 = 셈이 읽는 테스트: test_mode week 면 수업마다 테스트 칸(records.test — 학생 × 과목마다 수업 차례, 빈칸 = 안 봄),
+  //   아니면 복습 테스트(review_scores 회 번호 차례)
+  const byWeek = r.test_mode === "week";
+  const reviews = byWeek ? weekTests(P) : P.reviews.map((x) => ({ ...x, date: (x.on_date ?? x.upd) as string })) as unknown as AReview[];
   // 시험: 그 회 학생 값 = 환산 ÷ 2(100점), 반 = 점수 칸의 반. 반 평균 = 그 회 같은 반 학생 값 평균
   const avgCache = new Map<string, number | null>();
   const exam = {
@@ -117,7 +134,7 @@ export async function alertsCalc(tx: Tx, t: { id: number; course_id: number }, p
   const today = todayKST();
   const alerts = computeAlerts({
     cfg, subjects: P.subjects as unknown as { id: number; name: string; category: string }[], sessions: P.sessions, cells,
-    students, records: P.records as unknown as ARec[], reviews, exam, follows: follows as unknown as AFollow[], today,
+    students, records: P.records as unknown as ARec[], reviews, exam, follows: follows as unknown as AFollow[], today, testWord: byWeek ? "테스트" : undefined,
   });
   return { alerts, cfg, today, sessions: P.sessions, cells };
 }

@@ -16,7 +16,7 @@ import { cf, head } from "../../shell/layout";
 import { classCond } from "./cond";
 import { classLogButton } from "./log";
 import { className, S, staffName, subjName } from "./state";
-import { AREA, firstCol, gridKey, type Item, ITEMS, loadGrid, loadSheet, loadStatus, nowWeek, type Pick, refresh, RQ, sheetKey, status, type Status, toHref, UI, VIEWS, type View, W, weeklyDirty, weekOfSession, type Wk } from "./week_state";
+import { AREA, firstCol, gridKey, type Item, itemsOf, loadGrid, loadSheet, loadStatus, nowWeek, type Pick, refresh, RQ, sheetKey, status, type Status, toHref, UI, VIEWS, type View, W, weeklyDirty, weekOfSession, type Wk } from "./week_state";
 import { fillCond, fillView, itemView, pasteDialog } from "./week_more";
 import { nowView } from "./week_now";
 
@@ -51,7 +51,7 @@ export function weekMain(app: App, parts: string[]): TemplateResult {
     const old = /^s(\d+)$/.exec(x)?.[1];
     const w = (old ? weekOfSession(st, Number(old)) : st.weeks.find((k) => k.id === Number(x))) ?? nowWeek(st.weeks)!;
     x = String(w.id);
-  } else if (view === "item") x = ITEMS.some(([k]) => k === x) ? x : "att";
+  } else if (view === "item") x = itemsOf(st.modes).some(([k]) => k === x) ? x : "att";
   else x = x === "all" || x === "mine" ? x : st.me_staff && st.cols.some((c) => c.staff_id === st.me_staff) ? "mine" : "all";
   const p: Pick = { view, cls, sub, x };
   if (v0 !== view || Number(c0) !== cls || Number(s0) !== sub || x0 !== x) { replaceHash(toHref(app, p)); return html`<div class="loading">불러오는 중…</div>`; }
@@ -113,8 +113,8 @@ function pickCond(app: App, st: Status, p: Pick, vt: TemplateResult): TemplateRe
     short = `${w.label} · ${className(p.cls)} · ${subjName(p.sub)}`;
   } else {
     first = cf(html`<select class="sel" aria-label="항목" @change=${(e: Event) => to({ x: (e.target as HTMLSelectElement).value })}>
-      ${ITEMS.map(([k, l]) => html`<option value=${k} ?selected=${k === p.x}>${l}</option>`)}</select>`, "항목");
-    sum = `${ITEMS.find(([k]) => k === p.x)?.[1] ?? ""} · ${className(p.cls)} · ${subjName(p.sub)}`;
+      ${itemsOf(st.modes).map(([k, l]) => html`<option value=${k} ?selected=${k === p.x}>${l}</option>`)}</select>`, "항목");
+    sum = `${itemsOf(st.modes).find(([k]) => k === p.x)?.[1] ?? ""} · ${className(p.cls)} · ${subjName(p.sub)}`;
   }
   return classCond(app, { summary: sum, short, lead: vt, body: html`${first}
     ${pickOne("반", clsIds.map((c) => [c, className(c)]), p.cls, toCls)}

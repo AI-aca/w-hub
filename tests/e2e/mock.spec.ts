@@ -405,10 +405,7 @@ test("문서 61: 모의고사는 성적 › 모의고사 한 곳에서만 입력
   await expect(page.locator(".card", { has: page.locator("h3", { hasText: "모의 종합 반영" }) })).toContainText("여기(모의고사)에서만 넣습니다");
   await expect(page.getByLabel("실전특강 모의 회차")).toHaveCount(0);
   await expect(page.locator(".chip", { hasText: "실전특강 연결" })).toHaveCount(0);
-  // 수업 › 성적 입력: 실전특강 평가 원점수 칸은 그대로 입력, 작업공간 A 모의고사는 여기서 넣지 않는다는 안내
-  await page.goto(`/#/weiz/class/${term}/input`);
-  await expect(page.locator(".main")).toContainText("시험을 안 본 학생은 출결을"); // 작업공간 A 모의고사는 다른 메뉴라는 안내는 [사용 안내] › 실전특강 사용법 글로 옮김(walk_score 9)
-  await expect(page.locator("table.wk tbody tr", { hasText: "모의라" }).getByLabel("모의라 모의고사 원점수")).toBeEditable(); // 칸 이름은 '학생명 항목명'(4회차 PR 4-B)
+  // 주간 기록에는 모의고사 칸이 없다(짜임 글 3절 — 모의고사 점수는 모의고사에서만 넣음). 옛 성적 입력 화면의 모의 칸 확인은 뺌
   // 평가 대시보드 학생 상세: 그 학생의 모의고사(성적 › 모의고사 종합성적과 같은 숫자), 출처·바로가기
   await page.goto(`/#/weiz/class/${term}/dash/${cls}/${S.모의라}`);
   const card = page.locator(".mr", { hasText: "와이즈만 모의고사" });

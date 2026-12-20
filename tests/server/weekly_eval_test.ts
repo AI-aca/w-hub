@@ -30,10 +30,10 @@ Deno.test("주차 묶기: 같은 주차 이름 = 한 주", () => {
   deepStrictEqual([...weekOf.entries()], [[1, 1], [2, 1], [3, 2], [4, 2]]);
 });
 
-Deno.test("7절 계산(손 계산): 주 1회 출결·교재·태도, 과제·적극성 등급 평균, 복습 = 복습 테스트(빼기 회 제외), 모의 몫 세 과목 공통, 빈 항목 0", () => {
+Deno.test("7절 계산(손 계산): 주 1회 출결·교재, 태도 = 지적 횟수, 과제·적극성 등급 평균, 복습 = 복습 테스트(빼기 회 제외), 모의 몫 세 과목 공통, 빈 항목 0", () => {
   const out = evaluate({ ...base,
     records: [
-      R(1, "a", 1, { att: "지각", hw: "A", beh: 1, act_g: "A" }), R(2, "a", 1, { att: "결석", book: true, beh: 1, hw: "C" }), // 1주: 결석 1·미지참 1·지적 1주(두 번이어도 1, D3)
+      R(1, "a", 1, { att: "지각", hw: "A", beh: 1, act_g: "A" }), R(2, "a", 1, { att: "결석", book: true, beh: 1, hw: "C" }), // 1주: 결석 1·미지참 1·지적 2회(횟수 × 3 — 총괄 결정 12-20, 옛 D3 '한 주 1회'를 바꿈)
       R(3, "a", 1, { att: "지각", act_g: "C" }), // 2주: 지각 1
     ],
     reviews: [V("a", 1, 1, 80), V("a", 1, 2, 50, "빼기"), V("b", 1, 1, 40, "빼기")],
@@ -42,8 +42,8 @@ Deno.test("7절 계산(손 계산): 주 1회 출결·교재·태도, 과제·적
   });
   const a = out.rows.find((r) => r.student_id === "a")!;
   const c1 = a.comp[1];
-  deepStrictEqual([c1.attendance, c1.textbook, c1.attitude, c1.homework, c1.activity, c1.test, c1.mock], [93, 95, 97, 60, 60, 80, 75]);
-  near(a.sub[1], 93 * 0.05 + 95 * 0.05 + 97 * 0.1 + 60 * 0.15 + 60 * 0.05 + 80 * 0.25 + 75 * 0.35, "대수 종합 77.35");
+  deepStrictEqual([c1.attendance, c1.textbook, c1.attitude, c1.homework, c1.activity, c1.test, c1.mock], [93, 95, 94, 60, 60, 80, 75]);
+  near(a.sub[1], 93 * 0.05 + 95 * 0.05 + 94 * 0.1 + 60 * 0.15 + 60 * 0.05 + 80 * 0.25 + 75 * 0.35, "대수 종합 77.05");
   near(a.sub[2], 5 + 5 + 10 + 0 + 0 + 0 + 75 * 0.35, "기하 = 기록 없는 과목도 시간표 과목이면 빈 항목 0점(모의 몫은 같게)");
   near(a.math, (a.sub[1] + a.sub[2]) / 2, "수학 = 과목 종합 평균"); near(a.final, a.math!, "과학 없으면 수학 그대로");
   deepStrictEqual(a.trend.map((t) => [t.round, t.comp]), [[1, 150]], "빼기 회는 추이에 없음");

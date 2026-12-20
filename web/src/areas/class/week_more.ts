@@ -14,7 +14,7 @@ import { classCond } from "./cond";
 import { track } from "./busy";
 import { saveErr } from "./log";
 import { className, classes, S, staffName, subjName } from "./state";
-import { AREA, D, type Field, type Grid, type GRow, held, KO, mark, nowWeek, type Pick, qKey, refresh, RQ, send, type Sheet, shown, type Status, toHref, W, weeklyDirty, who, type Wk } from "./week_state";
+import { AREA, D, type Field, type Grid, type GRow, held, hwLine, KO, mark, nowWeek, type Pick, qKey, refresh, RQ, send, type Sheet, shown, type Status, toHref, W, weeklyDirty, who, type Wk } from "./week_state";
 
 // ---- 항목별 ----
 export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
@@ -59,14 +59,26 @@ export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
     const key = qKey("rec", w.session_id, p.cls, r.student.id, f), v = r.values[j], dis = !ed || r.paused[j];
     const go1 = (raw: string) => void send(app, { t: "rec", sid: w.session_id!, cid: p.cls, sub: p.sub, st: r.student.id, f, no: 0, wk: w.week.id, raw, label: `${who(r.student)} ${w.week.label} ${KO[f]}`, before: v });
     const lab = `${who(r.student)} ${w.week.label} ${KO[f]}`;
-    if (f === "book" || f === "beh") {
-      const on = f === "book" ? shown(key, v === true) === "true" : shown(key, v === 1 ? "1" : "") === "1";
-      return html`<td class="c"><input type="checkbox" .checked=${live(on)} ?disabled=${dis} style=${mark(key)} aria-label=${lab} data-k=${key} data-gr=${ri} data-gc=${j}
-        @keydown=${(e: KeyboardEvent) => gridMove(e, ri, j)} @change=${(e: Event) => go1(f === "book" ? String((e.target as HTMLInputElement).checked) : (e.target as HTMLInputElement).checked ? "1" : "")}></td>`;
+    if (f === "book") {
+      const on = shown(key, v === true) === "true";
+      return html`<td class="c"><input type="checkbox" .checked=${live(on)} ?disabled=${dis} style=${mark(key)} aria-label=${lab} data-k=${key} data-f=${f} data-gr=${ri} data-gc=${j}
+        @keydown=${(e: KeyboardEvent) => gridMove(e, ri, j)} @change=${(e: Event) => go1(String((e.target as HTMLInputElement).checked))}></td>`;
     }
-    const opts: [string, string][] = f === "att" ? [["", "—"], ["출석", "출석"], ["지각", "지각"], ["결석", "결석"]] : (f === "hw" ? ["", "A", "B", "C", "D"] : ["", "A", "B", "C"]).map((o) => [o, o || "—"]);
-    const cur = shown(key, v == null ? "" : String(v));
-    return html`<td class="inp sel3"><select .value=${live(cur)} ?disabled=${dis} style=${mark(key)} aria-label=${lab} data-k=${key} data-gr=${ri} data-gc=${j}
+    if (f === "test") {
+      const saved = v == null ? "" : String(v);
+      return html`<td class="inp"><input type="number" min="0" max="100" step="0.1" inputmode="decimal" placeholder="—" style=${mark(key)} ?disabled=${dis}
+        .value=${live(held(key) ? RQ.get(key)!.raw : D.value(key, saved))} @input=${D.input(key)} @blur=${D.blur(key, saved)} aria-label=${lab} data-k=${key} data-f=${f} data-gr=${ri} data-gc=${j}
+        @keydown=${(e: KeyboardEvent) => gridMove(e, ri, j)} @change=${(e: Event) => { const x = (e.target as HTMLInputElement).value.trim();
+          if (x !== "" && !(Number(x) >= 0 && Number(x) <= 100)) { D.drop(key); (e.target as HTMLInputElement).value = saved; toast(`${lab}: 0~100 점입니다. 저장하지 않았습니다.`, "bad"); return; }
+          go1(x); }}></td>`;
+    }
+    // 횟수 칸(태도 지적 · 노트 미흡 · 발표): — · 1~5회(넣은 값이 더 크면 그 값도)
+    const n = typeof v === "number" && v > 0 ? v : null;
+    const opts: [string, string][] = f === "att" ? [["", "—"], ["출석", "출석"], ["지각", "지각"], ["결석", "결석"]]
+      : f === "beh" || f === "nt" || f === "act" ? [["", "—"], ...[...new Set([1, 2, 3, 4, 5, ...(n ? [n] : [])])].sort((a, b) => a - b).map((x): [string, string] => [String(x), `${x}회`])]
+      : (f === "hw" ? ["", "A", "B", "C", "D"] : ["", "A", "B", "C"]).map((o) => [o, o || "—"]);
+    const cur = shown(key, v == null || v === 0 ? "" : String(v));
+    return html`<td class="inp sel3"><select .value=${live(cur)} ?disabled=${dis} style=${mark(key)} aria-label=${lab} data-k=${key} data-f=${f} data-gr=${ri} data-gc=${j}
       @keydown=${(e: KeyboardEvent) => gridMove(e, ri, j)} @change=${(e: Event) => go1((e.target as HTMLSelectElement).value)}>${opts.map(([o, l]) => html`<option value=${o} ?selected=${cur === o}>${l}</option>`)}</select></td>`;
   };
   return inputGrid({
@@ -74,7 +86,7 @@ export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
     head: html`<tr><th class="fx" style="left:0">학생</th>${g.weeks.map((w) => html`<th title=${w.week.from ? mdw(w.week.from) : ""}>${w.week.label}</th>`)}<th>학기 점수</th></tr>`,
     body: html`${g.rows.map((r, ri) => html`<tr>${name(r)}${g.weeks.map((_, j) => cellOf(r, ri, j))}${scoreTd(r)}</tr>`)}`,
     viewOnly: ed ? undefined : "기록은",
-    note: "‘-’ 칸은 그 주에 이 반 수업이 없거나 그 학생이 이 반이 아니던 주입니다. 학기 점수는 결과 화면과 같은 계산입니다(읽기만).",
+    note: `‘-’ 칸은 그 주에 이 반 수업이 없거나 그 학생이 이 반이 아니던 주입니다. 학기 점수는 결과 화면과 같은 계산입니다(읽기만).${f === "hw" ? ` ${hwLine(g.modes)}.` : f === "test" ? " 빈 칸은 안 본 것으로 평균에서 뺍니다." : ""}`,
   });
 }
 
@@ -110,7 +122,9 @@ export function pasteDialog(app: App, sh: Sheet, cls: number): void {
   W.pmsg = ""; W.pt = "";
   const sv = busyFlag();
   openDialog("엑셀에서 붙여넣기", (close, redraw) => {
-    const fields: [Field, string][] = [["hw", "과제 (A~D)"], ["act_g", "수업 참여 (A~C)"], ["nt", "노트 미흡 횟수"], ["att", "출결 (출석/지각/결석)"]];
+    const fields: [Field, string][] = [["hw", "과제 (A~D)"], sh.modes?.act === "count" ? ["act", "발표 횟수"] : ["act_g", "수업 참여 (A~C)"], ...(sh.modes?.test === "week" ? [["test", "테스트 점수"] as [Field, string]] : []),
+      ["nt", "노트 미흡 횟수"], ["beh", "태도 지적 횟수"], ["att", "출결 (출석/지각/결석)"]];
+    if (!fields.some(([x]) => x === W.pf)) W.pf = "hw";
     const apply = async () => {
       const lines = W.pt.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
       const count = new Map<string, number>();
