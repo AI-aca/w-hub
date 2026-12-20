@@ -11,7 +11,7 @@ import { SECTION_KO } from "../../shared/core/diag_calc";
 import { table, type Col, type TableState } from "../../shared/ui/table";
 import { busyFlag, errMsg, openSheet, savingLeave, toast, ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
-import { head, withHead } from "../../shell/layout";
+import { condBar, head, withHead } from "../../shell/layout";
 import { S } from "./bank/state";
 import { type AttemptRow, gradeChip, paperChip, pt, score, waiting } from "./common";
 import { diagRecent, diagYear, diagYears } from "./dates";
@@ -41,11 +41,12 @@ export function gradingMain(app: App): TemplateResult {
   const hd = head({
     title: "채점 관리", chips: html`${paperChip()}${rows ? html`<span class="chip">${rows.length}건</span>` : nothing}`,
     actions: html`<button class="btn" @click=${() => void load(app)}>새로 불러오기</button>`,
-    cond: html`<div class="diag-row diag-filter" role="group" aria-label="채점 상태">${FILTERS.map((f) => html`<button class="btn sm" aria-pressed=${C.status === f.k ? "true" : "false"}
+    // 거름은 공용 조건 줄 한 곳(항목 117 — 고르기가 줄 끝까지 늘어나 두 줄로 쌓이던 것)
+    cond: condBar(app, { summary: [FILTERS.find((f) => f.k === C.status)?.l ?? "전체", C.year ? `${C.year}년` : "모든 해", C.recent ? "최근 1개월만" : ""].filter(Boolean).join(" · "), body: html`<div class="diag-row diag-filter" role="group" aria-label="채점 상태">${FILTERS.map((f) => html`<button class="btn sm" aria-pressed=${C.status === f.k ? "true" : "false"}
       @click=${() => { C.status = f.k; app.redraw(); }}>${f.l}</button>`)}</div>
       <label class="cf"><span class="cf-l">응시 연도</span><select class="sel" data-testid="diag-grade-year" .value=${live(C.year)} @change=${(e: Event) => { C.year = (e.target as HTMLSelectElement).value; app.redraw(); }}>
         <option value="" ?selected=${!C.year}>모든 해</option>${years.map((y) => html`<option value=${y} ?selected=${y === C.year}>${y}년</option>`)}</select></label>
-      <label class="cf diag-check"><input type="checkbox" data-testid="diag-grade-recent" .checked=${live(C.recent)} @change=${(e: Event) => { C.recent = (e.target as HTMLInputElement).checked; app.redraw(); }}>최근 1개월만</label>`,
+      <label class="cf diag-check"><input type="checkbox" data-testid="diag-grade-recent" .checked=${live(C.recent)} @change=${(e: Event) => { C.recent = (e.target as HTMLInputElement).checked; app.redraw(); }}>최근 1개월만</label>` }),
   });
   // 주소에 a(응시 번호)가 있으면 그 학생 채점 창을 한 번 연다(성적표 [고치러 가기]). 주소의 a 는 화면 조건 적기(markQ)가 곧 지운다
   const want = /^\d+$/.test(app.route.q.a ?? "") ? `${S.pid}|${app.route.q.a}` : "";

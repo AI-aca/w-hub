@@ -14,7 +14,7 @@ import { sortRows, table, type Col, type TableState } from "../../shared/ui/tabl
 import { ask, busyFlag, errMsg, openDialog, savingLeave, toast, ymd, ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
-import { head, withHead } from "../../shell/layout";
+import { condBar, head, withHead } from "../../shell/layout";
 import { S } from "./bank/state";
 import { classesOf, classField, gradeField, loadClasses } from "./classpick";
 import { type AttemptRow, gradeChip, paperChip, score, SOURCE_KO, STATUS_KO, waiting, ymdIn } from "./common";
@@ -64,10 +64,10 @@ export function attemptsMain(app: App): TemplateResult {
     title: "응시 기록", chips: html`${paperChip()}${rows ? html`<span class="chip">${rows.length}건</span>` : nothing}`,
     actions: html`${ed ? html`<button class="btn" aria-pressed=${C.deleted ? "true" : "false"} @click=${() => { C.deleted = !C.deleted; app.redraw(); }}>${C.deleted ? "삭제한 기록 접기" : "삭제한 기록 보기"}</button>` : nothing}
       <button class="btn" @click=${() => void load(app)}>새로 불러오기</button>`,
-    cond: html`<label class="cf"><span class="cf-l">응시 연도</span><select class="sel" data-testid="diag-att-year" .value=${live(C.year)} @change=${(e: Event) => pick("year", (e.target as HTMLSelectElement).value)}>
+    cond: condBar(app, { summary: [C.year ? `${C.year}년` : "모든 해", C.grade || "모든 학년"].join(" · "), body: html`<div class="diag-row"><label class="cf"><span class="cf-l">응시 연도</span><select class="sel" data-testid="diag-att-year" .value=${live(C.year)} @change=${(e: Event) => pick("year", (e.target as HTMLSelectElement).value)}>
         <option value="" ?selected=${!C.year}>모든 해</option>${years.map((y) => html`<option value=${y} ?selected=${y === C.year}>${y}년</option>`)}</select></label>
       <label class="cf"><span class="cf-l">학년</span><select class="sel" data-testid="diag-att-grade" .value=${live(C.grade)} @change=${(e: Event) => pick("grade", (e.target as HTMLSelectElement).value)}>
-        <option value="" ?selected=${!C.grade}>모든 학년</option>${grades.map((g) => html`<option value=${g} ?selected=${g === C.grade}>${g}</option>`)}</select></label>`,
+        <option value="" ?selected=${!C.grade}>모든 학년</option>${grades.map((g) => html`<option value=${g} ?selected=${g === C.grade}>${g}</option>`)}</select></label></div>` }),
   });
   if (!rows) return withHead(hd, waiting(C.err, () => void load(app)));
   const cols: Col<AttemptRow>[] = [

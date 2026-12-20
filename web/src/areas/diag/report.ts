@@ -15,7 +15,7 @@ import { sortRows, table, type Col, type TableState } from "../../shared/ui/tabl
 import { errMsg, toast, ymd } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
-import { head, withHead } from "../../shell/layout";
+import { condBar, head, withHead } from "../../shell/layout";
 import { href, withQ } from "../../shared/core/route";
 import { S } from "./bank/state";
 import { type AttemptRow, gradeChip, paperChip, pickFirst, score, waiting } from "./common";
@@ -55,7 +55,9 @@ export function reportMain(app: App): TemplateResult {
   const all = C.rows;
   const rows = shownRows();
   const hd = head({ title: "성적표", chips: html`${paperChip()}${all ? html`<span class="chip">${rows.length === all.length ? `${all.length}명` : `${rows.length} / ${all.length}명`}</span>` : ""}`,
-    actions: html`<button class="btn" @click=${() => void load(app)}>새로 불러오기</button>` });
+    actions: html`<button class="btn" @click=${() => void load(app)}>새로 불러오기</button>`,
+    // 거름은 공용 조건 줄 한 곳(항목 117)
+    cond: all ? condBar(app, { summary: [C.year ? `${C.year}년` : "모든 해", C.grade || "모든 학년", C.recent ? "최근 1개월만" : ""].filter(Boolean).join(" · "), body: filters(app, all) }) : undefined });
   if (!all) return withHead(hd, waiting(C.err, () => void load(app)));
   const cols: Col<AttemptRow>[] = [
     { key: "name", label: "이름", value: (r) => r.taker_name, left: true, cell: (r) => html`<b>${r.taker_name}</b>` },
@@ -68,7 +70,7 @@ export function reportMain(app: App): TemplateResult {
     { key: "go", label: "성적표", act: true, value: () => null, cell: (r) => html`<button class="lnk pv-open" aria-label=${`${r.taker_name} 성적표 보기`} @click=${() => open(app, r.id)}>보기</button>` },
   ];
   C.cols = cols; // 보기 창의 앞·뒤 학생 = 표에 보이는 차례(고른 정렬·거름 그대로)
-  return withHead(hd, html`<div class="content diag">${filters(app, all)}<div class="card"><div class="cb flush" data-testid="diag-report-list">${table(rows, cols, TS,
+  return withHead(hd, html`<div class="content diag"><div class="card"><div class="cb flush" data-testid="diag-report-list">${table(rows, cols, TS,
     { redraw: app.redraw, narrow: ["name", "go"], empty: all.length ? `고른 조건에 맞는 응시가 없습니다.${C.recent ? " ‘최근 1개월만’을 끄면 지난 응시도 보입니다." : ""}` : "아직 제출한 응시가 없습니다." })}</div></div>
     <p class="note">고르기는 목록만 거릅니다. 백분위·전체 평균은 이 시험지를 본 전체 학생 기준입니다.</p></div>`);
 }
