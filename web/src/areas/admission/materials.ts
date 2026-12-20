@@ -77,7 +77,7 @@ export function materialsMain(app: App): TemplateResult {
           @change=${(e: Event) => { M.archived = (e.target as HTMLInputElement).checked; reset(app); }}>숨긴 파일 보기</label>` : nothing}
       </div>
       ${M.err ? html`<div class="empty" role="alert">${M.err}<div style="margin-top:12px"><button class="btn pri" @click=${() => { M.err = ""; void load(app); }}>다시 시도</button></div></div>` : !M.rows ? html`<div class="loading">불러오는 중…</div>` : html`<div class="tbox"><table class="t">
-        <thead><tr><th style="text-align:left">파일 이름</th><th>학교</th><th>크기</th><th>올린 날</th><th>올린 사람</th><th>보기</th>${ed ? html`<th>내려받기</th>` : nothing}${wide ? html`<th>고치기</th><th>${M.archived ? "다시 보이기" : "숨기기"}</th>` : nothing}</tr></thead>
+        <thead><tr><th style="text-align:left;min-width:110px">파일 이름</th><th>학교</th><th>크기</th><th>올린 날</th><th>올린 사람</th><th>보기</th>${ed ? html`<th>내려받기</th>` : nothing}${wide ? html`<th>고치기</th><th>${M.archived ? "다시 보이기" : "숨기기"}</th>` : nothing}</tr></thead>
         <tbody>${list.length ? list.map((m) => html`<tr>
           <td data-wrap style="text-align:left;overflow-wrap:anywhere"><b>${m.file_name}</b></td><td>${schoolOf(m)}</td><td class="num">${mb(m.file_size)}</td><td>${nw(ymd(m.created_at))}</td><td>${m.by_name || "-"}</td>
           <td><button class="lnk" style="min-height:24px" aria-label=${`${m.file_name} 보기`} @click=${() => void open(m, false)}>보기</button></td>
