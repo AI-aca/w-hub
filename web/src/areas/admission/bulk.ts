@@ -87,6 +87,7 @@ export function bulkMain(app: App): TemplateResult {
   if (admin && !G.loaded && !G.err) void loadPending().catch((e) => { G.err = errMsg(e); }).then(() => app.redraw());
   return html`${head({ title: "생기부 일괄 올리기·진단" })}
     <div class="content">
+      ${B.loaded ? aiWhy(app, blockOf(B.ready && (admin ? [B.ready.parse, B.ready.diag] : [B.ready.parse]), B.ai), OFF_TEXT) : nothing}
       ${upCard(app)}
       ${admin ? diagCard(app) : html`<p class="note" style="margin:14px 0 0">진단은 관리 권한 선생님이 합니다.</p>`}
     </div>`;
@@ -122,7 +123,6 @@ function upCard(app: App): TemplateResult {
     : `올리기 완료 ${c("done")} · 실패 ${c("fail")} · 확인 필요 ${c("mis")} · 건너뜀 ${c("skip")} · 진행 중 ${c("upl") + c("par")} / 전체 ${B.items.length}`;
   const ST: Record<UpState, [string, string, string?]> = { wait: ["wait", "대기"], upl: ["run", "진행 중", "올리기"], par: ["run", "진행 중", "글자로 바꾸기"], done: ["done", "완료"], fail: ["fail", "실패"], mis: ["warn", "확인 필요"], skip: ["skip", "건너뜀"] };
   return html`<div class="card" aria-label="생기부 일괄 올리기"><div class="ch"><h3>1. 생기부 올리기(글자로 바꾸기까지)</h3></div><div class="cb">
-    ${aiWhy(app, upBlock(), OFF_TEXT)}
     <div class="form" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr))">
       <label class="fld"><span>반영 학기(생기부가 어디까지 쓰였나요) *</span>
         <select aria-label="반영 학기" ?disabled=${run} .value=${B.stage} @change=${(e: Event) => { B.stage = (e.target as HTMLSelectElement).value as Stage; flow.redraw(); }}>
@@ -237,7 +237,6 @@ function diagCard(app: App): TemplateResult {
   const allOn = pickable.length > 0 && pickable.every((i) => G.sel.has(i.record_file_id));
   const SST: Record<DgState, [string, string]> = { wait: ["wait", "대기"], run: ["run", "진행 중"], done: ["done", "완료"], fail: ["fail", "실패"], skip: ["skip", "건너뜀"] };
   return html`<div class="card" id="diagTop" style="margin-top:16px" aria-label="올린 생기부 진단"><div class="ch"><h3>2. 올린 생기부 진단(관리)</h3></div><div class="cb">
-    ${aiWhy(app, diagBlock(), OFF_TEXT)}
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       <select class="sel" aria-label="학기 고르기" style="width:auto" .value=${G.stage} @change=${(e: Event) => { G.stage = (e.target as HTMLSelectElement).value; flow.redraw(); }}>
         <option value="">모든 학기</option>${STAGES_A.map((k) => html`<option value=${k} ?selected=${G.stage === k}>${TERM_UP[k]}</option>`)}</select>

@@ -138,7 +138,9 @@ for (const c of CASES) {
     await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
     const dg = page.getByLabel("올린 생기부 진단");
     await dg.getByRole("checkbox", { name: /가상잠금갑.* 고르기/ }).check();
-    await look(page, dg.getByRole("button", { name: "선택한 1명 진단" }), c, dg, "생기부 설정");
+    // 잠김 까닭 줄은 두 카드에 겹쳐 두지 않고 화면 맨 위(카드 밖) 한 번(총괄 msg_bfeb9f28be81)
+    await look(page, dg.getByRole("button", { name: "선택한 1명 진단" }), c, page.locator(".content"), "생기부 설정");
+    await expect(page.locator(".content [data-ai-block]")).toHaveCount(c.why ? 1 : 0);
     // 합격 사례: ② [고른 1건 추출] · ④ [글자로 다시 바꾸기]
     await page.goto("/#/weiz/record/exemplars");
     await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });

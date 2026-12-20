@@ -212,7 +212,7 @@ function scoringCard(app: App): TemplateResult {
         <input type="number" class="cut-min" aria-label=${`${i + 1}번째 구간 점수`} .value=${live(i === last ? "" : c.min)} ?disabled=${i === last || !wide} placeholder=${i === last ? "나머지" : ""}
           @input=${(e: Event) => { c.min = (e.target as HTMLInputElement).value; }}>
         <input class="cut-lab" aria-label=${`${i + 1}번째 구간 문구`} maxlength="40" ?disabled=${!wide} .value=${live(c.label)} @input=${(e: Event) => { c.label = (e.target as HTMLInputElement).value; }}>
-        ${wide && S.cuts.length > 2 && i !== last ? html`<button class="btn sm" aria-label=${`${i + 1}번째 구간 삭제`} title="이 줄 삭제" @click=${() => { S.cuts.splice(i, 1); app.redraw(); }}>삭제</button>` : nothing}
+        ${wide && S.cuts.length > 2 && i !== last ? html`<button class="btn sm bad" aria-label=${`${i + 1}번째 구간 삭제`} title="이 줄 삭제" @click=${() => { S.cuts.splice(i, 1); app.redraw(); }}>삭제</button>` : nothing}
       </div>`)}
       ${wide && S.cuts.length < 10 ? html`<button class="btn sm" style="margin-top:4px;justify-self:start;align-self:flex-start;width:auto" @click=${() => { S.cuts.splice(last, 0, { min: "", label: "" }); app.redraw(); }}>+ 1줄</button>` : nothing}
     </div>

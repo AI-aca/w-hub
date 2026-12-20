@@ -325,7 +325,7 @@ function savedCard(wide: boolean): TemplateResult {
       <tbody>${X.rows.length ? X.rows.map((x) => html`<tr>
         <td style="width:140px;font-size:13px">${CAT_KO[x.category] ?? x.category}</td><td class="note" style="white-space:nowrap">${OUT_KO[x.outcome] ?? "기존 요약"}</td>
         <td data-wrap style="font-size:13.5px">${X.newIds.has(x.id) ? html`<b style="color:var(--ok);font-size:12px">신규</b> ` : nothing}${x.content}</td>
-        <td style="width:130px;text-align:right;white-space:nowrap">${wide ? html`<button class="btn sm" @click=${() => openEx(x)}>수정</button> <button class="btn sm" ?disabled=${ROW.busy} @click=${() => del(x)}>삭제</button>` : nothing}</td></tr>`) : !X.sLoaded ? html`<tr><td colspan="4">${X.sErr ? failHere(X.sErr, () => { X.sErr = ""; X.sLoaded = false; flow.redraw(); }) : html`<span class="note">불러오는 중…</span>`}</td></tr>` : html`<tr><td colspan="4" class="note">없음</td></tr>`}</tbody></table></div>
+        <td style="width:130px;text-align:right;white-space:nowrap">${wide ? html`<button class="btn sm" @click=${() => openEx(x)}>수정</button> <button class="btn sm bad" ?disabled=${ROW.busy} @click=${() => del(x)}>삭제</button>` : nothing}</td></tr>`) : !X.sLoaded ? html`<tr><td colspan="4">${X.sErr ? failHere(X.sErr, () => { X.sErr = ""; X.sLoaded = false; flow.redraw(); }) : html`<span class="note">불러오는 중…</span>`}</td></tr>` : html`<tr><td colspan="4" class="note">없음</td></tr>`}</tbody></table></div>
     ${X.more ? html`<div style="margin-top:8px"><button class="btn sm" @click=${() => loadSaved(true).catch((e) => { X.sErr = errMsg(e); flow.redraw(); })}>150건 더 보기</button></div>` : nothing}
   </div></div>`;
 }
