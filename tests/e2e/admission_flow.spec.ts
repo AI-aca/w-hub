@@ -194,8 +194,8 @@ test("세 줄기: 생기부(등록 → 올리기 → 진단 결과표·점수 �
   await press(top(page, "자소서"));
   await idle(page);
   // 작성전 줄: [첨삭] · [자소서 보기] 칸은 '-'(볼 것 · 고칠 것이 없음, 총괄 msg_26c80c9147f9) — 선생님이 먼저 쓰는 길 = 줄을 누르면 편집창
-  await expect(row(page).getByRole("link", { name: "보기", exact: true })).toHaveCount(0);
-  await expect(row(page).getByRole("link", { name: "첨삭하기" })).toHaveCount(0);
+  await expect(row(page).locator('[data-act="essay-view"]')).toHaveCount(0);
+  await expect(row(page).locator('[data-act="essay-review"]')).toHaveCount(0);
   await press(row(page).locator("td").first());
   await idle(page);
   await expect(page.locator(".head")).toContainText(NAME);
@@ -208,8 +208,8 @@ test("세 줄기: 생기부(등록 → 올리기 → 진단 결과표·점수 �
   // 글이 생기면(작성중) 목록 끝 두 칸: [첨삭하기] 단추 · '보기' 링크(큰 창)
   await press(top(page, "자소서"));
   await idle(page);
-  await expect(row(page).getByRole("link", { name: "첨삭하기" })).toBeVisible();
-  await press(row(page).getByRole("link", { name: "보기", exact: true }));
+  await expect(row(page).locator('[data-act="essay-review"]')).toBeVisible();
+  await press(row(page).locator('[data-act="essay-view"]'));
   const ev = page.getByRole("dialog", { name: "자소서 보기" });
   await expect(ev.locator(".bv-t")).toContainText(NAME);
   await idle(page);

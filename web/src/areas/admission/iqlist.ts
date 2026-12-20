@@ -62,11 +62,11 @@ function sliceCell(app: App, r: Row, part: "q" | "a"): TemplateResult {
   const x = of(r), { key } = sliceKey(r), set = x?.sets?.[key], run = !!x?.running?.includes(`iq_${key}`);
   const go = admHref(app.ws, r.student_id, "interview", String(r.track_id));
   const open = (e: Event) => { e.stopPropagation(); if (sameTab(e)) openSlice(r); };
-  if (part === "a") return set ? html`<a class="btn sm" href=${go} @click=${open}>답변 확인</a>` : DASH;
+  if (part === "a") return set ? html`<a class="btn sm" data-act="iq-answers" href=${go} @click=${open}>답변 확인</a>` : DASH;
   return run ? html`<span class="chip info">만드는 중</span>` : !can(app, "admission", "admin") ? DASH
-    : set && (x?.answered?.[key] ?? 0) > 0 && accessOf(app, "admission")?.role !== "owner" ? html`<span class="note">답변이 있어 다시 만들 수 없음</span>`
-    : set ? html`<button class="btn sm" ?disabled=${redoing === r.track_id} @click=${(e: Event) => { e.stopPropagation(); void redo(app, r); }}>다시 만들기</button>`
-    : html`<a class="btn sm" href=${go} @click=${open}>질문 만들기</a>`;
+    : set && (x?.answered?.[key] ?? 0) > 0 && accessOf(app, "admission")?.role !== "owner" ? html`<span class="note" data-act="iq-redo-blocked">답변이 있어 다시 만들 수 없음</span>`
+    : set ? html`<button class="btn sm" data-act="iq-redo" ?disabled=${redoing === r.track_id} @click=${(e: Event) => { e.stopPropagation(); void redo(app, r); }}>다시 만들기</button>`
+    : html`<a class="btn sm" data-act="iq-make" href=${go} @click=${open}>질문 만들기</a>`;
 }
 let redoing = 0;
 /** [다시 만들기]: 학생 면접 화면의 만들기와 같은 확인 창(기존 질문이 바뀜 · 되돌릴 수 없음 · 요금 한 번 더) → 서버 admIqAi(redo) → 목록을 다시 불러 '만드는 중' */
@@ -95,7 +95,7 @@ function cell(app: App, r: Row, k: IqKind, part: "q" | "a"): TemplateResult {
   const sets = keysOf(k).filter((y) => !!x?.sets?.[y.key]);
   if (!sets.length) return part === "q" && run ? html`<span class="chip info">만드는 중</span>` : DASH;
   return html`<span style="display:inline-flex;flex-direction:column;gap:4px;white-space:nowrap">${sets.map((y) => (part === "a"
-    ? html`<a class="btn sm" href=${go} @click=${(e: Event) => { e.stopPropagation(); if (sameTab(e)) openKind(r.track_id, k, split ? y.b : null); }}>답변 확인</a>`
+    ? html`<a class="btn sm" data-act="iq-answers" href=${go} @click=${(e: Event) => { e.stopPropagation(); if (sameTab(e)) openKind(r.track_id, k, split ? y.b : null); }}>답변 확인</a>`
     : html`<span>${split ? `${BASIS_KO[y.b]} ` : ""}${x!.sets![y.key]!.count}문항 · 답 ${x?.answered?.[y.key] ?? 0}</span>`))}</span>`;
 }
 

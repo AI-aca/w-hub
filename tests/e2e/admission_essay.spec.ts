@@ -216,7 +216,7 @@ test("고친 글을 두고 다른 화면에 갔다 오면 이어서 · 목록에
   await page.locator(".head .crumb").getByRole("link", { name: "자소서" }).click(); // 경로 = 지금 입시 메뉴(누르면 그 목록, 항목 117)
   await expect(page.locator(".toast").last()).toContainText("저장하지 않은 자소서 글이 이 창에 남아 있습니다.");
   await essayView(page);
-  await expect(row(page, "가상자갑").locator(".chip.warn", { hasText: /^잠금$/ })).toBeVisible(); // 잠금 칩은 상태 칸 끝(그림 글자 없이, 항목 170)
+  await expect(row(page, "가상자갑").locator(".chip.warn", { hasText: /^잠금$/ })).toBeVisible(); // 잠금 칩 글 자체를 보는 시험 // 잠금 칩은 상태 칸 끝(그림 글자 없이, 항목 170)
   await row(page, "가상자갑").locator("td").first().click(); // 줄을 누르면 편집창(작성전 줄도 — [첨삭] · [자소서 보기] 칸은 '-', 총괄 msg_26c80c9147f9)
   await expect(page.getByRole("textbox", { name: "자소서 글" })).toHaveValue("가상 저장 안 한 글");
 });

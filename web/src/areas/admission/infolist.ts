@@ -69,7 +69,7 @@ export function infoCols(app: App): Col<Row>[] {
     { key: "t", label: "지원학교", value: (r) => foTarget(r.target_school) || null, cell: (r) => one(targetCell(r)) },
     { key: "tn", label: "담당 강사", value: (r) => r.teacher_name || null, cell: (r) => txt(r.teacher_name ?? "") },
     ...contact,
-    { key: "m", label: "관리", value: () => null, cell: (r) => html`<button class="btn sm" aria-label=${`${label(r)} 입시 정보`} @click=${(e: Event) => { e.stopPropagation(); foEditDialog(app, r); }}>입시 정보</button>` },
+    { key: "m", label: "입시 정보", value: () => null, cell: (r) => html`<button class="btn sm" aria-label=${`${label(r)} 입시 정보`} @click=${(e: Event) => { e.stopPropagation(); foEditDialog(app, r); }}>입시 정보</button>` },
   ];
   return [
     { key: "y", label: "입시 학년도", value: (r) => r.school_year, num: true, cell: (r) => one(String(r.school_year)) },
@@ -82,6 +82,6 @@ export function infoCols(app: App): Col<Row>[] {
     { key: "tm", label: "수학 담당", value: (r) => r.math_teacher || null, cell: (r) => txt(r.math_teacher) },
     { key: "tc", label: "과학 담당", value: (r) => r.science_teacher || null, cell: (r) => txt(r.science_teacher) },
     ...contact,
-    { key: "m", label: "관리", value: () => null, cell: (r) => html`<button class="btn sm" aria-label=${`${label(r)} 입시 정보`} @click=${(e: Event) => { e.stopPropagation(); editDialog(app, r); }}>입시 정보</button>` },
+    { key: "m", label: "입시 정보", value: () => null, cell: (r) => html`<button class="btn sm" aria-label=${`${label(r)} 입시 정보`} @click=${(e: Event) => { e.stopPropagation(); editDialog(app, r); }}>입시 정보</button>` },
   ];
 }

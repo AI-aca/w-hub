@@ -116,7 +116,7 @@ test("예상질문 보기(열람): 왼쪽 생기부 기반 질문 · 자소서 �
   await expect(page.getByRole("heading", { name: "자소서 기반 질문" })).toBeVisible();
   await expect(tabs.getByRole("tab", { selected: true })).toHaveText("과학고");
   await expect(a.locator("td").nth(6), "답변 칸(질문 칸과 따로 — 한 칸에 한 종류 단추)").toContainText("답변 확인");
-  await expect(a.locator("td").nth(5)).toContainText("3문항 · 답 1");
+  await expect(a.locator("td").nth(5), "열람: [질문] 칸은 누를 단추가 없어 '-'(질문이 있어도 — 총괄 msg_4dddd61655c8)").toHaveText("-");
   await expect(row(page, "가상질을")).not.toContainText("답변 확인");
   await clean(page, "예상질문 보기");
   await shot(page, "01_예상질문_목록");
@@ -144,7 +144,7 @@ test("줄·[답변 확인]은 그 목록의 종류로 엶(생기부 기반 질�
   try {
     await open(page, "iq-vw@test.kr", "/#/weiz/interview?kind=sci");
     // Ctrl+누름 = 새 탭: 이 탭에는 고른 종류가 남지 않아야 한다(PR #143 확인 검수 낮음) — 목록 밖(주소)으로 그 학생을 열면 전처럼 자소서 기반(둘 다 있으면)
-    const [tab2] = await Promise.all([page.context().waitForEvent("page"), row(page, "가상질을").locator("td").nth(5).getByRole("link", { name: "답변 확인" }).click({ modifiers: ["Control"] })]);
+    const [tab2] = await Promise.all([page.context().waitForEvent("page"), row(page, "가상질을").locator('[data-act="iq-answers"]').click({ modifiers: ["Control"] })]);
     await tab2.close();
     await page.goto(iqUrl("B"));
     await at("B");
@@ -160,11 +160,11 @@ test("줄·[답변 확인]은 그 목록의 종류로 엶(생기부 기반 질�
     await at("A");
     await expect(kindOn(), "자소서 기반 질문 목록의 줄").toContainText("자소서 기반");
     await page.goto("/#/weiz/interview/ps?kind=sci");
-    await row(page, "가상질을").locator("td").nth(5).getByRole("link", { name: "답변 확인" }).click();
+    await row(page, "가상질을").locator('[data-act="iq-answers"]').click();
     await at("B");
     await expect(kindOn(), "자소서 기반 질문 목록의 [답변 확인]").toContainText("자소서 기반");
     await page.goto("/#/weiz/interview?kind=sci");
-    await row(page, "가상질을").locator("td").nth(5).getByRole("link", { name: "답변 확인" }).click();
+    await row(page, "가상질을").locator('[data-act="iq-answers"]').click();
     await at("B");
     await expect(kindOn(), "생기부 기반 질문 목록의 [답변 확인]").toContainText("생기부 기반");
     // 목록 밖(주소)에서 열 때 생기부 기반만 있으면 생기부 기반(빈 자소서 탭이 먼저 열리지 않음 — 입시 둘러보기 117). 화면 상태를 비우게 다시 불러온다(로그인은 남음)
@@ -203,8 +203,19 @@ test("예상질문 탭(열람): 질문 목록 · 면접 질문·출제 의도·�
   await expect(page.getByText("아직 만든 생기부(과학고용) 기반 예상질문이 없습니다")).toBeVisible();
 });
 
-test("만들기(관리): 이미 있으면 '되돌릴 수 없음·요금' 확인 창 → 취소하면 서버에 안 감 · 지시문 없는 종류는 단추 꺼짐", async ({ page }) => {
-  await open(page, "iq-ad@test.kr", iqUrl());
+test("만들기: 학생 답이 있는 묶음은 원장만 [다시 만들기](관리 = 까닭 한 줄) · 확인 창(답 수 · 되돌릴 수 없음 · 요금) → 취소하면 서버에 안 감 · 지시문 없는 종류는 단추 꺼짐", async ({ page: adPage, browser }) => {
+  // 관리 계정: 가상질갑 자소서 기반 묶음에 답 1개 → 단추 대신 까닭 한 줄(서버도 403 has_answers — 서버 시험 admission_iq_test, 총괄 msg_fea2cdb2e323)
+  await open(adPage, "iq-ad@test.kr", iqUrl());
+  await expect(adPage.locator('.head [data-act="iq-redo-blocked"]')).toBeVisible();
+  await expect(adPage.getByRole("button", { name: "다시 만들기" })).toHaveCount(0);
+  await adPage.goto("/#/weiz/interview/ps?kind=sci");
+  await expect(row(adPage, "가상질갑").locator('[data-act="iq-redo-blocked"]')).toBeVisible();
+  await expect(row(adPage, "가상질갑").locator('[data-act="iq-redo"]')).toHaveCount(0);
+  await shot(adPage, "03_다시만들기_막힘_관리");
+  // 원장(새 창 — 로그인이 따로): [다시 만들기] → 확인 창에 답 수
+  const page = await browser.newPage();
+  try {
+  await open(page, "owner@test.kr", iqUrl());
   const again = page.getByRole("button", { name: "다시 만들기" });
   await expect(again).toBeEnabled();
   // 주 단추 [다시 만들기]는 머리 오른쪽(34px .btn.pri 하나) · 보조 [인쇄·PDF] · 삭제 단추 [전체 초기화]
@@ -215,6 +226,7 @@ test("만들기(관리): 이미 있으면 '되돌릴 수 없음·요금' 확인 
   await sizes(page, "예상질문 탭(관리)");
   await again.click();
   const d = dlg(page, "자소서 예상질문 다시 만들기");
+  await expect(d).toContainText("학생 답변 1개가 있습니다");
   await expect(d).toContainText("되돌릴 수 없습니다");
   await expect(d).toContainText("AI 요금도 한 번 더 듭니다");
   await shot(page, "03_다시만들기_확인창", false);
@@ -226,16 +238,18 @@ test("만들기(관리): 이미 있으면 '되돌릴 수 없음·요금' 확인 
   await expect(page.getByText("AI 지시문이 아직 없습니다(예상질문(생기부 기반))")).toBeVisible();
   await clean(page, "예상질문 탭(관리)");
   await shot(page, "04_생기부기반_지시문없음");
-  // 목록 [질문] 칸: 질문이 있으면 [다시 만들기] → 같은 확인 창 → 취소하면 서버에 안 감 · [답변] 칸은 [답변 확인]만(원장님 확정 12-19, 총괄 msg_224bb1dc4d1b)
+  // 목록 [질문] 칸(원장): 질문이 있으면 [다시 만들기] → 같은 확인 창 → 취소하면 서버에 안 감 · [답변] 칸은 [답변 확인]만(원장님 확정 12-19, 총괄 msg_224bb1dc4d1b)
   await page.goto("/#/weiz/interview/ps?kind=sci");
   const r = row(page, "가상질갑");
-  await expect(r.getByRole("link", { name: "답변 확인" })).toBeVisible();
-  await r.getByRole("button", { name: "다시 만들기" }).click();
+  await expect(r.locator('[data-act="iq-answers"]')).toBeVisible();
+  await r.locator('[data-act="iq-redo"]').click();
   const d2 = dlg(page, "자소서 예상질문 다시 만들기");
+  await expect(d2).toContainText("학생 답변 1개가 있습니다");
   await expect(d2).toContainText("기존 질문이 새 질문으로 바뀌고 되돌릴 수 없습니다");
   await d2.getByRole("button", { name: "취소" }).click();
-  await expect(page).toHaveURL(/\/interview\/ps\?kind=sci$/);
+  await expect(page, "취소하면 목록 그대로").toHaveURL(/\/interview\/ps\?(.*&)?kind=sci(&|$)/);
   expect((await db`select count(*)::int as n from core.jobs where kind like 'iq_%'`)[0].n, "목록에서 취소해도 작업을 만들지 않음").toBe(0);
+  } finally { await page.close(); }
 });
 
 test("진행 보기: 만드는 중 작업이 있으면 안내·단추 꺼짐 · 실패로 끝나면 쉬운 말 알림(멈춘 채 남지 않음)", async ({ page }) => {
@@ -265,7 +279,7 @@ test("전체 초기화(관리): 지울 질문·답 개수를 보이는 확인 �
   await page.locator(".head .crumb").getByRole("link", { name: "면접" }).click(); // 경로 = 지금 입시 메뉴(누르면 그 목록, 항목 117)
   await page.locator(".top").getByRole("link", { name: "면접", exact: true }).click();
   await page.goto("/#/weiz/interview/ps?kind=sci"); // 과학고만 지원한 학생 → 자소서 기반 질문 · 과학고 탭(항목 170)
-  await expect(row(page, "가상질갑").locator("td").nth(4)).toContainText("질문 만들기") // 관리: 질문이 없으면 [질문 만들기](만든 뒤에는 [다시 만들기], 총괄 msg_224bb1dc4d1b);
+  await expect(row(page, "가상질갑").locator('[data-act="iq-make"]')).toBeVisible() // 관리: 질문이 없으면 [질문 만들기](만든 뒤에는 [다시 만들기], 총괄 msg_224bb1dc4d1b);
 });
 
 test("인쇄: [인쇄·PDF] = 공용 종이 틀(로고 · 작업공간 · 만든 날 · 누구 것) · 질문·꼬리 질문 | 학생 답 표 · 파일 이름(학교가 비면 \"학교 미입력\")", async ({ page }) => {

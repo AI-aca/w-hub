@@ -205,7 +205,7 @@ test("390 좁은 폭 차례: 생기부 목록 [진단 결과표]·합격·링크
   await page.screenshot({ path: `${OUT}/좁은폭차례_합격링크_390.png` });
   // [연락처·담당]: 학생 → 연락처 둘 → [입시 정보](담당 강사·지원학교 등은 그 뒤)
   await page.getByRole("tablist", { name: "지원·합격 표" }).getByRole("tab", { name: "연락처·담당" }).click();
-  await expect.poll(async () => (await ths()).slice(0, 4)).toEqual(["학생", "학부모 연락처", "학생 연락처", "관리"]);
+  await expect.poll(async () => (await ths()).slice(0, 4)).toEqual(["학생", "학부모 연락처", "학생 연락처", "입시 정보"]);
   await page.screenshot({ path: `${OUT}/좁은폭차례_연락처담당_390.png` });
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect.poll(async () => (await ths()).at(-1)).toBe("관리");

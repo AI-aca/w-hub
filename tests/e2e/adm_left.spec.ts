@@ -97,7 +97,7 @@ test("167 지원·합격 [연락처·담당] 표: 지원학교 둘·수학/과�
   await open(page, "owner@test.kr", "/#/weiz/apply");
   const seg = page.getByRole("tablist", { name: "지원·합격 표" });
   await seg.getByRole("tab", { name: "연락처·담당" }).click();
-  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "학교", "센터", "영재학교 지원학교", "과학고 지원학교", "수학 담당", "과학 담당", "학부모 연락처", "학생 연락처", "관리"]);
+  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "학교", "센터", "영재학교 지원학교", "과학고 지원학교", "수학 담당", "과학 담당", "학부모 연락처", "학생 연락처", "입시 정보"]);
   const a = row(page, "가상남갑").locator("td");
   // 앞 세 칸 = 학생 · 학교 · 센터(입시 네 목록 같은 lean)
   await expect(a.nth(1)).toContainText("가상중");
@@ -133,7 +133,7 @@ test("167 작업공간 B 지원·합격 [연락처·담당] 표: 학생·학교�
   await yo("admProfileSave", { track_id: t, target_school: "가상남외고", teacher_name: "가상담당", class_group: "가상반", ver: 0 });
   await open(page, "owner@test.kr", "/#/yonsei/apply");
   await page.getByRole("tablist", { name: "지원·합격 표" }).getByRole("tab", { name: "연락처·담당" }).click();
-  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "학교", "학급", "지원학교", "담당 강사", "학부모 연락처", "학생 연락처", "관리"]);
+  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "학교", "학급", "지원학교", "담당 강사", "학부모 연락처", "학생 연락처", "입시 정보"]);
   const c = row(page, "가상남외").locator("td");
   await expect(c.nth(2)).toHaveText("가상반");
   await expect(c.nth(3)).toHaveText("가상남외고");

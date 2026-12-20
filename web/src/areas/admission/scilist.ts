@@ -144,11 +144,11 @@ export function sciCols(app: App): Col<Row>[] {
     { key: `t_${L.kind}`, label: `${ko} 지원학교`, value: (r) => schoolOf(r) || null, cell: (r) => html`<div style="width:120px">${schoolOf(r) || html`<span class="note">미정</span>`}</div>` },
     pass(k1, `${ko} 1차`), pass(k2, "2차"), pass(kf, "최종"),
     ...(ed ? [
-      { key: "lk", label: "링크", value: () => null, cell: (r: Row) => (noLink(r) ? html`<span class="note">-</span>`
+      { key: "lk", label: "링크 복사", value: () => null, cell: (r: Row) => (noLink(r) ? html`<span class="note">-</span>`
         : html`<button class="btn sm" aria-label=${`${label(r)} 링크 복사`} @click=${(e: Event) => { stop(e); void copyLink(r); }}>링크</button>`) },
-      { key: "sm", label: "문자", value: () => null, cell: (r: Row) => (noLink(r) ? html`<span class="note">-</span>`
+      { key: "sm", label: "문자 복사", value: () => null, cell: (r: Row) => (noLink(r) ? html`<span class="note">-</span>`
         : html`<button class="btn sm" aria-label=${`${label(r)} 문자 복사`} @click=${(e: Event) => { stop(e); void copySms(app, r); }}>문자</button>`) },
-      { key: "m", label: "관리", value: () => null, cell: (r: Row) => html`<button class="btn sm" aria-label=${`${label(r)} 입시 정보`} @click=${(e: Event) => { stop(e); editDialog(app, r); }}>입시 정보</button>` },
+      { key: "m", label: "입시 정보", value: () => null, cell: (r: Row) => html`<button class="btn sm" aria-label=${`${label(r)} 입시 정보`} @click=${(e: Event) => { stop(e); editDialog(app, r); }}>입시 정보</button>` },
     ] as Col<Row>[] : []),
   ];
 }

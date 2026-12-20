@@ -103,7 +103,7 @@ function makeBtn(app: App, k: IqKind): TemplateResult | undefined {
   // 작업공간 B 지원학교 미정: 자소서 기반 예상질문은 막힘(생기부 기반은 됨) — 서버 409 target_unset 과 같은 규칙
   const off = !!Q.busy || run || !open() || !!why || !!iqBlock(k) || (k === "ps" && d.target === UNASSIGNED);
   // 학생 답이 있는 묶음은 원장만 다시 만든다 — 다른 계정은 단추 대신 까닭 한 줄(서버 startIq 도 막음, 총괄 msg_fea2cdb2e323)
-  if (s && !run && answered(k) && accessOf(app, "admission")?.role !== "owner") return html`<span class="note">답변이 있어 다시 만들 수 없음</span>`;
+  if (s && !run && answered(k) && accessOf(app, "admission")?.role !== "owner") return html`<span class="note" data-act="iq-redo-blocked">답변이 있어 다시 만들 수 없음</span>`;
   return html`<button class="btn pri" ?disabled=${off} @click=${() => start(app, k)}>${run ? "만드는 중…" : s ? "다시 만들기" : "만들기"}</button>`;
 }
 function resetBtn(app: App, k: IqKind): TemplateResult | typeof nothing {

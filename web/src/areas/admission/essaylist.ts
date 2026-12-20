@@ -83,10 +83,10 @@ export function essayCols(app: App, viewHref?: (r: Row) => string): Col<Row>[] {
     { key: "la", label: "마지막 저장", value: (r) => of(r)?.last_at ?? "", cell: (r) => (of(r)?.last_at ? html`<span class="note" style="white-space:nowrap">${ymdhm(of(r)!.last_at)}</span>` : html`<span class="note">-</span>`) },
     // 하는 일 칸 먼저 · 보는 일 칸 뒤(생기부 목록과 같은 차례): [첨삭] = 단추 [첨삭하기](입력 이상) · [자소서 보기] = 글 링크 '보기'(원장님 의견, 총괄 msg_26c80c9147f9)
     { key: "todo", label: "첨삭", act: true, value: () => "", cell: (r) => (blank(r) || !can(app, "admission", "editor") ? dash
-      : html`<a class="btn sm" href=${admHref(app.ws, r.student_id, "essay", String(r.track_id))} @click=${(e: Event) => { e.stopPropagation(); preferKind(r.track_id, SL.kind); }}>첨삭하기</a>`) },
+      : html`<a class="btn sm" data-act="essay-review" href=${admHref(app.ws, r.student_id, "essay", String(r.track_id))} @click=${(e: Event) => { e.stopPropagation(); preferKind(r.track_id, SL.kind); }}>첨삭하기</a>`) },
     { key: "go", label: "자소서 보기", act: true, value: () => "", cell: (r) => (blank(r) ? dash : viewHref
-      ? html`<a class="lnk" href=${viewHref(r)} @click=${(e: Event) => { e.stopPropagation(); preferKind(r.track_id, SL.kind); markOpen(); }}>보기</a>`
-      : html`<a class="lnk" href=${admHref(app.ws, r.student_id, "essay", String(r.track_id), "view")} @click=${(e: Event) => { e.stopPropagation(); preferKind(r.track_id, SL.kind); }}>보기</a>`) },
+      ? html`<a class="lnk" data-act="essay-view" href=${viewHref(r)} @click=${(e: Event) => { e.stopPropagation(); preferKind(r.track_id, SL.kind); markOpen(); }}>보기</a>`
+      : html`<a class="lnk" data-act="essay-view" href=${admHref(app.ws, r.student_id, "essay", String(r.track_id), "view")} @click=${(e: Event) => { e.stopPropagation(); preferKind(r.track_id, SL.kind); }}>보기</a>`) },
   ];
 }
 

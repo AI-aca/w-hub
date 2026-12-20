@@ -163,9 +163,9 @@ test("입시 목록(입력): 센터 거르기·센터 칸 없음 · 학급 거�
   await view(page, "생기부");
   await expect(row(page, "가상외가")).toContainText("점");
   await expect(chips.getByRole("button")).toHaveText([/^전체3$/, /^진단 끝\d+$/, /^진단 전\d+$/, /^주의\(🚨\)\d+$/, /^지원학교 미정\d+$/]);
-  // 학생 칸 아래 학교(lean) · 학교 칸 없음 · 줄 끝 '생기부' 칸(원본 있으면 [생기부 보기], 없으면 '원본 없음')
-  await expect.poll(() => heads(page).allInnerTexts()).toEqual(expect.arrayContaining(["학생", "생기부"]));
-  expect(await heads(page).allInnerTexts()).not.toContain("학교");
+  // 줄 끝 '생기부 원본' 칸(원본 있으면 글 링크, 없으면 '-' — 한 칸에 한 종류, 총괄 msg_c95a9ad83beb 2)
+  await expect.poll(() => heads(page).allInnerTexts()).toEqual(expect.arrayContaining(["학생", "생기부 원본"]));
+  expect((await heads(page).allInnerTexts()).slice(0, 3), "앞 세 칸 = 학생 · 학교 · 학급(입시 네 목록 같음, 총괄 msg_b77750c154e8 1)").toEqual(["학생", "학교", "학급"]);
   await expect(page.locator(".head").getByRole("button", { name: "공통면접질문" }), "공통면접질문 단추는 면접 목록에만").toHaveCount(0);
   await widths(page, "생기부", "02_생기부");
   await view(page, "면접");
@@ -332,23 +332,23 @@ test("생기부 PDF(7-D): 입력 = 업로드·원본 보기 · 관리 = 바꾼 �
 });
 
 // #170·#174 검수: 작업공간 B 생기부 목록 줄 단추를 실제로 누름 — [생기부 올리기] 창 · [진단하기](관리, 작업은 가짜) → 학생 화면에서 진행 · [생기부 보기] 큰 창(저장소는 가짜)
-test("작업공간 B 생기부 목록 줄 단추: [생기부 올리기] 창 · [진단하기] → 학생 화면 · [생기부 보기] 큰 창", async ({ page }) => {
+test("작업공간 B 생기부 목록 줄 단추: [생기부 올리기] 창 · [진단하기] → 학생 화면 · [생기부 원본] 글 링크 → 큰 창", async ({ page }) => {
   sql(`insert into core.settings (key, value) values ('gemini_key', '"test-fake"'::jsonb), ('gemini_model', '"test-model"'::jsonb) on conflict (key) do update set value = excluded.value`);
   sql(addPromptsSql(WS, PROMPTS_B)); // AI 잠금을 푸는 지어낸 지시문(끝에 지움)
   try {
     await open(page, "ys-ad@test.kr");
-    // 가상외나: 채점 기록·올린 파일 없음 → [생기부 올리기](주 단추 색 없음) · 원본 없음
+    // 가상외나: 채점 기록·올린 파일 없음 → [생기부 올리기](주 단추 색 없음) · 원본 칸 '-'
     const b = row(page, "가상외나");
-    await expect(b.getByRole("button", { name: "진단하기" })).toHaveCount(0);
-    await expect(b).toContainText("원본 없음");
-    await expect(b.getByRole("button", { name: "생기부 올리기" })).not.toHaveClass(/\bpri\b/);
-    await b.getByRole("button", { name: "생기부 올리기" }).click();
+    await expect(b.locator('[data-act="record-diag"]')).toHaveCount(0);
+    await expect(b.locator('[data-act="record-file"]')).toHaveCount(0);
+    await expect(b.locator('[data-act="record-up"]')).not.toHaveClass(/\bpri\b/);
+    await b.locator('[data-act="record-up"]').click();
     const up = page.getByRole("dialog", { name: "가상외나 생기부 올리기" });
     await expect(up).toBeVisible();
     await expect(up.getByLabel("반영 학기"), "작업공간 B 는 학기 고르기 없음").toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(up).toHaveCount(0);
-    // 글자로 바꾼 가상 파일 하나를 넣고 목록을 새로 → [진단하기] · [다시 올리기] · [생기부 보기]
+    // 글자로 바꾼 가상 파일 하나를 넣고 목록을 새로 → [진단하기] · [생기부 원본] 링크(다시 올리기는 학생 화면 [생기부] 탭에만)
     const [f] = await db`insert into admission.record_files (student_id, stage, storage_path, file_name, file_size, parsed_text, parsed_at, uploaded_by)
       values (${S.F2}, 'ALL', ${S.F2 + "/1_ALL_e2e.pdf"}, '[생기부] 가상외나 목록 단추.pdf', 1234, '가상 바꾼 글자', now(), 'ys-ad@test.kr') returning id::int as id`;
     const started: string[] = [];
@@ -366,10 +366,11 @@ test("작업공간 B 생기부 목록 줄 단추: [생기부 올리기] 창 · [
     });
     await page.reload();
     await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
-    await expect(b.getByRole("button", { name: "생기부 다시 올리기" })).toBeVisible();
-    await expect(b.getByRole("link", { name: "생기부 보기" })).toBeVisible();
-    // [생기부 보기] 큰 창: 원본 주소를 창 안에 · 닫으면 목록 그대로
-    await b.getByRole("link", { name: "생기부 보기" }).click();
+    await expect(b.locator('[data-act="record-diag"]')).toBeVisible();
+    await expect(b.locator('[data-act="record-up"]')).toHaveCount(0);
+    await expect(b.locator('[data-act="record-file"]')).toHaveClass(/\blnk\b/);
+    // 원본 링크 → 큰 창: 원본 주소를 창 안에 · 닫으면 목록 그대로
+    await b.locator('[data-act="record-file"]').click();
     const big = page.getByRole("dialog", { name: "생기부 보기" });
     await expect(big.locator("object.bv-frame")).toHaveAttribute("data", pdf);
     await page.keyboard.press("Escape");

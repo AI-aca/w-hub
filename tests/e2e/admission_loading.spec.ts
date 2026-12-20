@@ -75,7 +75,7 @@ test("자소서: 앞 학생 요청이 20초 걸려도 다른 학생 [보기] 창
   await hold(page, "admEssayGet", (b) => b.track_id === S.tA);
   const lateA = page.waitForResponse((r) => r.url() === API && body(r.request()).action === "admEssayGet" && body(r.request()).track_id === S.tA, { timeout: HOLD + 10_000 });
   // 앞 학생(갑) [보기] = 목록 위 큰 창(항목 117): 요청이 붙잡혀 있는 동안 창 제목·글에 학생 이름('가상느림갑 · 자소서 불러오는 중…')
-  await page.locator(".content table.t tbody tr", { hasText: "가상느림갑" }).getByRole("link", { name: "보기", exact: true }).click();
+  await page.locator(".content table.t tbody tr", { hasText: "가상느림갑" }).locator('[data-act="essay-view"]').click();
   const dg = page.getByRole("dialog", { name: "자소서 보기" }), title = dg.locator(".bv-t");
   await expect(dg.getByRole("status")).toContainText("가상느림갑 · 자소서 불러오는 중…", { timeout: 1_000 });
   await expect(title).toContainText("가상느림갑");
@@ -84,7 +84,7 @@ test("자소서: 앞 학생 요청이 20초 걸려도 다른 학생 [보기] 창
   await page.goBack();
   await expect(dg).toHaveCount(0);
   const reqB = sent(page, "admEssayGet", (b) => b.track_id === S.tB);
-  await page.locator(".content table.t tbody tr", { hasText: "가상느림을" }).getByRole("link", { name: "보기", exact: true }).click();
+  await page.locator(".content table.t tbody tr", { hasText: "가상느림을" }).locator('[data-act="essay-view"]').click();
   await reqB;
   await expect(title).toContainText("가상느림을", { timeout: 5_000 });
   await expect(dg.getByRole("button", { name: "인쇄" })).toBeVisible();
