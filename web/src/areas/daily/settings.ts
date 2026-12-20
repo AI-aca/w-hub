@@ -146,11 +146,11 @@ function methodsBox(app: App, ms: string[]): TemplateResult {
   const mv = (r: number) => (e: KeyboardEvent) => gridMove(e, 400 + r, 0);
   return html`<div class="daily-methw">${inputGrid({
     label: "비용 구분 목록", cls: "daily-g daily-meth",
-    head: html`<tr><th>구분 이름</th><th>순서</th><th>빼기</th></tr>`, // 한 칸에 한 가지 단추(항목 117 짜임 글 25)
+    head: html`<tr><th>구분 이름</th><th>올리기</th><th>내리기</th><th>빼기</th></tr>`, // 칸 하나에 단추 하나(항목 117 짜임 글 25 · 총괄 msg_8d4680aa2bfc)
     body: html`
     ${ms.map((m, i) => html`<tr><td class="inp"><input aria-label=${`비용 구분 ${i + 1}`} maxlength="20" data-gr=${400 + i} data-gc="0" @keydown=${mv(i)} .value=${val(`m:${i}`, m)} @input=${keep(`m:${i}`)}
         @change=${(e: Event) => rename(i, (e.target as HTMLInputElement).value)}></td>
-      <td class="act"><button class="btn sm" aria-label=${`${m} 위로`} ?disabled=${i === 0} @click=${() => move(i, -1)}>위로</button><button class="btn sm" aria-label=${`${m} 아래로`} ?disabled=${i === ms.length - 1} @click=${() => move(i, 1)}>아래로</button></td>
+      <td class="act"><button class="btn sm" aria-label=${`${m} 위로`} ?disabled=${i === 0} @click=${() => move(i, -1)}>위로</button></td><td class="act"><button class="btn sm" aria-label=${`${m} 아래로`} ?disabled=${i === ms.length - 1} @click=${() => move(i, 1)}>아래로</button></td>
       <td class="act"><button class="btn sm bad" aria-label=${`${m} 빼기`} ?disabled=${ms.length < 2} title=${ms.length < 2 ? "하나는 있어야 합니다" : ""} @click=${() => void remove(i)}>빼기</button></td></tr>`)}
     ${NEWM.map((n, j) => html`<tr class="draft"><td class="inp"><input aria-label="새 비용 구분" maxlength="20" placeholder="이름을 넣으면 저장" data-gr=${400 + ms.length + j} data-gc="0" @keydown=${mv(ms.length + j)}
         @change=${(e: Event) => {
@@ -159,7 +159,7 @@ function methodsBox(app: App, ms: string[]): TemplateResult {
           if (ms.includes(t)) { toast(`‘${t}’은(는) 이미 목록에 있습니다.`, "bad"); return; }
           NEWM.splice(NEWM.indexOf(n), 1);
           saveList((cur) => (cur.includes(t) ? cur : [...cur, t]), "m:new");
-        }}></td><td class="act">-</td><td class="act"><button class="btn sm bad" @click=${() => { NEWM.splice(NEWM.indexOf(n), 1); app.redraw(); }}>빼기</button></td></tr>`)}`,
+        }}></td><td class="act">-</td><td class="act">-</td><td class="act"><button class="btn sm bad" @click=${() => { NEWM.splice(NEWM.indexOf(n), 1); app.redraw(); }}>빼기</button></td></tr>`)}`,
   })}</div>
     <button class="btn sm daily-addm" ?disabled=${ms.length + NEWM.length >= 20} @click=${() => { NEWM.push({ k: ++nk }); app.redraw(); }}>+ 구분 더하기</button>`;
 }
