@@ -276,14 +276,16 @@ function chipsOf(rows: Row[]): QChip<Row>[] {
   ];
 }
 
-/** 표 칸 다듬기(두 작업공간 같음): 한 칸에 한 정보(항목 117 원리 14) — 학생 · 학교 · 센터 를 따로 붙여 둔다(학교 칸이 없는 목록은 학생 바로 뒤에 넣음).
+/** 표 칸 다듬기(두 작업공간 같음): 한 칸에 한 정보(항목 117 원리 14) — 학생 · 센터 · 학교 를 따로 붙여 둔다(학교 칸이 없는 목록은 센터 바로 뒤에 넣음).
  *  입시 학년도 칸은 학년도를 '전체'로 볼 때만 */
 const SCHOOL_COL: Col<Row> = { key: "s", label: "학교", fit: true, value: (r) => sch(r.school_name), cell: (r) => sch(r.school_name) || html`<span class="note">미입력</span>` };
 function lean(cols: Col<Row>[]): Col<Row>[] {
-  // 네 목록(생기부 · 자소서 · 면접 · 지원·합격)의 앞 세 칸 = 학생 · 학교 · 센터(작업공간 B 는 학급, 이름도 같음, 총괄 msg_b77750c154e8 1)
+  // 네 목록(생기부 · 자소서 · 면접 · 지원·합격)의 앞 세 칸 = 학생 · 센터(작업공간 B 는 학급) · 학교(총괄 msg_880f9b7b7a47 · msg_cac1296600fa — 앞선 msg_b77750c154e8 학생 · 학교 · 센터를 바꿈).
+  // 까닭: 내신 · 모의고사 입력 표와 실전특강 명단이 이미 이름 바로 뒤 센터이고, 입력 표는 붙여넣기 칸 차례라 옮길 수 없어 사이트 전체를 이 기준 하나로 맞춘다
   const kept = cols.filter((c) => !["s", "c", "cg", "y"].includes(c.key)).map((c) => (c.key !== "n" ? c : { ...c, label: "학생", fit: true })), sc = cols.find((c) => c.key === "s");
-  const at = kept.findIndex((c) => c.key === "n") + 1, cc = cols.filter((c) => c.key === "c" || c.key === "cg" || (c.key === "y" && !L.year)); // 센터(B 는 학급) 뒤 입시 학년도(관리 중 전체일 때만)
-  return [...kept.slice(0, at), sc ? { ...sc, label: "학교", fit: true } : SCHOOL_COL, ...cc, ...kept.slice(at)];
+  const at = kept.findIndex((c) => c.key === "n") + 1, cc = cols.filter((c) => c.key === "c" || c.key === "cg" || (c.key === "y" && !L.year)); // 센터(B 는 학급) · 입시 학년도(관리 중 전체일 때만, 학교 뒤)
+  const cs = cc.filter((c) => c.key !== "y"), yr = cc.filter((c) => c.key === "y");
+  return [...kept.slice(0, at), ...cs, sc ? { ...sc, label: "학교", fit: true } : SCHOOL_COL, ...yr, ...kept.slice(at)];
 }
 const stop = (e: Event) => e.stopPropagation();
 /** 목록 주소(지금 메뉴의, 마지막으로 연 목록 — 영재학교 자소서·자소서 기반 질문이면 그 목록, 항목 170) · 그 위 큰 창 주소(?v=종류.학생.번호…) */
@@ -291,7 +293,7 @@ const listHref = (app: App, m = isAdmMenu(app.route.menu) ? app.route.menu : "re
 const dlgHref = (app: App, ...v: (string | number)[]) => withQ(listHref(app), { ...qOf(), v: v.join(".") });
 const openA = (e: Event) => { stop(e); markOpen(); };
 
-/** 생기부 진단 표 칸(작업공간 A): 학생 · 학교 · 센터 · 진단 · 반영 학기 · 점수 · 내신 관문 · [생기부 올리기] · [진단하기] · 결과표 · 원본 — 거름을 바꿔도 칸은 같다.
+/** 생기부 진단 표 칸(작업공간 A): 학생 · 센터 · 학교 · 진단 · 반영 학기 · 점수 · 내신 관문 · [생기부 올리기] · [진단하기] · 결과표 · 원본 — 거름을 바꿔도 칸은 같다.
  *  한 칸에 한 종류 단추, 할 수 없거나 값이 없으면 '-'(총괄 msg_4dddd61655c8 · msg_8a37a6466e00 1·2) */
 function diagCols(app: App, target: number): Col<Row>[] {
   const ed = can(app, "admission", "editor"), D = html`<span class="note">-</span>`;

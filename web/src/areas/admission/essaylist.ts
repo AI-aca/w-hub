@@ -66,9 +66,9 @@ export function essayCols(app: App, viewHref?: (r: Row) => string): Col<Row>[] {
   return [
     { key: "n", label: "학생 이름", value: (r) => label(r), cell: (r) => html`<b>${label(r)}</b>${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing}` },
     ...(fo ? [{ key: "cg", label: "학급", value: (r: Row) => r.class_group || "~", cell: classCell }] : []),
-    { key: "y", label: "입시 학년도", value: (r) => r.school_year, num: true },
-    // 센터는 입시 학년도 뒤(다른 입시 목록과 같은 차례 — 항목 170)
+    // 센터는 학생 이름 바로 뒤(사이트 전체 기준 — 총괄 msg_880f9b7b7a47, 실제 차례는 view.ts lean())
     ...(fo ? [] : [{ key: "c", label: "센터", center: true, value: (r: Row) => cn(r.center_id) }]),
+    { key: "y", label: "입시 학년도", value: (r) => r.school_year, num: true },
     fo ? { key: "t", label: "지원학교", value: (r) => foTarget(r.target_school), cell: targetCell }
       // 작업공간 A 학교 구분 목록: 그 구분의 지원학교 하나(학교 미정이면 '학교 미정' — 두 목록 모두에 나옴)
       : SL.kind ? { key: "t", label: "지원학교", value: (r) => sliceSchool(r), cell: sliceSchoolCell }
