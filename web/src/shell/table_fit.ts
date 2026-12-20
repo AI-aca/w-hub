@@ -35,7 +35,9 @@ export function fitTables(box: HTMLElement): void {
     if (!wide?.matches && over) continue;
     // 칸이 많아 표가 상자보다 넓으면(넓은 화면에서 본문 밖으로 나감 — CI 화면 흠 '표_카드밖') 칸 양옆 여백을 24 → 12px 로 줄여 상자 안에 넣는다
     //   (줄인 뒤 남는 폭은 아래 물 채우기로 칸 사이에 다시 나눔 — 오른쪽 빈 칸이 생기지 않게)
-    const base = !wide?.matches ? getComputedStyle(head.cells[0]).paddingLeft : over ? "var(--sp-3)" : "var(--sp-5)";
+    //   칸이 많은 표(.many — 칸 8개 이상)는 1600 아래에서 처음부터 12px(frame.css 와 같은 값, 총괄 msg_d5964706723b)
+    const many = t.classList.contains("many") && !wide1600?.matches;
+    const base = !wide?.matches ? getComputedStyle(head.cells[0]).paddingLeft : over || many ? "var(--sp-3)" : "var(--sp-5)";
     if (base === "var(--sp-3)") for (const r of rows) for (const c of r.cells) { c.style.paddingLeft = base; c.style.paddingRight = base; }
     // 여백을 줄여도 넓은 화면에서 상자보다 넓으면 칸 글자를 낱말 단위로 줄바꿈하게 한다(frame.css .fit-wrap — 카드 밖으로 나가지 않게, CI 화면 흠 '표_카드밖' 둘째)
     //   넓은 표 상자(.tbox-wide)는 1599 아래에서 옆으로 밀리므로 줄바꿈하지 않는다(1600 이상에서 넘칠 때만)

@@ -171,6 +171,8 @@ main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) tbody tr:la
 main table.t tbody tr.click:hover::after{background:var(--tr-hover)}
 /* 넓은 화면: 양쪽 24px. 남는 폭은 shell/table_fit.ts 가 칸 양옆 여백으로 모두 고르게 나눔(간격 좁은 곳부터) */
 @media (min-width:768px){table.t :is(th,td){padding-left:var(--sp-5);padding-right:var(--sp-5)}}
+/* 칸이 많은 표(.many — 칸 8개 이상인 표에만): 1600 아래에서 칸 양옆 12px(글자 칸이 여백에 밀려 좁아지지 않게 — 총괄 msg_d5964706723b). 1600 이상은 위 값. table_fit 도 같은 값에서 나눔 */
+@media (min-width:768px) and (max-width:1599px){table.t.many :is(th,td){padding-left:var(--sp-3);padding-right:var(--sp-3)}}
 table.t :is(th,td).act{text-align:center}
 .card>.tbox:first-child>table.t thead th:first-child{border-top-left-radius:var(--r-l)}
 /* 입력 표(table.g): 머리는 목록 표와 같은 흰 바탕 · 흐린 굵은 글자, 칸 사이 세로선은 옅게 */
