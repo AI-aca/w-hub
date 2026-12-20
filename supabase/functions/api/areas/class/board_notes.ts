@@ -1,0 +1,188 @@
+// 실전특강 › 운영 › 보고·요청(총괄 짜임 승인 12-20, migration 0044): 특이사항(class.incidents) · 요청·건의(class.requests + 답글 class.request_replies).
+// 권한: 수업(class) 영역 — viewer 보기, editor 쓰기(특이사항 · 요청 쓰기, 자기가 쓴 것 고치기), admin 확인 · 상태 바꾸기 · 답글(원장 포함).
+// 값 꼴: 분류(kind)는 한글(class.followups.kind 와 같게), 정도 · 상태는 영문 코드(level normal · urgent, status open · review · done). 화면 이름은 화면 한 곳(web areas/class/notes.ts).
+// 사람 = 계정 이름으로 돌려준다(이메일은 보내지 않음). mine = 이 사람이 쓴 것(고치기 단추 판정).
+import type { Tx } from "../../lib/db.ts";
+import type { Me } from "../../lib/auth.ts";
+import { log } from "../../lib/audit.ts";
+import { resendOf } from "../../lib/resend.ts";
+import { type AreaAccess, ROLE_RANK } from "../../lib/perm.ts";
+import { defineAction } from "../../lib/registry.ts";
+import { courseOf, refsOf, sameVer, ymdDate } from "../../lib/scope.ts";
+import { fail, numIn, str, uuidIn } from "../../lib/util.ts";
+
+export const INCIDENT_KINDS = ["학생 생활", "건강·안전", "수업 운영", "학부모 연락", "기타"] as const;
+export const REQUEST_KINDS = ["수업 자료", "운영", "물품", "기타"] as const;
+const LEVELS = ["normal", "urgent"] as const;
+const STATUSES = ["open", "review", "done"] as const;
+
+const isAdmin = (me: Me, acc: AreaAccess | null) => me.is_owner || (!!acc && ROLE_RANK[acc.role] >= ROLE_RANK.admin);
+const pick = <T extends string>(v: unknown, list: readonly T[], msg: string): T => {
+  const s = str(v, 20);
+  if (!(list as readonly string[]).includes(s)) fail(msg);
+  return s as T;
+};
+
+/** 학생이 이 과정 수강생인지(반을 함께 주면 그 반 학생인지) */
+async function studentIn(tx: Tx, courseId: number, sid: string | null, classId: number | null): Promise<void> {
+  if (!sid) return;
+  const [e] = await tx`select class_id::int as class_id from class.enrollments where course_id = ${courseId} and student_id = ${sid}`;
+  if (!e) fail("이 과정의 학생이 아닙니다.");
+  if (classId != null && e.class_id !== classId) fail("고른 반의 학생이 아닙니다.");
+}
+
+async function incidentOf(tx: Tx, ws: string, id: unknown) {
+  const n = numIn(id, "기록 번호");
+  const [r] = await tx`select i.*, i.course_id::int as course_id from class.incidents i join class.courses c on c.id = i.course_id where i.id = ${n} and c.workspace_id = ${ws} for update of i`;
+  if (!r) fail("없는 기록입니다.", 404, "not_found");
+  return r;
+}
+async function requestOf(tx: Tx, ws: string, id: unknown) {
+  const n = numIn(id, "요청 번호");
+  const [r] = await tx`select q.*, q.course_id::int as course_id from class.requests q join class.courses c on c.id = q.course_id where q.id = ${n} and c.workspace_id = ${ws} for update of q`;
+  if (!r) fail("없는 요청입니다.", 404, "not_found");
+  return r;
+}
+
+export default [
+  /** 한 과정의 특이사항 · 요청(최근 순, 각 최대 500줄). admin = 확인 · 상태 · 답글을 할 수 있는가 */
+  defineAction({
+    name: "notesList", who: { area: "class", need: "viewer" },
+    run: async ({ tx, ws, body, me, access }) => {
+      const cid = await courseOf(tx, ws, body.course_id);
+      const incidents = await tx`
+        select i.id::int as id, i.on_date::text as on_date, i.kind, i.level, i.class_id::int as class_id, i.student_id::text as student_id,
+               coalesce(s.name, '') as student_name, i.body, coalesce(u.name, '') as by, i.created_by = ${me.email} as mine,
+               i.checked_at, coalesce(k.name, '') as checked_name, i.ver
+        from class.incidents i left join people.students s on s.id = i.student_id
+             left join core.users u on u.email = i.created_by left join core.users k on k.email = i.checked_by
+        where i.course_id = ${cid} order by i.on_date desc, i.id desc limit 500`;
+      const requests = await tx`
+        select q.id::int as id, q.on_date::text as on_date, q.kind, q.title, q.body, q.status, coalesce(u.name, '') as by, q.created_by = ${me.email} as mine, q.ver,
+               (select count(*)::int from class.request_replies r where r.request_id = q.id) as replies,
+               (select max(r.created_at) from class.request_replies r where r.request_id = q.id) as last_reply
+        from class.requests q left join core.users u on u.email = q.created_by
+        where q.course_id = ${cid} order by q.on_date desc, q.id desc limit 500`;
+      return { ok: true, admin: isAdmin(me, access), incidents, requests };
+    },
+  }),
+
+  /** 특이사항 쓰기 · 고치기(id 가 있으면 고치기 — 쓴 사람만, ver 확인) */
+  defineAction({
+    name: "incidentSave", who: { area: "class", need: "editor" },
+    run: async ({ tx, ws, body, me }) => {
+      const kind = pick(body.kind, INCIDENT_KINDS, "분류를 고르세요.");
+      const level = pick(body.level ?? "normal", LEVELS, "중요도를 고르세요.");
+      const on = ymdDate(body.on_date);
+      const text = str(body.body, 2000);
+      if (!text) fail("내용을 입력하세요.");
+      const sid = body.student_id ? uuidIn(body.student_id, "학생") : null;
+      if (body.id != null) {
+        const r = await incidentOf(tx, ws, body.id);
+        if (r.created_by !== me.email) fail("직접 쓴 기록만 고칠 수 있습니다.", 403, "forbidden");
+        sameVer(r.ver, body.ver);
+        const ref = await refsOf(tx, ws, r.course_id, { class_id: body.class_id });
+        await studentIn(tx, r.course_id, sid, ref.class_id);
+        const [x] = await tx`update class.incidents set on_date = ${on}, kind = ${kind}, level = ${level}, class_id = ${ref.class_id}, student_id = ${sid}, body = ${text},
+                               ver = ver + 1, updated_at = now(), updated_by = ${me.email} where id = ${r.id} returning ver`;
+        await log(tx, me.email, "특이사항 고침", { id: r.id }, ws, "class");
+        return { ok: true, id: Number(r.id), ver: x.ver };
+      }
+      const cid = await courseOf(tx, ws, body.course_id);
+      const ref = await refsOf(tx, ws, cid, { class_id: body.class_id });
+      await studentIn(tx, cid, sid, ref.class_id);
+      const rs = await resendOf(tx, ws, "incidentSave", body.client_key, me.email); // 다시 보내기: 같은 열쇠면 또 남기지 않음
+      if (rs.had && (await tx`select 1 from class.incidents where id = ${Number(rs.had)}`).length) return { ok: true, id: Number(rs.had), again: true };
+      const [row] = await tx`insert into class.incidents (course_id, on_date, kind, level, class_id, student_id, body, created_by, updated_by)
+                             values (${cid}, ${on}, ${kind}, ${level}, ${ref.class_id}, ${sid}, ${text}, ${me.email}, ${me.email}) returning id::int as id, ver`;
+      await rs.keep(row.id as number);
+      await log(tx, me.email, "특이사항 씀", { id: row.id, course: cid, level }, ws, "class");
+      return { ok: true, id: row.id, ver: row.ver };
+    },
+  }),
+
+  /** 특이사항 확인(admin). 이미 확인된 것은 그대로(누가 · 언제 바뀌지 않음) */
+  defineAction({
+    name: "incidentCheck", who: { area: "class", need: "editor" },
+    run: async ({ tx, ws, body, me, access }) => {
+      if (!isAdmin(me, access)) fail("확인은 부원장 · 원장만 합니다.", 403, "forbidden");
+      const r = await incidentOf(tx, ws, body.id);
+      if (r.checked_at) return { ok: true, ver: r.ver, already: true };
+      const [x] = await tx`update class.incidents set checked_by = ${me.email}, checked_at = now(), ver = ver + 1, updated_at = now(), updated_by = ${me.email}
+                           where id = ${r.id} returning ver`;
+      await log(tx, me.email, "특이사항 확인", { id: r.id }, ws, "class");
+      return { ok: true, ver: x.ver };
+    },
+  }),
+
+  /** 요청 쓰기 · 고치기(고치기는 쓴 사람만, 처리 완료 뒤에는 못 고침) */
+  defineAction({
+    name: "requestSave", who: { area: "class", need: "editor" },
+    run: async ({ tx, ws, body, me }) => {
+      const kind = pick(body.kind, REQUEST_KINDS, "분류를 고르세요.");
+      const on = ymdDate(body.on_date);
+      const title = str(body.title, 80);
+      if (!title) fail("제목을 입력하세요.");
+      const text = str(body.body ?? "", 2000);
+      if (body.id != null) {
+        const r = await requestOf(tx, ws, body.id);
+        if (r.created_by !== me.email) fail("직접 쓴 요청만 고칠 수 있습니다.", 403, "forbidden");
+        if (r.status === "done") fail("처리 완료된 요청은 고칠 수 없습니다. 답글로 남기세요.");
+        sameVer(r.ver, body.ver);
+        const [x] = await tx`update class.requests set on_date = ${on}, kind = ${kind}, title = ${title}, body = ${text}, ver = ver + 1, updated_at = now(), updated_by = ${me.email}
+                             where id = ${r.id} returning ver`;
+        await log(tx, me.email, "요청 고침", { id: r.id }, ws, "class");
+        return { ok: true, id: Number(r.id), ver: x.ver };
+      }
+      const cid = await courseOf(tx, ws, body.course_id);
+      const rs = await resendOf(tx, ws, "requestSave", body.client_key, me.email);
+      if (rs.had && (await tx`select 1 from class.requests where id = ${Number(rs.had)}`).length) return { ok: true, id: Number(rs.had), again: true };
+      const [row] = await tx`insert into class.requests (course_id, on_date, kind, title, body, created_by, updated_by)
+                             values (${cid}, ${on}, ${kind}, ${title}, ${text}, ${me.email}, ${me.email}) returning id::int as id, ver`;
+      await rs.keep(row.id as number);
+      await log(tx, me.email, "요청 씀", { id: row.id, course: cid }, ws, "class");
+      return { ok: true, id: row.id, ver: row.ver };
+    },
+  }),
+
+  /** 요청 한 건: 내용 + 답글(차례대로) */
+  defineAction({
+    name: "requestGet", who: { area: "class", need: "viewer" },
+    run: async ({ tx, ws, body, me, access }) => {
+      const n = numIn(body.id, "요청 번호");
+      const [q] = await tx`select q.id::int as id, q.on_date::text as on_date, q.kind, q.title, q.body, q.status, q.ver, q.created_by = ${me.email} as mine,
+                                  coalesce(u.name, '') as by
+                           from class.requests q join class.courses c on c.id = q.course_id left join core.users u on u.email = q.created_by
+                           where q.id = ${n} and c.workspace_id = ${ws}`;
+      if (!q) fail("없는 요청입니다.", 404, "not_found");
+      const replies = await tx`select r.id::int as id, r.body, r.created_at as at, coalesce(u.name, '') as by
+                               from class.request_replies r left join core.users u on u.email = r.created_by where r.request_id = ${n} order by r.id`;
+      return { ok: true, admin: isAdmin(me, access), request: q, replies };
+    },
+  }),
+
+  /** 상태 바꾸기 · 답글(admin). 둘 다 주면 한 번에. 상태는 ver 확인 */
+  defineAction({
+    name: "requestAnswer", who: { area: "class", need: "editor" },
+    run: async ({ tx, ws, body, me, access }) => {
+      if (!isAdmin(me, access)) fail("답글 · 상태는 부원장 · 원장만 바꿉니다.", 403, "forbidden");
+      const r = await requestOf(tx, ws, body.id);
+      let ver = r.ver as number;
+      if (body.status != null) {
+        const st = pick(body.status, STATUSES, "상태를 고르세요.");
+        if (st !== r.status) {
+          sameVer(r.ver, body.ver);
+          const [x] = await tx`update class.requests set status = ${st}, ver = ver + 1, updated_at = now(), updated_by = ${me.email} where id = ${r.id} returning ver`;
+          ver = x.ver;
+          await log(tx, me.email, "요청 상태", { id: r.id, from: r.status, to: st }, ws, "class");
+        }
+      }
+      const text = str(body.reply ?? "", 1000);
+      if (text) {
+        await tx`insert into class.request_replies (request_id, body, created_by) values (${r.id}, ${text}, ${me.email})`;
+        await log(tx, me.email, "요청 답글", { id: r.id }, ws, "class");
+      }
+      return { ok: true, ver };
+    },
+  }),
+];
