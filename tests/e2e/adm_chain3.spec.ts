@@ -70,7 +70,7 @@ test("5. 일괄 업로드 → 서버 이름 확인(맞음·확인 필요) → [�
   await loginAs(page, "owner@test.kr", "원장");
   await page.goto("/#/weiz/record/bulk");
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
-  const card = page.getByLabel("생기부 일괄 올리기");
+  const card = page.getByLabel("생기부 일괄 올리기", { exact: true });
   await card.getByLabel("반영 학기").selectOption("B");
   const pdf = (name: string, text: string) => ({ name, mimeType: "application/pdf", buffer: Buffer.from(`%PDF-1.4 ${text}`) });
   // 갑: PDF 안에 이름·학교가 있음 → 완료 · 을: 파일명은 을인데 PDF 안에는 다른 이름 → 서버가 '확인 필요'
