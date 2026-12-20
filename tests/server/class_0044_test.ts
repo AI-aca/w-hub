@@ -1,4 +1,4 @@
-// 실전특강 보고·요청 서버 시험(로컬 Postgres, db_reset 후, migration 0044): 특이사항 쓰기 · 고치기(쓴 사람만) · 확인(admin 만) · 요청 쓰기 · 상태 · 답글.
+// 실전특강 0044 서버 시험(로컬 Postgres, db_reset 후): 보고·요청 — 특이사항 쓰기 · 고치기(쓴 사람만) · 확인(admin 만) · 요청 쓰기 · 상태 · 답글. 진도·계획 · 학생 리포트 시험도 이 파일에 더한다.
 // 권한: 수업 영역 viewer 보기 · editor 쓰기 · admin 확인/상태/답글. 분류는 한글, 정도 · 상태는 영문 코드(총괄 12-20).
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
