@@ -80,7 +80,7 @@ export function unitNotesCard(app: App): TemplateResult {
     </div>
     ${C.err ? html`<p class="ai-warn" role="alert">${C.err}</p>` : nothing}
     ${!units.length ? html`<p class="note">이 과목·학교급의 단원 목록이 비어 있습니다. 위 [선택 목록]에서 단원을 먼저 적어 주세요.</p>` : html`<div class="tbox"><table class="t" aria-label="단원 설명"><thead><tr><th>단원</th><th class="w">설명(AI 가 단원을 고를 때 참고)</th></tr></thead>
-      <tbody>${units.map((u) => html`<tr><td>${u}</td><td><input class="sel" style="width:100%" maxlength="500" aria-label=${`${u} 설명`} ?disabled=${!wide || C.busy || !C.notes}
+      <tbody>${units.map((u) => html`<tr><td>${u}</td><td data-wrap><input class="sel" style="width:100%" maxlength="500" aria-label=${`${u} 설명`} ?disabled=${!wide || C.busy || !C.notes}
         .value=${live(C.notes?.[u] ?? "")} @change=${(e: Event) => void saveNote(app, u, (e.target as HTMLInputElement).value)}></td></tr>`)}</tbody></table></div>`}
     <div class="note" style="margin-top:6px">비워 두면 설명 없이 단원 이름만 보냅니다. 칸을 벗어나면 자동 저장됩니다.</div>`,
   "모든 센터 공통");
