@@ -105,7 +105,7 @@ for (const c of CASES) {
     // 학생 화면 [다시 올리기] 창(키가 있을 때만 열림 — 진단 전 줄의 목록 [할 일]은 [진단하기] 하나라 다시 올리기는 학생 화면에서, 총괄 msg_5dd1c7a93bf0 2): 학생 자료(잠금 판정)가 창을 연 뒤에 와도 창의 [올리고 진단하기]에 잠김이 보임
     //   (앞에는 창을 다시 그리지 않아 지시문이 없어도 눌렸다 — 통합 가지 검사에서 느린 회차에만 잠겨 흐름 시험이 운에 따라 실패하던 까닭)
     if (c.k !== "none") {
-      await page.goto(`/#/weiz/record/${S.A}`);
+      await page.goto("/#/weiz/record");
       await page.reload(); // 앞에서 연 학생 자료를 지워 창이 자료를 새로 받게
       await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
       await page.locator(".content table.t tbody tr").filter({ hasText: "가상잠금갑" }).locator("td").first().click(); // 목록 → 학생 화면

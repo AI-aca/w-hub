@@ -111,7 +111,7 @@ test("학생 목록: 등록한 학생만·빠른 거름 칩(숫자)·거름·끝
   await expect(page.locator(".kpis")).toHaveCount(0);
   await expect(chips.getByRole("button")).toHaveText(["전체2", "진단 끝1", "진단 전0", "내신 주의1", "내신 위기0", "생기부 없음1"]);
   await expect(t.locator("tr", { hasText: "가상가" })).toContainText(String(S.totalB));
-  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "학교", "센터", "입시 학년도", "진단", "반영 학기", /^점수 \(목표 \d+\)$/, "내신 관문", "진단 결과표", "생기부 원본"]); // 항목 117 목록 틀(학교는 따로 칸 · 진단 칸 = 진단 날짜·상태)
+  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "학교", "센터", "입시 학년도", "진단", "반영 학기", /^점수 \(목표 \d+\)$/, "내신 관문", "할 일", "진단 결과표", "생기부 원본"]); // [할 일] = 이 가지 판(총괄 msg_5dd1c7a93bf0 2) · 항목 117 목록 틀(학교는 따로 칸 · 진단 칸 = 진단 날짜·상태)
   await clean(page, "학생 목록");
   await shot(page, "01_목록_원장");
   // 칩: 진단 전만(파일 있고 진단 없음 — 없음) · 생기부 없음만(가상나) · 켜진 칩은 주소에 남음(?f=)
@@ -123,7 +123,7 @@ test("학생 목록: 등록한 학생만·빠른 거름 칩(숫자)·거름·끝
   await expect(page).toHaveURL(/[?&]f=nofile/);
   await expect(t.getByText("가상가")).toHaveCount(0);
   await expect(t.getByText("가상나")).toBeVisible();
-  await expect(t.locator("tr", { hasText: "가상나" })).toContainText("생기부 없음");
+  await expect(t.locator("tr", { hasText: "가상나" }).getByRole("button", { name: "생기부 올리기" })).toBeVisible(); // 이 가지 판: 생기부 없음 줄의 [할 일] = [생기부 올리기](총괄 msg_5dd1c7a93bf0 2)
   await chips.getByRole("button", { name: /^전체/ }).click();
   await expect(t.getByText("가상가")).toBeVisible();
   // 거름 더 보기: 지원학교·구분·내신 관문(한 단계 뒤). 접혀 있어도 고른 값은 걸리고 단추에 개수
