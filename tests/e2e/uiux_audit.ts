@@ -119,7 +119,9 @@ export async function audit(page: Page, wide = false): Promise<{ findings: Findi
       }
     };
     boxChecks("처음");
-    for (const el of document.querySelectorAll(".top *")) if (vis(el) && el.getBoundingClientRect().right > innerWidth + 1) { add("가로_넘침", el, "위쪽 띠"); break; }
+    // 옆으로 미는 상자(메뉴 칸 — 390 은 메뉴 칸 전체 .menu, 그 밖은 .mlist) 안에서 밀려 나간 것은 넘침이 아니다(밀어서 닿음, 끝 흐림). 상자 자체가 화면 밖이면 넘침
+    const rolled = (el: Element): boolean => { for (let a = el.parentElement; a && !a.matches(".top"); a = a.parentElement) { const o = getComputedStyle(a).overflowX; if ((o === "auto" || o === "scroll") && a.getBoundingClientRect().right <= innerWidth + 1) return true; } return false; };
+    for (const el of document.querySelectorAll(".top *")) if (vis(el) && el.getBoundingClientRect().right > innerWidth + 1 && !rolled(el)) { add("가로_넘침", el, "위쪽 띠"); break; }
     const main = document.querySelector(".main");
     // 본문이 왼쪽 칸에 밀려 좁아진 것만(휴대폰 390px 는 화면 자체가 좁으므로 뺀다)
     if (main && innerWidth >= 600 && main.getBoundingClientRect().width < 420) add("본문_좁음", main, "420px 미만");
@@ -157,20 +159,26 @@ export async function audit(page: Page, wide = false): Promise<{ findings: Findi
       const dup = mainT.filter((t) => sideT.has(t)).length;
       if (dup > 3) add("왼쪽본문_중복", document.querySelector(".side") ?? document.body, `${dup}건`);
     }
-    // 13. (6-2 ③) 칸·단추 규격(4-2·4-4): 단추 34px(작은 단추 .sm 28px), 일반 칸 34px — 표 안 칸(30px)·인쇄 본은 뺀다. 글자 크기는 6단계(+단추 13px)
-    const SIZES = new Set([11, 12, 13, 13.5, 14, 19, 22]);
+    // 13. (6-2 ③) 칸·단추 규격(4-2·4-4): 단추·일반 칸은 틀의 --ctl, 작은 단추는 틀의 .btn.sm 높이 — 표 안 칸·인쇄 본은 뺀다. 글자 크기는 틀의 --fs-* 값만.
+    //     값을 여기 숫자로 박지 않고 app.css 에서 읽는다(틀과 검사가 다시 어긋나지 않게, 규칙바꾼기록 27절)
+    const root = getComputedStyle(document.documentElement), tok = (n: string) => parseFloat(root.getPropertyValue(n));
+    const fsNames = new Set<string>();
+    for (const sh of document.styleSheets) { let rs: CSSRuleList; try { rs = sh.cssRules; } catch { continue; } for (const r of rs) if (r instanceof CSSStyleRule && r.selectorText === ":root") for (const p of r.style) if (p.startsWith("--fs-")) fsNames.add(p); }
+    const SIZES = new Set([...fsNames].map((n) => Math.round(tok(n) * 2) / 2).filter((v) => v > 0)), CTL = Math.round(tok("--ctl"));
+    const probe = Object.assign(document.createElement("button"), { className: "btn sm", textContent: "가" }); document.body.append(probe);
+    const SM = Math.round(probe.getBoundingClientRect().height); probe.remove();
     if (wide) {
     // .dg-page = 입시 진단 결과표 A4 인쇄 본(원본 인쇄 비율을 지키는 글자 크기라 6단계 검사에서 뺀다, 6-A)
     const inPrint = (el: Element) => !!el.closest(".paper, .rp-page, .mrp, .dg-page, .print, svg, .gatebox, .top");
     for (const el of document.querySelectorAll(".btn")) {
       if (!vis(el) || inPrint(el)) continue;
-      const h = Math.round(el.getBoundingClientRect().height), want = el.classList.contains("sm") ? 28 : 34;
+      const h = Math.round(el.getBoundingClientRect().height), want = el.classList.contains("sm") ? SM : CTL;
       if (Math.abs(h - want) > 1) add("규격_높이", el, `${h}px`, nameOf(el));
     }
     for (const el of document.querySelectorAll("input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]):not([type=range]):not([type=color]),select")) {
       if (!vis(el) || inPrint(el) || el.closest("table")) continue;
       const h = Math.round(el.getBoundingClientRect().height);
-      if (Math.abs(h - 34) > 1) add("규격_높이", el, `${h}px`, nameOf(el));
+      if (Math.abs(h - CTL) > 1) add("규격_높이", el, `${h}px`, nameOf(el));
     }
     for (const el of textEls) {
       if (!vis(el) || inPrint(el)) continue;

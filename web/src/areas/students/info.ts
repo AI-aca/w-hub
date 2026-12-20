@@ -11,7 +11,7 @@ import { api, ApiError } from "../../shared/core/api";
 import { dt, errMsg, openDialog, personName, toast, ymdhm } from "../../shared/ui/ui";
 import { grow } from "../../shared/ui/textbox";
 import type { App } from "../../shell/app";
-import { can, centersOf, myCenters } from "../../shell/app";
+import { centersOf, myCenters } from "../../shell/app";
 import { studentEdit, type StudentEditOpt } from "../../shell/studentreg";
 import { parseRoute } from "../../shared/core/route";
 import { stuTabOf } from "../../shared/core/sturoute";
@@ -32,8 +32,7 @@ export function infoCard(app: App, s: Student): TemplateResult {
   if (reopenFor?.id === s.id && !editing) { const f = reopenFor.form; reopenFor = null; queueMicrotask(() => openEdit(app, f)); }
   const cn = cnOf(app);
   const v = (x: unknown) => (String(x ?? "").trim() ? String(x) : html`<span class="note">-</span>`);
-  return html`<div class="card" style="max-width:820px;margin-bottom:var(--sp-3)" data-testid="stu-info"><div class="ch"><h3>학생 정보</h3><div class="sp"></div>
-      ${can(app, "students", "editor") ? html`<button class="btn" @click=${() => openEdit(app)}>정보 고치기</button>` : nothing}</div>
+  return html`<div class="card stu-card" data-testid="stu-info"><div class="ch"><h3>학생 정보</h3></div>
     <div class="cb"><dl class="kv">
       <dt>이름</dt><dd>${s.name}${s.name_no ? html` <span class="note">(동명 번호 ${s.name_no})</span>` : nothing}</dd>
       <dt>센터</dt><dd>${cn(s.center_id ?? null)}</dd>

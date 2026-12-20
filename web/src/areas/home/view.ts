@@ -152,7 +152,8 @@ function todoGroup(app: App, t: Todo): TemplateResult {
   // 넓은 폭: 묶음마다 보이는 줄 상한은 하나(FIRST). 숨길 줄이 한 줄뿐이면 숨기지 않고 다 보임("1명 더"를 만들지 않음 — 총괄 판정 102516 7, 계정 · 단 수와 상관없이 같음)
   const cap = Math.min(t.items.length, FIRST), shown = matchMedia("(max-width:767px)").matches ? t.items.length : t.total - cap === 1 && t.items.length > cap ? cap + 1 : cap;
   const rest = t.total - shown, unit = TODO_UNIT[t.key] ?? "건", [, tone, word] = urg(t);
-  return html`<section class="ht-g" data-u=${tone} data-key=${t.key} aria-label=${t.title}>
+  // data-more = 그 묶음 전체 목록 주소('모두 보기'가 가는 곳 — 링크는 다 못 보인 줄이 있을 때만 보이므로 시험이 늘 같은 표시로 찾게, 총괄 공통 규칙 12-20 (3))
+  return html`<section class="ht-g" data-u=${tone} data-key=${t.key} data-more=${goHref(app.ws, t.more)} aria-label=${t.title}>
     <div class="ht-h"><span class="ht-u">${word}</span><h4>${t.title}</h4><span class="ht-n"><b>${t.total.toLocaleString()}</b>${unit}</span></div>
     <ul class="ht-list">${t.items.map((i, n) => html`<li ?hidden=${n >= shown}><a href=${goHref(app.ws, i.go)}><b>${i.text}</b><span>${dt(i.sub)}</span><em class="ht-go lnk">${t.view ? "보기" : DO[t.key] ?? "열기"}</em></a></li>`)}</ul>
     ${rest > 0 ? html`<a class="ht-more lnk" href=${goHref(app.ws, t.more)}>모두 보기 (${rest.toLocaleString()}${unit} 더)</a>` : nothing}

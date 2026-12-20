@@ -298,12 +298,18 @@ export default [
           if (a) A[k] = { ...a, center_ids: a.center_ids === null || a.center_ids.includes(cid) ? [cid] : [] };
         }
       }
+      // 임시(항목 117 홈 속도 원인 찾기 — 총괄 msg_3c9d07e3d688, 찾으면 되돌림): WHUB_HOME_TIMING=1 일 때만 부분 이름과 걸린 ms 를 찍는다(이름·이메일·자료 값 없음, 응답 그대로)
+      const TIMING = Deno.env.get("WHUB_HOME_TIMING") === "1", TT: Record<string, number> = {}; let TL = performance.now();
+      const mark = (k: string) => { if (!TIMING) return; const n = performance.now(); TT[k] = Math.round(n - TL); TL = n; };
       const nIds = A.scores_naesin ? await naesinCenters(tx, ws, A.scores_naesin) : [];
       const aIds = A.analysis ? await naesinCenters(tx, ws, A.analysis) : [];
+      mark("ids");
       // weekly: "defer" = 실전특강 세 칸은 비워 두고(자리만) homeWeekly 로 따로 받는다(첫 화면을 빨리 — 실전특강 셈이 가장 무거움). 없으면 전처럼 다 센다
       const defer = body.weekly === "defer";
       const W = A.scores_weekly && !defer ? await weekly(tx, ws, me, A.scores_weekly, today) : null;
+      mark("weekly");
       const adm = A.admission ? await admission(tx, ws, A.admission) : null;
+      mark("admission");
       const pending = me.is_owner ? await tx`select name, created_at from core.users where status = 'pending' order by created_at, name` : [];
       const wcards = A.scores_weekly ? (defer ? WEEKLY_CARDS.map(([key, label, unit]): Card => ({ key, label, value: null, unit, note: "불러오는 중", go: { menu: "class" }, defer: "homeWeekly" })) : weeklyCards(W)) : [];
       // 카드 차례(작업공간 A). 작업공간 B는 영역이 없는 것이 빠져 원장 1 · 일일보고 · 내신 · 기출 · 학생 차례가 된다
@@ -321,7 +327,9 @@ export default [
       // 진행 판(총괄 결정, 할 일 위 한 줄): 내신 점수 입력 · 생기부 진단 · 실전특강 이번 주 기록. 권한 있는 것만.
       //   재원 학생은 진행(끝낸 것/전체)이 아니라 진행 판에 두지 않고 제목 줄 덧글(roster)로(항목 117 18번)
       const progress: Prog[] = [];
+      mark("pending");
       const roster = A.students ? await studentsByCenter(tx, ws, A.students) : null;
+      mark("roster");
       if (A.scores_naesin) {
         const c = await naesinCount(tx, ws, nIds);
         progress.push({ key: "naesin", label: "내신 점수 입력", done: c.scored, total: c.n, unit: "줄", note: [`${c.year}학년도`, left(c.scored, c.n, "줄", "아직 넣은 점수 없음")].filter(Boolean).join(" · "),
@@ -334,13 +342,14 @@ export default [
         note: [left(adm.done, adm.all, "명", "아직 진단 없음") || "관리 중인 학생 없음", aBasis].filter(Boolean).join(" · "), go: { menu: "admission", screen: "list" } });
       // 실전특강 판: 늦추면 같은 자리에 값 없는 자리만(카드와 같은 꼴) — homeWeekly 의 progress 로 채운다
       if (A.scores_weekly) progress.push(...(defer ? [{ key: WEEKLY_PROG.key, label: WEEKLY_PROG.label, done: 0, total: null, unit: WEEKLY_PROG.unit, note: "불러오는 중", go: { menu: "class" }, defer: "homeWeekly" } as Prog] : weeklyProg(W)));
+      mark("progress");
       const cards: Card[] = [];
       // 4장 자르기는 할 일로 옮겨 그리는 카드(승인 대기 · 실전특강 셋 · 입시 — 화면 view.ts TODO_CARD)를 빼고 센다(항목 117 총괄 결정 msg_b381a217f346 — 전에는
       //   원장만 승인 대기가 한 자리를 먹어 모의고사 카드가 잘렸다: 계정에 따라 남는 카드가 달라짐). 할 일 카드는 자르지 않고 그대로 둔다
       let kept = 0;
       for (const c of CARDS.filter((x) => x.show)) {
         if (!TODO_CARDS.has(c.key) && kept++ >= MAX_CARDS) continue;
-        cards.push(await c.make());
+        cards.push(await c.make()); mark(`card_${c.key}`);
       }
       const todos: Todo[] = [];
       if (pending.length) todos.push({ key: "pending", title: "승인 대기 계정", total: pending.length, more: { menu: "admin", screen: "users" },
@@ -356,7 +365,9 @@ export default [
       //   '진단 전 입시 학생'의 진단(admDiagStart diagnose · admForeignSave)은 입시 admin — editor 에게는 보기만(3차 점검 C-1)
       const doer = (area: string, need: "editor" | "admin") => !!A[area] && ROLE_RANK[A[area].role] >= ROLE_RANK[need];
       for (const t of todos) if (t.key !== "pending" && !doer(t.key.startsWith("weekly_") ? "scores_weekly" : "admission", t.key === "admission" ? "admin" : "editor")) t.view = true;
-      return { ok: true, ws, today, cards, progress, roster: roster && { n: roster.done, parts: roster.parts }, todos, recent: await recent(tx, ws, me.email, { A, naesin: nIds, analysis: aIds }, MAX_RECENT) };
+      const rec = await recent(tx, ws, me.email, { A, naesin: nIds, analysis: aIds }, MAX_RECENT);
+      mark("todos_recent"); if (TIMING) console.log(`homeTiming ${JSON.stringify(TT)}`);
+      return { ok: true, ws, today, cards, progress, roster: roster && { n: roster.done, parts: roster.parts }, todos, recent: rec };
     },
   }),
   defineAction({

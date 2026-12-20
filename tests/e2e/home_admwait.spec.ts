@@ -31,7 +31,6 @@ async function call(rq: APIRequestContext, ws: string, action: string, body: J =
   return j;
 }
 const rows = (page: Page) => page.locator(".content table.t tbody tr").filter({ hasText: "가상대기" });
-const card = (page: Page) => page.locator(".home a.kpi", { has: page.locator(".k", { hasText: /^진단 전 입시 학생$/ }) });
 const todo = (page: Page) => page.getByRole("region", { name: "진단 전 입시 학생" });
 
 test("준비: 두 작업공간에 가상 입시 학생(A: 파일만 둘 · 파일 없음 하나 · 진단 하나, B: 진단 없음 셋 · 진단 하나)", async ({ request }) => {
@@ -55,12 +54,12 @@ for (const [ws, want, all] of [["weiz", 2, 4], ["yonsei", 3, 4]] as [string, num
     await page.goto("/");
     await loginAs(page, "owner@test.kr", "원장");
     await page.goto(`/#/${ws}/home`);
-    await expect(todo(page)).toContainText(`${want}명`); // 학생 수 = 위 카드와 같은 세는 말
-    if (ws === "yonsei") {
-      await expect(card(page).locator(".v")).toContainText(String(want));
-      await expect(card(page)).toHaveAttribute("href", `#/${ws}/record?g=none&y=all`);
-    } else await expect(card(page), "작업공간 A 원장 홈은 카드 4장 상한에 밀림").toHaveCount(0);
-    await todo(page).getByRole("link", { name: "모두 보기 ›" }).click();
+    await expect(todo(page).locator(".ht-n")).toHaveText(`${want}명`); // 묶음 머리의 수 = 그 묶음의 전체 학생 수
+    // 같은 곳으로 가는 숫자 카드는 두지 않음(항목 117 공용 틀 — 그 목록으로 가는 길은 묶음 하나). '모두 보기'는 다 못 보인 줄이 있을 때만, 아니면 같은 주소로 바로
+    await expect(page.locator(".hm-prog a.pg-one", { hasText: "진단 전" })).toHaveCount(0);
+    const more = todo(page).locator("a.ht-more");
+    if (want > await todo(page).locator(".ht-list li:not([hidden])").count()) await more.click();
+    else { await expect(more).toHaveCount(0); await page.goto(`/#/${ws}/record?g=none&y=all`); }
     await expect(page).toHaveURL(new RegExp(`#/${ws}/record\\?(?=(.*&)?g=none)(?=(.*&)?y=all)`));
     await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
     await expect(rows(page)).toHaveCount(want);
@@ -93,7 +92,11 @@ for (const ws of ["weiz", "yonsei"]) {
     await go("생기부");
     await expect(rows(page)).toHaveCount(4);
     // A = 반영 학기 '2-2까지'(진단한 한 명) · B = 진단 상태 '진단 전'(셋)
-    if (ws === "weiz") await page.locator(".cond").getByLabel("반영 학기").selectOption("C");
+    if (ws === "weiz") { // 반영 학기는 '거름 더 보기' 안(항목 117 — 접혀 있어도 고른 값은 걸림)
+      const more = page.locator(".cond button.adm-more");
+      if ((await more.getAttribute("aria-expanded")) === "false") await more.click();
+      await page.locator(".cond").getByLabel("반영 학기").selectOption("C");
+    }
     else await page.locator(".cond").getByLabel("진단 상태").selectOption("none");
     const narrow = ws === "weiz" ? 1 : 3;
     await expect(rows(page)).toHaveCount(narrow);

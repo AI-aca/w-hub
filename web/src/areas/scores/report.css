@@ -82,8 +82,14 @@
 .avgbar .sep2{width:1px;height:18px;background:var(--line);margin:0 var(--sp-1)}
 .avgbar .avgmsg{color:var(--ink2);margin-left:var(--sp-dense)}
 .avgbar .hint{color:var(--mute);margin-left:var(--sp-dense)}
+/* 성적표 화면: 칩 줄의 안내 두 글은 숨기고 같은 말을 줄 끝 [설명]에(report_view.ts avgNote — 칩 줄 짜임은 원본과 같게 둠, 항목 117 총괄 판정 msg_d25bb3d6a1a7) */
+.mk-avgrow{display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp-2);margin-bottom:var(--sp-2)}
+.mk-avgrow>.avgbar{margin:0}
+.mk-avgrow .avgbar :is(.avgmsg,.hint){display:none}
+.mk-avgrow .qtip-b .mk-note{display:block}
 /* 성적 추이(원본 L160~L162 의 3칸 그래프 판) */
 .mtrend .muted{color:var(--mute)}
+.mtrend .mk-tip{margin:calc(var(--sp-4) * -1 + var(--sp-2)) 0 var(--sp-4)} /* 표 아래 [설명](긴 안내는 풀어 보는 곳에 — 항목 117 총괄 판정 msg_d25bb3d6a1a7) */
 .mtrend .trgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--sp-3)}
 @media (max-width:1099px){.mtrend .trgrid{grid-template-columns:1fr 1fr}}
 @media (max-width:767px){.mtrend .trgrid{grid-template-columns:1fr}}

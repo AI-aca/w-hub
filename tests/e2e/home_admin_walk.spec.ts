@@ -41,7 +41,7 @@ test("준비: 가상 계정 — 단계가 섞인 선생님 · 한 작업공간 �
   await call(request, "userSave", { email: "walk-all@test.kr", name: "가상전부", status: "approved", memberships: weiz.map((a) => mem(a, "admin")) });
 });
 
-test("H6: 권한 칸은 작업공간별 요약 칩, 누르면 그 작업공간 칩 전체를 펼침(계정 창은 안 열림) · 줄 다른 곳은 계정 창", async ({ page }) => {
+test("H6: 권한 칸은 작업공간별 요약 칩, 누르면 그 작업공간 칩 전체를 펼침(계정 창은 안 열림) · 줄 다른 곳을 눌러도 안 열리고 끝 칸 [고치기]가 계정 창(항목 117 짜임 글 26)", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await as(page, "owner@test.kr", "원장", "/#/weiz/admin/users");
   const mix = page.getByRole("row", { name: /walk-mix@test\.kr/ });
@@ -58,6 +58,8 @@ test("H6: 권한 칸은 작업공간별 요약 칩, 누르면 그 작업공간 �
   await sum.click();
   await expect(mix.locator(".perm-grp span.chip")).toHaveCount(0);
   await mix.getByText("walk-mix@test.kr").click();
+  await expect(page.locator("dialog[open]")).toHaveCount(0); // 줄 누르기 없음
+  await mix.getByRole("button", { name: "가상섞임 고치기" }).click();
   await expect(page.locator("dialog[open]")).toHaveCount(1);
 });
 
@@ -65,9 +67,9 @@ test("H5: 390 에서 계정·권한은 이름 → 권한, 변경 기록은 누�
   await page.setViewportSize({ width: 1440, height: 900 });
   await as(page, "owner@test.kr", "원장", "/#/weiz/admin/users");
   await expect(page.getByRole("row", { name: /walk-mix@test\.kr/ })).toBeVisible();
-  expect(await ths(page)).toEqual(["상태", "이름", "이메일", "권한", "최근 접속"]);
+  expect(await ths(page)).toEqual(["상태", "이름", "이메일", "권한", "최근 접속", "고치기"]);
   await page.setViewportSize({ width: 390, height: 844 }); // 넓이가 경계를 넘으면 다시 그림
-  await expect.poll(() => ths(page)).toEqual(["이름", "권한", "상태", "이메일", "최근 접속"]);
+  await expect.poll(() => ths(page)).toEqual(["이름", "권한", "상태", "이메일", "최근 접속", "고치기"]);
   await shot(page, "계정권한_390");
   await page.goto("/#/weiz/admin/logs");
   await expect(page.locator(".main table.t tbody tr").first()).toBeVisible();
@@ -107,8 +109,8 @@ test("H3: 홈 할 일은 할 수 있는 것만, 보기만(view)은 아래 '현�
   await expect(doing).toContainText("실전특강 성적 미입력");
   await expect(seeing.locator(".ht-g")).toHaveCount(1);
   await expect(seeing).toContainText("처리할 과목 경보");
-  await expect(seeing.locator(".chip")).toHaveText("2건"); // 숫자 그대로
-  await expect(seeing.locator(".chip.warn")).toHaveCount(0);
+  await expect(seeing.locator(".ht-n")).toHaveText("2건"); // 숫자 그대로(묶음 머리의 수, 항목 117 공용 틀)
+  await expect(seeing.locator(".ht-go")).toHaveText("보기"); // 줄 끝 글자는 하는 일이 아니라 '보기'
   await expect(seeing.locator(".ht-list a")).toHaveAttribute("href", /#\/weiz\/class\/1\/status/);
   await shot(page, "홈_현황");
   data = { todos: [todo("weekly_alerts", "처리할 과목 경보", true)] };

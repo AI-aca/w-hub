@@ -478,7 +478,7 @@ test("움직임 빈 자리(뼈대 10절): 탭·왼쪽 목록·저장 표시·좁
   });
   expect(await probe()).toEqual({
     tab: "tab-on 0.2s 0s", ok: "st-ok 0.2s 0s", bad: "st-bad 0.2s 0s", ing: "breathe 0.96s 0s", side: "side-in 0.2s 0s", cond: "unfold 0.2s 0s", row: "unfold 0.2s 0s",
-    kpi1: "kpi-in 0.32s 0s", kpi4: "kpi-in 0.32s 0.18s", empty: true, emptyTd: false, emptyBlank: false, emptyDlg: false, // 그림은 글이 있는 본문 빈 상태에만(표 칸·글 없는 칸·창 안에는 없음)
+    kpi1: "kpi-in 0.32s 0s", kpi4: "kpi-in 0.32s 0.18s", empty: false, emptyTd: false, emptyBlank: false, emptyDlg: false, // 빈 상태 그림은 어디에도 없음(항목 117 공용 틀 frame.css — 왜 비었는지 한마디 + 단추 하나)
   });
   await page.emulateMedia({ reducedMotion: "reduce" });
   const r = await probe();

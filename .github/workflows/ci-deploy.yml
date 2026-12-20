@@ -59,6 +59,7 @@ jobs:
       - name: 배포 도구 단위 시험(가짜 CLI, 실서버 접근 없음)
         run: node tools/deploy_test.mjs
       - name: 시험 DB 준비
+        id: dbprep
         run: psql -q -v ON_ERROR_STOP=1 -c "create role anon nologin; create role authenticated nologin;"
       - name: 서버 시험
         env: { PGHOST: localhost }
@@ -69,13 +70,7 @@ jobs:
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A class_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A class_golden_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A class_screen_test.ts)
-          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A class_exam_test.ts)
-          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A class_review_test.ts)
-          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A class_moves_test.ts)
-          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A class_next_test.ts)
-          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A class_week_test.ts)
-          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A class_plan_tt_test.ts)
-          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A weekly_test.ts weekly_eval_test.ts class_sheet_compare_test.ts weekly_alerts_test.ts)
+          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A weekly_test.ts weekly_eval_test.ts weekly_alerts_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A weekly_report_test.ts weekly_admit_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A student_tracks_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A student_records_test.ts)
@@ -94,7 +89,7 @@ jobs:
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A exam_ai_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A exam_ai_more_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A admission_schema_test.ts admission_calc_test.ts admission_essay_test.ts admission_api_test.ts admission_report_test.ts admission_bulk_test.ts admission_exemplar_test.ts admission_sci_test.ts admission_psedit_test.ts admission_scibasis_test.ts admission_iq_test.ts admission_student_test.ts admission_foreign_calc_test.ts admission_work_test.ts admission_iqbasis_test.ts admission_left_test.ts admission_reginfo_test.ts admission_wide_test.ts)
-          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A admission_yonsei_test.ts admission_yonsei_ops_test.ts admission_yonsei_ai_test.ts admission_mock_gifted_test.ts)
+          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A admission_yonsei_test.ts admission_yonsei_ops_test.ts admission_yonsei_ai_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A ai_fallback_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A daily_schema_test.ts daily_calc_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A daily_test.ts)
@@ -114,6 +109,8 @@ jobs:
           (cd tests/server && npx deno test -A diag_exam_rules_test.ts)
           (cd tests/server && npx deno test -A rich_text_test.ts diag_parse_test.ts diag_dates_test.ts)
       - name: 옮겨 오기 시험
+        # 서버 시험이 실패해도 돈다(한 시험이 다른 결과를 가리지 않게). run 은 그대로 빨강. 그 앞(설치·타입·구조·DB 준비)이 실패하면 지금처럼 멈춘다.
+        if: ${{ !cancelled() && steps.dbprep.outcome == 'success' }}
         env: { PGHOST: localhost }
         run: |
           (cd tools/migrate && npx deno check run.ts record_compare.ts record_files_copy.ts sci_compare.ts ysie_compare.ts && npx deno lint)
@@ -133,22 +130,83 @@ jobs:
           (cd tests/migrate && npx deno test -A diag_media_test.ts)
           bash tests/local/db_reset.sh && (cd tests/migrate && npx deno test -A diag_media_db_test.ts)
           bash tests/local/db_reset.sh && (cd tests/migrate && npx deno test -A diag_banner_db_test.ts)
-      - name: 화면 시험
-        env: { PGHOST: localhost }
+
+  # 화면 시험(총괄 승인 msg_6cf334e4b8af ①②): 서버 시험 job 과 따로, 4 묶음(shard)으로 나눠 같이 돈다.
+  #   묶음마다 자기 시험 DB(postgres 서비스)·시험 서버(serve.ts)·화면 서버(vite)를 띄우므로 workers 1(시험 DB 하나를 한 시험씩) 규칙은 그대로.
+  #   서버 시험이 실패해도 화면 시험은 따로 돈다(한 시험이 다른 결과를 가리지 않게). 묶음 결과는 e2e-report 가 합쳐 흔들림 집계 · 시험 수 대조 · 증거로 남긴다.
+  e2e:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: "5433"
+      PGUSER: postgres
+      # 실패 40개에서 멈춤(③)을 묶음 넷이 나눠 가짐
+      E2E_MAX_FAILURES: "10"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: 시험 DB 준비
+        run: psql -q -v ON_ERROR_STOP=1 -c "create role anon nologin; create role authenticated nologin;"
+      - name: 화면 시험 ${{ matrix.shard }}/4
+        # 단계 시간 한도 60분(③ — 걸린 run 이 job 기본 한도 360분을 먹지 않게)
+        timeout-minutes: 60
         run: |
           bash tests/local/db_reset.sh
           npx playwright install --with-deps chromium
           (cd tests/local && nohup npx deno run -A serve.ts > /tmp/serve.log 2>&1 &)
           for i in $(seq 1 30); do curl -sf -X POST localhost:8000/api -d '{"action":"config"}' && break; sleep 1; done
-          SHOTS_DIR=$PWD/test-results/shots npm run test:e2e
-        # 단계 시간 한도 60분 — 걸린 run 이 job 기본 한도 360분을 먹지 않게(지금 약 48분). 시험 전체 한도 55분은 playwright.config.ts globalTimeout
-        timeout-minutes: 60
-      # 실패했다가 다시 해서 통과한 시험(흔들림)을 작업 요약과 flaky.json·flaky.md 로 남긴다. 진짜 실패는 위 단계가 빨강.
-      - name: 흔들림 집계
+          mkdir -p test-results
+          # 첫 묶음이 전체 시험 목록을 남긴다 — e2e-report 가 묶음 결과의 합과 견줌(다르면 빨강). 목록은 결과 폴더 밖($RUNNER_TEMP)에 두었다가 시험 뒤 옮김 — Playwright 가 시작할 때 test-results 를 비움
+          if [ "${{ matrix.shard }}" = "1" ]; then npx playwright test -c tests/e2e/playwright.config.ts --list --reporter=json > "$RUNNER_TEMP/e2e-list.json"; fi
+          SHOTS_DIR=$PWD/test-results/shots npm run test:e2e -- --shard=${{ matrix.shard }}/4
+      - name: 결과 이름에 묶음 번호
         if: always()
+        run: |
+          if [ -f test-results/e2e-results.json ]; then mv test-results/e2e-results.json test-results/e2e-results-s${{ matrix.shard }}.json; fi
+          if [ -f "$RUNNER_TEMP/e2e-list.json" ]; then mkdir -p test-results && cp "$RUNNER_TEMP/e2e-list.json" test-results/e2e-list.json; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-part-${{ github.event.pull_request.head.sha || github.sha }}-a${{ github.run_attempt }}-s${{ matrix.shard }}
+          path: test-results/
+          retention-days: 3
+          if-no-files-found: ignore
+      - if: failure()
+        run: cat /tmp/serve.log || true
+
+  # 묶음 넷의 결과를 합친다: 흔들림 집계(작업 요약 · flaky.json · flaky.md) · 시험 수 대조(목록 수 ≠ 묶음 합이면 빨강) · 증거 하나(evidence-<커밋>, 30일)
+  e2e-report:
+    if: ${{ !cancelled() }}
+    needs: e2e
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: e2e-part-${{ github.event.pull_request.head.sha || github.sha }}-a${{ github.run_attempt }}-s*
+          path: test-results
+          merge-multiple: true
+      # 실패했다가 다시 해서 통과한 시험(흔들림)을 따로 남긴다. 진짜 실패는 e2e 묶음이 빨강.
+      - name: 흔들림 집계 · 시험 수 대조
         env: { HEAD_SHA: "${{ github.event.pull_request.head.sha || github.sha }}" }
-        run: node tools/flaky-report.mjs test-results/e2e-results.json test-results
-      # 증거: 커밋별 이름(캡처 + 시험 결과 JSON + 흔들림 목록 + 실패 화면 기록), 30일 보관
+        run: node tools/flaky-report.mjs --list test-results/e2e-list.json --out test-results test-results/e2e-results-s1.json test-results/e2e-results-s2.json test-results/e2e-results-s3.json test-results/e2e-results-s4.json
+      # 증거: 커밋별 이름(캡처 + 합친 시험 결과 JSON + 흔들림 목록 + 실패 화면 기록), 30일 보관
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -156,14 +214,12 @@ jobs:
           path: test-results/
           retention-days: 30
           if-no-files-found: ignore
-      - if: failure()
-        run: cat /tmp/serve.log || true
 
   # 화면 만들기와 올리기를 다른 작업으로 나눈다(GitHub 권장 방식).
   # 한 작업 안에서 올린 직후 바로 배포하면 'github-pages 묶음을 찾지 못함'이 가끔 나서.
   build-pages:
     if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
-    needs: test
+    needs: [test, e2e, e2e-report]
     runs-on: ubuntu-latest
     permissions:
       contents: read

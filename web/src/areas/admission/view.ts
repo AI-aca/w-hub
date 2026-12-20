@@ -180,7 +180,6 @@ function side(app: App, sel: string): TemplateResult {
         ${label(r)}${r.track_status === "done" ? html`<span class="chip">끝냄</span>` : nothing}${jobChip(r)}<small>${sch(r.school_name) || cn(app, r.center_id)}</small></a>`)}
     </nav>`;
 }
-
 /** 입시 학년도 고르기(yearsel.ts): 고른 값은 사람마다 기억(검수 Rv162 ⑤)하고 주소에 적는다 */
 onYearPick((app, y) => { saveYear(app, y); markQ("admission", qOf(true)); });
 const doneChk = (app: App) => html`<label class="chk adm-done"><input type="checkbox" .checked=${L.withDone}

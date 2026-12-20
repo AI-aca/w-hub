@@ -42,13 +42,13 @@ function daysCard(app: App, m: MonthResp): TemplateResult {
       <thead><tr><th>날짜</th><th>전일</th><th>신규 및 재등록</th><th>퇴원 및 휴원</th><th>당일</th><th>진단</th><th>가등록</th><th>비용 지출</th></tr></thead>
       <tbody>${body}</tbody></table></div></div></div>`;
 }
-/** 카드 '이 달 모든 줄'(보기만): 구분 거르기 갈래 + 공용 목록 표. 줄을 누르면 그 날 일별 보고(고치는 곳) */
+/** 카드 '이 달 모든 줄'(보기만): 구분 거르기 갈래 + 공용 목록 표. 날짜 칸 링크 = 그 날 일별 보고(고치는 곳). 줄 누르기는 없앰(항목 117 짜임 글 24) */
 function rowsCard(app: App, m: MonthResp): TemplateResult {
   const kinds: Record<string, string[]> = { in: ["new", "re", "in"], out: ["quit", "pause", "out"], diag: ["diag"], pre: ["pre"] };
   const g = R.group;
   const rows = g === "all" ? m.rows : m.rows.filter((e) => kinds[g].includes(e.type));
   const cols: Col<EntryOut>[] = [
-    { key: "day", label: "날짜", value: (e) => e.day, cell: (e) => nw(mdw(e.day)) },
+    { key: "day", label: "날짜", value: (e) => e.day, cell: (e) => html`<a class="lnk" href=${withQ(href(app.ws, "daily", "day"), { d: e.day })} title="이 날 일별 보고">${nw(mdw(e.day))}</a>` },
     { key: "type", label: "구분", value: (e) => TYPE_KO[e.type] },
     { key: "course", label: "유형", value: (e) => (e.course ? COURSE_KO[e.course] : "") },
     { key: "student_name", label: "학생", left: true, value: (e) => e.student_name },
@@ -60,8 +60,8 @@ function rowsCard(app: App, m: MonthResp): TemplateResult {
   ];
   const tabs = html`<div class="seg daily-seg" role="tablist" aria-label="구분 거르기">${GROUP_TABS.map(([k, l]) => html`<button role="tab" aria-selected=${g === k ? "true" : "false"} class=${g === k ? "on" : ""}
     @click=${() => { R.group = k; app.redraw(); }}>${l} ${n(m.group_counts[k] ?? 0)}</button>`)}</div>`;
-  return html`<div class="card" data-testid="daily-month-rows"><div class="ch"><h3>이 달 모든 줄</h3><span class="note">${m.can.edit ? "보기만 · 줄을 누르면 그 날 일별 보고에서 고칩니다" : "보기만 · 줄을 누르면 그 날 일별 보고를 봅니다."}</span></div>
-    <div class="cb">${tabs}${table(rows, cols, R.sort, { redraw: app.redraw, empty: "이 구분에 넣은 줄이 없습니다.", onRow: (e) => { location.hash = withQ(href(app.ws, "daily", "day"), { d: e.day }); } })}</div></div>`;
+  return html`<div class="card" data-testid="daily-month-rows"><div class="ch"><h3>이 달 모든 줄</h3><span class="note">${m.can.edit ? "보기만 · 날짜를 누르면 그 날 일별 보고에서 고칩니다" : "보기만 · 날짜를 누르면 그 날 일별 보고를 봅니다"}</span></div>
+    <div class="cb">${tabs}${table(rows, cols, R.sort, { redraw: app.redraw, empty: "이 구분에 넣은 줄이 없습니다." })}</div></div>`;
 }
 
 function monthHelp(): void {
