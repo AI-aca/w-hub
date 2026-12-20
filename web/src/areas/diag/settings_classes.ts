@@ -65,7 +65,7 @@ export function settingsMain(app: App, tabs: Tab[]): TemplateResult {
   const removed = C.data.removed.filter((r) => r.grade === C.grade);
   return withHead(hd, html`<div class="content diag">
     <div class="card"><div class="ch"><h3>학년</h3><span class="note">학년을 고른 뒤 학급을 차례대로 넣고 저장하세요. 학년마다 따로 저장합니다.</span></div><div class="cb diag-row">
-      <select class="sel" aria-label="학년" data-testid="diag-grade" .value=${live(C.grade)} @change=${(e: Event) => {
+      <select class="sel fit" aria-label="학년" data-testid="diag-grade" .value=${live(C.grade)} @change=${(e: Event) => {
         if (dirty()) { toast("고친 학급 목록을 먼저 저장하거나 다시 불러오세요.", "bad"); (e.target as HTMLSelectElement).value = C.grade; return; }
         C.grade = (e.target as HTMLSelectElement).value; C.edit = null; app.redraw(); }}>
         ${grades.length ? nothing : html`<option value="">학년이 없습니다</option>`}${grades.map((g) => html`<option value=${g} ?selected=${g === C.grade}>${g}</option>`)}</select>

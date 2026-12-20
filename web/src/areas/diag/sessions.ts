@@ -10,7 +10,7 @@ import { api, token } from "../../shared/core/api";
 import { googleSignOut } from "../../shared/core/google";
 import { sendKeys } from "../../shared/core/resend";
 import { table, type Col, type TableState } from "../../shared/ui/table";
-import { ask, busyFlag, errMsg, openDialog, savingLeave, toast, ymdhm } from "../../shared/ui/ui";
+import { ask, busyFlag, dtcell, errMsg, openDialog, savingLeave, toast, ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { head, withHead } from "../../shell/layout";
 import { S } from "./bank/state";
@@ -62,9 +62,10 @@ export function sessionsMain(app: App): TemplateResult {
     { key: "cls", label: "학급", value: (r) => r.class_name || "-" },
     { key: "st", label: "상태", value: (r) => r.status, cell: (r) => html`<span class=${r.status === "locked" ? "chip ok" : r.status === "revoked" ? "chip bad" : r.status === "active" ? "chip warn" : "chip"}>${stText(r)}</span>` },
     { key: "fails", label: "틀린 입장", value: (r) => r.fails, num: true },
-    { key: "exp", label: "코드 기한", value: (r) => r.code_expires_at, cell: (r) => (r.status === "open" ? ymdhm(r.code_expires_at) : "-") },
-    { key: "start", label: "시작", value: (r) => r.started_at, cell: (r) => ymdhm(r.started_at) || "-" },
-    { key: "sub", label: "제출", value: (r) => r.submitted_at, cell: (r) => ymdhm(r.submitted_at) || "-" },
+    // 날짜 칸은 dtcell(날짜·시각 사이에서만 줄바꿈) — 칸이 12개라 1440 에서 표가 넘쳐 낱말 단위로 꺾일 때 날짜 가운데서 꺾이지 않게
+    { key: "exp", label: "코드 기한", value: (r) => r.code_expires_at, cell: (r) => (r.status === "open" ? dtcell(r.code_expires_at) : "-") },
+    { key: "start", label: "시작", value: (r) => r.started_at, cell: (r) => dtcell(r.started_at) || "-" },
+    { key: "sub", label: "제출", value: (r) => r.submitted_at, cell: (r) => dtcell(r.submitted_at) || "-" },
     { key: "by", label: "발급한 분", value: (r) => r.created_by_name },
     // 줄의 일은 칸마다 한 가지(항목 117 짜임 글 13 — "할 일" 칸 이름 금지 · 한 칸 세 단추). 할 수 없는 줄은 "-"
     { key: "resume", label: "이어하기 코드", act: true, value: () => null, cell: (r) => (r.status === "active" && r.attempt_id ? html`<button class="btn sm" aria-label=${`${r.taker_name} 이어하기 코드`} ?disabled=${b.busy} @click=${() => void resume(app, r)}>이어하기 코드</button>` : "-") },

@@ -70,8 +70,12 @@ export function attemptsMain(app: App): TemplateResult {
         <option value="" ?selected=${!C.grade}>모든 학년</option>${grades.map((g) => html`<option value=${g} ?selected=${g === C.grade}>${g}</option>`)}</select></label></div>` }),
   });
   if (!rows) return withHead(hd, waiting(C.err, () => void load(app)));
+  // 고르기 칸 머리의 체크 하나로 모두 고르기·풀기(모의고사 성적표와 같은 꼴 — 총괄 msg_50e8bd75bd03). 한 번에 보내는 기록은 200건까지(서버 diagAttemptDelete items 한도) — 위에서 200건만, 넘으면 까닭을 보임(검수 Rv277 낮음 3)
+  const cap = Math.min(rows.length, MAX_BULK), allOn = rows.length > 0 && picked.length >= cap, over = picked.length > MAX_BULK;
+  const allBox = html`<input type="checkbox" class="diag-pickcol" data-testid="diag-att-all" aria-label=${rows.length > MAX_BULK ? `보이는 줄 위에서 ${MAX_BULK}건 고르기` : "모두 고르기"} .checked=${live(allOn)} ?disabled=${!rows.length}
+    @change=${(e: Event) => { if (!(e.target as HTMLInputElement).checked) C.sel.clear(); else sortRows(rows, cols, TS).slice(0, MAX_BULK).forEach((r) => C.sel.add(r.id)); app.redraw(); }}>`;
   const cols: Col<AttemptRow>[] = [
-    ...(ed ? [{ key: "pick", label: "고르기", value: (r: AttemptRow) => (C.sel.has(r.id) ? 0 : 1), cell: (r: AttemptRow) => html`<input type="checkbox" class="diag-pickcol" aria-label=${`${r.taker_name} 고르기`}
+    ...(ed ? [{ key: "pick", label: "고르기", head: allBox, value: (r: AttemptRow) => (C.sel.has(r.id) ? 0 : 1), cell: (r: AttemptRow) => html`<input type="checkbox" class="diag-pickcol" aria-label=${`${r.taker_name} 고르기`}
       data-testid="diag-att-pick" .checked=${live(C.sel.has(r.id))}
       @change=${(e: Event) => { if ((e.target as HTMLInputElement).checked) C.sel.add(r.id); else C.sel.delete(r.id); app.redraw(); }}>` }] : []),
     { key: "name", label: "이름", value: (r) => r.taker_name, left: true, cell: (r) => html`<b>${r.taker_name}</b>` },
@@ -79,7 +83,7 @@ export function attemptsMain(app: App): TemplateResult {
     { key: "cls", label: "학급", value: (r) => r.class_name || "-" },
     ...(S.pid ? [] : [{ key: "paper", label: "시험지", value: (r: AttemptRow) => r.paper_title, left: true }]),
     { key: "date", label: "응시일", value: (r) => r.test_date, cell: (r) => ymd(r.test_date) || "-" },
-    { key: "st", label: "상태", value: (r) => r.status, cell: (r) => html`${STATUS_KO[r.status] ?? r.status}${r.is_overtime ? html` <span class="chip warn">시간 넘김</span>` : nothing}` },
+    { key: "st", label: "상태", value: (r) => r.status, cell: (r) => html`<span class=${r.status === "submitted" ? "chip ok" : r.status === "in_progress" ? "chip warn" : "chip"}>${STATUS_KO[r.status] ?? r.status}</span>${r.is_overtime ? html` <span class="chip warn">시간 넘김</span>` : nothing}` },
     { key: "src", label: "출처", value: (r) => SOURCE_KO[r.source] ?? r.source },
     { key: "score", label: "점수", value: (r) => r.total, num: true, cell: (r) => score(r.total, r.max) },
     { key: "gs", label: "채점", value: (r) => r.grade_status, cell: (r) => (r.status === "submitted" ? gradeChip(r.grade_status) : "-") },
@@ -87,13 +91,11 @@ export function attemptsMain(app: App): TemplateResult {
     // 줄 누르기 대신 칸 단추(항목 117 짜임 글 17)
     ...(ed ? [{ key: "edit", label: "고치기", act: true, value: () => null, cell: (r: AttemptRow) => html`<button class="btn sm" aria-label=${`${r.taker_name} 고치기`} @click=${() => editDialog(app, r)}>고치기</button>` }] : []),
   ];
-  // 한 번에 보내는 기록은 200건까지(서버 diagAttemptDelete items 한도) — 모두 고르기도 위에서 200건만, 넘으면 까닭을 보임(검수 Rv277 낮음 3)
-  const cap = Math.min(rows.length, MAX_BULK), allOn = rows.length > 0 && picked.length >= cap, over = picked.length > MAX_BULK;
-  const bar = ed && rows.length ? html`<div class="diag-row" data-testid="diag-att-bar">
-      <button class="btn sm" data-testid="diag-att-all" @click=${() => { if (allOn) C.sel.clear(); else sortRows(rows, cols, TS).slice(0, MAX_BULK).forEach((r) => C.sel.add(r.id)); app.redraw(); }}>${allOn ? "고르기 풀기" : rows.length > MAX_BULK ? `보이는 줄 위에서 ${MAX_BULK}건 고르기` : `보이는 ${rows.length}건 모두 고르기`}</button>
-      ${picked.length ? html`<span class="note">${picked.length}건 고름</span>
+  // 고른 줄이 있을 때만 카드 머리에 한꺼번에 하는 단추(없으면 머리 자체를 그리지 않음)
+  const bar = ed && picked.length ? html`<div class="diag-row" data-testid="diag-att-bar">
+      <span class="note">${picked.length}건 고름</span>
         <button class=${C.deleted ? "btn sm" : "btn sm bad"} data-testid="diag-att-bulk" ?disabled=${bulk.busy || over} @click=${() => void bulkGo(app, picked)}>${C.deleted ? `고른 ${picked.length}건 되살리기` : `고른 ${picked.length}건 삭제`}</button>
-        ${over ? html`<span class="note bad" role="status">한 번에 ${MAX_BULK}건까지 할 수 있습니다. 고른 것을 줄여 주세요.</span>` : nothing}` : nothing}</div>` : nothing;
+        ${over ? html`<span class="note bad" role="status">한 번에 ${MAX_BULK}건까지 할 수 있습니다. 고른 것을 줄여 주세요.</span>` : nothing}</div>` : null;
   return withHead(hd, html`<div class="content diag">
     ${C.deleted && C.batches.length ? batchCard(app, (all ?? []).filter(fit)) : nothing}
     <div class="card">${bar ? html`<div class="ch">${bar}</div>` : nothing}<div class="cb flush" data-testid="diag-attempts">${table(rows, cols, TS, { redraw: app.redraw, narrow: ed ? ["pick", "name", "score", "edit"] : ["name", "score"],

@@ -39,12 +39,12 @@ const shownRows = (): AttemptRow[] => (C.rows ?? []).filter((r) => (!C.recent ||
 function filters(app: App, rows: AttemptRow[]): TemplateResult {
   const years = diagYears(rows);
   const grades = [...new Set(rows.filter((r) => !C.year || yearOf(r) === C.year).map((r) => normGrade(r.grade_at)).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ko"));
-  const sel = (label: string, v: string, opts: [string, string][], set: (v: string) => void) => html`<label class="diag-inline"><span class="cf-l">${label}</span>
+  const sel = (label: string, all: string, v: string, opts: [string, string][], set: (v: string) => void) => html`<label class="diag-inline"><span class="cf-l">${label}</span>
     <select class="sel" aria-label=${label} .value=${live(v)} @change=${(e: Event) => { set((e.target as HTMLSelectElement).value); app.redraw(); }}>
-      <option value="">전체</option>${opts.map(([k, t]) => html`<option value=${k} ?selected=${k === v}>${t}</option>`)}</select></label>`;
+      <option value="">${all}</option>${opts.map(([k, t]) => html`<option value=${k} ?selected=${k === v}>${t}</option>`)}</select></label>`;
   return html`<div class="diag-row" data-testid="diag-report-filter">
-    ${sel("응시 연도", C.year, years.map((y) => [y, `${y}년`]), (v) => { C.year = v; if (C.grade && !rows.some((r) => (!v || yearOf(r) === v) && normGrade(r.grade_at) === C.grade)) C.grade = ""; })}
-    ${sel("학년", C.grade, grades.map((g) => [g, /^\d+$/.test(g) ? `${g}학년` : g]), (v) => { C.grade = v; })}
+    ${sel("응시 연도", "모든 해", C.year, years.map((y) => [y, `${y}년`]), (v) => { C.year = v; if (C.grade && !rows.some((r) => (!v || yearOf(r) === v) && normGrade(r.grade_at) === C.grade)) C.grade = ""; })}
+    ${sel("학년", "모든 학년", C.grade, grades.map((g) => [g, /^\d+$/.test(g) ? `${g}학년` : g]), (v) => { C.grade = v; })}
     <label class="diag-inline"><input type="checkbox" data-testid="diag-report-recent" .checked=${live(C.recent)} @change=${(e: Event) => { C.recent = (e.target as HTMLInputElement).checked; app.redraw(); }}>최근 1개월만</label></div>`;
 }
 

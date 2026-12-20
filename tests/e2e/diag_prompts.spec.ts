@@ -1,6 +1,6 @@
 // 온라인 진단 설정 › AI 지시문 탭(성적·온라인 진단 관리만) · 채점 관리의 'AI 를 못 쓰는 까닭' 화면 시험(8-B 지시문). 자료는 모두 지어낸 가상 자료.
-// 차례: 권한(관리만 탭이 보임) → 채점 관리 까닭(키 없음 → 지시문 없음, 목록·채점 창) → 지시문 저장(답 모양 이름 없으면 막힘 · 묻고 저장 · 버전 이력)
-//       → 고친 채 다른 탭으로 가면 물음(머무르기면 글 그대로) → 되돌리기(새 버전) → 채점 관리 까닭 없어짐 → 두 너비 사진.
+// 차례: 권한(관리만 탭이 보임) → 채점 관리 까닭(키 없음 → 지시문 없음, 목록·채점 창) → 지시문(공용 표 + 고치기 창): 답 모양 이름 없으면 막힘 · 저장(새 판)
+//       → 고친 채 창을 닫으면 물음([취소]면 글 그대로) → 되돌리기(새 판) → 채점 관리 까닭 없어짐 → 두 너비 사진.
 // AI 키는 이 시험 DB 에만 가짜 값으로 넣는다(지시문이 비어 있는 동안만 — 실제 AI 는 부르지 않음). 끝나면 지운다.
 import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
@@ -32,7 +32,7 @@ test("권한: 진단 관리는 학급 평균·AI 지시문 탭", async ({ page }
   await openAs(page, "dq-dm@test.kr", url("settings"));
   await expect(page.locator(".head .tabs").getByRole("tab")).toHaveText(["학급 평균", "AI 지시문"]);
   await page.locator(".head .tabs").getByRole("tab", { name: "AI 지시문" }).click();
-  await expect(page.getByLabel("AI 지시문 편집")).toBeVisible();
+  await expect(page.getByRole("table", { name: "AI 지시문 목록" })).toBeVisible();
   await expect(page).toHaveURL(/t=ai/);
 });
 
@@ -49,41 +49,48 @@ test("채점 관리: AI 를 못 쓰는 까닭 — 키 없음 → 지시문 없�
   await expect(page.getByRole("dialog", { name: "채점" }).getByTestId("diag-ai-off-dlg")).toContainText("AI 지시문(주관형 채점)");
 });
 
-test("지시문: 답 모양 이름 없으면 막힘 · 묻고 저장 · 이력 · 고친 채 탭 옮기면 물음 · 되돌리기", async ({ page }) => {
+test("지시문(공용 표 + 고치기 창): 아직 없음 알림 · 답 모양 이름 없으면 막힘 · 저장(새 판) · 고친 채 닫으면 물음 · 되돌리기", async ({ page }) => {
   await openAs(page, "dq-dm@test.kr", url("settings", "t=ai"));
-  const card = page.getByLabel("AI 지시문 편집"), text = card.getByTestId("diag-prompt-text"), save = card.getByTestId("diag-prompt-save");
-  await expect(card.getByTestId("diag-prompt-empty")).toBeVisible();
-  await card.getByTestId("diag-prompt-pick").selectOption("grade");
-  await expect(card.getByLabel("이 지시문이 쓰이는 곳")).toContainText("max_score(배점)");
+  const t = page.getByRole("table", { name: "AI 지시문 목록" });
+  const row = (name: string) => t.locator("tbody tr", { hasText: name });
+  const edit = async (name: string) => { await row(name).getByRole("button", { name: `${name} 고치기` }).click(); return page.getByRole("dialog", { name: `AI 지시문 · ${name}` }); };
+  let dlg = await edit("공통 지침");
+  await expect(dlg.getByTestId("ai-prompt-empty")).toBeVisible();
+  await dlg.getByRole("button", { name: "닫기" }).first().click();
+  dlg = await edit("주관형 채점");
+  const text = dlg.getByTestId("ai-prompt-text"), save = dlg.getByTestId("ai-prompt-save");
+  await expect(dlg.getByLabel("이 지시문이 쓰이는 곳")).toContainText("max_score(배점)");
   await expect(save).toBeDisabled();
   await text.fill("가상 채점 지시(답 모양 없음)");
   await save.click();
-  await confirm(page, "지시문 저장").getByRole("button", { name: "저장" }).click();
-  await expect(card.getByRole("alert")).toContainText("score");
+  await expect(dlg.getByRole("alert")).toContainText("score");
   await text.fill("가상 채점 지시 — 답 모양 {\"score\": 점수, \"feedback\": \"근거\"}");
-  await card.getByLabel("고친 까닭(선택)").fill("가상 처음");
+  await dlg.getByLabel("고친 까닭(선택)").fill("가상 처음");
   await save.click();
-  await confirm(page, "지시문 저장").getByRole("button", { name: "저장" }).click();
-  await expect(card.getByRole("status").filter({ hasText: "저장했습니다(1번째 버전)." })).toBeVisible();
-  await expect(card.getByTestId("diag-prompt-pick").locator("option:checked")).toHaveText("주관형 채점 (1번째 버전)");
-  await expect(card.getByRole("table", { name: "지시문 버전 이력" }).locator("tbody tr")).toHaveCount(1);
-  await expect(page.locator(".head .savest")).toHaveText("저장됨");
-  // 고친 채 다른 탭: 물음 → [머무르기]면 글 그대로
-  await text.fill("가상 채점 지시 둘째 score");
-  await page.locator(".head .tabs").getByRole("tab", { name: "학급 평균" }).click();
-  const leave = confirm(page, "화면을 옮길까요?");
-  await expect(leave).toBeVisible();
-  await leave.getByRole("button", { name: "머무르기" }).click();
-  await expect(text).toHaveValue("가상 채점 지시 둘째 score");
-  await expect(page).toHaveURL(/t=ai/);
-  await save.click();
-  await confirm(page, "지시문 저장").getByRole("button", { name: "저장" }).click();
-  await expect(card.getByRole("status").filter({ hasText: "저장했습니다(2번째 버전)." })).toBeVisible();
-  await card.getByRole("button", { name: "이전 버전으로 되돌리기" }).click();
-  await confirm(page, "지시문 되돌리기").getByRole("button", { name: "되돌리기" }).click();
-  await expect(card.getByRole("status").filter({ hasText: "1번째 → 3번째 버전" })).toBeVisible();
+  await expect(page.getByText("저장했습니다(1판).")).toBeVisible();
+  await expect(row("주관형 채점")).toContainText("1판");
+  // 고친 채 닫기: 물음 → [취소]면 글 그대로 → 저장(2판)
+  dlg = await edit("주관형 채점");
   await expect(text).toHaveValue("가상 채점 지시 — 답 모양 {\"score\": 점수, \"feedback\": \"근거\"}");
-  await expect(card.getByRole("table", { name: "지시문 버전 이력" }).locator("tbody tr")).toHaveCount(3);
+  await text.fill("가상 채점 지시 둘째 score");
+  await page.keyboard.press("Escape");
+  const leave = confirm(page, "닫을까요?");
+  await expect(leave).toBeVisible();
+  await leave.getByRole("button", { name: "취소" }).click();
+  await expect(text).toHaveValue("가상 채점 지시 둘째 score");
+  await save.click();
+  await expect(page.getByText("저장했습니다(2판).")).toBeVisible();
+  await expect(row("주관형 채점")).toContainText("2판");
+  // 되돌리기: 1판을 골라 → 새 3판
+  dlg = await edit("주관형 채점");
+  await dlg.getByLabel("되돌릴 버전").selectOption("1");
+  await dlg.getByRole("button", { name: "이 버전으로 되돌리기" }).click();
+  await expect(page.getByText("1판으로 되돌렸습니다(3판).")).toBeVisible();
+  await expect(row("주관형 채점")).toContainText("3판");
+  dlg = await edit("주관형 채점");
+  await expect(text).toHaveValue("가상 채점 지시 — 답 모양 {\"score\": 점수, \"feedback\": \"근거\"}");
+  await expect(dlg.getByLabel("되돌릴 버전").locator("option")).toHaveCount(3); // 고르세요 + 2판 · 1판
+  await page.keyboard.press("Escape");
   await widthsCheck(page, "AI 지시문", "settings_ai", shot);
 });
 
