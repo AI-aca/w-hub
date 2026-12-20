@@ -287,7 +287,7 @@ test("R-2·R-10·R-14: 센터·강사 편집 창 — 한도를 미리 보이고,
 test("R-13·R-6: 창을 연 뒤 다른 창이 바꾼 계정은 지우지 않고 알림 → 그사이 지워졌으면 [새로 불러오기]는 빈 '계정 추가' 창을 열지 않는다", async ({ page, request }) => {
   await as(page, "owner@test.kr", "원장");
   await page.goto("/#/weiz/admin/users");
-  await page.getByRole("row", { name: /del97@test.kr/ }).click();
+  await page.getByRole("row", { name: /del97@test.kr/ }).getByRole("button", { name: /고치기$/ }).click(); // 줄 누르기 대신 [고치기](항목 117 짜임 글 26)
   const d = page.getByRole("dialog", { name: "계정 편집" });
   await expect(d).toBeVisible();
   // 다른 창이 이름을 바꿈

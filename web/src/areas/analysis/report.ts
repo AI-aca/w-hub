@@ -69,18 +69,20 @@ function openPaper(app: App): void {
   openPaperOne({ title: "문항 리포트", label: info, pages });
 }
 
+/** 머리 단추(짜임 글 Zj4Wq8Rt2Kp6Ym3 5 — 본문 도구 줄을 없애고 머리로): 리포트를 다 받은 뒤에만 */
+const ready = (): boolean => R.key === keyStr() && !R.loading && !R.err;
+export const reportPrimary = (app: App): TemplateResult | undefined => (ready() ? html`<button class="btn pri" ?disabled=${R.busy} @click=${() => void save(app, "pdf")}>PDF로 저장</button>` : undefined);
+export const reportActions = (app: App): TemplateResult | typeof nothing => (ready() ? html`${canPush(app) ? html`<button class="btn" ?disabled=${R.busy || !R.qs.length || !PUSH_SUBJECTS.includes(A.subject)}
+        title=${!R.qs.length ? "저장된 문항이 없습니다" : PUSH_SUBJECTS.includes(A.subject) ? "홈페이지 검토 대기로 보냅니다" : "홈페이지에는 수학·과학만 보낼 수 있습니다"} @click=${push}>홈페이지로 보내기</button>` : nothing}
+      <button class="btn" ?disabled=${R.busy || !R.qs.length} @click=${() => openPaper(app)}>보기·인쇄</button>
+      <button class="btn" ?disabled=${R.busy} @click=${() => void save(app, "png")}>이미지로 저장</button>` : nothing);
+
 export function reportMain(app: App): TemplateResult {
   const key = keyStr();
   if (R.key !== key) void load(app, key);
   if (R.err) return failHere(R.err, () => { R.key = ""; R.err = ""; app.redraw(); });
   if (R.loading || R.key !== key) return html`<div class="loading">불러오는 중…</div>`;
-  return html`<div class="an-tools"><span class="sp"></span>
-      ${canPush(app) ? html`<button class="btn" ?disabled=${R.busy || !R.qs.length || !PUSH_SUBJECTS.includes(A.subject)}
-        title=${!R.qs.length ? "저장된 문항이 없습니다" : PUSH_SUBJECTS.includes(A.subject) ? "홈페이지 검토 대기로 보냅니다" : "홈페이지에는 수학·과학만 보낼 수 있습니다"} @click=${push}>홈페이지로 보내기</button>` : nothing}
-      <button class="btn" ?disabled=${R.busy || !R.qs.length} @click=${() => openPaper(app)}>보기·인쇄</button>
-      <button class="btn" ?disabled=${R.busy} @click=${() => void save(app, "png")}>이미지로 저장</button>
-      <button class="btn pri" ?disabled=${R.busy} @click=${() => void save(app, "pdf")}>PDF로 저장</button></div>
-    ${reportScreen(view(), R.qs, head())}${scoresCard(app)}`;
+  return html`${reportScreen(view(), R.qs, head())}${scoresCard(app)}`;
 }
 
 /** 우리 학생 점수(X-11): 같은 학교·학년·시험의 내신 성적 요약. 이름은 없고, 성적이 없으면 그리지 않는다 */

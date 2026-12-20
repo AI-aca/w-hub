@@ -38,11 +38,12 @@ const signed = (v: number) => (v > 0 ? `+${n(v)}` : n(v));
 /** 학생수 카드 안쪽(세 덩어리 + 안내). 일별·주별·월별이 같은 부품·같은 말을 쓴다 */
 export function countBody(o: CountOpt): TemplateResult {
   const r = o.report, [pl, cl, ul] = o.labels;
-  if (o.needs_start) return html`<div class="daily-msg" role="note">시작 기준값이 아직 없습니다. 관리자가 ${NAV.setup ? html`<a href=${NAV.setup} data-testid="daily-go-setup">일일보고 설정</a>` : html`<b>일일보고 설정</b>`}에서 한 번 넣으면 학생수가 나옵니다.</div>`;
+  if (o.needs_start) return html`<div class="daily-msg" role="note">시작 기준값이 아직 없습니다. ${NAV.setup ? html`<a href=${NAV.setup} data-testid="daily-go-setup">일일보고 설정</a>` : html`<b>일일보고 설정</b>`}에서 한 번 넣으면 학생수가 나옵니다(관리 권한).</div>`;
   if (!r.cur) return html`<div class="daily-msg" role="note">${dt(`${o.what} 시작 기준값(${o.start})보다 앞이라 학생수가 없습니다. 그 뒤 날짜를 고르세요.`)}</div>`;
   const a = r.adjust, moved = !o.day && a && (a.regular || a.special || a.separate);
-  return html`<div class="daily-rep" data-testid="daily-rep">
-    ${r.prev ? block(pl, [["학생수", r.prev]], pl) : html`<div class="daily-msg">${dt(`${pl} 없음(시작 기준값 ${o.start})`)}</div>`}
+  // 앞 학생수가 없으면(시작 기준값 날) 알림은 표 위 한 줄, 두 표가 카드 폭을 나눔(항목 117 총괄 판정 msg_834934aba1dd 2)
+  return html`${r.prev ? nothing : html`<div class="daily-msg daily-msg-top">${dt(`${pl} 없음(시작 기준값 ${o.start})`)}</div>`}<div class="daily-rep" data-testid="daily-rep">
+    ${r.prev ? block(pl, [["학생수", r.prev]], pl) : nothing}
     ${block(cl, [["신규 및 재등록", r.inc], ["퇴원 및 휴원", r.dec], ["계", r.change]], cl)}
     ${block(ul, [["학생수", r.cur]], ul)}</div>
     ${moved && a ? html`<p class="note daily-why" role="note" style="margin:10px 0 0">학생수 보정으로 생긴 차이(끝 학생수에 들어 있음): 정규 ${signed(a.regular)} · 특강 ${signed(a.special)} · 별도 ${signed(a.separate)} · 계 ${signed(a.total)}</p>` : nothing}`;
@@ -69,7 +70,7 @@ export const dayCountCard = (d: DayResp): TemplateResult =>
 export function reopenedNote(admin: boolean, close: () => void): TemplateResult {
   return html`<div class="daily-lock" role="note" data-testid="daily-reopened">이 달은 마감이 풀려 있습니다 — ${admin
     ? html`고친 뒤 <button class="btn sm" ?disabled=${onceBusy()} @click=${close}>다시 마감</button>`
-    : "고친 뒤 관리자가 다시 마감합니다."}</div>`;
+    : "고친 뒤 다시 마감합니다(관리 권한)."}</div>`;
 }
 
 /** 작업공간에서 마감을 풀어 둔 달(보고 있는 달은 빼고 — 그 달은 reopenedNote): 일별·주별·월별 어느 달을 보든 한 줄로 보인다.
@@ -95,12 +96,12 @@ export function pendingCard(app: App, d: DayResp, ed: boolean): TemplateResult {
   const line = (p: EntryOut) => {
     const early = d.day < p.day;
     const why = dayWhy || (early ? `가등록한 날(${mdw(p.day)})이 지금 보는 날짜보다 뒤라 바꿀 수 없습니다` : "");
+    // 한 칸에 단추 한 종류 · 칸 제목 = 하는 일(항목 117 목록 표 규칙) — 두 단추 칸을 학생 바로 뒤에 둬 390 에서도 옆으로 밀지 않고 보임
     return html`<tr>
-      <td>${nw(mdw(p.day))}</td><td>${p.student_name}</td>
-      ${pe ? html`<td><div class="daily-pact"><button class="btn sm" ?disabled=${!!why || onceBusy()} title=${why} aria-label=${`${p.student_name} 등록으로 바꾸기`} @click=${() => void convertPre(app, p)}>등록으로 바꾸기</button>
-        <button class="btn sm" ?disabled=${onceBusy()} aria-label=${`${p.student_name} 오지 않음`} @click=${() => void closePre(app, p)}>오지 않음</button>
-</div></td>` : nothing}
-      <td>${p.course ? COURSE_KO[p.course] : ""}</td><td>${p.school_name}</td><td>${p.grade ? `${p.grade}학년` : ""}</td><td>${p.class_name}</td>
+      <td>${p.student_name}</td>
+      ${pe ? html`<td class="act"><button class="btn sm" ?disabled=${!!why || onceBusy()} title=${why} aria-label=${`${p.student_name} 등록으로 바꾸기`} @click=${() => void convertPre(app, p)}>바꾸기</button></td>
+        <td class="act"><button class="btn sm" ?disabled=${onceBusy()} aria-label=${`${p.student_name} 오지 않음`} @click=${() => void closePre(app, p)}>오지 않음</button></td>` : nothing}
+      <td>${nw(mdw(p.day))}</td><td>${p.course ? COURSE_KO[p.course] : ""}</td><td>${p.school_name}</td><td>${p.grade ? `${p.grade}학년` : ""}</td><td>${p.class_name}</td>
     </tr>`;
   };
   return html`<div class="card"><div class="ch"><h3>등록 대기(가등록)</h3><span class="chip">${rows.length}${d.pending.more ? "+" : ""}명</span>
@@ -109,8 +110,8 @@ export function pendingCard(app: App, d: DayResp, ed: boolean): TemplateResult {
       ${pe && dayWhy && rows.length ? html`<p class="note daily-why" role="note" data-testid="daily-pre-why">${dt(`‘등록으로 바꾸기’가 꺼져 있습니다. ${dayWhy} ‘오지 않음’은 됩니다.`)}</p>` : nothing}
       ${pe && !dayWhy && ed && rows.some((p) => d.day < p.day) ? html`<p class="note daily-why" role="note">${dt(`‘등록으로 바꾸기’가 꺼진 학생은 가등록한 날이 지금 보는 날짜(${mdw(d.day)})보다 뒤입니다. 가등록한 날이나 그 뒤 날짜로 옮겨 바꾸세요.`)}</p>` : nothing}
       ${undo ? html`<div class="daily-undo" role="status">${undo.msg}<button class="btn sm" ?disabled=${onceBusy()} @click=${() => void undo.run()}>되돌리기</button></div>` : nothing}
-      ${rows.length ? html`<div class="tbox"><table class="t" aria-label="등록 대기">
-        <thead><tr><th>가등록한 날</th><th>학생</th>${pe ? html`<th>처리</th>` : nothing}<th>유형</th><th>학교</th><th>학년</th><th>학급</th></tr></thead>
+      ${rows.length ? html`<div class="tbox"><table class="t daily-pend" aria-label="등록 대기">
+        <thead><tr><th>학생</th>${pe ? html`<th>등록으로 바꾸기</th><th>오지 않음</th>` : nothing}<th>가등록한 날</th><th>유형</th><th>학교</th><th>학년</th><th>학급</th></tr></thead>
         <tbody>${rows.map(line)}</tbody></table></div>` : html`<div class="note">등록 대기 중인 가등록 학생이 없습니다.</div>`}
       ${d.pending.more ? html`<div class="note" style="margin-top:8px">먼저 가등록한 500명까지 보입니다.</div>` : nothing}
     </div></div>`;

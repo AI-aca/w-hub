@@ -12,7 +12,7 @@ export function qchips<T>(rows: T[], chips: QChip<T>[], on: string, set: (k: str
   const all: QChip<T> = { key: "", label: "전체", test: () => true };
   return html`<div class="qchips" role="group" aria-label=${label}>${[all, ...chips].map((c) => {
     const n = rows.filter(c.test).length, cur = c.key === on;
-    return html`<button type="button" class="qc ${cur ? "on" : ""} ${c.tone ?? ""}" aria-pressed=${cur ? "true" : "false"} title=${c.title ?? ""}
+    return html`<button type="button" class="qc ${cur ? "on" : ""} ${c.tone ?? ""}" data-chip=${c.key || "all"} aria-pressed=${cur ? "true" : "false"} title=${c.title ?? ""}
       @click=${() => set(cur && c.key ? "" : c.key)}>${c.label}<b>${n}</b></button>${c.note ? html`<span class="qc-note">${c.note}</span>` : nothing}`;
   })}</div>`;
 }

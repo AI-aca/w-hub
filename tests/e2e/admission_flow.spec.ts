@@ -102,7 +102,7 @@ test("세 줄기: 생기부(등록 → 올리기 → 진단 결과표·점수 �
   await shot(page, "첫화면_생기부목록", [1440, 1024, 390]);
   done("홈 → 생기부 목록");
 
-  await press(page.locator(".side").getByRole("button", { name: "+ 학생 등록" }));
+  await press(page.getByRole("button", { name: "+ 학생 등록" }));
   const reg = page.getByRole("dialog", { name: "학생 등록" });
   await expect(reg).toBeVisible();
   await type(reg.getByLabel("1번째 줄 이름"), NAME);
@@ -141,13 +141,14 @@ test("세 줄기: 생기부(등록 → 올리기 → 진단 결과표·점수 �
   await shot(page, "생기부올리기_창");
   await press(up.getByRole("button", { name: "올리고 진단하기" }));
   await expect(up).toHaveCount(0, { timeout: 15_000 });
-  await expect(row(page).getByRole("link", { name: "학부모용" })).toBeVisible({ timeout: 15_000 });
+  await press(page.locator(".qchips [data-chip=all]"));
+  await expect(row(page).getByRole("link", { name: "결과표 보기" })).toBeVisible({ timeout: 15_000 });
   await expect(row(page)).toContainText(String(sc.currentTotal));
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await shot(page, "진단_끝난_목록");
   done("생기부 올리기 → 진단");
 
-  await press(row(page).getByRole("link", { name: "학부모용" }));
+  await press(row(page).getByRole("link", { name: "결과표 보기" }));
   const rep = page.getByRole("dialog", { name: "진단 결과표" });
   await expect(rep.locator(".bv-t")).toContainText(NAME);
   await idle(page);

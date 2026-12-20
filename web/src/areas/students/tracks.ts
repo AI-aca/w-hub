@@ -1,6 +1,7 @@
 // 학생 탭 연도·구분(작업공간 A): 고르기·표시·영재학교·과학고 등록. 계산은 서버(lib/student_tracks.ts)가 하고 화면은 받은 값만 쓴다.
 //   기준: docs/인수인계/57_구분_기준.md 2·5절. 처음 열면 올해(고른 연도) 학생의 고른 구분, '구분 없음'·'전체'는 고를 때만(설계 60번).
 import { html, nothing, type TemplateResult } from "lit-html";
+import { qtip } from "../../shared/ui/qtip";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { menuRank } from "../../shared/core/menu";
@@ -178,7 +179,7 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
   };
   const sp = d.special_courses;
   const nsYears = Object.keys(years).filter((k) => years[k].includes("naesin")).map(Number).sort((a, b) => b - a);
-  return html`<div class="card stu-tracks" style="max-width:820px;margin-bottom:12px" aria-label="학생 구분"><div class="ch"><h3>구분</h3>
+  return html`<div class="card stu-card stu-tracks" aria-label="학생 구분"><div class="ch"><h3>구분</h3>
       <div class="sp"></div>${yearTrackChips(years, y)}</div>
     <div class="cb tbox" style="overflow:auto"><table class="t"><tbody>
       <tr><th class="l">${SCI_KO}</th><td data-wrap>
@@ -189,14 +190,14 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
                   aria-label=${`입시 ${g.school_year}학년도 입시 관리(자소서·면접·합불·학생 링크)`} .checked=${live(g.work_manage !== false)}
                   @change=${(e: Event) => void setWork(g, (e.target as HTMLInputElement).checked)}>${TRACK_KO.manage}</label>
                 ${g.work_manage === false ? html`<span class="chip info">${TRACK_KO.record}</span>` : nothing}
-                <span class="note">${g.work_manage === false ? "켜면 자소서·면접·지원·합격 목록에도 나옵니다." : "끄면 생기부 분석만 하고 자소서·면접·지원·합격 목록에서 빠집니다(자료는 지우지 않음)."}</span>`
+                ${qtip(g.work_manage === false ? "켜면 자소서·면접·지원·합격 목록에도 나옵니다." : "끄면 생기부 분석만 하고 자소서·면접·지원·합격 목록에서 빠집니다(자료는 지우지 않음).")}`
               : html`<span class="chip info">${g.work_manage === false ? TRACK_KO.record : TRACK_KO.manage}</span>`}
             <span class="note">${yrs([g.school_year - 2, g.school_year - 1])} 학생 · ${nw(ymd(g.updated_at))} · ${personName(g.updated_by, g.updated_by_name, o.me)}</span>
             ${o.admin && !(o.archived && g.status !== "active") ? html`<button class="btn sm" ?disabled=${o.busy} @click=${() => save(g.school_year, g.status === "active" ? "done" : "active", g.ver)}>
               ${g.status === "active" ? "끝냄" : "다시 관리"}</button>
-              <span class="note">${g.status === "active" ? "끝내면 입시 목록에서 빠집니다. 입시 메뉴 왼쪽 위 '끝낸 학생도 보기'로 다시 봅니다(지우지 않음)." : "다시 관리하면 입시 목록에 다시 나옵니다."}</span>` : nothing}</div>`)
+              ${qtip(g.status === "active" ? "끝내면 입시 목록에서 빠집니다. 입시 메뉴 왼쪽 위 '끝낸 학생도 보기'로 다시 봅니다(지우지 않음)." : "다시 관리하면 입시 목록에 다시 나옵니다.")}` : nothing}</div>`)
           : html`<span class="note">영재학교·과학고 입시에 등록되지 않았습니다.</span>`}
-        ${o.admin ? nothing : html`<div class="note" style="margin-top:6px">입시 등록·끝내기는 학생 관리 권한이 있는 분이 합니다.</div>`}
+        ${o.admin ? nothing : html`<div class="note" style="margin-top:6px">입시 등록·끝내기는 학생 관리 권한이 필요합니다.</div>`}
         ${o.admin && o.archived ? html`<div class="note" style="margin-top:6px">${ARCHIVED_NOTE}</div>` : nothing}
         ${o.admin && !o.archived ? html`<div style="margin-top:6px"><button class="btn sm" ?disabled=${o.busy} @click=${addDialog}>${d.sci_regs.some((g) => g.status === "active") ? "다른 학년도 입시 등록" : "입시 등록"}</button></div>` : nothing}
       </td></tr>
@@ -216,7 +217,7 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
 
 /** 구분이 없는 작업공간(작업공간 B)의 학생 상세: 연도 한 줄만(검수 L-5) */
 export function yearsCard(years: Record<string, Track[]>): TemplateResult {
-  return html`<div class="card" style="max-width:820px;margin-bottom:12px" aria-label="학생 연도"><div class="cb">
+  return html`<div class="card stu-card" aria-label="학생 연도"><div class="cb">
     <b>연도</b> ${yearsLine(years)}</div></div>`;
 }
 

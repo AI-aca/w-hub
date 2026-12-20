@@ -46,7 +46,7 @@ async function cell(page: Page, name: string, head: string) {
 }
 /** 입시 메뉴 왼쪽 위 [+ 학생 등록] → 창 */
 async function regOpen(page: Page) {
-  await page.locator(".side").getByRole("button", { name: "+ 학생 등록" }).click();
+  await page.getByRole("button", { name: "+ 학생 등록" }).click();
   const reg = page.getByRole("dialog", { name: "학생 등록" });
   await expect(reg.getByLabel("1번째 줄 이름")).toBeVisible();
   return reg;
@@ -144,7 +144,7 @@ test("118 입시 칸은 [한 명] 탭 · 입시 등록을 켰을 때만(끄면 �
   const reg2 = p2.getByRole("dialog", { name: "학생 등록" });
   await reg2.getByLabel("영재학교·과학고 입시 등록까지 함께").check();
   const box2 = reg2.getByRole("group", { name: "입시 정보" });
-  await expect(box2).toContainText("입시 정보는 입시 입력 권한이 있는 선생님이 넣습니다.");
+  await expect(box2).toContainText("입시 정보를 넣으려면 입시 입력 권한이 필요합니다.");
   await expect(box2, "넣을 수 없는 계정에는 '비워도 됩니다' 안내 없음").not.toContainText("비워도 됩니다");
   await expect(box2.getByRole("textbox")).toHaveCount(0);
   await shot(p2, "A_입시열람_안내_1440");
@@ -235,14 +235,14 @@ test("검수 3·8: 입시 권한이 한 센터뿐이면 그 밖 센터를 고를
   await reg.getByLabel("영재학교·과학고 입시 등록까지 함께").check();
   const box = reg.getByRole("group", { name: "입시 정보" });
   await reg.getByLabel("센터", { exact: true }).selectOption(S.c2);
-  await expect(box).toContainText("이 센터 학생의 입시 정보는 그 센터 입시 권한이 있는 선생님이 넣습니다.");
+  await expect(box).toContainText("이 센터 학생의 입시 정보를 넣으려면 그 센터 입시 권한이 필요합니다.");
   await expect(box.getByRole("textbox")).toHaveCount(0);
   await reg.getByLabel("센터", { exact: true }).selectOption(S.c1);
   await expect(box.getByLabel("과학고 지원학교")).toBeVisible();
   // 학생 입력 권한만(관리 아님): 입시 등록 칸이 잠겨 있고 입시 정보 칸 없음
   const p2 = await page.context().browser()!.newPage();
   await open(p2, "reg-ed@test.kr", "/#/weiz/essay");
-  await p2.locator(".side").getByRole("button", { name: "+ 학생 등록" }).click();
+  await p2.getByRole("button", { name: "+ 학생 등록" }).click();
   const reg2 = p2.getByRole("dialog", { name: "학생 등록" });
   await expect(reg2.getByLabel("영재학교·과학고 입시 등록까지 함께")).toBeDisabled();
   await expect(reg2.getByLabel("영재학교·과학고 입시 등록까지 함께")).not.toBeChecked();

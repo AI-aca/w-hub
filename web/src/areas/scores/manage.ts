@@ -8,6 +8,7 @@ import { downloadXlsx } from "../../shared/core/xlsx";
 import { readXlsx } from "../../shared/core/xlsx_read";
 import { ask, busyFlag, dtcell, errMsg, personName, toast } from "../../shared/ui/ui";
 import { filePick } from "../../shared/ui/file_pick";
+import { qtip } from "../../shared/ui/qtip";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { calcOf, type ExamRow, labelOf, loadList, M, type Sheet, visible } from "./state";
@@ -119,23 +120,22 @@ export function manageMain(app: App): TemplateResult {
   const list = M.list ?? [];
   const adm = can(app, "scores_mock", "admin");
   const ys = [...new Set(list.map((e) => e.school_year))].sort((a, b) => b - a);
+  // 표 안 할 일은 한 모양(btn sm) — 삭제만 틀의 지우기 색(.bad). 화면 제목과 같은 카드 제목은 뺌(항목 117 총괄 판정 msg_d25bb3d6a1a7)
   return html`<div class="content">
-    <div class="card" style="margin-bottom:14px"><div class="ch"><h3>시험 목록</h3></div><div class="cb">
-      ${list.length ? html`<div class="tbox"><table class="t"><thead><tr><th>학년도</th><th>차수</th><th>시험 이름</th><th>응시</th><th>수정</th><th>수정자</th><th></th></tr></thead><tbody>
+    <div class="card" style="margin-bottom:14px"><div class="cb">
+      ${list.length ? html`<div class="tbox"><table class="t"><thead><tr><th>학년도</th><th>차수</th><th>시험 이름</th><th>응시</th><th>수정</th><th>수정자</th><th>성적 입력</th>${adm ? html`<th>설정</th>` : nothing}<th>입력 양식</th>${adm ? html`<th>삭제</th>` : nothing}</tr></thead><tbody>
         ${ys.map((y) => list.filter((e) => e.school_year === y).sort((a, b) => a.round - b.round).map((e, i) => html`<tr>
           <td>${i === 0 ? html`<b>${y}</b>` : html`<span class="note">${y}</span>`}</td><td><b>${e.round}차</b></td><td>${e.title}</td><td class="num">${e.takers}명</td>
           <td class="note">${dtcell(e.updated_at)}</td><td class="note">${personName(e.updated_by, e.updated_by_name, app.me.user)}</td>
-          <td style="white-space:nowrap"><button class="btn sm" @click=${() => { M.year = e.school_year; location.hash = mockHref(app, e.id, "input"); }}>열기</button>
-            ${adm ? html`<button class="btn sm" aria-label=${`${e.school_year}학년도 ${e.round}차 설정`} title="이 시험의 모의고사 설정(과목·문항·배점·커트라인)" @click=${() => { M.year = e.school_year; location.hash = mockHref(app, e.id, "settings"); }}>설정</button>` : nothing}
-            <button class="btn sm" title="가져오기 양식(성적입력 툴) 엑셀로 내려받기" @click=${() => exportExam(e)}>입력 양식 내보내기</button>
-            ${adm ? html`<button class="btn sm bad" ?disabled=${DEL.busy} @click=${() => del(app, e)}>삭제</button>` : nothing}</td></tr>`))}
-      </tbody></table></div>` : html`<div class="empty">아직 시험이 없습니다.${adm ? " 오른쪽 위 [+ 새 시험 만들기]로 만들거나, 아래 [엑셀 파일 고르기]로 기존 성적입력 툴 엑셀을 가져오세요." : " 관리 권한이 있는 분이 시험을 만들면 보입니다."}</div>`}
-      <p class="note">입력 양식 내보내기 = 그 시험을 기존 성적입력 툴 양식 엑셀로 내려받기(다시 가져오면 같은 시험). 계산 결과는 [종합성적]·[순위별 정리]의 [결과 엑셀 내보내기]로 받습니다. 보존용 기록은 '과거 자료 보기'를 켰을 때만 들어갑니다.</p>
+          <td class="act"><a class="btn sm" href=${mockHref(app, e.id, "input")} @click=${() => { M.year = e.school_year; }}>열기</a></td>
+          ${adm ? html`<td class="act"><a class="btn sm" href=${mockHref(app, e.id, "settings")} aria-label=${`${e.school_year}학년도 ${e.round}차 설정`} @click=${() => { M.year = e.school_year; }}>설정</a></td>` : nothing}
+          <td class="act"><button class="btn sm" title="가져오기 양식(성적입력 툴) 엑셀로 내려받기" @click=${() => exportExam(e)}>입력 양식 내보내기</button></td>
+          ${adm ? html`<td class="act"><button class="btn sm bad" ?disabled=${DEL.busy} @click=${() => del(app, e)}>삭제</button></td>` : nothing}</tr>`))}
+      </tbody></table></div>` : html`<div class="empty">아직 시험이 없습니다.${adm ? " 오른쪽 위 [+ 새 시험 만들기]로 만들거나, 아래 [엑셀 파일 고르기]로 기존 성적입력 툴 엑셀을 가져오세요." : " 시험은 관리 권한으로 만듭니다."}</div>`}
+      <p class="note" style="margin:var(--sp-2) 0 0">입력 양식 · 결과 엑셀 ${qtip("입력 양식 내보내기 = 그 시험을 기존 성적입력 툴 양식 엑셀로 내려받기(다시 가져오면 같은 시험). 계산 결과는 [종합성적]·[순위별 정리]의 [결과 엑셀 내보내기]로 받습니다. 보존용 기록은 '과거 자료 보기'를 켰을 때만 들어갑니다.")}</p>
     </div></div>
     ${adm ? html`<div class="card mk-imp"><div class="ch"><h3>엑셀 가져오기 <span class="note" style="font-weight:400">관리 전용</span></h3></div><div class="cb">
-      <p class="note">성적을 넣어 두던 구글 시트에서 [파일 → 다운로드 → 엑셀(.xlsx)]로 받은 파일을 여러 개 한꺼번에 고르세요. 학년도·차수·문항·배점·학생 점수·커트라인을 읽습니다.
-        만점을 넘는 점수는 깎지 않고 그 파일을 넣지 않습니다(목록 표시). 우리 센터 학생은 학생 명부의 학생(이름·센터)과 이어야 하고, 과거 자료용 센터 줄은 성적 보존용 기록으로 들어갑니다.
-        한 번에 ${(5000).toLocaleString()}칸(학생 줄 × 문항)까지 넣습니다. 넘으면 과목이나 센터를 골라 나눠 넣으세요.</p>
+      <p class="note" style="margin:0">구글 시트에서 받은 엑셀(.xlsx)을 여러 개 고릅니다 ${qtip(html`성적을 넣어 두던 구글 시트에서 [파일 → 다운로드 → 엑셀(.xlsx)]로 받은 파일을 여러 개 한꺼번에 고르세요. 학년도·차수·문항·배점·학생 점수·커트라인을 읽습니다. 만점을 넘는 점수는 깎지 않고 그 파일을 넣지 않습니다(목록 표시). 우리 센터 학생은 학생 명부의 학생(이름·센터)과 이어야 하고, 과거 자료용 센터 줄은 성적 보존용 기록으로 들어갑니다. 한 번에 ${(5000).toLocaleString()}칸(학생 줄 × 문항)까지 넣습니다. 넘으면 과목이나 센터를 골라 나눠 넣으세요.`)}</p>
       <div style="margin:8px 0 12px">${filePick({ label: "엑셀 파일 고르기", name: "가져올 엑셀 파일", accept: ".xlsx", multiple: true,
         hint: "여러 개를 한꺼번에 고를 수 있습니다(.xlsx)", onFiles: (fs) => addFiles(app, fs) })}</div>
       ${P.list.length ? html`<div class="tbox"><table class="t"><thead><tr><th>파일</th><th>학년도</th><th>차수</th><th>수학</th><th>과학</th><th>학생</th><th>커트라인</th><th>나눠 넣기</th><th>미리보기</th></tr></thead><tbody>
@@ -151,7 +151,7 @@ export function manageMain(app: App): TemplateResult {
       </tbody></table></div>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px">
         <button class="btn" ?disabled=${P.running} @click=${() => { P.list = []; app.redraw(); }}>목록 비우기</button>
-        <button class="btn" ?disabled=${P.running || !P.list.some(ready)} @click=${() => run(app)}>${P.running ? "가져오는 중…" : "가져오기 실행"}</button></div>` : nothing}
+        <button class="btn pri" ?disabled=${P.running || !P.list.some(ready)} @click=${() => run(app)}>${P.running ? "가져오는 중…" : "가져오기 실행"}</button></div>` : nothing}
     </div></div>` : nothing}
   </div>`;
 }

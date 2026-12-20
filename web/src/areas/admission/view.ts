@@ -175,7 +175,6 @@ function side(app: App, sel: string): TemplateResult {
         ${label(r)}${r.track_status === "done" ? html`<span class="chip">끝냄</span>` : nothing}${jobChip(r)}<small>${sch(r.school_name) || cn(app, r.center_id)}</small></a>`)}
     </nav>`;
 }
-
 /** 왼쪽 위 칸(네 메뉴 같은 자리, 뼈대 확정 2절 · 설계 8-2): 입시 학년도(값 하나 — 넷이 같이 바뀜) · 끝낸 학생도 보기 · [+ 학생 등록] 창 */
 /** 입시 학년도 고르기(yearsel.ts): 고른 값은 사람마다 기억(검수 Rv162 ⑤)하고 주소에 적는다 */
 onYearPick((app, y) => { saveYear(app, y); markQ("admission", qOf(true)); });
@@ -294,6 +293,7 @@ const listHref = (app: App) => href(app.ws, isAdmMenu(app.route.menu) ? app.rout
 const dlgHref = (app: App, ...v: (string | number)[]) => withQ(listHref(app), { ...qOf(), v: v.join(".") });
 const openA = (e: Event) => { stop(e); markOpen(); };
 
+const DASH = html`<span class="note">-</span>`; // 그 줄에서 아직 없거나 할 수 없는 칸(총괄 공통 규칙 12-20 — 빈 칸 대신 '-')
 /** 생기부 진단 표 칸(작업공간 A): 학생 · 학교 · 센터 · 진단(날짜) · 반영 학기 · 점수 · 내신 관문 · [할 일](줄 상태마다 하나 — upload.ts rowTodo, 총괄 msg_5dd1c7a93bf0 2) · [진단 결과표] · [생기부 원본]. 진단 전·생기부 없음만 볼 때는 반영 학기 · 점수 · 내신 관문 · 결과표(+ 생기부 없음은 원본)를 뺀다(빈 칸이 많은 칸을 두지 않음 — 117 총괄 12-19) */
 function diagCols(app: App, target: number): Col<Row>[] {
   const ed = can(app, "admission", "editor"), no = (v: string) => v === "none" || v === "nofile";
@@ -303,15 +303,15 @@ function diagCols(app: App, target: number): Col<Row>[] {
     { key: "c", label: "센터", center: true, value: (r) => cn(app, r.center_id) },
     { key: "y", label: "입시 학년도", value: (r) => r.school_year, num: true },
     { key: "d", label: "진단", value: (r) => r.last?.created_at ?? (r.files ? "1" : "0"),
-      cell: (r) => (r.last ? nw(ymd(r.last.created_at)) : "") }, // 날짜만 — 진단 전 · 생기부 없음은 [할 일] 칸 이름이 대신(총괄 msg_5dd1c7a93bf0 2)
-    { key: "t", label: "반영 학기", value: (r) => (r.last ? ({ A: 1, B: 2, C: 3, ALL: 4 })[r.last.stage] : null), cell: (r) => (r.last ? TERM_UP[r.last.stage] : "") },
+      cell: (r) => (r.last ? nw(ymd(r.last.created_at)) : DASH) }, // 날짜만 — 진단 전 · 생기부 없음은 [할 일] 칸 이름이 대신(총괄 msg_5dd1c7a93bf0 2)
+    { key: "t", label: "반영 학기", value: (r) => (r.last ? ({ A: 1, B: 2, C: 3, ALL: 4 })[r.last.stage] : null), cell: (r) => (r.last ? TERM_UP[r.last.stage] : DASH) },
     { key: "p", label: `점수 (목표 ${target})`, num: true, value: (r) => r.last?.total ?? null,
-      cell: (r) => (r.last?.total != null ? html`<b style=${r.last.total >= target ? "color:var(--ok)" : ""}>${r.last.total}</b>` : "") },
+      cell: (r) => (r.last?.total != null ? html`<b style=${r.last.total >= target ? "color:var(--ok)" : ""}>${r.last.total}</b>` : DASH) },
     { key: "g", label: "내신 관문", value: (r) => (r.last?.gate ? ({ fail: 0, warn: 1, pass: 2 })[r.last.gate] : null),
-      cell: (r) => (r.last?.gate ? html`<span class=${GATE_CLS[r.last.gate]}>${GATE_KO[r.last.gate]}</span>` : "") },
+      cell: (r) => (r.last?.gate ? html`<span class=${GATE_CLS[r.last.gate]}>${GATE_KO[r.last.gate]}</span>` : DASH) },
     { key: "r", label: "할 일", act: true, value: (r) => (r.last ? 2 : r.files ? 1 : 0), cell: (r) => rowTodo(app, r, !!r.last, ed) },
-    { key: "v", label: "진단 결과표", act: true, value: (r) => (r.last ? 1 : 0), cell: (r) => (r.last ? html`<a class="lnk" href=${dlgHref(app, "r", r.student_id, r.last.id, "parent")} @click=${openA}>결과표 보기</a>` : "") },
-    { key: "f", label: "생기부 원본", act: true, value: (r) => r.files, cell: (r) => (r.files ? html`<a class="lnk" href=${dlgHref(app, "f", r.student_id)} @click=${openA}>원본 보기</a>` : "") },
+    { key: "v", label: "진단 결과표", act: true, value: (r) => (r.last ? 1 : 0), cell: (r) => (r.last ? html`<a class="lnk" href=${dlgHref(app, "r", r.student_id, r.last.id, "parent")} @click=${openA}>결과표 보기</a>` : DASH) },
+    { key: "f", label: "생기부 원본", act: true, value: (r) => r.files, cell: (r) => (r.files ? html`<a class="lnk" href=${dlgHref(app, "f", r.student_id)} @click=${openA}>원본 보기</a>` : DASH) },
   ];
   return cols.filter((c) => !todo || !["t", "p", "g", "v", ...(nof ? ["f"] : [])].includes(c.key));
 }

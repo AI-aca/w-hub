@@ -98,20 +98,20 @@ test("학생 목록: 등록한 학생만·빠른 거름 칩(숫자)·거름·끝
   await expect(t.getByText("가상다"), "입시 등록 안 한 학생은 안 보임").toHaveCount(0);
   await expect(t.getByText("가상라"), "끝낸 학생은 처음엔 안 보임").toHaveCount(0);
   await expect(t.getByText("가상나"), "두 학년도에 등록돼도 학년도를 고르지 않으면 한 줄").toHaveCount(1);
-  // 입시 학년도 = 왼쪽 위 칸(네 메뉴 같은 값, 항목 117)
-  await expect(page.locator(".side").getByLabel("입시 학년도", { exact: true }).locator("option").first()).toHaveText("관리 중 전체 (2명)");
+  // 입시 학년도 = 목록 화면은 조건 줄, 다른 입시 화면은 왼쪽 위 칸(네 메뉴 같은 값, 항목 117 공용 틀)
+  await expect(page.getByRole("combobox", { name: "입시 학년도", exact: true }).locator("option").first()).toHaveText("관리 중 전체"); // 학생 수는 알약 '전체'에만(항목 117 — 같은 수 한 곳)
   // 첫 화면 학년도 = 지금 학년도(결과가 다 정해지지 않은 가장 이른 해 = 2028, 검수 Rv162 ⑤) — 학년도 칸은 '관리 중 전체'일 때만. 아래는 전체로 바꿔 봄
-  await expect(page.locator(".side").getByLabel("입시 학년도", { exact: true })).toHaveValue("2028");
+  await expect(page.getByRole("combobox", { name: "입시 학년도", exact: true })).toHaveValue("2028");
   await expect(page.locator(".content table.t thead th", { hasText: "입시 학년도" })).toHaveCount(0);
-  await page.locator(".side").getByLabel("입시 학년도", { exact: true }).selectOption("");
+  await page.getByRole("combobox", { name: "입시 학년도", exact: true }).selectOption("");
   await page.reload();
-  await expect(page.locator(".side").getByLabel("입시 학년도", { exact: true }), "고른 학년도는 사람마다 기억").toHaveValue("");
+  await expect(page.getByRole("combobox", { name: "입시 학년도", exact: true }), "고른 학년도는 사람마다 기억").toHaveValue("");
   // 통계 상자 대신 숫자 붙은 빠른 거름 칩(같은 셈, 설계 2-2). 진단 전 = 생기부 파일을 올렸는데 진단이 없는 학생(PR #150 검수 높음 1) — 가상나는 파일이 없어 '생기부 없음'으로 따로
   const chips = page.getByRole("group", { name: "빠른 거름" });
   await expect(page.locator(".kpis")).toHaveCount(0);
   await expect(chips.getByRole("button")).toHaveText(["전체2", "진단 끝1", "진단 전0", "내신 주의1", "내신 위기0", "생기부 없음1"]);
   await expect(t.locator("tr", { hasText: "가상가" })).toContainText(String(S.totalB));
-  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "센터", "입시 학년도", "반영 학기", /^점수 \(목표 \d+\)$/, "내신 관문", "진단일", "진단 결과표"]);
+  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "학교", "센터", "입시 학년도", "진단", "반영 학기", /^점수 \(목표 \d+\)$/, "내신 관문", "진단 결과표", "생기부 원본"]); // 항목 117 목록 틀(학교는 따로 칸 · 진단 칸 = 진단 날짜·상태)
   await clean(page, "학생 목록");
   await shot(page, "01_목록_원장");
   // 칩: 진단 전만(파일 있고 진단 없음 — 없음) · 생기부 없음만(가상나) · 켜진 칩은 주소에 남음(?f=)
@@ -146,7 +146,7 @@ test("학생 목록: 등록한 학생만·빠른 거름 칩(숫자)·거름·끝
   await expect(t.getByText("가상가")).toHaveCount(0);
   await page.getByLabel("센터", { exact: true }).selectOption("");
   // 끝낸 학생도 보기
-  await page.locator(".side").getByText("끝낸 학생도 보기").click();
+  await page.getByText("끝낸 학생도 보기", { exact: true }).click();
   await expect(t.getByText("가상라")).toBeVisible();
   await expect(t.getByText("가상다")).toHaveCount(0);
   await shot(page, "02_목록_끝낸학생포함");

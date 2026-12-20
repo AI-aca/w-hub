@@ -90,13 +90,14 @@ for (const [i, run] of RUNS.entries()) {
     await up.getByLabel("반영 학기").selectOption(run.stage);
     await up.getByRole("button", { name: "올리고 진단하기" }).click();
     await expect(up).toHaveCount(0, { timeout: 30_000 });
+    await page.locator(".qchips [data-chip=all]").click();
     // 진단은 서버 작업 단계(글자 바꾸기 → 근거·채점 → 조언)를 화면의 진행 확인(3초마다)이 차례로 돌린다
     await expect(await scoreCell(page, NAME), "목록 점수 = 6-2 계산").toHaveText(String(want), { timeout: 90_000 });
     const kinds = ((await (await request.get(AI_CALLS)).json()) as { kind: string }[]).map((c) => c.kind);
     expect(kinds.filter((k) => k !== "advice").sort(), "가짜 AI 를 실제로 거침(PDF 1 · 근거 넷)").toEqual(["A1", "A2", "A3", "GATE", "pdf"]);
     await shot(page, `${i + 1}_${run.stage}_목록`);
 
-    await row(page, NAME).getByRole("link", { name: "학부모용" }).click();
+    await row(page, NAME).getByRole("link", { name: "결과표 보기" }).click(); // [진단 결과표] 칸의 보는 링크 하나(학부모용부터 엶 — 항목 117)
     const rep = page.getByRole("dialog", { name: "진단 결과표" });
     await expect(rep.locator(".bv-t")).toContainText(NAME);
     await expect(rep.locator(".dg-ring .c b").first(), "학부모용 점수(점수 링)").toHaveText(String(want));

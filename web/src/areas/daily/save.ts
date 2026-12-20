@@ -241,7 +241,7 @@ export async function openMonth(app: App, after?: () => void): Promise<void> {
 /** 이 달 마감(관리자, 확인 창 — 월별 보고). 마감한 달은 줄·비용·기준값을 넣거나 고칠 수 없다(서버가 막음) */
 export async function closeMonth(app: App, after?: () => void): Promise<void> {
   const m = D.day.slice(0, 7);
-  if (!(await ask("이 달 마감", `${Number(m.slice(0, 4))}년 ${Number(m.slice(5))}월을 마감할까요? 마감하면 이 달 줄·비용·기준값을 넣거나 고칠 수 없습니다. 고쳐야 할 때는 관리자가 ‘마감 풀기’를 누르면 됩니다.`, "마감"))) return;
+  if (!(await ask("이 달 마감", `${Number(m.slice(0, 4))}년 ${Number(m.slice(5))}월을 마감할까요? 마감하면 이 달 줄·비용·기준값을 넣거나 고칠 수 없습니다. 고쳐야 하면 ‘마감 풀기’를 누르세요.`, "마감"))) return;
   await once(app, () => api("dailyMonthClose", { month: m }), "마감했습니다.");
   after?.();
 }

@@ -70,7 +70,9 @@ export function questionsMain(app: App): TemplateResult {
     <div class="diag-gap"><button class="btn" @click=${() => void loadParts(app)}>다시 불러오기</button></div></div></div>` : html`<div class="loading">불러오는 중…</div>`}</div>`);
   const last = qs.length;
   const cols: Col<Question>[] = [
-    { key: "no", label: "번호", value: (q) => q.no, num: true },
+    // 번호 칸 = 끌어 옮기는 자리(잡는 손 모양 · 기호 손잡이 없음 — 항목 117 짜임 글 19, 총괄 답 5)
+    { key: "no", label: "번호", value: (q) => q.no, num: true, cell: (q) => html`<span class="bk-grip" draggable="true" data-qid=${q.id} aria-label=${`${q.no}번 끌어서 옮기기`} title="끌어서 순서 바꾸기"
+      @dragstart=${(e: DragEvent) => { drag = q.id; e.dataTransfer?.setData("text/plain", String(q.id)); }} @dragend=${() => { drag = 0; mark(null); }}>${q.no}</span>` },
     { key: "section", label: "영역", value: (q) => q.section, cell: (q) => SECTION_KO[q.section as keyof typeof SECTION_KO] ?? q.section },
     { key: "qtype", label: "유형", value: (q) => q.qtype },
     { key: "difficulty", label: "난이도", value: (q) => q.difficulty },
@@ -78,17 +80,16 @@ export function questionsMain(app: App): TemplateResult {
     { key: "title", label: "질문", value: (q) => plain(q.title_html), left: true, wrap: true, cell: (q) => html`${plain(q.title_html) ? html`<span class="rich-clip" data-testid="diag-q-rich">${rich(q.title_html)}</span>` : html`<span class="note">질문 없음</span>`}${q.image_media_id ? html` <span class="chip">그림</span>` : nothing}` },
     { key: "answer", label: "정답", value: (q) => ansText(q) },
     { key: "bundle", label: "묶음", value: (q) => (q.bundle_id ? bundleNo.get(q.bundle_id) ?? 0 : null), cell: (q) => (q.bundle_id ? bundleTag(bundleNo.get(q.bundle_id) ?? 0, bundleOf.get(q.bundle_id)) : "-") },
-    { key: "order", label: "순서", value: () => null, cell: (q) => html`<span class="diag-ord" @click=${(e: Event) => e.stopPropagation()}>
-      <span class="bk-grip" draggable="true" data-qid=${q.id} role="img" aria-label=${`${q.no}번 끌어서 옮기기`} title="끌어서 다른 문항 자리에 놓으면 그 번호로 옮깁니다"
-        @dragstart=${(e: DragEvent) => { drag = q.id; e.dataTransfer?.setData("text/plain", String(q.id)); }} @dragend=${() => { drag = 0; mark(null); }}>⠿</span>
-      <button class="btn sm" aria-label=${`${q.no}번 위로`} title="위로" ?disabled=${moving || q.no <= 1} @click=${() => void move(app, q, q.no - 1)}>↑</button>
-      <button class="btn sm" aria-label=${`${q.no}번 아래로`} title="아래로" ?disabled=${moving || q.no >= last} @click=${() => void move(app, q, q.no + 1)}>↓</button></span>` },
+    { key: "order", label: "순서", act: true, value: () => null, cell: (q) => html`<span class="diag-ord">
+      <button class="btn sm" aria-label=${`${q.no}번 위로`} ?disabled=${moving || q.no <= 1} @click=${() => void move(app, q, q.no - 1)}>위로</button>
+      <button class="btn sm" aria-label=${`${q.no}번 아래로`} ?disabled=${moving || q.no >= last} @click=${() => void move(app, q, q.no + 1)}>아래로</button></span>` },
+    { key: "edit", label: "고치기", act: true, value: () => null, cell: (q) => html`<button class="btn sm" aria-label=${`${q.no}번 고치기`} @click=${() => questionDialog(app, S.pid, q)}>고치기</button>` },
   ];
   return withHead(hd, html`<div class="content diag">
-    <div class="card"><div class="ch"><h3>문항</h3><span class="note">줄을 누르면 고칩니다. 번호는 순서대로 저절로 매겨집니다.</span></div>
+    <div class="card"><div class="ch"><h3>문항</h3><span class="note">번호를 끌거나 [위로][아래로]로 순서를 바꿉니다 · 번호는 저절로 매겨집니다</span></div>
       <div class="cb flush" data-testid="diag-questions" @dragover=${(e: DragEvent) => { const t = rowOf(e); if (drag && t) { e.preventDefault(); mark(t); } }}
         @drop=${(e: DragEvent) => { const t = rowOf(e); mark(null); const from = qs.find((x) => x.id === drag), to = qs.find((x) => x.id === Number(t?.querySelector("[data-qid]")?.getAttribute("data-qid"))); drag = 0;
-          if (t && from && to && from.id !== to.id) { e.preventDefault(); void move(app, from, to.no); } }}>${table(qs, cols, ST, { redraw: app.redraw, onRow: (q) => questionDialog(app, S.pid, q), narrow: ["no", "title", "order"],
+          if (t && from && to && from.id !== to.id) { e.preventDefault(); void move(app, from, to.no); } }}>${table(qs, cols, ST, { redraw: app.redraw, narrow: ["no", "title", "order", "edit"],
         empty: "아직 문항이 없습니다. 머리의 ‘+ 새 문항’을 누르세요." })}</div></div>
     ${bundleCard(app, parts.bundles)}
   </div>`);
@@ -100,9 +101,10 @@ function bundleCard(app: App, rows: Bundle[]): TemplateResult {
     { key: "title", label: "묶음 질문", value: (b) => b.title, left: true, wrap: true, cell: (b) => (plain(b.title) ? html`<span class="rich-clip">${rich(b.title)}</span>` : plain(b.body_html, 40) || html`<span class="note">비어 있음</span>`) },
     { key: "nos", label: "묶인 문항", value: (b) => b.linked_nos, cell: (b) => b.linked_nos || "-" },
     { key: "media", label: "파일", value: () => null, cell: (b) => html`${b.image_media_id ? html`<span class="chip">그림</span>` : nothing}${b.audio_media_id ? html`<span class="chip">듣기 ${b.audio_max_play || 1}회</span>` : nothing}${!b.image_media_id && !b.audio_media_id ? "-" : nothing}` },
+    { key: "edit", label: "고치기", act: true, value: () => null, cell: (b) => html`<button class="btn sm" aria-label=${`묶음 ${rows.indexOf(b) + 1} 고치기`} @click=${() => bundleDialog(app, S.pid, b, rows.indexOf(b) + 1)}>고치기</button>` },
   ];
   return html`<div class="card"><div class="ch"><h3>묶음</h3><span class="chip">${rows.length}개</span><span class="note">여러 문항이 같이 보는 지문·그림·듣기 소리</span></div>
-    <div class="cb flush" data-testid="diag-bundles">${table(rows, cols, { sort: "", desc: false }, { redraw: app.redraw, onRow: (b) => bundleDialog(app, S.pid, b, rows.indexOf(b) + 1),
+    <div class="cb flush" data-testid="diag-bundles">${table(rows, cols, { sort: "", desc: false }, { redraw: app.redraw,
       empty: "묶음이 없습니다. 지문이나 듣기를 여러 문항이 같이 보면 머리의 ‘+ 새 묶음’을 누르세요." })}</div></div>`;
 }
 

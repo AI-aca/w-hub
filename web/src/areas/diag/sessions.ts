@@ -10,7 +10,7 @@ import { api, token } from "../../shared/core/api";
 import { googleSignOut } from "../../shared/core/google";
 import { sendKeys } from "../../shared/core/resend";
 import { table, type Col, type TableState } from "../../shared/ui/table";
-import { ask, busyFlag, errMsg, openDialog, savingLeave, toast, ymdhm } from "../../shared/ui/ui";
+import { ask, busyFlag, dtcell, errMsg, openDialog, savingLeave, toast, ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { head, withHead } from "../../shell/layout";
 import { S } from "./bank/state";
@@ -62,20 +62,21 @@ export function sessionsMain(app: App): TemplateResult {
     { key: "cls", label: "학급", value: (r) => r.class_name || "-" },
     { key: "st", label: "상태", value: (r) => r.status, cell: (r) => html`<span class=${r.status === "locked" ? "chip ok" : r.status === "revoked" ? "chip bad" : r.status === "active" ? "chip warn" : "chip"}>${stText(r)}</span>` },
     { key: "fails", label: "틀린 입장", value: (r) => r.fails, num: true },
-    { key: "exp", label: "코드 기한", value: (r) => r.code_expires_at, cell: (r) => (r.status === "open" ? ymdhm(r.code_expires_at) : "-") },
-    { key: "start", label: "시작", value: (r) => r.started_at, cell: (r) => ymdhm(r.started_at) || "-" },
-    { key: "sub", label: "제출", value: (r) => r.submitted_at, cell: (r) => ymdhm(r.submitted_at) || "-" },
+    // 날짜 칸은 dtcell(날짜·시각 사이에서만 줄바꿈) — 칸이 12개라 1440 에서 표가 넘쳐 낱말 단위로 꺾일 때 날짜 가운데서 꺾이지 않게
+    { key: "exp", label: "코드 기한", value: (r) => r.code_expires_at, cell: (r) => (r.status === "open" ? dtcell(r.code_expires_at) : "-") },
+    { key: "start", label: "시작", value: (r) => r.started_at, cell: (r) => dtcell(r.started_at) || "-" },
+    { key: "sub", label: "제출", value: (r) => r.submitted_at, cell: (r) => dtcell(r.submitted_at) || "-" },
     { key: "by", label: "발급한 분", value: (r) => r.created_by_name },
-    { key: "act", label: "할 일", value: () => null, cell: (r) => html`<span class="diag-row">
-      ${r.status === "active" && r.attempt_id ? html`<button class="btn sm" ?disabled=${b.busy} @click=${() => void resume(app, r)}>이어하기 코드</button>` : nothing}
-      ${r.status === "open" || r.status === "active" ? html`<button class="btn sm" ?disabled=${b.busy} @click=${() => void revoke(app, r)}>폐기</button>` : nothing}
-      ${closable(r) ? html`<button class="btn sm" data-testid="diag-close" ?disabled=${b.busy} @click=${() => void closeAttempt(app, r)}>제출로 마감</button>` : nothing}</span>` },
+    // 줄의 일은 칸마다 한 가지(항목 117 짜임 글 13 — "할 일" 칸 이름 금지 · 한 칸 세 단추). 할 수 없는 줄은 "-"
+    { key: "resume", label: "이어하기 코드", act: true, value: () => null, cell: (r) => (r.status === "active" && r.attempt_id ? html`<button class="btn sm" aria-label=${`${r.taker_name} 이어하기 코드`} ?disabled=${b.busy} @click=${() => void resume(app, r)}>이어하기 코드</button>` : "-") },
+    { key: "close", label: "제출로 마감", act: true, value: () => null, cell: (r) => (closable(r) ? html`<button class="btn sm" data-testid="diag-close" aria-label=${`${r.taker_name} 제출로 마감`} ?disabled=${b.busy} @click=${() => void closeAttempt(app, r)}>제출로 마감</button>` : "-") },
+    { key: "revoke", label: "폐기", act: true, value: () => null, cell: (r) => (r.status === "open" || r.status === "active" ? html`<button class="btn sm bad" aria-label=${`${r.taker_name} 폐기`} ?disabled=${b.busy} @click=${() => void revoke(app, r)}>폐기</button>` : "-") },
   ];
   return withHead(hd, html`<div class="content diag">
     <div class="card"><div class="ch"><h3>응시 화면 주소</h3><span class="note">시험 보는 PC 에서 이 주소를 열어 두세요. 학생은 입장 코드와 이름을 넣고 들어갑니다.</span></div>
       <div class="cb diag-row"><code class="diag-url" data-testid="diag-exam-url">${examUrl()}</code>
         <button class="btn sm" @click=${() => void navigator.clipboard?.writeText(examUrl()).then(() => toast("주소를 복사했습니다.", "ok"), () => toast("복사하지 못했습니다. 주소를 직접 골라 복사하세요.", "bad"))}>주소 복사</button></div></div>
-    <div class="card"><div class="cb flush" data-testid="diag-sessions">${table(mine(rows), cols, TS, { redraw: app.redraw, narrow: ["name", "st", "act"],
+    <div class="card"><div class="cb flush" data-testid="diag-sessions">${table(mine(rows), cols, TS, { redraw: app.redraw, narrow: ["name", "st", "resume", "close", "revoke"],
       empty: "아직 발급한 입장 코드가 없습니다. 머리의 ‘+ 입장 코드 발급’을 누르세요." })}</div></div>
   </div>`);
 }

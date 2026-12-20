@@ -18,6 +18,8 @@ export interface Col<T> {
   act?: boolean;
   /** 센터 칸: 볼 수 있는 센터가 하나뿐인 계정에서는 그리지 않는다(soleCenter — 항목 117 총괄 msg_e5e7a4d3bfdf 2) */
   center?: boolean;
+  /** 머리 칸에 글자 대신 그릴 것(예: 고르기 칸 머리의 '모두 고르기' 체크 — 모의고사 성적표와 같은 꼴). 주면 그 머리는 눌러도 정렬하지 않는다. label 은 이름(aria)으로 남는다 */
+  head?: TemplateResult;
 }
 export interface TableState { sort: string; desc: boolean }
 
@@ -45,21 +47,26 @@ narrowMq?.addEventListener("change", () => narrowRedraw?.());
 /** 좁은 폭 차례(opt.narrow = 칸 열쇠 차례): 좁은 화면(767px 아래)이면 그 칸들을 그 차례로 맨 앞에, 나머지 칸은 본래 차례로 뒤에.
  *  줄 끝 단추가 그 줄의 주된 일인 목록에서 이름 다음에 단추가 보이게(옆으로 밀지 않고). CSS order 가 아니라 그리는 차례 자체를 바꿔 Tab 차례도 보이는 차례와 같다.
  *  넓은 화면은 그대로. 폭이 바뀌면 그 표를 다시 그린다 */
-function narrowOrder<T>(cols: Col<T>[], keys: string[] | undefined, redraw: () => void): Col<T>[] {
+function narrowOrder<C extends { key: string }>(cols: C[], keys: string[] | undefined, redraw: () => void): C[] {
   if (!keys?.length) return cols;
   narrowRedraw = redraw;
   if (!narrowMq?.matches) return cols;
-  const first = keys.map((k) => cols.find((c) => c.key === k)).filter((c): c is Col<T> => !!c);
+  const first = keys.map((k) => cols.find((c) => c.key === k)).filter((c): c is C => !!c);
   return [...first, ...cols.filter((c) => !first.includes(c))];
+}
+
+/** 손으로 그리는 표의 좁은 폭 차례: 머리 글자 차례(heads)에서 keys 칸을 앞으로 옮긴 칸 번호 차례(넓은 화면은 그대로). 폭이 바뀌면 redraw */
+export function narrowIdx(heads: string[], keys: string[], redraw: () => void): number[] {
+  return narrowOrder(heads.map((h, i) => ({ key: h, i })), keys, redraw).map((c) => c.i);
 }
 
 export function table<T>(rows: T[], allCols: Col<T>[], st: TableState, opt: { onRow?: (r: T) => void; redraw: () => void; empty?: string; narrow?: string[]; wide?: boolean; label?: string }): TemplateResult {
   const cols = narrowOrder(sole ? allCols.filter((c) => !c.center) : allCols, opt.narrow, opt.redraw);
   const sorted = sortRows(rows, cols, st);
   const click = (k: string) => { st.desc = st.sort === k ? !st.desc : false; st.sort = k; opt.redraw(); };
-  // 표 상자(.tbox): 좁은 화면에서 이 상자 안에서만 옆으로 밀린다(화면_기준 4-3)
-  return html`<div class="tbox"><table class=${opt.wide ? "t wide" : "t"} ?data-narrow=${!!opt.narrow?.length} aria-label=${opt.label ?? nothing}>
-    <thead><tr>${cols.map((c) => html`<th @click=${() => click(c.key)} class=${[c.left || c.wrap ? "l" : "", c.fit ? "fit" : "", c.act ? "act" : "", "sort"].filter(Boolean).join(" ")}>${c.label}${st.sort === c.key ? html` <span class="sort-ar">${st.desc ? "▼" : "▲"}</span>` : ""}</th>`)}</tr></thead>
+  // 표 상자(.tbox): 좁은 화면에서 이 상자 안에서만 옆으로 밀린다(화면_기준 4-3). 칸이 8개 이상이면 .many(1600 아래 칸 양옆 12px — 화면_기준 4-11)
+  return html`<div class="tbox"><table class=${["t", opt.wide ? "wide" : "", cols.length >= 8 ? "many" : ""].filter(Boolean).join(" ")} ?data-narrow=${!!opt.narrow?.length} aria-label=${opt.label ?? nothing}>
+    <thead><tr>${cols.map((c) => c.head ? html`<th class=${[c.fit ? "fit" : "", c.act ? "act" : ""].filter(Boolean).join(" ")} aria-label=${c.label}>${c.head}</th>` : html`<th @click=${() => click(c.key)} class=${[c.left || c.wrap ? "l" : "", c.wrap ? "w" : "", c.fit ? "fit" : "", c.act ? "act" : "", "sort"].filter(Boolean).join(" ")}>${c.label}${st.sort === c.key ? html` <span class="sort-ar">${st.desc ? "▼" : "▲"}</span>` : ""}</th>`)}</tr></thead>
     <tbody>${sorted.length ? sorted.map((r) => html`<tr class=${opt.onRow ? "click" : ""} tabindex=${opt.onRow ? "0" : nothing} @click=${() => opt.onRow?.(r)} @keydown=${(e: KeyboardEvent) => { if (opt.onRow && e.key === "Enter" && e.target === e.currentTarget) { e.preventDefault(); opt.onRow(r); } }}>
         ${cols.map((c) => html`<td class=${[c.num ? "num" : "", c.left ? "l" : "", c.fit ? "fit" : "", c.act ? "act" : ""].join(" ").trim()} data-wrap=${c.wrap ? "" : nothing}>${c.cell ? c.cell(r) : c.value(r) ?? ""}</td>`)}</tr>`)
       : html`<tr><td colspan=${cols.length} class="empty">${opt.empty ?? "자료가 없습니다."}</td></tr>`}</tbody>

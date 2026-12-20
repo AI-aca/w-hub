@@ -241,7 +241,7 @@ async function pick(page: Page, area: "naesin" | "analysis"): Promise<boolean> {
   await openCond(page);
   const cond = page.locator(".cond");
   if (!(await cond.getByRole("group", { name: "시험", exact: true }).count())) return false;
-  const center = cond.getByLabel("센터", { exact: true });
+  const center = page.getByRole("combobox", { name: "센터", exact: true }); // 센터 고르기는 머리 제목 옆(항목 117 공용 틀) — 조건 줄 밖
   if (await center.count()) await center.selectOption({ label: "송도" });
   await settle(page);
   if (area === "analysis") {
@@ -249,7 +249,7 @@ async function pick(page: Page, area: "naesin" | "analysis"): Promise<boolean> {
     await settle(page);
     const sc = cond.getByLabel("학교", { exact: true });
     await sc.selectOption((await sc.locator("option", { hasText: "가상중" }).getAttribute("value"))!);
-    await cond.getByRole("group", { name: "학년", exact: true }).getByRole("button", { name: "2학년" }).click();
+    await cond.getByLabel("학년", { exact: true }).selectOption({ label: "2학년" });
   }
   await cond.getByRole("group", { name: "시험", exact: true }).getByRole("button", { name: /^1학기 중간/ }).click();
   await settle(page);
@@ -319,8 +319,9 @@ async function layoutChecks(page: Page): Promise<void> {
     // 위쪽 띠: 메뉴 하나하나가 화면 안(가로로 굴려 닿는 것은 됨 — 잘린 채 못 누르는 것만 안 됨)
     const top = await page.evaluate(() => [...document.querySelectorAll(".top a, .top button")].filter((e) => {
       const r = e.getBoundingClientRect(); if (!r.width) return false;
-      const sc = e.closest(".mlist, .menu, nav") as HTMLElement | null;
-      return sc && sc.scrollWidth > sc.clientWidth ? false : r.right > innerWidth + 1 || r.left < -1;
+      // 밀리는 상자는 메뉴 목록(.mlist)이나 390 의 메뉴 칸 전체(.menu — 항목 117 M1) 어느 쪽이든
+      const sc = [e.closest(".mlist"), e.closest(".menu"), e.closest("nav")].some((x) => !!x && x.scrollWidth > x.clientWidth);
+      return sc ? false : r.right > innerWidth + 1 || r.left < -1;
     }).map((e) => (e.textContent ?? "").trim()));
     expect(top, `390px ${n}: 위쪽 띠 잘림`).toEqual([]);
     // 조건 줄: 요약 한 줄 → 펼치면 칸마다 화면 안

@@ -18,7 +18,7 @@ export function uiProbe(): ProbeOut {
   };
   const px = (v: string) => Math.round(parseFloat(v) * 10) / 10 || 0;
   const zone = (el: Element) => el.closest("header.top") ? "top" : el.closest("aside.side") ? "side" : el.closest("main .head") ? "head" : el.closest("main") ? "main" : "other";
-  const inDialog = (el: Element) => !!el.closest("dialog");
+  const inDialog = (el: Element) => { const d = el.closest("dialog"); return !!d && !(d as HTMLDialogElement).open; }; // 닫힌 창 안만 뺌 — 열린 창 안도 잰다(총괄 msg_b2348ac9fcb9 1)
   const ACT = "a[href],button,select,input,textarea,label,summary,[role=button],[role=tab],[tabindex]";
   const words = (el: Element) => ((el as HTMLElement).innerText ?? el.textContent ?? "").replace(/\s+/g, " ").trim(); // 보이는 글자만(CSS 로 숨긴 글자는 빼고). 그림(svg)은 글자가 없다
   const hasWord = (s: string) => /[가-힣A-Za-z0-9]/.test(s);
@@ -62,7 +62,7 @@ export function uiProbe(): ProbeOut {
   }
   // 눌리지 않는데 눌리는 듯한 것: 손가락 커서 · 머리 제목 줄의 채운 알약(누르는 것이 아닌데 옆 누르는 알약과 같은 꼴)
   const looksPress: unknown[] = [];
-  for (const el of document.querySelectorAll("main *")) {
+  for (const el of document.querySelectorAll("main *, dialog[open] *")) {
     if (inDialog(el) || el.closest(ACT) || !vis(el)) continue;
     if (el.matches("th[aria-sort], th.sort")) continue; // 정렬되는 표 머리(누르면 정렬 — 눌리는 것)
     if (cs(el).cursor === "pointer" && !(el.parentElement && cs(el.parentElement).cursor === "pointer")) looksPress.push({ sel: sel(el), why: "손가락 커서" });
@@ -130,6 +130,7 @@ export function uiProbe(): ProbeOut {
   };
   // 한 칸 안의 누르는 것 수 · 정보 덩이 수(누르는 것 밖 글: 따로 된 글 요소, 또는 한 글 안 ' · ' 로 이은 것)
   const ctlCount = (c: Element) => [...c.querySelectorAll("a[href], button, select, input:not([type=hidden]), textarea")].filter((e) => vis(e) && !e.parentElement?.closest("a,button")).length;
+  const namedPic = (c: Element) => [...c.querySelectorAll("img[aria-label], svg[aria-label]")].some((e) => vis(e) && /\d/.test(e.getAttribute("aria-label") || "")); // 값(숫자)을 이름에 담은 그림은 내용(총괄 msg_d8f5e1eff423) — 이름 없는 그림은 빈 칸
   const infoUnits = (c: Element): string[] => {
     const out: string[] = [];
     const w = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
@@ -140,28 +141,30 @@ export function uiProbe(): ProbeOut {
     return out;
   };
   const tables: unknown[] = [];
-  for (const t of document.querySelectorAll<HTMLTableElement>("main table")) {
+  for (const t of document.querySelectorAll<HTMLTableElement>("main table, dialog[open] table")) {
     if (!vis(t) || inDialog(t) || t.closest(".rp-page") || t.matches(".rp-t")) continue;
-    const head = t.tHead?.rows[t.tHead.rows.length - 1];
+    const head = t.tHead?.rows[t.tHead.rows.length - 1] ?? t.rows[0], noHead = !t.tHead; // 머리 없는 표는 첫 줄을 머리로(총괄 msg_b2348ac9fcb9 2)
     if (!head) continue;
-    const n = head.cells.length;
-    const body = [...t.tBodies].flatMap((b) => [...b.rows]).filter((r) => r.cells.length === n && vis(r));
+    const span = (r: HTMLTableRowElement) => [...r.cells].reduce((a, c) => a + c.colSpan, 0), n = span(head), all = [...t.tBodies].flatMap((b) => [...b.rows]).filter((r) => r !== head && vis(r));
+    const body = all.filter((r) => span(r) === n && (n < 2 || r.cells.length > 1)), skipped = all.length - body.length; // 칸 수는 colspan 을 펼쳐 셈(한 칸이 줄 전체인 묶음 줄은 뺌) — 거른 줄 수도 남김
+    const cellAt = (r: HTMLTableRowElement, i: number) => { let k = 0; for (const c of r.cells) { k += c.colSpan; if (k > i) return c; } return r.cells[r.cells.length - 1]; };
+    const vByCol: number[] = Array(n).fill(0), vNeed: number[] = Array(n).fill(0); // 칸마다 오른쪽 세로 선이 있는 줄 수 · 그 자리가 칸 사이인 줄 수(합친 칸 속은 뺌 — 3)
     const cols = [];
     let vl = 0, vcolor = "";
     const lo: number[] = [], hi: number[] = [];
     for (let i = 0; i < n; i++) {
-      const th = head.cells[i];
+      const th = cellAt(head, i);
       const al: Record<string, number> = {};
       let l = Infinity, r = -Infinity, wrap = false, multi = 0;
       const kinds: Record<string, number> = {}, pos: Record<string, number[]> = {}, acts = new Set<string>();
       let many = 0, two = 0, blank = 0;
       const twoEx: string[] = [];
       for (const row of body) {
-        const c = row.cells[i];
+        const c = cellAt(row, i);
         if (ctlCount(c) > 1) many++;
         const iu = infoUnits(c);
         if (iu.length > 1) { two++; if (twoEx.length < 3) twoEx.push(iu.join(" | ")); }
-        if (!iu.length && !ctlCount(c)) blank++;
+        if (!iu.length && !ctlCount(c) && !namedPic(c)) blank++;
         const ck = cellKind(c);
         if (ck) kinds[ck] = (kinds[ck] ?? 0) + 1;
         const cl = c.getBoundingClientRect().left;
@@ -178,7 +181,9 @@ export function uiProbe(): ProbeOut {
         const b = textRect(c);
         if (b.width) { l = Math.min(l, b.left); r = Math.max(r, b.right); }
         if (b.width && b.bottom - b.top > px(cs(c).fontSize) * 2.2) multi++; // 한 칸 안에 글이 두 줄 이상
-        if (i < n - 1 && px(cs(c).borderRightWidth) > 0) { vl++; vcolor = cs(c).borderRightColor; }
+        const edge = i < n - 1 && cellAt(row, i + 1) !== c;
+        if (edge) vNeed[i]++;
+        if (edge && px(cs(c).borderRightWidth) > 0) { vl++; vByCol[i]++; vcolor = cs(c).borderRightColor; }
       }
       lo.push(l); hi.push(r);
       const td = Object.entries(al).sort((a, b) => b[1] - a[1]);
@@ -193,8 +198,8 @@ export function uiProbe(): ProbeOut {
     const br = box.getBoundingClientRect();
     const right = Math.max(...hi.filter(isFinite));
     const tdh = body.slice(0, 20).map((r) => Math.round(r.getBoundingClientRect().height));
-    const hs = cs(head.cells[0]);
-    tables.push({ sel: sel(t), kind: t.matches(".g") ? "g" : "t", rows: body.length, thH: Math.round(head.getBoundingClientRect().height), tdH: tdh,
+    const hs = cs(cellAt(head, 0));
+    tables.push({ sel: sel(t), kind: t.matches(".g") ? "g" : "t", rows: body.length, noHead, skipped, vByCol, vNeed, thH: Math.round(head.getBoundingClientRect().height), tdH: tdh,
       thStyle: `${px(hs.fontSize)}/${hs.fontWeight}/${hs.color}/${hs.backgroundColor}`, vlines: vl, vcolor, cols, gaps,
       blankRight: br.width > 0 && isFinite(right) ? Math.round(((br.right - right) / br.width) * 100) : 0, boxW: Math.round(br.width),
       // 표 상자 안 가로 밀림(총괄 12-19): 밀리면 이름 칸 고정(sticky) · 더 있음 표시(data-more) · 목록 표는 좁은 폭 차례(data-narrow)가 있는가
@@ -260,14 +265,15 @@ export function uiProbe(): ProbeOut {
   // 왼쪽 목록: 묶음 제목과 메뉴 줄의 글자 크기·굵기·색(구별되는가)
   const g0 = [...document.querySelectorAll("aside.side .grp")].find(vis), i0 = [...document.querySelectorAll("aside.side .item:not(.on)")].find(vis);
   const st = (el?: Element) => el ? { fs: px(cs(el).fontSize), fw: cs(el).fontWeight, color: cs(el).color, opacity: cs(el).opacity } : null;
-  const sv = [...document.querySelectorAll("aside.side .s2 .item")].filter(vis).pop(), s3 = [...document.querySelectorAll("aside.side .s3, aside.side")].find(vis), sideEl = document.querySelector("aside.side");
-  const side = { grp: st(g0), item: st(i0), /* 왼쪽 목록 빈 면(총괄 12-19 (4)): 가운데 마지막 줄 아래 ~ 아래 칸 위 / 판 높이 % */ blank: sv && s3 && sideEl && vis(sideEl) ? Math.round(((s3.matches(".s3") && vis(s3) ? s3.getBoundingClientRect().top : sideEl.getBoundingClientRect().bottom) - sv.getBoundingClientRect().bottom) / sideEl.getBoundingClientRect().height * 100) : 0 };
+  const sv = [...document.querySelectorAll("aside.side .s2 .item")].filter(vis).pop() ?? [...document.querySelectorAll("aside.side .item")].filter(vis).pop(), s3 = [...document.querySelectorAll("aside.side .s3, aside.side")].find(vis), sideEl = document.querySelector("aside.side");
+  const side = { grp: st(g0), item: st(i0), /* 왼쪽 목록 빈 면(총괄 12-19 (4)): 가운데 마지막 줄 아래 ~ 아래 칸 위 / 판 높이 % */ blank: sv && s3 && sideEl && vis(sideEl) ? Math.round(((s3.matches(".s3") && vis(s3) ? s3.getBoundingClientRect().top : sideEl.getBoundingClientRect().bottom) - sv.getBoundingClientRect().bottom) / sideEl.getBoundingClientRect().height * 100) : 0,
+    blankFrom: sv?.closest(".s2") ? "s2" : sv ? "item" : null /* 못 찾음(null)과 빈 면 0% 를 가름(총괄 msg_b2348ac9fcb9 5 · 6) */ };
   // 경로 글의 마지막 마디와 화면 제목
   const crumbEl = [...document.querySelectorAll("main .head .crumb")].find(vis), h1 = [...document.querySelectorAll("main .head h1")].find(vis);
   const crumb = { last: crumbEl ? words(crumbEl).split("›").pop()!.trim() : "", title: h1 ? words(h1) : "" };
   // 뜻을 알 수 없는 표시: 글자 없는 작은 색 점·막대(14px 이하) · 점 글자(●•◆■▲▼○◎)만 있는 것 — 범례·글자 이름표가 없으면 C 어긋남
   const marks: unknown[] = [];
-  for (const el of document.querySelectorAll("header.top *, aside.side *, main *")) {
+  for (const el of document.querySelectorAll("header.top *, aside.side *, main *, dialog[open] *")) {
     if (inDialog(el) || !vis(el)) continue;
     const r = el.getBoundingClientRect(), t = words(el), s = cs(el);
     const filled = s.backgroundColor !== "rgba(0, 0, 0, 0)" && s.backgroundColor !== "transparent";
@@ -387,12 +393,7 @@ export function uiProbe(): ProbeOut {
     const r = el.getBoundingClientRect(), k = Math.round(r.top / 8); (selRows.get(k) ?? selRows.set(k, new Set()).get(k)!).add(Math.round(r.width));
   }
   const selWidths = [...selRows.values()].filter((ws) => ws.size > 1).map((ws) => [...ws]);
-  // 찍은 화면에 마우스 올림 · 초점 꼴이 남았나(총괄 12-19 (6))
-  const hov = [...document.querySelectorAll(":hover")].pop(), hoverLeft = hov && hov.closest("a[href], button, select, input, tr, [role=button], [role=tab]") && hov.closest("main, aside.side, header.top") ? sel(hov.closest("a[href], button, select, input, tr, [role=button], [role=tab]")!) : "";
-  const fe = document.activeElement, focusLeft = fe && fe !== document.body && fe.matches(":focus-visible") ? sel(fe) : "";
-  // 보는 사람에 맞지 않는 말(G, 총괄 12-19 (10)): 화면 글에서 원장님이 할 일을 남 얘기처럼 적은 말("원장님이 …에 넣으면"). "원장님께 말씀해 주세요"(누구에게 말할지)는 맞는 말이라 뺌
-  const whoWords = [...document.querySelectorAll("header.top *, aside.side *, main *")].filter((el) => vis(el) && !inDialog(el) && [...el.childNodes].some((n) => n.nodeType === 3 && /원장님이\s/.test(n.textContent || "")))
-    .map((el) => ({ sel: sel(el), text: words(el) }));
+  // 보는 사람에 맞지 않는 말 · 찍은 화면에 남은 올림 · 초점 꼴 · 세로 잘림 · 위 띠 링크 자리는 ui_probe3.ts
   return { w: innerWidth, side, hasCenter: !!document.querySelector("main .head .hctr"), crumb, marks, sets, controls, nameless, looksPress, texts, hrefs, tables, pri, priOut, blanks, sizes, small, clipped, overflowX,
-    nums, env, filters, strips, sideOne, whoWords, rowGaps, screenBlank, selWidths, hoverLeft, focusLeft };
+    nums, env, filters, strips, sideOne, rowGaps, screenBlank, selWidths };
 }

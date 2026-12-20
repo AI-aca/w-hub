@@ -79,24 +79,24 @@ if (typeof document !== "undefined") {
 /* 작업공간 바꾸기 접기(총괄 결정, 검수 Rv164 뒤): 768 이상에서 위 띠 메뉴가 다 들어가지 않으면 작업공간 칸을 단추 하나(지금 이름 + ▾ → 목록, 공용 pick_menu)로 접는다.
    메뉴는 줄이지 않는다. 넓어서 펼쳐도 들어가면 다시 펼친다(펼친 넓이는 접기 전에 잰 값). 767 아래(메뉴가 둘째 줄)는 그대로. 그린 뒤·넓이가 바뀔 때·글꼴을 받은 뒤 잰다 */
 const wideMq = typeof matchMedia === "function" ? matchMedia("(min-width:768px)") : null;
-let wsFull = 0;
+let wsFull = 0, logoFull = 0; // 접기 전에 잰 작업공간 칸·로고 넓이(접히면 로고 글자도 숨김 — frame.css .ws-fold .logo)
 function fitWs(): void {
   const top = document.querySelector<HTMLElement>("header.top");
-  if (!top) return;
-  if (!wideMq?.matches) { top.classList.remove("ws-fold"); return; }
+  if (!top) return; else if (!wideMq?.matches) { top.classList.remove("ws-fold"); return; }
   const menu = top.querySelector<HTMLElement>(":scope > nav.menu"), list = menu?.querySelector<HTMLElement>(":scope > .mlist");
   const full = top.querySelector<HTMLElement>(":scope > .ws-switch, :scope > .chip.wsname");
   if (!menu || !list || !full) return;
   // 밀리는 메뉴 줄(.mlist)이 다 들어가는지 잰다. 관리(.madm)는 줄 밖 오른쪽 끝이라 그 사이 빈 칸이 남는 자리
-  const m = list.getBoundingClientRect();
-  const kids = [...list.children].filter((k) => (k as HTMLElement).offsetParent !== null);
-  const used = kids.length ? Math.max(...kids.map((k) => k.getBoundingClientRect().right)) + list.scrollLeft - m.left + parseFloat(getComputedStyle(list).paddingRight) : 0;
-  const over = list.scrollWidth > list.clientWidth + 1 || used > list.clientWidth + 1;
-  if (!top.classList.contains("ws-fold")) { if (over) { wsFull = full.offsetWidth; top.classList.add("ws-fold"); } return; }
-  const fold = top.querySelector<HTMLElement>(":scope > .ws-pick, :scope > .chip.wsname");
-  const adm = menu.querySelector<HTMLElement>(":scope > .madm");
+  const usedW = (): number => { const m = list.getBoundingClientRect(), kids = [...list.children].filter((k) => (k as HTMLElement).offsetParent !== null);
+    return kids.length ? Math.max(...kids.map((k) => k.getBoundingClientRect().right)) + list.scrollLeft - m.left + parseFloat(getComputedStyle(list).paddingRight) : 0; };
+  const isOver = (u = usedW()): boolean => list.scrollWidth > list.clientWidth + 1 || u > list.clientWidth + 1;
+  const logo = top.querySelector<HTMLElement>(":scope > .logo"), foldNow = (): void => { wsFull = full.offsetWidth; logoFull = logo?.offsetWidth ?? 0; top.classList.add("ws-fold"); };
+  const used = usedW(), over = isOver(used);
+  if (!top.classList.contains("ws-fold")) { if (over) foldNow(); return; }
+  const fold = top.querySelector<HTMLElement>(":scope > .ws-pick, :scope > .chip.wsname"), adm = menu.querySelector<HTMLElement>(":scope > .madm");
   const free = menu.clientWidth - Math.max(used, list.offsetWidth) - (adm?.offsetWidth ?? 0);
-  if (!over && free - 4 >= wsFull - (fold?.offsetWidth ?? 0)) top.classList.remove("ws-fold");
+  if (over || free - 4 < wsFull - (fold?.offsetWidth ?? 0) + Math.max(0, logoFull - (logo?.offsetWidth ?? 0))) return;
+  top.classList.remove("ws-fold"); if (isOver()) foldNow(); // 펼쳐 본 뒤 넘치면(접을 때 잰 넓이가 다른 폭 — 768 에서 접고 1440 으로) 바로 다시 접고 지금 폭으로 다시 잰다
 }
 let fitQueued = false;
 const queueFit = () => { if (fitQueued) return; fitQueued = true; requestAnimationFrame(() => { fitQueued = false; fitWs(); }); };
@@ -356,7 +356,7 @@ export function centerPick(o: { name: string; value?: string; options?: [string,
     ${o.options.map(([v, l]) => html`<option value=${v} ?selected=${v === o.value}>${l}</option>`)}</select></span>`;
 }
 /** 조건 줄 칸 하나(보이는 이름이 필요할 때만 label) */
-export const cf = (ctl: TemplateResult, label = ""): TemplateResult => html`<div class="cf">${label ? html`<span class="cf-l">${label}</span>` : nothing}${ctl}</div>`;
+export const cf = (ctl: TemplateResult, label = "", hl = false): TemplateResult => html`<div class=${hl ? "cf cf-hl" : "cf"}>${label ? html`<span class="cf-l">${label}</span>` : nothing}${ctl}</div>`; // hl = 1599 아래 이름표 숨김(고르기 첫 줄이 스스로 뜻을 말하고 aria-label 이 있을 때만 — frame.css .cf-hl)
 
 /** 화면 머리 하나(docs/화면_기준.md 3-3): 1줄 경로(한 건을 연 화면만) · 2줄 제목(h1 하나) + 건수 + 오른쪽에 저장 표시(save) · 보조 단추 · 맨 오른쪽 주 단추 하나(primary, .btn.pri — 항목 117 E) ·
  *  보조 단추(actions, 사용법 포함 — 767 아래는 줄바꿈 없이 한 줄(.hacts)로 두고 넘치면 옆으로 민다. 감추지 않음. 칩(.hchips)도 같게) · 3줄 조건 줄(cond, 있을 때만) · 4줄 한 화면 안의 갈래 탭(있을 때만). 아직 만들지 않은 탭(off)은 그리지 않는다(1-6). */
