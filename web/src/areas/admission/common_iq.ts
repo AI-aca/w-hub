@@ -92,13 +92,13 @@ export function ciqViewDialog(edit?: { href: string; go: () => void }): void {
     redrawRef = redraw;
     const list = v.data?.for_school?.questions ?? [];
     return html`<div class="db" style="display:grid;gap:10px;min-width:min(520px,82vw)">
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        ${admYearSel({ value: v.year, style: "width:auto", have: (L.data?.years ?? []).map((y) => y.school_year), onChange: (y) => { v.year = y; void get(); } })}
-        <select class="sel" style="width:auto" aria-label="지원학교" .value=${v.school} @change=${(e: Event) => { v.school = (e.target as HTMLSelectElement).value; void get(); }}>
-          <option value=${ALL} ?selected=${v.school === ALL}>전체(모든 학교 공통)</option>${(v.data?.groups ?? []).filter((g) => g.school_name !== ALL).map((g) => html`<option value=${g.school_name} ?selected=${g.school_name === v.school}>${g.school_name}</option>`)}</select></div>
+      <div style="display:flex;gap:8px 16px;flex-wrap:wrap;align-items:center">
+        <label style="display:inline-flex;gap:6px;align-items:center"><span>학년도</span>${admYearSel({ value: v.year, style: "width:auto", suffix: "학년도 입시", have: (L.data?.years ?? []).map((y) => y.school_year), onChange: (y) => { v.year = y; void get(); } })}</label>
+        <label style="display:inline-flex;gap:6px;align-items:center"><span>지원학교</span><select class="sel" style="width:auto" aria-label="지원학교" .value=${v.school} @change=${(e: Event) => { v.school = (e.target as HTMLSelectElement).value; void get(); }}>
+          <option value=${ALL} ?selected=${v.school === ALL}>전체(모든 학교 공통)</option>${(v.data?.groups ?? []).filter((g) => g.school_name !== ALL).map((g) => html`<option value=${g.school_name} ?selected=${g.school_name === v.school}>${g.school_name}</option>`)}</select></label></div>
       ${v.err ? failHere(v.err, () => { v.err = ""; redrawRef(); void get(); }) : !v.data ? html`<div class="loading">불러오는 중…</div>`
         : list.length ? html`<ol style="margin:0;padding-left:22px;line-height:1.7">${list.map((q) => html`<li style="white-space:pre-wrap">${q.question} ${q.school_name === ALL && v.school !== ALL ? html`<span class="chip">전체 공통</span>` : nothing}</li>`)}</ol>`
-        : html`<div class="empty">${v.school === ALL ? "전체 공통" : v.school} 공통면접질문이 없습니다.</div>`}</div>
+        : html`<div class="empty">${v.school === ALL ? "모든 학교 공통 질문이 없습니다." : `${v.school} 공통면접질문이 없습니다.`}</div>`}</div>
       <div class="df">${edit ? html`<a class="btn" href=${edit.href} @click=${() => { edit.go(); close(); }}>공통 질문 고치기</a>` : nothing}<button class="btn" @click=${close}>닫기</button></div>`;
   }, { leave: null });
   void get();

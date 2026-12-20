@@ -38,6 +38,8 @@ interface Resp { list: Hist[]; admin?: boolean; basis: null | { id: number; crea
 /** 다시 보내기 열쇠(항목 128, shared/core/resend) */
 const KEYS = sendKeys();
 const SUBJ = [["englishGrades", "영어"], ["koreanGrades", "국어"], ["socialGrades", "사회"]] as const;
+/** 학기 칸 이름: 점수 근거 카드와 같은 글('2-1' → '2학년 1학기') */
+const semKo = (s: string) => `${s[0]}학년 ${s[2]}학기`;
 const ATT = [["unexcusedAbsences", "미인정 결석"], ["unexcusedLates", "미인정 지각"], ["unexcusedEarlyLeaves", "미인정 조퇴"], ["unexcusedResults", "미인정 결과"]] as const;
 const B = {
   /** 보는 학생 · 고른 채점 · 요청 번호(늦게 온 앞 학생 응답은 버림 — 검수 Es150, 예전에는 앞 학생 자료가 새 학생 화면을 덮을 수 있었음) */
@@ -167,13 +169,13 @@ function histCard(app: App, id: string): TemplateResult {
 
 function formCard(app: App, id: string): TemplateResult {
   const f = B.form!, touch = () => { B.dirty = true; };
-  const gsel = (k: string, sem: string, ko: string) => html`<select class="sel" style="width:76px" aria-label=${`${ko} ${sem}`} .value=${live(f.g[k][sem] ?? "")}
+  const gsel = (k: string, sem: string, ko: string) => html`<select class="sel" style="width:76px" aria-label=${`${ko} ${semKo(sem)}`} .value=${live(f.g[k][sem] ?? "")}
     @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; if (v) f.g[k][sem] = v; else delete f.g[k][sem]; touch(); }}>
-    ${["", "A", "B", "C", "D", "E"].map((v) => html`<option value=${v} ?selected=${(f.g[k][sem] ?? "") === v}>${v || "없음"}</option>`)}</select>`;
+    ${["", "A", "B", "C", "D", "E"].map((v) => html`<option value=${v} ?selected=${(f.g[k][sem] ?? "") === v}>${v || "미정"}</option>`)}</select>`;
   return html`<div class="card" aria-label="점수 넣기"><div class="ch"><h3>점수 넣기</h3></div><div class="cb">
     ${B.fresh ? html`<div class="callout al-in" role="status" style="margin-bottom:10px"><span>새 AI 진단 결과가 있습니다. 칸에는 고치던 값이 그대로 있습니다. [불러오기]를 누르면 고치던 값 대신 새 결과로 바뀝니다.</span>
       <button class="btn sm" @click=${() => { B.form = null; void load(app, id); }}>불러오기</button></div>` : nothing}
-    <div class="tbox"><table class="t"><thead><tr><th>과목</th>${SEMS.map((s) => html`<th>${s}</th>`)}</tr></thead><tbody>
+    <div class="tbox"><table class="t fo-grade"><colgroup><col class="fo-subj">${SEMS.map(() => html`<col>`)}</colgroup><thead><tr><th>과목</th>${SEMS.map((s) => html`<th>${semKo(s)}</th>`)}</tr></thead><tbody>
       ${SUBJ.map(([k, ko]) => html`<tr><td>${ko}</td>${SEMS.map((s) => html`<td>${gsel(k, s, ko)}</td>`)}</tr>`)}
     </tbody></table></div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:8px;margin-top:10px">
@@ -181,8 +183,8 @@ function formCard(app: App, id: string): TemplateResult {
         @input=${(e: Event) => { f.att[k] = (e.target as HTMLInputElement).value; touch(); }}></label>`)}</div>
     <label class="fld" style="margin-top:10px"><span>학폭 등 특기사항(점수에는 넣지 않음, 없으면 비움)</span>
       <textarea ${grow()} class="adm-ta" aria-label="학폭 등 특기사항" maxlength="2000" .value=${live(f.sv)} @input=${(e: Event) => { f.sv = (e.target as HTMLTextAreaElement).value; touch(); }}></textarea></label>
-    <label class="fld" style="margin-top:10px"><span>종합 총평(선택 · 열람 이상 모두 읽음, AI 진단이면 AI 가 쓴 총평)</span>
-      <textarea ${grow()} class="adm-ta" aria-label="점수 메모" maxlength="20000" .value=${live(f.report)} @input=${(e: Event) => { f.report = (e.target as HTMLTextAreaElement).value; touch(); }}></textarea></label>
+    <label class="fld" style="margin-top:10px"><span>종합 총평(선택)</span><div class="note">열람 권한 이상 모두 읽습니다. AI 진단이면 AI 가 쓴 총평입니다.</div>
+      <textarea ${grow()} class="adm-ta adm-ta4" aria-label="종합 총평" maxlength="20000" .value=${live(f.report)} @input=${(e: Event) => { f.report = (e.target as HTMLTextAreaElement).value; touch(); }}></textarea></label>
   </div></div>`;
 }
 

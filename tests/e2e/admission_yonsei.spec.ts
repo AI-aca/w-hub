@@ -241,6 +241,14 @@ test("160점 근거 카드 4장: 열람은 근거 문장만 · 관리는 점수/
   await expect(p2.getByLabel("점수 근거 카드"), "관리: 점수/배점").toContainText(/\/ \d+점/);
   await expect(p2.getByLabel("점수 넣기")).toBeVisible();
   await expect(p2.locator(".head .btn.pri")).toHaveText("점수 저장");
+  // 점수 넣기 표: 칸 이름은 점수 근거 카드와 같은 글 · 빈 값은 '미정' · 네 학기 칸 같은 폭 · 표가 카드 밖으로 넘치지 않음(항목 170 B8)
+  const form = p2.getByLabel("점수 넣기");
+  await expect(form.locator("thead th")).toHaveText(["과목", "2학년 1학기", "2학년 2학기", "3학년 1학기", "3학년 2학기"]);
+  await expect(form.getByLabel("영어 3학년 2학기").locator("option").first()).toHaveText("미정");
+  const gw = await form.locator("table.fo-grade").evaluate((t) => ({ cols: [...t.querySelectorAll("thead th")].slice(1).map((h) => Math.round(h.getBoundingClientRect().width)), over: t.parentElement!.scrollWidth - t.parentElement!.clientWidth }));
+  expect(Math.max(...gw.cols) - Math.min(...gw.cols), `네 학기 칸 폭 ${gw.cols.join(",")}`).toBeLessThanOrEqual(1);
+  expect(gw.over, "점수 넣기 표 넘침").toBeLessThanOrEqual(0);
+  await expect(form.getByRole("textbox", { name: "종합 총평", exact: true })).toBeVisible();
   await widths(p2, "160점(관리)", "10_160점_관리");
   await p2.close();
 });
@@ -322,8 +330,8 @@ test("생기부 PDF(7-D): 입력 = 업로드·원본 보기 · 관리 = 바꾼 �
     expect(started).toEqual([`${f.id} true`]);
     await expect(p2.getByLabel("지금 점수")).toContainText("156 점", { timeout: 10_000 });
     await expect(p2.getByLabel("점수 이력")).toContainText("AI 진단");
-    await expect(p2.getByLabel("점수 넣기").getByLabel("영어 2-2"), "점수 넣기 칸도 새 진단 값").toHaveValue("B");
-    await expect(p2.getByLabel("점수 메모")).toHaveValue("가상 사정관 총평");
+    await expect(p2.getByLabel("점수 넣기").getByLabel("영어 2학년 2학기"), "점수 넣기 칸도 새 진단 값").toHaveValue("B");
+    await expect(p2.getByRole("textbox", { name: "종합 총평", exact: true })).toHaveValue("가상 사정관 총평");
     await expect(p2.locator(".btn.pri")).toHaveText(["점수 저장"]);
     await widths(p2, "생기부 PDF·AI 채점(관리)", "27_생기부PDF_AI채점");
     await p2.close();
@@ -418,12 +426,19 @@ test("설정(관리): 생기부 설정에 400점 구간 없음 · 면접 설정�
   await expect(page).toHaveURL(new RegExp(`#/${WS}/interview/assign(\\?.*)?$`));
   await expect(page.getByRole("heading", { level: 1, name: "공통과제", exact: true })).toBeVisible();
   await expect(page.locator("nav[aria-label='입시 화면'] a.on")).toHaveText("공통과제");
-  const asg = page.getByLabel("공통과제", { exact: true });
+  const asg = page.getByRole("main").getByLabel("공통과제", { exact: true }); // 왼쪽 줄 링크도 같은 이름
   await expect(asg.getByLabel("1번째 과제 내용")).toHaveValue("가상 과제 하나");
-  await asg.getByRole("button", { name: "+ 1과제" }).click();
+  await asg.getByRole("button", { name: "+ 과제 추가" }).click();
   await asg.getByLabel("2번째 과제 내용").fill("가상 과제 둘");
-  await asg.getByRole("button", { name: "공통과제 저장" }).click();
+  await asg.getByRole("button", { name: "저장", exact: true }).click();
   await expect(page.locator("#toasts")).toContainText("공통과제를 저장했습니다");
+  // 저장 성공은 알림 하나만(카드 안 '저장했습니다.' 없음) · 개수 줄은 학년도 없이 · 칸 이름표 · 내용 칸 처음 4줄(항목 170 B4)
+  await expect(asg.getByRole("status"), "저장 성공은 알림 하나만").toHaveCount(0);
+  await expect(asg).toContainText("과제 2개 / 20개");
+  await expect(asg).not.toContainText("학년도 입시 · 과제");
+  await expect(page.locator(".head"), "머리 칩(안내 글과 같은 말) 없음").not.toContainText("학생 답은 학생 한 명");
+  await expect(asg.locator("label.fld > span", { hasText: "과제 이름" })).toHaveCount(2);
+  expect(await asg.getByLabel("2번째 과제 내용").evaluate((t) => t.getBoundingClientRect().height / parseFloat(getComputedStyle(t).lineHeight)), "내용 칸 처음 높이 4줄 이상").toBeGreaterThanOrEqual(4);
   await expect.poll(async () => (await db`select label from admission.assignments where school_year = ${YR} order by sort`).map((r) => r.label)).toEqual(["공통과제 1", "공통과제 2"]);
   await widths(page, "면접 › 공통과제", "12_면접_공통과제");
   await page.goto(`/#/${WS}/interview/settings`);
@@ -442,6 +457,9 @@ test("공통면접질문 보기(입력): 면접 목록 머리 단추 → 보기 
   await page.locator(".head").getByRole("button", { name: "공통면접질문" }).click();
   const d = dlg(page, "공통면접질문");
   await expect(d.getByLabel("지원학교"), "처음부터 '전체'(입시 둘러보기 117)").toHaveValue("전체");
+  // 고르기 앞 이름표 · 학년도 글은 화면 조건 줄과 같은 꼴(항목 170 B4)
+  await expect(d.locator("label > span")).toHaveText(["학년도", "지원학교"]);
+  await expect(d.getByLabel("입시 학년도").locator("option:checked")).toHaveText(/^\d{4}학년도 입시$/);
   await expect(d).toContainText("가상 공통 질문 하나");
   await d.getByLabel("지원학교").selectOption(SCH1);
   await expect(d).toContainText("가상 공통 질문 둘");
@@ -616,7 +634,7 @@ test("면접 › 공통과제 저장 중 서버 오류(500)·연결 끊김: 고�
   const box = asg.getByLabel("2번째 과제 내용");
   await expect(box).toHaveValue("가상 과제 둘");
   await box.fill(TXT);
-  const btn = asg.getByRole("button", { name: "공통과제 저장" });
+  const btn = asg.getByRole("button", { name: "저장", exact: true });
   const saved = async () => (await db`select count(*)::int as n from admission.assignments where school_year = ${YR} and content = ${TXT}`)[0].n;
   // ① 서버 오류(500, 본문 없음)
   await failOnly(page, "admAsgSave", "500");
@@ -686,16 +704,16 @@ test("면접 › 공통과제: 저장 중에는 칸·학년도·단추가 막힘
     if ((r.request().postDataJSON() as J | null)?.action === "admAsgSave") await new Promise((x) => setTimeout(x, 1500));
     await r.continue();
   });
-  await asg.getByRole("button", { name: "공통과제 저장" }).click();
+  await asg.getByRole("button", { name: "저장", exact: true }).click();
   await expect(box).toHaveAttribute("readonly", "");
   await expect(asg.getByLabel("2번째 과제 이름")).toHaveAttribute("readonly", "");
-  await expect(asg.getByRole("button", { name: "+ 1과제" })).toBeDisabled();
+  await expect(asg.getByRole("button", { name: "+ 과제 추가" })).toBeDisabled();
   await expect(asg.getByRole("button", { name: "2번째 과제 삭제" })).toBeDisabled();
-  await expect(asg.getByRole("button", { name: "2번째 과제 위로" })).toBeDisabled();
+  await expect(asg.getByRole("button", { name: "2번째 과제 위로 옮기기" })).toBeDisabled();
   await expect(page.locator("#toasts")).toContainText("공통과제를 저장했습니다", { timeout: 10_000 });
   await expect(box).not.toHaveAttribute("readonly");
   await expect(box).toHaveValue("가상 저장 중 막힘");
-  await expect(asg.getByRole("button", { name: "+ 1과제" })).toBeEnabled();
+  await expect(asg.getByRole("button", { name: "+ 과제 추가" })).toBeEnabled();
   await page.unroute(API);
 });
 

@@ -239,10 +239,10 @@ test("작업공간 B 모의면접 일정·공통과제: 조건 줄 입시 학년
   await yr.selectOption("2028");
   await page.goto("/#/yonsei/interview/assign");
   const asg = page.locator("main").getByLabel("공통과제", { exact: true }); // 왼쪽 목록 줄도 같은 이름표(aria-label)라 본문 안에서
-  await expect(asg.getByRole("button", { name: "+ 1과제" })).toBeVisible();
+  await expect(asg.getByRole("button", { name: "+ 과제 추가" })).toBeVisible();
   await expect(yr).toHaveValue("2028");
   await expect(asg.getByLabel("공통과제 학년도")).toHaveCount(0);
-  await asg.getByRole("button", { name: "+ 1과제" }).click();
+  await asg.getByRole("button", { name: "+ 과제 추가" }).click();
   await yr.selectOption(far);
   const d = page.getByRole("dialog", { name: "학년도 바꾸기" });
   await expect(d).toContainText("저장하지 않은 공통과제가 있습니다");
