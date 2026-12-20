@@ -244,9 +244,12 @@ test("150%: 생기부 진단 목록·점수 근거(1440 화면을 1.5배)", asyn
 test("옮겨 온 옛 생기부분석 결과: 점수 근거에 다시 계산 알림 · 다시 진단하면 새 근거가 바로(기본 = 가장 최근)", async ({ page }) => {
   await open(page, `/#/weiz/record/${S.O}/basis`);
   await expect(page.locator(".bs-card")).toHaveCount(30);
-  // 다시 계산한 까닭: 칩(올리면 글) + 점수 아래 한 줄(손가락 화면 — 총괄 msg_72c7e6cd6bf7)
-  await expect(page.getByLabel("진단 요약").locator(".chip", { hasText: "다시 계산함" })).toBeVisible();
-  await expect(page.getByLabel("진단 요약")).toContainText("항목별 점수가 저장돼 있지 않아 저장된 근거로 다시 계산한 점수입니다.");
+  // 다시 계산한 것은 30개 항목 점수뿐 — 표시는 항목 카드에(칩 + 한 줄), 큰 점수는 '진단 때 저장한 총점'(총괄 msg_8cab8b56987b)
+  const items = page.getByLabel("30개 세부 항목별 채점 주요 근거");
+  await expect(items.locator(".chip", { hasText: "다시 계산함" })).toBeVisible();
+  await expect(items).toContainText("저장된 근거로 다시 계산한 항목 점수입니다");
+  await expect(page.getByLabel("진단 요약")).toContainText("진단 때 저장한 총점");
+  await expect(page.getByLabel("진단 요약").locator(".chip", { hasText: "다시 계산함" }), "큰 점수 옆에는 없음").toHaveCount(0);
   await expect(page.getByLabel("진단 요약")).toContainText("반영 학기 2-2까지");
   await shot(page, "10_옛결과_채점근거");
   // 다시 진단(새 결과 = 항목 점수 저장됨) → 점수 근거를 다시 열면 새 결과가 기본
@@ -254,7 +257,7 @@ test("옮겨 온 옛 생기부분석 결과: 점수 근거에 다시 계산 알�
   await page.reload();
   await expect(page.locator(".loading")).toHaveCount(0);
   await expect(page.getByLabel("진단 요약")).toContainText("반영 학기 3-1까지");
-  await expect(page.getByLabel("진단 요약").locator(".chip", { hasText: "다시 계산함" })).toHaveCount(0);
+  await expect(page.getByLabel("30개 세부 항목별 채점 주요 근거").locator(".chip", { hasText: "다시 계산함" })).toHaveCount(0);
   const sel = page.getByRole("combobox", { name: "채점 결과 고르기" });
   await expect(sel.locator("option")).toHaveCount(2);
   await shot(page, "11_다시진단_새근거");

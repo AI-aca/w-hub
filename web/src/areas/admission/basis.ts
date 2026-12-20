@@ -27,8 +27,9 @@ interface BasisResp {
 }
 /** 결과 고르기 한 줄의 이름: 날짜 · 반영 학기 · 점수 · 어디서 채점 */
 const optLabel = (x: BasisResp["list"][number]) => `${ymdhm(x.created_at)} · ${x.engine === "sci" ? "옮겨 온 채점 결과" : TERM_UP[x.stage] ?? x.stage} · ${x.total ?? "-"}점${x.missing_terms ? " · 빠진 학기 있음" : ""}`;
-/** 옮겨 온 결과(항목 점수 없음)를 저장된 근거로 다시 계산한 까닭 — 칩에 올려도, 손가락 화면을 위해 점수 아래 한 줄로도(총괄 msg_72c7e6cd6bf7) */
-const RECOMP = "항목별 점수가 저장돼 있지 않아 저장된 근거로 다시 계산한 점수입니다.";
+/** 옮겨 온 결과(항목 점수 없음): 30개 항목 점수만 저장된 근거로 다시 계산한다. 큰 점수는 진단 때 저장한 총점 그대로(서버 recordBasis — total 은 저장 값, 다시 계산 합은 카드 합).
+ *  그래서 '다시 계산함' 표시는 큰 점수가 아니라 30개 항목 카드에 둔다(총괄 msg_8cab8b56987b). 칩에 올려도, 손가락 화면을 위해 한 줄로도 */
+const RECOMP = "항목별 점수가 저장돼 있지 않아 저장된 근거로 다시 계산한 항목 점수입니다(위 큰 점수는 진단 때 저장한 총점).";
 // key = 지금 보는(불러오는) 학생|진단 열쇠. 바뀌면 앞 요청을 기다리지 않고 바로 부르고, 늦게 온 앞 응답은 버린다(검수 Es150 — 예전에는 표시 하나로 앞 요청이 끝날 때까지 막힘)
 export const newBasis = () => ({ key: "", data: null as BasisResp | null, err: "" });
 export type BasisState = ReturnType<typeof newBasis>;
@@ -77,14 +78,14 @@ export function basisBody(app: App, sid: string, id: number, pick: (id: string) 
         ${d.list.map((x) => html`<option value=${String(x.id)} ?selected=${x.id === b.id}>${optLabel(x)}</option>`)}</select>` : nothing}</div>
       <div class="cb" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
       <div style="flex:1;min-width:220px"><span class="note">평가일시: ${ymdhm(b.created_at)}</span> <span class="chip">${old ? "옮겨 온 채점 결과" : `반영 학기 ${TERM_UP[b.stage] ?? b.stage}`}</span></div>
-      <div style="text-align:right"><b style="font-size:22px;color:var(--accent)">${b.total ?? 0}점</b>${b.missing_terms ? html` <span class="chip warn">빠진 학기 있음</span>` : nothing}${b.recomputed ? html` <span class="chip info" title=${RECOMP}>다시 계산함</span>` : nothing}
+      <div style="text-align:right"><b style="font-size:22px;color:var(--accent)">${b.total ?? 0}점</b>${b.missing_terms ? html` <span class="chip warn">빠진 학기 있음</span>` : nothing}
         ${b.missing_terms ? html`<div class="note">성적이 빠진 학기를 만점으로 본 점수입니다</div>` : nothing}
-        ${b.recomputed ? html`<div class="note">${RECOMP}</div>` : nothing}</div>
+        ${b.recomputed ? html`<div class="note">진단 때 저장한 총점</div>` : nothing}</div>
     </div></div>
     <div class="card" style="margin-bottom:12px" aria-label="AI 종합 평가 리포트"><div class="ch"><h3>${old ? "AI 종합 평가 리포트" : "종합 평가(영역 점수·종합 의견)"}</h3></div>
       <div class="cb bs-rep">${b.report.trim() ? noPicText(b.report).split(/^\s*-{3,}\s*$/m).map((part, i) => html`${i ? html`<hr>` : nothing}${md(part)}`) : html`<span class="note">분석 리포트가 존재하지 않습니다.</span>`}</div></div>
-    <div class="card" aria-label="30개 세부 항목별 채점 주요 근거"><div class="ch"><h3>30개 세부 항목별 채점 주요 근거</h3></div>
-      <div class="cb">${b.cards.length ? html`<div class="bs-grid">${b.cards.map((c) => card(c, !!d.admin))}</div>` : html`<div class="empty">근거 자료를 읽지 못했습니다.</div>`}</div></div>
+    <div class="card" aria-label="30개 세부 항목별 채점 주요 근거"><div class="ch"><h3>30개 세부 항목별 채점 주요 근거</h3>${b.recomputed ? html`<span class="chip info" title=${RECOMP}>다시 계산함</span>` : nothing}</div>
+      <div class="cb">${b.recomputed ? html`<p class="note" style="margin:0 0 var(--sp-2)">${RECOMP}</p>` : nothing}${b.cards.length ? html`<div class="bs-grid">${b.cards.map((c) => card(c, !!d.admin))}</div>` : html`<div class="empty">근거 자료를 읽지 못했습니다.</div>`}</div></div>
   `);
 }
 
