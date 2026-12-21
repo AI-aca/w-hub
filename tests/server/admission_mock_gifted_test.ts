@@ -105,6 +105,15 @@ Deno.test({ name: "날짜·칸: 구분별 날짜 · 탭 밖 학생 거절 · 미
   eq((await get("sci")).slots.length, 2);
 }});
 
+Deno.test({ name: "실제 면접일 표: 탭의 학교만(영재학교 = 입시 정보 영재학교 · 과학고 = 지원학교) · 어느 쪽에도 없는 학교는 두 탭 모두", ...opts, fn: async () => {
+  // 가상영재고는 앞 시험에서 저장됨(4/10). 과학고 · 어느 쪽도 아닌 학교를 더 넣는다
+  ok200(await W(T.ed, "admMockSchoolSave", { school_year: YR, school_name: "가상과고", actual_date: "5/1", ver: 0 }));
+  ok200(await W(T.ed, "admMockSchoolSave", { school_year: YR, school_name: "가상기타고", actual_date: "5/2", ver: 0 }));
+  const sch = (g: J) => (g.schools as J[]).map((x) => `${x.school_name}:${x.actual_date}`);
+  eq(sch(await get("gifted")), ["가상기타고:5/2", "가상영재고:4/10"], "영재학교 탭에 과학고 학교 없음");
+  eq(sch(await get("sci")), ["가상과고:5/1", "가상기타고:5/2"], "과학고 탭에 영재학교 학교 없음");
+}});
+
 Deno.test({ name: "작업공간 B: 구분 없이 지금처럼(기본 '' 날짜)", ...opts, fn: async () => {
   const d = ok200(await W(T.owner, "admMockDaySave", { ...DAY, day_date: "2029-05-01", category: "가상외고" }, "yonsei"));
   eq((await sql`select kind from admission.mock_interview_days where id = ${d.id}`)[0].kind, "");

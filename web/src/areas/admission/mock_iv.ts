@@ -151,16 +151,18 @@ function dayCard(app: App, d: Resp, x: Day): TemplateResult {
     if (x.breaks.includes(t)) return html`<td><span class="chip">휴식</span></td>`;
     const s = slotAt(t, who), cur = s ? byId.get(s.student_id) : undefined;
     const opts = cur && !pick.includes(cur) ? [cur, ...pick] : pick;
+    const lab = (o: Stu) => `${stuName(o)}${o.undecided ? " · 학교 미정" : o.target_school ? ` · ${o.target_school}` : ""}`;
+    const shown = s ? (cur ? lab(cur) : stuName(undefined)) : "빈 칸";
     const locked = !!cur?.other_center; // 다른 센터 학생 칸: 고를 수 없고, 까닭을 칸 아래 글로 보임(title 은 손가락으로는 안 보임)
     return html`<td style=${s && warn.has(s.id) ? "outline:2px solid var(--warn);outline-offset:-2px" : ""}>
       <span style="display:inline-flex;gap:4px;align-items:center;white-space:nowrap" title=${locked ? OTHER_CENTER : nothing}>
-      <select class="sel" style="width:150px" aria-label=${`${dayLabel(x.day_date)} ${t} ${who} 학생`} aria-description=${locked ? OTHER_CENTER : nothing} ?disabled=${M.busy || locked}
+      <select class="sel" style="width:260px;text-align:center;text-align-last:center" title=${shown} aria-label=${`${dayLabel(x.day_date)} ${t} ${who} 학생`} aria-description=${locked ? OTHER_CENTER : nothing} ?disabled=${M.busy || locked}
         @change=${(e: Event) => void run(app, () => api("admMockSlotSave", { day_id: x.id, slot_time: t, interviewer: who, slot_id: s?.id ?? "", ver: s?.ver ?? 0, student_id: (e.target as HTMLSelectElement).value }), "칸을 저장했습니다.")}>
         <option value="" ?selected=${!s}>빈 칸</option>
-        ${opts.map((o) => html`<option value=${o.id} ?selected=${s?.student_id === o.id}>${stuName(o)}${o.undecided ? " · 학교 미정" : o.target_school ? ` · ${o.target_school}` : ""}</option>`)}
+        ${opts.map((o) => html`<option value=${o.id} ?selected=${s?.student_id === o.id}>${lab(o)}</option>`)}
         ${s && !cur ? html`<option value=${s.student_id} selected>${stuName(undefined)}</option>` : nothing}</select>
-      ${s ? html`<span class=${s.round === 2 ? "chip info" : "chip"}>${s.round}차</span>` : nothing}</span>
-      ${locked ? html`<div class="note" style="max-width:150px;white-space:normal">${OTHER_CENTER}</div>` : nothing}</td>`;
+      ${s ? html`<span class=${s.round === 2 ? "chip info" : "chip"}>${s.round}차</span>` : html`<span class="chip" style="visibility:hidden" aria-hidden="true">1차</span>`}</span>
+      ${locked ? html`<div class="note" style="max-width:260px;white-space:normal">${OTHER_CENTER}</div>` : nothing}</td>`;
   };
   return html`<div class="card" style="margin-bottom:12px" aria-label=${`${dayLabel(x.day_date)} 모의면접`}><div class="ch">
       <h3>${nw(dayLabel(x.day_date))}${x.category ? ` · ${x.category}` : ""}</h3>
