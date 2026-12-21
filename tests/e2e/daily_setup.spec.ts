@@ -56,7 +56,7 @@ test("시작 기준값 없음 → 일별 안내에서 설정으로 → 시작 �
   await widthsCheck(page, "일일보고 설정(기준값 없음)", "setup_empty", shot);
   await page.locator(".head .btn.pri").click();
   const d = dlg(page, "시작 기준값 넣기");
-  await d.getByLabel("날짜(그 날 끝)").fill(BASE);
+  await d.getByLabel("시작 기준값 날짜(그 날 끝)", { exact: true }).fill(BASE); // 날짜 칸 이름(항목 117 총괄 msg_841188919ae7)
   await d.getByRole("button", { name: "넣기" }).click();
   await expect(d.getByRole("alert")).toHaveText("정규·특강·별도 학생수를 0부터 9999까지 정수로 모두 넣으세요."); // 빈 칸이면 보내지 않음
   await d.getByLabel("정규 학생수").fill("100");

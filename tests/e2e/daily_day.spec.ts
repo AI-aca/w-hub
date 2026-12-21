@@ -398,6 +398,12 @@ test("끊겨 보관 중인 새 줄: 날짜를 옮기려 하면 묻고, 갔다 �
   await expect(page.getByTestId("daily-wait")).toHaveText("1번째 줄은 학생 이름을 넣으면 저장됩니다.");
   await expect(page.getByTestId("daily-wait")).toHaveClass(/soft/);
   await expect(page.locator(".savest.bad")).toHaveCount(0);
+  // 머리는 '저장됨'이 아니라 경고색 '저장 안 된 줄 1개' — 누르면 그 줄의 빈 칸(학생)으로(항목 117 총괄 msg_841188919ae7)
+  await expect(page.locator(".savest.ok")).toHaveCount(0);
+  await expect(page.getByTestId("daily-unsaved")).toHaveText("저장 안 된 줄 1개");
+  await expect(page.getByTestId("daily-unsaved")).toHaveClass(/warn/);
+  await page.getByTestId("daily-unsaved").click();
+  await expect(cell(page, 1, "학생")).toBeFocused();
   await cell(page, 1, "학생").fill("가상끊김01");
   await cell(page, 1, "학생").press("Tab");
   await expect(page.locator(".daily-lock.bad")).toContainText("저장하지 못한 줄 1개");
