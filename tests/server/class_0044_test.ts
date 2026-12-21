@@ -123,7 +123,7 @@ Deno.test({ name: "수업 계획서: 칸 하나씩 저장 · from 충돌 · 담�
   eq(l.subjects.map((s: J) => [s.name, s.can, s.teachers, s.goal, s.ver]), [["가상대수", true, ["가상보고강사"], "", 0], ["가상물리", false, [], "", 0]], "담당 강사는 맡은 과목 카드만");
   eq(ok200(await W("ne2", "syllabusList", { term_id: I.t })).subjects.map((s: J) => s.can), [true, true], "강사 연결 없는 editor 는 모두");
   eq(ok200(await W("nv", "syllabusList", { term_id: I.t })).subjects.map((s: J) => s.can), [false, false], "viewer 는 보기만");
-  eq(l.texts, { overview: { body: "", ver: 0 }, rules: { body: "", ver: 0 }, notice: { body: "", ver: 0 } }, "안내장 글은 처음에 비어 있음");
+  eq(l.texts, { overview: { body: "", ver: 0 }, rules: { body: "", ver: 0 }, notice: { body: "", ver: 0 }, plan_diff: { body: "", ver: 0 }, tt_rules: { body: "", ver: 0 } }, "안내장 글 · 과정 글 칸(0044)은 처음에 비어 있음");
   const c = { term_id: I.t, subject_id: I.alg, field: "goal" };
   eq(ok200(await W("ne", "syllabusSave", { ...c, value: "가상 목표", from: "" })), { ok: true, ver: 1, value: "가상 목표" });
   eq(ok200(await W("ne2", "syllabusSave", { ...c, value: "가상 다른 목표", from: "" })).conflict, true, "앞 값이 다르면 충돌");
@@ -139,6 +139,12 @@ Deno.test({ name: "수업 계획서: 칸 하나씩 저장 · from 충돌 · 담�
   eq((await W("na", "letterTextSave", { course_id: I.c, part: "intro", value: "x" })).status, 400, "없는 칸");
   eq(ok200(await W("na", "letterTextSave", { course_id: I.c, part: "overview", value: "가상 운영 개요", from: "" })).ver, 1);
   eq(ok200(await W("na", "letterTextSave", { course_id: I.c, part: "overview", value: "가상 운영 개요 둘", from: "가상 운영 개요" })).ver, 2);
+  // 과정 글 칸(0044, 항목 175): 시간표 요약 운영 원칙 · 계획 개요 작년과 달라지는 점 — 같은 길 · 같은 권한
+  for (const part of ["tt_rules", "plan_diff"]) {
+    eq((await W("ne", "letterTextSave", { course_id: I.c, part, value: "x" })).status, 403, `editor 는 ${part} 못 고침`);
+    eq(ok200(await W("na", "letterTextSave", { course_id: I.c, part, value: `가상 ${part}`, from: "" })).ver, 1);
+  }
+  eq(ok200(await W("nv", "syllabusList", { term_id: I.t })).texts.tt_rules.body, "가상 tt_rules", "열람 계정도 읽음");
 
   const s = { term_id: I.t, student_id: I.가, kind: "letter" };
   eq(ok200(await W("ne", "sendSave", { ...s, field: "sent_on", value: "2026-09-10", from: "" })), { ok: true, ver: 1, value: "2026-09-10", sent_by: "가상ne" });

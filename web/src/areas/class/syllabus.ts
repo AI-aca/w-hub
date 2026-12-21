@@ -29,9 +29,11 @@ type Field = "goal" | "content" | "diff" | "summary";
 export const SYL: [Field, string, number][] = [["goal", "목표", 70], ["content", "내용", 130], ["diff", "정규 수업과 다른 점", 130], ["summary", "안내장 요약", 80]];
 const PART_KO: Record<Part, string> = { overview: "운영 개요", rules: "학생 관리 원칙", notice: "안내 사항" };
 type Part = "overview" | "rules" | "notice";
+/** 안내장 밖 과정 글 칸(0044): 계획 개요 '작년과 달라지는 점' · 시간표 요약 '운영 원칙' */
+export type CoursePart = "plan_diff" | "tt_rules";
 interface Sub { id: number; name: string; category: string; goal: string; content: string; diff: string; summary: string; ver: number; updated_at: string | null; updated_name: string; teachers: string[]; can: boolean }
 export interface Send { student_id: string; k: number; sent_on: string | null; sent_by: string; note: string; ver: number }
-interface Resp { admin: boolean; subjects: Sub[]; texts: Record<Part, { body: string; ver: number }>; sends: Send[] }
+interface Resp { admin: boolean; subjects: Sub[]; texts: Record<Part | CoursePart, { body: string; ver: number }>; sends: Send[] }
 
 const Y = { term: 0, data: null as Resp | null, err: "", loading: 0 };
 const YF = { cat: "", st: "all" as "all" | "wip" };
@@ -197,6 +199,23 @@ export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; 
           <td data-wrap class=${sendingCell(kn) ? "l saving" : "l"}><input class="sel" style="width:100%;max-width:none;min-width:200px" maxlength="200" aria-label=${`${r.name} 메모`} ?readonly=${!ed} .value=${live(D.value(kn, heldRaw(kn) ?? note))}
             @input=${D.input(kn)} @blur=${D.blur(kn, note)} @change=${(e: Event) => save(r.student_id, r.name, "note", (e.target as HTMLInputElement).value, note)}></td></tr>`;
       })}</tbody></table></div></div>` : html`<div class="card"><div class="empty">학생이 없습니다.</div></div>`}`;
+}
+
+/** 과정 글 칸 하나(0044 plan_diff · tt_rules — 총괄 항목 175): 고칠 수 있는 분(수업 admin)은 글 칸, 그 밖은 글만(비면 카드째 없음).
+ *  안내장 손글과 같은 자료(syllabusList) · 같은 저장 길(letterTextSave — from · 충돌 창 · 머리 저장 표시) */
+export function courseTextCard(app: App, p: CoursePart, title: string, hint: string): TemplateResult | typeof nothing {
+  if (!S.termId) return nothing;
+  if (Y.term !== S.termId && Y.loading !== S.termId) { Y.data = null; void load(app); }
+  const d = Y.term === S.termId ? Y.data : null;
+  if (!d) return nothing; // 받는 중 · 실패는 조용히(시간표 · 현황 본문은 그대로)
+  const body = d.texts[p]?.body ?? "";
+  if (!d.admin && !body) return nothing;
+  const key = `course:${S.courseId}:${p}`;
+  return html`<section class="card" data-testid=${`text-${p}`} style="margin-top:var(--sp-4)"><div class="ch"><h3>${title} <small class="note">${hint}</small></h3></div><div class="cb">
+    ${d.admin ? html`<div class="form">${textCell({ key, label: title, saved: body, max: 3000, edit: true, bare: true,
+      save: (v, before) => saveCell(app, { key, label: title, before, value: v,
+        call: (from) => api("letterTextSave", { course_id: S.courseId, part: p, value: v, from }), set: (x) => { d.texts[p] = { body: x, ver: d.texts[p]?.ver ?? 0 }; } }) })}</div>`
+      : html`<p style="white-space:pre-wrap;margin:0">${body}</p>`}</div></section>`;
 }
 
 /** 실전특강 설정 › 과정·반 아래 카드: 학부모 안내장의 손글 셋(운영 개요 · 학생 관리 원칙 · 안내 사항). 과정마다, 처음 값 비움. 칸을 옮기면 저장(알림은 머리 오른쪽 저장 표시) */
