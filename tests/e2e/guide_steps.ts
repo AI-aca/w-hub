@@ -6,6 +6,7 @@ import { execFileSync } from "node:child_process";
 import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { deflateSync } from "node:zlib";
 import { API, SIGN, WEB } from "./urls";
+import { seedTermMock } from "./term_mock_seed";
 import { loginAs } from "./fixtures";
 import { clipTasks, uiNames } from "../../web/src/shell/guide/content";
 import { DEFAULT_SCORING, gateByStage, scoreByStage } from "../../supabase/functions/api/lib/admission_score";
@@ -20,7 +21,7 @@ export const OWNER = { email: "owner@test.kr", name: "가상 선생" };
 export const C1 = "달빛(지역)", C2 = "물빛(지역)";
 /** 응시자 4명 + 아직 안 넣은 2명(창·학생 넣기 단계에서 넣음) */
 export const NAMES = ["한별", "새솔", "온유", "다온", "시우", "하람"];
-export const S: { e1: number; e2: number; cA: number; cB: number; tA1: number; tA2: number; sess: number[]; nc: number; sc: Record<string, number>; hb: string } = { e1: 0, e2: 0, cA: 0, cB: 0, tA1: 0, tA2: 0, sess: [], nc: 0, sc: {}, hb: "" };
+export const S: { e1: number; e2: number; cA: number; cB: number; tA1: number; tA2: number; sess: number[]; wk: number[]; kl: number[]; nc: number; sc: Record<string, number>; hb: string } = { e1: 0, e2: 0, cA: 0, cB: 0, tA1: 0, tA2: 0, sess: [], wk: [], kl: [], nc: 0, sc: {}, hb: "" };
 /** 학생 사용법(s-add)에서 새로 등록하는 가상 학생 */
 export const NEW = "가람";
 /** seed 가 만든 학생 번호(NAMES 차례)·원장 로그인 표 — 입시 그림 자료(seedAdm)를 시작 화면에서 넣을 때 씀 */
@@ -217,7 +218,7 @@ async function seedClass(rq: APIRequestContext, tk: string, stu: string[]): Prom
     const r = (await call(rq, tk, "rosterList", { course_id: S.cA })).rows.find((x: J) => x.student_id === id);
     await call(rq, tk, "rosterSave", { course_id: S.cA, student_id: id, ver: r.ver, class_id: kls[i < 2 ? 0 : 1] });
   }
-  S.sess = [];
+  S.sess = []; S.wk = []; S.kl = kls;
   for (const [w, d] of ["2025-08-02", "2025-08-09", "2025-08-16"].entries()) {
     for (const [subject_id, day] of [[math, d], [sci, d.replace(/\d\d$/, (x) => String(Number(x) + 1).padStart(2, "0"))]] as const) {
       const r = await call(rq, tk, "sessionSave", { term_id: S.tA2, on_date: day, start_t: "10:00", end_t: "12:00", week_label: `${w + 1}주`, mock: true,
@@ -233,6 +234,11 @@ async function seedClass(rq: APIRequestContext, tk: string, stu: string[]): Prom
         await paste("hw", (i) => "ABCD"[i]);
       }
     }
+    // 학기 주차(진도 수학 줄 — 주간 기록은 이 주차로 본다, 짜임 8-2): 같은 이름의 수업이 이 주차에 붙는다
+    S.wk.push((await call(rq, tk, "weekSave", { term_id: S.tA2, category: "수학", label: `${w + 1}주` })).weeks.find((x: J) => x.category === "수학" && x.label === `${w + 1}주`).id as number);
+    // 같은 모의 점수를 학기 모의고사로도(평가·리포트·커트라인은 학기에 이은 모의고사를 읽는다 — 실전특강 시험 = 모의고사, 총괄 결정 12-19). 회 날 = 수학 수업 날
+    await seedTermMock((a, b) => call(rq, tk, a, b), { term_id: S.tA2, school_year: 2096, round: w + 1, date: d, mathMax: 100, sciMax: 120,
+      rows: stu.map((student_id, g) => ({ student_id, m: (40 - 4 * g - w) * 2.5, s: (30 - 4 * g - w) * 4 })) });
   }
 }
 
@@ -573,17 +579,18 @@ export const TASKS: Task[] = [
   // 실전특강(가상 과정 갑·을·병). 넓은 폭(1280)에서 과정·학기는 왼쪽 위 칸, 1024 에서는 조건 줄 맨 앞(#183)
   { id: "c-pick", prep: (p) => go(p, `/#/${WS}/home`), steps: {
     "c-pick-1": async (p) => { await click(p, top(p, ui("c-pick-1"))); await expect(mtop(p).getByLabel("과정", { exact: true })).toBeVisible(LOAD); },
-    "c-pick-2": async (p) => { await choose(p, mtop(p).getByLabel(ui("c-pick-2"), { exact: true }), String(S.cB)); await expect(mtop(p).getByRole("button", { name: "[2차]", exact: true })).toHaveAttribute("aria-pressed", "true", LOAD); },
+    "c-pick-2": async (p) => { await choose(p, mtop(p).getByLabel(ui("c-pick-2"), { exact: true }), String(S.cB)); await expect(mtop(p).getByLabel("학기", { exact: true }).locator("option:checked")).toHaveText(/^\[2차\]/, LOAD); },
     "c-pick-3": async (p) => {
-      await click(p, mtop(p).getByRole("group", { name: ui("c-pick-3", 0), exact: true }).getByRole("button", { name: "[1차]", exact: true }));
+      const t = mtop(p).getByLabel(ui("c-pick-3", 0), { exact: true });
+      await point(p, t); await t.selectOption({ index: 0 }); await rest(p, 900);
       await click(p, side(p, ui("c-pick-3", 1)));
-      await expect(mtop(p).getByRole("button", { name: "[1차]", exact: true })).toHaveAttribute("aria-pressed", "true", LOAD);
+      await expect(mtop(p).getByLabel("학기", { exact: true }).locator("option:checked")).toHaveText(/^\[1차\]/, LOAD);
     },
     // 영상 크기가 정해져 있어 창 폭을 바꾸지 않고 접기 단추로 보인다(좁은 폭과 같은 자리 — #183 시험이 1024·768·390 을 봄)
     "c-pick-4": async (p) => {
       await click(p, p.getByRole("button", { name: ui("c-pick-4", 0), exact: true }));
       const c = p.locator(".head .cond");
-      await point(p, c.getByLabel("과정", { exact: true })); await point(p, c.getByRole("group", { name: "학기", exact: true })); await rest(p, 500);
+      await point(p, c.getByLabel("과정", { exact: true })); await point(p, c.getByLabel("학기", { exact: true })); await rest(p, 500);
       await click(p, p.getByRole("button", { name: ui("c-pick-4", 1), exact: true }));
       await expect(mtop(p).getByLabel("과정", { exact: true })).toBeVisible();
     },
@@ -591,15 +598,17 @@ export const TASKS: Task[] = [
   { id: "c-input", prep: (p) => go(p, `/#/${WS}/class/${S.tA2}/summary`), steps: {
     "c-input-1": async (p) => { await click(p, side(p, ui("c-input-1"))); await expect(p.getByLabel(`${NAMES[0]} 출결`, { exact: true })).toBeVisible(LOAD); },
     "c-input-2": async (p) => {
-      await choose(p, p.locator(".head .cond").getByLabel(ui("c-input-2", 0), { exact: true }), String(S.sess[2]));
-      await click(p, p.getByRole("tablist", { name: ui("c-input-2", 1), exact: true }).getByRole("tab", { name: K.k2, exact: true }));
+      const c = p.locator(".head .cond");
+      await choose(p, c.getByLabel(ui("c-input-2", 0), { exact: true }), String(S.wk[1]));
+      await choose(p, c.getByLabel(ui("c-input-2", 1), { exact: true }), String(S.kl[1]));
+      await point(p, c.getByLabel(ui("c-input-2", 2), { exact: true })); await rest(p, 600);
       await expect(p.getByLabel(`${NAMES[3]} 출결`, { exact: true })).toBeVisible(LOAD);
     },
     "c-input-3": async (p) => {
       await choose(p, p.getByLabel(`${NAMES[3]} 출결`, { exact: true }), "지각");
       await choose(p, p.getByLabel(`${NAMES[3]} 과제`, { exact: true }), "B");
-      const t = p.getByLabel(`${NAMES[3]} 위클리테스트`, { exact: true });
-      await click(p, t); await t.fill(""); await t.pressSequentially("88", { delay: pace ? 130 : 0 }); await p.keyboard.press("Enter"); await rest(p, 900);
+      const t = p.getByLabel(`${NAMES[3]} 노트 미흡`, { exact: true });
+      await click(p, t); await t.fill(""); await t.pressSequentially("2", { delay: pace ? 130 : 0 }); await p.keyboard.press("Enter"); await rest(p, 900);
       await expect(p.locator(".head .savest")).toHaveText("저장됨", { timeout: 15_000 }); // 서버가 답한 뒤에만 저장됨(보내는 동안은 저장 중…)
     },
     "c-input-4": async (p) => {
@@ -679,15 +688,18 @@ export const TASKS: Task[] = [
     "c-ros-4": async (p) => { const s = p.getByLabel(`${NAMES[4]} 반`, { exact: true }); await expect(s).toBeVisible(LOAD); await choose(p, s, K.k1); },
   } },
   { id: "c-status", prep: (p) => go(p, `/#/${WS}/class/${S.tA2}/overview`), steps: {
-    "c-stat-1": async (p) => { await click(p, side(p, ui("c-stat-1"))); await expect(p.getByRole("button", { name: new RegExp(`^1주 ${K.k1} `) }).first()).toBeVisible(LOAD); },
+    "c-stat-1": async (p) => {
+      await click(p, side(p, ui("c-stat-1", 0)));
+      await click(p, p.locator(".head .cond").getByRole("tab", { name: ui("c-stat-1", 1), exact: true }));
+      await expect(p.getByRole("link", { name: new RegExp(`^1주 ${K.k1} `) }).first()).toBeVisible(LOAD);
+    },
     "c-stat-2": async (p) => {
-      await click(p, p.getByRole("button", { name: new RegExp(`^2주 ${K.k2} `) }).first());
-      await expect(p.getByRole("heading", { level: 1, name: ui("c-stat-2") })).toBeVisible(LOAD);
+      await click(p, p.getByRole("link", { name: new RegExp(`^2주 ${K.k2} `) }).first());
+      await expect(p.locator(".head .cond").getByRole("tab", { name: ui("c-stat-2"), exact: true })).toHaveAttribute("aria-selected", "true", LOAD);
     },
     "c-stat-3": async (p) => {
-      await click(p, side(p, ui("c-stat-3", 0)));
-      await click(p, p.getByRole("button", { name: ui("c-stat-3", 1), exact: true })); await idle(p);
-      await point(p, p.getByRole("button", { name: ui("c-stat-3", 2), exact: true }));
+      await click(p, p.locator(".head .cond").getByRole("tab", { name: ui("c-stat-3"), exact: true })); await idle(p);
+      await expect(p.locator("table.wk")).toBeVisible(LOAD);
     },
   } },
   { id: "c-sheet", prep: (p) => go(p, `/#/${WS}/class/${S.tA2}/overview`), steps: {

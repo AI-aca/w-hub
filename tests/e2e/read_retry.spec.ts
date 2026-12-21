@@ -54,12 +54,12 @@ async function open(page: Page, login = true): Promise<{ failOnce: Set<string>; 
 }
 
 const CASES = () => [
-  { key: "focus", hash: `#/${N.wsA}/class/${N.term}/focus`, action: "focusData", where: "main" },
+  { key: "care_focus", hash: `#/${N.wsA}/class/${N.term}/care`, action: "focusData", where: "main" }, // 평가 › 관리 대상(옛 집중관리 · 과목 경보 자료 둘)
   { key: "setup", hash: `#/${N.wsA}/class/${N.term}/setup`, action: "classUsage", where: "main .card" },
-  { key: "alerts", hash: `#/${N.wsA}/class/${N.term}/alerts`, action: "alertsTerm", where: "main" },
+  { key: "care_alerts", hash: `#/${N.wsA}/class/${N.term}/care`, action: "alertsTerm", where: "main" },
   { key: "report", hash: `#/${N.wsA}/class/${N.term}/report`, action: "reportData", where: "main" },
-  { key: "mock", hash: `#/${N.wsA}/class/${N.term}/mock`, action: "mockSheet", where: "main" },
-  { key: "rules_cut", hash: `#/${N.wsA}/class/${N.term}/rules`, action: "evalClass", where: "main .card" },
+  // 설정의 학기 모의고사 칸(실전특강 시험 = 모의고사 — 옛 커트라인 칸 대신)
+  { key: "rules_mock", hash: `#/${N.wsA}/class/${N.term}/rules`, action: "evalRounds", where: "main .card" },
   // 내신 실행에서 같은 꼴: 기출 분석 시작 자료(naesinPick — 글만 보이고 다시 받을 길이 없었다) · 출제 통계
   { key: "naesin_boot", hash: `#/${N.wsA}/naesin/qinput`, action: "naesinPick", where: "main" },
   { key: "naesin_stats", hash: `#/${N.wsA}/naesin/qstats`, action: "anaStats", where: "main" },
@@ -132,23 +132,26 @@ test("진단 이력 읽기 실패: 그 자리 까닭 + [다시 시도]만 — �
   }
 });
 
-test("집중관리 교사 표: 고른 줄을 다시 누르면 그대로 · 다른 줄을 누르면 그 교사의 대상", async ({ page }) => {
+test("관리 대상 강사별 대응 현황: 강사 이름을 누르면 그 강사로 거른 표 · 강사 고르기 칸도 그 강사 · 같은 강사를 다시 골라도 그대로", async ({ page }) => {
   await open(page);
-  await page.goto(`/#/${N.wsA}/class/${N.term}/focus/teacher`);
-  const rows = page.locator("main table tbody tr.click");
-  await expect(rows.first()).toBeVisible();
-  expect(await rows.count()).toBeGreaterThanOrEqual(2);
-  const picked = page.locator("main table tbody tr.click.pick");
-  await expect(picked).toHaveCount(1);
-  const name = (await picked.locator("td").first().innerText()).trim();
+  await page.goto(`/#/${N.wsA}/class/${N.term}/care/teacher/all?f=all`);
+  const box = page.locator("main details", { hasText: "강사별 대응 현황" });
+  await box.locator("summary").click();
+  const names = box.locator("tbody a.lnk");
+  await expect(names.first()).toBeVisible();
+  expect(await names.count()).toBeGreaterThanOrEqual(2);
+  const name = (await names.nth(1).innerText()).trim();
+  await names.nth(1).click();
+  await expect(page).toHaveURL(/\/care\/teacher\/(?!all)[^/?]+\?/);
+  const pick = page.locator(".head .cond").getByLabel("강사", { exact: true });
+  await expect(pick.locator("option:checked")).toHaveText(name);
+  await expect(page.locator("main details", { hasText: "강사별 대응 현황" }), "한 강사를 고르면 전체 현황 칸은 없음").toHaveCount(0);
   const before = await page.locator("main").innerText();
-  await picked.click();
-  await expect(picked.locator("td").first()).toHaveText(name);
+  const url = page.url();
+  await pick.selectOption({ label: name });
+  await page.waitForTimeout(300);
+  expect(page.url()).toBe(url);
   expect(await page.locator("main").innerText()).toBe(before);
-  const other = page.locator("main table tbody tr.click:not(.pick)").first();
-  const otherName = (await other.locator("td").first().innerText()).trim();
-  await other.click();
-  await expect(page.locator("main table tbody tr.click.pick td").first()).toHaveText(otherName);
 });
 
 test("내신 성적 시작: 기억한 센터·과목이 있으면 naesinPick 은 한 번(목록 + 기록 점)", async ({ page }) => {

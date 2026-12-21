@@ -304,15 +304,13 @@ img.brand-doc{display:block;width:auto;height:auto;max-height:64px;max-width:220
   .hrow .hacts:empty{display:none}
   .hrow .hacts::-webkit-scrollbar{display:none}
   .hrow .hacts>*{flex:none;white-space:nowrap}
-  /* 실전특강 과정·학기(조건 줄 맨 앞 lead, class/cond.ts): 한 줄 — 과정 고르기 칸이 줄어들고(긴 과정 이름은 칸 안에서 잘림) 학기 단추는 그대로.
-     글꼴이 조금 넓어져도 과정 줄과 학기 줄로 나뉘지 않게 */
+  /* 실전특강 과정·학기(조건 줄 맨 앞 lead, class/cond.ts): 한 줄 — 과정 고르기 칸은 이름 길이만큼(그보다 좁으면 칸 안에서 잘림), 학기 고르기 칸은 남은 폭.
+     글꼴이 조금 넓어져도 과정 줄과 학기 줄로 나뉘지 않게. 전에는 학기(그때 단추 묶음)를 줄이지 않아 학기가 셋이면 과정 칸이 폭 0 으로 사라졌다(주간 기록 390 점수표, 항목 117) */
   .cond-lead>.mt-pick.in-cond{flex-wrap:nowrap}
-  /*   과정 칸은 144px 아래로 줄지 않고, 학기 단추 줄이 남는 폭 안에서 옆으로 밀린다 — 학기 이름이 길면(밑줄 탭, 틀) 과정 칸이 0 으로 눌려 학기 이름 위에 겹치던 것(항목 117 CI run 50608886546 class_pick 390) */
-  .cond-lead>.mt-pick.in-cond>.cf:first-child{flex:1 1 auto;min-width:calc(var(--sp-7) * 3)}
+  .cond-lead>.mt-pick.in-cond>.cf:first-child{flex:0 1 auto;min-width:0}
   .cond-lead>.mt-pick.in-cond>.cf:first-child>.sel{flex:1 1 auto;min-width:0;width:auto}
-  .cond-lead>.mt-pick.in-cond>.cf+.cf{flex:0 1 auto;min-width:0}
-  .cond-lead>.mt-pick.in-cond>.cf+.cf>.seg{min-width:0;overflow-x:auto;scrollbar-width:none}
-  .cond-lead>.mt-pick.in-cond>.cf+.cf>.seg::-webkit-scrollbar{display:none}
+  .cond-lead>.mt-pick.in-cond>.cf+.cf{flex:1 1 0;min-width:0}
+  .cond-lead>.mt-pick.in-cond>.cf+.cf>.sel{flex:1 1 auto;min-width:0;width:auto}
 }
 /* 저장 표시 자리: 머리 오른쪽 끝 고정(shared/ui/save_state.ts). 말 세 가지 · 색 뜻(초록 저장됨 · 파랑 저장 중 · 빨강 저장 안 됨) */
 .hsave{display:inline-flex;align-items:center;min-width:72px;justify-content:flex-end}
@@ -787,11 +785,6 @@ table.mk td,table.mk th{white-space:nowrap}
 table.mk tr.sub-h td{background:var(--th-plain);color:var(--ink2);font-weight:600}
 table.mk .mk-tag{font-size:var(--fs-xs);font-weight:600;margin-left:var(--sp-hair)}
 table.mk .mk-tag.warn{color:var(--warn)} table.mk .mk-tag.info{color:var(--info)}
-/* 실전특강 성적표 종이(공용 틀 A4 가로, class/mocksheet.ts): 한 쪽에 20줄이 들어가게 칸 안 여백을 줄임 */
-.mk-paper table.mk :is(th,td){height:auto;padding:var(--sp-hair) var(--sp-2);line-height:1.25}
-.mk-paper table.mk{font-size:var(--fs-m)} /* 폭은 공용 종이 규칙(paper.css)이 채움 · 글자는 칸 수에 따라(mocksheet.ts paperFs — 종이 안 --fs-* = 종이 글자 크기) */
-.mk-paper table.mk.pf-l{font-size:var(--fs-l)} .mk-paper table.mk.pf-s{font-size:var(--fs-s)}
-.mk-paper table.mk :is(th,td){font-size:inherit}
 td.pc{color:var(--mute)}
 /* 학생 리포트(A4 3쪽) */
 .rp-sheet{display:flex;flex-direction:column;gap:var(--sp-4);align-items:center}

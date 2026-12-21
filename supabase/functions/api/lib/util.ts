@@ -1,6 +1,7 @@
 // 공용 도구: 오류, 입력 정리, 해시, 토큰
 export class Fail extends Error {
-  constructor(message: string, public status = 400, public code = "bad_request") {
+  /** extra = 거절 응답에 덧붙일 값(화면이 쉬운 말을 쓰게 — 예: 그날 반 이름). ok·error·code 는 덮지 못함 */
+  constructor(message: string, public status = 400, public code = "bad_request", public extra?: Record<string, unknown>) {
     super(message);
   }
 }

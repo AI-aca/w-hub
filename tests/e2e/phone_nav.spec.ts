@@ -148,10 +148,23 @@ test("390: 실전특강 → 실전특강 설정 → 평가·경보 기준 3번 �
   await topMenu(page, "실전특강").click();
   const pick = page.locator("aside.side .s1.mtop").getByLabel("과정", { exact: true });
   await expect(pick).toBeVisible(LOAD);
+  const c0 = await pick.inputValue();
   await pick.focus();
   await pick.selectOption({ label: "가상 과정 을" });
-  await expect(page.locator(".head .cond").getByLabel("과정", { exact: true })).toBeVisible(LOAD);
-  await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest(".mt-pick"))).toBe(true);
+  // 390 은 보기 탭이 있는 화면이라 과정·학기가 접힌 조건 줄의 [바꾸기] 안에 있다(실전특강 cond.ts classCond) — 펴서 값과 초점을 본다
+  const cond = page.locator(".head .cond");
+  await expect(cond.locator(".cond-sum")).toBeVisible(LOAD);
+  await cond.locator(".cond-sum").click();
+  const cp = cond.getByLabel("과정", { exact: true });
+  await expect(cp).toBeVisible();
+  await expect(cp.locator("option:checked")).toHaveText("가상 과정 을");
+  // 조건 줄의 과정 칸을 키보드로 바꾸면 다시 그린 뒤에도 초점이 같은 칸에(#183 keepFocus — class_pick 1024 와 같은 길)
+  const url0 = page.url();
+  await cp.focus();
+  await cp.selectOption(c0);
+  await expect.poll(() => page.url()).not.toBe(url0);
+  await expect(cond.getByLabel("과정", { exact: true })).toHaveValue(c0);
+  await expect(cond.getByLabel("과정", { exact: true })).toBeFocused();
 });
 
 test("390: 작업공간 B 입시 → 면접 → 모의면접 일정 3번", async ({ page }) => {

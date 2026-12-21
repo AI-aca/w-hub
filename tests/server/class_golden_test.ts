@@ -2,6 +2,8 @@
 // 지금 화면이 쓰는 조회의 응답을 글자 그대로(시각만 뺀 JSON 의 sha256) 고정한다. 기준값(class_golden.json)은 고치기 전 코드(99cfe4e)로 만들었다.
 //   평가 규칙(반마다 과목이 다름 · 안 본 과목은 빼고 본 과목만으로 합계·등수 · 등수는 그 시험을 본 학생 모두 기준)이 그대로인지를 이것으로 지킨다.
 //   응답에 칸을 더한 동작(weeklyStatus · homeData 갈 곳의 보기·범위 칸 view·t·f·k·only — 항목 117 누름 점검 #10, weeklyBackup 시트의 머리 줄 수 head)은 옛 칸만 골라 비교한다(더하기만 했는지).
+//   homeData 는 공용 틀(항목 117, ui/frame-117)이 응답을 바꿨다: 진행 판 progress · 재원 roster 를 더하고, 할 일 줄 5 → 8 · 이어서 하기 3 → 12 · 카드 4장 자르기에서 할 일 카드를 뺌,
+//     이어서 하기 줄에 head · sub 를 더함. 옛 모양으로 되돌려(더한 칸 빼고 · 앞 5줄 · 앞 3건 · 앞 4장) 비교한다 — 실전특강 셈(숫자·줄·갈 곳)은 그대로인지 지킴(oldHome)
 // 기준값 다시 만들기(계산을 일부러 바꿀 때만): CLASS_GOLDEN=write 로 돌린다.
 // 속도: classTerm · weeklyStatus · alertsTerm · homeData(원장·담당 강사)를 5번씩 재어 가운데 값을 적는다.
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
@@ -43,11 +45,14 @@ const oldGo = (j: J): unknown => JSON.parse(JSON.stringify(j), (k: string, v: un
  *  이어서 하기 3 → 12 건, 카드 4장 자르기에서 할 일로 옮겨 그리는 카드를 뺌(앞 4장은 그대로). 옛 모양(앞 4장 · 할 일 앞 5줄 · 이어서 하기 앞 3건, 더한 칸 뺌)으로 되돌려 비교 */
 const oldHome = (j: J): unknown => {
   const { progress: _p, roster: _r, ...rest } = j;
-  return oldGo({ ...rest, cards: (j.cards as J[]).slice(0, 4), todos: (j.todos as J[]).map((t) => ({ ...t, items: (t.items as J[]).slice(0, 5) })), recent: (j.recent as J[]).slice(0, 3) });
+  return oldGo({ ...rest, cards: (j.cards as J[]).slice(0, 4), todos: (j.todos as J[]).map((t) => ({ ...t, items: (t.items as J[]).slice(0, 5) })),
+    recent: (j.recent as J[]).slice(0, 3).map(({ head: _h, sub: _s, ...r }) => r) });
 };
 /** reportData: 자동 총평 글의 낱말만 바꿈(둘러보기 D2 — '1차 기간(… 1~3회)' → '리포트 1차 기간(… 1~3회차)', '종합 2회 → 3회' → '2회차 → 3회차').
  *  옛 낱말로 되돌려 비교한다 — 계산·나머지 글은 그대로인지 지킨다 */
-const oldWords = (j: J): unknown => JSON.parse(JSON.stringify(j).replace(/리포트 (\d+)차 기간\(([^()]*?)~(\d+)회차\)/g, "$1차 기간($2~$3회)").replace(/(종합|→) (\d+)회차 /g, "$1 $2회 "));
+/** 리포트 기간(0044)이 더한 칸 periods · saved 는 빼고 비교(더하기만 했는지) */
+const oldWords = (j0: J): unknown => { const { periods: _p, saved: _s, ...j } = j0; return oldWords0(j); };
+const oldWords0 = (j: J): unknown => JSON.parse(JSON.stringify(j).replace(/리포트 (\d+)차 기간\(([^()]*?)~(\d+)회차\)/g, "$1차 기간($2~$3회)").replace(/(종합|→) (\d+)회차 /g, "$1 $2회 "));
 /** weeklyBackup: 시트마다 더한 머리 줄 수(head — 화면 xlsx.ts 가 굵게 · 틀 고정, 항목 117 출력물 둘째 차례)만 빼고 나머지는 그대로 비교 */
 const noHead = (j: J): unknown => ({ ...j, sheets: (j.sheets as J[]).map((s) => Object.fromEntries(Object.entries(s).filter(([k]) => k !== "head"))) });
 const WRITE = Deno.env.get("CLASS_GOLDEN") === "write";
@@ -91,7 +96,8 @@ Deno.test({ name: "준비: 가상 자료(과정 2 · 반 8 · 학생 160 · 회�
 function calls(): [string, string, string, J, ((j: J) => unknown)?][] {
   const [tP, tQ] = w.terms, [cP] = w.courses;
   const out: [string, string, string, J, ((j: J) => unknown)?][] = [
-    ["classMeta", "owner", "classMeta", {}],
+    // 반 줄에 정원 cap · 석차 묶음 rank_grp 를 더함(0040·실전특강 반편성) — 옛 칸만 비교
+    ["classMeta", "owner", "classMeta", {}, (j) => ({ ...j, classes: j.classes.map(({ cap: _c, rank_grp: _g, ...k }: J) => k) })],
     ["classTerm P", "owner", "classTerm", { term_id: tP }],
     ["classTerm Q", "owner", "classTerm", { term_id: tQ }],
     ["weeklyStatus P", "owner", "weeklyStatus", { term_id: tP }, (j) => j.rows.map((r: J) => ({ session_id: r.session_id, class_id: r.class_id, total: r.total, filled: r.filled }))],
@@ -111,15 +117,20 @@ function calls(): [string, string, string, J, ((j: J) => unknown)?][] {
   ];
   for (const [ti, t] of w.terms.entries()) {
     for (const c of w.classes[ti]) {
-      out.push([`evalClass ${ti}-${c}`, "owner", "evalClass", { term_id: t, class_id: c }]);
+      out.push([`evalClass ${ti}-${c}`, "owner", "evalClass", { term_id: t, class_id: c, on_date: "2026-12-19" }, (j) => ({ ...j, on_date: null })]); // 기준일을 정해 둠(없으면 오늘 — 입시 일꾼 보고 12-20). 이 가지의 기준값은 응답 on_date 를 뺀 것이라 빼기도 둠
       for (const k of [1, 2, 3]) out.push([`reportData ${ti}-${c}-${k}`, "owner", "reportData", { term_id: t, class_id: c, k }, oldWords]);
     }
+    out.push([`evalRounds ${ti}`, "owner", "evalRounds", { term_id: t }]);
+    for (const v of ["group", "mock"]) out.push([`evalResult ${ti} ${v}`, "owner", "evalResult", { term_id: t, view: v, class_id: w.classes[ti][0], rank_grp: "", on_date: ti ? "2025-05-01" : "2025-07-01" }]);
+    out.push([`evalResult ${ti} class`, "owner", "evalResult", { term_id: t, view: "class", class_id: w.classes[ti][1], on_date: ti ? "2025-05-01" : "2025-07-01" }, (j) => ({ ...j, side: { ...j.side, alerts_open: null } })]);
     for (let rd = 1; rd <= (ti ? 2 : 10); rd++) {
+      out.push([`evalScores ${ti}-${rd}`, "owner", "evalScores", { term_id: t, round_no: rd }]);
       out.push([`mockSheet ${ti}-${rd}`, "owner", "mockSheet", { term_id: t, round: rd }]);
       out.push([`mockSheet ${ti}-${rd} 반`, "owner", "mockSheet", { term_id: t, round: rd, class_id: w.classes[ti][rd % 4] }]);
     }
   }
-  for (const s of [w.sessions[0][0], w.sessions[0][3], w.sessions[0][5]]) out.push([`weeklySheet ${s}`, "t1", "weeklySheet", { session_id: s, class_id: w.classes[0][0] }]);
+  // 기록 줄에 적극성 등급 act_g 를 더함(주간 기록 A1) — 옛 칸만 비교
+  for (const s of [w.sessions[0][0], w.sessions[0][3], w.sessions[0][5]]) out.push([`weeklySheet ${s}`, "t1", "weeklySheet", { session_id: s, class_id: w.classes[0][0] }, (j) => ({ ...j, records: j.records.map(({ act_g: _a, ...r }: J) => r) })]);
   return out;
 }
 
@@ -133,9 +144,9 @@ Deno.test({ name: "계산 고정: 지금 화면이 쓰는 조회의 응답이 �
   // 계산이 실제로 무언가를 내는지(빈 응답끼리 같은 것이 아닌지) 몇 가지를 손으로 본다
   const ev = (await W("owner", "evalClass", { term_id: w.terms[0], class_id: w.classes[0][0] })).json;
   ok(ev.rows.length >= 18 && ev.rows.some((r: J) => r.final != null && r.rank > 0), "평가 대시보드 계산 결과가 있음");
-  const ms = (await W("owner", "mockSheet", { term_id: w.terms[0], round: 2 })).json;
-  ok(ms.mixed.m || ms.mixed.s, "반마다 과목이 다른 회차");
-  ok(ms.rows.some((r: J) => r.miss) || ms.rows.some((r: J) => r.part), "안 본 과목이 있는 학생");
+  const ms = (await W("owner", "mockSheet", { term_id: w.terms[0], round: 3 })).json;
+  ok(ms.rows.some((r: J) => r.miss) && ms.rows.some((r: J) => r.skip) && ms.rows.some((r: J) => r.out && r.rank != null), "과학 빈칸·빼기·특강 밖 응시자(응시자 전체 석차)");
+  ok(ev.rows.some((r: J) => r.paused) || (await W("owner", "evalClass", { term_id: w.terms[0], class_id: w.classes[0][0], on_date: "2025-06-01" })).json.rows.some((r: J) => r.paused), "휴회 학생");
   if (WRITE) {
     await Deno.writeTextFile(GOLD, JSON.stringify(got, null, 1) + "\n");
     console.log(`기준값 ${Object.keys(got).length}개를 썼습니다`);
@@ -145,6 +156,27 @@ Deno.test({ name: "계산 고정: 지금 화면이 쓰는 조회의 응답이 �
   eq(Object.keys(got).sort(), Object.keys(want).sort(), "고정한 조회 목록이 같음");
   const diff = Object.keys(want).filter((k) => want[k] !== got[k]);
   eq(diff, [], `응답이 달라진 조회: ${diff.join(", ")}`);
+}});
+
+Deno.test({ name: "리포트 기간(0044): 3회씩과 같은 기간을 저장해도 리포트 · 집중관리 응답이 고치기 전과 같음 · 저장본을 지우면 처음으로", ...opts, fn: async () => {
+  if (WRITE) return;
+  const want = JSON.parse(await Deno.readTextFile(GOLD)) as Record<string, string>;
+  const pick = calls().filter(([n]) => n.startsWith("reportData") || n.startsWith("focusData"));
+  for (const t of w.terms) {
+    const v = (await W("owner", "reportPeriods", { term_id: t })).json;
+    eq([v.saved, v.periods.every((p: J) => p.rounds.length === 3)], [false, true], "저장본 없음 = 3회씩");
+    if (!v.periods.length) continue; // 회차가 3회 미만인 학기(Q)는 기간이 없음
+    const r = await W("owner", "reportPeriodSave", { term_id: t, from: [], periods: v.periods.map((p: J) => ({ no: p.no, name: p.name, ids: p.ids })) });
+    eq([r.status, r.json.saved], [200, true], JSON.stringify(r.json).slice(0, 200));
+  }
+  const diff: string[] = [];
+  for (const [name, who, action, body, pick1] of pick) {
+    const r = await W(who, action, body);
+    eq(r.status, 200, name);
+    if (await sha(pick1 ? pick1(r.json) : r.json) !== want[name]) diff.push(name);
+  }
+  eq(diff, [], `3회씩과 같은 기간 저장 뒤 달라진 조회: ${diff.join(", ")}`);
+  await sql`delete from class.report_periods`;
 }});
 
 Deno.test({ name: "속도: classTerm · weeklyStatus · alertsTerm · homeData(원장·담당 강사) — 5번 재어 가운데 값", ...opts, fn: async () => {

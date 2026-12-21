@@ -4,6 +4,7 @@
 import { execFileSync } from "node:child_process";
 import type { APIRequestContext } from "@playwright/test";
 import { API, SIGN, WEB } from "./urls";
+import { seedTermMock } from "./term_mock_seed";
 
 export type J = Record<string, any>;
 export const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
@@ -100,6 +101,14 @@ export async function seedNormal(rq: APIRequestContext, owner: string, me: J): P
     await c("recordsPaste", { session_id: x.math, class_id: k, field: "mock", rows: stu[k].map((sid, j) => ({ student_id: sid, value: drop(xi, ci, j, 30 - ci * 3 - j * 4) })) });
     await c("recordsPaste", { session_id: x.sci, class_id: k, field: "mock", rows: stu[k].map((sid, j) => ({ student_id: sid, value: 25 - ci * 2 - j * 3 })) });
     await c("recordsPaste", { session_id: x.math, class_id: k, field: "test", rows: stu[k].map((sid, j) => ({ student_id: sid, value: 90 - ci * 7 - j * 10 })) });
+    // 수학 수업 출결(출석): 새 경보 계산은 학생의 과목을 주간 기록 줄(출결·과제 등이 있는 줄)로 정하고 시험 경보를 그 과목에 단다 — 수학 칸에만 넣어 시험 경보가 '가상수학' 담당에만 생기게(과학 담당 경보 0 은 그대로)
+    await c("recordsPaste", { session_id: x.math, class_id: k, field: "att", rows: stu[k].map((sid) => ({ student_id: sid, value: "출석" })) });
+  }
+  // 같은 모의 점수를 학기 모의고사로도(평가·리포트 차수·커트라인·모의 경보는 학기에 이은 모의고사를 읽는다 — 실전특강 시험 = 모의고사, 총괄 결정 12-19).
+  //   회 날 = 지난 토요일, 칸 = 기록표처럼 수학 100 · 과학 120(수업 칸 점수 40·30 만점을 같은 비율로 늘림 — 환산은 원점수로 셈). 학년도는 아래 모의고사(올해)와 겹치지 않게 2095
+  for (const [xi] of past.entries()) {
+    await seedTermMock(c, { term_id: term, school_year: 2095, round: xi + 1, date: ymd(sat(xi - past.length)), mathMax: 100, sciMax: 120,
+      rows: cls.flatMap((k, ci) => stu[k].map((sid, j) => ({ student_id: sid, m: drop(xi, ci, j, 30 - ci * 3 - j * 4) * 2.5, s: (25 - ci * 2 - j * 3) * 4 }))) });
   }
   // 진도 주차(수학·과학 하나씩 — 찾기 시험 4-1 cl-plan: 주차가 없어 진도 표가 그려지지 않던 것)
   for (const category of ["수학", "과학"]) await c("weekSave", { term_id: term, category, label: "가상 1주차" });

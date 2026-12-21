@@ -38,7 +38,7 @@ const TABLES: Record<string, string[]> = {
   "admission.interview_annotations": ["id", "workspace_id", "track_id", "kind", "question_title", "quote", "occurrence", "color", "memo", "ver", "created_by", "updated_by",
     "created_at", "updated_at", "legacy_key", "basis"],
   "admission.exemplar_files": ["id", "workspace_id", "outcome", "display_name", "school_name", "storage_bucket", "storage_path", "file_size", "sha256", "parsed_text",
-    "parse_status", "status", "legacy_key", "created_by", "created_at"],
+    "parse_status", "status", "legacy_key", "created_by", "created_at", "source", "track_id", "record_file_id"], // 0039 자동 사례(항목 169)
   "admission.exemplars": ["id", "workspace_id", "file_id", "category", "kind", "outcome", "content", "ver", "legacy_key", "created_by", "created_at", "updated_at"],
   "admission.materials": ["id", "workspace_id", "kind", "school_name", "file_name", "storage_bucket", "storage_path", "file_size", "status", "legacy_key", "created_by", "created_at"],
   // 7-A-1(0023): 외고 공통과제·공통면접질문·모의면접 일정 7개(칸 자세한 시험은 admission_foreign_calc_test.ts)
@@ -47,7 +47,7 @@ const TABLES: Record<string, string[]> = {
   "admission.common_interview_questions": ["id", "workspace_id", "school_year", "school_name", "sort_order", "question", "created_by", "created_at", "legacy_key"],
   "admission.common_interview_flags": ["id", "workspace_id", "school_year", "school_name", "exclude_common", "ver", "updated_by", "updated_at"],
   "admission.mock_interview_days": ["id", "workspace_id", "school_year", "day_date", "category", "start_time", "end_time", "slot_minutes", "breaks", "interviewers", "ver",
-    "created_by", "updated_by", "created_at", "updated_at", "legacy_key"],
+    "created_by", "updated_by", "created_at", "updated_at", "legacy_key", "kind"], // kind = 0041(영재학교·과학고 탭, 항목 170)
   "admission.mock_interview_slots": ["id", "workspace_id", "day_id", "slot_time", "interviewer", "student_id", "round", "ver", "created_by", "updated_by", "created_at",
     "updated_at", "legacy_key"],
   "admission.mock_interview_schools": ["id", "workspace_id", "school_year", "school_name", "actual_date", "ver", "updated_by", "updated_at"],
@@ -97,6 +97,8 @@ Deno.test({ name: "이미 있는 것에 잇기: 외래 키(생기부는 학생, 
     "admission.essay_questions.school_id → admission.essay_schools (CASCADE)",
     "admission.essay_schools.workspace_id → core.workspaces (NO ACTION)",
     "admission.essays.track_id → people.student_tracks (RESTRICT)",
+    "admission.exemplar_files.record_file_id → admission.record_files (SET NULL)", // 0039 자동 사례가 가리키는 학생 생기부(항목 169)
+    "admission.exemplar_files.track_id → people.student_tracks (RESTRICT)", // 0039 자동 사례의 원천 트랙(자동 사례가 있으면 등록 줄을 지울 수 없음)
     "admission.exemplar_files.workspace_id → core.workspaces (NO ACTION)",
     "admission.exemplars.file_id → admission.exemplar_files (SET NULL)",
     "admission.exemplars.workspace_id → core.workspaces (NO ACTION)",
@@ -390,7 +392,8 @@ Deno.test({ name: "지우기 막음: 입시 자료가 있는 등록 줄·학생�
                           join information_schema.constraint_column_usage ccu on ccu.constraint_name = tc.constraint_name
                           where tc.table_schema = 'admission' and tc.constraint_type = 'FOREIGN KEY' and ccu.table_schema = 'people' order by 1`;
   // 0023 모의면접 칸(학생에 붙음)은 날짜 줄이 먼저 있어야 해서 위 반복에 넣지 않고 admission_foreign_calc_test.ts 가 지우기 막음을 본다
-  eq(rules.map((r) => r.t), [...Object.keys(TRACK_CHILD), ...Object.keys(STUDENT_CHILD), "mock_interview_slots"].sort());
+  //   0039 자동 합격 사례(exemplar_files.track_id, 항목 169)도 같은 규칙 — 손으로 올린 사례는 트랙이 없어 위 반복에 넣지 않고 admission_exauto_test.ts 가 본다
+  eq(rules.map((r) => r.t), [...Object.keys(TRACK_CHILD), ...Object.keys(STUDENT_CHILD), "mock_interview_slots", "exemplar_files"].sort());
   for (const r of rules) eq([r.t, r.del], [r.t, "RESTRICT"]);
 }});
 
