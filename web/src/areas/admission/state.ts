@@ -62,7 +62,8 @@ export interface Diag {
 export const L = {
   /** seq = 요청 번호(늦게 온 앞 요청 — 다른 작업공간·끝낸 학생 보기 전 — 응답은 버림, 검수 Es150 과 같은 꼴) */
   ws: "", data: null as ListResp | null, loading: false, err: "", withDone: false, seq: 0,
-  year: "", center: "", q: "", gate: "", stage: "", tbl: { sort: "", desc: false } as TableState,
+  /** sum = 목록 조건 줄의 고른 값 한 줄(cond 가 그릴 때 적음 — 학생 화면 왼쪽 명단 위 한 줄) */
+  sum: "", year: "", center: "", q: "", gate: "", stage: "", tbl: { sort: "", desc: false } as TableState,
   /** 6-8: 지원학교 거르기('' = 전체, '-' = 미정) · 표 보기(diag = 생기부 진단, sci = 합격·링크 — 원본 과학고 대시보드 칸, essay = 자소서 6-9, iq = 예상질문 6-10) */
   school: "", view: "diag" as "diag" | "sci" | "essay" | "iq",
   /** 합격·링크 보기의 학교 구분(영재학교 | 과학고): 같은 자리의 지원학교·1차·2차·최종이 이 구분의 것으로 바뀐다(칸을 여섯 개 늘어놓지 않음, 원장님 12-08) */

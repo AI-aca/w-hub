@@ -12,6 +12,7 @@ import { ITEM_CATS } from "../../lib/admission_plan.ts";
 import { admStudent, AREA, onlyWeizAdm } from "../../lib/admission_scope.ts";
 import { type Claim, newAdviceJob, startStep } from "../../lib/admission_job.ts";
 import { type Mode, MODES, reportOf, xClean } from "../../lib/admission_report.ts";
+import { inPool } from "../../lib/admission_exauto.ts";
 
 /** 합격자 근거 창에 보내는 사례 수 상한(분류 하나). 원본은 저장된 사례를 모두 받아 무작위 7개를 골랐다 */
 const POOL_MAX = 500;
@@ -51,7 +52,8 @@ export default [
       onlyWeizAdm(ws);
       const no = Number(b.no), cat = ITEM_CATS[no];
       if (!cat) fail("합격 사례가 연결된 항목이 아닙니다.");
-      const rows = await tx`select content from admission.exemplars where workspace_id = ${ws} and category = ${cat} order by created_at desc, id desc limit 5000`;
+      // 합격이 빠져 보관된 자동 사례의 문장은 빼고(항목 169 — lib/admission_exauto.ts inPool)
+      const rows = await tx`select e.content from admission.exemplars e where e.workspace_id = ${ws} and e.category = ${cat} and ${inPool(tx)} order by e.created_at desc, e.id desc limit 5000`;
       const pool = [...new Set(rows.map((r) => xClean(r.content)).filter(Boolean))].slice(0, POOL_MAX);
       return { ok: true, no, items: pool };
     },

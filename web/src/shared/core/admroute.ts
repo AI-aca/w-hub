@@ -5,6 +5,7 @@
 //   #/<ws>/record                           record            (생기부 목록)
 //   #/<ws>/record/<학생>[/report|basis/…]   <학생>[/report|basis/…]
 //   #/<ws>/record/bulk · exemplars          bulk · exemplars
+//   #/<ws>/record/cases · reclog            cases · reclog    (합격 사례 보기 · 올리기·진단 기록, 항목 169)
 //   #/<ws>/essay                            essays            (자소서 목록 — 작업공간 A 는 과학고 자소서)
 //   #/<ws>/essay/gifted                     essays_gifted     (작업공간 A 영재학교 자소서, 항목 170)
 //   #/<ws>/essay/<학생>/<등록 번호>[/view]  <학생>/essay/<등록 번호>[/view]
@@ -24,7 +25,7 @@ export const isAdmMenu = (m: string): m is AdmMenu => (ADM_MENUS as readonly str
 /** 메뉴의 목록 화면 ↔ 안쪽 꼴 이름 */
 const LIST_OF: Record<AdmMenu, string> = { record: "record", essay: "essays", interview: "interviews", apply: "apply" };
 /** 메뉴에 매인 화면(안쪽 꼴 이름 → 메뉴) */
-const PAGE_MENU: Record<string, AdmMenu> = { bulk: "record", exemplars: "record", mock: "interview", assign: "interview", materials: "apply" };
+const PAGE_MENU: Record<string, AdmMenu> = { bulk: "record", exemplars: "record", cases: "record", reclog: "record", mock: "interview", assign: "interview", materials: "apply" };
 /** 메뉴의 둘째 목록(안쪽 꼴 이름 → 메뉴 · 주소 세부 한 칸) — 학생 번호 자리에 오지만 목록이다 */
 const SUB_LIST: Record<string, { menu: AdmMenu; sub: string }> = { essays_gifted: { menu: "essay", sub: "gifted" }, iq_ps: { menu: "interview", sub: "ps" } };
 /** 어느 메뉴에서나 같은 화면(연 메뉴가 켜진 채) */

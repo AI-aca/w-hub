@@ -47,6 +47,13 @@
 .bs-card h4 .sp{flex:1}
 .bs-card .bs-desc{font-size:var(--fs-s);color:var(--ink2);margin-bottom:var(--sp-dense);line-height:1.45}
 .bs-card ul{margin:0;padding-left:var(--sp-4);font-size:var(--fs-m);line-height:1.45}
+.bs-sum{display:flex;justify-content:space-between;align-items:center;gap:var(--sp-3);flex-wrap:wrap}
+.bs-sum .dg-stu{margin:0;flex:1;min-width:0}
+.bs-tot{text-align:right}
+.bs-tot b{font-size:var(--fs-num);color:var(--brand)}
+/* 진단 결과표 큰 창의 [점수 근거] 탭(basis.ts paper): 결과표 탭과 같은 폭(.dg 900px)·같은 종이 꼴 머리, 그 아래 카드는 그대로(총괄 msg_5cc91d41c578 1) */
+.bs-paper{max-width:900px;margin:0 auto}
+.bs-pick{display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap;margin-top:var(--sp-3)}
 .bs-rep{font-size:var(--fs-m);line-height:1.7}
 .bs-rep h4{font-size:var(--fs-m);margin:var(--sp-3) 0 var(--sp-dense)}
 .bs-rep p{margin:0 0 var(--sp-dense)}
