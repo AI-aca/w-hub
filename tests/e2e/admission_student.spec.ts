@@ -93,10 +93,13 @@ test("잘못된 링크: 메뉴 없이 같은 쉬운 말 하나(없는 값·모�
 test("첫 화면: 메뉴 5개 · 경고 띠 · 자기 한 줄(원본 칸) · 학생용 동작만 부름", async ({ page }) => {
   const acts = await openStu(page);
   await expect(page.getByRole("navigation", { name: "학생 메뉴" }).getByRole("button")).toHaveText(["자기소개서", "예상질문 연습", "입학요강", "기출문제", "사용안내"]);
-  await expect(page.getByRole("note")).toContainText("[기기 권장 및 보안 경고]");
+  // 경고 띠는 지켜야 할 것 한 줄만 · 크롬 권장 글은 사용안내로(항목 170 A11)
+  await expect(page.getByRole("note")).toHaveText("공용 PC 에서는 다 쓴 뒤 브라우저를 닫아 주세요. 이 화면의 주소는 다른 사람에게 보내지 마세요.");
   const card = page.getByLabel("내 자기소개서");
-  await expect(card.locator("dt")).toHaveText(["학년도", "센터명", "학생명", "현재 학교", "지원학교", "최종여부", "글자수 현황", "자소서 보기", "쓰기"]);
-  await expect(card).toContainText("가상링학생");
+  // 학년도 · 학생명은 화면 맨 위 한 줄에만(같은 정보 두 번 — 항목 170 A11)
+  await expect(card.locator("dt")).toHaveText(["센터명", "현재 학교", "지원학교", "최종여부", "글자수 현황", "자소서 보기", "쓰기"]);
+  await expect(page.locator(".stu-top")).toContainText("가상링학생 학생");
+  await expect(card.getByRole("button", { name: "보기", exact: true }), "보기 = 글 링크").toHaveClass(/\blnk\b/);
   await expect(card).toContainText("0 / 200자");
   await clean(page, "첫 화면");
   await sizes(page, "첫 화면");
@@ -104,17 +107,20 @@ test("첫 화면: 메뉴 5개 · 경고 띠 · 자기 한 줄(원본 칸) · 학
   expect(acts.every((a) => a.startsWith("stu")), `학생용 동작만: ${acts.join(",")}`).toBe(true);
 });
 
-test("자소서 쓰기: 저장 확인 줄(✅·❌) → 저장 · 메모 저장 · 덮어쓰기 경고 · 콘솔 오류 0", async ({ page, request }) => {
+test("자소서 쓰기: 저장 확인 줄(칩: 저장 대기·저장 불가 — 그림 글자 없음, 항목 170) → 저장 · 메모 저장 · 덮어쓰기 경고 · 콘솔 오류 0", async ({ page, request }) => {
   const errs = await watchErrors(page);
   await openStu(page);
   await page.getByRole("button", { name: "본인 자소서 쓰기" }).click();
-  await expect(page.getByRole("heading", { name: "가상링학생 학생의 자기소개서 편집 및 피드백" })).toBeVisible();
-  await expect(page.getByText("🔒 선생님 문항별 피드백 조회 전용 영역입니다.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "자기소개서 쓰기" })).toBeVisible();
+  await expect(page.locator(".ps-row").filter({ hasText: "지원 학교:" }), "학교가 하나면 학교 탭이 없어 학교 줄을 둔다").toHaveCount(1);
+  await expect(page.getByLabel("학생 메모", { exact: true }), "기준일은 다른 곳과 같은 날짜 글(네 자리 연도)").toContainText(/\(기준일: (-|\d{4}-\d{2}-\d{2} \(.\) \d{2}:\d{2})\)/);
+  await expect(page.getByText("선생님 문항별 피드백 조회 전용 영역입니다.")).toBeVisible();
   await page.getByLabel("자소서 글").fill("가상 학생이 링크로 쓴 첫 글입니다.");
   await page.getByRole("button", { name: "저장하기" }).click();
   const d = dlg(page, "자소서 저장");
-  await expect(d).toContainText(`✅ ${Q1} : 내용 수정됨 (저장 대기)`);
-  await expect(d).toContainText(`❌ ${Q2} : 빈 칸 (저장 불가)`);
+  await expect(d).toContainText(`저장 대기 ${Q1} : 내용 수정됨`);
+  await expect(d, "확인 창에 그림 글자 없음").not.toContainText(/\p{Extended_Pictographic}/u);
+  await expect(d).toContainText(`저장 불가 ${Q2} : 빈 칸`);
   await shot(page, "03_저장_확인창", false);
   await d.getByRole("button", { name: "저장" }).click();
   await expect(page.getByText("전체 문항의 저장이 성공적으로 완료되었습니다.")).toBeVisible();
@@ -124,6 +130,7 @@ test("자소서 쓰기: 저장 확인 줄(✅·❌) → 저장 · 메모 저장 
   await page.getByLabel("학생 메모 글").fill("가상 학생 메모");
   await page.getByRole("button", { name: "메모 저장" }).click();
   await expect(page.getByText("메모를 저장했습니다.")).toBeVisible();
+  await expect(page.getByLabel("학생 메모", { exact: true }), "저장 뒤 기준일 = 네 자리 연도 날짜·시각").toContainText(/\(기준일: \d{4}-\d{2}-\d{2} \(.\) \d{2}:\d{2}\)/);
   // 선생님이 먼저 저장 → 학생 저장은 덮어쓰기 경고 → 취소하면 저장 안 됨
   await call(request, "admEssaySave", { track_id: S.t, base: 0, force: true, items: [{ school: SCH, label: Q1, content: "가상 선생님이 고친 글입니다." }] });
   await page.getByLabel("자소서 글").fill("가상 학생 두 번째 글입니다.");
@@ -165,7 +172,7 @@ test("저장 중 연결 끊김: 쓰던 글·[저장 안 됨] 그대로 → 연�
   const retry = page.getByRole("button", { name: "저장 안 됨, 눌러서 다시 시도" });
   await expect(retry, "공용 저장 표시: 끊기면 저장 안 됨(다시 시도 단추)").toBeVisible();
   await expect(page.getByLabel("자소서 글"), "쓰던 글은 칸에 그대로").toHaveValue(TXT);
-  await expect(page.getByRole("heading", { name: "가상링학생 학생의 자기소개서 편집 및 피드백" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "자기소개서 쓰기" })).toBeVisible();
   expect((await db`select count(*)::int as n from admission.essays where content = ${TXT}`)[0].n).toBe(0);
   await shot(page, "05b_저장_끊김");
   await page.unroute(isApi);
@@ -180,7 +187,7 @@ test("최종 제출: 빈 문항이면 거부 → 두 번 확인 → 먼저 저�
   await openStu(page);
   await page.getByRole("button", { name: "본인 자소서 쓰기" }).click();
   await page.getByRole("button", { name: "모든 문항을 최종본으로 제출하기" }).click();
-  await expect(page.getByText(`🚨 제출 거부: [${Q2}] 내용이 작성되지 않았습니다.`)).toBeVisible();
+  await expect(page.getByText(`제출 거부: [${Q2}] 내용이 작성되지 않았습니다.`)).toBeVisible();
   await page.getByLabel("문항").selectOption({ label: Q2 });
   await page.getByLabel("자소서 글").fill("가상 탐구 글입니다.");
   await page.getByRole("button", { name: "모든 문항을 최종본으로 제출하기" }).click();
@@ -202,11 +209,18 @@ test("최종 제출: 빈 문항이면 거부 → 두 번 확인 → 먼저 저�
   await page.emulateMedia({ media: "print" });
   expect(await page.locator(".adm-ev").evaluate((e) => [Math.round(e.getBoundingClientRect().width), Math.round(e.closest(".stu-main")!.getBoundingClientRect().width)])).toEqual(await page.locator(".stu-main").evaluate((m) => [Math.round(m.getBoundingClientRect().width), Math.round(m.getBoundingClientRect().width)]));
   await page.emulateMedia({ media: "screen" });
-  // [인쇄·PDF로 저장] = 공용 종이 틀(출력물 둘러보기 12-17 결정 (가)): 제목 · 누구 것(이름 · 학교) · 만든 날 · 머리 작업공간 자리 = 센터 이름 · 로고 없음
-  const t1 = await stuPaper(page, page.getByRole("button", { name: "인쇄·PDF로 저장" }), "자기소개서", "가상링학생 · 가상중", async (pp) => {
+  // [인쇄·PDF] = 공용 종이 틀(출력물 둘러보기 12-17 결정 (가)): 제목 · 누구 것(이름 · 학교) · 만든 날 · 머리 작업공간 자리 = 센터 이름 · 로고 없음
+  const t1 = await stuPaper(page, page.getByRole("button", { name: "인쇄·PDF", exact: true }), "자기소개서", "가상링학생 · 가상중", async (pp) => {
     await expect(pp.locator(".paper-org"), "머리 작업공간 자리 = 학생 화면 자료의 센터 이름").not.toHaveText("");
     await expect(pp).toContainText("가상 탐구 글입니다.");
     await expect(pp.locator("button")).toHaveCount(0);
+    // 누구 것인지 한 줄 끝에 날짜 기준 · 본문 첫머리 제목·정보 두 줄은 종이에서 빠짐(선생님 종이 A10 과 같은 꼴 — 항목 170 A11)
+    await expect(pp.locator(".paper-info")).toHaveText(/ · \d{4}학년도 입시 · \d{4}-\d{2}-\d{2} \(.\) 기준$/);
+    await page.emulateMedia({ media: "print" });
+    await expect(pp.locator(".ev-title")).toBeHidden();
+    await expect(pp.locator(".ev-meta")).toBeHidden();
+    expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), "인쇄 바탕 = 종이색(회색 아님)").toBe("rgb(255, 255, 255)");
+    await page.emulateMedia({ media: "screen" });
   });
   expect(t1).toMatch(/^\[자소서\] 가상링학생\(/);
 });
@@ -216,15 +230,16 @@ test("예상질문 연습: 연습하기 → 답 쓰기 → 바뀐 질문 표시 
   await openStu(page);
   await nav(page, "예상질문 연습").click();
   const card = page.getByLabel("내 예상질문 연습");
-  await expect(card.locator("dt")).toHaveText(["학년도", "센터명", "학생명", "현재 학교", "지원학교", "수학 담당", "과학 담당", "생기부 기반 연습", "자소서 기반 연습"]);
-  await expect(card).toContainText("미생성");
+  await expect(card.locator("dt")).toHaveText(["센터명", "현재 학교", "지원학교", "수학 담당", "과학 담당", "생기부 기반 연습", "자소서 기반 연습"]);
+  await expect(card).toContainText("아직 없음");
   await card.getByRole("button", { name: "연습하기" }).click();
   await expect(page.getByLabel("고른 질문")).toContainText("가상 출제 의도 1");
   await page.getByLabel("내 답").fill("가상 학생 면접 답입니다.");
-  await expect(page.getByLabel("저장 상태")).toContainText("💾 답변이 변경된 질문(저장 반영) : 📝 Q1");
+  await expect(page.getByLabel("저장 상태")).toContainText("저장 반영 답변이 변경된 질문 : Q1");
+  await expect(page.locator("body"), "학생 링크 예상질문 화면에 그림 글자 없음").not.toContainText(/\p{Extended_Pictographic}/u);
   await page.getByRole("button", { name: "답변 저장하기" }).click();
   const d = dlg(page, "답변 저장하기");
-  await expect(d).toContainText("🔒 답변의 변경이 없는 질문(저장 미반영) : 📝 Q2");
+  await expect(d).toContainText("답변의 변경이 없는 질문(저장 미반영) : Q2");
   await d.getByRole("button", { name: "저장" }).click();
   await expect(page.getByText("작성하신 모든 답변 내용을 저장했습니다.")).toBeVisible();
   expect((await db`select answer from admission.interview_answers where track_id = ${S.t}`).map((r) => r.answer)).toEqual(["가상 학생 면접 답입니다."]);
@@ -351,6 +366,7 @@ test("입학요강·기출·사용안내: 목록(보기만) · 매뉴얼 문구"
   await nav(page, "사용안내").click();
   await expect(page.getByRole("heading", { name: "학생 시스템 이용 매뉴얼" })).toBeVisible();
   await expect(page.locator(".stu-guide")).toContainText("2. 면접 예상질문 직접 답변하기 (★중요)");
+  await expect(page.locator(".stu-guide"), "크롬 권장 글은 경고 띠에서 사용안내로 옮김(항목 170 A11)").toContainText("크롬(Chrome) 브라우저에서 쓰는 것이 가장 편합니다");
   await clean(page, "사용안내");
   await shot(page, "10_사용안내");
 });

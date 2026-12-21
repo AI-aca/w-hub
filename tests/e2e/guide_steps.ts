@@ -1282,7 +1282,7 @@ export const TASKS: Task[] = [
     "r-up-3": async (p) => {
       await point(p, dlg(p).getByRole("button", { name: ui("r-up-3", 0), exact: true }));
       await point(p, dlg(p).getByRole("button", { name: ui("r-up-3", 1), exact: true }));
-      await p.keyboard.press("Escape"); // 그림에서는 AI 를 부르지 않으려 창을 닫는다(실제로는 [올리고 진단하기]를 누르면 창이 저절로 닫힘)
+      await click(p, dlg(p).getByRole("button", { name: "닫기", exact: true }));
       await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD);
     },
     "r-up-4": async (p) => {
@@ -1390,10 +1390,17 @@ export const TASKS: Task[] = [
   } },
   { id: "i-q", prep: (p) => go(p, `/#/${WS}/essay`), steps: {
     "i-q-1": async (p) => {
+      // 작업공간 A 면접 왼쪽 두 줄 + 목록 위 학교 탭(항목 170). 한별은 과학고만 지원·자소서 기반 질문이 있음 → 자소서 기반 질문 · 과학고 탭
+      const tab = (n: string) => p.locator(".head .tabs").getByRole("tab", { name: n, exact: true });
       await click(p, top(p, ui("i-q-1", 0)));
       await expect(p.getByRole("heading", { name: ui("i-q-1", 1), exact: true })).toBeVisible(LOAD);
+      await point(p, side(p, ui("i-q-1", 1)));
+      await click(p, side(p, ui("i-q-1", 2)));
+      await expect(p.getByRole("heading", { name: ui("i-q-1", 2), exact: true })).toBeVisible(LOAD);
+      await point(p, tab(ui("i-q-1", 3)));
+      await click(p, tab(ui("i-q-1", 4)));
       await idle(p);
-      await click(p, chip(p, ui("i-q-1", 2)));
+      await click(p, chip(p, ui("i-q-1", 5)));
     },
     "i-q-2": async (p) => {
       await click(p, chip(p, "전체"));

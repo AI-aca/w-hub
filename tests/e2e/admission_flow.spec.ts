@@ -102,7 +102,7 @@ test("세 줄기: 생기부(등록 → 올리기 → 진단 결과표·점수 �
   await shot(page, "첫화면_생기부목록", [1440, 1024, 390]);
   done("홈 → 생기부 목록");
 
-  await press(page.getByRole("button", { name: "+ 학생 등록" }));
+  await press(page.locator(".head").getByRole("button", { name: "+ 학생 등록" }));
   const reg = page.getByRole("dialog", { name: "학생 등록" });
   await expect(reg).toBeVisible();
   await type(reg.getByLabel("1번째 줄 이름"), NAME);
@@ -132,16 +132,13 @@ test("세 줄기: 생기부(등록 → 올리기 → 진단 결과표·점수 �
     }
     return r.continue();
   });
-  // 줄의 [생기부 올리기] = 바로 PDF 고르기 → 고른 파일이 든 창(누름 수 줄이기 — docs/화면짜임/생기부_누름수.md). 파일 고르기 창에서 고르는 것은 누름에 넣지 않는다(전에도 [PDF 고르기] 한 번만 셈)
-  const [fc] = await Promise.all([page.waitForEvent("filechooser"), press(row(page).getByRole("button", { name: "생기부 올리기" }))]);
-  await fc.setFiles({ name: "가상.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 가상") });
+  await press(row(page).getByRole("button", { name: "생기부 올리기" }));
   const up = page.getByRole("dialog", { name: `${NAME} 생기부 올리기` });
-  await expect(up).toContainText("가상.pdf");
   await pick(up.getByLabel("반영 학기"), "C");
+  clicks++; await up.getByLabel("생기부 PDF").setInputFiles({ name: "가상.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 가상") });
   await shot(page, "생기부올리기_창");
   await press(up.getByRole("button", { name: "올리고 진단하기" }));
   await expect(up).toHaveCount(0, { timeout: 15_000 });
-  await press(page.locator(".qchips [data-chip=all]"));
   await expect(row(page).getByRole("link", { name: "결과표 보기" })).toBeVisible({ timeout: 15_000 });
   await expect(row(page)).toContainText(String(sc.currentTotal));
   await page.unrouteAll({ behavior: "ignoreErrors" });
@@ -196,13 +193,10 @@ test("세 줄기: 생기부(등록 → 올리기 → 진단 결과표·점수 �
 
   await press(top(page, "자소서"));
   await idle(page);
-  await press(row(page).getByRole("link", { name: "보기", exact: true }));
-  const ev = page.getByRole("dialog", { name: "자소서 보기" });
-  await expect(ev.locator(".bv-t")).toContainText(NAME);
-  await idle(page);
-  await shot(page, "자소서보기_창");
-  await press(ev.getByRole("button", { name: "닫기" }));
-  await press(row(page).getByRole("link", { name: "첨삭", exact: true }));
+  // 작성전 줄: [첨삭] · [자소서 보기] 칸은 '-'(볼 것 · 고칠 것이 없음, 총괄 msg_26c80c9147f9) — 선생님이 먼저 쓰는 길 = 줄을 누르면 편집창
+  await expect(row(page).locator('[data-act="essay-view"]')).toHaveCount(0);
+  await expect(row(page).locator('[data-act="essay-review"]')).toHaveCount(0);
+  await press(row(page).locator("td").first());
   await idle(page);
   await expect(page.locator(".head")).toContainText(NAME);
   await type(page.locator("textarea.ps-ta").first(), "가상 학생이 쓴 첫 문단입니다. 선생님이 첨삭 화면에서 고쳐 저장합니다.");
@@ -211,7 +205,18 @@ test("세 줄기: 생기부(등록 → 올리기 → 진단 결과표·점수 �
   await expect(page.locator(".head .savest"), "서버가 답한 뒤 머리 저장 표시").toHaveText("저장됨", { timeout: 15_000 });
   await expect(page.getByText("저장하지 않은 고친 글이 있습니다")).toHaveCount(0);
   await shot(page, "자소서_첨삭_저장");
-  done("자소서 보기 → 첨삭 → 저장");
+  done("자소서 첨삭 → 저장"); // 보기는 따로 한 일(목록 → 보기 → 닫기 — 항목 170 목록 판에서 [보기]가 글이 생긴 줄에만 있어 한 걸음에 다 하면 7번)
+  // 글이 생기면(작성중) 목록 끝 두 칸: [첨삭하기] 단추 · '보기' 링크(큰 창)
+  await press(top(page, "자소서"));
+  await idle(page);
+  await expect(row(page).locator('[data-act="essay-review"]')).toBeVisible();
+  await press(row(page).locator('[data-act="essay-view"]'));
+  const ev = page.getByRole("dialog", { name: "자소서 보기" });
+  await expect(ev.locator(".bv-t")).toContainText(NAME);
+  await idle(page);
+  await shot(page, "자소서보기_창");
+  await press(ev.getByRole("button", { name: "닫기" }));
+  done("자소서 보기(목록 → 큰 창)");
 
   // ── 지원·합격 ──
   await press(top(page, "지원·합격"));

@@ -1,10 +1,11 @@
 // 커트라인·1지망·학생 리포트·모의고사 성적표·엑셀 백업 (성적·주말반 권한). 계산 규칙은 lib/weekly_admit.ts, lib/weekly_report.ts(참고사이트와 같음, 문서 50).
 // 커트라인 = 학기 × 모의 회차 × 그룹, 1·2지망 = 수강 등록 줄, 리포트 총평 = 학기 × 학생 × 차수(고친 문안만 저장).
+import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { termOf } from "../../lib/scope.ts";
 import { fail, numIn, numMsg, numOpt, numVal, str, uuidIn } from "../../lib/util.ts";
-import { type Adm, GROUPS, grpOf, isSchool, recommend, SCHOOLS } from "../../lib/weekly_admit.ts";
+import { type Adm, GROUPS, isSchool, recommend, SCHOOL_NAMES, SCHOOLS, schoolOf } from "../../lib/weekly_admit.ts";
 import { windowsOf } from "../../lib/weekly_focus.ts";
 import { actionPlan, chartNote, fuSummary, hwLetter, mockTable, pctOf, strengths, summaryText, sumPct } from "../../lib/weekly_report.ts";
 import { mean } from "../../lib/weekly_eval.ts";
@@ -19,6 +20,14 @@ const hopeIn = (v: unknown, what: string): string => {
   if (s && !isSchool(s)) fail(`${what}: 목록에 있는 학교를 고르세요.`);
   return s;
 };
+
+/** 옛 실전특강 커트라인 표(class.cutlines — 회차 → 옛 4묶음 → 값). cutSave 응답에만 쓴다(셈은 읽지 않음) */
+async function oldCut(tx: Tx, termId: number) {
+  const cut: Record<number, Record<number, number | null>> = {};
+  for (const x of await tx`select round::int as round, grp::int as grp, value::float as value from class.cutlines where term_id = ${termId} order by round, grp`)
+    (cut[x.round as number] = cut[x.round as number] ?? {})[x.grp as number] = x.value as number | null;
+  return cut;
+}
 
 export default [
   /** 리포트(차수 k): 한 반 학생 모두의 리포트 자료. k 없으면 1차. 모의가 3회 미만이면 차수가 없다. */
@@ -51,7 +60,7 @@ export default [
         const part = rs.filter((x) => x.part).map((x) => x.round); // 이 기간의 '일부 과목' 회차(검수 M-2)
         const pm = (f: "comp" | "math" | "sci") => mean(rs.map((x) => x[f]).filter((v): v is number => v != null));
         const pc = (f: "comp" | "math" | "sci") => mean(rs.map((x) => st.round[x.round] && st.round[x.round][f]).filter((v): v is number => v != null));
-        const g1 = grpOf(r.hope1), h1: Adm | null = g1 != null ? r.adm[g1] : null, rec = recommend(r.adm);
+        const g1 = schoolOf(r.hope1), h1: Adm | null = g1 != null ? r.adm[g1] : null, rec = recommend(r.adm);
         const sw = strengths(r, st, d.subjects);
         const auto = summaryText(r, st, r.adm, k, d.subjects, r.hope1);
         const rounds: number[] = [];
@@ -71,7 +80,7 @@ export default [
           chartNote: chartNote(r, st, k, h1, r.hope1),
           good: sw.good.map((x) => x.t), bad: sw.bad.map((x) => x.t),
           mock: mockTable(r, a, b, W.partSubjects, W.statsOf, dateOf),
-          adm: r.adm, rec: rec ? { gname: rec.gname, pv: rec.pv } : null, hopeG: [grpOf(r.hope1), grpOf(r.hope2)],
+          adm: r.adm, rec: rec ? { gname: rec.gname, pv: rec.pv } : null, hopeG: [schoolOf(r.hope1), schoolOf(r.hope2)],
           bars: d.subjects.filter((s) => r.sub[s.id] != null).map((s) => ({ name: s.name, v: r.sub[s.id], avg: st.sub[s.id] ?? null })),
           habit: {
             att: r.agg.att, attAvg: st.att, hw: r.agg.hw, hwAvg: st.hw, hwL: hwLetter(r.agg.hw), act: r.agg.act, actAvg: st.act, test: r.agg.test, testAvg: st.test,
@@ -83,7 +92,7 @@ export default [
       }
       return {
         ok: true, wins: kwins, k, win: w, students: d.rows.map((r) => ({ student_id: r.student_id, name: r.name, has: reports.some((x) => x.student_id === r.student_id) })),
-        reports, cut: d.cut, groups: GROUPS, schools: SCHOOLS, mockCount: W.rounds.length,
+        reports, cut: d.cut, groups: SCHOOL_NAMES, schools: SCHOOLS, mockCount: W.rounds.length,
       };
     },
   }),
@@ -120,7 +129,8 @@ export default [
     },
   }),
 
-  /** 커트라인 한 칸 저장(관리 권한). 빈 값이면 비운다(그 회차 줄은 남음 — 원본과 같음). 0~200 밖은 거절. 회차 = 이 학기 시험 회차 번호(class.eval_rounds.no). */
+  /** (옛 입력 — 셈은 이 표를 읽지 않는다: 커트라인 = 모의고사 쪽 assess.cutoffs, 총괄 결정 12-19. 지우지 않고 두며 응답 cut 도 옛 표 그대로)
+   *  커트라인 한 칸 저장(관리 권한). 빈 값이면 비운다(그 회차 줄은 남음 — 원본과 같음). 0~200 밖은 거절. 회차 = 이 학기 시험 회차 번호(학기에 이은 모의고사 class.term_mocks.no). */
   defineAction({
     name: "cutSave", who: { area: "scores_weekly", need: "admin" },
     run: async ({ tx, ws, body, me }) => {
@@ -128,7 +138,7 @@ export default [
       const round = numIn(body.round, "회차"), grp = numIn(body.grp, "커트라인 그룹", 0);
       // 회차 = 이 학기 시험 회차 번호. 시험 표에 번호가 고정이라(시간표를 바꿔도 밀리지 않음) 예전의 week_from 확인은 필요 없다(보내도 무시).
       //   회차 줄을 함께 잠가(for share) 저장 도중 회차가 지워지지 않게 한다
-      if (!Number.isInteger(round) || !(await tx`select 1 from class.eval_rounds where term_id = ${t.id} and no = ${round} for share`).length) fail(`이 학기의 ${EV} 회차가 아닙니다.`);
+      if (!Number.isInteger(round) || !(await tx`select 1 from class.term_mocks where term_id = ${t.id} and no = ${round} for share`).length) fail(`이 학기의 ${EV} 회차가 아닙니다.`);
       if (!Number.isInteger(grp) || grp < 0 || grp >= GROUPS.length) fail("커트라인 그룹이 올바르지 않습니다.");
       const v = body.value == null || body.value === "" ? null : numVal(body.value, "커트라인은 0~200점 사이로 입력하세요.");
       if (v != null && (!Number.isFinite(v) || v < 0 || v > 200)) fail("커트라인은 0~200점 사이로 입력하세요.");
@@ -138,14 +148,14 @@ export default [
       const [had] = await tx`select value::float as v from class.cutlines where term_id = ${t.id} and round = ${round} and grp = ${grp}`;
       const cur = (had?.v as number | undefined) ?? null;
       if ("from" in body) {
-        if (had && same(cur, val)) return { ok: true, cut: await cutOf(tx, t.id), value: cur };
-        if (!same(cur, body.from)) return { ok: true, conflict: true, value: cur, cut: await cutOf(tx, t.id) };
+        if (had && same(cur, val)) return { ok: true, cut: await oldCut(tx, t.id), value: cur };
+        if (!same(cur, body.from)) return { ok: true, conflict: true, value: cur, cut: await oldCut(tx, t.id) };
       }
       await tx`insert into class.cutlines (term_id, round, grp, value, updated_by) values (${t.id}, ${round}, ${grp}, ${val}, ${me.email})
                on conflict (term_id, round, grp) do update set value = excluded.value, updated_by = excluded.updated_by, updated_at = now()`;
       await log(tx, me.email, "커트라인 저장", { term: t.id, round, grp, value: val }, ws, "scores_weekly");
       if (!had || !same(cur, val)) await logChanges(tx, ws, me.email, [{ course_id: t.course_id, term_id: t.id, target: "cut", kind: "edit", field: `g${grp}`, ref_id: round, before: cur, after: val, label: `${round}회` }]);
-      return { ok: true, cut: await cutOf(tx, t.id), ...("from" in body ? { value: val } : {}) };
+      return { ok: true, cut: await oldCut(tx, t.id), ...("from" in body ? { value: val } : {}) };
     },
   }),
 
@@ -209,7 +219,7 @@ export default [
         };
       }).sort((a, b) => (b.conv ?? -1) - (a.conv ?? -1));
       return {
-        ok: true, convMax: { m: 200 * W.cw.m / (W.cw.m + W.cw.s), s: 200 * W.cw.s / (W.cw.m + W.cw.s) }, rounds: W.rounds, round, rank_basis: R.rank_basis,
+        ok: true, convMax: W.convMax(R.round), rounds: W.rounds, round, rank_basis: R.rank_basis,
         subjects: cols, max: S.max, mx: S.mx, sx: S.sx, cnt: S.cnt, rows, mixed: S.mixed, groups: [], waiting,
         avg: { sub: Object.fromEntries(cols.map((s) => [s.id, S.sub[s.id].avg])), ms: S.ms.avg, ss: S.ss.avg, tot: S.tot.avg, cm: S.cm.avg, cs: S.cs.avg, conv: S.conv.avg },
       };
@@ -262,7 +272,7 @@ export default [
         { name: EV, rows: [["회차", "날짜", "반", "학생", ...W.partSubjects.map((s) => s.name), "수학", "과학", "총점", "환산 수학", "환산 과학", "환산 총점", "빼기"], ...mockRows] },
         { name: "사후관리", rows: [["날짜", "반", "학생", "과목", "유형", "교사", "내용"],
           ...follows.map((f) => [f.on_date, who.get(f.student_id as string)?.class_name ?? "", who.get(f.student_id as string)?.name ?? f.student_id, f.subject_id == null ? "담임" : subj.get(f.subject_id as number) ?? "", f.kind, f.staff_name, f.body])] },
-        { name: "커트라인", rows: [["회차", ...GROUPS], ...W.rounds.map((x) => [`${x.round}회`, ...GROUPS.map((_, gi) => cut[x.round]?.[gi] ?? "")])] },
+        { name: "커트라인", rows: [["회차", ...SCHOOL_NAMES], ...W.rounds.map((x) => [`${x.round}회`, ...SCHOOL_NAMES.map((_, gi) => cut[x.round]?.[gi] ?? "")])] },
         { name: `${EV} 만점`, rows: [["회차", "날짜", ...W.partSubjects.map((s) => s.name)], ...W.rounds.map((x) => [`${x.round}회`, x.date, ...W.partSubjects.map((s) => W.max(x.round)[s.id] ?? "")])] },
       ];
       await log(tx, me.email, "엑셀 백업", { term: t.id, sheets: sheets.map((s) => `${s.name}:${s.rows.length - 1}`) }, ws, "scores_weekly");

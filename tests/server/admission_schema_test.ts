@@ -34,6 +34,9 @@ const TABLES: Record<string, string[]> = {
   // 0025(항목 116 (나)): basis = 생기부 기반 예상질문의 기준('' 과학고용·하나뿐인 묶음 / 'gifted' 영재학교용) — 묶음·답·답 첨삭 모두
   "admission.interviews": ["id", "track_id", "kind", "questions_json", "base_version", "model", "created_by", "created_at", "basis"],
   "admission.interview_answers": ["id", "track_id", "kind", "question_title", "answer", "updated_at", "basis"],
+  // 0042(항목 170): 다시 만들기 · 초기화로 바뀌기 전 예상질문 묶음 한 벌(남기는 기록 — 서버 역할은 읽기 · 넣기만)
+  "admission.interview_history": ["id", "track_id", "kind", "basis", "questions_json", "base_version", "model", "created_by", "created_at", "answered", "why",
+    "replaced_by", "replaced_at"],
   // 6-14(0022): 예상질문 학생 답 첨삭(색·메모). 자소서 첨삭 표와 따로(질문 제목 열쇠가 40자를 넘고 종류 칸이 있어야 함)
   "admission.interview_annotations": ["id", "workspace_id", "track_id", "kind", "question_title", "quote", "occurrence", "color", "memo", "ver", "created_by", "updated_by",
     "created_at", "updated_at", "legacy_key", "basis"],
@@ -47,7 +50,7 @@ const TABLES: Record<string, string[]> = {
   "admission.common_interview_questions": ["id", "workspace_id", "school_year", "school_name", "sort_order", "question", "created_by", "created_at", "legacy_key"],
   "admission.common_interview_flags": ["id", "workspace_id", "school_year", "school_name", "exclude_common", "ver", "updated_by", "updated_at"],
   "admission.mock_interview_days": ["id", "workspace_id", "school_year", "day_date", "category", "start_time", "end_time", "slot_minutes", "breaks", "interviewers", "ver",
-    "created_by", "updated_by", "created_at", "updated_at", "legacy_key"],
+    "created_by", "updated_by", "created_at", "updated_at", "legacy_key", "kind"], // kind = 0041(영재학교·과학고 탭, 항목 170)
   "admission.mock_interview_slots": ["id", "workspace_id", "day_id", "slot_time", "interviewer", "student_id", "round", "ver", "created_by", "updated_by", "created_at",
     "updated_at", "legacy_key"],
   "admission.mock_interview_schools": ["id", "workspace_id", "school_year", "school_name", "actual_date", "ver", "updated_by", "updated_at"],
@@ -105,6 +108,7 @@ Deno.test({ name: "이미 있는 것에 잇기: 외래 키(생기부는 학생, 
     "admission.interview_annotations.track_id → people.student_tracks (RESTRICT)",
     "admission.interview_annotations.workspace_id → core.workspaces (NO ACTION)",
     "admission.interview_answers.track_id → people.student_tracks (RESTRICT)",
+    "admission.interview_history.track_id → people.student_tracks (RESTRICT)", // 0042
     "admission.interviews.track_id → people.student_tracks (RESTRICT)",
     "admission.materials.workspace_id → core.workspaces (NO ACTION)",
     "admission.mock_interview_days.workspace_id → core.workspaces (NO ACTION)",
@@ -132,8 +136,13 @@ Deno.test({ name: "권한: 모든 새 표 RLS 켜짐·정책 whub_app_all 하나
                         (select array_agg(policyname::text || ':' || array_to_string(roles, ',')) from pg_policies p where p.schemaname = n.nspname and p.tablename = c.relname) as pol
                       from pg_class c join pg_namespace n on n.oid = c.relnamespace
                       where c.relkind = 'r' and n.nspname in ('admission', 'ai') order by 1`;
-  eq(t.length, 25); // 0015~0022 의 18 + 0023 외고 7
-  for (const r of t) eq([r.t, r.rls, r.anon, r.auth, r.app, r.pol], [r.t, true, false, false, true, ["whub_app_all:whub_app"]]);
+  eq(t.length, 26); // 0015~0022 의 18 + 0023 외고 7 + 0042 지난 예상질문 1
+  // 0042 지난 예상질문(interview_history)은 남기는 기록이라 whub_app 에 읽기 · 넣기만(고치기 · 지우기 없음) — 아래에서 따로 본다
+  const LOG = "admission.interview_history";
+  for (const r of t) eq([r.t, r.rls, r.anon, r.auth, r.app, r.pol], [r.t, true, false, false, r.t !== LOG, ["whub_app_all:whub_app"]]);
+  const [lg] = await sql`select has_table_privilege('whub_app', ${LOG}::regclass, 'select') as sel, has_table_privilege('whub_app', ${LOG}::regclass, 'insert') as ins,
+                               has_table_privilege('whub_app', ${LOG}::regclass, 'update') as upd, has_table_privilege('whub_app', ${LOG}::regclass, 'delete') as del`;
+  eq([lg.sel, lg.ins, lg.upd, lg.del], [true, true, false, false], "지난 예상질문: whub_app 읽기 · 넣기만");
   const sch = await sql`select s, has_schema_privilege('anon', s, 'usage') as anon, has_schema_privilege('authenticated', s, 'usage') as auth,
                                has_schema_privilege('whub_app', s, 'usage') as app from unnest(array['admission', 'ai']) s`;
   for (const r of sch) eq([r.s, r.anon, r.auth, r.app], [r.s, false, false, true]);
@@ -356,6 +365,7 @@ const TRACK_CHILD: Record<string, string> = {
   interview_answers: "(track_id, kind, question_title, answer) values ($1, 'ps', '가상 질문', '가')",
   interview_annotations: "(workspace_id, track_id, kind, question_title, quote, color) values ('weiz', $1, 'ps', '가상 질문', '가', 'red')", // 0022
   assignment_answers: "(track_id, label, answer) values ($1, '과제1', '가상 답')", // 0023
+  interview_history: "(track_id, kind, created_at, why) values ($1, 'ps', now(), 'redo')", // 0042
 };
 const STUDENT_CHILD: Record<string, string> = {
   record_files: "(student_id, stage, parsed_text) values ($1, 'ALL', '가상 변환 글')",

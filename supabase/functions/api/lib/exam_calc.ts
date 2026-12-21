@@ -1,6 +1,6 @@
-// 실전특강 시험(모의고사) 회차 계산(순수 함수, DB 없음). 기준 = 원장님 기록표(화면 짜임 '실전특강' 7절, 총괄 결정 D4·D5·D6·D8·D11).
-// 시험 한 회 = 칸 여럿(수학 총점 한 칸 · 물리·화학·생명·지구 …). 학생마다:
-//   수학 합 / 수학 만점 × 120 + 과학 합 / 과학 만점 × 80 = 환산(200점, 비율은 평가 설정 수학:과학 — 기본 60:40 → 120·80).
+// 실전특강 시험(= 모의고사, 점수는 모의고사 영역) 회차 계산(순수 함수, DB 없음). 기준 = 원장님 기록표(화면 짜임 '실전특강' 7절, 총괄 결정 D4·D5·D6·D8·D11).
+// 시험 한 회 = 칸 여럿(모의고사 과목 칸: 대수·기하·조합 · 물리·화학·생명과학·지구과학 …, lib/class_mock.ts mockParts). 학생마다:
+//   수학 합 / 수학 만점 × A + 과학 합 / 과학 만점 × B = 환산. A·B = 만점 × 모의고사 환산 비율(config.conv 수학 1.2 · 과학 2/3 → 120 · 80, 기록표와 같은 꼴).
 //   수학 칸에 점수가 하나도 없거나(빈칸·미응시) 어느 칸이든 '빼기'면 그 회는 '안 본 회'(환산·석차 없음). 과학 칸이 비면 과학 0점(기록표 N(빈칸)=0).
 //   그 회에 과학 칸이 아예 없으면 수학 백분율 × 2, 수학 칸이 없으면 과학 백분율 × 2(기록표에 없는 경우 — 일부러 정함).
 // 석차 = 같은 점수 같은 석차(1,1,3). 기준 인원 = rank_basis 'course'(특강 수강생만) · 'all'(점수가 있는 응시자 전체).
@@ -23,13 +23,14 @@ const mean = (a: number[]): number | null => a.length ? a.reduce((x, y) => x + y
 /** 같은 점수 같은 석차: 1 + 나보다 높은 점수 수 */
 export const rankIn = (vals: number[], v: number): number => 1 + vals.filter((x) => x > v).length;
 
-/** 한 회차 계산. basis: 석차 기준 인원(null = 점수가 있는 응시자 전체). cw: 평가 설정 수학·과학 비율 */
-export function examStats(parts: EPart[], scores: EScore[], cw: { m: number; s: number }, basis: Set<string> | null): ExamS {
+/** 한 회차 계산. basis: 석차 기준 인원(null = 점수가 있는 응시자 전체). conv: 모의고사 환산 비율(수학 km · 과학 ks) */
+export function examStats(parts: EPart[], scores: EScore[], conv: { km: number; ks: number }, basis: Set<string> | null): ExamS {
   const P = [...parts].sort((a, b) => a.sort - b.sort || a.id - b.id);
   const byId = new Map(P.map((p) => [p.id, p]));
   const math = P.filter((p) => p.category === "수학"), sci = P.filter((p) => p.category === "과학");
   const mxAll = math.length ? math.reduce((a, p) => a + p.max, 0) : null, sxAll = sci.length ? sci.reduce((a, p) => a + p.max, 0) : null;
-  const A = 200 * cw.m / (cw.m + cw.s), B = 200 * cw.s / (cw.m + cw.s);
+  const R9 = (x: number) => Math.round(x * 1e9) / 1e9; // 100 × 1.2 · 120 × 2/3 을 120 · 80 으로(소수 끝 자리 흔들림 없이 기록표와 같은 수)
+  const A = R9((mxAll ?? 0) * conv.km), B = R9((sxAll ?? 0) * conv.ks);
   const raw = new Map<string, Map<number, EScore>>();
   for (const x of scores) {
     if (!byId.has(x.part_id)) continue;
@@ -76,10 +77,13 @@ export function examStats(parts: EPart[], scores: EScore[], cw: { m: number; s: 
 }
 
 /** 시험 한 회의 학생 값(평가 계산 evaluate 의 추이 한 칸). skip = '빼기' 회 */
-export interface ExamOf { math: number | null; sci: number | null; comp: number; part?: string[] | null }
+/** areas = 그 회 과목 칸 이름 → 만점 대비 100점(점수가 있는 칸만) — 과정 설정 '모의 몫 = 과목마다'(mock_mode subject)가 쓴다 */
+export interface ExamOf { math: number | null; sci: number | null; comp: number; part?: string[] | null; areas?: Record<string, number> }
 export function examOf(S: ExamS, sid: string, nameOf: (key: number) => string): ExamOf | "skip" | null {
   if (S.skip.has(sid)) return "skip";
   const o = S.by[sid];
   if (!o || o.conv == null) return null;
-  return { math: o.pm ?? null, sci: o.ps ?? null, comp: o.conv, part: o.miss ? o.miss.map(nameOf) : null };
+  const areas: Record<string, number> = {};
+  for (const [k, mx] of Object.entries(S.max)) { const v = o[Number(k)]; if (v != null && mx) areas[nameOf(Number(k))] = v / mx * 100; }
+  return { math: o.pm ?? null, sci: o.ps ?? null, comp: o.conv, part: o.miss ? o.miss.map(nameOf) : null, areas };
 }

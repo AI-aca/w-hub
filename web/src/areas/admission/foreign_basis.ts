@@ -27,6 +27,7 @@ import { SEMS } from "./fowords";
 import { foRecordCard } from "./foreign_record";
 import { admCrumb } from "./crumb";
 import { hideBtn } from "./diaghidden";
+import { noPic } from "./nopic";
 
 interface Card { key: string; range: string; title: string; quote: string[]; max?: number; desc?: string; score?: number }
 interface Hist { id: number; total: number; tb_string: string; alert: boolean; missing_terms?: boolean; created_at: string; by_name: string; text: string; ai?: boolean }
@@ -37,6 +38,8 @@ interface Resp { list: Hist[]; admin?: boolean; basis: null | { id: number; crea
 /** 다시 보내기 열쇠(항목 128, shared/core/resend) */
 const KEYS = sendKeys();
 const SUBJ = [["englishGrades", "영어"], ["koreanGrades", "국어"], ["socialGrades", "사회"]] as const;
+/** 학기 칸 이름: 점수 근거 카드와 같은 글('2-1' → '2학년 1학기') */
+const semKo = (s: string) => `${s[0]}학년 ${s[2]}학기`;
 const ATT = [["unexcusedAbsences", "미인정 결석"], ["unexcusedLates", "미인정 지각"], ["unexcusedEarlyLeaves", "미인정 조퇴"], ["unexcusedResults", "미인정 결과"]] as const;
 const B = {
   /** 보는 학생 · 고른 채점 · 요청 번호(늦게 온 앞 학생 응답은 버림 — 검수 Es150, 예전에는 앞 학생 자료가 새 학생 화면을 덮을 수 있었음) */
@@ -102,13 +105,11 @@ export function foPart(app: App, id: string): StuPart {
     actions: hideBtn(app, id), // 보조 단추: 생기부 목록에서만 숨기기 ↔ 다시 보이기(B 도 생기부 목록·홈이 숨긴 줄을 뺌 — PR #195 검수 10)
     primary: admin ? html`<button class="btn pri" ?disabled=${B.busy || !B.form} @click=${() => save(app, id)}>${B.busy ? "저장 중…" : "점수 저장"}</button>` : undefined,
     body: html`
-    <div class="callout al-in" role="note"><span>160점 = <b>3학년 1학기까지</b> 영어 4학기 성취도 − 출결 감점. 빈 학기 채우기·동점자 순서는 사용 안내에 있습니다.</span></div>
     ${B.err ? html`<div class="card"><div class="empty" role="alert">${B.err}<div style="margin-top:12px"><button class="btn pri" @click=${() => { B.err = ""; void load(app, id, B.pick); app.redraw(); }}>다시 시도</button></div></div></div>`
       : !B.data ? html`<div class="loading" role="status" aria-live="polite">${label(s)} · 생기부 진단 불러오는 중…</div>` : html`
       <div class="card" style="margin-bottom:12px" aria-label="지금 점수"><div class="cb">
-        <h2 style="margin:0;font-size:var(--fs-l)">${cur ? html`생기부 점수 <b>${B.data.list.find((x) => x.id === cur.id)?.text ?? cur.total}</b>` : "아직 점수 기록이 없습니다"}</h2>
-        <div class="note" style="margin-top:4px">${cur ? html`${dt(ymdhm(cur.created_at))} 기록 · 괄호 안은 동점자 순서 앞 4칸(3학년 2학기 국어·사회, 3학년 1학기 국어·사회), 기록이 없으면 '미정'`
-          : admin ? "아래 점수 넣기에 성적을 넣고 [점수 저장]을 누르세요." : "관리 권한이 있는 선생님이 점수를 넣거나 진단하면 여기에 점수 근거가 나옵니다."}</div></div></div>
+        <h2 style="margin:0;font-size:var(--fs-l)">${cur ? html`생기부 점수 <b>${noPic(B.data.list.find((x) => x.id === cur.id)?.text ?? String(cur.total))}</b>${B.data.list.find((x) => x.id === cur.id)?.alert ? html` ${ALERT}` : nothing}` : "아직 점수 기록이 없습니다"}
+          <span class="note" style="font-weight:400"> · 160점 만점 · 3학년 1학기까지${cur ? html` · ${dt(ymdhm(cur.created_at))} 기록` : nothing}</span></h2></div></div>
       ${cur?.missing_terms ? missingNote() : nothing}
       ${foRecordCard(app, id)}
       ${cur ? cardsView(cur.cards, B.data.admin === true) : nothing}
@@ -123,10 +124,24 @@ export function foPart(app: App, id: string): StuPart {
 function cardsView(cards: Card[], admin: boolean): TemplateResult {
   return html`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:12px;margin-bottom:12px" aria-label="점수 근거 카드">
     ${cards.map((c) => html`<div class="card fo-card" data-card=${c.key}><div class="cb">
-      <div class="note">${c.range}</div><h3 style="font-size:var(--fs-l);margin:4px 0 6px">${c.title}</h3>
+      <div class="note">${noPic(c.range)}</div><h3 style="font-size:var(--fs-l);margin:4px 0 6px">${cardTitle(c.title)}</h3>
       ${admin && c.desc !== undefined ? html`<div class="note" style="margin-bottom:6px">${c.desc}</div>
         ${c.max ? html`<div><b>${c.score}</b> / ${c.max}점</div>` : c.score ? html`<div><b style="color:var(--bad)">${c.score}점</b></div>` : nothing}` : nothing}
-      <ul style="margin:6px 0 0;padding-left:18px;line-height:1.7">${c.quote.map((q) => html`<li>${q}</li>`)}</ul></div></div>`)}</div>`;
+      <ul style="margin:6px 0 0;padding-left:18px;line-height:1.7">${c.quote.map(quoteLine)}</ul></div></div>`)}</div>`;
+}
+
+/** 점수 글자 끝 경광등(원본 🚨) 대신 — 생기부 목록 '주의' 칩과 같은 말·같은 풀이 */
+const ALERT = html`<span class="chip bad" title="영어 B 이하 또는 국어·사회 B 이하">주의</span>`;
+/** 카드 제목: 그림 글자를 떼고, '[컷오프 위험]' 은 칩으로 */
+function cardTitle(t: string): TemplateResult {
+  const p = noPic(t), risk = p.includes("[컷오프 위험]");
+  return html`${risk ? p.replace("[컷오프 위험]", "").trim() : p}${risk ? html` <span class="chip bad">컷오프 위험</span>` : nothing}`;
+}
+/** 근거 한 줄: 🚨(컷오프 감점 요인) → 칩, ⚠️(학폭 기록) → 칩, ✅ 는 뗌 */
+function quoteLine(q: string): TemplateResult {
+  if (q.includes("🚨")) return html`<li>${noPic(q).replace("(컷오프 감점 요인)", "").trim()} <span class="chip bad">컷오프 감점 요인</span></li>`;
+  if (q.startsWith("⚠️")) return html`<li><span class="chip bad">주의</span> ${noPic(q)}</li>`;
+  return html`<li>${noPic(q)}</li>`;
 }
 
 /** 성적 누락 안내(원본 보고서 머리 '[주의] 생기부에 성적이 누락된 학기가 감지되어…'): AI 채점이 2-1·2-2·3-1 중 성적을 못 찾은 학기가 있을 때(열람 이상) */
@@ -138,29 +153,29 @@ function missingNote(): TemplateResult {
 
 /** 종합 총평 읽기 칸(열람 이상). 글자로만 넣는다(HTML 로 풀지 않음) · 줄바꿈 그대로 · 긴 낱말도 칸 안에서 꺾음 */
 function reportCard(text: string): TemplateResult {
-  return html`<div class="card" style="margin-bottom:12px" aria-label="종합 총평"><div class="ch"><h3>종합 총평</h3><span class="note">점수를 넣을 때 남긴 사정관 총평입니다(AI 진단이면 AI 가 씀). 점수에는 들어가지 않습니다.</span></div>
+  return html`<div class="card" style="margin-bottom:12px" aria-label="종합 총평"><div class="ch"><h3>종합 총평</h3></div>
     <div class="cb"><div style="white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;font-size:var(--fs-m)">${text}</div></div></div>`;
 }
 
 function histCard(app: App, id: string): TemplateResult {
   const list = B.data!.list, on = B.data!.basis?.id;
   if (!list.length) return html`${nothing}`;
-  return html`<div class="card" style="margin-bottom:12px" aria-label="점수 이력"><div class="ch"><h3>점수 이력</h3><span class="note">줄을 누르면 그 때의 점수 근거를 봅니다.</span></div>
-    <div class="tbox"><table class="t"><thead><tr><th>일시</th><th>점수</th><th>넣은 사람</th></tr></thead><tbody>
-      ${list.map((h) => html`<tr class="click ${h.id === on ? "on" : ""}" aria-selected=${h.id === on} @click=${() => load(app, id, h.id)}>
-        <td>${dtcell(h.created_at)}</td><td><b style=${h.alert ? "color:var(--bad)" : ""}><span style="white-space:nowrap">${h.text}</span></b></td><td>${h.by_name || html`<span class="note">이름 없음</span>`}${h.ai ? html` <span class="chip info">AI 진단</span>` : nothing}${h.missing_terms ? html` <span class="chip warn">빠진 학기 있음</span>` : nothing}</td></tr>`)}
+  return html`<div class="card" style="margin-bottom:12px" aria-label="점수 이력"><div class="ch"><h3>점수 이력</h3></div>
+    <div class="tbox rec-t"><table class="t"><thead><tr><th>일시</th><th>점수</th><th>넣은 사람</th></tr></thead><tbody>
+      ${list.map((h) => html`<tr class=${h.id === on ? "on" : ""}>
+        <td><button class="lnk" data-act="fo-hist" aria-pressed=${h.id === on ? "true" : "false"} aria-label=${`${ymdhm(h.created_at)} 점수 근거 보기`} @click=${() => load(app, id, h.id)}>${dtcell(h.created_at)}</button></td><td><b style=${h.alert ? "color:var(--bad)" : ""}><span style="white-space:nowrap">${noPic(h.text)}</span></b>${h.alert ? html` ${ALERT}` : nothing}</td><td>${h.by_name || html`<span class="note">이름 없음</span>`}${h.ai ? html` <span class="chip info">AI 진단</span>` : nothing}${h.missing_terms ? html` <span class="chip warn">빠진 학기 있음</span>` : nothing}</td></tr>`)}
     </tbody></table></div></div>`;
 }
 
 function formCard(app: App, id: string): TemplateResult {
   const f = B.form!, touch = () => { B.dirty = true; };
-  const gsel = (k: string, sem: string, ko: string) => html`<select class="sel" style="width:76px" aria-label=${`${ko} ${sem}`} .value=${live(f.g[k][sem] ?? "")}
+  const gsel = (k: string, sem: string, ko: string) => html`<select class="sel" style="width:76px" aria-label=${`${ko} ${semKo(sem)}`} .value=${live(f.g[k][sem] ?? "")}
     @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; if (v) f.g[k][sem] = v; else delete f.g[k][sem]; touch(); }}>
-    ${["", "A", "B", "C", "D", "E"].map((v) => html`<option value=${v} ?selected=${(f.g[k][sem] ?? "") === v}>${v || "없음"}</option>`)}</select>`;
-  return html`<div class="card" aria-label="점수 넣기"><div class="ch"><h3>점수 넣기</h3><span class="note">관리 권한만 보입니다. 저장하면 서버가 점수를 다시 계산해 새 이력으로 남깁니다.</span></div><div class="cb">
+    ${["", "A", "B", "C", "D", "E"].map((v) => html`<option value=${v} ?selected=${(f.g[k][sem] ?? "") === v}>${v || "미정"}</option>`)}</select>`;
+  return html`<div class="card" aria-label="점수 넣기"><div class="ch"><h3>점수 넣기</h3></div><div class="cb">
     ${B.fresh ? html`<div class="callout al-in" role="status" style="margin-bottom:10px"><span>새 AI 진단 결과가 있습니다. 칸에는 고치던 값이 그대로 있습니다. [불러오기]를 누르면 고치던 값 대신 새 결과로 바뀝니다.</span>
       <button class="btn sm" @click=${() => { B.form = null; void load(app, id); }}>불러오기</button></div>` : nothing}
-    <div class="tbox"><table class="t"><thead><tr><th>과목</th>${SEMS.map((s) => html`<th>${s}</th>`)}</tr></thead><tbody>
+    <div class="tbox fo-gradebox"><table class="t fo-grade"><thead><tr><th>과목</th>${SEMS.map((s) => html`<th>${semKo(s)}</th>`)}</tr></thead><tbody>
       ${SUBJ.map(([k, ko]) => html`<tr><td>${ko}</td>${SEMS.map((s) => html`<td>${gsel(k, s, ko)}</td>`)}</tr>`)}
     </tbody></table></div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:8px;margin-top:10px">
@@ -168,8 +183,8 @@ function formCard(app: App, id: string): TemplateResult {
         @input=${(e: Event) => { f.att[k] = (e.target as HTMLInputElement).value; touch(); }}></label>`)}</div>
     <label class="fld" style="margin-top:10px"><span>학폭 등 특기사항(점수에는 넣지 않음, 없으면 비움)</span>
       <textarea ${grow()} class="adm-ta" aria-label="학폭 등 특기사항" maxlength="2000" .value=${live(f.sv)} @input=${(e: Event) => { f.sv = (e.target as HTMLTextAreaElement).value; touch(); }}></textarea></label>
-    <label class="fld" style="margin-top:10px"><span>종합 총평(선택 · 열람 이상 모두 읽음, AI 진단이면 AI 가 쓴 총평)</span>
-      <textarea ${grow()} class="adm-ta" aria-label="점수 메모" maxlength="20000" .value=${live(f.report)} @input=${(e: Event) => { f.report = (e.target as HTMLTextAreaElement).value; touch(); }}></textarea></label>
+    <label class="fld" style="margin-top:10px"><span>종합 총평(선택)</span><div class="note">열람 권한 이상 모두 읽습니다. AI 진단이면 AI 가 쓴 총평입니다.</div>
+      <textarea ${grow()} class="adm-ta adm-ta4" aria-label="종합 총평" maxlength="20000" .value=${live(f.report)} @input=${(e: Event) => { f.report = (e.target as HTMLTextAreaElement).value; touch(); }}></textarea></label>
   </div></div>`;
 }
 
@@ -192,8 +207,8 @@ async function save(app: App, id: string): Promise<void> {
     const b = { student_id: id, basis, report: f.report };
     const r = await api<{ text: string }>("admForeignSave", { ...b, client_key: KEYS.of(b) }); // 다시 보내기 열쇠(항목 128): 응답을 못 받아 다시 저장해도 이력이 한 줄 더 생기지 않는다
     KEYS.done(b);
-    if (gone()) { toast(`앞 학생의 점수를 저장했습니다: ${r.text}`, "ok"); if (L.data) void loadList(app); return; }
-    B.st = "saved"; B.msg = `점수를 저장했습니다: ${r.text}`; toast(`점수를 저장했습니다: ${r.text}`, "ok");
+    if (gone()) { toast(`앞 학생의 점수를 저장했습니다: ${noPic(r.text)}`, "ok"); if (L.data) void loadList(app); return; }
+    B.st = "saved"; B.msg = `점수를 저장했습니다: ${noPic(r.text)}`; toast(`점수를 저장했습니다: ${noPic(r.text)}`, "ok");
     if (L.data) void loadList(app);
     B.dirty = false; B.fresh = false; // 칸의 값 = 방금 저장한 값
     await load(app, id);

@@ -41,7 +41,7 @@ test("작업공간 A: 입시 넷이 한 상자 · 차례 · 누르면 그 메뉴
   const box = await grp.evaluate((e) => { const s = getComputedStyle(e); return [s.backgroundColor !== "rgba(0, 0, 0, 0)", s.borderTopWidth]; });
   expect(box).toEqual([true, "1px"]);
   await expect(grp.getByRole("link", { name: "생기부" })).toHaveAttribute("aria-current", "page");
-  for (const [name, key, h1] of [["자소서", "essay", "자소서"], ["면접", "interview", "예상질문·답변"], ["지원·합격", "apply", "합격·링크"], ["생기부", "record", "생기부 진단"]]) {
+  for (const [name, key, h1] of [["자소서", "essay", "과학고 자소서"], ["면접", "interview", "생기부 기반 질문"], ["지원·합격", "apply", "합격·링크"], ["생기부", "record", "생기부 진단"]]) {
     await grp.getByRole("link", { name, exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`#/weiz/${key}(\\?.*)?$`));
     await idle(page);

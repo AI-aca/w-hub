@@ -92,7 +92,7 @@ test("5. 일괄 업로드 → 서버 이름 확인(맞음·확인 필요) → [�
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
   const dc = page.getByLabel("올린 생기부 진단");
   await expect(dc.locator("tbody tr")).toHaveCount(2);
-  await dc.getByRole("button", { name: "전체 선택" }).click();
+  await dc.getByRole("checkbox", { name: "모두 고르기" }).check();
   await dc.getByRole("button", { name: "선택한 2명 진단" }).click();
   await dlg(page, "일괄 진단").getByRole("button", { name: "확인" }).click();
   const fin = dlg(page, "진단 끝");

@@ -57,13 +57,13 @@ export const slotLabel = (s: Record<string, unknown> | null) => (s ? `${WD[Numbe
 export type SetupKind = "course" | "term" | "subject" | "class";
 export const SETUP_FIELDS: Record<SetupKind, string[]> = {
   course: ["name", "sort", "active"], term: ["name", "starts_on", "ends_on", "sort"],
-  subject: ["name", "category", "emoji", "sort", "active"], class: ["name", "short", "sort", "active", "homeroom_staff_id"],
+  subject: ["name", "category", "emoji", "sort", "active"], class: ["name", "short", "sort", "active", "homeroom_staff_id", "cap", "rank_grp"],
 };
 export async function setupRow(tx: Tx, kind: SetupKind, id: number): Promise<Record<string, unknown> | null> {
   const [r] = kind === "course" ? await tx`select id::int as id, name, sort, active from class.courses where id = ${id}`
     : kind === "term" ? await tx`select id::int as id, course_id::int as course_id, name, starts_on::text as starts_on, ends_on::text as ends_on, sort from class.terms where id = ${id}`
     : kind === "subject" ? await tx`select id::int as id, course_id::int as course_id, name, category, emoji, sort, active from class.subjects where id = ${id}`
-    : await tx`select id::int as id, course_id::int as course_id, name, short, sort, active, homeroom_staff_id from class.classes where id = ${id}`;
+    : await tx`select id::int as id, course_id::int as course_id, name, short, sort, active, homeroom_staff_id, cap::int as cap, rank_grp from class.classes where id = ${id}`;
   return r ?? null;
 }
 /** 바뀐 내역용: 담임은 {id, name}(그때 이름) */
@@ -72,9 +72,9 @@ export async function setupSnap(tx: Tx, kind: SetupKind, id: number): Promise<Re
   if (r && kind === "class") r.homeroom_staff_id = await refName(tx, "staff", r.homeroom_staff_id);
   return r;
 }
-/** 수강 중 학생이 있는 반은 숨기지도 지우지도 않는다(학생이 보이지 않는 반에 남지 않게). 먼저 반편성에서 옮긴다. */
+/** 수강 중(휴회 포함 — 휴회 학생도 그 반 명단에 남는다) 학생이 있는 반은 숨기지도 지우지도 않는다(학생이 보이지 않는 반에 남지 않게). 먼저 반편성에서 옮긴다. */
 export async function noActiveStudents(tx: Tx, id: number): Promise<void> {
-  const [r] = await tx`select count(*)::int as n from class.enrollments where class_id = ${id} and status = 'active'`;
+  const [r] = await tx`select count(*)::int as n from class.enrollments where class_id = ${id} and status in ('active', 'paused')`;
   if (r.n > 0) fail(`이 반에 수강 중인 학생 ${r.n}명이 있습니다. 학생·반편성에서 먼저 다른 반으로 옮기세요.`, 400, "class_has_students");
 }
 export { same };

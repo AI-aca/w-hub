@@ -16,12 +16,12 @@ import { grow } from "../../shared/ui/textbox";
 import { type App, can } from "../../shell/app";
 import { admHref } from "../../shared/core/route";
 import { deniedMain } from "../../shell/denied";
-import { condBar, head } from "../../shell/layout";
+import { head } from "../../shell/layout";
 import { admYears } from "../../shared/ui/admyear";
 import { stuJob, stuWho } from "./stupaper";
 import { menuPrint, type PaperJob, printJob } from "../../shared/ui/paper";
 import type { Home } from "./studentpage";
-import { oneYear, oneYearLead, yearScreen } from "./yearsel";
+import { oneYear, oneYearCond, yearScreen } from "./yearsel";
 import { retryable, stuFail } from "./stufail";
 import { admWide, wideNote } from "./wide";
 import "./iq.css";
@@ -65,7 +65,7 @@ export function asgMain(app: App): TemplateResult {
   // 학년도 = 왼쪽 '입시 학년도'(화면 안 고르기 없음, 항목 117 E5). 왼쪽 고르기에 공용 범위 + 과제가 있는 학년도를 더하고, 고친 것이 있으면 바꾸기 전에 묻는다
   yearScreen({ extra: admYears(A.data?.sets.map((s) => s.school_year), A.year),
     guard: async () => !A.dirty || await ask("학년도 바꾸기", "저장하지 않은 공통과제가 있습니다. 다른 학년도를 열면 고친 내용은 사라집니다. 계속할까요?") });
-  return html`${head({ title: "공통과제", cond: condBar(app, { summary: "", lead: oneYearLead(app) }), chips: html`<span class="chip">학생 답은 학생 한 명 › 면접 탭</span>` })}<div class="content">${asgSettingsTab(app)}</div>`;
+  return html`${head({ title: "공통과제", cond: oneYearCond(app) })}<div class="content">${asgSettingsTab(app)}</div>`;
 }
 /** 위 화면의 본문(학년도 고르기·과제 칸·저장) */
 export function asgSettingsTab(app: App): TemplateResult {
@@ -78,17 +78,17 @@ export function asgSettingsTab(app: App): TemplateResult {
   return html`<div class="card" aria-label="공통과제"><div class="cb" style="display:grid;gap:10px">
     <h2 style="font-size:var(--fs-l);margin:0">공통과제</h2>
     <p class="note" style="margin:0">입시 학년도마다 학생에게 줄 공통과제를 정합니다. 학생은 링크 화면의 [과제 및 예상질문 연습]에서 답을 쓰고, 선생님은 학생 한 명 › 면접 탭에서 읽습니다. 과제를 빼도 학생이 쓴 답은 남습니다.</p>
-    <span class="note">${A.year}학년도 입시 · 과제 ${A.rows.length}개 / ${A.data.max}개</span>
+    <span class="note">과제 ${A.rows.length}개 / ${A.data.max}개</span>
     ${A.rows.length ? A.rows.map((r, i) => html`<div class="card" style="box-shadow:none" aria-label=${`${i + 1}번째 공통과제`}><div class="cb" style="display:grid;gap:6px">
-      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
-        <input style="flex:1;min-width:160px" maxlength="40" aria-label=${`${i + 1}번째 과제 이름`} placeholder="과제 이름(예: 공통과제 1)" ?readonly=${A.busy || !wide} .value=${live(r.label)} @input=${(e: Event) => { r.label = (e.target as HTMLInputElement).value; set(); }}>
-        ${wide ? html`<button class="btn sm" aria-label=${`${i + 1}번째 과제 위로`} ?disabled=${i === 0 || A.busy} @click=${() => { A.rows.splice(i - 1, 0, ...A.rows.splice(i, 1)); set(); }}>↑</button>
+      <div style="display:flex;gap:6px;align-items:flex-end;flex-wrap:wrap">
+        <label class="fld" style="flex:1;min-width:160px"><span>과제 이름</span><input maxlength="40" aria-label=${`${i + 1}번째 과제 이름`} placeholder="예: 공통과제 1" ?readonly=${A.busy || !wide} .value=${live(r.label)} @input=${(e: Event) => { r.label = (e.target as HTMLInputElement).value; set(); }}></label>
+        ${wide ? html`<button class="btn sm" aria-label=${`${i + 1}번째 과제 위로 옮기기`} ?disabled=${i === 0 || A.busy} @click=${() => { A.rows.splice(i - 1, 0, ...A.rows.splice(i, 1)); set(); }}>위로 옮기기</button>
         <button class="btn sm bad" aria-label=${`${i + 1}번째 과제 삭제`} ?disabled=${A.busy} @click=${() => { A.rows.splice(i, 1); set(); }}>삭제</button>` : nothing}</div>
-      <textarea ${grow()} class="adm-ta" aria-label=${`${i + 1}번째 과제 내용`} maxlength=${A.data!.content_max} ?readonly=${A.busy || !wide} .value=${live(r.content)} @input=${(e: Event) => { r.content = (e.target as HTMLTextAreaElement).value; set(); }}></textarea>
-    </div></div>`) : html`<div class="empty">${A.year}학년도 입시 공통과제가 없습니다(학생 화면에는 '미생성'). 아래 [+ 1과제]로 더하세요.</div>`}
+      <label class="fld"><span>과제 내용</span><textarea ${grow()} class="adm-ta adm-ta4" aria-label=${`${i + 1}번째 과제 내용`} maxlength=${A.data!.content_max} ?readonly=${A.busy || !wide} .value=${live(r.content)} @input=${(e: Event) => { r.content = (e.target as HTMLTextAreaElement).value; set(); }}></textarea></label>
+    </div></div>`) : html`<div class="empty">${A.year}학년도 입시 공통과제가 없습니다(학생 화면에는 '아직 없음'). 아래 [+ 과제 추가]로 더하세요.</div>`}
     ${wide ? html`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-      <button class="btn" ?disabled=${A.busy || A.rows.length >= A.data.max} @click=${() => { A.rows.push({ label: `공통과제 ${A.rows.length + 1}`, content: "", was: "" }); set(); }}>+ 1과제</button>
-      <button class="btn pri" ?disabled=${A.busy || !A.dirty} @click=${() => saveSettings(app)}>${A.busy ? "저장 중…" : "공통과제 저장"}</button>
+      <button class="btn" ?disabled=${A.busy || A.rows.length >= A.data.max} @click=${() => { A.rows.push({ label: `공통과제 ${A.rows.length + 1}`, content: "", was: "" }); set(); }}>+ 과제 추가</button>
+      <button class="btn pri" ?disabled=${A.busy || !A.dirty} @click=${() => saveSettings(app)}>${A.busy ? "저장 중…" : "저장"}</button>
       ${A.dirty ? html`<span class="note">저장하지 않은 고친 내용이 있습니다.</span>` : nothing}</div>` : wideNote("공통과제")}
     ${A.msg ? html`<div class=${A.bad ? "callout al-in" : "note"} role=${A.bad ? "alert" : "status"}>${A.msg}</div>` : nothing}
   </div></div>`;
@@ -100,7 +100,7 @@ async function saveSettings(app: App): Promise<void> {
   A.busy = true; A.msg = ""; app.redraw();
   try {
     const r = await api<{ sig: string }>("admAsgSave", { school_year: Number(A.year), sig: A.sig, items: A.rows.map((x) => ({ label: x.label, content: x.content })) });
-    A.msg = "저장했습니다."; A.bad = false; toast("공통과제를 저장했습니다.", "ok"); A.sig = r.sig;
+    A.msg = ""; A.bad = false; toast("공통과제를 저장했습니다.", "ok"); A.sig = r.sig;
     await loadSettings(app, A.year);
   } catch (e) {
     A.bad = true;
@@ -128,12 +128,11 @@ export function asgTeacherCard(app: App, tid: number): TemplateResult {
   const d = T.data;
   // 읽기 실패는 접힌 카드 밖(위)에 까닭 + [다시 시도](항목 117) — 접혀 있으면 안에 둔 단추가 보이지 않는다
   return html`${T.err ? html`<div style="margin-bottom:8px">${failHere(T.err, () => { T.tid = 0; app.redraw(); })}</div>` : nothing}<details class="card noprint" style="margin-bottom:12px" aria-label="공통과제 답" ${cardOpen(tid)}><summary class="ch" style="cursor:pointer"><h3>공통과제 답</h3>
-      <span class="note">${T.err ? "불러오지 못했습니다" : !d ? "불러오는 중…" : !d.generated ? `${d.school_year}학년도 공통과제 미생성` : `${d.items.filter((x) => x.answer.trim()).length}/${d.items.length}개 답함 · 눌러서 펼치기`}</span></summary>
+      <span class="note">${T.err ? "불러오지 못했습니다" : !d ? "불러오는 중…" : !d.generated ? `${d.school_year}학년도 공통과제 미생성` : `${d.items.filter((x) => x.answer.trim()).length}/${d.items.length} 답함`}</span></summary>
     ${d?.generated ? html`<div class="cb" style="display:grid;gap:10px">${d.items.map((x) => html`<div><b>${x.label}</b>
       <div class="note" style="white-space:pre-wrap;margin:4px 0">${x.content}</div>
       <div style="white-space:pre-wrap;border:1px solid var(--line);border-radius:8px;padding:8px 10px">${x.answer || html`<span class="note">아직 답이 없습니다.</span>`}</div>
-      ${x.updated_at ? html`<div class="note">${ymd(x.updated_at)} 저장</div>` : nothing}</div>`)}
-      <div class="note">학생 답은 학생이 링크 화면에서 씁니다. 선생님 화면에서는 읽기만 합니다.</div></div>` : nothing}</details>`;
+      ${x.updated_at ? html`<div class="note">${ymd(x.updated_at)} 저장</div>` : nothing}</div>`)}</div>` : nothing}</details>`;
 }
 
 // ── ③ 학생 링크: 공통과제 연습 ───────────────────────────────────────────────
@@ -153,7 +152,7 @@ export function stuAsgPage(sapi: Sapi, redraw: () => void, h: Home): TemplateRes
       <button class="btn pri" ?disabled=${P.busy || P.conflict} @click=${() => stuSave(sapi, redraw)}>${P.busy ? "저장 중…" : "답 저장하기"}</button>` : nothing}</div>`;
   if (P.err) return html`${top}<div class="card">${stuFail(P.err, P.again ? () => { P.err = ""; redraw(); void stuLoad(sapi, redraw, false); } : null)}</div>`;
   if (!P.data) return html`${top}<div class="loading">불러오는 중…</div>`;
-  if (!P.data.generated) return html`${top}<h1 class="stu-h">공통과제 연습</h1><div class="card"><div class="empty">${P.data.school_year}학년도 공통과제가 아직 만들어지지 않았습니다(미생성). 선생님께 말씀해 주세요.</div></div>`;
+  if (!P.data.generated) return html`${top}<h1 class="stu-h">공통과제 연습</h1><div class="card"><div class="empty">${P.data.school_year}학년도 공통과제가 아직 없습니다. 선생님께 말씀해 주세요.</div></div>`;
   menuPrint("body.stu-body .asg-h", () => (P.data?.generated ? asgJob(h) : null)); // 브라우저 메뉴 인쇄(Ctrl+P)도 같은 종이
   return html`${top}<h1 class="stu-h asg-h noprint">공통과제 연습 <span class="note">${P.data.school_year}학년도</span></h1>
     ${P.conflict ? html`<div class="callout al-in noprint" role="alert"><b>다른 창에서 먼저 저장한 답이 있습니다.</b> 내가 쓴 답은 이 화면에 그대로 있고 아직 저장되지 않았습니다.

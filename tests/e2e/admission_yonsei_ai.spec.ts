@@ -12,7 +12,6 @@ import { loginAs, prepare, resetDb } from "./fixtures";
 import { audit } from "./uiux_audit";
 import { API, SIGN, WEB } from "./urls";
 import { addPromptsSql, PROMPTS_B } from "./ai_prompts";
-import { REC_ACT } from "../../web/src/shared/core/rec_words";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -152,7 +151,7 @@ test("PR #132 검수 M-A 옮겨 온 옛 보고서: 열람 화면 종합 총평�
 test("L-5 AI 채점이 끝날 때: 고친 것 없으면 새 값으로 · 고친 것 있으면 그대로 + [불러오기] · L-1 멈춘 다시 채점 [다시 시작]은 확인 뒤 redo", async ({ page }) => {
   test.setTimeout(120_000);
   await open(page, "yai-ad@test.kr", `/#/${WS}/record/${S.G1}`);
-  const form = page.getByLabel("점수 넣기"), e21 = form.getByLabel("영어 2-1");
+  const form = page.getByLabel("점수 넣기"), e21 = form.getByLabel("영어 2학년 1학기");
   await expect(e21).toHaveValue("A");
   let finish = false, job = 0, did = 0;
   const sent: J[] = [];
@@ -168,7 +167,7 @@ test("L-5 AI 채점이 끝날 때: 고친 것 없으면 새 값으로 · 고친 
   });
   const pdf = page.getByLabel("생기부 PDF"), progress = page.getByLabel("작업 진행");
   // ① 고친 것 없음 → 끝나면 칸이 새 AI 값(B)으로
-  await pdf.getByRole("button", { name: REC_ACT.diag, exact: true }).click();
+  await pdf.getByRole("button", { name: "진단", exact: true }).click();
   await expect(progress).toContainText("계산하는 중");
   finish = true;
   await expect(e21, "고친 것 없으면 새 값").toHaveValue("B", { timeout: 15_000 });
@@ -176,8 +175,8 @@ test("L-5 AI 채점이 끝날 때: 고친 것 없으면 새 값으로 · 고친 
   await page.getByRole("button", { name: "진행 표시 닫기", exact: true }).click();
   // ② 칸을 고친 채로 다시 AI 채점 → 끝나도 고친 값(E) 그대로 + 안내 → [불러오기] 면 새 값(C)
   await e21.selectOption("E");
-  await pdf.getByRole("button", { name: REC_ACT.rediag }).click();
-  await page.getByRole("dialog", { name: REC_ACT.rediag }).getByRole("button", { name: REC_ACT.rediag }).click();
+  await pdf.getByRole("button", { name: "다시 진단" }).click();
+  await page.getByRole("dialog", { name: "다시 진단" }).getByRole("button", { name: "다시 진단" }).click();
   await expect(progress).toContainText("계산하는 중");
   finish = true;
   await expect(form.getByRole("status")).toContainText("새 AI 진단 결과가 있습니다", { timeout: 15_000 });
@@ -191,11 +190,11 @@ test("L-5 AI 채점이 끝날 때: 고친 것 없으면 새 값으로 · 고친 
   await expect(form.getByRole("status")).toHaveCount(0);
   await page.getByRole("button", { name: "진행 표시 닫기", exact: true }).click();
   // ③ 이미 채점한 파일의 AI 채점이 멈춤 → [다시 시작] → 확인 창 → redo
-  await pdf.getByRole("button", { name: REC_ACT.rediag }).click();
-  await page.getByRole("dialog", { name: REC_ACT.rediag }).getByRole("button", { name: REC_ACT.rediag }).click();
+  await pdf.getByRole("button", { name: "다시 진단" }).click();
+  await page.getByRole("dialog", { name: "다시 진단" }).getByRole("button", { name: "다시 진단" }).click();
   await expect(progress).toContainText("AI 오류: 가상", { timeout: 10_000 });
   await progress.getByRole("button", { name: "다시 시작" }).click();
-  await page.getByRole("dialog", { name: REC_ACT.rediag }).getByRole("button", { name: REC_ACT.rediag }).click();
+  await page.getByRole("dialog", { name: "다시 진단" }).getByRole("button", { name: "다시 진단" }).click();
   await expect.poll(() => sent.length).toBe(4);
   expect(sent).toEqual([{ redo: false }, { redo: true }, { redo: true }, { redo: true }]);
 });

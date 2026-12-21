@@ -1,6 +1,6 @@
 // 반 이력 도구(순수 함수): lib/class_on.ts(주간 기록 화면과 같은 classOn·pausedOn·joinedOn)를 학생 번호로 부른다.
 // 평가·시험·결과(areas/weekly/dashboard.ts examWorld)가 쓴다. 짜임 문서 6절.
-import { classOn, joinedOn, type Member, pausedOn } from "./class_on.ts";
+import { classOn, joinedOn, liveMoves, type Member, pausedOn } from "./class_on.ts";
 
 /** 반 이력(lib/class_on.ts — 주간 기록 화면과 같은 함수)을 학생 번호로 부르는 도구. 수강 등록이 없는 학생(특강 밖 응시자)은 반 없음 */
 export function trackOf(mem: Map<string, Member>) {
@@ -9,7 +9,7 @@ export function trackOf(mem: Map<string, Member>) {
     if (!x) return [];
     const s = new Set<number>();
     if (x.e.class_id != null) s.add(x.e.class_id);
-    for (const m of x.moves) { if (m.from_class != null) s.add(m.from_class); if (m.to_class != null) s.add(m.to_class); }
+    for (const m of liveMoves(x.moves)) { if (m.from_class != null) s.add(m.from_class); if (m.to_class != null) s.add(m.to_class); }
     return [...s];
   };
   return {

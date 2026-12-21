@@ -209,7 +209,7 @@ test("학생 링크 화면 5곳: 연결을 한 번 끊음 → 그 자리에 [다
   // ② 자기소개서 보기(stuEssayGet)
   h.cutOnce.add("stuEssayGet");
   await page.getByLabel("내 자기소개서").getByRole("button", { name: "보기", exact: true }).click();
-  await stuRetry(page, "stuEssayGet", () => expect(page.getByRole("button", { name: "인쇄·PDF로 저장" })).toBeVisible());
+  await stuRetry(page, "stuEssayGet", () => expect(page.getByRole("button", { name: "인쇄·PDF", exact: true })).toBeVisible());
   await page.getByRole("button", { name: "← 닫기" }).click();
   // ③ 예상질문 연습(stuIqGet)
   await nav.getByRole("button", { name: "예상질문 연습", exact: true }).click();
@@ -262,7 +262,7 @@ test("입시 선생님 화면 5곳: 읽기 실패 → 그 자리에 [다시 시�
   await teacherRetry(page, "admCiqGet", "dialog[open]");
   // 처음부터 '전체'(모든 학교 공통)를 골라 둔다(#262) — 가상 자료에는 전체 공통 질문이 없다
   await expect(dlg.getByRole("combobox", { name: "지원학교" })).toHaveValue("전체");
-  await expect(dlg).toContainText("전체 공통 공통면접질문이 없습니다.");
+  await expect(dlg).toContainText("모든 학교 공통 질문이 없습니다.");
   await dlg.locator(".df").getByRole("button", { name: "닫기" }).click();
   await expect(dlg).toHaveCount(0);
   // ③ 작업공간 B 학생 [면접] 화면의 공통과제 답 카드(admAsgAnswers — 훑어 찾은 곳)
@@ -281,17 +281,18 @@ test("입시 선생님 화면 5곳: 읽기 실패 → 그 자리에 [다시 시�
   await expect(saved.locator(".net-here")).toContainText("새로 불러오지 못했습니다");
   await teacherRetry(page, "admExList", "main");
   await expect(saved.getByRole("status")).toContainText("저장된 사례");
-  // ⑤ 생기부 설정 › 지시문: 열어 둔 지시문을 보던 중 다른 지시문 받기 실패(admPromptGet)
+  // ⑤ 생기부 설정 › 지시문: 한 지시문 창을 보고 닫은 뒤 다른 지시문 창을 열 때 받기 실패(admPromptGet) — 실패 자리는 창 안(항목 170: 표 + [고치기] 창)
   await page.goto(`/#/${N.wsA}/record/settings`);
+  const edits = page.getByRole("table", { name: "AI 지시문 목록" }).getByRole("button");
+  await edits.nth(0).click();
   const ta = page.getByLabel("지시문 내용");
   await expect(ta).toBeVisible();
-  const sel = page.getByLabel("지시문 고르기");
-  const other = await sel.locator("option").nth(1).getAttribute("value");
+  await page.getByRole("dialog", { name: /^AI 지시문 · / }).getByRole("button", { name: "닫기" }).click();
   h.failOnce.add("admPromptGet");
-  await sel.selectOption(other!);
-  await expect(page.locator("main .net-here")).toContainText("새로 불러오지 못했습니다");
+  await edits.nth(1).click();
+  await expect(page.locator("dialog .net-here")).toContainText("불러오지 못했습니다: 가상 서버 오류(시험)");
   await shot(page, "adm_prompt_fail_1440");
-  await teacherRetry(page, "admPromptGet", "main");
+  await teacherRetry(page, "admPromptGet", "dialog");
   await expect(ta).toBeVisible();
 });
 

@@ -91,7 +91,8 @@ Deno.test({ name: "준비: 가상 자료(과정 2 · 반 8 · 학생 160 · 회�
 function calls(): [string, string, string, J, ((j: J) => unknown)?][] {
   const [tP, tQ] = w.terms, [cP] = w.courses;
   const out: [string, string, string, J, ((j: J) => unknown)?][] = [
-    ["classMeta", "owner", "classMeta", {}],
+    // 반 줄에 정원 cap · 석차 묶음 rank_grp 를 더함(0040·실전특강 반편성) — 옛 칸만 비교
+    ["classMeta", "owner", "classMeta", {}, (j) => ({ ...j, classes: j.classes.map(({ cap: _c, rank_grp: _g, ...k }: J) => k) })],
     ["classTerm P", "owner", "classTerm", { term_id: tP }],
     ["classTerm Q", "owner", "classTerm", { term_id: tQ }],
     ["weeklyStatus P", "owner", "weeklyStatus", { term_id: tP }, (j) => j.rows.map((r: J) => ({ session_id: r.session_id, class_id: r.class_id, total: r.total, filled: r.filled }))],
@@ -123,7 +124,8 @@ function calls(): [string, string, string, J, ((j: J) => unknown)?][] {
       out.push([`mockSheet ${ti}-${rd} 반`, "owner", "mockSheet", { term_id: t, round: rd, class_id: w.classes[ti][rd % 4] }]);
     }
   }
-  for (const s of [w.sessions[0][0], w.sessions[0][3], w.sessions[0][5]]) out.push([`weeklySheet ${s}`, "t1", "weeklySheet", { session_id: s, class_id: w.classes[0][0] }]);
+  // 기록 줄에 적극성 등급 act_g 를 더함(주간 기록 A1) — 옛 칸만 비교
+  for (const s of [w.sessions[0][0], w.sessions[0][3], w.sessions[0][5]]) out.push([`weeklySheet ${s}`, "t1", "weeklySheet", { session_id: s, class_id: w.classes[0][0] }, (j) => ({ ...j, records: j.records.map(({ act_g: _a, ...r }: J) => r) })]);
   return out;
 }
 
