@@ -92,6 +92,8 @@
 .cond .cf-l{font-size:var(--fs-s);font-weight:600;color:var(--mute)}
 /* 1599 아래: 좁히기 이름표(.cf-hl — 고르기 첫 줄이 '전체 학년'처럼 스스로 뜻을 말하고 aria-label 이 있는 것만)는 숨겨 한 줄에 들어가게(총괄 msg_cc8e198c14ee 1 — 리눅스 CI 글꼴 1440 내신 조건 줄 2줄). 1600 이상은 그대로 보임 */
 @media (max-width:1599px){.cond .cf.cf-hl>.cf-l{display:none}}
+/* 768~1599: 고르기 칸은 글자 폭대로 112~152px(늘지 않음 — 항목 117 점검 1). 152px 고정이면 1440 내신 조건 줄(학년도 · 시험 넷 · 고르기 넷)이 두 줄로 꺾임(CI uiux). 1600 이상은 152px 고정 */
+@media (min-width:768px) and (max-width:1599px){.cond :is(.cond-f,.cond-first) select.sel:not(.fit){width:auto;min-width:calc(var(--sp-7) * 2 + var(--sp-4));max-width:calc(var(--sp-7) * 3 + var(--sp-2))}}
 .cond-first .cf-l{color:var(--head);font-weight:700}
 /* 거름 줄 고르기 글자는 한 가지(총괄 12-19 N3 — 범위 칸 #0e2240·700, 나머지 #2a3344·400 으로 갈려 보였다): 모두 --head · 600(제목 옆 센터 고르기와 같음) */
 .cond .cond-f select,.cond-first select{color:var(--head);font-weight:600}

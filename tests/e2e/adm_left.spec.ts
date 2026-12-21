@@ -134,9 +134,9 @@ test("167 작업공간 B 지원·합격 [연락처·담당] 표: 학생·학급�
   await yo("admProfileSave", { track_id: t, target_school: "가상남외고", teacher_name: "가상담당", class_group: "가상반", ver: 0 });
   await open(page, "owner@test.kr", "/#/yonsei/apply");
   await page.getByRole("tablist", { name: "지원·합격 표" }).getByRole("tab", { name: "연락처·담당" }).click();
-  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "학급", "학교", "지원학교", "담당 강사", "학부모 연락처", "학생 연락처", "입시 정보"]);
+  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "학교", "학급", "지원학교", "담당 강사", "학부모 연락처", "학생 연락처", "입시 정보"]);
   const c = row(page, "가상남외").locator("td");
-  await expect(c.nth(1)).toHaveText("가상반");
+  await expect(c.nth(2)).toHaveText("가상반"); // 학생 · 학교 · 학급(항목 117 점검 1 — 학급은 학교 뒤)
   await expect(c.nth(3)).toHaveText("가상남외고");
   await expect(c.nth(4)).toHaveText("가상담당");
   await expect(c.nth(5)).toHaveText("010-0000-8888");
