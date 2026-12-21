@@ -181,6 +181,8 @@ test("일괄 진단(관리): 두 명 진단 → 한 명 실패해도 다른 한 
   await page.reload(); // 고른 파일 비우기(화면 상태는 창 안에만 있음)
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
   await expect(card.locator("tbody tr")).toHaveCount(2);
+  // 위 1. 올리기 카드는 학생 목록(admList)을 받기 전까지 '불러오는 중…' 한 줄이라, 늦게 받으면 커지며 아래 2. 진단 카드를 밀어 내림 — 그 사이 누르면 빗나가므로 다 그려지기를 기다린다
+  await expect(up.getByLabel("반영 학기")).toBeVisible();
   await expect(pri).toHaveText("선택한 0명 진단");
   await page.route(API, async (r: Route) => {
     const b = r.request().postDataJSON() as J;
@@ -237,6 +239,7 @@ test("일괄 진단(관리): 두 명 진단 → 한 명 실패해도 다른 한 
 // 기능 지도 275 · 261: 올리는 중 [중지] → 진행 중인 건은 끝까지, 시작 전인 건은 '중지됨'으로 남음 → [실패·중지된 것 다시 올리기]는 실패 · 중지된 것만 다시 보냄.
 //   가상 학생 넷(가상가 · 가상나 + 이 시험에서 만드는 가상마 · 가상바). 가상가는 첫 등록이 실패(400 — 다시 시도하지 않는 오류), 두 번째는 됨. 저장소 · 작업은 가짜 응답
 test("일괄 올리기 중지 · 실패·중지된 것 다시 올리기(입력)", async ({ page, request }) => {
+  test.setTimeout(120_000); // 가상 학생 둘 만들기 · 올리기 · 중지 · 다시 올리기를 끝까지 기다리므로 기본 30초로는 모자람
   for (const [k, n] of [["E", "가상마"], ["F", "가상바"]]) {
     S[k] = (await call(request, "studentSave", { name: n, center_id: S.song, school_name: "가상중학교" })).id;
     await call(request, "studentTrackSave", { student_id: S[k], school_year: 2028 });
