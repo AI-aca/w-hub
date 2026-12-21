@@ -174,8 +174,9 @@ test("기출 분석 걷기(1707): 엑셀 올리기 → 존칭·오타 검사 →
   await press(rv.getByRole("button", { name: "확정 저장" }));
   await expect(page.getByText("확정했습니다(문항 3개).")).toBeVisible();
   await expect(chip).toContainText("3문항");
+  // ④ 총평은 확정 뒤 따로 도는 작업이라 끝날 때까지 기다린다(바로 읽으면 빈 칸 — CI run 50923010247 흔들림)
+  await expect(main.getByLabel("문항 분석 총평")).toHaveValue("가상 총평: 개념과 계산이 고르게 출제되었습니다.", { timeout: 60_000 });
   const comment = await main.getByLabel("문항 분석 총평").inputValue();
-  expect(comment).toBe("가상 총평: 개념과 계산이 고르게 출제되었습니다.");
   await page.reload();
   await expect(chip).toContainText("3문항");
   await expect(main.getByLabel("문항 분석 총평")).toHaveValue(comment);
