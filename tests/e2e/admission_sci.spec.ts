@@ -54,7 +54,8 @@ const copied = (page: Page) => page.evaluate(() => (window as unknown as { __cop
 const tabs = (page: Page) => page.locator("nav[aria-label='입시 화면'] a");
 const dlg = (page: Page, name: string) => page.getByRole("dialog", { name });
 const row = (page: Page, name: string) => page.locator(".content table.t tbody tr").filter({ hasText: name });
-const sciView = async (page: Page) => { await page.locator(".top").getByRole("link", { name: "지원·합격", exact: true }).click(); };
+// 누른 뒤 주소가 그 목록으로 바뀐 것을 먼저 본다 — 앞 목록 표가 남은 동안 줄을 재면 앞 목록으로 통과할 수 있음(admission_work 120 과 같은 꼴, 총괄 msg_e50430880eb0)
+const sciView = async (page: Page) => { await page.locator(".top").getByRole("link", { name: "지원·합격", exact: true }).click(); await expect(page).toHaveURL(/#\/weiz\/apply(\?.*)?$/); };
 /** 학교 구분(영재학교 | 과학고) 고르기 — 지금 보는 구분이 늘 보임 */
 const kind = async (page: Page, k: "영재학교" | "과학고") => {
   await page.getByRole("tablist", { name: "학교 구분" }).getByRole("tab", { name: k }).click();
@@ -267,6 +268,8 @@ test("관리: 입시 학년도·입시 관리 끝내기(확인 창 → 목록에
   await page.locator(".cond").getByText("끝낸 학생도 보기").click();
   await expect(row(page, "가상과을")).toContainText("끝냄");
   await page.locator(".top").getByRole("link", { name: "생기부", exact: true }).click();
+  await expect(page).toHaveURL(/#\/weiz\/record(\?.*)?$/); // 앞(지원·합격) 표에도 "끝냄"이 있어 주소가 바뀐 뒤 잼
+  await expect(page.getByRole("heading", { name: "생기부 진단" })).toBeVisible();
   await expect(row(page, "가상과을"), "보기마다 같은 말(PR #55 검수 낮음 2)").toContainText("끝냄");
   await sciView(page);
   await expect(row(page, "가상과을").getByRole("button", { name: /링크 복사/ })).toHaveCount(0);
