@@ -23,6 +23,8 @@ function textSpan(c: Element): [number, number] | null {
 }
 
 export function fitTables(box: HTMLElement): void {
+  // 이 상자를 마지막으로 맞춘 폭(화면 시험이 폭을 바꾼 뒤 맞춤이 끝났는지 기다리는 표 — uiux 453: 1440 → 1280 직후 다음 그림 차례의 맞춤 전에 재면 1440 여백이 남아 카드 밖으로 잡혔음)
+  box.dataset.fitW = String(box.clientWidth);
   for (const t of box.querySelectorAll<HTMLTableElement>(":scope > table.t:not(.rp-t)")) {
     const head = t.tHead?.rows[t.tHead.rows.length - 1];
     if (!head || !head.cells.length) continue;
