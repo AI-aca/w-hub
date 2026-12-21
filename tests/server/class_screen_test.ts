@@ -789,7 +789,7 @@ Deno.test({ name: "검수 중간-1 퍼징: 실전특강 전 동작(areas/class �
     ["reportData", { term_id: I.term, class_id: I.A }, "k", FUZZ_OPT_ZERO],
     ["reportTextSave", { student_id: I.가상가, k: 1, body: "x" }, "term_id", FUZZ_NUM],
     ["reportTextSave", { term_id: I.term, k: 1, body: "x" }, "student_id", BAD_UUID],
-    ["reportTextSave", { term_id: I.term, student_id: I.가상가, body: "x" }, "k", FUZZ_NUM],
+    ["reportTextSave", { term_id: I.term, student_id: I.가상가, body: "x" }, "k", FUZZ_OPT_ZERO], // 0 = 11월 진단(0044)
     ["cutSave", { round: 1, grp: 0, value: 100 }, "term_id", FUZZ_NUM],
     ["cutSave", { term_id: I.term, grp: 0, value: 100 }, "round", FUZZ_NUM],
     ["cutSave", { term_id: I.term, round: 1, value: 100 }, "grp", FUZZ_OPT_ZERO],

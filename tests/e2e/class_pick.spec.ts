@@ -19,10 +19,14 @@ const side = (page: Page) => page.getByLabel("실전특강 화면");
 const top = (page: Page) => page.locator("aside.side .s1.mtop");
 const cond = (page: Page) => page.locator(".head .cond");
 const course = (page: Page) => page.getByLabel("과정", { exact: true });
-const term = (page: Page) => page.getByRole("group", { name: "학기", exact: true });
-/** 학기 단추(이름 앞 [ ] 부분) — 켜진 것은 aria-pressed */
-const termBtn = (page: Page, short: string) => term(page).getByRole("button", { name: short, exact: true });
-const termOn = (page: Page, short: string) => expect(termBtn(page, short)).toHaveAttribute("aria-pressed", "true");
+/** 학기 고르기 칸(과정 칸과 같은 모양 — 총괄 판정 Jg120747 4·5) */
+const term = (page: Page) => page.getByLabel("학기", { exact: true });
+/** 학기 고르기: 이름이 short(예: [2차])로 시작하는 학기 */
+async function termPick(page: Page, short: string, where = term(page)): Promise<void> {
+  const v = await where.locator("option").filter({ hasText: short }).first().getAttribute("value");
+  await where.selectOption(v!);
+}
+const termOn = (page: Page, short: string) => expect.poll(async () => (await term(page).locator("option:checked").textContent())?.startsWith(short), `학기 ${short}`).toBe(true);
 /** 학기가 없을 때 왼쪽 화면 목록: 갈 곳 없는 # 링크 0 · 설정만 링크 · 나머지 화면은 흐린 줄(링크 아님, 까닭은 title) */
 async function noDeadLinks(page: Page, where: string): Promise<void> {
   await expect(side(page).locator("a[href='#'], a:not([href])"), `${where}: href=# 인 왼쪽 줄 0`).toHaveCount(0);
@@ -99,19 +103,20 @@ test("준비: 가상 과정 셋(학기 둘 · 학기 하나 · 학기 없음), �
 });
 
 test("1440: 과정·학기는 왼쪽 위 칸에만 · 학기를 고르면 다른 화면으로 옮겨도 이어지고 주소에 남음 · 주소로 바로 열림 · 학기 없는 과정은 '(학기 없음)'", async ({ page }) => {
+  test.setTimeout(60_000); // 화면 넷을 옮겨 다님(주간 기록 · 반편성 받기)
   await owner(page, `${S.tA1}/overview`);
   await expect(page.getByRole("heading", { name: "수업 현황" })).toBeVisible();
   await expect(top(page).getByLabel("과정", { exact: true })).toHaveValue(String(S.cA));
-  await expect(top(page).getByRole("group", { name: "학기", exact: true }).getByRole("button", { name: "[1차]" })).toHaveAttribute("aria-pressed", "true");
+  await expect(top(page).getByLabel("학기", { exact: true }).locator("option:checked")).toHaveText(/^\[1차\]/);
   await expect(course(page), "과정 고르기는 한 곳").toHaveCount(1);
   await expect(cond(page).locator("select[aria-label='과정'], select[aria-label='학기']"), "조건 줄에는 없음").toHaveCount(0);
   await expect(top(page).locator(`option[value="${S.cC}"]`)).toHaveText("가상 과정 병 (학기 없음)");
   await expect(top(page).locator(`option[value="${S.cC}"]`), "학기 없는 과정도 고를 수 있음(고르면 그 과정 설정 — 아래 시험)").toBeEnabled();
   // 학기 바꾸기 → 화면 그대로, 주소의 학기만
-  await termBtn(page, "[2차]").click();
+  await termPick(page, "[2차]");
   await expect.poll(() => hash(page)).toBe(`#/weiz/class/${S.tA2}/overview`);
-  // 다른 화면으로: 시간표 · 성적 입력 · 학생·반편성 · 실전특강 설정 — 학기·과정이 이어짐
-  for (const [link, key] of [["시간표", "summary"], ["성적 입력", "input"], ["학생·반편성", "roster"]]) {
+  // 다른 화면으로: 시간표 · 주간 기록 · 학생·반편성 · 실전특강 설정 — 학기·과정이 이어짐
+  for (const [link, key] of [["시간표", "summary"], ["주간 기록", "week"], ["학생·반편성", "roster"]]) {
     await side(page).getByRole("link", { name: link, exact: true }).click();
     await expect.poll(() => hash(page)).toContain(`#/weiz/class/${S.tA2}/${key}`);
     await termOn(page, "[2차]");
@@ -179,23 +184,22 @@ test("과정을 빨리 바꿀 때: 늦게 온 앞 과정 명단이 새 과정 �
   await expect(page.locator(".main table").getByText("가상학생을")).toBeVisible();
   await expect(page.locator(".main table").getByText("가상학생갑"), "앞 과정 명단이 섞이지 않음").toHaveCount(0);
   await page.unrouteAll({ behavior: "wait" });
-  // 입력 현황: 1차 응답을 2초 늦게, 2차 회차 칸을 다 채운 것처럼 꾸며 보낸다 — 늦은 응답을 버리지 않으면 2차 화면의 '완료'가 0 → 1 로 바뀐다
+  // 주간 기록 › 입력 현황: 1차 응답을 2초 늦게, 없는 주(가상주99)가 있는 것처럼 꾸며 보낸다 — 늦은 응답을 버리지 않으면 2차 화면에 그 주가 보인다
   const late = (action: string, when: (b: J) => boolean, body: J) => page.route(API, async (r: Route) => {
     const b = r.request().postDataJSON() as J | null;
     if (b?.action === action && when(b)) { await new Promise((res) => setTimeout(res, 2000)); return r.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, ...body }) }); }
     await r.fallback();
   });
   const isResp = (action: string, when: (b: J) => boolean) => page.waitForResponse((r) => { const b = r.url() === API ? r.request().postDataJSON() as J | null : null; return b?.action === action && when(b); });
-  await late("weeklyStatus", (b) => b.term_id === S.tA1, { rows: [{ session_id: S.sA2, class_id: S.kA, total: 3, filled: 3, on_date: "2025-08-10", start_t: "10:00", week_label: "1주", subject_id: null, staff_id: null }], mine: null, me_staff: null });
-  await page.goto(`/#/weiz/class/${S.tA1}/status`);
-  await expect(page.getByRole("heading", { name: "입력 현황" })).toBeVisible();
-  const late1 = isResp("weeklyStatus", (b) => b.term_id === S.tA1);
-  await termBtn(page, "[2차]").click();
-  await expect.poll(() => hash(page)).toBe(`#/weiz/class/${S.tA2}/status`);
-  await expect(page.locator(".head .chip.ok")).toHaveText("완료 0");
+  await late("weekStatus", (b) => b.term_id === S.tA1, { weeks: [{ id: 999999, no: 1, label: "가상주99", from: "2025-08-10" }], cols: [{ class_id: S.kA, subject_id: 0, staff_id: null }], cells: [], me_staff: null });
+  await page.goto(`/#/weiz/class/${S.tA1}/week/fill`);
+  await expect(page.getByRole("heading", { name: "주간 기록" })).toBeVisible();
+  const late1 = isResp("weekStatus", (b) => b.term_id === S.tA1);
+  await termPick(page, "[2차]");
+  await expect.poll(() => hash(page)).toMatch(new RegExp(`^#/weiz/class/${S.tA2}/week`)); // 2차는 주가 없어 보기 없이 주간 기록
   await late1;
   await page.waitForTimeout(300);
-  await expect(page.locator(".head .chip.ok"), "늦은 1차 응답이 2차 화면을 덮지 않음").toHaveText("완료 0");
+  await expect(page.locator(".main").getByText("가상주99"), "늦은 1차 응답이 2차 화면을 덮지 않음").toHaveCount(0);
   await page.unrouteAll({ behavior: "wait" });
   // 설정의 반 쓰임 수: 갑 과정 것을 2초 늦게, 을반에 학생 7명이 있는 것처럼 꾸며 보낸다 — 을 과정으로 바꾼 뒤 와도 을반 줄에 '학생 7명'이 없어야
   await late("classUsage", (b) => b.course_id === S.cA, { usage: [{ id: S.kB, students: 7, left: 0, slots: 0, sessions: 0, curriculum: 0, records: 0, followups: 0 }] });
@@ -217,10 +221,12 @@ test("왼쪽이 접히는 폭(1024·768·390 — 1099 아래)과 접기: 같은 
     await page.setViewportSize({ width: w, height: 900 });
     await page.goto(`/#/weiz/class/${S.tA1}/summary`);
     await expect(page.getByRole("heading", { name: "시간표" })).toBeVisible();
+    // 보기 탭(요일 틀 · 날짜별 회차 · 강사별)이 조건 줄 맨 앞에 있는 화면: 767 아래는 과정·학기가 [바꾸기] 안(classCond — 주간 기록 · 평가와 같음)
+    if (w < 768) await cond(page).locator(".cond-sum").click();
     await expect(cond(page).getByLabel("과정", { exact: true }), `${w}: 조건 줄 맨 앞`).toBeVisible();
     await expect(course(page), `${w}: 한 곳`).toHaveCount(1);
     await expect(top(page)).toHaveCount(0);
-    await cond(page).getByRole("group", { name: "학기", exact: true }).getByRole("button", { name: "[2차]" }).click();
+    await termPick(page, "[2차]", cond(page).getByLabel("학기", { exact: true }));
     await expect.poll(() => hash(page)).toBe(`#/weiz/class/${S.tA2}/summary`);
     // 펼치면 왼쪽 위 칸으로(조건 줄에서는 빠짐). 767 아래는 본문 위 [화면 목록] 단추, 768~1099 는 접힌 왼쪽의 [화면 목록 펼치기]
     await page.getByRole("button", { name: /^화면 목록( 펼치기)?$/ }).locator("visible=true").first().click();
@@ -279,7 +285,7 @@ test("학기 없는 과정: 고르면 그 과정의 설정(주소 c<과정>) · 
   await termOn(page, "[1차]");
   // 그 학기를 설정에서 지움 → 이 과정에 학기가 안 남음 → 그 과정의 설정(찾을 수 없음 화면 아님)
   await side(page).getByRole("link", { name: "실전특강 설정", exact: true }).click();
-  await card("학기").getByText("[1차] 가상 정").click();
+  await card("학기").getByRole("button", { name: "[1차] 가상 정 고치기" }).click();
   await dlg.getByRole("button", { name: "삭제", exact: true }).click();
   await dlg.last().getByRole("button", { name: "삭제", exact: true }).click();
   await expect.poll(() => hash(page)).toBe(`#/weiz/class/c${cD}/setup`);
@@ -290,7 +296,7 @@ test("학기 없는 과정: 고르면 그 과정의 설정(주소 c<과정>) · 
   const t3 = (await call(request, "classMeta")).terms.find((t: J) => t.name === "[3차] 가상 갑").id;
   await page.goto(`/#/weiz/class/${t3}/setup`);
   await page.reload(); // 서버 기능으로 넣은 학기 — 과정·학기 목록을 새로 받는다
-  await card("학기").getByText("[3차] 가상 갑").click();
+  await card("학기").getByRole("button", { name: "[3차] 가상 갑 고치기" }).click();
   await dlg.getByRole("button", { name: "삭제", exact: true }).click();
   await dlg.last().getByRole("button", { name: "삭제", exact: true }).click();
   await expect.poll(() => hash(page)).toBe(`#/weiz/class/${S.tA2}/setup`);
@@ -325,15 +331,15 @@ test("학기를 찾을 수 없는 화면에서도 왼쪽 화면 목록 줄은 �
   await expect.poll(() => hash(page)).toMatch(/^#\/weiz\/class\/\d+\/summary$/);
 });
 
-test("좁은 폭(1024)에서 펼친 왼쪽의 학기 단추를 키보드로 바꾸면 왼쪽이 닫혀도 초점이 조건 줄의 같은 칸(켜진 학기)으로", async ({ page }) => {
+test("좁은 폭(1024)에서 펼친 왼쪽의 학기 칸을 키보드로 바꾸면 왼쪽이 닫혀도 초점이 조건 줄의 같은 칸(켜진 학기)으로", async ({ page }) => {
   await owner(page, `${S.tA1}/summary`, 1024);
   await page.getByRole("button", { name: "화면 목록 펼치기" }).click();
   await expect(top(page).getByLabel("과정", { exact: true })).toBeVisible();
-  await top(page).getByRole("button", { name: "[2차]", exact: true }).focus();
-  await page.keyboard.press("Enter");
+  await top(page).getByLabel("학기", { exact: true }).focus(); // 학기도 고르기 칸(과정과 같은 모양)
+  await top(page).getByLabel("학기", { exact: true }).selectOption(String(S.tA2));
   await expect.poll(() => hash(page)).toBe(`#/weiz/class/${S.tA2}/summary`);
   await expect(top(page)).toHaveCount(0);
-  await expect(cond(page).getByRole("button", { name: "[2차]", exact: true })).toBeFocused();
+  await expect(cond(page).getByLabel("학기", { exact: true })).toBeFocused();
   // 과정 칸도: 초점을 둔 채 키보드로 바꾸면 조건 줄의 과정 칸에 초점
   await page.getByRole("button", { name: "화면 목록 펼치기" }).click();
   await top(page).getByLabel("과정", { exact: true }).focus();
@@ -351,7 +357,7 @@ test("학기 여섯인 과정: 768·900·1099 에서 조건 줄 맨 앞 고르�
   for (const w of [1099, 900, 768]) {
     await page.setViewportSize({ width: w, height: 900 });
     await page.goto(`/#/weiz/class/${t6}/summary`);
-    await expect(cond(page).getByRole("group", { name: "학기", exact: true }).getByRole("button")).toHaveCount(6);
+    await expect(cond(page).getByLabel("학기", { exact: true }).locator("option")).toHaveCount(6);
     const st = await page.evaluate(() => {
       const c = document.querySelector<HTMLElement>(".head .cond")!, h = document.querySelector<HTMLElement>("main.main .head")!;
       const out = [...c.querySelectorAll<HTMLElement>(".mt-pick button, .mt-pick select")].filter((e) => { const r = e.getBoundingClientRect(); return r.right > h.getBoundingClientRect().right + 1; }).length;
@@ -362,12 +368,12 @@ test("학기 여섯인 과정: 768·900·1099 에서 조건 줄 맨 앞 고르�
   }
 });
 
-test("휴대폰 390×844: 고르기 한 줄이 더해져도 평가 대시보드·성적 입력·입력 현황의 본문이 화면 절반 넘게 보임(위 띠 + 머리 + 조건 줄이 절반 미만)", async ({ page }) => {
+test("휴대폰 390×844: 고르기 한 줄이 더해져도 평가 대시보드·주간 기록의 본문이 화면 절반 넘게 보임(위 띠 + 머리 + 조건 줄이 절반 미만)", async ({ page }) => {
   await owner(page, `${S.tA2}/dash`, 390);
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const k of ["dash", "input", "status"]) {
+  for (const k of ["dash", "week"]) {
     await page.goto(`/#/weiz/class/${S.tA2}/${k}`);
-    await expect(cond(page).getByLabel("과정", { exact: true })).toBeVisible();
+    await expect(cond(page)).toBeVisible();
     await expect(page.locator("main.main .loading")).toHaveCount(0);
     // 본문이 시작하는 자리부터 화면 끝까지(767 아래는 쪽 전체가 굴러가고 본문 상자는 내용 높이 — frame.css. 본문이 짧아도 위 띠+머리+조건 줄 높이만 잰다)
     const body = await page.evaluate(() => innerHeight - Math.max(document.querySelector("main.main .content")!.getBoundingClientRect().top, 0));
@@ -375,12 +381,12 @@ test("휴대폰 390×844: 고르기 한 줄이 더해져도 평가 대시보드�
   }
 });
 
-test("사진: 1440·1100·768·390 × 시간표·성적 입력·학생·반편성·실전특강 설정 — 넘침 없음 · 과정 고르기 한 곳", async ({ page }) => {
+test("사진: 1440·1100·768·390 × 시간표·주간 기록·학생·반편성·실전특강 설정 — 넘침 없음 · 과정 고르기 한 곳", async ({ page }) => {
   test.setTimeout(180_000);
   await owner(page, `${S.tA2}/summary`);
   for (const w of [1440, 1100, 768, 390]) {
     await page.setViewportSize({ width: w, height: 900 });
-    for (const [key, h] of [["summary", "시간표"], ["input", "성적 입력"], ["roster", "학생·반편성"], ["setup", "실전특강 설정"]]) {
+    for (const [key, h] of [["summary", "시간표"], ["week", "주간 기록"], ["roster", "학생·반편성"], ["setup", "실전특강 설정"]]) {
       await page.goto(`/#/weiz/class/${S.tA2}/${key}`);
       await expect(page.getByRole("heading", { name: h, exact: true })).toBeVisible();
       await expect(page.locator(".main .loading")).toHaveCount(0);

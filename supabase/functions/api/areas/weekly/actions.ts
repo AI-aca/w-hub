@@ -22,7 +22,6 @@ export function clean(f: Field, v: unknown): string | number | boolean | null {
   if (f === "book") return v === true || v === 1 || v === "1";
   const n = numVal(v, "0 이상의 숫자를 넣으세요."); // 참·거짓·배열·객체는 400(검수 낮음-3)
   if (!Number.isFinite(n) || n < 0) fail("0 이상의 숫자를 넣으세요.");
-  if (f === "beh" && n !== 0 && n !== 1) fail("태도 지적은 0 또는 1 입니다(한 주 한 과목 1회)."); // 짜임 8-2(D3) — DB 검사 0~50 은 그대로
   if (["beh", "nt", "act"].includes(f)) { if (!Number.isInteger(n) || n > 50) fail("횟수는 0~50 입니다."); return n; }
   if (f === "test" && n > 100) fail("위클리테스트는 100점까지입니다.");
   return Math.round(n * 10) / 10;

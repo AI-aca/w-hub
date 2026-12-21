@@ -7,7 +7,7 @@
 // 학생은 이름 없는 가상 학생 300명(반 4개 · 묶음 2개), 빈 칸·빼기(2차만 반영)·미응시(수학 빈 회)·과학 빈 회를 섞는다. 기록표 파일 자체는 저장소에 없다.
 //
 // 기록표 산식(과목 시트 하나, 대수·기하·조합 같은 모양):
-//   D 출결 = MAX(0,100-5*B결석-2*C지각) · F 교재 = MAX(0,100-5*E미지참) · H 태도 = MAX(0,100-3*G저해(한 주 한 과목 1회))
+//   D 출결 = MAX(0,100-5*B결석-2*C지각) · F 교재 = MAX(0,100-5*E미지참) · H 태도 = MAX(0,100-3*G저해) — G = 지적 횟수 합(총괄 결정 12-20, 옛 D3 '한 주 한 과목 1회'를 바꿈)
 //   R 과제 = (A×5+B×3+C×1)/COUNTA(과제1~9) → S = R×20, 하나도 없으면 0 · AC 적극성 = (A×5+B×3+C×1)/COUNTA(적극성1~9) → AD = AC×20, 없으면 0
 //   AG 복습 = IFERROR(AVERAGE(복습1:복습2),0) · '2차만 반영' 학생은 AG = 복습2(빈칸이면 0)
 //   AJ 모의 = 회마다 (수학/100×120 + 과학합/120×80), 수학이 빈 회는 빼고(과학 빈칸 = 0) → (1회+2회)/2/본 회 수, 하나도 없으면 0 — 세 과목 시트 같은 값
@@ -35,8 +35,10 @@ const WEEKS = 12;
 const RANK = (v: number, all: number[]) => 1 + all.filter((x) => x > v).length;
 const AVERAGE = (xs: (number | null)[]) => { const v = xs.filter((x): x is number => x != null); if (!v.length) throw new Error("#DIV/0!"); let s = 0; for (const x of v) s += x; return s / v.length; };
 const IFERROR = (f: () => number, d: number) => { try { const v = f(); return Number.isFinite(v) ? v : d; } catch { return d; } };
+/** G 저해 = 지적 횟수 합: 지적 주마다 1 + 짝수 주에 같은 주 두 번째 줄 2(아래 기록 만들기와 같음). 태도 지적은 횟수대로(원장님 확정 12-20) */
+const behSum = (x: Stu["sub"][number]) => { let n = 0; for (let w = WEEKS - x.beh; w < WEEKS; w++) n += w % 2 === 0 ? 3 : 1; return n; };
 function sheetSubject(x: Stu["sub"][number], AJ: number): number {
-  const D = Math.max(0, 100 - 5 * x.abs - 2 * x.late), F = Math.max(0, 100 - 5 * x.book), H = Math.max(0, 100 - 3 * x.beh);
+  const D = Math.max(0, 100 - 5 * x.abs - 2 * x.late), F = Math.max(0, 100 - 5 * x.book), H = Math.max(0, 100 - 3 * behSum(x));
   const grade = (cells: L[], pts: Record<string, number>) => {
     const filled = cells.filter((c) => c !== ""); // COUNTA: 빈칸은 안 셈(D 는 셈)
     const cnt = (g: string) => filled.filter((c) => c === g).length;
@@ -91,7 +93,7 @@ function toWhub(stus: Stu[]) {
         const att = w < x.abs ? "결석" : w < x.abs + x.late ? "지각" : null;
         const hw = w >= 3 ? x.hw[w - 3] || null : null, act = w >= 3 ? x.act[w - 3] || null : null;
         records.push({ session_id: w + 1, student_id: s.id, subject_id: sub, att, book: w >= WEEKS - x.book ? true : null, beh: w >= WEEKS - x.beh ? 1 : null, nt: null, hw, act_g: act });
-        if (w >= WEEKS - x.beh && w % 2 === 0) records.push({ session_id: w + 1, student_id: s.id, subject_id: sub, att: null, book: null, beh: 2, nt: null, hw: null, act_g: null }); // 같은 주 두 번째 지적(1회로 셈)
+        if (w >= WEEKS - x.beh && w % 2 === 0) records.push({ session_id: w + 1, student_id: s.id, subject_id: sub, att: null, book: null, beh: 2, nt: null, hw: null, act_g: null }); // 같은 주 두 번째 지적(2회면 2회로 셈 — 총괄 결정 12-20)
       }
       if (x.only2) { reviews.push({ student_id: s.id, subject_id: sub, no: 1, score: x.rv1, state: "빼기" }); if (x.rv2 != null) reviews.push({ student_id: s.id, subject_id: sub, no: 2, score: x.rv2, state: "응시" }); }
       else for (const [no, v] of [[1, x.rv1], [2, x.rv2]] as [number, number | null][]) if (v != null) reviews.push({ student_id: s.id, subject_id: sub, no, score: v, state: "응시" });

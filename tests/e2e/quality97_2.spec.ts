@@ -37,25 +37,25 @@ async function as(page: Page, email: string, name = "") {
   await page.goto("/");
   await loginAs(page, email, name);
 }
-// 칸 이름은 한국어(학생명 항목명, 4회차 PR 4-B) — 시험은 짧은 열쇠로 부른다
-const KO: Record<string, string> = { test: "위클리테스트", act: "발표", mock: "원점수" };
+// 칸 이름은 한국어(학생명 항목명, 4회차 PR 4-B) — 시험은 짧은 열쇠로 부른다. 옛 성적 입력 = 주간 기록 › 주간 입력, 점수 칸 = 그 수업 날 본 복습 1차(reviewSave)
+const KO: Record<string, string> = { test: "복습 1차" };
 const cell = (page: Page, who: string, label: string) => page.locator("table.wk tbody tr", { hasText: who }).getByLabel(KO[label] ?? label);
 // 저장 상태 = 머리 오른쪽 공용 저장 표시(보이는 말 + 마우스를 올리면 보이는 자세한 말)
 const status = async (page: Page) => { const el = page.locator(".hsave .savest"); return (await el.count()) ? `${await el.textContent()} ${await el.getAttribute("title") ?? ""}` : ""; };
 const retryBtn = (page: Page) => page.getByRole("button", { name: "저장 안 됨, 눌러서 다시 시도" });
 /** [지금 다시 보내기] — 5초 저절로 다시 보내기가 먼저 보냈으면 단추가 없어질 수 있어 못 눌러도 넘어간다(어느 쪽이든 같은 길로 보냄) */
 const retry = (page: Page) => retryBtn(page).click({ timeout: 3000 }).catch(() => {});
-/** 다른 분(다른 창)이 이 칸을 바꿔 저장(고치기 전 값 확인 없이) */
-const other = (rq: APIRequestContext, cls: number, who: string, value: number) =>
-  call(rq, "recordSave", { session_id: S.sess, class_id: cls, student_id: S.stu[who], field: "test", value });
+/** 다른 분(다른 창)이 이 칸을 바꿔 저장(고치기 전 값 확인 없이) — 복습 1차 점수(차수 단위라 반은 상관없음) */
+const other = (rq: APIRequestContext, _cls: number, who: string, value: number) =>
+  call(rq, "reviewSave", { term_id: S.term, subject_id: S.sub, student_id: S.stu[who], no: 1, score: value, session_id: S.sess });
 const dbTest = async (rq: APIRequestContext, cls: number, who: string) =>
-  (await call(rq, "weeklySheet", { session_id: S.sess, class_id: cls })).records.find((r: J) => r.student_id === S.stu[who])?.test ?? null;
-/** 성적 저장(recordSave)만 끊기·500 으로 바꾼다(표 받기 등은 그대로) */
+  (await call(rq, "weekSheet", { term_id: S.term, class_id: cls, subject_id: S.sub, week_id: S.wk })).review.find((x: J) => x.no === 1)?.rows.find((x: J) => x.student_id === S.stu[who])?.score ?? null;
+/** 점수 저장(reviewSave)만 끊기·500 으로 바꾼다(표 받기 등은 그대로) */
 async function gate(page: Page) {
   const g = { mode: "pass" as "pass" | "down" | "500", sent: [] as J[] };
   await page.route((u) => u.href === API, (route: Route) => {
     const b = route.request().postData();
-    if (!isAction("recordSave")(b)) return route.fallback();
+    if (!isAction("reviewSave")(b)) return route.fallback();
     g.sent.push({ mode: g.mode, ...(JSON.parse(b!) as J) });
     if (g.mode === "down") return route.abort("failed");
     if (g.mode === "500") return route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ ok: false, error: "서버 오류가 발생했습니다." }) });
@@ -78,6 +78,8 @@ test("준비: 과정·학기·한 회차에 반 둘(가상가반·가상나반)�
   await call(request, "sessionSave", { term_id: S.term, on_date: "2026-11-07", start_t: "10:00", end_t: "12:00", week_label: "1주차",
     cells: [{ class_id: S.a, subject_id: S.sub }, { class_id: S.b, subject_id: S.sub }] });
   S.sess = (await call(request, "classTerm", { term_id: S.term })).sessions[0].id;
+  // 주간 기록의 주(수학 주차 이름 = 회차 week_label)
+  S.wk = (await call(request, "weekSave", { term_id: S.term, category: "수학", label: "1주차" })).weeks.find((x: J) => x.label === "1주차").id;
   S.stu = {};
   for (const [name, cls] of [["가상하나", S.a], ["가상두리", S.a], ["가상세찌", S.b]] as const) {
     const st = await call(request, "studentSave", { name });
@@ -85,6 +87,7 @@ test("준비: 과정·학기·한 회차에 반 둘(가상가반·가상나반)�
     await call(request, "rosterAdd", { course_id: S.course, student_ids: [st.id] });
     const r = (await call(request, "rosterList", { course_id: S.course })).rows.find((x: J) => x.student_id === st.id);
     await call(request, "rosterSave", { course_id: S.course, student_id: st.id, ver: r.ver, class_id: cls });
+    await call(request, "reviewSave", { term_id: S.term, subject_id: S.sub, student_id: st.id, no: 1, score: 30, session_id: S.sess }); // 이 수업 날 본 복습 1차(점수 칸이 표에 생김)
   }
   await call(request, "userSave", { email: "del97@test.kr", name: "가상지움", status: "approved", memberships: [{ workspace_id: "weiz", area: "students", role: "viewer" }] });
 });
@@ -99,7 +102,7 @@ test("R-1 ①·R-8: 보관한 뒤 다른 반으로 옮기고, 그사이 다른 �
   await cell(page, "가상하나", "test").fill("70"); await cell(page, "가상하나", "test").blur();
   await expect.poll(() => status(page)).toContain("저장 안 된 칸 1개");
   // 다른 반으로 옮겨도 저장 안 된 칸 안내와 [지금 다시 보내기]가 남는다(R-8)
-  await page.getByRole("tab", { name: "가상나반" }).click();
+  await page.locator(".cond").getByLabel("반", { exact: true }).selectOption(String(S.b));
   await expect(cell(page, "가상세찌", "test")).toBeVisible();
   await expect.poll(() => status(page)).toContain("저장 안 된 칸 1개");
   await expect(retryBtn(page)).toBeVisible();
@@ -111,7 +114,7 @@ test("R-1 ①·R-8: 보관한 뒤 다른 반으로 옮기고, 그사이 다른 �
   await expect(box).toContainText("다른 분이 넣은 값: 90");
   await expect(box).toContainText("내가 넣은 값: 70");
   expect(await dbTest(request, S.a, "가상하나")).toBe(90); // 덮지 않음
-  expect(g.sent.filter((x) => x.mode === "pass").every((x) => x.from === 50)).toBe(true); // 늘 처음 본 값(50)을 '고치기 전 값'으로
+  expect(g.sent.filter((x) => x.mode === "pass").every((x) => x.from?.score === 50)).toBe(true); // 늘 처음 본 값(50)을 '고치기 전 값'으로
   await shot2(page, "R-1_1_다른반_충돌창");
   await page.getByRole("button", { name: "다른 분 값(90) 그대로 두기" }).click();
   await expect(box).toHaveCount(0);
@@ -131,9 +134,9 @@ test("R-1 ②: 보관한 뒤 다른 반에 갔다 돌아와 표를 새로 받아
   await cell(page, "가상두리", "test").fill("71"); await cell(page, "가상두리", "test").blur();
   await expect.poll(() => status(page)).toContain("저장 안 된 칸 1개");
   await other(request, S.a, "가상두리", 91);
-  await page.getByRole("tab", { name: "가상나반" }).click();
+  await page.locator(".cond").getByLabel("반", { exact: true }).selectOption(String(S.b));
   await expect(cell(page, "가상세찌", "test")).toBeVisible();
-  await page.getByRole("tab", { name: "가상가반" }).click(); // 표를 새로 받음(서버 값 91)
+  await page.locator(".cond").getByLabel("반", { exact: true }).selectOption(String(S.a)); // 표를 새로 받음(서버 값 91)
   await expect(cell(page, "가상두리", "test")).toHaveValue("71"); // 보관 값이 보임
   g.mode = "pass";
   await retry(page);
@@ -166,11 +169,11 @@ test("R-1 ③: 한 표의 두 칸을 보관했는데 둘 다 다른 분이 바�
   g.mode = "pass";
   await retry(page);
   const box = conflictBox(page);
-  await expect(box).toContainText("가상하나 위클리테스트");
+  await expect(box).toContainText("가상하나 복습 1차");
   await expect(box).toContainText("다른 분이 넣은 값: 92");
   await page.getByRole("button", { name: "다른 분 값(92) 그대로 두기" }).click();
   // 둘째 칸도 덮지 않고 따로 묻는다
-  await expect(box).toContainText("가상두리 위클리테스트");
+  await expect(box).toContainText("가상두리 복습 1차");
   await expect(box).toContainText("다른 분이 넣은 값: 82");
   await expect(box).toContainText("내가 넣은 값: 62");
   expect([await dbTest(request, S.a, "가상하나"), await dbTest(request, S.a, "가상두리")]).toEqual([92, 82]);
@@ -222,8 +225,8 @@ test("R-5: 다시 보내는 옛 값(77)이 늦게 실패해도, 그사이 저장
   const sent: string[] = [];
   await page.route((u) => u.href === API, async (route: Route) => {
     const b = route.request().postData();
-    if (!isAction("recordSave")(b)) return route.fallback();
-    sent.push(String((JSON.parse(b!) as J).value));
+    if (!isAction("reviewSave")(b)) return route.fallback();
+    sent.push(String((JSON.parse(b!) as J).score));
     if (mode === "down") return route.abort("failed");
     if (mode === "hold") { mode = "pass"; holding = true; await gateP; return route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ ok: false, error: "서버 오류가 발생했습니다." }) }); }
     return route.fallback();
