@@ -264,7 +264,9 @@ export class Builder {
     const head = grid(cells, widths, { cellBf: () => BF_HEADLINE, margin: [0, 0, 0, 400], heights: [4800], valign: "BOTTOM" });
     // 시험 정보 줄: 문항 · 객관식 · 서답형 · 하 · 중 · 상
     const qs = doc.questions || [];
-    const mc = qs.filter((q) => (q.blocks || []).some((b) => b.type === "choices" && (b.items || []).length)).length;
+    //   객관식 수: 형태 칸 값이 있으면 그 값(객관식이면 객관식) — 화면 문항 표와 같은 숫자(총괄 결정 12-22, 기출 분석 걷기). 형태 칸이 빈 문항만 본문 선지 묶음으로 판단
+    const isMc = (q: HwpxQuestion) => (String(q.form ?? "").trim() ? /객관/.test(String(q.form)) : (q.blocks || []).some((b) => b.type === "choices" && (b.items || []).length));
+    const mc = qs.filter(isMc).length;
     const runs = [t("문항 ", CP_STRIP), t(String(qs.length), CP_STRIPB), t("      객관식 ", CP_STRIP), t(String(mc), CP_STRIPB),
       t("      서답형 ", CP_STRIP), t(String(qs.length - mc), CP_STRIPB)];
     const diff: Record<string, number> = {};

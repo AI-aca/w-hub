@@ -264,3 +264,17 @@ Deno.test("가장자리(검수 Rv264 낮음): 번호 없는 정답·미리보기
   const kz = zipStore([{ name: "가.txt", data: new Uint8Array([1]) }]);
   strictEqual(kz[6] | (kz[7] << 8), 0x0800);
 });
+
+Deno.test("시험 정보 줄의 객관식 · 서답형 수 = 형태 칸 값(형태가 빈 문항만 본문 선지 묶음으로) — 기출 분석 걷기 12-22 총괄 결정", () => {
+  const strip = (doc: HwpxDoc) => {
+    const sec = part(buildExamHwpx(doc), "Contents/section0.xml");
+    const t = [...sec.matchAll(/<hp:p\b[\s\S]*?<\/hp:p>/g)].map((m) => [...m[0].matchAll(/<hp:t>([^<]*)<\/hp:t>/g)].map((x) => x[1]).join("")).find((s) => s.startsWith("문항 "));
+    return (t ?? "").replace(/\s+/g, " ");
+  };
+  const ch = { type: "choices", items: ["가", "나", "다", "라", "마"] };
+  const text = (s: string) => ({ type: "text", text: s });
+  // 엑셀 · 손 입력 시험: 본문에 선지 묶음이 없어도 형태 칸이 객관식이면 객관식
+  strictEqual(strip({ title: "가상", questions: [{ number: 1, form: "객관식", blocks: [text("가상 1")] }, { number: 2, form: "객관식", blocks: [text("가상 2")] }, { number: "서답형 1", form: "서답형", blocks: [text("가상 3")] }] }), "문항 3 객관식 2 서답형 1");
+  // 형태 칸이 서술형인데 본문에 선지 묶음이 있어도 형태 칸 값을 따름 · 형태가 빈 문항은 지금처럼 선지 묶음으로
+  strictEqual(strip({ title: "가상", questions: [{ number: 1, form: "서술형", blocks: [text("가상 1"), ch] }, { number: 2, blocks: [text("가상 2"), ch] }, { number: 3, form: " ", blocks: [text("가상 3")] }] }), "문항 3 객관식 1 서답형 2");
+});

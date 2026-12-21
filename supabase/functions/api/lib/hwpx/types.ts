@@ -34,6 +34,8 @@ export interface HwpxQuestion {
   /** 공통 자료 중 글이 아닌 것(그림·표·보기) — 공통 지문 뒤, 문항 번호 앞 */
   pre?: HwpxBlock[];
   blocks?: HwpxBlock[];
+  /** 화면 문항 표의 형태 칸(객관식 · 서답형 · 주관식 · 서술형 …). 있으면 시험 정보 줄의 객관식 · 서답형 수를 이 값으로 센다(없으면 본문 선지 묶음으로) */
+  form?: string;
 }
 
 export interface HwpxDoc {
