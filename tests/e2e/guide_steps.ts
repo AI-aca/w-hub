@@ -499,7 +499,7 @@ export const TASKS: Task[] = [
   { id: "m-open", prep: (p) => go(p, `/#/${WS}/home`), steps: {
     "m-open-1": (p) => click(p, top(p, ui("m-open-1"))),
     "m-open-2": (p) => choose(p, p.getByLabel(ui("m-open-2"), { exact: true }), String(S.e1)),
-    "m-open-3": async (p) => { await click(p, side(p, ui("m-open-3", 0))); await click(p, p.locator(".main table tbody tr", { hasText: "가상 2차" }).getByRole("button", { name: ui("m-open-3", 1) })); },
+    "m-open-3": async (p) => { await click(p, side(p, ui("m-open-3", 0))); await click(p, p.locator(".main table tbody tr", { hasText: "가상 2차" }).getByRole("link", { name: ui("m-open-3", 1) })); }, // [열기]는 링크(a.btn — 24002468)
   } },
   { id: "m-score", prep: (p) => go(p, mockUrl(S.e2, "input")), steps: {
     "m-score-1": (p) => click(p, p.getByRole("button", { name: ui("m-score-1") })),
