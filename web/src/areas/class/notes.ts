@@ -7,6 +7,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
+import { kstDay } from "../../shared/core/kst";
 import { clientKey } from "../../shared/core/resend";
 import { busyFlag, errMsg, openDialog, openSheet, savingLeave, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
@@ -157,7 +158,7 @@ export function requestsMain(app: App): TemplateResult {
     { key: "by", label: "쓴 사람", fit: true, value: (q) => q.by || "-" },
     { key: "st", label: "상태", fit: true, value: (q) => STATUS_KO[q.status] ?? q.status, cell: (q) => html`<span class=${`chip ${q.status === "done" ? "ok" : q.status === "review" ? "warn" : ""}`}>${STATUS_KO[q.status] ?? q.status}</span>` },
     { key: "n", label: "답글", num: true, value: (q) => q.replies },
-    { key: "last", label: "마지막 답", fit: true, value: (q) => (q.last_reply ? String(q.last_reply).slice(0, 10) : "-") },
+    { key: "last", label: "마지막 답", fit: true, value: (q) => (q.last_reply ? kstDay(new Date(q.last_reply)) : "-") }, // 한국 날짜(서버 시각은 UTC 글 — 앞 10자를 자르면 한국 0~9시 답이 전날로 보였다)
   ];
   const todo = d.requests.filter((q) => q.status !== "done").length;
   return html`${hd}<div class="content">
