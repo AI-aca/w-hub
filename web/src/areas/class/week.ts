@@ -29,7 +29,7 @@ export function weekMain(app: App, parts: string[]): TemplateResult {
   const shell = (body: TemplateResult, o: { cond?: TemplateResult; actions?: TemplateResult } = {}) =>
     html`${head({ title: "주간 기록", cond: o.cond ?? classCond(app), actions: o.actions,
       save: saveState(UI.pend ? "saving" : UI.failed || RQ.size ? "failed" : W.saved ? "saved" : "", { detail: UI.pend ? "" : W.saved, retry: RQ.size ? () => void RQ.retryNow().then(() => { status(); app.redraw(); }) : undefined, auto: can(app, "scores_weekly", "editor") }) })}
-    <div class="content">${body}</div>`;
+    <div class="content">${noWeek(app, st)}${body}</div>`;
   if (W.serr) return shell(html`<div class="card"><div class="empty">${W.serr}<br><button class="btn" style="margin-top:var(--sp-3)" @click=${() => loadStatus(app, S.termId)}>다시 불러오기</button></div></div>`);
   if (!st) return shell(html`<div class="loading">불러오는 중…</div>`);
   if (!st.weeks.length) {
@@ -90,6 +90,13 @@ async function backup(app: App): Promise<void> {
     toast(`${name} 을(를) 내려받습니다.`, "ok");
   } catch (e) { toast(errMsg(e), "bad"); }
   app.redraw();
+}
+/** 주차가 있는 학기에서 주차에 이어지지 않은 수업 회차(서버 weekStatus no_week — 휴강 빼고)는 세 보기에 나오지 않으므로 위에 알린다(총괄 결정 12-21).
+ *  주차가 하나도 없는 학기는 아래 빈 화면 글이 같은 말을 한다 */
+function noWeek(app: App, st: Status | null): TemplateResult | typeof nothing {
+  if (!st?.weeks.length || !st.no_week) return nothing;
+  return html`<div class="callout al-in" role="status" data-testid="no-week">주차에 이어지지 않은 수업 ${st.no_week}개 — 시간표에서 주차 이름을 넣으면 보입니다
+    ${can(app, "class", "viewer") ? html`<a class="btn" href=${href(app.ws, "class", String(S.termId), "detail")}>시간표로 가기</a>` : nothing}</div>`;
 }
 const retryCard = (msg: string, again: () => void) => html`<div class="card"><div class="empty">${msg}<br><button class="btn" style="margin-top:var(--sp-3)" @click=${again}>다시 불러오기</button></div></div>`;
 const logBtn = (app: App, sid: number | null, cls: number) => classLogButton(app, "weekly", () => { weeklyDirty.n++; refresh(app); },

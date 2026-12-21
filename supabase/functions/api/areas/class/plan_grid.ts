@@ -1,7 +1,7 @@
 // 실전특강 진도(화면 짜임 '실전특강' 2절 · 부록 A4): 학기 주차(수학 진도 주차 = 시간표 주차, 8-2) × 반 또는 과목 한 장. 수업 영역 권한.
 //   planGrid = 읽기(view compare: 한 과목을 반끼리 나란히 · class: 한 반의 과목들)
 //   planSave = 칸 하나 저장(진도 글 또는 중요 표시, from 확인 — 본체는 plan.ts currWrite, 바뀐 내역·담당 강사 규칙 같음)
-//   weekAdd  = 학기 주차 하나 더하기(수학 줄, 다음 번호). 같은 이름 수업은 그 주차에 붙는다.
+//   weekAdd  = 학기 주차 하나 더하기(수학 줄, 번호 = 이름의 숫자 차례 — week_no.ts, 이름이 없으면 다음 번호). 같은 이름 수업은 그 주차에 붙는다.
 // 과학 과목 진도도 같은 학기 주차(수학 줄)에 적는다(짜임 8-2 — 과학 진도 주차 줄은 실서버에 없음).
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
@@ -14,6 +14,7 @@ import { kstToday } from "../../lib/week_score.ts";
 import { termWeeks } from "../weekly/week.ts";
 import { currWrite } from "./plan.ts";
 import { fillWeekIdTerm } from "./timetable.ts";
+import { weekNoFor } from "../../lib/week_no.ts";
 
 async function cellsOf(tx: Tx, termId: number, f: { class_id?: number; subject_id?: number }) {
   return await tx`select c.week_id::int as week_id, c.class_id::int as class_id, c.subject_id::int as subject_id, c.content as text, c.important, c.ver::int as ver,
@@ -79,10 +80,12 @@ export default [
       const t = await termOf(tx, ws, body.term_id);
       await tx`select pg_advisory_xact_lock(hashtext(${`class-week|${t.id}|수학`}))`;
       const [m] = await tx`select coalesce(max(no), 0) + 1 as n from class.weeks where term_id = ${t.id} and category = '수학'`;
-      const no = Number(m.n);
-      if (no > 200) fail("주차는 200개까지입니다.");
-      const label = str(body.label, 30) || `${no}주차`;
+      const given = str(body.label, 30);
+      if (Number(m.n) > 200) fail("주차는 200개까지입니다.");
+      const label = given || `${Number(m.n)}주차`;
       if ((await tx`select 1 from class.weeks where term_id = ${t.id} and category = '수학' and label = ${label}`).length) fail("같은 이름의 주차가 이미 있습니다.");
+      // 이름을 주면 이름의 숫자 차례 자리(week_no.ts), 이름이 없으면 지금처럼 맨 뒤
+      const no = given ? await weekNoFor(tx, t.id, "수학", label) ?? fail("주차는 200개까지입니다.") : Number(m.n);
       // 옛 주차 저장(weekSave)과 같은 순간이면 번호가 겹칠 수 있다(그쪽은 이 잠금을 쓰지 않음) → 쉬운 말
       const [x] = await tx`insert into class.weeks (term_id, category, no, label) values (${t.id}, '수학', ${no}, ${label}) returning id::int as id`
         .catch((e) => { if ((e as { code?: string }).code === "23505") fail("같은 주차가 이미 있습니다. 새로 불러온 뒤 다시 해 주세요.", 409, "conflict"); throw e; });
