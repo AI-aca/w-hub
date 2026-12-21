@@ -559,10 +559,10 @@ test("평가 › 반 명단 학생 상세 옆 창: 넘기기·기록·주소·�
 test("평가 › 관리 대상(옛 집중관리 · 과목 경보): 담임 지정, 조치 기록, 경보 조치, 강사별", async ({ page }) => {
   await owner(page);
   await side(page).getByRole("link", { name: "실전특강 설정", exact: true }).click();
-  await page.locator(".item", { hasText: "P반(Photon)" }).click();
+  await page.getByRole("button", { name: "P반(Photon) 고치기" }).click(); // 설정 반 표: 줄 끝 [고치기]
   await dlg(page).getByLabel("담임 강사").selectOption({ label: "소속선생" });
   await dlg(page).getByRole("button", { name: "저장" }).click();
-  await expect(page.locator(".item", { hasText: "P반(Photon)" })).toContainText("담임 소속선생");
+  await expect(page.getByRole("table", { name: "반 목록" }).locator("tbody tr", { hasText: "P반(Photon)" })).toContainText("소속선생");
 
   await side(page).getByRole("link", { name: "평가", exact: true }).click();
   const cond = page.locator(".head .cond");

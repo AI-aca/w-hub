@@ -176,23 +176,24 @@ test("설정: 반 이름·약어 바꾸기 → 기존 기록에 바로 반영, �
   const T = S[3].term;
   await ownerAt(page, T, "setup");
   const card = page.locator(".card", { has: page.getByRole("heading", { name: "반", exact: true }) });
-  await expect(card.locator(".item")).toHaveCount(3);
-  await expect(card.locator(".item").first()).toContainText("학생 2명");
-  await expect(card.locator(".item").first()).toContainText("시간표 9칸"); // 요약 1 + 상세 8
+  const rows = card.locator("tbody tr"); // 반 표: 반 · 짧은 이름 · 쓰임 · 담임 · 고치기 · 올리기 · 내리기
+  await expect(rows).toHaveCount(3);
+  await expect(rows.first()).toContainText("학생 2 ·");
+  await expect(rows.first()).toContainText("시간표 9 ·"); // 요약 1 + 상세 8
   await shot(page, "69_반설정_목록");
   // 이름·약어 바꾸기
-  await card.locator(".item", { hasText: "W1반" }).click();
+  await card.getByRole("button", { name: "W1반 고치기" }).click();
   await dlg(page).getByLabel("이름").fill("Photon");
   await dlg(page).getByLabel(/약어/).fill("P");
   await shot(page, "70_반설정_이름바꾸기");
   await dlg(page).getByRole("button", { name: "저장" }).click();
   await expect(dlg(page)).toHaveCount(0);
-  await expect(card.locator(".item").first()).toContainText("Photon");
+  await expect(rows.first()).toContainText("Photon");
   // 순서: Photon 을 아래로 → 두 번째
   await page.getByRole("button", { name: "Photon 아래로" }).click();
-  await expect(card.locator(".item").nth(1)).toContainText("Photon");
+  await expect(rows.nth(1)).toContainText("Photon");
   // 수강 중 학생이 있는 반 삭제 → 막고 반편성으로 안내
-  await card.locator(".item", { hasText: "W3반" }).click();
+  await card.getByRole("button", { name: "W3반 고치기" }).click();
   await dlg(page).getByRole("button", { name: "삭제" }).click();
   const warn = page.locator("dialog[open]", { hasText: "먼저 다른 반으로 옮기세요" });
   await expect(warn).toContainText("수강 중인 학생 2명");
@@ -208,13 +209,13 @@ test("설정: 반 이름·약어 바꾸기 → 기존 기록에 바로 반영, �
   await shot(page, "71b_반편성_학생옮김");
   // 학생을 옮긴 뒤: 묶인 자료(시간표·성적)가 있으므로 지우지 않고 숨기기만
   await ownerAt(page, T, "setup");
-  await card.locator(".item", { hasText: "W3반" }).click();
+  await card.getByRole("button", { name: "W3반 고치기" }).click();
   await dlg(page).getByRole("button", { name: "삭제" }).click();
   await expect(page.locator("dialog[open]", { hasText: "묶인 자료가 있습니다" })).toContainText("시간표 9칸");
   await expect(page.locator("dialog[open]", { hasText: "묶인 자료가 있습니다" })).not.toContainText("학생");
   await shot(page, "71_반설정_숨기기확인");
   await page.locator("dialog[open]", { hasText: "묶인 자료가 있습니다" }).getByRole("button", { name: "숨기기" }).click();
-  await expect(card.locator(".item", { hasText: "W3반" })).toContainText("숨김");
+  await expect(card.locator("tbody tr", { hasText: "W3반" })).toContainText("숨김");
   await shot(page, "72_반설정_숨긴뒤");
   // 기존 기록에 새 이름: 시간표 상세 머리글 순서(W2반, Photon), 숨긴 W3반은 빠짐
   await ownerAt(page, T, "detail");

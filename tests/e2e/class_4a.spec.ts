@@ -198,11 +198,11 @@ test("설정: 고친 칸만 setupCell · 평가 기준은 묶음 충돌(409) 때
   const got = spy(page);
   await owner(page, "setup");
   const card = page.locator(".card", { has: page.getByRole("heading", { name: "반", exact: true }) });
-  await card.locator(".item", { hasText: "A반" }).click();
+  await card.getByRole("button", { name: "A반 고치기" }).click();
   await dlg(page).getByLabel(/약어/).fill("A");
   await dlg(page).getByRole("button", { name: "저장" }).click();
   await expect(dlg(page)).toHaveCount(0);
-  await expect(card.locator(".item", { hasText: "A반" })).toContainText("A");
+  await expect(card.locator("tbody tr", { hasText: "A반" }).locator("td").nth(1)).toHaveText("A"); // 짧은 이름 칸
   const sc = got.filter((b) => b.action === "setupCell");
   expect(sc).toHaveLength(1);
   expect(sc[0]).toMatchObject({ kind: "class", field: "short", value: "A" });
@@ -245,13 +245,25 @@ test("설정: 고친 칸만 setupCell · 평가 기준은 묶음 충돌(409) 때
 test("설정: 768·390·360px 에서 반 목록 이름이 두 줄로 꺾이지 않고 화면도 옆으로 밀리지 않음", async ({ page }) => {
   await owner(page, "setup");
   const card = page.locator(".card", { has: page.getByRole("heading", { name: "반", exact: true }) });
-  await expect(card.locator(".item", { hasText: "A반" })).toBeVisible();
+  await expect(card.locator("tbody tr", { hasText: "A반" })).toBeVisible();
+  // 과정·학기·과목·반 네 표: 줄 높이가 하나 · 줄 끝 [고치기]만 눌리고 줄(칸)에는 손가락 커서가 없음(총괄 12-21)
+  const four = await page.locator("main .content").evaluate((m) => {
+    const ts = ["과정", "학기", "과목", "반"].map((n) => m.querySelector<HTMLElement>(`table[aria-label="${n} 목록"]`));
+    const rows = ts.flatMap((t) => (t ? [...t.querySelectorAll<HTMLElement>("tbody tr")] : []));
+    return { tables: ts.filter(Boolean).length, heights: [...new Set(rows.map((r) => Math.round(r.getBoundingClientRect().height)))],
+      pointer: rows.flatMap((r) => [...r.querySelectorAll<HTMLElement>("td, td > :not(button)")]).filter((e) => getComputedStyle(e).cursor === "pointer").length,
+      edits: rows.filter((r) => [...r.querySelectorAll("button")].some((b) => b.textContent?.trim() === "고치기")).length, n: rows.length };
+  });
+  expect(four.tables).toBe(4);
+  expect(four.heights, "네 표 줄 높이 하나").toHaveLength(1);
+  expect(four.pointer, "칸에 손가락 커서 없음").toBe(0);
+  expect(four.edits, "줄마다 [고치기]").toBe(four.n);
   for (const w of [768, 390, 360]) {
     await page.setViewportSize({ width: w, height: 800 });
-    await expect(card.locator(".item").first()).toBeVisible();
+    await expect(card.locator("tbody tr").first()).toBeVisible();
     const r = await card.evaluate((c) => ({
       // 이름 칸 높이가 한 줄(글자 높이의 1.5배 아래)이고 말줄임으로 잘리지도 않음
-      lines: [...c.querySelectorAll<HTMLElement>(".item > .kn")].map((s) => [s.textContent, s.offsetHeight <= parseFloat(getComputedStyle(s).fontSize) * 1.5 * 1.5 && s.scrollWidth <= s.clientWidth + 1] as const),
+      lines: [...c.querySelectorAll<HTMLElement>("td > .kn")].map((s) => [s.textContent, s.offsetHeight <= parseFloat(getComputedStyle(s).fontSize) * 1.5 * 1.5 && s.scrollWidth <= s.clientWidth + 1] as const),
       sw: document.documentElement.scrollWidth, iw: window.innerWidth,
     }));
     if (process.env.SHOTS_DIR) await card.screenshot({ path: `${process.env.SHOTS_DIR}/4a_setup_반목록_${w}.png` });

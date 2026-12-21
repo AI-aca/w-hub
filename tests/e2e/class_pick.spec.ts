@@ -285,7 +285,7 @@ test("학기 없는 과정: 고르면 그 과정의 설정(주소 c<과정>) · 
   await termOn(page, "[1차]");
   // 그 학기를 설정에서 지움 → 이 과정에 학기가 안 남음 → 그 과정의 설정(찾을 수 없음 화면 아님)
   await side(page).getByRole("link", { name: "실전특강 설정", exact: true }).click();
-  await card("학기").getByText("[1차] 가상 정").click();
+  await card("학기").getByRole("button", { name: "[1차] 가상 정 고치기" }).click();
   await dlg.getByRole("button", { name: "삭제", exact: true }).click();
   await dlg.last().getByRole("button", { name: "삭제", exact: true }).click();
   await expect.poll(() => hash(page)).toBe(`#/weiz/class/c${cD}/setup`);
@@ -296,7 +296,7 @@ test("학기 없는 과정: 고르면 그 과정의 설정(주소 c<과정>) · 
   const t3 = (await call(request, "classMeta")).terms.find((t: J) => t.name === "[3차] 가상 갑").id;
   await page.goto(`/#/weiz/class/${t3}/setup`);
   await page.reload(); // 서버 기능으로 넣은 학기 — 과정·학기 목록을 새로 받는다
-  await card("학기").getByText("[3차] 가상 갑").click();
+  await card("학기").getByRole("button", { name: "[3차] 가상 갑 고치기" }).click();
   await dlg.getByRole("button", { name: "삭제", exact: true }).click();
   await dlg.last().getByRole("button", { name: "삭제", exact: true }).click();
   await expect.poll(() => hash(page)).toBe(`#/weiz/class/${S.tA2}/setup`);
