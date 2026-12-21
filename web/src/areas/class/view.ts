@@ -138,7 +138,7 @@ export function classView(app: App): View {
   else if (screen === "calendar") main = calendarMain(app, p1);
   else if (screen === "math" || screen === "science") main = planMain(app, screen === "math" ? "수학" : "과학");
   else if (screen === "syllabus") main = syllabusMain(app);
-  else if (screen === "letter") main = letterMain(app);
+  else if (screen === "letter") main = letterMain(app, p1, p2);
   else if (screen === "week" && want !== want0) {
     // 옛 주소: 회차가 든 주 · 그 반 · 그 칸의 과목(회차·반이 없거나 틀리면 주간 기록 처음 보기)
     const old = want0 === "input" ? S.term.sessions.find((x) => x.id === Number(p1)) : undefined;

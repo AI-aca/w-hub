@@ -16,14 +16,14 @@ import { cf, head } from "../../shell/layout";
 import { classCond, condRow } from "./cond";
 import { classLogButton } from "./log";
 import { className, S, staffName, subjName } from "./state";
-import { AREA, firstCol, gridKey, type Item, itemsOf, loadGrid, loadSheet, loadStatus, nowWeek, type Pick, refresh, RQ, sheetKey, status, type Status, toHref, UI, VIEWS, type View, W, weeklyDirty, weekOfSession, type Wk } from "./week_state";
+import { AREA, firstCol, gridKey, type Item, itemsOf, loadGrid, loadSheet, loadStatus, nowWeek, type Pick, refresh, RQ, sheetKey, status, type Status, statusKey, toHref, UI, VIEWS, type View, W, weeklyDirty, weekOfSession, type Wk } from "./week_state";
 import { fillCond, fillView, itemView, pasteDialog } from "./week_more";
 import { nowView } from "./week_now";
 
 export { clearWeekQueue } from "./week_state";
 
 export function weekMain(app: App, parts: string[]): TemplateResult {
-  if (W.skey !== String(S.termId)) void loadStatus(app, S.termId);
+  if (W.skey !== statusKey(S.termId)) void loadStatus(app, S.termId);
   const st = W.st;
   // 쓰면 바로 저장 글(auto)은 고칠 수 있는 분에게만 — 열람 계정에는 숨김(총괄 12-21)
   const shell = (body: TemplateResult, o: { cond?: TemplateResult; actions?: TemplateResult } = {}) =>

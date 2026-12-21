@@ -10,7 +10,7 @@ import { ask, busyFlag, openChoice, openDialog, savingLeave, toast } from "../..
 import type { App } from "../../shell/app";
 import { can, wsName } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
-import { type Cell, classes, className, dlabel, loadTerm, S, type Session, type Slot, sjKey, staffName, subjects, subjName, subjOf, termCall, WD } from "./state";
+import { type Cell, classes, className, dlabel, loadTerm, S, type Session, type Slot, sjKey, staffName, subjects, subjName, subjOf, termCall, termDirty, WD } from "./state";
 import { classCond, condRow } from "./cond";
 import { viewTabs } from "./inner";
 import { type Col, table, type TableState } from "../../shared/ui/table";
@@ -62,7 +62,7 @@ async function saveCell(app: App, kind: "slot" | "session", row: Row, classId: n
   const action = kind === "slot" ? "slotCellSave" : "sessionCellSave";
   const base = { term_id: S.termId, [kind === "slot" ? "slot_id" : "session_id"]: row.id, class_id: classId };
   let cur = row.cells.find((x) => x.class_id === classId) ?? null;
-  const apply = (r: CellResp) => { row.ver = r.ver; row.cells = withCell(row.cells, classId, r.cell); cur = r.cell; app.redraw(); };
+  const apply = (r: CellResp) => { row.ver = r.ver; row.cells = withCell(row.cells, classId, r.cell); cur = r.cell; termDirty.n++; app.redraw(); }; // 칸이 바뀌면 주간 기록의 반 · 과목 목록도 다시 받게
   let kept = false;
   try {
     await saveOnce(app, "timetable", async () => {

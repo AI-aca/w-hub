@@ -13,7 +13,7 @@ import { grow } from "../../shared/ui/textbox";
 import { drafts } from "../../shared/ui/drafts";
 import { type App, can } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
-import { href } from "../../shared/core/route";
+import { go, href } from "../../shared/core/route";
 import { stuHref } from "../../shared/core/sturoute";
 import { stuName } from "../../shared/ui/stuname";
 import { classes, className, loadRoster, S, staffName, subjName } from "./state";
@@ -118,13 +118,17 @@ export const SEL_W = "flex:none;width:calc(var(--sp-7) * 3 + var(--sp-2))";
 // 요청·건의처럼 고르기가 .cond-f>.cf 안에 있으면 틀의 늘이기 규칙(frame.css 92줄, 폭 2칸)이 .fit 를 이겨 글이 잘려서 폭도 여기서 .fit 와 같은 값으로 준다
 export const SEL_FIT = "flex:none;width:auto;max-width:calc(var(--sp-7) * 6 + var(--sp-2) * 2)";
 const WD = ["일", "월", "화", "수", "목", "금", "토"];
-export function letterMain(app: App): TemplateResult {
+/** 학부모 안내장. 보기 · 반은 주소에 둔다(letter/<letter|sends>/<반 · 0 = 통합>) — 발송 기록을 쓰다가 새로 고쳐도 같은 보기로(걷기 시험 12-21: 새로 고치면 '안내장 내용 보기'로 돌아갔음) */
+export function letterMain(app: App, p1?: string, p2?: string): TemplateResult {
   const cls = classes();
+  if (p1 === "letter" || p1 === "sends") L.view = p1;
+  if (p2 != null && p2 !== "") L.cls = Number(p2) || 0;
   if (L.cls && !cls.some((c) => c.id === L.cls)) L.cls = 0;
+  const to = () => go(app.ws, "class", String(S.termId), "letter", L.view, String(L.cls));
   if (S.rosterCourse !== S.courseId) void loadRoster(app, S.courseId);
-  const body = cf(html`<select class="sel" style=${SEL_W} aria-label="반" @change=${(e: Event) => { L.cls = Number((e.target as HTMLSelectElement).value); app.redraw(); }}>
+  const body = cf(html`<select class="sel" style=${SEL_W} aria-label="반" @change=${(e: Event) => { L.cls = Number((e.target as HTMLSelectElement).value); to(); }}>
       <option value="0" ?selected=${!L.cls}>통합(모든 반)</option>${cls.map((c) => html`<option value=${String(c.id)} ?selected=${c.id === L.cls}>${c.name}</option>`)}</select>
-    <select class="sel" style=${SEL_W} aria-label="보기" @change=${(e: Event) => { L.view = (e.target as HTMLSelectElement).value as typeof L.view; app.redraw(); }}>
+    <select class="sel" style=${SEL_W} aria-label="보기" @change=${(e: Event) => { L.view = (e.target as HTMLSelectElement).value as typeof L.view; to(); }}>
       <option value="letter" ?selected=${L.view === "letter"}>안내장 내용 보기</option><option value="sends" ?selected=${L.view === "sends"}>안내장 발송 기록</option></select>
     ${L.view === "sends" && Y.data && S.roster ? html`<span class="note" style="margin-left:auto">${`보낸 학생 ${S.roster.filter((r) => r.status !== "left" && (!L.cls || r.class_id === L.cls) && Y.data!.sends.some((x) => x.student_id === r.student_id && x.sent_on)).length} / ${S.roster.filter((r) => r.status !== "left" && (!L.cls || r.class_id === L.cls)).length}명`}</span>` : nothing}`);
   const hd = head({ cond: classCond(app, { summary: `${L.cls ? className(L.cls) : "통합"} · ${L.view === "letter" ? "안내장 내용 보기" : "안내장 발송 기록"}`, lead: viewTabs(app, "plan", "letter"), body }),

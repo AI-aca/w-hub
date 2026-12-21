@@ -9,7 +9,7 @@ import { errMsg, openChoice, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { saving, track } from "./busy";
 import { isCode, NOT_MINE } from "./log";
-import { S, today } from "./state";
+import { S, termDirty, today } from "./state";
 
 export const AREA = "scores_weekly";
 export interface Wk { id: number; no: number; label: string; from: string; to: string }
@@ -44,8 +44,10 @@ export const W = { skey: "", st: null as Status | null, serr: "", key: "", sheet
 export const weeklyDirty = { n: 0 };
 
 // ---- 읽기 ----
+/** 주간 기록 목록 자료의 열쇠: 학기 + 학기 자료가 바뀐 횟수(termDirty) */
+export const statusKey = (term: number) => `${term}:${termDirty.n}`;
 export async function loadStatus(app: App, term: number): Promise<void> {
-  const k = String(term);
+  const k = statusKey(term);
   W.skey = k; W.serr = ""; W.st = null;
   try { const d = await api<Status>("weekStatus", { term_id: term }); if (W.skey === k) W.st = d; }
   catch (e) { if (W.skey === k && !(e instanceof ApiError && e.status === 401)) W.serr = errMsg(e); }
