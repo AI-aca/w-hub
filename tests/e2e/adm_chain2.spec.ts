@@ -128,9 +128,17 @@ test("2-2. 자소서 AI 도움받기 · 체크리스트: 화면에서 누름 →
   test.setTimeout(120_000);
   await request.delete(AI_CALLS);
   await open(page, "owner@test.kr", edUrl());
+  // 고친 글을 저장하지 않은 채 AI 도움받기(기능 지도 728): AI 는 지금 칸의 글을 받지만 글은 저장하지 않고(피드백만), 칸의 고친 글 · [저장하기]는 그대로 남음
+  const n0 = (await db`select count(*)::int as n from admission.essays where track_id = ${S.tid}`)[0].n;
+  const ta = page.getByRole("textbox", { name: "자소서 글" });
+  const UNSAVED = (await ta.inputValue()) + " 가상 저장 안 한 줄.";
+  await ta.fill(UNSAVED);
   await page.getByRole("tab", { name: "AI 도움받기" }).click();
   await page.locator(".ps-side").getByRole("button", { name: "AI 도움받기" }).click();
   await expect(page.locator("#toasts")).toContainText("AI 결과를 받았습니다.", { timeout: 30_000 });
+  expect((await db`select count(*)::int as n from admission.essays where track_id = ${S.tid}`)[0].n, "AI 도움받기는 글을 저장하지 않음").toBe(n0);
+  await expect(ta, "결과를 받은 뒤에도 칸의 고친 글 그대로").toHaveValue(UNSAVED);
+  await expect(page.getByRole("button", { name: "저장하기" }), "나중 [저장하기] 대상으로 남음").toBeEnabled();
   const res = page.getByLabel("AI 도움받기 결과");
   await expect(res.locator("h4")).toHaveText("가상 AI 결과");
   await expect(res.locator("li b")).toHaveText("AI 조언");
