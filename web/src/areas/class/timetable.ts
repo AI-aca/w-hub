@@ -41,9 +41,10 @@ function cellView(c: Cell | undefined, nth = 0, empty = "-"): TemplateResult {
   return html`<span class="ttc nw ${s ? "sj" : ""}" data-sj=${s ? sjKey(s.id) : nothing} title=${t}>${t}</span>`;
 }
 /** 칸을 누르면 하는 일(고치기 창)이 있는 칸: 칸 전체가 단추 하나(눌리는 것은 단추 — 손가락 커서만 있는 칸 없음) */
+//   누르는 곳은 24px 이상(min-height --sp-5 — 칸 안 칩만큼 낮으면 uiux 누르는곳_24px미만)
 //   단추 글자색은 늘 같게(지난 회차 줄의 흐린 글자는 단추 안 글에만 — 단추 모양이 줄마다 갈리지 않게)
 const cellBtn = (label: string, on: () => void, body: TemplateResult | string, past = false) => html`<button type="button" class="ttb" aria-label=${label} @click=${on}
-  style="background:none;border:0;padding:0;margin:0;width:100%;font:inherit;color:var(--ink);cursor:pointer;text-align:center"><span style=${past ? "color:var(--mute)" : ""}>${body}</span></button>`;
+  style="background:none;border:0;padding:0;margin:0;width:100%;min-height:var(--sp-5);font:inherit;color:var(--ink);cursor:pointer;text-align:center"><span style=${past ? "color:var(--mute)" : ""}>${body}</span></button>`;
 
 type Row = Slot | Session;
 type Field = "subject_id" | "staff_id" | "note";
