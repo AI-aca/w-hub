@@ -159,8 +159,8 @@ function exportDash(d: EvResp, cname: string): void {
   const cols = colsOf(d).filter((c) => c.k !== "h1");
   const rows = sorted(d, colsOf(d)).map((r) => [...cols.map((c) => { const v = c.v(r); return typeof v === "number" ? numFmt(v, c.k === "rank" || c.k === "ntM" || c.k === "ntS" ? "0" : "0.0") : v ?? ""; }),
     r.hope1 || "", r.h1?.pv ?? "", numFmt(r.h1?.m ?? null, "0.0")]);
-  const p = (n: number) => String(n).padStart(2, "0"), t = new Date();
-  downloadXlsx(`실전특강_평가_${cname.replace(/[\\/:*?"<>|]/g, " ").trim()}_${t.getFullYear()}${p(t.getMonth() + 1)}${p(t.getDate())}.xlsx`,
+  // 파일 이름 날짜 = 실전특강 화면의 오늘(class/state today — PR 316 에서 한국 날짜 kstDay 로 바뀜)
+  downloadXlsx(`실전특강_평가_${cname.replace(/[\\/:*?"<>|]/g, " ").trim()}_${today().replace(/-/g, "")}.xlsx`,
     [{ name: cname.slice(0, 30) || "반 명단", head: 1, rows: [[...cols.map((c) => c.l), "1지망", "1지망 판단", "안전선과 차이"], ...rows] }]);
   toast("이 반 평가 명단을 엑셀로 내려받습니다.", "ok");
 }

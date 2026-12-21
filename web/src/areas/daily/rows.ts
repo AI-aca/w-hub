@@ -2,7 +2,7 @@
 // 공용 입력 표(shared/ui/grid: 머리 고정·Enter·화살표 이동). 칸을 고치면(change) 그 줄을 저장(save.ts).
 // 구분 규칙(서버와 같음): 진단 = 유형 잠금·비움, 금액 이름 '진단비'(설정의 기본 금액이 미리 들어감) · 가등록 = 금액 잠금 · 그 밖 = '수강료'.
 //   구분을 진단 ↔ 그 밖으로 바꾸는 순간 금액을 새 구분에 맞게 다시 채워(진단 → 기본 진단비, 그 밖 → 비움) 구분과 금액을 한 번에 보낸다.
-//   수강료가 비면 그 칸에 '수강료를 넣으세요'. 진단에서 신규 등으로 바꾸면 유형을 고를 때까지 기다렸다가 구분·유형·금액을 같이 보낸다.
+//   수강료가 비면 그 칸에 '수강료 필요'(칸 폭 안에 다 보이게). 진단에서 신규 등으로 바꾸면 유형을 고를 때까지 기다렸다가 구분·유형·금액을 같이 보낸다.
 // 뒤에 마감한 달이 있는 날(later_closed): 학생수를 바꾸는 것만 미리 끈다(서버 chainOpen) — 저장한 신규·재등록·퇴원·휴원 줄의 들어옴↔나감·진단·가등록으로 바꾸기·유형·삭제,
 //   진단·가등록 줄과 새 줄을 신규 등으로 바꾸기. 끈 칸에는 까닭(title)을, 표 위에는 한 줄 까닭을 보인다(view.ts). 학생·학교·금액·기록 칸은 그대로 고칠 수 있다.
 // 학생 칸: 글자로 받고, 후보(① 명부 학생 '이름 · 명부 · 학교' ② 전에 적은 같은 이름)를 고르면 ①은 명부와 잇고 ②는 학교·학년·학급을 채운다(빈 칸만).
@@ -35,7 +35,7 @@ export function typePatch(v: EntryVals, to: Type, diagFee: number): Partial<Entr
   const p: Partial<EntryVals> = { type: to };
   if (to === "diag") { p.course = null; p.student_id = null; if (v.type !== "diag") p.amount = diagFee; }
   else if (to === "pre") { p.amount = null; p.student_id = null; }
-  else if (v.type === "diag") p.amount = null; // 진단비가 수강료로 남지 않게 — 비우고 '수강료를 넣으세요'
+  else if (v.type === "diag") p.amount = null; // 진단비가 수강료로 남지 않게 — 비우고 '수강료 필요'(칸 폭 안에 다 보이게)
   return p;
 }
 
@@ -116,7 +116,7 @@ function entryRow(app: App, r: ERow, i: number, ed: boolean, toStu: boolean): Te
     ${txt("class_name", 6, "학급", nothing, "daily-cls")}
     <td class=${cellCls(`inp amt ${amountBad ? "need" : ""}`, r, "e")} title=${feeName(v.type)}>
       <input aria-label=${lab(feeName(v.type))} inputmode="numeric" list=${v.type === "diag" ? nothing : "daily-amt"} ?disabled=${!ed || v.type === "pre"} data-gr=${i} data-gc=${7}
-        placeholder=${v.type === "pre" ? "없음" : amountBad ? "수강료를 넣으세요" : v.type === "diag" ? "진단비" : "수강료"} .value=${da.v} @input=${da.input} @blur=${da.blur} @keydown=${mv(7)}
+        placeholder=${v.type === "pre" ? "없음" : amountBad ? "수강료 필요" : v.type === "diag" ? "진단비" : "수강료"} .value=${da.v} @input=${da.input} @blur=${da.blur} @keydown=${mv(7)}
         @change=${(e: Event) => {
           const el = e.target as HTMLInputElement, n = num(el.value);
           if (Number.isNaN(n)) { el.value = money(v.amount); toast("금액은 숫자(원 단위)로 넣으세요.", "bad"); return; }
