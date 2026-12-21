@@ -1,4 +1,5 @@
 // 수업: 학기 자료 한 번에 읽기 + 시간표(요약 = 요일 틀, 상세 = 날짜별 회차)
+import { weekNoFor } from "../../lib/week_no.ts";
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { resendOf } from "../../lib/resend.ts";
@@ -63,9 +64,8 @@ export async function ensureWeek(tx: Tx, ws: string, email: string, t: { id: num
   if (!label) return;
   await tx`select pg_advisory_xact_lock(hashtext(${`class-week|${t.id}|수학`}))`;
   if ((await tx`select 1 from class.weeks where term_id = ${t.id} and category = '수학' and label = ${label} limit 1`).length) return;
-  const [m] = await tx`select coalesce(max(no), 0) + 1 as n from class.weeks where term_id = ${t.id} and category = '수학'`;
-  const no = Number(m.n);
-  if (no > 200) return;
+  const no = await weekNoFor(tx, t.id, "수학", label); // 이름의 숫자 차례 자리(week_no.ts). 200 번을 넘으면 만들지 않음
+  if (no == null) return;
   const [x] = await tx`insert into class.weeks (term_id, category, no, label) values (${t.id}, '수학', ${no}, ${label}) returning id::int as id`;
   await logChanges(tx, ws, email, [{ course_id: t.course_id, term_id: t.id, target: "week", kind: "add", field: "", ref_id: x.id, before: null, after: { category: "수학", no, label }, label }]);
   await fillWeekIdTerm(tx, t.id); // 이 이름을 이미 쓰던 회차(앞서 만든 회차 포함)도 새 주차에 붙인다
