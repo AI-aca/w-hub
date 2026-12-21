@@ -236,6 +236,26 @@ test("일괄 진단(관리): 두 명 진단 → 한 명 실패해도 다른 한 
   await expect(card.getByRole("button", { name: "실패·중지된 것 다시 진단" })).toBeDisabled();
 });
 
+// 화면 밀림 막기(총괄 msg_97f03935f204 (1)): 위 1. 올리기 카드가 학생 목록(admList)을 늦게 받으면 커지며 아래 2. 진단 카드를 밀어 내린다.
+//   그 전에는 진단 카드도 '불러오는 중…'(체크 칸 · 단추 없음) — 누르는 사이 밀려 빗나가지 않게. 학생 목록이 오면 그때 둘 다 그린다
+test("일괄 진단(관리): 학생 목록을 받기 전에는 진단 카드도 불러오는 중(누를 것 없음 · 화면 밀림 막기)", async ({ page }) => {
+  let release!: () => void;
+  const held = new Promise<void>((r) => { release = r; });
+  await page.route(API, async (r: Route) => {
+    if ((r.request().postDataJSON() as J).action === "admList") await held;
+    return r.continue();
+  });
+  await open(page, "bk-ad@test.kr", "/#/weiz/record/bulk");
+  await expect(page.getByText("불러오는 중…")).toHaveCount(2);
+  await expect(page.getByRole("checkbox", { name: "모두 고르기" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /명 진단$/ })).toHaveCount(0);
+  release();
+  const card = page.getByLabel("올린 생기부 진단");
+  await expect(page.getByLabel("생기부 일괄 올리기", { exact: true }).getByLabel("반영 학기")).toBeVisible();
+  await expect(card.getByRole("checkbox", { name: "모두 고르기" })).toHaveCount(1); // 진단 목록은 앞 시험에서 다 진단해 비었을 수 있음 — 카드가 그려졌는지만
+  await expect(page.getByText("불러오는 중…")).toHaveCount(0);
+});
+
 // 기능 지도 275 · 261: 올리는 중 [중지] → 진행 중인 건은 끝까지, 시작 전인 건은 '중지됨'으로 남음 → [실패·중지된 것 다시 올리기]는 실패 · 중지된 것만 다시 보냄.
 //   가상 학생 넷(가상가 · 가상나 + 이 시험에서 만드는 가상마 · 가상바). 가상가는 첫 등록이 실패(400 — 다시 시도하지 않는 오류), 두 번째는 됨. 저장소 · 작업은 가짜 응답
 test("일괄 올리기 중지 · 실패·중지된 것 다시 올리기(입력)", async ({ page, request }) => {
