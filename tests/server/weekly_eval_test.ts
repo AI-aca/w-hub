@@ -121,3 +121,20 @@ Deno.test("과정 설정 셈 방식(총괄 결정 12-19): 모의 몫 과목마�
   const h = run({ hw_scale: { A: 90, B: 50, C: 10, D: 0 } });
   deepStrictEqual(h.comp[1].homework, 70, "과제 등급표를 바꾸면 그 값으로: (90 + 50) / 2");
 });
+
+// ── 경계 값(총괄 지시 12-21 '계산 끝에서 끝까지'): 손으로 셈한 기대 값 ──
+Deno.test("경계: 태도·출결·교재는 0 아래로 안 감 · 0점과 미응시는 0으로 셈(빈 칸은 안 셈) · 모의 0점은 본 회", async () => {
+  const { hwLetter } = await import("../../supabase/functions/api/lib/weekly_report.ts");
+  const ss = Array.from({ length: 21 }, (_, i) => ({ id: 100 + i, on_date: new Date(Date.UTC(2026, 8, 5 + 7 * i)).toISOString().slice(0, 10), start_t: "18:30", week_label: `${i + 1}주차` }));
+  const out = evaluate({ ...base, sessions: ss,
+    records: [...ss.map((s) => R(s.id, "a", 1, { att: "결석", book: true })), R(100, "a", 1, { beh: 34, hw: "A" }), R(101, "a", 1, { hw: null }), R(100, "b", 1, { beh: 33 })],
+    reviews: [V("a", 1, 1, 0), V("a", 1, 2, 100), V("b", 1, 1, null, "미응시"), V("b", 1, 2, 80), V("b", 1, 3, null), V("c", 1, 1, 0)],
+    exam: ex({ a: { 1: 0 } }), subjectsOf: () => [1] });
+  const a = out.rows.find((r) => r.student_id === "a")!, b = out.rows.find((r) => r.student_id === "b")!, c = out.rows.find((r) => r.student_id === "c")!;
+  deepStrictEqual([a.comp[1].attendance, a.comp[1].textbook, a.comp[1].attitude, a.comp[1].homework, a.comp[1].test, a.comp[1].mock], [0, 0, 0, 100, 50, 0],
+    "결석 21주 = 100 − 105 → 0 · 미지참 21주 → 0 · 지적 34회 = 100 − 102 → 0 · 과제 빈 칸은 안 셈(A 하나 = 100) · 복습 0·100 → 50");
+  near(a.sub[1], 100 * 0.15 + 50 * 0.25, "가 대수 27.5");
+  deepStrictEqual([b.comp[1].attitude, b.comp[1].test, c.comp[1].test], [1, 40, 0], "지적 33회 = 1 · 미응시 0 + 80 → 40(점수 없는 칸 안 셈) · 0점 하나 → 0");
+  deepStrictEqual(a.trend.map((t) => [t.round, t.comp]), [[1, 0]], "모의 0점 = 본 회(추이에 남음)");
+  deepStrictEqual([80, 79.99, 50, 49.99, 20, 19.99, 0, null].map(hwLetter), ["A", "B", "B", "C", "C", "D", "D", "-"], "리포트 과제 등급 글자 경계(80 · 50 · 20)");
+});

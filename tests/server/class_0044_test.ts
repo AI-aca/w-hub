@@ -365,4 +365,44 @@ Deno.test({ name: "동시 저장: 같은 열쇠 쓰기 둘은 한 줄 · 고치�
     } });
 }});
 
+// 권한 훑기(총괄 지시 12-21): 수업(class) · 실전특강 성적(scores_weekly) 영역의 모든 요청을 한 단계 낮은 계정으로 불러 서버가 403 으로 막는지.
+//   권한 검사는 요청 본문을 읽기 전(lib/registry.ts inTx)이라 빈 본문으로 부르고, 막히므로 아무것도 쓰지 않는다.
+//   수업 영역은 센터를 쓰지 않으므로(core.areas uses_centers = false) '한 센터 계정' 범위는 없다 — 담당 강사 범위(not_mine)는 각 시험에서 본다.
+Deno.test({ name: "권한 훑기: 수업 · 성적 영역 모든 요청 — 권한 없음 · 열람 · 입력 계정이 한 단계 위 요청을 부르면 403(forbidden)", ...opts, fn: async () => {
+  const mods = await Promise.all(["class/setup", "class/timetable", "class/plan", "class/plan_grid", "class/tt_view", "class/roster", "class/moves", "class/board", "class/next",
+    "class/board_notes", "class/syllabus", "class/report_more", "weekly/actions", "weekly/dashboard", "weekly/focus", "weekly/report", "weekly/exam", "weekly/review", "weekly/week"]
+    .map((m) => import(`../../supabase/functions/api/areas/${m}.ts`)));
+  const { actionNames } = await import("../../supabase/functions/api/handler.ts");
+  const lv: Record<string, number> = { viewer: 1, editor: 2, admin: 3 };
+  const acts = (mods.flatMap((m) => m.default) as { name: string; who: J }[]).filter((a) => typeof a.who === "object")
+    .map((a) => ({ name: a.name, areas: ([] as string[]).concat(a.who.area), need: lv[a.who.need] as number }));
+  ok(acts.length > 60, `요청 수 ${acts.length}`);
+  for (const a of acts) { ok(actionNames().includes(a.name), `${a.name} 이 서버에 등록됨`); ok(a.areas.every((x) => x === "class" || x === "scores_weekly"), `${a.name} 영역 ${a.areas}`); }
+  // 이름이 쓰기(저장·지우기·넣기·옮기기 등)인데 열람 권한으로 열린 요청이 없어야 한다
+  eq(acts.filter((a) => a.need === 1 && /Save|Delete|Add|Paste|Apply|Undo|Move|Pause|Check|Answer|Order|Usage|Setup|Place|Cell|Backup|From/.test(a.name)).map((a) => a.name), []);
+  await sql`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area in ('class', 'scores_weekly')`;
+  const acc: [string, number, J[]][] = [["nn", 0, [{ workspace_id: "weiz", area: "students", role: "admin" }]], ["nv", 1, []], ["ne", 2, []]];
+  for (const [u, , other] of acc) {
+    const r = u === "nn" ? 0 : lv[u === "nv" ? "viewer" : "editor"];
+    const role = Object.keys(lv).find((k) => lv[k] === r);
+    if (u === "nn") await login(`${u}@test.kr`);
+    ok200(await call({ action: "userSave", token: T.owner, email: `${u}@test.kr`, name: `가상${u}`, status: "approved",
+      memberships: role ? [{ workspace_id: "weiz", area: "class", role }, { workspace_id: "weiz", area: "scores_weekly", role }] : other }));
+    T[u] = await login(`${u}@test.kr`);
+  }
+  // 대조: 자기 권한 안의 요청은 403 이 아니다(영역이 열려 있어 아래 403 이 '권한' 때문임을 보임)
+  eq((await W("nv", "classMeta")).status, 200, "열람 계정 classMeta");
+  eq((await W("nv", "rulesGet", { course_id: I.c })).status === 403, false, "열람 계정 rulesGet");
+  const leak: string[] = [];
+  let n = 0;
+  for (const [u, have] of acc) for (const a of acts) {
+    if (a.need <= have) continue;
+    n++;
+    const r = await W(u, a.name, {});
+    if (r.status !== 403 || r.json.code !== "forbidden") leak.push(`${u}→${a.name} ${r.status} ${r.json.code ?? ""}`);
+  }
+  eq(leak, [], "한 단계 낮은 계정이 부른 요청은 모두 403 forbidden");
+  ok(n > 100, `부른 수 ${n}`);
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); jwks.shutdown(); } });
