@@ -182,14 +182,14 @@ function setCard(app: App, kind: Kind, n: number, heads: string[], rows: Templat
 const NW = "white-space:nowrap";
 /** 이름 칸(덧붙임 · 숨김) · 맨 끝 [고치기] 칸 */
 // 덧붙임은 알약 대신 작은 글(.note — 틀 글자 크기 --fs-s, <small> 12px 은 규격 밖: uiux 규격_글자)(알약 안쪽 여백이 이름 칸을 한쪽으로 치우쳐 보이게 함 — 머리와 같은 가운데 맞춤)
-//   이름과 덧붙임은 각각 한 덩어리(nw)로만 묶고 칸 전체는 묶지 않는다 — 좁은 카드(1440 의 과정 카드)에서 표가 넘치면 덧붙임 앞에서 꺾여 카드 안에 든다(uiux 표_카드밖)
-const nameTd = (x: Record<string, unknown>, more?: string) => html`<td><span class="kn nw" style="display:inline-block">${String(x.name)}</span>${more ? html` <span class="note nw">· ${more}</span>` : nothing}${x.active === false ? html` <span class="note nw">(숨김)</span>` : nothing}</td>`;
+//   칸은 한 줄(네 표 줄 높이 하나 — class_4a 시험). 1440 의 좁은 과정 카드에 들게 덧붙임은 짧게('· 지금' — 지금 과정은 제목 옆 · 왼쪽 과정 고르기에도 있음, uiux 표_카드밖)
+const nameTd = (x: Record<string, unknown>, more?: string) => html`<td style=${NW}><span class="kn nw" style="display:inline-block">${String(x.name)}</span>${more ? html` <span class="note nw">· ${more}</span>` : nothing}${x.active === false ? html` <span class="note nw">(숨김)</span>` : nothing}</td>`;
 const editTd = (app: App, kind: Kind, x: Record<string, unknown>) => html`<td class="act"><button class="btn sm" aria-label=${`${String(x.name)} 고치기`} @click=${() => edit(app, kind, x)}>고치기</button></td>`;
 const noneMsg = (kind: Kind) => kind === "term" && S.courseId ? "이 과정에 아직 학기가 없습니다. [+ 추가]로 첫 학기를 넣으세요." : kind !== "course" && !S.courseId ? "없습니다." : "아직 없습니다. [+ 추가]로 넣으세요.";
 
 function courseCard(app: App): TemplateResult {
   const xs = S.meta!.courses as unknown as Record<string, unknown>[];
-  return setCard(app, "course", xs.length, ["과정", "고치기"], xs.map((x) => html`<tr>${nameTd(x, x.id === S.courseId ? "지금 보는 과정" : "")}${editTd(app, "course", x)}</tr>`), noneMsg("course"));
+  return setCard(app, "course", xs.length, ["과정", "고치기"], xs.map((x) => html`<tr>${nameTd(x, x.id === S.courseId ? "지금" : "")}${editTd(app, "course", x)}</tr>`), noneMsg("course"));
 }
 function termCard(app: App): TemplateResult {
   const xs = terms() as unknown as Record<string, unknown>[];
