@@ -461,12 +461,14 @@ test("두 학교 지원 학생(학생 링크): 영재학교 먼저 최종 제출
   await open(page, "an-ed@test.kr", "/#/weiz/record");
   await page.locator(".top").getByRole("link", { name: "자소서", exact: true }).click();
   const rowA = page.locator(".content table.t tbody tr").filter({ hasText: "가상첨갑" });
+  // 상태 칸은 차례 번호가 아니라 머리 이름(자소서 상태)으로 찾는다 — 목록 칸이 늘거나 줄어도(입시 학년도 칸 등) 같은 칸을 본다
+  const stCell = async () => { await expect(rowA).toHaveCount(1); const hs = (await page.locator(".content table.t thead th").allInnerTexts()).map((x) => x.trim()); const i = hs.indexOf("자소서 상태"); expect(i, `자소서 상태 칸: ${hs.join(",")}`).toBeGreaterThan(-1); return rowA.locator("td").nth(i); };
   await expect(rowA.locator(".ps-per")).toHaveCount(0);
-  await expect(rowA.locator("td").nth(3)).toHaveText("최종제출");
+  await expect(await stCell()).toHaveText("최종제출");
   await shot(page, "17_목록_학교마다_상태");
   await page.locator(".side").getByRole("link", { name: "영재학교 자소서" }).click();
   await expect(page.getByRole("heading", { name: "영재학교 자소서" })).toBeVisible();
-  await expect(rowA.locator("td").nth(3)).toHaveText("최종제출");
+  await expect(await stCell()).toHaveText("최종제출");
   expect(errs, "콘솔 오류 0건").toEqual([]);
   sql(`update core.workspace_areas set ready = false where area = 'admission'`);
 });
