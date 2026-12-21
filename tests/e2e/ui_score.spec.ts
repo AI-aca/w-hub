@@ -25,10 +25,11 @@ const CENTER_COL = `(() => [...document.querySelectorAll("main table thead th")]
 const GONE: { name: string; where: "top" | "all"; re?: string }[] = JSON.parse(readFileSync("docs/ui-score/없앤이름.json", "utf8")).names;
 const SCREENS = (process.env.UI_SCORE_SCREENS ?? "home=A/home,record=A/record,naesin=A/naesin/input").split(",").map((s) => { const i = s.indexOf("="); return [s.slice(0, i), s.slice(i + 1)]; }); // 이름은 첫 "=" 앞 — 주소에 "=" 가 있어도(?v=f. 꼴) 주소 전체를 받음
 
-/** 화면 '이름=열쇠/주소!누를 이름': 연 뒤 본문(또는 열린 창)에서 그 이름의 단추·링크 하나를 눌러 그 상태(창이 열린 상태 등)를 잰다 — 창 안 표도 같은 점수표로(총괄 msg_8d4680aa2bfc).
+/** 화면 '이름=열쇠/주소!누를 이름'(앞에 ~ 를 붙이면 그 글이 든 이름): 연 뒤 본문(또는 열린 창)에서 그 이름의 단추·링크 하나를 눌러 그 상태(창이 열린 상태 등)를 잰다 — 창 안 표도 같은 점수표로(총괄 msg_8d4680aa2bfc).
  *  창이 열리면 창 밖을 누르는 점검(안내 · 지우기 · 접기)은 아래 modal 로 건너뛴다 */
-async function openBy(page: Page, name: string): Promise<void> {
-  const b = page.locator("main, dialog[open]").getByRole("button", { name, exact: true }).or(page.locator("main").getByRole("link", { name, exact: true })).first();
+async function openBy(page: Page, want: string): Promise<void> {
+  const exact = !want.startsWith("~"), name = exact ? want : want.slice(1); // "~고치기" = 이름에 그 글이 든 것(예: "가상학생 고치기")
+  const b = page.locator("main, dialog[open]").getByRole("button", { name, exact }).or(page.locator("main").getByRole("link", { name, exact })).first();
   await b.click({ timeout: 10_000 }).catch(() => {});
   await page.locator("dialog[open], .side-panel, aside.panel").first().waitFor({ timeout: 5_000 }).catch(() => {});
   await page.waitForTimeout(700);
