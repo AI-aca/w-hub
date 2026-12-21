@@ -54,10 +54,9 @@ async function build(rq: APIRequestContext, n: number): Promise<J> {
     const b = await call(rq, "sessionSave", { term_id: term, on_date: next(d), start_t: "10:00", end_t: "12:00", week_label: `${i + 1}주`, mock: true, cells: cls.map((k: number) => ({ class_id: k, subject_id: sci, staff_id: stf("반과학") })) });
     sess.push({ math: a.sessions.find((x: J) => x.on_date === d).id, sci: b.sessions.find((x: J) => x.on_date === next(d)).id });
   }
-  const wk = (await call(rq, "weekSave", { term_id: term, category: "수학" })).weeks.find((w: J) => w.category === "수학").id;
+  // 주간 기록의 주 = 진도 수학 주차: 회차 저장이 같은 이름('1주' …)으로 같이 만든다(총괄 결정 12-21 — timetable.ts ensureWeek). 진도는 '1주'에 넣는다
+  const wk = (await call(rq, "classTerm", { term_id: term })).weeks.find((w: J) => w.category === "수학" && w.label === "1주").id;
   for (const k of cls) await call(rq, "currSave", { week_id: wk, subject_id: math, class_id: k, content: `진도 ${k}`, ver: 0 });
-  // 주간 기록의 주(수학 주차 이름 = 회차 week_label — 같은 이름의 회차가 그 주에 붙음)
-  for (const i of SAT.keys()) await call(rq, "weekSave", { term_id: term, category: "수학", label: `${i + 1}주` });
   const stu: J = {};
   for (const [ci, k] of cls.entries()) {
     stu[k] = [];
@@ -116,7 +115,7 @@ for (const n of [3, 5]) {
     await ownerAt(page, T, "detail"); await heading("시간표");
     await expect(page.locator("table.tt thead th")).toHaveCount(n + 5); // 주차 · 날짜 · 시간 · 반들 · 구분 · 고치기
     await ownerAt(page, T, "math"); await heading("진도·계획");
-    await expect(page.getByLabel(`1주차 W${n}반`)).toHaveValue(`진도 ${S[n].cls[n - 1]}`);
+    await expect(page.getByLabel(`1주 W${n}반`)).toHaveValue(`진도 ${S[n].cls[n - 1]}`);
     await shot(page, `61_반${n}개_진도`);
     // 옛 성적 입력 · 입력 현황 = 주간 기록(옛 주소는 같은 보기로)
     await ownerAt(page, T, "input"); await heading("주간 기록");
