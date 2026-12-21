@@ -20,6 +20,8 @@ export interface Last { id: number; stage: Stage; total: number | null; gate: Ga
 export interface Row {
   track_id: number; student_id: string; name: string; name_no: number; center_id: number | null; school_name: string;
   school_year: number; track_status: "active" | "done"; student_status: string; files: number; last: Last | null;
+  /** 작업공간 B: [진단하기]가 고를 파일의 바꾼 글자가 진단 최소(100자)보다 짧음 — 단추 대신 까닭 */
+  short_text?: boolean;
   /** 끝나지 않은 작업: running = 진단 중, queued = 다음 단계 대기(창이 닫혀 쉬는 중 — 학생 화면을 열면 이어짐) */
   job: "queued" | "running" | null;
   /** 과학고 쪽 입시 칸(6-8): ver = 입시 칸 번호(처음 = 0), track_ver = 등록 줄 번호. 합불 '' = 아직 안 정함(화면은 '대기')
@@ -41,7 +43,8 @@ export interface Reg { id: number; school_year: number; status: "active" | "done
 /** 생기부 AI 작업 판정(서버 recordReady): parse = 글자로 바꾸기(올리기 포함) · diag = 글자가 있는 파일의 진단(B: 자동 채점). 옛 서버는 없음 */
 export interface RecordReady { parse: AiBlock | null; diag: AiBlock | null }
 export interface ListResp { rows: Row[]; years: { school_year: number; active: number; all: number }[]; target: number; ai: boolean; schools: string[]; ready?: RecordReady }
-export interface FileRow { id: number; stage: Stage; file_name: string; file_size: number; uploaded_at: string; has_file: boolean; has_text: boolean; parsed_at: string | null; by_name: string; diagnosed: number }
+export interface FileRow { id: number; stage: Stage; file_name: string; file_size: number; uploaded_at: string; has_file: boolean; has_text: boolean; parsed_at: string | null; by_name: string; diagnosed: number;
+  /** 작업공간 B: 바꾼 글자가 진단 최소(100자)보다 짧음 — [진단] 대신 까닭(서버 막이는 그대로) */ short_text?: boolean }
 export interface DiagRow { id: number; stage: Stage; total: number | null; gate: Gate; created_at: string; engine: string; record_file_id: number | null; has_advice: boolean; by_name: string }
 export interface StudentResp {
   student: { id: string; name: string; name_no: number; center_id: number | null; school_name: string; memo: string; status: string };

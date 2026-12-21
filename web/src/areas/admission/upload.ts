@@ -11,7 +11,8 @@ import { filePick } from "../../shared/ui/file_pick";
 import { ask, errMsg, every, inBackground, leavingPage, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
-import { admGo } from "../../shared/core/route";
+import { admGo, admHref } from "../../shared/core/route";
+import { shortWhy } from "./recfiles";
 import { D, type FileRow, type Job, L, label, loadDiag, loadList, loadStudent, openStudent, type Row, type Stage, STAGE_KO, type StudentResp, TERM_UP } from "./state";
 import { defaultStage, STAGES_A } from "./stagepick";
 import { aiWhy, blockOf } from "./ailock";
@@ -168,6 +169,7 @@ function pickThenOpen(app: App, r: Row): void {
 export function diagMainBtn(app: App, r: Row): TemplateResult | typeof nothing {
   if (!r.files) return upBtn(app, r, "생기부 올리기", "btn sm");
   if (!can(app, "admission", "admin")) return nothing;
+  if (r.short_text) return shortWhy(admHref(app.ws, r.student_id)); // 작업공간 B: 바꾼 글자가 너무 짧은 파일 — 단추 대신 까닭(recfiles.ts)
   const ai = !!L.data?.ai;
   return html`<button class="btn sm" data-act="record-diag" ?disabled=${!ai || !!r.job || aiStarting()} title=${!ai ? "AI 키가 없어 쓸 수 없습니다" : r.job ? "진단 중입니다" : "올려 둔 생기부로 바로 진단합니다"}
     @click=${(e: Event) => { e.stopPropagation(); void diagLatest(app, r.student_id); }}>진단하기</button>`;
