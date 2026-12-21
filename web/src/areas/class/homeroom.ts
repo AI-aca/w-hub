@@ -29,6 +29,8 @@ const RULES = [
   "③ 합계가 같으면 2차 점수가 높은 학생이 먼저, 그래도 같으면 이름순입니다.",
   "④ 차례대로 선생님 1 → 2 → … → 마지막 → 다시 1 처럼 한 명씩 돌려 맡깁니다. 적용한 뒤에도 반편성 줄의 담임 칸에서 한 명씩 바꿀 수 있습니다.",
 ];
+/** [담임 돌려 맡기]가 잠긴 까닭(모의고사 시험이 둘 없을 때) — 한 명씩 손으로 정하는 길도 같이 */
+const NO_PAIR = "모의고사 시험이 둘 있어야 돌려 맡길 수 있습니다 — 모의고사 › 시험 목록에서 만듭니다. 그 전에도 [반편성] 탭 줄의 담임 칸에서 한 명씩 정할 수 있습니다.";
 const f1 = (v: number | undefined) => (v == null ? "-" : (Math.round(v * 10) / 10).toFixed(1));
 const exLabel = (e: HExam) => `${e.school_year} ${e.round}차 · ${e.title}`;
 const nameOf = (r: Enr) => `${r.name}${r.name_no ? ` (${r.name_no})` : ""}`;
@@ -61,8 +63,11 @@ export function homeroomMain(app: App, tabs: Tab[]): TemplateResult {
   });
   const why = d?.rotate_why ?? "";
   const ed = can(app, "class", "editor");
+  // 모의고사 시험이 둘 없으면 단추를 잠근 채 보이고 까닭을 단추 아래 한 줄로(실전특강 걷기 12-22 총괄 결정 — 전에는 단추가 아예 안 보여 새 과정에서 찾지 못함)
+  const noPair = !!(ed && d && !why && mock && !pair);
   const hd = head({ cond, title: "학생·반편성", tabs, tab: "homeroom",
-    primary: ed && d && !why && pair ? html`<button class="btn pri" @click=${() => rotateDialog(app, d, pair)}>담임 돌려 맡기</button>` : undefined });
+    primary: ed && d && !why && pair ? html`<button class="btn pri" @click=${() => rotateDialog(app, d, pair)}>담임 돌려 맡기</button>`
+      : noPair ? html`<button class="btn pri" disabled aria-describedby="hr-rotate-why" title=${NO_PAIR}>담임 돌려 맡기</button>` : undefined });
   if (H.err) return html`${hd}<div class="content">${failHere(H.err, () => { H.key = ""; H.err = ""; app.redraw(); })}</div>`;
   if (!d || !S.roster) return html`${hd}<div class="loading">불러오는 중…</div>`;
 
@@ -86,6 +91,7 @@ export function homeroomMain(app: App, tabs: Tab[]): TemplateResult {
   const staffN = (id: string | null) => d.staff.find((x) => x.id === id)?.name ?? "";
   return html`${hd}
   <div class="content">
+    ${noPair ? html`<p class="note" id="hr-rotate-why" data-testid="hr-rotate-why" style="margin:0 0 var(--sp-2)">${NO_PAIR}</p>` : nothing}
     <div role="group" aria-label="선생님 고르기" style="display:flex;flex-wrap:wrap;gap:var(--sp-1);margin-bottom:var(--sp-3)">${btn("", "전체", act.length)}
       ${teachers.map((x) => btn(x.id, `${x.name}T`, cnt(x.id)))}${none ? btn("none", "담임 없음", none) : nothing}</div>
     <div class="card"><div class="ch"><h3 data-hr-title>${title}</h3></div><div class="cb">
@@ -96,7 +102,7 @@ export function homeroomMain(app: App, tabs: Tab[]): TemplateResult {
         : html`<div class="empty">이 선생님이 맡은 학생이 없습니다.</div>`}
     </div></div>
     <div class="note" style="margin-top:var(--sp-2)">담당 학생은 추후 반편성 후 다시 배정될 수 있습니다. 한 명씩 바꾸기는 [반편성] 탭 줄의 담임 칸에서 합니다.
-      ${!mock ? " 모의고사 점수는 모의고사 보기 권한이 있는 분에게만 보입니다." : !pair ? " 모의고사 시험이 둘 이상 있어야 합계를 봅니다." : ""}${ed && why ? ` ${why}` : ""}</div>
+      ${!mock ? " 모의고사 점수는 모의고사 보기 권한이 있는 분에게만 보입니다." : !pair && !noPair ? " 모의고사 시험이 둘 이상 있어야 합계를 봅니다." : ""}${ed && why ? ` ${why}` : ""}</div>
   </div>`;
 }
 
