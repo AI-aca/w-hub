@@ -2,7 +2,8 @@
 //   보기 셋(조건 줄 맨 앞 탭 — 내신 시험 탭과 같은 자리, 거르는 곳 한 줄): 이번 주(학생 × 항목, weekSheet) · 항목별(학생 × 주차 + 학기 점수, weekItemGrid) · 입력 현황(주차 × 반·과목 n/m, weekStatus).
 //   칸을 바꾸면 그 칸만 바로 저장(recordSave · reviewSave) — 연결이 끊겨도 쓴 값은 화면에 두고 보관했다가 다시 보낸다(shared/ui/cell_queue, 옛 성적 입력과 같은 장치).
 //   주된 단추 없음(쓰면 바로 저장되는 화면 — 총괄 결정: 화면 종류 '칸 넣기'). 머리 오른쪽에 저장 표시 · [엑셀에서 붙여넣기] · [바뀐 내역].
-// 주소: #/<작업공간>/class/<학기>/week/<보기 now|item|fill>/<반>/<과목>/<주차 id | 항목 | mine·all>
+// 주소: #/<작업공간>/class/<학기>/week/<보기 now|item|fill>/<반>/<과목>/<주차 id[.회차 id] | 항목 | mine·all>
+//   한 주에 그 반 · 과목 수업이 둘 이상이면 이번 주 보기 조건 줄에 회차 고르기(날짜 · 요일)가 나오고 고른 회차를 주소에 둔다(주차 id.회차 id — 총괄 결정 12-22)
 //   옛 주소 input/<회차>/<반> 은 그 회차가 든 주의 이번 주 보기로, status 는 입력 현황으로 보낸다(view.ts).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
@@ -49,9 +50,13 @@ export function weekMain(app: App, parts: string[]): TemplateResult {
   if (!st.cols.some((c) => c.class_id === cls && c.subject_id === sub)) sub = st.cols.find((c) => c.class_id === cls)!.subject_id;
   let x = x0 ?? "";
   if (view === "now") {
-    const old = /^s(\d+)$/.exec(x)?.[1];
-    const w = (old ? weekOfSession(st, Number(old)) : st.weeks.find((k) => k.id === Number(x))) ?? nowWeek(st.weeks)!;
-    x = String(w.id);
+    const old = /^s(\d+)$/.exec(x)?.[1], m = /^(\d+)(?:\.(\d+))?$/.exec(x);
+    const w0 = old ? weekOfSession(st, Number(old)) : m ? st.weeks.find((k) => k.id === Number(m[1])) : undefined;
+    const w = w0 ?? nowWeek(st.weeks)!;
+    let sid = w0 ? Number(old ?? m?.[2] ?? 0) : 0;
+    // 그 주의 첫 회차면 주소에 회차를 붙이지 않는다(옛 주소 input/<회차> · 달력 · 홈 링크가 늘 첫 회차 꼴 그대로 — 회차가 둘 이상인 주의 뒤 회차만 붙음)
+    if (sid && firstSid(w, cls, sub) === sid) sid = 0;
+    x = sid ? `${w.id}.${sid}` : String(w.id);
   } else if (view === "item") x = itemsOf(st.modes).some(([k]) => k === x) ? x : "att";
   else x = x === "all" || x === "mine" ? x : st.me_staff && st.cols.some((c) => c.staff_id === st.me_staff) ? "mine" : "all";
   const p: Pick = { view, cls, sub, x };
@@ -71,11 +76,11 @@ export function weekMain(app: App, parts: string[]): TemplateResult {
     return shell(W.gerr ? retryCard(W.gerr, () => loadGrid(app, cls, sub, x as Item)) : !g ? html`<div class="loading">불러오는 중…</div>` : itemView(app, g, p),
       { cond, actions: logBtn(app, null, cls) });
   }
-  const wk = Number(x);
-  if (W.key !== sheetKey(cls, sub, wk)) void loadSheet(app, cls, sub, wk);
-  const sh = W.key === sheetKey(cls, sub, wk) ? W.sheet : null;
+  const [wk, sid] = weekSid(x);
+  if (W.key !== sheetKey(cls, sub, wk, sid)) void loadSheet(app, cls, sub, wk, false, sid);
+  const sh = W.key === sheetKey(cls, sub, wk, sid) ? W.sheet : null;
   const ed = !!sh?.can_edit;
-  return shell(W.err ? retryCard(W.err, () => loadSheet(app, cls, sub, wk)) : !sh ? html`<div class="loading">불러오는 중…</div>` : nowView(app, sh, p),
+  return shell(W.err ? retryCard(W.err, () => loadSheet(app, cls, sub, wk, false, sid)) : !sh ? html`<div class="loading">불러오는 중…</div>` : nowView(app, sh, p),
     { cond,
       actions: html`${ed && sh?.cell && sh.rows.length ? html`<button class="btn" @click=${() => pasteDialog(app, sh, cls)}>엑셀에서 붙여넣기</button>` : nothing}${logBtn(app, sh?.cell?.session_id ?? null, cls)}` });
 }
@@ -91,6 +96,14 @@ async function backup(app: App): Promise<void> {
   } catch (e) { toast(errMsg(e), "bad"); }
   app.redraw();
 }
+/** 그 주(날짜 범위) 그 반 · 과목의 첫 수업 회차 id(없으면 0) — 서버 weekSheet 의 첫 칸과 같은 차례(날짜 · 시작 · 번호) */
+function firstSid(w: Wk, cls: number, sub: number): number {
+  const ss = (S.term?.sessions ?? []).filter((s) => s.kind === "class" && w.from && s.on_date >= w.from && s.on_date <= w.to && s.cells.some((c) => c.class_id === cls && c.subject_id === sub))
+    .sort((a, b) => a.on_date.localeCompare(b.on_date) || a.start_t.localeCompare(b.start_t) || a.id - b.id);
+  return ss[0]?.id ?? 0;
+}
+/** 이번 주 보기 주소 끝(주차 id[.회차 id]) → [주차 id, 회차 id(0 = 첫 회차)] */
+const weekSid = (x: string): [number, number] => { const [a, b] = x.split("."); return [Number(a) || 0, Number(b) || 0]; };
 /** 주차가 있는 학기에서 주차에 이어지지 않은 수업 회차(서버 weekStatus no_week — 휴강 빼고)는 세 보기에 나오지 않으므로 위에 알린다(총괄 결정 12-21).
  *  주차가 하나도 없는 학기는 아래 빈 화면 글이 같은 말을 한다 */
 function noWeek(app: App, st: Status | null): TemplateResult | typeof nothing {
@@ -104,7 +117,9 @@ const logBtn = (app: App, sid: number | null, cls: number) => classLogButton(app
 
 /** 조건 줄(이번 주 · 항목별): 보기 탭(lead) · 주 또는 항목 · 반 · 과목(고르기 칸 — 좁은 화면은 '바꾸기' 안) */
 function pickCond(app: App, st: Status, p: Pick, vt: TemplateResult): TemplateResult {
-  const to = (q: Partial<Pick>) => go(app.ws, "class", String(S.termId), "week", q.view ?? p.view, String(q.cls ?? p.cls), String(q.sub ?? p.sub), q.x ?? p.x);
+  // 반 · 과목을 바꾸면 고른 회차는 놓는다(그 반 · 과목의 첫 회차부터)
+  const to = (q: Partial<Pick>) => go(app.ws, "class", String(S.termId), "week", q.view ?? p.view, String(q.cls ?? p.cls), String(q.sub ?? p.sub),
+    q.x ?? (p.view === "now" && (q.cls != null || q.sub != null) ? String(weekSid(p.x)[0]) : p.x));
   const clsIds = [...new Set(st.cols.map((c) => c.class_id))];
   const subs = st.cols.filter((c) => c.class_id === p.cls);
   // 반을 바꾸면 같은 과목(그 반에 없으면 그 반의 첫 과목)
@@ -113,12 +128,23 @@ function pickCond(app: App, st: Status, p: Pick, vt: TemplateResult): TemplateRe
     ${items.map(([v, l]) => html`<option value=${String(v)} ?selected=${v === cur}>${l}</option>`)}</select>`, label);
   let first: TemplateResult, sum: string, short: string | undefined;
   if (p.view === "now") {
-    const w = st.weeks.find((k) => k.id === Number(p.x))!;
+    const [wk] = weekSid(p.x);
+    const w = st.weeks.find((k) => k.id === wk)!;
     const lab = (k: Wk) => `${k.label}${k.from ? ` · ${mdw(k.from)}` : ""}`;
-    first = cf(html`<select class="sel" aria-label="주" @change=${(e: Event) => to({ x: (e.target as HTMLSelectElement).value })}>
+    // 주 고르기는 글자 폭대로(.fit — '2주차 · 11-14 (토)' 가 잘리지 않게, 총괄 12-22)
+    first = cf(html`<select class="sel fit" aria-label="주" @change=${(e: Event) => to({ x: (e.target as HTMLSelectElement).value })}>
         ${st.weeks.map((k) => html`<option value=${String(k.id)} ?selected=${k.id === w.id}>${lab(k)}</option>`)}</select>`, "주");
-    sum = `${lab(w)} · ${className(p.cls)} · ${subjName(p.sub)}`;
-    short = `${w.label} · ${className(p.cls)} · ${subjName(p.sub)}`;
+    // 회차 고르기: 이 주 이 반 · 과목 수업이 둘 이상일 때만(하나면 지금과 같음). 고른 회차의 기록을 보이고 넣는다
+    const sh = W.sheet && W.sheet.week.id === wk && W.sheet.cell?.class_id === p.cls && W.sheet.cell?.subject_id === p.sub ? W.sheet : null;
+    const ss = sh?.sessions ?? [];
+    const sLab = (s: { on_date: string; start_t: string }) => `${mdw(s.on_date)}${s.start_t ? ` ${s.start_t}` : ""}`;
+    if (sh?.cell && ss.length > 1) {
+      first = html`${first}${cf(html`<select class="sel fit" aria-label="회차" @change=${(e: Event) => to({ x: (e.target as HTMLSelectElement).value })}>
+        ${ss.map((s) => html`<option value=${`${wk}.${s.session_id}`} ?selected=${s.session_id === sh.cell!.session_id}>${sLab(s)}</option>`)}</select>`, "회차")}`;
+    }
+    const cur = sh?.cell && ss.length > 1 ? ` · ${sLab(sh.cell)}` : "";
+    sum = `${lab(w)}${cur} · ${className(p.cls)} · ${subjName(p.sub)}`;
+    short = `${w.label}${cur} · ${className(p.cls)} · ${subjName(p.sub)}`;
   } else {
     first = cf(html`<select class="sel" aria-label="항목" @change=${(e: Event) => to({ x: (e.target as HTMLSelectElement).value })}>
       ${itemsOf(st.modes).map(([k, l]) => html`<option value=${k} ?selected=${k === p.x}>${l}</option>`)}</select>`, "항목");

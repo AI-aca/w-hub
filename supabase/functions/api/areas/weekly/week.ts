@@ -74,7 +74,8 @@ async function sheetModes(tx: Tx, courseId: number) {
 }
 
 export default [
-  /** 이번 주: { term_id, class_id, subject_id, week_id } → 부록 A1 모양. 명단 = 그 주 수업 날(수업이 없으면 주차 첫날, 그것도 없으면 오늘) 그 반 학생 */
+  /** 이번 주: { term_id, class_id, subject_id, week_id, session_id? } → 부록 A1 모양. 명단 = 고른 수업 날(수업이 없으면 주차 첫날, 그것도 없으면 오늘) 그 반 학생.
+   *  한 주에 이 반 · 과목 수업 칸이 둘 이상이면 session_id 로 고른 칸(없거나 그 주 칸이 아니면 첫 칸)의 기록을 준다. sessions = 그 주 칸 모두(날짜 · 시작 순) — 화면의 회차 고르기(총괄 결정 12-22: 한 주 2회면 2회로 셈) */
   defineAction({
     name: "weekSheet", who: { area: "scores_weekly", need: "viewer" },
     run: async ({ tx, ws, body, me, access }) => {
@@ -85,7 +86,8 @@ export default [
       const week = weeks.find((w) => w.id === wid);
       if (!week) return fail("이 학기의 주차가 아닙니다.");
       const cells = (await termCells(tx, t.id, { class_id: cls, subject_id: sub })).filter((c) => c.week_id === wid);
-      const c0 = cells[0] ?? null;
+      const pickSid = body.session_id == null || body.session_id === "" ? null : numIn(body.session_id, "회차");
+      const c0 = cells.find((c) => c.session_id === pickSid) ?? cells[0] ?? null;
       const day = c0?.on_date ?? (week.from || kstToday());
       const mem = await membersOf(tx, t.course_id);
       const ids = [...mem].filter(([, m]) => inClass(m, cls, day)).map(([id]) => id);
@@ -122,7 +124,8 @@ export default [
       return {
         ok: true, week, on_date: day, modes: await sheetModes(tx, t.course_id),
         cell: c0 ? { session_id: c0.session_id, class_id: cls, subject_id: sub, staff_id: c0.staff_id, on_date: c0.on_date, start_t: c0.start_t } : null,
-        more_cells: cells.slice(1).map((c) => ({ session_id: c.session_id, on_date: c.on_date, start_t: c.start_t, staff_id: c.staff_id })),
+        more_cells: cells.filter((c) => c !== c0).map((c) => ({ session_id: c.session_id, on_date: c.on_date, start_t: c.start_t, staff_id: c.staff_id })),
+        sessions: cells.map((c) => ({ session_id: c.session_id, on_date: c.on_date, start_t: c.start_t, staff_id: c.staff_id })),
         rows, review, fill: { done, total: live.length },
         mine: !!c0 && staff != null && c0.staff_id === staff,
         can_edit: !!c0 && editor && (!sc || c0.staff_id === sc.staff),
@@ -142,9 +145,11 @@ export default [
       if (!ITEMS.includes(item)) fail("알 수 없는 항목입니다.");
       const [weeks, cells, mem] = await Promise.all([termWeeks(tx, t.id), termCells(tx, t.id, { class_id: cls, subject_id: sub }), membersOf(tx, t.course_id)]);
       const first = firstByWeek(cells);
-      const cols = weeks.map((w) => ({ week: w, session_id: first.get(w.id)?.session_id ?? null, day: first.get(w.id)?.on_date ?? w.from }));
+      const cols = weeks.map((w) => ({ week: w, session_id: first.get(w.id)?.session_id ?? null, day: first.get(w.id)?.on_date ?? w.from,
+        all: cells.filter((c) => c.week_id === w.id).map((c) => ({ session_id: c.session_id, on_date: c.on_date, start_t: c.start_t })) }));
       let ids: string[];
-      let grid: (sid: string) => { member: boolean[]; paused: boolean[]; values: (string | number | boolean | null)[]; vers: number[]; states?: string[]; sessions?: (number | null)[] };
+      type Cell = { session_id: number; v: string | number | boolean | null; ver: number; member: boolean; paused: boolean };
+      let grid: (sid: string) => { member: boolean[]; paused: boolean[]; values: (string | number | boolean | null)[]; vers: number[]; states?: string[]; sessions?: (number | null)[]; cells?: Cell[][] };
       if (item === "review") {
         const last = weeks.map((w) => w.to).filter(Boolean).sort().at(-1);
         const today = kstToday(), ref = last && last < today ? last : today;
@@ -164,17 +169,23 @@ export default [
           };
         };
       } else {
-        ids = [...mem].filter(([, m]) => cols.some((c) => c.day && inClass(m, cls, c.day))).map(([id]) => id);
-        const sess = cols.map((c) => c.session_id).filter((x): x is number => x != null);
+        ids = [...mem].filter(([, m]) => cols.some((c) => (c.day && inClass(m, cls, c.day)) || c.all.some((x) => inClass(m, cls, x.on_date)))).map(([id]) => id);
+        const sess = cols.flatMap((c) => c.all.map((x) => x.session_id));
         const recs = sess.length ? await tx`select session_id::int as session_id, student_id::text as student_id, ${tx(item)} as v, ver::int as ver
                                             from class.records where class_id = ${cls} and session_id = any(${sess}::bigint[])` : [];
         const rk = new Map(recs.map((r) => [`${r.session_id}|${r.student_id}`, r]));
+        const val = (r: Record<string, unknown> | undefined) => (r?.v == null ? null : item === "beh" || item === "act" || item === "test" ? Number(r.v) : r.v as string | boolean);
         grid = (sid) => {
           const m = mem.get(sid)!;
           const rs = cols.map((c) => (c.session_id != null ? rk.get(`${c.session_id}|${sid}`) : undefined));
           return {
             member: cols.map((c) => !!c.day && inClass(m, cls, c.day)), paused: cols.map((c) => !!c.day && pausedOn(m.e, m.moves, c.day)),
-            values: rs.map((r) => (r?.v == null ? null : item === "beh" || item === "act" || item === "test" ? Number(r.v) : r.v as string | boolean)), vers: rs.map((r) => (r?.ver as number | undefined) ?? 0),
+            values: rs.map(val), vers: rs.map((r) => (r?.ver as number | undefined) ?? 0),
+            // 주마다 그 주 수업 칸 모두(한 주 2회면 둘 — 화면이 한 칸 안에 회차마다 값을 따로 보임). 첫 칸은 values · vers · member · paused 와 같음
+            cells: cols.map((c) => c.all.map((x) => {
+              const r = rk.get(`${x.session_id}|${sid}`);
+              return { session_id: x.session_id, v: val(r), ver: (r?.ver as number | undefined) ?? 0, member: inClass(m, cls, x.on_date), paused: pausedOn(m.e, m.moves, x.on_date) };
+            })),
           };
         };
       }
@@ -185,14 +196,15 @@ export default [
       const score = new Map((ev?.rows ?? []).map((r) => [r.student_id, r.comp[sub]?.[COMP_KEY[item]] ?? null]));
       return {
         ok: true, item, modes: await sheetModes(tx, t.course_id),
-        weeks: cols.map(({ week, session_id }) => ({ week, session_id })),
+        weeks: cols.map(({ week, session_id, all }) => ({ week, session_id, sessions: all })),
         rows: ids.map((sid) => ({ student: S.get(sid) ?? { id: sid, name: "", name_no: 0, center_id: null, school_name: "" }, ...grid(sid), score: score.get(sid) ?? null })),
         ...(item === "review" ? { review_n } : {}),
       };
     },
   }),
 
-  /** 입력 현황: { term_id, mine? } → 부록 A3 모양. 칸 = 주차 × 반·과목의 그 주 첫 수업, done/total = 그 수업 날 이 반 학생(휴회 빼고) 중 값을 하나라도 넣은 학생.
+  /** 입력 현황: { term_id, mine? } → 부록 A3 모양. 칸 = 주차 × 반·과목, done/total = 그 주 그 반 · 과목 수업마다(한 주 2회면 둘 다 — 총괄 결정 12-22) 그 수업 날 이 반 학생(휴회 빼고) 수와
+   *  값을 하나라도 넣은 학생 수를 더한 것. session_id = 그 주 첫 수업, sessions = 수업 수.
    *  열 staff_id = 그 반·과목의 마지막 수업 칸 강사. mine = 이 계정과 이어진 강사가 맡은 칸이 있는 열만. */
   defineAction({
     name: "weekStatus", who: { area: "scores_weekly", need: "viewer" },
@@ -217,14 +229,17 @@ export default [
       const cols = [...colMap.values()].filter((c) => !mine || c.mine)
         .sort((a, b) => (ko[a.class_id] ?? 0) - (ko[b.class_id] ?? 0) || (so[a.subject_id] ?? 0) - (so[b.subject_id] ?? 0));
       const keep = new Set(cols.map(colKey));
-      const seen = new Set<string>(), out: { week_id: number; class_id: number; subject_id: number; session_id: number; done: number; total: number }[] = [];
+      const seen = new Map<string, { week_id: number; class_id: number; subject_id: number; session_id: number; sessions: number; done: number; total: number }>();
+      const out: { week_id: number; class_id: number; subject_id: number; session_id: number; sessions: number; done: number; total: number }[] = [];
       for (const c of cells) {
         const k = `${c.week_id}|${colKey(c)}`;
-        if (seen.has(k) || !keep.has(colKey(c))) continue;
-        seen.add(k);
+        if (!keep.has(colKey(c))) continue;
+        let x = seen.get(k);
+        if (!x) { x = { week_id: c.week_id, class_id: c.class_id, subject_id: c.subject_id, session_id: c.session_id, sessions: 0, done: 0, total: 0 }; seen.set(k, x); out.push(x); }
         const ids = [...mem].filter(([, m]) => inClass(m, c.class_id, c.on_date) && !pausedOn(m.e, m.moves, c.on_date)).map(([id]) => id);
-        out.push({ week_id: c.week_id, class_id: c.class_id, subject_id: c.subject_id, session_id: c.session_id,
-          done: ids.filter((id) => filled.has(`${c.session_id}|${c.class_id}|${id}`)).length, total: ids.length });
+        x.sessions++;
+        x.done += ids.filter((id) => filled.has(`${c.session_id}|${c.class_id}|${id}`)).length;
+        x.total += ids.length;
       }
       // no_week: 주차에 이어지지 않은 수업 회차 수(휴강 빼고) — 이 보기들에 나오지 않으므로 화면이 알린다(총괄 결정 12-21)
       const [nw] = await tx`select count(*)::int as n from class.sessions where term_id = ${t.id} and kind = 'class' and week_id is null`;

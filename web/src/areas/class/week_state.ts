@@ -22,12 +22,16 @@ export interface Mark { student_id: string; score: number | null; state: string;
 export interface Sheet {
   week: Wk; on_date: string; cell: { session_id: number; class_id: number; subject_id: number; staff_id: string | null; on_date: string; start_t: string } | null;
   more_cells: { session_id: number; on_date: string; start_t: string; staff_id: string | null }[];
+  /** 그 주 이 반 · 과목 수업 칸 모두(날짜 · 시작 순). 둘 이상이면 조건 줄에 회차 고르기 */
+  sessions?: { session_id: number; on_date: string; start_t: string; staff_id: string | null }[];
   rows: Row[]; review: { no: number; rows: Mark[] }[]; fill: { done: number; total: number }; mine: boolean; can_edit: boolean; modes: Modes;
 }
 export type Item = Field | "review";
-export interface GRow { student: St; member: boolean[]; paused: boolean[]; values: (string | number | boolean | null)[]; vers: number[]; score: number | null; states?: string[]; sessions?: (number | null)[] }
-export interface Grid { item: Item; modes: Modes; weeks: { week: Wk; session_id: number | null }[]; rows: GRow[]; review_n?: number }
-export interface Status { weeks: Wk[]; cols: { class_id: number; subject_id: number; staff_id: string | null }[]; cells: { week_id: number; class_id: number; subject_id: number; session_id: number | null; done: number; total: number }[]; modes: Modes; me_staff: string | null; no_week?: number }
+/** 항목별 한 칸의 회차 하나(한 주 2회면 칸 안에 둘) */
+export interface GCell { session_id: number; v: string | number | boolean | null; ver: number; member: boolean; paused: boolean }
+export interface GRow { student: St; member: boolean[]; paused: boolean[]; values: (string | number | boolean | null)[]; vers: number[]; score: number | null; states?: string[]; sessions?: (number | null)[]; cells?: GCell[][] }
+export interface Grid { item: Item; modes: Modes; weeks: { week: Wk; session_id: number | null; sessions?: { session_id: number; on_date: string; start_t: string }[] }[]; rows: GRow[]; review_n?: number }
+export interface Status { weeks: Wk[]; cols: { class_id: number; subject_id: number; staff_id: string | null }[]; cells: { week_id: number; class_id: number; subject_id: number; session_id: number | null; sessions?: number; done: number; total: number }[]; modes: Modes; me_staff: string | null; no_week?: number }
 
 /** 칸 이름(화면에 보이는 말). 적극성 등급(act_g)은 '수업 참여'로 적는다 — 사이트 글 검사(tools/ui-check.mjs)가 '적극성'을 막음(일부러 다름, PR 글에 적음) */
 export const KO: Record<Field, string> = { att: "출결", book: "교재 미지참", beh: "태도 지적", nt: "노트 미흡", hw: "과제", act_g: "수업 참여", act: "발표", test: "테스트" };
@@ -39,7 +43,7 @@ export const hwLine = (m: Modes | undefined) => `과제 환산 ${["A", "B", "C",
 export const VIEWS = [["now", "주간 입력"], ["item", "항목별"], ["fill", "입력 현황"]] as const;
 export type View = typeof VIEWS[number][0];
 
-export const W = { skey: "", st: null as Status | null, serr: "", key: "", sheet: null as Sheet | null, err: "", gkey: "", grid: null as Grid | null, gerr: "", saved: "", pf: "hw" as Field, pt: "", pmsg: "" };
+export const W = { skey: "", st: null as Status | null, serr: "", key: "", ksid: 0, sheet: null as Sheet | null, err: "", gkey: "", grid: null as Grid | null, gerr: "", saved: "", pf: "hw" as Field, pt: "", pmsg: "" };
 /** 다른 화면(홈 숫자 등)이 다시 불러오도록 알리는 표시(저장할 때마다 바뀜) */
 export const weeklyDirty = { n: 0 };
 
@@ -53,12 +57,13 @@ export async function loadStatus(app: App, term: number): Promise<void> {
   catch (e) { if (W.skey === k && !(e instanceof ApiError && e.status === 401)) W.serr = errMsg(e); }
   app.redraw();
 }
-export const sheetKey = (cls: number, sub: number, wk: number) => `${S.termId}:${cls}:${sub}:${wk}`;
-export async function loadSheet(app: App, cls: number, sub: number, wk: number, keep = false): Promise<void> {
-  const k = sheetKey(cls, sub, wk);
-  W.key = k; W.err = "";
+/** sid = 주소에서 고른 회차(0 = 그 주 첫 회차) */
+export const sheetKey = (cls: number, sub: number, wk: number, sid = 0) => `${S.termId}:${cls}:${sub}:${wk}:${sid}`;
+export async function loadSheet(app: App, cls: number, sub: number, wk: number, keep = false, sid = W.ksid): Promise<void> {
+  const k = sheetKey(cls, sub, wk, sid);
+  W.key = k; W.err = ""; W.ksid = sid;
   if (!keep) W.sheet = null;
-  try { const d = await api<Sheet>("weekSheet", { term_id: S.termId, class_id: cls, subject_id: sub, week_id: wk }); if (W.key === k) W.sheet = d; }
+  try { const d = await api<Sheet>("weekSheet", { term_id: S.termId, class_id: cls, subject_id: sub, week_id: wk, ...(sid ? { session_id: sid } : {}) }); if (W.key === k) W.sheet = d; }
   catch (e) {
     if (W.key !== k || (e instanceof ApiError && e.status === 401)) return;
     if (W.sheet) toast(`표를 새로 받지 못했습니다(${errMsg(e)}). 보이는 표는 그대로 둡니다.`, "bad"); else W.err = errMsg(e);
@@ -162,7 +167,7 @@ const showVal = (q: Q, v: unknown): string =>
 /** 충돌 창: 내가 처음 본 뒤 다른 분이 이 칸을 바꿨다 → 덮지 않고 두 값을 보여 고르게 한다(옛 성적 입력 weekly.ts 와 같음 — PR #80 검수 R-1). 닫으면 '그대로 두기' */
 let chain: Promise<unknown> = Promise.resolve();
 async function conflict(q: Q, here: boolean): Promise<void> {
-  const sh = here ? W.sheet : q.wk ? await api<Sheet>("weekSheet", { term_id: S.termId, class_id: q.cid, subject_id: q.sub, week_id: q.wk }).catch(() => null) : null;
+  const sh = here ? W.sheet : q.wk ? await api<Sheet>("weekSheet", { term_id: S.termId, class_id: q.cid, subject_id: q.sub, week_id: q.wk, session_id: q.sid }).catch(() => null) : null;
   if (!sh) { toast(`${q.label}: 다른 분이 먼저 바꿔 내 값(${showVal(q, q.raw)})을 저장하지 않았습니다. 표를 다시 열어 확인해 주세요.`, "bad"); return; }
   const theirs = valOf(sh, q);
   const mine = showVal(q, q.raw), t = showVal(q, theirs);
