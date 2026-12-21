@@ -174,8 +174,10 @@ test("기출 분석 걷기(1707): 엑셀 올리기 → 존칭·오타 검사 →
   await press(rv.getByRole("button", { name: "확정 저장" }));
   await expect(page.getByText("확정했습니다(문항 3개).")).toBeVisible();
   await expect(chip).toContainText("3문항");
+  // ④ 총평은 확정한 문항으로 확정 뒤에 쓴다(항목 150 · PR 307): 그동안 '④ 총평' 카드 → 끝나면 표를 다시 불러 총평 칸에(naesin_ai.spec 과 같음)
+  await expect(main.getByLabel("문항 분석 총평")).toHaveValue("가상 총평: 개념과 계산이 고르게 출제되었습니다.", { timeout: 60_000 });
+  await expect(page.getByRole("region", { name: "AI 총평" })).toHaveCount(0);
   const comment = await main.getByLabel("문항 분석 총평").inputValue();
-  expect(comment).toBe("가상 총평: 개념과 계산이 고르게 출제되었습니다.");
   await page.reload();
   await expect(chip).toContainText("3문항");
   await expect(main.getByLabel("문항 분석 총평")).toHaveValue(comment);
