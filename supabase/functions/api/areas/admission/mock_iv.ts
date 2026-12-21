@@ -122,8 +122,18 @@ export default [
         ? { id: s.id, name: s.name, name_no: s.name_no, hidden: s.hidden, target_school: s.target_school, ...(isForeign(ws) ? {} : { undecided: s.undecided }) }
         : { id: s.id, name: "", name_no: 0, hidden: s.hidden, target_school: "", other_center: true });
       const by = new Map(students.map((s) => [s.id as string, s]));
-      const schools = await tx`select school_name, actual_date, ver from admission.mock_interview_schools where workspace_id = ${ws} and school_year = ${year} order by school_name`;
-      const actual = new Map(schools.map((r) => [r.school_name as string, r.actual_date as string]));
+      const all = await tx`select school_name, actual_date, ver from admission.mock_interview_schools where workspace_id = ${ws} and school_year = ${year} order by school_name`;
+      const actual = new Map(all.map((r) => [r.school_name as string, r.actual_date as string]));
+      // 작업공간 A 실제 면접일 표는 탭의 학교만(총괄 msg_dae8b0cd3cc4 (마)): 학교 구분은 이미 있는 자료로 — 영재학교 = 입시 정보의 영재학교(profiles.gifted_school),
+      //   과학고 = 지원학교(targets). 다른 탭 학교로만 알려진 줄을 뺀다(어느 쪽에도 없는 이름은 두 탭 모두 — 저장한 날짜가 사라져 보이지 않게)
+      const schools = isForeign(ws) ? all : await (async () => {
+        const kn = await tx`select distinct p.gifted_school as n, true as g from admission.profiles p join people.student_tracks t on t.id = p.track_id join people.students s on s.id = t.student_id
+            where s.workspace_id = ${ws} and t.track = ${track} and p.gifted_school <> ''
+          union select distinct x.school_name, false from admission.targets x join people.student_tracks t on t.id = x.track_id join people.students s on s.id = t.student_id
+            where s.workspace_id = ${ws} and t.track = ${track}`;
+        const mine = new Set(kn.filter((r) => r.g === (kind === "gifted")).map((r) => r.n as string)), other = new Set(kn.filter((r) => r.g !== (kind === "gifted")).map((r) => r.n as string));
+        return all.filter((r) => mine.has(r.school_name as string) || !other.has(r.school_name as string));
+      })();
       const w = computeWarnings(days as unknown as MockDay[], slots as unknown as MockSlot[],
         (id) => { const s = by.get(id); return s && s.name ? { name: s.hidden ? `${s.name} (숨김)` : String(s.name), target_school: String(s.target_school) } : null; }, (sc) => actual.get(sc) ?? "");
       const targets = [...new Set(students.map((s) => s.target_school).filter(Boolean))].sort();
