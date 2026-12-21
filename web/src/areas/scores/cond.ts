@@ -7,7 +7,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { href, markQ, withQ } from "../../shared/core/route";
 import { toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
-import { cf, condBar } from "../../shell/layout";
+import { centerPick, cf, condBar } from "../../shell/layout";
 import { GRADES, M, qOf } from "./state";
 import { kstYear } from "../../shared/core/kst";
 
@@ -63,12 +63,14 @@ export function mockCond(app: App, o: { tab: string; id: number; centers?: strin
   // 접힌 요약에는 고르기 칸(lead)에 안 보이는 조건만 — 시험은 고르기 칸이 늘 보이므로 고르기 칸이 없을 때만 적는다(390 에서 같은 시험이 두 번 보이던 것)
   const summary = [`${M.year}학년도`, trend || lead ? "" : ex ? `${ex.round}차 · ${ex.title}` : "시험 없음",
     ...(onlyExam ? [] : [M.center || "전체 센터", o.grades === false ? "" : grade || "전체 학년", M.showPast ? "과거 자료 보기" : "", o.stuLabel ?? ""])].filter(Boolean).join(" · ");
-  return condBar(app, { summary, lead, body: html`
+  // 센터는 거름 줄이 아니라 제목 옆(centerPick — 항목 117 점검 1·28). 이 시험(보기)의 응시 센터가 하나뿐이면 이름만, 여럿이면 고르기. 모의고사 설정(시험 하나의 설정)에는 두지 않음
+  const center = onlyExam ? undefined : centers.length > 1
+    ? centerPick({ name: "", value: M.center, options: [["", "전체 센터"], ...centers.map((c): [string, string] => [c, c])], onPick: (v) => setQ(app, () => { M.center = v; M.stu = ""; }) })
+    : centers.length ? centerPick({ name: centers[0] }) : undefined;
+  return condBar(app, { center, summary, lead, body: html`
     ${yearSel}
     ${trend || lead ? nothing : html`<span class="note">이 학년도 시험이 없습니다. 시험은 [시험 목록]에서 만듭니다.</span>`}
     ${onlyExam ? nothing : html`
-      ${cf(html`<select class="sel" aria-label="센터" @change=${(e: Event) => setQ(app, () => { M.center = (e.target as HTMLSelectElement).value; M.stu = ""; })}>
-        <option value="" ?selected=${!M.center}>전체 센터</option>${centers.map((c) => html`<option value=${c} ?selected=${c === M.center}>${c}</option>`)}</select>`)}
       ${o.grades === false ? nothing : cf(html`<select class="sel" aria-label="학년" @change=${(e: Event) => setQ(app, () => { M.grade = (e.target as HTMLSelectElement).value; M.stu = ""; })}>
         <option value="" ?selected=${!M.grade}>전체 학년</option>${GRADES.map((g) => html`<option value=${g} ?selected=${g === M.grade}>${g}</option>`)}
         <option value="none" ?selected=${M.grade === "none"}>학년 미입력</option></select>`)}

@@ -50,7 +50,7 @@ import { ciqViewDialog } from "./common_iq";
 import { isManage, WORK_KO } from "./work";
 import { autoYear, defaultYear, openCount, saveYear } from "./yearpick";
 import { onYearPick, yearScreen, yearSel } from "./yearsel";
-import { diagMainBtn } from "./upload";
+import { diagMainBtn, reupLink } from "./upload";
 import { aiWhy } from "./ailock";
 
 /** 이 목록에서 [학생 여러 명 등록]으로 넣는 학생의 구분(입시 화면에서 손으로 넣을 때 그 자리가 미리 고름, 항목 116): [생기부] 목록 = 생기부 분석만 · [자소서]·[면접] 목록·합격·링크·자소서·면접 보기 = 입시 관리 · (없앤 전체 목록) 생기부 보기 = 구분 거름 값(없으면 입시 관리) */
@@ -281,12 +281,13 @@ function chipsOf(rows: Row[]): QChip<Row>[] {
  *  입시 학년도 칸은 학년도를 '전체'로 볼 때만 */
 const SCHOOL_COL: Col<Row> = { key: "s", label: "학교", fit: true, value: (r) => sch(r.school_name), cell: (r) => sch(r.school_name) || html`<span class="note">미입력</span>` };
 function lean(cols: Col<Row>[]): Col<Row>[] {
-  // 네 목록(생기부 · 자소서 · 면접 · 지원·합격)의 앞 세 칸 = 학생 · 센터(작업공간 B 는 학급) · 학교(총괄 msg_880f9b7b7a47 · msg_cac1296600fa — 앞선 msg_b77750c154e8 학생 · 학교 · 센터를 바꿈).
+  // 네 목록(생기부 · 자소서 · 면접 · 지원·합격)의 앞 칸 = 학생 · 센터 · 학교 · (B 는 학급) — 항목 117 점검 1 총괄 결정(앞선 msg_880f9b7b7a47 의 'B 는 학급을 센터 자리'를 바꿈).
   // 까닭: 내신 · 모의고사 입력 표와 실전특강 명단이 이미 이름 바로 뒤 센터이고, 입력 표는 붙여넣기 칸 차례라 옮길 수 없어 사이트 전체를 이 기준 하나로 맞춘다
   const kept = cols.filter((c) => !["s", "c", "cg", "y"].includes(c.key)).map((c) => (c.key !== "n" ? c : { ...c, label: "학생", fit: true })), sc = cols.find((c) => c.key === "s");
   const at = kept.findIndex((c) => c.key === "n") + 1, cc = cols.filter((c) => c.key === "c" || c.key === "cg" || (c.key === "y" && !L.year)); // 센터(B 는 학급) · 입시 학년도(관리 중 전체일 때만, 학교 뒤)
-  const cs = cc.filter((c) => c.key !== "y"), yr = cc.filter((c) => c.key === "y");
-  return [...kept.slice(0, at), ...cs, sc ? { ...sc, label: "학교", fit: true } : SCHOOL_COL, ...yr, ...kept.slice(at)];
+  // 학생 줄 표 공통 차례(항목 117 점검 1): 이름 → 센터 → 학교 → 학년(B 는 학급) → 그 밖. 학급은 센터가 아니므로 학교 뒤
+  const cs = cc.filter((c) => c.key === "c"), cg = cc.filter((c) => c.key === "cg"), yr = cc.filter((c) => c.key === "y");
+  return [...kept.slice(0, at), ...cs, sc ? { ...sc, label: "학교", fit: true } : SCHOOL_COL, ...cg, ...yr, ...kept.slice(at)];
 }
 const stop = (e: Event) => e.stopPropagation();
 /** 목록 주소(지금 메뉴의, 마지막으로 연 목록 — 영재학교 자소서·자소서 기반 질문이면 그 목록, 항목 170) · 그 위 큰 창 주소(?v=종류.학생.번호…) */
@@ -309,7 +310,7 @@ function diagCols(app: App, target: number): Col<Row>[] {
       cell: (r) => (r.last?.total != null ? html`<b style=${r.last.total >= target ? "color:var(--ok)" : ""}>${r.last.total}</b>` : D) },
     { key: "g", label: "내신 관문", value: (r) => (r.last?.gate ? ({ fail: 0, warn: 1, pass: 2 })[r.last.gate] : null),
       cell: (r) => (r.last?.gate ? html`<span class=${GATE_CLS[r.last.gate]}>${GATE_KO[r.last.gate]}</span>` : D) },
-    { key: "up", label: "생기부 올리기", act: true, value: (r) => r.files, cell: (r) => (!r.files && ed && r.track_status === "active" ? diagMainBtn(app, r) as TemplateResult : D) }, { key: "r", label: "진단하기", act: true, value: () => "", cell: (r) => (r.files && !r.last && r.track_status === "active" && can(app, "admission", "admin") ? diagMainBtn(app, r) as TemplateResult : D) },
+    { key: "up", label: "생기부 올리기", act: true, value: (r) => r.files, cell: (r) => (!r.files && ed && r.track_status === "active" ? diagMainBtn(app, r) as TemplateResult : r.files && r.short_text && !r.last && ed && r.track_status === "active" ? reupLink(app, r) : D) }, { key: "r", label: "진단하기", act: true, value: () => "", cell: (r) => (r.files && !r.last && r.track_status === "active" && can(app, "admission", "admin") ? diagMainBtn(app, r) as TemplateResult : D) },
     { key: "v", label: "진단 결과표", act: true, value: (r) => (r.last ? 1 : 0), cell: (r) => (r.last ? html`<a class="lnk" href=${dlgHref(app, "r", r.student_id, r.last.id, "parent")} @click=${openA}>결과표 보기</a>` : D) },
     { key: "f", label: "생기부 원본", act: true, value: (r) => r.files, cell: (r) => (r.files ? html`<a class="lnk" data-act="record-file" href=${dlgHref(app, "f", r.student_id)} @click=${openA}>원본 보기</a>` : D) },
   ];

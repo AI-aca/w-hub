@@ -5,6 +5,7 @@
 .org-grid{display:grid;grid-template-columns:minmax(0,.7fr) minmax(0,1.15fr) minmax(0,1.15fr);gap:var(--sp-3);align-items:start;align-content:start} /* 남는 높이를 줄 사이에 나눠 벌어지지 않게 */
 @media (max-width:1399px){.org-grid{grid-template-columns:repeat(auto-fill,minmax(420px,1fr))}}
 .org-grid [data-org=staff]:has(table){grid-column:1/-1} /* 강사 표는 칸이 아홉(직함·지메일·연락처·비고, 항목 175) — 강사가 있으면 한 줄을 다 쓴다(빈 카드는 셋이 한 줄 그대로) */
+@media (min-width:768px){.org-grid:has([data-org=staff] table){grid-template-columns:minmax(0,1fr) minmax(0,1fr)}} /* 강사 표가 아래 줄을 다 쓰면 센터·학교 둘이 위 줄을 반씩 꽉 채움(셋째 칸이 비던 것 — 항목 117 점검 11) */
 .org-empty{padding:var(--sp-2)}
 @media (max-width:767px){
   .org-grid{grid-template-columns:minmax(0,1fr)}

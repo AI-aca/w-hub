@@ -64,12 +64,16 @@ test("짧은 글자 파일: 목록 [진단하기] 대신 까닭 · 학생 화면
   await addFile(`  \n${"가".repeat(99)}\n  `, "짧은.pdf");
   await open(page, `/#/${WS}/record`);
   const why = row(page).locator('[data-act="record-short"]');
-  await expect(why).toHaveText("글자가 너무 짧아 진단할 수 없음 — 다시 올리기");
+  await expect(why).toHaveText("글자가 너무 짧아 진단할 수 없음");
   await expect(row(page).locator('[data-act="record-diag"]'), "누를 수 있는 [진단하기]가 없음").toHaveCount(0);
+  // [다시 올리기]는 '생기부 올리기' 칸에(항목 117 점검 63) — '진단하기' 칸에는 까닭만
+  const reup = row(page).locator('[data-act="record-reup"]');
+  await expect(reup).toHaveText("다시 올리기");
+  await expect(why.getByRole("link"), "진단하기 칸 까닭에는 링크가 없음").toHaveCount(0);
   await maskWs(page);
   await page.screenshot({ path: `${SHOTS}/01_목록_짧은글자.png` });
   // [다시 올리기] → 학생 화면(생기부 진단 탭) — 파일 줄도 [진단] 대신 까닭, 위 [생기부 다시 올리기] 단추는 그대로
-  await why.getByRole("link", { name: "다시 올리기" }).click();
+  await reup.click();
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
   const stuUrl = page.url();
   expect(stuUrl, "학생 화면 주소").toContain(S.stu);

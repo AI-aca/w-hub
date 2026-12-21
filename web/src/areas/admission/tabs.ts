@@ -3,7 +3,7 @@
 //     옛 '합격 사례 올리기'는 왼쪽 목록에서 뺐다(합격 사례는 지원·합격 최종 합격으로 자동 등록 — 주소 #/<ws>/record/exemplars 와 서버 동작은 남김)
 //   자소서 = [자소서] 자소서 · 면접 = [면접] 예상질문·답변 (+ 작업공간 B 모의면접 일정(입력 이상) · 공통과제(관리))
 //   작업공간 A(항목 170): 자소서 = 영재학교 자소서 · 과학고 자소서 / 면접 = 생기부 기반 질문 · 자소서 기반 질문(두 화면 위 탭 [영재학교 | 과학고] — kindslice.ts)
-//   지원·합격 = [지원·합격] 합격·링크 / [자료] 입학요강·기출(B 는 입학요강)
+//   지원·합격 = [지원·합격] 합격·링크 · 입학요강·기출(B 는 입학요강) — 묶음 하나(항목 117 점검 21)
 //   아래 칸(바닥) = 그 메뉴의 설정(관리, 생기부 설정·자소서 설정·면접 설정·지원·합격 설정 — settings.ts).
 //   입시 사용 안내 글은 위 띠 [사용 안내] › '이 메뉴 사용법'(하려는 일 아래 '입시 사용법 글')에서 본다(shell/guide/guide.ts).
 // 주소는 shared/core/admroute.ts(안쪽 꼴 이름 → 새 주소). 작업공간 B 는 일괄 진단·합격 사례가 없다(54번 E-12).
@@ -39,8 +39,8 @@ function groups(app: App, menu: AdmMenu): { title: string; items: Item[] }[] {
     : [{ key: "essays_gifted", label: "영재학교 자소서", icon: "flask" }, { key: "essays", label: "과학고 자소서", icon: "pencil" }] }];
   if (menu === "interview") return [{ title: "면접", items: [...(fo ? [{ key: "interviews", label: "예상질문·답변", icon: "list" }]
     : [{ key: "interviews", label: "생기부 기반 질문", icon: "doc" }, { key: "iq_ps", label: "자소서 기반 질문", icon: "list" }]), { key: "mock", label: "모의면접 일정", icon: "calendar", show: ed }, { key: "assign", label: "공통과제", icon: "tasks", show: fo && adm }] }];
-  if (menu === "apply") return [{ title: "지원·합격", items: [{ key: "apply", label: "합격·링크", icon: "target" }] },
-    { title: "자료", items: [{ key: "materials", label: fo ? "입학요강" : "입학요강·기출", icon: "doc" }] }];
+  // 지원·합격은 묶음 하나(상자 하나에 두 줄 — 항목 117 점검 21: 제목 없는 한 줄 상자 둘을 합침)
+  if (menu === "apply") return [{ title: "지원·합격", items: [{ key: "apply", label: "합격·링크", icon: "target" }, { key: "materials", label: fo ? "입학요강" : "입학요강·기출", icon: "doc" }] }];
   // 묶음(총괄 결정 12-19): '진단'(생기부 진단 · 일괄 올리기·진단) · '사례·기록'(항목 169 뒤 합격 사례 · 올리기·진단 기록 — 묶음 이름이 줄 '합격 사례'를 되풀이하지 않게, 총괄 msg_fc97057afaa7 2). 위 띠 이름('생기부')과 겹치지 않게
   return [{ title: "진단", items: [{ key: "record", label: "생기부 진단", icon: "doc" }, { key: "bulk", label: "생기부 일괄 올리기·진단", icon: "tasks", show: !fo && ed }] },
     { title: "사례·기록", items: [{ key: "cases", label: "합격 사례", icon: "flask", show: !fo && adm }, { key: "reclog", label: "올리기·진단 기록", icon: "list", show: !fo && ed }] }];
