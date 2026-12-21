@@ -125,6 +125,7 @@ test("편집창(입력): 문항·세부 문항·글자 수 · 저장(확인 창)
   await expect(page.getByText("저장하지 않은 고친 글이 있습니다.")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "저장하기" })).toBeEnabled();
   await expect(page.locator(".ps-cnt.over")).toHaveCount(1); // 100자 넘으면 빨강(저장은 됨)
+  await expect(page.locator(".ps-cnt.over"), "색만이 아니라 글로도").toContainText("제한을 넘었습니다(저장은 됩니다)");
   // 그사이 학생이 저장 → 덮어쓰기 경고
   await db`insert into admission.essays (track_id, school_name, question_label, content, writer) values (${S.tA}, ${SCH}, ${Q1}, ${"가상 학생이 그사이 쓴 글"}, '학생')`;
   await page.getByRole("button", { name: "저장하기" }).click();
