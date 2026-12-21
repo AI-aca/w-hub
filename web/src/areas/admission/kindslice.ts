@@ -34,6 +34,15 @@ export function enterSlice(page: string, lp: { iq?: "record" | "ps"; kind?: Slic
 }
 /** 지금 자소서·면접 목록이 학교 구분 하나로 나뉘어 있나(작업공간 A) */
 export const slicing = (): boolean => !!SL.kind && (L.view === "essay" || L.view === "iq");
+/** 학교 구분 하나로 나뉜 목록이 비었는데 다른 구분에 학생이 있으면 그쪽을 알려 준다(걸음 시험 — 과학고만 지원한 학생이
+ *  [영재학교] 탭에서 '입시 학생이 없습니다 … 등록하세요'로 보였다). count = 학교 구분을 빼고 센 학생 수(비었을 때만 셈) */
+export function slicedAway(count: () => number): string {
+  if (!slicing()) return "";
+  const n = count();
+  if (!n || !SL.kind) return "";
+  const other = SL.kind === "gifted" ? "sci" : "gifted";
+  return `${KIND_KO[SL.kind]} 지원 학생이 없습니다. ${SL.iq ? `위 [${KIND_KO[other]}] 탭` : `왼쪽 [${KIND_KO[other]} 자소서] 목록`}에 ${n}명이 있습니다.`;
+}
 /** 면접 두 목록 위 탭 [영재학교 | 과학고](공용 머리 탭 꼴 — 주소 ?kind=, 다른 조건(학급 k 등)은 그대로 가져감). 면접 목록이 아니면 없음 */
 export const sliceTabs = (list: string, q: Record<string, string | number>): Tab[] | undefined =>
   (SL.iq ? (["gifted", "sci"] as const).map((k) => ({ key: k, label: KIND_KO[k], href: withQ(list, { ...q, kind: k }) })) : undefined);
