@@ -1,6 +1,6 @@
 // 영재학교·과학고 입시 — 예상질문(6-10). 원본(옛 과학고 저장소 eb11e38): generateAIQuestions·resetAIQuestions·getAIQuestions·saveStudentAnswers(backend_logic.js),
 //   runSingleAIQuestions·openInterviewPractice(script.js). 대조표 52번 3-5, 일부러 다른 곳은 4-10.
-//   - 예상질문은 그 해 입시 등록 줄(track_id) × 종류(ps = 자소서 기반, record = 생기부 기반)에 한 묶음(admission.interviews). 다시 만들면 바뀐다.
+//   - 예상질문은 그 해 입시 등록 줄(track_id) × 종류(ps = 자소서 기반, record = 생기부 기반)에 한 묶음(admission.interviews). 다시 만들면 바뀐다 — 바뀌기 전 묶음은 admission.interview_history 에 남는다(다시 만들기 · 초기화, 0043).
 //     학생 답은 질문 제목마다 한 줄(admission.interview_answers). 다른 학년도 등록 줄 것은 읽지도 쓰지도 않는다(두 학년도가 섞이지 않음).
 //   - 질문 제목(답의 열쇠) = 원본 화면이 만들던 글 그대로 '📝 Q번호. [대분류 - 중분류] 소제목' — 옛 답(답 JSON 의 열쇠)을 그대로 옮길 수 있게(6-12).
 //   - AI 는 서버에서만. 지시문은 ai.prompts 의 iq_ps·iq_record 에서만 읽는다(코드에 지시문 글 없음 — 원본이 코드에 박아 둔 '중3 수준'·JSON 서식 규칙도 지시문에 넣는다, 6-12).
@@ -148,11 +148,12 @@ async function recordFile(tx: Tx, ctx: EssayCtx, basis: IqBasis): Promise<{ id: 
     and (${!split} or stage = ${stage}) order by uploaded_at desc, id desc limit 1`;
   return (f as unknown as { id: number; parsed_text: string }) ?? null;
 }
-/** 그 기준의 생기부가 없을 때 말(무엇이 없는지) */
+/** 그 기준의 생기부가 없을 때 말 — 한 줄(무엇이 없는지 + 어디서 하는지, 항목 170 · 총괄 msg_94d32029c18d). 다른 학기 생기부로 대신 만들지 않는다 */
+const NO_RECORD = "글자로 바꾼 생기부가 없습니다. [생기부 진단] 탭에서 올려 주세요.";
 function noRecordMsg(ws: string, basis: IqBasis): string {
-  if (!splitBasis(ws, "record")) return "글자로 바꾼 생기부가 없습니다. [생기부 진단] 탭에서 생기부를 올리고 글자로 바꾼 뒤 만드세요.";
+  if (!splitBasis(ws, "record")) return NO_RECORD;
   const t = STAGE_TXT[BASIS_STAGE[basis]];
-  return `${BASIS_KO[basis]} 예상질문은 ${t} 생기부로 만듭니다. 글자로 바꾼 '${t}' 생기부가 없습니다(다른 학기 생기부로 대신 만들지 않습니다). [생기부 진단] 탭에서 반영 학기 '${t}'로 생기부를 올리고 글자로 바꾼 뒤 만드세요.`;
+  return `글자로 바꾼 '${t}' 생기부가 없습니다. [생기부 진단] 탭에서 '${t}'로 올려 주세요.`;
 }
 
 /** recordInput 과 같고 어느 파일을 읽었는지도 돌려준다(작업 result.src_record_file_id — 이 작업이 도는 동안 그 파일 숨기기를 막음, 품질 2차) */
@@ -165,15 +166,15 @@ async function recordSrc(tx: Tx, ctx: EssayCtx, basis: IqBasis): Promise<{ id: n
 /** 만들 수 있는지(원본 runSingleAIQuestions 의 앞 확인): 자소서 기반은 그 기준 학교 자소서가 '최종제출'(두 학교 학생은 학교마다 — 0026), 생기부 기반은 그 기준의 글자로 바꾼 생기부가 있어야 */
 export async function iqReady(tx: Tx, ctx: EssayCtx, basis: IqBasis = ""): Promise<Record<IqKind, string>> {
   const f = await recordFile(tx, ctx, basis), pc = psSchool(ctx, basis), two = splitOf(ctx, "ps", basis);
-  return { ps: !pc ? `${BASIS_KO[basis]} 학교(${basis === "gifted" ? "영재학교" : "과학고"} 지원학교)가 없어 ${BASIS_KO[basis]} 자소서 기반 예상질문을 만들 수 없습니다.`
+  return { ps: !pc ? `${basis === "gifted" ? "영재학교" : "과학고"} 지원학교가 없습니다. 지원·합격 › 합격·링크 › [입시 정보]에서 정해 주세요.`
       : pc.profile.essay_status === "최종제출" ? ""
-      : two ? `${pc.target} 자소서가 '최종제출' 상태여야 ${BASIS_KO[basis]} 자소서 기반 예상질문을 만들 수 있습니다(지금 ${pc.profile.essay_status}).`
-      : "자소서가 '최종제출' 상태여야 자소서 기반 예상질문을 만들 수 있습니다.",
-    record: f ? "" : splitBasis(ctx.workspace_id, "record") ? noRecordMsg(ctx.workspace_id, basis) : "생기부 글자 바꾸기가 먼저 끝나야 생기부 기반 예상질문을 만들 수 있습니다." };
+      : two ? `${pc.target} 자소서가 최종 제출 전입니다(지금 ${pc.profile.essay_status}). [자소서] 탭에서 최종 제출해 주세요.`
+      : "자소서가 최종 제출 전입니다. [자소서] 탭에서 최종 제출해 주세요.",
+    record: f ? "" : splitBasis(ctx.workspace_id, "record") ? noRecordMsg(ctx.workspace_id, basis) : NO_RECORD };
 }
 
 /** 시작(트랜잭션 안). 돌려줌: 이미 있는 작업(again·running) 또는 새 작업 + 뒤에서 돌릴 것(go) */
-export async function startIq(tx: Tx, ctx: EssayCtx, by: string, p: { kind: IqKind; basis: IqBasis; req: string; redo: boolean }): Promise<IqStart> {
+export async function startIq(tx: Tx, ctx: EssayCtx, by: string, p: { kind: IqKind; basis: IqBasis; req: string; redo: boolean; owner: boolean }): Promise<IqStart> {
   mustBeOpen(ctx, "선생님", "iq");
   const split = splitOf(ctx, p.kind, p.basis), kind = IQ_JOB[p.kind], ko = setKo(ctx.workspace_id, p.kind, p.basis, split);
   await tx`select pg_advisory_xact_lock(hashtext(${`adm-iq|${ctx.track_id}`}))`;
@@ -190,7 +191,10 @@ export async function startIq(tx: Tx, ctx: EssayCtx, by: string, p: { kind: IqKi
   if (open) await stopStale(tx, open.id as string);
   const why = (await iqReady(tx, ctx, p.basis))[p.kind];
   if (why) fail(why, 409, "not_ready");
-  const [has] = await tx`select 1 from admission.interviews where track_id = ${ctx.track_id} and kind = ${p.kind} and basis = ${p.basis}`;
+  const [has] = await tx`select questions_json as q from admission.interviews where track_id = ${ctx.track_id} and kind = ${p.kind} and basis = ${p.basis}`;
+  // 답이 있는 묶음은 원장만 다시 만든다(원장님 12-19 — 다시 만들면 질문 제목이 바뀌어 답이 화면에서 사라짐, 총괄 msg_fea2cdb2e323). 답 = 지금 질문 제목에 쓴 빈칸 아닌 답(목록 '답 n'과 같은 셈)
+  const answered = has ? await iqAnswered(tx, ctx.track_id, p.kind, p.basis, has.q) : 0;
+  if (answered && !p.owner) fail(`학생 답변이 ${answered}개 있어 ${ko} 예상질문을 다시 만들 수 없습니다(다시 만들면 답이 화면에서 사라집니다). 원장만 다시 만들 수 있습니다.`, 403, "has_answers");
   if (has && !p.redo) fail(`이미 ${ko} 예상질문이 있습니다. 다시 만들면 기존 질문이 새 질문으로 바뀌고 되돌릴 수 없습니다(AI 요금도 한 번 더 듭니다).`, 409, "exists");
   const key = await aiKey(tx);
   if (!key) fail("AI 키가 아직 없습니다. 원장님이 서버 설정에 직접 넣은 뒤 다시 해 주세요.", 409, "ai_off");
@@ -229,6 +233,7 @@ export function runIq(s: IqStart): Promise<void> {
         const kind: IqKind = j.kind === IQ_JOB.ps ? "ps" : "record", trackId = Number(tg.track_id), basis: IqBasis = tg.basis === "gifted" ? "gifted" : "";
         const split = splitBasis(j.workspace_id, kind) || (kind === "ps" && (tg.split === true || basis === "gifted"));
         const base = !split ? BASE[kind] : kind === "ps" ? `${BASE[kind]}(${BASIS_KO[basis]})` : `${BASE[kind]}(${BASIS_KO[basis]} · ${STAGE_TXT[BASIS_STAGE[basis]]})`;
+        await keepSet(tx, trackId, kind, basis, "redo", j.created_by); // 덮기 전 묶음을 남김(0043, 총괄 msg_d224a6557dcf)
         await tx`insert into admission.interviews (track_id, kind, basis, questions_json, base_version, model, created_by)
           values (${trackId}, ${kind}, ${basis}, ${tx.json(qs as never)}, ${base}, ${r.model.slice(0, 80)}, ${j.created_by})
           on conflict (track_id, kind, basis) do update set questions_json = excluded.questions_json, base_version = excluded.base_version, model = excluded.model,
@@ -270,11 +275,16 @@ export async function iqRows(tx: Tx, trackId: number) {
   return { sets, answers };
 }
 
-/** 초기화(원본 resetAIQuestions, 관리만): 그 묶음(종류 × 기준) 질문을 지우고, 그 질문들에 쓴 그 묶음 학생 답도 함께 지운다(원본과 같음 — 다른 답·다른 기준 묶음은 그대로). 돌려줌 = 지운 개수 */
-export async function resetIq(tx: Tx, ctx: EssayCtx, by: string, kind: IqKind, basis: IqBasis = ""): Promise<{ questions: number; answers: number }> {
+/** 초기화(원본 resetAIQuestions, 관리만): 그 묶음(종류 × 기준) 질문을 지우고, 그 질문들에 쓴 그 묶음 학생 답도 함께 지운다(원본과 같음 — 다른 답·다른 기준 묶음은 그대로). 돌려줌 = 지운 개수
+ *  학생 답이 하나라도 있는 묶음은 원장만 지운다(다시 만들기 startIq 와 같은 규칙 · 같은 셈 — 원장님 12-19 '기존 답변이 있는 경우 … 원천적으로 막아주세요. 이건 저만', 총괄 msg_6193d5f6fc2e) */
+export async function resetIq(tx: Tx, ctx: EssayCtx, by: string, kind: IqKind, basis: IqBasis = "", owner = false): Promise<{ questions: number; answers: number }> {
   mustBeOpen(ctx, "선생님", "iq");
   const ko = setKo(ctx.workspace_id, kind, basis, splitOf(ctx, kind, basis));
   await tx`select pg_advisory_xact_lock(hashtext(${`adm-iq|${ctx.track_id}`}))`;
+  const [has] = await tx`select questions_json as q from admission.interviews where track_id = ${ctx.track_id} and kind = ${kind} and basis = ${basis}`;
+  const answered = has ? await iqAnswered(tx, ctx.track_id, kind, basis, has.q) : 0;
+  if (answered && !owner) fail(`학생 답변이 ${answered}개 있어 ${ko} 예상질문을 삭제할 수 없습니다(삭제하면 학생 답도 함께 삭제됩니다). 원장만 삭제할 수 있습니다.`, 403, "has_answers");
+  await keepSet(tx, ctx.track_id, kind, basis, "reset", by); // 지우기 전 질문을 남김(답 지우기는 그대로, 총괄 msg_d224a6557dcf)
   const [set] = await tx`delete from admission.interviews where track_id = ${ctx.track_id} and kind = ${kind} and basis = ${basis} returning questions_json as q`;
   if (!set) fail(`지울 ${ko} 예상질문이 없습니다. 새로 불러온 뒤 확인하세요.`, 404, "not_found");
   const titles = (Array.isArray(set.q) ? set.q as IqQuestion[] : []).map(questionTitle);
@@ -284,6 +294,24 @@ export async function resetIq(tx: Tx, ctx: EssayCtx, by: string, kind: IqKind, b
   return n;
 }
 
+/** 바뀌기 전 묶음 한 벌을 admission.interview_history 에 남긴다(0043 — 다시 만들기로 덮이기 직전 · 초기화로 지워지기 직전, 같은 트랜잭션). 묶음이 없으면 아무것도 안 함.
+ *  answered = 그때 지금 질문 제목에 쓴 빈칸 아닌 답 수(학생 답은 지우지 않으므로 옛 질문 제목으로 이어 볼 수 있다) */
+async function keepSet(tx: Tx, trackId: number, kind: IqKind, basis: IqBasis, why: "redo" | "reset", by: string): Promise<void> {
+  const [cur] = await tx`select questions_json as q from admission.interviews where track_id = ${trackId} and kind = ${kind} and basis = ${basis} for update`;
+  if (!cur) return;
+  const n = await iqAnswered(tx, trackId, kind, basis, cur.q);
+  await tx`insert into admission.interview_history (track_id, kind, basis, questions_json, base_version, model, created_by, created_at, answered, why, replaced_by)
+    select track_id, kind, basis, questions_json, base_version, model, created_by, created_at, ${n}, ${why}, ${by}
+    from admission.interviews where track_id = ${trackId} and kind = ${kind} and basis = ${basis}`;
+}
+/** 이 등록 줄 × 묶음의 지금 질문(q = questions_json)에 쓴 빈칸 아닌 학생 답 수 */
+async function iqAnswered(tx: Tx, trackId: number, kind: IqKind, basis: IqBasis, q: unknown): Promise<number> {
+  const titles = (Array.isArray(q) ? q as IqQuestion[] : []).map(questionTitle);
+  if (!titles.length) return 0;
+  const [r] = await tx`select count(*)::int as n from admission.interview_answers
+    where track_id = ${trackId} and kind = ${kind} and basis = ${basis} and question_title = any(${titles}::text[]) and trim(answer) <> ''`;
+  return r.n as number;
+}
 /** 이 등록 줄 × 묶음의 현재 질문들에 저장된 학생 답 마지막 시각(UTC ISO 문자열, 없으면 null) */
 export async function iqAnswersAt(tx: Tx, trackId: number, kind: IqKind, basis: IqBasis = ""): Promise<string | null> {
   const [set] = await tx`select questions_json as q from admission.interviews where track_id = ${trackId} and kind = ${kind} and basis = ${basis}`;

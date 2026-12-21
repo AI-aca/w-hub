@@ -133,8 +133,11 @@ test("입시 목록: 등록 안 한 학생은 없음 · 생기부 분석만은 �
   await page.getByRole("combobox", { name: "반영 학기" }).selectOption("");
   await clean(page, "생기부 진단 목록");
   await shot(page, "03_입시_학생현황_1440");
-  for (const v of ["자소서", "면접", "합격·링크"]) {
+  for (const [v, path] of [["자소서", "essay"], ["면접", "interview"], ["합격·링크", "apply"]]) {
     await viewTab(page, v).click();
+    await expect(page).toHaveURL(new RegExp(`#/weiz/${path}\\b`)); // 앞 목록 표가 남은 채로 재지 않게(주소가 바뀐 뒤 잼)
+    // 작업공간 A 면접 목록은 학교 구분 탭으로 나뉘고 처음은 영재학교(항목 170 kindslice) — 가상내신관리는 과학고 지원이라 [과학고] 탭에 있음
+    if (path === "interview") { await page.locator(".head .tabs a[data-tab=sci]").click(); await expect(page).toHaveURL(/kind=sci/); }
     await expect(t).toContainText("가상내신관리");
     await expect(t, `${v} 보기에는 생기부 분석만 학생이 없음`).not.toContainText("가상생기부만");
   }
@@ -145,7 +148,7 @@ test("입시 목록: 등록 안 한 학생은 없음 · 생기부 분석만은 �
   await page.goto("/#/weiz/record");
   await expect(table(page)).toContainText("가상생기부만");
   // [생기부] 목록 왼쪽 위 [+ 학생 등록] 창(한 명 / 여러 명 탭, 항목 117) → 입시 등록이 켜져 있고 '생기부 분석만'이 미리 골라져 있음
-  await page.locator(".side").getByRole("button", { name: "+ 학생 등록" }).click();
+  await page.locator(".head").getByRole("button", { name: "+ 학생 등록" }).click();
   const reg = page.getByRole("dialog", { name: "학생 등록" });
   await expect(reg.getByLabel("1번째 줄 이름")).toBeVisible();
   await expect(reg.getByRole("button", { name: "+ 5줄" }), "한 명 탭은 한 줄").toHaveCount(0);
@@ -198,9 +201,11 @@ test("3학년 1학기까지 진단: 진단 결과표(학부모용·교사용)에
   await expect(page.getByRole("dialog")).toHaveCount(0);
   const hist = page.getByLabel("진단 이력");
   await expect(hist).toContainText("3-1까지");
+  // 결과표 칸 = 글 링크 하나(항목 170) → 창 맨 위 탭으로 종류를 고름
   for (const [m, name] of [["parent", "학부모용"], ["teacher", "교사용"]]) {
-    await hist.getByRole("link", { name }).first().click();
+    await hist.getByRole("link", { name: "결과표 보기" }).first().click();
     const rep = page.getByRole("dialog", { name: "진단 결과표" }); // 학생 화면 쪽은 큰 겹침(항목 117 뼈대 9절 6번)
+    if (m !== "parent") await rep.getByRole("tab", { name }).click();
     await expect(rep).toContainText("반영 학기 3-1까지");
     await expect(rep).toContainText("남은 학기 없음");
     await expect(rep).toContainText("3학년 1학기까지 반영");
@@ -211,12 +216,14 @@ test("3학년 1학기까지 진단: 진단 결과표(학부모용·교사용)에
     await page.goBack(); // 뒤로 가기 = 겹침 닫기
     await expect(rep).toHaveCount(0);
   }
-  await hist.getByRole("link", { name: "점수 근거" }).first().click();
-  await expect(page.getByRole("dialog", { name: "점수 근거" })).toBeVisible();
-  await expect(page.getByLabel("진단 요약")).toContainText("반영 학기 3-1까지");
-  await expect(page.locator(".bs-card")).toHaveCount(30);
-  await expect(page.getByLabel("AI 종합 평가 리포트")).toContainText("가상 종합 의견");
-  await expect(page.getByLabel("AI 종합 평가 리포트")).toContainText("3학년 1학기까지 반영한 내신");
+  await hist.getByRole("link", { name: "결과표 보기" }).first().click();
+  await page.getByRole("dialog", { name: "진단 결과표" }).getByRole("tab", { name: "점수 근거" }).click();
+  const bz = page.getByRole("dialog", { name: "점수 근거" }); // 뒤 학생 화면의 결과 요약과 섞이지 않게 창 안만
+  await expect(bz).toBeVisible();
+  await expect(bz.getByLabel("진단 요약")).toContainText("반영 학기 3-1까지");
+  await expect(bz.locator(".bs-card")).toHaveCount(30);
+  await expect(bz.getByLabel("AI 종합 평가 리포트")).toContainText("가상 종합 의견");
+  await expect(bz.getByLabel("AI 종합 평가 리포트")).toContainText("3학년 1학기까지 반영한 내신");
   await expect(page.getByRole("status").filter({ hasText: "강점·약점" })).toBeVisible();
   await clean(page, "점수 근거(3-1까지)");
   await shot(page, "08_채점근거_3-1까지_1440");
@@ -240,7 +247,12 @@ test("150%: 생기부 진단 목록·점수 근거(1440 화면을 1.5배)", asyn
 test("옮겨 온 옛 생기부분석 결과: 점수 근거에 다시 계산 알림 · 다시 진단하면 새 근거가 바로(기본 = 가장 최근)", async ({ page }) => {
   await open(page, `/#/weiz/record/${S.O}/basis`);
   await expect(page.locator(".bs-card")).toHaveCount(30);
-  await expect(page.getByRole("status").filter({ hasText: "다시 돌린 점수" })).toBeVisible();
+  // 다시 계산한 것은 30개 항목 점수뿐 — 표시는 항목 카드에(칩 + 한 줄), 큰 점수는 '진단 때 저장한 총점'(총괄 msg_8cab8b56987b)
+  const items = page.getByLabel("30개 세부 항목별 채점 주요 근거");
+  await expect(items.locator(".chip", { hasText: "다시 계산함" })).toBeVisible();
+  await expect(items).toContainText("저장된 근거로 다시 계산한 항목 점수입니다");
+  await expect(page.getByLabel("진단 요약")).toContainText("진단 때 저장한 총점");
+  await expect(page.getByLabel("진단 요약").locator(".chip", { hasText: "다시 계산함" }), "큰 점수 옆에는 없음").toHaveCount(0);
   await expect(page.getByLabel("진단 요약")).toContainText("반영 학기 2-2까지");
   await shot(page, "10_옛결과_채점근거");
   // 다시 진단(새 결과 = 항목 점수 저장됨) → 점수 근거를 다시 열면 새 결과가 기본
@@ -248,7 +260,7 @@ test("옮겨 온 옛 생기부분석 결과: 점수 근거에 다시 계산 알�
   await page.reload();
   await expect(page.locator(".loading")).toHaveCount(0);
   await expect(page.getByLabel("진단 요약")).toContainText("반영 학기 3-1까지");
-  await expect(page.getByRole("status").filter({ hasText: "다시 돌린 점수" })).toHaveCount(0);
+  await expect(page.getByLabel("30개 세부 항목별 채점 주요 근거").locator(".chip", { hasText: "다시 계산함" })).toHaveCount(0);
   const sel = page.getByRole("combobox", { name: "채점 결과 고르기" });
   await expect(sel.locator("option")).toHaveCount(2);
   await shot(page, "11_다시진단_새근거");
@@ -311,4 +323,52 @@ test("끈 학생의 자소서·면접 주소 = 안내와 [학생 화면으로]�
   await expect(tdg).toHaveCount(0);
   await expect(card).toContainText(`입시 ${Y + 1}학년도`);
   await expect(card.getByRole("checkbox", { name: `입시 ${Y + 1}학년도 입시 관리(자소서·면접·합불·학생 링크)` })).not.toBeChecked();
+});
+
+test("왼쪽 명단 거르기: 입시 목록의 칩 거름을 이어받음(거름 한 줄 · 상태 고르기 · [전체 보기]는 명단에만) / 거름을 넘기지 않으면 예전 모양", async ({ page }) => {
+  // 거름을 넘기지 않는 길(주소로 바로 연 학생 = 학생 목록 명단): 상태 고르기·[전체 보기] 없음, 명단 머리는 예전 글
+  await open(page, `/#/weiz/students/${S.MN}`);
+  const side = page.locator(".side"), grp = side.locator("nav.s2 .grp"), items = side.locator("nav.s2 a.item");
+  await expect(items.first()).toBeVisible();
+  await expect(side.getByRole("combobox", { name: "명단 상태" })).toHaveCount(0);
+  await expect(grp).not.toContainText("목록 거름");
+
+  // 입시 [생기부] 목록에서 '생기부 없음' 칩 → 그 줄을 열면 왼쪽 명단 = 칩이 건 학생만 + 거름 한 줄
+  await page.goto("/#/weiz/record");
+  await expect(page.locator(".loading")).toHaveCount(0);
+  const t = table(page), chips = page.getByRole("group", { name: "빠른 거름" });
+  await chips.getByRole("button", { name: /^생기부 없음/ }).click();
+  const n = await t.locator("tbody tr").count();
+  await t.locator("tr", { hasText: "가상내신관리" }).first().click();
+  await expect(grp).toHaveText(`명단 ${n}명`);
+  await expect(items).toHaveCount(n);
+  const pick = side.getByRole("combobox", { name: "명단 상태" });
+  await expect(pick).toHaveValue("");
+  await expect(pick.locator("option:checked")).toHaveText(`목록 거름: 생기부 없음 (${n})`);
+  await expect(side.getByRole("button", { name: "전체 보기" }), "[전체 보기]는 고르기의 '상태 전체'와 같은 일이라 두지 않음").toHaveCount(0);
+  await clean(page, "왼쪽 명단 상태 고르기(화면_기준 6-2 ② 예외)");
+  // 예외는 그 고르기 하나만: 왼쪽에 다른 select · data-roster 를 단 input 을 넣으면 지금처럼 '왼쪽_조건칸'
+  await page.evaluate(() => { const s1 = document.querySelector(".side .stu-flt")!; const a = document.createElement("select"); a.setAttribute("aria-label", "시험 고르기"); a.innerHTML = "<option>가</option>";
+    const b = document.createElement("input"); b.setAttribute("data-roster", ""); b.setAttribute("aria-label", "시험 칸"); s1.after(a, b); });
+  const side2 = (await audit(page)).findings.filter((x) => x.rule === "왼쪽_조건칸").map((x) => `${x.sig} ${x.sample}`);
+  expect(side2, "왼쪽 조건칸: 넣은 둘만(명단 상태 고르기는 예외)").toHaveLength(2);
+  expect(side2.join("|")).not.toContain("명단 상태");
+  await page.evaluate(() => { for (const n of document.querySelectorAll(".side [aria-label^='시험 ']")) n.remove(); });
+  await expect(page.locator(".loading")).toHaveCount(0);
+  await shot(page, "14_왼쪽명단_목록거름");
+  // '상태 전체' = 칩을 뺀 그 목록 · '진단 끝' = 진단한 학생만 — 지금 학생(진단 없음)은 명단 밖이라 맨 위에 따로 한 줄
+  await pick.selectOption("*");
+  expect(await items.count()).toBeGreaterThan(n);
+  await pick.selectOption("done");
+  await expect(grp.last()).toHaveText(/^명단 \d+명$/);
+  await expect(items.filter({ hasText: "가상입시관리" })).toHaveCount(1);
+  await expect(grp.first()).toHaveText("지금 학생 · 이 명단 밖");
+  await expect(items.first()).toHaveText(/^가상내신관리/);
+  await expect(items.first()).toHaveAttribute("aria-current", "page");
+  await expect(items.filter({ hasText: "가상내신관리" })).toHaveCount(1);
+  await shot(page, "15_왼쪽명단_진단끝");
+  // 목록으로 돌아가면 목록의 거름은 처음 그대로('생기부 없음' 칩 켜짐)
+  await side.getByRole("link", { name: /목록/ }).first().click();
+  await expect(chips.getByRole("button", { name: /^생기부 없음/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(t.locator("tbody tr")).toHaveCount(n);
 });

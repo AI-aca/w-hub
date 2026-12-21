@@ -28,13 +28,19 @@ async function call(rq: APIRequestContext, ws: string, action: string, body: J =
 }
 const todo = (page: Page, name: string) => page.getByRole("region", { name });
 const ADM = ["자소서 · 첨삭 대기", "면접 · 답 확인 대기", "지원·합격 · 합불 미입력"];
-/** 홈 묶음의 [모두 보기 ›] → 그 목록: 같은 조건의 칩이 켜져 있고(칩 수 = 홈 수) 표 줄 수 = 홈 수 · 그 줄에 홈 묶음의 학생들 */
+/** 홈 묶음 → 그 목록(묶음의 '모두 보기'가 가는 주소): 같은 조건의 칩이 켜져 있고(칩 수 = 홈 수) 표 줄 수 = 홈 수 · 그 줄에 홈 묶음의 학생들.
+ *  '모두 보기'는 묶음에 다 못 보인 줄이 있을 때만 나온다(항목 117 공용 틀 — 묶음 머리의 수 · 처음 몇 줄 + 모두 보기). 줄이 다 보이면 링크가 없고 같은 주소로 바로 간다 */
 async function sameAsList(page: Page, ws: string, name: string, n: number, path: string, f: string, chip: string, who: string[]) {
   await page.goto(`/#/${ws}/home`);
-  await expect(todo(page, name)).toContainText(`${n}건`);
-  const more = todo(page, name).getByRole("link", { name: "모두 보기 ›" });
-  await expect(more).toHaveAttribute("href", `#/${ws}/${path}?y=all&f=${f}`);
-  await more.click();
+  await expect(todo(page, name).locator(".ht-n b")).toHaveText(String(n));
+  const more = todo(page, name).locator("a.ht-more");
+  if (n > await todo(page, name).locator(".ht-list li:not([hidden])").count()) {
+    await expect(more).toHaveAttribute("href", `#/${ws}/${path}?y=all&f=${f}`);
+    await more.click();
+  } else {
+    await expect(more, "줄이 다 보이면 모두 보기 없음").toHaveCount(0);
+    await page.goto(`/#/${ws}/${path}?y=all&f=${f}`);
+  }
   const c = page.locator(".qchips button.qc", { hasText: chip });
   await expect(c, `${ws} ${chip} 칩 켜짐`).toHaveAttribute("aria-pressed", "true");
   await expect(c.locator("b"), `${ws} ${chip} 칩 수 = 홈 수`).toHaveText(String(n));

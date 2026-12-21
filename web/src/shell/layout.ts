@@ -11,11 +11,18 @@ import { askLeave } from "../shared/ui/dialog";
 import { myPerms } from "../areas/home/myperm";
 import type { App, View } from "./app";
 import { logo } from "../shared/core/brand";
-import { guideBtn, guideRow } from "./guide/guide";
+import { guideBtn } from "./guide/guide";
+import { fitTables } from "./table_fit";
 import { pickMenu } from "../shared/ui/pick_menu";
 
-/** 위 띠 왼쪽 로고(작업공간의 top 자리, 남색 바탕 위). 없으면 글자 표시 W — 옆의 'W-HUB' 글자는 늘 둔다 */
-const topLogo = (ws: string) => { const l = logo(ws, "top"); return l ? html`<img class="brand-top" src=${l.url} alt="" width=${l.w} height=${l.h}>` : html`<i>W</i>`; };
+/** 위 띠 왼쪽 로고(흰 바탕, 항목 117 공용 틀): 서버가 준 그 작업공간의 top 로고 → 작업공간 A 는 저장소의 확정 로고(원 + W, 밝은 바탕용 — 홈페이지 머리와 같은 판)
+ *  → 없으면 글자 표시 W. 옆의 'W-HUB' 글자는 늘 둔다(그림은 대체 글자를 비워 이름이 두 번 읽히지 않게) */
+const A_MARK = (h: number) => `${import.meta.env.BASE_URL}brand/a-mark-h${h}.png`;
+const topLogo = (ws: string) => {
+  const l = logo(ws, "top");
+  if (l) return html`<img class="brand-top" src=${l.url} alt="" width=${l.w} height=${l.h}>`;
+  return ws === "weiz" ? html`<img class="brand-top" src=${A_MARK(40)} srcset=${`${A_MARK(40)} 1x, ${A_MARK(80)} 2x, ${A_MARK(120)} 3x`} alt="" width="42" height="40">` : html`<i>W</i>`;
+};
 
 /** 이 사람이 이 작업공간에서 볼 수 있는 메뉴: 권한이 있고 완성된(ready) 영역이 하나라도 있는 메뉴만(만들지 않은 것은 섞어 보이지 않는다) */
 export function visibleMenus(app: App): MenuDef[] {
@@ -26,7 +33,7 @@ export function visibleMenus(app: App): MenuDef[] {
   return out;
 }
 
-/* 위 띠 메뉴 줄. 같은 group 이 붙은 메뉴(입시 넷)는 한 상자(옅은 바탕·가는 테두리·맨 앞 작은 이름표)로 묶는다(뼈대 확정 1절).
+/* 위 띠 메뉴 줄. 같은 group 이 붙은 메뉴(입시 넷)는 한 상자(옅은 남색 바탕, PC 는 이름표 숨김 — frame.css)로 묶는다(뼈대 확정 1절).
    휴대폰(767px 아래)은 상자 대신 이름표 한 칸('입시')만 두고, 누르면 마지막에 쓴 그 묶음 메뉴가 열린다. 그 묶음 안에 있을 때만 띠 아래에 네 칸 줄(.msub).
    넓은 화면·휴대폰 모양은 CSS 가 고른다(둘 다 그려 두고 하나만 보임). 마지막에 쓴 묶음 메뉴는 브라우저에 기억.
    관리(ADMIN_MENU)는 메뉴 줄(.mlist — 넘치면 이것만 옆으로 민다)과 떨어져 같은 nav 의 오른쪽 끝에 선다(뼈대 확정 1절 '(빈 칸) · 관리').
@@ -72,24 +79,24 @@ if (typeof document !== "undefined") {
 /* 작업공간 바꾸기 접기(총괄 결정, 검수 Rv164 뒤): 768 이상에서 위 띠 메뉴가 다 들어가지 않으면 작업공간 칸을 단추 하나(지금 이름 + ▾ → 목록, 공용 pick_menu)로 접는다.
    메뉴는 줄이지 않는다. 넓어서 펼쳐도 들어가면 다시 펼친다(펼친 넓이는 접기 전에 잰 값). 767 아래(메뉴가 둘째 줄)는 그대로. 그린 뒤·넓이가 바뀔 때·글꼴을 받은 뒤 잰다 */
 const wideMq = typeof matchMedia === "function" ? matchMedia("(min-width:768px)") : null;
-let wsFull = 0;
+let wsFull = 0, logoFull = 0; // 접기 전에 잰 작업공간 칸·로고 넓이(접히면 로고 글자도 숨김 — frame.css .ws-fold .logo)
 function fitWs(): void {
   const top = document.querySelector<HTMLElement>("header.top");
-  if (!top) return;
-  if (!wideMq?.matches) { top.classList.remove("ws-fold"); return; }
+  if (!top) return; else if (!wideMq?.matches) { top.classList.remove("ws-fold"); return; }
   const menu = top.querySelector<HTMLElement>(":scope > nav.menu"), list = menu?.querySelector<HTMLElement>(":scope > .mlist");
   const full = top.querySelector<HTMLElement>(":scope > .ws-switch, :scope > .chip.wsname");
   if (!menu || !list || !full) return;
   // 밀리는 메뉴 줄(.mlist)이 다 들어가는지 잰다. 관리(.madm)는 줄 밖 오른쪽 끝이라 그 사이 빈 칸이 남는 자리
-  const m = list.getBoundingClientRect();
-  const kids = [...list.children].filter((k) => (k as HTMLElement).offsetParent !== null);
-  const used = kids.length ? Math.max(...kids.map((k) => k.getBoundingClientRect().right)) + list.scrollLeft - m.left + parseFloat(getComputedStyle(list).paddingRight) : 0;
-  const over = list.scrollWidth > list.clientWidth + 1 || used > list.clientWidth + 1;
-  if (!top.classList.contains("ws-fold")) { if (over) { wsFull = full.offsetWidth; top.classList.add("ws-fold"); } return; }
-  const fold = top.querySelector<HTMLElement>(":scope > .ws-pick, :scope > .chip.wsname");
-  const adm = menu.querySelector<HTMLElement>(":scope > .madm");
+  const usedW = (): number => { const m = list.getBoundingClientRect(), kids = [...list.children].filter((k) => (k as HTMLElement).offsetParent !== null);
+    return kids.length ? Math.max(...kids.map((k) => k.getBoundingClientRect().right)) + list.scrollLeft - m.left + parseFloat(getComputedStyle(list).paddingRight) : 0; };
+  const isOver = (u = usedW()): boolean => list.scrollWidth > list.clientWidth + 1 || u > list.clientWidth + 1;
+  const logo = top.querySelector<HTMLElement>(":scope > .logo"), foldNow = (): void => { wsFull = full.offsetWidth; logoFull = logo?.offsetWidth ?? 0; top.classList.add("ws-fold"); };
+  const used = usedW(), over = isOver(used);
+  if (!top.classList.contains("ws-fold")) { if (over) foldNow(); return; }
+  const fold = top.querySelector<HTMLElement>(":scope > .ws-pick, :scope > .chip.wsname"), adm = menu.querySelector<HTMLElement>(":scope > .madm");
   const free = menu.clientWidth - Math.max(used, list.offsetWidth) - (adm?.offsetWidth ?? 0);
-  if (!over && free - 4 >= wsFull - (fold?.offsetWidth ?? 0)) top.classList.remove("ws-fold");
+  if (over || free - 4 < wsFull - (fold?.offsetWidth ?? 0) + Math.max(0, logoFull - (logo?.offsetWidth ?? 0))) return;
+  top.classList.remove("ws-fold"); if (isOver()) foldNow(); // 펼쳐 본 뒤 넘치면(접을 때 잰 넓이가 다른 폭 — 768 에서 접고 1440 으로) 바로 다시 접고 지금 폭으로 다시 잰다
 }
 let fitQueued = false;
 const queueFit = () => { if (fitQueued) return; fitQueued = true; requestAnimationFrame(() => { fitQueued = false; fitWs(); }); };
@@ -145,6 +152,7 @@ function closeOnPick(app: App, ev: Event): void {
    768~1099 는 접혀도 아이콘 줄이 남아 바로 누를 수 있으므로 그대로. 메뉴가 처음 화면으로 주소를 바꿔 적어도(replaceHash — 코드가 쏜 hashchange 는 isTrusted 가 아님)
    펼친 채 따라가고, 사람이 다른 메뉴로 옮기면 펼치기 예약을 지운다 */
 const phoneMq = typeof matchMedia === "function" ? matchMedia("(max-width:767px)") : null;
+phoneMq?.addEventListener("change", () => lastApp?.redraw()); // 조건 줄의 범위 칸 자리(condBar)가 폭에 따라 다르다
 let arrive = ""; // 위 띠에서 고른 메뉴(그 메뉴의 왼쪽 목록이 그려지면 펼침)
 const menuOf = (h: string) => h.replace(/^#\/?/, "").split(/[/?]/)[1] ?? "";
 function menuTap(app: App, ev: Event): void {
@@ -169,9 +177,9 @@ let navOn: { group?: string; label: string } | null = null;
 let shown: { crumb: string; title: string } | null = null;
 class FromNav extends Directive {
   render(part: "crumb" | "title", given: unknown): unknown {
-    const v = shown ? shown[part] : given;
-    if (part === "title") return v;
-    return v ? html`<div class="crumb">${v}</div>` : nothing;
+    if (part === "title") return shown ? shown.title : given;
+    // 경로 글: 왼쪽 화면 목록이 있는 화면은 두지 않는다(위 띠 · 왼쪽 목록이 이미 자리를 알림 — 총괄 결정 12-19, 되풀이 B). 한 건을 연 화면만 영역이 준 경로
+    return !shown && given ? html`<div class="crumb">${given}</div>` : nothing;
   }
 }
 const fromNav = directive(FromNav);
@@ -185,6 +193,7 @@ export const withHead = (hd: TemplateResult, body: TemplateResult): TemplateResu
 const watched = new WeakSet<HTMLElement>();
 export function markMore(box: HTMLElement): void {
   const set = () => {
+    if (box.matches(".tbox")) fitTables(box); // 목록 표 남는 폭 나눔(table_fit.ts) — 넘침을 재기 전에
     // 머리 단추 묶음(.hacts): 가장 넓은 단추 폭(+ 초점 테두리 자리) = 제목 줄에 남아야 하는 폭(app.css 767 아래 flex-basis). 그만큼 남으면 제목 줄에서 밀고,
     //   아니면 다음 줄 — 어느 쪽이든 초점 간 단추 하나는 늘 다 보인다(제목 줄 자리가 단추 하나보다 좁아 잘린 채로 남지 않게).
     //   넘침(data-more)보다 먼저 잰다: 이 값을 바꾸면 상자 자리가 바뀌는데, 바뀐 뒤 크기가 앞서 알린 크기와 같으면 ResizeObserver 가 다시 부르지 않아
@@ -224,13 +233,13 @@ export function markMore(box: HTMLElement): void {
   }
   set();
 }
-/** 화면 어디든 가로로 넘치는 줄(탭 줄·단추 묶음 .seg·좁은 위 띠의 입시 보조 메뉴·표 상자)에 '더 있음' 표시(항목 117 2절 표 25~28).
- *  본문·창(dialog)이 바뀌면 다음 그림 때 한 번 모아서 단다(속성 바뀜은 보지 않아 data-more 를 다는 것으로 다시 불리지 않음). main.ts 가 처음 한 번 켠다 */
-const MORE_SEL = ".tabs, .seg, .top .msub, .tbox, .gridwrap, .hacts, .hchips";
+/** 화면 어디든 가로로 넘치는 줄(탭 줄·단추 묶음 .seg·좁은 위 띠의 입시 보조 메뉴·390 위 메뉴 줄·표 상자)에 '더 있음' 표시(항목 117 2절 표 25~28).
+ *  본문·창(dialog)이 바뀌면 그 차례가 끝날 때(그리기 전) 한 번 모아서 단다(속성 바뀜은 보지 않아 data-more 를 다는 것으로 다시 불리지 않음). main.ts 가 처음 한 번 켠다.
+ *  다음 그림 차례로 미루면 표 맞춤 전의 표가 한 번 그려져 카드 밖으로 넘친 채 보이고(가로 굴림 막대 깜빡임), 그 틈에 잰 시험이 실패했다(CI admission_sci 277, 총괄 msg_713b3f42516f) */
+const MORE_SEL = ".tabs, .seg, .top .msub, .top .menu, .tbox, .gridwrap, .hacts, .hchips";
 export function watchMore(root: HTMLElement = document.body): void {
-  let queued = false;
-  const run = () => { queued = false; for (const el of root.querySelectorAll<HTMLElement>(MORE_SEL)) markMore(el); };
-  new MutationObserver(() => { if (!queued) { queued = true; requestAnimationFrame(run); } }).observe(root, { childList: true, subtree: true, characterData: true });
+  const run = () => { for (const el of root.querySelectorAll<HTMLElement>(MORE_SEL)) markMore(el); };
+  new MutationObserver(run).observe(root, { childList: true, subtree: true, characterData: true });
   run();
 }
 /** 탭 줄이 넘쳐 옆으로 밀릴 때 켜진 탭이 보이게(뼈대 확정 3절 — 좁은 화면). 그릴 때마다 켜진 탭이 상자 밖이면 그만큼만 민다.
@@ -292,7 +301,7 @@ export function layout(app: App, view: View, onLogout: () => void): TemplateResu
   <div class="body">
     ${view.side ? html`<aside class="side ${folded ? "mini" : narrow ? "over" : ""}" @click=${(ev: Event) => closeOnPick(app, ev)}>
       <div class="s0"><button class="tog" @click=${() => toggleMini(app)} title=${folded ? "화면 목록 펼치기" : "화면 목록 접기"}
-        aria-label=${folded ? "화면 목록 펼치기" : "화면 목록 접기"} aria-expanded=${!folded}>${icon("panel")}</button></div>
+        aria-label=${folded ? "화면 목록 펼치기" : "화면 목록 접기"} aria-expanded=${!folded}>${icon("panel")}${folded ? nothing : html`<span>목록 접기</span>`}</button></div>
       ${view.side}</aside>` : nothing}
     <main class="main">${view.side && narrow && folded ? html`<button class="sidebtn" @click=${() => toggleMini(app)} aria-expanded="false">${icon("panel")}<span>화면 목록</span></button>` : nothing}${view.main}</main>
     ${view.side && narrow && !folded ? html`<div class="side-scrim" aria-hidden="true" @click=${() => closeOver(app)}></div>` : nothing}
@@ -313,10 +322,10 @@ export function screenNav(groups: { title?: string; items: NavLink[] }[], o: { t
   for (const g of gs) for (const i of g.items) if (i.on) navOn = { group: titled && g.title !== i.label ? g.title : undefined, label: i.label };
   for (const i of bottom) if (i.on) navOn = { label: i.label };
   // 가운데·아래 칸은 한 길잡이(nav) 안에 둔다 — 화면 목록 하나를 두 덩이로 나눠 읽히지 않게(가운데만 굴러가고 아래 칸은 바닥에 붙음)
-  // 제목이 있는 묶음은 role=group + aria-labelledby 로 감싸 화면 읽기 프로그램도 묶음 경계를 읽는다(검수 L-4). 제목 id 는 화면 안에서 겹치지 않게 차례 번호
-  return html`${o.top ? html`<div class="s1 mtop">${o.top}</div>` : nothing}<nav class="snav" aria-label=${o.label ?? "화면 목록"}><div class="s2 tight">${gs.map((g, n) => titled && g.title
+  // 제목이 있는 묶음은 role=group + aria-labelledby 로 감싸 화면 읽기 프로그램도 묶음 경계를 읽는다(검수 L-4). 제목 id 는 차례 번호. 줄 하나짜리 묶음은 제목 없이(제목이 줄을 되풀이 — 117 총괄 12-19)
+  return html`${o.top ? html`<div class="s1 mtop">${o.top}</div>` : nothing}<nav class="snav" aria-label=${o.label ?? "화면 목록"}><div class="s2 tight">${gs.map((g, n) => !titled ? html`${g.items.map((i) => navItem(i))}` : g.title && g.items.length > 1
     ? html`<div class="sgrp" role="group" aria-labelledby=${`snav-g${n}`}><div class="grp" id=${`snav-g${n}`}>${g.title}</div>${g.items.map((i) => navItem(i))}</div>`
-    : html`${g.items.map((i) => navItem(i))}`)}</div><div class="s3">${bottom.map((i) => navItem(i))}${guideRow()}</div></nav>`;
+    : html`<div class="sgrp" role="group" aria-label=${g.title ?? "화면"}>${g.items.map((i) => navItem(i))}</div>`)}</div><div class="s3">${bottom.map((i) => navItem(i))}</div></nav>`;
 }
 
 /** 조건 줄 부품 하나(머리 3줄째): 칸들이 한 줄로 놓이고 좁으면 줄이 바뀐다. 휴대폰(600px 아래)에서는 고른 값 요약 한 줄 → 누르면 펼친다.
@@ -324,17 +333,32 @@ export function screenNav(groups: { title?: string; items: NavLink[] }[], o: { t
 let condOpen = false, condMenu = "";
 /*  lead = 그 화면의 첫째 조건(시험·회차·날짜 가운데 하나): 좁은 화면에서도 접지 않고 고르기 칸 그대로 보인다(나머지만 [바꾸기] 안에, 덧붙임 9-10).
  *  넓은 화면에서는 다른 칸과 한 줄(맨 앞). summary(접은 요약)는 전과 같이 lead 값까지 모두 적는다 */
-export function condBar(app: App, o: { summary: string; body?: TemplateResult; lead?: TemplateResult }): TemplateResult {
+/*  first = 범위 칸(센터 · 학년도 같은 기간, 항목 117): 넓은 화면에서 늘 맨 앞(lead 보다도 앞) — 고르는 칸 차례는 사이트 전체가 센터 → 기간 → 대상 → 검색.
+ *  좁은 화면에서는 [바꾸기]로 펼칠 때만 보인다(접힌 요약 글에는 들어 있음) */
+/*  center = 센터 표시(centerPick): 거름 줄이 아니라 화면 제목 바로 옆(head 가 받아 그림 — 같은 그리기 차례에서 condBar 가 먼저 불림) */
+let headCenter: TemplateResult | undefined;
+export function condBar(app: App, o: { summary: string; body?: TemplateResult; lead?: TemplateResult; first?: TemplateResult; center?: TemplateResult }): TemplateResult {
+  headCenter = o.center;
   if (condMenu !== app.route.menu) { condMenu = app.route.menu; condOpen = false; }
-  return html`<div class="cond ${condOpen ? "open" : ""} ${o.lead ? "has-lead" : ""}" role="group" aria-label="조건">${o.lead ? html`<div class="cond-lead">${o.lead}</div>` : nothing}
-    ${o.body ? html`<button class="cond-sum" aria-expanded=${condOpen ? "true" : "false"} @click=${() => { condOpen = !condOpen; app.redraw(); }}>
+  // 좁은 화면은 범위 칸을 접힌 칸 맨 앞에 둔다(그리는 차례 = 보이는 차례 = Tab 차례)
+  const ph = !!phoneMq?.matches, first = o.first ? html`<div class="cond-first">${o.first}</div>` : nothing;
+  return html`<div class="cond ${condOpen ? "open" : ""} ${o.lead ? "has-lead" : ""}" role="group" aria-label="조건">${ph ? nothing : first}${o.lead ? html`<div class="cond-lead">${o.lead}</div>` : nothing}
+    ${o.body || o.first ? html`<button class="cond-sum" aria-expanded=${condOpen ? "true" : "false"} @click=${() => { condOpen = !condOpen; app.redraw(); }}>
       <span class="cond-v">${o.summary || "조건"}</span><b>${condOpen ? "접기" : "바꾸기"}</b></button>
-    <div class="cond-f">${o.body}</div>` : nothing}</div>`;
+    <div class="cond-f">${ph ? first : nothing}${o.body ?? nothing}</div>` : nothing}</div>`;
+}
+/** 센터 표시(항목 117 틀 확정): 화면 제목 바로 옆 하나. 볼 수 있는 센터가 하나면 이름만(누르지 않음),
+ *  여럿이면 다른 고르기와 같은 꼴의 고르기(select.sel — 남색으로 채우지 않음, 총괄 12-19 '같은 것은 같은 모양'). 센터가 있는 모든 화면이 condBar 의 center 로 넘긴다 */
+export function centerPick(o: { name: string; value?: string; options?: [string, string][]; onPick?: (v: string) => void }): TemplateResult {
+  if (!o.options || o.options.length < 2 || !o.onPick) return html`<span class="hctr" title="센터">${o.name}</span>`;
+  const on = o.onPick;
+  return html`<span class="hctr pick"><select class="sel" aria-label="센터" @change=${(e: Event) => on((e.target as HTMLSelectElement).value)}>
+    ${o.options.map(([v, l]) => html`<option value=${v} ?selected=${v === o.value}>${l}</option>`)}</select></span>`;
 }
 /** 조건 줄 칸 하나(보이는 이름이 필요할 때만 label) */
-export const cf = (ctl: TemplateResult, label = ""): TemplateResult => html`<div class="cf">${label ? html`<span class="cf-l">${label}</span>` : nothing}${ctl}</div>`;
+export const cf = (ctl: TemplateResult, label = "", hl = false): TemplateResult => html`<div class=${hl ? "cf cf-hl" : "cf"}>${label ? html`<span class="cf-l">${label}</span>` : nothing}${ctl}</div>`; // hl = 1599 아래 이름표 숨김(고르기 첫 줄이 스스로 뜻을 말하고 aria-label 이 있을 때만 — frame.css .cf-hl)
 
-/** 화면 머리 하나(docs/화면_기준.md 3-3): 1줄 경로(위 메뉴 › 화면 이름) · 2줄 제목(h1 하나) + 건수·상태 칩 + 오른쪽 끝에 저장 표시(save) · 주 단추 하나(primary, .btn.pri) ·
+/** 화면 머리 하나(docs/화면_기준.md 3-3): 1줄 경로(한 건을 연 화면만) · 2줄 제목(h1 하나) + 건수 + 오른쪽에 저장 표시(save) · 보조 단추 · 맨 오른쪽 주 단추 하나(primary, .btn.pri — 항목 117 E) ·
  *  보조 단추(actions, 사용법 포함 — 767 아래는 줄바꿈 없이 한 줄(.hacts)로 두고 넘치면 옆으로 민다. 감추지 않음. 칩(.hchips)도 같게) · 3줄 조건 줄(cond, 있을 때만) · 4줄 한 화면 안의 갈래 탭(있을 때만). 아직 만들지 않은 탭(off)은 그리지 않는다(1-6). */
 export interface Tab {
   key: string; label: string; href?: string; off?: boolean;
@@ -361,12 +385,15 @@ function tabRow(tabs: Tab[], on: string | undefined): TemplateResult[] {
   return out;
 }
 export function head(o: { crumb?: string | TemplateResult; title: string | TemplateResult; chips?: TemplateResult; actions?: TemplateResult; primary?: TemplateResult;
-  save?: TemplateResult | typeof nothing; cond?: TemplateResult; tabs?: Tab[]; tab?: string }): TemplateResult {
+  save?: TemplateResult | typeof nothing; cond?: TemplateResult; tabs?: Tab[]; tab?: string; center?: TemplateResult; tabEnd?: TemplateResult }): TemplateResult { // tabEnd = 탭 줄 오른쪽 끝(그 탭에만 쓰는 고르기 — 모의고사 시험 둘 합계의 견줄 시험, 총괄 msg_51e70bd50811)
   const tabs = (o.tabs ?? []).filter((t) => !t.off);
+  // 센터 표시: 직접 준 것, 없으면 이 머리의 조건 줄(condBar)이 넘긴 것. 한 번 쓰면 비운다(다른 화면으로 새지 않게)
+  const center = o.center ?? (o.cond ? headCenter : undefined);
+  headCenter = undefined;
   return html`<div class="head ${tabs.length ? "" : "notabs"}">
     ${fromNav("crumb", o.crumb)}
-    <div class="hrow"><h1 class="title">${fromNav("title", o.title)}</h1>${o.chips ? html`<div class="hchips">${o.chips}</div>` : nothing}<div class="sp"></div>${o.save && o.save !== nothing ? html`<span class="hsave">${o.save}</span>` : nothing}${o.primary ?? nothing}${o.actions ? html`<div class="hacts" role="group" aria-label="화면 단추">${o.actions}</div>` : nothing}</div>
+    <div class="hrow"><h1 class="title">${fromNav("title", o.title)}</h1>${center ?? nothing}${o.chips ? html`<div class="hchips">${o.chips}</div>` : nothing}<div class="sp"></div>${o.save && o.save !== nothing ? html`<span class="hsave">${o.save}</span>` : nothing}${o.actions ? html`<div class="hacts" role="group" aria-label="화면 단추">${o.actions}</div>` : nothing}${o.primary ?? nothing}</div>
     ${o.cond ?? nothing}
-    ${tabs.length ? html`<div class="tabs" role="tablist" ${keepOn(o.tab)}>${tabRow(tabs, o.tab)}</div>` : nothing}
+    ${tabs.length ? (o.tabEnd ? html`<div class="tabrow"><div class="tabs" role="tablist" ${keepOn(o.tab)}>${tabRow(tabs, o.tab)}</div><div class="tabend">${o.tabEnd}</div></div>` : html`<div class="tabs" role="tablist" ${keepOn(o.tab)}>${tabRow(tabs, o.tab)}</div>`) : nothing}
   </div>`;
 }

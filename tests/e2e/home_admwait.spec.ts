@@ -10,6 +10,7 @@ import { expect, test, type APIRequestContext, type Page, type Route } from "@pl
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 import { addPromptsSql, PROMPTS_A } from "./ai_prompts";
+import { fakePdf } from "./fake_pdf";
 
 test.describe.configure({ mode: "serial" });
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
@@ -31,7 +32,6 @@ async function call(rq: APIRequestContext, ws: string, action: string, body: J =
   return j;
 }
 const rows = (page: Page) => page.locator(".content table.t tbody tr").filter({ hasText: "가상대기" });
-const card = (page: Page) => page.locator(".home a.kpi", { has: page.locator(".k", { hasText: /^진단 전 입시 학생$/ }) });
 const todo = (page: Page) => page.getByRole("region", { name: "진단 전 입시 학생" });
 
 test("준비: 두 작업공간에 가상 입시 학생(A: 파일만 둘 · 파일 없음 하나 · 진단 하나, B: 진단 없음 셋 · 진단 하나)", async ({ request }) => {
@@ -55,12 +55,12 @@ for (const [ws, want, all] of [["weiz", 2, 4], ["yonsei", 3, 4]] as [string, num
     await page.goto("/");
     await loginAs(page, "owner@test.kr", "원장");
     await page.goto(`/#/${ws}/home`);
-    await expect(todo(page)).toContainText(`${want}명`); // 학생 수 = 위 카드와 같은 세는 말
-    if (ws === "yonsei") {
-      await expect(card(page).locator(".v")).toContainText(String(want));
-      await expect(card(page)).toHaveAttribute("href", `#/${ws}/record?g=none&y=all`);
-    } else await expect(card(page), "작업공간 A 원장 홈은 카드 4장 상한에 밀림").toHaveCount(0);
-    await todo(page).getByRole("link", { name: "모두 보기 ›" }).click();
+    await expect(todo(page).locator(".ht-n")).toHaveText(`${want}명`); // 묶음 머리의 수 = 그 묶음의 전체 학생 수
+    // 같은 곳으로 가는 숫자 카드는 두지 않음(항목 117 공용 틀 — 그 목록으로 가는 길은 묶음 하나). '모두 보기'는 다 못 보인 줄이 있을 때만, 아니면 같은 주소로 바로
+    await expect(page.locator(".hm-prog a.pg-one", { hasText: "진단 전" })).toHaveCount(0);
+    const more = todo(page).locator("a.ht-more");
+    if (want > await todo(page).locator(".ht-list li:not([hidden])").count()) await more.click();
+    else { await expect(more).toHaveCount(0); await page.goto(`/#/${ws}/record?g=none&y=all`); }
     await expect(page).toHaveURL(new RegExp(`#/${ws}/record\\?(?=(.*&)?g=none)(?=(.*&)?y=all)`));
     await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
     await expect(rows(page)).toHaveCount(want);
@@ -93,7 +93,11 @@ for (const ws of ["weiz", "yonsei"]) {
     await go("생기부");
     await expect(rows(page)).toHaveCount(4);
     // A = 반영 학기 '2-2까지'(진단한 한 명) · B = 진단 상태 '진단 전'(셋)
-    if (ws === "weiz") await page.locator(".cond").getByLabel("반영 학기").selectOption("C");
+    if (ws === "weiz") { // 반영 학기는 '거름 더 보기' 안(항목 117 — 접혀 있어도 고른 값은 걸림)
+      const more = page.locator(".cond button.adm-more");
+      if ((await more.getAttribute("aria-expanded")) === "false") await more.click();
+      await page.locator(".cond").getByLabel("반영 학기").selectOption("C");
+    }
     else await page.locator(".cond").getByLabel("진단 상태").selectOption("none");
     const narrow = ws === "weiz" ? 1 : 3;
     await expect(rows(page)).toHaveCount(narrow);
@@ -123,16 +127,16 @@ test("작업공간 A 생기부 목록: 파일만 있고 진단 전 = 주된 [진
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
   const row = (n: string) => rows(page).filter({ hasText: n });
   // 줄마다 놓이는 단추라 주 단추 색 없음(화면 기준 '주 단추 하나', 다섯째 묶음)
-  await expect(row("가상대기가").getByRole("button", { name: "진단하기" })).toBeVisible();
-  await expect(row("가상대기가").getByRole("button", { name: "진단하기" })).not.toHaveClass(/\bpri\b/);
-  await expect(row("가상대기가").getByRole("button", { name: "생기부 다시 올리기" })).not.toHaveClass(/\bpri\b/);
-  await expect(row("가상대기가").getByRole("button", { name: "생기부 올리기" })).toHaveCount(0);
-  await expect(row("가상대기가").getByRole("link", { name: "생기부 보기" })).toBeVisible();
-  await expect(row("가상대기다").getByRole("button", { name: "생기부 올리기" })).toBeVisible();
-  await expect(row("가상대기다").getByRole("button", { name: "생기부 올리기" })).not.toHaveClass(/\bpri\b/);
-  await expect(row("가상대기다").getByRole("button", { name: "진단하기" })).toHaveCount(0);
-  await expect(row("가상대기다")).toContainText("원본 없음");
-  await row("가상대기가").getByRole("button", { name: "진단하기" }).click();
+  // 칸은 거름과 상관없이 같음 — [생기부 올리기] · [진단하기] 칸, 못 하는 줄은 '-'(총괄 msg_8a37a6466e00 1). 다시 올리기는 학생 화면에만
+  await expect(row("가상대기가").locator('[data-act="record-diag"]')).toBeVisible();
+  await expect(row("가상대기가").locator('[data-act="record-diag"]')).not.toHaveClass(/\bpri\b/);
+  await expect(row("가상대기가").locator('[data-act="record-up"]')).toHaveCount(0);
+  await expect(row("가상대기가").locator('[data-act="record-file"]')).toBeVisible();
+  await expect(row("가상대기다").locator('[data-act="record-up"]')).toBeVisible();
+  await expect(row("가상대기다").locator('[data-act="record-up"]')).not.toHaveClass(/\bpri\b/);
+  await expect(row("가상대기다").locator('[data-act="record-diag"]')).toHaveCount(0);
+  await expect(row("가상대기다").locator('[data-act="record-file"]')).toHaveCount(0);
+  await row("가상대기가").locator('[data-act="record-diag"]').click();
   await expect(page.locator("#toasts")).toContainText("진단을 시작했습니다");
   await expect(page).toHaveURL(/#\/weiz\/record\/[0-9a-f-]{36}(\?.*)?$/);
   expect(started.map((b) => [b.diagnose, b.record_file_id > 0])).toEqual([[true, true]]);
@@ -141,7 +145,7 @@ test("작업공간 A 생기부 목록: 파일만 있고 진단 전 = 주된 [진
   await expect(card.getByRole("button", { name: "다시 올리기" })).not.toHaveClass(/\bpri\b/); // 학생 화면 머리(student.ts — 이름은 그 파일 담당이 고침)
 });
 
-test("작업공간 A: 390 에서는 입시 학년도가 조건 줄 맨 앞(검수 Rv162 ③) · 지원·합격 '과학고 지원' 칩 옆 짧은 글(⑧)", async ({ page }) => {
+test("작업공간 A: 390 에서는 입시 학년도가 접은 조건 줄 안 · 요약에 고른 학년도(총괄 판정 msg_2925fc00eb13 2 — 앞: 조건 줄 맨 앞 따로 한 줄, 검수 Rv162 ③) · 지원·합격 '과학고 지원' 칩 옆 짧은 글(⑧)", async ({ page }) => {
   await prepare(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
@@ -149,34 +153,35 @@ test("작업공간 A: 390 에서는 입시 학년도가 조건 줄 맨 앞(검�
   await page.goto("/#/weiz/apply");
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
   await expect(page.locator(".cond .cond-lead"), "넓은 화면은 왼쪽 위 칸에만").toHaveCount(0);
-  await expect(page.locator(".qchips .qc-note")).toHaveText("영재학교 최종 합격 학생은 뺌");
+  await expect(page.locator(".qchips .qc-note")).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/#/weiz/record");
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
-  const lead = page.locator(".cond .cond-lead").getByLabel("입시 학년도", { exact: true });
-  await expect(lead).toBeVisible();
-  await expect(lead).toHaveValue("2028");
-  const [l, s] = await Promise.all([page.locator(".cond .cond-lead").boundingBox(), page.locator(".cond .cond-sum").boundingBox()]);
-  expect(l!.y <= s!.y && (l!.y < s!.y || l!.x < s!.x), "학년도가 요약 줄 앞").toBe(true);
+  // 앞 값: 학년도 고르기가 .cond-lead(접지 않는 첫 칸)에 따로 보임. 새 값: 접은 줄 안(.cond-f) — 요약 글에 "2028학년도 입시". 까닭: 내신 390 과 같은 꼴(같은 것은 같은 모양)
+  await expect(page.locator(".cond .cond-lead")).toHaveCount(0);
+  await expect(page.locator(".cond .cond-v")).toContainText("2028학년도 입시");
+  await page.locator(".cond .cond-sum").click();
+  await expect(page.locator(".cond .cond-f").getByLabel("입시 학년도", { exact: true })).toHaveValue("2028");
 });
 
-test("작업공간 A [생기부 보기] 큰 창: 원본 PDF 주소를 창 안 object 로 연다 · 새 창 링크(앞 검수 지적 10 — 저장소는 가짜 응답)", async ({ page }) => {
+test("작업공간 A [생기부 보기] 큰 창: 원본 PDF 를 창 안에 쪽마다 그린다(pdf.js) · 새 창 링크(앞 검수 지적 10 — 저장소는 가짜 응답)", async ({ page }) => {
   await prepare(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
   await loginAs(page, "owner@test.kr", "원장");
-  const pdf = "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF";
   const url = `${WEB}/__fake_pdf/rec.pdf`;
-  await page.route(`${WEB}/__fake_pdf/**`, (r: Route) => r.fulfill({ status: 200, contentType: "application/pdf", body: pdf }));
+  await page.route(`${WEB}/__fake_pdf/**`, (r: Route) => r.fulfill({ status: 200, contentType: "application/pdf", body: fakePdf(1) }));
   await page.route(API, async (r: Route) => ((r.request().postDataJSON() as J).action === "admRecordUrl" ? r.fulfill({ json: { ok: true, url } }) : r.continue()));
   await page.goto("/#/weiz/record");
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
-  await rows(page).filter({ hasText: "가상대기가" }).getByRole("link", { name: "생기부 보기" }).click();
+  await rows(page).filter({ hasText: "가상대기가" }).locator('[data-act="record-file"]').click();
   const dlg = page.getByRole("dialog");
-  await expect(dlg.locator("object.bv-frame")).toHaveAttribute("data", url);
-  await expect(dlg.locator(".btn", { hasText: "새 창으로 열기" })).toHaveAttribute("href", url); // 머리 단추(창 안 PDF 를 못 그리는 기기의 대신 글에도 같은 링크)
-  // 시험 브라우저(헤드리스 크롬)는 PDF 보기가 꺼져 있어 object 가 주소를 부르지 않고 대신 글(새 창으로 열기)을 보인다 — 창 안에 PDF 가 그려지는지는 실제 브라우저에서만 볼 수 있다
-  await expect(dlg.getByLabel(/생기부 원본$/).getByRole("link", { name: "새 창으로 열기" })).toHaveAttribute("href", url);
+  // 브라우저의 PDF 보기 설정과 상관없이 창 안에 그림(시험 브라우저는 PDF 보기가 꺼져 있어도 그려져야 함) · 대체 글 없음 · 머리 [새 창으로 열기]
+  const doc = dlg.getByRole("document", { name: /생기부 원본$/ });
+  await expect(doc).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
+  await expect(doc.getByRole("img", { name: "1쪽 / 1쪽" })).toHaveAttribute("data-drawn", "1");
+  await expect(dlg).not.toContainText("이 기기");
+  await expect(dlg.getByRole("link", { name: "새 창으로 열기" })).toHaveAttribute("href", url);
   mkdirSync(OUT, { recursive: true });
   await page.screenshot({ path: `${OUT}/생기부보기_창_1440.png` });
 });
@@ -191,11 +196,11 @@ test("390 좁은 폭 차례: 생기부 목록 [진단 결과표]·합격·링크
   const ready = () => expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
   await page.goto("/#/weiz/record");
   await ready();
-  await expect.poll(async () => (await ths()).at(-1)).toBe("진단 결과표");
-  await expect.poll(async () => (await ths())[1]).toBe("센터");
+  await expect.poll(async () => (await ths()).at(-1)).toBe("생기부 원본");
+  await expect.poll(async () => (await ths()).slice(1, 3)).toEqual(["센터", "학교"]);
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect.poll(async () => (await ths()).slice(0, 3)).toEqual(["학생", "진단 결과표", "센터"]);
-  await expect(rows(page).filter({ hasText: "가상대기진" }).locator("td").nth(1).getByRole("link", { name: "학부모용" })).toBeVisible();
+  await expect.poll(async () => (await ths()).slice(0, 4)).toEqual(["학생", "생기부 올리기", "진단하기", "진단 결과표"]);
+  await expect(rows(page).filter({ hasText: "가상대기진" }).locator("td").nth(3).getByRole("link", { name: "결과표 보기" })).toBeVisible();
   mkdirSync(OUT, { recursive: true });
   await page.screenshot({ path: `${OUT}/좁은폭차례_생기부_390.png` });
   await page.goto("/#/yonsei/apply");
@@ -205,42 +210,44 @@ test("390 좁은 폭 차례: 생기부 목록 [진단 결과표]·합격·링크
   await page.screenshot({ path: `${OUT}/좁은폭차례_합격링크_390.png` });
   // [연락처·담당]: 학생 → 연락처 둘 → [입시 정보](담당 강사·지원학교 등은 그 뒤)
   await page.getByRole("tablist", { name: "지원·합격 표" }).getByRole("tab", { name: "연락처·담당" }).click();
-  await expect.poll(async () => (await ths()).slice(0, 4)).toEqual(["학생", "학부모 연락처", "학생 연락처", "관리"]);
+  await expect.poll(async () => (await ths()).slice(0, 4)).toEqual(["학생", "학부모 연락처", "학생 연락처", "입시 정보"]);
   await page.screenshot({ path: `${OUT}/좁은폭차례_연락처담당_390.png` });
   await page.setViewportSize({ width: 1440, height: 900 });
-  await expect.poll(async () => (await ths()).at(-1)).toBe("관리");
+  await expect.poll(async () => (await ths()).at(-1)).toBe("입시 정보");
   await page.getByRole("tablist", { name: "지원·합격 표" }).getByRole("tab", { name: "합격·링크" }).click();
   await expect.poll(async () => (await ths()).indexOf("서류 전형")).toBeGreaterThan(2);
 });
 
 /** 올해 입시 학년도(3월 기준, 한국 시간) — 공용 고르기 범위의 처음 */
 const GY = (() => { const p = new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric", month: "numeric" }).formatToParts(new Date()); const y = Number(p.find((x) => x.type === "year")!.value); return Number(p.find((x) => x.type === "month")!.value) >= 3 ? y : y - 1; })();
-// 항목 117 E5: 작업공간 B 면접 › 모의면접 일정·공통과제는 화면 안 학년도 고르기 없이 왼쪽 '입시 학년도' 하나를 따른다
-test("작업공간 B 모의면접 일정·공통과제: 왼쪽 입시 학년도를 따름 · 조건 줄에 지금 학년도 글 · 고친 공통과제가 있으면 바꾸기 전에 물음", async ({ page }) => {
+// 항목 117 E5 · 총괄 msg_4e09e65cf885 4: 작업공간 B 면접 › 모의면접 일정·공통과제는 목록 화면과 같은 자리(조건 줄)의 입시 학년도 하나를 따른다. 왼쪽 목록에는 학년도 칸이 없다
+test("작업공간 B 모의면접 일정·공통과제: 조건 줄 입시 학년도를 따름 · '관리 중 전체'면 가장 최근 학년도 글 · 고친 공통과제가 있으면 바꾸기 전에 물음", async ({ page }) => {
   await prepare(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
   await loginAs(page, "owner@test.kr", "원장");
   const far = String(GY + 3), one = page.getByTestId("one-year");
-  const yr = page.locator(".side").getByLabel("입시 학년도", { exact: true });
+  const yr = page.locator(".cond").getByLabel("입시 학년도", { exact: true });
   await page.goto("/#/yonsei/interview/mock");
-  await expect(one).toHaveText("2028학년도 입시");
-  await expect(page.locator(".head select, .content select[aria-label='입시 학년도']"), "화면 안 학년도 고르기 없음").toHaveCount(0);
-  // 왼쪽 고르기가 화면 안 고르기가 고르던 학년도(올해 학년도 ~ 3년 뒤 + 자료가 있는 해)를 모두 가짐
+  await expect(yr).toHaveValue("2028");
+  await expect(one, "학년도를 고르면 따로 글 없음").toHaveCount(0);
+  await expect(page.locator(".side").getByRole("button", { name: "+ 학생 등록" }), "왼쪽 목록에 학년도 · 학생 등록 없음").toHaveCount(0);
+  await expect(page.locator(".side select")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "+ 학생 등록" }), "일정 화면의 주된 단추는 [+ 날짜 추가]").toHaveCount(0);
+  // 고르기가 화면 안 고르기가 고르던 학년도(올해 학년도 ~ 3년 뒤 + 자료가 있는 해)를 모두 가짐
   const vals = await yr.locator("option").evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
   expect(vals).toEqual(expect.arrayContaining(["", "2028", ...[0, 1, 2, 3].map((i) => String(GY + i))]));
   await yr.selectOption(far);
-  await expect(one).toHaveText(`${far}학년도 입시`);
   await expect(page.locator(".content")).toContainText(`${far}학년도 모의면접 날짜가 없습니다`);
   await yr.selectOption("");
-  await expect(one).toHaveText("2028학년도 입시 (왼쪽 '관리 중 전체' — 가장 최근 학년도)");
+  await expect(one).toHaveText("관리 중 전체 — 가장 최근 2028학년도 입시를 봅니다");
   await yr.selectOption("2028");
   await page.goto("/#/yonsei/interview/assign");
-  const asg = page.getByLabel("공통과제", { exact: true });
-  await expect(asg.getByRole("button", { name: "+ 1과제" })).toBeVisible();
-  await expect(one).toHaveText("2028학년도 입시");
+  const asg = page.locator("main").getByLabel("공통과제", { exact: true }); // 왼쪽 목록 줄도 같은 이름표(aria-label)라 본문 안에서
+  await expect(asg.getByRole("button", { name: "+ 과제 추가" })).toBeVisible();
+  await expect(yr).toHaveValue("2028");
   await expect(asg.getByLabel("공통과제 학년도")).toHaveCount(0);
-  await asg.getByRole("button", { name: "+ 1과제" }).click();
+  await asg.getByRole("button", { name: "+ 과제 추가" }).click();
   await yr.selectOption(far);
   const d = page.getByRole("dialog", { name: "학년도 바꾸기" });
   await expect(d).toContainText("저장하지 않은 공통과제가 있습니다");
@@ -249,10 +256,10 @@ test("작업공간 B 모의면접 일정·공통과제: 왼쪽 입시 학년도�
   await expect(asg.getByLabel("1번째 과제 이름")).toHaveValue("공통과제 1");
   await yr.selectOption(far);
   await d.getByRole("button", { name: "확인" }).click();
-  await expect(one).toHaveText(`${far}학년도 입시`);
+  await expect(yr).toHaveValue(far);
   await expect(asg).toContainText(`${far}학년도 입시 공통과제가 없습니다`);
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.locator(".cond .cond-lead").getByLabel("입시 학년도", { exact: true }), "좁은 화면은 조건 줄 맨 앞에 같은 고르기").toHaveValue(far);
+  await expect(page.locator(".cond .cond-sum"), "좁은 화면은 목록처럼 접은 조건 줄 요약에 학년도").toContainText(`${far}학년도 입시`);
   mkdirSync(OUT, { recursive: true });
   await page.screenshot({ path: `${OUT}/공통과제_학년도_390.png` });
 });
@@ -268,7 +275,7 @@ test("작업공간 A: 지난 학년도에 결과를 적지 않은 학생이 있�
   await loginAs(page, "owner@test.kr", "원장");
   await page.goto("/#/weiz/record");
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
-  const yr = page.locator(".side").getByLabel("입시 학년도", { exact: true });
+  const yr = page.locator(".cond").getByLabel("입시 학년도", { exact: true });
   await expect(yr).toHaveValue("2027");
   await expect(page.locator(".cond .adm-why")).toHaveText("결과를 적지 않은 학생 1명");
   await expect(page, "고른 학년도는 늘 주소에").toHaveURL(/[?&]y=2027(&|$)/);

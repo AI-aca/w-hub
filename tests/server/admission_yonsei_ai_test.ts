@@ -247,10 +247,10 @@ Deno.test({ name: "N-1 글자 값 안에 '}'·'{' 가 든 AI 응답(근거·총�
   AI.queue = [];
 }});
 
-Deno.test({ name: "L-1 같은 파일 다시: 409 안내는 [다시 AI 채점](작업공간 B 에 없는 [다시 진단] 이름 없음) · redo 면 됨", ...opts, fn: async () => {
+Deno.test({ name: "L-1 같은 파일 다시: 409 안내는 학생 화면 파일 줄 단추 이름 [다시 진단하기](rec_words.ts — 화면에 없는 [다시 AI 채점] 이름 없음) · redo 면 됨", ...opts, fn: async () => {
   const r = await start(F.main);
   eq([r.status, r.json.code], [409, "already_diagnosed"]);
-  ok(r.json.error.includes("[다시 AI 채점]") && !r.json.error.includes("[다시 진단]"), r.json.error);
+  ok(r.json.error.includes("[다시 진단하기]") && !r.json.error.includes("[다시 AI 채점]"), r.json.error);
   eq((await waitJob(ok200(await start(F.main, true)).job_id)).status, "done");
   eq(await diagCount(F.main), 2);
 }});
@@ -349,11 +349,11 @@ Deno.test({ name: "D5 채점 저장 잠금만: 작업 단계를 건너 저장 �
   eq(AI.calls.filter((c) => c.kind === "area").length, 2, "작업 단계를 건너뛰었으므로 AI 는 두 번 불림(저장만 하나로)");
 }});
 
-Deno.test({ name: "L-4 지시문 없음 안내에 넣는 곳(입시 설정 › 기본 설정 › AI 지시문 편집)", ...opts, fn: async () => {
+Deno.test({ name: "L-4 지시문 없음 안내에 넣는 곳(입시 설정 › 기본 설정 › AI 지시문)", ...opts, fn: async () => {
   await setPrompt("area1", "");
   const r = await start(await newFile(TEXT));
   eq([r.status, r.json.code], [409, "prompt_missing"]);
-  eq(r.json.error, "AI 지시문이 아직 없습니다(영역 1). 원장님이 입시 › 입시 설정 › 기본 설정의 'AI 지시문 편집'에서 넣은 뒤 다시 해 주세요.");
+  eq(r.json.error, "AI 지시문이 아직 없습니다(영역 1). 원장님이 입시 › 입시 설정 › 기본 설정의 'AI 지시문'에서 넣은 뒤 다시 해 주세요.");
   await setPrompt("area1", "가상 영역1 지시문 G");
 }});
 

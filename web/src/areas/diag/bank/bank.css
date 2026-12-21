@@ -42,6 +42,6 @@
 .bk-btag .note{min-width:0;max-width:160px;overflow:hidden;text-overflow:ellipsis}
 @media (max-width:767px){.bk-btag .note{max-width:96px}}
 /* 문항 목록 끌어서 옮기기 */
-.bk-grip{display:inline-flex;align-items:center;justify-content:center;width:24px;height:28px;color:var(--mute);cursor:grab;user-select:none}
+.bk-grip{display:inline-flex;align-items:center;justify-content:center;min-width:28px;height:28px;cursor:grab;user-select:none} /* 번호 글자가 잡는 자리 */
 .bk-grip:active{cursor:grabbing}
 tr.bk-drop td{box-shadow:inset 0 2px 0 var(--brand)}

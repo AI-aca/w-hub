@@ -21,7 +21,7 @@ import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head, visibleMenus } from "../../shell/layout";
 import { unknownScreen } from "../../shell/denied";
-import { infoCard, who } from "./info";
+import { infoCard, openEdit, who } from "./info";
 import { type Detail, label, loadDetail, loadList, type Load, loadTab, retryTab, S, type Student, type TabBundle, toList, toTab } from "./state";
 import { classTab } from "./tab_class";
 import { mockTab, naesinTab } from "./tab_scores";
@@ -91,8 +91,8 @@ export function detailMain(app: App): TemplateResult {
         archived: s.status === "archived",
       })
       : html`${d.adm_regs ? foreignRegCard(app, s, d.adm_regs, { busy: S.trackBusy, setBusy: (b) => { S.trackBusy = b; app.redraw(); }, reload: () => { void loadList(app); void loadDetail(app, s.id); } }) : nothing}${yearsCard(years)}`;
-    // 학생 정보 카드([정보 고치기])가 먼저 — 390 첫 화면에 바로 보이게(둘러보기 S5). 구분 카드는 그 아래
-    body = html`${infoCard(app, s)}${tracks}`;
+    // 넓은 화면은 학생 정보 | 구분 두 칸(총괄 판정 msg_b45fa9211ba9 — 오른쪽 절반이 비던 것), 1099 아래는 학생 정보가 먼저 위(390 첫 화면 — 둘러보기 S5)
+    body = html`<div class="duo"><div class="duo-col s6">${infoCard(app, s)}</div><div class="duo-col s6">${tracks}</div></div>`;
   }
   const facts = stuFacts(app, s);
   return html`${head({
@@ -101,7 +101,8 @@ export function detailMain(app: App): TemplateResult {
     title: html`${label(s)}`,
     // 사실 한 줄(학년 | 학교 | 센터)은 글자로, 칩은 상태(보관됨)에만(뼈대 확정 3절). 구분(입시 관리·실전특강·내신)은 학생 정보 탭의 구분 카드에
     chips: html`${facts ? html`<span class="hfacts" data-testid="stu-facts">${facts}</span>` : nothing}${s.status === "archived" ? html`<span class="chip warn">보관됨</span>` : nothing}${part?.chips ?? nothing}`,
-    save: part?.save, primary: part?.primary,
+    // 학생 정보 탭의 주된 일 = [정보 고치기](머리 주 단추 — 짜임 글 Zj4Wq8Rt2Kp6Ym3 1, 총괄 msg_cf40a2eaba08)
+    save: part?.save, primary: part?.primary ?? (tab === "info" && can(app, "students", "editor") ? html`<button class="btn pri" @click=${() => openEdit(app)}>정보 고치기</button>` : undefined),
     actions: html`${part?.actions ?? nothing}${can(app, "students", "admin") ? html`<button class="btn" @click=${() => void archive(app, s, s.status !== "archived")}>${s.status === "archived" ? "보관 해제" : "보관"}</button>` : nothing}<button class="btn" @click=${() => openHistory(app)}>바뀐 내역</button>`, // [바뀐 내역] + 탭 보조 단추(입시 [생기부] 숨기기 등) + 보관
     tabs, tab,
   })}<div class="content">${body}</div>${part?.over ?? nothing}`;

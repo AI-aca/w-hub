@@ -25,11 +25,13 @@ export function trendChart(r: EvRow, st: EvStats, o: TrendOpts = {}): TemplateRe
     rounds.filter((m) => st.round[m]).map((m) => ({ m, v: st.round[m].comp })), (o.cut ?? []).filter((c) => rounds.includes(c.round)).map((c) => ({ m: c.round, v: c.value })), o.from);
 }
 /** 서버가 이미 골라 준 계열로 그리기(리포트) */
-export function trendFromSeries(name: string, c: { rounds: number[]; from: number; me: { round: number; comp: number }[]; avg: { round: number; comp: number }[]; cut: { round: number; value: number }[] }): TemplateResult {
-  return drawTrend(name, c.rounds, c.me.map((t) => ({ m: t.round, v: t.comp })), c.avg.map((t) => ({ m: t.round, v: t.comp })), c.cut.map((t) => ({ m: t.round, v: t.value })), c.from);
+/** rn: 가로축 회차 이름(11월 진단 '11월 1차' — 없으면 'n회') */
+export function trendFromSeries(name: string, c: { rounds: number[]; from: number; me: { round: number; comp: number }[]; avg: { round: number; comp: number }[]; cut: { round: number; value: number }[] }, rn?: (m: number) => string): TemplateResult {
+  return drawTrend(name, c.rounds, c.me.map((t) => ({ m: t.round, v: t.comp })), c.avg.map((t) => ({ m: t.round, v: t.comp })), c.cut.map((t) => ({ m: t.round, v: t.value })), c.from, rn);
 }
 
-function drawTrend(name: string, rounds: number[], me: Pt[], av: Pt[], cut: Pt[], hiFrom?: number): TemplateResult {
+function drawTrend(name: string, rounds: number[], me: Pt[], av: Pt[], cut: Pt[], hiFrom?: number, rn?: (m: number) => string): TemplateResult {
+  const RN = rn ?? ((m: number) => `${m}회`);
   if (!rounds.length) return html`<div class="empty">${EV} 기록이 없습니다. 같은 회차에 수학·과학 원점수와 만점이 있어야 종합이 나옵니다(본 과목만 더함).</div>`;
   const W = 560, H = 240, pl = 40, pr = 84, pt = 18, pb = 30;
   const vals = [...me.map((t) => t.v), ...av.map((t) => t.v), ...cut.map((t) => t.v)];
@@ -38,17 +40,24 @@ function drawTrend(name: string, rounds: number[], me: Pt[], av: Pt[], cut: Pt[]
   const x = (m: number) => pl + (W - pl - pr) * (rounds.length > 1 ? rounds.indexOf(m) / (rounds.length - 1) : 0.5);
   const ticks: number[] = []; for (let v = lo; v <= hi; v += 20) ticks.push(v);
   const line = (pts: Pt[], c: string, dash = "") => pts.length ? svg`<polyline fill="none" style=${`stroke:${c}`} stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray=${dash} points=${pts.map((p) => `${x(p.m)},${y(p.v)}`).join(" ")}></polyline>` : svg``;
-  const dots = (pts: Pt[], i: number, who: string) => pts.map((p) => chartMark(i, x(p.m), y(p.v), 4.5, `${who} ${p.m}회차 ${f1(p.v)}점`));
-  const end = (pts: Pt[], label: string, dy: number) => pts.length ? svg`<text x=${x(pts[pts.length - 1].m) + 9} y=${y(pts[pts.length - 1].v) + dy} font-size="11" style=${`fill:${INK2}`} font-weight="700">${label} ${f1(pts[pts.length - 1].v)}</text>` : svg``;
+  const dots = (pts: Pt[], i: number, who: string) => pts.map((p) => chartMark(i, x(p.m), y(p.v), 4.5, `${who} ${rn ? RN(p.m) : `${p.m}회차`} ${f1(p.v)}점`));
   const meLast = me.at(-1)?.v ?? 0, avLast = av.at(-1)?.v ?? 0;
+  // 끝 글자(학생·평균·안전선): 값이 가까우면 겹치므로 위에서부터 12px 이상 벌린다
+  const labs = [
+    ...(me.length ? [{ pts: me, y: y(meLast) + (meLast >= avLast ? -6 : 14), t: `학생 ${f1(meLast)}`, c: INK2, fs: 11, b: "700" }] : []),
+    ...(av.length ? [{ pts: av, y: y(avLast) + (meLast >= avLast ? 14 : -6), t: `평균 ${f1(avLast)}`, c: INK2, fs: 11, b: "700" }] : []),
+    ...(cut.length ? [{ pts: cut, y: y(cut[cut.length - 1].v) + 4, t: `안전선 ${f1(cut[cut.length - 1].v)}`, c: CUTC, fs: 10.5, b: "400" }] : []),
+  ].sort((a, b) => a.y - b.y);
+  labs.forEach((l, i) => { if (i && l.y - labs[i - 1].y < 12) l.y = labs[i - 1].y + 12; });
+  const ends = labs.map((l) => svg`<text x=${x(l.pts[l.pts.length - 1].m) + 9} y=${l.y} font-size=${l.fs} style=${`fill:${l.c}`} font-weight=${l.b}>${l.t}</text>`);
   const band = hiFrom != null && hiFrom > rounds[0] ? svg`<rect x=${x(hiFrom) - 16} y=${pt - 10} width=${x(rounds[rounds.length - 1]) - x(hiFrom) + 32} height=${H - pt - pb + 10} rx="8" style=${`fill:${BAND}`}></rect>` : svg``;
   return html`${legend3(me.length > 0, av.length > 0, cut.length > 0)}<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label=${`${EV} 종합 추이(200점)`}>
     ${band}
     ${chartYAxis(ticks, y, pl, W - pr + 10)}
-    ${rounds.map((m) => svg`<text x=${x(m)} y=${H - 10} text-anchor="middle" font-size="11" style=${`fill:${MUTE}`}>${m}회</text>`)}
-    ${line(cut, CUTC, "2 4")}${cut.length === 1 ? dots(cut, CUT, "1지망 안전선") : svg``}${cut.length ? svg`<text x=${x(cut[cut.length - 1].m) + 9} y=${y(cut[cut.length - 1].v) + 4} font-size="10.5" style=${`fill:${CUTC}`}>안전선 ${f1(cut[cut.length - 1].v)}</text>` : svg``}
+    ${rounds.map((m) => svg`<text x=${x(m)} y=${H - 10} text-anchor="middle" font-size="11" style=${`fill:${MUTE}`}>${RN(m)}</text>`)}
+    ${line(cut, CUTC, "2 4")}${cut.length === 1 ? dots(cut, CUT, "1지망 안전선") : svg``}
     ${line(av, AVG, chartDash(AV))}${line(me, STU)}${dots(av, AV, "반 평균")}${dots(me, ME, name)}
-    ${end(me, "학생", meLast >= avLast ? -6 : 14)}${end(av, "평균", meLast >= avLast ? 14 : -6)}
+    ${ends}
   </svg>${me.length ? nothing : html`<p class="note chart-none">이 학생의 ${EV} 기록이 아직 없습니다(반 평균만 보입니다).</p>`}`;
 }
 

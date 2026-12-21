@@ -1,0 +1,3 @@
+.rp-page .rp-dense table.t :is(th,td){height:28px;padding-top:var(--sp-hair);padding-bottom:var(--sp-hair)}
+.rp-page .rp-dense p.note{margin:var(--sp-1) 0;line-height:1.45}
+.rp-page .rp-dense .rp-plan .pl .pd p{line-height:1.45}

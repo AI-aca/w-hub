@@ -121,7 +121,7 @@ async function openPaper(p: Page) {
   await p.getByLabel("학년도", { exact: true }).selectOption(String(year));
   const sc = p.getByLabel("학교", { exact: true });
   await sc.selectOption((await sc.locator("option", { hasText: "동시중" }).getAttribute("value"))!);
-  await p.getByRole("group", { name: "학년", exact: true }).getByRole("button", { name: "2학년" }).click();
+  await p.getByLabel("학년", { exact: true }).selectOption({ label: "2학년" });
   await p.getByRole("group", { name: "시험", exact: true }).getByRole("button", { name: "1학기 중간" }).click();
   await expect(p.locator(".main h1")).toHaveText("문항 입력");
 }

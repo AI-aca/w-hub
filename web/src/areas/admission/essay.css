@@ -1,11 +1,11 @@
 /* 입시 › 자소서(선생님 화면) — 편집창·뷰어. 6-9. 색은 W-HUB 공통 색 토큰만, 길이는 px 만.
-   넓은 화면: 왼쪽 쓰는 칸 + 오른쪽(메모·피드백·AI·첨삭) 두 칸, 좁은 화면(767px 아래): 한 칸으로 차례대로. 768~900px 두 칸에서 오른쪽 카드 제목이 꺾이지 않게 제목은 줄지 않는다(#163 검수 L2). */
+   넓은 화면: 왼쪽 쓰는 칸 + 오른쪽(메모·피드백·AI·첨삭) 두 칸, 좁은 화면(767px 아래): 한 칸으로 차례대로. 768~900px 두 칸에서 오른쪽 카드 제목은 낱말 가운데서 꺾이지 않고(#163 검수 L2), 카드보다 길면(학생 메모 기준일 등) 낱말 사이에서 줄을 바꿔 화면 밖으로 밀지 않는다. */
 .ps-top{display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap;margin-bottom:var(--sp-2)}
 .ps-top .sp,.ps-row .sp,.ps-ph .sp,.ev-bar .sp{flex:1}
 .ps-grid{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:var(--sp-3);align-items:start}
 @media (max-width:767px){.ps-grid{grid-template-columns:minmax(0,1fr)}}
 .ps-side{display:flex;flex-direction:column;gap:var(--sp-3)}
-.ps-side .ch h3{flex-shrink:0}
+.ps-side .ch h3{min-width:0;word-break:keep-all}
 .ps-row{display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap;margin-bottom:var(--sp-2)}
 .ps-row .sel{width:auto;max-width:100%}
 .ps-prompt{background:var(--neutral-soft);border-left:3px solid var(--accent);border-radius:var(--r-s);padding:var(--sp-2) var(--sp-3);margin-bottom:var(--sp-2);font-size:var(--fs-m);line-height:1.45;white-space:pre-wrap}
@@ -13,6 +13,8 @@
 .ps-ph{display:flex;align-items:center;gap:var(--sp-2);margin-bottom:var(--sp-1);font-size:var(--fs-m)}
 .ps-ta{width:100%;box-sizing:border-box;font:inherit;font-size:var(--fs-m);line-height:1.7;padding:var(--sp-2);border:1px solid var(--input-line);border-radius:var(--r-m);background:var(--panel);color:var(--ink)}
 .ps-ta[readonly]{background:var(--neutral-soft)}
+/* 글자 수 한도가 있는 자소서 글 칸(선생님 편집창 · 학생 링크 편집): 처음 높이 6줄, 그 뒤로는 글에 맞춰 늘어남(grow) — 총괄 msg_da32c6d43ecb */
+.ps-ta.ps-body{min-height:calc(var(--fs-m) * 1.7 * 6 + var(--sp-2) * 2 + 2px)}
 .ps-cnt{font-size:var(--fs-s);color:var(--mute);font-variant-numeric:tabular-nums}
 .ps-cnt.over{color:var(--bad);font-weight:700}
 /* 자소서 목록: 과학고·영재학교 둘 다 지원한 학생은 상태·글자수 현황을 학교마다 한 줄(항목 116) */
@@ -48,8 +50,7 @@
 .an-tip{position:fixed;z-index:var(--z-modal);max-width:300px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:var(--r-m);padding:var(--sp-dense) var(--sp-2);font-size:var(--fs-m);line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;pointer-events:none;box-shadow:var(--sh-pop)}
 .an-tip[hidden]{display:none}
 /* 첨삭 목록의 문장: 누르면 쓰는 칸에서 그 문장을 고름 */
-.ps-qbtn{border:0;background:none;padding:0;min-height:24px;font:inherit;font-size:var(--fs-s);color:var(--ink2);text-align:left;cursor:pointer;flex:1 1 160px;min-width:0;overflow-wrap:anywhere}
-.ps-qbtn:hover{text-decoration:underline}
+.ps-qbtn{border:0;background:none;padding:0;min-height:24px;font:inherit;font-size:var(--fs-s);text-align:left;cursor:pointer;flex:1 1 160px;min-width:0;overflow-wrap:anywhere}
 .ps-schools{margin-bottom:var(--sp-2)}
 .ps-ai{border:1px solid var(--line);border-radius:var(--r-m);padding:var(--sp-2) var(--sp-3);margin-top:var(--sp-2);font-size:var(--fs-m);line-height:1.7;max-height:520px;overflow:auto}
 .ps-ai h4{margin:var(--sp-2) 0 var(--sp-1);font-size:var(--fs-m)}

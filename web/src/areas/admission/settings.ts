@@ -11,8 +11,8 @@ import { live } from "lit-html/directives/live.js";
 import { api, ApiError } from "../../shared/core/api";
 import { admHref, href } from "../../shared/core/route";
 import { isAdmMenu } from "../../shared/core/admroute";
-import { ask, dtcell, errMsg, toast } from "../../shared/ui/ui";
-import { guardLeave } from "../../shared/ui/dialog";
+import { ask, dtcell, errMsg, toast, ymdhm } from "../../shared/ui/ui";
+import { type DialogHandle, guardLeave, openDialog, savingLeave } from "../../shared/ui/dialog";
 import { orgGo } from "../../shell/denied";
 import { failHere } from "../../shared/ui/net";
 import { downloadXlsx, type Sheet } from "../../shared/core/xlsx";
@@ -31,7 +31,7 @@ interface Cut { min: number | null; label: string }
 interface PromptRow { key: string; name: string; version: number; created_at: string | null; chars: number; by_name: string }
 interface Scoring { target: number; cutoffs: Cut[] }
 /** scoring = null: 작업공간 B(외고·국제고) — 400점 목표·구간이 없음(7단계) */
-interface SettingsResp { scoring: Scoring | null; scoring_saved: boolean; scoring_at: string | null; prompts: PromptRow[] }
+interface SettingsResp { ai?: boolean; scoring: Scoring | null; scoring_saved: boolean; scoring_at: string | null; prompts: PromptRow[] }
 interface Hist { version: number; created_at: string; note: string; chars: number; by_name: string }
 interface PromptResp { key: string; name: string; version: number; current: number; content: string; history: Hist[] }
 
@@ -83,7 +83,7 @@ async function loadPrompt(app: App, key: string, version?: number): Promise<void
     if (n !== pSeq || partOf(key) !== S.part) return;
     S.key = key; S.p = p; S.text = p.content; S.note = ""; S.pMsg = "";
   } catch (e) { if (n === pSeq) S.pErr = errMsg(e); }
-  app.redraw();
+  app.redraw(); pDlg?.redraw();
 }
 
 /** 한 번에 받기에 큰 경우 서버가 돌려주는 학년도별 크기(품질 2차 — 글은 자르지 않고 나눠 받게) */
@@ -95,7 +95,7 @@ const B = { busy: "", split: null as BackupResp | null };
 /** 엑셀 백업(관리 권한만): 학생(연락처 없음)·자소서·피드백·AI 결과·첨삭·예상질문·답·생기부 파일·진단·문항 설정. 내려받은 사람·시각은 서버가 기록.
  *  자료가 한도보다 크면 서버가 글 대신 학년도별 크기를 주고, 화면은 '학년도를 골라 나눠 내려받으세요' 카드에 나눠 받는 단추를 보인다 */
 async function backup(app: App, pick?: { school_year: number; part?: Part }): Promise<void> {
-  if (!pick && !await ask("엑셀로 내보내기 (백업)", "입시 학생의 자소서·피드백·예상질문 답·생기부 글자가 모두 들어간 엑셀 파일을 내려받습니다(연락처는 넣지 않음). 숨긴 생기부·진단도 '숨김' 표시를 달아 함께 들어갑니다. 내려받은 사람과 시각이 기록에 남습니다. 파일은 안전한 곳에 두고 다른 사람에게 보내지 마세요.", "내려받기")) return;
+  if (!pick && !await ask("엑셀로 내려받기", "입시 학생의 자소서·피드백·예상질문 답·생기부 글자가 모두 들어간 엑셀 파일을 내려받습니다(연락처는 넣지 않음). 숨긴 생기부·진단도 '숨김' 표시를 달아 함께 들어갑니다. 내려받은 사람과 시각이 기록에 남습니다. 파일은 안전한 곳에 두고 다른 사람에게 보내지 마세요.", "내려받기")) return;
   B.busy = pick ? `${pick.school_year}${pick.part ?? ""}` : "all"; app.redraw();
   try {
     const d = await api<BackupResp>("admBackup", pick ?? {});
@@ -123,7 +123,7 @@ function splitCard(app: App): TemplateResult | typeof nothing {
   // 학년도 한 쪽도 한도보다 크면 이 화면에서는 더 나눌 수 없다 — 누가 봐도 할 일을 알게(다른 단추는 받고, 이 쪽은 관리 담당에게 알림)
   const tooBig = (part: Part, mb: number | undefined, sy: number, limit: number | undefined) => html`<span class="note">${PART_KO[part]}은 약 ${mb}MB로, 한 번에 받을 수 있는 ${limit}MB보다 커서 여기서는 받을 수 없습니다. 다른 단추는 그대로 받으세요. 이 쪽은 사이트 관리 담당에게 "${sy}학년도 ${PART_KO[part]} 백업이 커서 못 받는다"고 알려 주세요.</span>`;
   return html`<div class="card" aria-label="나눠 내려받기"><div class="cb">
-    <h2 style="font-size:14px;margin:0 0 6px">나눠 내려받기</h2>
+    <h2 style="font-size:var(--fs-l);margin:0 0 6px">나눠 내려받기</h2>
     <p class="note" style="margin:0 0 10px">자료가 많아(약 ${d.size_mb}MB) 한 번에 내려받을 수 없습니다. 한 번에 ${d.limit_mb}MB까지 받을 수 있으니 <b>학년도를 골라 나눠 내려받으세요.</b>
       글은 자르지 않습니다. 생기부 파일·진단은 학생에 붙어 있어, 두 학년도에 등록된 학생은 두 파일 모두에 들어갑니다.</p>
     <div style="display:flex;flex-direction:column;gap:6px">
@@ -164,7 +164,7 @@ export function settingsMain(app: App): TemplateResult {
     if (first) { S.key = first; if (S.data) void loadPrompt(app, first); }
   }
   S.nextTab = "";
-  const hd = head({ title, chips: html`<span class="chip">관리자 전용 설정</span>`, save: setSaveState() });
+  const hd = head({ title, chips: html`<span class="hfacts">관리자 전용 설정</span>`, save: setSaveState() });
   if (!S.data && !S.loading && !S.err) void load(app);
   if (S.err) return html`${hd}<div class="content">${failHere(S.err, () => { S.err = ""; app.redraw(); })}</div>`;
   if (!S.data) return html`${hd}<div class="loading">불러오는 중…</div>`;
@@ -177,7 +177,6 @@ export function settingsMain(app: App): TemplateResult {
     const tab = (k: typeof S.tab, l: string) => html`<button role="tab" aria-selected=${S.tab === k ? "true" : "false"} class=${S.tab === k ? "on" : ""} @click=${() => { S.tab = k; app.redraw(); }}>${l}</button>`;
     return html`${hd}<div class="content">
       <div class="seg" role="tablist" aria-label="면접 설정 갈래" style="margin-bottom:12px">${tab("base", "예상질문 지시문")}${tab("ciq", "공통면접질문")}</div>
-      <p class="note" role="note" style="margin:0 0 12px">공통과제는 왼쪽 <a href=${href(app.ws, "interview", "assign")}>공통과제</a> 줄로 옮겼습니다.</p>
       ${S.tab === "ciq" ? ciqSettingsTab(app) : prompts}
     </div>`;
   }
@@ -194,36 +193,41 @@ export function settingsMain(app: App): TemplateResult {
 
 /** 입시 전체 백업(지원·합격 설정 안 '입시 전체' 칸) */
 function backupCard(app: App): TemplateResult {
-  return html`<div class="card" aria-label="입시 전체"><div class="cb">
-    <h2 style="font-size:14px;margin:0 0 6px">입시 전체</h2>
+  return html`<div class="card" aria-label="엑셀 백업"><div class="ch"><h3>엑셀 백업</h3></div><div class="cb">
     <p class="note" style="margin:0 0 10px">생기부·자소서·면접·지원·합격 네 메뉴의 자료를 한 엑셀 파일로 내려받습니다(연락처는 넣지 않음).</p>
-    <button class="btn" ?disabled=${!!B.busy} @click=${() => void backup(app)}>${B.busy === "all" ? "만드는 중…" : "엑셀로 내보내기 (백업)"}</button>
+    <button class="btn" ?disabled=${!!B.busy} @click=${() => void backup(app)}>${B.busy === "all" ? "만드는 중…" : "엑셀로 내려받기"}</button>
   </div></div>`;
 }
 
 function scoringCard(app: App): TemplateResult {
   const last = S.cuts.length - 1, wide = admWide(app);
-  return html`<div class="card" aria-label="목표 점수와 구간 기준"><div class="cb">
-    <h2 style="font-size:14px;margin:0 0 6px">목표 점수와 구간 기준</h2>
-    <p class="note" style="margin:0 0 10px">3-1학기 기준 400점 체계. 이미 만든 진단 결과는 바뀌지 않고, 새로 진단·재진단할 때부터 적용됩니다.${S.data!.scoring_saved ? "" : " (지금은 처음 값입니다.)"}</p>
+  return html`<div class="card" aria-label="목표 점수와 구간 기준"><div class="ch"><h3>목표 점수와 구간 기준</h3></div><div class="cb">
+    <p class="note" style="margin:0 0 10px">3-1학기 기준 400점 체계 · 새로 진단할 때부터 적용${S.data!.scoring_saved ? "" : " · 지금은 처음 값"}</p>
     <label class="fld"><span>목표 점수</span><input type="number" aria-label="목표 점수" style="max-width:140px" ?disabled=${!wide} .value=${live(S.target)} @input=${(e: Event) => { S.target = (e.target as HTMLInputElement).value; }}></label>
     <div class="fld" style="margin-top:10px"><span>구간 (점수 이상 → 문구). 마지막 줄은 나머지 전부입니다.</span>
       ${S.cuts.map((c, i) => html`<div class="cut-row">
         <input type="number" class="cut-min" aria-label=${`${i + 1}번째 구간 점수`} .value=${live(i === last ? "" : c.min)} ?disabled=${i === last || !wide} placeholder=${i === last ? "나머지" : ""}
           @input=${(e: Event) => { c.min = (e.target as HTMLInputElement).value; }}>
         <input class="cut-lab" aria-label=${`${i + 1}번째 구간 문구`} maxlength="40" ?disabled=${!wide} .value=${live(c.label)} @input=${(e: Event) => { c.label = (e.target as HTMLInputElement).value; }}>
-        ${wide && S.cuts.length > 2 && i !== last ? html`<button class="btn sm" aria-label=${`${i + 1}번째 구간 삭제`} title="이 줄 삭제" @click=${() => { S.cuts.splice(i, 1); app.redraw(); }}>삭제</button>` : nothing}
+        ${wide && S.cuts.length > 2 && i !== last ? html`<button class="btn sm bad" aria-label=${`${i + 1}번째 구간 삭제`} title="이 줄 삭제" @click=${() => void cutDel(app, i)}>삭제</button>` : nothing}
       </div>`)}
       ${wide && S.cuts.length < 10 ? html`<button class="btn sm" style="margin-top:4px;justify-self:start;align-self:flex-start;width:auto" @click=${() => { S.cuts.splice(last, 0, { min: "", label: "" }); app.redraw(); }}>+ 1줄</button>` : nothing}
     </div>
     ${S.sMsg ? S.sOk ? html`<div class="note" role="status" style="margin-top:8px;color:var(--ok)">${S.sMsg}</div>`
       : html`<div class="callout al-in" role="alert" style="margin-top:8px">${S.sMsg}</div>` : nothing}
-    ${wide ? html`<div style="margin-top:10px"><button class="btn pri" ?disabled=${S.sBusy} @click=${() => saveScoring(app)}>기준 저장</button></div>` : wideNote("목표 점수와 구간 기준")}
+    ${wide ? html`<div style="margin-top:10px"><button class="btn" ?disabled=${S.sBusy} @click=${() => saveScoring(app)}>저장</button></div>` : wideNote("목표 점수와 구간 기준")}
   </div></div>`;
+}
+/** 구간 한 줄 삭제 — 묻고 뺀다(뺀 줄은 [저장]을 눌러야 서버에 반영) */
+async function cutDel(app: App, i: number): Promise<void> {
+  const c = S.cuts[i];
+  if (!c || !await ask("구간 삭제", `${i + 1}번째 구간(${c.min === "" ? "점수 없음" : `${c.min}점 이상`} · ${c.label.trim() || "문구 없음"})을 삭제할까요? [저장]을 눌러야 반영됩니다.`, "삭제")) return;
+  if (S.cuts[i] === c) S.cuts.splice(i, 1);
+  app.redraw();
 }
 /** 목표·구간 저장(SV4): 읽은 시각(base_at, 아직 저장한 적 없으면 빈 글자)을 보낸다. 거절(403·409)되면 서버 기준을 다시 읽어 칸을 되돌리고 알린다(거절된 값을 칸에 남기지 않음) */
 async function saveScoring(app: App): Promise<void> {
-  S.sBusy = true; S.sMsg = ""; svSet("saving"); app.redraw();
+  S.sBusy = true; S.sMsg = ""; svSet("saving"); app.redraw(); pDlg?.redraw();
   try {
     const last = S.cuts.length - 1;
     const r = await api<{ scoring: Scoring; updated_at: string }>("admScoringSave", {
@@ -245,79 +249,104 @@ async function saveScoring(app: App): Promise<void> {
 
 /** 원본 설정의 센터 목록·숨긴 학생·비밀번호 변경 → W-HUB 에서는 다른 곳(안내만) */
 function elsewhereCard(app: App): TemplateResult {
-  return html`<div class="card" aria-label="다른 곳에 있는 설정"><div class="cb">
-    <h2 style="font-size:14px;margin:0 0 6px">다른 곳에 있는 설정</h2>
+  const fo = app.ws === "yonsei", st = can(app, "students", "viewer");
+  const row = (what: string, where: TemplateResult) => html`<li><b>${what}</b> → ${where}</li>`;
+  return html`<div class="card" aria-label="다른 곳에 있는 설정"><div class="ch"><h3>다른 곳에 있는 설정</h3></div><div class="cb">
     <ul class="note" style="margin:0;padding-left:18px;line-height:1.9">
-      <li><b>센터 목록</b>: ${orgGo(app, "고칩니다", "센터 목록 고치기를")}(학생 등록의 센터 고르기 목록).</li>
-      <li><b>학생 보관·끝낸 학생</b>: 생기부 목록에서만 숨긴 학생은 아래 '숨긴 학생' 표에서 다시 보이게 합니다. W-HUB 전체에서 빼는 보관은 ${can(app, "students", "viewer") ? html`<a href=${href(app.ws, "students")}>학생</a>` : "학생"} › 학생 한 명의 [보관]·[보관 해제](완전 삭제 대신 보관), 입시 관리를 끝낸 학생은 입시 목록 조건 줄의 '끝낸(지난 학년도) 학생도 보기'로 봅니다.</li>
-      <li><b>비밀번호 변경</b>: 없습니다. 구글 계정으로 로그인합니다.</li>
-      <li><b>AI 키·모델</b>: 원장님이 서버 설정에 직접 넣습니다(화면에서 받지도 보이지도 않습니다).</li>
-      <li><b>다른 설정 화면에 있는 것</b>: 자소서 문항·글자수와 자소서 AI 지시문은 <a href=${href(app.ws, "essay", "settings")}>자소서 설정</a>, 예상질문 AI 지시문${app.ws === "yonsei" ? "·공통면접질문" : ""}은 <a href=${href(app.ws, "interview", "settings")}>면접 설정</a>,${app.ws === "yonsei" ? html` 공통과제는 면접 › <a href=${href(app.ws, "interview", "assign")}>공통과제</a>,` : nothing} 엑셀 백업·나눠 내려받기·문자 추가 안내는 <a href=${href(app.ws, "apply", "settings")}>지원·합격 설정</a>에 있습니다.</li>
+      ${row("센터 목록", orgGo(app, "고칩니다", "센터 목록 고치기를"))}
+      ${row("학생 보관·끝낸 학생", st ? html`<a href=${href(app.ws, "students")}>학생</a> 목록` : html`학생 목록`)}
+      ${row(`자소서 문항·자소서 AI 지시문`, html`<a href=${href(app.ws, "essay", "settings")}>자소서 설정</a>`)}
+      ${row(`예상질문 AI 지시문${fo ? "·공통면접질문" : ""}`, html`<a href=${href(app.ws, "interview", "settings")}>면접 설정</a>`)}
+      ${row("엑셀 백업·문자 추가 안내", html`<a href=${href(app.ws, "apply", "settings")}>지원·합격 설정</a>`)}
     </ul>
   </div></div>`;
 }
 
+/** 지시문이 없을 때 막히는 일(고른 지시문마다 — 자소서·면접 설정에 생기부 말이 나오던 것, 총괄 msg_a4987f725cdb) */
+function blockedBy(key: string): string {
+  if (key === "advice") return "조언은 건너뜁니다.";
+  if (key === "fo_report") return "종합 총평만 건너뜁니다.";
+  if (key === "essay_help") return "자소서 AI 도움받기를 쓸 수 없습니다.";
+  if (key === "essay_check") return "자소서 AI 체크리스트를 쓸 수 없습니다.";
+  if (key.startsWith("iq_")) return "예상질문을 만들 수 없습니다.";
+  if (key === "ex_keep") return "합격 사례 추출을 시작할 수 없습니다.";
+  return "생기부 올리기·진단을 시작할 수 없습니다.";
+}
+
+/** AI 지시문 카드: 내신 설정과 같은 꼴 — 표(지시문 · 지금 버전 · 고친 날 · 고친 분 · 고치기) + [고치기]로 여는 창(analysis/ai_prompts.ts) */
 function promptCard(app: App): TemplateResult {
+  const wide = admWide(app), ai = S.data?.ai;
+  const key = ai == null ? nothing : ai ? html`<span class="chip ok">AI 키·모델 있음</span>` : html`<span class="chip warn">AI 키·모델 없음</span>`;
+  return html`<div class="card" style="margin-top:14px" aria-label="AI 지시문"><div class="ch"><h3>AI 지시문</h3>${key}</div><div class="cb">
+    <div class="tbox"><table class="t" aria-label="AI 지시문 목록"><thead><tr><th>지시문</th><th>지금 버전</th><th>고친 날</th><th>고친 분</th><th>${wide ? "고치기" : "보기"}</th></tr></thead>
+      <tbody>${myPrompts().map((x) => html`<tr><td>${x.name}</td><td>${x.version ? `${x.version}번째` : html`<span class="chip warn">없음</span>`}</td>
+        <td>${x.created_at ? ymdhm(x.created_at) : "-"}</td><td>${x.by_name || "-"}</td>
+        <td>${wide ? html`<button class="btn sm" aria-label=${`${x.name} 고치기`} @click=${() => openPrompt(app, x.key, x.name)}>고치기</button>`
+          : html`<button class="lnk" style="min-height:24px" aria-label=${`${x.name} 보기`} @click=${() => openPrompt(app, x.key, x.name)}>보기</button>`}</td></tr>`)}</tbody></table></div>
+    ${wide ? nothing : wideNote("AI 지시문")}
+  </div></div>`;
+}
+
+let pDlg: DialogHandle | null = null;
+/** [고치기] 창: 지금 글 · 저장(새 버전) · 이전 버전으로 되돌리기 · 버전 이력(옛 버전 보기·그 버전으로 되돌리기) */
+function openPrompt(app: App, key: string, name: string): void {
+  S.p = null; S.pErr = ""; S.pMsg = ""; S.note = ""; S.key = key;
+  void loadPrompt(app, key);
+  pDlg = openDialog(`AI 지시문 · ${name}`, () => promptBody(app), { size: "l", dirty, leave: savingLeave(() => S.pBusy), onClose: () => { pDlg = null; if (dirty() && S.p) S.text = S.p.content; } });
+}
+
+function promptBody(app: App): TemplateResult {
   const p = S.p, old = !!p && p.version !== p.current, wide = admWide(app);
-  return html`<div class="card" style="margin-top:14px" aria-label="AI 지시문 편집"><div class="cb">
-    <h2 style="font-size:14px;margin:0 0 6px">AI 지시문 편집</h2>
-    <p class="note" style="margin:0 0 10px">진단 결과가 달라질 수 있습니다. 저장하면 새 버전으로 남고 이전 버전이 모두 보관되어 어느 버전으로든 되돌릴 수 있습니다. 지시문 안에서 중괄호 { } 로 된 '답 모양' 부분은 바꾸지 마세요(AI 가 이 모양대로 답해야 점수를 읽을 수 있습니다).
-      ${S.part === "record" ? `※ "조언" 지시문에는 아래 두 자리 표시를 글자 그대로 넣습니다. 진단할 때 서버가 이 자리를 학생 자료로 바꿔 넣습니다.` : ""}</p>
-    ${S.part === "record" ? html`<dl class="phold" aria-label="조언 지시문 자리 표시" style="display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0 0 10px;font-size:12px;color:var(--mute)">
+  return html`<div class="db" aria-label="AI 지시문 편집">
+    <p class="note" style="margin:0 0 10px">저장할 때마다 새 버전으로 남고 언제든 되돌릴 수 있습니다. 중괄호 { } 로 된 '답 모양' 부분은 바꾸지 마세요(AI 답을 읽는 자리).</p>
+    ${S.part === "record" && S.key === "advice" ? html`<dl class="phold" aria-label="조언 지시문 자리 표시" style="display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0 0 10px;font-size:var(--fs-s);color:var(--mute)">
       <dt><code>{{PAYLOAD}}</code></dt><dd style="margin:0">학생 자료 자리(학생 점수·항목이 들어갈 자리). 없으면 저장되지 않습니다.</dd>
       <dt><code>{{PLAN}}</code></dt><dd style="margin:0">학기별 계획 자리. 없으면 조언은 건너뛰고 진단(점수)만 저장합니다.</dd>
     </dl>` : nothing}
-    <select class="sel" aria-label="지시문 고르기" style="max-width:360px" .value=${live(S.key)} @change=${async (e: Event) => {
-      const k = (e.target as HTMLSelectElement).value;
-      if (dirty() && !await ask("지시문 바꾸기", "저장하지 않은 글이 있습니다. 다른 지시문을 열면 고친 글은 사라집니다. 계속할까요?")) { app.redraw(); return; }
-      void loadPrompt(app, k);
-    }}>${myPrompts().map((x) => html`<option value=${x.key} ?selected=${x.key === S.key}>${x.name} (${x.version ? `${x.version}번째 버전` : "아직 없음"})</option>`)}</select>
-    ${S.pErr && p ? html`<div style="margin-top:8px">${failHere(S.pErr, () => void loadPrompt(app, wantKey || S.key), true)}</div>` : nothing}
     ${p ? html`
-      ${old ? html`<div class="callout al-in" role="status" style="margin-top:10px">${p.version}번째 버전(이전 버전)을 보고 있습니다. 지금 쓰는 것은 ${p.current}번째 버전입니다.
+      ${old ? html`<div class="callout al-in" role="status">${p.version}번째 버전(이전 버전)을 보고 있습니다. 지금 쓰는 것은 ${p.current}번째 버전입니다.
         <button class="btn sm" @click=${() => loadPrompt(app, S.key)}>지금 버전 보기</button>
         ${wide ? html`<button class="btn sm" ?disabled=${S.pBusy} @click=${() => restore(app, p.version)}>이 버전으로 되돌리기</button>` : nothing}</div>` : nothing}
-      ${!p.current ? html`<div class="callout al-in" role="status" style="margin-top:10px">아직 이 지시문이 없습니다. 없으면 ${p.key === "advice" ? "조언은 건너뜁니다." : p.key === "fo_report" ? "종합 총평만 건너뜁니다." : "생기부 올리기·진단을 시작할 수 없습니다."} 내용을 넣고 저장하면 1번째 버전이 됩니다.</div>` : nothing}
-      <textarea ${grow()} class="adm-ta" aria-label="지시문 내용" style="margin-top:8px;font-size:12px;font-family:inherit" ?readonly=${old || S.pBusy || !wide} .value=${live(S.text)}
+      ${!p.current ? html`<div class="callout al-in" role="status">아직 이 지시문이 없습니다. 없으면 ${blockedBy(p.key)} 내용을 넣고 저장하면 1번째 버전이 됩니다.</div>` : nothing}
+      <textarea ${grow()} class="adm-ta" aria-label="지시문 내용" style="margin-top:8px;font-size:var(--fs-s);line-height:1.6;font-family:inherit;min-height:calc(var(--fs-s) * 1.6 * 10 + var(--sp-dense) * 2 + 2px)" ?readonly=${old || S.pBusy || !wide} .value=${live(S.text)}
         @input=${(e: Event) => { S.text = (e.target as HTMLTextAreaElement).value; }}></textarea>
       ${wide ? html`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px">
         <input aria-label="고친 까닭(선택)" placeholder="고친 까닭(선택, 200자)" maxlength="200" style="flex:1;min-width:200px" ?disabled=${old} .value=${live(S.note)} @input=${(e: Event) => { S.note = (e.target as HTMLInputElement).value; }}>
-        <button class="btn" ?disabled=${S.pBusy || old} @click=${() => save(app)}>저장</button>
         <button class="btn" ?disabled=${S.pBusy || old || p.current < 2} @click=${() => restore(app)}>이전 버전으로 되돌리기</button>
+        <button class="btn pri" ?disabled=${S.pBusy || old} @click=${() => save(app)}>저장</button>
       </div>` : wideNote("AI 지시문")}
       ${S.pMsg ? html`<div class="note" role=${S.pOk ? "status" : "alert"} style=${`margin-top:8px;color:var(${S.pOk ? "--ok" : "--bad"})`}>${S.pMsg}</div>` : nothing}
-      ${p.history.length ? html`<h3 style="font-size:14px;margin:16px 0 6px">버전 이력</h3>
-        <div class="tbox"><table class="t" aria-label="지시문 버전 이력"><thead><tr><th>버전</th><th>저장한 때</th><th>저장한 사람</th><th style="text-align:right">글자 수</th><th>메모</th><th></th></tr></thead><tbody>
+      ${p.history.length ? html`<h3 style="font-size:var(--fs-l);margin:16px 0 6px">버전 이력</h3>
+        <div class="tbox"><table class="t" aria-label="지시문 버전 이력"><thead><tr><th>버전</th><th>저장한 때</th><th>저장한 사람</th><th style="text-align:right">글자 수</th><th>메모</th><th>보기</th></tr></thead><tbody>
           ${p.history.map((h) => html`<tr><td>${h.version}번째${h.version === p.current ? html` <span class="chip ok">지금 씀</span>` : nothing}</td><td>${dtcell(h.created_at)}</td><td>${h.by_name || "이름 없음"}</td>
             <td style="text-align:right">${h.chars.toLocaleString()}</td><td class="note">${h.note}</td>
             <td style="white-space:nowrap">${h.version !== p.version ? html`<button class="btn sm" @click=${async () => { if (!dirty() || await ask("이전 버전 보기", "저장하지 않은 글이 있습니다. 이전 버전을 열면 고친 글은 사라집니다. 계속할까요?")) void loadPrompt(app, S.key, h.version); }}>보기</button>` : html`<span class="note">보는 중</span>`}</td></tr>`)}
         </tbody></table></div>` : nothing}` : S.pErr
-      // 처음 받기가 실패하면 그 자리에 까닭 + [다시 시도](#161 — 실패한 지시문을 다시 부름)
       ? html`<div style="margin-top:8px">${failHere(S.pErr, () => void loadPrompt(app, wantKey || S.key))}</div>` : html`<div class="note" style="margin-top:8px">불러오는 중…</div>`}
-  </div></div>`;
+  </div>`;
 }
 
 async function save(app: App): Promise<void> {
   const p = S.p!;
   if (!await ask("지시문 저장", "이 지시문을 저장합니다. 이후 진단부터 적용됩니다.")) return;
-  S.pBusy = true; svSet("saving"); app.redraw();
+  S.pBusy = true; svSet("saving"); app.redraw(); pDlg?.redraw();
   try {
     const r = await api<{ version: number; plan_ok: boolean }>("admPromptSave", { key: S.key, content: S.text, note: S.note, base: p.current });
     await refresh(app);
     S.pMsg = `저장했습니다(${r.version}번째 버전).` + (r.plan_ok ? "" : " 이 조언 지시문에는 학기별 계획 자리(위 안내의 두 번째 자리 표시)가 없어 조언은 건너뜁니다."); S.pOk = r.plan_ok; svSet("saved", "지시문을 저장했습니다.");
   } catch (e) { S.pMsg = errMsg(e); S.pOk = false; svSet("failed", S.pMsg); }
-  S.pBusy = false; app.redraw();
+  S.pBusy = false; app.redraw(); pDlg?.redraw();
 }
 async function restore(app: App, version?: number): Promise<void> {
   const p = S.p!, from = version ?? p.current - 1;
   if (!await ask("지시문 되돌리기", `${from}번째 버전의 글로 되돌립니다(새 ${p.current + 1}번째 버전으로 저장되고, 지금 글은 이력에 남습니다). 이후 진단부터 적용됩니다.`, "되돌리기")) return;
-  S.pBusy = true; svSet("saving"); app.redraw();
+  S.pBusy = true; svSet("saving"); app.redraw(); pDlg?.redraw();
   try {
     const r = await api<{ version: number; from: number }>("admPromptRestore", { key: S.key, version: from, base: p.current });
     await refresh(app);
     S.pMsg = `이전 버전으로 되돌렸습니다(${r.from}번째 → ${r.version}번째 버전).`; S.pOk = true; svSet("saved", "지시문을 되돌렸습니다.");
   } catch (e) { S.pMsg = errMsg(e); S.pOk = false; svSet("failed", S.pMsg); }
-  S.pBusy = false; app.redraw();
+  S.pBusy = false; app.redraw(); pDlg?.redraw();
 }
 /** 저장·되돌리기 뒤: 목록의 버전 숫자와 지금 글을 새로 읽는다 */
 async function refresh(app: App): Promise<void> {

@@ -151,7 +151,7 @@ test("PR #132 검수 M-A 옮겨 온 옛 보고서: 열람 화면 종합 총평�
 test("L-5 AI 채점이 끝날 때: 고친 것 없으면 새 값으로 · 고친 것 있으면 그대로 + [불러오기] · L-1 멈춘 다시 채점 [다시 시작]은 확인 뒤 redo", async ({ page }) => {
   test.setTimeout(120_000);
   await open(page, "yai-ad@test.kr", `/#/${WS}/record/${S.G1}`);
-  const form = page.getByLabel("점수 넣기"), e21 = form.getByLabel("영어 2-1");
+  const form = page.getByLabel("점수 넣기"), e21 = form.getByLabel("영어 2학년 1학기");
   await expect(e21).toHaveValue("A");
   let finish = false, job = 0, did = 0;
   const sent: J[] = [];

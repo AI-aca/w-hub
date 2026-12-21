@@ -8,7 +8,7 @@ import { cellQueue, type Held } from "../../../shared/ui/cell_queue";
 import { drafts } from "../../../shared/ui/drafts";
 import { saveState } from "../../../shared/ui/save_state";
 import { ask, errMsg, openChoice, toast } from "../../../shared/ui/ui";
-import type { App } from "../../../shell/app";
+import { type App, can } from "../../../shell/app";
 import { busy, dropRow, examId, keyOf, loadList, loadMarks, loadSheet, myRev, N, putRow, type Row, saving } from "./state";
 
 export const D = drafts();
@@ -65,7 +65,7 @@ function status(): void {
 export async function retryNow(app: App): Promise<void> { await RQ.retryNow(); status(); app.redraw(); }
 /** 화면 머리 오른쪽 저장 표시(공용 부품 하나). 서버가 답한 뒤에만 '저장됨' */
 export const naesinSave = (app: App) => saveState(UI.pend ? "saving" : UI.failed || RQ.size ? "failed" : UI.saved ? "saved" : "",
-  { detail: UI.saved.replace(/^[✓⚠] /, ""), retry: RQ.size ? () => void retryNow(app) : undefined });
+  { detail: UI.saved.replace(/^[✓⚠] /, ""), retry: RQ.size ? () => void retryNow(app) : undefined, auto: can(app, "scores_naesin", "editor") });
 
 /** 있는 줄의 칸 하나 저장. raw = 보낼 값(학교·학생은 번호). 값이 그대로면 보내지 않는다 */
 export async function saveCell(app: App, aid: number, f: Field, raw: string): Promise<void> {

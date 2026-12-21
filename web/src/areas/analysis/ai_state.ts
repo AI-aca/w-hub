@@ -47,7 +47,7 @@ const flat = (v: string) => v.replace(/\s+/g, "");
 export function subjectOff(subject: string): Block | null {
   const list = AIS.ready?.subjects ?? [];
   if (!subject || !list.length || list.some((n) => flat(subject).includes(flat(n)))) return null;
-  return { code: "subject_off", msg: `이 작업공간의 AI 분석 대상 과목은 ${list.join("·")}입니다. '${subject}' 과목은 대상이 아니어서 AI 분석을 쓸 수 없습니다(원장님이 [내신 설정] › AI 대상 과목에서 바꿀 수 있습니다).` };
+  return { code: "subject_off", msg: `이 작업공간의 AI 분석 대상 과목은 ${list.join("·")}입니다. '${subject}' 과목은 대상이 아니어서 AI 분석을 쓸 수 없습니다([내신 설정] › AI 대상 과목에서 바꿉니다).` };
 }
 
 export const AIS = {

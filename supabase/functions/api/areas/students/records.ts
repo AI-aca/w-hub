@@ -19,7 +19,7 @@ import { ADM_WS_SET, AREA as ADM_AREA, isForeign, trackOfWs } from "../../lib/ad
 import { str } from "../../lib/util.ts";
 import { mockScoresFor } from "../mock/report.ts";
 import { naesinRowsOfStudent } from "../naesin/results.ts";
-import { evalData } from "../weekly/dashboard.ts";
+import { evalData, termPre } from "../weekly/dashboard.ts";
 import { focusTop, focusWin } from "../weekly/focus.ts";
 import admStudents from "../admission/students.ts";
 import admEssay from "../admission/essay.ts";
@@ -95,16 +95,16 @@ export default [
           let ev: J | null = null, focus: J | null = null, report_ks: J[] = [];
           // 평가는 쓰는 과정의 학기가 있을 때(evalClass 와 같이 그 반 수강 중 학생 기준 계산)
           if (now && term) {
-            const d = await evalData(tx, term, e.course_id as number, e.class_id as number);
+            const pre = await termPre(tx, { id: term, course_id: e.course_id as number });
+            const d = await evalData(tx, term, e.course_id as number, e.class_id as number, { pre });
             const me1 = d.rows.find((x) => x.student_id === sid);
             if (me1 && me1.final != null) {
               ev = { final: me1.final, rank: me1.rank, n: d.st.n, avg: d.st.final, math: me1.math, sci: me1.sci, mock_recent: me1.mockRecent,
                 weak: me1.weak, weak_name: me1.weak != null ? (d.subjects.find((x) => x.id === me1.weak)?.name ?? "") : "" };
             }
-            const { wins, w } = await focusWin(tx, term, undefined);
-            // 집중관리 차수가 마지막 주까지 덮으면 같은 계산 → 다시 하지 않음(검수 R8kP 중간-2)
-            const last = d.weeks.length ? d.weeks[d.weeks.length - 1].no : 0;
-            const d2 = w.upto >= last ? d : await evalData(tx, term, e.course_id as number, e.class_id as number, w.upto);
+            const { wins, w } = await focusWin(tx, term, undefined, pre);
+            // 집중관리 차수(그 날짜까지)를 집중관리 화면과 같은 반으로 계산(반 = 차수 끝 날의 반)
+            const d2 = await evalData(tx, term, e.course_id as number, e.class_id as number, { upto: w.upto, pre });
             focus = { k: w.k, label: w.label, in_focus: focusTop(d2.list).some((x) => x.student_id === sid) };
             report_ks = wins.filter((x) => x.k >= 1).map((x) => ({ k: x.k, label: x.label }));
           }

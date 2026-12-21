@@ -1,10 +1,11 @@
 // 기출 분석 › 문항 입력(공용 입력 표 shared/ui/grid · 자동 저장 editor.ts · 엑셀로 올리기 · 존칭·오타 검사 · 바뀐 내역).
-// 제목 아래 시험 이름 되풀이 없음 · 총평은 자동 높이 글 칸(grow(), 손잡이 없음) · 줄 ↑/✕ 는 공용 .btn.sm.
+// 제목 아래 시험 이름 되풀이 없음 · 총평은 자동 높이 글 칸(grow(), 손잡이 없음) · 줄 [위로](올리기 칸) · [아래로](내리기 칸) · [삭제](삭제 칸)는 공용 .btn.sm — 칸 하나에 단추 하나(총괄 msg_7f6aa2614db5 3)(총괄 공통 규칙 2 · 결정 msg_cf40a2eaba08 2).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { type CodeKind, FIELD_LABEL, fieldsOf, type QField, unitOptions } from "../../shared/core/paper_calc";
 import { gridMove, inputGrid } from "../../shared/ui/grid";
 import { grow } from "../../shared/ui/textbox";
+import { qtip } from "../../shared/ui/qtip";
 import { can, type App } from "../../shell/app";
 import { A, codesOf } from "./state";
 import { addBlankRows, cKey, commitBlank, D, deleteRow, E, moveRowUp, openEditor, pasteCells, savePaperField, saveQCell } from "./editor";
@@ -12,7 +13,7 @@ import { addBlankRows, cKey, commitBlank, D, deleteRow, E, moveRowUp, openEditor
 const CODE: Partial<Record<QField, CodeKind>> = { form: "form", source: "source", qtype: "qtype", unit: "unit", difficulty: "difficulty", variant: "variant" };
 const COL_W: Record<QField, string> = {
   no: "width:64px", form: "width:118px", source: "width:118px", qtype: "width:118px",
-  unit: "width:210px", difficulty: "width:96px", variant: "width:96px", content: "min-width:220px", note: "min-width:140px",
+  unit: "width:210px", difficulty: "width:96px", variant: "width:96px", content: "min-width:150px", note: "min-width:90px",
 };
 
 function cell(app: App, rIdx: number, cIdx: number, f: QField, cols: QField[], ro: boolean, onEnd: () => void): TemplateResult {
@@ -31,7 +32,7 @@ function cell(app: App, rIdx: number, cIdx: number, f: QField, cols: QField[], r
     const opts = code === "unit"
       ? unitOptions(codesOf("unit", A.subject, E.level), E.level, A.grade, A.year, val)
       : (() => { const o = codesOf(code, A.subject, E.level); if (val && !o.includes(val)) o.push(val); return o; })();
-    return html`<td class="inp sel3 l"><select aria-label=${lab} ?disabled=${ro || E.busy} data-gr=${rIdx} data-gc=${cIdx}
+    return html`<td class="inp sel3 l${code === "unit" ? " unit" : ""}"><select aria-label=${lab} title=${code === "unit" && val ? val : nothing} ?disabled=${ro || E.busy} data-gr=${rIdx} data-gc=${cIdx}
       @keydown=${move} @input=${k ? D.input(k) : null} @change=${(e: Event) => commit((e.target as HTMLSelectElement).value)}>
       <option value="" ?selected=${!val}></option>${opts.map((o) => html`<option ?selected=${o === val}>${o}</option>`)}</select></td>`;
   }
@@ -51,21 +52,23 @@ export function inputMain(app: App): TemplateResult {
   if (E.loading) return html`<div class="loading">불러오는 중…</div>`;
   const cols = fieldsOf(E.layout, E.level);
   const onEnd = () => { if (!ed) return; addBlankRows(1); app.redraw(); };
-  const colgroup = html`<colgroup><col style="width:44px">${cols.map((c) => html`<col style=${COL_W[c]}>`)}<col style="width:74px"></colgroup>`;
-  const head = html`<tr><th>순서</th>${cols.map((c) => html`<th>${FIELD_LABEL[c]}</th>`)}<th></th></tr>`;
+  const colgroup = html`<colgroup><col style="width:44px">${cols.map((c) => html`<col style=${COL_W[c]}>`)}${ro ? nothing : html`<col style="width:64px"><col style="width:76px"><col style="width:72px">`}</colgroup>`;
+  const head = html`<tr><th>순서</th>${cols.map((c) => html`<th class=${c === "content" || c === "note" ? "l" : ""}>${FIELD_LABEL[c]}</th>`)}${ro ? nothing : html`<th>올리기</th><th>내리기</th><th>삭제</th>`}</tr>`;
   const body = html`${E.rows.map((row, i) => html`<tr class=${row.id ? "" : "past"} data-qid=${row.id || ""}>
     <td class="c note">${i + 1}</td>
     ${cols.map((c, ci) => cell(app, i, ci, c, cols, ro, onEnd))}
-    <td class="act">${ro ? nothing : html`<button class="btn sm" ?disabled=${E.busy || i === 0} title="위로" aria-label=${`${i + 1}번째 줄 위로`} @click=${() => void moveRowUp(app, i)}>↑</button>
-      <button class="btn sm" ?disabled=${E.busy} title="삭제" aria-label=${`${i + 1}번째 줄 삭제`} @click=${() => void deleteRow(app, i)}>✕</button>`}</td>
+    ${ro ? nothing : html`<td class="act"><button class="btn sm" ?disabled=${E.busy || i === 0} aria-label=${`${i + 1}번째 줄 위로`} @click=${() => void moveRowUp(app, i)}>위로</button></td>
+      <td class="act"><button class="btn sm" ?disabled=${E.busy || i === E.rows.length - 1} aria-label=${`${i + 1}번째 줄 아래로`} @click=${() => void moveRowUp(app, i + 1)}>아래로</button></td>
+      <td class="act"><button class="btn sm bad" ?disabled=${E.busy} aria-label=${`${i + 1}번째 줄 삭제`} @click=${() => void deleteRow(app, i)}>삭제</button></td>`}
   </tr>`)}`;
+  // 긴 입력 방법은 [설명] 풍선으로(짜임 글 4)
   const note = ed
-    ? "칸을 벗어나면 바로 저장됩니다 · Enter·화살표로 이동 · 엑셀 붙여넣기 지원 · 번호만 있는 빈 줄은 저장되지 않습니다"
+    ? html`칸을 벗어나면 바로 저장됩니다 ${qtip("Enter·화살표로 칸 이동 · 엑셀에서 복사해 붙여넣기 · 번호만 있는 빈 줄은 저장되지 않습니다")}`
     : "";
   const ak = cKey(0, "author"), mk = cKey(0, "memo"), ck = cKey(0, "comment");
   return html`
     ${inputGrid({
-      label: "문항 입력 표", cls: "full", style: "min-width:960px",
+      label: "문항 입력 표", cls: "full qin", // 최소 폭은 analysis.css .qin(좁은 폭은 칸 너비 합 — 올리기 · 내리기 두 칸으로 나눈 뒤 390 에서 단원 고르기가 잘림)
       cols: colgroup, head, body,
       add: ed ? { on1: () => { addBlankRows(1); app.redraw(); }, on5: () => { addBlankRows(5); app.redraw(); }, disabled: E.busy, unit: "문항" } : null,
       note, viewOnly: ed ? undefined : "문항은",

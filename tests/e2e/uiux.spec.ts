@@ -180,10 +180,10 @@ const pickYear = (v: string) => async (page: Page) => { await openCond(page); aw
 const toMockRead = async (page: Page) => {
   const first = page.locator(".rp-list button.pv-open").first();
   if (await first.count()) { await first.click(); await expect(page.locator("dialog.pv .rp-page").first()).toBeVisible({ timeout: 15_000 }); }
-  // 평가 대시보드: 모의고사 칸은 학생 상세 옆 창 안 — 첫 줄을 Enter 로 연다(줄은 Enter·Space 로도 열림).
+  // 평가 › 반 명단: 모의고사 칸은 학생 상세 옆 창 안 — 첫 줄 종합 [보기]를 Enter 로 연다(글 링크).
   //   누르기(click)는 쓰지 않는다: 이 시험은 시계를 멈춰 알림이 사라지지 않고, 390 폭에서는 앞 화면의 알림이 첫 줄을 가려
   //   누르기가 끝없이 기다렸다(동작 시간 제한이 없어 시험 시간 10분 × 다시 하기 — CI 가 멈춘 것처럼 보임)
-  const ev = page.locator("main table.ev tbody tr").first();
+  const ev = page.locator("main table.ev tbody tr").first().locator('[data-act="detail"]');
   if (await ev.count()) { await ev.press("Enter", { timeout: 15_000 }); await expect(page.locator("dialog.ev-sheet")).toBeVisible({ timeout: 15_000 }); }
   const box = page.locator(".mr").first();
   if (!(await box.count())) return; // 모의고사 열람 권한이 없는 계정은 칸이 없다
@@ -241,7 +241,7 @@ async function pick(page: Page, area: "naesin" | "analysis"): Promise<boolean> {
   await openCond(page);
   const cond = page.locator(".cond");
   if (!(await cond.getByRole("group", { name: "시험", exact: true }).count())) return false;
-  const center = cond.getByLabel("센터", { exact: true });
+  const center = page.getByRole("combobox", { name: "센터", exact: true }); // 센터 고르기는 머리 제목 옆(항목 117 공용 틀) — 조건 줄 밖
   if (await center.count()) await center.selectOption({ label: "송도" });
   await settle(page);
   if (area === "analysis") {
@@ -249,7 +249,7 @@ async function pick(page: Page, area: "naesin" | "analysis"): Promise<boolean> {
     await settle(page);
     const sc = cond.getByLabel("학교", { exact: true });
     await sc.selectOption((await sc.locator("option", { hasText: "가상중" }).getAttribute("value"))!);
-    await cond.getByRole("group", { name: "학년", exact: true }).getByRole("button", { name: "2학년" }).click();
+    await cond.getByLabel("학년", { exact: true }).selectOption({ label: "2학년" });
   }
   await cond.getByRole("group", { name: "시험", exact: true }).getByRole("button", { name: /^1학기 중간/ }).click();
   await settle(page);
@@ -290,11 +290,14 @@ async function layoutChecks(page: Page): Promise<void> {
     const rows: [string, Awaited<ReturnType<typeof at>>][] = [];
     for (const [n, p] of sided) { await page.goto(p); await settle(page); rows.push([n, await at()]); }
     measured[`${w}x${h}`] = Object.fromEntries(rows);
+    // 조건 줄 자리는 조건 줄이 있는 첫 화면과 견준다 — 첫 화면(실전특강 개요)에 조건 줄이 없으면 전에는 모든 화면의 이 검사가 꺼졌다(1366 기출 180 ≠ 132 를 못 잡음, 항목 117 총괄 msg_55b547242b48)
+    const condBase = rows.find(([, r]) => r.cond)?.[1].cond;
+    expect(condBase, `${w}px: 조건 줄이 있는 화면이 하나는 있어야 함`).toBeTruthy();
     for (const [n, r] of rows) {
       expect(r.side, `${w}px ${n}: 왼쪽 너비 252px`).toBe(252);
       expect(r.main, `${w}px ${n}: 본문 시작 자리`).toBe(rows[0][1].main);
       expect([r.crumb?.x, r.crumb?.y, r.h1?.x, r.h1?.y], `${w}px ${n}: 경로·제목 자리`).toEqual([rows[0][1].crumb?.x, rows[0][1].crumb?.y, rows[0][1].h1?.x, rows[0][1].h1?.y]);
-      if (r.cond && rows[0][1].cond) expect([r.cond.x, r.cond.y], `${w}px ${n}: 조건 줄 자리`).toEqual([rows[0][1].cond.x, rows[0][1].cond.y]);
+      if (r.cond && condBase) expect([r.cond.x, r.cond.y], `${w}px ${n}: 조건 줄 자리`).toEqual([condBase.x, condBase.y]);
     }
   }
   writeFileSync(`${OUT}/93_자리_재기.json`, JSON.stringify(measured, null, 1));
@@ -319,8 +322,9 @@ async function layoutChecks(page: Page): Promise<void> {
     // 위쪽 띠: 메뉴 하나하나가 화면 안(가로로 굴려 닿는 것은 됨 — 잘린 채 못 누르는 것만 안 됨)
     const top = await page.evaluate(() => [...document.querySelectorAll(".top a, .top button")].filter((e) => {
       const r = e.getBoundingClientRect(); if (!r.width) return false;
-      const sc = e.closest(".mlist, .menu, nav") as HTMLElement | null;
-      return sc && sc.scrollWidth > sc.clientWidth ? false : r.right > innerWidth + 1 || r.left < -1;
+      // 밀리는 상자는 메뉴 목록(.mlist)이나 390 의 메뉴 칸 전체(.menu — 항목 117 M1) 어느 쪽이든
+      const sc = [e.closest(".mlist"), e.closest(".menu"), e.closest("nav")].some((x) => !!x && x.scrollWidth > x.clientWidth);
+      return sc ? false : r.right > innerWidth + 1 || r.left < -1;
     }).map((e) => (e.textContent ?? "").trim()));
     expect(top, `390px ${n}: 위쪽 띠 잘림`).toEqual([]);
     // 조건 줄: 요약 한 줄 → 펼치면 칸마다 화면 안
@@ -379,6 +383,12 @@ test("기본 규격: 카드 줄 · 표 정렬 · 줄 단추 · 머리·조건 �
 });
 /** 창 너비를 바꾼 뒤 배치가 다시 그려질 때까지(두 프레임) */
 const frames = (page: Page) => page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+// 폭을 바꾼 뒤: 두 그림 차례 + 표 상자 맞춤(table_fit.ts — 크기 감시가 다음 그림 차례에 돈다)이 지금 폭으로 끝날 때까지. 맞춘 폭 표(data-fit-w)가 있는 상자만 본다.
+//   두 그림 차례만 기다리면 맞춤 전에 재는 회차가 있다(uiux 453: 54 분석 설정 · 25 실전특강 설정, 관리자 1280 표 카드 밖 143 · 150px — 바로 뒤 사진에서는 카드 안)
+const fitted = async (page: Page) => {
+  await frames(page);
+  await page.waitForFunction(() => [...document.querySelectorAll<HTMLElement>(".tbox[data-fit-w]")].every((b) => b.dataset.fitW === String(b.clientWidth)), undefined, { timeout: 5000 });
+};
 
 for (const role of ROLES) {
   test(`화면 점검: ${role.key}`, async ({ page }) => {
@@ -421,7 +431,7 @@ for (const role of ROLES) {
         const seen = new Set(first.findings.map((f) => `${f.rule}|${f.sig}`));
         for (const v2 of more) {
           await page.setViewportSize({ width: VIEWS[v2].w, height: VIEWS[v2].h });
-          await frames(page);
+          await fitted(page);
           const next = await audit(page, true);
           results.push({ screen: s.key, role: role.key, width: VIEWS[v2].w, ident: id, ...next });
           if (next.findings.some((f) => !seen.has(`${f.rule}|${f.sig}`))) await page.screenshot({ path: `${OUT}/${s.key}_${role.key}_${v2}.png` });

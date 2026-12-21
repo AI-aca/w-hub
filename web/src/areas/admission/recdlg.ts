@@ -4,6 +4,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { errMsg } from "../../shared/ui/ui";
+import { pdfView } from "../../shared/ui/pdf_view";
 import type { App } from "../../shell/app";
 import { D, label, openStudent, TERM_UP } from "./state";
 
@@ -30,7 +31,6 @@ export function recordDialog(app: App, sid: string, editHref: string): { title: 
   if (RV.err) return { title, actions, body: html`<div class="card"><div class="empty" role="alert">${RV.err}<div style="margin-top:12px">${retry}</div></div></div>` };
   if (!RV.url) return { title, actions, body: html`<div class="loading" role="status" aria-live="polite">원본 여는 중…</div>` };
   return { title, actions: html`<a class="btn sm" href=${RV.url} target="_blank" rel="noopener">새 창으로 열기</a>${actions}`,
-    // 우리 저장소의 원본 PDF 를 창 안에 바로 보인다(브라우저 PDF 보기). 보지 못하는 기기는 [새 창으로 열기]
-    body: html`<object class="bv-frame" type="application/pdf" aria-label=${`${label(s.student)} 생기부 원본`} data=${RV.url}>
-      <div class="empty">이 기기에서는 창 안에 PDF 를 보일 수 없습니다. <a href=${RV.url} target="_blank" rel="noopener">새 창으로 열기</a></div></object>` };
+    // 원본 PDF 를 창 안에 그린다(shared/ui/pdf_view — 브라우저 PDF 보기 설정·저장소 응답 머리와 상관없이). 그리지 못하면 까닭 + [새 창으로 열기]
+    body: pdfView(RV.url, `${label(s.student)} 생기부 원본`) };
 }

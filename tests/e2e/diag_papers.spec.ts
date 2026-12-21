@@ -27,7 +27,7 @@ test("준비: 계정 · 가상 시험지(문항 넷)", async ({ request }) => {
 test("① 서식: 막대로 밑줄·굵게 → 목록에 그대로 · 붙여넣기는 굵게·밑줄만 남김 · 기호 넣기", async ({ page, request }) => {
   watchXss(page);
   await openAs(page, "owner@test.kr", url("questions", S.p.pid));
-  await page.getByTestId("diag-questions").getByText("가상 듣기 질문").click();
+  await page.getByTestId("diag-questions").locator("tr", { hasText: "가상 듣기 질문" }).getByRole("button", { name: "고치기" }).click();
   const q = dlg(page, "1번 문항 고치기");
   const title = q.getByTestId("diag-q-title");
   // 질문 끝 낱말 '질문'을 골라 밑줄, 그다음 '듣기'를 골라 굵게
@@ -157,7 +157,7 @@ test("④ 문항 보조 AI: 제안만 보이고 칸은 그대로 → [넣기]를
     sql(`insert into ai.prompts (workspace_id, area, key, version, content, created_by) values ('${WS}', 'diag', '${k}', 1, '${t}', 'owner@test.kr') on conflict do nothing`);
   }
   await openAs(page, "owner@test.kr", url("questions", S.p.pid));
-  await page.getByTestId("diag-questions").getByText("가상 듣기 질문").click();
+  await page.getByTestId("diag-questions").locator("tr", { hasText: "가상 듣기 질문" }).getByRole("button", { name: "고치기" }).click();
   const q = dlg(page, "1번 문항 고치기");
   await q.getByTestId("diag-ai-q_analyze").click();
   const res = q.getByTestId("diag-ai-result");
@@ -195,7 +195,7 @@ test("⑤ 세부영역·고유명사 설정 → 문항 창에서 세부영역 �
   await shot(page, "words_1440");
   // 문항 창: 세부영역 목록 · 미리 보기 · 원문 대조
   await page.goto(url("questions", pid));
-  await page.getByTestId("diag-questions").getByText("가상 독해 질문").click();
+  await page.getByTestId("diag-questions").locator("tr", { hasText: "가상 독해 질문" }).getByRole("button", { name: "고치기" }).click();
   const q = dlg(page, "3번 문항 고치기");
   await expect(q.locator("#diag-subs option")).toHaveCount(2);
   await q.getByTestId("diag-q-sub").fill("가상 요지");
@@ -227,7 +227,7 @@ test("⑥ 문항 삭제 → 되살리기로 같은 자리 · 복사 창(구분 B
   await diagTake(request, S.T.de, P.pid, "가상응시생", { [P.q[0]]: "1" });
   await openAs(page, "owner@test.kr", url("questions", P.pid));
   // 2번 문항 삭제 → 머리의 [되살리기] → 2번 자리로
-  await page.getByTestId("diag-questions").getByText("가상 문법 질문").click();
+  await page.getByTestId("diag-questions").locator("tr", { hasText: "가상 문법 질문" }).getByRole("button", { name: "고치기" }).click();
   const qd = dlg(page, "2번 문항 고치기");
   await qd.getByRole("button", { name: "삭제", exact: true }).click();
   await page.getByRole("dialog", { name: "문항 삭제" }).getByRole("button", { name: "삭제", exact: true }).click();
@@ -243,7 +243,7 @@ test("⑥ 문항 삭제 → 되살리기로 같은 자리 · 복사 창(구분 B
   await page.keyboard.press("Escape");
   // 시험지 창: 구분 잠금 · 복사 창
   await page.goto(url("papers"));
-  await page.getByTestId("diag-papers").getByText("가상 되살림 시험지").click();
+  await page.getByTestId("diag-papers").getByRole("button", { name: "가상 되살림 시험지 설정", exact: true }).click();
   const pd = page.getByRole("dialog", { name: "시험지 고치기" });
   await expect(pd.getByTestId("diag-paper-class")).toBeDisabled();
   await pd.getByTestId("diag-paper-copy").click();
@@ -263,7 +263,7 @@ test("⑥ 문항 삭제 → 되살리기로 같은 자리 · 복사 창(구분 B
   expect(att.map((x) => x.taker_name)).toEqual(["가상응시생"]);
   // 학생 기록 비우기: 이름을 다시 적어야 단추가 켜짐
   await page.goto(url("papers"));
-  await page.getByTestId("diag-papers").getByText("가상 되살림 시험지").click();
+  await page.getByTestId("diag-papers").getByRole("button", { name: "가상 되살림 시험지 설정", exact: true }).click();
   await page.getByRole("dialog", { name: "시험지 고치기" }).getByTestId("diag-records-open").click();
   const rd = page.getByRole("dialog", { name: "학생 기록 비우기" });
   await expect(rd.getByTestId("diag-records-clear")).toContainText("1건");
@@ -287,7 +287,7 @@ test("⑥ 문항 삭제 → 되살리기로 같은 자리 · 복사 창(구분 B
   await expect(page.getByTestId("diag-att-batch")).toHaveCount(0);
   expect(((await apiCall(request, "diagAttempts", { paper_id: P.pid }, S.T.owner, WS)).rows as J[]).length).toBe(1);
   await page.goto(url("papers"));
-  await page.getByTestId("diag-papers").getByText("가상 되살림 시험지").click();
+  await page.getByTestId("diag-papers").getByRole("button", { name: "가상 되살림 시험지 설정", exact: true }).click();
   await page.getByRole("dialog", { name: "시험지 고치기" }).getByTestId("diag-trash-open").click();
   await expect(page.getByRole("dialog", { name: "시험지 고치기" })).toHaveCount(0);
   await expect(page.getByTestId("diag-trash")).toContainText("되살릴 것이 없습니다");

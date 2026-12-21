@@ -21,7 +21,7 @@ function screens(): [string, string][] {
     ...["input", "manage", "total", "rank", "report", "trend", "settings"].map((k): [string, string] => [`모의고사 ${k}`, `/#/${WS}/mock/${S.e2}/${k}`]),
     ...["input", "stats", "school", "student", "honor"].map((k): [string, string] => [`내신 ${k}`, nq(k, "1-기말")]),
     ...["qinput", "qreport", "qstats", "qlist", "qsettings"].map((k): [string, string] => [`기출 ${k}`, nq(k, "1-중간")]),
-    ...["overview", "summary", "detail", "math", "roster", "input", "status", "dash", "mock", "report", "focus", "alerts", "setup", "rules"]
+    ...["overview", "summary", "detail", "math", "roster", "week", "week/fill", "dash", "mock", "report", "focus", "alerts", "setup", "rules"]
       .map((k): [string, string] => [`실전특강 ${k}`, `/#/${WS}/class/${S.tA2}/${k}`]),
     ...["day", "week", "month", "settings"].map((k): [string, string] => [`일일보고 ${k}`, `/#/${WSB}/daily/${k}?d=${DAY0}`]),
     ["학생 한 명", `/#/${WS}/students/${S.hb}`],
@@ -39,7 +39,13 @@ async function ready(page: Page, url: string): Promise<void> {
 
 /** 머리 높이(화면 안 갈래 탭 줄 위까지) · 보조 단추 줄의 단추 이름·윗변·주 단추 수 */
 const measure = (page: Page) => page.locator(".main .head").first().evaluate((h) => {
-  const hb = h.getBoundingClientRect();
+  // 390 은 머리 상자를 풀어(display:contents — 시험 탭 줄만 위에 붙게, 항목 117 총괄 051252 고침 7) 머리 자리 = 속 줄들을 합친 자리
+  const rect = (e: Element): { top: number; bottom: number } => {
+    if (getComputedStyle(e).display !== "contents") return e.getBoundingClientRect();
+    const rs = [...e.children].filter((c) => c.getClientRects().length || getComputedStyle(c).display === "contents").map(rect).filter((r) => r.bottom > r.top);
+    return { top: Math.min(...rs.map((r) => r.top)), bottom: Math.max(...rs.map((r) => r.bottom)) };
+  };
+  const hb = rect(h);
   const tb = h.querySelector(":scope > .tabs")?.getBoundingClientRect();
   const acts = h.querySelector<HTMLElement>(".hacts");
   const kids = acts ? [...acts.children].filter((e) => (e as HTMLElement).checkVisibility()) as HTMLElement[] : [];
@@ -93,14 +99,14 @@ test("390: 화면마다 머리 200px 이하 · 보조 단추는 한 줄(감추�
   expect(ro, "ResizeObserver loop 경고 없음").toEqual([]);
 });
 
-test("390: 시간표 날짜별 회차 · 실전특강 성적 입력 — 머리 높이, 줄 끝 단추를 밀어서 누름, 키보드 초점이 가면 그 단추가 보이게 밀림", async ({ page }) => {
+test("390: 시간표 날짜별 회차 · 실전특강 주간 기록 — 머리 높이, 줄 끝 단추를 밀어서 누름, 키보드 초점이 가면 그 단추가 보이게 밀림", async ({ page }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 390, height: 844 });
   const ro = await roLoop(page);
   await prepare(page);
   await page.goto("/");
   await loginAs(page, OWNER.email, OWNER.name);
-  for (const [name, path] of [["시간표 날짜별 회차", "detail"], ["실전특강 성적 입력", "input"]] as const) {
+  for (const [name, path] of [["시간표 날짜별 회차", "detail"], ["실전특강 주간 기록", "week"]] as const) {
     await ready(page, `/#/${WS}/class/${S.tA2}/${path}`);
     const m = await measure(page);
     expect(m.core, `${name}: 머리 높이`).toBeLessThanOrEqual(MAX);
@@ -144,7 +150,7 @@ test("1440: 넓은 화면은 그대로 — 보조 단추가 제목 줄에(상자
   await prepare(page);
   await page.goto("/");
   await loginAs(page, OWNER.email, OWNER.name);
-  for (const path of ["detail", "input"]) {
+  for (const path of ["detail", "week"]) {
     await ready(page, `/#/${WS}/class/${S.tA2}/${path}`);
     const r = await page.locator(".main .head").first().evaluate((h) => {
       const t = h.querySelector("h1")!.getBoundingClientRect();
@@ -155,5 +161,5 @@ test("1440: 넓은 화면은 그대로 — 보조 단추가 제목 줄에(상자
     expect(r.display, `${path}: 상자 없음`).toBe("contents");
     expect(r.same, `${path}: 제목과 같은 줄`).toBe(true);
   }
-  if (OUT) await page.screenshot({ path: `${OUT}/h1440_실전특강_성적입력.png` });
+  if (OUT) await page.screenshot({ path: `${OUT}/h1440_실전특강_주간기록.png` });
 });

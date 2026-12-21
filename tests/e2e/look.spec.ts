@@ -4,6 +4,7 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
+import { seedTermMock } from "./term_mock_seed";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -50,7 +51,7 @@ test("준비: 오늘 기준 학기·시간표·성적·업무를 서버 기능�
     if (w === 2) { await call(request, "sessionSave", { term_id: term, kind: "holiday", on_date: ymd(d), note: "학교 시험 휴강" }); continue; }
     const a = await call(request, "sessionSave", { term_id: term, on_date: ymd(d), start_t: "18:30", end_t: "21:30", week_label: label, mock: w < 0, cells: satCells });
     const b = await call(request, "sessionSave", { term_id: term, on_date: ymd(plus(d, 1)), start_t: "10:00", end_t: "13:00", week_label: label, mock: w < 0, cells: sunCells });
-    if (w < 0) past.push({ math: a.sessions.find((x: J) => x.on_date === ymd(d)).id, sci: b.sessions.find((x: J) => x.on_date === ymd(plus(d, 1))).id });
+    if (w < 0) past.push({ date: ymd(d), math: a.sessions.find((x: J) => x.on_date === ymd(d)).id, sci: b.sessions.find((x: J) => x.on_date === ymd(plus(d, 1))).id });
   }
   const wk = (await call(request, "weekSave", { term_id: term, category: "수학" })).weeks.find((w: J) => w.category === "수학").id;
   for (const [i, k] of cls.entries()) await call(request, "currSave", { week_id: wk, subject_id: sub("대수"), class_id: k, content: ["S-Core 1 (Sec.1 Challenge)", "S-Core 1 (Sec.2)", "기본 개념 복습", "S-Core 1 (Sec.1)"][i], ver: 0 });
@@ -71,6 +72,12 @@ test("준비: 오늘 기준 학기·시간표·성적·업무를 서버 기능�
     await call(request, "recordsPaste", { session_id: x.math, class_id: k, field: "mock", rows: stu[k].map((sid, j) => ({ student_id: sid, value: Math.round(40 * pct(j) / 100) })) });
     await call(request, "recordsPaste", { session_id: x.sci, class_id: k, field: "mock", rows: stu[k].map((sid, j) => ({ student_id: sid, value: Math.round(30 * pct(j) / 100) })) });
     await call(request, "recordsPaste", { session_id: x.math, class_id: k, field: "test", rows: stu[k].map((sid, j) => ({ student_id: sid, value: pct(j) })) });
+  }
+  // 같은 모의 점수를 학기 모의고사로도(평가·리포트·커트라인은 학기에 이은 모의고사를 읽는다 — 실전특강 시험 = 모의고사, 총괄 결정 12-19)
+  for (const [w, x] of past.entries()) {
+    const pct = (ci: number, j: number) => Math.max(25, 92 - ci * 7 - j * 14 - (j === 2 ? w * 6 : 0));
+    await seedTermMock((a, b) => call(request, a, b), { term_id: term, school_year: 2097, round: w + 1, date: x.date, mathMax: 100, sciMax: 120,
+      rows: cls.flatMap((k, ci) => stu[k].map((sid, j) => ({ student_id: sid, m: Math.round(40 * pct(ci, j) / 100) * 2.5, s: Math.round(30 * pct(ci, j) / 100) * 4 }))) });
   }
   for (const [d, title, status, important] of [[0, "2차 학부모 상담 일정 안내", "todo", true], [3, "모의고사 4회 문제 검토", "todo", false], [-7, "3회 성적표 발송", "done", false]] as [number, string, string, boolean][])
     await call(request, "eventSave", { term_id: term, on_date: ymd(plus(sat(0), d)), title, status, important });
@@ -112,9 +119,9 @@ test("주요 화면을 같은 자료로 캡처", async ({ page }) => {
     const past = page.locator("table.tt tr.past .sj").first();
     expect(await past.evaluate((e) => getComputedStyle(e).color)).toBe(await page.locator("table.tt tr.past td").first().evaluate((e) => getComputedStyle(e).color));
   }
-  await at(page, `${T}/math`, "진도"); await shot(page, "05_진도_수학");
-  await at(page, `${T}/input`, "성적 입력"); await shot(page, "07_성적_입력");
-  await at(page, `${T}/dash`, "평가 대시보드");
+  await at(page, `${T}/math`, "진도·계획"); await shot(page, "05_진도_수학");
+  await at(page, `${T}/input`, "주간 기록"); await shot(page, "07_성적_입력"); // 옛 성적 입력 주소 = 주간 기록
+  await at(page, `${T}/dash`, "평가");
   await expect(page.locator(".kpis .kpi")).toHaveCount(5);
   await shot(page, "08_평가_대시보드");
   await at(page, `${T}/roster`, "학생·반편성"); await shot(page, "09_학생_반편성");
@@ -128,7 +135,7 @@ test("주요 화면을 같은 자료로 캡처", async ({ page }) => {
   // 좁은 화면(1366·768): 숫자 칸 제목이 줄바뀌지 않고, 과목 칩은 글자마다 줄바뀌지 않음
   for (const w of [1366, 768]) {
     await page.setViewportSize({ width: w, height: 860 });
-    for (const [path, heading, nm] of [["overview", "수업 현황", "수업_대시보드"], ["dash", "평가 대시보드", "평가_대시보드"], ["detail", "시간표", "시간표_상세"]]) {
+    for (const [path, heading, nm] of [["overview", "수업 현황", "수업_대시보드"], ["dash", "평가", "평가_대시보드"], ["detail", "시간표", "시간표_상세"]]) {
       await at(page, `${T}/${path}`, heading);
       // 숫자 칸 제목: B 의 표식 때문에 줄바뀜이 더 생기지 않음(A 로 바꿔 높이 비교 — 768px 의 긴 제목은 A 에서도 두 줄)
       const kh = () => page.locator(".kpi .k").evaluateAll((ks) => ks.map((k) => Math.round(k.getBoundingClientRect().height)));

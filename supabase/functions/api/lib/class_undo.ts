@@ -35,7 +35,7 @@ const W = (status: number, code: string, msg: string): Why => ({ status, code, m
 const NOT_LATEST = W(409, "not_latest", "이 칸을 그 뒤에 고친 기록이 있어 되돌릴 수 없습니다. 가장 최근 기록부터 되돌려 주세요.");
 const CONFLICT = W(409, "cell_conflict", "지금 값이 그 기록의 '이후' 값과 달라 되돌릴 수 없습니다. 새로 불러와 확인해 주세요.");
 const MINE = W(403, "not_mine", "담당하신 반·과목의 칸만 고칠 수 있습니다.");
-const REC_F = ["att", "book", "beh", "nt", "hw", "act", "test", "mock"];
+const REC_F = ["att", "book", "beh", "nt", "hw", "act", "test", "mock", "act_g"];
 const recVal = (f: string, v: unknown) => (v == null ? null : f === "test" || f === "mock" ? Number(v) : v);
 
 /** 기록마다 되돌릴 수 없는 까닭(없으면 null). me 의 지금 권한·담당 범위로 본다. */
@@ -58,7 +58,7 @@ export async function undoWhy(tx: Tx, ws: string, me: Me, logs: ULog[]): Promise
                  (select (r.mock_default ->> sc.subject_id::text)::float from class.rules r where r.course_id = t.course_id)) as mx
       from class.session_cells sc join class.sessions x on x.id = sc.session_id join class.terms t on t.id = x.term_id
       join unnest(${ss}::bigint[], ${ks}::bigint[]) as u(s, k) on sc.session_id = u.s and sc.class_id = u.k` : []).map((r) => [`${r.s}:${r.k}`, r]));
-  const recNow = new Map((rec.length ? await tx`select r.session_id::int as s, r.class_id::int as k, r.student_id::text as st, r.att, r.book, r.beh, r.nt, r.hw, r.act,
+  const recNow = new Map((rec.length ? await tx`select r.session_id::int as s, r.class_id::int as k, r.student_id::text as st, r.att, r.book, r.beh, r.nt, r.hw, r.act, r.act_g,
         r.test::float as test, r.mock::float as mock from class.records r
       join unnest(${ss}::bigint[], ${ks}::bigint[], ${st}::uuid[]) as u(s, k, st) on r.session_id = u.s and r.class_id = u.k and r.student_id = u.st` : [])
     .map((r) => [`${r.s}:${r.k}:${r.st}`, r]));

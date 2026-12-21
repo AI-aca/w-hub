@@ -23,7 +23,7 @@ export const INPUT_SEL = /(?:^|[\s,>+~(])(?:input|select|textarea)\b|\.sel\b/;
 export const FAINT_LINE = /var\(--(?:line2?|tr-line|brand-line)\)/;
 const OK_W = new Set(["400", "600", "700", "normal", "inherit"]);
 const OK_LH = new Set(["0", "1", "1.25", "1.45", "1.7", "normal", "inherit"]);
-const OK_MQ = new Set([359, 360, 767, 768, 1099, 1100, 1399, 1400]);
+const OK_MQ = new Set([359, 360, 767, 768, 1099, 1100, 1399, 1400, 1599, 1600]); // 1599 = 넓은 표 상자(.tbox-wide)가 옆으로 밀리는 끝(항목 117 총괄 msg_fb82cc9f1e7b)
 const noVar = (v) => v.replace(/var\([^()]*(?:\([^()]*\))?[^()]*\)/g, "");
 
 function decl(prop, v) {
@@ -65,7 +65,7 @@ export function tokenHits(src, file) {
     if (c === "{") {
       const pre = buf.trim(); buf = ""; stack.push(pre);
       const mq = pre.match(/^@media\b(.*)$/);
-      if (mq && !allowed()) for (const w of mq[1].matchAll(/(?:max|min)-width\s*:\s*(\d+)px/g)) if (!OK_MQ.has(+w[1])) hits.push(`${pre} — 화면 폭 기준은 359·767·1099·1399(min 은 +1)`);
+      if (mq && !allowed()) for (const w of mq[1].matchAll(/(?:max|min)-width\s*:\s*(\d+)px/g)) if (!OK_MQ.has(+w[1])) hits.push(`${pre} — 화면 폭 기준은 359·767·1099·1399·1599(min 은 +1)`);
       i++; continue;
     }
     if (c === "}") { flush(); stack.pop(); i++; continue; }
