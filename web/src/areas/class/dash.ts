@@ -13,6 +13,7 @@ import { stuHref } from "../../shared/core/sturoute";
 import { stuName } from "../../shared/ui/stuname";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
+import { downloadXlsx, numFmt } from "../../shared/core/xlsx";
 import { go, href, parseRoute, replaceHash } from "../../shared/core/route";
 import { errMsg, openSheet, toast } from "../../shared/ui/ui";
 import type { DialogHandle } from "../../shared/ui/dialog";
@@ -72,7 +73,8 @@ export function dashMain(app: App, cPart?: string, sPart?: string): TemplateResu
   });
   return html`${head({ cond: classCond(app, { summary: k.name, lead: evalTabs(app, "dash"), body: cf(html`<select class="sel" aria-label="반" @change=${(e: Event) => to(Number((e.target as HTMLSelectElement).value))}>
     ${cls.map((c) => html`<option value=${String(c.id)} ?selected=${c.id === k.id}>${c.name}</option>`)}</select>`, "반") }), title: "평가", save: saveView(app, "dash"),
-    actions: classLogButton(app, "dash", reload) })}
+    // 엑셀로 내보내기(옛 평가 대시보드 단추 — 총괄 항목 175): 이 반 명단(화면 정렬 차례 그대로). 학생 이름 · 점수가 든 파일이라 주간 기록 백업과 같게 관리 권한만
+    actions: html`${d && can(app, "scores_weekly", "admin") && d.rows.some((r) => r.final != null) ? html`<button class="btn" @click=${() => exportDash(d, k.name)}>엑셀로 내보내기</button>` : nothing}${classLogButton(app, "dash", reload)}` })}
   <div class="content">${D.err ? failHere(D.err, reload) : !d ? html`<div class="loading">계산 중…</div>` : body(app, d, k.name, SH.sid, (s, el) => { SH.pushed = true; SH.from = el ?? null; to(k.id, s); }, subj, () => app.redraw(), String(k.id), reload)}</div>`;
 }
 
@@ -130,14 +132,11 @@ function saveHope(app: App, r: EvRow, f: "hope1" | "hope2", prev: string, v: str
   });
 }
 
-function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: string, el?: HTMLElement) => void, subj: (id: number | null) => string, redraw: () => void, cls: string, reload: () => void): TemplateResult {
-  const st = d.st, list = d.rows.filter((r) => r.final != null);
-  const cw = d.cat_weights ?? {};
-  if (!list.length) return html`<div class="card"><div class="empty">${d.rows.length ? `${cname}에 아직 입력된 성적이 없습니다. 성적 입력에서 기록하면 여기에 바로 반영됩니다.` : `${cname}에 배정된 수강생이 없습니다.`}</div></div>`;
-  const focus = [...list].sort((a, b) => a.final! - b.final!).slice(0, 5);
-  const fset = new Set(focus.map((r) => r.student_id));
+/** 반 명단 칸(화면 표 · 엑셀 같은 칸) */
+type Col = { k: string; l: string; v: (r: EvRow) => number | string | null; num?: boolean };
+function colsOf(d: EvResp): Col[] {
   const math = d.subjects.filter((s) => s.category === "수학"), sci = d.subjects.filter((s) => s.category === "과학");
-  const cols: { k: string; l: string; v: (r: EvRow) => number | string | null; num?: boolean }[] = [
+  return [
     { k: "rank", l: "석차", v: (r) => r.rank, num: true }, { k: "name", l: "이름", v: (r) => r.name },
     ...math.map((s) => ({ k: `s${s.id}`, l: s.name, v: (r: EvRow) => r.sub[s.id] ?? null, num: true })), { k: "math", l: "수학", v: (r) => r.math, num: true },
     ...sci.map((s) => ({ k: `s${s.id}`, l: s.name, v: (r: EvRow) => r.sub[s.id] ?? null, num: true })), { k: "sci", l: "과학", v: (r) => r.sci, num: true },
@@ -145,12 +144,35 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
     { k: "mock", l: `${EV} 환산`, v: (r) => r.mockRecent, num: true }, { k: "final", l: "최종", v: (r) => r.final, num: true },
     { k: "h1", l: "1지망 판단", v: (r) => r.h1?.m ?? -999 },
   ];
+}
+/** 화면 정렬 차례(D.sort · D.desc) */
+function sorted(d: EvResp, cols: Col[]): EvRow[] {
   const sc = cols.find((c) => c.k === D.sort) ?? cols[0];
-  const rows = [...list].sort((a, b) => {
+  return d.rows.filter((r) => r.final != null).sort((a, b) => {
     const x = sc.v(a), y = sc.v(b);
     const c = typeof x === "number" && typeof y === "number" ? x - y : x == null ? 1 : y == null ? -1 : String(x).localeCompare(String(y), "ko");
     return D.desc ? -c : c;
   });
+}
+/** 엑셀: 시트 하나(머리 한 줄 + 학생 줄). 1지망 판단은 학교 · 판단 · 안전선과의 차이 세 칸으로 나눔 */
+function exportDash(d: EvResp, cname: string): void {
+  const cols = colsOf(d).filter((c) => c.k !== "h1");
+  const rows = sorted(d, colsOf(d)).map((r) => [...cols.map((c) => { const v = c.v(r); return typeof v === "number" ? numFmt(v, c.k === "rank" || c.k === "ntM" || c.k === "ntS" ? "0" : "0.0") : v ?? ""; }),
+    r.hope1 || "", r.h1?.pv ?? "", numFmt(r.h1?.m ?? null, "0.0")]);
+  const p = (n: number) => String(n).padStart(2, "0"), t = new Date();
+  downloadXlsx(`실전특강_평가_${cname.replace(/[\\/:*?"<>|]/g, " ").trim()}_${t.getFullYear()}${p(t.getMonth() + 1)}${p(t.getDate())}.xlsx`,
+    [{ name: cname.slice(0, 30) || "반 명단", head: 1, rows: [[...cols.map((c) => c.l), "1지망", "1지망 판단", "안전선과 차이"], ...rows] }]);
+  toast("이 반 평가 명단을 엑셀로 내려받습니다.", "ok");
+}
+
+function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: string, el?: HTMLElement) => void, subj: (id: number | null) => string, redraw: () => void, cls: string, reload: () => void): TemplateResult {
+  const st = d.st, list = d.rows.filter((r) => r.final != null);
+  const cw = d.cat_weights ?? {};
+  if (!list.length) return html`<div class="card"><div class="empty">${d.rows.length ? `${cname}에 아직 입력된 성적이 없습니다. 성적 입력에서 기록하면 여기에 바로 반영됩니다.` : `${cname}에 배정된 수강생이 없습니다.`}</div></div>`;
+  const focus = [...list].sort((a, b) => a.final! - b.final!).slice(0, 5);
+  const fset = new Set(focus.map((r) => r.student_id));
+  const cols = colsOf(d);
+  const rows = sorted(d, cols);
   const sortBy = (k: string) => { D.desc = D.sort === k ? !D.desc : !["rank", "name", "ntM", "ntS"].includes(k); D.sort = k; redraw(); };
   // 학생 이름 → 학생 요약 옆 창(data-sheet — 다른 메뉴 표와 같게, main.ts sheetClick. 학생 열람 권한이 있을 때만, 검수 6).
   //   줄을 누르면 여는 학생 상세 옆 창과 겹치지 않게 줄은 이름(링크) 누름을 받지 않는다. 학생 상세 옆 창(dialog) 안의 이름은 sheetClick 이 가로채지 않아 학생 화면으로 바로 간다
