@@ -62,7 +62,7 @@ function ready(app: App, hd: TemplateResult): TemplateResult | null {
 export function incidentsMain(app: App): TemplateResult {
   const ed = can(app, "class", "editor");
   const f = N.inc;
-  const sel = (label: string, cur: string, opts: [string, string][], on: (v: string) => void) => html`<select class="sel" style="flex:none;width:auto" aria-label=${label}
+  const sel = (label: string, cur: string, opts: [string, string][], on: (v: string) => void) => html`<select class="sel" style="flex:none;width:calc(var(--sp-7) * 3 + var(--sp-2))" aria-label=${label}
     @change=${(e: Event) => { on((e.target as HTMLSelectElement).value); app.redraw(); }}>${opts.map(([v, l]) => html`<option value=${v} ?selected=${v === cur}>${l}</option>`)}</select>`;
   const body = cf(html`${sel("상태", f.st, [["all", "모든 상태"], ["open", "확인 전"]], (v) => { f.st = v as typeof f.st; })}
     ${sel("중요도", f.lv, [["all", "모든 중요도"], ["urgent", "긴급만"]], (v) => { f.lv = v as typeof f.lv; })}
@@ -93,7 +93,7 @@ export function incidentsMain(app: App): TemplateResult {
   const open = d.incidents.filter((i) => !i.checked_at).length, urgent = d.incidents.filter((i) => !i.checked_at && i.level === "urgent").length;
   return html`${hd}<div class="content">
     <div class="kpis"><div class="kpi"><div class="k">확인 전</div><div class="v">${open}건</div></div><div class="kpi"><div class="k">확인 전 긴급</div><div class="v">${urgent}건</div></div></div>
-    ${rows.length ? table(rows, cols, IST, { redraw: () => app.redraw(), narrow: ["date", "body"], wide: true })
+    ${rows.length ? html`<div class="card">${table(rows, cols, IST, { redraw: () => app.redraw(), narrow: ["date", "body"], wide: true })}</div>` // 표는 둥근 흰 카드 안(실전특강 표 한 꼴)
       : html`<div class="card"><div class="empty">${d.incidents.length ? "조건에 맞는 기록이 없습니다." : `특이사항이 없습니다.${ed ? " ‘+ 보고 쓰기’로 남깁니다." : ""}`}</div></div>`}
   </div>`;
 }
@@ -138,7 +138,7 @@ function editIncident(app: App, i: Inc | null): void {
 export function requestsMain(app: App): TemplateResult {
   const ed = can(app, "class", "editor");
   const f = N.req;
-  const body = cf(html`<select class="sel" style="flex:none;width:auto" aria-label="상태" @change=${(e: Event) => { f.st = (e.target as HTMLSelectElement).value as typeof f.st; app.redraw(); }}>
+  const body = cf(html`<select class="sel" style="flex:none;width:calc(var(--sp-7) * 3 + var(--sp-2))" aria-label="상태" @change=${(e: Event) => { f.st = (e.target as HTMLSelectElement).value as typeof f.st; app.redraw(); }}>
     ${([["all", "모든 상태"], ["todo", "처리 전(접수 · 검토 중)"], ["open", STATUS_KO.open], ["review", STATUS_KO.review], ["done", STATUS_KO.done]] as [string, string][])
       .map(([v, l]) => html`<option value=${v} ?selected=${v === f.st}>${l}</option>`)}</select>`);
   const summary = f.st === "all" ? "모든 상태" : f.st === "todo" ? "처리 전" : STATUS_KO[f.st];
@@ -161,7 +161,7 @@ export function requestsMain(app: App): TemplateResult {
   const todo = d.requests.filter((q) => q.status !== "done").length;
   return html`${hd}<div class="content">
     <div class="kpis"><div class="kpi"><div class="k">처리 전</div><div class="v">${todo}건</div></div><div class="kpi"><div class="k">처리 완료</div><div class="v">${d.requests.length - todo}건</div></div></div>
-    ${rows.length ? table(rows, cols, RST, { redraw: () => app.redraw(), narrow: ["title", "st"], wide: true })
+    ${rows.length ? html`<div class="card">${table(rows, cols, RST, { redraw: () => app.redraw(), narrow: ["title", "st"], wide: true })}</div>`
       : html`<div class="card"><div class="empty">${d.requests.length ? "조건에 맞는 요청이 없습니다." : `요청·건의가 없습니다.${ed ? " ‘+ 요청 쓰기’로 남깁니다." : ""}`}</div></div>`}
   </div>`;
 }

@@ -124,8 +124,8 @@ export function planMain(app: App, cat: Cat): TemplateResult {
         ${cols.map((c, ci) => cell(w, r, ci, c))}${ed ? html`<td class="c"><button class="btn sm" aria-label=${`${w.label} 고치기`} @click=${() => editWeek(app, cat, w)}>고치기</button></td>` : nothing}</tr>`)}`,
     });
   return html`${head({ cond, title: "진도·계획",
-    save: saveView(app, "plan"),
+    save: saveView(app, "plan", ed),
     primary: ed ? html`<button class="btn pri" @click=${() => editWeek(app, cat, null)}>+ 주차 추가</button>` : undefined,
     actions: classLogButton(app, "plan", () => loadTerm(app, S.termId)) })}
-  <div class="content">${grid}<div class="note" style="margin-top:8px">${ed ? "칸을 옮기면 저장됩니다." : "보기 전용입니다."}</div></div>`;
+  <div class="content">${grid}</div>`;
 }

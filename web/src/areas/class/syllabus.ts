@@ -89,7 +89,7 @@ export function syllabusMain(app: App): TemplateResult {
     ${sel("상태", YF.st, [["all", "모든 상태"], ["wip", "작성 중만"]], (v) => { YF.st = v as typeof YF.st; })}
     <span class="note" style="margin-left:auto">${Y.data ? `작성 완료 ${Y.data.subjects.filter(done).length} / ${Y.data.subjects.length}과목` : ""}</span>`);
   const hd = head({ cond: classCond(app, { summary: [YF.cat || "모든 분야", YF.st === "wip" ? "작성 중만" : ""].filter(Boolean).join(" · "), lead: viewTabs(app, "plan", "syllabus"), body }),
-    title: "진도·계획", save: saveView(app, "plan") });
+    title: "진도·계획", save: saveView(app, "plan", !!Y.data?.subjects.some((s) => s.can)) });
   const wait = ready(app, hd);
   if (wait) return wait;
   const d = Y.data!;
@@ -106,7 +106,6 @@ export function syllabusMain(app: App): TemplateResult {
     <div class="note" style="margin-top:var(--sp-2)">${s.updated_at ? `저장 ${String(s.updated_at).slice(0, 10)} · ${s.updated_name || "-"}` : "아직 쓰지 않음"}</div>
   </section>`;
   return html`${hd}<div class="content">
-    <p class="note" style="margin:0 0 var(--sp-3)">칸을 옮기면 저장됩니다.</p>
     ${shown.length ? html`<div style=${`display:grid;grid-template-columns:repeat(auto-fit,minmax(max(min(420px,100%),calc((100% - ${colsOf(shown.length) - 1} * var(--sp-4)) / ${colsOf(shown.length)})),1fr));gap:var(--sp-4)`}>${shown.map(card)}</div>`
       : html`<div class="card"><div class="empty">${d.subjects.length ? "조건에 맞는 과목이 없습니다." : "과목이 없습니다. 실전특강 설정 › 과정·반에서 먼저 넣으세요."}</div></div>`}
   </div>`;
@@ -126,7 +125,7 @@ export function letterMain(app: App): TemplateResult {
       <option value="letter" ?selected=${L.view === "letter"}>안내장 내용 보기</option><option value="sends" ?selected=${L.view === "sends"}>안내장 발송 기록</option></select>
     ${L.view === "sends" && Y.data && S.roster ? html`<span class="note" style="margin-left:auto">${`보낸 학생 ${S.roster.filter((r) => r.status !== "left" && (!L.cls || r.class_id === L.cls) && Y.data!.sends.some((x) => x.student_id === r.student_id && x.sent_on)).length} / ${S.roster.filter((r) => r.status !== "left" && (!L.cls || r.class_id === L.cls)).length}명`}</span>` : nothing}`);
   const hd = head({ cond: classCond(app, { summary: `${L.cls ? className(L.cls) : "통합"} · ${L.view === "letter" ? "안내장 내용 보기" : "안내장 발송 기록"}`, lead: viewTabs(app, "plan", "letter"), body }),
-    title: "진도·계획", save: saveView(app, "plan") });
+    title: "진도·계획", save: saveView(app, "plan", L.view === "sends" && can(app, "class", "editor")) });
   const wait = ready(app, hd);
   if (wait) return wait;
   return html`${hd}<div class="content">${L.view === "letter" ? letterPaper(app) : sendsTable(app, { kind: "letter", k: 0, cls: L.cls, sends: Y.data!.sends })}</div>`;
@@ -180,7 +179,7 @@ export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; 
   });
   const sent = rows.filter((r) => sendOf(r.student_id)?.sent_on).length;
   void sent;
-  return html`<p class="note" style="margin:0 0 var(--sp-3)">칸을 옮기면 저장됩니다.</p>    ${rows.length ? html`<div class="tbox"><table class="t wide"><thead><tr><th>학생</th><th>반</th><th>보낸 날</th><th>보낸 사람</th><th style="text-align:left">메모</th></tr></thead><tbody>
+  return html`${rows.length ? html`<div class="card"><div class="tbox"><table class="t wide"><thead><tr><th>학생</th><th>반</th><th>보낸 날</th><th>보낸 사람</th><th style="text-align:left">메모</th></tr></thead><tbody>
       ${rows.map((r) => {
         const s = sendOf(r.student_id), on = s?.sent_on ?? "", note = s?.note ?? "";
         const kd = `send:${S.termId}:${o.kind}:${o.k}:${r.student_id}:sent_on`, kn = `send:${S.termId}:${o.kind}:${o.k}:${r.student_id}:note`;
@@ -190,10 +189,10 @@ export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; 
           <td>${s?.sent_by || "-"}</td>
           <td data-wrap class=${sendingCell(kn) ? "l saving" : "l"}><input class="sel" style="width:100%;max-width:none;min-width:200px" maxlength="200" aria-label=${`${r.name} 메모`} ?readonly=${!ed} .value=${live(D.value(kn, heldRaw(kn) ?? note))}
             @input=${D.input(kn)} @blur=${D.blur(kn, note)} @change=${(e: Event) => save(r.student_id, r.name, "note", (e.target as HTMLInputElement).value, note)}></td></tr>`;
-      })}</tbody></table></div>` : html`<div class="card"><div class="empty">학생이 없습니다.</div></div>`}`;
+      })}</tbody></table></div></div>` : html`<div class="card"><div class="empty">학생이 없습니다.</div></div>`}`;
 }
 
-/** 실전특강 설정 › 과정·반 아래 카드: 학부모 안내장의 손글 셋(운영 개요 · 학생 관리 원칙 · 안내 사항). 과정마다, 처음 값 비움. 칸을 옮기면 저장 */
+/** 실전특강 설정 › 과정·반 아래 카드: 학부모 안내장의 손글 셋(운영 개요 · 학생 관리 원칙 · 안내 사항). 과정마다, 처음 값 비움. 칸을 옮기면 저장(알림은 머리 오른쪽 저장 표시) */
 export function letterTextsCard(app: App): TemplateResult {
   if (!S.termId) return html``;
   if (Y.term !== S.termId && Y.loading !== S.termId) { Y.data = null; void load(app); }
@@ -203,6 +202,6 @@ export function letterTextsCard(app: App): TemplateResult {
       ${(Object.keys(PART_KO) as Part[]).map((p) => textCell({ key: `letter:${S.courseId}:${p}`, label: PART_KO[p], saved: d.texts[p].body, max: 3000, edit: d.admin,
         save: (v, before) => saveCell(app, { key: `letter:${S.courseId}:${p}`, label: `안내장 ${PART_KO[p]}`, before, value: v,
           call: (from) => api("letterTextSave", { course_id: S.courseId, part: p, value: v, from }), set: (x) => { d.texts[p].body = x; } }) }))}
-    </div><p class="note">칸을 옮기면 저장됩니다. 비워 두면 안내장에 ‘(아직 넣지 않음)’으로 나갑니다.</p>`}
+    </div><p class="note">비워 두면 안내장에 ‘(아직 넣지 않음)’으로 나갑니다.</p>`}
   </div></div>`;
 }

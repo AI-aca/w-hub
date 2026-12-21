@@ -147,10 +147,11 @@ export function clearSaveState(screen: string): void {
 }
 
 /** 화면 머리 오른쪽 저장 표시(공용 부품 하나). 서버가 답한 뒤에만 '저장됨'. 보관 중인 칸이 있으면 어느 화면에서나 '저장 안 됨'(눌러서 다시 보내기) */
-export function saveView(app: App, screen: string): ReturnType<typeof saveState> {
+/** auto = 쓰면 바로 저장되는 화면에서 고칠 수 있는 분: 쉬는 동안 머리 오른쪽에 '쓰면 바로 저장'(본문 위·아래 '칸을 옮기면 저장됩니다' 글 대신 — 총괄 12-21) */
+export function saveView(app: App, screen: string, auto = false): ReturnType<typeof saveState> {
   const here = UI.on === screen;
   const st = UI.pend && here ? "saving" : Q.size || (UI.failed && here) ? "failed" : UI.saved && here ? "saved" : "";
-  return saveState(st, { detail: st === "saving" ? "" : UI.saved, retry: Q.size ? () => void retryNow(app) : undefined });
+  return saveState(st, { detail: st === "saving" ? "" : UI.saved, retry: Q.size ? () => void retryNow(app) : undefined, auto });
 }
 
 // ---- ① [바뀐 내역] ----

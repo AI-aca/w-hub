@@ -6,7 +6,7 @@ import { api } from "../../shared/core/api";
 import { go, href, parseRoute, replaceHash } from "../../shared/core/route";
 import { ask, errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
-import type { App } from "../../shell/app";
+import { type App, can } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { classes, type Klass, loadMeta, type Meta, metaDirty, S, setMeta, staffName, subjects, terms } from "./state";
 import { classCond, pickTerm } from "./cond";
@@ -225,7 +225,7 @@ export function setupMain(app: App): TemplateResult {
   if (S.courseId && U.course !== S.courseId) void loadUsage(app);
   const course = m.courses.find((c) => c.id === S.courseId);
   return html`${head({ cond: classCond(app), title: "실전특강 설정", tabs: innerTabs(app, "settings"), tab: "setup", chips: course ? html`<span class="chip">${course.name}</span>` : undefined,
-    save: saveView(app, "setup"), actions: classLogButton(app, "setup", () => loadMeta(app)) })}
+    save: saveView(app, "setup", can(app, "class", "editor")), actions: classLogButton(app, "setup", () => loadMeta(app)) })}
   <div class="content">
     <!-- 카드 사이 간격은 가로·세로 모두 --sp-3 하나(총괄 12-21). 과정·학기·과목은 넓으면 한 줄에 셋(학기는 기간 칸이 길어 기본 폭을 더 줌 — 1440 에서 학기 표가 카드 밖으로 48px 넘던 것), 좁으면 하나씩(공용 숫자 카드 묶음 .kpis 는 셋이면 좁은 화면에서 마지막을 두 칸으로 넓혀 이 화면의 한 칸 규칙과 겹침) · 반은 칸이 많아 아래 한 줄 전체 -->
     <div style="display:grid;grid-template-columns:minmax(0,1fr);gap:var(--sp-3)">

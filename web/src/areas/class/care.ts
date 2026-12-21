@@ -190,6 +190,8 @@ function table(app: App, L: Row[], after: () => void): TemplateResult {
   const name = (r: Row) => stuName(r.name, toStudent ? stuHref(app.ws, "class", r.student_id) : null, { sheet: r.student_id });
   const kind = (r: Row) => html`<span class="chip ${r.kind === "alert" ? "warn" : ""}">${KIND[r.kind]}</span>`;
   const gap = (r: Row) => r.score == null || r.avg == null ? "-" : sg(r.score - r.avg);
+  // 까닭 칸 글: 점수가 있는 줄(반 하위)은 "… · 62.0점 · 반 평균 −12.0"까지(점수 · 반 평균 대비 칸을 따로 두지 않음 — 경보 줄은 둘 다 비어 있었음, 총괄 결정 12-21)
+  const whyText = (r: Row) => r.score == null ? r.why : `${r.why} · ${f1(r.score)}점${r.avg == null ? "" : ` · 반 평균 ${gap(r)}`}`;
   const fuKey = (r: Row) => `${r.kind}:${r.student_id}:${r.subject_id ?? ""}:${r.fu.alert_key ?? ""}`;
   const btn = (r: Row) => ed ? html`<button class="btn sm" data-act="fu" data-fu=${fuKey(r)} @click=${() => openFu({ student_id: r.student_id, name: r.name, subject_id: r.subject_id, staff_id: r.staff_id, from: r.fu.from, back: fuKey(r),
     alert_key: r.fu.alert_key ?? null, hint: "내용 (예: 오답 유형 보충 40분, 학부모 전화 상담 15분 등)" }, after)}>기록 남기기</button>` : "-";
@@ -199,13 +201,13 @@ function table(app: App, L: Row[], after: () => void): TemplateResult {
       <div class="cb"><div>${r.date === "-" ? "" : `${r.date} · `}${r.why}</div><div style="margin:var(--sp-2) 0">${r.chip}${r.score == null ? "" : html` <span class="note">점수 ${f1(r.score)} (${gap(r)})</span>`}</div>
         ${logLines(app, r.logs.slice(0, 2), after)}<div style="margin-top:var(--sp-2)">${btn(r)}</div></div></div>`)}</div>`;
   }
-  return html`<div class="card tbox" style="overflow:auto"><table class="t fu" aria-label="관리 대상"><thead><tr><th class="c">학생</th><th>반</th><th>과목</th><th>종류</th><th class="l">까닭</th><th>날짜</th><th class="num">점수</th><th class="num">반 평균 대비</th>
+  return html`<div class="card tbox" style="overflow:auto"><table class="t fu" aria-label="관리 대상"><thead><tr><th class="c">학생</th><th>반</th><th>과목</th><th>종류</th><th class="l">까닭</th><th>날짜</th>
     <th class="c">상태</th><th>최근 기록</th><th class="c">기록 남기기</th></tr></thead>
     <tbody>${L.map((r) => html`<tr data-sid=${r.student_id} data-kind=${r.kind} data-st=${r.st}>
       <td class="c" style="white-space:nowrap"><b>${name(r)}</b></td><td style="white-space:nowrap">${className(r.class_id)}</td>
       <td style="white-space:nowrap">${r.subject_id ? subjName(r.subject_id) : "-"}</td>
-      <td>${kind(r)}</td><td class="l">${r.why}</td><td style="white-space:nowrap">${r.date}</td><td class="num">${r.score == null ? "-" : f1(r.score)}</td><td class="num">${gap(r)}</td><td class="c">${r.chip}</td>
-      <td>${logLines(app, r.logs.slice(0, 2), after)}</td><td class="c">${btn(r)}</td></tr>`)}</tbody></table></div>`;
+      <td>${kind(r)}</td><td class="l">${whyText(r)}</td><td style="white-space:nowrap">${r.date}</td><td class="c">${r.chip}</td>
+      <td>${logLines(app, r.logs.slice(0, 2), after)}</td><td class="c" style="vertical-align:middle">${btn(r)}</td></tr>`)}</tbody></table></div>`; // 단추 칸은 줄 가운데(표 table.fu 는 여러 줄 기록 때문에 위 맞춤)
 }
 
 /** 강사별 · 전체: 강사별 대응 현황 · 과목·반별 경보 수(접힌 칸 둘, 나란히 — 총괄 답 12-20). 강사 이름 = 그 강사로 거름 */
