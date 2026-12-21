@@ -110,7 +110,7 @@ export function baseDialog(app: App): void {
       <p class="note" style="margin:0 0 12px">${first ? "시작하는 날 마감 뒤 인원(그 날 넣은 줄까지 반영한 학생수, 아침 인원이 아님)을 넣습니다. 그 뒤 날의 학생수는 일별 보고에 넣은 줄로 저절로 셉니다. 이 날보다 앞 날에는 학생수가 나오지 않습니다."
         : "출석부 등으로 센 실제 학생수가 다를 때 그 날 마감 뒤 인원(그 날 넣은 줄까지 반영한 학생수, 아침 인원이 아님)을 넣습니다. 그 날부터 새 기준이 되고, 일별 보고에 ‘맞춤’으로 보입니다."}</p>
       <div class="form">
-        <label class="fld full"><span>날짜(그 날 끝)</span><input type="date" max=${s.today} .value=${live(f.day)} @change=${(e: Event) => { f.day = (e.target as HTMLInputElement).value; f.err = ""; void look(redraw); }}></label>
+        <label class="fld full"><span>날짜(그 날 끝)</span><input type="date" aria-label=${`${first ? "시작 기준값" : "학생수 보정"} 날짜(그 날 끝)`} max=${s.today} .value=${live(f.day)} @change=${(e: Event) => { f.day = (e.target as HTMLInputElement).value; f.err = ""; void look(redraw); }}></label>
         ${C3.map(([k, l]) => html`<label class="fld"><span>${l}</span><input inputmode="numeric" aria-label=${`${l} 학생수`} .value=${live(f.n[k])} @input=${(e: Event) => { f.n[k] = (e.target as HTMLInputElement).value; redraw(); }}></label>`)}
         <label class="fld"><span>까닭(고른 것)</span><input maxlength="200" placeholder=${first ? "예: 시작" : "예: 출석부로 다시 셈"} .value=${live(f.memo)} @input=${(e: Event) => { f.memo = (e.target as HTMLInputElement).value; }}></label>
       </div>
