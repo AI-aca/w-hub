@@ -464,6 +464,41 @@ Deno.test({ name: "주차 같이 생김(총괄 결정 12-21): 주차 일괄 생�
   eq((await sql`select count(*)::int as n from class.records where session_id = ${s1.id}`)[0].n, 1, "주간 기록 남음");
 }});
 
+Deno.test({ name: "과학 진도 주차(총괄 결정 12-22): 요일 틀에 과학 과목이 있으면 주차 일괄 생성이 과학 진도 주차도 같은 이름으로 · 있는 것은 그대로 · 과학이 없으면 수학만 · 과학 주차는 회차에 안 붙음", ...opts, fn: async () => {
+  const mk = async (name: string, starts: string) => {
+    ok200(await W("owner", "classSetup", { kind: "term", course_id: I.c, name, starts_on: starts, ends_on: "2028-12-31" }));
+    return ok200(await W("owner", "classMeta")).terms.find((x: J) => x.course_id === I.c && x.name === name).id as number;
+  };
+  const weeks = async (t: number) => ((await sql`select id::int as id, category, no::int as no, label from class.weeks where term_id = ${t} order by category, no`) as unknown as J[]).map((w) => [w.category, w.no, w.label, w.id]);
+  // 수학만인 학기: 지금처럼 수학 주차만
+  const tm = await mk("가상 수학만학기", "2028-01-01");
+  ok200(await W("ne", "slotSave", { term_id: tm, weekday: 6, start_t: "10:00", end_t: "12:00", cells: [{ class_id: I.P, subject_id: I.alg }] }));
+  ok200(await W("ne", "sessionsFromSlots", { term_id: tm, week_label: "1주차", dates: { 6: "2028-01-01" } }));
+  eq((await weeks(tm)).map((w) => w.slice(0, 3)), [["수학", 1, "1주차"]], "과학 과목이 없으면 수학만");
+  // 과학이 든 학기: 있던 과학 '2주차'(번호 9)는 그대로, 1 · 2 · 3주차를 일괄 생성
+  const ts = await mk("가상 과학든학기", "2028-03-01");
+  ok200(await W("ne", "slotSave", { term_id: ts, weekday: 6, start_t: "10:00", end_t: "12:00", cells: [{ class_id: I.P, subject_id: I.alg }, { class_id: I.Q, subject_id: I.phy }] }));
+  ok200(await W("ne", "weekSave", { term_id: ts, category: "과학", no: 9, label: "2주차" }));
+  const old = (await weeks(ts)).find((w) => w[0] === "과학" && w[2] === "2주차")!;
+  for (const [l, d] of [["1주차", "2028-03-04"], ["2주차", "2028-03-11"], ["3주차", "2028-03-18"]]) ok200(await W("ne", "sessionsFromSlots", { term_id: ts, week_label: l, dates: { 6: d } }));
+  // 두 번 눌러도 하나
+  ok200(await W("ne", "sessionsFromSlots", { term_id: ts, week_label: "1주차", dates: { 6: "2028-03-04" } }));
+  const all = await weeks(ts);
+  eq(all.filter((w) => w[0] === "수학").map((w) => w[2]), ["1주차", "2주차", "3주차"]);
+  eq(all.filter((w) => w[0] === "과학").map((w) => w[2]), ["1주차", "2주차", "3주차"], "과학 진도 주차도 같은 이름 셋(두 번 눌러도 하나씩)");
+  eq(all.find((w) => w[0] === "과학" && w[2] === "2주차")![3], old[3], "있던 과학 주차는 id 그대로(새로 만들지 않음)");
+  // 학기 주차(회차 week_id)는 수학 줄
+  const math = new Set(all.filter((w) => w[0] === "수학").map((w) => w[3]));
+  const ses = (await sql`select week_id::int as week_id from class.sessions where term_id = ${ts}`) as unknown as J[];
+  eq(ses.length, 3);
+  ok(ses.every((s) => math.has(s.week_id)), "회차는 수학 주차에 붙음");
+  // 바뀐 내역: 과학 주차 '더함' 줄(새로 생긴 1 · 3주차 둘 + weekSave 하나)
+  eq((await sql`select count(*)::int as n from class.change_log where term_id = ${ts} and target = 'week' and kind = 'add' and after->>'category' = '과학'`)[0].n, 3);
+  // 진도 화면(planGrid 과학)에 그 주차가 바로 보임
+  const g = ok200(await W("ne", "classTerm", { term_id: ts }));
+  eq(g.weeks.filter((w: J) => w.category === "과학").map((w: J) => w.label), ["1주차", "2주차", "3주차"]);
+}});
+
 Deno.test({ name: "주차 번호 = 이름의 숫자 차례(총괄 결정 12-21): 건너 만들어도 이름 차례 · 숫자 없는 이름은 맨 뒤 · 세 길(진도 더하기 둘 · 시간표 저장) 같음 · 번호를 주면 그 번호 · 주간 기록의 '주차에 안 이어진 수업' 수", ...opts, fn: async () => {
   ok200(await W("owner", "classSetup", { kind: "term", course_id: I.c, name: "가상 차례학기", starts_on: "2027-01-01", ends_on: "2027-02-28" }));
   const t = ok200(await W("owner", "classMeta")).terms.find((x: J) => x.course_id === I.c && x.name === "가상 차례학기").id;

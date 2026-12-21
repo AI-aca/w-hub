@@ -17,6 +17,7 @@ import { viewTabs } from "./inner";
 import { dayMarks, editEvent, mockList, planCard } from "./ov_more";
 import { mockDays } from "./tt_more";
 import { courseTextCard } from "./syllabus";
+import { saveView } from "./log";
 
 /** 그 회차 · 그 반 · 그 과목의 주간 기록 주소 */
 const weekHref = (app: App, s: Session, classId: number, subjectId: number | null) =>
@@ -53,7 +54,8 @@ export function overviewMain(app: App): TemplateResult {
         const t = `${subjName(x.subject_id)}${x.staff_id ? ` (${staffName(x.staff_id)})` : ""}`;
         return goIn ? html`<a class="lnk" href=${weekHref(app, s, c.id, x.subject_id)} aria-label=${`${dlabel(s.on_date)} ${c.name} ${subjName(x.subject_id)} 주간 기록`}>${t}</a>` : t; } })),
   ];
-  return html`${head({ cond: classCond(app, { summary: OV.n ? `다음 ${OV.n}회` : "남은 회차 전부", lead: viewTabs(app, "overview", "overview"), body: nSel }), title: "수업 현황" })}
+  return html`${head({ cond: classCond(app, { summary: OV.n ? `다음 ${OV.n}회` : "남은 회차 전부", lead: viewTabs(app, "overview", "overview"), body: nSel }), title: "수업 현황",
+    save: saveView(app, "overview", can(app, "class", "admin")) })}
   <div class="content">
     <div class="kpis">
       <div class="kpi"><div class="k">다음 수업</div><div class="v">${next[0] ? nextDay(next[0].on_date) : "-"}</div><div class="s">${next[0] ? `${next[0].on_date.slice(0, 4)}년 · ${next[0].week_label || "주차 없음"}` : "예정된 수업 없음"}</div></div>
@@ -65,7 +67,7 @@ export function overviewMain(app: App): TemplateResult {
         : html`<div class="empty">예정된 수업이 없습니다.${can(app, "class", "editor") ? " 수업 날짜는 시간표 › [날짜별 회차]에서 넣습니다." : ""}</div>`}
     </div>
     ${planCard(app, mockDays(app))}
-    ${courseTextCard(app, "plan_diff", "작년과 달라지는 점", "특강 기간 · 시간표 · 모의고사 운영 등 — 과정마다 한 칸")}
+    ${courseTextCard(app, "plan_diff", "작년과 달라지는 점", "특강 기간 · 시간표 · 모의고사 운영 등 — 과정마다 한 칸", "overview")}
   </div>`;
 }
 
