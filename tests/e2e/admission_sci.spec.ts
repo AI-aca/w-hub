@@ -321,6 +321,8 @@ test("입학요강·기출(관리): 업로드(학교는 파일 이름에서) →
   await list.getByLabel("학교").selectOption("인천진산과고");
   await expect(list.locator("tbody tr")).toHaveCount(1);
   await list.getByLabel("학교").selectOption("");
+  // 임시(총괄 msg_905d08f020ea — CI 글꼴에서 입학요강 표 칸 폭 재기, 찾으면 지움)
+  console.log("MATW " + JSON.stringify(await page.evaluate(() => { const t = document.querySelector("table.mat-t") as HTMLElement; const box = t.closest(".card") as HTMLElement; const tb = t.parentElement as HTMLElement; return { vw: innerWidth, card: Math.round(box.getBoundingClientRect().width), tbox: tb.clientWidth, table: Math.round(t.getBoundingClientRect().width), font: getComputedStyle(t).fontFamily.slice(0, 60), cls: t.className, th: [...t.querySelectorAll("thead th")].map((h) => [h.textContent?.trim(), Math.round(h.getBoundingClientRect().width), getComputedStyle(h).paddingLeft]), td: [...t.querySelectorAll("tbody tr:first-child td")].map((d) => [Math.round(d.getBoundingClientRect().width), Math.round((d.firstElementChild as HTMLElement | null)?.getBoundingClientRect().width ?? 0)]) }; })));
   await clean(page, "입학요강 목록");
   await shot(page, "05_입학요강_목록");
   await list.getByRole("button", { name: "2026 가상 요강.pdf 고치기" }).click();

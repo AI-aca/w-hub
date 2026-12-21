@@ -31,5 +31,6 @@
 .rec-t td[data-wrap] button.lnk{text-align:left}
 /* 진단 이력 진단일 링크는 한 줄(위 표 '올린 날'과 줄 높이를 같게 — 총괄 msg_5cc91d41c578 4). 좁은 폭에서 표가 넓으면 틀이 가로 밀기로 돌림 */
 .rec-t button.lnk[data-act=diag-summary]{white-space:nowrap}
-/* 입학요강·기출 목록 표(materials.ts): 파일 이름이 아닌 칸은 내용 폭(줄바꿈 없음, 칸 양옆 여백은 틀 값) — 남는 폭은 모두 파일 이름 칸(1360 에서 카드 안) */
+/* 입학요강·기출 목록 표(materials.ts): 파일 이름이 아닌 칸은 내용 폭(줄바꿈 없음, 칸 양옆 여백은 틀 값) — 남는 폭은 모두 파일 이름 칸(1360 에서 카드 안).
+   칸이 9개라 표에 .many 를 단다(공용 표 table.ts 와 같은 규칙 — 1600 아래 칸 양옆 12px, frame.css). 파일 이름 칸(data-wrap) 때문에 틀의 표 맞춤이 여백을 줄여 주지 않아, 24px 그대로면 CI 글꼴에서 카드 밖으로 26px 넘쳤다(총괄 msg_905d08f020ea) */
 .mat-t :is(th,td).fit{width:1px;white-space:nowrap}
