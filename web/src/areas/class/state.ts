@@ -14,8 +14,10 @@ export interface Session { id: number; on_date: string; start_t: string; end_t: 
 export interface Week { id: number; category: "수학" | "과학"; no: number; label: string }
 export interface Curr { week_id: number; subject_id: number; class_id: number; content: string; important: boolean; ver: number; updated_at: string; updated_by: string }
 export interface Meta { courses: Course[]; terms: Term[]; subjects: Subject[]; classes: Klass[]; staff: Staff[] }
-/** 학기 자료. 서버 classTerm 응답에는 업무 일정(events)도 오지만 화면은 원장님 결정(2026-12-10)으로 쓰지 않아 받지 않는다(setTerm 이 고른 칸만 담음) */
-export interface TermData { slots: Slot[]; sessions: Session[]; weeks: Week[]; curriculum: Curr[] }
+/** 달력의 특별 일정(calendar.events — 옛 [업무 일정] 화면은 원장님 결정 2026-12-10 으로 없앴고, 같은 표를 달력의 날 표시로 씀: 총괄 항목 175) */
+export interface Ev { id: number; on_date: string; title: string; status: "todo" | "done"; note: string; important: boolean; ver: number }
+/** 학기 자료(서버 classTerm). events = 달력 특별 일정 */
+export interface TermData { slots: Slot[]; sessions: Session[]; weeks: Week[]; curriculum: Curr[]; events?: Ev[] }
 export interface Enr {
   student_id: string; class_id: number | null; scores: Record<string, number | null>; note: string; status: "active" | "left"; ver: number;
   name: string; name_no: number; center_id: number | null; school_name: string; entry_year: number | null;
@@ -60,7 +62,7 @@ export async function loadTerm(app: App, termId: number): Promise<void> {
   app.redraw();
 }
 export function setTerm(d: TermData): void {
-  S.term = { slots: d.slots, sessions: d.sessions, weeks: d.weeks, curriculum: d.curriculum };
+  S.term = { slots: d.slots, sessions: d.sessions, weeks: d.weeks, curriculum: d.curriculum, events: d.events ?? [] };
   termDirty.n++;
 }
 /** 학기 자료(시간표 회차 · 칸 · 진도 주차)가 바뀐 횟수 — 그 자료로 만든 다른 화면 자료(주간 기록의 주 · 반 · 과목 목록)가 다시 받게 한다.
