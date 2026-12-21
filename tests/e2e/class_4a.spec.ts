@@ -61,7 +61,8 @@ test("준비: 가상 과정·반·강사·학생·시간표를 서버 기능으�
   [S.s1, S.s2] = t.sessions.map((x: J) => x.id);
   // 학기에 아직 잇지 않은 가상 모의고사 하나(설정 › 학기 모의고사에서 화면으로 잇는다 — 실전특강 시험 = 모의고사, 총괄 결정 12-19)
   S.mockA = (await seedTermMock((a, b) => call(request, a, b), { term_id: S.term, school_year: 2092, round: 1, date: "2026-03-07", mathMax: 100, sciMax: 120, rows: [], link: false })).aid;
-  S.wk = (await call(request, "weekSave", { term_id: S.term, category: "수학" })).weeks[0].id;
+  // 진도 주차는 회차 저장이 같은 이름으로 같이 만든다('1주' · '2주' — 총괄 결정 12-21, timetable.ts ensureWeek). 진도 칸 시험은 '1주'(A반) · 마지막 주 '2주'(B반 Enter)
+  S.wk = t.weeks.find((x: J) => x.category === "수학" && x.label === "1주").id;
   for (const [n, k] of [["가상학생가", S.A], ["가상학생나", S.B]]) {
     const s = await call(request, "studentSave", { name: n });
     await call(request, "rosterAdd", { course_id: S.course, student_ids: [s.id] });
@@ -113,7 +114,7 @@ test("시간표: 반 칸은 칸 저장(학기 전체를 다시 받지 않음) ·
 test("진도: 칸 길(field·from) · 충돌 창 그대로 두기 · Enter 로 아래 칸 · [바뀐 내역]에서 되돌리기", async ({ page, request }) => {
   const got = spy(page);
   await owner(page, "math");
-  const cell = page.getByLabel("1주차 A반");
+  const cell = page.getByLabel("1주 A반");
   await cell.fill("진도 하나");
   await cell.blur();
   await expect(savest(page)).toHaveText("저장됨");
@@ -130,10 +131,10 @@ test("진도: 칸 길(field·from) · 충돌 창 그대로 두기 · Enter 로 �
   await expect(cell).toHaveValue("다른 분 진도");
   // Enter: 아래 칸이 없으면(마지막 주차) 칸을 벗어나 저장
   const bRes = page.waitForResponse((r) => (r.request().postDataJSON() as J | null)?.action === "currSave");
-  await page.getByLabel("1주차 B반").fill("B반 진도");
-  await page.getByLabel("1주차 B반").press("Enter");
+  await page.getByLabel("2주 B반").fill("B반 진도");
+  await page.getByLabel("2주 B반").press("Enter");
   await bRes;
-  await expect(page.getByLabel("1주차 B반")).not.toBeFocused();
+  await expect(page.getByLabel("2주 B반")).not.toBeFocused();
   await expect(savest(page)).toHaveText("저장됨");
   // [바뀐 내역]: 가장 최근 기록(다른 분 진도)부터 되돌린다
   await page.getByRole("button", { name: "바뀐 내역" }).click();
@@ -279,12 +280,12 @@ test("담당 강사: 맡지 않은 반의 진도 칸은 서버가 막고(403 not
   await loginAs(page, "t4a1@test.kr", "가상강사일");
   await expect(page.getByRole("navigation", { name: "메뉴" })).toBeVisible();
   await page.goto(`/#/weiz/class/${S.term}/math`);
-  const b = page.getByLabel("1주차 B반");
+  const b = page.getByLabel("2주 B반");
   await b.fill("남의 반 진도");
   await b.blur();
   await expect(page.locator(".toast.bad", { hasText: "담당하신 반·과목의 칸만 고칠 수 있습니다" })).toBeVisible();
   await expect(b).toHaveValue("B반 진도"); // 막힌 값은 남기지 않고 서버 값으로
-  const a = page.getByLabel("1주차 A반");
+  const a = page.getByLabel("1주 A반");
   await a.fill("내 반 진도");
   await a.blur();
   await expect(savest(page)).toHaveText("저장됨");
@@ -309,8 +310,8 @@ test("사진: 바뀐 화면(1440·1280·390) · 바뀐 내역 옆 창 · 충돌 
   await page.locator("dialog.drawer").getByRole("button", { name: "닫기", exact: true }).click();
   await page.setViewportSize({ width: 1440, height: 900 });
   await call(request, "currSave", { week_id: S.wk, subject_id: S.alg, class_id: S.A, field: "content", value: "사진용 다른 값", from: "내 반 진도" });
-  await page.getByLabel("1주차 A반").fill("사진용 내 값");
-  await page.getByLabel("1주차 A반").blur();
+  await page.getByLabel("1주 A반").fill("사진용 내 값");
+  await page.getByLabel("1주 A반").blur();
   await expect(conflictBox(page)).toBeVisible();
   for (const w of [1440, 390]) await snap("conflict_plan", w);
   await conflictBox(page).getByRole("button", { name: "그대로 두기" }).click();
