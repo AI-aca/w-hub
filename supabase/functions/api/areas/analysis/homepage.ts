@@ -25,6 +25,10 @@ export default [
       const k = await paperKey(tx, ws, access!, b);
       const p = await paperOf(tx, ws, k);
       if (!p) fail("저장된 시험이 없습니다. 문항을 저장한 뒤 보내 주세요.", 404, "not_found");
+      // AI 분석을 확정한 뒤 ④ 총평을 쓰는 동안은 보내지 않는다(총평 칸이 비었거나 앞 총평인 채로 나가지 않게 — lib/exam_ai_sum.ts)
+      const [busy] = await tx`select 1 from exam_analysis.ai_runs r join core.jobs j on j.id = r.job_id
+        where r.paper_id = ${p!.id} and r.status = 'confirmed' and j.status in ('queued', 'running') limit 1`;
+      if (busy) fail("AI 가 확정한 문항으로 총평을 쓰고 있습니다. 끝난 뒤 보내 주세요.", 409, "job_running");
       const [c] = await tx`select id::int as id, name, aliases from org.centers where id = ${k.center_id}`;
       const centerCode = resolveCenterCode({ id: c.id as number, name: c.name as string, aliases: c.aliases as string[] | null }, cfg.centerMap);
       const codes = await tx`select kind, name from exam_analysis.codes where workspace_id = ${ws} and subject = ${k.subject} and level = ${k.level} order by sort, id`;

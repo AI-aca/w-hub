@@ -11,7 +11,8 @@ import { PAPER_LIMIT } from "../../lib/paper_calc.ts";
 import { subjectIn } from "../../lib/naesin_scope.ts";
 import { writePaper } from "./papers.ts";
 import { CATEGORIES, codeIssues, EXAM_KEY_KO, EXAM_KEYS, type ExamKey, isExamKey, listFields, PROMPT_AREA, TRANSCRIPT_MAX, EXAM_ADDON } from "../../lib/exam_ai.ts";
-import { AREA, checksOf, codeLists, type Draft, jobOpen, keyBody, needState, runOf } from "../../lib/exam_ai_run.ts";
+import { AREA, checksOf, codeLists, type Draft, jobOpen, keyBody, needState, newJob, runOf } from "../../lib/exam_ai_run.ts";
+import { type Claim, claimStep, startStep } from "../../lib/exam_ai_job.ts";
 import { buildQmap, figuresNow, type Qmap } from "../../lib/exam_ai_fig.ts";
 import { directPage, viewUrl } from "../../lib/exam_ai_store.ts";
 
@@ -90,8 +91,8 @@ export default [
       if (r.status === "confirmed") return { ok: true, again: true, paper_id: r.paper_id };
       needState(r, ["review"], "확정");
       if (r.mode === "hwpx") fail("한글 변환 전용 분석은 확정하지 않습니다. 분석까지 하려면 [분석·총평 이어 하기]를 눌러 주세요.", 409, "bad_state");
-      // [총평 다시]·[분석 다시]가 도는 중이면 확정하지 않는다(확정이 먼저 끝나면 새 결과가 말없이 버려짐 — 검수 Rv286 좋은 5)
-      if (await jobOpen(tx, r)) fail("AI 가 아직 총평이나 분석을 다시 쓰고 있습니다. 끝난 뒤 확정해 주세요.", 409, "job_running");
+      // [분석 다시]가 도는 중이면 확정하지 않는다(확정이 먼저 끝나면 새 결과가 말없이 버려짐 — 검수 Rv286 좋은 5)
+      if (await jobOpen(tx, r)) fail("AI 가 아직 분석을 다시 하고 있습니다. 끝난 뒤 확정해 주세요.", 409, "job_running");
       if (Number(b.draft_ver) !== r.draft_ver) return { ok: true, conflict: true, draft: true, draft_ver: r.draft_ver };
       // 확인 거리(checksOf todo — AI 확인 필요 줄·읽지 않은 쪽·문항 수/분석 대조·과목·원문 고침·시험 정보·총평)를 선생님이 하나씩 확인했다고 보내야 확정(총괄 ㉰).
       //   보낸 확인(acks)에 없는 것이 남으면 저장하지 않고 남은 것을 돌려준다(화면이 확인 칸을 다시 보임)
@@ -112,7 +113,8 @@ export default [
         return { ok: true, conflict: true, exists: !!p, ver: p?.ver ?? 0, at: p?.updated_at ?? null, by: p?.by_name ?? "" };
       }
       if (!p) await subjectIn(tx, k.center_id, k.subject, true);
-      const c = { author: textIn(d.author, PAPER_LIMIT.author, "작성자"), comment: textIn(d.comment, PAPER_LIMIT.comment, "총평"), memo: p?.memo ?? "", questions: qs };
+      // 총평은 비워 저장하고 확정한 문항으로 ④ 총평 작업을 건다(원장님 프롬프트 순서 — lib/exam_ai_sum.ts). 초안 총평이 확정본처럼 저장되지 않게
+      const c = { author: textIn(d.author, PAPER_LIMIT.author, "작성자"), comment: "", memo: p?.memo ?? "", questions: qs };
       if (p) {
         const old = await questionsOf(tx, p.id);
         if (old.length || p.comment || p.author) {
@@ -131,8 +133,10 @@ export default [
       await tx`update exam_analysis.ai_runs set status = 'confirmed', paper_id = ${id}, q_map = ${tx.json(qmap as never)}, confirmed_by = ${me.email}, confirmed_at = now(),
                 updated_at = now() where id = ${r.id}`;
       await log(tx, me.email, "문항 분석 AI 확정", { run_id: r.id, paper_id: id, n: qs.length, force: b.force === true }, ws, AREA);
-      return { ok: true, paper_id: id, ver, n: qs.length };
+      const job = await newJob(tx, ws, me.email, r.id, "exam_analyze", ["summary"]);
+      return { ok: true, paper_id: id, ver, n: qs.length, job_id: job, claim: await claimStep(tx, job) };
     },
+    after: (x) => { const { claim, ...rest } = x as { claim?: Claim | null }; if (claim) void startStep(claim); return Promise.resolve(rest); },
   }),
 
   defineAction({

@@ -8,6 +8,7 @@ import { Fail, fail } from "./util.ts";
 import { encodeBase64 } from "./b64.ts";
 import { type AiBlock, AI_OFF_MSG, aiKey, type AiKey, blockedOf, geminiRaw, JSON_BAD, type Part } from "./admission_ai.ts";
 import { cleanNo } from "./hwpx/tidy.ts";
+import { latexText } from "./exam_ai_text.ts";
 import { cleanUnit, countBy, diffRank, type Entry, PAPER_LIMIT, QF, type Question } from "./paper_calc.ts";
 
 export const PROMPT_AREA = "exam_analysis";
@@ -115,8 +116,8 @@ export async function pdfJson(k: AiKey, pdf: Uint8Array, prompt: string, until: 
   }
   return parsed(r, PDF_CUT); // 끝난 까닭 없이 JSON 이 끊긴 것도 같은 안내(옛 동작)
 }
-/** 글 → JSON(③) */
-export const textJson = async (k: AiKey, prompt: string, until: number) => parsed(await examCall(k, [{ text: prompt }], true, until));
+/** 글(+ 그림 조각) → JSON(③ — 그림이 있는 문항은 그 쪽 그림을 함께, lib/exam_ai_job.ts figParts) */
+export const textJson = async (k: AiKey, prompt: string, until: number, extra: Part[] = []) => parsed(await examCall(k, [{ text: prompt }, ...extra], true, until));
 /** 글 → 글(④ 총평) */
 export const textOnly = (k: AiKey, prompt: string, until: number) => examCall(k, [{ text: prompt }], false, until);
 
@@ -194,14 +195,14 @@ export function analyzeOf(d: unknown, layout: string, inp: AnInput = { ids: [] }
     const q = Object.fromEntries(QF.map((f) => [f, ""])) as Question;
     q.no = no;
     q.form = s(x.question_format ?? x.form, 60);
-    q.content = s(x.content, PAPER_LIMIT.content);
+    q.content = latexText(s(x.content, PAPER_LIMIT.content)); // 수식 기호($…$)는 읽을 수 있는 글로(lib/exam_ai_text.ts — 표·리포트·홈페이지에 글자 그대로 보이지 않게)
     q.unit = s(x.unit, 100);
     q.difficulty = s(x.difficulty, 60);
     if (layout === "english") { q.source = s(x.source, 60); q.qtype = s(x.qtype, 60); q.variant = s(x.variant, 60); }
     questions.push(q);
     const unc = Array.isArray(x.uncertain) ? (x.uncertain as unknown[]).map((u) => s(u, 30)).filter(Boolean).slice(0, 10) : x.uncertain === true ? ["*"] : [];
     const cat = s(x.category, 40);
-    info.push({ id, difficulty_reason: s(x.difficulty_reason, 500), category: cat, note: s(x.note, 500), uncertain: unc });
+    info.push({ id, difficulty_reason: latexText(s(x.difficulty_reason, 500)), category: cat, note: latexText(s(x.note, 500)), uncertain: unc });
     cats.push(CATEGORIES.includes(cat) ? cat : "");
   }
   return { questions, info, cats, checks: checks.slice(0, 100), subject_check: sc, scope_units: scopeUnits, cover_scope_text: s(o.cover_scope_text, 500) };

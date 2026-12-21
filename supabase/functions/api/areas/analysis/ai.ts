@@ -266,11 +266,15 @@ export default [
         await log(tx, me.email, "문항 분석 AI 같은 학교 확인", { run_id: r.id, sheet: String(sc!.text ?? "").slice(0, 40) }, ws, AREA);
       }
       if (b.choice === "recheck" || b.choice === "school_ok") {
+        const before = (r.meta_check as MetaCheck | null)?.fields;
         const c = await judgeRun(tx, ws, r);
+        // 시험지에서 읽었던 칸(쪽마다 다름 포함)을 비워 '확인 못 함'으로 만들면 고른 값으로 넘어간다 — 시험지 정보 우선을 비켜 가지 않게 막는다(검수 Rv304 중간 2)
+        const blank = before ? Object.entries(c.fields).filter(([k, x]) => x.state === "unknown" && before[k as keyof typeof before]?.state !== "unknown").map(([k]) => META_KO[k as keyof typeof META_KO]) : [];
+        if (blank.length) fail(`시험지에서 읽은 ${blank.join("·")}을(를) 비울 수 없습니다. 시험지에 인쇄된 값을 적어 주세요.`, 409, "meta_blank");
         await log(tx, me.email, "문항 분석 AI 시험 정보 다시 판정", { run_id: r.id, mismatch: c.mismatch }, ws, AREA);
         if (c.mismatch) return { run_id: r.id, mismatch: true, meta_check: c, claim: null };
         if (r.mode === "hwpx") return { run_id: r.id, mismatch: false, meta_check: c, claim: null };
-        const id = await newJob(tx, ws, me.email, r.id, "exam_analyze", ["analyze", "summary"]);
+        const id = await newJob(tx, ws, me.email, r.id, "exam_analyze", ["analyze"]);
         return { run_id: r.id, mismatch: false, meta_check: c, job_id: id, claim: await claimStep(tx, id) };
       }
       if (b.choice !== "sheet") fail("시험지 정보로 바꾸기(sheet)나 고친 원문으로 다시 판정(recheck)만 할 수 있습니다(시험지 정보가 우선입니다).");
@@ -289,7 +293,7 @@ export default [
         await log(tx, me.email, "문항 분석 AI 시험 정보 바꿈", { run_id: r.id, from: keyBody(r), school_id: k.school_id }, ws, AREA);
         return { run_id: r.id, claim: null };
       }
-      const id = await newJob(tx, ws, me.email, r.id, "exam_analyze", ["analyze", "summary"]);
+      const id = await newJob(tx, ws, me.email, r.id, "exam_analyze", ["analyze"]);
       await log(tx, me.email, "문항 분석 AI 시험 정보 바꿈", { run_id: r.id, from: keyBody(r), school_id: k.school_id }, ws, AREA);
       return { run_id: r.id, job_id: id, claim: await claimStep(tx, id) };
     },
@@ -297,7 +301,7 @@ export default [
   }),
 
   defineAction({
-    // 다시 하기(입력): what = orient(① 실패한 쪽) · read(② 아직 못 읽은 쪽만) · analyze(③④ 다시, 검수 초안을 새로) · summary(④ 총평만). 작업이 돌고 있으면 409
+    // 다시 하기(입력): what = orient(① 실패한 쪽) · read(② 아직 못 읽은 쪽만) · analyze(③ 다시, 검수 초안을 새로) · summary(④ 총평만 — 확정한 분석). 작업이 돌고 있으면 409
     name: "anaAiRedo", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, me, body: b, access }) => {
       const r = await runOf(tx, ws, access!, b.run_id, true);
@@ -317,10 +321,10 @@ export default [
           await tx`update exam_analysis.ai_runs set mode = 'full', base_paper_ver = ${p?.ver ?? 0}, base_paper_id = ${p?.id ?? 0} where id = ${r.id}`;
         }
         await tx`update exam_analysis.ai_runs set status = 'analyzing', updated_at = now() where id = ${r.id}`;
-        id = await newJob(tx, ws, me.email, r.id, "exam_analyze", ["analyze", "summary"]);
+        id = await newJob(tx, ws, me.email, r.id, "exam_analyze", ["analyze"]);
       } else if (b.what === "summary") {
-        needState(r, ["review"], "총평 다시");
-        if (r.mode === "hwpx") fail("한글 변환 전용 분석에는 총평이 없습니다. [분석·총평 이어 하기]를 눌러 주세요.", 409, "bad_state");
+        // ④ 총평은 확정한 문항으로(원장님 순서 — lib/exam_ai_sum.ts). 확정 뒤 총평이 실패했거나 확정한 표를 고친 뒤 다시 쓸 때
+        if (r.status !== "confirmed" || !r.paper_id) fail("총평은 확정한 문항으로 씁니다. 검수한 뒤 확정하면 총평을 씁니다.", 409, "bad_state");
         id = await newJob(tx, ws, me.email, r.id, "exam_analyze", ["summary"]);
       } else fail("다시 할 단계를 고르세요.");
       await log(tx, me.email, "문항 분석 AI 다시", { run_id: r.id, what: String(b.what) }, ws, AREA);

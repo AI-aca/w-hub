@@ -1,6 +1,6 @@
 // 항목 150 서버 시험: 시험지로 AI 분석 — 0033(표·멱등·RLS) · anaAiReady·anaAiCheck·anaAiStart·anaAiUploaded·anaAiGet·anaAiRotate·anaAiMeta·anaAiRedo·anaAiCancel·anaAiImage
 //   · anaAiDraft·anaAiPageEdit·anaAiConfirm·anaAiPrompts·anaAiPromptSave 를 handler 로 끝까지.
-//   ① 정상 4쪽(① 방향 → ② 읽기 → ③ 분석 → ④ 총평 → 검수 → 확정 = writePaper, 바뀐 내역 kind ai) ② 회전 쪽(보정 그림을 읽음) ③ 미스매칭: 학교·시기·과목 각각 → 시험지 정보로 바꾸기,
+//   ① 정상 4쪽(① 방향 → ② 읽기 → ③ 분석 → 검수 → 확정 = writePaper, 바뀐 내역 kind ai → 확정한 문항으로 ④ 총평 → 총평 칸) ② 회전 쪽(보정 그림을 읽음) ③ 미스매칭: 학교·시기·과목 각각 → 시험지 정보로 바꾸기,
 //   명부에 없는 학교는 멈춤, 인쇄 안 된 칸은 unknown 으로 진행 ④ 중복(저장된 시험 409 duplicate·dup_ok·진행 중 409 run_open) ⑤ 쪽 하나 실패 → 그 쪽만 다시 읽기
 //   ⑥ 확정 충돌(시작 뒤 다른 저장 → conflict·force·직전 저장본) · 목록 밖 값 400 ⑦ 권한(열람·입력·관리, 타 센터 403, 센터 제한 관리는 지시문 못 고침)
 //   ⑧ 확정 뒤 anaPushHomepage 페이로드 = 같은 내용을 anaSave 로 저장했을 때 페이로드(멱등 키 빼고, fake_homepage) ⑨ 동시(race): 저장 동작 11개.
@@ -107,14 +107,17 @@ const W0 = (u: string, action: string, b: J = {}) => call({ action, token: T[u],
 async function W(u: string, action: string, b: J = {}): Promise<R> {
   if (action === "anaAiConfirm" && !("acks" in b) && b.run_id) {
     const g = await W0(u, "anaAiGet", { run_id: b.run_id });
-    return await W0(u, action, { ...b, acks: (g.json.checks?.todo ?? []).map((t: J) => t.key) });
+    return await W(u, action, { ...b, acks: (g.json.checks?.todo ?? []).map((t: J) => t.key) });
   }
   // 원문 고치기(anaAiPageEdit)는 창을 연 때의 고친 시각(base)을 보내야 된다(검수 Rv286 ③) — base 를 따로 주지 않은 시험은 지금 값을 보낸다. 충돌은 exam_ai_more_test.ts 가 본다
   if (action === "anaAiPageEdit" && !("base" in b) && b.run_id) {
     const g = await W0(u, "anaAiGet", { run_id: b.run_id, with_text: true });
     return await W0(u, action, { ...b, base: (g.json.pages ?? []).find((p: J) => p.page_key === b.page_key)?.ea ?? "" });
   }
-  return await W0(u, action, b);
+  const res = await W0(u, action, b);
+  // 확정하면 확정한 문항으로 ④ 총평 작업이 걸린다(원장님 순서 — lib/exam_ai_sum.ts). 따로 보지 않는 시험은 총평이 끝날 때까지 기다린다(총평 중 홈페이지 막음은 ⑧ 이 본다)
+  if (action === "anaAiConfirm" && res.status === 200 && res.json.job_id) await wait(b.run_id, ["confirmed"], u);
+  return res;
 }
 /** 확인 거리 열쇠의 종류(지문·개수를 뺀 앞부분 — 검수 Rv286 ④) */
 const kind = (k: string) => k.split(":")[0];
@@ -182,7 +185,8 @@ Deno.test({ name: "판정 규칙(순수): 학교 이름 줄이기·쪽마다 엇
   const m = mergeMeta([{ page_key: "f1p1", meta: { grade: { value: 2 }, period: { text: "1차 지필" } } }, { page_key: "f1p2", meta: { grade: { text: "3학년" }, subject: { text: "중2 수학" } } }]);
   eq([m.grade.conflict, m.period.value, m.subject.value], [true, "중간", "중2수학"], "1차 지필 → 중간(총괄 결정 7)");
   const c = judgeMeta(m, { school_id: 1, school: "가람중", year: 2026, grade: 2, semester: 1, period: "중간", subject: "수학", center_id: 1 }, [{ id: 1, name: "가람중", center_id: 1 }], ["수학", "과학"]);
-  eq([c.fields.grade.state, c.fields.period.state, c.fields.subject.state, c.fields.school.state, c.mismatch], ["conflict", "match", "match", "unknown", false]);
+  // 학년 2·3 이 같은 수로 갈림 → 어느 값인지 정할 수 없어 멈춤(split — 하나가 고른 값과 같아도, 검수 Rv304 중간 1)
+  eq([c.fields.grade.state, c.fields.grade.reason, c.fields.period.state, c.fields.subject.state, c.fields.school.state, c.mismatch, c.blocked], ["mismatch", "split", "match", "match", "unknown", true, true]);
   // 학년·학기 글자만 있을 때: 학년도 숫자 끝자리(2023 의 3)·'학년도' 를 학년으로 잡지 않는다
   eq([normField("grade", { text: "2023학년도 2학년" }), normField("grade", { text: "2023학년도" }), normField("grade", { text: "3 학년 1학기" }), normField("grade", { text: "2021학년" })],
     [2, null, 3, null]);
@@ -234,11 +238,10 @@ Deno.test({ name: "① 정상 4쪽: 방향 → 읽기 → 시험 정보 일치 �
   eq(g.run.status, "review", JSON.stringify(g.run));
   eq(g.pages.map((p: J) => [p.page_key, p.status, p.rotate_cw]), [["f1p1", "read", 0], ["f1p2", "read", 0], ["f1p3", "read", 0], ["f1p4", "read", 0]]);
   eq(Object.values(g.run.meta_check.fields).map((f) => (f as J).state), ["match", "match", "match", "match", "match", "match"]);
-  eq(AI.calls.map((c) => c.kind).sort(), ["ANALYZE", "ORIENT", "ORIENT", "ORIENT", "ORIENT", "READ", "READ", "READ", "READ", "SUMMARY"]);
+  eq(AI.calls.map((c) => c.kind).sort(), ["ANALYZE", "ORIENT", "ORIENT", "ORIENT", "ORIENT", "READ", "READ", "READ", "READ"], "④ 총평은 확정 뒤");
   ok(AI.calls.find((c) => c.kind === "ANALYZE")!.text.includes("[중2] 확률 (22개정)"), "③ 에 이 학년·개정 단원 목록");
-  ok(AI.calls.find((c) => c.kind === "SUMMARY")!.text.includes('"total":3'), "④ 에 앱이 센 통계");
   eq(g.run.draft.questions.map((q: J) => [q.no, q.form, q.unit, q.difficulty]), QS.map((q) => [q.number, q.question_format, q.unit, q.difficulty]));
-  eq([g.run.draft.comment, g.ai.info[2].uncertain, g.ai.info[2].category], ["가상 총평: 고르게 출제되었습니다.", ["difficulty"], "융합"]);
+  eq([g.run.draft.comment, g.ai.info[2].uncertain, g.ai.info[2].category], ["", ["difficulty"], "융합"], "검수 초안에 총평 없음");
   // 쪽 그림 보기(10분)·원문 고치기·원문 포함 보기
   const im = ok200(await W("vw", "anaAiImage", { run_id: id, page_key: "f1p1", which: "image" }));
   ok(im.url.includes("/object/sign/exam-papers/weiz/") && store.signs.at(-1)!.seconds === 600);
@@ -246,14 +249,25 @@ Deno.test({ name: "① 정상 4쪽: 방향 → 읽기 → 시험 정보 일치 �
   eq(ok200(await W("vw", "anaAiGet", { run_id: id, with_text: true })).pages[1].transcript_edit.note, "사람이 고침");
   // 검수 고침(작성자) → 확정
   const qs = g.run.draft.questions;
-  const d1 = ok200(await W("ed", "anaAiDraft", { run_id: id, draft_ver: g.run.draft_ver, questions: qs, comment: g.run.draft.comment, author: "가상T" }));
+  const d1 = ok200(await W("ed", "anaAiDraft", { run_id: id, draft_ver: g.run.draft_ver, questions: qs, comment: "초안에 적은 총평(쓰지 않음)", author: "가상T" }));
   eq(ok200(await W("ed", "anaAiDraft", { run_id: id, draft_ver: g.run.draft_ver, questions: [], comment: "", author: "" })).conflict, true, "옛 초안 번호면 쓰지 않음");
   const cf = ok200(await W("ed", "anaAiConfirm", { run_id: id, draft_ver: d1.draft_ver }));
   eq([cf.n, cf.ver], [3, 1]);
+  // ④ 총평: 확정한 문항(저장된 표)으로 앱이 센 통계 → 총평 칸(초안 총평은 쓰지 않음) · 바뀐 내역에 '총평(AI)' 한 줄
+  eq(AI.calls.filter((c) => c.kind === "SUMMARY").length, 1);
+  ok(AI.calls.find((c) => c.kind === "SUMMARY")!.text.includes('"total":3'), "④ 에 앱이 센 통계");
   const pg = ok200(await W("vw", "anaGet", k));
   eq([pg.paper.author, pg.paper.comment, pg.questions.map((q: J) => q.no)], ["가상T", "가상 총평: 고르게 출제되었습니다.", ["1", "2", "서답형 1"]]);
-  const [lg] = await sql`select kind, label, field from exam_analysis.paper_log where paper_id = ${cf.paper_id} order by id desc limit 1`;
-  eq([lg.kind, lg.label, lg.field], ["ai", "AI 분석 확정", "*"]);
+  const lgs = await sql`select kind, label, field from exam_analysis.paper_log where paper_id = ${cf.paper_id} order by id desc limit 2`;
+  eq(lgs.map((x) => [x.kind, x.label, x.field]), [["edit", "총평(AI)", "comment"], ["ai", "AI 분석 확정", "*"]]);
+  const sm = ok200(await W("vw", "anaAiGet", { run_id: id }));
+  eq([sm.run.status, sm.job.status, sm.job.message], ["confirmed", "done", "확정한 문항으로 총평을 써서 총평 칸에 넣었습니다."]);
+  // [총평 다시]: 확정한 분석만(검수 중이면 409) · 선생님이 고친 총평은 덮어쓰지 않음
+  ok200(await W("ed", "anaCell", { id: cf.paper_id, field: "comment", value: "선생님이 고친 총평", from: pg.paper.comment }));
+  ok200(await W("ed", "anaAiRedo", { run_id: id, what: "summary" }));
+  const sm2 = await wait(id, ["confirmed"]);
+  eq([sm2.job.status, ok200(await W("vw", "anaGet", k)).paper.comment], ["done", "선생님이 고친 총평"]);
+  ok(String(sm2.job.message).includes("넣지 않았습니다"), sm2.job.message);
   const [au] = await sql`select detail from core.audit_log where action = '문항 분석 AI 확정' order by id desc limit 1`;
   eq([au.detail.run_id, au.detail.paper_id, au.detail.n], [id, cf.paper_id, 3]);
   eq(ok200(await W("ed", "anaAiConfirm", { run_id: id, draft_ver: d1.draft_ver })).again, true, "다시 보내도 같은 결과");
@@ -311,7 +325,7 @@ Deno.test({ name: "③ 미스매칭: 학교·시기·과목 각각 → 시험지
   eq([d2.mismatch, d2.meta_check.fields.school.state, typeof d2.job_id], [false, "match", "string"]);
   const d3 = await wait(d.id, ["review"]);
   eq([d3.run.status, d3.run.school_id, d3.run.meta_choice], ["review", SC.사랑중, ""]);
-  eq(AI.calls.slice(reads).map((x) => x.kind).sort(), ["ANALYZE", "SUMMARY"], "다시 판정은 AI 를 부르지 않고, ③④ 만");
+  eq(AI.calls.slice(reads).map((x) => x.kind).sort(), ["ANALYZE"], "다시 판정은 AI 를 부르지 않고, ③ 만(④ 는 확정 뒤)");
   code(await W("ed", "anaAiMeta", { run_id: d.id, choice: "recheck" }), 409, "bad_state");
   ok200(await W("ed", "anaAiCancel", { run_id: d.id }));
   // 인쇄 안 된 칸(시기 없음)은 멈추지 않고 unknown
@@ -355,9 +369,8 @@ Deno.test({ name: "⑤ 쪽 하나 실패: 나머지는 저장, 멈춤·까닭 �
   const g2 = await wait(id, ["review"]);
   eq([g2.run.status, g2.run.error], ["review", ""]);
   eq(AI.calls.filter((c) => c.kind === "READ").map((c) => c.page), ["f1p3"], "실패한 쪽만");
-  // 총평만 다시
-  ok200(await W("ed", "anaAiRedo", { run_id: id, what: "summary" }));
-  eq((await wait(id, ["review"])).run.draft_ver, g2.run.draft_ver + 1);
+  // 총평만 다시는 확정한 분석만(④ 는 확정한 문항으로)
+  code(await W("ed", "anaAiRedo", { run_id: id, what: "summary" }), 409, "bad_state");
   ok200(await W("ed", "anaAiCancel", { run_id: id }));
 }});
 
@@ -413,13 +426,21 @@ Deno.test({ name: "⑧ 홈페이지 호환: AI 확정 뒤 anaPushHomepage 페이
   const k = key("나래중", { semester: 2 });
   const { id, g } = await toReview(k, four(META({ school: { text: "나래중" }, semester: { value: 2 } })), "ad");
   const d = g.run.draft;
-  // 같은 내용을 수동 저장 → 보내기 → 시험 삭제(직전 저장본에 남음)
-  ok200(await W("ad", "anaSave", { ...k, base: 0, author: d.author, comment: d.comment, memo: "", questions: d.questions }));
+  // 같은 내용을 수동 저장(총평은 확정 뒤 AI 가 쓸 글) → 보내기 → 시험 삭제(직전 저장본에 남음)
+  ok200(await W("ad", "anaSave", { ...k, base: 0, author: d.author, comment: "가상 총평: 고르게 출제되었습니다.", memo: "", questions: d.questions }));
   ok200(await W("ad", "anaPushHomepage", k));
   const viaSave = hp.received.at(-1)!.body as J;
   ok200(await W("ad", "anaDelete", k));
-  // AI 확정(시작 때 저장된 시험 없음 = ver 0 → 지운 뒤라 충돌 없음) → 보내기
-  ok200(await W("ad", "anaAiConfirm", { run_id: id, draft_ver: g.run.draft_ver }));
+  // AI 확정(시작 때 저장된 시험 없음 = ver 0 → 지운 뒤라 충돌 없음). ④ 총평을 쓰는 동안은 보내기 409(총평 없는 확정본이 나가지 않게) → 끝나면 보내기
+  let open = () => {};
+  AI.gate = new Promise<void>((r) => { open = r; });
+  const acks = (ok200(await W("ad", "anaAiGet", { run_id: id })).checks?.todo ?? []).map((t: J) => t.key);
+  ok200(await W0("ad", "anaAiConfirm", { run_id: id, draft_ver: g.run.draft_ver, acks }));
+  const n0 = hp.received.length;
+  code(await W("ad", "anaPushHomepage", k), 409, "job_running");
+  eq(hp.received.length, n0, "보내지 않음");
+  AI.gate = null; open();
+  await wait(id, ["confirmed"], "ad");
   const pushed = ok200(await W("ad", "anaPushHomepage", k));
   eq(pushed.deduplicated, false);
   const viaAi = hp.received.at(-1)!.body as J;
@@ -463,7 +484,7 @@ Deno.test({ name: "⑨ 동시(race): 시작·올림·진행 보기·회전·미�
   // 다시 하기 두 번 동시 → 하나만 작업, 하나는 409
   let open = () => {};
   AI.gate = new Promise<void>((r) => { open = r; }); // 첫 작업이 AI 를 기다리는 동안 둘째가 오게(작업이 먼저 끝나 둘 다 통과하는 흔들림 막기)
-  await race(["anaAiRedo"], { calls: same(2, () => W("ed", "anaAiRedo", { run_id: id, what: "summary" })), statuses: [200, 409] });
+  await race(["anaAiRedo"], { calls: same(2, () => W("ed", "anaAiRedo", { run_id: id, what: "analyze" })), statuses: [200, 409] });
   AI.gate = null;
   open();
   const g2 = await wait(id, ["review"]);
@@ -553,7 +574,7 @@ Deno.test({ name: "⑩ 스캔 PDF 바로 분석: 쪽 그림 없이 PDF 만 → �
   ok(an.includes('"id":"f1p1#1"') && an.includes("가상 PDF 문항 글 3"), "③ 에 PDF 쪽 원문");
   // 같은 내용을 수동 저장 → 홈페이지 보내기 → 지움, 그 뒤 AI 확정 → 보내기: 페이로드가 같아야 함(⑧ 과 같은 방법)
   const d = r.run.draft;
-  ok200(await W("ad", "anaSave", { ...k2, base: 0, author: d.author, comment: d.comment, memo: "", questions: d.questions }));
+  ok200(await W("ad", "anaSave", { ...k2, base: 0, author: d.author, comment: "가상 총평: 고르게 출제되었습니다.", memo: "", questions: d.questions }));
   ok200(await W("ad", "anaPushHomepage", k2));
   const viaSave = hp.received.at(-1)!.body as J;
   ok200(await W("ad", "anaDelete", k2));
@@ -789,7 +810,7 @@ Deno.test({ name: "⑮ 원문이 근거(총괄 ㉮~㉲): 앱 문항 id(이어진
     const c = g.checks;
     eq(c.points, { n: 3, sum: 9, known: 2, missing: ["2"] }, "배점 합계 · 미확인은 100점으로 채우지 않음");
     eq(c.issues, { missing: [], dup: [], extra: [] });
-    eq([c.stale, c.summary_stale, c.items], [false, false, 3]);
+    eq([c.stale, c.items], [false, 3]);
     ok(c.read.some((x: J) => x.number === "2" && x.reason.includes("선지 기호 2개와 항목 3개")), JSON.stringify(c.read));
     ok(c.read.some((x: J) => x.review && x.reason.includes("흐림")) && c.read.some((x: J) => x.review && x.reason.includes("〔판독 확인〕 1곳")), "AI 확인 요청 · 〔판독 확인〕");
     ok(c.read.some((x: J) => x.loose && x.page === "f1p2" && x.number === "공통 7~8"), "적용 문항이 목록에 없는 공통 자료는 선생님이 고르게");
@@ -807,8 +828,7 @@ Deno.test({ name: "⑮ 원문이 근거(총괄 ㉮~㉲): 앱 문항 id(이어진
     const sv = ok200(await W("ed", "anaAiDraft", { run_id: id, draft_ver: g.run.draft_ver, ...d }));
     const g2 = ok200(await W("ed", "anaAiGet", { run_id: id }));
     eq(g2.run.draft.ids, ["f1p1#2", "f1p2#2", ""]);
-    ok(g2.checks.summary_stale, "총평을 쓴 뒤 표를 고침");
-    eq(g2.checks.todo.map((t: J) => kind(t.key)), ["unc", "summary", "review", "loose"]);
+    eq(g2.checks.todo.map((t: J) => kind(t.key)), ["unc", "review", "loose"], "총평은 확정 뒤라 '총평 낡음' 확인 거리는 없음");
     const bad = ok200(await W("ed", "anaAiDraft", { run_id: id, draft_ver: sv.draft_ver, ...d, ids: ["x"] }));
     eq((await sql`select draft->'ids' as ids from exam_analysis.ai_runs where id = ${id}`)[0].ids, null, "줄 수와 다른 ids 는 버림(저장은 됨)");
     ok200(await W("ed", "anaAiDraft", { run_id: id, draft_ver: bad.draft_ver, ...d }));

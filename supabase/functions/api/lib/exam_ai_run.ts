@@ -138,7 +138,7 @@ export async function checksOf(tx: Tx, runId: number) {
   const read = trimRead(all, 60);
   const [a] = await tx`select analysis->'issues' as issues, analysis->>'at' as at, analysis->'seen' as seen, analysis->'info' as info, analysis->>'subject_check' as subject_check,
       analysis->'checks' as an_checks, analysis->'scope_units' as scope_units, analysis->>'cover_scope_text' as cover_scope_text,
-      meta_check->'unknown' as unknown, draft, stats->>'sig' as sig, mode from exam_analysis.ai_runs where id = ${runId}`;
+      meta_check->'unknown' as unknown, draft, mode from exam_analysis.ai_runs where id = ${runId}`;
   // 분석 뒤 원문 고침: 분석이 원문을 읽을 때 적은 쪽마다 고친 때(seen)와 지금 값이 다른 쪽이 있으면(쪽이 생기거나 없어져도). seen 이 없는 옛 분석은 시각 비교
   const seen = a?.seen && typeof a.seen === "object" ? a.seen as Record<string, string> : null;
   const stale = !!a?.at && (seen
@@ -147,11 +147,8 @@ export async function checksOf(tx: Tx, runId: number) {
   const orient = (await tx`select page_key, orient_note from exam_analysis.ai_pages where run_id = ${runId} and rotate_cw is null and status <> 'pending' and image_path !~ '/src/[0-9]+\\.pdf$' order by seq`)
     .map((p) => ({ page: p.page_key as string, note: String(p.orient_note ?? "") }));
   const issues = (a?.issues ?? null) as { missing: string[]; dup: string[]; extra: string[] } | null;
-  const qs = ((a?.draft ?? null) as Draft | null)?.questions ?? [];
-  // 총평을 쓴 뒤 표를 고쳤음(총평 지문이 있을 때만 — 옛 분석은 모름)
-  const summaryStale = !!a?.sig && qs.length > 0 && a.sig !== qsSig(qs);
   const anChecks = (Array.isArray(a?.an_checks) ? a.an_checks : []) as { id: string; number: string; reason: string }[];
-  const base = { read, read_total: all.length, points: pointsSummary(items), issues, stale, summary_stale: summaryStale, items: items.length, orient, an_checks: anChecks.slice(0, 30),
+  const base = { read, read_total: all.length, points: pointsSummary(items), issues, stale, items: items.length, orient, an_checks: anChecks.slice(0, 30),
     scope_units: (Array.isArray(a?.scope_units) ? a.scope_units : []) as string[], cover_scope_text: String(a?.cover_scope_text ?? ""), mode: String(a?.mode ?? "full") };
   return { ...base, todo: todoOf({ ...base, all, anChecks, edits: ps.map((p) => `${p.page_key}${p.ea}`).join("|") }, a ?? {}, await pdfGapsOf(tx, runId)) };
 }
@@ -184,7 +181,7 @@ function linkChecks(pages: { page_key: string; t: unknown }[]): { page: string; 
   return out;
 }
 
-/** 총평이 쓴 문항 표의 지문(번호·형태·단원·난이도·내용): 총평을 쓴 뒤 표를 고쳤는지(총괄 ㉱ — 총평은 확정할 문항 표로) */
+/** 총평이 쓴 문항 표의 지문(번호·형태·단원·난이도·내용) — 총평과 함께 ai_runs.stats.sig 에 남긴다 */
 export function qsSig(qs: Question[]): string {
   const s = JSON.stringify(qs.map((q) => [q.no, q.form, q.unit, q.difficulty, q.content]));
   let h = 5381;
@@ -197,7 +194,7 @@ export function qsSig(qs: Question[]): string {
 export interface Todo { key: string; text: string }
 type ReadCheck = { page: string; number: string; reason: string; review?: boolean; loose?: boolean };
 /** 열쇠 = 종류 + 개수·지문(검수 Rv286 좋은 4): 선생님이 확인한 뒤 개수나 내용이 바뀌면 열쇠가 달라져 다시 확인해야 확정된다 */
-function todoOf(c: { summary_stale: boolean; all: ReadCheck[]; issues: { missing: string[]; dup: string[]; extra: string[] } | null; stale: boolean; items: number; orient: { page: string; note: string }[];
+function todoOf(c: { all: ReadCheck[]; issues: { missing: string[]; dup: string[]; extra: string[] } | null; stale: boolean; items: number; orient: { page: string; note: string }[];
   anChecks: { id: string; number: string; reason: string }[]; edits: string },
   a: Record<string, unknown>, gaps: { file: number; missing: number[]; untrusted: boolean }[]): Todo[] {
   const out: Todo[] = [];
@@ -214,7 +211,6 @@ function todoOf(c: { summary_stale: boolean; all: ReadCheck[]; issues: { missing
   if (a.subject_check === "mismatch") out.push({ key: "subject", text: "AI 가 시험지 과목이 고른 과목과 다르다고 함" });
   if (c.anChecks.length) out.push({ key: `an:${c.anChecks.length}:${fp(c.anChecks)}`, text: `AI 분석 응답 점검 ${c.anChecks.length}건(키·자료형·허용값 — 위 '분석 응답 점검')` });
   if (c.stale) out.push({ key: `stale:${fp(c.edits)}`, text: "분석한 뒤에 원문을 고쳤는데 분석을 다시 하지 않음" });
-  if (c.summary_stale) out.push({ key: `summary:${fp(qsSig(qs))}`, text: "총평을 쓴 뒤에 문항 표를 고쳤는데 총평을 다시 쓰지 않음(그대로 둘 때만 확인)" });
   const unknown = Array.isArray(a.unknown) ? (a.unknown as string[]) : [];
   if (unknown.length) out.push({ key: `meta:${unknown.join(".")}`, text: `시험지에서 확인 못 한 시험 정보(${unknown.map((f) => META_KO[f as MetaField] ?? f).join(", ")}) — 고른 정보가 맞는지` });
   const rv = c.all.filter((x) => x.review);

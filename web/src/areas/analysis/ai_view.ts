@@ -1,24 +1,24 @@
-// 시험지로 AI 분석(항목 150) — 문항 입력 화면 안의 카드: 진행 표시(① 쪽 방향 → ② 글자 읽기 → ③ 문항 분석 → ④ 총평, 실패하면 [다시 하기])
+// 시험지로 AI 분석(항목 150) — 문항 입력 화면 안의 카드: 진행 표시(① 쪽 방향 → ② 글자 읽기 → ③ 문항 분석, 실패하면 [다시 하기])
 //   · 검수(AI 초안을 공용 입력 표와 같은 칸 구성 fieldsOf 로 고치기, 고친 것은 anaAiDraft 로 자동 저장) · 확정(anaAiConfirm = 기존 writePaper).
-//   확정하면 보통 문항 입력 표로 돌아오고, [문항 리포트]·[홈페이지로 보내기]는 지금 그대로 쓴다.
+//   ④ 총평은 원장님 프롬프트 순서대로 확정한 문항으로 쓴다: 확정하면 문항 입력 표로 돌아오고 '총평 쓰는 중' 카드를 보이다가 끝나면 표를 다시 불러 총평 칸을 보인다
+//   (실패하면 [총평 다시]). [문항 리포트]·[홈페이지로 보내기]는 지금 그대로 쓴다(총평을 쓰는 동안 홈페이지 보내기는 서버가 409).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { type CodeKind, FIELD_LABEL, fieldsOf, type QField, type Question, unitOptions } from "../../shared/core/paper_calc";
 import { go } from "../../shared/core/route";
-import { grow } from "../../shared/ui/textbox";
 import { ask, errMsg, toast } from "../../shared/ui/ui";
 import { can, type App } from "../../shell/app";
 import { codesOf, loadList, loadMarks, subjectsOf } from "./state";
 import { openEditor } from "./editor";
-import { act, AIS, type Draft, type GetRes, type Job, resetAi, retryRotate, rotateUp, type Run, tick, upStalled } from "./ai_state";
+import { act, AIS, type Draft, follow, type GetRes, type Job, resetAi, retryRotate, rotateUp, type Run, tick, upStalled } from "./ai_state";
 import type { Deg } from "./ai_image";
 import { openTranscript } from "./ai_text";
 import { META_KO, metaTable, openMeta } from "./ai_meta";
 import { checkNotes, gapNotes, pages, todoLeft, todoList, unitGap } from "./ai_checks";
 import { hxReview } from "./ai_hxview";
 
-const STEPS = ["① 쪽 방향 확인", "② 시험지 글자 읽기", "③ 문항 분석", "④ 총평 쓰기"];
+const STEPS = ["① 쪽 방향 확인", "② 시험지 글자 읽기", "③ 문항 분석", "④ 총평(확정 뒤)"];
 /** 한글 변환 전용(총괄 결정 1): ①② 뒤 ⑤ 검수(원문)에서 한글 파일 */
 const HX_STEPS = ["① 쪽 방향 확인", "② 시험지 글자 읽기", "⑤ 원문 확인·한글 파일"];
 /** 문항 범주(서버 lib/exam_ai.ts CATEGORIES — 확정 때 paper_questions.category) */
@@ -31,12 +31,12 @@ const COL_W: Record<QField, string> = {
 };
 const blankQ = (): Question => ({ no: "", form: "", source: "", qtype: "", unit: "", difficulty: "", variant: "", content: "", note: "" });
 
-/** 지금 몇 번째 단계인지(0~3, 4 = 끝) */
-function stepOf(r: Run, j: Job | null): number {
+/** 지금 몇 번째 단계인지(0~2, 3 = 검수 — ④ 총평은 확정 뒤라 진행 카드에서는 늘 남은 단계) */
+function stepOf(r: Run): number {
   if (["uploading", "orienting", "rotate"].includes(r.status)) return 0;
   if (r.status === "reading" || r.status === "meta") return 1;
-  if (r.status === "analyzing") return j?.kind === "exam_analyze" && j.step >= 1 ? 3 : 2;
-  return 4;
+  if (r.status === "analyzing") return 2;
+  return 3;
 }
 /** 걸린 시간(초): 분석을 만든 때부터 — 단계마다 새로 세지 않는다(둘러보기 Wk150). 지금 시각은 서버 시각(작업이 있으면), 없으면 이 브라우저 시각 */
 const secs = (r: Run, j: Job | null) => { const t0 = Date.parse(r.created_at), now = j?.now ? Date.parse(j.now) : Date.now(); return Number.isFinite(t0) ? Math.max(0, Math.round((now - t0) / 1000)) : 0; };
@@ -50,7 +50,7 @@ const title = (r: Run) => `${r.school} ${r.grade}학년 ${r.semester}학기 ${r.
 
 function progress(app: App, r: Run, j: Job | null, ed: boolean): TemplateResult {
   const rotBad = r.status === "rotate" && !!AIS.rotateErr, upBad = upStalled(r);
-  const at = stepOf(r, j), failed = rotBad || upBad || j?.status === "failed" || (!!r.error && !(j && ["queued", "running"].includes(j.status)));
+  const at = stepOf(r), failed = rotBad || upBad || j?.status === "failed" || (!!r.error && !(j && ["queued", "running"].includes(j.status)));
   const pages = AIS.got?.pages ?? [], read = pages.filter((p) => p.status === "read").length;
   const s = secs(r, j);
   const steps = r.mode === "hwpx" ? HX_STEPS : STEPS;
@@ -134,7 +134,6 @@ function review(app: App, r: Run, ed: boolean): TemplateResult {
     ${noUnit ? html`<p class="ai-warn" role="alert" data-testid="ai-unit-empty">${noUnit}</p>` : nothing}
     ${gapNotes().map((g) => html`<p class="ai-warn" role="alert">${g}</p>`)}
     ${checkNotes(r).map((g) => html`<p class=${g.warn ? "ai-warn" : "note"} role=${g.warn ? "alert" : "status"} data-testid="ai-check">${g.t}</p>`)}
-    ${AIS.got?.checks?.summary_stale && ed ? html`<p class="ai-warn" role="alert">총평을 쓴 뒤에 문항 표를 고쳤습니다. 고친 표로 총평을 다시 쓰려면 <button class="btn sm" ?disabled=${AIS.acting || AIS.confirming} @click=${() => void redo(app, "summary")}>총평 다시</button></p>` : nothing}
     ${(AIS.got?.checks?.orient ?? []).map((o) => html`<p class="note" role="status">${o.page} 쪽: AI 가 방향을 정하지 못했습니다${o.note ? `(${o.note})` : ""}. [쪽 그림 보기]로 확인해 주세요.</p>`)}
     ${AIS.got?.checks?.stale && ed ? html`<p class="ai-warn" role="alert">분석한 뒤에 시험지 원문을 고쳤습니다. 고친 원문으로 다시 분석하려면 <button class="btn sm" ?disabled=${AIS.acting || AIS.confirming} @click=${() => void redo(app, "analyze")}>분석 다시</button></p>` : nothing}
     ${outs ? html`<p class="ai-warn" role="alert">선택 목록에 없는 값 ${outs}칸(빨간 칸) — 목록에서 고른 뒤 확정할 수 있습니다.</p>` : nothing}
@@ -146,16 +145,14 @@ function review(app: App, r: Run, ed: boolean): TemplateResult {
     ${ro ? nothing : html`<div class="an-tools" style="margin-top:8px"><button class="btn" @click=${() => { d.questions.push(blankQ()); d.ids?.push(""); d.cats?.push(""); saveDraft(app); }}>+ 1문항</button></div>`}
     <div class="an-text" style="margin-top:12px">
       <label class="fld"><span>총평 작성자</span><input aria-label="초안 총평 작성자" maxlength="40" ?disabled=${ro} .value=${live(d.author)} @input=${(e: Event) => { d.author = (e.target as HTMLInputElement).value; }} @change=${() => saveDraft(app)}></label>
-      <label class="fld full"><span>문항 분석 총평(AI 초안)</span><textarea ${grow()} aria-label="초안 문항 분석 총평" ?disabled=${ro} .value=${live(d.comment)}
-        @input=${(e: Event) => { d.comment = (e.target as HTMLTextAreaElement).value; }} @change=${() => saveDraft(app)}></textarea></label></div>
+      <p class="note" data-testid="ai-sum-later">문항 분석 총평은 확정한 문항으로 AI 가 씁니다(원장님 지시문 순서). 확정 뒤 문항 입력의 총평 칸에 들어갑니다.</p></div>
     ${ed ? todoList(app) : nothing}
     ${ed ? html`<div class="an-tools" style="margin-top:12px">
       <button class="btn" @click=${() => void pages()}>쪽 그림 보기</button>
       <button class="btn" @click=${() => void openTranscript(app)}>원문 보기·고치기</button>
       <button class="btn" ?disabled=${AIS.acting || AIS.confirming} @click=${() => void redo(app, "analyze")}>분석 다시</button>
-      <button class="btn" ?disabled=${AIS.acting || AIS.confirming} @click=${() => void redo(app, "summary")}>총평 다시</button>
       <button class="btn" ?disabled=${AIS.acting || AIS.confirming} @click=${() => void cancelRun(app)}>분석 취소</button><span class="sp"></span>
-      <button class="btn pri" ?disabled=${AIS.saving || AIS.confirming || AIS.acting || jobBusy || outs > 0 || !d.questions.length || todoLeft() > 0} title=${jobBusy ? "AI 가 아직 총평이나 분석을 다시 쓰고 있습니다. 끝난 뒤 확정할 수 있습니다." : ""}
+      <button class="btn pri" ?disabled=${AIS.saving || AIS.confirming || AIS.acting || jobBusy || outs > 0 || !d.questions.length || todoLeft() > 0} title=${jobBusy ? "AI 가 아직 분석을 다시 하고 있습니다. 끝난 뒤 확정할 수 있습니다." : ""}
         @click=${() => void confirmRun(app)}>${AIS.confirming ? "확정하는 중…" : jobBusy ? "AI 작업 중…" : "확정 저장"}</button></div>` : nothing}
     </div></div>`;
 }
@@ -196,12 +193,14 @@ async function delRow(app: App, d: Draft, i: number): Promise<void> {
 const layoutOfRun = (r: Run): string => subjectsOf(r.center_id).find((s) => s.name === r.subject)?.layout ?? "basic";
 
 async function redo(app: App, w: "analyze" | "summary"): Promise<void> {
-  const msg = w === "analyze" ? "문항 분석과 총평을 AI 로 다시 합니다. 지금 고친 초안은 새 초안으로 바뀝니다. AI 요금이 다시 듭니다." : "총평만 AI 로 다시 씁니다. AI 요금이 조금 듭니다.";
+  const msg = w === "analyze" ? "문항 분석을 AI 로 다시 합니다. 지금 고친 초안은 새 초안으로 바뀝니다. AI 요금이 다시 듭니다."
+    : "확정한 문항으로 총평을 AI 로 다시 씁니다. 총평 칸이 비었거나 AI 가 쓴 그대로일 때만 바꿉니다(직접 고친 총평은 그대로). AI 요금이 조금 듭니다.";
   if (AIS.acting || AIS.confirming) return;
   if (!(await ask(w === "analyze" ? "분석 다시" : "총평 다시", msg, "다시 하기"))) return;
   await saveChain;
   if (AIS.acting || AIS.confirming) return;
-  AIS.draft = null;
+  if (w === "analyze") AIS.draft = null;
+  else AIS.sumWait = AIS.runId;
   await act(app, "anaAiRedo", { what: w }, "다시 시작했습니다.");
 }
 
@@ -243,10 +242,13 @@ async function confirmOnce(app: App, force: boolean): Promise<void> {
       await confirmOnce(app, true);
       return;
     }
+    // 확정한 분석은 ④ 총평 작업이 끝날 때까지 따라 본다(카드 '총평 쓰는 중' → 끝나면 onSummary 가 표를 다시 불러옴)
+    const id = AIS.runId;
     resetAi();
     await openEditor(app);
     void loadList(app, true, false); void loadMarks(app, true);
-    toast(`확정했습니다(문항 ${r.n ?? ""}개).`, "ok", { act: { label: "문항 리포트 보기", run: () => go(app.ws, "naesin", "qreport") } });
+    follow(app, id); AIS.sumWait = id;
+    toast(`확정했습니다(문항 ${r.n ?? ""}개). 확정한 문항으로 총평을 쓰고 있습니다.`, "ok");
   } catch (e) { toast(errMsg(e), "bad"); }
 }
 
@@ -255,10 +257,29 @@ export function aiCard(app: App): TemplateResult {
   const g = AIS.got;
   if (!AIS.runId || !g) return AIS.runId && AIS.err ? html`<div class="card"><div class="empty ai-warn">${AIS.err}</div></div>` : nothing as unknown as TemplateResult;
   const r = g.run, ed = can(app, "analysis", "editor");
-  if (["confirmed", "cancelled"].includes(r.status)) return html``;
+  if (r.status === "confirmed") return sumCard(app, r, g.job, ed);
+  if (r.status === "cancelled") return html``;
   if (r.status === "review") return r.mode === "hwpx" ? hxReview(app, r, ed) : review(app, r, ed);
   if (r.status === "rotate") return html`${progress(app, r, g.job, ed)}${rotateCard(app, ed)}`;
   return html`${progress(app, r, g.job, ed)}${r.status === "meta" && r.meta_check ? html`<div class="card ai-card"><div class="cb">${metaTable(r.meta_check)}</div></div>` : nothing}`;
 }
+/** 확정 뒤 ④ 총평 카드: 쓰는 중 · 실패([총평 다시]). 끝났으면 카드 없음 */
+function sumCard(app: App, r: Run, j: Job | null, ed: boolean): TemplateResult {
+  const busy = !!j && ["queued", "running"].includes(j.status), bad = !busy && j?.status === "failed";
+  if (!busy && !bad) return html``;
+  return html`<div class="card ai-card" role="region" aria-label="AI 총평"><div class="ch"><h3>④ 총평 · ${title(r)}</h3></div><div class="cb">
+    ${busy ? html`<p class="note" role="status">확정한 문항으로 총평을 쓰고 있습니다. 끝나면 총평 칸에 들어갑니다(그동안 홈페이지로 보내기는 기다려 주세요).</p>`
+      : html`<p class="ai-warn" role="alert">총평을 쓰지 못했습니다: ${j?.error || r.error || "알 수 없는 까닭"}</p>`}
+    ${bad && ed ? html`<div class="an-tools"><button class="btn pri" ?disabled=${AIS.acting} @click=${() => void redo(app, "summary")}>총평 다시</button>
+      <button class="btn" @click=${() => { resetAi(); app.redraw(); }}>닫기</button></div>` : nothing}</div></div>`;
+}
+/** ④ 총평 작업이 끝남(ai_state tick): 잘 끝났으면 문항 입력을 다시 불러 총평 칸을 보이고, 실패면 카드에 [총평 다시] */
+function summaryDone(app: App, g: GetRes): void {
+  if (g.job?.status === "failed") { toast("총평을 쓰지 못했습니다. [총평 다시]를 눌러 주세요.", "bad"); return; }
+  resetAi();
+  void openEditor(app).then(() => app.redraw());
+  toast(g.job?.message || "총평을 썼습니다.", "ok", { act: { label: "문항 리포트 보기", run: () => go(app.ws, "naesin", "qreport") } });
+}
 AIS.onMeta = openMeta;
+AIS.onSummary = summaryDone;
 export const refreshAi = (app: App) => tick(app);

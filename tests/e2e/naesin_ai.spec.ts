@@ -1,7 +1,7 @@
 // 항목 150 화면 시험: 내신 기출 › 문항 입력 [시험지로 AI 분석] 끝까지(가짜 AI tests/local/fake_ai.ts · 가짜 저장소 · 홈페이지 보내기는 응답 흉내).
 //   고르기·확인("맞습니까?") → 중복 경고(이미 등록된 시험입니다 → 그래도 새로 분석) → 올리기(열 수 없는 PDF 안내, PNG 두 장, 한 장 손으로 돌림)
 //   → 진행 카드(① 쪽 방향: 가짜 AI 가 둘째 쪽 90° → 브라우저가 돌린 그림을 올림 → ② 글자 읽기) → 미스매칭 경고(시험지의 학교가 다름 → 시험지 정보로 바꾸기)
-//   → ③④ → 검수(목록 밖 난이도 경고 → 고르기, 총평 고치기, 초안 자동 저장) → 확정(writePaper) → 문항 입력 표 · [한글 파일로 내려받기](.hwpx)
+//   → ③ → 검수(목록 밖 난이도 경고 → 고르기, 초안 자동 저장) → 확정(writePaper) → ④ 확정한 문항으로 총평 → 문항 입력 표 · [한글 파일로 내려받기](.hwpx)
 //   → 문항 리포트 · [홈페이지로 보내기](보내는 열쇠 확인). 내신 설정의 AI 지시문 카드(새 버전 저장). 1440·390 캡처와 가로 넘침 0.
 //   자료는 모두 가상(가상 학교 가상가중·가상나중, 가상 시험지 그림 1×1). 실제 AI·저장소·홈페이지는 부르지 않는다.
 import { execFileSync } from "node:child_process";
@@ -157,7 +157,9 @@ test("고르기·확인 → 중복 경고 → 올리기 → 진행(회전 보정
   await expect(rv.getByTestId("ai-unit-empty")).toContainText("단원 목록이 비어 있어 AI 가 단원을 고르지 못합니다");
   // 앱 점검: 원문 문항(쪽마다 1번 — 앞 쪽에서 이어진 1번으로 합침)과 분석 결과 번호가 맞지 않음을 빨간 줄로
   await expect(rv.getByRole("alert").filter({ hasText: "시험지 원문에 없는 문항 번호" })).toContainText("2, 서답형 1");
-  await expect(rv.getByLabel("초안 문항 분석 총평")).toHaveValue("가상 총평: 개념과 계산이 고르게 출제되었습니다.");
+  // ④ 총평은 확정한 문항으로(원장님 지시문 순서) — 검수에는 총평 칸이 없고 안내만
+  await expect(rv.getByLabel("초안 문항 분석 총평")).toHaveCount(0);
+  await expect(rv.getByTestId("ai-sum-later")).toContainText("확정 뒤 문항 입력의 총평 칸에 들어갑니다");
   // 검수 중에는 아래 문항 입력 표를 접고 한 줄만
   await expect(page.getByRole("table", { name: "문항 입력 표" })).toHaveCount(0);
   await expect(page.locator(".an-folded")).toHaveText("확정하면 여기로 들어갑니다.");
@@ -171,16 +173,11 @@ test("고르기·확인 → 중복 경고 → 올리기 → 진행(회전 보정
   await grid.getByLabel("3번째 줄 난이도").selectOption("상");
   await saved;
   await expect(rv.getByRole("alert").filter({ hasText: "선택 목록에 없는 값" })).toHaveCount(0);
-  const saved2 = page.waitForResponse((r) => r.url() === API && r.request().postDataJSON()?.action === "anaAiDraft");
-  await rv.getByLabel("초안 문항 분석 총평").fill("가상 총평(검수함): 개념과 계산이 고르게 출제되었습니다.");
-  await rv.getByLabel("초안 총평 작성자").click();
-  await saved2;
   // 한글 파일 그림 준비: 1번 문항 원문에 그림 자리(확정 때 저장된 1번 줄과 내용 지문으로 이어짐)
-  // 확정 전 확인: 남은 것을 하나씩 눌러야 [확정 저장]이 켜짐(AI 확인 필요 줄 · 원문과 맞지 않는 번호 · 총평 뒤 표 고침 등)
+  // 확정 전 확인: 남은 것을 하나씩 눌러야 [확정 저장]이 켜짐(AI 확인 필요 줄 · 원문과 맞지 않는 번호 등)
   await expect(rv.getByRole("button", { name: "확정 저장" })).toBeDisabled();
   const todo = rv.getByTestId("ai-todo");
   await expect(todo).toContainText("서답형 1: AI 가 확인 필요라고 함");
-  await expect(todo).toContainText("총평을 쓴 뒤에 문항 표를 고쳤는데");
   await expect(todo).toContainText("AI 의 확인 요청·앱이 번호로 이은 곳 1건");
   await shot(page, "ai_05c_확정전확인_1440");
   // 원문 보기·고치기: 쪽 그림 옆에 그 쪽 원문(② 전사)
@@ -199,7 +196,9 @@ test("고르기·확인 → 중복 경고 → 올리기 → 진행(회전 보정
   await expect(rv).toHaveCount(0);
   const table = page.getByRole("table", { name: "문항 입력 표" });
   await expect(table.getByLabel("3번째 줄 문항 내용")).toHaveValue("가상 확률 서술");
-  await expect(page.getByLabel("문항 분석 총평")).toHaveValue("가상 총평(검수함): 개념과 계산이 고르게 출제되었습니다.");
+  // 확정한 문항으로 쓴 총평이 끝나면 표를 다시 불러 총평 칸에(그동안 '④ 총평' 카드)
+  await expect(page.getByLabel("문항 분석 총평")).toHaveValue("가상 총평: 개념과 계산이 고르게 출제되었습니다.", { timeout: 60_000 });
+  await expect(page.getByRole("region", { name: "AI 총평" })).toHaveCount(0);
   await shot(page, "ai_06_확정뒤_입력표_1440");
   // 한글 파일: 1번 문항은 원문(② 전사) 본문 + 원문의 그림 자리 → 첫 쪽 그림(PNG 쪽)에서 잘라 BinData 에 PNG 로 들어감.
   //   2번·서답형 1 은 원문(이 시험의 가짜 원문은 쪽마다 1번뿐)과 잇지 못해 저장된 문항 내용으로 — 내려받기 전에 창으로 알리고 [그래도 내려받기]를 눌러야 내려받는다(독립 점검 Rvk98 좋은 7)
@@ -339,17 +338,19 @@ test("회전 보정 실패 → 멈춤·다시 하기 → 시험지 정보 고치
   const key = { school_id: S.ga, school_year: year, subject: "수학", grade: 2, semester: 1, period: "중간" };
   const runId = (await call(request, S.owner, "anaAiCheck", key)).open_run.id as number;
   const got = await call(request, S.owner, "anaAiGet", { run_id: runId });
-  await call(request, S.owner, "anaAiDraft", { run_id: runId, draft_ver: got.run.draft_ver, ...got.run.draft, comment: "가상 총평(다른 분이 고침)" });
+  await call(request, S.owner, "anaAiDraft", { run_id: runId, draft_ver: got.run.draft_ver, ...got.run.draft, author: "가상 다른 분" });
   await rv.getByRole("button", { name: "확정 저장" }).click();
   await expect(page.locator("#toasts").getByText("다른 분이 먼저 고친 초안을 불러왔습니다. 확인한 뒤 다시 [확정 저장]을 눌러 주세요.")).toBeVisible();
   await expect(page.getByRole("heading", { name: "다른 분이 먼저 저장했습니다" })).toHaveCount(0);
-  await expect(rv.getByLabel("초안 문항 분석 총평")).toHaveValue("가상 총평(다른 분이 고침)");
+  await expect(rv.getByLabel("초안 총평 작성자")).toHaveValue("가상 다른 분");
   await rv.getByRole("button", { name: "확정 저장" }).click();
   // 성공 알림은 앞의 실패 알림 셋에 밀려 '외 n건'으로 숨을 수 있어 화면 상태로 본다
   await expect(rv).toHaveCount(0);
   await expect(page.locator("#toasts .toast").filter({ hasText: "확정했습니다(문항 3개)." })).toHaveCount(1);
   const sheet = await call(request, S.owner, "anaSheet", key);
-  expect(sheet.paper.comment).toBe("가상 총평(다른 분이 고침)");
+  expect(sheet.paper.author).toBe("가상 다른 분");
+  // 총평은 확정한 문항으로 AI 가 씀(확정 뒤)
+  await expect.poll(async () => (await call(request, S.owner, "anaSheet", key)).paper.comment, { timeout: 30_000 }).toBe("가상 총평: 개념과 계산이 고르게 출제되었습니다.");
   expect((sheet.questions as J[]).length).toBe(3);
 });
 

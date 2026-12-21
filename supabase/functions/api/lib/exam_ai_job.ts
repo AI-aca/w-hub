@@ -4,7 +4,7 @@
 //     - 잡기는 작업 줄을 잠그고 판단하므로 창 두 개가 같이 불러도 한 단계는 한 번만 돈다. 결과 저장도 잡을 때 받은 표(run)가 같을 때만 한다.
 //     - 한 단계가 STEP_LIMIT_MIN 동안 소식이 없으면 끊긴 것으로 보고 그 단계를 한 번 더. 또 끊기면 쉬운 말로 실패(화면 [다시 하기] = anaAiRedo).
 //   작업 셋은 사람을 기다리는 곳마다 끝난다: exam_orient(끝 → 돌릴 쪽이 있으면 'rotate' 에서 브라우저가 보정 그림을 올림, 없으면 바로 exam_read)
-//     · exam_read(쪽 4장씩 단계, 끝 → 시험 정보 대조: 다르면 'meta' 에서 멈춤, 같으면 exam_analyze) · exam_analyze(analyze → summary, 끝 → 'review').
+//     · exam_read(쪽 4장씩 단계, 끝 → 시험 정보 대조: 다르면 'meta' 에서 멈춤, 같으면 exam_analyze) · exam_analyze(analyze, 끝 → 'review' · 확정 뒤 summary 만 — 총평은 확정한 문항으로, lib/exam_ai_sum.ts).
 //   스캔 PDF 바로 분석(쪽 그림 없음): exam_orient 없이 exam_read 의 단계가 PDF 파일마다 하나(readpdf:<파일 순서> — PDF 를 application/pdf 로 AI 에 보내 쪽 배열을 받음).
 //   쪽 하나가 실패해도 다른 쪽은 저장한다. 실패한 쪽이 남으면 그 단계 끝에서 멈추고 [다시 하기]가 실패한 쪽만 다시 한다.
 //   결과 저장은 모두 단계 끝의 짧은 트랜잭션 하나(save). AI·저장소를 기다리는 동안 DB 연결을 잡지 않는다.
@@ -14,17 +14,21 @@ import { errLog } from "./errlog.ts";
 import { log } from "./audit.ts";
 import { Fail, fail } from "./util.ts";
 import { stepDeadline } from "./admission_ai.ts";
-import { analyzeKey, analyzeOf, CUT_CODE, CUT_MSG, examStats, imageJson, orientOf, pdfJson, readOf, readPdfOf, stepPrompts, textJson, textOnly, EXAM_ADDON } from "./exam_ai.ts";
+import { analyzeKey, analyzeOf, CUT_CODE, CUT_MSG, imageJson, orientOf, pdfJson, readOf, readPdfOf, stepPrompts, textJson, EXAM_ADDON } from "./exam_ai.ts";
 import { unitNotes } from "./exam_ai_cfg.ts";
-import { curOf } from "./paper_calc.ts";
-import { MAX_PAGES, pageImage, pdfFile } from "./exam_ai_store.ts";
+import { examInfo, runMeta, summaryDone, summaryStep } from "./exam_ai_sum.ts";
+import { directPage, MAX_PAGES, pageImage, pdfFile } from "./exam_ai_store.ts";
+import { encodeBase64 } from "./b64.ts";
+import type { Part } from "./admission_ai.ts";
 import { PDF_PAGE, PDF_PAGES, pdfNumbers, pdfPageCount } from "./exam_ai_pdf.ts";
 import { judgeMeta, mergeMeta, type MetaCheck } from "./exam_ai_meta.ts";
-import { AREA, codeLists, curKey, qsSig, type Draft, type ExamJobKind, layoutOf, newJob, newReadJob, READ_CHUNK, runById, type RunRow } from "./exam_ai_run.ts";
+import { AREA, codeLists, curKey, type Draft, type ExamJobKind, layoutOf, newJob, newReadJob, READ_CHUNK, runById, type RunRow } from "./exam_ai_run.ts";
 import { analysisIssues, analyzeInput, type TItem, transcriptItems } from "./exam_ai_qs.ts";
 
 export const STEP_LIMIT_MIN = 7;
 const PARALLEL = 4;
+/** ③ 한 번에 함께 보내는 그림 쪽 수(쪽 그림 하나 약 0.3~0.5MB) */
+const FIG_PAGES = 8;
 const STEP_KO: Record<string, string> = { orient: "① 쪽 방향 확인 중", read: "② 시험지 글자 읽는 중", readpdf: "② 시험지 글자 읽는 중", analyze: "③ 문항 분석 중", summary: "④ 총평 쓰는 중" };
 const stepName = (s: string) => s.split(":")[0];
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {});
@@ -99,7 +103,7 @@ async function runStep(c: Claim): Promise<void> {
       : name === "read" ? await readStep(ws, runId, ((r0.pages as number[]) ?? []).slice(Number(step.split(":")[1]) * READ_CHUNK, (Number(step.split(":")[1]) + 1) * READ_CHUNK), until)
       : name === "readpdf" ? await readPdfStep(ws, runId, Number(step.split(":")[1]), until)
       : name === "analyze" ? await analyzeStep(ws, runId, until)
-      : await summaryStep(ws, runId, until);
+      : await summaryStep(ws, runId, until, job.created_by);
     const next = plan[c.step + 1], result = { ...r0, run: null, tries: 0 };
     await save(async (tx) => {
       await out.write(tx);
@@ -130,8 +134,6 @@ const pageRows = async (tx: Tx, runId: number, ids: number[] | null): Promise<Pa
   (ids
     ? await tx`select id::int as id, page_key, thumb_path, image_path, fixed_path from exam_analysis.ai_pages where run_id = ${runId} and id = any(${ids}) and status <> 'read' order by seq`
     : await tx`select id::int as id, page_key, thumb_path, image_path, fixed_path from exam_analysis.ai_pages where run_id = ${runId} and status in ('pending', 'failed') order by seq`) as unknown as PageRow[];
-const runMeta = (tx: Tx, runId: number, model: string, vers: Record<string, number>) =>
-  tx`update exam_analysis.ai_runs set model = ${model}, prompt_vers = prompt_vers || ${tx.json(vers as never)}, updated_at = now() where id = ${runId}`;
 
 /** ① 쪽 방향: 아직 확인 못 한 쪽마다 작은 그림 + 지시문 */
 async function orientStep(ws: string, runId: number, until: number): Promise<StepOut> {
@@ -221,10 +223,6 @@ async function readPdfStep(ws: string, runId: number, fileSeq: number, until: nu
   };
 }
 
-/** 시험 정보(학교·학년·학기·과목·교육과정 — 원장님 프롬프트 63줄) 등 ③④ 에 넣는 시험 설명. 교육과정은 학년도·학년으로 정한 개정(단원 목록과 같은 규칙 curOf) */
-const examInfo = (r: RunRow) => ({ school: r.school, level: r.level, school_year: r.school_year, grade: r.grade, semester: r.semester, period: r.period, subject: r.subject,
-  curriculum: curOf(r.school_year, r.grade) === "22개정" ? "2022 개정 교육과정" : "2015 개정 교육과정" });
-
 /** ③ 결과 여럿(문항을 나눠 부른 것) 합치기: 문항은 차례대로 · 과목 확인은 하나라도 mismatch 면 mismatch, 모두 같으면 그 값, 그 밖은 unknown · 출제 단원은 합침 */
 function mergeParts(parts: unknown[]): unknown {
   if (parts.length === 1) return parts[0];
@@ -248,7 +246,8 @@ async function analyzeStep(ws: string, runId: number, until: number): Promise<St
     const r = await runById(tx, ws, runId);
     if (!r) fail("분석을 찾지 못했습니다.");
     const layout = await layoutOf(tx, r!.center_id, r!.subject), lists = await codeLists(tx, ws, r!.subject, r!.level, r!.grade, r!.school_year);
-    const pages = await tx`select page_key, coalesce(transcript_edit, transcript) as t, coalesce(edited_at::text, '') as ea from exam_analysis.ai_pages where run_id = ${runId} and status = 'read' order by seq`;
+    const pages = await tx`select page_key, coalesce(transcript_edit, transcript) as t, coalesce(edited_at::text, '') as ea, coalesce(nullif(fixed_path, ''), image_path) as img
+      from exam_analysis.ai_pages where run_id = ${runId} and status = 'read' order by seq`;
     const notes = await unitNotes(tx, ws, r!.subject, r!.level);
     return { r: r!, layout, lists, pages, notes, p: await stepPrompts(tx, ws, ["common", analyzeKey(layout)]) };
   });
@@ -261,9 +260,23 @@ async function analyzeStep(ws: string, runId: number, until: number): Promise<St
   const head = `${prep.p.text.common}\n\n${prep.p.text[analyzeKey(prep.layout)]}\n\n[입력]\n`;
   const parts: unknown[] = [];
   let calls = 0;
+  // 그림이 있는 문항은 그 그림을 함께 보낸다(원장님 프롬프트 ③ '함께 제공된 그림을 활용' — 총괄 결정): 그림이 있는 쪽의 그림 전체 + 그 쪽 id.
+  //   문항 blocks 의 figure box(0~1000, 쪽 기준)가 그 쪽 그림에서의 자리다. 쪽 그림이 없는 옛 스캔 PDF 분석은 글만. 한 번에 FIG_PAGES 쪽까지
+  const img = new Map(prep.pages.map((x) => [x.page_key as string, String(x.img ?? "")])), got = new Map<string, Promise<Uint8Array>>();
+  const figs = async (its: TItem[]): Promise<Part[]> => {
+    const keys = [...new Set(its.flatMap((q) => [...q.blocks, ...q.shared.flatMap((x) => x.blocks)]).filter((b) => b.type === "figure").map((b) => b.page))]
+      .filter((k) => img.get(k) && !directPage(img.get(k)!)).slice(0, FIG_PAGES);
+    const out: Part[] = [];
+    for (const k of keys) {
+      if (!got.has(k)) got.set(k, pageImage(img.get(k)!));
+      out.push({ text: `[그림 쪽 ${k}] 아래 그림은 쪽 ${k} 전체다. 문항 blocks 의 figure box([위,왼쪽,아래,오른쪽], 0~1000)가 이 쪽에서 그 그림의 자리다.` },
+        { inline_data: { mime_type: "image/jpeg", data: encodeBase64(await got.get(k)!) } });
+    }
+    return out;
+  };
   const run = async (its: TItem[]): Promise<void> => {
     calls++;
-    try { parts.push((await textJson(prep.p.key, head + JSON.stringify({ ...base, ...analyzeInput(its) }), until)).data); } catch (e) {
+    try { parts.push((await textJson(prep.p.key, head + JSON.stringify({ ...base, ...analyzeInput(its) }), until, await figs(its))).data); } catch (e) {
       if (!(e instanceof Fail && e.code === CUT_CODE)) throw calls > 1 && e instanceof Fail ? new Fail(`출력 한도 때문에 문항을 나눠 다시 부르다가 멈췄습니다: ${e.message}`, e.status, e.code) : e;
       if (its.length < 2) fail(`${CUT_MSG} 문항을 하나씩 나눠 불러도 잘렸습니다(${its[0]?.number || its[0]?.id || "?"}번). [분석 다시]를 눌러 주세요.`, 502, CUT_CODE);
       const h = Math.ceil(its.length / 2);
@@ -282,29 +295,7 @@ async function analyzeStep(ws: string, runId: number, until: number): Promise<St
   return {
     write: async (tx) => {
       await tx`update exam_analysis.ai_runs set analysis = ${tx.json(analysis as never)}, draft = ${tx.json(draft as never)},
-                draft_ver = draft_ver + 1, updated_at = now() where id = ${runId} and status in ('analyzing', 'review')`;
-      await runMeta(tx, runId, prep.p.key.model, prep.p.vers);
-    },
-  };
-}
-
-/** ④ 총평: 검수 초안 문항으로 앱이 계산한 통계 + 문항 요약 → 글. 끝나면 검수('review') */
-async function summaryStep(ws: string, runId: number, until: number): Promise<StepOut> {
-  const prep = await db(async (tx) => {
-    const r = await runById(tx, ws, runId);
-    if (!r?.draft?.questions?.length) fail("분석한 문항이 없어 총평을 쓸 수 없습니다. [분석 다시]를 눌러 주세요.");
-    const order = (await codeLists(tx, ws, r!.subject, r!.level, r!.grade, r!.school_year)).difficulty;
-    return { r: r!, order, p: await stepPrompts(tx, ws, ["common", "summary"]) };
-  });
-  const qs = prep.r.draft!.questions, stats = { ...examStats(qs, prep.order), sig: qsSig(qs) };
-  const input = { exam: examInfo(prep.r), stats, questions: qs.map((q) => ({ no: q.no, form: q.form, unit: q.unit, difficulty: q.difficulty, content: q.content })) };
-  const { text } = await textOnly(prep.p.key, `${prep.p.text.common}\n\n${prep.p.text.summary}\n\n[입력]\n${JSON.stringify(input)}`, until);
-  const summary = text.trim().slice(0, 10000);
-  return {
-    write: async (tx) => {
-      await tx`update exam_analysis.ai_runs set summary = ${summary}, stats = ${tx.json(stats as never)},
-                draft = jsonb_set(coalesce(draft, '{}'::jsonb), '{comment}', to_jsonb(${summary}::text)), draft_ver = draft_ver + 1,
-                status = 'review', updated_at = now() where id = ${runId} and status in ('analyzing', 'review')`;
+                draft_ver = draft_ver + 1, status = 'review', updated_at = now() where id = ${runId} and status in ('analyzing', 'review')`;
       await runMeta(tx, runId, prep.p.key.model, prep.p.vers);
     },
   };
@@ -331,6 +322,7 @@ export async function judgeRun(tx: Tx, ws: string, r: RunRow): Promise<MetaCheck
 /** 작업 끝(마지막 단계 저장과 같은 트랜잭션): 다음 상태 정하기·다음 작업 만들기. 돌려줌 = 작업 끝 글 */
 async function finishPhase(tx: Tx, ws: string, kind: ExamJobKind, runId: number, by: string): Promise<string> {
   const r = await runById(tx, ws, runId, true);
+  if (r?.status === "confirmed" && kind === "exam_analyze") return await summaryDone(tx, runId); // ④ 총평(확정 뒤)
   if (!r || ["confirmed", "cancelled"].includes(r.status)) return "분석이 이미 끝나 결과를 버렸습니다.";
   const [{ failed }] = await tx`select count(*) filter (where status = 'failed')::int as failed from exam_analysis.ai_pages where run_id = ${runId}`;
   const stopAt = async (msg: string) => { await tx`update exam_analysis.ai_runs set error = ${msg}, updated_at = now() where id = ${runId}`; return msg; };
@@ -354,7 +346,7 @@ async function finishPhase(tx: Tx, ws: string, kind: ExamJobKind, runId: number,
     const { mismatch } = await judgeRun(tx, ws, r);
     if (mismatch) return "시험지 정보가 고른 값과 다릅니다. 확인해 주세요.";
     if (r.mode === "hwpx") return "시험지 글자를 모두 읽었습니다. 원문을 확인한 뒤 한글 파일로 받으세요."; // 한글 변환 전용: ③④ 없이 검수(원문)
-    await newJob(tx, ws, by, runId, "exam_analyze", ["analyze", "summary"]);
+    await newJob(tx, ws, by, runId, "exam_analyze", ["analyze"]); // ④ 총평은 확정 뒤(lib/exam_ai_sum.ts)
     return "시험지 글자를 모두 읽었습니다.";
   }
   return "분석을 마쳤습니다. 검수한 뒤 확정해 주세요.";

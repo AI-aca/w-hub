@@ -1,6 +1,6 @@
 // 시험지로 AI 분석(항목 150) — 브라우저에서 쪽 그림 만들기. 서버는 그림을 만들거나 돌리지 않는다(lib/exam_ai_store.ts).
 //   JPG·PNG 는 createImageBitmap(imageOrientation from-image)으로 사진의 EXIF 방향을 반영해 읽고, 사람이 고른 90° 돌림을 더해
-//   쪽 그림(긴 변 PAGE_PX 2400px, JPEG 0.9)·작은 그림(긴 변 360px)을 JPEG 로 만든다. PDF 는 브라우저가 쪽마다 pdf.js 로 그려 같은 쪽 그림으로 만든다(ai_pdfpage.ts renderPdf — 총괄 결정 2).
+//   쪽 그림(긴 변 PAGE_PX 2400px, JPEG 0.9)·작은 그림(긴 변 THUMB_PX 768px — ① 쪽 방향 확인에 씀. 360px 에서는 손글씨가 많은 누운·뒤집힌 쪽 방향을 자주 틀림: 실제 AI 시험 360px 23/32 · 768px 30/32)을 JPEG 로 만든다. PDF 는 브라우저가 쪽마다 pdf.js 로 그려 같은 쪽 그림으로 만든다(ai_pdfpage.ts renderPdf — 총괄 결정 2).
 //   해상도(PAGE_PX 2400, 총괄 결정 2 — 작은 글자·아래첨자): A4 긴 변 297mm 를 2400px 로 그리면 약 205dpi.
 //     본문 9pt(약 3.2mm) 글자 높이 ≈ 26px, 아래첨자(본문의 약 60%) ≈ 15px — 읽힌다. 2000px(약 170dpi)이면 아래첨자 ≈ 13px 로 경계.
 //     더 키우면(3000px↑) 올리는 크기·AI 그림 토큰만 늘고 읽기는 거의 나아지지 않는다. 휴대폰 사진도 같은 크기로 맞춘다.
@@ -8,7 +8,7 @@
 //   회전 보정(서버 상태 rotate): 서버가 준 보기 주소의 본 그림을 <img>(crossOrigin)로 읽어 돌린 뒤 같은 모양으로 올린다(fetch 는 api.ts 만).
 
 import { after } from "../../shared/ui/ui";
-export const MAIN_PX = 2000, PAGE_PX = 2400, THUMB_PX = 360;
+export const MAIN_PX = 2000, PAGE_PX = 2400, THUMB_PX = 768;
 export type Deg = 0 | 90 | 180 | 270;
 
 /** 그림 원본(비트맵 또는 img) + 돌림 → JPEG 바이트(긴 변 maxPx 까지 줄임) */

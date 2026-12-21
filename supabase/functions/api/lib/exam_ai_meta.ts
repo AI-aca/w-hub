@@ -1,6 +1,6 @@
 // 시험지 AI 분석(항목 150) — 시험지에 인쇄된 시험 정보(② 원문 읽기의 detected_meta)와 사용자가 고른 열쇠 대조. 판정은 이 서버 규칙이 한다(AI 값은 단서).
 //   쪽마다 읽은 값을 합친다(mergeMeta): 같은 칸이 쪽마다 다르면 '엇갈림'(conflict, 멈추지 않고 검수 화면에 표시) —
-//     다만 읽은 값이 모두 고른 값과 다르면 미스매칭으로 멈춘다(judgeSplit: 가장 많은 쪽의 값 top, 같은 수로 갈리면 reason split 으로 바꾸기 막음).
+//     다만 가장 많은 쪽의 값(top)이 고른 값과 다르면 미스매칭으로 멈춘다(judgeSplit — 시험지 정보 최우선. 같은 수로 갈렸고 다른 값이 있으면 reason split 으로 바꾸기 막음).
 //   칸별 판정(judgeMeta): match(같음) · mismatch(다름 — 하나라도 있으면 ③ 전에 멈추고 경고) · unknown(인쇄 안 됨·판독 불가 — 고른 값으로 진행) · conflict.
 //     학교: 공백 빼고 '중학교→중'·'고등학교→고' 로 줄인 뒤 같은 작업공간의 학교 명부와 비교. 같지 않으면 앞의 시·도 이름(서울·인천광역시 …)을 더 떼고 다시 견준다(총괄 결정 10 — 별칭 표 없음).
 //       그래도 다르면 다른 학교면 그 학교 번호를 후보로, 명부에 없으면 '명부에 없는 학교'. 경고 창에서 선생님이 [같은 학교가 맞음](anaAiMeta school_ok)으로 확인할 수 있다 —
@@ -19,7 +19,7 @@ type Val = string | number;
 /** vals = 쪽마다 읽은 서로 다른 값(쪽 차례) · top = 엇갈릴 때 가장 많은 쪽에서 읽은 값(같은 수면 null) */
 export interface Merged { value: Val | null; texts: string[]; pages: string[]; conflict: boolean; vals?: Val[]; top?: Val | null }
 export type MetaState = "match" | "mismatch" | "unknown" | "conflict";
-/** reason: not_in_roster = 시험지 학교가 명부에 없음 · split = 쪽마다 다르게 읽혔고 고른 값과 같은 것이 없으며 가장 많은 값도 정할 수 없음(둘 다 [시험지 정보로 바꾸기]를 막는다) */
+/** reason: not_in_roster = 시험지 학교가 명부에 없음 · split = 쪽마다 다르게 읽혔고 같은 수로 갈려 어느 값인지 정할 수 없음(둘 다 [시험지 정보로 바꾸기]를 막는다) */
 export interface FieldCheck { state: MetaState; cur: Val; sheet: Val | null; text: string; sheet_id?: number; reason?: "not_in_roster" | "split"; note?: string; ok_by_teacher?: boolean }
 /** school_ok = 선생님이 '같은 학교'라고 확인한 시험지 학교 글자(줄인 값) */
 export interface MetaCheck { fields: Record<MetaField, FieldCheck>; mismatch: boolean; blocked: boolean; unknown: MetaField[]; school_ok?: string }
@@ -115,16 +115,21 @@ function judgeOne(f: MetaField, v: Val, g: Merged, cur: CurKey, curV: Val, roste
   return { ...base, state: v === curV ? "match" : "mismatch", ...(note ? { note } : {}) };
 }
 
-/** 쪽마다 다르게 읽힌 칸: 읽은 값 가운데 고른 값과 같은 것이 있거나 판단할 수 없으면(과목 이름 없음 등) 지금처럼 '쪽마다 다름'(멈추지 않고 검수에서 확인).
- *  모두 고른 값과 다르면 미스매칭으로 멈춘다(시험지 정보 우선 — 실제 기출 시험: 쪽 셋은 같은 학교, 한 쪽은 꼬리말을 잘못 읽어 엇갈렸고 고른 학교는 어느 것과도 달랐는데 경고 없이 지나감).
- *  가장 많은 쪽에서 읽은 값(top)이 있으면 그 값으로 판정하고, 같은 수로 갈리면 어느 값인지 정할 수 없어 [시험지 정보로 바꾸기]를 막는다(reason split — 시험지 정보를 고쳐 다시 비교) */
+/** 쪽마다 다르게 읽힌 칸 — 시험지 정보 최우선(원장님 결정): 가장 많은 쪽에서 읽은 값(top)으로 판정한다.
+ *  top 이 고른 값과 다르면 미스매칭으로 멈춘다(소수 쪽만 고른 값과 같아도 통과가 아님 — 검수 Rv304 중간 1: 기말 셋·중간 하나, 고른 값 중간).
+ *  top 이 고른 값과 같거나 판단할 수 없으면(과목 목록에 없는 이름 등 — 검수 Rv304 낮음 1) '쪽마다 다름'(멈추지 않고 검수에서 확인).
+ *  같은 수로 갈리면(top 없음) 다른 값이 하나라도 있으면 어느 값인지 정할 수 없어 멈추고 [시험지 정보로 바꾸기]를 막는다(reason split — 시험지 정보를 고쳐 다시 비교) */
 function judgeSplit(g: Merged, one: (v: Val) => FieldCheck, base: { cur: Val; sheet: null; text: string }): FieldCheck {
-  const each = (g.vals ?? []).map(one);
-  if (!each.length || each.some((x) => x.state === "match") || !each.some((x) => x.state === "mismatch")) return { ...base, state: "conflict" };
   const note = `쪽마다 다르게 읽음(${base.text})`;
-  const top = g.top === null || g.top === undefined ? null : one(g.top);
-  if (top && top.state === "mismatch") return { ...top, note: `${note} — 고른 값과 같은 것이 없어 가장 많은 쪽의 값으로 봄` };
-  return { ...base, state: "mismatch", reason: "split", note: `${note} — 고른 값과 같은 것이 없고 어느 값인지 정할 수 없음` };
+  if (g.top !== null && g.top !== undefined) {
+    const top = one(g.top);
+    if (top.state === "mismatch") return { ...top, note: `${note} — 가장 많은 쪽의 값으로 봄` };
+    // 선생님이 같은 학교라고 확인한 값이면 그 표시를 남긴다(검수 Rv304 낮음 2)
+    return { ...base, state: "conflict", ...(top.ok_by_teacher ? { ok_by_teacher: true, note: `${note} — 가장 많은 쪽의 값은 선생님이 같은 학교라고 확인함` } : {}) };
+  }
+  const each = (g.vals ?? []).map(one);
+  if (!each.some((x) => x.state === "mismatch")) return { ...base, state: "conflict" };
+  return { ...base, state: "mismatch", reason: "split", note: `${note} — 같은 수로 갈려 어느 값인지 정할 수 없음` };
 }
 
 /** 고른 열쇠와 칸별 대조. roster = 같은 작업공간 학교(지금 운영 센터), subjects = 지금 센터의 과목 이름 */
