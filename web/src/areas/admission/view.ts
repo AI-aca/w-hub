@@ -33,7 +33,7 @@ import { passSave, schoolOf, sciCols } from "./scilist";
 import { infoBar, infoCols, infoMode } from "./infolist";
 import { giftedPassed, KIND_KO, kindKeys, passOpen } from "./sciwords";
 import { admNav, LIST_PAGES, listLabel, PAGES } from "./tabs";
-import { enterSlice, inSlice, SL, sliceSchool, sliceTabs, slicing } from "./kindslice";
+import { enterSlice, inSlice, SL, slicedAway, sliceSchool, sliceTabs, slicing } from "./kindslice";
 import { essayMain } from "./essayedit";
 import { essayDialog, essayViewMain } from "./essayview";
 import { E, preferKind } from "./essaystate";
@@ -124,17 +124,17 @@ let yearWs = ""; // 첫 학년도를 정한 작업공간
 /** 이 목록에 나오는 줄인지(작업공간 A 학생 구분, 0025 · 항목 116 · 생기부 목록에서 숨긴 줄은 생기부 목록에서만 빠짐 0030):
  *  [자소서]·[면접] 목록과 합격·링크·자소서·면접 표 보기 = 입시 관리 학생만(생기부 분석만 학생은 그 일을 하지 않음).
  *  [생기부] 목록 = 입시 등록 학생 모두(생기부는 모두의 것) − 생기부 목록에서 숨긴 줄. 진단 보기(diag)는 생기부 목록에서만 쓰인다(옛 전체 목록 주소도 생기부 목록으로 감) */
-const inWork = (r: Row) => (L.view !== "diag" ? isManage(r) : !r.diag_hidden) && (page0 !== "record" || !L.work || (L.work === "manage") === isManage(r)) // 생기부 목록은 숨긴 줄 빼고(0030 · 71번)
-  && (!slicing() || inSlice(r)); // 작업공간 A 자소서·면접 목록은 그 학교 구분 학생 + 학교 미정 학생(항목 170)
+const inWork = (r: Row, slice = true) => (L.view !== "diag" ? isManage(r) : !r.diag_hidden) && (page0 !== "record" || !L.work || (L.work === "manage") === isManage(r)) // 생기부 목록은 숨긴 줄 빼고(0030 · 71번)
+  && (!slice || !slicing() || inSlice(r)); // 작업공간 A 자소서·면접 목록은 그 학교 구분 학생 + 학교 미정 학생(항목 170). slice=false = 다른 학교 구분까지(빈 목록 안내의 수)
 const cn = (app: App, id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "—";
 /** 끝나지 않은 작업 표시(재검수 낮음 3): 진단 중 / 진단 대기(창이 닫혀 다음 단계에서 쉬는 중 — 학생 화면을 열면 이어짐) */
 const jobChip = (r: Row) => (r.job === "running" ? html`<span class="chip info">진단 중</span>`
   : r.job === "queued" ? html`<span class="chip warn" title="이 학생 화면을 열면 이어집니다">진단 대기</span>` : nothing);
 /** 학년도·센터·끝낸 학생 고르기까지(통계 5칸의 바탕).
  *  학년도를 고르지 않으면 학생마다 한 줄(가장 큰 입시 학년도 줄) — 두 학년도에 등록된 학생을 두 번 세지 않게(진단은 학생 단위, 검수 낮음 2) */
-function base(): Row[] {
+function base(slice = true): Row[] {
   const seen = new Set<string>();
-  return (L.data?.rows ?? []).filter((r) => (!L.year || String(r.school_year) === L.year) && (!L.center || String(r.center_id ?? "") === L.center) && inWork(r))
+  return (L.data?.rows ?? []).filter((r) => (!L.year || String(r.school_year) === L.year) && (!L.center || String(r.center_id ?? "") === L.center) && inWork(r, slice))
     .filter((r) => L.year !== "" || (!seen.has(r.student_id) && !!seen.add(r.student_id)));
 }
 /** 거르기에 쓰는 지원학교: 합격·링크 보기에서는 고른 학교 구분(영재학교|과학고)의 것, 다른 보기는 과학고 것(자소서·예상질문이 과학고 지원학교 기준) */
@@ -392,7 +392,7 @@ function listMain(app: App, only = ""): TemplateResult {
       ${es && EL.err ? loadErr(EL.err, () => { EL.err = ""; void loadEssayList(app, L.withDone); }) : nothing}
       <div class="lst"><div class="card adm-list">
         ${table(shown, cols, L.tbl, { redraw: app.redraw, narrow, onRow: (r) => (iq ? (openSlice(r), admGo(app.ws, r.student_id, "interview", String(r.track_id))) : es ? (preferKind(r.track_id, SL.kind), admGo(app.ws, r.student_id, "essay", String(r.track_id))) : void (location.hash = withQ(admHref(app.ws, r.student_id), qOf()))),
-          empty: all.length ? "조건에 맞는 학생이 없습니다." : `입시 학생이 없습니다. [+ 학생 등록]으로 '${fo ? "외고·국제고" : "영재학교·과학고"}' 입시 학생을 등록하세요.` })}
+          empty: all.length ? "조건에 맞는 학생이 없습니다." : slicedAway(() => base(false).length) || `입시 학생이 없습니다. [+ 학생 등록]으로 '${fo ? "외고·국제고" : "영재학교·과학고"}' 입시 학생을 등록하세요.` })}
       </div></div>
     </div>${listDialog(app, sortRows(shown, cols, L.tbl))}`;
 }

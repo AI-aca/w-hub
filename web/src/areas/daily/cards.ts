@@ -11,7 +11,7 @@ import { downloadUrl, imageName, pngOf } from "../../shared/ui/image_save";
 import { paperSheet } from "../../shared/ui/paper";
 import { openPaperOne } from "../../shared/ui/paper_one";
 import { grow } from "../../shared/ui/textbox";
-import { dt, errMsg, mdw, nw, openDialog, openHelp, savingLeave, toast } from "../../shared/ui/ui";
+import { dt, errMsg, mdw, nw, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { type App, can, wsName } from "../../shell/app";
 import { chainWhy, mko, sideOf, unlockMsg } from "./period";
 import { closePre, convertPre, onceBusy, restoreEntry, restoreExpense } from "./save";
@@ -174,20 +174,6 @@ export function pasteDialog(app: App, first = ""): void {
     ${st.errors.length ? html`<div class="daily-errs" role="alert"><b>넣지 않았습니다. 고칠 곳 ${st.errors.length}개:</b><ul>${st.errors.slice(0, 20).map((x) =>
       html`<li>${x.row}번째 줄${x.field_ko ? ` ${x.field_ko}` : ""}: ${x.error}</li>`)}</ul></div>` : nothing}</div>
     <div class="df"><button class="btn" @click=${close}>취소</button><button class="btn pri" ?disabled=${st.busy || !st.text.trim() || chainBad()} @click=${() => void go(close, redraw)}>넣기</button></div>`, { leave: savingLeave(() => st.busy) });
-}
-
-export function helpDialog(): void {
-  openHelp("일별 보고 사용법", () => html`<div class="db" style="max-width:720px;line-height:1.7">
-    <p style="margin:0 0 8px"><b>하루 한 화면.</b> 위 날짜 칸에서 날을 고르고(◀ ▶ 로 하루씩, ‘오늘’로 오늘), 그날 있었던 일을 ‘그날 줄’에 한 줄씩 넣습니다.</p>
-    <ul style="margin:0 0 8px;padding-left:20px">
-      <li>‘+ 그날 줄’을 누르고 구분 · 유형 · 학생 · 학교 · 학년 · 학급 · 금액 · 기록을 넣습니다. 칸을 고치면 바로 저장됩니다(머리 오른쪽 ‘저장됨’).</li>
-      <li>진단은 유형을 고르지 않고, 금액 칸에 진단비가 미리 들어갑니다(무료면 0). 가등록은 금액이 없습니다. 그 밖은 수강료를 넣습니다.</li>
-      <li>학생 칸에 이름을 치면 전에 적은 같은 이름과 학생 명부 후보가 뜹니다. ‘명부’ 후보를 고르면 명부의 학생과 이어집니다.</li>
-      <li>학생수 표는 넣은 줄대로 저절로 셉니다. 지난 날을 고치면 그 뒤 날의 학생수도 함께 바뀝니다.</li>
-      <li>가등록 학생이 실제로 등록하면 ‘등록 대기’에서 ‘등록으로 바꾸기’를 누릅니다(지금 보는 날짜에 신규 줄이 생김). 오지 않으면 ‘오지 않음’.</li>
-      <li>엑셀에서 여러 줄을 복사해 ‘엑셀에서 붙여넣기’로 한 번에 넣을 수 있습니다.</li>
-      <li>마감된 달은 고칠 수 없습니다. 관리자가 마감을 풀면 고칠 수 있습니다. 누가 무엇을 바꿨는지는 ‘바뀐 내역’에서 봅니다.</li>
-    </ul></div>`);
 }
 
 /** 화면 한 부분을 PNG 로 저장(공용 이미지 저장 부품, 흰 배경). 일별 = 학생수 카드, 주별·월별 = 보고 카드 묶음.
