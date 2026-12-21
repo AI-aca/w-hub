@@ -99,7 +99,7 @@ function mathNote(issues: HwpxIssue[]): string {
   return out.length ? `수식 ${issues.length}개를 한글 수식으로 바꾸지 못해 원래 글($…$)로 남겼습니다: ${list(out)}.` : "";
 }
 
-type Row = { id: number; no: string; content: string; unit: string; qtype: string; difficulty: string };
+type Row = { id: number; no: string; form?: string; content: string; unit: string; qtype: string; difficulty: string };
 
 export async function downloadHwpx(app: App): Promise<void> {
   const rows = E.rows.filter((r) => r.id > 0);
@@ -127,10 +127,10 @@ async function build(rows: Row[], figs: Figs, o: { year: number; name: string; e
     const { buildExamHwpxReport, sourceQuestion } = await import("../../shared/core/hwpx");
     const { name, english } = o;
     const tagOf = (r: Row) => (english ? [r.qtype, r.difficulty ? `난이도 ${r.difficulty}` : ""] : [r.unit.replace(/^\[[^\]]*\]\s*/, "").replace(/\s*\([^)]*\)$/, ""), r.difficulty ? `난이도 ${r.difficulty}` : ""]).filter(Boolean).join(" · ");
-    const plainQ = (r: Row): HwpxQuestion => ({ number: r.no, tag: tagOf(r), blocks: [{ type: "text", text: r.content || "(문항 내용 없음)" }, ...(figs.blocks.get(r.id) ?? [])] });
+    const plainQ = (r: Row): HwpxQuestion => ({ number: r.no, form: r.form, tag: tagOf(r), blocks: [{ type: "text", text: r.content || "(문항 내용 없음)" }, ...(figs.blocks.get(r.id) ?? [])] });
     const srcQ = (r: Row): HwpxQuestion => {
       const d = figs.docs.get(r.id);
-      return d ? sourceQuestion(d, { number: r.no, tag: tagOf(r) }, (f) => figs.cut.get(f) ?? null) : plainQ(r);
+      return d ? { ...sourceQuestion(d, { number: r.no, tag: tagOf(r) }, (f) => figs.cut.get(f) ?? null), form: r.form } : plainQ(r);
     };
     const doc = (qs: HwpxQuestion[]) => ({ title: `${o.year}학년도 ${name}`, brand: centerName() || undefined, columns: 2, show_tags: o.tags, math: !english, questions: qs });
     const label = (r: Row) => r.no || `${rows.indexOf(r) + 1}번째 줄`;
