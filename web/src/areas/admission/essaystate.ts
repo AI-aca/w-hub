@@ -15,7 +15,8 @@ export interface Q { label: string; content: string; limit: number | null; detai
 export interface Conf { id: number; name: string; admissionYear: number | null; includeSpaces: boolean; questions: Q[] }
 export interface ERow { id: number; school_name: string; question_label: string; content: string | null; writer: string; saved_at: string; by_name: string }
 export interface Fb { school_name: string; question_label: string; feedback: string; ver: number; updated_at: string; by_name: string }
-export interface Annot { id: number; school_name: string; question_label: string; quote: string; occurrence: number; color: "red" | "green" | "blue"; memo: string; created_by_role: string; created_at: string }
+export interface Annot { id: number; school_name: string; question_label: string; quote: string; occurrence: number; color: "red" | "green" | "blue"; memo: string; created_by_role: string; created_at: string;
+  /** 고치기·지우기 때 돌려보내는 번호(마지막 고친 때) — 그사이 다른 선생님이 고쳤으면 서버가 409 */ base_at: string }
 export interface AiRes { id: number; kind: "help" | "checklist"; school_name: string; question_label: string; body: string; created_at: string }
 export interface Profile { essay_status: string; essay_teacher_lock: boolean; essay_lock_note: string; essay_locked_at: string | null; student_memo: string }
 export interface EssayResp {
