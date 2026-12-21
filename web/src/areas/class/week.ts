@@ -53,7 +53,9 @@ export function weekMain(app: App, parts: string[]): TemplateResult {
     const old = /^s(\d+)$/.exec(x)?.[1], m = /^(\d+)(?:\.(\d+))?$/.exec(x);
     const w0 = old ? weekOfSession(st, Number(old)) : m ? st.weeks.find((k) => k.id === Number(m[1])) : undefined;
     const w = w0 ?? nowWeek(st.weeks)!;
-    const sid = w0 ? Number(old ?? m?.[2] ?? 0) : 0;
+    let sid = w0 ? Number(old ?? m?.[2] ?? 0) : 0;
+    // 그 주의 첫 회차면 주소에 회차를 붙이지 않는다(옛 주소 input/<회차> · 달력 · 홈 링크가 늘 첫 회차 꼴 그대로 — 회차가 둘 이상인 주의 뒤 회차만 붙음)
+    if (sid && firstSid(w, cls, sub) === sid) sid = 0;
     x = sid ? `${w.id}.${sid}` : String(w.id);
   } else if (view === "item") x = itemsOf(st.modes).some(([k]) => k === x) ? x : "att";
   else x = x === "all" || x === "mine" ? x : st.me_staff && st.cols.some((c) => c.staff_id === st.me_staff) ? "mine" : "all";
@@ -93,6 +95,12 @@ async function backup(app: App): Promise<void> {
     toast(`${name} 을(를) 내려받습니다.`, "ok");
   } catch (e) { toast(errMsg(e), "bad"); }
   app.redraw();
+}
+/** 그 주(날짜 범위) 그 반 · 과목의 첫 수업 회차 id(없으면 0) — 서버 weekSheet 의 첫 칸과 같은 차례(날짜 · 시작 · 번호) */
+function firstSid(w: Wk, cls: number, sub: number): number {
+  const ss = (S.term?.sessions ?? []).filter((s) => s.kind === "class" && w.from && s.on_date >= w.from && s.on_date <= w.to && s.cells.some((c) => c.class_id === cls && c.subject_id === sub))
+    .sort((a, b) => a.on_date.localeCompare(b.on_date) || a.start_t.localeCompare(b.start_t) || a.id - b.id);
+  return ss[0]?.id ?? 0;
 }
 /** 이번 주 보기 주소 끝(주차 id[.회차 id]) → [주차 id, 회차 id(0 = 첫 회차)] */
 const weekSid = (x: string): [number, number] => { const [a, b] = x.split("."); return [Number(a) || 0, Number(b) || 0]; };
