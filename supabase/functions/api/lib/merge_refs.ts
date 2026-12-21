@@ -18,6 +18,13 @@ export const STUDENT_REFS: readonly { t: string; c: string; ko: string; log?: tr
   { t: "admission.diagnoses", c: "student_id", ko: "입시 진단" },
   { t: "admission.mock_interview_slots", c: "student_id", ko: "모의 면접" },
   { t: "daily.entries", c: "student_id", ko: "일일 보고" },
+  { t: "class.class_moves", c: "student_id", ko: "반 이력" },
+  { t: "class.mock_skips", c: "student_id", ko: "모의고사 빼기" },
+  { t: "class.review_scores", c: "student_id", ko: "복습 테스트" },
+  { t: "class.next_places", c: "student_id", ko: "다음 학기 반" },
+  { t: "class.report_plans", c: "student_id", ko: "실행 계획" },
+  { t: "class.sends", c: "student_id", ko: "발송 기록" },
+  { t: "class.incidents", c: "student_id", ko: "특이사항" },
   { t: "class.change_log", c: "student_id", ko: "수업 변경 기록", log: true },
 ];
 
@@ -35,7 +42,14 @@ export async function attached(tx: Tx, sid: string): Promise<string[]> {
       ('admission.record_files', (select count(*) from admission.record_files where student_id = ${sid}::uuid)),
       ('admission.diagnoses', (select count(*) from admission.diagnoses where student_id = ${sid}::uuid)),
       ('admission.mock_interview_slots', (select count(*) from admission.mock_interview_slots where student_id = ${sid}::uuid)),
-      ('daily.entries', (select count(*) from daily.entries where student_id = ${sid}::uuid))
+      ('daily.entries', (select count(*) from daily.entries where student_id = ${sid}::uuid)),
+      ('class.class_moves', (select count(*) from class.class_moves where student_id = ${sid}::uuid)),
+      ('class.mock_skips', (select count(*) from class.mock_skips where student_id = ${sid}::uuid)),
+      ('class.review_scores', (select count(*) from class.review_scores where student_id = ${sid}::uuid)),
+      ('class.next_places', (select count(*) from class.next_places where student_id = ${sid}::uuid)),
+      ('class.report_plans', (select count(*) from class.report_plans where student_id = ${sid}::uuid)),
+      ('class.sends', (select count(*) from class.sends where student_id = ${sid}::uuid)),
+      ('class.incidents', (select count(*) from class.incidents where student_id = ${sid}::uuid))
     ) v(k, n)`;
   const seen = new Set(rows.map((r) => r.k as string));
   const miss = STUDENT_REFS.filter((r) => !r.log && !seen.has(r.t));
