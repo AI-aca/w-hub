@@ -191,7 +191,7 @@ export function scoreScreen(name, p, judge = {}, kind = "") {
   if (p.priOut.length) add("E", `머리 밖 주된 단추 ${p.priOut.length}개`, p.priOut);
   if (far.length) add("E", "주된 단추가 머리 오른쪽에 있지 않음", far.map((x) => `${x.sel} 오른쪽에서 ${x.rightGap}px`));
   // 화면 종류(총괄 12-19): 넣는·목록 = 주된 단추 하나 · 모음 = 없음. 화면 하나하나를 판단 칸에서 면제하지 않는다
-  // 보기 전용 목록(총괄 결정 msg_2f64bae6bc24 ⑤ — 내신 성적 통계): 넣거나 만드는 일이 없는 목록 — 모음과 같이 주된 단추 없음(보조 단추는 둠)
+  // 보기 전용 목록(총괄 결정 msg_fc97057afaa7 1 · msg_2f64bae6bc24 ⑤, 규칙바꾼기록 §17): 사람이 늘 누를 주된 일이 없는 목록(넣거나 만드는 일이 없음) — 주된 단추가 있으면 어긋남, 없으면 맞음(보조 단추는 둠). 다른 화면에 붙이려면 총괄에게 묻는다
   const noPri = kind === "모음" || kind === "보기 전용 목록";
   if (noPri && p.pri.length) { E = 0; add("E", `${kind} 화면에 주된 단추 ${p.pri.length}개(없어야 함)`, p.pri.map((x) => x.sel)); }
   // 설정(총괄 결정 msg_4d54a2e12db3): 칸마다 저장되는 화면 — 주된 단추가 없어도 깎지 않음(있으면 위 자리 규칙 그대로)

@@ -211,7 +211,7 @@ Deno.test({ name: "진단(관리): 근거 뽑기 4번 → 6-2 채점과 같은 �
   // 같은 파일 두 번 진단 막기(PR #53 검수 중간): 진단이 이미 있으면 redo(한 명 화면의 확인 뒤) 없이는 막음 — 작업도 AI 도 안 부름
   const n0 = AI.calls.length, jobs0 = (await sql`select count(*)::int as n from core.jobs`)[0].n;
   const dup = await W(T.ad, "admDiagStart", { record_file_id: f.id });
-  eq([dup.status, dup.json.code, dup.json.error], [409, "already_diagnosed", "이 생기부 파일은 이미 진단했습니다. 같은 파일을 다시 진단하면 AI 요금이 한 번 더 듭니다. 꼭 다시 하려면 학생 화면의 [다시 진단]에서 확인한 뒤 진행해 주세요."]);
+  eq([dup.status, dup.json.code, dup.json.error], [409, "already_diagnosed", "이 생기부 파일은 이미 진단했습니다. 같은 파일을 다시 진단하면 AI 요금이 한 번 더 듭니다. 꼭 다시 하려면 학생 화면의 [다시 진단하기]에서 확인한 뒤 진행해 주세요."]);
   eq([AI.calls.length, (await sql`select count(*)::int as n from core.jobs`)[0].n], [n0, jobs0], "막히면 작업·AI 없음");
   const j2 = await waitJob(T.vw, ok200(await W(T.ad, "admDiagStart", { record_file_id: f.id, redo: true })).job_id);
   eq([j2.status, j2.steps, j2.result.advice, j2.message], ["done", 2, "done", "진단을 마쳤습니다."]);

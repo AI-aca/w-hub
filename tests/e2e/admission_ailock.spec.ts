@@ -114,7 +114,7 @@ for (const c of CASES) {
       await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
       //   학생 화면 단추는 같은 판정(ready.parse)으로 잠기므로 잠긴 회차(키 없음·지시문 없음)는 단추가 꺼져 있음만 보고, 풀린 회차에 창을 연다
       await page.getByLabel("생기부 상태").getByRole("button", { name: "생기부 다시 올리기" }).click();
-      const up = page.getByRole("dialog", { name: "가상잠금갑 생기부 올리기" });
+      const up = page.getByRole("dialog", { name: "가상잠금갑 생기부 다시 올리기" }); // 다시 올리기 창은 제목도 '다시 올리기'(총괄 msg_5cc91d41c578 2)
       const go = up.getByRole("button", { name: "올리고 진단하기" });
       await expect(go).toBeEnabled();
       // 창 맨 위 잠김 까닭 한 줄(학생 화면 카드와 같은 판정 — 입시 둘러보기 117): 잠기면 있고, 풀리면 없음
