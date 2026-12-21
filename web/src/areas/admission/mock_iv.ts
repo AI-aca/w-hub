@@ -12,12 +12,12 @@ import { ask, errMsg, nw, openDialog, savingLeave, toast } from "../../shared/ui
 import { saveState, type SaveSt } from "../../shared/ui/save_state";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
-import { condBar, head } from "../../shell/layout";
+import { head } from "../../shell/layout";
 import { deniedMain } from "../../shell/denied";
 import { label } from "./state";
 import { dayLabel, slotTimes } from "./fowords";
 import { admYears } from "../../shared/ui/admyear";
-import { oneYear, oneYearLead, yearScreen } from "./yearsel";
+import { oneYear, oneYearCond, yearScreen } from "./yearsel";
 
 interface Day { id: number; school_year: number; day_date: string; category: string; start_time: string; end_time: string; slot_minutes: number; breaks: string[]; interviewers: string[]; ver: number; times: string[] }
 interface Slot { id: number; day_id: number; slot_time: string; interviewer: string; student_id: string; round: number; ver: number }
@@ -66,16 +66,15 @@ export function mockMain(app: App): TemplateResult {
   if (M.err && M.errY !== yearOf()) M.err = "";
   yearScreen({ extra: admYears() });
   if ((!M.data || String(M.data.school_year) !== yearOf()) && M.loadingYear !== yearOf() && !M.err) void load(app);
-  const cond = condBar(app, { summary: "", lead: oneYearLead(app) });
+  const cond = oneYearCond(app);
   const hd = head({ title: "모의면접 일정", cond, save: saveState(M.st, { detail: M.msg }),
-    chips: M.data ? html`<span class="chip">날짜 ${M.data.days.length}일</span><span class="chip">배정 ${M.data.slots.length}칸</span>` : undefined,
+    chips: M.data ? html`<span class="chip">날짜 ${M.data.days.length}일</span><span class="chip">배정 ${M.data.slots.length}칸</span><span class="note">칸에 학생을 고르면 바로 저장</span>` : undefined,
     primary: html`<button class="btn pri" ?disabled=${M.busy || !M.data} @click=${() => dayDialog(app, null)}>+ 날짜 추가</button>` });
   if (M.err) return html`${hd}<div class="content"><div class="card"><div class="empty" role="alert">${M.err}
     <div style="margin-top:12px"><button class="btn pri" @click=${() => { M.err = ""; app.redraw(); }}>다시 시도</button></div></div></div></div>`;
   if (!M.data) return html`${hd}<div class="loading">불러오는 중…</div>`;
   const d = M.data;
   return html`${hd}<div class="content">
-    <p class="note" style="margin:0 0 8px">날짜마다 칸(시각 × 면접관)에 학생을 고르면 바로 저장됩니다. 1차·2차는 자동으로 정해집니다(그 학생의 다른 칸에 1차만 있으면 2차). 학생 화면에는 보이지 않습니다.</p>
     ${d.warnings.length ? html`<div class="callout al-in" role="alert" aria-label="확인 필요"><b>확인 필요 ${d.warnings.length}건</b>
       <ul style="margin:6px 0 0;padding-left:18px">${d.warnings.map((w) => html`<li>${w}</li>`)}</ul></div>` : nothing}
     ${schoolsCard(app, d)}
@@ -130,8 +129,6 @@ function dayCard(app: App, d: Resp, x: Day): TemplateResult {
   const slotAt = (t: string, who: string) => d.slots.find((s) => s.day_id === x.id && s.slot_time === t && s.interviewer === who);
   const warn = new Set(d.warn_cells), byId = new Map(d.students.map((s) => [s.id, s]));
   const pick = d.students.filter((s) => !s.hidden && !s.other_center);
-  // 다른 센터 학생이 든 칸이 있는 날짜는 [삭제]를 미리 막고 까닭을 title 로(서버도 막음 — delDay 의 토스트까지 가지 않게)
-  const otherN = d.slots.filter((s) => s.day_id === x.id && byId.get(s.student_id)?.other_center).length;
   const cell = (t: string, who: string) => {
     if (x.breaks.includes(t)) return html`<td><span class="chip">휴식</span></td>`;
     const s = slotAt(t, who), cur = s ? byId.get(s.student_id) : undefined;
@@ -150,8 +147,7 @@ function dayCard(app: App, d: Resp, x: Day): TemplateResult {
   return html`<div class="card" style="margin-bottom:12px" aria-label=${`${dayLabel(x.day_date)} 모의면접`}><div class="ch">
       <h3>${nw(dayLabel(x.day_date))}${x.category ? ` · ${x.category}` : ""}</h3>
       <span class="note">${x.start_time}~${x.end_time} · ${x.slot_minutes}분 칸 · 면접관 ${x.interviewers.length}명</span><div class="sp"></div>
-      <button class="btn sm" ?disabled=${M.busy} @click=${() => dayDialog(app, x)}>날짜 고치기</button>
-      <button class="btn sm bad" ?disabled=${M.busy || otherN > 0} title=${otherN ? `이 날짜에 다른 센터 학생이 든 칸이 ${otherN}개 있어 지울 수 없습니다. ${OTHER_CENTER}` : nothing} @click=${() => delDay(app, d, x)}>삭제</button></div>
+      <button class="btn sm" data-act="mock-day-edit" ?disabled=${M.busy} @click=${() => dayDialog(app, x, d)}>날짜 고치기</button></div>
     <div class="tbox"><table class="t"><thead><tr><th>시각</th>${x.interviewers.map((w) => html`<th>${w}</th>`)}</tr></thead><tbody>
       ${x.times.map((t) => html`<tr><td>${nw(t)}</td>${x.interviewers.map((w) => cell(t, w))}</tr>`)}
     </tbody></table></div></div>`;
@@ -166,8 +162,11 @@ async function delDay(app: App, d: Resp, x: Day): Promise<void> {
   await run(app, () => api("admMockDayDelete", { id: x.id, ver: x.ver }), "삭제했습니다.");
 }
 
-/** 날짜 추가·고치기 창: 날짜·구분·시작·끝·칸 길이·휴식 칸(칸 시각 중 고름)·면접관(쉼표로 나눔) */
-function dayDialog(app: App, x: Day | null): void {
+/** 날짜 추가·고치기 창: 날짜·구분·시작·끝·칸 길이·휴식 칸(칸 시각 중 고름)·면접관(쉼표로 나눔).
+ *  고치기 창에는 [날짜 삭제](날짜 머리에는 단추 하나 — 총괄 msg_d037b7478786 나). 다른 센터 학생이 든 칸이 있으면 미리 막고 까닭을 창 안 글로(서버도 막음) */
+function dayDialog(app: App, x: Day | null, d?: Resp): void {
+  const other = new Set((d?.students ?? []).filter((s) => s.other_center).map((s) => s.id));
+  const otherN = x && d ? d.slots.filter((s) => s.day_id === x.id && other.has(s.student_id)).length : 0;
   const f = { date: x?.day_date ?? "", cat: x?.category ?? "", start: x?.start_time ?? "09:00", end: x?.end_time ?? "12:00", min: String(x?.slot_minutes ?? 30),
     breaks: new Set(x?.breaks ?? []), who: (x?.interviewers ?? ["면접관 1"]).join(", "), err: "", busy: false };
   const times = () => slotTimes({ start_time: f.start, end_time: f.end, slot_minutes: Number(f.min) });
@@ -182,8 +181,9 @@ function dayDialog(app: App, x: Day | null): void {
     <div class="fld"><span>휴식 칸(누르면 휴식)</span><div style="display:flex;flex-wrap:wrap;gap:6px">${times().length ? times().map((t) => html`<label class="chk"><input type="checkbox" .checked=${live(f.breaks.has(t))}
       @change=${(e: Event) => { if ((e.target as HTMLInputElement).checked) f.breaks.add(t); else f.breaks.delete(t); }}>${t}</label>`) : html`<span class="note">시작·끝 사이에 칸이 없습니다.</span>`}</div></div>
     <label class="fld"><span>면접관(쉼표로 나눔, 20명까지)</span><input aria-label="면접관" maxlength="400" .value=${f.who} @input=${(e: Event) => { f.who = (e.target as HTMLInputElement).value; }}></label>
-    ${f.err ? html`<div class="note" role="alert" style="color:var(--bad)">${f.err}</div>` : nothing}</div>
-    <div class="df"><button class="btn" @click=${close}>닫기</button><button class="btn pri" ?disabled=${f.busy} @click=${async () => {
+    ${f.err ? html`<div class="note" role="alert" style="color:var(--bad)">${f.err}</div>` : nothing}
+    ${x && otherN ? html`<div class="note">이 날짜에 다른 센터 학생이 든 칸이 ${otherN}개 있어 날짜를 삭제할 수 없습니다. ${OTHER_CENTER}</div>` : nothing}</div>
+    <div class="df">${x && d ? html`<button class="btn bad" data-act="mock-day-delete" ?disabled=${f.busy || M.busy || otherN > 0} @click=${() => { close(); void delDay(app, d, x); }}>날짜 삭제</button><div class="sp"></div>` : nothing}<button class="btn" @click=${close}>닫기</button><button class="btn pri" ?disabled=${f.busy} @click=${async () => {
       f.busy = true; f.err = ""; redraw();
       try {
         const b = { ...(x ? { id: x.id, ver: x.ver } : {}), school_year: Number(yearOf()), day_date: f.date, category: f.cat, start_time: f.start, end_time: f.end,

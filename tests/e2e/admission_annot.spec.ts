@@ -336,13 +336,30 @@ test("영재학교 지원 학생(선생님): 영재만 → \x27지원학교 미�
   await page.getByRole("link", { name: "보기·PDF" }).click();
   await expect(page.locator(".ev-meta")).toContainText(`영재학교 ${GIFT}`);
   await expect(page.locator(".ev-q h2")).toHaveText([`[${GQ}]`]);
-  // 목록: 지원학교 칸에 과학고·영재학교
+  // 목록(항목 170): 왼쪽 영재학교 자소서 · 과학고 자소서. 영재학교만 지원한 학생은 영재학교 자소서에만 · 지원학교 칸 = 그 학교
   await page.goto("/#/weiz/record");
   await page.locator(".top").getByRole("link", { name: "자소서", exact: true }).click();
-  const rowB = page.locator(".content table.t tbody tr").filter({ hasText: "가상첨을" });
-  await expect(rowB).toContainText(`영재 ${GIFT}`);
+  await expect(page.getByRole("heading", { name: "과학고 자소서" })).toBeVisible();
+  const rows = page.locator(".content table.t tbody tr");
+  const rowB = rows.filter({ hasText: "가상첨을" });
+  await expect(rows.filter({ hasText: "가상첨갑" })).toHaveCount(1);
+  await expect(rowB, "영재학교만 지원 → 과학고 자소서에 없음").toHaveCount(0);
+  // 과학고 자소서 목록에서 연 두 학교 학생은 과학고 탭으로(위에서 영재학교 탭을 골라 둔 학생이어도)
+  await rows.filter({ hasText: "가상첨갑" }).locator("td").nth(1).click();
+  await expect(page).toHaveURL(new RegExp(`/essay/${S.A}/${S.tA}(\\?.*)?$`));
+  await expect(tabs.getByRole("tab", { name: `과학고 · ${SCH}` })).toHaveAttribute("aria-selected", "true");
+  await page.locator(".head .crumb").getByRole("link", { name: "자소서" }).click(); // 경로 = 지금 입시 메뉴의 목록
+  await expect(page.getByRole("heading", { name: "과학고 자소서" })).toBeVisible();
+  await page.locator(".side").getByRole("link", { name: "영재학교 자소서" }).click();
+  await expect(page).toHaveURL(/#\/weiz\/essay\/gifted(\?.*)?$/);
+  await expect(page.getByRole("heading", { name: "영재학교 자소서" })).toBeVisible();
+  await expect(rowB).toContainText(GIFT);
   await expect(rowB).not.toContainText("정보없음");
   await shot(page, "13_자소서_목록_영재");
+  // 영재학교 자소서 목록에서 연 두 학교 학생은 영재학교 탭으로
+  await rows.filter({ hasText: "가상첨갑" }).locator("td").nth(1).click();
+  await expect(page).toHaveURL(new RegExp(`/essay/${S.A}/${S.tA}(\\?.*)?$`));
+  await expect(tabs.getByRole("tab", { name: `영재학교 · ${GIFT}` })).toHaveAttribute("aria-selected", "true");
 });
 
 test("첨삭 뒤 학생이 글을 고침: 색이 옮겨 갔을 수 있을 때만(같은 문장 두 번 이상·개수 바뀜) 그 칸 아래 한 줄 · [확인]은 그 저장까지 숨김 · 학생이 고치지 않은 문항은 안 보임", async ({ page }) => {
@@ -431,19 +448,29 @@ test("두 학교 지원 학생(학생 링크): 영재학교 먼저 최종 제출
   await expect(ta).toHaveAttribute("readonly", "");
   await page.getByRole("button", { name: "← 닫기" }).click();
   const card = page.getByLabel("내 자기소개서");
-  await expect(card.locator("dd").nth(5)).toContainText("과학고 최종제출");
-  await expect(card.locator("dd").nth(5)).toContainText("영재학교 최종제출");
-  await expect(card.locator("dd").nth(6)).toContainText("과학고");
-  await expect(card.locator("dd").nth(6)).toContainText("영재학교");
+  // 칸은 이름(dt)으로 찾음 — 학생 링크 첫 화면에서 학년도 · 학생명 줄을 뺀 뒤(항목 170 A11 · db285280) 차례 번호가 바뀌어 옛 화면 기준이던 것
+  const kv = (k: string) => card.locator(`dt:text-is("${k}") + dd`);
+  await expect(kv("최종여부")).toContainText("과학고 최종제출");
+  await expect(kv("최종여부")).toContainText("영재학교 최종제출");
+  await expect(kv("글자수 현황")).toContainText("과학고");
+  await expect(kv("글자수 현황")).toContainText("영재학교");
   await clean(page, "두 학교 제출 뒤 첫 화면");
   await shot(page, "16_두학교_둘다_제출_첫화면");
   await narrow("16_두학교_둘다_제출_첫화면_390");
-  // 선생님 목록: 학교마다 상태 한 줄 · 숫자 칸은 학생 한 명(둘 다 최종제출 → 최종제출 1)
+  // 선생님 목록(항목 170): 과학고 자소서 · 영재학교 자소서 목록마다 그 학교 상태 한 칸(학교마다 줄을 나누지 않음)
   await open(page, "an-ed@test.kr", "/#/weiz/record");
   await page.locator(".top").getByRole("link", { name: "자소서", exact: true }).click();
+  await expect(page).toHaveURL(/#\/weiz\/essay(\?.*)?$/); // 앞(생기부) 표에도 같은 학생 줄이 있어 주소가 바뀐 뒤 잼(총괄 msg_e50430880eb0)
+  await expect(page.getByRole("heading", { name: "과학고 자소서" })).toBeVisible();
   const rowA = page.locator(".content table.t tbody tr").filter({ hasText: "가상첨갑" });
-  await expect(rowA.locator(".ps-per").first().locator("> div")).toHaveText(["과학고 최종제출", "영재 최종제출"]);
+  // 상태 칸은 차례 번호가 아니라 머리 이름(자소서 상태)으로 찾는다 — 목록 칸이 늘거나 줄어도(입시 학년도 칸 등) 같은 칸을 본다
+  const stCell = async () => { await expect(rowA).toHaveCount(1); const hs = (await page.locator(".content table.t thead th").allInnerTexts()).map((x) => x.trim()); const i = hs.indexOf("자소서 상태"); expect(i, `자소서 상태 칸: ${hs.join(",")}`).toBeGreaterThan(-1); return rowA.locator("td").nth(i); };
+  await expect(rowA.locator(".ps-per")).toHaveCount(0);
+  await expect(await stCell()).toHaveText("최종제출");
   await shot(page, "17_목록_학교마다_상태");
+  await page.locator(".side").getByRole("link", { name: "영재학교 자소서" }).click();
+  await expect(page.getByRole("heading", { name: "영재학교 자소서" })).toBeVisible();
+  await expect(await stCell()).toHaveText("최종제출");
   expect(errs, "콘솔 오류 0건").toEqual([]);
   sql(`update core.workspace_areas set ready = false where area = 'admission'`);
 });

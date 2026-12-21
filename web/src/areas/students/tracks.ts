@@ -25,7 +25,7 @@ export const SCI_KO = "영재학교·과학고 입시";
 /** 보관한 학생의 입시 등록 칸(#220 검수 5 — 서버도 보관한 학생의 새 등록·다시 관리는 받지 않음) */
 export const ARCHIVED_NOTE = "보관한 학생입니다. 보관을 풀면 입시에 등록할 수 있습니다.";
 /** [끝냄] 확인 창 글(#220 검수 4 — 두 작업공간 같음) */
-export const endAsk = (y: number): string => `입시 ${y}학년도 관리를 끝낼까요? 끝내면 입시 목록에서 빠집니다(지우지 않음 — 입시 메뉴 왼쪽 위 '끝낸 학생도 보기'로 다시 봄). 관리 중인 다른 학년도가 없으면 이 학생의 학생 링크가 닫힙니다.`;
+export const endAsk = (y: number): string => `입시 ${y}학년도 관리를 끝낼까요? 끝내면 입시 목록에서 빠집니다(지우지 않음 — 입시 목록 조건 줄의 '끝낸 학생도 보기'로 다시 봄). 관리 중인 다른 학년도가 없으면 이 학생의 학생 링크가 닫힙니다.`;
 /** 끝낸 뒤 알림에 붙이는 닫은 학생 링크 수(0 이면 말하지 않음) */
 export const linksNote = (n: number | undefined): string => (n ? ` 학생 링크 ${n}개를 닫았습니다.` : "");
 const CLS: Record<Track, string> = { manage: "chip info", record: "chip info", special: "chip ok", naesin: "chip" };
@@ -195,7 +195,7 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
             <span class="note">${yrs([g.school_year - 2, g.school_year - 1])} 학생 · ${nw(ymd(g.updated_at))} · ${personName(g.updated_by, g.updated_by_name, o.me)}</span>
             ${o.admin && !(o.archived && g.status !== "active") ? html`<button class="btn sm" ?disabled=${o.busy} @click=${() => save(g.school_year, g.status === "active" ? "done" : "active", g.ver)}>
               ${g.status === "active" ? "끝냄" : "다시 관리"}</button>
-              ${qtip(g.status === "active" ? "끝내면 입시 목록에서 빠집니다. 입시 메뉴 왼쪽 위 '끝낸 학생도 보기'로 다시 봅니다(지우지 않음)." : "다시 관리하면 입시 목록에 다시 나옵니다.")}` : nothing}</div>`)
+              ${qtip(g.status === "active" ? "끝내면 입시 목록에서 빠집니다. 입시 목록 조건 줄의 '끝낸 학생도 보기'로 다시 봅니다(지우지 않음)." : "다시 관리하면 입시 목록에 다시 나옵니다.")}` : nothing}</div>`)
           : html`<span class="note">영재학교·과학고 입시에 등록되지 않았습니다.</span>`}
         ${o.admin ? nothing : html`<div class="note" style="margin-top:6px">입시 등록·끝내기는 학생 관리 권한이 필요합니다.</div>`}
         ${o.admin && o.archived ? html`<div class="note" style="margin-top:6px">${ARCHIVED_NOTE}</div>` : nothing}

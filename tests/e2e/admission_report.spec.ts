@@ -323,13 +323,17 @@ test("학생 화면의 진단 결과표 단추(관리자용은 관리만) · 목
   sql(`update core.jobs set status = 'stopped' where target->>'student_id' = '${S.B}'`);
   await page.goto(`/#/weiz/record/${S.A}`);
   const hist = page.getByLabel("진단 이력");
-  await expect(hist.getByRole("link", { name: "교사용" }).first()).toBeVisible();
-  await expect(hist.getByRole("link", { name: "관리자용" }), "열람은 관리자용 단추 없음").toHaveCount(0);
+  // 진단 이력의 결과표 칸 = 글 링크 하나(항목 170 — 목록과 같음). 종류(학부모용·교사용·관리자용·점수 근거)는 창 맨 위 탭
+  await expect(hist.getByRole("link", { name: "결과표 보기" }).first()).toBeVisible();
+  await expect(hist.getByRole("link", { name: /^(학부모용|교사용|관리자용)$/ }), "표 칸에는 링크 하나").toHaveCount(0);
   // 학생 화면 쪽 진단 결과표 = 화면을 옮기지 않고 입시 목록과 같은 큰 겹침(bigView, 항목 117 뼈대 9절 6번) — 주소에 ?v= 만 붙음
-  const pv = hist.getByRole("link", { name: "학부모용" }).first();
+  const pv = hist.getByRole("link", { name: "결과표 보기" }).first();
   await pv.click();
   const bv = page.getByRole("dialog", { name: "진단 결과표" });
   await expect(bv.locator(".dg .dg-page").first()).toBeVisible();
+  // 종류 고르기는 굴리지 않아도 창 맨 위에 보임(총괄 조건) · 열람은 관리자용 탭 없음
+  for (const t of ["학부모용", "교사용", "점수 근거"]) await expect(bv.getByRole("tab", { name: t }), `${t} 탭이 처음 화면에`).toBeInViewport();
+  await expect(bv.getByRole("tab", { name: "관리자용" }), "열람은 관리자용 탭 없음").toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`/record/${S.A}\\?(.*&)?v=r\\.${S.A}\\.${S.id2}\\.parent(&|$)`));
   await expect(hist).toBeVisible(); // 뒤 학생 화면 그대로
   await expect(bv.getByRole("button", { name: "인쇄" })).toBeVisible();
@@ -347,12 +351,13 @@ test("학생 화면의 진단 결과표 단추(관리자용은 관리만) · 목
   await page.keyboard.press("Escape");
   await expect(page.locator("dialog.bv")).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`/record/${S.A}(\\?(?!.*v=).*)?$`));
-  // 연 단추로 커서: 다시 열고 Esc
-  await page.getByLabel("진단 이력").getByRole("link", { name: "교사용" }).first().click();
+  // 연 링크로 커서: 다시 열고 교사용 탭 → Esc
+  await page.getByLabel("진단 이력").getByRole("link", { name: "결과표 보기" }).first().click();
+  await page.getByRole("dialog", { name: "진단 결과표" }).getByRole("tab", { name: "교사용" }).click();
   await expect(page.getByRole("dialog", { name: "진단 결과표" }).locator(".dg-warn")).toContainText("교사용 보기");
   await page.keyboard.press("Escape");
   await expect(page.locator("dialog.bv")).toHaveCount(0);
-  await expect(page.getByLabel("진단 이력").getByRole("link", { name: "교사용" }).first()).toBeFocused();
+  await expect(page.getByLabel("진단 이력").getByRole("link", { name: "결과표 보기" }).first()).toBeFocused();
   // 볼 권한이 없는 종류(열람의 관리자용)는 주소로 와도 예전 화면과 같은 말로 막힘
   await page.goto(`/#/weiz/record/${S.A}?v=r.${S.A}.${S.id2}.admin`);
   await expect(page.getByRole("dialog", { name: "진단 결과표" })).toContainText("관리자용 진단 결과표는 관리 권한이 있어야 볼 수 있습니다.");

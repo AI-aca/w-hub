@@ -130,7 +130,7 @@ Deno.test({ name: "권한: 열람은 보기만 · 만들기·초기화는 관리
 Deno.test({ name: "만들기: 먼저 할 것(자소서 최종제출·생기부 글자) · 키·지시문 없으면 멈춤 · 같은 요청 두 번·같이 와도 작업 하나 · 이미 있으면 확인(redo) 뒤에만 · 이름 안 보냄 · JSON 으로 받음", ...opts, fn: async () => {
   let r = await W(T.ad, "admIqAi", { track_id: K.A9, kind: "ps", req: "p0" });
   eq([r.status, r.json.code], [409, "not_ready"], "자소서가 최종제출이 아님");
-  ok(/최종제출/.test(r.json.error));
+  ok(/자소서가 최종 제출 전입니다/.test(r.json.error), r.json.error);
   eq((await W(T.ad, "admIqAi", { track_id: K.B, kind: "record", req: "p0b" })).json.code, "not_ready", "글자로 바꾼 생기부 없음");
   r = await W(T.ad, "admIqAi", { track_id: K.A, kind: "ps", req: "p1" });
   eq([r.status, r.json.code], [409, "ai_off"]);
@@ -171,6 +171,37 @@ Deno.test({ name: "만들기: 먼저 할 것(자소서 최종제출·생기부 �
   eq((await waitJob(ok200(await W(T.ad, "admIqAi", { track_id: K.A, kind: "ps", req: "p7", redo: true })).job_id)).status, "done");
   const lst = (ok200(await W(T.vw, "admIqList")).rows as J[]).find((x) => x.track_id === K.A)!;
   eq([lst.sets.ps.count, lst.sets.record.count, lst.running], [2, 2, null]);
+}});
+
+Deno.test({ name: "다시 만들기 권한: 학생 답이 있으면 원장만(관리 403 has_answers · AI 안 부름) · 빈칸 답은 답으로 세지 않음 · 원장은 됨(총괄 msg_fea2cdb2e323)", ...opts, fn: async () => {
+  const t = (await get()).sets.find((s: J) => s.kind === "ps").questions[0].title as string;
+  await sql`insert into admission.interview_answers (track_id, kind, question_title, answer) values (${K.A}, 'ps', ${t}, '   ')`;
+  try {
+    let r = await W(T.ad, "admIqAi", { track_id: K.A, kind: "ps", req: "h0" });
+    eq([r.status, r.json.code], [409, "exists"], "빈칸 답만 있으면 답 없음으로 셈(redo 없이 = 확인 요구)");
+    await sql`update admission.interview_answers set answer = '가상 답' where track_id = ${K.A} and kind = 'ps' and question_title = ${t}`;
+    const n0 = AI.calls.length;
+    for (const req of ["h1", "h2"]) {
+      r = await W(T.ad, "admIqAi", { track_id: K.A, kind: "ps", req, ...(req === "h2" ? { redo: true } : {}) });
+      eq([r.status, r.json.code], [403, "has_answers"], `관리: 답이 있으면 막힘(${req})`);
+    }
+    ok(/학생 답변이 1개 있어/.test(r.json.error) && /원장만/.test(r.json.error), "까닭에 답 수와 원장만");
+    eq(AI.calls.length, n0, "막히면 AI 를 부르지 않음");
+    eq((await sql`select count(*)::int as n from core.jobs where target->>'req' in ('h1', 'h2')`)[0].n, 0, "막히면 작업 줄도 없음");
+    eq((await W(T.ed, "admIqAi", { track_id: K.A, kind: "ps", req: "h3", redo: true })).status, 403, "입력 계정은 원래대로 막힘");
+    // 원장: 답이 있어도 다시 만들기(질문은 같은 것으로 — 뒤 시험이 쓰는 질문 그대로)
+    const [before] = await sql`select questions_json as q, created_at from admission.interviews where track_id = ${K.A} and kind = 'ps' and basis = ''`;
+    const h0 = (await sql`select count(*)::int as n from admission.interview_history where track_id = ${K.A} and kind = 'ps'`)[0].n;
+    eq((await waitJob(ok200(await W(T.owner, "admIqAi", { track_id: K.A, kind: "ps", req: "h4", redo: true })).job_id)).status, "done", "원장은 답이 있어도 다시 만들 수 있음");
+    eq(AI.calls.length, n0 + 1);
+    // 덮기 전 묶음이 지난 묶음 표에 한 줄(0043 — 질문 · 처음 만든 때 · 그때 답 수 · 다시 만든 사람, 총괄 msg_d224a6557dcf)
+    const hs = await sql`select questions_json as q, created_at, answered, why, replaced_by from admission.interview_history where track_id = ${K.A} and kind = 'ps' order by id`;
+    eq(hs.length, h0 + 1, "다시 만들 때마다 한 줄");
+    const h = hs[hs.length - 1];
+    eq([h.q, +h.created_at, h.answered, h.why, h.replaced_by], [before.q, +before.created_at, 1, "redo", "owner@test.kr"], "덮기 전 묶음이 그대로 남음");
+  } finally {
+    await sql`delete from admission.interview_answers where track_id = ${K.A} and kind = 'ps' and question_title = ${t}`;
+  }
 }});
 
 Deno.test({ name: "생기부 기반 만들기 ↔ 생기부 숨기기 동시(품질 2차): 숨긴 파일 글로 만들지 않고, 만드는 동안 그 파일 숨기기는 막힘 · 되풀이 어긋남 0", ...opts, fn: async () => {
@@ -346,11 +377,22 @@ Deno.test({ name: "답 첨삭 동시 저장(race): 고치기×고치기 · 고�
     check: async (rs) => { eq(rs[0].json.id, rs[1].json.id, "같은 줄"); eq(rs.filter((r) => r.json.again).length, 1); } });
 }});
 
-Deno.test({ name: "초기화: 관리만 · 그 종류 질문과 그 질문들에 쓴 답만 지움(다른 종류·지난 질문의 답은 남음) · 없으면 404", ...opts, fn: async () => {
+Deno.test({ name: "초기화: 관리만 · 학생 답이 있으면 원장만(관리 403 has_answers — 다시 만들기와 같은 규칙) · 그 종류 질문과 그 질문들에 쓴 답만 지움(다른 종류·지난 질문의 답은 남음) · 없으면 404", ...opts, fn: async () => {
   await sql`insert into admission.interview_answers (track_id, kind, question_title, answer) values (${K.A}, 'ps', '📝 Q7. [지난 - 질문] 가상', '가상 지난 답')`;
   eq((await W(T.ed, "admIqReset", { track_id: K.A, kind: "ps" })).status, 403);
   const an0 = (await sql`select count(*)::int as n from admission.interview_annotations where track_id = ${K.A}`)[0].n;
-  eq(ok200(await W(T.ad, "admIqReset", { track_id: K.A, kind: "ps" })).deleted, { questions: 2, answers: 1 });
+  const [before] = await sql`select questions_json as q, created_at from admission.interviews where track_id = ${K.A} and kind = 'ps' and basis = ''`;
+  // 지금 질문에 쓴 학생 답이 1개 → 관리는 막힘(서버에서 — 지우지 않고 지난 묶음 줄도 없음), 원장만 지움(총괄 msg_6193d5f6fc2e (가))
+  const h0 = (await sql`select count(*)::int as n from admission.interview_history where track_id = ${K.A} and kind = 'ps'`)[0].n;
+  const rb = await W(T.ad, "admIqReset", { track_id: K.A, kind: "ps" });
+  eq([rb.status, rb.json.code], [403, "has_answers"], "관리: 답이 있으면 초기화 막힘");
+  ok(/학생 답변이 1개 있어/.test(rb.json.error) && /원장만/.test(rb.json.error), "까닭에 답 수와 원장만");
+  eq((await sql`select count(*)::int as n from admission.interviews where track_id = ${K.A} and kind = 'ps'`)[0].n, 1, "막히면 그대로");
+  eq((await sql`select count(*)::int as n from admission.interview_history where track_id = ${K.A} and kind = 'ps'`)[0].n, h0, "막히면 지난 묶음 줄도 없음");
+  eq(ok200(await W(T.owner, "admIqReset", { track_id: K.A, kind: "ps" })).deleted, { questions: 2, answers: 1 });
+  // 지우기 전 질문 묶음은 지난 묶음 표에 남음(0043 — 답 지우기는 그대로, 총괄 msg_d224a6557dcf)
+  const [h] = await sql`select questions_json as q, created_at, answered, why, replaced_by from admission.interview_history where track_id = ${K.A} and kind = 'ps' order by id desc limit 1`;
+  eq([h.q, +h.created_at, h.answered, h.why, h.replaced_by], [before.q, +before.created_at, 1, "reset", "owner@test.kr"], "초기화 전 묶음이 그대로 남음");
   eq((await sql`select count(*)::int as n from admission.interview_annotations where track_id = ${K.A}`)[0].n, an0, "첨삭은 초기화로 지우지 않음(원본과 같음)");
   const g = await get();
   eq([g.sets.map((s: J) => s.kind), g.answers.map((a: J) => a.title).sort()], [["record"], ["📝 Q7. [지난 - 질문] 가상", T2].sort()]);

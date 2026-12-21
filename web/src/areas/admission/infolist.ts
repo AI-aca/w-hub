@@ -62,26 +62,26 @@ export function infoCols(app: App): Col<Row>[] {
     { key: "sp", label: "학생 연락처", value: (r) => INFO.data?.get(r.track_id)?.student_phone || null, cell: (r) => phone(r, "student_phone") },
   ];
   if (fo) return [
-    { key: "y", label: "입시 학년도", value: (r) => r.school_year, num: true, cell: (r) => one(String(r.school_year)) },
-    { key: "cg", label: "학급", value: (r) => r.class_group || "~", cell: classCell },
     { key: "n", label: "학생", value: (r) => (r.is_reference ? "1_" : "0_") + label(r), cell: (r) => one(html`<b>${r.is_reference ? html`<span class="chip">참고</span> ` : nothing}${label(r)}</b>${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing}`) },
+    { key: "cg", label: "학급", value: (r) => r.class_group || "~", cell: classCell },
     { key: "s", label: "현재 학교", value: (r) => sch(r.school_name), cell: (r) => one(sch(r.school_name)) },
+    { key: "y", label: "입시 학년도", value: (r) => r.school_year, num: true, cell: (r) => one(String(r.school_year)) },
     { key: "t", label: "지원학교", value: (r) => foTarget(r.target_school) || null, cell: (r) => one(targetCell(r)) },
     { key: "tn", label: "담당 강사", value: (r) => r.teacher_name || null, cell: (r) => txt(r.teacher_name ?? "") },
     ...contact,
-    { key: "m", label: "관리", value: () => null, cell: (r) => html`<button class="btn sm" aria-label=${`${label(r)} 입시 정보`} @click=${(e: Event) => { e.stopPropagation(); foEditDialog(app, r); }}>입시 정보</button>` },
+    { key: "m", label: "입시 정보", value: () => null, cell: (r) => html`<button class="btn sm" aria-label=${`${label(r)} 입시 정보`} @click=${(e: Event) => { e.stopPropagation(); foEditDialog(app, r); }}>입시 정보</button>` },
   ];
   return [
-    { key: "y", label: "입시 학년도", value: (r) => r.school_year, num: true, cell: (r) => one(String(r.school_year)) },
-    { key: "c", label: "센터", center: true, value: (r) => cn(r.center_id), cell: (r) => one(cn(r.center_id)) },
     { key: "n", label: "학생", value: (r) => (r.is_reference ? "1_" : "0_") + label(r),
       cell: (r) => one(html`<b>${r.is_reference ? html`<span class="chip">참고</span> ` : nothing}${label(r)}</b>${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing}`) },
+    { key: "c", label: "센터", center: true, value: (r) => cn(r.center_id), cell: (r) => one(cn(r.center_id)) },
     { key: "s", label: "현재 학교", value: (r) => sch(r.school_name), cell: (r) => one(sch(r.school_name)) },
+    { key: "y", label: "입시 학년도", value: (r) => r.school_year, num: true, cell: (r) => one(String(r.school_year)) },
     { key: "tg", label: "영재학교 지원학교", value: (r) => r.gifted_school || null, cell: (r) => txt(r.gifted_school) },
     { key: "ts", label: "과학고 지원학교", value: (r) => r.target_school || null, cell: (r) => txt(r.target_school) },
     { key: "tm", label: "수학 담당", value: (r) => r.math_teacher || null, cell: (r) => txt(r.math_teacher) },
     { key: "tc", label: "과학 담당", value: (r) => r.science_teacher || null, cell: (r) => txt(r.science_teacher) },
     ...contact,
-    { key: "m", label: "관리", value: () => null, cell: (r) => html`<button class="btn sm" aria-label=${`${label(r)} 입시 정보`} @click=${(e: Event) => { e.stopPropagation(); editDialog(app, r); }}>입시 정보</button>` },
+    { key: "m", label: "입시 정보", value: () => null, cell: (r) => html`<button class="btn sm" aria-label=${`${label(r)} 입시 정보`} @click=${(e: Event) => { e.stopPropagation(); editDialog(app, r); }}>입시 정보</button>` },
   ];
 }

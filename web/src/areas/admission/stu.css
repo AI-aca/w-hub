@@ -37,5 +37,7 @@ body.stu-body{background:var(--bg)}
   .stu-ed .ps-row .sel{width:100%}
 }
 @media print{
+  /* 인쇄 때 바탕은 종이색(위 화면 바탕 --bg 가 paper.css 의 종이 바탕을 덮어 종이 밖이 회색으로 찍히던 것) */
+  body.stu-body{background:var(--p-paper)}
   .stu-body :is(.stu-top,.stu-nav,.noprint,#toasts){display:none!important}
 }

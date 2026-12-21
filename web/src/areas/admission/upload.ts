@@ -10,7 +10,8 @@ import { filePick } from "../../shared/ui/file_pick";
 import { ask, errMsg, every, inBackground, leavingPage, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
-import { admGo } from "../../shared/core/route";
+import { admGo, admHref } from "../../shared/core/route";
+import { shortWhy } from "./recfiles";
 import { D, type FileRow, type Job, L, label, loadDiag, loadList, loadStudent, openStudent, type Row, type Stage, STAGE_KO, type StudentResp, TERM_UP } from "./state";
 import { defaultStage, STAGES_A } from "./stagepick";
 import { aiWhy, blockOf } from "./ailock";
@@ -53,7 +54,7 @@ export function uploadCard(app: App, sid: string, bare = false): TemplateResult 
   if (!u.stage) u.stage = defaultStage(L.data?.rows.find((r) => r.student_id === sid && r.track_status === "active"));
   return html`<div style=${bare ? "" : "margin-top:14px;padding-top:14px;border-top:1px solid var(--line)"} aria-label="생기부 올리기">
     <div class="form" style="grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))">
-      <label class="fld"><span>올릴 생기부의 학기 (생기부가 어디까지 쓰였나요?)</span>
+      <label class="fld"><span>반영 학기(생기부가 어디까지 쓰였나요)</span>
         <select aria-label="반영 학기" .value=${u.stage} @change=${(e: Event) => { u.stage = (e.target as HTMLSelectElement).value as Stage; app.redraw(); }}>
           <option value="">고르세요</option>${STAGES_A.map((k) => html`<option value=${k} ?selected=${u.stage === k}>${STAGE_KO[k]} (${TERM_UP[k]})</option>`)}</select></label>
       <div class="fld"><span>올릴 생기부 PDF</span>
@@ -65,10 +66,8 @@ export function uploadCard(app: App, sid: string, bare = false): TemplateResult 
     <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
       ${admin ? html`<button class="btn pri" ?disabled=${!!u.busy || !!blockOf(rd && [rd.parse, rd.diag], D.data?.ai)} @click=${() => run(app, sid, true)}>올리고 진단하기</button>` : nothing}
       <button class=${admin ? "btn" : "btn pri"} ?disabled=${!!u.busy || !!blockOf(rd && [rd.parse], D.data?.ai)} @click=${() => run(app, sid, false)}>${admin ? "올리기만(글자로 바꾸기까지)" : "올리기"}</button>
-      <button class="btn" ?disabled=${!!u.busy} @click=${() => { Object.assign(u, { open: false, stage: "", file: null, err: "" }); app.redraw(); }}>올리기 닫기</button>
     </div>
-    <p class="note" style="margin:8px 0 0">${admin ? "진단에는 2~5분 걸립니다." : "진단은 관리 권한이 있는 선생님이 합니다. 올리면 글자로 바꾸기까지 합니다."}
-      파일을 올리는 동안에는 창을 닫지 마세요. 진단 중에 창을 닫으면 진단이 지금 단계에서 쉬고, 이 학생 화면을 다시 열면 이어집니다.</p>
+    <p class="note" style="margin:8px 0 0">${admin ? "진단 2~5분 · 올리는 동안 창을 닫지 마세요(진단 중에 닫아도 이어집니다)." : "올리면 글자로 바꾸기까지 합니다 · 진단은 관리 권한 선생님이 합니다 · 올리는 동안 창을 닫지 마세요."}</p>
   </div>`;
 }
 
@@ -83,7 +82,7 @@ function foUploadCard(app: App, sid: string, bare = false): TemplateResult {
     ${u.busy ? html`<div class="note" role="status" style="margin-top:8px">${u.busy}</div>` : nothing}
     <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
       <button class="btn" ?disabled=${!!u.busy || !!blockOf(D.data?.ready && [D.data.ready.parse], D.data?.ai)} @click=${() => run(app, sid, false)}>올리기</button>
-      <button class="btn" ?disabled=${!!u.busy} @click=${() => { Object.assign(u, { open: false, stage: "", file: null, err: "" }); app.redraw(); }}>올리기 닫기</button>
+      ${bare ? nothing : html`<button class="btn" ?disabled=${!!u.busy} @click=${() => { Object.assign(u, { open: false, stage: "", file: null, err: "" }); app.redraw(); }}>올리기 닫기</button>`}
     </div>
     <p class="note" style="margin:8px 0 0">올리면 글자로 바꾸기까지 합니다(1~2분). 진단은 관리 권한이 있는 선생님이 [진단]으로 합니다. 파일을 올리는 동안에는 창을 닫지 마세요.</p>
   </div>`;
@@ -141,28 +140,18 @@ export function startDiag(app: App, f: FileRow, diagnose: boolean): Promise<void
   });
 }
 
-/** 진단이 없는 줄의 단추(검수 Rv162 ②): 올린 파일이 있으면 주된 단추 = [진단하기](그 파일로 바로 — 진단은 관리자만, AI 요금) + 보조 [다시 올리기].
- *  올린 파일이 없을 때만 [생기부 올리기]. 표의 줄마다 놓이므로 주 단추 색(pri)은 쓰지 않는다(화면 기준 '주 단추 하나' — 다섯째 묶음에서 B 목록에 여러 줄이 겹쳐 드러남). 작업공간 B 도 같은 이름(#170·#174 검수 L3 — 일 이름은 사이트 어디서나 '진단') */
-export function noDiagActs(app: App, r: Row): TemplateResult {
-  const ai = !!L.data?.ai, why = ai ? "" : "AI 키가 없어 쓸 수 없습니다";
-  const up = (t: string, cls: string) => html`<button class=${cls} ?disabled=${!ai} title=${why} @click=${(e: Event) => { e.stopPropagation(); openUploadDialog(app, r.student_id, label(r)); }}>${t}</button>`;
-  if (!r.files) return up("생기부 올리기", "btn sm");
-  // 한 줄에 테두리 단추는 주된 것 하나(진단하기), 다시 올리기는 글 링크 모양(항목 117 3차). 진단 권한이 없으면 다시 올리기가 주된 단추
-  const admin = can(app, "admission", "admin");
-  return html`${admin ? html`<button class="btn sm" ?disabled=${!ai || !!r.job || aiStarting()} title=${why || (r.job ? "진단 중입니다" : "올려 둔 생기부로 바로 진단합니다")}
-    @click=${(e: Event) => { e.stopPropagation(); void diagLatest(app, r.student_id); }}>진단하기</button>` : nothing}${up("생기부 다시 올리기", admin ? "lnk" : "btn sm")}`;
-}
-/** 생기부 목록(작업공간 A) 칸 가르기(항목 117 — 한 칸에는 한 가지 종류): [진단하기] · [생기부 올리기] 칸의 단추 하나 · [생기부 원본] 칸의 '다시 올리기' 링크 */
+/** 생기부 목록(작업공간 A) 칸 가르기(항목 117 — 한 칸에는 한 가지 종류): [할 일] 칸의 주된 단추 하나 · [생기부 원본] 칸의 '다시 올리기' 링크 */
 const upBtn = (app: App, r: Row, t: string, cls: string, aria?: string) => {
   const ai = !!L.data?.ai;
-  return html`<button class=${cls} ?disabled=${!ai} title=${ai ? "" : "AI 키가 없어 쓸 수 없습니다"} aria-label=${aria ?? t} @click=${(e: Event) => { e.stopPropagation(); openUploadDialog(app, r.student_id, label(r)); }}>${t}</button>`;
+  return html`<button class=${cls} data-act="record-up" ?disabled=${!ai} title=${ai ? "" : "AI 키가 없어 쓸 수 없습니다"} aria-label=${aria ?? t} @click=${(e: Event) => { e.stopPropagation(); openUploadDialog(app, r.student_id, label(r)); }}>${t}</button>`;
 };
 /** 진단 없는 줄의 주된 단추: 파일이 없으면 [생기부 올리기], 있으면 [진단하기](진단은 입시 관리자만 — 아니면 빈칸) */
 export function diagMainBtn(app: App, r: Row): TemplateResult | typeof nothing {
   if (!r.files) return upBtn(app, r, "생기부 올리기", "btn sm");
   if (!can(app, "admission", "admin")) return nothing;
+  if (r.short_text) return shortWhy(admHref(app.ws, r.student_id)); // 작업공간 B: 바꾼 글자가 너무 짧은 파일 — 단추 대신 까닭(recfiles.ts)
   const ai = !!L.data?.ai;
-  return html`<button class="btn sm" ?disabled=${!ai || !!r.job || aiStarting()} title=${!ai ? "AI 키가 없어 쓸 수 없습니다" : r.job ? "진단 중입니다" : "올려 둔 생기부로 바로 진단합니다"}
+  return html`<button class="btn sm" data-act="record-diag" ?disabled=${!ai || !!r.job || aiStarting()} title=${!ai ? "AI 키가 없어 쓸 수 없습니다" : r.job ? "진단 중입니다" : "올려 둔 생기부로 바로 진단합니다"}
     @click=${(e: Event) => { e.stopPropagation(); void diagLatest(app, r.student_id); }}>진단하기</button>`;
 }
 

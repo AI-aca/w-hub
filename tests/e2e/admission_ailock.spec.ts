@@ -101,26 +101,26 @@ for (const c of CASES) {
       await page.locator("main [data-ai-block]").first().getByRole("link", { name: "생기부 설정 › AI 지시문" }).click();
       await expect(page).toHaveURL(/#\/weiz\/record\/settings/);
     }
-    // [생기부 다시 올리기] 창(키가 있을 때만 열림): 학생 자료(잠금 판정)가 창을 연 뒤에 와도 창의 [올리고 진단하기]에 잠김이 보임
-    //   (앞에는 창을 다시 그리지 않아 지시문이 없어도 눌렸다 — 통합 가지 검사에서 느린 회차에만 잠겨 흐름 시험이 운에 따라 실패하던 까닭).
-    //   목록 줄에는 파일이 있는 학생의 다시 올리기가 없어져(항목 117 공용 틀 — 진단 전 줄은 [진단하기] 하나) 같은 창을 여는 학생 화면 단추로 연다
-    if (c.k !== "none") {
+    // 생기부 목록 줄 [생기부 다시 올리기] 창(키가 있을 때만 열림): 학생 자료(잠금 판정)가 창을 연 뒤에 와도 창의 [올리고 진단하기]에 잠김이 보임
+    //   (앞에는 창을 다시 그리지 않아 지시문이 없어도 눌렸다 — 통합 가지 검사에서 느린 회차에만 잠겨 흐름 시험이 운에 따라 실패하던 까닭)
+    if (c.off) {
       await page.goto(`/#/weiz/record/${S.A}`);
-      await page.reload(); // 앞에서 연 학생 자료를 지워 창이 자료를 새로 받게
       await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
-      const reup = page.locator("main").getByRole("button", { name: "생기부 다시 올리기" });
-      // 학생 화면 단추는 잠김 판정(지시문 없음 포함)을 받은 뒤 그려져 잠기면 아예 막힌다 — 막힌 단추로는 창을 열 수 없어 창 안 잠김은 풀린 경우만 본다
-      if (c.off) { await expect(reup).toBeDisabled(); await shot(page, `${c.k}_2_올리기단추`); }
-      else await reup.click();
-    }
-    if (c.k === "both") {
+      await expect(page.getByLabel("생기부 상태").getByRole("button", { name: "생기부 다시 올리기" })).toBeDisabled();
+    } else {
+      // 목록 줄에는 [생기부 다시 올리기]가 없어(항목 170 목록 판 — 한 칸에 한 종류) 학생 화면 생기부 상태 카드의 단추로 연다(창은 열 때 학생 자료를 새로 받음)
+      await page.goto(`/#/weiz/record/${S.A}`);
+      await page.reload();
+      await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
+      //   학생 화면 단추는 같은 판정(ready.parse)으로 잠기므로 잠긴 회차(키 없음·지시문 없음)는 단추가 꺼져 있음만 보고, 풀린 회차에 창을 연다
+      await page.getByLabel("생기부 상태").getByRole("button", { name: "생기부 다시 올리기" }).click();
       const up = page.getByRole("dialog", { name: "가상잠금갑 생기부 올리기" });
       const go = up.getByRole("button", { name: "올리고 진단하기" });
-      if (c.off) await expect(go).toBeDisabled(); else await expect(go).toBeEnabled();
+      await expect(go).toBeEnabled();
       // 창 맨 위 잠김 까닭 한 줄(학생 화면 카드와 같은 판정 — 입시 둘러보기 117): 잠기면 있고, 풀리면 없음
-      await expect(up.locator("[data-ai-block]")).toHaveCount(c.off ? 1 : 0);
+      await expect(up.locator("[data-ai-block]")).toHaveCount(0);
       await shot(page, `${c.k}_2_올리기창`);
-      await up.getByRole("button", { name: "올리기 닫기" }).click();
+      await up.getByRole("button", { name: "닫기", exact: true }).click();
       await expect(up).toHaveCount(0);
     }
     // 생기부 한 명(작업공간 B): 파일 줄 [진단](자동 채점)
@@ -138,7 +138,9 @@ for (const c of CASES) {
     await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
     const dg = page.getByLabel("올린 생기부 진단");
     await dg.getByRole("checkbox", { name: /가상잠금갑.* 고르기/ }).check();
-    await look(page, dg.getByRole("button", { name: "선택한 1명 진단" }), c, dg, "생기부 설정");
+    // 잠김 까닭 줄은 두 카드에 겹쳐 두지 않고 화면 맨 위(카드 밖) 한 번(총괄 msg_bfeb9f28be81)
+    await look(page, dg.getByRole("button", { name: "선택한 1명 진단" }), c, page.locator(".content"), "생기부 설정");
+    await expect(page.locator(".content [data-ai-block]")).toHaveCount(c.why ? 1 : 0);
     // 합격 사례: ② [고른 1건 추출] · ④ [글자로 다시 바꾸기]
     await page.goto("/#/weiz/record/exemplars");
     await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });

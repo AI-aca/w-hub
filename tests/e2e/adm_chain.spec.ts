@@ -98,7 +98,7 @@ for (const [i, run] of RUNS.entries()) {
     expect(kinds.filter((k) => k !== "advice").sort(), "가짜 AI 를 실제로 거침(PDF 1 · 근거 넷)").toEqual(["A1", "A2", "A3", "GATE", "pdf"]);
     await shot(page, `${i + 1}_${run.stage}_목록`);
 
-    await row(page, NAME).getByRole("link", { name: "결과표 보기" }).click(); // [진단 결과표] 칸의 보는 링크 하나(학부모용부터 엶 — 항목 117)
+    await row(page, NAME).getByRole("link", { name: "결과표 보기" }).click();
     const rep = page.getByRole("dialog", { name: "진단 결과표" });
     await expect(rep.locator(".bv-t")).toContainText(NAME);
     await expect(rep.locator(".dg-ring .c b").first(), "학부모용 점수(점수 링)").toHaveText(String(want));
@@ -113,7 +113,7 @@ for (const [i, run] of RUNS.entries()) {
     await expect(basis, "점수 근거의 반영 학기").toContainText(`반영 학기 ${run.label}`);
     // 머리 '지원:' = 과학고 지원학교 + '영재 ○○'(영재학교만 지원한 학생도 '미정'이 아님 — 항목 116, shared/ui/adm_school.ts)
     const want지원 = [run.sci ? SCH : "", run.gifted ? `영재 ${GIFT}` : ""].filter(Boolean).join(" · ");
-    await expect(basis.getByLabel("진단 요약"), "점수 근거 머리의 지원학교").toContainText(`지원: ${want지원})`);
+    await expect(basis.getByLabel("진단 요약"), "점수 근거 머리의 지원학교").toContainText(`지원: ${want지원}`);
     await shot(page, `${i + 1}_${run.stage}_점수근거`);
 
     await basis.getByRole("tab", { name: "학부모용" }).click();

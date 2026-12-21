@@ -70,7 +70,7 @@ test("5. 일괄 업로드 → 서버 이름 확인(맞음·확인 필요) → [�
   await loginAs(page, "owner@test.kr", "원장");
   await page.goto("/#/weiz/record/bulk");
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
-  const card = page.getByLabel("생기부 일괄 올리기");
+  const card = page.getByLabel("생기부 일괄 올리기", { exact: true });
   await card.getByLabel("반영 학기").selectOption("B");
   const pdf = (name: string, text: string) => ({ name, mimeType: "application/pdf", buffer: Buffer.from(`%PDF-1.4 ${text}`) });
   // 갑: PDF 안에 이름·학교가 있음 → 완료 · 을: 파일명은 을인데 PDF 안에는 다른 이름 → 서버가 '확인 필요'
@@ -92,7 +92,7 @@ test("5. 일괄 업로드 → 서버 이름 확인(맞음·확인 필요) → [�
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
   const dc = page.getByLabel("올린 생기부 진단");
   await expect(dc.locator("tbody tr")).toHaveCount(2);
-  await dc.getByRole("button", { name: "전체 선택" }).click();
+  await dc.getByRole("checkbox", { name: "모두 고르기" }).check();
   await dc.getByRole("button", { name: "선택한 2명 진단" }).click();
   await dlg(page, "일괄 진단").getByRole("button", { name: "확인" }).click();
   const fin = dlg(page, "진단 끝");
