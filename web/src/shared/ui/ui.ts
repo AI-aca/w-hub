@@ -117,9 +117,14 @@ function restack(box: HTMLElement | null): void {
     if (el.hidden) clearTimeout(toastTimers.get(el)); else if (was) armToast(el);
   });
   let more = box.querySelector<HTMLElement>(":scope > .toast.more");
-  if (!hide) { more?.remove(); return; }
-  if (!more) { more = document.createElement("div"); more.className = "toast more"; box.prepend(more); }
-  more.textContent = `외 ${hide}건`;
+  if (!hide) more?.remove();
+  else {
+    if (!more) { more = document.createElement("div"); more.className = "toast more"; box.prepend(more); }
+    more.textContent = `외 ${hide}건`;
+  }
+  // 알림이 본문 맨 아래 누르는 것을 가리지 않게: 보이는 알림 높이만큼 본문 아래 여백(--toast-room, frame.css) — 굴려서 알림 위로 올릴 수 있게(총괄 msg_fba9a594d95d)
+  const h = live.some((el) => !el.hidden) ? Math.ceil(box.getBoundingClientRect().height) + 8 : 0;
+  document.documentElement.style.setProperty("--toast-room", `${h}px`);
 }
 /** 시간이 지나면 사라지고 새 알림·화면 옮김에 접히는 알림: 실패 알림·꼭 볼 알림(keep)이 아닌 것 */
 const folds = (el: HTMLElement): boolean => el.dataset.kind !== "bad" && !el.dataset.keep;

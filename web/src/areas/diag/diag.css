@@ -9,7 +9,6 @@
 .diag-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2)}
 .diag-row>select.sel.fit{flex:none;width:auto;min-width:calc(var(--sp-7) * 3);max-width:100%} /* 학년 고르기는 글자 폭대로(총괄 msg_50e8bd75bd03 — 카드 폭 전체로 늘던 것) */
 .diag-inline{display:inline-flex;align-items:center;gap:var(--sp-1);white-space:nowrap}
-.diag-ord{display:inline-flex;gap:var(--sp-1)}
 /* 문항 창: 보기 줄(정답 켜기 · 번호 · 글 · 빼기) */
 .diag-choices{display:flex;flex-direction:column;gap:var(--sp-dense)}
 .diag-choice{display:flex;align-items:center;gap:var(--sp-2)}

@@ -119,7 +119,7 @@ export async function loadDiag(app: App, id: number): Promise<void> {
   try {
     const g = (await api<{ diagnosis: Diag }>("admDiagGet", { diagnosis_id: id })).diagnosis;
     if (D.diag === id) D.diagData = g;
-  } catch (e) { if (D.diag !== id) return; D.diagErr = errMsg(e); } // 까닭은 그 자리(summary.ts failHere [다시 시도]) 하나 — 알림을 겹쳐 띄우면 [다시 시도]를 가렸다
+  } catch (e) { if (D.diag !== id) return; D.diagErr = errMsg(e); } // 알림은 띄우지 않음 — 결과 요약 자리에 같은 글 + [다시 시도](summary.ts failHere)가 보임(같은 정보 두 번, 총괄 msg_fba9a594d95d)
   app.redraw();
 }
 
