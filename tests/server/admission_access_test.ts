@@ -1,0 +1,180 @@
+// 입시(영역 admission) 서버 동작 전부 × 계정 — 화면을 거치지 않고 직접 부른다(총괄 msg_31176ba7d5f3 (2)).
+//   동작 목록은 areas/admission/actions.ts 에서 그대로 읽는다(새 동작이 생기면 저절로 들어옴). 학생 링크 동작(who = public)은 계정이 없으니 뺀다(admission_student_test 가 봄).
+//   (가) 승인 대기: 승인 뒤 받은 세션을 쥔 채 계정만 대기로 → 모든 동작 401
+//   (나) 권한 없음: 같은 작업공간에 학생 명부 열람만 → 모든 동작 403
+//   (다) 열람만 → 입력·관리 동작 403 / (라) 입력 → 관리 동작 403
+//   (마) 다른 작업공간 관리자 → 이 작업공간으로 부르면 모든 동작 403
+//   (바) 한 센터만 맡은 관리자(다른 센터) → 이 센터 학생 번호를 넣은 쓰기 동작은 403/404, 읽기 응답에 이 센터 학생 자료가 섞이지 않음
+// 막혀야 하는 호출을 모두 부른 앞뒤로 입시·AI·학생·센터 표 전체의 지문(md5)을 견줘, 막힌 호출이 아무것도 바꾸지 않았음을 본다.
+// 작업공간 공통 설정을 한 센터 관리자가 못 바꾸는 것은 admission_wide_test 가 본다(여기서는 403 인지만 같이 적음).
+// 자료는 모두 지어낸 가상 자료. 저장소·AI 는 가짜(밖으로 나가지 않음). 로컬 Postgres(db_reset 후).
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
+import { deepStrictEqual, ok } from "node:assert";
+import postgres from "postgres";
+import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
+import { FAKE_KEY, serveStorage } from "./fake_storage.ts";
+
+import { testPort } from "../local/ports.mjs";
+const JWKS_PORT = testPort("WHUB_TEST_JWKS_PORT", 8096), STORE_PORT = testPort("WHUB_TEST_STORE_PORT", 8097);
+const DB_URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
+Deno.env.set("SUPABASE_DB_URL", DB_URL);
+Deno.env.set("WHUB_GOOGLE_JWKS_URL", `http://localhost:${JWKS_PORT}/certs`);
+Deno.env.set("WHUB_GOOGLE_ISSUER", TEST_ISSUER);
+Deno.env.set("WHUB_GOOGLE_CLIENT_ID", TEST_CLIENT_ID);
+Deno.env.set("WHUB_OWNER_EMAILS", "owner@test.kr");
+Deno.env.set("WHUB_ALLOWED_ORIGINS", "https://ai-aca.github.io");
+const store = serveStorage(STORE_PORT);
+Deno.env.set("SUPABASE_URL", store.url);
+Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", FAKE_KEY);
+const jwks = serveJwks(JWKS_PORT);
+// 가짜 AI: 혹시 막혀야 할 호출이 뚫려 AI 를 불러도 밖으로 나가지 않는다(빈 글)
+const realFetch = globalThis.fetch;
+globalThis.fetch = ((u: string | URL | Request, init?: RequestInit) => String(u instanceof Request ? u.url : u).startsWith("https://generativelanguage.googleapis.com/")
+  ? Promise.resolve(new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "{}" }] } }] }), { headers: { "content-type": "application/json" } }))
+  : realFetch(u, init)) as typeof fetch;
+const { handle } = await import("../../supabase/functions/api/handler.ts");
+const ACTS = (await import("../../supabase/functions/api/areas/admission/actions.ts")).default;
+const sql = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {} });
+
+// deno-lint-ignore no-explicit-any
+type J = Record<string, any>;
+type R = { status: number; json: J };
+async function call(body: J): Promise<R> {
+  const res = await handle(new Request("http://x/api", { method: "POST", headers: { origin: "https://ai-aca.github.io", "content-type": "application/json" }, body: JSON.stringify(body) }));
+  return { status: res.status, json: await res.json() };
+}
+const login = async (email: string) => {
+  const r = await call({ action: "login", credential: await googleToken({ email, name: email }) });
+  deepStrictEqual(r.status, 200, `로그인 ${email}: ${JSON.stringify(r.json)}`);
+  return r.json.token as string;
+};
+const opts = { sanitizeOps: false, sanitizeResources: false };
+const T: Record<string, string> = {}, C: Record<string, number> = {};
+const W = (who: string, action: string, b: J = {}, ws = "weiz") => call({ action, token: T[who], ws, ...b });
+const ok200 = (r: R, m = "") => { deepStrictEqual(r.status, 200, `${m} ${JSON.stringify(r.json)}`); return r.json; };
+const S: J = {};
+// 표지 글자: 이 센터(작업공간 A 의 첫째 센터)에만 있는 가상 자료. 다른 센터 계정의 응답에 보이면 섞인 것
+const NAME = "접근입가", ESSAY = "접근입시 자소서 가상 문장", REC = "접근입시 생기부 가상 글자", MEMO = "접근입시 메모";
+const MARK = [NAME, ESSAY, REC, MEMO];
+
+type Need = "viewer" | "editor" | "admin";
+const RANK: Record<Need, number> = { viewer: 0, editor: 1, admin: 2 };
+const SPECS = ACTS.filter((a) => typeof a.who === "object").map((a) => ({ name: a.name, need: (a.who as { need: Need }).need }));
+
+/** 계정(열): 막혀야 하는지(동작별) */
+interface Col { id: string; label: string; who: string; ws: string; deny: (need: Need) => boolean }
+const COLS: Col[] = [
+  { id: "pend", label: "(가) 승인 대기", who: "pend", ws: "weiz", deny: () => true },
+  { id: "noperm", label: "(나) 입시 권한 없음", who: "noperm", ws: "weiz", deny: () => true },
+  { id: "vw", label: "(다) 열람", who: "vw", ws: "weiz", deny: (n) => RANK[n] > RANK.viewer },
+  { id: "ed", label: "(라) 입력", who: "ed", ws: "weiz", deny: (n) => RANK[n] > RANK.editor },
+  { id: "ow", label: "(마) 다른 작업공간 관리", who: "ow", ws: "weiz", deny: () => true },
+];
+const DENY = new Set([401, 403, 404]);
+const cell: Record<string, Record<string, string>> = {};
+const put = (a: string, c: string, v: string) => { (cell[a] ??= {})[c] = v; };
+const leaks = (r: R) => { const s = JSON.stringify(r.json); return MARK.filter((m) => s.includes(m)); };
+
+/** 표 지문. audit = false 면 기록(감사) 표는 뺀다 — 허락된 읽기(엑셀 백업 등)는 '읽음' 기록을 남기므로 */
+async function snapshot(audit = true): Promise<string> {
+  const tabs = await sql`select table_schema as s, table_name as t from information_schema.tables
+                         where table_type = 'BASE TABLE' and (table_schema in ('admission', 'ai', 'org', 'people') or (table_schema = 'core' and table_name not in ('sessions', 'users')))
+                         order by 1, 2`;
+  const out: string[] = [];
+  for (const { s, t } of tabs) {
+    const [{ h }] = await sql.unsafe(`select md5(coalesce(string_agg(x::text, '|' order by x::text), '')) as h from "${s}"."${t}" x`);
+    if (audit || !(s === "core" && t === "audit_log")) out.push(`${s}.${t}=${h}`);
+  }
+  return out.join("\n");
+}
+
+Deno.test({ name: "준비: 입시 영역 켜기(시험 DB 만)·계정 7종·이 센터의 가상 학생(등록·지원학교·자소서·생기부·진단·메모)", ...opts, fn: async () => {
+  T.owner = await login("owner@test.kr");
+  // 센터는 이름을 적지 않고 me 의 순서로: 센터 A·B = 작업공간 A 의 첫째·둘째
+  const cs = (await call({ action: "me", token: T.owner })).json.centers as J[];
+  const wsc = (ws: string) => cs.filter((c) => c.workspace_id === ws);
+  C.A = wsc("weiz")[0]?.id; C.B = wsc("weiz")[1]?.id;
+  ok(C.A && C.B && wsc("yonsei")[0], "시험 DB 의 센터");
+  await sql`update core.workspace_areas set ready = true where area = 'admission'`;
+  const m = (ws: string, area: string, role: string, cids: number[] | null = null) => ({ workspace_id: ws, area, role, center_ids: cids });
+  const adm = (ws: string, role: string, cids: number[] | null = null) => [m(ws, "admission", role, cids), m(ws, "students", "editor", cids)];
+  const accounts: [string, J[]][] = [["pend", adm("weiz", "admin")], ["noperm", [m("weiz", "students", "viewer")]], ["vw", adm("weiz", "viewer")], ["ed", adm("weiz", "editor")],
+    ["ow", adm("yonsei", "admin")], ["oc", adm("weiz", "admin", [C.B])], ["ad", adm("weiz", "admin", [C.A])]];
+  for (const [u, ms] of accounts) {
+    await login(`acc-adm-${u}@test.kr`);
+    ok200(await call({ action: "userSave", token: T.owner, email: `acc-adm-${u}@test.kr`, status: "approved", memberships: ms }), u);
+    T[u] = await login(`acc-adm-${u}@test.kr`);
+  }
+  await sql`update core.users set status = 'pending' where email = 'acc-adm-pend@test.kr'`;
+  // 이 센터(A) 학생: 등록 · 지원학교 · 메모 · 자소서 · 생기부 글자 · 진단
+  S.sid = ok200(await W("owner", "studentSave", { name: NAME, center_id: C.A, school_name: "가상접근중학교" })).id;
+  ok200(await W("owner", "studentTrackSave", { student_id: S.sid, school_year: 2028 }));
+  const row = (ok200(await W("owner", "admEssayList")).rows as J[]).find((r) => r.name === NAME);
+  ok(row, "자소서 목록에 이 학생");
+  S.tid = row!.track_id;
+  ok200(await W("owner", "admEssaySchoolSave", { school_name: "가상접근과고", school_year: "", include_spaces: true, questions: [{ label: "가상 동기", content: "가상 문항", limit_chars: 200, details: [] }] }));
+  ok200(await W("owner", "admProfileSave", { track_id: S.tid, target_school: "가상접근과고", memo: MEMO, ver: 0 }));
+  ok200(await W("owner", "admEssaySave", { track_id: S.tid, base: 0, items: [{ school: "가상접근과고", label: "가상 동기", content: ESSAY }] }));
+  const [rf] = await sql`insert into admission.record_files (student_id, stage, parsed_text, parsed_at, file_name) values (${S.sid}, 'ALL', ${REC}, now(), 'access.pdf') returning id::int as id`;
+  S.rid = rf.id;
+  const [dg] = await sql`insert into admission.diagnoses (student_id, engine, stage, total, missing_terms, extracted_json, report_md, created_at)
+    values (${S.sid}, 'sci', 'ALL', 301, false, '{}'::jsonb, ${"# 가상 보고서\n" + REC}, now()) returning id::int as id`;
+  S.did = dg.id;
+  ok(SPECS.length > 80, `입시 동작 수 ${SPECS.length}`);
+}});
+
+Deno.test({ name: "권한 단계: 승인 대기·권한 없음·열람(입력·관리 동작)·입력(관리 동작)·다른 작업공간은 모두 401/403, 앞뒤로 DB 그대로", ...opts, fn: async () => {
+  const before = await snapshot();
+  const bad: string[] = [];
+  // 본문은 이 센터 학생 번호를 모두 넣은 한 꼴 — 권한 단계는 본문을 보기 전에 막히므로 모양은 상관없다(registry.ts inTx)
+  const body = { student_id: S.sid, track_id: S.tid, record_file_id: S.rid, diagnosis_id: S.did, id: S.did, file_id: S.rid, student_ids: [S.sid], track_ids: [S.tid] };
+  for (const s of SPECS) for (const c of COLS) {
+    if (!c.deny(s.need)) continue;
+    const r = await W(c.who, s.name, body, c.ws);
+    put(s.name, c.id, `${r.status}`);
+    const lk = leaks(r);
+    if (!DENY.has(r.status) || lk.length) bad.push(`${s.name} × ${c.label}: ${r.status} ${JSON.stringify(r.json).slice(0, 160)} ${lk.join(",")}`);
+    if (c.id === "pend" && r.status !== 401) bad.push(`${s.name} × 승인 대기: 401 이 아님(${r.status})`);
+  }
+  deepStrictEqual(bad, [], "뚫린 곳");
+  deepStrictEqual(await snapshot(), before, "막힌 호출이 DB 를 바꿈");
+}});
+
+// 다른 센터 관리자 칸 읽는 법: 403/404 = 막힘 · 200 = 이 센터 자료 없이 답한 읽기(목록·설정 보기 — 앞뒤 지문이 같아 아무것도 쓰지 않았음) ·
+//   400 = 본문 모양 검사가 먼저라 센터 범위까지 가지 않음 → 그 동작의 센터 범위는 아래 '400 인 동작' 시험이나 기존 시험(admission_yonsei_ops_test 308~317 모의면접 다른 센터 칸)이 본다.
+Deno.test({ name: "센터 범위: 다른 센터만 맡은 관리자 — 이 센터 학생 번호로 부른 동작은 막히거나(403/404) 이 센터 자료 없이 답함, 앞뒤로 입시·학생 표 그대로", ...opts, fn: async () => {
+  const before = await snapshot(false);
+  const bad: string[] = [];
+  const body = { student_id: S.sid, track_id: S.tid, record_file_id: S.rid, diagnosis_id: S.did, id: S.did, file_id: S.rid, student_ids: [S.sid], track_ids: [S.tid] };
+  for (const s of SPECS) {
+    const r = await W("oc", s.name, body);
+    put(s.name, "oc", `${r.status}${r.json.code ? " " + r.json.code : ""}`);
+    const lk = leaks(r);
+    if (lk.length) bad.push(`${s.name}: 이 센터 자료가 섞임 ${lk.join(",")}`);
+    if (r.status >= 500) bad.push(`${s.name}: ${r.status}`);
+  }
+  // 400 인 동작 가운데 학생 줄을 바꾸는 것은 맞는 모양으로 다시 불러 센터 범위를 본다
+  const lh = await W("oc", "admRecordListHide", { track_id: S.tid, hidden: true, ver: 0 });
+  put("admRecordListHide", "oc", `${cell.admRecordListHide.oc} → 맞는 모양 ${lh.status}`);
+  if (lh.status !== 404) bad.push(`admRecordListHide(맞는 모양): ${lh.status}`);
+  deepStrictEqual(bad, [], "섞이거나 깨진 곳");
+  deepStrictEqual(await snapshot(false), before, "다른 센터 관리자의 호출이 이 센터 자료를 바꿈");
+}});
+
+Deno.test({ name: "대조: 이 센터를 맡은 관리자는 같은 학생의 읽기가 200(막힌 것이 센터 범위 때문임을 보임)", ...opts, fn: async () => {
+  ok200(await W("ad", "admStudent", { student_id: S.sid }), "admStudent");
+  ok200(await W("ad", "admEssayGet", { track_id: S.tid }), "admEssayGet");
+  ok200(await W("ad", "admIqGet", { track_id: S.tid }), "admIqGet");
+}});
+
+Deno.test({ name: "동작 × 계정 표 출력", ...opts, fn: () => {
+  const cols = [...COLS.map((c) => [c.id, c.label]), ["oc", "(바) 다른 센터 관리"]];
+  const lines = [`| 동작 | 단계 | ${cols.map((c) => c[1]).join(" | ")} |`, `|${"---|".repeat(cols.length + 2)}`,
+    ...SPECS.map((s) => `| ${s.name} | ${s.need} | ${cols.map(([id]) => cell[s.name]?.[id] ?? "-").join(" | ")} |`)];
+  console.log(`[입시 동작×계정]\n${lines.join("\n")}`);
+}});
+
+Deno.test({ name: "정리: 영역 다시 끄기(시험 DB)·연결 닫기", ...opts, fn: async () => {
+  await sql`update core.workspace_areas set ready = false where area = 'admission'`;
+  await sql.end(); jwks.shutdown(); await store.close();
+}});
