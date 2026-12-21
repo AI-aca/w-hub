@@ -228,7 +228,8 @@ async function upStart(app: App, onlyFailed: boolean): Promise<void> {
 function rows(): Pend[] { return G.items.filter((i) => !G.stage || i.stage === G.stage); }
 function diagCard(app: App): TemplateResult {
   if (G.err) return failHere(G.err, () => { G.err = ""; app.redraw(); });
-  if (!G.loaded) return html`<div class="card"><div class="cb">불러오는 중…</div></div>`;
+  // 위 1. 올리기 카드가 학생 목록을 받으면 커지며 이 카드를 밀어 내린다 — 그 전에 체크 칸 · 단추를 보이면 누르는 사이 밀려 빗나가므로 둘 다 받은 뒤 그린다
+  if (!G.loaded || (!B.loaded && !B.loadErr)) return html`<div class="card"><div class="cb">불러오는 중…</div></div>`;
   const list = rows(), run = G.phase === "run";
   const c = (s: DgState) => Object.values(G.st).filter((x) => x.state === s).length;
   const selN = list.filter((i) => G.sel.has(i.record_file_id)).length;
