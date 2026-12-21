@@ -149,7 +149,7 @@ Deno.test({ name: "③ 그 기준의 생기부가 없으면 무엇이 없는지 
   AI.calls = [];
   const r = await W(T.ad, "admIqAi", { track_id: K["둘다"], kind: "record", basis: "", req: crypto.randomUUID(), redo: true });
   eq([r.status, r.json.code], [409, "not_ready"]);
-  ok(/과학고용 예상질문은 3학년 1학기까지 생기부로 만듭니다/.test(r.json.error) && /다른 학기 생기부로 대신 만들지 않습니다/.test(r.json.error), r.json.error);
+  eq(r.json.error, "글자로 바꾼 '3학년 1학기까지' 생기부가 없습니다. [생기부 진단] 탭에서 '3학년 1학기까지'로 올려 주세요.");
   eq(AI.calls.length, 0);
   eq((await get(K["둘다"])).sets.length, 1, "옛 묶음 그대로");
   // 알 수 없는 기준 · 한 학교만 지원한 학생의 자소서 기반 영재학교용은 거절(두 학교 학생의 자소서 기반은 ⑥)
@@ -187,7 +187,8 @@ Deno.test({ name: "④ 둘 다 지원: 영재학교용을 만들어도 과학고
   eq(iv.map((r) => r[2]), ["생기부(영재학교용)", "생기부(과학고용)"]);
   // 초기화: 기준이 없으면 409 · 영재학교용만 지우면 과학고용 묶음·답은 남음
   eq((await W(T.ad, "admIqReset", { track_id: K["둘다"], kind: "record" })).json.code, "basis_needed");
-  eq(ok200(await W(T.ad, "admIqReset", { track_id: K["둘다"], kind: "record", basis: "gifted" })).deleted, { questions: 3, answers: 1 });
+  eq((await W(T.ad, "admIqReset", { track_id: K["둘다"], kind: "record", basis: "gifted" })).json.code, "has_answers", "답이 있는 묶음은 관리 막힘(원장만)");
+  eq(ok200(await W(T.owner, "admIqReset", { track_id: K["둘다"], kind: "record", basis: "gifted" })).deleted, { questions: 3, answers: 1 });
   const after = await get(K["둘다"]);
   eq([after.sets.map((x: J) => x.basis), after.answers.map((a: J) => a.answer)], [[""], ["가상 옛 답 둘다"]]);
   ok((await sql`select 1 from core.audit_log where action = '예상질문 초기화(생기부(영재학교용))'`).length >= 1, "기록 이름에 기준");
@@ -223,7 +224,7 @@ Deno.test({ name: "⑥ 둘 다 지원: 영재학교 자소서만 최종 제출 �
   const g = await get(t);
   eq(g.bases.ps_split, true);
   eq(g.bases.list.map((b: J) => [b.basis, b.school, b.ps_status, !!b.ps_why]), [["gifted", "가상영재고", "최종제출", false], ["", "가상과고", "작성중", true]]);
-  ok(/가상과고 자소서가 '최종제출' 상태여야 과학고용 자소서 기반 예상질문을 만들 수 있습니다/.test(g.bases.list[1].ps_why), g.bases.list[1].ps_why);
+  ok(/^가상과고 자소서가 최종 제출 전입니다\(지금 .+\)\. \[자소서\] 탭에서 최종 제출해 주세요\.$/.test(g.bases.list[1].ps_why), g.bases.list[1].ps_why);
   // 과학고용: 과학고 자소서가 제출 전 → 409 까닭, AI 안 부름
   AI.calls = [];
   const no = await W(T.ad, "admIqAi", { track_id: t, kind: "ps", basis: "", req: crypto.randomUUID() });
@@ -256,7 +257,7 @@ Deno.test({ name: "⑥ 둘 다 지원: 영재학교 자소서만 최종 제출 �
   eq((await W(T.ad, "admIqReset", { track_id: t, kind: "ps" })).json.code, "basis_needed");
   // 한 학교만 지원한 학생은 전과 같음: 자소서 기반 나눔 없음 · 같은 글
   const one = await get(K["과고"]);
-  eq([one.bases.ps_split, "ps_why" in one.bases.list[0], one.ready.ps], [false, false, "자소서가 '최종제출' 상태여야 자소서 기반 예상질문을 만들 수 있습니다."]);
+  eq([one.bases.ps_split, "ps_why" in one.bases.list[0], one.ready.ps], [false, false, "자소서가 최종 제출 전입니다. [자소서] 탭에서 최종 제출해 주세요."]);
   for (const x of ["interview_answers", "interviews"]) await sql.unsafe(`delete from admission.${x} where track_id = ${t} and kind = 'ps'`);
   await sql`delete from admission.essays where track_id = ${t}`;
 }});

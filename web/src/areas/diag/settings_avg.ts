@@ -64,7 +64,7 @@ const tabOf = (h: string) => new URLSearchParams(h.split("?")[1] ?? "").get("t")
 guardLeave({ dirty: avgDirty, leaves: (old, now) => old.split("?")[0] !== now.split("?")[0] || tabOf(old) !== tabOf(now), discard: () => { C.edit = null; C.note.clear(); },
   msg: "저장하지 않은 학급 평균이 있습니다. 옮기면 고친 내용이 없어집니다." });
 
-export function avgTab(app: App): { body: TemplateResult; primary?: TemplateResult } {
+export function avgTab(app: App): { body: TemplateResult; primary?: TemplateResult; actions?: TemplateResult } {
   if (C.ws !== app.ws) { Object.assign(C, { ws: app.ws, data: null, err: "", grade: "", edit: null, sort: "", desc: true, order: [], note: new Map() }); void load(app); }
   const d = C.data;
   if (!d) return { body: html`<div class="content">${C.err ? html`<div class="card"><div class="empty" role="alert">${C.err}</div></div>` : html`<div class="loading">불러오는 중…</div>`}</div>` };
@@ -105,15 +105,16 @@ export function avgTab(app: App): { body: TemplateResult; primary?: TemplateResu
     app.redraw();
   };
   const primary = C.grade && rows.length ? html`<button class="btn pri" data-testid="diag-avg-save" ?disabled=${sv.busy || !avgDirty()} @click=${() => void save()}>저장</button>` : undefined;
-  return { primary, body: html`<div class="content diag">
+  // [다시 불러오기]는 머리 오른쪽 보통 단추(학급 목록 탭과 같은 자리, 총괄 msg_e737452f8470)
+  const actions = html`<button class="btn" ?disabled=${sv.busy} @click=${() => void load(app)}>다시 불러오기</button>`;
+  return { primary, actions, body: html`<div class="content diag">
     <div class="card"><div class="ch"><h3>학년</h3><span class="note">학년마다 따로 저장합니다. 학급은 ‘학급 목록’ 탭에서 더합니다.</span></div><div class="cb diag-row">
-      <select class="sel" aria-label="학년" data-testid="diag-avg-grade" .value=${live(C.grade)} @change=${(e: Event) => {
+      <select class="sel fit" aria-label="학년" data-testid="diag-avg-grade" .value=${live(C.grade)} @change=${(e: Event) => {
         if (avgDirty()) { toast("고친 학급 평균을 먼저 저장하거나 다시 불러오세요.", "bad"); (e.target as HTMLSelectElement).value = C.grade; return; }
         C.grade = (e.target as HTMLSelectElement).value; C.sort = ""; app.redraw(); }}>
         ${d.grades.length ? nothing : html`<option value="">학년이 없습니다</option>`}${d.grades.map((g) => html`<option value=${g} ?selected=${g === C.grade}>${g}</option>`)}</select>
       <button class="btn" ?disabled=${!rows.length} @click=${fillReal}>실제 평균 넣기</button>
-      ${avgDirty() ? html`<span class="chip warn">저장 안 됨</span><button class="btn sm" @click=${() => { C.edit = null; C.note.clear(); app.redraw(); }}>고친 것 버리기</button>` : nothing}
-      <button class="btn" ?disabled=${sv.busy} @click=${() => void load(app)}>다시 불러오기</button></div></div>
+      ${avgDirty() ? html`<span class="chip warn">저장 안 됨</span><button class="btn sm" @click=${() => { C.edit = null; C.note.clear(); app.redraw(); }}>고친 것 버리기</button>` : nothing}</div></div>
     ${C.grade ? html`<div class="card"><div class="ch"><h3>${C.grade} 학급 평균</h3><span class="note">Total 을 비우면 학급 추천에서 ‘설정 없음’으로 봅니다.</span></div>
       <div class="cb flush"><div class="tbox"><table class="t wide" data-testid="diag-avg"><thead><tr>${th("class", "학급")}${COLS.map(([k, l]) => th(k, l))}</tr></thead>
       <tbody>${rows.length ? sorted(rows).map((r) => html`<tr><td class="l"><b>${r.cls}</b>${r.below ? html` <span class="chip">미달반</span>` : nothing}${r.listed ? nothing : html` <span class="chip warn">목록에 없음</span>`}</td>

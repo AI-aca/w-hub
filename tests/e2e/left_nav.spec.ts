@@ -18,7 +18,7 @@ const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../loca
 const MENUS = [
   { key: "mock", nav: "모의고사 화면", menu: "모의고사", groups: [["입력", ["성적 입력", "시험 목록"]], ["성적 보기", ["종합성적", "순위별 정리", "성적표", "성적 추이"]]], bottom: ["모의고사 설정"] },
   { key: "naesin", nav: "내신 화면", menu: "내신", groups: [["내신 성적", ["성적 입력", "성적 통계", "학교별 추이", "학생별 추이", "우수자 명단"]], ["기출 분석", ["문항 입력", "문항 리포트", "출제 통계", "기출 시험 목록"]]], bottom: ["내신 설정"] },
-  { key: "class", nav: "실전특강 화면", menu: "실전특강", groups: [["수업", ["수업 현황", "시간표", "진도", "학생·반편성"]], ["성적 입력", ["성적 입력", "입력 현황"]], ["성적 보기·보내기", ["평가 대시보드", "실전특강 성적표", "학생 리포트", "집중관리", "과목 경보"]]], bottom: ["실전특강 설정"] },
+  { key: "class", nav: "실전특강 화면", menu: "실전특강", groups: [["수업", ["수업 현황", "시간표", "진도·계획"]], ["성적", ["주간 기록", "평가", "학생 리포트"]], ["운영", ["학생·반편성", "보고·요청"]]], bottom: ["실전특강 설정"] },
 ] as const;
 
 /** 실전특강 설정에서 가상 과정·학기 하나(class.spec 과 같은 길) */
@@ -52,17 +52,17 @@ for (const M of MENUS) {
     // ① 묶음 차례·줄(묶음 제목 바로 뒤에 그 묶음의 줄들)
     const order = await nav.locator(".s2 :is(.grp, a.item)").evaluateAll((l) => l.map((e) => (e.classList.contains("grp") ? `#${e.textContent?.trim()}` : e.querySelector(".tx")?.textContent?.trim() ?? "")));
     expect(order).toEqual(M.groups.flatMap(([g, items]) => [`#${g}`, ...items]));
-    // ① 모양: 항목보다 작은 글자 · 굵게 · 아이콘 없음 · 누를 수 없음(링크 아님) · 둘째 묶음부터 위에 가는 선과 16px 여백
+    // ① 모양(항목 117 공용 틀 frame.css — 묶음마다 상자, 상자 안 위에 제목): 항목보다 크지 않은 글자 · 굵게(항목보다 굵음) · 아이콘 없음 · 누를 수 없음(링크 아님).
+    //    옛 '둘째 묶음부터 위 가는 선 · 16px 여백'은 묶음 상자로 바뀌어 보지 않음
     const look = await nav.locator(".grp").evaluateAll((l) => l.map((e) => {
       const cs = getComputedStyle(e);
       return { fs: parseFloat(cs.fontSize), fw: Number(cs.fontWeight), svg: e.querySelectorAll("svg").length, link: !!e.closest("a"), bt: parseFloat(cs.borderTopWidth), pt: parseFloat(cs.paddingTop) };
     }));
     const itemFs = await nav.locator(".s2 a.item .tx").first().evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
     for (const [i, g] of look.entries()) {
-      expect(g.fs, `${M.menu} 묶음 ${i + 1} 글자`).toBeLessThan(itemFs);
+      expect(g.fs, `${M.menu} 묶음 ${i + 1} 글자`).toBeLessThanOrEqual(itemFs);
       expect(g.fw).toBeGreaterThanOrEqual(700);
       expect([g.svg, g.link]).toEqual([0, false]);
-      if (i > 0) expect([g.bt, g.pt], `${M.menu} 묶음 ${i + 1} 위 선·여백`).toEqual([1, 16]);
     }
     // ② 아래 칸: 설정 줄이 .s3 에 있고 가운데(.s2)에는 없다. 아래 칸 바닥 = 왼쪽 바닥
     const s3 = nav.locator(".s3");
@@ -70,38 +70,34 @@ for (const M of MENUS) {
     await expect(nav.locator(".s2 a.item", { hasText: M.bottom[0] })).toHaveCount(0);
     const [sb, ab] = await Promise.all([s3.boundingBox(), side.boundingBox()]);
     expect(Math.abs(sb!.y + sb!.height - (ab!.y + ab!.height)), "아래 칸이 바닥에 붙음").toBeLessThanOrEqual(1);
-    // ⑤ 묶음이 한눈에 나뉨(반쯤 감은 눈으로도 묶음 수가 세어지게): 묶음 사이 선은 센 줄 색(--brand-line)으로 왼쪽 폭 끝까지,
-    //   선 위 여백(12) > 묶음 안 줄 사이(0), 묶음 이름은 흐린 남색이고 줄 아이콘보다 왼쪽에서 시작. 위 칸·아래 칸은 센 선 + 옅은 바탕
+    // ⑤ 묶음이 한눈에 나뉨(항목 117 공용 틀 frame.css — 묶음마다 옅은 바탕 상자, 상자 사이 여백 > 상자 안 줄 사이, 제목은 상자 안 위 · 줄 아이콘보다 왼쪽).
+    //    옛 '묶음 사이 센 선 · 흐린 남색 제목'은 상자로 바뀌어 보지 않음. 아래 칸은 위 선으로 가운데와 나뉨
     const sep = await nav.evaluate((n) => {
-      const root = getComputedStyle(document.documentElement);
-      const strong = root.getPropertyValue("--brand-line").trim(), ink = root.getPropertyValue("--grp-ink").trim();
-      const rgb = (h: string) => `rgb(${parseInt(h.slice(1, 3), 16)}, ${parseInt(h.slice(3, 5), 16)}, ${parseInt(h.slice(5, 7), 16)})`;
-      const s2 = n.querySelector<HTMLElement>(".s2")!, sr = s2.getBoundingClientRect();
-      const it0 = n.querySelector<HTMLElement>(".s2 a.item")!, icon = it0.getBoundingClientRect().left + parseFloat(getComputedStyle(it0).paddingLeft); // 줄 아이콘(글자) 시작
+      const it0 = n.querySelector<HTMLElement>(".s2 a.item")!, icon = it0.getBoundingClientRect().left + parseFloat(getComputedStyle(it0).paddingLeft);
       const items = [...n.querySelectorAll(".s2 a.item")].map((e) => e.getBoundingClientRect());
       const gaps = items.slice(1).map((r, i) => r.top - items[i].bottom).filter((g) => g < 8);
-      const grps = [...n.querySelectorAll<HTMLElement>(".grp")].map((e, i) => {
-        const cs = getComputedStyle(e), r = e.getBoundingClientRect();
-        return { i, line: i > 0 ? cs.borderTopColor === rgb(strong) : true, ink: cs.color === rgb(ink), full: Math.abs(r.left - sr.left) <= 1 && Math.abs(r.right - (sr.left + s2.clientWidth)) <= 1,
-          mt: parseFloat(cs.marginTop), left: r.left + parseFloat(cs.paddingLeft) < icon };
+      const boxes = [...n.querySelectorAll<HTMLElement>(".sgrp")].map((b, i, all) => {
+        const g = b.querySelector<HTMLElement>(".grp"), r = g?.getBoundingClientRect();
+        return { i, bg: getComputedStyle(b).backgroundColor !== "rgba(0, 0, 0, 0)", gap: i > 0 ? b.getBoundingClientRect().top - all[i - 1].getBoundingClientRect().bottom : 99,
+          inTop: !!g && !!r && r.top - b.getBoundingClientRect().top < 8, left: !!g && !!r && r.left + parseFloat(getComputedStyle(g).paddingLeft) <= icon + 1 };
       });
-      const s3 = getComputedStyle(n.querySelector(".s3")!);
-      return { grps, maxGap: Math.max(0, ...gaps), s3: [s3.borderTopColor === rgb(strong), s3.backgroundColor !== "rgba(0, 0, 0, 0)"] };
+      return { boxes, maxGap: Math.max(0, ...gaps), s3: parseFloat(getComputedStyle(n.querySelector(".s3")!).borderTopWidth) > 0 };
     });
-    for (const g of sep.grps) {
-      expect([g.line, g.ink, g.full, g.left], `${M.menu} 묶음 ${g.i + 1}: 센 선 · 흐린 남색 · 폭 끝까지 · 줄보다 왼쪽`).toEqual([true, true, true, true]);
-      if (g.i > 0) expect(g.mt, `${M.menu} 묶음 ${g.i + 1} 선 위 여백 > 묶음 안 줄 사이(${sep.maxGap})`).toBeGreaterThan(sep.maxGap + 8);
+    expect(sep.boxes.length, `${M.menu} 묶음 상자 수`).toBe(M.groups.length);
+    for (const b of sep.boxes) {
+      expect([b.bg, b.inTop, b.left], `${M.menu} 묶음 ${b.i + 1}: 옅은 바탕 상자 · 제목이 상자 안 위 · 줄 아이콘보다 왼쪽`).toEqual([true, true, true]);
+      if (b.i > 0) expect(b.gap, `${M.menu} 묶음 ${b.i + 1} 상자 사이 > 묶음 안 줄 사이(${sep.maxGap})`).toBeGreaterThan(sep.maxGap + 8);
     }
-    expect(sep.s3, `${M.menu} 아래 칸: 센 선 · 옅은 바탕`).toEqual([true, true]);
+    expect(sep.s3, `${M.menu} 아래 칸: 위 선으로 나뉨`).toBe(true);
     await shot(page, `ln_${M.key}_왼쪽_1440`);
     // ③ 경로: 묶음 줄 = '위 메뉴 › 묶음', 아래 칸 = '위 메뉴'
     const [g2, items2] = M.groups[1];
     await nav.getByRole("link", { name: items2[0], exact: true }).last().click();
     await expect(page.locator(".head h1")).toHaveText(items2[0]);
-    await expect(page.locator(".head .crumb")).toHaveText(g2 === items2[0] ? M.menu : `${M.menu} › ${g2}`); // 묶음 이름 = 화면 이름이면 위 메뉴만(되풀이 안 함)
+    await expect(page.locator(".head .crumb"), `${g2}: 왼쪽 목록이 있는 화면은 경로 줄 없음(항목 117 공용 틀 — 켜진 줄이 곧 자리)`).toHaveCount(0);
     await s3.getByRole("link", { name: M.bottom[0], exact: true }).click();
     await expect(page.locator(".head h1")).toHaveText(M.bottom[0]);
-    await expect(page.locator(".head .crumb")).toHaveText(M.menu);
+    await expect(page.locator(".head .crumb")).toHaveCount(0);
     // ② 접어도(아이콘만) 설정 아이콘은 남는다
     await side.getByRole("button", { name: "화면 목록 접기" }).click();
     await expect(side).toHaveClass(/mini/);
@@ -143,8 +139,8 @@ for (const [who, role] of [["입력", "editor"], ["열람", "viewer"]] as const)
     const nav = page.getByRole("navigation", { name: "모의고사 화면" }), M = MENUS[0];
     await expect(nav.locator(".grp")).toHaveText(M.groups.map(([g]) => g));
     for (const [g, items] of M.groups) await expect(nav.getByRole("group", { name: g, exact: true }).locator("a.item")).toHaveCount(items.length);
-    await expect(nav.locator(".s3 a")).toHaveCount(0); // 아래 칸에는 [사용 안내] 줄만(누구에게나)
-    await expect(nav.locator(".s3").getByRole("button", { name: "사용 안내" })).toHaveCount(1);
+    await expect(nav.locator(".s3 a")).toHaveCount(0); // 설정 줄 없음
+    await expect(nav.getByRole("button", { name: "사용 안내" })).toHaveCount(0); // [사용 안내]는 위 띠 단추 하나(항목 117 — 같은 곳으로 가는 두 번째 길 없음)
     await expect(nav.getByRole("link", { name: M.bottom[0] })).toHaveCount(0);
   });
 }

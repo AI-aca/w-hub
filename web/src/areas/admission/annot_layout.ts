@@ -116,7 +116,7 @@ export function annotPreview<A extends AnnotView>(full: string, list: readonly A
  *  go 가 있으면 칠한 문장은 누르는 단추(쓰는 칸에서 그 문장으로 — annot_field.ts annotGoTo) */
 export const annotList = <A extends AnnotView>(full: string, list: readonly A[], go?: (x: Placed<A>) => void): TemplateResult => html`<ol class="ps-alist">${layoutAnnots(full, list).ordered.map((x) => html`<li>
   <span class=${`ps-no ${x.a.color}`} aria-label=${COLOR_KO[x.a.color]}>${x.no}</span>${go && x.s >= 0 && !x.overlap
-    ? html`<button class="ps-qbtn" title="쓰는 칸에서 이 문장 보기" @click=${() => go(x)}>${x.a.quote.length > 120 ? x.a.quote.slice(0, 120) + "…" : x.a.quote}</button>`
+    ? html`<button class="ps-qbtn qline" title="쓰는 칸에서 이 문장 보기" @click=${() => go(x)}>${x.a.quote.length > 120 ? x.a.quote.slice(0, 120) + "…" : x.a.quote}</button>`
     : html`<span class="ps-q">${x.a.quote.length > 120 ? x.a.quote.slice(0, 120) + "…" : x.a.quote}</span>`}
   ${x.s < 0 ? html`<span class="chip warn">원문 수정됨</span>` : x.overlap ? html`<span class="chip">겹침</span>` : nothing}
   <div class="ps-am">${x.a.memo || html`<span class="note">(메모 없음)</span>`}</div></li>`)}</ol>`;

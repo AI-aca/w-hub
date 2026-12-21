@@ -14,6 +14,19 @@ export interface Fu {
 export const KINDS = ["보충수업", "학생 상담", "학부모 상담", "과제 재제출", "기타"];
 /** 조치 기록이 바뀔 때마다 늘어남(집중관리·과목 경보가 다시 불러오는 표시) */
 export const fuDirty = { n: 0 };
+/** 저장 뒤 커서를 돌려줄 [기록 남기기] 단추(data-fu). 창을 닫을 때 한 번 돌려주지만, 그 뒤 자료를 다시 받아 표를 다시 그리면
+ *  (줄 열쇠 없이 그려 같은 자리 단추가 다른 줄 것이 되거나 새 단추로 바뀜) 커서가 사라진다 — 다시 그린 뒤 한 번 더 돌려준다(care.ts load · CI 흔들림 class.spec:559) */
+export const fuBack = { key: "", at: 0 };
+/** 다시 그린 뒤 부른다: 커서가 아무 데도 없거나 다른 [기록 남기기] 단추에 있으면 저장한 줄의 단추로 */
+export function fuRefocus(): void {
+  const k = fuBack.key;
+  fuBack.key = "";
+  if (!k || Date.now() - fuBack.at > 5000) return; // 저장 바로 뒤의 다시 받기만(다른 화면에서 저장하고 한참 뒤 들어온 때는 건드리지 않음)
+  requestAnimationFrame(() => {
+    const b = document.querySelector<HTMLElement>(`[data-fu="${CSS.escape(k)}"]`), a = document.activeElement as HTMLElement | null;
+    if (b && a !== b && (!a || a === document.body || a.matches("[data-fu]"))) b.focus({ preventScroll: true });
+  });
+}
 /** 방금 적은 기록 번호(그 줄만 나타나는 움직임 row-in — 뼈대 10절 '줄이 더해짐') */
 let fresh = 0;
 export const md = (s: string) => mdw(s);
@@ -34,7 +47,9 @@ export function logLines(app: App, L: Fu[], after: () => void): TemplateResult {
       }}>✕</button>` : nothing}</div>`)}</div>`;
 }
 
-export interface FormOpt { student_id: string; name: string; subject_id: number | null; staff_id: string | null; from?: string; alert_key?: string | null; hint: string }
+export interface FormOpt { student_id: string; name: string; subject_id: number | null; staff_id: string | null; from?: string; alert_key?: string | null; hint: string;
+  /** 닫은 뒤 커서를 돌려줄 단추의 data-fu 값. 창이 열린 사이 표가 다시 그려지면(폭을 바꿔 표 ↔ 카드 등) 연 단추가 없어지므로 같은 줄의 새 단추를 찾는다 */
+  back?: string }
 /** 조치 기록 적기 창(뼈대 9절 — 30초 일, 끝나면 보던 표로 돌아옴). 날짜·유형·작성 교사·내용. 저장되면 done().
  *  고친 것이 있는 채 닫으면 묻고, [버리고 닫기]면 적던 것을 지운다(물음 글 그대로). 묻지 않고 닫힌 것(고친 것 없음)은 남겨 같은 학생·과목·경보로 다시 열면 그대로(F.key).
  *  저장 중에 닫으면 '저장은 끝까지 됩니다'라고 묻는다(savingLeave). 저장은 창을 연 그 학생(o.student_id)으로만 간다 */
@@ -62,6 +77,7 @@ export function openFu(o: FormOpt, done: () => void): void {
       fuDirty.n++;
       toast("기록했습니다.", "ok");
       F.key = "";
+      fuBack.key = o.back ?? ""; fuBack.at = Date.now(); // 다시 받은 자료로 표를 다시 그린 뒤에도 이 줄 단추로(fuRefocus)
       st.busy = false; // 바쁨을 끈 뒤 닫는다(닫힌 뒤 연 단추로 커서가 돌아가게)
       close();
       done();
@@ -78,5 +94,9 @@ export function openFu(o: FormOpt, done: () => void): void {
       @input=${(e: Event) => { f.body = (e.target as HTMLInputElement).value; }} @keydown=${(e: KeyboardEvent) => { if (e.key === "Enter" && !e.isComposing) void save(close, redraw); }}></label>
   </div></div><div class="df"><div class="sp"></div><button class="btn" @click=${cancel}>취소</button>
     <button class="btn pri" ?disabled=${st.busy} @click=${() => save(close, redraw)}>${st.busy ? "저장 중…" : "저장"}</button></div>`,
-  { dirty, leave: savingLeave(() => st.busy), onClose: () => { if (!st.busy && dirty()) F.key = ""; } }); // 고친 채 닫힘 = [버리고 닫기]를 고른 것
+  { dirty, leave: savingLeave(() => st.busy), onClose: () => {
+    if (!st.busy && dirty()) F.key = ""; // 고친 채 닫힘 = [버리고 닫기]를 고른 것
+    // 연 단추가 다시 그려져 없어졌으면 같은 줄의 새 단추로(창은 연 단추가 화면에 있을 때만 커서를 돌려준다)
+    if (o.back) document.querySelector<HTMLElement>(`[data-fu="${CSS.escape(o.back)}"]`)?.focus({ preventScroll: true });
+  } });
 }

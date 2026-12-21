@@ -37,6 +37,19 @@ const keyIn = (b: Record<string, unknown>) => {
 };
 const kindIn = (v: unknown): AiKind => (v === "checklist" ? "checklist" : v === "help" ? "help" : fail("AI 종류를 고르세요."));
 
+const annotId = (v: unknown): number => {
+  const n = Number(v);
+  return Number.isSafeInteger(n) && n > 0 ? n : fail("첨삭을 고르세요.");
+};
+/** 첨삭을 열 때 받은 번호(마지막 고친 때). 없으면 옛 화면 — 새로 불러오게 */
+const baseAtIn = (v: unknown): string => (typeof v === "string" && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$/.test(v) ? v : fail("새로 불러온 뒤 다시 하세요(버전 없음)."));
+/** 고치기·지우기가 0줄이면: 줄이 있으면 다른 선생님이 먼저 고친 것(409, 예상질문 답 첨삭과 같은 글), 없으면 이미 지운 것(404) */
+async function annotMissed(tx: Tx, id: number, trackId: number, what: string): Promise<never> {
+  const [x] = await tx`select 1 from admission.annotations where id = ${id} and track_id = ${trackId}`;
+  if (x) fail(`다른 선생님이 이 첨삭을 먼저 고쳤습니다. 새로 불러온 뒤 다시 ${what}.`, 409, "conflict");
+  return fail("이미 삭제된 첨삭입니다. 새로 불러온 뒤 확인하세요.", 404, "not_found");
+}
+
 export default [
   defineAction({
     // 자소서 목록(원본 대시보드의 자소서 칸): 등록 줄마다 상태·잠금·글자수 현황(지원학교 문항 합)·선생님 수정 횟수·마지막 저장
@@ -96,7 +109,7 @@ export default [
       const rows = await essayRows(tx, c.track_id);
       const fb = await tx`select f.school_name, f.question_label, f.feedback, f.ver, f.updated_at, coalesce(u.name, '') as by_name
         from admission.essay_feedback f left join core.users u on u.email = f.updated_by where f.track_id = ${c.track_id}`;
-      const an = await tx`select id::int as id, school_name, question_label, quote, occurrence, color, memo, created_by_role, created_at
+      const an = await tx`select id::int as id, school_name, question_label, quote, occurrence, color, memo, created_by_role, created_at, to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as base_at
         from admission.annotations where track_id = ${c.track_id} order by created_at, id`;
       const ai = await tx`select distinct on (kind, school_name, question_label) id::int as id, kind, school_name, question_label, body, created_at
         from admission.ai_results where track_id = ${c.track_id} order by kind, school_name, question_label, created_at desc, id desc`;
@@ -161,10 +174,14 @@ export default [
       const color = ["red", "green", "blue"].includes(String(b.color)) ? String(b.color) : fail("색을 고르세요.");
       const memo = String(b.memo ?? "").slice(0, 2000);
       if (b.id) {
-        const r = await tx`update admission.annotations set color = ${color}, memo = ${memo}, updated_at = now() where id = ${Number(b.id)} and track_id = ${c.track_id} returning id::int as id`;
-        if (!r.length) fail("이미 삭제된 첨삭입니다. 새로 불러온 뒤 다시 하세요.", 404, "not_found");
-        await log(tx, me.email, "자소서 첨삭 고치기", { track_id: c.track_id, id: r[0].id }, ws, AREA);
-        return { ok: true, id: r[0].id };
+        // 두 선생님이 같은 첨삭을 고치면 나중 것이 말없이 덮던 것을 막는다(총괄 msg_359c0fe7c4a9 — 예상질문 답 첨삭 iq_annots.ts 와 같은 409·같은 알림).
+        //   표에 번호 칸이 없어 마지막 고친 때(updated_at, 마이크로초)를 번호로 쓴다 — 고칠 때마다 반드시 늘림(같은 때 두 번 고쳐도 다름)
+        const id = annotId(b.id), at = baseAtIn(b.base_at);
+        const r = await tx`update admission.annotations set color = ${color}, memo = ${memo}, updated_at = greatest(now(), updated_at + interval '1 microsecond')
+          where id = ${id} and track_id = ${c.track_id} and to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') = ${at} returning id::int as id, to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as base_at`;
+        if (!r.length) return await annotMissed(tx, id, c.track_id, "고치세요");
+        await log(tx, me.email, "자소서 첨삭 고치기", { track_id: c.track_id, id }, ws, AREA);
+        return { ok: true, id, base_at: r[0].base_at };
       }
       const k = keyIn(b), quote = String(b.quote ?? ""), occ = Number(b.occurrence ?? 0);
       await mustSchool(tx, c, k.school);
@@ -187,9 +204,11 @@ export default [
       const c = await ctxOf(tx, ws, access!, b.track_id);
       await mustManage(tx, c.track_id); // 입시 관리를 끈 학생(생기부 분석만)은 쓰기·AI 막음
       mustBeOpen(c);
-      const r = await tx`delete from admission.annotations where id = ${Number(b.id)} and track_id = ${c.track_id} returning id`;
-      if (!r.length) fail("이미 삭제된 첨삭입니다.", 404, "not_found");
-      await log(tx, me.email, "자소서 첨삭 삭제", { track_id: c.track_id, id: Number(b.id) }, ws, AREA);
+      // 지우기도 연 때의 번호와 같을 때만 — 그사이 다른 선생님이 고친 첨삭을 모르고 지우지 않게(409)
+      const id = annotId(b.id), at = baseAtIn(b.base_at);
+      const r = await tx`delete from admission.annotations where id = ${id} and track_id = ${c.track_id} and to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') = ${at} returning id`;
+      if (!r.length) return await annotMissed(tx, id, c.track_id, "지우세요");
+      await log(tx, me.email, "자소서 첨삭 삭제", { track_id: c.track_id, id }, ws, AREA);
       return { ok: true };
     },
   }),

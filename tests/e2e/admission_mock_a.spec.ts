@@ -1,0 +1,158 @@
+// 작업공간 A 모의면접 일정 화면 시험(항목 170 3단계, 계획서 총괄 msg_ed9518d662e5 승인): 머리 탭 [영재학교 | 과학고](주소 ?kind=)
+//   날짜 추가 → 칸에 학생 배정 → 1차 · 2차 자동 → 탭 바꿈(구분마다 날짜 · 차수 · 확인 필요 · 실제 면접일이 따로) → 다시 앞 탭 그대로.
+//   탭 학생 = 그 탭 학교 지원 + 학교 미정(두 탭 모두 '학교 미정'). 왼쪽 목록은 한 줄. 열람은 권한 안내. 작업공간 B 는 탭 없음.
+// 자료는 모두 지어낸 가상 자료. 입시 영역은 이 시험 DB 에서만 켠다. AI 는 부르지 않는다.
+// 사진은 SHOTS_DIR(없으면 test-results/shots) 아래 admission_mock_a/.
+import { execFileSync } from "node:child_process";
+import { mkdirSync } from "node:fs";
+import { testDb } from "./test_db";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { loginAs, prepare, resetDb } from "./fixtures";
+import { audit } from "./uiux_audit";
+import { API, SIGN, WEB } from "./urls";
+
+test.describe.configure({ mode: "serial" });
+test.beforeAll(resetDb);
+const OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/admission_mock_a`;
+const shot = async (page: Page, name: string) => { mkdirSync(OUT, { recursive: true }); await page.mouse.move(1, 1); await page.screenshot({ path: `${OUT}/${name}.png`, fullPage: true }); };
+const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
+const db = testDb();
+test.afterAll(() => db.end());
+// deno-lint-ignore no-explicit-any
+type J = Record<string, any>;
+const S: J = {};
+const WS = "weiz", YR = 2028;
+
+async function token(rq: APIRequestContext, email: string, name = email): Promise<string> {
+  const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(name)}`)).text();
+  return (await (await rq.post(API, { headers: { origin: WEB }, data: { action: "login", credential: cred } })).json()).token;
+}
+async function call(rq: APIRequestContext, action: string, body: J = {}, tk = S.owner, ws = WS): Promise<J> {
+  const j = await (await rq.post(API, { headers: { origin: WEB }, data: { action, token: tk, ws, ...body } })).json();
+  if (j.ok === false) throw new Error(`${action}: ${j.error}`);
+  return j;
+}
+const ready = (page: Page) => expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
+async function open(page: Page, email: string, path = `/#/${WS}/interview/mock`) {
+  await page.setViewportSize({ width: 1707, height: 960 });
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, email, email);
+  await page.goto(path);
+  await ready(page);
+}
+const tabs = (page: Page) => page.locator(".head [role=tablist]");
+const day = (page: Page, n: number) => page.locator(".content .card[aria-label$=' 모의면접']").nth(n);
+const cellSel = (page: Page, n: number, t: string) => day(page, n).getByLabel(new RegExp(` ${t} 면접관 1 학생$`));
+/** 칸 차수 표시(1차 · 2차) — 칸(td) 안의 알약 */
+const round = (page: Page, n: number, t: string) => day(page, n).locator("td", { has: page.getByLabel(new RegExp(` ${t} 면접관 1 학생$`)) }).locator(".chip");
+const pickNames = async (page: Page) => (await cellSel(page, 0, "09:00").locator("option").allInnerTexts()).map((x) => x.trim());
+async function clean(page: Page, where: string) {
+  const f = (await audit(page)).findings;
+  expect(f.map((x) => `${x.rule} ${x.sig} ${x.sample}`), `${where}: 화면 기준 위반`).toEqual([]);
+}
+
+test("준비: 입시 영역 켜기(시험 DB 만) · 가상 학생 넷(영재학교만 · 과학고만 · 둘 다 · 미정) · 열람 계정", async ({ request }) => {
+  sql(`update core.workspace_areas set ready = true where area = 'admission' and workspace_id in ('weiz', 'yonsei')`);
+  S.owner = await token(request, "owner@test.kr", "원장");
+  for (const [k, n] of [["G", "가상모영재"], ["C", "가상모과고"], ["B", "가상모둘다"], ["U", "가상모미정"]] as const) {
+    S[k] = (await call(request, "studentSave", { name: n, school_name: "가상중학교" })).id;
+    await call(request, "studentTrackSave", { student_id: S[k], school_year: YR });
+  }
+  const tid = async (sid: string) => (await db`select id::int as id from people.student_tracks where student_id = ${sid} and school_year = ${YR}`)[0].id as number;
+  const [g, c, b] = [await tid(S.G), await tid(S.C), await tid(S.B)];
+  await db`insert into admission.profiles (track_id, gifted_school) values (${g}, '가상영재고'), (${b}, '가상영재고') on conflict (track_id) do update set gifted_school = excluded.gifted_school`;
+  await db`insert into admission.targets (track_id, school_name) values (${c}, '가상과고'), (${b}, '가상과고')`;
+  await token(request, "ma-vw@test.kr", "모의열람");
+  await call(request, "userSave", { email: "ma-vw@test.kr", status: "approved", memberships: [{ workspace_id: WS, area: "admission", role: "viewer" }] });
+});
+
+test("영재학교 탭: 왼쪽 한 줄 · 처음은 영재학교 · 빈 상태 → [+ 날짜 추가] → 칸 고르기(탭 학생 + 학교 미정) → 1차 · 둘째 날짜에 2차 자동", async ({ page, request }) => {
+  test.setTimeout(120_000);
+  await open(page, "owner@test.kr");
+  await expect(page.getByRole("heading", { name: "모의면접 일정" })).toBeVisible();
+  await expect(page.locator("aside.side").getByRole("link", { name: "모의면접 일정" }), "왼쪽 목록은 한 줄(학교로 나누지 않음)").toHaveCount(1);
+  await expect(tabs(page).getByRole("tab")).toHaveText(["영재학교", "과학고"]);
+  await expect(tabs(page).getByRole("tab", { name: "영재학교" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator(".content")).toContainText(`${YR}학년도 영재학교 모의면접 날짜가 없습니다.`);
+  await clean(page, "영재학교 빈 상태");
+  await shot(page, "01_영재학교_빈상태_1707");
+  // 날짜 추가(창 제목에 탭 이름)
+  await page.getByRole("button", { name: "+ 날짜 추가" }).click();
+  const dlg = page.getByRole("dialog", { name: "영재학교 모의면접 날짜 추가" });
+  await dlg.getByLabel("날짜", { exact: true }).fill("2027-07-10");
+  await dlg.getByLabel("끝", { exact: true }).fill("10:00");
+  await dlg.getByRole("button", { name: "저장" }).click();
+  await expect(dlg).toHaveCount(0);
+  await expect(day(page, 0)).toBeVisible();
+  expect((await db`select kind from admission.mock_interview_days where workspace_id = ${WS} and day_date = '2027-07-10'`)[0].kind, "새 날짜는 영재학교 구분").toBe("gifted");
+  // 고를 학생: 영재학교 지원 둘 + 학교 미정(과학고만 지원한 학생은 없음)
+  expect((await pickNames(page)).filter((x) => x !== "빈 칸").sort()).toEqual(["가상모둘다 · 가상영재고", "가상모미정 · 학교 미정", "가상모영재 · 가상영재고"]);
+  await cellSel(page, 0, "09:00").selectOption({ label: "가상모영재 · 가상영재고" });
+  await expect(round(page, 0, "09:00")).toHaveText("1차");
+  // 둘째 날짜(서버로 더함 — 같은 구분) → 같은 학생은 2차
+  await call(request, "admMockDaySave", { school_year: YR, kind: "gifted", day_date: "2027-07-20", category: "", start_time: "09:00", end_time: "10:00", slot_minutes: 30, breaks: [], interviewers: ["면접관 1"] });
+  await page.reload(); await ready(page);
+  await expect(page.locator(".content .card[aria-label$=' 모의면접']")).toHaveCount(2);
+  await cellSel(page, 1, "09:30").selectOption({ label: "가상모영재 · 가상영재고" });
+  await expect(round(page, 1, "09:30")).toHaveText("2차");
+  await expect(page.getByRole("alert", { name: "확인 필요" })).toHaveCount(0);
+  await clean(page, "영재학교 탭");
+  await shot(page, "02_영재학교_탭_1707");
+});
+
+test("과학고 탭: 주소 ?kind=sci · 영재학교 날짜는 안 보임 · 과학고 날짜의 둘다 학생은 1차(영재학교 칸은 세지 않음) · 실제 면접일 확인 필요는 이 탭만 · 다시 영재학교 탭 그대로", async ({ page }) => {
+  test.setTimeout(120_000);
+  await open(page, "owner@test.kr");
+  await tabs(page).getByRole("tab", { name: "과학고" }).click();
+  await expect(page).toHaveURL(/[?&]kind=sci(&|$)/);
+  await ready(page);
+  await expect(page.locator(".content .card[aria-label$=' 모의면접']")).toHaveCount(0);
+  await expect(page.locator(".content")).toContainText(`${YR}학년도 과학고 모의면접 날짜가 없습니다.`);
+  await shot(page, "03_과학고_빈상태_1707");
+  await page.getByRole("button", { name: "+ 날짜 추가" }).click();
+  const dlg = page.getByRole("dialog", { name: "과학고 모의면접 날짜 추가" });
+  await dlg.getByLabel("날짜", { exact: true }).fill("2027-10-10");
+  await dlg.getByLabel("끝", { exact: true }).fill("10:00");
+  await dlg.getByRole("button", { name: "저장" }).click();
+  await expect(dlg).toHaveCount(0);
+  await expect(day(page, 0)).toBeVisible();
+  expect((await db`select kind from admission.mock_interview_days where workspace_id = ${WS} and day_date = '2027-10-10'`)[0].kind, "새 날짜는 과학고 구분('')").toBe("");
+  expect((await pickNames(page)).filter((x) => x !== "빈 칸").sort(), "과학고 탭 학생: 과학고 지원 둘 + 학교 미정(영재학교만 지원한 학생은 없음)")
+    .toEqual(["가상모과고 · 가상과고", "가상모둘다 · 가상과고", "가상모미정 · 학교 미정"]);
+  await cellSel(page, 0, "09:00").selectOption({ label: "가상모둘다 · 가상과고" });
+  await expect(round(page, 0, "09:00")).toHaveText("1차");
+  // 실제 면접일: 과학고 탭 학교 카드에 10/5 → 10/10 칸은 '확인 필요'
+  const iv = page.getByLabel("가상과고 실제 면접일");
+  await iv.fill("2027-10-05"); await iv.press("Enter");
+  await expect(page.getByRole("alert", { name: "확인 필요" })).toContainText("가상모둘다");
+  await expect(page.getByRole("alert", { name: "확인 필요" })).toContainText("가상과고 실제 면접일(10/5) 당일이거나 뒤");
+  await clean(page, "과학고 탭");
+  await shot(page, "04_과학고_탭_1707");
+  // 다시 영재학교: 날짜 둘 · 1차 · 2차 그대로, 과학고 실제 면접일 경고 없음
+  await tabs(page).getByRole("tab", { name: "영재학교" }).click();
+  await expect(page).toHaveURL(/[?&]kind=gifted(&|$)/);
+  await ready(page);
+  await expect(page.locator(".content .card[aria-label$=' 모의면접']")).toHaveCount(2);
+  await expect(page.getByRole("alert", { name: "확인 필요" })).toHaveCount(0);
+  await expect(round(page, 1, "09:30")).toHaveText("2차");
+  await page.reload(); await ready(page);
+  await expect(tabs(page).getByRole("tab", { name: "영재학교" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator(".content .card[aria-label$=' 모의면접']")).toHaveCount(2);
+});
+
+test("열람 계정: 권한 안내", async ({ page }) => {
+  await open(page, "ma-vw@test.kr");
+  await expect(page.locator("main.main")).toContainText("모의면접 일정은 입시 입력 권한이 있는 선생님만 볼 수 있습니다.");
+});
+
+test("작업공간 B 는 탭 없이 그대로 · A 과학고 탭 390 너비 넘침 0", async ({ page }) => {
+  await open(page, "owner@test.kr", `/#/yonsei/interview/mock`);
+  await expect(page.getByRole("heading", { name: "모의면접 일정" })).toBeVisible();
+  await expect(tabs(page)).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/#/${WS}/interview/mock?kind=sci`); await ready(page);
+  // 위쪽 띠(a.madm) 390 넘침은 이 화면 것이 아니라 작업공간 A 원장 위 띠 공용 흠(면접 목록 390 에서도 같음 — 총괄에 보고) — 본문만 본다
+  await expect.poll(async () => (await audit(page)).findings.filter((x) => !x.sig.startsWith("위:")).map((x) => `${x.rule} ${x.sig} ${x.sample}`), { timeout: 5_000 }).toEqual([]);
+  await shot(page, "05_과학고_390");
+});

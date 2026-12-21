@@ -97,7 +97,9 @@ test("입력: 빈 시험에 새 줄 → 학교·학년·명부 학생 고르면 
   await page.getByLabel("새 줄 학교").first().selectOption({ label: "소라고" });
   await page.getByLabel("새 줄 학년").first().selectOption("1");
   await pickName(page, page.getByLabel("새 줄 이름").first(), "입력라");
-  await expect(page.getByRole("table", { name: "내신 성적" }).locator("thead")).toContainText("상세 과목");
+  // 중·고 줄이 같이 있으면 표가 중학교 · 고등학교 두 덩이(항목 117 총괄 12-19) — 고등 열은 고등학교 표에만
+  await expect(page.getByRole("table", { name: "내신 성적 고등학교" }).locator("thead")).toContainText("상세 과목");
+  await expect(page.getByRole("table", { name: "내신 성적 중학교" }).locator("thead")).not.toContainText("상세 과목");
   await page.getByLabel("소라고 고1 입력라 상세 과목").fill("수학Ⅰ");
   await page.getByLabel("소라고 고1 입력라 상세 과목").blur();
   await expect.poll(async () => (await rowOf(request, "입력라")).detail_subject).toBe("수학Ⅰ");
@@ -110,7 +112,9 @@ test("입력: 빈 시험에 새 줄 → 학교·학년·명부 학생 고르면 
 test("새 줄 ✕: 지운 줄에 쓰던 글이 다음 새 줄 칸에 남지 않음", async ({ page }) => {
   await prepare(page);
   await open(page, "ni-ed1@test.kr", "입력선생1");
-  await page.getByRole("button", { name: /^\+ 5/ }).click();
+  // 줄 넣기는 머리의 주된 단추 [+ 줄 추가] → 1 · 5 · 10줄 고르기(항목 117 E — 표 아래 [+ 5줄] 단추 대신)
+  await page.getByRole("button", { name: "+ 줄 추가" }).click();
+  await page.getByRole("menuitem", { name: "5줄" }).click();
   const memo = page.getByLabel("새 줄 비고");
   await expect(memo.first()).toBeVisible();
   const n = await memo.count();
@@ -133,7 +137,7 @@ test("다른 분 입력이 5초 안팎에 반영·함께 보는 중, 충돌 창(
   await call(request, S.ed2, "naesinCell", { id: S.exam, attempt_id: na.id, field: "score", value: "77", from: 88 });
   await expect(page.getByLabel("소라중 중2 입력나 점수")).toHaveValue("77", { timeout: 10_000 });
   await expect(page.getByTestId("naesin-fresh")).toContainText("다른 분이 입력한 내용을 반영했습니다");
-  await expect(page.locator(".main .chip.info")).toContainText("입력선생2", { timeout: 20_000 });
+  await expect(page.locator(".main .hcount")).toContainText("입력선생2", { timeout: 20_000 }); // 함께 보는 중은 머리 건수 자리(.hcount, 항목 117 B)
   // 충돌: 화면이 옛 값을 보는 동안 다른 분이 같은 칸을 바꿈
   quiet = true;
   const ga = await rowOf(request, "입력가");
@@ -262,7 +266,8 @@ test("줄 삭제 → 변경 기록에서 되살리기, 명부에 없는 학생�
   await drawer.getByRole("button", { name: "닫기", exact: true }).click();
   await expect(page.getByLabel("소라중 중2 입력나 점수")).toHaveValue("82");
   // 새 학생
-  await page.getByRole("button", { name: "+ 1줄" }).click();
+  await page.getByRole("button", { name: "+ 줄 추가" }).click(); // 줄 넣기 = 머리의 [+ 줄 추가] → 1·5·10줄(항목 117 E)
+  await page.getByRole("menuitem", { name: "1줄" }).click();
   await page.getByLabel("새 줄 학교").first().selectOption({ label: "소라중" });
   await page.getByLabel("새 줄 학년").first().selectOption("3");
   await page.getByLabel("새 줄 이름").first().fill("새학생");
@@ -280,7 +285,7 @@ test("열람 계정: 같은 표를 읽기만(칸 잠김·줄 추가 없음)", as
   await prepare(page);
   await open(page, "ni-vw@test.kr", "열람선생", "/#/weiz/naesin/input");
   await expect(page.getByLabel("소라중 중2 입력가 점수")).toBeDisabled();
-  await expect(page.getByRole("button", { name: "+ 1줄" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "+ 줄 추가" })).toHaveCount(0);
   await expect(page.locator(".main")).toContainText("보기 전용");
   await shot(page, "72_내신입력_열람");
 });
@@ -288,7 +293,8 @@ test("열람 계정: 같은 표를 읽기만(칸 잠김·줄 추가 없음)", as
 test("명부 입력 권한 없는 입력 계정: 명부에 없는 이름이면 새 학생 대신 요청 안내", async ({ page }) => {
   await prepare(page);
   await open(page, "ni-ed2@test.kr", "입력선생2");
-  await page.getByRole("button", { name: "+ 1줄" }).click();
+  await page.getByRole("button", { name: "+ 줄 추가" }).click(); // 줄 넣기 = 머리의 [+ 줄 추가] → 1·5·10줄(항목 117 E)
+  await page.getByRole("menuitem", { name: "1줄" }).click();
   await page.getByLabel("새 줄 이름").first().fill("없는학생");
   await expect(page.getByRole("listbox", { name: "명부 학생" })).toContainText("등록을 요청하세요");
 });
@@ -297,10 +303,11 @@ test("좁은 화면(900): 표 상자가 넘쳐 오른쪽 끝이 흐려도(가로
   await page.setViewportSize({ width: 900, height: 800 });
   await prepare(page);
   await open(page, "ni-ed1@test.kr", "입력선생1");
-  const box = page.locator(".gridwrap, .tbox").filter({ has: page.getByRole("table", { name: "내신 성적" }) });
+  const box = page.locator(".gridwrap, .tbox").filter({ has: page.getByRole("table", { name: "내신 성적" }) }).first(); // 중·고 줄이 같이 있으면 표가 두 덩이(항목 117) — 첫 표(중학교)
   await expect(box).toHaveAttribute("data-more", /r/);
   expect(await tableBoxLayer(box), "표 상자는 쌓임 층 없이 흐림 띠로").toEqual({ on: [], strip: true });
-  await page.getByRole("button", { name: "+ 1줄" }).click();
+  await page.getByRole("button", { name: "+ 줄 추가" }).click(); // 줄 넣기 = 머리의 [+ 줄 추가] → 1·5·10줄(항목 117 E)
+  await page.getByRole("menuitem", { name: "1줄" }).click();
   const nm = page.getByLabel("새 줄 이름").last();
   await nm.fill("입력라");
   const opt = page.getByRole("listbox", { name: "명부 학생" }).getByRole("option", { name: /^입력라/ }).first();

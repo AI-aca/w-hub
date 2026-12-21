@@ -29,8 +29,8 @@ function results(r: AdmTrack["results"]): TemplateResult {
 /** 작업공간 B(외고·국제고, 7단계) 등록 줄에만 오는 칸: 학급·담당 1칸·160점 동점자 글자·🚨 */
 type FoTrack = AdmTrack & { teacher_name?: string; class_group?: string; tb_string?: string; alert?: boolean };
 const UNSET = "지원학교 미정";
-/** 외고·국제고 160점 글자 — 입시 화면 목록과 같은 모양('158.8 점 (A-B-미정-A) 🚨') */
-const foScore = (total: number, tb: string, alert: boolean) => `${total.toFixed(1).replace(".0", "")} 점 (${tb.split("-").slice(0, 4).join("-")})${alert ? " 🚨" : ""}`;
+/** 외고·국제고 160점 글자 — 입시 화면 목록과 같은 모양('158.8 점 (A-B-미정-A)'). 주의(영어·국어·사회 B 이하)는 그림 글자 대신 점수 옆 알약 '주의'(입시 목록과 같음 — 총괄 msg_29167e16f833) */
+const foScore = (total: number, tb: string) => `${total.toFixed(1).replace(".0", "")} 점 (${tb.split("-").slice(0, 4).join("-")})`;
 
 /** 입시 탭 넷(위 띠와 같은 이름·차례, 뼈대 확정 3절) */
 export type AdmPart = "record" | "essay" | "interview" | "apply";
@@ -53,7 +53,7 @@ function trackCard(app: App, sid: string, t: FoTrack, part: AdmPart): TemplateRe
   if (part === "record") {
     rows = fo
       ? line("생기부 진단", d && d.engine === "foreign" && d.total != null
-        ? html`<b style=${t.alert ? "color:var(--bad)" : ""}>${foScore(d.total, t.tb_string ?? "", t.alert === true)}</b> <span class="note">${dt(ymd(d.created_at))} 진단</span>${recBtn}`
+        ? html`<b>${foScore(d.total, t.tb_string ?? "")}</b>${t.alert === true ? html` <span class="chip bad" title="영어 B 이하 또는 국어·사회 B 이하">주의</span>` : nothing} <span class="note">${dt(ymd(d.created_at))} 진단</span>${recBtn}`
         : html`<span class="note">진단 전</span>${recBtn}`)
       : line("생기부 진단", d
         ? html`${STAGE_KO[d.stage] ?? d.stage} · 총점 ${d.total ?? "-"} ${g ? html`<span class="chip ${g[1]}">${g[0]}</span>` : nothing} <span class="note">${dt(ymd(d.created_at))}</span>${recBtn}`

@@ -1,10 +1,12 @@
 /* 입시 › 예상질문 탭·점수 근거 탭(6-10). 색은 W-HUB 공통 색 토큰만, 길이는 px 만.
    넓은 화면: 왼쪽 질문 목록(+ 그 아래 첨삭 메모 상자, 6-14) + 오른쪽 고른 질문, 좁은 화면(900px 아래): 질문 목록 → 고른 질문 → 첨삭 메모 차례로 한 칸. 인쇄: [인쇄·PDF] = 공용 종이 틀(iqview printIq · 학생 링크 stupaper.ts, 표는 아래 .sp-t). */
 .ps-top .seg{flex:0 1 auto;max-width:100%;min-width:0}
-.ps-top .seg button{padding:var(--sp-dense) var(--sp-3);font-size:var(--fs-m);white-space:nowrap;min-width:0;gap:var(--sp-dense)}
+.ps-top .seg button{flex:0 0 auto;padding:var(--sp-dense) var(--sp-3);font-size:var(--fs-m);white-space:nowrap;min-width:0;gap:var(--sp-dense)}
+/* 고른 쪽이 분명히(총괄 msg_94d32029c18d (3)): 단추 너비 = 글 너비(공용 .seg 의 같은 너비 나눔이면 긴 쪽 글이 흰 바탕 밖으로 나감) + 고른 쪽 테두리 */
+.ps-top .seg button.on{box-shadow:inset 0 0 0 1px var(--accent)}
 /* 좁은 화면(#153 검수 낮음 3): 종류 단추의 개수 글('영재학교용 n개 · 과학고용 n개')은 단추 안 둘째 줄로, 글이 길면 줄바꿈 — 화면 밖으로 넘치지 않게 */
 @media (max-width:767px){
-  .ps-top .seg button{flex-direction:column;gap:var(--sp-hair);height:auto;min-height:36px;padding:var(--sp-1) var(--sp-2);white-space:normal;word-break:keep-all;line-height:1.25;text-align:center}
+  .ps-top .seg button{flex:1 1 0;flex-direction:column;gap:var(--sp-hair);height:auto;min-height:36px;padding:var(--sp-1) var(--sp-2);white-space:normal;word-break:keep-all;line-height:1.25;text-align:center}
   .ps-top .seg button .note{font-size:var(--fs-xs)}
 }
 .iq-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);grid-template-rows:auto 1fr;grid-template-areas:"list detail" "notes detail";gap:var(--sp-3);align-items:start}
@@ -26,8 +28,7 @@
 .iq-pick .ps-q{min-width:0;overflow-wrap:anywhere}
 .iq-notes .cb{max-height:420px;overflow:auto}
 .iq-notes .ps-alist li{min-width:0}
-.iq-qbtn{border:0;background:none;padding:0;min-height:24px;font:inherit;font-size:var(--fs-s);color:var(--ink2);text-align:left;cursor:pointer;flex:1 1 160px;min-width:0;overflow-wrap:anywhere}
-.iq-qbtn:hover{text-decoration:underline}
+.iq-qbtn{border:0;background:none;padding:0;min-height:24px;font:inherit;font-size:var(--fs-s);text-align:left;cursor:pointer;flex:1 1 160px;min-width:0;overflow-wrap:anywhere}
 .iq-abtn{display:flex;gap:var(--sp-dense)}
 .iq-h{font-size:var(--fs-m);margin:0 0 var(--sp-3);line-height:1.45}
 .iq-sec{margin-bottom:var(--sp-3);font-size:var(--fs-m);line-height:1.7}
@@ -46,6 +47,15 @@
 .bs-card h4 .sp{flex:1}
 .bs-card .bs-desc{font-size:var(--fs-s);color:var(--ink2);margin-bottom:var(--sp-dense);line-height:1.45}
 .bs-card ul{margin:0;padding-left:var(--sp-4);font-size:var(--fs-m);line-height:1.45}
+.bs-sum{display:flex;justify-content:space-between;align-items:center;gap:var(--sp-3);flex-wrap:wrap}
+.bs-sum .dg-stu{margin:0;flex:1;min-width:0}
+.bs-tot{text-align:right}
+.bs-tot b{font-size:var(--fs-num);color:var(--brand)}
+/* 진단 결과표 큰 창의 [점수 근거] 탭(basis.ts paper): 결과표 탭과 같은 폭(.dg 900px)·같은 종이 꼴 머리, 그 아래 카드는 그대로(총괄 msg_5cc91d41c578 1) */
+.bs-paper{max-width:900px;margin:0 auto}
+.bs-pick{display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap;margin-top:var(--sp-3)}
 .bs-rep{font-size:var(--fs-m);line-height:1.7}
 .bs-rep h4{font-size:var(--fs-m);margin:var(--sp-3) 0 var(--sp-dense)}
 .bs-rep p{margin:0 0 var(--sp-dense)}
+/* 예상질문 맨 아래 만든 날 줄 + (관리) [○○ 질문과 답 지우기](항목 170 — 머리에서 옮김) */
+.iq-made{display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap;margin-top:var(--sp-2)}

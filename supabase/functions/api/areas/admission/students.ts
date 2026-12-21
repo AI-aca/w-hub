@@ -13,6 +13,7 @@ import { recordReady, runningJob } from "../../lib/admission_job.ts";
 import { aiReady } from "../../lib/admission_ai.ts";
 import { UNASSIGNED } from "../../lib/admission_essaysave.ts";
 import { workCounts, type WorkCounts } from "../../lib/admission_work.ts";
+import { FO_MIN_TEXT } from "../../lib/admission_foai.ts";
 
 /** 학생 목록 원자료(등록 줄마다 한 줄, 가장 최근 진단·끝나지 않은 작업 포함). 학생 목록 화면(admList)과 첫 화면(areas/core/home.ts)이 같이 쓴다. */
 export async function admRows(tx: Tx, ws: string, ids: number[] | null, withDone: boolean, only: string | null) {
@@ -27,7 +28,12 @@ export async function admRows(tx: Tx, ws: string, ids: number[] | null, withDone
                coalesce((select x.school_name from admission.targets x where x.track_id = t.id order by x.sort, x.id limit 1), '') as target,
                (select count(*)::int from admission.record_files f where f.student_id = s.id and f.status = 'active') as files,
                d.id as diag_id, d.stage as diag_stage, d.total::float8 as diag_total, d.gate_status as diag_gate, d.created_at as diag_at, d.engine as diag_engine, d.tb_string as diag_tb, d.alert as diag_alert,
-               j.status as job
+               j.status as job,
+               -- 작업공간 B: [진단하기]가 고를 파일(진단 안 한 가장 최근 글자 파일)의 바꾼 글자가 진단 최소보다 짧은가 — 화면은 단추 대신 까닭(서버 막이는 그대로)
+               case when ${isForeign(ws)} then coalesce((select length(btrim(f.parsed_text, E' \t\r\n')) < ${FO_MIN_TEXT} from admission.record_files f
+                 where f.student_id = s.id and f.status = 'active' and f.parsed_text is not null
+                   and not exists (select 1 from admission.diagnoses x where x.record_file_id = f.id and x.status = 'active')
+                 order by f.uploaded_at desc, f.id desc limit 1), false) else false end as short_text
         from people.student_tracks t join people.students s on s.id = t.student_id
         left join admission.profiles p on p.track_id = t.id
         left join (select distinct on (x.target->>'student_id') x.target->>'student_id' as sid, x.status from core.jobs x
@@ -62,7 +68,7 @@ export default [
         rows: rows.map((r) => ({
           // 작업공간 B(외고·국제고): 학급·담당 1칸·160점 목록 칸(총점 = last.total, 동점자 글자·🚨) — 54번 E-2·E-9
           ...(fo ? { class_group: r.class_group, teacher_name: r.teacher_name,
-            tb_string: r.diag_engine === "foreign" ? r.diag_tb : "", alert: r.diag_engine === "foreign" ? r.diag_alert : false }
+            tb_string: r.diag_engine === "foreign" ? r.diag_tb : "", alert: r.diag_engine === "foreign" ? r.diag_alert : false, short_text: r.short_text === true }
             // 작업공간 A: 등록 줄의 입시 관리 표시(0025 — lib/admission_work.ts). 끈 줄 = 생기부 분석만: [자소서]·[면접] 목록·합격·링크 보기에서 빠진다
             : { work_manage: r.work_manage }),
           track_id: r.track_id, student_id: r.student_id, name: r.name, name_no: r.name_no, center_id: r.center_id, school_name: r.school_name,
@@ -93,6 +99,7 @@ export default [
       if (!fo) for (const r of regs) work[r.id as number] = await workCounts(tx, r.id as number, s.id);
       const files = await tx`select f.id::int as id, f.stage, f.file_name, f.file_size::float8 as file_size, f.uploaded_at, f.storage_path is not null as has_file,
           f.parsed_text is not null as has_text, f.parsed_at, coalesce(u.name, '') as by_name,
+          (${fo} and f.parsed_text is not null and length(btrim(f.parsed_text, E' \t\r\n')) < ${FO_MIN_TEXT}) as short_text, -- 작업공간 B 진단 최소(FO_MIN_TEXT)
           (select count(*)::int from admission.diagnoses d where d.record_file_id = f.id and d.status = 'active') as diagnosed
         from admission.record_files f left join core.users u on u.email = f.uploaded_by
         where f.student_id = ${s.id} and f.status = 'active' order by f.uploaded_at desc, f.id desc`;

@@ -128,7 +128,7 @@ test("같은 학생으로 보이는 줄: 저장하지 않고 고르게 — 이�
 test("입력 권한: 학생만 저장(입시 등록 켜기는 꺼져 있고 이유가 보임) · 입시 화면 왼쪽 위 [+ 학생 등록] 창의 '여러 명' 탭", async ({ page, request }) => {
   await open(page, "sb-ed@test.kr", "/#/weiz/record");
   // 항목 117: 입시 목록의 [학생 여러 명 등록] 링크 → 왼쪽 위 [+ 학생 등록] 창(한 명 / 여러 명 탭, 같은 칸)
-  await page.locator(".side").getByRole("button", { name: "+ 학생 등록" }).click();
+  await page.getByRole("button", { name: "+ 학생 등록" }).click();
   await page.getByRole("dialog", { name: "학생 등록" }).getByRole("tab", { name: "여러 명" }).click();
   await expect(form(page).getByLabel("영재학교·과학고 입시 등록까지 함께")).toBeDisabled();
   await expect(form(page)).toContainText("입시 등록은 관리 권한이 있어야 합니다.");

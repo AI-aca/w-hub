@@ -83,19 +83,23 @@ for (const [i, run] of RUNS.entries()) {
     await loginAs(page, "owner@test.kr", "원장");
     await page.goto("/#/weiz/record");
     await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
-    await row(page, NAME).getByRole("button", { name: "생기부 올리기" }).click();
+    // 목록 줄의 [생기부 올리기]는 '생기부 없음' 알약을 켰을 때만(항목 117 공용 틀 — 칸 이름 = 하는 일). 올린 뒤 점수를 보려 '전체'로 되돌림
+    await page.locator(".qchips [data-chip=nofile]").click();
+    // 줄의 [생기부 올리기] = 바로 PDF 고르기 → 고른 파일이 든 창(docs/화면짜임/생기부_누름수.md · 총괄 msg_5cc91d41c578 2)
+    const [fc] = await Promise.all([page.waitForEvent("filechooser"), row(page, NAME).getByRole("button", { name: "생기부 올리기" }).click()]);
+    await fc.setFiles({ name: `가상_${run.stage}.pdf`, mimeType: "application/pdf", buffer: Buffer.from(`%PDF-1.4 가상 생기부 ${run.stage}`) });
     const up = page.getByRole("dialog", { name: `${NAME} 생기부 올리기` });
     await up.getByLabel("반영 학기").selectOption(run.stage);
-    await up.getByLabel("생기부 PDF").setInputFiles({ name: `가상_${run.stage}.pdf`, mimeType: "application/pdf", buffer: Buffer.from(`%PDF-1.4 가상 생기부 ${run.stage}`) });
     await up.getByRole("button", { name: "올리고 진단하기" }).click();
     await expect(up).toHaveCount(0, { timeout: 30_000 });
+    await page.locator(".qchips [data-chip=all]").click();
     // 진단은 서버 작업 단계(글자 바꾸기 → 근거·채점 → 조언)를 화면의 진행 확인(3초마다)이 차례로 돌린다
     await expect(await scoreCell(page, NAME), "목록 점수 = 6-2 계산").toHaveText(String(want), { timeout: 90_000 });
     const kinds = ((await (await request.get(AI_CALLS)).json()) as { kind: string }[]).map((c) => c.kind);
     expect(kinds.filter((k) => k !== "advice").sort(), "가짜 AI 를 실제로 거침(PDF 1 · 근거 넷)").toEqual(["A1", "A2", "A3", "GATE", "pdf"]);
     await shot(page, `${i + 1}_${run.stage}_목록`);
 
-    await row(page, NAME).getByRole("link", { name: "학부모용" }).click();
+    await row(page, NAME).getByRole("link", { name: "결과표 보기" }).click();
     const rep = page.getByRole("dialog", { name: "진단 결과표" });
     await expect(rep.locator(".bv-t")).toContainText(NAME);
     await expect(rep.locator(".dg-ring .c b").first(), "학부모용 점수(점수 링)").toHaveText(String(want));
@@ -110,7 +114,7 @@ for (const [i, run] of RUNS.entries()) {
     await expect(basis, "점수 근거의 반영 학기").toContainText(`반영 학기 ${run.label}`);
     // 머리 '지원:' = 과학고 지원학교 + '영재 ○○'(영재학교만 지원한 학생도 '미정'이 아님 — 항목 116, shared/ui/adm_school.ts)
     const want지원 = [run.sci ? SCH : "", run.gifted ? `영재 ${GIFT}` : ""].filter(Boolean).join(" · ");
-    await expect(basis.getByLabel("진단 요약"), "점수 근거 머리의 지원학교").toContainText(`지원: ${want지원})`);
+    await expect(basis.getByLabel("진단 요약"), "점수 근거 머리의 지원학교").toContainText(`지원: ${want지원}`);
     await shot(page, `${i + 1}_${run.stage}_점수근거`);
 
     await basis.getByRole("tab", { name: "학부모용" }).click();

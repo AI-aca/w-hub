@@ -54,7 +54,7 @@ test("위쪽 띠: 영역 5개 × 1360·700·390 — 메뉴가 밀지 않아도 �
   await page.setViewportSize({ width: 1360, height: 860 });
   await page.goto("/");
   await loginAs(page, "owner@test.kr", "원장");
-  // 입시는 위 띠에서 네 메뉴(생기부·자소서·면접·지원·합격)를 한 상자로 묶어 보이고, 767 아래는 '입시' 한 칸으로 접힌다(항목 117) — 보이는 메뉴만 센다
+  // 입시는 위 띠에서 네 메뉴(생기부·자소서·면접·지원·합격)를 한 상자로 묶어 보인다. 767 아래도 접지 않고 같은 상자(원장님 12-19 '입시 안눌렀으면' — 메뉴 줄은 옆으로 밀어 봄, 항목 117 공용 틀)
   const names = await page.locator(".top .menu a:visible").allTextContents();
   expect(names.length).toBe(8);
   const rows: Record<string, unknown>[] = [];
@@ -63,7 +63,7 @@ test("위쪽 띠: 영역 5개 × 1360·700·390 — 메뉴가 밀지 않아도 �
     await page.setViewportSize({ width: w, height: w === 390 ? 844 : 860 });
     await page.waitForTimeout(250);
     const here = await page.locator(".top .menu a:visible").allTextContents();
-    expect(here.length, `${w}: 보이는 메뉴 수`).toBe(w <= 767 ? 5 : 8);
+    expect(here.length, `${w}: 보이는 메뉴 수`).toBe(8);
     for (const [i, name] of here.entries()) {
       await page.locator(".top .menu a:visible").nth(i).click();
       await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
@@ -75,10 +75,10 @@ test("위쪽 띠: 영역 5개 × 1360·700·390 — 메뉴가 밀지 않아도 �
       const m = await measure(page);
       rows.push({ area: name, w, ...m });
       await page.screenshot({ path: `${OUT}/${TAG}_${i + 1}_${name.replace(/[·\s]/g, "")}_${w}.png` });
-      if (w !== 1360) {
+      if (w === 700) {
         expect.soft(m.menu_hidden, `${name} ${w}: 메뉴가 밀지 않아도 모두 보임`).toEqual([]);
-        expect.soft(m.body_gap, `${name} ${w}: 본문이 띠 바로 아래에서 시작`).toBe(0);
       }
+      if (w !== 1360) expect.soft(m.body_gap, `${name} ${w}: 본문이 띠 바로 아래에서 시작`).toBe(0);
       if (w === 390) {
         expect.soft([m.logo_h, m.ws_h, m.me_h].every((h) => h <= 40), `${name} 390: 로고·작업 공간·사용자 이름이 한 줄(${JSON.stringify(m)})`).toBe(true);
         expect.soft(m.out, `${name} 390: 띠 밖으로 넘친 것 없음`).toBe(0);
@@ -93,7 +93,7 @@ test("위쪽 띠: 영역 5개 × 1360·700·390 — 메뉴가 밀지 않아도 �
   // 390 에서 메뉴를 처음·가운데·끝까지 밀며 흐림(검수 12-08): 처음엔 오른쪽만, 가운데는 양쪽, 끝에선 왼쪽만.
   // 지금 메뉴 5개는 아래 줄에 다 들어가므로, 메뉴가 더 많아 넘칠 때를 흉내 내려고 이 시험에서만 메뉴 글자 칸을 넓힌다.
   await page.addStyleTag({ content: ".top .menu a{padding:0 40px!important}" });
-  const menu = page.locator(".top .menu .mlist");
+  const menu = page.locator(".top .menu"); // 767 아래는 메뉴 칸 전체가 한 줄로 밀리고 끝 흐림도 메뉴 칸에(총괄 12-19 M1 — frame.css)
   expect(await menu.evaluate((el) => el.scrollWidth > el.clientWidth + 1), "흉내: 메뉴가 넘침").toBe(true);
   const fades: Record<string, string[]> = {};
   for (const [at, x] of [["처음", 0], ["가운데", 0.5], ["끝", 1]] as [string, number][]) {

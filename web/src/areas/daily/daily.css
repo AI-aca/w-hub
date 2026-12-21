@@ -6,7 +6,8 @@
 /* 학생수: 세 덩어리를 한 줄에, 좁으면 아래로 */
 .daily-rep{display:flex;flex-wrap:wrap;gap:var(--sp-3);align-items:flex-start}
 .daily-rep>.tbox{flex:1 1 180px;min-width:0}
-.daily-rep>.tbox:nth-child(2){flex:2 1 300px}
+.daily-rep>.tbox:has(>table[aria-label$="변화"]){flex:2 1 300px} /* 변화 표(칸 넷)가 두 배 — 앞 학생수 표가 없을 때도 같은 표 */
+.daily-msg-top{margin-bottom:var(--sp-3)}
 .daily table.t.rep tr.sum td{font-weight:700;background:var(--th-plain)}
 /* 주별·월별: 조건 줄의 보는 기간 · 요일별 표의 묶음 줄 · 숫자 카드 · 구분 거르기 갈래 */
 .daily-period{font-size:var(--fs-m);color:var(--ink2);white-space:nowrap;margin-left:var(--sp-1)}
@@ -21,8 +22,6 @@
 .daily-why{margin:0 0 var(--sp-2);color:var(--warn)}
 .daily-past{margin-left:var(--sp-2);color:var(--warn);font-weight:600;white-space:nowrap}
 /* 등록 대기의 두 단추: 학생 바로 뒤 칸, 좁은 화면에서는 위아래로(표 상자를 밀지 않아도 보이게) */
-.daily-pact{display:flex;flex-wrap:wrap;gap:var(--sp-1);min-width:96px}
-.daily-pact .btn{white-space:nowrap}
 table.g td.daily-empty{text-align:center;color:var(--mute);height:60px;white-space:normal} /* 입력 표 칸 규칙(table.g td nowrap)보다 앞서게 table.g 를 붙임(안내 글이 길어진 뒤 CI 리눅스 글꼴에서 줄이 안 바뀌어 밖으로 밀렸다). */ /* 입력 표(table.g)는 칸 글을 한 줄로 두지만 빈 안내 글은 상자 폭에서 줄을 바꾼다 — 리눅스 글꼴에서 글 한 줄(320px)이 390 상자보다 넓어 밖으로 밀렸다 */
 .daily-errs{margin-top:var(--sp-2);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);background:var(--bad-soft);color:var(--bad);font-size:var(--fs-m)}
 .daily-errs ul{margin:var(--sp-dense) 0 0;padding-left:var(--sp-4)}
@@ -49,7 +48,8 @@ table.g.daily-g td.daily-wait.soft{background:var(--neutral-soft);color:var(--in
 .daily-typehelp{margin:var(--sp-2) var(--sp-3);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);background:var(--info-soft);color:var(--ink2);font-size:var(--fs-s);line-height:1.7;white-space:pre-line}
 /* 일일보고 설정: 기준값 표 · 비용 구분 표 · 진단비 칸 */
 table.g.daily-base{min-width:980px;width:100%}
-.daily-methw{max-width:420px}
+.daily-methw{max-width:520px}
+.daily-tip{margin-top:var(--sp-2)} /* 표 아래 [설명](긴 안내는 펼쳐 보는 곳에 — 항목 117 짜임 글 25) */
 .daily-methw table.g{width:100%}
 table.g.daily-g td.num{text-align:center}
 table.g.daily-g td.inp.num input{text-align:center}
@@ -73,3 +73,5 @@ table.g.daily-g td.inp.num input{text-align:center}
 .daily-paper .daily-rep{flex-wrap:nowrap}
 /* 종이 안 단추·링크는 누를 수 없음(inert) — 단추 모양 대신 글자로 */
 .daily-paper :is(a,button){display:inline;height:auto;min-height:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:inherit;font:inherit;text-decoration:none;cursor:default}
+/* 등록 대기 표: 휴대폰에서 [바꾸기]·[오지 않음] 두 단추 칸이 표 상자를 밀지 않게 칸 양옆 여백을 8px 로(리눅스 글꼴에서 13px 넘침 — CI run 50592182493) */
+@media (max-width:767px){table.t.daily-pend :is(th,td){padding-left:var(--sp-2);padding-right:var(--sp-2)}}

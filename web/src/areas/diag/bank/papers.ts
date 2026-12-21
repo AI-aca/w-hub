@@ -52,11 +52,12 @@ export function papersMain(app: App): TemplateResult {
     { key: "score", label: "배점 합", value: (p) => p.score_sum, num: true, cell: (p) => pts(p.score_sum) },
     { key: "bundle", label: "묶음", value: (p) => p.bundle_count, num: true },
     { key: "at", label: "마지막 저장", value: (p) => p.updated_at, cell: (p) => html`${ymdhm(p.updated_at)}${p.updated_by_name ? html` <span class="note">${p.updated_by_name}</span>` : nothing}` },
-    { key: "go", label: "문항", value: () => null, cell: (p) => html`<a class="btn sm" href=${withQ(href(app.ws, "diag", ed ? "questions" : "papers"), { p: p.id })}
-      @click=${(e: Event) => e.stopPropagation()}>문항 보기</a>` },
+    // 줄 누르기 대신 칸(항목 117 짜임 글 20): 시험지 창은 [설정] 단추, 문항은 글 링크
+    { key: "set", label: "설정", act: true, value: () => null, cell: (p) => html`<button class="btn sm" aria-label=${`${p.name} 설정`} @click=${() => paperDialog(app, p)}>설정</button>` },
+    { key: "go", label: "문항", act: true, value: () => null, cell: (p) => html`<a class="lnk" href=${withQ(href(app.ws, "diag", ed ? "questions" : "papers"), { p: p.id })}>문항 보기</a>` },
   ];
   return withHead(hd, html`<div class="content diag">
-    <div class="card"><div class="cb flush" data-testid="diag-papers">${table(rows, cols, ST, { redraw: app.redraw, onRow: (p) => paperDialog(app, p), narrow: ["name", "go"],
+    <div class="card"><div class="cb flush" data-testid="diag-papers">${table(rows, cols, ST, { redraw: app.redraw, narrow: ["name", "set", "go"],
       empty: ed ? "아직 시험지가 없습니다. 머리의 ‘+ 새 시험지’를 누르세요." : "아직 시험지가 없습니다." })}</div></div>
     ${S.pid && !ed ? viewOnly(app) : nothing}
     ${showDeleted && admin ? deletedCard(app) : nothing}

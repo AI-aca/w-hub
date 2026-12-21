@@ -41,7 +41,7 @@ export function reportExport(v: ReportView, qs: Question[], h: PaperHead): Templ
       <thead><tr><th class="no">No.</th><th>${FIELD_LABEL[dk]}</th><th>형태</th><th>출처</th><th>유형</th><th>세부 내용</th></tr></thead><tbody>${qs.map((q) => html`<tr><td class="no">${q.no}</td><td class="nw">${dPill(q[dk], d)}</td><td class="nw">${fPill(q)}</td><td class="nw u">${q.source}</td><td class="nw">${q.qtype}</td><td>${q.content}</td></tr>`)}</tbody>`;
   const kpis = html`<div class="rp-kpis">
     <div class="rp-kpi dark"><b>${v.n}<em>문항</em></b><span>총 문항 수</span></div>
-    <div class="rp-kpi"><b style="font-size:13px;line-height:1.5">${v.formTxt}</b><span>문항 형태</span></div>
+    <div class="rp-kpi"><b style="font-size:var(--fs-s);line-height:1.5">${v.formTxt}</b><span>문항 형태</span></div>
     <div class="rp-kpi"><b>${v.pct}<em>%</em></b><span>${v.hardLabel} (${v.hard}문항)</span></div>
     <div class="rp-kpi"><b>${v.kinds}<em>개</em></b><span>${v.kindsLabel}</span></div></div>`;
   return html`
@@ -57,16 +57,17 @@ export function reportExport(v: ReportView, qs: Question[], h: PaperHead): Templ
 }
 
 /** 화면용 리포트(원본 renderReport 의 화면 카드 L1699): 왼쪽 요약·도넛·총평 / 오른쪽 문항 표 */
+// 일부러 다름(총괄 msg_14fc9f317c60, 대조표 53 문서): 화면 표의 짧은 열만 최소 폭을 넓힘 — 번호 52 → 72px, 난이도·형태·유형 최소 104px(영어 출처 96px). 세부 내용 열이 남는 폭을 다 가져가 짧은 칸이 왼쪽에 몰려 보이던 것. 저장 그림(reportExport)은 원본 그대로
 export function reportScreen(v: ReportView, qs: Question[], h: PaperHead): TemplateResult {
   const dk = v.dkey, d = v.dOrder, comment = h.comment.trim();
   const c = (q: Question) => html`<td class="c">${q.content ? q.content : html`<span class="empty-c">-</span>`}</td>`;
   const srows = !v.eng
-    ? html`<colgroup>${col(52)}${col(colW(qs, dk, "난이도", 12.5, 46, 64, 190))}${col(colW(qs, "form", "형태", 12.5, 46, 64, 160))}${col(colW(qs, "qtype", "유형", 12.5, 46, 70, 190))}${col(200)}<col></colgroup><thead><tr><th class="no">번호</th><th>난이도</th><th>형태</th><th>유형</th><th>단원</th><th>세부 내용</th></tr></thead><tbody>${qs.map((q) => html`<tr><td class="no">${q.no}</td><td class="nw">${dPill(q[dk], d)}</td><td class="nw">${fPill(q)}</td><td class="nw">${gPill(q)}</td><td class="u">${cleanUnit(q.unit)}</td>${c(q)}</tr>`)}</tbody>`
-    : html`<colgroup>${col(52)}${col(colW(qs, dk, FIELD_LABEL[dk], 12.5, 46, 64, 200))}${col(colW(qs, "form", "형태", 12.5, 46, 64, 160))}${col(colW(qs, "source", "출처", 13.5, 26, 56, 180))}${col(colW(qs, "qtype", "유형", 13.5, 26, 60, 200))}<col></colgroup><thead><tr><th class="no">번호</th><th>${FIELD_LABEL[dk]}</th><th>형태</th><th>출처</th><th>유형</th><th>세부 내용</th></tr></thead><tbody>${qs.map((q) => html`<tr><td class="no">${q.no}</td><td class="nw">${dPill(q[dk], d)}</td><td class="nw">${fPill(q)}</td><td class="nw s">${q.source}</td><td class="nw">${q.qtype}</td>${c(q)}</tr>`)}</tbody>`;
+    ? html`<colgroup>${col(72)}${col(colW(qs, dk, "난이도", 12.5, 46, 104, 190))}${col(colW(qs, "form", "형태", 12.5, 46, 104, 160))}${col(colW(qs, "qtype", "유형", 12.5, 46, 104, 190))}${col(200)}<col></colgroup><thead><tr><th class="no">번호</th><th>난이도</th><th>형태</th><th>유형</th><th>단원</th><th>세부 내용</th></tr></thead><tbody>${qs.map((q) => html`<tr><td class="no">${q.no}</td><td class="nw">${dPill(q[dk], d)}</td><td class="nw">${fPill(q)}</td><td class="nw">${gPill(q)}</td><td class="u">${cleanUnit(q.unit)}</td>${c(q)}</tr>`)}</tbody>`
+    : html`<colgroup>${col(72)}${col(colW(qs, dk, FIELD_LABEL[dk], 12.5, 46, 104, 200))}${col(colW(qs, "form", "형태", 12.5, 46, 104, 160))}${col(colW(qs, "source", "출처", 13.5, 26, 96, 180))}${col(colW(qs, "qtype", "유형", 13.5, 26, 104, 200))}<col></colgroup><thead><tr><th class="no">번호</th><th>${FIELD_LABEL[dk]}</th><th>형태</th><th>출처</th><th>유형</th><th>세부 내용</th></tr></thead><tbody>${qs.map((q) => html`<tr><td class="no">${q.no}</td><td class="nw">${dPill(q[dk], d)}</td><td class="nw">${fPill(q)}</td><td class="nw s">${q.source}</td><td class="nw">${q.qtype}</td>${c(q)}</tr>`)}</tbody>`;
   return html`<div class="rs">
     <div class="rs-head">
       <h2>${h.school} ${h.grade}학년 ${h.sem}학기 ${h.period}고사<small>${h.year}학년도</small></h2>
-      <div class="rs-meta"><span class="tag on">${h.subject}</span>${v.curTxt ? html`<span class="tag">${v.curTxt}</span>` : nothing}<span class="muted" style="font-size:12px">${h.center}</span></div>
+      <div class="rs-meta"><span class="tag on">${h.subject}</span>${v.curTxt ? html`<span class="tag">${v.curTxt}</span>` : nothing}<span class="muted" style="font-size:var(--fs-s)">${h.center}</span></div>
     </div>
     ${v.n ? html`<div class="rs-grid">
       <aside class="rs-left">
@@ -82,7 +83,7 @@ export function reportScreen(v: ReportView, qs: Question[], h: PaperHead): Templ
       <section class="rs-right">
         <div class="rs-card"><h3>문항별 분석 <small>${v.n}문항</small></h3><div class="rs-qwrap tbox"><table class="rs-q">${srows}</table></div></div>
       </section>
-    </div>` : html`<div class="rs-card" style="text-align:center;padding:40px;color:var(--muted)">이 시험은 아직 입력된 문항이 없습니다.</div>`}
+    </div>` : html`<div class="rs-card">이 시험은 아직 입력된 문항이 없습니다.</div>`}
   </div>`;
 }
 

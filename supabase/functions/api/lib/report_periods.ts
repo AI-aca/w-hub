@@ -1,0 +1,50 @@
+// 리포트 기간(0044 class.report_periods — 총괄 승인 12-21). 줄이 없으면 지금처럼 3회씩(windowsOf · 3k-2~3k 그대로 — 바꾸기 전과 같은 값).
+//   기간 = 이름 + 고른 모의고사(시험 번호 assess.assessments.id). 1~9 = n차(학기에 이은 시험에서 고름), 0 = 11월 진단(학기에 잇지 않은 모의고사 — 학기 평가에 넣지 않음).
+//   0044 전 DB(표 없음)에서도 화면이 멈추지 않게 표가 있는지 먼저 본다(naesinReady 와 같은 방식).
+import type { Tx } from "./db.ts";
+import { type Period, type Win, windowsFrom, windowsOf } from "./weekly_focus.ts";
+
+export async function periodsReady(tx: Tx): Promise<boolean> {
+  const [r] = await tx`select to_regclass('class.report_periods') is not null as ok`;
+  return !!r?.ok;
+}
+
+/** 3회씩 기본 기간(줄이 없을 때 화면에 보이는 처음 값). k차 = 회차 차례로 3k-2~3k번째 */
+export function defaultPeriods(rounds: { round: number; assessment_id?: number }[]): Period[] {
+  const R = [...rounds].sort((a, b) => a.round - b.round), out: Period[] = [];
+  for (let k = 1; k <= Math.floor(R.length / 3); k++) {
+    const L = R.slice(3 * k - 3, 3 * k);
+    out.push({ no: k, name: `${k}차`, ids: L.map((x) => Number(x.assessment_id ?? 0)), rounds: L.map((x) => x.round), ver: 0 });
+  }
+  return out;
+}
+
+export interface TermPeriods {
+  /** 저장된 줄이 있는가(없으면 3회씩) */
+  saved: boolean;
+  /** 기간 목록(저장본, 없으면 3회씩 기본) — no 차례 */
+  list: Period[];
+  /** 기간 목록(windowsOf 꼴). 저장본이 없으면 windowsOf 그대로 */
+  wins: Win[];
+  /** k차의 회차 번호(저장본이 없으면 3k-2~3k — 지금 리포트 셈 그대로) */
+  roundsOf: (k: number) => number[];
+}
+
+/** 학기의 리포트 기간. rounds = 학기 시험 회차(번호 · 날짜 · 시험 번호) */
+export async function termPeriods(tx: Tx, termId: number, rounds: { round: number; date: string; assessment_id?: number }[], termEnd: string | null): Promise<TermPeriods> {
+  const rows = await periodsReady(tx)
+    ? await tx`select no::int as no, name, mock_ids::bigint[] as ids, ver::int as ver from class.report_periods where term_id = ${termId} order by no`
+    : [];
+  if (!rows.length) {
+    return { saved: false, list: defaultPeriods(rounds), wins: windowsOf(rounds, termEnd), roundsOf: (k) => [3 * k - 2, 3 * k - 1, 3 * k] };
+  }
+  const byId = new Map(rounds.map((x) => [Number(x.assessment_id), x.round]));
+  const list: Period[] = rows.map((x) => {
+    const ids = ((x.ids ?? []) as (string | number)[]).map(Number);
+    const rs = x.no === 0 ? [] : ids.map((id) => byId.get(id)).filter((v): v is number => v != null).sort((a, b) => a - b);
+    return { no: x.no as number, name: x.name as string, ids, rounds: rs, ver: x.ver as number };
+  });
+  return { saved: true, list, wins: windowsFrom(list, rounds, termEnd), roundsOf: (k) => list.find((p) => p.no === k)?.rounds ?? [] };
+}
+
+export { roundsLabel } from "./weekly_focus.ts";

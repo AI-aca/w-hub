@@ -74,7 +74,7 @@ test("권한: 입력 계정은 설정 주소로 와도 공용 권한 안내(학�
   await expect(d).toHaveAttribute("data-kind", "perm");
   await expect(d).toContainText("‘생기부 설정’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다.");
   await expect(d.getByRole("link", { name: "학생 목록으로 가기" })).toHaveAttribute("href", "#/weiz/record");
-  await expect(page.getByRole("button", { name: "엑셀로 내보내기 (백업)" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "엑셀로 내려받기" })).toHaveCount(0);
   await clean(page, "설정 권한 안내", true);
   await page.goto("/#/weiz/record/exemplars");
   await expect(page.getByTestId("denied")).toContainText("‘합격 사례’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다.");
@@ -85,12 +85,12 @@ test("목표·구간 충돌(409): 처음 값을 보던 중 다른 선생님이 �
   await open(page, "st-ad@test.kr");
   const sc = scCard(page);
   await expect(sc.getByLabel("목표 점수")).toHaveValue("310");
-  await expect(sc).toContainText("(지금은 처음 값입니다.)");
+  await expect(sc).toContainText("지금은 처음 값");
   await sc.getByLabel("목표 점수").fill("305");
   await sc.getByLabel("1번째 구간 문구").fill("가상 거절될 문구");
   const cur = (await call(request, "admSettings", {}, S.ad2)).scoring;
   await call(request, "admScoringSave", { target: 333, cutoffs: cur.cutoffs }, S.ad2); // 다른 선생님이 그새 저장(처음 저장 — 줄이 새로 생김)
-  await sc.getByRole("button", { name: "기준 저장" }).click();
+  await sc.getByRole("button", { name: "저장", exact: true }).click();
   await expect(sc.getByRole("alert")).toHaveText(CLASH_SC);
   await expect(sc.getByLabel("목표 점수"), "거절된 값이 칸에 남지 않음").toHaveValue("333");
   await expect(sc.getByLabel("1번째 구간 문구")).not.toHaveValue("가상 거절될 문구");
@@ -99,13 +99,13 @@ test("목표·구간 충돌(409): 처음 값을 보던 중 다른 선생님이 �
   await clean(page, "목표·구간 충돌", true);
   await shot(page, "01_목표구간_충돌409");
   await sc.getByLabel("목표 점수").fill("305");
-  await sc.getByRole("button", { name: "기준 저장" }).click();
+  await sc.getByRole("button", { name: "저장", exact: true }).click();
   await expect(sc.getByRole("status")).toHaveText("저장했습니다. 이후 진단부터 적용됩니다.");
   await expect(hsave(page)).toHaveText("저장됨");
   expect((await call(request, "admSettings", {}, S.ad2)).scoring.target).toBe(305);
   // 한 번 더(이번에는 서버가 돌려준 시각으로) — 그새 아무도 안 고쳤으면 그대로 저장
   await sc.getByLabel("목표 점수").fill("306");
-  await sc.getByRole("button", { name: "기준 저장" }).click();
+  await sc.getByRole("button", { name: "저장", exact: true }).click();
   await expect(sc.getByRole("status")).toHaveText("저장했습니다. 이후 진단부터 적용됩니다.");
   expect((await call(request, "admSettings", {}, S.ad2)).scoring.target).toBe(306);
 });
@@ -117,7 +117,7 @@ test("문자 추가 안내 충돌(409): 다른 선생님이 먼저 저장 → �
   await expect(ta).toHaveValue("가상 처음 안내 문장");
   await ta.fill("가상 거절될 안내");
   await call(request, "admSmsNoticeSave", { notice: "가상 다른 선생님 안내" }, S.ad2);
-  await c.getByRole("button", { name: "설정 저장" }).click();
+  await c.getByRole("button", { name: "저장", exact: true }).click();
   await expect(c.getByRole("alert")).toHaveText(CLASH_SMS);
   await expect(ta, "거절된 글이 칸에 남지 않음").toHaveValue("가상 다른 선생님 안내");
   await expect(hsave(page)).toHaveText("저장 안 됨");
@@ -126,7 +126,7 @@ test("문자 추가 안내 충돌(409): 다른 선생님이 먼저 저장 → �
   await clean(page, "문자 안내 충돌", true);
   await shot(page, "02_문자안내_충돌409", false);
   await ta.fill("가상 다시 쓴 안내");
-  await c.getByRole("button", { name: "설정 저장" }).click();
+  await c.getByRole("button", { name: "저장", exact: true }).click();
   await expect(c.getByRole("status")).toHaveText("저장했습니다.");
   await expect(hsave(page)).toHaveText("저장됨");
   expect((await db`select value from core.settings where key = 'admission_sms_notice'`)[0].value).toBe("가상 다시 쓴 안내");
@@ -142,16 +142,16 @@ test("권한이 빠진 뒤 저장(403): 거절된 값이 칸에 남지 않고 �
   await expect(sc.getByLabel("목표 점수")).toHaveValue("306");
   // 새로 고침 없이 한 번 저장(307) → 화면이 아는 '마지막 서버 값'도 307 이어야 한다(검수 중간 #1 회귀: 처음 읽은 306 으로 돌아가면 안 됨)
   await sc.getByLabel("목표 점수").fill("307");
-  await sc.getByRole("button", { name: "기준 저장" }).click();
+  await sc.getByRole("button", { name: "저장", exact: true }).click();
   await expect(sc.getByRole("status")).toHaveText("저장했습니다. 이후 진단부터 적용됩니다.");
   await sc.getByLabel("목표 점수").fill("299");
   await ta.fill("가상 권한 없이 쓴 안내");
   await call(request, "userSave", { email: "st-ad@test.kr", status: "approved", memberships: member("editor") }); // 원장이 관리 권한을 뺌
-  await sc.getByRole("button", { name: "기준 저장" }).click();
+  await sc.getByRole("button", { name: "저장", exact: true }).click();
   await expect(sc.getByRole("alert")).toBeVisible();
   await expect(sc.getByLabel("목표 점수"), "직전 확정값(307)으로 복원").toHaveValue("307");
   await expect(hsave(page)).toHaveText("저장 안 됨");
-  await smsCard(p2).getByRole("button", { name: "설정 저장" }).click();
+  await smsCard(p2).getByRole("button", { name: "저장", exact: true }).click();
   await expect(smsCard(p2).getByRole("alert")).toBeVisible();
   await expect(ta).toHaveValue("가상 다시 쓴 안내");
   await expect(hsave(p2)).toHaveText("저장 안 됨");
@@ -160,94 +160,89 @@ test("권한이 빠진 뒤 저장(403): 거절된 값이 칸에 남지 않고 �
   await call(request, "userSave", { email: "st-ad@test.kr", status: "approved", memberships: member("admin") });
 });
 
-// #163 검수 M1·L3: 고치던 AI 지시문을 두고 위 띠로 다른 메뉴를 열면 먼저 묻는다([머무르기] = 글 그대로 · [버리고 옮기기] = 그 화면으로).
-//   지시문 받기가 늦게 오는 동안 다른 설정으로 옮기면 늦은 앞 응답은 버린다(다른 설정에 앞 메뉴 지시문이 보이지 않음)
-test("고친 지시문을 두고 메뉴를 바꾸면 먼저 물음 · 늦게 온 앞 지시문은 버림", async ({ page }) => {
+// #163 검수 M1·L3 · 항목 170(총괄 msg_a4987f725cdb): AI 지시문은 표의 [고치기]로 여는 창에서 고친다. 창이 열려 있는 동안 주소가 바뀌면 먼저 묻는다
+//   ([머무르기] = 글 그대로 · [버리고 옮기기] = 그 화면으로). 창을 닫을 때도 묻는다. 지시문 받기가 늦게 오는 동안 다른 설정으로 옮기면 늦은 앞 응답은 버린다
+const firstEdit = (page: Page) => page.getByRole("table", { name: "AI 지시문 목록" }).getByRole("button").first();
+const moveAsk = (page: Page) => page.getByRole("dialog", { name: "화면을 옮길까요?" });
+test("고친 지시문을 두고 주소를 바꾸면 먼저 물음 · 창을 닫을 때도 물음 · 늦게 온 앞 지시문은 버림", async ({ page }) => {
   await open(page, "st-ad@test.kr");
+  await firstEdit(page).click();
   const ta = page.getByLabel("지시문 내용");
   await expect(ta).toBeVisible();
   const before = await ta.inputValue();
   await ta.fill(`${before}\n가상 고친 줄`);
-  await page.getByRole("navigation", { name: "메뉴" }).getByRole("link", { name: "자소서", exact: true }).click();
-  const dlg = page.getByRole("dialog");
-  await expect(dlg).toContainText("화면을 옮길까요?");
-  await expect(dlg).toContainText("저장하지 않은 AI 지시문이 있습니다.");
-  await dlg.getByRole("button", { name: "머무르기" }).click();
+  await page.evaluate(() => { location.hash = "#/weiz/essay"; });
+  await expect(moveAsk(page)).toContainText("저장하지 않은 AI 지시문이 있습니다.");
+  await moveAsk(page).getByRole("button", { name: "머무르기" }).click();
   await expect(page).toHaveURL(/#\/weiz\/record\/settings(\?.*)?$/);
   await expect(ta).toHaveValue(`${before}\n가상 고친 줄`);
-  await page.getByRole("navigation", { name: "메뉴" }).getByRole("link", { name: "자소서", exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "버리고 옮기기" }).click();
+  await page.evaluate(() => { location.hash = "#/weiz/essay"; });
+  await moveAsk(page).getByRole("button", { name: "버리고 옮기기" }).click();
   await expect(page).toHaveURL(/#\/weiz\/essay(\?.*)?$/);
+  await expect(ta, "주소가 바뀌면 창이 닫힘").toHaveCount(0);
   // N2: [머무르기] 뒤 기록에 설정 주소가 두 칸 남지 않음 — 뒤로 한 번에 설정으로
   await page.goBack();
   await expect(page).toHaveURL(/#\/weiz\/record\/settings(\?.*)?$/);
+  await firstEdit(page).click();
   await expect(ta).toHaveValue(before);
-  // live 값 묶음: 고친 글을 두고 다른 지시문을 고른 뒤 [취소] → 고르기 칸이 원래 지시문으로 돌아옴(전에는 고른 이름이 남고 글·저장 열쇠는 원래 것이었다)
-  const pick = page.getByLabel("지시문 고르기");
-  const k0 = await pick.inputValue();
-  const k1 = (await pick.locator("option").evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value))).find((v) => v !== k0)!;
+  // 창 닫기(✕): 고친 글이 있으면 묻고 [취소]면 그대로 · [버리고 닫기]면 다시 열 때 원래 글
   await ta.fill("가상 고친 글");
-  await pick.selectOption(k1);
-  await page.getByRole("dialog").getByRole("button", { name: "취소" }).click();
-  await expect(pick).toHaveValue(k0);
-  await expect(ta).toHaveValue("가상 고친 글");
-  // 고친 까닭: 다른 지시문을 열면 비워진다(전에는 칸에 글이 남고 값은 빈칸이라 다음 저장에 빈 까닭이 갔다)
-  await ta.fill(before);
   const why = page.getByLabel("고친 까닭(선택)");
   await why.fill("가상 까닭");
-  await pick.selectOption(k1);
-  await expect(pick).toHaveValue(k1);
+  await page.getByRole("dialog", { name: /^AI 지시문 · / }).getByRole("button", { name: "닫기" }).click();
+  const closeAsk = page.getByRole("dialog", { name: "닫을까요?" });
+  await closeAsk.getByRole("button", { name: "취소" }).click();
+  await expect(ta).toHaveValue("가상 고친 글");
+  await page.getByRole("dialog", { name: /^AI 지시문 · / }).getByRole("button", { name: "닫기" }).click();
+  await closeAsk.getByRole("button", { name: "버리고 닫기" }).click();
+  await expect(ta).toHaveCount(0);
+  // 고친 까닭: 창을 다시 열면 비워진다(전에는 칸에 글이 남고 값은 빈칸이라 다음 저장에 빈 까닭이 갔다)
+  await firstEdit(page).click();
+  await expect(ta).toHaveValue(before);
   await expect(why).toHaveValue("");
-  await pick.selectOption(k0);
-  await expect(pick).toHaveValue(k0);
-  // L3: 생기부 지시문 받기를 늦춘 채 다른 지시문을 고르고 곧바로 자소서 설정으로 → 늦게 온 생기부 지시문은 자소서 설정에 들어오지 않음
+  await page.getByRole("dialog", { name: /^AI 지시문 · / }).getByRole("button", { name: "닫기" }).click();
+  // L3: 생기부 지시문 받기를 늦춘 채 창을 열고 곧바로 자소서 설정으로 → 늦게 온 생기부 지시문은 자소서 설정의 창에 들어오지 않음
   await page.route("**/api", async (r) => {
     const b = r.request().postDataJSON() as J | null;
     if (b?.action === "admPromptGet" && !String(b.key).startsWith("essay_")) await new Promise((x) => setTimeout(x, 1500));
     await r.continue();
   });
-  const sel = page.getByLabel("지시문 고르기");
-  const other = await sel.locator("option").nth(1).getAttribute("value");
-  await sel.selectOption(other!);
+  await firstEdit(page).click();
   await page.goto("/#/weiz/essay/settings");
   await expect(page.getByRole("heading", { name: "자소서 설정" })).toBeVisible();
-  await expect(sel).toHaveValue(/^essay_/);
+  await firstEdit(page).click();
+  await expect(ta).toBeVisible();
   const essay = await ta.inputValue();
   await page.waitForTimeout(2000);
-  await expect(sel).toHaveValue(/^essay_/);
   await expect(ta).toHaveValue(essay);
+  await expect(page.getByRole("dialog", { name: /^AI 지시문 · 자소서/ })).toBeVisible();
   await page.unroute("**/api");
 });
 
-// #163 확인 검수 N1·N2·로그아웃: 저장 응답을 기다리는 동안 칸은 막힘 · 뒤로 가기로 떠나다 [머무르기]면 기록 그대로(다시 뒤로 가도 다시 물음) · [로그아웃]도 같은 물음
-test("뒤로 가기·로그아웃도 고친 지시문을 먼저 물음 · 저장 중 칸 막힘", async ({ page }) => {
+// #163 확인 검수 N1·N2: 저장 응답을 기다리는 동안 칸은 막힘 · 뒤로 가기로 떠나다 [머무르기]면 기록 그대로(다시 뒤로 가도 다시 물음)
+//   (창이 열려 있으면 바깥 [로그아웃]은 누를 수 없다 — 창 밖은 막힘)
+test("뒤로 가기도 고친 지시문을 먼저 물음 · 저장 중 칸 막힘", async ({ page }) => {
   await open(page, "st-ad@test.kr", "/#/weiz/essay");
   await page.goto("/#/weiz/record/settings");
+  await firstEdit(page).click();
   const ta = page.getByLabel("지시문 내용");
   await expect(ta).toBeVisible();
   const before = await ta.inputValue();
   await ta.fill(`${before}\n가상 뒤로 가기 줄`);
-  const dlg = page.getByRole("dialog");
   for (let i = 0; i < 2; i++) {
     await page.goBack();
-    await expect(dlg).toContainText("저장하지 않은 AI 지시문이 있습니다.");
-    await dlg.getByRole("button", { name: "머무르기" }).click();
+    await expect(moveAsk(page)).toContainText("저장하지 않은 AI 지시문이 있습니다.");
+    await moveAsk(page).getByRole("button", { name: "머무르기" }).click();
     await expect(page).toHaveURL(/#\/weiz\/record\/settings(\?.*)?$/);
     await expect(ta).toHaveValue(`${before}\n가상 뒤로 가기 줄`);
   }
-  // 로그아웃: 묻고 [머무르기]면 그대로
-  await page.getByRole("button", { name: "내 계정" }).click();
-  await page.getByRole("button", { name: "로그아웃" }).click();
-  await expect(dlg).toContainText("저장하지 않은 AI 지시문이 있습니다.");
-  await dlg.getByRole("button", { name: "머무르기" }).click();
-  await expect(ta).toHaveValue(`${before}\n가상 뒤로 가기 줄`);
   // 저장 중(응답을 늦춤)에는 칸이 막혀 그사이 친 글이 사라지지 않음
   await page.route("**/api", async (r) => {
     if ((r.request().postDataJSON() as J | null)?.action === "admPromptSave") await new Promise((x) => setTimeout(x, 1500));
     await r.continue();
   });
-  await page.getByRole("button", { name: "저장", exact: true }).click();
-  await dlg.getByRole("button", { name: "확인" }).click();
+  await page.getByRole("dialog", { name: /^AI 지시문 · / }).getByRole("button", { name: "저장", exact: true }).click();
+  await page.getByRole("dialog", { name: "지시문 저장" }).getByRole("button", { name: "확인" }).click();
   await expect(ta).toHaveAttribute("readonly", "");
   await expect(ta).not.toHaveAttribute("readonly", { timeout: 10_000 });
   await expect(ta).toHaveValue(`${before}\n가상 뒤로 가기 줄`);
@@ -264,23 +259,23 @@ test("바꿔 적은 기록 칸을 건너 두 칸 뒤로 가도 물음 · 머무�
   await page.goto("/#/weiz/calendar");
   await expect(page).toHaveURL(/#\/weiz\/home(\?.*)?$/);
   await page.goto("/#/weiz/record/settings");
+  await firstEdit(page).click();
   const ta = page.getByLabel("지시문 내용");
   await expect(ta).toBeVisible();
   const before = await ta.inputValue();
   await ta.fill(`${before}\n가상 두 칸 뒤로`);
-  const dlg = page.getByRole("dialog");
   await page.evaluate(() => history.go(-2));
-  await expect(dlg).toContainText("저장하지 않은 AI 지시문이 있습니다.");
-  await dlg.getByRole("button", { name: "머무르기" }).click();
+  await expect(moveAsk(page)).toContainText("저장하지 않은 AI 지시문이 있습니다.");
+  await moveAsk(page).getByRole("button", { name: "머무르기" }).click();
   await expect(page).toHaveURL(/#\/weiz\/record\/settings(\?.*)?$/);
   await expect(ta).toHaveValue(`${before}\n가상 두 칸 뒤로`);
   // 머무른 뒤에도 다음 이동은 다시 묻는다(되돌리는 중 표시가 남지 않음)
-  await page.getByRole("navigation", { name: "메뉴" }).getByRole("link", { name: "자소서", exact: true }).click();
-  await expect(dlg).toContainText("저장하지 않은 AI 지시문이 있습니다.");
-  await dlg.getByRole("button", { name: "머무르기" }).click();
+  await page.evaluate(() => { location.hash = "#/weiz/essay"; });
+  await expect(moveAsk(page)).toContainText("저장하지 않은 AI 지시문이 있습니다.");
+  await moveAsk(page).getByRole("button", { name: "머무르기" }).click();
   await expect(page).toHaveURL(/#\/weiz\/record\/settings(\?.*)?$/);
   await page.evaluate(() => history.go(-2));
-  await dlg.getByRole("button", { name: "버리고 옮기기" }).click();
+  await moveAsk(page).getByRole("button", { name: "버리고 옮기기" }).click();
   await expect(page).toHaveURL(/#\/weiz\/essay(\?.*)?$/);
   await page.goForward();
   await expect(page).toHaveURL(/#\/weiz\/home(\?.*)?$/);
@@ -288,7 +283,7 @@ test("바꿔 적은 기록 칸을 건너 두 칸 뒤로 가도 물음 · 머무�
 
 test("넓은(1440px)·좁은(390px) 화면: 설정 넷(생기부·자소서·면접·지원·합격)이 기준 위반 0건 · 가로로 넘치지 않음", async ({ page }) => {
   await open(page, "st-ad@test.kr");
-  for (const [menu, title, ready] of [["record", "생기부 설정", "목표 점수와 구간 기준"], ["essay", "자소서 설정", "과학고별 자소서 문항 및 글자수"], ["interview", "면접 설정", "AI 지시문 편집"], ["apply", "지원·합격 설정", "입시 전체"]] as const) {
+  for (const [menu, title, ready] of [["record", "생기부 설정", "목표 점수와 구간 기준"], ["essay", "자소서 설정", "과학고별 자소서 문항 및 글자수"], ["interview", "면접 설정", "AI 지시문"], ["apply", "지원·합격 설정", "엑셀 백업"]] as const) {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/#/weiz/${menu}/settings`);
   await expect(page.getByRole("heading", { name: title })).toBeVisible();

@@ -1,0 +1,198 @@
+// 실전특강 반편성 서버 시험(로컬 Postgres, db_reset 후): 반 설정 정원·석차 묶음 · classBoard(now·next) · 반 이동 바로잡음 · 새학기 예정 nextPlace · nextPreview · nextApply.
+// 짜임 문서 5·6절 · 부록 A6 · 0040(class.next_places, 바로잡음). 날짜는 오늘 기준으로 만든다(어느 날 돌려도 같은 뜻).
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
+import { deepStrictEqual, ok } from "node:assert";
+import { race, watch } from "./race.ts";
+import postgres from "postgres";
+import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
+import { testPort } from "../local/ports.mjs";
+
+const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
+const JWKS_PORT = testPort("WHUB_TEST_JWKS_PORT", 8095);
+const DB_URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
+Deno.env.set("SUPABASE_DB_URL", DB_URL);
+Deno.env.set("WHUB_GOOGLE_JWKS_URL", `http://localhost:${JWKS_PORT}/certs`);
+Deno.env.set("WHUB_GOOGLE_ISSUER", TEST_ISSUER);
+Deno.env.set("WHUB_GOOGLE_CLIENT_ID", TEST_CLIENT_ID);
+Deno.env.set("WHUB_OWNER_EMAILS", "owner@test.kr");
+Deno.env.set("WHUB_ALLOWED_ORIGINS", "https://ai-aca.github.io");
+const jwks = serveJwks(JWKS_PORT);
+const handle = watch((await import("../../supabase/functions/api/handler.ts")).handle);
+const sql = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {} });
+
+// deno-lint-ignore no-explicit-any
+type J = Record<string, any>;
+async function call(body: J): Promise<{ status: number; json: J }> {
+  const res = await handle(new Request("http://x/api", { method: "POST", headers: { origin: "https://ai-aca.github.io", "content-type": "application/json" }, body: JSON.stringify(body) }));
+  return { status: res.status, json: await res.json() };
+}
+const login = async (email: string) => (await call({ action: "login", credential: await googleToken({ email, name: email }) })).json.token as string;
+const opts = { sanitizeOps: false, sanitizeResources: false };
+const T: Record<string, string> = {};
+const W = (u: string, action: string, b: J = {}) => call({ action, token: T[u], ws: "weiz", ...b });
+const ok200 = (r: { status: number; json: J }) => { eq(r.status, 200, JSON.stringify(r.json)); return r.json; };
+const day = (n: number) => new Date(Date.now() + 9 * 3600e3 + n * 86400e3).toISOString().slice(0, 10);
+const I: J = { name: {} };
+const enr = async (cid: number, sid: string) => (await sql`select class_id::int as class_id, status, ver::int as ver from class.enrollments where course_id = ${cid} and student_id = ${sid}`)[0];
+const moves = async (cid: number, sid: string) => (await sql`select on_date::text as d, from_class::int as f, to_class::int as t, kind from class.class_moves
+  where course_id = ${cid} and student_id = ${sid} order by on_date, id`).map((m) => [m.d, m.f, m.t, m.kind]);
+const board = (b: J = {}) => W("owner", "classBoard", { term_id: I.t1, ...b });
+const place = async (rows: J[], b: J = {}) => {
+  const from = ok200(await board({ view: "next", next_term_id: b.next_term_id ?? I.tB })).from;
+  return W("owner", "nextPlace", { term_id: I.t1, next_term_id: I.tB, rows, from, ...b });
+};
+
+Deno.test({ name: "준비: 과정 A(반 P·Q 한 묶음, 학기 1차·2차(지난)·3차(앞날)) · 과정 B(반 W1·W2, 학기 지난 시작) · 학생 넷 · 복습 점수로 석차", ...opts, fn: async () => {
+  T.owner = await login("owner@test.kr");
+  for (const a of ["class", "scores_weekly"]) await sql`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = ${a}`;
+  for (const [u, areas] of [["cv", ["class"]], ["tch", ["class", "scores_weekly"]]] as [string, string[]][]) {
+    await login(`${u}@test.kr`);
+    ok200(await call({ action: "userSave", token: T.owner, email: `${u}@test.kr`, status: "approved",
+      memberships: areas.map((area) => ({ workspace_id: "weiz", area, role: u === "cv" ? "viewer" : "editor" })) }));
+    T[u] = await login(`${u}@test.kr`);
+  }
+  for (const n of ["가상 과정A", "가상 과정B"]) ok200(await W("owner", "classSetup", { kind: "course", name: n }));
+  const m0 = ok200(await W("owner", "classMeta"));
+  I.A = m0.courses.find((c: J) => c.name === "가상 과정A").id; I.B = m0.courses.find((c: J) => c.name === "가상 과정B").id;
+  for (const [cid, name, s, e] of [[I.A, "1차", "2026-09-01", "2026-12-31"], [I.A, "2차", day(-3), day(60)], [I.A, "3차", day(30), day(90)], [I.B, "B1차", day(-5), day(80)]] as [number, string, string, string][]) {
+    ok200(await W("owner", "classSetup", { kind: "term", course_id: cid, name, starts_on: s, ends_on: e }));
+  }
+  ok200(await W("owner", "classSetup", { kind: "subject", course_id: I.A, name: "대수", category: "수학" }));
+  for (const [cid, n] of [[I.A, "P반"], [I.A, "Q반"], [I.B, "W1"], [I.B, "W2"]] as [number, string][]) ok200(await W("owner", "classSetup", { kind: "class", course_id: cid, name: n }));
+  const m = ok200(await W("owner", "classMeta"));
+  const tm = (n: string) => m.terms.find((x: J) => x.name === n).id, cl = (n: string) => m.classes.find((x: J) => x.name === n);
+  I.t1 = tm("1차"); I.t2 = tm("2차"); I.t3 = tm("3차"); I.tB = tm("B1차");
+  I.P = cl("P반").id; I.Q = cl("Q반").id; I.W1 = cl("W1").id; I.W2 = cl("W2").id;
+  I.sub = m.subjects.find((x: J) => x.name === "대수").id;
+  ok200(await W("owner", "sessionSave", { term_id: I.t1, on_date: "2026-09-05", start_t: "10:00", end_t: "12:00", week_label: "1주차", cells: [{ class_id: I.P, subject_id: I.sub }, { class_id: I.Q, subject_id: I.sub }] }));
+  for (const [n, cls, rv] of [["가", I.P, 90], ["나", I.P, 70], ["다", I.Q, 80], ["라", I.Q, 60]] as [string, number, number][]) {
+    const s = ok200(await W("owner", "studentSave", { name: `가상${n}` }));
+    ok200(await W("owner", "rosterAdd", { course_id: I.A, student_ids: [s.id] }));
+    ok200(await W("owner", "rosterSave", { course_id: I.A, student_id: s.id, field: "class_id", value: cls }));
+    ok200(await W("owner", "rosterSave", { course_id: I.A, student_id: s.id, field: "alg", value: rv / 10 }));
+    await sql`insert into class.review_scores (term_id, subject_id, student_id, no, score, class_id) values (${I.t1}, ${I.sub}, ${s.id}, 1, ${rv}, ${cls})`;
+    I[n] = s.id; I.name[s.id] = n;
+  }
+}});
+
+Deno.test({ name: "반 설정: 정원(새 반 기본 20)·석차 묶음 저장 · classMeta 에 보임 · 값 검사", ...opts, fn: async () => {
+  const m = ok200(await W("owner", "classMeta"));
+  eq(m.classes.find((x: J) => x.id === I.W1).cap, 20, "새 반 정원 기본 20(0040)");
+  for (const id of [I.P, I.Q]) ok200(await W("owner", "classSetup", { kind: "class", course_id: I.A, id, name: id === I.P ? "P반" : "Q반", rank_grp: "묶음" }));
+  ok200(await W("owner", "classSetup", { kind: "class", course_id: I.B, id: I.W1, name: "W1", cap: 2 }));
+  eq((await W("owner", "classSetup", { kind: "class", course_id: I.B, id: I.W1, name: "W1", cap: 201 })).status, 400);
+  const k = ok200(await W("owner", "classMeta")).classes;
+  eq([k.find((x: J) => x.id === I.P).rank_grp, k.find((x: J) => x.id === I.W1).cap, k.find((x: J) => x.id === I.W2).cap], ["묶음", 2, 20]);
+  ok200(await W("owner", "classSetup", { kind: "class", course_id: I.B, id: I.W2, name: "W2", cap: "" }));
+  eq(ok200(await W("owner", "classMeta")).classes.find((x: J) => x.id === I.W2).cap, null, "비우면 정원 없음");
+}});
+
+Deno.test({ name: "classBoard now: 반마다 인원 · 합친 석차(묶음 P·Q) · 최종 · 입학 점수 · 성적 열람 없으면 석차 없음", ...opts, fn: async () => {
+  const d = ok200(await board());
+  eq(d.classes.filter((k: J) => k.id === I.P || k.id === I.Q).map((k: J) => [k.name, k.count, k.rank_grp]), [["P반", 2, "묶음"], ["Q반", 2, "묶음"]]);
+  // 최종 = 출결·교재·태도 100(기록 없음) + 복습 × 25%(과제·적극성·모의 0) = 20 + 0.25 × 복습
+  eq(d.rows.map((r: J) => [I.name[r.student.id], r.class_id, r.rank, r.final, r.entry.alg]),
+    [["가", I.P, 1, 42.5, 9], ["나", I.P, 3, 37.5, 7], ["다", I.Q, 2, 40, 8], ["라", I.Q, 4, 35, 6]]);
+  ok("school_name" in d.rows[0].student && "center_id" in d.rows[0].student, "Student 모양");
+  const v = ok200(await W("cv", "classBoard", { term_id: I.t1 }));
+  eq([v.scores, v.rows.every((r: J) => r.rank === null && r.final === null)], [false, true]);
+  eq((await W("cv", "classBoard", { term_id: I.t1, view: "next", next_term_id: I.tB })).status, 403, "새학기 보기는 성적 열람 필요");
+}});
+
+Deno.test({ name: "반 이동 바로잡음: 바로 앞 줄만 · 그 줄의 옛 반으로 · 두 줄 모두 없던 것으로 셈 · fixes", ...opts, fn: async () => {
+  const mv = async (b: J) => W("owner", "classMove", { course_id: I.A, student_id: I.라, from_ver: (await enr(I.A, I.라)).ver, ...b });
+  eq((await mv({ kind: "바로잡음" })).json.code, "no_fix", "이동이 없으면 바로잡을 것 없음");
+  const a = ok200(await mv({ kind: "승급", to_class: I.P, on_date: day(-2) }));
+  eq((await mv({ kind: "바로잡음", to_class: I.W1 })).status, 400, "옛 반이 아닌 반");
+  const f = ok200(await mv({ kind: "바로잡음" }));
+  eq([f.class_id, f.move.kind, f.move.from_class, f.move.to_class, f.move.fixes], [I.Q, "바로잡음", I.P, I.Q, a.move.id]);
+  eq((await mv({ kind: "바로잡음" })).json.code, "no_fix", "바로잡음을 다시 바로잡지 않음");
+  // 잘못 옮긴 동안(어제)에도 Q반으로 셈 · 반 이력에는 두 줄이 남고 fixes 로 이어짐
+  const y = ok200(await board({ on_date: day(-1) }));
+  eq(y.rows.find((r: J) => r.student.id === I.라).class_id, I.Q);
+  eq(y.rows.find((r: J) => r.student.id === I.라).moves.map((x: J) => [x.kind, x.fixes]), [["승급", null], ["바로잡음", a.move.id]]);
+  const h = ok200(await W("owner", "rosterHistory", { course_id: I.A })).moves.filter((x: J) => x.student_id === I.라);
+  eq(h.map((x: J) => x.fixes), [null, a.move.id]);
+}});
+
+Deno.test({ name: "nextPlace: from 충돌 · 겹침·남의 반·수강생 아님 거절 · 정원 넘침은 경고 · 비우면 지움 · 같은 값은 안 씀", ...opts, fn: async () => {
+  const from0 = ok200(await board({ view: "next", next_term_id: I.tB })).from;
+  const c = ok200(await W("owner", "nextPlace", { term_id: I.t1, next_term_id: I.tB, rows: [{ student_id: I.가, class_id: I.W1 }], from: "x" }));
+  eq([c.conflict, c.rows, c.from], [true, [], from0]);
+  eq((await place([{ student_id: I.가, class_id: I.W1 }, { student_id: I.가, class_id: I.W2 }])).json.code, "dup_student", "두 반 겹침");
+  eq((await place([{ student_id: I.가, class_id: I.P }])).status, 400, "다음 학기 과정의 반이 아님");
+  const out = ok200(await W("owner", "studentSave", { name: "가상밖" })).id;
+  eq((await place([{ student_id: out, class_id: I.W1 }])).status, 400, "이번 과정 수강생이 아님");
+  eq((await W("tch", "nextPlace", { term_id: I.t1, next_term_id: I.tB, rows: [{ student_id: I.가, class_id: I.W1 }], from: from0 })).status, 403, "관리 권한");
+  eq((await sql`select count(*)::int as n from class.next_places`)[0].n, 0, "거절된 저장은 하나도 안 씀");
+  const s = ok200(await place([{ student_id: I.가, class_id: I.W1 }, { student_id: I.나, class_id: I.W1 }, { student_id: I.다, class_id: I.W1, paused: true }, { student_id: I.라, class_id: I.W2 }]));
+  eq([s.saved, s.removed, s.warnings], [4, 0, [{ class_id: I.W1, name: "W1", count: 3, cap: 2 }]], "정원 2 에 3명 — 막지 않고 경고");
+  eq(ok200(await place([{ student_id: I.라, class_id: I.W2 }])).saved, 0, "같은 값은 쓰지 않음");
+  ok200(await place([{ student_id: I.라, class_id: null }]));
+  eq(ok200(await place([{ student_id: I.라, class_id: I.W2 }])).saved, 1);
+  const n = ok200(await board({ view: "next", next_term_id: I.tB }));
+  eq(n.rows.map((r: J) => [I.name[r.student.id], r.rank, r.now_class, r.next_class, r.next_paused, r.applied]),
+    [["가", 1, I.P, I.W1, false, false], ["다", 2, I.Q, I.W1, true, false], ["나", 3, I.P, I.W1, false, false], ["라", 4, I.Q, I.W2, false, false]]);
+  eq(n.target.classes.map((k: J) => [k.name, k.count, k.cap, k.over]), [["W1", 3, 2, true], ["W2", 1, null, false]]);
+  eq(n.warnings.length, 1);
+}});
+
+Deno.test({ name: "nextPreview · nextApply: 시작일 전 거절 · 등록·휴회 · 두 번 적용해도 같음 · 같은 과정 다음 학기는 새학기 줄 · 시작 뒤 옮긴 학생은 건너뜀", ...opts, fn: async () => {
+  const p = ok200(await W("cv", "nextPreview", { next_term_id: I.tB }));
+  eq([p.can_apply, p.summary], [true, { made: 4, moved: 0, paused: 1, same: 0, skipped: 0 }]);
+  eq([p.classes.map((k: J) => [k.name, k.count, k.cap, k.over]), p.warnings.map((w: J) => w.name)], [[["W1", 3, 2, true], ["W2", 1, null, false]], ["W1"]], "미리 보기에도 넘친 반");
+  eq(p.changes.map((c: J) => [I.name[c.student_id], c.action, c.to_class, c.pause]).sort(),
+    [["가", "등록", I.W1, false], ["나", "등록", I.W1, false], ["다", "등록", I.W1, true], ["라", "등록", I.W2, false]]);
+  eq((await W("cv", "nextApply", { next_term_id: I.tB })).status, 403);
+  // 시작일 전(과정 A 3차, 30일 뒤)
+  ok200(await place([{ student_id: I.나, class_id: I.Q }], { next_term_id: I.t3 }));
+  eq((await W("owner", "nextApply", { next_term_id: I.t3 })).json.code, "not_started");
+  ok200(await place([{ student_id: I.나, class_id: null }], { next_term_id: I.t3 }));
+  // 과정 B: 네 명 등록, 다는 휴회(시작일 휴회 줄)
+  const a = ok200(await W("owner", "nextApply", { next_term_id: I.tB }));
+  eq([a.made, a.moved, a.paused, a.same, a.skipped], [4, 0, 1, 0, []]);
+  eq(await enr(I.B, I.다), { class_id: I.W1, status: "paused", ver: 1 });
+  eq(await moves(I.B, I.다), [[day(-5), I.W1, I.W1, "휴회"]]);
+  const snap = async () => (await sql`select (select count(*)::int from class.class_moves where course_id = ${I.B}) as m,
+    (select json_agg(json_build_array(student_id, class_id, status, ver) order by student_id) from class.enrollments where course_id = ${I.B}) as e`)[0];
+  const s0 = await snap();
+  const a2 = ok200(await W("owner", "nextApply", { next_term_id: I.tB }));
+  eq([a2.made, a2.moved, a2.paused, a2.same], [0, 0, 0, 4], "두 번째는 바뀔 것 없음");
+  eq(await snap(), s0, "DB 도 그대로");
+  eq(ok200(await board({ view: "next", next_term_id: I.tB })).rows.every((r: J) => r.applied), true);
+  // 같은 과정의 다음 학기(2차, 사흘 전 시작): 가 P → Q 는 시작일 날짜의 새학기 줄, 나는 시작 뒤(어제) 옮겨서 건너뜀
+  ok200(await W("owner", "classMove", { course_id: I.A, student_id: I.나, to_class: I.Q, kind: "기타", on_date: day(-1), from_ver: (await enr(I.A, I.나)).ver }));
+  ok200(await place([{ student_id: I.가, class_id: I.Q }, { student_id: I.나, class_id: I.P }], { next_term_id: I.t2 }));
+  const b = ok200(await W("owner", "nextApply", { next_term_id: I.t2 }));
+  eq([b.made, b.moved, b.skipped.map((x: J) => I.name[x.student_id])], [0, 1, ["나"]]);
+  eq((await moves(I.A, I.가)).at(-1), [day(-3), I.P, I.Q, "새학기"]);
+  eq((await enr(I.A, I.가)).class_id, I.Q);
+  const b2 = ok200(await W("owner", "nextApply", { next_term_id: I.t2 }));
+  eq([b2.moved, b2.same, b2.skipped.length], [0, 1, 1], "다시 적용: 가는 그대로, 나는 여전히 건너뜀");
+}});
+
+Deno.test({ name: "같이 쓰기: 같은 from 으로 예정 저장 둘 → 하나만 · 적용 둘 → 한 번만 씀", ...opts, fn: async () => {
+  await race(["nextPlace"], { rounds: 6, ok: 2,
+    setup: async () => {
+      await sql`delete from class.next_places where term_id = ${I.tB} and student_id = ${I.라}`; // 매 회 둘 다 '바뀜'이 되게
+      return ok200(await board({ view: "next", next_term_id: I.tB })).from as string;
+    },
+    calls: [I.W1, I.W2].map((k) => (from: string) => W("owner", "nextPlace", { term_id: I.t1, next_term_id: I.tB, rows: [{ student_id: I.라, class_id: k }], from })),
+    check: ([a, b]) => { eq([a.json.conflict === true, b.json.conflict === true].filter(Boolean).length, 1, "하나는 충돌"); },
+    flip: true });
+  // 적용 둘이 동시에: 하나가 등록·휴회 줄을 쓰고 다른 하나는 바뀔 것 없음(등록·이력 줄이 겹치지 않음)
+  ok200(await place([{ student_id: I.라, class_id: I.W2, paused: true }]));
+  await race(["nextApply"], { rounds: 5, ok: 2,
+    setup: async () => {
+      await sql`delete from class.class_moves where course_id = ${I.B} and student_id = ${I.라}`;
+      await sql`delete from class.enrollments where course_id = ${I.B} and student_id = ${I.라}`;
+    },
+    calls: [0, 1].map(() => () => W("owner", "nextApply", { next_term_id: I.tB })),
+    check: async ([a, b]) => {
+      eq([a.json.made + b.json.made, a.json.paused + b.json.paused], [1, 1], "등록·휴회는 한 번만");
+      eq((await sql`select count(*)::int as n from class.enrollments where course_id = ${I.B} and student_id = ${I.라}`)[0].n, 1);
+      eq(await moves(I.B, I.라), [[day(-5), I.W2, I.W2, "휴회"]]);
+    } });
+}});
+
+Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); jwks.shutdown(); } });

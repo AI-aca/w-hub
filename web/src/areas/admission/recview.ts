@@ -31,6 +31,6 @@ export async function openOriginal(f: FileRow): Promise<void> {
 export async function showText(f: FileRow): Promise<void> {
   try {
     const r = await api<{ text: string; file_name: string }>("admRecordText", { record_file_id: f.id });
-    openDialog(`바꾼 글자 — ${r.file_name}`, () => html`<div class="db"><pre style="white-space:pre-wrap;font-size:13px;line-height:1.5;font-family:inherit;max-height:70vh;overflow:auto;margin:0">${r.text}</pre></div>`, { leave: null });
+    openDialog(`바꾼 글자 — ${r.file_name}`, () => html`<div class="db"><pre style="white-space:pre-wrap;font-size:var(--fs-s);line-height:1.5;font-family:inherit;max-height:70vh;overflow:auto;margin:0">${r.text}</pre></div>`, { leave: null });
   } catch (e) { toast(errMsg(e), "bad"); }
 }

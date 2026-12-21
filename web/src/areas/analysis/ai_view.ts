@@ -57,7 +57,7 @@ function progress(app: App, r: Run, j: Job | null, ed: boolean): TemplateResult 
   return html`<div class="card ai-card" role="region" aria-label="AI 분석 진행"><div class="ch"><h3>${r.mode === "hwpx" ? "한글 변환 진행" : "AI 분석 진행"} · ${title(r)}</h3>
     <span class="note" role="timer">걸린 시간 ${mmss(s)} · ${r.status === "meta" ? "시험 정보 확인을 기다립니다" : `예상 약 ${estimate(pages.length)} · 다른 화면으로 가도 계속됩니다`}</span></div>
     <div class="cb"><ol class="ai-steps">${steps.map((t, i) => html`<li class=${i < at ? "done" : i === at ? failed ? "bad" : "now" : ""}>
-      ${t}${i === 1 && pages.length ? html` <span class="note">(쪽 ${read}/${pages.length})</span>` : nothing}${i < at ? " ✓" : ""}</li>`)}</ol>
+      ${t}${i === 1 && pages.length ? html` <span class="note">(쪽 ${read}/${pages.length})</span>` : nothing}${i < at ? html` <span class="chip ok">끝남</span>` : nothing}</li>`)}</ol>
     ${j?.message && !failed ? html`<p class="note" role="status">${j.message}</p>` : nothing}
     ${failed ? html`<p class="ai-warn" role="alert">${upBad ? UP_STALL_MSG : rotBad ? AIS.rotateErr : r.error || j?.error || "분석이 멈췄습니다."}</p>` : nothing}
     ${AIS.err ? html`<p class="note ai-warn">${AIS.err}</p>` : nothing}
@@ -138,10 +138,10 @@ function review(app: App, r: Run, ed: boolean): TemplateResult {
     ${AIS.got?.checks?.stale && ed ? html`<p class="ai-warn" role="alert">분석한 뒤에 시험지 원문을 고쳤습니다. 고친 원문으로 다시 분석하려면 <button class="btn sm" ?disabled=${AIS.acting || AIS.confirming} @click=${() => void redo(app, "analyze")}>분석 다시</button></p>` : nothing}
     ${outs ? html`<p class="ai-warn" role="alert">선택 목록에 없는 값 ${outs}칸(빨간 칸) — 목록에서 고른 뒤 확정할 수 있습니다.</p>` : nothing}
     <div class="gridwrap tbox"><table class="g full" aria-label="AI 분석 초안" style="min-width:1180px">
-      <colgroup><col style="width:44px">${cols.map((c) => html`<col style=${COL_W[c]}>`)}<col style="width:110px"><col style="width:200px"><col style="width:44px"></colgroup><thead><tr><th>순서</th>${cols.map((c) => html`<th>${FIELD_LABEL[c]}</th>`)}<th>범주</th><th>AI 메모</th><th></th></tr></thead>
+      <colgroup><col style="width:44px">${cols.map((c) => html`<col style=${COL_W[c]}>`)}<col style="width:110px"><col style="width:200px">${ro ? nothing : html`<col style="width:72px">`}</colgroup><thead><tr><th>순서</th>${cols.map((c) => html`<th class=${c === "content" || c === "note" ? "l" : ""}>${FIELD_LABEL[c]}</th>`)}<th>범주</th><th>AI 메모</th>${ro ? nothing : html`<th>삭제</th>`}</tr></thead>
       <tbody>${d.questions.map((q, i) => { const memo = memoText(i);
         return html`<tr><td class="c note">${i + 1}</td>${cols.map((c) => cell(app, r, q, i, c, ro))}${catCell(app, d, i, ro)}<td class="note ai-memo">${memo}</td>
-        <td class="act">${ro ? nothing : html`<button class="btn sm" aria-label=${`${i + 1}번째 줄 삭제`} title="삭제" @click=${() => void delRow(app, d, i)}>✕</button>`}</td></tr>`; })}</tbody></table></div>
+        ${ro ? nothing : html`<td class="act"><button class="btn sm bad" aria-label=${`${i + 1}번째 줄 삭제`} @click=${() => void delRow(app, d, i)}>삭제</button></td>`}</tr>`; })}</tbody></table></div>
     ${ro ? nothing : html`<div class="an-tools" style="margin-top:8px"><button class="btn" @click=${() => { d.questions.push(blankQ()); d.ids?.push(""); d.cats?.push(""); saveDraft(app); }}>+ 1문항</button></div>`}
     <div class="an-text" style="margin-top:12px">
       <label class="fld"><span>총평 작성자</span><input aria-label="초안 총평 작성자" maxlength="40" ?disabled=${ro} .value=${live(d.author)} @input=${(e: Event) => { d.author = (e.target as HTMLInputElement).value; }} @change=${() => saveDraft(app)}></label>

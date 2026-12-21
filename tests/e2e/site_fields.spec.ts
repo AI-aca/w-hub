@@ -82,7 +82,7 @@ test("20·22 학생 등록 창: 입시 학년도 고르기 · 연락처는 전�
 
 test("22 정보 고치기 창: 연락처는 전화 칸 + 예시 글", async ({ page }) => {
   await open(page, `/#/${WS}/students/${I.none}`);
-  await page.getByTestId("stu-info").getByRole("button", { name: "정보 고치기" }).click();
+  await page.locator("main .head").getByRole("button", { name: "정보 고치기" }).click();
   const d = page.getByRole("dialog", { name: "학생 정보 고치기" });
   for (const n of ["student_phone", "parent_phone"]) {
     await expect(d.locator(`input[name="${n}"]`)).toHaveAttribute("type", "tel");
@@ -94,7 +94,7 @@ test("20 범위 밖 학년도(2020)는 [입시 정보] 창 고르기에 남고, 
   await call(request, "studentTrackSave", { student_id: I.m1, school_year: 2020, status: "active" });
   await open(page, `/#/${WS}/apply`);
   await calm(page);
-  await page.locator(".side").getByLabel("입시 학년도", { exact: true }).selectOption("");
+  await page.getByRole("combobox", { name: "입시 학년도", exact: true }).selectOption("");
   await page.getByRole("button", { name: "칸모양일 입시 정보" }).click();
   const d = page.getByRole("dialog", { name: "입시 정보" });
   const yr = d.getByLabel("입시 학년도");

@@ -48,7 +48,7 @@ function body(app: App): TemplateResult {
   return html`<div class="db">
     <p><b>시험지 정보가 우선입니다.</b> 고른 시험 정보와 시험지에 인쇄된 정보가 다릅니다.</p>
     ${metaTable(c)}
-    ${c.fields.school?.reason === "not_in_roster" ? html`<p class="note ai-warn">시험지의 학교가 학교 명부에 없습니다. 잘못 읽었으면 [시험지 정보 고치고 다시 비교], 맞으면 원장님이 학교를 명부에 넣은 뒤 [시험지 정보 고치고 다시 비교]를 눌러 주세요.</p>` : nothing}
+    ${c.fields.school?.reason === "not_in_roster" ? html`<p class="note ai-warn">시험지의 학교가 학교 명부에 없습니다. 맞는 학교면 관리 › [센터·학교·강사]에서 먼저 넣고, [시험지 정보 고치고 다시 비교]를 누르세요.</p>` : nothing}
     ${split.length ? html`<p class="note ai-warn" data-testid="meta-split">시험지의 ${split.join("·")}이(가) 쪽마다 다르게 읽혀 어느 값인지 정하지 못했습니다. 시험지를 보고 [시험지 정보 고치고 다시 비교]에 인쇄된 값을 적어 주세요.</p>` : nothing}
     ${M.edit ? editRows : nothing}</div>
     <div class="df"><button class="btn" ?disabled=${M.busy} @click=${() => void cancelRun(app)}>취소</button>

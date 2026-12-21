@@ -142,7 +142,7 @@ Deno.test({ name: "새 진단 점수 근거: 역할 거르기(관리 = 점수·�
   const b = C.recordBasis(d, { ...W.scoreByStage(d, "B"), gate: W.gateByStage(d, "B") }, adv, "B", 250, true);
   ok(b.report.includes("남은 학기"), "2-1까지: 저장된 관문 문장 그대로");
   deepStrictEqual(a.missing.length, 1, "조언이 있으면 강점·약점 글 한 줄만");
-  deepStrictEqual(a.missing[0], "이 진단에는 영역별 강점·약점 글이 없어 조언 요약으로 대신합니다.", "화면 글에 옛 사이트 이름 없음(둘러보기 7)");
+  deepStrictEqual(a.missing[0], "영역별 강점·약점 글이 없어 조언 요약으로 대신합니다.", "화면 글에 옛 사이트 이름 없음(둘러보기 7)");
   ok(a.missing.every((m: string) => !m.includes("옛")), "알림 줄에 '옛' 없음");
-  deepStrictEqual(C.recordBasis(d, sc, null, "ALL", 250, true).missing.length, 2, "조언이 없으면 종합 의견 줄도");
+  deepStrictEqual(C.recordBasis(d, sc, null, "ALL", 250, true).missing, ["영역별 강점·약점 글과 조언이 없습니다. [생기부 진단] 탭에서 조언을 만들면 나옵니다."], "조언이 없어도 한 줄(항목 170)");
 }});

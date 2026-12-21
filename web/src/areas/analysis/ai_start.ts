@@ -174,13 +174,13 @@ function body(app: App): TemplateResult {
     ${SD.items.length ? html`<ol class="ai-thumbs" aria-label="올릴 쪽">${SD.items.map((it, i) => html`<li>
       <img src=${it.img.thumbUrl} alt=${`${i + 1}쪽 작은 그림`}>
       <span class="note">${label(it, i)}</span>
-      <span class="ai-tbtn"><button class="btn sm" ?disabled=${SD.busy || i === 0} aria-label=${`${i + 1}쪽 앞으로`} title="앞으로" @click=${() => move(app, i, -1)}>↑</button>
-        <button class="btn sm" ?disabled=${SD.busy || i === SD.items.length - 1} aria-label=${`${i + 1}쪽 뒤로`} title="뒤로" @click=${() => move(app, i, 1)}>↓</button>
+      <span class="ai-tbtn"><button class="btn sm" ?disabled=${SD.busy || i === 0} aria-label=${`${i + 1}쪽 위로`} @click=${() => move(app, i, -1)}>위로</button>
+        <button class="btn sm" ?disabled=${SD.busy || i === SD.items.length - 1} aria-label=${`${i + 1}쪽 아래로`} @click=${() => move(app, i, 1)}>아래로</button>
         <button class="btn sm" ?disabled=${SD.busy} aria-label=${`${i + 1}쪽 오른쪽으로 돌리기`} title="오른쪽으로 90° 돌리기" @click=${() => void turn(app, i)}>↻</button>
-        <button class="btn sm" ?disabled=${SD.busy} aria-label=${`${i + 1}쪽 빼기`} title="빼기" @click=${() => drop(app, i)}>✕</button></span></li>`)}</ol>
+        <button class="btn sm" ?disabled=${SD.busy} aria-label=${`${i + 1}쪽 빼기`} @click=${() => drop(app, i)}>빼기</button></span></li>`)}</ol>
       ${SD.files.some((x) => x.kind === "pdf") ? html`<ol class="ai-pdfs" aria-label="올릴 원본 파일">${SD.files.map((x, fi) => x.kind !== "pdf" ? nothing : html`<li><span>${x.file.name}</span>
         <span class="note">${mb(x.file.size)} · ${SD.items.filter((it) => it.file === fi).length}쪽 · 원본도 보관</span>
-        <button class="btn sm" ?disabled=${SD.busy} aria-label=${`${x.file.name} 빼기`} title="이 파일의 쪽 모두 빼기" @click=${() => dropFile(app, fi)}>✕</button></li>`)}</ol>` : nothing}`
+        <button class="btn sm" ?disabled=${SD.busy} aria-label=${`${x.file.name} 빼기`} title="이 파일의 쪽 모두 빼기" @click=${() => dropFile(app, fi)}>빼기</button></li>`)}</ol>` : nothing}`
     : html`<p class="note">아직 고른 쪽이 없습니다.</p>`}</div>
     <div class="df"><button class="btn pri" ?disabled=${SD.busy || !SD.items.length || !SD.school || !SD.subject || !!blk}
       @click=${() => { SD.step = "confirm"; SD.msg = ""; redraw(app); }}>다음</button></div>`;
