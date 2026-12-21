@@ -9,7 +9,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { admGo } from "../../shared/core/route";
 import { errMsg, ymdhm } from "../../shared/ui/ui";
-import type { App } from "../../shell/app";
+import { type App, centersOf } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { D, L, label, sch, type Stage, TERM_UP } from "./state";
 import { openStudent, studentTabs } from "./student";
@@ -19,6 +19,7 @@ import "./iq.css";
 import { admCrumb } from "./crumb";
 import { admSchoolText } from "../../shared/ui/adm_school";
 import { noPicText } from "./nopic";
+import { dgHead, dgStu } from "./dgframe";
 
 interface Card { title: string; quote: unknown[]; max?: number; score?: number; desc?: string }
 interface BasisResp {
@@ -53,8 +54,9 @@ export function basisMain(app: App, sid: string, id: number): TemplateResult {
   return html`${top}${basisBody(app, sid, id, (v) => admGo(app.ws, sid, "basis", v))}`;
 }
 
-/** 점수 근거 본문(머리 없이) — 학생 한 명 화면과 목록 위 큰 창(진단 결과표 창의 '점수 근거' 탭)이 같이 쓴다. pick = 다른 채점 결과를 고를 때 */
-export function basisBody(app: App, sid: string, id: number, pick: (id: string) => void, wrap = true, B: BasisState = BASE): TemplateResult {
+/** 점수 근거 본문(머리 없이) — 학생 한 명 화면과 목록 위 큰 창(진단 결과표 창의 '점수 근거' 탭)이 같이 쓴다. pick = 다른 채점 결과를 고를 때.
+ *  paper = 진단 결과표 큰 창의 탭: 위 요약만 결과표 탭과 같은 종이 꼴 머리(dgframe.ts dgHead·dgStu), 그 아래 카드는 그대로(총괄 msg_5cc91d41c578 1) */
+export function basisBody(app: App, sid: string, id: number, pick: (id: string) => void, wrap = true, B: BasisState = BASE, paper = false): TemplateResult {
   const box = (t: TemplateResult) => (wrap ? html`<div class="content">${t}</div>` : t); // wrap = false: 학생 화면 생기부 탭 안(그 화면의 본문 칸 안에 넣음)
   openStudent(app, sid);
   if (B.key !== `${sid}|${id}`) void loadBasis(app, sid, id, B);
@@ -69,24 +71,33 @@ export function basisBody(app: App, sid: string, id: number, pick: (id: string) 
   const row = L.data?.rows.find((r) => r.student_id === sid && r.track_status === "active");
   const b = d.basis, target = admSchoolText(row?.target_school, row?.gifted_school);
   const old = b.engine === "sci";
-  return box(html`
-    ${b.missing.length ? html`<div class="callout al-in" role="status">${b.missing.join(" ")}</div>` : nothing}
-    <div class="card" style="margin-bottom:12px" aria-label="진단 요약"><div class="ch">
-      <h3 style="margin:0;font-size:var(--fs-l)">${s ? sch(s.school_name) || "학교 미입력" : ""} · 지원: ${target || "미정"}</h3><div class="sp"></div>
-      ${d.list.length > 1 ? html`<span class="note">채점 결과</span><select class="sel" style="width:auto" aria-label="채점 결과 고르기" .value=${String(b.id)}
+  const sel = d.list.length > 1 ? html`<span class="note">채점 결과</span><select class="sel" style="width:auto" aria-label="채점 결과 고르기" .value=${String(b.id)}
         @change=${(e: Event) => pick((e.target as HTMLSelectElement).value)}>
-        ${d.list.map((x) => html`<option value=${String(x.id)} ?selected=${x.id === b.id}>${optLabel(x)}</option>`)}</select>` : nothing}</div>
+        ${d.list.map((x) => html`<option value=${String(x.id)} ?selected=${x.id === b.id}>${optLabel(x)}</option>`)}</select>` : nothing;
+  const cn = paper ? centersOf(app).find((c) => c.id === s?.center_id)?.name ?? "" : "";
+  const sum = paper ? html`<section class="dg-page" aria-label="진단 요약">${dgHead(app, "점수 근거", s?.center_id ?? null, cn)}
+      <div class="bs-sum">${dgStu(s ? label(s) : "", [[s ? sch(s.school_name) || "학교 미입력" : ""], ...(cn ? [[cn] as [string]] : []), [`지원: ${target || "미정"}`],
+        [`평가일시 ${ymdhm(b.created_at)}`], [old ? "옮겨 온 채점 결과" : `반영 학기 ${TERM_UP[b.stage] ?? b.stage}`, true]])}
+        <div class="bs-tot"><b>${b.total ?? 0}점</b>${b.missing_terms ? html` <span class="chip warn">빠진 학기 있음</span>` : nothing}
+          ${b.missing_terms ? html`<div class="note">성적이 빠진 학기를 만점으로 본 점수입니다</div>` : nothing}
+          ${b.recomputed ? html`<div class="note">진단 때 저장한 총점</div>` : nothing}</div></div>
+      ${sel === nothing ? nothing : html`<div class="bs-pick">${sel}</div>`}</section>` : nothing;
+  return box(html`<div class=${paper ? "bs-paper" : ""}>
+    ${b.missing.length ? html`<div class="callout al-in" role="status">${b.missing.join(" ")}</div>` : nothing}
+    ${paper ? sum : html`<div class="card" style="margin-bottom:12px" aria-label="진단 요약"><div class="ch">
+      <h3 style="margin:0;font-size:var(--fs-l)">${s ? sch(s.school_name) || "학교 미입력" : ""} · 지원: ${target || "미정"}</h3><div class="sp"></div>
+      ${sel}</div>
       <div class="cb" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
       <div style="flex:1;min-width:220px"><span class="note">평가일시: ${ymdhm(b.created_at)}</span> <span class="chip">${old ? "옮겨 온 채점 결과" : `반영 학기 ${TERM_UP[b.stage] ?? b.stage}`}</span></div>
       <div style="text-align:right"><b style="font-size:var(--fs-xxl);color:var(--accent)">${b.total ?? 0}점</b>${b.missing_terms ? html` <span class="chip warn">빠진 학기 있음</span>` : nothing}
         ${b.missing_terms ? html`<div class="note">성적이 빠진 학기를 만점으로 본 점수입니다</div>` : nothing}
         ${b.recomputed ? html`<div class="note">진단 때 저장한 총점</div>` : nothing}</div>
-    </div></div>
+    </div></div>`}
     <div class="card" style="margin-bottom:12px" aria-label="AI 종합 평가 리포트"><div class="ch"><h3>${old ? "AI 종합 평가 리포트" : "종합 평가(영역 점수·종합 의견)"}</h3></div>
       <div class="cb bs-rep">${b.report.trim() ? noPicText(b.report).split(/^\s*-{3,}\s*$/m).map((part, i) => html`${i ? html`<hr>` : nothing}${md(part)}`) : html`<span class="note">분석 리포트가 존재하지 않습니다.</span>`}</div></div>
     <div class="card" aria-label="30개 세부 항목별 채점 주요 근거"><div class="ch"><h3>30개 세부 항목별 채점 주요 근거</h3>${b.recomputed ? html`<span class="chip info" title=${RECOMP}>다시 계산함</span>` : nothing}</div>
       <div class="cb">${b.recomputed ? html`<p class="note" style="margin:0 0 var(--sp-2)">${RECOMP}</p>` : nothing}${b.cards.length ? html`<div class="bs-grid">${b.cards.map((c) => card(c, !!d.admin))}</div>` : html`<div class="empty">근거 자료를 읽지 못했습니다.</div>`}</div></div>
-  `);
+  </div>`);
 }
 
 /** 원본 renderScoreBasisCards 와 같은 짜임: '학기]'·'학년]' 줄은 굵은 머리줄(원본 ▶ 는 그림 글자라 뺌, 항목 170), 그 밑이 비면 '- 기재 내용 없음 -' */

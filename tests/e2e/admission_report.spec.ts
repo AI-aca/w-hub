@@ -347,6 +347,11 @@ test("학생 화면의 진단 결과표 단추(관리자용은 관리만) · 목
   // 점수 근거 탭 → 같은 겹침 안 점수 근거, 뒤로 가기 = 닫기
   await page.getByRole("dialog", { name: "진단 결과표" }).getByRole("tab", { name: "점수 근거" }).click();
   await expect(page.getByRole("dialog", { name: "점수 근거" }).getByLabel("진단 요약")).toBeVisible();
+  // 점수 근거 탭 머리도 결과표 탭과 같은 종이 꼴(dgHead 제목 줄 · dgStu 이름 상자), 그 아래는 카드(총괄 msg_5cc91d41c578 1)
+  const bsum = page.getByRole("dialog", { name: "점수 근거" }).getByLabel("진단 요약");
+  await expect(bsum.locator(".dg-rh")).toContainText("점수 근거");
+  await expect(bsum.locator(".dg-stu h2")).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "점수 근거" }).locator(".card[aria-label=\"30개 세부 항목별 채점 주요 근거\"]")).toBeVisible();
   await shot(page, "06_학생화면_점수근거겹침_1440");
   await page.keyboard.press("Escape");
   await expect(page.locator("dialog.bv")).toHaveCount(0);

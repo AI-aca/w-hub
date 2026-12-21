@@ -324,3 +324,51 @@ test("끈 학생의 자소서·면접 주소 = 안내와 [학생 화면으로]�
   await expect(card).toContainText(`입시 ${Y + 1}학년도`);
   await expect(card.getByRole("checkbox", { name: `입시 ${Y + 1}학년도 입시 관리(자소서·면접·합불·학생 링크)` })).not.toBeChecked();
 });
+
+test("왼쪽 명단 거르기: 입시 목록의 칩 거름을 이어받음(거름 한 줄 · 상태 고르기 · [전체 보기]는 명단에만) / 거름을 넘기지 않으면 예전 모양", async ({ page }) => {
+  // 거름을 넘기지 않는 길(주소로 바로 연 학생 = 학생 목록 명단): 상태 고르기·[전체 보기] 없음, 명단 머리는 예전 글
+  await open(page, `/#/weiz/students/${S.MN}`);
+  const side = page.locator(".side"), grp = side.locator("nav.s2 .grp"), items = side.locator("nav.s2 a.item");
+  await expect(items.first()).toBeVisible();
+  await expect(side.getByRole("combobox", { name: "명단 상태" })).toHaveCount(0);
+  await expect(grp).not.toContainText("목록 거름");
+
+  // 입시 [생기부] 목록에서 '생기부 없음' 칩 → 그 줄을 열면 왼쪽 명단 = 칩이 건 학생만 + 거름 한 줄
+  await page.goto("/#/weiz/record");
+  await expect(page.locator(".loading")).toHaveCount(0);
+  const t = table(page), chips = page.getByRole("group", { name: "빠른 거름" });
+  await chips.getByRole("button", { name: /^생기부 없음/ }).click();
+  const n = await t.locator("tbody tr").count();
+  await t.locator("tr", { hasText: "가상내신관리" }).first().click();
+  await expect(grp).toHaveText(`명단 ${n}명`);
+  await expect(items).toHaveCount(n);
+  const pick = side.getByRole("combobox", { name: "명단 상태" });
+  await expect(pick).toHaveValue("");
+  await expect(pick.locator("option:checked")).toHaveText(`목록 거름: 생기부 없음 (${n})`);
+  await expect(side.getByRole("button", { name: "전체 보기" }), "[전체 보기]는 고르기의 '상태 전체'와 같은 일이라 두지 않음").toHaveCount(0);
+  await clean(page, "왼쪽 명단 상태 고르기(화면_기준 6-2 ② 예외)");
+  // 예외는 그 고르기 하나만: 왼쪽에 다른 select · data-roster 를 단 input 을 넣으면 지금처럼 '왼쪽_조건칸'
+  await page.evaluate(() => { const s1 = document.querySelector(".side .stu-flt")!; const a = document.createElement("select"); a.setAttribute("aria-label", "시험 고르기"); a.innerHTML = "<option>가</option>";
+    const b = document.createElement("input"); b.setAttribute("data-roster", ""); b.setAttribute("aria-label", "시험 칸"); s1.after(a, b); });
+  const side2 = (await audit(page)).findings.filter((x) => x.rule === "왼쪽_조건칸").map((x) => `${x.sig} ${x.sample}`);
+  expect(side2, "왼쪽 조건칸: 넣은 둘만(명단 상태 고르기는 예외)").toHaveLength(2);
+  expect(side2.join("|")).not.toContain("명단 상태");
+  await page.evaluate(() => { for (const n of document.querySelectorAll(".side [aria-label^='시험 ']")) n.remove(); });
+  await expect(page.locator(".loading")).toHaveCount(0);
+  await shot(page, "14_왼쪽명단_목록거름");
+  // '상태 전체' = 칩을 뺀 그 목록 · '진단 끝' = 진단한 학생만 — 지금 학생(진단 없음)은 명단 밖이라 맨 위에 따로 한 줄
+  await pick.selectOption("*");
+  expect(await items.count()).toBeGreaterThan(n);
+  await pick.selectOption("done");
+  await expect(grp.last()).toHaveText(/^명단 \d+명$/);
+  await expect(items.filter({ hasText: "가상입시관리" })).toHaveCount(1);
+  await expect(grp.first()).toHaveText("지금 학생 · 이 명단 밖");
+  await expect(items.first()).toHaveText(/^가상내신관리/);
+  await expect(items.first()).toHaveAttribute("aria-current", "page");
+  await expect(items.filter({ hasText: "가상내신관리" })).toHaveCount(1);
+  await shot(page, "15_왼쪽명단_진단끝");
+  // 목록으로 돌아가면 목록의 거름은 처음 그대로('생기부 없음' 칩 켜짐)
+  await side.getByRole("link", { name: /목록/ }).first().click();
+  await expect(chips.getByRole("button", { name: /^생기부 없음/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(t.locator("tbody tr")).toHaveCount(n);
+});
