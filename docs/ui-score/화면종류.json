@@ -19,6 +19,9 @@
   "class/*/roster": "목록",
   "class/*/incidents": "목록",
   "class/*/requests": "목록",
-  "class/*/rules": "넣는"
+  "class/*/rules": "넣는",
+  "class/*/syllabus": "칸 넣기",
+  "class/*/reportsend": "칸 넣기",
+  "class/*/setup": "목록"
  }
 }
