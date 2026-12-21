@@ -123,7 +123,7 @@ Deno.test({ name: "수업 계획서: 칸 하나씩 저장 · from 충돌 · 담�
   eq(l.subjects.map((s: J) => [s.name, s.can, s.teachers, s.goal, s.ver]), [["가상대수", true, ["가상보고강사"], "", 0], ["가상물리", false, [], "", 0]], "담당 강사는 맡은 과목 카드만");
   eq(ok200(await W("ne2", "syllabusList", { term_id: I.t })).subjects.map((s: J) => s.can), [true, true], "강사 연결 없는 editor 는 모두");
   eq(ok200(await W("nv", "syllabusList", { term_id: I.t })).subjects.map((s: J) => s.can), [false, false], "viewer 는 보기만");
-  eq(l.texts, { overview: { body: "", ver: 0 }, rules: { body: "", ver: 0 }, notice: { body: "", ver: 0 } }, "안내장 글은 처음에 비어 있음");
+  eq(l.texts, { overview: { body: "", ver: 0 }, rules: { body: "", ver: 0 }, notice: { body: "", ver: 0 }, plan_diff: { body: "", ver: 0 }, tt_rules: { body: "", ver: 0 } }, "안내장 글 · 과정 글 칸(0044)은 처음에 비어 있음");
   const c = { term_id: I.t, subject_id: I.alg, field: "goal" };
   eq(ok200(await W("ne", "syllabusSave", { ...c, value: "가상 목표", from: "" })), { ok: true, ver: 1, value: "가상 목표" });
   eq(ok200(await W("ne2", "syllabusSave", { ...c, value: "가상 다른 목표", from: "" })).conflict, true, "앞 값이 다르면 충돌");
@@ -139,6 +139,12 @@ Deno.test({ name: "수업 계획서: 칸 하나씩 저장 · from 충돌 · 담�
   eq((await W("na", "letterTextSave", { course_id: I.c, part: "intro", value: "x" })).status, 400, "없는 칸");
   eq(ok200(await W("na", "letterTextSave", { course_id: I.c, part: "overview", value: "가상 운영 개요", from: "" })).ver, 1);
   eq(ok200(await W("na", "letterTextSave", { course_id: I.c, part: "overview", value: "가상 운영 개요 둘", from: "가상 운영 개요" })).ver, 2);
+  // 과정 글 칸(0044, 항목 175): 시간표 요약 운영 원칙 · 계획 개요 작년과 달라지는 점 — 같은 길 · 같은 권한
+  for (const part of ["tt_rules", "plan_diff"]) {
+    eq((await W("ne", "letterTextSave", { course_id: I.c, part, value: "x" })).status, 403, `editor 는 ${part} 못 고침`);
+    eq(ok200(await W("na", "letterTextSave", { course_id: I.c, part, value: `가상 ${part}`, from: "" })).ver, 1);
+  }
+  eq(ok200(await W("nv", "syllabusList", { term_id: I.t })).texts.tt_rules.body, "가상 tt_rules", "열람 계정도 읽음");
 
   const s = { term_id: I.t, student_id: I.가, kind: "letter" };
   eq(ok200(await W("ne", "sendSave", { ...s, field: "sent_on", value: "2026-09-10", from: "" })), { ok: true, ver: 1, value: "2026-09-10", sent_by: "가상ne" });
@@ -526,6 +532,21 @@ Deno.test({ name: "한 주 두 회차(총괄 결정 12-22): 이번 주는 고른
   const c1 = st.cells.find((x: J) => x.week_id === w1 && x.class_id === I.P);
   eq([c1.sessions, c1.done, c1.total, c1.session_id], [2, 2, a1.fill.total + a2.fill.total, sat]);
   ok(a1.fill.total >= 1 && a2.fill.done === 1);
+}});
+
+Deno.test({ name: "모의고사 날짜(termMockDays, 항목 175): 수업 열람 계정도 읽음 · 시행일 → 없으면 회차에 적은 날 · 둘 다 없으면 뺌 · 점수 없음", ...opts, fn: async () => {
+  ok200(await W("owner", "classSetup", { kind: "term", course_id: I.c, name: "가상 모의날학기", starts_on: "2027-05-01", ends_on: "2027-06-30" }));
+  const t = ok200(await W("owner", "classMeta")).terms.find((x: J) => x.course_id === I.c && x.name === "가상 모의날학기").id;
+  const mk = async (title: string, date: string | null) => (await sql`insert into assess.assessments (workspace_id, kind, school_year, round, title, date, config)
+    values ('weiz', 'mock', 2096, ${(await sql`select count(*)::int + 1 as n from assess.assessments where school_year = 2096`)[0].n}, ${title}, ${date}, ${sql.json({})}) returning id::int as id`)[0].id as number;
+  const a1 = await mk("가상 모의날 1", "2027-05-08"), a2 = await mk("가상 모의날 2", null), a3 = await mk("가상 모의날 3", null);
+  ok200(await W("owner", "termMockSave", { term_id: t, assessment_id: a1 }));
+  ok200(await W("owner", "termMockSave", { term_id: t, assessment_id: a2, on_date: "2027-05-22" }));
+  // 날짜 없는 이음은 저장이 막으므로(시험 날짜를 넣으세요) DB 에 바로 — 옛 자료 꼴
+  await sql`insert into class.term_mocks (term_id, no, assessment_id) values (${t}, 3, ${a3})`;
+  const d = ok200(await W("nv", "termMockDays", { term_id: t }));
+  eq(d.days, [{ no: 1, date: "2027-05-08" }, { no: 2, date: "2027-05-22" }]);
+  eq(Object.keys(d).sort(), ["days", "ok"], "점수 칸 없음");
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); jwks.shutdown(); } });

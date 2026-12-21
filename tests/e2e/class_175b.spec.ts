@@ -1,0 +1,87 @@
+// 항목 175 묶음 B 화면 시험(가짜 자료, 실제 학생 · 선생님 아님): 옛 실전특강 사이트에서 빠졌던 시간표 둘
+//   8 날짜별 회차: 모의고사 칸(학기에 이은 모의고사 날의 회차 = 'n회') · 해설 칸(그 뒤 첫 수업 = 'n회 해설') · 수업 없는 날 모의고사 한 줄
+//   7 요일 틀 아래: 교시 구성(시간대 차례 · 쉬는 시간) · 담당 강사(반 × 과목, 맡은 회차 수) · 정상주 / 모의고사주 시간표 · 운영 원칙 글 칸(0044 tt_rules, 관리 권한이 고침)
+// 파일마다 DB 를 비우고(resetDb) 스스로 과정 · 학기 · 과목 · 반 · 강사 · 요일 틀 · 회차 · 모의고사(점수 없이 날짜만)를 만든다.
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { loginAs, prepare, resetDb } from "./fixtures";
+import { API, SIGN, WEB } from "./urls";
+
+test.describe.configure({ mode: "serial" });
+test.beforeAll(resetDb);
+type J = Record<string, any>;
+const S: J = {};
+const LOAD = { timeout: 15_000 };
+
+async function token(rq: APIRequestContext, email: string): Promise<string> {
+  const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(email)}`)).text();
+  return (await (await rq.post(API, { headers: { origin: WEB }, data: { action: "login", credential: cred } })).json()).token;
+}
+async function call(rq: APIRequestContext, action: string, body: J = {}): Promise<J> {
+  const j = await (await rq.post(API, { headers: { origin: WEB }, data: { action, token: S.owner, ws: "weiz", ...body } })).json();
+  if (j.ok === false) throw new Error(`${action}: ${j.error}`);
+  return j;
+}
+async function owner(page: Page, path: string) {
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr", "가상원장");
+  await page.goto(`/#/weiz/class/${S.term}/${path}`);
+}
+
+test("준비: 과정 · 학기 · 과목 둘 · 반 둘 · 강사 둘 · 토요일 두 시간대 · 3주 회차 · 모의고사 두 회(날짜만)", async ({ request }) => {
+  S.owner = await token(request, "owner@test.kr");
+  await call(request, "classSetup", { kind: "course", name: "가상 시간표과정" });
+  S.course = (await call(request, "classMeta")).courses[0].id;
+  await call(request, "classSetup", { kind: "term", course_id: S.course, name: "[시험] 시간표" });
+  for (const name of ["대수", "기하"]) await call(request, "classSetup", { kind: "subject", course_id: S.course, name, category: "수학" });
+  for (const name of ["가상가반", "가상나반"]) await call(request, "classSetup", { kind: "class", course_id: S.course, name });
+  for (const name of ["가상강사갑", "가상강사을"]) await call(request, "staffSave", { name, subjects: ["수학"] });
+  const m = await call(request, "classMeta");
+  S.term = m.terms[0].id;
+  const sub = (n: string) => m.subjects.find((x: J) => x.name === n).id, cls = (n: string) => m.classes.find((x: J) => x.name === n).id, st = (n: string) => m.staff.find((x: J) => x.name === n).id;
+  const [A, B, alg, geo, gap, eul] = [cls("가상가반"), cls("가상나반"), sub("대수"), sub("기하"), st("가상강사갑"), st("가상강사을")];
+  await call(request, "slotSave", { term_id: S.term, weekday: 6, start_t: "10:00", end_t: "12:00", cells: [{ class_id: A, subject_id: alg, staff_id: gap }, { class_id: B, subject_id: geo, staff_id: eul }] });
+  await call(request, "slotSave", { term_id: S.term, weekday: 6, start_t: "13:00", end_t: "15:00", cells: [{ class_id: A, subject_id: geo, staff_id: eul }, { class_id: B, subject_id: alg, staff_id: gap }] });
+  for (const [wl, d] of [["1주차", "2026-11-07"], ["2주차", "2026-11-14"], ["3주차", "2026-11-21"]]) await call(request, "sessionsFromSlots", { term_id: S.term, week_label: wl, dates: { 6: d } });
+  // 모의고사(점수 없음): 1회 = 2주차 토요일, 2회 = 수업 없는 날
+  for (const [round, d] of [[1, "2026-11-14"], [2, "2026-11-28"]] as [number, string][]) {
+    const mid = (await call(request, "mockCreate", { school_year: 2096, round, title: `가상 시간표 모의 ${round}` })).id;
+    await call(request, "termMockSave", { term_id: S.term, assessment_id: mid, on_date: d });
+  }
+  expect((await call(request, "termMockDays", { term_id: S.term })).days).toEqual([{ no: 1, date: "2026-11-14" }, { no: 2, date: "2026-11-28" }]);
+});
+
+test("8 날짜별 회차: 모의고사 날 회차 = '1회'(같은 날 마지막 회차) · 그 뒤 첫 수업 = '1회 해설' · 수업 없는 날 모의고사는 표 아래 한 줄", async ({ page }) => {
+  await owner(page, "detail");
+  const head = page.locator("table.tt thead th");
+  await expect(head.filter({ hasText: /^모의고사$/ })).toHaveCount(1, LOAD);
+  await expect(head.filter({ hasText: /^해설$/ })).toHaveCount(1);
+  const rowOf = (date: string, time: string) => page.locator("table.tt tbody tr").filter({ hasText: date }).filter({ hasText: time });
+  await expect(rowOf("11-14", "13:00~15:00")).toContainText("1회", LOAD);
+  await expect(rowOf("11-14", "10:00~12:00")).not.toContainText("1회");
+  await expect(rowOf("11-21", "10:00~12:00")).toContainText("1회 해설");
+  await expect(rowOf("11-21", "13:00~15:00")).not.toContainText("해설");
+  await expect(page.getByTestId("tt-mock-loose")).toContainText("2회");
+});
+
+test("7 요일 틀 아래: 교시 구성 · 담당 강사(맡은 회차 수) · 정상주 / 모의고사주 · 운영 원칙 글 칸(저장)", async ({ page }) => {
+  await owner(page, "summary");
+  const per = page.getByTestId("tt-periods");
+  await expect(per).toBeVisible(LOAD);
+  for (const t of ["1교시", "10:00~12:00", "쉬는 시간", "12:00~13:00", "2교시", "13:00~15:00", "수업 합계", "240"]) await expect(per).toContainText(t);
+  const tea = page.getByTestId("tt-teachers");
+  await expect(tea.locator("tr").filter({ hasText: "가상가반" })).toContainText("가상강사갑 3회");
+  await expect(tea.locator("tr").filter({ hasText: "가상가반" })).toContainText("가상강사을 3회");
+  const wk = page.getByTestId("tt-weekkinds");
+  await expect(wk).toContainText("정상주 시간표 2주 · 1주차, 3주차", LOAD);
+  await expect(wk).toContainText("모의고사주 시간표 1주 · 2주차");
+  await expect(wk.locator("table").first()).toContainText("대수 · 가상강사갑");
+  // 운영 원칙(관리 권한 = 글 칸): 쓰고 칸을 떠나면 저장
+  const box = page.getByTestId("text-tt_rules").getByLabel("운영 원칙", { exact: true });
+  await expect(box).toBeVisible(LOAD);
+  await box.fill("가상 운영 원칙: 결원 시 같은 반 다른 선생님이 대신");
+  await page.getByTestId("tt-periods").click();
+  await expect.poll(async () => (await call(page.request, "syllabusList", { term_id: S.term })).texts.tt_rules.body, LOAD).toBe("가상 운영 원칙: 결원 시 같은 반 다른 선생님이 대신");
+  await page.reload();
+  await expect(page.getByTestId("text-tt_rules").getByLabel("운영 원칙", { exact: true })).toHaveValue("가상 운영 원칙: 결원 시 같은 반 다른 선생님이 대신", LOAD);
+});
