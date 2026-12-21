@@ -286,7 +286,7 @@ async function analyzeStep(ws: string, runId: number, until: number): Promise<St
   };
   await run(items);
   const data = mergeParts(parts);
-  const a = analyzeOf(data, prep.layout, { ids: items.map((q) => q.id), lists: { form: lists.form, unit: lists.unit, difficulty: lists.difficulty } });
+  const a = analyzeOf(data, prep.layout, { ids: items.map((q) => q.id), lists: { form: lists.form, unit: lists.unit, difficulty: lists.difficulty, qtype: lists.qtype } });
   const raw = JSON.stringify(data).length > 400_000 ? { questions: a.info, subject_check: a.subject_check, trimmed: true } : data;
   const issues = analysisIssues(items, a.questions.map((q, i) => ({ id: a.info[i]?.id ?? "", no: q.no })));
   const at = new Date().toISOString();
@@ -294,11 +294,24 @@ async function analyzeStep(ws: string, runId: number, until: number): Promise<St
   const analysis = { raw, info: a.info, subject_check: a.subject_check, issues, at, seen, checks: a.checks, scope_units: a.scope_units, cover_scope_text: a.cover_scope_text || scope, calls };
   return {
     write: async (tx) => {
+      await keepNotes(tx, runId, draft);
       await tx`update exam_analysis.ai_runs set analysis = ${tx.json(analysis as never)}, draft = ${tx.json(draft as never)},
                 draft_ver = draft_ver + 1, status = 'review', updated_at = now() where id = ${runId} and status in ('analyzing', 'review')`;
       await runMeta(tx, runId, prep.p.key.model, prep.p.vers);
     },
   };
+}
+
+/** [분석 다시] 때 앞 초안에서 사람이 쓴 비고는 그대로 둔다(총괄 결정 12-22): 같은 문항 id 의 앞 비고가 비어 있지 않고 앞 AI note 와 다르면 사람이 쓴 것 */
+async function keepNotes(tx: Tx, runId: number, draft: Draft): Promise<void> {
+  const [p] = await tx`select draft, analysis from exam_analysis.ai_runs where id = ${runId}`;
+  const prev = p?.draft as Draft | null, info = ((p?.analysis as { info?: { id: string; note?: string }[] } | null)?.info ?? []);
+  if (!prev?.ids?.length) return;
+  draft.ids?.forEach((id, i) => {
+    const j = id ? prev.ids!.indexOf(id) : -1;
+    const was = j >= 0 ? String(prev.questions[j]?.note ?? "") : "";
+    if (was.trim() && was !== (info.find((x) => x.id === id)?.note ?? "")) draft.questions[i].note = was;
+  });
 }
 
 /** 시험 정보 대조: 쪽마다 시험 정보(사람이 고친 원문에 detected_meta 가 있으면 그것, 없으면 AI 원본)를 합쳐 지금 열쇠와 판정하고 기록한다.

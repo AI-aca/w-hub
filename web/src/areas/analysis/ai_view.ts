@@ -144,8 +144,8 @@ function review(app: App, r: Run, ed: boolean): TemplateResult {
         ${ro ? nothing : html`<td class="act"><button class="btn sm bad" aria-label=${`${i + 1}번째 줄 삭제`} @click=${() => void delRow(app, d, i)}>삭제</button></td>`}</tr>`; })}</tbody></table></div>
     ${ro ? nothing : html`<div class="an-tools" style="margin-top:8px"><button class="btn" @click=${() => { d.questions.push(blankQ()); d.ids?.push(""); d.cats?.push(""); saveDraft(app); }}>+ 1문항</button></div>`}
     <div class="an-text" style="margin-top:12px">
-      <label class="fld"><span>총평 작성자</span><input aria-label="초안 총평 작성자" maxlength="40" ?disabled=${ro} .value=${live(d.author)} @input=${(e: Event) => { d.author = (e.target as HTMLInputElement).value; }} @change=${() => saveDraft(app)}></label>
-      <p class="note" data-testid="ai-sum-later">문항 분석 총평은 확정한 문항으로 AI 가 씁니다(원장님 지시문 순서). 확정 뒤 문항 입력의 총평 칸에 들어갑니다.</p></div>
+      <label class="fld"><span>총평 작성자</span><input aria-label="초안 총평 작성자" data-testid="ai-author" readonly value="AI 초안"></label>
+      <p class="note" data-testid="ai-sum-later">문항 분석 총평은 확정한 문항으로 AI 가 씁니다(원장님 지시문 순서). 확정 뒤 문항 입력의 총평 칸에 들어갑니다. 총평 작성자는 확정하면 확정한 분 이름이 됩니다(총괄 결정 12-22).</p></div>
     ${ed ? todoList(app) : nothing}
     ${ed ? html`<div class="an-tools" style="margin-top:12px">
       <button class="btn" @click=${() => void pages()}>쪽 그림 보기</button>

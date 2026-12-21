@@ -342,13 +342,13 @@ test("회전 보정 실패 → 멈춤·다시 하기 → 시험지 정보 고치
   await rv.getByRole("button", { name: "확정 저장" }).click();
   await expect(page.locator("#toasts").getByText("다른 분이 먼저 고친 초안을 불러왔습니다. 확인한 뒤 다시 [확정 저장]을 눌러 주세요.")).toBeVisible();
   await expect(page.getByRole("heading", { name: "다른 분이 먼저 저장했습니다" })).toHaveCount(0);
-  await expect(rv.getByLabel("초안 총평 작성자")).toHaveValue("가상 다른 분");
+  await expect(rv.getByLabel("초안 총평 작성자")).toHaveValue("AI 초안"); // 확정 전에는 'AI 초안'(총괄 결정 12-22)
   await rv.getByRole("button", { name: "확정 저장" }).click();
   // 성공 알림은 앞의 실패 알림 셋에 밀려 '외 n건'으로 숨을 수 있어 화면 상태로 본다
   await expect(rv).toHaveCount(0);
   await expect(page.locator("#toasts .toast").filter({ hasText: "확정했습니다(문항 3개)." })).toHaveCount(1);
   const sheet = await call(request, S.owner, "anaSheet", key);
-  expect(sheet.paper.author).toBe("가상 다른 분");
+  expect(sheet.paper.author).toBe("owner@test.kr"); // 총평 작성자 = 확정한 계정의 이름(총괄 결정 12-22 — 초안 작성자는 쓰지 않음, 시험 계정 이름은 메일)
   // 총평은 확정한 문항으로 AI 가 씀(확정 뒤)
   await expect.poll(async () => (await call(request, S.owner, "anaSheet", key)).paper.comment, { timeout: 30_000 }).toBe("가상 총평: 개념과 계산이 고르게 출제되었습니다.");
   expect((sheet.questions as J[]).length).toBe(3);

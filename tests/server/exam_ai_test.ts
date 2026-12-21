@@ -257,7 +257,8 @@ Deno.test({ name: "① 정상 4쪽: 방향 → 읽기 → 시험 정보 일치 �
   eq(AI.calls.filter((c) => c.kind === "SUMMARY").length, 1);
   ok(AI.calls.find((c) => c.kind === "SUMMARY")!.text.includes('"total":3'), "④ 에 앱이 센 통계");
   const pg = ok200(await W("vw", "anaGet", k));
-  eq([pg.paper.author, pg.paper.comment, pg.questions.map((q: J) => q.no)], ["가상T", "가상 총평: 고르게 출제되었습니다.", ["1", "2", "서답형 1"]]);
+  // 총평 작성자 = 확정한 계정의 이름(총괄 결정 12-22 — 초안에 적은 작성자는 쓰지 않음. 시험 계정 이름은 메일)
+  eq([pg.paper.author, pg.paper.comment, pg.questions.map((q: J) => q.no)], ["xed@test.kr", "가상 총평: 고르게 출제되었습니다.", ["1", "2", "서답형 1"]]);
   const lgs = await sql`select kind, label, field from exam_analysis.paper_log where paper_id = ${cf.paper_id} order by id desc limit 2`;
   eq(lgs.map((x) => [x.kind, x.label, x.field]), [["edit", "총평(AI)", "comment"], ["ai", "AI 분석 확정", "*"]]);
   const sm = ok200(await W("vw", "anaAiGet", { run_id: id }));
