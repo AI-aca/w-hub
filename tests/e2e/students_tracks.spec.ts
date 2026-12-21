@@ -195,6 +195,7 @@ test("400명 넘는 경우: 처음 화면은 고른 구분의 앞 400명 + 검�
 });
 
 test("새로 등록한 학생은 바로 보임: 명단이 이번만 '연도 없음'으로 넘어가고 안내('전체' 연도면 '구분 없음')", async ({ page }) => {
+  test.setTimeout(60_000); // 등록 두 번 + 다시 열기(걷기 (가)) — 30초 기본에 CI 에서 끝 단계가 잘림(run 50877010367 · 50877241882)
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "owner@test.kr");
