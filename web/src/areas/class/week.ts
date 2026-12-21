@@ -33,8 +33,8 @@ export function weekMain(app: App, parts: string[]): TemplateResult {
   if (W.serr) return shell(html`<div class="card"><div class="empty">${W.serr}<br><button class="btn" style="margin-top:var(--sp-3)" @click=${() => loadStatus(app, S.termId)}>다시 불러오기</button></div></div>`);
   if (!st) return shell(html`<div class="loading">불러오는 중…</div>`);
   if (!st.weeks.length) {
-    return shell(html`<div class="card"><div class="empty">이 학기에 아직 주차가 없습니다. 진도에서 주차를 만들면 시간표 수업이 같은 이름의 주차에 붙습니다.
-      ${can(app, "class", "editor") ? html`<div style="margin-top:var(--sp-3)"><a class="btn" href=${href(app.ws, "class", String(S.termId), "math")}>진도로 가기</a></div>` : nothing}</div></div>`);
+    return shell(html`<div class="card"><div class="empty">이 학기에 아직 주차가 없습니다. 시간표에서 [주차 일괄 생성]을 하거나 회차에 주차 이름을 넣으면 같은 이름의 주차가 진도에도 생겨 여기에 나옵니다.
+      ${can(app, "class", "editor") ? html`<div style="margin-top:var(--sp-3)"><a class="btn" href=${href(app.ws, "class", String(S.termId), "detail")}>시간표로 가기</a></div>` : nothing}</div></div>`);
   }
   if (!st.cols.length) {
     return shell(html`<div class="card"><div class="empty">이 학기에 수업 칸(반 · 과목)이 없습니다. 시간표에서 수업을 먼저 넣습니다.
