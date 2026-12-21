@@ -115,7 +115,7 @@ export function promo(rows: Enr[], clsIds: number[], classId: number): { up: Enr
   const k = i === 0 || i === n - 1 ? Math.min(2, L.length) : Math.min(2, Math.floor(L.length / 2));
   return { up: i === 0 ? [] : L.slice(0, k), down: i === n - 1 ? [] : L.slice(L.length - k).reverse() };
 }
-const cand = (dir: "up" | "down", L: Enr[]) => L.map((r) => html`<div class="s" data-promo=${dir}>${dir === "up" ? "↑ 승급" : "↓ 유급"} ${nameOf(r)} 총점 ${r.scores.total}</div>`);
+const cand = (dir: "up" | "down", L: Enr[]) => L.map((r) => html`<div data-promo=${dir}>${dir === "up" ? "↑ 승급" : "↓ 유급"} ${nameOf(r)} 총점 ${r.scores.total}</div>`);
 
 /** 위 숫자 칸: 반마다 인원 · 반편성 시험 합 평균 · 승급·유급 후보 + 미배정(거르기 전 수강생 전체 — 반을 나누는 판) */
 function kpis(rows: Enr[]): TemplateResult {
@@ -123,7 +123,7 @@ function kpis(rows: Enr[]): TemplateResult {
   const avg = (L: Enr[]) => { const v = L.map((r) => r.scores.total).filter((x): x is number => x != null); return v.length ? (v.reduce((x, y) => x + y, 0) / v.length).toFixed(1) : "-"; };
   const un = rows.filter((r) => !cls.some((c) => c.id === r.class_id));
   return html`<div class="kpis" aria-label="반마다 인원">${cls.map((c) => { const L = rows.filter((r) => r.class_id === c.id); return html`<div class="kpi" title=${c.name} data-cls=${String(c.id)}>
-    <div class="k">${c.name}</div><div class="v">${L.length}<small>명</small></div><div class="s">합 평균 ${avg(L)}</div>${(({ up, down }) => [...cand("up", up), ...cand("down", down)])(promo(rows, ids, c.id))}</div>`; })}
+    <div class="k">${c.name}</div><div class="v">${L.length}<small>명</small></div><div class="s">합 평균 ${avg(L)}${(({ up, down }) => [...cand("up", up), ...cand("down", down)])(promo(rows, ids, c.id))}</div></div>`; })}
     <div class="kpi" title="미배정" data-cls="none"><div class="k">미배정</div><div class="v" style=${un.length ? "color:var(--warn)" : ""}>${un.length}<small>명</small></div><div class="s">합 평균 ${avg(un)}</div></div></div>`;
 }
 

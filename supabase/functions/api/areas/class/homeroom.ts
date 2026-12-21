@@ -24,12 +24,13 @@ async function examList(tx: Tx, ws: string) {
   return await tx`select id::int as id, school_year, round, title, date::text as date from assess.assessments
                   where workspace_id = ${ws} and kind = 'mock' and status = 'active' order by school_year desc, round desc, id desc limit 60`;
 }
-/** 처음 고를 두 시험: 가장 최근 학년도에서 11월에 본 시험이 둘 이상이면 그 마지막 둘(지금 사이트의 11월 1·2차), 아니면 그 학년도의 마지막 두 차수 */
+/** 처음 고를 두 시험: 가장 최근 학년도에서 11월에 본 시험이 둘 이상이면 그 마지막 둘(지금 사이트의 11월 1·2차), 아니면 그 학년도의 마지막 두 차수,
+ *  그 학년도에 시험이 하나뿐이면 목록의 가장 최근 둘(학년도를 넘어). 조건 줄에서 바꿀 수 있다 */
 function pickTwo(list: { id: number; school_year: number; round: number; date: string | null }[]): [number, number] | null {
   const y = list[0]?.school_year;
   const same = list.filter((e) => e.school_year === y);
   const nov = same.filter((e) => (e.date ?? "").slice(5, 7) === "11");
-  const two = (nov.length >= 2 ? nov : same).slice(0, 2);
+  const two = (nov.length >= 2 ? nov : same.length >= 2 ? same : list).slice(0, 2);
   return two.length === 2 ? [two[1].id, two[0].id] : null;
 }
 

@@ -43,7 +43,7 @@ export function orgMain(app: App): TemplateResult {
   const edit = (kind: OrgKind, r: OrgCenter | OrgSchool | OrgStaff) => html`<td><button class="btn sm" aria-label=${`${r.name} 고치기`} @click=${() => editOrg(app, kind, r)}>고치기</button></td>`;
   const card = (kind: OrgKind, heads: string[], rows: TemplateResult[], empty: string) => html`<div class="card" data-org=${kind}>
     <div class="ch"><h3>${KO[kind]}</h3><div class="sp"></div><button class="btn sm" @click=${() => editOrg(app, kind, null)}>+ 추가</button></div>
-    <div class="cb">${rows.length ? html`<div class="tbox"><table class="t" aria-label=${`${KO[kind]} 목록`}><thead><tr>${heads.map((h) => html`<th>${h}</th>`)}<th>사용</th><th>고치기</th></tr></thead>
+    <div class="cb">${rows.length ? html`<div class="tbox"><table class="t" aria-label=${`${KO[kind]} 목록`}><thead><tr>${heads.map((h) => html`<th ?data-wrap=${h === "비고"}>${h}</th>`)}<th>사용</th><th>고치기</th></tr></thead>
       <tbody>${rows}</tbody></table></div>` : html`<div class="note org-empty">${empty}</div>`}</div></div>`;
   return html`${head({ title: "센터·학교·강사", chips: html`<span class="chip">${ws} 것만 보입니다</span>` })}
   <div class="content org-grid">
@@ -52,7 +52,7 @@ export function orgMain(app: App): TemplateResult {
     ${card("school", ["학교", "학교급", "센터"], o.schools.map((s) => html`<tr><td>${s.name}</td><td>${LEVEL_KO[s.level] ?? s.level}</td><td>${cn(s.center_id)}</td><td>${use(s.active)}</td>${edit("school", s)}</tr>`),
       "등록된 학교가 없습니다. [+ 추가]를 눌러 학교를 등록하면 학생 정보와 내신에서 고를 수 있습니다.")}
     ${card("staff", ["강사", "직함", "센터", "영역(과목)", "지메일", "연락처", "비고"], o.staff.map((s) => html`<tr><td>${s.name}</td><td>${s.title || "-"}</td><td>${s.center_id ? cn(s.center_id) : "-"}</td><td>${s.subjects.join("·") || "-"}</td>
-      <td>${s.email || "-"}</td><td>${s.phone || "-"}</td><td data-wrap style="text-align:left;max-width:280px">${s.memo || "-"}</td><td>${use(s.active)}</td>${edit("staff", s)}</tr>`),
+      <td>${s.email || "-"}</td><td>${s.phone || "-"}</td><td data-wrap style="max-width:280px">${s.memo || "-"}</td><td>${use(s.active)}</td>${edit("staff", s)}</tr>`),
       "등록된 강사가 없습니다. [+ 추가]를 눌러 강사를 등록하세요.")}
   </div>`;
 }

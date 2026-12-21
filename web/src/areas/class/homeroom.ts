@@ -24,7 +24,7 @@ interface RotResp { rows: RotRow[]; changed: number; overwrite: number; a: HExam
 /** 탭 상태: key = 과정 · 고른 두 시험(바뀌면 다시 받음). pick = 고른 선생님(""= 전체 · "none" = 담임 없음) */
 const H = { key: "", loading: false, err: "", data: null as HList | null, ea: 0, eb: 0, pick: "" };
 const RULES = [
-  "① 맡을 선생님과 차례는 아래에서 고릅니다(처음 = 이 과정 시간표에 칸이 있는 선생님, 이름순). 끌거나 ▲▼ 로 차례를 바꿉니다.",
+  "① 맡을 선생님과 차례는 아래에서 고릅니다(처음 = 이 과정 시간표에 칸이 있는 선생님, 이름순). 끌거나 [위로]·[아래로]로 차례를 바꿉니다.",
   "② 고른 모의고사 두 시험(앞 = 1차 · 뒤 = 2차)의 환산 총점 합계가 높은 학생부터 차례를 매깁니다. 한 시험이라도 점수가 없는 학생은 맨 뒤에 이름순입니다.",
   "③ 합계가 같으면 2차 점수가 높은 학생이 먼저, 그래도 같으면 이름순입니다.",
   "④ 차례대로 선생님 1 → 2 → … → 마지막 → 다시 1 처럼 한 명씩 돌려 맡깁니다. 적용한 뒤에도 반편성 줄의 담임 칸에서 한 명씩 바꿀 수 있습니다.",
@@ -74,8 +74,8 @@ export function homeroomMain(app: App, tabs: Tab[]): TemplateResult {
   const teachers = d.staff.filter((t) => t.tt.length || cnt(t.id) > 0);
   if (H.pick && H.pick !== "none" && !teachers.some((t) => t.id === H.pick)) H.pick = "";
   const none = cnt(null);
-  const btn = (k: string, label: string, n: number) => html`<button type="button" class=${H.pick === k ? "on" : ""} aria-pressed=${H.pick === k ? "true" : "false"}
-    @click=${() => { H.pick = k; app.redraw(); }}>${label} <small class="num">${n}</small></button>`;
+  const btn = (k: string, label: string, n: number) => html`<button type="button" class=${H.pick === k ? "btn sm pri" : "btn sm"} aria-pressed=${H.pick === k ? "true" : "false"}
+    @click=${() => { H.pick = k; app.redraw(); }}>${label} ${n}명</button>`;
   const list = act.filter((r) => !H.pick || (H.pick === "none" ? !r.homeroom_staff_id : r.homeroom_staff_id === H.pick))
     .sort((x, y) => { const a = sc.get(x.student_id), b = sc.get(y.student_id);
       return a && b ? a.rk - b.rk || b.b - a.b || x.name.localeCompare(y.name, "ko") : a ? -1 : b ? 1 : x.name.localeCompare(y.name, "ko"); });
@@ -86,11 +86,11 @@ export function homeroomMain(app: App, tabs: Tab[]): TemplateResult {
   const staffN = (id: string | null) => d.staff.find((x) => x.id === id)?.name ?? "";
   return html`${hd}
   <div class="content">
-    <div class="seg" role="group" aria-label="선생님 고르기" style="flex-wrap:wrap;margin-bottom:var(--sp-3)">${btn("", "전체", act.length)}
+    <div role="group" aria-label="선생님 고르기" style="display:flex;flex-wrap:wrap;gap:var(--sp-1);margin-bottom:var(--sp-3)">${btn("", "전체", act.length)}
       ${teachers.map((x) => btn(x.id, `${x.name}T`, cnt(x.id)))}${none ? btn("none", "담임 없음", none) : nothing}</div>
     <div class="card"><div class="ch"><h3 data-hr-title>${title}</h3></div><div class="cb">
       ${list.length ? html`<div class="tbox"><table class="t" aria-label="담임 학생 목록"><thead><tr><th class="c">합계 석차</th><th>학생</th><th class="c">반</th><th class="c">센터</th>
-        <th class="c">1차${pair ? ` (${pair.a.round}차)` : ""}</th><th class="c">2차${pair ? ` (${pair.b.round}차)` : ""}</th><th class="c">합계${pair ? ` /${f1(pair.max).replace(/\.0$/, "")}` : ""}</th>${H.pick === "" ? html`<th class="c">담임</th>` : nothing}</tr></thead>
+        <th class="c">1차</th><th class="c">2차</th><th class="c">합계${pair ? ` /${f1(pair.max).replace(/\.0$/, "")}` : ""}</th>${H.pick === "" ? html`<th class="c">담임</th>` : nothing}</tr></thead>
         <tbody>${list.map((r) => { const s = sc.get(r.student_id); return html`<tr><td class="c num">${s ? s.rk : "-"}</td><td>${nameOf(r)}</td><td class="c">${className(r.class_id) || "미배정"}</td>
           <td class="c">${cn(r.center_id) || "-"}</td><td class="c num">${f1(s?.a)}</td><td class="c num">${f1(s?.b)}</td><td class="c num">${f1(s?.sum)}</td>${H.pick === "" ? html`<td class="c">${staffN(r.homeroom_staff_id) || "-"}</td>` : nothing}</tr>`; })}</tbody></table></div>`
         : html`<div class="empty">이 선생님이 맡은 학생이 없습니다.</div>`}
@@ -100,7 +100,7 @@ export function homeroomMain(app: App, tabs: Tab[]): TemplateResult {
   </div>`;
 }
 
-/** [담임 돌려 맡기] 창: 선생님 고르기(체크) · 차례(끌기 · ▲▼) · 규칙 넷 · [미리보기] → [적용](이미 담임이 있는 학생이 바뀌면 확인 창) */
+/** [담임 돌려 맡기] 창: 선생님 고르기(체크) · 차례(끌기 · [위로]·[아래로]) · 규칙 넷 · [미리보기] → [적용](이미 담임이 있는 학생이 바뀌면 확인 창) */
 function rotateDialog(app: App, d: HList, pair: HPair): void {
   const order = [...d.staff].sort((a, b) => a.name.localeCompare(b.name, "ko")).filter((t) => t.active || t.tt.length).map((t) => t.id);
   const on = new Set(order.filter((id) => d.staff.find((t) => t.id === id)!.tt.length));
@@ -140,8 +140,8 @@ function rotateDialog(app: App, d: HList, pair: HPair): void {
         <label style="display:flex;gap:var(--sp-1);align-items:center;flex:1;min-width:0"><input type="checkbox" .checked=${live(on.has(id))} aria-label=${`${t.name} 맡기`}
           @change=${(e: Event) => { if ((e.target as HTMLInputElement).checked) on.add(id); else on.delete(id); touch(redraw); }}>
           <span>${t.name}${t.title ? ` (${t.title})` : ""}</span><small class="note">${t.tt.join(", ")}</small></label>
-        <button type="button" class="btn sm" aria-label=${`${t.name} 위로`} ?disabled=${i === 0} @click=${() => move(i, i - 1, redraw)}>▲</button>
-        <button type="button" class="btn sm" aria-label=${`${t.name} 아래로`} ?disabled=${i === order.length - 1} @click=${() => move(i, i + 1, redraw)}>▼</button></li>`; })}</ol>
+        <button type="button" class="btn sm" aria-label=${`${t.name} 위로`} ?disabled=${i === 0} @click=${() => move(i, i - 1, redraw)}>위로</button>
+        <button type="button" class="btn sm" aria-label=${`${t.name} 아래로`} ?disabled=${i === order.length - 1} @click=${() => move(i, i + 1, redraw)}>아래로</button></li>`; })}</ol>
     ${st.prev ? html`<div style="margin-top:var(--sp-3)"><div class="note" data-preview-sum>미리보기: ${per.map(([n, k]) => `${n} ${k}명`).join(" · ")} — 바뀌는 학생 ${st.prev.changed}명(이미 담임이 있던 학생 ${st.prev.overwrite}명)</div>
       <div class="tbox" style="max-height:280px;overflow:auto"><table class="t" aria-label="돌려 맡기 미리보기"><thead><tr><th class="c">차례</th><th>학생</th><th class="c">반</th><th class="c">합계</th><th class="c">지금 담임</th><th class="c">새 담임</th></tr></thead>
       <tbody>${st.prev.rows.map((r) => { const s = stu.get(r.student_id); return html`<tr><td class="c num">${r.order}</td><td>${s ? nameOf(s) : "-"}</td><td class="c">${className(s?.class_id ?? null) || "-"}</td>
