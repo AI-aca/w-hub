@@ -101,7 +101,7 @@ export const FIELD_KO: Partial<Record<Target, Record<string, string>>> = {
   slot_cell: CELL_F, session_cell: CELL_F,
   session: { on_date: "날짜", start_t: "시작", end_t: "끝", kind: "구분", week_label: "주차 이름", note: "메모", important: "중요", mock: `${EV} 회차`, "": "회차" },
   week: { label: "주차 이름", "": "주차" }, curr: { content: "진도", important: "중요" },
-  roster: { class_id: "반", status: "수강 상태", alg: "반편성 대수", geo: "반편성 기하", com: "반편성 조합", note: "메모", "": "수강" },
+  roster: { class_id: "반", status: "수강 상태", alg: "반편성 대수", geo: "반편성 기하", com: "반편성 조합", note: "메모", prev_class: "지난 반", homeroom_staff_id: "담임", "": "수강" },
   course: { name: "이름", sort: "순서", active: "목록에 보이기" }, term: { name: "이름", starts_on: "시작일", ends_on: "끝일", sort: "순서", "": "학기" },
   subject: { name: "이름", category: "구분", emoji: "이모지", sort: "순서", active: "목록에 보이기", "": "과목" },
   class: { name: "이름", short: "약어", sort: "순서", active: "목록에 보이기", homeroom_staff_id: "담임", cap: "정원", rank_grp: "석차 묶음", "": "반" },
@@ -163,15 +163,15 @@ export async function refName(tx: Tx, table: "classes" | "subjects" | "staff", i
 }
 
 /** 반편성 칸 바뀐 내역: 반(그때 이름 {id, name})·수강 상태·반편성 점수 셋·메모 중 바뀐 칸마다 한 줄(rosterSave 옛 길·칸 길·되돌리기 공용) */
-export const ROSTER_LOG_FIELDS = ["class_id", "status", "alg", "geo", "com", "note"];
+export const ROSTER_LOG_FIELDS = ["class_id", "status", "alg", "geo", "com", "note", "prev_class", "homeroom_staff_id"];
 export async function rosterLog(tx: Tx, ws: string, email: string, courseId: number, studentId: string, kind: "edit" | "undo",
   before: Record<string, unknown>, after: Record<string, unknown>): Promise<number[]> {
   const list: Change[] = [];
   for (const f of ROSTER_LOG_FIELDS) {
     if (same(before[f], after[f])) continue;
-    const cls = f === "class_id";
+    const ref = f === "class_id" ? "classes" : f === "homeroom_staff_id" ? "staff" : null; // 반·담임은 그때 이름 {id, name}
     list.push({ course_id: courseId, target: "roster", kind, field: f, student_id: studentId,
-      before: cls ? await refName(tx, "classes", before[f]) : before[f] ?? null, after: cls ? await refName(tx, "classes", after[f]) : after[f] ?? null });
+      before: ref ? await refName(tx, ref, before[f]) : before[f] ?? null, after: ref ? await refName(tx, ref, after[f]) : after[f] ?? null });
   }
   return await logChanges(tx, ws, email, list);
 }
