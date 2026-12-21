@@ -128,6 +128,14 @@ export async function paste(app: App, rows: Taker[], cols: [Subj, number][], r0:
   }));
   if (!cells.length) return;
   if (cells.length > MAX_PASTE) { toast(`한 번에 붙여넣을 수 있는 칸은 ${MAX_PASTE}칸까지입니다(이번 ${cells.length}칸). 아무것도 넣지 않았습니다. 나눠서 붙여넣어 주세요.`, "bad"); return; }
+  // 이미 값이 든 칸을 다른 값으로 바꾸게 되면 저장 전에 묻는다(표는 이름 차례라 엑셀 차례와 다르면 다른 학생 점수를 덮는다 — 모의고사 걷기 12-22, 총괄 결정 1).
+  //   빈 칸만 채우는 붙여넣기는 지금처럼 바로 저장
+  const over = cells.filter((c) => c.from != null && (c.value === "" ? null : Number(c.value)) !== c.from);
+  if (over.length) {
+    const who = [...new Set(over.map((c) => { const t = s.takers.find((x) => x.id === c.attempt_id); return t ? labelOf(t) : ""; }).filter(Boolean))];
+    const list = who.slice(0, 5).join(", ") + (who.length > 5 ? ` 외 ${who.length - 5}명` : "");
+    if (!(await ask("이미 값이 있는 칸을 바꿉니다", `이미 값이 있는 ${over.length}칸이 바뀝니다 — ${list}. 계속할까요?`, "계속", "취소"))) return;
+  }
   UI.pend++; app.redraw();
   try {
     const r = await saving(app, () => api<Sheet & { changed: number }>("mockPaste", { id: M.id, cells }));

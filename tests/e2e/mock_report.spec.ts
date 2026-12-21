@@ -42,6 +42,8 @@ const labelOf = (t: J) => t.name + (t.name_no > 0 ? String(t.name_no) : "");
 const origExam = (g: J) => ({ year: g.exam.school_year, round: g.exam.round,
   config: { title: g.exam.title, math: { areas: g.exam.areas.math, items: g.items.math }, sci: { areas: g.exam.areas.sci, items: g.items.sci }, conv: g.exam.conv, cutoffs: g.cutoffs.map((c: J) => ({ name: c.name, math: c.math, sci: c.sci })) },
   students: g.takers.map((t: J) => ({ name: labelOf(t), center: t.center, grade: t.grade, m: t.m, s: t.s })) });
+/** 성적표 대조용: 일부러 다름(총괄 결정 12-22 판단 5) — W-HUB 성적표는 값이 하나도 없는 커트라인 줄을 싣지 않으므로 원본에도 그 줄을 뺀 시험을 준다(값 있는 줄은 그대로 대조) */
+const forReport = (ex: J) => ({ ...ex, config: { ...ex.config, cutoffs: ex.config.cutoffs.filter((c: J) => c.math != null || c.sci != null) } });
 /** 화면 HTML → 비교 조각(성적표 쪽 맞춤 class g1·g2·f1~f3 은 화면 크기에 따라 붙으므로 뺀다) */
 const domTokens = (h: string) => orgFree(tokens(h).map((t) => (t.startsWith("<div.mrp") ? t.replace(/\.(g1|g2|f1|f2|f3|fz)\b/g, "") : t)));
 /** 성적표 목록에서 학생 이름을 눌러 보기 창을 연다(창 안 성적표 2쪽까지) */
@@ -118,7 +120,7 @@ test("성적표: 2쪽 글자·표가 원본과 같음(기본 평균·직접 고�
   await page.goto(`/#/weiz/mock/${S.e1}/report`);
   await expect(page.locator(".mk-rp-list tbody tr")).toHaveCount(24);
   const g = await call(request, S.owner, "mockGet", { id: S.e1 });
-  const ex = origExam(g), k = O.calc(ex);
+  const ex = forReport(origExam(g)), k = O.calc(ex);
   O.S.avgMode = "default"; O.S.avgSel = [];
   for (const n of [NAMES[0], NAMES[13], NAMES[23]]) {
     const i = g.takers.findIndex((t: J) => labelOf(t) === n);
@@ -244,7 +246,7 @@ test("검수 L-4: 문항이 아주 많아(과목당 80) 2쪽이 넘쳐도 잘리
   const fit = await page.locator("dialog.pv .mrp").nth(1).evaluate((e) => [e.scrollHeight, e.clientHeight]);
   expect(fit[0], `2쪽 내용 높이 ${fit[0]} ≤ 쪽 높이 ${fit[1]}`).toBeLessThanOrEqual(fit[1] + 1);
   const g2 = await call(request, S.owner, "mockGet", { id });
-  const ex = origExam(g2), i = g2.takers.findIndex((t: J) => labelOf(t) === NAMES[0]);
+  const ex = forReport(origExam(g2)), i = g2.takers.findIndex((t: J) => labelOf(t) === NAMES[0]);
   O.S.avgMode = "default"; O.S.avgSel = [];
   expect(domTokens(await page.locator("dialog.pv .mrp-wrap").innerHTML()), "문항 많은 성적표도 글자·표는 원본과 같음").toEqual(orgFree(tokens(O.reportHtml(ex, O.calc(ex), i), true)));
   if (shots) await page.locator("dialog.pv .mrp").nth(1).screenshot({ path: `${shots}/54c_모의_성적표_2쪽_문항80.png` });
