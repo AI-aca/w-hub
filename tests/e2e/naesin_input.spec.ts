@@ -323,7 +323,8 @@ test("좁은 화면(900): 표 상자가 넘쳐 오른쪽 끝이 흐려도(가로
 test("새 줄 학교를 고등학교로: 커서가 옮겨 간 줄(고등학교 표)의 학년 칸으로 따라가 그 학교로 저장 · 명부 학교가 다르면 줄 아래 알림(저장은 됨)", async ({ page }) => {
   await prepare(page);
   await open(page, "ni-ed1@test.kr", "입력선생1");
-  await page.locator(".main").getByRole("button", { name: "2학기 기말", exact: true }).click();
+  // 앞 시험들이 쓰지 않은 시험(지금 고른 것이 아니고 기록이 없는 것) — 기본 시험은 달마다 달라 12월에는 앞 시험들과 같은 2학기 기말이 된다(CI 실패 50863739271)
+  await page.locator(".main").getByRole("group", { name: "시험" }).locator("button[aria-pressed=false][title='']").first().click();
   await expect(page.locator(".main")).toContainText("이 시험에 입력된 성적이 없습니다");
   // 중학교 줄 하나
   await page.getByLabel("새 줄 학교").first().selectOption({ label: "소라중" });
