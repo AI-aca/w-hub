@@ -22,6 +22,7 @@ import { sameVer } from "../../lib/scope.ts";
 import { fail, str } from "../../lib/util.ts";
 import type { AreaAccess } from "../../lib/perm.ts";
 import { admStudent, AREA, centerIds, isForeign, trackOfWs } from "../../lib/admission_scope.ts";
+import { liveStudents } from "../../lib/student_live.ts";
 import { autoRound, computeWarnings, type MockDay, type MockSlot, slotTimes, toMin } from "../../lib/admission_foreign.ts";
 
 type Kind = "" | "gifted";
@@ -223,6 +224,7 @@ export default [
       }
       // 그 작업공간의 입시 등록 학생인지(맡은 센터 안) — 다른 작업공간 학생 번호는 여기서 404(N-3 ②)
       const s = await admStudent(tx, ws, access!, want);
+      await liveStudents(tx, ws, [s.id]); // 보관한 학생은 칸에 넣지 않음(PR 305 — 같은 학생 확인에서 보관)
       const [reg] = await tx`select t.id,
           exists (select 1 from admission.targets x join people.student_tracks tt on tt.id = x.track_id where tt.student_id = t.student_id and tt.track = ${track}) as sci,
           exists (select 1 from admission.profiles p join people.student_tracks tt on tt.id = p.track_id where tt.student_id = t.student_id and tt.track = ${track} and p.gifted_school <> '') as gifted

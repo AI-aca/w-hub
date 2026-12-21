@@ -5,6 +5,7 @@ import { classNameOf, enrollHistory, enrollLog, STATUS_KO } from "../../lib/clas
 import { defineAction } from "../../lib/registry.ts";
 import { courseOf, refsOf, sameVer } from "../../lib/scope.ts";
 import { fail, numVal, str, uuidIn } from "../../lib/util.ts";
+import { liveStudents } from "../../lib/student_live.ts";
 import { NOT_READY_0044, ready0044, staffOf } from "../../lib/class_homeroom.ts";
 import homeroom from "./homeroom.ts"; // 담임 탭 액션(항목 175) — handler.ts 를 바꾸지 않고 이 목록에 붙인다
 import { type Change, logChanges, mustOwn, rosterLog, same, teacherScope } from "../../lib/class_change.ts";
@@ -175,8 +176,7 @@ export default [
       const cid = await courseOf(tx, ws, body.course_id);
       const ids = (Array.isArray(body.student_ids) ? body.student_ids : []).slice(0, 200).map((x) => uuidIn(x, "학생"));
       if (!ids.length) fail("학생을 고르세요.");
-      const ok = await tx`select id from people.students where id = any(${ids}) and workspace_id = ${ws}`;
-      if (ok.length !== ids.length) fail("이 작업공간의 학생이 아닌 것이 있습니다.");
+      await liveStudents(tx, ws, ids); // 이 작업공간 학생 + 보관한 학생은 막음(줄 잠금 — 보관과 차례를 정함)
       const added = await tx`insert into class.enrollments (course_id, student_id, updated_by)
                select ${cid}, unnest(${ids}::uuid[]), ${me.email} on conflict do nothing returning student_id::text as sid`;
       // 바뀐 내역: 실제로 들어간 학생마다 한 줄(이미 있던 학생은 남기지 않음). 과정 이름은 그때 이름
