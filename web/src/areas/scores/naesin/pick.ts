@@ -9,10 +9,16 @@ import { accessOf, can } from "../../../shell/app";
 import { examId, N } from "./state";
 
 export interface Cand { id: string; name: string; name_no: number; center: string; center_id: number | null; school_name: string; entry_year: number | null; in_exam: string }
-export interface Picked { id: string; label: string; entry_year: number | null }
-const PK = { target: "", q: "", rows: [] as Cand[], idx: 0, seq: 0, x: 0, y: 0 };
-/** 목록 자리: 표가 스크롤되는 상자(overflow) 밖으로 나와도 보이게 화면 기준(fixed)으로 칸 바로 아래 */
-const at = (el: HTMLElement) => { const b = el.getBoundingClientRect(); PK.x = Math.round(b.left); PK.y = Math.round(b.bottom + 2); };
+/** 고른 학생. school_name 은 명부의 학교(새로 만든 학생은 없음 — 줄의 학교로 만든다) */
+export interface Picked { id: string; label: string; entry_year: number | null; school_name?: string }
+const PK = { target: "", q: "", rows: [] as Cand[], idx: 0, seq: 0, x: 0, y: 0, up: false, h: 300 };
+/** 목록 자리: 표가 스크롤되는 상자(overflow) 밖으로 나와도 보이게 화면 기준(fixed)으로 칸 바로 아래.
+ *  아래 자리가 모자라고 위가 더 넓으면 칸 바로 위로 열고, 높이는 그쪽 남은 자리까지만 — 목록 전체가 화면 안에(항목 117 총괄 msg_99c5b47c37f8) */
+const at = (el: HTMLElement) => {
+  const b = el.getBoundingClientRect(), below = innerHeight - b.bottom - 10, above = b.top - 10;
+  PK.x = Math.round(b.left); PK.up = below < 300 && above > below;
+  PK.y = Math.round(PK.up ? innerHeight - b.top + 2 : b.bottom + 2); PK.h = Math.max(120, Math.min(300, Math.floor(PK.up ? above : below)));
+};
 const lab = (c: { name: string; name_no: number }) => `${c.name}${c.name_no || ""}`;
 const unit = () => (examId() ? { id: examId() } : { center_id: N.center, school_year: N.year });
 
@@ -30,7 +36,7 @@ async function search(app: App, school: number): Promise<void> {
 /** 이름 칸 하나. k = 칸 이름(줄마다 다름), now = 지금 이름 글자, school = 그 줄의 학교(같은 학교 먼저), onPick = 고른 학생 */
 export function nameCell(app: App, o: { k: string; now: string; school: number; grade: string; disabled: boolean; label: string; r?: number; c?: number; onKey?: (e: KeyboardEvent) => void; onPick: (p: Picked) => void }): TemplateResult {
   const open = PK.target === o.k;
-  const pick = (c: Cand) => { PK.target = ""; o.onPick({ id: c.id, label: lab(c), entry_year: c.entry_year }); };
+  const pick = (c: Cand) => { PK.target = ""; o.onPick({ id: c.id, label: lab(c), entry_year: c.entry_year, school_name: c.school_name }); };
   // 새 학생 만들기(naesinStudentAdd): 학생 명부 입력 권한이 이 시험 센터까지 닿을 때만(서버 inCenters, 3차 점검 A-2)
   const stIds = accessOf(app, "students")?.center_ids;
   const stCan = can(app, "students", "editor") && (!stIds || stIds.includes(N.center));
@@ -46,7 +52,7 @@ export function nameCell(app: App, o: { k: string; now: string; school: number; 
       @focus=${(e: Event) => { at(e.target as HTMLElement); PK.target = o.k; PK.q = o.now; PK.rows = []; (e.target as HTMLInputElement).select(); app.redraw(); if (o.now) void search(app, o.school); }}
       @input=${(e: Event) => { at(e.target as HTMLElement); PK.target = o.k; PK.q = (e.target as HTMLInputElement).value.replace(/\s+/g, ""); void search(app, o.school); }}
       @blur=${() => { if (PK.target === o.k) { PK.target = ""; app.redraw(); } }} @keydown=${key}>
-    ${open && PK.q.trim() ? html`<div role="listbox" aria-label="명부 학생" style=${`position:fixed;left:${PK.x}px;top:${PK.y}px;z-index:50;min-width:280px;max-height:300px;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 18px color-mix(in srgb,var(--ink) 15%,transparent);padding:4px 0;text-align:left;white-space:normal`}>
+    ${open && PK.q.trim() ? html`<div role="listbox" aria-label="명부 학생" style=${`position:fixed;left:${PK.x}px;${PK.up ? "bottom" : "top"}:${PK.y}px;z-index:50;min-width:280px;max-height:${PK.h}px;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 18px color-mix(in srgb,var(--ink) 15%,transparent);padding:4px 0;text-align:left;white-space:normal`}>
       ${PK.rows.map((c, i) => html`<div role="option" aria-selected=${i === PK.idx} style=${`padding:6px 10px;cursor:pointer;font-size:var(--fs-s);${i === PK.idx ? "background:var(--brand-soft)" : ""}`}
           @mousedown=${(e: Event) => { e.preventDefault(); pick(c); }}>
         <b>${lab(c)}</b> <span class="note">· ${c.center || "센터 없음"}${c.school_name ? ` · ${c.school_name}` : ""}${c.in_exam ? ` · 이 시험에 있음(${c.in_exam})` : ""}</span></div>`)}

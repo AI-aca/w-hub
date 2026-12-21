@@ -454,4 +454,29 @@ Deno.test({ name: "제목을 비우면 작업공간 이름(서버 DB) + 전국 �
   // 다른 시험 파일(mock_import_test)이 2031 학년도 빈 목록을 보므로 만든 시험을 지운다(옆 시험들과 같은 방식)
   ok200(await W(T.adm, "mockDelete", { id, ver: (await W(T.adm, "mockGet", { id })).json.exam.ver }));
 } });
+Deno.test({ name: "응시자 넣기 학년 채우기(모의고사 걷기 12-22 · 총괄 결정 2): 같은 학년도 앞 차수 학년 → 화면이 보낸 학년(맞는 값만) → 빈칸, 기록에 학년", ...opts, fn: async () => {
+  const [{ cid }] = await sql`select center_id as cid from people.students where id = ${S.가}`; // 첫 시험 학생(가)과 같은 센터
+  const st: string[] = [];
+  for (const n of ["가상학년채움갑", "가상학년채움을", "가상학년채움병", "가상학년채움정"]) st.push(ok200(await W(T.owner, "studentSave", { name: n, center_id: cid })).id);
+  const mk = async (round: number) => ok200(await W(T.owner, "mockCreate", { school_year: 2041, round, title: `가상 학년 ${round}차` })).id;
+  const e1 = await mk(1), e3 = await mk(3);
+  // 1차: 갑만, 화면 학년 없음 → 빈칸 → 손으로 중2 / 을은 1차에 학년 없이(빈칸 학년은 앞 차수 값으로 치지 않음)
+  let sh = ok200(await W(T.ed, "mockTakerAdd", { id: e1, student_ids: [st[0], st[1]] }));
+  eq(sh.takers.map((t: J) => t.grade), ["", ""]);
+  const g1 = sh.takers.find((t: J) => t.student_id === st[0]);
+  ok200(await W(T.ed, "mockTakerSave", { id: e1, attempt_id: g1.id, ver: g1.ver, grade: "중2" }));
+  // 3차(2차 없음 — 가장 가까운 앞 차수): 갑 = 1차 중2(화면이 보낸 중1 보다 먼저) · 을 = 화면 중1 · 병 = 화면 고1(모의고사 학년 아님) → 빈칸 · 정 = 보낸 값 없음 → 빈칸
+  sh = ok200(await W(T.ed, "mockTakerAdd", { id: e3, student_ids: st, grades: { [st[0]]: "중1", [st[1]]: "중1", [st[2]]: "고1" } }));
+  eq(st.map((id) => sh.takers.find((t: J) => t.student_id === id).grade), ["중2", "중1", "", ""]);
+  const lg = ok200(await W(T.ed, "mockLog", { id: e3, v: 2, kind: "taker" })).rows.filter((r: J) => r.field_ko === "응시 줄").map((r: J) => String(r.after));
+  ok(lg.some((x: string) => x.includes("학년 중2")) && lg.some((x: string) => x.includes("학년 중1")), `기록에 학년: ${lg.join(" | ")}`);
+  // 다른 학년도의 앞 차수는 보지 않음
+  const f1 = ok200(await W(T.owner, "mockCreate", { school_year: 2042, round: 2, title: "가상 학년 다른 해" })).id;
+  eq(ok200(await W(T.ed, "mockTakerAdd", { id: f1, student_ids: [st[0]] })).takers[0].grade, "");
+  // 화면용 후보 목록에 명부 입학 연도
+  ok("entry_year" in ok200(await W(T.ed, "mockStudents", { id: f1, q: "가상학년채움" })).rows[0]);
+  // 다른 시험 파일이 학년도 목록을 보므로 만든 시험을 지운다
+  for (const id of [e1, e3, f1]) ok200(await W(T.adm, "mockDelete", { id, ver: (await W(T.adm, "mockGet", { id })).json.exam.ver }));
+} });
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });
