@@ -57,7 +57,9 @@ for (const seed of SEEDS) {
     const r = rng(seed);
     for (let n = 0; n < CASES; n++) {
       const ex = makeExam(r, peopleOf(r, 5 + Math.floor(r() * 50)), 1 + (n % 9));
-      const k = W.calc(structuredClone(ex) as W.MockExam), ko = O.calc(structuredClone(ex));
+      // 일부러 다름(총괄 결정 12-22 판단 5): W-HUB 성적표는 값이 하나도 없는 커트라인 줄을 싣지 않는다 → 원본에는 그 줄을 뺀 시험을 준다(값 있는 줄은 그대로 대조)
+      const exO = { ...ex, config: { ...ex.config, cutoffs: ex.config.cutoffs.filter((c) => c.math != null || c.sci != null) } };
+      const k = W.calc(structuredClone(ex) as W.MockExam), ko = O.calc(structuredClone(exO));
       if (!k.N) continue;
       for (const i of [0, k.N - 1, Math.floor(r() * k.N)]) {
         const modes: [string, string[]][] = [["default", []], ["pick", ["all", ...W.GRADES].filter(() => r() < 0.5)]];
@@ -65,7 +67,7 @@ for (const seed of SEEDS) {
           O.S.avgMode = mode === "default" ? "default" : "custom"; O.S.avgSel = sel; O.S.stu = i;
           const AVS = W.avgList(ex as W.MockExam, k, i, mode as "default" | "pick", sel);
           const who = { year: ex.year, round: ex.round, title: ex.config.title, name: k.rows[i].name, center: k.rows[i].center, logo: "LOGO", org: "가상 작업공간" };
-          const want = orgFree(tokens(O.reportHtml(ex, ko, i), true)), got = orgFree(tokens(ser(reportPages(ex as W.MockExam, k, i, AVS, who))));
+          const want = orgFree(tokens(O.reportHtml(exO, ko, i), true)), got = orgFree(tokens(ser(reportPages(ex as W.MockExam, k, i, AVS, who))));
           expect(got, `씨앗 ${seed} ${n} 학생 ${i} ${mode} 성적표`).toEqual(want);
           O.drawChart({ querySelector: () => ({ parentElement: { clientHeight: 0 } }) }, ko, i, ex);
           const cd = chartData(k, i, AVS);
