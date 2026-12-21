@@ -198,7 +198,7 @@ export function scoreScreen(name, p, judge = {}, kind = "") {
   let F = 15;
   for (const t of p.tables) {
     const desk = p.w >= 768;
-    if (desk && t.blankRight > RULE.BLANK_RIGHT && t.kind === "t") { F -= 5; add("F", `표 오른쪽 빈 폭 ${t.blankRight}%(상한 ${RULE.BLANK_RIGHT}%)`, [t.sel]); }
+    if (desk && t.blankRight > RULE.BLANK_RIGHT && t.kind === "t") { F -= 5; add("F", `표 빈 폭이 오른쪽에 몰림 ${t.blankRight}%(오른쪽 빈 폭 − 왼쪽 빈 폭, 상한 ${RULE.BLANK_RIGHT}% — 총괄 msg_c5db2d230566 1)`, [t.sel]); }
     const mx = Math.max(...t.gaps), mn = Math.min(...t.gaps);
     if (t.kind === "t" && t.gaps.length && mx > RULE.TABLE_GAP_MAX) { F -= 5; add("F", `칸이 적은 표 — 고르게 나눈 칸 사이 글자 간격 최대 ${mx}px(상한 ${RULE.TABLE_GAP_MAX})`, [t.sel]); }
     if (t.kind === "t" && t.gaps.length && mn < RULE.GAP_MIN) { F -= 3; add("F", `칸 사이 글자 간격 최소 ${mn}px(하한 ${RULE.GAP_MIN})`, [t.sel]); }
