@@ -193,10 +193,10 @@ table.t :is(th,td).act{text-align:center}
 .card>.tbox:first-child>table.t thead th:first-child{border-top-left-radius:var(--r-l)}
 /* 입력 표(table.g): 머리는 목록 표와 같은 흰 바탕 · 흐린 굵은 글자, 칸 사이 세로선은 옅게 */
 table.g thead th,table.g thead .fx,table.g thead tr.av th{background:var(--panel);color:var(--mute);font-weight:600}
-/* 입력 표 맞춤(D — 머리와 칸 같게, 기본 가운데): 칸 안 입력 글자도 가운데. 긴 글 칸(비고 — th·td 에 .l)만 머리·내용 모두 왼쪽 */
+/* 입력 표 맞춤(D — 머리와 칸 같게, 기본 가운데): 칸 안 입력 글자도 가운데. 긴 글 칸(비고 · 문항 내용 — th·td 에 .l)만 머리·내용 모두 왼쪽(입력 글자는 text-align-last 까지 왼쪽 — 위 줄의 가운데를 이겨야 함, 총괄 msg_4d54a2e12db3 (30)) */
 table.g td.inp :is(input,select){text-align:center;text-align-last:center}
 table.g th.l{text-align:left;padding-left:var(--sp-3)}
-table.g td.l input{text-align:left;padding-left:var(--sp-3)}
+table.g td.l input{text-align:left;text-align-last:left;padding-left:var(--sp-3)}
 table.g td.who1{white-space:nowrap;text-align:center}
 /* 목록 + 요약(.lst): 그 목록의 상태 수(빠른 거름 알약)는 모든 폭에서 표 위 한 줄 */
 .lst{display:flex;flex-direction:column;gap:var(--sp-3)}

@@ -108,11 +108,11 @@ export function uiProbe(): ProbeOut {
       const a = ctl.tagName === "SELECT" ? s.textAlignLast !== "auto" ? s.textAlignLast : s.textAlign : s.textAlign;
       return a === "start" ? "left" : a === "end" ? "right" : a === "-webkit-center" ? "center" : a;
     }
-    // 맞춤은 칸에 그려진 내용 묶음으로 잰다: 글자 + 그림(막대 · svg · img — 글자 없는 aria-hidden 요소). 글자만 재면 '막대 + 숫자' 칸이 가운데여도 숫자만 오른쪽으로 잡힘(온라인 진단 통계, 총괄 msg_772c136f18ba (3))
-    const t0 = textRect(c), g = [...c.querySelectorAll("svg, img, canvas, [aria-hidden=true]")].filter((e) => vis(e) && !e.parentElement?.closest("svg, [aria-hidden=true]")).map((e) => e.getBoundingClientRect()).filter((q) => q.width), b = g.length ? { left: Math.min(t0.width ? t0.left : Infinity, ...g.map((q) => q.left)), right: Math.max(t0.width ? t0.right : -Infinity, ...g.map((q) => q.right)), width: 1 } : t0, r = c.getBoundingClientRect(), s = cs(c);
+    // 맞춤은 칸에 그려진 내용 묶음으로 잰다: 글자 + 그림(막대 · svg · img — 글자 없는 aria-hidden 요소) + 켜고 끄기 칸(checkbox · radio — 내신 설정 "사용") + 줄 묶음(flex) 안에서 최소 폭을 잡은 자리(내신 통계 "비율"의 % 자리 — 막대와 끝을 맞추려 비워 둔 폭도 묶음, 총괄 msg_4d54a2e12db3 (30)). 글자만 재면 '막대 + 숫자' 칸이 가운데여도 숫자만 오른쪽으로 잡힘(온라인 진단 통계, 총괄 msg_772c136f18ba (3))
+    const t0 = textRect(c), g = [...c.querySelectorAll("svg, img, canvas, [aria-hidden=true], input[type=checkbox], input[type=radio]"), ...[...c.querySelectorAll("*")].filter((e) => e.parentElement !== c && /flex/.test(cs(e.parentElement as Element).display) && px(cs(e).minWidth) > 0)].filter((e) => vis(e) && !e.parentElement?.closest("svg, [aria-hidden=true]")).map((e) => e.getBoundingClientRect()).filter((q) => q.width), b = g.length ? { left: Math.min(t0.width ? t0.left : Infinity, ...g.map((q) => q.left)), right: Math.max(t0.width ? t0.right : -Infinity, ...g.map((q) => q.right)), width: 1 } : t0, r = c.getBoundingClientRect(), s = cs(c);
     if (!b.width) return "";
     const l = b.left - (r.left + px(s.paddingLeft)), rt = r.right - px(s.paddingRight) - b.right;
-    if (Math.abs(l - rt) <= 6) return "center";
+    if (Math.abs(l - rt) <= 6) return l + rt <= 12 && /^(start|left|end|right)$/.test(s.textAlign) ? (/^(start|left)$/.test(s.textAlign) ? "left" : "right") : "center"; // 내용이 칸을 꽉 채우면(두 줄로 꺾인 긴 머리 등) 어느 쪽인지 자리로 알 수 없어 칸의 맞춤 값을 씀(내신 설정 390 단원 설명 머리 — 총괄 msg_4d54a2e12db3 (30))
     return l < rt ? "left" : "right";
   };
   // 칸 속 요소 종류(글 · 알약 · 링크 · 단추 · 입력칸) — 한 칸 안에서 줄마다 같은 꼴인가(기준 1)
@@ -180,7 +180,7 @@ export function uiProbe(): ProbeOut {
         const a = alignOf(c);
         if (a) al[a] = (al[a] ?? 0) + 1;
         const b = textRect(c);
-        if (b.width) { l = Math.min(l, b.left); r = Math.max(r, b.right); }
+        if (b.width) { l = Math.min(l, b.left); r = Math.max(r, b.right); } if (!t.matches(".g")) for (const e of c.querySelectorAll("input:not([type=checkbox]):not([type=radio]):not([type=hidden]), select, textarea, svg, img")) { const q = e.getBoundingClientRect(); if (vis(e) && q.width) { l = Math.min(l, q.left); r = Math.max(r, q.right); } } // 목록 표 칸을 채운 입력 칸 · 막대 그림은 글자가 없어도 그려진 내용(내신 설정 단원 설명 · 내신 통계 비율 막대 — 총괄 msg_4d54a2e12db3 (11))
         if (b.width && b.bottom - b.top > px(cs(c).fontSize) * 2.2) multi++; // 한 칸 안에 글이 두 줄 이상
         const edge = i < n - 1 && cellAt(row, i + 1) !== c;
         if (edge) vNeed[i]++;

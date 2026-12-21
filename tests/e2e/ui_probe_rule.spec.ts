@@ -51,3 +51,24 @@ test("표 칸 정보 수: 같은 부모 안에서 바로 붙은 글 마디(\"0\"
   expect(two("인원")).toBe(0);
   expect(two("둘")).toBe(2);
 });
+
+test("표 칸 맞춤 · 빈 폭: 켜고 끄기 칸 + 글, 줄 묶음 안 최소 폭 자리, 칸을 채운 빈 입력 칸, 두 줄로 꺾인 머리(총괄 msg_4d54a2e12db3 (11) · (30))", async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 800 });
+  const probe = async (head: string, cells: string[], wrapStyle = "width:600px") => {
+    await page.setContent(`<!doctype html><html><body style="margin:0;font:14px sans-serif"><main><div class="tbox" style="width:600px"><table style="${wrapStyle}"><thead><tr><th>가</th>${head}</tr></thead><tbody>${cells.map((c) => `<tr><td>나</td>${c}</tr>`).join("")}</tbody></table></div></main></body></html>`);
+    return (await page.evaluate(uiProbe) as { tables: { blankRight: number; cols: { thAlign: string; tdAlign: string }[] }[] }).tables[0];
+  };
+  // 켜고 끄기 칸 + 글이 가운데면 가운데(글만 재면 오른쪽으로 잡힘 — 내신 설정 "사용")
+  const ck = await probe(`<th style="text-align:center">사용</th>`, ["사용", "사용 안 함"].map((w) => `<td style="text-align:center;width:300px"><label><input type="checkbox" style="width:16px;height:16px;margin:0 6px 0 0">${w}</label></td>`));
+  expect(ck.cols[1].tdAlign).toBe("center");
+  // 줄 묶음(flex) 안 최소 폭 자리(% 는 막대 쪽에 붙임)가 가운데면 가운데(내신 통계 "비율")
+  const rate = (v: string) => `<td style="text-align:center;width:300px"><div style="display:flex;justify-content:center;gap:8px"><span style="min-width:48px;text-align:right">${v}</span><svg width="160" height="8" role="img" aria-label="비율 ${v}"><rect width="40" height="8"/></svg></div></td>`;
+  const fx = await probe(`<th style="text-align:center">비율</th>`, ["3.6%", "100%", "25%"].map(rate));
+  expect(fx.cols[1].tdAlign).toBe("center");
+  // 칸을 채운 빈 입력 칸은 그려진 내용(빈 폭이 오른쪽에 몰리지 않음 — 내신 설정 단원 설명)
+  const inp = await probe(`<th>설명</th>`, [1, 2].map(() => `<td style="width:100%"><input style="width:100%;box-sizing:border-box"></td>`));
+  expect(inp.blankRight).toBeLessThanOrEqual(10);
+  // 두 줄로 꺾인 머리 글은 칸의 맞춤 값(왼쪽)으로(줄 폭이 칸을 채워 가운데로 잡히던 것)
+  const two = await probe(`<th style="text-align:left;width:90px">아주 긴 머리 글자 둘째 줄까지</th>`, [`<td style="text-align:left">가</td>`], "width:200px");
+  expect(two.cols[1].thAlign).toBe("left");
+});
