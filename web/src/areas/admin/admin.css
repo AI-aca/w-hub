@@ -51,6 +51,6 @@ i.brand-txt{width:30px;height:30px;border-radius:var(--r-m);background:var(--gol
 .brand-txt-doc{display:inline-flex;align-items:center;gap:var(--sp-2);font-weight:700;font-size:var(--fs-l);color:var(--head)}
 @media (max-width:767px){ .brand-grid,.brand-ws>.brand-grid{grid-template-columns:minmax(0,1fr)} }
 
-/* 계정·권한 권한 칸: 작업공간마다 한 줄 요약 칩(누르면 그 작업공간 칩 전체 — H6) */
-.perm-grp{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-hair);margin:var(--sp-hair) 0}
+/* 계정·권한 권한 칸: 작업공간마다 한 줄 요약 칩(누르면 그 작업공간 칩 전체 — H6). 머리·칸 모두 가운데(표 기본 — 항목 117 총괄 msg_4d54a2e12db3 (29)) */
+.perm-grp{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:var(--sp-hair);margin:var(--sp-hair) 0}
 .perm-sum{cursor:pointer;border:1px solid var(--line2)}
