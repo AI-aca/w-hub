@@ -188,7 +188,9 @@ test("390: 목록 → 한 건, 고르는 단추가 첫 화면에 보임, [목록
   expect((await acts.boundingBox())!.width).toBe(390);
   await expect(acts.locator(".mq-act").first()).toHaveText(/^\s*합치기\s*같은 사람 · 나래에 합침\s*$/);
   // 끝까지 밀어 올리면 표 마지막 줄이 단추 줄에 덮이지 않는다
-  await page.locator(".content").evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  // 밀어 올리는 곳은 main.main(redesign 틀 — 767px 아래 .content 는 늘어나기만 하고 스크롤은 main 이 한다). 정말 맨 끝까지 갔는지도 본다
+  await page.locator("main.main").evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  expect(await page.locator("main.main").evaluate((el) => el.scrollTop), "본문이 실제로 밀려 올라감").toBeGreaterThan(0);
   const last = (await page.locator(".mq-cmp tbody tr").last().boundingBox())!, bar = (await acts.boundingBox())!;
   expect(last.y + last.height).toBeLessThanOrEqual(bar.y);
   await noOverflow(page);

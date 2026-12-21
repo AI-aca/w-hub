@@ -58,7 +58,7 @@ i.brand-txt{width:30px;height:30px;border-radius:var(--r-m);background:var(--gol
 
 /* 같은 학생 확인(항목 67): 왼쪽 건 목록 + 오른쪽 한 건(비교 표 · 바로 아래 같은 크기 단추 한 줄) · 오른쪽 맨 위 '방금 한 것' 한 자리.
    767px 아래는 목록 → 한 건(data-pick), 고르는 단추 줄은 화면 아래에 붙어 늘 보인다 */
-.mq{display:grid;grid-template-columns:300px minmax(0,1120px);gap:var(--sp-4);align-items:start}
+.mq{display:grid;grid-template-columns:300px minmax(0,1120px);gap:var(--sp-4);align-items:start;align-content:start} /* align-content: 본문이 화면 높이로 늘어도 줄을 늘리지 않음(위 띄움 줄이 커져 머리와 목록 사이가 비던 것) */
 .mq-side{position:sticky;top:0;display:flex;flex-direction:column;gap:var(--sp-2);max-height:calc(100vh - 220px);min-height:0}
 .mq-seg{flex:none}
 .mq-list{list-style:none;margin:0;padding:0;overflow:auto;display:flex;flex-direction:column;gap:var(--sp-hair);border:1px solid var(--line2);border-radius:var(--r-m);background:var(--panel)}
