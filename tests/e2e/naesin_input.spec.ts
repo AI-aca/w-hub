@@ -341,6 +341,9 @@ test("새 줄 학교를 고등학교로: 커서가 옮겨 간 줄(고등학교 �
   const moved = hi.locator("tr[data-new]").filter({ has: page.locator("select:focus") });
   await expect(moved, "커서가 고등학교 표로 옮겨 간 그 줄에").toHaveCount(1);
   await expect(moved.getByLabel("새 줄 학년")).toBeFocused();
+  // 옮긴 줄은 그 줄 하나 — 중학교 표 원래 자리에 남는 새 줄 없음. 학교가 빈 새 줄도 맨 아래 표(고등학교) 한 곳에만(총괄 msg_99c5b47c37f8 판단 1)
+  await expect(page.getByRole("table", { name: "내신 성적 중학교" }).locator("tr[data-new]")).toHaveCount(0);
+  await expect(hi.locator("tr[data-new]")).toHaveCount(5);
   await moved.getByLabel("새 줄 학년").selectOption("1");
   await pickName(page, moved.getByLabel("새 줄 이름"), "입력라");
   await expect(page.getByLabel("소라고 고1 입력라 점수"), "고른 학교(소라고)로 저장").toBeVisible();
@@ -353,8 +356,15 @@ test("새 줄 학교를 고등학교로: 커서가 옮겨 간 줄(고등학교 �
   const next = page.locator(`tr[data-new="${lk}"]`);
   await next.getByLabel("새 줄 학교").selectOption({ label: "소라고" });
   await next.getByLabel("새 줄 학년").selectOption("1");
-  await next.getByLabel("새 줄 이름").evaluate((e) => e.scrollIntoView({ block: "center" })); // 명부 목록은 칸 바로 아래(화면 기준)에 열림 — 화면 아래 끝 칸이면 목록이 화면 밖
-  await pickName(page, next.getByLabel("새 줄 이름"), "입력나");
+  // 화면 맨 아래 칸: 명부 목록은 아래 자리가 모자라면 칸 위로 열려 목록 전체가 화면 안(총괄 msg_99c5b47c37f8 판단 2)
+  await next.getByLabel("새 줄 이름").evaluate((e) => e.scrollIntoView({ block: "end" }));
+  await next.getByLabel("새 줄 이름").fill("입력나");
+  const lb = await page.getByRole("listbox", { name: "명부 학생" }).boundingBox();
+  const inp = await next.getByLabel("새 줄 이름").boundingBox();
+  const vh = page.viewportSize()!.height;
+  expect(lb!.y >= 0 && lb!.y + lb!.height <= vh, `목록 ${JSON.stringify(lb)} 화면 높이 ${vh}`).toBe(true);
+  if (vh - (inp!.y + inp!.height) < 300) expect(lb!.y + lb!.height, "아래 자리가 모자라면 칸 위로").toBeLessThanOrEqual(inp!.y);
+  await page.getByRole("option", { name: /^입력나/ }).first().click();
   await expect(page.getByLabel("소라고 고1 입력나 점수"), "막지 않고 저장").toBeVisible();
   const note = page.locator("tr.row-note");
   await expect(note).toHaveCount(1);
