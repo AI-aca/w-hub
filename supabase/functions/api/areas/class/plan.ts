@@ -89,11 +89,17 @@ export default [
           if (!r) fail("없는 주차입니다.", 404, "not_found");
           if (o && o.label !== label) await logChanges(tx, ws, me.email, [{ course_id: t.course_id, term_id: t.id, target: "week", kind: "edit", field: "label", ref_id: r.id, before: o.label, after: label, label: String(o.label) }]);
         } else {
+          // 진도 주차 더하기(plan_grid.ts weekAdd) · 시간표 저장이 같은 이름의 진도 주차를 같이 만드는 것(timetable.ts ensureWeek)과 같은 잠금 — 다음 번호를 두 저장이 같이 잡지 않게
+          await tx`select pg_advisory_xact_lock(hashtext(${`class-week|${t.id}|${cat}`}))`;
           const [m] = await tx`select coalesce(max(no), 0) + 1 as n from class.weeks where term_id = ${t.id} and category = ${cat}`;
           const no = body.no == null || body.no === "" || body.no === 0 ? Number(m.n) : numMsg(body.no, "주차 번호가 올바르지 않습니다.", 0);
           if (!Number.isInteger(no) || no < 0 || no > 200) fail("주차 번호가 올바르지 않습니다.");
-          const [x] = await tx`insert into class.weeks (term_id, category, no, label) values (${t.id}, ${cat}, ${no}, ${label || no + "주차"}) returning id::int as id, label`;
-          await logChanges(tx, ws, me.email, [{ course_id: t.course_id, term_id: t.id, target: "week", kind: "add", field: "", ref_id: x.id, before: null, after: { category: cat, no, label: x.label }, label: String(x.label) }]);
+          // 같은 줄에 같은 이름 주차가 이미 있으면(시간표 저장이 같이 만든 주차 등) 또 만들지 않는다 — 없는 것만 더함(총괄 결정 12-21). 그대로 성공
+          const nm = label || no + "주차";
+          if (!(await tx`select 1 from class.weeks where term_id = ${t.id} and category = ${cat} and label = ${nm} limit 1`).length) {
+            const [x] = await tx`insert into class.weeks (term_id, category, no, label) values (${t.id}, ${cat}, ${no}, ${nm}) returning id::int as id, label`;
+            await logChanges(tx, ws, me.email, [{ course_id: t.course_id, term_id: t.id, target: "week", kind: "add", field: "", ref_id: x.id, before: null, after: { category: cat, no, label: x.label }, label: String(x.label) }]);
+          }
         }
       } catch (e) {
         if ((e as { code?: string }).code === "23505") fail("같은 주차가 이미 있습니다.");

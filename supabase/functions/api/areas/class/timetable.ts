@@ -55,6 +55,21 @@ async function fillWeekId(tx: Tx, ids: number[]) {
   await tx`update class.sessions s set week_id = (select w.id from class.weeks w where w.term_id = s.term_id and w.category = '수학' and w.label = s.week_label and s.week_label <> '' order by w.id limit 1)
            where s.id = any(${ids}::bigint[])`;
 }
+/** 시간표 주차 이름 → 같은 학기·같은 이름의 진도 주차(수학 줄 = 학기 주차, 짜임 8-2)가 없으면 만든다(총괄 결정 12-21 msg_4c859afcf4a4:
+ *  선생님이 같은 주차를 진도에서 또 만들어야 주간 기록이 열리던 것). 없는 것만 더하고 있는 진도 주차는 건드리지 않는다.
+ *  시간표 회차를 지워도 진도 주차·주간 기록은 지우지 않는다(여기서는 만들기만). 번호는 수학 줄의 다음 번호(200 을 넘으면 만들지 않음).
+ *  만들면 그 학기 회차 주차를 다시 맞춘다. 진도 주차 추가(plan_grid.ts weekAdd · plan.ts weekSave)와 같은 잠금을 잡아, 두 저장이 같은 이름·같은 번호를 두 번 만들지 않는다. */
+export async function ensureWeek(tx: Tx, ws: string, email: string, t: { id: number; course_id: number }, label: string) {
+  if (!label) return;
+  await tx`select pg_advisory_xact_lock(hashtext(${`class-week|${t.id}|수학`}))`;
+  if ((await tx`select 1 from class.weeks where term_id = ${t.id} and category = '수학' and label = ${label} limit 1`).length) return;
+  const [m] = await tx`select coalesce(max(no), 0) + 1 as n from class.weeks where term_id = ${t.id} and category = '수학'`;
+  const no = Number(m.n);
+  if (no > 200) return;
+  const [x] = await tx`insert into class.weeks (term_id, category, no, label) values (${t.id}, '수학', ${no}, ${label}) returning id::int as id`;
+  await logChanges(tx, ws, email, [{ course_id: t.course_id, term_id: t.id, target: "week", kind: "add", field: "", ref_id: x.id, before: null, after: { category: "수학", no, label }, label }]);
+  await fillWeekIdTerm(tx, t.id); // 이 이름을 이미 쓰던 회차(앞서 만든 회차 포함)도 새 주차에 붙인다
+}
 /** 학기의 모든 수업 줄 주차를 다시 맞춘다(진도 수학 주차를 더하거나 이름을 바꾼 뒤 — areas/class/plan.ts weekSave). 지운 주차는 FK on delete set null 이 비운다. */
 export async function fillWeekIdTerm(tx: Tx, termId: number) {
   await tx`update class.sessions s set week_id = (select w.id from class.weeks w where w.term_id = s.term_id and w.category = '수학' and w.label = s.week_label and s.week_label <> '' order by w.id limit 1)
@@ -169,6 +184,7 @@ export default [
         [{ id }] = await tx`insert into class.sessions ${tx({ ...v, term_id: t.id })} returning id::int as id`;
         await rs.keep(id!);
       }
+      await ensureWeek(tx, ws, me.email, t, v.week_label); // 이 주차가 진도에 없으면 같이 만든다(새 회차 · 이름 바꾸기 모두)
       await fillWeekId(tx, [id!, ...others]);
       for (const c of cells) {
         await tx`insert into class.session_cells ${tx({ ...c, session_id: id })}
@@ -219,6 +235,7 @@ export default [
       }
       let n = 0, existed = 0, filled = 0;
       const made: Change[] = [];
+      await ensureWeek(tx, ws, me.email, t, label); // 같은 이름의 진도 주차가 없으면 같이 만든다(아래 fillWeekId 가 새 회차를 붙임)
       // 다시 눌러도·응답을 못 받아 다시 보내도 같은 주가 두 벌이 되지 않게(항목 128): 학기마다 차례로 보고,
       //   '이 요청 전에 있던' 같은 날·같은 시작·끝 시각 수업 회차를 반복 전에 한 번만 읽어 시간대와 맞춘다.
       //   짝짓기(#168 확인 검수 N1): 같은 시각 시간대가 여러 줄이면(반마다 줄을 따로 둠) 번호 차례가 아니라 **반 칸이 겹치는 것끼리** —

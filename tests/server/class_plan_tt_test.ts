@@ -36,7 +36,7 @@ const ok200 = (r: { status: number; json: J }) => { eq(r.status, 200, JSON.strin
 const I: J = {};
 const tt = async (b: J) => ok200(await W("viewer", "timetableView", { term_id: I.term, ...b }));
 
-Deno.test({ name: "준비: 반 둘 · 대수(수학)·물리(과학) · 수업 네 주(3주차 휴강, 4주차 틀 바뀜) · 주차는 수업 뒤에 weekAdd · 시험 1회 09-12", ...opts, fn: async () => {
+Deno.test({ name: "준비: 반 둘 · 대수(수학)·물리(과학) · 수업 네 주(3주차 휴강, 4주차 틀 바뀜) · 주차는 수업 저장이 같이 만듦 · 시험 1회 09-12", ...opts, fn: async () => {
   T.owner = await login("owner@test.kr");
   for (const a of ["class", "scores_weekly"]) await sql`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = ${a}`;
   for (const [u, role] of [["tch", "editor"], ["ed", "editor"], ["viewer", "viewer"]] as [string, string][]) {
@@ -61,12 +61,11 @@ Deno.test({ name: "준비: 반 둘 · 대수(수학)·물리(과학) · 수업 �
   I.s2 = await mk("2026-09-12", "2주차", { cells: base });
   I.s3 = await mk("2026-09-19", "3주차", { kind: "holiday", note: "가상 휴일" });
   I.s4 = await mk("2026-09-26", "4주차", { cells: [{ class_id: I.A, subject_id: I.phy }] });
-  for (let i = 1; i <= 4; i++) {
-    const w = ok200(await W("owner", "weekAdd", { term_id: I.term })).week;
-    eq([w.no, w.label], [i, `${i}주차`]);
-    I[`w${i}`] = w.id;
-  }
-  eq((await sql`select week_id::int as w from class.sessions where term_id = ${I.term} order by on_date`).map((r) => r.w), [I.w1, I.w2, I.w3, I.w4], "주차를 더하면 같은 이름 수업이 붙음");
+  // 수업을 저장하면 같은 이름의 진도 주차(수학 줄)가 없을 때 같이 생긴다(총괄 결정 12-21 — timetable.ts ensureWeek). 휴강 회차도 주차 이름이 있으면 같다
+  const ws4 = await sql`select id::int as id, no::int as no, label from class.weeks where term_id = ${I.term} and category = '수학' order by no`;
+  eq(ws4.map((w) => [w.no, w.label]), [[1, "1주차"], [2, "2주차"], [3, "3주차"], [4, "4주차"]], "수업 저장이 진도 주차를 같이 만듦");
+  for (let i = 1; i <= 4; i++) I[`w${i}`] = ws4[i - 1].id;
+  eq((await sql`select week_id::int as w from class.sessions where term_id = ${I.term} order by on_date`).map((r) => r.w), [I.w1, I.w2, I.w3, I.w4], "같은 이름 수업이 붙음");
   // 시험 표시용: 학기에 가상 모의고사 1회를 잇는다(모의고사 날짜는 비우고 학기 칸 날짜 9/12)
   const [{ id: aid }] = await sql`insert into assess.assessments (workspace_id, kind, school_year, round, title, date, config) values ('weiz', 'mock', 2093, 1, '가상 모의 1회', null, ${sql.json({})}) returning id::int as id`;
   await sql`insert into class.term_mocks (term_id, no, assessment_id, on_date) values (${I.term}, 1, ${aid}, '2026-09-12')`;
