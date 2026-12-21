@@ -474,6 +474,18 @@ test("학생 한 명 화면은 하나: 메뉴마다 그 탭이 켜진 채 열림
   await shot(page, "5a_20_하나로_실전특강에서_모의고사탭");
   await back.click();
   await expect(page).toHaveURL(new RegExp(`/class/${I.term}/roster`));
+  // 실전특강에서 연 학생 화면에서 위 띠 [학생]을 누르면 보통 학생 목록 — 거기서 연 학생은 [← 학생 목록] · 왼쪽도 학생 목록(걷기 (가) 흠 2)
+  await viaSheet(page, page.locator(".main").getByRole("link", { name: "탭가", exact: true }));
+  await expect(back).toHaveText("← 실전특강 목록");
+  await page.getByRole("navigation", { name: "메뉴" }).getByRole("link", { name: "학생", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`#/${WS}/students(\\?[^/]*)?$`));
+  await expect(page.getByText("← 실전특강 목록")).toHaveCount(0);
+  await shot(page, "5a_20b_실전특강에서_위띠_학생_보통목록");
+  await page.goto(`/#/${WS}/students?y=all`);
+  await page.locator(".main table tbody tr", { hasText: "탭가" }).click();
+  await at("students", I.탭가);
+  await expect(back).toHaveText("← 학생 목록");
+  await expect(page.locator(".side nav.s2 .grp")).not.toHaveText(/실전특강/);
   // ③ 모의고사 › 성적 입력에서: 모의고사 탭
   const g = await call(request, "mockGet", { id: I.mock }); // 성적 입력 표는 문항이 있어야 나옴 — 문항 하나
   await call(request, "mockConfigSave", { id: I.mock, ver: g.exam.ver, revs: g.exam.revs, school_year: Y + 2, round: 1, title: g.exam.title, date: "", conv: g.exam.conv, memo: "",

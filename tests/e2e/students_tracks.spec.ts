@@ -212,6 +212,12 @@ test("새로 등록한 학생은 바로 보임: 명단이 이번만 '연도 없�
   await expect(page).toHaveURL(/[?&]k=none/);
   await expect(page.locator(".main table tbody tr", { hasText: "새로온" })).toBeVisible();
   await shot(page, "48_새학생_등록직후_연도없음");
+  // 위 띠 [학생]을 다시 누르면 이번만 넘어간 명단이 기본(기억한 구분·올해)으로 — 같은 페이지 안에서도(걷기 (가) 흠 1)
+  await page.getByRole("navigation", { name: "메뉴" }).getByRole("link", { name: "학생", exact: true }).click();
+  await expect(pick(page)).toHaveValue("special");
+  await expect(yearSel(page)).toHaveValue(String(Y));
+  await expect(page).not.toHaveURL(/[?&]y=none/);
+  await expect(page.getByRole("status").filter({ hasText: "명단을 바꿨습니다" })).toHaveCount(0);
   await page.goto("about:blank"); await page.goto("/#/weiz/students"); // 이번만 넘어간 명단: 메뉴로 새로 열면 기억한 구분·올해로
   await expect(pick(page)).toHaveValue("special", { timeout: 10_000 });
   await expect(yearSel(page)).toHaveValue(String(Y));
