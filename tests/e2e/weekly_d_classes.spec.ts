@@ -220,7 +220,7 @@ test("설정: 반 이름·약어 바꾸기 → 기존 기록에 바로 반영, �
   await ownerAt(page, T, "detail");
   await expect(page.locator("table.tt thead th").nth(3)).toHaveText("W2반");
   await expect(page.locator("table.tt thead th").nth(4)).toHaveText("Photon");
-  await expect(page.locator("table.tt thead th")).toHaveCount(7); // 주차 · 날짜 · 시간 · W2반 · Photon · 구분 · 고치기
+  await expect(page.locator("table.tt thead th")).toHaveCount(9); // 주차 · 날짜 · 시간 · W2반 · Photon · 모의고사 · 해설(항목 175) · 구분 · 고치기
   // 주간 기록 › 입력 현황: 칸 머리 = 반 이름 + 과목(새 이름), 숨긴 반은 빠짐
   await ownerAt(page, T, "status");
   const st = page.getByRole("table", { name: "주간 기록 입력 현황" });
