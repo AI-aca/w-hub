@@ -32,6 +32,8 @@
 /* 학생 한 명 생기부 탭의 표(recfiles.ts 올린 생기부 · 진단 이력 · B 점수 이력): 표 안 글 링크 단추는 누르는 곳 24px, 파일 이름 · 날짜 링크는 꺾여도 됨(틀이 표 칸을 글 폭으로 줄여 1440 에서 진단 이력이 카드 밖으로 밀리지 않게 — 날짜·시각 두 줄) */
 .rec-t button.lnk{min-height:24px;white-space:normal}
 .rec-t td[data-wrap] button.lnk{text-align:left}
+/* 진단 이력 진단일 링크는 한 줄(위 표 '올린 날'과 줄 높이를 같게 — 총괄 msg_5cc91d41c578 4). 좁은 폭에서 표가 넓으면 틀이 가로 밀기로 돌림 */
+.rec-t button.lnk[data-act=diag-summary]{white-space:nowrap}
 /* 입학요강·기출 목록 표(materials.ts): 파일 이름이 아닌 칸은 내용 폭(줄바꿈 없음, 칸 양옆 여백은 틀 값) — 남는 폭은 모두 파일 이름 칸(1360 에서 카드 안) */
 .mat-t :is(th,td).fit{width:1px;white-space:nowrap}
 /* 표 줄의 글 링크 모양 단추(원본 보기 · 다시 올리기): 누르는 곳 24px 이상(화면 기준 4-1 — 공용 button.lnk 는 글 높이뿐) */
