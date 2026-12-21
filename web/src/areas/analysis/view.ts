@@ -74,12 +74,13 @@ function main(app: App, tab: string, cond: TemplateResult): TemplateResult {
   const sm = tab === "report" && isPicked ? scoreMark(A.marks, { sem: A.sem, period: A.period, school: A.school, grade: A.grade }) : null;
   const toStats = sm && sm > 0 ? html`<a class="btn" href=${withQ(href(app.ws, "naesin", "stats"), {
     c: A.center, y: A.year, s: A.subject, l: A.level, sc: A.school, g: A.grade, e: `${A.sem}-${A.period}`,
-  })}>이 시험의 성적 통계 보기</a>` : nothing;
+  })} title="이 시험의 성적 통계 화면으로 갑니다">성적 통계</a>` : nothing; // 문항 리포트 머리 단추 이름을 줄임(뜻은 title — 항목 117 총괄 msg_55b547242b48)
 
   const inputOk = tab === "input" && isPicked && !E.loading && !E.err;
+  // [엑셀 올리기] · [한글 내려받기]는 짝으로 줄인 이름(긴 이름은 title): 1366 머리 한 줄에 들게 — CI 리눅스 글꼴에서 꺾여 조건 줄이 48px 내려갔다(항목 117 총괄 msg_a953abe0f29f)
   const inputActions = inputOk ? html`
-    ${ed ? uploadButton(app, "엑셀로 올리기", E.busy) : nothing}
-    ${savedCount ? html`<button class="btn" ?disabled=${E.busy} @click=${() => void downloadHwpx(app)} title="시험지 한글 파일(.hwpx)을 만들어 내려받습니다">한글 파일로 내려받기</button>` : nothing}
+    ${ed ? uploadButton(app, "엑셀 올리기", E.busy, "엑셀로 올리기 — 엑셀 파일의 문항을 이 시험에 올립니다") : nothing}
+    ${savedCount ? html`<button class="btn" ?disabled=${E.busy} @click=${() => void downloadHwpx(app)} title="한글 파일로 내려받기 — 시험지 한글 파일(.hwpx)을 만들어 내려받습니다">한글 내려받기</button>` : nothing}
     ${ed ? html`<button class="btn" ?disabled=${E.busy} @click=${() => void spellCheck(app)}>존칭·오타 검사</button>` : nothing}` : nothing;
   // [시험 삭제]는 자주 쓰는 단추와 떨어뜨려 문항 표 아래 따로(둘러보기 Wk150 — 권한·지우기 전 확인은 그대로)
   const delBtn = tab === "input" && isPicked && !E.loading && !E.err && adm && E.paper
