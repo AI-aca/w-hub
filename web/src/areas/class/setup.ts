@@ -227,14 +227,16 @@ export function setupMain(app: App): TemplateResult {
   return html`${head({ cond: classCond(app), title: "실전특강 설정", tabs: innerTabs(app, "settings"), tab: "setup", chips: course ? html`<span class="chip">${course.name}</span>` : undefined,
     save: saveView(app, "setup"), actions: classLogButton(app, "setup", () => loadMeta(app)) })}
   <div class="content">
-    <!-- 과정·학기·과목은 넓으면 한 줄에 셋, 좁으면 하나씩(공용 숫자 카드 묶음 .kpis 는 셋이면 좁은 화면에서 마지막을 두 칸으로 넓혀 이 화면의 한 칸 규칙과 겹침) · 반은 칸이 많아 아래 한 줄 전체 -->
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:0 var(--sp-3)">${courseCard(app)}${termCard(app)}${subjectCard(app)}</div>
+    <!-- 카드 사이 간격은 가로·세로 모두 --sp-3 하나(총괄 12-21). 과정·학기·과목은 넓으면 한 줄에 셋, 좁으면 하나씩(공용 숫자 카드 묶음 .kpis 는 셋이면 좁은 화면에서 마지막을 두 칸으로 넓혀 이 화면의 한 칸 규칙과 겹침) · 반은 칸이 많아 아래 한 줄 전체 -->
+    <div style="display:grid;grid-template-columns:minmax(0,1fr);gap:var(--sp-3)">
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:var(--sp-3)">${courseCard(app)}${termCard(app)}${subjectCard(app)}</div>
     ${classList(app)}
     <div class="card"><div class="ch"><h3>강사</h3><span class="chip">${m.staff.filter((s) => s.active).length}</span><div class="sp"></div>
       ${app.me.user.is_owner ? html`<a class="btn sm" href=${href(app.ws, "admin", "org")}>관리에서 고치기</a>` : nothing}</div>
       <div class="cb">${m.staff.length ? m.staff.map((s) => html`<span class="chip" style="margin:0 6px 6px 0">${s.name}${s.subjects.length ? ` · ${s.subjects.join("·")}` : ""}${s.active ? "" : " (숨김)"}</span>`)
         : html`<div class="note">강사는 원장님이 관리 › 센터·학교·강사에서 넣습니다.</div>`}</div></div>
     ${letterTextsCard(app)}
+    </div>
     ${S.termId ? nothing : html`<p class="note">과정과 학기를 만들면 시간표·진도 화면이 열립니다.</p>`}
     ${S.termId ? html`<p class="note"><a href="#" @click=${(e: Event) => { e.preventDefault(); go(app.ws, "class", String(S.termId), "overview"); }}>수업 현황으로</a></p>` : nothing}
   </div>`;
