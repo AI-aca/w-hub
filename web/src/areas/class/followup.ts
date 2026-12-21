@@ -14,6 +14,19 @@ export interface Fu {
 export const KINDS = ["보충수업", "학생 상담", "학부모 상담", "과제 재제출", "기타"];
 /** 조치 기록이 바뀔 때마다 늘어남(집중관리·과목 경보가 다시 불러오는 표시) */
 export const fuDirty = { n: 0 };
+/** 저장 뒤 커서를 돌려줄 [기록 남기기] 단추(data-fu). 창을 닫을 때 한 번 돌려주지만, 그 뒤 자료를 다시 받아 표를 다시 그리면
+ *  (줄 열쇠 없이 그려 같은 자리 단추가 다른 줄 것이 되거나 새 단추로 바뀜) 커서가 사라진다 — 다시 그린 뒤 한 번 더 돌려준다(care.ts load · CI 흔들림 class.spec:559) */
+export const fuBack = { key: "", at: 0 };
+/** 다시 그린 뒤 부른다: 커서가 아무 데도 없거나 다른 [기록 남기기] 단추에 있으면 저장한 줄의 단추로 */
+export function fuRefocus(): void {
+  const k = fuBack.key;
+  fuBack.key = "";
+  if (!k || Date.now() - fuBack.at > 5000) return; // 저장 바로 뒤의 다시 받기만(다른 화면에서 저장하고 한참 뒤 들어온 때는 건드리지 않음)
+  requestAnimationFrame(() => {
+    const b = document.querySelector<HTMLElement>(`[data-fu="${CSS.escape(k)}"]`), a = document.activeElement as HTMLElement | null;
+    if (b && a !== b && (!a || a === document.body || a.matches("[data-fu]"))) b.focus({ preventScroll: true });
+  });
+}
 /** 방금 적은 기록 번호(그 줄만 나타나는 움직임 row-in — 뼈대 10절 '줄이 더해짐') */
 let fresh = 0;
 export const md = (s: string) => mdw(s);
@@ -64,6 +77,7 @@ export function openFu(o: FormOpt, done: () => void): void {
       fuDirty.n++;
       toast("기록했습니다.", "ok");
       F.key = "";
+      fuBack.key = o.back ?? ""; fuBack.at = Date.now(); // 다시 받은 자료로 표를 다시 그린 뒤에도 이 줄 단추로(fuRefocus)
       st.busy = false; // 바쁨을 끈 뒤 닫는다(닫힌 뒤 연 단추로 커서가 돌아가게)
       close();
       done();

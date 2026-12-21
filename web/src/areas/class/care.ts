@@ -13,7 +13,7 @@ import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
 import { f1, sg } from "./evaltext";
-import { type Fu, fuDirty, logLines, md, openFu } from "./followup";
+import { type Fu, fuDirty, fuRefocus, logLines, md, openFu } from "./followup";
 import { classes, className, mdText, metaDirty, S, staffName, subjName, subjects } from "./state";
 import { condRow, classCond, EVC } from "./cond";
 import { weeklyDirty } from "./week_state";
@@ -52,6 +52,7 @@ async function load(app: App, key: string, k: number | null): Promise<void> {
     C.f = f; C.a = a;
   } catch (e) { if (C.seq === my) C.err = errMsg(e); }
   app.redraw();
+  fuRefocus(); // 조치 기록 저장 뒤 다시 그린 표에서 커서를 저장한 줄 단추로
 }
 /** 반 명단 · 관리 대상이 같이 쓰는 자료(반 명단 위 한 줄 '관리 대상 n건'도 같은 수) */
 export function careData(app: App, k: number | null): { f: FResp; a: AResp } | null {
