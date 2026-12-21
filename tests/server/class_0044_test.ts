@@ -496,6 +496,44 @@ Deno.test({ name: "주차 번호 = 이름의 숫자 차례(총괄 결정 12-21):
   eq(st.weeks.length, 6);
 }});
 
+Deno.test({ name: "한 주 두 회차(총괄 결정 12-22): 이번 주는 고른 회차의 기록 · 항목별은 주마다 회차 모두 · 입력 현황은 회차를 모두 셈 · 붙여넣기는 고른 회차 · 평가는 두 회차 모두", ...opts, fn: async () => {
+  ok200(await W("owner", "classSetup", { kind: "term", course_id: I.c, name: "가상 두회차학기", starts_on: "2027-03-01", ends_on: "2027-04-30" }));
+  const t = ok200(await W("owner", "classMeta")).terms.find((x: J) => x.course_id === I.c && x.name === "가상 두회차학기").id;
+  // 1주차 토 · 일 둘 다 P반 대수(가짜 자료), 2주차는 하나
+  for (const [d, wl] of [["2027-03-06", "1주차"], ["2027-03-07", "1주차"], ["2027-03-13", "2주차"]]) {
+    ok200(await W("ne", "sessionSave", { term_id: t, on_date: d, start_t: "10:00", end_t: "12:00", week_label: wl, cells: [{ class_id: I.P, subject_id: I.alg }] }));
+  }
+  const ss = (await sql`select id::int as id, on_date::text as d from class.sessions where term_id = ${t} order by on_date`) as unknown as J[];
+  const [sat, sun] = [ss[0].id, ss[1].id];
+  const w1 = (await sql`select id::int as id from class.weeks where term_id = ${t} and label = '1주차'`)[0].id;
+  ok200(await W("owner", "recordSave", { session_id: sat, class_id: I.P, student_id: I.가, field: "beh", value: 1 }));
+  ok200(await W("owner", "recordSave", { session_id: sun, class_id: I.P, student_id: I.가, field: "beh", value: 1 }));
+  ok200(await W("owner", "recordSave", { session_id: sun, class_id: I.P, student_id: I.가, field: "att", value: "결석" }));
+  // 이번 주: 회차를 주지 않으면 첫 회차(토), 주면 그 회차(일). sessions = 둘
+  const a1 = ok200(await W("owner", "weekSheet", { term_id: t, class_id: I.P, subject_id: I.alg, week_id: w1 }));
+  eq([a1.cell.session_id, a1.sessions.map((x: J) => x.session_id), a1.rows[0].att], [sat, [sat, sun], null]);
+  const a2 = ok200(await W("owner", "weekSheet", { term_id: t, class_id: I.P, subject_id: I.alg, week_id: w1, session_id: sun }));
+  eq([a2.cell.session_id, a2.on_date, a2.rows[0].att, a2.rows[0].beh], [sun, "2027-03-07", "결석", 1]);
+  eq(a2.more_cells.map((x: J) => x.session_id), [sat]);
+  // 그 주가 아닌 회차 번호는 첫 회차로
+  eq(ok200(await W("owner", "weekSheet", { term_id: t, class_id: I.P, subject_id: I.alg, week_id: w1, session_id: ss[2].id })).cell.session_id, sat);
+  // 붙여넣기는 고른 회차(일)로 — 토 칸은 그대로
+  ok200(await W("owner", "recordsPaste", { session_id: sun, class_id: I.P, field: "hw", rows: [{ student_id: I.가, value: "B" }] }));
+  eq((await sql`select session_id::int as s, hw from class.records where student_id = ${I.가} and session_id = any(${[sat, sun]}::bigint[]) order by session_id`).map((r) => [r.s, r.hw]), [[sat, null], [sun, "B"]]);
+  // 항목별: 1주차 칸에 회차 둘(토 1 · 일 1), 2주차는 하나
+  const g = ok200(await W("owner", "weekItemGrid", { term_id: t, class_id: I.P, subject_id: I.alg, item: "beh" }));
+  eq(g.weeks.map((w: J) => w.sessions.length), [2, 1]);
+  const r = g.rows.find((x: J) => x.student.id === I.가);
+  eq(r.cells[0].map((c: J) => [c.session_id, c.v, c.member]), [[sat, 1, true], [sun, 1, true]]);
+  eq(r.values[0], 1, "옛 칸(첫 회차)은 그대로");
+  eq(r.score, 94, "학기 점수: 태도 지적 2회(3점씩)");
+  // 입력 현황: 1주차 칸 = 토 · 일 회차마다 센 것을 더함(넣은 학생 = '가' 가 두 회차 모두, 학생 수 = 두 회차의 P반 학생 합)
+  const st = ok200(await W("owner", "weekStatus", { term_id: t }));
+  const c1 = st.cells.find((x: J) => x.week_id === w1 && x.class_id === I.P);
+  eq([c1.sessions, c1.done, c1.total, c1.session_id], [2, 2, a1.fill.total + a2.fill.total, sat]);
+  ok(a1.fill.total >= 1 && a2.fill.done === 1);
+}});
+
 Deno.test({ name: "모의고사 날짜(termMockDays, 항목 175): 수업 열람 계정도 읽음 · 시행일 → 없으면 회차에 적은 날 · 둘 다 없으면 뺌 · 점수 없음", ...opts, fn: async () => {
   ok200(await W("owner", "classSetup", { kind: "term", course_id: I.c, name: "가상 모의날학기", starts_on: "2027-05-01", ends_on: "2027-06-30" }));
   const t = ok200(await W("owner", "classMeta")).terms.find((x: J) => x.course_id === I.c && x.name === "가상 모의날학기").id;

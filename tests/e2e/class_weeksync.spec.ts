@@ -133,3 +133,37 @@ test("(다) 주차가 일부만 있는 학기: 주차에 안 이어진 수업 n�
   const opts = (await wk.locator("option").allTextContents()).map((x) => x.split(" · ")[0].trim());
   expect(opts).toEqual(["1주차", "2주차", "3주차", "4주차"]);
 });
+
+test("(라) 한 주 두 회차: 그 주 그 반 · 과목 회차가 둘이면 '회차' 고르기(하나면 없음) · 고른 회차에 넣음 · 항목별 칸 안에 회차마다 · 입력 현황은 둘 다 셈", async ({ page }) => {
+  // 2주차 일요일에 가상가반 대수 회차 하나 더(가짜 자료) — 2주차 가상가반은 토 · 일 둘, 1주차는 하나
+  await call(page.request, "sessionSave", { term_id: S.term, on_date: "2026-11-15", start_t: "10:00", end_t: "12:00", week_label: "2주차", cells: [{ class_id: S.A, subject_id: S.alg }] });
+  const t = await call(page.request, "classTerm", { term_id: S.term });
+  const sat = t.sessions.find((x: J) => x.on_date === "2026-11-14").id, sun = t.sessions.find((x: J) => x.on_date === "2026-11-15").id;
+  const w1 = t.weeks.find((w: J) => w.label === "1주차" && w.category === "수학").id, w2 = t.weeks.find((w: J) => w.label === "2주차" && w.category === "수학").id;
+  await owner(page, `week/now/${S.A}/${S.alg}/${w1}`);
+  const cond = page.locator(".head .cond");
+  await expect(cond.getByLabel("주", { exact: true })).toContainText("1주차", LOAD);
+  await expect(page.getByLabel("가상하나 출결", { exact: true })).toBeVisible(LOAD);
+  await expect(cond.getByLabel("회차", { exact: true })).toHaveCount(0); // 회차 하나 — 고르기 없음
+  await cond.getByLabel("주", { exact: true }).selectOption(String(w2));
+  const pick = cond.getByLabel("회차", { exact: true });
+  await expect(pick).toBeVisible(LOAD);
+  expect((await pick.locator("option").allTextContents()).map((x) => x.trim())).toEqual(["11-14 (토) 10:00", "11-15 (일) 10:00"]);
+  await expect(pick).toHaveValue(`${w2}.${sat}`);
+  await pick.selectOption(`${w2}.${sun}`);
+  await expect.poll(() => hash(page), LOAD).toBe(`#/weiz/class/${S.term}/week/now/${S.A}/${S.alg}/${w2}.${sun}`);
+  await page.getByLabel("가상하나 출결", { exact: true }).selectOption("결석");
+  await expect.poll(async () => (await call(page.request, "weekSheet", { term_id: S.term, class_id: S.A, subject_id: S.alg, week_id: w2, session_id: sun })).rows.find((r: J) => r.student.name === "가상하나").att, LOAD).toBe("결석");
+  expect((await call(page.request, "weekSheet", { term_id: S.term, class_id: S.A, subject_id: S.alg, week_id: w2 })).rows.find((r: J) => r.student.name === "가상하나").att).toBeNull(); // 토 회차는 그대로
+  await page.reload(); // 새로 고쳐도 고른 회차
+  await expect(page.getByLabel("가상하나 출결", { exact: true })).toHaveValue("결석", LOAD);
+  await expect(page.locator(".head .cond").getByLabel("회차", { exact: true })).toHaveValue(`${w2}.${sun}`);
+  // 항목별 출결: 2주차 칸 안에 토 · 일 따로
+  await page.goto(`/#/weiz/class/${S.term}/week/item/${S.A}/${S.alg}/att`);
+  await expect(page.getByLabel("가상하나 2주차 (일) 출결", { exact: true })).toHaveValue("결석", LOAD);
+  await expect(page.getByLabel("가상하나 2주차 (토) 출결", { exact: true })).toHaveValue("");
+  await expect(page.getByLabel("가상하나 1주차 출결", { exact: true })).toBeVisible();
+  // 입력 현황: 2주차 가상가반 대수 = 두 회차 × 학생 둘 = 4명 중 1명
+  await page.goto(`/#/weiz/class/${S.term}/week/fill/${S.A}/${S.alg}/all`);
+  await expect(page.getByRole("link", { name: "2주차 가상가반 대수 1/4명 입력", exact: true })).toBeVisible(LOAD);
+});
