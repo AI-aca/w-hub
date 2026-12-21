@@ -85,6 +85,8 @@ bash tests/local/db_reset.sh
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q class_next_test.ts)
 bash tests/local/db_reset.sh
+(cd tests/server && "${DENO[@]}" test -A -q class_0044_test.ts)
+bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q class_week_test.ts)
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q class_plan_tt_test.ts)

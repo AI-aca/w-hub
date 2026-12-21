@@ -16,6 +16,7 @@ import { kstToday } from "../../lib/week_score.ts";
 import { evalOf, termPre } from "./dashboard.ts";
 import { meStaff } from "./focus.ts";
 import { subjectAndN } from "./review.ts";
+import { rules, ruleSet } from "./actions.ts";
 
 type T = { id: number; course_id: number };
 export interface Week { id: number; no: number; label: string; from: string; to: string }
@@ -62,10 +63,15 @@ async function classSub(tx: Tx, t: T, body: Record<string, unknown>) {
   return { cls, sub: S.sub, review_n: S.n };
 }
 
-const ITEMS = ["att", "book", "beh", "hw", "act_g", "review"] as const;
+const ITEMS = ["att", "book", "beh", "hw", "act_g", "act", "test", "review"] as const;
 /** 항목 → 평가 계산(Comp)의 칸 */
 const COMP_KEY: Record<typeof ITEMS[number], "attendance" | "textbook" | "attitude" | "homework" | "activity" | "test"> =
-  { att: "attendance", book: "textbook", beh: "attitude", hw: "homework", act_g: "activity", review: "test" };
+  { att: "attendance", book: "textbook", beh: "attitude", hw: "homework", act_g: "activity", act: "activity", test: "test", review: "test" };
+/** 과정 셈 방식(평가·경보 기준) 가운데 주간 기록 칸을 정하는 것: 발표 칸 act(횟수) 또는 수업 참여 act_g(A~C) · 테스트 칸 test(수업마다 점수) 또는 복습 n차, 과제 환산 */
+async function sheetModes(tx: Tx, courseId: number) {
+  const r = ruleSet(await rules(tx, courseId));
+  return { act: r.act_mode === "count" ? "count" : "grade", test: r.test_mode === "week" ? "week" : "review", hw_scale: r.hw_scale };
+}
 
 export default [
   /** 이번 주: { term_id, class_id, subject_id, week_id } → 부록 A1 모양. 명단 = 그 주 수업 날(수업이 없으면 주차 첫날, 그것도 없으면 오늘) 그 반 학생 */
@@ -98,6 +104,7 @@ export default [
           from_week: j ? weekOfDate(j.on_date) : null, paused: pausedOn(m.e, m.moves, day),
           att: (r?.att as string | null) ?? null, book: (r?.book as boolean | null) ?? null, beh: r?.beh == null ? null : Number(r.beh),
           nt: r?.nt == null ? null : Number(r.nt), hw: (r?.hw as string | null) ?? null, act_g: (r?.act_g as string | null) ?? null,
+          act: r?.act == null ? null : Number(r.act), test: r?.test == null ? null : Number(r.test),
           ver: (r?.ver as number | undefined) ?? 0,
         };
       });
@@ -113,7 +120,7 @@ export default [
       const sc = await teacherScope(tx, ws, me, access, { term_id: t.id });
       const editor = !!access && ROLE_RANK[access.role] >= ROLE_RANK.editor;
       return {
-        ok: true, week, on_date: day,
+        ok: true, week, on_date: day, modes: await sheetModes(tx, t.course_id),
         cell: c0 ? { session_id: c0.session_id, class_id: cls, subject_id: sub, staff_id: c0.staff_id, on_date: c0.on_date, start_t: c0.start_t } : null,
         more_cells: cells.slice(1).map((c) => ({ session_id: c.session_id, on_date: c.on_date, start_t: c.start_t, staff_id: c.staff_id })),
         rows, review, fill: { done, total: live.length },
@@ -123,7 +130,7 @@ export default [
     },
   }),
 
-  /** 항목별: { term_id, class_id, subject_id, item: att|book|beh|hw|act_g|review } → 부록 A2 모양.
+  /** 항목별: { term_id, class_id, subject_id, item: att|book|beh|hw|act_g|act|test|review } → 부록 A2 모양.
    *  줄 = 학기 중 한 주라도 이 반이던 학생(그만둔 학생 빼고). member[i] = 그 주 수업 날 이 반이었는가, 수업이 없는 주는 주차 첫날로 본다.
    *  item = review: 열 = 1..review_n 차(values = 점수, states = 응시·미응시·빼기, sessions = 본 수업 칸). 줄 = 오늘(학기 끝 뒤면 마지막 주 끝날) 이 반 학생 + 이 반에서 본 점수가 있는 학생. */
   defineAction({
@@ -167,7 +174,7 @@ export default [
           const rs = cols.map((c) => (c.session_id != null ? rk.get(`${c.session_id}|${sid}`) : undefined));
           return {
             member: cols.map((c) => !!c.day && inClass(m, cls, c.day)), paused: cols.map((c) => !!c.day && pausedOn(m.e, m.moves, c.day)),
-            values: rs.map((r) => (r?.v == null ? null : item === "beh" ? Number(r.v) : r.v as string | boolean)), vers: rs.map((r) => (r?.ver as number | undefined) ?? 0),
+            values: rs.map((r) => (r?.v == null ? null : item === "beh" || item === "act" || item === "test" ? Number(r.v) : r.v as string | boolean)), vers: rs.map((r) => (r?.ver as number | undefined) ?? 0),
           };
         };
       }
@@ -177,7 +184,7 @@ export default [
       const ev = ids.length ? evalOf(await termPre(tx, t), ids.map((id) => ({ student_id: id, name: S.get(id)?.name ?? "", name_no: S.get(id)?.name_no ?? 0 }))) : null;
       const score = new Map((ev?.rows ?? []).map((r) => [r.student_id, r.comp[sub]?.[COMP_KEY[item]] ?? null]));
       return {
-        ok: true, item,
+        ok: true, item, modes: await sheetModes(tx, t.course_id),
         weeks: cols.map(({ week, session_id }) => ({ week, session_id })),
         rows: ids.map((sid) => ({ student: S.get(sid) ?? { id: sid, name: "", name_no: 0, center_id: null, school_name: "" }, ...grid(sid), score: score.get(sid) ?? null })),
         ...(item === "review" ? { review_n } : {}),
@@ -219,7 +226,7 @@ export default [
         out.push({ week_id: c.week_id, class_id: c.class_id, subject_id: c.subject_id, session_id: c.session_id,
           done: ids.filter((id) => filled.has(`${c.session_id}|${c.class_id}|${id}`)).length, total: ids.length });
       }
-      return { ok: true, weeks, cols: cols.map(({ class_id, subject_id, staff_id }) => ({ class_id, subject_id, staff_id })), cells: out, me_staff: staff };
+      return { ok: true, weeks, cols: cols.map(({ class_id, subject_id, staff_id }) => ({ class_id, subject_id, staff_id })), cells: out, me_staff: staff, modes: await sheetModes(tx, t.course_id) };
     },
   }),
 ];

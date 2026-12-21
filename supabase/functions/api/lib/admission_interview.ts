@@ -1,6 +1,6 @@
 // 영재학교·과학고 입시 — 예상질문(6-10). 원본(옛 과학고 저장소 eb11e38): generateAIQuestions·resetAIQuestions·getAIQuestions·saveStudentAnswers(backend_logic.js),
 //   runSingleAIQuestions·openInterviewPractice(script.js). 대조표 52번 3-5, 일부러 다른 곳은 4-10.
-//   - 예상질문은 그 해 입시 등록 줄(track_id) × 종류(ps = 자소서 기반, record = 생기부 기반)에 한 묶음(admission.interviews). 다시 만들면 바뀐다 — 바뀌기 전 묶음은 admission.interview_history 에 남는다(다시 만들기 · 초기화, 0042).
+//   - 예상질문은 그 해 입시 등록 줄(track_id) × 종류(ps = 자소서 기반, record = 생기부 기반)에 한 묶음(admission.interviews). 다시 만들면 바뀐다 — 바뀌기 전 묶음은 admission.interview_history 에 남는다(다시 만들기 · 초기화, 0043).
 //     학생 답은 질문 제목마다 한 줄(admission.interview_answers). 다른 학년도 등록 줄 것은 읽지도 쓰지도 않는다(두 학년도가 섞이지 않음).
 //   - 질문 제목(답의 열쇠) = 원본 화면이 만들던 글 그대로 '📝 Q번호. [대분류 - 중분류] 소제목' — 옛 답(답 JSON 의 열쇠)을 그대로 옮길 수 있게(6-12).
 //   - AI 는 서버에서만. 지시문은 ai.prompts 의 iq_ps·iq_record 에서만 읽는다(코드에 지시문 글 없음 — 원본이 코드에 박아 둔 '중3 수준'·JSON 서식 규칙도 지시문에 넣는다, 6-12).
@@ -233,7 +233,7 @@ export function runIq(s: IqStart): Promise<void> {
         const kind: IqKind = j.kind === IQ_JOB.ps ? "ps" : "record", trackId = Number(tg.track_id), basis: IqBasis = tg.basis === "gifted" ? "gifted" : "";
         const split = splitBasis(j.workspace_id, kind) || (kind === "ps" && (tg.split === true || basis === "gifted"));
         const base = !split ? BASE[kind] : kind === "ps" ? `${BASE[kind]}(${BASIS_KO[basis]})` : `${BASE[kind]}(${BASIS_KO[basis]} · ${STAGE_TXT[BASIS_STAGE[basis]]})`;
-        await keepSet(tx, trackId, kind, basis, "redo", j.created_by); // 덮기 전 묶음을 남김(0042, 총괄 msg_d224a6557dcf)
+        await keepSet(tx, trackId, kind, basis, "redo", j.created_by); // 덮기 전 묶음을 남김(0043, 총괄 msg_d224a6557dcf)
         await tx`insert into admission.interviews (track_id, kind, basis, questions_json, base_version, model, created_by)
           values (${trackId}, ${kind}, ${basis}, ${tx.json(qs as never)}, ${base}, ${r.model.slice(0, 80)}, ${j.created_by})
           on conflict (track_id, kind, basis) do update set questions_json = excluded.questions_json, base_version = excluded.base_version, model = excluded.model,
@@ -294,7 +294,7 @@ export async function resetIq(tx: Tx, ctx: EssayCtx, by: string, kind: IqKind, b
   return n;
 }
 
-/** 바뀌기 전 묶음 한 벌을 admission.interview_history 에 남긴다(0042 — 다시 만들기로 덮이기 직전 · 초기화로 지워지기 직전, 같은 트랜잭션). 묶음이 없으면 아무것도 안 함.
+/** 바뀌기 전 묶음 한 벌을 admission.interview_history 에 남긴다(0043 — 다시 만들기로 덮이기 직전 · 초기화로 지워지기 직전, 같은 트랜잭션). 묶음이 없으면 아무것도 안 함.
  *  answered = 그때 지금 질문 제목에 쓴 빈칸 아닌 답 수(학생 답은 지우지 않으므로 옛 질문 제목으로 이어 볼 수 있다) */
 async function keepSet(tx: Tx, trackId: number, kind: IqKind, basis: IqBasis, why: "redo" | "reset", by: string): Promise<void> {
   const [cur] = await tx`select questions_json as q from admission.interviews where track_id = ${trackId} and kind = ${kind} and basis = ${basis} for update`;

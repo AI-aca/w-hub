@@ -25,7 +25,7 @@ function weeklyPart(app: App, c: Course, w: Weekly): TemplateResult {
     ]) : html`<p class="note" style="margin:0 0 10px">이번 학기 평가 기록이 아직 없습니다.</p>`}
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 10px">
       ${w.focus ? html`<span class="chip ${w.focus.in_focus ? "warn" : ""}" data-testid="stu-focus">${w.focus.label} 집중관리 ${w.focus.in_focus ? "대상" : "대상 아님"}</span>
-        ${t ? html`<a class="btn sm" href=${href(app.ws, "class", t, "focus")}>집중관리 화면</a>` : nothing}` : nothing}
+        ${t ? html`<a class="btn sm" href=${href(app.ws, "class", t, "care")}>관리 대상 화면</a>` : nothing}` : nothing}
       ${c.hope1 || c.hope2 ? html`<span class="note">1지망 ${c.hope1 || "-"} · 2지망 ${c.hope2 || "-"}</span>` : nothing}
     </div>
     ${w.report_ks.length ? html`<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 10px"><span class="note">${c.term} 학생 리포트</span>

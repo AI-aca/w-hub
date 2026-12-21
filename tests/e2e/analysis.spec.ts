@@ -281,7 +281,7 @@ test("엑셀(CSV)로 올리기: 미리보기 → 적용(anaUpload) → [바뀐 �
     `문항중,${year}학년도 1학기,중간,2,3,객관식,개념,[중2] 일차함수,하,세 번째`, "", "총평,업로드한 총평입니다."].join("\n");
   const file = { name: "문항.csv", mimeType: "text/csv", buffer: Buffer.from("\uFEFF" + csv, "utf8") };
   const box = page.getByRole("dialog", { name: "엑셀로 올리기" }); // 미리보기는 창(뼈대 9절)
-  const pickBtn = () => page.locator(".head").getByRole("button", { name: "엑셀로 올리기" });
+  const pickBtn = () => page.locator(".head").getByRole("button", { name: "엑셀 올리기" });
   const choose = async (btn: Locator) => { const [fc] = await Promise.all([page.waitForEvent("filechooser"), btn.click()]); await fc.setFiles(file); await expect(box).toContainText("문항 3개"); };
   const upCase: DlgCase = { name: "엑셀로 올리기", open: () => choose(pickBtn()), opener: pickBtn, save: () => box.getByRole("button", { name: "적용" }), action: "anaUpload" };
   await closeChecks(page, upCase); // 고칠 칸이 없는 창: Esc·바깥 누름(끝나면 열려 있음)

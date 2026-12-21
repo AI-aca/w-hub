@@ -55,6 +55,7 @@ test("준비: 가상 계정·과정·학기·반·시간표·학생을 서버 �
   await call(request, "slotSave", { term_id: S.term, weekday: 6, start_t: "10:00", end_t: "12:00", cells });
   const t = await call(request, "sessionSave", { term_id: S.term, on_date: day(-7), start_t: "10:00", end_t: "12:00", week_label: "1주", cells });
   S.sess = t.sessions[0].id;
+  await call(request, "weekSave", { term_id: S.term, category: "수학", label: "1주" }); // 주간 기록의 주(회차 week_label 과 같은 이름)
   const s = await call(request, "studentSave", { name: "가상학생오" });
   S.stu = s.id;
   await call(request, "rosterAdd", { course_id: S.course, student_ids: [s.id] });
@@ -114,10 +115,10 @@ test("원장 홈: 할 일 묶음(급한 정도·건수)·카드의 갈 곳·이�
   await expect(page.locator(".main")).not.toContainText("준비 중");
   await expect(page.locator(".main")).not.toContainText("옮기는 중");
   await shot(page, "01_원장_홈_1440");
-  // 할 일 줄을 누르면 그 칸의 성적 입력
+  // 할 일 줄을 누르면 그 칸의 주간 기록(옛 성적 입력 주소 → 그 회차가 든 주 · 그 반 · 그 과목)
   await miss.locator(".ht-list a").click();
-  await expect(page).toHaveURL(new RegExp(`#/weiz/class/${S.term}/input/${S.sess}/${S.cls}$`));
-  await expect(page.locator(".head h1")).toHaveText("성적 입력");
+  await expect(page).toHaveURL(new RegExp(`#/weiz/class/${S.term}/week/now/${S.cls}/${S.sub}/\\d+$`));
+  await expect(page.locator(".head h1")).toHaveText("주간 기록");
   // 승인 대기 줄을 누르면 계정·권한
   await page.goto("/#/weiz/home");
   await page.locator('.ht-g[data-key="pending"] .ht-list a').first().click();

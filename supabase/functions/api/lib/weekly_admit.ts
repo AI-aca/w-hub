@@ -25,6 +25,8 @@ export const SCHOOL_NAMES: readonly string[] = SCHOOLS.map((s) => s[0]);
 export const schoolOf = (sch: string | null | undefined): number | null => { const i = SCHOOL_NAMES.indexOf(sch ?? ""); return i < 0 ? null : i; };
 /** 커트라인 줄 이름의 글자들(쉼표 · 가운뎃점 · 빗금 · 띄어쓰기로 나눔) */
 const wordsOf = (name: string) => name.split(/[,·/\s]+/).map((w) => w.trim()).filter(Boolean);
+/** 학교가 그 커트라인 줄(이름)에 드는가 — 11월 진단의 줄(그룹) 표 '지망' 칸 */
+export const schoolInRow = (school: string, name: string) => wordsOf(name).some((w) => (SCHOOL_WORDS[school] ?? []).includes(w));
 /** 한 회 모의고사 커트라인 줄들 → 학교 번호 → 값(환산 눈금: 수학 + 과학 — 모의고사 계산 파일과 같음, 둘 다 비면 total). 맞는 줄이 없거나 둘 이상이면 null */
 export function cutBySchool(rows: { name: string; math: number | null; sci: number | null; total: number | null }[]): Record<number, number | null> {
   const out: Record<number, number | null> = {};

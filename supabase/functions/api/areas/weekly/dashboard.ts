@@ -8,7 +8,7 @@ import { fail, numMsg } from "../../lib/util.ts";
 import { type Adm, admission, type Cut, cutBySchool, recommend, SCHOOL_NAMES, SCHOOLS, schoolOf } from "../../lib/weekly_admit.ts";
 import { evaluate, rankOf, type Rec, type Review, type Row, type Session, type Subject } from "../../lib/weekly_eval.ts";
 import { type EPart, type EScore, type ExamS, examOf, examStats } from "../../lib/exam_calc.ts";
-import { termMockData } from "../../lib/class_mock.ts";
+import { type MockData, termMockData } from "../../lib/class_mock.ts";
 import { membersOf } from "../../lib/class_on.ts";
 import { trackOf } from "../../lib/class_track.ts";
 import { kstToday as todayKST } from "../../lib/week_score.ts";
@@ -39,7 +39,8 @@ export const md = (s: string) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}`;
  *  칸 번호(key) = 학기 안 시험 칸 이름의 번호(1부터, 회차 번호·칸 차례 순으로 처음 나온 차례) — 성적표·리포트 표가 과목 대신 칸을 줄로 쓴다(partSubjects).
  *  학생의 '그 회차 반' = 시험 날(모의고사 날짜, 비면 학기 칸 날짜)의 반(반 이력). 회차 석차는 반과 무관(rank_basis 기준 인원 안에서).
  *  빼기(class.mock_skips) = 그 회를 그 학생 셈에서 뺌. */
-export async function examWorld(tx: Tx, t: { id: number; course_id: number }) {
+/** mocks: 회차 자료를 따로 줄 때(11월 진단 — 학기에 잇지 않은 시험). 없으면 학기 회차(termMockData) */
+export async function examWorld(tx: Tx, t: { id: number; course_id: number }, given?: MockData) {
   // 서로 기대지 않는 읽기는 한꺼번에 보낸다(같은 연결에 차례로 쌓여 결과는 같고, 왕복 기다림만 준다 — 첫 화면 속도)
   const [r, subjects, classes, enr, mem, mocks] = await Promise.all([
     rules(tx, t.course_id),
@@ -49,7 +50,7 @@ export async function examWorld(tx: Tx, t: { id: number; course_id: number }) {
                        from class.enrollments e join people.students s on s.id = e.student_id left join class.classes k on k.id = e.class_id
                        where e.course_id = ${t.course_id} and e.status in ('active', 'paused') order by k.sort nulls last, s.name, s.name_no`,
     membersOf(tx, t.course_id),
-    termMockData(tx, t.id),
+    given ?? termMockData(tx, t.id),
   ]);
   const cw = { m: Number(r.cat_weights?.["수학"] ?? 60), s: Number(r.cat_weights?.["과학"] ?? 40) };
   const track = trackOf(mem);

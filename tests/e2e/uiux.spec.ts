@@ -180,10 +180,10 @@ const pickYear = (v: string) => async (page: Page) => { await openCond(page); aw
 const toMockRead = async (page: Page) => {
   const first = page.locator(".rp-list button.pv-open").first();
   if (await first.count()) { await first.click(); await expect(page.locator("dialog.pv .rp-page").first()).toBeVisible({ timeout: 15_000 }); }
-  // 평가 대시보드: 모의고사 칸은 학생 상세 옆 창 안 — 첫 줄을 Enter 로 연다(줄은 Enter·Space 로도 열림).
+  // 평가 › 반 명단: 모의고사 칸은 학생 상세 옆 창 안 — 첫 줄 종합 [보기]를 Enter 로 연다(글 링크).
   //   누르기(click)는 쓰지 않는다: 이 시험은 시계를 멈춰 알림이 사라지지 않고, 390 폭에서는 앞 화면의 알림이 첫 줄을 가려
   //   누르기가 끝없이 기다렸다(동작 시간 제한이 없어 시험 시간 10분 × 다시 하기 — CI 가 멈춘 것처럼 보임)
-  const ev = page.locator("main table.ev tbody tr").first();
+  const ev = page.locator("main table.ev tbody tr").first().locator('[data-act="detail"]');
   if (await ev.count()) { await ev.press("Enter", { timeout: 15_000 }); await expect(page.locator("dialog.ev-sheet")).toBeVisible({ timeout: 15_000 }); }
   const box = page.locator(".mr").first();
   if (!(await box.count())) return; // 모의고사 열람 권한이 없는 계정은 칸이 없다
@@ -290,11 +290,14 @@ async function layoutChecks(page: Page): Promise<void> {
     const rows: [string, Awaited<ReturnType<typeof at>>][] = [];
     for (const [n, p] of sided) { await page.goto(p); await settle(page); rows.push([n, await at()]); }
     measured[`${w}x${h}`] = Object.fromEntries(rows);
+    // 조건 줄 자리는 조건 줄이 있는 첫 화면과 견준다 — 첫 화면(실전특강 개요)에 조건 줄이 없으면 전에는 모든 화면의 이 검사가 꺼졌다(1366 기출 180 ≠ 132 를 못 잡음, 항목 117 총괄 msg_55b547242b48)
+    const condBase = rows.find(([, r]) => r.cond)?.[1].cond;
+    expect(condBase, `${w}px: 조건 줄이 있는 화면이 하나는 있어야 함`).toBeTruthy();
     for (const [n, r] of rows) {
       expect(r.side, `${w}px ${n}: 왼쪽 너비 252px`).toBe(252);
       expect(r.main, `${w}px ${n}: 본문 시작 자리`).toBe(rows[0][1].main);
       expect([r.crumb?.x, r.crumb?.y, r.h1?.x, r.h1?.y], `${w}px ${n}: 경로·제목 자리`).toEqual([rows[0][1].crumb?.x, rows[0][1].crumb?.y, rows[0][1].h1?.x, rows[0][1].h1?.y]);
-      if (r.cond && rows[0][1].cond) expect([r.cond.x, r.cond.y], `${w}px ${n}: 조건 줄 자리`).toEqual([rows[0][1].cond.x, rows[0][1].cond.y]);
+      if (r.cond && condBase) expect([r.cond.x, r.cond.y], `${w}px ${n}: 조건 줄 자리`).toEqual([condBase.x, condBase.y]);
     }
   }
   writeFileSync(`${OUT}/93_자리_재기.json`, JSON.stringify(measured, null, 1));

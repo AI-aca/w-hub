@@ -1,5 +1,5 @@
 // 사이트 전체 훑기(항목 117 2절 표) PR 3 — 가로로 넘치는 줄의 '더 있음' 표시를 탭 줄 밖에도(공용 shell/layout.ts watchMore · markMore):
-//   25 조건 줄 단추 묶음(.cond .seg — 실전특강 반 고르기 등) · 26 조건 줄 밖 단추 묶음도 카드 밖으로 밀리지 않고 옆으로 밀림
+//   (25 조건 줄 단추 묶음은 뺌 — 아래 주석) · 26 조건 줄 밖 단추 묶음도 카드 밖으로 밀리지 않고 옆으로 밀림
 //   27 좁은 위 띠의 메뉴 줄(.top .menu .mlist — 입시 보조 줄은 원장님 12-19 로 없앰) · 28 표 상자(.tbox·.gridwrap — 오른쪽 끝만 흐림, 왼쪽은 붙은 첫 칸이 있어 흐리지 않음)
 // 390 · 768 · 1280 폭에서 넘칠 때만 표시(굴릴 수 없는 넓은 화면에서는 없음). 자료는 모두 가상.
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
@@ -34,36 +34,16 @@ const calm = (page: Page) => expect(page.locator(".main .loading")).toHaveCount(
 /** 끝까지 굴림 */
 const toEnd = (box: Locator) => box.evaluate((el) => { el.scrollLeft = el.scrollWidth; });
 
-test("준비: 실전특강 반 여덟(이름 긴 것) · 학생 몇 명(가상)", async ({ request }) => {
+test("준비: 학생 몇 명 · 자소서 학년도 여덟(가상)", async ({ request }) => {
   I.owner = await token(request, "owner@test.kr", "원장");
   sql(`update core.workspace_areas set ready = true where workspace_id = '${WS}' and area = 'admission'`);
   const c = ((await call(request, "me")).centers as J[]).filter((x) => x.workspace_id === WS)[0].id;
   for (const n of ["넘침가", "넘침나", "넘침다"]) await call(request, "studentSave", { name: n, center_id: c, school_name: "가상넘침중학교" });
-  await call(request, "classSetup", { kind: "course", name: "가상 넘침 과정" });
-  I.course = (await call(request, "classMeta")).courses[0].id;
-  await call(request, "classSetup", { kind: "term", course_id: I.course, name: "올해 학기", starts_on: `${Y}-01-01`, ends_on: `${Y}-12-31` });
-  I.term = ((await call(request, "classMeta")).terms as J[])[0].id;
-  for (let i = 1; i <= 8; i++) await call(request, "classSetup", { kind: "class", course_id: I.course, name: `가상 넘침 ${i}반` });
   // 26: 자소서 설정의 적용 학년도 갈래(조건 줄 밖 .seg)가 넘치도록 학년도 여덟(가상 학교 하나)
   for (let y = Y - 5; y <= Y + 2; y++) await call(request, "admEssaySchoolSave", { school_name: "가상넘침과학고", school_year: y, include_spaces: true, questions: [{ label: "가상 문항", content: "", limit_chars: 500, details: [] }] });
 });
 
-test("25 조건 줄 단추 묶음(실전특강 반 여덟): 390 은 끝 흐림 → 끝까지 밀면 앞쪽 흐림 · 1280 은 넘치지 않아 없음", async ({ page }) => {
-  await open(page, `/#/${WS}/class/${I.term}/dash`, 390);
-  await calm(page);
-  await page.locator(".cond-sum").click();
-  const seg = page.locator(".cond").getByRole("tablist", { name: "반" });
-  await expect(seg).toHaveAttribute("data-more", "r");
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "390 에서 화면이 옆으로 넘치지 않음").toBe(true);
-  await shot(page, "01_390_반고르기_더있음");
-  await toEnd(seg);
-  await expect(seg).toHaveAttribute("data-more", "l");
-  await page.setViewportSize({ width: 768, height: 844 });
-  await shot(page, "01b_768_반고르기");
-  await page.setViewportSize({ width: 1280, height: 844 });
-  await expect(page.getByRole("tablist", { name: "반" })).not.toHaveAttribute("data-more", /./);
-  await shot(page, "01c_1280_반고르기");
-});
+// 25 조건 줄 단추 묶음은 뺌: 319 에서 실전특강 반을 고르기 칸으로 바꿔 조건 줄에 여덟 넘는 단추 묶음이 없음 — 넘침 흐림은 26~28 이 보고, 그런 묶음이 다시 생기면 점수표(조건 줄 단추 묶음 6개 넘음)가 알림
 
 test("28 표 상자: 768 학생 목록 표가 넘치면 오른쪽 끝 흐림 · 끝까지 밀면 표시가 없어짐(왼쪽은 붙은 첫 칸이라 흐리지 않음) · 1280 은 없음", async ({ page }) => {
   await open(page, `/#/${WS}/students?k=all`, 390);
