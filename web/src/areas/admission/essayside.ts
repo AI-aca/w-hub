@@ -109,23 +109,38 @@ async function edit(app: App, it: Item, a: Annot | null): Promise<void> {
   let color: Annot["color"] = a?.color ?? "red", memo = a?.memo ?? "";
   const quote = a?.quote ?? sel!.quote;
   const sv = { busy: false }; // 저장 응답을 기다리는 동안(닫거나 옮기면 '저장은 끝까지 됩니다' — leave) 저장 단추를 막음
+  // 그사이 다른 선생님이 고쳤거나 지웠으면(409·404) 창 안에 까닭 + [새로 불러오기], 쓴 메모는 그대로(예상질문 답 첨삭 iqannot.ts 와 같은 알림)
+  let err = "", stale = false;
   openDialog(a ? "첨삭 고치기" : "첨삭 달기", (close, redraw) => html`<div class="db">
     <div class="ps-q" style="margin-bottom:8px">“${quote.length > 80 ? quote.slice(0, 80) + "…" : quote}”</div>
     <div class="seg" role="radiogroup" aria-label="색">${(["red", "green", "blue"] as const).map((c) => html`<button role="radio" aria-checked=${color === c ? "true" : "false"}
       class=${color === c ? "on" : ""} @click=${() => { color = c; redraw(); }}><span class=${`ps-no ${c}`}></span> ${COLOR_KO[c]}</button>`)}</div>
     <label class="note" for="ps-annot-memo">메모(2,000자까지)</label>
-    <textarea ${grow()} id="ps-annot-memo" class="ps-ta" maxlength="2000" .value=${memo} @input=${(e: Event) => { memo = (e.target as HTMLTextAreaElement).value; }}></textarea></div>
-    <div class="df"><button class="btn" @click=${close}>취소</button><button class="btn pri" ?disabled=${sv.busy} @click=${async () => {
-      sv.busy = true; redraw();
+    <textarea ${grow()} id="ps-annot-memo" class="ps-ta" maxlength="2000" .value=${memo} @input=${(e: Event) => { memo = (e.target as HTMLTextAreaElement).value; }}></textarea>
+    ${err ? html`<div class="callout al-in" role="alert" style="margin-top:8px">${err}
+      ${stale ? html`<div style="margin-top:6px"><button class="btn sm" @click=${async () => { close(); E.sel = null; await load(app, E.tid); }}>새로 불러오기</button></div>` : nothing}</div>` : nothing}</div>
+    <div class="df"><button class="btn" @click=${close}>취소</button><button class="btn pri" ?disabled=${sv.busy || stale} @click=${async () => {
+      sv.busy = true; err = ""; redraw();
       try {
-        const nb = { track_id: E.tid, school: it.school, label: it.label, quote, occurrence: sel!.occurrence, color, memo };
-        await api("admAnnotSave", a ? { track_id: E.tid, id: a.id, color, memo } : { ...nb, client_key: KEYS.of(nb) }); // 새 첨삭은 다시 보내기 열쇠(항목 128)
-        if (!a) KEYS.done(nb);
+        // 고치기는 색·메모만 보낸다. 새 첨삭 몸통(고른 문장 자리 sel)은 달기일 때만 만든다 — 문장을 고르지 않은 채 [수정]을 누르면 sel 이 없다(걸음 시험에서 찾은 오류)
+        if (a) await api("admAnnotSave", { track_id: E.tid, id: a.id, base_at: a.base_at, color, memo });
+        else {
+          const nb = { track_id: E.tid, school: it.school, label: it.label, quote, occurrence: sel!.occurrence, color, memo };
+          await api("admAnnotSave", { ...nb, client_key: KEYS.of(nb) }); // 새 첨삭은 다시 보내기 열쇠(항목 128)
+          KEYS.done(nb);
+        }
         close(); toast(a ? "첨삭을 고쳤습니다." : "첨삭을 달았습니다.", "ok"); E.sel = null; await load(app, E.tid);
-      } catch (e) { toast(errMsg(e), "bad"); } finally { sv.busy = false; redraw(); }
+      } catch (e) {
+        const st = (e as { status?: number }).status;
+        if (a && (st === 409 || st === 404)) { err = errMsg(e); stale = true; } else toast(errMsg(e), "bad");
+      } finally { sv.busy = false; redraw(); }
     }}>저장</button></div>`, { leave: savingLeave(() => sv.busy) });
 }
 async function del(app: App, a: Annot): Promise<void> {
   if (ONE.busy || !(await ask("첨삭 삭제", "이 첨삭(색·메모)을 삭제할까요? 학생 글은 바뀌지 않습니다.", "삭제"))) return;
-  try { await ONE.run(() => app.redraw(), async () => { await api("admAnnotDelete", { track_id: E.tid, id: a.id }); toast("첨삭을 삭제했습니다.", "ok"); await load(app, E.tid); }); } catch (e) { toast(errMsg(e), "bad"); }
+  try { await ONE.run(() => app.redraw(), async () => { await api("admAnnotDelete", { track_id: E.tid, id: a.id, base_at: a.base_at }); toast("첨삭을 삭제했습니다.", "ok"); await load(app, E.tid); }); } catch (e) {
+    toast(errMsg(e), "bad");
+    const st = (e as { status?: number }).status;
+    if (st === 409 || st === 404) await load(app, E.tid); // 그사이 고쳐졌거나 지워졌으면 최신 첨삭을 보임
+  }
 }

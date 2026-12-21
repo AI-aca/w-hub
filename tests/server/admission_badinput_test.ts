@@ -127,19 +127,19 @@ Deno.test({ name: "막지 않고 잘라 저장하거나 날짜로 보지 않는 
   ROWS.push(["B", "모의면접 학교별 실제 면접일", "'아무 글'", "200 — 날짜인지 보지 않고 저장(화면은 날짜 칸)"]);
 }});
 
-Deno.test({ name: "같은 것 두 번 · 두 사람이 같은 학생을 동시에: 앞 저장의 번호로 다시 보내면 409 · 자소서 첨삭 고치기는 나중 것이 남음(지금 동작)", ...opts, fn: async () => {
+Deno.test({ name: "같은 것 두 번 · 두 사람이 같은 학생을 동시에: 앞 저장의 번호로 다시 보내면 409 · 자소서 첨삭 고치기도 409(덮지 않음)", ...opts, fn: async () => {
   // 합불: 같은 번호(ver)로 두 번 보내면 둘째는 409 — 두 번 누름·두 사람 동시 저장이 같은 길
   const v = await trackVer("B");
   ok200(await B("admPassSave", { track_id: K.B, key: "result_1st", value: "합", ver: v }));
   refused("B", "합불 같은 번호로 두 번(두 번 누름 · 두 사람)", "ver 같음", await B("admPassSave", { track_id: K.B, key: "result_1st", value: "불", ver: v }), 409,
     "다른 사람이 먼저 고쳤습니다. 새로 불러온 뒤 다시 하세요.");
   eq((await sql`select result_1st from admission.profiles where track_id = ${K.B}`)[0].result_1st, "합", "앞 저장이 남음");
-  // 자소서 첨삭 고치기: 번호가 없어 나중 것이 남음(두 선생님이 같은 첨삭을 고치면 앞 사람 것이 덮임)
-  const id = (await sql`select id::int as id from admission.annotations where track_id = ${K.A} order by id limit 1`)[0].id;
-  ok200(await A("admAnnotSave", { id, track_id: K.A, school: SCH, label: Q1, quote: "탐구를", occurrence: 0, color: "red", memo: "가상 선생님 1" }));
-  ok200(await A("admAnnotSave", { id, track_id: K.A, school: SCH, label: Q1, quote: "탐구를", occurrence: 0, color: "blue", memo: "가상 선생님 2" }));
-  eq((await sql`select color, memo from admission.annotations where id = ${id}`)[0], { color: "blue", memo: "가상 선생님 2" });
-  ROWS.push(["A", "자소서 첨삭 고치기를 두 사람이", "번호 없음", "200 · 200 — 나중 것이 남음(앞 사람 것 덮임, 알림 없음)"]);
+  // 자소서 첨삭 고치기를 두 사람이(총괄 msg_359c0fe7c4a9 결정): 같은 번호로 연 나중 사람은 409 — 앞 사람 글이 남음(예상질문 답 첨삭과 같은 글)
+  const [an] = await sql`select id::int as id, to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at from admission.annotations where track_id = ${K.A} order by id limit 1`;
+  ok200(await A("admAnnotSave", { id: an.id, base_at: an.at, track_id: K.A, color: "red", memo: "가상 선생님 1" }));
+  refused("A", "자소서 첨삭 고치기를 두 사람이(같은 번호로 연 나중 사람)", "base_at 같음", await A("admAnnotSave", { id: an.id, base_at: an.at, track_id: K.A, color: "blue", memo: "가상 선생님 2" }),
+    409, "다른 선생님이 이 첨삭을 먼저 고쳤습니다. 새로 불러온 뒤 다시 고치세요.");
+  eq((await sql`select color, memo from admission.annotations where id = ${an.id}`)[0], { color: "red", memo: "가상 선생님 1" }, "앞 사람 글이 남음");
 }});
 
 Deno.test({ name: "정리 · 표 출력", ...opts, fn: async () => {

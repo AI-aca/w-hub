@@ -198,7 +198,9 @@ Deno.test({ name: "잠금: 선생님 잠금이면 학생 저장·최종 제출 �
   eq((await W(T.ad, "admEssayUnlock", { track_id: K.A })).status, 409, "이미 반려됨");
 }});
 
-Deno.test({ name: "첨삭: 달기·색 고치기·삭제 · 다른 학생 줄 번호로는 못 고침 · 학생 글은 그대로", ...opts, fn: async () => {
+Deno.test({ name: "첨삭: 달기·색 고치기·삭제 · 다른 학생 줄 번호로는 못 고침 · 학생 글은 그대로 · 두 선생님이 같은 첨삭을 고치면 나중 사람은 409(덮지 않음)", ...opts, fn: async () => {
+  /** 그 첨삭을 열 때 받는 번호(마지막 고친 때) */
+  const at = async (id: number) => ((await get()).annotations as J[]).find((x) => x.id === id)!.base_at as string;
   const before = (await get()).rows.length;
   const a = ok200(await W(T.ed, "admAnnotSave", { track_id: K.A, school: SCH, label: Q1, quote: "탐구를", occurrence: 0, color: "green", memo: "가상 메모" }));
   eq((await W(T.ed, "admAnnotSave", { track_id: K.A, school: SCH, label: Q1, quote: "탐구를", color: "pink" })).status, 400);
@@ -206,17 +208,25 @@ Deno.test({ name: "첨삭: 달기·색 고치기·삭제 · 다른 학생 줄 �
   const nk = { track_id: K.A, school: SCH, label: Q1, quote: "탐구를", occurrence: 0, color: "red", memo: "", client_key: crypto.randomUUID() };
   const k1 = ok200(await W(T.ed, "admAnnotSave", nk)), k2 = ok200(await W(T.ed, "admAnnotSave", nk));
   eq([k2.id, k2.again, (await get()).annotations.length], [k1.id, true, 2]);
-  ok200(await W(T.ed, "admAnnotDelete", { track_id: K.A, id: k1.id }));
+  ok200(await W(T.ed, "admAnnotDelete", { track_id: K.A, id: k1.id, base_at: await at(k1.id) }));
   // 처음 것이 그사이 지워졌으면 같은 열쇠로 다시 보내도 '저장됨'만 뜨지 않고 새로 단다(#168 확인 검수 N4)
   const k3 = ok200(await W(T.ed, "admAnnotSave", nk)), k4 = ok200(await W(T.ed, "admAnnotSave", nk));
   eq([k3.id !== k1.id, k3.again ?? false, k4.id, k4.again, (await get()).annotations.length], [true, false, k3.id, true, 2], "지운 뒤 다시 = 새 줄 하나");
-  ok200(await W(T.ed, "admAnnotDelete", { track_id: K.A, id: k3.id }));
-  ok200(await W(T.ed, "admAnnotSave", { track_id: K.A, id: a.id, color: "blue", memo: "가상 고친 메모" }));
-  eq((await W(T.ad, "admAnnotSave", { track_id: K.B, id: a.id, color: "red" })).status, 404, "다른 학생 줄");
+  ok200(await W(T.ed, "admAnnotDelete", { track_id: K.A, id: k3.id, base_at: await at(k3.id) }));
+  // 두 선생님이 같은 첨삭을 같은 번호로 열어 고침: 앞 사람은 저장, 나중 사람은 409(앞 사람 글을 덮지 않음) · 지우기도 같음 · 번호 없이 보내면 400
+  const opened = await at(a.id);
+  const first = ok200(await W(T.ed, "admAnnotSave", { track_id: K.A, id: a.id, base_at: opened, color: "blue", memo: "가상 고친 메모" }));
+  ok(first.base_at > opened, "고치면 번호가 늘어남");
+  const late = await W(T.ad, "admAnnotSave", { track_id: K.A, id: a.id, base_at: opened, color: "red", memo: "가상 늦은 메모" });
+  eq([late.status, late.json.error, late.json.code], [409, "다른 선생님이 이 첨삭을 먼저 고쳤습니다. 새로 불러온 뒤 다시 고치세요.", "conflict"]);
+  const lateDel = await W(T.ad, "admAnnotDelete", { track_id: K.A, id: a.id, base_at: opened });
+  eq([lateDel.status, lateDel.json.error], [409, "다른 선생님이 이 첨삭을 먼저 고쳤습니다. 새로 불러온 뒤 다시 지우세요."]);
+  eq((await W(T.ed, "admAnnotSave", { track_id: K.A, id: a.id, color: "red" })).status, 400, "번호 없음(옛 화면)");
+  eq((await W(T.ad, "admAnnotSave", { track_id: K.B, id: a.id, base_at: first.base_at, color: "red" })).status, 404, "다른 학생 줄");
   let g = await get();
   eq([g.annotations.map((x: J) => [x.quote, x.color, x.memo, x.created_by_role]), g.rows.length], [[["탐구를", "blue", "가상 고친 메모", "선생님"]], before]);
-  ok200(await W(T.ed, "admAnnotDelete", { track_id: K.A, id: a.id }));
-  eq((await W(T.ed, "admAnnotDelete", { track_id: K.A, id: a.id })).status, 404, "이미 삭제");
+  ok200(await W(T.ed, "admAnnotDelete", { track_id: K.A, id: a.id, base_at: first.base_at }));
+  eq((await W(T.ed, "admAnnotDelete", { track_id: K.A, id: a.id, base_at: first.base_at })).status, 404, "이미 삭제");
   g = await get();
   eq(g.annotations, []);
 }});

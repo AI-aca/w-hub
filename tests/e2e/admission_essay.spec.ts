@@ -183,6 +183,22 @@ test("편집창(입력): 문항·세부 문항·글자 수 · 저장(확인 창)
   await expect(page.locator(".toast").last()).toContainText("첨삭을 달았습니다.");
   await expect(page.locator("mark.ps-mk.green")).toContainText("가상 실험");
   await expect.poll(async () => (await db`select quote, color from admission.annotations where track_id = ${S.tA} order by id desc limit 1`)[0]).toEqual({ quote: "가상 실험", color: "green" });
+  // 두 선생님이 같은 첨삭을 고침(총괄 msg_359c0fe7c4a9): 창을 연 사이 다른 선생님이 먼저 고침 → 창 안에 까닭(예상질문 답 첨삭과 같은 글) · 쓴 메모 그대로 ·
+  //   저장 막힘 · 앞 사람 글이 남음 → [새로 불러오기] 하면 앞 사람 글이 보임
+  await page.locator(".ps-alist li").filter({ hasText: "가상 첨삭 메모" }).getByRole("button", { name: "수정" }).click();
+  const fixDlg = dlg(page, "첨삭 고치기");
+  await fixDlg.getByLabel("메모(2,000자까지)").fill("가상 늦은 메모");
+  await db`update admission.annotations set memo = '가상 다른 선생님 메모', updated_at = updated_at + interval '1 second' where track_id = ${S.tA} and memo = '가상 첨삭 메모'`;
+  await fixDlg.getByRole("button", { name: "저장" }).click();
+  await expect(fixDlg.getByRole("alert")).toContainText("다른 선생님이 이 첨삭을 먼저 고쳤습니다. 새로 불러온 뒤 다시 고치세요.");
+  await expect(fixDlg.getByLabel("메모(2,000자까지)"), "쓴 메모 그대로").toHaveValue("가상 늦은 메모");
+  await expect(fixDlg.getByRole("button", { name: "저장" })).toBeDisabled();
+  expect((await db`select count(*)::int as n from admission.annotations where track_id = ${S.tA} and memo = '가상 다른 선생님 메모'`)[0].n, "앞 사람 글이 남음").toBe(1);
+  await shot(page, "02a_첨삭_동시고침");
+  await fixDlg.getByRole("button", { name: "새로 불러오기" }).click();
+  await expect(fixDlg).toHaveCount(0);
+  await page.getByRole("tab", { name: /첨삭/ }).click();
+  await expect(page.locator(".ps-alist li")).toContainText(["가상 다른 선생님 메모"]);
   // AI: 가상 결과는 제목·목록·굵게로 보임 · 지시문이 없으면 쉬운 말로 멈춤(AI 를 부르지 않음)
   sql(`insert into core.settings (key, value) values ('gemini_key', '"test-fake"'::jsonb), ('gemini_model', '"test-model"'::jsonb) on conflict (key) do update set value = excluded.value`);
   await page.reload();
