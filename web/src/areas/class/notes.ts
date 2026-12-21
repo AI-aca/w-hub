@@ -105,11 +105,11 @@ async function check(app: App, i: Inc): Promise<void> {
 }
 
 function editIncident(app: App, i: Inc | null): void {
-  if (S.rosterCourse !== S.courseId) void loadRoster(app, S.courseId); // 학생 고르기(반 학생)
+  const need = S.rosterCourse !== S.courseId || !S.roster; // 학생 고르기(반 학생) — 아직 명부가 없으면 받아 창을 다시 그린다(아래)
   const f = { on_date: i?.on_date ?? today(), kind: i?.kind ?? INCIDENT_KINDS[0], level: i?.level ?? "normal", class_id: i?.class_id ?? 0, student_id: i?.student_id ?? "", body: i?.body ?? "" };
   const key = clientKey();
   const sv = busyFlag();
-  openDialog(i ? "특이사항 고치기" : "특이사항 보고", (close, redraw) => {
+  const h = openDialog(i ? "특이사항 고치기" : "특이사항 보고", (close, redraw) => {
     const studs = (S.roster ?? []).filter((r) => r.status !== "left" && (!f.class_id || r.class_id === f.class_id));
     const opt = (v: string, l: string, cur: string) => html`<option value=${v} ?selected=${v === cur}>${l}</option>`;
     return html`<div class="db"><div class="form">
@@ -133,6 +133,8 @@ function editIncident(app: App, i: Inc | null): void {
         if (ok) { close(); toast(i ? "고쳤습니다." : "보고했습니다.", "ok"); await reload(app); }
       }}>${i ? "저장" : "보고 등록"}</button></div>`;
   }, { leave: savingLeave(() => sv.busy) });
+  // 창은 app.redraw 로 다시 그려지지 않는다 — 명부가 창을 연 뒤에 오면 학생 칸이 '해당 학생 없음' 하나로 남았다(걷기 12-22)
+  if (need) void loadRoster(app, S.courseId).then(h.redraw);
 }
 
 // ── 요청·건의 ────────────────────────────────────────────────────────────────
