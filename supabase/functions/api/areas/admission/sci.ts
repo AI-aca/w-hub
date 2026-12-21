@@ -16,6 +16,8 @@ import { mustManage, WORK_KO, workCounts } from "../../lib/admission_work.ts";
 import { type PassKey, passCascade, type PassValue } from "../../lib/admission_essay.ts";
 import { KIND_KO, kindOf, PASS_KEYS, PASS_KO, SCI_SKIPPED, SMS_NOTICE_MAX } from "../../lib/admission_sci.ts";
 import { essayToken, expireLinks, lockLink } from "../../lib/admission_link.ts";
+import { exAutoSync } from "../../lib/admission_exauto.ts";
+import { type Claim, startStep } from "../../lib/admission_job.ts";
 
 /** 문자 추가 안내 설정 키(작업공간 A — 6단계 그대로) */
 export const SMS_KEY = "admission_sms_notice";
@@ -78,7 +80,14 @@ export default [
       const ver = await saveProfile(tx, t.id, b.ver, me.email, up);
       await log(tx, me.email, "합불 고치기", { track_id: t.id, [(fo ? FOREIGN_PASS_KO[key] : undefined) ?? PASS_KO[key]]: value }, ws, AREA);
       const [p] = await tx`select result_1st, result_2nd, result_final, gifted_1st, gifted_2nd, gifted_final from admission.profiles where track_id = ${t.id}`;
-      return { ok: true, ver, ...p };
+      // 최종 합격이면 그 학생 생기부를 합격 사례로 자동 등록, 합격이 빠지면 보관(항목 169 — 원천은 이 합불 하나, lib/admission_exauto.ts)
+      const ex = await exAutoSync(tx, ws, t.id, me.email);
+      return { ok: true, ver, ...p, exemplar: ex.state, claim: ex.claim };
+    },
+    after: (r) => {
+      const { claim, ...rest } = r as Record<string, unknown> & { claim: Claim | null };
+      void startStep(claim);
+      return Promise.resolve(rest);
     },
   }),
 

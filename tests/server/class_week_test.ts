@@ -1,0 +1,214 @@
+// 실전특강 주간 기록 읽기 서버 시험 (로컬 Postgres, db_reset 후). 짜임 문서 1절 · 8-2 · 부록 A1(weekSheet) · A2(weekItemGrid) · A3(weekStatus).
+// 학기 주차(수학 진도 주차) ↔ 수업 줄 이어 붙이기 · 명단 = 그 수업 날 그 반(반 이력) · 옮겨 온 주 · 휴회 · 적극성 등급 · 태도 횟수 · 학기 점수 = 평가 계산 · 내 칸.
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
+import { deepStrictEqual } from "node:assert";
+import { watch } from "./race.ts";
+import postgres from "postgres";
+import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
+import { testPort } from "../local/ports.mjs";
+
+const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
+const JWKS_PORT = testPort("WHUB_TEST_JWKS_PORT", 8095);
+const DB_URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
+Deno.env.set("SUPABASE_DB_URL", DB_URL);
+Deno.env.set("WHUB_GOOGLE_JWKS_URL", `http://localhost:${JWKS_PORT}/certs`);
+Deno.env.set("WHUB_GOOGLE_ISSUER", TEST_ISSUER);
+Deno.env.set("WHUB_GOOGLE_CLIENT_ID", TEST_CLIENT_ID);
+Deno.env.set("WHUB_OWNER_EMAILS", "owner@test.kr");
+Deno.env.set("WHUB_ALLOWED_ORIGINS", "https://ai-aca.github.io");
+const jwks = serveJwks(JWKS_PORT);
+const handle = watch((await import("../../supabase/functions/api/handler.ts")).handle);
+const sql = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {} });
+
+// deno-lint-ignore no-explicit-any
+type J = Record<string, any>;
+async function call(body: J): Promise<{ status: number; json: J }> {
+  const res = await handle(new Request("http://x/api", { method: "POST", headers: { origin: "https://ai-aca.github.io", "content-type": "application/json" }, body: JSON.stringify(body) }));
+  return { status: res.status, json: await res.json() };
+}
+const login = async (email: string) => (await call({ action: "login", credential: await googleToken({ email, name: email }) })).json.token as string;
+const opts = { sanitizeOps: false, sanitizeResources: false };
+const T: Record<string, string> = {};
+const W = (u: string, action: string, b: J = {}) => call({ action, token: T[u], ws: "weiz", ...b });
+const ok200 = (r: { status: number; json: J }) => { eq(r.status, 200, JSON.stringify(r.json)); return r.json; };
+const I: J = {};
+const sheet = async (u: string, cls: number, wk: number, sub = I.alg) => ok200(await W(u, "weekSheet", { term_id: I.term, class_id: cls, subject_id: sub, week_id: wk }));
+const grid = async (item: string, cls = I.A) => ok200(await W("viewer", "weekItemGrid", { term_id: I.term, class_id: cls, subject_id: I.alg, item }));
+const names = (d: J) => d.rows.map((r: J) => r.student.name);
+const rowOf = (d: J, sid: string) => d.rows.find((r: J) => r.student.id === sid);
+const rec = (u: string, ses: number, cls: number, sid: string, field: string, value: unknown) =>
+  W(u, "recordSave", { session_id: ses, class_id: cls, student_id: sid, field, value });
+
+Deno.test({ name: "준비: 반 둘 · 대수 수업 세 주(주차 표는 수업 저장이 같이 만듦) · 학생 넷(라는 09-10 B → A, 다는 09-15 휴회) · 담당 강사", ...opts, fn: async () => {
+  T.owner = await login("owner@test.kr");
+  for (const a of ["class", "scores_weekly"]) await sql`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = ${a}`;
+  for (const [u, role] of [["tch", "editor"], ["viewer", "viewer"]] as [string, string][]) {
+    await login(`${u}@test.kr`);
+    ok200(await call({ action: "userSave", token: T.owner, email: `${u}@test.kr`, status: "approved", memberships: [{ workspace_id: "weiz", area: "class", role }, { workspace_id: "weiz", area: "scores_weekly", role }] }));
+    T[u] = await login(`${u}@test.kr`);
+  }
+  ok200(await call({ action: "staffSave", token: T.owner, ws: "weiz", name: "가상강사", email: "tch@test.kr" }));
+  ok200(await W("owner", "classSetup", { kind: "course", name: "가상 과정" }));
+  I.course = ok200(await W("owner", "classMeta")).courses[0].id;
+  ok200(await W("owner", "classSetup", { kind: "term", course_id: I.course, name: "1차", starts_on: "2026-09-01", ends_on: "2026-12-31" }));
+  for (const n of ["대수", "기하"]) ok200(await W("owner", "classSetup", { kind: "subject", course_id: I.course, name: n, category: "수학" }));
+  for (const n of ["A반", "B반"]) ok200(await W("owner", "classSetup", { kind: "class", course_id: I.course, name: n }));
+  const m = ok200(await W("owner", "classMeta"));
+  I.term = m.terms[0].id; I.alg = m.subjects[0].id; I.geo = m.subjects[1].id; I.A = m.classes[0].id; I.B = m.classes[1].id;
+  I.staff = m.staff.find((s: J) => s.name === "가상강사").id;
+  const mk = async (d: string, label: string, cells: J[]) => ok200(await W("owner", "sessionSave", { term_id: I.term, on_date: d, start_t: "10:00", end_t: "12:00", week_label: label, cells }))
+    .sessions.find((x: J) => x.on_date === d).id as number;
+  I.s1 = await mk("2026-09-05", "1주차", [{ class_id: I.A, subject_id: I.alg, staff_id: I.staff }, { class_id: I.B, subject_id: I.alg }]);
+  I.s2 = await mk("2026-09-12", "2주차", [{ class_id: I.A, subject_id: I.alg, staff_id: I.staff }, { class_id: I.B, subject_id: I.alg }]);
+  I.s3 = await mk("2026-09-19", "3주차", [{ class_id: I.A, subject_id: I.alg, staff_id: I.staff }]);
+  // 수업 저장이 같은 이름의 진도 주차(수학 줄)를 같이 만든다(총괄 결정 12-21 — timetable.ts ensureWeek). 4주차는 수업 없이 진도에서만 더함
+  eq((await sql`select label from class.weeks where term_id = ${I.term} and category = '수학' order by no`).map((r) => r.label), ["1주차", "2주차", "3주차"], "수업 저장이 진도 주차를 같이 만듦");
+  ok200(await W("owner", "weekSave", { term_id: I.term, category: "수학", label: "4주차" }));
+  ok200(await W("owner", "weekSave", { term_id: I.term, category: "과학", label: "1주차" }));
+  const wk = await sql`select id::int as id, label from class.weeks where term_id = ${I.term} and category = '수학' order by no`;
+  [I.w1, I.w2, I.w3, I.w4] = wk.map((w) => w.id);
+  eq((await sql`select week_id::int as w from class.sessions where term_id = ${I.term} order by on_date`).map((r) => r.w), [I.w1, I.w2, I.w3], "같은 이름 수업이 붙음");
+  for (const [n, cls] of [["가", I.A], ["나", I.A], ["다", I.A], ["라", I.B]] as [string, number][]) {
+    const s = ok200(await W("owner", "studentSave", { name: `가상${n}` }));
+    ok200(await W("owner", "rosterAdd", { course_id: I.course, student_ids: [s.id] }));
+    const r = ok200(await W("owner", "rosterList", { course_id: I.course })).rows.find((x: J) => x.student_id === s.id);
+    ok200(await W("owner", "rosterSave", { course_id: I.course, student_id: s.id, ver: r.ver, class_id: cls }));
+    I[n] = s.id;
+  }
+  const ver = async (sid: string) => (await sql`select ver::int as v from class.enrollments where course_id = ${I.course} and student_id = ${sid}`)[0].v;
+  ok200(await W("owner", "classMove", { course_id: I.course, student_id: I.라, to_class: I.A, on_date: "2026-09-10", kind: "승급", note: "", from_ver: await ver(I.라) }));
+  ok200(await W("owner", "classPause", { course_id: I.course, student_id: I.다, paused: true, on_date: "2026-09-15", note: "", from_ver: await ver(I.다) }));
+}});
+
+Deno.test({ name: "이번 주(weekSheet): 명단 = 그 수업 날 그 반 · 옮겨 온 주 · 휴회 · 빈 주 · 주차 검사", ...opts, fn: async () => {
+  const a1 = await sheet("viewer", I.A, I.w1);
+  eq(names(a1), ["가상가", "가상나", "가상다"], "09-05 에 라는 아직 B반");
+  eq([a1.week.label, a1.week.from, a1.week.to, a1.cell.session_id, a1.cell.staff_id], ["1주차", "2026-09-05", "2026-09-05", I.s1, I.staff]);
+  eq(rowOf(a1, I.가), { student: { id: I.가, name: "가상가", name_no: rowOf(a1, I.가).student.name_no, center_id: null, school_name: "" }, from_week: null, paused: false,
+    att: null, book: null, beh: null, nt: null, hw: null, act_g: null, act: null, test: null, ver: 0 });
+  eq(a1.fill, { done: 0, total: 3 });
+  eq(names(await sheet("viewer", I.B, I.w1)), ["가상라"]);
+  const a2 = await sheet("viewer", I.A, I.w2);
+  eq(names(a2), ["가상가", "가상나", "가상다", "가상라"]);
+  eq(rowOf(a2, I.라).from_week, 2, "09-10 에 옮겨 와 2주차부터");
+  eq(names(await sheet("viewer", I.B, I.w2)), [], "옮긴 뒤 B반에 없음");
+  const a3 = await sheet("viewer", I.A, I.w3);
+  eq([rowOf(a3, I.다).paused, rowOf(a3, I.가).paused, a3.fill.total], [true, false, 3], "휴회는 줄은 두고 채움 셈에서 뺌");
+  const a4 = await sheet("viewer", I.A, I.w4);
+  eq([a4.cell, a4.more_cells, a4.review], [null, [], []], "수업 없는 주 → cell null(빈 화면)");
+  eq((await sheet("viewer", I.B, I.w3)).cell, null, "B반은 3주차 수업 없음");
+  const sciW = (await sql`select id::int as id from class.weeks where term_id = ${I.term} and category = '과학'`)[0].id;
+  eq((await W("viewer", "weekSheet", { term_id: I.term, class_id: I.A, subject_id: I.alg, week_id: sciW })).status, 400, "학기 주차 = 수학 줄만");
+  eq((await W("viewer", "weekSheet", { term_id: I.term, class_id: 999999, subject_id: I.alg, week_id: I.w1 })).status, 400, "이 과정 반 아님");
+  eq((await W("viewer", "weekSheet", { term_id: I.term, class_id: I.A, subject_id: 999999, week_id: I.w1 })).status, 400, "이 과정 과목 아님");
+}});
+
+Deno.test({ name: "저장: 적극성 A~C · 태도 횟수 · 칸 하나도 붙여넣기도 그 수업 날 그 반 명단(붙여넣기는 휴회 뺌)", ...opts, fn: async () => {
+  eq(ok200(await rec("tch", I.s1, I.A, I.가, "act_g", "A")).value, "A");
+  eq((await rec("tch", I.s1, I.A, I.가, "act_g", "D")).status, 400, "적극성은 A~C");
+  eq(ok200(await rec("tch", I.s1, I.A, I.나, "beh", 1)).value, 1);
+  for (const v of [51, 0.5, -1]) eq((await rec("tch", I.s1, I.A, I.나, "beh", v)).status, 400, `태도 ${v}(횟수 0~50 — 총괄 결정 12-20)`);
+  eq(ok200(await rec("tch", I.s1, I.A, I.나, "beh", 0)).value, 0, "0 은 받음");
+  ok200(await rec("tch", I.s1, I.A, I.나, "beh", 1));
+  const no = await rec("owner", I.s1, I.A, I.라, "att", "지각");
+  eq([no.status, no.json.code, no.json.class_id, no.json.class_name, no.json.on_date], [400, "not_in_class", I.B, "B반", "2026-09-05"], "09-05 에 라는 B반(그날 반을 같이 줌)");
+  ok200(await rec("owner", I.s1, I.B, I.라, "att", "지각"));
+  ok200(await rec("owner", I.s2, I.A, I.라, "act_g", "C"));
+  eq(ok200(await W("tch", "recordSave", { session_id: I.s1, class_id: I.A, student_id: I.가, field: "act_g", value: "B", from: "A" })).value, "B", "from 확인도 적극성에");
+  eq((await W("tch", "recordSave", { session_id: I.s1, class_id: I.A, student_id: I.가, field: "act_g", value: "C", from: "A" })).status, 409);
+  eq((await W("tch", "recordsPaste", { session_id: I.s1, class_id: I.A, field: "act_g", rows: [{ student_id: I.가, value: "A" }, { student_id: I.라, value: "A" }] })).status, 400, "그날 다른 반 학생 섞임");
+  ok200(await W("tch", "recordsPaste", { session_id: I.s1, class_id: I.A, field: "act_g", rows: [{ student_id: I.가, value: "A" }, { student_id: I.다, value: "B" }] }));
+  eq((await W("tch", "recordsPaste", { session_id: I.s3, class_id: I.A, field: "hw", rows: [{ student_id: I.다, value: "A" }] })).status, 400, "그날 휴회 학생은 붙여넣기에서 뺌");
+  const a1 = await sheet("viewer", I.A, I.w1);
+  eq([rowOf(a1, I.가).act_g, rowOf(a1, I.나).beh, rowOf(a1, I.다).act_g, a1.fill], ["A", 1, "B", { done: 3, total: 3 }]);
+  eq((await rec("tch", I.s1, I.B, I.라, "att", "결석")).status, 403, "담당 강사는 자기 칸만");
+}});
+
+Deno.test({ name: "내 칸 · 고칠 수 있음: 담당 강사 · 원장 · 열람", ...opts, fn: async () => {
+  const t = await sheet("tch", I.A, I.w1), tb = await sheet("tch", I.B, I.w1), o = await sheet("owner", I.B, I.w1), v = await sheet("viewer", I.A, I.w1);
+  eq([t.mine, t.can_edit, tb.mine, tb.can_edit, o.mine, o.can_edit, v.mine, v.can_edit], [true, true, false, false, false, true, false, false]);
+}});
+
+Deno.test({ name: "항목별(weekItemGrid): 학생 × 주차 · 그 주 그 반이었는가 · 휴회 · 학기 점수 = 평가 계산 · 복습 차수", ...opts, fn: async () => {
+  const g = await grid("act_g");
+  eq(g.weeks.map((w: J) => [w.week.label, w.session_id]), [["1주차", I.s1], ["2주차", I.s2], ["3주차", I.s3], ["4주차", null]]);
+  eq(names(g), ["가상가", "가상나", "가상다", "가상라"]);
+  eq(rowOf(g, I.라).member, [false, true, true, false], "1주차는 B반, 수업 없는 4주차는 잠금");
+  eq(rowOf(g, I.다).paused, [false, false, true, false]);
+  eq([rowOf(g, I.가).values, rowOf(g, I.가).score], [["A", null, null, null], 100], "A 한 칸 = 5 × 20");
+  eq([rowOf(g, I.라).values, rowOf(g, I.라).score], [[null, "C", null, null], 20]);
+  eq(rowOf(g, I.나).score, 0, "넣은 칸이 없으면 0");
+  eq(rowOf(g, I.가).vers.map((x: number) => x > 0), [true, false, false, false]);
+  const b = await grid("beh");
+  eq([rowOf(b, I.나).values, rowOf(b, I.나).score], [[1, null, null, null], 97], "지적 한 주 = 100 − 3");
+  const ev = ok200(await W("viewer", "evalClass", { term_id: I.term, class_id: I.A, on_date: "2026-09-20" }));
+  const er = ev.rows.find((r: J) => r.student_id === I.나);
+  eq(er.comp[I.alg].attitude, rowOf(b, I.나).score, "결과 화면 계산과 같은 숫자");
+  eq(names(await grid("act_g", I.B)), ["가상라"], "한 주라도 B반이었던 학생");
+  ok200(await W("tch", "reviewSave", { term_id: I.term, subject_id: I.alg, student_id: I.가, no: 1, score: 80, state: "응시", session_id: I.s1 }));
+  const r = await grid("review");
+  eq([r.review_n, rowOf(r, I.가).values, rowOf(r, I.가).states, rowOf(r, I.가).sessions, rowOf(r, I.가).score], [2, [80, null], ["응시", "응시"], [I.s1, null], 80]);
+  const a1 = await sheet("viewer", I.A, I.w1);
+  eq(a1.review.map((x: J) => [x.no, x.rows.map((y: J) => [y.student_id, y.score, y.state])]), [[1, [[I.가, 80, "응시"]]]], "이 수업 칸에서 본 차수");
+  eq((await W("viewer", "weekItemGrid", { term_id: I.term, class_id: I.A, subject_id: I.alg, item: "mock" })).status, 400, "항목 검사");
+}});
+
+Deno.test({ name: "입력 현황(weekStatus): 주차 × 반·과목 n/m · 내 칸만", ...opts, fn: async () => {
+  const s = ok200(await W("owner", "weekStatus", { term_id: I.term }));
+  eq(s.weeks.map((w: J) => w.label), ["1주차", "2주차", "3주차", "4주차"]);
+  eq(s.cols, [{ class_id: I.A, subject_id: I.alg, staff_id: I.staff }, { class_id: I.B, subject_id: I.alg, staff_id: null }]);
+  const at = (w: number, k: number) => s.cells.find((c: J) => c.week_id === w && c.class_id === k);
+  eq([at(I.w1, I.A).done, at(I.w1, I.A).total], [3, 3]);
+  eq([at(I.w1, I.B).done, at(I.w1, I.B).total], [1, 1]);
+  eq([at(I.w2, I.A).done, at(I.w2, I.A).total], [1, 4], "라가 옮겨 와 넷");
+  eq([at(I.w3, I.A).total, at(I.w2, I.B).total, at(I.w3, I.B)], [3, 0, undefined], "휴회 뺌 · 수업 없는 칸은 없음");
+  const m = ok200(await W("tch", "weekStatus", { term_id: I.term, mine: true }));
+  eq([m.me_staff, m.cols.length, m.cells.every((c: J) => c.class_id === I.A)], [I.staff, 1, true]);
+}});
+
+Deno.test({ name: "주차 이름을 바꾸면 수업이 떨어지고, 되돌리면 다시 붙음", ...opts, fn: async () => {
+  ok200(await W("owner", "weekSave", { term_id: I.term, category: "수학", id: I.w3, label: "3주" }));
+  eq((await sheet("viewer", I.A, I.w3)).cell, null);
+  ok200(await W("owner", "weekSave", { term_id: I.term, category: "수학", id: I.w3, label: "3주차" }));
+  eq((await sheet("viewer", I.A, I.w3)).cell.session_id, I.s3);
+}});
+
+Deno.test({ name: "옮긴 날짜 바로잡기: 바로잡음 → 지난 날짜로 다시 옮김 → 그날 새 반 칸 저장 됨(총괄 결정 msg_1c12b0de1a7e)", ...opts, fn: async () => {
+  const ver = async (sid: string) => (await sql`select ver::int as v from class.enrollments where course_id = ${I.course} and student_id = ${sid}`)[0].v;
+  eq((await rec("owner", I.s1, I.A, I.라, "hw", "A")).json.code, "not_in_class", "09-10 승급이라 09-05 A반 칸은 아직 막힘");
+  const fix = ok200(await W("owner", "classMove", { course_id: I.course, student_id: I.라, kind: "바로잡음", note: "날짜 잘못", from_ver: await ver(I.라) }));
+  eq([fix.class_id, fix.move.fixes != null], [I.B, true], "바로잡음: 옛 반(B)으로");
+  ok200(await W("owner", "classMove", { course_id: I.course, student_id: I.라, to_class: I.A, on_date: "2026-09-01", kind: "승급", note: "", from_ver: await ver(I.라) }));
+  eq(ok200(await rec("owner", I.s1, I.A, I.라, "hw", "A")).value, "A", "09-01 로 다시 옮기면 09-05 A반 칸 저장 됨");
+  eq((await rec("owner", I.s1, I.B, I.라, "hw", "A")).json.class_name, "A반", "그날 B반 칸은 이제 막힘(그날 반 = A반)");
+}});
+
+Deno.test({ name: "셈 방식에 맞춘 칸(총괄 결정 12-20): 발표 횟수 · 수업마다 테스트 · 과제 환산 — 기본은 수업 참여 등급 · 복습", ...opts, fn: async () => {
+  const s0 = await sheet("viewer", I.A, I.w2);
+  eq(s0.modes, { act: "grade", test: "review", hw_scale: { A: 100, B: 60, C: 20, D: 0 } }, "기본 셈 방식");
+  eq(ok200(await W("viewer", "weekStatus", { term_id: I.term })).modes.test, "review");
+  const cur = ok200(await W("owner", "rulesGet", { course_id: I.course })).rules;
+  const body = { course_id: I.course, weights: cur.weights, hw_scale: { A: 100, B: 70, C: 30, D: 0 }, note_penalty: cur.note_penalty, alert: cur.alert, mock_default: cur.mock_default, cat_weights: cur.cat_weights };
+  ok200(await W("owner", "rulesSave", { ...body, act_mode: "count", test_mode: "week" }));
+  eq(ok200(await rec("owner", I.s2, I.A, I.가, "act", 3)).value, 3);
+  eq(ok200(await rec("owner", I.s2, I.A, I.가, "test", 85)).value, 85);
+  eq(ok200(await rec("owner", I.s2, I.A, I.가, "beh", 2)).value, 2, "태도 지적은 횟수(총괄 결정 12-20)");
+  const s1 = await sheet("viewer", I.A, I.w2);
+  eq(s1.modes, { act: "count", test: "week", hw_scale: { A: 100, B: 70, C: 30, D: 0 } });
+  eq([rowOf(s1, I.가).act, rowOf(s1, I.가).test, rowOf(s1, I.가).beh], [3, 85, 2]);
+  const ga = await grid("act"), gt = await grid("test");
+  eq([rowOf(ga, I.가).values[1], rowOf(ga, I.가).score], [3, 15], "발표 3회 × 5");
+  eq([rowOf(gt, I.가).values[1], rowOf(gt, I.가).score], [85, 85], "넣은 테스트 칸 평균(빈칸 뺌)");
+  eq(ga.modes.act, "count");
+  // 과목 경보(총괄 결정 12-19): test_mode week 면 수업마다 테스트 칸이 차례대로 떨어질 때 '테스트 n회 연속 하락'
+  for (const [ses, v] of [[I.s1, 90], [I.s2, 80], [I.s3, 60]] as [number, number][]) ok200(await rec("owner", ses, I.A, I.가, "test", v));
+  const al = ok200(await W("owner", "alertsTerm", { term_id: I.term })).alerts as J[];
+  const ta = al.filter((x) => x.student_id === I.가 && x.rs.some((r: J) => r.t === "test"));
+  eq(ta.map((x) => x.rs.find((r: J) => r.t === "test").x), ["테스트 2회 연속 하락 (90 → 80 → 60)"]);
+  // 되돌림: 셈 방식을 바꿔도 넣은 값은 그대로(보이지만 않음)
+  ok200(await W("owner", "rulesSave", { ...body, hw_scale: cur.hw_scale, act_mode: "grade", test_mode: "review" }));
+  const s2 = await sheet("viewer", I.A, I.w2);
+  eq([s2.modes.act, s2.modes.test, rowOf(s2, I.가).act, rowOf(s2, I.가).test], ["grade", "review", 3, 80]);
+}});
+
+Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); jwks.shutdown(); } });

@@ -123,7 +123,7 @@ test("시험지 만들기 → 문항 셋(객관형 정답 둘 · 주관형 · 0.
   await expect(page.getByTestId("diag-bundles").getByTestId("diag-b-tag").first()).toContainText("묶음 1");
   await widthsCheck(page, "문항 관리", "questions", shot, "[data-testid=diag-bundles]");
   // 문항 창 사진(1440)
-  await rows.first().click();
+  await rows.first().getByRole("button", { name: "1번 고치기" }).click();
   const qd = dlg(page, "1번 문항 고치기");
   await expect(qd).toBeVisible();
   await expect(qd.getByLabel("영역", { exact: true })).toHaveValue("Reading"); // 고를 칸은 저장된 값(첫 값이 아님)
@@ -138,11 +138,11 @@ test("시험지 만들기 → 문항 셋(객관형 정답 둘 · 주관형 · 0.
 
 test("관리: 시험지 복사 → 삭제 → 삭제한 시험지 보기에서 되살리기", async ({ page, request }) => {
   await openAs(page, "db-ad@test.kr", url("papers"));
-  await page.getByTestId("diag-papers").getByText("가상 레벨 진단 A").click();
+  await page.getByTestId("diag-papers").getByRole("button", { name: "가상 레벨 진단 A 설정", exact: true }).click();
   await dlg(page, "시험지 고치기").getByTestId("diag-paper-copy").click(); // 복사 창(이름·구분·학년·시간·문항·학생 기록 — 기본은 문항만 복사)
   await dlg(page, "시험지 복사").getByTestId("diag-copy-go").click();
   await expect(page.getByTestId("diag-papers")).toContainText("가상 레벨 진단 A (복사본)");
-  await page.getByTestId("diag-papers").getByText("가상 레벨 진단 A (복사본)").click();
+  await page.getByTestId("diag-papers").getByRole("button", { name: "가상 레벨 진단 A (복사본) 설정", exact: true }).click();
   await dlg(page, "시험지 고치기").getByRole("button", { name: "삭제" }).click();
   await page.getByRole("dialog", { name: "시험지 삭제" }).getByRole("button", { name: "삭제" }).click();
   await expect(page.getByTestId("diag-papers")).not.toContainText("(복사본)");
@@ -178,7 +178,7 @@ test("보기만: 시험지를 고르면 문항 표(고치는 단추 없음) · �
   await openAs(page, "db-vw@test.kr", url("papers", S.pid));
   await expect(page.getByText("가상 레벨 진단 A 문항")).toBeVisible();
   await expect(page.getByTestId("diag-paper-new")).toHaveCount(0);
-  await page.getByTestId("diag-papers").getByText("가상 레벨 진단 A", { exact: true }).click();
+  await page.getByTestId("diag-papers").getByRole("button", { name: "가상 레벨 진단 A 설정", exact: true }).click();
   await expect(dlg(page, "시험지").getByRole("button", { name: "저장" })).toHaveCount(0);
   await dlg(page, "시험지").getByRole("button", { name: "닫기" }).last().click();
   await widthsCheck(page, "시험지 관리(보기)", "papers_viewer", shot);

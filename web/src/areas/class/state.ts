@@ -44,7 +44,10 @@ export async function loadMeta(app: App): Promise<void> {
 }
 export function setMeta(m: Meta): void {
   S.meta = { courses: m.courses, terms: m.terms, subjects: m.subjects, classes: m.classes, staff: m.staff };
+  metaDirty.n++;
 }
+/** 설정(반 담임·이름·강사 등)이 바뀐 횟수 — 설정에서 받은 값을 들고 있는 다른 화면 자료(관리 대상의 담임 등)가 다시 받게 한다 */
+export const metaDirty = { n: 0 };
 
 // 응답 뒤 지금 학기와 견준다: 학기를 빨리 바꾸면 늦게 온 앞 학기 응답은 버린다(지금 학기 시간표를 덮지 않음 · 지금 학기 불러오는 표시도 지우지 않음, 검수 Lq7 낮음 2)
 export async function loadTerm(app: App, termId: number): Promise<void> {
@@ -58,7 +61,11 @@ export async function loadTerm(app: App, termId: number): Promise<void> {
 }
 export function setTerm(d: TermData): void {
   S.term = { slots: d.slots, sessions: d.sessions, weeks: d.weeks, curriculum: d.curriculum };
+  termDirty.n++;
 }
+/** 학기 자료(시간표 회차 · 칸 · 진도 주차)가 바뀐 횟수 — 그 자료로 만든 다른 화면 자료(주간 기록의 주 · 반 · 과목 목록)가 다시 받게 한다.
+ *  진도에서 주차를 만든 뒤 주간 기록으로 가면 새로 고침 전까지 '주차가 없습니다'로 남던 것(걷기 시험 12-21) */
+export const termDirty = { n: 0 };
 
 // 응답 뒤 지금 과정과 견준다: 과정을 빨리 바꾸면 늦게 온 앞 과정 명단은 버린다(검수 Lq7 낮음 2)
 export async function loadRoster(app: App, courseId: number): Promise<void> {

@@ -65,7 +65,9 @@ test("응시 관리: 입장 코드 발급 창(코드 한 번만) · 목록 · �
   await page.getByRole("dialog", { name: "입장 코드 폐기" }).getByRole("button", { name: "폐기" }).click();
   await expect(rows.locator("tr", { hasText: "가상학생다" })).toContainText("폐기");
   await widthsCheck(page, "응시 관리", "sessions", shot);
-  // 왼쪽 위 칸 [+ 입장 코드 발급]도 같은 창(머리 단추와 같은 이름 — 창 제목·안내도 '입장 코드')
+  // 왼쪽 위 칸 [+ 입장 코드 발급]은 응시 관리에선 숨김(머리 단추와 겹침), 다른 화면에선 같은 창(창 제목·안내도 '입장 코드')
+  await expect(page.getByTestId("diag-issue-side")).toHaveCount(0);
+  await page.goto(url("grading", S.p.pid));
   await page.getByTestId("diag-issue-side").click();
   await expect(dlg(page, "입장 코드 발급")).toBeVisible();
   await dlg(page, "입장 코드 발급").getByRole("button", { name: "취소" }).click();
@@ -76,7 +78,7 @@ test("채점 관리: 서술형 점수 넣기 → 저장 → 확정", async ({ pa
   const list = page.getByTestId("diag-grading");
   await expect(list).toContainText("가상학생가");
   await widthsCheck(page, "채점 관리", "grading", shot);
-  await list.getByText("가상학생가", { exact: true }).click();
+  await list.locator("tr", { hasText: "가상학생가" }).getByRole("button", { name: "채점하기" }).click();
   const d = dlg(page, "채점");
   await expect(d).toContainText("가상 작문 모범");
   await expect(d.getByTestId("diag-grade-confirm")).toBeDisabled();

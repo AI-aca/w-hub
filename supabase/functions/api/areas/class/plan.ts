@@ -10,7 +10,8 @@ import type { Tx } from "../../lib/db.ts";
 import type { Me } from "../../lib/auth.ts";
 import type { AreaAccess } from "../../lib/perm.ts";
 import { type Change, logChanges, mustOwn, same, teacherScope } from "../../lib/class_change.ts";
-import { termData } from "./timetable.ts";
+import { fillWeekIdTerm, termData } from "./timetable.ts";
+import { weekNoFor } from "../../lib/week_no.ts";
 
 /** currSave 의 본체(되돌리기 areas/class/log.ts 도 같은 길 — kind "undo"). access = 수업 영역 권한 */
 export async function currWrite(tx: Tx, ws: string, me: Me, access: AreaAccess | null, body: Record<string, unknown>, kind: "edit" | "undo" = "edit") {
@@ -89,16 +90,26 @@ export default [
           if (!r) fail("없는 주차입니다.", 404, "not_found");
           if (o && o.label !== label) await logChanges(tx, ws, me.email, [{ course_id: t.course_id, term_id: t.id, target: "week", kind: "edit", field: "label", ref_id: r.id, before: o.label, after: label, label: String(o.label) }]);
         } else {
+          // 진도 주차 더하기(plan_grid.ts weekAdd) · 시간표 저장이 같은 이름의 진도 주차를 같이 만드는 것(timetable.ts ensureWeek)과 같은 잠금 — 다음 번호를 두 저장이 같이 잡지 않게
+          await tx`select pg_advisory_xact_lock(hashtext(${`class-week|${t.id}|${cat}`}))`;
           const [m] = await tx`select coalesce(max(no), 0) + 1 as n from class.weeks where term_id = ${t.id} and category = ${cat}`;
-          const no = body.no == null || body.no === "" || body.no === 0 ? Number(m.n) : numMsg(body.no, "주차 번호가 올바르지 않습니다.", 0);
+          const given = !(body.no == null || body.no === "" || body.no === 0);
+          // 번호를 주지 않고 이름을 주면 이름의 숫자 차례 자리(week_no.ts — 같은 이름이 이미 있으면 자리를 만들지 않음). 이름도 없으면 지금처럼 맨 뒤
+          const byName = !given && !!label && !(await tx`select 1 from class.weeks where term_id = ${t.id} and category = ${cat} and label = ${label} limit 1`).length;
+          const no = given ? numMsg(body.no, "주차 번호가 올바르지 않습니다.", 0) : byName ? await weekNoFor(tx, t.id, cat, label) ?? fail("주차는 200개까지입니다.") : Number(m.n);
           if (!Number.isInteger(no) || no < 0 || no > 200) fail("주차 번호가 올바르지 않습니다.");
-          const [x] = await tx`insert into class.weeks (term_id, category, no, label) values (${t.id}, ${cat}, ${no}, ${label || no + "주차"}) returning id::int as id, label`;
-          await logChanges(tx, ws, me.email, [{ course_id: t.course_id, term_id: t.id, target: "week", kind: "add", field: "", ref_id: x.id, before: null, after: { category: cat, no, label: x.label }, label: String(x.label) }]);
+          // 같은 줄에 같은 이름 주차가 이미 있으면(시간표 저장이 같이 만든 주차 등) 또 만들지 않는다 — 없는 것만 더함(총괄 결정 12-21). 그대로 성공
+          const nm = label || no + "주차";
+          if (!(await tx`select 1 from class.weeks where term_id = ${t.id} and category = ${cat} and label = ${nm} limit 1`).length) {
+            const [x] = await tx`insert into class.weeks (term_id, category, no, label) values (${t.id}, ${cat}, ${no}, ${nm}) returning id::int as id, label`;
+            await logChanges(tx, ws, me.email, [{ course_id: t.course_id, term_id: t.id, target: "week", kind: "add", field: "", ref_id: x.id, before: null, after: { category: cat, no, label: x.label }, label: String(x.label) }]);
+          }
         }
       } catch (e) {
         if ((e as { code?: string }).code === "23505") fail("같은 주차가 이미 있습니다.");
         throw e;
       }
+      if (cat === "수학") await fillWeekIdTerm(tx, t.id); // 학기 주차 = 수학 줄(짜임 8-2): 같은 이름 수업을 이 주차에 붙인다
       await log(tx, me.email, "진도 주차 저장", { term_id: t.id, category: cat, label }, ws, "class");
       return await termData(tx, t.id);
     },

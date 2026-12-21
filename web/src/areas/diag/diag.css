@@ -7,8 +7,8 @@
 .diag-wide{width:min(420px,100%)}
 .diag-err{padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);background:var(--bad-soft);color:var(--bad);font-size:var(--fs-m)}
 .diag-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2)}
+.diag-row>select.sel.fit{flex:none;width:auto;min-width:calc(var(--sp-7) * 3);max-width:100%} /* 학년 고르기는 글자 폭대로(총괄 msg_50e8bd75bd03 — 카드 폭 전체로 늘던 것) */
 .diag-inline{display:inline-flex;align-items:center;gap:var(--sp-1);white-space:nowrap}
-.diag-ord{display:inline-flex;gap:var(--sp-1)}
 /* 문항 창: 보기 줄(정답 켜기 · 번호 · 글 · 빼기) */
 .diag-choices{display:flex;flex-direction:column;gap:var(--sp-dense)}
 .diag-choice{display:flex;align-items:center;gap:var(--sp-2)}
@@ -93,15 +93,9 @@ table.t.ds-st,.ds-full table.t{width:100%}
 .ds-sum .nw{white-space:nowrap;margin-right:var(--sp-2)}
 .ds-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:var(--sp-3)}
 /* 설정 › AI 지시문 */
-.diag-ta{width:100%;min-height:160px;margin-top:var(--sp-2);border:1px solid var(--input-line);border-radius:var(--r-m);padding:var(--sp-dense) var(--sp-2);background:var(--panel);font-family:inherit;font-size:var(--fs-s);outline:0}
-.diag-ta:focus{border-color:var(--input-focus);box-shadow:var(--sh-ring)}
-.diag-grow{flex:1 1 240px;min-width:0}
-.diag-help{display:grid;grid-template-columns:auto 1fr;gap:var(--sp-1) var(--sp-3);margin:var(--sp-3) 0 0;font-size:var(--fs-s);color:var(--mute)}
-.diag-help dt{font-weight:600}
-.diag-help dd{margin:0;overflow-wrap:anywhere}
 .diag-h4{margin:var(--sp-4) 0 var(--sp-1);font-size:var(--fs-m)}
 /* 좁은 화면만(인쇄 제외). 성적표 종이(.dr-kpi·.dr-charts)는 A4 고정 폭이라 여기서 바꾸지 않는다 — 보기 창이 종이째 줄여 보여 준다 */
-@media screen and (max-width:767px){.diag-help{grid-template-columns:1fr}.dr-edit{grid-template-columns:1fr}.dr-sug,.dr-hist{grid-column:1 / -1}.dx-donut{flex-direction:column;align-items:stretch}}
+@media screen and (max-width:767px){.dr-edit{grid-template-columns:1fr}.dr-sug,.dr-hist{grid-column:1 / -1}.dx-donut{flex-direction:column;align-items:stretch}}
 /* 채점·응시 기록 거르기 · 여럿 고르기 · 학급 평균 '실제' 글자(8-B 채우기) */
 .diag-check{display:inline-flex;align-items:center;gap:var(--sp-1);white-space:nowrap;cursor:pointer}
 /* 응시 기록 › 한 번에 삭제한 묶음(펼치면 낱낱) */

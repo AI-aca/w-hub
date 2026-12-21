@@ -24,10 +24,10 @@ export function admYearOf(entryYear: number | null | undefined): string {
 }
 
 /** 입시 학년도 고르기 칸. blank = 빈 값 선택지 글자(없으면 빈 값을 고를 수 없음) */
-export function admYearSel(o: { value: string; onChange: (v: string) => void; have?: readonly unknown[]; label?: string; blank?: string; disabled?: boolean; style?: string; cls?: string }): TemplateResult {
+export function admYearSel(o: { value: string; onChange: (v: string) => void; have?: readonly unknown[]; label?: string; blank?: string; disabled?: boolean; style?: string; cls?: string; suffix?: string }): TemplateResult {
   const ys = admYears(o.have, o.value);
   return html`<select class=${o.cls ?? "sel"} aria-label=${o.label ?? "입시 학년도"} style=${o.style ?? ""} ?disabled=${o.disabled} .value=${live(o.value)}
     @change=${(e: Event) => o.onChange((e.target as HTMLSelectElement).value)}>
     ${o.blank != null ? html`<option value="" ?selected=${!o.value}>${o.blank}</option>` : nothing}
-    ${ys.map((y) => html`<option value=${y} ?selected=${y === o.value}>${y}학년도</option>`)}</select>`;
+    ${ys.map((y) => html`<option value=${y} ?selected=${y === o.value}>${y}${o.suffix ?? "학년도"}</option>`)}</select>`; // suffix: 화면 조건 줄과 같은 글이 필요하면 '학년도 입시'
 }

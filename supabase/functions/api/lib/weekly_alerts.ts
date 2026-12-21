@@ -1,17 +1,26 @@
 // 과목 경보(순수 함수). 참고사이트 computeAlerts 와 같은 규칙 — 문서 47 대조표 4절.
 // 줄(series) = 학생 × 과목. 주차마다 그 줄의 값을 모아 차례로 본다. 경보의 담당 강사 = 그 주 그 칸의 강사.
 // 원본은 한 반 한 과목을 강사 2명이 나눠 맡으면 줄을 따로 봤다. W-HUB 는 대체 강사·강사 빈 칸이 있어도 연속을 놓치지 않도록 합친다(문서 47).
-import { mean, weeksOf, type Session } from "./weekly_eval.ts";
+// 실전특강 다시 짜기(0038): 복습 테스트 = class.review_scores(과목마다 회 번호 차례), 시험 = 학기에 이은 모의고사(class.term_mocks) 회마다 환산(세 과목 공통 값).
+//   두 경보는 주차가 아니라 회 차례로 보고, 경보 id 는 `학생_과목_t회`·`학생_과목_r회`(주간 기록 경보 `학생_과목_주` 와 겹치지 않게).
+//   시험 경보는 학생이 듣는 과목마다 한 줄(과목 담당 선생님이 각각 챙김). 반 평균 = 그 회 같은 반(시험 날의 반) 학생의 환산 평균.
+import { type Session, weeksOf } from "./weekly_eval.ts";
 import { EV } from "./class_words.ts";
 
 export interface AlertCfg { drop: number; gap: number; rep: number; days: number }
 export interface ACell { session_id: number; class_id: number; subject_id: number | null; staff_id: string | null }
-export interface ARec { session_id: number; class_id: number; student_id: string; att: string | null; hw: string | null; nt: number | null; test: number | null; mock: number | null; book?: boolean | null; beh?: number | null; act?: number | null }
+export interface ARec { session_id: number; class_id: number; student_id: string; att: string | null; hw: string | null; nt: number | null; book?: boolean | null; beh?: number | null; act_g?: string | null }
+/** 복습 테스트 한 칸. date = 본 날(수업 칸이 있으면 그 날, 없으면 넣은 날) */
+export interface AReview { student_id: string; subject_id: number; no: number; score: number | null; state: string; date: string; session_id?: number | null }
+/** 시험 회마다 학생 값(100점 기준 = 환산 ÷ 2)과 그 회 반. avg = 그 회 그 반 평균(100점) */
+export interface AExam { rounds: { round: number; date: string }[]; of: (round: number, sid: string) => { v: number; cls: number | null } | null; avg: (round: number, cls: number | null) => number | null }
 export interface AFollow { student_id: string; subject_id: number | null; on_date: string; alert_key: string | null }
 export interface AInput {
   cfg: AlertCfg; subjects: { id: number; name: string; category: string }[]; sessions: Session[]; cells: ACell[];
   students: { student_id: string; name: string; class_id: number | null }[]; records: ARec[];
-  maxOf: (sessionId: number, subjectId: number) => number | null; follows: AFollow[]; today: string;
+  reviews: AReview[]; exam: AExam; follows: AFollow[]; today: string;
+  /** 테스트 경보 이름(셈 방식 test_mode week = 수업마다 테스트 칸 — '테스트', 기본 '복습 테스트') */
+  testWord?: string;
 }
 export interface Reason { t: "mock" | "test" | "hw" | "nt" | "att"; x: string }
 export interface Alert {
@@ -24,23 +33,24 @@ const addD = (s: string, k: number) => { const [y, m, d] = s.split("-").map(Numb
 const dDiff = (a: string, b: string) => Math.round((Date.parse(a) - Date.parse(b)) / 864e5);
 const BADHW = (v: string) => v === "C" || v === "D", BADATT = (v: string) => v === "결석" || v === "지각";
 
-interface Entry { att?: string; hw?: string; nt?: number; test?: number; mockN?: number; date: string; staff: string | null }
+interface Entry { att?: string; hw?: string; nt?: number; date: string; staff: string | null }
 
 export function computeAlerts(inp: AInput): Alert[] {
   const { cfg } = inp, R = cfg.rep;
   const { weeks, weekOf } = weeksOf(inp.sessions);
   const sess = new Map(inp.sessions.map((s) => [s.id, s]));
+  const when = new Map(inp.sessions.map((s) => [s.id, s.on_date + s.start_t]));
   const cell = new Map(inp.cells.map((c) => [`${c.session_id}:${c.class_id}`, c]));
   const stu = new Map(inp.students.filter((s) => s.class_id != null).map((s) => [s.student_id, s]));
   const subj = new Map(inp.subjects.map((s) => [s.id, s]));
-  const ser = new Map<string, Map<number, Entry>>(), mk = new Map<string, number[]>();
+  const ser = new Map<string, Map<number, Entry>>();
   const recs = inp.records.filter((r) => stu.has(r.student_id) && weekOf.has(r.session_id))
-    .sort((a, b) => { const x = sess.get(a.session_id)!, y = sess.get(b.session_id)!; return (x.on_date + x.start_t).localeCompare(y.on_date + y.start_t); });
+    .sort((a, b) => { const x = when.get(a.session_id)!, y = when.get(b.session_id)!; return x < y ? -1 : x > y ? 1 : 0; }); // "날짜시각"은 글자 차례 그대로(localeCompare 보다 훨씬 빠르고 차례 같음 — 기록 수천 줄)
   for (const r of recs) {
     const c = cell.get(`${r.session_id}:${r.class_id}`);
     if (!c || c.subject_id == null || !subj.has(c.subject_id)) continue;
-    if ([r.att, r.hw, r.nt, r.test, r.mock, r.book ? true : null, r.beh, r.act].every((v) => v == null)) continue; // 교재는 미지참(true)만 값
-    const n = weekOf.get(r.session_id)!, s = stu.get(r.student_id)!;
+    if ([r.att, r.hw, r.nt, r.book ? true : null, r.beh, r.act_g].every((v) => v == null)) continue; // 교재는 미지참(true)만 값
+    const n = weekOf.get(r.session_id)!;
     const key = `${r.student_id}|${c.subject_id}`;
     const o = ser.get(key) ?? new Map<number, Entry>();
     ser.set(key, o);
@@ -51,37 +61,14 @@ export function computeAlerts(inp: AInput): Alert[] {
     if (r.att != null) e.att = r.att;
     if (r.hw != null) e.hw = r.hw;
     if (r.nt != null) e.nt = r.nt;
-    if (r.test != null) e.test = r.test;
-    if (r.mock != null) {
-      const mx = inp.maxOf(r.session_id, c.subject_id);
-      if (mx) {
-        e.mockN = r.mock / mx * 100;
-        const ck = `${s.class_id}|${c.subject_id}|${n}`;
-        mk.set(ck, [...(mk.get(ck) ?? []), e.mockN]);
-      }
-    }
   }
   const out: Alert[] = [];
   for (const [key, o] of ser) {
     const [sid, subStr] = key.split("|");
     const subId = Number(subStr), s = stu.get(sid)!, sb = subj.get(subId)!;
-    const mocks: { pos: number | null; gap: boolean }[] = [], tests: number[] = [], hws: string[] = [], nts: number[] = [], atts: string[] = [];
+    const hws: string[] = [], nts: number[] = [], atts: string[] = [];
     for (const n of [...o.keys()].sort((a, b) => a - b)) {
       const e = o.get(n)!, rs: Reason[] = [];
-      if (e.mockN != null) {
-        const prev = mocks[mocks.length - 1], av = mean(mk.get(`${s.class_id}|${subId}|${n}`) ?? []);
-        const pos = av == null ? null : e.mockN - av;
-        if (prev && prev.pos != null && pos != null && prev.pos - pos >= cfg.drop) rs.push({ t: "mock", x: `${EV} 반 평균 대비 ${sg(prev.pos)} → ${sg(pos)} (${(prev.pos - pos).toFixed(1)}점 하락)` });
-        const gp = pos != null && -pos >= cfg.gap;
-        if (gp && !(prev && prev.gap) && !rs.length) rs.push({ t: "mock", x: `${EV} 반 평균보다 −${(-pos!).toFixed(1)}` });
-        mocks.push({ pos, gap: gp });
-      }
-      if (e.test != null) {
-        tests.push(e.test);
-        const t = tests.slice(-(R + 1));
-        if (t.length === R + 1 && t.every((v, i) => i === 0 || v < t[i - 1]) && t[0] - t[R] >= cfg.drop && !(tests.length > R + 1 && tests[tests.length - R - 2] > t[0]))
-          rs.push({ t: "test", x: `테스트 ${R}회 연속 하락 (${t.join(" → ")})` });
-      }
       if (e.hw != null) {
         hws.push(e.hw);
         const t = hws.slice(-R);
@@ -102,6 +89,52 @@ export function computeAlerts(inp: AInput): Alert[] {
         out.push({ id: `${sid}_${subId}_${n}`, student_id: sid, name: s.name, class_id: s.class_id!, subject_id: subId, staff_id: e.staff,
           week: n, week_label: w.label, date: e.date, due: addD(e.date, cfg.days), rs, st: "wait", days: null, left: null, logs: [] });
       }
+    }
+  }
+  // 담당 강사: 그 날짜까지 그 반·그 과목 칸의 마지막 강사(없으면 첫 칸)
+  const staffOf = (cls: number | null, sub: number, date: string): string | null => {
+    const L = inp.cells.filter((c) => c.class_id === cls && c.subject_id === sub && c.staff_id != null && sess.has(c.session_id));
+    const before = L.filter((c) => sess.get(c.session_id)!.on_date <= date);
+    return (before.length ? before[before.length - 1] : L[0])?.staff_id ?? null;
+  };
+  const weekAt = (date: string): number => { let n = 0; for (const w of weeks) if (w.from <= date) n = w.no; return n; };
+  const push = (sid: string, subId: number, tag: string, date: string, rs: Reason[], week0?: number) => {
+    const s = stu.get(sid)!, n = week0 ?? weekAt(date);
+    out.push({ id: `${sid}_${subId}_${tag}`, student_id: sid, name: s.name, class_id: s.class_id!, subject_id: subId, staff_id: staffOf(s.class_id, subId, date),
+      week: n, week_label: n ? weeks[n - 1].label : "", date, due: addD(date, cfg.days), rs, st: "wait", days: null, left: null, logs: [] });
+  };
+  // 복습 테스트: 학생 × 과목마다 회 번호 차례. 점수가 있는 '응시'만(빼기·미응시는 건너뜀)
+  const rv = new Map<string, AReview[]>();
+  for (const x of inp.reviews) if (stu.has(x.student_id) && subj.has(x.subject_id) && x.state === "응시" && x.score != null) {
+    const k = `${x.student_id}|${x.subject_id}`;
+    rv.set(k, [...(rv.get(k) ?? []), x]);
+  }
+  for (const [key, L] of rv) {
+    const [sid, subStr] = key.split("|"), subId = Number(subStr), tests: number[] = [];
+    for (const x of L.sort((a, b) => a.no - b.no)) {
+      tests.push(x.score!);
+      const t = tests.slice(-(R + 1));
+      if (t.length === R + 1 && t.every((v, i) => i === 0 || v < t[i - 1]) && t[0] - t[R] >= cfg.drop && !(tests.length > R + 1 && tests[tests.length - R - 2] > t[0]))
+        push(sid, subId, `t${x.no}`, x.date, [{ t: "test", x: `${inp.testWord ?? "복습 테스트"} ${R}회 연속 하락 (${t.join(" → ")})` }], x.session_id != null ? weekOf.get(x.session_id) : undefined);
+    }
+  }
+  // 시험(모의): 학생마다 회 차례로 반 평균 대비 위치. 학생이 들은 과목(주간 기록 줄이 있는 과목)마다 같은 경보
+  const subsOf = new Map<string, number[]>();
+  for (const key of ser.keys()) { const [sid, sub] = key.split("|"); subsOf.set(sid, [...(subsOf.get(sid) ?? []), Number(sub)]); }
+  const rounds = [...inp.exam.rounds].sort((a, b) => a.round - b.round);
+  for (const s of stu.values()) {
+    const subs = (subsOf.get(s.student_id) ?? []).sort((a, b) => a - b);
+    if (!subs.length) continue;
+    const mocks: { pos: number | null; gap: boolean }[] = [];
+    for (const x of rounds) {
+      const o = inp.exam.of(x.round, s.student_id);
+      if (!o) continue;
+      const av = inp.exam.avg(x.round, o.cls), pos = av == null ? null : o.v - av, prev = mocks[mocks.length - 1], rs: Reason[] = [];
+      if (prev && prev.pos != null && pos != null && prev.pos - pos >= cfg.drop) rs.push({ t: "mock", x: `${EV} 반 평균 대비 ${sg(prev.pos)} → ${sg(pos)} (${(prev.pos - pos).toFixed(1)}점 하락)` });
+      const gp = pos != null && -pos >= cfg.gap;
+      if (gp && !(prev && prev.gap) && !rs.length) rs.push({ t: "mock", x: `${EV} 반 평균보다 −${(-pos!).toFixed(1)}` });
+      mocks.push({ pos, gap: gp });
+      if (rs.length) for (const sub of subs) push(s.student_id, sub, `r${x.round}`, x.date, rs.map((y) => ({ ...y })));
     }
   }
   for (const a of out) {

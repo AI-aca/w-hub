@@ -67,7 +67,7 @@ test("계정·권한: 주 단추는 머리 주 단추 자리 하나 · 표 위 �
 test("계정·권한 SV6: 내 계정은 원장 해제·삭제 전에 안내, 거절돼도 창이 남는다", async ({ page }) => {
   await as(page, "owner@test.kr", "원장");
   await page.goto("/#/weiz/admin/users");
-  await page.getByRole("row", { name: /owner@test.kr/ }).click();
+  await page.getByRole("row", { name: /owner@test.kr/ }).getByRole("button", { name: /고치기$/ }).click(); // 줄 누르기 대신 [고치기](항목 117 짜임 글 26)
   const d = page.getByRole("dialog", { name: "계정 편집" });
   const g = d.getByTestId("owner-guard");
   await expect(g).toContainText("내 계정입니다");
@@ -107,7 +107,7 @@ test("계정·권한 SV6: 내 계정은 원장 해제·삭제 전에 안내, 거
 test("계정·권한 SV6: 승인된 원장이 그 계정 하나뿐이면 미리 안내(다른 원장이 있으면 안내 없음)", async ({ page }) => {
   await as(page, "owner@test.kr", "원장");
   await page.goto("/#/weiz/admin/users");
-  await page.getByRole("row", { name: /adm-own2@test.kr/ }).click();
+  await page.getByRole("row", { name: /adm-own2@test.kr/ }).getByRole("button", { name: /고치기$/ }).click(); // 줄 누르기 대신 [고치기](항목 117 짜임 글 26)
   let d = page.getByRole("dialog", { name: "계정 편집" });
   await expect(d.getByRole("button", { name: "저장" })).toBeVisible();
   await expect(d.getByTestId("owner-guard")).toHaveCount(0); // 내 계정(원장)도 승인돼 있으므로 마지막 원장 아님
@@ -121,7 +121,7 @@ test("계정·권한 SV6: 승인된 원장이 그 계정 하나뿐이면 미리 
     await r.fulfill({ response: res, json: j });
   });
   await page.reload();
-  await page.getByRole("row", { name: /adm-own2@test.kr/ }).click();
+  await page.getByRole("row", { name: /adm-own2@test.kr/ }).getByRole("button", { name: /고치기$/ }).click(); // 줄 누르기 대신 [고치기](항목 117 짜임 글 26)
   d = page.getByRole("dialog", { name: "계정 편집" });
   await expect(d.getByTestId("owner-guard")).toContainText("승인된 원장이 이 계정 하나뿐입니다");
   await d.getByLabel("상태").selectOption("blocked");
@@ -205,7 +205,7 @@ test("센터·학교·강사 SV5: 강사 이메일 겹침·이름 겹침은 그 
 test("센터·학교·강사 SV2: 창을 연 뒤 다른 창이 바꾸면 [새로 불러오기] → 지금 값으로 다시 열림", async ({ page, request }) => {
   await as(page, "owner@test.kr", "원장");
   await page.goto("/#/weiz/admin/org");
-  await card(page, "강사").locator("a.item", { hasText: "가상강사갑" }).click();
+  await card(page, "강사").getByRole("button", { name: "가상강사갑 고치기" }).click(); // 명부 표 [고치기](항목 117 짜임 글 27)
   const d = page.getByRole("dialog", { name: "강사 편집" });
   await expect(d.getByLabel("이름 (40자까지)")).toHaveValue("가상강사갑");
   // 다른 창이 먼저 연락처를 바꿈(그 창이 받은 지문으로)
@@ -238,7 +238,7 @@ test("센터·학교·강사: 내신 성적이 있어 거절된 409 는 [새로 
     await r.fulfill({ status: 409, json: { ok: false, error: "이 학교에 내신 성적 3줄이 있어 센터·학교급을 바꿀 수 없습니다. 이름·순서·사용 여부만 바꿀 수 있습니다.", code: "conflict" } });
   });
   await page.goto("/#/weiz/admin/org");
-  await card(page, "학교").locator("a.item", { hasText: "가상고등학교" }).click();
+  await card(page, "학교").getByRole("button", { name: "가상고등학교 고치기" }).click();
   const d = page.getByRole("dialog", { name: "학교 편집" });
   await d.getByRole("button", { name: "저장" }).click();
   await expect(d.getByTestId("form-error")).toContainText("내신 성적 3줄");

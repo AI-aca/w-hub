@@ -2,10 +2,16 @@
 // 사용법 안내. 우수자 그림 만들기는 없앰(2026-12-14). 값 하나하나의 원본 대조는 naesin_compare.spec.ts.
 // scores_naesin 영역은 운영에서 꺼져 있고(ready=false) 이 시험에서만 켠다.
 import { execFileSync } from "node:child_process";
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { burst, folded } from "./toast_kit";
 import { API, SIGN, WEB } from "./urls";
+
+/** 우수자 명단 학교별 표의 '모두' 줄(항목 117 판 — 옛 숫자 카드 다섯 장 대신 같은 수 한 곳): all = 모두의 수 · of(묶음) = 그 묶음 칸의 수 */
+const honorFoot = (main: Locator) => {
+  const t = main.getByRole("table", { name: "학교별 우수자 수" });
+  return { all: t.locator("tfoot td").last(), of: async (g: string) => t.locator("tfoot td").nth((await t.locator("thead th").allTextContents()).indexOf(g)) };
+};
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -64,9 +70,14 @@ test("통계: 요약·점수 범위(개수)·학교·학년별, 담당자별 표
   await expect(page.getByRole("navigation", { name: "내신 화면" }).getByRole("link", { name: "성적 통계", exact: true })).toBeVisible();
   const main = page.locator(".main");
   await expect(main.locator("h1")).toHaveText("성적 통계");
-  await expect(main.locator(".kpis")).toContainText("응시 인원 (입력 4명)");
-  await expect(main.locator(".kpis")).toContainText("92.8"); // (100+85+93.5)/3, 특강신청 98 은 빠짐
-  await expect(main.locator(".nr-legend")).toContainText("90점대 1명");
+  const kpi = main.locator(".kpi-strip"); // 요약 줄은 성적 입력과 같은 부품(summary.ts)
+  await expect(kpi).toContainText("응시3명");
+  await expect(kpi).toContainText("통계에서 뺀 줄 1줄"); // 입력 4줄 중 특강신청 1줄
+  await expect(kpi).toContainText("92.8"); // (100+85+93.5)/3, 특강신청 98 은 빠짐
+  await expect(main.getByRole("img", { name: /90점대 1명/ })).toBeVisible(); // 점수 범위 그래프
+  const band = main.locator("table.nr-band tbody tr", { hasText: "90점대" }); // 범위 · 인원 · 비율(% 와 막대 한 칸)
+  await expect(band.locator("td").nth(1)).toHaveText("1");
+  await expect(band.getByRole("img", { name: "비율 33.3%" })).toBeVisible();
   await expect(main.getByRole("heading", { name: "담당자별" })).toHaveCount(0);
   await shot(page, "74_내신_통계_열람");
 });
@@ -121,7 +132,7 @@ test("학교별 추이: 잇달아 난 알림이 그래프·표를 덮지 않음 
 test("학생별 추이: 학교를 고르면 학생 표 → 이름을 누르면 한 학생(작년 중1 → 올해 중2 한 줄)", async ({ page }) => {
   await open(page, "nr-vw@test.kr", "student");
   const main = page.locator(".main");
-  await expect(main).toContainText("학교를 고르면");
+  await expect(main).toContainText("학교나 학생을 고르면"); // 빈 안내는 한 줄(항목 117 — 긴 안내 글 없음)
   const sel = page.getByLabel("학교", { exact: true });
   await sel.selectOption((await sel.locator("option", { hasText: "결과중" }).getAttribute("value"))!);
   const t = main.locator("table").first();
@@ -155,7 +166,7 @@ test("학생별 추이 한 학생: 머리 글(지금 n학년 · 졸업한 학생
     const main = page.locator(".main");
     const sel = page.getByLabel("학교", { exact: true });
     await sel.selectOption((await sel.locator("option", { hasText: "결과고" }).getAttribute("value"))!);
-    await page.getByRole("group", { name: "조건" }).getByRole("group", { name: "학년" }).getByRole("button", { name: "전체", exact: true }).click();
+    await page.getByRole("group", { name: "조건" }).getByLabel("학년", { exact: true }).selectOption({ label: "전체 학년" }); // 학년은 고르기 칸(항목 117)
     const t = main.locator("table").first();
     await expect(main.locator(".ch h3")).toHaveText("결과고 전체 학생별 점수");
     await expect(main.locator(".ch .note")).toContainText("이름을 누르면 개인 추이");
@@ -178,21 +189,21 @@ test("성적 입력 전체 보기: 학교·학년을 고르면 그 줄만, '전�
   const cond = page.getByRole("group", { name: "조건" });
   await expect(cond.getByRole("group", { name: "시험" }).getByRole("button", { name: "1학기 중간" })).toHaveAttribute("aria-pressed", "true");
   const rows = page.getByRole("table", { name: "내신 성적" }).locator("tbody tr[data-row]");
-  const sel = page.getByLabel("학교", { exact: true }), grade = cond.getByRole("group", { name: "학년" });
+  const sel = page.getByLabel("학교", { exact: true }), grade = cond.getByLabel("학년", { exact: true }); // 학년은 고르기 칸(항목 117)
   await sel.selectOption((await sel.locator("option", { hasText: "결과중" }).getAttribute("value"))!);
-  await grade.getByRole("button", { name: "전체", exact: true }).click();
+  await grade.selectOption({ label: "전체 학년" });
   await expect(rows).toHaveCount(2); // 결과중 중2 둘
-  await grade.getByRole("button", { name: "1학년" }).click();
+  await grade.selectOption({ label: "1학년" });
   await expect(rows).toHaveCount(0);
-  await grade.getByRole("button", { name: "전체", exact: true }).click();
+  await grade.selectOption({ label: "전체 학년" });
   await expect(rows).toHaveCount(2);
   await sel.selectOption("0");
   await expect(rows).toHaveCount(2); // 학교를 고를 때 학교급이 그 학교 것(중)으로 따라가 남음 → 중학교 전체
   await page.getByLabel("학교급", { exact: true }).selectOption("");
   await expect(rows).toHaveCount(4); // 결과중 둘 + 결과고 둘(특강신청 포함)
-  await grade.getByRole("button", { name: "1학년" }).click();
+  await grade.selectOption({ label: "1학년" });
   await expect(rows).toHaveCount(2); // 결과고 고1 둘
-  await grade.getByRole("button", { name: "전체", exact: true }).click();
+  await grade.selectOption({ label: "전체 학년" });
   await expect(rows).toHaveCount(4);
 });
 
@@ -203,17 +214,16 @@ test("우수자 명단(열람): 숫자가 맨 앞, 이름은 가림, 특강신�
   await expect(page.getByRole("navigation", { name: "내신 화면" }).getByRole("link", { name: "우수자 명단", exact: true })).toHaveClass(/on/);
   await expect(main.getByLabel("기준 점수")).toHaveValue("90");
   await expect(main.getByLabel("묶음 고등학교")).toBeVisible();
-  // 숫자: 모두 2명(중2 100 · 고1 93.5), 묶음별, 학교별 — 명단 표보다 위
-  const kpis = main.getByRole("region", { name: "우수자 숫자" });
-  await expect(kpis).toContainText("90점 이상 모두");
-  await expect(kpis.locator(".kpi").first()).toContainText("2명");
-  await expect(kpis.locator(".kpi", { hasText: "중2" })).toContainText("1명");
-  await expect(kpis.locator(".kpi", { hasText: "고등학교" })).toContainText("1명");
+  // 숫자: 모두 2명(중2 100 · 고1 93.5), 묶음별 — 학교별 표의 '모두' 줄 하나(옛 숫자 카드 없음, 항목 117)
+  const foot = honorFoot(main);
+  await expect(main.locator(".kpi")).toHaveCount(0);
+  await expect(foot.all).toHaveText("2");
+  await expect(await foot.of("중2")).toHaveText("1");
+  await expect(await foot.of("고등학교")).toHaveText("1");
   const bySchool = main.getByRole("table", { name: "학교별 우수자 수" });
   await expect(bySchool.locator("tbody tr")).toHaveCount(2);
   const list = main.getByRole("table", { name: "우수자 명단" });
-  const [ky, ly] = await Promise.all([kpis.boundingBox().then((b) => b!.y), list.boundingBox().then((b) => b!.y)]);
-  expect(ky).toBeLessThan(ly);
+  await expect(list.locator("thead th")).toHaveText(["학교", "학년", "이름", "점수"]); // 묶음 칸은 학년과 겹쳐 없앰
   await expect(list).toContainText("결O가");
   await expect(list).toContainText("결O다");
   await expect(list).not.toContainText("결과가");
@@ -233,17 +243,16 @@ test("우수자 명단(열람): 숫자가 맨 앞, 이름은 가림, 특강신�
 test("우수자 명단(관리 권한): 기준 점수 직접 넣기 · 만점만 · 묶음 끄기에 숫자가 따라감, 실제 이름(화면만) → 학생 화면, 홈페이지 보내기는 90·만점일 때만", async ({ page }) => {
   await open(page, "nr-adm@test.kr", "honor");
   const main = page.locator(".main");
-  const kpis = main.getByRole("region", { name: "우수자 숫자" }), list = main.getByRole("table", { name: "우수자 명단" });
-  const total = kpis.locator(".kpi").first();
-  const push = main.getByRole("button", { name: "명단으로 홈페이지 보내기" });
-  await expect(total).toContainText("2명");
+  const foot = honorFoot(main), list = main.getByRole("table", { name: "우수자 명단" });
+  const total = foot.all;
+  const push = page.locator(".head").getByRole("button", { name: "명단으로 홈페이지 보내기" }); // 머리 주된 단추(항목 117)
+  await expect(total).toHaveText("2");
   await expect(push).toBeEnabled();
   // 기준 점수를 직접: 85 → 결O나(85)까지 3명, 중2 2명. 홈페이지 규격(90 · 만점) 밖이라 보내기는 막히고 까닭이 보임
   await main.getByLabel("기준 점수").fill("85");
   await main.getByLabel("기준 점수").press("Tab");
-  await expect(total).toContainText("3명");
-  await expect(total).toContainText("85점 이상 모두");
-  await expect(kpis.locator(".kpi", { hasText: "중2" })).toContainText("2명");
+  await expect(total).toHaveText("3");
+  await expect(await foot.of("중2")).toHaveText("2");
   await expect(list.locator("tbody tr")).toHaveCount(3);
   await expect(push).toBeDisabled();
   await expect(main.getByText("홈페이지로는 기준 '90점 이상' 또는 '만점'만 보낼 수 있습니다")).toBeVisible();
@@ -254,16 +263,14 @@ test("우수자 명단(관리 권한): 기준 점수 직접 넣기 · 만점만 
   await expect(page.locator(".toast", { hasText: "기준 점수는 0~100" })).toBeVisible();
   await expect(main.getByLabel("기준 점수")).toHaveValue("85");
   // 만점만 빠른 고르기 → 1명, 보내기 다시 됨
-  await main.getByRole("group", { name: "기준 빠른 고르기" }).getByRole("button", { name: "만점만" }).click();
+  await main.locator("[data-cut=full]").click(); // [만점만] 하나(총괄 판정 076d8e)
   await expect(main.getByLabel("기준 점수")).toHaveValue("100");
-  await expect(total).toContainText("만점 모두");
-  await expect(total).toContainText("1명");
+  await expect(total).toHaveText("1");
   await expect(push).toBeEnabled();
   // 90점 이상으로 돌리고 고등 묶음 끄기 → 1명(중2만), 고등학교 칸이 숫자 줄·학교별 표에서 빠짐
-  await main.getByRole("group", { name: "기준 빠른 고르기" }).getByRole("button", { name: "90점 이상" }).click();
+  await main.locator("[data-cut=full]").click(); // 켜진 [만점만]을 다시 누르면 90점 이상
   await main.getByLabel("묶음 고등학교").uncheck();
-  await expect(total).toContainText("1명");
-  await expect(kpis.locator(".kpi", { hasText: "고등학교" })).toHaveCount(0);
+  await expect(total).toHaveText("1");
   await expect(main.getByRole("table", { name: "학교별 우수자 수" }).locator("thead th")).toHaveText(["학교", "중1", "중2", "중3", "모두"]);
   await main.getByLabel("묶음 고등학교").check();
   // 실제 이름(화면만) → 이름을 누르면 학생 화면
@@ -277,12 +284,12 @@ test("우수자 명단(관리 권한): 기준 점수 직접 넣기 · 만점만 
 test("우수자 명단: 기준 점수 칸 거절(빈 값·글자·음수·소수 둘째·1e2)·0 받음 · 주소 cut= 이 남아 새로 고쳐도 그대로 · 학교·학년 칸 없음 · 학교별 줄로 명단 거르기(hs=) · 센터를 바꾸면 90", async ({ page }) => {
   await open(page, "nr-adm@test.kr", "honor");
   const main = page.locator(".main"), cut = main.getByLabel("기준 점수");
-  const total = main.getByRole("region", { name: "우수자 숫자" }).locator(".kpi").first(), list = main.getByRole("table", { name: "우수자 명단" });
+  const total = honorFoot(main).all, list = main.getByRole("table", { name: "우수자 명단" });
   // 효과 없는 조건 칸은 보이지 않는다(센터 전체): 학교급·학교·학년 없음 — 성적 통계에는 있음(아래 시험)
   const cond = page.locator(".cond");
   await expect(cond.getByLabel("학교", { exact: true })).toHaveCount(0);
   await expect(cond.getByLabel("학교급")).toHaveCount(0);
-  await expect(cond.getByRole("group", { name: "학년", exact: true })).toHaveCount(0);
+  await expect(cond.getByLabel("학년", { exact: true })).toHaveCount(0);
   await expect(cond.getByRole("group", { name: "시험", exact: true })).toHaveCount(1);
   // 칸에 직접 쓴 값(type=number 라 글자는 브라우저가 빈 값으로 넘김) — 틀리면 알리고 앞 값(90)으로
   const raw = (v: string) => cut.evaluate((el, x) => { (el as HTMLInputElement).value = x; el.dispatchEvent(new Event("change", { bubbles: true })); }, v);
@@ -290,25 +297,23 @@ test("우수자 명단: 기준 점수 칸 거절(빈 값·글자·음수·소수
     await raw(bad);
     await expect(page.locator(".toast", { hasText: "기준 점수는 0~100" }).last(), `'${bad}' 거절`).toBeVisible();
     await expect(cut, `'${bad}' 뒤 칸 값`).toHaveValue("90");
-    await expect(total).toContainText("2명");
+    await expect(total).toHaveText("2");
   }
   await raw("0"); // 0 은 받는다: 특강신청 빼고 모두 3명
   await expect(cut).toHaveValue("0");
-  await expect(total).toContainText("3명");
+  await expect(total).toHaveText("3");
   // 주소에 남음 → 새로 고쳐도 그대로
   await cut.fill("85");
   await cut.press("Tab");
-  await expect(total).toContainText("85점 이상 모두");
   await expect(page).toHaveURL(/[?&]cut=85(&|$)/);
   await page.reload();
   await expect(main.getByLabel("기준 점수")).toHaveValue("85");
-  await expect(total).toContainText("85점 이상 모두");
   // 학교별 줄을 누르면 명단만 그 학교로(숫자는 센터 전체 그대로), 다시 누르면 풀림
   const bySchool = main.getByRole("table", { name: "학교별 우수자 수" });
   await bySchool.locator("tbody tr", { hasText: "결과중" }).click();
   await expect(list.locator("tbody tr")).toHaveCount(2);
   await expect(main.getByText("결과중만 · 2명")).toBeVisible();
-  await expect(total).toContainText("3명");
+  await expect(total).toHaveText("3");
   await expect(page).toHaveURL(/[?&]hs=\d+/);
   await shot(page, "82_내신_우수자명단_학교거르기");
   await bySchool.locator("tbody tr", { hasText: "결과중" }).click();
@@ -329,7 +334,7 @@ test("우수자 명단: 기준 점수 칸 거절(빈 값·글자·음수·소수
   await expect(page).not.toHaveURL(/[?&]cut=/);
   await center.selectOption(home);
   await expect(main.getByLabel("기준 점수")).toHaveValue("90");
-  await expect(total).toContainText("2명");
+  await expect(total).toHaveText("2");
 });
 
 test("효과 없는 조건 칸은 숨김: 학교별 추이(학년도·시험 없음) · 학생별 추이(시험·학교급 없음) — 성적 통계에는 모두 있음", async ({ page }) => {
@@ -377,17 +382,17 @@ test("숨긴 칸의 값은 그 화면에서 쓰지 않음(H-1): 통계에서 고
   await expect(page).toHaveURL(/[?&]y=\d{4}/);
 });
 
-test("학교를 골랐다 '전체'로 돌리면 학교급은 남고, 학교 고르기 첫 줄은 그 학교급 전체 · 표와 같은 건수", async ({ page }) => {
+test("학교를 골랐다 '전체'로 돌리면 학교급은 남고, 학교 고르기 첫 줄은 그 학교급 전체(건수는 적지 않음 — 숫자 카드 응시와 같은 수, 항목 117)", async ({ page }) => {
   await open(page, "nr-adm@test.kr", "input");
   const cond = page.locator(".cond"), school = cond.getByLabel("학교", { exact: true }), rows = page.locator("main tbody tr[data-row]");
   await expect(rows).toHaveCount(4); // 올해 1학기 중간: 결과중 2 · 결과고 2
-  await expect(school.locator("option").first()).toHaveText("전체 학교 · 4건");
+  await expect(school.locator("option").first()).toHaveText("전체 학교");
   await school.selectOption(await school.locator("option", { hasText: "결과중" }).getAttribute("value") ?? "");
   await expect(rows).toHaveCount(2);
   await school.selectOption("0");
   await expect(cond.getByLabel("학교급", { exact: true })).toHaveValue("중"); // 학교급이 남는 것은 그대로(원본도 학교급 칸이 따로)
   await expect(rows).toHaveCount(2);
-  await expect(school.locator("option").first(), "첫 줄 글·건수가 표와 같음").toHaveText("중학교 전체 · 2건");
+  await expect(school.locator("option").first(), "첫 줄 글은 그 학교급 전체").toHaveText("중학교 전체");
 });
 
 test("숨긴 칸의 값은 새로 고쳐도 남음(#154 확인 검수 L-1): 통계에서 고등학교·2학기 기말 → 학생별 추이에서 새로 고침 → 돌아가면 그대로 · 이 탭 저장이 없으면(주소만 받은 사람) 기본값", async ({ page }) => {
@@ -448,10 +453,10 @@ test("우수자 명단 600명 · 긴 학교 이름: 숫자·학교별 표가 맞
     from generate_series(1, 600) i`);
   await open(page, "nr-adm@test.kr", "honor");
   await page.getByRole("group", { name: "시험", exact: true }).getByRole("button", { name: "1학기 기말" }).click();
-  const main = page.locator(".main"), kpis = main.getByRole("region", { name: "우수자 숫자" });
-  await expect(kpis.locator(".kpi").first()).toContainText("600명");
-  await expect(kpis.locator(".kpi", { hasText: "중2" })).toContainText("40명");
-  await expect(kpis.locator(".kpi", { hasText: "고등학교" })).toContainText("560명");
+  const main = page.locator(".main"), foot = honorFoot(main);
+  await expect(foot.all).toHaveText("600");
+  await expect(await foot.of("중2")).toHaveText("40");
+  await expect(await foot.of("고등학교")).toHaveText("560");
   const rowOf = (s: string) => main.getByRole("table", { name: "학교별 우수자 수" }).locator("tbody tr", { hasText: s });
   await expect(rowOf("결과고").locator("td").last()).toHaveText("530");
   await expect(rowOf("아주긴이름과학예술영재학교").locator("td").last()).toHaveText("30");
@@ -478,7 +483,7 @@ test("서버 오류 때(품질 5-C D2): 알림과 [다시 불러오기]만 — '
   const alert = main.getByRole("alert");
   await expect(alert).toContainText("결과를 불러오지 못했습니다.");
   await expect(alert).toContainText("잠시 뒤 다시 시도해 주세요.");
-  await expect(main.locator(".kpis")).toHaveCount(0);
+  await expect(main.locator(".kpi-strip")).toHaveCount(0);
   await expect(main).not.toContainText("응시 인원");
   await shot(page, "88_내신_결과_서버오류");
   // 다른 탭(학교별·학생별 추이)도 같은 모양. 탭을 옮기면 원자료를 다시 받으므로 그 응답(실패)을 기다린 뒤 본다
@@ -495,18 +500,19 @@ test("서버 오류 때(품질 5-C D2): 알림과 [다시 불러오기]만 — '
   await page.getByRole("navigation", { name: "내신 화면" }).getByRole("link", { name: "성적 통계", exact: true }).click(); // 고른 학년도로 다시 받음 → 또 실패
   await q;
   await expect(main.getByRole("alert")).toContainText("결과를 불러오지 못했습니다.");
-  await expect(main.locator(".kpis")).toHaveCount(0);
+  await expect(main.locator(".kpi-strip")).toHaveCount(0);
   broken = false;
   await main.getByRole("button", { name: "다시 불러오기" }).click();
   await expect(main.getByRole("alert")).toHaveCount(0);
-  await expect(main.locator(".kpis")).toContainText("응시 인원 (입력 4명)");
+  await expect(main.locator(".kpi-strip")).toContainText("통계에서 뺀 줄 1줄");
   await page.unroute("**/api");
 });
 
-test("사용법 안내: 머리 오른쪽 단추로 창이 열림", async ({ page }) => {
+test("사용 안내: 머리의 옛 [사용법 안내]는 없고(항목 117 — 모의고사와 같음) 위 띠 [사용 안내]로 창이 열림", async ({ page }) => {
   await open(page, "nr-vw@test.kr", "stats");
-  await page.getByRole("button", { name: "사용법 안내" }).click();
-  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page.locator(".head").getByRole("button", { name: "사용법 안내" })).toHaveCount(0);
+  await page.locator("header.top").getByRole("button", { name: "사용 안내" }).click();
+  await expect(page.locator("dialog[open][aria-label='사용 안내']")).toBeVisible();
   await shot(page, "85_내신_사용법");
 });
 

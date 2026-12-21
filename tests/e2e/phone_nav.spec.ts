@@ -148,22 +148,35 @@ test("390: 실전특강 → 실전특강 설정 → 평가·경보 기준 3번 �
   await topMenu(page, "실전특강").click();
   const pick = page.locator("aside.side .s1.mtop").getByLabel("과정", { exact: true });
   await expect(pick).toBeVisible(LOAD);
+  const c0 = await pick.inputValue();
   await pick.focus();
   await pick.selectOption({ label: "가상 과정 을" });
-  await expect(page.locator(".head .cond").getByLabel("과정", { exact: true })).toBeVisible(LOAD);
-  await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest(".mt-pick"))).toBe(true);
+  // 390 은 보기 탭이 있는 화면이라 과정·학기가 접힌 조건 줄의 [바꾸기] 안에 있다(실전특강 cond.ts classCond) — 펴서 값과 초점을 본다
+  const cond = page.locator(".head .cond");
+  await expect(cond.locator(".cond-sum")).toBeVisible(LOAD);
+  await cond.locator(".cond-sum").click();
+  const cp = cond.getByLabel("과정", { exact: true });
+  await expect(cp).toBeVisible();
+  await expect(cp.locator("option:checked")).toHaveText("가상 과정 을");
+  // 조건 줄의 과정 칸을 키보드로 바꾸면 다시 그린 뒤에도 초점이 같은 칸에(#183 keepFocus — class_pick 1024 와 같은 길)
+  const url0 = page.url();
+  await cp.focus();
+  await cp.selectOption(c0);
+  await expect.poll(() => page.url()).not.toBe(url0);
+  await expect(cond.getByLabel("과정", { exact: true })).toHaveValue(c0);
+  await expect(cond.getByLabel("과정", { exact: true })).toBeFocused();
 });
 
 test("390: 작업공간 B 입시 → 면접 → 모의면접 일정 3번", async ({ page }) => {
   await home(page, 390, "yonsei");
-  await tap(page.locator("header.top nav.menu a.mfold"));
-  await tap(page.locator("header.top nav.msub").getByRole("link", { name: "면접", exact: true }));
+  // 390 위 띠도 입시 네 메뉴를 접지 않고 상자째(원장님 12-19, 항목 117 공용 틀) — '입시' 한 칸 · 아래 네 칸 줄이 없어 한 번 덜 누름
+  await tap(topMenu(page, "면접"));
   const row = nav(page, "입시 화면").getByRole("link", { name: "모의면접 일정", exact: true });
   await expect(row, "하위 메뉴를 고른 직후 화면 목록이 펼쳐져 있음").toBeVisible(LOAD);
   await tap(row);
   await expect(page).toHaveURL(/#\/yonsei\/interview\/mock/);
   await bodyShown(page, 844);
-  expect(taps, "홈에서 누른 횟수").toBe(3);
+  expect(taps, "홈에서 누른 횟수(위 띠 면접 → 모의면접 일정)").toBe(2);
 });
 
 // 사람이 펼친 목록은 화면이 자료를 받아 다시 그려도 닫히지 않는다(닫는 것은 줄 고르기·목록 밖 누름·Esc·다른 메뉴로 옮김뿐).

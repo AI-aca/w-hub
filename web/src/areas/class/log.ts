@@ -147,10 +147,11 @@ export function clearSaveState(screen: string): void {
 }
 
 /** 화면 머리 오른쪽 저장 표시(공용 부품 하나). 서버가 답한 뒤에만 '저장됨'. 보관 중인 칸이 있으면 어느 화면에서나 '저장 안 됨'(눌러서 다시 보내기) */
-export function saveView(app: App, screen: string): ReturnType<typeof saveState> {
+/** auto = 쓰면 바로 저장되는 화면에서 고칠 수 있는 분: 쉬는 동안 머리 오른쪽에 '쓰면 바로 저장'(본문 위·아래 '칸을 옮기면 저장됩니다' 글 대신 — 총괄 12-21) */
+export function saveView(app: App, screen: string, auto = false): ReturnType<typeof saveState> {
   const here = UI.on === screen;
   const st = UI.pend && here ? "saving" : Q.size || (UI.failed && here) ? "failed" : UI.saved && here ? "saved" : "";
-  return saveState(st, { detail: st === "saving" ? "" : UI.saved, retry: Q.size ? () => void retryNow(app) : undefined });
+  return saveState(st, { detail: st === "saving" ? "" : UI.saved, retry: Q.size ? () => void retryNow(app) : undefined, auto });
 }
 
 // ---- ① [바뀐 내역] ----
@@ -161,7 +162,7 @@ interface LogRow {
   before_ko: string; after_ko: string; can_undo: boolean;
 }
 const SCREEN_KO: Record<LogScreen, string> = { timetable: "시간표", plan: "진도", roster: "학생·반편성", setup: "과정·반 설정", rules: "평가·경보 기준",
-  weekly: "성적 입력", dash: "평가 대시보드", report: "학생 리포트" };
+  weekly: "주간 기록", dash: "평가 › 반 명단", report: "학생 리포트" };
 const SERVER_SCREEN: Record<LogScreen, string> = { timetable: "timetable", plan: "plan", roster: "roster", setup: "setup", rules: "rules", weekly: "input", dash: "dash", report: "report" };
 const NOTE_UNDO = "최근 100건. 되돌리기는 그 칸의 가장 최근 기록부터 됩니다. 되돌린 것도 기록에 남고 다시 되돌릴 수 있습니다.";
 const NOTE_VIEW = "최근 100건. 이 화면의 기록은 보기만 합니다(되돌리기는 성적·진도·반편성 칸만 됩니다).";

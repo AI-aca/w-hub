@@ -6,8 +6,9 @@ import { html, nothing, type TemplateResult } from "lit-html";
 export type SaveSt = "" | "saving" | "saved" | "failed";
 
 /** detail = 마우스를 올리면 보이는 설명(예: 몇 칸을 보관 중인지). retry 가 있으면 '저장 안 됨'을 눌러 다시 보낸다 */
-export function saveState(st: SaveSt, o: { retry?: () => void; detail?: string } = {}): TemplateResult | typeof nothing {
-  if (!st) return nothing;
+/** auto = 쓰면 바로 저장되는 화면(항목 117 원리 5): 아직 저장한 것이 없어도 머리의 같은 자리에 '쓰면 바로 저장'을 늘 보인다(표 아래 안내 글에만 두지 않음) */
+export function saveState(st: SaveSt, o: { retry?: () => void; detail?: string; auto?: boolean } = {}): TemplateResult | typeof nothing {
+  if (!st) return o.auto ? html`<span class="savest idle" title="칸을 벗어나면 바로 저장됩니다">쓰면 바로 저장</span>` : nothing;
   if (st === "failed") {
     return o.retry
       ? html`<span role="status" aria-live="polite"><button class="savest bad" title=${o.detail || "눌러서 다시 시도"} aria-label="저장 안 됨, 눌러서 다시 시도" @click=${o.retry}>저장 안 됨</button></span>`

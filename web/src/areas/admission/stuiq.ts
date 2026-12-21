@@ -12,6 +12,7 @@ import { live } from "lit-html/directives/live.js";
 import { ask, errMsg, leavingPage, toast } from "../../shared/ui/ui";
 import { saveState, type SaveSt } from "../../shared/ui/save_state";
 import { type Home, isFoHome, redraw, rowCard, sapi, ST } from "./studentpage";
+import { homeSchools } from "./stuessay";
 import { retryable, stuFail } from "./stufail";
 import { stuAsgOpen } from "./assignments";
 import { iqFileName } from "./print";
@@ -21,6 +22,7 @@ import { annotList, type AnnotView, layoutAnnots, segsOf } from "./annot_layout"
 import { annotField, annotGoTo, annotSync } from "./annot_field";
 import "./iq.css";
 import { grow } from "../../shared/ui/textbox";
+import { noPic } from "./nopic";
 
 type Kind = "ps" | "record";
 const KO: Record<Kind, string> = { ps: "자소서", record: "생기부" };
@@ -54,7 +56,7 @@ const setName = (): string => (curSet()?.ko ? `${KO[Q.kind!]}(${curSet()!.ko})` 
 const orig = (title: string): string => Q.data?.answers.find((a) => mine(a) && a.title === title)?.answer ?? "";
 const draft = (title: string): string => Q.drafts[title] ?? orig(title);
 const isChanged = (title: string): boolean => draft(title).trim() !== orig(title).trim();
-const short = (title: string) => title.split(".")[0];
+const short = (title: string) => noPic(title).split(".")[0]; // 그림 글자는 화면에서만 뗌(저장된 제목은 그대로)
 const iqDirty = (): boolean => !!Q.kind && qs().some((q) => isChanged(q.title));
 const annotsOf = (title: string): IqAnnot[] => (Q.data?.annotations ?? []).filter((a) => mine(a) && a.question_title === title);
 addEventListener("beforeunload", (e) => { if (iqDirty() && !leavingPage()) { e.preventDefault(); e.returnValue = ""; } });
@@ -66,21 +68,21 @@ export function iqHome(h: Home): TemplateResult {
   const split = !isFoHome(h), psSplit = split && ((h.schools?.length ?? 0) > 1 || !!h.interviews.ps_gifted);
   const one = (k: Kind, b: Basis) => {
     const n = h.interviews[setKey(k, b) as keyof Home["interviews"]];
-    return n ? html`<span style="display:inline-flex;gap:4px;align-items:center"><button class="btn sm" @click=${() => open(k, b)}>연습하기</button>
-      <span class="note">${(k === "record" ? split : psSplit) ? `${BASIS_KO[b]} ` : ""}${n}문항</span></span>` : null;
+    return n ? html`<span style="display:inline-flex;gap:4px;align-items:center"><span class="note">${(k === "record" ? split : psSplit) ? `${BASIS_KO[b]} ` : ""}${n}문항</span>
+      <button class="btn sm" @click=${() => open(k, b)}>연습하기</button></span>` : null; // 설명 다음 단추
   };
   const cell = (k: Kind) => {
     const list = (["gifted", ""] as Basis[]).map((b) => one(k, b)).filter((x) => !!x);
-    return list.length ? html`<span style="display:inline-flex;flex-direction:column;gap:4px;align-items:flex-start">${list}</span>` : html`<span class="note">미생성</span>`;
+    return list.length ? html`<span style="display:inline-flex;flex-direction:column;gap:4px;align-items:flex-start">${list}</span>` : html`<span class="note">아직 없음</span>`;
   };
   // 작업공간 B(외고·국제고): 담당 1칸·공통과제 줄, 자소서 기반은 지원학교 미정이면 막힘(선생님도 만들 수 없음)
   if (isFoHome(h)) return html`<h1 class="stu-h">과제 및 예상질문 연습</h1>${rowCard([
-    ["학년도", String(h.school_year)], ["학생명", h.student.name], ["현재 학교", h.student.school_name], ["지원학교", h.undecided || !h.target ? "미정" : h.target],
-    ["담당 강사", h.teacher_name ?? ""], ["공통과제", h.has_common_assignment ? html`<button class="btn sm" @click=${() => stuAsgOpen(sapi, redraw)}>연습하기</button>` : html`<span class="note">미생성</span>`],
+    ["현재 학교", h.student.school_name], ["지원학교", h.undecided || !h.target ? "미정" : h.target],
+    ["담당 강사", h.teacher_name ?? ""], ["공통과제", h.has_common_assignment ? html`<button class="btn sm" @click=${() => stuAsgOpen(sapi, redraw)}>연습하기</button>` : html`<span class="note">아직 없음</span>`],
     ["생기부 기반 연습", cell("record")], ["자소서 기반 연습", h.undecided && !h.interviews.ps ? html`<span class="note">지원학교를 정한 뒤 만들어집니다</span>` : cell("ps")],
   ], "내 과제 및 예상질문 연습")}`;
   return html`<h1 class="stu-h">예상질문 연습</h1>${rowCard([
-    ["학년도", String(h.school_year)], ["센터명", h.student.center], ["학생명", h.student.name], ["현재 학교", h.student.school_name], ["지원학교", h.target || "미정"],
+    ["센터명", h.student.center], ["현재 학교", h.student.school_name], ["지원학교", homeSchools(h)], // 학년도·학생명은 화면 맨 위 한 줄에 있음 · 지원학교는 자기소개서 카드와 같은 꼴
     ["수학 담당", h.math_teacher], ["과학 담당", h.science_teacher], ["생기부 기반 연습", cell("record")], ["자소서 기반 연습", cell("ps")],
   ], "내 예상질문 연습")}`;
 }
@@ -107,23 +109,23 @@ function practice(): TemplateResult {
   menuPrint("body.stu-body .iq-grid", () => (Q.data && qs().length ? iqJob(Q.data, qs()) : null)); // 브라우저 메뉴 인쇄(Ctrl+P)도 같은 종이
   const ch = list.filter((x) => isChanged(x.title)).map((x) => short(x.title)), un = list.filter((x) => !isChanged(x.title)).map((x) => short(x.title));
   return html`${top}
-    <h1 class="stu-h noprint">${Q.data.student.name} 학생 ${setName()} 기반 예상 면접 질문 연습</h1>
+    <h1 class="stu-h noprint">${setName()} 기반 예상 질문 연습</h1>
     ${Q.conflict ? conflictBox() : nothing}
     ${Q.qchg ? html`<div class="callout al-in noprint" role="alert" aria-label="질문이 바뀜"><b>질문이 바뀌었습니다.</b> ${QCHG}</div>` : nothing}
     <div class="card stu-ind noprint" role="status" aria-label="저장 상태"><div class="cb">
-      <div><b>💾 답변이 변경된 질문(저장 반영) : </b><b class="stu-hi">${ch.join(" / ") || "없음"}</b></div>
-      <div>🔒 답변의 변경이 없는 질문(저장 미반영) : ${un.join(" / ") || "없음"}</div></div></div>
+      <div><span class="chip info">저장 반영</span> <b>답변이 변경된 질문 : </b><b class="stu-hi">${ch.join(" / ") || "없음"}</b></div>
+      <div><span class="chip">저장 미반영</span> 답변의 변경이 없는 질문 : ${un.join(" / ") || "없음"}</div></div></div>
     <div class="iq-grid noprint">
       <div class="card iq-list" aria-label="질문 목록"><div class="cb">${list.map((x) => html`<button class=${x.title === q.title ? "iq-item on" : "iq-item"}
-        aria-current=${x.title === q.title ? "true" : "false"} @click=${() => { Q.sel = x.title; redraw(); }}><span class="iq-t">${x.title}</span>
+        aria-current=${x.title === q.title ? "true" : "false"} @click=${() => { Q.sel = x.title; redraw(); }}><span class="iq-t">${noPic(x.title)}</span>
         ${isChanged(x.title) ? html`<span class="chip info">고침</span>` : draft(x.title).trim() ? html`<span class="chip ok">답 있음</span>` : nothing}
         ${annotsOf(x.title).length ? html`<span class="chip">첨삭 ${annotsOf(x.title).length}</span>` : nothing}</button>`)}</div></div>
       <div class="card iq-detail" aria-label="고른 질문"><div class="cb">
-        <h3 class="iq-h">${q.title}</h3>
-        <div class="iq-sec"><b>🗣️ 면접 질문</b><div class="iq-txt">${q.mainQuestion || "내용 없음"}</div></div>
-        <div class="iq-sec"><b>🎯 출제 의도</b><div class="iq-txt">${q.intention || "내용 없음"}</div></div>
-        ${q.tailQuestions.length ? html`<div class="iq-sec"><b>🔗 꼬리 질문</b><ul>${q.tailQuestions.map((t) => html`<li>${t}</li>`)}</ul></div>` : nothing}
-        <div class="iq-sec iq-ans"><b>✍️ 내 답</b>
+        <h3 class="iq-h">${noPic(q.title)}</h3>
+        <div class="iq-sec"><b>면접 질문</b><div class="iq-txt">${q.mainQuestion || "내용 없음"}</div></div>
+        <div class="iq-sec"><b>출제 의도</b><div class="iq-txt">${q.intention || "내용 없음"}</div></div>
+        ${q.tailQuestions.length ? html`<div class="iq-sec"><b>꼬리 질문</b><ul>${q.tailQuestions.map((t) => html`<li>${t}</li>`)}</ul></div>` : nothing}
+        <div class="iq-sec iq-ans"><b>내 답</b>
           ${answerField(q.title, html`<textarea ${grow()} ${annotSync(segsOf([draft(q.title)], "", false)[0], layoutAnnots(draft(q.title), annotsOf(q.title)).shown)} class="ps-ta" maxlength="20000" aria-label="내 답" .value=${live(draft(q.title))}
             placeholder="해당 질문에 대한 면접 답변을 작성하십시오… (질문 탭을 이동해도 내용은 임시 유지되지만, 반드시 [답변 저장하기]를 눌러야 최종 서버에 저장됩니다.)"
             @input=${(e: Event) => { const v = (e.target as HTMLTextAreaElement).value; if (v === orig(q.title)) delete Q.drafts[q.title]; else Q.drafts[q.title] = v; redraw(); }}></textarea>`)}</div>
@@ -173,7 +175,7 @@ async function save(): Promise<void> {
   const list = qs(), ch = list.filter((x) => isChanged(x.title)), k = Q.kind!;
   if (!ch.length) { toast("답변 변경 사항이 없어 서버에 저장할 내용이 없습니다."); return; }
   const un = list.filter((x) => !isChanged(x.title)).map((x) => short(x.title));
-  const msg = `[저장 확인]\n- 💾 답변이 변경된 질문(저장 반영) : ${ch.map((x) => short(x.title)).join(" / ")}\n- 🔒 답변의 변경이 없는 질문(저장 미반영) : ${un.join(" / ") || "없음"}\n\n위 변경사항을 서버에 일괄 저장하시겠습니까?`;
+  const msg = `[저장 확인]\n- 답변이 변경된 질문(저장 반영) : ${ch.map((x) => short(x.title)).join(" / ")}\n- 답변의 변경이 없는 질문(저장 미반영) : ${un.join(" / ") || "없음"}\n\n위 변경사항을 서버에 일괄 저장하시겠습니까?`;
   if (!(await ask("답변 저장하기", msg, "저장"))) return;
   const items = ch.map((x) => ({ title: x.title, answer: draft(x.title) }));
   const at = Q.data!.answers_updated_at, b = Q.basis, key = setKey(k, b);
@@ -204,7 +206,7 @@ async function save(): Promise<void> {
 function iqJob(d: Resp, list: IqQ[]): PaperJob {
   const info = [stuWho(ST.home, d.student.name || "이름없음"), `지원학교 ${d.target || "미정"}`].join(" · ");
   return stuJob(ST.home, `${setName()} 기반 예상 면접 질문`, info, html`<div class="tbox"><table class="sp-t"><thead><tr><th>질문</th><th>학생 답</th></tr></thead><tbody>
-      ${list.map((q) => html`<tr><td><b>${q.title}</b><div>${q.mainQuestion}</div>${q.tailQuestions.length ? html`<ul>${q.tailQuestions.map((t) => html`<li>${t}</li>`)}</ul>` : nothing}</td>
+      ${list.map((q) => html`<tr><td><b>${noPic(q.title)}</b><div>${q.mainQuestion}</div>${q.tailQuestions.length ? html`<ul>${q.tailQuestions.map((t) => html`<li>${t}</li>`)}</ul>` : nothing}</td>
         <td>${draft(q.title)}</td></tr>`)}
     </tbody></table></div>`, iqFileName(setName(), d.student.name || "이름없음", d.student.school_name));
 }

@@ -8,7 +8,7 @@ import { api } from "../../shared/core/api";
 import { admHref, href } from "../../shared/core/route";
 import { tabOfMenu } from "../../shared/core/sturoute";
 import { stuSlot } from "../../shell/stuslot";
-import { ask, dt, errMsg, nw, openDialog, toast, ymdhm } from "../../shared/ui/ui";
+import { ask, errMsg, nw, openDialog, toast, ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
@@ -66,7 +66,7 @@ export function essayMain(app: App, sid: string, tid: number): TemplateResult {
     crumb: admCrumb(app), title: label(d.student),
     chips: html`${sh.facts}<span class="chip info">${d.school_year}학년도 입시</span>
       ${d.target === UNASSIGNED ? html`<span class="chip">지원학교 미정</span>` : schools().length > 1 ? nothing : schoolChips(schools())}
-      ${statusChips(schools(), p.essay_status, STATUS_CLS)}${p.essay_teacher_lock ? html`<span class="chip warn">🔒 선생님 잠금</span>` : nothing}
+      ${statusChips(schools(), p.essay_status, STATUS_CLS)}${p.essay_teacher_lock ? html`<span class="chip warn">선생님 잠금</span>` : nothing}
       ${workCtl(app, sid, "essay", tid)}`,
     tabs: essayTabs(app, sid, tid), tab: "essay",
     // 저장 표시(공용): 저장한 뒤 다시 고치면 '저장됨'을 지운다(아래 안내 띠가 '저장하지 않은 고친 글'을 알림)
@@ -85,16 +85,18 @@ export function essayMain(app: App, sid: string, tid: number): TemplateResult {
   </div>`;
 }
 
+/** 안내 띠: 지금 쓸 수 없는 까닭은 한 줄만(최종 제출 > 선생님 잠금 > 끝낸 학생 > 열람 — 상태 자체는 머리 칩, 항목 170 · 총괄 msg_6193d5f6fc2e).
+ *  지원학교 미정은 할 일이 있어 따로 한 줄. 저장하지 않은 고침은 띠 대신 머리 저장 표시(떠날 때는 essaystate.ts 가 묻거나 알림) */
 function callouts(app: App, open: boolean): TemplateResult {
   const d = E.data!, p = d.profile, two = schools().length > 1, cs = curSchool();
-  return html`
-    ${open && !can(app, "admission", "editor") ? html`<div class="callout al-in" role="note" data-testid="essay-viewer">보기만 할 수 있는 권한(열람)입니다. 글을 고치거나 피드백·첨삭을 쓰려면 원장님께 입력 권한을 요청하세요.</div>` : nothing}
-    ${!open ? html`<div class="callout al-in" role="status">입시 관리를 끝낸 학생이거나 보관한 학생입니다. 글은 볼 수만 있습니다(다시 관리하면 고칠 수 있습니다).</div>` : nothing}
-    ${p.essay_teacher_lock ? html`<div class="callout al-in" role="status"><b>선생님 잠금 중</b> — 학생은 읽기만 할 수 있고 저장·최종 제출을 할 수 없습니다. 선생님은 고칠 수 있습니다.
-      ${p.essay_locked_at ? html`<span class="note">(${dt(ymdhm(p.essay_locked_at))})</span>` : nothing}${p.essay_lock_note ? html`<div class="note" style="white-space:pre-wrap;margin-top:4px">메모: ${p.essay_lock_note}</div>` : nothing}</div>` : nothing}
-    ${statusOf(cs, p.essay_status) === "최종제출" ? html`<div class="callout al-in" role="status">${two ? `학생이 ${cs?.name} 자소서를 최종 제출했습니다. 학생은 이 학교 자소서를 더 고칠 수 없습니다` : "학생이 최종 제출했습니다. 학생은 더 고칠 수 없습니다"}${can(app, "admission", "admin") ? "(고치게 하려면 [최종 제출 반려])" : ""}.${two ? " 다른 학교 자소서는 학생이 계속 쓸 수 있습니다." : ""} 선생님은 고칠 수 있습니다.</div>` : nothing}
-    ${d.target === UNASSIGNED ? html`<div class="callout al-in" role="status"><b>지원학교 미정</b> — '지원학교 미정' 기본 문항으로 쓰고 저장할 수 있습니다. 지원학교를 정하기 전에는 최종 제출·AI 도움받기·AI 체크리스트·자소서 기반 예상질문을 할 수 없습니다(지원·합격 › 합격·링크 › [입시 정보]에서 정함).</div>` : nothing}
-    ${dirty() ? html`<div class="callout al-in" role="status">저장하지 않은 고친 글이 있습니다. [저장하기]를 눌러야 학생에게 보입니다.</div>` : nothing}`;
+  const line = (t: TemplateResult | string, id = "") => html`<div class="callout al-in" role="status" data-testid=${id || nothing}>${t}</div>`;
+  const why = statusOf(cs, p.essay_status) === "최종제출"
+    ? line(`${two ? `${cs?.name} 자소서는 학생이 최종 제출해` : "학생이 최종 제출해"} 학생은 더 고칠 수 없습니다${can(app, "admission", "admin") ? "(고치게 하려면 [최종 제출 반려])" : ""}.`)
+    : p.essay_teacher_lock ? line(html`선생님 잠금 — 학생은 읽기만 합니다.${p.essay_lock_note ? html` <span style="white-space:pre-wrap">메모: ${p.essay_lock_note}</span>` : nothing}`)
+    : !open ? line("입시 관리를 끝냈거나 보관한 학생이라 볼 수만 있습니다.")
+    : !can(app, "admission", "editor") ? line("열람 권한이라 볼 수만 있습니다(고치려면 원장님께 입력 권한 요청).", "essay-viewer")
+    : nothing;
+  return html`${why}${d.target === UNASSIGNED ? line("지원학교 미정 — 최종 제출·AI 도움받기·AI 체크리스트·자소서 기반 예상질문은 지원학교를 정한 뒤 됩니다(지원·합격 › 합격·링크 › [입시 정보]).") : nothing}`;
 }
 
 function editPane(app: App, it: Item, canEdit: boolean): TemplateResult {
@@ -115,10 +117,10 @@ function editPane(app: App, it: Item, canEdit: boolean): TemplateResult {
     ${q?.content ? html`<div class="ps-prompt">${q.content}</div>` : it.old ? html`<div class="ps-prompt note">지금 지원학교가 아닌 학교(${it.school})에 썼던 글입니다.</div>` : nothing}
     ${parts ? q!.details.map((dt, i) => html`<div class="ps-part">
         <div class="ps-ph"><b>${dt.title || `세부 항목 ${i + 1}`}</b><span class="sp"></span>${counter(count(parts[i]), Number(dt.limit) || 0)}</div>
-        ${annotField(parts[i], segs[i], shown, html`<textarea ${grow()} ${annotSync(segs[i], shown)} class="ps-ta" aria-label=${dt.title || `세부 항목 ${i + 1}`} ?readonly=${!canEdit} .value=${live(parts[i])}
+        ${annotField(parts[i], segs[i], shown, html`<textarea ${grow()} ${annotSync(segs[i], shown)} class="ps-ta ps-body" aria-label=${dt.title || `세부 항목 ${i + 1}`} ?readonly=${!canEdit} .value=${live(parts[i])}
           @input=${(e: Event) => { const a = [...parts]; a[i] = (e.target as HTMLTextAreaElement).value; setText(joinParts(a)); }}
           @select=${(e: Event) => pick(app, e, it, parts, i)} @mouseup=${(e: Event) => pick(app, e, it, parts, i)} @keyup=${(e: Event) => pick(app, e, it, parts, i)}></textarea>`)}</div>`)
-      : annotField(t, segs[0], shown, html`<textarea ${grow()} ${annotSync(segs[0], shown)} class="ps-ta" aria-label="자소서 글" ?readonly=${!canEdit} .value=${live(t)} @input=${(e: Event) => setText((e.target as HTMLTextAreaElement).value)}
+      : annotField(t, segs[0], shown, html`<textarea ${grow()} ${annotSync(segs[0], shown)} class="ps-ta ps-body" aria-label="자소서 글" ?readonly=${!canEdit} .value=${live(t)} @input=${(e: Event) => setText((e.target as HTMLTextAreaElement).value)}
           @select=${(e: Event) => pick(app, e, it, null, 0)} @mouseup=${(e: Event) => pick(app, e, it, null, 0)} @keyup=${(e: Event) => pick(app, e, it, null, 0)}></textarea>`)}
     <div class="ps-row" style="margin-top:6px">
       ${counter(n, lim, true)}<span class="note">${(curSchool()?.conf ?? E.data!.conf)?.includeSpaces === false ? "띄어쓰기 빼고 셉니다" : "띄어쓰기 포함"}</span><span class="sp"></span>
@@ -141,7 +143,7 @@ function movedAnnots(it: Item, shown: readonly { a: { created_at: string; quote:
   return shown.some((x) => { const at = Date.parse(x.a.created_at) || 0; return last > at && mayMove(now, then(at), x.a.quote); }) ? last : 0;
 }
 
-const counter = (n: number, lim: number, total = false) => html`<span class=${lim && n > lim ? "ps-cnt over" : "ps-cnt"}>${total ? "전체 " : ""}${n.toLocaleString()}자${lim ? ` / ${lim.toLocaleString()}자` : ""}</span>`;
+const counter = (n: number, lim: number, total = false) => html`<span class=${lim && n > lim ? "ps-cnt over" : "ps-cnt"}>${total ? "전체 " : ""}${n.toLocaleString()}자${lim ? ` / ${lim.toLocaleString()}자` : ""}${lim && n > lim ? " — 제한을 넘었습니다(저장은 됩니다)" : ""}</span>`;
 const joinParts = (a: string[]) => a.join(SPLIT);
 /** 첨삭할 문장 고르기: 칸 안 위치 → 저장 글(칸마다 앞뒤 공백 뺀 글) 안 위치 + 몇 번째 같은 문장인지(공용 annot_layout.ts pickQuote = 원본 annot.js onSelectEnd) */
 function pick(app: App, e: Event, it: Item, parts: string[] | null, i: number): void {

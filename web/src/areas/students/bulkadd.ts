@@ -107,8 +107,8 @@ export function bulkForm(app: App, F: BulkState, done: (saved: number, sci: bool
   const more = (l: Line) => html`<div style="flex:1 1 100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:6px var(--sp-3);margin-top:var(--sp-2)">
       <label class="fld"><span>학생 연락처</span><input type="tel" placeholder="010-0000-0000" aria-label="학생 연락처" maxlength="30" .value=${live(l.sp)} @input=${txt(l, "sp")}></label>
       <label class="fld"><span>학부모 연락처</span><input type="tel" placeholder="010-0000-0000" aria-label="학부모 연락처" maxlength="30" .value=${live(l.pp)} @input=${txt(l, "pp")}></label>
-      <label class="fld"><span>중1 입학 연도 <small class="note">비우면 학년으로</small></span><input aria-label="중1 입학 연도" type="number" min="2000" max="2100"
-        placeholder=${String(entryOf(l.grade, gradeYear()) ?? "")} .value=${live(l.entry)} @input=${txt(l, "entry")}></label>
+      <label class="fld"><span>중1 입학 연도</span><input aria-label="중1 입학 연도" type="number" min="2000" max="2100"
+        placeholder=${String(entryOf(l.grade, gradeYear()) ?? "")} .value=${live(l.entry)} @input=${txt(l, "entry")}><small class="note">비우면 학년으로 셈</small></label>
       <label class="fld" style="grid-column:1/-1"><span>메모</span><textarea ${grow()} aria-label="메모" maxlength="2000" .value=${live(l.memo)} @input=${txt(l, "memo")}></textarea></label>
     </div>`;
   const adm = (l: Line) => {
@@ -123,9 +123,9 @@ export function bulkForm(app: App, F: BulkState, done: (saved: number, sci: bool
     const inScope = admCenterOk(app, centerOf(F, l));
     return html`<div role="group" aria-label="입시 정보" style="flex:1 1 100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:6px var(--sp-3);margin-top:var(--sp-2);padding-top:var(--sp-2);border-top:1px dashed var(--line)">
       <b style="grid-column:1/-1">입시 정보${admEd && inScope ? html` <small class="note">비워도 됩니다(나중에 입시 화면의 [입시 정보]에서 고침)</small>` : nothing}</b>
-      ${l.admErr ? html`<div role="alert" style="grid-column:1/-1;color:var(--bad);font-size:13px">${l.admErr}</div>` : nothing}
-      ${!admEd ? html`<span class="note" style="grid-column:1/-1">입시 정보는 입시 입력 권한이 있는 선생님이 넣습니다.</span>`
-        : !inScope ? html`<span class="note" style="grid-column:1/-1">이 센터 학생의 입시 정보는 그 센터 입시 권한이 있는 선생님이 넣습니다.</span>`
+      ${l.admErr ? html`<div role="alert" style="grid-column:1/-1;color:var(--bad);font-size:var(--fs-s)">${l.admErr}</div>` : nothing}
+      ${!admEd ? html`<span class="note" style="grid-column:1/-1">입시 정보를 넣으려면 입시 입력 권한이 필요합니다.</span>`
+        : !inScope ? html`<span class="note" style="grid-column:1/-1">이 센터 학생의 입시 정보를 넣으려면 그 센터 입시 권한이 필요합니다.</span>`
         : fo ? html`${F.schools.length ? sel("지원학교", "tgt", [["", "미정(아직 정하지 않음)"], ...F.schools.map((s): [string, string] => [s, s])]) : inp("지원학교", "tgt", 60)}
           ${inp("담당 강사", "tch", 40)}${sel("학급", "cls", [["", "미정"], ...FO_CLASSES.map((c): [string, string] => [c, c])])}${ref}`
         : html`${inp("영재학교 지원학교", "gif", 60, "reg-adm-schools")}${inp("과학고 지원학교", "tgt", 60, "reg-adm-schools")}
@@ -163,8 +163,8 @@ export function bulkForm(app: App, F: BulkState, done: (saved: number, sci: bool
           @change=${(e: Event) => { F.sci = (e.target as HTMLInputElement).checked; redraw(); }}><b>${fo ? "외고·국제고" : "영재학교·과학고"} 입시 등록까지 함께</b></label>
         ${F.sci ? html`<label style="display:flex;gap:6px;align-items:center">입시 학년도
           ${admYearSel({ value: F.year, style: "width:auto", onChange: (v) => { F.year = v; } })}</label>
-          ${fo ? nothing : html`<select class="sel" aria-label="입시 구분" style="margin:0" .value=${live(F.work)} @change=${(e: Event) => { F.work = (e.target as HTMLSelectElement).value as "manage" | "record"; redraw(); }}>
-            <option value="manage">입시 관리(생기부 + 자소서·면접·합불·링크)</option><option value="record">생기부 분석만</option></select>`}` : nothing}
+          ${fo ? nothing : html`<label style="display:flex;gap:6px;align-items:center;white-space:nowrap">입시 구분<select class="sel" aria-label="입시 구분" style="margin:0" .value=${live(F.work)} @change=${(e: Event) => { F.work = (e.target as HTMLSelectElement).value as "manage" | "record"; redraw(); }}>
+            <option value="manage">입시 관리(생기부 + 자소서·면접·합불·링크)</option><option value="record">생기부 분석만</option></select></label>`}` : nothing}
         ${admin ? nothing : html`<span class="note">입시 등록은 관리 권한이 있어야 합니다.</span>`}
       </div>` : nothing}
     <div role="table" aria-label="등록할 학생" style="display:flex;flex-direction:column;gap:6px">
@@ -176,8 +176,8 @@ export function bulkForm(app: App, F: BulkState, done: (saved: number, sci: bool
         ${F.one ? nothing : html`<button class="btn sm" type="button" aria-label=${`${i + 1}번째 줄 삭제`} title="이 줄 삭제" @click=${() => del(l)}>✕</button>`}
         ${admBox(app, F) ? adm(l) : nothing}
         ${F.one ? more(l) : nothing}
-        ${l.msg && !F.one ? html`<div role="status" style="flex:1 1 100%;color:var(--bad);font-size:13px">${l.msg}</div>` : nothing}
-        ${l.same ? html`<div style="flex:1 1 100%;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px">
+        ${l.msg && !F.one ? html`<div role="status" style="flex:1 1 100%;color:var(--bad);font-size:var(--fs-s)">${l.msg}</div>` : nothing}
+        ${l.same ? html`<div style="flex:1 1 100%;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:var(--fs-s)">
           <span>같은 학생으로 보입니다: <b>${sameText(l.same)}</b>. 어떻게 할까요?</span>
           ${([["existing", "이미 있는 학생으로(새로 만들지 않음)"], ["new", `동명이인으로 새로(동명 번호 ${l.next_no})`], ["skip", "빼기"]] as const).map(([v, t]) => html`
             <label style="display:flex;gap:4px;align-items:center"><input type="radio" name=${`same-${l.key}`} .checked=${live(l.choice === v)} @change=${() => { l.choice = v; redraw(); }}>${t}</label>`)}

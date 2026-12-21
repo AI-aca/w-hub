@@ -85,8 +85,8 @@ async function apply(app: App, force = false, p = UP.plan, key = UP.key): Promis
 }
 
 /** 파일 고르기 단추(공용 filePick) */
-export function uploadButton(app: App, label: string, disabled: boolean): TemplateResult {
-  return filePick({ label, name: "엑셀 파일 고르기", accept: ".xlsx,.xls,.csv,.tsv", disabled, onFiles: (fs) => pick(app, fs) });
+export function uploadButton(app: App, label: string, disabled: boolean, title?: string): TemplateResult {
+  return filePick({ label, title, name: "엑셀 파일 고르기", accept: ".xlsx,.xls,.csv,.tsv", disabled, onFiles: (fs) => pick(app, fs) });
 }
 
 /** 지금 고른 시험이 미리보기를 만든 시험과 다르면(창이 열린 채 주소로 시험이 바뀜) 창을 닫는다 — 앞 시험 문항이 새 시험에 저장되지 않게 */

@@ -219,9 +219,11 @@ export async function studentYearCounts(tx: Tx, ws: string, cids: number[] | nul
       having bool_or(is_enr)
     ),
     src as (
-      select t.student_id as sid, g.y
+      -- 두 해 펼치기는 generate_series(열, 열) 대신 고정 두 줄((values (1),(2)))로 — 열 값 generate_series 는 플래너가 1000줄로 잡아
+      -- 비용이 실제의 수백 배(50만 넘음)가 되고 JIT 컴파일(CI 에서 약 0.6초)이 켜졌다(항목 117 총괄 msg_b70ad17c9cac). 학년도가 비면 y 가 null 이라 아래 'y is not null' 이 뺀다(전과 같음)
+      select t.student_id as sid, t.school_year - d.k as y
       from people.student_tracks t join act s on s.id = t.student_id
-      cross join lateral generate_series(t.school_year - 2, t.school_year - 1) as g(y)
+      cross join (values (1), (2)) as d(k)
       where t.track in ('sci', 'foreign')
       union all
       select es.sid, sy.y
@@ -237,13 +239,14 @@ export async function studentYearCounts(tx: Tx, ws: string, cids: number[] | nul
              else array[rc.y0] end
       ) as sy(y)
       union all
-      select a.student_id as sid, g.y
+      -- 시험 해: 날짜가 있으면 그 해 하나, 모의는 학년도 -2 · -1 두 해, 그 밖은 학년도 하나 — 많아야 두 줄이라 고정 두 줄(k = 0, 1)에서 고름(위와 같은 까닭)
+      select a.student_id as sid, b.lo + d.k as y
       from assess.attempts a join assess.assessments x on x.id = a.assessment_id join act s on s.id = a.student_id
-      cross join lateral generate_series(
-        case when x.date is not null then extract(year from x.date)::int when x.kind = 'mock' then x.school_year - 2 else x.school_year end,
-        case when x.date is not null then extract(year from x.date)::int when x.kind = 'mock' then x.school_year - 1 else x.school_year end
-      ) as g(y)
-      where x.status = 'active' and x.workspace_id = ${ws} ${live}
+      cross join lateral (select
+        case when x.date is not null then extract(year from x.date)::int when x.kind = 'mock' then x.school_year - 2 else x.school_year end as lo,
+        case when x.date is not null then extract(year from x.date)::int when x.kind = 'mock' then x.school_year - 1 else x.school_year end as hi) b
+      cross join (values (0), (1)) as d(k)
+      where x.status = 'active' and x.workspace_id = ${ws} ${live} and d.k <= b.hi - b.lo
     )
     select null::int as y, count(*)::int as n from act
     union all
