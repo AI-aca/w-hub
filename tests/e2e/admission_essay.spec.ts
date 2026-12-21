@@ -53,7 +53,8 @@ async function open(page: Page, email: string, path = "/#/weiz/record") {
 }
 const dlg = (page: Page, name: string) => page.getByRole("dialog", { name });
 const row = (page: Page, name: string) => page.locator(".content table.t tbody tr").filter({ hasText: name });
-const essayView = async (page: Page) => { await page.locator(".top").getByRole("link", { name: "자소서", exact: true }).click(); };
+// 누른 뒤 주소가 자소서 목록으로 바뀐 것을 먼저 본다(앞 화면 표로 통과하지 않게 — 총괄 msg_e50430880eb0)
+const essayView = async (page: Page) => { await page.locator(".top").getByRole("link", { name: "자소서", exact: true }).click(); await expect(page).toHaveURL(/#\/weiz\/essay(\?.*)?$/); };
 const edUrl = (k = "A") => `/#/weiz/essay/${S[k]}/${S["t" + k]}`;
 const okAsk = async (page: Page, title: string, btn: string) => { const d = dlg(page, title); await expect(d).toBeVisible(); await d.getByRole("button", { name: btn }).click(); };
 
