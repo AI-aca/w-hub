@@ -54,38 +54,52 @@ export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
     });
   }
   const f = g.item as Field;
-  const cellOf = (r: GRow, ri: number, j: number): TemplateResult => {
-    const w = g.weeks[j];
-    if (!w.session_id || !r.member[j]) return off;
-    const key = qKey("rec", w.session_id, p.cls, r.student.id, f), v = r.values[j], dis = !ed || r.paused[j];
-    const go1 = (raw: string) => void send(app, { t: "rec", sid: w.session_id!, cid: p.cls, sub: p.sub, st: r.student.id, f, no: 0, wk: w.week.id, raw, label: `${who(r.student)} ${w.week.label} ${KO[f]}`, before: v });
-    const lab = `${who(r.student)} ${w.week.label} ${KO[f]}`;
+  // 한 주에 이 반 · 과목 수업이 둘 이상이면 그 주 칸 안에 회차마다 값을 따로 둔다(열을 나누면 표가 넓어짐 — 총괄 결정 12-22). 화살표 이동 열 번호는 회차마다 하나
+  const base: number[] = [];
+  g.weeks.reduce((n, w) => { base.push(n); return n + Math.max(1, w.sessions?.length ?? 1); }, 0);
+  const ctl = (r: GRow, ri: number, gc: number, sid: number, wk: Wk, v: string | number | boolean | null, dis: boolean, day: string): TemplateResult => {
+    const key = qKey("rec", sid, p.cls, r.student.id, f);
+    const lab = `${who(r.student)} ${wk.label}${day ? ` ${day}` : ""} ${KO[f]}`;
+    const go1 = (raw: string) => void send(app, { t: "rec", sid, cid: p.cls, sub: p.sub, st: r.student.id, f, no: 0, wk: wk.id, raw, label: lab, before: v });
     if (f === "book") {
       const on = shown(key, v === true) === "true";
-      return html`<td class="c"><input type="checkbox" .checked=${live(on)} ?disabled=${dis} style=${mark(key)} aria-label=${lab} data-k=${key} data-f=${f} data-gr=${ri} data-gc=${j}
-        @keydown=${(e: KeyboardEvent) => gridMove(e, ri, j)} @change=${(e: Event) => go1(String((e.target as HTMLInputElement).checked))}></td>`;
+      return html`<input type="checkbox" .checked=${live(on)} ?disabled=${dis} style=${mark(key)} aria-label=${lab} data-k=${key} data-f=${f} data-gr=${ri} data-gc=${gc}
+        @keydown=${(e: KeyboardEvent) => gridMove(e, ri, gc)} @change=${(e: Event) => go1(String((e.target as HTMLInputElement).checked))}>`;
     }
     if (f === "test" || f === "beh" || f === "nt" || f === "act") {
       // 숫자 칸(주간 입력과 같은 모양 — 총괄 판정 12-20): 횟수 = 0~50 정수(빈 칸 = 0) · 테스트 = 0~100 점(빈 칸 = 안 봄)
       const int = f !== "test", max = int ? 50 : 100, saved = v == null || (int && v === 0) ? "" : String(v);
-      return html`<td class="c"><input class="cin" type="number" min="0" max=${max} step=${int ? "1" : "0.1"} inputmode=${int ? "numeric" : "decimal"} placeholder="-" style=${numStyle(key, dis)} ?disabled=${dis}
-        .value=${live(held(key) ? RQ.get(key)!.raw : D.value(key, saved))} @input=${D.input(key)} @blur=${D.blur(key, saved)} aria-label=${lab} data-k=${key} data-f=${f} data-gr=${ri} data-gc=${j}
-        @keydown=${(e: KeyboardEvent) => gridMove(e, ri, j)} @change=${(e: Event) => { const x = (e.target as HTMLInputElement).value.trim(), n = Number(x);
+      return html`<input class="cin" type="number" min="0" max=${max} step=${int ? "1" : "0.1"} inputmode=${int ? "numeric" : "decimal"} placeholder="-" style=${numStyle(key, dis)} ?disabled=${dis}
+        .value=${live(held(key) ? RQ.get(key)!.raw : D.value(key, saved))} @input=${D.input(key)} @blur=${D.blur(key, saved)} aria-label=${lab} data-k=${key} data-f=${f} data-gr=${ri} data-gc=${gc}
+        @keydown=${(e: KeyboardEvent) => gridMove(e, ri, gc)} @change=${(e: Event) => { const x = (e.target as HTMLInputElement).value.trim(), n = Number(x);
           if (x !== "" && !(n >= 0 && n <= max && (!int || Number.isInteger(n)))) { D.drop(key); (e.target as HTMLInputElement).value = saved; toast(`${lab}: ${int ? "0~50 회(정수)" : "0~100 점"}입니다. 저장하지 않았습니다.`, "bad"); return; }
-          go1(x); }}></td>`;
+          go1(x); }}>`;
     }
     const opts: [string, string][] = f === "att" ? [["", "-"], ["출석", "출석"], ["지각", "지각"], ["결석", "결석"]]
       : (f === "hw" ? ["", "A", "B", "C", "D"] : ["", "A", "B", "C"]).map((o) => [o, o || "-"]);
     const cur = shown(key, v == null ? "" : String(v));
-    return html`<td class="c"><select class="sel" .value=${live(cur)} ?disabled=${dis} style=${`${BOX_SEL};${mark(key)}`} aria-label=${lab} data-k=${key} data-f=${f} data-gr=${ri} data-gc=${j}
-      @keydown=${(e: KeyboardEvent) => gridMove(e, ri, j)} @change=${(e: Event) => go1((e.target as HTMLSelectElement).value)}>${opts.map(([o, l]) => html`<option value=${o} ?selected=${cur === o}>${l}</option>`)}</select></td>`;
+    return html`<select class="sel" .value=${live(cur)} ?disabled=${dis} style=${`${BOX_SEL};${mark(key)}`} aria-label=${lab} data-k=${key} data-f=${f} data-gr=${ri} data-gc=${gc}
+      @keydown=${(e: KeyboardEvent) => gridMove(e, ri, gc)} @change=${(e: Event) => go1((e.target as HTMLSelectElement).value)}>${opts.map(([o, l]) => html`<option value=${o} ?selected=${cur === o}>${l}</option>`)}</select>`;
+  };
+  const cellOf = (r: GRow, ri: number, j: number): TemplateResult => {
+    const w = g.weeks[j], ss = w.sessions ?? [], parts = r.cells?.[j];
+    if (ss.length > 1 && parts?.length === ss.length) {
+      if (!parts.some((c) => c.member)) return off;
+      // 회차마다 한 줄: 요일 · 값(그 회차에 이 반이 아니던 학생은 '-')
+      return html`<td class="c"><div style="display:flex;flex-direction:column;gap:var(--sp-1);align-items:center">${parts.map((c, k) => {
+        const day = mdw(ss[k].on_date).slice(-3);
+        return html`<div style="display:flex;align-items:center;gap:var(--sp-1)"><span class="note">${day}</span>${c.member ? ctl(r, ri, base[j] + k, c.session_id, w.week, c.v, !ed || c.paused, day) : html`<span class="note">-</span>`}</div>`;
+      })}</div></td>`;
+    }
+    if (!w.session_id || !r.member[j]) return off;
+    return html`<td class="c">${ctl(r, ri, base[j], w.session_id, w.week, r.values[j], !ed || r.paused[j], "")}</td>`;
   };
   return inputGrid({
     label: `${className(p.cls)} ${subjName(p.sub)} ${KO[f]} 표`, cls: "wk full",
     head: html`<tr><th class="fx" style="left:0">학생</th>${g.weeks.map((w) => html`<th title=${w.week.from ? mdw(w.week.from) : ""}>${w.week.label}</th>`)}<th>학기 점수</th></tr>`,
     body: html`${g.rows.map((r, ri) => html`<tr>${name(r)}${g.weeks.map((_, j) => cellOf(r, ri, j))}${scoreTd(r)}</tr>`)}`,
     viewOnly: ed ? undefined : "기록은",
-    note: `‘-’ 칸은 그 주에 이 반 수업이 없거나 그 학생이 이 반이 아니던 주입니다. 학기 점수는 결과 화면과 같은 계산입니다(읽기만).${f === "hw" ? ` ${hwLine(g.modes)}.` : f === "test" ? " 빈 칸은 안 본 것으로 평균에서 뺍니다." : ""}`,
+    note: `한 주에 이 반 수업이 둘 이상이면 칸 안에 회차(요일)마다 따로 넣습니다. ‘-’ 칸은 그 주에 이 반 수업이 없거나 그 학생이 이 반이 아니던 주입니다. 학기 점수는 결과 화면과 같은 계산입니다(읽기만).${f === "hw" ? ` ${hwLine(g.modes)}.` : f === "test" ? " 빈 칸은 안 본 것으로 평균에서 뺍니다." : ""}`,
   });
 }
 
@@ -111,7 +125,7 @@ export function fillView(app: App, st: Status, p: Pick): TemplateResult {
         return html`<td><a href=${toHref(app, { view: "now", cls: c.class_id, sub: c.subject_id, x: String(w.id) })}
           aria-label=${`${w.label} ${className(c.class_id)} ${subjName(c.subject_id)} ${x.done}/${x.total}명 입력`}>${x.done}/${x.total}</a></td>`;
       })}</tr>`)}</tbody></table></div>
-  <p class="note">칸의 수 = 입력한 학생 / 그 주 그 반 학생(휴회 빼고). 누르면 그 반 · 과목의 이번 주 보기로 갑니다.</p>`;
+  <p class="note">칸의 수 = 입력한 학생 / 그 주 그 반 학생(휴회 빼고). 한 주에 그 반 · 과목 수업이 둘 이상이면 회차마다 세어 더합니다. 누르면 그 반 · 과목의 이번 주 보기로 갑니다.</p>`;
 }
 
 // ---- 엑셀에서 붙여넣기(이번 주 한 항목 한 열) ----
@@ -154,7 +168,7 @@ export function pasteDialog(app: App, sh: Sheet, cls: number): void {
       redraw();
     };
     return html`<div class="db">
-      <div class="note" style="margin-bottom:var(--sp-2)">${sh.week.label} ${className(cls)} ${subjName(sh.cell!.subject_id)}에 들어갑니다. 값 열만 복사하면 표의 차례대로(휴회 학생 빼고), '이름 값' 두 열을 복사하면 이름으로 맞춰 넣습니다. 하나라도 틀린 값이 있으면 아무것도 넣지 않습니다.</div>
+      <div class="note" style="margin-bottom:var(--sp-2)">${sh.week.label}${(sh.sessions?.length ?? 0) > 1 ? ` ${mdw(sh.cell!.on_date)}` : ""} ${className(cls)} ${subjName(sh.cell!.subject_id)}에 들어갑니다. 값 열만 복사하면 표의 차례대로(휴회 학생 빼고), '이름 값' 두 열을 복사하면 이름으로 맞춰 넣습니다. 하나라도 틀린 값이 있으면 아무것도 넣지 않습니다.</div>
       <div style="display:flex;gap:var(--sp-2);flex-wrap:wrap;align-items:flex-start">
         <select class="sel" style="width:auto" aria-label="붙여넣을 항목" @change=${(e: Event) => { W.pf = (e.target as HTMLSelectElement).value as Field; }}>
           ${fields.map(([f, l]) => html`<option value=${f} ?selected=${f === W.pf}>${l}</option>`)}</select>
