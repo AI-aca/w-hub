@@ -132,10 +132,13 @@ test("세 줄기: 생기부(등록 → 올리기 → 진단 결과표·점수 �
     }
     return r.continue();
   });
-  await press(row(page).getByRole("button", { name: "생기부 올리기" }));
+  // 줄의 [생기부 올리기] = 바로 PDF 고르기 → 고른 파일이 든 창(누름 수 줄이기 — docs/화면짜임/생기부_누름수.md · 총괄 msg_5cc91d41c578 2). 파일 고르기 창에서 고르는 것은 누름에 넣지 않는다
+  const [fc] = await Promise.all([page.waitForEvent("filechooser"), press(row(page).getByRole("button", { name: "생기부 올리기" }))]);
+  await fc.setFiles({ name: "가상.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 가상") });
   const up = page.getByRole("dialog", { name: `${NAME} 생기부 올리기` });
+  await expect(up).toContainText("가상.pdf");
+  await expect(up.getByRole("button", { name: "다른 파일 고르기" }), "창 안 파일 고르기는 남음(파일을 바꿀 때)").toBeVisible();
   await pick(up.getByLabel("반영 학기"), "C");
-  clicks++; await up.getByLabel("생기부 PDF").setInputFiles({ name: "가상.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 가상") });
   await shot(page, "생기부올리기_창");
   await press(up.getByRole("button", { name: "올리고 진단하기" }));
   await expect(up).toHaveCount(0, { timeout: 15_000 });

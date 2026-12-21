@@ -11,14 +11,21 @@ export interface StuPart { body: TemplateResult; chips?: TemplateResult | typeof
   /** 화면 위 큰 겹침(진단 결과표·점수 근거 미리 보기 — admission/stubig.ts). 본문 칸 밖 main 바로 아래에 그린다(인쇄 때 창 안 종이만 찍히게) */
   over?: TemplateResult | typeof nothing }
 /** 명단 한 줄(이름 + 작은 글 하나, 칩 없음). archived = 보관된 학생(이름 뒤 작은 흐린 글 '보관') */
-export interface StuItem { id: string; name: string; note?: string; archived?: boolean }
+export interface StuItem { id: string; name: string; note?: string; archived?: boolean;
+  /** 이 학생이 걸리는 상태 열쇠들(목록 빠른 거름 칩의 열쇠 — 왼쪽 명단의 상태 고르기에 씀) */
+  tags?: string[] }
+/** 명단과 함께 넘기는 거름. 모두 선택 값 — 안 넘기는 메뉴의 왼쪽 명단은 예전 그대로(총괄 msg_8729fa154250 가).
+ *  cond = 목록에서 고른 거름 한 줄(예: '진단 전') · all = 그 목록의 거름을 뺀 명단([전체 보기]) · tags = 상태 고르기 칸(열쇠 · 이름) */
+export interface StuListMeta { cond?: string; all?: StuItem[]; tags?: { key: string; label: string }[] }
+/** 화면이 내주는 명단 = 학생 줄 배열 + (있으면) 거름 */
+export type StuList = StuItem[] & StuListMeta;
 /** 처음 연 목록. list = 그때 그 화면의 학생 명단(없으면 null — 학생 목록을 쓴다) */
-export interface StuOrigin { hash: string; menu: string; list: StuItem[] | null }
+export interface StuOrigin { hash: string; menu: string; list: StuList | null }
 
 export const stuSlot: {
   record: ((app: App, sid: string, sub: string[]) => StuPart) | null;
   origin: StuOrigin | null;
-  list: (() => StuItem[]) | null;
+  list: (() => StuList) | null;
   /** 입시 영역이 학생의 입시 자료를 바꾼 뒤(입시 관리 켜기·끄기 등) 부른다 — 학생 화면이 탭 상태 한 줄·입시 탭을 새로 받는다 */
   changed: ((sid: string) => void) | null;
   /** 학생 화면이 아니라 예전 입시 학생 화면으로 열 학생(학생 권한 센터 밖 — 입시 목록이 미리 적고, 주소로 들어와 403 이면 학생 화면이 적는다) */

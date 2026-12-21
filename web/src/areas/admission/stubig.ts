@@ -46,7 +46,7 @@ export function stuBig(app: App, sid: string): TemplateResult | typeof nothing {
       <a role="tab" aria-selected="true" class="on">점수 근거</a></div>`;
     return bigView({ label: "점수 근거", title: html`${st ? label(st) : ""} 점수 근거`, close, tabs,
       actions: html`<a class="btn sm" href=${admHref(app.ws, sid, "basis", a)}>고치러 가기</a>`,
-      body: basisBody(app, sid, Number(a), (v) => replaceHash(bigHref(app, "b", sid, v)), true, BIG) });
+      body: basisBody(app, sid, Number(a), (v) => replaceHash(bigHref(app, "b", sid, v)), true, BIG, true) });
   }
   const mode = m === "teacher" || m === "admin" ? m : "parent";
   const p = reportDialog(app, a, mode, { modeHref: (x) => bigHref(app, "r", sid, a, x), basisHref: bigHref(app, "b", sid, a), editHref: admHref(app.ws, sid, "report", a, mode) });
