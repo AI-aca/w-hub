@@ -3,6 +3,7 @@
 // 되돌리기 대상: 성적 칸(record) · 반편성 칸(roster) · 진도 칸(curr)의 edit·paste·undo. 나머지는 보기만(400 not_undoable).
 // 판정 순서 = 되돌리기가 실제로 거절하는 순서: 대상 → 영역 권한(편집·열림) → 칸이 지금 있음 → 가장 최근 기록 → 지금 값 = 기록의 '이후'
 //   → 되돌린 값을 지금 넣을 수 있음(만점·평가 회차·반이 이 과정에 있음·숨긴 반) → 담당 강사 범위(그 학기·그 칸 / 반편성은 지금 반과 돌아갈 반 모두).
+import { ready0044 } from "./class_homeroom.ts";
 import type { Tx } from "./db.ts";
 import type { Me } from "./auth.ts";
 import { areaOpen } from "./area_open.ts";
@@ -64,7 +65,8 @@ export async function undoWhy(tx: Tx, ws: string, me: Me, logs: ULog[]): Promise
     .map((r) => [`${r.s}:${r.k}:${r.st}`, r]));
   // 반편성: 지금 수강 줄 · 돌아갈 반
   const rc = ros.map((l) => l.course_id), rs = ros.map((l) => String(l.student_id));
-  const enr = new Map((ros.length ? await tx`select e.course_id::int as c, e.student_id::text as st, e.class_id::int as class_id, e.status, e.scores, e.note, e.prev_class, e.homeroom_staff_id::text as homeroom_staff_id
+  const enr = new Map((ros.length ? await tx`select e.course_id::int as c, e.student_id::text as st, e.class_id::int as class_id, e.status, e.scores, e.note,
+      ${(await ready0044(tx)) ? tx`e.prev_class, e.homeroom_staff_id::text as homeroom_staff_id` : tx`''::text as prev_class, null::text as homeroom_staff_id`}
       from class.enrollments e join unnest(${rc}::bigint[], ${rs}::uuid[]) as u(c, st) on e.course_id = u.c and e.student_id = u.st` : []).map((r) => [`${r.c}:${r.st}`, r]));
   const ids = [...new Set([...ros, ...cur].flatMap((l) => [l.class_id, (l.before as { id?: unknown } | null)?.id]).filter((x) => x != null).map(Number))];
   const classes = new Map((ids.length ? await tx`select id::int as id, course_id::int as course_id, active from class.classes where id = any(${ids}::bigint[])` : []).map((r) => [r.id as number, r]));

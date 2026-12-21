@@ -7,6 +7,20 @@
 import type { Tx } from "./db.ts";
 import { fail, uuidIn } from "./util.ts";
 
+/** 0044 칸(org.staff.title · class.enrollments.prev_class · homeroom_staff_id)이 있는가. 배포 순서가 어긋나(0044 없는 DB + 새 서버) 지금 화면이 멈추지 않게
+ *  그 칸은 있을 때만 읽고 쓴다(class/setup.ts capReady 와 같은 방법). 한 번 있으면 기억한다 */
+let has0044 = false;
+export async function ready0044(tx: Tx): Promise<boolean> {
+  if (has0044) return true;
+  const col = (t: string, c: string) => tx`exists (select 1 from pg_attribute where attrelid = to_regclass(${t}) and attname = ${c} and not attisdropped)`;
+  const [r] = await tx`select ${col("org.staff", "title")} and ${col("class.enrollments", "homeroom_staff_id")} and ${col("class.enrollments", "prev_class")} as ok`;
+  has0044 = r.ok === true;
+  return has0044;
+}
+export const NOT_READY_0044 = "담임 · 지난 반 · 직함 칸이 DB 에 아직 없습니다(0044 적용 전). 잠시 뒤 다시 하세요.";
+/** 강사 고르기 칸: 0044 가 있으면 직함, 없으면 빈 글. ok = ready0044 결과(조각은 await 하면 바로 실행되므로 동기로 만든다) */
+export const staffTitleCol = (tx: Tx, ok: boolean) => (ok ? tx`title` : tx`''::text as title`);
+
 /** 이 작업공간의 강사 번호(빈 값 = 담임 없음). 다른 작업공간·없는 강사는 400 */
 export async function staffOf(tx: Tx, ws: string, v: unknown): Promise<string | null> {
   if (v == null || v === "") return null;

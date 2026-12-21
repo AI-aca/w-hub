@@ -13,7 +13,7 @@ import { areaOpen } from "../../lib/area_open.ts";
 import { type AreaAccess, inCenters } from "../../lib/perm.ts";
 import { calc, pairCalc } from "../../lib/mock_calc.ts";
 import { examOf, loadSheet, toCalc } from "../../lib/mock_data.ts";
-import { rotate, type RotScore } from "../../lib/class_homeroom.ts";
+import { NOT_READY_0044, ready0044, rotate, type RotScore } from "../../lib/class_homeroom.ts";
 import { rosterLog, teacherScope } from "../../lib/class_change.ts";
 import { enrollLog } from "../../lib/class_log.ts";
 
@@ -89,6 +89,7 @@ export default [
     name: "homeroomList", who: { area: "class", need: "viewer" },
     run: async ({ tx, ws, body, me, access }) => {
       const cid = await courseOf(tx, ws, body.course_id);
+      if (!(await ready0044(tx))) fail(NOT_READY_0044, 503, "not_ready");
       const tt = await ttStaff(tx, cid);
       const staff = (await tx`select id::text as id, name, title, active from org.staff where workspace_id = ${ws} order by name`)
         .filter((s) => s.active || tt.has(s.id as string)).map((s) => ({ id: s.id, name: s.name, title: s.title ?? "", active: s.active, tt: tt.get(s.id as string) ?? [] }));
@@ -110,6 +111,7 @@ export default [
     name: "homeroomRotate", who: { area: "class", need: "editor" },
     run: async ({ tx, ws, body, me, access }) => {
       const cid = await courseOf(tx, ws, body.course_id);
+      if (!(await ready0044(tx))) fail(NOT_READY_0044, 503, "not_ready");
       const ma = await areaOpen(tx, me, ws, "scores_mock");
       const why = await rotateWhy(tx, ws, me, access, cid, ma);
       if (why) fail(why, 403, "forbidden");
