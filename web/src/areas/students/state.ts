@@ -51,6 +51,8 @@ export const S = {
   center: "", q: "", archived: false, find: "",
   tracked: false, pick: "" as Pick | "", trackBusy: false,
   year: "" as YearPick, yearNote: "",
+  /** 등록 직후 이번만 넘어간 명단의 연도|구분(view.ts regDone). 조건 없는 목록 주소(위 띠 [학생])로 다시 오면 그대로일 때만 기본으로 되돌린다 */
+  once: "",
   tbl: { sort: "name", desc: false } as TableState,
   /** 한 명 열기에 실패한 까닭(그 자리에 [다시 시도]) */
   detailErr: "",
@@ -92,6 +94,14 @@ export interface AdmTrack {
 }
 export interface AdmResp { admission: { registered: boolean; target: unknown; tracks: AdmTrack[] } | null }
 
+/** 처음 여는 목록의 구분 = 이 사람이 기억해 둔 구분, 없으면 그 해에 학생이 있는 첫 구분 */
+const defaultPick = (app: App): Pick => savedPick(app.me.user.email, app.ws) || firstPick(countPicks(inYearRows(S.rows)));
+/** 연도·구분을 처음 열 때의 값으로(올해 · 기억한 구분) */
+export function defaultPicks(app: App): void {
+  ({ year: S.year, note: S.yearNote } = firstYear(countYears(S.rows)));
+  if (S.tracked) S.pick = defaultPick(app);
+}
+
 export async function loadList(app: App): Promise<void> {
   S.loading = true;
   try {
@@ -99,7 +109,7 @@ export async function loadList(app: App): Promise<void> {
     S.rows = r.rows;
     S.tracked = r.counts != null;
     if (!S.year) ({ year: S.year, note: S.yearNote } = firstYear(countYears(S.rows)));
-    if (S.tracked && !S.pick) S.pick = savedPick(app.me.user.email, app.ws) || firstPick(countPicks(inYearRows(S.rows)));
+    if (S.tracked && !S.pick) S.pick = defaultPick(app);
     S.loaded = true; S.err = "";
   } catch (e) { S.err = errMsg(e); }
   S.loading = false;
