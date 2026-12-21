@@ -234,12 +234,12 @@ export function markMore(box: HTMLElement): void {
   set();
 }
 /** 화면 어디든 가로로 넘치는 줄(탭 줄·단추 묶음 .seg·좁은 위 띠의 입시 보조 메뉴·390 위 메뉴 줄·표 상자)에 '더 있음' 표시(항목 117 2절 표 25~28).
- *  본문·창(dialog)이 바뀌면 다음 그림 때 한 번 모아서 단다(속성 바뀜은 보지 않아 data-more 를 다는 것으로 다시 불리지 않음). main.ts 가 처음 한 번 켠다 */
+ *  본문·창(dialog)이 바뀌면 그 차례가 끝날 때(그리기 전) 한 번 모아서 단다(속성 바뀜은 보지 않아 data-more 를 다는 것으로 다시 불리지 않음). main.ts 가 처음 한 번 켠다.
+ *  다음 그림 차례로 미루면 표 맞춤 전의 표가 한 번 그려져 카드 밖으로 넘친 채 보이고(가로 굴림 막대 깜빡임), 그 틈에 잰 시험이 실패했다(CI admission_sci 277, 총괄 msg_713b3f42516f) */
 const MORE_SEL = ".tabs, .seg, .top .msub, .top .menu, .tbox, .gridwrap, .hacts, .hchips";
 export function watchMore(root: HTMLElement = document.body): void {
-  let queued = false;
-  const run = () => { queued = false; for (const el of root.querySelectorAll<HTMLElement>(MORE_SEL)) markMore(el); };
-  new MutationObserver(() => { if (!queued) { queued = true; requestAnimationFrame(run); } }).observe(root, { childList: true, subtree: true, characterData: true });
+  const run = () => { for (const el of root.querySelectorAll<HTMLElement>(MORE_SEL)) markMore(el); };
+  new MutationObserver(run).observe(root, { childList: true, subtree: true, characterData: true });
   run();
 }
 /** 탭 줄이 넘쳐 옆으로 밀릴 때 켜진 탭이 보이게(뼈대 확정 3절 — 좁은 화면). 그릴 때마다 켜진 탭이 상자 밖이면 그만큼만 민다.
@@ -385,7 +385,7 @@ function tabRow(tabs: Tab[], on: string | undefined): TemplateResult[] {
   return out;
 }
 export function head(o: { crumb?: string | TemplateResult; title: string | TemplateResult; chips?: TemplateResult; actions?: TemplateResult; primary?: TemplateResult;
-  save?: TemplateResult | typeof nothing; cond?: TemplateResult; tabs?: Tab[]; tab?: string; center?: TemplateResult }): TemplateResult {
+  save?: TemplateResult | typeof nothing; cond?: TemplateResult; tabs?: Tab[]; tab?: string; center?: TemplateResult; tabEnd?: TemplateResult }): TemplateResult { // tabEnd = 탭 줄 오른쪽 끝(그 탭에만 쓰는 고르기 — 모의고사 시험 둘 합계의 견줄 시험, 총괄 msg_51e70bd50811)
   const tabs = (o.tabs ?? []).filter((t) => !t.off);
   // 센터 표시: 직접 준 것, 없으면 이 머리의 조건 줄(condBar)이 넘긴 것. 한 번 쓰면 비운다(다른 화면으로 새지 않게)
   const center = o.center ?? (o.cond ? headCenter : undefined);
@@ -394,6 +394,6 @@ export function head(o: { crumb?: string | TemplateResult; title: string | Templ
     ${fromNav("crumb", o.crumb)}
     <div class="hrow"><h1 class="title">${fromNav("title", o.title)}</h1>${center ?? nothing}${o.chips ? html`<div class="hchips">${o.chips}</div>` : nothing}<div class="sp"></div>${o.save && o.save !== nothing ? html`<span class="hsave">${o.save}</span>` : nothing}${o.actions ? html`<div class="hacts" role="group" aria-label="화면 단추">${o.actions}</div>` : nothing}${o.primary ?? nothing}</div>
     ${o.cond ?? nothing}
-    ${tabs.length ? html`<div class="tabs" role="tablist" ${keepOn(o.tab)}>${tabRow(tabs, o.tab)}</div>` : nothing}
+    ${tabs.length ? (o.tabEnd ? html`<div class="tabrow"><div class="tabs" role="tablist" ${keepOn(o.tab)}>${tabRow(tabs, o.tab)}</div><div class="tabend">${o.tabEnd}</div></div>` : html`<div class="tabs" role="tablist" ${keepOn(o.tab)}>${tabRow(tabs, o.tab)}</div>`) : nothing}
   </div>`;
 }

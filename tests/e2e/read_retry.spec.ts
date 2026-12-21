@@ -111,6 +111,27 @@ test("읽기 실패: 입시·모의고사 10곳도 그 자리에 까닭 + [다�
   expect(await failCases(page, h, ADM_CASES()), "실패 자리에 까닭 + [다시 시도]가 없던 곳").toEqual([]);
 });
 
+test("진단 이력 읽기 실패: 그 자리 까닭 + [다시 시도]만 — 같은 글의 빨강 알림은 띄우지 않음(같은 정보 두 번 · 알림이 [다시 시도]를 가림, 총괄 msg_fba9a594d95d) 1440 · 390", async ({ page }) => {
+  test.setTimeout(120_000);
+  const h = await open(page);
+  for (const [w, ht] of [[1440, 900], [390, 844]] as const) {
+    await page.setViewportSize({ width: w, height: ht });
+    await page.goto(`/#/${N.wsA}/home`);
+    await expect(page.locator("main .head")).toBeVisible();
+    await page.reload(); // 받아 둔 진단을 비우고 처음부터
+    await expect(page.locator("header.top")).toBeVisible();
+    h.failOnce.add("admDiagGet");
+    await page.goto(`/#/${N.wsA}/record/${N.sid}`);
+    const here = page.locator("main .net-here").first();
+    await expect(here).toContainText("가상 서버 오류(시험)");
+    await expect(page.locator("#toasts .toast.bad")).toHaveCount(0);
+    await here.scrollIntoViewIfNeeded();
+    await shot(page, `adm_diag_fail_${w}`);
+    await here.getByRole("button", { name: "다시 시도" }).click();
+    await expect(page.locator("main .net-here")).toHaveCount(0, { timeout: 10_000 });
+  }
+});
+
 test("관리 대상 강사별 대응 현황: 강사 이름을 누르면 그 강사로 거른 표 · 강사 고르기 칸도 그 강사 · 같은 강사를 다시 골라도 그대로", async ({ page }) => {
   await open(page);
   await page.goto(`/#/${N.wsA}/class/${N.term}/care/teacher/all?f=all`);

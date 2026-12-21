@@ -1,7 +1,7 @@
 // 입시(영역 admission) › 생기부 진단 — 화면 상태와 서버 응답 모양. 6-3.
 // 계산(채점·관문·구간)은 모두 서버가 하고, 화면은 받은 값만 그린다(학생 목록 통계·필터·정렬은 받은 줄을 세고 거르기만).
 import { api } from "../../shared/core/api";
-import { errMsg, toast } from "../../shared/ui/ui";
+import { errMsg } from "../../shared/ui/ui";
 import type { TableState } from "../../shared/ui/table";
 import { stillHere } from "../../shared/core/sturoute";
 import type { App } from "../../shell/app";
@@ -118,7 +118,7 @@ export async function loadDiag(app: App, id: number): Promise<void> {
   try {
     const g = (await api<{ diagnosis: Diag }>("admDiagGet", { diagnosis_id: id })).diagnosis;
     if (D.diag === id) D.diagData = g;
-  } catch (e) { if (D.diag !== id) return; D.diagErr = errMsg(e); toast(D.diagErr, "bad"); }
+  } catch (e) { if (D.diag !== id) return; D.diagErr = errMsg(e); } // 알림은 띄우지 않음 — 결과 요약 자리에 같은 글 + [다시 시도](summary.ts failHere)가 보임(같은 정보 두 번, 총괄 msg_fba9a594d95d)
   app.redraw();
 }
 
