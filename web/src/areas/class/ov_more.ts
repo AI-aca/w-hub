@@ -34,7 +34,7 @@ export function planCard(app: App, days: MockDay[]): TemplateResult {
   const staff = new Set([...t.sessions.flatMap((s) => s.cells), ...t.slots.flatMap((x) => x.cells)].map((c) => c.staff_id).filter(Boolean));
   const cols = new Set(cls.flatMap((s) => s.cells.filter((c) => c.subject_id).map((c) => `${c.class_id}:${c.subject_id}`)));
   const row = (k: string, v: TemplateResult | string) => html`<tr><th class="l" style="width:140px">${k}</th><td class="l">${v}</td></tr>`;
-  return html`<section class="card" data-testid="ov-plan" style="margin-top:var(--sp-4)"><div class="ch"><h3>학기 계획 <small class="note">시간표 · 수강생에서 셈(읽기만)</small></h3></div>
+  return html`<section class="card" data-testid="ov-plan" style="margin-top:var(--sp-4)"><div class="ch"><h3>학기 계획</h3><span class="note">시간표 · 수강생에서 셈(읽기만)</span></div>
     <div class="cb"><div class="tbox"><table class="t" aria-label="학기 계획"><tbody>
       ${row("기간", cls.length ? `${dlabel(cls[0].on_date)} ~ ${dlabel(cls[cls.length - 1].on_date)}` : "-")}
       ${row("수업", cls.length ? `${cls.length}회${byWd.length ? ` (${byWd.map(([w, n]) => `${WD[w]} ${n}회`).join(" · ")})` : ""}` : "-")}
