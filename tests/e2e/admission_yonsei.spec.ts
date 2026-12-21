@@ -13,6 +13,7 @@ import { menuPaper, stuPaper } from "./print_engines";
 import { audit } from "./uiux_audit";
 import { API, SIGN, WEB } from "./urls";
 import { addPromptsSql, dropPromptsSql, PROMPTS_B } from "./ai_prompts";
+import { fakePdf } from "./fake_pdf";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -365,7 +366,9 @@ test("작업공간 B 생기부 목록 줄 단추: [생기부 올리기] 창 · [
       values (${S.F2}, 'ALL', ${S.F2 + "/1_ALL_e2e.pdf"}, '[생기부] 가상외나 목록 단추.pdf', 1234, ${"가상 바꾼 글자 ".repeat(15)}, now(), 'ys-ad@test.kr') returning id::int as id`;
     const started: string[] = [];
     const pdf = `${WEB}/__fake_pdf/fo.pdf`;
-    await page.route(`${WEB}/__fake_pdf/**`, (r: Route) => r.fulfill({ status: 200, contentType: "application/pdf", body: "%PDF-1.4 가상" }));
+    // 가상 2쪽 PDF. 틀 안 보이기를 막는 머리·내려받기 머리를 붙여도(브라우저 PDF 보기 <object> 는 대체 글만 보이던 경우) 창 안에 그려져야 한다(#169 일 2)
+    await page.route(`${WEB}/__fake_pdf/**`, (r: Route) => r.fulfill({ status: 200, contentType: "application/pdf", body: fakePdf(2),
+      headers: { "x-frame-options": "DENY", "content-disposition": "attachment", "access-control-allow-origin": "*" } }));
     await page.route(API, async (r: Route) => {
       const q = r.request().postDataJSON() as J;
       if (q.action === "admDiagStart") { started.push(`${q.record_file_id} ${q.diagnose}`); return r.fulfill({ json: { ok: true, job_id: "00000000-0000-4000-8000-000000000081" } }); }
@@ -381,10 +384,16 @@ test("작업공간 B 생기부 목록 줄 단추: [생기부 올리기] 창 · [
     await expect(b.locator('[data-act="record-diag"]')).toBeVisible();
     await expect(b.locator('[data-act="record-up"]')).toHaveCount(0);
     await expect(b.locator('[data-act="record-file"]')).toHaveClass(/\blnk\b/);
-    // 원본 링크 → 큰 창: 원본 주소를 창 안에 · 닫으면 목록 그대로
+    // 원본 링크 → 큰 창: 원본을 창 안에 쪽마다 그림(pdf.js) · 대체 글 없음 · [새 창으로 열기]는 같은 주소 · 닫으면 목록 그대로
     await b.locator('[data-act="record-file"]').click();
     const big = page.getByRole("dialog", { name: "생기부 보기" });
-    await expect(big.locator("object.bv-frame")).toHaveAttribute("data", pdf);
+    const doc = big.getByRole("document", { name: /생기부 원본$/ });
+    await expect(doc).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
+    await expect(doc.getByRole("img")).toHaveCount(2);
+    await expect(doc.getByRole("img", { name: "1쪽 / 2쪽" })).toHaveAttribute("data-drawn", "1");
+    await expect(big).not.toContainText("이 기기");
+    await expect(big.getByRole("link", { name: "새 창으로 열기" })).toHaveAttribute("href", pdf);
+    await widths(page, "생기부 보기 큰 창", "28_생기부보기_큰창");
     await page.keyboard.press("Escape");
     await expect(big).toHaveCount(0);
     await expect(page).toHaveURL(new RegExp(`#/${WS}/record(\\?.*)?$`));

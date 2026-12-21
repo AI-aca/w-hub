@@ -39,7 +39,7 @@ const rowOf = (d: J, sid: string) => d.rows.find((r: J) => r.student.id === sid)
 const rec = (u: string, ses: number, cls: number, sid: string, field: string, value: unknown) =>
   W(u, "recordSave", { session_id: ses, class_id: cls, student_id: sid, field, value });
 
-Deno.test({ name: "준비: 반 둘 · 대수 수업 세 주(주차 표는 수업 뒤에 만듦) · 학생 넷(라는 09-10 B → A, 다는 09-15 휴회) · 담당 강사", ...opts, fn: async () => {
+Deno.test({ name: "준비: 반 둘 · 대수 수업 세 주(주차 표는 수업 저장이 같이 만듦) · 학생 넷(라는 09-10 B → A, 다는 09-15 휴회) · 담당 강사", ...opts, fn: async () => {
   T.owner = await login("owner@test.kr");
   for (const a of ["class", "scores_weekly"]) await sql`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = ${a}`;
   for (const [u, role] of [["tch", "editor"], ["viewer", "viewer"]] as [string, string][]) {
@@ -61,12 +61,13 @@ Deno.test({ name: "준비: 반 둘 · 대수 수업 세 주(주차 표는 수업
   I.s1 = await mk("2026-09-05", "1주차", [{ class_id: I.A, subject_id: I.alg, staff_id: I.staff }, { class_id: I.B, subject_id: I.alg }]);
   I.s2 = await mk("2026-09-12", "2주차", [{ class_id: I.A, subject_id: I.alg, staff_id: I.staff }, { class_id: I.B, subject_id: I.alg }]);
   I.s3 = await mk("2026-09-19", "3주차", [{ class_id: I.A, subject_id: I.alg, staff_id: I.staff }]);
-  eq((await sql`select count(*)::int as n from class.sessions where term_id = ${I.term} and week_id is not null`)[0].n, 0, "주차 표가 없으면 비어 있음");
-  for (const label of ["1주차", "2주차", "3주차", "4주차"]) ok200(await W("owner", "weekSave", { term_id: I.term, category: "수학", label }));
+  // 수업 저장이 같은 이름의 진도 주차(수학 줄)를 같이 만든다(총괄 결정 12-21 — timetable.ts ensureWeek). 4주차는 수업 없이 진도에서만 더함
+  eq((await sql`select label from class.weeks where term_id = ${I.term} and category = '수학' order by no`).map((r) => r.label), ["1주차", "2주차", "3주차"], "수업 저장이 진도 주차를 같이 만듦");
+  ok200(await W("owner", "weekSave", { term_id: I.term, category: "수학", label: "4주차" }));
   ok200(await W("owner", "weekSave", { term_id: I.term, category: "과학", label: "1주차" }));
   const wk = await sql`select id::int as id, label from class.weeks where term_id = ${I.term} and category = '수학' order by no`;
   [I.w1, I.w2, I.w3, I.w4] = wk.map((w) => w.id);
-  eq((await sql`select week_id::int as w from class.sessions where term_id = ${I.term} order by on_date`).map((r) => r.w), [I.w1, I.w2, I.w3], "수학 주차를 만들면 같은 이름 수업이 붙음");
+  eq((await sql`select week_id::int as w from class.sessions where term_id = ${I.term} order by on_date`).map((r) => r.w), [I.w1, I.w2, I.w3], "같은 이름 수업이 붙음");
   for (const [n, cls] of [["가", I.A], ["나", I.A], ["다", I.A], ["라", I.B]] as [string, number][]) {
     const s = ok200(await W("owner", "studentSave", { name: `가상${n}` }));
     ok200(await W("owner", "rosterAdd", { course_id: I.course, student_ids: [s.id] }));

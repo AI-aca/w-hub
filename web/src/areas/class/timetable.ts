@@ -158,7 +158,7 @@ function batchCreate(app: App): void {
   const f = { week_label: `${(labels.length ? Math.max(...labels) : 0) + 1}주차`, dates: {} as Record<string, string> };
   const sv = busyFlag();
   openDialog("주차 일괄 생성", (close, redraw) => html`<div class="db">
-    <p class="note" style="margin-top:0">시간표 › 요일 틀을 고른 날짜에 그대로 복사해 날짜별 회차에 회차를 만듭니다.</p>
+    <p class="note" style="margin-top:0">시간표 › 요일 틀을 고른 날짜에 그대로 복사해 날짜별 회차에 회차를 만듭니다. 같은 이름의 주차가 진도에 없으면 같이 만듭니다(주간 기록에 바로 나옴).</p>
     <div class="form"><label class="fld full"><span>주차 이름</span><input .value=${f.week_label} @input=${(e: Event) => { f.week_label = (e.target as HTMLInputElement).value; }}></label>
     ${days.map((d) => html`<label class="fld"><span>${WD[d]}요일 날짜</span><input type="date" @input=${(e: Event) => { f.dates[String(d)] = (e.target as HTMLInputElement).value; }}></label>`)}
   </div></div><div class="df"><button class="btn" @click=${close}>취소</button>

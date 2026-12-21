@@ -13,7 +13,7 @@ import { addBlankRows, cKey, commitBlank, D, deleteRow, E, moveRowUp, openEditor
 const CODE: Partial<Record<QField, CodeKind>> = { form: "form", source: "source", qtype: "qtype", unit: "unit", difficulty: "difficulty", variant: "variant" };
 const COL_W: Record<QField, string> = {
   no: "width:64px", form: "width:118px", source: "width:118px", qtype: "width:118px",
-  unit: "width:210px", difficulty: "width:96px", variant: "width:96px", content: "min-width:220px", note: "min-width:140px",
+  unit: "width:210px", difficulty: "width:96px", variant: "width:96px", content: "min-width:150px", note: "min-width:90px",
 };
 
 function cell(app: App, rIdx: number, cIdx: number, f: QField, cols: QField[], ro: boolean, onEnd: () => void): TemplateResult {
@@ -32,7 +32,7 @@ function cell(app: App, rIdx: number, cIdx: number, f: QField, cols: QField[], r
     const opts = code === "unit"
       ? unitOptions(codesOf("unit", A.subject, E.level), E.level, A.grade, A.year, val)
       : (() => { const o = codesOf(code, A.subject, E.level); if (val && !o.includes(val)) o.push(val); return o; })();
-    return html`<td class="inp sel3 l"><select aria-label=${lab} ?disabled=${ro || E.busy} data-gr=${rIdx} data-gc=${cIdx}
+    return html`<td class="inp sel3 l${code === "unit" ? " unit" : ""}"><select aria-label=${lab} title=${code === "unit" && val ? val : nothing} ?disabled=${ro || E.busy} data-gr=${rIdx} data-gc=${cIdx}
       @keydown=${move} @input=${k ? D.input(k) : null} @change=${(e: Event) => commit((e.target as HTMLSelectElement).value)}>
       <option value="" ?selected=${!val}></option>${opts.map((o) => html`<option ?selected=${o === val}>${o}</option>`)}</select></td>`;
   }

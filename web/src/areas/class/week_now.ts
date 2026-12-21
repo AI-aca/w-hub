@@ -107,12 +107,13 @@ export function nowView(app: App, sh: Sheet, p: Pick): TemplateResult {
   // 셈 안내는 마우스를 올리지 않아도(키보드 · 390) 보이게 표 아래 한 줄로(총괄 결정 12-20)
   const count = html`<p class="note" style="margin:var(--sp-2) 0 0" data-testid="week-note">${sh.fill.done}/${sh.fill.total}명 입력 · ${ATT_HINT} · ${hwLine(md)}</p>`;
   const top = html`${lock ? html`<div class="callout warn" style="margin-bottom:var(--sp-3)">${lock}</div>` : nothing}`;
+  // 카드의 칸 이름은 글(span)만 — 고르기 · 넣는 칸은 저마다 aria-label 이 있다. <label> 로 감싸면 고르기의 A~D 글이 칸 이름에 붙어 읽힘(uiux 영어_낱말 ABCD)
   if (card) {
     return html`${top}${ed ? nothing : html`<div class="note" role="note" data-testid="view-only" style="margin:0 0 var(--sp-2)"><b>보기 전용입니다.</b> 기록은 입력 권한이 있는 분이 넣습니다.</div>`}
       <div role="list" aria-label=${`${className(cls)} ${subjName(p.sub)} 주간 기록`}>${sh.rows.map((r, ri) => html`<div class="card" role="listitem" style="margin-bottom:var(--sp-3)">
         <div class="ch">${nameOf(r, true)}</div>
         ${[cells(r, ri).slice(0, 6), cells(r, ri).slice(6)].filter((g) => g.length).map((g) => html`<div class="cb form">${g.map(([l, ctl]) =>
-          html`<label class="cf" title=${l === "출결" ? ATT_HINT : ""}><span class="cf-l">${l}</span>${ctl}</label>`)}</div>`)}</div>`)}</div>${count}`;
+          html`<div class="cf" title=${l === "출결" ? ATT_HINT : ""}><span class="cf-l">${l}</span>${ctl}</div>`)}</div>`)}</div>`)}</div>${count}`;
   }
   const ncol = 7 + (moved ? 1 : 0) + (byWeek ? 1 : 0) + nos.length;
   return html`${top}
