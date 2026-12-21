@@ -204,7 +204,7 @@ test("고르기·확인 → 중복 경고 → 올리기 → 진행(회전 보정
   // 한글 파일: 1번 문항은 원문(② 전사) 본문 + 원문의 그림 자리 → 첫 쪽 그림(PNG 쪽)에서 잘라 BinData 에 PNG 로 들어감.
   //   2번·서답형 1 은 원문(이 시험의 가짜 원문은 쪽마다 1번뿐)과 잇지 못해 저장된 문항 내용으로 — 내려받기 전에 창으로 알리고 [그래도 내려받기]를 눌러야 내려받는다(독립 점검 Rvk98 좋은 7)
   const dl = page.waitForEvent("download");
-  await page.getByRole("button", { name: "한글 파일로 내려받기" }).click();
+  await page.getByRole("button", { name: "한글 내려받기" }).click();
   const hx = page.getByRole("dialog", { name: "한글 파일 확인" });
   await expect(hx.getByTestId("hwpx-notes")).toContainText("시험지 원문과 잇지 못해 저장된 문항 내용(분석표의 문항 내용)으로 넣은 문항: 2, 서답형 1.");
   await shot(page, "ai_06b_한글파일_알림_1440");
