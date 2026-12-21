@@ -14,10 +14,15 @@ import { drafts } from "../../shared/ui/drafts";
 import { type App, can } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
 import { href } from "../../shared/core/route";
+import { stuHref } from "../../shared/core/sturoute";
+import { stuName } from "../../shared/ui/stuname";
 import { classes, className, loadRoster, S, staffName, subjName } from "./state";
 import { classCond } from "./cond";
 import { viewTabs } from "./inner";
 import { cellSave, heldRaw, saveView, sendingCell } from "./log";
+
+/** 계획서 카드 한 줄 칸 수: 넷이면 2×2, 그 밖은 셋까지(마지막 줄에 카드 하나만 남아 빈 곳이 뭉치지 않게) */
+const colsOf = (n: number): number => (n === 4 ? 2 : Math.min(Math.max(n, 1), 3));
 
 type Field = "goal" | "content" | "diff" | "summary";
 /** 칸 이름 · 권장 글자 수(서버 한도는 두 배) */
@@ -102,9 +107,8 @@ export function syllabusMain(app: App): TemplateResult {
   </section>`;
   return html`${hd}<div class="content">
     <p class="note" style="margin:0 0 var(--sp-3)">칸을 옮기면 저장됩니다.</p>
-    ${shown.length ? html`<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(420px,100%),1fr));gap:var(--sp-4)">${shown.map(card)}</div>`
+    ${shown.length ? html`<div style=${`display:grid;grid-template-columns:repeat(auto-fit,minmax(max(min(420px,100%),calc((100% - ${colsOf(shown.length) - 1} * var(--sp-4)) / ${colsOf(shown.length)})),1fr));gap:var(--sp-4)`}>${shown.map(card)}</div>`
       : html`<div class="card"><div class="empty">${d.subjects.length ? "조건에 맞는 과목이 없습니다." : "과목이 없습니다. 실전특강 설정 › 과정·반에서 먼저 넣으세요."}</div></div>`}
-    <p style="margin-top:var(--sp-3)"><a class="lnk" href=${`#/${app.ws}/class/${S.termId}/letter`}>학부모 안내장 보기</a></p>
   </div>`;
 }
 
@@ -147,7 +151,7 @@ function letterPaper(app: App): TemplateResult {
     ${sec(PART_KO.rules, part("rules"))}
     ${sec("과목별 수업 계획", subs.length ? html`<ul style="margin:0;padding-left:var(--sp-5);line-height:1.9">${subs.map((s) => html`<li><b>${s.name}</b> ${s.summary || "(아직 쓰지 않음)"}</li>`)}</ul>` : html`<p class="note">과목이 없습니다.</p>`)}
     ${sec("일정", sessions.length ? html`<ul style="margin:0;padding-left:var(--sp-5);line-height:1.9">${sessions.map((x) => html`<li>${[`${x.on_date.slice(5).replace("-", "/")} (${WD[new Date(`${x.on_date}T00:00:00`).getDay()]})`, x.week_label, x.kind === "holiday" ? "휴강" : [...new Set(x.cells.filter(inCls).map((y) => subjName(y.subject_id)).filter(Boolean))].join(", "), x.mock ? "모의고사" : ""].filter(Boolean).join(" · ")}</li>`)}</ul>` : html`<p class="note">회차가 없습니다.</p>`)}
-    ${sec("시간표", t.slots.length ? html`<ul style="margin:0;padding-left:var(--sp-5);line-height:1.9">${t.slots.map((x) => html`<li><b>${`${WD[x.weekday]} ${x.start_t}~${x.end_t}`}</b> ${cls.map((c) => { const k = x.cells.find((y) => y.class_id === c.id); return `${c.name} ${k?.subject_id ? `${subjName(k.subject_id)}${k.staff_id ? `(${staffName(k.staff_id)})` : ""}` : "-"}`; }).join(" · ")}</li>`)}</ul>` : html`<p class="note">요일 틀이 없습니다.</p>`)}
+    ${sec("시간표", t.slots.length ? html`<ul style="margin:0;padding-left:var(--sp-5);line-height:1.9">${t.slots.map((x) => html`<li><b>${`${WD[x.weekday]} ${x.start_t}~${x.end_t}`}</b> ${cls.map((c) => { const k = x.cells.find((y) => y.class_id === c.id); return k?.subject_id ? `${c.name} ${subjName(k.subject_id)}${k.staff_id ? `(${staffName(k.staff_id)})` : ""}` : ""; }).filter(Boolean).join(" · ") || "수업 없음"}</li>`)}</ul>` : html`<p class="note">요일 틀이 없습니다.</p>`)}
     ${sec(PART_KO.notice, part("notice"))}
   </article>`;
 }
@@ -160,6 +164,7 @@ export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; 
   if (!S.roster) return html`<div class="loading">불러오는 중…</div>`;
   const rows = S.roster.filter((r) => r.status !== "left" && (!o.cls || r.class_id === o.cls));
   const sendOf = (sid: string) => d.sends.find((s) => s.student_id === sid);
+  const stuOk = can(app, "students", "viewer"); // 학생 이름 = 목록 학생 이름 한 꼴(stuName, 다른 표와 같게)
   const put = (sid: string, patch: Partial<Send>) => {
     const cur = sendOf(sid);
     if (cur) Object.assign(cur, patch); else d.sends.push({ student_id: sid, k: o.k, sent_on: null, sent_by: "", note: "", ver: 0, ...patch });
@@ -179,7 +184,7 @@ export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; 
       ${rows.map((r) => {
         const s = sendOf(r.student_id), on = s?.sent_on ?? "", note = s?.note ?? "";
         const kd = `send:${S.termId}:${o.kind}:${o.k}:${r.student_id}:sent_on`, kn = `send:${S.termId}:${o.kind}:${o.k}:${r.student_id}:note`;
-        return html`<tr><td>${r.name}</td><td>${className(r.class_id) || "-"}</td>
+        return html`<tr><td>${stuName(r.name, stuOk ? stuHref(app.ws, "class", r.student_id) : null, { sheet: r.student_id })}</td><td>${className(r.class_id) || "-"}</td>
           <td class=${sendingCell(kd) ? "c saving" : "c"}><input type="date" class="sel" style="text-align:center" aria-label=${`${r.name} 보낸 날`} ?disabled=${!ed} .value=${live(heldRaw(kd) ?? on)}
             @change=${(e: Event) => save(r.student_id, r.name, "sent_on", (e.target as HTMLInputElement).value, on)}></td>
           <td>${s?.sent_by || "-"}</td>

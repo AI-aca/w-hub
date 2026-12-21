@@ -138,7 +138,7 @@ function editIncident(app: App, i: Inc | null): void {
 export function requestsMain(app: App): TemplateResult {
   const ed = can(app, "class", "editor");
   const f = N.req;
-  const body = cf(html`<select class="sel" aria-label="상태" @change=${(e: Event) => { f.st = (e.target as HTMLSelectElement).value as typeof f.st; app.redraw(); }}>
+  const body = cf(html`<select class="sel" style="flex:none;width:auto" aria-label="상태" @change=${(e: Event) => { f.st = (e.target as HTMLSelectElement).value as typeof f.st; app.redraw(); }}>
     ${([["all", "모든 상태"], ["todo", "처리 전(접수 · 검토 중)"], ["open", STATUS_KO.open], ["review", STATUS_KO.review], ["done", STATUS_KO.done]] as [string, string][])
       .map(([v, l]) => html`<option value=${v} ?selected=${v === f.st}>${l}</option>`)}</select>`);
   const summary = f.st === "all" ? "모든 상태" : f.st === "todo" ? "처리 전" : STATUS_KO[f.st];
