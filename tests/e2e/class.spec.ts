@@ -215,7 +215,7 @@ test("평가: 모의 회차 지정 → 성적 입력(칸마다 저장) → 입�
   }
   await side(page).getByRole("link", { name: "시간표" }).click();
   await page.getByRole("tab", { name: "날짜별 회차" }).click();
-  await page.locator("table.tt tbody tr").first().locator("td").nth(1).click();
+  await page.locator("table.tt tbody tr").first().getByRole("button", { name: /회차 고치기$/ }).click(); // 줄 끝 [고치기]
   await dlg(page).getByLabel(/모의고사 회차/).check();
   await dlg(page).getByRole("button", { name: "저장" }).click();
   await expect(page.locator("table.tt tbody tr").first()).toContainText("모의고사");
