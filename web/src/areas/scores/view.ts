@@ -146,7 +146,8 @@ function nav(app: App, tab: string, id: number): TemplateResult {
 function createDialog(app: App): void {
   const list = (M.list ?? []).filter((e) => e.school_year === M.year);
   const prev = [...list].sort((a, b) => b.round - a.round)[0];
-  const f = { year: M.year, round: list.length ? Math.max(...list.map((e) => e.round)) + 1 : 1, title: defaultTitle(app), copy: false, err: "", busy: false };
+  // 같은 학년도에 앞 차수 시험이 있으면 복사 칸을 처음부터 켠다(모의고사 걷기 12-22, 총괄 결정 4) — 없으면 칸 자체가 없음
+  const f = { year: M.year, round: list.length ? Math.max(...list.map((e) => e.round)) + 1 : 1, title: defaultTitle(app), copy: !!prev, err: "", busy: false };
   openDialog("새 시험 만들기", (close, redraw) => html`<div class="db">
       <div class="frm">
         <label>학년도 <input class="sel" type="number" aria-label="학년도" .value=${String(f.year)} @input=${(e: Event) => { f.year = Number((e.target as HTMLInputElement).value); }}></label>
