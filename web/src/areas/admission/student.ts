@@ -147,7 +147,7 @@ function reportLink(app: App, sid: string, a: { id: number; engine: string }): T
 function historyCard(app: App, sid: string, list: DiagRow[]): TemplateResult {
   const admin = can(app, "admission", "admin");
   return html`<div class="card" style="margin-bottom:12px" aria-label="진단 이력"><div class="ch"><h3>진단 이력</h3></div>
-    <div class="tbox rec-t"><table class="t"><thead><tr><th>진단일</th><th>반영 학기</th><th>점수</th><th>변화</th><th>내신 관문</th><th>조언</th><th>진단한 사람</th><th>결과표</th>${admin ? html`<th>숨기기</th>` : nothing}</tr></thead><tbody>
+    <div class="tbox rec-t"><table class=${admin ? "t many" : "t"}><thead><tr><th>진단일</th><th>반영 학기</th><th>점수</th><th>변화</th><th>내신 관문</th><th>조언</th><th>진단한 사람</th><th>결과표</th>${admin ? html`<th>숨기기</th>` : nothing}</tr></thead><tbody>
     ${list.length ? list.map((a, i) => {
       const prev = list[i + 1];
       const dv = prev && a.total != null && prev.total != null ? Math.round((a.total - prev.total) * 10) / 10 : null;

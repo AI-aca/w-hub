@@ -72,7 +72,7 @@ export async function savePass(app: App, r: Row, k: PassKey, v: string, baseVer:
   app.redraw();
 }
 /** 합불 칸 너비(두 구분에서 같게 — 구분을 바꿔도 표가 출렁이지 않게). 칸 이름 '영재학교 1차'보다 넓고, '과학고 지원 안 함' 알림이 칸 안에서 두 줄로 들어간다(6-A) */
-const PASS_W = "width:112px";
+const PASS_W = "width:112px;margin-inline:auto"; // 칸 가운데(머리와 같은 맞춤 — 요구 30)
 /** 꺾이지 않는 글(학년도·센터·학생·현재 학교) */
 const one = (t: TemplateResult | string) => html`<span style="white-space:nowrap">${t}</span>`;
 function passCell(app: App, r: Row, k: PassKey): TemplateResult {
