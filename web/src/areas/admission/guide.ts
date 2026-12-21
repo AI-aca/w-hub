@@ -11,10 +11,10 @@ import { foGuideMain } from "./foreign_guide";
 
 type Item = TemplateResult | string;
 const sec = (t: string, items: Item[], warn?: string) => html`<div class="card" style="margin-bottom:12px"><div class="cb">
-  <h2 style="font-size:14px;margin:0 0 8px">${t}</h2>
+  <h2 style="font-size:var(--fs-l);margin:0 0 8px">${t}</h2>
   <ul style="margin:0;padding-left:20px;line-height:1.85">${items.map((x) => html`<li style="margin:3px 0">${x}</li>`)}</ul>
   ${warn ? html`<div class="callout al-in" role="note" style="margin:10px 0 0">${warn}</div>` : nothing}</div></div>`;
-const part = (t: string) => html`<h2 style="font-size:14px;font-weight:800;margin:18px 0 10px;padding:4px 0 4px 10px;border-left:4px solid var(--brand)">${t}</h2>`;
+const part = (t: string) => html`<h2 style="font-size:var(--fs-l);font-weight:800;margin:18px 0 10px;padding:4px 0 4px 10px;border-left:4px solid var(--brand)">${t}</h2>`;
 const c = (t: string) => html`<code>${t}</code>`;
 
 export function guideMain(app: App): TemplateResult {

@@ -47,11 +47,11 @@ export function nameCell(app: App, o: { k: string; now: string; school: number; 
       @input=${(e: Event) => { at(e.target as HTMLElement); PK.target = o.k; PK.q = (e.target as HTMLInputElement).value.replace(/\s+/g, ""); void search(app, o.school); }}
       @blur=${() => { if (PK.target === o.k) { PK.target = ""; app.redraw(); } }} @keydown=${key}>
     ${open && PK.q.trim() ? html`<div role="listbox" aria-label="명부 학생" style=${`position:fixed;left:${PK.x}px;top:${PK.y}px;z-index:50;min-width:280px;max-height:300px;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 18px color-mix(in srgb,var(--ink) 15%,transparent);padding:4px 0;text-align:left;white-space:normal`}>
-      ${PK.rows.map((c, i) => html`<div role="option" aria-selected=${i === PK.idx} style=${`padding:6px 10px;cursor:pointer;font-size:13px;${i === PK.idx ? "background:var(--brand-soft)" : ""}`}
+      ${PK.rows.map((c, i) => html`<div role="option" aria-selected=${i === PK.idx} style=${`padding:6px 10px;cursor:pointer;font-size:var(--fs-s);${i === PK.idx ? "background:var(--brand-soft)" : ""}`}
           @mousedown=${(e: Event) => { e.preventDefault(); pick(c); }}>
         <b>${lab(c)}</b> <span class="note">· ${c.center || "센터 없음"}${c.school_name ? ` · ${c.school_name}` : ""}${c.in_exam ? ` · 이 시험에 있음(${c.in_exam})` : ""}</span></div>`)}
       ${!PK.rows.length ? html`<div class="note" style="padding:6px 10px">명부에 '${PK.q}' 학생이 없습니다.</div>` : nothing}
-      ${stCan ? html`<div role="option" aria-selected=${PK.idx === PK.rows.length} style=${`padding:6px 10px;cursor:pointer;font-size:13px;border-top:1px solid var(--line);${PK.idx === PK.rows.length ? "background:var(--brand-soft)" : ""}`}
+      ${stCan ? html`<div role="option" aria-selected=${PK.idx === PK.rows.length} style=${`padding:6px 10px;cursor:pointer;font-size:var(--fs-s);border-top:1px solid var(--line);${PK.idx === PK.rows.length ? "background:var(--brand-soft)" : ""}`}
           @mousedown=${(e: Event) => { e.preventDefault(); newStudent(app, o); }}>＋ 명부에 새 학생으로 만들기: <b>${PK.q}</b></div>`
         : html`<div class="note" style="padding:6px 10px;border-top:1px solid var(--line)">명부에 없는 학생은 학생 명부 입력 권한이 있는 분께 등록을 요청하세요.</div>`}
     </div>` : nothing}

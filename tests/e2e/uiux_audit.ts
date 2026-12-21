@@ -119,7 +119,9 @@ export async function audit(page: Page, wide = false): Promise<{ findings: Findi
       }
     };
     boxChecks("처음");
-    for (const el of document.querySelectorAll(".top *")) if (vis(el) && el.getBoundingClientRect().right > innerWidth + 1) { add("가로_넘침", el, "위쪽 띠"); break; }
+    // 옆으로 미는 상자(메뉴 칸 — 390 은 메뉴 칸 전체 .menu, 그 밖은 .mlist) 안에서 밀려 나간 것은 넘침이 아니다(밀어서 닿음, 끝 흐림). 상자 자체가 화면 밖이면 넘침
+    const rolled = (el: Element): boolean => { for (let a = el.parentElement; a && !a.matches(".top"); a = a.parentElement) { const o = getComputedStyle(a).overflowX; if ((o === "auto" || o === "scroll") && a.getBoundingClientRect().right <= innerWidth + 1) return true; } return false; };
+    for (const el of document.querySelectorAll(".top *")) if (vis(el) && el.getBoundingClientRect().right > innerWidth + 1 && !rolled(el)) { add("가로_넘침", el, "위쪽 띠"); break; }
     const main = document.querySelector(".main");
     // 본문이 왼쪽 칸에 밀려 좁아진 것만(휴대폰 390px 는 화면 자체가 좁으므로 뺀다)
     if (main && innerWidth >= 600 && main.getBoundingClientRect().width < 420) add("본문_좁음", main, "420px 미만");
@@ -157,20 +159,26 @@ export async function audit(page: Page, wide = false): Promise<{ findings: Findi
       const dup = mainT.filter((t) => sideT.has(t)).length;
       if (dup > 3) add("왼쪽본문_중복", document.querySelector(".side") ?? document.body, `${dup}건`);
     }
-    // 13. (6-2 ③) 칸·단추 규격(4-2·4-4): 단추 34px(작은 단추 .sm 28px), 일반 칸 34px — 표 안 칸(30px)·인쇄 본은 뺀다. 글자 크기는 6단계(+단추 13px)
-    const SIZES = new Set([11, 12, 13, 13.5, 14, 19, 22]);
+    // 13. (6-2 ③) 칸·단추 규격(4-2·4-4): 단추·일반 칸은 틀의 --ctl, 작은 단추는 틀의 .btn.sm 높이 — 표 안 칸·인쇄 본은 뺀다. 글자 크기는 틀의 --fs-* 값만.
+    //     값을 여기 숫자로 박지 않고 app.css 에서 읽는다(틀과 검사가 다시 어긋나지 않게, 규칙바꾼기록 27절)
+    const root = getComputedStyle(document.documentElement), tok = (n: string) => parseFloat(root.getPropertyValue(n));
+    const fsNames = new Set<string>();
+    for (const sh of document.styleSheets) { let rs: CSSRuleList; try { rs = sh.cssRules; } catch { continue; } for (const r of rs) if (r instanceof CSSStyleRule && r.selectorText === ":root") for (const p of r.style) if (p.startsWith("--fs-")) fsNames.add(p); }
+    const SIZES = new Set([...fsNames].map((n) => Math.round(tok(n) * 2) / 2).filter((v) => v > 0)), CTL = Math.round(tok("--ctl"));
+    const probe = Object.assign(document.createElement("button"), { className: "btn sm", textContent: "가" }); document.body.append(probe);
+    const SM = Math.round(probe.getBoundingClientRect().height); probe.remove();
     if (wide) {
     // .dg-page = 입시 진단 결과표 A4 인쇄 본(원본 인쇄 비율을 지키는 글자 크기라 6단계 검사에서 뺀다, 6-A)
     const inPrint = (el: Element) => !!el.closest(".paper, .rp-page, .mrp, .dg-page, .print, svg, .gatebox, .top");
     for (const el of document.querySelectorAll(".btn")) {
       if (!vis(el) || inPrint(el)) continue;
-      const h = Math.round(el.getBoundingClientRect().height), want = el.classList.contains("sm") ? 28 : 34;
+      const h = Math.round(el.getBoundingClientRect().height), want = el.classList.contains("sm") ? SM : CTL;
       if (Math.abs(h - want) > 1) add("규격_높이", el, `${h}px`, nameOf(el));
     }
     for (const el of document.querySelectorAll("input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]):not([type=range]):not([type=color]),select")) {
       if (!vis(el) || inPrint(el) || el.closest("table")) continue;
       const h = Math.round(el.getBoundingClientRect().height);
-      if (Math.abs(h - 34) > 1) add("규격_높이", el, `${h}px`, nameOf(el));
+      if (Math.abs(h - CTL) > 1) add("규격_높이", el, `${h}px`, nameOf(el));
     }
     for (const el of textEls) {
       if (!vis(el) || inPrint(el)) continue;
@@ -213,18 +221,16 @@ export async function audit(page: Page, wide = false): Promise<{ findings: Findi
         for (const w of words) add("영어_낱말", el, w, text(el));
       }
     }
-    // 16. (3장 3번, 12-11) 머리 규칙: 왼쪽 화면 목록이 있는 화면은 제목(h1) = 켜진 화면 이름, 경로 = 위 메뉴 이름(묶음이 있으면 '위 메뉴 › 묶음').
+    // 16. (3장 3번, 12-11 · 4-11 로 바뀜) 머리 규칙: 왼쪽 화면 목록이 있는 화면은 제목(h1) = 켜진 화면 이름, 경로 글 없음.
     //     한 건을 연 화면(왼쪽 맨 위 '목록으로' 줄 .s1)은 빼고 본다. 메뉴 전체 고르기 위 칸(.s1.mtop, screenNav)은 한 건 화면이 아니다. 예외 없이 0건(STRICT).
     {
       const on = document.querySelector(".side a.item.nav.on .tx");
       const h1 = document.querySelector(".head h1");
       if (on && h1 && !document.querySelector(".side .s1:not(.mtop)")) {
         if (text(h1) !== text(on)) add("머리_제목", h1, "h1 ≠ 켜진 화면", `${text(h1)} / ${text(on)}`);
-        const menu = text(document.querySelector(".top .menu a.on") ?? document.body).trim();
-        const crumb = text(document.querySelector(".head .crumb") ?? document.body);
-        // 일하는 줄이 하나뿐이고 그 이름이 위 메뉴 이름과 같은 메뉴(입시 › 자소서 › 줄 '자소서')만 경로 = 켜진 줄 이름을 허용
-        const one = crumb === menu && text(on) === menu && document.querySelectorAll(".side .snav .s2 a.item.nav").length === 1;
-        if (!document.querySelector(".head .crumb") || !(crumb === menu || crumb.startsWith(`${menu} › `)) || (crumb.includes(text(on)) && !one)) add("머리_경로", h1, "경로 ≠ 위 메뉴(› 묶음)", crumb);
+        // 경로 글(화면_기준 3장 3번 · 4-11 로 바뀜, 총괄 결정 12-19 — 되풀이 B): 왼쪽 화면 목록이 있는 화면에는 경로 글을 두지 않는다(위 띠 · 왼쪽 목록이 자리를 알림)
+        const crumb = document.querySelector(".head .crumb");
+        if (crumb && vis(crumb)) add("머리_경로", h1, "왼쪽 목록이 있는 화면에 경로 글", text(crumb));
       }
     }
     // 17. (3장 3번·4장 4번, 미리 훑기 ⑦) 주 단추(.btn.pri)는 한 화면에 하나까지 — 열린 창(dialog) 안은 따로 본다. 예외 없이 0건(STRICT).

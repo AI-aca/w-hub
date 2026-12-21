@@ -23,7 +23,7 @@ import { rankMain, totalMain } from "./results";
 import { settingsMain } from "./settings";
 import { clearSetupQueue, setupSave } from "./setup_save";
 import { openMockLog } from "./log";
-import { reportCond, reportMain, reportPrimary } from "./report";
+import { reportActions, reportCond, reportMain, reportPrimary } from "./report";
 import { trendCond, trendMain, trendTabs } from "./trend";
 import { manageMain } from "./manage";
 import "./mock.css";
@@ -34,7 +34,7 @@ type Need = "viewer" | "editor" | "admin";
 const TABS: { key: string; label: string; need: Need; icon: string; group: string }[] = [
   { key: "input", label: "성적 입력", need: "viewer", icon: "pencil", group: "입력" },
   { key: "manage", label: "시험 목록", need: "viewer", icon: "list", group: "입력" },
-  { key: "total", label: "종합성적", need: "viewer", icon: "list", group: "성적 보기" },
+  { key: "total", label: "종합성적", need: "viewer", icon: "grid", group: "성적 보기" }, // 시험 목록(list)과 그림이 겹치지 않게(총괄 판정 072532 새 G)
   { key: "rank", label: "순위별 정리", need: "viewer", icon: "bars", group: "성적 보기" },
   { key: "report", label: "성적표", need: "viewer", icon: "doc", group: "성적 보기" },
   { key: "trend", label: "성적 추이", need: "viewer", icon: "trend", group: "성적 보기" },
@@ -111,7 +111,7 @@ export function mockView(app: App): View {
       chips: html`${tab === "settings" ? html`<span class="chip info" data-testid="setup-exam">${ex.school_year}학년도 ${ex.round}차 · ${ex.title}</span>` : nothing}${examChips && date ? html`<span class="chip">시행 ${ymd(date)}</span>` : nothing}${examChips && !inTotal ? html`<span class="chip warn">모의 종합 반영 안 함</span>` : nothing}
         ${examChips && M.viewers.length ? html`<span class="chip info" title="같은 시험을 보고 있는 분">함께 보는 중: ${M.viewers.join(", ")}</span>` : nothing}`,
       primary: tab === "manage" ? makeBtn(app) : tab === "report" && s ? reportPrimary(app, s) : undefined,
-      actions: html`${tab === "input" || tab === "settings" ? logBtn(app, s) : nothing}`,
+      actions: html`${tab === "report" && s ? reportActions(app, s) : nothing}${tab === "input" || tab === "settings" ? logBtn(app, s) : nothing}`,
       save: tab === "input" && s ? mockSave(app) : tab === "settings" && s ? setupSave(app) : undefined,
       cond, tabs: tt?.tabs, tab: tt?.on,
     })}${body}`,
@@ -130,7 +130,7 @@ function noExam(app: App, tab: string): View {
   markQ("mock", qOf());
   if (tab === "manage" || tab === "trend") return { side: nav(app, tab, 0), main: html`${h}${tab === "trend" ? trendMain(app) : manageMain(app)}` };
   return { side: nav(app, tab, 0), main: html`${h}<div class="content"><div class="card"><div class="empty">
-    ${M.year}학년도 시험이 없습니다.${adm ? html` 오른쪽 위 <b>+ 새 시험 만들기</b>로 만들거나 [시험 목록]에서 엑셀로 가져오세요.` : " 관리 권한이 있는 분이 시험을 만들면 보입니다."}</div></div></div>` };
+    ${M.year}학년도 시험이 없습니다.${adm ? html` 오른쪽 위 <b>+ 새 시험 만들기</b>로 만들거나 [시험 목록]에서 엑셀로 가져오세요.` : " 시험은 관리 권한으로 만듭니다."}</div></div></div>` };
 }
 
 /** 왼쪽 = 화면 목록 [입력]·[성적 보기] + 아래 칸 '모의고사 설정'(관리). 시험이 없는 학년도에도 모두 보인다(누르면 그 화면 이름과 안내) */

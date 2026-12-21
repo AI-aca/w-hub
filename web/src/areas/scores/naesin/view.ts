@@ -10,11 +10,10 @@ import { head } from "../../../shell/layout";
 import { failHere } from "../../../shared/ui/net";
 import { autoPick, ensureWatch, keyOf, loadBoot, loadList, loadMarks, loadSheet, N, resetN, schoolsOf, subjectsOf } from "./state";
 import { clearQueue, naesinSave } from "./save";
-import { inputMain, visibleRows } from "./input";
+import { addLinesBtn, inputMain } from "./input";
 import { openNaesinLog } from "./log";
 import { markStale, resetResults, schoolMain, statsMain, studentMain } from "./results";
-import { honorMain } from "./honor";
-import { naesinHelp } from "./help";
+import { honorMain, honorPushBtn } from "./honor";
 
 /** 화면 이름(왼쪽 [성적] 묶음과 같은 순서) */
 export const NAESIN_SCREENS = [{ key: "input", label: "성적 입력" }, { key: "stats", label: "성적 통계" }, { key: "school", label: "학교별 추이" }, { key: "student", label: "학생별 추이" },
@@ -57,7 +56,6 @@ function main(app: App, want: string, cond: TemplateResult): TemplateResult {
     queueMicrotask(() => openNaesinLog(app));
   } else if (!fromLog) openedLogHash = "";
 
-  const visCount = tab === "input" && N.sheet ? visibleRows(N.sheet.rows).length : null;
   const logBtn = N.subject && tab === "input"
     ? html`<button class="btn" @click=${() => openNaesinLog(app)}>바뀐 내역</button>` : nothing;
   // 성적 통계 → 이 시험의 문항 리포트 보기 (marks.papers 가 null 이 아니고 해당 시험에 문항 기록이 있을 때만)
@@ -66,16 +64,16 @@ function main(app: App, want: string, cond: TemplateResult): TemplateResult {
     c: N.center, y: N.year, s: N.subject, sc: N.school || pm.school_id, g: N.grade || pm.grade, e: `${N.sem}-${N.period}`,
   })}>이 시험의 문항 리포트 보기</a>` : nothing;
 
-  const chips = tab === "input" && (visCount !== null || N.viewers.length)
-    ? html`${visCount !== null ? html`<span class="chip" data-testid="naesin-count">입력 ${visCount}명</span>` : nothing}
-      ${N.viewers.length ? html`<span class="chip info" title="같은 시험을 보고 있는 분">함께 보는 중: ${N.viewers.join(", ")}</span>` : nothing}`
-    : undefined;
+  // 건수는 머리에 두지 않는다(숫자 카드 '응시'와 겹침 — 항목 117 B). 함께 보는 분만
+  const chips = tab === "input" && N.viewers.length
+    ? html`<span class="hcount" title="같은 시험을 보고 있는 분">함께 보는 중: ${N.viewers.join(", ")}</span>` : undefined;
   const hd = head({
     title: scr, cond, chips,
-    actions: html`${toReport}<button class="btn" @click=${naesinHelp}>사용법 안내</button>${logBtn}`,
+    primary: tab === "input" && N.subject ? addLinesBtn(app) : tab === "honor" && N.subject ? honorPushBtn(app) : undefined,
+    actions: html`${toReport}${logBtn}`,
     save: tab === "input" && N.subject ? naesinSave(app) : undefined,
   });
-  if (!N.subject) return html`${hd}<div class="content"><div class="card"><div class="empty">과목이 없습니다. 관리 권한이 있는 분이 과목을 만들면 보입니다.</div></div></div>`;
+  if (!N.subject) return html`${hd}<div class="content"><div class="card"><div class="empty">과목이 없습니다. 과목은 [내신 설정]에서 만듭니다(관리 권한).</div></div></div>`;
   if (tab === "stats") return html`${hd}${statsMain(app)}`;
   if (tab === "school") return html`${hd}${schoolMain(app)}`;
   if (tab === "student") return html`${hd}${studentMain(app)}`;

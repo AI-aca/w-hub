@@ -66,7 +66,7 @@ export function notesCard(app: App, k: IqKind, title: string, answer: string): T
     <p class="note" style="margin:0 0 4px">${ed ? "학생 답에서 문장을 끌어 고른 뒤 [색·메모 달기]를 누르세요. 학생 답은 바뀌지 않습니다." : "학생 답에 단 색과 메모입니다."}</p>
     ${L.ordered.length ? html`<ol class="ps-alist">${L.ordered.map((x) => html`<li>
       <span class=${`ps-no ${x.a.color}`} aria-label=${COLOR_KO[x.a.color]}>${x.no}</span>
-      ${x.s >= 0 && !x.overlap ? html`<button class="iq-qbtn ps-q" title="답 칸에서 이 문장 고르기" @click=${() => annotGoTo(document.querySelector(".iq-detail") ?? document, x)}>${cut(x.a.quote, 120)}</button>`
+      ${x.s >= 0 && !x.overlap ? html`<button class="iq-qbtn ps-q qline" title="답 칸에서 이 문장 고르기" @click=${() => annotGoTo(document.querySelector(".iq-detail") ?? document, x)}>${cut(x.a.quote, 120)}</button>`
         : html`<span class="ps-q">${cut(x.a.quote, 120)}</span>`}
       ${x.s < 0 ? html`<span class="chip warn">원문 수정됨</span>` : x.overlap ? html`<span class="chip">겹침</span>` : nothing}
       <div class="ps-am">${x.a.memo || html`<span class="note">(메모 없음)</span>`}</div>

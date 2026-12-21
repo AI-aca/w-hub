@@ -73,7 +73,7 @@ export function infoCols(app: App): Col<Row>[] {
   ];
   return [
     { key: "y", label: "입시 학년도", value: (r) => r.school_year, num: true, cell: (r) => one(String(r.school_year)) },
-    { key: "c", label: "센터", value: (r) => cn(r.center_id), cell: (r) => one(cn(r.center_id)) },
+    { key: "c", label: "센터", center: true, value: (r) => cn(r.center_id), cell: (r) => one(cn(r.center_id)) },
     { key: "n", label: "학생", value: (r) => (r.is_reference ? "1_" : "0_") + label(r),
       cell: (r) => one(html`<b>${r.is_reference ? html`<span class="chip">참고</span> ` : nothing}${label(r)}</b>${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing}`) },
     { key: "s", label: "현재 학교", value: (r) => sch(r.school_name), cell: (r) => one(sch(r.school_name)) },

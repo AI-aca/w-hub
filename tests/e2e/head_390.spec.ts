@@ -39,7 +39,13 @@ async function ready(page: Page, url: string): Promise<void> {
 
 /** 머리 높이(화면 안 갈래 탭 줄 위까지) · 보조 단추 줄의 단추 이름·윗변·주 단추 수 */
 const measure = (page: Page) => page.locator(".main .head").first().evaluate((h) => {
-  const hb = h.getBoundingClientRect();
+  // 390 은 머리 상자를 풀어(display:contents — 시험 탭 줄만 위에 붙게, 항목 117 총괄 051252 고침 7) 머리 자리 = 속 줄들을 합친 자리
+  const rect = (e: Element): { top: number; bottom: number } => {
+    if (getComputedStyle(e).display !== "contents") return e.getBoundingClientRect();
+    const rs = [...e.children].filter((c) => c.getClientRects().length || getComputedStyle(c).display === "contents").map(rect).filter((r) => r.bottom > r.top);
+    return { top: Math.min(...rs.map((r) => r.top)), bottom: Math.max(...rs.map((r) => r.bottom)) };
+  };
+  const hb = rect(h);
   const tb = h.querySelector(":scope > .tabs")?.getBoundingClientRect();
   const acts = h.querySelector<HTMLElement>(".hacts");
   const kids = acts ? [...acts.children].filter((e) => (e as HTMLElement).checkVisibility()) as HTMLElement[] : [];

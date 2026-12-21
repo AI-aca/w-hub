@@ -4,6 +4,7 @@
 //   [입시 등록] 창은 학생 등록 창과 같은 서버 길(studentBulkSave 의 '이미 있는 학생' 줄 existing_id)로 입시 칸(지원학교·담당 강사·학급·참고용, #207)까지 한 번에 넣는다.
 //   입시 칸은 입시 입력 권한 + 그 센터 입시 권한이 있을 때만 보인다(학생 등록 창과 같은 규칙 — 서버도 같은 검사).
 import { html, nothing, type TemplateResult } from "lit-html";
+import { qtip } from "../../shared/ui/qtip";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { FO_CLASSES } from "../../shared/core/adm_fields";
@@ -31,7 +32,7 @@ export function admInfoOk(app: App, s: Student): boolean {
 export function foreignRegCard(app: App, s: Student, regs: ForeignReg[], o: { busy: boolean; setBusy: (b: boolean) => void; reload: () => void }): TemplateResult {
   // 입시 영역이 열린 작업공간에서만(학생 등록 창의 입시 등록 칸과 같은 조건 — bulkadd.ts admWs, #220 검수 6)
   if (!admOpen(app)) {
-    return html`<div class="card" style="max-width:820px;margin-bottom:12px" aria-label=${KO} data-testid="stu-foreign-reg"><div class="ch"><h3>${KO}</h3></div>
+    return html`<div class="card stu-card" aria-label=${KO} data-testid="stu-foreign-reg"><div class="ch"><h3>${KO}</h3></div>
       <div class="cb"><span class="note">입시 메뉴가 아직 열리지 않아 입시 등록을 할 수 없습니다.</span></div></div>`;
   }
   const admin = can(app, "students", "admin"), archived = s.status === "archived";
@@ -48,18 +49,18 @@ export function foreignRegCard(app: App, s: Student, regs: ForeignReg[], o: { bu
     o.reload(); // 실패해도(다른 사람이 먼저 바꿈 409 등) 다시 읽어 다음 누름이 새 값으로(#220 검수 3)
   };
   const active = regs.some((g) => g.status === "active");
-  return html`<div class="card" style="max-width:820px;margin-bottom:12px" aria-label=${KO} data-testid="stu-foreign-reg"><div class="ch"><h3>${KO}</h3></div>
+  return html`<div class="card stu-card" aria-label=${KO} data-testid="stu-foreign-reg"><div class="ch"><h3>${KO}</h3></div>
     <div class="cb">
       ${regs.length ? regs.map((g) => html`<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:2px 0">
           <b>입시 ${g.school_year}학년도</b><span class=${g.status === "active" ? "chip info" : "chip"}>${g.status === "active" ? "관리 중" : "끝냄"}</span>
           <span class="note">${nw(ymd(g.updated_at))} · ${personName(g.updated_by, g.updated_by_name, app.me.user)}</span>
           ${admin && !(archived && g.status !== "active") ? html`<button class="btn sm" ?disabled=${o.busy} @click=${() => void flip(g)}>${g.status === "active" ? "끝냄" : "다시 관리"}</button>
-            <span class="note">${g.status === "active" ? "끝내면 입시 목록에서 빠집니다. 입시 메뉴 왼쪽 위 '끝낸 학생도 보기'로 다시 봅니다(지우지 않음)." : "다시 관리하면 입시 목록에 다시 나옵니다."}</span>` : nothing}</div>`)
+            ${qtip(g.status === "active" ? "끝내면 입시 목록에서 빠집니다. 입시 메뉴 왼쪽 위 '끝낸 학생도 보기'로 다시 봅니다(지우지 않음)." : "다시 관리하면 입시 목록에 다시 나옵니다.")}` : nothing}</div>`)
         : html`<span class="note">${KO}에 등록되지 않았습니다.</span>`}
       ${admin && archived ? html`<div class="note" style="margin-top:6px">${ARCHIVED_NOTE}</div>`
         : admin
         ? html`<div style="margin-top:6px"><button class="btn sm" ?disabled=${o.busy} @click=${() => regDialog(app, s, regs, o.reload)}>${active ? "다른 학년도 입시 등록" : "입시 등록"}</button></div>`
-        : html`<div class="note" style="margin-top:6px">입시 등록·끝내기는 학생 관리 권한이 있는 분이 합니다.</div>`}
+        : html`<div class="note" style="margin-top:6px">입시 등록·끝내기는 학생 관리 권한이 필요합니다.</div>`}
     </div></div>`;
 }
 
@@ -96,7 +97,7 @@ function regDialog(app: App, s: Student, regs: ForeignReg[], reload: () => void)
     };
     const txt = (k: "tgt" | "tch") => (e: Event) => { f[k] = (e.target as HTMLInputElement).value; };
     return html`<form class="db" style="display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:var(--sp-3)" @submit=${go}>
-        ${f.err ? html`<div role="alert" style="color:var(--bad);font-size:13px">${f.err}</div>` : nothing}
+        ${f.err ? html`<div role="alert" style="color:var(--bad);font-size:var(--fs-s)">${f.err}</div>` : nothing}
         <label class="fld"><span>입시 학년도</span>${admYearSel({ value: f.year, label: `${KO} 학년도`, have: [...taken], disabled: f.busy, onChange: (v) => { f.year = v; f.err = ""; redraw(); } })}</label>
         <p class="note" style="margin:0">처음 값은 학생 학년으로(중3 = 다음 학년도 입시). 끝내도 삭제하지 않고 '끝냄'으로 남습니다.</p>
         ${info ? html`<div role="group" aria-label="입시 정보" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:6px var(--sp-3)">
@@ -107,7 +108,7 @@ function regDialog(app: App, s: Student, regs: ForeignReg[], reload: () => void)
               <option value="" ?selected=${!f.cls}>미정</option>${FO_CLASSES.map((c) => html`<option value=${c} ?selected=${f.cls === c}>${c}</option>`)}</select></label>
             <label style="display:flex;gap:6px;align-items:center;grid-column:1/-1"><input type="checkbox" aria-label="참고용 학생" ?disabled=${f.busy} .checked=${live(f.ref)}
               @change=${(e: Event) => { f.ref = (e.target as HTMLInputElement).checked; }}>참고용 학생(목록 맨 뒤, 링크·문자 없음)</label></div>`
-          : html`<span class="note">입시 정보(지원학교·담당 강사·학급)는 입시 입력 권한이 있는 선생님이 입시 화면의 [입시 정보]에서 넣습니다.</span>`}
+          : html`<span class="note">입시 정보(지원학교·담당 강사·학급)는 입시 화면의 [입시 정보]에서 넣습니다(입시 입력 권한).</span>`}
       </form>
       <div class="df"><button class="btn" ?disabled=${f.busy} @click=${cancel}>취소</button>
         <button class="btn pri" ?disabled=${f.busy} @click=${() => void go()}>${f.busy ? "등록 중…" : "입시 등록"}</button></div>`;

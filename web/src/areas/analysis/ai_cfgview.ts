@@ -27,7 +27,9 @@ async function saveSubjects(app: App, body: Record<string, unknown>): Promise<vo
 
 export function aiSubjectsCard(app: App): TemplateResult {
   void loadReady(app);
-  const r = AIS.ready, wide = wideOf(app), subs = subjectsOf();
+  // 고를 과목 = 과목 표의 과목 + 지금 대상·기본값에 든 과목(과목 표에 아직 없는 '과학' 같은 것도 보이게 — 항목 117 총괄 판정 msg_d25bb3d6a1a7)
+  const r = AIS.ready, wide = wideOf(app);
+  const subs = [...new Set([...subjectsOf().map((s) => s.name), ...(r?.subjects ?? []), ...(r?.base ?? [])])].map((name) => ({ name }));
   const on = (name: string) => !subjectOff(name);
   const flip = (name: string, v: boolean) => {
     const list = subs.filter((s) => (s.name === name ? v : on(s.name))).map((s) => s.name);
@@ -40,7 +42,7 @@ export function aiSubjectsCard(app: App): TemplateResult {
     <div class="an-filters">${subs.map((s) => html`<label class="chk"><input type="checkbox" aria-label=${`${s.name} AI 분석 대상`} .checked=${live(!!r && on(s.name))}
       ?disabled=${!wide || !r || C.busy} @change=${(e: Event) => flip(s.name, (e.target as HTMLInputElement).checked)}> ${s.name}</label>`)}</div>
     ${wide && r?.set ? html`<div class="an-tools" style="margin-top:8px"><button class="btn sm" ?disabled=${C.busy} @click=${() => void saveSubjects(app, { reset: true })}>기본값으로(${r.base.length ? r.base.join("·") : "모든 과목"})</button></div>` : nothing}
-    ${wide ? nothing : html`<div class="note">모든 센터가 같이 씁니다. 바꾸려면 원장님이나 모든 센터를 맡은 관리 권한이 필요합니다(보기만).</div>`}`,
+    ${wide ? nothing : html`<div class="note">모든 센터가 같이 씁니다. 모든 센터를 맡은 관리 권한이 있어야 바꿀 수 있습니다(보기만).</div>`}`,
   "작업공간마다");
 }
 
@@ -77,8 +79,8 @@ export function unitNotesCard(app: App): TemplateResult {
       <label>학교급<select class="sel" aria-label="단원 설명 학교급" @change=${(e: Event) => pick({ level: (e.target as HTMLSelectElement).value as "중" | "고" })}>${(["중", "고"] as const).map((l) => html`<option value=${l} ?selected=${l === C.level}>${l === "중" ? "중학교" : "고등학교"}</option>`)}</select></label>
     </div>
     ${C.err ? html`<p class="ai-warn" role="alert">${C.err}</p>` : nothing}
-    ${!units.length ? html`<p class="note">이 과목·학교급의 단원 목록이 비어 있습니다. 위 [선택 목록]에서 단원을 먼저 적어 주세요.</p>` : html`<div class="tbox"><table class="t" aria-label="단원 설명"><thead><tr><th>단원</th><th>설명(AI 가 단원을 고를 때 참고)</th></tr></thead>
-      <tbody>${units.map((u) => html`<tr><td>${u}</td><td><input class="sel" style="width:100%" maxlength="500" aria-label=${`${u} 설명`} ?disabled=${!wide || C.busy || !C.notes}
+    ${!units.length ? html`<p class="note">이 과목·학교급의 단원 목록이 비어 있습니다. 위 [선택 목록]에서 단원을 먼저 적어 주세요.</p>` : html`<div class="tbox"><table class="t" aria-label="단원 설명"><thead><tr><th>단원</th><th class="w">설명(AI 가 단원을 고를 때 참고)</th></tr></thead>
+      <tbody>${units.map((u) => html`<tr><td>${u}</td><td data-wrap><input class="sel" style="width:100%" maxlength="500" aria-label=${`${u} 설명`} ?disabled=${!wide || C.busy || !C.notes}
         .value=${live(C.notes?.[u] ?? "")} @change=${(e: Event) => void saveNote(app, u, (e.target as HTMLInputElement).value)}></td></tr>`)}</tbody></table></div>`}
     <div class="note" style="margin-top:6px">비워 두면 설명 없이 단원 이름만 보냅니다. 칸을 벗어나면 자동 저장됩니다.</div>`,
   "모든 센터 공통");

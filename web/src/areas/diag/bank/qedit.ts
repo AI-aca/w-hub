@@ -77,8 +77,8 @@ export function questionDialog(app: App, paperId: number, q: Question | null): v
         <label class="diag-ok"><input type="checkbox" aria-label=${`보기 ${i + 1} 정답`} .checked=${live(picked().has(String(i + 1)))} @change=${() => { toggle(i + 1); redraw(); }}>
           <b>${label(i + 1, f.label_type)}</b></label>
         ${richEdit({ value: c, set: (v) => { f.choices[i] = v; pv(); }, label: `보기 ${i + 1}`, testid: `diag-q-choice-${i + 1}`, oneLine: true })}
-        <button type="button" class="btn sm" aria-label=${`보기 ${i + 1} 빼기`} title="보기 빼기" ?disabled=${f.choices.length <= 1}
-          @click=${() => { f.choices.splice(i, 1); f.answer = [...picked()].map(Number).filter((n) => n !== i + 1).map((n) => (n > i + 1 ? n - 1 : n)).join(","); redraw(); }}>✕</button></div>`)}</div>
+        <button type="button" class="btn sm bad" aria-label=${`보기 ${i + 1} 빼기`} ?disabled=${f.choices.length <= 1}
+          @click=${() => { f.choices.splice(i, 1); f.answer = [...picked()].map(Number).filter((n) => n !== i + 1).map((n) => (n > i + 1 ? n - 1 : n)).join(","); redraw(); }}>빼기</button></div>`)}</div>
       <div class="diag-row"><button type="button" class="btn sm" ?disabled=${f.choices.length >= 10} @click=${() => { f.choices.push(""); redraw(); }}>+ 1개 보기</button>
         <label class="diag-inline"><span>보기 번호</span>${sel(f.label_type, ["number", "alpha"], (x) => { f.label_type = x; redraw(); }, "보기 번호 모양", (x) => (x === "alpha" ? "A B C" : "1 2 3"))}</label>
         <span class="note">정답: ${f.answer ? f.answer.split(",").map((n) => label(Number(n), f.label_type)).join(", ") : "아직 없음"}</span></div></div>`

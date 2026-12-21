@@ -80,7 +80,7 @@ export function diagView(app: App): View {
   const item = (s: (typeof DIAG_SCREENS)[number]) => ({ href: withQ(href(app.ws, "diag", s.key), q), label: s.label, icon: s.icon, on: s.key === scr });
   const group = (g: string) => DIAG_SCREENS.filter((s) => s.group === g && ok.has(s.key)).map(item);
   const nav = screenNav([{ title: EG, items: group(EG) }, { title: QG, items: group(QG) }], {
-    top: pickOk ? paperPick(app) : undefined,
+    top: pickOk ? paperPick(app, scr !== "sessions") : undefined,
     bottom: ok.has("settings") ? DIAG_SCREENS.filter((s) => s.key === "settings").map(item) : [],
     label: "온라인 진단 화면",
   });
@@ -117,8 +117,7 @@ function wordsMain(app: App, tabs: Tab[]): TemplateResult {
 }
 
 function aiMain(app: App, tabs: Tab[]): TemplateResult {
-  const t = promptsTab(app);
-  return withHead(head({ title: "온라인 진단 설정", tabs, tab: "ai", save: t.save }), t.body);
+  return withHead(head({ title: "온라인 진단 설정", tabs, tab: "ai" }), promptsTab(app));
 }
 
 /** 시험지 고르기: 바꾸면 사라질 고친 것(수동 입력 등 — guardLeave 가 p= 바뀜을 본다)이 있으면 먼저 묻고, [머무르기]면 칸을 원래 시험지로 되돌린다.
@@ -133,7 +132,8 @@ async function pickGuarded(app: App, el: HTMLSelectElement): Promise<void> {
 }
 
 /** 왼쪽 위 칸: 시험지 고르기(메뉴 전체에 걸침) */
-function paperPick(app: App): TemplateResult {
+// side = 왼쪽 위 [+ 입장 코드 발급]을 보일지(응시 관리는 머리에 같은 단추가 있어 숨김 — 총괄 msg_da223386d3d5)
+function paperPick(app: App, side: boolean): TemplateResult {
   const rows = S.papers ?? [];
   return html`<label class="diag-pick"><span class="cf-l">시험지</span>
     <select class="sel" aria-label="시험지 고르기" data-testid="diag-paper-pick" .value=${live(String(S.pid || ""))}
@@ -141,5 +141,5 @@ function paperPick(app: App): TemplateResult {
       <option value="">${S.papers === null ? "불러오는 중…" : rows.length ? "시험지를 고르세요" : "시험지가 없습니다"}</option>
       ${rows.map((p) => html`<option value=${String(p.id)} ?selected=${p.id === S.pid}>${p.name}</option>`)}
     </select>${S.err ? html`<span class="note bad">${S.err}</span>` : nothing}</label>
-    ${S.pid && can(app, DG, "editor") ? html`<button class="btn sm diag-gap" data-testid="diag-issue-side" @click=${() => issueDialog(app)}>+ 입장 코드 발급</button>` : nothing}`;
+    ${side && S.pid && can(app, DG, "editor") ? html`<button class="btn sm diag-gap" data-testid="diag-issue-side" @click=${() => issueDialog(app)}>+ 입장 코드 발급</button>` : nothing}`;
 }

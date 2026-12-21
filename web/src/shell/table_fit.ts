@@ -1,0 +1,74 @@
+// 목록 표 남는 폭 나눔(항목 117 F — 표 오른쪽 빈 폭을 한쪽에 모으지 않음): 넓은 화면(768 이상)에서 표 상자 폭이 칸 폭 합보다 넓으면
+//   남는 폭을 모두 칸 양옆 여백으로 고르게 나눈다(오른쪽에 모으지 않음 — 총괄 결정 msg_03985a4c924e 2). 칸 사이 글자 간격(이웃 두 칸 본문 글자 사이)이
+//   좁은 곳부터 1px 씩 채운다(물 채우기 — 칸 사이에만, 표 양 끝 여백은 그대로). 머리 글자가 길어 이미 간격이 넓은 곳은 덜 받고 좁은 곳이 더 받는다. 다 나눈 뒤 간격이 192px 를 넘는 표는 화면 점수표가 "칸이 적은 표"로 잡는다(틀은 막지 않음). 1px 아래 나머지만 tr::after 에 남는다.
+//   긴 글 칸(data-wrap)이 있는 표·종이(인쇄 꼴) 표는 그대로. 좁은 화면(767 아래)은 표가 상자 안에 들 때만 나눈다(넘치면 옆으로 굴림 — 그대로). layout.ts markMore 가 표 상자(.tbox)를 볼 때마다(그린 뒤 · 크기가 바뀔 때) 부른다.
+const ROWS = 60;
+const wide = typeof matchMedia === "function" ? matchMedia("(min-width:768px)") : null;
+const wide1600 = typeof matchMedia === "function" ? matchMedia("(min-width:1600px)") : null;
+
+/** 칸 안 글자들이 그려진 왼쪽·오른쪽 끝(글자 마디의 사각형을 합침). 글자가 없으면 고르기 · 넣는 칸 · 단추 · 그림의 끝 */
+function textSpan(c: Element): [number, number] | null {
+  let l = Infinity, r = -Infinity;
+  const w = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
+  for (let n = w.nextNode(); n; n = w.nextNode()) {
+    if (!(n.textContent ?? "").trim()) continue;
+    const rg = document.createRange();
+    rg.selectNodeContents(n);
+    for (const q of rg.getClientRects()) if (q.width) { l = Math.min(l, q.left); r = Math.max(r, q.right); }
+  }
+  if (isFinite(l)) return [l, r];
+  // 글자가 없는 칸(고르기 · 넣는 칸 · 그림 단추만): 그 안 요소들이 그려진 끝 — 칸 사이를 잴 수 있게(잴 수 없으면 그 사이가 남는 폭을 못 받아 다른 사이에 몰림)
+  for (const e of c.querySelectorAll("input, select, textarea, button, img, svg")) { const q = e.getBoundingClientRect(); if (q.width) { l = Math.min(l, q.left); r = Math.max(r, q.right); } }
+  return isFinite(l) ? [l, r] : null;
+}
+
+export function fitTables(box: HTMLElement): void {
+  for (const t of box.querySelectorAll<HTMLTableElement>(":scope > table.t:not(.rp-t)")) {
+    const head = t.tHead?.rows[t.tHead.rows.length - 1];
+    if (!head || !head.cells.length) continue;
+    const n = head.cells.length;
+    const rows = [...t.rows].filter((r) => r.cells.length === n);
+    for (const r of rows) for (const c of r.cells) { c.style.paddingLeft = ""; c.style.paddingRight = ""; }
+    t.classList.remove("fit-wrap");
+    if (t.querySelector("td[data-wrap]")) continue;
+    const over = t.getBoundingClientRect().width > box.clientWidth + 1;
+    if (!wide?.matches && over) continue;
+    // 칸이 많아 표가 상자보다 넓으면(넓은 화면에서 본문 밖으로 나감 — CI 화면 흠 '표_카드밖') 칸 양옆 여백을 24 → 12px 로 줄여 상자 안에 넣는다
+    //   (줄인 뒤 남는 폭은 아래 물 채우기로 칸 사이에 다시 나눔 — 오른쪽 빈 칸이 생기지 않게)
+    //   칸이 많은 표(.many — 칸 8개 이상)는 1600 아래에서 처음부터 12px(frame.css 와 같은 값, 총괄 msg_d5964706723b)
+    const many = t.classList.contains("many") && !wide1600?.matches;
+    const base = !wide?.matches ? getComputedStyle(head.cells[0]).paddingLeft : over || many ? "var(--sp-3)" : "var(--sp-5)";
+    if (base === "var(--sp-3)") for (const r of rows) for (const c of r.cells) { c.style.paddingLeft = base; c.style.paddingRight = base; }
+    // 여백을 줄여도 넓은 화면에서 상자보다 넓으면 칸 글자를 낱말 단위로 줄바꿈하게 한다(frame.css .fit-wrap — 카드 밖으로 나가지 않게, CI 화면 흠 '표_카드밖' 둘째)
+    //   넓은 표 상자(.tbox-wide)는 1599 아래에서 옆으로 밀리므로 줄바꿈하지 않는다(1600 이상에서 넘칠 때만)
+    const rolls = box.classList.contains("tbox-wide") && !wide1600?.matches;
+    if (wide?.matches && !rolls && base === "var(--sp-3)" && t.getBoundingClientRect().width > box.clientWidth + 1) { t.classList.add("fit-wrap"); continue; } // 꺾는 표는 남는 폭이 없음(나누면 여백이 늘어 더 꺾임)
+    const body = rows.filter((r) => r.parentElement?.tagName === "TBODY").slice(0, ROWS);
+    const lo: number[] = [], hi: number[] = [];
+    for (let i = 0; i < n; i++) {
+      let l = Infinity, r = -Infinity;
+      for (const row of body) { const s = textSpan(row.cells[i]); if (s) { l = Math.min(l, s[0]); r = Math.max(r, s[1]); } }
+      lo.push(l); hi.push(r);
+    }
+    // 지금 이웃 칸 글자 사이 간격(본문 글자 기준 — 화면 점수표와 같은 잼)
+    const gap = (i: number) => (isFinite(lo[i]) && isFinite(hi[i - 1]) ? lo[i] - hi[i - 1] : -Infinity);
+    const g = Array.from({ length: n }, (_, i) => (i ? gap(i) : -Infinity));
+    let room = t.getBoundingClientRect().width - [...head.cells].reduce((a, c) => a + c.getBoundingClientRect().width, 0);
+    // 남는 폭은 칸 사이(이웃 두 칸 글자 사이)에만 준다 — 표 양 끝 여백은 그대로(양 끝에 주면 첫 칸 왼쪽 · 끝 칸 오른쪽이 비어 표 오른쪽 빈 폭이 다시 생김).
+    //   지금 가장 좁은 칸 사이부터 1px 씩(물 채우기). 칸 사이 하나가 받은 폭은 왼쪽 칸 오른쪽 여백과 오른쪽 칸 왼쪽 여백에 반씩. 글자가 없는 칸 옆 사이(잴 수 없음)는 받지 않음
+    const e = new Array<number>(n).fill(0), open = g.map((v, k) => k > 0 && isFinite(v));
+    if (!open.some(Boolean)) continue;
+    for (; room >= 1; room--) {
+      let k = -1;
+      for (let x = 1; x < n; x++) if (open[x] && (k < 0 || g[x] + e[x] < g[k] + e[k])) k = x;
+      e[k]++;
+    }
+    if (!e.some(Boolean)) continue;
+    // 칸 하나가 받은 폭(왼쪽 사이 반 + 오른쪽 사이 반)은 그 칸 양옆에 똑같이 — 글자가 칸 가운데(머리와 같은 가운데)에 온다.
+    //   한쪽에만 주면 첫 칸 글자는 표 왼쪽 끝, 끝 칸 글자는 오른쪽 끝에 붙어 보임(총괄 판정 msg_3b47c89607e6 학생 목록)
+    for (const r of rows) for (let x = 0; x < n; x++) {
+      const c = r.cells[x], w = (x > 0 ? Math.ceil(e[x] / 2) : 0) + (x < n - 1 ? Math.floor(e[x + 1] / 2) : 0), L = Math.floor(w / 2), R = w - L;
+      c.style.paddingLeft = `calc(${base} + ${L}px)`; c.style.paddingRight = `calc(${base} + ${R}px)`;
+    }
+  }
+}

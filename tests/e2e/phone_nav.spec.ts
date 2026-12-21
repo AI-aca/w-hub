@@ -156,14 +156,14 @@ test("390: 실전특강 → 실전특강 설정 → 평가·경보 기준 3번 �
 
 test("390: 작업공간 B 입시 → 면접 → 모의면접 일정 3번", async ({ page }) => {
   await home(page, 390, "yonsei");
-  await tap(page.locator("header.top nav.menu a.mfold"));
-  await tap(page.locator("header.top nav.msub").getByRole("link", { name: "면접", exact: true }));
+  // 390 위 띠도 입시 네 메뉴를 접지 않고 상자째(원장님 12-19, 항목 117 공용 틀) — '입시' 한 칸 · 아래 네 칸 줄이 없어 한 번 덜 누름
+  await tap(topMenu(page, "면접"));
   const row = nav(page, "입시 화면").getByRole("link", { name: "모의면접 일정", exact: true });
   await expect(row, "하위 메뉴를 고른 직후 화면 목록이 펼쳐져 있음").toBeVisible(LOAD);
   await tap(row);
   await expect(page).toHaveURL(/#\/yonsei\/interview\/mock/);
   await bodyShown(page, 844);
-  expect(taps, "홈에서 누른 횟수").toBe(3);
+  expect(taps, "홈에서 누른 횟수(위 띠 면접 → 모의면접 일정)").toBe(2);
 });
 
 // 사람이 펼친 목록은 화면이 자료를 받아 다시 그려도 닫히지 않는다(닫는 것은 줄 고르기·목록 밖 누름·Esc·다른 메뉴로 옮김뿐).

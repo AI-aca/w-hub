@@ -29,6 +29,7 @@ function sync(ta: HTMLTextAreaElement): void {
   const cs = getComputedStyle(ta);
   if (cs.display === "none") { bd.style.display = "none"; return; }
   for (const p of COPY) bd.style.setProperty(p, cs.getPropertyValue(p));
+  bd.style.lineHeight = String(Math.round((parseFloat(cs.lineHeight) / parseFloat(cs.fontSize)) * 1e4) / 1e4 || cs.lineHeight); // 줄 높이는 배수(1.7)로: "24.65px" 로 베끼면 칸(배수 → 1/64px 내림)과 반올림이 달라 줄마다 어긋남이 쌓인다(390 에서 88줄 2px)
   const bl = parseFloat(cs.borderLeftWidth) || 0, br = parseFloat(cs.borderRightWidth) || 0;
   const sb = Math.max(0, ta.offsetWidth - ta.clientWidth - bl - br); // 세로 굴림 막대 폭 — 글이 그만큼 좁게 줄바꿈된다
   bd.style.paddingRight = `${(parseFloat(cs.paddingRight) || 0) + sb}px`;

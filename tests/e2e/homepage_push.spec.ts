@@ -46,7 +46,7 @@ async function openReport(page: Page, email: string) {
   await page.getByLabel("학년도", { exact: true }).selectOption(String(year));
   const sc = page.getByLabel("학교", { exact: true });
   await sc.selectOption((await sc.locator("option", { hasText: "홈가중" }).getAttribute("value"))!);
-  await page.getByRole("group", { name: "학년", exact: true }).getByRole("button", { name: "2학년" }).click();
+  await page.getByLabel("학년", { exact: true }).selectOption({ label: "2학년" });
   await page.getByRole("group", { name: "시험", exact: true }).getByRole("button", { name: "1학기 중간" }).click();
 }
 async function openHonor(page: Page, email: string) {
@@ -92,7 +92,7 @@ test("준비: 두 영역 켜기·계정(관리·입력)·과목·학교·선택 
 
 test("기출 분석 리포트(입력 권한): [홈페이지로 보내기] 단추가 없음", async ({ page }) => {
   await openReport(page, "hp-ed@test.kr");
-  const tools = page.locator(".main .an-tools");
+  const tools = page.locator("main .head"); // 리포트 단추는 머리(항목 117 짜임 글 5)
   await expect(tools.getByRole("button", { name: "PDF로 저장" })).toBeVisible();
   await expect(tools.getByRole("button", { name: "홈페이지로 보내기" })).toHaveCount(0);
 });
@@ -100,7 +100,7 @@ test("기출 분석 리포트(입력 권한): [홈페이지로 보내기] 단추
 test("기출 분석 리포트(관리 권한): 확인 창 → 설정 없음 안내 → 보냄·중복 안내, 1440·390px", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openReport(page, "hp-adm@test.kr");
-  const tools = page.locator(".main .an-tools"), btn = tools.getByRole("button", { name: "홈페이지로 보내기" });
+  const tools = page.locator("main .head"), btn = tools.getByRole("button", { name: "홈페이지로 보내기" });
   await expect(btn).toBeEnabled();
   await expect(btn).not.toHaveClass(/pri/);
   await expect(tools.locator(".btn.pri")).toHaveCount(1);
@@ -140,7 +140,7 @@ test("기출 분석 리포트(관리 권한): 확인 창 → 설정 없음 안�
 
 test("우수자 명단(입력 권한): [홈페이지로 보내기] 단추가 없음", async ({ page }) => {
   await openHonor(page, "hp-ed@test.kr");
-  const bar = page.locator(".main .nr-bar");
+  const bar = page; // 단추 자리(머리·본문)와 상관없이 화면 어디에도 없어야 한다
   await expect(page.getByRole("table", { name: "우수자 명단" })).toBeVisible();
   await expect(bar.getByRole("button", { name: "이미지로 저장" })).toHaveCount(0);
   await expect(bar.getByRole("button", { name: "홈페이지로 보내기" })).toHaveCount(0);
@@ -150,12 +150,12 @@ test("우수자 명단(입력 권한): [홈페이지로 보내기] 단추가 없
 test("우수자 명단(관리 권한): 실제 이름을 켜도 가린 이름 미리 보기 · 동의 전 막힘 · 시험 서버 503 안내 · 보냄(이름·점수는 보내지 않음), 1440·390px", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openHonor(page, "hp-adm@test.kr");
-  const main = page.locator(".main"), bar = main.locator(".nr-bar"), btn = bar.getByRole("button", { name: "명단으로 홈페이지 보내기" });
+  const main = page.locator(".main"), bar = page.locator(".head"), btn = bar.getByRole("button", { name: "명단으로 홈페이지 보내기" }); // 머리 주된 단추(항목 117)
   await main.getByLabel("실제 이름 확인").check();
   await expect(main.getByRole("table", { name: "우수자 명단" })).toContainText("푸른솔");
   await expect(btn).toBeEnabled();
-  await expect(btn).not.toHaveClass(/pri/);
-  await expect(page.locator(".main .btn.pri")).toHaveCount(0); // 그림 저장(주 단추)을 없애 이 화면의 주 단추는 없다
+  await expect(btn).toHaveClass(/pri/); // 이 화면에서 끝내는 일 하나 = 머리 주된 단추
+  await expect(page.locator(".main .btn.pri")).toHaveCount(1); // 주된 단추는 이것 하나
   await btn.click();
   const dlg = page.locator("dialog[open]");
   await expect(dlg.getByRole("heading", { name: "홈페이지로 명단 보내기" })).toBeVisible();
@@ -191,7 +191,7 @@ test("우수자 명단(관리 권한): 실제 이름을 켜도 가린 이름 미
   await dlg.getByRole("button", { name: "닫기", exact: true }).last().click();
   // 만점만 · 390px
   await page.setViewportSize({ width: 390, height: 844 });
-  await main.getByRole("group", { name: "기준 빠른 고르기" }).getByRole("button", { name: "만점만" }).click();
+  await main.locator("[data-cut=full]").click(); // [만점만] 하나(총괄 판정 076d8e)
   await btn.click();
   const d2 = page.locator("dialog[open]");
   await expect(d2).toContainText("만점");
@@ -208,7 +208,7 @@ test("우수자 명단(관리 권한): 실제 이름을 켜도 가린 이름 미
 test("우수자(관리 권한): 홈페이지로는 명단 단추만(그림 보내기·저장 단추 없음, 그만둔 유형) · 기준 점수가 규격 밖이면 막힘 · 받는 쪽이 막으면 어느 묶음 몇째 줄인지 안내, 1440px", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openHonor(page, "hp-adm@test.kr");
-  const main = page.locator(".main"), bar = main.locator(".nr-bar");
+  const main = page.locator(".main"), bar = page.locator(".head");
   await expect(bar.getByRole("button", { name: "명단으로 홈페이지 보내기" })).toBeEnabled();
   await expect(bar.getByRole("button", { name: "홈페이지로 보내기", exact: true })).toHaveCount(0);
   await expect(bar.getByRole("button", { name: "이미지로 저장" })).toHaveCount(0);
@@ -217,7 +217,8 @@ test("우수자(관리 권한): 홈페이지로는 명단 단추만(그림 보�
   await main.getByLabel("기준 점수").fill("95");
   await main.getByLabel("기준 점수").press("Tab");
   await expect(bar.getByRole("button", { name: "명단으로 홈페이지 보내기" })).toBeDisabled();
-  await main.getByRole("group", { name: "기준 빠른 고르기" }).getByRole("button", { name: "90점 이상" }).click();
+  await main.locator("[data-cut=full]").click(); // 만점 → 다시 누르면 90점 이상(95 는 먼저 만점으로)
+  await main.locator("[data-cut=full]").click();
   await expect(bar.getByRole("button", { name: "명단으로 홈페이지 보내기" })).toBeEnabled();
   // 서버가 받는 쪽 422 를 묶음·줄·칸·규칙 안내로 바꿔 돌려준다(서버 시험 명단 ⑤) — 화면은 그 글을 그대로 창 안 경고로 보여 준다
   const why = "홈페이지 검사에 걸려 받지 않았습니다 (guard_blocked). 걸린 곳: 고등 묶음 1번째 줄 학교 — 학교 이름 꼴이 아님(bad_row_school_form). 해당 내용을 고친 뒤 다시 보내 주세요.";

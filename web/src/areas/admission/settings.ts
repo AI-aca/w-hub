@@ -123,7 +123,7 @@ function splitCard(app: App): TemplateResult | typeof nothing {
   // 학년도 한 쪽도 한도보다 크면 이 화면에서는 더 나눌 수 없다 — 누가 봐도 할 일을 알게(다른 단추는 받고, 이 쪽은 관리 담당에게 알림)
   const tooBig = (part: Part, mb: number | undefined, sy: number, limit: number | undefined) => html`<span class="note">${PART_KO[part]}은 약 ${mb}MB로, 한 번에 받을 수 있는 ${limit}MB보다 커서 여기서는 받을 수 없습니다. 다른 단추는 그대로 받으세요. 이 쪽은 사이트 관리 담당에게 "${sy}학년도 ${PART_KO[part]} 백업이 커서 못 받는다"고 알려 주세요.</span>`;
   return html`<div class="card" aria-label="나눠 내려받기"><div class="cb">
-    <h2 style="font-size:14px;margin:0 0 6px">나눠 내려받기</h2>
+    <h2 style="font-size:var(--fs-l);margin:0 0 6px">나눠 내려받기</h2>
     <p class="note" style="margin:0 0 10px">자료가 많아(약 ${d.size_mb}MB) 한 번에 내려받을 수 없습니다. 한 번에 ${d.limit_mb}MB까지 받을 수 있으니 <b>학년도를 골라 나눠 내려받으세요.</b>
       글은 자르지 않습니다. 생기부 파일·진단은 학생에 붙어 있어, 두 학년도에 등록된 학생은 두 파일 모두에 들어갑니다.</p>
     <div style="display:flex;flex-direction:column;gap:6px">
@@ -195,7 +195,7 @@ export function settingsMain(app: App): TemplateResult {
 /** 입시 전체 백업(지원·합격 설정 안 '입시 전체' 칸) */
 function backupCard(app: App): TemplateResult {
   return html`<div class="card" aria-label="입시 전체"><div class="cb">
-    <h2 style="font-size:14px;margin:0 0 6px">입시 전체</h2>
+    <h2 style="font-size:var(--fs-l);margin:0 0 6px">입시 전체</h2>
     <p class="note" style="margin:0 0 10px">생기부·자소서·면접·지원·합격 네 메뉴의 자료를 한 엑셀 파일로 내려받습니다(연락처는 넣지 않음).</p>
     <button class="btn" ?disabled=${!!B.busy} @click=${() => void backup(app)}>${B.busy === "all" ? "만드는 중…" : "엑셀로 내보내기 (백업)"}</button>
   </div></div>`;
@@ -204,7 +204,7 @@ function backupCard(app: App): TemplateResult {
 function scoringCard(app: App): TemplateResult {
   const last = S.cuts.length - 1, wide = admWide(app);
   return html`<div class="card" aria-label="목표 점수와 구간 기준"><div class="cb">
-    <h2 style="font-size:14px;margin:0 0 6px">목표 점수와 구간 기준</h2>
+    <h2 style="font-size:var(--fs-l);margin:0 0 6px">목표 점수와 구간 기준</h2>
     <p class="note" style="margin:0 0 10px">3-1학기 기준 400점 체계. 이미 만든 진단 결과는 바뀌지 않고, 새로 진단·재진단할 때부터 적용됩니다.${S.data!.scoring_saved ? "" : " (지금은 처음 값입니다.)"}</p>
     <label class="fld"><span>목표 점수</span><input type="number" aria-label="목표 점수" style="max-width:140px" ?disabled=${!wide} .value=${live(S.target)} @input=${(e: Event) => { S.target = (e.target as HTMLInputElement).value; }}></label>
     <div class="fld" style="margin-top:10px"><span>구간 (점수 이상 → 문구). 마지막 줄은 나머지 전부입니다.</span>
@@ -246,7 +246,7 @@ async function saveScoring(app: App): Promise<void> {
 /** 원본 설정의 센터 목록·숨긴 학생·비밀번호 변경 → W-HUB 에서는 다른 곳(안내만) */
 function elsewhereCard(app: App): TemplateResult {
   return html`<div class="card" aria-label="다른 곳에 있는 설정"><div class="cb">
-    <h2 style="font-size:14px;margin:0 0 6px">다른 곳에 있는 설정</h2>
+    <h2 style="font-size:var(--fs-l);margin:0 0 6px">다른 곳에 있는 설정</h2>
     <ul class="note" style="margin:0;padding-left:18px;line-height:1.9">
       <li><b>센터 목록</b>: ${orgGo(app, "고칩니다", "센터 목록 고치기를")}(학생 등록의 센터 고르기 목록).</li>
       <li><b>학생 보관·끝낸 학생</b>: 생기부 목록에서만 숨긴 학생은 아래 '숨긴 학생' 표에서 다시 보이게 합니다. W-HUB 전체에서 빼는 보관은 ${can(app, "students", "viewer") ? html`<a href=${href(app.ws, "students")}>학생</a>` : "학생"} › 학생 한 명의 [보관]·[보관 해제](완전 삭제 대신 보관), 입시 관리를 끝낸 학생은 입시 목록 조건 줄의 '끝낸(지난 학년도) 학생도 보기'로 봅니다.</li>
@@ -260,10 +260,10 @@ function elsewhereCard(app: App): TemplateResult {
 function promptCard(app: App): TemplateResult {
   const p = S.p, old = !!p && p.version !== p.current, wide = admWide(app);
   return html`<div class="card" style="margin-top:14px" aria-label="AI 지시문 편집"><div class="cb">
-    <h2 style="font-size:14px;margin:0 0 6px">AI 지시문 편집</h2>
+    <h2 style="font-size:var(--fs-l);margin:0 0 6px">AI 지시문 편집</h2>
     <p class="note" style="margin:0 0 10px">진단 결과가 달라질 수 있습니다. 저장하면 새 버전으로 남고 이전 버전이 모두 보관되어 어느 버전으로든 되돌릴 수 있습니다. 지시문 안에서 중괄호 { } 로 된 '답 모양' 부분은 바꾸지 마세요(AI 가 이 모양대로 답해야 점수를 읽을 수 있습니다).
       ${S.part === "record" ? `※ "조언" 지시문에는 아래 두 자리 표시를 글자 그대로 넣습니다. 진단할 때 서버가 이 자리를 학생 자료로 바꿔 넣습니다.` : ""}</p>
-    ${S.part === "record" ? html`<dl class="phold" aria-label="조언 지시문 자리 표시" style="display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0 0 10px;font-size:12px;color:var(--mute)">
+    ${S.part === "record" ? html`<dl class="phold" aria-label="조언 지시문 자리 표시" style="display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0 0 10px;font-size:var(--fs-s);color:var(--mute)">
       <dt><code>{{PAYLOAD}}</code></dt><dd style="margin:0">학생 자료 자리(학생 점수·항목이 들어갈 자리). 없으면 저장되지 않습니다.</dd>
       <dt><code>{{PLAN}}</code></dt><dd style="margin:0">학기별 계획 자리. 없으면 조언은 건너뛰고 진단(점수)만 저장합니다.</dd>
     </dl>` : nothing}
@@ -278,7 +278,7 @@ function promptCard(app: App): TemplateResult {
         <button class="btn sm" @click=${() => loadPrompt(app, S.key)}>지금 버전 보기</button>
         ${wide ? html`<button class="btn sm" ?disabled=${S.pBusy} @click=${() => restore(app, p.version)}>이 버전으로 되돌리기</button>` : nothing}</div>` : nothing}
       ${!p.current ? html`<div class="callout al-in" role="status" style="margin-top:10px">아직 이 지시문이 없습니다. 없으면 ${p.key === "advice" ? "조언은 건너뜁니다." : p.key === "fo_report" ? "종합 총평만 건너뜁니다." : "생기부 올리기·진단을 시작할 수 없습니다."} 내용을 넣고 저장하면 1번째 버전이 됩니다.</div>` : nothing}
-      <textarea ${grow()} class="adm-ta" aria-label="지시문 내용" style="margin-top:8px;font-size:12px;font-family:inherit" ?readonly=${old || S.pBusy || !wide} .value=${live(S.text)}
+      <textarea ${grow()} class="adm-ta" aria-label="지시문 내용" style="margin-top:8px;font-size:var(--fs-s);font-family:inherit" ?readonly=${old || S.pBusy || !wide} .value=${live(S.text)}
         @input=${(e: Event) => { S.text = (e.target as HTMLTextAreaElement).value; }}></textarea>
       ${wide ? html`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px">
         <input aria-label="고친 까닭(선택)" placeholder="고친 까닭(선택, 200자)" maxlength="200" style="flex:1;min-width:200px" ?disabled=${old} .value=${live(S.note)} @input=${(e: Event) => { S.note = (e.target as HTMLInputElement).value; }}>
@@ -286,7 +286,7 @@ function promptCard(app: App): TemplateResult {
         <button class="btn" ?disabled=${S.pBusy || old || p.current < 2} @click=${() => restore(app)}>이전 버전으로 되돌리기</button>
       </div>` : wideNote("AI 지시문")}
       ${S.pMsg ? html`<div class="note" role=${S.pOk ? "status" : "alert"} style=${`margin-top:8px;color:var(${S.pOk ? "--ok" : "--bad"})`}>${S.pMsg}</div>` : nothing}
-      ${p.history.length ? html`<h3 style="font-size:14px;margin:16px 0 6px">버전 이력</h3>
+      ${p.history.length ? html`<h3 style="font-size:var(--fs-l);margin:16px 0 6px">버전 이력</h3>
         <div class="tbox"><table class="t" aria-label="지시문 버전 이력"><thead><tr><th>버전</th><th>저장한 때</th><th>저장한 사람</th><th style="text-align:right">글자 수</th><th>메모</th><th></th></tr></thead><tbody>
           ${p.history.map((h) => html`<tr><td>${h.version}번째${h.version === p.current ? html` <span class="chip ok">지금 씀</span>` : nothing}</td><td>${dtcell(h.created_at)}</td><td>${h.by_name || "이름 없음"}</td>
             <td style="text-align:right">${h.chars.toLocaleString()}</td><td class="note">${h.note}</td>
