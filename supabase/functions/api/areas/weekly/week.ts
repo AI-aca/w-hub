@@ -241,7 +241,9 @@ export default [
         x.done += ids.filter((id) => filled.has(`${c.session_id}|${c.class_id}|${id}`)).length;
         x.total += ids.length;
       }
-      return { ok: true, weeks, cols: cols.map(({ class_id, subject_id, staff_id }) => ({ class_id, subject_id, staff_id })), cells: out, me_staff: staff, modes: await sheetModes(tx, t.course_id) };
+      // no_week: 주차에 이어지지 않은 수업 회차 수(휴강 빼고) — 이 보기들에 나오지 않으므로 화면이 알린다(총괄 결정 12-21)
+      const [nw] = await tx`select count(*)::int as n from class.sessions where term_id = ${t.id} and kind = 'class' and week_id is null`;
+      return { ok: true, weeks, cols: cols.map(({ class_id, subject_id, staff_id }) => ({ class_id, subject_id, staff_id })), cells: out, me_staff: staff, modes: await sheetModes(tx, t.course_id), no_week: nw.n as number };
     },
   }),
 ];

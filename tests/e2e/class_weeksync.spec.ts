@@ -112,6 +112,28 @@ test("(나) 학부모 안내장: 보기 · 반이 주소에 남음 — 발송 �
   await expect(page.getByLabel("가상두리 보낸 날", { exact: true })).toHaveValue("");
 });
 
+test("(다) 주차가 일부만 있는 학기: 주차에 안 이어진 수업 n개 알림(휴강은 세지 않음) · [시간표로 가기] · 회차에 주차 이름을 넣으면 사라짐 · 건너 만든 주차도 이름 차례로 보임", async ({ page }) => {
+  // 주차 이름이 빈 수업 회차 하나 · 휴강 하나(가짜 자료)
+  await call(page.request, "sessionSave", { term_id: S.term, on_date: "2026-11-21", start_t: "10:00", end_t: "12:00", week_label: "", cells: [{ class_id: S.A, subject_id: S.alg }] });
+  await call(page.request, "sessionSave", { term_id: S.term, on_date: "2026-11-22", kind: "holiday", start_t: "", end_t: "", week_label: "", cells: [] });
+  await owner(page, "week");
+  const note = page.getByTestId("no-week");
+  await expect(note).toContainText("주차에 이어지지 않은 수업 1개 — 시간표에서 주차 이름을 넣으면 보입니다", LOAD);
+  await note.getByRole("link", { name: "시간표로 가기", exact: true }).click();
+  await expect.poll(() => hash(page), LOAD).toMatch(new RegExp(`^#/weiz/class/${S.term}/detail`));
+  // 그 회차에 '4주차'를 넣고(3주차를 건너뜀), 다음 회차를 '3주차'로 더함 → 진도 주차 순서는 이름 차례(1 · 2 · 3 · 4)
+  const s = (await call(page.request, "classTerm", { term_id: S.term })).sessions.find((x: J) => x.on_date === "2026-11-21");
+  await call(page.request, "sessionSave", { term_id: S.term, id: s.id, ver: s.ver, on_date: s.on_date, start_t: s.start_t, end_t: s.end_t, week_label: "4주차", cells: [{ class_id: S.A, subject_id: S.alg }] });
+  await call(page.request, "sessionSave", { term_id: S.term, on_date: "2026-11-28", start_t: "10:00", end_t: "12:00", week_label: "3주차", cells: [{ class_id: S.A, subject_id: S.alg }] });
+  await page.goto(`/#/weiz/class/${S.term}/week`);
+  await page.reload();
+  const wk = page.locator(".head .cond").getByLabel("주", { exact: true });
+  await expect(wk).toContainText("4주차", LOAD);
+  await expect(page.getByTestId("no-week")).toHaveCount(0);
+  const opts = (await wk.locator("option").allTextContents()).map((x) => x.split(" · ")[0].trim());
+  expect(opts).toEqual(["1주차", "2주차", "3주차", "4주차"]);
+});
+
 test("(라) 한 주 두 회차: 그 주 그 반 · 과목 회차가 둘이면 '회차' 고르기(하나면 없음) · 고른 회차에 넣음 · 항목별 칸 안에 회차마다 · 입력 현황은 둘 다 셈", async ({ page }) => {
   // 2주차 일요일에 가상가반 대수 회차 하나 더(가짜 자료) — 2주차 가상가반은 토 · 일 둘, 1주차는 하나
   await call(page.request, "sessionSave", { term_id: S.term, on_date: "2026-11-15", start_t: "10:00", end_t: "12:00", week_label: "2주차", cells: [{ class_id: S.A, subject_id: S.alg }] });
