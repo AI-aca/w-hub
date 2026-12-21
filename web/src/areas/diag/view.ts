@@ -108,7 +108,7 @@ export function diagView(app: App): View {
 
 function avgMain(app: App, tabs: Tab[]): TemplateResult {
   const t = avgTab(app);
-  return withHead(head({ title: "온라인 진단 설정", tabs, tab: "avg", primary: t.primary }), t.body);
+  return withHead(head({ title: "온라인 진단 설정", tabs, tab: "avg", primary: t.primary, actions: t.actions }), t.body);
 }
 
 function wordsMain(app: App, tabs: Tab[]): TemplateResult {

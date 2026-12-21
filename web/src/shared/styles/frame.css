@@ -88,7 +88,8 @@
   /* 글자가 152px 를 넘는 고르기(모의고사 학년도 '2026학년도 (총 1회)')는 .fit — 글자 폭대로(상한 304px). 고정 폭이면 잘림(항목 117 사진 192130) */
   .cond .cond-lead select.sel,.cond select.sel.fit{width:auto;max-width:calc(var(--sp-7) * 6 + var(--sp-2) * 2)}
   .cond:not(:has(input.sel)) :is(.cond-f>.cf:has(>select.sel),.cond-first,.cond-first>.cf){flex:1 1 auto}
-  .cond:not(:has(input.sel)) :is(.cond-f>.cf,.cond-first .cf)>select.sel{flex:1 1 auto;width:calc(var(--sp-7) * 2);max-width:calc(var(--sp-7) * 6 + var(--sp-2) * 2)}
+  /* 고르기 칸은 제 칸(.cf)을 다 채운다(상한 없음): 칸 상자는 남는 폭을 받아 커지는데 고르기만 304px 에서 멈춰 칸마다 오른쪽이 비었다 — 1707 모의고사 종합성적에서 고르기 사이가 64px 씩 벌어지고 줄 끝도 빔(총괄 msg_e28a490a0d74) */
+  .cond:not(:has(input.sel)) :is(.cond-f>.cf,.cond-first .cf)>select.sel{flex:1 1 auto;width:calc(var(--sp-7) * 2);max-width:none}
 }
 @media (max-width:767px){.cond .qchips{margin:0;width:100%}}
 .cond .cf-l{font-size:var(--fs-s);font-weight:600;color:var(--mute)}
@@ -102,6 +103,10 @@
 .cond-lead .seg button.on{background:transparent;box-shadow:none;color:var(--head);font-weight:700;border-bottom-color:var(--brand)}
 .cond-lead .seg button:hover:not(.on){color:var(--ink)}
 .head .tabs{margin-top:var(--sp-4);border-bottom:1px solid var(--line)}
+/* 탭 줄 오른쪽 끝 고르기(head tabEnd — 모의고사 시험 둘 합계의 견줄 시험, 총괄 msg_51e70bd50811): 탭과 한 줄, 밑줄은 줄 전체. 좁으면 탭 아래 줄로 */
+.head .tabrow{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--sp-2) var(--sp-3);margin-top:var(--sp-4);border-bottom:1px solid var(--line)}
+.head .tabrow>.tabs{flex:1 1 auto;min-width:0;margin-top:0;border-bottom:0}
+.head .tabend{flex:none;display:flex;align-items:center;gap:var(--sp-2);padding-bottom:var(--sp-1)} .head .tabend select.sel{width:auto}
 @media (max-width:767px){
   .head{padding:var(--sp-3) var(--sp-4) 0}
   .cond{margin-top:var(--sp-3);background:transparent;border:0;border-radius:0;padding:0}
@@ -123,6 +128,9 @@ table.g td.stk :is(input,select){font-weight:700}
 /* 본문 최대 폭 한 벌(총괄 결정): 머리(제목·거름 줄)와 본문(알약·표)은 1680px 에서 멈추고 왼쪽 정렬 — 아주 넓은 화면에서 줄을 가로로 따라 읽기 어렵지 않게 */
 main.main>:is(.head,.content){max-width:calc(1680px + 2 * var(--sp-6));box-sizing:border-box}
 @media (max-width:767px){.content{padding:var(--sp-3) var(--sp-4) var(--sp-6)}}
+/* 알림(오른쪽 아래 · 좁은 화면 아래 가운데)이 떠 있으면 그 높이만큼 본문 아래 여백(--toast-room, shared/ui/ui.ts restack) — 맨 아래 [다시 시도] 등을 굴려서 알림 위로 올려 누를 수 있게(총괄 msg_fba9a594d95d) */
+main.main>.content{padding-bottom:calc(var(--sp-7) + var(--toast-room,0px))}
+@media (max-width:767px){main.main>.content{padding-bottom:calc(var(--sp-6) + var(--toast-room,0px))}}
 /* 붙는 자리 한 곳(총괄 판정 msg_61bd3f17c784 2): 본문이 굴러가는 상자(main 바로 아래 .content)의 위 안쪽 여백이 있으면 굴릴 때 표 머리(sticky top:0)가 그 여백만큼 내려 붙어
    거름 줄과 표 머리 사이로 표 줄이 보인다. 위 여백을 상자 맨 앞 빈 줄(::before)로 옮겨 굴림 상자의 위 끝 = 붙는 자리. 좁은 화면은 쪽 전체가 굴러가 해당 없음 */
 @media screen and (min-width:768px){main.main>.content{padding-top:0} main.main>.content::before{content:"";display:block;height:var(--sp-5);grid-column:1/-1}} /* 격자 본문에서는 띄움 칸이 한 줄을 다 차지(첫 칸을 먹지 않게 — 관리 센터·학교·강사 3열이 2줄로 밀리던 것) */
@@ -185,10 +193,10 @@ table.t :is(th,td).act{text-align:center}
 .card>.tbox:first-child>table.t thead th:first-child{border-top-left-radius:var(--r-l)}
 /* 입력 표(table.g): 머리는 목록 표와 같은 흰 바탕 · 흐린 굵은 글자, 칸 사이 세로선은 옅게 */
 table.g thead th,table.g thead .fx,table.g thead tr.av th{background:var(--panel);color:var(--mute);font-weight:600}
-/* 입력 표 맞춤(D — 머리와 칸 같게, 기본 가운데): 칸 안 입력 글자도 가운데. 긴 글 칸(비고 — th·td 에 .l)만 머리·내용 모두 왼쪽 */
+/* 입력 표 맞춤(D — 머리와 칸 같게, 기본 가운데): 칸 안 입력 글자도 가운데. 긴 글 칸(비고 · 문항 내용 — th·td 에 .l)만 머리·내용 모두 왼쪽(입력 글자는 text-align-last 까지 왼쪽 — 위 줄의 가운데를 이겨야 함, 총괄 msg_4d54a2e12db3 (30)) */
 table.g td.inp :is(input,select){text-align:center;text-align-last:center}
 table.g th.l{text-align:left;padding-left:var(--sp-3)}
-table.g td.l input{text-align:left;padding-left:var(--sp-3)}
+table.g td.l input{text-align:left;text-align-last:left;padding-left:var(--sp-3)}
 table.g td.who1{white-space:nowrap;text-align:center}
 /* 목록 + 요약(.lst): 그 목록의 상태 수(빠른 거름 알약)는 모든 폭에서 표 위 한 줄 */
 .lst{display:flex;flex-direction:column;gap:var(--sp-3)}

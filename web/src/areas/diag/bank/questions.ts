@@ -80,16 +80,16 @@ export function questionsMain(app: App): TemplateResult {
     { key: "title", label: "질문", value: (q) => plain(q.title_html), left: true, wrap: true, cell: (q) => html`${plain(q.title_html) ? html`<span class="rich-clip" data-testid="diag-q-rich">${rich(q.title_html)}</span>` : html`<span class="note">질문 없음</span>`}${q.image_media_id ? html` <span class="chip">그림</span>` : nothing}` },
     { key: "answer", label: "정답", value: (q) => ansText(q) },
     { key: "bundle", label: "묶음", value: (q) => (q.bundle_id ? bundleNo.get(q.bundle_id) ?? 0 : null), cell: (q) => (q.bundle_id ? bundleTag(bundleNo.get(q.bundle_id) ?? 0, bundleOf.get(q.bundle_id)) : "-") },
-    { key: "order", label: "순서", act: true, value: () => null, cell: (q) => html`<span class="diag-ord">
-      <button class="btn sm" aria-label=${`${q.no}번 위로`} ?disabled=${moving || q.no <= 1} @click=${() => void move(app, q, q.no - 1)}>위로</button>
-      <button class="btn sm" aria-label=${`${q.no}번 아래로`} ?disabled=${moving || q.no >= last} @click=${() => void move(app, q, q.no + 1)}>아래로</button></span>` },
+    // 칸 하나에 단추 하나(총괄 msg_8d4680aa2bfc): 올리기 · 내리기 두 칸
+    { key: "up", label: "올리기", act: true, value: () => null, cell: (q) => html`<button class="btn sm" aria-label=${`${q.no}번 위로`} ?disabled=${moving || q.no <= 1} @click=${() => void move(app, q, q.no - 1)}>위로</button>` },
+    { key: "down", label: "내리기", act: true, value: () => null, cell: (q) => html`<button class="btn sm" aria-label=${`${q.no}번 아래로`} ?disabled=${moving || q.no >= last} @click=${() => void move(app, q, q.no + 1)}>아래로</button>` },
     { key: "edit", label: "고치기", act: true, value: () => null, cell: (q) => html`<button class="btn sm" aria-label=${`${q.no}번 고치기`} @click=${() => questionDialog(app, S.pid, q)}>고치기</button>` },
   ];
   return withHead(hd, html`<div class="content diag">
     <div class="card"><div class="ch"><h3>문항</h3><span class="note">번호를 끌거나 [위로][아래로]로 순서를 바꿉니다 · 번호는 저절로 매겨집니다</span></div>
       <div class="cb flush" data-testid="diag-questions" @dragover=${(e: DragEvent) => { const t = rowOf(e); if (drag && t) { e.preventDefault(); mark(t); } }}
         @drop=${(e: DragEvent) => { const t = rowOf(e); mark(null); const from = qs.find((x) => x.id === drag), to = qs.find((x) => x.id === Number(t?.querySelector("[data-qid]")?.getAttribute("data-qid"))); drag = 0;
-          if (t && from && to && from.id !== to.id) { e.preventDefault(); void move(app, from, to.no); } }}>${table(qs, cols, ST, { redraw: app.redraw, narrow: ["no", "title", "order", "edit"],
+          if (t && from && to && from.id !== to.id) { e.preventDefault(); void move(app, from, to.no); } }}>${table(qs, cols, ST, { redraw: app.redraw, narrow: ["no", "title", "up", "down", "edit"],
         empty: "아직 문항이 없습니다. 머리의 ‘+ 새 문항’을 누르세요." })}</div></div>
     ${bundleCard(app, parts.bundles)}
   </div>`);

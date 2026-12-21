@@ -193,12 +193,13 @@ export function scoreScreen(name, p, judge = {}, kind = "") {
   // 보기 전용 목록(총괄 결정 msg_2f64bae6bc24 ⑤ — 내신 성적 통계): 넣거나 만드는 일이 없는 목록 — 모음과 같이 주된 단추 없음(보조 단추는 둠)
   const noPri = kind === "모음" || kind === "보기 전용 목록";
   if (noPri && p.pri.length) { E = 0; add("E", `${kind} 화면에 주된 단추 ${p.pri.length}개(없어야 함)`, p.pri.map((x) => x.sel)); }
-  if (!noPri && !p.pri.length) { E = Math.max(0, E - 5); add("E", `머리에 주된 단추 없음(화면 종류 ${kind || "없음"})`); }
+  // 설정(총괄 결정 msg_4d54a2e12db3): 칸마다 저장되는 화면 — 주된 단추가 없어도 깎지 않음(있으면 위 자리 규칙 그대로)
+  if (!noPri && kind !== "설정" && !p.pri.length) { E = Math.max(0, E - 5); add("E", `머리에 주된 단추 없음(화면 종류 ${kind || "없음"})`); }
   // F 빈 곳·간격(15)
   let F = 15;
   for (const t of p.tables) {
     const desk = p.w >= 768;
-    if (desk && t.blankRight > RULE.BLANK_RIGHT && t.kind === "t") { F -= 5; add("F", `표 오른쪽 빈 폭 ${t.blankRight}%(상한 ${RULE.BLANK_RIGHT}%)`, [t.sel]); }
+    if (desk && t.blankRight > RULE.BLANK_RIGHT && t.kind === "t") { F -= 5; add("F", `표 빈 폭이 오른쪽에 몰림 ${t.blankRight}%(오른쪽 빈 폭 − 왼쪽 빈 폭, 상한 ${RULE.BLANK_RIGHT}% — 총괄 msg_c5db2d230566 1)`, [t.sel]); }
     const mx = Math.max(...t.gaps), mn = Math.min(...t.gaps);
     if (t.kind === "t" && t.gaps.length && mx > RULE.TABLE_GAP_MAX) { F -= 5; add("F", `칸이 적은 표 — 고르게 나눈 칸 사이 글자 간격 최대 ${mx}px(상한 ${RULE.TABLE_GAP_MAX})`, [t.sel]); }
     if (t.kind === "t" && t.gaps.length && mn < RULE.GAP_MIN) { F -= 3; add("F", `칸 사이 글자 간격 최소 ${mn}px(하한 ${RULE.GAP_MIN})`, [t.sel]); }

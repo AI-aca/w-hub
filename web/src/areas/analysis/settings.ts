@@ -1,5 +1,5 @@
 // 기출 분석 › 내신 설정(관리 권한만):
-//   과목(순서는 [위로][아래로] naesinSubjectMove) · 학교 목록(보기) · 선택 목록(자동 저장 anaCodesSave + from) ·
+//   과목(순서는 [위로](올리기 칸) · [아래로](내리기 칸) naesinSubjectMove — 칸 하나에 단추 하나, 총괄 msg_8d4680aa2bfc) · 학교 목록(보기) · 선택 목록(자동 저장 anaCodesSave + from) ·
 //   학원 표시 이름(자동 저장 anaCenterSave + from) · 일괄 가져오기(실행 단추) · AI 키 상태.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
@@ -159,10 +159,10 @@ function subjectsCard(app: App): TemplateResult {
   const cnt = (n: string): number | null => SG.counts ? SG.counts.subjects.get(n) ?? 0 : null;
   const list = subjectsOf();
   return card("과목", html`${SG.countErr ? failHere(`기록 수를 세지 못했습니다: ${SG.countErr}`, () => { SG.countErr = ""; SG.stale = true; app.redraw(); }) : nothing}
-    <div class="tbox"><table class="t" aria-label="과목 목록"><thead><tr><th>과목명</th><th>입력 형식</th><th>순서</th><th>사용</th><th>기록</th><th>삭제</th></tr></thead>
+    <div class="tbox"><table class="t" aria-label="과목 목록"><thead><tr><th>과목명</th><th>입력 형식</th><th>올리기</th><th>내리기</th><th>사용</th><th>기록</th><th>삭제</th></tr></thead>
       <tbody>${list.map((s, i) => html`<tr><td><b>${s.name}</b></td><td>${nw(s.layout === "english" ? "출처·유형형" : "단원·난이도형")}</td>
-        <td class="act"><button class="btn sm" ?disabled=${SG.busy || i === 0} aria-label=${`${s.name} 위로`} @click=${() => void moveSubject(app, list, i, "up")}>위로</button>
-          <button class="btn sm" ?disabled=${SG.busy || i === list.length - 1} aria-label=${`${s.name} 아래로`} @click=${() => void moveSubject(app, list, i, "down")}>아래로</button></td>
+        <td class="act"><button class="btn sm" ?disabled=${SG.busy || i === 0} aria-label=${`${s.name} 위로`} @click=${() => void moveSubject(app, list, i, "up")}>위로</button></td>
+        <td class="act"><button class="btn sm" ?disabled=${SG.busy || i === list.length - 1} aria-label=${`${s.name} 아래로`} @click=${() => void moveSubject(app, list, i, "down")}>아래로</button></td>
         <td><label><input type="checkbox" .checked=${live(s.active)} aria-label=${`${s.name} 사용`} @change=${(e: Event) => void saveSubject(app, s, { active: (e.target as HTMLInputElement).checked })}> ${s.active ? "사용" : "사용 안 함"}</label></td>
         <td class="note">${cnt(s.name) ?? (SG.countErr ? "?" : "…")}${cnt(s.name) === null ? "" : "건"}</td>
         <td><button class="btn sm" ?disabled=${SG.busy || cnt(s.name) !== 0} aria-label=${`${s.name} 삭제`} title=${cnt(s.name) ? `입력된 기록 ${cnt(s.name)}건이 있어 삭제할 수 없습니다. 사용을 끄세요.` : "삭제"} @click=${() => void saveSubject(app, s, { delete: true })}>삭제</button></td></tr>`)}</tbody></table></div>

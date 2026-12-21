@@ -822,6 +822,33 @@ Deno.test({ name: "뼈대 5: 홈 입시 할 일 세 묶음 — 두 작업공간 
   await ready("admission", false); await ready("admission", false, "yonsei");
 }});
 
+/** 홈 속도 시험이 기준을 넘었을 때 까닭 찾기(시험 쪽만 — 서버 코드는 그대로). CI 에서 튄 실행은 원장 학생 카드(studentYearCounts, 센터 제한 없음)가 평소 약 29ms → 400ms 남짓이었다.
+ *  같은 집계를 시험 DB 에 한 번 더 돌려 걸린 ms · 그때 보낸 SQL 의 실행 계획(EXPLAIN ANALYZE, BUFFERS — 끝까지, 맨 끝 JIT 줄 포함) · 쓰는 표들의 통계 시각(마지막 analyze · 그 뒤 바뀐 줄 수)을 글로 돌려준다.
+ *  SQL 은 postgres.js debug 로 받는다(서버 함수에 시간 재기 줄을 넣지 않음 — 홈 서버 파일 최종본은 PR 319 판).
+ *  통과한 회차에도 계획 맨 위 비용 · JIT 유무 한 줄(homePlan)은 늘 남긴다 — 느린 회차와 견주게(항목 117 총괄 msg_b70ad17c9cac: 느린 회차의 587ms 는 JIT 컴파일로 보임) */
+async function slowHomeWhy(slow: boolean): Promise<string> {
+  const got: [string, unknown[]][] = [];
+  const spy = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {}, debug: (_c: number, q: string, p: unknown[]) => { got.push([q, p]); } });
+  try {
+    const { studentYearCounts } = await import("../../supabase/functions/api/lib/student_tracks.ts");
+    const t0 = performance.now();
+    // deno-lint-ignore no-explicit-any
+    await studentYearCounts(spy as any, "weiz", null);
+    const took = Math.round(performance.now() - t0), q = got.find(([x]) => x.includes("enr_summary"));
+    // debug 가 주는 값은 글자로 바뀐 것(참 = "t") — 그대로 넘기면 글자 값으로 가 "센터 제한 없음" 조건이 거짓이 되어 0줄 계획이 나옴
+    const pl = q ? (await sql.unsafe(`explain (analyze, buffers) ${q[0]}`, q[1].map((v) => (v === "t" ? true : v === "f" ? false : v)) as never[])).map((r) => String(r["QUERY PLAN"])) : [];
+    const jit = pl.slice(pl.findIndex((l) => /^JIT:/.test(l.trim())));
+    console.log(`homePlan 맨 위 비용 ${pl[0]?.match(/cost=[\d.]+\.\.([\d.]+)/)?.[1] ?? "?"} · JIT ${pl.some((l) => /^JIT:/.test(l.trim())) ? jit.map((l) => l.trim()).join(" ") : "없음"} · 다시 잼 ${took}ms`);
+    if (!slow) return "";
+    const plan = q ? pl.join(" ⏎ ") : "SQL 못 받음";
+    const st = await sql`select relname, last_analyze, last_autoanalyze, n_live_tup::int as live, n_mod_since_analyze::int as moded from pg_stat_user_tables
+      where schemaname || '.' || relname in ('people.students', 'class.enrollments', 'class.courses', 'core.audit_log', 'class.records', 'class.sessions', 'class.terms', 'people.student_tracks') order by relname`;
+    const stats = st.map((r) => `${r.relname} 줄 ${r.live} · analyze ${r.last_analyze ?? r.last_autoanalyze ?? "없음"} · 그 뒤 바뀜 ${r.moded}`).join(" / ");
+    const why = ` · 학생 카드 집계 다시 잼 ${took}ms · 계획: ${plan} · 표 통계: ${stats}`;
+    console.log(`homeSlowWhy${why}`);
+    return why;
+  } catch (e) { return ` · 까닭 찾기 실패: ${(e as Error).message}`; } finally { await spy.end(); }
+}
 Deno.test({ name: "속도: 입시를 켠 채 입시 학생 500명(자소서 글·피드백·예상질문 10개·답·첨삭)에서 홈 0.5초 안(#179 검수 중간 2)", ...opts, fn: async () => {
   await ready("admission", true);
   const ids = (await sql`select s.id::text as id from people.students s where s.workspace_id = 'weiz' and s.status = 'active'
@@ -845,24 +872,16 @@ Deno.test({ name: "속도: 입시를 켠 채 입시 학생 500명(자소서 글�
   // vacuum 도 미리: 재는 동안 DB 의 자동 정리가 방금 넣은 큰 표를 훑는 일과 겹치지 않게(CI 에서 owner 만 821 · 640ms 로 튐 — 총괄 msg_949064ff5790 (나))
   await sql`vacuum analyze people.student_tracks, admission.profiles, admission.targets, admission.essays, admission.essay_feedback, admission.interviews, admission.interview_answers, admission.interview_annotations`;
   const ms: Record<string, number> = {}, all: Record<string, number[]> = {};
-  Deno.env.set("WHUB_HOME_TIMING", "1"); // 임시(항목 117 홈 속도 원인 찾기, 찾으면 되돌림): 서버가 부분별 ms 를 찍음
-  //   찍은 줄을 계정별로 모아, 기준을 넘으면 실패 글에 그 실행의 부분별 시간을 같이 낸다(총괄 msg_0123d3cac136 2)
-  const parts: Record<string, string[]> = {}, log0 = console.log;
-  let cur = "";
-  console.log = (...a: unknown[]) => { if (typeof a[0] === "string" && a[0].startsWith("homeTiming {")) (parts[cur] ??= []).push(a[0].slice(11)); log0(...a); };
   for (const u of ["owner", "cadm", "avw"]) {
-    cur = u;
-    console.log(`homeTiming 계정 ${u}`);
     const h = await home(u); // 한 번 데워 둠
     if (u === "owner") { ok(todoOf(h, "adm_iq").total >= 500, `면접 대기 ${todoOf(h, "adm_iq").total}명(묶음 하나만 첨삭해도 대기)`); ok(todoOf(h, "adm_essay").total >= 250, `자소서 대기 ${todoOf(h, "adm_essay").total}명`); }
     const t: number[] = [];
     for (let i = 0; i < 3; i++) { const t0 = performance.now(); await home(u); t.push(Math.round(performance.now() - t0)); }
     all[u] = [...t]; ms[u] = t.sort((x, y) => x - y)[1];
   }
-  Deno.env.delete("WHUB_HOME_TIMING");
-  console.log = log0;
   console.log(`homeData(입시 500명) 중앙값 ms ${JSON.stringify(ms)} · 잰 차례대로 ${JSON.stringify(all)}`);
-  for (const [u, v] of Object.entries(ms)) ok(v < 500, `${u} 가운데 ${v}ms(세 번 잰 값 ${all[u].join(" · ")}ms) · 부분별 ms(데움 1번 + 잰 3번) ${(parts[u] ?? []).join(" / ")}`); // 실패 때 세 값을 모두 — 한 번 튄 것인지 늘 느린 것인지 가림
+  const why = await slowHomeWhy(Object.values(ms).some((v) => v >= 500)); // 계획 한 줄은 늘, 계획 전체 · 표 통계 시각은 넘었을 때만(총괄 msg_ce5d202fb95f · msg_c5db2d230566 · msg_b70ad17c9cac)
+  for (const [u, v] of Object.entries(ms)) ok(v < 500, `${u} 가운데 ${v}ms(세 번 잰 값 ${all[u].join(" · ")}ms)${why}`); // 실패 때 세 값을 모두 — 한 번 튄 것인지 늘 느린 것인지 가림
   await ready("admission", false);
 }});
 
