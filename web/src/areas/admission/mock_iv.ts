@@ -119,7 +119,7 @@ function schoolsCard(app: App, d: Resp): TemplateResult {
   const names = [...new Set([...d.school_names, ...d.schools.map((s) => s.school_name)])];
   if (!names.length) return html`${nothing}`;
   return html`<div class="card" style="margin-bottom:12px" aria-label="실제 면접일"><div class="ch"><h3>학교별 실제 면접일</h3><span class="note">모의면접이 이날이거나 뒤면 '확인 필요'에 나옵니다.</span></div>
-    <div class="tbox"><table class="t"><thead><tr><th>지원학교</th><th>실제 면접일</th></tr></thead><tbody>
+    <div class="tbox"><table class="t"><thead><tr><th>지원학교</th><th style="text-align:left">실제 면접일</th></tr></thead><tbody>
       ${names.map((n) => { const s = d.schools.find((x) => x.school_name === n), saved = s?.actual_date ?? "", iso = mdIso(saved, d.school_year);
         // 칸 값이 화면에 그린 값과 같거나 방금 보낸 값이면 보내지 않음(Enter 뒤 칸을 떠날 때 두 번 저장하지 않게). 비우면 비운 값으로 저장
         const key = `${d.school_year}|${n}`, edit = ivEdit.get(key);
@@ -131,8 +131,9 @@ function schoolsCard(app: App, d: Resp): TemplateResult {
           void run(app, () => api("admMockSchoolSave", { school_year: d.school_year, school_name: n, actual_date: isoMd(el.value), ver: s?.ver ?? 0 }), `${n} 실제 면접일을 저장했습니다.`)
             .then((ok) => { if (!ok) { el.dataset.sent = ""; if (M.data?.school_year === d.school_year) el.value = mdIso(M.data.schools.find((x) => x.school_name === n)?.actual_date ?? "", d.school_year); } });
         };
+        // 날짜 칸은 머리 · 칸 모두 왼쪽: 날짜 칸 글자를 가운데로 하면 칸 안 구획(연 · 월 · 일) 자리가 글자 폭마다 달라져 왼쪽 끝을 눌러 첫 구획으로 가는 손놀림이 빗나감
         return html`<tr><td>${nw(n)}</td>
-        <td><input class="sel" type="date" style="max-width:220px;text-align:center" aria-label=${`${n} 실제 면접일`} .value=${iso} ?disabled=${M.busy}
+        <td style="text-align:left"><input class="sel" type="date" style="max-width:220px" aria-label=${`${n} 실제 면접일`} .value=${iso} ?disabled=${M.busy}
           @keydown=${(e: KeyboardEvent) => { if (e.key === "Enter") { e.preventDefault(); commit(e.target as HTMLInputElement); } }}
           @blur=${(e: Event) => commit(e.target as HTMLInputElement)}
           @input=${(e: Event) => { const v = (e.target as HTMLInputElement).value; if (v === iso) ivEdit.delete(key); else ivEdit.set(key, v); app.redraw(); }}>
@@ -154,14 +155,15 @@ function dayCard(app: App, d: Resp, x: Day): TemplateResult {
     const lab = (o: Stu) => `${stuName(o)}${o.undecided ? " · 학교 미정" : o.target_school ? ` · ${o.target_school}` : ""}`;
     const shown = s ? (cur ? lab(cur) : stuName(undefined)) : "빈 칸";
     const locked = !!cur?.other_center; // 다른 센터 학생 칸: 고를 수 없고, 까닭을 칸 아래 글로 보임(title 은 손가락으로는 안 보임)
+    // 차수 알약은 상자 오른쪽에 띄워(자리 차지 없음) 빈 칸 줄 · 학생이 든 줄의 상자 왼쪽 끝을 같게(총괄 msg_dae8b0cd3cc4 (다))
     return html`<td style=${s && warn.has(s.id) ? "outline:2px solid var(--warn);outline-offset:-2px" : ""}>
-      <span style="display:inline-flex;gap:4px;align-items:center;white-space:nowrap" title=${locked ? OTHER_CENTER : nothing}>
+      <span style="position:relative;display:inline-block;white-space:nowrap" title=${locked ? OTHER_CENTER : nothing}>
       <select class="sel" style="width:260px;text-align:center;text-align-last:center" title=${shown} aria-label=${`${dayLabel(x.day_date)} ${t} ${who} 학생`} aria-description=${locked ? OTHER_CENTER : nothing} ?disabled=${M.busy || locked}
         @change=${(e: Event) => void run(app, () => api("admMockSlotSave", { day_id: x.id, slot_time: t, interviewer: who, slot_id: s?.id ?? "", ver: s?.ver ?? 0, student_id: (e.target as HTMLSelectElement).value }), "칸을 저장했습니다.")}>
         <option value="" ?selected=${!s}>빈 칸</option>
         ${opts.map((o) => html`<option value=${o.id} ?selected=${s?.student_id === o.id}>${lab(o)}</option>`)}
         ${s && !cur ? html`<option value=${s.student_id} selected>${stuName(undefined)}</option>` : nothing}</select>
-      ${s ? html`<span class=${s.round === 2 ? "chip info" : "chip"}>${s.round}차</span>` : html`<span class="chip" style="visibility:hidden" aria-hidden="true">1차</span>`}</span>
+      ${s ? html`<span class=${s.round === 2 ? "chip info" : "chip"} style="position:absolute;left:calc(100% + 4px);top:50%;transform:translateY(-50%)">${s.round}차</span>` : nothing}</span>
       ${locked ? html`<div class="note" style="max-width:260px;white-space:normal">${OTHER_CENTER}</div>` : nothing}</td>`;
   };
   return html`<div class="card" style="margin-bottom:12px" aria-label=${`${dayLabel(x.day_date)} 모의면접`}><div class="ch">
