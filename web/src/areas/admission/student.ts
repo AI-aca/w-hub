@@ -82,7 +82,7 @@ export function recordPart(app: App, id: string): StuPart {
       <h2 style="margin:0;font-size:var(--fs-l)">${last ? html`현재 반영 학기 <b>${TERM_UP[last.stage]}</b> · <b>${last.total ?? ""}점</b>` : ready ? "올린 생기부가 있습니다 · 진단 전" : "아직 진단 기록이 없습니다"}</h2><div class="sp"></div>
       ${ready && can(app, "admission", "admin") && !jobBusy() ? html`<button class="btn sm pri" ?disabled=${!!diagOff} @click=${() => startDiag(app, ready, true)}>진단하기</button>` : nothing}
       ${can(app, "admission", "editor") && !jobBusy() ? html`<button class="btn sm" ?disabled=${!!upOff}
-        @click=${() => openUploadDialog(app, id, label(d.student))}>${last || ready ? "생기부 다시 올리기" : "생기부 올리기"}</button>` : nothing}</div>
+        @click=${() => openUploadDialog(app, id, label(d.student), null, !!(last || ready))}>${last || ready ? "생기부 다시 올리기" : "생기부 올리기"}</button>` : nothing}</div>
       ${why ? html`<div class="cb">${aiWhy(app, why, "AI 키가 아직 없어 올리기·진단을 할 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.")}</div>` : nothing}
     </div>
     ${D.job ? jobCard(app) : nothing}

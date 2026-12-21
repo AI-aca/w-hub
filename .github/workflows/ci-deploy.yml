@@ -22,21 +22,25 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        # 공식 postgres 16 이미지를 Docker Hub 가 아니라 AWS 공개 거울에서 받는다(같은 공식 이미지).
-        # 2026-12-17 새벽 Docker Hub 에서 받기가 'authentication required' 로 되풀이 실패해 검사가 14초 만에 끝나던 일 때문.
-        image: public.ecr.aws/docker/library/postgres:16
-        env:
-          POSTGRES_HOST_AUTH_METHOD: trust
-        ports: ["5433:5432"]
-        options: >-
-          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       PGHOST: localhost
       PGPORT: "5433"
       PGUSER: postgres
     steps:
+      # 시험 DB(공식 postgres 16): services 로 받으면 거울 한 곳이 막힐 때 다른 곳으로 갈 수 없어 단계에서 받는다.
+      #   2026-12-17 Docker Hub 'authentication required', 2026-12-21 AWS 공개 거울 'Data limit exceeded'(익명 받기 데이터 한도 — 공유 실행기 IP 몫)로 시험 전에 끝나던 일.
+      #   Google 거울(mirror.gcr.io, Docker Hub 의 같은 공식 그림) → Docker Hub → AWS 공개 거울 차례로, 곳마다 두 번. 받은 곳과 그림 지문(digest)을 남긴다.
+      - name: 시험 DB 띄우기(postgres 16)
+        run: &pgup |
+          ok=""
+          for img in mirror.gcr.io/library/postgres:16 docker.io/library/postgres:16 public.ecr.aws/docker/library/postgres:16; do
+            for t in 1 2; do if docker pull -q "$img"; then ok="$img"; break 2; fi; sleep 5; done
+          done
+          [ -n "$ok" ] || { echo "::error::postgres 16 그림을 세 곳 모두에서 받지 못함"; exit 1; }
+          echo "받은 곳: $ok · $(docker image inspect --format '{{index .RepoDigests 0}}' "$ok")"
+          docker run -d --name pg -e POSTGRES_HOST_AUTH_METHOD=trust -p 5433:5432 "$ok" >/dev/null
+          for i in $(seq 1 60); do docker exec pg pg_isready -U postgres -h localhost >/dev/null 2>&1 && exit 0; sleep 1; done
+          docker logs pg; exit 1
       # 진행 상황판 검사(tools/status-board.mjs --check)가 실서버 판 커밋(기록.json)의 기능 지도를 읽으므로 전체 이력을 받는다
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
@@ -95,7 +99,7 @@ jobs:
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A homepage_push_lib_test.ts homepage_push_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A exam_ai_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A exam_ai_more_test.ts)
-          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A admission_schema_test.ts admission_calc_test.ts admission_essay_test.ts admission_api_test.ts admission_report_test.ts admission_bulk_test.ts admission_exemplar_test.ts admission_sci_test.ts admission_psedit_test.ts admission_scibasis_test.ts admission_iq_test.ts admission_student_test.ts admission_foreign_calc_test.ts admission_work_test.ts admission_iqbasis_test.ts admission_left_test.ts admission_reginfo_test.ts admission_wide_test.ts admission_access_test.ts admission_stagecalc_test.ts admission_badinput_test.ts)
+          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A admission_schema_test.ts admission_calc_test.ts admission_essay_test.ts admission_api_test.ts admission_report_test.ts admission_bulk_test.ts admission_exemplar_test.ts admission_exauto_test.ts admission_sci_test.ts admission_psedit_test.ts admission_scibasis_test.ts admission_iq_test.ts admission_student_test.ts admission_foreign_calc_test.ts admission_work_test.ts admission_iqbasis_test.ts admission_left_test.ts admission_reginfo_test.ts admission_wide_test.ts admission_access_test.ts admission_stagecalc_test.ts admission_badinput_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A admission_yonsei_test.ts admission_yonsei_ops_test.ts admission_yonsei_ai_test.ts admission_mock_gifted_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A ai_fallback_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A daily_schema_test.ts daily_calc_test.ts)
@@ -147,14 +151,6 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4]
-    services:
-      postgres:
-        image: public.ecr.aws/docker/library/postgres:16
-        env:
-          POSTGRES_HOST_AUTH_METHOD: trust
-        ports: ["5433:5432"]
-        options: >-
-          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       PGHOST: localhost
       PGPORT: "5433"
@@ -162,6 +158,9 @@ jobs:
       # 실패 40개에서 멈춤(③)을 묶음 넷이 나눠 가짐
       E2E_MAX_FAILURES: "10"
     steps:
+      # 시험 DB: test 작업의 같은 단계(받기 차례 · 지문)를 그대로 씀
+      - name: 시험 DB 띄우기(postgres 16)
+        run: *pgup
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }

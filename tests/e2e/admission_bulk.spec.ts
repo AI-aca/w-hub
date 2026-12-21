@@ -102,7 +102,7 @@ test("탭: 열람은 학생 목록·사용 안내만, 입력은 일괄 업로드
 test("일괄 업로드(입력): 파일명으로 학생 연결 → 두 명씩 업로드 → 확인 필요 → [맞음, 그대로 사용] (저장소·작업은 가짜 응답)", async ({ page }) => {
   const seen: string[] = [];
   await open(page, "bk-ed@test.kr", "/#/weiz/record/bulk");
-  await expect(tabs(page)).toHaveText(["생기부 진단", "생기부 일괄 올리기·진단"]);
+  await expect(tabs(page)).toHaveText(["생기부 진단", "생기부 일괄 올리기·진단", "올리기·진단 기록"]); // 입력: 합격 사례(관리)는 없음, 올리기·진단 기록은 있음(항목 169)
   await expect(page.getByRole("heading", { name: "2. 올린 생기부 진단(관리)" }), "진단은 관리만").toHaveCount(0);
   await expect(page.locator(".content")).toContainText("진단은 관리 권한 선생님이 합니다.");
   await expect(page.getByRole("heading", { name: "1. 생기부 올리기(글자로 바꾸기까지)" })).toBeVisible();
@@ -158,10 +158,11 @@ test("일괄 업로드(입력): 파일명으로 학생 연결 → 두 명씩 업
 });
 
 test("일괄 진단(관리): 두 명 진단 → 한 명 실패해도 다른 한 명은 완료 · 결과 열기 · 실패한 것 다시 진단 (작업은 가짜 응답)", async ({ page }) => {
+  test.setTimeout(120_000); // 진단을 두 번(처음 · 다시 진단) 끝까지 기다리므로 기본 30초로는 모자람
   const started: number[] = [];
-  let polls = 0;
+  let polls = 0, fixD = false; // fixD = 가상라 다시 진단 때는 완료(기능 지도 262)
   await open(page, "bk-ad@test.kr", "/#/weiz/record/bulk");
-  await expect(tabs(page)).toHaveText(["생기부 진단", "생기부 일괄 올리기·진단", "합격 사례 올리기", "생기부 설정"]);
+  await expect(tabs(page)).toHaveText(["생기부 진단", "생기부 일괄 올리기·진단", "합격 사례", "올리기·진단 기록", "생기부 설정"]); // 항목 169: 합격 사례 올리기 → 합격 사례(보기 전용) · 올리기·진단 기록
   const card = page.getByLabel("올린 생기부 진단");
   await expect(card.locator("tbody tr")).toHaveCount(2);
   await expect(card.locator("tbody tr").nth(0)).toContainText("가상다");
@@ -180,6 +181,8 @@ test("일괄 진단(관리): 두 명 진단 → 한 명 실패해도 다른 한 
   await page.reload(); // 고른 파일 비우기(화면 상태는 창 안에만 있음)
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
   await expect(card.locator("tbody tr")).toHaveCount(2);
+  // 위 1. 올리기 카드는 학생 목록(admList)을 받기 전까지 '불러오는 중…' 한 줄이라, 늦게 받으면 커지며 아래 2. 진단 카드를 밀어 내림 — 그 사이 누르면 빗나가므로 다 그려지기를 기다린다
+  await expect(up.getByLabel("반영 학기")).toBeVisible();
   await expect(pri).toHaveText("선택한 0명 진단");
   await page.route(API, async (r: Route) => {
     const b = r.request().postDataJSON() as J;
@@ -188,7 +191,7 @@ test("일괄 진단(관리): 두 명 진단 → 한 명 실패해도 다른 한 
       polls++;
       const first = Number(b.job_id.slice(-12)) === S.rfC; // 가상다 = 완료, 가상라 = 실패
       if (polls <= 2) return r.fulfill({ json: { ok: true, job: job(b.job_id, "running", { kind: "record_diag", step: 0, steps: 2, result: { plan: ["extract", "advice"] }, message: "② 근거 추출·채점 중" }) } });
-      return r.fulfill({ json: { ok: true, job: first
+      return r.fulfill({ json: { ok: true, job: first || fixD
         ? job(b.job_id, "done", { kind: "record_diag", step: 2, steps: 2, result: { plan: ["extract", "advice"], diagnosis_id: 4321, total: 287.5, advice: "done" }, message: "진단을 마쳤습니다." })
         : job(b.job_id, "failed", { kind: "record_diag", step: 0, steps: 2, error: "가상 오류로 멈췄습니다.", message: "가상 오류로 멈췄습니다.", result: { plan: ["extract", "advice"] } }) } });
     }
@@ -196,6 +199,15 @@ test("일괄 진단(관리): 두 명 진단 → 한 명 실패해도 다른 한 
   });
   await expect(card.getByRole("button", { name: "선택한 0명 진단" })).toBeDisabled();
   await card.getByRole("checkbox", { name: "모두 고르기" }).check();
+  // 모두 고르기를 다시 누르면 모두 풂(원본 [전체 해제] — 기능 지도 272): 0명 · 진단 단추 꺼짐
+  await expect(card.getByRole("button", { name: "선택한 2명 진단" })).toBeEnabled();
+  // 누른 뒤 화면이 다시 그려지는 사이 체크 상태를 바로 읽지 않고(uncheck() 는 그 사이에 '바뀌지 않음'으로 실패할 수 있음) 단추 · 칸이 바뀌기를 기다린다
+  await card.getByRole("checkbox", { name: "모두 고르기" }).click();
+  await expect(card.getByRole("button", { name: "선택한 0명 진단" })).toBeDisabled();
+  await expect(card.locator("tbody input[type=checkbox]:checked")).toHaveCount(0);
+  await expect(card.getByRole("checkbox", { name: "모두 고르기" })).not.toBeChecked();
+  await card.getByRole("checkbox", { name: "모두 고르기" }).click();
+  await expect(card.getByRole("button", { name: "선택한 2명 진단" })).toBeEnabled();
   await clean(page, "일괄 진단 준비");
   await shot(page, "03_일괄진단_준비", true);
   await card.getByRole("button", { name: "선택한 2명 진단" }).click();
@@ -213,6 +225,94 @@ test("일괄 진단(관리): 두 명 진단 → 한 명 실패해도 다른 한 
   await expect(card.getByRole("button", { name: "실패·중지된 것 다시 진단" })).toBeEnabled();
   await clean(page, "일괄 진단 끝");
   await shot(page, "04_일괄진단_한명실패", true);
+  // [실패·중지된 것 다시 진단](기능 지도 262): 실패한 가상라만 다시 보내고(가상다는 보내지 않음), 이번에는 완료
+  fixD = true;
+  await card.getByRole("button", { name: "실패·중지된 것 다시 진단" }).click();
+  const end2 = dlg(page, "진단 끝");
+  await expect(end2).toContainText("진단이 모두 끝났습니다. (2명 완료) 확인을 누르면 목록을 비우고 처음 상태로 돌아갑니다.", { timeout: 20_000 }); // 셈은 목록 전체(앞서 끝난 가상다 포함)
+  expect(started.slice(2), "다시 진단은 실패한 것만").toEqual([S.rfD]);
+  await end2.getByRole("button", { name: "확인" }).click();
+  await expect(page.getByLabel("진단 진행 로그"), "다 끝나면 목록 · 로그를 비움").toHaveCount(0);
+  await expect(card.getByRole("button", { name: "실패·중지된 것 다시 진단" })).toBeDisabled();
+});
+
+// 화면 밀림 막기(총괄 msg_97f03935f204 (1)): 위 1. 올리기 카드가 학생 목록(admList)을 늦게 받으면 커지며 아래 2. 진단 카드를 밀어 내린다.
+//   그 전에는 진단 카드도 '불러오는 중…'(체크 칸 · 단추 없음) — 누르는 사이 밀려 빗나가지 않게. 학생 목록이 오면 그때 둘 다 그린다
+test("일괄 진단(관리): 학생 목록을 받기 전에는 진단 카드도 불러오는 중(누를 것 없음 · 화면 밀림 막기)", async ({ page }) => {
+  let release!: () => void;
+  const held = new Promise<void>((r) => { release = r; });
+  await page.route(API, async (r: Route) => {
+    if ((r.request().postDataJSON() as J).action === "admList") await held;
+    return r.continue();
+  });
+  await open(page, "bk-ad@test.kr", "/#/weiz/record/bulk");
+  await expect(page.getByText("불러오는 중…")).toHaveCount(2);
+  await expect(page.getByRole("checkbox", { name: "모두 고르기" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /명 진단$/ })).toHaveCount(0);
+  release();
+  const card = page.getByLabel("올린 생기부 진단");
+  await expect(page.getByLabel("생기부 일괄 올리기", { exact: true }).getByLabel("반영 학기")).toBeVisible();
+  await expect(card.getByRole("checkbox", { name: "모두 고르기" })).toHaveCount(1); // 진단 목록은 앞 시험에서 다 진단해 비었을 수 있음 — 카드가 그려졌는지만
+  await expect(page.getByText("불러오는 중…")).toHaveCount(0);
+});
+
+// 기능 지도 275 · 261: 올리는 중 [중지] → 진행 중인 건은 끝까지, 시작 전인 건은 '중지됨'으로 남음 → [실패·중지된 것 다시 올리기]는 실패 · 중지된 것만 다시 보냄.
+//   가상 학생 넷(가상가 · 가상나 + 이 시험에서 만드는 가상마 · 가상바). 가상가는 첫 등록이 실패(400 — 다시 시도하지 않는 오류), 두 번째는 됨. 저장소 · 작업은 가짜 응답
+test("일괄 올리기 중지 · 실패·중지된 것 다시 올리기(입력)", async ({ page, request }) => {
+  test.setTimeout(120_000); // 가상 학생 둘 만들기 · 올리기 · 중지 · 다시 올리기를 끝까지 기다리므로 기본 30초로는 모자람
+  for (const [k, n] of [["E", "가상마"], ["F", "가상바"]]) {
+    S[k] = (await call(request, "studentSave", { name: n, center_id: S.song, school_name: "가상중학교" })).id;
+    await call(request, "studentTrackSave", { student_id: S[k], school_year: 2028 });
+  }
+  const who = (id: string) => (({ [S.A]: "A", [S.B]: "B", [S.E]: "E", [S.F]: "F" }) as J)[id] ?? "?";
+  const adds: string[] = [];
+  let release = false, failA = true;
+  await open(page, "bk-ed@test.kr", "/#/weiz/record/bulk");
+  await page.route(`${WEB}/__fake_store/**`, (r: Route) => r.fulfill({ status: 200, body: "{}" }));
+  await page.route(API, async (r: Route) => {
+    const b = r.request().postDataJSON() as J;
+    if (b.action === "admUploadUrl") return r.fulfill({ json: { ok: true, path: `${b.student_id}/9_${b.stage}_x.pdf`, url: `${WEB}/__fake_store/${who(b.student_id)}` } });
+    if (b.action === "admRecordAdd") {
+      const w = who(b.student_id); adds.push(w);
+      if (w === "A" && failA) { failA = false; return r.fulfill({ status: 400, json: { ok: false, error: "가상 등록 실패" } }); }
+      const n = 910 + adds.length;
+      return r.fulfill({ json: { ok: true, record_file_id: n, job_id: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}` } });
+    }
+    if (b.action === "admJobGet") return r.fulfill({ json: { ok: true, job: release ? job(b.job_id, "done", { message: "글자로 바꾸기를 마쳤습니다." }) : job(b.job_id, "running", { message: "글자로 바꾸는 중" }) } });
+    if (b.action === "admRecordCheck") return r.fulfill({ json: { ok: true, ready: true, name_ok: true, school_ok: true, has_school: true } });
+    return r.continue();
+  });
+  const card = page.getByLabel("생기부 일괄 올리기", { exact: true });
+  await card.getByLabel("반영 학기").selectOption("B");
+  const pdf = (name: string) => ({ name, mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 가상 " + name) });
+  await card.getByLabel("생기부 PDF 여러 개").setInputFiles([pdf("[생기부] 가상가.pdf"), pdf("[생기부] 가상나.pdf"), pdf("[생기부] 가상마.pdf"), pdf("[생기부] 가상바.pdf")]);
+  await expect(card.getByRole("status")).toHaveText("파일 4개 · 올리기 대상 4명");
+  await card.getByRole("button", { name: "올리기 시작" }).click();
+  await dlg(page, "일괄 올리기").getByRole("button", { name: "확인" }).click();
+  const rows = card.locator("tbody tr");
+  await expect(rows.nth(0)).toContainText("실패");
+  await expect(rows.nth(0)).toContainText("가상 등록 실패");
+  await expect.poll(() => adds.slice().sort().join(","), { message: "가상가 실패 뒤 가상마가 시작(두 건씩)" }).toBe("A,B,E");
+  await card.getByRole("button", { name: "중지", exact: true }).click();
+  const ask = dlg(page, "중지");
+  await expect(ask).toContainText("지금 진행 중: 2건");
+  await expect(ask).toContainText("시작 전: 1건");
+  await ask.getByRole("button", { name: "중지하기" }).click();
+  await expect(card.getByRole("button", { name: "중지 중…" })).toBeDisabled();
+  release = true; // 진행 중인 둘은 끝까지
+  const stop = dlg(page, "올리기 중지");
+  await expect(stop).toContainText("완료 2건 · 1건 중지됨 · 실패 1건", { timeout: 20_000 });
+  await stop.getByRole("button", { name: "확인" }).click();
+  await expect(rows.nth(3)).toContainText("중지됨 — 시작하지 않음");
+  expect(adds.slice().sort(), "가상바는 시작하지 않음").toEqual(["A", "B", "E"]);
+  await expect(page.getByLabel("올리기 진행 로그")).toContainText("중지 요청 접수");
+  await shot(page, "11_일괄업로드_중지", true);
+  await card.getByRole("button", { name: "실패·중지된 것 다시 올리기" }).click();
+  const end = dlg(page, "올리기 끝");
+  await expect(end).toContainText("올리기가 모두 끝났습니다. (4건 완료) 확인을 누르면 목록을 비우고 처음 상태로 돌아갑니다.", { timeout: 20_000 });
+  expect(adds.slice(3).sort(), "다시 올리기는 실패한 가상가 · 중지된 가상바만").toEqual(["A", "F"]);
+  await end.getByRole("button", { name: "확인" }).click();
+  await expect(rows, "다 끝나면 목록을 비움").toHaveCount(0);
 });
 
 test("설정(관리): 목표·구간 저장 → 지시문 저장(새 버전) → 이전 버전으로 되돌리기 → 옛 버전 보기", async ({ page, request }) => {
@@ -234,6 +334,33 @@ test("설정(관리): 목표·구간 저장 → 지시문 저장(새 버전) →
   S.ad = await token(request, "bk-ad@test.kr", "일괄관리");
   const st = await call(request, "admSettings", {}, S.ad);
   expect([st.scoring.target, st.scoring.cutoffs.map((c: J) => c.min)]).toEqual([300, [310, 295, 270, 250, null]]);
+  // [+ 1줄](원본 [+ 줄 추가] — 기능 지도 244): '나머지' 줄 앞에 빈 줄 → 채워 저장 → 서버에 한 줄 더 · 다시 [삭제]하고 저장하면 앞 모양
+  await sc.getByRole("button", { name: "+ 1줄" }).click();
+  await expect(sc.getByLabel("5번째 구간 점수")).toHaveValue("");
+  await expect(sc.getByLabel("6번째 구간 점수"), "나머지 줄은 맨 아래 그대로").toBeDisabled();
+  await sc.getByLabel("5번째 구간 점수").fill("230");
+  await sc.getByLabel("5번째 구간 문구").fill("가상 새 구간");
+  await sc.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(sc.getByRole("status")).toHaveText("저장했습니다. 이후 진단부터 적용됩니다.");
+  const st2 = await call(request, "admSettings", {}, S.ad);
+  expect(st2.scoring.cutoffs.map((c: J) => [c.min, c.label]).slice(3)).toEqual([[250, st.scoring.cutoffs[3].label], [230, "가상 새 구간"], [null, st.scoring.cutoffs[4].label]]);
+  await sc.getByRole("button", { name: "5번째 구간 삭제" }).click();
+  // 지우기는 먼저 묻는다(총괄 msg_2879cfc3efd7 (4)) — [취소]면 그대로, [삭제]면 줄이 빠짐(저장해야 서버에 반영)
+  const dd = dlg(page, "구간 삭제");
+  await expect(dd).toContainText("5번째 구간(230점 이상 · 가상 새 구간)을 삭제할까요? [저장]을 눌러야 반영됩니다.");
+  await dd.getByRole("button", { name: "취소" }).click();
+  await expect(sc.getByLabel("5번째 구간 문구")).toHaveValue("가상 새 구간");
+  await sc.getByRole("button", { name: "5번째 구간 삭제" }).click();
+  await dlg(page, "구간 삭제").getByRole("button", { name: "삭제" }).click();
+  await expect(sc.getByLabel("5번째 구간 점수"), "지운 뒤 5번째는 나머지 줄").toBeDisabled();
+  // 주된 단추는 머리에 두지 않음(칸마다 저장하는 설정 화면) — 카드의 [저장]은 보통 단추, 제목 옆 '관리자 전용 설정'은 눌리는 알약이 아닌 글
+  await expect(sc.getByRole("button", { name: "저장", exact: true })).not.toHaveClass(/pri/);
+  await expect(page.locator(".main .btn.pri")).toHaveCount(0);
+  await expect(page.locator(".head .hfacts", { hasText: "관리자 전용 설정" })).toBeVisible();
+  await expect(page.locator(".head .chip", { hasText: "관리자 전용 설정" })).toHaveCount(0);
+  await sc.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(sc.getByRole("status")).toHaveText("저장했습니다. 이후 진단부터 적용됩니다.");
+  expect((await call(request, "admSettings", {}, S.ad)).scoring.cutoffs.map((c: J) => c.min)).toEqual([310, 295, 270, 250, null]);
   await clean(page, "설정");
   await shot(page, "05_설정_구간", true);
   // AI 지시문: 공통 지침 v1 → 고쳐 저장(v2) → 되돌리기(v3 = v1 글)
@@ -282,8 +409,13 @@ test("사용 안내(관리): 선생님 안내 + 관리 안내(일괄·설정)", 
   await expect(page.getByRole("heading", { name: "선생님 사용 안내" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "관리 사용 안내" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "2. 생기부 일괄 올리기·진단 (여러 명)" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "3. 합격 사례 올리기 (왼쪽 합격 사례 올리기 화면)" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "3. 합격 사례 (왼쪽 합격 사례 화면 — 최종 합격으로 자동 등록)" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "6. 설정 (메뉴마다 왼쪽 아래: 생기부 설정 · 자소서 설정 · 면접 설정 · 지원·합격 설정)" })).toBeVisible();
+  // 자소서 안내(기능 지도 729): 글자수 기준(넘어도 저장) · 첨삭 · 선생님 잠금
+  const c = page.locator(".content");
+  await expect(c).toContainText("제한을 넘으면 빨간색이 되지만 저장은 됩니다.");
+  await expect(c).toContainText("색·메모 달기");
+  await expect(c).toContainText("학생은 읽기만 하고 저장·최종 제출을 못 합니다");
   await clean(page, "사용 안내(관리)");
   await shot(page, "08_사용안내_관리", true);
   await page.setViewportSize({ width: 390, height: 844 });
@@ -295,7 +427,7 @@ test("사용 안내(관리): 선생님 안내 + 관리 안내(일괄·설정)", 
   // 화면 목록(왼쪽)은 좁은 화면에서 [화면 목록]으로 펼치면 밀지 않아도 모두 보임(PR #53 검수 낮음: '사용 안내'가 잘려 보였음)
   await page.getByRole("button", { name: "화면 목록" }).click();
   const tabs = page.locator("nav[aria-label='입시 화면'] a");
-  await expect(tabs).toHaveCount(4); // 위 띠 [생기부] 왼쪽: 생기부 진단 · 일괄 · 합격 사례 / 아래 칸 입시 설정(항목 117, 입시 사용 안내 줄은 없앰)
+  await expect(tabs).toHaveCount(5); // 위 띠 [생기부] 왼쪽: 생기부 진단 · 합격 사례 · 일괄 · 올리기·진단 기록(항목 169) / 아래 칸 입시 설정(항목 117, 입시 사용 안내 줄은 없앰)
   for (const t of await tabs.all()) {
     const b = (await t.boundingBox())!;
     expect(b.x + b.width, `${await t.textContent()} 탭이 화면 안에 다 보임`).toBeLessThanOrEqual(390);

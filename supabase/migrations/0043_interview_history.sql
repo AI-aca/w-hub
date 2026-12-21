@@ -6,6 +6,8 @@
 -- 이미 덮어써진 옛 질문은 DB 어디에도 없으므로 옮길 것이 없다(이 표가 생긴 뒤 바뀌는 것부터 남는다).
 -- 남기는 기록이라 서버 역할에 select · insert 만 준다(update · delete 없음). 화면의 '지난 질문 보기'는 아직 없다.
 
+set lock_timeout = '5s';
+
 -- 1) 바뀌기 전 묶음 한 벌 = 한 줄. why: redo(다시 만들기로 덮임) · reset(초기화로 지워짐)
 --    created_by · created_at = 그 묶음을 처음 만든 사람 · 때(admission.interviews 의 그때 값). answered = 그때 지금 질문 제목에 쓴 빈칸 아닌 학생 답 수
 create table if not exists admission.interview_history (

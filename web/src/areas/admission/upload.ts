@@ -5,6 +5,7 @@
 //   그래서 창을 닫으면 지금 단계까지만 하고 쉬며, 이 학생 화면을 다시 열면(누구든) 그 단계부터 이어진다.
 //   멈추면(실패) [다시 시작]으로 바로 다시 한다(이미 끝난 단계는 다시 하지 않음).
 import { html, nothing, type TemplateResult } from "lit-html";
+import { REC_ACT } from "../../shared/core/rec_words";
 import { api, ApiError, putFile } from "../../shared/core/api";
 import { filePick } from "../../shared/ui/file_pick";
 import { ask, errMsg, every, inBackground, leavingPage, openDialog, savingLeave, toast } from "../../shared/ui/ui";
@@ -27,14 +28,15 @@ export const FO_REDO_ASK = ["다시 진단", "이 생기부 파일은 이미 진
 addEventListener("beforeunload", (e) => { if (uploading && !leavingPage()) { e.preventDefault(); e.returnValue = ""; } });
 
 /** [생기부 올리기] 창(항목 117 — 생기부 목록 줄 끝 · 학생 한 명 생기부 진단 탭이 같은 창을 쓴다). 칸은 uploadCard 그대로(반영 학기 1-2·2-1·2-2·3-1까지 + PDF).
- *  올리면(또는 [닫기]) 창을 닫고 목록을 새로 읽는다. 진단 진행은 이 학생 화면·목록 줄의 '진단 중'으로 보인다(창을 닫아도 진행 확인은 이어짐 — watchJob). */
-export function openUploadDialog(app: App, sid: string, name: string): void {
+ *  올리면(또는 [닫기]) 창을 닫고 목록을 새로 읽는다. 진단 진행은 이 학생 화면·목록 줄의 '진단 중'으로 보인다(창을 닫아도 진행 확인은 이어짐 — watchJob).
+ *  file = 목록에서 먼저 고른 PDF(pickThenOpen — 창이 그 파일을 든 채 열림, 창 안 [다른 파일 고르기]로 바꿀 수 있음) · again = 다시 올리기(창 제목 '생기부 다시 올리기') */
+export function openUploadDialog(app: App, sid: string, name: string, file: File | null = null, again = false): void {
   const sub = Object.create(app) as App;
   // 학생 자료(잠금 판정 ready 포함)가 창을 연 뒤에 오면 창도 다시 그린다 — 앞에는 화면만 다시 그려 창의 AI 단추가 잠기지 않은 채 남았다
   openStudent(sub, sid);
-  Object.assign(D.up, { open: true, stage: "", file: null, err: "", busy: "" });
+  Object.assign(D.up, { open: true, stage: "", file, err: "", busy: "" });
   let shut = false;
-  openDialog(`${name} 생기부 올리기`, (close, redraw) => {
+  openDialog(`${name} ${again ? REC_ACT.reup : REC_ACT.up}`, (close, redraw) => {
     sub.redraw = () => { redraw(); app.redraw(); };
     if (!D.up.open && !shut) { shut = true; queueMicrotask(close); if (L.data) void loadList(app); }
     // 잠김 까닭 한 줄(학생 화면 카드와 같은 판정 — 입시 둘러보기 117): A 관리는 글자로 바꾸기·진단, 그 밖(A 입력·B)은 글자로 바꾸기
@@ -143,8 +145,26 @@ export function startDiag(app: App, f: FileRow, diagnose: boolean): Promise<void
 /** 생기부 목록(작업공간 A) 칸 가르기(항목 117 — 한 칸에는 한 가지 종류): [할 일] 칸의 주된 단추 하나 · [생기부 원본] 칸의 '다시 올리기' 링크 */
 const upBtn = (app: App, r: Row, t: string, cls: string, aria?: string) => {
   const ai = !!L.data?.ai;
-  return html`<button class=${cls} data-act="record-up" ?disabled=${!ai} title=${ai ? "" : "AI 키가 없어 쓸 수 없습니다"} aria-label=${aria ?? t} @click=${(e: Event) => { e.stopPropagation(); openUploadDialog(app, r.student_id, label(r)); }}>${t}</button>`;
+  return html`<button class=${cls} data-act="record-up" ?disabled=${!ai} title=${ai ? "" : "AI 키가 없어 쓸 수 없습니다"} aria-label=${aria ?? t} @click=${(e: Event) => { e.stopPropagation(); pickThenOpen(app, r); }}>${t}</button>`;
 };
+/** 목록 줄의 [생기부 올리기](작업공간 A, 누름 수 줄이기 — docs/화면짜임/생기부_누름수.md · 총괄 msg_5cc91d41c578 2): 누르면 바로 PDF 고르기 창 →
+ *  고르면 그 파일이 든 [생기부 올리기] 창(반영 학기는 학교 구분으로 미리 골라 둠 · 창 안 [다른 파일 고르기]로 바꿀 수 있음) → [올리고 진단하기].
+ *  고르기를 그만두면 아무것도 열지 않는다. 글자로 바꾸기가 잠겼거나(까닭은 창 안에) 작업공간 B 면 전처럼 창부터 연다. */
+function pickThenOpen(app: App, r: Row): void {
+  const name = label(r);
+  if (app.ws === "yonsei" || blockOf(L.data?.ready && [L.data.ready.parse], L.data?.ai)) { openUploadDialog(app, r.student_id, name); return; }
+  // 앞에서 고르기를 그만둔 칸(취소 알림이 오지 않는 브라우저)이 남지 않게 지우고 새로 단다 — 취소하면 D.up 등 아무것도 바뀌지 않음
+  for (const old of document.querySelectorAll("input[data-up-pick]")) old.remove();
+  const inp = document.createElement("input");
+  Object.assign(inp, { type: "file", accept: "application/pdf,.pdf", hidden: true });
+  inp.dataset.upPick = "1";
+  inp.setAttribute("aria-label", "생기부 PDF 고르기");
+  const done = () => inp.remove();
+  inp.addEventListener("change", () => { const fl = inp.files?.[0]; done(); if (fl) openUploadDialog(app, r.student_id, name, fl); }, { once: true });
+  inp.addEventListener("cancel", done, { once: true });
+  document.body.append(inp);
+  inp.click();
+}
 /** 진단 없는 줄의 주된 단추: 파일이 없으면 [생기부 올리기], 있으면 [진단하기](진단은 입시 관리자만 — 아니면 빈칸) */
 export function diagMainBtn(app: App, r: Row): TemplateResult | typeof nothing {
   if (!r.files) return upBtn(app, r, "생기부 올리기", "btn sm");

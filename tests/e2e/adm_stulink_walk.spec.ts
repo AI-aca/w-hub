@@ -19,6 +19,7 @@ const S: Record<string, string> = {};
 const NAME = "가상링걸음", SCH = "가상링걸음과고", Q1 = "가상 지원 동기";
 const FAIL = "열 수 없는 링크입니다. 주소를 다시 확인하거나 선생님께 새 링크를 받아 주세요.";
 const TXT = "가상 학생이 링크로 쓴 지원 동기입니다. 과학 탐구를 좋아해서 실험 동아리를 만들었습니다.";
+const MEMO = "가상 학생 메모: 면접 전에 동아리 활동을 다시 정리하고 싶어요.";
 
 async function token(rq: APIRequestContext, email: string, name = email): Promise<string> {
   const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(name)}`)).text();
@@ -100,12 +101,19 @@ test("링크 복사 → 학생 쓰기·저장·새로 고침 → 선생님 편�
   await sp.getByRole("button", { name: "본인 자소서 쓰기" }).click();
   await expect(sp.getByLabel("자소서 글"), "새로 고친 뒤 학생 글").toHaveValue(TXT);
   await shot(sp, "01_학생_저장_새로고침");
+  // 학생 메모(기능 지도 390): 학생만 쓰고 → 선생님 편집창 오른쪽 '학생 메모'에 읽기만으로 보임
+  await sp.getByLabel("학생 메모 글").fill(MEMO);
+  await sp.getByRole("button", { name: "메모 저장" }).click();
+  await expect(sp.locator("#toasts")).toContainText("메모를 저장했습니다.");
 
   // 3. 선생님: 편집창에 학생 글 → 문장을 골라 첨삭
   await tp.goto(`/#/weiz/essay/${S.sid}/${S.tid}`);
   await idle(tp);
   const ta = tp.getByRole("textbox", { name: "자소서 글" });
   await expect(ta, "선생님 편집창에 학생 글").toHaveValue(TXT);
+  const memo = tp.getByLabel("학생 메모", { exact: true });
+  await expect(memo, "학생이 쓴 메모가 선생님 화면에").toContainText(MEMO);
+  await expect(memo.getByRole("textbox"), "선생님은 읽기만").toHaveCount(0);
   await tp.getByRole("tab", { name: /첨삭/ }).click();
   await ta.evaluate((el: HTMLTextAreaElement) => { const s = el.value.indexOf("실험 동아리"); el.focus(); el.setSelectionRange(s, s + 6); el.dispatchEvent(new Event("mouseup", { bubbles: true })); });
   await tp.getByRole("button", { name: "색·메모 달기" }).click();

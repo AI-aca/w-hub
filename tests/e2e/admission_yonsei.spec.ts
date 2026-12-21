@@ -13,6 +13,7 @@ import { menuPaper, stuPaper } from "./print_engines";
 import { audit } from "./uiux_audit";
 import { API, SIGN, WEB } from "./urls";
 import { addPromptsSql, dropPromptsSql, PROMPTS_B } from "./ai_prompts";
+import { fakePdf } from "./fake_pdf";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -186,6 +187,46 @@ test("입시 목록(입력): 센터 거르기·센터 칸 없음 · 학급 거�
   await widths(page, "왼쪽 면접", "04b_왼쪽_면접");
 });
 
+// 기능 지도 427 · 403: 작업공간 B [문자 복사](머리말 · 추가 안내는 B 설정 글) · 자소서 [체크리스트] 탭(배제 사항 0점 위험 먼저 · 범주마다 표 · 완료/보완/위기)
+test("작업공간 B 문자 복사 · 자소서 체크리스트 탭(입력)", async ({ page }) => {
+  await db`insert into core.settings (key, value) values ('admission_sms_head_yonsei', ${db.json("가상 B 머리말")}), ('admission_sms_notice_yonsei', ${db.json("가상 B 추가 안내")})
+    on conflict (key) do update set value = excluded.value`;
+  const CK = { exclusions: { items: [{ level: "감점 위험", sentence: "가상 감점 문장", reason: "가상 까닭 둘" }, { level: "0점 위험", sentence: "가상 영점 문장", reason: "가상 까닭 하나" }] },
+    checklist: [{ category: "가상 범주 하나", item: "가상 항목 가", status: "완료", feedback: "가상 확인 가" }, { category: "가상 범주 하나", item: "가상 항목 나", status: "보완 필요", feedback: "가상 확인 나" },
+      { category: "가상 범주 둘", item: "가상 항목 다", status: "위기", feedback: "가상 확인 다" }], summary: "가상 총평" };
+  await db`insert into admission.ai_results (track_id, kind, school_name, question_label, body, model) values (${S.tF1}, 'checklist', ${SCH1}, '가상 지원 동기', ${JSON.stringify(CK)}, 'test-model')`;
+  try {
+    await page.addInitScript(() => {
+      const w = window as unknown as { __copied: string[] }; w.__copied = [];
+      Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: (t: string) => { w.__copied.push(t); return Promise.resolve(); } } });
+    });
+    await open(page, "ys-ed@test.kr");
+    await view(page, "합격·링크");
+    await rows(page).filter({ hasText: "가상외가" }).getByRole("button", { name: /가상외가.*문자 복사/ }).click();
+    await expect(page.locator(".toast").last()).toContainText("배포용 문자 내용과 링크가 복사되었습니다.");
+    const sms = (await page.evaluate(() => (window as unknown as { __copied: string[] }).__copied)).at(-1) ?? "";
+    expect(sms.startsWith("[가상 B 머리말]\n\n외고·국제고 합격을 위한 개별 관리 링크를 보내드립니다."), sms.slice(0, 80)).toBe(true);
+    expect(sms).toContain("가상 B 추가 안내\n* 모바일");
+    expect(sms).toMatch(/가상외가 학생의 링크\n\n링크 주소 - .+\?student=[A-Za-z0-9_-]{24}\n/);
+    // 체크리스트 탭
+    await page.goto(`/#/${WS}/essay/${S.F1}/${S.tF1}`);
+    await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
+    await page.getByRole("tab", { name: "체크리스트" }).click();
+    const side = page.locator(".ps-side");
+    const ex = side.locator(".ck-ex");
+    await expect(ex).toContainText("🔴 [배제 사항 감지] 아래 문장을 고치거나 빼야 합니다.");
+    await expect(ex.locator(".chip")).toHaveText(["0점 위험 1", "감점 위험 1"]);
+    await expect(ex.locator("li")).toHaveText(["가상 영점 문장 — 가상 까닭 하나", "가상 감점 문장 — 가상 까닭 둘"]);
+    await expect(side.getByRole("table", { name: "가상 범주 하나 체크리스트" }).locator(".ck-st")).toHaveText(["완료", "보완"]);
+    await expect(side.getByRole("table", { name: "가상 범주 둘 체크리스트" }).locator(".ck-st")).toHaveText(["위기"]);
+    await expect(side).toContainText("총평 가상 총평");
+    await shot(page, "20_B_체크리스트");
+  } finally {
+    await db`delete from core.settings where key in ('admission_sms_head_yonsei', 'admission_sms_notice_yonsei')`;
+    await db`delete from admission.ai_results where track_id = ${S.tF1} and kind = 'checklist' and model = 'test-model'`;
+  }
+});
+
 test("지원학교 바꾸기: [입시 정보] 창에서 학교를 바꾸면 확인 창 · 취소하면 저장 안 됨", async ({ page, request }) => {
   await open(page, "ys-ed@test.kr");
   await view(page, "합격·링크");
@@ -203,7 +244,12 @@ test("지원학교 바꾸기: [입시 정보] 창에서 학교를 바꾸면 확�
 });
 
 test("지원학교 미정 4가지 막음: 자소서 AI 도움받기·체크리스트 · 자소서 기반 예상질문 · 학생 최종 제출 (쓰기·저장은 됨)", async ({ page, browser }) => {
+  // 학생 메모(기능 지도 473): 학생이 쓴 메모가 작업공간 B 편집창 오른쪽에도 읽기만으로 보임(학생 쓰기 흐름은 adm_stulink_walk)
+  await db`insert into admission.profiles (track_id, student_memo, created_by, updated_by) values (${S.tF2}, ${"가상 B 학생 메모"}, 'student', 'student')
+    on conflict (track_id) do update set student_memo = excluded.student_memo`;
   await open(page, "ys-ed@test.kr", `/#/${WS}/essay/${S.F2}/${S.tF2}`);
+  await expect(page.getByLabel("학생 메모", { exact: true })).toContainText("가상 B 학생 메모");
+  await expect(page.getByLabel("학생 메모", { exact: true }).getByRole("textbox")).toHaveCount(0);
   await expect(page.locator(".head .chip", { hasText: "지원학교 미정" })).toBeVisible();
   await expect(page.getByRole("status").filter({ hasText: "최종 제출·AI 도움받기·AI 체크리스트·자소서 기반 예상질문은 지원학교를 정한 뒤" })).toBeVisible();
   for (const b of await page.getByRole("button", { name: /AI 도움받기|체크리스트 확인/ }).all()) await expect(b).toBeDisabled();
@@ -365,7 +411,9 @@ test("작업공간 B 생기부 목록 줄 단추: [생기부 올리기] 창 · [
       values (${S.F2}, 'ALL', ${S.F2 + "/1_ALL_e2e.pdf"}, '[생기부] 가상외나 목록 단추.pdf', 1234, ${"가상 바꾼 글자 ".repeat(15)}, now(), 'ys-ad@test.kr') returning id::int as id`;
     const started: string[] = [];
     const pdf = `${WEB}/__fake_pdf/fo.pdf`;
-    await page.route(`${WEB}/__fake_pdf/**`, (r: Route) => r.fulfill({ status: 200, contentType: "application/pdf", body: "%PDF-1.4 가상" }));
+    // 가상 2쪽 PDF. 틀 안 보이기를 막는 머리·내려받기 머리를 붙여도(브라우저 PDF 보기 <object> 는 대체 글만 보이던 경우) 창 안에 그려져야 한다(#169 일 2)
+    await page.route(`${WEB}/__fake_pdf/**`, (r: Route) => r.fulfill({ status: 200, contentType: "application/pdf", body: fakePdf(2),
+      headers: { "x-frame-options": "DENY", "content-disposition": "attachment", "access-control-allow-origin": "*" } }));
     await page.route(API, async (r: Route) => {
       const q = r.request().postDataJSON() as J;
       if (q.action === "admDiagStart") { started.push(`${q.record_file_id} ${q.diagnose}`); return r.fulfill({ json: { ok: true, job_id: "00000000-0000-4000-8000-000000000081" } }); }
@@ -381,10 +429,16 @@ test("작업공간 B 생기부 목록 줄 단추: [생기부 올리기] 창 · [
     await expect(b.locator('[data-act="record-diag"]')).toBeVisible();
     await expect(b.locator('[data-act="record-up"]')).toHaveCount(0);
     await expect(b.locator('[data-act="record-file"]')).toHaveClass(/\blnk\b/);
-    // 원본 링크 → 큰 창: 원본 주소를 창 안에 · 닫으면 목록 그대로
+    // 원본 링크 → 큰 창: 원본을 창 안에 쪽마다 그림(pdf.js) · 대체 글 없음 · [새 창으로 열기]는 같은 주소 · 닫으면 목록 그대로
     await b.locator('[data-act="record-file"]').click();
     const big = page.getByRole("dialog", { name: "생기부 보기" });
-    await expect(big.locator("object.bv-frame")).toHaveAttribute("data", pdf);
+    const doc = big.getByRole("document", { name: /생기부 원본$/ });
+    await expect(doc).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
+    await expect(doc.getByRole("img")).toHaveCount(2);
+    await expect(doc.getByRole("img", { name: "1쪽 / 2쪽" })).toHaveAttribute("data-drawn", "1");
+    await expect(big).not.toContainText("이 기기");
+    await expect(big.getByRole("link", { name: "새 창으로 열기" })).toHaveAttribute("href", pdf);
+    await widths(page, "생기부 보기 큰 창", "28_생기부보기_큰창");
     await page.keyboard.press("Escape");
     await expect(big).toHaveCount(0);
     await expect(page).toHaveURL(new RegExp(`#/${WS}/record(\\?.*)?$`));
@@ -719,7 +773,7 @@ test("면접 › 공통과제: 저장 중에는 칸·학년도·단추가 막힘
   await page.unroute(API);
 });
 
-test("입학요강(입력): 기출 탭 없음 · 제목 '입학요강' · 사용안내도 작업공간 B 판", async ({ page }) => {
+test("입학요강(입력): 기출 탭 없음 · 제목 '입학요강' · 사용안내도 작업공간 B 판", async ({ page, browser }) => {
   await open(page, "ys-ed@test.kr", `/#/${WS}/apply/materials`);
   await expect(page.getByRole("heading", { name: "입학요강" })).toBeVisible();
   await expect(page.getByText("기출", { exact: false })).toHaveCount(0);
@@ -729,7 +783,15 @@ test("입학요강(입력): 기출 탭 없음 · 제목 '입학요강' · 사용
   await expect(page.locator(".loading")).toHaveCount(0);
   await expect(page.locator(".content")).toContainText("서류 전형");
   await expect(page.locator(".content")).not.toContainText("400점");
+  // 자소서 안내(기능 지도 739) · 관리 안내는 관리만(470)
+  await expect(page.locator(".content")).toContainText("자소서 편집·첨삭·선생님 잠금·최종 제출 반려는 영재학교·과학고와 같습니다. 외고·국제고 학교 문항은 띄어쓰기를 빼고 셉니다");
+  await expect(page.locator(".content")).not.toContainText("5. 설정(관리");
   await widths(page, "사용안내", "18_사용안내");
+  const ap = await browser.newPage(); // 관리 계정은 새 창에서(같은 창은 이미 로그인됨)
+  await open(ap, "ys-ad@test.kr", `/#/${WS}/record/guide`);
+  await expect(ap.locator(".content")).toContainText("5. 설정(관리, 메뉴마다 왼쪽 아래)");
+  await expect(ap.locator(".content")).toContainText("면접 › 왼쪽 '공통과제'(관리)");
+  await ap.close();
 });
 
 test("학생 링크: 메뉴 4개 · 공통과제 답 저장 · 생기부 기반 연습의 답 첨삭 읽기(iv_annot)", async ({ page }) => {
