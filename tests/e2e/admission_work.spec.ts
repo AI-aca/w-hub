@@ -133,8 +133,11 @@ test("입시 목록: 등록 안 한 학생은 없음 · 생기부 분석만은 �
   await page.getByRole("combobox", { name: "반영 학기" }).selectOption("");
   await clean(page, "생기부 진단 목록");
   await shot(page, "03_입시_학생현황_1440");
-  for (const v of ["자소서", "면접", "합격·링크"]) {
+  for (const [v, path] of [["자소서", "essay"], ["면접", "interview"], ["합격·링크", "apply"]]) {
     await viewTab(page, v).click();
+    await expect(page).toHaveURL(new RegExp(`#/weiz/${path}\\b`)); // 앞 목록 표가 남은 채로 재지 않게(주소가 바뀐 뒤 잼)
+    // 작업공간 A 면접 목록은 학교 구분 탭으로 나뉘고 처음은 영재학교(항목 170 kindslice) — 가상내신관리는 과학고 지원이라 [과학고] 탭에 있음
+    if (path === "interview") { await page.locator(".head .tabs a[data-tab=sci]").click(); await expect(page).toHaveURL(/kind=sci/); }
     await expect(t).toContainText("가상내신관리");
     await expect(t, `${v} 보기에는 생기부 분석만 학생이 없음`).not.toContainText("가상생기부만");
   }
