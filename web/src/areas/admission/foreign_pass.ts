@@ -28,7 +28,7 @@ const shown = (r: Row, k: Key) => (locked(r, k) ? "불" : r[k] || "대기");
 function passCell(app: App, r: Row, k: Key): TemplateResult {
   const v = shown(r, k);
   if (!can(app, "admission", "editor")) return html`<span class=${CLS[v] ?? "chip"}>${v}</span>`;
-  return html`<select class="sel pass" style="width:96px;margin-inline:auto" aria-label=${`${label(r)} ${KO[k]} 합불`} ?disabled=${locked(r, k)} @click=${stop}
+  return html`<select class="sel pass" style="width:96px;margin-inline:auto;text-align-last:center" aria-label=${`${label(r)} ${KO[k]} 합불`} ?disabled=${locked(r, k)} @click=${stop}
     @change=${(e: Event) => savePass(app, r, k, (e.target as HTMLSelectElement).value)}>
     ${["대기", "합", "불"].map((o) => html`<option value=${o} ?selected=${v === o}>${o}</option>`)}</select>`;
 }
