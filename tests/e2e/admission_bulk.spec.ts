@@ -158,6 +158,7 @@ test("일괄 업로드(입력): 파일명으로 학생 연결 → 두 명씩 업
 });
 
 test("일괄 진단(관리): 두 명 진단 → 한 명 실패해도 다른 한 명은 완료 · 결과 열기 · 실패한 것 다시 진단 (작업은 가짜 응답)", async ({ page }) => {
+  test.setTimeout(120_000); // 진단을 두 번(처음 · 다시 진단) 끝까지 기다리므로 기본 30초로는 모자람
   const started: number[] = [];
   let polls = 0, fixD = false; // fixD = 가상라 다시 진단 때는 완료(기능 지도 262)
   await open(page, "bk-ad@test.kr", "/#/weiz/record/bulk");
@@ -198,10 +199,13 @@ test("일괄 진단(관리): 두 명 진단 → 한 명 실패해도 다른 한 
   await card.getByRole("checkbox", { name: "모두 고르기" }).check();
   // 모두 고르기를 다시 누르면 모두 풂(원본 [전체 해제] — 기능 지도 272): 0명 · 진단 단추 꺼짐
   await expect(card.getByRole("button", { name: "선택한 2명 진단" })).toBeEnabled();
-  await card.getByRole("checkbox", { name: "모두 고르기" }).uncheck();
+  // 누른 뒤 화면이 다시 그려지는 사이 체크 상태를 바로 읽지 않고(uncheck() 는 그 사이에 '바뀌지 않음'으로 실패할 수 있음) 단추 · 칸이 바뀌기를 기다린다
+  await card.getByRole("checkbox", { name: "모두 고르기" }).click();
   await expect(card.getByRole("button", { name: "선택한 0명 진단" })).toBeDisabled();
   await expect(card.locator("tbody input[type=checkbox]:checked")).toHaveCount(0);
-  await card.getByRole("checkbox", { name: "모두 고르기" }).check();
+  await expect(card.getByRole("checkbox", { name: "모두 고르기" })).not.toBeChecked();
+  await card.getByRole("checkbox", { name: "모두 고르기" }).click();
+  await expect(card.getByRole("button", { name: "선택한 2명 진단" })).toBeEnabled();
   await clean(page, "일괄 진단 준비");
   await shot(page, "03_일괄진단_준비", true);
   await card.getByRole("button", { name: "선택한 2명 진단" }).click();
