@@ -17,6 +17,7 @@ import { courseTextCard } from "./syllabus";
 import { viewTabs } from "./inner";
 import { type Col, table, type TableState } from "../../shared/ui/table";
 import { classLogButton, conflictAsk, saveErr, saveOnce, saveView } from "./log";
+import { kstDay } from "../../shared/core/kst";
 import "./timetable.css";
 
 const wrap = (app: App) => <T,>(fn: () => Promise<T>) => saveOnce(app, "timetable", fn);
@@ -261,7 +262,7 @@ export function detailMain(app: App): TemplateResult {
   const all = classes();
   if (TV.cls && !all.some((c) => c.id === TV.cls)) TV.cls = 0;
   const cls = TV.cls ? all.filter((c) => c.id === TV.cls) : all;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = kstDay();
   const rows = S.term!.sessions.filter((s) => !hidePast || s.on_date >= today);
   // 모의고사 · 해설 칸(총괄 항목 175): 학기에 이은 모의고사 회차 날짜로 셈(tt_more.ts)
   const mk = mockMarks(S.term!.sessions, mockDays(app));
@@ -325,7 +326,7 @@ export function teacherMain(app: App, want?: string): TemplateResult {
   const cond = classCond(app, { summary: sid ? staffName(sid) : "강사 없음", lead: viewTabs(app, "timetable", "byteacher"), body: sel });
   const hd = head({ cond, title: "시간표" });
   if (!sid) return html`${hd}<div class="content"><div class="card"><div class="empty">날짜별 회차에 강사가 정해진 칸이 없습니다.${can(app, "class", "editor") ? " 날짜별 회차의 반 칸에서 강사를 정합니다." : ""}</div></div></div>`;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = kstDay();
   // 내 수업 줄: 회차 × 반(같은 회차에 두 반을 맡으면 두 줄)
   const mineRows = ss.flatMap((s, i) => cls.flatMap((c) => { const x = s.cells.find((y) => y.class_id === c.id && y.staff_id === sid); return x ? [{ s, no: i + 1, c, x }] : []; }));
   // 맡은 시간: 회차마다 한 번(같은 시간에 두 반을 맡아도 그 시간은 한 번)

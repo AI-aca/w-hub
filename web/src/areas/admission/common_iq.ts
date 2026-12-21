@@ -13,11 +13,12 @@ import { admYearSel } from "../../shared/ui/admyear";
 import type { App } from "../../shell/app";
 import { L } from "./state";
 import { admWide, wideNote } from "./wide";
+import { kstYear } from "../../shared/core/kst";
 
 interface Group { school_name: string; questions: string[]; exclude_common: boolean; sig: string }
 interface Resp { school_year: number; groups: Group[]; for_school: { school_name: string; questions: { school_name: string; question: string }[] } | null; max: number; chars: number }
 export const ALL = "전체";
-const defYear = () => String(L.data?.years[0]?.school_year ?? new Date().getFullYear() + 1);
+const defYear = () => String(L.data?.years[0]?.school_year ?? kstYear() + 1);
 
 // ── ① 설정 탭(관리) ──────────────────────────────────────────────────────────
 const C = { ws: "", year: "", school: ALL, data: null as Resp | null, err: "", qs: [] as string[], ex: false, dirty: false, busy: false, msg: "", bad: false };

@@ -7,6 +7,7 @@ import { api } from "../../shared/core/api";
 import { menuRank } from "../../shared/core/menu";
 import { admYearOf, admYearSel } from "../../shared/ui/admyear";
 import { ask, errMsg, nw, openDialog, personName, toast, ymd } from "../../shared/ui/ui";
+import { kstYear } from "../../shared/core/kst";
 
 //   영재학교·과학고 입시 등록은 그 등록 줄의 입시 관리 표시(0025 · 항목 116)로 두 구분으로 보인다 — 입시 관리(생기부 + 자소서·면접·합불·링크) · 생기부 분석만.
 //   이름은 입시 화면(admission/work.ts WORK_KO)과 같은 말. 한 학생이 내신·실전특강·생기부 분석만·입시 관리 가운데 어느 조합이든 가질 수 있다(입시 둘은 해마다 하나).
@@ -226,7 +227,7 @@ export function yearsCard(years: Record<string, Track[]>): TemplateResult {
 /** 연도 고르기 값: '2026' 같은 해 · 'all' 전체 · 'none' 연도 없음 */
 export type YearPick = string;
 /** 올해 = 한국 시간 1월 기준(57번 5절 4) */
-export const thisYear = (): string => new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date());
+export const thisYear = (): string => String(kstYear()); // 한국 연도(shared/core/kst)
 export const yearLabel = (y: YearPick): string => (y === "all" ? "전체 연도" : y === "none" ? "연도 없음" : `${y}년`);
 export const inYear = (r: TrackRow, y: YearPick): boolean => {
   const ks = Object.keys(r.years ?? {});

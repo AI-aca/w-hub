@@ -9,6 +9,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { go, href, replaceHash } from "../../shared/core/route";
 import { downloadXlsx, type Sheet as XSheet } from "../../shared/core/xlsx";
+import { kstStamp } from "../../shared/core/kst";
 import { saveState } from "../../shared/ui/save_state";
 import { errMsg, mdw, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
@@ -89,8 +90,7 @@ export function weekMain(app: App, parts: string[]): TemplateResult {
 async function backup(app: App): Promise<void> {
   try {
     const d = await api<{ term: string; sheets: XSheet[] }>("weeklyBackup", { term_id: S.termId });
-    const t = new Date(), p = (n: number) => String(n).padStart(2, "0");
-    const name = `실전특강_${d.term.replace(/[\\/:*?"<>|]/g, " ").trim() || "학기"}_백업_${t.getFullYear()}${p(t.getMonth() + 1)}${p(t.getDate())}.xlsx`;
+    const name = `실전특강_${d.term.replace(/[\\/:*?"<>|]/g, " ").trim() || "학기"}_백업_${kstStamp()}.xlsx`;
     downloadXlsx(name, d.sheets);
     toast(`${name} 을(를) 내려받습니다.`, "ok");
   } catch (e) { toast(errMsg(e), "bad"); }

@@ -18,6 +18,7 @@ import { essayTabs, otherDirty } from "./essayedit";
 import "./essay.css";
 import { admCrumb } from "./crumb";
 import { stuHead } from "./stuhead";
+import { kstDay } from "../../shared/core/kst";
 
 export function essayViewMain(app: App, sid: string, tid: number): TemplateResult {
   // 앞 학생 요청을 기다리지 않는다(불러오는 열쇠 = 등록 번호, 검수 Es150)
@@ -84,7 +85,7 @@ function evPage(app: App): TemplateResult {
   const sc = curSchool(), target = sc?.name ?? d.target, name = label(d.student), qs = (sc ? sc.conf : d.conf)?.questions ?? [];
   return html`<div class="ev-page">
       <h2 class="ev-title noprint">${name} 학생의 자기소개서</h2>
-      <div class="ev-meta noprint">${sc?.kind === "gifted" ? "영재학교" : "지원학교"} <b>${target || "미정"}</b> · ${d.school_year}학년도 입시 · ${dt(ymd(new Date().toISOString()))} 기준</div>
+      <div class="ev-meta noprint">${sc?.kind === "gifted" ? "영재학교" : "지원학교"} <b>${target || "미정"}</b> · ${d.school_year}학년도 입시 · ${dt(ymd(kstDay()))} 기준</div>
       ${qs.length ? qs.map((q) => {
         const t = saved(`${target}|${q.label}`);
         const parts = q.details.length && t.includes(SPLIT) ? splitParts(t, q.details.length) : null;
