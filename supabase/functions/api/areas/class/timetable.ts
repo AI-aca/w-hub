@@ -82,6 +82,19 @@ export default [
     run: async ({ tx, ws, body }) => termData(tx, (await termOf(tx, ws, body.term_id)).id),
   }),
 
+  /** 학기에 이은 모의고사 회차의 날짜(읽기만 — 시간표의 모의고사 · 해설 칸, 시간표 요약의 정상주 / 모의고사주. 총괄 항목 175).
+   *  날짜 = 모의고사 시행일(assess.assessments.date), 없으면 회차에 적은 날(term_mocks.on_date). 둘 다 없으면 뺀다. 점수는 주지 않는다(모의고사 메뉴 것) */
+  defineAction({
+    name: "termMockDays", who: { area: ["class", "scores_weekly"], need: "viewer" },
+    run: async ({ tx, ws, body }) => {
+      const t = await termOf(tx, ws, body.term_id);
+      const days = await tx`select m.no::int as no, coalesce(a.date, m.on_date)::text as date
+                            from class.term_mocks m join assess.assessments a on a.id = m.assessment_id
+                            where m.term_id = ${t.id} and coalesce(a.date, m.on_date) is not null order by m.no`;
+      return { ok: true, days };
+    },
+  }),
+
   /** 요약(요일 틀) 한 줄 저장: 요일·시간 + 반별 칸 */
   defineAction({
     name: "slotSave", who: { area: "class", need: "editor" },
