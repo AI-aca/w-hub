@@ -30,10 +30,10 @@ Deno.test("주차 묶기: 같은 주차 이름 = 한 주", () => {
   deepStrictEqual([...weekOf.entries()], [[1, 1], [2, 1], [3, 2], [4, 2]]);
 });
 
-Deno.test("7절 계산(손 계산): 주 1회 출결·교재·태도, 과제·적극성 등급 평균, 복습 = 복습 테스트(빼기 회 제외), 모의 몫 세 과목 공통, 빈 항목 0", () => {
+Deno.test("7절 계산(손 계산): 주 1회 출결·교재, 태도 = 지적 횟수, 과제·적극성 등급 평균, 복습 = 복습 테스트(빼기 회 제외), 모의 몫 세 과목 공통, 빈 항목 0", () => {
   const out = evaluate({ ...base,
     records: [
-      R(1, "a", 1, { att: "지각", hw: "A", beh: 1, act_g: "A" }), R(2, "a", 1, { att: "결석", book: true, beh: 1, hw: "C" }), // 1주: 결석 1·미지참 1·지적 1주(두 번이어도 1, D3)
+      R(1, "a", 1, { att: "지각", hw: "A", beh: 1, act_g: "A" }), R(2, "a", 1, { att: "결석", book: true, beh: 1, hw: "C" }), // 1주: 결석 1·미지참 1·지적 2회(횟수 × 3 — 총괄 결정 12-20, 옛 D3 '한 주 1회'를 바꿈)
       R(3, "a", 1, { att: "지각", act_g: "C" }), // 2주: 지각 1
     ],
     reviews: [V("a", 1, 1, 80), V("a", 1, 2, 50, "빼기"), V("b", 1, 1, 40, "빼기")],
@@ -42,8 +42,8 @@ Deno.test("7절 계산(손 계산): 주 1회 출결·교재·태도, 과제·적
   });
   const a = out.rows.find((r) => r.student_id === "a")!;
   const c1 = a.comp[1];
-  deepStrictEqual([c1.attendance, c1.textbook, c1.attitude, c1.homework, c1.activity, c1.test, c1.mock], [93, 95, 97, 60, 60, 80, 75]);
-  near(a.sub[1], 93 * 0.05 + 95 * 0.05 + 97 * 0.1 + 60 * 0.15 + 60 * 0.05 + 80 * 0.25 + 75 * 0.35, "대수 종합 77.35");
+  deepStrictEqual([c1.attendance, c1.textbook, c1.attitude, c1.homework, c1.activity, c1.test, c1.mock], [93, 95, 94, 60, 60, 80, 75]);
+  near(a.sub[1], 93 * 0.05 + 95 * 0.05 + 94 * 0.1 + 60 * 0.15 + 60 * 0.05 + 80 * 0.25 + 75 * 0.35, "대수 종합 77.05");
   near(a.sub[2], 5 + 5 + 10 + 0 + 0 + 0 + 75 * 0.35, "기하 = 기록 없는 과목도 시간표 과목이면 빈 항목 0점(모의 몫은 같게)");
   near(a.math, (a.sub[1] + a.sub[2]) / 2, "수학 = 과목 종합 평균"); near(a.final, a.math!, "과학 없으면 수학 그대로");
   deepStrictEqual(a.trend.map((t) => [t.round, t.comp]), [[1, 150]], "빼기 회는 추이에 없음");
@@ -120,4 +120,33 @@ Deno.test("과정 설정 셈 방식(총괄 결정 12-19): 모의 몫 과목마�
   deepStrictEqual([w.comp[1].test, w.comp[2].test, w.comp[3].test, w.agg.test], [70, 90, 0, 80], "수업마다: 대수 (80 + 60) / 2(빈칸 = 안 봄), 기하 90, 물리 넣은 칸 없음 = 0점 · 평균은 넣은 과목만");
   const h = run({ hw_scale: { A: 90, B: 50, C: 10, D: 0 } });
   deepStrictEqual(h.comp[1].homework, 70, "과제 등급표를 바꾸면 그 값으로: (90 + 50) / 2");
+});
+
+// ── 경계 값(총괄 지시 12-21 '계산 끝에서 끝까지'): 손으로 셈한 기대 값 ──
+Deno.test("경계: 태도·출결·교재는 0 아래로 안 감 · 0점과 미응시는 0으로 셈(빈 칸은 안 셈) · 모의 0점은 본 회", async () => {
+  const { hwLetter } = await import("../../supabase/functions/api/lib/weekly_report.ts");
+  const ss = Array.from({ length: 21 }, (_, i) => ({ id: 100 + i, on_date: new Date(Date.UTC(2026, 8, 5 + 7 * i)).toISOString().slice(0, 10), start_t: "18:30", week_label: `${i + 1}주차` }));
+  const out = evaluate({ ...base, sessions: ss,
+    records: [...ss.map((s) => R(s.id, "a", 1, { att: "결석", book: true })), R(100, "a", 1, { beh: 34, hw: "A" }), R(101, "a", 1, { hw: null }), R(100, "b", 1, { beh: 33 })],
+    reviews: [V("a", 1, 1, 0), V("a", 1, 2, 100), V("b", 1, 1, null, "미응시"), V("b", 1, 2, 80), V("b", 1, 3, null), V("c", 1, 1, 0)],
+    exam: ex({ a: { 1: 0 } }), subjectsOf: () => [1] });
+  const a = out.rows.find((r) => r.student_id === "a")!, b = out.rows.find((r) => r.student_id === "b")!, c = out.rows.find((r) => r.student_id === "c")!;
+  deepStrictEqual([a.comp[1].attendance, a.comp[1].textbook, a.comp[1].attitude, a.comp[1].homework, a.comp[1].test, a.comp[1].mock], [0, 0, 0, 100, 50, 0],
+    "결석 21주 = 100 − 105 → 0 · 미지참 21주 → 0 · 지적 34회 = 100 − 102 → 0 · 과제 빈 칸은 안 셈(A 하나 = 100) · 복습 0·100 → 50");
+  near(a.sub[1], 100 * 0.15 + 50 * 0.25, "가 대수 27.5");
+  deepStrictEqual([b.comp[1].attitude, b.comp[1].test, c.comp[1].test], [1, 40, 0], "지적 33회 = 1 · 미응시 0 + 80 → 40(점수 없는 칸 안 셈) · 0점 하나 → 0");
+  deepStrictEqual(a.trend.map((t) => [t.round, t.comp]), [[1, 0]], "모의 0점 = 본 회(추이에 남음)");
+  deepStrictEqual([80, 79.99, 50, 49.99, 20, 19.99, 0, null].map(hwLetter), ["A", "B", "B", "C", "C", "D", "D", "-"], "리포트 과제 등급 글자 경계(80 · 50 · 20)");
+});
+
+Deno.test("반 하위 5(focusTop, 손 계산): 낮은 차례 · 같은 점수는 학생 목록 차례(서버는 반 · 이름 · 동명 번호 차례로 줌) · 딱 5명에서 자름 · 5번째 동점자는 목록 뒤쪽이 빠짐", async () => {
+  const { focusTop } = await import("../../supabase/functions/api/areas/weekly/focus.ts");
+  // 모의 몫만 다르게: 과목 종합 = 출결·교재·태도 20 + 모의(환산 ÷ 2) × 0.35, 수학 한 과목이면 최종 = 종합
+  const st = ["a", "b", "c", "d", "e", "f", "g", "h"].map((k, i) => ({ student_id: k, name: `가상${i}`, name_no: 1 }));
+  const comp: Record<string, number> = { a: 100, b: 80, c: 80, d: 120, e: 60, f: 80, g: 140, h: 100 };
+  const out = evaluate({ ...base, students: st, records: [], reviews: [], exam: ex(Object.fromEntries(Object.entries(comp).map(([k, v]) => [k, { 1: v }]))), subjectsOf: () => [1] });
+  near(out.rows.find((r) => r.student_id === "e")!.final, 20 + 30 * 0.35, "e = 20 + 30 × 0.35 = 30.5");
+  deepStrictEqual(out.list.map((r) => [r.student_id, r.rank]), [["g", 1], ["d", 2], ["a", 3], ["h", 3], ["b", 5], ["c", 5], ["f", 5], ["e", 8]], "높은 차례, 같은 점수는 같은 석차(목록 차례 그대로)");
+  deepStrictEqual(focusTop(out.list).map((r) => r.student_id), ["e", "b", "c", "f", "a"], "낮은 5명: e(60) · b·c·f(80, 목록 차례) · a(100) — 같은 100 인 h 는 목록 뒤라 빠짐");
+  deepStrictEqual(focusTop(out.list.slice(0, 4)).map((r) => r.student_id), ["a", "h", "d", "g"], "5명보다 적으면 모두");
 });

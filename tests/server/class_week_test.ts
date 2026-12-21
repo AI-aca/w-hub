@@ -1,5 +1,5 @@
 // 실전특강 주간 기록 읽기 서버 시험 (로컬 Postgres, db_reset 후). 짜임 문서 1절 · 8-2 · 부록 A1(weekSheet) · A2(weekItemGrid) · A3(weekStatus).
-// 학기 주차(수학 진도 주차) ↔ 수업 줄 이어 붙이기 · 명단 = 그 수업 날 그 반(반 이력) · 옮겨 온 주 · 휴회 · 적극성 등급 · 태도 0/1 · 학기 점수 = 평가 계산 · 내 칸.
+// 학기 주차(수학 진도 주차) ↔ 수업 줄 이어 붙이기 · 명단 = 그 수업 날 그 반(반 이력) · 옮겨 온 주 · 휴회 · 적극성 등급 · 태도 횟수 · 학기 점수 = 평가 계산 · 내 칸.
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual } from "node:assert";
 import { watch } from "./race.ts";
@@ -84,7 +84,7 @@ Deno.test({ name: "이번 주(weekSheet): 명단 = 그 수업 날 그 반 · 옮
   eq(names(a1), ["가상가", "가상나", "가상다"], "09-05 에 라는 아직 B반");
   eq([a1.week.label, a1.week.from, a1.week.to, a1.cell.session_id, a1.cell.staff_id], ["1주차", "2026-09-05", "2026-09-05", I.s1, I.staff]);
   eq(rowOf(a1, I.가), { student: { id: I.가, name: "가상가", name_no: rowOf(a1, I.가).student.name_no, center_id: null, school_name: "" }, from_week: null, paused: false,
-    att: null, book: null, beh: null, nt: null, hw: null, act_g: null, ver: 0 });
+    att: null, book: null, beh: null, nt: null, hw: null, act_g: null, act: null, test: null, ver: 0 });
   eq(a1.fill, { done: 0, total: 3 });
   eq(names(await sheet("viewer", I.B, I.w1)), ["가상라"]);
   const a2 = await sheet("viewer", I.A, I.w2);
@@ -102,11 +102,11 @@ Deno.test({ name: "이번 주(weekSheet): 명단 = 그 수업 날 그 반 · 옮
   eq((await W("viewer", "weekSheet", { term_id: I.term, class_id: I.A, subject_id: 999999, week_id: I.w1 })).status, 400, "이 과정 과목 아님");
 }});
 
-Deno.test({ name: "저장: 적극성 A~C · 태도 0/1 · 칸 하나도 붙여넣기도 그 수업 날 그 반 명단(붙여넣기는 휴회 뺌)", ...opts, fn: async () => {
+Deno.test({ name: "저장: 적극성 A~C · 태도 횟수 · 칸 하나도 붙여넣기도 그 수업 날 그 반 명단(붙여넣기는 휴회 뺌)", ...opts, fn: async () => {
   eq(ok200(await rec("tch", I.s1, I.A, I.가, "act_g", "A")).value, "A");
   eq((await rec("tch", I.s1, I.A, I.가, "act_g", "D")).status, 400, "적극성은 A~C");
   eq(ok200(await rec("tch", I.s1, I.A, I.나, "beh", 1)).value, 1);
-  for (const v of [2, 0.5, -1]) eq((await rec("tch", I.s1, I.A, I.나, "beh", v)).status, 400, `태도 ${v}`);
+  for (const v of [51, 0.5, -1]) eq((await rec("tch", I.s1, I.A, I.나, "beh", v)).status, 400, `태도 ${v}(횟수 0~50 — 총괄 결정 12-20)`);
   eq(ok200(await rec("tch", I.s1, I.A, I.나, "beh", 0)).value, 0, "0 은 받음");
   ok200(await rec("tch", I.s1, I.A, I.나, "beh", 1));
   const no = await rec("owner", I.s1, I.A, I.라, "att", "지각");
@@ -180,6 +180,34 @@ Deno.test({ name: "옮긴 날짜 바로잡기: 바로잡음 → 지난 날짜로
   ok200(await W("owner", "classMove", { course_id: I.course, student_id: I.라, to_class: I.A, on_date: "2026-09-01", kind: "승급", note: "", from_ver: await ver(I.라) }));
   eq(ok200(await rec("owner", I.s1, I.A, I.라, "hw", "A")).value, "A", "09-01 로 다시 옮기면 09-05 A반 칸 저장 됨");
   eq((await rec("owner", I.s1, I.B, I.라, "hw", "A")).json.class_name, "A반", "그날 B반 칸은 이제 막힘(그날 반 = A반)");
+}});
+
+Deno.test({ name: "셈 방식에 맞춘 칸(총괄 결정 12-20): 발표 횟수 · 수업마다 테스트 · 과제 환산 — 기본은 수업 참여 등급 · 복습", ...opts, fn: async () => {
+  const s0 = await sheet("viewer", I.A, I.w2);
+  eq(s0.modes, { act: "grade", test: "review", hw_scale: { A: 100, B: 60, C: 20, D: 0 } }, "기본 셈 방식");
+  eq(ok200(await W("viewer", "weekStatus", { term_id: I.term })).modes.test, "review");
+  const cur = ok200(await W("owner", "rulesGet", { course_id: I.course })).rules;
+  const body = { course_id: I.course, weights: cur.weights, hw_scale: { A: 100, B: 70, C: 30, D: 0 }, note_penalty: cur.note_penalty, alert: cur.alert, mock_default: cur.mock_default, cat_weights: cur.cat_weights };
+  ok200(await W("owner", "rulesSave", { ...body, act_mode: "count", test_mode: "week" }));
+  eq(ok200(await rec("owner", I.s2, I.A, I.가, "act", 3)).value, 3);
+  eq(ok200(await rec("owner", I.s2, I.A, I.가, "test", 85)).value, 85);
+  eq(ok200(await rec("owner", I.s2, I.A, I.가, "beh", 2)).value, 2, "태도 지적은 횟수(총괄 결정 12-20)");
+  const s1 = await sheet("viewer", I.A, I.w2);
+  eq(s1.modes, { act: "count", test: "week", hw_scale: { A: 100, B: 70, C: 30, D: 0 } });
+  eq([rowOf(s1, I.가).act, rowOf(s1, I.가).test, rowOf(s1, I.가).beh], [3, 85, 2]);
+  const ga = await grid("act"), gt = await grid("test");
+  eq([rowOf(ga, I.가).values[1], rowOf(ga, I.가).score], [3, 15], "발표 3회 × 5");
+  eq([rowOf(gt, I.가).values[1], rowOf(gt, I.가).score], [85, 85], "넣은 테스트 칸 평균(빈칸 뺌)");
+  eq(ga.modes.act, "count");
+  // 과목 경보(총괄 결정 12-19): test_mode week 면 수업마다 테스트 칸이 차례대로 떨어질 때 '테스트 n회 연속 하락'
+  for (const [ses, v] of [[I.s1, 90], [I.s2, 80], [I.s3, 60]] as [number, number][]) ok200(await rec("owner", ses, I.A, I.가, "test", v));
+  const al = ok200(await W("owner", "alertsTerm", { term_id: I.term })).alerts as J[];
+  const ta = al.filter((x) => x.student_id === I.가 && x.rs.some((r: J) => r.t === "test"));
+  eq(ta.map((x) => x.rs.find((r: J) => r.t === "test").x), ["테스트 2회 연속 하락 (90 → 80 → 60)"]);
+  // 되돌림: 셈 방식을 바꿔도 넣은 값은 그대로(보이지만 않음)
+  ok200(await W("owner", "rulesSave", { ...body, hw_scale: cur.hw_scale, act_mode: "grade", test_mode: "review" }));
+  const s2 = await sheet("viewer", I.A, I.w2);
+  eq([s2.modes.act, s2.modes.test, rowOf(s2, I.가).act, rowOf(s2, I.가).test], ["grade", "review", 3, 80]);
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); jwks.shutdown(); } });

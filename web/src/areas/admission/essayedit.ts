@@ -143,7 +143,7 @@ function movedAnnots(it: Item, shown: readonly { a: { created_at: string; quote:
   return shown.some((x) => { const at = Date.parse(x.a.created_at) || 0; return last > at && mayMove(now, then(at), x.a.quote); }) ? last : 0;
 }
 
-const counter = (n: number, lim: number, total = false) => html`<span class=${lim && n > lim ? "ps-cnt over" : "ps-cnt"}>${total ? "전체 " : ""}${n.toLocaleString()}자${lim ? ` / ${lim.toLocaleString()}자` : ""}</span>`;
+const counter = (n: number, lim: number, total = false) => html`<span class=${lim && n > lim ? "ps-cnt over" : "ps-cnt"}>${total ? "전체 " : ""}${n.toLocaleString()}자${lim ? ` / ${lim.toLocaleString()}자` : ""}${lim && n > lim ? " — 제한을 넘었습니다(저장은 됩니다)" : ""}</span>`;
 const joinParts = (a: string[]) => a.join(SPLIT);
 /** 첨삭할 문장 고르기: 칸 안 위치 → 저장 글(칸마다 앞뒤 공백 뺀 글) 안 위치 + 몇 번째 같은 문장인지(공용 annot_layout.ts pickQuote = 원본 annot.js onSelectEnd) */
 function pick(app: App, e: Event, it: Item, parts: string[] | null, i: number): void {

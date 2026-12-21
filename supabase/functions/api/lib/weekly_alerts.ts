@@ -19,6 +19,8 @@ export interface AInput {
   cfg: AlertCfg; subjects: { id: number; name: string; category: string }[]; sessions: Session[]; cells: ACell[];
   students: { student_id: string; name: string; class_id: number | null }[]; records: ARec[];
   reviews: AReview[]; exam: AExam; follows: AFollow[]; today: string;
+  /** 테스트 경보 이름(셈 방식 test_mode week = 수업마다 테스트 칸 — '테스트', 기본 '복습 테스트') */
+  testWord?: string;
 }
 export interface Reason { t: "mock" | "test" | "hw" | "nt" | "att"; x: string }
 export interface Alert {
@@ -113,7 +115,7 @@ export function computeAlerts(inp: AInput): Alert[] {
       tests.push(x.score!);
       const t = tests.slice(-(R + 1));
       if (t.length === R + 1 && t.every((v, i) => i === 0 || v < t[i - 1]) && t[0] - t[R] >= cfg.drop && !(tests.length > R + 1 && tests[tests.length - R - 2] > t[0]))
-        push(sid, subId, `t${x.no}`, x.date, [{ t: "test", x: `복습 테스트 ${R}회 연속 하락 (${t.join(" → ")})` }], x.session_id != null ? weekOf.get(x.session_id) : undefined);
+        push(sid, subId, `t${x.no}`, x.date, [{ t: "test", x: `${inp.testWord ?? "복습 테스트"} ${R}회 연속 하락 (${t.join(" → ")})` }], x.session_id != null ? weekOf.get(x.session_id) : undefined);
     }
   }
   // 시험(모의): 학생마다 회 차례로 반 평균 대비 위치. 학생이 들은 과목(주간 기록 줄이 있는 과목)마다 같은 경보

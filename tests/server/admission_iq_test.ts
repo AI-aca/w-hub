@@ -194,7 +194,7 @@ Deno.test({ name: "다시 만들기 권한: 학생 답이 있으면 원장만(�
     const h0 = (await sql`select count(*)::int as n from admission.interview_history where track_id = ${K.A} and kind = 'ps'`)[0].n;
     eq((await waitJob(ok200(await W(T.owner, "admIqAi", { track_id: K.A, kind: "ps", req: "h4", redo: true })).job_id)).status, "done", "원장은 답이 있어도 다시 만들 수 있음");
     eq(AI.calls.length, n0 + 1);
-    // 덮기 전 묶음이 지난 묶음 표에 한 줄(0042 — 질문 · 처음 만든 때 · 그때 답 수 · 다시 만든 사람, 총괄 msg_d224a6557dcf)
+    // 덮기 전 묶음이 지난 묶음 표에 한 줄(0043 — 질문 · 처음 만든 때 · 그때 답 수 · 다시 만든 사람, 총괄 msg_d224a6557dcf)
     const hs = await sql`select questions_json as q, created_at, answered, why, replaced_by from admission.interview_history where track_id = ${K.A} and kind = 'ps' order by id`;
     eq(hs.length, h0 + 1, "다시 만들 때마다 한 줄");
     const h = hs[hs.length - 1];
@@ -390,7 +390,7 @@ Deno.test({ name: "초기화: 관리만 · 학생 답이 있으면 원장만(관
   eq((await sql`select count(*)::int as n from admission.interviews where track_id = ${K.A} and kind = 'ps'`)[0].n, 1, "막히면 그대로");
   eq((await sql`select count(*)::int as n from admission.interview_history where track_id = ${K.A} and kind = 'ps'`)[0].n, h0, "막히면 지난 묶음 줄도 없음");
   eq(ok200(await W(T.owner, "admIqReset", { track_id: K.A, kind: "ps" })).deleted, { questions: 2, answers: 1 });
-  // 지우기 전 질문 묶음은 지난 묶음 표에 남음(0042 — 답 지우기는 그대로, 총괄 msg_d224a6557dcf)
+  // 지우기 전 질문 묶음은 지난 묶음 표에 남음(0043 — 답 지우기는 그대로, 총괄 msg_d224a6557dcf)
   const [h] = await sql`select questions_json as q, created_at, answered, why, replaced_by from admission.interview_history where track_id = ${K.A} and kind = 'ps' order by id desc limit 1`;
   eq([h.q, +h.created_at, h.answered, h.why, h.replaced_by], [before.q, +before.created_at, 1, "reset", "owner@test.kr"], "초기화 전 묶음이 그대로 남음");
   eq((await sql`select count(*)::int as n from admission.interview_annotations where track_id = ${K.A}`)[0].n, an0, "첨삭은 초기화로 지우지 않음(원본과 같음)");

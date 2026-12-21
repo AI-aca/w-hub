@@ -1,4 +1,4 @@
--- W-HUB 0042: 입시 예상질문 지난 묶음(항목 170 · 총괄 결정 msg_d224a6557dcf) — 다시 만들기 · 초기화로 바뀌기 전 질문 묶음을 한 벌씩 남긴다.
+-- W-HUB 0043: 입시 예상질문 지난 묶음(항목 170 · 총괄 결정 msg_d224a6557dcf) — 다시 만들기 · 초기화로 바뀌기 전 질문 묶음을 한 벌씩 남긴다.
 -- 까닭: 다시 만들면 admission.interviews 의 questions_json 이 덮여 옛 질문이 사라지고, 학생 답(admission.interview_answers)은 남지만
 --       어느 질문의 답이었는지 볼 수 없게 된다. 옛 질문을 남겨 두면 답의 질문 제목과 이어 볼 수 있다.
 -- 쓰는 곳: supabase/functions/api/lib/admission_interview.ts (AI 결과로 덮어쓰기 직전 · resetIq 가 지우기 직전, 같은 트랜잭션).

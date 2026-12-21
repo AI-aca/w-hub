@@ -27,7 +27,7 @@ export interface EvRound { round: number; date: string; has: boolean }
 export interface EvSubject { id: number; name: string; category: string; sort: number }
 export type Cut = Record<string, Record<string, number | null>>;
 export interface EvResp {
-  rows: EvRow[]; st: EvStats; weeks: EvWeek[]; rounds: EvRound[]; missingMax: number; subjects: EvSubject[]; cat_weights: Record<string, number>; weights: Record<string, number>;
+  rows: EvRow[]; st: EvStats; weeks: EvWeek[]; rounds: EvRound[]; subjects: EvSubject[]; cat_weights: Record<string, number>; weights: Record<string, number>;
   cut: Cut; groups: string[]; schools: [string, number][];
 }
 

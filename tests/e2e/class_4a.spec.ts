@@ -1,10 +1,11 @@
-// 4회차 PR 4-A 화면 시험(실전특강 수업 묶음 + 설정): 칸 저장 새 길(slotCellSave·sessionCellSave·currSave·rosterSave·setupCell·mockMaxSave·cutSave + from),
+// 4회차 PR 4-A 화면 시험(실전특강 수업 묶음 + 설정): 칸 저장 새 길(slotCellSave·sessionCellSave·currSave·rosterSave·setupCell·mockMaxSave + from · 학기 모의고사 잇기),
 // 공용 충돌 창([내 값으로 바꾸기][그대로 두기]) · [바뀐 내역] 옆 창 · 되돌리기 · 담당 강사 403 not_mine 안내 · 학생 상세 링크 · 평가 기준 묶음 충돌(409) · 커트라인 입력 자리(평가·경보 기준).
 // 자료는 서버 기능으로 넣는다(가상 자료, 실제 학생 아님). 파일마다 DB 를 비우고(resetDb) 스스로 만든다.
 // SHOTS_4A=<폴더> 이면 마지막 시험이 바뀐 화면을 1440·1280·390 너비로 찍는다(사람이 눈으로 확인하는 사진).
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
+import { seedTermMock } from "./term_mock_seed";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -58,7 +59,8 @@ test("준비: 가상 과정·반·강사·학생·시간표를 서버 기능으�
   await call(request, "sessionSave", { term_id: S.term, on_date: "2026-03-07", start_t: "10:00", end_t: "12:00", week_label: "1주", mock: true, cells });
   const t = await call(request, "sessionSave", { term_id: S.term, on_date: "2026-03-14", start_t: "10:00", end_t: "12:00", week_label: "2주", mock: true, cells });
   [S.s1, S.s2] = t.sessions.map((x: J) => x.id);
-  for (const d of ["2026-03-07", "2026-03-14"]) await call(request, "evalRoundSave", { term_id: S.term, on_date: d, parts: [{ label: "수학", category: "수학", max_score: 100 }] }); // 커트라인 칸 = 시험 회차
+  // 학기에 아직 잇지 않은 가상 모의고사 하나(설정 › 학기 모의고사에서 화면으로 잇는다 — 실전특강 시험 = 모의고사, 총괄 결정 12-19)
+  S.mockA = (await seedTermMock((a, b) => call(request, a, b), { term_id: S.term, school_year: 2092, round: 1, date: "2026-03-07", mathMax: 100, sciMax: 120, rows: [], link: false })).aid;
   S.wk = (await call(request, "weekSave", { term_id: S.term, category: "수학" })).weeks[0].id;
   for (const [n, k] of [["가상학생가", S.A], ["가상학생나", S.B]]) {
     const s = await call(request, "studentSave", { name: n });
@@ -117,7 +119,7 @@ test("진도: 칸 길(field·from) · 충돌 창 그대로 두기 · Enter 로 �
   await expect(savest(page)).toHaveText("저장됨");
   expect(got.find((b) => b.action === "currSave")).toMatchObject({ field: "content", value: "진도 하나", from: "" });
   await expect(page.locator(".chip.ok")).toHaveCount(0); // 본문 자체 저장 칩은 없앰(머리 공용 저장 표시 하나)
-  await expect(page.getByRole("group", { name: "조건" }).getByRole("button", { name: "학급별 보기" })).toBeVisible(); // 보기 고르기는 조건 줄
+  await expect(page.getByRole("group", { name: "조건" }).getByRole("combobox", { name: "보기", exact: true })).toBeVisible(); // 보기 고르기는 조건 줄
   // 다른 분이 같은 칸을 먼저 바꿈 → 내 저장은 쓰이지 않고 충돌 창 → 그대로 두기
   await call(request, "currSave", { week_id: S.wk, subject_id: S.alg, class_id: S.A, field: "content", value: "다른 분 진도", from: "진도 하나" });
   await cell.fill("내 진도");
@@ -192,15 +194,15 @@ test("반편성: 한국어 칸 이름 · 학생 상세 링크 · 칸 길 저장 
   await expect(page.locator("dialog.drawer tbody")).toContainText("가상학생가");
 });
 
-test("설정: 고친 칸만 setupCell · 평가 기준은 묶음 충돌(409) 때 묻기 · 커트라인·만점은 칸 저장", async ({ page, request }) => {
+test("설정: 고친 칸만 setupCell · 평가 기준은 묶음 충돌(409) 때 묻기 · 학기 모의고사 잇기 · 만점 칸 없음", async ({ page, request }) => {
   const got = spy(page);
   await owner(page, "setup");
   const card = page.locator(".card", { has: page.getByRole("heading", { name: "반", exact: true }) });
-  await card.locator(".item", { hasText: "A반" }).click();
+  await card.getByRole("button", { name: "A반 고치기" }).click();
   await dlg(page).getByLabel(/약어/).fill("A");
   await dlg(page).getByRole("button", { name: "저장" }).click();
   await expect(dlg(page)).toHaveCount(0);
-  await expect(card.locator(".item", { hasText: "A반" })).toContainText("A");
+  await expect(card.locator("tbody tr", { hasText: "A반" }).locator("td").nth(1)).toHaveText("A"); // 짧은 이름 칸
   const sc = got.filter((b) => b.action === "setupCell");
   expect(sc).toHaveLength(1);
   expect(sc[0]).toMatchObject({ kind: "class", field: "short", value: "A" });
@@ -210,23 +212,20 @@ test("설정: 고친 칸만 setupCell · 평가 기준은 묶음 충돌(409) 때
 
   await page.getByRole("tab", { name: "평가·경보 기준" }).click();
   await expect(page.locator(".content")).not.toContainText("다음 단계");
-  const cut = page.locator("table.cutt input").first();
-  const cutRes = page.waitForResponse((r) => (r.request().postDataJSON() as J | null)?.action === "cutSave");
-  await cut.fill("150");
-  await cut.blur();
-  await cutRes; // 저장 표시는 앞 칸의 '저장됨'이 남아 있을 수 있어 응답을 기다린다
-  await expect(savest(page)).toHaveText("저장됨");
-  expect(got.find((b) => b.action === "cutSave")).toMatchObject({ round: 1, grp: 0, value: "150", from: null });
-  const mx = page.getByLabel("2026-03-07 대수 만점");
-  const mxRes = page.waitForResponse((r) => (r.request().postDataJSON() as J | null)?.action === "mockMaxSave");
-  await mx.fill("40");
-  await mx.blur();
-  await mxRes;
-  await expect(savest(page)).toHaveText("저장됨");
-  expect(got.find((b) => b.action === "mockMaxSave")).toMatchObject({ max_score: "40", from: null });
+  // 학기 모의고사: 고르고 [학기에 잇기] → 표에 1회. 커트라인 입력 칸은 없음(모의고사 설정에서 넣음 — 짜임 글 4-2)
+  await expect(page.locator("table.cutt")).toHaveCount(0);
+  const tmTable = page.getByRole("table", { name: "학기 모의고사 표" });
+  await page.getByLabel("이을 모의고사").selectOption(String(S.mockA));
+  const tmRes = page.waitForResponse((r) => (r.request().postDataJSON() as J | null)?.action === "termMockSave");
+  await page.getByRole("button", { name: "학기에 잇기" }).click();
+  await tmRes;
+  expect(got.find((b) => b.action === "termMockSave")).toMatchObject({ assessment_id: S.mockA });
+  await expect(tmTable.locator("tbody tr")).toHaveCount(1);
+  await expect(tmTable).toContainText("1회");
+  // 회차별 만점 · 과목별 기본 만점 칸은 화면에 없다(총괄 결정 12-21 — 어느 셈에도 쓰이지 않음)
+  await expect(page.locator("main input[aria-label$=' 만점']")).toHaveCount(0);
   await page.reload();
-  await expect(page.locator("table.cutt input").first()).toHaveValue("150");
-  await expect(page.getByLabel("2026-03-07 대수 만점")).toHaveValue("40");
+  await expect(tmTable.locator("tbody tr")).toHaveCount(1);
   // 평가 기준 묶음: 연 뒤에 다른 분이 바꿈 → 409 → 묻고 바뀐 기준 불러오기
   const now = (await call(request, "rulesGet", { course_id: S.course })).rules;
   // 항목 가중치 합은 100 이어야 저장됨(rulesSave) — 테스트를 바꾼 만큼 모의(API)·과제(화면)에서 빼고 더해 합 100 을 지킨다
@@ -240,19 +239,31 @@ test("설정: 고친 칸만 setupCell · 평가 기준은 묶음 충돌(409) 때
   await ask.getByRole("button", { name: "바뀐 기준 불러오기" }).click();
   await expect(w).toHaveValue("33");
   await page.getByRole("button", { name: "바뀐 내역" }).click();
-  await expect(page.locator("dialog.drawer tbody")).toContainText("커트라인");
+  await expect(page.locator("dialog.drawer tbody")).toContainText("평가·경보 기준");
 });
 
 test("설정: 768·390·360px 에서 반 목록 이름이 두 줄로 꺾이지 않고 화면도 옆으로 밀리지 않음", async ({ page }) => {
   await owner(page, "setup");
   const card = page.locator(".card", { has: page.getByRole("heading", { name: "반", exact: true }) });
-  await expect(card.locator(".item", { hasText: "A반" })).toBeVisible();
+  await expect(card.locator("tbody tr", { hasText: "A반" })).toBeVisible();
+  // 과정·학기·과목·반 네 표: 줄 높이가 하나 · 줄 끝 [고치기]만 눌리고 줄(칸)에는 손가락 커서가 없음(총괄 12-21)
+  const four = await page.locator("main .content").evaluate((m) => {
+    const ts = ["과정", "학기", "과목", "반"].map((n) => m.querySelector<HTMLElement>(`table[aria-label="${n} 목록"]`));
+    const rows = ts.flatMap((t) => (t ? [...t.querySelectorAll<HTMLElement>("tbody tr")] : []));
+    return { tables: ts.filter(Boolean).length, heights: [...new Set(rows.map((r) => Math.round(r.getBoundingClientRect().height)))],
+      pointer: rows.flatMap((r) => [...r.querySelectorAll<HTMLElement>("td, td > :not(button)")]).filter((e) => getComputedStyle(e).cursor === "pointer").length,
+      edits: rows.filter((r) => [...r.querySelectorAll("button")].some((b) => b.textContent?.trim() === "고치기")).length, n: rows.length };
+  });
+  expect(four.tables).toBe(4);
+  expect(four.heights, "네 표 줄 높이 하나").toHaveLength(1);
+  expect(four.pointer, "칸에 손가락 커서 없음").toBe(0);
+  expect(four.edits, "줄마다 [고치기]").toBe(four.n);
   for (const w of [768, 390, 360]) {
     await page.setViewportSize({ width: w, height: 800 });
-    await expect(card.locator(".item").first()).toBeVisible();
+    await expect(card.locator("tbody tr").first()).toBeVisible();
     const r = await card.evaluate((c) => ({
       // 이름 칸 높이가 한 줄(글자 높이의 1.5배 아래)이고 말줄임으로 잘리지도 않음
-      lines: [...c.querySelectorAll<HTMLElement>(".item > .kn")].map((s) => [s.textContent, s.offsetHeight <= parseFloat(getComputedStyle(s).fontSize) * 1.5 * 1.5 && s.scrollWidth <= s.clientWidth + 1] as const),
+      lines: [...c.querySelectorAll<HTMLElement>("td > .kn")].map((s) => [s.textContent, s.offsetHeight <= parseFloat(getComputedStyle(s).fontSize) * 1.5 * 1.5 && s.scrollWidth <= s.clientWidth + 1] as const),
       sw: document.documentElement.scrollWidth, iw: window.innerWidth,
     }));
     if (process.env.SHOTS_DIR) await card.screenshot({ path: `${process.env.SHOTS_DIR}/4a_setup_반목록_${w}.png` });

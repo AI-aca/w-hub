@@ -63,7 +63,7 @@ function writePane(d: Resp, it: Item, w: boolean): TemplateResult {
       ${changed(it.key) && blank(t) && !blank(saved(it.key)) ? html`<span class="chip warn">빈 칸으로 수정됨 (저장 불가)</span>` : changed(it.key) ? html`<span class="chip info">고침(저장 전)</span>` : nothing}</div>
   </div></div>`;
 }
-const counter = (n: number, lim: number, total = false) => html`<span class=${lim && n > lim ? "ps-cnt over" : "ps-cnt"}>${total ? "전체 " : ""}${n.toLocaleString()}자${lim ? ` / ${lim.toLocaleString()}자` : ""}</span>`;
+const counter = (n: number, lim: number, total = false) => html`<span class=${lim && n > lim ? "ps-cnt over" : "ps-cnt"}>${total ? "전체 " : ""}${n.toLocaleString()}자${lim ? ` / ${lim.toLocaleString()}자` : ""}${lim && n > lim ? " — 제한을 넘었습니다(저장은 됩니다)" : ""}</span>`;
 
 /** 과거 버전(원본 '타임머신'): 최신부터, 같은 글은 한 번. 고르면 확인 뒤 칸을 그 글로(저장해야 최신본). 읽기만일 때는 글을 보여 준다 */
 function history(d: Resp, it: Item, w: boolean): TemplateResult {

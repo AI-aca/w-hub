@@ -62,3 +62,55 @@ Deno.test("집중관리 기간: 모의 3회마다, 3회 미만이면 '지금까�
   eq(windowsOf(six.slice(0, 2), null).map((x) => [x.k, x.label]), [[0, "지금까지"]]);
   eq(cause({ attendance: 100, textbook: 100, attitude: 94, activity: 0, homework: 60, test: 55, mock: 70, nt: 2, ded: 4, total: 0, actN: 0, off: [] }), "복습 테스트 55.0 · 노트 미흡 2회 · 태도 지적 2회");
 });
+
+// ── 경계 값(총괄 지시 12-21 '계산 끝에서 끝까지'): 손으로 정한 기대 값. 기준 drop 15 · gap 20 · rep 2(기본) ──
+const ids = (out: ReturnType<typeof computeAlerts>) => out.map((a) => `${a.name}:${a.id.split("_").pop()}:${a.class_id}:${a.rs.map((r) => r.x).join("/")}`).sort();
+
+Deno.test("경계: 복습 테스트 하락 합이 정확히 15 면 경보 · 14 면 없음 · 0점도 점수로 셈", () => {
+  const out = computeAlerts({ ...base, students: [...base.students, { student_id: "c", name: "다", class_id: 1 }], records: [],
+    reviews: [T("a", 1, 50, 1), T("a", 2, 40, 2), T("a", 3, 35, 3), T("b", 1, 50, 1), T("b", 2, 40, 2), T("b", 3, 36, 3), T("c", 1, 30, 1), T("c", 2, 15, 2), T("c", 3, 0, 3)] });
+  eq(ids(out), ["가:t3:1:복습 테스트 2회 연속 하락 (50 → 40 → 35)", "다:t3:1:복습 테스트 2회 연속 하락 (30 → 15 → 0)"], "나(50→40→36, 14점)는 없음");
+});
+
+Deno.test("경계: 노트 칸이 빈 주(기록은 있음)는 노트 연속을 끊음 · 기록이 아예 없는 주(휴강·휴회)는 건너뛰고 이어 셈", () => {
+  const out = computeAlerts({ ...base, records: [
+    R(1, "a", { nt: 1 }), R(2, "a", { att: "출석" }), R(3, "a", { nt: 1 }), R(4, "a", { nt: 1 }), // 가: 2주 노트 빈칸 → 3주는 아님, 4주에 경보
+    R(1, "b", { hw: "D" }), R(3, "b", { hw: "C" }), // 나: 2주 기록 없음 → 1·3주가 이어져 3주에 과제 경보
+  ] });
+  eq(ids(out), ["가:4:1:오답노트 미흡 2회 연속", "나:3:1:과제 D·C 2회 연속"]);
+});
+
+Deno.test("경계: 결석한 주(과제 칸 빈)는 과제 연속을 끊지 않음 · 결석·지각은 최근 3주 안 2회만", () => {
+  const out = computeAlerts({ ...base, students: [...base.students, { student_id: "c", name: "다", class_id: 1 }], records: [
+    R(1, "a", { hw: "D", att: "출석" }), R(2, "a", { att: "결석" }), R(3, "a", { hw: "D", att: "출석" }), // 가: 과제 1·3주 D → 3주 과제 경보, 결석 1회는 아님
+    R(1, "b", { att: "결석" }), R(2, "b", { att: "출석" }), R(3, "b", { att: "출석" }), R(4, "b", { att: "결석" }), // 나: 1·4주 결석(사이 2주) → 최근 3주 안 1회 → 없음
+    R(1, "c", { att: "지각" }), R(2, "c", { att: "출석" }), R(3, "c", { att: "결석" }), // 다: 1·3주 → 3주에 경보
+  ] });
+  eq(ids(out), ["가:3:1:과제 D·D 2회 연속", "다:3:1:결석·지각 최근 3회 중 2회"]);
+});
+
+Deno.test("경계: 시험 반 평균보다 정확히 20 낮으면(하락 없이) 경보 · 19 면 없음 · 다음 회도 낮으면 다시 내지 않음 · 하락 정확히 15 면 경보", () => {
+  const three = [...base.students, { student_id: "c", name: "다", class_id: 1 }];
+  const recs = ["a", "b", "c"].map((s) => R(1, s, { att: "출석" }));
+  const g20 = computeAlerts({ ...base, students: three, records: recs, exam: exam({ a: { 1: 50, 2: 50 }, b: { 1: 70, 2: 70 }, c: { 1: 90, 2: 90 } }) });
+  eq(ids(g20), ["가:r1:1:모의고사 반 평균보다 −20.0"], "1회 평균 70 → 가 −20(경보) · 2회도 −20 이지만 이어서 낮음 → 다시 내지 않음");
+  const g19 = computeAlerts({ ...base, students: three, records: recs, exam: exam({ a: { 1: 51 }, b: { 1: 70 }, c: { 1: 89 } }) });
+  eq(ids(g19), [], "−19 는 없음");
+  const d15 = computeAlerts({ ...base, students: three, records: recs, exam: exam({ a: { 1: 70, 2: 55 }, b: { 1: 70, 2: 77.5 }, c: { 1: 70, 2: 77.5 } }) });
+  eq(ids(d15), ["가:r2:1:모의고사 반 평균 대비 +0.0 → −15.0 (15.0점 하락)"], "2회 평균 70 → 가 0 → −15");
+});
+
+Deno.test("경계: 중간에 반 옮김 — 시험 반 평균은 시험 날의 반, 경보의 반은 지금 반", () => {
+  const cells2 = [...cells, ...sessions.map((s) => ({ session_id: s.id, class_id: 2, subject_id: 10, staff_id: "t2" }))];
+  const v: Record<number, Record<string, [number, number]>> = { 1: { a: [70, 1], b: [70, 1], c: [90, 2] }, 2: { a: [70, 2], b: [70, 1], c: [110, 2] } }; // [100점 값, 그 회 반]
+  const ex2: AExam = {
+    rounds: [{ round: 1, date: sessions[1].on_date }, { round: 2, date: sessions[3].on_date }],
+    of: (no, sid) => v[no][sid] ? { v: v[no][sid][0], cls: v[no][sid][1] } : null,
+    avg: (no, cls) => { const xs = Object.values(v[no]).filter((x) => x[1] === cls).map((x) => x[0]); return xs.length ? xs.reduce((p, q) => p + q, 0) / xs.length : null; },
+  };
+  const out = computeAlerts({ ...base, cells: cells2, students: [{ student_id: "a", name: "가", class_id: 2 }, { student_id: "b", name: "나", class_id: 1 }, { student_id: "c", name: "다", class_id: 2 }],
+    records: [R(1, "a", { att: "출석" }), R(1, "b", { att: "출석" }), { ...R(1, "c", { att: "출석" }), class_id: 2 }], exam: ex2 });
+  // 가: 1회 1반(평균 70) 위치 0 → 2회 2반(가 70 · 다 110, 평균 90) 위치 −20 → 20 하락. 1반 평균으로 셌다면 하락 없음
+  eq(ids(out).filter((s) => s.startsWith("가")), ["가:r2:2:모의고사 반 평균 대비 +0.0 → −20.0 (20.0점 하락)"]);
+  eq(out.find((a) => a.name === "가")!.staff_id, "t2", "담당 = 지금 반 그 과목 강사");
+});

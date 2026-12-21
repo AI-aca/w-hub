@@ -3,7 +3,7 @@
 //   판단 항목(J1~J5)은 예/아니오 + 증거 사진 경로만(느낌 점수 없음). 적지 않은 칸은 미채점 → 합격 아님.
 //   즉시 불합격: 가로 넘침 · 글자 잘림 · 머리와 칸 정렬 어긋남 · 글자 없는 누르는 것 · 없애라고 하신 이름(G, docs/ui-score/없앤이름.json).
 //   잴 수 없음: 환경 알림(AI 키 없음 등)이 뜬 화면 — 막힌 단추를 판정할 수 없으므로 불합격.
-//   E 는 화면 종류(docs/ui-score/화면종류.json: 넣는 · 목록 = 주된 단추 하나, 모음 · 보기 전용 목록 = 없음)를 읽어 잰다. 종류가 없으면 판정 보류.
+//   E 는 화면 종류(docs/ui-score/화면종류.json: 넣는 · 목록 = 주된 단추 하나, 모음 · 보기 전용 목록 = 없음, 칸 넣기 = 없음 + 머리 저장 표시)를 읽어 잰다. 종류가 없으면 판정 보류.
 //   바꾼 기록: reports 의 규칙바꾼기록(12-19 — 총괄 판정 12가지를 기계로 넣음 · E0 면제 없앰 · 같은 수 규칙을 넓힘 · 지우는 동작을 따로 한 종류로).
 //   기준 숫자는 이 파일 맨 위 한 곳. 점수를 맞추려고 기준을 낮추지 않는다(바꾸려면 총괄·원장님 승인).
 export const RULE = {
@@ -19,6 +19,7 @@ export const RULE = {
   FILTER_GROUPS: 1, // 한 화면의 거름 묶음 수 상한
   BLANK_COL: 30, // 표 한 칸(열)에서 빈 칸 비율 상한(%) — 총괄 12-19(다른 빈 곳 규칙과 같은 30)
   CELL_CTL: 1, // 표 한 칸 안 누르는 것 수 상한 — 총괄 12-19
+  COND_SEG_MAX: 6, // 조건 줄 안 단추 묶음 단추 수 상한 — 넘으면 즉시 불합격(총괄 msg_9bd8f1613a3c, 넘침 흐림 시험 site_more 25 를 다시 둘 때를 알림)
 };
 export const JUDGE = {
   J1: "같은 정보가 뜻으로도 두 번 나오지 않는다(B 보완 — 글자가 달라도 같은 뜻)",
@@ -194,7 +195,11 @@ export function scoreScreen(name, p, judge = {}, kind = "") {
   const noPri = kind === "모음" || kind === "보기 전용 목록";
   if (noPri && p.pri.length) { E = 0; add("E", `${kind} 화면에 주된 단추 ${p.pri.length}개(없어야 함)`, p.pri.map((x) => x.sel)); }
   // 설정(총괄 결정 msg_4d54a2e12db3): 칸마다 저장되는 화면 — 주된 단추가 없어도 깎지 않음(있으면 위 자리 규칙 그대로)
-  if (!noPri && kind !== "설정" && !p.pri.length) { E = Math.max(0, E - 5); add("E", `머리에 주된 단추 없음(화면 종류 ${kind || "없음"})`); }
+  if (!noPri && kind !== "칸 넣기" && kind !== "설정" && !p.pri.length) { E = Math.max(0, E - 5); add("E", `머리에 주된 단추 없음(화면 종류 ${kind || "없음"})`); }
+  // 칸 넣기(총괄 결정 msg_4a25120fc931 — 규칙바꾼기록 §21): 명단이 정해진 표의 칸에 쓰면 바로 저장되는 화면. 주된 단추가 없어야 하고(줄 더하기·한꺼번에 저장 단추가 있으면 넣는 화면),
+  //   머리 오른쪽에 저장 표시(.hsave — 내신 성적 입력과 같은 자리 · 같은 모양)가 있어야 한다. 어긋나면 E 0
+  if (kind === "칸 넣기" && p.pri.length) { E = 0; add("E", `칸 넣기 화면에 주된 단추 ${p.pri.length}개(없어야 함 — 줄 더하기·한꺼번에 저장 단추가 있으면 넣는 화면)`, p.pri.map((x) => x.sel)); }
+  if (kind === "칸 넣기" && !(p.texts ?? []).some((t) => t.zone === "head" && /(^|[ >])span\.hsave\b/.test(t.sel))) { E = 0; add("E", "칸 넣기 화면 머리 오른쪽에 저장 표시(.hsave) 없음"); }
   // F 빈 곳·간격(15)
   let F = 15;
   for (const t of p.tables) {
@@ -266,6 +271,8 @@ export function scoreScreen(name, p, judge = {}, kind = "") {
   // 왼쪽 목록 같은 그림(총괄 판정 072532 새 G, 규칙바꾼기록 §16): 한 왼쪽 목록 안에 같은 그림 둘 이상 = 흠(C −3/묶음 — 접으면 그림으로 줄을 가를 수 없음)
   for (const x of p.properNum ?? []) { B -= 3; add("B", "고유 이름 표시(data-proper)가 붙은 글이 수 꼴(n명 · n건 · n%) — 같은 수 규칙을 빠져나감(총괄 msg_71a114c81294)", [x]); }
   for (const x of p.stuckGap ?? []) { D = Math.max(0, D - 3); add("D", `굴린 끝 사진에서 붙은 줄 위 틈 · 줄 옆 빈 곳(${x.gap[0]}~${x.gap[1]}px)으로 굴러가는 내용이 보임(075838 판정 2)`, [x.sel, x.hit]); }
+  const segBig = (p.condSegBig ?? []).filter((x) => x.n > RULE.COND_SEG_MAX);
+  if (segBig.length) { instant.push(`조건 줄 단추 묶음 ${RULE.COND_SEG_MAX}개 넘음 ${segBig.length}곳`); add("즉시", `조건 줄 안 단추 묶음이 ${RULE.COND_SEG_MAX}개를 넘음 — 넘침 흐림 화면 시험(site_more 25, 319 에서 뺌)을 이 화면으로 되살릴 것(총괄 msg_9bd8f1613a3c)`, segBig.map((x) => `${x.sel} ${x.n}개`)); }
   for (const x of p.condNoValue ?? []) { A = Math.max(0, A - 2); add("A", "접은 거름 줄 요약에 고른 값이 없음(\"조건\"만 — 075838 판정 3, 다른 목록은 고른 값을 보임)", [x]); }
   for (const x of p.iconDup ?? []) { C = Math.max(0, C - 3); add("C", `왼쪽 목록에 같은 그림 ${x.length}줄(접으면 가를 수 없음 — 072532 새 G)`, x); }
   // ── 총괄 판정 061139(msg_d1940d9a7671) 흠 A · C · D · E(측정 ui_probe2, 규칙바꾼기록 §15)

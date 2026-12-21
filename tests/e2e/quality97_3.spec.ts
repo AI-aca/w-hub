@@ -35,24 +35,27 @@ async function as(page: Page, email: string, name = "") {
   await loginAs(page, email, name);
 }
 // 칸 이름은 한국어(학생명 항목명, 4회차 PR 4-B) — 시험은 짧은 열쇠로 부른다
-const KO: Record<string, string> = { test: "위클리테스트", act: "발표", mock: "원점수" };
+// 옛 성적 입력 = 주간 기록 › 주간 입력. 점수 칸 = 그 수업 날 본 복습 1차(reviewSave), 고르기 칸(과제 · 출결) = recordSave
+const KO: Record<string, string> = { test: "복습 1차" };
 const cell = (page: Page, who: string, label: string) => page.locator("table.wk tbody tr", { hasText: who }).getByLabel(KO[label] ?? label);
 // 저장 상태 = 머리 오른쪽 공용 저장 표시(보이는 말 + 마우스를 올리면 보이는 자세한 말)
 const status = async (page: Page) => { const el = page.locator(".hsave .savest"); return (await el.count()) ? `${await el.textContent()} ${await el.getAttribute("title") ?? ""}` : ""; };
 const retryBtn = (page: Page) => page.getByRole("button", { name: "저장 안 됨, 눌러서 다시 시도" });
 /** [지금 다시 보내기] — 5초 저절로 다시 보내기가 먼저 보냈으면 단추가 없어질 수 있어 못 눌러도 넘어간다(어느 쪽이든 같은 길로 보냄) */
 const retry = (page: Page) => retryBtn(page).click({ timeout: 3000 }).catch(() => {});
-/** 다른 분(다른 창)이 이 칸을 바꿔 저장(고치기 전 값 확인 없이) */
-const other = (rq: APIRequestContext, cls: number, who: string, value: number) =>
-  call(rq, "recordSave", { session_id: S.sess, class_id: cls, student_id: S.stu[who], field: "test", value });
+/** 다른 분(다른 창)이 이 칸을 바꿔 저장(고치기 전 값 확인 없이) — 복습 1차 점수 */
+const other = (rq: APIRequestContext, _cls: number, who: string, value: number) =>
+  call(rq, "reviewSave", { term_id: S.term, subject_id: S.sub, student_id: S.stu[who], no: 1, score: value, session_id: S.sess });
+const sheetOf = (rq: APIRequestContext, cls: number) => call(rq, "weekSheet", { term_id: S.term, class_id: cls, subject_id: S.sub, week_id: S.wk });
 const dbTest = async (rq: APIRequestContext, cls: number, who: string) =>
-  (await call(rq, "weeklySheet", { session_id: S.sess, class_id: cls })).records.find((r: J) => r.student_id === S.stu[who])?.test ?? null;
-/** 성적 저장(recordSave)만 끊기·500 으로 바꾼다(표 받기 등은 그대로) */
+  (await sheetOf(rq, cls)).review.find((x: J) => x.no === 1)?.rows.find((x: J) => x.student_id === S.stu[who])?.score ?? null;
+const isSave = (b: string | null) => isAction("recordSave")(b) || isAction("reviewSave")(b);
+/** 칸 저장(recordSave · reviewSave)만 끊기·500 으로 바꾼다(표 받기 등은 그대로) */
 async function gate(page: Page) {
   const g = { mode: "pass" as "pass" | "down" | "500", sent: [] as J[] };
   await page.route((u) => u.href === API, (route: Route) => {
     const b = route.request().postData();
-    if (!isAction("recordSave")(b)) return route.fallback();
+    if (!isSave(b)) return route.fallback();
     g.sent.push({ mode: g.mode, ...(JSON.parse(b!) as J) });
     if (g.mode === "down") return route.abort("failed");
     if (g.mode === "500") return route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ ok: false, error: "서버 오류가 발생했습니다." }) });
@@ -66,7 +69,7 @@ const conflictBox = (page: Page) => page.getByTestId("weekly-conflict");
 const otherF = (rq: APIRequestContext, who: string, field: string, value: unknown) =>
   call(rq, "recordSave", { session_id: S.sess, class_id: S.a, student_id: S.stu[who], field, value });
 const dbF = async (rq: APIRequestContext, who: string, field: string) =>
-  (await call(rq, "weeklySheet", { session_id: S.sess, class_id: S.a })).records.find((r: J) => r.student_id === S.stu[who])?.[field] ?? null;
+  (await sheetOf(rq, S.a)).rows.find((r: J) => r.student.id === S.stu[who])?.[field] ?? null;
 
 test("준비: 과정·학기·반·회차·수강생 둘", async ({ request }) => {
   S.owner = await token(request, "owner@test.kr");
@@ -79,6 +82,8 @@ test("준비: 과정·학기·반·회차·수강생 둘", async ({ request }) =
   S.term = m.terms[0].id; S.sub = m.subjects[0].id; S.a = m.classes[0].id;
   await call(request, "sessionSave", { term_id: S.term, on_date: "2026-11-07", start_t: "10:00", end_t: "12:00", week_label: "1주차", cells: [{ class_id: S.a, subject_id: S.sub }] });
   S.sess = (await call(request, "classTerm", { term_id: S.term })).sessions[0].id;
+  // 주간 기록의 주(수학 주차 이름 = 회차 week_label)
+  S.wk = (await call(request, "weekSave", { term_id: S.term, category: "수학", label: "1주차" })).weeks.find((x: J) => x.label === "1주차").id;
   S.stu = {};
   for (const name of ["가상하나", "가상두리"]) {
     const st = await call(request, "studentSave", { name });
@@ -86,6 +91,7 @@ test("준비: 과정·학기·반·회차·수강생 둘", async ({ request }) =
     await call(request, "rosterAdd", { course_id: S.course, student_ids: [st.id] });
     const r = (await call(request, "rosterList", { course_id: S.course })).rows.find((x: J) => x.student_id === st.id);
     await call(request, "rosterSave", { course_id: S.course, student_id: st.id, ver: r.ver, class_id: S.a });
+    await call(request, "reviewSave", { term_id: S.term, subject_id: S.sub, student_id: st.id, no: 1, score: 30, session_id: S.sess }); // 이 수업 날 본 복습 1차(점수 칸이 표에 생김)
   }
 });
 
@@ -144,7 +150,7 @@ test("F-3: 다른 칸이 아직 저장 안 됐는데 충돌 창에서 [다른 �
   let downAll = false;
   await page.route((u) => u.href === API, (route: Route) => {
     const b = route.request().postData();
-    if (!isAction("recordSave")(b)) return route.fallback();
+    if (!isSave(b)) return route.fallback();
     const st = (JSON.parse(b!) as J).student_id;
     if (downAll || st === S.stu["가상두리"]) return route.abort("failed");
     return route.fallback();

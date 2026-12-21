@@ -197,7 +197,7 @@ test("8초 넘는 누름(저장): [그만두기] 없이 '저장이 끝나는 대
 /** 실전특강 평가 대시보드 학생 상세 옆 창의 1지망 고르기 칸(바꾸면 바로 hopeSave — cell_queue 를 거치지 않는 저장) */
 async function hopeSel(page: Page) {
   await go(page, `#/${N.wsA}/class/${N.term}/dash`);
-  await page.locator("main table.ev tbody tr").first().click(); // 지망 칸은 학생 상세 옆 창 안
+  await page.locator("main table.ev tbody tr").first().locator('[data-act="detail"]').click(); // 지망 칸은 학생 상세 옆 창 안(종합 [보기])
   const sel = page.locator("dialog.ev-sheet select[aria-label='1지망']:not([disabled])").first();
   await expect(sel).toBeVisible({ timeout: 15_000 });
   const vals = await sel.locator("option").evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value).filter(Boolean));
@@ -575,43 +575,42 @@ test("낮음 8·중간 1 실전특강 설정: 과정을 바꾸면 앞 과정에�
   expect(sent[0].course_id).toBe(c2);
 });
 
-// #161 세 번째 확인 검수 M2: 과정(학기)을 바꾸면 늦게 온 앞 학기 만점·커트라인 응답은 버린다 — 새 학기 화면에 앞 학기 표가 보이지 않음(그 표의 회차로 새 학기에 저장되지 않음)
-test("M2 실전특강 설정: 학기를 바꾼 뒤 늦게 온 앞 학기 만점·커트라인 응답을 버림", async ({ page, request }) => {
+// #161 세 번째 확인 검수 M2: 과정(학기)을 바꾸면 늦게 온 앞 학기 만점·학기 모의고사 응답은 버린다 — 새 학기 화면에 앞 학기 표가 보이지 않음(그 표의 회차로 새 학기에 저장되지 않음)
+test("M2 실전특강 설정: 학기를 바꾼 뒤 늦게 온 앞 학기 만점·학기 모의고사 응답을 버림", async ({ page, request }) => {
   test.setTimeout(90_000);
   const c = (a: string, b: J = {}) => call(request, OWN, a, b, N.wsA);
   const m = await c("classMeta");
   const c2 = (m.courses as J[]).find((x) => x.name === "가상 과정 둘")!.id;
   const t2 = (m.terms as J[]).find((x) => x.course_id === c2)!.id;
-  // 과정 둘에 반 하나(커트라인 표는 반이 있어야 읽는다)
-  await c("classSetup", { kind: "class", course_id: c2, name: "가상 반 둘" }).catch(() => {});
   const h = await open(page);
-  const maxIn = page.locator("main input[aria-label$=' 만점']:not([aria-label$='기본 만점'])"), cutIn = page.locator("main input[aria-label$='커트라인']");
-  // 학기 1 에는 만점·커트라인 칸이 있다(앞 학기 표가 실제로 있음)
+  // 회차별 만점 표는 화면에서 뺐다(총괄 결정 12-21) — 학기 모의고사 표로 본다. 학기 1 에 모의고사 한 회를 이어 앞 학기 표가 실제로 있게
+  const er = await c("evalRounds", { term_id: N.term });
+  const mk = (er.mocks as J[])[0];
+  if (!(er.rounds as J[]).length && mk) await c("termMockSave", { term_id: N.term, assessment_id: mk.id, on_date: mk.date ? "" : "2026-03-07" });
+  const tmTable = page.getByRole("table", { name: "학기 모의고사 표" });
+  const tmEmpty = page.locator("main .card:not([data-card=report-periods])").filter({ hasText: "학기 모의고사" }).locator(".empty");
+  // 학기 1 에는 학기 모의고사 표가 있다(앞 학기 표가 실제로 있음)
   await go(page, `#/${N.wsA}/class/${N.term}/rules`);
-  await expect(cutIn.first()).toBeVisible({ timeout: 15_000 });
-  await expect(maxIn.first()).toBeVisible();
-  // 학기 둘을 받아 둔 뒤, 학기 1 의 만점·커트라인 읽기만 4초 늦추고 학기 1 → 곧바로 학기 둘
+  if ((er.rounds as J[]).length || mk) await expect(tmTable).toBeVisible({ timeout: 15_000 });
+  // 학기 둘을 받아 둔 뒤, 학기 1 의 만점·학기 모의고사 읽기만 4초 늦추고 학기 1 → 곧바로 학기 둘
   await go(page, `#/${N.wsA}/class/${t2}/rules`);
-  await expect(page.locator("main .card").filter({ hasText: "회차별 만점" }).locator(".empty")).toBeVisible({ timeout: 15_000 });
+  await expect(tmEmpty).toBeVisible({ timeout: 15_000 });
   await page.route(API, async (r: Route) => {
     let b: J = {};
     try { b = JSON.parse(r.request().postData() ?? "{}") as J; } catch { /* 글이 아님 */ }
-    if ((b.action === "mockMaxList" || b.action === "evalClass") && b.term_id === N.term) await new Promise((ok) => setTimeout(ok, 4000));
+    if (b.action === "evalRounds" && b.term_id === N.term) await new Promise((ok) => setTimeout(ok, 4000));
     await r.fallback();
   });
-  const late = page.waitForRequest((q) => /"action":"mockMaxList"/.test(q.postData() ?? "") && (JSON.parse(q.postData() ?? "{}") as J).term_id === N.term);
+  const late = page.waitForRequest((q) => /"action":"evalRounds"/.test(q.postData() ?? "") && (JSON.parse(q.postData() ?? "{}") as J).term_id === N.term);
   await go(page, `#/${N.wsA}/class/${N.term}/rules`);
   await late;
   await go(page, `#/${N.wsA}/class/${t2}/rules`);
   const sent: J[] = [];
-  page.on("request", (q) => { try { const b = JSON.parse(q.postData() ?? "{}") as J; if (b.action === "cutSave" || b.action === "mockMaxSave") sent.push(b); } catch { /* 글이 아님 */ } });
+  page.on("request", (q) => { try { const b = JSON.parse(q.postData() ?? "{}") as J; if (b.action === "termMockSave" || b.action === "mockMaxSave") sent.push(b); } catch { /* 글이 아님 */ } });
   // 늦은 학기 1 응답이 온 뒤(4초 + 여유): 학기 둘 화면은 그대로 '회차가 없습니다' · 앞 학기 칸 없음
   await page.waitForTimeout(6000);
-  await expect(page.locator("main .card").filter({ hasText: "회차별 만점" }).locator(".empty")).toContainText("회차가 없습니다");
-  await expect(maxIn).toHaveCount(0);
-  await expect(cutIn).toHaveCount(0);
-  await expect(page.locator("main").getByText(/커트라인/).first()).toBeVisible();
-  await expect(page.locator("main .empty").filter({ hasText: "회차가 없습니다" })).toHaveCount(2);
+  await expect(tmTable).toHaveCount(0);
+  await expect(tmEmpty).toContainText("이 학기에 이은 모의고사가 없습니다");
   expect(sent).toEqual([]);
   await shot(page, "rules_term_switch_late");
 });
