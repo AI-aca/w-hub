@@ -12,6 +12,7 @@ import { cf, head } from "../../shell/layout";
 import { type Col, table, type TableState } from "../../shared/ui/table";
 import { classes, dlabel, S, type Session, staffName, subjName, today, WD } from "./state";
 import { classCond } from "./cond";
+import { mdw, nw } from "../../shared/ui/ui";
 import { viewTabs } from "./inner";
 
 /** 그 회차 · 그 반 · 그 과목의 주간 기록 주소 */
@@ -21,6 +22,9 @@ const weekHref = (app: App, s: Session, classId: number, subjectId: number | nul
 /** 요약의 '다가오는 수업' 보는 수(조건 줄) · 표 정렬 */
 const OV = { n: 4 };
 const ST: TableState = { sort: "", desc: false };
+
+/** 요약 칸 '다음 수업' 큰 글: 월-일 · 요일을 따로 묶어 좁은 화면에서도 날짜 가운데가 꺾이지 않게(해는 아래 작은 줄, uiux 표_꺾임) */
+const nextDay = (d: string): TemplateResult => { const [md, wd] = mdw(d).split(" "); return html`${nw(md)} ${nw(wd ?? "")}`; };
 
 export function overviewMain(app: App): TemplateResult {
   const d = S.term!;
@@ -49,9 +53,9 @@ export function overviewMain(app: App): TemplateResult {
   return html`${head({ cond: classCond(app, { summary: OV.n ? `다음 ${OV.n}회` : "남은 회차 전부", lead: viewTabs(app, "overview", "overview"), body: nSel }), title: "수업 현황" })}
   <div class="content">
     <div class="kpis">
-      <div class="kpi"><div class="k">다음 수업</div><div class="v">${next[0] ? dlabel(next[0].on_date) : "-"}</div><div class="s">${next[0] ? next[0].week_label || "주차 없음" : "예정된 수업 없음"}</div></div>
+      <div class="kpi"><div class="k">다음 수업</div><div class="v">${next[0] ? nextDay(next[0].on_date) : "-"}</div><div class="s">${next[0] ? `${next[0].on_date.slice(0, 4)}년 · ${next[0].week_label || "주차 없음"}` : "예정된 수업 없음"}</div></div>
       <div class="kpi"><div class="k">진행한 회차</div><div class="v">${done}회</div><div class="s">전체 ${total}회 중</div></div>
-      <div class="kpi"><div class="k">남은 휴강</div><div class="v">${holidays.length}일</div><div class="s">${holidays[0] ? `${dlabel(holidays[0].on_date)} ${holidays[0].note}`.trim() : "없음"}</div></div>
+      <div class="kpi"><div class="k">남은 휴강</div><div class="v">${holidays.length}일</div><div class="s">${holidays[0] ? html`${nw(dlabel(holidays[0].on_date))} ${holidays[0].note}` : "없음"}</div></div>
     </div>
     <div class="card"><div class="ch"><h3>다가오는 수업</h3><div class="sp"></div><a class="lnk" href=${link("detail")}>시간표 날짜별 회차 보기</a></div>
       ${next.length ? table(next, cols, ST, { redraw: () => app.redraw(), narrow: ["date"] })
