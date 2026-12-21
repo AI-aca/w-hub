@@ -82,7 +82,7 @@ function teachers(): TemplateResult | typeof nothing {
   const cls = classes();
   const subIds = [...new Set([...cnt.keys()].map((k) => Number(k.split(":")[1])))];
   const subs = (S.meta?.subjects ?? []).filter((s) => subIds.includes(s.id));
-  return html`<section class="card" data-testid="tt-teachers" style="margin-top:var(--sp-4)"><div class="ch"><h3>담당 강사 <small class="note">${ss.length ? "날짜별 회차에서 맡은 회차 수 — 많은 분이 먼저" : "요일 틀 칸"}</small></h3></div>
+  return html`<section class="card" data-testid="tt-teachers" style="margin-top:var(--sp-4)"><div class="ch"><h3>담당 강사</h3><span class="note">${ss.length ? "날짜별 회차에서 맡은 회차 수 — 많은 분이 먼저" : "요일 틀 칸"}</span></div>
     <div class="cb"><div class="tbox"><table class="t" aria-label="반 · 과목별 담당 강사"><thead><tr><th class="l">반</th>${subs.map((s) => html`<th>${s.name}</th>`)}</tr></thead>
     <tbody>${cls.map((c) => html`<tr><td class="l">${c.name}</td>${subs.map((s) => {
       const m = cnt.get(`${c.id}:${s.id}`);
@@ -114,7 +114,7 @@ function weekKinds(days: MockDay[]): TemplateResult | typeof nothing {
       <div class="tbox"><table class="t" aria-label=${`${name} 시간표`}><thead><tr><th class="l">요일 · 시간</th>${cls.map((c) => html`<th>${c.name}</th>`)}</tr></thead>
       <tbody>${rows.map((k) => { const [w, a, b] = k.split("|"); return html`<tr><td class="l nw">${WD[Number(w)]} ${a}~${b}</td>${cls.map((c) => html`<td class="c">${top(k, c.id)}</td>`)}</tr>`; })}</tbody></table></div></div>`;
   };
-  return html`<section class="card" data-testid="tt-weekkinds" style="margin-top:var(--sp-4)"><div class="ch"><h3>정상주 / ${EV}주 시간표 <small class="note">날짜별 회차를 주차 이름으로 묶어, ${EV} 날이 든 주를 ${EV}주로 셈 · 칸 = 그 요일 · 시간에 가장 많은 과목 · 강사</small></h3></div>
+  return html`<section class="card" data-testid="tt-weekkinds" style="margin-top:var(--sp-4)"><div class="ch"><h3>정상주 / ${EV}주 시간표</h3><span class="note">날짜별 회차를 주차 이름으로 묶어, ${EV} 날이 든 주를 ${EV}주로 셈 · 칸 = 그 요일 · 시간에 가장 많은 과목 · 강사</span></div>
     <div class="cb" style="display:flex;gap:var(--sp-5);flex-wrap:wrap">${kinds.filter(([, ws]) => ws.length).map(([n, ws]) => table(n, ws))}</div></section>`;
 }
 

@@ -113,7 +113,7 @@ for (const n of [3, 5]) {
     await expect(page.locator("table.tt thead")).toContainText(`W${n}반`);
     await shot(page, `60_반${n}개_시간표요약`);
     await ownerAt(page, T, "detail"); await heading("시간표");
-    await expect(page.locator("table.tt thead th")).toHaveCount(n + 5); // 주차 · 날짜 · 시간 · 반들 · 구분 · 고치기
+    await expect(page.locator("table.tt thead th")).toHaveCount(n + 7); // 주차 · 날짜 · 시간 · 반들 · 모의고사 · 해설(항목 175) · 구분 · 고치기
     await ownerAt(page, T, "math"); await heading("진도·계획");
     await expect(page.getByLabel(`1주 W${n}반`)).toHaveValue(`진도 ${S[n].cls[n - 1]}`);
     await shot(page, `61_반${n}개_진도`);

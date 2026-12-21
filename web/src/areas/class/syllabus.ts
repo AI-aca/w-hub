@@ -239,7 +239,7 @@ export function courseTextCard(app: App, p: CoursePart, title: string, hint: str
   const body = d.texts[p]?.body ?? "";
   if (!d.admin && !body) return nothing;
   const key = `course:${S.courseId}:${p}`;
-  return html`<section class="card" data-testid=${`text-${p}`} style="margin-top:var(--sp-4)"><div class="ch"><h3>${title} <small class="note">${hint}</small></h3></div><div class="cb">
+  return html`<section class="card" data-testid=${`text-${p}`} style="margin-top:var(--sp-4)"><div class="ch"><h3>${title}</h3><span class="note">${hint}</span></div><div class="cb">
     ${d.admin ? html`<div class="form">${textCell({ key, label: title, saved: body, max: 3000, edit: true, bare: true,
       save: (v, before) => saveCell(app, { key, label: title, before, value: v,
         call: (from) => api("letterTextSave", { course_id: S.courseId, part: p, value: v, from }), set: (x) => { d.texts[p] = { body: x, ver: d.texts[p]?.ver ?? 0 }; } }) })}</div>`
