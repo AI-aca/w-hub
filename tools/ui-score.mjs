@@ -57,7 +57,7 @@ if (opt("--from")) {
 }
 const raw = JSON.parse(readFileSync(resolve(out, "raw.json"), "utf8"));
 const judge = opt("--judge") ? JSON.parse(readFileSync(resolve(opt("--judge")), "utf8")) : {};
-const res = Object.entries(raw).map(([k, p]) => scoreScreen(k.split("@")[0], p, judge[k] ?? {}, kinds[p.route ?? ""] ?? ""));
+const res = Object.entries(raw).map(([k, p]) => scoreScreen(k.split("@")[0], p, judge[k] ?? {}, kinds[p.route ?? ""] ?? kinds[(p.route ?? "").split("?")[0].replace(/(^|\/)\d+(?=\/|$)/g, "$10")] ?? ""));
 const cross = crossScreens(raw);
 writeFileSync(resolve(out, "score.json"), JSON.stringify({ meta, res, cross }, null, 1));
 writeFileSync(resolve(out, "score.md"), `> 판: ${out}\n> 때 ${meta.time} · 커밋 ${meta.commit} (${meta.branch}) · 작업 중 바뀐 파일 ${meta.dirty.length}개(지문 ${meta.dirtyDiffSha256.slice(0, 12)}) · 명령 \`${meta.command}\`\n\n${toMd(res, cross)}`);

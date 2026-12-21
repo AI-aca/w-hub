@@ -139,7 +139,7 @@ function review(app: App, r: Run, ed: boolean): TemplateResult {
     ${AIS.got?.checks?.stale && ed ? html`<p class="ai-warn" role="alert">분석한 뒤에 시험지 원문을 고쳤습니다. 고친 원문으로 다시 분석하려면 <button class="btn sm" ?disabled=${AIS.acting || AIS.confirming} @click=${() => void redo(app, "analyze")}>분석 다시</button></p>` : nothing}
     ${outs ? html`<p class="ai-warn" role="alert">선택 목록에 없는 값 ${outs}칸(빨간 칸) — 목록에서 고른 뒤 확정할 수 있습니다.</p>` : nothing}
     <div class="gridwrap tbox"><table class="g full" aria-label="AI 분석 초안" style="min-width:1180px">
-      <colgroup><col style="width:44px">${cols.map((c) => html`<col style=${COL_W[c]}>`)}<col style="width:110px"><col style="width:200px">${ro ? nothing : html`<col style="width:72px">`}</colgroup><thead><tr><th>순서</th>${cols.map((c) => html`<th>${FIELD_LABEL[c]}</th>`)}<th>범주</th><th>AI 메모</th>${ro ? nothing : html`<th>삭제</th>`}</tr></thead>
+      <colgroup><col style="width:44px">${cols.map((c) => html`<col style=${COL_W[c]}>`)}<col style="width:110px"><col style="width:200px">${ro ? nothing : html`<col style="width:72px">`}</colgroup><thead><tr><th>순서</th>${cols.map((c) => html`<th class=${c === "content" || c === "note" ? "l" : ""}>${FIELD_LABEL[c]}</th>`)}<th>범주</th><th>AI 메모</th>${ro ? nothing : html`<th>삭제</th>`}</tr></thead>
       <tbody>${d.questions.map((q, i) => { const memo = memoText(i);
         return html`<tr><td class="c note">${i + 1}</td>${cols.map((c) => cell(app, r, q, i, c, ro))}${catCell(app, d, i, ro)}<td class="note ai-memo">${memo}</td>
         ${ro ? nothing : html`<td class="act"><button class="btn sm bad" aria-label=${`${i + 1}번째 줄 삭제`} @click=${() => void delRow(app, d, i)}>삭제</button></td>`}</tr>`; })}</tbody></table></div>

@@ -4,7 +4,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { href, withQ } from "../../shared/core/route";
 import { type Col, table } from "../../shared/ui/table";
-import { mdw, nw, openHelp } from "../../shared/ui/ui";
+import { mdw, nw } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { head, withHead } from "../../shell/layout";
@@ -64,18 +64,6 @@ function rowsCard(app: App, m: MonthResp): TemplateResult {
     <div class="cb">${tabs}${table(rows, cols, R.sort, { redraw: app.redraw, empty: "이 구분에 넣은 줄이 없습니다." })}</div></div>`;
 }
 
-function monthHelp(): void {
-  openHelp("월별 보고 사용법", () => html`<div class="db" style="max-width:720px;line-height:1.7">
-    <p style="margin:0 0 8px"><b>그 날이 든 한 달.</b> 위 날짜 칸의 ◀ ▶ 로 한 달씩 넘기고, ‘오늘’로 이번 달을 봅니다.</p>
-    <ul style="margin:0 0 8px;padding-left:20px">
-      <li>‘학생수’는 일별 보고와 같은 세 덩어리입니다: 전월 말일 · 당월 변화 · 당월(말일 끝).</li>
-      <li>진단 수 · 진단비 · 가등록 수 · 비용 지출, 월별 수강료 가감액(신규 및 재등록 − 퇴원 및 휴원), 날짜별 숫자를 봅니다.</li>
-      <li>‘이 달 모든 줄’은 그 달에 넣은 줄 전부입니다. 위 갈래로 구분을 거르고, 줄을 누르면 그 날 일별 보고로 가서 고칩니다.</li>
-      <li>‘엑셀로 내보내기’는 총계 · 날짜별 · 모든 줄 · 비용 지출을 한 파일로 받습니다.</li>
-      <li>관리자는 달이 끝나면 ‘이 달 마감’을 누릅니다. 마감한 달은 고칠 수 없고, 고쳐야 하면 ‘마감 풀기’를 누릅니다.</li>
-    </ul></div>`);
-}
-
 /** 월별 보고 본문(머리 포함). cond = 조건 줄(날짜) */
 export function monthMain(app: App, cond: TemplateResult): TemplateResult {
   const m = monthOf(app.ws, D.day);
@@ -88,7 +76,7 @@ export function monthMain(app: App, cond: TemplateResult): TemplateResult {
       <button class="btn" ?disabled=${!m} title="보고를 종이 모양으로 보고 인쇄(인쇄 창에서 PDF로 저장도 됨)" @click=${() => m && openDailyPaper(app, { title: "월별 보고", info: monthTitle(m.month), id: "daily-month", base: `월별 보고_${D.day.slice(0, 7)}` })}>보기·인쇄</button>
       ${m?.can.admin ? (m.closed ? html`<button class="btn" ?disabled=${onceBusy()} @click=${() => void openMonth(app, reload)}>마감 풀기</button>`
         : html`<button class="btn" ?disabled=${onceBusy()} @click=${() => void closeMonth(app, reload)}>이 달 마감</button>`) : nothing}
-      <button class="btn" @click=${monthHelp}>사용법 안내</button><button class="btn" @click=${() => openLog({ month: D.day.slice(0, 7) })}>바뀐 내역</button>`,
+      <button class="btn" @click=${() => openLog({ month: D.day.slice(0, 7) })}>바뀐 내역</button>`,
   });
   // 못 받았으면 그 자리에 까닭과 [다시 시도] — 앞 자료가 있으면 앞 자료 위에(화면_기준 4-10)
   if (R.err && !m) return withHead(hd, html`<div class="content">${failHere(R.err, reload)}</div>`);

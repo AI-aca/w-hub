@@ -53,7 +53,7 @@ export function inputMain(app: App): TemplateResult {
   const cols = fieldsOf(E.layout, E.level);
   const onEnd = () => { if (!ed) return; addBlankRows(1); app.redraw(); };
   const colgroup = html`<colgroup><col style="width:44px">${cols.map((c) => html`<col style=${COL_W[c]}>`)}${ro ? nothing : html`<col style="width:64px"><col style="width:76px"><col style="width:72px">`}</colgroup>`;
-  const head = html`<tr><th>순서</th>${cols.map((c) => html`<th>${FIELD_LABEL[c]}</th>`)}${ro ? nothing : html`<th>올리기</th><th>내리기</th><th>삭제</th>`}</tr>`;
+  const head = html`<tr><th>순서</th>${cols.map((c) => html`<th class=${c === "content" || c === "note" ? "l" : ""}>${FIELD_LABEL[c]}</th>`)}${ro ? nothing : html`<th>올리기</th><th>내리기</th><th>삭제</th>`}</tr>`;
   const body = html`${E.rows.map((row, i) => html`<tr class=${row.id ? "" : "past"} data-qid=${row.id || ""}>
     <td class="c note">${i + 1}</td>
     ${cols.map((c, ci) => cell(app, i, ci, c, cols, ro, onEnd))}
@@ -68,7 +68,7 @@ export function inputMain(app: App): TemplateResult {
   const ak = cKey(0, "author"), mk = cKey(0, "memo"), ck = cKey(0, "comment");
   return html`
     ${inputGrid({
-      label: "문항 입력 표", cls: "full", style: "min-width:960px",
+      label: "문항 입력 표", cls: "full qin", // 최소 폭은 analysis.css .qin(좁은 폭은 칸 너비 합 — 올리기 · 내리기 두 칸으로 나눈 뒤 390 에서 단원 고르기가 잘림)
       cols: colgroup, head, body,
       add: ed ? { on1: () => { addBlankRows(1); app.redraw(); }, on5: () => { addBlankRows(5); app.redraw(); }, disabled: E.busy, unit: "문항" } : null,
       note, viewOnly: ed ? undefined : "문항은",

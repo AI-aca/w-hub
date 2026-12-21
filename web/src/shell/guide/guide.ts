@@ -18,6 +18,7 @@ import { mockGuideText } from "../../areas/scores/guide_text";
 import { naesinGuideText } from "../../areas/scores/naesin/help";
 import { analysisGuideText } from "../../areas/analysis/help";
 import { classGuideText } from "../../areas/class/guide_text";
+import { dailyGuideText } from "../../areas/daily/help";
 import { can, type App, wsName } from "../app";
 import { BY_MENU, GENERAL_BASE, GENERAL_BY_MENU, type GuideStep, type GuideTask } from "./content";
 import "./guide.css";
@@ -25,8 +26,8 @@ import "./guide.css";
 const CLIPS = import.meta.glob<string>("./clips/*.webm", { eager: true, query: "?url", import: "default" });
 const clipUrl = (name: string): string | undefined => CLIPS[`./clips/${name}.webm`];
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-/** 메뉴별 사용법 글(하려는 일 아래에 둠): 모의고사 = 옛 글 그대로, 실전특강 = 화면 표 위에서 옮긴 안내, 내신 = 머리 [사용법 안내] 창에 있던 글(항목 117 — 안내는 위 띠 한 곳) — 성적 글 + 기출 분석 글(msg_7f6aa2614db5) */
-const LEGACY: Partial<Record<string, (app: App) => TemplateResult>> = { mock: mockGuideText, class: (app) => classGuideText(wsName(app)), naesin: () => html`${naesinGuideText()}${analysisGuideText()}` };
+/** 메뉴별 사용법 글(하려는 일 아래에 둠): 모의고사 = 옛 글 그대로, 실전특강 = 화면 표 위에서 옮긴 안내, 내신 = 머리 [사용법 안내] 창에 있던 글(항목 117 — 안내는 위 띠 한 곳) — 성적 글 + 기출 분석 글(msg_7f6aa2614db5), 일일보고 = 머리 [사용법 안내] 넷에 있던 글(msg_4d54a2e12db3) */
+const LEGACY: Partial<Record<string, (app: App) => TemplateResult>> = { mock: mockGuideText, class: (app) => classGuideText(wsName(app)), naesin: () => html`${naesinGuideText()}${analysisGuideText()}`, daily: dailyGuideText };
 
 // 보이는 그림만 받고 재생(안 보이면 멈춤). 움직임 줄이기면 받기만 하고 재생은 하지 않는다.
 // 다른 일을 고르면 같은 video 칸에 그림(src)만 바뀌어 보임 알림이 다시 오지 않는다 — 보이는 칸은 기억해 두고 새 그림을 받으면 이어 재생.
