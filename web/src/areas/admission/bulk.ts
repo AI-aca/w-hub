@@ -241,17 +241,17 @@ function diagCard(app: App): TemplateResult {
       <select class="sel" aria-label="학기 고르기" style="width:auto" .value=${G.stage} @change=${(e: Event) => { G.stage = (e.target as HTMLSelectElement).value; flow.redraw(); }}>
         <option value="">모든 학기</option>${STAGES_A.map((k) => html`<option value=${k} ?selected=${G.stage === k}>${TERM_UP[k]}</option>`)}</select>
     </div>
-    <div class="tbox" style="margin-top:12px;overflow-x:auto"><table class="t"><thead><tr><th class="c" style="width:36px"><input type="checkbox" aria-label="모두 고르기" .checked=${live(allOn)} ?disabled=${run || !pickable.length}
-      @change=${(e: Event) => { const on = (e.target as HTMLInputElement).checked; for (const i of pickable) { if (on) G.sel.add(i.record_file_id); else G.sel.delete(i.record_file_id); } flow.redraw(); }}></th><th>학생</th><th style="text-align:left">학교</th><th style="text-align:left">학기</th><th style="text-align:left">파일명</th><th style="text-align:left">올린 날</th><th>상태</th><th>경과</th><th style="text-align:left">결과</th></tr></thead>
+    <div class="tbox" style="margin-top:12px;overflow-x:auto"><table class="t many"><thead><tr><th class="c" style="width:36px"><input type="checkbox" aria-label="모두 고르기" .checked=${live(allOn)} ?disabled=${run || !pickable.length}
+      @change=${(e: Event) => { const on = (e.target as HTMLInputElement).checked; for (const i of pickable) { if (on) G.sel.add(i.record_file_id); else G.sel.delete(i.record_file_id); } flow.redraw(); }}></th><th>학생</th><th>센터</th><th>학교</th><th>학기</th><th style="text-align:left">파일명</th><th>올린 날</th><th>상태</th><th>경과</th><th style="text-align:left">결과</th></tr></thead>
       <tbody>${list.length ? list.map((i) => {
         const s = G.st[i.record_file_id], m = s ? SST[s.state] : null;
         return html`<tr><td style="width:34px"><input type="checkbox" aria-label=${`${label(i)} 고르기`} .checked=${G.sel.has(i.record_file_id)} ?disabled=${run || s?.state === "run" || s?.state === "done"}
             @change=${(e: Event) => { if ((e.target as HTMLInputElement).checked) G.sel.add(i.record_file_id); else G.sel.delete(i.record_file_id); flow.redraw(); }}></td>
-          <td style="white-space:nowrap"><b>${label(i)}</b></td><td style="white-space:nowrap">${sch(i.school_name) || "-"}</td><td style="white-space:nowrap">${TERM_UP[i.stage] ?? ""}</td>
+          <td style="white-space:nowrap"><b>${label(i)}</b></td><td style="white-space:nowrap">${stu(i.student_id)?.center || "-"}</td><td style="white-space:nowrap">${sch(i.school_name) || "-"}</td><td style="white-space:nowrap">${TERM_UP[i.stage] ?? ""}</td>
           <td data-wrap style="text-align:left;max-width:240px;overflow-wrap:anywhere">${i.file_name}</td><td class="note" style="white-space:nowrap">${ymd(i.uploaded_at)}</td>
           <td style="white-space:nowrap">${m ? sb(m[0], m[1], s?.state === "run" ? s.step : undefined) : sb("wait", "대기")}</td><td style="white-space:nowrap">${fmtDur(elapsed(s))}</td>
           <td style="font-size:var(--fs-s);white-space:nowrap;text-align:left">${s?.did ? html`<a href=${admHref(app.ws, i.student_id, "report", String(s.did), "parent")}>결과 열기</a>` : s?.msg ?? ""}</td></tr>`;
-      }) : html`<tr><td colspan="9" class="empty" data-wrap>진단할 생기부가 없습니다. 위 1.에서 올리기·글자로 바꾸기가 끝난 학생이 여기에 나타납니다. (이미 진단된 학생을 다시 진단하려면 학생 화면의 [다시 진단])</td></tr>`}</tbody></table></div>
+      }) : html`<tr><td colspan="10" class="empty" data-wrap>진단할 생기부가 없습니다. 위 1.에서 올리기·글자로 바꾸기가 끝난 학생이 여기에 나타납니다. (이미 진단된 학생을 다시 진단하려면 학생 화면의 [다시 진단])</td></tr>`}</tbody></table></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px">
       <button class=${upFocus() ? "btn" : "btn pri"} ?disabled=${!selN || run || !!diagBlock()} @click=${async () => { if (await ask("일괄 진단", `선택한 ${selN}명을 진단합니다. 시작할까요?`)) void diagStart(); }}>선택한 ${selN}명 진단</button>
       <button class="btn" ?disabled=${run || !Object.values(G.st).some((x) => x.state === "fail" || x.stopped) || !!diagBlock()} @click=${() => { Object.entries(G.st).forEach(([id, x]) => { if (x.state === "fail" || x.stopped) G.sel.add(Number(id)); }); void diagStart(); }}>실패·중지된 것 다시 진단</button>
