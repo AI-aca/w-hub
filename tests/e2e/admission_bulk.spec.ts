@@ -318,6 +318,19 @@ test("설정(관리): 목표·구간 저장 → 지시문 저장(새 버전) →
   const st2 = await call(request, "admSettings", {}, S.ad);
   expect(st2.scoring.cutoffs.map((c: J) => [c.min, c.label]).slice(3)).toEqual([[250, st.scoring.cutoffs[3].label], [230, "가상 새 구간"], [null, st.scoring.cutoffs[4].label]]);
   await sc.getByRole("button", { name: "5번째 구간 삭제" }).click();
+  // 지우기는 먼저 묻는다(총괄 msg_2879cfc3efd7 (4)) — [취소]면 그대로, [삭제]면 줄이 빠짐(저장해야 서버에 반영)
+  const dd = dlg(page, "구간 삭제");
+  await expect(dd).toContainText("5번째 구간(230점 이상 · 가상 새 구간)을 삭제할까요? [저장]을 눌러야 반영됩니다.");
+  await dd.getByRole("button", { name: "취소" }).click();
+  await expect(sc.getByLabel("5번째 구간 문구")).toHaveValue("가상 새 구간");
+  await sc.getByRole("button", { name: "5번째 구간 삭제" }).click();
+  await dlg(page, "구간 삭제").getByRole("button", { name: "삭제" }).click();
+  await expect(sc.getByLabel("5번째 구간 점수"), "지운 뒤 5번째는 나머지 줄").toBeDisabled();
+  // 주된 단추는 머리에 두지 않음(칸마다 저장하는 설정 화면) — 카드의 [저장]은 보통 단추, 제목 옆 '관리자 전용 설정'은 눌리는 알약이 아닌 글
+  await expect(sc.getByRole("button", { name: "저장", exact: true })).not.toHaveClass(/pri/);
+  await expect(page.locator(".main .btn.pri")).toHaveCount(0);
+  await expect(page.locator(".head .hfacts", { hasText: "관리자 전용 설정" })).toBeVisible();
+  await expect(page.locator(".head .chip", { hasText: "관리자 전용 설정" })).toHaveCount(0);
   await sc.getByRole("button", { name: "저장", exact: true }).click();
   await expect(sc.getByRole("status")).toHaveText("저장했습니다. 이후 진단부터 적용됩니다.");
   expect((await call(request, "admSettings", {}, S.ad)).scoring.cutoffs.map((c: J) => c.min)).toEqual([310, 295, 270, 250, null]);
