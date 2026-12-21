@@ -112,8 +112,10 @@ export function syllabusMain(app: App): TemplateResult {
 }
 
 // ── 학부모 안내장 ────────────────────────────────────────────────────────────
-/** 조건 줄 고르기 폭 하나(A — 같은 줄 고르기 칸 폭 한 가지) */
-export const SEL_W = "flex:none;width:176px";
+/** 조건 줄 고르기 폭 하나 — 틀 기준 152px(frame.css .cond select 와 같은 식, 총괄 결정 12-21) */
+export const SEL_W = "flex:none;width:calc(var(--sp-7) * 3 + var(--sp-2))";
+/** 글이 152px 에 다 들어가지 않는 고르기 칸만(리포트 차수 '리포트 1차 · 1~3회') */
+export const SEL_W_WIDE = "flex:none;width:176px";
 const WD = ["일", "월", "화", "수", "목", "금", "토"];
 export function letterMain(app: App): TemplateResult {
   const cls = classes();
