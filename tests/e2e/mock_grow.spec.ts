@@ -86,6 +86,8 @@ test("그리는 도중 위쪽 칸 입력·붙여넣기: 그 칸만 저장되고 
     dt.setData("text", "4\t4\n4\t4");
     el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
   });
+  // 이미 값이 있는 칸을 바꾸는 붙여넣기는 저장 전에 확인 창(모의고사 걷기 12-22 · 총괄 결정 1) → [계속]
+  await page.getByRole("dialog", { name: "이미 값이 있는 칸을 바꿉니다" }).getByRole("button", { name: "계속" }).click();
   await expect(page.locator("#toasts")).toContainText("4칸을 붙여넣어", { timeout: 10_000 });
   await allDrawn(page);
   // 다시 불러와 서버 값 확인

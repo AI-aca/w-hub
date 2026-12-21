@@ -108,3 +108,21 @@ Deno.test("점수 칸 검사: 빈칸·0·소수·음수·숫자 아님·만점 �
   deepStrictEqual(W.checkScore("가", 5), { ok: false, err: "숫자가 아닙니다" });
   deepStrictEqual(W.checkScore("0.1", 0), { ok: false, err: "만점(0) 초과" });
 });
+
+// 시험 둘 합계(pairCalc — 모의고사 종합성적 '시험 둘 합계' 보기, 총괄 결정 msg_401469450000): 손으로 셈한 값과 같은가
+Deno.test("pairCalc: 명부 학생으로 잇기 · 합계 석차(같은 점수 같은 석차) · 변화 · 뒤 시험 컷 대비 · 한쪽만 본 학생 · 보존용 기록 뺌", () => {
+  const cfg = (cut: W.MockCut[]): W.MockConfig => ({ math: { areas: ["가"], items: [{ no: "1", area: "가", max: 100 }] }, sci: { areas: ["나"], items: [{ no: "1", area: "나", max: 100 }] }, conv: { math: "1", sci: "1" }, cutoffs: cut });
+  const st = (name: string, m: number | null, s: number | null): W.MockStu => ({ name, center: "센터 1", grade: "중2", m: [m], s: [s] });
+  const a = W.calc({ config: cfg([{ name: "가컷", math: 50, sci: 50 }, { name: "앞만", math: 10, sci: 10 }]), students: [st("#1", 60, 40), st("#2", 80, 80), st("#3", 50, 50), st("#4", 90, 90), st("#5", 10, 10)] });
+  const b = W.calc({ config: cfg([{ name: "가컷", math: 60, sci: 60 }, { name: "빈컷", math: null, sci: null }]), students: [st("#6", 70, 50), st("#7", 70, 70), st("#8", 40, 40), st("#9", 100, 100)] });
+  // 앞: 가(100) 나(160) 다(100) 라(180, 뒤에 없음) 보존용(20) / 뒤: 가(120) 나(140) 다(80) 마(200, 앞에 없음)
+  const k = W.pairCalc(a, b, ["가", "나", "다", "라", null], ["가", "나", "다", "마"]);
+  deepStrictEqual(k.rows.map((r) => [r.key, r.sum, r.diff, r.rk]), [["나", 300, -20, 1], ["가", 220, 20, 2], ["다", 180, -20, 3]]);
+  strictEqual(k.N, 3); strictEqual(k.onlyA, 1); strictEqual(k.onlyB, 1); strictEqual(k.max, 400);
+  strictEqual(k.up, 1); strictEqual(k.down, 2); strictEqual(k.same, 0);
+  deepStrictEqual(k.cuts, [{ name: "가컷", tot: 120, over: 1 }]); // 두 시험 평균 150 · 110 · 90 중 120 이상 1명(빈 컷 줄은 뺌)
+  deepStrictEqual(k.dropped, ["앞만"]);
+  strictEqual(k.avgA, (100 + 160 + 100) / 3); strictEqual(k.avgB, (120 + 140 + 80) / 3);
+  const tie = W.pairCalc(a, a, ["가", null, "다", null, null], ["가", null, "다", null, null]); // 같은 점수(둘 다 100 + 100)는 같은 석차
+  deepStrictEqual(tie.rows.map((r) => r.rk), [1, 1]);
+});

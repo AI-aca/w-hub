@@ -33,5 +33,5 @@ export function icon(name: string): TemplateResult {
 /** off = 아직 열 수 없는 화면의 까닭(있으면 링크가 아니라 흐린 줄 — 눌러도 갈 곳 없는 # 링크를 두지 않는다, #183) */
 export function navItem(o: { href: string; label: string; icon: string; on: boolean; badge?: string | number; off?: string }): TemplateResult {
   if (o.off) return html`<span class="item nav off" aria-disabled="true" title=${o.off}>${icon(o.icon)}<span class="tx">${o.label}</span></span>`;
-  return html`<a class="item nav ${o.on ? "on" : ""}" href=${o.href} title=${o.label} aria-current=${o.on ? "page" : "false"}>${icon(o.icon)}<span class="tx">${o.label}</span>${o.badge ? html`<small>${o.badge}</small>` : nothing}</a>`;
+  return html`<a class="item nav ${o.on ? "on" : ""}" href=${o.href} title=${o.label} aria-label=${o.label} aria-current=${o.on ? "page" : "false"}>${icon(o.icon)}<span class="tx">${o.label}</span>${o.badge ? html`<small>${o.badge}</small>` : nothing}</a>`;
 }

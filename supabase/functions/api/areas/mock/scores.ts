@@ -169,15 +169,29 @@ export default [
       const studs = await tx`select s.id::text as id, s.center_id::int as center_id, coalesce(c.name, '') as center from people.students s left join org.centers c on c.id = s.center_id
                              where s.id::text = any(${ids}) and s.workspace_id = ${ws} and s.status = 'active'`;
       if (studs.length !== new Set(ids).size) fail("작업공간 명부에 없는 학생이 있습니다.");
+      // 학년 채우기(모의고사 걷기 12-22, 총괄 결정 2): 같은 학년도 앞 차수 시험(가장 가까운 차수)에 적힌 그 학생 학년 →
+      //   없으면 화면이 보낸 학년(공용 학년 셈 web/src/shared/core/grade.ts — 명부 입학 연도, body.grades) → 없으면 빈칸. 넣은 뒤 손으로 바꿀 수 있다(mockTakerSave)
+      const prev = new Map<string, string>();
+      for (const r of await tx`select distinct on (a.student_id) a.student_id::text as sid, a.grade_at
+                               from assess.attempts a join assess.assessments x on x.id = a.assessment_id
+                               where x.workspace_id = ${ws} and x.kind = 'mock' and x.status = 'active' and x.school_year = ${e.school_year} and x.round < ${e.round}
+                                 and a.student_id::text = any(${ids}) and coalesce(a.grade_at, '') <> ''
+                               order by a.student_id, x.round desc`) prev.set(String(r.sid), String(r.grade_at));
+      const hint = (body.grades && typeof body.grades === "object" && !Array.isArray(body.grades) ? body.grades : {}) as Record<string, unknown>;
+      const gradeFor = (sid: string): string | null => {
+        const p = prev.get(sid) ?? "", h = str(hint[sid], 4);
+        return MOCK_GRADES.includes(p) ? p : MOCK_GRADES.includes(h) ? h : null;
+      };
       let added = 0;
       for (const s of studs) {
         if (!inCenters(access!, s.center_id as number | null)) fail("담당 센터의 학생이 아닙니다.", 403, "forbidden");
-        const r = await tx`insert into assess.attempts (assessment_id, center_id, student_id, created_by, updated_by)
-                           values (${e.id}, ${s.center_id}, ${s.id}, ${me.email}, ${me.email})
+        const g = gradeFor(String(s.id));
+        const r = await tx`insert into assess.attempts (assessment_id, center_id, student_id, grade_at, created_by, updated_by)
+                           values (${e.id}, ${s.center_id}, ${s.id}, ${g}, ${me.email}, ${me.email})
                            on conflict (assessment_id, student_id) where kind = 'mock' and student_id is not null do nothing returning id::int as id`;
         added += r.length;
         // 바뀐 내역(서버 바탕 4 — S2): 학생마다 한 줄
-        if (r.length) await setLog(tx, e.id, "taker_add", null, { student_id: s.id, center: s.center }, me.email, { attempt_id: r[0].id as number });
+        if (r.length) await setLog(tx, e.id, "taker_add", null, { student_id: s.id, center: s.center, ...(g ? { grade: g } : {}) }, me.email, { attempt_id: r[0].id as number });
       }
       if (added) { await bump(tx, e.id, "math", me.email); await log(tx, me.email, "모의 응시자 넣기", { id: e.id, added }, ws, AREA); }
       return await sheetOut(tx, await examOf(tx, ws, e.id), true); // 바꾼 뒤 시험을 다시 읽어 보냄(고친 사람 이름)
@@ -228,7 +242,7 @@ export default [
     run: async ({ tx, ws, body, access }) => {
       const e = await examOf(tx, ws, body.id);
       const q = str(body.q, 40), cids = access!.center_ids;
-      const rows = await tx`select s.id::text as id, s.name, s.name_no, s.center_id::int as center_id, coalesce(c.name, '') as center
+      const rows = await tx`select s.id::text as id, s.name, s.name_no, s.center_id::int as center_id, coalesce(c.name, '') as center, s.entry_year::int as entry_year
                             from people.students s left join org.centers c on c.id = s.center_id
                             where s.workspace_id = ${ws} and s.status = 'active' and (${cids === null} or s.center_id = any(${cids ?? []}))
                               and (${q === ""} or s.name like ${"%" + q.replace(/[%_\\]/g, "\\$&") + "%"})

@@ -39,40 +39,41 @@ const loadUsers = async (app: App): Promise<boolean> => {
 export function usersMain(app: App): TemplateResult {
   const d = S.users;
   const aname = (m: Mem) => d?.areas.find((a) => a.workspace_id === m.workspace_id && a.area === m.area)?.name ?? m.area;
-  const wname = (id: string) => d?.workspaces.find((w) => w.id === id)?.name ?? id;
   // 권한 칩·권한 표의 영역 차례 = 위 띠 메뉴 차례(menu.ts 한 곳), 같은 메뉴 안은 DB 차례
   const wsAt = (id: string) => d?.workspaces.findIndex((w) => w.id === id) ?? 0;
   const memOrder = (ms: Mem[]) => [...ms].sort((a, b) => wsAt(a.workspace_id) - wsAt(b.workspace_id) || areaRank(a.area) - areaRank(b.area));
-  // 권한 칩: 작업공간별로 묶어 줄임(H6 총괄 결정) — 한 단계뿐이면 '모든 영역 관리'(그 작업공간 영역 전부) 또는 '관리 n', 섞였으면 '관리 3 · 입력 2 · 열람 1'.
-  //   누르면 그 작업공간의 칩 전체(전과 같은 칩)를 펼친다. 줄 누르기(계정 편집 창)로 번지지 않게 막는다
-  const permCell = (u: User) => {
-    const byWs = new Map<string, Mem[]>();
-    for (const m of memOrder(u.memberships)) byWs.set(m.workspace_id, [...(byWs.get(m.workspace_id) ?? []), m]);
-    return html`${[...byWs].map(([ws, ms]) => {
-      const k = `${u.email}|${ws}`, open = S.open.has(k);
-      const n = (r: Mem["role"]) => ms.filter((m) => m.role === r).length;
-      const roles = (["admin", "editor", "viewer"] as const).filter((r) => n(r));
-      const all = d?.areas.filter((a) => a.workspace_id === ws).length ?? 0;
-      const sum = roles.length === 1 ? (ms.length === all ? `모든 영역 ${ROLE_KO[roles[0]]}` : `${ROLE_KO[roles[0]]} ${ms.length}`) : roles.map((r) => `${ROLE_KO[r]} ${n(r)}`).join(" · ");
-      return html`<div class="perm-grp"><button type="button" class="chip perm-sum" aria-expanded=${open ? "true" : "false"} title=${open ? "접기" : "영역마다 펼쳐 보기"}
-        @click=${(e: Event) => { e.stopPropagation(); if (open) S.open.delete(k); else S.open.add(k); app.redraw(); }}>${wname(ws)} · ${sum} ${open ? "▴" : "▾"}</button>
-        ${open ? ms.map((m) => html`<span class="chip" style="margin:1px">${wname(ws)} ${aname(m)} ${ROLE_KO[m.role]}</span>`) : nothing}</div>`;
-    })}`;
+  // 권한 칩: 작업공간마다 칸 하나(칸 하나에 누르는 것 하나 — 총괄 msg_8d4680aa2bfc, 머리 = 작업공간 이름 + 권한). 한 단계뿐이면 '모든 영역 관리'(그 작업공간 영역 전부)
+  //   또는 '관리 n', 섞였으면 '관리 3 · 입력 2 · 열람 1'(H6 총괄 결정). 누르면 그 작업공간의 칩 전체를 펼친다
+  const permCell = (u: User, ws: string) => {
+    const ms = memOrder(u.memberships).filter((m) => m.workspace_id === ws);
+    if (!ms.length) return html`<span class="note">없음</span>`;
+    const k = `${u.email}|${ws}`, open = S.open.has(k);
+    const n = (r: Mem["role"]) => ms.filter((m) => m.role === r).length;
+    const roles = (["admin", "editor", "viewer"] as const).filter((r) => n(r));
+    const all = d?.areas.filter((a) => a.workspace_id === ws).length ?? 0;
+    const sum = roles.length === 1 ? (ms.length === all ? `모든 영역 ${ROLE_KO[roles[0]]}` : `${ROLE_KO[roles[0]]} ${ms.length}`) : roles.map((r) => `${ROLE_KO[r]} ${n(r)}`).join(" · ");
+    return html`<div class="perm-grp"><button type="button" class="chip perm-sum" aria-expanded=${open ? "true" : "false"} title=${open ? "접기" : "영역마다 펼쳐 보기"}
+      @click=${() => { if (open) S.open.delete(k); else S.open.add(k); app.redraw(); }}>${sum} ${open ? "▴" : "▾"}</button>
+      ${open ? ms.map((m) => html`<span class="chip">${aname(m)} ${ROLE_KO[m.role]}</span>`) : nothing}</div>`;
   };
   const cols: Col<User>[] = [
     { key: "status", label: "상태", value: (u) => ({ pending: 0, approved: 1, blocked: 2 })[u.status],
       cell: (u) => html`<span class="chip ${u.status === "pending" ? "warn" : u.status === "blocked" ? "bad" : "ok"}">${STATUS_KO[u.status]}</span>` },
     { key: "name", label: "이름", left: true, value: (u) => u.name, cell: (u) => html`<b>${u.name || "(이름 없음)"}</b>${u.is_owner ? html` <span class="chip info">원장</span>` : nothing}` },
     { key: "email", label: "이메일", left: true, value: (u) => u.email },
-    { key: "perm", label: "권한", wrap: true, value: (u) => u.memberships.length,
-      cell: (u) => u.is_owner ? "전체" : u.memberships.length ? permCell(u) : html`<span class="note">없음</span>` },
+    ...(d?.workspaces ?? []).map((w): Col<User> => ({ key: `perm:${w.id}`, label: `${w.name} 권한`, value: (u) => u.memberships.filter((m) => m.workspace_id === w.id).length,
+      cell: (u) => u.is_owner ? "전체" : permCell(u, w.id) })),
     { key: "seen", label: "최근 접속", value: (u) => u.last_seen ?? "", cell: (u) => dtcell(u.last_seen) },
+    // 줄 누르기 대신 끝 칸 [고치기](항목 117 짜임 글 26 승인 msg_cf40a2eaba08)
+    { key: "edit", label: "고치기", act: true, value: () => null,
+      cell: (u) => html`<button class="btn sm" aria-label=${`${u.name || u.email} 고치기`} @click=${() => editUser(app, u)}>고치기</button>` },
   ];
-  const narrow = ["name", "perm"]; // 좁은 폭 차례(공용 표 opt.narrow): 이름(고정 칸) 다음 권한(H5)
+  const narrow = ["name", ...(d?.workspaces ?? []).map((w) => `perm:${w.id}`)]; // 좁은 폭 차례(공용 표 opt.narrow): 이름(고정 칸) 다음 작업공간별 권한(H5)
   // 주 단추는 화면에 하나 — 머리의 주 단추 자리(primary, 화면_기준 3-3)
-  return html`${head({ title: "계정·권한", primary: html`<button class="btn pri" @click=${() => editUser(app, null)}>+ 계정 추가</button>` })}
+  //   목록(영역·작업공간)을 받기 전에는 창을 그릴 수 없어 누르면 아무 일도 없었다 → 받을 때까지 잠그고 까닭을 알림(관리 걷기 12-22)
+  return html`${head({ title: "계정·권한", primary: html`<button class="btn pri" ?disabled=${!d} title=${d ? "" : "계정 목록을 불러오는 중입니다"} @click=${() => editUser(app, null)}>+ 계정 추가</button>` })}
     <div class="content">
-      <div class="card" style="overflow:auto">${d ? table(d.users, cols, S.t, { redraw: app.redraw, narrow, onRow: (u) => editUser(app, u) }) : S.err ? failHere(S.err, () => { S.err = ""; app.redraw(); }) : html`<div class="loading">불러오는 중…</div>`}</div>
+      <div class="card">${d ? table(d.users, cols, S.t, { redraw: app.redraw, narrow }) : S.err ? failHere(S.err, () => { S.err = ""; app.redraw(); }) : html`<div class="loading">불러오는 중…</div>`}</div>
     </div>`;
 }
 

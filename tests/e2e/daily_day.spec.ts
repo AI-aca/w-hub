@@ -115,7 +115,7 @@ test("빈 날: 시작 기준값이 없으면 숫자 대신 안내, 줄이 없으
   await open(page, "dd-ed@test.kr", dayUrl(EMPTY));
   await expect(page.locator("h1.title")).toHaveText("일별 보고");
   await expect(page.locator(".side").getByRole("link")).toHaveText(["일별 보고", "주별 보고", "월별 보고"]);
-  await expect(page.getByText("시작 기준값이 아직 없습니다. 관리자가 일일보고 설정에서 한 번 넣으면 학생수가 나옵니다.")).toBeVisible();
+  await expect(page.getByText("시작 기준값이 아직 없습니다. 일일보고 설정에서 한 번 넣으면 학생수가 나옵니다(관리 권한).")).toBeVisible();
   await expect(page.getByText("이 날 넣은 줄이 없습니다. + 그날 줄을 눌러 넣으세요.")).toBeVisible();
   await expect(page.getByLabel("날짜", { exact: true })).toHaveValue(EMPTY);
   await call(request, "dailyBaselineSave", { day: "2026-03-01", regular: 100, special: 10, separate: 5, memo: "가상 시작" }, S.ad);
@@ -241,7 +241,7 @@ test("진단 → 신규에서 유형을 안 고르면: 저장됨이 아니라 �
   await expect(date).toHaveValue("2026-03-06");
   await expect(page.getByTestId("daily-wait-other")).toContainText("03-05 (목)");
   await expect(page.locator(".savest.bad")).toHaveText("저장 안 됨");
-  await page.getByRole("button", { name: "앞 날" }).click();
+  await page.getByRole("button", { name: "전날" }).click();
   await expect(date).toHaveValue(WAIT);
   await expect(cell(page, 1, "구분")).toHaveValue("new");
   await expect(page.getByTestId("daily-wait")).toBeVisible();
@@ -398,6 +398,12 @@ test("끊겨 보관 중인 새 줄: 날짜를 옮기려 하면 묻고, 갔다 �
   await expect(page.getByTestId("daily-wait")).toHaveText("1번째 줄은 학생 이름을 넣으면 저장됩니다.");
   await expect(page.getByTestId("daily-wait")).toHaveClass(/soft/);
   await expect(page.locator(".savest.bad")).toHaveCount(0);
+  // 머리는 '저장됨'이 아니라 경고색 '저장 안 된 줄 1개' — 누르면 그 줄의 빈 칸(학생)으로(항목 117 총괄 msg_841188919ae7)
+  await expect(page.locator(".savest.ok")).toHaveCount(0);
+  await expect(page.getByTestId("daily-unsaved")).toHaveText("저장 안 된 줄 1개");
+  await expect(page.getByTestId("daily-unsaved")).toHaveClass(/warn/);
+  await page.getByTestId("daily-unsaved").click();
+  await expect(cell(page, 1, "학생")).toBeFocused();
   await cell(page, 1, "학생").fill("가상끊김01");
   await cell(page, 1, "학생").press("Tab");
   await expect(page.locator(".daily-lock.bad")).toContainText("저장하지 못한 줄 1개");
@@ -405,7 +411,7 @@ test("끊겨 보관 중인 새 줄: 날짜를 옮기려 하면 묻고, 갔다 �
   await dlg(page, "저장 안 된 줄").getByRole("button", { name: "옮기기" }).click();
   await expect(page.getByLabel("날짜", { exact: true })).toHaveValue("2026-03-04");
   await expect(cell(page, 1, "학생")).toHaveCount(0);
-  await page.getByRole("button", { name: "앞 날" }).click();
+  await page.getByRole("button", { name: "전날" }).click();
   await expect(page.getByLabel("날짜", { exact: true })).toHaveValue(HOLD);
   await expect(cell(page, 1, "학생")).toHaveValue("가상끊김01");
   down = false;

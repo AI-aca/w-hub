@@ -8,7 +8,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import * as O0 from "../server/wmock/report_original.js";
-import { calc } from "../../web/src/shared/core/mock_calc";
+import { calc, f1, pairCalc } from "../../web/src/shared/core/mock_calc";
 import { parseTool, toolSheets } from "../../web/src/areas/scores/tool";
 import { readXlsx } from "../../web/src/shared/core/xlsx_read";
 import { xlsxBytes } from "../../web/src/shared/core/xlsx";
@@ -42,11 +42,13 @@ const labelOf = (t: J) => t.name + (t.name_no > 0 ? String(t.name_no) : "");
 const origExam = (g: J) => ({ year: g.exam.school_year, round: g.exam.round,
   config: { title: g.exam.title, math: { areas: g.exam.areas.math, items: g.items.math }, sci: { areas: g.exam.areas.sci, items: g.items.sci }, conv: g.exam.conv, cutoffs: g.cutoffs.map((c: J) => ({ name: c.name, math: c.math, sci: c.sci })) },
   students: g.takers.map((t: J) => ({ name: labelOf(t), center: t.center, grade: t.grade, m: t.m, s: t.s })) });
+/** 성적표 대조용: 일부러 다름(총괄 결정 12-22 판단 5) — W-HUB 성적표는 값이 하나도 없는 커트라인 줄을 싣지 않으므로 원본에도 그 줄을 뺀 시험을 준다(값 있는 줄은 그대로 대조) */
+const forReport = (ex: J) => ({ ...ex, config: { ...ex.config, cutoffs: ex.config.cutoffs.filter((c: J) => c.math != null || c.sci != null) } });
 /** 화면 HTML → 비교 조각(성적표 쪽 맞춤 class g1·g2·f1~f3 은 화면 크기에 따라 붙으므로 뺀다) */
 const domTokens = (h: string) => orgFree(tokens(h).map((t) => (t.startsWith("<div.mrp") ? t.replace(/\.(g1|g2|f1|f2|f3|fz)\b/g, "") : t)));
 /** 성적표 목록에서 학생 이름을 눌러 보기 창을 연다(창 안 성적표 2쪽까지) */
 async function openRp(page: Page, name: string): Promise<void> {
-  await page.locator(".mk-rp-list").getByRole("button", { name, exact: true }).click();
+  await page.locator(".mk-rp-list").getByRole("button", { name: `${name} 성적표 보기`, exact: true }).click(); // 이름은 학생 링크, 성적표는 [보기] 칸(항목 117 짜임 글 10)
   await expect(page.locator("dialog.pv .mrp")).toHaveCount(2);
   await expect(page.locator("dialog.pv .mrp .who .v").first()).toHaveText(name);
   await page.waitForFunction(() => !document.querySelector("dialog.pv")?.getAnimations().length); // 여는 움직임 끝(사진용)
@@ -118,7 +120,7 @@ test("성적표: 2쪽 글자·표가 원본과 같음(기본 평균·직접 고�
   await page.goto(`/#/weiz/mock/${S.e1}/report`);
   await expect(page.locator(".mk-rp-list tbody tr")).toHaveCount(24);
   const g = await call(request, S.owner, "mockGet", { id: S.e1 });
-  const ex = origExam(g), k = O.calc(ex);
+  const ex = forReport(origExam(g)), k = O.calc(ex);
   O.S.avgMode = "default"; O.S.avgSel = [];
   for (const n of [NAMES[0], NAMES[13], NAMES[23]]) {
     const i = g.takers.findIndex((t: J) => labelOf(t) === n);
@@ -217,7 +219,7 @@ test("성적표: PDF로 저장(A4 2쪽) · 일괄 PDF ZIP(고른 센터 전원, 
   // 과거 자료용 센터 보기를 켜면 보존용 기록도 고를 수 있음
   await page.getByLabel("센터", { exact: true }).selectOption("");
   await page.getByRole("checkbox", { name: "과거 자료 보기" }).click();
-  await page.locator(".mk-rp-list").getByRole("button", { name: "옛응시가", exact: true }).click();
+  await page.locator(".mk-rp-list").getByRole("button", { name: "옛응시가 성적표 보기", exact: true }).click();
   await expect(page.locator("dialog.pv .mrp .who .c").first()).toHaveText("대치 센터");
   await closeRp(page);
   await page.getByRole("checkbox", { name: "과거 자료 보기" }).click();
@@ -244,7 +246,7 @@ test("검수 L-4: 문항이 아주 많아(과목당 80) 2쪽이 넘쳐도 잘리
   const fit = await page.locator("dialog.pv .mrp").nth(1).evaluate((e) => [e.scrollHeight, e.clientHeight]);
   expect(fit[0], `2쪽 내용 높이 ${fit[0]} ≤ 쪽 높이 ${fit[1]}`).toBeLessThanOrEqual(fit[1] + 1);
   const g2 = await call(request, S.owner, "mockGet", { id });
-  const ex = origExam(g2), i = g2.takers.findIndex((t: J) => labelOf(t) === NAMES[0]);
+  const ex = forReport(origExam(g2)), i = g2.takers.findIndex((t: J) => labelOf(t) === NAMES[0]);
   O.S.avgMode = "default"; O.S.avgSel = [];
   expect(domTokens(await page.locator("dialog.pv .mrp-wrap").innerHTML()), "문항 많은 성적표도 글자·표는 원본과 같음").toEqual(orgFree(tokens(O.reportHtml(ex, O.calc(ex), i), true)));
   if (shots) await page.locator("dialog.pv .mrp").nth(1).screenshot({ path: `${shots}/54c_모의_성적표_2쪽_문항80.png` });
@@ -296,6 +298,77 @@ test("성적 추이: 학생 표가 원본과 같음 + 반·센터 평균(머리 
   await expect(page.locator(".mk-fresh")).toContainText("다른 분이 새로 입력한 점수가 있습니다", { timeout: 25_000 });
   await page.locator(".mk-fresh").getByRole("button", { name: "다시 불러오기" }).click();
   await expect(page.locator(".mk-fresh")).toHaveCount(0);
+});
+
+/** 화면 state.ts toCalc 와 같은 모양(시험 한 장 → 계산 입력) */
+const toCalc = (g: J) => ({ config: { math: { areas: g.exam.areas.math, items: g.items.math }, sci: { areas: g.exam.areas.sci, items: g.items.sci }, conv: g.exam.conv,
+  cutoffs: g.cutoffs.map((c: J) => ({ name: c.name, math: c.math, sci: c.sci })) }, students: g.takers.map((t: J) => ({ name: `#${t.id}`, center: t.center, grade: t.grade, m: t.m, s: t.s })) });
+// 시험 둘 합계(종합성적 머리 탭, 총괄 결정 msg_401469450000): 견줄 시험 기본 = 바로 앞 차수 · 합계 석차·합계·변화·컷 대비가 계산 파일(pairCalc)과 같음 · 센터를 골라도 석차는 그대로
+test("종합성적 › 시험 둘 합계: 1차 + 2차 합계 석차 · 변화 · 뒤 시험 컷 대비가 계산 파일과 같음 · 한 시험만 본 학생·보존용 기록은 빠짐 + 캡처", async ({ page, request }) => {
+  test.setTimeout(90_000);
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, "rp-vw@test.kr", "열람선생");
+  await page.goto(`/#/weiz/mock/${S.e2}/total`);
+  await expect(page.locator("table[aria-label=\"종합성적\"]")).toBeVisible();
+  await page.getByRole("tab", { name: "시험 둘 합계", exact: true }).click();
+  await expect(page).toHaveURL(/[?&]w=sum/);
+  const tb = page.locator("table[aria-label=\"시험 둘 합계\"]");
+  await expect(tb).toBeVisible();
+  await expect(page.getByLabel("견줄 시험", { exact: true })).toHaveValue(String(S.e1)); // 바로 앞 차수
+  const tr = await call(request, S.owner, "mockTrend", { school_year: 2028 });
+  const [a, b] = [S.e1, S.e2].map((id: number) => tr.exams.find((g: J) => g.exam.id === id));
+  const k = pairCalc(calc(toCalc(a)), calc(toCalc(b)), a.takers.map((t: J) => t.student_id), b.takers.map((t: J) => t.student_id));
+  expect(k.N, "두 시험 다 본 학생(2차는 18명, 한 과목도 안 본 학생 빼고)").toBeGreaterThan(10);
+  await expect(tb.locator("tbody tr")).toHaveCount(k.N);
+  await expect(tb.locator("thead")).toContainText("1차 (앞)");
+  await expect(tb.locator("thead")).toContainText("2차 (뒤)");
+  await expect(tb.locator("thead")).toContainText(`만점 ${Math.round(k.max * 10) / 10}`);
+  expect(k.cuts.map((c) => c.name), "뒤 시험 컷 중 값이 있는 둘").toEqual(["서울, 경기, KSA", "인천, 대구, 대전"]);
+  const sgn = (v: number) => (v > 0 ? "+" : "") + f1(v);
+  for (const [n, r] of k.rows.slice(0, 5).entries()) {
+    const cells = tb.locator("tbody tr").nth(n).locator("td");
+    const t = b.takers[r.ib];
+    await expect(cells.nth(0)).toHaveText(String(r.rk));
+    await expect(cells.nth(1)).toHaveText(labelOf(t));
+    await expect(cells.nth(6)).toHaveText(f1(r.a));
+    await expect(cells.nth(9)).toHaveText(f1(r.b));
+    await expect(cells.nth(10)).toHaveText(f1(r.sum));
+    await expect(cells.nth(11)).toHaveText(sgn(r.diff));
+    await expect(cells.nth(12)).toHaveText(sgn(r.avg - k.cuts[0].tot));
+  }
+  await expect(page.locator(".kpis")).toContainText(`${k.N}명`);
+  await expect(page.locator(".kpis .kpi").filter({ hasText: "오른 학생" })).toContainText(`${k.up}명`);
+  await expect(page.locator(".kpis .kpi").filter({ hasText: "내린 학생" })).toContainText(`${k.down}명`);
+  await expect(page.locator(".content")).toContainText(`1차만 ${k.onlyA}명`);
+  await expect(tb).not.toContainText("옛응시"); // 보존용 기록(명부 학생 아님)은 잇지 못해 빠짐
+  await shot(page, "56a_모의_시험둘합계");
+  // 센터를 고르면 그 센터 줄만, 석차는 전체 기준 그대로
+  const cen = b.takers[k.rows[k.rows.length - 1].ib].center, inCen = k.rows.filter((r) => b.takers[r.ib].center === cen); // 꼴찌 학생의 센터(첫 줄 석차가 1이 아닐 수 있게)
+  await page.getByLabel("센터", { exact: true }).selectOption(cen);
+  await expect(tb.locator("tbody tr")).toHaveCount(inCen.length);
+  await expect(tb.locator("tbody tr").first().locator("td").first()).toHaveText(String(inCen[0].rk));
+  await page.getByLabel("센터", { exact: true }).selectOption("");
+  // 이 시험 탭으로 돌아오면 종합성적 그대로
+  await page.getByRole("tab", { name: "이 시험", exact: true }).click();
+  await expect(page.locator("table[aria-label=\"종합성적\"]")).toBeVisible();
+  await expect(page).not.toHaveURL(/[?&]w=sum/);
+});
+
+// 원장 계정 1707 · 1440 · 390 사진(총괄 msg_51e70bd50811 · 390 은 msg_4d54a2e12db3): 견줄 시험은 탭 줄 오른쪽 끝(390 은 탭 아래 줄), 숫자 카드 값은 한 줄(넓은 폭)
+test("종합성적 › 시험 둘 합계: 원장 1707 · 1440 · 390 — 견줄 시험은 탭 줄 오른쪽 끝 · 숫자 카드 값 한 줄 + 캡처", async ({ page }) => {
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr", "원장");
+  for (const w of [1707, 1440, 390]) {
+    await page.setViewportSize({ width: w, height: w < 768 ? 844 : 1000 });
+    await page.goto(`/#/weiz/mock/${S.e2}/total?w=sum`);
+    await expect(page.locator("table[aria-label=\"시험 둘 합계\"]")).toBeVisible();
+    await expect(page.locator(".head .tabend").getByLabel("견줄 시험", { exact: true })).toBeVisible();
+    if (w >= 768) for (const v of await page.locator(".kpis .kpi .v").all()) expect((await v.boundingBox())!.height, `숫자 카드 값 한 줄(${w})`).toBeLessThan(60);
+    await shot(page, `56b_모의_시험둘합계_원장_${w}`);
+  }
+  await page.setViewportSize({ width: 1360, height: 860 });
 });
 
 test("시험 목록·가져오기: 내보낸 엑셀로 새 차수 가져오기 → 덮어쓰기(바뀐 칸 1) → 만점 초과 파일은 실행 막힘, 입력 계정은 가져오기 없음 + 캡처", async ({ page, request }) => {
@@ -381,8 +454,8 @@ test("보기 창: 앞·뒤 = 목록 차례·거른 그대로(끝에서 못 누�
   const rows = page.locator(".mk-rp-list tbody tr");
   const n = await rows.count();
   expect(n).toBeGreaterThan(2);
-  const names = await rows.locator("button.pv-open").allTextContents();
-  await rows.nth(1).getByRole("button", { name: names[1], exact: true }).click();
+  const names = (await rows.locator("td:nth-child(2)").allTextContents()).map((x) => x.trim());
+  await rows.nth(1).getByRole("button", { name: `${names[1]} 성적표 보기`, exact: true }).click();
   await expect(pvName(page)).toHaveText(names[1]);
   await expect(pvPos(page)).toHaveText(`2번째 / 모두 ${n}명`);
   await expect(page).toHaveURL(/[?&]o=1(&|$)/);
@@ -415,13 +488,13 @@ test("보기 창: 앞·뒤 = 목록 차례·거른 그대로(끝에서 못 누�
   await expect(p2.locator("dialog.pv .mrp .who .v").first()).toHaveText(names[n - 2]);
   await p2.close();
   // 뒤로 가기 = 닫기(주소에서 o 가 빠짐) · 목록은 마지막에 본 학생 줄
-  await page.locator(".mk-rp-list").getByRole("button", { name: names[0], exact: true }).count(); // 목록이 그려져 있음(창 뒤)
+  await page.locator(".mk-rp-list").getByRole("button", { name: `${names[0]} 성적표 보기`, exact: true }).count(); // 목록이 그려져 있음(창 뒤)
   await page.keyboard.press("Escape");
   await expect(dlg).toHaveCount(0);
   await expect(page).not.toHaveURL(/[?&]o=1/);
   await expect(page.locator(".mk-rp-list tr.pick")).toContainText(names[n - 2]);
   await expect(page.locator(".mk-rp-list tr.pick button.pv-open")).toBeFocused();
-  await page.locator(".mk-rp-list").getByRole("button", { name: names[0], exact: true }).click();
+  await page.locator(".mk-rp-list").getByRole("button", { name: `${names[0]} 성적표 보기`, exact: true }).click();
   await expect(pvName(page)).toHaveText(names[0]);
   await page.goBack();
   await expect(dlg).toHaveCount(0);

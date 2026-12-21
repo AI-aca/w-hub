@@ -15,11 +15,11 @@ import { openPaperLog } from "./log";
 import { inputMain } from "./input";
 import { uploadButton, uploadGuard } from "./upload";
 import { spellCheck } from "./spell";
-import { reportMain, staleReport } from "./report";
+import { reportActions, reportMain, reportPrimary, staleReport } from "./report";
 import { listMain, statsMain, statsPaperBtn, statsPrimary } from "./stats";
 import { settingsMain, settingsSave, staleSettings } from "./settings";
-import { analysisHelp } from "./help";
 import { failHere } from "../../shared/ui/net";
+import { qtip } from "../../shared/ui/qtip";
 import { aiCard } from "./ai_view";
 import { openAiStart } from "./ai_start";
 import { AIS, findRun, inReview, loadReady, subjectOff } from "./ai_state";
@@ -74,47 +74,54 @@ function main(app: App, tab: string, cond: TemplateResult): TemplateResult {
   const sm = tab === "report" && isPicked ? scoreMark(A.marks, { sem: A.sem, period: A.period, school: A.school, grade: A.grade }) : null;
   const toStats = sm && sm > 0 ? html`<a class="btn" href=${withQ(href(app.ws, "naesin", "stats"), {
     c: A.center, y: A.year, s: A.subject, l: A.level, sc: A.school, g: A.grade, e: `${A.sem}-${A.period}`,
-  })}>이 시험의 성적 통계 보기</a>` : nothing;
+  })} title="이 시험의 성적 통계 화면으로 갑니다">성적 통계</a>` : nothing; // 문항 리포트 머리 단추 이름을 줄임(뜻은 title — 항목 117 총괄 msg_55b547242b48)
 
-  const inputActions = tab === "input" && isPicked && !E.loading && !E.err ? html`
-    ${ed ? aiButton(app) : nothing}
-    ${ed ? uploadButton(app, "엑셀로 올리기", E.busy) : nothing}
-    ${savedCount ? html`<label class="chk" title="켜면 한글 파일의 문항 번호 옆에 확정한 단원·난이도를 적습니다(학생용은 끈 채로)"><input type="checkbox" data-testid="ana-hwpx-tags" .checked=${live(HX.tags)} @change=${(e: Event) => { HX.tags = (e.target as HTMLInputElement).checked; }}>단원·난이도 표시</label>
-      <button class="btn" ?disabled=${E.busy} @click=${() => void downloadHwpx(app)} title="시험지 한글 파일(.hwpx)을 만들어 내려받습니다">한글 파일로 내려받기</button>` : nothing}
+  const inputOk = tab === "input" && isPicked && !E.loading && !E.err;
+  // [엑셀 올리기] · [한글 내려받기]는 짝으로 줄인 이름(긴 이름은 title): 1366 머리 한 줄에 들게 — CI 리눅스 글꼴에서 꺾여 조건 줄이 48px 내려갔다(항목 117 총괄 msg_a953abe0f29f)
+  const inputActions = inputOk ? html`
+    ${ed ? uploadButton(app, "엑셀 올리기", E.busy, "엑셀 올리기 — 엑셀 파일의 문항을 이 시험에 올립니다") : nothing}
+    ${savedCount ? html`<button class="btn" ?disabled=${E.busy} @click=${() => void downloadHwpx(app)} title="한글 내려받기 — 시험지 한글 파일(.hwpx)을 만들어 내려받습니다">한글 내려받기</button>` : nothing}
     ${ed ? html`<button class="btn" ?disabled=${E.busy} @click=${() => void spellCheck(app)}>존칭·오타 검사</button>` : nothing}` : nothing;
   // [시험 삭제]는 자주 쓰는 단추와 떨어뜨려 문항 표 아래 따로(둘러보기 Wk150 — 권한·지우기 전 확인은 그대로)
   const delBtn = tab === "input" && isPicked && !E.loading && !E.err && adm && E.paper
     ? html`<div class="an-danger"><button class="btn bad" ?disabled=${E.busy} @click=${() => void deletePaper(app)}>시험 삭제</button></div>` : nothing;
-  // 바뀐 내역은 머리 보조 단추 맨 뒤(사용법 안내 다음 — 항목 117 390 결정)
+  // 바뀐 내역은 머리 보조 단추 맨 뒤(항목 117 390 결정). [사용법 안내]는 위 띠 [사용 안내]의 내신 사용법 글로 옮김(msg_7f6aa2614db5)
   const inputLog = tab === "input" && isPicked && !E.loading && !E.err ? html`<button class="btn" ?disabled=${E.busy} @click=${() => openPaperLog(app)}>바뀐 내역</button>` : nothing;
 
   if (tab !== "settings") staleSettings();
   const hd = head({
     title: PAPER_SCREENS.find((t) => t.key === tab)?.label ?? "기출 분석",
     cond,
-    chips: tab === "input" && isPicked && !E.loading && !E.err ? html`<span class="chip">${savedCount}문항</span>` : undefined,
-    save: tab === "input" && isPicked ? paperSave(app) : tab === "settings" && adm ? settingsSave(app) : undefined,
-    primary: tab === "stats" ? statsPrimary(app) : undefined,
-    actions: html`${tab === "stats" && A.subject ? statsPaperBtn(app) : nothing}${toStats}${inputActions}<button class="btn" @click=${analysisHelp}>사용법 안내</button>${inputLog}`,
+    chips: tab === "input" && isPicked && !E.loading && !E.err ? html`<span class="chip">${savedCount}문항</span>`
+      // 내신 설정: 어느 센터에 들어가는지 안내는 본문 위가 아니라 제목 옆 [설명](항목 117 총괄 판정 msg_d25bb3d6a1a7)
+      : tab === "settings" && adm && A.boot!.centers.length > 1 && app.ws !== "yonsei" ? qtip(`과목·가져오기·학원 표시 이름은 제목 옆에서 고른 센터(${centerName()})에 들어갑니다. 선택 목록은 모든 센터 공통입니다.`) : undefined,
+    // 문항 입력의 저장 표시는 머리가 아니라 표 위 줄 오른쪽(1366 에서 저장 표시가 뜨면 주된 단추가 둘째 줄로 꺾여 조건 줄이 48px 내려감 — 총괄 msg_8d4680aa2bfc)
+    save: tab === "settings" && adm ? settingsSave(app) : undefined,
+    // 문항 입력의 주된 일 = [시험지로 AI 분석](짜임 글 Zj4Wq8Rt2Kp6Ym3 4 — 승인 msg_cf40a2eaba08)
+    primary: tab === "stats" ? statsPrimary(app) : tab === "report" && isPicked ? reportPrimary(app) : inputOk && ed ? aiButton(app) : undefined,
+    actions: html`${tab === "stats" && A.subject ? statsPaperBtn(app) : nothing}${tab === "report" && isPicked ? reportActions(app) : nothing}${toStats}${inputActions}${inputLog}`,
   });
   const body = (t: TemplateResult) => html`${hd}<div class="content ana">${t}</div>`;
-  if (tab === "settings") return body(adm ? html`${A.boot!.centers.length > 1 && app.ws !== "yonsei" ? html`<p class="note" style="margin:0 0 12px">과목·가져오기·학원 표시 이름은 조건 줄에서 고른 센터(${centerName()})에 들어갑니다. 선택 목록은 모든 센터 공통입니다.</p>` : nothing}${settingsMain(app)}`
+  if (tab === "settings") return body(adm ? settingsMain(app)
     : html`<div class="card"><div class="empty">내신 설정은 관리 권한이 있는 분만 쓸 수 있습니다.</div></div>`);
   if (!A.subject) return body(guide(app));
   if (tab === "stats") return body(statsMain(app));
   if (tab === "list") return body(listMain(app, (p: PaperItem) => void openFromList(app, p)));
   if (!isPicked) return body(guide(app));
   // AI 검수 중에는 아래 문항 표를 접고 한 줄만(어느 표를 고치는지 헷갈리지 않게 — 둘러보기 Wk150)
-  return body(tab === "report" ? reportMain(app) : inReview() ? html`${aiCard(app)}<p class="note an-folded">확정하면 여기로 들어갑니다.</p>` : html`${aiCard(app)}${inputMain(app)}${delBtn}`);
+  // 한글 파일 [단원·난이도 표시]는 머리가 아니라 표 위 줄(짜임 글 4)
+  const tags = inputOk && savedCount ? html`<label class="chk" title="켜면 한글 파일의 문항 번호 옆에 확정한 단원·난이도를 적습니다(학생용은 끈 채로)"><input type="checkbox" data-testid="ana-hwpx-tags" .checked=${live(HX.tags)} @change=${(e: Event) => { HX.tags = (e.target as HTMLInputElement).checked; }}>단원·난이도 표시</label>` : nothing;
+  const top = html`<div class="an-tools an-tags">${tags}<span class="sp"></span><span class="hsave">${paperSave(app)}</span></div>`;
+  return body(tab === "report" ? reportMain(app) : inReview() ? html`${aiCard(app)}<p class="note an-folded">확정하면 여기로 들어갑니다.</p>` : html`${aiCard(app)}${top}${inputMain(app)}${delBtn}`);
 }
 
 /** [시험지로 AI 분석]: 이 과목 형식의 AI 키·지시문이 없으면(한글 변환 전용도 못 하면) 꺼 두고 까닭을 단추 설명으로(입시 aiBlock 과 같은 방식). 따라 보는 분석이 있으면 숨김
  *  AI 대상 과목이 아니면 까닭을 옆에 글로 보인다(총괄 결정 11). 한글 변환 전용은 대상 과목과 상관없이 쓸 수 있어 그때는 단추를 켜 둔다(검수 Rv286 2차 7) */
-function aiButton(app: App): TemplateResult {
-  if (AIS.runId && AIS.got && !["confirmed", "cancelled"].includes(AIS.got.run.status)) return html``;
+function aiButton(app: App): TemplateResult | undefined {
+  if (AIS.runId && AIS.got && !["confirmed", "cancelled"].includes(AIS.got.run.status)) return undefined;
   const full = AIS.ready ? AIS.ready[E.layout === "english" ? "english" : "basic"] : null;
   const off = subjectOff(A.subject), hx = AIS.ready?.hwpx ?? null, b = off ? hx : full && hx ? full : null; // 대상 과목이 아니어도 한글 변환만은 됨 — 그것도 못 하면(키·지시문) 끔
-  return html`${off ? html`<span class="note" data-testid="ai-subject-off">${off.msg}${hx ? "" : " 한글 변환만 할 수 있습니다."}</span>` : nothing}<button class="btn" ?disabled=${E.busy || !AIS.ready || !!b} title=${b?.msg ?? (AIS.ready ? "시험지 그림을 올려 AI 가 문항을 분석합니다" : AIS.readyBad ? "AI 준비 상태를 받지 못했습니다. 잠시 뒤 다시 확인합니다." : "AI 준비 상태를 확인하는 중…")}
+  return html`${off ? html`<span class="note" data-testid="ai-subject-off">${off.msg}${hx ? "" : " 한글 변환만 할 수 있습니다."}</span>` : nothing}<button class="btn pri" ?disabled=${E.busy || !AIS.ready || !!b} title=${b?.msg ?? (AIS.ready ? "시험지 그림을 올려 AI 가 문항을 분석합니다" : AIS.readyBad ? "AI 준비 상태를 받지 못했습니다. 잠시 뒤 다시 확인합니다." : "AI 준비 상태를 확인하는 중…")}
     @click=${() => openAiStart(app)}>시험지로 AI 분석</button>`;
 }
 

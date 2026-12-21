@@ -190,11 +190,10 @@ export function recordBasis(extracted: unknown, scores0: unknown, advice0: unkno
   if (warns.length) parts.push(`**감점 주의**\n\n${warns.map((w) => `- ${w}`).join("\n")}`);
   return {
     report: parts.join("\n\n---\n\n"),
-    // 옛 과학고 화면에 있었으나 새 진단 결과로 채울 수 없는 칸(화면이 한 줄로 알림)
-    missing: [
-      "이 진단에는 영역별 강점·약점 글이 없어 조언 요약으로 대신합니다.", // 화면 글: 선생님이 모르는 옛 사이트 이름을 쓰지 않음(둘러보기 7)
-      ...(summary ? [] : ["종합 의견: 이 진단에는 아직 조언이 없습니다. [생기부 진단] 탭에서 조언을 만들면 여기에 나옵니다."]),
-    ],
+    // 옛 과학고 화면에 있었으나 새 진단 결과로 채울 수 없는 칸 — 한 줄(무엇이 없는지 + 어디서 하는지, 항목 170 · 총괄 msg_72c7e6cd6bf7).
+    // 화면 글: 선생님이 모르는 옛 사이트 이름을 쓰지 않음(둘러보기 7)
+    missing: [summary ? "영역별 강점·약점 글이 없어 조언 요약으로 대신합니다."
+      : "영역별 강점·약점 글과 조언이 없습니다. [생기부 진단] 탭에서 조언을 만들면 나옵니다."],
     recomputed,
     cards: cards.map((c) => (admin ? c : { title: c.title, quote: c.quote.map((q) => sciQuote(q, false)) })),
   };

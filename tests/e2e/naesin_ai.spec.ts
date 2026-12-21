@@ -204,7 +204,7 @@ test("고르기·확인 → 중복 경고 → 올리기 → 진행(회전 보정
   // 한글 파일: 1번 문항은 원문(② 전사) 본문 + 원문의 그림 자리 → 첫 쪽 그림(PNG 쪽)에서 잘라 BinData 에 PNG 로 들어감.
   //   2번·서답형 1 은 원문(이 시험의 가짜 원문은 쪽마다 1번뿐)과 잇지 못해 저장된 문항 내용으로 — 내려받기 전에 창으로 알리고 [그래도 내려받기]를 눌러야 내려받는다(독립 점검 Rvk98 좋은 7)
   const dl = page.waitForEvent("download");
-  await page.getByRole("button", { name: "한글 파일로 내려받기" }).click();
+  await page.getByRole("button", { name: "한글 내려받기" }).click();
   const hx = page.getByRole("dialog", { name: "한글 파일 확인" });
   await expect(hx.getByTestId("hwpx-notes")).toContainText("시험지 원문과 잇지 못해 저장된 문항 내용(분석표의 문항 내용)으로 넣은 문항: 2, 서답형 1.");
   await shot(page, "ai_06b_한글파일_알림_1440");
@@ -226,7 +226,7 @@ test("고르기·확인 → 중복 경고 → 올리기 → 진행(회전 보정
   await expect(page.locator("#toasts")).not.toContainText("문항 그림");
   // 문항 리포트 → 홈페이지로 보내기(보내기 응답은 흉내 — 시험 서버에는 홈페이지 설정이 없음)
   await page.getByRole("link", { name: "문항 리포트", exact: true }).first().click();
-  const tools = page.locator(".main .an-tools");
+  const tools = page.locator("main .head"); // 리포트 단추는 머리(항목 117 짜임 글 5)
   await expect(tools.getByRole("button", { name: "홈페이지로 보내기" })).toBeEnabled();
   const sent: J[] = [];
   await page.route(API, async (r: Route) => {
@@ -256,15 +256,15 @@ test("내신 설정: AI 지시문 카드 — 목록·새 버전 저장, 1440·39
   await page.goto(`/#/weiz/naesin/qsettings?c=${S.cid}`);
   const t = page.getByRole("table", { name: "AI 지시문 목록" });
   await expect(t.locator("tbody tr")).toHaveCount(6);
-  await expect(t.locator("tbody tr").filter({ hasText: "④ 총평" })).toContainText("1판");
-  await t.locator("tbody tr").filter({ hasText: "④ 총평" }).getByRole("button", { name: "고치기" }).click();
+  await expect(t.locator("tbody tr").filter({ hasText: "4. 총평" })).toContainText("1판"); // 동그라미 숫자는 '4.' 꼴(항목 117)
+  await t.locator("tbody tr").filter({ hasText: "4. 총평" }).getByRole("button", { name: "고치기" }).click();
   const dlg = page.locator("dialog[open]");
   await dlg.getByLabel("지시문 글").fill("<<EX_SUMMARY>> 가상 총평 지시문 2판");
   await fits(page);
   await shot(page, "ai_07_지시문_1440");
   await dlg.getByRole("button", { name: "저장" }).click();
   await expect(page.getByText("저장했습니다(2판).")).toBeVisible();
-  await expect(t.locator("tbody tr").filter({ hasText: "④ 총평" })).toContainText("2판");
+  await expect(t.locator("tbody tr").filter({ hasText: "4. 총평" })).toContainText("2판");
   await page.setViewportSize({ width: 390, height: 844 });
   await noOverflow(page);
   await shot(page, "ai_08_지시문_390");

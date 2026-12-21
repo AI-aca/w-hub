@@ -60,7 +60,8 @@ export function reportPages(ex: MockExam, k: Calc, i: number, AVS: AvgLine[], w:
   const maxes = [...k.max.m, k.max.mt, ...k.max.s, k.max.st, k.max.tot].map(fmax);
   const mine = allKeys.map((key) => f1(val(key)));
   const pcts = allKeys.map(pct);
-  const cutRows = k.cuts.map((x) => html`<tr><th class="rh" rowspan="2">${x.name}</th><th class="rh">점수</th><td>${f1(x.math)}</td><td>${f1(x.sci)}</td><td>${f1(x.tot)}</td></tr>
+  // 값이 하나도 없는 커트라인 줄(새 시험의 이름만 있는 기본 줄 등)은 성적표에 싣지 않는다 — 설정 화면에는 그대로(총괄 결정 12-22 판단 5)
+  const cutRows = k.cuts.filter((x) => x.tot != null).map((x) => html`<tr><th class="rh" rowspan="2">${x.name}</th><th class="rh">점수</th><td>${f1(x.math)}</td><td>${f1(x.sci)}</td><td>${f1(x.tot)}</td></tr>
      <tr><th class="rh">백분위</th><td>${fp(x.pm)}</td><td>${fp(x.ps)}</td><td>${fp(x.pt)}</td></tr>`);
   const kpi = (label: string, v: string, unit: string, cls = "") => html`<div class="kp ${cls}"><div class="k">${label}</div><div class="v">${v}${unit ? html`<small>${unit}</small>` : nothing}</div></div>`;
   const foot = (n: number) => html`<div class="foot"><span><b>${w.org}</b> · ${w.title} ${w.round}차</span><span>${w.center} · ${w.name} · ${n}/2</span></div>`;
@@ -130,6 +131,9 @@ function page2(ex: MockExam, k: Calc, i: number, AVS: AvgLine[], w: Who): Templa
 export const avgMsg = (L: AvgLine[]): string => (L.length === 1 ? `${L[0].label}만 반영합니다.` : `${L.slice(0, -1).map((a) => a.label).join(", ")}과 ${L[L.length - 1].label}의 <${L.length}개> 평균을 반영합니다.`);
 
 export interface AvgState { mode: "default" | "pick"; sel: string[] }
+/** 평균 칩 줄 안내 글(avgBar 의 .avgmsg · .hint 와 같은 말). 화면은 이 글을 칩 줄에 늘어놓지 않고 [설명] 풍선에 둔다 — avgBar 는 원본과 같은 짜임 그대로(시험이 원본과 대조), 줄 안 두 글은 화면 CSS 로 숨김(항목 117 총괄 판정 msg_d25bb3d6a1a7) */
+export const avgNote = (ex: MockExam, k: Calc, i: number, st: AvgState): string[] =>
+  [(st.mode === "default" ? `기본값: 이 학생${k.rows[i]?.grade ? `(${k.rows[i].grade})` : "(학년 없음)"}은 ` : "직접 선택: ") + avgMsg(avgList(ex, k, i, st.mode, st.sel)), `응시 ${GRADE_MIN}명 미만인 학년은 평균에서 제외합니다(${GRADE_MIN}명부터 가능).`];
 /** 성적표 평균 칩(원본 L1698~L1701): 기본값 · 전체 · 학년별(응시 10명 미만 학년은 끔). onPick(key, checked) 은 화면이 받는다 */
 export function avgBar(ex: MockExam, k: Calc, i: number, st: AvgState, onPick: (key: string, e: Event) => void): TemplateResult {
   const L = avgList(ex, k, i, st.mode, st.sel);

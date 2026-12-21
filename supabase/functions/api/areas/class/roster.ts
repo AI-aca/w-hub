@@ -9,9 +9,13 @@ import { liveStudents } from "../../lib/student_live.ts";
 import { type Change, logChanges, mustOwn, rosterLog, same, teacherScope } from "../../lib/class_change.ts";
 import type { Me } from "../../lib/auth.ts";
 import type { AreaAccess } from "../../lib/perm.ts";
+import { addMove, movesOf } from "../../lib/class_move.ts";
+import { fixesOf, type MoveRow } from "../../lib/class_on.ts";
+import { kstToday } from "../../lib/week_score.ts";
 
 export const SCORE_KEYS = ["alg", "geo", "com"] as const;
 const ROSTER_FIELDS = ["class_id", "status", "alg", "geo", "com", "note"];
+const PAUSE_MSG = "휴회 중인 학생입니다. 복귀는 반편성의 [복귀]로 하세요(반 이력에 남습니다).";
 const SCORE_KO: Record<typeof SCORE_KEYS[number], string> = { alg: "대수", geo: "기하", com: "조합" };
 
 async function courseName(tx: Tx, id: number): Promise<string> {
@@ -58,7 +62,7 @@ export async function rosterWrite(tx: Tx, ws: string, me: Me, access: AreaAccess
       const f = str(body.field, 10);
       if (!ROSTER_FIELDS.includes(f)) fail("반·수강 상태·반편성 점수·메모 칸만 고칠 수 있습니다.");
       const val = f === "class_id" ? (await refsOf(tx, ws, cid, { class_id: body.value })).class_id
-        : f === "status" ? (body.value === "left" ? "left" : body.value === "active" ? "active" : fail("수강 상태는 active·left 입니다."))
+        : f === "status" ? (body.value === "left" ? "left" : body.value === "active" ? (e.status === "paused" ? fail(PAUSE_MSG) : "active") : fail("수강 상태는 active·left 입니다."))
         : f === "note" ? str(body.value, 500) : scores({ [f]: body.value })[f];
       const sc = await teacherScope(tx, ws, me, access, { course_id: cid });
       if (sc) mustOwn(e.class_id != null && sc.classes.has(e.class_id) && (f !== "class_id" || (val != null && sc.classes.has(val as number))));
@@ -70,10 +74,11 @@ export async function rosterWrite(tx: Tx, ws: string, me: Me, access: AreaAccess
     } else {
       sameVer(e.ver, body.ver);
       const r = await refsOf(tx, ws, cid, { class_id: body.class_id });
-      v = { class_id: r.class_id, scores: scores(body.scores), note: str(body.note, 500), status: body.status === "left" ? "left" : "active" };
+      // 휴회는 이 길로 켜고 끄지 않는다(이력이 남게 classPause 로) — 휴회 학생은 빼기(left)가 아니면 휴회 그대로
+      v = { class_id: r.class_id, scores: scores(body.scores), note: str(body.note, 500), status: body.status === "left" ? "left" : e.status === "paused" ? "paused" : "active" };
     }
     // 숨긴 반: 새로 배정하거나, 그 반에서 '수강 중'으로 되돌리지 못한다(반 숨기기는 수강 중 학생이 없을 때만 되므로 그 상태를 지킨다)
-    if (v.class_id != null && v.status === "active" && (v.class_id !== e.class_id || e.status !== "active")) {
+    if (v.class_id != null && v.status !== "left" && (v.class_id !== e.class_id || e.status === "left")) {
       const [k] = await tx`select active from class.classes where id = ${v.class_id}`;
       if (!k.active) fail("숨긴 반에는 수강 중인 학생을 둘 수 없습니다. 설정에서 반을 '목록에 보이기'로 되살리거나 다른 반을 고르세요.", 400, "class_hidden");
     }
@@ -81,6 +86,15 @@ export async function rosterWrite(tx: Tx, ws: string, me: Me, access: AreaAccess
                                 ver = ver + 1, updated_at = now(), updated_by = ${me.email}
                          where course_id = ${cid} and student_id = ${sid} and ver = ${e.ver} returning ver`;
     if (!x) fail("다른 사람이 먼저 고쳤습니다. 새로 불러온 뒤 다시 하세요.", 409, "conflict"); // 잠금과 함께 두 번째 지킴
+    // 반 이력(lib/class_move.ts): 반이 바뀌면 오늘 날짜 '기타' 한 줄(반이 없던 학생은 '입반'). 이력이 아직 없는 학생의 첫 반 정하기(빈 반 → 반)는
+    // 학기 처음부터의 반으로 보고 줄을 남기지 않는다(이력이 없으면 어느 날이든 지금 반 — lib/class_on.ts)
+    if (v.class_id !== e.class_id) {
+      const ms = await movesOf(tx, cid, sid);
+      if (ms.length || e.class_id != null) {
+        await addMove(tx, me.email, { course_id: cid, student_id: sid, on_date: kstToday(), from_class: e.class_id, to_class: v.class_id,
+          kind: e.class_id == null ? "입반" : "기타", note: kind === "undo" ? "되돌리기" : "반편성 표에서 바꿈" });
+      }
+    }
     // 바뀐 내역: 누가·언제·어느 과정에서·무엇을 무엇에서 무엇으로(반은 그때 이름). 바뀐 것이 없어도 한 줄 남긴다(전과 같음 — 실전특강 '처음 알려진 해'가 읽음)
     const changes: Record<string, [unknown, unknown]> = {};
     if (v.class_id !== e.class_id) changes["반"] = [await classNameOf(tx, e.class_id), await classNameOf(tx, v.class_id)];
@@ -101,10 +115,21 @@ export default [
     run: async ({ tx, ws, body }) => await roster(tx, await courseOf(tx, ws, body.course_id)),
   }),
 
-  /** 과정 하나의 수강 바뀐 내역(학생·반편성 화면용): 수강 추가·반 이동·수강 빼기·다시 수강·점수·메모. 최근 200줄. 사람 = 계정 이름(이메일 안 보냄) */
+  /** 과정 하나의 수강 바뀐 내역(학생·반편성 화면용): 수강 추가·반 이동·수강 빼기·다시 수강·점수·메모. 최근 200줄. 사람 = 계정 이름(이메일 안 보냄)
+   *  moves = 반 이력(class.class_moves, 날짜 차례 전부 — 짜임 부록 A6 의 Move + 학생 번호·이름). 반 이름은 화면이 반 목록에서 찾는다 */
   defineAction({
     name: "rosterHistory", who: { area: "class", need: "viewer" },
-    run: async ({ tx, ws, body }) => ({ ok: true, rows: await enrollHistory(tx, ws, { course_id: await courseOf(tx, ws, body.course_id) }) }),
+    run: async ({ tx, ws, body }) => {
+      const cid = await courseOf(tx, ws, body.course_id);
+      const moves = await tx`select m.id::int as id, m.student_id::text as student_id, s.name, s.name_no, m.on_date::text as on_date,
+                                    m.from_class::int as from_class, m.to_class::int as to_class, m.kind, m.note, coalesce(u.name, '') as by, m.updated_at as at
+                             from class.class_moves m join people.students s on s.id = m.student_id left join core.users u on u.email = m.updated_by
+                             where m.course_id = ${cid} order by m.on_date, m.id`;
+      // fixes = 바로잡음 줄이 바로잡은 줄 번호(학생마다, lib/class_on.ts fixesOf)
+      const fx = new Map<number, number>();
+      for (const sid of new Set(moves.map((m) => m.student_id as string))) for (const [a, b] of fixesOf(moves.filter((m) => m.student_id === sid) as unknown as MoveRow[])) fx.set(a, b);
+      return { ok: true, rows: await enrollHistory(tx, ws, { course_id: cid }), moves: moves.map((m) => ({ ...m, fixes: fx.get(m.id as number) ?? null })) };
+    },
   }),
 
   /** 아직 이 과정에 없는 학생(명부에서 골라 넣기) */

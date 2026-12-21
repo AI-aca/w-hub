@@ -520,7 +520,7 @@ Deno.test({ name: "동시 저장(틀): 학생 자소서 두 창·학생 저장�
       eq((await sql`select essay_status from admission.profiles where track_id = ${track}`)[0].essay_status, "작성중");
       eq(await unlockLogs(track), 1, "반려 기록 한 줄");
     } });
-  // 면접 예상질문 초기화 ↔ 학생 답 저장: 어느 쪽이 먼저든 초기화 뒤 그 질문들의 답이 남지 않음 · 초기화 두 창은 하나 200, 다른 쪽 404(이미 지움)
+  // 면접 예상질문 초기화 ↔ 학생 답 저장(답이 있는 묶음 지우기는 원장만 — 항목 170, 그래서 원장 창으로): 어느 쪽이 먼저든 초기화 뒤 그 질문들의 답이 남지 않음 · 초기화 두 창은 하나 200, 다른 쪽 404(이미 지움)
   const iqSetup = async (i: number, tag: string) => {
     const a = await freshLink(`가상초기화${tag}${i}`);
     await sql`insert into admission.interviews (track_id, kind, questions_json, model, created_by) values (${a.track}, 'ps', ${sql.json(QS)}, 'gasang-model', 'sad@test.kr')`;
@@ -530,7 +530,7 @@ Deno.test({ name: "동시 저장(틀): 학생 자소서 두 창·학생 저장�
   const iqLeft = async (track: number) => (await sql`select (select count(*) from admission.interviews where track_id = ${track})::int as q, (select count(*) from admission.interview_answers where track_id = ${track})::int as a`)[0];
   await race(["admIqReset", "stuIqSave"], { rounds: 4,
     setup: (i) => iqSetup(i, "답"),
-    calls: [({ track }) => W(T.ad, "admIqReset", { track_id: track, kind: "ps" }), ({ link }) => P("stuIqSave", link, { kind: "ps", items: [{ title: QT, answer: "가상 겹친 답" }] })],
+    calls: [({ track }) => W(T.owner, "admIqReset", { track_id: track, kind: "ps" }), ({ link }) => P("stuIqSave", link, { kind: "ps", items: [{ title: QT, answer: "가상 겹친 답" }] })],
     check: async ([rs, sv], { track }) => {
       eq(rs.status, 200, "초기화는 늘 됨");
       ok(sv.status === 200 || (sv.status >= 400 && sv.status < 500), `답 저장 ${sv.status}`);
@@ -538,7 +538,7 @@ Deno.test({ name: "동시 저장(틀): 학생 자소서 두 창·학생 저장�
     } });
   await race(["admIqReset"], { rounds: 3, statuses: [200, 404],
     setup: (i) => iqSetup(i, "둘"),
-    calls: [T.ad, T.owner].map((t) => ({ track }: { track: number }) => W(t, "admIqReset", { track_id: track, kind: "ps" })),
+    calls: [T.owner, T.owner].map((t) => ({ track }: { track: number }) => W(t, "admIqReset", { track_id: track, kind: "ps" })),
     check: async (_, { track }) => eq(await iqLeft(track), { q: 0, a: 0 }) });
 }});
 

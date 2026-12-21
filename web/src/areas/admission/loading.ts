@@ -24,6 +24,12 @@ export function loadingView(app: App, sid: string, what: string, tid?: number): 
   return html`${head({ crumb: crumb(app), title: who || what })}<div class="loading" role="status" aria-live="polite">${who ? `${who} · ` : ""}${what} 불러오는 중…</div>`;
 }
 
+/** 주소의 학생 번호 꼴이 틀림(학생 한 명 · 자소서 · 면접 · 결과표 · 점수 근거 주소 공통, view.ts 가 서버에 묻기 전에 거름): 제목 · 본문 · 주된 단추 [목록으로]가 한 뜻 */
+export function noStudentView(app: App): TemplateResult {
+  return html`${head({ crumb: crumb(app), title: "학생을 찾을 수 없습니다" })}<div class="content"><div class="card"><div class="empty" role="alert">주소의 학생을 찾을 수 없습니다. 목록에서 학생을 골라 주세요.
+    <div style="margin-top:12px;display:flex;gap:8px;justify-content:center"><a class="btn pri" href=${admList(app)}>목록으로</a></div></div></div></div>`;
+}
+
 /** 열 수 없음: 오류 글 + [다시 시도](retry 가 있을 때) + [학생 목록으로] */
 export function failView(app: App, title: string, msg: string, retry?: () => void): TemplateResult {
   return html`${head({ crumb: crumb(app), title })}<div class="content"><div class="card"><div class="empty" role="alert">${msg}

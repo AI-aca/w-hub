@@ -87,12 +87,12 @@ test("8·32 구분 카드: 반 없음 옆 [학생·반편성으로](수업 입�
   await calm(page);
   const card = page.getByLabel("학생 구분");
   await expect(card.getByRole("link", { name: "학생·반편성으로" })).toBeVisible();
-  await expect(card).not.toContainText("학생 관리 권한이 있는 분이 합니다");
+  await expect(card).not.toContainText("학생 관리 권한이 필요합니다");
   const p2 = await browser.newPage();
   await open(p2, `/#/${WS}/students/${I.빈}`, VW);
   await calm(p2);
   const c2 = p2.getByLabel("학생 구분");
-  await expect(c2).toContainText("입시 등록·끝내기는 학생 관리 권한이 있는 분이 합니다.");
+  await expect(c2).toContainText("입시 등록·끝내기는 학생 관리 권한이 필요합니다.");
   await expect(c2.getByRole("button", { name: "입시 등록" })).toHaveCount(0);
   await expect(c2.getByRole("link", { name: "학생·반편성으로" })).toHaveCount(0);
   await shot(p2, "03_구분카드_열람");

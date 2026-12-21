@@ -7,15 +7,15 @@ import { head } from "../../shell/layout";
 
 type Item = TemplateResult | string;
 const sec = (t: string, items: Item[]) => html`<div class="card" style="margin-bottom:12px"><div class="cb">
-  <h2 style="font-size:14px;margin:0 0 8px">${t}</h2>
+  <h2 style="font-size:var(--fs-l);margin:0 0 8px">${t}</h2>
   <ul style="margin:0;padding-left:20px;line-height:1.85">${items.map((x) => html`<li style="margin:3px 0">${x}</li>`)}</ul></div></div>`;
 
 export function foGuideMain(app: App): TemplateResult {
   const editor = can(app, "admission", "editor"), admin = can(app, "admission", "admin");
   return html`${head({ title: "사용 안내", chips: html`<span class="chip">외고·국제고 입시</span>` })}<div class="content">
     ${sec("1. 학생 목록", [
-      html`<b>대상:</b> 학생 › 학생 한 명 › 구분에서 '외고·국제고' 입시 관리로 등록한 학생만 나옵니다. 지난 학년도 학생은 왼쪽 위의 '끝낸 학생도 보기'로 봅니다.`,
-      html`<b>조건 줄:</b> 입시 학년도(왼쪽 위) · 지원학교(미정 포함) · 학생 검색 · 학급(A반·B반·C반·학급 미정)으로 좁힙니다. 목록 위 한 줄에 반별 인원이 나옵니다.`,
+      html`<b>대상:</b> 학생 › 학생 한 명 › 구분에서 '외고·국제고' 입시 관리로 등록한 학생만 나옵니다. 지난 학년도 학생은 조건 줄의 '끝낸 학생도 보기'로 봅니다.`,
+      html`<b>조건 줄:</b> 입시 학년도 · 지원학교(미정 포함) · 학생 검색 · 학급(A반·B반·C반·학급 미정)으로 좁힙니다. 목록 위 한 줄에 반별 인원이 나옵니다.`,
       html`<b>위 띠 메뉴:</b> [생기부] 160점 점수와 동점자 순서 · [합격·링크] 서류 전형·최종 합격 결과와 학생 링크·문자 · [자소서] 상태와 글자 수 · [면접] 공통과제 답과 면접 예상질문.`,
       html`<b>지원학교 미정:</b> 지원학교가 '미정'인 학생은 자소서를 쓰고 저장할 수 있지만 최종 제출·AI 도움받기·AI 체크리스트·자소서 기반 예상질문은 지원학교를 정한 뒤에 됩니다.`])}
     ${sec("2. 생기부 점수(160점)", [

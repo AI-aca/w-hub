@@ -19,8 +19,18 @@ table.t.mkr td,table.t.mkr th,table.t.mk-tr td,table.t.mk-tr th{white-space:nowr
 table.t.mkr td.sum{background:var(--brand-tint)}
 table.t.mkr tr.past td{color:var(--mute);background:var(--neutral-soft)}
 table.t.mk-tr .big{font-weight:700}
+/* 성적 추이 표: 머리가 두 줄(묶음 칸)이라 공용 물 채우기(shell/table_fit.ts)가 칸 수를 못 맞춰 남는 폭이 끝 칸 하나에 몰렸다.
+   1400 이상에서는 표 폭에 칸을 고르게 편다(항목 117 총괄 판정 msg_d25bb3d6a1a7). 칸 양옆 여백은 8px — 13칸에서 글자가 잘리지 않게 */
+@media (min-width:1400px){
+  .mtrend table.t.mk-tr{width:100%;table-layout:fixed}
+  .mtrend table.t.mk-tr :is(th,td){padding-left:var(--sp-2);padding-right:var(--sp-2)}
+  /* 공용 표 규칙의 칸 폭 1%·끝 빈 칸(tr::after)이 고정 배치에서는 칸을 1% 로 줄인다 — 이 표만 풀어 줌 */
+  main .mtrend table.t.mk-tr:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) :is(th,td){width:auto}
+  main .mtrend table.t.mk-tr:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) tr::after{display:none}
+}
 table.t .empty{text-align:center;white-space:normal}
 /* 모의고사 설정 표(칸마다 자동 저장) */
+.mk-danger{display:flex;justify-content:flex-end;margin-top:var(--sp-3)} /* [시험 삭제]: 본문 맨 아래 오른쪽(내신 문항 입력 .an-danger 와 같은 자리) */
 .mk-set .mk-setbox{max-height:420px;overflow:auto}
 .mk-set table.g{width:100%}
 .mk-set table.g td.inp{width:auto}
@@ -42,4 +52,8 @@ table.t .empty{text-align:center;white-space:normal}
   .mk-set .frm input,.mk-set .frm textarea{max-width:100%}
 }
 /* 성적 입력표 머리의 만점 · 평균 줄 이름(왼쪽 고정 칸, 문항 번호 · 영역 줄과 헷갈리지 않게 작은 글) */
-table.g.mki thead th.rl{font-size:var(--fs-xs);text-align:right;padding-right:var(--sp-2)}
+table.g.mki thead th.mk-rl{font-size:var(--fs-xs);text-align:center;padding:0}
+/* 자동 계산 칸(영역 점수·과목 합계·총계)도 머리와 같이 가운데(입력 표 맞춤 D — 총괄 판정 msg_c8f2979bc43b) */
+table.g.mki td:is(.sum,.tot){text-align:center}
+/* 고정 칸 머리(번호 40px)는 양옆 4px — 8px 이면 '번호' 글자가 칸 밖으로 2px(uiux 표_겹침) */
+table.g.mki thead th.fx{padding-left:var(--sp-1);padding-right:var(--sp-1)}

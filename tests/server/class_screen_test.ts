@@ -257,18 +257,19 @@ Deno.test({ name: "S4 평가 쪽: 회차별 만점·커트라인·지망·총평
   eq(ok200(await W("adm", "mockMaxSave", { ...mm, max_score: 80, from: 1 })).conflict, undefined);
   eq(code(await W("t1", "mockMaxSave", { ...mm, max_score: 70, from: 80 })), [403, "forbidden"]);
   const ct = { term_id: I.term, round: 1, grp: 0 };
+  eq(code(await W("adm", "cutSave", { ...ct, value: 150 })), [400, "bad_request"], "이은 모의고사 회차(class.term_mocks)가 없으면 커트라인을 쓰지 않음");
+  const [{ id: aid }] = await sql`insert into assess.assessments (workspace_id, kind, school_year, round, title, date) values ('weiz', 'mock', 2093, 1, '가상 모의', '2025-03-15') returning id::int as id`;
+  ok200(await W("adm", "termMockSave", { term_id: I.term, assessment_id: aid }));
   eq(Object.keys(ok200(await W("adm", "cutSave", { ...ct, value: 150 }))).sort(), ["cut", "ok"]);
   eq(ok200(await W("adm", "cutSave", { ...ct, value: 160, from: 140 })), { ok: true, conflict: true, value: 150, cut: { 1: { 0: 150 } } });
   eq(ok200(await W("adm", "cutSave", { ...ct, value: 160, from: 150 })).value, 160);
   await race(["cutSave"], { ok: 2, calls: [() => W("adm", "cutSave", { ...ct, grp: 1, value: 120, from: null }), () => W("owner", "cutSave", { ...ct, grp: 1, value: 125, from: null })],
     check: ([a, b]) => eq([a.json.conflict === true, b.json.conflict === true].sort(), [false, true], "같은 커트라인 칸 동시 저장은 하나만") });
-  // #161 세 번째 확인 검수 M2: week_from(화면이 받은 그 회차 주의 첫 날)이 이 학기의 그 회차와 다르면 400 · 쓰지 않음. 같으면 저장
-  const wk = ((ok200(await W("adm", "evalClass", { term_id: I.term, class_id: I.A })).weeks) as J[]).find((w) => w.round === 1)!;
-  const wrong = await W("adm", "cutSave", { ...ct, value: 170, from: 160, week_from: "2000-01-01" });
-  eq([wrong.status, wrong.json.code, String(wrong.json.error).includes("회차가 아닙니다")], [400, "bad_request", true], "앞 학기 회차의 날짜로는 쓰지 않음");
-  eq(ok200(await W("adm", "cutSave", { ...ct, value: 160, from: 160 })).value, 160, "막힌 저장은 쓰지 않음(그대로 160)");
-  eq(ok200(await W("adm", "cutSave", { ...ct, value: 165, from: 160, week_from: wk.from })).value, 165, "그 학기 그 회차면 저장");
-  eq(ok200(await W("adm", "cutSave", { ...ct, value: 160, from: 165, week_from: wk.from })).value, 160);
+  // 회차 번호 = 시험 회차 번호(고정). 이 학기에 없는 번호는 400 · 쓰지 않음. 예전 week_from 은 보내도 무시
+  const wrong = await W("adm", "cutSave", { ...ct, round: 2, value: 170, from: null });
+  eq([wrong.status, wrong.json.code, String(wrong.json.error).includes("회차가 아닙니다")], [400, "bad_request", true], "없는 회차 번호로는 쓰지 않음");
+  eq(ok200(await W("adm", "cutSave", { ...ct, value: 165, from: 160, week_from: "2000-01-01" })).value, 165, "week_from 은 무시");
+  eq(ok200(await W("adm", "cutSave", { ...ct, value: 160, from: 165 })).value, 160);
   // 지망: t1 은 A반 학생만
   const hp = { term_id: I.term, student_id: I.가상가, field: "hope1" };
   eq(ok200(await W("t1", "hopeSave", { ...hp, value: "서울과학고", from: "" })), { ok: true, value: "서울과학고" });
@@ -286,13 +287,24 @@ Deno.test({ name: "S4 평가 쪽: 회차별 만점·커트라인·지망·총평
   const cur = ok200(await W("adm", "rulesGet", { course_id: I.course })).rules;
   const body = { course_id: I.course, weights: { ...cur.weights, test: 30, mock: 40 }, hw_scale: cur.hw_scale, note_penalty: cur.note_penalty, alert: cur.alert, mock_default: cur.mock_default, cat_weights: cur.cat_weights };
   eq(ok200(await W("adm", "rulesSave", { ...body, from: cur })).rules.weights.test, 30);
-  eq(code(await W("adm", "rulesSave", { ...body, weights: { ...body.weights, test: 25 }, from: cur })), [409, "conflict"], "연 뒤에 바뀐 기준");
-  eq(ok200(await W("adm", "rulesSave", { ...body, weights: { ...body.weights, test: 25 } })).rules.weights.test, 25, "from 없으면 전과 같이 저장");
+  eq(code(await W("adm", "rulesSave", { ...body, weights: { ...body.weights, test: 25, mock: 45 }, from: cur })), [409, "conflict"], "연 뒤에 바뀐 기준");
+  eq(ok200(await W("adm", "rulesSave", { ...body, weights: { ...body.weights, test: 25, mock: 45 } })).rules.weights.test, 25, "from 없으면 전과 같이 저장(합 100)");
   // 바뀐 내역 종류
   const t = (await logs()).map((x) => x.target);
   for (const x of ["mock_max", "cut", "hope", "report", "rules"]) ok(t.includes(x), x);
   const rl = (await logs()).filter((x) => x.target === "rules").at(-1)!;
   eq([rl.before.weights.test, rl.after.weights.test], [30, 25]);
+  // 셈 방식 셋 · 복습 차수(총괄 결정 12-19): 기본값 = 지금 셈, 보내지 않으면 그대로, 틀린 값은 400
+  const md = (r: J) => [r.mock_mode, r.act_mode, r.test_mode, r.review_n];
+  const r0 = ok200(await W("adm", "rulesGet", { course_id: I.course })).rules;
+  eq(md(r0).slice(0, 3), ["avg", "grade", "review"], "기본값");
+  const m1 = ok200(await W("adm", "rulesSave", { ...body, weights: { ...body.weights, test: 25, mock: 45 }, mock_mode: "subject", act_mode: "count", test_mode: "week", review_n: 6 })).rules;
+  eq(md(m1), ["subject", "count", "week", 6]);
+  eq(md(ok200(await W("adm", "rulesSave", { ...body, weights: { ...body.weights, test: 25, mock: 45 }, from: m1 })).rules), ["subject", "count", "week", 6], "옛 화면처럼 셈 방식을 안 보내면 그대로");
+  for (const [k, v] of [["mock_mode", "x"], ["act_mode", "avg"], ["test_mode", 3], ["review_n", 0], ["review_n", 21], ["review_n", 2.5]] as const) {
+    eq(code(await W("adm", "rulesSave", { ...body, weights: { ...body.weights, test: 25, mock: 45 }, [k]: v }))[0], 400, `${k}=${v}`);
+  }
+  ok200(await W("adm", "rulesSave", { ...body, weights: { ...body.weights, test: 25, mock: 45 }, mock_mode: "avg", act_mode: "grade", test_mode: "review", review_n: r0.review_n }));
 }});
 
 Deno.test({ name: "입력 현황(weeklyStatus): 줄에 날짜·과목·담당 강사를 더함 · mine = 편집까지인 담당 강사만(첫 화면 카드와 같은 규칙)", ...opts, fn: async () => {
@@ -777,7 +789,7 @@ Deno.test({ name: "검수 중간-1 퍼징: 실전특강 전 동작(areas/class �
     ["reportData", { term_id: I.term, class_id: I.A }, "k", FUZZ_OPT_ZERO],
     ["reportTextSave", { student_id: I.가상가, k: 1, body: "x" }, "term_id", FUZZ_NUM],
     ["reportTextSave", { term_id: I.term, k: 1, body: "x" }, "student_id", BAD_UUID],
-    ["reportTextSave", { term_id: I.term, student_id: I.가상가, body: "x" }, "k", FUZZ_NUM],
+    ["reportTextSave", { term_id: I.term, student_id: I.가상가, body: "x" }, "k", FUZZ_OPT_ZERO], // 0 = 11월 진단(0044)
     ["cutSave", { round: 1, grp: 0, value: 100 }, "term_id", FUZZ_NUM],
     ["cutSave", { term_id: I.term, grp: 0, value: 100 }, "round", FUZZ_NUM],
     ["cutSave", { term_id: I.term, round: 1, value: 100 }, "grp", FUZZ_OPT_ZERO],
@@ -897,7 +909,7 @@ Deno.test({ name: "동시 저장(틀): 시간표 틀 칸·설정 칸·지망·�
   // 평가 기준 묶음: 같은 from 으로 둘 → 하나 200, 하나 409
   await race(["rulesSave"], { rounds: 5, statuses: [200, 409],
     setup: async (i) => ({ cur: ok200(await W("adm", "rulesGet", { course_id: I.course })).rules as J, i }),
-    calls: [21, 22].map((t) => ({ cur, i }: { cur: J; i: number }) => W(t === 21 ? "adm" : "owner", "rulesSave", { course_id: I.course, weights: { ...cur.weights, test: t + 2 * i }, hw_scale: cur.hw_scale, note_penalty: cur.note_penalty, alert: cur.alert, mock_default: cur.mock_default, cat_weights: cur.cat_weights, from: cur })) });
+    calls: [21, 22].map((t) => ({ cur, i }: { cur: J; i: number }) => W(t === 21 ? "adm" : "owner", "rulesSave", { course_id: I.course, weights: { ...cur.weights, test: t + 2 * i, mock: cur.weights.mock + cur.weights.test - (t + 2 * i) }, hw_scale: cur.hw_scale, note_penalty: cur.note_penalty, alert: cur.alert, mock_default: cur.mock_default, cat_weights: cur.cat_weights, from: cur })) });
   // 업무 일정: 같은 ver 로 두 사람 고침 → 하나만
   const ev = ok200(await W("owner", "eventSave", { term_id: I.term, on_date: "2025-05-05", title: "가상 동시 일정" })).events.find((e: J) => e.title === "가상 동시 일정");
   await race(["eventSave"], { rounds: 5, ok: 1,

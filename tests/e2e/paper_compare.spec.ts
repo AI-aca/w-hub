@@ -25,8 +25,13 @@ function rng(seed: number) { // mulberry32
 const SUBJECTS = [{ name: "수학", layout: "basic" }, { name: "과학", layout: "basic" }, { name: "영어", layout: "english" }];
 const SCHOOLS = ["다래중", "가람중", "해송중학교", "다래고", "푸른고등학교", "A&B중"];
 const WORDS = ["함수", "다항식", "방정식", "확률과 통계", "빈칸 추론", "어법", "<b>굵게</b>", "\"따옴표\"", "a & b", "긴 단원 이름이 아주 길게 이어지는 경우 (부록)", "ㄱ·ㄴ"];
+// 단원 이름 — 일부러 다름(걷기 (다) 총괄 msg_2e9e8eb39a46): 원본은 리포트·통계 그림의 단원을 줄여(cleanUnit — 학년 머리·개정 뗌) 보였고 W-HUB 는 출제 통계 화면과 같은 꼴 그대로.
+//   두 쪽 글자를 같은 cleanUnit 으로 줄인 뒤 비교한다(그 밖의 글자는 그대로 차이 0)
+const utk = (h: string) => tokens(h).map((t) => W.cleanUnit(t));
 const svgs = (h: string) => [...h.matchAll(/<svg\b[\s\S]*?<\/svg>/g)].map((m) => m[0].replace(/\s+/g, " ").replace(/\s*\/>/g, "/>").trim());
 const cols = (h: string) => [...h.matchAll(/<col(?: style="width:(\d+)px")?>/g)].map((m) => m[1] ?? "");
+// 화면 표 열 너비 — 일부러 다름(총괄 msg_14fc9f317c60): 원본 너비에서 번호 72px, 짧은 열은 최소 104px(영어 출처 96px). 원본 계산 colW 는 최소를 넘으면 그대로라 max(원본, 새 최소) 와 같다
+const screenCols = (o: string[], eng: boolean) => o.map((w, i) => (i === 0 ? "72" : w && String(Math.max(Number(w), (eng ? [0, 104, 104, 96, 104] : [0, 104, 104, 104])[i] ?? 0))));
 
 function world(r: () => number) {
   const pick = <T>(a: readonly T[]) => a[Math.floor(r() * a.length)];
@@ -73,11 +78,11 @@ for (const seed of SEEDS) {
       const v = W.reportView(w.qs, w.subj.layout, w.level, w.year, w.grade, codes);
       const h = { school: w.school.name, grade: w.grade, sem: w.sem, period: w.term, year: w.year, subject: w.subj.name, center: O.centerName(), comment: exam?.comment ?? "", author: exam?.author ?? "" };
       const myScreen = ser(reportScreen(v, w.qs, h)), myExport = ser(reportExport(v, w.qs, h));
-      expect(tokens(myScreen), `${at} 리포트 화면`).toEqual(tokens(oScreen));
-      expect(tokens(myExport), `${at} 리포트 저장 그림`).toEqual(tokens(oExport));
+      expect(utk(myScreen), `${at} 리포트 화면`).toEqual(utk(oScreen));
+      expect(utk(myExport), `${at} 리포트 저장 그림`).toEqual(utk(oExport));
       expect(svgs(myScreen), `${at} 리포트 화면 도넛`).toEqual(svgs(oScreen));
       expect(svgs(myExport), `${at} 리포트 그림 도넛`).toEqual(svgs(oExport));
-      expect(cols(myScreen), `${at} 화면 열 너비`).toEqual(cols(oScreen));
+      expect(cols(myScreen), `${at} 화면 열 너비(짧은 열만 일부러 넓힘)`).toEqual(screenCols(cols(oScreen), v.eng));
       expect(cols(myExport), `${at} 그림 열 너비`).toEqual(cols(oExport));
 
       // ② 출제 통계: 서버 집계(statsOf)는 원본 줄이 없어 같은 값을 두 쪽에 넣고, 화면 그래프·이미지 만들기를 비교
@@ -95,7 +100,7 @@ for (const seed of SEEDS) {
       const sc = args.school_id ? w.school.name : "";
       const sv = W.statsImageView(rs, args, w.subj.layout, w.subj.name, sc, O.centerName(), (k) => w.codesOf(k, statLevel));
       const oImg = O.statsImageHtml(), myImg = ser(statsImage(sv, rs, w.year, w.subj.name, O.centerName()));
-      expect(tokens(myImg), `${at} 통계 그림`).toEqual(tokens(oImg));
+      expect(utk(myImg), `${at} 통계 그림`).toEqual(utk(oImg));
       expect(svgs(myImg), `${at} 통계 그림 도넛`).toEqual(svgs(oImg));
       const oName = `${args.year}학년도_${sc ? sc : O.RN() + "_전체"}_${args.grade ? args.grade + "학년" : "전학년"}${args.semester ? "_" + args.semester + "학기" : ""}${args.term ? "_" + args.term : ""}_${w.subj.name}_출제통계`;
       expect(W.statsFileBase(args, sc, O.centerName(), w.subj.name), `${at} 통계 파일 이름`).toBe(oName);

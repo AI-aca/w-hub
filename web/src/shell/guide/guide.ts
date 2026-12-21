@@ -12,11 +12,13 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { ref } from "lit-html/directives/ref.js";
 import { isAdmMenu } from "../../shared/core/admroute";
 import { parseRoute, type Route } from "../../shared/core/route";
-import { icon } from "../../shared/ui/icons";
 import { openHelp } from "../../shared/ui/ui";
 import { guideMain as admissionGuide } from "../../areas/admission/guide";
 import { mockGuideText } from "../../areas/scores/guide_text";
+import { naesinGuideText } from "../../areas/scores/naesin/help";
+import { analysisGuideText } from "../../areas/analysis/help";
 import { classGuideText } from "../../areas/class/guide_text";
+import { dailyGuideText } from "../../areas/daily/help";
 import { can, type App, wsName } from "../app";
 import { BY_MENU, GENERAL_BASE, GENERAL_BY_MENU, type GuideStep, type GuideTask } from "./content";
 import "./guide.css";
@@ -24,8 +26,8 @@ import "./guide.css";
 const CLIPS = import.meta.glob<string>("./clips/*.webm", { eager: true, query: "?url", import: "default" });
 const clipUrl = (name: string): string | undefined => CLIPS[`./clips/${name}.webm`];
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-/** 메뉴별 사용법 글(하려는 일 아래에 둠): 모의고사 = 옛 글 그대로, 실전특강 = 화면 표 위에서 옮긴 안내 */
-const LEGACY: Partial<Record<string, (app: App) => TemplateResult>> = { mock: mockGuideText, class: (app) => classGuideText(wsName(app)) };
+/** 메뉴별 사용법 글(하려는 일 아래에 둠): 모의고사 = 옛 글 그대로, 실전특강 = 화면 표 위에서 옮긴 안내, 내신 = 머리 [사용법 안내] 창에 있던 글(항목 117 — 안내는 위 띠 한 곳) — 성적 글 + 기출 분석 글(msg_7f6aa2614db5), 일일보고 = 머리 [사용법 안내] 넷에 있던 글(msg_4d54a2e12db3) */
+const LEGACY: Partial<Record<string, (app: App) => TemplateResult>> = { mock: mockGuideText, class: (app) => classGuideText(wsName(app)), naesin: () => html`${naesinGuideText()}${analysisGuideText()}`, daily: dailyGuideText };
 
 // 보이는 그림만 받고 재생(안 보이면 멈춤). 움직임 줄이기면 받기만 하고 재생은 하지 않는다.
 // 다른 일을 고르면 같은 video 칸에 그림(src)만 바뀌어 보임 알림이 다시 오지 않는다 — 보이는 칸은 기억해 두고 새 그림을 받으면 이어 재생.
@@ -44,13 +46,11 @@ const watch = (el: Element | undefined): void => {
 };
 
 let A: App | null = null;
-/** 위 띠 오른쪽 단추(내 계정 단추 바로 앞): 1400 이상 글 단추 · 1399 아래는 글 없는 동그라미(44px, 이름은 aria-label·title) */
+/** 위 띠 오른쪽 단추(내 계정 단추 바로 앞): 1400 이상 '사용 안내' · 1399 아래는 짧은 글자 '안내'(이름은 aria-label·title) */
 export const guideBtn = (app: App): TemplateResult => {
   A = app;
-  return html`<button class="guide-btn" aria-label="사용 안내" title="사용 안내" @click=${openGuide}><i aria-hidden="true">?</i><span>사용 안내</span></button>`;
+  return html`<button class="guide-btn" aria-label="사용 안내" title="사용 안내" @click=${openGuide}><i aria-hidden="true">?</i><span>사용 안내</span><span class="gs" aria-hidden="true">안내</span></button>`;
 };
-/** 왼쪽 화면 목록 맨 아래 줄(접어도 그림으로 남음) */
-export const guideRow = (): TemplateResult => html`<button class="item nav gd-row" title="사용 안내" @click=${openGuide}>${icon("help")}<span class="tx">사용 안내</span></button>`;
 
 const allowed = (t: GuideTask): boolean => (!t.owner || !!A?.me.user.is_owner) && (!t.ws || A?.ws === t.ws) && (!t.need || (!!A && can(A, t.need.area, t.need.role)));
 /** 위 띠에 보이는 메뉴(권한 있고 완성된 메뉴) — 띠 차례 그대로 */

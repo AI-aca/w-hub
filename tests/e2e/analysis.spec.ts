@@ -59,7 +59,7 @@ async function open(page: Page, email: string, tab = "input", exam = true) {
   await page.getByLabel("학년도", { exact: true }).selectOption(String(year));
   const sc = page.getByLabel("학교", { exact: true });
   await sc.selectOption((await sc.locator("option", { hasText: "문항중" }).getAttribute("value"))!);
-  await page.getByRole("group", { name: "학년", exact: true }).getByRole("button", { name: "2학년" }).click();
+  await page.getByLabel("학년", { exact: true }).selectOption({ label: "2학년" });
   if (exam) await page.getByRole("group", { name: "시험", exact: true }).getByRole("button", { name: "1학기 중간" }).click();
 }
 const key = () => ({ school_id: S.school, school_year: year, subject: "수학", grade: 2, semester: 1, period: "중간" });
@@ -281,7 +281,7 @@ test("엑셀(CSV)로 올리기: 미리보기 → 적용(anaUpload) → [바뀐 �
     `문항중,${year}학년도 1학기,중간,2,3,객관식,개념,[중2] 일차함수,하,세 번째`, "", "총평,업로드한 총평입니다."].join("\n");
   const file = { name: "문항.csv", mimeType: "text/csv", buffer: Buffer.from("\uFEFF" + csv, "utf8") };
   const box = page.getByRole("dialog", { name: "엑셀로 올리기" }); // 미리보기는 창(뼈대 9절)
-  const pickBtn = () => page.locator(".head").getByRole("button", { name: "엑셀로 올리기" });
+  const pickBtn = () => page.locator(".head").getByRole("button", { name: "엑셀 올리기" });
   const choose = async (btn: Locator) => { const [fc] = await Promise.all([page.waitForEvent("filechooser"), btn.click()]); await fc.setFiles(file); await expect(box).toContainText("문항 3개"); };
   const upCase: DlgCase = { name: "엑셀로 올리기", open: () => choose(pickBtn()), opener: pickBtn, save: () => box.getByRole("button", { name: "적용" }), action: "anaUpload" };
   await closeChecks(page, upCase); // 고칠 칸이 없는 창: Esc·바깥 누름(끝나면 열려 있음)
@@ -349,6 +349,8 @@ test("문항 리포트: 새로 고침 유지·범례 색·이미지(흰 배경)�
   // 새로 고쳐도 고른 시험 유지
   await page.reload();
   await expect(rs.locator(".rs-head h2")).toContainText("문항중 2학년 1학기 중간고사");
+  // 단원은 출제 통계와 같은 꼴 그대로(학년 머리 [중2] 를 떼지 않음 — 걷기 (다) 총괄 msg_2e9e8eb39a46)
+  await expect(rs.locator(".rs-q tbody td.u").first()).toHaveText(/^\[중2\] 수와 식( \(22개정\))?$/); // 서버가 개정을 붙여 저장할 수 있음
   // 1280px 표 오른쪽 잘림 0(검수 중간-1) · 360px 학년도 두 줄 꺾임 0(검수 중간-2)
   //   한 너비에서만 재면 사이드바 너비·글꼴에 따라 우연히 통과할 수 있어 1280 근처 여러 너비, 좁은 화면 여러 너비에서 잰다.
   const clipAt: Record<number, number> = {};
@@ -421,13 +423,13 @@ test("출제 통계: 본문 조건 중복 없음(높음-1) · 머리 [이미지�
   await closePv(page);
 });
 
-test("기출 시험 목록: 공용 table.t · 범위는 조건 줄 · 줄을 누르면 그 시험의 문항 입력으로", async ({ page }) => {
+test("기출 시험 목록: 공용 table.t · 범위는 조건 줄 · 시험 칸 링크를 누르면 그 시험의 문항 입력으로", async ({ page }) => {
   await open(page, "an-vw@test.kr", "list", false);
   await expect(page.locator(".cond").getByLabel("범위")).toBeVisible();
   const t = page.locator(".main table.t");
   await expect(t.locator("tbody tr")).toHaveCount(1);
   await expect(t.locator("tbody tr").first()).toContainText("1학기 중간");
-  await t.locator("tbody tr").first().click();
+  await t.locator("tbody tr").first().getByRole("button", { name: "1학기 중간" }).click(); // 줄 누르기 대신 시험 칸 글 링크(항목 117)
   await expect(page).toHaveURL(/#\/weiz\/naesin\/qinput(\?|$)/);
   await expect(page.locator(".main h1")).toHaveText("문항 입력");
 });
