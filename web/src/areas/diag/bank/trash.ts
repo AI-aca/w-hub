@@ -1,4 +1,4 @@
-// 온라인 진단 › 시험지 하나의 되살리기(문항·묶음 = 편집, 시험지 비우기·학생 기록 비우기 = 관리)와 학생 기록 비우기 창(대조서 S-18 · 문항·묶음 되살리기).
+// 온라인 진단 › 시험지 하나의 되살리기(문항·묶음 = 관리, 시험지 비우기·학생 기록 비우기 = 관리)와 학생 기록 비우기 창(대조서 S-18 · 문항·묶음 되살리기).
 //   되살리기 창은 시험지 창과 문항 관리 머리에서 연다. 되살리면 문항·묶음 목록과 시험지 목록(문항 수)을 바로 바꾼다.
 //   학생 기록 비우기는 시험지 이름을 그대로 다시 적어야 단추가 켜진다. 열 때 비울 수(응시·입장 코드·쓰는 중인 코드)를 먼저 보여 준다.
 // 서버: bankTrash · bankTrashRestore · bankRecordsClear(dry 로 수만 세기).
@@ -86,7 +86,7 @@ export function recordsDialog(app: App, paper: { id: number; name: string }): vo
 
 /** 시험지 창 아래 줄에 붙는 단추(되살리기 · 학생 기록 비우기). go = 시험지 창을 닫고 다음 창을 여는 길(창 위에 보통 창을 열지 않음 — 화면 기준 '겹침') */
 export function paperExtraButtons(app: App, p: { id: number; name: string }, busy: boolean, go: (open: () => void) => void): TemplateResult {
-  const ed = can(app, "bank", "editor"), admin = recordsOk(app);
+  const ed = can(app, "bank", "admin"), admin = recordsOk(app); // 되살리기도 문제은행 관리(Q-14 — 서버와 같음)
   return html`${ed ? html`<button class="btn" data-testid="diag-trash-open" ?disabled=${busy} @click=${() => go(() => trashDialog(app, p.id, p.name))}>되살리기</button>` : nothing}
     ${admin ? html`<button class="btn" data-testid="diag-records-open" ?disabled=${busy} @click=${() => go(() => recordsDialog(app, p))}>학생 기록 비우기</button>` : nothing}`;
 }

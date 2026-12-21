@@ -30,7 +30,7 @@ async function qidsIn(tx: Tx, paperId: number, v: unknown): Promise<number[]> {
 export default [
   /** 묶음 만들기 { paper_id, client_key, values } · 고치기 { id, ver, values }. values: title · body_html · image_media_id · audio_media_id · audio_max_play · question_ids */
   defineAction({
-    name: "bankBundleSave", who: { area: BANK, need: "editor" },
+    name: "bankBundleSave", who: { area: BANK, need: "admin" },
     run: async ({ tx, ws, me, body }) => {
       const r = body.values;
       if (!r || typeof r !== "object" || Array.isArray(r)) fail("묶음 칸이 올바르지 않습니다.");
@@ -78,7 +78,7 @@ export default [
 
   /** 묶음 삭제: { id, ver } — 묶였던 문항은 남고 묶음만 풀린다 */
   defineAction({
-    name: "bankBundleDelete", who: { area: BANK, need: "editor" },
+    name: "bankBundleDelete", who: { area: BANK, need: "admin" },
     run: async ({ tx, ws, me, body }) => {
       const b0 = await bundleOf(tx, ws, body.id);
       await lockPaper(tx, b0.paper_id);

@@ -45,17 +45,18 @@ const DG = "scores_diag";
 /** 이 사람이 볼 수 있는 화면(권한 없는 줄은 숨김) */
 function shown(app: App): Set<Key> {
   const s = new Set<Key>();
-  if (can(app, "bank", "editor")) s.add("questions");
+  if (can(app, "bank", "admin")) s.add("questions"); // 문항 만들기·고치기는 문제은행 관리(결정 등록부 56:332 Q-14 — 서버와 같음)
   if (can(app, "bank", "viewer")) s.add("papers");
   if (can(app, DG, "editor")) { s.add("sessions"); s.add("grading"); s.add("manual"); }
-  if (can(app, DG, "viewer")) { s.add("report"); s.add("attempts"); s.add("stats"); }
+  if (can(app, DG, "editor")) { s.add("report"); s.add("stats"); } // 성적표·통계는 온라인 진단 편집(Q-14 — 서버와 같음)
+  if (can(app, DG, "viewer")) s.add("attempts");
   if (can(app, "bank", "admin") || can(app, DG, "editor")) s.add("settings");
   return s;
 }
 /** 이 화면에 필요한 권한(막힘 안내 글) */
 const NEED: Record<Key, string> = {
-  questions: "문제은행 편집", papers: "문제은행 보기", sessions: "성적·온라인 진단 편집", grading: "성적·온라인 진단 편집", manual: "성적·온라인 진단 편집",
-  report: "성적·온라인 진단 보기", attempts: "성적·온라인 진단 보기", stats: "성적·온라인 진단 보기", settings: "문제은행 관리 또는 성적·온라인 진단 편집",
+  questions: "문제은행 관리", papers: "문제은행 보기", sessions: "성적·온라인 진단 편집", grading: "성적·온라인 진단 편집", manual: "성적·온라인 진단 편집",
+  report: "성적·온라인 진단 편집", attempts: "성적·온라인 진단 보기", stats: "성적·온라인 진단 편집", settings: "문제은행 관리 또는 성적·온라인 진단 편집",
 };
 
 export function diagView(app: App): View {

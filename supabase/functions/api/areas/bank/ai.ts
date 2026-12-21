@@ -46,7 +46,7 @@ export function suggestOf(kind: Kind, d: unknown, subTypes: string[]): Record<st
 export default [
   /** { kind, paper_id, values: { section, sub_type, qtype, difficulty, title_html, passage_html, bundle_html?, choices } } → { suggest } */
   defineAction({
-    name: "bankQuestionAi", who: { area: BANK, need: "editor" },
+    name: "bankQuestionAi", who: { area: BANK, need: "admin" },
     run: async ({ tx, ws, body }) => {
       const kind = String(body.kind ?? "") as Kind;
       if (!KINDS.includes(kind)) fail("AI 도움 종류를 고르세요.");
