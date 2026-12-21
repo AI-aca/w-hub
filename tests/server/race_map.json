@@ -142,6 +142,7 @@
     "studentList",
     "studentScores",
     "syllabusList",
+    "termMockDays",
     "timetableView",
     "userList",
     "weekItemGrid",

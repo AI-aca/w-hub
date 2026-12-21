@@ -490,4 +490,19 @@ Deno.test({ name: "주차 번호 = 이름의 숫자 차례(총괄 결정 12-21):
   eq(st.weeks.length, 6);
 }});
 
+Deno.test({ name: "모의고사 날짜(termMockDays, 항목 175): 수업 열람 계정도 읽음 · 시행일 → 없으면 회차에 적은 날 · 둘 다 없으면 뺌 · 점수 없음", ...opts, fn: async () => {
+  ok200(await W("owner", "classSetup", { kind: "term", course_id: I.c, name: "가상 모의날학기", starts_on: "2027-05-01", ends_on: "2027-06-30" }));
+  const t = ok200(await W("owner", "classMeta")).terms.find((x: J) => x.course_id === I.c && x.name === "가상 모의날학기").id;
+  const mk = async (title: string, date: string | null) => (await sql`insert into assess.assessments (workspace_id, kind, school_year, round, title, date, config)
+    values ('weiz', 'mock', 2096, ${(await sql`select count(*)::int + 1 as n from assess.assessments where school_year = 2096`)[0].n}, ${title}, ${date}, ${sql.json({})}) returning id::int as id`)[0].id as number;
+  const a1 = await mk("가상 모의날 1", "2027-05-08"), a2 = await mk("가상 모의날 2", null), a3 = await mk("가상 모의날 3", null);
+  ok200(await W("owner", "termMockSave", { term_id: t, assessment_id: a1 }));
+  ok200(await W("owner", "termMockSave", { term_id: t, assessment_id: a2, on_date: "2027-05-22" }));
+  // 날짜 없는 이음은 저장이 막으므로(시험 날짜를 넣으세요) DB 에 바로 — 옛 자료 꼴
+  await sql`insert into class.term_mocks (term_id, no, assessment_id) values (${t}, 3, ${a3})`;
+  const d = ok200(await W("nv", "termMockDays", { term_id: t }));
+  eq(d.days, [{ no: 1, date: "2027-05-08" }, { no: 2, date: "2027-05-22" }]);
+  eq(Object.keys(d).sort(), ["days", "ok"], "점수 칸 없음");
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); jwks.shutdown(); } });
