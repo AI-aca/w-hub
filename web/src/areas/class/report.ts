@@ -29,7 +29,7 @@ import { EV } from "../../shared/core/class_words";
 import { grow } from "../../shared/ui/textbox";
 import { viewTabs } from "./inner";
 import { admTable, goodNone, hasK, kName, type KP, kpiCls, kRounds, kSeg, mockTable, NOV, novSheet, type Plan, type Rep, type Resp } from "./report_paper";
-import { type Send, SEL_W, SEL_W_WIDE, sendsTable } from "./syllabus";
+import { type Send, SEL_FIT, SEL_W, sendsTable } from "./syllabus";
 import { stuHref } from "../../shared/core/sturoute";
 
 
@@ -252,7 +252,7 @@ function kSelect(d: Resp, on: (k: KP) => void): TemplateResult | typeof nothing 
   const nov = d.periods?.find((p) => p.no === 0);
   if (!d.wins.length && !nov) return nothing;
   const cur = d.nov ? "nov" : String(d.k);
-  return cf(html`<select class="sel" style=${SEL_W_WIDE} aria-label="리포트 차수" @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; on(v === "nov" ? NOV : Number(v)); }}>
+  return cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="리포트 차수" @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; on(v === "nov" ? NOV : Number(v)); }}>
     ${nov ? html`<option value="nov" ?selected=${cur === "nov"}>${nov.name}</option>` : nothing}
     ${d.wins.map((x) => html`<option value=${String(x.k)} ?selected=${String(x.k) === cur}>${`리포트 ${d.periods?.find((p) => p.no === x.k)?.name ?? `${x.k}차`} · ${kRounds(d, x.k)}회`}</option>`)}</select>`);
 }

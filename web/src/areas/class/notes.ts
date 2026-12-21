@@ -17,6 +17,7 @@ import { cf, head } from "../../shell/layout";
 import { classes, className, loadRoster, S, today } from "./state";
 import { classCond } from "./cond";
 import { viewTabs } from "./inner";
+import { SEL_FIT } from "./syllabus";
 
 export const INCIDENT_KINDS = ["학생 생활", "건강·안전", "수업 운영", "학부모 연락", "기타"];
 export const REQUEST_KINDS = ["수업 자료", "운영", "물품", "기타"];
@@ -138,7 +139,7 @@ function editIncident(app: App, i: Inc | null): void {
 export function requestsMain(app: App): TemplateResult {
   const ed = can(app, "class", "editor");
   const f = N.req;
-  const body = cf(html`<select class="sel" style="flex:none;width:calc(var(--sp-7) * 3 + var(--sp-2))" aria-label="상태" @change=${(e: Event) => { f.st = (e.target as HTMLSelectElement).value as typeof f.st; app.redraw(); }}>
+  const body = cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="상태" @change=${(e: Event) => { f.st = (e.target as HTMLSelectElement).value as typeof f.st; app.redraw(); }}>
     ${([["all", "모든 상태"], ["todo", "처리 전(접수 · 검토 중)"], ["open", STATUS_KO.open], ["review", STATUS_KO.review], ["done", STATUS_KO.done]] as [string, string][])
       .map(([v, l]) => html`<option value=${v} ?selected=${v === f.st}>${l}</option>`)}</select>`);
   const summary = f.st === "all" ? "모든 상태" : f.st === "todo" ? "처리 전" : STATUS_KO[f.st];

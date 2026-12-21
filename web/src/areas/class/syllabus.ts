@@ -114,8 +114,9 @@ export function syllabusMain(app: App): TemplateResult {
 // ── 학부모 안내장 ────────────────────────────────────────────────────────────
 /** 조건 줄 고르기 폭 하나 — 틀 기준 152px(frame.css .cond select 와 같은 식, 총괄 결정 12-21) */
 export const SEL_W = "flex:none;width:calc(var(--sp-7) * 3 + var(--sp-2))";
-/** 글이 152px 에 다 들어가지 않는 고르기 칸만(리포트 차수 '리포트 1차 · 1~3회') */
-export const SEL_W_WIDE = "flex:none;width:176px";
+/** 글이 152px 에 다 들어가지 않는 고르기 칸(리포트 차수 · 요청·건의 상태)은 틀의 .fit 꼴(글 길이대로, 총괄 결정 12-21) — class="sel fit" 와 함께 쓴다 */
+// 요청·건의처럼 고르기가 .cond-f>.cf 안에 있으면 틀의 늘이기 규칙(frame.css 92줄, 폭 2칸)이 .fit 를 이겨 글이 잘려서 폭도 여기서 .fit 와 같은 값으로 준다
+export const SEL_FIT = "flex:none;width:auto;max-width:calc(var(--sp-7) * 6 + var(--sp-2) * 2)";
 const WD = ["일", "월", "화", "수", "목", "금", "토"];
 export function letterMain(app: App): TemplateResult {
   const cls = classes();
