@@ -237,6 +237,9 @@ Deno.test({ name: "모의면접: 칸 시각(끝을 넘는 칸 없음)·날짜 �
   eq(ok200(await put(S.G1, "09:00", "가")).round, 1);
   eq(ok200(await put(S.G1, "09:20", "나")).round, 2, "1차가 있으면 2차");
   eq((await put(S.G2, "09:00", "가")).status, 409, "이미 든 칸에 칸 번호 없이");
+  await sql`update people.students set status = 'archived' where id = ${S.G3}`; // 보관한 학생은 칸에 넣지 않음(PR #305 재확인 B)
+  eq([(await put(S.G3, "09:40", "나")).json.code, (await sql`select count(*)::int as n from admission.mock_interview_slots where student_id = ${S.G3}`)[0].n], ["archived", 0]);
+  await sql`update people.students set status = 'active' where id = ${S.G3}`;
   // 학생 든 칸이 없어지는 날짜 고치기는 거절
   for (const b of [{ interviewers: ["가"] }, { end_time: "09:20" }, { breaks: ["09:00"] }]) {
     const r = await Y(T.ed, "admMockDaySave", { ...day, id: d1.id, ver: d.ver, end_time: "10:00", slot_minutes: 20, ...b });

@@ -65,7 +65,7 @@ function rowOut(r: Raw, adm: boolean, a: AreaAccess) {
   const cell = () => (r.i_no != null ? `${subjKo(r.i_key)} ${r.i_no}번` : "(삭제한 문항)");
   if (SCORE.includes(f)) field_ko = cell();
   else if (f === "grade") field_ko = "학년";
-  else if (f === "taker_add") { field_ko = "응시 줄"; before = null; after = af.center ? `넣음(${af.center})` : "넣음"; }
+  else if (f === "taker_add") { field_ko = "응시 줄"; before = null; const p = [af.center, af.grade ? `학년 ${af.grade}` : ""].filter(Boolean).join(" · "); after = p ? `넣음(${p})` : "넣음"; } // 학년은 넣을 때 채운 값(총괄 결정 12-22 판단 2)
   else if (f === "taker_remove") { field_ko = "응시 줄"; before = `점수 ${Number(b.n ?? 0)}칸`; after = null; }
   else if (f.startsWith("exam.")) { kind_ko = "시험 설정"; field_ko = EXAM_KO[f.slice(5)] ?? ""; }
   else if (f.startsWith("item.")) {

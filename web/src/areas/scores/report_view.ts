@@ -60,7 +60,8 @@ export function reportPages(ex: MockExam, k: Calc, i: number, AVS: AvgLine[], w:
   const maxes = [...k.max.m, k.max.mt, ...k.max.s, k.max.st, k.max.tot].map(fmax);
   const mine = allKeys.map((key) => f1(val(key)));
   const pcts = allKeys.map(pct);
-  const cutRows = k.cuts.map((x) => html`<tr><th class="rh" rowspan="2">${x.name}</th><th class="rh">점수</th><td>${f1(x.math)}</td><td>${f1(x.sci)}</td><td>${f1(x.tot)}</td></tr>
+  // 값이 하나도 없는 커트라인 줄(새 시험의 이름만 있는 기본 줄 등)은 성적표에 싣지 않는다 — 설정 화면에는 그대로(총괄 결정 12-22 판단 5)
+  const cutRows = k.cuts.filter((x) => x.tot != null).map((x) => html`<tr><th class="rh" rowspan="2">${x.name}</th><th class="rh">점수</th><td>${f1(x.math)}</td><td>${f1(x.sci)}</td><td>${f1(x.tot)}</td></tr>
      <tr><th class="rh">백분위</th><td>${fp(x.pm)}</td><td>${fp(x.ps)}</td><td>${fp(x.pt)}</td></tr>`);
   const kpi = (label: string, v: string, unit: string, cls = "") => html`<div class="kp ${cls}"><div class="k">${label}</div><div class="v">${v}${unit ? html`<small>${unit}</small>` : nothing}</div></div>`;
   const foot = (n: number) => html`<div class="foot"><span><b>${w.org}</b> · ${w.title} ${w.round}차</span><span>${w.center} · ${w.name} · ${n}/2</span></div>`;

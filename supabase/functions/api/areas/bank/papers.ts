@@ -64,7 +64,7 @@ export default [
 
   /** 만들기 { client_key, values } · 고치기 { id, ver, values } → { row } · 그사이 바뀜 { conflict: true, row } */
   defineAction({
-    name: "bankPaperSave", who: { area: BANK, need: "editor" },
+    name: "bankPaperSave", who: { area: BANK, need: "admin" },
     run: async ({ tx, ws, me, body }) => {
       const v = valuesIn(body.values);
       await lockNames(tx, ws);
@@ -94,7 +94,7 @@ export default [
   /** 복사(원본 COPY_EXAM · 대조서 S-17): { id, client_key, name? | values?(이름·구분·학년·시간), questions?(문항·묶음 복사, 기본 예), records?(학생 기록 복사, 기본 아니오 — 관리) }
    *  → 새 시험지(그림·소리 파일은 같은 파일을 함께 가리킴) */
   defineAction({
-    name: "bankPaperCopy", who: { area: BANK, need: "editor" },
+    name: "bankPaperCopy", who: { area: BANK, need: "admin" },
     run: async ({ tx, ws, me, body }) => {
       const p = await paperOf(tx, ws, body.id);
       await lockNames(tx, ws);

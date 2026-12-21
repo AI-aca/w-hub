@@ -123,10 +123,10 @@ export async function schoolStamp(s: { center_id: number | null; name: string; l
 
 /** 강사 내용 지문(동시 수정 보호) */
 export async function staffStamp(s: {
-  name: string; email: string | null; phone: string; subjects: unknown; memo: string; active: boolean; center_id: number | null;
+  name: string; email: string | null; phone: string; subjects: unknown; memo: string; active: boolean; center_id: number | null; title?: string;
 }): Promise<string> {
   const subs = Array.isArray(s.subjects) ? s.subjects.map(String) : [];
   return (await sha256(JSON.stringify([
-    s.name, s.email ?? null, s.phone ?? "", subs, s.memo ?? "", s.active === true, s.center_id == null ? null : Number(s.center_id),
+    s.name, s.email ?? null, s.phone ?? "", subs, s.memo ?? "", s.active === true, s.center_id == null ? null : Number(s.center_id), s.title ?? "",
   ]))).slice(0, 24);
 }

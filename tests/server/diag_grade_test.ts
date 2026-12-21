@@ -169,13 +169,15 @@ Deno.test({ name: "⑦ 성적표 · 학급 평균 · 통계 · 코멘트(손·AI
     { class_name: "가상A반", listening: 2, reading: 3, writing: 3, vocab: 0, grammar: 1, total: 8 },
     { class_name: "가상B반", listening: 1, reading: 1, writing: 1, vocab: 0, grammar: 0, total: 3 }] }));
   eq(ok200(await W("de", "diagClassAvgSave", { grade: "중2", stamp: ca.stamps["중2"], rows: [] })).conflict, true, "옛 지문");
-  const r = ok200(await W("dv", "diagReport", { attempt_id: P.manual }));
+  no(await W("dv", "diagReport", { attempt_id: P.manual }), 403, "진단 보기: 성적표는 편집(결정 56:332 Q-14)");
+  no(await W("dv", "diagStats", { paper_id: P.pid }), 403, "진단 보기: 통계는 편집");
+  const r = ok200(await W("de", "diagReport", { attempt_id: P.manual }));
   eq([r.attempt.total, r.recommend, r.chosen, r.class_avg.total, r.classes], [8, "가상A반", "가상A반", 8, ["가상A반", "가상B반"]]);
   ok(r.overall.pct >= 1 && r.overall.pct <= 100 && typeof r.overall.level === "string");
   eq(r.sections.map((s: J) => s.key), ["Grammar", "Writing", "Reading", "Listening", "Vocabulary"]);
   ok(r.siblings.some((s: J) => s.id === P.manual));
-  eq(ok200(await W("dv", "diagReport", { attempt_id: P.manual, cls: "가상B반" })).class_avg.total, 3, "고른 학급");
-  const st = ok200(await W("dv", "diagStats", { paper_id: P.pid }));
+  eq(ok200(await W("de", "diagReport", { attempt_id: P.manual, cls: "가상B반" })).class_avg.total, 3, "고른 학급");
+  const st = ok200(await W("de", "diagStats", { paper_id: P.pid }));
   ok(st.count >= 6 && st.graded <= st.count && st.questions.length === 4 && st.bins.length === 10);
   eq([st.composition.length, st.students.length], [4, st.graded], "시험지 짜임 · 학생 통계 줄 = 채점 끝난 응시");
   ok(st.students.every((x: J) => /^\d{4}$/.test(x.year) && typeof x.total === "number" && "Reading" in x.sections), "학생 통계 줄 꼴");
@@ -282,11 +284,11 @@ Deno.test({ name: "⑦ 성적표 · 학급 평균 · 통계 · 코멘트(손·AI
   eq(ok200(await W("de", "diagAttemptSave", { id: P.manual, ver: me.ver, values: { class_name: "가상A반" } })).conflict, true);
   const v2 = s1.rows.find((x: J) => x.id === P.manual).ver;
   ok200(await W("de", "diagAttemptDelete", { id: P.manual, ver: v2 }));
-  no(await W("dv", "diagReport", { attempt_id: P.manual }), 404, "지운 기록");
+  no(await W("de", "diagReport", { attempt_id: P.manual }), 404, "지운 기록");
   no(await W("dv", "diagAttempts", { paper_id: P.pid, deleted: true }), 403, "삭제한 기록 목록은 편집만");
   const del = ok200(await W("de", "diagAttempts", { paper_id: P.pid, deleted: true })).rows as J[];
   ok200(await W("de", "diagAttemptDelete", { id: P.manual, ver: del.find((x) => x.id === P.manual)!.ver, restore: true }));
-  ok200(await W("dv", "diagReport", { attempt_id: P.manual }));
+  ok200(await W("de", "diagReport", { attempt_id: P.manual }));
 }});
 
 Deno.test({ name: "⑦-2 응시 기록 여럿 삭제·되살리기(원본 BULK_DELETE_STUDENTS, R-14): 모두 되거나 하나도 안 됨 · 옛 ver 하나면 충돌 · 겹침·빈 목록 거절 · 보기 권한 거절", ...opts, fn: async () => {
@@ -306,7 +308,7 @@ Deno.test({ name: "⑦-2 응시 기록 여럿 삭제·되살리기(원본 BULK_D
   const d = ok200(await W("de", "diagAttemptDelete", { items: [{ id: x, ver: ver(rows, x) }, { id: y, ver: ver(rows, y) }] }));
   eq([d.done, d.conflict], [2, undefined]);
   eq((await live()).some((r) => r.id === x || r.id === y), false, "목록에서 빠짐");
-  no(await W("dv", "diagReport", { attempt_id: x }), 404, "삭제한 기록은 성적표 없음");
+  no(await W("de", "diagReport", { attempt_id: x }), 404, "삭제한 기록은 성적표 없음");
   const g = await gone();
   eq(g.filter((r) => r.id === x || r.id === y).length, 2);
   const [log1] = await sql`select count(*)::int as n from core.audit_log where action = '진단 응시 기록 여럿 삭제'`;
@@ -314,7 +316,7 @@ Deno.test({ name: "⑦-2 응시 기록 여럿 삭제·되살리기(원본 BULK_D
   const back = ok200(await W("de", "diagAttemptDelete", { items: [{ id: x, ver: ver(g, x) }, { id: y, ver: ver(g, y) }], restore: true }));
   eq(back.done, 2);
   eq((await live()).filter((r) => r.id === x || r.id === y).length, 2, "되살림");
-  ok200(await W("dv", "diagReport", { attempt_id: y }));
+  ok200(await W("de", "diagReport", { attempt_id: y }));
 }});
 
 Deno.test({ name: "⑧ 권한: 보기는 성적표·기록·통계만 · 문제은행만·작업공간 A 거절", ...opts, fn: async () => {

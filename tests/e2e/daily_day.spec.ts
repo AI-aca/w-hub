@@ -156,7 +156,14 @@ test("줄 넣기·고치기·삭제·되살리기: 넣는 대로 학생수가 �
   await expect(page.locator(".savest.ok")).toHaveText("저장됨");
   await expect(page.getByText("이 날 뒤의 학생수가 함께 바뀝니다")).toBeVisible();
   await expect.poll(() => curCounts(page)).toEqual([101, 10, 5, 116]);
-  await expect(cell(page, 1, "수강료")).toHaveAttribute("placeholder", "수강료를 넣으세요");
+  await expect(cell(page, 1, "수강료")).toHaveAttribute("placeholder", "수강료 필요");
+  // 안내 글이 칸 폭 안에 다 보임(옛 '수강료를 넣으세요'는 '넣으세'에서 잘렸음 — 걷기 (바))
+  const fit = await cell(page, 1, "수강료").evaluate((el: HTMLInputElement) => {
+    const cs = getComputedStyle(el), c = document.createElement("canvas").getContext("2d")!;
+    c.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    return { text: Math.ceil(c.measureText(el.placeholder).width), box: el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) };
+  });
+  expect(fit.text, `안내 글 ${fit.text}px · 칸 ${fit.box}px`).toBeLessThanOrEqual(fit.box);
   await cell(page, 1, "수강료").fill("250,000");
   await cell(page, 1, "수강료").press("Tab");
   await cell(page, 1, "학년").selectOption("2");
@@ -200,7 +207,7 @@ test("구분 바꾸기: 신규 → 진단은 유형 비움·진단비 기본 금
   await expect.poll(async () => { const [r] = await dbRows(DAY); return [r.kind, r.course, r.amount]; }).toEqual(["diag", null, 20000]);
   await cell(page, 1, "구분").selectOption("new");
   await expect(cell(page, 1, "수강료")).toHaveValue("");
-  await expect(cell(page, 1, "수강료")).toHaveAttribute("placeholder", "수강료를 넣으세요");
+  await expect(cell(page, 1, "수강료")).toHaveAttribute("placeholder", "수강료 필요");
   await expect(page.locator("td.need").first()).toBeVisible();
   await cell(page, 1, "유형").selectOption("special");
   await expect.poll(async () => { const [r] = await dbRows(DAY); return [r.kind, r.sub, r.course, r.amount]; }).toEqual(["in", "new", "special", null]);
@@ -398,6 +405,12 @@ test("끊겨 보관 중인 새 줄: 날짜를 옮기려 하면 묻고, 갔다 �
   await expect(page.getByTestId("daily-wait")).toHaveText("1번째 줄은 학생 이름을 넣으면 저장됩니다.");
   await expect(page.getByTestId("daily-wait")).toHaveClass(/soft/);
   await expect(page.locator(".savest.bad")).toHaveCount(0);
+  // 머리는 '저장됨'이 아니라 경고색 '저장 안 된 줄 1개' — 누르면 그 줄의 빈 칸(학생)으로(항목 117 총괄 msg_841188919ae7)
+  await expect(page.locator(".savest.ok")).toHaveCount(0);
+  await expect(page.getByTestId("daily-unsaved")).toHaveText("저장 안 된 줄 1개");
+  await expect(page.getByTestId("daily-unsaved")).toHaveClass(/warn/);
+  await page.getByTestId("daily-unsaved").click();
+  await expect(cell(page, 1, "학생")).toBeFocused();
   await cell(page, 1, "학생").fill("가상끊김01");
   await cell(page, 1, "학생").press("Tab");
   await expect(page.locator(".daily-lock.bad")).toContainText("저장하지 못한 줄 1개");
