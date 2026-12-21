@@ -130,7 +130,7 @@ export function gradeOf(v: unknown, sc: School): string {
 export async function studentOf(tx: Tx, ws: string, centerIds: number[] | null, v: unknown): Promise<{ id: string; label: string }> {
   const id = str(v, 40);
   if (!/^[0-9a-f-]{36}$/i.test(id)) fail("명부에서 학생을 고르세요.");
-  const [s] = await tx`select id::text as id, name, name_no, center_id::int as center_id from people.students where id = ${id}::uuid and workspace_id = ${ws} and status = 'active'`;
+  const [s] = await tx`select id::text as id, name, name_no, center_id::int as center_id from people.students where id = ${id}::uuid and workspace_id = ${ws} and status = 'active' for share`; // 잠금: 보관과 차례(lib/student_live.ts)
   if (!s) fail("명부에 없는 학생입니다. 이름 칸에서 다시 고르세요.", 404, "not_found");
   if (centerIds && !centerIds.includes(s.center_id)) fail("담당 센터의 학생이 아닙니다.", 403, "forbidden");
   return { id: s.id, label: s.name + (s.name_no ? String(s.name_no) : "") };

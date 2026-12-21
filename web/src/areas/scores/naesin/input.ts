@@ -13,7 +13,7 @@ import { can } from "../../../shell/app";
 import { examId, N, type Row, schoolsOf } from "./state";
 import { nameCell } from "./pick";
 import { scoreSummary } from "./summary";
-import { addRows, cellKey, commitNew, D, type Field, label, newRows, type NewRow, paste, removeRow, saveCell, shown } from "./save";
+import { addRows, cellKey, commitNew, D, type Field, label, newRows, type NewRow, paste, removeRow, ROSTER, saveCell, shown } from "./save";
 import { stuSees } from "../../../shell/studentreg";
 import { stuName } from "../../../shared/ui/stuname";
 
@@ -25,6 +25,31 @@ export function visibleRows(rows: Row[]): Row[] {
   return rows.filter((r) => (!N.level || r.level === N.level) && (!N.school || r.school_id === N.school) && (!N.grade || Number(r.grade_at.slice(1)) === N.grade))
     .sort((a, b) => schoolOrder(a.school_id) - schoolOrder(b.school_id) || a.school_name.localeCompare(b.school_name) || a.grade_at.localeCompare(b.grade_at)
       || a.name.localeCompare(b.name) || a.name_no - b.name_no || a.id - b.id);
+}
+/** 학교 이름 비교용(띄어쓰기·'중학교'·'고등학교' 끝말 무시 — 명부는 '가상중학교', 줄은 '가상중'일 수 있음) */
+const schKey = (s: string) => s.replace(/\s+/g, "").replace(/(중|고)등?학교$/, "$1");
+/** 중1 입학 연도로 본 이 학년도의 학년 글(중1~고3). 모르면 "" */
+const gradeIn = (ey: number | null) => { const g = ey ? N.year - ey + 1 : 0; return g >= 1 && g <= 3 ? `중${g}` : g >= 4 && g <= 6 ? `고${g - 3}` : ""; };
+/** 명부에서 고른 학생의 학교·학년이 이 줄과 다르면 한 줄 알림(저장은 그대로 — 전학·진급, 걷기 (나) 흠 1). 같거나 모르면 "" */
+function rosterNote(r: Row): string {
+  const m = ROSTER.get(r.id);
+  if (!m) return "";
+  const diff: string[] = [], g = gradeIn(m.ey);
+  if (m.school && schKey(m.school) !== schKey(r.school_name)) diff.push(`학교 ${m.school}`);
+  if (g && g !== r.grade_at) diff.push(`학년 ${g}`);
+  return diff.length ? `명부에는 ${diff.join(" · ")}입니다. 이 줄은 ${r.school_name} ${r.grade_at}(으)로 저장했습니다. 전학·진급이 아니면 학교·학년을 고쳐 주세요.` : "";
+}
+/** 학교를 바꿔 줄이 다른 덩이(중학교 · 고등학교 표)로 옮겨 가면 그 칸이 새로 그려져 커서가 사라진다 — 그 줄의 다음 칸(학년)으로 따라가고 보이게.
+ *  그사이 사람이 다른 칸으로 옮겼으면(커서가 살아 있으면) 건드리지 않는다 */
+function follow(row: string): void {
+  requestAnimationFrame(() => {
+    const a = document.activeElement;
+    if (a && a !== document.body && a.isConnected) return;
+    const el = document.querySelector<HTMLElement>(`${row} [data-gc="1"]`);
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    el.scrollIntoView({ block: "nearest", inline: "nearest" });
+  });
 }
 const byWho = (r: Row) => (r.source === "legacy" ? "과거 자료" : r.by_name || r.updated_by);
 /** 새 줄의 기본값(학교·학년·담당자) = 조건 줄에서 고른 것, 없으면 마지막 줄 */
@@ -97,12 +122,12 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
     const stuHref = r.student_id && stuSees(app, N.center) ? oneHref(app.ws, "naesin", r.student_id) : "";
     const nameTd = ed
       ? html`<td class="inp stk" title=${dispName}><div class="name-wrap">${nameCell(app, { k: `r${r.id}`, now: dispName, school: r.school_id, grade: r.grade_at, disabled: !r.student_id,
-          label: `${label(r)} 이름`, r: i, c: 2, onKey: (e) => move(e, i, 2), onPick: (p) => saveCell(app, r.id, "student_id", p.id) })}</div></td>`
+          label: `${label(r)} 이름`, r: i, c: 2, onKey: (e) => move(e, i, 2), onPick: (p) => { ROSTER.set(r.id, { school: p.school_name ?? "", ey: p.entry_year }); void saveCell(app, r.id, "student_id", p.id); } })}</div></td>`
       : html`<td>${stuName(dispName, stuHref, { sheet: r.student_id ?? undefined })}</td>`;
     const scoreTd = inp("score", 3, "점수", "font-weight:700");
     return html`<tr data-row=${r.id}>${nf ? html`${nameTd}${scoreTd}` : nothing}
       <td class="c note">${i + 1}</td>
-      ${sel({ lab: `${label(r)} 학교`, val: String(r.school_id), opts: schoolOpts(r.school_id, r.school_name), dis: !ed, r: i, c: 0, k: cellKey(r.id, "school_id"), on: (v) => saveCell(app, r.id, "school_id", v) })}
+      ${sel({ lab: `${label(r)} 학교`, val: String(r.school_id), opts: schoolOpts(r.school_id, r.school_name), dis: !ed, r: i, c: 0, k: cellKey(r.id, "school_id"), on: (v) => { void saveCell(app, r.id, "school_id", v).then(() => follow(`tr[data-row="${r.id}"]`)); } })}
       ${sel({ lab: `${label(r)} 학년`, val: r.grade_at.slice(1), opts: gradeOpts.slice(1), dis: !ed, r: i, c: 1, k: cellKey(r.id, "grade_at"), on: (v) => saveCell(app, r.id, "grade_at", r.level + v) })}
       ${nf ? nothing : html`${nameTd}${scoreTd}`}
       <td class="c">${b ? html`<span class="chip">${b}</span>` : html`<span class="note">-</span>`}</td>
@@ -125,6 +150,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
         r: i, c: 2, onKey: (e) => move(e, i, 2),
         onPick: (p) => {
           n.student = { id: p.id, label: p.label };
+          n.roster = { school: p.school_name ?? "", ey: p.entry_year };
           const g = p.entry_year ? N.year - p.entry_year + 1 : 0;
           if (!n.grade && lv === "중" && g >= 1 && g <= 3) n.grade = g;
           void commitNew(app, n); app.redraw();
@@ -132,7 +158,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
     const scoreTd = txt("score", 3, "점수");
     return html`<tr class="past" data-new=${n.lk}>${nf ? html`${nameTd}${scoreTd}` : nothing}
       <td class="c note">${i + 1}</td>
-      ${sel({ lab: "새 줄 학교", val: String(n.school_id || ""), opts: [["", "학교"], ...schoolOpts(0, "")], dis: !!n.busy, r: i, c: 0, on: (v) => { n.school_id = Number(v); void commitNew(app, n); app.redraw(); } })}
+      ${sel({ lab: "새 줄 학교", val: String(n.school_id || ""), opts: [["", "학교"], ...schoolOpts(0, "")], dis: !!n.busy, r: i, c: 0, on: (v) => { n.school_id = Number(v); void commitNew(app, n); app.redraw(); follow(`tr[data-new="${n.lk}"]`); } })}
       ${sel({ lab: "새 줄 학년", val: String(n.grade), opts: gradeOpts, dis: !!n.busy, r: i, c: 1, on: (v) => { n.grade = Number(v); void commitNew(app, n); app.redraw(); } })}
       ${nf ? nothing : html`${nameTd}${scoreTd}`}
       <td class="c">${b ? html`<span class="chip">${b}</span>` : html`<span class="note">-</span>`}</td>
@@ -157,6 +183,8 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
     for (const r of b.rows) {
       if (grouped && r.school_name !== cur) { cur = r.school_name; body.push(html`<tr class="sub-h"><td colspan=${span}><span class="sub-t">${cur} <span class="note">${b.rows.filter((x) => x.school_name === cur).length}명</span></span></td></tr>`); } // 묶음 줄 글은 옆으로 밀어도 왼쪽에 붙어 남음(.sub-t, 총괄 061139 E)
       body.push(rowT(r, b.hi, b.rows));
+      const w = rosterNote(r);
+      if (w) body.push(html`<tr class="row-note"><td colspan=${span}>${w}</td></tr>`);
     }
     if (b.news.length) {
       if (rowsAll.length) body.push(html`<tr class="sub-h"><td colspan=${span}>새로 추가한 줄</td></tr>`);

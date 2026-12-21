@@ -38,7 +38,7 @@ function subTypesIn(v: unknown): Record<string, string[]> {
 
 export default [
   defineAction({
-    name: "bankConfigGet", who: { area: BANK, need: "viewer" },
+    name: "bankConfigGet", who: { area: BANK, need: "admin" },
     run: async ({ tx, ws }) => ({ ok: true, config: await configOf(tx, ws) }),
   }),
 

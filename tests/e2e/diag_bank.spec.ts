@@ -1,5 +1,5 @@
 // 온라인 진단 › 문제은행 화면 시험(8-A). 자료는 모두 지어낸 가상 자료. 영역(bank·scores_diag)은 이 시험 DB 에서만 켠다.
-// 차례: 권한별 왼쪽 목록(보기 · 편집 · 관리) → 시험지 만들기 창 → 문항 더하기(객관형 정답 둘 · 주관형) → 순서 바꾸기 ↑ → 묶음(그림 올리기 · 문항 묶기) →
+// 차례: 권한별 왼쪽 목록(보기 · 편집 = 시험지 보기만, 문항·시험지 고치기는 관리 — 결정 등록부 56:332 Q-14 · 관리) → 시험지 만들기 창 → 문항 더하기(객관형 정답 둘 · 주관형) → 순서 바꾸기 ↑ → 묶음(그림 올리기 · 문항 묶기) →
 //       시험지 복사·삭제·되살리기(관리) → 학급 목록 탭(학년 더하기·미달반·차례) → 보기만 권한의 시험지 화면 → 두 너비(1440·390) 사진.
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
@@ -16,9 +16,11 @@ const call = (rq: APIRequestContext, action: string, body: J = {}, tk = S.owner)
 const url = (scr: string, p?: number) => `/#/${WS}/diag/${scr}${p ? `?p=${p}` : ""}`;
 const dlg = (page: Page, name: string) => page.getByRole("dialog", { name });
 const side = (page: Page) => page.locator(".side").getByRole("link");
+/** 1707 너비 사진 한 장(찍은 뒤 원래 너비로) — 숨긴 뒤 왼쪽 목록에 빈 묶음이 없는지 */
+const wide = async (page: Page, name: string) => { const vp = page.viewportSize(); await page.setViewportSize({ width: 1707, height: 960 }); await shot(page, name); if (vp) await page.setViewportSize(vp); };
 const PNG = Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082", "hex");
 
-test("켜기·계정 + 권한: 보기는 시험지 관리만 · 편집은 문항 관리까지 · 관리는 설정까지", async ({ page, request }) => {
+test("켜기·계정 + 권한: 보기는 시험지 관리만 · 문항 관리는 문제은행 관리부터", async ({ page, request }) => {
   S.owner = await token(request, "owner@test.kr", "원장");
   sql(`update core.workspace_areas set ready = true where area in ('bank', 'scores_diag') and workspace_id = '${WS}'`);
   const m = (role: string) => [{ workspace_id: WS, area: "bank", role, center_ids: null }];
@@ -29,15 +31,23 @@ test("켜기·계정 + 권한: 보기는 시험지 관리만 · 편집은 문항
   }
   await openAs(page, "db-vw@test.kr", url("questions"));
   await expect(side(page)).toHaveText(["시험지 관리"]);
-  await expect(page.getByText("문제은행 편집 권한이 있어야 열 수 있습니다.", { exact: false })).toBeVisible();
+  await expect(page.getByText("문제은행 관리 권한이 있어야 열 수 있습니다.", { exact: false })).toBeVisible();
   await page.goto(url("papers"));
   await expect(page.locator("h1.title")).toHaveText("시험지 관리");
   await expect(page.getByTestId("diag-paper-new")).toHaveCount(0);
+  await expect(page.getByTestId("diag-papers").getByText("아직 시험지가 없습니다.", { exact: true })).toBeVisible(); // 다 불러온 뒤 사진
+  await wide(page, "side_viewer_1707");
 });
-test("권한: 편집은 문항 관리까지(첫 화면 = 문항 관리)", async ({ page }) => {
+// 문항·시험지 만들기·고치기·복사·되살리기는 문제은행 관리(Q-14 — 서버와 같음): 편집도 시험지 보기만
+test("권한: 편집도 시험지 관리만(첫 화면 = 시험지 관리 · 새 시험지 없음)", async ({ page }) => {
   await openAs(page, "db-ed@test.kr", url(""));
-  await expect(side(page)).toHaveText(["문항 관리", "시험지 관리"]);
-  await expect(page.locator("h1.title")).toHaveText("문항 관리");
+  await expect(side(page)).toHaveText(["시험지 관리"]);
+  await expect(page.locator("h1.title")).toHaveText("시험지 관리");
+  await expect(page.getByTestId("diag-paper-new")).toHaveCount(0);
+  await expect(page.getByTestId("diag-papers").getByText("아직 시험지가 없습니다.", { exact: true })).toBeVisible(); // 다 불러온 뒤 사진
+  await wide(page, "side_editor_1707");
+  await page.goto(url("questions"));
+  await expect(page.getByText("문제은행 관리 권한이 있어야 열 수 있습니다.", { exact: false })).toBeVisible();
 });
 test("권한: 관리는 온라인 진단 설정까지", async ({ page }) => {
   await openAs(page, "db-ad@test.kr", url("papers"));
@@ -45,7 +55,7 @@ test("권한: 관리는 온라인 진단 설정까지", async ({ page }) => {
 });
 
 test("시험지 만들기 → 문항 셋(객관형 정답 둘 · 주관형 · 0.5 배점) → 순서 바꾸기 → 묶음(그림 올리기)", async ({ page }) => {
-  await openAs(page, "db-ed@test.kr", url("papers"));
+  await openAs(page, "db-ad@test.kr", url("papers"));
   await expect(page.getByTestId("diag-papers")).toContainText("아직 시험지가 없습니다.");
   await page.getByTestId("diag-paper-new").click();
   const d = dlg(page, "새 시험지");

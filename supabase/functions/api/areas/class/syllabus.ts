@@ -16,7 +16,8 @@ import { fail, numIn, str, strIn, uuidIn } from "../../lib/util.ts";
 /** 수업 계획서 칸: 화면 이름 · 저장 한도(권장 글자 수의 두 배 — 권장은 화면에서 보여 줌) */
 export const SYL_FIELDS = { goal: ["목표는", 140], content: ["내용은", 260], diff: ["정규 수업과 다른 점은", 260], summary: ["안내장 요약은", 160] } as const;
 type SylField = keyof typeof SYL_FIELDS;
-const PARTS = ["overview", "rules", "notice"] as const;
+// plan_diff(계획 개요의 '작년과 달라지는 점') · tt_rules(시간표 요약의 운영 원칙) — 0044 로 더한 칸(총괄 항목 175). 같은 저장 길 · 같은 권한(수업 admin)
+const PARTS = ["overview", "rules", "notice", "plan_diff", "tt_rules"] as const;
 const isAdmin = (me: Me, acc: AreaAccess | null) => me.is_owner || (!!acc && ROLE_RANK[acc.role] >= ROLE_RANK.admin);
 
 async function subjectOf(tx: Tx, courseId: number, id: unknown): Promise<{ id: number; name: string }> {
@@ -97,7 +98,7 @@ export default [
       if (!isAdmin(me, access)) fail("안내장 글은 부원장 · 원장만 고칩니다.", 403, "forbidden");
       const cid = await courseOf(tx, ws, body.course_id);
       const part = String(body.part ?? "");
-      if (!(PARTS as readonly string[]).includes(part)) fail("운영 개요 · 학생 관리 원칙 · 안내 사항 칸만 고칠 수 있습니다.");
+      if (!(PARTS as readonly string[]).includes(part)) fail("운영 개요 · 학생 관리 원칙 · 안내 사항 · 작년과 달라지는 점 · 운영 원칙 칸만 고칠 수 있습니다.");
       await tx`select pg_advisory_xact_lock(hashtext(${`class-letter|${cid}|${part}`}))`;
       const [cur] = await tx`select body, ver from class.letter_texts where course_id = ${cid} and part = ${part}`;
       const now = cur ? String(cur.body) : "";

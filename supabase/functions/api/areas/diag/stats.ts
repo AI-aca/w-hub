@@ -12,7 +12,7 @@ const rate = (s: number, m: number) => (m > 0 ? Math.round((s / m) * 1000) / 10 
 export default [
   /** 통계: { paper_id } */
   defineAction({
-    name: "diagStats", who: { area: DIAG, need: "viewer" },
+    name: "diagStats", who: { area: DIAG, need: "editor" },
     run: async ({ tx, ws, body }) => {
       const p = await paperAssessment(tx, ws, body.paper_id);
       const rows = await tx`select id::int as id, total_score::float8 as total, max_score::float8 as max, score_breakdown, grade_status, grade_at, class_name,

@@ -70,7 +70,8 @@ export function usersMain(app: App): TemplateResult {
   ];
   const narrow = ["name", ...(d?.workspaces ?? []).map((w) => `perm:${w.id}`)]; // 좁은 폭 차례(공용 표 opt.narrow): 이름(고정 칸) 다음 작업공간별 권한(H5)
   // 주 단추는 화면에 하나 — 머리의 주 단추 자리(primary, 화면_기준 3-3)
-  return html`${head({ title: "계정·권한", primary: html`<button class="btn pri" @click=${() => editUser(app, null)}>+ 계정 추가</button>` })}
+  //   목록(영역·작업공간)을 받기 전에는 창을 그릴 수 없어 누르면 아무 일도 없었다 → 받을 때까지 잠그고 까닭을 알림(관리 걷기 12-22)
+  return html`${head({ title: "계정·권한", primary: html`<button class="btn pri" ?disabled=${!d} title=${d ? "" : "계정 목록을 불러오는 중입니다"} @click=${() => editUser(app, null)}>+ 계정 추가</button>` })}
     <div class="content">
       <div class="card">${d ? table(d.users, cols, S.t, { redraw: app.redraw, narrow }) : S.err ? failHere(S.err, () => { S.err = ""; app.redraw(); }) : html`<div class="loading">불러오는 중…</div>`}</div>
     </div>`;

@@ -4,13 +4,13 @@
 // 원형 그래프 범례 글자는 기본 글자색(문서 59 2-8: 원본은 범례 상자 이름 'dn' 이 ↓ 색 규칙과 겹쳐 연분홍으로 물들었음). 이 파일은 CSS 를 가져오지 않는다.
 import { html, nothing, svg, type TemplateResult } from "lit-html";
 import {
-  cleanUnit, colW, diffRank, FIELD_LABEL, palColor, type Panel, type Question, type ReportView, type StatsResult,
+  colW, diffRank, FIELD_LABEL, palColor, type Panel, type Question, type ReportView, type StatsResult,
 } from "../../shared/core/paper_calc";
 
 /** 도넛 한 개(rpDonut L1553): 제목 + SVG + 범례(이름·개수·%) */
 export function donutT(p: Panel, dOrder: string[]): TemplateResult {
   const color = (k: string, i: number) => (p.diff ? `var(--s${diffRank(k, dOrder)})` : palColor(k, i));
-  const name = (k: string) => (p.clean ? cleanUnit(k) : k);
+  const name = (k: string) => k; // 단원은 출제 통계와 같은 꼴 그대로("[중2] 수와 식 (22개정)" — 같은 이름이 학년·교육과정마다 있어 줄이지 않음, 걷기 (다) 총괄 판단)
   const tot = p.entries.reduce((t, e) => t + e[1], 0), C = 2 * Math.PI * 15.5;
   let off = 0;
   const segs = p.entries.map(([k, c], i) => {
@@ -36,7 +36,7 @@ export function reportExport(v: ReportView, qs: Question[], h: PaperHead): Templ
   const dk = v.dkey, d = v.dOrder, comment = h.comment.trim();
   const rows = !v.eng
     ? html`<colgroup>${col(30)}${col(colW(qs, dk, "난이도", 9, 30, 40, 110))}${col(colW(qs, "form", "형태", 9, 30, 40, 100))}${col(colW(qs, "qtype", "유형", 9, 30, 44, 120))}<col>${col(150)}</colgroup>
-      <thead><tr><th class="no">No.</th><th>난이도</th><th>형태</th><th>유형</th><th>세부 내용</th><th>단원</th></tr></thead><tbody>${qs.map((q) => html`<tr><td class="no">${q.no}</td><td class="nw">${dPill(q[dk], d)}</td><td class="nw">${fPill(q)}</td><td class="nw">${gPill(q)}</td><td>${q.content}</td><td class="u">${cleanUnit(q.unit)}</td></tr>`)}</tbody>`
+      <thead><tr><th class="no">No.</th><th>난이도</th><th>형태</th><th>유형</th><th>세부 내용</th><th>단원</th></tr></thead><tbody>${qs.map((q) => html`<tr><td class="no">${q.no}</td><td class="nw">${dPill(q[dk], d)}</td><td class="nw">${fPill(q)}</td><td class="nw">${gPill(q)}</td><td>${q.content}</td><td class="u">${q.unit}</td></tr>`)}</tbody>`
     : html`<colgroup>${col(30)}${col(colW(qs, dk, FIELD_LABEL[dk], 9, 30, 40, 130))}${col(colW(qs, "form", "형태", 9, 30, 40, 100))}${col(colW(qs, "source", "출처", 9.5, 14, 36, 130))}${col(colW(qs, "qtype", "유형", 9.5, 14, 36, 140))}<col></colgroup>
       <thead><tr><th class="no">No.</th><th>${FIELD_LABEL[dk]}</th><th>형태</th><th>출처</th><th>유형</th><th>세부 내용</th></tr></thead><tbody>${qs.map((q) => html`<tr><td class="no">${q.no}</td><td class="nw">${dPill(q[dk], d)}</td><td class="nw">${fPill(q)}</td><td class="nw u">${q.source}</td><td class="nw">${q.qtype}</td><td>${q.content}</td></tr>`)}</tbody>`;
   const kpis = html`<div class="rp-kpis">
@@ -62,7 +62,7 @@ export function reportScreen(v: ReportView, qs: Question[], h: PaperHead): Templ
   const dk = v.dkey, d = v.dOrder, comment = h.comment.trim();
   const c = (q: Question) => html`<td class="c">${q.content ? q.content : html`<span class="empty-c">-</span>`}</td>`;
   const srows = !v.eng
-    ? html`<colgroup>${col(72)}${col(colW(qs, dk, "난이도", 12.5, 46, 104, 190))}${col(colW(qs, "form", "형태", 12.5, 46, 104, 160))}${col(colW(qs, "qtype", "유형", 12.5, 46, 104, 190))}${col(200)}<col></colgroup><thead><tr><th class="no">번호</th><th>난이도</th><th>형태</th><th>유형</th><th>단원</th><th>세부 내용</th></tr></thead><tbody>${qs.map((q) => html`<tr><td class="no">${q.no}</td><td class="nw">${dPill(q[dk], d)}</td><td class="nw">${fPill(q)}</td><td class="nw">${gPill(q)}</td><td class="u">${cleanUnit(q.unit)}</td>${c(q)}</tr>`)}</tbody>`
+    ? html`<colgroup>${col(72)}${col(colW(qs, dk, "난이도", 12.5, 46, 104, 190))}${col(colW(qs, "form", "형태", 12.5, 46, 104, 160))}${col(colW(qs, "qtype", "유형", 12.5, 46, 104, 190))}${col(200)}<col></colgroup><thead><tr><th class="no">번호</th><th>난이도</th><th>형태</th><th>유형</th><th>단원</th><th>세부 내용</th></tr></thead><tbody>${qs.map((q) => html`<tr><td class="no">${q.no}</td><td class="nw">${dPill(q[dk], d)}</td><td class="nw">${fPill(q)}</td><td class="nw">${gPill(q)}</td><td class="u">${q.unit}</td>${c(q)}</tr>`)}</tbody>`
     : html`<colgroup>${col(72)}${col(colW(qs, dk, FIELD_LABEL[dk], 12.5, 46, 104, 200))}${col(colW(qs, "form", "형태", 12.5, 46, 104, 160))}${col(colW(qs, "source", "출처", 13.5, 26, 96, 180))}${col(colW(qs, "qtype", "유형", 13.5, 26, 104, 200))}<col></colgroup><thead><tr><th class="no">번호</th><th>${FIELD_LABEL[dk]}</th><th>형태</th><th>출처</th><th>유형</th><th>세부 내용</th></tr></thead><tbody>${qs.map((q) => html`<tr><td class="no">${q.no}</td><td class="nw">${dPill(q[dk], d)}</td><td class="nw">${fPill(q)}</td><td class="nw s">${q.source}</td><td class="nw">${q.qtype}</td>${c(q)}</tr>`)}</tbody>`;
   return html`<div class="rs">
     <div class="rs-head">

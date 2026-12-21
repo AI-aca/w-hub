@@ -19,7 +19,7 @@ function at<T>(what: string, f: () => T): T {
 export default [
   /** { paper_id, client_key, bundles: [{ title, body_html }], questions: [{ values, bundle: 묶음 차례(0부터) | null }] } → 시험지의 문항·묶음 + added */
   defineAction({
-    name: "bankQuestionBulk", who: { area: BANK, need: "editor" },
+    name: "bankQuestionBulk", who: { area: BANK, need: "admin" },
     run: async ({ tx, ws, me, body }) => {
       const qs = Array.isArray(body.questions) ? body.questions : fail("더할 문항이 없습니다.");
       const bs = body.bundles == null ? [] : Array.isArray(body.bundles) ? body.bundles : fail("묶음 목록이 올바르지 않습니다.");

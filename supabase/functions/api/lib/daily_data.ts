@@ -244,7 +244,8 @@ export function typeOf(kind: string, sub: string | null): EntryVals["type"] {
 /** 명부 학생이 이 작업공간 학생인지(재학 중) */
 export async function studentOk(tx: Tx, ws: string, id: string | null): Promise<void> {
   if (!id) return;
-  if (!(await tx`select 1 from people.students where id = ${id} and workspace_id = ${ws} and status = 'active'`).length) fail("이 작업공간 학생 명부에 없는 학생입니다. 명부에서 다시 고르세요.");
+  if (!(await tx`select 1 from people.students where id = ${id} and workspace_id = ${ws} and status = 'active' for share`).length) // 잠금: 보관과 차례(lib/student_live.ts)
+    fail("이 작업공간 학생 명부에 없는 학생입니다. 명부에서 다시 고르세요.");
 }
 
 // ── 줄 읽기 ──────────────────────────────────────────────────────────────

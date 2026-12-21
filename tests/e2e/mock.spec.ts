@@ -282,6 +282,8 @@ test("검수 F: 연결이 끊겨도 쓴 값을 버리지 않고 보관했다가 
     const dt = new DataTransfer(); dt.setData("text/plain", "1\t1\n");
     document.activeElement!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
   });
+  // 이미 값이 있는 칸을 바꾸는 붙여넣기는 저장 전에 확인 창(모의고사 걷기 12-22 · 총괄 결정 1) → [계속]
+  await page.getByRole("dialog", { name: "이미 값이 있는 칸을 바꿉니다" }).getByRole("button", { name: "계속" }).click();
   await expect(page.locator("#toasts")).toContainText("그사이 다른 분이 바꾼 칸이 1개");
   await expect(page.getByLabel("모의마 과학 2번")).toHaveValue("7"); // 새로 받아 다른 분 값을 보여 줌
   await expect(page.getByLabel("모의마 과학 1번")).toHaveValue("5"); // 붙여넣기 값은 안 들어감

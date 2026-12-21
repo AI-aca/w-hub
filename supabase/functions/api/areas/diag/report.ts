@@ -9,7 +9,7 @@ import { attemptOf, DIAG, reportOf } from "../../lib/diag_data.ts";
 export default [
   /** 성적표: { attempt_id, cls?(고른 학급), lowest?(최저학급 평균) } → 성적표 자료 + siblings(같은 시험지 응시 번호·이름) */
   defineAction({
-    name: "diagReport", who: { area: DIAG, need: "viewer" },
+    name: "diagReport", who: { area: DIAG, need: "editor" },
     run: async ({ tx, ws, body }) => {
       const a = await attemptOf(tx, ws, body.attempt_id);
       const r = await reportOf(tx, ws, a, str(body.cls, 40), body.lowest === true);

@@ -14,6 +14,9 @@ import { classes, dlabel, S, type Session, staffName, subjName, today, WD } from
 import { classCond } from "./cond";
 import { mdw, nw } from "../../shared/ui/ui";
 import { viewTabs } from "./inner";
+import { dayMarks, editEvent, mockList, planCard } from "./ov_more";
+import { mockDays } from "./tt_more";
+import { courseTextCard } from "./syllabus";
 
 /** 그 회차 · 그 반 · 그 과목의 주간 기록 주소 */
 const weekHref = (app: App, s: Session, classId: number, subjectId: number | null) =>
@@ -61,11 +64,15 @@ export function overviewMain(app: App): TemplateResult {
       ${next.length ? table(next, cols, ST, { redraw: () => app.redraw(), narrow: ["date"] })
         : html`<div class="empty">예정된 수업이 없습니다.${can(app, "class", "editor") ? " 수업 날짜는 시간표 › [날짜별 회차]에서 넣습니다." : ""}</div>`}
     </div>
+    ${planCard(app, mockDays(app))}
+    ${courseTextCard(app, "plan_diff", "작년과 달라지는 점", "특강 기간 · 시간표 · 모의고사 운영 등 — 과정마다 한 칸")}
   </div>`;
 }
 
-/** 학기 회차가 있는 달(YYYY-MM, 차례대로) */
-const monthsOf = (ss: Session[]): string[] => [...new Set(ss.map((s) => s.on_date.slice(0, 7)))].sort();
+/** 학기 회차 · 특별 일정 · 모의고사가 있는 달(YYYY-MM, 차례대로) */
+const monthsOf = (ss: Session[], more: string[] = []): string[] => [...new Set([...ss.map((s) => s.on_date), ...more].map((d) => d.slice(0, 7)))].sort();
+/** 달력 보기: 달력 · 모의고사 일정(옛 '주말특강 18회' / '모의고사 11회' 두 보기 — 총괄 항목 175) */
+const CV = { view: "cal" as "cal" | "mock" };
 /** 고를 달: 주소의 달 → 이번 달 → 이번 달 다음의 첫 달 → 마지막 달 */
 function pickMonth(ms: string[], want: string | undefined): string {
   if (want && ms.includes(want)) return want;
@@ -79,7 +86,8 @@ const pad = (n: number) => String(n).padStart(2, "0");
 
 export function calendarMain(app: App, want?: string): TemplateResult {
   const d = S.term!;
-  const ms = monthsOf(d.sessions);
+  const md = mockDays(app);
+  const ms = monthsOf(d.sessions, [...(d.events ?? []).map((e) => e.on_date), ...md.map((x) => x.date)]);
   const ym = pickMonth(ms, want);
   const goIn = can(app, "scores_weekly", "viewer");
   const now = today();
@@ -87,26 +95,31 @@ export function calendarMain(app: App, want?: string): TemplateResult {
   for (const s of d.sessions) if (s.on_date.startsWith(ym)) byDay.set(s.on_date, [...(byDay.get(s.on_date) ?? []), s]);
   const n = d.sessions.filter((s) => s.on_date.startsWith(ym) && s.kind === "class").length;
   const hol = d.sessions.filter((s) => s.on_date.startsWith(ym) && s.kind === "holiday").length;
-  const sel = ms.length ? cf(html`<select class="sel" aria-label="달" @change=${(e: Event) => { location.hash = href(app.ws, "class", String(S.termId), "calendar", (e.target as HTMLSelectElement).value); }}>
-    ${ms.map((m) => html`<option value=${m} ?selected=${m === ym}>${ymLabel(m)}</option>`)}</select>`) : undefined;
-  const cond = classCond(app, { summary: ymLabel(ym), lead: viewTabs(app, "overview", "calendar"), body: sel });
-  const hd = head({ cond, title: "수업 현황" });
+  const vSel = cf(html`<select class="sel" aria-label="달력 보기" @change=${(e: Event) => { CV.view = (e.target as HTMLSelectElement).value as typeof CV.view; app.redraw(); }}>
+    <option value="cal" ?selected=${CV.view === "cal"}>달력</option><option value="mock" ?selected=${CV.view === "mock"}>${EV} 일정</option></select>`);
+  const sel = ms.length && CV.view === "cal" ? cf(html`<select class="sel" aria-label="달" @change=${(e: Event) => { location.hash = href(app.ws, "class", String(S.termId), "calendar", (e.target as HTMLSelectElement).value); }}>
+    ${ms.map((m) => html`<option value=${m} ?selected=${m === ym}>${ymLabel(m)}</option>`)}</select>`) : nothing;
+  const cond = classCond(app, { summary: CV.view === "mock" ? `${EV} 일정` : ymLabel(ym), lead: viewTabs(app, "overview", "calendar"), body: html`${vSel}${sel}` });
+  const hd = head({ cond, title: "수업 현황",
+    actions: can(app, "class", "editor") ? html`<button class="btn" @click=${() => editEvent(app, null, ms.includes(ym) && today().slice(0, 7) !== ym ? `${ym}-01` : today())}>+ 일정 추가</button>` : undefined });
+  if (CV.view === "mock") return html`${hd}<div class="content">${mockList(md)}</div>`;
   if (!ms.length) return html`${hd}<div class="content"><div class="card"><div class="empty">이 학기에 회차가 없습니다.${can(app, "class", "editor") ? " 시간표 › [날짜별 회차]에서 넣습니다." : ""}</div></div></div>`;
   // 한 회차의 칸 속(달력 칸 · 좁은 화면 목록이 같이 씀)
   const one = (s: Session): TemplateResult => s.kind === "holiday"
     ? html`<div class="cal-s" data-kind="holiday"><span class="chip">휴강</span>${s.note ? html` <span class="note">${s.note}</span>` : nothing}</div>`
     : html`<div class="cal-s" data-kind="class" data-sid=${s.id}>
         <div class="note">${s.start_t}~${s.end_t}${s.week_label ? ` · ${s.week_label}` : ""}</div>
-        ${s.mock || s.important ? html`<div>${s.mock ? html`<span class="chip warn">${EV}</span>` : nothing}${s.important ? html` <span class="chip">중요</span>` : nothing}</div>` : nothing}
+        ${(s.mock && !md.some((x) => x.date === s.on_date)) || s.important ? html`<div>${s.mock && !md.some((x) => x.date === s.on_date) ? html`<span class="chip warn">${EV}</span>` : nothing}${s.important ? html` <span class="chip">중요</span>` : nothing}</div>` : nothing}
         ${classes().map((c) => { const x = s.cells.find((y) => y.class_id === c.id && y.subject_id); if (!x) return nothing;
           const label = `${c.short || c.name} ${subjName(x.subject_id)}`;
           return html`<div>${goIn ? html`<a class="lnk" href=${weekHref(app, s, c.id, x.subject_id)} aria-label=${`${dlabel(s.on_date)} ${c.name} ${subjName(x.subject_id)} 주간 기록`}>${label}</a>` : label}</div>`; })}
       </div>`;
   const phone = typeof matchMedia === "function" && matchMedia("(max-width:767px)").matches;
-  const days = [...byDay.keys()].sort();
+  // 좁은 화면 목록: 수업 · 휴강 날 + 특별 일정 · 모의고사 날
+  const days = [...new Set([...byDay.keys(), ...(d.events ?? []).map((e) => e.on_date), ...md.map((x) => x.date)].filter((k) => k.startsWith(ym)))].sort();
   const top = html`<div class="kpis"><div class="kpi"><div class="k">${ymLabel(ym)} 수업</div><div class="v">${n}회</div></div>
     <div class="kpi"><div class="k">${ymLabel(ym)} 휴강</div><div class="v">${hol}일</div></div></div>`;
-  const day = (k: string) => html`<div class="cal-day" data-date=${k}><b>${dlabel(k)}${k === now ? " · 오늘" : ""}</b>${(byDay.get(k) ?? []).map(one)}</div>`;
+  const day = (k: string) => html`<div class="cal-day" data-date=${k}><b>${dlabel(k)}${k === now ? " · 오늘" : ""}</b>${dayMarks(app, k, md)}${(byDay.get(k) ?? []).map(one)}</div>`;
   if (phone) return html`${hd}<div class="content">${top}<div class="card" style="display:grid;gap:var(--sp-3)">${days.map(day)}</div></div>`;
   // 한 달 칸: 1일의 요일만큼 앞을 비우고 7칸씩
   const y = Number(ym.slice(0, 4)), m = Number(ym.slice(5, 7));
@@ -119,7 +132,7 @@ export function calendarMain(app: App, want?: string): TemplateResult {
     <div class="card" role="grid" aria-label=${`${ymLabel(ym)} 달력`} style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:var(--sp-1)">
       ${[0, 1, 2, 3, 4, 5, 6].map((w) => html`<div role="columnheader" class=${`wd${w} note`} style="text-align:center;font-weight:700">${WD[w]}</div>`)}
       ${cells.map((k) => k ? html`<div role="gridcell" class="cal-day" data-date=${k} style=${`${box};${k === now ? "box-shadow:inset 0 0 0 2px var(--brand)" : ""}`}>
-          <div class="note"><b>${Number(k.slice(8))}</b>${k === now ? " 오늘" : ""}</div>${(byDay.get(k) ?? []).map(one)}</div>`
+          <div class="note"><b>${Number(k.slice(8))}</b>${k === now ? " 오늘" : ""}</div>${dayMarks(app, k, md)}${(byDay.get(k) ?? []).map(one)}</div>`
         : html`<div role="gridcell" aria-hidden="true"></div>`)}
     </div></div>`;
 }
