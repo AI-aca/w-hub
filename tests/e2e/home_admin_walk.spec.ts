@@ -67,9 +67,11 @@ test("H5: 390 에서 계정·권한은 이름 → 권한, 변경 기록은 누�
   await page.setViewportSize({ width: 1440, height: 900 });
   await as(page, "owner@test.kr", "원장", "/#/weiz/admin/users");
   await expect(page.getByRole("row", { name: /walk-mix@test\.kr/ })).toBeVisible();
-  expect(await ths(page)).toEqual(["상태", "이름", "이메일", "권한", "최근 접속", "고치기"]);
+  // 권한 칸은 작업공간마다 하나(머리 = 작업공간 이름 + 권한 — 총괄 msg_8d4680aa2bfc). 이름은 값에서 오므로 '… 권한' 꼴만 본다
+  const perm = async () => (await ths(page)).map((h) => (h.endsWith(" 권한") ? "권한" : h));
+  expect(await perm()).toEqual(["상태", "이름", "이메일", "권한", "권한", "최근 접속", "고치기"]);
   await page.setViewportSize({ width: 390, height: 844 }); // 넓이가 경계를 넘으면 다시 그림
-  await expect.poll(() => ths(page)).toEqual(["이름", "권한", "상태", "이메일", "최근 접속", "고치기"]);
+  await expect.poll(perm).toEqual(["이름", "권한", "권한", "상태", "이메일", "최근 접속", "고치기"]);
   await shot(page, "계정권한_390");
   await page.goto("/#/weiz/admin/logs");
   await expect(page.locator(".main table.t tbody tr").first()).toBeVisible();

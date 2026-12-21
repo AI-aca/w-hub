@@ -147,3 +147,35 @@ export function checkScore(raw: unknown, max: number): { ok: true; v: Num } | { 
   if (R9(n) > R9(max)) return { ok: false, err: `만점(${fmax(max)}) 초과` };
   return { ok: true, v: Math.round(n * 10) / 10 };
 }
+
+/** 시험 둘 합계(모의고사 종합성적의 '시험 둘 합계' 보기 — 옛 11월 모의고사 1·2차 합계, 총괄 결정 msg_401469450000).
+ *  a = 앞 시험, b = 뒤 시험(차수 차례). ka · kb = 각 시험의 key(응시 줄마다 명부 학생 번호, 보존용 기록 = null → 합계에서 뺌).
+ *  두 시험 모두 환산 총점(conv)이 있는 학생만 합계 · 석차(RANK.EQ, 같은 점수 같은 석차)에 든다. 합계 만점 = 두 시험 환산 만점 합(/400 을 박지 않음).
+ *  컷 대비는 뒤 시험 커트라인으로 '두 시험 평균 − 컷'(컷 = 수학 + 과학 환산 컷). 앞 시험에만 있는 컷 이름은 dropped 로 돌려준다. */
+export interface PairRow { key: string; ia: number; ib: number; a: Num; b: Num; am: Num; as: Num; bm: Num; bs: Num; sum: number; diff: number; avg: number; rk: number }
+export interface PairCalc { rows: PairRow[]; N: number; onlyA: number; onlyB: number; max: number; avgA: Num; avgB: Num; avgSum: Num; up: number; down: number; same: number;
+  cuts: { name: string; tot: number; over: number }[]; dropped: string[] }
+export function pairCalc(a: Calc, b: Calc, ka: (string | null)[], kb: (string | null)[]): PairCalc {
+  const ib = new Map<string, number>();
+  kb.forEach((k, i) => { if (k && isNum(b.rows[i]?.conv)) ib.set(k, i); });
+  const seenA = new Set<string>(), base: Omit<PairRow, "rk">[] = [];
+  ka.forEach((k, i) => {
+    const ra = a.rows[i];
+    if (!k || !ra || !isNum(ra.conv)) return;
+    seenA.add(k);
+    const j = ib.get(k);
+    if (j === undefined) return;
+    const rb = b.rows[j], x = ra.conv, y = rb.conv as number;
+    base.push({ key: k, ia: i, ib: j, a: x, b: y, am: ra.cm, as: ra.cs, bm: rb.cm, bs: rb.cs, sum: x + y, diff: y - x, avg: (x + y) / 2 });
+  });
+  const rk = rankOf(base.map((r) => r.sum));
+  const rows = base.map((r, i) => ({ ...r, rk: rk[i] as number })).sort((x, y) => x.rk - y.rk);
+  const cutsB = b.cuts.filter((c) => isNum(c.tot));
+  return {
+    rows, N: rows.length, onlyA: [...seenA].filter((k) => !ib.has(k)).length, onlyB: [...ib.keys()].filter((k) => !seenA.has(k)).length, max: a.max.ct + b.max.ct,
+    avgA: avg(rows.map((r) => r.a)), avgB: avg(rows.map((r) => r.b)), avgSum: avg(rows.map((r) => r.sum)),
+    up: rows.filter((r) => R9(r.diff) > 0).length, down: rows.filter((r) => R9(r.diff) < 0).length, same: rows.filter((r) => R9(r.diff) === 0).length,
+    cuts: cutsB.map((c) => ({ name: c.name, tot: c.tot as number, over: rows.filter((r) => R9(r.avg) >= R9(c.tot as number)).length })),
+    dropped: a.cuts.filter((c) => isNum(c.tot) && !cutsB.some((x) => x.name === c.name)).map((c) => c.name),
+  };
+}
