@@ -10,6 +10,11 @@ import { type FileRow, STAGE_KO } from "./state";
 import { jobBusy, openOriginal, showText } from "./recview";
 import "./tabs.css";
 
+/** 작업공간 B: 바꾼 글자가 진단 최소(100자, 서버 FO_MIN_TEXT)보다 짧은 파일은 [진단]을 누를 수 없게 그 자리에 까닭(총괄 msg_7708709a43c2 2 · 서버 막이는 그대로).
+ *  to = 다시 올리는 곳(학생 화면 [생기부 진단] 탭)의 주소 — 그 화면 안이면 없음(위 [생기부 다시 올리기] 단추) */
+export const shortWhy = (to?: string): TemplateResult =>
+  html`<span class="note" data-act="record-short">글자가 너무 짧아 진단할 수 없음 — ${to ? html`<a href=${to}>다시 올리기</a>` : "다시 올리기"}</span>`;
+
 export interface FileOps {
   /** 반영 학기 칸(작업공간 A 만 — B 는 학기 없이 올림) */
   stage: boolean;
@@ -36,7 +41,7 @@ export function filesTable(app: App, files: FileRow[], o: FileOps): TemplateResu
       <td>${f.by_name || html`<span class="note">이름 없음</span>`}</td>
       <td>${!f.has_text ? html`<span class="chip warn">안 됨</span>`
         : admin ? html`<button class="lnk" data-act="record-text" aria-label=${`${f.file_name} 바꾼 글자 보기`} @click=${() => void showText(f)}>보기</button>` : "마침"}</td>
-      <td>${admin && f.has_text ? html`<button class="btn sm" data-act="record-diag" ?disabled=${busy || o.diagOff} @click=${() => o.diag(f)}>${f.diagnosed ? "다시 진단" : "진단"}</button>`
+      <td>${admin && f.has_text && f.short_text ? shortWhy() : admin && f.has_text ? html`<button class="btn sm" data-act="record-diag" ?disabled=${busy || o.diagOff} @click=${() => o.diag(f)}>${f.diagnosed ? "다시 진단" : "진단"}</button>`
         : html`<span class="note">-</span>`}</td>
       ${editor ? html`<td><button class="btn sm" data-act="record-file-manage" aria-label=${`${f.file_name} 파일 관리`} @click=${() => manage(app, f, o)}>관리</button></td>` : nothing}
     </tr>`) : html`<tr><td colspan=${cols} class="empty">올린 생기부가 없습니다.</td></tr>`}
