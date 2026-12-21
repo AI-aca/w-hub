@@ -111,10 +111,16 @@ export interface NewRow {
   lk: number; school_id: number; grade: number; student: { id: string; label: string } | null;
   f: { score: string; status: string; detail_subject: string; achievement: string; rank_grade: string; teacher_name: string; memo: string };
   busy?: boolean; err?: string;
+  /** 명부에서 고른 학생의 학교·중1 입학 연도(저장 뒤 ROSTER 로 옮김) */
+  roster?: Roster;
 }
+/** 명부의 학교·중1 입학 연도. 줄의 학교·학년과 다르면 그 줄 아래 한 줄 알림(저장은 막지 않음 — 전학·진급, 걷기 (나) 흠 1) */
+export interface Roster { school: string; ey: number | null }
+/** 줄 번호(attempt id) → 고를 때 본 명부 값. 이 화면을 쓰는 동안만 */
+export const ROSTER = new Map<number, Roster>();
 export const NEW = { key: "", rows: [] as NewRow[] };
 let lk = 0;
-token.onChange(() => { NEW.rows = []; }); // 앞 사람이 쓰다 둔 새 줄을 뒷사람 이름으로 만들지 않게
+token.onChange(() => { NEW.rows = []; ROSTER.clear(); }); // 앞 사람이 쓰다 둔 새 줄을 뒷사람 이름으로 만들지 않게
 export function newRows(): NewRow[] { if (NEW.key !== keyOf()) { NEW.key = keyOf(); NEW.rows = []; } return NEW.rows; }
 /** +1·+5·+10줄: 학교·학년·담당자는 앞 줄 값(원본 B-46) */
 export function addRows(n: number, last: { school_id: number; grade: number; teacher: string }): void {
@@ -140,6 +146,7 @@ export async function commitNew(app: App, nr: NewRow): Promise<void> {
       });
       NEW.rows = NEW.rows.filter((x) => x !== nr);
       putRow(r.row);
+      if (nr.roster) ROSTER.set(r.row.id, nr.roster);
       if (r.exists) { void merge(app, nr, r.row); return; }
       myRev(r.rev); UI.saved = `✓ 자동 저장됨 ${hm()}`;
       void loadMarks(app, true);

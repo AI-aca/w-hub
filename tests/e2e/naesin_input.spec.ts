@@ -317,3 +317,51 @@ test("좁은 화면(900): 표 상자가 넘쳐 오른쪽 끝이 흐려도(가로
   await expect(page.getByRole("listbox", { name: "명부 학생" })).toHaveCount(0);
   await expect(nm).toHaveValue(/입력라/);
 });
+
+// 걷기 (나) 흠 1(총괄 판단): 중학교 줄만 있는 시험에서 새 줄의 학교를 고등학교로 바꾸면 줄이 아래 '고등학교' 표로 옮겨 가며 커서가 사라졌고,
+//   같은 자리의 다른 새 줄에 이어 쓰면 엉뚱한 학교로 저장됐다 → (1) 커서가 옮겨 간 줄의 다음 칸(학년)으로 따라감 (3) 명부의 학교·학년이 줄과 다르면 저장은 하고 줄 아래 한 줄 알림
+test("새 줄 학교를 고등학교로: 커서가 옮겨 간 줄(고등학교 표)의 학년 칸으로 따라가 그 학교로 저장 · 명부 학교가 다르면 줄 아래 알림(저장은 됨)", async ({ page }) => {
+  await prepare(page);
+  await open(page, "ni-ed1@test.kr", "입력선생1");
+  await page.locator(".main").getByRole("button", { name: "2학기 기말", exact: true }).click();
+  await expect(page.locator(".main")).toContainText("이 시험에 입력된 성적이 없습니다");
+  // 중학교 줄 하나
+  await page.getByLabel("새 줄 학교").first().selectOption({ label: "소라중" });
+  await page.getByLabel("새 줄 학년").first().selectOption("2");
+  await pickName(page, page.getByLabel("새 줄 이름").first(), "입력가");
+  await expect(page.getByLabel("소라중 중2 입력가 점수")).toBeVisible();
+  // (1) [+ 줄 추가] 1줄 = 앞 줄 값(소라중 2학년) → 학교를 소라고로 → 줄이 고등학교 표로, 커서는 그 줄의 학년 칸
+  await page.getByRole("button", { name: "+ 줄 추가" }).click();
+  await page.getByRole("menuitem", { name: "1줄" }).click();
+  const added = page.locator("tr[data-new]").last();
+  await expect(added.getByLabel("새 줄 학교")).toHaveValue(/\d+/);
+  await added.getByLabel("새 줄 학교").selectOption({ label: "소라고" });
+  const hi = page.getByRole("table", { name: "내신 성적 고등학교" });
+  const moved = hi.locator("tr[data-new]").filter({ has: page.locator("select:focus") });
+  await expect(moved, "커서가 고등학교 표로 옮겨 간 그 줄에").toHaveCount(1);
+  await expect(moved.getByLabel("새 줄 학년")).toBeFocused();
+  await moved.getByLabel("새 줄 학년").selectOption("1");
+  await pickName(page, moved.getByLabel("새 줄 이름"), "입력라");
+  await expect(page.getByLabel("소라고 고1 입력라 점수"), "고른 학교(소라고)로 저장").toBeVisible();
+  await expect(page.locator("tr.row-note"), "명부와 같은 학교면 알림 없음").toHaveCount(0);
+  // (3) 소라고 1학년 새 줄에 명부가 소라중 2학년인 학생 → 저장은 소라고 고1, 줄 아래 한 줄 알림
+  await page.getByRole("button", { name: "+ 줄 추가" }).click();
+  await page.getByRole("menuitem", { name: "1줄" }).click();
+  // 방금 넣은 줄 = 앞 줄 값이 채워진 새 줄(학교가 빈 새 줄은 따로 남아 있음)
+  const lk = await page.evaluate(() => [...document.querySelectorAll("tr[data-new]")].filter((t) => t.querySelector<HTMLSelectElement>("select[aria-label='새 줄 학교']")?.value).map((t) => t.getAttribute("data-new")).pop());
+  const next = page.locator(`tr[data-new="${lk}"]`);
+  await next.getByLabel("새 줄 학교").selectOption({ label: "소라고" });
+  await next.getByLabel("새 줄 학년").selectOption("1");
+  await next.getByLabel("새 줄 이름").evaluate((e) => e.scrollIntoView({ block: "center" })); // 명부 목록은 칸 바로 아래(화면 기준)에 열림 — 화면 아래 끝 칸이면 목록이 화면 밖
+  await pickName(page, next.getByLabel("새 줄 이름"), "입력나");
+  await expect(page.getByLabel("소라고 고1 입력나 점수"), "막지 않고 저장").toBeVisible();
+  const note = page.locator("tr.row-note");
+  await expect(note).toHaveCount(1);
+  await expect(note).toContainText("명부에는 학교 소라중 · 학년 중2입니다");
+  await shot(page, "74_내신입력_고등학교로_옮긴_줄_명부다름_알림");
+  // 줄의 학교·학년을 명부대로 고치면 알림이 사라짐
+  await page.getByLabel("소라고 고1 입력나 학교").selectOption({ label: "소라중" });
+  await expect(page.getByLabel(/소라중 중\d 입력나 학년/)).toBeVisible();
+  await page.getByLabel(/소라중 중\d 입력나 학년/).selectOption("2");
+  await expect(note).toHaveCount(0);
+});
