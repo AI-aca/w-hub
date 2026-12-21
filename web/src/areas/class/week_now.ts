@@ -6,6 +6,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { href } from "../../shared/core/route";
 import { stuHref } from "../../shared/core/sturoute";
+import { stuName } from "../../shared/ui/stuname";
 import { gridMove, inputGrid } from "../../shared/ui/grid";
 import { toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
@@ -85,7 +86,7 @@ export function nowView(app: App, sh: Sheet, p: Pick): TemplateResult {
   const memo = (r: Row) => [r.from_week != null ? `${wkLabel(r.from_week)}부터` : "", r.paused ? "휴회" : ""].filter(Boolean).join(" · ");
   const wkLabel = (no: number) => (W.st?.weeks.find((w) => w.no === no)?.label ?? `${no}주차`);
   // 카드(좁은 화면)는 옮겨 온 주 · 휴회를 이름 굵은 글 안 작은 글로(카드마다 속 꼴 한 가지)
-  const nameOf = (r: Row, withMemo = false) => html`<b>${toStudent ? html`<a href=${stuHref(app.ws, "class", r.student.id)} data-sheet=${r.student.id}>${r.student.name}</a>` : r.student.name}${r.student.name_no > 1 ? html`<small class="note"> (${r.student.name_no})</small>` : nothing}${withMemo && memo(r) ? html`<small class="note"> · ${memo(r)}</small>` : nothing}</b>`;
+  const nameOf = (r: Row, withMemo = false) => html`${stuName(r.student.name, toStudent ? stuHref(app.ws, "class", r.student.id) : null, { sheet: r.student.id })}${r.student.name_no > 1 ? html`<small class="note"> (${r.student.name_no})</small>` : nothing}${withMemo && memo(r) ? html`<small class="note"> · ${memo(r)}</small>` : nothing}`;
   // 한 줄의 칸: [머리 이름(단위 붙임), 넣는 것, 제 모양 칸인가(체크 · 숫자 칸 — 칸에 꽉 찬 고르기가 아니라 틀의 넣는 칸 상자 input.cin 그대로: 처음 보는 분도 넣는 곳인 줄 알게, 총괄 판정 12-20)]
   const cells = (r: Row, ri: number): [string, TemplateResult, boolean][] => {
     const id = r.student.id;

@@ -10,6 +10,7 @@
 //   주소의 반이 없거나 모양이 다르면(05 등) 바른 주소로 바꿔 적고, 명단에 없는 학생이면 학생을 빼고 알린다.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { stuHref } from "../../shared/core/sturoute";
+import { stuName } from "../../shared/ui/stuname";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { go, href, parseRoute, replaceHash } from "../../shared/core/route";
@@ -154,7 +155,7 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
   // 학생 이름 → 학생 요약 옆 창(data-sheet — 다른 메뉴 표와 같게, main.ts sheetClick. 학생 열람 권한이 있을 때만, 검수 6).
   //   줄을 누르면 여는 학생 상세 옆 창과 겹치지 않게 줄은 이름(링크) 누름을 받지 않는다. 학생 상세 옆 창(dialog) 안의 이름은 sheetClick 이 가로채지 않아 학생 화면으로 바로 간다
   const toStudent = can(app, "students", "viewer");
-  const link = (r: EvRow) => toStudent ? html`<a class="lnk" href=${stuHref(app.ws, "class", r.student_id)} data-sheet=${r.student_id} title="학생 요약">${r.name}</a>` : r.name;
+  const link = (r: EvRow) => stuName(r.name, toStudent ? stuHref(app.ws, "class", r.student_id) : null, { sheet: r.student_id }); // 목록 학생 이름 한 꼴(stuName)
   SH.order = rows.map((r) => r.student_id);
   const base = href(app.ws, "class", String(S.termId), "dash", cls);
   // 옆 창 안에서 넘기기는 주소를 바꿔 적음(기록 칸을 늘리지 않음 — 20명을 넘겨도 [뒤로] 한 번)

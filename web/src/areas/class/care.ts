@@ -4,6 +4,7 @@
 // 주소: #/<ws>/class/<학기>/care/<class|teacher>/<반 id | 강사 id | all>?k=<리포트 차수>&f=<open|done|all>. 옛 focus · alerts 주소는 view.ts 가 이리로 바꿔 적는다.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { stuHref } from "../../shared/core/sturoute";
+import { stuName } from "../../shared/ui/stuname";
 import { api } from "../../shared/core/api";
 import { href, parseRoute } from "../../shared/core/route";
 import { errMsg, toast } from "../../shared/ui/ui";
@@ -181,12 +182,12 @@ export function careMain(app: App, parts: string[]): TemplateResult {
     ${table(app, F, after)}</div>`;
 }
 
-/** 표(넓은 화면) · 학생 카드(390). 학생 이름 = 학생 요약 옆 창(틀 기준 — 합칠 때 stuName 으로) */
+/** 표(넓은 화면) · 학생 카드(390). 학생 이름 = 학생 요약 옆 창(목록 학생 이름 한 꼴 stuName — 틀 기준) */
 function table(app: App, L: Row[], after: () => void): TemplateResult {
   if (!L.length) return html`<div class="card"><div class="empty">해당하는 학생이 없습니다.</div></div>`;
   const ed = can(app, "scores_weekly", "editor");
   const toStudent = can(app, "students", "viewer");
-  const name = (r: Row) => toStudent ? html`<a class="lnk" href=${stuHref(app.ws, "class", r.student_id)} data-sheet=${r.student_id}>${r.name}</a>` : r.name;
+  const name = (r: Row) => stuName(r.name, toStudent ? stuHref(app.ws, "class", r.student_id) : null, { sheet: r.student_id });
   const kind = (r: Row) => html`<span class="chip ${r.kind === "alert" ? "warn" : ""}">${KIND[r.kind]}</span>`;
   const gap = (r: Row) => r.score == null || r.avg == null ? "-" : sg(r.score - r.avg);
   const fuKey = (r: Row) => `${r.kind}:${r.student_id}:${r.subject_id ?? ""}:${r.fu.alert_key ?? ""}`;

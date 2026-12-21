@@ -4,6 +4,7 @@ import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { go, href } from "../../shared/core/route";
 import { stuHref } from "../../shared/core/sturoute";
+import { stuName } from "../../shared/ui/stuname";
 import { gridMove, inputGrid } from "../../shared/ui/grid";
 import { grow } from "../../shared/ui/textbox";
 import { busyFlag, mdw, openDialog, savingLeave, toast } from "../../shared/ui/ui";
@@ -24,7 +25,7 @@ export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
       ${can(app, "class", "editor") ? html`<div style="margin-top:var(--sp-3)"><a class="btn" href=${href(app.ws, "class", String(S.termId), "roster")}>학생 넣기</a></div>` : nothing}</div></div>`;
   }
   const toStudent = can(app, "students", "viewer");
-  const name = (r: GRow) => html`<td class="fx c" style="left:0"><b>${toStudent ? html`<a href=${stuHref(app.ws, "class", r.student.id)} data-sheet=${r.student.id}>${r.student.name}</a>` : r.student.name}</b>${r.student.name_no > 1 ? html`<small class="note"> (${r.student.name_no})</small>` : nothing}</td>`;
+  const name = (r: GRow) => html`<td class="fx c" style="left:0">${stuName(r.student.name, toStudent ? stuHref(app.ws, "class", r.student.id) : null, { sheet: r.student.id })}${r.student.name_no > 1 ? html`<small class="note"> (${r.student.name_no})</small>` : nothing}</td>`;
   const scoreTd = (r: GRow) => html`<td class="c"><b>${r.score == null ? "-" : r.score.toFixed(1).replace(/\.0$/, "")}</b></td>`;
   const off = html`<td class="c note">-</td>`;
   if (g.item === "review") {

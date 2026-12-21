@@ -15,6 +15,7 @@ import { classCond, condRow } from "./cond";
 import { viewTabs } from "./inner";
 import { type Col, table, type TableState } from "../../shared/ui/table";
 import { classLogButton, conflictAsk, saveErr, saveOnce, saveView } from "./log";
+import "./timetable.css";
 
 const wrap = (app: App) => <T,>(fn: () => Promise<T>) => saveOnce(app, "timetable", fn);
 const call = (app: App, action: string, body: Record<string, unknown>, okMsg: Parameters<typeof termCall>[3] = "", sent?: () => void) => termCall(app, action, body, okMsg, wrap(app), sent);
@@ -33,7 +34,7 @@ const days = (a: string, b: string): number => Math.round((Date.parse(`${b}T00:0
 const mins = (a: string, b: string): number => { const f = (x: string) => { const [h, m] = x.split(":").map(Number); return h * 60 + (m || 0); }; const v = f(b) - f(a); return Number.isFinite(v) && v > 0 ? v : 0; };
 
 function cellView(c: Cell | undefined, nth = 0, empty = "-"): TemplateResult {
-  if (!c || (!c.subject_id && !c.staff_id && !c.note)) return html`<span class="note">${empty}</span>`; // 고칠 수 있는 빈 칸은 "넣기"(글자 없는 단추가 되지 않게)
+  if (!c || (!c.subject_id && !c.staff_id && !c.note)) return empty === "넣기" ? html`<span class="tt-add">+ 넣기</span>` : html`<span class="note">${empty}</span>`; // 고칠 수 있는 빈 칸은 옅은 테두리 칩 "+ 넣기"(timetable.css — 누르는 것으로 보이게, 총괄 12-21)
   const s = subjOf(c.subject_id);
   // 칸 하나 = 한 줄 글 하나(과목 n회차 (강사) - 메모) — 점수판 B·A(한 칸 한 정보 · 한 줄), 글은 한 덩이로 그린다
   const t = [s ? `${s.emoji} ${s.name}`.trim() : "", s && nth ? `${nth}회차` : "", c.staff_id ? `(${staffName(c.staff_id)})` : "", c.note ? `- ${c.note}` : ""].filter(Boolean).join(" ");
