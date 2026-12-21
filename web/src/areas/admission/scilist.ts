@@ -95,7 +95,7 @@ function passCell(app: App, r: Row, k: PassKey): TemplateResult {
     ? html`<span class=${`chip mini ${PASS_CLS[of]}`} title=${`${KIND_KO[o]} 최종`}>${KIND_KO[o]} ${of}</span>` : nothing;
   const v = locked(r, k) ? "불" : shown(r[k]);
   if (!can(app, "admission", "editor")) return html`<div style=${PASS_W}><span class=${PASS_CLS[v] ?? "chip"}>${v}</span> ${side}</div>`;
-  return html`<div style=${PASS_W}><select class="sel pass" aria-label=${`${label(r)} ${PASS_KO[k]}`} ?disabled=${locked(r, k)} @click=${stop}
+  return html`<div style=${PASS_W}><select class="sel pass" style="text-align-last:center" aria-label=${`${label(r)} ${PASS_KO[k]}`} ?disabled=${locked(r, k)} @click=${stop}
     @change=${(e: Event) => savePass(app, r, k, (e.target as HTMLSelectElement).value)}>
     ${["대기", "합", "불"].map((o) => html`<option value=${o} ?selected=${v === o}>${o}</option>`)}</select>${side}</div>`;
 }
