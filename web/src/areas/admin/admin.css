@@ -4,6 +4,7 @@
    1399 아래는 카드 폭 420px 이상으로 들어가는 만큼(1280 = 2열), 767px 아래는 1열(좁은 화면에서 칸이 좁아 이름이 꺾이지 않게). 카드마다 명부 표(항목 117 짜임 글 27) */
 .org-grid{display:grid;grid-template-columns:minmax(0,.7fr) minmax(0,1.15fr) minmax(0,1.15fr);gap:var(--sp-3);align-items:start;align-content:start} /* 남는 높이를 줄 사이에 나눠 벌어지지 않게 */
 @media (max-width:1399px){.org-grid{grid-template-columns:repeat(auto-fill,minmax(420px,1fr))}}
+.org-grid [data-org=staff]{grid-column:1/-1} /* 강사 표는 칸이 여덟(직함·지메일·연락처·비고, 항목 175) — 한 줄을 다 쓴다 */
 .org-empty{padding:var(--sp-2)}
 @media (max-width:767px){
   .org-grid{grid-template-columns:minmax(0,1fr)}

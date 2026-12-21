@@ -31,7 +31,7 @@ async function meta(tx: Tx, ws: string) {
   const extra = (await capReady(tx)) ? tx`cap::int as cap, rank_grp` : tx`null::int as cap, ''::text as rank_grp`;
   const classes = await tx`select id::int as id, course_id::int as course_id, name, short, sort, active, homeroom_staff_id, ${extra}
                            from class.classes where course_id = any(${ids}) order by sort, id`;
-  const staff = await tx`select id, name, email, phone, subjects, memo, active, center_id::int as center_id from org.staff where workspace_id = ${ws} order by active desc, name`;
+  const staff = await tx`select id, name, title, email, phone, subjects, memo, active, center_id::int as center_id from org.staff where workspace_id = ${ws} order by active desc, name`;
   return { ok: true, courses, terms, subjects, classes, staff };
 }
 

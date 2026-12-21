@@ -64,7 +64,7 @@ export async function undoWhy(tx: Tx, ws: string, me: Me, logs: ULog[]): Promise
     .map((r) => [`${r.s}:${r.k}:${r.st}`, r]));
   // 반편성: 지금 수강 줄 · 돌아갈 반
   const rc = ros.map((l) => l.course_id), rs = ros.map((l) => String(l.student_id));
-  const enr = new Map((ros.length ? await tx`select e.course_id::int as c, e.student_id::text as st, e.class_id::int as class_id, e.status, e.scores, e.note
+  const enr = new Map((ros.length ? await tx`select e.course_id::int as c, e.student_id::text as st, e.class_id::int as class_id, e.status, e.scores, e.note, e.prev_class, e.homeroom_staff_id::text as homeroom_staff_id
       from class.enrollments e join unnest(${rc}::bigint[], ${rs}::uuid[]) as u(c, st) on e.course_id = u.c and e.student_id = u.st` : []).map((r) => [`${r.c}:${r.st}`, r]));
   const ids = [...new Set([...ros, ...cur].flatMap((l) => [l.class_id, (l.before as { id?: unknown } | null)?.id]).filter((x) => x != null).map(Number))];
   const classes = new Map((ids.length ? await tx`select id::int as id, course_id::int as course_id, active from class.classes where id = any(${ids}::bigint[])` : []).map((r) => [r.id as number, r]));
@@ -108,7 +108,8 @@ export async function undoWhy(tx: Tx, ws: string, me: Me, logs: ULog[]): Promise
       if (!e) return W(404, "not_found", "이 과정의 수강생이 아닙니다.");
       if (l.later) return NOT_LATEST;
       const s0 = (e.scores ?? {}) as Record<string, unknown>;
-      const now: Record<string, unknown> = { class_id: e.class_id, status: e.status, note: e.note ?? "", alg: s0.alg ?? null, geo: s0.geo ?? null, com: s0.com ?? null };
+      const now: Record<string, unknown> = { class_id: e.class_id, status: e.status, note: e.note ?? "", alg: s0.alg ?? null, geo: s0.geo ?? null, com: s0.com ?? null,
+        prev_class: e.prev_class ?? "", homeroom_staff_id: e.homeroom_staff_id ?? null };
       if (!(f in now)) return W(400, "not_undoable", "이 기록은 보기만 합니다.");
       if (!same(now[f], l.after)) return CONFLICT;
       const back = f === "class_id" ? ((l.before as { id?: unknown } | null)?.id ?? null) : l.before;

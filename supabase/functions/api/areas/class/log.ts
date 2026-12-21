@@ -164,7 +164,7 @@ export default [
       }
       if (L.target === "roster") {
         const acc = await areaOpen(tx, me, ws, "class", "editor");
-        const val = f === "class_id" ? ((L.before as { id?: unknown } | null)?.id ?? null) : L.before;
+        const val = f === "class_id" || f === "homeroom_staff_id" ? ((L.before as { id?: unknown } | null)?.id ?? null) : L.before;
         const r = await rosterWrite(tx, ws, me, acc, { course_id: L.course_id, student_id: L.student_id, field: f, value: val }, "undo") as Record<string, unknown>;
         const [lid] = await tx`select max(id)::int as id from class.change_log where course_id = ${L.course_id} and student_id = ${L.student_id} and target = 'roster' and kind = 'undo'`;
         return { ok: true, target: "roster", field: f, value: r.value ?? null, ver: r.ver, scores: r.scores, log_id: lid?.id ?? null };
