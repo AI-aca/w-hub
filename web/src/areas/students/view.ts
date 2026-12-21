@@ -23,12 +23,17 @@ import "./regdlg"; // [학생 등록] 창을 shell/studentreg.ts 자리에 걸�
 import { studentReg } from "../../shell/studentreg";
 import { detailMain } from "./detail";
 import { stuBack } from "./stutabs";
-import { byCenter, centerName, inYearRows, label, leaveDetail, loadDetail, loadList, qOf, refreshSummary, type Row, S, toList, toOne, toTab } from "./state";
+import { byCenter, centerName, defaultPicks, inYearRows, label, leaveDetail, loadDetail, loadList, qOf, refreshSummary, type Row, S, toList, toOne, toTab } from "./state";
 import "../../shared/ui/qchips.css";
 import { countPicks, countYears, inPick, TRACKS, TRACKS_SHOWN, lastYear, type Pick, pickLabel, pickSelect, savePick, tracksIn, trackChips, yearLabel, type YearPick, yearSelect } from "./tracks";
 import { stuName } from "../../shared/ui/stuname";
 
-function applyQ(app: App, q: Record<string, string>): void {
+function applyQ(app: App, q: Record<string, string>, list: boolean): void {
+  // 등록 직후 이번만 넘어간 명단(regDone): 조건 없는 목록 주소(위 띠 [학생])로 다시 오면 기본(올해 · 기억한 구분)으로. 그사이 사람이 바꾼 조건은 그대로
+  if (list && S.loaded && S.once && !Object.keys(q).length) {
+    if (S.once === `${S.year}|${S.pick}`) { defaultPicks(app); markQ("students", qOf()); }
+    S.once = "";
+  }
   if (!S.loaded || !Object.keys(q).length || !qChanged("students", q)) return;
   if (q.y) S.year = q.y as YearPick;
   // 아는 구분만(예전 주소의 'sci' 등은 무시하고 지금 고른 구분 그대로 — 빈 목록이 되지 않게)
@@ -48,7 +53,7 @@ function filtered(): Row[] {
 
 export function studentsView(app: App): View {
   if (S.ws !== app.ws) {
-    Object.assign(S, { ws: app.ws, rows: [], loaded: false, center: "", q: "", pick: "", year: "", yearNote: "", tracked: false, detailId: "", detail: null, form: null, conflict: null, saveBusy: false });
+    Object.assign(S, { ws: app.ws, rows: [], loaded: false, center: "", q: "", pick: "", year: "", yearNote: "", once: "", tracked: false, detailId: "", detail: null, form: null, conflict: null, saveBusy: false });
   }
   if (!S.loaded && !S.loading && !S.err) void loadList(app);
   stuSlot.changed = (id) => { if (id === S.detailId) void refreshSummary(app, id); };
@@ -59,7 +64,7 @@ export function studentsView(app: App): View {
   if (sel === "new") openNewFromUrl(app); else regAt = "";
   // 주소 조건은 학생 메뉴 주소일 때만 읽는다(다른 메뉴의 학생 주소에 붙은 그 메뉴 조건 — 예: 입시 목록의 q 검색 — 이 학생 목록을 바꾸지 않게)
   // 다른 메뉴의 학생 주소는 학생 화면이 만든 주소(표시 sl=1 — state.ts toTab)일 때만 읽는다(#193 검수 3)
-  if (app.route.menu === "students" || app.route.q.sl === "1") applyQ(app, app.route.q);
+  if (app.route.menu === "students" || app.route.q.sl === "1") applyQ(app, app.route.q, !sel);
 
   const cens = myCenters(app, "students");
   const oneCenter = centersOf(app).length <= 1;
@@ -195,6 +200,8 @@ async function regDone(app: App, sci: boolean): Promise<void> {
   if (!sci && S.year !== "none" && S.year !== "all") { S.year = "none"; S.yearNote = "새 학생은 수업·성적·입시 관리 자료가 생기기 전까지 '연도 없음'에 있어 명단을 바꿨습니다."; if (S.tracked) S.pick = "none"; }
   else if (!sci && S.tracked && S.pick && S.pick !== "none" && S.pick !== "all") { S.pick = "none"; S.yearNote = "새 학생은 구분이 없어 명단을 '구분 없음'으로 바꿨습니다."; }
   else if (sci && S.tracked) S.pick = "all";
+  else { markQ("students", qOf()); app.redraw(); return; }
+  S.once = `${S.year}|${S.pick}`;
   markQ("students", qOf());
   app.redraw();
 }
