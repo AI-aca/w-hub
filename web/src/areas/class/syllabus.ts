@@ -59,11 +59,15 @@ function ready(app: App, hd: TemplateResult): TemplateResult | null {
 }
 const done = (s: Sub) => SYL.every(([f]) => s[f].trim() !== "");
 
-/** 칸 하나 저장(공용 칸 길: 연결 끊김 보관 · 충돌 창 · 저장 표시) */
-function saveCell(app: App, o: { key: string; label: string; before: string; value: string; call: (from: string) => Promise<{ conflict?: boolean; value: unknown; ver: number }>; set: (v: string) => void }): void {
+/** 저장 시각 → 한국 날짜 'YYYY-MM-DD'(서버 시각은 UTC 글이라 앞 10자를 자르면 한국 0~9시 저장이 전날로 보인다) */
+const SEOUL_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" });
+const seoulDay = (at: string): string => { const d = new Date(at); return Number.isNaN(d.getTime()) ? at.slice(0, 10) : SEOUL_DAY.format(d); };
+
+/** 칸 하나 저장(공용 칸 길: 연결 끊김 보관 · 충돌 창 · 저장 표시). screen = 저장 표시를 보일 화면의 saveView 키(설정의 안내장 글 = setup, 시간표의 운영 원칙 = timetable) */
+function saveCell(app: App, o: { screen?: "plan" | "setup" | "timetable"; key: string; label: string; before: string; value: string; call: (from: string) => Promise<{ conflict?: boolean; value: unknown; ver: number }>; set: (v: string) => void }): void {
   D.sending(o.key);
   void cellSave({
-    app, screen: "plan", key: o.key, label: o.label, raw: o.value, before: o.before,
+    app, screen: o.screen ?? "plan", key: o.key, label: o.label, raw: o.value, before: o.before,
     put: async (from) => {
       const r = await o.call(String(from ?? ""));
       if (r.conflict) return { conflict: r.value };
@@ -107,7 +111,7 @@ export function syllabusMain(app: App): TemplateResult {
       save: (v, before) => saveCell(app, { key: `syl:${S.termId}:${s.id}:${f}`, label: `${s.name} ${label}`, before, value: v,
         call: (from) => api("syllabusSave", { term_id: S.termId, subject_id: s.id, field: f, value: v, from }), set: (x) => { s[f] = x; } }),
     }))}</div>
-    <div class="note" style="margin-top:var(--sp-2)">${s.updated_at ? `저장 ${String(s.updated_at).slice(0, 10)} · ${s.updated_name || "-"}` : "아직 쓰지 않음"}</div>
+    <div class="note" style="margin-top:var(--sp-2)">${s.updated_at ? `저장 ${seoulDay(String(s.updated_at))} · ${s.updated_name || "-"}` : "아직 쓰지 않음"}</div>
   </section>`;
   return html`${hd}<div class="content">
     ${shown.length ? html`<div style=${`display:grid;grid-template-columns:repeat(auto-fit,minmax(max(min(420px,100%),calc((100% - ${colsOf(shown.length) - 1} * var(--sp-4)) / ${colsOf(shown.length)})),1fr));gap:var(--sp-4)`}>${shown.map(card)}</div>`
@@ -231,7 +235,7 @@ export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; 
 
 /** 과정 글 칸 하나(0044 plan_diff · tt_rules — 총괄 항목 175): 고칠 수 있는 분(수업 admin)은 글 칸, 그 밖은 글만(비면 카드째 없음).
  *  안내장 손글과 같은 자료(syllabusList) · 같은 저장 길(letterTextSave — from · 충돌 창 · 머리 저장 표시) */
-export function courseTextCard(app: App, p: CoursePart, title: string, hint: string): TemplateResult | typeof nothing {
+export function courseTextCard(app: App, p: CoursePart, title: string, hint: string, screen?: "timetable"): TemplateResult | typeof nothing {
   if (!S.termId) return nothing;
   if (Y.term !== S.termId && Y.loading !== S.termId) { Y.data = null; void load(app); }
   const d = Y.term === S.termId ? Y.data : null;
@@ -241,7 +245,7 @@ export function courseTextCard(app: App, p: CoursePart, title: string, hint: str
   const key = `course:${S.courseId}:${p}`;
   return html`<section class="card" data-testid=${`text-${p}`} style="margin-top:var(--sp-4)"><div class="ch"><h3>${title}</h3><span class="note">${hint}</span></div><div class="cb">
     ${d.admin ? html`<div class="form">${textCell({ key, label: title, saved: body, max: 3000, edit: true, bare: true,
-      save: (v, before) => saveCell(app, { key, label: title, before, value: v,
+      save: (v, before) => saveCell(app, { screen, key, label: title, before, value: v,
         call: (from) => api("letterTextSave", { course_id: S.courseId, part: p, value: v, from }), set: (x) => { d.texts[p] = { body: x, ver: d.texts[p]?.ver ?? 0 }; } }) })}</div>`
       : html`<p style="white-space:pre-wrap;margin:0">${body}</p>`}</div></section>`;
 }
@@ -254,7 +258,7 @@ export function letterTextsCard(app: App): TemplateResult {
   return html`<div class="card"><div class="ch"><h3>학부모 안내장 글</h3></div><div class="cb">
     ${!d ? (Y.err ? failHere(Y.err, () => { Y.term = 0; Y.err = ""; void load(app); }) : html`<div class="loading">불러오는 중…</div>`) : html`<div class="form">
       ${(Object.keys(PART_KO) as Part[]).map((p) => textCell({ key: `letter:${S.courseId}:${p}`, label: PART_KO[p], saved: d.texts[p].body, max: 3000, edit: d.admin,
-        save: (v, before) => saveCell(app, { key: `letter:${S.courseId}:${p}`, label: `안내장 ${PART_KO[p]}`, before, value: v,
+        save: (v, before) => saveCell(app, { screen: "setup", key: `letter:${S.courseId}:${p}`, label: `안내장 ${PART_KO[p]}`, before, value: v,
           call: (from) => api("letterTextSave", { course_id: S.courseId, part: p, value: v, from }), set: (x) => { d.texts[p].body = x; } }) }))}
     </div><p class="note">비워 두면 안내장에 ‘(아직 넣지 않음)’으로 나갑니다.</p>`}
   </div></div>`;
