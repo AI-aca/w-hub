@@ -39,7 +39,17 @@ export const schoolOf = (r: Row, k: SciKind = L.kind) => (k === "gifted" ? r.gif
 export function kindSeg(app: App): TemplateResult {
   return html`<div class="kindbar"><span class="note">학교 구분</span><div class="seg" role="tablist" aria-label="학교 구분">${(["gifted", "sci"] as const).map((k) =>
     html`<button role="tab" aria-selected=${L.kind === k ? "true" : "false"} class=${L.kind === k ? "on" : ""}
-      @click=${() => { L.kind = k; L.school = ""; L.chip = ""; L.tbl.sort = ""; app.redraw(); }}>${KIND_KO[k]}</button>`)}</div></div>`;
+      @click=${() => { L.kind = k; L.kindSet = true; L.school = ""; L.chip = ""; L.tbl.sort = ""; app.redraw(); }}>${KIND_KO[k]}</button>`)}</div></div>`;
+}
+/** 영재학교만 지원한 학생(원장님 12-22 12번): 영재학교 지원학교가 있고 과학고 지원학교가 없으며, 영재학교에 아직 떨어지지도 붙지도 않음.
+ *  과학고 탭의 '지원학교 미정' 수에서 빼고 줄은 '영재학교만'으로 흐리게. 영재학교에서 떨어지면(1차·2차·최종 '불') 과학고를 정할 차례라 다시 미정 */
+export const giftedOnly = (r: Row) => !!r.gifted_school?.trim() && !r.target_school?.trim() && !giftedPassed(r) && ![r.gifted_1st, r.gifted_2nd, r.gifted_final].includes("불");
+/** 처음 연 탭(원장님 12-22 11번): 영재학교 지원학교가 있는 학생이 하나라도 있으면 영재학교, 없으면 과학고.
+ *  한 번 정하면 그대로 — 보는 사이 지원학교를 넣어도 탭이 저절로 바뀌지 않게(사람이 고른 탭도 그대로) */
+export function autoSciKind(rows: Row[]): void {
+  if (L.kindSet) return;
+  L.kind = rows.some((r) => r.gifted_school?.trim()) ? "gifted" : "sci";
+  L.kindSet = true;
 }
 /** 학생 한 명으로 연 합격·링크(주소 ?s=, 작업공간 A — 찾기 시험 A35): 그 학생이 아직 넣을 것이 있는 학교 구분 탭으로.
  *  영재학교 지원학교가 있고 영재학교 최종이 비었거나 합격이면 영재학교(합격이면 과학고는 지원 안 함), 아니면 과학고 */
@@ -153,7 +163,7 @@ export function sciCols(app: App): Col<Row>[] {
     { key: "s", label: "현재 학교", value: (r) => sch(r.school_name), cell: (r) => one(sch(r.school_name)) },
     { key: "y", label: "입시 학년도", value: (r) => r.school_year, num: true, cell: (r) => one(String(r.school_year)) },
     // 지원학교 칸도 너비 고정(칸 이름 '영재학교 지원학교'·'과학고 지원학교'가 달라도 같은 너비, 긴 이름은 칸 안에서 줄바꿈)
-    { key: `t_${L.kind}`, label: `${ko} 지원학교`, value: (r) => schoolOf(r) || null, cell: (r) => html`<div style="width:120px">${schoolOf(r) || html`<span class="note">미정</span>`}</div>` },
+    { key: `t_${L.kind}`, label: `${ko} 지원학교`, value: (r) => schoolOf(r) || null, cell: (r) => html`<div style="width:120px">${schoolOf(r) || (L.kind === "sci" && giftedOnly(r) ? html`<span class="note" data-testid="adm-gifted-only">영재학교만</span>` : html`<span class="note">미정</span>`)}</div>` },
     pass(k1, `${ko} 1차`), pass(k2, "2차"), pass(kf, "최종"),
     ...(ed ? [
       { key: "lk", label: "링크 복사", value: () => null, cell: (r: Row) => (noLink(r) ? html`<span class="note">-</span>`

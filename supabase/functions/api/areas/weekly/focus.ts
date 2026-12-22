@@ -10,6 +10,7 @@ import { fail, numIn, numOpt, str, uuidIn } from "../../lib/util.ts";
 import { type ACell, type AFollow, type ARec, type AReview, computeAlerts } from "../../lib/weekly_alerts.ts";
 import { type Session, weeksOf } from "../../lib/weekly_eval.ts";
 import { cause, inWin } from "../../lib/weekly_focus.ts";
+import { focusPick } from "../../lib/class_focus.ts";
 import { termPeriods } from "../../lib/report_periods.ts";
 import { evalData, evalOf, termPre, type TermPre } from "./dashboard.ts";
 import { kstToday as todayKST } from "../../lib/week_score.ts";
@@ -43,8 +44,8 @@ export async function focusWin(tx: Tx, termId: number, k: unknown, pre?: TermPre
   if (!w) w = [...wins].reverse().find((x) => used.has(x.upto)) ?? wins[0];
   return { wins, w };
 }
-/** 집중관리 = 그 반에서 최종 점수가 가장 낮은 5명(평가가 있는 학생 중) */
-export const focusTop = <T extends { final: number | null }>(list: T[]): T[] => [...list].sort((a, b) => a.final! - b.final!).slice(0, 5);
+/** 집중관리(관리 대상 '반 하위 5') = 그 반에서 최종 점수가 가장 낮은 5명(평가가 있는 학생 중). 반이 5명 이하이면 반 평균보다 낮은 학생만(lib/class_focus.ts, 원장님 12-22 18번) */
+export const focusTop = <T extends { final: number | null }>(list: T[]): T[] => focusPick(list);
 
 export async function followsOf(tx: Tx, termId: number) {
   return await tx`select f.id::int as id, f.student_id, f.class_id::int as class_id, f.subject_id::int as subject_id, f.staff_id,

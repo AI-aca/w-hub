@@ -197,7 +197,7 @@ test("390 좁은 폭 차례: 생기부 목록 [진단 결과표]·합격·링크
   await page.goto("/#/weiz/record");
   await ready();
   await expect.poll(async () => (await ths()).at(-1)).toBe("생기부 원본");
-  await expect.poll(async () => (await ths()).slice(1, 3)).toEqual(["센터", "학교"]);
+  await expect.poll(async () => (await ths()).slice(1, 4)).toEqual(["진단 결과표", "센터", "학교"]); // 결과표는 넓은 화면에서도 학생 바로 뒤(원장님 12-22 6번)
   await page.setViewportSize({ width: 390, height: 844 });
   await expect.poll(async () => (await ths()).slice(0, 4)).toEqual(["학생", "생기부 올리기", "진단하기", "진단 결과표"]);
   await expect(rows(page).filter({ hasText: "가상대기진" }).locator("td").nth(3).getByRole("link", { name: "결과표 보기" })).toBeVisible();

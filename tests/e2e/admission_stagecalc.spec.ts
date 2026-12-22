@@ -80,6 +80,8 @@ test("반영 학기 넷 × 진단 결과표 3종 · 점수 근거 탭: 화면의
       const hs = page.locator(".dg-hs > div");
       await expect(hs.filter({ hasText: st === "ALL" ? "최종 반영 점수" : "남은 학기 최대 도달" }).locator("b"), `${TERM[st]} ${ko} 남은 학기 최대`).toHaveText(`${BEST[st]}점`);
       await expect(hs.filter({ hasText: "최대 도달 시 지원 구간" }).locator("b")).toHaveText(BEST_BAND[st]);
+      // 숫자 아래 한 줄(원장님 12-22 17번 — 학부모용·교사용 모두, 남은 학기가 없는 3-1 은 없음)
+      await expect(page.getByTestId("dg-best-note")).toHaveText(st === "ALL" ? [] : ["활동 개수를 늘렸을 때"]);
       const rem = (await page.locator(".dg-ar:not(.tot) .dg-arf span:nth-child(2)").allTextContents()).slice(0, 3);
       expect(rem, `${TERM[st]} ${ko} 영역별 남은 학기 최대`).toEqual(st === "ALL" ? ["남은 학기 없음", "남은 학기 없음", "남은 학기 없음"] : AREA_REM[st].map((n) => `남은 학기에 최대 +${n}점`));
       await expect(page.locator(".dg-ar.tot .dg-arf span:nth-child(2)").first()).toHaveText(st === "ALL" ? "남은 학기 없음" : `남은 학기에 최대 +${BEST[st] - TOTAL[st]}점`);

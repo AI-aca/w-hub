@@ -29,6 +29,7 @@ const MODE_KO: Record<Mode, string> = { parent: "학부모용", teacher: "교사
 /** 원본 TERM_KO */
 const TERM_KO: Record<Stage, string> = { A: "1학년 2학기", B: "2학년 1학기", C: "2학년 2학기", ALL: "3학년 1학기" }; // ALL = 3-1까지(생기부 전체, 항목 116 고칠 것 3)
 const AREA_KO = ["학업역량", "진로적합성", "인성"];
+/** 남은 학기 최대 도달 숫자 아래 한 줄(원장님 12-22 17번): 더해지는 점수는 거의 개수로 세는 항목(활동 수 등)에서 나온다 — 셈은 옛 계산 그대로 */ const BEST_NOTE = "활동 개수를 늘렸을 때";
 /** 감점 주의 고정 문구(원본 penaltyLines — AI 문장이 아니라 화면에 박힌 글). 24번·30번 항목이 있을 때 */
 const PENALTY: [number, string][] = [
   [24, "무단(미인정) 결석·지각·조퇴가 생기지 않도록 출결을 관리하십시오."],
@@ -166,7 +167,7 @@ function pages(app: App, r: Rep, w: { name: string; school: string; center: stri
     <div class="c"><span>현재 점수</span><b>${nt(s.currentTotal)}</b><span>/ 400점</span></div></div>`;
   const hero = html`<div class="dg-hero">${ring}<div class="dg-hs">
       <div><span>목표 ${s.targetScore}점까지 <small>(3-1학기 생기부 기준)</small></span><b>${s.gapToTarget > 0 ? nt(s.gapToTarget) + "점 부족" : "달성"}</b></div>
-      <div><span>${fin ? "최종 반영 점수(남은 학기 없음)" : "남은 학기 최대 도달"}</span><b>${nt(s.bestCaseTotal)}점</b></div>
+      <div><span>${fin ? "최종 반영 점수(남은 학기 없음)" : "남은 학기 최대 도달"}</span><b>${nt(s.bestCaseTotal)}점</b>${fin ? nothing : html`<small class="hs-note" data-testid="dg-best-note">${BEST_NOTE}</small>`}</div>
       <div><span>반영 학기</span><b class="sm">${TERM_KO[w.stage]}까지 반영</b></div>
       <div><span>최대 도달 시 지원 구간</span><b class="sm">${s.bestCaseBand}</b></div></div></div>
     <div class="dg-lg hero"><span><i class="k-cur"></i>현재 점수</span>${fin ? nothing : html`<span><i class="k-best"></i>남은 학기 최대 도달</span>`}<span><i class="k-tick"></i>목표 점수 위치</span></div>`;

@@ -55,7 +55,8 @@ const rep = (did: number, mode: string) => `/#/weiz/record/${S.A}/report/${did}/
 /** 쪽마다 글자 조각 목록(브라우저 안): noprint·주석 빼고, 붙은 글자 합치고, 공백 한 칸·앞뒤 공백 없앰 */
 const PAGE_TEXT = (roots: Element[]) => roots.map((root) => {
   const c = root.cloneNode(true) as Element;
-  c.querySelectorAll(".noprint").forEach((e) => e.remove());
+  // .hs-note = 남은 학기 최대 도달 아래 한 줄 — 원본에 없는 일부러 다른 글(원장님 12-22 17번)이라 대조에서 뺌
+  c.querySelectorAll(".noprint, .hs-note").forEach((e) => e.remove());
   const cw = document.createTreeWalker(c, NodeFilter.SHOW_COMMENT), cm: Node[] = [];
   while (cw.nextNode()) cm.push(cw.currentNode);
   cm.forEach((n) => n.parentNode!.removeChild(n));

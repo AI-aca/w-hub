@@ -26,11 +26,22 @@ export function trendChart(r: EvRow, st: EvStats, o: TrendOpts = {}): TemplateRe
 }
 /** 서버가 이미 골라 준 계열로 그리기(리포트) */
 /** rn: 가로축 회차 이름(11월 진단 '11월 1차' — 없으면 'n회') */
-export function trendFromSeries(name: string, c: { rounds: number[]; from: number; me: { round: number; comp: number }[]; avg: { round: number; comp: number }[]; cut: { round: number; value: number }[] }, rn?: (m: number) => string): TemplateResult {
-  return drawTrend(name, c.rounds, c.me.map((t) => ({ m: t.round, v: t.comp })), c.avg.map((t) => ({ m: t.round, v: t.comp })), c.cut.map((t) => ({ m: t.round, v: t.value })), c.from, rn);
+/** gap: 이 학생이 빈 회(결시 · 뺌) — 그 자리에 글자로 적는다 */
+export function trendFromSeries(name: string, c: { rounds: number[]; from: number; me: { round: number; comp: number }[]; avg: { round: number; comp: number }[]; cut: { round: number; value: number }[]; gap?: { round: number; t: string }[] }, rn?: (m: number) => string): TemplateResult {
+  return drawTrend(name, c.rounds, c.me.map((t) => ({ m: t.round, v: t.comp })), c.avg.map((t) => ({ m: t.round, v: t.comp })), c.cut.map((t) => ({ m: t.round, v: t.value })), c.from, rn, c.gap);
 }
 
-function drawTrend(name: string, rounds: number[], me: Pt[], av: Pt[], cut: Pt[], hiFrom?: number, rn?: (m: number) => string): TemplateResult {
+/** 학생 선 조각: 가로축에서 바로 이웃한 회끼리만 잇는다 — 사이에 빈 회(결시 · 뺌)가 있으면 선을 끊는다(총괄 결정 12-23 3) */
+function runs(pts: Pt[], rounds: number[]): Pt[][] {
+  const out: Pt[][] = [];
+  for (const p of pts) {
+    const cur = out.at(-1), prev = cur?.at(-1);
+    if (cur && prev && rounds.indexOf(p.m) === rounds.indexOf(prev.m) + 1) cur.push(p); else out.push([p]);
+  }
+  return out;
+}
+
+function drawTrend(name: string, rounds: number[], me: Pt[], av: Pt[], cut: Pt[], hiFrom?: number, rn?: (m: number) => string, gap: { round: number; t: string }[] = []): TemplateResult {
   const RN = rn ?? ((m: number) => `${m}회`);
   if (!rounds.length) return html`<div class="empty">${EV} 기록이 없습니다. 같은 회차에 수학·과학 원점수와 만점이 있어야 종합이 나옵니다(본 과목만 더함).</div>`;
   const W = 560, H = 240, pl = 40, pr = 84, pt = 18, pb = 30;
@@ -56,7 +67,8 @@ function drawTrend(name: string, rounds: number[], me: Pt[], av: Pt[], cut: Pt[]
     ${chartYAxis(ticks, y, pl, W - pr + 10)}
     ${rounds.map((m) => svg`<text x=${x(m)} y=${H - 10} text-anchor="middle" font-size="11" style=${`fill:${MUTE}`}>${RN(m)}</text>`)}
     ${line(cut, CUTC, "2 4")}${cut.length === 1 ? dots(cut, CUT, "1지망 안전선") : svg``}
-    ${line(av, AVG, chartDash(AV))}${line(me, STU)}${dots(av, AV, "반 평균")}${dots(me, ME, name)}
+    ${line(av, AVG, chartDash(AV))}${runs(me, rounds).map((p) => line(p, STU))}${dots(av, AV, "반 평균")}${dots(me, ME, name)}
+    ${gap.filter((g) => rounds.includes(g.round)).map((g) => svg`<text class="tr-gap" x=${x(g.round)} y=${H - pb - 6} text-anchor="middle" font-size="11" font-weight="700" style=${`fill:${STU}`}>${g.t}<title>${`${g.t}: ${name} ${rn ? RN(g.round) : `${g.round}회차`}(점수 없음)`}</title></text>`)}
     ${ends}
   </svg>${me.length ? nothing : html`<p class="note chart-none">이 학생의 ${EV} 기록이 아직 없습니다(반 평균만 보입니다).</p>`}`;
 }
