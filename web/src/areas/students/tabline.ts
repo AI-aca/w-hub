@@ -2,6 +2,7 @@
 // 값은 학생 기본 응답(studentGet)의 summary 하나에서만 — 화면을 열 때 탭 조회 셋을 다 부르지 않는다(원장님 결정, 서버 lib/student_summary.ts).
 // summary 의 묶음이 null(= 그 영역을 볼 수 없음)이면 그 탭은 숨긴다(권한 없는 탭만 숨김). 흐리게는 자리를 지킨다.
 import type { App } from "../../shell/app";
+import { kstDay } from "../../shared/core/kst";
 import type { AdmSum, TabSummary } from "./state";
 
 export type TabKey = "info" | "mock" | "naesin" | "class" | "record" | "essay" | "interview" | "apply";
@@ -11,7 +12,12 @@ const UNSET = "지원학교 미정";
 /** 탭 한 칸의 한 줄: dim = 흐리게(기록 없음·대상 아님), line = 보일 글(없으면 "") */
 export interface TabLine { hidden: boolean; dim: boolean; line: string }
 
-const md = (at: string | null) => (at ? `${Number(at.slice(5, 7))}.${Number(at.slice(8, 10))}` : "");
+/** 저장 시각(서버는 UTC 시각 글) → 한국 날짜 "월.일". 글을 앞에서 자르면 한국 아침 9시 전에 한 일이 전날로 보였다(작업공간 B 걷기에서 찾음 — 화면 다른 곳은 12-22, 탭은 12.21) */
+const md = (at: string | null) => {
+  if (!at) return "";
+  const d = new Date(at), day = /^\d{4}-\d{2}-\d{2}$/.test(at) || Number.isNaN(d.getTime()) ? at : kstDay(d);
+  return `${Number(day.slice(5, 7))}.${Number(day.slice(8, 10))}`;
+};
 /** 작업공간 A '생기부 분석만'(입시 관리 끔): 자소서·면접·지원·합격은 대상 아님 */
 const recOnly = (app: App, t: AdmSum) => app.ws !== "yonsei" && t.work_manage === false;
 const hasEssay = (t: AdmSum) => !!t.essay_at || t.essay_status !== "작성전";
