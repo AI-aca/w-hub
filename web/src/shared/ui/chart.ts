@@ -40,12 +40,15 @@ export function chartBar(pid: string, i: number, x: number, y: number, w: number
   const k = i % 6, t = title ? svg`<title>${title}</title>` : nothing;
   return svg`<rect x=${x} y=${y} width=${w} height=${h} style=${`fill:${color ?? chartColor(i)}`}>${t}</rect>${k ? svg`<rect x=${x} y=${y} width=${w} height=${h} fill=${`url(#${pid}-${k})`} pointer-events="none"></rect>` : nothing}`;
 }
-/** 보기 좋은 눈금(lo~hi 를 n 칸 안팎으로) */
+/** 보기 좋은 눈금(lo~hi 를 n 칸 안팎으로). 마지막 눈금은 hi 이상(예: 0~12 → 0 · 5 · 10 · 15) — 끝 눈금이 hi 보다 작으면 큰 막대가 그림 위로 넘쳐 숫자가 잘린다 */
 export function niceTicks(lo: number, hi: number, n = 5): number[] {
   if (!(hi > lo)) hi = lo + 1;
   const raw = (hi - lo) / n, mag = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw) ?? 10 * mag;
   const out: number[] = [];
-  for (let v = Math.floor(lo / step) * step; v <= hi + step * 1e-9; v += step) out.push(Math.round(v * 1e6) / 1e6);
+  for (let v = Math.floor(lo / step) * step; ; v += step) {
+    out.push(Math.round(v * 1e6) / 1e6);
+    if (v >= hi - step * 1e-9) break;
+  }
   return out;
 }
 /** 세로축: 눈금 줄 + 값(늘 보임) */
