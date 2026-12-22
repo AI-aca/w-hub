@@ -148,5 +148,29 @@ Deno.test("반 하위 5(focusTop, 손 계산): 낮은 차례 · 같은 점수는
   near(out.rows.find((r) => r.student_id === "e")!.final, 20 + 30 * 0.35, "e = 20 + 30 × 0.35 = 30.5");
   deepStrictEqual(out.list.map((r) => [r.student_id, r.rank]), [["g", 1], ["d", 2], ["a", 3], ["h", 3], ["b", 5], ["c", 5], ["f", 5], ["e", 8]], "높은 차례, 같은 점수는 같은 석차(목록 차례 그대로)");
   deepStrictEqual(focusTop(out.list).map((r) => r.student_id), ["e", "b", "c", "f", "a"], "낮은 5명: e(60) · b·c·f(80, 목록 차례) · a(100) — 같은 100 인 h 는 목록 뒤라 빠짐");
-  deepStrictEqual(focusTop(out.list.slice(0, 4)).map((r) => r.student_id), ["a", "h", "d", "g"], "5명보다 적으면 모두");
+  // 4명(g 140 · d 120 · a 100 · h 100 → 모의 몫만 다름): 평균 모의 115 → 최종도 평균 아래는 a · h 뿐(원장님 12-22 18번 — 예전에는 4명 모두)
+  deepStrictEqual(focusTop(out.list.slice(0, 4)).map((r) => r.student_id), ["a", "h"], "5명 이하 반: 반 평균보다 낮은 학생만");
+});
+
+Deno.test("반 하위 5 작은 반(focusPick, 손 계산 — 원장님 12-22 18번): 3명 · 5명 · 6명 반 · 평균과 같은 점수 · 동점", async () => {
+  const { focusPick } = await import("../../supabase/functions/api/lib/class_focus.ts");
+  const ids = (xs: { id: string }[]) => xs.map((x) => x.id);
+  const of = (o: Record<string, number | null>) => Object.entries(o).map(([id, final]) => ({ id, final }));
+  // 3명: 70 · 80 · 90 → 평균 80. 80 은 평균과 같아 빠짐 → 70 한 명
+  deepStrictEqual(ids(focusPick(of({ a: 90, b: 70, c: 80 }))), ["b"], "3명 반: 평균(80)보다 낮은 70 만");
+  // 3명: 60 · 62 · 100 → 평균 74 → 60 · 62(낮은 차례)
+  deepStrictEqual(ids(focusPick(of({ a: 100, b: 62, c: 60 }))), ["c", "b"], "3명 반: 평균(74) 아래 둘, 낮은 차례");
+  // 5명: 50 · 60 · 70 · 80 · 90 → 평균 70 → 50 · 60(70 은 평균과 같음)
+  deepStrictEqual(ids(focusPick(of({ a: 90, b: 80, c: 70, d: 60, e: 50 }))), ["e", "d"], "5명 반: 평균(70)보다 낮은 둘");
+  // 6명: 50 · 60 · 70 · 80 · 90 · 100 → 지금대로 아래 5명(평균 75 와 상관없이)
+  deepStrictEqual(ids(focusPick(of({ a: 100, b: 90, c: 80, d: 70, e: 60, f: 50 }))), ["f", "e", "d", "c", "b"], "6명 반: 아래에서 5명");
+  // 모두 같은 점수(평균과 같음) → 아무도 잡지 않음 · 나눗셈 오차(0.1 + 0.2 꼴)에도 같은 점수는 빠짐
+  deepStrictEqual(ids(focusPick(of({ a: 80, b: 80, c: 80 }))), [], "모두 평균과 같으면 없음");
+  deepStrictEqual(ids(focusPick(of({ a: 0.1, b: 0.1, c: 0.1 }))), [], "소수 점수도 평균과 같으면 없음");
+  // 동점이 있는 4명: 60 · 60 · 90 · 90 → 평균 75 → 60 둘(받은 차례 그대로)
+  deepStrictEqual(ids(focusPick(of({ x: 90, p: 60, y: 90, q: 60 }))), ["p", "q"], "동점 반: 평균 아래 동점 둘, 받은 차례");
+  // 2명: 85 · 86 → 평균 85.5 → 85 한 명 · 1명 반 → 평균과 같아 없음 · 평가 없는 학생(점수 없음)은 반 인원에 넣지 않음
+  deepStrictEqual(ids(focusPick(of({ a: 86, b: 85 }))), ["b"], "2명 반");
+  deepStrictEqual(ids(focusPick(of({ a: 70 }))), [], "1명 반: 평균과 같아 없음");
+  deepStrictEqual(ids(focusPick(of({ a: 90, b: 70, c: 80, d: null, e: null, f: null }))), ["b"], "점수 없는 줄은 세지 않음(3명 반)");
 });

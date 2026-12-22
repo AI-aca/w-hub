@@ -216,9 +216,10 @@ Deno.test({ name: "탭 조회 [실전특강]: 과정·반·평가 요약(evalCla
   eq(ok200(await W(T.owner, "studentClass", { id: S.기록영 })).courses, [], "수강 0건 = 빈 목록");
   const arch = ok200(await W(T.owner, "studentClass", { id: S.기록보 })).courses[0];
   // 7절(기록표 기준): 기록이 없어도 반 시간표의 과목은 빈 항목 0점으로 계산 — 출결·교재·태도 100 → 과목 종합 20(비율 5·5·10)
-  const archEv = ok200(await W(T.owner, "evalClass", { term_id: I.term, class_id: I.W2 })).rows.find((r: J) => r.student_id === S.기록보);
-  eq([arch.now, arch.class_name, arch.weekly.eval?.final, arch.weekly.eval?.final === archEv?.final, arch.weekly.focus.in_focus], [true, "W2반(옛)", 20, true, true],
-    "보관 학생: 수강 줄 그대로(지금 이름), 기록이 없어도 빈 항목 0점으로 계산(evalClass 와 같은 값), 반의 최종 하위 5명이라 집중관리");
+  const w2Ev = ok200(await W(T.owner, "evalClass", { term_id: I.term, class_id: I.W2 })), archEv = w2Ev.rows.find((r: J) => r.student_id === S.기록보);
+  eq((w2Ev.rows as J[]).filter((r) => r.final != null).map((r) => r.student_id), [S.기록보], "W2반 평가 줄 = 기록보 혼자");
+  eq([arch.now, arch.class_name, arch.weekly.eval?.final, arch.weekly.eval?.final === archEv?.final, arch.weekly.focus.in_focus], [true, "W2반(옛)", 20, true, false],
+    "보관 학생: 수강 줄 그대로(지금 이름), 기록이 없어도 빈 항목 0점으로 계산(evalClass 와 같은 값). W2반은 이 학생 혼자라 반 평균 = 자기 점수 → 집중관리 아님(5명 이하 반은 평균보다 낮은 학생만, 원장님 12-22 18번)");
   ok200(await save(T.owner, S.기록보, await enr(S.기록보), { status: "left" }));
   const left = ok200(await W(T.owner, "studentClass", { id: S.기록보 })).courses[0];
   eq([left.weekly, left.now, left.status, "hope1" in left], [null, false, "left", false], "빠진 학생: 성적·주말반 화면에 안 보이는 줄이라 평가 묶음·지망 없음, 수강 줄은 보임(수업 화면)");

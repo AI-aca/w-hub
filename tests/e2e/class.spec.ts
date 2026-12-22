@@ -573,9 +573,11 @@ test("평가 › 관리 대상(옛 집중관리 · 과목 경보): 담임 지정
   await cond.getByLabel("반", { exact: true }).selectOption({ label: "P반(Photon)" });
   await cond.getByLabel("상태", { exact: true }).selectOption("all"); // 조치한 줄도 보이게(처리할 것만 보면 기록한 줄은 빠짐)
   const low = page.locator('table.fu tbody tr[data-kind="low5"]');
-  await expect(low).toHaveCount(2); // 반 하위 5명(반에 2명)
-  await expect(low.first()).toContainText("이두리"); // 점수 낮은 차례
-  await expect(page.locator(".kpi", { hasText: "처리할 것" }).locator(".v")).toHaveText("2건");
+  // 반 하위 5: P반은 2명(5명 이하)이라 반 평균보다 낮은 이두리만(원장님 12-22 18번 — 예전에는 둘 다). 셈 기준 글에도 그 규칙
+  await expect(low).toHaveCount(1);
+  await expect(low.first()).toContainText("이두리");
+  await expect(page.getByTestId("care-rule")).toContainText("반이 5명 이하이면 반 평균보다 낮은 학생만");
+  await expect(page.locator(".kpi", { hasText: "처리할 것" }).locator(".v")).toHaveText("1건");
   // [기록 남기기] → 조치 기록 창(뼈대 9절). 창 제목은 그 줄의 학생, 저장은 그 학생 번호로만 간다
   const who1 = (await low.first().locator("a[data-sheet]").getAttribute("data-sheet"))!;
   const fu1 = page.locator(`table.fu tbody tr[data-kind="low5"][data-sid="${who1}"]`); // 조치하면 줄 차례가 바뀐다(처리할 것 먼저) — 차례가 아니라 학생으로 집는다
@@ -599,7 +601,7 @@ test("평가 › 관리 대상(옛 집중관리 · 과목 경보): 담임 지정
   await saveChecks(page, fuCase); // 두 번 눌러도 요청 하나 · 저장 중 닫기 물음 · 닫힌 뒤 커서는 [기록 남기기]
   expect((await sent1).postDataJSON()).toMatchObject({ student_id: who1, kind: "학부모 상담", body: "전화 상담 15분" });
   await expect(dlg(page)).toHaveCount(0);
-  await expect(page.locator(".kpi", { hasText: "조치 완료" }).locator(".v")).toHaveText("1/ 2건");
+  await expect(page.locator(".kpi", { hasText: "조치 완료" }).locator(".v")).toHaveText("1/ 1건");
   await expect(fu1).toContainText("조치 1건");
   await expect(fu1.locator(".lg-line.row-in"), "방금 적은 기록 줄만 나타나는 움직임").toHaveCount(1);
   await expect(fu1.locator(".lg-line")).toContainText("학부모 상담");
