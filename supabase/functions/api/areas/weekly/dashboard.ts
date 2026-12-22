@@ -8,7 +8,7 @@ import { fail, numMsg } from "../../lib/util.ts";
 import { type Adm, admission, type Cut, cutBySchool, recommend, SCHOOL_NAMES, SCHOOLS, schoolOf } from "../../lib/weekly_admit.ts";
 import { evaluate, rankOf, type Rec, type Review, type Row, type Session, type Subject } from "../../lib/weekly_eval.ts";
 import { type EPart, type EScore, type ExamS, examOf, examStats } from "../../lib/exam_calc.ts";
-import { type MockData, termMockData } from "../../lib/class_mock.ts";
+import { type MockData, skipNotes, termMockData } from "../../lib/class_mock.ts";
 import { membersOf } from "../../lib/class_on.ts";
 import { trackOf } from "../../lib/class_track.ts";
 import { kstToday as todayKST } from "../../lib/week_score.ts";
@@ -179,7 +179,7 @@ export async function evalData(tx: Tx, termId: number, courseId: number, classId
     x.h1 = g != null ? x.adm[g] : null; x.rec = recommend(x.adm); // 1지망 판단(원본 r.h1)·우리 판단(원본 recommend)
     x.class_id = classId; x.paused = tr.pausedOn(row.student_id, on); x.moved_in = tr.movedIn(row.student_id, on);
   }
-  return { ...out, rules: r, cut: P.cut, on, upto: o.upto ?? null, rows: out.rows as XRow[], list: out.list as XRow[], rounds: W.rounds.map((x) => ({ round: x.round, date: x.date, has: x.has })) };
+  return { ...out, rules: r, cut: P.cut, on, upto: o.upto ?? null, rows: out.rows as XRow[], list: out.list as XRow[], rounds: W.rounds.map((x) => ({ round: x.round, id: x.id, name: x.name, date: x.date, has: x.has })) };
 }
 export type EvalD = Awaited<ReturnType<typeof evalData>>;
 
@@ -210,7 +210,10 @@ export default [
       const classId = numMsg(body.class_id, "반을 골라 주세요."); // 반 번호 없이 부르면 DB 오류(500) 대신 쉬운 말(400)
       const on = body.on_date == null || body.on_date === "" ? undefined : ymdDate(body.on_date);
       const d = await evalData(tx, t.id, t.course_id, classId, { on });
-      return { ok: true, on_date: d.on, rows: d.rows, cut: d.cut, groups: SCHOOL_NAMES, schools: SCHOOLS, st: d.st, weeks: d.weeks, rounds: d.rounds, subjects: d.subjects, cat_weights: d.rules.cat_weights, weights: d.rules.weights };
+      // skips = 이 반 학생들의 모의고사 빼기와 까닭(학생 상세의 회차 표 — 뺀 회는 흐리게 · 까닭 한 줄). mock_mode = 학생 상세 머리글 안내를 셈 방식에 맞춤
+      const skips = await skipNotes(tx, ws, t.id, d.rows.map((r) => r.student_id));
+      return { ok: true, on_date: d.on, rows: d.rows, cut: d.cut, groups: SCHOOL_NAMES, schools: SCHOOLS, st: d.st, weeks: d.weeks, rounds: d.rounds, subjects: d.subjects, cat_weights: d.rules.cat_weights, weights: d.rules.weights,
+        mock_mode: d.rules.mock_mode ?? "avg", skips };
     },
   }),
 ];

@@ -12,6 +12,7 @@ import { EV } from "../../lib/class_words.ts";
 import { evalData, examWorld, groupRank, termPre, type World } from "./dashboard.ts";
 import { alertsCalc, focusTop } from "./focus.ts";
 import { isOpen } from "../../lib/weekly_alerts.ts";
+import { SKIP_ACTION, SKIP_WHY_MAX } from "../../lib/class_mock.ts";
 
 const BASIS = ["course", "all"];
 
@@ -162,7 +163,9 @@ export default [
     },
   }),
 
-  /** 빼기(그 회를 그 학생 셈에서 뺌) 켜기·끄기(입력 권한): { term_id, mock_id, student_id, skip: true|false }. 이 과정 수강생만. */
+  /** 빼기(그 회를 그 학생 셈에서 뺌) 켜기·끄기(입력 권한): { term_id, mock_id, student_id, skip: true|false, reason?(한 줄 · 비워도 됨) }. 이 과정 수강생만.
+   *  까닭은 칸이 따로 없어(migration 없이 — 총괄 결정 12-22) 변경 기록(core.audit_log) detail 에 학생 · 회차 id 와 같이 남긴다.
+   *  평가(evalClass skips)와 [바뀐 내역](classLog)이 그 학생 · 회차의 마지막 빼기 기록에서 읽는다. */
   defineAction({
     name: "mockSkipSave", who: { area: "scores_weekly", need: "editor" },
     run: async ({ tx, ws, body, me }) => {
@@ -173,7 +176,8 @@ export default [
       if (!(await tx`select 1 from class.enrollments where course_id = ${t.course_id} and student_id = ${sid}`).length) fail("이 과정의 학생이 아닙니다.");
       if (body.skip) await tx`insert into class.mock_skips (mock_id, student_id, updated_by) values (${R.id}, ${sid}, ${me.email}) on conflict do nothing`;
       else await tx`delete from class.mock_skips where mock_id = ${R.id} and student_id = ${sid}`;
-      await log(tx, me.email, `${EV} 빼기`, { term: t.id, round: R.no, skip: body.skip }, ws, "scores_weekly");
+      const reason = body.skip ? str(body.reason, SKIP_WHY_MAX) : "";
+      await log(tx, me.email, SKIP_ACTION, { term: t.id, round: R.no, mock_id: R.id, student_id: sid, skip: body.skip, reason }, ws, "scores_weekly");
       return { ok: true, skip: body.skip };
     },
   }),

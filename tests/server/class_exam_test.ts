@@ -136,11 +136,21 @@ Deno.test({ name: "빼기: 입력 권한 · 수강생만 · 그 회를 그 학�
   eq((await W("viewer", "mockSkipSave", { term_id: I.term, mock_id: I.r1, student_id: I.가, skip: true })).status, 403, "열람 권한");
   eq((await W("tch", "mockSkipSave", { term_id: I.term, mock_id: I.r1, student_id: I.밖, skip: true })).status, 400, "수강생이 아님");
   eq((await W("tch", "mockSkipSave", { term_id: I.term, mock_id: I.r1, student_id: I.가, skip: "y" })).status, 400, "켬·끔만");
-  ok200(await W("tch", "mockSkipSave", { term_id: I.term, mock_id: I.r1, student_id: I.가, skip: true }));
+  // 옛 모양 빼기 기록(학생 · 회차 id · 까닭 없음 · 객체가 아닌 detail)이 있어도 읽다가 깨지지 않음(총괄 결정 12-22)
+  await sql`insert into core.audit_log (email, workspace_id, area, action, detail) values (${"owner@test.kr"}, ${"weiz"}, ${"scores_weekly"}, ${"모의고사 빼기"}, ${sql.json({ term: I.term, round: 1, skip: true })}), (${"owner@test.kr"}, ${"weiz"}, ${"scores_weekly"}, ${"모의고사 빼기"}, ${sql.json("옛 모양")})`;
+  ok200(await W("tch", "mockSkipSave", { term_id: I.term, mock_id: I.r1, student_id: I.가, skip: true, reason: `  시험 날 결석(가상)${"ㄱ".repeat(120)}  ` }));
   let s1 = await sheet(1);
   eq([rowOf(s1, I.가).state, rowOf(s1, I.가).rank, rowOf(s1, I.나).rank, s1.cnt, (await rounds())[0].skipped], ["빼기", null, 2, 2, 1]);
   const ev = ok200(await W("viewer", "evalClass", { term_id: I.term, class_id: I.A }));
   near(ev.rows.find((r: J) => r.student_id === I.가).mock100, 60, "가 = 2회만(120 / 2 / 1)");
+  // 평가 자료의 빼기 · 까닭(앞뒤 빈칸 지움 · 100자까지) · 뺀 분 · 바뀐 내역(학생 · 회 · 까닭)
+  const sk = (ev.skips as J[]).filter((x) => x.student_id === I.가);
+  eq([sk.length, sk[0].mock_id, sk[0].reason.length, sk[0].reason.startsWith("시험 날 결석(가상)")], [1, I.r1, 100, true], "evalClass skips");
+  eq(typeof ev.mock_mode, "string", "셈 방식");
+  const lg = ok200(await W("viewer", "classLog", { term_id: I.term, screen: "dash" })).rows as J[];
+  const k = lg.filter((x) => x.target === "mock_skip");
+  eq([k[0].kind_ko, k[0].student_id, k[0].label, k[0].field_ko.startsWith("까닭: 시험 날 결석(가상)")], ["빼기", I.가, "1회", true], "바뀐 내역 맨 위 = 이 빼기");
+  ok(k.some((x) => x.student_id == null && x.field_ko === "까닭 없음" && x.label === "1회"), "옛 모양 기록은 학생 · 까닭 없이");
   ok200(await W("tch", "mockSkipSave", { term_id: I.term, mock_id: I.r1, student_id: I.가, skip: false }));
   s1 = await sheet(1);
   eq([rowOf(s1, I.가).state, rowOf(s1, I.가).rank, s1.cnt], ["응시", 2, 3]);
