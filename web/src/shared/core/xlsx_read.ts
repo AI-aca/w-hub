@@ -115,7 +115,7 @@ export async function readXlsx(bytes: Uint8Array, want?: (name: string) => boole
   const z = unzip(bytes);
   const get = async (p: string) => { const f = await z.get(p); return f ? dec.decode(f) : ""; };
   const wb = await get("xl/workbook.xml");
-  if (!wb) throw new Error("엑셀 통합 문서(workbook)를 찾지 못했습니다.");
+  if (!wb) throw new Error("엑셀 파일 안의 통합 문서를 찾지 못했습니다. 엑셀 파일(.xlsx)이 맞는지 확인해 주세요.");
   const rels = new Map([...(await get("xl/_rels/workbook.xml.rels")).matchAll(/<Relationship\b[^>]*>/g)].map((m) => [attr(m[0], "Id") ?? "", attr(m[0], "Target") ?? ""]));
   const shared = [...(await get("xl/sharedStrings.xml")).matchAll(/<si>([\s\S]*?)<\/si>/g)].map((m) => textOf(m[1]));
   const out: ReadSheet[] = [];

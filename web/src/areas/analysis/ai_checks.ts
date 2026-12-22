@@ -11,6 +11,7 @@ import { AIS, type Run } from "./ai_state";
 import { META_KO } from "./ai_meta";
 import { curOf, unitOptions } from "../../shared/core/paper_calc";
 import { codesOf } from "./state";
+import { numHead, pageName, plainReason, plainTodo } from "./ai_words";
 
 /** 확정 전 확인(서버 todo): 하나씩 확인했다고 눌러야 [확정 저장]이 켜진다(총괄 ㉰ · 독립 점검 Rvk98 꼭 고칠 것 5) */
 export const todoOf = () => AIS.got?.checks?.todo ?? [];
@@ -20,7 +21,7 @@ export function todoList(app: App): TemplateResult {
   if (!ts.length) return html``;
   return html`<fieldset class="ai-todo" style="margin-top:12px" data-testid="ai-todo"><legend>확정 전에 확인할 것 ${ts.length - todoLeft()}/${ts.length}</legend>
     ${ts.map((t) => html`<label class="ck" style="display:block"><input type="checkbox" .checked=${live(AIS.acks.has(t.key))}
-      @change=${(e: Event) => { if ((e.target as HTMLInputElement).checked) AIS.acks.add(t.key); else AIS.acks.delete(t.key); app.redraw(); }}> 확인함 — ${t.text}</label>`)}</fieldset>`;
+      @change=${(e: Event) => { if ((e.target as HTMLInputElement).checked) AIS.acks.add(t.key); else AIS.acks.delete(t.key); app.redraw(); }}> 확인함 — ${plainTodo(t.text)}</label>`)}</fieldset>`;
 }
 /** 앱 점검(서버 checksOf) · AI 의 과목 확인: 배점 합계와 배점 미확인 · 분석 빠짐/겹침/목록에 없음 · 원문 응답 점검 · 과목 불일치.
  *  warn = 빨간 줄(확정 전에 보아야 함) */
@@ -37,9 +38,9 @@ export function checkNotes(r: Run): { t: string; warn: boolean }[] {
   if (is?.dup.length) out.push({ t: `AI 분석에 두 번 들어간 문항: ${list(is.dup)} — 한 줄을 지워 주세요.`, warn: true });
   if (is?.extra.length) out.push({ t: `시험지 원문에 없는 문항 번호: ${list(is.extra)} — 번호를 확인해 주세요.`, warn: true });
   const rt = Math.max(c.read_total ?? 0, c.read.length);
-  if (c.read.length) out.push({ t: `시험지 원문 점검: ${c.read.slice(0, 8).map((x) => `${x.page}${x.number ? ` ${x.number}번` : ""} ${x.reason}`).join(" · ")}${rt > 8 ? ` 외 ${rt - 8}건` : ""}`, warn: false });
+  if (c.read.length) out.push({ t: `시험지 원문 점검: ${c.read.slice(0, 8).map((x) => `${pageName(x.page)}${x.number ? ` ${x.number}번` : ""} ${plainReason(x.reason)}`).join(" · ")}${rt > 8 ? ` 외 ${rt - 8}건` : ""}`, warn: false });
   const an = c.an_checks ?? [];
-  if (an.length) out.push({ t: `AI 분석 응답 점검(허용 값이 아니어서 비운 칸 등): ${an.slice(0, 8).map((x) => `${x.number ? `${x.number}번 ` : ""}${x.reason}`).join(" · ")}${an.length > 8 ? ` 외 ${an.length - 8}건` : ""}`, warn: true });
+  if (an.length) out.push({ t: `AI 분석 결과 점검(고를 수 있는 값이 아닌 칸 등): ${an.slice(0, 8).map((x) => `${numHead(x.number)}${plainReason(x.reason)}`).join(" · ")}${an.length > 8 ? ` 외 ${an.length - 8}건` : ""}`, warn: true });
   for (const [f, x] of Object.entries(r.meta_check?.fields ?? {})) {
     if (x.ok_by_teacher) out.push({ t: `${META_KO[f] ?? f}: 시험지의 '${x.text || x.sheet || ""}' 를 선생님이 같은 학교로 확인했습니다.`, warn: false });
     else if (x.note) out.push({ t: `${META_KO[f] ?? f}: ${x.note}${x.text ? ` (시험지 글: ${x.text})` : ""}`, warn: false });

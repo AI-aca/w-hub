@@ -7,6 +7,7 @@ import { ask, errMsg, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { AIS, follow, type Run } from "./ai_state";
 import { checkNotes, gapNotes, pages } from "./ai_checks";
+import { pageName } from "./ai_words";
 import { openTranscript } from "./ai_text";
 import { downloadRunHwpx } from "./ai_hwpx";
 import { cancelRun } from "./ai_view";
@@ -22,7 +23,7 @@ export function hxReview(app: App, r: Run, ed: boolean): TemplateResult {
     <div class="cb">
     ${gapNotes().map((g) => html`<p class="ai-warn" role="alert">${g}</p>`)}
     ${checkNotes(r).map((g) => html`<p class=${g.warn ? "ai-warn" : "note"} role=${g.warn ? "alert" : "status"} data-testid="ai-check">${g.t}</p>`)}
-    ${(AIS.got?.checks?.orient ?? []).map((o) => html`<p class="note" role="status">${o.page} 쪽: AI 가 방향을 정하지 못했습니다${o.note ? `(${o.note})` : ""}. [쪽 그림 보기]로 확인해 주세요.</p>`)}
+    ${(AIS.got?.checks?.orient ?? []).map((o) => html`<p class="note" role="status">${pageName(o.page)}: AI 가 방향을 정하지 못했습니다${o.note ? `(${o.note})` : ""}. [쪽 그림 보기]로 확인해 주세요.</p>`)}
     ${n ? nothing : html`<p class="ai-warn" role="alert">원문에서 문항을 찾지 못했습니다. [원문 보기·고치기]로 확인해 주세요.</p>`}
     <div class="an-tools" style="margin-top:12px">
       <button class="btn" @click=${() => void pages()}>쪽 그림 보기</button>

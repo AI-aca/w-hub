@@ -172,7 +172,7 @@ test("걷기 B(영어): 메뉴 → 문항 입력 → 시작 창 · 수학은 대
     await expect(dt.getByLabel(`${i + 1}번째 줄 유형`)).toHaveValue(q.qtype);
     await expect(dt.getByLabel(`${i + 1}번째 줄 난이도`)).toHaveValue(q.difficulty);
   }
-  await expect(rv).not.toContainText("보낸 문항에 없음"); // ③ id 가 ② 문항 열쇠와 이어짐
+  await expect(rv).not.toContainText("어느 것인지 이어지지 않음"); // ③ id 가 ② 문항 열쇠와 이어짐
   await shot(page, "wb_09_검수_영어칸");
   // 확정
   const box = rv.getByTestId("ai-todo");
@@ -289,6 +289,16 @@ test("고등 영어(변형 유무) · JPG 두 장: 시작 창 → 맞습니까 �
     await expect(dt.getByLabel(`${i + 1}번째 줄 유형`)).toHaveValue(q.qtype);
     await expect(dt.getByLabel(`${i + 1}번째 줄 변형 유무`)).toHaveValue(q.variant);
   }
+  // 서버 점검 글은 화면에서 선생님 말로(AI 응답 칸 이름 · 문항 표시 'q3' · 쪽 열쇠 f1p1 없이). 셋째 결과(id q3 · 형태 '서답형')가 그 예
+  const notes = (await rv.getByTestId("ai-check").allTextContents()).join(" ");
+  expect(notes).toContain("AI 분석 결과 점검(고를 수 있는 값이 아닌 칸 등)");
+  expect(notes).toContain("읽은 시험지 문항 가운데 어느 것인지 이어지지 않음");
+  expect(notes).toContain("형태 '서답형' 은 고를 수 있는 값이 아님(고를 수 있는 값: ");
+  const todoTxt = (await rv.getByTestId("ai-todo").textContent()) ?? "";
+  expect(todoTxt).toMatch(/AI 분석 결과 점검 \d+건\(위 빨간 줄 'AI 분석 결과 점검'\)/);
+  const all = (await rv.textContent()) ?? "";
+  for (const w of ["question_format", "id '", "'q3'", "응답 점검", "키·자료형", "허용값", "총괄", "지시문 순서"]) expect(all, w).not.toContain(w);
+  expect(all).not.toMatch(/\bf\d+p\d+\b/);
   await shot(page, "wb_21_고등_검수_변형유무");
   const box = rv.getByTestId("ai-todo");
   await expect(async () => {
