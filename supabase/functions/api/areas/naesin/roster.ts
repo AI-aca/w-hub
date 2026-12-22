@@ -26,7 +26,10 @@ export default [
     name: "naesinStudents", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body: b, access }) => {
       const e = await unitOf(tx, ws, access!, b);
-      const [q, no] = splitName(str(b.q, 40));
+      // 끝 숫자는 동명이인 번호로도, 이름 글자 그대로로도 찾는다 — 명부 이름에 숫자가 든 학생(예: 가상학생13, 번호 0)을
+      //   끝까지 적으면 번호 13 으로만 찾아 '명부에 없음 · 새 학생 만들기'가 뜨던 것(항목 117 찾기 시험 A06)
+      const full = str(b.q, 40).replace(/\s+/g, "");
+      const [q, no] = splitName(full);
       if (!q) return { ok: true, rows: [] };
       const school = b.school_id == null || b.school_id === "" ? "" : (await schoolOf(tx, e.center_id, b.school_id)).name;
       const cids = access!.center_ids;
@@ -36,7 +39,7 @@ export default [
                          where a.assessment_id = ${e.id} and a.student_id = s.id and a.deleted_at is null), '') as in_exam
         from people.students s left join org.centers c on c.id = s.center_id
         where s.workspace_id = ${ws} and s.status = 'active' and (${cids === null} or s.center_id = any(${cids ?? []}::bigint[]))
-          and s.name like ${like(q)} and (${no === 0} or s.name_no = ${no})
+          and (s.name like ${like(full)} or (s.name like ${like(q)} and (${no === 0} or s.name_no = ${no})))
         order by (s.center_id is distinct from ${e.center_id}), (s.school_name <> ${school}), s.name, s.name_no
         limit 30`;
       return { ok: true, rows };
@@ -63,6 +66,13 @@ export default [
       // 같은 센터·같은 이름을 두 분이 동시에 만들면 차례로(검수 L-3): 뒤 요청은 앞 요청이 만든 학생을 보고 409 로 안내한다
       await tx`select pg_advisory_xact_lock(hashtext(${`student-name|${ws}|${e.center_id}|${name}`}))`;
       const same = await tx`select name_no from people.students where workspace_id = ${ws} and status = 'active' and center_id = ${e.center_id} and name = ${name}`;
+      // 이름 글자 그대로(끝 숫자까지)인 학생이 이미 있으면 같은 학생으로 본다 — '가상학생13'(번호 0)이 있는데
+      //   '가상학생' 번호 13 을 새로 만들어 같은 학생이 둘이 되지 않게(A06)
+      const raw = str(b.name, 40).replace(/\s+/g, "");
+      if (raw !== name) {
+        const [dup] = await tx`select 1 from people.students where workspace_id = ${ws} and status = 'active' and center_id = ${e.center_id} and name = ${raw}`;
+        if (dup) fail(`이 센터에 ${raw} 학생이 이미 명부에 있습니다. 같은 학생이면 목록에서 고르세요.`, 409, "same_name");
+      }
       const used = new Set(same.map((x) => Number(x.name_no)));
       if (used.has(no)) {
         let nx = 2;
