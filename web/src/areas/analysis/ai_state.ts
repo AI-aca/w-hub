@@ -101,8 +101,8 @@ export async function findRun(app: App): Promise<void> {
 /** 분석 하나를 따라 보기 시작(진행 확인 3초마다) */
 export function follow(app: App, runId: number): void {
   if (AIS.runId !== runId) { resetAi(); AIS.runId = runId; AIS.key = keyStr(); }
-  void tick(app);
-  if (!loopAlive(AIS.stop)) AIS.stop = every(3000, () => tick(app));
+  // 바로 한 번 묻고, 계속 물어야 할 때만 3초 주기를 켠다 — 첫 답이 이미 멈춤(실패 · 사람 기다림)이면 주기가 한 번 더 묻지 않게(항목 150 뒤속 12-22)
+  void tick(app).then((go) => { if (go && AIS.runId === runId && !loopAlive(AIS.stop)) AIS.stop = every(3000, () => tick(app)); });
 }
 
 /** 진행 확인 한 번. 사람을 기다리는 상태(검수·미스매칭)나 끝난 상태면 멈춘다(false) */
@@ -127,7 +127,10 @@ export async function tick(app: App, withText = false): Promise<boolean> {
     app.redraw();
     if (st === "rotate" && !busy) return false; // 선생님 확인을 기다림(진행 확인을 쉰다 — 누르면 rotateUp 이 다시 켬)
     if (st === "uploading" && g.up_stalled) return false;
-    return busy || ["uploading", "orienting", "rotate", "reading", "analyzing"].includes(st) && !(g.job?.status === "failed");
+    // 멈춤: 작업이 실패했거나, 작업은 끝났는데 분석에 까닭(error)이 남은 때(① 쪽 방향 · ② 글자 읽기에서 쪽 하나라도 실패하면 작업은 'done' 으로 끝나고
+    // 상태는 orienting/reading 그대로 — 예전에는 여기서 3초마다 끝없이 다시 물었다. 화면은 까닭과 [다시 하기]를 보임(ai_view progress))
+    const stopped = g.job?.status === "failed" || (!busy && !!g.run.error);
+    return busy || ["uploading", "orienting", "rotate", "reading", "analyzing"].includes(st) && !stopped;
   } catch (e) {
     if (AIS.runId !== id) return false;
     AIS.err = errMsg(e); app.redraw();
