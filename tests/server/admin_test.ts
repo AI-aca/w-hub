@@ -490,4 +490,42 @@ Deno.test({ name: "SV6 동시 경합: 승인 원장 2명 상호 해제·차단·
   }
 }});
 
+// 영역 열기·닫기(areas/admin/areas.ts): 원장만 · 닫으면 원장 아닌 계정은 그 영역 동작이 막힘 · 권한 줄은 남아 다시 열면 그대로 · 낡은 값 409 · 동시 두 번 → 하나만
+Deno.test({ name: "영역 열기·닫기: 원장만 · 닫으면 막힘 · 다시 열면 그대로 · 동시 누름 하나만", ...opts, fn: async () => {
+  const set = (ready: boolean, from: boolean, tk = owner) => call({ action: "areaReadySet", token: tk, workspace_id: "weiz", area: "students", ready, from });
+  eq((await call({ action: "userSave", token: owner, email: "ar1@test.kr", name: "영역선생", status: "approved",
+    memberships: [{ workspace_id: "weiz", area: "students", role: "viewer", center_ids: null }] })).status, 200);
+  const t = (await login("ar1@test.kr", "영역선생")).json.token as string;
+  eq((await call({ action: "areaList", token: t })).status, 403, "원장 아닌 계정은 목록도 못 받음");
+  eq((await set(false, true, t)).status, 403, "원장 아닌 계정은 못 바꿈");
+  const list = (await call({ action: "areaList", token: owner })).json;
+  const row = (list.areas as J[]).find((a) => a.workspace_id === "weiz" && a.area === "students")!;
+  eq(row.ready, true);
+  assert((row.members as number) >= 1, "가려질 계정 수에 영역선생이 들어감");
+  try {
+    eq((await call({ action: "studentList", token: t, ws: "weiz" })).status, 200);
+    eq((await set(false, true)).json.changed, true);
+    eq((await call({ action: "studentList", token: t, ws: "weiz" })).status, 403, "닫으면 같은 토큰으로 바로 막힘");
+    eq((await call({ action: "studentList", token: owner, ws: "weiz" })).status, 200, "원장은 서버 동작이 막히지 않음(관리 화면에서 다시 열 수 있게)");
+    eq((await set(false, true)).status, 409, "낡은 값(다른 창이 이미 닫음) 409");
+    eq((await set(true, false)).json.changed, true);
+    eq((await call({ action: "studentList", token: t, ws: "weiz" })).status, 200, "다시 열면 권한 그대로");
+    const logs = (await call({ action: "logList", token: owner, terms: ["영역선생"], filter_action: "영역 닫기" })).json;
+    assert(Array.isArray(logs.rows), "기록 목록");
+    const all = (await call({ action: "logList", token: owner, filter_action: "영역 닫기" })).json.rows as J[];
+    assert(all.some((r) => r.area === "students" && r.workspace_id === "weiz"), "영역 닫기 기록");
+    // 같은 지금 값으로 두 창이 동시에 닫기 → 하나만 바뀌고 다른 하나는 409(뒤집혀 다시 열리지 않음)
+    await race(["areaReadySet"], { rounds: 3, statuses: [200, 409],
+      setup: async (i) => { if ((await call({ action: "areaList", token: owner })).json.areas.find((a: J) => a.workspace_id === "weiz" && a.area === "students").ready === false) await set(true, false); return i; },
+      calls: [() => set(false, true), () => set(false, true)],
+      check: async () => {
+        const r = (await call({ action: "areaList", token: owner })).json.areas.find((a: J) => a.workspace_id === "weiz" && a.area === "students");
+        eq(r.ready, false, "동시 닫기 뒤 닫힌 채");
+      } });
+  } finally {
+    const r = (await call({ action: "areaList", token: owner })).json.areas.find((a: J) => a.workspace_id === "weiz" && a.area === "students");
+    if (r.ready === false) eq((await set(true, false)).status, 200, "다시 열어 둠");
+  }
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await jwks.shutdown(); } });

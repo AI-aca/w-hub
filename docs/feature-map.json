@@ -126,6 +126,22 @@
    ]
   },
   {
+   "action": "areaList",
+   "area": "admin",
+   "does": "영역 목록 · 열림 · 그 영역 권한이 있는 선생님 수(원장 전용, 관리 › 영역 열기·닫기)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "areaReadySet",
+   "area": "admin",
+   "does": "영역 열기·닫기(core.workspace_areas.ready, 권한 줄은 남김 — 다시 열면 그대로, 원장 전용)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
    "action": "logList",
    "area": "admin",
    "does": "변경 기록",

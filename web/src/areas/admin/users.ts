@@ -128,7 +128,7 @@ function editUser(app: App, u: User | null): void {
     busy = true; err = null; redraw();
     try {
       await api("userSave", { email: f.email, name: f.name, status: f.status, is_owner: f.is_owner, memberships: [...f.mem.values()], stamp });
-      toast("저장했습니다. 바뀐 권한은 바로 적용됩니다(그 선생님이 화면을 새로 고치면 메뉴도 바뀝니다).", "ok"); // 서버는 부를 때마다 권한을 새로 읽는다(perm.ts accessMap) — 다시 로그인할 필요 없음(관리 걷기 2)
+      toast("저장했습니다. 바뀐 권한은 바로 적용됩니다(그 선생님 화면의 메뉴도 창으로 돌아오면 따라 바뀝니다).", "ok"); // 서버는 부를 때마다 권한을 새로 읽는다(perm.ts accessMap) — 다시 로그인할 필요 없음(관리 걷기 2)
       close();
       await loadUsers(app);
       if (f.email === app.me.user.email) await app.reloadMe();

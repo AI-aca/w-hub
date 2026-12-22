@@ -1,5 +1,6 @@
 // 학생 탭 연도·구분(작업공간 A): 고르기·표시·영재학교·과학고 등록. 계산은 서버(lib/student_tracks.ts)가 하고 화면은 받은 값만 쓴다.
-//   기준: docs/인수인계/57_구분_기준.md 2·5절. 처음 열면 올해(고른 연도) 학생의 고른 구분, '구분 없음'·'전체'는 고를 때만(설계 60번).
+//   기준: docs/인수인계/57_구분_기준.md 2·5절. 처음 열면 고른 연도의 '전체'(구분 없는 학생도 보임 — 총괄 결정 12-23, 관리 걷기 2),
+//   한 번 고른 구분(전체·구분 없음 포함)은 기억한다. '구분 없음'은 구분 없는 학생만 거르는 고르기.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { qtip } from "../../shared/ui/qtip";
 import { live } from "lit-html/directives/live.js";
@@ -43,16 +44,17 @@ export interface SciReg { id: number; school_year: number; status: "active" | "d
 export interface SpecialReg { name: string; class_name: string; status: "active" | "left"; now: boolean; years: number[] }
 export interface TrackDetail { list: Track[]; sci_regs: SciReg[]; special_courses: SpecialReg[]; naesin: boolean; years?: Record<string, Track[]> }
 
-// 고른 구분은 사람·작업공간마다 브라우저에 기억한다(네 구분만 — 예전에 기억한 '영재학교·과학고'(sci)는 버리고 처음 값으로. 저장이 안 되는 브라우저여도 화면은 정상).
+// 고른 구분은 사람·작업공간마다 브라우저에 기억한다(네 구분 · 전체 · 구분 없음 — 예전에 기억한 '영재학교·과학고'(sci)는 버리고 처음 값으로. 저장이 안 되는 브라우저여도 화면은 정상).
 const key = (email: string, ws: string) => `whub.students.track.${email}.${ws}`;
-export function savedPick(email: string, ws: string): Track | "" {
+const PICKS: string[] = [...TRACKS, "none", "all"];
+export function savedPick(email: string, ws: string): Pick | "" {
   try {
     const v = localStorage.getItem(key(email, ws)) ?? "";
-    return (TRACKS as string[]).includes(v) ? (v as Track) : "";
+    return PICKS.includes(v) ? (v as Pick) : "";
   } catch (_) { return ""; }
 }
 export function savePick(email: string, ws: string, p: Pick): void {
-  try { if ((TRACKS as string[]).includes(p)) localStorage.setItem(key(email, ws), p); } catch (_) { /* 저장 못 해도 화면은 그대로 */ }
+  try { if (PICKS.includes(p)) localStorage.setItem(key(email, ws), p); } catch (_) { /* 저장 못 해도 화면은 그대로 */ }
 }
 
 /** 고른 구분에 들어가는 줄인지(서버가 준 tracks 로만 판단) */
@@ -60,9 +62,6 @@ export function inPick(r: TrackRow, p: Pick): boolean {
   const t = r.tracks ?? [];
   return p === "all" ? true : p === "none" ? t.length === 0 : t.includes(p);
 }
-/** 처음 쓰는 사람: 학생이 있는 첫 구분(없으면 입시 관리) */
-export const firstPick = (counts: Record<Pick, number>): Track => TRACKS.find((t) => counts[t] > 0) ?? "manage";
-
 /** withArchived: '보관한 학생도 보기'를 켰으면 보관 학생도 센다(명단과 같게, 검수 L-4) */
 export function countPicks(rows: TrackRow[], withArchived = false): Record<Pick, number> {
   const c: Record<Pick, number> = { manage: 0, record: 0, special: 0, naesin: 0, none: 0, all: 0 };
@@ -80,11 +79,9 @@ export const pickLabel = (p: Pick): string => (p === "all" ? "전체" : p === "n
 
 export function pickSelect(p: Pick, counts: Record<Pick, number>, onPick: (p: Pick) => void): TemplateResult {
   return html`<select class="sel" aria-label="구분" title="구분" .value=${p} @change=${(e: Event) => onPick((e.target as HTMLSelectElement).value as Pick)}>
+      <option value="all" ?selected=${p === "all"}>전체 ${counts.all}</option>
       ${TRACKS_SHOWN.map((t) => html`<option value=${t} ?selected=${p === t}>${TRACK_KO[t]} ${counts[t]}</option>`)}
-      <optgroup label="찾을 때만">
-        <option value="none" ?selected=${p === "none"}>구분 없음 ${counts.none}</option>
-        <option value="all" ?selected=${p === "all"}>전체 ${counts.all}</option>
-      </optgroup>
+      <option value="none" ?selected=${p === "none"}>구분 없음 ${counts.none}</option>
     </select>`;
 }
 

@@ -8,6 +8,7 @@ import { naesinReady } from "../../lib/naesin_rows.ts";
 import { email as cleanEmail, fail, sha256, str, strIn } from "../../lib/util.ts";
 import { boolOpt, centerStamp, escLike, optPosInt, posInt, schoolStamp, sortInt, staffStamp, stampOpt, strOpt, termsOpt, uuidIn, ymdOpt } from "../../lib/admin_check.ts";
 import { phoneIn } from "../../lib/contact.ts";
+import adminAreas from "./areas.ts"; // 영역 열기·닫기(handler.ts 는 이 묶음 하나로 받는다)
 
 type B = Record<string, unknown>;
 const STATUS = ["approved", "pending", "blocked"] as const;
@@ -40,6 +41,7 @@ const dup = (e: unknown, msg: string) => {
 };
 
 export default [
+  ...adminAreas,
   defineAction({
     name: "userList", who: "owner",
     run: async ({ tx }) => {

@@ -1,0 +1,40 @@
+// 권한을 바꾼 직후 그 선생님 화면이 따라오게(총괄 결정 12-23 — 관리 걷기 2: 서버는 요청마다 권한을 읽어 바로 따르는데 화면은 새로 고칠 때까지 예전 메뉴·목록).
+//   창으로 돌아올 때(focus · visibilitychange) · 서버가 403 을 줄 때 내 권한(me)을 다시 읽고, 바뀌었으면 main.ts 가 메뉴·화면을 맞춘다.
+//   새 서버 동작 없음(me 그대로). 자주 부르지 않게: 창 돌아오기는 15초에 한 번, 403 은 3초에 한 번. 실패해도 알리지 않는다(다음 차례에 다시).
+import { api, ApiError, setForbiddenHandler } from "../shared/core/api";
+import { quietly } from "../shared/ui/net";
+import type { MeResp } from "../shared/core/types";
+
+const FOCUS_GAP = 15_000, FORBID_GAP = 3_000;
+
+/** 화면이 따라야 할 권한의 지문: 원장 여부 · 작업공간 · 영역 권한(단계·센터) · 열린 영역 */
+export const accessSig = (me: MeResp): string => JSON.stringify([
+  me.user.is_owner, me.workspaces.map((w) => w.id).sort(),
+  Object.keys(me.access).sort().map((ws) => [ws, Object.keys(me.access[ws]).sort().map((a) => [a, me.access[ws][a].role, me.access[ws][a].center_ids ?? null])]),
+  me.areas.filter((a) => a.ready).map((a) => a.workspace_id + "/" + a.area).sort(),
+]);
+
+/** 권한이 바뀌면 부를 곳(영역 화면이 받아 둔 목록을 버리게 — 고치는 중인 글은 그 화면이 지킨다) */
+const listeners = new Set<(old: MeResp, now: MeResp) => void>();
+export const onAccessChange = (f: (old: MeResp, now: MeResp) => void): void => { listeners.add(f); };
+export const tellAccessChange = (old: MeResp, now: MeResp): void => { for (const f of listeners) f(old, now); };
+
+/** get = 지금 화면의 me(로그인 전·로그인 화면이면 null) · changed = 지문이 달라진 새 me · gone = 계정을 더 쓸 수 없음(401: 차단·승인 취소·만료) */
+export function watchAccess(get: () => MeResp | null, changed: (me: MeResp) => void, gone: () => void): void {
+  let busy = false, last = Date.now(); // 막 시작한 화면은 방금 me 를 받았다(처음 창 focus 에 또 부르지 않게)
+  const check = async (gap: number): Promise<void> => {
+    const cur = get();
+    if (!cur || busy || Date.now() - last < gap) return;
+    busy = true; last = Date.now();
+    try {
+      const me = await quietly(() => api<MeResp>("me"));
+      const now = get();
+      if (now && accessSig(me) !== accessSig(now)) changed(me);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401 && get()) gone();
+    } finally { busy = false; }
+  };
+  addEventListener("focus", () => void check(FOCUS_GAP));
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) void check(FOCUS_GAP); });
+  setForbiddenHandler(() => void check(FORBID_GAP));
+}
