@@ -470,3 +470,13 @@ Deno.test("③ 분석 → 표 칸: note 는 비고에 · category 는 유형 목
   const en = analyzeOf({ subject_check: "match", questions: [{ ...qs[0], qtype: "가상 빈칸" }] }, "english", { ids: ["a#1"], lists: { qtype: ["융합"] } });
   eq([en.questions[0].qtype, en.questions[0].note], ["가상 빈칸", "가상 그림 확인 필요"]);
 });
+
+// 12-22: 기본 형태(객관식 · 주관식 · 서술형)와 선택 목록이 겹치면 점검 글의 고를 수 있는 값에 한 번만
+Deno.test("③ 분석 점검 글: 고를 수 있는 값 목록에 겹친 값 없음(기본 형태 + 선택 목록)", async () => {
+  const { analyzeOf } = await import("../../supabase/functions/api/lib/exam_ai.ts");
+  const r = analyzeOf({ subject_check: "match", questions: [{ id: "a#1", number: "1", content: "가상", question_format: "서답형", difficulty: "최상" }] }, "basic",
+    { ids: ["a#1"], lists: { form: ["객관식", "서술형", "가상 단답"], difficulty: ["상", "중", "하"] } });
+  const list = (k: string) => r.checks.find((c) => c.reason.startsWith(`${k} 값`))!.reason.match(/\((.*)\)$/)![1].split("·");
+  eq(list("question_format"), ["객관식", "주관식", "서술형", "가상 단답"]);
+  eq(list("difficulty"), ["하", "중", "상", "특상"]);
+});

@@ -176,7 +176,7 @@ export function analyzeOf(d: unknown, layout: string, inp: AnInput = { ids: [] }
   if (!SUBJECT_CHECKS.includes(sc)) checks.push({ id: "", number: "", reason: `subject_check 값 '${sc || "없음"}' 은 match·mismatch·unknown 이 아님` });
   if (o.scope_units !== undefined && !(Array.isArray(o.scope_units) && o.scope_units.every((x) => typeof x === "string"))) checks.push({ id: "", number: "", reason: "scope_units 가 글자 목록이 아님" });
   const scopeUnits = arr(o.scope_units).filter((x) => typeof x === "string").map((x) => s(x, 100)).filter(Boolean).slice(0, 50);
-  const ids = new Set(inp.ids), forms = [...AN_FORMS, ...(inp.lists?.form ?? [])], diffs = [...AN_DIFFS, ...(inp.lists?.difficulty ?? [])];
+  const ids = new Set(inp.ids), forms = [...new Set([...AN_FORMS, ...(inp.lists?.form ?? [])])], diffs = [...new Set([...AN_DIFFS, ...(inp.lists?.difficulty ?? [])])]; // 기본 값과 선택 목록이 겹치면 한 번만(점검 글의 고를 수 있는 값에 두 번 나오지 않게)
   for (const [i, raw] of (list as unknown[]).entries()) {
     const x = obj(raw), no = cleanNo(s(x.number ?? x.no, 20)), id = s(x.id, 40) || `q${i + 1}`;
     const bad = (reason: string) => checks.push({ id, number: no || `${i + 1}번째 결과`, reason });

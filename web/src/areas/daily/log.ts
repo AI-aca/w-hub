@@ -18,7 +18,9 @@ export function openLog(scope: { day: string } | { month: string } | { setup: tr
       if (!more) before = null;
       const r = await api<{ rows: LogRow[]; next: number | null }>("dailyLog", { ...scope, ...(before ? { before } : {}), limit: 50 });
       before = r.next;
-      const show = (v: unknown, ko: string | null) => ko ?? (v == null || v === "" ? "빈칸" : Array.isArray(v) ? v.join(" · ") : typeof v === "object" ? "" : typeof v === "boolean" ? (v ? "예" : "아니오") : String(v));
+      // 금액처럼 큰 수는 화면 다른 곳과 같이 세 자리마다 쉼표(300000 → 300,000 — 12-22 걷기). 학년 같은 작은 수는 그대로
+      const num = (v: unknown) => { const n = typeof v === "number" ? v : typeof v === "string" && /^-?\d+$/.test(v) ? Number(v) : NaN; return Number.isFinite(n) && Math.abs(n) >= 1000 ? n.toLocaleString() : null; };
+      const show = (v: unknown, ko: string | null) => ko ?? (v == null || v === "" ? "빈칸" : Array.isArray(v) ? v.join(" · ") : typeof v === "object" ? "" : typeof v === "boolean" ? (v ? "예" : "아니오") : num(v) ?? String(v));
       const rows: HistoryRow[] = r.rows.map((l) => ({
         id: l.id, at: l.at, who: l.by_name || "-", action: l.kind_ko, target: [l.target_ko, l.label].filter(Boolean).join(" · "), field: l.field_ko,
         diff: l.field_ko ? `${show(l.before, l.before_ko)} → ${show(l.after, l.after_ko)}` : "", undoable: false,

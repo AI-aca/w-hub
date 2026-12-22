@@ -69,7 +69,8 @@ const now = () => performance.now();
 const PRESS = "button, a[href], [role=tab], [role=button], summary, select, input[type=checkbox], input[type=radio]";
 function arm(target: EventTarget | null, kind?: Kind): void {
   const el = target instanceof Element ? target.closest(PRESS) : null;
-  if (!el && !kind) return;
+  // 누름 대상이 아닌 곳(글 칸 등)을 누르면 앞 누름은 끝난 것 — 그 뒤 1초 안에 나간 저장을 앞 단추의 것으로 묶지 않는다(아래 input 듣기와 같은 까닭)
+  if (!el && !kind) { armed = null; return; }
   const nav = kind ?? (el?.matches("a[href^='#'], [role=tab], select") || el?.closest(".cond, nav, .snav, .tabs") ? "nav" : "press");
   armed = { el, kind: nav, at: now() };
 }
@@ -307,6 +308,10 @@ export function initNet(): void {
     fieldChange = true; // 끝은 아래 window 듣기(그 칸의 change 처리가 모두 끝난 뒤). 전파를 멈춘 처리가 있으면 다음 누름·키에서 푼다
   }, true);
   window.addEventListener("change", () => { fieldChange = false; });
+  // 글 칸에 글을 쓰면 앞 누름은 끝난 것: [+ 1문항]을 누르고 1초 안에 새 줄에 써서 칸을 떠나면, 그 저장(과 이어 부른 읽기)이 [+ 1문항]에 묶여
+  //   단추가 바쁨(누름 막기)이 되고, 저장이 도는 동안 다시 누른 [+ 1문항]이 말없이 버려졌다(12-22 분석 화면 시험 '새 줄 연속 입력'이 번갈아 시간 초과한 까닭).
+  //   고르기 칸·체크 칸(누름 대상)은 그 자체가 누름이라 그대로 둔다(change 에서 무장)
+  document.addEventListener("input", (e) => { if (!(e.target instanceof Element && e.target.closest(PRESS))) armed = null; }, true);
   // 바쁜 단추를 또 누르면 막는다(같은 저장이 두 번 나가지 않게 — 같은 내용의 요청 합치기는 api.ts).
   //   이 누름(pointerdown) 앞에 바빠진 것만 막는다: 누르고 떼는 사이에 누름과 상관없는 읽기(느린 읽기가 끝나며 이어 부른 읽기 등)가 시작해
   //   그 단추가 바빠졌을 때 첫 click 이 버려지던 것(항목 117 찾기 시험 '첫 누름이 먹히지 않음', tests/e2e/net_press.spec.ts)
