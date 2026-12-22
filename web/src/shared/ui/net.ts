@@ -48,15 +48,15 @@ const BG_FAILS = 3;
 
 type Kind = "nav" | "press" | "quiet";
 /** read = 읽기 동작(READS) · long = 8초 안내가 떠 있는 동안 기다린 요청(저장이면 '저장됐는지 모름'으로 본다) · stopped = [그만두기]로 끊은 읽기(끊김이 돌아오기 전까지 8초 안내에서 셈하지 않음) */
-interface Req { el: Element | null; kind: Kind; read: boolean; abort: () => void; long?: boolean; at: number; stopped?: boolean }
+interface Req { el: Element | null; kind: Kind; read: boolean; abort: () => void; long?: boolean; at: number; stopped?: boolean; block?: boolean }
 /** 저장 — 읽기·저장 가름은 누른 것의 종류(링크·탭·고르기 칸·단추)가 아니라 동작 이름으로만 한다(#161 확인 검수 N1).
  *  저장이면 본문을 옅게 하지 않고, 8초에 그만두기를 주지 않고, 끝나면 알리고, 결과를 모르는 실패엔 [다시 불러오기] */
 const saving = (r: Req) => r.kind !== "quiet" && !r.read;
 let armed: { el: Element | null; kind: Kind; at: number } | null = null;
 const live = new Set<Req>();
-/** 바쁜 요소 → 기다리는 요청 수. stop = 다시 누름을 막는 요소(쓰기 단추 등, kind press). at = 그 요소가 바빠진(첫 요청이 시작한) 때.
+/** 바쁜 요소 → 기다리는 요청 수. stop = 그 가운데 다시 누름을 막는 요청 수(쓰기 단추 등, kind press — 이어받은 읽기는 빼고). at = 그 요소가 바빠진(첫 요청이 시작한) 때.
  *  길잡이(링크·탭·조건 칸·◀ ▶)는 바쁜 모양만 — 빨리 두 번 넘기기를 막지 않는다 */
-const busyEls = new Map<Element, { n: number; stop: boolean; at: number }>();
+const busyEls = new Map<Element, { n: number; stop: number; at: number }>();
 /** 마지막 누름(pointerdown · Enter/Space)을 시작한 때 — 이 누름 뒤에 바빠진 요소의 click 은 막지 않는다(아래 click 듣기) */
 let pressAt = -1;
 let lastKind: Kind = "press", lastEl: Element | null = null, lastEnd = -1, lastSave = false;
@@ -91,19 +91,22 @@ export function begin(abort: () => void, action = ""): Req | null {
   if (inLoop()) return null;
   const t = now(), read = READS.has(action);
   if (hush || fieldChange || QUIET.has(action)) return { el: null, kind: "quiet", read, abort, at: t };
-  let r: Req | null = null;
+  let r: Req | null = null, chained = false;
   if (armed && t - armed.at < ARM_MS) { r = { el: armed.el, kind: armed.kind, read, abort, at: t }; lastSave = false; }
   // 이어받기(누른 뒤 이어지는 요청): 읽기는 이어받는다. 저장은 앞 사슬에 저장이 있었을 때만 — 누름과 상관없는 칸 저장이 우연히 60ms 안에 시작했다고
   //   누름의 종류(띠·8초 안내·실패 띠)를 얻지 않게(#161 두 번째 확인 검수 그 밖 2)
-  else if ((live.size || t - lastEnd < CHAIN_MS) && (read || lastSave)) r = { el: lastEl, kind: lastKind, read, abort, at: t };
+  else if ((live.size || t - lastEnd < CHAIN_MS) && (read || lastSave)) { r = { el: lastEl, kind: lastKind, read, abort, at: t }; chained = true; }
   // 화면을 처음 그리는 요청(새로 고침·주소로 바로 들어옴): 주소를 바꾼 읽기와 같이 띠·8초 안내·실패 띠(#11)
   else if (booting) r = { el: null, kind: "nav", read, abort, at: t };
   if (!r) return { el: null, kind: "quiet", read, abort, at: t }; // 누름과 상관없는 요청(칸 저장 등): 띠·실패 띠를 켜지 않는다(그 부품이 스스로 알린다 — cell_queue 의 [다시 보내기])
   live.add(r);
   lastKind = r.kind; lastEl = r.el; if (saving(r)) lastSave = true;
   if (r.el) {
-    const b = busyEls.get(r.el) ?? { n: 0, stop: false, at: t };
-    b.n++; if (r.kind === "press" || saving(r)) b.stop = true;
+    const b = busyEls.get(r.el) ?? { n: 0, stop: 0, at: t };
+    // 다시 누름 막기는 그 누름의 요청(과 이어지는 저장)이 도는 동안만: 이어받은 읽기(저장 뒤 다시 읽기 등)는 바쁜 모양만 — 저장이 끝난 단추를 다시 눌렀는데
+    //   뒤따른 읽기가 아직 돌고 있어 click 이 말없이 버려지던 것(실전특강 설정 [학기에 잇기] 둘째 누름 — 모의고사 몫 걷기 12-22, tests/e2e/mock_share_walk.spec.ts)
+    r.block = (r.kind === "press" && !(chained && read)) || saving(r);
+    b.n++; if (r.block) b.stop++;
     busyEls.set(r.el, b); r.el.setAttribute("aria-busy", "true");
   }
   cancelIdle?.(); cancelIdle = null;
@@ -115,6 +118,7 @@ export function begin(abort: () => void, action = ""): Req | null {
 function release(r: Req | null): void {
   if (!r || !live.delete(r)) return;
   const b = r.el ? busyEls.get(r.el) : undefined;
+  if (b && r.block) b.stop--; // 막는 요청이 끝나면 이어받은 읽기가 남아 있어도 다시 누를 수 있다
   if (r.el && !(b && --b.n > 0)) { busyEls.delete(r.el); r.el.removeAttribute("aria-busy"); }
   if (live.size) return;
   lastEnd = now();
@@ -313,7 +317,7 @@ export function initNet(): void {
   document.addEventListener("click", (e) => {
     const t = e.target instanceof Element ? e.target.closest("[aria-busy=true]") : null;
     const b = t ? busyEls.get(t) : undefined;
-    if (b?.stop && b.at < pressAt) { e.preventDefault(); e.stopImmediatePropagation(); }
+    if (b && b.stop > 0 && b.at < pressAt) { e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
   window.addEventListener("hashchange", () => {
     if (!armed || now() - armed.at > ARM_MS) armed = { el: null, kind: "nav", at: now() };
