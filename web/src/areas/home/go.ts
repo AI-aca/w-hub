@@ -14,7 +14,7 @@
 //   admission list · student {student_id}              → #/ws/record?g=none · #/ws/record/:student_id (입시 › 생기부, shared/core/admroute.ts)
 //             list = 홈 '진단 전 입시 학생' 카드·할 일 → 생기부 목록을 '진단 전'으로 거른 채(두 작업공간 같은 주소 값, 뜻은 서버 카드와 같음 — A 파일만 있고 진단 없음 · B 진단 없음)
 //   admission list {page, f}                           → #/ws/<essay|interview|apply>?y=all&f=칩 (홈 입시 할 일 세 묶음 '모두 보기' — 그 목록을 같은 조건의 빠른 거름 칩이 켜진 채, 항목 117 뼈대 5)
-//             student {student_id, page, track_id}     → #/ws/essay/:학생/:등록 · #/ws/interview/:학생/:등록 · #/ws/apply/:학생 (그 묶음의 학생 한 명)
+//             student {student_id, page, track_id}     → #/ws/essay/:학생/:등록 · #/ws/interview/:학생/:등록 · #/ws/apply?y=all&s=학생 (그 묶음의 학생 한 명 — 지원·합격은 그 학생 줄만 보이는 목록)
 //   daily     day {d}                                  → #/ws/daily/day?d=날짜 (작업공간 B 일일보고 — 홈 '오늘 일일보고' 카드 · 이어서 하기의 그 날)
 import { admHref, href, withQ } from "../../shared/core/route";
 
@@ -51,7 +51,8 @@ export function goHref(ws: string, g: Go): string {
       const page = ADM_PAGES.has(s(p.page)) ? s(p.page) : "";
       if (g.screen === "student" && s(p.student_id)) {
         if ((page === "essay" || page === "interview") && s(p.track_id)) return href(ws, page, s(p.student_id), s(p.track_id));
-        return page === "apply" ? href(ws, "apply", s(p.student_id)) : admHref(ws, s(p.student_id));
+        // 지원·합격 할 일(최종 합불 미입력 등)은 넣는 곳 — 그 학생 줄만 보이는 합격·링크 목록(찾기 시험 A35)
+        return page === "apply" ? withQ(href(ws, "apply"), { y: "all", s: s(p.student_id) }) : admHref(ws, s(p.student_id));
       }
       if (g.screen === "list" && page) return withQ(href(ws, page), { y: "all", f: s(p.f) });
       return g.screen === "list" ? withQ(admHref(ws), { g: "none", y: "all" }) : admHref(ws);

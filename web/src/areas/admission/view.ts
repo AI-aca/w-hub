@@ -29,7 +29,7 @@ import { openCiqTab, settingsMain } from "./settings";
 import { guideMain } from "./guide";
 import { exCasesMain, exemplarsMain, recLogMain } from "./excases"; // 생기부 › 합격 사례 묶음 세 화면(excases.ts 가 함께 내보냄 — view.ts 400줄)
 import { materialsMain } from "./materials";
-import { passSave, schoolOf, sciCols } from "./scilist";
+import { kindForOne, kindSeg, passSave, schoolOf, sciCols } from "./scilist";
 import { infoBar, infoCols, infoMode } from "./infolist";
 import { giftedPassed, KIND_KO, kindKeys, passOpen } from "./sciwords";
 import { admNav, LIST_PAGES, listLabel, PAGES } from "./tabs";
@@ -89,7 +89,9 @@ export function admissionView(app: App): View {
     if (page0 !== sel) { mine[page0] = { gate: L.gate, stage: L.stage, work: L.work, school: L.school }; Object.assign(L, mine[sel] ?? { gate: "", stage: "", work: "", school: "" }); L.chip = ""; L.more = false; forgetQ("admission"); }
     page0 = sel;
     L.v = app.route.q.v ?? "";
-    if (L.data) { applyQ(app, app.route.q); markQ("admission", qOf(true)); }
+    // 면접 목록을 탭 없이 열었는데(주소 ?kind · 앞에 고른 탭 없음) [영재학교] 탭에 학생이 없고 [과학고] 탭에 있으면 [과학고]로 연다(찾기 시험 A32). 둘 다 있으면 영재학교 그대로.
+    //   주소에 kind 를 적기(markQ) 전에 정한다 — 적은 뒤에는 주소 값이 이긴다
+    if (L.data) { applyQ(app, app.route.q); if (SL.auto && L.view === "iq") { SL.auto = false; if (!base().length) { SL.kind = "sci"; if (!base().length) SL.kind = "gifted"; } } markQ("admission", qOf(true)); }
     offerList(app, filtered, (r) => ({ id: r.student_id, name: label(r), note: sch(r.school_name) || cn(app, r.center_id), archived: r.student_status === "archived", center: r.center_id }), () => ({ all: base(), chips: chipsOf(filtered()), on: L.chip, cond: L.sum }));
     return { side: admNav(app, sel), main: listMain(app, listLabel(app, sel)) };
   }
@@ -149,6 +151,7 @@ function filtered(): Row[] {
   return base().filter((r) => (!L.school || (L.school === "-" ? !schoolFor(r) : schoolFor(r) === L.school))
     && (!q || (r.name + r.school_name + sch(r.school_name)).includes(q))
     && (!L.cls || (L.cls === "-" ? !r.class_group : r.class_group === L.cls))
+    && (!L.sid || r.student_id === L.sid)
     && (L.view !== "diag" || !L.gate || (L.gate === "none" ? waiting(r) : L.gate === "nofile" ? noFile(r) : r.last?.gate === L.gate))
     && (L.view !== "diag" || !L.stage || (L.stage === "none" ? waiting(r) : L.stage === "nofile" ? noFile(r) : r.last?.stage === L.stage)));
 }
@@ -157,12 +160,13 @@ function filtered(): Row[] {
  *  학년도는 늘 적는다('' = all) — 같은 주소면 누구에게나 같은 목록(확인 검수 Cf162 N1). 주소에 y 가 없을 때만 그 사람의 첫 값(defaultYear) */
 const diagQ = (): Record<string, string> => (L.view === "diag" ? { g: L.gate, t: L.stage, w: L.work } : {});
 let yDef = "";
-const qOf = (withV = false): Record<string, string | number> => ({ y: L.year || "all", c: L.center, sc: L.school, q: L.q.trim(), ...diagQ(), k: L.cls, f: L.chip, done: L.withDone ? 1 : 0, ...(SL.iq ? { kind: SL.kind } : {}), ...(withV ? { v: L.v } : {}) });
+const qOf = (withV = false): Record<string, string | number> => ({ y: L.year || "all", c: L.center, sc: L.school, q: L.q.trim(), ...diagQ(), k: L.cls, f: L.chip, s: L.sid, done: L.withDone ? 1 : 0, ...(SL.iq ? { kind: SL.kind } : {}), ...(withV ? { v: L.v } : {}) });
 function applyQ(app: App, q: Record<string, string>): void {
   yDef = L.data ? defaultYear(app, L.data.rows) : "";
   if (!Object.keys(q).length || !qChanged("admission", q)) return;
-  Object.assign(L, { year: q.y === undefined ? yDef : q.y === "all" ? "" : q.y, center: q.c ?? "", school: q.sc ?? "", q: q.q ?? "", cls: q.k ?? "", chip: q.f ?? "",
+  Object.assign(L, { year: q.y === undefined ? yDef : q.y === "all" ? "" : q.y, center: q.c ?? "", school: q.sc ?? "", q: q.q ?? "", cls: q.k ?? "", chip: q.f ?? "", sid: q.s ?? "",
     ...(L.view === "diag" ? { gate: q.g ?? "", stage: q.t ?? "", work: q.w === "manage" || q.w === "record" ? q.w : "" } : {}) });
+  if (L.sid && L.view === "sci" && !isFo(app.ws)) kindForOne();
   if ((q.done === "1") !== L.withDone) { L.withDone = q.done === "1"; L.data = null; void loadList(app); }
 }
 /** [← 목록으로] = 지금 켜진 입시 메뉴의 목록(학생 한 명은 연 메뉴가 켜진 채 열린다) */
@@ -197,7 +201,7 @@ function cond(app: App, qc: TemplateResult | typeof nothing = nothing, chipLabel
   // 구분 거름(작업공간 A 생기부 목록만 — 다른 목록은 이미 입시 관리 학생만). 숫자 = 지금 학년도·센터 조건의 학생 수
   const wk = (L.data?.rows ?? []).filter((r) => (!L.year || String(r.school_year) === L.year) && (!L.center || String(r.center_id ?? "") === L.center));
   const wn = (m: boolean) => new Set(wk.filter((r) => isManage(r) === m).map((r) => r.student_id)).size;
-  const sum = L.sum = [L.chip ? chipLabel : "", cens.find((c) => String(c.id) === L.center)?.name ?? "", L.school === "-" ? "지원학교 미정" : L.school,
+  const sum = L.sum = [L.chip ? chipLabel : "", cens.find((c) => String(c.id) === L.center)?.name ?? "", L.school === "-" ? "지원학교 미정" : L.school, L.sid ? `학생: ${(() => { const r = L.data?.rows.find((x) => x.student_id === L.sid); return r ? label(r) : "한 명"; })()}` : "",
     L.q.trim() ? `검색: ${L.q.trim()}` : "", !diag ? "" : L.gate === "none" ? "진단 전" : L.gate === "nofile" ? "생기부 없음" : L.gate ? "내신 관문 거름" : "", diag && L.stage ? "반영 학기 거름" : "", L.cls ? (L.cls === "-" ? "학급 미정" : L.cls) : "",
     !fo && diag && L.work ? WORK_KO[L.work] : "", L.withDone ? "끝낸 학생 포함" : ""].filter(Boolean).join(" · ") || "전체 학생"; // 접은 요약(좁은 화면)은 늘 고른 값(총괄 판정 msg_61bd3f17c784 3 — 내신 목록과 같은 모양)
   const search = cf(html`<input class="sel adm-q" type="search" placeholder="학생 이름·학교 검색" aria-label="학생 검색" .value=${L.q} @input=${(e: Event) => { L.q = (e.target as HTMLInputElement).value; markQ("admission", qOf(true)); app.redraw(); }}>`);
@@ -229,7 +233,7 @@ function cond(app: App, qc: TemplateResult | typeof nothing = nothing, chipLabel
   const foWait = fo && diag ? cf(html`<select class="sel" aria-label="진단 상태" .value=${L.gate} @change=${set("gate")}>
       <option value="">전체</option><option value="none">진단 전</option></select>`, "진단 상태") : nothing;
   // 거르기가 하나라도 걸리면 [거르기 풀기](두 작업공간 같은 부품). 학년도·끝낸 학생(왼쪽 위 칸)은 그대로
-  const clear = narrowed() ? html`<button class="lnk" @click=${() => { Object.assign(L, { gate: "", stage: "", school: "", q: "", cls: "", work: "", center: "", chip: "" }); markQ("admission", qOf(true)); app.redraw(); }}>거르기 풀기</button>` : nothing;
+  const clear = narrowed() ? html`<button class="lnk" @click=${() => { Object.assign(L, { gate: "", stage: "", school: "", q: "", cls: "", work: "", center: "", chip: "", sid: "" }); markQ("admission", qOf(true)); app.redraw(); }}>거르기 풀기</button>` : nothing;
   // 첫 학년도가 지난 해로 열렸을 때 까닭(확인 검수 Cf162 N2): 그 해에 결과를 적지 않은 입시 관리 학생 수
   const rows = L.data?.rows ?? [], latest = String(Math.max(0, ...rows.map((r) => r.school_year)));
   const why = L.year && L.year !== latest && L.year === autoYear(app, rows) ? `결과를 적지 않은 학생 ${openCount(app, rows, L.year)}명` : "";
@@ -241,14 +245,7 @@ function cond(app: App, qc: TemplateResult | typeof nothing = nothing, chipLabel
       ${L.more ? more.map(([, t]) => t) : nothing}` : nothing}${clear}` });
 }
 /** 학년도 밖의 거르기(검색·센터·지원학교·학급·구분·내신 관문·반영 학기·빠른 거름 칩)가 하나라도 걸렸나 */
-const narrowed = () => !!((L.view === "diag" && (L.gate || L.stage || L.work)) || L.school || L.q.trim() || L.cls || L.center || L.chip);
-
-/** 학교 구분 고르기(합격·링크). 영재학교가 먼저(시험이 먼저 — 떨어지면 과학고에 지원, 원장님 12-08). 지금 보는 구분 = 켜진 탭(따로 '지금 보는 것' 칩은 두지 않음 — 총괄 msg_4e09e65cf885 2) */
-function kindSeg(app: App): TemplateResult {
-  return html`<div class="kindbar"><span class="note">학교 구분</span><div class="seg" role="tablist" aria-label="학교 구분">${(["gifted", "sci"] as const).map((k) =>
-    html`<button role="tab" aria-selected=${L.kind === k ? "true" : "false"} class=${L.kind === k ? "on" : ""}
-      @click=${() => { L.kind = k; L.school = ""; L.chip = ""; L.tbl.sort = ""; app.redraw(); }}>${KIND_KO[k]}</button>`)}</div></div>`;
-}
+const narrowed = () => !!((L.view === "diag" && (L.gate || L.stage || L.work)) || L.school || L.q.trim() || L.cls || L.center || L.chip || L.sid);
 
 /** 빠른 거름 칩(작업공간 A, 통계 상자 대신 — 같은 셈, 설계 2-2) */
 function chipsOf(rows: Row[]): QChip<Row>[] {

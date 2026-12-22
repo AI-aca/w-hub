@@ -35,6 +35,18 @@ const skipped = (r: Row, k: PassKey) => kindOf(k) === "sci" && giftedPassed(r);
 const other = (k: SciKind): SciKind => (k === "gifted" ? "sci" : "gifted");
 /** 지금 고른 구분의 지원학교 */
 export const schoolOf = (r: Row, k: SciKind = L.kind) => (k === "gifted" ? r.gifted_school : r.target_school);
+/** 학교 구분 고르기(합격·링크). 영재학교가 먼저(시험이 먼저 — 떨어지면 과학고에 지원, 원장님 12-08). 지금 보는 구분 = 켜진 탭(따로 '지금 보는 것' 칩은 두지 않음 — 총괄 msg_4e09e65cf885 2) */
+export function kindSeg(app: App): TemplateResult {
+  return html`<div class="kindbar"><span class="note">학교 구분</span><div class="seg" role="tablist" aria-label="학교 구분">${(["gifted", "sci"] as const).map((k) =>
+    html`<button role="tab" aria-selected=${L.kind === k ? "true" : "false"} class=${L.kind === k ? "on" : ""}
+      @click=${() => { L.kind = k; L.school = ""; L.chip = ""; L.tbl.sort = ""; app.redraw(); }}>${KIND_KO[k]}</button>`)}</div></div>`;
+}
+/** 학생 한 명으로 연 합격·링크(주소 ?s=, 작업공간 A — 찾기 시험 A35): 그 학생이 아직 넣을 것이 있는 학교 구분 탭으로.
+ *  영재학교 지원학교가 있고 영재학교 최종이 비었거나 합격이면 영재학교(합격이면 과학고는 지원 안 함), 아니면 과학고 */
+export function kindForOne(): void {
+  const r = L.data?.rows.find((x) => x.student_id === L.sid && (!L.year || String(x.school_year) === L.year));
+  if (r) L.kind = r.gifted_school && (!r.gifted_final || r.gifted_final === "합") ? "gifted" : "sci";
+}
 /** 링크·문자가 없는 학생(원본 '-') */
 export const noLink = (r: Row) => r.is_reference || r.track_status !== "active" || r.student_status !== "active";
 

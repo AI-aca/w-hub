@@ -67,7 +67,7 @@ export function iqMain(app: App, sid: string, tid: number): TemplateResult {
         ${sel ? notesCard(app, k, sel.title, answerOf(k, sel.title)?.answer ?? "") : nothing}
       </div>
       <div class="noprint iq-made"><span class="note" data-testid="iq-made">${dt(ymdhm(s.created_at))} · ${s.by_name || "관리자"} 만듦</span>${resetBtn(app, k)}</div>`
-      : html`<div class="card"><div class="empty">아직 만든 ${setKo(k)} 기반 예상질문이 없습니다(미생성).</div></div>`}
+      : html`<div class="card"><div class="empty">아직 만든 ${setKo(k)} 기반 예상질문이 없습니다(미생성).${hereMake(app, k)}</div></div>`}
   </div>`;
 }
 
@@ -109,6 +109,16 @@ function makeBtn(app: App, k: IqKind): TemplateResult | undefined {
   // 학생 답이 있는 묶음은 원장만 다시 만든다 — 다른 계정은 단추 대신 까닭 한 줄(서버 startIq 도 막음, 총괄 msg_fea2cdb2e323)
   if (s && !run && answered(k) && accessOf(app, "admission")?.role !== "owner") return html`<span class="note" data-act="iq-redo-blocked">답변이 있어 다시 만들 수 없음</span>`;
   return html`<button class="btn pri" ?disabled=${off} @click=${() => start(app, k)}>${run ? "만드는 중…" : s ? "다시 만들기" : "만들기"}</button>`;
+}
+/** 빈 묶음 칸 안의 [질문 만들기](관리 — 머리의 [만들기]와 같은 일). 못 만들면 단추는 꺼지고 그 옆에 까닭 한 줄(찾기 시험 A33 — 흐린 머리 단추를 못 찾음) */
+function hereMake(app: App, k: IqKind): TemplateResult | typeof nothing {
+  if (!can(app, "admission", "admin")) return nothing;
+  const d = Q.data!, run = !!Q.jobs[jobKey(k, bOf(k))], b = iqBlock(k);
+  const why = !open() ? "입시 관리를 끝냈거나 보관한 학생이라 만들 수 없습니다." : k === "ps" && d.target === UNASSIGNED ? "지원학교가 미정이라 만들 수 없습니다."
+    : readyWhy(k) || (b ? (b.msg || "AI 키가 아직 없어 만들 수 없습니다.") : "");
+  return html`<div style="margin-top:12px;display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap">
+    <button class="btn pri" data-act="iq-make-here" ?disabled=${!!Q.busy || run || !!why} @click=${() => start(app, k)}>${run ? "만드는 중…" : "질문 만들기"}</button>
+    ${why && !run ? html`<span class="note" data-act="iq-make-why">${why}</span>` : nothing}</div>`;
 }
 function resetBtn(app: App, k: IqKind): TemplateResult | typeof nothing {
   if (!can(app, "admission", "admin") || !setOf(k)) return nothing;

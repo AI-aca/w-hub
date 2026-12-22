@@ -118,7 +118,7 @@ test("6 면접·지원·합격 탭의 빈 칸: 입력 권한이면 그 일을 �
   await calm(page);
   const card = page.getByTestId("stu-adm-track");
   await expect(card.getByRole("link", { name: "지원·합격에서 넣기" })).toHaveCount(2);
-  await expect(card.getByRole("link", { name: "지원·합격에서 넣기" }).first()).toHaveAttribute("href", new RegExp(`#/${WS}/apply/${I.가}$`));
+  await expect(card.getByRole("link", { name: "지원·합격에서 넣기" }).first()).toHaveAttribute("href", new RegExp(`#/${WS}/apply\?y=\d+&s=${I.가}$`));
   await shot(page, "06_지원합격_빈칸");
   await stuTab(page, "면접").click();
   await expect(card.getByRole("link", { name: "면접 화면에서 만들기" })).toBeVisible();
