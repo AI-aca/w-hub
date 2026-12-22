@@ -24,7 +24,11 @@ interface Row {
 }
 const ST_KO: Record<string, string> = { open: "발급함", active: "응시 중", locked: "제출함", revoked: "폐기" };
 /** 상태 칸 글: 폐기는 까닭까지, 선생님이 마감한 제출은 그 표시까지 */
+/** 학생이 [그만두기]로 닫은 응시: 서버가 open 으로 돌리고 코드 기한을 시작 때로 당겨 둔다(이어하기 코드는 시작 뒤가 기한) */
+const quitted = (r: Row) => r.status === "open" && !!r.attempt_id && !!r.started_at && Date.parse(r.code_expires_at) <= Date.parse(r.started_at);
 function stText(r: Row): string {
+  if (quitted(r)) return "그만둠(이어하기 가능)";
+  if (r.status === "open" && r.attempt_id) return "이어하기 코드 발급함";
   const st = ST_KO[r.status] ?? r.status;
   if (r.status === "revoked") return r.revoke_why === "fails" ? `${st}(이름 5번 틀림)` : `${st}(선생님)`;
   return r.status === "locked" && r.revoke_why ? `${st}(선생님 마감)` : st;
@@ -60,15 +64,15 @@ export function sessionsMain(app: App): TemplateResult {
     { key: "name", label: "응시자", value: (r) => r.taker_name, left: true, cell: (r) => html`<b>${r.taker_name}</b>` },
     { key: "grade", label: "학년", value: (r) => r.grade || "-" },
     { key: "cls", label: "학급", value: (r) => r.class_name || "-" },
-    { key: "st", label: "상태", value: (r) => r.status, cell: (r) => html`<span class=${r.status === "locked" ? "chip ok" : r.status === "revoked" ? "chip bad" : r.status === "active" ? "chip warn" : "chip"}>${stText(r)}</span>` },
+    { key: "st", label: "상태", value: (r) => r.status, cell: (r) => html`<span class=${r.status === "locked" ? "chip ok" : r.status === "revoked" ? "chip bad" : r.status === "active" || quitted(r) ? "chip warn" : "chip"}>${stText(r)}</span>` },
     { key: "fails", label: "틀린 입장", value: (r) => r.fails, num: true },
     // 날짜 칸은 dtcell(날짜·시각 사이에서만 줄바꿈) — 칸이 12개라 1440 에서 표가 넘쳐 낱말 단위로 꺾일 때 날짜 가운데서 꺾이지 않게
-    { key: "exp", label: "코드 기한", value: (r) => r.code_expires_at, cell: (r) => (r.status === "open" ? dtcell(r.code_expires_at) : "-") },
+    { key: "exp", label: "코드 기한", value: (r) => r.code_expires_at, cell: (r) => (r.status === "open" && !quitted(r) ? dtcell(r.code_expires_at) : "-") },
     { key: "start", label: "시작", value: (r) => r.started_at, cell: (r) => dtcell(r.started_at) || "-" },
     { key: "sub", label: "제출", value: (r) => r.submitted_at, cell: (r) => dtcell(r.submitted_at) || "-" },
     { key: "by", label: "발급한 분", value: (r) => r.created_by_name },
     // 줄의 일은 칸마다 한 가지(항목 117 짜임 글 13 — "할 일" 칸 이름 금지 · 한 칸 세 단추). 할 수 없는 줄은 "-"
-    { key: "resume", label: "이어하기 코드", act: true, value: () => null, cell: (r) => (r.status === "active" && r.attempt_id ? html`<button class="btn sm" aria-label=${`${r.taker_name} 이어하기 코드`} ?disabled=${b.busy} @click=${() => void resume(app, r)}>이어하기 코드</button>` : "-") },
+    { key: "resume", label: "이어하기 코드", act: true, value: () => null, cell: (r) => ((r.status === "active" || quitted(r)) && r.attempt_id ? html`<button class="btn sm" aria-label=${`${r.taker_name} 이어하기 코드`} ?disabled=${b.busy} @click=${() => void resume(app, r)}>이어하기 코드</button>` : "-") },
     { key: "close", label: "제출로 마감", act: true, value: () => null, cell: (r) => (closable(r) ? html`<button class="btn sm" data-testid="diag-close" aria-label=${`${r.taker_name} 제출로 마감`} ?disabled=${b.busy} @click=${() => void closeAttempt(app, r)}>제출로 마감</button>` : "-") },
     { key: "revoke", label: "폐기", act: true, value: () => null, cell: (r) => (r.status === "open" || r.status === "active" ? html`<button class="btn sm bad" aria-label=${`${r.taker_name} 폐기`} ?disabled=${b.busy} @click=${() => void revoke(app, r)}>폐기</button>` : "-") },
   ];

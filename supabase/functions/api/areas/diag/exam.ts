@@ -68,7 +68,8 @@ async function entry(tx: Tx, body: Record<string, unknown>, place: string, now: 
   return { row: r };
 }
 
-const examinee = (r: Record<string, unknown>) => ({ name: r.taker_name, grade: r.grade, paper_title: r.paper_title, time_limit_min: r.time_limit_min ?? 0, has_audio: r.has_audio === true });
+const examinee = (r: Record<string, unknown>) => ({ name: r.taker_name, grade: r.grade, paper_title: r.paper_title, time_limit_min: r.time_limit_min ?? 0, has_audio: r.has_audio === true,
+  /** 이어하기 코드로 들어옴(응시 줄이 이미 있음) — 본인 확인 글이 달라진다 */ resumed: !!r.attempt_id });
 
 /** 학생 답 묶음 { 문항 번호: 글자 } 검사 */
 function answersIn(v: unknown): Map<number, string> {
@@ -171,13 +172,21 @@ export default [
     },
   }),
 
-  /** 답 저장(바꿀 때마다): { session, answers: { 문항 번호: 답 } } → { saved, remaining_sec }. 시간이 끝나면 받지 않음 */
+  /** 답 저장(바꿀 때마다): { session, answers: { 문항 번호: 답 }, quit? } → { saved, remaining_sec }. 시간이 끝나면 받지 않음.
+   *  quit: true = 응시 PC 의 [그만두기](12-22 총괄 결정): 답을 저장한 뒤 세션을 닫는다(이 세션 토큰은 더 못 씀). 응시 줄은 그대로(이어하기).
+   *    표시: 상태 'open' + 코드 기한 = 시작 시각(이미 지난 값 — 쓴 코드는 다시 못 들어옴). 응시 관리 목록은 '그만둠(이어하기 가능)'으로 보인다
+   *    (이어하기 코드를 받은 줄은 기한이 시작 뒤라 따로 보임). 새 칸을 더하지 않으려고 있는 칸으로 나타냄 */
   defineDiagExamAction({
     name: "diagSave",
     run: async ({ tx, body, now }) => {
       const s = await sessionOf(tx, body);
       if (overGrace(s, now)) fail("시험 시간이 끝나 답을 더 저장할 수 없습니다. [제출]을 눌러 주세요.", 409, "time_over");
       const saved = await writeAnswers(tx, s.attempt_id, answersIn(body.answers));
+      if (body.quit === true) {
+        await tx`update assess.diag_sessions set status = 'open', session_hash = null, code_expires_at = coalesce(started_at, now()), fails = 0,
+                 ver = ver + 1, updated_at = now() where id = ${s.id}`;
+        return { saved, quit: true };
+      }
       return { saved, remaining_sec: timeLeft(s, now).remaining_sec };
     },
   }),

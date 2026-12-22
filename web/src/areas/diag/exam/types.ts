@@ -28,7 +28,8 @@ export interface ExamPaper {
 }
 /** 입장 코드가 맞을 때 보여 주는 응시자 확인 정보 */
 /** has_audio = 이 시험지에 듣기 소리가 있음(있으면 시작 전에 소리 확인) */
-export interface Examinee { name: string; grade: string; paper_title: string; time_limit_min: number; has_audio: boolean }
+/** resumed = 이어하기 코드로 들어옴(앞서 쓴 답이 있고 시간은 처음 시작한 때부터 흐름) */
+export interface Examinee { name: string; grade: string; paper_title: string; time_limit_min: number; has_audio: boolean; resumed?: boolean }
 /** 입장이 안 될 때: 틀림(wrong)은 남은 횟수(left), 막힘(locked)은 5번 틀려 막힘(코드 폐기 또는 이 자리 잠시 막힘), used 는 이미 시작·제출, expired 는 기한 지남 */
 export type EnterFail = { ok: false; reason: "wrong" | "locked" | "used" | "expired" };
 /** 입장 결과(코드 + 이름 확인) */
@@ -41,7 +42,7 @@ export interface DiagExamClient {
   enter(code: string, name: string): Promise<EnterResult>;
   start(code: string, name: string): Promise<StartResult>;
   load(session: string): Promise<ExamPaper>;
-  save(session: string, answers: Record<string, string>): Promise<void>;
+  save(session: string, answers: Record<string, string>, quit?: boolean): Promise<void>;
   playAudio(session: string, bundleId: string): Promise<{ url: string; left: number }>;
   submit(session: string, answers: Record<string, string>): Promise<void>;
 }

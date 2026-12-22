@@ -1,6 +1,7 @@
 // 입시 › 학생 한 명 — 고른 진단의 결과 요약(진단 결과표 1쪽의 값: 총점·남은 학기 최대·목표·구간·영역별·내신 관문). 6-3.
 // 문구는 원본 진단 결과표(52번 4-2) 1쪽과 같게. 진단 결과표 3종(학부모용·교사용·관리자용)·30항목·조언·실행 계획은 진단 결과표 화면(report.ts, 6-4)에서.
 import { html, nothing, type TemplateResult } from "lit-html";
+import { numText as nt } from "../../shared/core/numtext";
 import { ymdhm } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
@@ -16,8 +17,8 @@ function bar(name: string, cur: number, max: number, best: number | null): Templ
   const p = max ? Math.max(0, Math.min(100, (cur / max) * 100)) : 0, add = best != null ? Math.max(0, best - cur) : 0;
   const pa = max ? Math.max(0, Math.min(100 - p, (add / max) * 100)) : 0;
   return html`<div style="margin:8px 0" aria-label=${name}>
-    <div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><b style="min-width:150px">${name}</b><span>${cur} / ${max}점</span>
-      <span class="note">달성 ${Math.round(p)}%${add ? ` · 남은 학기에 최대 +${add}점` : ""} · 만점까지 ${Math.max(0, max - cur)}점</span></div>
+    <div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><b style="min-width:150px">${name}</b><span>${nt(cur)} / ${nt(max)}점</span>
+      <span class="note">달성 ${Math.round(p)}%${add ? ` · 남은 학기에 최대 +${nt(add)}점` : ""} · 만점까지 ${nt(Math.max(0, max - cur))}점</span></div>
     <div style="display:flex;height:10px;border-radius:6px;overflow:hidden;background:var(--neutral-soft);margin-top:4px">
       <i style="width:${p}%;background:var(--brand)"></i><i style="width:${pa}%;background:var(--info-soft)"></i></div></div>`;
 }
@@ -40,9 +41,9 @@ export function summaryCard(app: App): TemplateResult {
           <div class="note" style="margin-top:4px">반영 과목 ${g.counted}개 · B 이하 과목: ${g.belowA?.length ? g.belowA.join(", ") : "없음 (전 과목 A)"}</div></div>` : nothing}
       <h4 style="margin:0 0 6px">② 생기부 총점 <span class="note">내신 관문 통과 후 평가</span></h4>
       <div class="kpis" style="margin:6px 0 14px">
-        ${box("현재 점수", `${cur} / 400점`)}
-        ${box(`목표 ${target == null ? "점수" : `${target}점`}까지 (3-1학기 생기부 기준)`, gap == null ? NONE : gap > 0 ? `${gap}점 부족` : "달성")}
-        ${box("남은 학기 최대 도달", best == null ? NONE : `${best}점`)}
+        ${box("현재 점수", `${nt(cur)} / 400점`)}
+        ${box(`목표 ${target == null ? "점수" : `${nt(target)}점`}까지 (3-1학기 생기부 기준)`, gap == null ? NONE : gap > 0 ? `${nt(gap)}점 부족` : "달성")}
+        ${box("남은 학기 최대 도달", best == null ? NONE : `${nt(best)}점`)}
         ${box("최대 도달 시 지원 구간", s.bestCaseBand ?? NONE)}
       </div>
       <h4 style="margin:0 0 6px">③ 영역별 현황</h4>

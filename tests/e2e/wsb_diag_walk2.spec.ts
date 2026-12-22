@@ -42,7 +42,7 @@ const side = (page: Page, name: string) => page.getByRole("navigation", { name: 
 const dlg = (page: Page, name: string) => page.getByRole("dialog", { name });
 const toast = (page: Page) => page.locator("#toasts .toast").last();
 const flat = async (l: Locator) => (await l.innerText()).replace(/\s+/g, " ").trim();
-const maskWs = (page: Page) => page.addStyleTag({ content: ".top .ws-switch [role=tab]{font-size:0}.top .ws-switch [role=tab]::after{font-size:13px}.top .ws-switch [role=tab]:nth-child(1)::after{content:'작업공간 A'}.top .ws-switch [role=tab]:nth-child(2)::after{content:'작업공간 B'}.top .chip.wsname{font-size:0}.top .chip.wsname::after{font-size:12px;content:'작업공간 B'}" }); // 화면의 기관 이름은 사진에서 가림
+const maskWs = (page: Page) => page.addStyleTag({ content: ".top .ws-switch [role=tab]{font-size:0}.top .ws-switch [role=tab]::after{font-size:13px}.top .ws-switch [role=tab]:nth-child(1)::after{content:'작업공간 A'}.top .ws-switch [role=tab]:nth-child(2)::after{content:'작업공간 B'}.top .chip.wsname{font-size:0}.top .chip.wsname::after{font-size:12px;content:'작업공간 B'}.paper-org:not(:empty),.paper-f span:last-child:not(:empty){font-size:0!important}.paper-org:not(:empty)::after,.paper-f span:last-child:not(:empty)::after{font-size:11px;content:'작업공간 B'}" }); // 화면의 기관 이름은 사진에서 가림
 async function shot(page: Page, name: string, full = false) { mkdirSync(OUT, { recursive: true }); await maskWs(page); await page.mouse.move(1, 1); await page.waitForTimeout(250); await page.screenshot({ path: `${OUT}/${name}.png`, fullPage: full }); }
 async function teacher(page: Page, email: string, name: string) {
   await prepare(page);
@@ -140,6 +140,7 @@ test("(가-2) 그만두기 → 이어하기 코드 → 이어 풀고 제출 · �
   await idle(page);
   const row = page.getByTestId("diag-sessions").locator("tr", { hasText: STU.gap });
   await expect(row.getByRole("button", { name: `${STU.gap} 이어하기 코드` })).toBeVisible();
+  await expect(row, "그만둔 응시는 응시 중이 아니라 그만둠").toContainText("그만둠(이어하기 가능)");
   S.rowBefore = await flat(row);
   await shot(page, "03_응시관리_그만둔갑");
   await press(row.getByRole("button", { name: `${STU.gap} 이어하기 코드` }));
@@ -158,7 +159,8 @@ test("(가-2) 그만두기 → 이어하기 코드 → 이어 풀고 제출 · �
   await expect(who).toBeVisible();
   S.resumeWho = await flat(who);
   await shot(ex, "05_이어하기_본인확인");
-  await press(who.getByRole("button", { name: "시험 시작" }));
+  await expect(who, "이어하기 본인 확인 글: 무엇을 누르는지 한 줄").toContainText("이어 보는 시험입니다. 이름이 맞으면 [시험 이어 하기]를 누르세요");
+  await press(who.getByRole("button", { name: "시험 이어 하기" }));
   await expect(ex.getByRole("timer", { name: "남은 시간" })).toBeVisible();
   await expect(ex.getByRole("radio", { name: /가상 둘/ })).toBeChecked();
   S.resumeTimer = await flat(ex.getByRole("timer", { name: "남은 시간" }));
@@ -265,6 +267,31 @@ test("(가-2) 그만두기 → 이어하기 코드 → 이어 풀고 제출 · �
   await page.reload(); await idle(page);
   await expect(page.getByTestId("diag-student-stats")).toBeVisible();
   done("7. 통계 › 학생 통계(전체 · 학급별 · 학급별 평균 점수)", "탭 남음", "손 계산 같음");
+
+  // 8. 성적표 → 갑 [보기] → 미리보기 → [인쇄] → 인쇄 모양(종이만 찍힘) — 걷기 3
+  await press(side(page, "성적표"));
+  await idle(page);
+  await paperPick(page, "가상 이어하기 진단");
+  await press(page.getByTestId("diag-report-list").locator("tr", { hasText: STU.gap }).getByRole("button", { name: "보기" }));
+  const v = dlg(page, "진단 성적표");
+  await expect(v.locator(".pv-pages")).toContainText(STU.gap);
+  S.repText = await flat(v.locator(".pv-pages"));
+  expect(S.repText, "성적표 글에 소수 꼬리 없음").not.toMatch(/\d\.\d{4,}/);
+  await shot(page, "11b_성적표_미리보기");
+  await page.evaluate(() => { const w = window as unknown as { __pt: string[] }; w.__pt = []; window.print = () => { w.__pt.push(document.title); }; });
+  await press(v.getByRole("button", { name: "인쇄", exact: true }));
+  const pr = page.locator("#paper-print .paper"), askP = dlg(page, "인쇄");
+  await expect.poll(async () => (await pr.count()) + (await askP.count()), { timeout: 20_000 }).toBeGreaterThan(0);
+  if (await askP.count()) { S.printAsk = await flat(askP); await press(askP.getByRole("button", { name: "인쇄", exact: true })); }
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __pt: string[] }).__pt.length), { timeout: 20_000 }).toBe(1);
+  await expect(pr.first()).toContainText(STU.gap);
+  await page.emulateMedia({ media: "print" });
+  expect(await page.evaluate(() => [...document.body.children].filter((e) => e.id !== "paper-print" && e.getBoundingClientRect().height > 0).map((e) => e.tagName)), "인쇄 모양: 종이 밖은 안 찍힘").toEqual([]);
+  await shot(page, "11c_성적표_인쇄모양", true);
+  await page.emulateMedia({ media: null });
+  await page.evaluate(() => dispatchEvent(new Event("afterprint")));
+  await expect(page.locator("#paper-print")).toHaveCount(0);
+  done("8. 성적표 → 갑 보기 → 인쇄(코멘트 없으면 묻기)", "-", `묻는 글: ${S.printAsk ?? "없음"}`);
 });
 
 test("(가-2) 진단 열람 계정 — 응시 기록만 보이고 나머지는 막힘(설계 Q-14, 서버도 같음)(1707)", async ({ page, request }) => {
