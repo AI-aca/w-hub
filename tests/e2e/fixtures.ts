@@ -61,13 +61,23 @@ export async function loginAs(page: Page, email: string, name = ""): Promise<voi
   // 화면이 새로 불려 끊긴 요청(ERR_ABORTED)은 실패로 치지 않는다(그때는 다시 누름)
   const onFail = (rq: Rq) => { const why = rq.failure()?.errorText ?? ""; if (isLogin(rq) && !/ERR_ABORTED/.test(why)) bad ||= `로그인 요청이 실패함(${why})`; };
   const onLoad = () => { loads++; };
+  // 서버 요청(서명·로그인·내 정보·첫 화면 자료)이 도는 동안은 '멈춤'이 아니라 '느림'이다. 5초는 요청이 하나도 돌지 않는 시간으로 잰다.
+  //   예전에는 누른 뒤 5초(+1초)를 통째로 쟀다 — 여러 일꾼이 같이 도는 PC 에서 요청 하나가 1~4초 걸리면 서명→로그인→내 정보→첫 화면 사슬이
+  //   6초를 넘어, 로그인이 잘 되는 중인데 실패로 끝났다(12-22 분석 화면 시험 '로그인' 이 번갈아 시간 초과한 까닭). 요청이 끝났는데 5초 동안 안 끝나면 지금처럼 실패.
+  const live = new Set<Rq>();
+  const isApi = (rq: Rq) => rq.url() === API || rq.url().startsWith(SIGN);
+  const onReq = (rq: Rq) => { if (isApi(rq)) live.add(rq); };
+  const onEnd = (rq: Rq) => { live.delete(rq); };
   page.on("response", onRes); page.on("requestfailed", onFail); page.on("load", onLoad);
+  page.on("request", onReq); page.on("requestfinished", onEnd); page.on("requestfailed", onEnd);
   try {
     for (let tries = 1; ; tries++) {
       const seen = loads;
       await page.getByRole("button", { name: "Google 계정으로 로그인" }).click();
-      const until = Date.now() + 5_000;
-      while (Date.now() < until && loads === seen) {
+      let until = Date.now() + 5_000;
+      const cap = Date.now() + 60_000; // 요청이 끝없이 이어져도(되풀이 읽기 등) 1분이면 멈춘다
+      while (Date.now() < until && Date.now() < cap && loads === seen) {
+        if (live.size > 0) until = Date.now() + 5_000;
         if (bad) throw new Error(bad);
         if (await done()) return;
         await page.waitForTimeout(100);
@@ -80,6 +90,7 @@ export async function loginAs(page: Page, email: string, name = ""): Promise<voi
     await expect(heading).toHaveCount(0, { timeout: 1_000 });
   } finally {
     page.off("response", onRes); page.off("requestfailed", onFail); page.off("load", onLoad);
+    page.off("request", onReq); page.off("requestfinished", onEnd); page.off("requestfailed", onEnd);
   }
 }
 

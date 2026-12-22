@@ -237,6 +237,36 @@ test("새 줄 연속 입력: 넣는 사이 쓴 칸·응답을 못 받은 뒤 쓴
   for (const q of sh.questions.slice(1).reverse()) await call(request, tk, "anaRowDelete", { id: sh.paper.id, q_id: q.id });
 });
 
+// 12-22: 위 시험이 번갈아 시간 초과한 까닭 — [+ 1문항]을 누르고 1초 안에 새 줄에 써서 칸을 떠나면 그 저장(anaRowAdd)과 이어 부른 읽기가 [+ 1문항]에 묶여
+//   단추가 바쁨(누름 막기, net.ts)이 되고, 저장이 도는 동안 다시 누른 [+ 1문항]이 말없이 버려졌다. 저장을 붙잡아 두고 다시 눌러 늘 같은 결과로 본다
+test("[+ 1문항]을 누르고 바로 쓴 새 줄의 저장이 도는 동안에도 [+ 1문항]이 먹힘(글 칸에 쓴 저장을 단추에 묶지 않음)", async ({ page, request }) => {
+  await open(page, "an-ed@test.kr");
+  const main = page.locator(".main");
+  await expect(main.getByLabel("1번째 줄 문항 내용")).toHaveValue("기울기 구하기");
+  let release!: () => void;
+  const gate = new Promise<void>((ok) => { release = ok; });
+  let held = false;
+  await page.route("**/api", async (r) => {
+    if (r.request().postDataJSON()?.action === "anaRowAdd" && !held) { held = true; await gate; }
+    return r.fallback();
+  });
+  const add = main.getByRole("button", { name: "+ 1문항" });
+  await add.click();
+  await main.getByLabel("2번째 줄 문항 내용").fill("가상 빠른 새 줄");
+  await main.getByLabel("2번째 줄 문항 내용").blur();
+  await expect.poll(() => held).toBe(true); // 새 줄 저장이 서버로 가는 중(붙잡음)
+  await expect(add).not.toHaveAttribute("aria-busy", "true");
+  await add.click();
+  await expect(main.getByLabel("3번째 줄 문항 내용")).toBeVisible();
+  release();
+  await expect(page.locator(".hsave .savest")).toHaveText("저장됨");
+  await page.unroute("**/api");
+  const tk = await token(request, "an-ed@test.kr");
+  const sh = await call(request, tk, "anaSheet", key());
+  expect(sh.questions.map((q: J) => q.content)).toEqual(["기울기 구하기", "가상 빠른 새 줄"]);
+  for (const q of sh.questions.slice(1).reverse()) await call(request, tk, "anaRowDelete", { id: sh.paper.id, q_id: q.id });
+});
+
 // #168 확인 검수 N6: 새 줄에 글을 쓰는 중(아직 칸을 떠나지 않아 보내지 않음)에 다른 칸 저장이 끝나도 '저장 안 된 새 줄'·[저장 안 됨]이 뜨지 않음
 test("새 줄을 쓰는 중에 다른 칸 저장이 끝나도 '저장 안 됨'이 아님(보내려 한 적 없는 줄은 세지 않음)", async ({ page, request }) => {
   await open(page, "an-ed@test.kr");
