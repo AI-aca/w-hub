@@ -67,12 +67,14 @@ export function studentStats(app: App, tabs: Tab[]): TemplateResult {
     const g = r.grade ? (/^\d+$/.test(r.grade) ? `${r.grade}학년` : r.grade) : "기타", c = r.class_name || "(미입력)";
     const m = byGrade.get(g) ?? new Map<string, Row[]>(); m.set(c, [...(m.get(c) ?? []), r]); byGrade.set(g, m);
   }
+  // 응시가 없어도 칸 이름(전체 통계 · 학급별 통계 · 학급별 평균 점수)은 보인다 — 무엇이 보일 자리인지 알게(찾기 시험 B11: "반별 평균"을 찾다 빈 한 줄만 보고 지나감)
+  const emptyCards = (why: string) => html`${["전체 통계", "학급별 통계", "학급별 평균 점수"].map((t) => html`<div class="card"><div class="ch"><h3>${t}</h3></div><div class="cb"><div class="empty">${why}</div></div></div>`)}`;
   return withHead(hd, html`<div class="content diag" data-testid="diag-student-stats">
     <div class="diag-row"><label class="diag-inline"><span class="cf-l">응시 연도</span>
       <select class="sel" aria-label="응시 연도" data-testid="diag-sstats-year" .value=${live(C.year)} @change=${(e: Event) => { C.year = (e.target as HTMLSelectElement).value; app.redraw(); }}>
         <option value="">전체</option>${years.map((y) => html`<option value=${y} ?selected=${y === C.year}>${y}년</option>`)}</select></label>
       <span class="note">제출하고 채점이 끝난 응시 ${list.length}명</span></div>
-    ${!list.length ? html`<div class="card"><div class="empty">${all.length ? "고른 연도의 응시가 없습니다." : "아직 채점이 끝난 응시가 없습니다."}</div></div>` : html`
+    ${!list.length ? emptyCards(all.length ? "고른 연도의 응시가 없습니다." : "아직 채점 끝난 응시가 없습니다.") : html`
     <div class="card"><div class="ch"><h3>전체 통계</h3></div><div class="cb">
       ${statTable(list, [{ label: "전체 평균", list }], "구분", "diag-sstats-all")}
       ${groupBars(["점수(합산)", ...valid.map((k) => SECTION_KO[k])], [{ label: "평균 점수", i: 0 }, { label: "만점", i: 4 }], [[scoreOf(list), totalMax(list) || null], ...valid.map((k) => [avgOf(list, k), maxOf(list, k)])], { label: "영역별 평균 점수", h: 200 })}</div></div>
