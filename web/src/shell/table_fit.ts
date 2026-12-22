@@ -25,6 +25,9 @@ function textSpan(c: Element): [number, number] | null {
 export function fitTables(box: HTMLElement): void {
   // 이 상자를 마지막으로 맞춘 폭(화면 시험이 폭을 바꾼 뒤 맞춤이 끝났는지 기다리는 표 — uiux 453: 1440 → 1280 직후 다음 그림 차례의 맞춤 전에 재면 1440 여백이 남아 카드 밖으로 잡혔음)
   box.dataset.fitW = String(box.clientWidth);
+  // 종이(출력물 .paper — 보기 창 · 인쇄 자리) 안 표는 나누지 않는다(머리말의 '종이 표는 그대로'): 화면 기준 24px 여백 + 남는 폭을 칸에 붙여
+  //   진단 성적표 영역표(7칸)가 세로 A4 종이 폭보다 넓어지던 것. 칸 폭은 종이 규칙(paper.css · 화면별 css)대로
+  if (box.closest(".paper")) return;
   for (const t of box.querySelectorAll<HTMLTableElement>(":scope > table.t:not(.rp-t)")) {
     const head = t.tHead?.rows[t.tHead.rows.length - 1];
     if (!head || !head.cells.length) continue;

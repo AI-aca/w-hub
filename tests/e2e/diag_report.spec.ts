@@ -9,12 +9,14 @@ import { apiCall, type J, openAs, shooter, widthsCheck } from "./daily_kit";
 import { audit } from "./uiux_audit";
 import { diagAccounts, diagPaper, diagTake, WS } from "./diag_kit";
 import { prepare, resetDb } from "./fixtures";
+import { auditPrint } from "./print_audit";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
 const shot = shooter("diag_report");
 const SHOTS = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/diag_report`;
 const S: J = {};
+const PRINT_OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/print_all`;
 const url = (scr: string, p?: number, t?: string) => `/#/${WS}/diag/${scr}${p ? `?p=${p}${t ? `&t=${t}` : ""}` : ""}`;
 const dlg = (page: Page, name: string) => page.getByRole("dialog", { name });
 const thisYear = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date());
@@ -381,4 +383,24 @@ test("세 너비 사진: 성적표 보기 창(그래프·영역표·코멘트) �
   await page.goto(url("stats", S.p.pid));
   await expect(page.getByTestId("diag-stats-composition")).toBeVisible();
   await threeWidths(page, "w_qstats", ["svg[aria-label='배점별 문항 수']", "[data-testid='diag-stats'] .card:last-child"]);
+});
+
+// 인쇄물 점검(print_audit.ts): 세로 · 가로 성적표(영역표 7칸 = 영역 · 점수 · 정답률 · 백분위 · 단계 · 전체 평균 · 학급 평균 + 문항별 정답표)
+test("인쇄물 점검: 진단 성적표 세로 · 가로 — 잘림 · 넘침 · 빈 쪽 · 단추 · 표 쪽 나눔(A4 미리보기)", async ({ page }) => {
+  test.setTimeout(300_000);
+  await openAs(page, "dr-de@test.kr", url("report", S.p.pid));
+  for (const land of [false, true]) {
+    const v = await openReport(page, "가상학생일");
+    await v.getByRole("button", { name: land ? "가로" : "세로", exact: true }).click();
+    await v.getByTestId("diag-report-qtable").check();
+    await page.evaluate(() => { window.print = () => {}; });
+    await v.getByRole("button", { name: "인쇄", exact: true }).click();
+    const ask = dlg(page, "인쇄");
+    await expect.poll(async () => (await page.locator("#paper-print .paper").count()) + (await ask.count()), { timeout: 20_000 }).toBeGreaterThan(0);
+    if (await ask.count()) await ask.getByRole("button", { name: "인쇄", exact: true }).click();
+    await auditPrint(page, PRINT_OUT, land ? "B_진단성적표_가로" : "B_진단성적표_세로", { land, allowPages: 2 });
+    await page.evaluate(() => dispatchEvent(new Event("afterprint")));
+    await expect(page.locator("#paper-print")).toHaveCount(0);
+    await v.getByRole("button", { name: "닫기", exact: true }).click();
+  }
 });
