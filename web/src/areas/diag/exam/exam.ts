@@ -226,7 +226,8 @@ export function mountDiagExam(root: HTMLElement, client: DiagExamClient, opt: Di
       const s = paperS();
       if (!s || s.quitting) return;
       s.quitting = true; s.err = ""; draw();
-      try { await client.save(session, { ...s.answers }); } catch (e) {
+      // 서버가 답을 저장하고 세션을 닫는다(응시 관리에 '그만둠(이어하기 가능)') — 다시 보려면 이어하기 코드
+      try { await client.save(session, { ...s.answers }, true); } catch (e) {
         s.err = `답을 저장하지 못해 그만둘 수 없습니다: ${errMsg(e)}`; s.quitting = false; draw(); return;
       }
       toEntry();

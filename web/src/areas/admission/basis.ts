@@ -5,6 +5,7 @@
 //   진단 결과표 3종(학부모·교사·관리자용)은 [생기부 진단] 탭에 그대로 있다.
 //   역할별 거르기는 서버가 한다: 관리 = 점수/배점·설명·소계, 그 밖 = 제목과 근거 문장만(원본 '교사' 보기).
 //   주소: #/<작업공간>/admission/<학생 id>/basis[/<결과 번호>]
+import { numText as nt } from "../../shared/core/numtext";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { admGo } from "../../shared/core/route";
@@ -104,7 +105,7 @@ export function basisBody(app: App, sid: string, id: number, pick: (id: string) 
 function card(c: Card, admin: boolean): TemplateResult {
   const qs = Array.isArray(c.quote) ? c.quote.map((q) => String(q)) : [];
   const head = (q: string) => q.includes("학기]") || q.includes("학년]");
-  return html`<div class="bs-card"><h4>${c.title}<span class="sp"></span>${admin ? html`<span class="chip info">${c.score} / ${c.max} 점</span>` : nothing}</h4>
+  return html`<div class="bs-card"><h4>${c.title}<span class="sp"></span>${admin ? html`<span class="chip info">${nt(c.score)} / ${nt(c.max)} 점</span>` : nothing}</h4>
     ${admin && c.desc ? html`<div class="bs-desc">${c.desc}</div>` : nothing}
     ${qs.length ? html`<ul>${qs.map((q, i) => (head(q) ? html`<li style="list-style:none;margin:8px 0 0 -18px;font-weight:700">${q}</li>
         ${i + 1 >= qs.length || head(qs[i + 1]) ? html`<li class="note" style="list-style:none;margin-left:-4px">- 기재 내용 없음 -</li>` : nothing}` : html`<li>${q}</li>`))}</ul>`
