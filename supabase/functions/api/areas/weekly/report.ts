@@ -10,6 +10,7 @@ import { termPeriods } from "../../lib/report_periods.ts";
 import { novData } from "../class/report_more.ts";
 import { actionPlan, chartNote, fuSummary, hwLetter, mockTable, pctOf, strengths, summaryText, sumPct } from "../../lib/weekly_report.ts";
 import { mean } from "../../lib/weekly_eval.ts";
+import { skipNotes } from "../../lib/class_mock.ts";
 import { cutOf, evalData, examWorld, termPre } from "./dashboard.ts";
 import { followsOf } from "./focus.ts";
 import { EV } from "../../lib/class_words.ts";
@@ -70,10 +71,14 @@ export default [
       const tch = await tchOf(tx, t.id, classId);
       const dateOf = (m: number) => W.rounds.find((y) => y.round === m)?.label ?? "";
       const st = d.st;
+      // 빈 회(그래프 · 성적표 · 설명 글): 반이 본 회인데 이 학생 점수가 셈에 없는 회 = 결시, 그 회를 학생 상세에서 뺐으면 '뺌'(평가 화면 학생 상세 회차 표와 같은 뜻)
+      const roundOfMock = new Map(W.rounds.map((x) => [x.id, x.round]));
+      const skipped = new Set((await skipNotes(tx, ws, t.id, d.rows.map((r) => r.student_id))).map((x) => `${x.student_id}|${roundOfMock.get(x.mock_id)}`));
       const reports: Record<string, unknown>[] = [];
       for (const r of d.rows) {
-        if (!r.trend.some((x) => x.round === b)) continue;
         const rs = r.trend.filter((x) => R.includes(x.round));
+        // 기간 안에 본 회가 하나라도 있으면 리포트를 낸다(끝 회 결시도 — 총괄 결정 12-23 1). 숫자는 본 회만으로(평가 화면과 같은 셈)
+        if (!rs.length) continue;
         const part = rs.filter((x) => x.part).map((x) => x.round); // 이 기간의 '일부 과목' 회차(검수 M-2)
         const pm = (f: "comp" | "math" | "sci") => mean(rs.map((x) => x[f]).filter((v): v is number => v != null));
         const pc = (f: "comp" | "math" | "sci") => mean(rs.map((x) => st.round[x.round] && st.round[x.round][f]).filter((v): v is number => v != null));
@@ -82,6 +87,10 @@ export default [
         const auto = summaryText(r, st, r.adm, k, d.subjects, r.hope1, RR, pname);
         const rounds: number[] = [];
         for (let m = 1; m <= b; m++) if (st.round[m] || r.trend.some((x) => x.round === m)) rounds.push(m);
+        const gap = rounds.filter((m) => st.round[m] && !r.trend.some((x) => x.round === m))
+          .map((m) => ({ round: m, date: dateOf(m), t: skipped.has(`${r.student_id}|${m}`) ? "뺌" : "결시" }));
+        const gapR = gap.filter((g) => R.includes(g.round));
+        const gapNote = gapR.length ? ` ${gapR.map((g) => `${g.round}회는 ${g.t}`).join(", ")}(점수 없음)이라 기간 평균은 본 회만으로 냈습니다.` : "";
         reports.push({
           student_id: r.student_id, name: r.name, rank: r.rank, n: d.list.length, hope1: r.hope1, hope2: r.hope2,
           summary: { text: saved.get(r.student_id) ?? auto, auto, saved: saved.has(r.student_id) },
@@ -93,10 +102,12 @@ export default [
             rounds, from: a, to: b, me: r.trend.filter((x) => rounds.includes(x.round)).map((x) => ({ round: x.round, comp: x.comp })),
             avg: rounds.filter((m) => st.round[m]).map((m) => ({ round: m, comp: st.round[m].comp })),
             cut: g1 != null ? rounds.filter((m) => d.cut[m] && d.cut[m][g1] != null).map((m) => ({ round: m, value: d.cut[m][g1] as number })) : [],
+            // 빈 회가 있을 때만 싣는다(없는 학생의 응답은 고치기 전과 글자까지 같게 — class_golden)
+            ...(gap.length ? { gap: gap.map((g) => ({ round: g.round, t: g.t })) } : {}),
           },
-          chartNote: chartNote(r, st, k, h1, r.hope1, RR),
+          chartNote: chartNote(r, st, k, h1, r.hope1, RR) + gapNote,
           good: sw.good.map((x) => x.t), bad: sw.bad.map((x) => x.t),
-          mock: mockTable(r, a, b, W.partSubjects, W.statsOf, dateOf, RR),
+          mock: mockTable(r, a, b, W.partSubjects, W.statsOf, dateOf, RR), ...(gapR.length ? { mockGap: gapR } : {}),
           adm: r.adm, rec: rec ? { gname: rec.gname, pv: rec.pv } : null, hopeG: [schoolOf(r.hope1), schoolOf(r.hope2)],
           bars: d.subjects.filter((s) => r.sub[s.id] != null).map((s) => ({ name: s.name, v: r.sub[s.id], avg: st.sub[s.id] ?? null })),
           habit: {
