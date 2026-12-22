@@ -299,6 +299,29 @@ test("명부 입력 권한 없는 입력 계정: 명부에 없는 이름이면 �
   await expect(page.getByRole("listbox", { name: "명부 학생" })).toContainText("등록을 요청하세요");
 });
 
+// 찾기 시험 A06(항목 117): 이름을 다 쓰고 목록에서 고르지 않은 채 다른 칸으로 가면 글이 말없이 지워졌다 → 글을 남기고 "목록에서 골라 주세요"
+test("이름 칸: 쓰고 고르지 않은 채 떠나면 글은 남고 \"목록에서 골라 주세요\" · 비우고 떠나면 안내도 사라짐", async ({ page }) => {
+  await prepare(page);
+  await open(page, "ni-ed1@test.kr", "입력선생1");
+  await page.getByRole("button", { name: "+ 줄 추가" }).click();
+  await page.getByRole("menuitem", { name: "1줄" }).click();
+  const nm = page.getByLabel("새 줄 이름").first();
+  await nm.fill("입력가");
+  await expect(page.getByRole("listbox", { name: "명부 학생" }).getByRole("option", { name: /^입력가/ }).first()).toBeVisible();
+  await page.getByLabel("새 줄 점수").first().click(); // 고르지 않고 다른 칸으로
+  await expect(nm).toHaveValue("입력가");
+  await expect(nm).toHaveAttribute("aria-invalid", "true");
+  const hint = page.getByRole("alert").filter({ hasText: "목록에서 골라 주세요" });
+  await expect(hint).toBeVisible();
+  await shot(page, "117_A06_이름칸_고르기안내");
+  await nm.click(); // 다시 들어오면 쓴 글로 후보를 다시 찾음
+  await expect(page.getByRole("listbox", { name: "명부 학생" }).getByRole("option", { name: /^입력가/ }).first()).toBeVisible();
+  await nm.fill("");
+  await page.getByLabel("새 줄 점수").first().click();
+  await expect(hint).toHaveCount(0);
+  await expect(nm).toHaveAttribute("aria-invalid", "false");
+});
+
 test("좁은 화면(900): 표 상자가 넘쳐 오른쪽 끝이 흐려도(가로로 더 있음) 명부 학생 목록이 가려지지 않고 눌림", async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 800 });
   await prepare(page);
