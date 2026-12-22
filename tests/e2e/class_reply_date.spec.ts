@@ -65,3 +65,28 @@ test("마지막 답: 한국 12-22 06:30(= UTC 12-21 21:30)에 단 답은 '2026-1
   await expect.poll(cell, LOAD).toBe("2026-12-22");
   await shot(page, "reply_date_01_마지막답_한국날짜_1707");
 });
+
+// 한국 날짜 점검(PR 362): 요청 한 건 옆 창의 답글 시각도 한국 시각이다 — 전에는 서버 UTC 글의 앞 16자라 늘 9시간 일렀다(한국 08:30 → '23:30', 날짜는 전날)
+test("답글 목록 시각: 한국 12-22 08:30(= UTC 12-21 23:30)에 단 답글은 '2026-12-22 08:30'", async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1707, height: 960 });
+  await prepare(page);
+  await page.route(API, async (route) => {
+    const body = route.request().postDataJSON() as J | null;
+    if (body?.action !== "requestGet") return route.continue();
+    const res = await route.fetch();
+    const j = await res.json();
+    for (const r of j.replies ?? []) r.at = "2026-12-21T23:30:00.000Z";
+    return route.fulfill({ response: res, json: j });
+  });
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr", "원장");
+  await expect(page.getByRole("navigation", { name: "메뉴" })).toBeVisible();
+  await page.goto(`/#/weiz/class/${S.term}/requests`);
+  await page.locator(".content table tbody tr", { hasText: TITLE }).getByRole("link", { name: TITLE }).click();
+  const sheet = page.getByRole("dialog", { name: "요청·건의" });
+  await expect(sheet).toContainText("가상 답: 내일 넣겠습니다", LOAD);
+  await expect(sheet).toContainText("2026-12-22 08:30");
+  await expect(sheet).not.toContainText("23:30");
+  await shot(page, "reply_date_02_답글시각_한국시각_1707");
+});
