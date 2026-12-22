@@ -29,7 +29,9 @@ export default defineConfig({
   // CI 보고는 줄마다(line) — 어느 시험에서 도는지·막혔는지 로그에서 바로 보이게(dot 은 끝나기 전에는 안 보임)
   reporter: [[process.env.CI ? "line" : "list"], ["json", { outputFile: RESULTS }]],
   // 브라우저 날짜 = 한국 날짜(서버 todayKST 와 같게). CI 기계는 UTC 라 한국 0~9시에 화면의 '오늘'이 하루 늦어 홈 카드 수와 화면 수가 어긋났다(PR 308 CI).
-  use: { baseURL: `${WEB}/`, viewport: { width: 1360, height: 860 }, locale: "ko-KR", timezoneId: "Asia/Seoul" },
+  // 글자 다듬기는 회색(--disable-lcd-text): Windows 기본 LCD(서브픽셀) 다듬기는 글자 가장자리에 주황 · 파랑 화소를 남겨, 세로 획이 촘촘한 ㅃ(뺌 · 빠 · 빼)이
+  //   사진에서 다른 색 · 굵기로 보였다(글꼴에 글자가 빠진 것이 아님 — 같은 글꼴로 그려짐, 색 번진 화소 1718 → 0, 총괄 12-22). 사진을 보는 시험이 많아 화면 시험 전체에 둔다
+  use: { baseURL: `${WEB}/`, viewport: { width: 1360, height: 860 }, locale: "ko-KR", timezoneId: "Asia/Seoul", launchOptions: { args: ["--disable-lcd-text"] } },
   webServer: {
     // 환경 변수는 env 로 넘긴다(명령 앞 'A=b' 는 Windows cmd 에서 안 되고, Git Bash 는 '/' 를 경로로 바꾼다).
     command: `npx vite --config web/vite.config.ts --port ${WEB_PORT} --strictPort`,
