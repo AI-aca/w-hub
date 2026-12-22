@@ -16,7 +16,7 @@ import { inputMain } from "./input";
 import { uploadButton, uploadGuard } from "./upload";
 import { spellCheck } from "./spell";
 import { reportActions, reportMain, reportPrimary, staleReport } from "./report";
-import { listMain, statsMain, statsPaperBtn, statsPrimary } from "./stats";
+import { listMain, type OpenTo, statsMain, statsPaperBtn, statsPrimary } from "./stats";
 import { settingsMain, settingsSave, staleSettings } from "./settings";
 import { failHere } from "../../shared/ui/net";
 import { qtip } from "../../shared/ui/qtip";
@@ -106,7 +106,7 @@ function main(app: App, tab: string, cond: TemplateResult): TemplateResult {
     : html`<div class="card"><div class="empty">내신 설정은 관리 권한이 있는 분만 쓸 수 있습니다.</div></div>`);
   if (!A.subject) return body(guide(app));
   if (tab === "stats") return body(statsMain(app));
-  if (tab === "list") return body(listMain(app, (p: PaperItem) => void openFromList(app, p)));
+  if (tab === "list") return body(listMain(app, (p: PaperItem, to: OpenTo) => void openFromList(app, p, to)));
   if (!isPicked) return body(guide(app));
   // AI 검수 중에는 아래 문항 표를 접고 한 줄만(어느 표를 고치는지 헷갈리지 않게 — 둘러보기 Wk150)
   // 한글 파일 [단원·난이도 표시]는 머리가 아니라 표 위 줄(짜임 글 4)
@@ -126,7 +126,7 @@ function aiButton(app: App): TemplateResult | undefined {
 }
 
 /** 기출 시험 목록 줄을 누르면 그 시험의 문항 입력으로(조건 줄 값도 그 시험으로 바뀜) */
-async function openFromList(app: App, p: PaperItem): Promise<void> {
+async function openFromList(app: App, p: PaperItem, to: OpenTo): Promise<void> {
   await paperPick(app, () => { A.school = p.school_id; A.level = p.level; A.grade = p.grade; A.sem = p.semester; A.period = p.period; });
-  go(app.ws, "naesin", "qinput");
+  go(app.ws, "naesin", to === "report" ? "qreport" : "qinput");
 }
