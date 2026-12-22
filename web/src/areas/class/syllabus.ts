@@ -7,6 +7,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
+import { kstDay } from "../../shared/core/kst";
 import { errMsg, toast } from "../../shared/ui/ui";
 import { type PaperMeta, paperSheet, printPapers } from "../../shared/ui/paper";
 import { failHere } from "../../shared/ui/net";
@@ -62,8 +63,7 @@ function ready(app: App, hd: TemplateResult): TemplateResult | null {
 const done = (s: Sub) => SYL.every(([f]) => s[f].trim() !== "");
 
 /** 저장 시각 → 한국 날짜 'YYYY-MM-DD'(서버 시각은 UTC 글이라 앞 10자를 자르면 한국 0~9시 저장이 전날로 보인다) */
-const SEOUL_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" });
-const seoulDay = (at: string): string => { const d = new Date(at); return Number.isNaN(d.getTime()) ? at.slice(0, 10) : SEOUL_DAY.format(d); };
+const seoulDay = (at: string): string => { const d = new Date(at); return Number.isNaN(d.getTime()) ? at.slice(0, 10) : kstDay(d); };
 
 /** 칸 하나 저장(공용 칸 길: 연결 끊김 보관 · 충돌 창 · 저장 표시). screen = 저장 표시를 보일 화면의 saveView 키(설정의 안내장 글 = setup, 시간표의 운영 원칙 = timetable, 수업 현황의 작년과 달라지는 점 = overview) */
 function saveCell(app: App, o: { screen?: "plan" | "setup" | "timetable" | "overview"; key: string; label: string; before: string; value: string; call: (from: string) => Promise<{ conflict?: boolean; value: unknown; ver: number }>; set: (v: string) => void }): void {

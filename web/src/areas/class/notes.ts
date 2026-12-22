@@ -7,6 +7,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
+import { kstDay } from "../../shared/core/kst";
 import { clientKey } from "../../shared/core/resend";
 import { busyFlag, errMsg, openDialog, openSheet, savingLeave, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
@@ -105,11 +106,11 @@ async function check(app: App, i: Inc): Promise<void> {
 }
 
 function editIncident(app: App, i: Inc | null): void {
-  if (S.rosterCourse !== S.courseId) void loadRoster(app, S.courseId); // 학생 고르기(반 학생)
+  const need = S.rosterCourse !== S.courseId || !S.roster; // 학생 고르기(반 학생) — 아직 명부가 없으면 받아 창을 다시 그린다(아래)
   const f = { on_date: i?.on_date ?? today(), kind: i?.kind ?? INCIDENT_KINDS[0], level: i?.level ?? "normal", class_id: i?.class_id ?? 0, student_id: i?.student_id ?? "", body: i?.body ?? "" };
   const key = clientKey();
   const sv = busyFlag();
-  openDialog(i ? "특이사항 고치기" : "특이사항 보고", (close, redraw) => {
+  const h = openDialog(i ? "특이사항 고치기" : "특이사항 보고", (close, redraw) => {
     const studs = (S.roster ?? []).filter((r) => r.status !== "left" && (!f.class_id || r.class_id === f.class_id));
     const opt = (v: string, l: string, cur: string) => html`<option value=${v} ?selected=${v === cur}>${l}</option>`;
     return html`<div class="db"><div class="form">
@@ -133,6 +134,8 @@ function editIncident(app: App, i: Inc | null): void {
         if (ok) { close(); toast(i ? "고쳤습니다." : "보고했습니다.", "ok"); await reload(app); }
       }}>${i ? "저장" : "보고 등록"}</button></div>`;
   }, { leave: savingLeave(() => sv.busy) });
+  // 창은 app.redraw 로 다시 그려지지 않는다 — 명부가 창을 연 뒤에 오면 학생 칸이 '해당 학생 없음' 하나로 남았다(걷기 12-22)
+  if (need) void loadRoster(app, S.courseId).then(h.redraw);
 }
 
 // ── 요청·건의 ────────────────────────────────────────────────────────────────
@@ -157,7 +160,7 @@ export function requestsMain(app: App): TemplateResult {
     { key: "by", label: "쓴 사람", fit: true, value: (q) => q.by || "-" },
     { key: "st", label: "상태", fit: true, value: (q) => STATUS_KO[q.status] ?? q.status, cell: (q) => html`<span class=${`chip ${q.status === "done" ? "ok" : q.status === "review" ? "warn" : ""}`}>${STATUS_KO[q.status] ?? q.status}</span>` },
     { key: "n", label: "답글", num: true, value: (q) => q.replies },
-    { key: "last", label: "마지막 답", fit: true, value: (q) => (q.last_reply ? String(q.last_reply).slice(0, 10) : "-") },
+    { key: "last", label: "마지막 답", fit: true, value: (q) => (q.last_reply ? kstDay(new Date(q.last_reply)) : "-") }, // 한국 날짜(서버 시각은 UTC 글 — 앞 10자를 자르면 한국 0~9시 답이 전날로 보였다)
   ];
   const todo = d.requests.filter((q) => q.status !== "done").length;
   return html`${hd}<div class="content">
