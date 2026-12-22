@@ -11,7 +11,8 @@ import type { App } from "../../shell/app";
 import { can, centersOf } from "../../shell/app";
 import { cf, head, type Tab } from "../../shell/layout";
 import { classCond } from "./cond";
-import { classes, className, type Enr, loadRoster, S } from "./state";
+import { classes, className, type Enr, loadRoster, S, staffName } from "./state";
+import { href } from "../../shared/core/route";
 
 interface HStaff { id: string; name: string; title: string; active: boolean; tt: string[] }
 interface HExam { id: number; school_year: number; round: number; title: string; date: string | null }
@@ -91,6 +92,7 @@ export function homeroomMain(app: App, tabs: Tab[]): TemplateResult {
   const staffN = (id: string | null) => d.staff.find((x) => x.id === id)?.name ?? "";
   return html`${hd}
   <div class="content">
+    ${classHomeroomLine(app)}
     ${noPair ? html`<p class="note" id="hr-rotate-why" data-testid="hr-rotate-why" style="margin:0 0 var(--sp-2)">${NO_PAIR}</p>` : nothing}
     <div role="group" aria-label="선생님 고르기" style="display:flex;flex-wrap:wrap;gap:var(--sp-1);margin-bottom:var(--sp-3)">${btn("", "전체", act.length)}
       ${teachers.map((x) => btn(x.id, `${x.name}T`, cnt(x.id)))}${none ? btn("none", "담임 없음", none) : nothing}</div>
@@ -104,6 +106,17 @@ export function homeroomMain(app: App, tabs: Tab[]): TemplateResult {
     <div class="note" style="margin-top:var(--sp-2)">담당 학생은 추후 반편성 후 다시 배정될 수 있습니다. 한 명씩 바꾸기는 [반편성] 탭 줄의 담임 칸에서 합니다.
       ${!mock ? " 모의고사 점수는 모의고사 보기 권한이 있는 분에게만 보입니다." : !pair && !noPair ? " 모의고사 시험이 둘 이상 있어야 합계를 봅니다." : ""}${ed && why ? ` ${why}` : ""}</div>
   </div>`;
+}
+
+/** 반 담임(반마다 한 명 — 실전특강 설정 › 반 [고치기]에서만 고침) 보기 한 줄 + 고치는 곳으로 가는 길. 학생·반편성 두 탭 위에(찾기 시험 A45:
+ *  가1반 담임을 정하려던 분이 학생마다 담임 칸 · 학생별 담임 탭을 먼저 열었다). 학생별 담임(학생마다 · 돌려 맡기)은 다른 것이라 그대로 */
+export function classHomeroomLine(app: App): TemplateResult {
+  const ks = classes();
+  if (!ks.length) return html``;
+  const list = ks.map((c) => `${c.short || c.name} ${staffName(c.homeroom_staff_id ?? "") || "정하지 않음"}`).join(" · ");
+  return html`<p class="note" data-testid="class-homeroom" style="margin:0 0 var(--sp-2)">반 담임: ${list}.
+    ${can(app, "class", "admin") ? html`<a class="lnk" href=${href(app.ws, "class", String(S.termId), "setup")}>반 담임 고치기(실전특강 설정 › 반)</a>` : "반 담임은 실전특강 설정에서 관리 권한이 있는 분이 정합니다."}
+    아래 담임은 학생마다 정하는 학생별 담임입니다.</p>`;
 }
 
 /** [담임 돌려 맡기] 창: 선생님 고르기(체크) · 차례(끌기 · [위로]·[아래로]) · 규칙 넷 · [미리보기] → [적용](이미 담임이 있는 학생이 바뀌면 확인 창) */

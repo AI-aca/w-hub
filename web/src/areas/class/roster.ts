@@ -8,7 +8,7 @@ import { stuHref } from "../../shared/core/sturoute";
 import { stuName } from "../../shared/ui/stuname";
 import { href } from "../../shared/core/route";
 import { gradeOf } from "../../shared/core/grade";
-import { homeroomMain } from "./homeroom";
+import { classHomeroomLine, homeroomMain } from "./homeroom";
 import { live } from "lit-html/directives/live.js";
 import { repeat } from "lit-html/directives/repeat.js";
 import { drafts } from "../../shared/ui/drafts";
@@ -186,6 +186,7 @@ export function rosterMain(app: App): TemplateResult {
   </tr>`; })}`;
   return html`${hd()}
   <div class="content">
+    ${classHomeroomLine(app)}
     ${kpis(S.roster.filter((r) => r.status === "active"))}
     ${rows.length ? inputGrid({
       label: "학생·반편성 표", cls: "roster full",
