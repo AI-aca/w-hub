@@ -92,7 +92,7 @@ test("합격·링크(입력): 원본 칸 · 학교 구분(영재학교·과학�
   await sciView(page);
   // 위 띠 입시 메뉴의 첫 목록(옛 전체 목록·표 보기 줄은 없앰, 항목 117): 제목 = 왼쪽에서 켜진 줄 이름
   await expect(page.getByRole("heading", { name: "합격·링크" })).toBeVisible();
-  // 학교 구분: 영재학교가 먼저, 처음은 과학고. 같은 자리의 지원학교·1차·2차·최종이 고른 구분의 것(칸을 여섯 개 늘어놓지 않음)
+  // 학교 구분: 영재학교가 먼저, 처음은 영재학교 탭 — 영재학교 지원학교가 있는 학생이 없으면 과학고(원장님 12-22 11번, 아래 '영재학교만' 시험). 같은 자리의 지원학교·1차·2차·최종이 고른 구분의 것(칸을 여섯 개 늘어놓지 않음)
   await expect(page.getByRole("tablist", { name: "학교 구분" }).getByRole("tab")).toHaveText(["영재학교", "과학고"]);
   await expect(page.getByRole("tablist", { name: "학교 구분" }).getByRole("tab", { name: "과학고" }), "지금 보는 구분 = 켜진 탭(따로 칩 없음)").toHaveAttribute("aria-selected", "true");
   await expect(page.locator(".kindbar .chip")).toHaveCount(0);
@@ -210,6 +210,7 @@ test("넓은 화면·좁은 화면: 구분을 바꿔도 칸 너비가 같음 · 
     await page.setViewportSize({ width: 1360, height: 860 });
     await open(page, "sci-ed@test.kr");
     await sciView(page);
+    await kind(page, "과학고"); // 앞 시험에서 영재학교 지원학교를 넣어 처음 탭은 영재학교(원장님 12-22 11번)
     const b = row(page, "가상과을");
     await expect(b.getByText("영재학교 합격 — 과학고 지원 안 함")).toHaveCount(1);
     await expect(b.locator(".chip.warn"), "'대기'는 알리지 않음").toHaveCount(0);
@@ -242,6 +243,7 @@ test("넓은 화면·좁은 화면: 구분을 바꿔도 칸 너비가 같음 · 
 test("열람: 합불은 보기만 · 링크·문자·관리 칸 없음", async ({ page }) => {
   await open(page, "sci-vw@test.kr");
   await sciView(page);
+  await kind(page, "과학고"); // 처음 탭은 영재학교(앞 시험이 영재학교 지원학교를 넣음 — 원장님 12-22 11번)
   await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "센터", "학교", "과학고 지원학교", "과학고 1차", "2차", "최종"]);
   await expect(row(page, "가상과갑").locator("select")).toHaveCount(0);
   await expect(row(page, "가상과갑")).toContainText("합");
@@ -432,6 +434,7 @@ test("설정(관리): 과학고별 자소서 문항(문항·상세 추가 → �
 test("합불 저장 실패·연결 끊김(품질 1차): 알림이 뜨고 고른 값은 서버 값으로 되돌아감 · DB 그대로", async ({ page }) => {
   await open(page, "sci-ed@test.kr");
   await sciView(page);
+  await kind(page, "과학고"); // 처음 탭은 영재학교(앞 시험이 영재학교 지원학교를 넣음 — 원장님 12-22 11번)
   const b = row(page, "가상과을"), sel = b.getByLabel("가상과을 과학고 1차 합불");
   await expect(sel).toHaveValue("대기");
   let mode: "500" | "cut" = "500";
@@ -461,6 +464,7 @@ test("합불 저장 표시·동시 수정(6-A): 다른 사람이 먼저 바꾸�
   const before = b0 ?? { result_1st: null, result_2nd: null, result_final: null };
   await open(page, "sci-ed@test.kr");
   await sciView(page);
+  await kind(page, "과학고"); // 처음 탭은 영재학교(앞 시험이 영재학교 지원학교를 넣음 — 원장님 12-22 11번)
   const b = row(page, "가상과을"), sel = b.getByLabel("가상과을 과학고 1차 합불");
   await expect(sel).toHaveValue("대기");
   // 다른 선생님(원장)이 그사이 같은 학생의 합불을 바꿈 → 이 화면의 값은 옛 것
@@ -502,6 +506,7 @@ test("합불 다시 보내기(PR #110 검수 중간): 저장 실패 뒤 그사�
   const before = b0 ?? { result_1st: null, result_2nd: null, result_final: null };
   await open(page, "sci-ed@test.kr");
   await sciView(page);
+  await kind(page, "과학고"); // 처음 탭은 영재학교(앞 시험이 영재학교 지원학교를 넣음 — 원장님 12-22 11번)
   const b = row(page, "가상과을"), sel = b.getByLabel("가상과을 과학고 1차 합불");
   await expect(sel).toHaveValue("대기");
   // 내 저장은 500 으로 실패하는데, 그 직전에 다른 선생님(원장)이 같은 학생 1차를 '불'로 저장함 → 실패 뒤 다시 읽은 목록에는 새 ver 가 들어 있다
@@ -567,6 +572,33 @@ test("좁은 화면(390px): 합격·링크 보기·입학요강이 가로로 넘
   await expect(page.getByLabel("입학요강 목록")).toBeVisible();
   expect(await over(), "입학요강").toBeLessThanOrEqual(0);
   await shot(page, "08_좁은화면_입학요강");
+});
+
+test("합격·링크 처음 탭 = 영재학교(영재학교 학생이 있을 때) · 영재학교만 지원한 학생은 과학고 탭에서 '영재학교만'으로 흐리게, 미정 수에서 뺌(원장님 12-22 11·12번)", async ({ page, request }) => {
+  S.G = (await call(request, "studentSave", { name: "가상과영", center_id: ((await call(request, "admList")).rows as J[]).find((r) => r.student_id === S.A).center_id, school_name: "가상중학교" })).id;
+  await call(request, "studentTrackSave", { student_id: S.G, school_year: 2028 });
+  S.tG = ((await call(request, "admList")).rows as J[]).find((r) => r.student_id === S.G).track_id;
+  await db`insert into admission.profiles (track_id, gifted_school) values (${S.tG}, '가상영재학교') on conflict (track_id) do update set gifted_school = '가상영재학교', ver = admission.profiles.ver + 1`;
+  await open(page, "sci-ed@test.kr");
+  await sciView(page);
+  await expect(page.getByRole("tablist", { name: "학교 구분" }).getByRole("tab", { name: "영재학교" }), "영재학교 지원 학생이 있으면 영재학교 탭으로 열림").toHaveAttribute("aria-selected", "true");
+  await expect(row(page, "가상과영")).toContainText("가상영재학교");
+  await kind(page, "과학고");
+  const g = row(page, "가상과영");
+  await expect(g.getByTestId("adm-gifted-only")).toHaveText("영재학교만");
+  await expect(g).toHaveClass(/faded/);
+  // 미정 칩 수 = 과학고 지원학교 칸이 '미정'인 줄 수(영재학교만 줄은 빠짐)
+  const undecided = await page.locator(".content table.t tbody tr").filter({ hasText: /미정/ }).count();
+  await expect(kv(page, "지원학교 미정\\(과학고\\)")).toHaveText(String(undecided));
+  await expect(page.locator(".content table.t tbody tr.faded")).toHaveCount(1);
+  // 영재학교에서 떨어지면 과학고를 정할 차례 — 다시 미정(흐리지 않음)
+  await db`update admission.profiles set gifted_1st = '불', ver = ver + 1 where track_id = ${S.tG}`;
+  await page.reload();
+  await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
+  await kind(page, "과학고");
+  await expect(row(page, "가상과영")).not.toHaveClass(/faded/);
+  await expect(row(page, "가상과영").getByTestId("adm-gifted-only")).toHaveCount(0);
+  await shot(page, "09_영재학교만");
 });
 
 test("끝: 시험 DB 영역 다시 끄기", async () => {

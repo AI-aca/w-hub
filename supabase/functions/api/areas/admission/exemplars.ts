@@ -321,11 +321,13 @@ export default [
         where f.workspace_id = ${ws}
         order by f.created_at desc, f.id desc limit 1000`;
       // 최종 합격인데 자동 사례가 없는 트랙: 쓸 생기부(PDF·글자)가 있으면 [이미 합격한 학생 채우기] 대상, 없으면 '생기부 없음 — 올리면 자동 등록'
+      //   has_file = 올린 생기부 파일은 있음(글이 짧아도) — 화면이 '생기부 글이 짧음(다시 올리기)'과 '생기부 없음'을 나눈다(원장님 12-22 13번)
       const waiting = await tx`
         select t.id::int as track_id, t.school_year, case when p.gifted_final = '합' then 'gifted_final' else 'sci_final' end as outcome,
                case when ${wide} then s.name else '' end as name, case when ${wide} then s.name_no end as name_no,
                exists (select 1 from admission.record_files r where r.student_id = t.student_id and r.status = 'active' and r.storage_path is not null
-                       and length(coalesce(r.parsed_text, '')) >= ${EX_DOC_MIN}) as has_record
+                       and length(coalesce(r.parsed_text, '')) >= ${EX_DOC_MIN}) as has_record,
+               exists (select 1 from admission.record_files r where r.student_id = t.student_id and r.status = 'active' and r.storage_path is not null) as has_file
         from people.student_tracks t join people.students s on s.id = t.student_id join admission.profiles p on p.track_id = t.id
         where s.workspace_id = ${ws} and t.track = 'sci' and (p.gifted_final = '합' or p.result_final = '합')
           and not exists (select 1 from admission.exemplar_files x where x.track_id = t.id and x.source = 'auto')

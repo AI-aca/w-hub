@@ -57,6 +57,7 @@
 .dg-hs small{font-size:var(--fs-xs)}
 .dg-hs b{display:block;font-size:var(--fs-xxl);margin-top:var(--sp-hair);line-height:1.25}
 .dg-hs b.sm{font-size:var(--fs-xl);margin-top:var(--sp-1)}
+.dg-hs .hs-note{display:block;font-size:var(--fs-xs);color:var(--mute);margin-top:var(--sp-hair)}
 .dg-lg{display:flex;gap:var(--sp-dense) var(--sp-4);flex-wrap:wrap;font-size:var(--fs-m);color:var(--mute);margin:var(--sp-dense) 0 var(--sp-4)}
 .dg-lg.hero{margin-top:var(--sp-2)}
 .dg-lg i{display:inline-block;width:13px;height:13px;border-radius:var(--r-s);margin-right:var(--sp-dense);vertical-align:-2px;border:1px solid var(--line)}

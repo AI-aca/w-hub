@@ -632,6 +632,8 @@ html.dlg-open{overflow:hidden}
    예외 — 넓은 입력 표(.wide · 성적 입력 같은 칸 많은 표 table.g): 가로로 꽉 채운다. 학생 목록(카드 하나를 다 쓰는 주 목록 — 둘러보기 S1)도 .wide */
 table.t{border-collapse:collapse;width:auto;max-width:100%;font-size:var(--fs-m);font-variant-numeric:tabular-nums}
 table.t.wide{width:100%}
+/* 흐린 줄(표 rowCls — 합격·링크 과학고 탭의 영재학교만 지원한 학생, 원장님 12-22 12번) */
+table.t tr.faded td{opacity:.55}
 /* 학생 한 명 › 구분 카드(students/tracks.ts trackCard): 이름 칸 폭 고정. 휴대폰(767 아래)은 이름(위) · 내용(아래)으로 쌓아 내용 칸이 좁아지지 않게(둘러보기 S4) */
 .stu-tracks table.t th{width:150px}
 @media screen and (max-width:767px){

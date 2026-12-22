@@ -571,6 +571,23 @@ test("내신 설정(관리 권한): 과목 순서 ↑↓ · 선택 목록 자동
   expect(await main.locator(".btn.pri").count()).toBeLessThanOrEqual(1);
 });
 
+test("영어(출처·유형형) 문항 입력: 출처 고르기에 '듣기'가 늘 있음(설정 목록에 없어도 · 원장님 12-22 15번) · 저장된 다른 값도 그대로 보임", async ({ page, request }) => {
+  await call(request, S.owner, "naesinSubjectSave", { center_id: S.cid, name: "영어", layout: "english", sort: 30 });
+  await call(request, S.owner, "anaCodesSave", { kind: "source", subject: "영어", level: "중", names: ["교과서", "부교재"] });
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, "an-ed@test.kr", "an-ed@test.kr");
+  await page.goto(`/#/weiz/analysis/input?c=${S.cid}&y=${year}&s=${encodeURIComponent("영어")}&l=${encodeURIComponent("중")}&sc=${S.school}&g=2&e=${encodeURIComponent("1-중간")}`);
+  const main = page.locator(".main");
+  await expect(main.getByLabel("1번째 줄 출처")).toBeVisible({ timeout: 20_000 }); // 주소로 바로 열어 과목·시험을 받는 동안 기다림
+  await expect(main.getByLabel("1번째 줄 출처").locator("option")).toHaveText(["", "교과서", "부교재", "듣기"]);
+  await main.getByLabel("1번째 줄 출처").selectOption("듣기", { timeout: 5000 });
+  await expect(page.locator(".hsave .savest")).toHaveText("저장됨");
+  await page.reload();
+  await expect(main.getByLabel("1번째 줄 출처")).toHaveValue("듣기");
+  await expect(main.getByLabel("1번째 줄 출처").locator("option"), "저장된 듣기와 늘 두는 듣기가 겹치지 않음").toHaveText(["", "교과서", "부교재", "듣기"]);
+});
+
 test("영역이 꺼져 있으면 분석 메뉴가 보이지 않는다", async ({ page }) => {
   sql(`update core.workspace_areas set ready = false where workspace_id = 'weiz' and area = 'analysis'`);
   await prepare(page);
