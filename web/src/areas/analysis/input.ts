@@ -14,7 +14,7 @@ const CODE: Partial<Record<QField, CodeKind>> = { form: "form", source: "source"
 // 칸 폭(항목 150 뒤속 12-22): 번호·형태·난이도와 올리기·내리기·삭제는 글에 맞게 줄이고, 남는 폭은 폭을 적지 않은 단원·문항 내용·비고가 나눠 갖는다.
 //   단원은 고른 이름 길이만큼 늘고(analysis.css .qin td.unit), 문항 내용·비고는 글 칸(grow)이라 칸에 들어가면 글 전체가 펼쳐진다.
 const COL_W: Record<QField, string> = {
-  no: "width:84px", form: "width:92px", source: "width:118px", qtype: "width:118px",
+  no: "width:92px", form: "width:92px", source: "width:118px", qtype: "width:118px",
   unit: "", difficulty: "width:72px", variant: "width:96px", content: "", note: "", // 단원·문항 내용·비고의 가장 작은 폭은 analysis.css(col 의 min-width 는 브라우저가 쓰지 않음)
 };
 const TEXT_F: ReadonlySet<QField> = new Set<QField>(["content", "note"]);

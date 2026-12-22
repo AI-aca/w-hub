@@ -72,7 +72,9 @@ test("문항 입력 표 1707: 좁은 칸은 글에 맞게 · 단원 이름 다 �
     const bad: string[] = [];
     const textW = (el: HTMLElement, s: string) => { const st = getComputedStyle(el); const sp = document.createElement("span"); sp.style.cssText = `position:absolute;visibility:hidden;white-space:pre;font:${st.font}`; sp.textContent = s; document.body.append(sp); const w = sp.getBoundingClientRect().width; sp.remove(); return w + parseFloat(st.paddingLeft) + parseFloat(st.paddingRight); };
     for (const el of tb.querySelectorAll<HTMLElement>("tbody select, tbody input")) {
-      const v = (el as HTMLInputElement).value, arrow = el instanceof HTMLSelectElement ? 16 : 0;
+      // 꺾쇠 폭: 고른 값 길이만큼 늘어나는 select(field-sizing:content — 단원)는 브라우저가 꺾쇠까지 넣어 폭을 정하므로 더하지 않음, 다른 select 는 16px 로 봄
+      const sized = getComputedStyle(el).getPropertyValue("field-sizing") === "content";
+      const v = (el as HTMLInputElement).value, arrow = el instanceof HTMLSelectElement && !sized ? 16 : 0;
       if (v && textW(el, v) + arrow > el.clientWidth + 0.5) bad.push(`${el.getAttribute("aria-label")}: ${Math.round(textW(el, v) + arrow)} > ${el.clientWidth}`);
     }
     for (const b of tb.querySelectorAll<HTMLElement>("tbody td.act button")) if (b.scrollWidth > b.clientWidth || b.getBoundingClientRect().width > (b.parentElement as HTMLElement).clientWidth + 0.5) bad.push(`${b.getAttribute("aria-label")}: ${b.scrollWidth}/${b.clientWidth}`);
@@ -82,7 +84,7 @@ test("문항 입력 표 1707: 좁은 칸은 글에 맞게 · 단원 이름 다 �
   expect(clipped).toEqual([]);
   // 넓힌 칸: 단원 · 문항 내용 · 비고가 좁은 칸보다 넓고 표가 화면 폭 안(옆으로 밀지 않음)
   const w = async (label: string) => (await t.getByLabel(label).boundingBox())!.width;
-  expect(await w("1번째 줄 번호")).toBeLessThanOrEqual(90); // 서답형 12 까지
+  expect(await w("1번째 줄 번호")).toBeLessThanOrEqual(100); // 서답형 12 까지(CI 글꼴이 더 넓음)
   expect(await w("1번째 줄 단원")).toBeGreaterThan(300);
   // 1707 에서 좁은 칸(약 600px)과 긴 단원(약 340px)을 뺀 나머지를 문항 내용 · 비고가 나눔 — 문항 내용이 더 넓게
   const wc = await w("1번째 줄 문항 내용"), wn = await w("1번째 줄 비고");
@@ -93,6 +95,7 @@ test("문항 입력 표 1707: 좁은 칸은 글에 맞게 · 단원 이름 다 �
   expect(sw).toBeLessThanOrEqual(vw + 1);
   // 단원 고른 이름 전체가 칸 안에(같은 글꼴 span 폭 + 여백 + 꺾쇠 ≤ 칸 폭 — 위 clipped 검사에 들어 있음) · 칸에 올리면 이름 전체
   await expect(t.getByLabel("1번째 줄 단원")).toHaveAttribute("title", UNIT);
+  expect(await t.getByLabel("1번째 줄 단원").evaluate((e) => getComputedStyle(e).getPropertyValue("field-sizing"))).toBe("content");
   // 문항 내용: 칸을 떠나 있으면 한 줄 높이, 들어가면 글 전체가 보이게 늘어남(굴림 없음) · 손잡이 없음
   const ct = t.getByLabel("1번째 줄 문항 내용");
   await expect(ct).toHaveJSProperty("tagName", "TEXTAREA");
