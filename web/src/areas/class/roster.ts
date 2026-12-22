@@ -174,7 +174,7 @@ export function rosterMain(app: App): TemplateResult {
       <option value="" ?selected=${!cls}>미배정</option>${classes(true).filter((c) => c.active || c.id === r.class_id).map((c) => html`<option value=${String(c.id)} ?selected=${String(c.id) === cls}>${c.name}</option>`)}</select></td>
     <td class="c ${busy(r, "prev_class")}"><input class="cin" style="width:72px" maxlength="20" placeholder="-" aria-label=${`${nameOf(r)} 지난 반`} ?readonly=${!ed} data-gr=${i} data-gc=${1} .value=${live(pv.v)} @input=${pv.input} @blur=${pv.blur}
       @keydown=${(e: KeyboardEvent) => gridMove(e, i, 1)} @change=${(e: Event) => saveText(app, r, "prev_class", (e.target as HTMLInputElement).value)}></td>
-    ${SC.map(([k], j) => num(r, i, k, j + 2))}<td class="tot" style="text-align:center">${r.scores.total ?? "-"}</td>
+    ${SC.map(([k], j) => num(r, i, k, j + 2))}<td class="tot" style="text-align:center">${r.scores.total == null ? "-" : nt(r.scores.total)}</td>
     <td class="c ${busy(r, "homeroom_staff_id")}"><select class="sel" style=${`${BOX_SEL};min-width:96px`} aria-label=${`${nameOf(r)} 담임`} ?disabled=${!ed} .value=${live(hm)} data-gr=${i} data-gc=${5}
       @keydown=${(e: KeyboardEvent) => gridMove(e, i, 5)} @change=${(e: Event) => save(app, r, "homeroom_staff_id", (e.target as HTMLSelectElement).value)}>
       <option value="" ?selected=${!hm}>없음</option>${staff.filter((t) => t.active || t.id === hm).map((t) => html`<option value=${t.id} ?selected=${t.id === hm}>${t.name}</option>`)}</select></td>

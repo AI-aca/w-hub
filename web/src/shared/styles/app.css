@@ -539,6 +539,9 @@ dialog:is(.dlg,.sheet)::backdrop{animation:scrim-in var(--dur-mid) var(--ease-ou
 /* 닫힐 때: 창은 바로 없애고 같은 자리의 빈 판만 사라지게(dialog.ts ghost — 시간·곡선은 같은 변수를 읽어 움직인다) */
 .dlg-ghost{position:fixed;z-index:var(--z-modal);background:var(--panel);border-radius:var(--r-xl);pointer-events:none}
 .dlg-ghost.sheet{border-radius:var(--r-xl) 0 0 var(--r-xl)}
+/* 확인 창의 [인쇄]처럼 창을 닫자마자 인쇄하면 사라지는 중인 판이 종이에 찍힌다(생기부 진단 결과표 1쪽 오른쪽 카드 위 · 2쪽 빈 판) — 인쇄에는 없음 */
+/* 화면에 그대로 찍는 종이(생기부 진단 결과표 .dg 등)는 본문 회색 바탕이 종이 아래 빈 자리에 찍혔다(배경 그래픽 켜면 — 짧은 쪽 아래 회색 판). 인쇄에는 바탕 없음 */
+@media print{.dlg-ghost{display:none!important}main.main{background:none!important}}
 /* 사용 안내 창 머리 로고(작업공간 출력물 로고, 화면_기준 4-9) */
 dialog .dh .dlg-logo{height:28px;width:auto;max-width:160px;object-fit:contain}
 /* 출력물 보기 창(shared/ui/paper_viewer.ts, 화면_기준 4-8): 머리 = 학생 옮기기 · 출력 단추 · [닫기], 본문 = 종이(화면 = 인쇄) */

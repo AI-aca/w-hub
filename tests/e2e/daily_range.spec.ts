@@ -9,6 +9,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { readXlsx } from "../../web/src/shared/core/xlsx_read";
 import { apiCall, type J, openAs, repCounts, shooter, token, widthsCheck } from "./daily_kit";
 import { resetDb } from "./fixtures";
+import { auditPrint } from "./print_audit";
 import { WEB } from "./urls";
 
 test.describe.configure({ mode: "serial" });
@@ -63,6 +64,7 @@ async function paperSame(page: import("@playwright/test").Page, src: string, tit
   expect(css).toContain("counter(page) \" / \" counter(pages)");
   expect(css).toContain("@page paper-flow-0:first{@top-left{content:none}}");
   await expect.poll(() => page.evaluate(() => (window as unknown as { __pt?: string }).__pt ?? "")).toMatch(new RegExp(`^${title} 20\\d\\d`));
+  await auditPrint(page, `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/print_all`, `B_일일보고_${title.replace(/\s+/g, "")}`); // 인쇄물 점검(A4 미리보기)
   await page.evaluate(() => { if (document.getElementById("paper-print")) dispatchEvent(new Event("afterprint")); });
   await expect(page).toHaveTitle(t0);
   expect(await pageCss(), "인쇄 뒤 쪽 꾸밈 지움").toBe("");
