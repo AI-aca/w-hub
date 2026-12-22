@@ -18,7 +18,7 @@ export interface Rep {
   summary: { text: string; auto: string; saved: boolean };
   kpi: { l: string; v: number | null; c: number | null; part?: number[]; sum?: boolean }[];
   chart: { rounds: number[]; from: number; to: number; me: { round: number; comp: number }[]; avg: { round: number; comp: number }[]; cut: { round: number; value: number }[]; gap?: { round: number; t: string }[] };
-  /** 이 기간에 이 학생이 빈 회(결시 · 뺌) — 성적표에 그 회 칸을 두고 글자로 적는다 */
+  /** 이 기간에 이 학생이 빈 회(결시 · 휴회 · 뺌) — 성적표에 그 회 칸을 두고 글자로 적는다 */
   mockGap?: { round: number; date: string; t: string }[];
   chartNote: string; good: string[]; bad: string[]; mock: MockTable[]; adm: Adm[]; rec: { gname: string; pv: string | null } | null;
   /** 11월 진단: 안 본 회차 이름 · 알림 한 줄(학기 리포트에는 없음) */
@@ -91,7 +91,7 @@ export function mockCell(c: MockCell, sum: boolean, conv = false): TemplateResul
   if (c.v == null) return html`<td class="c" colspan="3">-</td>`;
   return html`<td class="num ${sum ? "b" : ""}" style=${conv ? "color:var(--accent)" : ""}>${conv ? f1(c.v) : nt(c.v)}<small>${c.max != null ? `/${c.max}` : ""}</small></td><td class="num">${f1(c.avg)}</td><td class="num pc">${c.pct == null ? "-" : `${nt(c.pct)}%`}</td>`;
 }
-/** rn: 회차 이름(11월 진단 '11월 1차' — 없으면 'n회차'). gap: 이 학생이 빈 회(결시 · 뺌) — 회 차례대로 그 칸에 글자로 적는다 */
+/** rn: 회차 이름(11월 진단 '11월 1차' — 없으면 'n회차'). gap: 이 학생이 빈 회(결시 · 휴회 · 뺌) — 회 차례대로 그 칸에 글자로 적는다 */
 export function mockTable(ms: MockTable[], rn?: (m: number) => string, gap: { round: number; date: string; t: string }[] = []): TemplateResult {
   const RN = rn ?? ((m: number) => `${m}회차`);
   if (!ms.length) return html`<p class="note">이 기간에는 원점수가 입력된 ${EV}가 없습니다.</p>`;

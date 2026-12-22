@@ -12,6 +12,8 @@ export interface EvRow {
   note: number; ntM: number; ntS: number; ntBy: { m: Record<string, number>; s: Record<string, number> };
   agg: { att: number | null; hw: number | null; test: number | null; act: number };
   trend: Trend[]; mockMath: number | null; mockSci: number | null; mockRecent: number | null;
+  /** 휴회로 안 본 회(시험 날 휴회 중 — 셈에서 뺌). 없으면 안 옴 */
+  pause?: number[];
   /** 최근 3회 중 '일부 과목' 회차 */
   mockPart?: number[];
   hope1: string; hope2: string; adm: Adm[]; h1: Adm | null; rec: Adm | null;

@@ -26,12 +26,12 @@ export function trendChart(r: EvRow, st: EvStats, o: TrendOpts = {}): TemplateRe
 }
 /** 서버가 이미 골라 준 계열로 그리기(리포트) */
 /** rn: 가로축 회차 이름(11월 진단 '11월 1차' — 없으면 'n회') */
-/** gap: 이 학생이 빈 회(결시 · 뺌) — 그 자리에 글자로 적는다 */
+/** gap: 이 학생이 빈 회(결시 · 휴회 · 뺌) — 그 자리에 글자로 적는다 */
 export function trendFromSeries(name: string, c: { rounds: number[]; from: number; me: { round: number; comp: number }[]; avg: { round: number; comp: number }[]; cut: { round: number; value: number }[]; gap?: { round: number; t: string }[] }, rn?: (m: number) => string): TemplateResult {
   return drawTrend(name, c.rounds, c.me.map((t) => ({ m: t.round, v: t.comp })), c.avg.map((t) => ({ m: t.round, v: t.comp })), c.cut.map((t) => ({ m: t.round, v: t.value })), c.from, rn, c.gap);
 }
 
-/** 학생 선 조각: 가로축에서 바로 이웃한 회끼리만 잇는다 — 사이에 빈 회(결시 · 뺌)가 있으면 선을 끊는다(총괄 결정 12-23 3) */
+/** 학생 선 조각: 가로축에서 바로 이웃한 회끼리만 잇는다 — 사이에 빈 회(결시 · 휴회 · 뺌)가 있으면 선을 끊는다(총괄 결정 12-23 3) */
 function runs(pts: Pt[], rounds: number[]): Pt[][] {
   const out: Pt[][] = [];
   for (const p of pts) {

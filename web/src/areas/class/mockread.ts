@@ -6,7 +6,7 @@ import { api } from "../../shared/core/api";
 import { f1, fmax, fp } from "../../shared/core/mock_calc";
 import { href } from "../../shared/core/route";
 import { errMsg } from "../../shared/ui/ui";
-import { failHere } from "../../shared/ui/net";
+import { failHere, quietly } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { can, wsName } from "../../shell/app";
 
@@ -20,7 +20,9 @@ const FRESH_MS = 60_000; // 다른 분이 모의고사에서 넣은 점수가 1�
 async function load(app: App, key: string, sid: string): Promise<void> {
   const g: Got = { at: Date.now(), data: null, err: "" };
   C.set(key, g);
-  try { g.data = await api<{ exams: Ex[]; rows: Row[] }>("mockScoresOf", { student_ids: [sid] }); }
+  // 조용한 읽기: 이 칸이 스스로 '불러오는 중' · 실패 한 줄을 보인다. 그리는 중에 시작하므로 방금 누른 단추([뒤 학생 ▶] · 학생 이름)에 묶이면
+  //   그 단추가 바쁨(누름 막기)이 되어 곧바로 다시 누른 것이 버려졌다(총괄 12-23)
+  try { g.data = await quietly(() => api<{ exams: Ex[]; rows: Row[] }>("mockScoresOf", { student_ids: [sid] })); }
   catch (e) { g.err = errMsg(e); }
   app.redraw();
 }

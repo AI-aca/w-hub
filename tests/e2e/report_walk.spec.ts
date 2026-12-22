@@ -223,11 +223,9 @@ test("학생 리포트: 반 · 차수 → 목록 → 보기 창(숫자 · 흐름
   expect(p1.title).toContain("[학습 성취 분석 리포트] 가상리포병(가상리포반)");
   done("4. [인쇄] 미리 보기(병 1차)", "-", `종이 ${p1.pages}쪽 · PDF ${p1.pdf}쪽 · 제목 '${p1.title}'`);
 
-  // 4-2. 목록에서 을(1차 끝 3회 결시): 숫자는 1 · 2회만, 그래프 3회 자리 '결시', 설명 글 · 성적표에 결시 — 보기 창 · 인쇄 종이 모두
-  //   인쇄 직후 [뒤 학생 ▶] 누름이 가끔(로컬 3번 중 1번) 먹지 않아(흠 목록 — 원인 미확인) 여기서는 창을 닫고 목록에서 을을 연다
-  await page.keyboard.press("Escape");
-  await expect(viewer(page)).toHaveCount(0);
-  await press(row("가상리포을").locator(".pv-open"));
+  // 4-2. 인쇄 바로 뒤 [뒤 학생 ▶] → 을(1차 끝 3회 결시): 숫자는 1 · 2회만, 그래프 3회 자리 '결시', 설명 글 · 성적표에 결시 — 보기 창 · 인쇄 종이 모두
+  //   (인쇄 직후 이 누름이 가끔 버려지던 것은 고침 — tests/e2e/print_next.spec.ts)
+  await press(v.getByRole("button", { name: /뒤 학생/ }));
   await expect(v.locator(".pv-pos")).toHaveText("3번째 / 모두 3명");
   await expect(v.locator(".rp-id .namebox")).toHaveText("가상리포을");
   const he = H1["가상리포을"];
@@ -253,7 +251,7 @@ test("학생 리포트: 반 · 차수 → 목록 → 보기 창(숫자 · 흐름
   expect([p1e.pages, p1e.pdf], "을 1차도 3쪽").toEqual([3, 3]);
   await page.keyboard.press("Escape");
   await expect(viewer(page)).toHaveCount(0);
-  done("4-2. 목록에서 을(끝 회 결시) · 인쇄", "-", `을 1차 환산 ${f1(he.kpi[0][0])}(반 ${f1(he.kpi[0][1])}) · 최종 ${f1(he.kpi[3][0])} · 3회 결시 · 종이 ${p1e.pages}쪽 · PDF ${p1e.pdf}쪽`);
+  done("4-2. [뒤 학생 ▶] → 을(끝 회 결시) · 인쇄", "-", `을 1차 환산 ${f1(he.kpi[0][0])}(반 ${f1(he.kpi[0][1])}) · 최종 ${f1(he.kpi[3][0])} · 3회 결시 · 종이 ${p1e.pages}쪽 · PDF ${p1e.pdf}쪽`);
 
   // 5. 차수 2차(4~6회, 기간 = 6회 날 ~ 학기 끝): 세 명 모두 리포트, 숫자 · 그래프(1~6회, 이번 기간 칸)
   await ks.selectOption({ label: "리포트 2차 · 4~6회" }); clicks++;
