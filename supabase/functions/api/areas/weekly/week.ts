@@ -80,7 +80,7 @@ export default [
     name: "weekSheet", who: { area: "scores_weekly", need: "viewer" },
     run: async ({ tx, ws, body, me, access }) => {
       const t = await termOf(tx, ws, body.term_id);
-      const { cls, sub } = await classSub(tx, t, body);
+      const { cls, sub, review_n } = await classSub(tx, t, body);
       const wid = numIn(body.week_id, "주차");
       const weeks = await termWeeks(tx, t.id);
       const week = weeks.find((w) => w.id === wid);
@@ -116,6 +116,12 @@ export default [
                                   order by v.no, v.student_id` : [];
       const nos = [...new Set(marks.map((x) => x.no as number))];
       const review = nos.map((no) => ({ no, rows: marks.filter((x) => x.no === no).map(({ student_id, score, state, ver }) => ({ student_id, score, state, ver })) }));
+      // 다음 차수 빈 칸(총괄 결정 12-22): 이 반 학생이 이 과목에서 넣은 가장 큰 차수 + 1 — 한도(review_n)를 넘거나 이미 이 칸의 차수면 없음(null).
+      //   넣으면 reviewSave(항목별 › 복습 테스트와 같은 자료)로 저장되고, 다시 읽으면 위 review 에 들어가 그다음 차수가 빈 칸이 된다. 계산(weekly_eval)은 그대로.
+      const [top] = c0 && ids.length ? await tx`select coalesce(max(no), 0)::int as n from class.review_scores
+                                     where term_id = ${t.id} and subject_id = ${sub} and student_id = any(${ids}::uuid[]) and (score is not null or state <> '응시')` : [{ n: 0 }];
+      const nx = Number(top?.n ?? 0) + 1;
+      const review_next = c0 && nx <= review_n && !nos.includes(nx) ? nx : null;
       const live = rows.filter((r) => !r.paused);
       const done = live.filter((r) => { const x = rec.get(r.student.id); return !!x && FILLED(x); }).length;
       const staff = await meStaff(tx, ws, me.email);
@@ -126,7 +132,7 @@ export default [
         cell: c0 ? { session_id: c0.session_id, class_id: cls, subject_id: sub, staff_id: c0.staff_id, on_date: c0.on_date, start_t: c0.start_t } : null,
         more_cells: cells.filter((c) => c !== c0).map((c) => ({ session_id: c.session_id, on_date: c.on_date, start_t: c.start_t, staff_id: c.staff_id })),
         sessions: cells.map((c) => ({ session_id: c.session_id, on_date: c.on_date, start_t: c.start_t, staff_id: c.staff_id })),
-        rows, review, fill: { done, total: live.length },
+        rows, review, review_next, fill: { done, total: live.length },
         mine: !!c0 && staff != null && c0.staff_id === staff,
         can_edit: !!c0 && editor && (!sc || c0.staff_id === sc.staff),
       };
