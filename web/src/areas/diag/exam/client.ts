@@ -9,7 +9,7 @@ type J = Record<string, unknown>;
 /** 끝에 붙은 빈 보기는 보이지 않는다(예전에 빈 칸째 저장된 문항 — 번호는 앞에서부터라 답 번호는 그대로) */
 const dropEmptyTail = (cs: string[]): string[] => { const a = [...cs]; while (a.length && !richPlain(a[a.length - 1])) a.pop(); return a; };
 const fail = (r: J): EnterFail => ({ ok: false, reason: (["wrong", "locked", "used", "expired"].includes(String(r.reason)) ? r.reason : "wrong") as EnterFail["reason"] });
-const who = (e: J): Examinee => ({ name: String(e.name ?? ""), grade: String(e.grade ?? ""), paper_title: String(e.paper_title ?? ""), time_limit_min: Number(e.time_limit_min) || 0, has_audio: e.has_audio === true });
+const who = (e: J): Examinee => ({ name: String(e.name ?? ""), grade: String(e.grade ?? ""), paper_title: String(e.paper_title ?? ""), time_limit_min: Number(e.time_limit_min) || 0, has_audio: e.has_audio === true, resumed: e.resumed === true });
 
 /** diagLoad 응답 → 시험지 */
 export function toPaper(r: J): ExamPaper {
@@ -42,7 +42,7 @@ export const diagClient: DiagExamClient = {
     return r.ok === true ? { ok: true, session: String(r.session), examinee: who((r.examinee ?? {}) as J) } : fail(r);
   },
   load: async (session) => toPaper(await api<J>("diagLoad", { session })),
-  save: async (session, answers) => { await api("diagSave", { session, answers }); },
+  save: async (session, answers, quit) => { await api("diagSave", { session, answers, ...(quit ? { quit: true } : {}) }); },
   playAudio: async (session, bundleId) => {
     const r = await api<J>("diagAudioPlay", { session, bundle_id: Number(bundleId) });
     return { url: String(r.url ?? ""), left: Number(r.left) || 0 };

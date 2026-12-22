@@ -16,6 +16,7 @@ import { courseOf, cellOf, termOf } from "../../lib/scope.ts";
 import { fail, numIn, numOpt, str, uuidOpt } from "../../lib/util.ts";
 import { label } from "../../lib/home_recent.ts";
 import { ENROLL_ACTIONS } from "../../lib/class_log.ts";
+import { SKIP_ACTION } from "../../lib/class_mock.ts";
 import { changeLogReady, FIELD_KO, kindKo, type Target, TARGET_KO, valueKo } from "../../lib/class_change.ts";
 import { LATER, type ULog, undoWhy } from "../../lib/class_undo.ts";
 import { type Field, lockCell, lockStudents, logRecords, mockInfo, putRecord, recVal } from "../weekly/actions.ts";
@@ -29,6 +30,8 @@ const SCREEN: Record<string, Target[]> = {
   student: ["record", "roster", "hope", "report"],
 };
 const ALL = Object.keys(TARGET_KO) as Target[];
+/** 모의고사 빼기 · 다시 넣기(core.audit_log — 빼기 줄은 change_log 대상이 아니라 migration 없이 변경 기록에서 읽는다, 총괄 결정 12-22): 이 화면들과 화면을 안 고른 조회에서. 보기만 */
+const SKIP_SCREENS = ["dash", "student"];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** 넘김 기준 시각: 이 동작이 next 로 준 DB 시각 글자 모양 + 실제 있는 날짜·시각만(아니면 400 — 검수 중간-1, 2026-02-30·99월 등 DB 500 차단) */
 const AT = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})(?:\.\d{1,6})?(?:Z|([+-])(\d{2})(?::?(\d{2}))?)?$/;
@@ -95,7 +98,19 @@ export default [
           ${ready ? tx`and not exists (select 1 from class.change_log c where c.target = 'roster' and c.course_id = ${cid} and c.student_id::text = a.detail->>'student_id' and c.at = a.at)` : tx``}
           ${curAt ? tx`and (a.at, -a.id) < (${curAt}::timestamptz, ${curId}::bigint)` : tx``}
         order by a.at desc, a.id asc limit ${limit + 1}` : []; // JS 정렬(번호 -a.id 큰 것 먼저)·넘김 기준 (a.at, -a.id) 와 같은 방향(검수 중간-4)
-      const events: Record<string, unknown>[] = [...rows.map((r): Record<string, unknown> => ({ ...r, src: "c" })), ...audits.map((a): Record<string, unknown> => ({ ...a, id: -Number(a.id), src: "a" }))]
+      // 모의고사 빼기 · 다시 넣기(평가 학생 상세에서 누름): 성적·실전특강 열람이 있을 때. 옛 기록(학생 · 까닭 없음)은 학생 이름 · 까닭 없이 보인다
+      const skips: Record<string, unknown>[] = sw && S == null && K == null && (screen == null || SKIP_SCREENS.includes(screen)) ? await tx`
+        select a.id::int as id, a.at, a.at::text as at_raw, to_char(a.at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at_ord, coalesce(u.name, '') as by_name,
+               a.detail->>'student_id' as student_id, a.detail->>'round' as round, a.detail->>'skip' as skip, a.detail->>'reason' as reason, s.name as sname, s.name_no
+        from core.audit_log a left join core.users u on u.email = a.email
+             left join people.students s on s.id = case when a.detail->>'student_id' ~* ${UUID.source} then (a.detail->>'student_id')::uuid end and s.workspace_id = ${ws}
+        where a.workspace_id = ${ws} and a.area = 'scores_weekly' and a.action = ${SKIP_ACTION} and jsonb_typeof(a.detail) = 'object'
+          and a.detail->>'term' in (select id::text from class.terms where course_id = ${cid} and (${termId}::bigint is null or id = ${termId}))
+          and (${st}::text is null or a.detail->>'student_id' = ${st}::text)
+          ${curAt ? tx`and (a.at, -a.id) < (${curAt}::timestamptz, ${curId}::bigint)` : tx``}
+        order by a.at desc, a.id asc limit ${limit + 1}` : [];
+      const events: Record<string, unknown>[] = [...rows.map((r): Record<string, unknown> => ({ ...r, src: "c" })), ...audits.map((a): Record<string, unknown> => ({ ...a, id: -Number(a.id), src: "a" })),
+        ...skips.map((a): Record<string, unknown> => ({ ...a, id: -Number(a.id), src: "k" }))]
         .sort((x, y) => (String(y.at_ord) > String(x.at_ord) ? 1 : String(y.at_ord) < String(x.at_ord) ? -1 : Number(y.id) - Number(x.id)));
       const page = events.slice(0, limit);
       const more = events.length > limit;
@@ -113,6 +128,14 @@ export default [
               session_id: null, class_id: null, subject_id: null, ref_id: null, before: b ?? null, after: a ?? null,
               before_ko: b == null || b === "" ? "빈칸" : String(b), after_ko: a == null || a === "" ? "빈칸" : String(a), can_undo: false });
           }
+          continue;
+        }
+        if (r.src === "k") {
+          const on = r.skip === "true", why = typeof r.reason === "string" ? r.reason : "";
+          out.push({ key: `k${-Number(r.id)}`, id: r.id, at: r.at, by_name: r.by_name, target: "mock_skip", target_ko: SKIP_ACTION, kind: on ? "add" : "delete",
+            kind_ko: on ? "빼기" : "다시 넣기", field: "", field_ko: on ? (why ? `까닭: ${why}` : "까닭 없음") : "", label: r.round != null && /^\d+$/.test(String(r.round)) ? `${r.round}회` : "",
+            student_id: r.student_id ?? null, name, session_id: null, class_id: null, subject_id: null, ref_id: null, before: !on, after: on,
+            before_ko: on ? "셈에 넣음" : "셈에서 뺌", after_ko: on ? "셈에서 뺌" : "셈에 넣음", can_undo: false });
           continue;
         }
         const tg = r.target as Target, f = String(r.field);

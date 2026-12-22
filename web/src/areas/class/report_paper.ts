@@ -1,4 +1,5 @@
 // 학생 리포트 종이 조각(report.ts 에서 나눔 — 400줄): 응답 모양 · 기간 이름 · 성적표 · 지원 가능 영재학교 표 · 11월 진단 두 쪽(0044).
+import { numText as nt } from "../../shared/core/numtext";
 import { html, nothing, type TemplateResult } from "lit-html";
 import type { App } from "../../shell/app";
 import { wsName } from "../../shell/app";
@@ -86,7 +87,7 @@ export function novSheet(app: App, r: Rep, cname: string, d: Resp, plans: Plan[]
 
 export function mockCell(c: MockCell, sum: boolean, conv = false): TemplateResult {
   if (c.v == null) return html`<td class="c" colspan="3">-</td>`;
-  return html`<td class="num ${sum ? "b" : ""}" style=${conv ? "color:var(--accent)" : ""}>${conv ? f1(c.v) : c.v}<small>${c.max != null ? `/${c.max}` : ""}</small></td><td class="num">${f1(c.avg)}</td><td class="num pc">${c.pct == null ? "-" : `${c.pct}%`}</td>`;
+  return html`<td class="num ${sum ? "b" : ""}" style=${conv ? "color:var(--accent)" : ""}>${conv ? f1(c.v) : nt(c.v)}<small>${c.max != null ? `/${c.max}` : ""}</small></td><td class="num">${f1(c.avg)}</td><td class="num pc">${c.pct == null ? "-" : `${nt(c.pct)}%`}</td>`;
 }
 /** rn: 회차 이름(11월 진단 '11월 1차' — 없으면 'n회차') */
 export function mockTable(ms: MockTable[], rn?: (m: number) => string): TemplateResult {

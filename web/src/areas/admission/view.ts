@@ -6,6 +6,7 @@
 // 6-10: 표 보기에 [예상질문](iqlist.ts) — 학생 한 명 › 예상질문 탭(iqview.ts, 주소 …/<학생 id>/interview/<등록 줄 번호>) · 점수 근거 탭(basis.ts, …/<학생 id>/basis[/<결과 번호>]).
 // 주소: #/<작업공간>/admission(목록) · #/<작업공간>/admission/<학생 id>(학생 한 명, 탭 하나: 생기부 진단) · #/<작업공간>/admission/<학생 id>/report/<진단 번호>/<parent|teacher|admin>(진단 결과표 3종, 6-4).
 // 영역이 꺼져 있으면(ready=false) 메뉴에 나오지 않는다(운영 화면 변화 없음). 작업공간 B(외고·국제고) 입시는 통합 구조 안에 넣을 때(계획서 14장).
+import { numText as nt } from "../../shared/core/numtext";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { admGo, admHref, forgetQ, href, markQ, qChanged, replaceHash, withQ } from "../../shared/core/route";
 import { admInner, admOuter, isAdmMenu } from "../../shared/core/admroute";
@@ -307,7 +308,7 @@ function diagCols(app: App, target: number): Col<Row>[] {
       cell: (r) => (r.last ? nw(ymd(r.last.created_at)) : r.files ? html`<span class="note">진단 전</span>` : html`<span class="note" title="올린 생기부 파일이 없습니다">생기부 없음</span>`) },
     { key: "t", label: "반영 학기", value: (r) => (r.last ? ({ A: 1, B: 2, C: 3, ALL: 4 })[r.last.stage] : null), cell: (r) => (r.last ? TERM_UP[r.last.stage] : D) },
     { key: "p", label: `점수 (목표 ${target})`, num: true, value: (r) => r.last?.total ?? null,
-      cell: (r) => (r.last?.total != null ? html`<b style=${r.last.total >= target ? "color:var(--ok)" : ""}>${r.last.total}</b>` : D) },
+      cell: (r) => (r.last?.total != null ? html`<b style=${r.last.total >= target ? "color:var(--ok)" : ""}>${nt(r.last.total)}</b>` : D) },
     { key: "g", label: "내신 관문", value: (r) => (r.last?.gate ? ({ fail: 0, warn: 1, pass: 2 })[r.last.gate] : null),
       cell: (r) => (r.last?.gate ? html`<span class=${GATE_CLS[r.last.gate]}>${GATE_KO[r.last.gate]}</span>` : D) },
     { key: "up", label: "생기부 올리기", act: true, value: (r) => r.files, cell: (r) => (!r.files && ed && r.track_status === "active" ? diagMainBtn(app, r) as TemplateResult : r.files && r.short_text && !r.last && ed && r.track_status === "active" ? reupLink(app, r) : D) }, { key: "r", label: "진단하기", act: true, value: () => "", cell: (r) => (r.files && !r.last && r.track_status === "active" && can(app, "admission", "admin") ? diagMainBtn(app, r) as TemplateResult : D) },

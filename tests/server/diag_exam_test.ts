@@ -132,6 +132,25 @@ Deno.test({ name: "④ 시간·듣기 서버 강제: 화면이 보낸 시간 칸
   eq((await sql`select s.answer from assess.item_scores s join assess.items i on i.id = s.item_id where s.attempt_id = ${b.attempt} and i.bank_question_id = ${P.q[1]}`)[0].answer, "제때 답", "늦은 답은 안 씀");
 }});
 
+Deno.test({ name: "④-2 그만두기(quit): 답 저장 · 세션 닫힘(옛 세션·옛 코드 못 씀) · 목록에서 '그만둠'으로 구별(코드 기한 = 시작 시각) · 이어하기 코드로 같은 응시 줄", ...opts, fn: async () => {
+  const b = await begin(P.pid, "가상그만");
+  eq(ok200(await call({ action: "diagSave", session: b.session, answers: { [P.q[1]]: "그만 전 답" }, quit: true })).quit, true);
+  no(await call({ action: "diagLoad", session: b.session }), 404, "그만둔 세션 끊김");
+  const [s] = await sql`select status, session_hash, code_expires_at <= started_at as quit_mark from assess.diag_sessions where id = ${b.id}`;
+  eq([s.status, s.session_hash, s.quit_mark], ["open", null, true]);
+  eq(ok200(await call({ action: "diagEnter", code: b.code, name: "가상그만" }, "10.8.8.8")).reason, "expired", "처음 코드로는 다시 못 들어옴");
+  const row = (ok200(await W("de", "diagSessions", { paper_id: P.pid })).rows as J[]).find((r) => r.id === b.id)!;
+  ok(row.attempt_id && Date.parse(row.code_expires_at) <= Date.parse(row.started_at), "목록 값으로 그만둠을 가림");
+  const r = ok200(await W("de", "diagSessionResume", { id: b.id }));
+  const e = ok200(await call({ action: "diagEnter", code: r.code, name: "가상그만" }, "10.8.8.9"));
+  eq(e.examinee.resumed, true, "이어하기 입장은 표시");
+  const row2 = (ok200(await W("de", "diagSessions", { paper_id: P.pid })).rows as J[]).find((x) => x.id === b.id)!;
+  ok(Date.parse(row2.code_expires_at) > Date.parse(row2.started_at), "이어하기 코드는 그만둠 표시가 아님");
+  const s2 = ok200(await call({ action: "diagStart", code: r.code, name: "가상그만" }, "10.8.8.9"));
+  eq(ok200(await call({ action: "diagLoad", session: s2.session })).responses[String(P.q[1])], "그만 전 답", "답 이어짐");
+  eq(ok200(await call({ action: "diagEnter", code: (await issue(P.pid, "가상새로")).code, name: "가상새로" }, "10.8.8.7")).examinee.resumed, false, "처음 입장은 아님");
+}});
+
 Deno.test({ name: "⑤ 제출 뒤 다시 들어오기 불가: 같은 세션(불러오기·저장·듣기·제출) · 같은 코드(입장·시작) · 폐기·이어하기 불가", ...opts, fn: async () => {
   const b = await begin(P.pid, "가상여섯");
   ok200(await call({ action: "diagSave", session: b.session, answers: { [P.q[1]]: "가상 처음 답" } }));
