@@ -323,17 +323,19 @@ function showConn(): void {
 /** 시작할 때 한 번(main.ts). 화면 그리기(hashchange)보다 먼저 듣도록 가장 먼저 부른다 */
 export function initNet(): void {
   booting = true;
-  document.addEventListener("pointerdown", (e) => { fieldChange = false; arm(e.target); }, true);
-  document.addEventListener("keydown", (e) => { fieldChange = false; if (e.key === "Enter" || e.key === " ") arm(e.target); }, true);
+  // 사람의 다음 입력(누름 · 키 · 글 쓰기 · 글 칸 바꿈)이 오면 앞 누름의 창(act)은 닫힌 것이다. 창은 다음 차례(after 0)에 닫히는데, 바쁜 PC 에서는 브라우저가
+  //   입력을 타이머보다 먼저 처리해 [+ 1문항]을 누른 직후 새 줄에 써서 떠난 저장이 [+ 1문항]에 묶여 단추가 5초 넘게 바빴다(CI 51143242536 analysis.spec:258)
+  document.addEventListener("pointerdown", (e) => { fieldChange = false; act = null; arm(e.target); }, true);
+  document.addEventListener("keydown", (e) => { fieldChange = false; act = null; if (e.key === "Enter" || e.key === " ") arm(e.target); }, true);
   document.addEventListener("change", (e) => {
     const el = e.target instanceof Element ? e.target.closest(PRESS) : null;
     if (el) { arm(el); openAct(el, pressKind(el)); return; }
-    fieldChange = true; // 끝은 아래 window 듣기(그 칸의 change 처리가 모두 끝난 뒤). 전파를 멈춘 처리가 있으면 다음 누름·키에서 푼다
+    act = null; fieldChange = true; // 끝은 아래 window 듣기(그 칸의 change 처리가 모두 끝난 뒤). 전파를 멈춘 처리가 있으면 다음 누름·키에서 푼다
   }, true);
   window.addEventListener("change", () => { fieldChange = false; });
   // 글 칸에 글을 쓰면 앞 누름은 끝난 것: [+ 1문항]을 누르고 1초 안에 새 줄에 써서 칸을 떠난 저장이 [+ 1문항] 누름의 종류(띠 · 실패 띠)를 얻지 않는다.
   //   (그 저장이 단추를 바쁘게 하지 않는 것은 act 가 지킨다 — 12-22 분석 화면 '새 줄 연속 입력'.) 고르기 칸·체크 칸(누름 대상)은 그 자체가 누름이라 그대로 둔다(change 에서 무장)
-  document.addEventListener("input", (e) => { if (!(e.target instanceof Element && e.target.closest(PRESS))) armed = null; }, true);
+  document.addEventListener("input", (e) => { if (!(e.target instanceof Element && e.target.closest(PRESS))) { armed = null; act = null; } }, true);
   // 바쁜 단추를 또 누르면 막는다(같은 저장이 두 번 나가지 않게 — 같은 내용의 요청 합치기는 api.ts). 막는 것은 그 단추의 누름이 일으킨 저장이
   //   도는 동안뿐이고, 그동안 단추는 늘 바쁜 모양이다(누름을 말없이 버리지 않는다 — app.css [aria-busy=true]).
   //   막지 않으면 이 click 을 처리하는 동안이 그 단추의 누름 창이다(capture 가 가장 먼저 듣는다)
