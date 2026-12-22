@@ -157,6 +157,9 @@ test("걷기 1(작업공간 A): 위 메뉴 → 문항 입력 → 시작 창(학�
   const rv = page.getByRole("region", { name: "AI 분석 검수" });
   await expect(rv).toBeVisible({ timeout: 90_000 });
   await expect(rv.getByRole("table", { name: "AI 분석 초안" }).locator("tbody tr")).toHaveCount(3);
+  // 수학(작업공간 A)은 검수 표에 범주 칸이 그대로(영어에서만 감춤 — 12-22) · AI 값이 처음 값
+  await expect(rv.getByRole("table", { name: "AI 분석 초안" }).locator("thead th", { hasText: "범주" })).toHaveCount(1);
+  await expect(rv.getByLabel("1번째 줄 범주")).toHaveValue("일반/교과");
   // 확정 전 총평 작성자는 'AI 초안'
   await expect(rv.getByTestId("ai-author")).toHaveValue("AI 초안");
   // 단원 칸: 긴 이름이 잘리지 않을 만큼 넓고(300px 넘음), 칸에 올리면 이름 전체(title)
