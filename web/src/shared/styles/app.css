@@ -504,8 +504,8 @@ dialog>.dh{margin-bottom:var(--net-h,0px)}
 /* 주소를 바꿔 불러오는 동안: 앞 자료는 두되 옅게(지금 자료로 착각하지 않게), 빈 상태 글('없습니다'·'고르세요')은 가림 */
 main.main[data-net=load]>:not(.head):not(.sidebtn){opacity:.55;transition:opacity var(--dur-fast) var(--ease-out)}
 main.main[data-net=load] .empty{visibility:hidden}
-/* 누른 단추·링크·탭: 응답이 올 때까지 바쁜 모양(다시 눌리지 않음 — net.ts) */
-[aria-busy=true]:is(button,a,[role=tab],select){cursor:progress;opacity:.7}
+/* 누른 단추·링크·탭: 그 누름의 요청이 끝날 때까지 바쁜 모양(net.ts). 그 누름의 저장이 도는 동안 다시 누르면 버리는데, 그때도 이 모양이다 — 누름 대상(net.ts PRESS) 모두에 */
+[aria-busy=true]:is(button,a,[role=tab],[role=button],summary,select,input){cursor:progress;opacity:.7}
 @media (max-width:767px){#toasts{left:var(--sp-4);right:var(--sp-4);bottom:var(--toast-bottom,var(--sp-4));width:auto;align-items:center;max-width:none}
   /* 화면 가득 창 안에서는 위에(아래 줄의 주 단추를 가리지 않게) */
   html.dlg-full #toasts{top:var(--toast-top,var(--sp-4));bottom:auto} /* 가득 창: 창 머리 줄(제목·✕) 바로 아래(--toast-top 은 dialog.ts 가 잰다) — 머리 줄·아래 단추 줄을 가리지 않게 */
