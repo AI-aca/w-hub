@@ -7,7 +7,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
-import { kstDay } from "../../shared/core/kst";
+import { kstDay, kstHm } from "../../shared/core/kst";
 import { clientKey } from "../../shared/core/resend";
 import { busyFlag, errMsg, openDialog, openSheet, savingLeave, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
@@ -19,6 +19,8 @@ import { classes, className, loadRoster, S, today } from "./state";
 import { classCond } from "./cond";
 import { viewTabs } from "./inner";
 import { SEL_FIT } from "./syllabus";
+/** 답글 시각(서버 UTC 시각 글) → 한국 "YYYY-MM-DD HH:MM". 글을 앞 16자로 자르면 시각이 9시간 일렀다(한국 08:30 → 23:30, 날짜는 전날) */
+const replyAt = (at: unknown): string => { const d = new Date(String(at ?? "")); return Number.isNaN(d.getTime()) ? "" : `${kstDay(d)} ${kstHm(d)}`; };
 
 export const INCIDENT_KINDS = ["학생 생활", "건강·안전", "수업 운영", "학부모 연락", "기타"];
 export const REQUEST_KINDS = ["수업 자료", "운영", "물품", "기타"];
@@ -213,7 +215,7 @@ function openRequest(app: App, id: number): void {
       ${q.mine && q.status !== "done" && can(app, "class", "editor") ? html`<button class="btn sm" @click=${() => editRequest(app, q, () => void get(redraw))}>고치기</button>` : nothing}
       <h3 style="margin:var(--sp-4) 0 var(--sp-2)">답글 ${one.replies.length}개</h3>
       ${one.replies.length ? one.replies.map((r) => html`<div class="card" style="padding:var(--sp-2) var(--sp-3);margin-bottom:var(--sp-2)">
-        <div class="note">${r.by || "-"} · ${String(r.at).slice(0, 16).replace("T", " ")}</div><div style="white-space:pre-wrap">${r.body}</div></div>`) : html`<div class="note">아직 답글이 없습니다.</div>`}
+        <div class="note">${r.by || "-"} · ${replyAt(r.at)}</div><div style="white-space:pre-wrap">${r.body}</div></div>`) : html`<div class="note">아직 답글이 없습니다.</div>`}
       ${one.admin ? html`<div class="form" style="margin-top:var(--sp-4)">
         <label class="fld"><span>상태</span><select .value=${live(f.status)} @change=${(e: Event) => { f.status = (e.target as HTMLSelectElement).value; }}>
           ${Object.entries(STATUS_KO).map(([v, l]) => html`<option value=${v} ?selected=${v === f.status}>${l}</option>`)}</select></label>

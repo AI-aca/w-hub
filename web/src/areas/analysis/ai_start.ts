@@ -8,6 +8,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api, ApiError, isDupUpload, putFile } from "../../shared/core/api";
+import { kstDay } from "../../shared/core/kst";
 import { clientKey } from "../../shared/core/resend";
 import { href, withQ } from "../../shared/core/route";
 import { filePick } from "../../shared/ui/file_pick";
@@ -195,6 +196,8 @@ function choose(title: string, msg: string, btns: [string, string, boolean?][]):
     { leave: null, onClose: () => { if (!done) ok(""); } });
   });
 }
+/** 저장 시각(서버 UTC 시각 글) → 한국 날짜. 앞 10자를 자르면 한국 0~9시에 저장한 것이 전날로 보였다 */
+const savedDay = (at: string | null | undefined): string => { const d = new Date(at ?? ""); return Number.isNaN(d.getTime()) ? "" : kstDay(d); };
 interface CheckRes { paper: { n: number; at: string; by: string } | null; open_run: { id: number; created_by: string } | null; block: { msg: string } | null }
 /** 같은 열쇠 확인 → 이어 갈지. 돌려줌: 'new' 새로 분석 · 'dup' 저장된 시험이 있어도 새로 · '' 그만 */
 async function guard(app: App): Promise<"new" | "dup" | ""> {
@@ -209,7 +212,7 @@ async function guard(app: App): Promise<"new" | "dup" | ""> {
     return "";
   }
   if (c.paper && c.paper.n > 0 && SD.mode === "full") {
-    const v = await choose("이미 등록된 시험입니다", `이미 분석 자료가 있습니다(문항 ${c.paper.n}개, 마지막 저장 ${String(c.paper.at ?? "").slice(0, 10)}${c.paper.by ? `, ${c.paper.by}님` : ""}).
+    const v = await choose("이미 등록된 시험입니다", `이미 분석 자료가 있습니다(문항 ${c.paper.n}개, 마지막 저장 ${savedDay(c.paper.at)}${c.paper.by ? `, ${c.paper.by}님` : ""}).
 새로 분석해 확정하면 지금 내용은 직전 저장본으로 보관됩니다.`, [["", "취소"], ["open", "기존 것 열기"], ["dup", "그래도 새로 분석", true]]);
     if (v === "open") { closeAndGo(app); return ""; }
     return v === "dup" ? "dup" : "";
