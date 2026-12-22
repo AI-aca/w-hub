@@ -619,9 +619,9 @@ test("평가 › 관리 대상(옛 집중관리 · 과목 경보): 담임 지정
   await page.goto(`/#/weiz/class/${term}/care/class/${pClass}?f=open`);
   const row = page.locator('table.fu tbody tr[data-kind="alert"]', { hasText: "김하나" });
   await expect(row).toBeVisible();
-  // 왼쪽 [평가] 숫자 = 관리 대상 처리할 것(처음 보기 = 반별 전체 — 학생은 P반뿐이라 이 반의 수와 같음, 총괄 결정 12-20): 김하나 반 하위 5 미조치 + 경보
-  await expect(page.locator(".kpi", { hasText: "처리할 것" }).locator(".v")).toHaveText("2건");
-  await expect(side(page).getByRole("link", { name: "평가", exact: true }).locator("small")).toHaveText("2");
+  // 왼쪽 [평가] 숫자 = 관리 대상 처리할 것(처음 보기 = 반별 전체 — 학생은 P반뿐이라 이 반의 수와 같음, 총괄 결정 12-20): 경보 하나(3명 반이라 반 하위 5 는 반 평균 아래 이두리뿐이고 이미 조치함, 원장님 12-22 18번)
+  await expect(page.locator(".kpi", { hasText: "처리할 것" }).locator(".v")).toHaveText("1건");
+  await expect(side(page).getByRole("link", { name: "평가", exact: true }).locator("small")).toHaveText("1");
   await expect(row).toContainText("과제 C·D 2회 연속");
   await expect(row).toContainText("기한 경과");
   await expect(page.locator(".head").getByRole("button", { name: "요약 복사" })).toBeEnabled();
