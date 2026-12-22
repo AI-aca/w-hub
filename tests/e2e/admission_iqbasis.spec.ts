@@ -153,9 +153,9 @@ test("목록 [예상질문] 칸: 위 탭 [영재학교 | 과학고]마다 그 �
   await open(page, "/#/weiz/interview", "bvw@test.kr");
   // 영재학교 탭(처음): 영재학교용 묶음만 · 과학고만 지원한 학생은 없음
   await expect(page.locator(".head .tabs").getByRole("tab", { selected: true })).toHaveText("영재학교");
-  // 열람: [질문] 칸은 단추가 없어 '-' · [답변] 칸은 묶음이 있을 때만 [답변 확인](총괄 msg_4dddd61655c8). 어느 기준 묶음인지는 아래 [답변 확인]이 여는 기준으로 본다
+  // 열람: [질문] 칸은 단추 없이 '만듦' · '아직 없음'(찾기 시험 A32) · [답변] 칸은 묶음이 있을 때만 [답변 확인](총괄 msg_4dddd61655c8). 어느 기준 묶음인지는 아래 [답변 확인]이 여는 기준으로 본다
   const ans = (who: string) => row(page, who).locator("td").nth(7); // 질문 · 문항 · 답 · 답변 차례(총괄 msg_6c7ae424412a 나)
-  await expect(row(page, "가상기준둘다").locator("td").nth(5)).toHaveText("-");
+  await expect(row(page, "가상기준둘다").locator("td").nth(5)).toHaveText("만듦"); // 열람: 단추 대신 뜻(찾기 시험 A32)
   await expect(ans("가상기준둘다").locator('[data-act="iq-answers"]')).toBeVisible();
   await expect(ans("가상기준영재"), "영재학교용 묶음 없음").toHaveText("-");
   await expect(row(page, "가상기준과고")).toHaveCount(0);
