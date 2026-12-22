@@ -194,6 +194,24 @@ Deno.test({ name: "일괄 진단: 학생마다 따로 — 한 명이 실패해�
   eq((await pending(T.ad)), []);
 }});
 
+Deno.test({ name: "진단 대상(admPending): 쉬던 DB 접속이 끊겨 있어도 500 이 아니라 새 접속으로 답함(항목 117 A26), 쓰기도 한 번만", ...opts, fn: async () => {
+  const before = (await pending(T.ad)).map((x: J) => x.record_file_id);
+  // 서버 함수가 들고 있는 쉬는 접속을 DB 쪽에서 끊는다(DB 다시 켜짐·쉬는 접속 정리와 같은 꼴). 이 시험의 접속(sql)은 남김
+  const kill = () => sql`select pg_terminate_backend(pid) from pg_stat_activity
+    where pid <> pg_backend_pid() and datname = current_database() and backend_type = 'client backend'`;
+  await kill();
+  eq((await pending(T.ad)).map((x: J) => x.record_file_id), before, "끊긴 뒤 첫 요청도 200");
+  // 쓰기: 끊긴 접속으로 시작도 못 한 것만 다시 하므로 같은 저장이 두 번 들어가지 않는다(AI 지시문 저장 = 새 버전 하나)
+  const cur = ok200(await W(T.ad, "admPromptGet", { key: "area3" }));
+  const n0 = (await sql`select count(*)::int as n from ai.prompts`)[0].n;
+  await kill();
+  ok200(await W(T.ad, "admPromptSave", { key: "area3", content: `${cur.content} 가상 덧붙임`, base: cur.version }));
+  eq((await sql`select count(*)::int as n from ai.prompts`)[0].n, n0 + 1, "새 버전 하나만");
+  // 뒤 시험(AI 지시문 기록 수)이 보는 것을 그대로 두려고 이 시험이 넣은 버전·기록을 지움(시험 DB)
+  await sql`delete from ai.prompts where key = 'area3' and version > ${cur.version}`;
+  await sql`delete from core.audit_log where action = 'AI 지시문 저장'`;
+}});
+
 Deno.test({ name: "진단 대상에 끝나지 않은 작업이 같이 옴(창을 닫았다 열어도 이어 보기)", ...opts, fn: async () => {
   const a = await bulkUpload(T.ed, S.A, "가상 생기부 일괄가 가상중", "C");
   const id = ok200(await W(T.ad, "admDiagStart", { record_file_id: a.record_file_id })).job_id;
