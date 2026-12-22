@@ -115,9 +115,11 @@ function calls(): [string, string, string, J, ((j: J) => unknown)?][] {
     ["weeklyBackup P", "owner", "weeklyBackup", { term_id: tP }, noHead],
     ["weeklyBackup Q", "owner", "weeklyBackup", { term_id: tQ }, noHead],
   ];
+  // evalClass 에 더한 칸(모의 빼기 화면 — 총괄 결정 12-22): 셈 방식 mock_mode · 빼기 skips · 회차 id · name. 빼고 비교(셈 숫자는 그대로인지 지킴)
+  const oldEval = (j: J) => { const { mock_mode: _m, skips: _s, ...x } = j; return { ...x, on_date: null, rounds: x.rounds.map(({ id: _i, name: _n, ...r }: J) => r) }; };
   for (const [ti, t] of w.terms.entries()) {
     for (const c of w.classes[ti]) {
-      out.push([`evalClass ${ti}-${c}`, "owner", "evalClass", { term_id: t, class_id: c, on_date: "2026-12-19" }, (j) => ({ ...j, on_date: null })]); // 기준일을 정해 둠(없으면 오늘 — 입시 일꾼 보고 12-20). 이 가지의 기준값은 응답 on_date 를 뺀 것이라 빼기도 둠
+      out.push([`evalClass ${ti}-${c}`, "owner", "evalClass", { term_id: t, class_id: c, on_date: "2026-12-19" }, oldEval]); // 기준일을 정해 둠(없으면 오늘 — 입시 일꾼 보고 12-20). 이 가지의 기준값은 응답 on_date 를 뺀 것이라 빼기도 둠
       for (const k of [1, 2, 3]) out.push([`reportData ${ti}-${c}-${k}`, "owner", "reportData", { term_id: t, class_id: c, k }, oldWords]);
     }
     out.push([`evalRounds ${ti}`, "owner", "evalRounds", { term_id: t }]);
