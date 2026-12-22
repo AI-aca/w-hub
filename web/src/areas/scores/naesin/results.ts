@@ -58,17 +58,22 @@ export function statsMain(app: App): TemplateResult {
   return wrap(statsBody(statsView(rows, pick()), stat(qFilter(rows, pick())), can(app, "scores_naesin", "admin"), () => app.redraw()));
 }
 
+/** 추이 그래프를 그리는 가장 적은 회차 수(그보다 적으면 표만) */
+const MIN_TREND = 3;
+
 /** 학교별 재원생 평균 추이(원본 rRenderTSchool): 전 학년도, 학년·학교급만 거름 */
 export function schoolMain(app: App): TemplateResult {
   const all = qRows(app, true);
   if (!all) return loading;
   const t = schoolTrend(all, { school: N.school, schoolName: schoolName(), grade: N.grade, level: N.level });
   if (!t.labels.length) return wrap(html`<div class="card"><div class="empty">기록이 없습니다. 점수는 [성적 입력]에서 넣습니다.</div></div>`);
+  // 회차가 셋보다 적으면 그래프 대신 표만(점 몇 개뿐인 넓은 판 — 원장님 결정 12-22 8번)
+  const few = t.labels.length < MIN_TREND;
   // 두 그래프는 나란히(공용 두 구역 6+6 — 그래프는 읽기 폭 760 에서 멈추므로 넓은 화면의 남는 폭을 둘째 그래프에, 1100 아래 한 줄) · 표는 상자 폭 그대로(항목 117)
-  return wrap(html`${duo(
+  return wrap(html`${few ? html`<p class="note" data-testid="nr-few">회차가 ${MIN_TREND}개 이상이면 그래프가 함께 나옵니다(지금 ${t.labels.length}회).</p>` : duo(
     html`<div class="card"><div class="ch"><h3>평균 점수</h3><span class="note">${N.school ? schoolName() : "기록 많은 학교 8곳 · 센터 전체"}</span></div><div class="cb">${lines(t.labels, t.avg)}</div></div>`,
     html`<div class="card"><div class="ch"><h3>90점 이상 비율 (%)</h3></div><div class="cb">${lines(t.labels, t.p90, "%")}</div></div>`, "6+6")}
-    <div class="card nr-mt"><div class="ch"><h3>회차별 표</h3><span class="note">${N.school ? schoolName() : "센터 전체"}</span></div>
+    <div class=${few ? "card" : "card nr-mt"}><div class="ch"><h3>회차별 표</h3><span class="note">${N.school ? schoolName() : "센터 전체"}</span></div>
       <div class="cb flush">${table(["회차", "응시", "평균", "만점", "90점 이상", "최고", "최저"], t.table, "", { keys: ["회차", "응시", "평균"], redraw: () => app.redraw() })}</div></div>`);
 }
 
@@ -111,7 +116,8 @@ export function studentMain(app: App): TemplateResult {
   return wrap(html`${bar}<div class="card"><div class="ch"><h3>${stuName(me.name, meUrl, { sheet: "" })}</h3>
     <span class="note">${me.school} · ${me.grade >= 1 && me.grade <= 3 ? `지금 ${me.grade}학년` : `${me.entry}입학`} · ${N.subject}</span>
     <span class="sp"></span>${meUrl ? html`<a class="lnk" href=${meUrl}>학생 상세</a>` : nothing}</div>
-    <div class="cb">${lines(v.labels, [{ label: me.name, data: v.score }, { label: "같은 학교·학년 평균", data: v.avg, center: true }], "", true)}
+    <div class="cb">${v.labels.length < MIN_TREND ? html`<p class="note" data-testid="nr-few" style="margin:0">회차가 ${MIN_TREND}개 이상이면 그래프가 함께 나옵니다(지금 ${v.labels.length}회).</p>`
+      : lines(v.labels, [{ label: me.name, data: v.score }, { label: "같은 학교·학년 평균", data: v.avg, center: true }], "", true)}
       <div style="margin-top:12px">${personTable(v.cells, v.tones)}</div>
       <div style="margin-top:10px"><button class="btn sm" @click=${() => go("")}>← 학교 표로</button></div></div></div>`);
 }
