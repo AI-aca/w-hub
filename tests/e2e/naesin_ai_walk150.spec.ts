@@ -164,8 +164,10 @@ test("걷기 1(작업공간 A): 위 메뉴 → 문항 입력 → 시작 창(학�
   await expect(unit1).toHaveValue("[중2] 다항식의 곱셈과 인수분해 연습 (22개정)");
   await expect(unit1).toHaveAttribute("title", "[중2] 다항식의 곱셈과 인수분해 연습 (22개정)");
   expect((await unit1.boundingBox())!.width).toBeGreaterThan(300);
-  // 고른 이름이 칸 안에 다 들어감: 같은 글꼴의 span 으로 글 폭을 재서 좌우 여백 + 꺾쇠(16px)와 더해 select 폭 안인지(CI 의 넓은 글꼴에서도)
-  expect(await unit1.evaluate((e) => { const st = getComputedStyle(e); const sp = document.createElement("span"); sp.style.cssText = `position:absolute;visibility:hidden;white-space:pre;font:${st.font}`; sp.textContent = (e as HTMLSelectElement).value; document.body.append(sp); const w = sp.getBoundingClientRect().width; sp.remove(); return w + parseFloat(st.paddingLeft) + parseFloat(st.paddingRight) + 16 <= e.clientWidth; })).toBe(true);
+  // 고른 이름이 칸 안에 다 들어감: select 가 고른 값 길이만큼 넓어지고(field-sizing:content), 같은 글꼴 span 으로 잰 글 폭 + 좌우 여백이 select 폭 안(CI 의 넓은 글꼴에서도)
+  const fit = await unit1.evaluate((e) => { const st = getComputedStyle(e); const sp = document.createElement("span"); sp.style.cssText = `position:absolute;visibility:hidden;white-space:pre;font:${st.font}`; sp.textContent = (e as HTMLSelectElement).value; document.body.append(sp); const text = sp.getBoundingClientRect().width; sp.remove(); return { fs: st.getPropertyValue("field-sizing"), text: Math.round(text), pad: parseFloat(st.paddingLeft) + parseFloat(st.paddingRight), cw: e.clientWidth }; });
+  expect(fit.fs, JSON.stringify(fit)).toBe("content");
+  expect(fit.text + fit.pad, JSON.stringify(fit)).toBeLessThanOrEqual(fit.cw);
   await shot(page, "w150_10_검수");
   // ④ 총평이 한 번 실패하게(가짜 AI 표지 없음) — [총평 다시]가 성공하면 실패 알림이 접히는지
   setPrompt("summary", "가상 총평 지시문(표지 없음)");
