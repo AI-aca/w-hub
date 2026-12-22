@@ -155,7 +155,7 @@ test("작업공간 A: 학생 고르기 → 생기부 올리기·진단 → 결�
   await idle(page);
   const kinds = page.getByRole("tablist", { name: "예상질문 종류" });
   await press(kinds.getByRole("tab", { name: /생기부 기반/ }));
-  await press(page.getByRole("button", { name: "만들기", exact: true }));
+  await press(page.getByRole("button", { name: "질문 만들기", exact: true }));
   await press(page.getByRole("dialog").getByRole("button", { name: "만들기" }));
   await expect(page.getByText("가상 AI 면접 질문 1").first()).toBeVisible({ timeout: 60_000 });
   await reload(page);
