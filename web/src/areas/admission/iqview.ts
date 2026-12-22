@@ -112,12 +112,13 @@ function makeBtn(app: App, k: IqKind): TemplateResult | undefined {
 }
 /** 빈 묶음 칸 안의 [질문 만들기](관리 — 머리의 [만들기]와 같은 일, 보조 단추). 못 만들면 단추는 꺼지고 옆에 '위 안내' 한 줄 — 까닭 글은 바로 위 안내 줄(callouts)에 이미 있어 되풀이하지 않음(찾기 시험 A33 — 흐린 머리 단추를 못 찾음) */
 function hereMake(app: App, k: IqKind): TemplateResult | typeof nothing {
-  if (!can(app, "admission", "admin")) return nothing;
-  const d = Q.data!, run = !!Q.jobs[jobKey(k, bOf(k))], b = iqBlock(k);
+  // 만드는 중이면 두지 않음(머리 단추와 위 안내 줄이 '만드는 중'을 보임 — 같은 단추 둘 X)
+  if (!can(app, "admission", "admin") || Q.jobs[jobKey(k, bOf(k))]) return nothing;
+  const d = Q.data!, b = iqBlock(k);
   const why = !open() || (k === "ps" && d.target === UNASSIGNED) || !!readyWhy(k) || !!b;
   return html`<div style="margin-top:12px;display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap">
-    <button class="btn" data-act="iq-make-here" ?disabled=${!!Q.busy || run || why} @click=${() => start(app, k)}>${run ? "만드는 중…" : "질문 만들기"}</button>
-    ${why && !run ? html`<span class="note" data-act="iq-make-why">위 안내를 먼저 해결하면 만들 수 있습니다.</span>` : nothing}</div>`;
+    <button class="btn" data-act="iq-make-here" ?disabled=${!!Q.busy || why} @click=${() => start(app, k)}>질문 만들기</button>
+    ${why ? html`<span class="note" data-act="iq-make-why">위 안내를 먼저 해결하면 만들 수 있습니다.</span>` : nothing}</div>`;
 }
 function resetBtn(app: App, k: IqKind): TemplateResult | typeof nothing {
   if (!can(app, "admission", "admin") || !setOf(k)) return nothing;
