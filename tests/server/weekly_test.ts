@@ -167,7 +167,8 @@ Deno.test({ name: "담임·집중관리·조치 기록", ...opts, fn: async () =
   let f = (await W(tch, "focusData", { term_id: I.term })).json;
   eq([f.k, f.wins.length, f.wins[0].label, f.me_staff], [0, 1, "지금까지", I.staff], "모의 3회 미만 → 지금까지");
   const A = f.classes.find((c: J) => c.id === I.A);
-  eq([A.homeroom_staff_id, A.focus.length, A.focus[0].score <= A.focus[1].score], [I.staff, 2, true], "최종 낮은 순");
+  // A반은 2명(5명 이하) → 반 평균보다 낮은 학생만(원장님 12-22 18번 — 예전에는 둘 다)
+  eq([A.homeroom_staff_id, A.n, A.focus.length, A.focus[0].score < A.focus[0].avg], [I.staff, 2, 1, true], "작은 반: 평균 아래 한 명");
   const fu = { term_id: I.term, student_id: I.가학생, subject_id: I.sub, staff_id: I.staff, on_date: "2026-09-08", kind: "보충수업", body: "오답 보충 40분" };
   eq((await W(onlyClass, "followupSave", fu)).status, 403, "수업 권한만으로는 기록 못 함");
   for (const bad of [{ kind: "숙제" }, { body: "" }, { on_date: "9월" }, { subject_id: 999999 }, { student_id: "00000000-0000-0000-0000-000000000000" }]) {

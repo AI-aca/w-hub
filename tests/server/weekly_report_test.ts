@@ -159,7 +159,9 @@ Deno.test({ name: "1·2지망: 입력 권한, 목록 학교만, 평가 결과에
   // 집중관리 반별 표에 1지망 판단
   const f = (await W(viewer, "focusData", { term_id: I.term, k: 1 })).json;
   const A = f.classes.find((c: J) => c.id === I.A);
-  eq(A.focus.map((x: J) => [x.hope1, x.h1pv]), [["경기과학고", "근접"], ["인천과학예술영재학교", "근접"], ["서울과학고", "안전"]], "최종 낮은 순 + 1지망 판단");
+  // A반은 3명(5명 이하) → 반 평균보다 낮은 학생만(원장님 12-22 18번 — 예전에는 셋 다: 경기 근접 · 인천 근접 · 서울 안전)
+  eq([A.n, A.focus.every((x: J) => x.score < x.avg)], [3, true], "작은 반: 평균 아래만");
+  eq(A.focus.map((x: J) => [x.hope1, x.h1pv]), [["경기과학고", "근접"]], "최종 낮은 순 + 1지망 판단");
 }});
 
 Deno.test({ name: "학생 리포트: 차수·성적표(평균·상위 %)·지원 가능·총평 저장", ...opts, fn: async () => {
