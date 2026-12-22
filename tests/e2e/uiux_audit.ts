@@ -14,6 +14,9 @@ export type Finding = { rule: string; sig: string; n: number; sample: string };
 export async function audit(page: Page, wide = false): Promise<{ findings: Finding[]; texts: Record<string, string[]> }> {
   // 끝이 있는 움직임(창 열림 등)이 끝난 뒤에 잰다 — 여는 중(0.98배)에 재면 24px 칸이 23.5px 로 나온다. 끝없는 것(불러오는 중 글자)은 기다리지 않는다
   //   스크롤에 묶인 움직임(위 메뉴 흐림)은 시계로 끝나지 않으므로 문서 시계 것만, 그래도 1초까지만
+  //   먼저 두 화면 틀(rAF)을 기다린다 — 창 크기를 막 바꾼 뒤에는 폭 조건(matchMedia) 바뀜 알림이 다음 화면 틀에 와서 화면을 다시 그린다(왼쪽 목록이 펼쳐짐).
+  //   그 전에 움직임을 모으면 새로 생긴 줄의 켜짐 움직임(item-on: 바탕이 투명에서 시작)을 놓치고, 움직이는 중에 재어 '글자_대비부족'이 났다(admission_report 1280 흔들림)
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   await page.evaluate(() => Promise.race([new Promise((r) => setTimeout(r, 1000)), Promise.all(document.getAnimations()
     .filter((x) => x.timeline === document.timeline && x.effect?.getComputedTiming().iterations !== Infinity).map((x) => x.finished.catch(() => undefined)))]));
   return await page.evaluate((wide) => {

@@ -157,7 +157,7 @@ test("3. 예상질문(자소서 기반): [만들기] → 가짜 AI → 질문이
   await open(page, "owner@test.kr", iqUrl());
   // 앞 시험이 생기부 기반 질문을 만들어 두어 처음엔 그 탭이 열린다(질문이 있는 탭 먼저 — 입시 둘러보기 117) → 자소서 기반 탭을 고른다
   await page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { name: /자소서 기반/ }).click();
-  await page.getByRole("button", { name: "만들기", exact: true }).click();
+  await page.getByRole("button", { name: "질문 만들기", exact: true }).click();
   const mk = dlg(page, "자소서 예상질문 만들기");
   await expect(mk, "처음 만들 때도 요금 확인 창").toContainText("AI 요금이 듭니다");
   await mk.getByRole("button", { name: "만들기" }).click();

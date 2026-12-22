@@ -253,7 +253,7 @@ test("작업공간 B 입시: 학생 넣기 → 생기부·진단 → 손 채점 
   const ivNote = (await page.getByRole("status").allTextContents()).filter((t) => t.trim()).join(" ");
   console.log("예상질문 종류:", kt.join(" / "));
   await press(kinds.getByRole("tab", { name: /생기부 기반/ })); // 자소서 기반은 최종 제출 뒤에만(화면 안내)
-  await press(page.getByRole("button", { name: "만들기", exact: true }));
+  await press(page.getByRole("button", { name: "질문 만들기", exact: true }));
   await press(page.getByRole("dialog").getByRole("button", { name: "만들기" }));
   await expect(page.getByText("가상 AI 면접 질문 1").first()).toBeVisible({ timeout: 90_000 });
   await reload(page);

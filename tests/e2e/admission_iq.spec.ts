@@ -244,7 +244,7 @@ test("만들기: 학생 답이 있는 묶음은 원장만 [다시 만들기](관
   expect((await db`select count(*)::int as n from core.jobs where kind like 'iq_%'`)[0].n, "취소하면 작업을 만들지 않음").toBe(0);
   await expect(page.getByText("AI 지시문이 아직 없습니다"), "보는 종류(자소서 기반)와 상관없는 지시문 안내는 숨김").toHaveCount(0);
   await page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { name: /생기부 기반/ }).click();
-  await expect(page.getByRole("button", { name: "만들기", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "질문 만들기", exact: true })).toBeDisabled();
   await expect(page.getByText("AI 지시문이 아직 없습니다(예상질문(생기부 기반))")).toBeVisible();
   await clean(page, "예상질문 탭(관리)");
   await shot(page, "04_생기부기반_지시문없음");
@@ -273,7 +273,7 @@ test("진행 보기: 만드는 중 작업이 있으면 안내·단추 꺼짐 · 
   await shot(page, "05_만드는중");
   await db`update core.jobs set status = 'failed', error = 'AI 응답이 끊겼습니다. 다시 눌러 주세요.', message = 'AI 응답이 끊겼습니다. 다시 눌러 주세요.', finished_at = now() where id = ${j.id}`;
   await expect(page.locator("#toasts")).toContainText("AI 응답이 끊겼습니다", { timeout: 10_000 });
-  await expect(page.getByRole("button", { name: "만들기", exact: true })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "질문 만들기", exact: true })).toBeEnabled();
 });
 
 test("질문과 답 삭제: 답이 있으면 관리는 까닭만(원장만 — 서버도 막음) · 원장은 지울 질문·답 개수를 보이는 확인 창 → 지움 → 미생성 · 목록도 미생성", async ({ page, browser }) => {

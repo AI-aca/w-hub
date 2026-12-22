@@ -8,7 +8,7 @@ import { deepStrictEqual, ok } from "node:assert";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 import { FAKE_KEY, serveStorage } from "./fake_storage.ts";
-import { AREA, HAND, ITEM, type Stage, STAGES, TERM, TOTAL } from "./wadmission/stage_hand.ts";
+import { AREA, AREA_REM, BEST, BEST_BAND, HAND, ITEM, type Stage, STAGES, TERM, TOTAL } from "./wadmission/stage_hand.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 
 import { testPort } from "../local/ports.mjs";
@@ -88,6 +88,8 @@ Deno.test({ name: "준비: 입시 영역 켜기(시험 DB 만)·계정(열람·�
   await sql`insert into core.settings (key, value) values ('gemini_key', '"calc-test-key"'::jsonb), ('gemini_model', '"calc-test-model"'::jsonb)
     on conflict (key) do update set value = excluded.value`;
   await sql`delete from ai.prompts where workspace_id = 'weiz' and area = 'admission'`;
+  // 지원 구간 손 계산은 처음 값(310 · 290 · 270 · 250) 기준 — 앞 시험(admission_bulk_test)이 바꿔 둔 목표 · 구간을 지운다(CI 는 DB 를 이어 씀)
+  await sql`delete from core.settings where key = 'admission_scoring'`;
   const txt: J = { common: "공통 지시문", area1: "<<A1>>", area2: "<<A2>>", area3: "<<A3>>", gate: "<<GATE>>", advice: "ADVICE {{PLAN}} 값={{PAYLOAD}}" };
   for (const k of Object.keys(txt)) await sql`insert into ai.prompts (workspace_id, area, key, version, content) values ('weiz', 'admission', ${k}, 1, ${txt[k]})`;
 }});
@@ -103,6 +105,7 @@ for (const st of STAGES) {
     eq(got, Object.fromEntries(Object.entries(ITEM[st]).map(([k, v]) => [Number(k), v])), "30항목 = 손 계산");
     eq([d.scores_json.areaCurrent, d.total, d.scores_json.currentTotal], [AREA[st], TOTAL[st], TOTAL[st]], "영역·총점 = 손 계산");
     eq(sum(d.scores_json.areaCurrent), d.total, "영역 합 = 총점");
+    eq([d.scores_json.bestCaseTotal, d.scores_json.bestCaseBand], [BEST[st], BEST_BAND[st]], "남은 학기 최대 도달 · 지원 구간 = 손 계산");
     eq(sum(Object.values(got) as number[]), d.total, "30항목 합 = 총점");
   }});
 
@@ -114,6 +117,7 @@ for (const st of STAGES) {
     const adm = ok200(await W("ad", "admReport", { diagnosis_id: D[st], mode: "admin" }));
     for (const [k, r] of [["학부모용", par], ["교사용", tea], ["관리자용", adm]] as [string, J][]) {
       eq([r.diagnosis.stage, r.report.scores.currentTotal, r.report.scores.areaCurrent], [st, TOTAL[st], AREA[st]], `${k} 점수`);
+      eq([r.report.scores.bestCaseTotal, r.report.scores.areaRemaining, r.report.scores.bestCaseBand], [BEST[st], AREA_REM[st], BEST_BAND[st]], `${k} 남은 학기 최대`);
     }
     eq([par.report.items, tea.report.items.length, adm.report.items.length], [null, 30, 30], "학부모용은 30항목 없음 · 교사용·관리자용 30항목");
     eq(sum((adm.report.items as J[]).map((i) => i.current)), TOTAL[st], "관리자용 30항목 합 = 총점");
