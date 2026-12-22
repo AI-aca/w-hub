@@ -52,7 +52,8 @@ interface Req { el: Element | null; kind: Kind; read: boolean; abort: () => void
 /** 저장 — 읽기·저장 가름은 누른 것의 종류(링크·탭·고르기 칸·단추)가 아니라 동작 이름으로만 한다(#161 확인 검수 N1).
  *  저장이면 본문을 옅게 하지 않고, 8초에 그만두기를 주지 않고, 끝나면 알리고, 결과를 모르는 실패엔 [다시 불러오기] */
 const saving = (r: Req) => r.kind !== "quiet" && !r.read;
-let armed: { el: Element | null; kind: Kind; at: number } | null = null;
+/** saved = 이 누름이 이미 저장을 시작함(그 뒤 누름 창 안에서 시작한 읽기는 저장 뒤 다시 읽기 — 이어받은 읽기와 같이 다시 누름을 막지 않는다) */
+let armed: { el: Element | null; kind: Kind; at: number; saved?: boolean } | null = null;
 const live = new Set<Req>();
 /** 바쁜 요소 → 기다리는 요청 수. stop = 그 가운데 다시 누름을 막는 요청 수(쓰기 단추 등, kind press — 이어받은 읽기는 빼고). at = 그 요소가 바빠진(첫 요청이 시작한) 때.
  *  길잡이(링크·탭·조건 칸·◀ ▶)는 바쁜 모양만 — 빨리 두 번 넘기기를 막지 않는다 */
@@ -92,7 +93,12 @@ export function begin(abort: () => void, action = ""): Req | null {
   const t = now(), read = READS.has(action);
   if (hush || fieldChange || QUIET.has(action)) return { el: null, kind: "quiet", read, abort, at: t };
   let r: Req | null = null, chained = false;
-  if (armed && t - armed.at < ARM_MS) { r = { el: armed.el, kind: armed.kind, read, abort, at: t }; lastSave = false; }
+  if (armed && t - armed.at < ARM_MS) {
+    r = { el: armed.el, kind: armed.kind, read, abort, at: t }; lastSave = false;
+    // 저장이 빨리 끝나 다시 읽기가 누름 창(ARM_MS) 안에 시작해도 이어받은 읽기로 본다(CI 처럼 빠른 곳 — PR 378 첫 CI 에서 둘째 누름이 또 버려짐)
+    if (read && armed.saved) chained = true;
+    if (saving(r)) armed.saved = true;
+  }
   // 이어받기(누른 뒤 이어지는 요청): 읽기는 이어받는다. 저장은 앞 사슬에 저장이 있었을 때만 — 누름과 상관없는 칸 저장이 우연히 60ms 안에 시작했다고
   //   누름의 종류(띠·8초 안내·실패 띠)를 얻지 않게(#161 두 번째 확인 검수 그 밖 2)
   else if ((live.size || t - lastEnd < CHAIN_MS) && (read || lastSave)) { r = { el: lastEl, kind: lastKind, read, abort, at: t }; chained = true; }
