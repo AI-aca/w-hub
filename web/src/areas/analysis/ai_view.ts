@@ -7,7 +7,7 @@ import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { type CodeKind, FIELD_LABEL, fieldsOf, type QField, type Question, unitOptions } from "../../shared/core/paper_calc";
 import { go } from "../../shared/core/route";
-import { ask, errMsg, toast } from "../../shared/ui/ui";
+import { ask, errMsg, toast, clearToast } from "../../shared/ui/ui";
 import { can, type App } from "../../shell/app";
 import { codesOf, loadList, loadMarks, subjectsOf } from "./state";
 import { openEditor } from "./editor";
@@ -27,7 +27,8 @@ const CODE: Partial<Record<QField, CodeKind>> = { form: "form", source: "source"
 /** 칸 폭(문항 입력 표 input.ts 와 같은 값) */
 const COL_W: Record<QField, string> = {
   no: "width:72px", form: "width:118px", source: "width:118px", qtype: "width:118px",
-  unit: "width:210px", difficulty: "width:96px", variant: "width:96px", content: "min-width:240px", note: "min-width:120px",
+  // 단원 칸은 긴 이름('[중3] 다항식의 곱셈과 인수분해 (15개정)')이 잘리지 않게 넓힘(항목 150 실제 AI 확인 12-22)
+  unit: "width:330px", difficulty: "width:96px", variant: "width:96px", content: "min-width:240px", note: "min-width:120px",
 };
 const blankQ = (): Question => ({ no: "", form: "", source: "", qtype: "", unit: "", difficulty: "", variant: "", content: "", note: "" });
 
@@ -105,7 +106,7 @@ function cell(app: App, r: Run, q: Question, i: number, f: QField, ro: boolean):
     const base = codesOf(code, r.subject, r.level);
     const opts = code === "unit" ? unitOptions(base, r.level, r.grade, r.school_year, "") : base;
     const out = !!v && !opts.includes(v);
-    return html`<td class="inp sel3 l ${out ? "ai-out" : ""}"><select aria-label=${lab} ?disabled=${ro} title=${out ? "선택 목록에 없는 값입니다. 목록에서 고르세요." : ""}
+    return html`<td class="inp sel3 l ${f === "unit" ? "ai-unit" : ""} ${out ? "ai-out" : ""}"><select aria-label=${lab} ?disabled=${ro} title=${out ? "선택 목록에 없는 값입니다. 목록에서 고르세요." : v}
       @change=${(e: Event) => set((e.target as HTMLSelectElement).value)}><option value="" ?selected=${!v}></option>
       ${out ? html`<option selected>${v}</option>` : nothing}${opts.map((o) => html`<option ?selected=${o === v}>${o}</option>`)}</select></td>`;
   }
@@ -137,7 +138,7 @@ function review(app: App, r: Run, ed: boolean): TemplateResult {
     ${(AIS.got?.checks?.orient ?? []).map((o) => html`<p class="note" role="status">${o.page} 쪽: AI 가 방향을 정하지 못했습니다${o.note ? `(${o.note})` : ""}. [쪽 그림 보기]로 확인해 주세요.</p>`)}
     ${AIS.got?.checks?.stale && ed ? html`<p class="ai-warn" role="alert">분석한 뒤에 시험지 원문을 고쳤습니다. 고친 원문으로 다시 분석하려면 <button class="btn sm" ?disabled=${AIS.acting || AIS.confirming} @click=${() => void redo(app, "analyze")}>분석 다시</button></p>` : nothing}
     ${outs ? html`<p class="ai-warn" role="alert">선택 목록에 없는 값 ${outs}칸(빨간 칸) — 목록에서 고른 뒤 확정할 수 있습니다.</p>` : nothing}
-    <div class="gridwrap tbox"><table class="g full" aria-label="AI 분석 초안" style="min-width:1180px">
+    <div class="gridwrap tbox"><table class="g full" aria-label="AI 분석 초안" style="min-width:1300px">
       <colgroup><col style="width:44px">${cols.map((c) => html`<col style=${COL_W[c]}>`)}<col style="width:110px"><col style="width:200px">${ro ? nothing : html`<col style="width:72px">`}</colgroup><thead><tr><th>순서</th>${cols.map((c) => html`<th class=${c === "content" || c === "note" ? "l" : ""}>${FIELD_LABEL[c]}</th>`)}<th>범주</th><th>AI 메모</th>${ro ? nothing : html`<th>삭제</th>`}</tr></thead>
       <tbody>${d.questions.map((q, i) => { const memo = memoText(i);
         return html`<tr><td class="c note">${i + 1}</td>${cols.map((c) => cell(app, r, q, i, c, ro))}${catCell(app, d, i, ro)}<td class="note ai-memo">${memo}</td>
@@ -276,6 +277,7 @@ function sumCard(app: App, r: Run, j: Job | null, ed: boolean): TemplateResult {
 /** ④ 총평 작업이 끝남(ai_state tick): 잘 끝났으면 문항 입력을 다시 불러 총평 칸을 보이고, 실패면 카드에 [총평 다시] */
 function summaryDone(app: App, g: GetRes): void {
   if (g.job?.status === "failed") { toast("총평을 쓰지 못했습니다. [총평 다시]를 눌러 주세요.", "bad"); return; }
+  clearToast("총평을 쓰지 못했습니다"); // [총평 다시]가 성공하면 앞의 실패 알림을 접음
   resetAi();
   void openEditor(app).then(() => app.redraw());
   toast(g.job?.message || "총평을 썼습니다.", "ok", { act: { label: "문항 리포트 보기", run: () => go(app.ws, "naesin", "qreport") } });

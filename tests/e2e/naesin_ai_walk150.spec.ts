@@ -65,6 +65,8 @@ test("준비: 두 작업공간 영역 · 과목(수학 · 영어) · 가상 학�
   await call(request, "anaCodesSave", { kind: "form", subject: "수학", level: "중", names: ["객관식", "서답형"] });
   // 유형 선택 목록: 일반/교과 · 신경향만(융합 없음 — AI 범주가 목록에 있을 때만 유형 칸에, 총괄 결정 12-22)
   await call(request, "anaCodesSave", { kind: "qtype", subject: "수학", level: "중", names: ["일반/교과", "신경향"] });
+  // 긴 단원 이름 하나(검수 표 단원 칸이 잘리지 않는지 — 항목 150 실제 AI 확인 12-22). 2026학년도 중2 = 22개정
+  await call(request, "anaCodesSave", { kind: "unit", subject: "수학", level: "중", names: ["[중2] 다항식의 곱셈과 인수분해 연습 (22개정)"] });
   const q = { no: "1", form: "객관식", source: "", qtype: "", unit: "", difficulty: "중", variant: "", content: "가상 기존 문항", note: "" };
   await call(request, "anaSave", { school_id: S.sc, school_year: year, subject: "수학", grade: 2, semester: 1, period: "기말", comment: "", questions: [q] });
   sql(`select setval(pg_get_serial_sequence('exam_analysis.ai_runs', 'id'), ${1000 + Math.floor(Math.random() * 1_000_000)})`);
@@ -148,7 +150,7 @@ test("걷기 1(작업공간 A): 위 메뉴 → 문항 입력 → 시작 창(학�
   const prog = page.getByRole("region", { name: "AI 분석 진행" });
   await expect(prog.getByRole("alert")).toBeVisible({ timeout: 90_000 });
   await shot(page, "w150_09_분석실패");
-  setPrompt("analyze_basic", `<<EX_ANALYZE>>${JSON.stringify({ q1: { note: "가상 AI 비고: 그래프 그림 확인" }, q3: { note: "가상 AI 비고: 서술 기준 확인" } })}<<END>>`);
+  setPrompt("analyze_basic", `<<EX_ANALYZE>>${JSON.stringify({ q1: { note: "가상 AI 비고: 그래프 그림 확인", unit: "[중2] 다항식의 곱셈과 인수분해 연습 (22개정)" }, q3: { note: "가상 AI 비고: 서술 기준 확인" } })}<<END>>`);
   await prog.getByRole("button", { name: /다시/ }).first().click();
   const ok = page.locator("dialog[open]").filter({ hasText: "다시" });
   if (await ok.count()) await ok.getByRole("button", { name: "다시 하기" }).click();
@@ -157,7 +159,18 @@ test("걷기 1(작업공간 A): 위 메뉴 → 문항 입력 → 시작 창(학�
   await expect(rv.getByRole("table", { name: "AI 분석 초안" }).locator("tbody tr")).toHaveCount(3);
   // 확정 전 총평 작성자는 'AI 초안'
   await expect(rv.getByTestId("ai-author")).toHaveValue("AI 초안");
+  // 단원 칸: 긴 이름이 잘리지 않을 만큼 넓고(300px 넘음), 칸에 올리면 이름 전체(title)
+  const unit1 = rv.getByRole("table", { name: "AI 분석 초안" }).getByLabel("1번째 줄 단원");
+  await expect(unit1).toHaveValue("[중2] 다항식의 곱셈과 인수분해 연습 (22개정)");
+  await expect(unit1).toHaveAttribute("title", "[중2] 다항식의 곱셈과 인수분해 연습 (22개정)");
+  expect((await unit1.boundingBox())!.width).toBeGreaterThan(300);
+  // 고른 이름이 칸 안에 다 들어감: select 가 고른 값 길이만큼 넓어지고(field-sizing:content), 같은 글꼴 span 으로 잰 글 폭 + 좌우 여백이 select 폭 안(CI 의 넓은 글꼴에서도)
+  const fit = await unit1.evaluate((e) => { const st = getComputedStyle(e); const sp = document.createElement("span"); sp.style.cssText = `position:absolute;visibility:hidden;white-space:pre;font:${st.font}`; sp.textContent = (e as HTMLSelectElement).value; document.body.append(sp); const text = sp.getBoundingClientRect().width; sp.remove(); return { fs: st.getPropertyValue("field-sizing"), text: Math.round(text), pad: parseFloat(st.paddingLeft) + parseFloat(st.paddingRight), cw: e.clientWidth }; });
+  expect(fit.fs, JSON.stringify(fit)).toBe("content");
+  expect(fit.text + fit.pad, JSON.stringify(fit)).toBeLessThanOrEqual(fit.cw);
   await shot(page, "w150_10_검수");
+  // ④ 총평이 한 번 실패하게(가짜 AI 표지 없음) — [총평 다시]가 성공하면 실패 알림이 접히는지
+  setPrompt("summary", "가상 총평 지시문(표지 없음)");
   // 확정 전 확인 모두 → 확정 → 문항 입력 표 · 총평
   const box = rv.getByTestId("ai-todo");
   await expect(async () => {
@@ -167,7 +180,28 @@ test("걷기 1(작업공간 A): 위 메뉴 → 문항 입력 → 시작 창(학�
   await rv.getByRole("button", { name: "확정 저장" }).click();
   const table = page.getByRole("table", { name: "문항 입력 표" });
   await expect(table.getByLabel("1번째 줄 문항 내용")).toHaveValue("가상 일차함수 그래프의 기울기", { timeout: 30_000 });
+  const card = page.getByRole("region", { name: "AI 총평" });
+  await expect(card.getByRole("button", { name: "총평 다시" })).toBeVisible({ timeout: 60_000 });
+  const failToast = page.locator("#toasts .toast.bad").filter({ hasText: "총평을 쓰지 못했습니다" });
+  await expect(failToast).toHaveCount(1);
+  setPrompt("summary", "<<EX_SUMMARY>>");
+  await card.getByRole("button", { name: "총평 다시" }).click();
+  const again = page.locator("dialog[open]").filter({ hasText: "총평 다시" });
+  if (await again.count()) await again.getByRole("button", { name: "다시 하기" }).click();
   await expect(page.getByLabel("문항 분석 총평")).toHaveValue("가상 총평: 개념과 계산이 고르게 출제되었습니다.", { timeout: 60_000 });
+  await expect(failToast).toHaveCount(0); // 성공하면 앞의 실패 알림은 접힘
+  // 총평 글자 수: 600자 넘으면 눈에 띄게(자르지 않고 저장도 막지 않음)
+  const cnt = page.getByTestId("sum-count");
+  await expect(cnt).toHaveText(`${[..."가상 총평: 개념과 계산이 고르게 출제되었습니다."].length}자`);
+  await expect(cnt).toHaveAttribute("data-over", "0");
+  const long = "가상 긴 총평 ".repeat(90).trim();
+  await page.getByLabel("문항 분석 총평").fill(long);
+  await expect(cnt).toHaveText(`${[...long].length}자 · 600자 넘음`);
+  await expect(cnt).toHaveAttribute("data-over", "1");
+  await page.getByLabel("문항 분석 총평").blur(); // 칸을 떠나면 저장(600자 넘어도 막지 않음)
+  await expect.poll(async () => ((await call(page.request, "anaSheet", { school_id: S.sc2, school_year: year, subject: "수학", grade: 2, semester: 1, period: "기말" })).paper?.comment ?? ""), { timeout: 20_000 }).toBe(long);
+  await expect(page.getByLabel("문항 분석 총평")).toHaveValue(long);
+  await shot(page, "w150_11b_총평글자수");
   // AI 가 채운 칸(총괄 결정 12-22): 유형 = 범주가 유형 목록에 있을 때만(1 · 2번 일반/교과, 3번 융합은 목록에 없어 빈칸) · 비고 = AI note · 총평 작성자 = 확정한 사람
   await expect(table.getByLabel("1번째 줄 유형")).toHaveValue("일반/교과");
   await expect(table.getByLabel("3번째 줄 유형")).toHaveValue("");

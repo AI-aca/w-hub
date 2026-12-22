@@ -3,7 +3,7 @@
 //   서버 동작: supabase/functions/api/areas/analysis/ai.ts · ai_review.ts. 상태 이름은 0033 ai_runs.status.
 import { api, ApiError, isDupUpload, putFile } from "../../shared/core/api";
 import type { Question } from "../../shared/core/paper_calc";
-import { after, errMsg, every, loopAlive, toast } from "../../shared/ui/ui";
+import { after, errMsg, every, loopAlive, toast, clearToast } from "../../shared/ui/ui";
 import { can, type App } from "../../shell/app";
 import { A, keyArgs, keyStr } from "./state";
 import { asFile, type Deg, rotatedFromUrl } from "./ai_image";
@@ -158,6 +158,7 @@ export async function rotateUp(app: App, id: number): Promise<void> {
       }
     }
     await api("anaAiRotate", { run_id: id, step: "done" });
+    clearToast("돌린 쪽 그림을 올리지 못했습니다"); // 다시 하기가 성공하면 앞의 실패 알림을 접음
     follow(app, id);
   } catch (e) {
     if (AIS.runId === id) {
