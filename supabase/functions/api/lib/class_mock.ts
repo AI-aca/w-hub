@@ -10,6 +10,7 @@ import type { Tx } from "./db.ts";
 import { calc, type MockExam } from "./mock_calc.ts";
 import { loadSheet, toCalc } from "./mock_data.ts";
 import type { EPart, EScore } from "./exam_calc.ts";
+import { EV } from "./class_words.ts";
 
 /** 학기의 n회 = 모의고사 하나 */
 export interface TermMock {
@@ -71,4 +72,29 @@ export async function termMockData(tx: Tx, termId: number) {
   const skip = new Map<number, Set<string>>();
   for (const x of skips) { const s = skip.get(x.mock_id as number) ?? new Set<string>(); s.add(x.student_id as string); skip.set(x.mock_id as number, s); }
   return loaded.map((x) => ({ ...x, skip: skip.get(x.m.id) ?? new Set<string>() }));
+}
+
+/** 빼기 기록 이름(core.audit_log action) · 까닭 길이(한 줄). 빼기 저장(weekly/exam.ts mockSkipSave)·평가(evalClass skips)·바뀐 내역(class/log.ts)이 같이 쓴다 */
+export const SKIP_ACTION = `${EV} 빼기`;
+export const SKIP_WHY_MAX = 100;
+export interface SkipNote { mock_id: number; student_id: string; reason: string; at: string; by_name: string }
+
+/** 학생들의 빼기(class.mock_skips)와 까닭. 까닭은 칸이 따로 없어(migration 없이 — 총괄 결정 12-22) 그 학생 · 회의 마지막 빼기 기록(audit_log detail.reason)에서 읽는다.
+ *  옛 기록(detail 에 학생 · 회차 id 가 없음)이나 기록이 없으면 까닭 "" — detail 모양이 달라도 깨지지 않게 글자(->>)로만 맞춘다.
+ *  at · by_name = 빼기 줄의 updated_at · updated_by(계정 이름, 이메일은 보내지 않음) */
+export async function skipNotes(tx: Tx, ws: string, termId: number, sids: string[]): Promise<SkipNote[]> {
+  if (!sids.length) return [];
+  const rows = await tx`select s.mock_id::int as mock_id, s.student_id::text as student_id, s.updated_at as at, coalesce(u.name, '') as by_name
+    from class.mock_skips s join class.term_mocks m on m.id = s.mock_id left join core.users u on u.email = s.updated_by
+    where m.term_id = ${termId} and s.student_id = any(${sids}::uuid[]) order by s.mock_id, s.student_id`;
+  if (!rows.length) return [];
+  const logs = await tx`select a.detail->>'mock_id' as mock_id, a.detail->>'student_id' as student_id, a.detail->>'reason' as reason
+    from core.audit_log a
+    where a.workspace_id = ${ws} and a.area = 'scores_weekly' and a.action = ${SKIP_ACTION} and jsonb_typeof(a.detail) = 'object'
+      and a.detail->>'term' = ${String(termId)} and a.detail->>'skip' = 'true' and a.detail->>'student_id' = any(${rows.map((r) => r.student_id as string)})
+    order by a.at desc, a.id desc`;
+  const why = new Map<string, string>();
+  for (const l of logs) { const k = `${l.mock_id}|${l.student_id}`; if (!why.has(k)) why.set(k, typeof l.reason === "string" ? l.reason : ""); }
+  return rows.map((r) => ({ mock_id: r.mock_id as number, student_id: r.student_id as string, reason: why.get(`${r.mock_id}|${r.student_id}`) ?? "",
+    at: r.at instanceof Date ? r.at.toISOString() : String(r.at), by_name: String(r.by_name ?? "") }));
 }
