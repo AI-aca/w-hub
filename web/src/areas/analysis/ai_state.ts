@@ -127,7 +127,10 @@ export async function tick(app: App, withText = false): Promise<boolean> {
     app.redraw();
     if (st === "rotate" && !busy) return false; // 선생님 확인을 기다림(진행 확인을 쉰다 — 누르면 rotateUp 이 다시 켬)
     if (st === "uploading" && g.up_stalled) return false;
-    return busy || ["uploading", "orienting", "rotate", "reading", "analyzing"].includes(st) && !(g.job?.status === "failed");
+    // 멈춤: 작업이 실패했거나, 작업은 끝났는데 분석에 까닭(error)이 남은 때(① 쪽 방향 · ② 글자 읽기에서 쪽 하나라도 실패하면 작업은 'done' 으로 끝나고
+    // 상태는 orienting/reading 그대로 — 예전에는 여기서 3초마다 끝없이 다시 물었다. 화면은 까닭과 [다시 하기]를 보임(ai_view progress))
+    const stopped = g.job?.status === "failed" || (!busy && !!g.run.error);
+    return busy || ["uploading", "orienting", "rotate", "reading", "analyzing"].includes(st) && !stopped;
   } catch (e) {
     if (AIS.runId !== id) return false;
     AIS.err = errMsg(e); app.redraw();

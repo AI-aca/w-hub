@@ -11,10 +11,13 @@ import { A, codesOf } from "./state";
 import { addBlankRows, cKey, commitBlank, D, deleteRow, E, moveRowUp, openEditor, pasteCells, savePaperField, saveQCell } from "./editor";
 
 const CODE: Partial<Record<QField, CodeKind>> = { form: "form", source: "source", qtype: "qtype", unit: "unit", difficulty: "difficulty", variant: "variant" };
+// 칸 폭(항목 150 뒤속 12-22): 번호·형태·난이도와 올리기·내리기·삭제는 글에 맞게 줄이고, 남는 폭은 폭을 적지 않은 단원·문항 내용·비고가 나눠 갖는다.
+//   단원은 고른 이름 길이만큼 늘고(analysis.css .qin td.unit), 문항 내용·비고는 글 칸(grow)이라 칸에 들어가면 글 전체가 펼쳐진다.
 const COL_W: Record<QField, string> = {
-  no: "width:64px", form: "width:118px", source: "width:118px", qtype: "width:118px",
-  unit: "width:210px", difficulty: "width:96px", variant: "width:96px", content: "min-width:150px", note: "min-width:90px",
+  no: "width:84px", form: "width:92px", source: "width:118px", qtype: "width:118px",
+  unit: "", difficulty: "width:72px", variant: "width:96px", content: "", note: "", // 단원·문항 내용·비고의 가장 작은 폭은 analysis.css(col 의 min-width 는 브라우저가 쓰지 않음)
 };
+const TEXT_F: ReadonlySet<QField> = new Set<QField>(["content", "note"]);
 
 function cell(app: App, rIdx: number, cIdx: number, f: QField, cols: QField[], ro: boolean, onEnd: () => void): TemplateResult {
   const row = E.rows[rIdx];
@@ -36,6 +39,14 @@ function cell(app: App, rIdx: number, cIdx: number, f: QField, cols: QField[], r
       @keydown=${move} @input=${k ? D.input(k) : null} @change=${(e: Event) => commit((e.target as HTMLSelectElement).value)}>
       <option value="" ?selected=${!val}></option>${opts.map((o) => html`<option ?selected=${o === val}>${o}</option>`)}</select></td>`;
   }
+  // 문항 내용·비고: 글 칸(손잡이 없이 글 길이만큼 — 화면_기준 4-2). 칸을 떠나 있으면 한 줄만, 들어가면 글 전체(analysis.css .qin td.txt)
+  if (TEXT_F.has(f)) return html`<td class="inp l txt t-${f}"><textarea ${grow()} aria-label=${lab} ?disabled=${ro || E.busy} data-gr=${rIdx} data-gc=${cIdx}
+    .value=${live(val)}
+    @input=${(e: Event) => { const v = (e.target as HTMLTextAreaElement).value; if (k) D.input(k)(e); else row[f] = v; }}
+    @blur=${k ? D.blur(k, saved) : null}
+    @change=${(e: Event) => commit((e.target as HTMLTextAreaElement).value)}
+    @keydown=${move}
+    @paste=${!ro && row.id ? (e: ClipboardEvent) => pasteCells(app, e, rIdx, cols, cIdx) : null}></textarea></td>`;
   return html`<td class="inp ${f === "no" ? "" : "l"}"><input aria-label=${lab} ?disabled=${ro || E.busy} data-gr=${rIdx} data-gc=${cIdx}
     .value=${live(val)}
     @input=${(e: Event) => { const v = (e.target as HTMLInputElement).value; if (k) D.input(k)(e); else row[f] = v; }}
@@ -52,7 +63,7 @@ export function inputMain(app: App): TemplateResult {
   if (E.loading) return html`<div class="loading">불러오는 중…</div>`;
   const cols = fieldsOf(E.layout, E.level);
   const onEnd = () => { if (!ed) return; addBlankRows(1); app.redraw(); };
-  const colgroup = html`<colgroup><col style="width:44px">${cols.map((c) => html`<col style=${COL_W[c]}>`)}${ro ? nothing : html`<col style="width:64px"><col style="width:76px"><col style="width:72px">`}</colgroup>`;
+  const colgroup = html`<colgroup><col style="width:44px">${cols.map((c) => html`<col style=${COL_W[c]}>`)}${ro ? nothing : html`<col style="width:60px"><col style="width:68px"><col style="width:56px">`}</colgroup>`;
   const head = html`<tr><th>순서</th>${cols.map((c) => html`<th class=${c === "content" || c === "note" ? "l" : ""}>${FIELD_LABEL[c]}</th>`)}${ro ? nothing : html`<th>올리기</th><th>내리기</th><th>삭제</th>`}</tr>`;
   const body = html`${E.rows.map((row, i) => html`<tr class=${row.id ? "" : "past"} data-qid=${row.id || ""}>
     <td class="c note">${i + 1}</td>

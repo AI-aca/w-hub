@@ -8,19 +8,7 @@ import { Directive, directive, PartType, type ElementPart, type PartInfo } from 
 const MAX_SHARE = 0.5; // 화면 높이의 절반
 
 /** 칸 하나의 높이를 지금 글에 맞춘다. 글 칸을 감싼 굴림 영역의 위치는 그대로 둔다(높이를 잠시 auto 로 바꿀 때 화면이 튀지 않게) */
-export function fitText(el: HTMLTextAreaElement): void {
-  if (!el.isConnected) return;
-  const box = el.closest(".content, .db, .main") as HTMLElement | null;
-  const top = box?.scrollTop ?? 0;
-  const cs = getComputedStyle(el);
-  const border = parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth);
-  el.style.height = "auto";
-  const want = el.scrollHeight + border;
-  const max = Math.round(innerHeight * MAX_SHARE);
-  el.style.height = `${Math.min(want, max)}px`;
-  el.style.overflowY = want > max ? "auto" : "hidden";
-  if (box && box.scrollTop !== top) box.scrollTop = top;
-}
+export function fitText(el: HTMLTextAreaElement): void { fitMany([el]); }
 
 /** 넓이가 바뀐 칸만 다시 잰다(높이만 바뀐 것은 무시 — 높이를 바꿀 때마다 다시 재면 끝없이 돈다) */
 const widths = new WeakMap<Element, number>();
@@ -30,11 +18,43 @@ const watcher = typeof ResizeObserver === "function"
       const w = Math.round(e.contentRect.width);
       if (widths.get(e.target) === w) continue;
       widths.set(e.target, w);
-      fitText(e.target as HTMLTextAreaElement);
+      fitLater(e.target as HTMLTextAreaElement);
     }
   })
   : null;
-if (typeof window !== "undefined") addEventListener("resize", () => { for (const el of document.querySelectorAll<HTMLTextAreaElement>("textarea.ta")) fitText(el); });
+if (typeof window !== "undefined") addEventListener("resize", () => fitMany([...document.querySelectorAll<HTMLTextAreaElement>("textarea.ta")]));
+
+/** 여러 칸을 한 번에 잰다 — 칸마다 '높이 auto → 높이 읽기'를 되풀이하면 칸 수만큼 화면 배치를 다시 해서(문항 입력 표 200줄 × 글 칸 2개) 느려진다.
+ *  모두 auto 로 바꾼 뒤 한 번에 읽고 한 번에 쓴다. 감싼 굴림 영역의 위치는 그대로 둔다 */
+const fitted = new WeakMap<HTMLTextAreaElement, string>(); // 마지막으로 잰 때의 글(같은 글로 다시 그릴 때는 다시 재지 않음)
+function fitMany(all: HTMLTextAreaElement[]): void {
+  const els = all.filter((el) => el.isConnected);
+  if (!els.length) return;
+  const boxes = new Map<HTMLElement, number>();
+  for (const el of els) {
+    const b = el.closest(".content, .db, .main") as HTMLElement | null;
+    if (b && !boxes.has(b)) boxes.set(b, b.scrollTop);
+  }
+  const border = els.map((el) => { const cs = getComputedStyle(el); return parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth); });
+  for (const el of els) el.style.height = "auto";
+  const want = els.map((el, i) => el.scrollHeight + border[i]);
+  const max = Math.round(innerHeight * MAX_SHARE);
+  els.forEach((el, i) => {
+    el.style.height = `${Math.min(want[i], max)}px`;
+    el.style.overflowY = want[i] > max ? "auto" : "hidden";
+    fitted.set(el, el.value);
+  });
+  for (const [b, top] of boxes) if (b.scrollTop !== top) b.scrollTop = top;
+}
+let queued: Set<HTMLTextAreaElement> | null = null;
+/** 이번 그리기가 끝난 뒤(작은 일 차례) 모아서 한 번에 잰다 */
+function fitLater(el: HTMLTextAreaElement): void {
+  if (!queued) {
+    queued = new Set();
+    queueMicrotask(() => { const q = queued!; queued = null; fitMany([...q]); });
+  }
+  queued.add(el);
+}
 
 class Grow extends Directive {
   private el: HTMLTextAreaElement | null = null;
@@ -50,10 +70,13 @@ class Grow extends Directive {
       el.classList.add("ta");
       el.rows = 1;
       el.addEventListener("input", () => fitText(el));
+      // 칸에 들어갈 때 다시 잰다: 표의 글 칸처럼 칸을 떠나 있을 때는 CSS 로 한 줄만 보이다가 들어가면 글 전체를 펼치는 곳(문항 입력 표)
+      el.addEventListener("focus", () => fitText(el));
       watcher?.observe(el);
     }
-    // 같은 틀의 값 바인딩(.value)이 이 부품보다 뒤에 들어가도 다 그린 뒤에 잰다(lit 은 한 번에 다 그리고 끝난다)
-    queueMicrotask(() => fitText(el));
+    // 같은 틀의 값 바인딩(.value)이 이 부품보다 뒤에 들어가도 다 그린 뒤에 잰다(lit 은 한 번에 다 그리고 끝난다).
+    // 글이 지난번에 잰 때와 같으면 다시 재지 않는다(넓이가 바뀌면 위 감시가 잼) — 큰 표를 다시 그릴 때마다 모든 칸을 재지 않게
+    queueMicrotask(() => { if (fitted.get(el) !== el.value) fitLater(el); });
     return noChange;
   }
 }
