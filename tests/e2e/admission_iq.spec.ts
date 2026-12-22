@@ -3,6 +3,7 @@
 // (AI 를 부르는 흐름·두 번 막기는 서버 시험 tests/server/admission_iq_test.ts 에서 가짜 AI 로). 진행 보기는 시험 DB 에 '만드는 중' 작업 한 줄을 넣고 실패로 바꿔 본다.
 // 입시 영역은 이 시험 DB 에서만 켠다. 사진은 SHOTS_DIR 아래 admission_iq/.
 import { execFileSync } from "node:child_process";
+import { auditPrint } from "./print_audit";
 import { mkdirSync } from "node:fs";
 import { testDb } from "./test_db";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
@@ -326,6 +327,7 @@ test("인쇄: [인쇄·PDF] = 공용 종이 틀(로고 · 작업공간 · 만든
   for (const x of [".iq-grid", ".top", ".head"]) await expect(page.locator(x).first()).toBeHidden();
   await shot(page, "07_인쇄");
   await page.emulateMedia({ media: "screen" });
+  await auditPrint(page, `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/print_all`, "A_예상질문_선생님"); // 인쇄물 점검(A4 미리보기)
   await page.evaluate(() => dispatchEvent(new Event("afterprint")));
   await expect(page.locator("#paper-print")).toHaveCount(0);
   // 학교가 비어 있으면 파일 이름 = (학교 미입력) — 예전 소속미상(출력물 둘러보기 12-17 결정 7)

@@ -13,6 +13,7 @@ import { parseTool, toolSheets } from "../../web/src/areas/scores/tool";
 import { readXlsx } from "../../web/src/shared/core/xlsx_read";
 import { xlsxBytes } from "../../web/src/shared/core/xlsx";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { auditPrint } from "./print_audit";
 import { orgFree, tableTokens, tokens } from "./mock_tokens";
 import { API, SIGN, WEB } from "./urls";
 import { whubTmp } from "../../tools/tmp.mjs";
@@ -24,6 +25,7 @@ type J = any;
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
 const shots = process.env.SHOTS_DIR;
+const PRINT_OUT = `${shots ?? `${import.meta.dirname}/../../test-results/shots`}/print_all`;
 const shot = async (page: Page, name: string) => { if (shots) await page.screenshot({ path: `${shots}/${name}.png`, fullPage: false }); };
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 const S: J = {};
@@ -161,6 +163,7 @@ test("성적표: 2쪽 글자·표가 원본과 같음(기본 평균·직접 고�
   await expect(page.locator("dialog.pv")).toBeHidden();
   await expect(page.locator("#paper-print .mrp").first()).toBeVisible();
   await shot(page, "55_모의_성적표_인쇄");
+  await auditPrint(page, PRINT_OUT, "A_모의고사_성적표", { allowPages: 2 }); // 인쇄물 점검(A4 미리보기)
   await page.emulateMedia({ media: "screen" });
   await page.evaluate(() => dispatchEvent(new Event("afterprint")));
   await expect(page.locator("#paper-print")).toHaveCount(0);
@@ -256,6 +259,11 @@ test("검수 L-4: 문항이 아주 많아(과목당 80) 2쪽이 넘쳐도 잘리
   for (let p = pdf.indexOf("/Subtype /Image"); p >= 0; p = pdf.indexOf("/Subtype /Image", p + 1)) jpgs.push(pdf.indexOf("stream\n", p) + 7);
   expect(jpgs.length).toBe(2);
   if (shots) writeFileSync(`${shots}/56c_모의_성적표_PDF_2쪽_문항80.jpg`, pdf.subarray(jpgs[1], pdf.indexOf("\nendstream", jpgs[1])));
+  // 인쇄물 점검: 문항 80 개 성적표도 인쇄 2쪽 안(잘림 · 넘침 없음)
+  await page.evaluate(() => { window.print = () => {}; });
+  await page.locator("dialog.pv").getByRole("button", { name: "인쇄", exact: true }).click();
+  await auditPrint(page, PRINT_OUT, "A_모의고사_성적표_문항80", { allowPages: 2 });
+  await page.evaluate(() => dispatchEvent(new Event("afterprint")));
 });
 
 test("성적 추이: 학생 표가 원본과 같음 + 반·센터 평균(머리 탭) + 다른 분 입력 안내 [다시 불러오기] + 캡처", async ({ page, request }) => {

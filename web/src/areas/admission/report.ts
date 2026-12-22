@@ -164,10 +164,10 @@ function pages(app: App, r: Rep, w: { name: string; school: string; center: stri
     <circle class="best" cx="94" cy="94" r=${RR} fill="none" stroke-width="15" stroke-dasharray=${`${pb * C} ${C}`} stroke-linecap="round"/>
     <circle class="cur" cx="94" cy="94" r=${RR} fill="none" stroke-width="15" stroke-dasharray=${`${pc * C} ${C}`} stroke-linecap="round"/>
     <line class="tick" x1=${tx1} y1=${ty1} x2=${tx2} y2=${ty2} stroke-width="3" stroke-linecap="round"/></svg>
-    <div class="c"><span>현재 점수</span><b>${s.currentTotal}</b><span>/ 400점</span></div></div>`;
+    <div class="c"><span>현재 점수</span><b>${nt(s.currentTotal)}</b><span>/ 400점</span></div></div>`;
   const hero = html`<div class="dg-hero">${ring}<div class="dg-hs">
-      <div><span>목표 ${s.targetScore}점까지 <small>(3-1학기 생기부 기준)</small></span><b>${s.gapToTarget > 0 ? s.gapToTarget + "점 부족" : "달성"}</b></div>
-      <div><span>${fin ? "최종 반영 점수(남은 학기 없음)" : "남은 학기 최대 도달"}</span><b>${s.bestCaseTotal}점</b>${fin ? nothing : html`<small class="hs-note" data-testid="dg-best-note">${BEST_NOTE}</small>`}</div>
+      <div><span>목표 ${s.targetScore}점까지 <small>(3-1학기 생기부 기준)</small></span><b>${s.gapToTarget > 0 ? nt(s.gapToTarget) + "점 부족" : "달성"}</b></div>
+      <div><span>${fin ? "최종 반영 점수(남은 학기 없음)" : "남은 학기 최대 도달"}</span><b>${nt(s.bestCaseTotal)}점</b>${fin ? nothing : html`<small class="hs-note" data-testid="dg-best-note">${BEST_NOTE}</small>`}</div>
       <div><span>반영 학기</span><b class="sm">${TERM_KO[w.stage]}까지 반영</b></div>
       <div><span>최대 도달 시 지원 구간</span><b class="sm">${s.bestCaseBand}</b></div></div></div>
     <div class="dg-lg hero"><span><i class="k-cur"></i>현재 점수</span>${fin ? nothing : html`<span><i class="k-best"></i>남은 학기 최대 도달</span>`}<span><i class="k-tick"></i>목표 점수 위치</span></div>`;
@@ -186,7 +186,7 @@ function pages(app: App, r: Rep, w: { name: string; school: string; center: stri
       <div class="ct">${i.no}. ${i.title}</div><div class="cv">${cv}</div><div class="mb"><i style=${`width:${pct}%`}></i></div></div>`;
   };
   const grp = (r.items ?? []).length ? [[1, 12, 0], [13, 18, 1], [19, 30, 2]].map(([lo, hi, ai]) => html`<div class="dg-grp"><div class="dg-sub"><b>영역 ${ai + 1} · ${AREA_KO[ai]}</b>
-      <span>${s.areaCurrent[ai]} / ${s.areaMax[ai]}점</span></div><div class="dg-cells">${r.items!.filter((x) => x.no >= lo && x.no <= hi).map(cell)}</div></div>`) : nothing;
+      <span>${nt(s.areaCurrent[ai])} / ${nt(s.areaMax[ai])}점</span></div><div class="dg-cells">${r.items!.filter((x) => x.no >= lo && x.no <= hi).map(cell)}</div></div>`) : nothing;
 
   const adv = r.advice;
   const adviceItems = adv ? html`

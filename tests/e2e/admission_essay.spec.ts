@@ -2,6 +2,7 @@
 // 자료는 모두 지어낸 가상 자료. 실제 AI 는 부르지 않는다: AI 결과는 시험 DB 에 가상 결과 한 줄을 넣어 보이는 모양만 보고, [AI 도움받기]는 지시문이 없을 때 서버가 쉬운 말로 멈추는 것까지만
 // (AI 를 부르는 흐름·두 번 막기는 서버 시험 tests/server/admission_psedit_test.ts 에서 가짜 AI 로). 입시 영역은 이 시험 DB 에서만 켠다. 사진은 SHOTS_DIR 아래 admission_essay/.
 import { execFileSync } from "node:child_process";
+import { auditPrint } from "./print_audit";
 import { mkdirSync } from "node:fs";
 import { testDb } from "./test_db";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
@@ -275,6 +276,7 @@ test("뷰어·인쇄: 지원학교 문항마다 저장된 글(세부 문항은 �
   await page.emulateMedia({ media: "screen" });
   await expect.poll(() => page.evaluate(() => (window as unknown as { __pt: string[] }).__pt)).toEqual([`[자소서] 가상자갑(${SCH})`]);
   await expect(pp, "여백 칸을 그리는 브라우저(Chrome): 쪽 여백 칸에 꼬리 · 종이 안 꼬리는 인쇄에서 뺌").toHaveClass(/\bmbox\b/);
+  await auditPrint(page, `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/print_all`, "A_자소서보기_선생님"); // 인쇄물 점검(A4 미리보기)
   await page.evaluate(() => dispatchEvent(new Event("afterprint")));
   await expect(page.locator("#paper-print")).toHaveCount(0);
   await page.emulateMedia({ media: "print" });
