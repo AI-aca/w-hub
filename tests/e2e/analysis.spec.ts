@@ -522,6 +522,12 @@ test("내신 설정(관리 권한): 과목 순서 ↑↓ · 선택 목록 자동
   await main.getByLabel("선택 목록").fill("객관식\n서술형\n단답형");
   await main.getByLabel("선택 목록").blur();
   await expect(page.locator(".hsave .savest")).toHaveText("저장됨");
+  // 변형 유무 목록 옆에만: 리포트 변형 문항 비율은 '유'로 시작하는 값만 센다는 안내
+  await expect(main.getByTestId("variant-hint")).toHaveCount(0);
+  await main.locator(".an-filters label", { hasText: "종류" }).locator("select").selectOption("variant");
+  await expect(main.getByTestId("variant-hint")).toHaveText("문항 리포트의 변형 문항 비율은 유로 시작하는 값(예: 유 · 유(변형))만 변형으로 셉니다.");
+  await page.setViewportSize({ width: 1707, height: 960 });
+  await shot(page, "words_variant_hint");
   // 학원 표시 이름 자동 저장
   await main.getByLabel("학원 표시 이름").fill("소라 학원");
   await main.getByLabel("학원 표시 이름").blur();

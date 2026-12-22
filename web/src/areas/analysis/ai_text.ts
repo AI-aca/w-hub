@@ -66,7 +66,7 @@ function body(): TemplateResult {
   const qs = arr(w.questions) as J[], sh = arr(w.shared) as J[], rv = arr(w.review) as J[];
   return html`<div class="db tx">
     <div class="an-tools"><label class="note">쪽 <select aria-label="원문 쪽" ?disabled=${T.busy} @change=${(e: Event) => void move(Number((e.target as HTMLSelectElement).value))}>
-      ${T.pages.map((x, i) => html`<option value=${i} ?selected=${i === T.at}>${x.seq}쪽 (${x.page_key})${x.transcript_edit ? " · 고침" : ""}</option>`)}</select></label>
+      ${T.pages.map((x, i) => html`<option value=${i} ?selected=${i === T.at}>${x.seq}쪽${x.transcript_edit ? " · 고침" : ""}</option>`)}</select></label>
       <span class="note">쪽 종류 ${str(w.kind) || "없음"}${p.transcript_edit ? ` · ${p.edited_by ?? ""} 고침` : " · AI 원본"}</span></div>
     <div class="tx-two">
       <div class="tx-img">${!T.url ? html`<span class="note">쪽 그림 불러오는 중…</span>` : T.pdf
