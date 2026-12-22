@@ -101,8 +101,8 @@ export async function findRun(app: App): Promise<void> {
 /** 분석 하나를 따라 보기 시작(진행 확인 3초마다) */
 export function follow(app: App, runId: number): void {
   if (AIS.runId !== runId) { resetAi(); AIS.runId = runId; AIS.key = keyStr(); }
-  void tick(app);
-  if (!loopAlive(AIS.stop)) AIS.stop = every(3000, () => tick(app));
+  // 바로 한 번 묻고, 계속 물어야 할 때만 3초 주기를 켠다 — 첫 답이 이미 멈춤(실패 · 사람 기다림)이면 주기가 한 번 더 묻지 않게(항목 150 뒤속 12-22)
+  void tick(app).then((go) => { if (go && AIS.runId === runId && !loopAlive(AIS.stop)) AIS.stop = every(3000, () => tick(app)); });
 }
 
 /** 진행 확인 한 번. 사람을 기다리는 상태(검수·미스매칭)나 끝난 상태면 멈춘다(false) */
