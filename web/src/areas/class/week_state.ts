@@ -82,12 +82,16 @@ export async function loadGrid(app: App, cls: number, sub: number, item: Item, k
   }
   app.redraw();
 }
-/** 저장 뒤 지금 보는 표를 다시 받는다(학기 점수·채움 수) */
+/** 저장 뒤 지금 표를 새로 받는다. 받는 중이면 새로 보내지 않고 끝난 뒤 한 번만 더(칸을 빨리 넣어도 표 요청이 쌓이지 않게 — 걷기 12-22) */
+const RF = { busy: false, again: false };
 export function refresh(app: App): void {
+  if (RF.busy) { RF.again = true; return; }
   const r = app.route.parts;
   const cls = Number(r[3]) || 0, sub = Number(r[4]) || 0;
-  if (r[2] === "item" && W.grid) void loadGrid(app, cls, sub, W.grid.item, true);
-  if (r[2] === "now" && W.sheet) void loadSheet(app, cls, sub, W.sheet.week.id, true);
+  const p = r[2] === "item" && W.grid ? loadGrid(app, cls, sub, W.grid.item, true) : r[2] === "now" && W.sheet ? loadSheet(app, cls, sub, W.sheet.week.id, true) : null;
+  if (!p) return;
+  RF.busy = true;
+  void p.finally(() => { RF.busy = false; if (RF.again) { RF.again = false; refresh(app); } });
 }
 
 // ---- 칸 저장(보관 · 다시 보내기 — 옛 성적 입력 weekly.ts 와 같은 장치) ----
