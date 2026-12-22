@@ -1,6 +1,8 @@
 // 서버를 기다리는 동안·실패했을 때 무엇이 보이는지 사이트 전체에서 한 곳(docs/화면_기준.md 4-10).
 //   api() 가 요청마다 begin() → done()/fail() 을 부른다. 화면 코드는 따로 부르지 않아도 된다.
-//   · 누른 단추(링크·탭)는 응답이 올 때까지 바쁜 모양(aria-busy)이고 다시 눌리지 않는다.
+//   · 단추에 묶이는 것은 그 단추의 누름이 직접 일으킨 요청뿐이다(아래 '누름의 요청'). 묶인 요청이 도는 동안 그 단추는 바쁜 모양(aria-busy)이고,
+//     그 가운데 저장이 도는 동안만 다시 눌리지 않는다(같은 저장이 두 번 나가지 않게). 읽기는 바쁜 모양만 — 다시 누름을 막지 않는다. 누름을 버리는 것은 바쁜 모양인 단추뿐이다.
+//     그 밖의 읽기 · 자동 저장(그리는 중에 시작한 읽기, 칸 저장, 창을 닫으며 다시 읽기 등)은 어느 단추도 바쁘게 하지 않는다.
 //   · 0.2초 넘게 걸리면 본문 위에 불러오는 띠. 주소를 바꾼 때(메뉴·탭·조건)는 앞 자료를 옅게 하고 '없습니다' 같은 빈 상태 글을 가린다.
 //   · 읽기·저장 가름은 동작 이름으로만 한다(누른 것이 링크·탭·고르기 칸·단추인지와 상관없이 — #161 확인 검수 N1). 이름 목록은 서버 동작 목록 한 곳
 //     (tests/server/race_map.json 의 "읽기", 학생 링크의 읽기는 "학생_읽기")에서 빌드 때 이름만 뽑아 싣는다(web/vite.config.ts). 목록이 서버와 어긋나면 npm run check 의 write-race 가 실패한다.
@@ -52,15 +54,24 @@ interface Req { el: Element | null; kind: Kind; read: boolean; abort: () => void
 /** 저장 — 읽기·저장 가름은 누른 것의 종류(링크·탭·고르기 칸·단추)가 아니라 동작 이름으로만 한다(#161 확인 검수 N1).
  *  저장이면 본문을 옅게 하지 않고, 8초에 그만두기를 주지 않고, 끝나면 알리고, 결과를 모르는 실패엔 [다시 불러오기] */
 const saving = (r: Req) => r.kind !== "quiet" && !r.read;
-/** saved = 이 누름이 이미 저장을 시작함(그 뒤 누름 창 안에서 시작한 읽기는 저장 뒤 다시 읽기 — 이어받은 읽기와 같이 다시 누름을 막지 않는다) */
-let armed: { el: Element | null; kind: Kind; at: number; saved?: boolean } | null = null;
+/** 방금 누른 것(1초) — 요청의 종류(띠 · 8초 안내 · 실패 띠)만 가른다. 단추를 바쁘게 하는 것은 아래 act 다 */
+let armed: { el: Element | null; kind: Kind; at: number } | null = null;
 const live = new Set<Req>();
-/** 바쁜 요소 → 기다리는 요청 수. stop = 그 가운데 다시 누름을 막는 요청 수(쓰기 단추 등, kind press — 이어받은 읽기는 빼고). at = 그 요소가 바빠진(첫 요청이 시작한) 때.
- *  길잡이(링크·탭·조건 칸·◀ ▶)는 바쁜 모양만 — 빨리 두 번 넘기기를 막지 않는다 */
+/** 바쁜 요소 → 기다리는 그 누름의 요청 수. stop = 그 가운데 다시 누름을 막는 요청 수(저장). at = 그 요소가 바빠진 때.
+ *  읽기는 바쁜 모양만 — 빨리 두 번 넘기기 · 받는 중에 다시 누르기를 막지 않는다(두 번 연 창 · 두 번 부른 일은 화면이 스스로 막는다: busyFlag 등) */
 const busyEls = new Map<Element, { n: number; stop: number; at: number }>();
-/** 마지막 누름(pointerdown · Enter/Space)을 시작한 때 — 이 누름 뒤에 바빠진 요소의 click 은 막지 않는다(아래 click 듣기) */
-let pressAt = -1;
-let lastKind: Kind = "press", lastEl: Element | null = null, lastEnd = -1, lastSave = false;
+let lastKind: Kind = "press", lastEnd = -1, lastSave = false;
+/** 누름의 요청 — 단추에 묶는 요청은 이 둘뿐이다(12-23 총괄: 상관없는 읽기 · 저장이 단추를 바쁘게 해 누름이 버려진 일이 하루 네 번 — PR 371 · 377 · 378 · 387).
+ *   · 곧바로: 그 단추의 click(고르기 칸 · 체크 칸은 change, 링크 · 탭은 이어 오는 hashchange)을 처리하는 동안과 그 끝의 microtask 에서 시작한 요청.
+ *     확인 창의 [확인]처럼 다른 단추의 누름으로 이어지면 그 단추의 누름이다.
+ *   · 이어서: 그 누름의 요청이 끝나고, 그 답을 받은 코드가 같은 차례(microtask) 안에 부른 요청(저장 → 다시 읽기, 읽기 → 저장).
+ *  창은 다음 차례(after 0)에 닫힌다 — 1초 창(armed)이 아니므로, 누른 뒤 타이머 · 칸 떠남 · 다른 응답으로 시작한 요청은 묶이지 않는다 */
+let act: { el: Element; kind: Kind } | null = null;
+function openAct(el: Element, kind: Kind): void {
+  const a = act = { el, kind };
+  after(0, () => { if (act === a) act = null; });
+}
+const pressKind = (el: Element): Kind => el.matches("a[href^='#'], [role=tab], select") || el.closest(".cond, nav, .snav, .tabs") ? "nav" : "press";
 /** 시작(initNet)부터 처음 조용해질 때(idle)까지 — 그 사이 누름 없이 시작한 요청은 화면을 처음 그리는 요청이다(nav) */
 let booting = false;
 let cancelShow: (() => void) | null = null, cancelLong: (() => void) | null = null, cancelIdle: (() => void) | null = null;
@@ -70,18 +81,17 @@ const now = () => performance.now();
 const PRESS = "button, a[href], [role=tab], [role=button], summary, select, input[type=checkbox], input[type=radio]";
 function arm(target: EventTarget | null, kind?: Kind): void {
   const el = target instanceof Element ? target.closest(PRESS) : null;
-  // 누름 대상이 아닌 곳(글 칸 등)을 누르면 앞 누름은 끝난 것 — 그 뒤 1초 안에 나간 저장을 앞 단추의 것으로 묶지 않는다(아래 input 듣기와 같은 까닭)
+  // 누름 대상이 아닌 곳(글 칸 등)을 누르면 앞 누름은 끝난 것 — 그 뒤 1초 안에 나간 저장이 앞 누름의 종류(띠 · 실패 띠)를 얻지 않는다(아래 input 듣기와 같은 까닭)
   if (!el && !kind) { armed = null; return; }
-  const nav = kind ?? (el?.matches("a[href^='#'], [role=tab], select") || el?.closest(".cond, nav, .snav, .tabs") ? "nav" : "press");
-  armed = { el, kind: nav, at: now() };
+  armed = { el, kind: kind ?? (el ? pressKind(el) : "press"), at: now() };
 }
 
 /** f 안에서 (동기로) 시작한 요청을 조용한 요청으로 — 방금 누름·이어받기(앞 읽기 사슬) 모두 무시. 누른 곳이 스스로 기다림·실패를 보이는 조용한 읽기일 때(main.ts 학생 요약 옆 창: 이름의 '여는 중' + 실패 알림 한 줄).
  *  그 요청은 띠·본문 옅게·8초 안내·실패 띠를 켜지 않는다(#204 검수 5 — 누름만 지우면 앞 읽기가 막 끝났을 때 이어받기로 실패 띠가 났다) */
 let hush = false;
-/** 글 칸(누름 대상이 아닌 칸)의 change 를 처리하는 동안 — 그 처리에서 나간 요청은 방금 누른 단추의 것이 아니다.
- *  글 칸을 고친 채 다른 단추를 누르면 pointerdown(그 단추 무장) → 글 칸 blur → change 차례라, change 가 부른 읽기(예: 검색)가
- *  그 단추를 바쁨(aria-busy, 누름 막기)으로 묶어 이어지는 click 을 삼켰다(항목 116 합격 사례: 검색 칸을 고친 채 [전체 고르기] → 안 눌림) */
+/** 글 칸(누름 대상이 아닌 칸)의 change 를 처리하는 동안 — 그 처리에서 나간 요청은 방금 누른 단추의 종류(띠 · 8초 안내 · 실패 띠)를 얻지 않는다.
+ *  글 칸을 고친 채 다른 단추를 누르면 pointerdown(그 단추 무장) → 글 칸 blur → change 차례다(항목 116: 검색 칸을 고친 채 [전체 고르기]).
+ *  단추를 바쁘게 하는지는 이것과 상관없이 act(누름의 요청)로만 가른다 */
 let fieldChange = false;
 export function quietly<T>(f: () => T): T {
   armed = null; hush = true;
@@ -93,26 +103,26 @@ export function begin(abort: () => void, action = ""): Req | null {
   if (inLoop()) return null;
   const t = now(), read = READS.has(action);
   if (hush || fieldChange || QUIET.has(action)) return { el: null, kind: "quiet", read, abort, at: t };
-  let r: Req | null = null, chained = false;
-  if (armed && t - armed.at < ARM_MS) {
-    r = { el: armed.el, kind: armed.kind, read, abort, at: t }; lastSave = false;
-    // 저장이 빨리 끝나 다시 읽기가 누름 창(ARM_MS) 안에 시작해도 이어받은 읽기로 본다(CI 처럼 빠른 곳 — PR 378 첫 CI 에서 둘째 누름이 또 버려짐)
-    if (read && armed.saved) chained = true;
-    if (saving(r)) armed.saved = true;
-  }
+  // 종류(띠 · 8초 안내 · 실패 띠): 방금 누른 것(1초) → 이어받기 → 처음 그리기. 단추를 바쁘게 하는지와는 따로 가른다(아래 act)
+  let r: Req | null = null;
+  if (armed && t - armed.at < ARM_MS) { r = { el: null, kind: armed.kind, read, abort, at: t }; lastSave = false; }
   // 이어받기(누른 뒤 이어지는 요청): 읽기는 이어받는다. 저장은 앞 사슬에 저장이 있었을 때만 — 누름과 상관없는 칸 저장이 우연히 60ms 안에 시작했다고
   //   누름의 종류(띠·8초 안내·실패 띠)를 얻지 않게(#161 두 번째 확인 검수 그 밖 2)
-  else if ((live.size || t - lastEnd < CHAIN_MS) && (read || lastSave)) { r = { el: lastEl, kind: lastKind, read, abort, at: t }; chained = true; }
+  else if ((live.size || t - lastEnd < CHAIN_MS) && (read || lastSave)) r = { el: null, kind: lastKind, read, abort, at: t };
   // 화면을 처음 그리는 요청(새로 고침·주소로 바로 들어옴): 주소를 바꾼 읽기와 같이 띠·8초 안내·실패 띠(#11)
   else if (booting) r = { el: null, kind: "nav", read, abort, at: t };
+  // 누름의 요청(곧바로 · 이어서)만 그 단추에 묶는다. 다시 누름 막기는 저장만 — 읽기는 바쁜 모양만(누르며 그린 아래 칸 읽기 · 저장 뒤 다시 읽기가
+  //   도는 동안 다시 누른 것이 버려지던 것: [뒤 학생 ▶] tests/e2e/print_next.spec.ts · [학기에 잇기] tests/e2e/mock_share_walk.spec.ts)
+  const a = act;
+  if (a) {
+    r = { ...(r ?? { read, abort, at: t }), el: a.el, kind: a.kind };
+    r.block = saving(r);
+  }
   if (!r) return { el: null, kind: "quiet", read, abort, at: t }; // 누름과 상관없는 요청(칸 저장 등): 띠·실패 띠를 켜지 않는다(그 부품이 스스로 알린다 — cell_queue 의 [다시 보내기])
   live.add(r);
-  lastKind = r.kind; lastEl = r.el; if (saving(r)) lastSave = true;
+  lastKind = r.kind; if (saving(r)) lastSave = true;
   if (r.el) {
     const b = busyEls.get(r.el) ?? { n: 0, stop: 0, at: t };
-    // 다시 누름 막기는 그 누름의 요청(과 이어지는 저장)이 도는 동안만: 이어받은 읽기(저장 뒤 다시 읽기 등)는 바쁜 모양만 — 저장이 끝난 단추를 다시 눌렀는데
-    //   뒤따른 읽기가 아직 돌고 있어 click 이 말없이 버려지던 것(실전특강 설정 [학기에 잇기] 둘째 누름 — 모의고사 몫 걷기 12-22, tests/e2e/mock_share_walk.spec.ts)
-    r.block = (r.kind === "press" && !(chained && read)) || saving(r);
     b.n++; if (r.block) b.stop++;
     busyEls.set(r.el, b); r.el.setAttribute("aria-busy", "true");
   }
@@ -127,6 +137,8 @@ function release(r: Req | null): void {
   const b = r.el ? busyEls.get(r.el) : undefined;
   if (b && r.block) b.stop--; // 막는 요청이 끝나면 이어받은 읽기가 남아 있어도 다시 누를 수 있다
   if (r.el && !(b && --b.n > 0)) { busyEls.delete(r.el); r.el.removeAttribute("aria-busy"); }
+  // 그 답을 받은 코드가 같은 차례 안에 부르는 요청은 이 누름의 요청이다(저장 → 다시 읽기 · 읽기 → 저장). 단추가 사라졌으면 잇지 않는다
+  if (r.el?.isConnected) openAct(r.el, r.kind);
   if (live.size) return;
   lastEnd = now();
   cancelIdle?.();
@@ -311,28 +323,37 @@ function showConn(): void {
 /** 시작할 때 한 번(main.ts). 화면 그리기(hashchange)보다 먼저 듣도록 가장 먼저 부른다 */
 export function initNet(): void {
   booting = true;
-  document.addEventListener("pointerdown", (e) => { fieldChange = false; pressAt = now(); arm(e.target); }, true);
-  document.addEventListener("keydown", (e) => { fieldChange = false; if (e.key === "Enter" || e.key === " ") { pressAt = now(); arm(e.target); } }, true);
+  // 사람의 다음 입력(누름 · 키 · 글 쓰기 · 글 칸 바꿈)이 오면 앞 누름의 창(act)은 닫힌 것이다. 창은 다음 차례(after 0)에 닫히는데, 바쁜 PC 에서는 브라우저가
+  //   입력을 타이머보다 먼저 처리해 [+ 1문항]을 누른 직후 새 줄에 써서 떠난 저장이 [+ 1문항]에 묶여 단추가 5초 넘게 바빴다(CI 51143242536 analysis.spec:258)
+  document.addEventListener("pointerdown", (e) => { fieldChange = false; act = null; arm(e.target); }, true);
+  document.addEventListener("keydown", (e) => { fieldChange = false; act = null; if (e.key === "Enter" || e.key === " ") arm(e.target); }, true);
   document.addEventListener("change", (e) => {
-    if (e.target instanceof Element && e.target.closest(PRESS)) { arm(e.target); return; }
-    fieldChange = true; // 끝은 아래 window 듣기(그 칸의 change 처리가 모두 끝난 뒤). 전파를 멈춘 처리가 있으면 다음 누름·키에서 푼다
+    const el = e.target instanceof Element ? e.target.closest(PRESS) : null;
+    if (el) { arm(el); openAct(el, pressKind(el)); return; }
+    act = null; fieldChange = true; // 끝은 아래 window 듣기(그 칸의 change 처리가 모두 끝난 뒤). 전파를 멈춘 처리가 있으면 다음 누름·키에서 푼다
   }, true);
   window.addEventListener("change", () => { fieldChange = false; });
-  // 글 칸에 글을 쓰면 앞 누름은 끝난 것: [+ 1문항]을 누르고 1초 안에 새 줄에 써서 칸을 떠나면, 그 저장(과 이어 부른 읽기)이 [+ 1문항]에 묶여
-  //   단추가 바쁨(누름 막기)이 되고, 저장이 도는 동안 다시 누른 [+ 1문항]이 말없이 버려졌다(12-22 분석 화면 시험 '새 줄 연속 입력'이 번갈아 시간 초과한 까닭).
-  //   고르기 칸·체크 칸(누름 대상)은 그 자체가 누름이라 그대로 둔다(change 에서 무장)
-  document.addEventListener("input", (e) => { if (!(e.target instanceof Element && e.target.closest(PRESS))) armed = null; }, true);
-  // 바쁜 단추를 또 누르면 막는다(같은 저장이 두 번 나가지 않게 — 같은 내용의 요청 합치기는 api.ts).
-  //   이 누름(pointerdown) 앞에 바빠진 것만 막는다: 누르고 떼는 사이에 누름과 상관없는 읽기(느린 읽기가 끝나며 이어 부른 읽기 등)가 시작해
-  //   그 단추가 바빠졌을 때 첫 click 이 버려지던 것(항목 117 찾기 시험 '첫 누름이 먹히지 않음', tests/e2e/net_press.spec.ts)
+  // 글 칸에 글을 쓰면 앞 누름은 끝난 것: [+ 1문항]을 누르고 1초 안에 새 줄에 써서 칸을 떠난 저장이 [+ 1문항] 누름의 종류(띠 · 실패 띠)를 얻지 않는다.
+  //   (그 저장이 단추를 바쁘게 하지 않는 것은 act 가 지킨다 — 12-22 분석 화면 '새 줄 연속 입력'.) 고르기 칸·체크 칸(누름 대상)은 그 자체가 누름이라 그대로 둔다(change 에서 무장)
+  document.addEventListener("input", (e) => { if (!(e.target instanceof Element && e.target.closest(PRESS))) { armed = null; act = null; } }, true);
+  // 바쁜 단추를 또 누르면 막는다(같은 저장이 두 번 나가지 않게 — 같은 내용의 요청 합치기는 api.ts). 막는 것은 그 단추의 누름이 일으킨 저장이
+  //   도는 동안뿐이고, 그동안 단추는 늘 바쁜 모양이다(누름을 말없이 버리지 않는다 — app.css [aria-busy=true]).
+  //   막지 않으면 이 click 을 처리하는 동안이 그 단추의 누름 창이다(capture 가 가장 먼저 듣는다)
   document.addEventListener("click", (e) => {
     const t = e.target instanceof Element ? e.target.closest("[aria-busy=true]") : null;
     const b = t ? busyEls.get(t) : undefined;
-    if (b && b.stop > 0 && b.at < pressAt) { e.preventDefault(); e.stopImmediatePropagation(); }
+    if (b && b.stop > 0) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+    const el = e.target instanceof Element ? e.target.closest(PRESS) : null;
+    if (el) openAct(el, pressKind(el));
   }, true);
   window.addEventListener("hashchange", () => {
     if (!armed || now() - armed.at > ARM_MS) armed = { el: null, kind: "nav", at: now() };
-    else armed.kind = "nav";
+    else {
+      armed.kind = "nav";
+      // 링크 · 탭을 눌러 주소가 바뀐 것: 화면을 그리며 곧바로 부르는 읽기가 그 누름의 요청(누른 링크가 바쁜 모양 — 길잡이라 다시 누름은 막지 않는다).
+      //   hashchange 는 click 뒤 따로 오는 차례라 click 의 누름 창이 이미 닫혀 있다. 화면 그리기보다 먼저 듣는다(initNet 이 가장 먼저 불림)
+      if (armed.el?.isConnected) openAct(armed.el, "nav");
+    }
     ui.band?.remove(); ui.band = null; place();
   });
   window.addEventListener("resize", place);

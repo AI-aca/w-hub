@@ -297,10 +297,14 @@ test("(가-2) 그만두기 → 이어하기 코드 → 이어 풀고 제출 · �
 test("(가-2) 진단 열람 계정 — 응시 기록만 보이고 나머지는 막힘(설계 Q-14, 서버도 같음)(1707)", async ({ page, request }) => {
   test.setTimeout(300_000);
   await teacher(page, VW, "가상dv");
+  // 누르기 앞뒤의 주소 · 바쁜 요소를 남긴다(CI 51143242536 에서 이 목록이 빈 채로 읽힌 까닭을 가리려고 — 누름이 버려졌으면 주소가 그대로다)
+  const where = () => page.evaluate(() => `${location.hash} busy=[${[...document.querySelectorAll("[aria-busy=true]")].map((e) => e.tagName).join(",")}]`);
+  const before = await where();
   await top(page, "온라인 진단").click();
+  console.log("VW click", before, "→", await where());
   await idle(page);
-  // 왼쪽 목록이 그려질 때까지 기다리며 본다(allInnerTexts 는 기다리지 않아 그리기 전이면 빈 목록 — CI 흔들림 PR 388 · 390)
-  await expect(page.getByRole("navigation", { name: "온라인 진단 화면" }).getByRole("link"), "왼쪽 목록은 응시 기록 하나").toHaveText(["응시 기록"], { timeout: 20_000 });
+  // 기다려 읽는다(눌러 그린 직후 읽으면 앞 화면을 읽을 수 있다)
+  await expect(page.getByRole("navigation", { name: "온라인 진단 화면" }).getByRole("link"), "왼쪽 목록은 응시 기록 하나").toHaveText(["응시 기록"]);
   // 응시 기록: 넷(이어하기 셋 · 1분 하나) · 점수 · 상태는 편집 계정이 본 것과 같고, 고치기 · 지우기 단추 없음
   const at = page.getByTestId("diag-attempts");
   for (const [nm, t] of [[STU.gap, "9 / 10"], [STU.eul, "3 / 10"], [STU.byeong, "7 / 10"], [STU.jeong, "2 / 10"]]) await expect(at.locator("tr", { hasText: nm })).toContainText(t);
