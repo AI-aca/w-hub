@@ -185,17 +185,29 @@ jobs:
         run: |
           if [ -f test-results/e2e-results.json ]; then mv test-results/e2e-results.json test-results/e2e-results-s${{ matrix.shard }}.json; fi
           if [ -f "$RUNNER_TEMP/e2e-list.json" ]; then mkdir -p test-results && cp "$RUNNER_TEMP/e2e-list.json" test-results/e2e-list.json; fi
+      # Actions 저장 공간을 아끼려고(무료 몫을 다 씀 — 한 번 검사에 약 330MB 가 올라가던 것, 대부분 캡처):
+      #   ① 모든 묶음: e2e-report 가 모으는 데 꼭 필요한 것만(묶음 결과 JSON · 첫 묶음의 전체 시험 목록), 1일
+      #   ② 실패한 묶음만: 화면 기록 전부(캡처 · 실패 화면 글 · 시험 결과), 1일. 통과한 묶음의 캡처는 올리지 않는다(로컬 npm run verify 가 남김)
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: e2e-part-${{ github.event.pull_request.head.sha || github.sha }}-a${{ github.run_attempt }}-s${{ matrix.shard }}
+          path: |
+            test-results/e2e-results-s${{ matrix.shard }}.json
+            test-results/e2e-list.json
+          retention-days: 1
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-fail-${{ github.event.pull_request.head.sha || github.sha }}-a${{ github.run_attempt }}-s${{ matrix.shard }}
           path: test-results/
-          retention-days: 3
+          retention-days: 1
           if-no-files-found: ignore
       - if: failure()
         run: cat /tmp/serve.log || true
 
-  # 묶음 넷의 결과를 합친다: 흔들림 집계(작업 요약 · flaky.json · flaky.md) · 시험 수 대조(목록 수 ≠ 묶음 합이면 빨강) · 증거 하나(evidence-<커밋>, 30일)
+  # 묶음 넷의 결과를 합친다: 흔들림 집계(작업 요약 · flaky.json · flaky.md) · 시험 수 대조(목록 수 ≠ 묶음 합이면 빨강) · 증거 하나(evidence-<커밋>, 1일)
   e2e-report:
     if: ${{ !cancelled() }}
     needs: e2e
@@ -213,13 +225,13 @@ jobs:
       - name: 흔들림 집계 · 시험 수 대조
         env: { HEAD_SHA: "${{ github.event.pull_request.head.sha || github.sha }}" }
         run: node tools/flaky-report.mjs --list test-results/e2e-list.json --out test-results test-results/e2e-results-s1.json test-results/e2e-results-s2.json test-results/e2e-results-s3.json test-results/e2e-results-s4.json
-      # 증거: 커밋별 이름(캡처 + 합친 시험 결과 JSON + 흔들림 목록 + 실패 화면 기록), 30일 보관
+      # 증거: 커밋별 이름(합친 시험 결과 JSON + 흔들림 목록), 1일 보관. 캡처는 실패한 묶음의 e2e-fail-<커밋>-…-s<묶음> 에만
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: evidence-${{ github.event.pull_request.head.sha || github.sha }}-a${{ github.run_attempt }}
           path: test-results/
-          retention-days: 30
+          retention-days: 1
           if-no-files-found: ignore
 
   # 화면 만들기와 올리기를 다른 작업으로 나눈다(GitHub 권장 방식).
