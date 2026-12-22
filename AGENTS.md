@@ -17,7 +17,7 @@
 
 ## 시험 흔들림·증거
 - CI 를 이유 없이 다시 돌리지 않는다. 흔들림(CI 작업 요약 '화면 시험 흔들림')은 통과로 치지 않고 보고에 적는다.
-- 증거: CI 산출물 `evidence-<커밋>`(30일), 로컬 `verify-archive/<날짜>_<브랜치>/`. Windows 는 `npm run setup:win` → `npm run verify`(내려받기는 아래 '원장님 PC 에서 일할 때'를 따른다).
+- 증거: CI 산출물 `evidence-<커밋>`(1일 · 시험 결과 JSON·흔들림 목록만, 실패한 묶음의 캡처는 `e2e-fail-<커밋>-…`), 로컬 `verify-archive/<날짜>_<브랜치>/`. Windows 는 `npm run setup:win` → `npm run verify`(내려받기는 아래 '원장님 PC 에서 일할 때'를 따른다).
 
 ## 원장님 PC(Windows)에서 일할 때
 - 새로 내려받지 않는다(`npm ci`·`npm install` 금지 — 백신이 막고 원장님 화면에 경고 창이 뜬다). 잠금 파일(`package-lock.json`)이 같으면 `C:\dev\w-hub\node_modules` 를 복사해 쓴다. 다르거나 안 되면 로컬 검증을 건너뛰고 PR 의 CI 로 검증한 뒤, 그렇게 했다고 보고에 적는다.
