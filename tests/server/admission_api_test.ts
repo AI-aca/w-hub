@@ -273,15 +273,21 @@ Deno.test({ name: "작업: 학생마다 하나·AI 오류면 실패(이어서 �
   AI.gate = new Promise((ok) => { open2 = ok; });
   AI.calls.length = 0;
   const [s1] = await stale(0, ["extract", "advice"], 1);
-  await race(["admJobGet"], { ok: 2, calls: [1, 2].map(() => () => W(T.vw, "admJobGet", { job_id: s1.id })), check: (both) => {
-    eq(both.map((r) => r.json.job.status), ["running", "running"]);
-    eq(both.map((r) => r.json.job.message).filter((m: string) => m.includes("(끊겨서 다시 하는 중)")).length, 2);
-  } });
-  await sleep(100);
-  eq(AI.calls.length, 4, "② 근거 뽑기를 한 번만 다시 시작(AI 4번)");
-  const s1same = ok200(await W(T.ad, "admDiagStart", { record_file_id: f.id, redo: true }));
-  eq([s1same.job_id, s1same.running], [s1.id, true], "다시 하는 중에는 새 작업을 만들지 않고 그 작업을 알려 줌");
-  open2(); AI.gate = null;
+  // 여기서 실패해도 가짜 AI 문을 연다 — 닫힌 채 끝나면 이 학생 작업이 '진행 중'으로 남아 뒤 시험 셋이 job_running 으로 줄줄이 떨어진다(예행 보고 Fw1223)
+  try {
+    await race(["admJobGet"], { ok: 2, calls: [1, 2].map(() => () => W(T.vw, "admJobGet", { job_id: s1.id })), check: (both) => {
+      eq(both.map((r) => r.json.job.status), ["running", "running"]);
+      eq(both.map((r) => r.json.job.message).filter((m: string) => m.includes("(끊겨서 다시 하는 중)")).length, 2);
+    } });
+    // 정해진 100ms 대신 AI 요청 4개가 닿을 때까지 기다린 뒤, 조금 더 두어 더 오지 않는지(한 번만) 본다 — 느린 PC 에서는 100ms 안에 다 닿지 않았다
+    for (let i = 0; i < 400 && AI.calls.length < 4; i++) await sleep(25);
+    await sleep(200);
+    eq(AI.calls.length, 4, "② 근거 뽑기를 한 번만 다시 시작(AI 4번)");
+    const s1same = ok200(await W(T.ad, "admDiagStart", { record_file_id: f.id, redo: true }));
+    eq([s1same.job_id, s1same.running], [s1.id, true], "다시 하는 중에는 새 작업을 만들지 않고 그 작업을 알려 줌");
+  } finally {
+    open2(); AI.gate = null;
+  }
   const s1done = await waitJob(T.vw, s1.id);
   eq([s1done.status, (await sql`select count(*)::int as n from admission.diagnoses where job_id = ${s1.id}`)[0].n], ["done", 1]);
   // 같은 작업의 진단이 이미 있으면(끊기기 전에 저장됨) ② 를 다시 해도 새로 만들지 않음

@@ -104,23 +104,26 @@ Deno.test({ name: "준비: 영역 켜기(시험 DB 만)·계정(관리)·AI 키�
 
 Deno.test({ name: "① 0025 처음 값: 영재학교만 지원 = 영재학교용(묶음·답·첨삭) · 그 밖 생기부 기반 = 과학고용 · 자소서 기반 '' · 두 번 돌려도 같음", ...opts, fn: async () => {
   // 0025 앞 모양(basis 칸 없음)으로 되돌린 뒤 옛 과학고에서 옮긴 것처럼 넣고 0025 를 다시 돌린다(시험 DB 만)
-  for (const t of ["interview_annotations", "interview_answers", "interviews"]) await sql.unsafe(`alter table admission.${t} drop column basis`);
-  for (const k of ["영재", "둘다", "과고"]) {
-    await sql`insert into admission.interviews (track_id, kind, questions_json, base_version, created_by) values (${K[k]}, 'record', ${sql.json(OLD as never)}, '생기부 분석 기준', 'migration sci')`;
-    await sql`insert into admission.interview_answers (track_id, kind, question_title, answer) values (${K[k]}, 'record', ${title(OLD[0])}, ${"가상 옛 답 " + k})`;
-  }
-  await sql`insert into admission.interviews (track_id, kind, questions_json, created_by) values (${K["영재"]}, 'ps', ${sql.json(OLD as never)}, 'migration sci')`;
-  await sql`insert into admission.interview_annotations (workspace_id, track_id, kind, question_title, quote, color) values ('weiz', ${K["영재"]}, 'record', ${title(OLD[0])}, '가상', 'red')`;
-  const look = async () => [
-    (await sql`select track_id::int as t, kind, basis from admission.interviews where track_id = any(${Object.values(K)}::int[]) order by 1, 2`).map((r) => `${r.t === K["영재"] ? "영재" : r.t === K["둘다"] ? "둘다" : "과고"}:${r.kind}:${r.basis}`),
-    (await sql`select basis from admission.interview_answers where track_id = any(${Object.values(K)}::int[]) order by track_id`).map((r) => r.basis),
-    (await sql`select basis from admission.interview_annotations where track_id = ${K["영재"]}`).map((r) => r.basis),
-  ];
-  await sql.unsafe(MIG); await sql.unsafe(MIG26);
-  const first = await look();
-  eq(first, [["영재:ps:", "영재:record:gifted", "둘다:record:", "과고:record:"], ["gifted", "", ""], ["gifted"]]);
-  await sql.unsafe(MIG); await sql.unsafe(MIG26);
-  eq(await look(), first, "두 번 돌려도 같음");
+  //   한 트랜잭션으로 한다: 중간에 실패해도(예: 새 DB 가 아닌 DB 에서 0025 가 멈춤) basis 칸을 지운 채 끝나지 않고 처음 모양으로 돌아간다.
+  await sql.begin(async (tx) => {
+    for (const t of ["interview_annotations", "interview_answers", "interviews"]) await tx.unsafe(`alter table admission.${t} drop column basis`);
+    for (const k of ["영재", "둘다", "과고"]) {
+      await tx`insert into admission.interviews (track_id, kind, questions_json, base_version, created_by) values (${K[k]}, 'record', ${tx.json(OLD as never)}, '생기부 분석 기준', 'migration sci')`;
+      await tx`insert into admission.interview_answers (track_id, kind, question_title, answer) values (${K[k]}, 'record', ${title(OLD[0])}, ${"가상 옛 답 " + k})`;
+    }
+    await tx`insert into admission.interviews (track_id, kind, questions_json, created_by) values (${K["영재"]}, 'ps', ${tx.json(OLD as never)}, 'migration sci')`;
+    await tx`insert into admission.interview_annotations (workspace_id, track_id, kind, question_title, quote, color) values ('weiz', ${K["영재"]}, 'record', ${title(OLD[0])}, '가상', 'red')`;
+    const look = async () => [
+      (await tx`select track_id::int as t, kind, basis from admission.interviews where track_id = any(${Object.values(K)}::int[]) order by 1, 2`).map((r) => `${r.t === K["영재"] ? "영재" : r.t === K["둘다"] ? "둘다" : "과고"}:${r.kind}:${r.basis}`),
+      (await tx`select basis from admission.interview_answers where track_id = any(${Object.values(K)}::int[]) order by track_id`).map((r) => r.basis),
+      (await tx`select basis from admission.interview_annotations where track_id = ${K["영재"]}`).map((r) => r.basis),
+    ];
+    await tx.unsafe(MIG); await tx.unsafe(MIG26);
+    const first = await look();
+    eq(first, [["영재:ps:", "영재:record:gifted", "둘다:record:", "과고:record:"], ["gifted", "", ""], ["gifted"]]);
+    await tx.unsafe(MIG); await tx.unsafe(MIG26);
+    eq(await look(), first, "두 번 돌려도 같음");
+  });
   // 영재만 학생의 옮긴 묶음은 지운다(⑤ 에서 새로 만듦). 둘 다·과고 학생의 과학고용 묶음은 '옛 과학고에서 옮긴 질문'으로 남긴다
   await sql`delete from admission.interview_annotations where track_id = ${K["영재"]}`;
   await sql`delete from admission.interview_answers where track_id = ${K["영재"]}`;
