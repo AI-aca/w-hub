@@ -81,7 +81,16 @@ export function inputMain(app: App): TemplateResult {
         .value=${live(D.value(mk, E.memo))} @input=${D.input(mk)} @blur=${D.blur(mk, E.memo)}
         @change=${(e: Event) => void savePaperField(app, "memo", (e.target as HTMLInputElement).value)}></label>
       <label class="fld full"><span>문항 분석 총평</span><textarea ${grow()} aria-label="문항 분석 총평" ?disabled=${ro || E.busy}
-        .value=${live(D.value(ck, E.comment))} @input=${D.input(ck)} @blur=${D.blur(ck, E.comment)}
-        @change=${(e: Event) => void savePaperField(app, "comment", (e.target as HTMLTextAreaElement).value)}></textarea></label>
+        .value=${live(D.value(ck, E.comment))} @input=${(e: Event) => { D.input(ck)(e); app.redraw(); }} @blur=${D.blur(ck, E.comment)}
+        @change=${(e: Event) => void savePaperField(app, "comment", (e.target as HTMLTextAreaElement).value)}></textarea>${countTag(D.value(ck, E.comment))}</label>
     </div></div>`;
+}
+
+/** 총평 글자 수(항목 150 · 총괄 결정 12-22): 원장님 지시문 ④ 의 '350~600자' 윗선을 넘으면 글자 수만 눈에 띄게 — 자르거나 저장을 막지 않는다.
+ *  지시문 글은 코드에 두지 않는 원칙(lib/exam_ai.ts)이라 이 숫자 하나만 둔다 */
+const SUM_SOFT = 600;
+const countText = (n: number) => `${n}자${n > SUM_SOFT ? ` · ${SUM_SOFT}자 넘음` : ""}`;
+function countTag(v: string): TemplateResult {
+  const n = [...v].length;
+  return html`<span class="note an-count" data-testid="sum-count" data-over=${n > SUM_SOFT ? "1" : "0"} style=${n > SUM_SOFT ? "color:var(--bad);font-weight:700" : ""}>${countText(n)}</span>`;
 }

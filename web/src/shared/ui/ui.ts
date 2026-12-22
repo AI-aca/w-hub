@@ -102,6 +102,13 @@ export function toast(msg: string, kind: "" | "ok" | "bad" = "", o: ToastOpt = {
   }
   armToast(el);
 }
+/** 앞서 난 실패 알림 가운데 글이 prefix 로 시작하는 것을 접는다 — 다시 하기가 성공하면 '…하지 못했습니다' 알림이 성공 알림 옆에 남지 않게(항목 150 실제 AI 확인 12-22) */
+export function clearToast(prefix: string): void {
+  const box = typeof document !== "undefined" ? document.getElementById("toasts") : null;
+  if (!box) return;
+  for (const el of box.querySelectorAll<HTMLElement>(".toast.bad:not(.out)")) if ((el.dataset.msg ?? "").startsWith(prefix)) dropToast(el, true);
+  restack(box);
+}
 /** 둘까지 보이고 나머지는 숨긴 채 맨 위 '외 n건' 한 줄로 묶는다. 맨 뒤(방금 난) 알림은 늘 보인다 — 실패 알림 둘이 남아 있어도 새 성공 알림이 숨지 않게(#280 CI naesin_ai 270).
  *  숨기는 차례(방금 난 것을 뺀 앞 알림 가운데): 오래된 보통·성공 알림 먼저, 그다음 오래된 실패·꼭 볼 알림(성공 알림이 실패 글·[되돌리기]를 가리지 않게).
  *  숨은 알림은 남는 시간을 세지 않는다(보인 뒤부터 셈) */

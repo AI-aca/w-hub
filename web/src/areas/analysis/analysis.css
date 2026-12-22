@@ -234,3 +234,6 @@ table.g.qin{min-width:960px}
 @media (max-width:767px){table.g.qin{min-width:1240px}}
 /* 단원 고르기는 긴 이름이 한 줄로 다 보이는 폭 아래로 줄지 않게(1366 에서 표 폭을 나눌 때 단원 칸만 125px 로 줄어 '[중2] 수와 식 (2' 에서 잘렸음 — 총괄 msg_bfe8e75ddbca). 남는 칸(문항 내용 · 비고)이 대신 줄어든다 */
 table.g.qin td.unit select{min-width:200px}
+/* 검수 표 단원 칸: 긴 단원 이름('[중3] 다항식의 곱셈과 인수분해 (15개정)')이 잘리지 않게 — td.inp 의 좁은 폭(52px)보다 앞서게(항목 150 실제 AI 확인 12-22) */
+table.g td.inp.ai-unit{width:330px;min-width:330px}
+table.g td.inp.ai-unit select{width:100%}
