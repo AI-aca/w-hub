@@ -50,3 +50,11 @@ export function slicedAway(count: () => number): string {
 /** 면접 두 목록 위 탭 [영재학교 | 과학고](공용 머리 탭 꼴 — 주소 ?kind=, 다른 조건(학급 k 등)은 그대로 가져감). 면접 목록이 아니면 없음 */
 export const sliceTabs = (list: string, q: Record<string, string | number>): Tab[] | undefined =>
   (SL.iq ? (["gifted", "sci"] as const).map((k) => ({ key: k, label: KIND_KO[k], href: withQ(list, { ...q, kind: k }) })) : undefined);
+/** 저절로 고를 면접 탭(면접 목록을 ?kind · 앞 탭 없이 열 때 — 위 메뉴 · 홈 · 왼쪽 목록 첫 진입): 그 학교 지원학교가 정해진 학생이 있는 탭.
+ *  학교 미정 학생은 두 탭 다 나와 견줄 때 빼고 센다(찾기 시험 A32 재시험: 영재학교 탭에 학교 미정 학생만 있어 비지 않았다고 보고 영재학교로 열었다).
+ *  정해진 학생이 둘 다 있으면 영재학교, 둘 다 없으면 목록이 있는 탭, 그것도 없으면 영재학교. rows = 지금 SL.kind 로 거른 목록 */
+export function autoKind(rows: () => Row[]): SliceKind {
+  const seen = (k: SliceKind) => { SL.kind = k; const l = rows(); return { all: l.length, set: l.filter((r) => !undecided(r)).length }; };
+  const g = seen("gifted"), c = seen("sci");
+  return g.set ? "gifted" : c.set ? "sci" : g.all ? "gifted" : c.all ? "sci" : "gifted";
+}

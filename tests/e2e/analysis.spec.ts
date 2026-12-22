@@ -423,13 +423,18 @@ test("출제 통계: 본문 조건 중복 없음(높음-1) · 머리 [이미지�
   await closePv(page);
 });
 
-test("기출 시험 목록: 공용 table.t · 범위는 조건 줄 · 시험 칸 링크를 누르면 그 시험의 문항 입력으로", async ({ page }) => {
+test("기출 시험 목록: 공용 table.t · 범위는 조건 줄 · 시험 칸 링크 = 문항 리포트(문항이 있는 시험) · 줄 끝 [문항 입력] = 문항 입력", async ({ page }) => {
   await open(page, "an-vw@test.kr", "list", false);
   await expect(page.locator(".cond").getByLabel("범위")).toBeVisible();
   const t = page.locator(".main table.t");
   await expect(t.locator("tbody tr")).toHaveCount(1);
   await expect(t.locator("tbody tr").first()).toContainText("1학기 중간");
-  await t.locator("tbody tr").first().getByRole("button", { name: "1학기 중간" }).click(); // 줄 누르기 대신 시험 칸 글 링크(항목 117)
+  // 찾기 시험 A14 · B04(항목 117): 정리본을 보려고 누른 시험이 입력 화면을 열었다 → 문항이 있는 시험은 문항 리포트로
+  await t.locator("tbody tr").first().getByRole("button", { name: "1학기 중간", exact: true }).click(); // 줄 누르기 대신 시험 칸 글 링크(항목 117)
+  await expect(page).toHaveURL(/#\/weiz\/naesin\/qreport(\?|$)/);
+  await expect(page.locator(".main h1")).toHaveText("문항 리포트");
+  await page.getByRole("navigation", { name: "내신 화면" }).getByRole("link", { name: "기출 시험 목록", exact: true }).click();
+  await t.locator("tbody tr").first().getByRole("button", { name: /1학기 중간 문항 입력$/ }).click();
   await expect(page).toHaveURL(/#\/weiz\/naesin\/qinput(\?|$)/);
   await expect(page.locator(".main h1")).toHaveText("문항 입력");
 });

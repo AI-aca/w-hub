@@ -19,6 +19,7 @@ import { N } from "./state";
 import { centerName, qRows, wrap } from "./results";
 import { stuSees } from "../../../shell/studentreg";
 import { stuName } from "../../../shared/ui/stuname";
+import { scoreMark } from "../../../shared/core/naesin_pick";
 
 const GROUP_LABEL: Record<HonorGroup, string> = { 중1: "중1", 중2: "중2", 중3: "중3", 고등: "고등학교" };
 const FULL = 100, BASE = 90;
@@ -129,7 +130,14 @@ export function honorMain(app: App): TemplateResult {
         <div class="cb flush"><div class="tbox"><table class="t nr-tbl" aria-label="우수자 명단"><thead><tr><th>학교</th><th>학년</th><th>이름</th><th>점수</th></tr></thead>
           <tbody>${picked.map(({ r }) => html`<tr><td class="l">${r.school_name}</td><td class="c">${r.level}${r.grade}</td>
             <td class="c">${nameCell(r)}</td><td class="c num">${Number(r.score) >= FULL ? html`<b>${f1(Number(r.score))}</b>` : f1(Number(r.score))}</td></tr>`)}</tbody></table></div></div></div>`, "6+6")
-    : html`${bar}<div class="card nr-mt"><div class="empty">${cutText(H.cut)} 학생이 없습니다</div></div>`);
+    : html`${bar}<div class="card nr-mt"><div class="empty">${cutText(H.cut)} 학생이 없습니다${otherExams()}</div></div>`);
+}
+
+/** 빈 명단 아래: 이 학년도 다른 시험에 입력된 성적 수(찾기 시험 A07 — 처음 열린 시험이 비어 시험을 바꿔야 하는 줄 몰랐음). 시험은 위 시험 탭에서 고른다 */
+function otherExams(): string {
+  const o = ([[1, "중간"], [1, "기말"], [2, "중간"], [2, "기말"]] as [number, string][])
+    .filter(([sem, p]) => !(sem === N.sem && p === N.period)).map(([sem, p]) => [`${sem}학기 ${p}`, scoreMark(N.marks, { sem, period: p }) ?? 0] as const).filter(([, n]) => n > 0);
+  return o.length ? `. 위 시험 탭에서 다른 시험을 골라 보세요(입력된 성적: ${o.map(([l, n]) => `${l} ${n}명`).join(" · ")})` : "";
 }
 
 // ---- [홈페이지로 보내기](항목 99) ----

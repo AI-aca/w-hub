@@ -46,6 +46,19 @@ export type View = typeof VIEWS[number][0];
 export const W = { skey: "", st: null as Status | null, serr: "", key: "", ksid: 0, sheet: null as Sheet | null, err: "", gkey: "", grid: null as Grid | null, gerr: "", saved: "", pf: "hw" as Field, pt: "", pmsg: "" };
 /** 다른 화면(홈 숫자 등)이 다시 불러오도록 알리는 표시(저장할 때마다 바뀜) */
 export const weeklyDirty = { n: 0 };
+/** 저장이 끝난 칸의 값(항목 117 A37). 저장이 끝나면 보내는 줄(RQ)에서 빠지는데, 새 표가 오기 전까지는 옛 표 값('-')이 보였다.
+ *  또 앞 칸 저장 뒤 떠난 표 받기가 뒤 칸 저장보다 늦게 오면 뒤 칸을 옛 값으로 덮었다. 그래서 저장이 끝난 값을 차례 번호와 함께 들고,
+ *  지금 표가 그 저장보다 먼저 떠난 받기면(표의 번호 < 저장 번호) 들고 있는 값을 보인다. 그 뒤에 떠난 표가 오면 서버 값이 맞으므로 버린다 */
+const LOCAL = { seq: 0, at: 0, v: new Map<string, { raw: string; seq: number }>() };
+function loadedAt(at: number): void {
+  LOCAL.at = at;
+  for (const [k, x] of LOCAL.v) if (x.seq <= at) LOCAL.v.delete(k);
+}
+const keep = (key: string, raw: string) => { LOCAL.v.set(key, { raw, seq: ++LOCAL.seq }); };
+/** 저장이 끝났고 지금 표보다 새 값(없으면 undefined) */
+export const fresh = (key: string): string | undefined => { const x = LOCAL.v.get(key); return x && x.seq > LOCAL.at ? x.raw : undefined; };
+/** 숫자 칸의 '저장된 값': 지금 표보다 새로 저장한 값이 있으면 그것 */
+export const savedVal = (key: string, saved: string): string => fresh(key) ?? saved;
 
 // ---- 읽기 ----
 /** 주간 기록 목록 자료의 열쇠: 학기 + 학기 자료가 바뀐 횟수(termDirty) */
@@ -60,10 +73,10 @@ export async function loadStatus(app: App, term: number): Promise<void> {
 /** sid = 주소에서 고른 회차(0 = 그 주 첫 회차) */
 export const sheetKey = (cls: number, sub: number, wk: number, sid = 0) => `${S.termId}:${cls}:${sub}:${wk}:${sid}`;
 export async function loadSheet(app: App, cls: number, sub: number, wk: number, keep = false, sid = W.ksid): Promise<void> {
-  const k = sheetKey(cls, sub, wk, sid);
+  const k = sheetKey(cls, sub, wk, sid), at = LOCAL.seq;
   W.key = k; W.err = ""; W.ksid = sid;
   if (!keep) W.sheet = null;
-  try { const d = await api<Sheet>("weekSheet", { term_id: S.termId, class_id: cls, subject_id: sub, week_id: wk, ...(sid ? { session_id: sid } : {}) }); if (W.key === k) W.sheet = d; }
+  try { const d = await api<Sheet>("weekSheet", { term_id: S.termId, class_id: cls, subject_id: sub, week_id: wk, ...(sid ? { session_id: sid } : {}) }); if (W.key === k) { W.sheet = d; loadedAt(at); } }
   catch (e) {
     if (W.key !== k || (e instanceof ApiError && e.status === 401)) return;
     if (W.sheet) toast(`표를 새로 받지 못했습니다(${errMsg(e)}). 보이는 표는 그대로 둡니다.`, "bad"); else W.err = errMsg(e);
@@ -72,10 +85,10 @@ export async function loadSheet(app: App, cls: number, sub: number, wk: number, 
 }
 export const gridKey = (cls: number, sub: number, item: Item) => `${S.termId}:${cls}:${sub}:${item}`;
 export async function loadGrid(app: App, cls: number, sub: number, item: Item, keep = false): Promise<void> {
-  const k = gridKey(cls, sub, item);
+  const k = gridKey(cls, sub, item), at = LOCAL.seq;
   W.gkey = k; W.gerr = "";
   if (!keep) W.grid = null;
-  try { const d = await api<Grid>("weekItemGrid", { term_id: S.termId, class_id: cls, subject_id: sub, item }); if (W.gkey === k) W.grid = d; }
+  try { const d = await api<Grid>("weekItemGrid", { term_id: S.termId, class_id: cls, subject_id: sub, item }); if (W.gkey === k) { W.grid = d; loadedAt(at); } }
   catch (e) {
     if (W.gkey !== k || (e instanceof ApiError && e.status === 401)) return;
     if (W.grid) toast(`표를 새로 받지 못했습니다(${errMsg(e)}). 보이는 표는 그대로 둡니다.`, "bad"); else W.gerr = errMsg(e);
@@ -109,14 +122,14 @@ export const RQ = cellQueue<Q>({
       const r = await api<{ ver: number; value: unknown }>("recordSave", { session_id: q.sid, class_id: q.cid, student_id: q.st, field: q.f, value: recValue(q.f, q.raw), from: q.before });
       // 빈 출결에 '출석'을 고르면 서버는 같은 뜻(빈 출결 = 출석)이라 그대로 둔다(값 null). 고른 글은 화면에 남긴다(항목 117 A37)
       if (r.value == null && q.raw !== "") PICKED.set(q.key, q.raw); else PICKED.delete(q.key);
-      D.saved(q.key, q.raw); weeklyDirty.n++;
+      D.saved(q.key, q.raw); keep(q.key, q.raw); weeklyDirty.n++;
       return r.value;
     }
     const body: Record<string, unknown> = { term_id: S.termId, subject_id: q.sub, student_id: q.st, no: q.no, from: q.before, ...(q.sid ? { session_id: q.sid } : {}) };
     if (q.f === "score") body.score = q.raw === "" ? null : Number(q.raw); else body.state = q.raw;
     const r = await api<{ conflict?: boolean; score: number | null; state: string; ver: number }>("reviewSave", body);
     if (r.conflict) throw new ApiError("이 칸을 그사이 다른 분이 바꿨습니다. 새 값을 확인한 뒤 다시 넣어 주세요.", "cell_conflict", 409);
-    D.saved(q.key, q.raw); weeklyDirty.n++;
+    D.saved(q.key, q.raw); keep(q.key, q.raw); weeklyDirty.n++;
     return { score: r.score, state: r.state };
   },
   dropped: (q) => D.drop(q.key),
@@ -197,8 +210,8 @@ async function conflict(q: Q, here: boolean): Promise<void> {
 }
 /** 서버가 빈 칸으로 둔 채 같은 뜻의 값을 고른 칸(빈 출결 = 출석): 칸 → 고른 글. 이 창에서만 기억한다(저장 값은 그대로) */
 const PICKED = new Map<string, string>();
-/** 보내는 중·보관 중인 값이 있으면 그 값, 없으면 서버 값(글자) — 서버 값이 빈 칸이면 이 창에서 고른 같은 뜻의 값 */
-export const shown = (key: string, v: unknown) => RQ.current(key)?.raw ?? RQ.get(key)?.raw ?? (v == null || v === "" ? PICKED.get(key) ?? "" : String(v));
+/** 보내는 중·보관 중인 값이 있으면 그 값, 저장이 끝났는데 지금 표가 그보다 앞선 것이면 저장한 값(A37), 없으면 서버 값(글자) — 서버 값이 빈 칸이면 이 창에서 고른 같은 뜻의 값 */
+export const shown = (key: string, v: unknown) => RQ.current(key)?.raw ?? RQ.get(key)?.raw ?? fresh(key) ?? (v == null || v === "" ? PICKED.get(key) ?? "" : String(v));
 export const held = (key: string) => RQ.has(key);
 export const heldTip = "저장 안 됨 — 연결되면 다시 보냅니다(서버 오류가 이어지면 머리 오른쪽 [저장 안 됨])";
 /** 표 안 고르기 칸: 숫자 칸(input.cin)과 같은 상자(테두리 · 높이) — 총괄 판정 12-20 */

@@ -113,14 +113,16 @@ test("예상질문 보기(열람): 왼쪽 생기부 기반 질문 · 자소서 �
   // 통계 상자 대신 숫자 붙은 빠른 거름 칩(설계 2-2: 미생성 · 생성됨 · 답변 있음, 항목 117)
   await expect(page.getByRole("group", { name: "빠른 거름" }).getByRole("button")).toHaveText([/^전체\d+$/, /^미생성\d+$/, /^생성됨\d+$/, /^답변 있음\d+$/, /^답 확인 대기\d+$/]);
   const a = row(page, "가상질갑");
-  await expect(a.locator("td").nth(5), "생기부 기반(과학고용) 질문 없음 — 열람은 [질문 만들기] 없이 '-'").toHaveText("-");
+  // 관리가 아닌 계정: 단추 대신 뜻(찾기 시험 A32 — '-'만 보여 질문이 없는 줄 앎). 이 종류는 없고 다른 종류(자소서 기반)에 있으면 문항 칸에 그 수
+  await expect(a.locator("td").nth(5), "생기부 기반(과학고용) 질문 없음 — 열람은 [질문 만들기] 없이 '아직 없음 · 관리가 만듦'").toHaveText("아직 없음 · 관리가 만듦");
+  await expect(a.locator("td").nth(6)).toHaveText(/^다른 종류 \d+문항$/);
   // 왼쪽 [자소서 기반 질문]으로 옮겨도 고른 탭(과학고)은 그대로
   await page.locator(".side").getByRole("link", { name: "자소서 기반 질문" }).click();
   await expect(page.getByRole("heading", { name: "자소서 기반 질문" })).toBeVisible();
   await expect(tabs.getByRole("tab", { selected: true })).toHaveText("과학고");
   await expect(a.locator("td").nth(6), "문항 · 답 칸(글)").toHaveText(/^\d+문항 · 답 \d+$/);
   await expect(a.locator("td").nth(7).locator('[data-act="iq-answers"]'), "답변 칸(단추만 — 한 칸에 한 종류)").toBeVisible();
-  await expect(a.locator("td").nth(5), "열람: [질문] 칸은 누를 단추가 없어 '-'(질문이 있어도 — 총괄 msg_4dddd61655c8)").toHaveText("-");
+  await expect(a.locator("td").nth(5), "열람: [질문] 칸은 누를 단추 없이 '만듦'(전에는 '-' — 찾기 시험 A32)").toHaveText("만듦");
   await expect(row(page, "가상질을")).not.toContainText("답변 확인");
   await clean(page, "예상질문 보기");
   await shot(page, "01_예상질문_목록");
