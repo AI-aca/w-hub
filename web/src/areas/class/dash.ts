@@ -11,6 +11,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { stuHref } from "../../shared/core/sturoute";
 import { stuName } from "../../shared/ui/stuname";
+import { focusPick } from "../../shared/core/class_focus";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { downloadXlsx, numFmt } from "../../shared/core/xlsx";
@@ -170,7 +171,7 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
   const st = d.st, list = d.rows.filter((r) => r.final != null);
   const cw = d.cat_weights ?? {};
   if (!list.length) return html`<div class="card"><div class="empty">${d.rows.length ? `${cname}에 아직 입력된 성적이 없습니다. 성적 입력에서 기록하면 여기에 바로 반영됩니다.` : `${cname}에 배정된 수강생이 없습니다.`}</div></div>`;
-  const focus = [...list].sort((a, b) => a.final! - b.final!).slice(0, 5);
+  const focus = focusPick(list); // 관리 대상 '반 하위 5'와 같은 고르기(작은 반은 반 평균 아래만 — 서버 focusTop 과 한 파일)
   const fset = new Set(focus.map((r) => r.student_id));
   const cols = colsOf(d);
   const rows = sorted(d, cols);
@@ -199,7 +200,7 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
   </div>
   ${careLine(app, Number(cls))}
   ${phone() ? cards(rows, fset, link, see) : html`<div class="card" style="margin-bottom:12px;overflow:auto"><div class="ch"><b>반 명단</b><span class="note">머리글을 누르면 정렬</span></div>
-    <div class="tbox"><table class="t ev"><thead><tr>${cols.map((c) => html`<th class=${c.num ? "num sort" : c.k === "name" ? "l sort" : "sort"} @click=${() => sortBy(c.k)}>${c.l}${D.sort === c.k ? html` <span class="sort-ar">${D.desc ? "▼" : "▲"}</span>` : nothing}</th>${c.k === "name" ? html`<th class="c">평가 상세</th><th class="c" title="최종 종합 하위 5명(관리 대상 › 반별)">집중관리</th>` : nothing}`)}</tr></thead>
+    <div class="tbox"><table class="t ev"><thead><tr>${cols.map((c) => html`<th class=${c.num ? "num sort" : c.k === "name" ? "l sort" : "sort"} @click=${() => sortBy(c.k)}>${c.l}${D.sort === c.k ? html` <span class="sort-ar">${D.desc ? "▼" : "▲"}</span>` : nothing}</th>${c.k === "name" ? html`<th class="c">평가 상세</th><th class="c" title="최종 종합 하위 5명 · 반이 5명 이하이면 반 평균보다 낮은 학생만(관리 대상 › 반별)">집중관리</th>` : nothing}`)}</tr></thead>
     <tbody>${rows.map((r) => html`<tr class=${r.student_id === pick ? "pick" : ""} data-sid=${r.student_id}>${cols.map((c) => {
       const v = c.v(r);
       if (c.k === "name") return html`<td class="l"><b>${link(r)}</b></td><td class="c">${see(r)}</td><td class="c">${fset.has(r.student_id) ? "집중" : "-"}</td>`;

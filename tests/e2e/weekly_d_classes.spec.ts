@@ -140,10 +140,11 @@ for (const n of [3, 5]) {
     await shot(page, `65_반${n}개_리포트`);
     await page.locator("dialog.pv").getByRole("button", { name: "닫기", exact: true }).click();
     await expect(page.locator("dialog.pv")).toHaveCount(0);
-    // 평가 › 관리 대상(옛 집중관리 · 과목 경보): 반 고르기 = 전체 + 반 n개 · 반마다 하위 5(반에 2명)
+    // 평가 › 관리 대상(옛 집중관리 · 과목 경보): 반 고르기 = 전체 + 반 n개 · 반 하위 5(반에 2명 — 5명 이하라 반 평균보다 낮은 학생2 만, 원장님 12-22 18번)
     await ownerAt(page, T, "care/class/all?f=all"); await heading("평가");
     await expect(page.locator(".head .cond").getByLabel("반", { exact: true }).locator("option")).toHaveCount(n + 1);
-    await expect(page.locator("table.fu tbody tr[data-kind=\"low5\"]")).toHaveCount(2 * n);
+    await expect(page.locator("table.fu tbody tr[data-kind=\"low5\"]")).toHaveCount(n);
+    await expect(page.locator("table.fu tbody tr[data-kind=\"low5\"]").filter({ hasText: "학생1" })).toHaveCount(0);
     await shot(page, `66_반${n}개_관리대상`);
     await ownerAt(page, T, "care/teacher/all"); await heading("평가");
     await shot(page, `67_반${n}개_관리대상_강사별`);

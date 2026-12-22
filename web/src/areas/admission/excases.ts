@@ -27,7 +27,7 @@ interface CFile {
   id: number; source: Src; outcome: string; status: string; school_name: string; created_at: string; parse_status: string;
   school_year: number | null; name: string; name_no: number | null; chars: number; cases: number; extracted: boolean; job_id: string | null; job_kind: string | null;
 }
-interface CWait { track_id: number; school_year: number; outcome: string; name: string; name_no: number | null; has_record: boolean }
+interface CWait { track_id: number; school_year: number; outcome: string; name: string; name_no: number | null; has_record: boolean; has_file?: boolean }
 type Row = CFile & { wait?: CWait };
 interface CData { files: CFile[]; waiting: CWait[]; wide: boolean; fill: number; ready: { extract: AiBlock | null } }
 
@@ -71,6 +71,9 @@ function watch(app: App): void {
 }
 
 const who = (r: { name: string; name_no: number | null }) => (r.name ? label({ name: r.name, name_no: r.name_no ?? 0 }) : "");
+/** 등록 전 줄의 상태(원장님 12-22 13번): 쓸 생기부가 있으면 채우기 대상, 파일은 있는데 글이 짧으면 다시 올리기, 파일이 없을 때만 생기부 없음.
+ *  has_file 은 서버가 새로 주는 값 — 서버 함수가 바뀌기 전(값 없음)에는 옛 글 그대로 */
+const waitState = (w: CWait) => (w.has_record ? "채우기 대상" : w.has_file ? "생기부 글이 짧음(다시 올리기)" : "생기부 없음");
 function stateOf(f: CFile): string {
   if (f.status !== "active") return f.source === "auto" ? "보관(합격 취소)" : "숨김";
   if (f.job_id) return f.job_kind === "ex_parse" ? "글자로 바꾸는 중" : "뽑는 중";
@@ -138,7 +141,7 @@ export function exCasesMain(app: App): TemplateResult {
     { key: "sc", label: "학교", fit: true, value: (f) => f.school_name, cell: (f) => f.school_name || dash() }, // 어느 학교 합격 사례인지(사례 파일에 적힌 학교 — 등록 전 줄은 아직 없음)
     { key: "y", label: "학년도", num: true, fit: true, value: (f) => f.school_year, cell: (f) => (f.school_year == null ? dash() : String(f.school_year)) },
     { key: "src", label: "등록 방식", fit: true, value: (f) => SRC_KO[f.source] },
-    { key: "st", label: "상태", value: (f) => (f.wait ? (f.wait.has_record ? "채우기 대상" : "생기부 없음") : stateOf(f)) },
+    { key: "st", label: "상태", value: (f) => (f.wait ? waitState(f.wait) : stateOf(f)) },
     { key: "at", label: "등록한 날", fit: true, value: (f) => f.created_at, cell: (f) => (f.wait ? dash() : html`<span class="nw">${ymd(f.created_at)}</span>`) },
     { key: "orig", label: "원본", act: true, value: () => null, cell: (f) => (f.wait ? dash() : html`<button class="lnk adm-lnk" @click=${() => void openOriginal(f)}>원본 보기</button>`) },
     ...(exOn ? [{ key: "ex", label: "사례 뽑기" /* 칸 이름 = 하는 일('할 일' 금지, 총괄 msg_c873b931c9db 3) */, act: true, value: () => null, cell: (f: Row) => (!f.wait && stateOf(f) === "뽑기 대기"

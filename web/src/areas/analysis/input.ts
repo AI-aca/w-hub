@@ -17,6 +17,8 @@ const COL_W: Record<QField, string> = {
   no: "width:92px", form: "width:92px", source: "width:118px", qtype: "width:118px",
   unit: "", difficulty: "width:72px", variant: "width:96px", content: "", note: "", // 단원·문항 내용·비고의 가장 작은 폭은 analysis.css(col 의 min-width 는 브라우저가 쓰지 않음)
 };
+/** 영어(출처·유형형) 출처 고르기에 늘 두는 값: 듣기 문항은 따로 칸 없이 출처 '듣기'로 넣는다(원장님 12-22 15번). 설정의 출처 목록에 없어도 고를 수 있게 — 저장된 값은 그대로 */
+const EN_SOURCE_ALWAYS = "듣기";
 const TEXT_F: ReadonlySet<QField> = new Set<QField>(["content", "note"]);
 
 function cell(app: App, rIdx: number, cIdx: number, f: QField, cols: QField[], ro: boolean, onEnd: () => void): TemplateResult {
@@ -34,7 +36,12 @@ function cell(app: App, rIdx: number, cIdx: number, f: QField, cols: QField[], r
   if (code) {
     const opts = code === "unit"
       ? unitOptions(codesOf("unit", A.subject, E.level), E.level, A.grade, A.year, val)
-      : (() => { const o = codesOf(code, A.subject, E.level); if (val && !o.includes(val)) o.push(val); return o; })();
+      : (() => {
+        const o = codesOf(code, A.subject, E.level);
+        if (code === "source" && E.layout === "english" && !o.includes(EN_SOURCE_ALWAYS)) o.push(EN_SOURCE_ALWAYS);
+        if (val && !o.includes(val)) o.push(val);
+        return o;
+      })();
     return html`<td class="inp sel3 l${code === "unit" ? " unit" : ""}"><select aria-label=${lab} title=${code === "unit" && val ? val : nothing} ?disabled=${ro || E.busy} data-gr=${rIdx} data-gc=${cIdx}
       @keydown=${move} @input=${k ? D.input(k) : null} @change=${(e: Event) => commit((e.target as HTMLSelectElement).value)}>
       <option value="" ?selected=${!val}></option>${opts.map((o) => html`<option ?selected=${o === val}>${o}</option>`)}</select></td>`;

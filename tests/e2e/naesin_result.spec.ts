@@ -90,15 +90,15 @@ test("통계(관리 권한): 담당자별 표가 보임", async ({ page }) => {
   await shot(page, "75_내신_통계_관리_담당자별");
 });
 
-test("학교별 추이: 두 그래프(평균·90점 이상 비율)와 회차별 표(전 학년도)", async ({ page }) => {
+test("학교별 추이: 회차가 셋보다 적으면(이 자료 2회) 그래프 없이 안내 한 줄과 회차별 표(전 학년도) — 원장님 결정 12-22 8번", async ({ page }) => {
   await open(page, "nr-vw@test.kr", "school");
   const main = page.locator(".main");
   await expect(main.locator("h1")).toHaveText("학교별 추이");
-  await expect(main.getByRole("img", { name: "추이 그래프" })).toHaveCount(2);
+  await expect(main.getByTestId("nr-few")).toHaveText("회차가 3개 이상이면 그래프가 함께 나옵니다(지금 2회).");
+  await expect(main.getByRole("img", { name: "추이 그래프" })).toHaveCount(0);
   const rows = main.locator(".card", { hasText: "회차별 표" }).locator("tbody tr");
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toContainText(`${year - 1}학년도 2학기 기말고사`);
-  await expect(main.locator(".nr-legend").first()).toContainText("센터 전체");
   await shot(page, "76_내신_학교별추이");
 });
 
@@ -106,7 +106,7 @@ test("학교별 추이: 잇달아 난 알림이 그래프·표를 덮지 않음 
   await open(page, "nr-vw@test.kr", "school");
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await page.setViewportSize({ width: w, height: h });
-    await expect(page.locator(".main").getByRole("img", { name: "추이 그래프" })).toHaveCount(2);
+    await expect(page.locator(".main .card", { hasText: "회차별 표" }).locator("tbody tr")).toHaveCount(2);
     await burst(page);
     await shot(page, `toast_naesin_${w}`);
     await folded(page, w);
