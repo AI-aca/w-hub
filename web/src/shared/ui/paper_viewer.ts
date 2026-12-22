@@ -7,7 +7,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { ask, type DialogHandle, openDialog } from "./dialog";
 import { markOver } from "./paper";
-import { failHere } from "./net";
+import { failHere, quietly } from "./net";
 import { errMsg, toast } from "./ui";
 
 export interface ViewerItem { key: string; label: string }
@@ -71,7 +71,9 @@ async function step(c: Cur, d: number): Promise<void> {
   if (c.spec.dirty?.() && !(await ask("옮길까요?", "고친 내용이 저장되지 않았습니다. 다른 학생으로 옮기면 고친 내용이 없어집니다.", "버리고 옮기기", "취소"))) return;
   if (cur !== c || c.key !== list[i]?.key) return; // 묻는 사이 창이 닫혔거나 학생이 바뀜
   c.spec.moved(next.key);
-  void show(c, next.key);
+  // 옮긴 학생 종이 · 아래 칸 읽기는 조용한 읽기로: 창이 스스로 '불러오는 중' · 실패 한 줄을 보이고, 늦은 응답은 seq 로 버린다.
+  //   누른 [뒤 학생 ▶]에 묶으면 그 읽기가 도는 동안 단추가 바쁨(누름 막기)이 되어, 곧바로 다시 누른 것이 말없이 버려졌다(총괄 12-23, tests/e2e/print_next.spec.ts)
+  quietly(() => void show(c, next.key));
 }
 
 /** 종이를 창 폭에 맞춰 줄인다(키우지는 않음). big = [글자 크게] — 줄이지 않고 옆으로 밀어 읽음 */

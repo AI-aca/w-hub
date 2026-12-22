@@ -31,6 +31,8 @@ export type XRow = Row & {
   hope1: string; hope2: string; adm: Adm[]; h1: Adm | null; rec: Adm | null;
   /** 기준일의 반 · 휴회 중 · 옮겨 온 표시(기준일 전 마지막 반 이동) */
   class_id: number; paused: boolean; moved_in: { on_date: string; from_class: number | null } | null;
+  /** 휴회로 안 본 회(시험 날 휴회 중이고 점수 없음 — 셈에서는 결시처럼 뺌, ofEval). 있을 때만 싣는다(없는 학생 응답은 전과 글자까지 같게 — class_golden) */
+  pause?: number[];
 };
 export const md = (s: string) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}`;
 
@@ -178,6 +180,8 @@ export async function evalData(tx: Tx, termId: number, courseId: number, classId
     const g = schoolOf(x.hope1);
     x.h1 = g != null ? x.adm[g] : null; x.rec = recommend(x.adm); // 1지망 판단(원본 r.h1)·우리 판단(원본 recommend)
     x.class_id = classId; x.paused = tr.pausedOn(row.student_id, on); x.moved_in = tr.movedIn(row.student_id, on);
+    const pz = W.rounds.filter((m) => m.has && m.date && m.date <= upto && !row.trend.some((t) => t.round === m.round) && tr.pausedOn(row.student_id, m.date)).map((m) => m.round);
+    if (pz.length) x.pause = pz;
   }
   return { ...out, rules: r, cut: P.cut, on, upto: o.upto ?? null, rows: out.rows as XRow[], list: out.list as XRow[], rounds: W.rounds.map((x) => ({ round: x.round, id: x.id, name: x.name, date: x.date, has: x.has })) };
 }
