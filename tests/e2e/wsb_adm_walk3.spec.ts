@@ -8,6 +8,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { expect as baseExpect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { auditPrint } from "./print_audit";
 import { testDb } from "./test_db";
 import { API, SIGN, WEB } from "./urls";
 
@@ -91,6 +92,7 @@ async function printShot(page: Page, btn: Locator, name: string, want: string[])
   expect(await page.evaluate(() => [...document.body.children].filter((e) => e.id !== "paper-print" && e.getBoundingClientRect().height > 0).map((e) => e.tagName + "." + e.className)), "인쇄 모양: 종이 밖 화면은 안 찍힘").toEqual([]);
   await shot(page, name, true);
   await page.emulateMedia({ media: null });
+  await auditPrint(page, `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/print_all`, `B_${name.replace(/^\d+b?_/, "").replace(/_인쇄모양$/, "")}`); // 인쇄물 점검(A4 미리보기)
   await page.evaluate(() => dispatchEvent(new Event("afterprint")));
   await expect(page.locator("#paper-print")).toHaveCount(0);
   return txt;

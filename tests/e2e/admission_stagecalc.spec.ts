@@ -6,6 +6,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { auditPrint } from "./print_audit";
 import { API, SIGN, WEB } from "./urls";
 import { DEFAULT_SCORING, gateByStage, scoreByStage } from "../../supabase/functions/api/lib/admission_score";
 import { AREA, AREA_REM, BEST, BEST_BAND, HAND, STAGES, TERM, TOTAL } from "../server/wadmission/stage_hand";
@@ -94,4 +95,44 @@ test("반영 학기 넷 × 진단 결과표 3종 · 점수 근거 탭: 화면의
     rows.push(`| ${TERM[st]} | ${AREA[st].join(" · ")} = ${TOTAL[st]} | ${got.parent} | ${got.teacher} | ${got.admin} | ${m.join(" · ")} = ${num(await basisTotal(page).textContent())} |`);
   }
   console.log(["[화면 값]", "| 반영 학기 | 손 계산 | 학부모용 | 교사용 | 관리자용 | 점수 근거 |", "|---|---|---|---|---|---|", ...rows].join("\n"));
+});
+
+// 소수 꼬리(보이는 자리만) + 인쇄물 점검: 받은 점수에 꼬리(120.30000000000001)가 있어도 결과표 막대 · 결과 요약 · 목록 총점은 짧게(numText).
+//   셈은 서버 값 그대로 — 응답만 바꿔 본다(DB 는 그대로). 이어서 결과표 학부모용 [인쇄] · 교사용(인쇄 안내 한 줄만)을 A4 로 점검
+test("입시 막대 · 결과 요약 · 목록 총점: 소수 꼬리 없이 · 결과표 학부모용 · 교사용 인쇄물 점검(A4 미리보기)", async ({ page }) => {
+  test.setTimeout(240_000);
+  const PRINT_OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/print_all`;
+  const tail = (o: unknown): void => {
+    if (!o || typeof o !== "object") return;
+    if (Array.isArray(o)) { o.forEach(tail); return; }
+    const x = o as J;
+    if (typeof x.currentTotal === "number") { x.currentTotal = 120.30000000000001; x.bestCaseTotal = 130.60000000000002; if (Array.isArray(x.areaCurrent) && typeof x.areaCurrent[0] === "number") x.areaCurrent[0] += 0.30000000000000004; }
+    if (x.last && typeof x.last.total === "number") x.last.total = 120.30000000000001;
+    for (const v of Object.values(x)) tail(v);
+  };
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, "sc-ad@test.kr", "셈관리");
+  await page.route(API, async (route) => {
+    const b = route.request().postDataJSON() as J | null;
+    if (!String(b?.action ?? "").startsWith("adm")) return route.continue();
+    const res = await route.fetch(), j = await res.json();
+    tail(j);
+    await route.fulfill({ response: res, json: j });
+  });
+  const st = STAGES[1];
+  for (const [path, where] of [[`/#/weiz/record/${S.sid}/report/${S[st]}/parent`, ".dg"], [`/#/weiz/record/${S.sid}`, "[aria-label='결과 요약']"], ["/#/weiz/record", ".content table"]] as const) {
+    await open(page, path);
+    await expect(page.locator(where).first()).toContainText("120.3");
+    expect(await page.locator(".content").first().innerText(), `${path}: 소수 꼬리 없음`).not.toMatch(/\d\.\d{6,}/);
+  }
+  await page.unroute(API);
+  await open(page, `/#/weiz/record/${S.sid}/report/${S[st]}/parent`);
+  await page.evaluate(() => { window.print = () => {}; });
+  await page.getByRole("button", { name: "인쇄", exact: true }).first().click();
+  await page.getByRole("dialog").getByRole("button", { name: "인쇄", exact: true }).click();
+  await auditPrint(page, PRINT_OUT, "A_결과표_학부모용", { paper: ".dg .dg-page" });
+  await page.evaluate(() => dispatchEvent(new Event("afterprint")));
+  await open(page, `/#/weiz/record/${S.sid}/report/${S[st]}/teacher`);
+  await auditPrint(page, PRINT_OUT, "A_결과표_교사용", { paper: ".dg-pnote", allowPages: 1 });
 });

@@ -5,6 +5,7 @@
 // 자료는 서버 기능으로 넣는다(가상 이름). 파일마다 DB 를 비우고(resetDb) 스스로 만든다. 1707 사진.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { auditPrint } from "./print_audit";
 import { API, SIGN, WEB } from "./urls";
 
 test.describe.configure({ mode: "serial" });
@@ -85,6 +86,18 @@ test("안내장 일정: 통합 = 날짜 한 줄 · 과목 한 번씩 · 모의�
   await page.locator(".head .cond").getByLabel("반", { exact: true }).selectOption(String(S.A));
   await expect(sched.first()).toHaveText("11/07 (토) · 1주차 · 10:00 대수 · 13:00 물리", LOAD);
   await shot(page, "letter_sched_02_A반_1707", true);
+});
+
+test("인쇄물 점검: 학부모 안내장 [인쇄·PDF](A4 미리보기 — 잘림 · 넘침 · 빈 쪽 · 화면 단추)", async ({ page }) => {
+  await owner(page, "letter");
+  await page.locator(".head .cond").getByLabel("반", { exact: true }).selectOption(String(S.A));
+  await expect(page.locator("section").filter({ has: page.getByRole("heading", { name: "일정", exact: true }) }).locator("li").first()).toBeVisible(LOAD);
+  await page.evaluate(() => { window.print = () => {}; });
+  await page.locator(".head").getByRole("button", { name: "인쇄·PDF", exact: true }).click();
+  await expect(page.locator("#paper-print .paper")).toHaveCount(1);
+  await auditPrint(page, `${shots ?? `${import.meta.dirname}/../../test-results/shots`}/print_all`, "A_실전특강_안내장");
+  await page.evaluate(() => dispatchEvent(new Event("afterprint")));
+  await expect(page.locator("#paper-print")).toHaveCount(0);
 });
 
 test("수업 현황 요약 머리 저장 표시: '쓰면 바로 저장' → 작년과 달라지는 점 저장 뒤 '저장됨'", async ({ page }) => {

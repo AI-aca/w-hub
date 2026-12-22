@@ -27,7 +27,14 @@ export function fitTables(box: HTMLElement): void {
   box.dataset.fitW = String(box.clientWidth);
   // 종이(출력물 .paper — 보기 창 · 인쇄 자리) 안 표는 나누지 않는다(머리말의 '종이 표는 그대로'): 화면 기준 24px 여백 + 남는 폭을 칸에 붙여
   //   진단 성적표 영역표(7칸)가 세로 A4 종이 폭보다 넓어지던 것. 칸 폭은 종이 규칙(paper.css · 화면별 css)대로
-  if (box.closest(".paper")) return;
+  //   화면 카드를 옮겨 담은 종이(일일보고 보기·인쇄)는 화면에서 붙은 여백(글자에 바로 쓴 값)을 지우고 끝낸다 — 남기면 종이 폭을 넘는다
+  if (box.closest(".paper")) {
+    for (const t of box.querySelectorAll<HTMLTableElement>(":scope > table.t")) {
+      t.classList.remove("fit-wrap");
+      for (const r of t.rows) for (const c of r.cells) { c.style.paddingLeft = ""; c.style.paddingRight = ""; }
+    }
+    return;
+  }
   for (const t of box.querySelectorAll<HTMLTableElement>(":scope > table.t:not(.rp-t)")) {
     const head = t.tHead?.rows[t.tHead.rows.length - 1];
     if (!head || !head.cells.length) continue;

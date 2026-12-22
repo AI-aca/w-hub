@@ -7,6 +7,8 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 import { seedTermMock } from "./term_mock_seed";
+import { auditPrint } from "./print_audit";
+const PRINT_OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/print_all`;
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -456,4 +458,41 @@ test("사진: 평가 화면(1440·1280·390) · 주간 기록 바뀐 내역 옆 
   await page.getByRole("button", { name: "바뀐 내역" }).click();
   await expect(page.locator("dialog.drawer tbody tr").first()).toBeVisible();
   for (const w of [1440, 390]) await snap("drawer_input", w);
+});
+
+// 소수 꼬리(보이는 자리만): 서버 셈은 0.1 단위로 끊어 오지만, 받은 값에 꼬리가 있어도 리포트 모의고사 표 칸 · 백분율은 짧게(report_paper.ts mockCell numText)
+//   — 응답의 원점수 · 백분율 칸에 2.4000000000000004 · 33.300000000000004 를 넣어 본다(화면만, DB 는 그대로)
+test("인쇄물 점검 · 소수 꼬리: 학생 리포트 모의고사 표 칸 · 반 전체 인쇄(A4 미리보기)", async ({ page }) => {
+  test.setTimeout(240_000);
+  let hit = 0;
+  await page.route(API, async (route) => {
+    const b = route.request().postDataJSON() as J | null;
+    if (b?.action !== "reportData") return route.continue();
+    const res = await route.fetch(), j = await res.json() as J;
+    for (const r of (j.reports ?? []) as J[]) for (const m of (r.mock ?? []) as J[]) for (const x of m.rows ?? []) if (x.c?.v != null && !x.sum) { x.c.v = 2.4000000000000004; x.c.pct = 33.300000000000004; hit++; }
+    await route.fulfill({ response: res, json: j });
+  });
+  await owner(page, `report/${S.A}/1`);
+  const row = page.locator(".rp-list tbody tr", { hasText: "가상가이" });
+  await row.getByRole("button", { name: "가상가이", exact: true }).click();
+  const pages = page.locator("dialog.pv .rp-page");
+  await expect(pages).toHaveCount(3);
+  expect(hit, "응답에 모의고사 원점수 칸이 있음").toBeGreaterThan(0);
+  const txt = (await pages.allInnerTexts()).join(" ");
+  expect(txt, "소수 꼬리 없음").not.toMatch(/\d\.\d{6,}/);
+  expect(txt).toContain("2.4");
+  expect(txt).toContain("33.3%");
+  await page.locator("dialog.pv").getByRole("button", { name: "닫기", exact: true }).click();
+  await page.evaluate(() => { window.print = () => {}; });
+  const boxes = page.locator(".rp-list tbody input[type=checkbox]");
+  for (let i = 0; i < 2; i++) await boxes.nth(i).check();
+  await page.locator(".head .btn.pri").click(); // 고른 학생 인쇄
+  await expect(page.locator("#paper-print .rp-page")).toHaveCount(6);
+  await auditPrint(page, PRINT_OUT, "A_실전특강_학생리포트_고른학생", { allowPages: 6 });
+  await page.evaluate(() => dispatchEvent(new Event("afterprint")));
+  for (let i = 0; i < 2; i++) await boxes.nth(i).uncheck();
+  await page.getByRole("button", { name: "반 전체 인쇄·PDF" }).click();
+  await auditPrint(page, PRINT_OUT, "A_실전특강_학생리포트_반전체");
+  await page.evaluate(() => dispatchEvent(new Event("afterprint")));
+  await page.unroute(API);
 });

@@ -153,3 +153,19 @@ test("관리 › 기관 강사: 직함 · 영역 · 지메일 · 연락처 · �
   await expect(page.locator("dialog[open]")).toHaveCount(0);
   await expect(t.locator("tbody tr", { hasText: "가상강사갑" })).toContainText("가상부장");
 });
+
+// 소수 꼬리(보이는 자리만): 서버는 반편성 합을 0.1 단위로 끊어 오지만, 받은 합에 꼬리(70.30000000000001)가 있어도 승급 · 유급 후보 글은 짧게(roster.ts numText)
+test("반편성 승급 · 유급 후보: 받은 총점에 소수 꼬리가 있어도 '총점 70.3'", async ({ page }) => {
+  await page.route(API, async (route) => {
+    const b = route.request().postDataJSON() as J | null;
+    if (b?.action !== "rosterList") return route.continue();
+    const res = await route.fetch(), j = await res.json() as J;
+    for (const r of (j.rows ?? []) as J[]) if (r.name === "가상가3" && r.scores) r.scores.total = 70.30000000000001;
+    await route.fulfill({ response: res, json: j });
+  });
+  await owner(page, `/#/weiz/class/${S.term}/roster`);
+  const kpi = page.locator(`.kpi[data-cls="${S.cls[0]}"]`);
+  await expect(kpi.locator("[data-promo=down]").first()).toHaveText("↓ 유급 가상가3 총점 70.3");
+  await expect(page.locator(".content")).not.toContainText("70.3000");
+  await page.unroute(API);
+});

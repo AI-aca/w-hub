@@ -8,11 +8,13 @@ import { expect, test, type APIRequestContext, type Download, type Locator, type
 import { expectSaved, loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 import { closeChecks, type DlgCase, saveChecks } from "./dlg_checks";
+import { auditPrint } from "./print_audit";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
 const shots = process.env.SHOTS_DIR;
 const shot = async (page: Page, name: string) => { if (shots) await page.screenshot({ path: `${shots}/${name}.png`, fullPage: false }); };
+const PRINT_OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/print_all`;
 /** 공용 틀 [보기·인쇄](paper-rest-117): 보기 창 종이 1장(제목) · 잘림·옆 넘침 없음 · [인쇄] = 그 종이만 인쇄 자리로. 돌려줌 = 종이 안 저장 그림 */
 async function paperOpen(page: Page, btn: import("@playwright/test").Locator, title: string, shotName: string) {
   await btn.click();
@@ -31,6 +33,7 @@ async function paperOpen(page: Page, btn: import("@playwright/test").Locator, ti
   await pv.getByRole("button", { name: "인쇄", exact: true }).click();
   await expect(page.locator("#paper-print .paper .ana-paper")).toHaveCount(1);
   await expect(page, "인쇄 창 PDF 파일 이름 = 출력물 이름(둘러보기 12-17)").toHaveTitle(new RegExp(`^${title} `));
+  await auditPrint(page, PRINT_OUT, `A_내신_${title.replace(/\s+/g, "")}`, { allowPages: 1 }); // 인쇄물 점검(A4 미리보기)
   await page.evaluate(() => { if (document.getElementById("paper-print")) dispatchEvent(new Event("afterprint")); });
   return pv;
 }

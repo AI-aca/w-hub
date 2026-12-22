@@ -15,18 +15,40 @@ export interface PrintAudit {
 const req = createRequire(import.meta.url);
 const PDFJS = req.resolve("pdfjs-dist/build/pdf.min.mjs").replace(/[\\/]pdf\.min\.mjs$/, "");
 
-/** 작업공간 이름 가리기: 종이 머리(.paper-org) · 꼬리 오른쪽 · 문서 제목 · 쪽 여백 칸(@page 글)에 든 이름을 '작업공간 X' 로 */
+/** 시험 DB 의 센터 이름(사진에서 가릴 것 — 씨앗 자료의 이름이 실제처럼 보일 수 있어 모두 가린다). 한 번만 읽는다 */
+let centers: string[] | null = null;
+async function centerNames(): Promise<string[]> {
+  if (centers) return centers;
+  const { testDb } = await import("./test_db");
+  const db = testDb();
+  try { centers = (await db`select name from org.centers`).map((r) => String(r.name)).filter((x) => x.length > 1); } finally { await db.end({ timeout: 1 }); }
+  return centers;
+}
+
+/** 이름 가리기: 작업공간 이름(종이 머리 · 꼬리 · 위 띠 탭)과 센터 이름이 든 글을 사진에서 바꿔 보인다.
+ *  화면 틀(lit)이 그린 글은 건드리지 않고(글을 바꾸면 다음 그리기가 깨짐) 그 요소를 글꼴 크기 0 + ::after(바꾼 글)로 보인다. 쪽 여백 칸(@page 글)은 글을 바꾼다 */
 async function mask(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    const S = ".paper-org, .paper-f > span:last-child, .dg-org";
+  const cs = await centerNames();
+  await page.evaluate((cs) => {
+    const S = ".paper-org, .paper-f > span:last-child, .dg-org, .top .ws-switch [role=tab]";
     const ws = [...new Set([...document.querySelectorAll(S)].map((e) => (e.textContent ?? "").trim()).filter((x) => x.length > 1))];
-    // 화면 틀(lit)이 그린 글은 건드리지 않고 글꼴 크기 0 + ::after 로 바꿔 보인다(글을 바꾸면 다음 그리기가 깨짐)
+    const rep: [string, string][] = [...ws.map((n): [string, string] => [n, "작업공간 X"]), ...cs.map((n): [string, string] => [n, "센터 X"])].sort((a, b) => b[0].length - a[0].length);
+    const swap = (t: string) => rep.reduce((x, [n, to]) => x.split(n).join(to), t);
     const st = document.createElement("style");
-    st.textContent = ".paper-org:not(:empty),.paper-f>span:last-child:not(:empty),.dg-org:not(:empty){font-size:0!important}"
-      + ".paper-org:not(:empty)::after,.paper-f>span:last-child:not(:empty)::after,.dg-org:not(:empty)::after{content:'작업공간 X';font-size:11px}";
+    st.textContent = "[data-mtx]{font-size:0!important}[data-mtx]::after{content:attr(data-mtx);font-size:var(--mfs)}";
     st.dataset.mask = "1";
     document.head.appendChild(st);
-    for (const x of document.querySelectorAll("head style:not([data-mask])")) if (x.textContent && ws.some((n) => x.textContent!.includes(n))) x.textContent = ws.reduce((t, n) => t.split(n).join("작업공간 X"), x.textContent);
+    const hit = new Set<HTMLElement>();
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) { const t = n.textContent ?? ""; if (rep.some(([x]) => t.includes(x)) && n.parentElement) hit.add(n.parentElement); }
+    for (const e of hit) { e.style.setProperty("--mfs", getComputedStyle(e).fontSize); e.dataset.mtx = swap((e.textContent ?? "").replace(/\s+/g, " ").trim()); }
+    for (const x of document.querySelectorAll("head style:not([data-mask])")) if (x.textContent && rep.some(([n]) => x.textContent!.includes(n))) x.textContent = swap(x.textContent);
+  }, cs);
+}
+async function unmask(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    document.querySelector("style[data-mask]")?.remove();
+    for (const e of document.querySelectorAll<HTMLElement>("[data-mtx]")) { delete e.dataset.mtx; e.style.removeProperty("--mfs"); }
   });
 }
 
@@ -44,6 +66,8 @@ export async function auditPrint(page: Page, out: string, name: string, o: { pap
     // ① 종이 밖: 공용 인쇄 자리를 쓰는 종이는 body 아래 다른 것이 안 보여야 · 화면에 그대로 찍는 종이(.dg 등)는 단추 · 입력 칸만 본다
     const pp = document.getElementById("paper-print");
     const outside = pp ? [...document.body.children].filter((e) => e !== pp && shown(e)).map(tag) : [];
+    //   화면에 그대로 찍는 종이도: 종이 밖 고정 자리 요소(닫히는 창의 판 · 알림 등)가 보이면 쪽마다 찍힌다
+    for (const e of document.querySelectorAll("body *")) if (!inPaper(e) && !e.closest("#paper-print") && getComputedStyle(e).position === "fixed" && shown(e) && !outside.includes(tag(e))) outside.push(tag(e));
     const ctl = [...document.querySelectorAll("button, input:not([type=hidden]), select, textarea, .btn")].filter((e) => shown(e) && (pp ? inPaper(e) : true)).map(tag);
     // ② 종이 폭을 넘는 칸: 종이 안쪽(안 여백 뺀) 오른쪽보다 1px 넘게 나간 것 — 맨 바깥 것만
     const wide: string[] = [];
@@ -61,7 +85,7 @@ export async function auditPrint(page: Page, out: string, name: string, o: { pap
   // ④ A4 PDF
   const pdf = await page.pdf({ format: "A4", landscape: !!o.land, printBackground: true, preferCSSPageSize: true });
   await page.emulateMedia({ media: null });
-  await page.evaluate(() => document.querySelector("style[data-mask]")?.remove());
+  await unmask(page);
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
   const d = await pdfjs.getDocument({ data: new Uint8Array(pdf), isEvalSupported: false, verbosity: 0 }).promise;
   const blank: number[] = [], clipped: string[] = [];
