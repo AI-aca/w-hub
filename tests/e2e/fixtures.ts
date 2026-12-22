@@ -94,6 +94,30 @@ export async function loginAs(page: Page, email: string, name = ""): Promise<voi
   }
 }
 
+/** 자동 저장이 끝나 머리 띠가 '저장됨'이 될 때까지 기다린다. loginAs 와 같은 방식: 5초는 '서버 요청이 하나도 돌지 않는 시간'으로 잰다(1분 상한).
+ *  12-22: 새 시험지 만들기 + 첫 줄 저장 두 요청이 바쁜 PC 에서 7초 넘게 걸려, 저장이 잘 되는 중인데 5초 기다림이 끝나 실패했다.
+ *  요청이 다 끝났는데 5초 동안 '저장됨'이 아니면 예전처럼 실패(저장이 멈춘 진짜 고장을 가리지 않게). */
+export async function expectSaved(page: Page, state = page.locator(".hsave .savest"), text = "저장됨"): Promise<void> {
+  type Rq = import("@playwright/test").Request;
+  const live = new Set<Rq>();
+  const onReq = (rq: Rq) => { if (rq.url() === API) live.add(rq); };
+  const onEnd = (rq: Rq) => { live.delete(rq); };
+  page.on("request", onReq); page.on("requestfinished", onEnd); page.on("requestfailed", onEnd);
+  try {
+    let until = Date.now() + 5_000;
+    const cap = Date.now() + 60_000;
+    while (Date.now() < until && Date.now() < cap) {
+      if ((await state.textContent())?.trim() === text) return;
+      // 이 함수를 부르기 전에 나간 요청은 위 듣기에 안 잡히므로 화면의 '저장 중'(.ing)도 도는 중으로 본다
+      if (live.size > 0 || /\bing\b/.test((await state.getAttribute("class")) ?? "")) until = Date.now() + 5_000;
+      await page.waitForTimeout(100);
+    }
+    await expect(state).toHaveText(text, { timeout: 1_000 });
+  } finally {
+    page.off("request", onReq); page.off("requestfinished", onEnd); page.off("requestfailed", onEnd);
+  }
+}
+
 /** 왼쪽 학생 명단 줄(학생·입시 A·B 가 같이 쓰는 .item.stu)은 이름 한 줄 높이로(PR #143 채점 E3).
  *  학생 링크 화면 CSS 의 .stu(아래 여백 40px)가 명단 줄에도 걸려 줄마다 약 60px 이던 것을 막는다(이름은 .stu-wrap 으로 바꿈).
  *  줄끼리 높이를 비교하지 않는다(꼬리표 '끝냄'·'진단 중' 이 붙은 줄은 이름 글자보다 몇 px 높을 수 있다). 줄 하나하나를 잰다:
