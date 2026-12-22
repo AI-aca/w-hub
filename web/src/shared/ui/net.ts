@@ -54,8 +54,11 @@ interface Req { el: Element | null; kind: Kind; read: boolean; abort: () => void
 const saving = (r: Req) => r.kind !== "quiet" && !r.read;
 let armed: { el: Element | null; kind: Kind; at: number } | null = null;
 const live = new Set<Req>();
-/** 바쁜 요소 → 기다리는 요청 수. stop = 다시 누름을 막는 요소(쓰기 단추 등, kind press). 길잡이(링크·탭·조건 칸·◀ ▶)는 바쁜 모양만 — 빨리 두 번 넘기기를 막지 않는다 */
-const busyEls = new Map<Element, { n: number; stop: boolean }>();
+/** 바쁜 요소 → 기다리는 요청 수. stop = 다시 누름을 막는 요소(쓰기 단추 등, kind press). at = 그 요소가 바빠진(첫 요청이 시작한) 때.
+ *  길잡이(링크·탭·조건 칸·◀ ▶)는 바쁜 모양만 — 빨리 두 번 넘기기를 막지 않는다 */
+const busyEls = new Map<Element, { n: number; stop: boolean; at: number }>();
+/** 마지막 누름(pointerdown · Enter/Space)을 시작한 때 — 이 누름 뒤에 바빠진 요소의 click 은 막지 않는다(아래 click 듣기) */
+let pressAt = -1;
 let lastKind: Kind = "press", lastEl: Element | null = null, lastEnd = -1, lastSave = false;
 /** 시작(initNet)부터 처음 조용해질 때(idle)까지 — 그 사이 누름 없이 시작한 요청은 화면을 처음 그리는 요청이다(nav) */
 let booting = false;
@@ -99,7 +102,7 @@ export function begin(abort: () => void, action = ""): Req | null {
   live.add(r);
   lastKind = r.kind; lastEl = r.el; if (saving(r)) lastSave = true;
   if (r.el) {
-    const b = busyEls.get(r.el) ?? { n: 0, stop: false };
+    const b = busyEls.get(r.el) ?? { n: 0, stop: false, at: t };
     b.n++; if (r.kind === "press" || saving(r)) b.stop = true;
     busyEls.set(r.el, b); r.el.setAttribute("aria-busy", "true");
   }
@@ -297,17 +300,20 @@ function showConn(): void {
 /** 시작할 때 한 번(main.ts). 화면 그리기(hashchange)보다 먼저 듣도록 가장 먼저 부른다 */
 export function initNet(): void {
   booting = true;
-  document.addEventListener("pointerdown", (e) => { fieldChange = false; arm(e.target); }, true);
-  document.addEventListener("keydown", (e) => { fieldChange = false; if (e.key === "Enter" || e.key === " ") arm(e.target); }, true);
+  document.addEventListener("pointerdown", (e) => { fieldChange = false; pressAt = now(); arm(e.target); }, true);
+  document.addEventListener("keydown", (e) => { fieldChange = false; if (e.key === "Enter" || e.key === " ") { pressAt = now(); arm(e.target); } }, true);
   document.addEventListener("change", (e) => {
     if (e.target instanceof Element && e.target.closest(PRESS)) { arm(e.target); return; }
     fieldChange = true; // 끝은 아래 window 듣기(그 칸의 change 처리가 모두 끝난 뒤). 전파를 멈춘 처리가 있으면 다음 누름·키에서 푼다
   }, true);
   window.addEventListener("change", () => { fieldChange = false; });
-  // 바쁜 단추를 또 누르면 막는다(같은 저장이 두 번 나가지 않게 — 같은 내용의 요청 합치기는 api.ts)
+  // 바쁜 단추를 또 누르면 막는다(같은 저장이 두 번 나가지 않게 — 같은 내용의 요청 합치기는 api.ts).
+  //   이 누름(pointerdown) 앞에 바빠진 것만 막는다: 누르고 떼는 사이에 누름과 상관없는 읽기(느린 읽기가 끝나며 이어 부른 읽기 등)가 시작해
+  //   그 단추가 바빠졌을 때 첫 click 이 버려지던 것(항목 117 찾기 시험 '첫 누름이 먹히지 않음', tests/e2e/net_press.spec.ts)
   document.addEventListener("click", (e) => {
     const t = e.target instanceof Element ? e.target.closest("[aria-busy=true]") : null;
-    if (t && busyEls.get(t)?.stop) { e.preventDefault(); e.stopImmediatePropagation(); }
+    const b = t ? busyEls.get(t) : undefined;
+    if (b?.stop && b.at < pressAt) { e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
   window.addEventListener("hashchange", () => {
     if (!armed || now() - armed.at > ARM_MS) armed = { el: null, kind: "nav", at: now() };
