@@ -11,6 +11,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { dt, ymdhm } from "../../shared/ui/ui";
 import { accessOf, type App, can, wsName } from "../../shell/app";
 import { head } from "../../shell/layout";
+import { parseRoute } from "../../shared/core/route";
 import { label, sch } from "./state";
 import { essayTabs } from "./essayedit";
 import { workCtl, workOffPage } from "./work";
@@ -27,11 +28,16 @@ import { admCrumb } from "./crumb";
 import { type AiBlock, aiWhy } from "./ailock";
 import { noPic } from "./nopic";
 
+/** 다른 주소로 떠났다가 같은 학생 예상질문으로 다시 들어오면 새로 불러온다 — 그사이 3-1 생기부를 올렸거나(과학고용 만들기 잠금이 풀림)
+ *  학생이 링크로 답을 썼으면(다시 만들기는 원장만) 앞 내용이 그대로 남아 있었다(입시 걷기 12-22). 불러오는 동안은 앞 내용을 그대로 보인다(load 는 같은 학생이면 고른 종류·기준을 지킴) */
+let away = false;
+addEventListener("hashchange", () => { const r = parseRoute(); if (r.menu !== "interview" || r.parts[1] !== String(Q.tid)) away = true; });
+
 export function iqMain(app: App, sid: string, tid: number): TemplateResult {
   const off = workOffPage(app, sid, tid);
   if (off) return off;
   // 앞 학생 요청을 기다리지 않는다(불러오는 열쇠 = 등록 번호, 검수 Es150)
-  if ((Q.tid !== tid || (!Q.data && !Q.err)) && Q.loadingTid !== tid) void load(app, tid);
+  if ((Q.tid !== tid || (!Q.data && !Q.err) || away) && Q.loadingTid !== tid) { away = false; void load(app, tid); }
   const d = Q.data;
   if (Q.err && Q.tid === tid) return failView(app, "예상질문을 열 수 없습니다", Q.err, () => retry(app, tid));
   if (!d || d.track_id !== tid) return loadingView(app, sid, "면접 예상질문", tid);
