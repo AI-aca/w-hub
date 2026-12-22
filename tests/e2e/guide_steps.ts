@@ -837,7 +837,7 @@ export const TASKS: Task[] = [
     },
   } },
   { id: "n-trend", prep: (p) => go(p, naesinUrl("input", "1-기말")), steps: {
-    "n-trend-1": async (p) => { await click(p, side(p, ui("n-trend-1"))); await expect(p.getByRole("img", { name: "추이 그래프" }).first()).toBeVisible(LOAD); },
+    "n-trend-1": async (p) => { await click(p, side(p, ui("n-trend-1"))); await expect(p.getByRole("img", { name: "추이 그래프" }).or(p.getByTestId("nr-few")).first()).toBeVisible(LOAD); }, // 회차가 셋보다 적으면 그래프 대신 안내(12-22 8번)
     "n-trend-2": async (p) => { await choose(p, hcond(p).getByLabel(ui("n-trend-2"), { exact: true }), String(S.sc[NS.m1])); await rest(p, 600); },
     "n-trend-3": async (p) => {
       await click(p, side(p, ui("n-trend-3", 0)));
@@ -845,7 +845,7 @@ export const TASKS: Task[] = [
       await expect(sel.locator("option")).not.toHaveCount(1, LOAD);
       const v = await sel.locator("option", { hasText: NAMES[0] }).first().getAttribute("value", { timeout: 10_000 });
       await choose(p, sel, v!);
-      await expect(p.getByRole("img", { name: "추이 그래프" })).toBeVisible(LOAD);
+      await expect(p.getByRole("img", { name: "추이 그래프" }).or(p.getByTestId("nr-few")).first()).toBeVisible(LOAD);
     },
     "n-trend-4": async (p) => { await click(p, p.getByRole("button", { name: ui("n-trend-4", 1), exact: true })); await click(p, p.getByRole("button", { name: ui("n-trend-4", 0), exact: true })); },
   } },
@@ -1486,7 +1486,8 @@ export const TASKS: Task[] = [
       await type(p, dlg(p).getByLabel(ui("p-ps-2", 1), { exact: true }), AD.sch);
       await click(p, dlg(p).getByRole("button", { name: ui("p-ps-2", 2), exact: true }));
       await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD);
-      await expect(stuRow(p, NAMES[1])).toContainText(AD.sch, LOAD);
+      // 처음 탭은 영재학교(영재학교 학생이 없으면 과학고 — 원장님 12-22 11번): 켜진 탭의 지원학교가 줄에 보임
+      await expect(stuRow(p, NAMES[1])).toContainText(new RegExp(`${AD.sch}|${AD.gift}`), LOAD);
     },
     "p-ps-3": async (p) => {
       await click(p, p.getByRole("tab", { name: ui("p-ps-3", 0), exact: true }));

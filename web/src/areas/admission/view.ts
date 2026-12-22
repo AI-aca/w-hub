@@ -29,7 +29,7 @@ import { openCiqTab, settingsMain } from "./settings";
 import { guideMain } from "./guide";
 import { exCasesMain, exemplarsMain, recLogMain } from "./excases"; // 생기부 › 합격 사례 묶음 세 화면(excases.ts 가 함께 내보냄 — view.ts 400줄)
 import { materialsMain } from "./materials";
-import { kindForOne, kindSeg, passSave, schoolOf, sciCols } from "./scilist";
+import { autoSciKind, giftedOnly, kindForOne, kindSeg, passSave, schoolOf, sciCols } from "./scilist";
 import { infoBar, infoCols, infoMode } from "./infolist";
 import { giftedPassed, KIND_KO, kindKeys, passOpen } from "./sciwords";
 import { admNav, LIST_PAGES, listLabel, PAGES } from "./tabs";
@@ -91,7 +91,7 @@ export function admissionView(app: App): View {
     L.v = app.route.q.v ?? "";
     // 면접 목록을 탭 없이 열었는데(주소 ?kind · 앞에 고른 탭 없음 — 위 메뉴 · 홈 · 왼쪽 목록 첫 진입) 학생이 있는 탭으로 연다(찾기 시험 A32, autoKind). 둘 다 있으면 영재학교 그대로.
     //   주소에 kind 를 적기(markQ) 전에 정한다 — 적은 뒤에는 주소 값이 이긴다
-    if (L.data) { applyQ(app, app.route.q); if (SL.auto && L.view === "iq") { SL.auto = false; SL.kind = autoKind(base); } markQ("admission", qOf(true)); }
+    if (L.data) { applyQ(app, app.route.q); if (L.view === "sci" && !L.sid && !isFo(app.ws)) autoSciKind(base()); if (SL.auto && L.view === "iq") { SL.auto = false; SL.kind = autoKind(base); } markQ("admission", qOf(true)); }
     offerList(app, filtered, (r) => ({ id: r.student_id, name: label(r), note: sch(r.school_name) || cn(app, r.center_id), archived: r.student_status === "archived", center: r.center_id }), () => ({ all: base(), chips: chipsOf(filtered()), on: L.chip, cond: L.sum }));
     return { side: admNav(app, sel), main: listMain(app, listLabel(app, sel)) };
   }
@@ -260,7 +260,7 @@ function chipsOf(rows: Row[]): QChip<Row>[] {
       { key: "sf", label: "과학고 최종 합격", test: (r) => !giftedPassed(r) && r.result_final === "합", tone: "ok" },
       { key: "pf", label: "합격 합계", test: (r) => r.gifted_final === "합" || r.result_final === "합", title: "둘 다 합격해도 한 명" },
       { key: "sa", label: "과학고 지원", test: (r) => !giftedPassed(r), title: "영재학교 최종 합격 학생은 뺌" },
-      { key: "nd", label: `지원학교 미정(${KIND_KO[L.kind]})`, test: (r) => (L.kind === "gifted" ? !r.gifted_school : !giftedPassed(r) && !r.target_school), tone: "warn" },
+      { key: "nd", label: `지원학교 미정(${KIND_KO[L.kind]})`, test: (r) => (L.kind === "gifted" ? !r.gifted_school : !giftedPassed(r) && !r.target_school && !giftedOnly(r)), tone: "warn", ...(L.kind === "sci" ? { title: "영재학교만 지원한 학생은 뺌" } : {}) },
       // 홈 할 일 '지원·합격 · 합불 미입력'과 같은 판정(lib admission_sci passOpen, 주소 f=nr)
       { key: "nr", label: "합불 미입력", test: (r) => passOpen(r, foTarget(r.target_school), false), tone: "warn", title: "지원했는데 최종 합불이 비어 있고 1·2차에서 떨어지지 않은 학생" },
     ];
@@ -281,7 +281,8 @@ function lean(cols: Col<Row>[]): Col<Row>[] {
   // 네 목록(생기부 · 자소서 · 면접 · 지원·합격)의 앞 칸 = 학생 · 센터 · 학교 · (B 는 학급) — 항목 117 점검 1 총괄 결정(앞선 msg_880f9b7b7a47 의 'B 는 학급을 센터 자리'를 바꿈).
   // 까닭: 내신 · 모의고사 입력 표와 실전특강 명단이 이미 이름 바로 뒤 센터이고, 입력 표는 붙여넣기 칸 차례라 옮길 수 없어 사이트 전체를 이 기준 하나로 맞춘다
   const kept = cols.filter((c) => !["s", "c", "cg", "y"].includes(c.key)).map((c) => (c.key !== "n" ? c : { ...c, label: "학생", fit: true })), sc = cols.find((c) => c.key === "s");
-  const at = kept.findIndex((c) => c.key === "n") + 1, cc = cols.filter((c) => c.key === "c" || c.key === "cg" || (c.key === "y" && !L.year)); // 센터(B 는 학급) · 입시 학년도(관리 중 전체일 때만, 학교 뒤)
+  // 생기부 진단 표의 진단 결과표 칸(v)은 학생 이름 바로 뒤에 붙여 둔다(원장님 결정 12-22 6번 — 가장 많이 누르는 칸). 센터 · 학교는 그 뒤
+  const at = kept.findIndex((c) => c.key === "n") + 1 + (kept[kept.findIndex((c) => c.key === "n") + 1]?.key === "v" ? 1 : 0), cc = cols.filter((c) => c.key === "c" || c.key === "cg" || (c.key === "y" && !L.year)); // 센터(B 는 학급) · 입시 학년도(관리 중 전체일 때만, 학교 뒤)
   // 학생 줄 표 공통 차례(항목 117 점검 1): 이름 → 센터 → 학교 → 학년(B 는 학급) → 그 밖. 학급은 센터가 아니므로 학교 뒤
   const cs = cc.filter((c) => c.key === "c"), cg = cc.filter((c) => c.key === "cg"), yr = cc.filter((c) => c.key === "y");
   return [...kept.slice(0, at), ...cs, sc ? { ...sc, label: "학교", fit: true } : SCHOOL_COL, ...cg, ...yr, ...kept.slice(at)];
@@ -292,12 +293,14 @@ const listHref = (app: App, m = isAdmMenu(app.route.menu) ? app.route.menu : "re
 const dlgHref = (app: App, ...v: (string | number)[]) => withQ(listHref(app), { ...qOf(), v: v.join(".") });
 const openA = (e: Event) => { stop(e); markOpen(); };
 
-/** 생기부 진단 표 칸(작업공간 A): 학생 · 센터 · 학교 · 진단 · 반영 학기 · 점수 · 내신 관문 · [생기부 올리기] · [진단하기] · 결과표 · 원본 — 거름을 바꿔도 칸은 같다.
+/** 생기부 진단 표 칸(작업공간 A): 학생 · 결과표 · 센터 · 학교 · 진단 · 반영 학기 · 점수 · 내신 관문 · [생기부 올리기] · [진단하기] · 원본 — 거름을 바꿔도 칸은 같다.
  *  한 칸에 한 종류 단추, 할 수 없거나 값이 없으면 '-'(총괄 msg_4dddd61655c8 · msg_8a37a6466e00 1·2) */
 function diagCols(app: App, target: number): Col<Row>[] {
   const ed = can(app, "admission", "editor"), D = html`<span class="note">-</span>`;
   return [
     { key: "n", label: "학생", left: true, value: (r) => label(r), cell: (r) => html`<b>${label(r)}</b>${isManage(r) ? nothing : html` <span class="chip" title="자소서·면접·합불·학생 링크는 하지 않음">${WORK_KO.record}</span>`}${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing} ${jobChip(r)}` },
+    // 진단 결과표는 학생 이름 바로 뒤(가장 많이 누르는 칸 — 원장님 결정 12-22 6번)
+    { key: "v", label: "진단 결과표", act: true, value: (r) => (r.last ? 1 : 0), cell: (r) => (r.last ? html`<a class="lnk" href=${dlgHref(app, "r", r.student_id, r.last.id, "parent")} @click=${openA}>결과표 보기</a>` : D) },
     { key: "c", label: "센터", center: true, value: (r) => cn(app, r.center_id) },
     { key: "y", label: "입시 학년도", value: (r) => r.school_year, num: true },
     { key: "d", label: "진단", value: (r) => r.last?.created_at ?? (r.files ? "1" : "0"),
@@ -308,7 +311,6 @@ function diagCols(app: App, target: number): Col<Row>[] {
     { key: "g", label: "내신 관문", value: (r) => (r.last?.gate ? ({ fail: 0, warn: 1, pass: 2 })[r.last.gate] : null),
       cell: (r) => (r.last?.gate ? html`<span class=${GATE_CLS[r.last.gate]}>${GATE_KO[r.last.gate]}</span>` : D) },
     { key: "up", label: "생기부 올리기", act: true, value: (r) => r.files, cell: (r) => (!r.files && ed && r.track_status === "active" ? diagMainBtn(app, r) as TemplateResult : r.files && r.short_text && !r.last && ed && r.track_status === "active" ? reupLink(app, r) : D) }, { key: "r", label: "진단하기", act: true, value: () => "", cell: (r) => (r.files && !r.last && r.track_status === "active" && can(app, "admission", "admin") ? diagMainBtn(app, r) as TemplateResult : D) },
-    { key: "v", label: "진단 결과표", act: true, value: (r) => (r.last ? 1 : 0), cell: (r) => (r.last ? html`<a class="lnk" href=${dlgHref(app, "r", r.student_id, r.last.id, "parent")} @click=${openA}>결과표 보기</a>` : D) },
     { key: "f", label: "생기부 원본", act: true, value: (r) => r.files, cell: (r) => (r.files ? html`<a class="lnk" data-act="record-file" href=${dlgHref(app, "f", r.student_id)} @click=${openA}>원본 보기</a>` : D) },
   ];
 }
@@ -389,7 +391,7 @@ function listMain(app: App, only = ""): TemplateResult {
       ${fo && iq ? asgErr(app) : nothing}
       ${es && EL.err ? loadErr(EL.err, () => { EL.err = ""; void loadEssayList(app, L.withDone); }) : nothing}
       <div class="lst"><div class="card adm-list">
-        ${table(shown, cols, L.tbl, { redraw: app.redraw, narrow, onRow: (r) => (iq ? (openSlice(r), admGo(app.ws, r.student_id, "interview", String(r.track_id))) : es ? (preferKind(r.track_id, SL.kind), admGo(app.ws, r.student_id, "essay", String(r.track_id))) : void (location.hash = withQ(admHref(app.ws, r.student_id), qOf()))),
+        ${table(shown, cols, L.tbl, { redraw: app.redraw, narrow, rowCls: sci && !fo && L.kind === "sci" ? (r) => (giftedOnly(r) ? "faded" : "") : undefined, onRow: (r) => (iq ? (openSlice(r), admGo(app.ws, r.student_id, "interview", String(r.track_id))) : es ? (preferKind(r.track_id, SL.kind), admGo(app.ws, r.student_id, "essay", String(r.track_id))) : void (location.hash = withQ(admHref(app.ws, r.student_id), qOf()))),
           empty: all.length ? "조건에 맞는 학생이 없습니다." : slicedAway(() => base(false).length) || `입시 학생이 없습니다. [+ 학생 등록]으로 '${fo ? "외고·국제고" : "영재학교·과학고"}' 입시 학생을 등록하세요.` })}
       </div></div>
     </div>${listDialog(app, sortRows(shown, cols, L.tbl))}`;
