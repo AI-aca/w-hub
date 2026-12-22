@@ -328,9 +328,9 @@ async function pdfBytes(): Promise<Uint8Array> {
     if (document.fonts?.ready) await document.fonts.ready;
     for (const src of document.querySelectorAll<HTMLElement>(".dg .dg-page")) {
       const box = document.createElement("div");
-      box.className = "dg-pdf";
-      box.style.cssText = `position:absolute;left:-10000px;top:0;width:${PW}px`;
+      box.className = "dg-pdf"; box.style.cssText = `position:absolute;left:-10000px;top:0;width:${PW}px`;
       box.appendChild(src.cloneNode(true));
+      for (const x of box.querySelectorAll(".noprint, .no-print")) x.remove(); // 화면 전용(조언 [다시 만들기] 등)은 그림 PDF 에서도 뺀다: body:has(.dg) 로 시작하는 인쇄 규칙은 pdfCss 로 옮겨지지 않아 단추가 찍혔다(인쇄물 점검 12-23)
       document.body.appendChild(box);
       try {
         const sec = box.firstElementChild as HTMLElement, base = sec.getBoundingClientRect().top, total = Math.ceil(sec.getBoundingClientRect().height);

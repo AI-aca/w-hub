@@ -3,10 +3,10 @@
 //   진단 작업(AI)까지 이어진 저장 값은 서버 시험 admission_stagecalc_test.ts 가 본다. 여기서는 저장된 값이 화면에 그대로 나오는지.
 // 자료는 모두 지어낸 가상 자료(학생 이름·학교·근거 글).
 import { execFileSync } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
-import { auditPrint } from "./print_audit";
+import { auditPdfFile, auditPrint } from "./print_audit";
 import { API, SIGN, WEB } from "./urls";
 import { DEFAULT_SCORING, gateByStage, scoreByStage } from "../../supabase/functions/api/lib/admission_score";
 import { AREA, AREA_REM, BEST, BEST_BAND, HAND, STAGES, TERM, TOTAL } from "../server/wadmission/stage_hand";
@@ -137,4 +137,32 @@ test("입시 막대 · 결과 요약 · 목록 총점: 소수 꼬리 없이 · �
   await page.evaluate(() => dispatchEvent(new Event("afterprint")));
   await open(page, `/#/weiz/record/${S.sid}/report/${S[st]}/teacher`);
   await auditPrint(page, PRINT_OUT, "A_결과표_교사용", { paper: ".dg-pnote", allowPages: 1 });
+});
+
+// 결과표 학부모용 [PDF로 저장](그림 PDF — 인쇄와 다른 길): 받은 파일을 열어 쪽 수 · A4 · 빈 쪽 · 쪽 경계에서 잘린 글자 + 미리보기 사진
+test("결과표 학부모용 [PDF로 저장]: 저장된 파일을 열어 쪽 수 · 잘림 확인", async ({ page, request }) => {
+  test.setTimeout(240_000);
+  const PRINT_OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/print_all`;
+  const me = await call(request, "me");
+  const names = [...(me.workspaces as J[]).map((w) => String(w.name)), ...(me.centers as J[]).map((c) => String(c.name))].filter((x) => x.length > 1);
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, "sc-ad@test.kr", "셈관리");
+  await open(page, `/#/weiz/record/${S.sid}/report/${S[STAGES[1]]}/parent`);
+  await expect(page.locator(".dg .dg-page").first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("button", { name: "PDF로 저장" }).first()).toBeEnabled();
+  const pages = await page.locator(".dg .dg-page").count();
+  // 그림 PDF 안의 이름은 사진에서 가릴 수 없어, 저장 전에 화면 글(글자 마디)의 작업공간 · 센터 이름만 바꿔 둔다(끝나면 다시 엶)
+  await page.evaluate((ns) => {
+    const w = document.createTreeWalker(document.querySelector(".dg")!, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) for (const x of ns) if (n.nodeValue!.includes(x)) n.nodeValue = n.nodeValue!.split(x).join("이름 X");
+  }, names);
+  const dl = page.waitForEvent("download", { timeout: 120_000 });
+  await page.getByRole("button", { name: "PDF로 저장" }).first().click();
+  await page.getByRole("dialog").getByRole("button", { name: "PDF로 저장", exact: true }).click();
+  const file = await dl;
+  expect(file.suggestedFilename()).toMatch(/\.pdf$/);
+  const bytes = new Uint8Array(readFileSync(await file.path()));
+  await auditPdfFile(page, PRINT_OUT, "A_결과표_학부모용_PDF로저장", bytes, { minPages: pages, maxPages: pages * 2 });
+  await open(page, `/#/weiz/record/${S.sid}`);
 });
