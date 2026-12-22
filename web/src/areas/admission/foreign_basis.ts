@@ -120,13 +120,16 @@ export function foPart(app: App, id: string): StuPart {
   };
 }
 
+/** 카드 점수 글자: 소수 한 자리까지(출결 감점 6 × 0.4 가 '-2.4000000000000004점'으로 보이던 것 — 12-22 걷기). 계산 값은 서버 그대로 */
+const cardPt = (v: number | undefined): string => String(Number((v ?? 0).toFixed(1)));
+
 /** 점수 근거 카드 4장. 관리 = 점수/배점·설명, 그 밖 = 근거 문장만(서버가 이미 거름) */
 function cardsView(cards: Card[], admin: boolean): TemplateResult {
   return html`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:12px;margin-bottom:12px" aria-label="점수 근거 카드">
     ${cards.map((c) => html`<div class="card fo-card" data-card=${c.key}><div class="cb">
       <div class="note">${noPic(c.range)}</div><h3 style="font-size:var(--fs-l);margin:4px 0 6px">${cardTitle(c.title)}</h3>
       ${admin && c.desc !== undefined ? html`<div class="note" style="margin-bottom:6px">${c.desc}</div>
-        ${c.max ? html`<div><b>${c.score}</b> / ${c.max}점</div>` : c.score ? html`<div><b style="color:var(--bad)">${c.score}점</b></div>` : nothing}` : nothing}
+        ${c.max ? html`<div><b>${cardPt(c.score)}</b> / ${c.max}점</div>` : c.score ? html`<div><b style="color:var(--bad)">${cardPt(c.score)}점</b></div>` : nothing}` : nothing}
       <ul style="margin:6px 0 0;padding-left:18px;line-height:1.7">${c.quote.map(quoteLine)}</ul></div></div>`)}</div>`;
 }
 
