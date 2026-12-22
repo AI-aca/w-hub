@@ -299,8 +299,8 @@ test("(가-2) 진단 열람 계정 — 응시 기록만 보이고 나머지는 �
   await teacher(page, VW, "가상dv");
   await top(page, "온라인 진단").click();
   await idle(page);
-  const items = (await page.getByRole("navigation", { name: "온라인 진단 화면" }).getByRole("link").allInnerTexts()).map((x) => x.trim());
-  expect(items, "왼쪽 목록은 응시 기록 하나").toEqual(["응시 기록"]);
+  // 왼쪽 목록이 그려질 때까지 기다리며 본다(allInnerTexts 는 기다리지 않아 그리기 전이면 빈 목록 — CI 흔들림 PR 388 · 390)
+  await expect(page.getByRole("navigation", { name: "온라인 진단 화면" }).getByRole("link"), "왼쪽 목록은 응시 기록 하나").toHaveText(["응시 기록"], { timeout: 20_000 });
   // 응시 기록: 넷(이어하기 셋 · 1분 하나) · 점수 · 상태는 편집 계정이 본 것과 같고, 고치기 · 지우기 단추 없음
   const at = page.getByTestId("diag-attempts");
   for (const [nm, t] of [[STU.gap, "9 / 10"], [STU.eul, "3 / 10"], [STU.byeong, "7 / 10"], [STU.jeong, "2 / 10"]]) await expect(at.locator("tr", { hasText: nm })).toContainText(t);
