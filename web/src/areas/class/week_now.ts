@@ -13,7 +13,7 @@ import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { NOT_MINE } from "./log";
 import { className, S, staffName, subjName } from "./state";
-import { AREA, BOX_SEL, D, type Field, held, heldTip, hwLine, KO, mark, numStyle, type Pick, qKey, type Row, RQ, send, type Sheet, shown, W, who } from "./week_state";
+import { AREA, BOX_SEL, D, type Field, held, heldTip, hwLine, KO, mark, numStyle, type Pick, qKey, type Row, RQ, savedVal, send, type Sheet, shown, W, who } from "./week_state";
 
 const ATT_HINT = "빈 출결(-)은 출석으로 셉니다";
 const phone = () => typeof matchMedia === "function" && matchMedia("(max-width:767px)").matches;
@@ -55,7 +55,7 @@ export function nowView(app: App, sh: Sheet, p: Pick): TemplateResult {
   //   테스트(점수) = 이 수업의 테스트 칸(records.test, 0~100 · 빈 칸은 안 봄 — 평균에서 뺌)
   const num = (r: Row, ri: number, ci: number, f: "beh" | "nt" | "act" | "test") => {
     const int = f !== "test", max = int ? 50 : 100, v = r[f];
-    const key = k(r.student.id, f), saved = v == null || (int && v === 0) ? "" : String(v);
+    const key = k(r.student.id, f), saved = savedVal(key, v == null || (int && v === 0) ? "" : String(v));
     return html`<input class=${card ? "sel" : "cin"} type="number" min="0" max=${max} step=${int ? "1" : "0.1"} inputmode=${int ? "numeric" : "decimal"} placeholder="-" style=${numStyle(key, dis(r))}
       aria-invalid=${held(key) ? "true" : "false"} ?disabled=${dis(r)} .value=${live(held(key) ? RQ.get(key)!.raw : D.value(key, saved))} @input=${D.input(key)} @blur=${D.blur(key, saved)}
       aria-label=${`${who(r.student)} ${KO[f]}`} data-k=${key} data-f=${f} data-gr=${ri} data-gc=${ci} @keydown=${mv(ri, ci)} @change=${(e: Event) => {
@@ -70,7 +70,7 @@ export function nowView(app: App, sh: Sheet, p: Pick): TemplateResult {
   // 복습 n차(이 수업 칸이 본 날인 차수 + 다음 차수 빈 칸): 점수 칸 하나(응시 표시는 항목별 › 복습 테스트에서)
   const rev = (r: Row, ri: number, ci: number, no: number) => {
     const m = sh.review.find((x) => x.no === no)?.rows.find((x) => x.student_id === r.student.id);
-    const key = qKey("rev", no, cls, r.student.id, "score"), saved = m?.score == null ? "" : String(m.score);
+    const key = qKey("rev", no, cls, r.student.id, "score"), saved = savedVal(key, m?.score == null ? "" : String(m.score));
     return html`<input class=${card ? "sel" : "cin"} type="number" min="0" max="100" step="0.1" inputmode="decimal" placeholder="-" style=${numStyle(key, dis(r))} aria-invalid=${held(key) ? "true" : "false"} ?disabled=${dis(r)}
       .value=${live(held(key) ? RQ.get(key)!.raw : D.value(key, saved))} @input=${D.input(key)} @blur=${D.blur(key, saved)} aria-label=${`${who(r.student)} 복습 ${no}차`} data-k=${key} data-f=${`rev${no}`} data-gr=${ri} data-gc=${ci}
       @keydown=${mv(ri, ci)} @change=${(e: Event) => {

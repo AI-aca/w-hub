@@ -72,9 +72,12 @@ function sliceCell(app: App, r: Row, part: "q" | "n" | "a"): TemplateResult {
   const x = of(r), { key } = sliceKey(r), set = x?.sets?.[key], run = !!x?.running?.includes(`iq_${key}`);
   const go = admHref(app.ws, r.student_id, "interview", String(r.track_id));
   const open = (e: Event) => { e.stopPropagation(); if (sameTab(e)) openSlice(r, true); };
-  if (part === "n") return set ? html`<span data-act="iq-count">${set.count}문항 · 답 ${x?.answered?.[key] ?? 0}</span>` : DASH;
+  // 이 묶음이 없어도 다른 묶음(다른 종류 · 다른 학교 기준)에 질문이 있으면 그 수를 적는다 — "-"만 보고 질문이 없는 줄 알던 것(찾기 시험 A32). 줄을 누르면 질문이 있는 쪽이 열린다(openSlice)
+  const elsewhere = set ? 0 : Object.entries(x?.sets ?? {}).reduce((n, [k, v]) => n + (k !== key ? v?.count ?? 0 : 0), 0);
+  if (part === "n") return set ? html`<span data-act="iq-count">${set.count}문항 · 답 ${x?.answered?.[key] ?? 0}</span>` : elsewhere ? html`<span class="note" data-act="iq-elsewhere" title="줄을 누르면 질문이 있는 쪽을 엽니다">다른 종류 ${elsewhere}문항</span>` : DASH;
   if (part === "a") return set ? html`<a class="btn sm" data-act="iq-answers" href=${go} @click=${open}>답변 확인</a>` : DASH;
-  return run ? html`<span class="chip info">만드는 중</span>` : !can(app, "admission", "admin") ? DASH
+  // 관리가 아닌 계정: 단추 대신 뜻(만듦 · 아직 없음 — 만들기는 관리). 전에는 "-"만 보여 질문이 없는 줄로 읽혔다(찾기 시험 A32)
+  return run ? html`<span class="chip info">만드는 중</span>` : !can(app, "admission", "admin") ? (set ? html`<span class="note" data-act="iq-made">만듦</span>` : html`<span class="note" data-act="iq-none" title="예상질문은 입시 관리 권한이 있는 분이 만듭니다">아직 없음 · 관리가 만듦</span>`)
     : set && (x?.answered?.[key] ?? 0) > 0 && accessOf(app, "admission")?.role !== "owner" ? html`<span class="note" data-act="iq-redo-blocked">답변이 있어 다시 만들 수 없음</span>`
     : set ? html`<button class="btn sm" data-act="iq-redo" ?disabled=${redoing === r.track_id} @click=${(e: Event) => { e.stopPropagation(); void redo(app, r); }}>다시 만들기</button>`
     : html`<a class="btn sm" data-act="iq-make" href=${go} @click=${open}>질문 만들기</a>`;

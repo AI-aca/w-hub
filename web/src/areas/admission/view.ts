@@ -33,7 +33,7 @@ import { kindForOne, kindSeg, passSave, schoolOf, sciCols } from "./scilist";
 import { infoBar, infoCols, infoMode } from "./infolist";
 import { giftedPassed, KIND_KO, kindKeys, passOpen } from "./sciwords";
 import { admNav, LIST_PAGES, listLabel, PAGES } from "./tabs";
-import { enterSlice, inSlice, SL, slicedAway, sliceSchool, sliceTabs, slicing } from "./kindslice";
+import { enterSlice, inSlice, SL, autoKind, slicedAway, sliceSchool, sliceTabs, slicing } from "./kindslice";
 import { essayMain } from "./essayedit";
 import { essayDialog, essayViewMain } from "./essayview";
 import { E, preferKind } from "./essaystate";
@@ -89,9 +89,9 @@ export function admissionView(app: App): View {
     if (page0 !== sel) { mine[page0] = { gate: L.gate, stage: L.stage, work: L.work, school: L.school }; Object.assign(L, mine[sel] ?? { gate: "", stage: "", work: "", school: "" }); L.chip = ""; L.more = false; forgetQ("admission"); }
     page0 = sel;
     L.v = app.route.q.v ?? "";
-    // 면접 목록을 탭 없이 열었는데(주소 ?kind · 앞에 고른 탭 없음) [영재학교] 탭에 학생이 없고 [과학고] 탭에 있으면 [과학고]로 연다(찾기 시험 A32). 둘 다 있으면 영재학교 그대로.
+    // 면접 목록을 탭 없이 열었는데(주소 ?kind · 앞에 고른 탭 없음 — 위 메뉴 · 홈 · 왼쪽 목록 첫 진입) 학생이 있는 탭으로 연다(찾기 시험 A32, autoKind). 둘 다 있으면 영재학교 그대로.
     //   주소에 kind 를 적기(markQ) 전에 정한다 — 적은 뒤에는 주소 값이 이긴다
-    if (L.data) { applyQ(app, app.route.q); if (SL.auto && L.view === "iq") { SL.auto = false; if (!base().length) { SL.kind = "sci"; if (!base().length) SL.kind = "gifted"; } } markQ("admission", qOf(true)); }
+    if (L.data) { applyQ(app, app.route.q); if (SL.auto && L.view === "iq") { SL.auto = false; SL.kind = autoKind(base); } markQ("admission", qOf(true)); }
     offerList(app, filtered, (r) => ({ id: r.student_id, name: label(r), note: sch(r.school_name) || cn(app, r.center_id), archived: r.student_status === "archived", center: r.center_id }), () => ({ all: base(), chips: chipsOf(filtered()), on: L.chip, cond: L.sum }));
     return { side: admNav(app, sel), main: listMain(app, listLabel(app, sel)) };
   }
