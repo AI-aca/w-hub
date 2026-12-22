@@ -92,9 +92,12 @@ test("예상질문 보기(열람): 왼쪽 생기부 기반 질문 · 자소서 �
   // 위 띠 입시 메뉴의 첫 목록(옛 전체 목록·표 보기 줄은 없앰, 항목 117): 제목 = 왼쪽에서 켜진 줄 이름. 작업공간 A 면접 왼쪽 = 생기부 기반 질문 · 자소서 기반 질문(항목 170)
   await expect(page.getByRole("heading", { name: "생기부 기반 질문" })).toBeVisible();
   await expect(page.locator(".side a.item").filter({ hasText: "질문" })).toHaveText(["생기부 기반 질문", "자소서 기반 질문"]);
-  // 목록 위 탭(공용 머리 탭): 처음은 영재학교. 두 가상 학생은 과학고만 지원 → 영재학교 탭에는 없고 과학고 탭에 있음
+  // 목록 위 탭(공용 머리 탭): 두 가상 학생은 과학고만 지원 → [영재학교] 탭이 비어 학생이 있는 [과학고] 탭으로 열림(찾기 시험 A32 — 둘 다 있으면 영재학교)
   const tabs = page.locator(".head .tabs");
   await expect(tabs.getByRole("tab")).toHaveText(["영재학교", "과학고"]);
+  await expect(tabs.getByRole("tab", { selected: true })).toHaveText("과학고");
+  await expect(row(page, "가상질갑")).toHaveCount(1);
+  await tabs.getByRole("tab", { name: "영재학교" }).click();
   await expect(tabs.getByRole("tab", { selected: true })).toHaveText("영재학교");
   await expect(row(page, "가상질갑")).toHaveCount(0);
   await tabs.getByRole("tab", { name: "과학고" }).click();

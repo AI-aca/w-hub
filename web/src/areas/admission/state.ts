@@ -74,6 +74,8 @@ export const L = {
   work: "" as "" | "manage" | "record",
   /** 항목 117 목록 틀: chip = 켜진 빠른 거름 칩('' = 전체, 주소 ?f=) · more = '거름 더 보기' 펼침 · v = 목록 위 큰 창 주소 값(?v=, bigview.ts) */
   chip: "", more: false, v: "",
+  /** 학생 한 명만(주소 ?s=학생 번호): 학생 화면 '지원·합격에서 넣기'·홈 할 일 '최종 합불 미입력 › 입력'이 그 학생 줄만 보이는 합격·링크 목록으로 연다(찾기 시험 A35) */
+  sid: "",
 };
 export const D = {
   id: "", data: null as StudentResp | null, err: "", diag: 0, diagData: null as Diag | null, diagErr: "",

@@ -4,8 +4,10 @@
 //   [자소서 보기]·[면접 보기](그 등록의 화면). 줄 이름도 위 띠 이름(생기부 진단 · 지원·합격 · 자소서 · 면접, 항목 117).
 // 진단 단계·판정 글자는 입시 화면과 같은 말(영역끼리 코드를 나눠 쓰지 않아 여기 짧게 둔다 — 입시 state.ts STAGE_KO·GATE_KO).
 import { html, nothing, type TemplateResult } from "lit-html";
-import { admHref, href } from "../../shared/core/route";
-import { dt, ymd } from "../../shared/ui/ui";
+import { essayLink } from "../../../../supabase/functions/api/lib/admission_sci";
+import { api } from "../../shared/core/api";
+import { admHref, href, withQ } from "../../shared/core/route";
+import { dt, errMsg, toast, ymd } from "../../shared/ui/ui";
 import { can, type App } from "../../shell/app";
 import { admSchoolNone, admSchoolText } from "../../shared/ui/adm_school";
 import type { AdmResp, AdmTrack } from "./state";
@@ -15,6 +17,16 @@ const GATE: Record<string, [string, string]> = { pass: ["통과", "ok"], warn: [
 const RES_CLS: Record<string, string> = { 합: "ok", 불: "bad", 대기: "warn" };
 // 예상질문 묶음 열쇠(서버 admIqList): 작업공간 A 생기부 기반은 기준마다(record_gifted = 영재학교용, record = 과학고용 — 항목 116 (나))
 const IQ_KO = { ps: "자소서", record: "생기부", record_gifted: "생기부(영재학교용)" } as const;
+
+/** 학생 링크 복사(입시 › 합격·링크 표의 [링크]와 같은 서버 값 · 같은 알림 — 찾기 시험 A36: 학생 화면에서도 바로 복사) */
+async function copyLink(trackId: number): Promise<void> {
+  try {
+    const t = await api<{ token: string; expires_at?: string }>("admLink", { track_id: trackId });
+    const until = ymd(t.expires_at);
+    await navigator.clipboard.writeText(essayLink(location.origin + location.pathname, t.token));
+    toast("배포용 개별 링크가 복사되었습니다." + (until ? ` 이 링크는 ${until}까지 열립니다.` : ""), "ok");
+  } catch (e) { toast(e instanceof DOMException ? "복사하지 못했습니다. 브라우저의 클립보드 권한을 확인해 주세요." : errMsg(e), "bad"); }
+}
 
 const res = (v: string | null) => (v ? html`<span class="chip ${RES_CLS[v] ?? ""}">${v}</span>` : html`<span class="note">-</span>`);
 const steps = (a: string | null, b: string | null, c: string | null) => html`1차 ${res(a)} · 2차 ${res(b)} · 최종 ${res(c)}`;
@@ -47,7 +59,11 @@ function trackCard(app: App, sid: string, t: FoTrack, part: AdmPart): TemplateRe
   // 빈 칸의 다음 할 일(둘러보기 6): 그 일을 하는 입시 화면으로 — 입시 입력 권한이 있을 때만(열람은 글만)
   const ed = can(app, "admission", "editor");
   const go = (h: string, label: string) => (ed ? btn(h, label) : nothing);
-  const applyGo = go(href(app.ws, "apply", sid), "지원·합격에서 넣기");
+  // 넣는 곳 = 그 학생 줄만 보이는 합격·링크 목록(찾기 시험 A35 — 예전에는 같은 학생 화면 주소라 눌러도 그대로였음)
+  const applyGo = go(withQ(href(app.ws, "apply"), { y: String(t.school_year), s: sid }), "지원·합격에서 넣기");
+  // 학생 링크: 관리 중 · 참고용 아님(입시 목록 noLink 와 같은 조건 — 끝낸 학생은 서버가 까닭을 알림)
+  const linkBtn = ed && t.track_status === "active" && !t.is_reference
+    ? html`<button class="btn sm" data-act="stu-link-copy" @click=${() => void copyLink(t.track_id)}>학생 링크 복사</button>` : nothing;
   const line = (k: string, v: TemplateResult) => html`<li><div class="d">${k}</div><div class="t">${v}</div></li>`;
   let rows: TemplateResult;
   if (part === "record") {
@@ -68,9 +84,11 @@ function trackCard(app: App, sid: string, t: FoTrack, part: AdmPart): TemplateRe
       ? html`${line("지원학교", html`${t.target_school && t.target_school !== UNSET ? t.target_school : html`<span class="note">미정</span>${applyGo}`}
           <span class="note">· 담당 ${t.teacher_name || "-"} · 학급 ${t.class_group || "미정"}</span>`)}
         ${line("지원·합격", html`${t.results.result_1st || t.results.result_final
-          ? html`서류 전형 ${res(t.results.result_1st)} · 최종 합격 ${res(t.results.result_1st === "불" ? "불" : t.results.result_final)}` : html`<span class="note">아직 결과 없음</span>${applyGo}`}`)}`
+          ? html`서류 전형 ${res(t.results.result_1st)} · 최종 합격 ${res(t.results.result_1st === "불" ? "불" : t.results.result_final)}` : html`<span class="note">아직 결과 없음</span>${applyGo}`}`)}
+        ${linkBtn === nothing ? nothing : line("학생 링크", html`${linkBtn}`)}`
       : html`${line("지원학교", html`${admSchoolNone(t.target_school, t.results.gifted_school) ? html`<span class="note">미정</span>${applyGo}` : admSchoolText(t.target_school, t.results.gifted_school)}${t.math_teacher || t.science_teacher ? html` <span class="note">· 수학 ${t.math_teacher || "-"} · 과학 ${t.science_teacher || "-"}</span>` : nothing}`)}
-        ${line("지원·합격", html`${results(t.results)}${hasResult(t.results) ? nothing : applyGo}`)}`;
+        ${line("지원·합격", html`${results(t.results)}${hasResult(t.results) ? nothing : applyGo}`)}
+        ${linkBtn === nothing ? nothing : line("학생 링크", html`${linkBtn}`)}`;
   } else if (part === "essay") {
     rows = line("자소서", e
       ? html`${e.status}${e.locked ? html` <span class="chip warn">잠금</span>` : nothing}${e.progress ? html` · ${e.progress.percent}% (${e.progress.written}/${e.progress.limit}자)` : nothing}${e.teacher_edits ? html` · 선생님 고침 ${e.teacher_edits}번` : nothing}

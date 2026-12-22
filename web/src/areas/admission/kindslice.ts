@@ -10,7 +10,9 @@ import { KIND_KO } from "./essayschools";
 
 export type SliceKind = "gifted" | "sci";
 /** kind = 지금 목록의 학교 구분('' = 나누지 않음) · iq = 면접 목록의 종류(생기부 기반 record · 자소서 기반 ps, '' = 면접 목록 아님) */
-export const SL = { kind: "" as "" | SliceKind, iq: "" as "" | "record" | "ps", /** 마지막으로 연 입시 목록(안쪽 꼴 이름 — 머리 경로가 그 목록으로) */ page: "" };
+export const SL = { kind: "" as "" | SliceKind, iq: "" as "" | "record" | "ps", /** 마지막으로 연 입시 목록(안쪽 꼴 이름 — 머리 경로가 그 목록으로) */ page: "",
+  /** 면접 목록을 주소 ?kind 도 앞 탭도 없이 열어 영재학교 탭이 저절로 골라졌나 — 목록이 오면 그 탭이 비었고 과학고 탭에 학생이 있으면 과학고로(view.ts, 찾기 시험 A32) */
+  auto: false };
 
 const t = (s: string | null | undefined) => (s ?? "").trim();
 /** 영재학교·과학고 지원학교가 둘 다 비었는가 */
@@ -27,10 +29,12 @@ export const sliceSchoolCell = (r: Row): TemplateResult => (undecided(r)
 /** 목록을 열 때 정한다: 자소서는 목록이 곧 구분, 면접은 주소 ?kind=. 주소에 없으면 바로 앞 면접 목록의 탭(왼쪽 두 줄을 오가도 학교가 그대로),
  *  그것도 없으면 영재학교(먼저 보는 학교, 원장님 12-08). 작업공간 B 는 나누지 않음 */
 export function enterSlice(page: string, lp: { iq?: "record" | "ps"; kind?: SliceKind }, fo: boolean, qKind: string | undefined): void {
-  const was = SL.iq ? SL.kind : "";
+  const was = SL.iq ? SL.kind : "", wasAuto = SL.auto && SL.page === page; // 화면을 다시 그릴 때마다 불림 — 목록이 오기 전에 저절로 고른 표시를 지우지 않게
   SL.page = page;
   SL.iq = !fo && lp.iq ? lp.iq : "";
-  SL.kind = fo ? "" : lp.iq ? (qKind === "sci" || qKind === "gifted" ? qKind : was || "gifted") : lp.kind ?? "";
+  const asked = qKind === "sci" || qKind === "gifted";
+  SL.kind = fo ? "" : lp.iq ? (asked ? qKind : was || "gifted") : lp.kind ?? "";
+  SL.auto = !fo && !!lp.iq && !asked && (wasAuto || !was);
 }
 /** 지금 자소서·면접 목록이 학교 구분 하나로 나뉘어 있나(작업공간 A) */
 export const slicing = (): boolean => !!SL.kind && (L.view === "essay" || L.view === "iq");

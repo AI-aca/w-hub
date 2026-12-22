@@ -149,10 +149,8 @@ test("작업공간 A: 학생 고르기 → 생기부 올리기·진단 → 결�
   await press(top(page, "면접"));
   await idle(page);
   await shot(page, "A_면접목록");
-  // 면접 목록은 [영재학교] 탭으로 열린다 — 과학고만 지원한 학생은 [과학고] 탭에 있다(걸음 시험에서 고침: 빈 목록 글이 '학생을 등록하세요'였다 → [과학고] 탭을 알려 줌)
-  await expect(page.locator(".adm-list"), "빈 [영재학교] 탭이 [과학고] 탭을 알려 줌").toContainText("영재학교 지원 학생이 없습니다. 위 [과학고] 탭에 1명이 있습니다.");
-  await press(page.locator(".head").getByRole("tab", { name: "과학고" }));
-  await idle(page);
+  // 면접 목록을 탭 없이 열면 [영재학교] 탭이 비었고 [과학고] 탭에 학생이 있으니 [과학고] 탭으로 열린다(찾기 시험 A32 — 예전에는 빈 [영재학교] 탭이 [과학고] 탭을 알려 줌)
+  await expect(page.locator(".head").getByRole("tab", { name: "과학고" }), "학생이 있는 [과학고] 탭으로 열림").toHaveAttribute("aria-selected", "true");
   await press(row(page, A.name).locator("td").first());
   await idle(page);
   const kinds = page.getByRole("tablist", { name: "예상질문 종류" });

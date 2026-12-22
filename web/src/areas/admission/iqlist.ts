@@ -49,9 +49,19 @@ function sliceKey(r: Row): { key: string; b: IqBasis | null } {
   return split ? { key: g ? "ps_gifted" : "ps", b: g ? "gifted" : "" } : { key: "ps", b: null };
 }
 const sliceSet = (r: Row) => of(r)?.sets?.[sliceKey(r).key];
-/** 목록 줄을 누르면 그 학생 면접 화면을 지금 목록의 종류·학교로 연다(작업공간 A) */
-export function openSlice(r: Row): void {
-  if (SL.iq) openKind(r.track_id, SL.iq, sliceKey(r).b);
+/** 목록 줄을 누르면 그 학생 면접 화면을 지금 목록의 종류·학교로 연다(작업공간 A).
+ *  줄 누름(force 아님)은 이 목록의 묶음이 없고 다른 묶음에 질문이 있으면 질문이 있는 쪽으로 연다(찾기 시험 A32 — 빈 [생기부 기반]이 열려 질문이 없는 줄 앎).
+ *  [질문 만들기]·[답변 확인]은 누른 종류 그대로(force) */
+export function openSlice(r: Row, force = false): void {
+  if (!SL.iq) return;
+  const sets = of(r)?.sets ?? {};
+  if (!force && !sliceSet(r)) {
+    // 같은 학교 묶음을 먼저(영재학교 탭 = 영재학교용 생기부 · 영재학교 자소서), 없으면 다른 학교
+    const order = SL.kind === "gifted" ? ["record_gifted", "ps_gifted", "ps", "record"] : ["record", "ps", "record_gifted", "ps_gifted"];
+    const k = order.find((x) => !!sets[x]?.count);
+    if (k) { openKind(r.track_id, k.startsWith("record") ? "record" : "ps", k.endsWith("_gifted") ? "gifted" : k === "record" ? "" : null); return; }
+  }
+  openKind(r.track_id, SL.iq, sliceKey(r).b);
 }
 /** 작업공간 A 면접 목록의 그 묶음 하나(왼쪽 종류 · 위 탭 학교). 한 칸에는 한 종류 단추만 · 칸 제목 '할 일' 없음(원장님 12-19, 총괄 msg_4dddd61655c8):
  *  part "q" = [질문] 칸(관리만, 아니면 '-'): 만들기 전 [질문 만들기](그 학생 면접 화면을 엶) · 만든 뒤 [다시 만들기](확인 창 → 서버가 다시 만듦) · 만드는 중이면 그 표시(원장님 확정 12-19, 총괄 msg_224bb1dc4d1b)
@@ -61,7 +71,7 @@ function sliceCell(app: App, r: Row, part: "q" | "n" | "a"): TemplateResult {
   if (!IL.data) return html`<span class="note">${IL.err ? "?" : "…"}</span>`;
   const x = of(r), { key } = sliceKey(r), set = x?.sets?.[key], run = !!x?.running?.includes(`iq_${key}`);
   const go = admHref(app.ws, r.student_id, "interview", String(r.track_id));
-  const open = (e: Event) => { e.stopPropagation(); if (sameTab(e)) openSlice(r); };
+  const open = (e: Event) => { e.stopPropagation(); if (sameTab(e)) openSlice(r, true); };
   if (part === "n") return set ? html`<span data-act="iq-count">${set.count}문항 · 답 ${x?.answered?.[key] ?? 0}</span>` : DASH;
   if (part === "a") return set ? html`<a class="btn sm" data-act="iq-answers" href=${go} @click=${open}>답변 확인</a>` : DASH;
   return run ? html`<span class="chip info">만드는 중</span>` : !can(app, "admission", "admin") ? DASH
