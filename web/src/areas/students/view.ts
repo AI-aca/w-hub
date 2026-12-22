@@ -17,7 +17,7 @@ import { failHere } from "../../shared/ui/net";
 import { type Col, table } from "../../shared/ui/table";
 import type { App, View } from "../../shell/app";
 import { can, centersOf, myCenters } from "../../shell/app";
-import { cf, condBar, head } from "../../shell/layout";
+import { centerPick, cf, condBar, head } from "../../shell/layout";
 import "./sheet"; // 학생 요약 옆 창을 shell/studentreg.ts 자리에 걸어 둔다(다른 메뉴 표의 학생 이름, 항목 117)
 import "./regdlg"; // [학생 등록] 창을 shell/studentreg.ts 자리에 걸어 둔다(학생 목록·입시 왼쪽 위 칸·옛 등록 주소가 부름, 항목 117)
 import { studentReg } from "../../shell/studentreg";
@@ -80,12 +80,14 @@ export function studentsView(app: App): View {
   // 명단을 받기 전에는 수를 그리지 않는다(전에는 '년 학생 0명'·'2026년(올해) 0'이 불러오는 동안 보였다 — 누름 점검 중간 결과, #161)
   const grp = !S.loaded ? (S.err ? "학생 명단을 받지 못했습니다" : "학생 …") : searching ? `검색 결과 ${list.length}명 (연도·구분과 상관없이)` : !S.tracked ? `${yearLabel(S.year)} 학생 ${list.length}명` : `${yearLabel(S.year)} · ${pickLabel(pick)} ${list.length}명`;
   const redraw = () => { markQ("students", qOf()); app.redraw(); };
-  const cond = condBar(app, { summary: [searching ? `검색: ${S.q.trim()}` : yearLabel(S.year), S.tracked && !searching ? pickLabel(pick) : "", oneCenter ? "" : cens.find((c) => String(c.id) === S.center)?.name ?? "", S.archived ? "보관 포함" : ""].filter(Boolean).join(" · "), body: html`
+  // 센터는 거름 줄이 아니라 제목 옆(centerPick — 입시 목록과 같은 규칙, 항목 117 점검 1·28): 여럿 보면 고르기, 하나면 이름만. 센터가 하나뿐인 작업공간은 두지 않음
+  const center = oneCenter ? undefined : cens.length > 1
+    ? centerPick({ name: "", value: S.center, options: [["", cens.length === centersOf(app).length ? "전체 센터" : "내 담당 센터 전체"], ...cens.map((c): [string, string] => [String(c.id), c.name])],
+      onPick: (v) => { S.center = v; redraw(); } })
+    : centerPick({ name: cens[0]?.name ?? "" });
+  const cond = condBar(app, { center, summary: [searching ? `검색: ${S.q.trim()}` : yearLabel(S.year), S.tracked && !searching ? pickLabel(pick) : "", oneCenter ? "" : cens.find((c) => String(c.id) === S.center)?.name ?? "", S.archived ? "보관 포함" : ""].filter(Boolean).join(" · "), body: html`
     ${cf(yearSelect(S.year, countYears(S.rows.filter(byCenter), S.archived), (y) => { S.year = y; S.yearNote = ""; redraw(); }, S.loaded || (S.err ? "fail" : false)))}
     ${S.tracked ? cf(pickSelect(pick, pc, (p) => { S.pick = p; savePick(app.me.user.email, app.ws, p); redraw(); })) : nothing}
-    ${oneCenter ? nothing : cf(html`<select class="sel" aria-label="센터" .value=${S.center} @change=${(e: Event) => { S.center = (e.target as HTMLSelectElement).value; redraw(); }}>
-        <option value="">${cens.length === centersOf(app).length ? "전체 센터" : "내 담당 센터 전체"}</option>
-        ${cens.map((c) => html`<option value=${String(c.id)}>${c.name}</option>`)}</select>`)}
     ${cf(html`<input class="sel" type="search" placeholder="이름·학교 검색(전체에서)" aria-label="학생 검색" .value=${S.q} @input=${(e: Event) => { S.q = (e.target as HTMLInputElement).value; redraw(); }}>`)}
     ${cf(html`<label class="chk"><input type="checkbox" .checked=${S.archived}
         @change=${(e: Event) => { S.archived = (e.target as HTMLInputElement).checked; markQ("students", qOf()); void loadList(app); }}>보관한 학생도 보기</label>`)}
@@ -162,10 +164,10 @@ function listMain(app: App, list: Row[], cn: (id: number | null) => string, cond
   const cols: Col<Row>[] = [
     // 검색 중이면 그 학생의 가장 최근 연도, 보관한 학생은 '보관'(옛 왼쪽 명단에 있던 표시)
     { key: "name", label: "이름", left: true, value: label, cell: (r) => html`${stuName(label(r), toOne(app, r.id))}${searching ? html` <span class="chip" title="그 학생의 가장 최근 연도">${lastYear(r) ? `${lastYear(r)}년` : "연도 없음"}</span>` : nothing}${r.status === "archived" ? html` <span class="chip">보관</span>` : nothing}` },
-    { key: "center", label: "센터", center: true, value: (r) => cn(r.center_id) }, // 센터는 이름 바로 뒤(목록 표 기준, 총괄 msg_772c136f18ba)
-    ...(S.tracked ? [{ key: "tracks", label: "구분", value: (r: Row) => (r.tracks ?? []).join(","), cell: (r: Row) => html`${trackChips(r, true)}` } as Col<Row>] : []),
+    { key: "center", label: "센터", center: true, value: (r) => cn(r.center_id) }, // 칸 차례 이름 → 센터 → 학교 → 학년(중1 입학) → 그 밖(구분·마지막 수정) — 학생 줄 표 공통(항목 117 점검 1)
     { key: "school", label: "학교", left: true, value: (r) => r.school_name },
     { key: "entry", label: "중1 입학", value: (r) => r.entry_year, num: true },
+    ...(S.tracked ? [{ key: "tracks", label: "구분", value: (r: Row) => (r.tracks ?? []).join(","), cell: (r: Row) => html`${trackChips(r, true)}` } as Col<Row>] : []),
     { key: "upd", label: "마지막 수정", value: (r) => r.updated_at, cell: (r) => nw(ymd(r.updated_at)) },
   ];
   return html`${head({ title: "학생", chips: html`<span class="chip info" data-testid="stu-what">${what}</span>`, cond,

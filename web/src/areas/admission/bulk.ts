@@ -14,8 +14,8 @@ import { filePick } from "../../shared/ui/file_pick";
 import { ask, errMsg, every, leavingPage, loopAlive, ymd } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
-import { can, centersOf } from "../../shell/app";
-import { head } from "../../shell/layout";
+import { can, centersOf, myCenters } from "../../shell/app";
+import { centerPick, head } from "../../shell/layout";
 import { deniedMain } from "../../shell/denied";
 import { type Job, L, label, type ListResp, type RecordReady, type Row, sch, type Stage, STAGE_KO, TERM_UP } from "./state";
 import { aiWhy, blockOf } from "./ailock";
@@ -66,6 +66,8 @@ async function loadStudents(): Promise<void> {
   B.loaded = true;
 }
 let centerName: (id: number | null) => string = () => "";
+/** 한 센터 계정(서버 admList·admPending 이 그 센터 학생만 보냄) — 표의 센터 칸 · 학생 고르기의 센터 글 없이 제목 옆에 센터 이름만(항목 117 점검 28) */
+let oneC = false;
 async function loadPending(): Promise<void> {
   G.items = (await api<{ items: Pend[] }>("admPending")).items;
   G.loaded = true;
@@ -82,10 +84,12 @@ export function bulkMain(app: App): TemplateResult {
   wakeStopped();
   if (B.phase === "run" || G.phase === "run" || G.watching.size) ticker();
   centerName = (id) => centersOf(app).find((c) => c.id === id)?.name ?? "";
+  const mine = myCenters(app, "admission");
+  oneC = mine.length === 1;
   const admin = can(app, "admission", "admin");
   if (!B.loaded && !B.loadErr) void loadStudents().catch((e) => { B.loadErr = errMsg(e); }).then(() => app.redraw());
   if (admin && !G.loaded && !G.err) void loadPending().catch((e) => { G.err = errMsg(e); }).then(() => app.redraw());
-  return html`${head({ title: "생기부 일괄 올리기·진단" })}
+  return html`${head({ title: "생기부 일괄 올리기·진단", center: oneC ? centerPick({ name: mine[0].name }) : undefined })}
     <div class="content">
       ${B.loaded ? aiWhy(app, blockOf(B.ready && (admin ? [B.ready.parse, B.ready.diag] : [B.ready.parse]), B.ai), OFF_TEXT) : nothing}
       ${upCard(app)}
@@ -141,7 +145,7 @@ function upCard(app: App): TemplateResult {
         const m = ST[it.state];
         return html`<tr><td data-wrap style="text-align:left;max-width:260px;overflow-wrap:anywhere">${it.file.name}</td>
           <td><select class="sel" style="width:auto;max-width:320px" aria-label=${`${i + 1}번째 파일의 학생`} ?disabled=${!ready} .value=${it.sid} @change=${(e: Event) => { it.sid = (e.target as HTMLSelectElement).value; flow.redraw(); }}>
-            <option value="">— 고르지 않음(건너뜀) —</option>${B.students.map((x) => html`<option value=${x.id} ?selected=${x.id === it.sid}>${x.shown} (${sch(x.school) || "학교 없음"}·${x.center})</option>`)}</select></td>
+            <option value="">— 고르지 않음(건너뜀) —</option>${B.students.map((x) => html`<option value=${x.id} ?selected=${x.id === it.sid}>${x.shown} (${sch(x.school) || "학교 없음"}${oneC ? "" : `·${x.center}`})</option>`)}</select></td>
           <td style="white-space:nowrap">${ready ? nothing : sb(m[0], m[1], m[2])}</td><td style="white-space:nowrap">${ready ? "" : fmtDur(elapsed(it))}</td>
           <td data-wrap style=${`text-align:left;font-size:var(--fs-s);color:${dp ? "var(--bad)" : "var(--mute)"}`}>${note}</td>
           <td style="white-space:nowrap">${it.state === "mis" ? html`<button class="btn sm" @click=${() => { it.state = "done"; it.msg = DIAG_WAIT; G.loaded = false; flow.redraw(); }}>맞음, 그대로 사용</button>` : "-"}</td></tr>`;
@@ -243,16 +247,16 @@ function diagCard(app: App): TemplateResult {
         <option value="">모든 학기</option>${STAGES_A.map((k) => html`<option value=${k} ?selected=${G.stage === k}>${TERM_UP[k]}</option>`)}</select>
     </div>
     <div class="tbox" style="margin-top:12px;overflow-x:auto"><table class="t many"><thead><tr><th class="c" style="width:36px"><input type="checkbox" aria-label="모두 고르기" .checked=${live(allOn)} ?disabled=${run || !pickable.length}
-      @change=${(e: Event) => { const on = (e.target as HTMLInputElement).checked; for (const i of pickable) { if (on) G.sel.add(i.record_file_id); else G.sel.delete(i.record_file_id); } flow.redraw(); }}></th><th>학생</th><th>센터</th><th>학교</th><th>학기</th><th style="text-align:left">파일명</th><th>올린 날</th><th>상태</th><th>경과</th><th>결과</th></tr></thead>
+      @change=${(e: Event) => { const on = (e.target as HTMLInputElement).checked; for (const i of pickable) { if (on) G.sel.add(i.record_file_id); else G.sel.delete(i.record_file_id); } flow.redraw(); }}></th><th>학생</th>${oneC ? nothing : html`<th>센터</th>`}<th>학교</th><th>학기</th><th style="text-align:left">파일명</th><th>올린 날</th><th>상태</th><th>경과</th><th>결과</th></tr></thead>
       <tbody>${list.length ? list.map((i) => {
         const s = G.st[i.record_file_id], m = s ? SST[s.state] : null;
         return html`<tr><td style="width:34px"><input type="checkbox" aria-label=${`${label(i)} 고르기`} .checked=${G.sel.has(i.record_file_id)} ?disabled=${run || s?.state === "run" || s?.state === "done"}
             @change=${(e: Event) => { if ((e.target as HTMLInputElement).checked) G.sel.add(i.record_file_id); else G.sel.delete(i.record_file_id); flow.redraw(); }}></td>
-          <td style="white-space:nowrap"><b>${label(i)}</b></td><td style="white-space:nowrap">${stu(i.student_id)?.center || "-"}</td><td style="white-space:nowrap">${sch(i.school_name) || "-"}</td><td style="white-space:nowrap">${TERM_UP[i.stage] ?? ""}</td>
+          <td style="white-space:nowrap"><b>${label(i)}</b></td>${oneC ? nothing : html`<td style="white-space:nowrap">${stu(i.student_id)?.center || "-"}</td>`}<td style="white-space:nowrap">${sch(i.school_name) || "-"}</td><td style="white-space:nowrap">${TERM_UP[i.stage] ?? ""}</td>
           <td data-wrap style="text-align:left;max-width:240px;overflow-wrap:anywhere">${i.file_name}</td><td class="note" style="white-space:nowrap">${ymd(i.uploaded_at)}</td>
           <td style="white-space:nowrap">${m ? sb(m[0], m[1], s?.state === "run" ? s.step : undefined) : sb("wait", "대기")}</td><td style="white-space:nowrap">${fmtDur(elapsed(s))}</td>
           <td style="font-size:var(--fs-s);white-space:nowrap">${s?.did ? html`<a href=${admHref(app.ws, i.student_id, "report", String(s.did), "parent")}>결과 열기</a>` : s?.msg ?? ""}</td></tr>`;
-      }) : html`<tr><td colspan="10" class="empty" data-wrap>진단할 생기부가 없습니다. 위 1.에서 올리기·글자로 바꾸기가 끝난 학생이 여기에 나타납니다. (이미 진단된 학생을 다시 진단하려면 학생 화면의 [다시 진단])</td></tr>`}</tbody></table></div>
+      }) : html`<tr><td colspan=${oneC ? 9 : 10} class="empty" data-wrap>진단할 생기부가 없습니다. 위 1.에서 올리기·글자로 바꾸기가 끝난 학생이 여기에 나타납니다. (이미 진단된 학생을 다시 진단하려면 학생 화면의 [다시 진단])</td></tr>`}</tbody></table></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px">
       <button class=${upFocus() ? "btn" : "btn pri"} ?disabled=${!selN || run || !!diagBlock()} @click=${async () => { if (await ask("일괄 진단", `선택한 ${selN}명을 진단합니다. 시작할까요?`)) void diagStart(); }}>선택한 ${selN}명 진단</button>
       <button class="btn" ?disabled=${run || !Object.values(G.st).some((x) => x.state === "fail" || x.stopped) || !!diagBlock()} @click=${() => { Object.entries(G.st).forEach(([id, x]) => { if (x.state === "fail" || x.stopped) G.sel.add(Number(id)); }); void diagStart(); }}>실패·중지된 것 다시 진단</button>

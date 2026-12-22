@@ -12,7 +12,6 @@ import { ask, errMsg, every, inBackground, leavingPage, openDialog, savingLeave,
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { admGo, admHref } from "../../shared/core/route";
-import { shortWhy } from "./recfiles";
 import { D, type FileRow, type Job, L, label, loadDiag, loadList, loadStudent, openStudent, type Row, type Stage, STAGE_KO, type StudentResp, TERM_UP } from "./state";
 import { defaultStage, STAGES_A } from "./stagepick";
 import { aiWhy, blockOf } from "./ailock";
@@ -169,11 +168,15 @@ function pickThenOpen(app: App, r: Row): void {
 export function diagMainBtn(app: App, r: Row): TemplateResult | typeof nothing {
   if (!r.files) return upBtn(app, r, "생기부 올리기", "btn sm");
   if (!can(app, "admission", "admin")) return nothing;
-  if (r.short_text) return shortWhy(admHref(app.ws, r.student_id)); // 작업공간 B: 바꾼 글자가 너무 짧은 파일 — 단추 대신 까닭(recfiles.ts)
+  if (r.short_text) return html`<span class="note" data-act="record-short">글자가 너무 짧아 진단할 수 없음</span>`; // 작업공간 B: 바꾼 글자가 너무 짧은 파일 — 단추 대신 까닭만([다시 올리기]는 '생기부 올리기' 칸 — reupLink, 항목 117 점검 63)
   const ai = !!L.data?.ai;
   return html`<button class="btn sm" data-act="record-diag" ?disabled=${!ai || !!r.job || aiStarting()} title=${!ai ? "AI 키가 없어 쓸 수 없습니다" : r.job ? "진단 중입니다" : "올려 둔 생기부로 바로 진단합니다"}
     @click=${(e: Event) => { e.stopPropagation(); void diagLatest(app, r.student_id); }}>진단하기</button>`;
 }
+
+/** 목록 '생기부 올리기' 칸: 파일은 있으나 글자가 너무 짧아 진단할 수 없는 줄의 [다시 올리기](학생 화면 생기부 탭으로) — 진단하기 칸에는 까닭만(항목 117 점검 63) */
+export const reupLink = (app: App, r: Row): TemplateResult =>
+  html`<a class="lnk" data-act="record-reup" href=${admHref(app.ws, r.student_id)}>다시 올리기</a>`;
 
 /** 목록의 [진단하기](검수 Rv162 ②): 이 학생이 올린 생기부 가운데 아직 진단하지 않은 가장 최근 파일로 바로 진단을 시작하고 학생 화면으로 간다
  *  (학생 화면이 서버의 진행 중 작업 번호로 진행 상황을 이어 보여 줌). 글자로 바꾼 파일이 없으면 학생 화면에서 확인하게 안내 */

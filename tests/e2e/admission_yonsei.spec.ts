@@ -166,7 +166,7 @@ test("입시 목록(입력): 센터 거르기·센터 칸 없음 · 학급 거�
   await expect(chips.getByRole("button")).toHaveText([/^전체3$/, /^진단 끝\d+$/, /^진단 전\d+$/, /^주의\d+$/, /^지원학교 미정\d+$/]);
   // 줄 끝 '생기부 원본' 칸(원본 있으면 글 링크, 없으면 '-' — 한 칸에 한 종류, 총괄 msg_c95a9ad83beb 2)
   await expect.poll(() => heads(page).allInnerTexts()).toEqual(expect.arrayContaining(["학생", "생기부 원본"]));
-  expect((await heads(page).allInnerTexts()).slice(0, 3), "앞 세 칸 = 학생 · 학급 · 학교(입시 네 목록 같음, 총괄 msg_cac1296600fa)").toEqual(["학생", "학급", "학교"]);
+  expect((await heads(page).allInnerTexts()).slice(0, 3), "앞 세 칸 = 학생 · 학교 · 학급(입시 네 목록 같음, 항목 117 점검 1 — 이름 → 센터 → 학교 → 학년(학급))").toEqual(["학생", "학교", "학급"]);
   await expect(page.locator(".head").getByRole("button", { name: "공통면접질문" }), "공통면접질문 단추는 면접 목록에만").toHaveCount(0);
   await widths(page, "생기부", "02_생기부");
   await view(page, "면접");

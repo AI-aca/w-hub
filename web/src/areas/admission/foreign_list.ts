@@ -17,7 +17,7 @@ import { passOpen } from "./sciwords";
 import { iqCols } from "./iqlist";
 import { asgOpenFor } from "./assignments";
 import { sameTab } from "./iqstate";
-import { diagMainBtn } from "./upload";
+import { diagMainBtn, reupLink } from "./upload";
 
 /** 지원학교 칸: 정했으면 이름, 아니면 '미정' — 작업공간 A 와 같은 말 · 같은 모양(총괄 결정 E3, 12-17) */
 export const targetCell = (r: { target_school: string }): TemplateResult | string =>
@@ -40,6 +40,8 @@ function rankOf(rows: Row[]): Map<number, number> {
 export function foDiagCols(app: App, rows: Row[], fileLink: (r: Row) => TemplateResult): Col<Row>[] {
   const rank = rankOf(rows), ed = can(app, "admission", "editor"), ad = can(app, "admission", "admin");
   const canUp = (r: Row) => !r.files && ed && r.track_status === "active", canDiag = (r: Row) => !!r.files && !scored(r) && ad && r.track_status === "active";
+  // 글자가 너무 짧은 파일의 [다시 올리기]는 '생기부 올리기' 칸, '진단하기' 칸에는 까닭만(항목 117 점검 63)
+  const canReup = (r: Row) => !!r.files && !!r.short_text && !scored(r) && ed && r.track_status === "active";
   return [
     { key: "n", label: "학생 이름", value: (r) => label(r), cell: (r) => one(html`<b>${label(r)}</b>${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing}`) },
     { key: "s", label: "학교", value: (r) => sch(r.school_name), cell: (r) => one(sch(r.school_name)) },
@@ -50,8 +52,8 @@ export function foDiagCols(app: App, rows: Row[], fileLink: (r: Row) => Template
       cell: (r) => (scored(r) ? html`<b>${one(scoreOf(r))}</b>${r.alert ? html` <span class="chip bad" title="영어 B 이하 또는 국어·사회 B 이하">주의</span>` : nothing}` : html`<span class="note">진단 전</span>`) },
     { key: "d", label: "진단일", value: (r) => (scored(r) ? r.last!.created_at : null), cell: (r) => (scored(r) ? nw(ymd(r.last!.created_at)) : html`<span class="note">-</span>`) },
     // 한 칸에 한 종류(작업공간 A 생기부 목록과 같은 꼴, 총괄 msg_c95a9ad83beb 2): [생기부 올리기] · [진단하기] 칸은 거름과 상관없이 늘 두고, 못 하는 줄은 '-'(총괄 msg_8a37a6466e00 1).
-    //   보는 일 = [생기부 원본] 칸 글 링크. 다시 올리기는 학생 화면 [생기부] 탭(foreign_record.ts)
-    { key: "up", label: "생기부 올리기", act: true, value: () => "", cell: (r: Row) => (canUp(r) ? diagMainBtn(app, r) as TemplateResult : DASH) },
+    //   보는 일 = [생기부 원본] 칸 글 링크. 다시 올리기는 학생 화면 [생기부] 탭(foreign_record.ts) — 글자가 짧은 줄은 그리로 가는 링크를 '생기부 올리기' 칸에(항목 117 점검 63)
+    { key: "up", label: "생기부 올리기", act: true, value: () => "", cell: (r: Row) => (canUp(r) ? diagMainBtn(app, r) as TemplateResult : canReup(r) ? reupLink(app, r) : DASH) },
     { key: "dg", label: "진단하기", act: true, value: () => "", cell: (r: Row) => (canDiag(r) ? diagMainBtn(app, r) as TemplateResult : DASH) },
     { key: "f", label: "생기부 원본", act: true, value: (r) => r.files, cell: (r) => (r.files ? fileLink(r) : DASH) },
   ];

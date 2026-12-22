@@ -118,7 +118,7 @@ for (const M of MENUS) {
   });
 }
 
-/** 원장 밖의 계정(검수 L-5): 입력·열람 = 묶음 제목은 그대로, 아래 칸('OO 설정')은 없음 / 묶음 하나뿐 = 제목·묶음 틀 없이 줄만 */
+/** 원장 밖의 계정(검수 L-5): 입력·열람 = 묶음 제목은 그대로, 아래 칸('OO 설정')은 없음 / 묶음 하나뿐 = 제목 없이 상자 하나(항목 117 점검 21) */
 async function account(rq: APIRequestContext, email: string, memberships: Record<string, unknown>[]) {
   const tk = async (e: string) => {
     const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(e)}&name=${encodeURIComponent(e)}`)).text();
@@ -144,7 +144,7 @@ for (const [who, role] of [["입력", "editor"], ["열람", "viewer"]] as const)
     await expect(nav.getByRole("link", { name: M.bottom[0] })).toHaveCount(0);
   });
 }
-test("묶음 하나뿐인 계정(내신 성적만): 묶음 제목·묶음 틀 없이 줄 5개", async ({ page, request }) => {
+test("묶음 하나뿐인 계정(내신 성적만): 묶음 제목 없이 상자 하나에 줄 5개(항목 117 점검 21)", async ({ page, request }) => {
   await account(request, "ln-one@test.kr", [{ workspace_id: "weiz", area: "scores_naesin", role: "admin", center_ids: null }]);
   await prepare(page);
   await page.goto("/");
@@ -153,7 +153,8 @@ test("묶음 하나뿐인 계정(내신 성적만): 묶음 제목·묶음 틀 �
   const nav = page.getByRole("navigation", { name: "내신 화면" });
   await expect(nav.locator(".s2 a.item .tx")).toHaveText([...MENUS[1].groups[0][1]]);
   await expect(nav.locator(".grp")).toHaveCount(0);
-  await expect(nav.getByRole("group")).toHaveCount(0);
+  await expect(nav.locator(".s2 .sgrp")).toHaveCount(1);
+  await expect(nav.locator(".s2 .sgrp a.item")).toHaveCount(5);
 });
 test("1366×768: 실전특강 왼쪽 목록이 굴리지 않고 다 들어감(아래 칸까지)", async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 });

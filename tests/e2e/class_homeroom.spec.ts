@@ -76,7 +76,7 @@ test("반편성: 학년 · 지난 반 · 담임 칸, 반마다 승급·유급 �
   await expect(grid).toBeVisible();
   for (const h of ["학년", "지난 반", "담임"]) await expect(grid.getByRole("columnheader", { name: new RegExp(`^${h}`) })).toBeVisible();
   const row = grid.locator("tbody tr", { hasText: "가상가1" });
-  await expect(row.locator("td").nth(1)).toHaveText(gradeOf(2025)); // 명부 입학 연도로 셈(화면과 같은 함수 — 3월에 오름)
+  await expect(row.locator("td").nth(3)).toHaveText(gradeOf(2025)); // 이름 · 센터 · 학교 · 학년(항목 117 점검 1). 명부 입학 연도로 셈(화면과 같은 함수 — 3월에 오름)
   const kpi = (i: number) => page.locator(`.kpi[data-cls="${S.cls[i]}"]`);
   await expect(kpi(0).locator("[data-promo=up]")).toHaveCount(0);
   await expect(kpi(0).locator("[data-promo=down]")).toHaveText(["↓ 유급 가상가3 총점 70", "↓ 유급 가상가2 총점 80"]);

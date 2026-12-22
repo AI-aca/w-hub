@@ -311,7 +311,7 @@ export function layout(app: App, view: View, onLogout: () => void): TemplateResu
 /** 왼쪽 화면 목록 부품 하나(docs/화면_기준.md 3장 2번): 세 칸이 자리로 갈린다.
  *  위 칸(top, .s1) = 메뉴 전체에 걸치는 고르기·'새로 만들기'(있을 때만) · 가운데(.s2) = 일하는 줄을 모두 펼침 ·
  *  아래 칸(bottom, .s3, 바닥에 붙음) = 'OO 설정'·'사용 안내'(OO = 위 띠 메뉴 이름).
- *  묶음이 둘 이상이면 줄 수와 상관없이 묶음 제목을 늘 그린다(항목과 모양이 다르고 누를 수 없음). 권한 없는 화면은 부르는 쪽이 빼고 넘긴다.
+ *  묶음이 둘 이상이면 묶음마다 상자 + 묶음 제목(줄이 하나인 묶음도 — 뼈대 2절 '묶음 제목은 늘 보이고'), 묶음이 하나뿐이면 상자 하나에 제목 없이 줄만(항목 117 점검 21 총괄 결정). 권한 없는 화면은 부르는 쪽이 빼고 넘긴다.
  *  켜진 줄(on)의 이름·묶음이 머리의 제목·경로가 된다(위 navOn). 아래 칸 줄의 경로는 위 메뉴 이름만. */
 export interface NavLink { href: string; label: string; icon: string; on: boolean; badge?: string | number; off?: string }
 export function screenNav(groups: { title?: string; items: NavLink[] }[], o: { top?: TemplateResult; bottom?: NavLink[]; label?: string } = {}): TemplateResult {
@@ -322,8 +322,8 @@ export function screenNav(groups: { title?: string; items: NavLink[] }[], o: { t
   for (const g of gs) for (const i of g.items) if (i.on) navOn = { group: titled && g.title !== i.label ? g.title : undefined, label: i.label };
   for (const i of bottom) if (i.on) navOn = { label: i.label };
   // 가운데·아래 칸은 한 길잡이(nav) 안에 둔다 — 화면 목록 하나를 두 덩이로 나눠 읽히지 않게(가운데만 굴러가고 아래 칸은 바닥에 붙음)
-  // 제목이 있는 묶음은 role=group + aria-labelledby 로 감싸 화면 읽기 프로그램도 묶음 경계를 읽는다(검수 L-4). 제목 id 는 차례 번호. 줄 하나짜리 묶음은 제목 없이(제목이 줄을 되풀이 — 117 총괄 12-19)
-  return html`${o.top ? html`<div class="s1 mtop">${o.top}</div>` : nothing}<nav class="snav" aria-label=${o.label ?? "화면 목록"}><div class="s2 tight">${gs.map((g, n) => !titled ? html`${g.items.map((i) => navItem(i))}` : g.title && g.items.length > 1
+  // 제목이 있는 묶음은 role=group + aria-labelledby 로 감싸 화면 읽기 프로그램도 묶음 경계를 읽는다(검수 L-4). 제목 id 는 차례 번호
+  return html`${o.top ? html`<div class="s1 mtop">${o.top}</div>` : nothing}<nav class="snav" aria-label=${o.label ?? "화면 목록"}><div class="s2 tight">${gs.map((g, n) => titled && g.title
     ? html`<div class="sgrp" role="group" aria-labelledby=${`snav-g${n}`}><div class="grp" id=${`snav-g${n}`}>${g.title}</div>${g.items.map((i) => navItem(i))}</div>`
     : html`<div class="sgrp" role="group" aria-label=${g.title ?? "화면"}>${g.items.map((i) => navItem(i))}</div>`)}</div><div class="s3">${bottom.map((i) => navItem(i))}</div></nav>`;
 }
