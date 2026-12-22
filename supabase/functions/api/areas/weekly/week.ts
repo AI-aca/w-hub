@@ -55,6 +55,8 @@ const byName = (S: Map<string, Student>) => (a: string, b: string) =>
 const inClass = (m: Member, cls: number, d: string) => m.e.status !== "left" && classOn(m.e, m.moves, d) === cls;
 /** 기록 줄에 값이 하나라도 있는가(입력 현황 statusRows 와 같은 칸들) */
 const FILLED = (r: Record<string, unknown>) => ["att", "book", "beh", "nt", "hw", "act", "act_g", "test", "mock"].some((k) => r[k] != null);
+/** 복습 테스트 칸에 값이 있는가(점수, 또는 응시가 아닌 표시) — 복습만 넣은 학생도 '입력'으로 센다(총괄 12-22: 복습만 넣으면 '0/2명 입력'으로 보였음) */
+const REV_FILLED = (v: Record<string, unknown>) => v.score != null || (v.state != null && v.state !== "응시");
 
 async function classSub(tx: Tx, t: T, body: Record<string, unknown>) {
   const cls = numIn(body.class_id, "반");
@@ -123,7 +125,8 @@ export default [
       const nx = Number(top?.n ?? 0) + 1;
       const review_next = c0 && nx <= review_n && !nos.includes(nx) ? nx : null;
       const live = rows.filter((r) => !r.paused);
-      const done = live.filter((r) => { const x = rec.get(r.student.id); return !!x && FILLED(x); }).length;
+      const revDone = new Set(marks.filter(REV_FILLED).map((x) => x.student_id as string));
+      const done = live.filter((r) => { const x = rec.get(r.student.id); return (!!x && FILLED(x)) || revDone.has(r.student.id); }).length;
       const staff = await meStaff(tx, ws, me.email);
       const sc = await teacherScope(tx, ws, me, access, { term_id: t.id });
       const editor = !!access && ROLE_RANK[access.role] >= ROLE_RANK.editor;
@@ -222,6 +225,10 @@ export default [
       const filled = new Set((await tx`select r.session_id::int as s, r.class_id::int as k, r.student_id::text as st, r.att, r.book, r.beh, r.nt, r.hw, r.act, r.act_g, r.test, r.mock
                                        from class.records r join class.sessions x on x.id = r.session_id where x.term_id = ${t.id}`)
         .filter(FILLED).map((r) => `${r.s}|${r.k}|${r.st}`));
+      // 복습 테스트 칸만 넣은 학생도 그 수업(회차 · 과목)에서 '입력'으로(weekSheet 와 같은 셈)
+      const revFilled = new Set((await tx`select v.session_id::int as s, v.subject_id::int as sub, v.student_id::text as st, v.score::float as score, v.state
+                                         from class.review_scores v where v.term_id = ${t.id} and v.session_id is not null`)
+        .filter(REV_FILLED).map((r) => `${r.s}|${r.sub}|${r.st}`));
       const colKey = (c: { class_id: number; subject_id: number }) => `${c.class_id}|${c.subject_id}`;
       const colMap = new Map<string, { class_id: number; subject_id: number; staff_id: string | null; mine: boolean }>();
       for (const c of cells) {
@@ -244,7 +251,7 @@ export default [
         if (!x) { x = { week_id: c.week_id, class_id: c.class_id, subject_id: c.subject_id, session_id: c.session_id, sessions: 0, done: 0, total: 0 }; seen.set(k, x); out.push(x); }
         const ids = [...mem].filter(([, m]) => inClass(m, c.class_id, c.on_date) && !pausedOn(m.e, m.moves, c.on_date)).map(([id]) => id);
         x.sessions++;
-        x.done += ids.filter((id) => filled.has(`${c.session_id}|${c.class_id}|${id}`)).length;
+        x.done += ids.filter((id) => filled.has(`${c.session_id}|${c.class_id}|${id}`) || revFilled.has(`${c.session_id}|${c.subject_id}|${id}`)).length;
         x.total += ids.length;
       }
       // no_week: 주차에 이어지지 않은 수업 회차 수(휴강 빼고) — 이 보기들에 나오지 않으므로 화면이 알린다(총괄 결정 12-21)

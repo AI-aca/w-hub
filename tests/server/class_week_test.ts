@@ -154,9 +154,12 @@ Deno.test({ name: "항목별(weekItemGrid): 학생 × 주차 · 그 주 그 반�
   eq(a1.review_next, 2, "1차를 넣으면 다음 빈 칸 = 2차");
   const w2a = await sheet("viewer", I.A, I.w2);
   eq([w2a.review, w2a.review_next], [[], 2], "다른 주 칸: 적힌 차수 없이 다음 빈 칸 2차");
+  const st2 = async () => (ok200(await W("viewer", "weekStatus", { term_id: I.term })).cells as J[]).find((c) => c.week_id === I.w2 && c.class_id === I.A)!.done;
+  eq([w2a.fill.done, await st2()], [1, 1], "복습 전: 2주차 A반 입력 = 라(기록) 하나");
   ok200(await W("tch", "reviewSave", { term_id: I.term, subject_id: I.alg, student_id: I.가, no: 2, score: 70, state: "응시", session_id: I.s2 }));
   const w2b = await sheet("viewer", I.A, I.w2);
   eq([w2b.review.map((x: J) => x.no), w2b.review_next], [[2], null], "한도(review_n 2)에 닿으면 빈 칸 없음");
+  eq([w2b.fill.done, await st2()], [2, 2], "복습 점수만 넣은 가도 '입력'으로 셈(주간 입력 아래 글 · 입력 현황 같은 셈)");
   eq((await sheet("viewer", I.A, I.w1)).review_next, null);
   const bw1 = await sheet("viewer", I.B, I.w1);
   eq([bw1.review.map((x: J) => x.no), bw1.review_next], [[1], null], "같은 회차에 이미 1차 칸이 있으면(다른 반 학생 점수 — 차수는 회차 단위로 읽음) 빈 칸을 겹쳐 두지 않음");
@@ -170,7 +173,7 @@ Deno.test({ name: "입력 현황(weekStatus): 주차 × 반·과목 n/m · 내 �
   const at = (w: number, k: number) => s.cells.find((c: J) => c.week_id === w && c.class_id === k);
   eq([at(I.w1, I.A).done, at(I.w1, I.A).total], [3, 3]);
   eq([at(I.w1, I.B).done, at(I.w1, I.B).total], [1, 1]);
-  eq([at(I.w2, I.A).done, at(I.w2, I.A).total], [1, 4], "라가 옮겨 와 넷");
+  eq([at(I.w2, I.A).done, at(I.w2, I.A).total], [2, 4], "라가 옮겨 와 넷 · 입력 = 라(기록) + 가(앞 시험의 복습 2차만)");
   eq([at(I.w3, I.A).total, at(I.w2, I.B).total, at(I.w3, I.B)], [3, 0, undefined], "휴회 뺌 · 수업 없는 칸은 없음");
   const m = ok200(await W("tch", "weekStatus", { term_id: I.term, mine: true }));
   eq([m.me_staff, m.cols.length, m.cells.every((c: J) => c.class_id === I.A)], [I.staff, 1, true]);
