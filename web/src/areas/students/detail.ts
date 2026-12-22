@@ -18,7 +18,7 @@ import { errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import { openHistoryDrawer, type HistoryRow } from "../../shared/ui/history_drawer";
 import type { App } from "../../shell/app";
-import { can } from "../../shell/app";
+import { can, centersOf } from "../../shell/app";
 import { head, visibleMenus } from "../../shell/layout";
 import { unknownScreen } from "../../shell/denied";
 import { infoCard, openEdit, who } from "./info";
@@ -125,6 +125,9 @@ const KIND: Record<string, string> = { students: "학생 정보", class: "실전
  *  거르기는 받아 둔 것을 다시 쓴다(실패했으면 [다시 시도]에서 다시 받음, #204 검수 9). 실전특강 거르기는 실전특강 메뉴가 보일 때만(검수 10). 옛 …/history 주소로 오면 연 채로 */
 function openHistory(app: App): void {
   const val = (v: unknown) => String(v ?? "") || "(없음)";
+  // 센터 칸은 서버가 번호(center_id)로 남긴다 — 이름으로 보인다('센터 3 → 5'로 보이던 것, 학생 메뉴 걷기 12-23)
+  const cen = (v: unknown) => v == null || v === "" ? "(없음)" : centersOf(app).find((c) => c.id === Number(v))?.name ?? `센터 ${String(v)}`;
+  const shown = (k: string, v: unknown) => (k === "센터" ? cen(v) : val(v));
   const id = S.detail?.student.id ?? "";
   let got: Promise<Detail["history"]> | null = null;
   const hist = () => (got ??= api<Detail>("studentGet", { id }).then((d) => d.history, (e: unknown) => { got = null; throw e; }));
@@ -138,7 +141,7 @@ function openHistory(app: App): void {
       const course = area === "class" ? String(h.detail.course ?? "") : "";
       const one = { at: h.at, who: who(app, h.email, h.name), action: h.action, target: [KIND[area] ?? area, course].filter(Boolean).join(" · "), undoable: false };
       const changes = Object.entries((h.detail.changes as Record<string, [unknown, unknown]> | undefined) ?? {});
-      return changes.length ? changes.map(([k, [a, b]], j) => ({ ...one, id: i * 1000 + j, field: k, diff: `${val(a)} → ${val(b)}` })) : [{ ...one, id: i * 1000, field: "", diff: "" }];
+      return changes.length ? changes.map(([k, [a, b]], j) => ({ ...one, id: i * 1000 + j, field: k, diff: `${shown(k, a)} → ${shown(k, b)}` })) : [{ ...one, id: i * 1000, field: "", diff: "" }];
     }),
   });
 }
