@@ -398,7 +398,7 @@ test("인쇄물 점검: 진단 성적표 세로 · 가로 — 잘림 · 넘침 �
     const ask = dlg(page, "인쇄");
     await expect.poll(async () => (await page.locator("#paper-print .paper").count()) + (await ask.count()), { timeout: 20_000 }).toBeGreaterThan(0);
     if (await ask.count()) await ask.getByRole("button", { name: "인쇄", exact: true }).click();
-    await auditPrint(page, PRINT_OUT, land ? "B_진단성적표_가로" : "B_진단성적표_세로", { land, allowPages: 2 });
+    await auditPrint(page, PRINT_OUT, land ? "B_진단성적표_가로" : "B_진단성적표_세로", { land, allowPages: land ? 3 : 2 }); // 가로는 쪽 높이가 낮아 글꼴(리눅스 CI)에 따라 코멘트가 셋째 쪽으로 이어짐 — 잘림 없이 이어지면 됨
     await page.evaluate(() => dispatchEvent(new Event("afterprint")));
     await expect(page.locator("#paper-print")).toHaveCount(0);
     await v.getByRole("button", { name: "닫기", exact: true }).click();
