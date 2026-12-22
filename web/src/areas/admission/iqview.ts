@@ -117,7 +117,7 @@ function hereMake(app: App, k: IqKind): TemplateResult | typeof nothing {
   const why = !open() ? "입시 관리를 끝냈거나 보관한 학생이라 만들 수 없습니다." : k === "ps" && d.target === UNASSIGNED ? "지원학교가 미정이라 만들 수 없습니다."
     : readyWhy(k) || (b ? (b.msg || "AI 키가 아직 없어 만들 수 없습니다.") : "");
   return html`<div style="margin-top:12px;display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap">
-    <button class="btn pri" data-act="iq-make-here" ?disabled=${!!Q.busy || run || !!why} @click=${() => start(app, k)}>${run ? "만드는 중…" : "질문 만들기"}</button>
+    <button class="btn" data-act="iq-make-here" ?disabled=${!!Q.busy || run || !!why} @click=${() => start(app, k)}>${run ? "만드는 중…" : "질문 만들기"}</button>
     ${why && !run ? html`<span class="note" data-act="iq-make-why">${why}</span>` : nothing}</div>`;
 }
 function resetBtn(app: App, k: IqKind): TemplateResult | typeof nothing {
