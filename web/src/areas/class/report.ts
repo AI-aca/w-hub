@@ -218,16 +218,17 @@ function sheet(app: App, r: Rep, cname: string, d: Resp): TemplateResult {
     <div class="rp-id"><span class="namebox">${r.name}</span><span class="pill t">${cname}</span>
       <span class="pill">${term} · <span class="nw">리포트 ${kn}</span> <span class="nw">(${EV} ${rl}회차)</span></span>${r.hope1 ? html`<span class="pill">1지망 ${r.hope1}</span>` : nothing}${r.hope2 ? html`<span class="pill">2지망 ${r.hope2}</span>` : nothing}</div>
     <div class="rp-sum"><p>${r.summary.text}</p>
-      <div class="rp-kpi">${r.kpi.map((x) => html`<div><span>${x.l}${partTag(x.part)}</span><b>${f1(x.v)}</b> <em class=${kpiCls(x.v, x.c)}>${x.v != null && x.c != null ? sg(x.v - x.c) : ""}</em><small>반 평균 ${f1(x.c)}</small></div>`)}</div></div>
+      <div class="rp-kpi">${r.kpi.map((x) => html`<div><span>${x.l}${partTag(x.part)}</span><b>${f1(x.v)}</b> <em class=${kpiCls(x.v, x.c)}>${x.v != null && x.c != null ? sg(x.v - x.c) : ""}</em><small>${x.l.startsWith(EV) ? "본 회 반 평균" : "반 평균"} ${f1(x.c)}</small></div>`)}</div></div>
     <h3 class="rp-h"><span class="dot">1</span>${EV} 흐름 <small>환산 총점 200점 · 학생 / 반 평균 / 1지망 합격 안전선 · 연한 칸이 이번 기간</small></h3>
     <div class="rp-card">${trendFromSeries(r.name, r.chart)}</div>
     <div class="rp-call"><b>이 차트에서 보이는 것</b>${r.chartNote}</div>
     <div class="two rp-two"><div class="rp-box g"><b>이번 기간 강점</b><ul>${r.good.length ? r.good.map((x) => html`<li>${x}</li>`) : html`<li>${goodNone(r)}</li>`}</ul></div>
       <div class="rp-box b"><b>보완할 점</b><ul>${r.bad.length ? r.bad.map((x) => html`<li>${x}</li>`) : html`<li>반 평균보다 크게 낮은 항목 없음</li>`}</ul></div></div>
+    <p class="note rp-avg"><b>본 회 반 평균</b>(위 숫자 칸) = 이번 기간에 이 학생이 본 회마다의 반 평균을 다시 평균한 값 · 강점 · 보완할 점의 <b>반 평균</b> = 학기 첫 회부터 이 기간 끝 회까지 학생마다 낸 평균을 반 학생들끼리 평균한 값</p>
   `)}
   ${page(2, html`
     <h3 class="rp-h"><span class="dot">2</span>${EV} 성적표 <small>${rl}회차 · 과목별 원점수 · 평균 · 상위 %</small></h3>
-    ${mockTable(r.mock)}
+    ${mockTable(r.mock, undefined, r.mockGap)}
     <h3 class="rp-h"><span class="dot">3</span>지원 가능 영재학교 <small>최근 ${EV} 3개 회차 · 우리 판단 ${r.rec ? `${r.rec.gname} (${r.rec.pv})` : "-"}</small></h3>
     ${admTable(r)}
     <p class="note">커트라인은 합격 안전선(합격률 80% 이상)입니다. 안전선에 못 미쳐도 합격할 수 있습니다. 안전: 안전선 이상 · 근접: −10점 이내 · 소신: −20점 이내 · 도전: 그 아래</p>
