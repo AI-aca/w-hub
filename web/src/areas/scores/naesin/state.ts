@@ -54,6 +54,9 @@ export const subjectsOf = (cid: number): Subject[] => (N.boot?.subjects ?? []).f
 export const schoolsOf = (cid: number): School[] => (N.boot?.schools ?? []).filter((s) => s.center_id === cid);
 export const keyOf = (): string => `${N.center}|${N.year}|${N.sem}|${N.period}|${N.subject}`;
 export const examId = (): number => N.sheet?.exam?.id ?? 0;
+/** 시험을 받는 중에 누른 일(바뀐 내역 등)은 버리지 않고 다 받은 뒤 한다(항목 117 찾기 시험 A10 — 받는 중엔 '입력된 성적이 없어' 알림만 뜨고 창이 안 열렸다) */
+const AFTER: (() => void)[] = [];
+export function afterSheet(f: () => void): void { AFTER.push(f); }
 
 /** 처음 받기: 기억해 둔 센터·과목이 있으면 이번 학년도 기록 점(marks)까지 naesinPick 한 번으로(기출 분석 bootPick 과 같은 꼴 — 전에는 목록만 받고
  *  곧이어 loadMarks 가 같은 동작을 다시). 화면이 고르는 학년도(목록의 더 뒤 학년도·주소)와 다르면 loadMarks 가 그 범위를 한 번 더 받는다.
@@ -121,6 +124,7 @@ export async function loadSheet(app: App, keep = false): Promise<void> {
     N.sheet = r; N.rev = r.exam?.rev ?? 0; N.since = maxAt(r.rows, "1970-01-01T00:00:00Z"); // 시각은 서버 값만 씀(이 PC 시계가 틀려도 빠지지 않게)
   } catch (e) { if (N.sheetKey === key && t.fresh(false) === "use") N.err = errMsg(e); }
   if (N.loading === key) N.loading = "";
+  if (!N.loading) for (const f of AFTER.splice(0)) f();
   if (N.sheet?.exam && N.sheetKey === key) watch(app, key); // 다시 그리기 전에 켬(그리는 중 ensureWatch 가 한 번 더 받지 않게)
   app.redraw();
 }

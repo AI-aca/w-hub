@@ -560,7 +560,7 @@ test("평가 › 관리 대상(옛 집중관리 · 과목 경보): 담임 지정
   await owner(page);
   await side(page).getByRole("link", { name: "실전특강 설정", exact: true }).click();
   await page.getByRole("button", { name: "P반(Photon) 고치기" }).click(); // 설정 반 표: 줄 끝 [고치기]
-  await dlg(page).getByLabel("담임 강사").selectOption({ label: "소속선생" });
+  await dlg(page).getByLabel("반 담임").selectOption({ label: "소속선생" });
   await dlg(page).getByRole("button", { name: "저장" }).click();
   await expect(page.getByRole("table", { name: "반 목록" }).locator("tbody tr", { hasText: "P반(Photon)" })).toContainText("소속선생");
 

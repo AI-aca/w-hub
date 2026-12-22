@@ -95,7 +95,7 @@ test("반편성: 학년 · 지난 반 · 담임 칸, 반마다 승급·유급 �
 
 test("담임 탭: 돌려 맡기 창(규칙 글 · 고르기 · 차례 · 미리보기 · 덮어쓰기 확인) → 선생님 단추 · 표 · 적용 뒤 한 명씩 바꾸기", async ({ page, request }) => {
   await owner(page, `/#/weiz/class/${S.term}/roster`);
-  await page.getByRole("tab", { name: "담임" }).click();
+  await page.getByRole("tab", { name: "학생별 담임" }).click();
   await expect(page).toHaveURL(/\/roster\/homeroom$/);
   const tch = page.getByRole("group", { name: "선생님 고르기" });
   await expect(tch.getByRole("button", { name: /^전체/ })).toContainText("8");
@@ -135,7 +135,7 @@ test("담임 탭: 돌려 맡기 창(규칙 글 · 고르기 · 차례 · 미리�
   const row = page.getByRole("table", { name: "학생·반편성 표" }).locator("tbody tr", { hasText: "가상다2" });
   await row.getByLabel("가상다2 담임").selectOption({ label: "가상강사병" });
   await expect.poll(async () => (await homeOf(request))["가상다2"]).toBe(S.t["가상강사병"]);
-  await page.getByRole("tab", { name: "담임" }).click();
+  await page.getByRole("tab", { name: "학생별 담임" }).click();
   await expect(tch.getByRole("button", { name: /^가상강사병T/ })).toContainText("1");
 });
 

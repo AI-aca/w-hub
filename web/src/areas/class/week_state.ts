@@ -107,6 +107,8 @@ export const RQ = cellQueue<Q>({
   put: async (q) => {
     if (q.t === "rec") {
       const r = await api<{ ver: number; value: unknown }>("recordSave", { session_id: q.sid, class_id: q.cid, student_id: q.st, field: q.f, value: recValue(q.f, q.raw), from: q.before });
+      // 빈 출결에 '출석'을 고르면 서버는 같은 뜻(빈 출결 = 출석)이라 그대로 둔다(값 null). 고른 글은 화면에 남긴다(항목 117 A37)
+      if (r.value == null && q.raw !== "") PICKED.set(q.key, q.raw); else PICKED.delete(q.key);
       D.saved(q.key, q.raw); weeklyDirty.n++;
       return r.value;
     }
@@ -193,8 +195,10 @@ async function conflict(q: Q, here: boolean): Promise<void> {
   if (RQ.size) status(); else { UI.failed = false; W.saved = ""; toast(`다른 분 값을 그대로 두었습니다 ${hm()}`); }
   q.app.redraw();
 }
-/** 보내는 중·보관 중인 값이 있으면 그 값, 없으면 서버 값(글자) */
-export const shown = (key: string, v: unknown) => RQ.current(key)?.raw ?? RQ.get(key)?.raw ?? (v == null ? "" : String(v));
+/** 서버가 빈 칸으로 둔 채 같은 뜻의 값을 고른 칸(빈 출결 = 출석): 칸 → 고른 글. 이 창에서만 기억한다(저장 값은 그대로) */
+const PICKED = new Map<string, string>();
+/** 보내는 중·보관 중인 값이 있으면 그 값, 없으면 서버 값(글자) — 서버 값이 빈 칸이면 이 창에서 고른 같은 뜻의 값 */
+export const shown = (key: string, v: unknown) => RQ.current(key)?.raw ?? RQ.get(key)?.raw ?? (v == null || v === "" ? PICKED.get(key) ?? "" : String(v));
 export const held = (key: string) => RQ.has(key);
 export const heldTip = "저장 안 됨 — 연결되면 다시 보냅니다(서버 오류가 이어지면 머리 오른쪽 [저장 안 됨])";
 /** 표 안 고르기 칸: 숫자 칸(input.cin)과 같은 상자(테두리 · 높이) — 총괄 판정 12-20 */
@@ -207,10 +211,13 @@ export const who = (s: St) => `${s.name}${s.name_no > 1 ? ` (${s.name_no})` : ""
 // ---- 고르기 ----
 export interface Pick { view: View; cls: number; sub: number; x: string }
 export const toHref = (app: App, p: Pick) => href(app.ws, "class", String(S.termId), "week", p.view, String(p.cls), String(p.sub), p.x);
-/** 지금 주: 오늘이 든 주 → 오늘 앞에 시작한 마지막 주 → 첫 주 */
+/** 날짜 글(YYYY-MM-DD)에 n 일 더하기 · 그 주 월요일 */
+const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
+const monday = (d: string) => addDays(d, -((new Date(`${d}T00:00:00Z`).getUTCDay() + 6) % 7));
+/** 지금 주: 오늘이 든 주(수업 날짜의 처음 · 끝이 든 달력 주 월~일 — 주말 수업 주의 평일도 그 주) → 오늘 앞에 시작한 마지막 주 → 첫 주(항목 117 A37) */
 export function nowWeek(ws: Wk[]): Wk | undefined {
   const d = today();
-  return ws.find((w) => w.from && w.from <= d && d <= w.to) ?? ws.filter((w) => w.from && w.from <= d).at(-1) ?? ws[0];
+  return ws.find((w) => w.from && monday(w.from) <= d && d <= addDays(monday(w.to || w.from), 6)) ?? ws.filter((w) => w.from && w.from <= d).at(-1) ?? ws[0];
 }
 /** 처음 들어오면: 내가 맡은 반·과목(강사로 이어진 계정) → 첫 반·과목 */
 export function firstCol(st: Status): { class_id: number; subject_id: number } | undefined {

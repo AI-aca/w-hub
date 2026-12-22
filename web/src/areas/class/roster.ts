@@ -128,7 +128,7 @@ function kpis(rows: Enr[]): TemplateResult {
 }
 
 export function rosterMain(app: App): TemplateResult {
-  const tabs = [{ key: "roster", label: "반편성", href: href(app.ws, "class", String(S.termId), "roster") }, { key: "homeroom", label: "담임", href: href(app.ws, "class", String(S.termId), "roster", "homeroom") }];
+  const tabs = [{ key: "roster", label: "반편성", href: href(app.ws, "class", String(S.termId), "roster") }, { key: "homeroom", label: "학생별 담임", href: href(app.ws, "class", String(S.termId), "roster", "homeroom") }];
   if (app.route.parts[2] === "homeroom") return homeroomMain(app, tabs);
   const ed = can(app, "class", "editor");
   const toStudent = can(app, "students", "viewer");

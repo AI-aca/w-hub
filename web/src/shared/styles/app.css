@@ -251,7 +251,7 @@ img.brand-doc{display:block;width:auto;height:auto;max-height:64px;max-width:220
 .lab{font-size:var(--fs-s);color:var(--mute);font-weight:600;margin:var(--sp-hair) var(--sp-hair) 0}
 .seg{display:flex;background:var(--neutral-soft);border-radius:var(--r-m);padding:var(--sp-hair);gap:var(--sp-hair)}
 .seg button{flex:1;border:0;background:transparent;border-radius:var(--r-m);height:calc(var(--ctl) - 4px);padding:0 var(--sp-2);font-size:var(--fs-s);font-weight:600;color:var(--ink2);display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
-.seg button.on{background:var(--panel);color:var(--accent);box-shadow:var(--sh-1)}
+.seg button.on{background:var(--panel);color:var(--accent);box-shadow:inset 0 0 0 2px var(--brand);font-weight:700} /* 고른 칸이 바로 보이게 — 흰 바탕만으로는 안 골라진 칸과 갈리지 않았다(항목 117 찾기 시험 A07·A14) */
 /* 넓지 않은 화면(1099 아래): 단추 묶음은 조건 줄 안팎(카드 안 학교·학년도 갈래 등) 모두 카드 밖으로 밀리지 않고 옆으로 밀림 + 끝 흐림(layout.ts watchMore, 117 2절 표 25·26).
    768~1099 에서도 왼쪽 목록이 있어 본문이 좁다. 굴림 상자라 초점 테두리는 안쪽으로(잘리지 않게) */
 @media (max-width:1099px){.seg{max-width:100%;min-width:0;overflow-x:auto;scrollbar-width:thin} .seg button:focus-visible{outline-offset:-2px}}
