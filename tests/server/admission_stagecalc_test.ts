@@ -88,6 +88,8 @@ Deno.test({ name: "준비: 입시 영역 켜기(시험 DB 만)·계정(열람·�
   await sql`insert into core.settings (key, value) values ('gemini_key', '"calc-test-key"'::jsonb), ('gemini_model', '"calc-test-model"'::jsonb)
     on conflict (key) do update set value = excluded.value`;
   await sql`delete from ai.prompts where workspace_id = 'weiz' and area = 'admission'`;
+  // 지원 구간 손 계산은 처음 값(310 · 290 · 270 · 250) 기준 — 앞 시험(admission_bulk_test)이 바꿔 둔 목표 · 구간을 지운다(CI 는 DB 를 이어 씀)
+  await sql`delete from core.settings where key = 'admission_scoring'`;
   const txt: J = { common: "공통 지시문", area1: "<<A1>>", area2: "<<A2>>", area3: "<<A3>>", gate: "<<GATE>>", advice: "ADVICE {{PLAN}} 값={{PAYLOAD}}" };
   for (const k of Object.keys(txt)) await sql`insert into ai.prompts (workspace_id, area, key, version, content) values ('weiz', 'admission', ${k}, 1, ${txt[k]})`;
 }});
