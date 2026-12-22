@@ -81,7 +81,7 @@ export function inputMain(app: App): TemplateResult {
         .value=${live(D.value(mk, E.memo))} @input=${D.input(mk)} @blur=${D.blur(mk, E.memo)}
         @change=${(e: Event) => void savePaperField(app, "memo", (e.target as HTMLInputElement).value)}></label>
       <label class="fld full"><span>문항 분석 총평</span><textarea ${grow()} aria-label="문항 분석 총평" ?disabled=${ro || E.busy}
-        .value=${live(D.value(ck, E.comment))} @input=${(e: Event) => { D.input(ck)(e); app.redraw(); }} @blur=${D.blur(ck, E.comment)}
+        .value=${live(D.value(ck, E.comment))} @input=${(e: Event) => { D.input(ck)(e); sumCount(e.target as HTMLTextAreaElement); }} @blur=${D.blur(ck, E.comment)}
         @change=${(e: Event) => void savePaperField(app, "comment", (e.target as HTMLTextAreaElement).value)}></textarea>${countTag(D.value(ck, E.comment))}</label>
     </div></div>`;
 }
@@ -90,7 +90,16 @@ export function inputMain(app: App): TemplateResult {
  *  지시문 글은 코드에 두지 않는 원칙(lib/exam_ai.ts)이라 이 숫자 하나만 둔다 */
 const SUM_SOFT = 600;
 const countText = (n: number) => `${n}자${n > SUM_SOFT ? ` · ${SUM_SOFT}자 넘음` : ""}`;
+/** 글은 자식 조각이 아니라 live 속성으로 — 쓰는 동안 sumCount 가 DOM 을 바로 고쳐도 lit 표시가 깨지지 않고, 200문항 표를 글자마다 다시 그리지 않는다 */
 function countTag(v: string): TemplateResult {
   const n = [...v].length;
-  return html`<span class="note an-count" data-testid="sum-count" data-over=${n > SUM_SOFT ? "1" : "0"} style=${n > SUM_SOFT ? "color:var(--bad);font-weight:700" : ""}>${countText(n)}</span>`;
+  return html`<span class=${live(n > SUM_SOFT ? "note an-count an-over" : "note an-count")} data-testid="sum-count" data-over=${live(n > SUM_SOFT ? "1" : "0")} .textContent=${live(countText(n))}></span>`;
+}
+function sumCount(t: HTMLTextAreaElement): void {
+  const el = t.parentElement?.querySelector<HTMLElement>(".an-count");
+  if (!el) return;
+  const n = [...t.value].length;
+  el.textContent = countText(n);
+  el.dataset.over = n > SUM_SOFT ? "1" : "0";
+  el.classList.toggle("an-over", n > SUM_SOFT);
 }
