@@ -94,3 +94,36 @@ test("왼쪽 목록: 옛 [성적 입력] · [입력 현황] 줄 없이 [주간 �
   await expect.poll(() => hash(page), LOAD).toBe(`#/weiz/class/${S.term}/week/item/${S.A}/${S.alg}/att`);
   await expect(page.getByRole("table", { name: "가상가반 대수 출결 표" })).toBeVisible(LOAD);
 });
+
+// 찾기 시험 A37(항목 117): 칸 저장이 끝난 뒤 표를 새로 받는 사이, 고른 값이 '-'(옛 서버 값)로 돌아가 보이던 것.
+//   저장 응답은 왔는데 새 표(weekSheet)가 아직 오지 않은 때를 붙잡아 만든다 — 출결 다음 바로 과제를 고른 꼴(앞 칸 저장 뒤 받는 표가 뒤 칸 저장 전 것)
+test("항목 117 A37: 저장 뒤 새 표를 받는 사이에도 고른 값이 그대로 · 늦게 온 옛 표가 새 값을 덮지 않음", async ({ page }) => {
+  await owner(page, `week/now/${S.A}/${S.alg}/${S.w2}`);
+  const att = page.getByLabel("가상두리 출결", { exact: true }), hw = page.getByLabel("가상두리 과제", { exact: true });
+  await expect(att).toBeVisible(LOAD);
+  const held: (() => void)[] = [];
+  let hold = true;
+  await page.route(API, async (r) => {
+    if (hold && (r.request().postDataJSON() as J | null)?.action === "weekSheet") await new Promise<void>((ok) => held.push(ok));
+    return r.continue();
+  });
+  const saved = (f: string) => page.waitForResponse((r) => r.url() === API && (r.request().postDataJSON() as J | null)?.action === "recordSave" && (r.request().postDataJSON() as J).field === f);
+  const a = saved("att");
+  await att.selectOption("결석");
+  await a;
+  const h = saved("hw");
+  await hw.selectOption("B");
+  await h;
+  await expect.poll(() => held.length, LOAD).toBeGreaterThan(0); // 앞 칸 저장 뒤 새 표를 받으러 감(붙잡힘)
+  await page.waitForTimeout(300); // 저장 응답 뒤 다시 그리기까지
+  await expect(att, "저장 뒤 새 표를 기다리는 동안에도 고른 출결").toHaveValue("결석");
+  await expect(hw, "저장 뒤 새 표를 기다리는 동안에도 고른 과제").toHaveValue("B");
+  hold = false;
+  for (const ok of held.splice(0)) ok(); // 앞 칸 저장 뒤 떠난 표(과제가 들기 전) — 늦게 옴
+  await page.waitForTimeout(300);
+  await expect(hw, "늦게 온 옛 표가 새 과제를 덮지 않음").toHaveValue("B");
+  await expect(att).toHaveValue("결석");
+  await page.reload();
+  await expect(att).toHaveValue("결석", LOAD);
+  await expect(hw).toHaveValue("B");
+});
