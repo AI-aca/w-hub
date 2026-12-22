@@ -41,16 +41,19 @@ const open = (r: Row) => r.st === "over" || r.st === "wait" || r.st === "pend";
 
 // 설정이 바뀌면(metaDirty — 반 담임 등) 다시 받는다: 왼쪽 [평가] 숫자가 어느 화면에서나 이 자료를 미리 받아 두므로, 담임을 바꾼 뒤 조치 기록 창의 작성 교사가 옛 담임(빈 값)으로 남던 것
 const ver = () => `${weeklyDirty.n}:${fuDirty.n}:${metaDirty.n}`;
-const C = { key: "", k: null as number | null, dirty: "", at: "", f: null as FResp | null, a: null as AResp | null, err: "", seq: 0 };
-/** 리포트 차수 k(null = 서버 기본) 의 자료 둘(집중관리 · 경보)을 같이 받는다 */
+const C = { key: "", k: null as number | null, dirty: "", at: "", f: null as FResp | null, a: null as AResp | null, err: "", seq: 0, busy: "" };
+/** 리포트 차수 k(null = 서버 기본) 의 자료 둘(집중관리 · 경보)을 같이 받는다.
+ *  같은 자료(key)를 받는 중이면 새로 보내지 않는다 — 주간 기록 칸을 빨리 넣으면 저장마다 weeklyDirty 가 바뀌어 무거운 두 요청이 겹겹이 쌓였다
+ *  (실전특강 걷기 12-22: 칸 15개에 요청 30개 넘게 · 하나에 16초). 받는 동안 바뀐 것은 끝난 뒤 다시 그릴 때 C.dirty 가 달라 한 번만 다시 받는다. */
 async function load(app: App, key: string, k: number | null): Promise<void> {
+  if (C.busy === key) return;
   const my = ++C.seq;
-  C.key = key; C.dirty = ver(); C.err = "";
+  C.key = key; C.dirty = ver(); C.err = ""; C.busy = key;
   try {
     const [f, a] = await Promise.all([api<FResp>("focusData", { term_id: S.termId, k }), api<AResp>("alertsTerm", { term_id: S.termId })]);
     if (C.seq !== my) return;
     C.f = f; C.a = a;
-  } catch (e) { if (C.seq === my) C.err = errMsg(e); }
+  } catch (e) { if (C.seq === my) C.err = errMsg(e); } finally { if (C.busy === key && C.seq === my) C.busy = ""; }
   app.redraw();
   fuRefocus(); // 조치 기록 저장 뒤 다시 그린 표에서 커서를 저장한 줄 단추로
 }
