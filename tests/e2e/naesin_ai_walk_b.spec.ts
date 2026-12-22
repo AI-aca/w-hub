@@ -239,14 +239,14 @@ const PAGES_H = {
   "#2": { questions: [{ number: "2", points: "4", blocks: [{ type: "text", text: "가상 고등 2번: 어법상 틀린 것은?" }] }] },
 };
 const ANALYZE_H = {
-  q1: { id: "f1p1#1", number: "1", question_format: "객관식", source: "교과서 3과", qtype: "주제", variant: "원문", difficulty: "", content: "가상 고등 요지 찾기", category: "", note: "", uncertain: false },
-  q2: { id: "f2p1#1", number: "2", question_format: "객관식", source: "외부 지문", qtype: "어법", variant: "변형", difficulty: "", content: "가상 고등 어법", category: "", note: "가상 AI 비고: 변형 지문", uncertain: false },
+  q1: { id: "f1p1#1", number: "1", question_format: "객관식", source: "교과서 3과", qtype: "주제", variant: "무", difficulty: "", content: "가상 고등 요지 찾기", category: "", note: "", uncertain: false },
+  q2: { id: "f2p1#1", number: "2", question_format: "객관식", source: "외부 지문", qtype: "어법", variant: "유(변형)", difficulty: "", content: "가상 고등 어법", category: "", note: "가상 AI 비고: 변형 지문", uncertain: false },
 };
 
 test("고등 영어(변형 유무) · JPG 두 장: 시작 창 → 맞습니까 → 검수(변형 유무 칸, 난이도 · 범주 없음) → 확정 → 표 · 리포트 · 한글", async ({ page }, info) => {
   test.setTimeout(240_000);
   sql(`insert into org.schools (workspace_id, center_id, name, level) values ('${WS}', ${S.cid}, '가상영고', '고')`);
-  for (const [kind, names] of [["form", ["객관식", "서술형"]], ["source", ["교과서 3과", "외부 지문"]], ["qtype", ["주제", "어법"]], ["variant", ["원문", "변형"]], ["difficulty", ["상", "중", "하"]]] as [string, string[]][])
+  for (const [kind, names] of [["form", ["객관식", "서술형"]], ["source", ["교과서 3과", "외부 지문"]], ["qtype", ["주제", "어법"]], ["variant", ["유", "무", "유(변형)"]], ["difficulty", ["상", "중", "하"]]] as [string, string[]][])
     await call(page.request, "anaCodesSave", { kind, subject: "영어", level: "고", names });
   S.hs = ((await call(page.request, "naesinPick", { area: "analysis" })).schools as J[]).find((s) => s.name === "가상영고")!.id;
   setPrompt("orient", "<<EX_ORIENT>>{}<<END>>");
@@ -319,6 +319,8 @@ test("고등 영어(변형 유무) · JPG 두 장: 시작 창 → 맞습니까 �
   await page.locator("aside").getByRole("link", { name: "문항 리포트", exact: true }).click();
   await expect(page.locator("main h1")).toHaveText("문항 리포트");
   await expect(page.locator("main")).toContainText("변형", { timeout: 30_000 });
+  // 변형 문항 비율 = 변형 값이 '유'로 시작하는 문항(원본 규칙 — paper_calc.ts) → 2문항 중 1
+  await expect(page.locator("main dl > div").filter({ hasText: "변형 문항 비율" })).toHaveText("변형 문항 비율50% (1문항)");
   await shot(page, "wb_23_고등_리포트");
 });
 
