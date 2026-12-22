@@ -271,6 +271,10 @@ Deno.test({ name: "Rv286 ①⑤: 분석 중에 원문을 고치면 낡음(stale)
   const g2 = await wait(id, ["review"]);
   ok(g2.checks.stale, "분석 중에 고친 원문 → 낡음");
   ok(g2.checks.todo.some((t: J) => kind(t.key) === "stale"), JSON.stringify(g2.checks.todo));
+  // 선생님이 첫 줄 비고를 씀(총괄 결정 12-22 — 분석 다시 해도 사람이 쓴 비고는 덮지 않음)
+  const mine = g2.run.draft.questions.map((q: J, i: number) => (i === 0 ? { ...q, note: "가상 사람 비고" } : q));
+  const dv = ok200(await W("ed", "anaAiDraft", { run_id: id, draft_ver: g2.run.draft_ver, questions: mine, ids: g2.run.draft.ids, cats: g2.run.draft.cats, comment: "", author: "" })).draft_ver;
+  g2.run.draft_ver = dv;
   // ⑤ 분석 다시 하는 동안 확정 막음(④ 총평은 확정 뒤라 검수 중 [총평 다시]는 409)
   code(await W("ed", "anaAiRedo", { run_id: id, what: "summary" }), 409, "bad_state");
   AI.gate = new Promise<void>((r) => { open = r; }); AI.gateKind = "ANALYZE";
@@ -278,7 +282,8 @@ Deno.test({ name: "Rv286 ①⑤: 분석 중에 원문을 고치면 낡음(stale)
   const cf = await W("ed", "anaAiConfirm", { run_id: id, draft_ver: g2.run.draft_ver, acks: g2.checks.todo.map((t: J) => t.key) });
   code(cf, 409, "bad_state"); // 분석 다시 = 상태 analyzing(검수가 아님)
   open(); AI.gate = null; AI.gateKind = "";
-  await wait(id, ["review"]);
+  const g3 = await wait(id, ["review"]);
+  eq(g3.run.draft.questions[0].note, "가상 사람 비고", "분석 다시: 사람이 쓴 비고는 그대로");
   await cancel(id);
 }});
 
@@ -451,4 +456,17 @@ Deno.test("결함1 q_map: 저장 번호 '7' 과 원문 번호 '7.' 이 이어진
   const fake = (rows: unknown[]) => ((s: TemplateStringsArray) => Promise.resolve(s.join("?").includes("paper_questions") ? rows : pages)) as unknown as Parameters<typeof buildQmap>[0];
   const a = await buildQmap(fake([{ id: 1, seq: 1, no: "7", content: "일곱째" }, { id: 2, seq: 2, no: "8.", content: "여덟째" }]), 1, 1);
   eq(a.qs.map((x) => x.src), ["p1#1", "p1#2"]);
+});
+
+// 총괄 결정 12-22(항목 150): AI 가 문항 입력 표를 채우는 규칙 — 비고 = AI note · 유형(수학·과학) = AI category 가 유형 선택 목록에 있을 때만
+Deno.test("③ 분석 → 표 칸: note 는 비고에 · category 는 유형 목록에 있을 때만 유형에(없으면 비움, 범주는 늘 cats) · 영어는 AI qtype 그대로", async () => {
+  const { analyzeOf } = await import("../../supabase/functions/api/lib/exam_ai.ts");
+  const qs = [{ id: "a#1", number: "1", content: "가상 하나", category: "융합", note: "가상 그림 확인 필요" }, { id: "a#2", number: "2", content: "가상 둘", category: "신경향", note: "" }];
+  const r = analyzeOf({ subject_check: "match", questions: qs }, "basic", { ids: ["a#1", "a#2"], lists: { qtype: ["융합", "가상 계산"] } });
+  eq(r.questions.map((x) => [x.qtype, x.note]), [["융합", "가상 그림 확인 필요"], ["", ""]]);
+  eq(r.cats, ["융합", "신경향"], "범주 칸은 목록과 상관없이");
+  const none = analyzeOf({ subject_check: "match", questions: qs }, "basic", { ids: ["a#1", "a#2"] });
+  eq(none.questions.map((x) => x.qtype), ["", ""], "유형 목록이 없으면 비움");
+  const en = analyzeOf({ subject_check: "match", questions: [{ ...qs[0], qtype: "가상 빈칸" }] }, "english", { ids: ["a#1"], lists: { qtype: ["융합"] } });
+  eq([en.questions[0].qtype, en.questions[0].note], ["가상 빈칸", "가상 그림 확인 필요"]);
 });

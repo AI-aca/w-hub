@@ -114,7 +114,8 @@ export default [
       }
       if (!p) await subjectIn(tx, k.center_id, k.subject, true);
       // 총평은 비워 저장하고 확정한 문항으로 ④ 총평 작업을 건다(원장님 프롬프트 순서 — lib/exam_ai_sum.ts). 초안 총평이 확정본처럼 저장되지 않게
-      const c = { author: textIn(d.author, PAPER_LIMIT.author, "작성자"), comment: "", memo: p?.memo ?? "", questions: qs };
+      // 총평 작성자 = 확정한 사람(총괄 결정 12-22 — 확정 전 화면에는 'AI 초안')
+      const c = { author: textIn(me.name || me.email, PAPER_LIMIT.author, "작성자"), comment: "", memo: p?.memo ?? "", questions: qs };
       if (p) {
         const old = await questionsOf(tx, p.id);
         if (old.length || p.comment || p.author) {
