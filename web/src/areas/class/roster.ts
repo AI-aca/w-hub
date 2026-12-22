@@ -3,6 +3,7 @@
 //   [반편성 | 담임] 탭: 담임 탭은 homeroom.ts(주소 …/roster/homeroom — 왼쪽 메뉴는 그대로).
 // 칸 저장은 rosterSave 칸 길(field·value·from): 칸마다 따로 보내 같은 학생의 다른 칸을 두 분이 동시에 고쳐도 둘 다 남는다.
 // 공용 칸 저장 줄(log.ts cellSave — 연결 끊김 보관·충돌 창·저장 표시)과 공용 입력 표(shared/ui/grid)를 쓴다. 학생 이름을 누르면 학생 요약 옆 창(센터 밖 학생은 이름 글자만).
+import { numText as nt } from "../../shared/core/numtext";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { stuHref } from "../../shared/core/sturoute";
 import { stuName } from "../../shared/ui/stuname";
@@ -115,7 +116,7 @@ export function promo(rows: Enr[], clsIds: number[], classId: number): { up: Enr
   const k = i === 0 || i === n - 1 ? Math.min(2, L.length) : Math.min(2, Math.floor(L.length / 2));
   return { up: i === 0 ? [] : L.slice(0, k), down: i === n - 1 ? [] : L.slice(L.length - k).reverse() };
 }
-const cand = (dir: "up" | "down", L: Enr[]) => L.map((r) => html`<div data-promo=${dir}>${dir === "up" ? "↑ 승급" : "↓ 유급"} ${nameOf(r)} 총점 ${r.scores.total}</div>`);
+const cand = (dir: "up" | "down", L: Enr[]) => L.map((r) => html`<div data-promo=${dir}>${dir === "up" ? "↑ 승급" : "↓ 유급"} ${nameOf(r)} 총점 ${nt(r.scores.total)}</div>`);
 
 /** 위 숫자 칸: 반마다 인원 · 반편성 시험 합 평균 · 승급·유급 후보 + 미배정(거르기 전 수강생 전체 — 반을 나누는 판) */
 function kpis(rows: Enr[]): TemplateResult {

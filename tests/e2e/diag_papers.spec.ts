@@ -363,7 +363,7 @@ test("⑦ 응시 화면: 한 쪽 3문항·2열(이 PC 에 남음) · 복수정�
   expect(kinds).toEqual(["beforeunload"]);
 });
 
-test("⑧ 응시 화면 [그만두기]: 답을 저장하고 입장 화면으로 · 서버 응시는 그대로(선생님이 이어하기 코드)", async ({ page, request }) => {
+test("⑧ 응시 화면 [그만두기]: 답을 저장하고 입장 화면으로 · 서버 세션은 닫혀 '그만둠'(선생님이 이어하기 코드)", async ({ page, request }) => {
   const P = await diagPaper(request, S.T.owner, "가상 그만두기", 30);
   const c = await diagIssue(request, S.T.de, P.pid, "가상그만생");
   await prepare(page);
@@ -380,5 +380,6 @@ test("⑧ 응시 화면 [그만두기]: 답을 저장하고 입장 화면으로 
   await expect(page.getByRole("region", { name: "입장 코드 입력" })).toBeVisible();
   expect(await page.evaluate(() => Object.keys(sessionStorage).filter((k) => /diag/i.test(k)))).toEqual([]);
   const row = ((await apiCall(request, "diagSessions", { paper_id: P.pid }, S.T.de, WS)).rows as J[]).find((r) => r.id === c.id)!;
-  expect(row.status).toBe("active");
+  // 그만둠 표시: open + 코드 기한 = 시작 시각(응시 관리 '그만둠(이어하기 가능)') · 답은 저장됨
+  expect([row.status, !!row.attempt_id, Date.parse(row.code_expires_at) <= Date.parse(row.started_at)]).toEqual(["open", true, true]);
 });
