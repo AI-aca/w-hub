@@ -164,6 +164,9 @@ test("걷기 B(영어): 메뉴 → 문항 입력 → 시작 창 · 수학은 대
   S.rvHead = (await dt.locator("thead th").allTextContents()).map((s) => s.trim());
   expect(S.rvHead).toEqual(expect.arrayContaining(["번호", "형태", "출처", "유형", "난이도", "문항 내용", "비고"]));
   expect(S.rvHead).not.toContain("단원");
+  // 범주(수학·과학 지시문 값)는 영어 검수 표에 두지 않음(12-22)
+  expect(S.rvHead).not.toContain("범주");
+  await expect(dt.getByLabel("1번째 줄 범주")).toHaveCount(0);
   for (const [i, q] of Object.values(ANALYZE).entries()) {
     await expect(dt.getByLabel(`${i + 1}번째 줄 출처`)).toHaveValue(q.source);
     await expect(dt.getByLabel(`${i + 1}번째 줄 유형`)).toHaveValue(q.qtype);
@@ -225,6 +228,98 @@ test("걷기 B(영어): 메뉴 → 문항 입력 → 시작 창 · 수학은 대
   const push = await (await page.request.post(API, { headers: { origin: WEB }, data: { action: "anaPushHomepage", token: S.owner, ws: WS, school_id: S.sc2, school_year: year, subject: "영어", grade: 2, semester: 1, period: "기말" } })).json();
   console.log("B_PUSH", JSON.stringify(push));
   expect(push.ok).toBe(false);
+});
+
+// 고등 영어: 난이도 대신 '변형 유무' 칸 · 시험지를 JPG 여러 장으로(휴대폰 사진처럼) — 앞 보고 '확인 못 한 것' 두 가지
+const META_H = JSON.stringify({ school: { text: "가상영고" }, year: { text: `${year}학년도`, value: year }, grade: { text: "2학년", value: 2 },
+  semester: { text: "1학기", value: 1 }, period: { text: "1학기 기말고사", value: "기말" }, subject: { text: "영어", value: "영어" } });
+const PAGES_H = {
+  "#1": { questions: [{ number: "1", points: "3", blocks: [{ type: "text", text: "가상 고등 1번: 다음 글의 요지로 알맞은 것은?" }] }],
+    shared: [{ applies_to: "[1] 다음 글을 읽고 물음에 답하시오.", blocks: [{ type: "text", text: "The river near the village was cleaned by students last spring." }] }] },
+  "#2": { questions: [{ number: "2", points: "4", blocks: [{ type: "text", text: "가상 고등 2번: 어법상 틀린 것은?" }] }] },
+};
+const ANALYZE_H = {
+  q1: { id: "f1p1#1", number: "1", question_format: "객관식", source: "교과서 3과", qtype: "주제", variant: "원문", difficulty: "", content: "가상 고등 요지 찾기", category: "", note: "", uncertain: false },
+  q2: { id: "f2p1#1", number: "2", question_format: "객관식", source: "외부 지문", qtype: "어법", variant: "변형", difficulty: "", content: "가상 고등 어법", category: "", note: "가상 AI 비고: 변형 지문", uncertain: false },
+};
+
+test("고등 영어(변형 유무) · JPG 두 장: 시작 창 → 맞습니까 → 검수(변형 유무 칸, 난이도 · 범주 없음) → 확정 → 표 · 리포트 · 한글", async ({ page }, info) => {
+  test.setTimeout(240_000);
+  sql(`insert into org.schools (workspace_id, center_id, name, level) values ('${WS}', ${S.cid}, '가상영고', '고')`);
+  for (const [kind, names] of [["form", ["객관식", "서술형"]], ["source", ["교과서 3과", "외부 지문"]], ["qtype", ["주제", "어법"]], ["variant", ["원문", "변형"]], ["difficulty", ["상", "중", "하"]]] as [string, string[]][])
+    await call(page.request, "anaCodesSave", { kind, subject: "영어", level: "고", names });
+  S.hs = ((await call(page.request, "naesinPick", { area: "analysis" })).schools as J[]).find((s) => s.name === "가상영고")!.id;
+  setPrompt("orient", "<<EX_ORIENT>>{}<<END>>");
+  setPrompt("read", `<<EX_READ>>${META_H}<<END>> <<EX_PAGES>>${JSON.stringify(PAGES_H)}<<END>>`);
+  setPrompt("analyze_english", `<<EX_ANALYZE>>${JSON.stringify(ANALYZE_H)}<<END>>`);
+  await page.setViewportSize({ width: 1707, height: 960 });
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr", "원장");
+  await page.goto(`/#/${WS}/naesin/qinput?c=${S.cid}&y=${year}&s=${encodeURIComponent("영어")}&l=${encodeURIComponent("고")}&sc=${S.hs}&g=2&e=${encodeURIComponent("1-기말")}`);
+  // 빈 시험의 문항 입력 표: 고등 영어 칸(변형 유무, 난이도 없음)
+  const table = page.getByRole("table", { name: "문항 입력 표" });
+  await expect(table.locator("thead th")).toHaveText(["순서", "번호", "형태", "출처", "유형", "변형 유무", "문항 내용", "비고", "올리기", "내리기", "삭제"], { timeout: 30_000 });
+  // 휴대폰 사진 같은 JPG 두 장(브라우저 canvas 로 만든 가상 그림)
+  const jpg = async (n: number) => Buffer.from((await page.evaluate((n) => { const c = document.createElement("canvas"); c.width = 300; c.height = 420; const x = c.getContext("2d")!;
+    x.fillStyle = "#fff"; x.fillRect(0, 0, 300, 420); x.fillStyle = "#000"; for (let i = 0; i < n + 3; i++) x.fillRect(20, 30 + i * 40, 260, 6); return c.toDataURL("image/jpeg", 0.9); }, n)).split(",")[1], "base64");
+  await page.getByRole("button", { name: "시험지로 AI 분석" }).click();
+  const dlg = page.locator("dialog[open]");
+  await expect(dlg.getByLabel("학교", { exact: true })).toHaveValue(String(S.hs));
+  await dlg.getByLabel("시험지 그림 파일").setInputFiles([{ name: "사진1.jpg", mimeType: "image/jpeg", buffer: await jpg(1) }, { name: "사진2.jpg", mimeType: "image/jpeg", buffer: await jpg(2) }]);
+  await expect(dlg.getByRole("list", { name: "올릴 쪽" }).locator("li")).toHaveCount(2);
+  await shot(page, "wb_20_고등_JPG두장");
+  await dlg.getByRole("button", { name: "다음" }).click();
+  await expect(dlg.locator(".ai-sum")).toHaveText(`${year}학년도 가상영고 2학년 1학기 기말 영어, 시험지 2쪽 — 맞습니까?`);
+  await dlg.getByRole("button", { name: "맞습니다, 올리기" }).click();
+  // 미스매칭 없음(시험지 정보 = 고른 값) → ③ → 검수
+  const rv = page.getByRole("region", { name: "AI 분석 검수" });
+  await expect(rv).toBeVisible({ timeout: 90_000 });
+  const dt = rv.getByRole("table", { name: "AI 분석 초안" });
+  // 가짜 AI 는 문항을 늘 셋 냄(셋째는 원문에 없는 문항) → 선생님이 검수에서 셋째 줄을 지움
+  await expect(dt.locator("tbody tr")).toHaveCount(3);
+  await dt.getByRole("button", { name: "3번째 줄 삭제" }).click();
+  await page.locator("dialog[open]").last().getByRole("button", { name: "삭제", exact: true }).click();
+  await expect(dt.locator("tbody tr")).toHaveCount(2);
+  const head = (await dt.locator("thead th").allTextContents()).map((x) => x.trim());
+  expect(head).toEqual(expect.arrayContaining(["번호", "형태", "출처", "유형", "변형 유무", "문항 내용", "비고"]));
+  for (const no of ["난이도", "범주", "단원"]) expect(head).not.toContain(no);
+  for (const [i, q] of Object.values(ANALYZE_H).entries()) {
+    await expect(dt.getByLabel(`${i + 1}번째 줄 출처`)).toHaveValue(q.source);
+    await expect(dt.getByLabel(`${i + 1}번째 줄 유형`)).toHaveValue(q.qtype);
+    await expect(dt.getByLabel(`${i + 1}번째 줄 변형 유무`)).toHaveValue(q.variant);
+  }
+  await shot(page, "wb_21_고등_검수_변형유무");
+  const box = rv.getByTestId("ai-todo");
+  await expect(async () => {
+    if (await box.count()) for (const c of await box.getByRole("checkbox").all()) if (!(await c.isChecked())) await c.check();
+    await expect(rv.getByRole("button", { name: "확정 저장" })).toBeEnabled({ timeout: 1_000 });
+  }).toPass({ timeout: 20_000 });
+  await rv.getByRole("button", { name: "확정 저장" }).click();
+  await expect(table.getByLabel("1번째 줄 문항 내용")).toHaveValue("가상 고등 요지 찾기", { timeout: 30_000 });
+  await expect(page.getByLabel("문항 분석 총평")).toHaveValue("가상 총평: 개념과 계산이 고르게 출제되었습니다.", { timeout: 60_000 });
+  for (const [i, q] of Object.values(ANALYZE_H).entries()) {
+    await expect(table.getByLabel(`${i + 1}번째 줄 변형 유무`)).toHaveValue(q.variant);
+    await expect(table.getByLabel(`${i + 1}번째 줄 비고`)).toHaveValue(q.note);
+  }
+  await shot(page, "wb_22_고등_확정뒤_표");
+  // 한글 파일: 공통 지문 · 두 문항 원문(JPG 쪽에서 읽은 것)
+  const dl = page.waitForEvent("download");
+  await page.getByRole("button", { name: "한글 내려받기" }).click();
+  const hx = page.getByRole("dialog", { name: "한글 파일 확인" });
+  const first = await Promise.race([dl.then(() => "dl"), hx.waitFor().then(() => "ask")]);
+  if (first === "ask") await hx.getByRole("button", { name: "그래도 내려받기" }).click();
+  const d = await dl;
+  expect(d.suggestedFilename()).toMatch(/가상영고 2학년 1학기 기말 영어\.hwpx$/);
+  const path = info.outputPath("english_h.hwpx");
+  await d.saveAs(path);
+  const bytes = readFileSync(path);
+  for (const t of ["The river near the village was cleaned by students last spring.", "가상 고등 1번: 다음 글의 요지로 알맞은 것은?", "가상 고등 2번: 어법상 틀린 것은?"]) expect(bytes.includes(Buffer.from(t)), t).toBe(true);
+  // 문항 리포트: 변형 유무 분포
+  await page.locator("aside").getByRole("link", { name: "문항 리포트", exact: true }).click();
+  await expect(page.locator("main h1")).toHaveText("문항 리포트");
+  await expect(page.locator("main")).toContainText("변형", { timeout: 30_000 });
+  await shot(page, "wb_23_고등_리포트");
 });
 
 test("끝: 시험 DB 영역 다시 끄기", () => {
