@@ -24,7 +24,7 @@ export interface Sheet {
   more_cells: { session_id: number; on_date: string; start_t: string; staff_id: string | null }[];
   /** 그 주 이 반 · 과목 수업 칸 모두(날짜 · 시작 순). 둘 이상이면 조건 줄에 회차 고르기 */
   sessions?: { session_id: number; on_date: string; start_t: string; staff_id: string | null }[];
-  rows: Row[]; review: { no: number; rows: Mark[] }[]; fill: { done: number; total: number }; mine: boolean; can_edit: boolean; modes: Modes;
+  rows: Row[]; review: { no: number; rows: Mark[] }[]; review_next?: number | null; fill: { done: number; total: number }; mine: boolean; can_edit: boolean; modes: Modes;
 }
 export type Item = Field | "review";
 /** 항목별 한 칸의 회차 하나(한 주 2회면 칸 안에 둘) */

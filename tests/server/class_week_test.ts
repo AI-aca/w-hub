@@ -87,6 +87,7 @@ Deno.test({ name: "이번 주(weekSheet): 명단 = 그 수업 날 그 반 · 옮
   eq(rowOf(a1, I.가), { student: { id: I.가, name: "가상가", name_no: rowOf(a1, I.가).student.name_no, center_id: null, school_name: "" }, from_week: null, paused: false,
     att: null, book: null, beh: null, nt: null, hw: null, act_g: null, act: null, test: null, ver: 0 });
   eq(a1.fill, { done: 0, total: 3 });
+  eq(a1.review_next, 1, "복습 점수가 없으면 다음 차수 빈 칸 = 1차");
   eq(names(await sheet("viewer", I.B, I.w1)), ["가상라"]);
   const a2 = await sheet("viewer", I.A, I.w2);
   eq(names(a2), ["가상가", "가상나", "가상다", "가상라"]);
@@ -95,7 +96,7 @@ Deno.test({ name: "이번 주(weekSheet): 명단 = 그 수업 날 그 반 · 옮
   const a3 = await sheet("viewer", I.A, I.w3);
   eq([rowOf(a3, I.다).paused, rowOf(a3, I.가).paused, a3.fill.total], [true, false, 3], "휴회는 줄은 두고 채움 셈에서 뺌");
   const a4 = await sheet("viewer", I.A, I.w4);
-  eq([a4.cell, a4.more_cells, a4.review], [null, [], []], "수업 없는 주 → cell null(빈 화면)");
+  eq([a4.cell, a4.more_cells, a4.review, a4.review_next], [null, [], [], null], "수업 없는 주 → cell null(빈 화면) · 빈 칸도 없음");
   eq((await sheet("viewer", I.B, I.w3)).cell, null, "B반은 3주차 수업 없음");
   const sciW = (await sql`select id::int as id from class.weeks where term_id = ${I.term} and category = '과학'`)[0].id;
   eq((await W("viewer", "weekSheet", { term_id: I.term, class_id: I.A, subject_id: I.alg, week_id: sciW })).status, 400, "학기 주차 = 수학 줄만");
@@ -150,6 +151,15 @@ Deno.test({ name: "항목별(weekItemGrid): 학생 × 주차 · 그 주 그 반�
   eq([r.review_n, rowOf(r, I.가).values, rowOf(r, I.가).states, rowOf(r, I.가).sessions, rowOf(r, I.가).score], [2, [80, null], ["응시", "응시"], [I.s1, null], 80]);
   const a1 = await sheet("viewer", I.A, I.w1);
   eq(a1.review.map((x: J) => [x.no, x.rows.map((y: J) => [y.student_id, y.score, y.state])]), [[1, [[I.가, 80, "응시"]]]], "이 수업 칸에서 본 차수");
+  eq(a1.review_next, 2, "1차를 넣으면 다음 빈 칸 = 2차");
+  const w2a = await sheet("viewer", I.A, I.w2);
+  eq([w2a.review, w2a.review_next], [[], 2], "다른 주 칸: 적힌 차수 없이 다음 빈 칸 2차");
+  ok200(await W("tch", "reviewSave", { term_id: I.term, subject_id: I.alg, student_id: I.가, no: 2, score: 70, state: "응시", session_id: I.s2 }));
+  const w2b = await sheet("viewer", I.A, I.w2);
+  eq([w2b.review.map((x: J) => x.no), w2b.review_next], [[2], null], "한도(review_n 2)에 닿으면 빈 칸 없음");
+  eq((await sheet("viewer", I.A, I.w1)).review_next, null);
+  const bw1 = await sheet("viewer", I.B, I.w1);
+  eq([bw1.review.map((x: J) => x.no), bw1.review_next], [[1], null], "같은 회차에 이미 1차 칸이 있으면(다른 반 학생 점수 — 차수는 회차 단위로 읽음) 빈 칸을 겹쳐 두지 않음");
   eq((await W("viewer", "weekItemGrid", { term_id: I.term, class_id: I.A, subject_id: I.alg, item: "mock" })).status, 400, "항목 검사");
 }});
 

@@ -67,7 +67,7 @@ export function nowView(app: App, sh: Sheet, p: Pick): TemplateResult {
         save(r, f, x);
       }}>`;
   };
-  // 복습 n차(이 수업 칸이 본 날인 차수만): 점수 칸 하나(응시 표시는 항목별 › 복습 테스트에서)
+  // 복습 n차(이 수업 칸이 본 날인 차수 + 다음 차수 빈 칸): 점수 칸 하나(응시 표시는 항목별 › 복습 테스트에서)
   const rev = (r: Row, ri: number, ci: number, no: number) => {
     const m = sh.review.find((x) => x.no === no)?.rows.find((x) => x.student_id === r.student.id);
     const key = qKey("rev", no, cls, r.student.id, "score"), saved = m?.score == null ? "" : String(m.score);
@@ -80,7 +80,8 @@ export function nowView(app: App, sh: Sheet, p: Pick): TemplateResult {
       }}>`;
   };
   const md = sh.modes, byWeek = md?.test === "week", byCount = md?.act === "count";
-  const nos = byWeek ? [] : sh.review.map((x) => x.no);
+  // 복습 칸 = 이 회차에 적힌 차수 + 다음 차수 빈 칸 하나(총괄 결정 12-22 — 서버 review_next, 한도를 넘으면 없음)
+  const nos = byWeek ? [] : [...sh.review.map((x) => x.no), ...(sh.review_next ? [sh.review_next] : [])];
   // 옮겨 온 주 · 휴회는 칸 하나(비고 — 맨 끝, 거의 빈 칸이라 학생 옆 자리를 쓰지 않음: 총괄 판정 12-20)에 글 한 가지로
   const moved = sh.rows.some((r) => r.from_week != null || r.paused);
   const memo = (r: Row) => [r.from_week != null ? `${wkLabel(r.from_week)}부터` : "", r.paused ? "휴회" : ""].filter(Boolean).join(" · ");
