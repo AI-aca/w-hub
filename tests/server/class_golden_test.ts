@@ -102,7 +102,7 @@ function calls(): [string, string, string, J, ((j: J) => unknown)?][] {
     ["classTerm Q", "owner", "classTerm", { term_id: tQ }],
     ["weeklyStatus P", "owner", "weeklyStatus", { term_id: tP }, (j) => j.rows.map((r: J) => ({ session_id: r.session_id, class_id: r.class_id, total: r.total, filled: r.filled }))],
     ["weeklyStatus Q", "t1", "weeklyStatus", { term_id: tQ }, (j) => j.rows.map((r: J) => ({ session_id: r.session_id, class_id: r.class_id, total: r.total, filled: r.filled }))],
-    ["rulesGet P", "owner", "rulesGet", { course_id: cP }],
+    ["rulesGet P", "owner", "rulesGet", { course_id: cP }, ({ used: _u, ...j }: J) => j], // 걸리는 학기 · 학생 수 used(바꾸기 확인 창)는 더한 칸
     ["mockMaxList P", "owner", "mockMaxList", { term_id: tP }],
     ["rosterList P", "owner", "rosterList", { course_id: cP }, (j) => ({ ...j, rows: j.rows.map(({ prev_class: _p, homeroom_staff_id: _h, ...r }: J) => r) })], // 지난 반 · 담임(0044, 항목 175)은 더한 칸
     ["alertsTerm P 원장", "owner", "alertsTerm", { term_id: tP }],

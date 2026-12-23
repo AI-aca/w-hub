@@ -5,6 +5,7 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
+import { okIfAsked } from "./ask_ok";
 import { seedTermMock } from "./term_mock_seed";
 
 test.describe.configure({ mode: "serial" });
@@ -224,6 +225,7 @@ test("설정: 고친 칸만 setupCell · 평가 기준은 묶음 충돌(409) 때
   await page.getByLabel("이을 모의고사").selectOption(String(S.mockA));
   const tmRes = page.waitForResponse((r) => (r.request().postDataJSON() as J | null)?.action === "termMockSave");
   await page.getByRole("button", { name: "학기에 잇기" }).click();
+  await okIfAsked(page, "학기에 잇기", "잇기");
   await tmRes;
   expect(got.find((b) => b.action === "termMockSave")).toMatchObject({ assessment_id: S.mockA });
   await expect(tmTable.locator("tbody tr")).toHaveCount(1);
@@ -240,6 +242,7 @@ test("설정: 고친 칸만 setupCell · 평가 기준은 묶음 충돌(409) 때
   await w.fill("25");
   await page.getByLabel("과제", { exact: true }).fill(String(now.weights.hw + now.weights.test - 25));
   await page.getByRole("button", { name: "저장", exact: true }).click();
+  await okIfAsked(page, "평가·경보 기준 바꾸기", "바꾸기");
   const ask = page.locator("dialog[open]", { hasText: "다른 분이 먼저 바꿨습니다" });
   await expect(ask).toContainText("바뀐 기준을 불러올까요?");
   await ask.getByRole("button", { name: "바뀐 기준 불러오기" }).click();

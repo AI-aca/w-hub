@@ -18,9 +18,20 @@ async function liveRows(tx: Tx, ws: string, grade?: string): Promise<ClassRow[]>
 }
 async function listOut(tx: Tx, ws: string) {
   const rows = await liveRows(tx, ws);
+  // 학급마다 그 학년 · 그 학급 이름으로 남은 진단 응시 수(학급을 모두 빼는 저장 전에 화면이 묻는 데 씀). 응시는 학급을 이름 글자로 들고 있어 빼도 기록은 그대로다
+  //   graded = 학년마다 성적표에 학급 추천 · 학급 평균 비교가 나오는 응시(제출 · 총점 있음) 수 — 학급 목록 · 학급 평균을 바꾸면 이 성적표들이 다시 계산된다(묻는 데 씀)
+  const took = await tx`select a.grade_at, a.class_name, count(*)::int as n, count(*) filter (where a.status = 'submitted' and a.total_score is not null)::int as sub
+    from assess.attempts a join assess.assessments s on s.id = a.assessment_id
+    where s.workspace_id = ${ws} and s.kind = 'diag' and a.deleted_at is null group by a.grade_at, a.class_name`;
+  const taken = new Map<string, number>(), graded = new Map<string, number>();
+  for (const t of took) {
+    const g = normGrade(t.grade_at as string | null), k = `${g}|${t.class_name}`;
+    if (t.class_name) taken.set(k, (taken.get(k) ?? 0) + (t.n as number));
+    graded.set(g, (graded.get(g) ?? 0) + (t.sub as number));
+  }
   const grades = [...new Set(rows.map((r) => r.grade))].map((g) => {
     const rs = rows.filter((r) => r.grade === g);
-    return { grade: g, stamp: stampOf(rs), rows: rs.map(({ id, name, sort, is_below, ver }) => ({ id, name, sort, is_below, ver })) };
+    return { grade: g, stamp: stampOf(rs), graded: graded.get(g) ?? 0, rows: rs.map(({ id, name, sort, is_below, ver }) => ({ id, name, sort, is_below, ver, taken: taken.get(`${g}|${name}`) ?? 0 })) };
   });
   const removed = await tx`select d.id::int as id, d.grade, d.name, d.deleted_at from assess.diag_classes d where d.workspace_id = ${ws} and d.deleted_at is not null
     and not exists (select 1 from assess.diag_classes l where l.workspace_id = d.workspace_id and l.grade = d.grade and l.name = d.name and l.deleted_at is null)

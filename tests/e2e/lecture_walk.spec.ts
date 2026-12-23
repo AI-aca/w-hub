@@ -11,6 +11,7 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from "@
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 import { gradeOf } from "../../web/src/shared/core/grade";
+import { okIfAsked } from "./ask_ok";
 import { readXlsx } from "../../web/src/shared/core/xlsx_read";
 
 test.describe.configure({ mode: "serial" });
@@ -203,6 +204,7 @@ test("① 만들기 ~ 시간표(1707)", async ({ page, request }) => {
   await pick(mk, (await mk.locator("option", { hasText: "가상 걷기 모의" }).getAttribute("value"))!);
   await type(page.getByLabel("시험 날"), "2026-11-14");
   await press(page.getByRole("button", { name: "학기에 잇기" }));
+  if (await okIfAsked(page, "학기에 잇기", "잇기")) clicks++; // 응시가 있는 모의고사를 이으면 묻는다(12-23)
   await expect(page.getByRole("table", { name: "학기 모의고사 표" })).toContainText("1회", LOAD);
   done("7. 학기 모의고사 잇기", "-");
 

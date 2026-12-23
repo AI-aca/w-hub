@@ -169,6 +169,8 @@ Deno.test({ name: "⑦ 성적표 · 학급 평균 · 통계 · 코멘트(손·AI
     { class_name: "가상A반", listening: 2, reading: 3, writing: 3, vocab: 0, grammar: 1, total: 8 },
     { class_name: "가상B반", listening: 1, reading: 1, writing: 1, vocab: 0, grammar: 0, total: 3 }] }));
   eq(ok200(await W("de", "diagClassAvgSave", { grade: "중2", stamp: ca.stamps["중2"], rows: [] })).conflict, true, "옛 지문");
+  // 평균은 0 이상만(-1 이 저장되던 것 — 설정 걷기 3)
+  no(await W("de", "diagClassAvgSave", { grade: "중2", stamp: ok200(await W("de", "diagClassAvg")).stamps["중2"], rows: [{ class_name: "가상A반", listening: -1, reading: 3, writing: 3, vocab: 0, grammar: 1, total: 8 }] }), 400, "음수 평균");
   no(await W("dv", "diagReport", { attempt_id: P.manual }), 403, "진단 보기: 성적표는 편집(결정 56:332 Q-14)");
   no(await W("dv", "diagStats", { paper_id: P.pid }), 403, "진단 보기: 통계는 편집");
   const r = ok200(await W("de", "diagReport", { attempt_id: P.manual }));

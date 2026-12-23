@@ -83,13 +83,28 @@ async function jwksProbe(): Promise<string> {
   try { const r = await fetch(Deno.env.get("WHUB_GOOGLE_JWKS_URL")!, { signal: AbortSignal.timeout(10_000) }); await r.body?.cancel(); return `${r.status} ${Date.now() - t}ms`; }
   catch (e) { return `실패 ${(e as Error).name} ${Date.now() - t}ms`; }
 }
+// 동작 기록(ACTION_LOG=<파일> 일 때만): 받은 동작마다 한 줄 '동작 이름 \t 화면에서(1)·시험 코드에서(0) \t 성공(1)·실패(0) \t DB 에 썼을 수 있음(1)·아님(0)'.
+//   화면(브라우저 fetch)은 sec-fetch-mode 머리를 붙이고, 시험 코드의 바로 부르기(Playwright request)는 붙이지 않는다.
+//   '썼을 수 있음' = 요청 앞뒤로 DB 의 다음 거래 번호(xmax)가 늘었음. 읽기만 하는 거래는 번호를 받지 않으므로 0 이면 확실히 읽기만(같은 때 다른 요청이 썼으면 1 이 섞임).
+//   tools/ui-write-coverage.mjs 가 모아 '화면으로 한 번도 눌러 보지 않은 쓰기 동작' 표를 만든다(저장 걷기 범위 잡기)
+const ACTION_LOG = Deno.env.get("ACTION_LOG") ?? "";
+const xpg = ACTION_LOG ? (await import("postgres")).default(Deno.env.get("SUPABASE_DB_URL")!, { max: 1, prepare: false, onnotice: () => {} }) : null;
+const xmax = async (): Promise<bigint> => BigInt((await xpg!`select pg_snapshot_xmax(pg_current_snapshot())::text as x`)[0].x);
+async function logAction(req: Request, action: string, res: Response, x0: bigint): Promise<void> {
+  let ok = res.status < 400;
+  if (ok) { try { ok = (await res.clone().json())?.ok !== false; } catch { /* 몸이 JSON 이 아니면 상태만 */ } }
+  const wrote = (await xmax()) > x0;
+  await Deno.writeTextFile(ACTION_LOG, `${action}\t${req.headers.has("sec-fetch-mode") ? 1 : 0}\t${ok ? 1 : 0}\t${wrote ? 1 : 0}\n`, { append: true });
+}
 Deno.serve({ port: API_PORT, onListen: () => console.log(`api :${API_PORT} ready`) }, async (req) => {
   if (req.method !== "POST") return await handle(req);
   const text = await req.text();
   const t0 = Date.now();
+  const x0 = xpg ? await xmax() : 0n;
   const res = await handle(new Request(req.url, { method: req.method, headers: req.headers, body: text }));
   let action = "";
   try { action = JSON.parse(text)?.action ?? ""; } catch { /* JSON 이 아니면 로그인 아님 */ }
+  if (xpg && action) await logAction(req, String(action), res, x0);
   if (action !== "login") return res;
   const ms = Date.now() - t0;
   let out: { token?: string; state?: string; error?: string; code?: string } = {};

@@ -5,6 +5,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter } from "./daily_kit";
 import { diagAccounts, diagPaper, diagTake, WS } from "./diag_kit";
+import { okIfAsked } from "./ask_ok";
 import { resetDb } from "./fixtures";
 
 test.describe.configure({ mode: "serial" });
@@ -284,7 +285,7 @@ test("학급 평균·학급 목록: 저장하지 않은 것이 있으면 다른 
   await expect(vocab).toHaveValue("1");
   // 고치고 저장 → 탭을 옮겨도 묻지 않음
   await vocab.fill("2");
-  await saved(page, "diagClassAvgSave", () => page.getByTestId("diag-avg-save").click());
+  await saved(page, "diagClassAvgSave", async () => { await page.getByTestId("diag-avg-save").click(); await okIfAsked(page, "학급 평균 바꾸기", "저장"); });
   await expect(page.getByTestId("diag-avg-save")).toBeDisabled();
   await tab("학급 목록").click();
   await expect(tab("학급 목록")).toHaveAttribute("aria-selected", "true");
@@ -304,7 +305,7 @@ test("학급 평균·학급 목록: 저장하지 않은 것이 있으면 다른 
   // 저장한 뒤에는 새로 고침·화면 옮기기에 묻지 않음(끝에 이름을 되돌려 저장)
   for (const n of ["가상A반고침", "가상A반"]) {
     await first.fill(n);
-    await saved(page, "diagClassesSave", () => page.getByTestId("diag-classes-save").click());
+    await saved(page, "diagClassesSave", async () => { await page.getByTestId("diag-classes-save").click(); await okIfAsked(page, "학급 목록 바꾸기", "저장"); });
     await expect(page.getByTestId("diag-classes-save")).toBeDisabled();
     await page.reload();
     await expect(first).toHaveValue(n);
@@ -313,7 +314,7 @@ test("학급 평균·학급 목록: 저장하지 않은 것이 있으면 다른 
   // 가상A반 Vocab 을 처음 값(1)으로 되돌려 저장(뒤 시험과 섞이지 않게)
   await tab("학급 평균").click();
   await vocab.fill("1");
-  await saved(page, "diagClassAvgSave", () => page.getByTestId("diag-avg-save").click());
+  await saved(page, "diagClassAvgSave", async () => { await page.getByTestId("diag-avg-save").click(); await okIfAsked(page, "학급 평균 바꾸기", "저장"); });
   await expect(page.getByTestId("diag-avg-save")).toBeDisabled();
   await page.reload();
   await expect(vocab).toHaveValue("1");

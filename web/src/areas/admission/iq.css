@@ -28,6 +28,12 @@
 .iq-pick .ps-q{min-width:0;overflow-wrap:anywhere}
 .iq-notes .cb{max-height:420px;overflow:auto}
 .iq-notes .ps-alist li{min-width:0}
+/* 넓은 화면: 두 칸 모두 창 높이 안(shared/ui/fit.ts 가 --fit-h 를 잼 — 원장님 지적 12-23, 자소서 편집창과 같은 꼴). 왼쪽은 질문 목록이 남은 높이를 쓰고
+   첨삭 메모는 많아야 4할, 오른쪽 고른 질문은 칸 안에서만 굴림 — 본문 전체가 굴러가지 않게 */
+.iq-grid.fit{height:var(--fit-h);grid-template-rows:minmax(0,1fr) auto;align-items:stretch}
+.iq-grid.fit>.card{display:flex;flex-direction:column;min-height:0}
+.iq-grid.fit>.card>.cb{flex:1 1 auto;min-height:0;max-height:none;overflow:auto}
+.iq-grid.fit>.iq-notes{max-height:calc(var(--fit-h) * 0.4)}
 .iq-qbtn{border:0;background:none;padding:0;min-height:24px;font:inherit;font-size:var(--fs-s);text-align:left;cursor:pointer;flex:1 1 160px;min-width:0;overflow-wrap:anywhere}
 .iq-abtn{display:flex;gap:var(--sp-dense)}
 .iq-h{font-size:var(--fs-m);margin:0 0 var(--sp-3);line-height:1.45}
