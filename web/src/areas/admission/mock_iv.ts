@@ -119,7 +119,7 @@ function schoolsCard(app: App, d: Resp): TemplateResult {
   const names = [...new Set([...d.school_names, ...d.schools.map((s) => s.school_name)])];
   if (!names.length) return html`${nothing}`;
   return html`<div class="card" style="margin-bottom:12px" aria-label="실제 면접일"><div class="ch"><h3>학교별 실제 면접일</h3><span class="note">모의면접이 이날이거나 뒤면 '확인 필요'에 나옵니다.</span></div>
-    <div class="tbox"><table class="t"><thead><tr><th>지원학교</th><th style="text-align:left">실제 면접일</th></tr></thead><tbody>
+    <div class="tbox"><table class="t"><thead><tr><th>지원학교</th><th>실제 면접일</th></tr></thead><tbody>
       ${names.map((n) => { const s = d.schools.find((x) => x.school_name === n), saved = s?.actual_date ?? "", iso = mdIso(saved, d.school_year);
         // 칸 값이 화면에 그린 값과 같거나 방금 보낸 값이면 보내지 않음(Enter 뒤 칸을 떠날 때 두 번 저장하지 않게). 비우면 비운 값으로 저장
         const key = `${d.school_year}|${n}`, edit = ivEdit.get(key);
