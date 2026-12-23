@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
-import { failAction, lastToast, noFalseSaved, secondWindow } from "./save_walk_kit";
+import { failAction, lastToast, noFalseSaved, retryFits, secondWindow, shot, shotNames } from "./save_walk_kit";
 
 test.describe.configure({ mode: "serial", timeout: 120_000 }); // 실패 두 번(500·끊김) + 다시 저장 + 새로 고침을 한 시험에서 하므로 기본 30초로는 모자람
 test.beforeAll(resetDb);
@@ -19,6 +19,7 @@ const st = (page: Page) => page.locator(".hsave .savest");
 
 test("준비: 영역 켜기 · 가상 학생 둘 · 시험 하나(수학 2문항 · 과학 1문항 · 커트라인 한 줄) · 응시자(API)", async ({ request }) => {
   sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'scores_mock'`);
+  shotNames();
   S.owner = await token(request, "owner@test.kr", "원장");
   const centers = (await call(request, "me")).centers as J[];
   const cid = centers.find((c) => c.workspace_id === "weiz").id; // 센터 1 = 작업공간 A 의 첫째(이름은 적지 않음)
@@ -47,6 +48,8 @@ test("설정 칸(시행일 · 배점 · 커트라인): 서버 오류·끊김이�
       await c.fill(v); await c.blur();
       await expect.poll(() => f.hit.length, `${label} ${how}: 보냄`).toBeGreaterThan(0);
       await expect(st(page), `${label} ${how}: 머리 표시`).toHaveText("저장 안 됨");
+      if (how === "500" && label === "시행일") await shot(page, "sw_mock_retry");
+      await retryFits(page);
       await noFalseSaved(page, /자동 저장됨/);
       await expect(c, `${label} ${how}: 쓴 값 남음`).toHaveValue(v);
       f.off();

@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
-import { failAction, lastToast, noFalseSaved } from "./save_walk_kit";
+import { failAction, lastToast, noFalseSaved, retryFits, shot, shotNames } from "./save_walk_kit";
 
 test.describe.configure({ mode: "serial", timeout: 120_000 }); // 실패 두 번(500·끊김) + 다시 저장 + 새로 고침을 한 시험에서 하므로 기본 30초로는 모자람
 test.beforeAll(resetDb);
@@ -33,6 +33,7 @@ async function pasteAt(page: Page, label: string, text: string) {
 
 test("준비: 내신 켜기 · 학교 · 학생 셋(줄은 둘) · 시험(API·SQL)", async ({ request }) => {
   sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'scores_naesin'`);
+  shotNames();
   S.owner = await token(request, "owner@test.kr", "원장");
   S.cid = ((await call(request, "me")).centers as J[]).find((c) => c.workspace_id === "weiz")!.id;
   await call(request, "naesinSubjectSave", { center_id: S.cid, name: "수학", layout: "basic", sort: 10 });
@@ -52,6 +53,8 @@ test("점수 칸: 서버 오류면 [저장 안 됨] · 쓴 점수가 칸에 남�
   await cell(page, "걷기가").blur();
   await expect.poll(() => f.hit.length).toBeGreaterThan(0);
   await expect(page.locator(".hsave .savest")).toContainText("저장 안 됨", { timeout: 30_000 });
+  await shot(page, "sw_naesin_retry");
+  await retryFits(page); // 머리 [저장 안 됨] 글자가 테두리에 잘리지 않음(총괄 사진 지적)
   await noFalseSaved(page, /저장했습니다/);
   await expect(cell(page, "걷기가"), "쓴 점수 남음").toHaveValue("71");
   expect(await scoreOf(request, "걷기가")).toBe(88);

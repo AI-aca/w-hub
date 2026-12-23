@@ -1,24 +1,30 @@
 // 저장 걷기(영역마다 save_walk_<영역>.spec.ts)가 같이 쓰는 도구. 자료는 모두 지어낸 가상 자료.
 //   한 저장 동작마다 세 가지를 본다: 넣기 → 새로 고침 → 그대로 · 두 창에서 같은 것을 고침(늦은 쪽이 말없이 덮지 않음) ·
 //   서버 오류(500)·끊김(요청 끊음)을 넣었을 때 거짓 '저장됨'이 없고 쓴 것이 남음.
-import { expect, type Browser, type Page } from "@playwright/test";
+import { execFileSync } from "node:child_process";
+import { expect, type Browser, type Page, type Request } from "@playwright/test";
 import { openAs } from "./daily_kit";
 import { API } from "./urls";
 
 export type Fail = "500" | "cut";
 
-/** 이름이 actions 중 하나인 서버 동작에 오류를 넣는다. 돌려줌: 막은 동작 이름 목록 · off() = 그만 막기 */
+/** 이름이 actions 중 하나인 서버 동작에 오류를 넣는다. 돌려줌: 막은 동작 이름 목록 · off() = 그만 막기.
+ *  hit 은 화면이 그 실패를 받은 뒤에(요청 끝남·끊김 이벤트) 센다 — 막는 순간 세면 화면이 아직 '보내는 중'(누름 막힘)인데 다음 단계로 넘어가
+ *  CI 처럼 빠른 곳에서 다음 [저장] 누름이 먹히지 않았다(save_walk_diag 코멘트, CI 3/3) */
 export async function failAction(page: Page, actions: string | string[], how: Fail = "500"): Promise<{ hit: string[]; off: () => void }> {
-  const want = new Set(Array.isArray(actions) ? actions : [actions]), hit: string[] = [];
+  const want = new Set(Array.isArray(actions) ? actions : [actions]), hit: string[] = [], mine = new Set<Request>();
   let on = true;
+  const ended = (q: Request) => { if (mine.delete(q)) hit.push(/"action":"(\w+)"/.exec(q.postData() ?? "")?.[1] ?? ""); };
+  page.on("requestfailed", ended);
+  page.on("requestfinished", ended);
   await page.route(API, async (r) => {
     const a = /"action":"(\w+)"/.exec(r.request().postData() ?? "")?.[1] ?? "";
     if (!on || !want.has(a)) return r.fallback();
-    hit.push(a);
+    mine.add(r.request());
     if (how === "cut") return r.abort("internetdisconnected");
     return r.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ ok: false, error: "가상 서버 오류", code: "server" }) });
   });
-  return { hit, off: () => { on = false; } };
+  return { hit, off: () => { on = false; page.off("requestfailed", ended); page.off("requestfinished", ended); } };
 }
 
 /** 같은 사람(또는 다른 사람)의 두 번째 창 — 새 브라우저 문맥(따로 로그인) */
@@ -42,4 +48,31 @@ export async function noFalseSaved(page: Page, okText: RegExp): Promise<void> {
   await expect(page.locator("#toasts .toast.ok").filter({ hasText: okText }), "실패했는데 성공 알림이 뜸").toHaveCount(0);
   const st = page.locator(".hsave .savest");
   if (await st.count()) await expect(st, "실패했는데 머리 표시가 '저장됨'").not.toHaveText("저장됨");
+}
+
+/** 머리의 [저장 안 됨] 단추: 글자가 빨간 테두리 안에 들어감(안쪽 여백 0 이면 둥근 테두리가 첫·끝 글자를 가로질러 잘려 보였다) · 화면 오른쪽 밖으로 나가지 않음 */
+export async function retryFits(page: Page): Promise<void> {
+  const b = page.locator(".hsave button.savest.bad");
+  await expect(b).toBeVisible();
+  const m = await b.evaluate((el) => {
+    const r = el.getBoundingClientRect(), t = document.createRange();
+    t.selectNodeContents(el);
+    const g = t.getBoundingClientRect();
+    return { left: g.left - r.left, right: r.right - g.right, over: el.scrollWidth - el.clientWidth, edge: document.documentElement.clientWidth - r.right };
+  });
+  expect(m.left, "글자 왼쪽 여백").toBeGreaterThanOrEqual(6);
+  expect(m.right, "글자 오른쪽 여백").toBeGreaterThanOrEqual(6);
+  expect(m.over, "글자가 단추 밖으로 넘침").toBeLessThanOrEqual(0);
+  expect(m.edge, "화면 오른쪽 밖").toBeGreaterThanOrEqual(0);
+}
+
+/** SHOTS_DIR 이 있을 때만: 사진에 나올 작업공간·센터 이름을 가명으로(시험 DB 만) · 1707×960 으로 찍기 */
+export function shotNames(): void {
+  if (!process.env.SHOTS_DIR) return;
+  execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", "update core.workspaces set name = case when id = 'weiz' then '작업공간 A' else '작업공간 B' end; update org.centers set name = '센터 ' || id"], { stdio: "inherit" });
+}
+export async function shot(page: Page, name: string): Promise<void> {
+  if (!process.env.SHOTS_DIR) return;
+  await page.setViewportSize({ width: 1707, height: 960 });
+  await page.screenshot({ path: `${process.env.SHOTS_DIR}/${name}.png` });
 }
