@@ -108,10 +108,11 @@ export function unbound<T>(f: () => T): T {
   try { return f(); } finally { loose = false; }
 }
 
-/** 요청 하나를 시작할 때(api.ts). action = 서버 동작 이름. 돌려받은 값을 done/fail 에 넘긴다. null = 배경 확인 */
-export function begin(abort: () => void, action = ""): Req | null {
+/** 요청 하나를 시작할 때(api.ts). action = 서버 동작 이름. 돌려받은 값을 done/fail 에 넘긴다. null = 배경 확인.
+ *  asRead = 서버 동작이 아니지만 읽기로 친다(shell/views.ts 화면 코드 받기 — 새로 고침 뒤 · 메뉴에 처음 들어갈 때 띠·8초 안내가 서버 읽기와 같게) */
+export function begin(abort: () => void, action = "", asRead = false): Req | null {
   if (inLoop()) return null;
-  const t = now(), read = READS.has(action);
+  const t = now(), read = asRead || READS.has(action);
   started.set(action, (started.get(action) ?? 0) + 1);
   if (hush || fieldChange || QUIET.has(action)) return { el: null, kind: "quiet", read, abort, at: t };
   // 종류(띠 · 8초 안내 · 실패 띠): 방금 누른 것(1초) → 이어받기 → 처음 그리기. 단추를 바쁘게 하는지와는 따로 가른다(아래 act)
@@ -164,6 +165,15 @@ function idle(): void {
   const m = mainEl();
   m?.removeAttribute("aria-busy"); m?.removeAttribute("data-net");
   place();
+  for (const f of quietWaits.splice(0)) f();
+}
+
+/** 화면의 요청이 모두 끝나 조용해지면 한 번 fn — 화면 코드 미리 받기(shell/views.ts)가 첫 화면 자료와 연결을 나눠 쓰지 않게.
+ *  지금 조용하면(도는 요청 없음 · 시작 중 아님) 곧바로 */
+const quietWaits: (() => void)[] = [];
+export function whenQuiet(fn: () => void): void {
+  if (!live.size && !booting) fn();
+  else quietWaits.push(fn);
 }
 
 /** unsaved = 200 이지만 서버가 저장하지 않았다고 답함(api.ts notSaved — 충돌 등). 그때는 성공 알림을 띄우지 않는다(N2: 성공 알림은 창의 '고친 것' 표시도 지운다) */
