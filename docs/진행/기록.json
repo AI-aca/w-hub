@@ -1,12 +1,12 @@
 {
   "about": "[새 통합 W-HUB] 진행 상황판(tools/status-board.mjs)이 읽는 기록. 실서버에 올린 것·옛 자료를 옮긴 것·옛 사이트를 닫은 것을 한곳에 적는다. 배포·자료 옮기기·전환을 한 사람(총괄)이 그때마다 고친다. 숫자마다 how(확인한 방법)를 적고, 확인 못 한 것은 '확인 못 함'으로 적는다. 개인정보·비밀값은 적지 않는다. 칸 모양: in_progress = [{\"to\": \"기능 지도의 to(영역)\", \"branch\": \"GitHub 브랜치\", \"since\": \"날짜\"}] (브랜치가 origin 에 있어야 센다), switchovers = [{\"site\": \"기능 지도의 site\", \"date\": \"닫은 날\", \"how\": \"확인 방법\"}].",
-  "as_of": "[채움: 서버 배포 날짜 YYYY-MM-DD]",
+  "as_of": "2026-12-24",
   "deploys": {
     "server": {
       "commit": "d5bfe555",
       "bundle_sha256_16": "5fdc36f6ff337386",
-      "date": "[채움: 서버 배포 날짜 YYYY-MM-DD]",
-      "how": "[채움: 날짜 · 승인 항목 번호] 원장님 승인 뒤 d5bfe555 의 supabase/functions/api 를 tools/deploy.mjs --only=fn 으로 묶어(1,240,694B) 배포하고 다시 내려받아 64자 sha256 이 [채움: 내려받은 64자 — 5fdc36f6ff33738682c8d69e49ef821e5ef57cfb440657fb08393848c637254d 와 같아야 함] 로 일치 · POST config [채움: HTTP 결과] 확인. 넣기 전 실서버 함수는 [채움: 앞 16자 — efc2bd74c29992f0 이어야 함]. DB 는 바꾸지 않음(새 migration 0개, 0044 그대로)"
+      "date": "2026-12-24",
+      "how": "2026-12-24 00:51(한국) 원장님 승인(항목 179) 뒤 5cf558ac(서버 코드는 d5bfe555 와 같음)에서 supabase/functions/api 를 tools/deploy.mjs --only=fn 으로 묶어(1,240,694B) 배포하고 다시 내려받아 64자 sha256(5fdc36f6ff33738682c8d69e49ef821e5ef57cfb440657fb08393848c637254d) 일치 · POST config HTTP 200 확인. 넣기 전 실서버 함수는 앞 기록과 같은 efc2bd74c29992f0(백업해 둠). 배포 전 읽기 전용 조회로 새 규칙에 걸리는 옛 값(목표 점수 소수 · 틀린 환산 비율 · 음수 학급 평균) 0건 확인. DB 는 바꾸지 않음(새 migration 0개, 0044 그대로)"
     },
     "db": {
       "last_migration": "0044",
