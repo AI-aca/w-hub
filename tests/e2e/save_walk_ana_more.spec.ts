@@ -115,7 +115,8 @@ test("AI 검수 → 확정: 초안 저장이 실패한 채 [확정 저장]을 �
   f.off();
   await expect(ok).toBeEnabled({ timeout: 15_000 });
   await ok.click();
-  await expect(page.locator("#toasts .toast.ok").filter({ hasText: "확정했습니다(문항 2개)" })).toBeVisible({ timeout: 30_000 });
+  // 시험 서버에는 AI 키가 없어 총평 쓰기가 곧 실패한다. 알림은 둘까지만 보여 그 실패 알림에 확정 알림이 가려질 수 있으니 '났는지'만 본다(확정된 값은 아래에서 봄)
+  await expect(page.locator("#toasts .toast.ok").filter({ hasText: "확정했습니다(문항 2개)" })).toBeAttached({ timeout: 30_000 });
   const qs = (await call(request, "anaSheet", key("기말"))).questions as J[];
   expect(qs.map((q) => q.difficulty), "고친 값이 확정됨").toEqual(["중", "상"]);
   await page.reload();
