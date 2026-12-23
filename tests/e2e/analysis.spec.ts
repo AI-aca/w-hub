@@ -645,6 +645,8 @@ test("단원 설명: 저장이 실패해도 쓴 글이 남고 [다시 저장]으
   await expect(card.getByRole("alert")).toHaveCount(0, { timeout: 15_000 });
   await page.unroute("**/api");
   await page.reload();
+  await sel.first().selectOption("수학"); // 새로 고치면 고른 과목·학교급이 처음 값으로 돌아간다
+  await sel.nth(1).selectOption("중");
   await expect(page.locator("table[aria-label='단원 설명']").getByLabel("[중2] 수와 식 (22개정) 설명", { exact: true })).toHaveValue("가상 단원 설명: 실패 뒤에도 남는 글", { timeout: 15_000 });
 });
 
