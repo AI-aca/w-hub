@@ -150,8 +150,8 @@ test("(c-3) 409 뒤 최신 학생을 늦게 받아도(느린 PC) 창 안 글 하
   await d.locator('input[name="school_name"]').fill("늦은학교");
   await otherSave(request, id, { memo: "먼저 메모" });
   let slow = false;
-  await page.route(API, async (r) => { // 저장(409) 뒤의 studentGet 만 1.5초 늦춤
-    if (slow && (r.request().postDataJSON() as J | null)?.action === "studentGet") await new Promise((w) => setTimeout(w, 1500));
+  await page.route(API, async (r) => { // 저장(409) 뒤의 studentGet 만 3초 늦춤
+    if (slow && (r.request().postDataJSON() as J | null)?.action === "studentGet") await new Promise((w) => setTimeout(w, 3000));
     if ((r.request().postDataJSON() as J | null)?.action === "studentSave") slow = true;
     return r.continue();
   });
@@ -159,6 +159,11 @@ test("(c-3) 409 뒤 최신 학생을 늦게 받아도(느린 PC) 창 안 글 하
   await expect(box, "받는 동안에도 창 안에 까닭").toContainText("받는 중", { timeout: 1000 });
   await page.waitForTimeout(500); // 공용 띠는 실패 300ms 뒤에 뜬다(net.ts fail)
   await expect(page.locator("#net .net-band"), "맨 위 빨간 띠 없음").toHaveCount(0);
+  // 받는 동안 닫으려 하면: 저장은 이미 거절됐으므로 '저장은 끝까지 됩니다'가 아니라 고친 것이 없어진다고 묻는다
+  await page.keyboard.press("Escape");
+  const q = page.getByRole("dialog", { name: "닫을까요?" });
+  await expect(q).toContainText("고친 내용이 저장되지 않았습니다", { timeout: 1000 });
+  await q.getByRole("button", { name: "취소", exact: true }).click();
   await expect(box.getByRole("button", { name: "최신 불러오기" })).toBeVisible();
   await expect(page.locator("#net .net-band")).toHaveCount(0);
   await page.unroute(API);

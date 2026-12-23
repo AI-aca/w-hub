@@ -94,13 +94,15 @@ function openEditOf(app: App, d: Detail, start: Partial<Student>, out: boolean, 
   editing = id;
   const dirty = () => cur?.student.id === id && changed(S.form, cur.student).length > 0;
   // 저장 응답을 기다리는 동안 닫거나 옮기면: 저장은 끝까지 가고, 결과는 학생 이름을 넣은 알림으로만(M1)
-  const leave = (how: "close" | "move") => (S.saveBusy && editing === id
+  //   409 로 거절된 뒤 최신 학생을 받는 동안(conflictWait)은 저장 중이 아니다 — 닫으면 고친 것이 없어지므로 '고친 내용이 저장되지 않았습니다'로 묻는다
+  const saving = () => S.saveBusy && conflictWait !== id;
+  const leave = (how: "close" | "move") => (saving() && editing === id
     ? { msg: `저장하는 중입니다. ${how === "close" ? "닫아도" : "옮겨도"} 저장은 끝까지 됩니다.`, go: how === "close" ? "닫기" : "옮기기", stay: "기다리기" } : null);
   openDialog("학생 정보 고치기", (close, redraw, cancel) => {
     const go = async () => { if (await saveEdit(app, redraw)) close(); };
     // 충돌 상자가 떠 있으면 칸을 고칠 때마다 다시 그려 '내가 고친 칸' 목록이 지금 칸을 따른다(H1)
     return html`<div class="db">${conflictBox(app, redraw, go)}${fields(app, S.form ?? {}, { busy: S.saveBusy, submit: () => void go(), edit: () => { if (S.conflict) redraw(); }, redraw })}</div>
-      <div class="df"><button class="btn" ?disabled=${S.saveBusy} @click=${cancel}>취소</button>
+      <div class="df"><button class="btn" ?disabled=${saving()} @click=${cancel}>취소</button>
         <button class="btn pri" ?disabled=${S.saveBusy || !!S.conflict} @click=${() => void go()}>${S.saveBusy ? "저장 중…" : "저장"}</button></div>`;
   }, { dirty, leave, onClose: () => {
     if (editing === id) editing = "";
@@ -171,7 +173,7 @@ async function openConflict(id: string, msg: string, redraw: () => void): Promis
   conflictMsg = msg; conflictWait = id; redraw();
   try {
     const d = await api<Detail>("studentGet", { id });
-    if (cur?.student.id !== id) return;
+    if (cur?.student.id !== id || editing !== id) return; // 받는 사이 창을 닫았음
     S.conflict = d.student;
   } catch (e) { toast(errMsg(e), "bad"); } finally { conflictWait = ""; }
 }
