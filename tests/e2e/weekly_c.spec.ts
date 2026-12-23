@@ -236,7 +236,7 @@ test("학생 리포트: 1차·2차, 총평 고치기, 사후관리 한 줄, 인�
   const long = "가".repeat(3001);
   await ta.fill(long);
   await ta.press("Tab");
-  await expect(page.locator(".toast.bad", { hasText: "총평은 3000자까지" })).toBeVisible();
+  await expect(page.locator("dialog.sheet .dlg-err", { hasText: "총평은 3000자까지" })).toBeVisible();
   await expect(ta).toHaveValue(long);
   await expect(page.locator("dialog.sheet .rp-tools")).toContainText("자동 문안");
   await page.keyboard.press("Escape"); // 저장 못 한 글이 칸에 남아 있으니 닫기 전에 묻는다(창 부품 4-6)

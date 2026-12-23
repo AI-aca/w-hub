@@ -75,8 +75,9 @@ test("(b) 409 가 아닌 실패(500·403·끊김): 창과 쓴 값이 남고 창 
     await school.pressSequentially("x"); await school.press("Backspace"); // 다시 고치면 앞 실패 글은 지워짐 — 이번 실패의 글만 보게
     await expect(d.locator(".dlg-err")).toBeHidden();
     await d.getByRole("button", { name: "저장", exact: true }).click();
-    await expect(d.locator(".dlg-err"), JSON.stringify(fail)).toBeVisible();
-    if (fail !== "abort") await expect(d.locator(".dlg-err")).toContainText(fail.status === 500 ? "가상 서버 오류" : "가상 권한 없음");
+    // 끊김은 저장됐는지 모르므로 창 머리 아래 실패 띠가 말한다 — 그 띠에 같은 글이 있으니 오류 줄은 거둔다(같은 알림은 하나)
+    if (fail === "abort") { await expect(d.locator(".net-band")).toContainText("저장됐는지 알 수 없습니다"); await expect(d.locator(".dlg-err")).toBeHidden(); }
+    else await expect(d.locator(".dlg-err")).toContainText(fail.status === 500 ? "가상 서버 오류" : "가상 권한 없음");
     await expect(d).toBeVisible();
     await expect(school).toHaveValue("실패중");
     await expect(d.getByRole("button", { name: "저장", exact: true })).toBeEnabled();

@@ -22,7 +22,7 @@
 //   · 본문 자리는 로그인한 화면(main.main)과 학생 링크 화면(main.stu-main) 둘(낮음 3).
 import { html, type TemplateResult } from "lit-html";
 import { floatWithDialogs, placeToasts, topDialog } from "./dialog";
-import { after, inLoop, toast } from "./ui";
+import { after, bandSaid, inLoop, toast } from "./ui";
 
 /** 읽기만 하는 서버 동작(이 밖은 저장으로 본다). 이름 목록만 빌드 때 web/vite.config.ts 가 tests/server/race_map.json 에서 뽑아 넣는다
  *  (목록 파일 전체를 공개 묶음에 싣지 않게 — #161 확인 검수 N5). vite 밖(노드에서 바로 부른 시험)에서는 빈 목록 = 모두 저장으로 본다 */
@@ -326,6 +326,7 @@ function showBand(msg: string, kind: Band, unsure = false): void {
       ? line("net-band", "alert", `저장됐는지 알 수 없습니다: ${msg} 저장됐는지 확인하려면 [다시 불러오기]를 누르세요.`, btn("다시 불러오기", () => location.reload()), close)
       : line("net-band", "alert", `서버가 처리하지 못했습니다: ${msg}`, close);
   box().appendChild(ui.band);
+  bandSaid(ui.band.textContent ?? ""); // 같은 글이 알림·창 안 오류 줄에도 있으면 띠 하나만
   place();
 }
 function showConn(): void {

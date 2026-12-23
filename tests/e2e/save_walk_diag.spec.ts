@@ -6,6 +6,7 @@ import { apiCall, type J, openAs } from "./daily_kit";
 import { diagAccounts, diagPaper, diagTake, WS } from "./diag_kit";
 import { resetDb } from "./fixtures";
 import { failAction, lastToast, noFalseSaved, secondWindow, sent, shot, shotNames } from "./save_walk_kit";
+import { failShown } from "./toast_kit";
 
 test.describe.configure({ mode: "serial", timeout: 120_000 }); // 실패 두 번(500·끊김) + 다시 저장 + 새로 고침을 한 시험에서 하므로 기본 30초로는 모자람
 test.beforeAll(resetDb);
@@ -64,7 +65,7 @@ test("수동 입력 고치기: 두 창에서 같은 기록 — 늦게 저장한 
   await expect(lastToast(page)).toContainText("저장했습니다.");
   await b.getByLabel("독해 점수").fill("4");
   await sent(b, "diagManualSave", () => b.getByTestId("diag-man-save").click());
-  await expect(lastToast(b)).toContainText("그사이 다른 분이 이 기록을 고쳤습니다");
+  await expect(failShown(b).last()).toContainText("그사이 다른 분이 이 기록을 고쳤습니다");
   await expect(b.getByLabel("독해 점수"), "늦은 창의 고친 값은 칸에 남음").toHaveValue("4");
   const row = (await apiCall(request, "diagAttempts", { paper_id: S.p.pid }, S.T.dv, WS)).rows.find((r: J) => r.id === S.m1);
   expect(row.total, "먼저 저장한 값이 남음(덮이지 않음)").toBe(2);
@@ -118,7 +119,7 @@ test("채점 고치기: 두 창 — 늦게 저장한 창은 덮지 않고 '그�
   await expect(lastToast(page)).toContainText("저장했습니다.");
   await b.getByTestId("diag-score-4").fill("4");
   await sent(b, "diagGradeSave", () => b.getByTestId("diag-grade-save").click());
-  await expect(lastToast(b)).toContainText("그사이 다른 분이 이 채점을 고쳤습니다");
+  await expect(failShown(b).last()).toContainText("그사이 다른 분이 이 채점을 고쳤습니다");
   await expect(b.getByTestId("diag-score-4"), "늦은 창은 새로 불러온 값(먼저 저장한 2)을 보여 줌").toHaveValue("2");
   expect(await score4(request), "덮이지 않음").toBe(2);
   await b.context().close();

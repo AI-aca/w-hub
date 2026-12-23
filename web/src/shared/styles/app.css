@@ -528,7 +528,7 @@ dialog:is(.dlg,.sheet) .db{flex:1 1 auto;min-height:0;max-height:none;overflow:a
 /* 창 본문은 창 폭을 넘지 않는다(한곳 — 화면 코드의 style 고정 폭·min-width 보다 앞섬, #156 검수 M-2). 넓은 표는 본문 안에서 옆으로 구른다 */
 dialog:is(.dlg,.sheet) .db{min-width:0!important;max-width:100%}
 /* 창의 오류 줄(dialog.ts — 창이 열린 동안 난 실패 알림을 창 안에도 글로) */
-dialog .dlg-err{flex:none;margin:0;padding:var(--sp-2) var(--sp-4);background:var(--bad-soft);color:var(--bad);font-weight:600;border-bottom:1px solid var(--line2)}
+dialog .dlg-err{flex:none;white-space:pre-line;margin:0;padding:var(--sp-2) var(--sp-4);background:var(--bad-soft);color:var(--bad);font-weight:600;border-bottom:1px solid var(--line2)}
 /* 창·옆 창 안의 표는 안쪽 폭을 채운다(본문 목록 표는 내용 폭 — 화면_기준 4-3, 창 안은 폭이 정해져 있어 왼쪽에 좁게 붙어 보이지 않게) */
 dialog:is(.dlg,.sheet) .db table.t{width:100%}
 dialog.dlg{width:min(var(--dlg-m),94vw);animation:dlg-in var(--dur-mid) var(--ease-out)}

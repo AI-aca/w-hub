@@ -306,7 +306,8 @@ test("회전 보정 실패 → 멈춤·다시 하기 → 시험지 정보 고치
   await expect(card.getByRole("alert")).toContainText("돌린 쪽 그림을 올리지 못했습니다", { timeout: 60_000 });
   await page.waitForTimeout(7_000);
   expect(signs).toBe(1);
-  await expect(page.locator("#toasts .toast").filter({ hasText: "돌린 쪽 그림을 올리지 못했습니다" })).toHaveCount(1);
+  // 진행 카드가 같은 글을 보이고 있으므로 오른쪽 아래에 또 띄우지 않음(카드가 굴려서 안 보일 때만 알림 하나 — 화면_기준 4-6)
+  expect(await page.locator("#toasts .toast").filter({ hasText: "돌린 쪽 그림을 올리지 못했습니다" }).count()).toBeLessThanOrEqual(1);
   await card.getByRole("button", { name: "다시 하기" }).click();
   // 미스매칭(시험지 학교 가상나중) → 시험지 정보 고치고 다시 비교
   const meta = page.locator("dialog[open]").filter({ hasText: "시험지 정보가 우선입니다" });

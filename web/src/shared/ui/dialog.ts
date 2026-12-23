@@ -4,10 +4,11 @@
 // 좁은 화면(767 이하)은 화면 가득, 움직임은 변수(--dur-*·--ease-*). 창 위에 겹칠 수 있는 것은 확인 창(ask)과 고르기 창(openChoice — 단추로 고르는 확인 창)뿐이다(뼈대 9절).
 // 알림(toast) 상자는 하나: 창이 열려 있으면 맨 위 창 안으로 옮겨 붙고(창 밖은 비활성이라 거기 두면 읽히지도 눌리지도 않음), 창이 닫히면 본문으로 돌아간다.
 // 기다림·실패 자리(#net, shared/ui/net.ts — 불러오는 띠·8초 안내·실패 띠)도 같은 길(raiseToasts)로 맨 위 창 안에 붙는다(#161 검수 중간 1).
-// 실패 알림은 그 창의 오류 줄에도 적는다(#156 검수 M-1, 확인 검수 M-A). 고친 창이 열린 채 화면을 옮기려 하면 옮기기 전에 묻는다(확인 검수 M-B).
+// 실패 알림은 그 창의 오류 줄에만 적는다(오른쪽 아래 알림과 겹치지 않게 — dlgerr.ts, 총괄 12-24). 고친 창이 열린 채 화면을 옮기려 하면 옮기기 전에 묻는다(확인 검수 M-B).
 import { html, nothing, render, type TemplateResult } from "lit-html";
 import { logo } from "../core/brand";
 import { parseRoute, replaceHash } from "../core/route";
+import { type ErrRow, errRow } from "./dlgerr";
 
 export type DialogSize = "s" | "m" | "l";
 export interface DialogOpt {
@@ -55,7 +56,7 @@ export type DialogBody = (close: () => void, redraw: () => void, cancel: () => v
 export interface DialogHandle { close: () => void; redraw: () => void; cancel: () => void }
 
 /** 열린 창(연 차례) — 뒤 화면 멈춤·알림 자리·Esc 는 늘 이 목록에서 계산한다(켜고 끄는 셈이 어긋나 멈춤이 남지 않게 — #156 검수 H-1) */
-interface Live { d: HTMLDialogElement; cancel: () => void; close: () => void; err: (m: string) => void; clean: () => void; dirty: () => boolean; plain: boolean; sheet: boolean; leave: Leave; keep?: (now: string) => boolean }
+interface Live { d: HTMLDialogElement; cancel: () => void; close: () => void; err: ErrRow | null; clean: () => void; dirty: () => boolean; plain: boolean; sheet: boolean; leave: Leave; keep?: (now: string) => boolean }
 const OPEN: Live[] = [];
 const top = (): Live | undefined => OPEN[OPEN.length - 1];
 function sync(): void {
@@ -113,13 +114,11 @@ export function placeToasts(): void {
   if (foot) box.style.setProperty("--toast-bottom", `${Math.max(0, Math.round(innerHeight - foot.getBoundingClientRect().top)) + 8}px`); else box.style.removeProperty("--toast-bottom");
 }
 if (typeof addEventListener === "function") addEventListener("resize", placeToasts);
-/** 맨 위 창의 오류 줄에 글을 적는다(창이 없으면 false). toast(…, "bad") 가 부른다 — 창을 여는 화면마다 오류 자리를 따로 만들지 않게 */
-export function dialogError(msg: string): boolean {
-  const t = top();
-  if (!t) return false;
-  t.err(msg);
-  return true;
-}
+/** 맨 위 창의 오류 줄에 글을 적는다. toast(…, "bad") 가 부른다 — 창을 여는 화면마다 오류 자리를 따로 만들지 않게.
+ *  창 안에 보였으면 true(그러면 오른쪽 아래 알림은 띄우지 않는다). 창이 없거나 확인 창(답하면 곧 닫힘)이면 false. lost = 읽을 틈 없이 창이 닫힐 때 부름 */
+export const dialogError = (msg: string, lost: (msg: string) => void): boolean => top()?.err?.set(msg, lost) ?? false;
+/** 실패 띠(net.ts)가 text 를 말함 → 맨 위 창의 같은 글 오류 줄은 거둔다 */
+export const dialogSaid = (text: string): void => top()?.err?.said(text);
 /** 열린 창 가운데 고친 것이 있는지(새로 고침·탭 닫기 물음) */
 export const dialogDirty = (): boolean => OPEN.some((x) => x.dirty());
 /** 맨 위 창의 '고친 것' 표시를 지운다(저장 성공 — toast(…, "ok") 가 부른다. 저장 뒤 창을 열어 둔 채 닫을 때 거짓으로 묻지 않게, 확인 검수 L-B). 지우는 것은 그 창에서 단추·Enter 로 보낸 그때의 값뿐(낮음 3) */
@@ -246,7 +245,7 @@ function mount(kind: "dialog" | "sheet", title: string, head: () => TemplateResu
   const ro = typeof ResizeObserver === "function" ? new ResizeObserver(() => { if (top()?.d === d) placeToasts(); }) : null;
   ro?.observe(d);
   let shut = false;
-  let err = "";
+  const er = errRow(d);
   const close = () => {
     if (shut) return;
     shut = true;
@@ -258,6 +257,7 @@ function mount(kind: "dialog" | "sheet", title: string, head: () => TemplateResu
     d.remove();
     if (d.open) d.close();
     opt.onClose?.();
+    er.closed();
     const back = opt.returnTo?.() ?? opener;
     if (back?.isConnected) back.focus({ preventScroll: true });
   };
@@ -274,7 +274,7 @@ function mount(kind: "dialog" | "sheet", title: string, head: () => TemplateResu
   // 저장 성공(성공 알림)이면 '고친 것'을 지우되, 이 창에서 단추를 누르거나 칸에서 Enter 를 친 그때의 값만 저장된 것으로 친다
   //   — 창과 상관없는 성공 알림(다른 곳 자동 저장 등)이 이 창의 고친 글을 지우지 않게, 누른 뒤 더 고친 칸은 그대로 고친 것(#156 확인 검수 낮음 3)
   let sent: Map<Element, string> | null = null;
-  const mark = () => { sent = new Map([...touched].map((x) => [x, valOf(x)])); };
+  const mark = () => { er.clear(); sent = new Map([...touched].map((x) => [x, valOf(x)])); };
   const clean = () => { if (!sent) return; for (const [x, v] of sent) before.set(x, v); sent = null; };
   let asking = false;
   const cancel = () => {
@@ -285,22 +285,11 @@ function mount(kind: "dialog" | "sheet", title: string, head: () => TemplateResu
     void ask("닫을까요?", la?.msg ?? "고친 내용이 저장되지 않았습니다. 닫으면 고친 내용이 없어집니다.", la?.go ?? "버리고 닫기", la?.stay ?? "취소").then((y) => { asking = false; if (y) close(); });
   };
   // 오류 줄은 본문을 다시 그리지 않고 글만 바꾼다(다시 그리면 live() 로 묶인 칸이 저장된 값으로 되돌아가 사람이 쓴 글이 없어짐 — 총평 3000자 넘김 등)
-  //   창 본문이 같은 글을 이미 자기 알림(role=alert)으로 '보이고' 있으면 오류 줄은 숨긴다(같은 글 두 번 — 홈페이지 보내기 창 등). 숨은 본문 알림은 세지 않는다 — 둘 다 숨지 않게(확인 검수 L-A).
-  //   본문은 실패 뒤에 다시 그려지므로 그린 뒤에도 다시 본다
-  const showErr = () => {
-    const el = d.querySelector<HTMLElement>(":scope > .dlg-err");
-    if (!el) return;
-    const dup = !!err && [...d.querySelectorAll("[role=alert]")].some((x) => x !== el && !x.closest("#toasts") && x.getClientRects().length > 0 && (x.textContent ?? "").includes(err));
-    const on = !!err && !dup;
-    el.textContent = err; el.hidden = !on;
-    if (on) el.setAttribute("role", "alert"); else el.removeAttribute("role"); // 비어 있거나 숨길 때는 알림 자리로 세지 않게(화면 읽기·시험)
-  };
-  const setErr = (m: string) => { err = m; showErr(); if (m) requestAnimationFrame(showErr); };
-  const redraw = () => { if (!shut) { render(html`${head()}<div class="dlg-err" hidden></div>${body(close, redraw, cancel)}`, d, { renderBefore: end }); showErr(); } };
+  const redraw = () => { if (!shut) { render(html`${head()}<div class="dlg-err" hidden></div>${body(close, redraw, cancel)}`, d, { renderBefore: end }); er.show(); } };
   const onEdit = (e: Event) => {
     const t = e.target;
     if (isField(t)) touched.add(t);
-    if (err) setErr(""); // 다시 고치기 시작하면 앞 실패 글은 지움
+    er.clear(true); // 다시 고치기 시작하면 앞 실패 글은 지움
   };
   d.addEventListener("input", onEdit, true);
   d.addEventListener("change", onEdit, true);
@@ -329,7 +318,7 @@ function mount(kind: "dialog" | "sheet", title: string, head: () => TemplateResu
   d.addEventListener("click", (e) => { if (e.target === d && downOut) cancel(); downOut = false; });
   redraw();
   d.showModal();
-  OPEN.push({ d, cancel, close, err: setErr, clean, dirty: isDirty, plain: kind === "dialog" && !opt.confirm && !opt.ownRoute, sheet: kind === "sheet", leave: opt.leave, keep: opt.keep });
+  OPEN.push({ d, cancel, close, err: opt.confirm ? null : er, clean, dirty: isDirty, plain: kind === "dialog" && !opt.confirm && !opt.ownRoute, sheet: kind === "sheet", leave: opt.leave, keep: opt.keep });
   sync();
   // 처음 커서: 본문의 첫 입력 칸(없으면 브라우저 기본 = 창 안 첫 단추)
   d.querySelector<HTMLElement>(".db :is(input:not([type=checkbox]):not([disabled]),select:not([disabled]),textarea:not([disabled]))")?.focus();

@@ -14,6 +14,7 @@ import { audit } from "./uiux_audit";
 import { API, SIGN, WEB } from "./urls";
 import { addPromptsSql, dropPromptsSql, PROMPTS_B } from "./ai_prompts";
 import { fakePdf } from "./fake_pdf";
+import { failShown } from "./toast_kit";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -676,7 +677,7 @@ test("모의면접 일정 칸 저장 중 서버 오류(500)·연결 끊김: 오�
   // ② 연결 끊김(요청이 서버에 닿지 않음)
   await failOnly(page, "admMockSlotSave", "abort");
   await cell.selectOption({ label: pick });
-  await expect(page.locator("#toasts"), "끊김 안내").toContainText("서버에 연결하지 못했습니다");
+  await expect(failShown(page).last(), "끊김 안내").toContainText("서버에 연결하지 못했습니다");
   await expect(st).toHaveText("저장 안 됨");
   await expect(rounds).toHaveCount(1);
   expect(await saved()).toBe(0);
@@ -879,7 +880,7 @@ test("학생 공통과제 답 저장 중 서버 오류(500)·연결 끊김: 쓰�
   await page.unroute(isApi);
   await page.route(isApi, (r) => r.abort());
   await retry.click();
-  await expect(page.locator("#toasts"), "끊김 안내").toContainText("서버에 연결하지 못했습니다");
+  await expect(failShown(page).last(), "끊김 안내").toContainText("서버에 연결하지 못했습니다");
   await expect(retry).toBeVisible();
   await expect(box, "끊긴 뒤에도 쓰던 답은 그대로").toHaveValue(TXT);
   await expect(page.getByLabel("공통과제 2", { exact: true }).locator(".chip", { hasText: "고침" }), "아직 저장 안 된 표시").toBeVisible();
