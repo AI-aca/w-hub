@@ -44,8 +44,8 @@ button.lnk.adm-lnk,button.lnk.adm-more{min-height:24px}
 /* 왼쪽 목록 안 '학생 거르기' 상자(생기부 진단, chipside.ts · 요구 22): 화면 줄과 같은 높이 · 글자, 오른쪽 끝에 학생 수. 켜진 거름은 옅은 바탕 + 흰 테두리 —
    흰 바탕 + 노란 막대는 '지금 화면' 줄만의 모양이라 쓰지 않는다 */
 .side .side-flt .qchips{flex-direction:column;flex-wrap:nowrap;gap:0;margin:0}
-.side .side-flt .qc{justify-content:space-between;width:100%;height:auto;padding:var(--sp-dense) var(--sp-2);border-color:transparent;border-radius:var(--r-m);background:transparent;color:var(--on-brand);font-size:var(--fs-m);font-weight:600;box-sizing:border-box}
+.side .side-flt .qc{justify-content:space-between;width:100%;height:auto;padding:var(--sp-dense) var(--sp-2);border:0;border-radius:var(--r-m);background:transparent;color:var(--on-brand);font-size:var(--fs-m);font-weight:inherit;box-sizing:border-box}
 .side .side-flt .qc b{color:var(--on-brand)}
 .side .side-flt .qc:hover{background:var(--side-hover)}
-.side .side-flt .qc.on{background:var(--side-line);border-color:var(--on-brand-2);font-weight:700}
+.side .side-flt .qc.on{background:var(--side-line);outline:1px solid var(--on-brand-2);outline-offset:-1px;font-weight:700}
 .side .side-flt .qc:focus-visible{outline:2px solid var(--on-brand);outline-offset:-2px;box-shadow:none}
