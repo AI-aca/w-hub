@@ -31,8 +31,10 @@ export function sidePane(app: App, it: Item, canEdit: boolean, admin: boolean): 
   const tabs = viewer ? TABS.filter(([k]) => k === "fb" || k === "annot") : TABS;
   if (viewer && E.tab !== "fb" && E.tab !== "annot") E.tab = "fb";
   return html`<div class="ps-side" ${fitDown()}>
-    <div class="card" aria-label="학생 메모"><div class="ch"><h3>학생 메모</h3></div>
-      <div class="cb ps-read ps-memo">${d.profile.student_memo || html`<span class="note">없음</span>`}</div></div>
+    ${d.profile.student_memo.trim()
+      ? html`<div class="card" aria-label="학생 메모"><div class="ch"><h3>학생 메모</h3></div><div class="cb ps-read ps-memo">${d.profile.student_memo}</div></div>`
+      // 빈 메모는 제목 한 줄만(아래 상자에 높이를 더 준다 — 1707×897, 총괄 12-23)
+      : html`<div class="card ps-memo0" aria-label="학생 메모"><div class="ch"><h3>학생 메모 <span class="note">없음</span></h3></div></div>`}
     <div class="card"><div class="cb">
       <div class="seg" role="tablist" aria-label="오른쪽 칸">${tabs.map(([k, l]) => html`<button role="tab" aria-selected=${E.tab === k ? "true" : "false"} class=${E.tab === k ? "on" : ""}
         @click=${() => { E.tab = k; app.redraw(); }}>${l}${k === "annot" && n ? ` ${n}` : ""}</button>`)}</div>

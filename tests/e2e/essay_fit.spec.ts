@@ -1,5 +1,6 @@
 // 자소서 편집창 오른쪽 칸(학생 메모 + 피드백 · AI 도움받기 · 체크리스트 · 첨삭)이 창 높이 안에 들어오는가(원장님 지적 12-23: 1707×850 에서 아래가 잘리고 스크롤이 둘).
-//   안내 띠(최종 제출) · 학교 탭 줄이 있을 때와 없을 때 × 높이 850 · 1000. 오른쪽 칸 아래 끝이 창 안에 보이고, 본문 전체가 오른쪽 칸 때문에 굴러가지 않아야 한다.
+//   안내 띠(최종 제출) · 학교 탭 줄이 있을 때와 없을 때 · 학생 메모가 길 때와 빌 때 × 높이 897(원장님 노트북 크롬의 실제 보이는 높이) · 1000.
+//   머리의 주된 단추 [저장하기]는 제목 줄에(둘째 줄로 내려가지 않음), 피드백 칸은 200px 이상. 오른쪽 칸 아래 끝이 창 안에 보이고, 본문 전체가 오른쪽 칸 때문에 굴러가지 않아야 한다.
 //   같은 꼴(오른쪽 붙박이 칸): 면접 예상질문 학생 화면도 같이 본다. 자료는 모두 가상. 사진은 SHOTS_DIR 아래 essay_fit/.
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
@@ -27,7 +28,10 @@ async function measure(page: Page, side: string) {
   return await page.evaluate((sel) => {
     const c = document.querySelector("main.main>.content") as HTMLElement, s = document.querySelector(sel) as HTMLElement;
     const cr = c.getBoundingClientRect(), sr = s.getBoundingClientRect();
-    return { sideBottom: Math.round(sr.bottom), view: Math.round(cr.bottom), scroll: c.scrollHeight - c.clientHeight, sideH: Math.round(sr.height) };
+    const pri = document.querySelector(".head .hrow .btn.pri")?.getBoundingClientRect(), ti = document.querySelector(".head .hrow>.title")?.getBoundingClientRect();
+    const fb = document.querySelector(".ps-side .ps-fb")?.getBoundingClientRect();
+    return { sideBottom: Math.round(sr.bottom), view: Math.round(cr.bottom), scroll: c.scrollHeight - c.clientHeight, sideH: Math.round(sr.height),
+      priRow: pri && ti ? pri.top < ti.bottom && pri.bottom > ti.top : null, fbH: fb ? Math.round(fb.height) : null };
   }, side);
 }
 
@@ -73,12 +77,14 @@ async function openEssay(page: Page, h: number) {
   await expect(page.locator(".loading")).toHaveCount(0);
 }
 
+const MEMO = LONG("가상 학생 메모", 14);
 const CASES: { name: string; set: string }[] = [
-  { name: "띠없음_탭없음", set: `update admission.profiles set essay_status = '작성중', gifted_school = '' where track_id = ${"$T"}` },
-  { name: "띠있음_탭있음", set: `update admission.profiles set essay_status = '최종제출', gifted_school = '${GIF}' where track_id = ${"$T"}` },
+  { name: "띠없음_탭없음", set: `update admission.profiles set essay_status = '작성중', gifted_school = '', student_memo = '${MEMO}' where track_id = ${"$T"}` },
+  { name: "띠있음_탭있음", set: `update admission.profiles set essay_status = '최종제출', gifted_school = '${GIF}', student_memo = '${MEMO}' where track_id = ${"$T"}` },
+  { name: "띠있음_탭있음_메모없음", set: `update admission.profiles set essay_status = '최종제출', gifted_school = '${GIF}', student_memo = '' where track_id = ${"$T"}` },
 ];
 for (const cs of CASES) {
-  for (const h of [850, 1000]) {
+  for (const h of [897, 1000]) {
     test(`자소서 편집 오른쪽 칸 ${cs.name} 높이 ${h}: 아래 끝이 창 안 · 본문 굴림 없음`, async ({ page }) => {
       sql(cs.set.replace("$T", String(S.tid)));
       await openEssay(page, h);
@@ -89,12 +95,14 @@ for (const cs of CASES) {
         await shot(page, `자소서_${cs.name}_${h}_${tab.replace(/\s/g, "")}`);
         expect.soft(m.sideBottom, `${tab}: 오른쪽 칸 아래 끝(${m.sideBottom}) ≤ 본문 아래(${m.view})`).toBeLessThanOrEqual(m.view);
         expect.soft(m.scroll, `${tab}: 본문 전체 굴림(오른쪽 칸 때문)`).toBeLessThanOrEqual(0);
+        expect.soft(m.priRow, `${tab}: [저장하기]가 제목 줄에`).toBe(true);
+        if (tab === "피드백") expect.soft(m.fbH ?? 0, `피드백 칸 높이(${m.fbH})`).toBeGreaterThanOrEqual(200);
       }
     });
   }
 }
 
-for (const h of [850, 1000]) {
+for (const h of [897, 1000]) {
   test(`면접 예상질문(질문 20개 · 긴 답) 높이 ${h}: 질문 목록 · 고른 질문 칸 아래 끝이 창 안`, async ({ page }) => {
     sql(`update admission.profiles set essay_status = '작성중', gifted_school = '' where track_id = ${S.tid}`);
     await prepare(page);

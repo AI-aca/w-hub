@@ -6,11 +6,12 @@
 @media (max-width:767px){.ps-grid{grid-template-columns:minmax(0,1fr)}}
 .ps-side{display:flex;flex-direction:column;gap:var(--sp-3)}
 .ps-side .ch h3{min-width:0;word-break:keep-all}
+.ps-memo0>.ch{border-bottom:0}
 /* 넓은 화면: 오른쪽 칸은 창 높이 안(shared/ui/fit.ts 가 --fit-h 를 잼 — 원장님 지적 12-23). 굴려도 위에 붙어 있고, 남은 높이를 학생 메모와 아래 상자가 나눠 쓴다:
    메모는 글만큼(많으면 메모 안에서 굴림), 아래 상자가 나머지 — 상자 안 글만 굴러가고 탭 줄은 상자 위에 붙어 있다. 상자 안 작은 굴림(AI 결과 · 첨삭 미리 보기)은 두지 않는다(굴림이 둘 되지 않게) */
 .ps-side.fit{position:sticky;top:var(--sp-3);max-height:var(--fit-h);min-height:0}
 .ps-side.fit>.card{min-height:0}
-.ps-side.fit>.card:first-child{flex:0 1 auto;display:flex;flex-direction:column;max-height:calc(var(--fit-h) * 0.4)}
+.ps-side.fit>.card:first-child{flex:0 1 auto;display:flex;flex-direction:column;max-height:clamp(96px,calc(var(--fit-h) - 360px),calc(var(--fit-h) * 0.4))} /* 메모는 많아야 4할, 아래 상자에 늘 360px 은 남김(낮은 창) */
 .ps-side.fit>.card:first-child>.cb{flex:1 1 auto;min-height:0;overflow:auto;max-height:none}
 .ps-side.fit>.card:last-child{flex:1 1 auto;display:flex;flex-direction:column}
 .ps-side.fit>.card:last-child>.cb{flex:1 1 auto;min-height:0;overflow:auto;padding-top:0}
