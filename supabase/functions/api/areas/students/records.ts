@@ -98,7 +98,7 @@ export default [
             const pre = await termPre(tx, { id: term, course_id: e.course_id as number });
             const d = await evalData(tx, term, e.course_id as number, e.class_id as number, { pre });
             const me1 = d.rows.find((x) => x.student_id === sid);
-            if (me1 && me1.final != null) {
+            if (me1 && me1.final != null && me1.nrec > 0) { // 기록 없음(nrec 0)은 평가 없음으로(석차 · 반 통계에서 빠짐)
               ev = { final: me1.final, rank: me1.rank, n: d.st.n, avg: d.st.final, math: me1.math, sci: me1.sci, mock_recent: me1.mockRecent,
                 weak: me1.weak, weak_name: me1.weak != null ? (d.subjects.find((x) => x.id === me1.weak)?.name ?? "") : "" };
             }
