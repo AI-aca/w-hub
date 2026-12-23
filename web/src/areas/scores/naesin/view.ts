@@ -3,6 +3,7 @@
 // 주소: #/<작업공간>/naesin/<화면>(옛 #/…/scores/naesin/<탭> 은 route.ts 가 옮김). 작업공간 B는 센터가 하나라 센터 고르기를 두지 않는다.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { thisSchoolYear } from "../../../shared/core/naesin_calc";
+import { pickYear } from "../../../shared/core/year_pick";
 import { paperMark } from "../../../shared/core/naesin_pick";
 import { href, withQ } from "../../../shared/core/route";
 import type { App, View } from "../../../shell/app";
@@ -30,7 +31,7 @@ export function naesinView(app: App, tab: string, cond: () => TemplateResult): V
   const b = N.boot;
   if (!b.centers.length) return { main: html`${head({ title: "내신" })}<div class="content"><div class="card"><div class="empty">볼 수 있는 센터가 없습니다. 원장님께 담당 센터를 요청하세요.</div></div></div>` };
   if (!b.centers.some((c) => c.id === N.center)) N.center = b.centers[0].id;
-  if (!N.year) N.year = Math.max(thisSchoolYear(), ...b.years);
+  if (!N.year) N.year = pickYear(thisSchoolYear(), b.years); // 올해 자료가 있으면 올해, 없으면 가장 최근 해(shared/core/year_pick.ts)
   const subs = subjectsOf(N.center);
   if (!subs.some((s) => s.name === N.subject)) N.subject = subs[0]?.name ?? "";
   if (N.school && !schoolsOf(N.center).some((s) => s.id === N.school)) N.school = 0;

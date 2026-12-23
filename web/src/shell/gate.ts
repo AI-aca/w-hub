@@ -34,7 +34,7 @@ export function renderGate(root: HTMLElement, st: GateState, clientId: string, o
     render(box("사용할 수 없는 계정", html`<b>${st.email}</b><br>원장님께 문의하세요.`,
       html`<button class="btn" @click=${onBack}>다른 계정으로 로그인</button>`), root);
   } else if (st.kind === "noarea") {
-    render(box("아직 맡은 업무가 없습니다", html`<b>${st.email}</b><br>원장님께 쓸 영역(학생·모의고사·내신·실전특강…)을 정해 달라고 요청하세요.<br>정해진 뒤 이 화면을 새로 고치면 메뉴가 나타납니다.`,
+    render(box("아직 맡은 업무가 없습니다", html`<b>${st.email}</b><br>원장님께 쓸 영역(학생·모의고사·내신·실전특강…)을 정해 달라고 요청하세요.<br>정해지면 이 화면이 30초마다 확인해 바로 메뉴가 나타납니다.`,
       html`<button class="btn" @click=${onBack}>로그아웃</button>`), root);
   } else {
     render(box("연결 오류", st.msg, html`<button class="btn" @click=${() => location.reload()}>다시 시도</button>`), root);

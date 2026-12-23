@@ -23,6 +23,7 @@ const fits = async (page: Page) => {
 };
 
 test("로그인 → 승인 대기 → 영역 없음 → 첫 화면: 글마다 누구에게 말하고 다음에 무엇을 하는지", async ({ page, request }) => {
+  test.setTimeout(90_000); // 맡은 업무 없음 화면의 30초 확인을 기다림
   await prepare(page);
   await page.goto("/");
   const box = page.locator(".gatebox");
@@ -46,13 +47,12 @@ test("로그인 → 승인 대기 → 영역 없음 → 첫 화면: 글마다 �
   await box.getByRole("button", { name: "다시 확인" }).click();
   await expect(page.getByRole("heading", { name: "아직 맡은 업무가 없습니다" })).toBeVisible();
   await expect(box).toContainText("원장님께 쓸 영역(학생·모의고사·내신·실전특강…)을 정해 달라고 요청하세요.");
-  await expect(box).toContainText("정해진 뒤 이 화면을 새로 고치면 메뉴가 나타납니다.");
+  await expect(box).toContainText("정해지면 이 화면이 30초마다 확인해 바로 메뉴가 나타납니다.");
   await fits(page);
   await shot(page, "영역없음");
-  // 글대로 영역을 받은 뒤 새로 고치면 메뉴가 나타남
+  // 글대로 영역을 받으면 새로 고치지 않아도(30초 확인) 다시 로그인 없이 메뉴가 나타남(총괄 결정 12-23)
   await ownerCall(request, "userSave", { email: EMAIL, status: "approved", memberships: [{ workspace_id: "weiz", area: "students", role: "editor", center_ids: null }] });
-  await page.reload();
-  await expect(page.getByRole("navigation", { name: "메뉴" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "메뉴" })).toBeVisible({ timeout: 45_000 });
   await expect(page.getByRole("navigation", { name: "메뉴" }).getByRole("link", { name: "학생", exact: true })).toBeVisible();
 });
 

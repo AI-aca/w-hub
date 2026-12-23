@@ -3,6 +3,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { thisSchoolYear } from "../../shared/core/naesin_calc";
+import { pickYear } from "../../shared/core/year_pick";
 import { scoreMark } from "../../shared/core/naesin_pick";
 import { go, href, withQ } from "../../shared/core/route";
 import type { App, View } from "../../shell/app";
@@ -40,7 +41,7 @@ export function analysisView(app: App, want: string, cond: (tab: string) => Temp
   const b = A.boot;
   if (!b.centers.length) return empty("볼 수 있는 센터가 없습니다. 원장님께 담당 센터를 요청하세요.");
   if (!b.centers.some((c) => c.id === A.center)) A.center = b.centers[0].id;
-  if (!A.year) A.year = thisSchoolYear();
+  if (!A.year) A.year = pickYear(thisSchoolYear(), b.years); // 올해 자료가 있으면 올해, 없으면 가장 최근 해(1월 1일 빈 화면 막기 — shared/core/year_pick.ts)
   const subs = activeSubjects();
   if (!subs.some((s) => s.name === A.subject)) A.subject = subs[0]?.name ?? "";
   if (A.school && !schoolOf()) A.school = 0;

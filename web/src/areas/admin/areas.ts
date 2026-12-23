@@ -81,13 +81,14 @@ export function areasMain(app: App): TemplateResult {
   const all = S.areas;
   const body = !all ? (S.err ? failHere(S.err, () => { S.err = ""; app.redraw(); }) : html`<div class="loading">불러오는 중…</div>`)
     : S.wss.map((w) => {
-      const rows = all.filter((a) => a.workspace_id === w.id);
+      // 위 띠 메뉴가 없는 영역(일정)은 열고 닫아도 화면이 바뀌지 않아 목록에서 뺀다(총괄 결정 12-23 — 자료 · 권한 줄은 그대로)
+      const rows = all.filter((a) => a.workspace_id === w.id && MENUS.some((m) => m.areas.includes(a.area)));
       const cols: Col<Area>[] = [
         { key: "name", label: "영역", left: true, value: (a) => a.name },
         { key: "menu", label: "위 띠 메뉴", left: true, wrap: true, value: (a) => MENUS.filter((m) => m.areas.includes(a.area)).map((m) => m.name).join(" · ") },
         { key: "members", label: "권한 있는 선생님", num: true, value: (a) => a.members, cell: (a) => `${a.members}명` },
         { key: "ready", label: "상태", value: (a) => (a.ready ? "열림" : "닫힘"), cell: (a) => html`<span class=${a.ready ? "chip ok" : "chip"}>${a.ready ? "열림" : "닫힘"}</span>` },
-        { key: "act", label: "", act: true, value: () => "", cell: (a) => html`<button type="button" class=${a.ready ? "btn sm" : "btn sm pri"} ?disabled=${!!S.busy}
+        { key: "act", label: "", act: true, value: () => "", cell: (a) => html`<button type="button" class="btn sm" ?disabled=${!!S.busy}
             aria-label=${`${w.name} ${a.name} ${a.ready ? "닫기" : "열기"}`} @click=${() => toggle(app, a, w.name)}>${a.ready ? "닫기" : "열기"}</button>` },
       ];
       S.t[w.id] ??= { sort: "", desc: false };

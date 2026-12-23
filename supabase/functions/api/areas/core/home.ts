@@ -15,6 +15,7 @@ import { menuAreas } from "../../lib/area_open.ts";
 import { fail, str } from "../../lib/util.ts";
 import { naesinCenters } from "../../lib/naesin_scope.ts";
 import { thisSchoolYear } from "../../lib/naesin_calc.ts";
+import { pickYear } from "../../lib/year_pick.ts";
 import { type Go, label, recent } from "../../lib/home_recent.ts";
 import { statusRows } from "../weekly/actions.ts";
 import { alertsCalc, assignOf, focusLight, meStaff, mineOf } from "../weekly/focus.ts";
@@ -149,10 +150,10 @@ function weeklyTodos(W: WeeklyW, canEdit: boolean): Todo[] {
   return out;
 }
 
-/** 모의고사: 화면이 처음 여는 시험 — web scores/view.ts 와 같은 규칙(학년도 = 올해와 시험이 있는 학년도 중 큰 것, 그 학년도의 가장 큰 차수). 숫자 = 시험 목록의 응시 인원 */
+/** 모의고사: 화면이 처음 여는 시험 — web scores/view.ts 와 같은 규칙(학년도 = lib/year_pick.ts: 올해 시험이 있으면 올해, 없으면 가장 최근 해 · 그 학년도의 가장 큰 차수). 숫자 = 시험 목록의 응시 인원 */
 async function mockCard(tx: Tx, ws: string): Promise<Card> {
   const rows = await mockRows(tx, ws);
-  const year = Math.max(thisSchoolYear(), ...rows.map((e) => Number(e.school_year)));
+  const year = pickYear(thisSchoolYear(), rows.map((e) => Number(e.school_year)));
   const ex = rows.filter((e) => Number(e.school_year) === year).sort((a, b) => b.round - a.round)[0];
   return { key: "mock", label: "최근 모의고사 응시", value: ex ? Number(ex.takers) : 0, unit: "명",
     note: ex ? `${year}학년도 ${ex.round}차 · ${ex.title}` : `${year}학년도 시험 없음`,
@@ -168,7 +169,7 @@ async function activeSubjects(tx: Tx, ws: string, ids: number[]): Promise<Map<nu
   return m;
 }
 
-/** 내신: 학년도 = 화면 기본값(web scores/naesin/view.ts: 올해와 자료가 있는 학년도 중 큰 것). 숫자 = 볼 수 있는 센터 모두의 시험 목록 응시 줄 합(화면 시험 칸 옆 'n명'의 합), 사용 중인 과목 시험만 */
+/** 내신: 학년도 = 화면 기본값(web scores/naesin/view.ts · lib/year_pick.ts: 올해 자료가 있으면 올해, 없으면 가장 최근 해). 숫자 = 볼 수 있는 센터 모두의 시험 목록 응시 줄 합(화면 시험 칸 옆 'n명'의 합), 사용 중인 과목 시험만 */
 function naesinCard(c: Awaited<ReturnType<typeof naesinCount>>): Card {
   return { key: "naesin", label: "내신 성적 입력", value: c.n, unit: "건", note: `${c.year}학년도 · 점수 넣은 줄 ${c.scored}건`,
     go: { menu: "naesin", screen: "input", params: { school_year: c.year } } };
@@ -176,7 +177,7 @@ function naesinCard(c: Awaited<ReturnType<typeof naesinCount>>): Card {
 /** 내신 카드·진행 판이 같이 쓰는 셈: 화면 기본 학년도의 응시 줄 수(n)와 점수 넣은 줄 수(scored). 사용 중인 과목 시험만.
  *  화면 시험 목록(naesinExams)의 rows·scored 합과 같은 조건을 한 번의 집계로(센터마다 따로 묻지 않음 — 홈 0.5초) */
 async function naesinCount(tx: Tx, ws: string, ids: number[]) {
-  const year = Math.max(thisSchoolYear(), ...(await naesinYears(tx, ws, ids)));
+  const year = pickYear(thisSchoolYear(), await naesinYears(tx, ws, ids));
   const [r] = await tx`select count(a.id)::int as n, count(a.id) filter (where a.score is not null)::int as scored
     from assess.assessments x
     left join assess.attempts a on a.assessment_id = x.id and a.deleted_at is null
@@ -197,23 +198,18 @@ async function studentsByCenter(tx: Tx, ws: string, acc: AreaAccess): Promise<Pr
     note: parts.filter((x) => x.n > 0).map((x) => `${x.name} ${x.n}명`).join(" · ") || "재원 학생 없음", parts, go: { menu: "students" } };
 }
 
-/** 기출 분석: 학년도 = 화면 기본값(web analysis/view.ts: 올해 학년도). 숫자 = 볼 수 있는 센터 × 사용 중인 과목마다 화면 시험 목록(anaList) 수의 합 */
+/** 기출 분석: 학년도 = 화면 기본값(web analysis/view.ts · lib/year_pick.ts: 내신 메뉴 자료가 있는 해 기준 — 올해 있으면 올해, 없으면 가장 최근 해). 숫자 = 볼 수 있는 센터 × 사용 중인 과목마다 화면 시험 목록(anaList) 수의 합 */
 async function analysisCard(tx: Tx, ws: string, ids: number[]): Promise<Card> {
-  const year = thisSchoolYear();
+  const year = pickYear(thisSchoolYear(), await naesinYears(tx, ws, ids));
   let n = 0;
   for (const [cid, names] of await activeSubjects(tx, ws, ids)) for (const s of names) n += (await paperList(tx, ws, cid, year, s)).length;
   return { key: "analysis", label: "기출 분석", value: n, unit: "건", note: `${year}학년도`, go: { menu: "naesin", screen: "papers", params: { school_year: year } } };
 }
 
-/** 학생: 화면이 처음 보이는 연도 — web students/tracks.ts firstYear 와 같은 규칙(올해 학생이 있으면 올해, 없으면 자료가 있는 가장 최근 해, 연도가 정해진 학생이 없으면 전체). 보관한 학생 빼고 */
+/** 학생: 화면이 처음 보이는 연도 = 전체(web students/tracks.ts FIRST_YEAR, 총괄 결정 12-23 — 올해로 두면 연도 자료가 없는 학생이 가려짐). 보관한 학생 빼고 */
 async function studentsCard(tx: Tx, ws: string, acc: AreaAccess): Promise<Card> {
-  const { all, by } = await studentYearCounts(tx, ws, acc.center_ids);
-  const now = String(thisSchoolYear());
-  const ys = Object.keys(by).filter((y) => by[y] > 0).sort();
-  const year = (by[now] ?? 0) > 0 || !all ? now : ys.filter((y) => y <= now).at(-1) ?? ys.at(-1) ?? "all";
-  return { key: "students", label: "학생", value: year === "all" ? all : by[year] ?? 0, unit: "명",
-    note: year === "all" ? "전체(연도가 정해진 학생 없음)" : year === now ? `${now}년(올해)` : `${year}년(올해 자료 없음)`,
-    go: { menu: "students", params: { year } } };
+  const { all } = await studentYearCounts(tx, ws, acc.center_ids);
+  return { key: "students", label: "학생", value: all, unit: "명", note: "전체 연도", go: { menu: "students", params: { year: "all" } } };
 }
 
 /** 일일보고(작업공간 B — 위 띠에서 A 의 실전특강 자리): 오늘(한국 시각) 일별 보고에 넣은 줄 수(지운 줄 빼고) · 이 달 마감 여부. 누르면 오늘 일별 보고.

@@ -17,6 +17,7 @@ import { can, wsName } from "../../shell/app";
 import { head, screenNav, type Tab } from "../../shell/layout";
 import { applyQ, ensureWatch, isPast, loadList, loadSheet, M, qOf, reset, type Sheet, visible } from "./state";
 import { mockCond, mockHref, thisYear } from "./cond";
+import { pickYear } from "../../shared/core/year_pick";
 import { inputMain, inputTabs } from "./input";
 import { clearQueue, mockSave } from "./input_save";
 import { rankMain, totalMain } from "./results";
@@ -78,7 +79,8 @@ export function mockView(app: App): View {
   const home = can(app, AREA, "editor") ? "input" : "total";
   const tab = want0 === "log" ? "input" : want0 || home;
   const ex = list.find((e) => e.id === id);
-  if (!M.year) M.year = ex?.school_year ?? Math.max(thisYear(), ...list.map((e) => e.school_year));
+  // 처음 학년도: 올해 시험이 있으면 올해, 없으면 시험이 있는 가장 최근 해(1월 1일에 빈 화면이 되지 않게 — shared/core/year_pick.ts, 첫 화면 카드와 같음)
+  if (!M.year) M.year = ex?.school_year ?? pickYear(thisYear(), list.map((e) => e.school_year));
   if (!ex && id && relisted !== id) { relisted = id; void loadList(app); return { side: nav(app, tab, id), main: html`<div class="loading">불러오는 중…</div>` }; } // 다른 분이 방금 만든 시험이면 목록을 한 번 새로 받음
   if (!ex) {
     const first = list.filter((e) => e.school_year === M.year).sort((a, b) => b.round - a.round)[0];
@@ -146,10 +148,12 @@ function nav(app: App, tab: string, id: number): TemplateResult {
 
 /** 새 시험 만들기(관리, 원본 L837~L865): 학년도·차수(다음 번호)·이름, 앞 차수의 문항 구성·영역·배점 복사 */
 function createDialog(app: App): void {
-  const list = (M.list ?? []).filter((e) => e.school_year === M.year);
+  // 새 시험의 학년도는 올해가 기본(지난 해를 보고 있어도 — 1월에 앞 해 시험이 보일 때 새 해 시험을 지난 해로 만들지 않게). 올해 뒤 해를 보고 있으면 그 해
+  const year = Math.max(thisYear(), M.year);
+  const list = (M.list ?? []).filter((e) => e.school_year === year);
   const prev = [...list].sort((a, b) => b.round - a.round)[0];
   // 같은 학년도에 앞 차수 시험이 있으면 복사 칸을 처음부터 켠다(모의고사 걷기 12-22, 총괄 결정 4) — 없으면 칸 자체가 없음
-  const f = { year: M.year, round: list.length ? Math.max(...list.map((e) => e.round)) + 1 : 1, title: defaultTitle(app), copy: !!prev, err: "", busy: false };
+  const f = { year, round: list.length ? Math.max(...list.map((e) => e.round)) + 1 : 1, title: defaultTitle(app), copy: !!prev, err: "", busy: false };
   openDialog("새 시험 만들기", (close, redraw) => html`<div class="db">
       <div class="frm">
         <label>학년도 <input class="sel" type="number" aria-label="학년도" .value=${String(f.year)} @input=${(e: Event) => { f.year = Number((e.target as HTMLInputElement).value); }}></label>
