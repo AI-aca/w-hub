@@ -1,7 +1,7 @@
 // 온라인 진단 화면이 같이 쓰는 상태: 시험지 목록 · 고른 시험지(주소 조건 p=) · 그 시험지의 문항·묶음·파일 · 파일 보기 주소.
 // 서버: supabase/functions/api/areas/bank/*(bankPapers · bankQuestions · bankMediaUrl). 고른 시험지는 메뉴 전체에 걸친다(왼쪽 위 칸 고르기).
 import { api } from "../../../shared/core/api";
-import { markQ } from "../../../shared/core/route";
+import { markQ, parseRoute } from "../../../shared/core/route";
 import { errMsg, toast } from "../../../shared/ui/ui";
 import { can, type App } from "../../../shell/app";
 import { richPlain } from "../../../shared/core/rich_text";
@@ -90,7 +90,9 @@ export function pickPaper(app: App, id: number): void {
   S.parts = null;
   S.partsFor = id;
   S.partsErr = "";
-  markQ("diag", id ? { p: id } : {});
+  // 보던 탭(t=학생 통계·평균·AI·낱말)은 남긴다 — 시험지만 바꿨는데 탭이 첫 탭으로 돌아가지 않게(셋째 찾기 시험 B11)
+  const t = parseRoute().q.t;
+  markQ("diag", { ...(id ? { p: id } : {}), ...(t ? { t } : {}) });
   if (id && can(app, "bank", "viewer")) void loadParts(app, id);
   app.redraw();
 }

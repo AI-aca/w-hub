@@ -10,7 +10,7 @@ import { failHere } from "../../shared/ui/net";
 import { type Band, f1, pc, type Stat } from "../../shared/core/naesin_calc";
 import { href, withQ } from "../../shared/core/route";
 import { can, type App, wsName } from "../../shell/app";
-import { scoreMark } from "../../shared/core/naesin_pick";
+import { paperMark, scoreMark } from "../../shared/core/naesin_pick";
 import { paperSheet } from "../../shared/ui/paper";
 import { openPaperOne } from "../../shared/ui/paper_one";
 import { A, centerName, codesOf, keyArgs, keyStr, schoolOf } from "./state";
@@ -82,7 +82,17 @@ export function reportMain(app: App): TemplateResult {
   if (R.key !== key) void load(app, key);
   if (R.err) return failHere(R.err, () => { R.key = ""; R.err = ""; app.redraw(); });
   if (R.loading || R.key !== key) return html`<div class="loading">불러오는 중…</div>`;
-  return html`${reportScreen(view(), R.qs, head())}${scoresCard(app)}`;
+  return html`${reportScreen(view(), R.qs, head())}${otherPapers()}${scoresCard(app)}`;
+}
+
+/** 문항이 없는 시험 아래: 같은 학교·학년의 다른 시험에 저장된 문항 수(셋째 찾기 시험 A14 — 처음 열린 시험이 비어 시험을 바꿔야 하는 줄 몰랐음.
+ *  내신 성적의 빈 명단(scores/naesin/honor.ts otherExams, A07)과 같은 말). 시험은 위 시험 탭에서 고른다 */
+function otherPapers(): TemplateResult | typeof nothing {
+  if (R.qs.length) return nothing;
+  const o = ([[1, "중간"], [1, "기말"], [2, "중간"], [2, "기말"]] as [number, string][])
+    .filter(([sem, p]) => !(sem === A.sem && p === A.period))
+    .map(([sem, p]) => [`${sem}학기 ${p}`, paperMark(A.marks, { sem, period: p, school: A.school, grade: A.grade, exact: true })?.n ?? 0] as const).filter(([, n]) => n > 0);
+  return o.length ? html`<p class="note" data-testid="ana-other-papers">위 시험 탭에서 다른 시험을 골라 보세요(문항이 있는 시험: ${o.map(([l, n]) => `${l} ${n}문항`).join(" · ")}).</p>` : nothing;
 }
 
 /** 우리 학생 점수(X-11): 같은 학교·학년·시험의 내신 성적 요약. 이름은 없고, 성적이 없으면 그리지 않는다 */

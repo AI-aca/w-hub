@@ -9,6 +9,8 @@ import { menuRank } from "../../shared/core/menu";
 import { admYearOf, admYearSel } from "../../shared/ui/admyear";
 import { ask, errMsg, nw, openDialog, personName, toast, ymd } from "../../shared/ui/ui";
 import { kstYear } from "../../shared/core/kst";
+import { copyLink } from "./tab_admission";
+import { stuDrop } from "../../shell/stuslot";
 
 //   영재학교·과학고 입시 등록은 그 등록 줄의 입시 관리 표시(0025 · 항목 116)로 두 구분으로 보인다 — 입시 관리(생기부 + 자소서·면접·합불·링크) · 생기부 분석만.
 //   이름은 입시 화면(admission/work.ts WORK_KO)과 같은 말. 한 학생이 내신·실전특강·생기부 분석만·입시 관리 가운데 어느 조합이든 가질 수 있다(입시 둘은 해마다 하나).
@@ -131,6 +133,8 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
     try {
       await api("admProfileSave", { track_id: g.id, ver: g.profile_ver ?? 0, work_manage: on });
       toast(on ? `입시 ${g.school_year}학년도 입시 관리를 켰습니다.` : `입시 ${g.school_year}학년도를 '${TRACK_KO.record}'으로 바꿨습니다. 자료는 그대로 있습니다.`, "ok");
+      // 입시 화면 머리(admission/work.ts)와 같이: 관리 중인 다른 입시 관리 줄이 없으면 자소서·면접·지원·합격 목록에서 빠지므로 그 목록의 왼쪽 명단에서도 뺀다(셋째 찾기 시험 A27)
+      if (!on && !d.sci_regs.some((x) => x.id !== g.id && x.status === "active" && x.work_manage !== false)) stuDrop(o.studentId, ["essay", "interview", "apply"]);
       o.reload?.();
     } catch (e) { g.work_manage = was; toast(errMsg(e), "bad"); }
     o.setBusy(false);
@@ -175,6 +179,8 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
           <button class="btn pri" ?disabled=${f.busy} @click=${() => void go()}>${f.busy ? "등록 중…" : "입시 등록"}</button></div>`;
     }, { size: "s", leave: (how) => (f.busy ? { msg: `입시 등록을 저장하는 중입니다. ${how === "close" ? "닫아도" : "옮겨도"} 저장은 끝까지 됩니다.`, go: how === "close" ? "닫기" : "옮기기", stay: "기다리기" } : null) });
   };
+  // 학생 링크 = 관리 중 등록 줄 중 가장 늦은 입시 학년도 줄(linkOff 와 같은 규칙) — 그 줄에만 [학생 링크 복사](셋째 찾기 시험 A36: 자소서·면접 화면에 가지 않아도 복사)
+  const linkYear = Math.max(...d.sci_regs.filter((r) => r.status === "active").map((r) => r.school_year));
   const sp = d.special_courses;
   const nsYears = Object.keys(years).filter((k) => years[k].includes("naesin")).map(Number).sort((a, b) => b - a);
   return html`<div class="card stu-card stu-tracks" aria-label="학생 구분"><div class="ch"><h3>구분</h3>
@@ -188,6 +194,7 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
                   aria-label=${`입시 ${g.school_year}학년도 입시 관리(자소서·면접·합불·학생 링크)`} .checked=${live(g.work_manage !== false)}
                   @change=${(e: Event) => void setWork(g, (e.target as HTMLInputElement).checked)}>${TRACK_KO.manage}</label>
                 ${g.work_manage === false ? html`<span class="chip info">${TRACK_KO.record}</span>` : nothing}
+                ${g.work_manage !== false && g.school_year === linkYear ? html`<button class="btn sm" data-act="stu-link-copy" ?disabled=${o.busy} @click=${() => void copyLink(g.id)}>학생 링크 복사</button>` : nothing}
                 ${qtip(g.work_manage === false ? "켜면 자소서·면접·지원·합격 목록에도 나옵니다." : "끄면 생기부 분석만 하고 자소서·면접·지원·합격 목록에서 빠집니다(자료는 지우지 않음).")}`
               : html`<span class="chip info">${g.work_manage === false ? TRACK_KO.record : TRACK_KO.manage}</span>`}
             <span class="note">${yrs([g.school_year - 2, g.school_year - 1])} 학생 · ${nw(ymd(g.updated_at))} · ${personName(g.updated_by, g.updated_by_name, o.me)}</span>

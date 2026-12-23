@@ -269,6 +269,11 @@ Deno.test({ name: "같이 쓰기: 고치기 전 값(from)이 지금 값과 다�
   eq((await W(tch, "recordSave", { ...cell, field: "att", value: "지각", from: "출석" })).status, 200, "빈 출결 = 출석");
   eq((await W(tch, "recordSave", { ...cell, field: "book", value: true, from: false })).status, 200, "빈 교재 = 지참(false)");
   eq((await W(tch, "recordSave", { ...cell, field: "hw", value: "A", from: "B" })).status, 409);
+  // 셋째 찾기 시험 A37: 빈칸에 '출석'·'지참'을 고르면 저장된다(보기에만 같은 값이라 건너뛰면 칸이 '-'로 돌아가고 'N명 입력'이 늘지 않음)
+  const blank = { ...cell, student_id: I.가학생 };
+  eq((await W(tch, "recordSave", { ...blank, field: "att", value: "출석", from: null })).json.value, "출석", "빈 출결에 출석 저장");
+  eq((await W(tch, "recordSave", { ...blank, field: "book", value: false, from: null })).json.value, false, "빈 교재에 지참 저장");
+  eq((await W(owner, "recordSave", { ...blank, field: "att", value: "출석", from: null })).status, 200, "이미 출석이면 통과(다시 보내기)");
   // 동시에 같은 칸: 하나만 통과
   await race(["recordSave"], { statuses: [200, 409], calls: [80, 85].map((v) => () => W(v === 80 ? tch : owner, "recordSave", { ...cell, field: "beh", value: v === 80 ? 0 : 1, from: null })) });
 }});

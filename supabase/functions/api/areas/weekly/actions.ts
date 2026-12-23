@@ -218,7 +218,9 @@ export default [
       const now = recVal(f, cur?.v);
       if ("from" in body) {
         const v = clean(f, body.value);
-        if (norm(f, now) === norm(f, v)) return { ok: true, ver: (cur?.ver as number) ?? 0, value: now };
+        // 이미 같은 값이면 그대로 둔다. 비교는 저장된 값 그대로(same) — 빈칸과 '출석'·'지참'은 보기에만 같고 저장은 다르다
+        // (norm 으로 비교하면 빈칸에 출석·지참을 골라도 저장되지 않아 칸이 '-'로 돌아가고 'N명 입력'이 늘지 않았다 — 셋째 찾기 시험 A37)
+        if (same(now, v)) return { ok: true, ver: (cur?.ver as number) ?? 0, value: now };
         if (norm(f, now) !== norm(f, body.from)) {
           const shown = f === "book" ? (now ? "미지참" : "지참") : f === "att" ? norm(f, now) : now ?? "빈칸";
           fail(`이 칸을 그사이 다른 분이 ${shown}(으)로 바꿨습니다. 새 값을 확인한 뒤 다시 넣어 주세요.`, 409, "cell_conflict");

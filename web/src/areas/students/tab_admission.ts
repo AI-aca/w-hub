@@ -18,8 +18,9 @@ const RES_CLS: Record<string, string> = { 합: "ok", 불: "bad", 대기: "warn" 
 // 예상질문 묶음 열쇠(서버 admIqList): 작업공간 A 생기부 기반은 기준마다(record_gifted = 영재학교용, record = 과학고용 — 항목 116 (나))
 const IQ_KO = { ps: "자소서", record: "생기부", record_gifted: "생기부(영재학교용)" } as const;
 
-/** 학생 링크 복사(입시 › 합격·링크 표의 [링크]와 같은 서버 값 · 같은 알림 — 찾기 시험 A36: 학생 화면에서도 바로 복사) */
-async function copyLink(trackId: number): Promise<void> {
+/** 학생 링크 복사(입시 › 합격·링크 표의 [링크]와 같은 서버 값 · 같은 알림 — 찾기 시험 A36: 학생 화면에서도 바로 복사).
+ *  학생 링크로 학생이 자소서를 쓰고 면접 질문을 연습하므로 [자소서]·[면접]·[지원·합격] 탭과 [학생 정보] 구분 카드(tracks.ts)가 같이 쓴다(셋째 찾기 시험 A36) */
+export async function copyLink(trackId: number): Promise<void> {
   try {
     const t = await api<{ token: string; expires_at?: string }>("admLink", { track_id: trackId });
     const until = ymd(t.expires_at);
@@ -90,15 +91,17 @@ function trackCard(app: App, sid: string, t: FoTrack, part: AdmPart): TemplateRe
         ${line("지원·합격", html`${results(t.results)}${hasResult(t.results) ? nothing : applyGo}`)}
         ${linkBtn === nothing ? nothing : line("학생 링크", html`${linkBtn}`)}`;
   } else if (part === "essay") {
-    rows = line("자소서", e
+    rows = html`${line("자소서", e
       ? html`${e.status}${e.locked ? html` <span class="chip warn">잠금</span>` : nothing}${e.progress ? html` · ${e.progress.percent}% (${e.progress.written}/${e.progress.limit}자)` : nothing}${e.teacher_edits ? html` · 선생님 고침 ${e.teacher_edits}번` : nothing}
           <a class="btn sm" style="margin-left:8px" href=${admHref(app.ws, sid, "essay", tid)}>자소서 보기</a>`
-      : html`<span class="note">아직 없음</span>${go(admHref(app.ws, sid, "essay", tid), "자소서 화면으로")}`);
+      : html`<span class="note">아직 없음</span>${go(admHref(app.ws, sid, "essay", tid), "자소서 화면으로")}`)}
+      ${linkBtn === nothing ? nothing : line("학생 링크", html`${linkBtn} <span class="note">학생이 이 링크로 자소서를 씁니다</span>`)}`;
   } else {
-    rows = line("면접", iq?.sets
+    rows = html`${line("면접", iq?.sets
       ? html`${(["ps", "record_gifted", "record"] as const).filter((k) => iq.sets?.[k]).map((k, i) => html`${i ? " · " : ""}${k === "record" && !fo && iq.sets?.record_gifted ? "생기부(과학고용)" : IQ_KO[k]} ${iq.sets![k]!.count}개${iq.answered?.[k] ? ` (답 ${iq.answered[k]}개)` : ""}`)}
           <a class="btn sm" style="margin-left:8px" href=${admHref(app.ws, sid, "interview", tid)}>면접 보기</a>`
-      : html`<span class="note">${iq?.running?.length ? "만드는 중" : "아직 없음"}</span>${(can(app, "admission", "admin") ? btn(admHref(app.ws, sid, "interview", tid), "면접 화면에서 만들기") : nothing)}`);
+      : html`<span class="note">${iq?.running?.length ? "만드는 중" : "아직 없음"}</span>${(can(app, "admission", "admin") ? btn(admHref(app.ws, sid, "interview", tid), "면접 화면에서 만들기") : nothing)}`)}
+      ${linkBtn === nothing ? nothing : line("학생 링크", html`${linkBtn} <span class="note">학생이 이 링크로 예상질문 답을 연습합니다</span>`)}`;
   }
   return html`<div class="card" style="margin-bottom:14px" data-testid="stu-adm-track"><div class="ch">
       <h3>${t.school_year}학년도 입시</h3>
