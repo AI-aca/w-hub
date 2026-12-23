@@ -255,18 +255,8 @@ export function countYears(rows: TrackRow[], withArchived = false): { by: Record
   }
   return { by, none, all };
 }
-/**
- * 처음 고를 연도: 올해 학생이 있으면 올해. 없으면(해가 바뀐 직후 등) 자료가 있는 가장 최근 해 + 알림 한 줄.
- * 연도가 정해진 학생이 하나도 없으면 전체 + 알림.
- */
-export function firstYear(c: ReturnType<typeof countYears>): { year: YearPick; note: string } {
-  const now = thisYear();
-  if ((c.by[now] ?? 0) > 0 || !c.all) return { year: now, note: "" };
-  const ys = Object.keys(c.by).filter((y) => c.by[y] > 0).sort();
-  const last = ys.filter((y) => y <= now).at(-1) ?? ys.at(-1);
-  if (last) return { year: last, note: `${now}년 자료가 아직 없어 가장 최근 ${last}년 학생을 보여 드립니다.` };
-  return { year: "all", note: "연도가 정해진 학생이 없어 전체를 보여 드립니다." };
-}
+/** 처음 고를 연도 = 전체(총괄 결정 12-23 — 올해로 두면 연도 자료가 없는 학생이 가려져 안 보이는 쪽이 더 나쁨). 고르면 그 해만 */
+export const FIRST_YEAR: YearPick = "all";
 /** ready = 명단을 받았는가 — 받기 전에는 수 대신 '…', 받지 못했으면 '?'(0 으로 보이지 않게, #161 두 번째 확인 검수 낮음 6) */
 export function yearSelect(y: YearPick, c: ReturnType<typeof countYears>, onPick: (y: YearPick) => void, ready: boolean | "fail" = true): TemplateResult {
   const n = (v: number | undefined) => (ready === true ? v ?? 0 : ready === "fail" ? "?" : "…");

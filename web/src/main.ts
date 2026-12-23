@@ -21,7 +21,7 @@ import { stuSlot, visibleStudents } from "./shell/stuslot";
 import { studentSheet } from "./shell/studentreg";
 import { renderGate } from "./shell/gate";
 import { type LoginResp, stopPendingWatch, watchPending } from "./shell/pendwatch";
-import { tellAccessChange, watchAccess } from "./shell/permwatch";
+import { stopNoareaWatch, tellAccessChange, watchAccess, watchNoarea } from "./shell/permwatch";
 import { layout, visibleMenus, watchMore } from "./shell/layout";
 import { MENUS } from "./shared/core/menu";
 import { menuDenied } from "./shell/denied";
@@ -54,6 +54,9 @@ let lastGate: Parameters<typeof renderGate>[1] | null = null;
 let recheck: (() => void) | null = null;
 function gate(st: Parameters<typeof renderGate>[1]): void {
   if (st.kind !== "pending") { stopPendingWatch(); recheck = null; } // 대기 화면을 떠나면 다시 확인을 멈춘다(D1)
+  // 맡은 업무 없음 화면도 30초마다 스스로 확인해 영역이 생기면 다시 로그인 없이 들어간다(총괄 결정 12-23). 다른 화면으로 가면 멈춘다
+  if (st.kind === "noarea") watchNoarea(() => { start().catch((e: unknown) => gate({ kind: "error", msg: errMsg(e) })); });
+  else stopNoareaWatch();
   app = null;
   lastGate = st;
   const k = JSON.stringify(st);

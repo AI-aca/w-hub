@@ -10,7 +10,7 @@ import { stillHere, type StuTab, stuTabHref } from "../../shared/core/sturoute";
 import { errMsg } from "../../shared/ui/ui";
 import type { TableState } from "../../shared/ui/table";
 import { type App, centersOf } from "../../shell/app";
-import { countYears, firstYear, inYear, type Pick, savedPick, type Track, type TrackDetail, tracksIn, type TrackRow, type YearPick } from "./tracks";
+import { FIRST_YEAR, inYear, type Pick, savedPick, type Track, type TrackDetail, tracksIn, type TrackRow, type YearPick } from "./tracks";
 import type { ForeignReg } from "./foreign_reg";
 
 export interface Row extends TrackRow { id: string; name: string; name_no: number; center_id: number | null; school_name: string; entry_year: number | null; status: string; updated_at: string }
@@ -97,9 +97,9 @@ export interface AdmResp { admission: { registered: boolean; target: unknown; tr
 
 /** 처음 여는 목록의 구분 = 이 사람이 기억해 둔 구분, 없으면 전체(구분 없는 학생도 보이게 — 총괄 결정 12-23) */
 const defaultPick = (app: App): Pick => savedPick(app.me.user.email, app.ws) || "all";
-/** 연도·구분을 처음 열 때의 값으로(올해 · 기억한 구분) */
+/** 연도·구분을 처음 열 때의 값으로(전체 연도 · 기억한 구분) */
 export function defaultPicks(app: App): void {
-  ({ year: S.year, note: S.yearNote } = firstYear(countYears(S.rows)));
+  S.year = FIRST_YEAR; S.yearNote = "";
   if (S.tracked) S.pick = defaultPick(app);
 }
 
@@ -116,7 +116,7 @@ export async function loadList(app: App): Promise<void> {
     const r = await api<{ rows: Row[]; counts: Record<string, number> | null }>("studentList", { include_archived: S.archived });
     S.rows = r.rows;
     S.tracked = r.counts != null;
-    if (!S.year) ({ year: S.year, note: S.yearNote } = firstYear(countYears(S.rows)));
+    if (!S.year) { S.year = FIRST_YEAR; S.yearNote = ""; }
     if (S.tracked && !S.pick) S.pick = defaultPick(app);
     S.loaded = true; S.err = "";
   } catch (e) { S.err = errMsg(e); }

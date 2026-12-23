@@ -201,6 +201,7 @@ test("관리 걷기 2(1707): 승인 · 거절 · 권한 주기(센터) · 넓히
   await idle(page);
   const arow = page.locator(".area-card").first().locator("tbody tr").filter({ has: page.locator("td", { hasText: /^수업$/ }) });
   await expect(arow).toContainText("열림");
+  await expect(page.locator(".area-card td", { hasText: /^일정$/ })).toHaveCount(0); // 위 띠 메뉴가 없는 일정은 목록에 없음(총괄 결정 12-23)
   await shot(page, "08_영역열기닫기_목록");
   await press(arow.getByRole("button", { name: /닫기$/ }));
   const ask = page.getByRole("dialog", { name: "영역을 닫을까요?" });

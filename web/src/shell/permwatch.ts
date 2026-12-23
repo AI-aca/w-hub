@@ -3,7 +3,8 @@
 //   새 서버 동작 없음(me 그대로). 자주 부르지 않게: 창 돌아오기는 15초에 한 번, 403 은 3초에 한 번. 실패해도 알리지 않는다(다음 차례에 다시).
 import { api, ApiError, setForbiddenHandler } from "../shared/core/api";
 import { quietly } from "../shared/ui/net";
-import { after } from "../shared/ui/ui";
+import { after, every } from "../shared/ui/ui";
+import { RECHECK_MS } from "./pendwatch";
 import type { MeResp } from "../shared/core/types";
 
 const FOCUS_GAP = 15_000, FORBID_GAP = 3_000;
@@ -46,4 +47,24 @@ export function watchAccess(get: () => MeResp | null, changed: (me: MeResp) => v
   addEventListener("focus", () => void check(FOCUS_GAP));
   document.addEventListener("visibilitychange", () => { if (!document.hidden) void check(FOCUS_GAP); });
   setForbiddenHandler(() => void check(FORBID_GAP, true));
+}
+
+let stopNoarea: (() => void) | null = null;
+/** '아직 맡은 업무가 없습니다' 화면의 다시 확인을 멈춘다(그 화면을 떠날 때) */
+export function stopNoareaWatch(): void { stopNoarea?.(); stopNoarea = null; }
+/** '아직 맡은 업무가 없습니다' 화면이 스스로 다시 확인한다(총괄 결정 12-23 — 승인 대기처럼): 탭이 보이는 동안 30초마다 · 탭이 다시 보이면 곧바로.
+ *  me 를 조용히 다시 읽어 작업공간이 생겼으면 got(me). 로그인이 끝났으면(401) 멈춘다(끝난 로그인으로 계속 부르지 않게). 그 밖의 실패는 다음 차례에 다시 */
+export function watchNoarea(got: (me: MeResp) => void): void {
+  stopNoareaWatch();
+  let busy = false, on = true;
+  const check = (): Promise<void> | undefined => {
+    if (!on || busy) return undefined;
+    busy = true;
+    return quietly(() => api<MeResp>("me")).then((me) => { if (on && me.workspaces.length) { stopNoareaWatch(); got(me); } },
+      (e: unknown) => { if (e instanceof ApiError && e.status === 401) stopNoareaWatch(); }).finally(() => { busy = false; });
+  };
+  const onVis = (): void => { if (!document.hidden) void check(); };
+  document.addEventListener("visibilitychange", onVis);
+  const loop = every(RECHECK_MS, () => (document.hidden ? undefined : check()));
+  stopNoarea = () => { on = false; loop(); document.removeEventListener("visibilitychange", onVis); };
 }

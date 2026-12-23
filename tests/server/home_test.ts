@@ -9,6 +9,7 @@ import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_goog
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 
 import { testPort } from "../local/ports.mjs";
+import { pickYear } from "../../supabase/functions/api/lib/year_pick.ts";
 const JWKS_PORT = testPort("WHUB_TEST_JWKS_PORT", 8099);
 const DB_URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
 Deno.env.set("SUPABASE_DB_URL", DB_URL);
@@ -169,15 +170,15 @@ async function screenWeekly(u: string) {
   }
   return { none, part, open, fn, fp, mine: !!me, badge: !!badge };
 }
-async function screenMock(u: string) { // scores/view.ts: 학년도 = max(올해, 시험 학년도), 그 학년도의 가장 큰 차수, 왼쪽 목록의 'n명'
+async function screenMock(u: string) { // scores/view.ts: 학년도 = pickYear(올해, 시험 학년도), 그 학년도의 가장 큰 차수, 왼쪽 목록의 'n명'
   const list = ok200(await W(T[u], "mockList")).rows as J[];
-  const year = Math.max(Y, ...list.map((e) => e.school_year));
+  const year = pickYear(Y, list.map((e) => e.school_year));
   const ex = list.filter((e) => e.school_year === year).sort((a, b) => b.round - a.round)[0];
   return { id: ex?.id, takers: ex?.takers ?? 0 };
 }
-async function screenNaesin(u: string, ws = "weiz") { // scores/naesin/view.ts: 학년도 = max(올해, boot.years), 센터마다 시험 목록의 rows 합 — 고를 수 있는(사용 중) 과목만(state.ts subjectsOf)
+async function screenNaesin(u: string, ws = "weiz") { // scores/naesin/view.ts: 학년도 = pickYear(올해, boot.years), 센터마다 시험 목록의 rows 합 — 고를 수 있는(사용 중) 과목만(state.ts subjectsOf)
   const b = ok200(await W(T[u], "naesinBoot", { area: "scores_naesin" }, ws));
-  const year = Math.max(Y, ...(b.years as number[]));
+  const year = pickYear(Y, b.years as number[]);
   let n = 0;
   for (const c of b.centers as J[]) {
     const subs = (b.subjects as J[]).filter((x) => x.center_id === c.id && x.active).map((x) => x.name);
@@ -185,20 +186,16 @@ async function screenNaesin(u: string, ws = "weiz") { // scores/naesin/view.ts: 
   }
   return n;
 }
-async function screenAnalysis(u: string, ws = "weiz") { // analysis/view.ts: 올해 학년도, 센터 × 사용 중 과목(activeSubjects)마다 anaList 합
+async function screenAnalysis(u: string, ws = "weiz") { // analysis/view.ts: 학년도 = pickYear(올해, boot.years), 센터 × 사용 중 과목(activeSubjects)마다 anaList 합
   const b = ok200(await W(T[u], "naesinBoot", { area: "analysis" }, ws));
+  const year = pickYear(Y, b.years as number[]);
   let n = 0;
   for (const c of b.centers as J[]) for (const s of (b.subjects as J[]).filter((x) => x.center_id === c.id && x.active))
-    n += (ok200(await W(T[u], "anaList", { center_id: c.id, subject: s.name, school_year: Y }, ws)).papers as J[]).length;
+    n += (ok200(await W(T[u], "anaList", { center_id: c.id, subject: s.name, school_year: year }, ws)).papers as J[]).length;
   return n;
 }
-async function screenStudents(u: string, ws = "weiz") { // students/tracks.ts countYears + firstYear
-  const rows = (ok200(await W(T[u], "studentList", {}, ws)).rows as J[]).filter((r) => r.status === "active");
-  const by: Record<string, number> = {}, now = String(Y);
-  for (const r of rows) for (const k of Object.keys(r.years ?? {})) by[k] = (by[k] ?? 0) + 1;
-  const ys = Object.keys(by).filter((y) => by[y] > 0).sort();
-  const year = (by[now] ?? 0) > 0 || !rows.length ? now : ys.filter((y) => y <= now).at(-1) ?? ys.at(-1) ?? "all";
-  return year === "all" ? rows.length : by[year] ?? 0;
+async function screenStudents(u: string, ws = "weiz") { // students/tracks.ts FIRST_YEAR = 전체(보관 빼고)
+  return (ok200(await W(T[u], "studentList", {}, ws)).rows as J[]).filter((r) => r.status === "active").length;
 }
 async function screenAdmission(u: string) { // admission/view.ts: 관리 중 전체(학생마다 한 줄)의 '진단 전'(생기부 파일이 있고 진단이 없는 학생 — PR #150 검수 높음 1)
   const rows = ok200(await W(T[u], "admList")).rows as J[];
@@ -248,7 +245,7 @@ Deno.test({ name: "숫자마다 그 화면 조회가 주는 값과 같음(실전
   eq(card(await home("ys", "yonsei"), "naesin").value, await screenNaesin("ys", "yonsei"), "작업공간 B 내신");
   eq(card(await home("ys", "yonsei"), "analysis").value, await screenAnalysis("ys", "yonsei"), "작업공간 B 기출");
   eq(card(await home("ys", "yonsei"), "students").value, await screenStudents("ys", "yonsei"), "작업공간 B 학생");
-  eq(card(await home("tw"), "students").value, await screenStudents("tw"), "학생(올해·전체 센터)");
+  eq(card(await home("tw"), "students").value, await screenStudents("tw"), "학생(전체 연도·전체 센터)");
   const users = ok200(await call({ action: "userList", token: T.owner })).users as J[];
   eq(card(await home("owner"), "pending").value, users.filter((x) => x.status === "pending").length, "승인 대기 = 계정 화면");
   const pt = todoOf(await home("owner"), "pending");
@@ -616,16 +613,10 @@ Deno.test({ name: "속도: 가상 자료 수천 줄에서 0.5초 안(원장·센
 Deno.test({ name: "홈 SV5: studentsCard SQL 경량 집계 정합성(전체 조합) · 3,000명 5회 중앙값 < 100ms", ...opts, fn: async () => {
   const { studentRows } = await import("../../supabase/functions/api/areas/students/actions.ts");
   const { studentYearCounts } = await import("../../supabase/functions/api/lib/student_tracks.ts");
-  const { thisSchoolYear } = await import("../../supabase/functions/api/lib/naesin_calc.ts");
   const tx = sql as unknown as Parameters<typeof studentYearCounts>[0];
-  const nowStr = String(thisSchoolYear());
-  const makeCard = (all: number, by: Record<string, number>) => {
-    const ys = Object.keys(by).filter((y) => by[y] > 0).sort();
-    const year = (by[nowStr] ?? 0) > 0 || !all ? nowStr : ys.filter((y) => y <= nowStr).at(-1) ?? ys.at(-1) ?? "all";
-    return { key: "students", label: "학생", value: year === "all" ? all : by[year] ?? 0, unit: "명",
-      note: year === "all" ? "전체(연도가 정해진 학생 없음)" : year === nowStr ? `${nowStr}년(올해)` : `${year}년(올해 자료 없음)`,
-      go: { menu: "students", params: { year } } };
-  };
+  // 학생 카드 = 전체 연도 재원 학생 수(총괄 결정 12-23 — 학생 목록 처음 연도와 같음). 해마다 수(by)는 아래 정합성 대조에서 따로 본다
+  const makeCard = (all: number, _by: Record<string, number>) =>
+    ({ key: "students", label: "학생", value: all, unit: "명", note: "전체 연도", go: { menu: "students", params: { year: "all" } } });
   const oldCalc = async (ws: string, cids: number[] | null) => {
     const { rows, ym } = await studentRows(tx, ws, cids, false);
     const by: Record<string, number> = {};
