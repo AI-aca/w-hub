@@ -74,7 +74,8 @@ export function studentsView(app: App): View {
   const pick = S.pick || "all";
   // 명단이 비었을 때: 그 연도에 학생은 있는데 고른 구분에만 없으면 그렇게 알린다(예: '연도 없음'은 구분이 없는 새 학생뿐이라 '실전특강'으로는 0명)
   const pc = countPicks(inYearRows(S.rows.filter(byCenter)), S.archived);
-  const emptyMsg = S.tracked && pick !== "all" && pc.all > 0
+  const emptyMsg = !S.rows.length ? (can(app, "students", "editor") ? "명단에 학생이 없습니다. 오른쪽 위 [+ 학생 등록]으로 넣으세요." : "명단에 학생이 없습니다. 학생은 입력 권한이 있는 선생님이 넣습니다.")
+    : S.tracked && pick !== "all" && pc.all > 0
     ? `'${yearLabel(S.year)}' 명단에 '${pickLabel(pick)}' 학생이 없습니다. 위 구분을 '${pc.all === pc.none ? "구분 없음" : "전체"}'(으)로 바꾸면 ${pc.all}명이 보입니다.`
     : S.tracked && pick === "naesin" ? "이 연도에 내신 성적이 있는 학생이 없습니다. 다른 연도를 고르거나 검색하세요." : "이 연도에는 학생이 없습니다. 다른 연도·'전체'를 고르거나 검색하세요.";
   // 명단을 받기 전에는 수를 그리지 않는다(전에는 '년 학생 0명'·'2026년(올해) 0'이 불러오는 동안 보였다 — 누름 점검 중간 결과, #161)
