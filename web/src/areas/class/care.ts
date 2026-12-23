@@ -183,7 +183,7 @@ export function careMain(app: App, parts: string[]): TemplateResult {
       <div class="kpi"><div class="k">처리할 것</div><div class="v" style=${s.open ? "color:var(--bad)" : ""}>${s.open}<small>건</small></div><div class="s">미조치 ${s.pend} · 경보 대기 ${s.wait} · 기한 경과 ${s.over}</div></div>
       <div class="kpi"><div class="k">조치 완료</div><div class="v">${s.done}<small>/ ${s.n}건</small></div><div class="s">늦은 조치 포함</div></div>
       <div class="kpi"><div class="k">경보 기한 내 대응률</div><div class="v">${s.rate == null ? "-" : s.rate.toFixed(0)}<small>%</small></div><div class="s">기한 ${c.days}일 안에 조치 기록</div></div>
-      <div class="kpi"><div class="k">경보 평균 대응 일수</div><div class="v">${s.avg == null ? "-" : s.avg.toFixed(1)}<small>일</small></div><div class="s">경보 뒤 첫 조치까지</div></div></div>
+      <div class="kpi"><div class="k">경보 평균 대응 일수</div><div class="v">${s.avg == null ? "-" : f1(s.avg)}<small>일</small></div><div class="s">경보 뒤 첫 조치까지</div></div></div>
     ${p.pick === "all" && p.by === "teacher" ? overall(app, d, p) : nothing}
     ${table(app, F, after)}</div>`;
 }

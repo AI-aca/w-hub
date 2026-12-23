@@ -9,13 +9,13 @@
 // 동점 씨앗(TIE_SEEDS, 검수 L-1): 점수를 동점·반올림 경계 값(84.5·89.5·90.5·99.5·0.5·79.9·80.1·95 등)에서만 뽑고, 한 학생이 같은 점수를 이어 받는 경우
 //   ('직전 대비 →')·학교 14곳(8곳 자르기 동률)·학생 1~3명/20~120명 묶음·담당자 글자 정렬(Kim/kim/ㄱ/1반/10반/2반)을 넣는다.
 import { expect, test } from "@playwright/test";
-import * as O0 from "../server/wnaesin/result_original.js";
+import { resultOriginal, SEEN } from "../server/wnaesin/tie"; // 원본 그대로 + 평균 둘째 자리가 정확히 5 일 때만 손셈처럼 올림(일부러 다름, 총괄 결정 12-24)
 import * as W from "../../web/src/shared/core/naesin_calc";
 import { statsBody } from "../../web/src/areas/scores/naesin/result_view";
 import { ser, tokens } from "./mock_tokens";
 
 // deno-lint-ignore no-explicit-any
-const O: any = O0;
+const O: any = resultOriginal();
 // deno-lint-ignore no-explicit-any
 type J = any;
 const SEEDS = [20261204, 6262, 17];
@@ -162,7 +162,8 @@ for (const [seed, tie] of [...SEEDS.map((x) => [x, false] as const), ...TIE_SEED
   });
 }
 
-test("대조 건수", () => { console.log(`[내신 결과 대조] 씨앗 ${SEEDS.join(",")} · 동점 씨앗 ${TIE_SEEDS.join(",")} · 자료 ${compared}건 × 세 화면 · 차이 0 · 직전 대비 → ${sameDiff}칸`); expect(compared).toBe((SEEDS.length + TIE_SEEDS.length) * CASES); expect(sameDiff).toBeGreaterThan(50); });
+test("대조 건수", () => { console.log(`[내신 결과 대조] 씨앗 ${SEEDS.join(",")} · 동점 씨앗 ${TIE_SEEDS.join(",")} · 자료 ${compared}건 × 세 화면 · 차이 0 · 직전 대비 → ${sameDiff}칸`); expect(compared).toBe((SEEDS.length + TIE_SEEDS.length) * CASES); expect(sameDiff).toBeGreaterThan(50);
+  console.log(`[평균 .x5] ${SEEN.tie}칸 가운데 원본보다 0.1 높게(손셈과 같게) 보이는 칸 ${SEEN.up}`); expect(SEEN.up, "원본이 0.1 낮던 경우가 자료에 들어 있음").toBeGreaterThan(0); });
 
 test("일부러 다름: 명부 학생 번호로 이음 — 중3 → 고1 진학·전학한 학생도 한 사람(원본은 학교+이름+번호+입학기준연도라 두 사람)", () => {
   const base = { semester: 1, period: "중간", status: "정상", teacher_name: "", achievement: "", rank_grade: "", memo: "", name: "가나", name_no: 0 };

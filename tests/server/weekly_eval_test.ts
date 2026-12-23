@@ -5,6 +5,7 @@ import { deepStrictEqual } from "node:assert";
 import { evaluate, type ExamIn, type Rec, type Review, weeksOf } from "../../supabase/functions/api/lib/weekly_eval.ts";
 import { type EPart, type EScore, examOf, examStats } from "../../supabase/functions/api/lib/exam_calc.ts";
 import { trackOf } from "../../supabase/functions/api/lib/class_track.ts";
+import { fix1, sign1 } from "../../supabase/functions/api/lib/round1.ts";
 
 const near = (a: number | null | undefined, b: number, m: string) => { if (a == null || Math.abs(a - b) > 1e-9) throw new Error(`${m}: ${a} ≠ ${b}`); };
 const R = (session_id: number, student_id: string, subject_id: number, f: Partial<Rec>): Rec =>
@@ -204,4 +205,71 @@ Deno.test("기록 없음(총괄 12-23): 기록이 하나도 없는 학생은 점
   const o = evaluate({ ...base, records: [], reviews: [V("b", 1, 1, 40, "빼기")], exam: ex({ c: { 1: 200 } }), subjectsOf: () => [1] });
   deepStrictEqual(o.rows.map((r) => [r.student_id, r.nrec]), [["a", 0], ["b", 1], ["c", 1]]);
   deepStrictEqual(o.list.map((r) => r.student_id), ["c", "b"]);
+});
+
+Deno.test("소수 한 자리(fix1 · sign1): 둘째 자리 5 는 올림 — 80.85 가 소수 오차로 80.8 로 보이지 않게 · 빈 값 '-' · 0.0 으로 보이는 차이에 빼기 없음", () => {
+  // 0.00 ~ 200.00 을 0.01 씩 모두: 정수 셈(백분의 일)으로 반올림한 글자와 같음
+  for (let c = 0; c <= 20000; c++) { const t = Math.floor((c + 5) / 10); deepStrictEqual(fix1(c / 100), `${Math.floor(t / 10)}.${t % 10}`, `${c / 100}`); }
+  deepStrictEqual([fix1(80.85), fix1(73.05), fix1(99.95), fix1(99.94), fix1(0), fix1(null), fix1(undefined), fix1(NaN)], ["80.9", "73.1", "100.0", "99.9", "0.0", "-", "-", "-"]);
+  deepStrictEqual([sign1(1.25), sign1(-1.25), sign1(-1e-14), sign1(-0.04), sign1(-0.05), sign1(0), sign1(null)], ["+1.3", "−1.3", "+0.0", "+0.0", "−0.1", "+0.0", ""]);
+});
+
+Deno.test("동점(손 계산): 항목은 다르고 최종이 같은 두 학생은 같은 석차 · 0명 반 · 1명 반", () => {
+  // 가: 복습 80(20점) + 모의 60(21점) = 41 / 나: 복습 66(16.5점) + 모의 70(24.5점) = 41 / 다: 복습 0 + 모의 0. 출결 · 교재 · 태도(빈 칸 100) = 20
+  const inp = { ...base, records: [], reviews: [V("a", 1, 1, 80), V("b", 1, 1, 66), V("c", 1, 1, 0)], exam: ex({ a: { 1: 120 }, b: { 1: 140 }, c: { 1: 0 } }), subjectsOf: () => [1] };
+  const out = evaluate(inp);
+  deepStrictEqual(out.list.map((r) => [r.student_id, fix1(r.final), r.rank]), [["a", "61.0", 1], ["b", "61.0", 1], ["c", "20.0", 3]]);
+  deepStrictEqual(fix1(out.st.final), "47.3", "반 평균 (61 + 61 + 20) ÷ 3 = 47.33");
+  const none = evaluate({ ...inp, students: [] });
+  deepStrictEqual([none.list.length, none.st.n, fix1(none.st.final)], [0, 0, "-"], "0명 반: 평균 없음");
+  const one = evaluate({ ...inp, students: base.students.slice(0, 1) });
+  deepStrictEqual([one.list[0].rank, fix1(one.st.final)], [1, "61.0"], "1명 반: 1위 · 평균 = 그 학생");
+});
+
+Deno.test("정확한 분수 셈과 견줌: 보이는 점수(과목 종합 · 최종) · 석차 — 가상 학생 3,600명, 동점 포함", () => {
+  // 손셈 = BigInt 분수(소수 오차 없음). 항목 점수를 만드는 규칙은 위 7절 그대로 따로 적음
+  type F = [bigint, bigint];
+  const gcd = (a: bigint, b: bigint): bigint => (b ? gcd(b, a % b) : a < 0n ? -a : a);
+  const fr = (a: bigint, b = 1n): F => { const d = gcd(a, b) || 1n; return [a / d, b / d]; };
+  const add = (x: F, y: F) => fr(x[0] * y[1] + y[0] * x[1], x[1] * y[1]), mul = (x: F, y: F) => fr(x[0] * y[0], x[1] * y[1]);
+  const int = (v: number) => fr(BigInt(v)), avg = (a: F[]) => mul(a.reduce(add, fr(0n)), fr(1n, BigInt(a.length)));
+  const gt = (x: F, y: F) => x[0] * y[1] > y[0] * x[1], eq = (x: F, y: F) => x[0] === y[0] && x[1] === y[1];
+  const text = (x: F) => { const q = (x[0] * 20n + x[1]) / (2n * x[1]); return `${q / 10n}.${q % 10n}`; };
+  let seed = 20261224;
+  const rnd = () => { seed = (seed + 0x6D2B79F5) >>> 0; let t = seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const pick = <T>(a: T[]): T => a[Math.floor(rnd() * a.length)];
+  const PT: Record<string, number> = { A: 100, B: 60, C: 20, D: 0 };
+  let ties = 0;
+  for (let k = 0; k < 300; k++) {
+    const students = Array.from({ length: 12 }, (_, i) => ({ student_id: `s${i}`, name: `가상${i}`, name_no: 0 }));
+    const records: Rec[] = [], reviews: Review[] = [], comps: Record<string, Record<number, number>> = {}, fin = new Map<string, F>(), first = new Map<string, F>();
+    for (const { student_id: s } of students) {
+      comps[s] = { 1: pick([100, 110, 120, 130, 140, 150, 160]), 2: pick([100, 120, 140, 150]) };
+      const mock = avg([1, 2].map((r) => fr(BigInt(comps[s][r]), 2n)));
+      const sub = base.subjects.map((sb) => {
+        let abs = 0, late = 0, beh = 0;
+        const hw: string[] = [], act: string[] = [], rv = [pick([60, 70, 75, 80, 90]), pick([60, 70, 80, 85])];
+        for (const no of [1, 3]) { // 1주 · 2주 한 줄씩
+          const att = pick(["출석", "출석", "지각", "결석"]), b = pick([0, 0, 1, 2]);
+          hw.push(pick(["A", "A", "B", "C", "D"])); act.push(pick(["A", "B", "C"])); beh += b; abs += att === "결석" ? 1 : 0; late += att === "지각" ? 1 : 0;
+          records.push(R(no, s, sb.id, { att, beh: b || null, hw: hw.at(-1)!, act_g: act.at(-1)! }));
+        }
+        rv.forEach((v, i) => reviews.push(V(s, sb.id, i + 1, v)));
+        const part: [F, bigint][] = [[int(100 - 5 * abs - 2 * late), 5n], [int(100), 5n], [int(100 - 3 * beh), 10n], [avg(hw.map((g) => int(PT[g]))), 15n], [avg(act.map((g) => int(PT[g]))), 5n], [avg(rv.map(int)), 25n], [mock, 35n]];
+        return part.reduce((a, [v, w]) => add(a, mul(v, fr(w, 100n))), fr(0n));
+      });
+      first.set(s, sub[0]);
+      fin.set(s, add(mul(avg(sub.slice(0, 2)), fr(3n, 5n)), mul(sub[2], fr(2n, 5n)))); // 수학(대수 · 기하 평균) 60 : 과학 40
+    }
+    const out = evaluate({ ...base, students, records, reviews, exam: ex(comps), subjectsOf: () => [1, 2, 3] });
+    deepStrictEqual(out.list.length, 12);
+    for (const r of out.list) {
+      const me = fin.get(r.student_id)!, all = [...fin.values()];
+      deepStrictEqual(fix1(r.final), text(me), `최종 ${r.final}`);
+      deepStrictEqual(fix1(r.sub[1]), text(first.get(r.student_id)!), `대수 종합 ${r.sub[1]}`);
+      deepStrictEqual(r.rank, 1 + all.filter((x) => gt(x, me)).length, `석차 ${r.final}`);
+      if (all.filter((x) => eq(x, me)).length > 1) ties++;
+    }
+  }
+  deepStrictEqual(ties > 0, true, "동점 학생이 들어 있음");
 });

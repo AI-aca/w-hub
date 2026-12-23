@@ -4,6 +4,8 @@
 // 대조표 번호: 53_5단계_내신분석_원본대조표.md §3 (C-01·C-02·C-03·C-04·C-10·C-14·C-15·C-16·C-17 일부·C-18·C-21).
 // 평균 표시는 한 가지(f1, Q-07 확정 — 원본 입력 화면의 toFixed 는 쓰지 않는다. '일부러 다름' C-05).
 
+import { round1 } from "./round1.ts";
+
 export type Period = "중간" | "기말";
 export const PERIODS: Period[] = ["중간", "기말"];
 export const STATUSES = ["정상", "미응시", "특강신청", "휴회", "기타"] as const; // 원본 R_STATUS(L2119)
@@ -52,8 +54,8 @@ export function stat(rows: ScoreRow[]): Stat {
   return { n, all: rows.length, avg: n ? sum / n : null, full: v.filter((x) => x >= 100).length, p90: v.filter((x) => x >= 90).length,
     max: n ? Math.max(...v) : null, min: n ? Math.min(...v) : null };
 }
-/** 소수 한 자리 표시(f1 L2601). 빈 값은 '-' */
-export const f1 = (x: number | null | undefined): string => (x === null || x === undefined ? "-" : (Math.round(x * 10) / 10).toString());
+/** 소수 한 자리 표시(f1 L2601). 빈 값은 '-'. 일부러 다름(총괄 결정 12-24): 원본은 소수 오차로 .x5 평균이 가끔 0.1 낮음(73.3 · 68.6 → 70.9) → 손셈과 같게(71) */
+export const f1 = (x: number | null | undefined): string => (x === null || x === undefined ? "-" : round1(x).toString());
 /** 비율 표시(pc L2602): a÷b 를 % 소수 한 자리. b=0 이면 '-' */
 export const pc = (a: number, b: number): string => (b ? Math.round(a * 1000 / b) / 10 + "%" : "-");
 
@@ -161,8 +163,7 @@ export function examsOf(rows: QRow[]): { year: number; semester: number; period:
 }
 /** 그래프 선 하나. center = 센터 전체 점선 */
 export interface Series { label: string; data: (number | null)[]; center?: boolean }
-const r1 = (x: number): number => Math.round(x * 10) / 10;
-const avgPt = (x: Stat): number | null => (x.n ? r1(x.avg!) : null);
+const avgPt = (x: Stat): number | null => (x.n ? round1(x.avg!) : null);
 
 export interface SchoolTrend { labels: string[]; avg: Series[]; p90: Series[]; table: string[][] }
 /** 학교별 재원생 평균 추이(rRenderTSchool L2650~L2670): 학교를 안 고르면 기록 줄이 많은 학교 8곳(같으면 먼저 나온 학교) + 센터 전체.
@@ -233,6 +234,6 @@ export function personView(all: QRow[], key: string): { cells: string[][]; tones
     tones: mine.map((r) => (isValid(r) ? scoreTone(Number(r.score)) : "")),
     labels: mine.map((r) => examShort(r.school_year, r.semester, r.period)),
     score: mine.map((r) => (isValid(r) ? Number(r.score) : null)),
-    avg: mine.map((r) => { const a = avgOf(r); return a === null ? null : r1(a); }),
+    avg: mine.map((r) => { const a = avgOf(r); return a === null ? null : round1(a); }),
   };
 }

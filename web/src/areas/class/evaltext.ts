@@ -1,6 +1,7 @@
 // 평가 결과 자료 모양과 '강점·보완할 점' 문구(참고사이트 strengths 와 같은 기준: 반 평균과 ±3점). 칸 이름 mock = 실전특강 평가(문서 61).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { EV } from "../../shared/core/class_words";
+import { fix1 as f1, sign1 as sg } from "../../shared/core/round1";
 export interface Comp { attendance: number; textbook: number; attitude: number; activity: number; homework: number | null; test: number | null; mock: number | null; nt: number; ded: number; total: number; actN: number }
 /** part: 그 회차에 결석한 과목 이름(있으면 본 과목만으로 낸 값 — '일부 과목') */
 export interface Trend { round: number; math: number | null; sci: number | null; comp: number; part?: string[] }
@@ -52,8 +53,7 @@ export function partTag(rounds: number[] | null | undefined, trend?: Trend[]): T
 export const pvClass = (pv: string | null | undefined) => pv === "안전" ? "ok" : pv === "근접" ? "info" : pv === "소신" ? "warn" : pv === "도전" ? "bad" : "";
 export const schoolLabel = (n: string) => (n === "한국과학영재학교" ? n + "(부산)" : n);
 
-export const f1 = (v: number | null | undefined) => (v == null || Number.isNaN(v) ? "-" : v.toFixed(1));
-export const sg = (v: number | null | undefined) => (v == null || Number.isNaN(v) ? "" : (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(1));
+export { f1, sg };
 
 interface Item { d: number; t: string; s: string }
 /** 강점·보완할 점 각 3개까지(원본 strengths 와 같은 항목·기준·문구) */

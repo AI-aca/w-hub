@@ -9,6 +9,7 @@ import * as O0 from "./wnaesin/calc_original.js";
 // deno-lint-ignore no-explicit-any
 const O: any = O0; // 원본은 타입 없는 JS 라 그대로 받는다
 import * as W from "../../supabase/functions/api/lib/naesin_calc.ts";
+import { isTie } from "./wnaesin/tie.ts";
 
 const SEEDS = [20261201, 5151, 93];
 const CASES = Number(Deno.env.get("NAESIN_CALC_CASES") ?? 1200);
@@ -58,7 +59,7 @@ function make(r: () => number) {
 const orig = (x: { semester: number; period: string; score: number | string | null; status: string; level: string; grade: number; school_name: string; name: string }) =>
   ({ semester: x.semester, term: x.period, score: x.score, status: x.status, level: x.level, grade: x.grade, school_name: x.school_name, student_name: x.name });
 
-let compared = 0;
+let compared = 0, ties = 0, up = 0;
 for (const seed of SEEDS) {
   Deno.test(`원본 rBand·rValid·rStat·f1·pc·rSplit·maskName·점수 검사·curOf·cleanUnit·diffRank·normValue·회차·우수자와 차이 0 (씨앗 ${seed}, ${CASES}건)`, () => {
     const r = rng(seed);
@@ -68,7 +69,10 @@ for (const seed of SEEDS) {
       // 요약·평균 표시·비율 (C-02·C-03·C-04)
       deepStrictEqual(W.stat(rows), O.rStat(o), `씨앗 ${seed} ${n} rStat`);
       const s = W.stat(rows);
-      strictEqual(W.f1(s.avg), O.f1(s.avg)); strictEqual(W.f1(s.max), O.f1(s.max));
+      // 평균: 소수 둘째 자리가 정확히 5 일 때만 원본보다 0.1 높을 수 있다(일부러 다름, 총괄 결정 12-24 — 원본은 소수 오차로 낮게 보임). 그 밖은 원본과 같음
+      if (s.avg !== null && isTie(s.avg)) { ties++; strictEqual(W.f1(s.avg), String((Math.floor(s.avg * 10) + 1) / 10)); if (W.f1(s.avg) !== O.f1(s.avg)) up++; }
+      else strictEqual(W.f1(s.avg), O.f1(s.avg));
+      strictEqual(W.f1(s.max), O.f1(s.max));
       strictEqual(W.pc(s.p90, s.n), O.pc(s.p90, s.n)); strictEqual(W.pc(s.full, s.n), O.pc(s.full, s.n));
       for (let i = 0; i < rows.length; i++) {
         strictEqual(W.band(rows[i].score), O.rBand(o[i].score));
@@ -110,7 +114,8 @@ for (const seed of SEEDS) {
 }
 
 Deno.test("대조 건수 기록", () => {
-  console.log(`[내신 계산 대조] 씨앗 ${SEEDS.join(",")} · 자료 ${compared}건 · 차이 0`);
+  console.log(`[내신 계산 대조] 씨앗 ${SEEDS.join(",")} · 자료 ${compared}건 · 차이 0(평균 .x5 ${ties}건 가운데 원본보다 0.1 높음 ${up}건)`);
+  strictEqual(up > 0, true, "원본이 0.1 낮던 경우가 자료에 들어 있음");
   strictEqual(compared, SEEDS.length * CASES);
 });
 
@@ -128,4 +133,29 @@ Deno.test("학년 글자·지금 학년도", () => {
   strictEqual(W.gradeParts("중4"), null);
   strictEqual(W.thisSchoolYear(new Date("2026-12-31T15:30:00Z")), 2027, "한국 시간 1월 1일이면 새 학년도");
   strictEqual(W.thisSchoolYear(new Date("2026-12-31T14:30:00Z")), 2026);
+});
+
+// 손셈: 평균 · 인원 · 거르기(화면 값은 tests/e2e/calc_hand.spec.ts 가 같은 자료로 봄)
+Deno.test("내신 손셈: 평균 .x5 는 올림(정수 셈과 견줌) · 빈 점수 · 미응시 · 0명 · 1명 · 학교별 · 추이 · 우수자 경계", () => {
+  // 점수(0.1 단위) 1~40개의 평균을 정수 셈으로 반올림한 값과 같음
+  const r = rng(1224);
+  for (let i = 0; i < 20000; i++) {
+    const t = Array.from({ length: 1 + Math.floor(r() * 40) }, () => Math.floor(r() * 1001)), sum = t.reduce((a, b) => a + b, 0);
+    strictEqual(W.f1(W.stat(t.map((x) => ({ score: x / 10, status: "정상" }))).avg), String(Math.floor((2 * sum + t.length) / (2 * t.length)) / 10), t.join(","));
+  }
+  const q = (school_id: number, score: number | null, status = "정상"): W.QRow => ({ school_year: 2026, semester: 1, period: "중간", school_id, school_name: school_id === 1 ? "가상중" : "가상고", level: school_id === 1 ? "중" : "고",
+    grade: school_id === 1 ? 2 : 1, student_id: null, name: `가상${score}`, name_no: 0, score, status, teacher_name: "", achievement: "", rank_grade: "", memo: "" });
+  const rows = [q(1, 73.3), q(1, 68.6), q(2, 100), q(2, 89.9), q(2, null), q(2, 95, "특강신청")];
+  const f = { sem: 1, period: "중간" as const, school: 0, grade: 0, level: "" };
+  const v = W.statsView(rows, f);
+  // 331.8 ÷ 4 = 82.95 → 83 · 가상중 141.9 ÷ 2 = 70.95 → 71 · 가상고 189.9 ÷ 2 = 94.95 → 95(빈 점수 · 특강신청은 뺌)
+  deepStrictEqual(v.kpi.map((x) => x[0]), ["4", "83", "1", "1", "100 / 68.6"]);
+  deepStrictEqual(v.bySchool, [["가상고", "1", "2", "95", "1", "1 (50%)"], ["가상중", "2", "2", "71", "0", "0 (0%)"]]);
+  const none = W.stat(W.qFilter(rows, { ...f, grade: 3 })), one = W.stat([q(1, 68.6)]);
+  deepStrictEqual([none.n, W.f1(none.avg), W.pc(none.p90, none.n)], [0, "-", "-"], "0명");
+  deepStrictEqual([one.n, W.f1(one.avg)], [1, "68.6"], "1명");
+  deepStrictEqual(W.schoolTrend(rows, { school: 1, schoolName: "가상중", grade: 0, level: "" }).avg.map((s) => s.data), [[71]], "추이 선도 같은 값");
+  const on = { 중1: true, 중2: true, 중3: true, 고등: true };
+  const cnt = (cut: number) => W.honorGroups(rows, 1, "중간", cut, on).reduce((a, [, x]) => a + x.length, 0);
+  deepStrictEqual([cnt(90), cnt(89.9), cnt(100), cnt(0)], [1, 2, 1, 4], "우수자: 기준과 같은 점수는 들어감 · 특강신청 · 빈 점수는 빠짐");
 });

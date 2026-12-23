@@ -20,7 +20,7 @@ import { periodsReady, termPeriods } from "../../lib/report_periods.ts";
 import { termUsed } from "../../lib/weekly_rules_used.ts";
 import { type Adm, admission, type Cut, cutBySchool, pvOf, SCHOOL_NAMES, SCHOOLS, schoolInRow, schoolOf } from "../../lib/weekly_admit.ts";
 import { mean, type Row, type Trend } from "../../lib/weekly_eval.ts";
-import { actionPlan, f1, mockTable, type Stats, strengths } from "../../lib/weekly_report.ts";
+import { actionPlan, f1, mockTable, sg, type Stats, strengths } from "../../lib/weekly_report.ts";
 import { kstToday } from "../../lib/week_score.ts";
 import { EV } from "../../lib/class_words.ts";
 import { examWorld } from "../weekly/dashboard.ts";
@@ -295,7 +295,7 @@ export async function novData(tx: Tx, ws: string, t: { id: number; course_id: nu
 /** 총평 자동 문안(사이트 11월 진단 글 꼴) */
 function novSummary(name: string, title: string, x: number | null, y: number | null, sw: { good: { s: string }[]; bad: { s: string; g?: string }[] }) {
   const d = (x ?? 0) - (y ?? 0);
-  let s = `${name} 학생은 새학기 전 ${title} ${EV}에서 ${EV} 종합 평균 ${f1(x)}점(200점 만점)으로 반 평균 ${f1(y)}점보다 ${Math.abs(d).toFixed(1)}점 ${(x ?? 0) >= (y ?? 0) ? "높습니다" : "낮습니다"}. `;
+  let s = `${name} 학생은 새학기 전 ${title} ${EV}에서 ${EV} 종합 평균 ${f1(x)}점(200점 만점)으로 반 평균 ${f1(y)}점보다 ${f1(Math.abs(d))}점 ${(x ?? 0) >= (y ?? 0) ? "높습니다" : "낮습니다"}. `;
   if (sw.good[0]) s += `가장 큰 강점은 ${sw.good[0].s}이고, `;
   if (sw.bad[0]) s += `${sw.bad[0].s} 부분은 보완이 필요합니다. `; else if (sw.good[0]) s += "뚜렷한 약점 없이 고르게 유지되고 있습니다. ";
   s += `새학기 첫 리포트까지 ${sw.bad[0]?.g ?? "지금의 흐름을 유지하는 것"}이 목표입니다.`;
@@ -305,6 +305,6 @@ function novSummary(name: string, title: string, x: number | null, y: number | n
 /** 차트 아래 설명(학기 chartNote 와 같은 꼴, 회차 이름만 11월) */
 function novChartNote(trend: Trend[], st: Stats, nameOf: (m: number) => string, h1: Adm | null, hope1: string) {
   const pm = mean(trend.map((t) => t.comp)), c = mean(trend.map((t) => st.round[t.round]?.comp).filter((v): v is number => v != null));
-  const d = (pm ?? 0) - (c ?? 0), sg = (v: number) => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(1);
-  return `${trend.map((t) => nameOf(t.round)).join(" · ")} ${EV} 환산 총점은 ${trend.map((t) => f1(t.comp)).join(" → ")}점이고, 평균 ${f1(pm)}점은 반 평균 ${f1(c)}점보다 ${Math.abs(d).toFixed(1)}점 ${(pm ?? 0) >= (c ?? 0) ? "높습니다" : "낮습니다"}.${h1 && h1.m != null ? ` 1지망 ${hope1}의 합격 안전선(합격률 80% 이상)과의 차이는 ${sg(h1.m)}점입니다.` : ""}`;
+  const d = (pm ?? 0) - (c ?? 0);
+  return `${trend.map((t) => nameOf(t.round)).join(" · ")} ${EV} 환산 총점은 ${trend.map((t) => f1(t.comp)).join(" → ")}점이고, 평균 ${f1(pm)}점은 반 평균 ${f1(c)}점보다 ${f1(Math.abs(d))}점 ${(pm ?? 0) >= (c ?? 0) ? "높습니다" : "낮습니다"}.${h1 && h1.m != null ? ` 1지망 ${hope1}의 합격 안전선(합격률 80% 이상)과의 차이는 ${sg(h1.m)}점입니다.` : ""}`;
 }

@@ -6,6 +6,7 @@
 //   시험 경보는 학생이 듣는 과목마다 한 줄(과목 담당 선생님이 각각 챙김). 반 평균 = 그 회 같은 반(시험 날의 반) 학생의 환산 평균.
 import { type Session, weeksOf } from "./weekly_eval.ts";
 import { EV } from "./class_words.ts";
+import { fix1, sign1 } from "./round1.ts";
 
 export interface AlertCfg { drop: number; gap: number; rep: number; days: number }
 export interface ACell { session_id: number; class_id: number; subject_id: number | null; staff_id: string | null }
@@ -28,7 +29,6 @@ export interface Alert {
   date: string; due: string; rs: Reason[]; st: "wait" | "over" | "done" | "late"; days: number | null; left: number | null; logs: AFollow[];
 }
 
-const sg = (v: number) => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(1);
 const addD = (s: string, k: number) => { const [y, m, d] = s.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d + k)).toISOString().slice(0, 10); };
 const dDiff = (a: string, b: string) => Math.round((Date.parse(a) - Date.parse(b)) / 864e5);
 const BADHW = (v: string) => v === "C" || v === "D", BADATT = (v: string) => v === "결석" || v === "지각";
@@ -130,9 +130,9 @@ export function computeAlerts(inp: AInput): Alert[] {
       const o = inp.exam.of(x.round, s.student_id);
       if (!o) continue;
       const av = inp.exam.avg(x.round, o.cls), pos = av == null ? null : o.v - av, prev = mocks[mocks.length - 1], rs: Reason[] = [];
-      if (prev && prev.pos != null && pos != null && prev.pos - pos >= cfg.drop) rs.push({ t: "mock", x: `${EV} 반 평균 대비 ${sg(prev.pos)} → ${sg(pos)} (${(prev.pos - pos).toFixed(1)}점 하락)` });
+      if (prev && prev.pos != null && pos != null && prev.pos - pos >= cfg.drop) rs.push({ t: "mock", x: `${EV} 반 평균 대비 ${sign1(prev.pos)} → ${sign1(pos)} (${fix1(prev.pos - pos)}점 하락)` });
       const gp = pos != null && -pos >= cfg.gap;
-      if (gp && !(prev && prev.gap) && !rs.length) rs.push({ t: "mock", x: `${EV} 반 평균보다 −${(-pos!).toFixed(1)}` });
+      if (gp && !(prev && prev.gap) && !rs.length) rs.push({ t: "mock", x: `${EV} 반 평균보다 −${fix1(-pos!)}` });
       mocks.push({ pos, gap: gp });
       if (rs.length) for (const sub of subs) push(s.student_id, sub, `r${x.round}`, x.date, rs.map((y) => ({ ...y })));
     }
