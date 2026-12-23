@@ -62,6 +62,20 @@ Deno.serve({ port: SIGN_PORT, onListen: () => {} }, async (req) => {
 void jwks;
 
 const { handle } = await import("../../supabase/functions/api/handler.ts");
+// 서버 함수(lib/auth.ts)의 구글 열쇠 보관(jose: 처음 로그인 때 받아 10분 보관, 받기 한도 5초)을 '준비됨' 전에 채우고 1분마다 확인한다.
+//   PC 가 바쁘면 이 프로세스 안의 두 번 건너 받기(→ /certs → 가짜 열쇠 서버)가 5초를 넘겨, 새로 띄운 서버의 첫 로그인이 google_invalid 로 지고
+//   시험은 빈 토큰으로 다음 요청을 보내 '로그인이 필요합니다'로 떨어졌다(보고 — 부하를 걸어 재현). 확인은 DB 를 건드리지 않는다(verifyGoogle 만).
+//   보관이 10분을 넘으면 그 뒤 첫 확인이 다시 받으므로, 로그인이 받기를 기다리는 때는 1분 안쪽으로 줄어든다.
+const { verifyGoogle } = await import("../../supabase/functions/api/lib/auth.ts");
+async function warmKeys(): Promise<void> {
+  for (let i = 1; i <= 5; i++) {
+    const t = Date.now();
+    try { await verifyGoogle(await googleToken({ email: "warm-keys@test.kr" }), TEST_CLIENT_ID); return; }
+    catch (e) { console.log(`[열쇠 미리 받기 실패] ${new Date().toISOString()} ${i}번째 걸림=${Date.now() - t}ms ${(e as Error).message}`); }
+  }
+}
+await warmKeys();
+setInterval(() => void warmKeys(), 60_000);
 // 로그인이 토큰 없이 끝나면(검증 실패 401 · 너무 많음 429 · 서버 오류 등) 까닭을 시험 서버 기록(verify.sh 의 whub-serve*.log)에 남긴다 — 로컬 로그인 흔들림을 가리려고.
 //   서버 함수는 jose 의 실패 까닭을 감추므로(lib/auth.ts) 그 순간 열쇠 주소를 한 번 더 불러 받는지·몇 ms 걸리는지도 같이 적는다. 승인 대기(state)는 실패가 아니라 적지 않는다.
 async function jwksProbe(): Promise<string> {

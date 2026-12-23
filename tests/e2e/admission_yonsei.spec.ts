@@ -116,6 +116,8 @@ test("입시 목록(입력): 센터 거르기·센터 칸 없음 · 학급 거�
   await expect(page.locator(".top .mgrp").getByRole("link")).toHaveText(["생기부", "자소서", "면접", "지원·합격"]);
   await expect(page.getByLabel("반별 인원")).toContainText("A반 1명");
   await expect(page.getByLabel("반별 인원")).toContainText("B반 1명");
+  // 무엇을 센 수인지 앞에 이름(칩 '전체'와 다름 — 학년도 전체, 총괄 결정)
+  await expect(page.getByLabel("반별 인원")).toHaveText(/^(\d{4}학년도 전체|모든 학년도) · 반별: 전체 \d+명, /);
   for (const v of ["생기부", "합격·링크", "자소서", "면접"]) {
     await view(page, v);
     await expect(rows(page)).toHaveCount(3);
@@ -136,6 +138,11 @@ test("입시 목록(입력): 센터 거르기·센터 칸 없음 · 학급 거�
   await chips.getByRole("button", { name: /^서류 전형 합격/ }).click();
   await expect(rows(page)).toHaveCount(1);
   await expect(rows(page).first()).toContainText("가상외가");
+  await expect(page.getByLabel("반별 인원"), "칩으로 좁혀도 반별 인원 줄은 학년도 전체").toContainText("전체 3명");
+  await page.setViewportSize({ width: 1707, height: 960 });
+  await page.addStyleTag({ content: ".top .ws-switch [role=tab],.chip.wsname{font-size:0}.top .ws-switch [role=tab]::after,.chip.wsname::after{font-size:12px;content:'작업공간 B'}" }); // 사진에 작업공간 이름을 남기지 않음
+  await shot(page, "03b_반별인원_이름_칩과_다른_수", false);
+  await page.setViewportSize({ width: 1360, height: 860 });
   await chips.getByRole("button", { name: /^서류 전형 합격/ }).click();
   await expect(rows(page)).toHaveCount(3);
   await expect.poll(async () => (await db`select result_1st from admission.profiles where track_id = ${S.tF1}`)[0].result_1st).toBe("합");
