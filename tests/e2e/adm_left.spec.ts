@@ -97,6 +97,8 @@ test("167 지원·합격 [연락처·담당] 표: 지원학교 둘·수학/과�
   await call(request, "admProfileSave", { track_id: S.tA, ver: rows.find((r) => r.track_id === S.tA)!.ver, target_school: SCH, gifted_school: "가상영재학교", math_teacher: "가상수학쌤", science_teacher: "가상과학쌤" });
   await open(page, "owner@test.kr", "/#/weiz/apply");
   const seg = page.getByRole("tablist", { name: "지원·합격 표" });
+  // 요구 12: 본문의 고르기 줄은 글자 폭만큼(전에는 이 줄만 본문 폭 전체로 늘어나 다른 화면과 달랐음)
+  expect((await seg.boundingBox())!.width).toBeLessThan(320);
   await seg.getByRole("tab", { name: "연락처·담당" }).click();
   await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "센터", "학교", "영재학교 지원학교", "과학고 지원학교", "수학 담당", "과학 담당", "학부모 연락처", "학생 연락처", "입시 정보"]);
   const a = row(page, "가상남갑").locator("td");
