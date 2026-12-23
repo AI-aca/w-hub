@@ -5,7 +5,7 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
-import { failAction, lastToast, lostReply, noFalseSaved, secondWindow, sent } from "./save_walk_kit";
+import { failAction, lastToast, lostReply, noFalseSaved, secondWindow, sent, shot, shotNames } from "./save_walk_kit";
 import { seedTermMock } from "./term_mock_seed";
 import { API } from "./urls";
 
@@ -140,6 +140,29 @@ test("조치 기록: 쓰기 답이 끊긴 뒤 다시 눌러도 하나 · 새로 
   await noFalseSaved(b, /^삭제했습니다/);
   await expect(line(b), "이미 지워진 줄은 화면에서도 빠짐").toHaveCount(0, { timeout: 15_000 });
   await b.context().close();
+});
+
+test("조치 기록 날짜가 고른 기간 밖: 저장 전에 그 자리에 한 줄로 알림(막지 않음) · 기간 안으로 고치면 사라짐 · 끝날과 다음 날 · 그대로 저장하면 목록에 없고 미조치", async ({ page, request }) => {
+  shotNames();
+  await openAs(page, "owner@test.kr", `${url("care")}?f=all`);
+  const row = page.locator('table.fu tbody tr[data-kind="low5"]').first();
+  await row.getByRole("button", { name: "기록 남기기" }).click();
+  const d = page.getByRole("dialog", { name: /^조치 기록/ }), day = d.getByLabel("날짜"), note = d.locator("#fu-out");
+  const OUT = "이 기록은 고른 기간(03-21 (토) ~ 06-30 (화)) 밖이라 이 목록에는 안 보이고 미조치로 남습니다.";
+  await day.fill("2026-04-01");
+  await expect(note, "기간 안이면 없음").toHaveCount(0);
+  for (const [v, out] of [["2026-03-20", true], ["2026-03-21", false], ["2026-06-30", false], ["2026-07-01", true]] as const) {
+    await day.fill(v);
+    if (out) await expect(note, v).toHaveText(OUT); else await expect(note, v).toHaveCount(0);
+  }
+  await d.getByLabel("내용").fill("가상 기간 밖 상담");
+  await expect(day, "다시 그려도 고른 날짜 그대로").toHaveValue("2026-07-01");
+  await shot(page, "care_period_note");
+  await sent(page, "followupSave", () => d.getByRole("button", { name: "저장", exact: true }).click());
+  await expect(d).toHaveCount(0);
+  await expect(row, "알린 대로 미조치").toHaveAttribute("data-st", "pend");
+  await expect(row.locator(".lg-line")).toHaveCount(0);
+  expect(((await call(request, "focusData", { term_id: S.term, k: null })).follows as J[]), "이 기간 목록에 없음").toEqual([]);
 });
 
 const editRep = async (page: Page, n: string): Promise<ReturnType<Page["locator"]>> => {
