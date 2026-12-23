@@ -51,7 +51,8 @@
 /* 센터 표시(총괄 12-19): 남색으로 채우지 않는다. 여럿이면 다른 고르기(select.sel)와 같은 꼴, 하나면 같은 테두리 상자에 이름만(꺾쇠 없음) */
 /* 센터가 하나뿐일 때의 이름(누르지 않음): 남색으로 채운 굵은 칩 — 여러 센터 계정의 고르기 상자와 같은 자리 · 같은 높이(요구 27 '센터는 좀 강조를', 총괄 task_b489edf234f1).
    고르기(.pick)는 아래에서 바탕 · 여백을 다시 없앤다 */
-.hctr{display:inline-flex;align-items:center;height:var(--ctl);padding:0 var(--sp-4);border:0;border-radius:var(--r-pill);background:var(--brand);color:var(--on-brand);font-size:var(--fs-m);font-weight:700;white-space:nowrap;box-sizing:border-box;cursor:default}
+/* 센터 이름(누르지 않음): 채운 알약은 옆 누르는 알약과 같은 꼴이라 쓰지 않는다 — 왼쪽 남색 막대 + 남색 굵은 글자 꼬리표(요구 27 강조 · 총괄 msg_bc357a85d27e) */
+.hctr{display:inline-flex;align-items:center;height:var(--ctl);padding:0 0 0 var(--sp-2);border:0;border-left:3px solid var(--brand);border-radius:0;background:transparent;color:var(--brand);font-size:var(--fs-m);font-weight:700;white-space:nowrap;box-sizing:border-box;cursor:default}
 .hctr.pick{padding:0;border:0;border-radius:0;background:transparent;color:var(--ink2);font-weight:600}
 .head .hctr.pick select.sel{width:auto;min-width:calc(var(--sp-7) * 2 + var(--sp-4));height:var(--ctl);cursor:pointer}
 
@@ -64,7 +65,7 @@
 .hrow{min-height:var(--ctl)}
 /* 고르는 칸 줄(거름 줄): 흰 판 하나 안에 한 줄. 차례는 모든 화면 같게 — 학년도 | 화면 고유 탭(시험 등) | 좁히기(고르기, 이름표) → 찾기 → 더 보기
    (layout.ts condBar 의 first · lead · body). 급이 다르다:
-   - 센터는 거름 줄이 아니라 화면 제목 옆 남색 알약(.hctr). 거름 줄 맨 앞은 학년도(굵은 글자 · 굵은 이름표), 뒤와는 세로 줄로 가른다.
+   - 센터는 거름 줄이 아니라 화면 제목 옆 남색 꼬리표(.hctr — 왼쪽 막대 + 굵은 글자, 채우지 않음). 거름 줄 맨 앞은 학년도(굵은 글자 · 굵은 이름표), 뒤와는 세로 줄로 가른다.
    - 화면 고유 탭(시험처럼 내용을 통째로 바꾸는 것): 밑줄 탭 한 모양. 뒤와는 세로 줄로 가른다.
    - 좁히기(과목·학교급·학교·학년·반영 학기…): 고르기 한 모양 + 흐린 이름표, 보통 굵기 글자 */
 .cond{margin-top:var(--sp-4);background:var(--panel);border:1px solid var(--line);border-radius:var(--r-l);padding:var(--sp-2) var(--sp-3)}
