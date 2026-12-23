@@ -6,7 +6,8 @@ import { thisSchoolYear } from "../../../shared/core/naesin_calc";
 import { pickYear } from "../../../shared/core/year_pick";
 import { paperMark } from "../../../shared/core/naesin_pick";
 import { href, withQ } from "../../../shared/core/route";
-import { can, type App, type View } from "../../../shell/app";
+import type { App, View } from "../../../shell/app";
+import { naesinNeed } from "../../../shell/denied";
 import { head } from "../../../shell/layout";
 import { failHere } from "../../../shared/ui/net";
 import { autoPick, ensureWatch, keyOf, loadBoot, loadList, loadMarks, loadSheet, N, resetN, schoolsOf, subjectsOf } from "./state";
@@ -74,7 +75,9 @@ function main(app: App, want: string, cond: TemplateResult): TemplateResult {
     actions: html`${toReport}${logBtn}`,
     save: tab === "input" && N.subject ? naesinSave(app) : undefined,
   });
-  if (!N.subject) return html`${hd}<div class="content"><div class="card"><div class="empty">과목이 없습니다. ${can(app, "analysis", "admin") ? html`<a class="btn sm" href=${href(app.ws, "naesin", "qsettings")}>내신 설정에서 과목 넣기</a>` : "과목은 내신 설정(관리 권한)에서 만듭니다."}</div></div></div>`;
+  // 과목 · 학교가 없으면 안내 상자 하나(조건 줄에는 고르는 것만). 학교가 없어도 이미 있는 기록은 그대로 보인다
+  const need = naesinNeed(app, !!N.subject, schoolsOf(N.center).length > 0 || !!N.sheet?.rows.length);
+  if (need) return html`${hd}<div class="content">${need}</div>`;
   if (tab === "stats") return html`${hd}${statsMain(app)}`;
   if (tab === "school") return html`${hd}${schoolMain(app)}`;
   if (tab === "student") return html`${hd}${studentMain(app)}`;
