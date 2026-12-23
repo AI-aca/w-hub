@@ -156,6 +156,36 @@ test("묶음 하나뿐인 계정(내신 성적만): 묶음 제목 없이 상자 
   await expect(nav.locator(".s2 .sgrp")).toHaveCount(1);
   await expect(nav.locator(".s2 .sgrp a.item")).toHaveCount(5);
 });
+test("왼쪽 목록이 없는 홈 · 학생 목록의 본문 폭 = 왼쪽 목록이 있는 화면의 본문 폭(1707, 펼침 · 접음) · 양옆 여백이 같음(요구 1)", async ({ page }) => {
+  test.setTimeout(120_000);
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr", "원장");
+  /** 머리와 본문 안쪽(여백 뺀) 왼쪽 끝 · 폭, 화면 오른쪽 끝까지 남는 폭 */
+  const body = async (path: string) => {
+    await page.goto(`/#/weiz/${path}`);
+    await expect(page.locator("main.main > .content")).toBeVisible();
+    await expect(page.locator("main.main > .content > .loading")).toHaveCount(0);
+    return page.evaluate(() => [".head", ".content"].map((s) => {
+      const e = document.querySelector<HTMLElement>(`main.main > ${s}`)!, cs = getComputedStyle(e), r = e.getBoundingClientRect();
+      const l = r.left + parseFloat(cs.paddingLeft), right = r.right - parseFloat(cs.paddingRight);
+      return { l: Math.round(l), w: Math.round(right - l), rest: Math.round(document.documentElement.clientWidth - right) };
+    }));
+  };
+  await page.setViewportSize({ width: 1707, height: 897 });
+  for (const fold of ["펼침", "접음"]) {
+    await body("naesin/input");
+    if (fold === "접음") await page.locator(".side .tog[aria-expanded=true]").click();
+    const want = (await body("naesin/input"))[1].w;
+    for (const path of ["home", "students"]) for (const b of await body(path)) {
+      expect(b.w, `${fold} ${path}: 본문 폭`).toBe(want);
+      expect(b.l, `${fold} ${path}: 양옆 여백 같음`).toBe(b.rest);
+    }
+  }
+  // 1599 아래는 폭을 다 쓴다(홈 할 일 글이 잘림)
+  await page.setViewportSize({ width: 1440, height: 900 });
+  expect((await body("students"))[1].l).toBe(32);
+});
 test("1366×768: 실전특강 왼쪽 목록이 굴리지 않고 다 들어감(아래 칸까지)", async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 });
   await prepare(page);

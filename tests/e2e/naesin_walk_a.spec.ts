@@ -203,8 +203,8 @@ test("작업공간 A 내신: 성적 입력(시험 둘) → 성적 통계 → 학
   const top = STU.filter((s) => s[3] >= 90).sort((a, b) => b[3] - a[3]);
   await expect(list).toHaveCount(top.length);
   const got = await Promise.all(top.map(async (_, i) => cells(list.nth(i))));
-  expect(got.map((c) => [c[0], c[3]]), "90점 이상 = 손 계산(점수 높은 차례)").toEqual(top.map((s) => [s[1], String(s[3])]));
-  for (const [i, s] of top.entries()) expect(got[i][2], "이름 가림").toBe(`${s[0][0]}OOO${s[0].slice(-1)}`);
+  expect(got.map((c) => [c[1], c[3]]), "90점 이상 = 손 계산(점수 높은 차례)").toEqual(top.map((s) => [s[1], String(s[3])]));
+  for (const [i, s] of top.entries()) expect(got[i][0], "이름 가림").toBe(`${s[0][0]}OOO${s[0].slice(-1)}`);
   await expect(page.getByRole("button", { name: /명단으로 홈페이지 보내기/ }), "작업공간 A 관리 = 보내기 단추 있음").toBeVisible();
   await shot(page, "우수자명단_90");
   const foot = page.getByRole("table", { name: "학교별 우수자 수" });
