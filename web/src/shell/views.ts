@@ -1,6 +1,7 @@
 // 위 띠 메뉴 키 → 화면 코드(shared/core/menu.ts 와 같은 키). 첫 화면이 빨리 뜨게 홈 말고는 그 화면에 처음 들어갈 때 불러온다(덩어리 나누기).
-//   · 불러오는 동안은 앞 화면을 그대로 둔다(빈 화면이 번쩍이지 않게). 0.2초 넘게 걸리면 앞 화면을 옅게 한다(주소를 바꾼 읽기와 같은 모양 — net.ts).
-//     처음 열 때(새로 고침 · 주소로 바로 들어옴)는 앞 화면이 시작 화면(shell/gate.ts 'boot')이다.
+//   · 불러오는 동안은 위 띠와 '불러오는 중…' 뼈대를 곧바로 그린다(빈 화면이 아님). 주소·상태는 예전처럼 곧바로 그 화면으로 바뀌고, 코드가 오면 그 화면을 그린다.
+//   · 영역 코드는 불러올 때 주소 바뀜(hashchange) 듣기를 걸기도 한다(떠남 표시 등). 예전에는 그것들이 화면 그리기(main.ts draw)보다 먼저 걸려 있었다 —
+//     받을 때마다 onViewLoaded 로 main.ts 가 그리기 듣기를 맨 뒤로 다시 건다(차례 그대로).
 //   · 첫 화면을 그리고 그 자료 받기가 끝난 뒤 이 계정이 여는 메뉴의 화면 코드를 뒤에서 미리 받아 둔다(메뉴를 누를 때 기다리지 않게).
 //   · 못 불러오면(연결 끊김 · 사이트가 새로 올라가 옛 파일 이름을 찾음) 쉬운 말과 [새로 고침]. 그 주소를 떠났다 다시 오면 다시 불러 본다
 //     (크롬은 한 번 못 받은 화면 파일을 그 페이지가 살아 있는 동안 실패로 기억해 곧바로 같은 안내가 나온다 — 확실한 길은 [새로 고침]).
@@ -35,6 +36,11 @@ const waiting = new Map<string, Promise<void>>();
 let hooks: Promise<unknown> | null = null;
 /** 못 불러온 화면 → 그때의 주소. 그 주소에 있는 동안만 실패 안내를 그대로 두고, 다른 주소로 가면 잊는다(돌아오면 다시 받아 본다) */
 const failed = new Map<string, string>();
+/** 그 화면을 기다리며 다 받은 뒤 다시 그리기를 걸어 둔 화면(한 번만 건다) */
+const asked = new Set<string>();
+const loadedFns: (() => void)[] = [];
+/** 화면 코드를 하나 받을 때마다(미리 받기 포함) — main.ts 가 그리기 듣기를 맨 뒤로 다시 건다 */
+export function onViewLoaded(fn: () => void): void { loadedFns.push(fn); }
 if (typeof window !== "undefined") {
   addEventListener("hashchange", () => { for (const [k, at] of failed) if (at !== location.hash) failed.delete(k); });
 }
@@ -49,26 +55,30 @@ function loadHooks(): Promise<unknown> {
 function load(key: string): Promise<void> {
   let p = waiting.get(key);
   if (!p) {
-    p = Promise.all([LOAD[key](), loadHooks()]).then(([f]) => { ready[key] = f; failed.delete(key); })
+    p = Promise.all([LOAD[key](), loadHooks()]).then(([f]) => { ready[key] = f; failed.delete(key); for (const fn of loadedFns) fn(); })
       .finally(() => waiting.delete(key));
     waiting.set(key, p);
   }
   return p;
 }
 
-/** 지금 주소의 화면 코드. "wait" = 받는 중(다 받으면 then 을 부른다 — 앞 화면 그대로) · "fail" = 못 받음(loadFailed 를 그린다) */
+/** 지금 주소의 화면 코드. "wait" = 받는 중(loadingView 를 그리고, 다 받으면 then 을 부른다) · "fail" = 못 받음(loadFailed 를 그린다) */
 export function viewOf(key: string, then: () => void): ViewFn | "wait" | "fail" {
   const f = ready[key];
   if (f) return f;
   const at = failed.get(key);
   if (at !== undefined && at === location.hash) return "fail";
-  const main = document.querySelector<HTMLElement>("main.main");
-  let dimmed = false;
-  const stop = after(200, () => { if (main?.isConnected && !main.hasAttribute("data-net")) { dimmed = true; main.setAttribute("data-net", "load"); main.setAttribute("aria-busy", "true"); } });
-  const undim = () => { stop(); if (dimmed) { main?.removeAttribute("data-net"); main?.removeAttribute("aria-busy"); } };
-  const hash = location.hash;
-  load(key).then(() => { undim(); then(); }, () => { undim(); failed.set(key, hash); then(); });
+  if (!asked.has(key)) {
+    asked.add(key);
+    const hash = location.hash;
+    load(key).then(() => { asked.delete(key); then(); }, () => { asked.delete(key); failed.set(key, hash); then(); });
+  }
   return "wait";
+}
+
+/** 화면 코드를 받는 동안(본문 자리): 사이트 공용 '불러오는 중…' */
+export function loadingView(): View {
+  return { main: html`<div class="loading" aria-busy="true" data-testid="view-loading">불러오는 중…</div>` };
 }
 
 /** 첫 화면을 그린 뒤: 이 계정이 여는 메뉴의 화면 코드를 하나씩 뒤에서 받아 둔다(실패는 조용히 — 그 메뉴에 들어갈 때 다시 받는다) */

@@ -1,5 +1,5 @@
 // 화면 코드를 메뉴마다 나눠 받을 때(web/src/shell/views.ts — 첫 화면이 빨리 뜨게 홈 말고는 그 메뉴에 처음 들어갈 때 받음):
-//   · 받는 동안 앞 화면(홈)이 그대로 남고 옅어진다(빈 화면이 번쩍이지 않음) → 다 받으면 그 화면
+//   · 받는 동안 위 띠 + '불러오는 중…' 뼈대(빈 화면 아님, 주소·켜진 메뉴는 곧바로 그 화면) → 다 받으면 그 화면
 //   · 못 받으면(연결 끊김 · 배포 직후 옛 파일 이름) 쉬운 말과 [새로 고침]. 위 띠는 그대로라 다른 메뉴로 갈 수 있다. [새로 고침]을 누르면 그 화면이 열린다
 //   (다른 메뉴 표의 학생 이름 → 학생 요약 옆 창은 학생 영역 코드를 따로 받아도 예전처럼 — students_sheet_places.spec.ts 가 메뉴마다 본다)
 // 시험은 개발 서버로 돌므로 화면 코드 파일은 /src/areas/<영역>/view.ts 로 받는다(빌드에서는 assets/view-<지문>.js). 자료는 모두 가상(click_audit_seed 의 계정만).
@@ -20,7 +20,7 @@ test.beforeAll(async ({ request }) => {
   wsA = ((me.workspaces as J[])[0]?.id as string) ?? "";
 });
 
-test("받는 동안 앞 화면(홈)이 그대로 옅게 남고, 다 받으면 실전특강 화면", async ({ page }) => {
+test("받는 동안 위 띠 + '불러오는 중…' 뼈대, 다 받으면 실전특강 화면", async ({ page }) => {
   test.setTimeout(120_000);
   await prepare(page);
   let release = (): void => {};
@@ -32,13 +32,13 @@ test("받는 동안 앞 화면(홈)이 그대로 옅게 남고, 다 받으면 �
   await expect(page.locator("main.main h1").filter({ hasText: "안녕하세요" })).toBeVisible();
   await page.locator("header.top").getByRole("link", { name: "실전특강", exact: true }).click();
   await expect(page).toHaveURL(/\/class/);
-  // 아직 받는 중: 홈 그대로(빈 본문이 아님) + 옅게(주소를 바꾼 읽기와 같은 모양)
-  await expect(page.locator("main.main")).toHaveAttribute("data-net", "load");
-  await expect(page.locator("main.main h1").filter({ hasText: "안녕하세요" })).toBeVisible();
-  await shot(page, "01_wait_home_kept");
+  // 아직 받는 중: 위 띠는 그대로 · 켜진 메뉴는 실전특강 · 본문은 '불러오는 중…'(빈 본문이 아님)
+  await expect(page.getByTestId("view-loading")).toHaveText("불러오는 중…");
+  await expect(page.locator("header.top").getByRole("link", { name: "실전특강", exact: true })).toHaveAttribute("aria-current", "page");
+  await shot(page, "01_wait_skeleton");
   release();
   await expect(page.locator("main.main h1")).toContainText("실전특강", { timeout: 30_000 });
-  await expect(page.locator("main.main h1").filter({ hasText: "안녕하세요" })).toHaveCount(0);
+  await expect(page.getByTestId("view-loading")).toHaveCount(0);
   await shot(page, "02_class_open");
 });
 
@@ -60,7 +60,6 @@ test("못 받으면 쉬운 말 + [새로 고침] · 다른 메뉴는 열림 · [
   await expect(bad).toBeVisible({ timeout: 30_000 });
   await expect(page.locator("main.main h1, main.main h2").first()).toHaveText("화면을 불러오지 못했습니다");
   await expect(bad).toContainText("[새로 고침]을 눌러 주세요");
-  await expect(page.locator("main.main")).not.toHaveAttribute("data-net", "load");
   await shot(page, "03_load_failed");
   // 위 띠는 그대로 — 다른 메뉴로 간다
   await page.locator("header.top").getByRole("link", { name: "홈", exact: true }).click();

@@ -27,7 +27,7 @@ import { layout, visibleMenus, watchMore } from "./shell/layout";
 import { MENUS } from "./shared/core/menu";
 import { menuDenied } from "./shell/denied";
 import { resetHome } from "./areas/home/view";
-import { hasView, loadFailed, viewOf, warmViews } from "./shell/views";
+import { hasView, loadFailed, loadingView, onViewLoaded, viewOf, warmViews } from "./shell/views";
 import { applyIcon, loadBrand, onBrand } from "./shared/core/brand";
 
 const root = document.getElementById("app")!;
@@ -127,9 +127,8 @@ function drawNow(): void {
   //   메뉴는 있는데 권한만 없으면 학생 화면이 그 탭 자리에 '볼 수 없음' 안내(students/detail.ts hiddenTab).
   //   학생 권한 센터 밖의 학생(입시 목록이 미리 알림·주소로 들어와 403)은 예전 입시 학생 화면으로(#193 검수 2, stuSlot.away)
   const one = !!stuTabOf(r) && oneOk(r);
-  // 그 화면 코드를 아직 받는 중이면 앞 화면을 그대로 두고(아래 상태도 바꾸지 않음) 다 받은 뒤 다시 그린다(shell/views.ts)
+  // 그 화면 코드를 아직 받는 중이면 '불러오는 중…' 뼈대를 그리고 다 받은 뒤 다시 그린다(shell/views.ts). 주소·상태는 곧바로 바뀐다
   const view = hasView(one ? "students" : r.menu) ? viewOf(one ? "students" : r.menu, draw) : null;
-  if (view === "wait") return;
   // 그 학생의 입시 세부 화면(자소서·면접 편집, 진단 결과표 — 입시 메뉴의 <학생>/…): 학생 화면에서 들렀다 돌아오는 곳이라 처음 연 목록을 지우지도 바꾸지도 않는다(#193 검수 1)
   const sub = !one && isAdmMenu(r.menu) && isStuId(r.parts[0]);
   const wasIn = (!!stuTabOf(app.route) || (isAdmMenu(app.route.menu) && isStuId(app.route.parts[0]))) && app.route.ws === r.ws;
@@ -147,7 +146,7 @@ function drawNow(): void {
   // 못 여는 메뉴(권한 없음·없는 주소·준비 중)는 홈으로 말없이 보내지 않고 까닭과 갈 곳을 보인다(품질 97 재검수 X-2)
   // 학생 한 명 화면은 학생 권한으로 연다 — 볼 수 없는 메뉴의 탭 주소(옛 주소를 바꿔 적은 것 등)는 그 탭 자리에 '볼 수 없음' 안내(students/detail.ts)
   if (!view || (!one && !allowed.includes(r.menu))) { render(layout(app, { main: menuDenied(app, r.menu) }, logout), root); return; }
-  render(layout(app, view === "fail" ? loadFailed() : view(app), logout), root);
+  render(layout(app, view === "fail" ? loadFailed() : view === "wait" ? loadingView() : view(app), logout), root);
   if (moved) root.querySelector("main.main")?.scrollTo(0, 0);
   warmViews(allowed);
 }
@@ -237,6 +236,8 @@ async function boot(): Promise<void> {
   replayToasts();
   token.onChange(() => { if (!token.get()) stopLoops(); }); // 로그아웃·만료: 5초 확인·다시 보내기 등 주기 작업을 모두 멈춤
   window.addEventListener("hashchange", draw);
+  // 나중에 받은 영역 코드가 건 주소 바뀜 듣기보다 그리기가 뒤에 오게(예전처럼 — 영역 코드는 처음부터 실려 그 듣기가 먼저 걸려 있었다)
+  onViewLoaded(() => { window.removeEventListener("hashchange", draw); window.addEventListener("hashchange", draw); });
   document.addEventListener("click", sheetClick);
   watchStickHeads(); // 좁은 화면에서 쪽을 굴리면 표 머리 줄이 위에 따라옴(항목 117 총괄 051252 고침 8)
   watchMiniTip(); // 접은 왼쪽 목록 아이콘에 올리면 이름을 띄움(shell/minitip.ts)
