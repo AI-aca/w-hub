@@ -22,7 +22,7 @@ import { admWide, wideNote } from "./wide";
 interface Detail { title: string; limit_chars: number | null }
 interface Question { label: string; content: string; limit_chars: number | null; details: Detail[] }
 interface School { id: number; school_name: string; school_year: number | null; include_spaces: boolean; sort: number; ver: number; updated_at: string; by_name: string; questions: Question[] }
-interface Resp { schools: School[]; sms_notice: string; sms_max: number; updated_at: string | null; sms_head?: string; sms_head_max?: number }
+interface Resp { schools: School[]; lens?: Record<string, Record<string, [number, number][]>>; sms_notice: string; sms_max: number; updated_at: string | null; sms_head?: string; sms_head_max?: number }
 /** 고치는 중인 학교(글자 칸은 문자열로) */
 interface Edit { id: number | null; ver: number; name: string; year: string; spaces: boolean; qs: { label: string; content: string; limit: string; details: { title: string; limit: string }[] }[]; old: string[] }
 
@@ -129,6 +129,8 @@ async function save(app: App): Promise<void> {
   const labels = e.qs.map((q) => q.label.trim().replace(/\s+/g, " "));
   const gone = e.old.filter((l) => !labels.includes(l));
   if (gone.length && !await ask("항목명 확인", `항목명이 바뀌거나 빠진 문항이 있습니다: ${gone.join(", ")}\n학생이 이미 쓴 자소서는 바뀌기 전 항목명에 남고('지금 문항에 없음'으로 보임), 새 항목명에는 이어지지 않습니다. 저장할까요?`, "저장")) return;
+  const hit = limitHit(e);
+  if (hit && !await ask("글자수 바꾸기", `${hit}\n이미 쓴 글은 그대로이고, 글자 수 현황 · 넘음 표시 · AI 도움받기 기준이 새 글자수로 바뀝니다. 저장할까요?`, "저장")) return;
   Q.busy = true; Q.msg = ""; svSet("saving"); rd(app);
   try {
     await api("admEssaySchoolSave", {
@@ -138,6 +140,25 @@ async function save(app: App): Promise<void> {
     Q.busy = false; toast("자소서 문항을 저장했습니다.", "ok"); svSet("saved", "자소서 문항을 저장했습니다."); dh?.close(); await load(app); // 바쁨을 끈 뒤 닫기
   } catch (err) { Q.msg = errMsg(err); svSet("failed", Q.msg); }
   Q.busy = false; rd(app);
+}
+/** 문항 제한 글자(서버 questionLimit 과 같음): 문항 글자수가 0 보다 크면 그것, 아니면 소문항 글자수 합 */
+const qLim = (limit: number | null, details: (number | null)[]) => (limit != null && limit > 0 ? limit : details.reduce<number>((a, d) => a + (d ?? 0), 0));
+/** 글자수 · 공백 규칙을 바꾸면 이미 쓴 자소서의 넘음 표시가 바뀐다 → 문항마다 "이미 쓴 n건 가운데 새 글자수를 넘는 것 m건"(총괄 결정 12-23).
+ *  서버가 준 글 길이(lens — 배포 전이면 없음 → 묻지 않음)로 센다. 쓴 글이 없는 문항은 말하지 않는다 */
+function limitHit(e: Edit): string {
+  const old = e.id ? Q.data?.schools.find((x) => x.id === e.id) : null;
+  const lens = e.id ? Q.data?.lens?.[String(e.id)] : undefined;
+  if (!old || !lens) return "";
+  const lines = e.qs.flatMap((q) => {
+    const label = q.label.trim().replace(/\s+/g, " "), was = old.questions.find((x) => x.label === label), ls = lens[label] ?? [];
+    if (!was || !ls.length) return [];
+    const a = qLim(was.limit_chars, was.details.map((d) => d.limit_chars)), b = qLim(num(q.limit), q.details.map((d) => num(d.limit)));
+    if (a === b && old.include_spaces === e.spaces) return [];
+    const over = (lim: number, sp: boolean) => (lim > 0 ? ls.filter(([x, y]) => (sp ? x : y) > lim).length : 0);
+    const how = [a !== b ? `글자수 ${a || "제한 없음"} → ${b || "제한 없음"}` : "", old.include_spaces !== e.spaces ? `공백 ${old.include_spaces ? "포함" : "제외"} → ${e.spaces ? "포함" : "제외"}` : ""].filter(Boolean).join(" · ");
+    return [`· ${label}(${how}): 이미 쓴 자소서 ${ls.length}건 가운데 새 글자수를 넘는 것 ${over(b, e.spaces)}건(지금은 ${over(a, old.include_spaces)}건)`];
+  });
+  return lines.join("\n");
 }
 async function remove(app: App, s: School): Promise<void> {
   if (!await ask("문항 삭제", `${s.school_name} ${s.school_year ?? "기본"} 문항 설정을 삭제할까요? 학생이 이미 쓴 자소서 글은 삭제되지 않습니다.`, "삭제")) return;

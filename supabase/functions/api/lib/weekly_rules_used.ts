@@ -11,3 +11,11 @@ export async function usedBy(tx: Tx, courseId: number): Promise<{ terms: number;
       union all select v.term_id, v.student_id from class.review_scores v join class.terms t on t.id = v.term_id where t.course_id = ${courseId}) x`;
   return { terms: u?.terms ?? 0, students: u?.students ?? 0 };
 }
+/** 리포트 기간을 바꾸면 다시 묶이는 것(리포트 기간 저장 전 묻기): 이 학기에 기록이 있는 학생 수 · 손으로 쓴 총평 · 실행 계획 수(글은 남고 기간 번호에 붙어 있음) */
+export async function termUsed(tx: Tx, termId: number): Promise<{ students: number; written: number }> {
+  const [u] = await tx`select count(distinct x.student_id)::int as students from (
+      select r.student_id from class.records r join class.sessions s on s.id = r.session_id where s.term_id = ${termId}
+      union all select v.student_id from class.review_scores v where v.term_id = ${termId}) x`;
+  const [w] = await tx`select ((select count(*) from class.reports where term_id = ${termId}) + (select count(*) from class.report_plans where term_id = ${termId}))::int as n`;
+  return { students: u?.students ?? 0, written: w?.n ?? 0 };
+}

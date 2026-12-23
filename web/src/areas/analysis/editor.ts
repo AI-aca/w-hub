@@ -386,7 +386,7 @@ export async function pasteCells(app: App, e: ClipboardEvent, r0: number, cols: 
 
 export async function deletePaper(app: App): Promise<void> {
   if (!E.paper || E.busy) return;
-  if (!(await ask("시험 삭제", "이 시험의 문항과 총평을 모두 삭제할까요?", "삭제"))) return;
+  if (!(await ask("시험 삭제", `이 시험의 문항 ${E.rows.filter((r) => r.id).length}개와 총평 · 메모를 모두 삭제할까요? 화면에서는 되살릴 수 없습니다(삭제 직전 내용은 서버에 한 벌 보관됩니다).`, "삭제"))) return;
   if (E.busy) return; // 묻는 동안 다른 일이 시작됐으면 겹쳐 보내지 않는다
   E.busy = true; app.redraw();
   try {

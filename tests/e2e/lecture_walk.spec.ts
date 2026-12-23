@@ -607,6 +607,7 @@ test("③ 주간 기록 ~ 보고 · 요청(1707)", async ({ page, request }) => 
   await press(rp.getByRole("button", { name: "기간 더하기", exact: true }));
   await press(rp.getByRole("checkbox", { name: /^1차 1회/ }));
   await press(rp.getByRole("button", { name: "리포트 기간 저장", exact: true }));
+  if (await okIfAsked(page, "리포트 기간 바꾸기", "바꾸기")) clicks++; // 기록이 있는 학기면 묻는다(12-23)
   await expect(rp.getByRole("list", { name: "리포트 기간" })).toContainText("1회", LOAD);
   done("22. 리포트 기간 1차 = 1회(설정)", "-", "모의고사 3회 전에는 손으로 정해야 리포트가 열림");
 

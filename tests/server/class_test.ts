@@ -272,6 +272,18 @@ Deno.test({ name: "수업: 과목·반 지우기 — 쓰인 곳이 있으면 숨
   const chem = (await W(owner, "classMeta")).json.subjects.find((x: J) => x.name === "화학");
   eq((await W(owner, "followupSave", { term_id: ids.term, student_id: ids.stu, subject_id: chem.id, on_date: "2026-09-01", kind: "보충수업", body: "화학 보충" })).status, 200);
   eq((await W(owner, "classSetup", { kind: "subject", course_id: ids.course, id: chem.id, remove: true })).json.result, "hidden", "조치에 쓰인 과목은 숨기기");
+  // 시간표 · 진도가 없어도 묶인 것(여기선 조치 기록)이 있는 학기는 지우지 않고 무엇이 몇 개인지 말한다 — 지우면 함께 사라지므로(지우기 훑기 12-23). 빈 학기는 지워짐
+  await W(owner, "classSetup", { kind: "term", course_id: ids.course, name: "가상 빈 학기" });
+  await W(owner, "classSetup", { kind: "term", course_id: ids.course, name: "가상 조치 학기" });
+  const tl = (await W(owner, "classMeta")).json.terms as J[], t0 = tl.find((x) => x.name === "가상 빈 학기")!, t1 = tl.find((x) => x.name === "가상 조치 학기")!;
+  const fu = await W(owner, "followupSave", { term_id: t1.id, student_id: ids.stu, on_date: "2026-09-02", kind: "보충수업", body: "가상 보충" });
+  eq(fu.status, 200);
+  const tu = (await W(owner, "classUsage", { course_id: ids.course })).json.terms as J[];
+  eq([tu.find((x) => x.id === t0.id)!.n, tu.find((x) => x.id === t1.id)!.text], [0, "조치 기록 1"], "학기에 묶인 것 수");
+  const tr = await W(owner, "classSetup", { kind: "term", course_id: ids.course, id: t1.id, remove: true });
+  eq([tr.status, tr.json.error], [400, "이 학기에 묶인 자료가 있어 지울 수 없습니다: 조치 기록 1. 자료를 남기려면 학기를 그대로 두세요."]);
+  eq((await W(owner, "classSetup", { kind: "term", course_id: ids.course, id: t0.id, remove: true })).status, 200, "빈 학기는 지워짐");
+  eq((await W(owner, "followupDelete", { id: fu.json.id })).status, 200); // 뒤 시험(반 묶인 자료 건수)의 조치 수를 바꾸지 않게 지움
 }});
 
 Deno.test({ name: "수업: 반 이름·약어 바꾸기(감사 기록)·묶인 자료 건수·순서·시간표 요약만 있는 반도 숨기기", ...opts, fn: async () => {

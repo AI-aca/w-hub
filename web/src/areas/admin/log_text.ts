@@ -32,6 +32,8 @@ const KEY_ANY: Record<string, string> = { round: "차수", changed: "바뀐 칸 
 /** 같은 칸 이름이 동작마다 뜻이 다른 것(동작 이름 = 기록의 '무엇을') */
 const KEY_BY_ACTION: Record<string, Record<string, string>> = {
   "문항 분석 선택 목록 저장": { n: "항목 수" }, "AI 지시문 저장": { key: "지시문" }, "AI 지시문 되돌리기": { key: "지시문", from: "되돌리기 전 버전" }, "진도 주차 삭제": { no: "주차 번호" }, "모의 응시자 넣기": { added: "넣은 학생 수" },
+  "공통면접질문 저장": { school_year: "학년도", school: "학교", count: "질문 수", exclude_common: "전체 공통 빼기", removed: "삭제한 질문" },
+  "리포트 기간 저장": { from: "바꾸기 전 기간", periods: "새 기간", no: "기간 번호", n: "묶은 시험 수" },
 };
 /** 값 이름(영어 코드 → 한국어) */
 const VAL: Record<string, string> = {
