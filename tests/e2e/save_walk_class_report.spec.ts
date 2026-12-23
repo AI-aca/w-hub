@@ -1,0 +1,273 @@
+// 저장 걷기 — 실전특강 진도 · 평가 · 리포트: 주차(weekSave) · 조치 기록 쓰기·삭제(followupSave · followupDelete) · 리포트 실행 계획·총평(reportPlanSave · reportTextSave)
+//   · 리포트 발송 기록(sendSave) · 학기 모의고사 풀기(termMockDelete).
+//   동작마다: 넣기 → 새로 고침 → 그대로 · 두 창(늦은 쪽은 묻기·안내) · 서버 오류·끊김 때 거짓 저장됨 없음 + 쓴 것 남음 · 지우기에 확인.
+//   이미 다른 시험이 보는 것: 진도 칸 두 창·되돌리기(class_4a) · 조치 기록 창 닫기 물음(class) · 기준 묶음(save_walk_class). 자료는 모두 지어낸 가상 자료.
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { apiCall, type J, openAs, token } from "./daily_kit";
+import { resetDb } from "./fixtures";
+import { failAction, lastToast, lostReply, noFalseSaved, secondWindow, sent } from "./save_walk_kit";
+import { seedTermMock } from "./term_mock_seed";
+import { API } from "./urls";
+
+test.describe.configure({ mode: "serial", timeout: 120_000 });
+test.beforeAll(resetDb);
+const S: J = {};
+const call = (rq: APIRequestContext, action: string, body: J = {}) => apiCall(rq, action, body, S.owner, "weiz");
+const url = (scr: string) => `/#/weiz/class/${S.term}/${scr}`;
+const dlg = (page: Page, name: string) => page.getByRole("dialog", { name, exact: true });
+const extra = async (rq: APIRequestContext) => await call(rq, "reportExtra", { term_id: S.term, k: 1 });
+const savest = (page: Page) => page.locator(".hsave .savest");
+const DATES = ["2026-03-07", "2026-03-14", "2026-03-21"];
+
+test("준비: 가상 과정·학기·반·과목 · 학생 둘 · 학기 모의고사 세 회(API)", async ({ request }) => {
+  S.owner = await token(request, "owner@test.kr", "원장");
+  await call(request, "classSetup", { kind: "course", name: "가상 평가 걷기" });
+  S.course = (await call(request, "classMeta")).courses[0].id;
+  await call(request, "classSetup", { kind: "term", course_id: S.course, name: "[시험] 평가 걷기", starts_on: "2026-03-01", ends_on: "2026-06-30" });
+  await call(request, "classSetup", { kind: "class", course_id: S.course, name: "가상평가반" });
+  await call(request, "classSetup", { kind: "subject", course_id: S.course, name: "가상대수", category: "수학" });
+  const m = await call(request, "classMeta");
+  S.term = m.terms[0].id; S.cls = m.classes[0].id;
+  S.stu = {};
+  for (const n of ["가상걷기일", "가상걷기이"]) {
+    const s = await call(request, "studentSave", { name: n });
+    await call(request, "rosterAdd", { course_id: S.course, student_ids: [s.id] });
+    const r = ((await call(request, "rosterList", { course_id: S.course })).rows as J[]).find((x) => x.student_id === s.id)!;
+    await call(request, "rosterSave", { course_id: S.course, student_id: s.id, ver: r.ver, class_id: S.cls });
+    S.stu[n] = s.id;
+  }
+  for (const [i, d] of DATES.entries()) await seedTermMock((a, b) => call(request, a, b), { term_id: S.term, school_year: 2098, round: i + 1, date: d, mathMax: 40, sciMax: 30,
+    rows: [{ student_id: S.stu["가상걷기일"], m: 36, s: 27 }, { student_id: S.stu["가상걷기이"], m: 18, s: 12 }] });
+  // 1차 기간 안 회차 하나와 점수(평균보다 낮은 학생 하나 = 관리 대상 '반 하위 5')
+  const t = await call(request, "sessionSave", { term_id: S.term, on_date: "2026-03-18", start_t: "10:00", end_t: "12:00", week_label: "가상 2주", cells: [{ class_id: S.cls, subject_id: m.subjects[0].id, staff_id: null, note: "" }] });
+  const sid = (t.sessions as J[]).find((x) => x.on_date === "2026-03-18")!.id;
+  for (const [n, v] of [["가상걷기일", 90], ["가상걷기이", 40]] as const) await call(request, "recordSave", { session_id: sid, class_id: S.cls, student_id: S.stu[n], field: "test", value: v });
+});
+
+test("진도 주차: 추가 답이 끊긴 뒤 다시 눌러도 하나 · 삭제는 묻고 서버 오류면 남음 → 삭제 · 새로 고쳐도 없음", async ({ page, request }) => {
+  const weeks = async () => ((await call(request, "classTerm", { term_id: S.term })).weeks as J[]).map((w) => w.label);
+  await openAs(page, "owner@test.kr", url("math"));
+  await page.getByRole("button", { name: "+ 주차 추가" }).click();
+  const d = dlg(page, "주차 추가");
+  await d.getByLabel("주차 이름").fill("가상주차");
+  for (const how of ["500", "cut"] as const) {
+    const f = await failAction(page, "weekSave", how);
+    await d.getByRole("button", { name: "저장" }).click();
+    await expect.poll(() => f.hit.length).toBeGreaterThan(0);
+    f.off();
+    await noFalseSaved(page, /^저장했습니다/);
+    await expect(d.getByLabel("주차 이름"), `${how}: 쓴 이름 남음`).toHaveValue("가상주차");
+    await expect(d.getByRole("button", { name: "저장" })).toBeEnabled();
+  }
+  const lost = await lostReply(page, "weekSave");
+  await d.getByRole("button", { name: "저장" }).click();
+  await expect.poll(() => lost.n, { timeout: 30_000 }).toBe(1);
+  await expect(d.getByRole("button", { name: "저장" })).toBeEnabled({ timeout: 15_000 });
+  await sent(page, "weekSave", () => d.getByRole("button", { name: "저장" }).click());
+  await page.waitForTimeout(1000);
+  expect((await weeks()).filter((l) => l === "가상주차"), "다시 눌러도 하나").toHaveLength(1);
+  await page.reload();
+  const edit = page.getByRole("button", { name: "가상주차 고치기" });
+  await expect(edit, "새로 고쳐도 그대로").toBeVisible({ timeout: 45_000 });
+  await edit.click();
+  const e = dlg(page, "주차 이름 바꾸기"), ask = dlg(page, "주차 삭제");
+  await e.getByRole("button", { name: "삭제" }).click();
+  await ask.getByRole("button", { name: "취소" }).click();
+  expect(await weeks(), "확인에서 [취소]면 그대로").toContain("가상주차");
+  const f = await failAction(page, "weekSave", "500");
+  await e.getByRole("button", { name: "삭제" }).click();
+  await ask.getByRole("button", { name: "삭제" }).click();
+  await expect.poll(() => f.hit.length).toBeGreaterThan(0);
+  f.off();
+  await noFalseSaved(page, /삭제했습니다/);
+  await expect(e.getByRole("button", { name: "삭제" })).toBeEnabled();
+  await e.getByRole("button", { name: "삭제" }).click();
+  await sent(page, "weekSave", () => ask.getByRole("button", { name: "삭제" }).click());
+  await expect(lastToast(page)).toContainText("삭제했습니다");
+  await page.reload();
+  await expect(page.getByRole("button", { name: "+ 주차 추가" })).toBeVisible({ timeout: 45_000 });
+  await expect(page.getByRole("button", { name: "가상주차 고치기" }), "새로 고쳐도 없음").toHaveCount(0);
+});
+
+test("조치 기록: 쓰기 답이 끊긴 뒤 다시 눌러도 하나 · 새로 고쳐도 그대로 → 삭제는 묻고 서버 오류면 남음 · 다른 창이 먼저 지운 줄은 안내하고 화면에서도 빠짐", async ({ page, browser, request }) => {
+  const care = `${url("care")}?f=all`;
+  const follows = async () => ((await call(request, "focusData", { term_id: S.term, k: null })).follows as J[]).map((f) => f.body);
+  await openAs(page, "owner@test.kr", care);
+  const low = (p: Page) => p.locator('table.fu tbody tr[data-kind="low5"]');
+  await low(page).first().getByRole("button", { name: "기록 남기기" }).click();
+  const d = page.getByRole("dialog", { name: /^조치 기록/ }), save = d.getByRole("button", { name: "저장", exact: true });
+  await d.getByLabel("날짜").fill("2026-04-01"); // 이 차수 기간 안(기간 밖 날짜는 이 목록에 안 나옴)
+  await d.getByLabel("내용").fill("가상 전화 상담");
+  for (const how of ["500", "cut"] as const) {
+    const f = await failAction(page, "followupSave", how);
+    await save.click();
+    await expect.poll(() => f.hit.length).toBeGreaterThan(0);
+    f.off();
+    await noFalseSaved(page, /기록했습니다/);
+    await expect(d.getByLabel("내용"), `${how}: 쓴 글 남음`).toHaveValue("가상 전화 상담");
+    await expect(save).toBeEnabled();
+  }
+  const lost = await lostReply(page, "followupSave");
+  await save.click();
+  await expect.poll(() => lost.n, { timeout: 30_000 }).toBe(1);
+  await expect(save).toBeEnabled({ timeout: 15_000 });
+  await sent(page, "followupSave", () => save.click());
+  await expect(d).toHaveCount(0);
+  expect(await follows(), "다시 눌러도 하나").toEqual(["가상 전화 상담"]);
+  await page.reload();
+  const line = (p: Page) => low(p).first().locator(".lg-line", { hasText: "가상 전화 상담" });
+  await expect(line(page), "새로 고쳐도 그대로").toBeVisible({ timeout: 45_000 });
+  const b = await secondWindow(browser, "owner@test.kr", care);
+  await expect(line(b)).toBeVisible({ timeout: 30_000 });
+  const del = async (p: Page) => {
+    await line(p).getByRole("button", { name: "기록 삭제" }).click();
+    await dlg(p, "기록 삭제").getByRole("button", { name: "삭제" }).click();
+  };
+  for (const how of ["500", "cut"] as const) {
+    const f = await failAction(page, "followupDelete", how);
+    await del(page);
+    await expect.poll(() => f.hit.length).toBeGreaterThan(0);
+    f.off();
+    await noFalseSaved(page, /삭제했습니다/);
+    await expect(line(page).getByRole("button", { name: "기록 삭제" })).toBeEnabled();
+  }
+  expect(await follows(), "실패하는 동안 그대로").toHaveLength(1);
+  await sent(page, "followupDelete", () => del(page));
+  await expect(line(page)).toHaveCount(0, { timeout: 15_000 });
+  expect(await follows()).toEqual([]);
+  // 늦은 창: 이미 지워진 기록을 삭제 → 안내, 화면에서도 빠짐(남아 있으면 눌러도 눌러도 '없는 기록입니다')
+  await sent(b, "followupDelete", () => del(b));
+  await noFalseSaved(b, /^삭제했습니다/);
+  await expect(line(b), "이미 지워진 줄은 화면에서도 빠짐").toHaveCount(0, { timeout: 15_000 });
+  await b.context().close();
+});
+
+const editRep = async (page: Page, n: string): Promise<ReturnType<Page["locator"]>> => {
+  await page.locator(".rp-list tbody tr", { hasText: n }).getByRole("button", { name: /리포트 고치기$/ }).click({ timeout: 45_000 });
+  return page.locator("dialog.sheet");
+};
+
+test("리포트 실행 계획: 한 칸 저장이 끝나는 동안 다음 칸·총평에 쓰던 글이 지워지지 않음 · 새로 고쳐도 그대로", async ({ page, request }) => {
+  await openAs(page, "owner@test.kr", url(`report/${S.cls}/1`));
+  const d = await editRep(page, "가상걷기일");
+  // 제목 저장의 답을 늦춘다(그사이 다음 칸에 씀)
+  let go = () => {};
+  const gate = new Promise<void>((ok) => { go = ok; });
+  await page.route(API, async (r) => {
+    if (!(r.request().postData() ?? "").includes('"action":"reportPlanSave"') || !(r.request().postData() ?? "").includes('"field":"title"')) return r.fallback();
+    const x = await r.fetch(); await gate; await r.fulfill({ response: x });
+  });
+  await d.getByLabel("실행 계획 1 제목").fill("가상 제목");
+  await d.getByLabel("실행 계획 1 학원에서 할 일").click();
+  await page.keyboard.type("쓰는 중인 글");
+  await Promise.all([page.waitForResponse((r) => r.url() === API && (r.request().postData() ?? "").includes('"field":"title"')), go()]);
+  await expect(savest(page)).toHaveText("저장됨", { timeout: 15_000 });
+  await expect(d.getByLabel("실행 계획 1 학원에서 할 일"), "쓰던 글 남음").toHaveValue("쓰는 중인 글");
+  await sent(page, "reportPlanSave", () => d.getByLabel("실행 계획 1 목표").click());
+  await page.unrouteAll({ behavior: "wait" });
+  await expect.poll(async () => (await extra(request)).plans.map((p: J) => [p.title, p.academy])).toEqual([["가상 제목", "쓰는 중인 글"]]);
+  // 새로 고친 뒤 계획 자료가 창보다 늦게 와도 빈칸으로 남지 않음(답을 붙잡아 둠)
+  let open = () => {};
+  const late = new Promise<void>((ok) => { open = ok; });
+  await page.route(API, async (r) => { if ((r.request().postData() ?? "").includes('"action":"reportExtra"')) await late; await r.fallback(); });
+  await page.reload();
+  const d2 = await editRep(page, "가상걷기일");
+  await expect(d2.getByLabel("총평")).toBeVisible();
+  open();
+  await expect(d2.getByLabel("실행 계획 1 제목"), "새로 고쳐도 그대로").toHaveValue("가상 제목", { timeout: 15_000 });
+  await expect(d2.getByLabel("실행 계획 1 학원에서 할 일")).toHaveValue("쓰는 중인 글");
+});
+
+test("리포트 실행 계획 · 총평: 서버 오류면 '저장 안 됨' · 다른 칸을 저장해도 쓴 글이 칸에 남음 → 다시 보내면 저장 · 두 창 — 늦은 창은 묻기, [그대로 두기]면 먼저 것", async ({ page, browser, request }) => {
+  await openAs(page, "owner@test.kr", url(`report/${S.cls}/1`));
+  const b = await secondWindow(browser, "owner@test.kr", url(`report/${S.cls}/1`));
+  const d = await editRep(page, "가상걷기이"), db = await editRep(b, "가상걷기이");
+  const home = "실행 계획 2 가정에서 할 일", goal = "실행 계획 2 목표";
+  const f = await failAction(page, ["reportPlanSave", "reportTextSave"], "500");
+  await d.getByLabel(home).fill("가상 가정 일");
+  await d.getByLabel("총평").fill("가상 총평 글");
+  await d.getByLabel(goal).focus();
+  await expect.poll(() => new Set(f.hit).size, { timeout: 30_000 }).toBe(2);
+  f.off();
+  await expect(savest(page)).not.toHaveText("저장됨");
+  await d.getByLabel(goal).fill("가상 목표");
+  await sent(page, "reportPlanSave", () => d.getByLabel("실행 계획 3 제목").focus());
+  await page.waitForTimeout(500);
+  await expect(d.getByLabel(home), "실패한 칸의 글 남음").toHaveValue("가상 가정 일");
+  await expect(d.getByLabel("총평"), "실패한 총평 남음").toHaveValue("가상 총평 글");
+  await expect.poll(async () => (await extra(request)).plans.filter((p: J) => p.student_id === S.stu["가상걷기이"]).map((p: J) => [p.home, p.goal]), { timeout: 45_000, message: "저절로 다시 보내 저장됨" }).toEqual([["가상 가정 일", "가상 목표"]]);
+  await expect(savest(page)).toHaveText("저장됨", { timeout: 45_000 });
+  // 늦은 창(빈칸으로 보고 있음)
+  await db.getByLabel(home).fill("늦은 창 글");
+  await db.getByLabel(goal).focus();
+  await expect(b.getByTestId("class-conflict")).toContainText("가상 가정 일", { timeout: 15_000 });
+  await b.getByRole("button", { name: "그대로 두기" }).click();
+  await expect(db.getByLabel(home), "먼저 것").toHaveValue("가상 가정 일");
+  await db.getByLabel("총평").fill("늦은 창 총평");
+  await db.getByLabel(goal).focus();
+  await expect(b.getByTestId("class-conflict")).toContainText("가상 총평 글", { timeout: 15_000 });
+  await b.getByRole("button", { name: "그대로 두기" }).click();
+  await expect(db.getByLabel("총평"), "먼저 것").toHaveValue("가상 총평 글");
+  await b.context().close();
+  await page.reload();
+  const d2 = await editRep(page, "가상걷기이");
+  await expect(d2.getByLabel("총평"), "새로 고쳐도 그대로").toHaveValue("가상 총평 글");
+  await expect(d2.getByLabel(home)).toHaveValue("가상 가정 일", { timeout: 15_000 });
+});
+
+test("리포트 발송 기록: 서버 오류면 '저장 안 됨' · 쓴 값 남음 → 저절로 다시 보냄 · 두 창 — 늦은 창은 묻기 · 새로 고쳐도 그대로", async ({ page, browser, request }) => {
+  const path = url(`reportsend/${S.cls}/1`);
+  await openAs(page, "owner@test.kr", path);
+  const b = await secondWindow(browser, "owner@test.kr", path);
+  const day = "가상걷기일 보낸 날", memo = "가상걷기일 메모";
+  await expect(b.getByLabel(memo)).toBeVisible({ timeout: 30_000 });
+  const f = await failAction(page, "sendSave", "500");
+  await page.getByLabel(day).fill("2026-04-02");
+  await page.getByLabel(memo).fill("가상 메모");
+  await page.getByLabel(memo).blur();
+  await expect.poll(() => f.hit.length, { timeout: 30_000 }).toBeGreaterThan(1);
+  f.off();
+  await expect(savest(page)).not.toHaveText("저장됨");
+  await expect(page.getByLabel(day)).toHaveValue("2026-04-02");
+  await expect(page.getByLabel(memo)).toHaveValue("가상 메모");
+  await expect.poll(async () => (await extra(request)).sends.map((s: J) => [s.sent_on, s.note]), { timeout: 45_000 }).toEqual([["2026-04-02", "가상 메모"]]);
+  await b.getByLabel(memo).fill("늦은 메모");
+  await b.getByLabel(memo).blur();
+  await expect(b.getByTestId("class-conflict")).toContainText("가상 메모", { timeout: 15_000 });
+  await b.getByRole("button", { name: "그대로 두기" }).click();
+  await expect(b.getByLabel(memo)).toHaveValue("가상 메모");
+  await b.context().close();
+  await page.reload();
+  await expect(page.getByLabel(day), "새로 고쳐도 그대로").toHaveValue("2026-04-02", { timeout: 45_000 });
+  await expect(page.getByLabel(memo)).toHaveValue("가상 메모");
+});
+
+test("학기 모의고사 풀기: 묻기 · 서버 오류·끊김이면 남음 · 두 창 — 다른 창이 바꾼 회차는 풀지 않고 안내 → 풀기 · 새로 고쳐도 없음(점수는 남음)", async ({ page, request }) => {
+  await openAs(page, "owner@test.kr", url("rules"));
+  const tb = page.getByRole("table", { name: "학기 모의고사 표" }), row = tb.locator("tbody tr").last();
+  await expect(tb.locator("tbody tr")).toHaveCount(3, { timeout: 30_000 });
+  const ask = dlg(page, "학기에서 풀까요?"), off = async () => { await row.getByRole("button", { name: "풀기" }).click(); await ask.getByRole("button", { name: "풀기" }).click(); };
+  const rounds = async () => (await call(request, "evalRounds", { term_id: S.term })).rounds as J[];
+  await row.getByRole("button", { name: "풀기" }).click();
+  await ask.getByRole("button", { name: "취소" }).click();
+  for (const how of ["500", "cut"] as const) {
+    const f = await failAction(page, "termMockDelete", how);
+    await off();
+    await expect.poll(() => f.hit.length).toBeGreaterThan(0);
+    f.off();
+    await noFalseSaved(page, /풀었습니다/);
+    await expect(tb.locator("tbody tr"), `${how}: 남음`).toHaveCount(3, { timeout: 15_000 });
+  }
+  // 다른 창이 석차 기준을 바꿈 → 이 창의 풀기는 거절 · 표를 새로 받음
+  const r = (await rounds()).find((x) => x.no === 3)!;
+  await call(request, "termMockSave", { term_id: S.term, id: r.id, ver: r.ver, assessment_id: r.assessment_id, on_date: r.own_date ?? "", rank_basis: "all" });
+  await sent(page, "termMockDelete", off);
+  await noFalseSaved(page, /풀었습니다/);
+  await expect(row.getByLabel("3회 석차 기준"), "다른 창이 바꾼 기준을 받아 옴").toHaveValue("all", { timeout: 15_000 });
+  expect(await rounds()).toHaveLength(3);
+  await sent(page, "termMockDelete", off);
+  await expect(tb.locator("tbody tr")).toHaveCount(2, { timeout: 15_000 });
+  await page.reload();
+  await expect(tb.locator("tbody tr"), "새로 고쳐도 없음").toHaveCount(2, { timeout: 45_000 });
+  expect((await call(request, "mockGet", { id: r.assessment_id })).takers, "모의고사 점수는 남음").toHaveLength(2);
+});

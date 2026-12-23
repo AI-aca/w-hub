@@ -11,6 +11,8 @@ import { kstDay, kstHm } from "../../shared/core/kst";
 import { clientKey } from "../../shared/core/resend";
 import { markQ, parseRoute, qChanged } from "../../shared/core/route";
 import { busyFlag, errMsg, openDialog, openSheet, savingLeave, toast } from "../../shared/ui/ui";
+import { ApiError } from "../../shared/core/api";
+import { clashBox, rowBase } from "./rowbase";
 import { failHere } from "../../shared/ui/net";
 import { grow } from "../../shared/ui/textbox";
 import { type Col, table, type TableState } from "../../shared/ui/table";
@@ -62,6 +64,8 @@ async function load(app: App): Promise<void> {
   } catch (e) { if (S.courseId === cid) { N.err = errMsg(e); N.course = cid; } }
   finally { N.loading = 0; app.redraw(); }
 }
+/** 창을 연 채 409 를 만났을 때: 목록만 새로 받는다(못 받으면 그대로 — 다시 [저장]하면 서버가 또 막음) */
+const fresh = async (app: App, e: unknown): Promise<void> => { if (e instanceof ApiError && e.code === "conflict") await load(app); };
 const reload = (app: App) => { N.course = 0; return load(app); };
 /** 보고·요청을 떠났다가(홈 · 다른 화면) 다시 오면 보이는 목록을 둔 채 새로 받는다 — 그사이 다른 분이 답하거나 상태를 바꿨을 수 있다
  *  (걷기 12-23: 선생님이 홈에 다녀와도 원장이 끝낸 요청이 '접수'로 남았다. 새로 고쳐야 바뀌었음) */
@@ -135,10 +139,12 @@ function editIncident(app: App, i: Inc | null): void {
   const f = { on_date: i?.on_date ?? today(), kind: i?.kind ?? INCIDENT_KINDS[0], level: i?.level ?? "normal", class_id: i?.class_id ?? 0, student_id: i?.student_id ?? "", body: i?.body ?? "" };
   const key = clientKey();
   const sv = busyFlag();
+  const base = rowBase(i, f, (id) => { const x = N.data?.incidents.find((y) => y.id === id); return x && ({ ...x, class_id: x.class_id ?? 0, student_id: x.student_id ?? "" } as Inc); });
+  const nowText = (x: Inc) => [x.on_date, x.kind, LEVEL_KO[x.level] ?? x.level, x.class_id ? className(x.class_id) : "", x.student_name, x.body, x.checked_at ? "(확인함)" : ""].filter(Boolean).join(" · ");
   const h = openDialog(i ? "특이사항 고치기" : "특이사항 보고", (close, redraw) => {
     const studs = (S.roster ?? []).filter((r) => r.status !== "left" && (!f.class_id || r.class_id === f.class_id));
     const opt = (v: string, l: string, cur: string) => html`<option value=${v} ?selected=${v === cur}>${l}</option>`;
-    return html`<div class="db"><div class="form">
+    return html`<div class="db">${clashBox(base.clash() && nowText(base.clash()!))}<div class="form">
       <label class="fld"><span>날짜</span><input type="date" .value=${live(f.on_date)} @input=${(e: Event) => { f.on_date = (e.target as HTMLInputElement).value; }}></label>
       <label class="fld"><span>분류</span><select .value=${live(f.kind)} @change=${(e: Event) => { f.kind = (e.target as HTMLSelectElement).value; }}>${INCIDENT_KINDS.map((k) => opt(k, k, f.kind))}</select></label>
       <label class="fld"><span>중요도</span><select .value=${live(f.level)} @change=${(e: Event) => { f.level = (e.target as HTMLSelectElement).value; }}>${Object.entries(LEVEL_KO).map(([v, l]) => opt(v, l, f.level))}</select></label>
@@ -150,12 +156,14 @@ function editIncident(app: App, i: Inc | null): void {
     </div></div><div class="df"><div class="sp"></div><button class="btn" @click=${close}>취소</button>
       <button class="btn pri" ?disabled=${sv.busy} @click=${async () => {
         if (!f.body.trim()) { toast("내용을 입력하세요.", "bad"); return; }
+        const ver = base.row()?.ver; let err: unknown;
         const ok = await sv.run(redraw, async () => {
           try {
-            await api("incidentSave", { ...(i ? { id: i.id, ver: i.ver } : { course_id: S.courseId, client_key: key }), ...f, class_id: f.class_id || "", student_id: f.student_id || "" });
+            await api("incidentSave", { ...(i ? { id: i.id, ver } : { course_id: S.courseId, client_key: key }), ...f, class_id: f.class_id || "", student_id: f.student_id || "" });
             return true;
-          } catch (e) { toast(errMsg(e), "bad"); return false; }
-        });
+          } catch (e) { err = e; await fresh(app, e); return false; }
+        }) || (base.after(ver) && base.same()); // 답만 끊긴 내 저장이 이미 들어가 있으면 저장된 것
+        if (!ok) { toast(errMsg(err), "bad"); redraw(); }
         if (ok) { close(); toast(i ? "고쳤습니다." : "보고했습니다.", "ok"); await reload(app); }
       }}>${i ? "저장" : "보고 등록"}</button></div>`;
   }, { leave: savingLeave(() => sv.busy) });
@@ -201,7 +209,9 @@ function editRequest(app: App, q: Req | null, after?: () => void): void {
   const f = { on_date: q?.on_date ?? today(), kind: q?.kind ?? REQUEST_KINDS[0], title: q?.title ?? "", body: q?.body ?? "" };
   const key = clientKey();
   const sv = busyFlag();
-  openDialog(q ? "요청 고치기" : "요청·건의 쓰기", (close, redraw) => html`<div class="db"><div class="form">
+  const base = rowBase(q, f, (id) => N.data?.requests.find((x) => x.id === id));
+  const nowText = (x: Req) => [x.on_date, x.kind, x.title, x.body, STATUS_KO[x.status] ?? x.status].filter(Boolean).join(" · ");
+  openDialog(q ? "요청 고치기" : "요청·건의 쓰기", (close, redraw) => html`<div class="db">${clashBox(base.clash() && nowText(base.clash()!))}<div class="form">
       <label class="fld"><span>날짜</span><input type="date" .value=${live(f.on_date)} @input=${(e: Event) => { f.on_date = (e.target as HTMLInputElement).value; }}></label>
       <label class="fld"><span>분류</span><select .value=${live(f.kind)} @change=${(e: Event) => { f.kind = (e.target as HTMLSelectElement).value; }}>
         ${REQUEST_KINDS.map((k) => html`<option value=${k} ?selected=${k === f.kind}>${k}</option>`)}</select></label>
@@ -210,10 +220,12 @@ function editRequest(app: App, q: Req | null, after?: () => void): void {
     </div></div><div class="df"><div class="sp"></div><button class="btn" @click=${close}>취소</button>
       <button class="btn pri" ?disabled=${sv.busy} @click=${async () => {
         if (!f.title.trim()) { toast("제목을 입력하세요.", "bad"); return; }
+        const ver = base.row()?.ver; let err: unknown;
         const ok = await sv.run(redraw, async () => {
-          try { await api("requestSave", { ...(q ? { id: q.id, ver: q.ver } : { course_id: S.courseId, client_key: key }), ...f }); return true; }
-          catch (e) { toast(errMsg(e), "bad"); return false; }
-        });
+          try { await api("requestSave", { ...(q ? { id: q.id, ver } : { course_id: S.courseId, client_key: key }), ...f }); return true; }
+          catch (e) { err = e; await fresh(app, e); return false; }
+        }) || (base.after(ver) && base.same());
+        if (!ok) { toast(errMsg(err), "bad"); redraw(); }
         if (ok) { close(); toast(q ? "고쳤습니다." : "등록했습니다.", "ok"); await reload(app); after?.(); }
       }}>${q ? "저장" : "건의 등록"}</button></div>`, { leave: savingLeave(() => sv.busy) });
 }
@@ -225,9 +237,29 @@ function openRequest(app: App, id: number): void {
   let one: ReqOne | null = null, err = "";
   const f = { status: "", reply: "" };
   const sv = busyFlag();
+  let clash = false; // 다른 분이 상태를 먼저 바꿨음(창 안 안내)
+  let tried: { reply: string; had: Set<number> } | null = null; // 답을 못 받은 저장 — 서버에는 들어갔을 수 있다
   const get = async (redraw: () => void) => {
     try { one = await api<ReqOne>("requestGet", { id }); f.status = one.request.status; err = ""; } catch (e) { err = errMsg(e); }
     redraw();
+  };
+  /** 상태 · 답글 저장. 상태는 내가 바꿨을 때만 보낸다(답글만 쓰는 창이 다른 분이 바꾼 상태를 되돌리거나 그 때문에 막히지 않게).
+   *  답을 못 받은 뒤 다시 누르면 먼저 새로 받아, 내 답글이 이미 있으면 또 보내지 않는다(서버에 다시 보내기 열쇠가 없어 같은 답글이 두 번 들어갔음 — 저장 걷기 12-23) */
+  const answer = async (): Promise<void> => {
+    const was = one!.request, chose = f.status !== was.status, cur = await api<ReqOne>("requestGet", { id });
+    one = cur;
+    if (!chose) f.status = cur.request.status;
+    if (tried && cur.replies.some((x) => !tried!.had.has(x.id) && x.by === app.me.user.name && x.body.trim() === tried!.reply)) {
+      const same = f.reply.trim() === tried.reply; // 앞 저장이 들어가 있음(상태 · 답글은 한 번에 들어감)
+      tried = null;
+      if (same) f.reply = "";
+      if (same && f.status === cur.request.status) return;
+    }
+    if (chose && cur.request.status !== was.status && cur.request.status !== f.status) { clash = true; throw new Error("다른 분이 상태를 먼저 바꿔 저장하지 않았습니다."); }
+    const reply = f.reply.trim();
+    tried = reply ? { reply, had: new Set(cur.replies.map((x) => x.id)) } : null;
+    await api("requestAnswer", { id, ver: cur.request.ver, status: f.status !== cur.request.status ? f.status : undefined, reply });
+    tried = null; clash = false;
   };
   const h = openSheet("요청·건의", (_close, redraw) => {
     if (err) return html`<div class="db">${failHere(err, () => { err = ""; void get(redraw); })}</div>`;
@@ -241,14 +273,14 @@ function openRequest(app: App, id: number): void {
       <h3 style="margin:var(--sp-4) 0 var(--sp-2)">답글 ${one.replies.length}개</h3>
       ${one.replies.length ? one.replies.map((r) => html`<div class="card" style="padding:var(--sp-2) var(--sp-3);margin-bottom:var(--sp-2)">
         <div class="note">${r.by || "-"} · ${replyAt(r.at)}</div><div style="white-space:pre-wrap">${r.body}</div></div>`) : html`<div class="note">아직 답글이 없습니다.</div>`}
-      ${one.admin ? html`<div class="form" style="margin-top:var(--sp-4)">
+      ${one.admin ? html`${clash ? html`<div class="callout al-in" role="alert" data-testid="req-clash" style="margin-top:var(--sp-4)"><b>다른 분이 상태를 먼저 바꿨습니다.</b> 지금 상태: ${STATUS_KO[q.status] ?? q.status}. 고른 상태와 쓴 답글은 그대로 두었습니다 — 확인한 뒤 [저장]을 다시 누르세요.</div>` : nothing}<div class="form" style="margin-top:var(--sp-4)">
         <label class="fld"><span>상태</span><select .value=${live(f.status)} @change=${(e: Event) => { f.status = (e.target as HTMLSelectElement).value; }}>
           ${Object.entries(STATUS_KO).map(([v, l]) => html`<option value=${v} ?selected=${v === f.status}>${l}</option>`)}</select></label>
         <label class="fld full"><span>답글</span><textarea ${grow()} maxlength="1000" .value=${live(f.reply)} @input=${(e: Event) => { f.reply = (e.target as HTMLTextAreaElement).value; }}></textarea></label>
       </div>
       <div class="df"><div class="sp"></div><button class="btn pri" ?disabled=${sv.busy} @click=${async () => {
         const ok = await sv.run(redraw, async () => {
-          try { await api("requestAnswer", { id, ver: q.ver, status: f.status, reply: f.reply }); return true; } catch (e) { toast(errMsg(e), "bad"); return false; }
+          try { await answer(); return true; } catch (e) { toast(errMsg(e), "bad"); return false; }
         });
         if (ok) { f.reply = ""; toast("저장했습니다.", "ok"); await get(redraw); await reload(app); }
       }}>저장</button></div>` : nothing}

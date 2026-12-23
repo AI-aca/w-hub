@@ -6,11 +6,11 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
-import { failAction, lastToast, lostReply, noFalseSaved, secondWindow, sent, shot } from "./save_walk_kit";
+import { failAction, lastToast, lostReply, noFalseSaved, secondWindow, sent, shot, shotNames } from "./save_walk_kit";
 import { API } from "./urls";
 
 test.describe.configure({ mode: "serial", timeout: 120_000 });
-test.beforeAll(resetDb);
+test.beforeAll(async () => { await resetDb(); shotNames(); });
 const S: J = {};
 const call = (rq: APIRequestContext, action: string, body: J = {}) => apiCall(rq, action, body, S.owner, "weiz");
 const term = async (rq: APIRequestContext) => await call(rq, "classTerm", { term_id: S.term });

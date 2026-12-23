@@ -1,0 +1,196 @@
+// 저장 걷기 — 실전특강 보고·요청: 특이사항 쓰기·고치기·확인(incidentSave · incidentCheck) · 요청 쓰기·고치기·답글(requestSave · requestAnswer).
+//   동작마다: 넣기 → 새로 고침 → 그대로 · 두 창(늦은 쪽은 덮지 않고 안내) · 서버 오류·끊김 때 거짓 성공 없음 + 쓴 것 남음 · 답이 끊긴 뒤 다시 눌러도 하나.
+//   자료는 모두 지어낸 가상 자료.
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { apiCall, type J, openAs, token } from "./daily_kit";
+import { resetDb } from "./fixtures";
+import { failAction, lastToast, lostReply, noFalseSaved, secondWindow, sent, shot } from "./save_walk_kit";
+
+test.describe.configure({ mode: "serial", timeout: 120_000 });
+test.beforeAll(resetDb);
+const S: J = {};
+const call = (rq: APIRequestContext, action: string, body: J = {}) => apiCall(rq, action, body, S.owner, "weiz");
+const notes = (rq: APIRequestContext) => call(rq, "notesList", { course_id: S.course });
+const url = (scr: string) => `/#/weiz/class/${S.term}/${scr}`;
+const dlg = (page: Page, name: string) => page.getByRole("dialog", { name, exact: true });
+const rows = (page: Page) => page.locator("main table.t tbody tr");
+
+test("준비: 가상 과정·학기·반(API)", async ({ request }) => {
+  S.owner = await token(request, "owner@test.kr", "원장");
+  await call(request, "classSetup", { kind: "course", name: "가상 보고 걷기" });
+  S.course = (await call(request, "classMeta")).courses[0].id;
+  await call(request, "classSetup", { kind: "term", course_id: S.course, name: "[시험] 보고 걷기", starts_on: "2026-03-01", ends_on: "2026-06-30" });
+  await call(request, "classSetup", { kind: "class", course_id: S.course, name: "가상보고반" });
+  S.term = (await call(request, "classMeta")).terms[0].id;
+});
+
+test("특이사항 쓰기: 서버 오류·끊김이면 창과 쓴 글이 남고 '보고했습니다' 없음 → 답이 끊긴 뒤 다시 눌러도 하나 · 새로 고쳐도 그대로", async ({ page, request }) => {
+  await openAs(page, "owner@test.kr", url("incidents"));
+  await page.getByRole("button", { name: "+ 보고 쓰기" }).click();
+  const d = dlg(page, "특이사항 보고"), add = d.getByRole("button", { name: "보고 등록" });
+  await d.getByLabel("내용").fill("가상 특이사항 하나");
+  for (const how of ["500", "cut"] as const) {
+    const f = await failAction(page, "incidentSave", how);
+    await add.click();
+    await expect.poll(() => f.hit.length).toBeGreaterThan(0);
+    f.off();
+    await noFalseSaved(page, /보고했습니다/);
+    await expect(d.getByLabel("내용"), `${how}: 쓴 글 남음`).toHaveValue("가상 특이사항 하나");
+    await expect(add).toBeEnabled();
+  }
+  expect((await notes(request)).incidents).toHaveLength(0);
+  const lost = await lostReply(page, "incidentSave");
+  await add.click();
+  await expect.poll(() => lost.n, { timeout: 30_000 }).toBe(1);
+  await expect(add).toBeEnabled({ timeout: 15_000 });
+  await noFalseSaved(page, /보고했습니다/);
+  await sent(page, "incidentSave", () => add.click());
+  await expect(d).toHaveCount(0);
+  expect((await notes(request)).incidents, "다시 눌러도 하나").toHaveLength(1);
+  await page.reload();
+  await expect(rows(page).filter({ hasText: "가상 특이사항 하나" }), "새로 고쳐도 그대로").toHaveCount(1, { timeout: 45_000 });
+});
+
+test("특이사항 고치기 · 확인: 두 창 — 늦은 창은 덮지 않음 · 쓴 글은 남음 / 확인은 서버 오류면 '확인 전' 그대로 → 확인 · 새로 고쳐도 그대로", async ({ page, browser, request }) => {
+  await openAs(page, "owner@test.kr", url("incidents"));
+  const b = await secondWindow(browser, "owner@test.kr", url("incidents"));
+  for (const p of [page, b]) await rows(p).first().getByRole("button", { name: /고치기$/ }).click();
+  const da = dlg(page, "특이사항 고치기"), db = dlg(b, "특이사항 고치기");
+  await da.getByLabel("내용").fill("먼저 창이 고친 글");
+  await da.getByLabel("중요도").selectOption("urgent");
+  await sent(page, "incidentSave", () => da.getByRole("button", { name: "저장" }).click());
+  await expect(da).toHaveCount(0);
+  await db.getByLabel("내용").fill("늦은 창이 고친 글");
+  await sent(b, "incidentSave", () => db.getByRole("button", { name: "저장" }).click());
+  await expect(lastToast(b)).toHaveClass(/bad/);
+  await noFalseSaved(b, /고쳤습니다/);
+  await expect(db.getByLabel("내용"), "늦은 창의 쓴 글 남음").toHaveValue("늦은 창이 고친 글");
+  expect((await notes(request)).incidents[0].body, "서버 = 먼저 것").toBe("먼저 창이 고친 글");
+  await expect(db.getByTestId("tt-clash"), "창 안에 지금 값").toContainText("먼저 창이 고친 글", { timeout: 15_000 });
+  await expect(db.getByLabel("중요도"), "손대지 않은 칸은 지금 값").toHaveValue("urgent");
+  await shot(b, "걷기_특이사항_두창_안내");
+  await sent(b, "incidentSave", () => db.getByRole("button", { name: "저장" }).click());
+  await expect(db, "확인한 뒤 다시 저장하면 들어감").toHaveCount(0);
+  expect((await notes(request)).incidents.map((x: J) => [x.body, x.level]), "내가 고친 칸만 얹음").toEqual([["늦은 창이 고친 글", "urgent"]]);
+  await page.reload();
+  await expect(rows(page).first()).toContainText("늦은 창이 고친 글", { timeout: 45_000 });
+  await b.context().close();
+  const ck = rows(page).first().getByRole("button", { name: /확인$/ });
+  for (const how of ["500", "cut"] as const) {
+    const f = await failAction(page, "incidentCheck", how);
+    await ck.click();
+    await expect.poll(() => f.hit.length).toBeGreaterThan(0);
+    f.off();
+    await noFalseSaved(page, /확인했습니다/);
+    await expect(rows(page).first()).toContainText("확인 전");
+  }
+  await sent(page, "incidentCheck", () => ck.click());
+  await expect(rows(page).first()).toContainText("확인함");
+  await page.reload();
+  await expect(rows(page).first(), "새로 고쳐도 확인함").toContainText("확인함", { timeout: 45_000 });
+  await expect(rows(page).first()).toContainText("늦은 창이 고친 글");
+});
+
+test("요청 쓰기 · 고치기: 답이 끊긴 뒤 다시 눌러도 하나 · 두 창 — 늦은 창은 덮지 않음 · 새로 고쳐도 그대로", async ({ page, browser, request }) => {
+  await openAs(page, "owner@test.kr", url("requests"));
+  await page.getByRole("button", { name: "+ 요청 쓰기" }).click();
+  const d = dlg(page, "요청·건의 쓰기"), add = d.getByRole("button", { name: "건의 등록" });
+  await d.getByLabel("제목").fill("가상 요청 하나");
+  await d.getByLabel("내용").fill("가상 내용");
+  for (const how of ["500", "cut"] as const) {
+    const f = await failAction(page, "requestSave", how);
+    await add.click();
+    await expect.poll(() => f.hit.length).toBeGreaterThan(0);
+    f.off();
+    await noFalseSaved(page, /등록했습니다/);
+    await expect(d.getByLabel("제목"), `${how}: 쓴 제목 남음`).toHaveValue("가상 요청 하나");
+    await expect(add).toBeEnabled();
+  }
+  const lost = await lostReply(page, "requestSave");
+  await add.click();
+  await expect.poll(() => lost.n, { timeout: 30_000 }).toBe(1);
+  await expect(add).toBeEnabled({ timeout: 15_000 });
+  await sent(page, "requestSave", () => add.click());
+  await expect(d).toHaveCount(0);
+  expect((await notes(request)).requests, "다시 눌러도 하나").toHaveLength(1);
+  const b = await secondWindow(browser, "owner@test.kr", url("requests"));
+  for (const p of [page, b]) {
+    await p.getByRole("link", { name: "가상 요청 하나" }).click();
+    await dlg(p, "요청·건의").getByRole("button", { name: "고치기" }).click();
+  }
+  const da = dlg(page, "요청 고치기"), db = dlg(b, "요청 고치기");
+  await da.getByLabel("내용").fill("먼저 고친 내용");
+  // 고치기의 답만 끊김 → 서버에는 들어감. 다시 누르면 '다른 분이 먼저 고쳤습니다'가 아니라 저장된 것으로
+  const cut = await lostReply(page, "requestSave");
+  await da.getByRole("button", { name: "저장" }).click();
+  await expect.poll(() => cut.n, { timeout: 30_000 }).toBe(1);
+  await expect(da.getByRole("button", { name: "저장" })).toBeEnabled({ timeout: 15_000 });
+  await da.getByRole("button", { name: "저장" }).click();
+  await expect(da, "내 저장이 이미 들어가 있음").toHaveCount(0, { timeout: 15_000 });
+  await db.getByLabel("제목").fill("늦게 고친 제목");
+  await sent(b, "requestSave", () => db.getByRole("button", { name: "저장" }).click());
+  await noFalseSaved(b, /고쳤습니다/);
+  await expect(db.getByLabel("제목"), "늦은 창의 쓴 제목 남음").toHaveValue("늦게 고친 제목");
+  expect((await notes(request)).requests.map((x: J) => [x.title, x.body]), "서버 = 먼저 것").toEqual([["가상 요청 하나", "먼저 고친 내용"]]);
+  await expect(db.getByTestId("tt-clash"), "창 안에 지금 값").toContainText("먼저 고친 내용", { timeout: 15_000 });
+  await expect(db.getByLabel("내용"), "손대지 않은 칸은 지금 값").toHaveValue("먼저 고친 내용");
+  await sent(b, "requestSave", () => db.getByRole("button", { name: "저장" }).click());
+  await expect(db).toHaveCount(0);
+  expect((await notes(request)).requests.map((x: J) => [x.title, x.body]), "둘 다 살아 있음").toEqual([["늦게 고친 제목", "먼저 고친 내용"]]);
+  await b.context().close();
+  await page.reload();
+  await expect(page.getByRole("link", { name: "늦게 고친 제목" }), "새로 고쳐도 그대로").toBeVisible({ timeout: 45_000 });
+});
+
+test("답글 · 상태: 서버 오류·끊김이면 쓴 답글이 남음 → 답이 끊긴 뒤 다시 눌러도 답글 하나 · 두 창 — 늦은 창이 상태를 말없이 되돌리지 않음 · 새로 고쳐도 그대로", async ({ page, browser, request }) => {
+  const id = (await notes(request)).requests[0].id;
+  const replies = async () => ((await call(request, "requestGet", { id })).replies as J[]).map((r) => r.body);
+  await openAs(page, "owner@test.kr", url("requests"));
+  const b = await secondWindow(browser, "owner@test.kr", url("requests"));
+  const s = dlg(page, "요청·건의"), sb = dlg(b, "요청·건의");
+  for (const p of [page, b]) await p.getByRole("link", { name: "늦게 고친 제목" }).click();
+  await expect(sb.getByLabel("답글")).toBeVisible();
+  await s.getByLabel("상태").selectOption("review");
+  await s.getByLabel("답글").fill("가상 답글 하나");
+  const save = s.getByRole("button", { name: "저장" });
+  for (const how of ["500", "cut"] as const) {
+    const f = await failAction(page, "requestAnswer", how);
+    await save.click();
+    await expect.poll(() => f.hit.length).toBeGreaterThan(0);
+    f.off();
+    await noFalseSaved(page, /저장했습니다/);
+    await expect(s.getByLabel("답글"), `${how}: 쓴 답글 남음`).toHaveValue("가상 답글 하나");
+    await expect(s.getByLabel("상태"), `${how}: 고른 상태 남음`).toHaveValue("review");
+    await expect(save).toBeEnabled();
+  }
+  expect(await replies()).toEqual([]);
+  // 서버는 넣었는데 답이 끊김 → 다시 눌러도 답글 하나
+  const lost = await lostReply(page, "requestAnswer");
+  await save.click();
+  await expect.poll(() => lost.n, { timeout: 30_000 }).toBe(1);
+  await expect(save).toBeEnabled({ timeout: 15_000 });
+  if (await s.getByLabel("답글").inputValue()) await save.click();
+  await expect(s.getByLabel("답글"), "저장이 끝나면 답글 칸이 빔").toHaveValue("", { timeout: 15_000 });
+  expect(await replies(), "답글 하나").toEqual(["가상 답글 하나"]);
+  // 늦은 창('접수'로 보고 있음)이 상태를 고름 → 저장하지 않고 창 안 안내 · 고른 것 · 쓴 글 남음 → 다시 저장하면 들어감
+  const bs = sb.getByRole("button", { name: "저장" }), now = async () => (await call(request, "requestGet", { id })).request.status;
+  await sb.getByLabel("상태").selectOption("done");
+  await sb.getByLabel("답글").fill("늦은 창 답글");
+  await bs.click();
+  await expect(sb.getByTestId("req-clash")).toContainText("검토 중", { timeout: 15_000 });
+  await noFalseSaved(b, /저장했습니다/);
+  expect([await now(), await replies()], "서버 = 먼저 것").toEqual(["review", ["가상 답글 하나"]]);
+  await expect(sb.getByLabel("답글"), "쓴 답글 남음").toHaveValue("늦은 창 답글");
+  await expect(sb.getByLabel("상태"), "고른 상태 남음").toHaveValue("done");
+  await sent(b, "requestAnswer", () => bs.click());
+  await expect(sb.getByLabel("답글")).toHaveValue("", { timeout: 15_000 });
+  expect([await now(), await replies()]).toEqual(["done", ["가상 답글 하나", "늦은 창 답글"]]);
+  // 먼저 창('검토 중'으로 보고 있음)이 답글만 씀 → 상태를 말없이 되돌리지 않고 답글만 들어감
+  await s.getByLabel("답글").fill("답글만 씀");
+  await sent(page, "requestAnswer", () => save.click());
+  await expect(s.getByLabel("답글")).toHaveValue("", { timeout: 15_000 });
+  expect([await now(), await replies()], "상태 그대로").toEqual(["done", ["가상 답글 하나", "늦은 창 답글", "답글만 씀"]]);
+  await b.context().close();
+  await page.reload();
+  await expect(rows(page).first(), "새로 고쳐도 처리 완료").toContainText("처리 완료", { timeout: 45_000 });
+});
