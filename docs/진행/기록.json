@@ -1,22 +1,22 @@
 {
   "about": "[새 통합 W-HUB] 진행 상황판(tools/status-board.mjs)이 읽는 기록. 실서버에 올린 것·옛 자료를 옮긴 것·옛 사이트를 닫은 것을 한곳에 적는다. 배포·자료 옮기기·전환을 한 사람(총괄)이 그때마다 고친다. 숫자마다 how(확인한 방법)를 적고, 확인 못 한 것은 '확인 못 함'으로 적는다. 개인정보·비밀값은 적지 않는다. 칸 모양: in_progress = [{\"to\": \"기능 지도의 to(영역)\", \"branch\": \"GitHub 브랜치\", \"since\": \"날짜\"}] (브랜치가 origin 에 있어야 센다), switchovers = [{\"site\": \"기능 지도의 site\", \"date\": \"닫은 날\", \"how\": \"확인 방법\"}].",
-  "as_of": "2026-12-14",
+  "as_of": "2026-12-24",
   "deploys": {
     "server": {
-      "commit": "f5e5607",
-      "bundle_sha256_16": "b869fef62bd14334",
-      "date": "2026-12-14",
-      "how": "2026-12-14 원장님 승인(항목 77 e2662) 뒤 f5e5607 의 supabase/functions/api 를 AGENTS.md esbuild 명령으로 묶어(627,936B) 배포 후 supabase functions download api 로 다시 내려받아 64자 sha256(b869fef62bd14334dad89900e48341b702677c562293636a67f9029b79752127) 일치·POST config HTTP 200·홈페이지 연동 Secrets 3건(요약값 64자 일치) 확인"
+      "commit": "d5bfe555",
+      "bundle_sha256_16": "5fdc36f6ff337386",
+      "date": "2026-12-24",
+      "how": "2026-12-24 00:51(한국) 원장님 승인(항목 179) 뒤 5cf558ac(서버 코드는 d5bfe555 와 같음)에서 supabase/functions/api 를 tools/deploy.mjs --only=fn 으로 묶어(1,240,694B) 배포하고 다시 내려받아 64자 sha256(5fdc36f6ff33738682c8d69e49ef821e5ef57cfb440657fb08393848c637254d) 일치 · POST config HTTP 200 확인. 넣기 전 실서버 함수는 앞 기록과 같은 efc2bd74c29992f0(백업해 둠). 배포 전 읽기 전용 조회로 새 규칙에 걸리는 옛 값(목표 점수 소수 · 틀린 환산 비율 · 음수 학급 평균) 0건 확인. DB 는 바꾸지 않음(새 migration 0개, 0044 그대로)"
     },
     "db": {
-      "last_migration": "0022",
-      "date": "2026-12-14",
-      "how": "2026-12-14 원장님 승인(항목 77 e2662) 뒤 supabase db push --remote --yes 로 0022_interview_annotations 적용(0001~0022 일치, 0023 미포함) 및 가상 학생 끝까지 시험 통과·삭제 뒤 작업공간 A 입시 영역(ready=true) 열기 확인"
+      "last_migration": "0044",
+      "date": "2026-12-23",
+      "how": "2026-12-23 원장님 승인(항목 176) 뒤 tools/deploy.mjs --only=db 로 0031~0044 14개 적용(supabase migration list 로 0001~0044 일치). 넣기 전·뒤 읽기 전용 조회로 옛 표 86개 줄 합 87,062 와 값 지문이 같음, 새 표 32개 있음·빈 채·접근 규칙 켬, 더한 칸 38줄 맞음, 앱 계정 권한 344→470 확인"
     },
     "screen": {
-      "commit": "63d51aa0018f1d89bd4fe9e85a1e823f238f9a92",
-      "date": "2026-12-14",
-      "how": "GitHub Actions '검사 및 배포' 49135709007 성공(2026-12-13 16:59 UTC, main 머리 63d51aa, 화면 시험 전체 365 중 362 통과·흔들림 0·실패 0) 및 실제 사이트 로그인·전 메뉴 7종·홈페이지 보내기 단추·입시 메뉴 열림 확인"
+      "commit": "84ea58438f2bf4388b0416db6ba2d7aef60d0216",
+      "date": "2026-12-24",
+      "how": "GitHub Actions '검사 및 배포' 51382035801 성공(2026-12-23 16:56 UTC = 한국 12-24 01:56, main 머리 84ea584, 화면 코드는 d5bfe555 와 같음, 화면 시험 전체 1293 중 1270 통과·흔들림 0·실패 0). 배포 묶음(github-pages)의 파일 253개(32,834,485B)를 실제 사이트에서 모두 내려받아 sha256 대조 — 253개 같음(assets/index-2OG_o5jl.js 1,765,774B · assets/index-JVcNcbsl.css 포함). 로그인한 뒤의 화면을 눈으로 본 것은 이 기록에 없음(확인 못 함)"
     }
   },
   "data_copies": [
