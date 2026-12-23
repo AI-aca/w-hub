@@ -104,7 +104,9 @@ test("학생 링크 자소서(저장 2초 늦춤): [저장하기] 뒤 저장이 
   await page.getByRole("button", { name: "저장하기" }).click();
   await dlg(page, "자소서 저장").getByRole("button", { name: "저장" }).click();
   await ta.fill("가상 첫 글. 저장 중에 더 쓴 글.");
-  await expect(page.locator("#toasts")).toContainText("전체 문항의 저장이 성공적으로 완료되었습니다.");
+  // 더 쓴 글이 남았으므로 '전체 저장 완료'가 아니라, 더 쓴 글은 아직 저장 전이라는 알림
+  await expect(page.locator("#toasts")).toContainText("저장했습니다. 저장하는 동안 더 쓴 글은 아직 저장 전입니다.");
+  await expect(page.locator("#toasts"), "전체 저장 완료로 읽히는 알림 없음").not.toContainText("전체 문항의 저장이 성공적으로 완료되었습니다.");
   await idle(page);
   await page.waitForTimeout(1000); // 저장 뒤 다시 읽기까지 그려진 뒤
   await expect(ta, "저장 중에 더 쓴 글이 남음").toHaveValue("가상 첫 글. 저장 중에 더 쓴 글.");
