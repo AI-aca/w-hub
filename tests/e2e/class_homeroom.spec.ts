@@ -131,6 +131,7 @@ test("담임 탭: 돌려 맡기 창(규칙 글 · 고르기 · 차례 · 미리�
   const t = page.getByRole("table", { name: "담임 학생 목록" });
   await expect(t.locator("tbody tr")).toHaveCount(4);
   await expect(t.locator("tbody tr").first()).toContainText("가상가1");
+  expect((await t.locator("thead th").allTextContents()).slice(0, 4), "학생 표 앞 칸 차례: 이름 → 센터 → 반(요구 1)").toEqual(["합계 석차", "학생", "센터", "반"]);
   // 적용 뒤에도 반편성 줄에서 한 명씩
   await page.getByRole("tab", { name: "반편성" }).click();
   const row = page.getByRole("table", { name: "학생·반편성 표" }).locator("tbody tr", { hasText: "가상다2" });

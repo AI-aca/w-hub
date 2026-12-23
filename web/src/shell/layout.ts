@@ -303,7 +303,7 @@ export function layout(app: App, view: View, onLogout: () => void): TemplateResu
       <div class="s0"><button class="tog" @click=${() => toggleMini(app)} title=${folded ? "화면 목록 펼치기" : "화면 목록 접기"}
         aria-label=${folded ? "화면 목록 펼치기" : "화면 목록 접기"} aria-expanded=${!folded}>${icon("panel")}${folded ? nothing : html`<span>목록 접기</span>`}</button></div>
       ${view.side}</aside>` : nothing}
-    <main class="main">${view.side && narrow && folded ? html`<button class="sidebtn" @click=${() => toggleMini(app)} aria-expanded="false">${icon("panel")}<span>화면 목록</span></button>` : nothing}${view.main}</main>
+    <main class=${view.solo && !view.side ? `main solo${mini ? " solo-m" : ""}` : "main"}>${view.side && narrow && folded ? html`<button class="sidebtn" @click=${() => toggleMini(app)} aria-expanded="false">${icon("panel")}<span>화면 목록</span></button>` : nothing}${view.main}</main>
     ${view.side && narrow && !folded ? html`<div class="side-scrim" aria-hidden="true" @click=${() => closeOver(app)}></div>` : nothing}
   </div>`;
 }

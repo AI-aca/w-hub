@@ -223,7 +223,7 @@ test("우수자 명단(열람): 숫자가 맨 앞, 이름은 가림, 특강신�
   const bySchool = main.getByRole("table", { name: "학교별 우수자 수" });
   await expect(bySchool.locator("tbody tr")).toHaveCount(2);
   const list = main.getByRole("table", { name: "우수자 명단" });
-  await expect(list.locator("thead th")).toHaveText(["학교", "학년", "이름", "점수"]); // 묶음 칸은 학년과 겹쳐 없앰
+  await expect(list.locator("thead th")).toHaveText(["이름", "학교", "학년", "점수"]); // 앞 칸은 학생 표 공통 차례(이름 먼저, 요구 1) · 묶음 칸은 학년과 겹쳐 없앰
   await expect(list).toContainText("결O가");
   await expect(list).toContainText("결O다");
   await expect(list).not.toContainText("결과가");
