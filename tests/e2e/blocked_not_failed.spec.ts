@@ -42,6 +42,7 @@ test("준비: 영역 켜기 · 일일보고 줄 · 학기 · 내신 과목 · �
   const terms = (await call(request, "classMeta")).terms as J[];
   S.keep = terms.find((t) => t.name.includes("남길")).id; S.gone = terms.find((t) => t.name.includes("지울")).id;
   S.cid = ((await call(request, "me")).centers as J[]).find((c) => c.workspace_id === "weiz")!.id;
+  await call(request, "naesinSubjectSave", { center_id: S.cid, name: "수학", layout: "basic", sort: 5 }); // 쓰는 과목이 하나는 남아야 지울 수 있음
   S.subs = (await call(request, "naesinSubjectSave", { center_id: S.cid, name: "국어", layout: "basic", sort: 10 })).subjects;
   sql(addPromptsSql("weiz", ["common"]));
   await call(request, "admPromptSave", { key: "common", content: "가상 공통 지시 둘째", note: "", base: 1 });
@@ -53,7 +54,7 @@ test("준비: 영역 켜기 · 일일보고 줄 · 학기 · 내신 과목 · �
   const g = await call(request, "admEssayGet", { track_id: S.tid });
   await call(request, "admEssaySave", { track_id: S.tid, base: g.base, items: [{ school: SCH, label: Q1, content: "가상 학생이 쓴 지어낸 자기소개서입니다." }] });
   S.link = (await call(request, "admLink", { track_id: S.tid })).token;
-  await db`insert into admission.interviews (track_id, kind, questions_json, base_version, model, created_by) values (${S.tid}, 'ps', ${db.json([{ title: T1, intention: "가상 의도", mainQuestion: "가상 질문입니까?", tailQuestions: [] }])}, '자소서 최신버전', 'test-model', ${OWNER})`;
+  await db`insert into admission.interviews (track_id, kind, questions_json, base_version, model, created_by) values (${S.tid}, 'ps', ${db.json([{ qNum: "1", mainCategory: "가상 대분류", subCategory: "가상 중분류", subTitle: "가상 소제목", intention: "가상 의도", mainQuestion: "가상 질문입니까?", tailQuestions: [] }])}, '자소서 최신버전', 'test-model', ${OWNER})`;
   await db`insert into admission.interview_answers (track_id, kind, question_title, answer) values (${S.tid}, 'ps', ${T1}, '가상 학생이 쓴 지어낸 답입니다.')`;
   await call(request, "admIqAnnotSave", { track_id: S.tid, kind: "ps", basis: "", question_title: T1, quote: "지어낸 답", occurrence: 0, color: "red", memo: "가상 메모" });
 });
@@ -75,7 +76,7 @@ test("일일보고 비용 줄 삭제: 서버 오류는 '저장 안 됨' 그대�
 test("실전특강 학기 삭제: 그사이 자료가 묶여 막히면 '저장 안 됨'이 남지 않음", async ({ page, request }) => {
   await openAs(page, OWNER, `/#/weiz/class/${S.keep}/setup`);
   await page.getByRole("button", { name: "[시험] 지울 학기 고치기" }).click();
-  await blocked(page, "classSetup", () => call(request, "slotSave", { term_id: S.gone, weekday: 6, start_t: "10:00", end_t: "12:00", cells: [] }), async () => {
+  await blocked(page, "classSetup", () => call(request, "sessionSave", { term_id: S.gone, on_date: "2026-05-02", start_t: "10:00", end_t: "12:00", week_label: "", cells: [] }), async () => {
     await dlg(page, "학기 고치기").getByRole("button", { name: "삭제", exact: true }).click();
     await dlg(page, "학기 삭제").getByRole("button", { name: "삭제", exact: true }).click();
   }, "묶인 자료가 있어 지울 수 없습니다");
@@ -115,7 +116,7 @@ test("입시 관리 끄기: 그사이 다른 분이 입시 정보를 고쳐 막�
   await expect(box, "서버 값 그대로").toBeChecked();
   await press();
   await expect(box, "새로 받은 값으로 다시 누르면 됨").not.toBeChecked({ timeout: 15_000 });
-  expect((await db`select work_manage from admission.profiles where track_id = ${S.tid}`)[0].work_manage).toBe(false);
+  await expect.poll(async () => (await db`select work_manage from admission.profiles where track_id = ${S.tid}`)[0].work_manage, { timeout: 15_000 }).toBe(false);
   await call(request, "admProfileSave", { track_id: S.tid, ver: await ver(), work_manage: true });
   await call(request, "admProfileSave", { track_id: S.tid, ver: await ver(), target_school: SCH });
 });
