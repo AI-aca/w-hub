@@ -146,6 +146,8 @@ test("코멘트(기타사항): 서버 오류·끊김이면 그 칸 [저장] 아�
     await expect.poll(() => f.hit.length).toBeGreaterThan(0);
     await expect(why, `${how}: 그 칸 아래 까닭`).toContainText(text);
     await expect(page.locator("#toasts .toast.bad").filter({ hasText: text }), `${how}: 같은 글의 빨강 알림 없음`).toHaveCount(0);
+    await page.waitForTimeout(500); // 공용 연결 띠는 실패 300ms 뒤에 뜬다(net.ts fail) — 뜰 틈을 준 뒤 없음을 봄
+    await expect(page.locator("#net .net-band"), `${how}: 맨 위 빨간 띠 없음(칸 아래 글 하나만)`).toHaveCount(0);
     await noFalseSaved(page, /^저장했습니다/);
     await expect(note, `${how}: 쓴 글 남음`).toHaveValue("가상 기타사항 걷기 글");
     await expect(noteSave(v), `${how}: 다시 저장할 수 있음`).toBeEnabled();
@@ -181,4 +183,41 @@ test("코멘트(기타사항): 두 창 — 늦게 저장한 창은 덮지 않고
   await expect(vb.getByTestId("diag-comment-note"), "늦은 창의 글은 칸에 남음").toHaveValue("가상 늦게 쓴 글");
   expect(await noteOf(request), "덮이지 않음").toBe("가상 먼저 쓴 글");
   await b.context().close();
+});
+
+test("코멘트 칸 단추: 글 칸 아래 한 줄에 [AI 로 다시 만들기] · [바뀐 내역] · [저장](주된 단추 하나) — 한 열에 세로로 쌓지 않음", async ({ page }) => {
+  await openAs(page, "sw-de@test.kr", url("report"));
+  const v = await report(page, "가상걷기가");
+  const row = v.locator(".dr-edit", { has: page.getByTestId("diag-comment-overall") });
+  await row.scrollIntoViewIfNeeded();
+  await shot(page, "sw_diag_comment_row"); // 재기 전에 찍음(고치기 전 모습도 같은 자리에서 찍게)
+  const box = async (name: string) => (await row.getByRole("button", { name, exact: true }).boundingBox())!;
+  const [ai, hist, save, ta] = [await box("AI 로 다시 만들기"), await box("바뀐 내역"), await box("저장"), (await page.getByTestId("diag-comment-overall").boundingBox())!];
+  const mid = (b: { y: number; height: number }) => b.y + b.height / 2;
+  expect(Math.abs(mid(ai) - mid(save)), "AI 단추와 저장이 한 줄").toBeLessThan(4);
+  expect(Math.abs(mid(hist) - mid(save)), "바뀐 내역과 저장이 한 줄").toBeLessThan(4);
+  expect(ai.x + ai.width <= hist.x && hist.x + hist.width <= save.x, "왼쪽부터 AI · 바뀐 내역 · 저장(저장이 오른쪽 끝)").toBe(true);
+  expect(save.y, "단추 줄은 글 칸 아래").toBeGreaterThanOrEqual(ta.y + ta.height - 1);
+  await expect(row.locator(".btn.pri"), "주된 단추는 [저장] 하나").toHaveText("저장");
+  await expect(row.locator(".dr-acts .btn:not(.pri)"), "나머지는 글 단추").toHaveCount(0);
+});
+
+test("AI 로 다시 만들기: 실패하면 그 칸 아래 까닭 하나(빨강 알림 · 맨 위 띠 없음) · 모두 만들기 실패는 그 단추 아래", async ({ page }) => {
+  await openAs(page, "sw-de@test.kr", url("report"));
+  const v = await report(page, "가상걷기가");
+  for (const how of ["500", "cut"] as const) {
+    const f = await failAction(page, "diagCommentAi", how);
+    await v.getByTestId("diag-comment-ai-overall").click();
+    await page.getByRole("dialog", { name: "AI 코멘트 만들기" }).getByRole("button", { name: "만들기" }).click();
+    await expect.poll(() => f.hit.length).toBeGreaterThan(0);
+    await expect(v.getByTestId("diag-comment-err-overall"), `${how}: 그 칸 아래 까닭`).toBeVisible();
+    await v.getByTestId("diag-comment-ai").click();
+    await page.getByRole("dialog", { name: "AI 코멘트 만들기" }).getByRole("button", { name: "만들기" }).click();
+    await expect(v.getByTestId("diag-comment-err-all"), `${how}: 모두 만들기 단추 아래 까닭`).toBeVisible();
+    await page.waitForTimeout(500);
+    await expect(page.locator("#toasts .toast.bad"), `${how}: 빨강 알림 없음`).toHaveCount(0);
+    await expect(page.locator("#net .net-band"), `${how}: 맨 위 빨간 띠 없음`).toHaveCount(0);
+    await expect(v.getByTestId("diag-comment-ai"), `${how}: 다시 누를 수 있음`).toBeEnabled();
+    f.off();
+  }
 });

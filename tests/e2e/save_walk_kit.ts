@@ -29,7 +29,7 @@ export async function failAction(page: Page, actions: string | string[], how: Fa
 
 /** 같은 사람(또는 다른 사람)의 두 번째 창 — 새 브라우저 문맥(따로 로그인) */
 export async function secondWindow(browser: Browser, email: string, path: string): Promise<Page> {
-  const ctx = await browser.newContext({ viewport: { width: 1707, height: 960 }, locale: "ko-KR", timezoneId: "Asia/Seoul" });
+  const ctx = await browser.newContext({ viewport: { width: 1707, height: 897 }, locale: "ko-KR", timezoneId: "Asia/Seoul" });
   const p = await ctx.newPage();
   await openAs(p, email, path);
   return p;
@@ -66,13 +66,13 @@ export async function retryFits(page: Page): Promise<void> {
   expect(m.edge, "화면 오른쪽 밖").toBeGreaterThanOrEqual(0);
 }
 
-/** SHOTS_DIR 이 있을 때만: 사진에 나올 작업공간·센터 이름을 가명으로(시험 DB 만) · 1707×960 으로 찍기 */
+/** SHOTS_DIR 이 있을 때만: 사진에 나올 작업공간·센터 이름을 가명으로(시험 DB 만) · 1707×897(원장님 노트북 크롬의 보이는 넓이) 으로 찍기 */
 export function shotNames(): void {
   if (!process.env.SHOTS_DIR) return;
   execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", "update core.workspaces set name = case when id = 'weiz' then '작업공간 A' else '작업공간 B' end; update org.centers set name = '센터 ' || id"], { stdio: "inherit" });
 }
 export async function shot(page: Page, name: string): Promise<void> {
   if (!process.env.SHOTS_DIR) return;
-  await page.setViewportSize({ width: 1707, height: 960 });
+  await page.setViewportSize({ width: 1707, height: 897 });
   await page.screenshot({ path: `${process.env.SHOTS_DIR}/${name}.png` });
 }
