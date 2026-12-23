@@ -117,6 +117,7 @@ test("H3: 홈 할 일은 할 수 있는 것만, 보기만(view)은 아래 '현�
   await shot(page, "홈_현황");
   data = { todos: [todo("weekly_alerts", "처리할 과목 경보", true)] };
   await page.goto("/#/weiz/students");
+  await expect(page.locator('header.top a[aria-current="page"]')).toHaveText("학생"); // 홈을 떠난 것을 화면이 본 뒤에 돌아와야 홈 자료를 새로 받는다(home.spec.ts reHome 과 같은 까닭)
   await page.goto("/#/weiz/home");
   await expect(page.locator(".home-todo")).toContainText("지금 할 일이 없습니다.");
   await expect(seeing.locator(".ht-g")).toHaveCount(1);
