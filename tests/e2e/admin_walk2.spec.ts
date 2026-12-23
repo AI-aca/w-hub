@@ -218,6 +218,9 @@ test("관리 걷기 2(1707): 승인 · 거절 · 권한 주기(센터) · 넓히
   await toastHas(np, "권한이 바뀌어 이 화면을 더 볼 수 없습니다");
   await expect(np.getByRole("navigation", { name: "메뉴" })).not.toContainText("실전특강");
   await shot(np, "10_영역닫힘_선생님_홈으로");
+  // [열기]도 [닫기]와 같은 테두리 단추 — 줄마다 노란 주된 단추가 생기지 않게(총괄 12-23). 화면의 주된 단추는 없음
+  await expect(arow.getByRole("button", { name: /열기$/ })).not.toHaveClass(/\bpri\b/);
+  await expect(page.locator(".main .btn.pri")).toHaveCount(0);
   await press(arow.getByRole("button", { name: /열기$/ }));
   await press(page.getByRole("dialog", { name: "영역을 열까요?" }).getByRole("button", { name: "영역 열기", exact: true }));
   await toastHas(page, "영역을 열었습니다");
