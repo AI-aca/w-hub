@@ -1,12 +1,12 @@
 {
   "about": "[새 통합 W-HUB] 진행 상황판(tools/status-board.mjs)이 읽는 기록. 실서버에 올린 것·옛 자료를 옮긴 것·옛 사이트를 닫은 것을 한곳에 적는다. 배포·자료 옮기기·전환을 한 사람(총괄)이 그때마다 고친다. 숫자마다 how(확인한 방법)를 적고, 확인 못 한 것은 '확인 못 함'으로 적는다. 개인정보·비밀값은 적지 않는다. 칸 모양: in_progress = [{\"to\": \"기능 지도의 to(영역)\", \"branch\": \"GitHub 브랜치\", \"since\": \"날짜\"}] (브랜치가 origin 에 있어야 센다), switchovers = [{\"site\": \"기능 지도의 site\", \"date\": \"닫은 날\", \"how\": \"확인 방법\"}].",
-  "as_of": "2026-12-23",
+  "as_of": "[채움: 서버 배포 날짜 YYYY-MM-DD]",
   "deploys": {
     "server": {
-      "commit": "1d22b15",
-      "bundle_sha256_16": "efc2bd74c29992f0",
-      "date": "2026-12-23",
-      "how": "2026-12-23 원장님 승인(항목 176) 뒤 1d22b15(서버 코드는 f57de01 과 같음)의 supabase/functions/api 를 tools/deploy.mjs 로 묶어 배포하고 다시 내려받아 64자 sha256(efc2bd74c29992f07f030c4cdd296ccba9c8dcb4ffd73504939db7ec55c8c088) 일치 · POST config HTTP 200 확인. 넣기 전 실서버 함수는 12-17 에 넣은 c851017 의 원본 파일 141개와 같음을 대조(그때 이 기록을 고치지 않아 12-14 값으로 남아 있었음)"
+      "commit": "d5bfe555",
+      "bundle_sha256_16": "5fdc36f6ff337386",
+      "date": "[채움: 서버 배포 날짜 YYYY-MM-DD]",
+      "how": "[채움: 날짜 · 승인 항목 번호] 원장님 승인 뒤 d5bfe555 의 supabase/functions/api 를 tools/deploy.mjs --only=fn 으로 묶어(1,240,694B) 배포하고 다시 내려받아 64자 sha256 이 [채움: 내려받은 64자 — 5fdc36f6ff33738682c8d69e49ef821e5ef57cfb440657fb08393848c637254d 와 같아야 함] 로 일치 · POST config [채움: HTTP 결과] 확인. 넣기 전 실서버 함수는 [채움: 앞 16자 — efc2bd74c29992f0 이어야 함]. DB 는 바꾸지 않음(새 migration 0개, 0044 그대로)"
     },
     "db": {
       "last_migration": "0044",
@@ -14,9 +14,9 @@
       "how": "2026-12-23 원장님 승인(항목 176) 뒤 tools/deploy.mjs --only=db 로 0031~0044 14개 적용(supabase migration list 로 0001~0044 일치). 넣기 전·뒤 읽기 전용 조회로 옛 표 86개 줄 합 87,062 와 값 지문이 같음, 새 표 32개 있음·빈 채·접근 규칙 켬, 더한 칸 38줄 맞음, 앱 계정 권한 344→470 확인"
     },
     "screen": {
-      "commit": "63d51aa0018f1d89bd4fe9e85a1e823f238f9a92",
-      "date": "2026-12-14",
-      "how": "GitHub Actions '검사 및 배포' 49135709007 성공(2026-12-13 16:59 UTC, main 머리 63d51aa, 화면 시험 전체 365 중 362 통과·흔들림 0·실패 0) 및 실제 사이트 로그인·전 메뉴 7종·홈페이지 보내기 단추·입시 메뉴 열림 확인"
+      "commit": "d5bfe555",
+      "date": "[채움: 화면 배포 날짜 YYYY-MM-DD]",
+      "how": "GitHub Actions '검사 및 배포' [채움: 실행 번호 · 끝난 시각 · 화면 시험 통과/흔들림/실패 수] (main 머리 [채움: 합친 커밋], 화면 코드는 d5bfe555 와 같음) 및 실제 사이트 [채움: 직접 본 화면] 확인"
     }
   },
   "data_copies": [
