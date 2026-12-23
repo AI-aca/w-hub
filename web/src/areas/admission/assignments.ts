@@ -182,10 +182,11 @@ export function stuAsgOpen(sapi: Sapi, redraw: () => void): void {
 async function stuSave(sapi: Sapi, redraw: () => void): Promise<void> {
   const d = P.data!, ch = d.items.filter((x) => draftOf(x) !== x.answer);
   if (!ch.length) { toast("바뀐 답이 없어 저장할 내용이 없습니다."); return; }
+  const sent = { ...P.drafts }; // 저장 중에 더 쓴 답은 남긴다(보낸 그대로인 칸만 비움)
   P.busy = true; P.st = "saving"; P.msg = ""; redraw();
   try {
     const r = await sapi<Answers & { saved: number }>("stuAsgSave", { school_year: d.school_year, items: ch.map((x) => ({ label: x.label, answer: draftOf(x), ver: x.ver })) });
-    for (const x of ch) delete P.drafts[x.label];
+    for (const x of ch) if (P.drafts[x.label] === sent[x.label]) delete P.drafts[x.label];
     P.data = r; P.st = "saved"; toast("답을 저장했습니다.", "ok");
   } catch (e) {
     P.st = "failed"; P.msg = errMsg(e);
