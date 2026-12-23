@@ -50,7 +50,9 @@ const BG_FAILS = 3;
 
 type Kind = "nav" | "press" | "quiet";
 /** read = 읽기 동작(READS) · long = 8초 안내가 떠 있는 동안 기다린 요청(저장이면 '저장됐는지 모름'으로 본다) · stopped = [그만두기]로 끊은 읽기(끊김이 돌아오기 전까지 8초 안내에서 셈하지 않음) */
-interface Req { el: Element | null; kind: Kind; read: boolean; abort: () => void; long?: boolean; at: number; stopped?: boolean; block?: boolean }
+interface Req { el: Element | null; kind: Kind; read: boolean; abort: () => void; long?: boolean; at: number; stopped?: boolean; block?: boolean; action?: string }
+/** 동작마다 시작한 요청 수 — 실패 0.3초 뒤 확인 때 같은 동작을 그새 다시 시작했으면(다시 누름) 앞 실패의 띠를 띄우지 않는다(그 결과는 새 요청이 알린다) */
+const started = new Map<string, number>();
 /** 저장 — 읽기·저장 가름은 누른 것의 종류(링크·탭·고르기 칸·단추)가 아니라 동작 이름으로만 한다(#161 확인 검수 N1).
  *  저장이면 본문을 옅게 하지 않고, 8초에 그만두기를 주지 않고, 끝나면 알리고, 결과를 모르는 실패엔 [다시 불러오기] */
 const saving = (r: Req) => r.kind !== "quiet" && !r.read;
@@ -110,6 +112,7 @@ export function unbound<T>(f: () => T): T {
 export function begin(abort: () => void, action = ""): Req | null {
   if (inLoop()) return null;
   const t = now(), read = READS.has(action);
+  started.set(action, (started.get(action) ?? 0) + 1);
   if (hush || fieldChange || QUIET.has(action)) return { el: null, kind: "quiet", read, abort, at: t };
   // 종류(띠 · 8초 안내 · 실패 띠): 방금 누른 것(1초) → 이어받기 → 처음 그리기. 단추를 바쁘게 하는지와는 따로 가른다(아래 act)
   let r: Req | null = null;
@@ -126,7 +129,8 @@ export function begin(abort: () => void, action = ""): Req | null {
     r = { ...(r ?? { read, abort, at: t }), el: a.el, kind: a.kind };
     r.block = saving(r);
   }
-  if (!r) return { el: null, kind: "quiet", read, abort, at: t }; // 누름과 상관없는 요청(칸 저장 등): 띠·실패 띠를 켜지 않는다(그 부품이 스스로 알린다 — cell_queue 의 [다시 보내기])
+  if (r) r.action = action;
+  if (!r) return { el: null, kind: "quiet", read, abort, at: t, action }; // 누름과 상관없는 요청(칸 저장 등): 띠·실패 띠를 켜지 않는다(그 부품이 스스로 알린다 — cell_queue 의 [다시 보내기])
   live.add(r);
   lastKind = r.kind; if (saving(r)) lastSave = true;
   if (r.el) {
@@ -166,6 +170,8 @@ function idle(): void {
 export function done(r: Req | null, unsaved = false): void {
   if (r === null) { if (bgFails) { bgFails = 0; ui.conn?.remove(); ui.conn = null; say(""); place(); } return; }
   release(r);
+  // 같은 저장이 다시 성공했으면 그 저장의 앞 실패 띠를 거둔다(다른 저장의 성공은 거두지 않는다 — 그 실패는 아직 풀리지 않았다)
+  if (saving(r) && !unsaved && ui.band && bandOf === r.action) { ui.band.remove(); ui.band = null; bandOf = ""; place(); }
   // 8초 안내('저장이 끝나는 대로 알립니다')를 본 저장이 끝났으면 알린다. 읽기가 아직 돌면 안내를 읽기 글([그만두기] [다시 시도])로 바꾼다(그 밖 1)
   if (saving(r) && r.long && ![...live].some((x) => saving(x) && x.long)) {
     if (!unsaved) toast("기다리던 저장이 끝났습니다.", "ok");
@@ -186,11 +192,12 @@ export function fail(r: Req | null, msg: string, code = ""): void {
   const kind: Band = !r.read ? "write" : r.kind === "nav" ? "nav" : "read";
   const unsure = saving(r) && (!!r.long || code === "timeout" || code === "network");
   // 화면이 실패에 새 창으로 답했으면(덮어쓰기 확인 등 — 409) 화면이 알린 것으로 본다
-  const dlg = topDialog();
+  const dlg = topDialog(), seq = started.get(r.action ?? "");
   after(300, () => {
     if (location.hash !== hash) return;
+    if (!unsure && started.get(r.action ?? "") !== seq) return; // 그새 같은 동작을 다시 시작함(다시 누름) — 화면이 새 요청 때문에 앞 안내를 지웠을 수 있다
     if (topDialog() !== dlg && topDialog() !== null) return;
-    if (unsure || !shownSomewhere(msg)) showBand(msg, kind, unsure);
+    if (unsure || !shownSomewhere(msg)) { showBand(msg, kind, unsure); bandOf = kind === "write" && !unsure ? r.action ?? "" : ""; }
   });
 }
 function shownSomewhere(msg: string): boolean {
@@ -306,8 +313,10 @@ function showLong(): void {
 }
 /** 실패 띠의 종류: nav 주소를 바꾼 읽기 · read 누름으로 부른 읽기(창 안 [바뀐 내역] 등) · write 저장 */
 type Band = "nav" | "read" | "write";
+/** 지금 띠가 '서버가 처리하지 못했습니다'(저장 실패)이면 그 동작 이름 — 같은 동작이 성공하면 거둔다(done) */
+let bandOf = "";
 function showBand(msg: string, kind: Band, unsure = false): void {
-  ui.band?.remove();
+  ui.band?.remove(); bandOf = "";
   const m = mainEl();
   const old = kind === "nav" && !!m && !m.querySelector(".loading") && m.innerText.trim().length > 40;
   const close = btn("닫기", () => { ui.band?.remove(); ui.band = null; place(); });

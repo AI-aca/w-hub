@@ -10,7 +10,7 @@ import { apiCall, type J, token } from "./daily_kit";
 import { execFileSync } from "node:child_process";
 
 test.describe.configure({ mode: "serial" });
-test.use({ actionTimeout: 15_000, viewport: { width: 1707, height: 960 } });
+test.use({ actionTimeout: 15_000, viewport: { width: 1707, height: 897 } });
 const OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/owner_settings_walk`;
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 const S: J = {};
@@ -119,10 +119,9 @@ test("생기부 설정(작업공간 A): 목표·구간 틀린 값 → 막음 · 
   await expect(tg).toBeEnabled({ timeout: 30_000 });
   const save = page.locator(".card[aria-label='목표 점수와 구간 기준']").getByRole("button", { name: "저장", exact: true });
   const orig = await tg.inputValue();
-  for (const v of ["", "-5", "99999"]) { await tg.fill(v); await clear(page); await save.click(); must("목표 점수", v || "(빈 값)", await seen(page), "목표 점수는 0~400 사이 숫자로 넣으세요."); }
-  // 소수 목표는 지금 받는다(서버 checkScoring 이 0~400 숫자만 봄 — 정수로 할지는 보고 표의 판단 거리)
-  await tg.fill("350.5"); await clear(page); await save.click(); note("목표 점수", "350.5", await seen(page));
-  await expect(page.getByRole("status").filter({ hasText: "저장했습니다. 이후 진단부터 적용됩니다." })).toBeVisible();
+  for (const v of ["", "-5", "99999"]) { await tg.fill(v); await clear(page); await save.click(); must("목표 점수", v || "(빈 값)", await seen(page), "목표 점수는 0~400 사이 정수로 넣으세요."); }
+  // 소수도 막는다(정수만 — 총괄 결정 12-23)
+  await tg.fill("350.5"); await clear(page); await save.click(); must("목표 점수", "350.5", await seen(page), "목표 점수는 0~400 사이 정수로 넣으세요.");
   await tg.fill("350");
   const c1 = page.getByLabel("1번째 구간 점수"), c2 = page.getByLabel("2번째 구간 점수");
   const o2 = await c2.inputValue();
@@ -162,7 +161,10 @@ test("내신 설정: 새 과목 빈 이름 · 겹치는 이름 → 막음 · 새
   await page.reload();
   await expect(page.getByText("가상과목", { exact: true }).first()).toBeVisible();
   note("새로 고친 뒤", "가상과목", "남음");
-  await page.getByRole("button", { name: "가상과목 삭제" }).click();
+  // 기록 수를 다 센 뒤에야 [삭제]가 눌린다(세는 동안은 꺼 둠) — 느린 PC 에서 15초를 넘길 때가 있어 기다린다
+  const del = page.getByRole("button", { name: "가상과목 삭제" });
+  await expect(del).toBeEnabled({ timeout: 45_000 });
+  await del.click();
   const d = page.getByRole("dialog", { name: "과목 삭제" });
   await expect(d).toBeVisible();
   note("과목 삭제", "가상과목", (await d.isVisible()) ? `확인 창: ${(await d.innerText()).replace(/\s+/g, " ").slice(0, 80)}` : "확인 창 없음");
@@ -170,7 +172,7 @@ test("내신 설정: 새 과목 빈 이름 · 겹치는 이름 → 막음 · 새
   note("삭제 뒤", "가상과목", await seen(page));
 });
 
-test("온라인 진단 설정(작업공간 B): 학년 빈 이름 · 학급 빈 이름 · 같은 학급 이름 → 막음 · 저장 → 새로 고쳐도 남음 · 학급을 모두 비우고 저장", async ({ page }) => {
+test("온라인 진단 설정(작업공간 B): 학년 빈 이름 · 학급 빈 이름 · 같은 학급 이름 → 막음 · 저장 → 새로 고쳐도 남음 · 학급을 모두 비우면 묻기", async ({ page }) => {
   await owner(page);
   await page.goto("/#/yonsei/diag/settings");
   const g = page.getByLabel("새 학년 이름");
@@ -180,9 +182,8 @@ test("온라인 진단 설정(작업공간 B): 학년 빈 이름 · 학급 빈 �
   note("새 학년", "(빈 값)", "단추 꺼짐");
   const save = page.getByTestId("diag-classes-save");
   await g.fill("가상9"); await more.click();
-  note("새 학년 + 학급 빈 이름 저장", "가상9 · (빈 값)", (await save.isDisabled()) ? "저장 꺼짐" : (await clear(page), await save.click(), await seen(page)));
-  note("그 뒤 학년 고르기", "가상9", (await page.getByLabel("학년", { exact: true }).locator("option").allInnerTexts()).includes("가상9") ? "가상9 있음" : "가상9 없음(빈 학년은 저장되지 않음)");
-  await g.fill("가상9"); await more.click();
+  // 학급 없는 새 학년은 저장하지 않고 막는다('저장했습니다'인데 사라지지 않게 — 총괄 결정 12-23). 쓰던 학년은 그대로 남아 이어서 넣는다
+  await clear(page); await save.click(); must("새 학년 + 학급 빈 이름 저장", "가상9 · (빈 값)", await seen(page), "학급을 하나 이상 넣어 주세요.");
   await page.getByLabel("1번째 학급 이름").fill("가상반");
   await page.getByRole("button", { name: "+ 1개 학급" }).click();
   await page.getByLabel("2번째 학급 이름").fill("가상반");
@@ -195,12 +196,22 @@ test("온라인 진단 설정(작업공간 B): 학년 빈 이름 · 학급 빈 �
   await expect(page.getByLabel("1번째 학급 이름")).toHaveValue("가상반");
   note("새로 고친 뒤", "가상9", "남음");
   await page.getByLabel("1번째 학급 이름").fill(""); await page.getByLabel("2번째 학급 이름").fill("");
-  // 지금 동작: 묻지 않고 저장하고, 학급이 없는 학년은 목록에서 빠진다(보고 표의 판단 거리)
+  // 있던 학년을 통째로 비우면 묻는다(학년이 빠짐 · 딸린 응시 수 — 총괄 결정 12-23). [취소]면 저장하지 않고, [모두 빼고 저장]이면 빠진다
+  const opts = () => page.getByLabel("학년", { exact: true }).locator("option").allInnerTexts();
   await clear(page); await save.click();
-  const d = page.getByRole("dialog");
-  note("학급을 모두 비우고 저장", "가상9", (await d.count()) ? `확인 창: ${(await d.first().innerText()).replace(/\s+/g, " ").slice(0, 80)}` : `확인 창 없음 → ${await seen(page)}`);
-  if (await d.count()) await d.first().getByRole("button").last().click();
-  note("그 뒤 학년 고르기", "가상9", (await page.getByLabel("학년", { exact: true }).locator("option").allInnerTexts()).includes("가상9") ? "가상9 있음" : "가상9 없음");
+  const d = page.getByRole("dialog", { name: "학년 빼기" });
+  await expect(d).toBeVisible();
+  await expect(d).toContainText("가상9 학년의 학급 2개(가상반, 가상반둘)를 모두 빼면 이 학년이 학급 목록에서 빠집니다.");
+  await expect(d).toContainText("응시 기록은 없습니다");
+  await page.waitForTimeout(500); // 창이 다 뜬 뒤 찍는다
+  await shot(page, "05b_진단설정_학년빼기_확인창");
+  note("학급을 모두 비우고 저장", "가상9", `확인 창: ${(await d.innerText()).replace(/\s+/g, " ").slice(0, 120)}`);
+  await d.getByRole("button", { name: "취소" }).click();
+  expect(await opts(), "취소 → 그대로").toContain("가상9");
+  await save.click();
+  await d.getByRole("button", { name: "모두 빼고 저장" }).click();
+  await expect.poll(opts).not.toContain("가상9");
+  note("확인 뒤", "가상9", "목록에서 빠짐");
 });
 
 // 머리말이 [문자 복사]에 따라오는지는 admission_yonsei.spec.ts '작업공간 B 문자 복사'가 본다
