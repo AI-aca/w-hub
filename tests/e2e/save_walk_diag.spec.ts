@@ -146,7 +146,18 @@ test("코멘트(기타사항): 서버 오류·끊김이면 글이 칸에 남고 
     f.off();
   }
   expect(await noteOf(request)).toBe("");
-  await sent(page, "diagCommentSave", () => noteSave(v).click());
+  // 실패 뒤 다시 누르는 [저장]: 누름과 응답을 따로 기다려, 막히면 어느 쪽인지(가려짐·안 보냄) 로그에 남김. 누르기 직전 화면은 시험 출력 폴더에
+  await page.screenshot({ path: test.info().outputPath("다시저장_직전.png") });
+  const at = await noteSave(v).evaluate((el) => {
+    const r = el.getBoundingClientRect(), t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    return { hit: !!t && (el === t || el.contains(t)), by: `${t?.tagName}#${t?.id}.${(t as HTMLElement | null)?.className ?? ""}`, y: Math.round(r.y), h: innerHeight, dis: (el as HTMLButtonElement).disabled };
+  });
+  console.log("다시 저장 단추 자리", JSON.stringify(at));
+  const res = page.waitForResponse((r) => r.request().postData()?.includes(`"action":"diagCommentSave"`) ?? false, { timeout: 40_000 });
+  const req = page.waitForRequest((r) => r.postData()?.includes(`"action":"diagCommentSave"`) ?? false, { timeout: 30_000 });
+  await noteSave(v).click({ timeout: 20_000 });
+  await req.catch(() => { throw new Error(`[저장]을 눌렀는데 diagCommentSave 를 보내지 않음 ${JSON.stringify(at)}`); });
+  await res;
   await expect(lastToast(page)).toContainText("저장했습니다.");
   await page.reload();
   v = await report(page, "가상걷기가");
