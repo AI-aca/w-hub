@@ -145,6 +145,8 @@ const TODO_UNIT: Record<string, string> = { pending: "개", weekly_focus: "명",
 /** 할 일 줄 끝 글자(누르면 하는 일 — 줄 전체가 그 화면으로 가는 링크, 항목 117 15번) */
 const DO: Record<string, string> = { pending: "승인", weekly_missing: "입력", weekly_alerts: "대응", weekly_focus: "조치", admission: REC_ACT.diag, adm_essay: "첨삭", adm_iq: "확인", adm_pass: "입력", board: "답하기" };
 
+/** 입시 묶음 줄의 덧글: 묶음 이름이 이미 입시 메뉴 이름이라 앞의 '입시'를 되풀이하지 않는다 — 뒤의 상태('최종 합불 미입력')가 말줄임으로 잘리지 않게(본문 폭을 맞춘 뒤, 요구 1) */
+const subOf = (key: string, sub: string): string => (key.startsWith("adm") ? sub.replace(/^입시 (?=\d{4}학년도)/, "") : sub);
 /** 급한 정도(원장님 12-19 '현대적이고 깔끔한 대시보드' — 묶음마다 건수·급한 정도가 한눈에): 학생·계정이 기다리는 일 = 급함, 이번 주 기록 = 이번 주, 나머지 = 차례대로 */
 const URG: Record<string, [number, string, string]> = { weekly_alerts: [0, "bad", "급함"], weekly_focus: [0, "bad", "급함"], pending: [0, "bad", "급함"], weekly_missing: [1, "warn", "이번 주"] };
 const urg = (t: Todo): [number, string, string] => URG[t.key] ?? [2, "info", "차례대로"];
@@ -156,7 +158,7 @@ function todoGroup(app: App, t: Todo): TemplateResult {
   // data-more = 그 묶음 전체 목록 주소('모두 보기'가 가는 곳 — 링크는 다 못 보인 줄이 있을 때만 보이므로 시험이 늘 같은 표시로 찾게, 총괄 공통 규칙 12-20 (3))
   return html`<section class="ht-g" data-u=${tone} data-key=${t.key} data-more=${goHref(app.ws, t.more)} aria-label=${t.title}>
     <div class="ht-h"><span class="ht-u">${word}</span><h4>${t.title}</h4><span class="ht-n"><b>${t.total.toLocaleString()}</b>${unit}</span></div>
-    <ul class="ht-list">${t.items.map((i, n) => html`<li ?hidden=${n >= shown}><a href=${goHref(app.ws, i.go)}><b>${i.text}</b><span>${dt(i.sub)}</span><em class="ht-go lnk">${t.view ? "보기" : DO[t.key] ?? "열기"}</em></a></li>`)}</ul>
+    <ul class="ht-list">${t.items.map((i, n) => html`<li ?hidden=${n >= shown}><a href=${goHref(app.ws, i.go)}><b>${i.text}</b><span title=${i.sub}>${dt(subOf(t.key, i.sub))}</span><em class="ht-go lnk">${t.view ? "보기" : DO[t.key] ?? "열기"}</em></a></li>`)}</ul>
     ${rest > 0 ? html`<a class="ht-more lnk" href=${goHref(app.ws, t.more)}>모두 보기 (${rest.toLocaleString()}${unit} 더)</a>` : nothing}
   </section>`;
 }
@@ -215,16 +217,17 @@ export function homeView(app: App): View {
   const d = H.ws === app.ws ? H.data : null;
   const title = head({ title: `${name ? `${name}님` : "선생님"}, 안녕하세요`, center: homeCenter(app), chips: d?.today ? html`<span class="hm-day">${ymd(d.today)}</span>` : undefined });
   if (H.ws === app.ws && H.err) {
-    return { main: html`${title}<div class="content"><div class="card"><div class="cb home-none" role="alert">홈 자료를 불러오지 못했습니다. ${H.err}
+    return { solo: true, main: html`${title}<div class="content"><div class="card"><div class="cb home-none" role="alert">홈 자료를 불러오지 못했습니다. ${H.err}
       <div class="home-retry"><button class="btn" @click=${() => { resetHome(); app.redraw(); }}>다시 불러오기</button></div></div></div></div>` };
   }
-  if (!d) return { main: html`${title}<div class="content"><div class="loading">불러오는 중…</div></div>` };
+  if (!d) return { solo: true, main: html`${title}<div class="content"><div class="loading">불러오는 중…</div></div>` };
   // '쓸 수 있는 메뉴가 없음'은 위 띠에 홈 말고 보이는 메뉴가 하나도 없을 때만(서버 카드·할 일이 비었다고 메뉴가 없는 것은 아님 — 둘러보기 H1)
   const menus = visibleMenus(app).filter((m) => m.key !== "home");
   const empty = !menus.length;
   // '이어서 하기(내가 고친 것)'는 이 작업공간에서 고칠 권한이 하나라도 있을 때만(모든 영역이 보기뿐이면 고친 것이 생길 수 없다 — 둘러보기 H2)
   const edits = app.me.user.is_owner || menus.some((m) => m.areas.some((a) => can(app, a, "editor")));
   return {
+    solo: true,
     main: html`${title}
     <div class="content home">
       ${empty ? html`<div class="card"><div class="cb home-none">이 작업공간에서 쓸 수 있는 메뉴가 아직 없습니다. 원장님께 권한을 요청하세요.</div></div>` : html`

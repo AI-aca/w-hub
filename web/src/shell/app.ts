@@ -12,7 +12,8 @@ export interface App {
   reloadMe(): Promise<void>;
 }
 /** 왼쪽(이 메뉴의 화면 목록, 또는 한 건을 열었을 때 옆 건 명단) + 오른쪽 작업 영역(머리 안에 조건 줄). docs/화면_기준.md 3-0 */
-export interface View { side?: TemplateResult; main: TemplateResult }
+/** solo = 왼쪽 화면 목록이 본디 없는 첫 화면(홈 · 학생 목록): 본문을 왼쪽 목록이 있는 화면과 같은 폭으로 가운데에 둔다(frame.css .solo, 요구 1) */
+export interface View { side?: TemplateResult; main: TemplateResult; solo?: boolean }
 
 /** 지금 작업공간의 이름(서버가 준 값, core.workspaces.name). 화면 글자에 기관 이름을 박아 두지 않으려고 쓴다. 비어 있으면 '학원' */
 export const wsName = (app: App, ws = app.ws): string => app.me.workspaces.find((w) => w.id === ws)?.name?.trim() || "학원";

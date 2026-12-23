@@ -97,10 +97,10 @@ export function homeroomMain(app: App, tabs: Tab[]): TemplateResult {
     <div role="group" aria-label="선생님 고르기" style="display:flex;flex-wrap:wrap;gap:var(--sp-1);margin-bottom:var(--sp-3)">${btn("", "전체", act.length)}
       ${teachers.map((x) => btn(x.id, `${x.name}T`, cnt(x.id)))}${none ? btn("none", "담임 없음", none) : nothing}</div>
     <div class="card"><div class="ch"><h3 data-hr-title>${title}</h3></div><div class="cb">
-      ${list.length ? html`<div class="tbox"><table class="t" aria-label="담임 학생 목록"><thead><tr><th class="c">합계 석차</th><th>학생</th><th class="c">반</th><th class="c">센터</th>
+      ${list.length ? html`<div class="tbox"><table class="t" aria-label="담임 학생 목록"><thead><tr><th class="c">합계 석차</th><th>학생</th><th class="c">센터</th><th class="c">반</th>
         <th class="c">1차</th><th class="c">2차</th><th class="c">합계${pair ? ` /${f1(pair.max).replace(/\.0$/, "")}` : ""}</th>${H.pick === "" ? html`<th class="c">담임</th>` : nothing}</tr></thead>
-        <tbody>${list.map((r) => { const s = sc.get(r.student_id); return html`<tr><td class="c num">${s ? s.rk : "-"}</td><td>${nameOf(r)}</td><td class="c">${className(r.class_id) || "미배정"}</td>
-          <td class="c">${cn(r.center_id) || "-"}</td><td class="c num">${f1(s?.a)}</td><td class="c num">${f1(s?.b)}</td><td class="c num">${f1(s?.sum)}</td>${H.pick === "" ? html`<td class="c">${staffN(r.homeroom_staff_id) || "-"}</td>` : nothing}</tr>`; })}</tbody></table></div>`
+        <tbody>${list.map((r) => { const s = sc.get(r.student_id); return html`<tr><td class="c num">${s ? s.rk : "-"}</td><td>${nameOf(r)}</td><td class="c">${cn(r.center_id) || "-"}</td>
+          <td class="c">${className(r.class_id) || "미배정"}</td><td class="c num">${f1(s?.a)}</td><td class="c num">${f1(s?.b)}</td><td class="c num">${f1(s?.sum)}</td>${H.pick === "" ? html`<td class="c">${staffN(r.homeroom_staff_id) || "-"}</td>` : nothing}</tr>`; })}</tbody></table></div>`
         : html`<div class="empty">이 선생님이 맡은 학생이 없습니다.</div>`}
     </div></div>
     <div class="note" style="margin-top:var(--sp-2)">담당 학생은 추후 반편성 후 다시 배정될 수 있습니다. 한 명씩 바꾸기는 [반편성] 탭 줄의 담임 칸에서 합니다.

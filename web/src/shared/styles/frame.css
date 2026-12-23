@@ -127,6 +127,12 @@ table.g td.stk :is(input,select){font-weight:700}
 .content>*{max-width:none}
 /* 본문 최대 폭 한 벌(총괄 결정): 머리(제목·거름 줄)와 본문(알약·표)은 1680px 에서 멈추고 왼쪽 정렬 — 아주 넓은 화면에서 줄을 가로로 따라 읽기 어렵지 않게 */
 main.main>:is(.head,.content){max-width:calc(1680px + 2 * var(--sp-6));box-sizing:border-box}
+/* 왼쪽 화면 목록이 없는 첫 화면(홈 · 학생 목록, View.solo)도 본문 폭이 다른 화면과 같게(요구 1 "어디는 화면 너비 넓고 어디는 낮고"): 왼쪽 목록 폭(252, 접어 두었으면 58)의 절반씩을
+   양옆 여백으로 더해 가운데에 둔다(한쪽만 비우면 반토막으로 보임 — 요구 11). 여백이라 굴림 막대는 화면 끝 그대로. 1599 아래는 홈 할 일 세 칸의 글이 잘려 폭을 다 쓴다 */
+@media screen and (min-width:1600px){
+  main.main.solo{--solo-pad:126px} main.main.solo-m{--solo-pad:29px}
+  main.main.solo>:is(.head,.content){padding-left:calc(var(--sp-6) + var(--solo-pad));padding-right:calc(var(--sp-6) + var(--solo-pad));max-width:calc(1680px + 2 * (var(--sp-6) + var(--solo-pad)))}
+}
 @media (max-width:767px){.content{padding:var(--sp-3) var(--sp-4) var(--sp-6)}}
 /* 알림(오른쪽 아래 · 좁은 화면 아래 가운데)이 떠 있으면 그 높이만큼 본문 아래 여백(--toast-room, shared/ui/ui.ts restack) — 맨 아래 [다시 시도] 등을 굴려서 알림 위로 올려 누를 수 있게(총괄 msg_fba9a594d95d) */
 main.main>.content{padding-bottom:calc(var(--sp-7) + var(--toast-room,0px))}
