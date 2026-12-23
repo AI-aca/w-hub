@@ -68,7 +68,7 @@ function essayCard(app: App): TemplateResult {
   const tab = (v: string, l: string) => html`<button role="tab" aria-selected=${Q.year === v ? "true" : "false"} class=${Q.year === v ? "on" : ""} @click=${() => { Q.year = v; app.redraw(); }}>${l}</button>`;
   return html`<div class="card" aria-label=${`${K()}별 자소서 문항 및 글자수`}><div class="ch"><h3>${K()}별 자소서 문항 및 글자수</h3></div><div class="cb">
     <p class="note" style="margin:0 0 8px">적용 학년도가 비면 모든 학년도에 쓰는 기본 문항입니다.</p>
-    <div class="seg" role="tablist" aria-label="적용 학년도 거르기" style="margin-bottom:8px">${tab("all", "전체")}${tab("base", "기본(모든 학년도)")}${years.map((y) => tab(String(y), `${y}학년도`))}</div>
+    <div class="kindbar" style="margin:0 0 8px"><div class="seg" role="tablist" aria-label="적용 학년도 거르기">${tab("all", "전체")}${tab("base", "기본(모든 학년도)")}${years.map((y) => tab(String(y), `${y}학년도`))}</div></div>
     <div class="tbox"><table class=${wide ? "t many" : "t"}><thead><tr><th>${K()}명</th><th>적용 학년도</th><th>공백</th><th>문항</th><th>고친 때</th><th>고친 사람</th>${wide ? html`<th>고치기</th><th>삭제</th>` : nothing}</tr></thead>
       <tbody>${list.length ? list.map((s) => html`<tr><td><b>${s.school_name}</b></td><td>${s.school_year ?? "기본"}</td><td>${s.include_spaces ? "포함" : "제외"}</td>
         <td>${s.questions.length}개</td><td>${dtcell(s.updated_at)}</td><td>${s.by_name || "-"}</td>
