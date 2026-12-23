@@ -160,6 +160,34 @@ test("합격 사례 [원본 보기]: 그리지 못하면 쉬운 글과 [새 창�
   await expect(dlg).toHaveCount(0);
 });
 
+// 읽기를 기다린 뒤 창을 여는 단추를 빨리 두 번 누르면 같은 창이 두 번 열려 겹쳤다(PR 389 보고 흠 1). 읽기는 다시 누름을 막지 않으므로(net.ts)
+//   같은 제목의 창이 이미 열려 있으면 공용 창(dialog.ts mount)이 또 열지 않는다. 원본 주소 읽기를 붙잡아 두 번 누른 뒤 풀어 늘 같은 결과로 본다
+test("합격 사례 [원본 보기]: 원본 주소를 받는 동안 두 번 누르면 창은 하나(같은 창 두 번 열림 막기 — 공용 창)", async ({ page }) => {
+  await open(page, "cs-ad@test.kr", "/#/weiz/record/cases");
+  const url = `${WEB}/__fake_pdf/case.pdf`;
+  await page.route(`${WEB}/__fake_pdf/**`, (r: Route) => r.fulfill({ status: 200, contentType: "application/pdf", body: fakePdf(1), headers: { "access-control-allow-origin": "*" } }));
+  let release!: () => void;
+  const gate = new Promise<void>((ok) => { release = ok; });
+  let asked = 0;
+  await page.route(API, async (r: Route) => {
+    if ((r.request().postDataJSON() as J).action !== "admExFileUrl") return r.continue();
+    asked++;
+    await gate;
+    return r.fulfill({ json: { ok: true, url, seconds: 600 } });
+  });
+  const btn = page.getByRole("table", { name: "합격 사례" }).getByRole("row", { name: /가상합격가/ }).getByRole("button", { name: "원본 보기" });
+  await btn.click();
+  await btn.click();
+  await expect.poll(() => asked).toBeGreaterThan(0);
+  release();
+  const dlg = page.getByRole("dialog", { name: "합격 사례 원본 — 과학고 최종 합격" });
+  await expect(dlg).toHaveCount(1);
+  await page.waitForTimeout(800); // 두 번째 누름의 응답까지 받은 뒤에도 하나
+  await expect(dlg).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog[open]")).toHaveCount(0); // 겹친 창이 남지 않음
+});
+
 test("[이미 합격한 학생 채우기]: 몇 명인지 먼저 묻고 등록 → 자동 사례가 늘고 단추는 사라짐(채울 학생 0명) · 등록 전 줄에는 생기부 없는 학생만", async ({ page }) => {
   await open(page, "cs-ad@test.kr", "/#/weiz/record/cases");
   await page.getByRole("button", { name: "이미 합격한 학생 채우기" }).click();

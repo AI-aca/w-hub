@@ -44,7 +44,10 @@ const done = (step: string, kept = "-", note = "") => { steps.push({ step, click
 const MASK = ".top .ws-switch [role=tab]{font-size:0}.top .ws-switch [role=tab]::after{font-size:13px}.top .ws-switch [role=tab]:nth-child(1)::after{content:'작업공간 A'}.top .ws-switch [role=tab]:nth-child(2)::after{content:'작업공간 B'}"
   + ".top .chip.wsname{font-size:0 !important}.top .chip.wsname::after{content:'작업공간 A';font-size:12px !important}";
 async function shot(page: Page, name: string) {
-  mkdirSync(OUT, { recursive: true }); await page.addStyleTag({ content: MASK }); await page.mouse.move(1, 1); await page.waitForTimeout(300);
+  mkdirSync(OUT, { recursive: true }); await page.addStyleTag({ content: MASK });
+  // 시험 DB 의 씨앗 센터 이름은 사진에서 가린다(가상 센터 달빛 · 물빛만 보이게). 이름은 코드에 적지 않고 준비에서 서버로 받은 것(S.hide)
+  await page.evaluate((hide: string[]) => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) for (const h of hide) if (n.nodeValue?.includes(h)) n.nodeValue = n.nodeValue.split(h).join("센터(가림)"); }, (S.hide ?? []) as string[]);
+  await page.mouse.move(1, 1); await page.waitForTimeout(300);
   await page.screenshot({ path: `${OUT}/${name}.png`, fullPage: true });
 }
 const dlg = (page: Page) => page.locator("dialog[open]").last();
@@ -69,6 +72,7 @@ test("준비(다른 메뉴의 일): 영역 켜기 · 실전특강 과정 · 학�
   S.owner = await token(request, "owner@test.kr", "원장");
   sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area in ('class', 'scores_weekly')`);
   const me = await call(request, "me");
+  S.hide = (me.centers as J[]).map((c) => String(c.name)).filter((n) => !/달빛|물빛/.test(n));
   S.c = Object.fromEntries((me.centers as J[]).filter((c) => c.workspace_id === "weiz").map((c) => [c.name, c.id]));
   await call(request, "classSetup", { kind: "course", name: COURSE });
   let m = await call(request, "classMeta");
@@ -375,7 +379,7 @@ test("B 1. 작업공간 B: 등록(센터 하나) → 찾기 → [정보 고치�
   await expect(head(page)).toContainText("보관됨");
   await page.goto("/#/yonsei/students?y=none&k=none"); await idle(page);
   await type(search(page), "가상걸음정");
-  await expect(list(page)).toHaveCount(0);
+  await expect(rowOf(page, "가상걸음정")).toHaveCount(0); // 빈 목록은 '학생이 없습니다.' 한 줄
   await page.goto(bUrl); await idle(page);
   await press(head(page).getByRole("button", { name: "보관 해제" }));
   await expect(head(page)).not.toContainText("보관됨");
