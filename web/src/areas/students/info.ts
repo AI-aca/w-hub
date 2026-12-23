@@ -134,7 +134,7 @@ async function saveEdit(app: App, redraw: () => void): Promise<boolean> {
     if (!here()) {
       const keep = Object.fromEntries(mine.map((k) => [k, sent[k]])) as Partial<Student>, out = alone;
       toast(`${name} 학생 정보를 저장하지 못했습니다: ${errMsg(e)}`, "bad", { away: true, act: { label: "다시 열기", run: () => reopen(app, id, keep, out) } });
-    } else if (e instanceof ApiError && e.code === "conflict") await openConflict(id, errMsg(e));
+    } else if (e instanceof ApiError && e.code === "conflict") await openConflict(id, errMsg(e), redraw);
     else toast(`저장하지 못했습니다: ${errMsg(e)}`, "bad"); // 창 안 오류 줄에도 나옴(dialogError). 고친 칸은 그대로
     return false;
   } finally {
@@ -164,14 +164,16 @@ async function refresh(app: App, id: string, ver: number): Promise<void> {
 
 /** 409 때 서버가 준 글. 고르기 상자 첫 줄에 그대로 보인다 — 누름으로 보낸 저장의 실패는 화면 어딘가에 그 글이 있어야 공용 실패 띠(net.ts)가 겹쳐 뜨지 않는다 */
 let conflictMsg = "";
+/** 409 뒤 최신 학생을 받는 중인 학생 id — 그동안도 창에 그 글을 보인다(받기가 net.ts 의 300ms 확인보다 늦으면 맨 위 빨간 띠가 같은 일을 다른 글로 또 알렸다 — 느린 PC, 12-23 저장 걷기) */
+let conflictWait = "";
 /** 409: 최신 학생을 받아 두고 고르게 한다 */
-async function openConflict(id: string, msg: string): Promise<void> {
-  conflictMsg = msg;
+async function openConflict(id: string, msg: string, redraw: () => void): Promise<void> {
+  conflictMsg = msg; conflictWait = id; redraw();
   try {
     const d = await api<Detail>("studentGet", { id });
     if (cur?.student.id !== id) return;
     S.conflict = d.student;
-  } catch (e) { toast(errMsg(e), "bad"); }
+  } catch (e) { toast(errMsg(e), "bad"); } finally { conflictWait = ""; }
 }
 
 /** 동시 수정 고르기 상자(창 안 맨 위). [최신 불러오기] = 서버에서 다시 받아 그 내용으로 칸을 바꾸고 내가 고친 칸은 버림(저장하지 않음) ·
@@ -179,6 +181,7 @@ async function openConflict(id: string, msg: string): Promise<void> {
 function conflictBox(app: App, redraw: () => void, save: () => Promise<void>): TemplateResult | typeof nothing {
   const cn = cnOf(app);
   const latest = S.conflict, d = cur, base = d?.student;
+  if (!latest && d && conflictWait === d.student.id) return html`<div class="callout al-in" role="alert" data-testid="stu-conflict" style="margin-bottom:var(--sp-3)"><b>${conflictMsg}</b> 다른 분이 바꾼 내용을 받는 중입니다…</div>`;
   if (!latest || !d || !base) return nothing;
   const val = (k: string, v: unknown) => (k === "center_id" ? cn(v == null || v === "" ? null : Number(v)) : show(v));
   const mine = changed(S.form, base), theirs = changed(latest, base);
