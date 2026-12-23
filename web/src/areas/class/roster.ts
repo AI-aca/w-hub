@@ -194,7 +194,7 @@ export function rosterMain(app: App): TemplateResult {
     <td class="c ${busy(r, "note")}"><input class="cin" style="width:100%;text-align:left" aria-label=${`${nameOf(r)} 메모`} ?readonly=${!ed} data-gr=${i} data-gc=${6} .value=${live(n.v)} @input=${n.input} @blur=${n.blur}
       @keydown=${(e: KeyboardEvent) => gridMove(e, i, 6)} @change=${(e: Event) => saveText(app, r, "note", (e.target as HTMLInputElement).value)}></td>
     <td class="c"><span class="chip ${r.status === "active" ? "ok" : ""}" data-st=${r.status}>${ST_KO[r.status] ?? r.status}</span></td>
-    ${ed ? html`<td class="c" style="white-space:nowrap">${r.status !== "left" ? html`<button class="btn sm" aria-label=${`${nameOf(r)} 반 · 휴회`} @click=${() => openMoves(app, r)}>반 · 휴회</button> ` : nothing}${r.status === "left"
+    ${ed ? html`<td class="c" style="white-space:nowrap">${r.status !== "left" ? html`<button class="btn sm" aria-label=${`반 · 휴회: ${nameOf(r)}`} @click=${() => openMoves(app, r)}>반 · 휴회</button> ` : nothing}${r.status === "left"
       ? html`<button class="btn sm" aria-label=${`${nameOf(r)} 다시 수강`} @click=${() => save(app, r, "status", "active")}>다시 수강</button>`
       : html`<button class="btn sm" aria-label=${`${nameOf(r)} 그만둠`} @click=${async () => { if (await ask("그만둠", `${nameOf(r)} 학생을 이 과정에서 그만둠으로 바꿀까요? 바뀐 내역에 남고 [다시 수강]으로 되돌릴 수 있습니다.`, "그만둠")) save(app, r, "status", "left"); }}>그만둠</button>`}</td>` : nothing}
   </tr>`; })}`;
