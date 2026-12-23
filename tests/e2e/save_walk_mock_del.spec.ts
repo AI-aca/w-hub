@@ -179,8 +179,9 @@ test("응시자 삭제: 묻기(점수 칸 수) · 서버 오류·끊김이면 �
 test("시험 삭제(목록): 두 창 — 목록을 연 뒤 다른 창이 설정을 고쳤거나 응시자를 넣었으면 지우지 않고 알림 하나 · 새 목록이 보임 · 내가 고친 것은 막지 않음", async ({ page, request }) => {
   await openAs(page, "owner@test.kr", url("settings"));
   // 내가 이 창에서 고친 뒤 목록으로: 내 고침 때문에 '다른 분이 고침'으로 막히지 않아야 함
-  await page.getByLabel("커트라인 1 수학", { exact: true }).fill("21");
-  await sent(page, "mockCutoffCell", async () => { await page.getByLabel("커트라인 1 수학", { exact: true }).press("Tab"); const y = dlg(page, "커트라인 바꾸기").getByRole("button", { name: "바꾸기" }); await y.click(); });
+  const c1 = page.getByLabel("커트라인 1 이름", { exact: true }); // 점수 칸은 점수 있는 학생이 있을 때만 물어 앞 시험에 따라 달라지므로 이름 칸을 고친다
+  await c1.fill("가상학교고침");
+  await sent(page, "mockCutoffCell", () => c1.press("Tab"));
   await expect(page.locator(".hsave .savest")).toHaveText("저장됨", { timeout: 15_000 });
   await page.evaluate((h) => { location.hash = h; }, url("manage").slice(1));
   const row = page.getByRole("row", { name: /가상 지우기 모의고사/ }), del = row.getByRole("button", { name: "삭제", exact: true });
