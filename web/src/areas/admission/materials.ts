@@ -84,7 +84,7 @@ export function materialsMain(app: App): TemplateResult {
           ${ed ? html`<td class="fit"><button class="btn sm" aria-label=${`${m.file_name} 내려받기`} @click=${() => open(m, true)}>내려받기</button></td>` : nothing}
           ${wide ? html`<td class="fit"><button class="btn sm" aria-label=${`${m.file_name} 고치기`} @click=${() => editDialog(app, m)}>고치기</button></td>
             <td class="fit"><button class="btn sm" ?disabled=${ARC.busy} aria-label=${`${m.file_name} ${M.archived ? "다시 보이기" : "숨기기"}`} @click=${() => archive(app, m)}>${M.archived ? "다시 보이기" : "숨기기"}</button></td>` : nothing}
-          </tr>`) : html`<tr><td colspan=${6 + (ed ? 1 : 0) + (wide ? 2 : 0)} class="empty">${all.length ? "조건에 맞는 파일이 없습니다." : "파일이 없습니다."}</td></tr>`}</tbody></table></div>`}
+          </tr>`) : html`<tr><td colspan=${6 + (ed ? 1 : 0) + (wide ? 2 : 0)} class="empty">${all.length ? "조건에 맞는 파일이 없습니다." : admin ? "파일이 없습니다." : "파일이 없습니다. 관리 권한 선생님이 올리면 여기에 보입니다."}</td></tr>`}</tbody></table></div>`}
     </div></div>
   </div>`;
 }
