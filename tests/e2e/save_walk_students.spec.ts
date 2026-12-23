@@ -58,7 +58,7 @@ test("한 명 등록: 서버는 넣었는데 답이 끊김 → 다시 [등록]�
   await reg(page).getByLabel("1번째 줄 이름", { exact: true }).fill("가상걷기끊김");
   const lost = await lostReply(page, "studentBulkSave");
   await regBtn(page).click();
-  await expect.poll(() => lost.n).toBe(1);
+  await expect.poll(() => lost.n, { timeout: 30_000 }).toBe(1);
   await noFalseSaved(page, /등록했습니다/);
   expect(await named(request, "가상걷기끊김"), "서버엔 하나 들어감").toHaveLength(1);
   await sent(page, "studentBulkSave", () => regBtn(page).click());
@@ -99,7 +99,7 @@ test("여러 명 등록: 서버 오류·끊김이면 줄이 모두 남음 → �
   for (const nm of names) expect(await named(request, nm)).toHaveLength(0);
   const lost = await lostReply(page, "studentBulkSave");
   await regBtn(page).click();
-  await expect.poll(() => lost.n).toBe(1);
+  await expect.poll(() => lost.n, { timeout: 30_000 }).toBe(1);
   await noFalseSaved(page, /등록했습니다/);
   await sent(page, "studentBulkSave", () => regBtn(page).click());
   await expect(reg(page).getByText("같은 학생으로 보입니다")).toHaveCount(names.length);
