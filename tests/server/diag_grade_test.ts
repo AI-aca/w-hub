@@ -201,9 +201,13 @@ Deno.test({ name: "⑦ 성적표 · 학급 평균 · 통계 · 코멘트(손·AI
   no(await W("dv", "diagCommentHistory", { attempt_id: P.manual, kind: "overall" }), 403, "내역은 편집 권한");
   // 같은 순간: AI 를 기다리는 사이 다른 선생님이 같은 칸(AI 글)을 고쳐 저장 → AI 글은 덮지 않고 제안(why changed) · 선생님 글 그대로
   const rd = () => took.comments.find((c: J) => c.kind === "section" && c.section === "Reading") as J;
-  AI.wait = 400; AI.sections = { ...SECTIONS5, Reading: "가상 늦은 독해" };
+  //   '사이' = 서버가 칸의 판을 읽고 AI 를 부른 뒤. 정해진 120ms 를 기다리던 것은 느린 PC 에서 판을 읽기 전에 선생님 저장이 먼저 끝나
+  //   why 가 teacher 로 나왔다(예행 보고 Fw1223, 따로 두 번 돌려 같음). 가짜 AI 가 요청을 받은 것을 본 뒤에 저장한다.
+  AI.wait = 1500; AI.sections = { ...SECTIONS5, Reading: "가상 늦은 독해" };
+  const asked = AI.calls.length;
   const slow = W("de", "diagCommentAi", { attempt_id: P.manual, only: "Reading" });
-  await new Promise((r) => setTimeout(r, 120));
+  for (let i = 0; i < 400 && AI.calls.length === asked; i++) await new Promise((r) => setTimeout(r, 25));
+  eq(AI.calls.length > asked, true, "AI 를 부름");
   ok200(await W("de", "diagCommentSave", { attempt_id: P.manual, kind: "section", section: "Reading", body: "가상 그사이 선생님 독해", ver: rd().ver }));
   const late = ok200(await slow);
   AI.wait = 0; AI.sections = { ...SECTIONS5 };
