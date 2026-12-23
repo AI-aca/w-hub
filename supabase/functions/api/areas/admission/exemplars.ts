@@ -123,12 +123,14 @@ export default [
 
   defineAction({
     // 올린 파일 목록(원본 listExemplarFiles): 보이는 것(active) 또는 숨긴 것(archived). 사례 수·끝나지 않은 작업(한 번 훑기)
+    //   이름은 admExView 와 같게 센터 제한 없는 관리만(센터 제한 관리는 빈 값 — 화면은 학교·합격 구분만 보인다)
     name: "admExFiles", who: { area: AREA, need: "admin" },
-    run: async ({ tx, ws, body: b }) => {
+    run: async ({ tx, ws, body: b, access }) => {
       onlyWeizAdm(ws); // 합격 사례 = 작업공간 A만(54번 E-12)
+      const wide = centerIds(access!) === null;
       const status = b.archived === true ? "archived" : "active";
       const rows = await tx`
-        select f.id::int as id, f.outcome, f.display_name, f.school_name, f.file_size::int as file_size, f.parse_status, f.status, f.created_at,
+        select f.id::int as id, f.outcome, case when ${wide} then f.display_name else '' end as display_name, f.school_name, f.file_size::int as file_size, f.parse_status, f.status, f.created_at,
                coalesce(length(f.parsed_text), 0)::int as chars, coalesce(u.name, '') as by_name,
                (select count(*)::int from admission.exemplars e where e.file_id = f.id) as cases,
                exists (select 1 from core.jobs d where d.workspace_id = ${ws} and d.area = ${AREA} and d.kind = 'ex_extract' and d.status = 'done'
@@ -234,9 +236,11 @@ export default [
 
   defineAction({
     // ③ 저장된 사례 보기(원본 listExemplars — 원본은 5,000줄을 한 번에, W-HUB 는 서버가 거르고 150줄씩). 분류마다 개수도 같이
+    //   파일 이름(합격자 이름)은 admExView 와 같게 센터 제한 없는 관리만
     name: "admExList", who: { area: AREA, need: "admin" },
-    run: async ({ tx, ws, body: b }) => {
+    run: async ({ tx, ws, body: b, access }) => {
       onlyWeizAdm(ws); // 합격 사례 = 작업공간 A만(54번 E-12)
+      const wide = centerIds(access!) === null;
       const cat = String(b.category ?? ""), out = String(b.outcome ?? ""), q = exNorm(b.q).slice(0, 50), fileId = b.file_id ? idIn(b.file_id, "파일") : null;
       const offset = Math.max(0, Math.min(100_000, Math.floor(Number(b.offset) || 0)));
       if (cat && !CAT_KO[cat]) fail("분류를 고르세요.");
@@ -245,7 +249,7 @@ export default [
       const outV = out === "none" ? "" : out;
       const where = tx`e.workspace_id = ${ws} and (${!cat} or e.category = ${cat}) and (${!out} or e.outcome = ${outV})
         and (${!q} or strpos(e.content, ${q}) > 0) and (${fileId === null} or e.file_id = ${fileId ?? 0})`;
-      const rows = await tx`select e.id::int as id, e.category, e.kind, e.outcome, e.content, e.file_id::int as file_id, coalesce(f.display_name, '') as file_name,
+      const rows = await tx`select e.id::int as id, e.category, e.kind, e.outcome, e.content, e.file_id::int as file_id, case when ${wide} then coalesce(f.display_name, '') else '' end as file_name,
           coalesce(f.school_name, '') as school_name, e.ver::int as ver, e.created_at, e.updated_at
         from admission.exemplars e left join admission.exemplar_files f on f.id = e.file_id
         where ${where} order by e.created_at desc, e.id desc limit ${PAGE + 1} offset ${offset}`;
