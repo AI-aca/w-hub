@@ -532,6 +532,43 @@ Deno.test({ name: "낮음-1: 학기 자료를 한 번만 읽어(termPre) 계산�
   for (const k of [null, 1, 2, 3]) eq(await focusCalc(tx, t, k, pre), await focusCalc(tx, t, k), `집중관리 k=${k}`);
 }});
 
+Deno.test({ name: "홈이 한 번 읽은 맡은 칸 · 조치 기록을 넘겨도(got) 과목 경보 · 집중관리가 따로 읽은 것과 같음 · pre 로 반 확인해도 평가 같음 · 다른 과정 반은 그대로 거절", ...opts, fn: async () => {
+  const { termPre, evalData } = await import("../../supabase/functions/api/areas/weekly/dashboard.ts");
+  const { alertsCalc, assignOf, focusLight, followsOf } = await import("../../supabase/functions/api/areas/weekly/focus.ts");
+  const tx = sql as unknown as Parameters<typeof termPre>[0], t = { id: I.term as number, course_id: I.course as number };
+  // 조치 기록이 있어야 넘긴 값이 쓰이는지 드러난다: 가상 조치 둘(과목 · 담임)
+  const [e] = await sql`select student_id, class_id::int as class_id from class.enrollments where course_id = ${I.course} and class_id = ${I.cls[0]} limit 1`;
+  const [sb] = await sql`select id::int as id from class.subjects where course_id = ${I.course} order by sort, id limit 1`;
+  const fid = (await sql`insert into class.followups (course_id, term_id, student_id, class_id, subject_id, on_date, kind, body, created_by)
+                         values (${I.course}, ${I.term}, ${e.student_id}, ${e.class_id}, ${sb.id}, current_date, '보충수업', '가상 조치', 'owner@test.kr'),
+                                (${I.course}, ${I.term}, ${e.student_id}, ${e.class_id}, ${null}, current_date, '학생 상담', '가상 담임 조치', 'owner@test.kr')
+                         returning id`).map((r) => r.id);
+  try {
+    const pre = await termPre(tx, t), assign = await assignOf(tx, t.id), follows = await followsOf(tx, t.id);
+    ok(follows.length >= 2, "조치 기록이 있음");
+    eq(await alertsCalc(tx, t, pre, { follows }), await alertsCalc(tx, t, pre), "과목 경보(조치 기록 넘김)");
+    eq(await focusLight(tx, t, pre, { assign, follows }), await focusLight(tx, t, pre), "집중관리 가벼운 길(맡은 칸 · 조치 기록 넘김)");
+    for (const c of I.cls as number[]) {
+      eq(await evalData(tx, t.id, t.course_id, c, { pre }), await evalData(tx, t.id, t.course_id, c), `평가 반 ${c}(pre 로 반 확인)`);
+    }
+    // 다른 과정의 반 · 없는 반: pre 가 있어도 없어도 같은 말로 거절
+    const [other] = await sql`select k.id::int as id from class.classes k where k.course_id <> ${I.course} limit 1`;
+    const why = async (f: () => Promise<unknown>) => { try { await f(); return "통과"; } catch (x) { return String((x as Error).message); } };
+    for (const bad of [...(other ? [other.id as number] : []), 987654321]) {
+      eq(await why(() => evalData(tx, t.id, t.course_id, bad, { pre })), "이 과정의 반이 아닙니다.", `반 ${bad} pre 있음`);
+      eq(await why(() => evalData(tx, t.id, t.course_id, bad)), "이 과정의 반이 아닙니다.", `반 ${bad} pre 없음`);
+    }
+    // 다른 과정으로 읽은 pre 를 잘못 넘기면 그 목록을 믿지 않고 DB 에 묻는다(이 과정의 반은 통과)
+    const [oc] = await sql`select c.id::int as course_id, t.id::int as id from class.courses c join class.terms t on t.course_id = c.id where c.id <> ${I.course} limit 1`;
+    if (oc) {
+      const wrong = await termPre(tx, oc as unknown as { id: number; course_id: number });
+      eq(await why(() => evalData(tx, t.id, t.course_id, I.cls[0], { pre: wrong })), "통과", "다른 과정 pre");
+    }
+  } finally {
+    await sql`delete from class.followups where id = any(${fid}::bigint[])`;
+  }
+}});
+
 const homeDefer = async (u: string, ws = "weiz") => ok200(await call({ action: "homeData", token: T[u], ws, weekly: "defer" }));
 const homeWeekly = async (u: string, ws = "weiz") => ok200(await call({ action: "homeWeekly", token: T[u], ws }));
 /** 화면이 할 일: 늦춘 카드 자리에 homeWeekly 카드를 끼우고(키로), 실전특강 할 일은 '승인 대기' 다음에 넣는다 */

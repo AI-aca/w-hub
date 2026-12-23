@@ -19,7 +19,7 @@ import { pickYear } from "../../lib/year_pick.ts";
 import { type Go, label, recent } from "../../lib/home_recent.ts";
 import { board, courseTerm } from "../../lib/home_board.ts";
 import { statusRows } from "../weekly/actions.ts";
-import { alertsCalc, assignOf, focusLight, meStaff, mineOf } from "../weekly/focus.ts";
+import { alertsCalc, assignOf, focusLight, followsOf, meStaff, mineOf } from "../weekly/focus.ts";
 import { termPre } from "../weekly/dashboard.ts";
 import { termWeeks } from "../weekly/week.ts";
 import { mockRows } from "../mock/exams.ts";
@@ -71,8 +71,9 @@ async function weekly(tx: Tx, ws: string, me: Me, acc: AreaAccess, today: string
   const t = await weeklyTerm(tx, ws, today);
   if (!t) return null;
   // 서로 기대지 않는 읽기는 한꺼번에 보낸다(같은 연결에 차례로 쌓임 — 결과 같음, 왕복 기다림만 줄임)
-  const [assign, staffId, pre, clsRows, stRows, weeks] = await Promise.all([assignOf(tx, t.id), meStaff(tx, ws, me.email), termPre(tx, t),
-    tx`select id::int as id, name from class.classes where course_id = ${t.course_id}`, statusRows(tx, t), termWeeks(tx, t.id)]);
+  //   맡은 칸(assign) · 조치 기록(follows)은 여기서 한 번만 읽어 경보(alertsCalc) · 집중관리(focusLight)에 넘긴다(각자 다시 읽던 2번 — 같은 거래 · 같은 질의라 값이 같다)
+  const [assign, staffId, pre, clsRows, stRows, weeks, follows] = await Promise.all([assignOf(tx, t.id), meStaff(tx, ws, me.email), termPre(tx, t),
+    tx`select id::int as id, name from class.classes where course_id = ${t.course_id}`, statusRows(tx, t), termWeeks(tx, t.id), followsOf(tx, t.id)]);
   // 미입력 줄의 주 = 주간 기록 주 고르기와 같은 글('5주 · 12-26 (토)' — 주차 이름 · 그 주 첫 수업 날, web class/week.ts lab).
   //   그 주에 같은 반 · 과목 수업이 둘 이상이면 주 고르기 옆 회차 고르기처럼 회차 날짜 · 시작을 붙인다(sLab)
   const wkOf = new Map(weeks.map((w) => [w.id, w]));
@@ -104,10 +105,10 @@ async function weekly(tx: Tx, ws: string, me: Me, acc: AreaAccess, today: string
   const none = rows.filter((r) => r.filled === 0).sort((a, b) => `${b.on_date}${b.start_t}`.localeCompare(`${a.on_date}${a.start_t}`));
   const part = rows.filter((r) => r.filled > 0 && r.filled < r.total).length;
   // ② 과목 경보: 처리할 경보(대응 대기·기한 경과). 순서는 전체 현황 화면과 같게(기한 경과 먼저, 기한 빠른 것 먼저)
-  const al = (await alertsCalc(tx, t, pre)).alerts.filter((a) => (a.st === "wait" || a.st === "over") && (!mineA || a.staff_id === mineA))
+  const al = (await alertsCalc(tx, t, pre, { follows })).alerts.filter((a) => (a.st === "wait" || a.st === "over") && (!mineA || a.staff_id === mineA))
     .sort((a, b) => (a.st === "over" ? 0 : 1) - (b.st === "over" ? 0 : 1) || a.due.localeCompare(b.due));
   // ③ 집중관리(가장 최근 리포트 구간): 내 담당이면 교사별(맡은 반·과목의 과목 하위 3명), 아니면 반별(반마다 최종 하위 5명). 조치 기록이 없으면 미조치
-  const f = await focusLight(tx, t, pre); // 홈은 가벼운 길(반마다 지원 가능 판단까지 세지 않음 — 고르는 학생은 focusCalc 와 같음)
+  const f = await focusLight(tx, t, pre, { assign, follows }); // 홈은 가벼운 길(반마다 지원 가능 판단까지 세지 않음 — 고르는 학생은 focusCalc 와 같음)
   const fo = mine
     ? f.classes.flatMap((c) => c.subjects.filter((s) => s.staff_id === mine).flatMap((s) => s.items.map((i) => ({
       student_id: String(i.student_id), name: String(i.name), cls: c.name as string, sub: sub.get(s.subject_id) ?? "",
