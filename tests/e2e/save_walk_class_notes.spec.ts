@@ -4,10 +4,10 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
-import { failAction, lastToast, lostReply, noFalseSaved, secondWindow, sent, shot } from "./save_walk_kit";
+import { failAction, lostReply, noFalseSaved, oneNotice, secondWindow, sent, shot, shotNames } from "./save_walk_kit";
 
 test.describe.configure({ mode: "serial", timeout: 120_000 });
-test.beforeAll(resetDb);
+test.beforeAll(async () => { await resetDb(); shotNames(); });
 const S: J = {};
 const call = (rq: APIRequestContext, action: string, body: J = {}) => apiCall(rq, action, body, S.owner, "weiz");
 const notes = (rq: APIRequestContext) => call(rq, "notesList", { course_id: S.course });
@@ -62,11 +62,11 @@ test("특이사항 고치기 · 확인: 두 창 — 늦은 창은 덮지 않음 
   await expect(da).toHaveCount(0);
   await db.getByLabel("내용").fill("늦은 창이 고친 글");
   await sent(b, "incidentSave", () => db.getByRole("button", { name: "저장" }).click());
-  await expect(lastToast(b)).toHaveClass(/bad/);
   await noFalseSaved(b, /고쳤습니다/);
   await expect(db.getByLabel("내용"), "늦은 창의 쓴 글 남음").toHaveValue("늦은 창이 고친 글");
   expect((await notes(request)).incidents[0].body, "서버 = 먼저 것").toBe("먼저 창이 고친 글");
   await expect(db.getByTestId("tt-clash"), "창 안에 지금 값").toContainText("먼저 창이 고친 글", { timeout: 15_000 });
+  await oneNotice(b, "tt-clash");
   await expect(db.getByLabel("중요도"), "손대지 않은 칸은 지금 값").toHaveValue("urgent");
   await shot(b, "걷기_특이사항_두창_안내");
   await sent(b, "incidentSave", () => db.getByRole("button", { name: "저장" }).click());
@@ -133,6 +133,8 @@ test("요청 쓰기 · 고치기: 답이 끊긴 뒤 다시 눌러도 하나 · �
   await expect(db.getByLabel("제목"), "늦은 창의 쓴 제목 남음").toHaveValue("늦게 고친 제목");
   expect((await notes(request)).requests.map((x: J) => [x.title, x.body]), "서버 = 먼저 것").toEqual([["가상 요청 하나", "먼저 고친 내용"]]);
   await expect(db.getByTestId("tt-clash"), "창 안에 지금 값").toContainText("먼저 고친 내용", { timeout: 15_000 });
+  await oneNotice(b, "tt-clash");
+  await shot(b, "걷기_요청_두창_안내");
   await expect(db.getByLabel("내용"), "손대지 않은 칸은 지금 값").toHaveValue("먼저 고친 내용");
   await sent(b, "requestSave", () => db.getByRole("button", { name: "저장" }).click());
   await expect(db).toHaveCount(0);
@@ -178,6 +180,8 @@ test("답글 · 상태: 서버 오류·끊김이면 쓴 답글이 남음 → 답
   await sb.getByLabel("답글").fill("늦은 창 답글");
   await bs.click();
   await expect(sb.getByTestId("req-clash")).toContainText("검토 중", { timeout: 15_000 });
+  await oneNotice(b, "req-clash");
+  await shot(b, "걷기_답글_두창_안내");
   await noFalseSaved(b, /저장했습니다/);
   expect([await now(), await replies()], "서버 = 먼저 것").toEqual(["review", ["가상 답글 하나"]]);
   await expect(sb.getByLabel("답글"), "쓴 답글 남음").toHaveValue("늦은 창 답글");
