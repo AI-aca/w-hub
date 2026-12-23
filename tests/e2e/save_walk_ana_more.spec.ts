@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
-import { failAction, lastToast, noFalseSaved } from "./save_walk_kit";
+import { between, failAction, lastToast, noFalseSaved } from "./save_walk_kit";
 import { testDb } from "./test_db";
 
 test.describe.configure({ mode: "serial", timeout: 120_000 });
@@ -50,7 +50,7 @@ test("AI 대상 과목: 서버 오류·끊김이면 그대로 · 다른 분이 �
     await expect(box("과학"), `${how}: 안 켜진 채`).not.toBeChecked();
     await expect(box("과학")).toBeEnabled();
   }
-  await call(request, "anaAiSubjectsSave", { subjects: ["수학", "국어"] }); // 다른 분이 국어를 켬
+  await between(page, "anaAiSubjectsSave", () => call(request, "anaAiSubjectsSave", { subjects: ["수학", "국어"] })); // 내 저장이 닿기 직전에 다른 분이 국어를 켬
   await box("과학").click();
   await expect(lastToast(page)).toContainText("AI 대상 과목을 저장했습니다", { timeout: 15_000 });
   expect(await now(), "다른 분이 켠 국어도 남음").toEqual(["과학", "국어", "수학"]);

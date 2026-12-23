@@ -8,7 +8,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { kstDay, kstHm } from "../../shared/core/kst";
-import { clientKey } from "../../shared/core/resend";
+import { clientKey, sendKeys } from "../../shared/core/resend";
 import { markQ, parseRoute, qChanged } from "../../shared/core/route";
 import { busyFlag, errMsg, openDialog, openSheet, savingLeave, toast } from "../../shared/ui/ui";
 import { ApiError } from "../../shared/core/api";
@@ -238,13 +238,14 @@ function openRequest(app: App, id: number): void {
   const f = { status: "", reply: "" };
   const sv = busyFlag();
   let clash = false; // 다른 분이 상태를 먼저 바꿨음(창 안 안내)
+  const KEYS = sendKeys();
   let tried: { reply: string; had: Set<number> } | null = null; // 답을 못 받은 저장 — 서버에는 들어갔을 수 있다
   const get = async (redraw: () => void) => {
     try { one = await api<ReqOne>("requestGet", { id }); f.status = one.request.status; err = ""; } catch (e) { err = errMsg(e); }
     redraw();
   };
   /** 상태 · 답글 저장. 상태는 내가 바꿨을 때만 보낸다(답글만 쓰는 창이 다른 분이 바꾼 상태를 되돌리거나 그 때문에 막히지 않게).
-   *  답을 못 받은 뒤 다시 누르면 먼저 새로 받아, 내 답글이 이미 있으면 또 보내지 않는다(서버에 다시 보내기 열쇠가 없어 같은 답글이 두 번 들어갔음 — 저장 걷기 12-23) */
+   *  답을 못 받은 뒤 다시 누르면 먼저 새로 받아, 내 답글이 이미 있으면 또 보내지 않는다(저장 걷기 12-23). 앞 저장이 아직 도는 중이라 새로 받은 것에 안 보이는 틈은 다시 보내기 열쇠로 서버가 막는다 */
   const answer = async (): Promise<void> => {
     clash = false;
     const was = one!.request, chose = f.status !== was.status, cur = await api<ReqOne>("requestGet", { id });
@@ -259,8 +260,9 @@ function openRequest(app: App, id: number): void {
     if (chose && cur.request.status !== was.status && cur.request.status !== f.status) { clash = true; throw new Error("다른 분이 상태를 먼저 바꿔 저장하지 않았습니다."); }
     const reply = f.reply.trim();
     tried = reply ? { reply, had: new Set(cur.replies.map((x) => x.id)) } : null;
-    await api("requestAnswer", { id, ver: cur.request.ver, status: f.status !== cur.request.status ? f.status : undefined, reply });
-    tried = null; clash = false;
+    const b = { id, status: f.status !== cur.request.status ? f.status : undefined, reply };
+    await api("requestAnswer", { ...b, ver: cur.request.ver, client_key: KEYS.of(b) });
+    KEYS.done(b); tried = null; clash = false;
   };
   const h = openSheet("요청·건의", (_close, redraw) => {
     if (err) return html`<div class="db">${failHere(err, () => { err = ""; void get(redraw); })}</div>`;

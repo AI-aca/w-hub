@@ -203,6 +203,13 @@ Deno.test({ name: "AI 대상 과목(결정 11): 기본값(이 작업공간 수�
   eq(ok200(await W("ed", "anaAiCheck", key("가람중", { subject: "국어" }))).block, null);
   await race(["anaAiSubjectsSave"], { calls: same(2, (_s, i) => W("ad", "anaAiSubjectsSave", { subjects: i ? ["수학"] : ["수학", "과학"] })), ok: 2,
     check: async () => { eq((await sql`select count(*)::int as n from exam_analysis.ai_settings where workspace_id = 'weiz'`)[0].n, 1, "설정 줄 하나"); } });
+  // 과목 하나만 켜고 끄기: 두 분이 다른 과목을 같이 눌러도 둘 다 남음 · 마지막 하나는 못 끔
+  ok200(await W("ad", "anaAiSubjectsSave", { subjects: ["수학"] }));
+  await race(["anaAiSubjectsSave"], { calls: same(2, (_s, i) => W("ad", "anaAiSubjectsSave", { subject: i ? "국어" : "영어", on: true, all: ["수학", "과학", "국어", "영어"] })), ok: 2,
+    check: async () => { eq([...ok200(await W("ad", "anaAiReady")).subjects].sort(), ["국어", "수학", "영어"]); } });
+  for (const x of ["국어", "영어"]) ok200(await W("ad", "anaAiSubjectsSave", { subject: x, on: false }));
+  eq((await W("ad", "anaAiSubjectsSave", { subject: "수학", on: false })).status, 400, "하나도 안 남게는 못 끔");
+  eq((await W("ad", "anaAiSubjectsSave", { subject: "수학" })).status, 400);
   const s2 = ok200(await W("ad", "anaAiSubjectsSave", { reset: true }));
   eq([s2.subjects, s2.set], [["수학", "과학"], false]);
 }});

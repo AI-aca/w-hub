@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
-import { failAction, lastToast, noFalseSaved, sent } from "./save_walk_kit";
+import { between, failAction, lastToast, noFalseSaved, sent } from "./save_walk_kit";
 import { testDb } from "./test_db";
 import { API } from "./urls";
 
@@ -85,6 +85,12 @@ test("자소서 AI 결과 초기화: 묻기 · 서버 오류·끊김이면 남�
   await expect(card, "새 결과를 보임").toContainText("가상 AI 결과 둘", { timeout: 15_000 });
   await noFalseSaved(page, /^삭제했습니다/);
   expect(await n(), "못 본 결과가 있으면 지우지 않음").toBe(2);
+  // 다시 받은 뒤 지우기가 닿기 직전에 새 결과 → 서버가 지우지 않음
+  await between(page, "admEssayAiReset", () => db`insert into admission.ai_results (track_id, kind, school_name, question_label, body, model, created_at) values (${S.tid}, 'help', ${SCH}, ${Q1}, '가상 AI 결과 셋', 'test-model', now() + interval '2 minutes')`);
+  await press();
+  await expect(card, "틈에 나온 결과를 보임").toContainText("가상 AI 결과 셋", { timeout: 15_000 });
+  await noFalseSaved(page, /^삭제했습니다/);
+  expect(await n(), "틈에 나온 결과가 있으면 지우지 않음").toBe(3);
   await press();
   await expect(lastToast(page)).toContainText("삭제했습니다", { timeout: 15_000 });
   expect(await n()).toBe(0);

@@ -3,7 +3,7 @@
 //   AI 결과 글(마크다운 모양)은 글자 그대로 넣지 않고 제목·목록·굵게만 화면 조각으로 바꿔 그린다(HTML 을 넣지 않음).
 //   첨삭 색은 왼쪽 쓰는 칸 안에 바로 칠해지고(항목 116, annot_field.ts — 원본 annot.js 와 같게), [첨삭] 탭에는 색칠 미리 보기와 목록(누르면 쓰는 칸의 그 문장으로)·수정·삭제.
 import { html, nothing, type TemplateResult } from "lit-html";
-import { api } from "../../shared/core/api";
+import { api, ApiError } from "../../shared/core/api";
 import { sendKeys } from "../../shared/core/resend";
 import { ask, busyFlag, dt, errMsg, openDialog, savingLeave, toast, ymdhm } from "../../shared/ui/ui";
 import { type App, can } from "../../shell/app";
@@ -77,13 +77,13 @@ const ONE = busyFlag();
 async function reset(app: App, kind: AiKind, it: Item, what: string): Promise<void> {
   if (ONE.busy || !(await ask(`${what} 초기화`, `이 문항의 ${what} 결과를 모두 삭제할까요?`, "삭제"))) return;
   // 지우기 직전에 다시 받아, 그사이 새 결과가 나왔으면 지우지 않고 보인다(모두 지우는 일이라 못 본 결과도 지워졌음 — 저장 걷기 12-24)
-  const newest = () => E.data?.ai.find((x) => x.kind === kind && x.school_name === it.school && x.question_label === it.label)?.created_at;
+  const newest = () => E.data?.ai.find((x) => x.kind === kind && x.school_name === it.school && x.question_label === it.label)?.id;
   try { await ONE.run(() => app.redraw(), async () => {
     const tid = E.tid, was = newest();
     await load(app, tid);
     if (E.tid !== tid || E.err) { if (E.err) toast(E.err, "bad"); return; }
     if (newest() !== was) { toast(`그사이 ${what} 결과가 바뀌어 삭제하지 않았습니다. 지금 결과를 확인한 뒤 다시 눌러 주세요.`, "bad"); return; }
-    await api("admEssayAiReset", { track_id: E.tid, kind, school: it.school, label: it.label }); toast("삭제했습니다.", "ok"); await load(app, E.tid); }); } catch (e) { toast(errMsg(e), "bad"); }
+    await api("admEssayAiReset", { track_id: E.tid, kind, school: it.school, label: it.label, last_id: was }); toast("삭제했습니다.", "ok"); await load(app, E.tid); }); } catch (e) { toast(errMsg(e), "bad"); if (e instanceof ApiError && e.code === "conflict") await load(app, E.tid); }
 }
 
 

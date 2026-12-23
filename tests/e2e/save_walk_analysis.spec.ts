@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { apiCall, type J, token } from "./daily_kit";
 import { loginAs, prepare, resetDb } from "./fixtures";
-import { countSent, failAction, lastToast, lostReply, noFalseSaved, sent } from "./save_walk_kit";
+import { between, countSent, failAction, lastToast, lostReply, noFalseSaved, sent, shot, shotNames } from "./save_walk_kit";
 
 test.describe.configure({ mode: "serial", timeout: 120_000 });
 test.beforeAll(resetDb);
@@ -50,6 +50,7 @@ async function shown(page: Page, n: number): Promise<string[]> {
 
 test("준비: 분석 영역 켜기 · 과목 · 학교 · 문항 넷(API)", async ({ request }) => {
   sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'analysis'`);
+  shotNames();
   S.owner = await token(request, "owner@test.kr");
   const centers = (await call(request, "me")).centers as J[];
   const c0 = centers.find((c) => c.workspace_id === "weiz")!; // 시험 DB 의 작업공간 A 첫 센터(이름은 DB 에서)
@@ -62,6 +63,21 @@ test("준비: 분석 영역 켜기 · 과목 · 학교 · 문항 넷(API)", asyn
   S.q = [] as number[];
   for (let i = 1; i <= 4; i++) S.q.push((await call(request, "anaRowAdd", { id: S.paper, values: { no: String(i), content: `가상 문항 ${i}` }, client_key: `walk-${i}` })).row.id);
   expect(await contents(request)).toEqual(["가상 문항 1", "가상 문항 2", "가상 문항 3", "가상 문항 4"]);
+});
+
+test("줄 삭제: 묻는 사이 다른 창이 그 줄을 고쳤으면 지우지 않고 바뀐 글을 보이며 다시 묻기 → 취소면 그대로", async ({ page, request }) => {
+  await open(page);
+  const ask = page.getByRole("dialog", { name: "줄 삭제" });
+  await between(page, "anaRowDelete", () => call(request, "anaCell", { id: S.paper, q_id: S.q[1], field: "content", value: "다른 창이 고친 문항 2", from: "가상 문항 2" }));
+  await main(page).getByRole("button", { name: "2번째 줄 삭제" }).click();
+  await confirm(page, "줄 삭제").click();
+  await expect(ask).toContainText("그사이 다른 분이 이 줄을 고쳤습니다", { timeout: 15_000 });
+  await noFalseSaved(page, /삭제했습니다/);
+  await expect(cell(page, 2), "바뀐 글이 보임").toHaveValue("다른 창이 고친 문항 2");
+  await shot(page, "기출줄삭제_그사이바뀜");
+  await ask.getByRole("button", { name: "취소" }).click();
+  expect((await contents(request))[1], "지우지 않음").toBe("다른 창이 고친 문항 2");
+  await call(request, "anaCell", { id: S.paper, q_id: S.q[1], field: "content", value: "가상 문항 2", from: "다른 창이 고친 문항 2" });
 });
 
 test("줄 삭제: 서버 오류·끊김이면 줄이 남고 '삭제했습니다' 없음 → 답이 끊긴 뒤 다시 눌러도 한 줄만 지움 · 새로 고쳐도 그대로", async ({ page, request }) => {

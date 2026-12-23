@@ -52,7 +52,7 @@ function choose(title: string, msg: string, btns: [string, string, boolean?][]):
   return p;
 }
 
-interface CellRes { row?: SheetQ | null; paper?: PaperRow | null; ver?: number; conflict?: boolean; deleted?: boolean; removed?: boolean }
+interface CellRes { row?: SheetQ | null; paper?: PaperRow | null; ver?: number; prev_ver?: number; conflict?: boolean; deleted?: boolean; removed?: boolean }
 class Conflict extends ApiError { constructor(public res: CellRes) { super("그사이 다른 분이 이 칸을 바꿔 저장하지 않았습니다.", "cell_conflict", 409); } }
 interface Q extends Held { app: App; qid: number; field: AnyField; before: string }
 
@@ -65,7 +65,7 @@ const PQ = cellQueue<Q>({
     if (r.conflict) throw new Conflict(r);
     D.saved(q.key, q.raw);
     if ((E.paper?.id ?? 0) === q.exam) {
-      E.ver = myNextVer(E.ver, r.ver);
+      E.ver = myNextVer(E.ver, r.ver, r.prev_ver);
       if (r.removed && q.qid) {
         const idx = E.rows.findIndex((x) => x.id === q.qid);
         if (idx >= 0) E.rows[idx] = makeBlank(E.rows[idx].no);
@@ -301,8 +301,8 @@ export async function commitBlank(app: App, idx: number): Promise<void> {
     const id = await ensurePaper(app);
     const values: Record<string, string> = {};
     for (const f of ROW_FIELDS) values[f] = String(row[f] ?? "").trim();
-    const r = await G.saving(() => api<{ row: SheetQ; order: number[]; ver: number; exists?: boolean }>("anaRowAdd", { id, values, after_id: afterId, client_key: row.ck }), () => void openEditor(app, true));
-    E.ver = myNextVer(E.ver, r.ver);
+    const r = await G.saving(() => api<{ row: SheetQ; order: number[]; ver: number; prev_ver?: number; exists?: boolean }>("anaRowAdd", { id, values, after_id: afterId, client_key: row.ck }), () => void openEditor(app, true));
+    E.ver = myNextVer(E.ver, r.ver, r.prev_ver);
     const pos = E.rows.indexOf(row);
     // 이 줄의 '지금' 글(넣는 사이 더 쓴 칸 포함)과 서버 줄이 다른 칸
     const rest = ROW_FIELDS.filter((f) => String(row[f] ?? "").trim() !== String(r.row[f] ?? ""));
@@ -322,21 +322,22 @@ export function addBlankRows(n: number): void {
   }
 }
 
-export async function deleteRow(app: App, idx: number): Promise<void> {
+/** 줄 삭제: 화면이 본 칸 값을 같이 보내, 그사이 다른 분이 고친 줄이면 서버가 지우지 않는다 → 지금 글을 보이고 다시 묻는다(again) */
+export async function deleteRow(app: App, idx: number, again = false): Promise<void> {
   const row = E.rows[idx];
   if (!row || E.busy) return;
   if (!row.id) { E.rows.splice(idx, 1); app.redraw(); return; }
-  if (!(await ask("줄 삭제", `${idx + 1}번째 줄(번호 ${row.no || "-"})을 삭제할까요? 삭제한 줄은 [바뀐 내역]에서 되살릴 수 있습니다.`, "삭제"))) return;
-  E.pend++; app.redraw();
+  if (!(await ask("줄 삭제", `${again ? "그사이 다른 분이 이 줄을 고쳤습니다. 지금 내용을 확인해 주세요. " : ""}${idx + 1}번째 줄(번호 ${row.no || "-"})을 삭제할까요? 삭제한 줄은 [바뀐 내역]에서 되살릴 수 있습니다.`, "삭제"))) return;
+  let clash = -1; E.pend++; app.redraw();
   try {
-    const r = await G.saving(() => api<{ order: number[]; ver: number }>("anaRowDelete", { id: E.paper!.id, q_id: row.id }), () => void openEditor(app, true));
-    E.ver = myNextVer(E.ver, r.ver);
-    const pos = E.rows.findIndex((x) => x.id === row.id);
-    if (pos >= 0) E.rows.splice(pos, 1);
+    const r = await G.saving(() => api<CellRes>("anaRowDelete", { id: E.paper!.id, q_id: row.id, from: Object.fromEntries(ROW_FIELDS.map((f) => [f, String(row[f] ?? "")])) }), () => void openEditor(app, true));
+    if (r.conflict && r.row) { clash = E.rows.findIndex((x) => x.id === row.id); if (clash >= 0) E.rows[clash] = { ...E.rows[clash], ...r.row }; return; }
+    E.ver = myNextVer(E.ver, r.ver, r.prev_ver);
+    E.rows = E.rows.filter((x) => x.id !== row.id);
     E.saved = `자동 저장됨 ${nowHm()}`;
     void loadMarks(app, true); void loadList(app, true, false);
     toast("삭제했습니다. [바뀐 내역]에서 되살릴 수 있습니다.", "ok");
-  } catch (e) { toast(errMsg(e), "bad"); } finally { E.pend--; app.redraw(); }
+  } catch (e) { toast(errMsg(e), "bad"); } finally { E.pend--; app.redraw(); if (clash >= 0) void deleteRow(app, clash, true); }
 }
 
 export async function moveRowUp(app: App, idx: number): Promise<void> {
@@ -345,8 +346,8 @@ export async function moveRowUp(app: App, idx: number): Promise<void> {
   if (!cur.id || !prev.id) { [E.rows[idx - 1], E.rows[idx]] = [cur, prev]; app.redraw(); return; }
   E.pend++; app.redraw();
   try {
-    const r = await G.saving(() => api<{ order: number[]; ver: number }>("anaRowMove", { id: E.paper!.id, q_id: cur.id, dir: "up", over: prev.id }), () => void openEditor(app, true));
-    E.ver = myNextVer(E.ver, r.ver);
+    const r = await G.saving(() => api<{ order: number[]; ver: number; prev_ver?: number }>("anaRowMove", { id: E.paper!.id, q_id: cur.id, dir: "up", over: prev.id }), () => void openEditor(app, true));
+    E.ver = myNextVer(E.ver, r.ver, r.prev_ver);
     [E.rows[idx - 1], E.rows[idx]] = [cur, prev];
     E.saved = `자동 저장됨 ${nowHm()}`;
   } catch (e) {

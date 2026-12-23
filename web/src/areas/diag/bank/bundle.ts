@@ -38,9 +38,9 @@ export function bundleDialog(app: App, paperId: number, b: Bundle | null, no: nu
       close();
     } catch (e) { err = errMsg(e); redraw(); }
   };
-  const picked0 = [...f.question_ids].sort().join();
-  /** 고치기에서 묶을 문항을 안 바꿨으면 보내지 않는다(서버가 그대로 둠) — 그사이 다른 묶음으로 옮긴 문항을 말없이 도로 가져오지 않게 */
-  const values = () => ({ ...f, audio_max_play: Number(f.audio_max_play), question_ids: b && [...f.question_ids].sort().join() === picked0 ? undefined : f.question_ids });
+  const picked0 = f.question_ids;
+  /** 고치기는 내가 켜고 끈 문항만 보낸다(나머지는 서버가 그대로 둠) — 그사이 다른 분이 묶거나 다른 묶음으로 옮긴 문항을 말없이 되돌리지 않게 */
+  const values = () => ({ ...f, audio_max_play: Number(f.audio_max_play), ...(b ? { question_ids: undefined, add_ids: f.question_ids.filter((x) => !picked0.includes(x)), remove_ids: picked0.filter((x) => !f.question_ids.includes(x)) } : {}) });
   openDialog(b ? `묶음 ${no} 고치기` : "새 묶음", (close, redraw) => html`<div class="db"><div class="form">
     <div class="fld full"><span>묶음 질문</span>${richEdit({ value: f.title, set: (v) => { f.title = v; }, label: "묶음 질문", testid: "diag-b-title", oneLine: true,
       placeholder: "예: 다음을 듣고 물음에 답하세요." })}</div>

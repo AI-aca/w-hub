@@ -5,7 +5,7 @@ import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { resendOf } from "../../lib/resend.ts";
-import { fail } from "../../lib/util.ts";
+import { fail, numIn } from "../../lib/util.ts";
 import { BANK, diagAdmin, lockPaper, oneOf, paperLocked, paperOf, RECORDS_NEED, textIn, verIn, VIEW_AREAS } from "../../lib/bank_data.ts";
 import { lockNames, lockQuestionRows } from "../../lib/diag_locks.ts";
 import { copyRecords } from "../../lib/bank_copy.ts";
@@ -171,6 +171,11 @@ export default [
       const p = await paperLocked(tx, ws, body.id); // 시험지 잠금 → 시험지 줄(문항·묶음 저장과 차례대로 — 줄을 먼저 잡으면 그 외래 키 잠금과 교착, 검수 Rv285 1)
       if (verIn(body.ver) !== p.ver) return { ok: true, conflict: true, rows: await paperList(tx, ws, false) };
       await lockQuestionRows(tx, p.id); // 문항 번호 차례로(응시 시작의 문항 줄 맞추기와 같은 차례, lib/diag_locks.ts 8)
+      // 확인 창에 보인 수(q_count · bundle_count): 문항·묶음 저장은 시험지 판을 올리지 않으므로 수로 견준다. 보낸 때만
+      const [n] = await tx`select (select count(*)::int from bank.questions where paper_id = ${p.id}) as q, (select count(*)::int from bank.bundles where paper_id = ${p.id}) as b`;
+      if ((body.q_count != null && numIn(body.q_count, "문항 수", 0) !== n.q) || (body.bundle_count != null && numIn(body.bundle_count, "묶음 수", 0) !== n.b)) {
+        return { ok: true, conflict: true, rows: await paperList(tx, ws, false) };
+      }
       await toTrashClear(tx, ws, p.id, me.email);
       const q = await tx`delete from bank.questions where paper_id = ${p.id} returning id`;
       const b = await tx`delete from bank.bundles where paper_id = ${p.id} returning id`;

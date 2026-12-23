@@ -78,29 +78,29 @@ export default [
       const { key: k, paper: p } = await paperById(tx, ws, access!, b.id, true);
       if (c.q_id === null) {
         const f = c.field as PaperField, want = paperValue(f, c.value), now = String(p[f] ?? "");
-        if (want === now) return { ok: true, paper: p, ver: p.ver };
-        if (fromText(c.from) !== now) return { ok: true, conflict: true, paper: p, ver: p.ver };
+        if (want === now) return { ok: true, paper: p, ver: p.ver, prev_ver: p.ver };
+        if (fromText(c.from) !== now) return { ok: true, conflict: true, paper: p, ver: p.ver, prev_ver: p.ver };
         await tx`update exam_analysis.papers set ${tx({ [f]: want } as Record<string, string>)} where id = ${p.id}`;
         await logCell(tx, ws, me.email, { paper_id: p.id, q_id: null, field: f, kind: "edit", before: now, after: want, label: PAPER_FIELD_KO[f] });
         const ver = await bumpPaper(tx, p.id, me.email);
-        return { ok: true, paper: await paperNow(tx, p.id), ver };
+        return { ok: true, paper: await paperNow(tx, p.id), ver, prev_ver: p.ver };
       }
       const rows = await qRows(tx, p.id), f = c.field as QField;
       const r = rows.find((x) => x.id === c.q_id);
-      if (!r) return { ok: true, conflict: true, deleted: true, row: null, ver: p.ver };
+      if (!r) return { ok: true, conflict: true, deleted: true, row: null, ver: p.ver, prev_ver: p.ver };
       const where = rowLabel(rows, r.id), want = qValue(f, c.value, k, where), now = r[f];
-      if (want === now) return { ok: true, row: r, ver: p.ver };
-      if (fromText(c.from) !== now) return { ok: true, conflict: true, row: r, ver: p.ver };
+      if (want === now) return { ok: true, row: r, ver: p.ver, prev_ver: p.ver };
+      if (fromText(c.from) !== now) return { ok: true, conflict: true, row: r, ver: p.ver, prev_ver: p.ver };
       const next = { ...pickQ(r), [f]: want };
       if (blankRow(next)) {
         await tx`delete from exam_analysis.paper_questions where id = ${r.id}`;
         await logCell(tx, ws, me.email, { paper_id: p.id, q_id: r.id, field: "", kind: "delete", before: snapOf(rows, r.id), after: null, label: where });
-        return { ok: true, removed: true, row: null, ver: await bumpPaper(tx, p.id, me.email) };
+        return { ok: true, removed: true, row: null, ver: await bumpPaper(tx, p.id, me.email), prev_ver: p.ver };
       }
       await tx`update exam_analysis.paper_questions set ${tx({ [f]: want } as Record<string, string>)} where id = ${r.id}`;
       await logCell(tx, ws, me.email, { paper_id: p.id, q_id: r.id, field: f, kind: "edit", before: now, after: want, label: where });
       const ver = await bumpPaper(tx, p.id, me.email);
-      return { ok: true, row: { ...r, [f]: want }, ver };
+      return { ok: true, row: { ...r, [f]: want }, ver, prev_ver: p.ver };
     },
   }),
 
@@ -175,7 +175,7 @@ export default [
         const [dup] = await tx`select q_id::int as id from exam_analysis.paper_log where paper_id = ${p.id} and email = ${me.email} and kind = 'add' and client_key = ${ck}
           and at > now() - interval '1 day' order by id desc limit 1`;
         const had = dup ? rows.find((r) => r.id === dup.id) : undefined;
-        if (had) return { ok: true, exists: true, row: had, order: rows.map((r) => r.id), ver: p.ver };
+        if (had) return { ok: true, exists: true, row: had, order: rows.map((r) => r.id), ver: p.ver, prev_ver: p.ver };
       }
       const vals = (b.values && typeof b.values === "object" && !Array.isArray(b.values) ? b.values : {}) as Record<string, unknown>;
       const where = `${rows.length + 1}번째 줄`;
@@ -195,23 +195,29 @@ export default [
       const now = await qRows(tx, p.id);
       await logCell(tx, ws, me.email, { paper_id: p.id, q_id: nid, field: "", kind: "add", before: null, after: snapOf(now, nid), label: rowLabel(now, nid), ...(ck ? { client_key: ck } : {}) });
       const ver = await bumpPaper(tx, p.id, me.email);
-      return { ok: true, row: now.find((r) => r.id === nid), order: now.map((r) => r.id), moved, ver };
+      return { ok: true, row: now.find((r) => r.id === nid), order: now.map((r) => r.id), moved, ver, prev_ver: p.ver };
     },
   }),
 
   defineAction({
     // 줄 삭제: 바뀐 내역에 줄 내용과 자리를 남기고 지운다(되돌리기로 같은 번호·같은 자리에 되살림). 이미 없으면 그대로 성공.
+    //   from(화면이 본 문항 칸 값들)을 보내면, 하나라도 다르면 지우지 않고 { conflict: true, row(지금 줄), ver }.
     name: "anaRowDelete", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, me, body: b, access }) => {
       const qid = idIn(b.q_id, "줄 번호");
       const { paper: p } = await paperById(tx, ws, access!, b.id, true);
       const rows = await qRows(tx, p.id);
       const s = snapOf(rows, qid);
-      if (!s) return { ok: true, order: rows.map((r) => r.id), ver: p.ver };
+      if (!s) return { ok: true, order: rows.map((r) => r.id), ver: p.ver, prev_ver: p.ver };
+      const now = rows.find((r) => r.id === qid)!, from = b.from as Record<string, unknown> | null | undefined;
+      if (from != null) {
+        if (typeof from !== "object" || Array.isArray(from)) fail("화면이 본 줄이 올바르지 않습니다.");
+        if (QF.some((f) => f in from && fromText(from[f]) !== now[f])) return { ok: true, conflict: true, row: now, ver: p.ver, prev_ver: p.ver };
+      }
       await tx`delete from exam_analysis.paper_questions where id = ${qid}`;
       await logCell(tx, ws, me.email, { paper_id: p.id, q_id: qid, field: "", kind: "delete", before: s, after: null, label: rowLabel(rows, qid) });
       const ver = await bumpPaper(tx, p.id, me.email);
-      return { ok: true, order: rows.filter((r) => r.id !== qid).map((r) => r.id), ver };
+      return { ok: true, order: rows.filter((r) => r.id !== qid).map((r) => r.id), ver, prev_ver: p.ver };
     },
   }),
 
@@ -228,7 +234,7 @@ export default [
       const i = ids.indexOf(qid), j = ids.indexOf(over);
       if (i < 0 || j < 0) fail("그사이 줄이 지워졌습니다. 새로 불러온 뒤 다시 해 주세요.", 409, "order_changed");
       const done = up ? i === j - 1 : i === j + 1;
-      if (done) return { ok: true, order: ids, ver: p.ver };
+      if (done) return { ok: true, order: ids, ver: p.ver, prev_ver: p.ver };
       if (up ? j !== i - 1 : j !== i + 1) fail("그사이 줄 순서가 바뀌었습니다. 새로 불러온 뒤 다시 해 주세요.", 409, "order_changed");
       const before = snapOf(rows, qid)!.after_id;
       const order = rows.map((r) => ({ id: r.id, q: pickQ(r) }));
@@ -237,7 +243,7 @@ export default [
       const now = await qRows(tx, p.id);
       await logCell(tx, ws, me.email, { paper_id: p.id, q_id: qid, field: "#order", kind: "move", before, after: snapOf(now, qid)!.after_id, label: rowLabel(rows, qid) });
       const ver = await bumpPaper(tx, p.id, me.email);
-      return { ok: true, order: now.map((r) => r.id), ver };
+      return { ok: true, order: now.map((r) => r.id), ver, prev_ver: p.ver };
     },
   }),
 

@@ -272,7 +272,11 @@ Deno.test({ name: "AI: 키·지시문 없으면 쉬운 말로 멈춤 · 너무 �
   ok(!String(jf.error).includes(TXT));
   // 초기화(관리)
   eq((await W(T.ed, "admEssayAiReset", { ...base })).status, 403);
-  eq(ok200(await W(T.ad, "admEssayAiReset", { ...base })).deleted, 2);
+  const last = (await get()).ai.find((x: J) => x.kind === "help").id;
+  eq((await W(T.ad, "admEssayAiReset", { ...base, last_id: last - 1 })).status, 409, "못 본 새 결과가 있으면 지우지 않음");
+  eq((await get()).ai.length, 2, "그대로");
+  eq(ok200(await W(T.ad, "admEssayAiReset", { ...base, last_id: last })).deleted, 2);
+  eq(ok200(await W(T.ad, "admEssayAiReset", { ...base, last_id: last })).deleted, 0, "이미 없으면 그대로 성공");
   eq((await get()).ai.map((x: J) => x.kind), ["checklist"]);
   // 열람은 다른 학생 줄의 작업을 볼 수 없음
   eq((await W(T.vw, "admEssayAiJob", { track_id: K.B, job_id: ids[0] })).status, 404);

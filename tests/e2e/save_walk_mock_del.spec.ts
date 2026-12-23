@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
-import { failAction, lastToast, noFalseSaved, sent, shot, shotNames } from "./save_walk_kit";
+import { between, failAction, lastToast, noFalseSaved, sent, shot, shotNames } from "./save_walk_kit";
 
 test.describe.configure({ mode: "serial", timeout: 120_000 });
 test.beforeAll(resetDb);
@@ -111,6 +111,14 @@ test("커트라인 삭제: 묻기 · 서버 오류·끊김이면 남음 · 그�
   await ask.getByRole("button", { name: "취소" }).click();
   expect(await cuts(request), "[취소]면 그대로").toHaveLength(3);
   await expect(page.getByLabel("커트라인 3 수학", { exact: true })).toHaveValue("33", { timeout: 15_000 });
+  // 다시 받은 뒤 지우기가 닿기 직전에 또 고침 → 서버가 지우지 않고, 지금 값으로 다시 물음
+  await between(page, "mockCutoffDelete", () => call(request, "mockCutoffCell", { id: S.id, cutoff_id: c3.id, field: "math", value: 34, from: 33 }));
+  await del.click(); await yes.click();
+  await expect(ask, "틈에 바뀐 값으로 다시 물음").toContainText("34", { timeout: 15_000 });
+  await noFalseSaved(page, /^삭제했습니다/);
+  await ask.getByRole("button", { name: "취소" }).click();
+  expect(await cuts(request), "틈에 바뀌면 지우지 않음").toHaveLength(3);
+  await expect(page.getByLabel("커트라인 3 수학", { exact: true })).toHaveValue("34", { timeout: 15_000 });
   await del.click(); await yes.click();
   await expect(lastToast(page)).toContainText("삭제했습니다", { timeout: 15_000 });
   const c2 = (await get(request)).cutoffs[1];
@@ -147,6 +155,19 @@ test("응시자 삭제: 묻기(점수 칸 수) · 서버 오류·끊김이면 �
   await ask.getByRole("button", { name: "취소" }).click();
   await expect(page.getByLabel(/^가상지움가.* 수학 2번$/), "새 점수가 보임").toHaveValue("9", { timeout: 15_000 });
   expect(await n(), "[취소]면 그대로").toBe(2);
+  // 칸 수는 같고 점수만 바뀜 → 다시 물음
+  const put = (value: string, from: string) => call(request, "mockCell", { id: S.id, attempt_id: S.t, item_id: S.math[1], value, from, soft: true });
+  await del.click();
+  await put("8", "9");
+  await yes.click();
+  await expect(ask).toContainText("그사이 다른 분이 점수를 고쳤습니다", { timeout: 15_000 });
+  // 다시 받은 뒤 지우기가 닿기 직전에 또 바뀜 → 서버가 지우지 않음
+  await between(page, "mockTakerDelete", () => put("7", "8"));
+  await yes.click();
+  await expect(page.locator("#toasts .toast.bad").filter({ hasText: "점수를 고쳐 삭제하지 않았습니다" })).toBeVisible({ timeout: 15_000 });
+  await noFalseSaved(page, /^삭제했습니다/);
+  expect(await n(), "틈에 바뀌면 지우지 않음").toBe(2);
+  await expect(page.getByLabel(/^가상지움가.* 수학 2번$/), "바뀐 점수가 보임").toHaveValue("7", { timeout: 15_000 });
   await del.click(); await yes.click();
   await expect(lastToast(page)).toContainText("삭제했습니다", { timeout: 15_000 });
   expect(await n()).toBe(1);
