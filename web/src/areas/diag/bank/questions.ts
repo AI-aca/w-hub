@@ -5,6 +5,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../../shared/core/api";
 import { SECTION_KO } from "../../../shared/core/diag_calc";
+import { href } from "../../../shared/core/route";
 import { rich } from "../../../shared/ui/rich";
 import { table, type Col, type TableState } from "../../../shared/ui/table";
 import { errMsg, toast } from "../../../shared/ui/ui";
@@ -111,7 +112,7 @@ function bundleCard(app: App, rows: Bundle[]): TemplateResult {
 /** 시험지가 없을 때 본문의 고르기(좁은 화면에서 왼쪽 목록이 접혀 있어도 고를 수 있게) */
 function pickInline(app: App): TemplateResult {
   const rows = S.papers ?? [];
-  if (S.papers && !rows.length) return html`<p class="note">시험지가 없습니다. ‘시험지 관리’에서 먼저 만드세요.</p>`;
+  if (S.papers && !rows.length) return html`<p class="note">아직 시험지가 없습니다. 먼저 시험지를 만드세요. <a class="btn sm" href=${href(app.ws, "diag", "papers")}>시험지 관리로 가기</a></p>`;
   return html`<select class="sel diag-wide" aria-label="문항을 고칠 시험지" .value=${live("")} @change=${(e: Event) => pickPaper(app, Number((e.target as HTMLSelectElement).value) || 0)}>
     <option value="">${S.papers ? "시험지를 고르세요" : "불러오는 중…"}</option>${rows.map((x) => html`<option value=${String(x.id)}>${x.name}</option>`)}</select>`;
 }
