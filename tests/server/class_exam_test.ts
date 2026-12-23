@@ -176,6 +176,10 @@ Deno.test({ name: "결과 · 석차 기준 응시자 전체 · 회차 번호 바
   const z = (await rounds()).find((r) => r.no === 5)!;
   ok200(await W("mgr", "termMockDelete", { term_id: I.term, id: z.id, ver: z.ver }));
   eq([(await rounds()).map((r) => r.no), (await sql`select count(*)::int as n from class.cutlines where term_id = ${I.term}`)[0].n], [[2], 0], "풀면 커트라인도 지움");
+  // 풀기 전 확인 창의 수(cuts) · 지운 커트라인 값은 변경 기록에 남음(되살릴 근거 — 지우기 훑기 12-23)
+  eq(z.cuts, 1, "풀면 함께 삭제되는 커트라인 칸 수");
+  const [lg] = await sql`select detail from core.audit_log where action like '%회차 풀기' order by id desc limit 1`;
+  eq(((lg.detail as J).cutlines as J[]).map((c) => [c.round, Number(c.value)]), [[5, 150]], "지운 커트라인 값이 기록에 남음");
   eq(await mockPrint(), before, "모의고사 점수는 그대로");
   I.r1 = ok200(await W("mgr", "termMockSave", { term_id: I.term, no: 1, assessment_id: I.m1 })).id; // 다시 이음(아래 같이 쓰기 시험용)
 }});

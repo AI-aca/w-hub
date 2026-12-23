@@ -186,7 +186,9 @@ test("걷기 1(작업공간 A): 위 메뉴 → 문항 입력 → 시작 창(학�
   const card = page.getByRole("region", { name: "AI 총평" });
   await expect(card.getByRole("button", { name: "총평 다시" })).toBeVisible({ timeout: 60_000 });
   const failToast = page.locator("#toasts .toast.bad").filter({ hasText: "총평을 쓰지 못했습니다" });
-  await expect(failToast).toHaveCount(1);
+  // 카드가 같은 글을 보이고 있으면 오른쪽 아래에 또 띄우지 않는다(화면_기준 4-6) — 카드가 굴려서 안 보일 때만 알림
+  await expect(card.getByRole("alert")).toContainText("총평을 쓰지 못했습니다");
+  expect(await failToast.count()).toBeLessThanOrEqual((await card.getByRole("alert").evaluate((e) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })) ? 0 : 1);
   setPrompt("summary", "<<EX_SUMMARY>>");
   await card.getByRole("button", { name: "총평 다시" }).click();
   const again = page.locator("dialog[open]").filter({ hasText: "총평 다시" });

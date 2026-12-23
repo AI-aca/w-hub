@@ -13,6 +13,7 @@ import { fail, str } from "../../lib/util.ts";
 import { admWideOnly, admWs, AREA, baseAtOpt, isForeign, sameAt } from "../../lib/admission_scope.ts";
 import { SMS_NOTICE_MAX } from "../../lib/admission_sci.ts";
 import { SMS_HEAD_MAX, smsHeadKeyOf, smsKeyOf } from "./sci.ts";
+import { essayLens } from "../../lib/admission_essay_used.ts";
 
 const MAX_Q = 20, MAX_D = 20;
 type Detail = { title: string; limit_chars: number | null };
@@ -66,7 +67,9 @@ export default [
         where s.workspace_id = ${ws} order by s.sort, s.school_name, s.school_year nulls first`;
       const [n] = await tx`select value, to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as updated_at from core.settings where key = ${smsKeyOf(ws)}`;
       const [h] = isForeign(ws) ? await tx`select value from core.settings where key = ${smsHeadKeyOf(ws)}` : [];
-      return { ok: true, schools, sms_notice: typeof n?.value === "string" ? n.value : "", updated_at: n?.updated_at ?? null, sms_max: SMS_NOTICE_MAX,
+      // lens = 이미 쓴 자소서 글 길이(글자수 · 공백 규칙을 바꾸기 전에 화면이 넘는 글 수를 셈 — 글은 보내지 않음)
+      const lens = await essayLens(tx, ws, schools as unknown as { id: number; school_name: string; school_year: number | null }[]);
+      return { ok: true, schools, lens, sms_notice: typeof n?.value === "string" ? n.value : "", updated_at: n?.updated_at ?? null, sms_max: SMS_NOTICE_MAX,
         ...(isForeign(ws) ? { sms_head: typeof h?.value === "string" ? h.value : "", sms_head_max: SMS_HEAD_MAX } : {}) };
     },
   }),

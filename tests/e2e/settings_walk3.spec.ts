@@ -6,6 +6,8 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { call, seedBase, seedNormal, type J } from "./click_audit_seed";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { execFileSync } from "node:child_process";
+const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 
 test.describe.configure({ mode: "serial" });
 test.use({ actionTimeout: 15_000, viewport: { width: 1707, height: 897 } });
@@ -98,6 +100,8 @@ test("준비: 보통 묶음 · 사진 가림 이름", async ({ request }) => {
   const m = await call(request, owner, "me", {}, S.ws);
   const ws = (m.workspaces as J[]).map((w) => String(w.name));
   const centers = (m.centers as J[]).map((c) => String(c.name));
+  // 자소서 설정 글자수 확인 창을 보려고 작업공간 A 첫 등록 줄에 가상 자소서 글 하나(50자)를 넣는다(학교 · 항목명 = 씨앗 설정)
+  sql("insert into admission.essays (track_id, school_name, question_label, content) select t.id, q.school_name, q.label, repeat('가', 50) from people.student_tracks t join people.students s on s.id = t.student_id, (select es.school_name, eq.label from admission.essay_schools es join admission.essay_questions eq on eq.school_id = es.id where es.workspace_id = 'weiz' and es.school_year is null order by es.id, eq.sort limit 1) q where s.workspace_id = 'weiz' order by t.id limit 1");
   S.pairs = [...ws.map((x, i) => [x, `작업공간 ${"AB"[i] ?? i}`]), ...centers.filter((x) => x.length > 1 && !x.startsWith("가상")).map((x, i) => [x, `센터 ${i + 1}`])];
 });
 
@@ -130,6 +134,21 @@ test("실전특강 설정 › 과정 · 학기 · 과목 · 반: 칸 · 첫 고�
     }
     await closeDialog(page);
   }
+  // 지우기(12-23): 묶인 것이 있는 학기는 지우지 않고 수를 말함 · 과목은 숨기기로 묻고 수를 말함. 사진 뒤 [취소]
+  for (const kind of ["학기", "과목"]) {
+    await page.getByRole("table", { name: `${kind} 목록` }).getByRole("button", { name: / 고치기$/ }).first().click();
+    const d = page.getByRole("dialog").last();
+    await clear(page);
+    const band = page.locator("#net").getByRole("button", { name: "닫기" }); // 앞 걸음(빈 이름 저장)의 실패 띠는 닫고 찍는다
+    if (await band.isVisible().catch(() => false)) await band.click();
+    await d.getByRole("button", { name: "삭제", exact: true }).click();
+    const q = page.getByRole("dialog", { name: new RegExp(`^${kind} (삭제|숨기기)$`) });
+    const saw = await q.isVisible({ timeout: 4000 }).catch(() => false) ? `확인 창: ${(await q.innerText()).replace(/\s+/g, " ").slice(0, 200)}` : await seen(page) || "아무것도 안 뜸";
+    note(`${kind} 지우기`, "첫 줄", saw);
+    await shot(page, `02b_${kind}_지우기`);
+    if (await q.isVisible().catch(() => false)) await q.getByRole("button", { name: "취소" }).click();
+    await closeDialog(page);
+  }
 });
 
 test("평가·경보 기준 › 리포트 기간: 칸 · 고치기 · 빈 이름", async ({ page }) => {
@@ -153,8 +172,25 @@ test("평가·경보 기준 › 리포트 기간: 칸 · 고치기 · 빈 이름
       if (await sv.isEnabled().catch(() => false)) { await sv.click(); note("리포트 기간 이름 비우고 저장", "(빈 값)", await seen(page) || "안내 없음"); }
       else note("리포트 기간 이름 비우고 저장", "(빈 값)", "저장 단추 꺼짐");
       await shot(page, "04_리포트기간_빈이름");
+      await nm.fill("가상 1기"); await clear(page);
+      await card.getByRole("button", { name: /저장/ }).first().click();
+      const q = page.getByRole("dialog", { name: "리포트 기간 바꾸기" });
+      if (await q.isVisible({ timeout: 6000 }).catch(() => false)) {
+        note("리포트 기간 이름 바꿔 저장", "가상 1기", `확인 창: ${(await q.innerText()).replace(/\s+/g, " ").slice(0, 240)}`);
+        await page.waitForTimeout(500); await shot(page, "04b_리포트기간_바꾸기_확인창");
+        await q.getByRole("button", { name: "취소" }).click();
+      } else note("리포트 기간 이름 바꿔 저장", "가상 1기", `확인 창 없음 · ${await seen(page)}`);
     }
   } else note("리포트 기간 고치기", "-", "고치기 단추 없음(기간 없음 또는 권한)");
+  const un = page.getByRole("button", { name: "풀기", exact: true }).first();
+  if (await un.isVisible().catch(() => false)) {
+    await un.click();
+    const q = page.getByRole("dialog", { name: "학기에서 풀까요?" });
+    await expect(q).toBeVisible();
+    note("학기에서 풀기", "첫 회", `확인 창: ${(await q.innerText()).replace(/\s+/g, " ").slice(0, 240)}`);
+    await page.waitForTimeout(500); await shot(page, "04c_학기에서풀기_확인창");
+    await q.getByRole("button", { name: "취소" }).click();
+  } else note("학기에서 풀기", "-", "풀기 단추 없음");
 });
 
 for (const [ws, wsName] of [["weiz", "A"], ["yonsei", "B"]] as const) {
@@ -182,6 +218,18 @@ for (const [ws, wsName] of [["weiz", "A"], ["yonsei", "B"]] as const) {
             note(`${title} ${wsName} 글자수 -1 저장`, "1번 글자수 -1", await seen(page) || "안내 없음");
             await shot(page, `06b_${title}_${wsName}_글자수음수`);
           }
+          // 글자수를 줄여 저장 → 이미 쓴 자소서가 있으면 넘는 수와 함께 묻는다(12-23). 사진 뒤 [취소]
+          const l1 = d.getByLabel("1번 글자수", { exact: true });
+          if (await l1.isVisible().catch(() => false)) {
+            await d.getByLabel("적용 학년도", { exact: true }).fill("").catch(() => {});
+            await l1.fill("30"); await clear(page); await sv.click();
+            const q = page.getByRole("dialog", { name: "글자수 바꾸기" });
+            if (await q.isVisible({ timeout: 6000 }).catch(() => false)) {
+              note(`${title} ${wsName} 글자수 30 저장`, "1번 글자수 30", `확인 창: ${(await q.innerText()).replace(/\s+/g, " ").slice(0, 240)}`);
+              await page.waitForTimeout(500); await shot(page, `06c_${title}_${wsName}_글자수_확인창`);
+              await q.getByRole("button", { name: "취소" }).click();
+            } else note(`${title} ${wsName} 글자수 30 저장`, "1번 글자수 30", `확인 창 없음 · ${await seen(page)}`);
+          }
           await closeDialog(page);
         } else note(`${title} ${wsName} 첫 고치기`, "-", "창이 아니라 그 자리에서 고침");
       } else note(`${title} ${wsName} 고치기`, "-", "고치기 단추 없음");
@@ -197,6 +245,9 @@ test("온라인 진단 설정(작업공간 B) › 세부영역·고유명사 · 
   await owner(page);
   for (const [t, label] of [["words", "세부영역·고유명사"], ["avg", "학급 평균"], ["ai", "AI 지시문"]] as const) {
     await page.goto(`/#/yonsei/diag/settings?t=${t}`);
+    // 앞 탭(학급 평균)에 틀린 값을 넣어 둔 채라 떠날 때 묻는다 — 저장하지 않고 옮긴다
+    const lv = page.getByRole("dialog", { name: "화면을 옮길까요?" });
+    if (await lv.isVisible({ timeout: 2000 }).catch(() => false)) await lv.getByRole("button", { name: "버리고 옮기기" }).click();
     await idle(page);
     await expect(page.locator(".content").first()).toBeVisible({ timeout: 60_000 });
     await page.waitForTimeout(800);
@@ -207,4 +258,51 @@ test("온라인 진단 설정(작업공간 B) › 세부영역·고유명사 · 
     await badNums(page, `진단 설정 ${label}`, ".content", 4);
     if (t === "avg") { await shot(page, "07c_진단설정_학급평균_틀린값뒤"); const sv = page.getByRole("button", { name: /^저장/ }).first(); if (await sv.isVisible().catch(() => false)) { const x = page.locator(".content input[inputmode=decimal]:visible, .content input[type=number]:visible").first(); if (await x.isVisible().catch(() => false)) { await x.fill("-1"); await clear(page); await sv.click(); note("진단 설정 학급 평균 -1 저장", "첫 칸 -1", await seen(page) || "안내 없음"); await shot(page, "07d_진단설정_학급평균_음수저장"); } } }
   }
+});
+
+// 지우기 훑기(12-23): 공통과제 · 공통면접질문은 줄을 빼고 [저장]하면 지워진다 — 저장 전에 수와 함께 묻는지 본다(사진 뒤 [취소], 가상 자료만)
+test("공통과제 · 공통면접질문(작업공간 B): 넣고 저장 → 한 줄 삭제 → 저장하면 묻기", async ({ page }) => {
+  test.setTimeout(300_000);
+  await owner(page);
+  await page.goto("/#/yonsei/interview/assign");
+  await idle(page);
+  const asg = page.getByRole("main").getByLabel("공통과제", { exact: true });
+  await expect(asg).toBeVisible({ timeout: 60_000 });
+  for (const i of [1, 2]) {
+    await asg.getByRole("button", { name: "+ 과제 추가" }).click();
+    await asg.getByLabel(`${i}번째 과제 내용`).fill(`가상 공통과제 내용 ${i}`);
+  }
+  const readmAsgSettings = page.waitForResponse((r) => (r.request().postData() ?? "").includes('"admAsgSettings"')); // 저장 뒤 다시 읽기가 끝난 뒤에 줄을 뺀다(읽기가 줄을 되돌리지 않게)
+  await asg.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(page.locator("#toasts")).toContainText("공통과제를 저장했습니다");
+  await readmAsgSettings;
+  await asg.getByRole("button", { name: "2번째 과제 삭제" }).click();
+  await asg.getByRole("button", { name: "저장", exact: true }).click();
+  const qa = page.getByRole("dialog", { name: "과제 삭제" });
+  await expect(qa).toBeVisible();
+  note("공통과제 삭제", "2번째 과제 빼고 저장", `확인 창: ${(await qa.innerText()).replace(/\s+/g, " ").slice(0, 240)}`);
+  await page.waitForTimeout(500); await shot(page, "08_공통과제_삭제_확인창");
+  await qa.getByRole("button", { name: "취소" }).click();
+
+  await page.goto("/#/yonsei/interview/settings");
+  await page.getByRole("dialog", { name: "화면을 옮길까요?" }).getByRole("button", { name: "버리고 옮기기" }).click(); // [취소]로 둔 삭제는 저장하지 않고 떠남
+  await idle(page);
+  await page.getByRole("tablist", { name: "면접 설정 갈래" }).getByRole("tab", { name: "공통면접질문" }).click();
+  const ciq = page.getByRole("main").getByLabel("공통면접질문", { exact: true });
+  await expect(ciq).toBeVisible({ timeout: 60_000 });
+  for (const i of [1, 2]) {
+    await ciq.getByRole("button", { name: "+ 1문항" }).click();
+    await ciq.getByLabel(`${i}번째 질문`, { exact: true }).fill(`가상 공통 질문 ${i}`);
+  }
+  const readmCiqGet = page.waitForResponse((r) => (r.request().postData() ?? "").includes('"admCiqGet"')); // 저장 뒤 다시 읽기가 끝난 뒤에 줄을 뺀다(읽기가 줄을 되돌리지 않게)
+  await ciq.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(page.locator("#toasts")).toContainText("공통면접질문을 저장했습니다");
+  await readmCiqGet;
+  await ciq.getByRole("button", { name: "2번째 질문 삭제" }).click();
+  await ciq.getByRole("button", { name: "저장", exact: true }).click();
+  const qq = page.getByRole("dialog", { name: "질문 삭제" });
+  await expect(qq).toBeVisible();
+  note("공통면접질문 삭제", "2번째 질문 빼고 저장", `확인 창: ${(await qq.innerText()).replace(/\s+/g, " ").slice(0, 240)}`);
+  await page.waitForTimeout(500); await shot(page, "09_공통면접질문_삭제_확인창");
+  await qq.getByRole("button", { name: "취소" }).click();
 });

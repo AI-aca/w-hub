@@ -78,3 +78,7 @@ export function donutSegs(vals: number[], o: { r?: number; w?: number; color?: (
       stroke-dasharray=${`${Math.max(0, len - gap).toFixed(2)} ${(C - len + gap).toFixed(2)}`} stroke-dashoffset=${(-off).toFixed(2)} transform="rotate(-90 21 21)"></circle>`;
     off += len; return s; })}`;
 }
+
+/** 추이 그래프를 그리는 가장 적은 회차 수 — 그보다 적으면 표만(점 몇 개뿐인 넓은 판, 원장님 결정 12-22 8번). 내신 추이 · 모의고사 성적 추이가 같이 쓴다 */
+export const MIN_TREND = 3;
+export const trendFew = (n: number): string => `회차가 ${MIN_TREND}개 이상이면 그래프가 함께 나옵니다(지금 ${n}회).`;

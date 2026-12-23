@@ -227,7 +227,8 @@ test("긴 창의 실패 알림은 창 아래 단추 줄 위에 — [취소]·[�
     const dlg = page.locator("dialog[open]");
     // 본문을 길게(창이 화면 높이만큼 — 아래 단추 줄이 화면 아래 끝에 옴)
     await dlg.locator(".db").evaluate((db) => { const x = document.createElement("div"); x.style.height = "1600px"; db.append(x); });
-    for (const m of ["가상 실패 1", "가상 실패 2", "가상 실패 3"]) await page.evaluate((m) => import("/src/shared/ui/ui.ts").then((u) => u.toast(m, "bad")), m);
+    // 꼭 볼 알림(keep)은 창이 열려 있어도 알림 상자에 뜬다(보통 실패는 창 안 오류 줄에만)
+    for (const m of ["가상 실패 1", "가상 실패 2", "가상 실패 3"]) await page.evaluate((m) => import("/src/shared/ui/ui.ts").then((u) => u.toast(m, "bad", { keep: true })), m);
     await expect(dlg.locator("#toasts .toast.bad")).toHaveCount(3);
     await dlg.locator("#toasts .toast").last().evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
     for (const name of ["취소", "저장"]) {
@@ -304,7 +305,7 @@ test("Esc 거듭(5·10번)에도 묻지 않고 닫히지 않음 · 뒤 화면 �
 });
 
 for (const [w, h] of [[1440, 900], [390, 844]] as const) {
-  test(`창이 열린 채 저장 실패 ${w}: 알림이 창 위에 보이고 창 안 오류 줄에도 · 실패 알림은 [닫기]까지 남음(#156 검수 M-1·L-2)`, async ({ page }) => {
+  test(`창이 열린 채 저장 실패 ${w}: 창 안 오류 줄 하나로만 알림(총괄 12-24) · 꼭 볼 알림은 창 위에 보이고 [닫기]까지 남음(#156 검수 M-1·L-2)`, async ({ page }) => {
     await page.setViewportSize({ width: w, height: h });
     await owner(page, `/#/weiz/class/${term}/setup`);
     await page.route((u) => u.href === API, async (r) => {
@@ -317,6 +318,10 @@ for (const [w, h] of [[1440, 900], [390, 844]] as const) {
     await dlg.getByLabel("이름").fill("실패할 과정");
     await dlg.getByRole("button", { name: "저장" }).click();
     // 알림 상자(하나)는 창이 열린 동안 맨 위 창 안에 붙는다(#156 확인 검수 M-A — 창 밖은 비활성이라 읽히지도 눌리지도 않음)
+    await expect(dlg.locator(".dlg-err")).toHaveText("가상 실패: 저장하지 못했습니다.");
+    await expect(page.locator("#toasts .toast"), "같은 글을 오른쪽 아래에 또 띄우지 않음").toHaveCount(0);
+    await shot(page, `d_실패_창안_하나_${w}`);
+    await page.evaluate(() => import("/src/shared/ui/ui.ts").then((u) => u.toast("가상 실패 꼭 볼 알림", "bad", { keep: true })));
     const t = dlg.locator("#toasts .toast.bad");
     await expect(t).toContainText("가상 실패");
     await expect(page.locator("#toasts"), "알림 상자는 하나").toHaveCount(1);

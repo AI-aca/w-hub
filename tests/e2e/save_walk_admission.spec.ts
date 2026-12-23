@@ -8,6 +8,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { failAction, lastToast, noFalseSaved, secondWindow } from "./save_walk_kit";
+import { failShown } from "./toast_kit";
 import { testDb } from "./test_db";
 
 test.describe.configure({ mode: "serial", timeout: 120_000 }); // 실패 두 번(500·끊김) + 다시 저장 + 새로 고침을 한 시험에서 하므로 기본 30초로는 모자람
@@ -99,7 +100,7 @@ test("첨삭 달기: 서버 오류·끊김이면 창이 열린 채 메모가 남
     const f = await failAction(page, "admAnnotSave", how);
     await ad.getByRole("button", { name: "저장" }).click();
     await expect.poll(() => f.hit.length).toBeGreaterThan(0);
-    await expect(lastToast(page), `${how}: 실패 알림`).toHaveClass(/bad/);
+    await expect(failShown(page).first(), `${how}: 실패 알림`).toBeVisible();
     await noFalseSaved(page, /첨삭을 달았습니다/);
     await expect(ad, `${how}: 창이 열린 채`).toBeVisible();
     await expect(ad.getByLabel("메모(2,000자까지)"), `${how}: 메모 남음`).toHaveValue("가상 걷기 첨삭 메모");

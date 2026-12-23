@@ -42,7 +42,7 @@ export function infoBar(app: App, withDone: boolean, kind: TemplateResult | type
   if (!can(app, "admission", "editor")) return kind;
   const b = (on: boolean, l: string) => html`<button role="tab" aria-selected=${INFO.on === on ? "true" : "false"} class=${INFO.on === on ? "on" : ""}
       @click=${() => { INFO.on = on; L.tbl.sort = ""; app.redraw(); }}>${l}</button>`;
-  return html`<div class="seg" role="tablist" aria-label="지원·합격 표" style="margin-bottom:8px">${b(false, "합격·링크")}${b(true, "연락처·담당")}</div>
+  return html`<div class="kindbar" style="margin:0 0 8px"><div class="seg" role="tablist" aria-label="지원·합격 표">${b(false, "합격·링크")}${b(true, "연락처·담당")}</div></div>
     ${!INFO.on ? kind : INFO.err ? failHere(INFO.err, () => { INFO.err = ""; void loadContacts(app, withDone); }) : nothing}`;
 }
 
