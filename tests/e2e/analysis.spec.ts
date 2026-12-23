@@ -625,7 +625,7 @@ test("단원 설명: 저장이 실패해도 쓴 글이 남고 [다시 저장]으
   await open(page, "an-adm@test.kr", "input", false);
   await page.goto("/#/weiz/naesin/qsettings");
   const card = page.locator("table[aria-label='단원 설명']");
-  const sel = page.locator(".main .card", { has: card }).locator("select");
+  const sel = page.locator(".main .card", { hasText: "단원 설명(AI 문항 분석)" }).locator("select"); // 표는 고른 과목에 단원이 있을 때만 그려져(앞 시험이 과목 순서·영어를 바꿈) 머리 글로 찾는다
   await sel.first().selectOption("수학"); // 과목(앞 시험이 과목 순서를 바꿈)
   await sel.nth(1).selectOption("중");
   const inp = card.getByLabel("[중2] 수와 식 (22개정) 설명", { exact: true });
