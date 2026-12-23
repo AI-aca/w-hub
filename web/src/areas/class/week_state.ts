@@ -43,7 +43,7 @@ export const hwLine = (m: Modes | undefined) => `과제 환산 ${["A", "B", "C",
 export const VIEWS = [["now", "주간 입력"], ["item", "항목별"], ["fill", "입력 현황"]] as const;
 export type View = typeof VIEWS[number][0];
 
-export const W = { skey: "", st: null as Status | null, serr: "", key: "", ksid: 0, sheet: null as Sheet | null, err: "", gkey: "", grid: null as Grid | null, gerr: "", saved: "", pf: "hw" as Field, pt: "", pmsg: "" };
+export const W = { skey: "", sdirty: -1, st: null as Status | null, serr: "", key: "", ksid: 0, sheet: null as Sheet | null, err: "", gkey: "", grid: null as Grid | null, gerr: "", saved: "", pf: "hw" as Field, pt: "", pmsg: "" };
 /** 다른 화면(홈 숫자 등)이 다시 불러오도록 알리는 표시(저장할 때마다 바뀜) */
 export const weeklyDirty = { n: 0 };
 /** 저장이 끝난 칸의 값(항목 117 A37). 저장이 끝나면 보내는 줄(RQ)에서 빠지는데, 새 표가 오기 전까지는 옛 표 값('-')이 보였다.
@@ -63,9 +63,11 @@ export const savedVal = (key: string, saved: string): string => fresh(key) ?? sa
 // ---- 읽기 ----
 /** 주간 기록 목록 자료의 열쇠: 학기 + 학기 자료가 바뀐 횟수(termDirty) */
 export const statusKey = (term: number) => `${term}:${termDirty.n}`;
-export async function loadStatus(app: App, term: number): Promise<void> {
+/** keep = 보이는 표를 두고 새로 받음(같은 학기 — 칸을 넣은 뒤 입력 현황 수만 새로) */
+export async function loadStatus(app: App, term: number, keep = false): Promise<void> {
   const k = statusKey(term);
-  W.skey = k; W.serr = ""; W.st = null;
+  W.skey = k; W.serr = ""; W.sdirty = weeklyDirty.n;
+  if (!keep) W.st = null;
   try { const d = await api<Status>("weekStatus", { term_id: term }); if (W.skey === k) W.st = d; }
   catch (e) { if (W.skey === k && !(e instanceof ApiError && e.status === 401)) W.serr = errMsg(e); }
   app.redraw();

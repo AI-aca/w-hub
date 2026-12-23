@@ -143,7 +143,7 @@ function progPart(app: App, ps: Prog[] | undefined, cards: Card[], roster: HomeD
 /** 할 일 묶음의 세는 말 = 같은 것을 센 위 카드와 같게(승인 대기 계정 n개 · 집중관리·진단 전 학생 n명, 나머지 건) */
 const TODO_UNIT: Record<string, string> = { pending: "개", weekly_focus: "명", admission: "명" };
 /** 할 일 줄 끝 글자(누르면 하는 일 — 줄 전체가 그 화면으로 가는 링크, 항목 117 15번) */
-const DO: Record<string, string> = { pending: "승인", weekly_missing: "입력", weekly_alerts: "대응", weekly_focus: "조치", admission: REC_ACT.diag, adm_essay: "첨삭", adm_iq: "확인", adm_pass: "입력" };
+const DO: Record<string, string> = { pending: "승인", weekly_missing: "입력", weekly_alerts: "대응", weekly_focus: "조치", admission: REC_ACT.diag, adm_essay: "첨삭", adm_iq: "확인", adm_pass: "입력", board: "답하기" };
 
 /** 급한 정도(원장님 12-19 '현대적이고 깔끔한 대시보드' — 묶음마다 건수·급한 정도가 한눈에): 학생·계정이 기다리는 일 = 급함, 이번 주 기록 = 이번 주, 나머지 = 차례대로 */
 const URG: Record<string, [number, string, string]> = { weekly_alerts: [0, "bad", "급함"], weekly_focus: [0, "bad", "급함"], pending: [0, "bad", "급함"], weekly_missing: [1, "warn", "이번 주"] };

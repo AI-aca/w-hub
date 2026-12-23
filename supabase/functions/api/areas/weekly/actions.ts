@@ -188,7 +188,7 @@ export async function statusRows(tx: Tx, t: { id: number; course_id: number }) {
            (select count(*)::int from class.records r where r.session_id = sc.session_id and r.class_id = sc.class_id
               and (r.att is not null or r.book is not null or r.beh is not null or r.nt is not null or r.hw is not null
                    or r.act is not null or r.test is not null or r.mock is not null or r.act_g is not null)) as filled,
-           s.on_date::text as on_date, s.start_t, s.week_label, sc.subject_id::int as subject_id, sc.staff_id
+           s.on_date::text as on_date, s.start_t, s.week_label, s.week_id::int as week_id, sc.subject_id::int as subject_id, sc.staff_id
     from class.session_cells sc join class.sessions s on s.id = sc.session_id
     where s.term_id = ${t.id} and s.kind = 'class'`;
 }
