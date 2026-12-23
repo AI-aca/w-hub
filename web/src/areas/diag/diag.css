@@ -53,6 +53,7 @@
 .dr-edit{display:grid;grid-template-columns:120px 1fr auto;align-items:start;gap:var(--sp-2)}
 .dr-edit textarea{width:100%;border:1px solid var(--input-line);border-radius:var(--r-m);padding:var(--sp-dense) var(--sp-2);background:var(--panel);font-family:inherit;outline:0}
 .dr-edit textarea:focus{border-color:var(--input-focus);box-shadow:var(--sh-ring)}
+.dr-err{grid-column:2 / -1;color:var(--bad);font-weight:600;font-size:var(--fs-s)} /* 그 칸 저장 실패·충돌 글(report_below.ts saveOne) */
 .dr-sug,.dr-hist{grid-column:2 / -1;display:flex;flex-direction:column;gap:var(--sp-1);padding:var(--sp-2);border:1px solid var(--line);border-radius:var(--r-m);background:var(--panel)}
 .dr-sug{border-color:var(--accent)}
 .dr-sug p,.dr-hrow p{margin:0;white-space:pre-wrap;line-height:1.7}
@@ -102,7 +103,7 @@ table.t.ds-st,.ds-full table.t{width:100%}
 /* 설정 › AI 지시문 */
 .diag-h4{margin:var(--sp-4) 0 var(--sp-1);font-size:var(--fs-m)}
 /* 좁은 화면만(인쇄 제외). 성적표 종이(.dr-kpi·.dr-charts)는 A4 고정 폭이라 여기서 바꾸지 않는다 — 보기 창이 종이째 줄여 보여 준다 */
-@media screen and (max-width:767px){.dr-edit{grid-template-columns:1fr}.dr-sug,.dr-hist{grid-column:1 / -1}.dx-donut{flex-direction:column;align-items:stretch}}
+@media screen and (max-width:767px){.dr-edit{grid-template-columns:1fr}.dr-sug,.dr-hist,.dr-err{grid-column:1 / -1}.dx-donut{flex-direction:column;align-items:stretch}}
 /* 채점·응시 기록 거르기 · 여럿 고르기 · 학급 평균 '실제' 글자(8-B 채우기) */
 .diag-check{display:inline-flex;align-items:center;gap:var(--sp-1);white-space:nowrap;cursor:pointer}
 /* 응시 기록 › 한 번에 삭제한 묶음(펼치면 낱낱) */

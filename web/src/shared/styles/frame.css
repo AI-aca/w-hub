@@ -225,6 +225,8 @@ div.empty:not(dialog div.empty)::before,.home-none::before{display:none}
 a.lnk:hover{text-decoration:underline}
 /* 머리의 저장 상태 · 건수: 눌리지 않으므로 알약(채운 면)이 아니라 작은 글자 */
 .hsave .savest{background:transparent;box-shadow:none;padding:0;height:auto;font-weight:600}
+/* 단, [저장 안 됨]은 눌러 다시 보내는 단추라 빨간 테두리가 되살아난다(button.savest.bad 가 더 구체적) — 안쪽 여백이 0 이면 둥근 테두리가 첫·끝 글자를 가로질러 잘려 보였다 */
+.hsave button.savest.bad{padding:0 var(--sp-2);height:26px}
 .savest.idle{color:var(--mute)}
 .hcount{font-size:var(--fs-s);font-weight:600;color:var(--mute);white-space:nowrap}
 .chip,html[data-accent="b"] :is(.chip.ok,.chip.warn,.chip.bad,.chip.info):not(.rp-page *,table.mk *){font-weight:600} /* 알약 굵기 한 가지(A) */
