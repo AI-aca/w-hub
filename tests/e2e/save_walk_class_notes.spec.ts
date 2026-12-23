@@ -84,6 +84,20 @@ test("특이사항 고치기 · 확인: 두 창 — 늦은 창은 덮지 않음 
     await noFalseSaved(page, /확인했습니다/);
     await expect(rows(page).first()).toContainText("확인 전");
   }
+  // 목록을 띄워 둔 사이 다른 창(쓴 분)이 글을 고침 → 안 읽은 글이 '확인함'이 되지 않고, 새 글을 보인 뒤 다시 누르면 확인
+  const w = await secondWindow(browser, "owner@test.kr", url("incidents"));
+  await rows(w).first().getByRole("button", { name: /고치기$/ }).click();
+  const dw = dlg(w, "특이사항 고치기");
+  await dw.getByLabel("내용").fill("늦은 창이 고친 글 — 다시 고침");
+  await sent(w, "incidentSave", () => dw.getByRole("button", { name: "저장" }).click());
+  await expect(dw).toHaveCount(0);
+  await w.context().close();
+  await sent(page, "incidentCheck", () => ck.click());
+  await noFalseSaved(page, /확인했습니다/);
+  await expect(page.locator("#toasts .toast.bad").filter({ hasText: "그사이 글이 바뀌어 확인하지 않았습니다" })).toBeVisible();
+  await expect(rows(page).first(), "바뀐 글이 보임").toContainText("다시 고침", { timeout: 15_000 });
+  await expect(rows(page).first()).toContainText("확인 전");
+  expect((await notes(request)).incidents[0].checked_at).toBeNull();
   await sent(page, "incidentCheck", () => ck.click());
   await expect(rows(page).first()).toContainText("확인함");
   await page.reload();

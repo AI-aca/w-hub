@@ -130,7 +130,7 @@ export function incidentsMain(app: App): TemplateResult {
 }
 
 async function check(app: App, i: Inc): Promise<void> {
-  try { await api("incidentCheck", { id: i.id }); toast("확인했습니다.", "ok"); } catch (e) { toast(errMsg(e), "bad"); }
+  try { await api("incidentCheck", { id: i.id, ver: i.ver }); toast("확인했습니다.", "ok"); } catch (e) { toast(errMsg(e), "bad"); }
   await reload(app);
 }
 
