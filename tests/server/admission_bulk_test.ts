@@ -157,8 +157,9 @@ Deno.test({ name: "점수 구간 기준: 처음 값 → 잘못된 값 막음 →
   eq(s0.prompts.map((p: J) => [p.key, p.version, typeof p.content]), [["pdf", 1, "undefined"], ["common", 1, "undefined"], ["area1", 1, "undefined"], ["area2", 1, "undefined"], ["area3", 1, "undefined"], ["gate", 1, "undefined"], ["advice", 1, "undefined"], ["ex_keep", 0, "undefined"], ["essay_help", 0, "undefined"], ["essay_check", 0, "undefined"], ["iq_ps", 0, "undefined"], ["iq_record", 0, "undefined"]], "글은 보내지 않음");
   const bad = async (b: J, msg: string) => { const r = await W(T.ad, "admScoringSave", b); eq([r.status, r.json.error], [400, msg]); };
   const two = [{ min: 200, label: "가상 위" }, { min: null, label: "가상 나머지" }];
-  await bad({ target: "", cutoffs: two }, "목표 점수는 0~400 사이 숫자로 넣으세요.");
-  await bad({ target: 401, cutoffs: two }, "목표 점수는 0~400 사이 숫자로 넣으세요.");
+  await bad({ target: "", cutoffs: two }, "목표 점수는 0~400 사이 정수로 넣으세요.");
+  await bad({ target: 401, cutoffs: two }, "목표 점수는 0~400 사이 정수로 넣으세요.");
+  for (const t of [350.5, -5, "350.5"]) await bad({ target: t, cutoffs: two }, "목표 점수는 0~400 사이 정수로 넣으세요."); // 정수만(총괄 결정 12-23)
   await bad({ target: 300, cutoffs: two.slice(0, 1) }, "구간은 2~10줄이어야 합니다.");
   await bad({ target: 300, cutoffs: [{ min: 200, label: "" }, two[1]] }, "1번째 구간의 문구를 넣으세요.");
   await bad({ target: 300, cutoffs: [{ min: 200, label: "가".repeat(41) }, two[1]] }, "1번째 구간의 문구는 40자까지입니다.");
