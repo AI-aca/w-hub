@@ -6,15 +6,15 @@
 // 통과하면 그 영역 권한(센터 범위 포함)을, 아니면 null(= 그 묶음 '없음').
 import type { Tx } from "./db.ts";
 import type { Me } from "./auth.ts";
-import { type AreaAccess, accessMap, type Need, ROLE_RANK } from "./perm.ts";
+import { type AreaAccess, type Need, ROLE_RANK, wsAccess } from "./perm.ts";
 
 export async function areaOpen(tx: Tx, me: Me, ws: string, area: string | string[], need: Need = "viewer"): Promise<AreaAccess | null> {
-  const mine = (await accessMap(tx, me))[ws] ?? {};
+  // 권한과 열림을 질의 한 번에(wsAccess) — 판정은 전과 같다: 권한 줄이 need 이상인 영역 가운데, 원장이 아니면 켜진 영역의 첫 번째
+  const { mine, ready } = await wsAccess(tx, me, ws);
   const areas = (Array.isArray(area) ? area : [area]).filter((x) => mine[x] && ROLE_RANK[mine[x].role] >= ROLE_RANK[need]);
   if (!areas.length) return null;
   if (me.is_owner) return mine[areas[0]];
-  const open = await tx`select area from core.workspace_areas where workspace_id = ${ws} and area = any(${areas}) and ready`;
-  const hit = areas.find((x) => open.some((r) => r.area === x));
+  const hit = areas.find((x) => ready.has(x));
   return hit ? mine[hit] : null;
 }
 
@@ -22,9 +22,7 @@ export async function areaOpen(tx: Tx, me: Me, ws: string, area: string | string
  *  areaOpen 과 같은 두 검사를 영역마다 따로 한다. 다른 점 하나: 원장도 닫힌 영역은 없음 — 왼쪽 메뉴(web shell/layout.ts)가
  *  원장에게도 닫힌 영역 메뉴를 보이지 않으므로, 첫 화면 카드·할 일도 메뉴에 있는 영역만 가리킨다(누르면 갈 곳이 있어야 함). */
 export async function menuAreas(tx: Tx, me: Me, ws: string, areas: string[], need: Need = "viewer"): Promise<Record<string, AreaAccess>> {
-  const mine = (await accessMap(tx, me))[ws] ?? {};
+  const { mine, ready } = await wsAccess(tx, me, ws); // 권한 · 열림을 질의 한 번에(판정은 전과 같음 — 원장도 켜진 영역만)
   const have = areas.filter((x) => mine[x] && ROLE_RANK[mine[x].role] >= ROLE_RANK[need]);
-  if (!have.length) return {};
-  const open = new Set((await tx`select area from core.workspace_areas where workspace_id = ${ws} and area = any(${have}) and ready`).map((r) => r.area as string));
-  return Object.fromEntries(have.filter((x) => open.has(x)).map((x) => [x, mine[x]]));
+  return Object.fromEntries(have.filter((x) => ready.has(x)).map((x) => [x, mine[x]]));
 }

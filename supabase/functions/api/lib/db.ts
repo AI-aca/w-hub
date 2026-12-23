@@ -27,9 +27,10 @@ export async function db<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
     let began = false;
     try {
       return await client.begin(async (tx) => {
-        await tx`set local role whub_app`;
+        // 권한 낮추기 · 문장 시간 한도를 한 번의 왕복으로(set local role · set local statement_timeout 과 같은 것 — set_config(…, true) 는 그 거래 안에서만).
+        //   둘 중 하나라도 안 되면 문장째 실패해 아래 fn 을 부르지 않는다(전과 같음)
+        await tx`select set_config('role', 'whub_app', true), set_config('statement_timeout', '20s', true)`;
         began = true;
-        await tx`set local statement_timeout = '20s'`;
         return await fn(tx);
       }) as T;
     } catch (e) {

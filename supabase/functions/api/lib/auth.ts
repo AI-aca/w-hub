@@ -49,10 +49,16 @@ export interface Me { email: string; name: string; is_owner: boolean }
 export async function requireUser(tx: Tx, token: unknown): Promise<Me> {
   const t = str(token, 200);
   if (!t) fail("로그인이 필요합니다.", 401, "no_session");
-  const [u] = await tx`select u.email, u.name, u.is_owner from core.sessions s join core.users u on u.email = s.email
-                       where s.token_hash = ${await sha256(t)} and s.expires_at > now() and u.status = 'approved'`;
+  // 세션 확인과 최근 접속(last_seen) 쓰기를 한 질의로(요청마다 왕복 하나 덜기). last_seen 은 관리 화면 '최근 접속' 표시에만 쓰고
+  //   만료 판정은 expires_at(로그인 때 정함)만 본다 — 그래서 last_seen 을 5분에 한 번만 써도 만료는 늦어지거나 빨라지지 않는다.
+  //   쓰기는 확인을 통과한 세션(승인된 계정 · 안 만료)일 때만(전과 같음). 고쳐 쓰는 일(with … update)은 아래 select 가 그 줄을 쓰지 않아도 늘 실행된다
+  const h = await sha256(t);
+  const [u] = await tx`with u as (select u.email, u.name, u.is_owner from core.sessions s join core.users u on u.email = s.email
+                                  where s.token_hash = ${h} and s.expires_at > now() and u.status = 'approved'),
+                            seen as (update core.sessions set last_seen = now()
+                                     where token_hash = ${h} and last_seen < now() - interval '5 minutes' and exists (select 1 from u) returning 1)
+                       select email, name, is_owner from u`;
   if (!u) fail("로그인이 만료되었습니다. 다시 로그인해 주세요.", 401, "no_session");
-  await tx`update core.sessions set last_seen = now() where token_hash = ${await sha256(t)} and last_seen < now() - interval '1 minute'`;
   return u as Me;
 }
 
