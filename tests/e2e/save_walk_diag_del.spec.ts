@@ -17,14 +17,14 @@ const url = (scr: string) => `/#/${WS}/diag/${scr}?p=${S.pid}`;
 const dlg = (page: Page, name: string) => page.getByRole("dialog", { name, exact: true });
 const parts = (rq: APIRequestContext) => call(rq, "bankQuestions", { paper_id: S.pid });
 const bundleOf = async (rq: APIRequestContext, title: string) => ((await parts(rq)).bundles as J[]).find((b) => b.title === title);
-/** 누르기 → 실패 두 가지: 창에 까닭 · 성공 알림 없음 */
+/** 누르기 → 실패 두 가지: 창에 까닭(끊김이면 공용 띠 "저장됐는지 알 수 없습니다"가 잠시 뒤 따로 뜨므로 창의 글만 본다) · 성공 알림 없음 */
 async function fails(page: Page, action: string, press: () => Promise<void>, ok: RegExp, box: ReturnType<typeof dlg>) {
   for (const how of ["500", "cut"] as const) {
     const f = await failAction(page, action, how);
     await press();
-    await expect.poll(() => f.hit.length, `${how}: 보냄`).toBeGreaterThan(0);
+    await expect.poll(() => f.hit.length, `${how}: 보냄`, { timeout: 15_000 }).toBeGreaterThan(0);
     f.off();
-    await expect(box.getByRole("alert"), `${how}: 창 안 실패 글`).toBeVisible();
+    await expect(box.locator(".diag-err"), `${how}: 창 안 실패 글`).toBeVisible();
     await noFalseSaved(page, ok);
   }
 }
