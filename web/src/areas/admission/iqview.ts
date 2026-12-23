@@ -9,6 +9,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 
 import { dt, ymdhm } from "../../shared/ui/ui";
+import { fitDown } from "../../shared/ui/fit";
 import { accessOf, type App, can, wsName } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { parseRoute } from "../../shared/core/route";
@@ -66,7 +67,7 @@ export function iqMain(app: App, sid: string, tid: number): TemplateResult {
     ${basisBar(app, k)}
     ${app.ws === "yonsei" ? asgTeacherCard(app, tid) : nothing}
     ${callouts(app, k)}
-    ${s ? html`<div class="iq-grid noprint">
+    ${s ? html`<div class="iq-grid noprint" ${fitDown(true)}>
         <div class="card iq-list" aria-label="질문 목록"><div class="ch"><h3>학생 답 ${answered(k)}/${qs.length}</h3></div>
           <div class="cb">${qs.map((q) => html`<button class="iq-item ${q === sel ? "on" : ""}" aria-pressed=${q === sel ? "true" : "false"} @click=${() => { Q.sel = q.title; app.redraw(); }}>
             <span class="iq-t">${noPic(q.title)}</span>${(answerOf(k, q.title)?.answer ?? "").trim() ? html`<span class="chip ok">답 있음</span>` : html`<span class="chip">답 없음</span>`}
