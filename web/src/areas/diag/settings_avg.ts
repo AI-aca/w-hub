@@ -9,7 +9,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { guardLeave } from "../../shared/ui/dialog";
-import { busyFlag, errMsg, toast } from "../../shared/ui/ui";
+import { ask, busyFlag, errMsg, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 
 const COLS = [["listening", "Listening"], ["reading", "Reading"], ["writing", "Writing"], ["vocab", "Vocabulary"], ["grammar", "Grammar"], ["total", "Total"]] as const;
@@ -18,6 +18,7 @@ type Vals = Record<K, string>;
 interface Avg { grade: string; class_name: string; listening: number; reading: number; writing: number; vocab: number; grammar: number; total: number | null; ver: number }
 interface Resp {
   avgs: Avg[]; classes: { grade: string; name: string; is_below: boolean }[]; real: Record<string, Record<K, number> & { n: number }>; grades: string[]; stamps: Record<string, string>; conflict?: boolean;
+  /** 학년마다 성적표에 학급 추천 · 학급 평균 비교가 나오는 응시 수(배포 전 서버는 없음) */ graded?: Record<string, number>;
 }
 const C = { ws: "", data: null as Resp | null, err: "", grade: "", edit: null as Map<string, Vals> | null, sort: "" as K | "class" | "", desc: true, order: [] as string[],
   /** 사람이 넣은 Total 을 영역 합으로 다시 채운 줄(학급 → 넣었던 값·새 합) — 그 줄에 알림과 [되돌리기](저장 전이라 화면에서만) */ note: new Map<string, { old: string; sum: string }>() };
@@ -95,6 +96,9 @@ export function avgTab(app: App): { body: TemplateResult; primary?: TemplateResu
     app.redraw();
   };
   const save = async () => {
+    // 학급 평균을 바꾸면 이 학년 응시 성적표의 학급 추천 · 학급 평균 비교가 다시 계산된다 → 먼저 묻는다(총괄 결정 12-23). 걸리는 응시가 없으면 묻지 않음
+    const n = d.graded?.[C.grade] ?? 0;
+    if (n && !(await ask("학급 평균 바꾸기", `${C.grade} 학년 학급 평균을 바꾸면 이 학년 응시 ${n}건의 성적표에 나오는 학급 추천 · 학급 평균 비교가 새 평균으로 다시 계산됩니다. 지난 성적표도 새 평균으로 보입니다. 응시 기록은 그대로입니다. 저장할까요?`, "저장"))) return;
     const body = { grade: C.grade, stamp: d.stamps[C.grade] ?? "", rows: rows.map((r) => ({ class_name: r.cls, ...Object.fromEntries(COLS.map(([k]) => [k, r.v[k].trim() === "" ? null : r.v[k].trim()])) })) };
     try {
       const r = await sv.run(app.redraw, () => api<Resp>("diagClassAvgSave", body));

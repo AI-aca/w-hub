@@ -20,9 +20,13 @@ async function load(tx: Tx, ws: string) {
       grammar::float8 as grammar, total::float8 as total, ver from assess.diag_class_avg where workspace_id = ${ws} order by grade, class_name`;
   const classes = await tx`select grade, name, is_below from assess.diag_classes where workspace_id = ${ws} and deleted_at is null order by grade, sort, id`;
   const recs = await tx`select a.grade_at, a.class_name, a.total_score::float8 as total, a.score_breakdown from assess.attempts a join assess.assessments x on x.id = a.assessment_id
-    where x.workspace_id = ${ws} and x.kind = 'diag' and a.status = 'submitted' and a.deleted_at is null and a.total_score is not null and a.class_name <> ''`;
+    where x.workspace_id = ${ws} and x.kind = 'diag' and a.status = 'submitted' and a.deleted_at is null and a.total_score is not null`;
   const real: Record<string, Record<string, number | null> & { n: number }> = {};
+  // graded = 학년마다 성적표에 학급 추천 · 학급 평균 비교가 나오는 응시 수(학급 없는 응시 포함) — 평균을 바꾸면 이 성적표들이 다시 계산된다고 화면이 묻는 데 씀
+  const graded: Record<string, number> = {};
   for (const r of recs) {
+    graded[normGrade(r.grade_at)] = (graded[normGrade(r.grade_at)] ?? 0) + 1;
+    if (!r.class_name) continue;
     const k = `${normGrade(r.grade_at)}|${r.class_name}`, sc = sectionScores(r.score_breakdown);
     const cur = real[k] ?? (real[k] = { n: 0, total: 0, listening: 0, reading: 0, writing: 0, vocab: 0, grammar: 0 });
     cur.n++; cur.total = (cur.total ?? 0) + Number(r.total);
@@ -32,7 +36,7 @@ async function load(tx: Tx, ws: string) {
   const grades = [...new Set([...classes.map((c) => c.grade as string), ...avgs.map((a) => a.grade as string)])].sort();
   const stamps: Record<string, string> = {};
   for (const g of grades) stamps[g] = (await sha256(JSON.stringify(avgs.filter((a) => a.grade === g).map((a) => [a.class_name, a.ver])))).slice(0, 16);
-  return { avgs: avgs.map((a) => ({ ...a })), classes: classes.map((c) => ({ ...c })), real, grades, stamps };
+  return { avgs: avgs.map((a) => ({ ...a })), classes: classes.map((c) => ({ ...c })), real, grades, stamps, graded };
 }
 const numOrNull = (v: unknown, what: string, nullable: boolean): number | null => {
   if (v == null || v === "") return nullable ? null : 0;
