@@ -100,7 +100,7 @@ function perSchool(x: ERowL, one: (s: ESchool) => TemplateResult, single: Templa
 function progress(x: ERowL | undefined): TemplateResult {
   if (!x) return html`<span class="note">-</span>`;
   // 둘러보기(12-17): '정보없음'은 무엇이 없는지 몰랐다 — 지원학교가 없으면 '-'(옆 지원학교 칸이 '미정'), 문항에 글자 수 제한이 없으면 '제한 없음'
-  if (!x.progress) return x.target ? html`<span class="note" title="지원학교 문항에 글자 수 제한이 없습니다">제한 없음</span>` : html`<span class="note" title="지원학교 미정 — 지원·합격 › [입시 정보]에서 정합니다">-</span>`;
+  if (!x.progress) return x.target ? html`<span class="note" title="지원학교 문항에 글자 수 제한이 없습니다">제한 없음</span>` : html`<span class="note" title="지원학교 미정 — 지원·합격 › 합격·링크 표의 [고치기]에서 정합니다">-</span>`;
   const p = x.progress;
   return html`<span class="ps-bar" title=${`${p.written.toLocaleString()}자 / ${p.limit.toLocaleString()}자`}><i style=${`width:${p.width}%`} class=${p.percent >= 100 ? "full" : ""}></i></span>
     <span class="note" style="white-space:nowrap">${p.percent}% (${p.written.toLocaleString()}/${p.limit.toLocaleString()})</span>`;

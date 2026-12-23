@@ -155,7 +155,7 @@ function callouts(app: App, k: IqKind): TemplateResult | typeof nothing {
   const line = (t: TemplateResult | string) => html`<div class="callout al-in noprint" role="status">${t}</div>`;
   if (j) return line(html`<b>${j.msg}</b> · 1~2분(다른 화면에 가도 계속 만듭니다)`);
   if (!open()) return line("입시 관리를 끝냈거나 보관한 학생이라 볼 수만 있습니다.");
-  if (k === "ps" && d.target === UNASSIGNED) return line("지원학교가 미정입니다. 지원·합격 › 합격·링크 › [입시 정보]에서 정해 주세요.");
+  if (k === "ps" && d.target === UNASSIGNED) return line("지원학교가 미정입니다. 지원·합격 › 합격·링크 표의 [고치기]에서 정해 주세요.");
   if (admin && why) return line(why);
   return admin ? aiWhy(app, iqBlock(k), "AI 키가 아직 없어 만들 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.") : nothing;
 }
