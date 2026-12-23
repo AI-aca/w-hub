@@ -102,6 +102,12 @@ test("원장 홈: 할 일 묶음(급한 정도·건수)·카드의 갈 곳·이�
   expect(shown).toBeLessThanOrEqual(all.length);
   for (const h of await rec.evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""))) expect(h).toMatch(/^#\/weiz\/(students|class|mock|naesin|record)(\/|\?|$)/);
   const more = page.locator(".home-recent .hr-more");
+  // 줄 높이는 모두 같다(긴 줄만 꺾여 높아지지 않게 — 총괄 결정 12-24). 폭이 달라도
+  for (const w of [1707, 1440]) {
+    await page.setViewportSize({ width: w, height: 897 });
+    const hs = await page.locator(".hr-list li:not([hidden])").evaluateAll((x) => x.map((e) => e.getBoundingClientRect().height));
+    expect(Math.max(...hs) - Math.min(...hs), `이어서 하기 줄 높이 ${w}: ${hs}`).toBeLessThan(1.5);
+  }
   if (shown < all.length) {
     await expect(more).toHaveText(`더 보기 (${all.length - shown}건)`);
     await more.click();
