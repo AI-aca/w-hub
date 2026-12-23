@@ -558,6 +558,12 @@ test("③ 주간 기록 ~ 보고 · 요청(1707)", async ({ page, request }) => 
     const at = (h: string) => hd.indexOf(h);
     for (const n of mine) {
       const td = await ev.locator("tbody tr").filter({ hasText: n }).locator("td").allInnerTexts();
+      // 넣은 기록이 하나도 없는 학생(주간 기록 · 복습 · 모의고사 모두 없음 — 가상특강육) = 최종 '기록 없음' · 석차 '—'(총괄 12-23, 점수 셈은 그대로라 손 계산 비교는 하지 않음)
+      if (!REC[n] && !MOCK[n]) {
+        expect([td[at("최종")].trim(), td[at("석차")].trim()], `${n} 기록 없음`).toEqual(["기록 없음", "—"]);
+        cmp.push(`${n}: 기록 없음`);
+        continue;
+      }
       const got = { alg: Number(td[at("대수")]), phy: Number(td[at("물리")]), final: Number(td[at("최종")]), mock: td[at(`모의고사 환산`)].trim() === "-" ? 0 : Number(td[at(`모의고사 환산`)]) }; // 응시 안 함 = '-'(모의 몫 0)
       const want = { alg: H[n].alg, phy: H[n].phy, final: H[n].final, mock: H[n].mock * 2 };
       cmp.push(`${n}: 대수 ${got.alg}/${want.alg.toFixed(3)} · 물리 ${got.phy}/${want.phy.toFixed(3)} · 최종 ${got.final}/${want.final.toFixed(3)} · 환산 ${got.mock}/${want.mock.toFixed(3)}`);

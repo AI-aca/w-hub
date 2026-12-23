@@ -207,7 +207,7 @@ export function summaryMain(app: App): TemplateResult {
         () => editCell(`${WD[s.weekday]} ${s.start_t} · ${c.name}`, cur, c.id, (n) => saveCell(app, "slot", s, c.id, `${WD[s.weekday]} ${s.start_t} ${c.name}`, n)), cellView(cur, 0, "넣기")) : cellView(cur)}</td>`; })}
       ${ed ? html`<td class="act"><button class="btn sm" aria-label=${`${when} 시간대 고치기`} @click=${() => editSlot(app, s)}>고치기</button></td>` : nothing}
     </tr>`; })}</tbody></table></div>` : html`<div class="card"><div class="empty">${noBase() ? html`반 · 과목이 없습니다.${setupGo(app, "반 · 과목")}` : html`시간대가 없습니다. ${ed ? "‘+ 시간대 추가’로 요일·시간을 넣으세요." : ""}`}</div></div>`}
-    ${ed && slots.length ? html`<div class="note" style="margin-top:8px">칸을 누르면 과목·강사를 고칩니다.</div>` : nothing}${summaryMore(app)}${courseTextCard(app, "tt_rules", "운영 원칙", "위클리테스트 · 결원 · 모의고사 점수 입력 담당 등 — 과정마다 한 칸", "timetable")}</div>`;
+    ${ed ? html`<div class="note" style="margin-top:8px">칸을 누르면 과목·강사를 고칩니다.</div>` : nothing}${summaryMore(app)}${courseTextCard(app, "tt_rules", "운영 원칙", "위클리테스트 · 결원 · 모의고사 점수 입력 담당 등 — 과정마다 한 칸", "timetable")}</div>`;
 }
 
 function editSession(app: App, s: Session | null, kind: "class" | "holiday"): void {
