@@ -119,9 +119,11 @@ a.pg{text-decoration:none} a.pg:hover{background:var(--tr-hover)} /* 수 하나 
 .ht-list a>b{flex:none;max-width:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ht-list a>span{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ht-list a>.ht-go{flex:none}
-/* 이어서 하기 줄(좁은 칸): 고친 것 이름 한 줄 → 한 일·때 + 열기 한 줄(열기가 홀로 셋째 줄로 내려가지 않게 — 총괄 12-19 M4 와 같은 규칙). 한 일·때는 열기 자리를 남긴 폭 안에서 줄바꿈(말줄임 없음 — 잘림은 즉시 불합격) */
-.hr-list a>b{flex:1 1 100%;min-width:0}
-.hr-list a>.hr-did{flex:0 1 auto;max-width:calc(100% - var(--sp-7))}
+/* 이어서 하기 줄(좁은 칸): 고친 것 이름 + 열기 한 줄 → 한 일·때 한 줄(칸 폭을 다 씀 — 전에는 열기와 폭을 나눠 긴 줄만 석 줄로 꺾여 줄 높이가 달랐다, 총괄 결정 12-24). 말줄임 없음(잘림은 즉시 불합격).
+   그래도 꺾이는 줄이 있으면 모든 줄을 그 높이로(1fr) — 줄 높이는 늘 같다 */
+.hr-list{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:1fr}
+.hr-list a>b{flex:0 1 auto;min-width:0;max-width:calc(100% - var(--sp-7))}
+.hr-list a>.hr-did{flex:1 1 100%;order:1}
 .hr-list a>.ht-go{flex:none}
 /* ── 총괄 051252 판정 고침 ──
    새3(4) 좁은 화면(767 아래) 진행 판 = 두 칸 두 줄: 이름 · 수 · 막대만. 덧글은 숨기고, 할 일 묶음과 세는 것이 다른 판은 그 까닭 한 줄(.pg-b — 결정 나): 덧글 말줄임은 글자 잘림).
