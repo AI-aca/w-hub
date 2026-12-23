@@ -3,7 +3,7 @@ import "./shared/styles/app.css";
 import "./shared/styles/frame.css"; // 공용 틀(항목 117): 위 띠·머리·고르는 칸 줄·단추·카드·표 겉모양 한 벌 — app.css 다음
 import "./shared/styles/paper.css"; // 출력물 공용 틀·인쇄 규칙·차트 색(화면_기준 4-8)
 import "./shell/styles"; // 영역 CSS 전부(나눠 받는 화면 코드와 달리 처음에 한 번에, 정해진 차례로)
-import { render } from "lit-html";
+import { html, render } from "lit-html";
 import { api, ApiError, setExpiredHandler, token } from "./shared/core/api";
 import { googleSignOut } from "./shared/core/google";
 import { href, legacyRoute, parseRoute, replaceHash, type Route, routeHash } from "./shared/core/route";
@@ -220,6 +220,8 @@ async function start(): Promise<void> {
 
 /** 응시·학생 링크 화면: 그 화면 코드를 받아 연다(받는 동안은 예전처럼 빈 바탕). 못 받으면 시작 틀의 연결 오류 안내 */
 function bootOther(open: () => Promise<void>): void {
+  // 그 화면 코드를 받는 동안 빈 화면 대신 '불러오는 중…'(나누기 전에는 그 화면이 곧바로 그렸다 — 학생 화면 · 응시 화면도 처음에 같은 글을 그린다)
+  render(html`<div class="loading" aria-busy="true">불러오는 중…</div>`, root);
   open().catch(() => gate({ kind: "error", msg: "화면 파일을 불러오지 못했습니다. 인터넷 연결을 확인하고 새로 고침해 주세요." }));
 }
 
