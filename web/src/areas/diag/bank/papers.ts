@@ -13,7 +13,7 @@ import { ask, busyFlag, errMsg, openDialog, savingLeave, toast, ymdhm } from "..
 import type { App } from "../../../shell/app";
 import { can } from "../../../shell/app";
 import { head, withHead } from "../../../shell/layout";
-import { loadPapers, type Paper, pickPaper, pts, S, setPapers } from "./state";
+import { loadPapers, type Paper, paperOf, pickPaper, pts, S, setPapers } from "./state";
 import { copyDialog } from "./paper_copy";
 import { paperExtraButtons } from "./trash";
 
@@ -23,6 +23,8 @@ let showDeleted = false;
 type Rows = { rows: Paper[]; conflict?: boolean; id?: number };
 
 const CONFLICT = "그사이 다른 분이 이 시험지를 고쳤습니다. 목록을 새로 불러왔으니 다시 해 주세요.";
+/** 시험지 창에서 저장이 막힐 때: 창은 연 때의 판을 들고 있어 다시 눌러도 막힌다 — 닫고 다시 열라고 창 안에 적는다 */
+const SAVE_CONFLICT = "그사이 다른 분이 이 시험지를 고쳐 저장하지 않았습니다. 창을 닫고 다시 열면 지금 내용이 보입니다.";
 /** 저장 응답: 목록을 바꾸고, 그사이 바뀜이면 알린다(true = 저장됨) */
 function took(app: App, r: Rows, msg: string): boolean {
   setPapers(r.rows);
@@ -118,8 +120,32 @@ function paperDialog(app: App, p: Paper | null): void {
     err = "";
     try {
       const r = await sv.run(redraw, async () => api<Rows>(action, body));
-      if (r && took(app, r, msg)) { done?.(r); close(); }
+      if (r?.conflict && action === "bankPaperSave") { setPapers(r.rows); app.redraw(); err = SAVE_CONFLICT; redraw(); return; } // 쓴 글은 창에 남긴다
+      if (!r) return;
+      if (took(app, r, msg)) done?.(r);
+      close(); // 삭제·비우기가 막혔을 때도 닫는다(새로 받은 목록에서 다시 열어 하게)
     } catch (e) { err = errMsg(e); redraw(); }
+  };
+  /** 비우기: 지우기 직전에 다시 받아, 그사이 문항·묶음 수가 달라졌으면 멈추고 새 수로 다시 묻는다
+   *  (문항·묶음 저장은 시험지의 판을 올리지 않아 서버가 막지 못함 — 저장 걷기 12-24) */
+  const clear = async (x: Paper, redraw: () => void, close: () => void) => {
+    const count = (y: Paper) => `문항 ${y.q_count}개와 묶음 ${y.bundle_count}개`;
+    let seen = count(x), was = "";
+    for (;;) {
+      if (!await ask("시험지 비우기", `${was ? `그사이 다른 분이 고쳐 ${was}에서 바뀌었습니다. ` : ""}‘${x.name}’의 ${seen}를 모두 삭제할까요? 시험지 이름과 올린 파일은 남고, ‘되살리기’에서 되돌릴 수 있습니다.`, "비우기")) return;
+      err = "";
+      try {
+        const r = await sv.run(redraw, async () => api<Rows>("bankPapers", {}));
+        if (!r) return;
+        setPapers(r.rows);
+        app.redraw();
+      } catch (e) { err = errMsg(e); redraw(); return; }
+      const now = paperOf(x.id);
+      if (!now || count(now) === seen) break; // 시험지가 없어졌으면 서버가 알린다
+      was = seen;
+      seen = count(now);
+    }
+    await send(redraw, close, "bankPaperClear", { id: x.id, ver: x.ver }, "시험지를 비웠습니다.", () => { if (S.pid === x.id) S.partsFor = 0; });
   };
   const lock = !ed;
   /** 시험지 창 안 단추가 여는 다른 창(복사·되살리기·학생 기록 비우기): 창 위에 보통 창을 겹치지 않게 시험지 창을 먼저 닫는다(화면 기준 '겹침').
@@ -149,9 +175,7 @@ function paperDialog(app: App, p: Paper | null): void {
     ${p && admin ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => {
       if (await ask("시험지 삭제", `‘${p.name}’ 시험지를 삭제할까요? 삭제한 시험지는 관리 권한으로 ‘삭제한 시험지 보기’에서 되살릴 수 있습니다.`, "삭제")) await send(redraw, close, "bankPaperDelete", { id: p.id, ver: p.ver }, "시험지를 삭제했습니다.");
     }}>삭제</button>
-    <button class="btn" ?disabled=${sv.busy || !p.q_count && !p.bundle_count} @click=${async () => {
-      if (await ask("시험지 비우기", `‘${p.name}’의 문항 ${p.q_count}개와 묶음 ${p.bundle_count}개를 모두 삭제할까요? 시험지 이름과 올린 파일은 남고, ‘되살리기’에서 되돌릴 수 있습니다.`, "비우기")) await send(redraw, close, "bankPaperClear", { id: p.id, ver: p.ver }, "시험지를 비웠습니다.", () => { if (S.pid === p.id) S.partsFor = 0; });
-    }}>비우기</button>` : nothing}
+    <button class="btn" ?disabled=${sv.busy || !p.q_count && !p.bundle_count} @click=${() => void clear(p, redraw, close)}>비우기</button>` : nothing}
     ${p && ed ? html`<button class="btn" data-testid="diag-paper-copy" ?disabled=${sv.busy} @click=${() => void go(close)(() => copyDialog(app, p))}>복사…</button>` : nothing}
     ${p ? paperExtraButtons(app, p, sv.busy, (open) => void go(close)(open)) : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>${ed ? "취소" : "닫기"}</button>
