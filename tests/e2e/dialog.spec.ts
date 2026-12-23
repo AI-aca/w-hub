@@ -508,12 +508,13 @@ for (const [w, h] of WIDTHS) {
     const shown = page.locator("#toasts .toast:not(.out):not(.more):visible");
     // 한 번에 함께 난 알림은 접지 않고 둘까지 보임 — 넘친 것은 '외 n건'
     await page.waitForTimeout(1200);
-    for (const m of ["가상 알림 1", "가상 알림 2", "가상 알림 3"]) await say(m);
+    for (const m of ["가상 알림 1", "가상 알림 2", "가상 알림 3"]) await say(m, "");
     await expect(shown, "1초 넘게 앞서 난 '저장했습니다.'는 접히고, 함께 난 셋 가운데 둘까지 보임").toHaveText(["가상 알림 2", "가상 알림 3"]);
     await expect(page.locator("#toasts .toast.more"), "넘친 것은 '외 n건'").toHaveText("외 1건"); // '가상 알림 1'
     // 다음 단계(1초 뒤)의 알림이 오면 앞 단계의 보통·성공 알림은 모두 접힘
     await page.waitForTimeout(1200);
-    await say("가상 알림 4");
+    await say("가상 알림 0");
+    await say("가상 알림 4"); // 성공 알림끼리는 함께 나도 마지막 하나만(총괄 결정 12-24)
     await expect(shown, "앞 단계 알림은 접힘").toHaveText(["가상 알림 4"]);
     await expect(page.locator("#toasts .toast.more")).toHaveCount(0);
     // 실패 알림은 접히지 않음 — 숨기는 차례: 보통·성공 먼저, 그다음 오래된 실패

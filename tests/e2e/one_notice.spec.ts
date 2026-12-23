@@ -4,6 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { failAction, sent, shot, shotNames } from "./save_walk_kit";
+import { API } from "./urls";
 
 test.describe.configure({ mode: "serial", timeout: 120_000 });
 test.beforeAll(async () => { await resetDb(); shotNames(); });
@@ -119,4 +120,19 @@ test("화면 본문: 같은 글을 이미 보이는 본문 알림이 있으면 �
   await page.evaluate(() => { const x = document.getElementById("zz-al")!; x.style.cssText = "position:absolute;top:-400px"; });
   await bad(page, "가상 같은 글입니다.");
   await expect(toasts(page)).toHaveText(["가상 같은 글입니다."]);
+});
+
+test("성공 알림은 겹쳐 쌓지 않음: 8초 넘게 걸린 저장이 끝나면 화면의 '저장했습니다' 하나만 · 단추가 있는 성공 알림은 남음", async ({ page }) => {
+  await openAs(page, "owner@test.kr", setup());
+  await page.route(API, async (r) => { if ((r.request().postData() ?? "").includes('"action":"classSetup"')) await new Promise((f) => setTimeout(f, 9_500)); await r.continue(); });
+  await card(page, "과정").getByRole("button", { name: "+ 추가" }).click();
+  const d = page.locator("dialog[open]");
+  await d.getByLabel("이름").fill("가상 늦은 과정");
+  await d.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(toasts(page).first()).toBeVisible({ timeout: 30_000 });
+  await page.waitForTimeout(300);
+  await expect(toasts(page), "초록 알림 하나").toHaveCount(1);
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await page.evaluate(() => import("/src/shared/ui/ui.ts").then((u) => { u.toast("가상 되돌릴 것", "ok", { act: { label: "가상 되돌리기", run: () => {} } }); u.toast("가상 성공 하나", "ok"); u.toast("가상 성공 둘", "ok"); }));
+  await expect(toasts(page)).toHaveText([/가상 되돌릴 것/, "가상 성공 둘"]);
 });
