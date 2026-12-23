@@ -87,6 +87,15 @@ export async function retryFits(page: Page): Promise<void> {
   expect(m.edge, "화면 오른쪽 밖").toBeGreaterThanOrEqual(0);
 }
 
+/** 409 안내는 창 안 상자 하나: 알림(toast) · 창 안 빨간 줄 · 맨 위 실패 띠(실패 0.3초 뒤에 뜸 — net.ts)가 같은 일을 또 알리지 않음(총괄 12-24) */
+export async function oneNotice(page: Page, box: string): Promise<void> {
+  await expect(page.getByTestId(box)).toBeVisible({ timeout: 15_000 });
+  await page.waitForTimeout(600);
+  await expect(page.getByTestId(box), "안내 상자 하나").toHaveCount(1);
+  await expect(page.locator("#toasts .toast.bad:not(.out)"), "알림이 겹치지 않음").toHaveCount(0);
+  await expect(page.locator("dialog[open] .dlg-err:visible, .net-band:visible"), "빨간 띠가 겹치지 않음").toHaveCount(0);
+}
+
 /** SHOTS_DIR 이 있을 때만: 사진에 나올 작업공간·센터 이름을 가명으로(시험 DB 만) · 1707×897(원장님 노트북 크롬의 보이는 넓이) 으로 찍기 */
 export function shotNames(): void {
   if (!process.env.SHOTS_DIR) return;

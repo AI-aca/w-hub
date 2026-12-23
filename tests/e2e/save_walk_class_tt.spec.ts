@@ -6,11 +6,11 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
-import { failAction, lastToast, lostReply, noFalseSaved, secondWindow, sent, shot } from "./save_walk_kit";
+import { failAction, lastToast, lostReply, noFalseSaved, secondWindow, oneNotice, sent, shot, shotNames } from "./save_walk_kit";
 import { API } from "./urls";
 
 test.describe.configure({ mode: "serial", timeout: 120_000 });
-test.beforeAll(resetDb);
+test.beforeAll(async () => { await resetDb(); shotNames(); });
 const S: J = {};
 const call = (rq: APIRequestContext, action: string, body: J = {}) => apiCall(rq, action, body, S.owner, "weiz");
 const term = async (rq: APIRequestContext) => await call(rq, "classTerm", { term_id: S.term });
@@ -73,6 +73,7 @@ test("시간대 고치기: 두 창 — 늦게 저장한 창은 덮지 않고 창
   await sent(b, "slotSave", () => db.getByRole("button", { name: "저장" }).click());
   await noFalseSaved(b, /^저장했습니다/);
   await expect(db.getByTestId("tt-clash"), "늦은 창: 창 안 안내 · 지금 값").toContainText("토요일 10:00~12:30", { timeout: 15_000 });
+  await oneNotice(b, "tt-clash");
   await expect(db.getByLabel("시작"), "내가 고친 칸은 쓴 값").toHaveValue("09:30");
   await expect(db.getByLabel("끝"), "손대지 않은 칸은 지금 값(먼저 저장한 12:30)").toHaveValue("12:30");
   let s0 = (await term(request)).slots.find((x: J) => x.weekday === 6);

@@ -15,21 +15,23 @@ import { innerTabs } from "./inner";
 import { classLogButton, conflictAsk, isCode, saveErr, saveOnce, saveView } from "./log";
 
 /** students = 수강 중(있으면 숨기기도 서버가 막음), left = 그만둔 학생 */
-interface Usage { id: number; students: number; left: number; slots: number; sessions: number; curriculum: number; records: number; followups: number }
+interface Usage { id: number; students: number; left: number; slots: number; sessions: number; curriculum: number; records: number; followups: number; other?: number }
+/** 학기 · 과목에 묶인 것(서버 lib/class_usage.ts — 지우면 함께 사라지는 줄). 배포 전 서버면 없음 */
+interface Bound { id: number; n: number; text: string }
 /** err = 쓰임 수 읽기 실패 — 반 목록 자리에 까닭과 [다시 시도](항목 117 누름 점검: 알림만 뜨고 다시 받을 길이 없었다) */
-const U = { course: 0, rows: [] as Usage[], ok: false, err: "" };
+const U = { course: 0, rows: [] as Usage[], terms: [] as Bound[], subjects: [] as Bound[], ok: false, err: "" };
 async function loadUsage(app: App): Promise<void> {
   // 과정을 빨리 바꾸면 늦게 온 앞 과정의 쓰임 수는 버린다(앞 과정 숫자로 새 과정 반을 숨기거나 지우는 판단을 하지 않게)
   const c = S.courseId;
   U.course = c; U.err = "";
-  try { const rows = (await api<{ usage: Usage[] }>("classUsage", { course_id: c })).usage; if (U.course !== c) return; U.rows = rows; U.ok = true; }
-  catch (e) { if (U.course !== c) return; U.rows = []; U.ok = false; U.err = errMsg(e); }
+  try { const r = await api<{ usage: Usage[]; terms?: Bound[]; subjects?: Bound[] }>("classUsage", { course_id: c }); if (U.course !== c) return; U.rows = r.usage; U.terms = r.terms ?? []; U.subjects = r.subjects ?? []; U.ok = true; }
+  catch (e) { if (U.course !== c) return; U.rows = []; U.terms = []; U.subjects = []; U.ok = false; U.err = errMsg(e); }
   app.redraw();
 }
 const usageOf = (id: unknown) => U.rows.find((u) => u.id === id);
 const usageText = (u: Usage | undefined) => !u ? "" : [u.students && `학생 ${u.students}명`, u.left && `그만둔 학생 ${u.left}명`, (u.slots + u.sessions) && `시간표 ${u.slots + u.sessions}칸`,
-  u.curriculum && `진도 ${u.curriculum}칸`, u.records && `성적 ${u.records}건`, u.followups && `조치 ${u.followups}건`].filter(Boolean).join(" · ");
-const usedAny = (u: Usage | undefined) => !!u && u.students + u.left + u.slots + u.sessions + u.curriculum + u.records + u.followups > 0;
+  u.curriculum && `진도 ${u.curriculum}칸`, u.records && `성적 ${u.records}건`, u.followups && `조치 ${u.followups}건`, u.other && `반 이동 · 다음 학기 자리 · 복습 점수 · 특이사항 ${u.other}건`].filter(Boolean).join(" · ");
+const usedAny = (u: Usage | undefined) => !!u && u.students + u.left + u.slots + u.sessions + u.curriculum + u.records + u.followups + (u.other ?? 0) > 0;
 
 /** 수강 중 학생이 남은 반: 삭제하거나 숨기지 못한다고 알리고 반편성으로 가는 길을 준다(제목은 누른 일에 맞춰: 삭제 / 숨기기) */
 async function toRoster(app: App, msg: string, close?: () => void, what: "삭제" | "숨기기" = "숨기기"): Promise<void> {
@@ -165,7 +167,13 @@ function edit(app: App, kind: Kind, cur: Record<string, unknown> | null): void {
       // 지우는 동안도 바쁨(닫거나 옮기면 '저장은 끝까지 됩니다' 물음 — 확인 창(ask)에 답하는 동안은 빼고)
       const send: Send = (fn) => { st.busy = true; redraw(); const sent = () => { st.busy = false; }; return fn(sent).finally(() => { sent(); redraw(); }); };
       if (kind === "class") return void await removeClass(app, cur, close, send);
-      if (await ask(`${KO[kind]} 삭제`, `${String(cur.name)} 을(를) 삭제할까요? 시간표·진도·조치 기록에 쓰인 적이 있으면 삭제하지 않고 목록에서만 숨깁니다.`, "삭제")
+      // 학기 · 과목에 묶인 것을 수와 함께 말한다(지우기 훑기 12-23). 학기는 묶인 것이 있으면 지우지 않고(서버도 거절), 과목은 숨긴다
+      const b = (kind === "term" ? U.terms : U.subjects).find((x) => x.id === cur.id), nm = String(cur.name);
+      if (kind === "term" && b && b.n > 0) return void toast(`${nm}에 묶인 자료가 있어 삭제할 수 없습니다: ${b.text}. 자료를 남기려면 학기를 그대로 두세요.`, "bad");
+      const msg = !b ? `${nm} 을(를) 삭제할까요? 묶인 자료가 있으면 ${kind === "term" ? "서버가 삭제를 막습니다" : "삭제하지 않고 목록에서만 숨깁니다"}.`
+        : b.n > 0 ? `${nm}에 묶인 자료가 있습니다: ${b.text}. 자료를 지키기 위해 삭제하지 않고 목록에서만 숨깁니다(나중에 '목록에 보이기'로 되살릴 수 있음).`
+        : `${nm}에 묶인 자료가 없습니다. 완전히 삭제할까요?`;
+      if (await ask(`${KO[kind]} ${b && b.n > 0 ? "숨기기" : "삭제"}`, msg, b && b.n > 0 ? "숨기기" : "삭제")
         && await send((sent) => call(app, { kind, id: cur.id, remove: true }, "삭제했습니다.", undefined, sent))) close();
     }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>

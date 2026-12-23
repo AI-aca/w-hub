@@ -65,6 +65,9 @@ export function ciqSettingsTab(app: App): TemplateResult {
 async function save(app: App): Promise<void> {
   const g = C.data!.groups.find((x) => x.school_name === C.school);
   const qs = C.qs.map((q) => q.trim()).filter(Boolean);
+  // 빠진 질문은 저장하면 삭제된다 — 수와 함께 묻고, 지운 글은 관리 › 변경 기록에 남긴다(지우기 훑기 12-23)
+  const gone = (g?.questions ?? []).filter((q) => !qs.includes(q)).length;
+  if (gone && !await ask("질문 삭제", `저장하면 이 학교 공통면접질문 ${gone}개가 삭제됩니다(고친 질문은 고치기 전 글이 삭제됨). 삭제한 질문 글은 관리 › 변경 기록에 남습니다. 저장할까요?`, "저장")) return;
   C.busy = true; C.msg = ""; app.redraw();
   try {
     await api("admCiqSave", { school_year: Number(C.year), school_name: C.school, questions: qs, exclude_common: C.ex, sig: g?.sig ?? "|0" });

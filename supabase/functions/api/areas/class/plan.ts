@@ -74,10 +74,13 @@ export default [
       const cat = str(body.category, 4);
       if (!["수학", "과학"].includes(cat)) fail("수학·과학 중 하나를 고르세요.");
       if (body.remove === true) {
+        // 함께 지워지는 그 주 진도 글을 바뀐 내역의 before 에 남긴다(지우기 훑기 12-23 — 전에는 주차 이름만 남아 글을 되찾을 길이 없었다)
+        const gone = await tx`select c.name as cls, s.name as subj, k.content from class.curriculum k join class.classes c on c.id = k.class_id join class.subjects s on s.id = k.subject_id
+          where k.week_id = ${numIn(body.id, "주차")} and k.content <> '' order by s.sort, c.sort`;
         const [r] = await tx`delete from class.weeks where id = ${numIn(body.id, "주차")} and term_id = ${t.id} returning id::int as id, category, no, label`;
         if (!r) fail("없는 주차입니다.", 404, "not_found");
         // 바뀐 내역: 주차 삭제(그 주 진도 칸도 함께 지워짐) — 이 줄이 그 주 진도 칸 기록의 되돌리기를 막는다(not_latest)
-        await logChanges(tx, ws, me.email, [{ course_id: t.course_id, term_id: t.id, target: "week", kind: "delete", ref_id: r.id, before: { category: r.category, no: r.no, label: r.label }, after: null, label: String(r.label) }]);
+        await logChanges(tx, ws, me.email, [{ course_id: t.course_id, term_id: t.id, target: "week", kind: "delete", ref_id: r.id, before: { category: r.category, no: r.no, label: r.label, ...(gone.length ? { note: gone.map((g) => `${g.subj} ${g.cls}: ${g.content}`).join(" / ").slice(0, 2000) } : {}) }, after: null, label: String(r.label) }]);
         await log(tx, me.email, "진도 주차 삭제", { term_id: t.id, category: cat, no: r.no }, ws, "class");
         return await termData(tx, t.id);
       }
