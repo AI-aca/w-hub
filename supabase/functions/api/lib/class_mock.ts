@@ -8,7 +8,7 @@
 //   보존용 기록(명부 학생이 아닌 응시 줄)은 학생 번호가 없어 실전특강 셈·석차에 넣지 않는다.
 import type { Tx } from "./db.ts";
 import { calc, type MockExam } from "./mock_calc.ts";
-import { loadSheet, toCalc } from "./mock_data.ts";
+import { loadSheets, toCalc } from "./mock_data.ts";
 import type { EPart, EScore } from "./exam_calc.ts";
 import { EV } from "./class_words.ts";
 
@@ -54,11 +54,15 @@ export async function termMocks(tx: Tx, termId: number): Promise<TermMock[]> {
 
 /** 모의고사 회차 목록의 칸·점수·환산 비율(빼기 없음). 학기 회차(termMockData)와 11월 진단(학기에 잇지 않은 시험, areas/class/report_nov.ts)이 같이 쓴다 */
 export async function mocksLoad(tx: Tx, list: TermMock[]) {
-  return await Promise.all(list.map(async (m) => {
-    const [e] = await tx`select config from assess.assessments where id = ${m.assessment_id}`;
-    const sh = await loadSheet(tx, m.assessment_id);
-    return { m, ...mockParts(toCalc({ config: (e?.config ?? {}) as never }, sh), sh.takers.map((t) => t.student_id), m.id * 1000) };
-  }));
+  // 회차마다 따로 읽지 않고 한 번에(질의 6번 — 회차 수와 상관없이, loadSheets). 값은 회차마다 읽던 것과 같다
+  const aids = list.map((m) => m.assessment_id);
+  const cfg = new Map<number, unknown>();
+  if (aids.length) for (const e of await tx`select id::int as id, config from assess.assessments where id = any(${aids}::bigint[])`) cfg.set(e.id as number, e.config);
+  const sheets = await loadSheets(tx, aids);
+  return list.map((m) => {
+    const sh = sheets.get(m.assessment_id)!;
+    return { m, ...mockParts(toCalc({ config: (cfg.get(m.assessment_id) ?? {}) as never }, sh), sh.takers.map((t) => t.student_id), m.id * 1000) };
+  });
 }
 export type MockData = (Awaited<ReturnType<typeof mocksLoad>>[number] & { skip: Set<string> })[];
 
