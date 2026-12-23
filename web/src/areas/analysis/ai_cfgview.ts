@@ -10,7 +10,7 @@ import { card } from "../../shared/ui/card";
 import { errMsg, toast } from "../../shared/ui/ui";
 import { accessOf, type App } from "../../shell/app";
 import { A, codesOf, subjectsOf } from "./state";
-import { AIS, loadReady, subjectOff } from "./ai_state";
+import { AIS, loadReady, type Ready, subjectOff } from "./ai_state";
 
 const C = { busy: false, subj: "", level: "중" as "중" | "고", key: "", notes: null as Record<string, string> | null, err: "",
   /** 쓰는 중이거나 저장하지 못한 글(열쇠 = 과목|학교급|단원). 저장이 실패해도 칸에 남기고 [다시 저장]으로 다시 보낸다 — 전에는 옛 값으로 돌아가 쓴 글이 사라졌다 */
@@ -18,10 +18,15 @@ const C = { busy: false, subj: "", level: "중" as "중" | "고", key: "", notes
 const dk = (u: string) => `${C.subj}|${C.level}|${u}`;
 const wideOf = (app: App) => !accessOf(app, "analysis")?.center_ids;
 
-async function saveSubjects(app: App, body: Record<string, unknown>): Promise<void> {
+/** body 를 만드는 함수를 주면 저장 직전에 지금 설정을 다시 받은 뒤 부른다 — 목록을 통째로 보내므로, 옛 화면의 목록을 보내면 그사이 다른 분이 켜고 끈 과목이 말없이 되돌아간다(저장 걷기 12-24) */
+async function saveSubjects(app: App, make: () => Record<string, unknown> | null): Promise<void> {
   if (C.busy) return;
   C.busy = true; app.redraw();
   try {
+    const f = await api<Ready>("anaAiReady", {});
+    if (AIS.ready) Object.assign(AIS.ready, { subjects: f.subjects ?? [], set: !!f.set, base: f.base ?? [] });
+    const body = make();
+    if (!body) return;
     const r = await api<{ subjects: string[]; set: boolean; base: string[] }>("anaAiSubjectsSave", body);
     if (AIS.ready) Object.assign(AIS.ready, { subjects: r.subjects, set: r.set, base: r.base });
     toast("AI 대상 과목을 저장했습니다.", "ok");
@@ -32,19 +37,21 @@ export function aiSubjectsCard(app: App): TemplateResult {
   void loadReady(app);
   // 고를 과목 = 과목 표의 과목 + 지금 대상·기본값에 든 과목(과목 표에 아직 없는 '과학' 같은 것도 보이게 — 항목 117 총괄 판정 msg_d25bb3d6a1a7)
   const r = AIS.ready, wide = wideOf(app);
-  const subs = [...new Set([...subjectsOf().map((s) => s.name), ...(r?.subjects ?? []), ...(r?.base ?? [])])].map((name) => ({ name }));
+  const all = () => [...new Set([...subjectsOf().map((s) => s.name), ...(AIS.ready?.subjects ?? []), ...(AIS.ready?.base ?? [])])].map((name) => ({ name }));
+  const subs = all();
   const on = (name: string) => !subjectOff(name);
-  const flip = (name: string, v: boolean) => {
-    const list = subs.filter((s) => (s.name === name ? v : on(s.name))).map((s) => s.name);
-    if (!list.length) { toast("대상 과목을 하나 이상 켜 주세요.", "bad"); app.redraw(); return; }
-    void saveSubjects(app, { subjects: list });
-  };
+  const flip = (name: string, v: boolean) => void saveSubjects(app, () => {
+    const list = all().filter((s) => (s.name === name ? v : on(s.name))).map((s) => s.name);
+    if (list.length) return { subjects: list };
+    toast("대상 과목을 하나 이상 켜 주세요.", "bad");
+    return null;
+  });
   const now = r ? (r.subjects.length ? r.subjects.join("·") : "모든 과목") : "…";
   return card("AI 분석 대상 과목", html`
     <p class="note" style="margin:0 0 8px">지금: ${now}${r && !r.set ? " (기본값)" : ""} · 대상이 아닌 과목은 [시험지로 AI 분석]을 끄고 까닭을 보입니다.</p>
     <div class="an-filters">${subs.map((s) => html`<label class="chk"><input type="checkbox" aria-label=${`${s.name} AI 분석 대상`} .checked=${live(!!r && on(s.name))}
       ?disabled=${!wide || !r || C.busy} @change=${(e: Event) => flip(s.name, (e.target as HTMLInputElement).checked)}> ${s.name}</label>`)}</div>
-    ${wide && r?.set ? html`<div class="an-tools" style="margin-top:8px"><button class="btn sm" ?disabled=${C.busy} @click=${() => void saveSubjects(app, { reset: true })}>기본값으로(${r.base.length ? r.base.join("·") : "모든 과목"})</button></div>` : nothing}
+    ${wide && r?.set ? html`<div class="an-tools" style="margin-top:8px"><button class="btn sm" ?disabled=${C.busy} @click=${() => void saveSubjects(app, () => ({ reset: true }))}>기본값으로(${r.base.length ? r.base.join("·") : "모든 과목"})</button></div>` : nothing}
     ${wide ? nothing : html`<div class="note">모든 센터가 같이 씁니다. 모든 센터를 맡은 관리 권한이 있어야 바꿀 수 있습니다(보기만).</div>`}`,
   "작업공간마다");
 }

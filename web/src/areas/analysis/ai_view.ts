@@ -83,6 +83,8 @@ let pendingSaves = 0;
 /** 남은 초안 저장이 다 끝나기를 기다린다(한글 파일·확정 전에) */
 export const draftSaved = (): Promise<unknown> => saveChain;
 /** 초안 자동 저장(차례대로). 다른 분이 먼저 고쳤으면 그 초안으로 바꾸고 알린다 */
+/** 마지막 초안 저장의 끝: bad = 못 보냄(고친 것은 화면에만 있음) · clash = 다른 분 초안으로 바뀜 */
+let draftEnd: "" | "bad" | "clash" = "";
 function saveDraft(app: App): void {
   const id = AIS.runId;
   AIS.saving = true; pendingSaves++; app.redraw();
@@ -91,12 +93,13 @@ function saveDraft(app: App): void {
     if (!d || AIS.runId !== id) return;
     try {
       const r = await api<{ draft_ver: number; conflict?: boolean; draft?: Draft }>("anaAiDraft", { run_id: id, draft_ver: AIS.draftVer, ...d });
+      draftEnd = r.conflict ? "clash" : "";
       if (r.conflict) { AIS.draft = r.draft ? structuredClone(r.draft) : AIS.draft; toast("다른 분이 먼저 고친 초안을 불러왔습니다. 다시 확인해 주세요.", "bad"); }
       AIS.draftVer = r.draft_ver;
       // 확인 거리(총평 낡음·문항 수 등)는 표에 따라 바뀜 — 검수 중에는 진행 확인이 쉬므로 저장 뒤 다시 받는다
       const g = await api<GetRes>("anaAiGet", { run_id: id });
       if (AIS.runId === id && AIS.got) AIS.got = { ...AIS.got, checks: g.checks, ai: g.ai };
-    } catch (e) { toast(`초안을 저장하지 못했습니다: ${errMsg(e)}`, "bad"); }
+    } catch (e) { if (AIS.runId === id) draftEnd = "bad"; toast(`초안을 저장하지 못했습니다: ${errMsg(e)}`, "bad"); }
   }).finally(() => { if (--pendingSaves <= 0) { pendingSaves = 0; AIS.saving = false; } app.redraw(); });
 }
 
@@ -132,7 +135,7 @@ function review(app: App, r: Run, ed: boolean): TemplateResult {
   const noUnit = cols.includes("unit") ? unitGap(r.subject, r.level, r.grade, r.school_year) : "";
   const ro = !ed, j = AIS.got?.job, jobBusy = !!j && ["queued", "running"].includes(j.status);
   return html`<div class="card ai-card" role="region" aria-label="AI 분석 검수"><div class="ch"><h3>AI 분석 검수 · ${title(r)}</h3>
-    <span class="note">${AIS.saving ? "초안 저장 중…" : "고친 것은 초안으로 자동 저장됩니다 · 확정해야 문항 입력에 들어갑니다"}</span></div>
+    <span class="note">${AIS.saving ? "초안 저장 중…" : draftEnd === "bad" ? html`<span class="ai-warn" role="alert">초안을 저장하지 못했습니다. <button class="btn sm" @click=${() => saveDraft(app)}>다시 저장</button></span>` : "고친 것은 초안으로 자동 저장됩니다 · 확정해야 문항 입력에 들어갑니다"}</span></div>
     <div class="cb">
     ${unknown.length ? html`<p class="note">시험지에서 확인 못 한 정보: ${unknown.join(", ")}</p>` : nothing}
     ${noUnit ? html`<p class="ai-warn" role="alert" data-testid="ai-unit-empty">${noUnit}</p>` : nothing}
@@ -226,6 +229,8 @@ async function confirmRun(app: App): Promise<void> {
 }
 async function confirmOnce(app: App, force: boolean): Promise<void> {
   await saveChain;
+  // 못 보낸 고침이 있으면 먼저 보낸다. 서버는 제 초안을 확정하므로, 그냥 확정하면 화면에서 고친 것이 말없이 빠진다(저장 걷기 12-24)
+  if (draftEnd === "bad" && AIS.draft) { saveDraft(app); await saveChain; if (draftEnd) return; }
   try {
     const r = await api<ConfirmRes>("anaAiConfirm", { run_id: AIS.runId, draft_ver: AIS.draftVer, force, acks: [...AIS.acks] });
     if (r.need_ack) {
