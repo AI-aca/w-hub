@@ -38,7 +38,7 @@ const steps: Step[] = [];
 const FLAWS: string[] = [];
 let clicks = 0, typed = 0;
 const press = async (l: Locator) => { clicks++; await l.click(); };
-const pick = async (l: Locator, v: string | { label: string }) => { clicks++; await l.selectOption(v); };
+const pick = async (l: Locator, v: string | { label: string } | { index: number }) => { clicks++; await l.selectOption(v); };
 const type = async (l: Locator, v: string) => { typed++; await l.fill(v); };
 const done = (step: string, kept = "-", note = "") => { steps.push({ step, clicks, typed, kept, note }); clicks = 0; typed = 0; mkdirSync(OUT, { recursive: true }); writeFileSync(`${OUT}/steps.json`, JSON.stringify({ steps, flaws: FLAWS }, null, 1)); };
 const MASK = ".top .ws-switch [role=tab]{font-size:0}.top .ws-switch [role=tab]::after{font-size:13px}.top .ws-switch [role=tab]:nth-child(1)::after{content:'작업공간 A'}.top .ws-switch [role=tab]:nth-child(2)::after{content:'작업공간 B'}"
@@ -112,6 +112,13 @@ test("A 1. 학생 등록: 한 명 · 여러 명 → 목록 줄(센터 · 학교 
     await pick(d.getByLabel(`${i + 1}번째 줄 학년`), { label: g });
   }
   writeFileSync(`${OUT}/A01_여러명_채움.yml`, await d.ariaSnapshot());
+  // 기본 센터는 비어 있고(센터가 여럿인 계정), 고르지 않으면 넣지 않음
+  await expect(d.getByLabel("기본 센터")).toHaveValue("");
+  await press(d.getByRole("button", { name: /등록/ }).last());
+  await expect(d.getByRole("status").filter({ hasText: "기본 센터를 고르세요" })).toBeVisible();
+  await shot(page, "A02a_등록_여러명_기본센터_안고름");
+  // 고르기: 0 '고르세요' · 1 '(센터 없음)' · 2 첫 센터(씨앗 — 이름은 코드에 적지 않음). 을 · 병은 달빛 · 물빛이 아닌 센터
+  await pick(d.getByLabel("기본 센터"), { index: 2 });
   await shot(page, "A02_등록_여러명_채움");
   await press(d.getByRole("button", { name: /등록/ }).last());
   await expect(d).toHaveCount(0);
@@ -120,6 +127,13 @@ test("A 1. 학생 등록: 한 명 · 여러 명 → 목록 줄(센터 · 학교 
   writeFileSync(`${OUT}/A03_목록.yml`, await page.locator("main").ariaSnapshot());
   done("A1-2. 여러 명 등록", "-");
 });
+
+/** 반 옮기기 창: 고른 반(2반)이 채워져 있음 → 까닭 승급 → [옮기기] */
+async function clickReason(mv: Locator) {
+  await expect(mv.getByLabel("옮길 반").locator("option:checked"), "표에서 고른 반이 채워져 열림").toHaveText(CLS[1]);
+  await press(mv.getByRole("radiogroup", { name: "까닭" }).getByLabel("승급"));
+  await press(mv.getByRole("button", { name: "옮기기", exact: true }));
+}
 
 /** 학생 정보 카드(읽는 모양)의 칸 → 값 */
 const kv = (page: Page) => info(page).locator("dl.kv").evaluate((dl) => {
@@ -201,7 +215,7 @@ test("A 3. 학생 한 명 › [정보 고치기]: 학교 · 센터 옮기기 · 
   console.log("HIST1", S.hist1.slice(0, 600));
   // 센터 칸은 이름으로(번호 '3 → 5'로 보이던 것을 고침)
   expect(S.hist1).toContain("센터 달빛(지역) → 물빛(지역)");
-  expect(S.hist1).toContain("입학년도 " + (YEAR - 1) + " → " + (YEAR - 2));
+  expect(S.hist1, "칸 이름은 정보 카드와 같은 '중1 입학 연도'").toContain("중1 입학 연도 " + (YEAR - 1) + " → " + (YEAR - 2));
   writeFileSync(`${OUT}/A07_바뀐내역.yml`, await dr.ariaSnapshot());
   await shot(page, "A07_바뀐내역_정보");
   await page.keyboard.press("Escape");
@@ -239,8 +253,12 @@ test("A 4. 실전특강 › 학생·반편성: 넣기 · 반 넣기 · 반 옮�
   await pick(sel("가상걷기을"), { label: CLS[0] });
   await expect(page.locator("main")).not.toContainText("저장 중");
   await page.waitForTimeout(1500);
+  // 반이 있는 학생을 다른 반으로: 날짜 · 까닭을 묻는 [반 옮기기 · 휴회] 창을 거친다(첫 반 넣기는 바로 저장)
   await pick(sel("가상걷기갑"), { label: CLS[1] });
-  await page.waitForTimeout(1500);
+  const mv = page.getByRole("dialog", { name: "반 옮기기 · 휴회" });
+  await clickReason(mv);
+  await expect(mv).toHaveCount(0);
+  await idle(page);
   // 그만둠 → 다시 수강(을)
   await press(page.locator("main").getByRole("button", { name: "가상걷기을 그만둠" }));
   await press(page.getByRole("dialog").getByRole("button", { name: "그만둠", exact: true }));

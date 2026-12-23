@@ -79,7 +79,7 @@ export interface Weekly {
   reports: { term_id: number; term: string; k: number; updated_at: string }[];
 }
 export interface Course {
-  course_id: number; course: string; course_active: boolean; class_id: number | null; class_name: string; status: "active" | "left"; now: boolean;
+  course_id: number; course: string; course_active: boolean; class_id: number | null; class_name: string; status: "active" | "paused" | "left"; now: boolean;
   hope1?: string; hope2?: string; term_id: number | null; term: string; weekly: Weekly | null;
 }
 export interface ClassResp { courses: Course[] | null; see_eval: boolean }

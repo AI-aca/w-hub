@@ -8,7 +8,8 @@ import { kpiGrid } from "../../shared/ui/kpi";
 import { dt, ymd } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
-import type { ClassResp, Course, Weekly } from "./state";
+import { retryTab, S as SS, type ClassResp, type Course, type Weekly } from "./state";
+import { openMoveDialog } from "../../shell/classmove";
 
 const n1 = (v: number | null | undefined) => (v == null ? "-" : String(Math.round(v * 10) / 10));
 
@@ -38,9 +39,11 @@ function courseCard(app: App, c: Course, seeEval: boolean): TemplateResult {
   const go = t ? href(app.ws, "class", t, can(app, "class", "viewer") ? "roster" : "dash") : href(app.ws, "class");
   return html`<div class="card" style="margin-bottom:14px" data-testid="stu-course"><div class="ch">
       <h3>${c.course}</h3>
-      ${c.status === "active" ? html`<span class="chip ok">수강 중</span>` : html`<span class="chip">빠짐</span>`}
+      ${c.status === "active" ? html`<span class="chip ok">수강 중</span>` : c.status === "paused" ? html`<span class="chip warn">휴회</span>` : html`<span class="chip">빠짐</span>`}
       ${c.course_active ? nothing : html`<span class="chip">쓰지 않는 과정</span>`}
       <div class="sp"></div>
+      ${can(app, "class", "editor") && c.status !== "left" ? html`<button class="btn sm" @click=${() => openMoveDialog({ course_id: c.course_id, student_id: SS.tabs.id, name: SS.detail?.student.name ?? "",
+        onDone: () => retryTab(app, SS.tabs.id, "cls") })}>반 · 휴회</button>` : nothing}
       <a class="btn sm" href=${go}>실전특강 화면에서 보기</a></div>
     <div class="cb">
       <p style="margin:0 0 10px">반: <b>${c.class_name || "반 없음"}</b>${c.term ? html` <span class="note">· 학기 ${c.term}</span>` : nothing}</p>

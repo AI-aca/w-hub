@@ -133,6 +133,7 @@ test("입력 권한: 학생만 저장(입시 등록 켜기는 꺼져 있고 이�
   await expect(form(page).getByLabel("영재학교·과학고 입시 등록까지 함께")).toBeDisabled();
   await expect(form(page)).toContainText("입시 등록은 관리 권한이 있어야 합니다.");
   await row(page, 1, "이름").fill("벌크라");
+  await form(page).getByLabel("기본 센터").selectOption({ index: 2 }); // 기본 센터는 비어 있어 골라야 넣음(0 고르세요 · 1 센터 없음 · 2 첫 센터)
   await regBtn(page).click();
   await expect(page.locator("#toasts")).toContainText("1명을 등록했습니다.");
   expect(await count(request, "벌크라")).toBe(1);

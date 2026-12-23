@@ -10,7 +10,7 @@ import { log } from "./audit.ts";
 
 export const ENROLL_ACTIONS = ["수강생 추가", "수강생 저장"];
 export const STATUS_KO: Record<string, string> = { active: "수강 중", left: "빠짐", paused: "휴회" };
-export type EnrollWhat = "수강 추가" | "반 이동" | "수강 빼기" | "다시 수강" | "수강생 저장" | "휴회" | "복귀";
+export type EnrollWhat = "수강 추가" | "반 이동" | "수강 빼기" | "다시 수강" | "수강생 저장" | "휴회" | "복귀" | "휴회 고침" | "휴회 거둠";
 
 export async function enrollLog(
   tx: Tx, email: string, ws: string,

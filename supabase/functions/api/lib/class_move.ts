@@ -36,3 +36,16 @@ export async function addMove(tx: Tx, email: string, m: { course_id: number; stu
                        returning id::int as id`;
   return (await movesOf(tx, m.course_id, m.student_id)).find((x) => x.id === r.id)!;
 }
+
+/** 휴회 기간 하나: 휴회 줄(id · start) + 그 뒤 첫 복귀 줄(endId · end — 없으면 아직 휴회 중). 휴회 기간 = start 부터 end 전날까지(lib/class_on.ts pausedOn) */
+export interface PausePeriod { id: number; start: string; end: string | null; endId: number | null; note: string; by: string; at: string }
+/** 학생 한 명의 휴회·복귀 줄을 기간으로 묶는다(날짜·번호 차례). 앞선 휴회 없이 온 복귀 줄 · 이어 온 휴회 줄은 앞 기간에 붙이지 않고 건너뛴다(옛 자료가 어긋나도 읽히게) */
+export function pausePeriods(moves: MoveRow[]): PausePeriod[] {
+  const out: PausePeriod[] = [];
+  let open: PausePeriod | null = null;
+  for (const m of [...moves].filter((x) => PAUSE.has(x.kind)).sort((a, b) => a.on_date.localeCompare(b.on_date) || a.id - b.id)) {
+    if (m.kind === "휴회") { if (!open) { open = { id: m.id, start: m.on_date, end: null, endId: null, note: m.note, by: m.by, at: m.at }; out.push(open); } }
+    else if (open) { open.end = m.on_date; open.endId = m.id; open = null; }
+  }
+  return out;
+}

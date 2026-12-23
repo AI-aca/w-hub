@@ -203,7 +203,12 @@ test("설정: 반 이름·약어 바꾸기 → 기존 기록에 바로 반영, �
   await expect(page.getByRole("heading", { name: "학생·반편성", exact: true })).toBeVisible();
   for (const nm of ["다반3학생1", "다반3학생2"]) {
     const row = page.locator("table.roster tbody tr", { hasText: nm });
-    await Promise.all([page.waitForResponse((res) => (res.request().postData() ?? "").includes('"rosterSave"')), row.getByLabel(`${nm} 반`, { exact: true }).selectOption({ label: "W2반" })]);
+    // 반이 있는 학생을 다른 반으로 = [반 옮기기 · 휴회] 창(날짜 기본 오늘 · 까닭은 골라야 함)
+    await row.getByLabel(`${nm} 반`, { exact: true }).selectOption({ label: "W2반" });
+    const mv = page.getByRole("dialog", { name: "반 옮기기 · 휴회" });
+    await mv.getByRole("radiogroup", { name: "까닭" }).getByLabel("기타").check();
+    await Promise.all([page.waitForResponse((res) => (res.request().postData() ?? "").includes('"classMove"')), mv.getByRole("button", { name: "옮기기", exact: true }).click()]);
+    await expect(mv).toHaveCount(0);
   }
   await expect(page.locator('.kpi[title="W3반"] .v')).toHaveText("0명");
   await shot(page, "71b_반편성_학생옮김");

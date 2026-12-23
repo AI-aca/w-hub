@@ -20,7 +20,7 @@ export interface Ev { id: number; on_date: string; title: string; status: "todo"
 /** 학기 자료(서버 classTerm). events = 달력 특별 일정 */
 export interface TermData { slots: Slot[]; sessions: Session[]; weeks: Week[]; curriculum: Curr[]; events?: Ev[] }
 export interface Enr {
-  student_id: string; class_id: number | null; scores: Record<string, number | null>; note: string; status: "active" | "left"; ver: number;
+  student_id: string; class_id: number | null; scores: Record<string, number | null>; note: string; status: "active" | "paused" | "left"; ver: number;
   name: string; name_no: number; center_id: number | null; school_name: string; entry_year: number | null;
   /** 지난 반 · 담임(0044, 항목 175) */
   prev_class: string; homeroom_staff_id: string | null;

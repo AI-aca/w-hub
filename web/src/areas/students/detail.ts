@@ -22,7 +22,7 @@ import { can, centersOf } from "../../shell/app";
 import { head, visibleMenus } from "../../shell/layout";
 import { unknownScreen } from "../../shell/denied";
 import { infoCard, openEdit, who } from "./info";
-import { type Detail, label, loadDetail, loadList, type Load, loadTab, retryTab, S, type Student, type TabBundle, toList, toTab } from "./state";
+import { COL_KO, type Detail, label, loadDetail, loadList, type Load, loadTab, retryTab, S, type Student, type TabBundle, toList, toTab } from "./state";
 import { classTab } from "./tab_class";
 import { mockTab, naesinTab } from "./tab_scores";
 import { admissionTab, type AdmPart } from "./tab_admission";
@@ -123,6 +123,9 @@ const KIND: Record<string, string> = { students: "학생 정보", class: "실전
  *  학생 정보와 실전특강 수강(반 이동 W2반 → W3반 등)을 한 목록에: 대상 = 구분(학생 정보 / 실전특강 · 그때 과정 이름), 거르기 단추로 가른다.
  *  한 번에 여러 칸을 고친 줄은 칸마다 한 줄. 값은 열 때 studentGet 으로 한 번 새로 받는다(고치기 창 [저장] 직후에 열어도 방금 바뀐 줄이 보이게) —
  *  거르기는 받아 둔 것을 다시 쓴다(실패했으면 [다시 시도]에서 다시 받음, #204 검수 9). 실전특강 거르기는 실전특강 메뉴가 보일 때만(검수 10). 옛 …/history 주소로 오면 연 채로 */
+/** 바뀐 내역의 옛 칸 이름 → 지금 화면 이름(서버가 12-23 전에 남긴 기록. 새 기록은 서버가 화면 이름으로 남김) */
+const OLD_KO: Record<string, string> = { 입학년도: COL_KO.entry_year };
+
 function openHistory(app: App): void {
   const val = (v: unknown) => String(v ?? "") || "(없음)";
   // 센터 칸은 서버가 번호(center_id)로 남긴다 — 이름으로 보인다('센터 3 → 5'로 보이던 것, 학생 메뉴 걷기 12-23)
@@ -141,7 +144,7 @@ function openHistory(app: App): void {
       const course = area === "class" ? String(h.detail.course ?? "") : "";
       const one = { at: h.at, who: who(app, h.email, h.name), action: h.action, target: [KIND[area] ?? area, course].filter(Boolean).join(" · "), undoable: false };
       const changes = Object.entries((h.detail.changes as Record<string, [unknown, unknown]> | undefined) ?? {});
-      return changes.length ? changes.map(([k, [a, b]], j) => ({ ...one, id: i * 1000 + j, field: k, diff: `${shown(k, a)} → ${shown(k, b)}` })) : [{ ...one, id: i * 1000, field: "", diff: "" }];
+      return changes.length ? changes.map(([k, [a, b]], j) => ({ ...one, id: i * 1000 + j, field: OLD_KO[k] ?? k, diff: `${shown(k, a)} → ${shown(k, b)}` })) : [{ ...one, id: i * 1000, field: "", diff: "" }];
     }),
   });
 }

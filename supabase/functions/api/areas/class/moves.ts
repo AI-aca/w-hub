@@ -4,7 +4,8 @@
 // 바뀐 내역: 학생 화면·rosterHistory 가 읽는 기록(lib/class_log.ts)에도 한 줄(되돌리기 대상은 아님 — 고칠 때는 다시 옮긴다).
 import type { Tx } from "../../lib/db.ts";
 import { classNameOf, enrollLog } from "../../lib/class_log.ts";
-import { addMove, type MoveKind, movesOf, moveDateOk } from "../../lib/class_move.ts";
+import { addMove, type MoveKind, movesOf, moveDateOk, pausePeriods } from "../../lib/class_move.ts";
+import { fixesOf } from "../../lib/class_on.ts";
 import { mustOwn, teacherScope } from "../../lib/class_change.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { courseOf, refsOf, ymdDate } from "../../lib/scope.ts";
@@ -89,6 +90,75 @@ export default [
       await enrollLog(tx, me.email, ws, { what: kind, course_id: b.cid, course: b.course, student_id: b.sid,
         changes: { "수강 상태": body.paused ? ["수강 중", "휴회"] : ["휴회", "수강 중"], 날짜: ["", b.date] } });
       return { ok: true, ver: x.ver, status, move };
+    },
+  }),
+
+  /** 반 옮기기 · 휴회 창(화면 shared 창 하나 — 학생·반편성 · 학생 한 명 실전특강 탭)이 여는 때 읽기: { course_id, student_id } →
+   *  { ok, course, ver, class_id, status, classes(이 과정 반 — 숨긴 반은 active false), moves(반 이력 전부, 날짜 차례), fixes([바로잡음 줄, 바로잡은 줄]), periods(휴회 기간) } */
+  defineAction({
+    name: "classMoveList", who: { area: "class", need: "viewer" },
+    run: async ({ tx, ws, body }) => {
+      const cid = await courseOf(tx, ws, body.course_id);
+      const sid = uuidIn(body.student_id, "학생");
+      const [e] = await tx`select ver::int as ver, class_id::int as class_id, status from class.enrollments where course_id = ${cid} and student_id = ${sid}`;
+      if (!e) fail("이 과정의 수강생이 아닙니다.", 404, "not_found");
+      const [c] = await tx`select name from class.courses where id = ${cid}`;
+      const classes = await tx`select id::int as id, name, active from class.classes where course_id = ${cid} order by sort nulls last, name`;
+      const moves = await movesOf(tx, cid, sid);
+      return { ok: true, course: String(c?.name ?? ""), ver: e.ver, class_id: e.class_id, status: e.status, classes, moves, fixes: [...fixesOf(moves)], periods: pausePeriods(moves) };
+    },
+  }),
+
+  /** 휴회 넣기 · 고치기 · 거두기(잘못 넣은 휴회): { course_id, student_id, id(고칠 휴회 줄 — 비면 새 휴회), start, end(복귀 날 — 비면 아직 휴회 중), note, drop(거두기), from_ver }
+   *  → { ok, ver, status, periods } | { ok, conflict, ver, class_id, status }.
+   *  휴회 기간 = start 부터 end 전날까지(복귀 날부터 다시 셈). 날짜는 오늘까지(classPause 와 같음) · end 는 start 뒤 · 다른 휴회 기간과 겹치거나 붙으면 막는다(붙이려면 그 기간을 고친다).
+   *  고치기 · 거두기는 반 이력의 그 휴회 · 복귀 줄을 고치거나 지운다(줄을 더 쌓지 않음 — 날짜마다 휴회인지가 바로 맞게). 옛 기간은 바뀐 내역에 남긴다.
+   *  수강 상태(paused/active)는 고친 뒤 마지막 기간이 열려 있는지로 다시 정한다 */
+  defineAction({
+    name: "classPauseSet", who: { area: "class", need: "editor" },
+    run: async ({ tx, ws, body, me, access }) => {
+      const b = await begin(tx, ws, body);
+      if (b.fromVer !== b.cur.ver) return { ok: true, conflict: true, ver: b.cur.ver, class_id: b.cur.class_id, status: b.cur.status };
+      const sc = await teacherScope(tx, ws, me, access, { course_id: b.cid });
+      if (sc) mustOwn(b.cur.class_id != null && sc.classes.has(b.cur.class_id));
+      const periods = pausePeriods(await movesOf(tx, b.cid, b.sid));
+      const id = body.id == null || body.id === "" ? null : numIn(body.id, "휴회", 1);
+      const target = id == null ? null : periods.find((p) => p.id === id) ?? fail("고칠 휴회가 없습니다. 새로 불러온 뒤 다시 하세요.", 404, "not_found");
+      const span = (p: { start: string; end: string | null } | null) => (p ? `${p.start} ~ ${p.end ? `${p.end} 복귀` : "복귀 전"}` : "");
+      let after: { start: string; end: string | null } | null = null;
+      if (body.drop === true) {
+        if (!target) fail("거둘 휴회를 고르세요.");
+        await tx`delete from class.class_moves where id = any(${[target!.id, ...(target!.endId != null ? [target!.endId] : [])]}) and course_id = ${b.cid} and student_id = ${b.sid}`;
+      } else {
+        const start = ymdDate(body.start);
+        const end = body.end == null || body.end === "" ? null : ymdDate(body.end);
+        const today = kstToday();
+        if (start > today || (end != null && end > today)) fail("오늘 뒤 날짜로는 적을 수 없습니다. 복귀 날이 아직 오지 않았으면 비워 두고 그날 복귀를 넣으세요.");
+        if (end != null && end <= start) fail("복귀 날은 휴회 시작 날 뒤여야 합니다.");
+        const BIG = "9999-12-31";
+        for (const o of periods) {
+          if (o.id === target?.id) continue;
+          if (start <= (o.end ?? BIG) && o.start <= (end ?? BIG)) fail(`다른 휴회 기간(${span(o)})과 겹치거나 붙습니다. 그 기간을 고치거나 날짜를 바꾸세요.`, 400, "pause_overlap");
+        }
+        after = { start, end };
+        if (target) {
+          await tx`update class.class_moves set on_date = ${start}, note = ${b.note}, ver = ver + 1, updated_at = now(), updated_by = ${me.email} where id = ${target.id}`;
+          if (end != null && target.endId != null) await tx`update class.class_moves set on_date = ${end}, ver = ver + 1, updated_at = now(), updated_by = ${me.email} where id = ${target.endId}`;
+          else if (end != null) await addMove(tx, me.email, { course_id: b.cid, student_id: b.sid, on_date: end, from_class: b.cur.class_id, to_class: b.cur.class_id, kind: "복귀", note: "" });
+          else if (target.endId != null) await tx`delete from class.class_moves where id = ${target.endId}`;
+        } else {
+          await addMove(tx, me.email, { course_id: b.cid, student_id: b.sid, on_date: start, from_class: b.cur.class_id, to_class: b.cur.class_id, kind: "휴회", note: b.note });
+          if (end != null) await addMove(tx, me.email, { course_id: b.cid, student_id: b.sid, on_date: end, from_class: b.cur.class_id, to_class: b.cur.class_id, kind: "복귀", note: "" });
+        }
+      }
+      const now = pausePeriods(await movesOf(tx, b.cid, b.sid));
+      const status = now.length && now.at(-1)!.end == null ? "paused" : "active";
+      const [x] = await tx`update class.enrollments set status = ${status}, ver = ver + 1, updated_at = now(), updated_by = ${me.email}
+                           where course_id = ${b.cid} and student_id = ${b.sid} returning ver::int as ver`;
+      const changes: Record<string, [unknown, unknown]> = { "휴회 기간": [span(target), span(after)] };
+      if (status !== b.cur.status) changes["수강 상태"] = [b.cur.status === "paused" ? "휴회" : "수강 중", status === "paused" ? "휴회" : "수강 중"];
+      await enrollLog(tx, me.email, ws, { what: body.drop === true ? "휴회 거둠" : target ? "휴회 고침" : "휴회", course_id: b.cid, course: b.course, student_id: b.sid, changes });
+      return { ok: true, ver: x.ver, status, periods: now };
     },
   }),
 ];

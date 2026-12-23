@@ -25,6 +25,7 @@ import { classCond } from "./cond";
 import { BOX_SEL } from "./week_state";
 import { cellSave, classLogButton, heldRaw, saveOnce, saveView, sendingCell } from "./log";
 import { stuSees } from "../../shell/studentreg";
+import { openMoveDialog } from "../../shell/classmove";
 
 const ST_KO: Record<string, string> = { active: "수강 중", paused: "휴회", left: "그만둠" };
 const SC = [["alg", "대수"], ["geo", "기하"], ["com", "조합"]] as const;
@@ -41,18 +42,30 @@ const valOf = (r: Enr, f: F): unknown => f === "class_id" ? r.class_id : f === "
   : f === "prev_class" ? r.prev_class ?? "" : f === "homeroom_staff_id" ? r.homeroom_staff_id ?? null : r.scores[f] ?? null;
 const setVal = (r: Enr, f: F, v: unknown) => {
   if (f === "class_id") r.class_id = v == null || v === "" ? null : Number(v);
-  else if (f === "status") r.status = v === "left" ? "left" : "active";
+  else if (f === "status") r.status = v === "left" ? "left" : v === "paused" ? "paused" : "active";
   else if (f === "note") r.note = String(v ?? "");
   else if (f === "prev_class") r.prev_class = String(v ?? "");
   else if (f === "homeroom_staff_id") r.homeroom_staff_id = v == null || v === "" ? null : String(v);
   else r.scores = { ...r.scores, [f]: v == null || v === "" ? null : Number(v) };
 };
-const show = (f: F, v: unknown): string => v == null || v === "" ? "" : f === "class_id" ? className(Number(v)) || "미배정" : f === "status" ? (v === "left" ? "그만둠" : "수강 중")
+const show = (f: F, v: unknown): string => v == null || v === "" ? "" : f === "class_id" ? className(Number(v)) || "미배정" : f === "status" ? (v === "left" ? "그만둠" : v === "paused" ? "휴회" : "수강 중")
   : f === "homeroom_staff_id" ? staffName(String(v)) || "담임" : String(v);
 
 // 점수·메모 칸: 쓰던 글을 저장될 때까지 보관(앞 칸 저장 응답으로 화면을 다시 그려도 지워지지 않게, shared/ui/drafts.ts)
 const D = drafts();
 const dk = (r: Enr, k: string) => `${S.courseId}:${r.student_id}:${k}`; // 과정마다 따로(같은 학생이 다른 과정에도 있을 수 있음)
+
+/** 반 옮기기 · 휴회 창(shell/classmove.ts — 학생 한 명 실전특강 탭과 같은 창). 저장하면 명단을 다시 읽는다 */
+function openMoves(app: App, r: Enr, to?: number): void {
+  openMoveDialog({ course_id: S.courseId, student_id: r.student_id, name: nameOf(r), to, onDone: () => void loadRoster(app, S.courseId) });
+}
+/** 표의 반 고르기: 반으로 옮기는 것은 날짜 · 까닭을 묻는 창을 거친다(고른 반을 채워 연다 — 고르기 칸은 창에서 저장할 때까지 지금 반 그대로).
+ *  미배정(반 비우기)과 반이 없던 학생의 첫 반(입반 — 까닭이 없음)은 칸 저장 그대로(반 이력에 오늘 한 줄 — 서버 rosterSave). 새 학생 여럿을 표에서 바로 반에 넣는 일을 창이 막지 않게 */
+function pickClass(app: App, r: Enr, v: string): void {
+  if (!v || r.class_id == null) { save(app, r, "class_id", v); return; }
+  app.redraw(); // 고르기 칸을 지금 반으로 되돌려 둔다(창에서 옮기면 명단을 다시 읽어 바뀜)
+  openMoves(app, r, Number(v));
+}
 
 /** 칸 하나 저장. 글 칸(점수·메모)은 raw = 쓴 글, 보낼 값은 숫자·null 로 */
 function save(app: App, r: Enr, f: F, raw: string, done?: { ok: () => void; drop: () => void }): void {
@@ -154,7 +167,7 @@ export function rosterMain(app: App): TemplateResult {
     actions: classLogButton(app, "roster", () => loadRoster(app, S.courseId)) });
   // 명단을 못 받았으면 알림만 두고 '불러오는 중…'에 남지 않고 그 자리에 까닭 + [다시 시도](#161)
   if (!S.roster) return S.rosterErr ? html`${hd()}<div class="content">${failHere(S.rosterErr, () => { S.rosterErr = ""; S.rosterCourse = 0; app.redraw(); })}</div>` : html`${hd()}<div class="loading">불러오는 중…</div>`;
-  const act = S.roster.filter((r) => V.showLeft || r.status === "active");
+  const act = S.roster.filter((r) => V.showLeft || r.status !== "left"); // 휴회 학생은 명단에 남고 휴회 표시(짜임 5절 · D9)
   const q = V.q.trim();
   const all = act.filter((r) => (V.cls === "all" || (V.cls === "none" ? !cls0.some((c) => c.id === r.class_id) : String(r.class_id) === V.cls))
     && (!V.center || r.center_id === V.center) && (!q || r.name.includes(q) || (r.school_name ?? "").includes(q)));
@@ -170,7 +183,7 @@ export function rosterMain(app: App): TemplateResult {
   const body = html`${repeat(rows, (r) => r.student_id, (r, i) => { const n = keep(r, "note"), pv = keep(r, "prev_class"); const hm = heldRaw(qk(r, "homeroom_staff_id")) ?? (r.homeroom_staff_id ?? ""); const cls = heldRaw(qk(r, "class_id")) ?? (r.class_id == null ? "" : String(r.class_id)); return html`<tr class=${r.status === "left" ? "past" : ""}>
     <td class="fx c" style="left:0">${stuName(nameOf(r), toStudent && stuSees(app, r.center_id) ? stuHref(app.ws, "class", r.student_id) : null, { sheet: r.student_id })}</td><td class="c">${cn(r.center_id) || "-"}</td><td class="c">${r.school_name || "-"}</td><td class="c">${gradeOf(r.entry_year) || "-"}</td>
     <td class="c ${busy(r, "class_id")}"><select class="sel" style=${`${BOX_SEL};min-width:96px`} aria-label=${`${nameOf(r)} 반`} ?disabled=${!ed} .value=${live(cls)} data-gr=${i} data-gc=${0} @keydown=${(e: KeyboardEvent) => gridMove(e, i, 0)}
-      @change=${(e: Event) => save(app, r, "class_id", (e.target as HTMLSelectElement).value)}>
+      @change=${(e: Event) => pickClass(app, r, (e.target as HTMLSelectElement).value)}>
       <option value="" ?selected=${!cls}>미배정</option>${classes(true).filter((c) => c.active || c.id === r.class_id).map((c) => html`<option value=${String(c.id)} ?selected=${String(c.id) === cls}>${c.name}</option>`)}</select></td>
     <td class="c ${busy(r, "prev_class")}"><input class="cin" style="width:72px" maxlength="20" placeholder="-" aria-label=${`${nameOf(r)} 지난 반`} ?readonly=${!ed} data-gr=${i} data-gc=${1} .value=${live(pv.v)} @input=${pv.input} @blur=${pv.blur}
       @keydown=${(e: KeyboardEvent) => gridMove(e, i, 1)} @change=${(e: Event) => saveText(app, r, "prev_class", (e.target as HTMLInputElement).value)}></td>
@@ -181,14 +194,14 @@ export function rosterMain(app: App): TemplateResult {
     <td class="c ${busy(r, "note")}"><input class="cin" style="width:100%;text-align:left" aria-label=${`${nameOf(r)} 메모`} ?readonly=${!ed} data-gr=${i} data-gc=${6} .value=${live(n.v)} @input=${n.input} @blur=${n.blur}
       @keydown=${(e: KeyboardEvent) => gridMove(e, i, 6)} @change=${(e: Event) => saveText(app, r, "note", (e.target as HTMLInputElement).value)}></td>
     <td class="c"><span class="chip ${r.status === "active" ? "ok" : ""}" data-st=${r.status}>${ST_KO[r.status] ?? r.status}</span></td>
-    ${ed ? html`<td class="c">${r.status === "left"
+    ${ed ? html`<td class="c" style="white-space:nowrap">${r.status !== "left" ? html`<button class="btn sm" aria-label=${`${nameOf(r)} 반 · 휴회`} @click=${() => openMoves(app, r)}>반 · 휴회</button> ` : nothing}${r.status === "left"
       ? html`<button class="btn sm" aria-label=${`${nameOf(r)} 다시 수강`} @click=${() => save(app, r, "status", "active")}>다시 수강</button>`
-      : r.status === "active" ? html`<button class="btn sm" aria-label=${`${nameOf(r)} 그만둠`} @click=${async () => { if (await ask("그만둠", `${nameOf(r)} 학생을 이 과정에서 그만둠으로 바꿀까요? 바뀐 내역에 남고 [다시 수강]으로 되돌릴 수 있습니다.`, "그만둠")) save(app, r, "status", "left"); }}>그만둠</button>` : "-"}</td>` : nothing}
+      : html`<button class="btn sm" aria-label=${`${nameOf(r)} 그만둠`} @click=${async () => { if (await ask("그만둠", `${nameOf(r)} 학생을 이 과정에서 그만둠으로 바꿀까요? 바뀐 내역에 남고 [다시 수강]으로 되돌릴 수 있습니다.`, "그만둠")) save(app, r, "status", "left"); }}>그만둠</button>`}</td>` : nothing}
   </tr>`; })}`;
   return html`${hd()}
   <div class="content">
     ${classHomeroomLine(app)}
-    ${kpis(S.roster.filter((r) => r.status === "active"))}
+    ${kpis(S.roster.filter((r) => r.status !== "left"))}
     ${rows.length ? inputGrid({
       label: "학생·반편성 표", cls: "roster full",
       head: html`<tr><th class="fx" style="left:0;border-bottom:0"></th>${[0, 1, 2, 3, 4].map(() => html`<th style="border-bottom:0"></th>`)}<th colspan="4">반편성 시험 점수</th>${[0, 1, 2, ...(ed ? [3] : [])].map(() => html`<th style="border-bottom:0"></th>`)}</tr>
