@@ -11,7 +11,7 @@ import { saveState } from "../../shared/ui/save_state";
 import { ask, busyFlag, errMsg, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { choose } from "./choose";
-import { busy, type Cutoff, dropCalc, type Exam, type Item, loadSheet, M, myVer, saving, type Subj, SUBJ_KO, syncSheet } from "./state";
+import { busy, type Cutoff, dropCalc, type Exam, type Item, loadSheet, M, myVer, saving, type Sheet, type Subj, SUBJ_KO, syncSheet } from "./state";
 
 export const SD = drafts();
 const UI = { pend: 0, saved: "", failed: false };
@@ -234,8 +234,23 @@ export async function moveRow(app: App, kind: "item" | "cutoff", id: number, dir
 }
 export async function delCutoff(app: App, c: Cutoff): Promise<void> {
   if (c.id == null || SET_DEL.busy) return;
-  if (!(await ask("커트라인 삭제", `커트라인 '${c.name}' 줄을 삭제합니다. 삭제할까요?`, "삭제"))) return;
-  await SET_DEL.run(() => app.redraw(), () => whole(app, () => api("mockCutoffDelete", { id: M.id, cutoff_id: c.id }), "삭제했습니다."));
+  const text = (x: Cutoff) => `'${x.name}'(수학 ${x.math ?? "-"} · 과학 ${x.sci ?? "-"})`;
+  if (!(await ask("커트라인 삭제", `커트라인 ${text(c)} 줄을 삭제합니다. 삭제할까요?`, "삭제"))) return;
+  // 지우기 직전에 다시 받아, 그사이 다른 분이 고친 줄이면 지금 값으로 다시 묻는다(서버는 고치기 전 값을 보지 않음 — 저장 걷기 12-24)
+  await SET_DEL.run(() => app.redraw(), async () => {
+    let was = text(c);
+    for (;;) {
+      let now: Cutoff | undefined;
+      try { now = (await api<Sheet>("mockGet", { id: M.id })).cutoffs.find((x) => x.id === c.id); } catch (e) { toast(errMsg(e), "bad"); return; }
+      if (!now) { toast(`커트라인 ${was} 줄은 이미 삭제되어 있습니다.`); await loadSheet(app, M.id, true); return; }
+      if (text(now) === was) break;
+      const old = was;
+      was = text(now);
+      await loadSheet(app, M.id, true);
+      if (!(await ask("커트라인 삭제", `그사이 다른 분이 ${old} 줄을 ${was}(으)로 고쳤습니다. 이 줄을 삭제할까요?`, "삭제"))) return;
+    }
+    await whole(app, () => api("mockCutoffDelete", { id: M.id, cutoff_id: c.id }), "삭제했습니다.");
+  });
 }
 /** 커트라인 줄 더하기(이름은 꼭 — 화면의 새 줄에 이름을 넣으면 그때 만든다) */
 export async function addCutoff(app: App, row: { name: string; math: string; sci: string }): Promise<boolean> {
