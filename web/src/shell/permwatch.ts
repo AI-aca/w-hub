@@ -3,6 +3,7 @@
 //   새 서버 동작 없음(me 그대로). 자주 부르지 않게: 창 돌아오기는 15초에 한 번, 403 은 3초에 한 번. 실패해도 알리지 않는다(다음 차례에 다시).
 import { api, ApiError, setForbiddenHandler } from "../shared/core/api";
 import { quietly } from "../shared/ui/net";
+import { after } from "../shared/ui/ui";
 import type { MeResp } from "../shared/core/types";
 
 const FOCUS_GAP = 15_000, FORBID_GAP = 3_000;
@@ -22,9 +23,17 @@ export const tellAccessChange = (old: MeResp, now: MeResp): void => { for (const
 /** get = 지금 화면의 me(로그인 전·로그인 화면이면 null) · changed = 지문이 달라진 새 me · gone = 계정을 더 쓸 수 없음(401: 차단·승인 취소·만료) */
 export function watchAccess(get: () => MeResp | null, changed: (me: MeResp) => void, gone: () => void): void {
   let busy = false, last = Date.now(); // 막 시작한 화면은 방금 me 를 받았다(처음 창 focus 에 또 부르지 않게)
-  const check = async (gap: number): Promise<void> => {
+  let later = false; // 403 다시 읽기를 뒤로 미뤄 둠(아래)
+  const check = async (gap: number, keep = false): Promise<void> => {
     const cur = get();
-    if (!cur || busy || Date.now() - last < gap) return;
+    if (!cur) return;
+    // 403 은 버리지 않는다: 앞 읽기가 도는 중이거나 3초가 안 지났으면 그 뒤에 한 번 더 읽는다(CI 관리 걷기 2 — 창 돌아오기 읽기 직후 3초 안에 받은 403 이
+    //   버려져 권한을 뺀 화면이 그대로 남던 것. 앞 읽기는 권한을 바꾸기 전에 떠났을 수 있다)
+    const wait = gap - (Date.now() - last);
+    if (busy || wait > 0) {
+      if (keep && !later) { later = true; after(Math.max(wait, 500), () => { later = false; void check(gap, true); }); }
+      return;
+    }
     busy = true; last = Date.now();
     try {
       const me = await quietly(() => api<MeResp>("me"));
@@ -36,5 +45,5 @@ export function watchAccess(get: () => MeResp | null, changed: (me: MeResp) => v
   };
   addEventListener("focus", () => void check(FOCUS_GAP));
   document.addEventListener("visibilitychange", () => { if (!document.hidden) void check(FOCUS_GAP); });
-  setForbiddenHandler(() => void check(FORBID_GAP));
+  setForbiddenHandler(() => void check(FORBID_GAP, true));
 }
