@@ -103,7 +103,7 @@ function openEditOf(app: App, d: Detail, start: Partial<Student>, out: boolean, 
     // 충돌 상자가 떠 있으면 칸을 고칠 때마다 다시 그려 '내가 고친 칸' 목록이 지금 칸을 따른다(H1)
     return html`<div class="db">${conflictBox(app, redraw, go)}${fields(app, S.form ?? {}, { busy: S.saveBusy, submit: () => void go(), edit: () => { if (S.conflict) redraw(); }, redraw })}</div>
       <div class="df"><button class="btn" ?disabled=${saving()} @click=${cancel}>취소</button>
-        <button class="btn pri" ?disabled=${S.saveBusy || !!S.conflict} @click=${() => void go()}>${S.saveBusy ? "저장 중…" : "저장"}</button></div>`;
+        <button class="btn pri" ?disabled=${S.saveBusy || !!S.conflict} @click=${() => void go()}>${saving() ? "저장 중…" : "저장"}</button></div>`;
   }, { dirty, leave, onClose: () => {
     if (editing === id) editing = "";
     if (cur?.student.id === id) Object.assign(S, { form: { ...cur.student }, conflict: null });
