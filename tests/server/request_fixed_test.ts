@@ -94,6 +94,10 @@ Deno.test({ name: "② last_seen 은 5분 넘게 지났을 때만 씀 · 만료�
   const e0 = await seenOf(t3);
   eq((await call({ action: "me", token: t3 })).json.code, "no_session", "승인 아닌 계정");
   eq((await seenOf(t3)).last_seen.getTime(), e0.last_seen.getTime(), "승인 아닌 계정은 last_seen 을 쓰지 않음");
+  // 막힌 계정(blocked)의 남은 세션도 401
+  await sql`update core.users set status = 'blocked' where email = 'rq-t@test.kr'`;
+  const b = await call({ action: "me", token: t3 });
+  eq([b.status, b.json.code], [401, "no_session"], "막힌 계정");
   await sql`update core.users set status = 'approved' where email = 'rq-t@test.kr'`;
   eq((await call({ action: "me", token: "없는토큰" })).json.code, "no_session", "없는 세션");
 } });
@@ -107,8 +111,12 @@ Deno.test({ name: "③ 권한 · 열림 판정 그대로(권한 없음 · 단계
   eq((await save([{ workspace_id: "weiz", area: "scores_weekly", role: "viewer" }])).status, 200);
   eq((await meta(T.t)).json.code, "area_closed", "권한은 닫힌 영역에만");
   eq((await meta(T.owner)).status, 200, "원장은 닫힌 영역도 통과");
-  // 작업공간이 다르면 없음(같은 이름 영역이 B 에 있어도)
-  eq((await call({ action: "classMeta", token: T.t, ws: "yonsei" })).status === 200, false, "다른 작업공간");
+  // 작업공간이 다르면 없음: 작업공간 A 의 열린 class 보기 권한만 있으면 A 는 통과, B 의 같은 이름 영역은 forbidden
+  //   (권한이 닫힌 영역뿐이면 작업공간 거르기가 빠져도 area_closed 로 막혀 보이므로, 열린 영역 권한으로 본다 — 검수 msg_08f7a5bafcb0)
+  eq((await save([{ workspace_id: "weiz", area: "class", role: "viewer" }])).status, 200);
+  eq((await meta(T.t)).status, 200, "작업공간 A 열린 영역");
+  const other = await call({ action: "classMeta", token: T.t, ws: "yonsei" });
+  eq([other.status, other.json.code], [403, "forbidden"], "다른 작업공간");
   // 단계 모자람: 보기 권한으로 편집 동작 → 403
   eq((await save([{ workspace_id: "weiz", area: "class", role: "viewer" }])).status, 200);
   const r = await call({ action: "incidentSave", token: T.t, ws: "weiz" });
