@@ -23,7 +23,7 @@ import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
 import { classes, S, today } from "./state";
-import { classCond, EVC, setupGo } from "./cond";
+import { classCond, EVC, setupGo, termGo } from "./cond";
 import { type EvResp, type EvRow, f1, partTag, pvClass, schoolLabel, sg, strengths } from "./evaltext";
 import { subjectBars, trendChart } from "./charts";
 import { weeklyDirty } from "./week_state";
@@ -170,7 +170,7 @@ function exportDash(d: EvResp, cname: string): void {
 function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: string, el?: HTMLElement) => void, subj: (id: number | null) => string, redraw: () => void, cls: string, reload: () => void): TemplateResult {
   const st = d.st, list = d.rows.filter((r) => r.final != null);
   const cw = d.cat_weights ?? {};
-  if (!list.length) return html`<div class="card"><div class="empty">${d.rows.length ? `${cname}에 아직 입력된 성적이 없습니다. 성적 입력에서 기록하면 여기에 바로 반영됩니다.` : `${cname}에 배정된 수강생이 없습니다.`}</div></div>`;
+  if (!list.length) return html`<div class="card"><div class="empty">${d.rows.length ? html`${cname}에 아직 입력된 성적이 없습니다. ${termGo(app, "week", "주간 기록")}에서 기록하면 여기에 바로 반영됩니다.` : html`${cname}에 배정된 수강생이 없습니다. ${termGo(app, "roster", "학생·반편성")}에서 넣습니다.`}</div></div>`;
   const focus = focusPick(list); // 관리 대상 '반 하위 5'와 같은 고르기(작은 반은 반 평균 아래만 — 서버 focusTop 과 한 파일)
   const fset = new Set(focus.map((r) => r.student_id));
   const cols = colsOf(d);

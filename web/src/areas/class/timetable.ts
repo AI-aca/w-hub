@@ -11,7 +11,7 @@ import type { App } from "../../shell/app";
 import { can, wsName } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
 import { type Cell, classes, className, dlabel, loadTerm, S, type Session, type Slot, sjKey, staffName, subjects, subjName, subjOf, termCall, termDirty, WD } from "./state";
-import { classCond, condRow } from "./cond";
+import { classCond, condRow, termGo } from "./cond";
 import { looseLine, mockDays, mockMarks, summaryMore } from "./tt_more";
 import { courseTextCard } from "./syllabus";
 import { viewTabs } from "./inner";
@@ -325,7 +325,7 @@ export function teacherMain(app: App, want?: string): TemplateResult {
     ${ids.map((i) => html`<option value=${i} ?selected=${i === sid}>${staffName(i)}${i === mine ? " (나)" : ""}</option>`)}</select>`) : undefined;
   const cond = classCond(app, { summary: sid ? staffName(sid) : "강사 없음", lead: viewTabs(app, "timetable", "byteacher"), body: sel });
   const hd = head({ cond, title: "시간표" });
-  if (!sid) return html`${hd}<div class="content"><div class="card"><div class="empty">날짜별 회차에 강사가 정해진 칸이 없습니다.${can(app, "class", "editor") ? " 날짜별 회차의 반 칸에서 강사를 정합니다." : ""}</div></div></div>`;
+  if (!sid) return html`${hd}<div class="content"><div class="card"><div class="empty">날짜별 회차에 강사가 정해진 칸이 없습니다.${can(app, "class", "editor") ? html` ${termGo(app, "detail", "날짜별 회차")}의 반 칸에서 강사를 정합니다.` : ""}</div></div></div>`;
   const today = kstDay();
   // 내 수업 줄: 회차 × 반(같은 회차에 두 반을 맡으면 두 줄)
   const mineRows = ss.flatMap((s, i) => cls.flatMap((c) => { const x = s.cells.find((y) => y.class_id === c.id && y.staff_id === sid); return x ? [{ s, no: i + 1, c, x }] : []; }));

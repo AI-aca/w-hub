@@ -169,6 +169,7 @@ const sel = (lab: string, on: (v: string) => void, body: TemplateResult) =>
 
 /** 조건 줄 하나(두 묶음 공통). paper = 기출 분석 묶음, tab = 그 묶음의 탭 키 */
 function cond(app: App, paper: boolean, tab: string): TemplateResult {
+  const adm0 = can(app, "analysis", "admin");
   const S = paper ? A : N;
   const boot = S.boot!;
   const both = (fn: (s: typeof N | typeof A) => void) => () => { fn(N); fn(A); };
@@ -246,7 +247,7 @@ function cond(app: App, paper: boolean, tab: string): TemplateResult {
   const first = html`${noYear ? nothing : cf(sel("학년도", (v) => pick(app, paper, both((s) => { s.year = Number(v); N.autoYear = false; })), html`${years.map((y) => html`<option value=${String(y)} ?selected=${y === S.year}>${y}학년도</option>`)}`), "학년도")}`;
   return condBar(app, { summary, lead, first: noYear ? undefined : first, center, body: html`
     ${subs.length ? cf(sel("과목", (v) => pick(app, paper, both((s) => { s.subject = v; })), html`${subs.map((x) => html`<option value=${x.name} ?selected=${x.name === S.subject}>${x.name}</option>`)}`), "과목", true)
-      : html`<span class="note">이 센터에 쓰는 과목이 없습니다 — 왼쪽 아래 [내신 설정](관리 권한)에서 넣습니다</span>`}
+      : html`<span class="note">이 센터에 쓰는 과목이 없습니다 — ${adm0 ? html`<a href=${href(app.ws, "naesin", "qsettings")}>내신 설정</a>에서 넣습니다` : "내신 설정(관리 권한)에서 넣습니다"}</span>`}
     ${centerWide ? nothing : html`${noLevel ? nothing : lvlSel}
     ${allSchools.length ? cf(schoolSel, "학교", true) : html`<span class="note">등록된 학교가 없습니다 — ${orgGo(app, "넣습니다", "학교 추가를")}</span>`}
     ${cf(sel("학년", (v) => pick(app, paper, both((s) => { s.grade = Number(v); })), html`${grades.map(([v, l]) => html`<option value=${v} ?selected=${v === String(S.grade)}>${l}</option>`)}`), "학년", true)}`}
