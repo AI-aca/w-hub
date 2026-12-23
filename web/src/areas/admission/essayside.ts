@@ -76,7 +76,14 @@ function aiPane(app: App, it: Item, kind: AiKind, canEdit: boolean, admin: boole
 const ONE = busyFlag();
 async function reset(app: App, kind: AiKind, it: Item, what: string): Promise<void> {
   if (ONE.busy || !(await ask(`${what} 초기화`, `이 문항의 ${what} 결과를 모두 삭제할까요?`, "삭제"))) return;
-  try { await ONE.run(() => app.redraw(), async () => { await api("admEssayAiReset", { track_id: E.tid, kind, school: it.school, label: it.label }); toast("삭제했습니다.", "ok"); await load(app, E.tid); }); } catch (e) { toast(errMsg(e), "bad"); }
+  // 지우기 직전에 다시 받아, 그사이 새 결과가 나왔으면 지우지 않고 보인다(모두 지우는 일이라 못 본 결과도 지워졌음 — 저장 걷기 12-24)
+  const newest = () => E.data?.ai.find((x) => x.kind === kind && x.school_name === it.school && x.question_label === it.label)?.created_at;
+  try { await ONE.run(() => app.redraw(), async () => {
+    const tid = E.tid, was = newest();
+    await load(app, tid);
+    if (E.tid !== tid || E.err) { if (E.err) toast(E.err, "bad"); return; }
+    if (newest() !== was) { toast(`그사이 ${what} 결과가 바뀌어 삭제하지 않았습니다. 지금 결과를 확인한 뒤 다시 눌러 주세요.`, "bad"); return; }
+    await api("admEssayAiReset", { track_id: E.tid, kind, school: it.school, label: it.label }); toast("삭제했습니다.", "ok"); await load(app, E.tid); }); } catch (e) { toast(errMsg(e), "bad"); }
 }
 
 
