@@ -88,6 +88,9 @@ test("26 조건 줄 밖 단추 묶음(자소서 설정 · 적용 학년도 열 �
   await open(page, `/#/${WS}/essay/settings`, 390);
   const seg = page.getByRole("tablist", { name: "적용 학년도 거르기" }), card = page.locator(".card", { has: seg });
   const inCard = async (w: number) => {
+    // 1280 으로 넓히면 접혀 있던 왼쪽 목록이 펼쳐지며 본문이 오른쪽으로 밀린다. 펼쳐지기 전에 재면 넘치는 화면도 통과하므로(되풀이해 재 보니 20번에 한 번꼴) 그 폭의 모양이 된 뒤에 잰다
+    await expect.poll(() => page.evaluate(() => innerWidth)).toBe(w);
+    await expect(page.locator("aside.side")).toHaveClass(w < 1100 ? /\bmini\b/ : /^side\s*$/);
     const [a, b] = [(await seg.boundingBox())!, (await card.boundingBox())!];
     expect(a.x + a.width, `${w}: 단추 묶음이 카드 밖으로 밀리지 않음`).toBeLessThanOrEqual(b.x + b.width + 1);
   };
