@@ -160,6 +160,15 @@ function idle(): void {
   const m = mainEl();
   m?.removeAttribute("aria-busy"); m?.removeAttribute("data-net");
   place();
+  for (const f of quietWaits.splice(0)) f();
+}
+
+/** 화면의 요청이 모두 끝나 조용해지면 한 번 fn — 화면 코드 미리 받기(shell/views.ts)가 첫 화면 자료와 연결을 나눠 쓰지 않게.
+ *  지금 조용하면(도는 요청 없음 · 시작 중 아님) 곧바로 */
+const quietWaits: (() => void)[] = [];
+export function whenQuiet(fn: () => void): void {
+  if (!live.size && !booting) fn();
+  else quietWaits.push(fn);
 }
 
 /** unsaved = 200 이지만 서버가 저장하지 않았다고 답함(api.ts notSaved — 충돌 등). 그때는 성공 알림을 띄우지 않는다(N2: 성공 알림은 창의 '고친 것' 표시도 지운다) */

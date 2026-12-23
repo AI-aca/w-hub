@@ -2,6 +2,7 @@
 import "./shared/styles/app.css";
 import "./shared/styles/frame.css"; // 공용 틀(항목 117): 위 띠·머리·고르는 칸 줄·단추·카드·표 겉모양 한 벌 — app.css 다음
 import "./shared/styles/paper.css"; // 출력물 공용 틀·인쇄 규칙·차트 색(화면_기준 4-8)
+import "./shell/styles"; // 영역 CSS 전부(나눠 받는 화면 코드와 달리 처음에 한 번에, 정해진 차례로)
 import { render } from "lit-html";
 import { api, ApiError, setExpiredHandler, token } from "./shared/core/api";
 import { googleSignOut } from "./shared/core/google";
@@ -14,7 +15,7 @@ import { errMsg, holdToasts, reloadPage, replayToasts, stopLoops, toast } from "
 import { initNet, quietly } from "./shared/ui/net";
 import { watchStickHeads } from "./shared/ui/stickhead";
 import { watchMiniTip } from "./shell/minitip";
-import type { App, View } from "./shell/app";
+import type { App } from "./shell/app";
 import { can, seenCenters } from "./shell/app";
 import { setSoleCenter } from "./shared/ui/table";
 import { stuSlot, visibleStudents } from "./shell/stuslot";
@@ -25,24 +26,12 @@ import { stopNoareaWatch, tellAccessChange, watchAccess, watchNoarea } from "./s
 import { layout, visibleMenus, watchMore } from "./shell/layout";
 import { MENUS } from "./shared/core/menu";
 import { menuDenied } from "./shell/denied";
-import { homeView, resetHome } from "./areas/home/view";
-import { studentsView } from "./areas/students/view";
-import { adminView } from "./areas/admin/view";
-import { classView } from "./areas/class/view";
-import { mockView } from "./areas/scores/view";
-import { naesinMenu } from "./shell/naesin";
-import { admissionView } from "./areas/admission/view";
-import { studentBoot, studentLinkInUrl } from "./areas/admission/studentpage";
-import { diagBoot, diagModeInUrl } from "./areas/diag/exam/boot";
-import { dailyView } from "./areas/daily/view";
-import { diagView } from "./areas/diag/view";
+import { resetHome } from "./areas/home/view";
+import { hasView, loadFailed, viewOf, warmViews } from "./shell/views";
 import { applyIcon, loadBrand, onBrand } from "./shared/core/brand";
 
 const root = document.getElementById("app")!;
-// 위쪽 띠 메뉴 키 → 화면(shared/core/menu.ts 와 같은 키). 옛 메뉴 키(scores·analysis·calendar·bank)는 legacyRoute 가 새 자리로 옮긴다.
-// 입시 네 메뉴(생기부·자소서·면접·지원·합격)는 한 화면 코드(admissionView)가 메뉴 키로 갈라 그린다(shared/core/admroute.ts)
-const VIEWS: Record<string, (app: App) => View> = { home: homeView, students: studentsView, mock: mockView, naesin: naesinMenu, class: classView,
-  record: admissionView, essay: admissionView, interview: admissionView, apply: admissionView, admin: adminView, daily: dailyView, diag: diagView };
+// 위쪽 띠 메뉴 키 → 화면은 shell/views.ts(홈 말고는 처음 들어갈 때 불러옴). 옛 메뉴 키(scores·analysis·calendar·bank)는 legacyRoute 가 새 자리로 옮긴다.
 const WS_KEY = "whub_ws";
 
 let clientId = "";
@@ -138,6 +127,9 @@ function drawNow(): void {
   //   메뉴는 있는데 권한만 없으면 학생 화면이 그 탭 자리에 '볼 수 없음' 안내(students/detail.ts hiddenTab).
   //   학생 권한 센터 밖의 학생(입시 목록이 미리 알림·주소로 들어와 403)은 예전 입시 학생 화면으로(#193 검수 2, stuSlot.away)
   const one = !!stuTabOf(r) && oneOk(r);
+  // 그 화면 코드를 아직 받는 중이면 앞 화면을 그대로 두고(아래 상태도 바꾸지 않음) 다 받은 뒤 다시 그린다(shell/views.ts)
+  const view = hasView(one ? "students" : r.menu) ? viewOf(one ? "students" : r.menu, draw) : null;
+  if (view === "wait") return;
   // 그 학생의 입시 세부 화면(자소서·면접 편집, 진단 결과표 — 입시 메뉴의 <학생>/…): 학생 화면에서 들렀다 돌아오는 곳이라 처음 연 목록을 지우지도 바꾸지도 않는다(#193 검수 1)
   const sub = !one && isAdmMenu(r.menu) && isStuId(r.parts[0]);
   const wasIn = (!!stuTabOf(app.route) || (isAdmMenu(app.route.menu) && isStuId(app.route.parts[0]))) && app.route.ws === r.ws;
@@ -154,9 +146,10 @@ function drawNow(): void {
   const allowed = visibleMenus(app).map((m) => m.key);
   // 못 여는 메뉴(권한 없음·없는 주소·준비 중)는 홈으로 말없이 보내지 않고 까닭과 갈 곳을 보인다(품질 97 재검수 X-2)
   // 학생 한 명 화면은 학생 권한으로 연다 — 볼 수 없는 메뉴의 탭 주소(옛 주소를 바꿔 적은 것 등)는 그 탭 자리에 '볼 수 없음' 안내(students/detail.ts)
-  if (!one && (!allowed.includes(r.menu) || !VIEWS[r.menu])) { render(layout(app, { main: menuDenied(app, r.menu) }, logout), root); return; }
-  render(layout(app, (one ? studentsView : VIEWS[r.menu])(app), logout), root);
+  if (!view || (!one && !allowed.includes(r.menu))) { render(layout(app, { main: menuDenied(app, r.menu) }, logout), root); return; }
+  render(layout(app, view === "fail" ? loadFailed() : view(app), logout), root);
   if (moved) root.querySelector("main.main")?.scrollTo(0, 0);
+  warmViews(allowed);
 }
 
 /** 다른 메뉴 표의 학생 이름(data-sheet=<학생>, 비면 링크 주소의 학생)을 보통으로 누르면 화면을 옮기지 않고 학생 요약 옆 창(students/sheet.ts, 뼈대 9절).
@@ -225,10 +218,18 @@ async function start(): Promise<void> {
   if (brandTok !== token.get()) { brandTok = token.get(); void loadBrand(); }
 }
 
+/** 응시·학생 링크 화면: 그 화면 코드를 받아 연다(받는 동안은 예전처럼 빈 바탕). 못 받으면 시작 틀의 연결 오류 안내 */
+function bootOther(open: () => Promise<void>): void {
+  open().catch(() => gate({ kind: "error", msg: "화면 파일을 불러오지 못했습니다. 인터넷 연결을 확인하고 새로 고침해 주세요." }));
+}
+
 async function boot(): Promise<void> {
   initNet(); // 기다림·실패 표시(화면_기준 4-10) — 화면 그리기(hashchange)보다 먼저 듣게 맨 먼저
-  if (diagModeInUrl()) { diagBoot(root); return; } // 고정 PC 응시 화면(?diag=1): 로그인·위 띠 없이 응시만(설계 Dg8 3-3)
-  if (studentLinkInUrl()) { studentBoot(root); return; }
+  // 고정 PC 응시 화면(?diag=1): 로그인·위 띠 없이 응시만(설계 Dg8 3-3) · 학생 링크(?student= · ?id=) — 그 화면 코드만 받아 연다.
+  //   주소 가름은 areas/diag/exam/boot.ts diagModeInUrl · areas/admission/studentpage.ts studentLinkInUrl 과 같은 규칙(그 파일을 불러오지 않고 가르려고 여기에 한 번 더 적음)
+  const q = new URLSearchParams(location.search);
+  if (q.get("diag") === "1") { bootOther(() => import("./areas/diag/exam/boot").then((m) => m.diagBoot(root))); return; }
+  if ((q.get("student") ?? q.get("id") ?? "").trim()) { bootOther(() => import("./areas/admission/studentpage").then((m) => m.studentBoot(root))); return; }
   // 만료 알림은 로그인한 화면에서 처음 401 을 받았을 때 한 번만(로그인 화면 뒤에 남은 요청의 401 은 무시)
   setExpiredHandler(() => { if (app) endSession("로그인이 만료되었습니다. 다시 로그인해 주세요."); });
   // 권한이 바뀌면 화면이 따라온다(창으로 돌아올 때 · 403). 계정을 더 쓸 수 없게 됐으면(차단 등 401) 로그인을 끝낸다
