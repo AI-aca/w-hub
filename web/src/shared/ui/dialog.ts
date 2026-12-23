@@ -224,6 +224,14 @@ function ghost(d: HTMLDialogElement, sheet: boolean): void {
 /** 창 위에 보통 창을 여는가(뼈대 9절 — 겹쳐도 되는 것은 확인 창·고르기 창뿐). 화면 코드가 규칙을 어기면 개발 중 오류로 알린다(시험 로그에 남음) */
 const stackBad = (kind: "dialog" | "sheet", opt: { confirm?: boolean; choice?: boolean }): boolean => kind === "dialog" && !opt.confirm && !opt.choice && OPEN.some((x) => !x.sheet && x.d.isConnected);
 function mount(kind: "dialog" | "sheet", title: string, head: () => TemplateResult, body: DialogBody, opt: DialogOpt & SheetOnly & { confirm?: boolean; choice?: boolean; className?: string; onClose?: () => void }): DialogHandle & { el: HTMLDialogElement } {
+  // 같은 제목의 보통 창 · 옆 창이 이미 열려 있으면 또 열지 않는다(열린 창이 그대로 맨 위). 읽기를 기다린 뒤 여는 단추를 빨리 두 번 누르면
+  //   (읽기는 다시 누름을 막지 않는다 — net.ts) 두 읽기가 끝날 때마다 같은 창이 하나씩 열려 겹쳤다(PR 389 보고 흠 1 — 합격 사례 원본 ·
+  //   바꾼 글자 보기 · 합격자 근거 · 시험지 원문 보기). 창이 열려 있는 동안 뒤 화면은 눌리지 않으므로(모달) 같은 제목의 두 번째 열기는 그 겹친 누름뿐이다.
+  //   확인 창 · 고르기 창은 빼고(답을 기다리는 약속이 있어 열지 않으면 끝나지 않는다). 돌려주는 손잡이는 아무 일도 하지 않는다(열린 창은 처음 연 쪽 것)
+  if (!opt.confirm && !opt.choice) {
+    const same = OPEN.find((x) => x.sheet === (kind === "sheet") && x.d.isConnected && x.d.getAttribute("aria-label") === title);
+    if (same) return { el: same.d, close: () => {}, redraw: () => {}, cancel: () => {} };
+  }
   if (stackBad(kind, opt)) console.error(`창 위에 보통 창을 열었습니다(${title}) — 겹쳐도 되는 것은 확인 창(ask)·고르기 창(openChoice)뿐입니다`);
   const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const d = document.createElement("dialog");
@@ -369,7 +377,7 @@ export function openSheet(title: string, body: DialogBody, opt: SheetOnly & Pick
   const sid = `sheet-sub-${++askSeq}`;
   const m = mount("sheet", title, () => html`<div class="dh"><div><h2>${title}</h2>${opt.subtitle ? html`<div class="note" id=${sid} aria-live="polite">${opt.subtitle()}</div>` : ""}</div>
     <div class="sp"></div>${closeBtn(() => h?.cancel())}</div>`, body, opt);
-  if (opt.subtitle) m.el.setAttribute("aria-describedby", sid);
+  if (opt.subtitle && !m.el.hasAttribute("aria-describedby")) m.el.setAttribute("aria-describedby", sid); // 이미 열린 같은 옆 창을 돌려받았으면 그 창의 것을 그대로
   h = { close: m.close, redraw: m.redraw, cancel: m.cancel }; // 주소가 바뀌면 닫기는 위 hashchange 한곳(고친 것이 있으면 먼저 묻는다)
   return h;
 }

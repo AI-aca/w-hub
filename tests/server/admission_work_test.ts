@@ -91,8 +91,11 @@ Deno.test({ name: "준비: 영역 켜기(시험 DB 만)·계정(열람·입력·
 
 Deno.test({ name: "① 0025 처음 값: 입시 관리 자료가 있으면 켬 · 생기부 자료만 있으면 끔 · 없으면 켬 · 다시 돌려도 사람이 바꾼 값 그대로", ...opts, fn: async () => {
   // 시험 DB 에서만: 칸을 빼고 0025 를 다시 돌려 '이미 자료가 있는 DB 에 처음 넣는' 경우를 만든다
-  await sql`alter table admission.profiles drop column work_manage`;
-  await sql.unsafe(MIG);
+  //   칸 빼기와 0025 를 한 트랜잭션으로: 0025 가 실패해도 칸을 뺀 채 끝나지 않는다(뒤 시험·다음 묶음이 칸 없는 DB 를 받지 않음).
+  await sql.begin(async (tx) => {
+    await tx`alter table admission.profiles drop column work_manage`;
+    await tx.unsafe(MIG);
+  });
   const want: Record<string, boolean | null> = { 없음: null, 파일: false, 진단: false, 자소: null, 과고: null, 지원: null, 링크: null, 합불: true, 남: false };
   for (const [k, v] of Object.entries(want)) eq(await wm(k), v, `${k}: 입시 칸 줄 값(null = 줄 없음 = 켬)`);
   const by = await listBy();

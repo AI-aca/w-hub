@@ -1,6 +1,8 @@
 // 가짜 파일 저장소(Supabase Storage 흉내, 메모리): 서버 함수 lib/storage.ts 가 부르는 주소만 흉내 낸다.
 //   저장소 보기·만들기 · 올릴 주소 만들기 · 그 주소로 올리기(PUT, 폼 또는 그대로) · 크기 보기(HEAD) · 내려받기 · 보기 주소 만들기 · 목록 · 지우기.
 //   서비스 키가 맞아야 한다(올리기는 주소의 token 만). 보기 주소의 유효 시간(expiresIn)을 기록해 시험이 10분인지 본다.
+import { portFree } from "./port_free.ts";
+
 export const FAKE_KEY = "fake-service-key";
 export interface FakeStorage { url: string; buckets: Map<string, { public: boolean; limit: number; mime: string[] }>; files: Map<string, Uint8Array>; signs: { path: string; seconds: number }[]; close: () => Promise<void> }
 
@@ -8,6 +10,7 @@ export function serveStorage(port: number): FakeStorage {
   const buckets = new Map<string, { public: boolean; limit: number; mime: string[] }>(), files = new Map<string, Uint8Array>(), tokens = new Map<string, string>();
   const signs: { path: string; seconds: number }[] = [];
   const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json", "access-control-allow-origin": "*" } });
+  portFree(port, "가짜 파일 저장소", "파일 올리기·내려받기가 엉뚱한 곳으로 갑니다");
   const ac = new AbortController();
   const server = Deno.serve({ port, signal: ac.signal, onListen: () => {} }, async (req) => {
     const u = new URL(req.url), p = decodeURIComponent(u.pathname.replace(/^\/storage\/v1/, ""));
