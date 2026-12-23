@@ -138,9 +138,11 @@ async function save(app: App): Promise<void> {
       questions: e.qs.map((q) => ({ label: q.label, content: q.content, limit_chars: num(q.limit), details: q.details.map((d) => ({ title: d.title, limit_chars: num(d.limit) })) })),
     });
     Q.busy = false; toast("자소서 문항을 저장했습니다.", "ok"); svSet("saved", "자소서 문항을 저장했습니다."); dh?.close(); await load(app); // 바쁨을 끈 뒤 닫기
-  } catch (err) { Q.msg = errMsg(err); svSet("failed", Q.msg); }
+  } catch (err) { Q.msg = errMsg(err); svSet("failed", Q.msg); if (moved(err)) await load(app); }
   Q.busy = false; rd(app);
 }
+/** 다른 분이 먼저 고쳤거나(409) 지운(404) 설정 — 목록을 새로 받는다(전에는 옛 판이 남아 새로 고칠 때까지 고치기 · 삭제가 계속 거절됐다, 저장 걷기 12-24) */
+const moved = (e: unknown): boolean => { const st = (e as { status?: number }).status; return st === 409 || st === 404; };
 /** 문항 제한 글자(서버 questionLimit 과 같음): 문항 글자수가 0 보다 크면 그것, 아니면 소문항 글자수 합 */
 const qLim = (limit: number | null, details: (number | null)[]) => (limit != null && limit > 0 ? limit : details.reduce<number>((a, d) => a + (d ?? 0), 0));
 /** 글자수 · 공백 규칙을 바꾸면 이미 쓴 자소서의 넘음 표시가 바뀐다 → 문항마다 "이미 쓴 n건 가운데 새 글자수를 넘는 것 m건"(총괄 결정 12-23).
@@ -163,7 +165,7 @@ function limitHit(e: Edit): string {
 async function remove(app: App, s: School): Promise<void> {
   if (!await ask("문항 삭제", `${s.school_name} ${s.school_year ?? "기본"} 문항 설정을 삭제할까요? 학생이 이미 쓴 자소서 글은 삭제되지 않습니다.`, "삭제")) return;
   Q.busy = true; app.redraw();
-  try { await api("admEssaySchoolDelete", { id: s.id, ver: s.ver }); toast("삭제했습니다.", "ok"); if (Q.edit?.id === s.id) dh?.close(); await load(app); } catch (err) { toast(errMsg(err), "bad"); }
+  try { await api("admEssaySchoolDelete", { id: s.id, ver: s.ver }); toast("삭제했습니다.", "ok"); if (Q.edit?.id === s.id) dh?.close(); await load(app); } catch (err) { toast(errMsg(err), "bad"); if (moved(err)) await load(app); }
   Q.busy = false; app.redraw();
 }
 
