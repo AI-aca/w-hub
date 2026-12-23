@@ -245,6 +245,9 @@ test("온라인 진단 설정(작업공간 B) › 세부영역·고유명사 · 
   await owner(page);
   for (const [t, label] of [["words", "세부영역·고유명사"], ["avg", "학급 평균"], ["ai", "AI 지시문"]] as const) {
     await page.goto(`/#/yonsei/diag/settings?t=${t}`);
+    // 앞 탭(학급 평균)에 틀린 값을 넣어 둔 채라 떠날 때 묻는다 — 저장하지 않고 옮긴다
+    const lv = page.getByRole("dialog", { name: "화면을 옮길까요?" });
+    if (await lv.isVisible({ timeout: 2000 }).catch(() => false)) await lv.getByRole("button", { name: "버리고 옮기기" }).click();
     await idle(page);
     await expect(page.locator(".content").first()).toBeVisible({ timeout: 60_000 });
     await page.waitForTimeout(800);
