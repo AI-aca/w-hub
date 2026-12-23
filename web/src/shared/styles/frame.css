@@ -329,6 +329,11 @@ dialog .dh h2{word-break:keep-all;overflow-wrap:break-word}
   main.main>.head>.cond>:first-child{margin-top:var(--sp-3)}
   main.main>.head>.cond>.cond-lead,main.main>.head:not(:has(.cond-lead))>.tabs{position:sticky;top:0;z-index:var(--z-sticky);margin-left:0;margin-right:0;padding-left:var(--sp-4);padding-right:var(--sp-4);background:var(--bg-main)}
 }
+/* 넓은 화면(768 이상) 머리에 주된 단추가 있으면: 칩이 길어(지원학교 둘 · 리눅스 글꼴) 줄이 넘칠 때 칩 묶음 안에서 줄을 바꾼다 —
+   보조 단추 · 주된 단추는 제목 줄 오른쪽에 그대로(자소서 편집 [저장하기]가 둘째 줄로 내려감, 총괄 12-23). 칩이 짧으면 전과 같은 한 줄 */
+@media (min-width:768px){
+  .hrow:has(.btn.pri)>.hchips{display:flex;flex:1 1 0;min-width:160px;flex-wrap:wrap;align-items:center;gap:var(--sp-1) var(--sp-2)}
+}
 .thfloat{position:fixed;z-index:var(--z-sticky);pointer-events:none;background:var(--bg-main)}
 .thf-t{padding:var(--sp-1) 0;font-size:var(--fs-m);font-weight:700;color:var(--head)}
 .thf-in{overflow:hidden;border-bottom:1px solid var(--line)}
