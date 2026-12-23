@@ -23,6 +23,9 @@ export const token = {
 type Handler = () => void;
 let onExpired: Handler = () => {};
 export const setExpiredHandler = (h: Handler) => { onExpired = h; };
+/** 서버가 403(권한 없음)을 줄 때 — 그사이 원장님이 권한을 바꿨을 수 있어 내 권한을 다시 읽게(shell/permwatch.ts) */
+let onForbidden: Handler = () => {};
+export const setForbiddenHandler = (h: Handler) => { onForbidden = h; };
 
 /** 응답을 기다리는 같은 요청(같은 동작·같은 내용·같은 작업공간) — 두 번 눌러도, 화면이 같은 것을 두 번 불러도 서버에는 한 번만 간다(docs/화면_기준.md 4-10).
  *  합쳐진 호출자들은 같은 응답 객체를 함께 받는다: 받은 응답을 제자리에서 바꾸지(정렬·뒤집기·칸 지우기) 말고 복사해서 바꾼다(#161 검수 낮음 5)
@@ -126,6 +129,7 @@ async function call<T>(action: string, body: Record<string, unknown>, stop: Abor
     const code = String(data.code ?? (res.status === 401 && action !== "login" ? "no_session" : ""));
     const err = new ApiError(String(data.error ?? `요청에 실패했습니다 (${res.status})`), code, res.status);
     if (res.status === 401 && err.code === "no_session" && action !== "me") onExpired();
+    if (res.status === 403 && action !== "me") onForbidden();
     throw err;
   }
   return data as T;

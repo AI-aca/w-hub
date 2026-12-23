@@ -137,3 +137,54 @@ export async function auditPrint(page: Page, out: string, name: string, o: { pap
   if (o.allowPages) expect.soft(n, `${name}: 쪽 수`).toBeLessThanOrEqual(o.allowPages);
   return res;
 }
+
+/** 그림으로 만든 PDF 파일(생기부 진단 결과표 [PDF로 저장] — 쪽마다 JPEG 한 장) 점검: 쪽 수 · A4 크기 · 빈 쪽(그림에 글자색 점이 거의 없음)
+ *  · 쪽 사이 잘림(이어지는 쪽의 그림 위 끝(위 여백 14mm) 바로 아래 줄에 진한 점 = 글자가 쪽 경계에서 잘림. 새 종이로 시작하는 쪽은 뺌) + 미리보기 사진. 글자 층이 없어 글로는 못 본다 */
+export async function auditPdfFile(page: Page, out: string, name: string, bytes: Uint8Array, o: { minPages?: number; maxPages?: number; topMm?: number } = {}): Promise<{ pages: number; blank: number[]; cut: number[]; a4: boolean }> {
+  mkdirSync(out, { recursive: true });
+  const v = await page.context().newPage();
+  await v.route("http://pdfjs.test/**", (r) => {
+    const f = new URL(r.request().url()).pathname.slice(1);
+    if (f === "view.html") return r.fulfill({ contentType: "text/html", body: "<!doctype html><body style='margin:0;background:#9aa3ad'><div id=p style='display:flex;flex-direction:column;align-items:center;gap:14px;padding:14px'></div></body>" });
+    return r.fulfill({ contentType: "text/javascript", body: readFileSync(`${PDFJS}/${f}`) });
+  });
+  await v.goto("http://pdfjs.test/view.html");
+  const r = await v.evaluate(async ([b64, topMm]) => {
+    const lib = await import("http://pdfjs.test/pdf.min.mjs" as string);
+    lib.GlobalWorkerOptions.workerSrc = "http://pdfjs.test/pdf.worker.min.mjs";
+    const bytes = Uint8Array.from(atob(b64 as string), (c) => c.charCodeAt(0));
+    const doc = await lib.getDocument({ data: bytes }).promise;
+    const blank: number[] = [], cut: number[] = [];
+    let a4 = true;
+    for (let i = 1; i <= doc.numPages; i++) {
+      const pg = await doc.getPage(i), [, , w, h] = pg.view as number[];
+      if (Math.abs(w - 595.28) > 2 || Math.abs(h - 841.89) > 2) a4 = false;
+      const vp = pg.getViewport({ scale: 96 / 72 });
+      const c = document.createElement("canvas"); c.width = vp.width; c.height = vp.height; c.style.boxShadow = "0 1px 4px #0006";
+      if (i <= 6) document.getElementById("p")!.appendChild(c);
+      await pg.render({ canvasContext: c.getContext("2d")!, viewport: vp, canvas: c }).promise;
+      const g = c.getContext("2d")!, img = g.getImageData(0, 0, c.width, c.height).data;
+      const dark = (y: number) => { let n = 0; for (let x = 0; x < c.width; x++) { const k = (y * c.width + x) * 4; if (0.3 * img[k] + 0.59 * img[k + 1] + 0.11 * img[k + 2] < 110) n++; } return n; };
+      let ink = 0; for (let y = 0; y < c.height; y += 2) ink += dark(y);
+      if (ink < 200) blank.push(i);
+      // 새 종이(머리 제목 + 아래 긴 진한 선)로 시작하는 쪽은 경계가 아니다 — 위 70px 안에 폭 60% 넘는 진한 줄이 있으면 건너뜀
+      if (i > 1) {
+        const y0 = Math.ceil(c.height * (topMm as number) / 297) + 1;
+        let head = false; for (let y = y0; y < y0 + 70; y++) if (dark(y) > c.width * 0.6) { head = true; break; }
+        if (!head && dark(y0) + dark(y0 + 1) > 6) cut.push(i);
+      }
+    }
+    return { pages: doc.numPages as number, blank, cut, a4 };
+  }, [Buffer.from(bytes).toString("base64"), o.topMm ?? 14] as const);
+  await v.setViewportSize({ width: 830, height: 900 });
+  await v.screenshot({ path: `${out}/${name}.png`, fullPage: true });
+  await v.close();
+  writeFileSync(`${out}/${name}.json`, JSON.stringify(r, null, 1));
+  console.log(`[PDF 파일] ${name} 쪽 ${r.pages} · A4 ${r.a4 ? "예" : "아니오"} · 빈 쪽 ${r.blank.length} · 쪽 사이 잘림 ${r.cut.length}`);
+  expect.soft(r.a4, `${name}: A4 크기`).toBe(true);
+  expect.soft(r.blank, `${name}: 빈 쪽`).toEqual([]);
+  expect.soft(r.cut, `${name}: 쪽 경계에서 잘린 글자`).toEqual([]);
+  if (o.minPages) expect.soft(r.pages, `${name}: 쪽 수(아래)`).toBeGreaterThanOrEqual(o.minPages);
+  if (o.maxPages) expect.soft(r.pages, `${name}: 쪽 수(위)`).toBeLessThanOrEqual(o.maxPages);
+  return r;
+}

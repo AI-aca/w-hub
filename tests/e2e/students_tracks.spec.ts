@@ -1,5 +1,5 @@
-// 4-A 화면 시험: 학생 탭 '구분' 고르기(작업공간 A). 기준 57번 5절 — 처음 열면 고른 구분의 지금 학생만, 나머지는 찾을 때만.
-//   실서버와 같은 모양(54명 모두 실전특강 수강)에서 처음 화면이 '실전특강 54'로 열리는지, 겹치는 학생·구분 없는 학생·지난 학생,
+// 4-A 화면 시험: 학생 탭 '구분' 고르기(작업공간 A). 처음 열면 구분은 '전체'(구분 없는 학생도 보이게 — 총괄 결정 12-23), 고른 구분은 기억.
+//   실서버와 같은 모양(54명 모두 실전특강 수강)에서 처음 화면이 '전체 54'로 열리는지, 겹치는 학생·구분 없는 학생·지난 학생,
 //   영재학교·과학고 등록/끝냄(관리), 400명 넘는 경우의 처음 화면, 작업공간 B(구분·센터 고르기 없음)를 본다.
 //   연도 고르기(설계 60번): 처음에는 올해, 지난 해·연도 없음·전체, 새해 첫날처럼 올해가 비면 최근 해 + 알림.
 //   화면 말(검수 M-2): 다닌 해는 'N년', 입시 학년도는 '입시 N학년도'. 구분은 명단·표·상세 머리·카드 머리 모두 고른 연도 기준(M-3).
@@ -34,15 +34,16 @@ function seedSpecial(from: number, n: number): void {
     insert into class.enrollments (course_id, student_id) select (select id from class.courses where workspace_id = 'weiz' and name = '2028 영재학교반'), id from s;`);
 }
 
-test("실서버와 같은 모양(54명 모두 실전특강): 처음 화면은 '실전특강 54'", async ({ page }) => {
+test("실서버와 같은 모양(54명 모두 실전특강): 처음 화면은 '전체 54'", async ({ page }) => {
   seedSpecial(1, 54);
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "owner@test.kr", "원장");
   await page.goto("/#/weiz/students");
-  await expect(pick(page)).toHaveValue("special");
-  await expect(pick(page).locator("option:checked")).toHaveText("실전특강 54");
-  await expect(what(page)).toContainText("실전특강 54명");
+  await expect(pick(page)).toHaveValue("all");
+  await expect(pick(page).locator("option:checked")).toHaveText("전체 54");
+  await expect(what(page)).toContainText("전체 54명");
+  await expect(pick(page).locator("option[value=special]")).toHaveText("실전특강 54");
   await expect(rows(page)).toHaveCount(54);
   await expect(rows(page).first()).toContainText("실전");
   await expect(page.locator(".main table")).toContainText("구분");
@@ -61,11 +62,11 @@ test("연도·구분: 처음에는 올해, 지난 해·연도 없음·전체는 
   await page.goto("/");
   await loginAs(page, "owner@test.kr");
   await page.goto("/#/weiz/students");
-  // 처음: 올해(실전 54 + 영과만), 구분은 그 해에 학생이 있는 첫 구분
+  // 처음: 올해(실전 54 + 영과만), 구분은 전체
   await expect(yearSel(page)).toHaveValue(String(Y));
   await expect(yearSel(page).locator("option:checked")).toHaveText(`${Y}년(올해) 55`);
-  await expect(pick(page)).toHaveValue("manage");
-  await expect(what(page)).toContainText(`${Y}년 · 입시 관리 1명`);
+  await expect(pick(page)).toHaveValue("all");
+  await expect(what(page)).toContainText(`${Y}년 · 전체 55명`);
   await expect(page.locator(".cond")).not.toContainText("학년도"); // 조건 줄에는 '학년도'가 없다(한 화면 한 뜻)
   await pick(page).selectOption("special");
   await expect(what(page)).toContainText("실전특강 54명");
@@ -149,26 +150,28 @@ test("연도·구분: 처음에는 올해, 지난 해·연도 없음·전체는 
   await shot(page, "45_학생_구분_변경기록");
 });
 
-test("고른 구분은 다시 열어도 기억(세 구분만), 열람 계정은 등록 단추 없음", async ({ page }) => {
+test("고른 구분은 다시 열어도 기억(전체·구분 없음 포함), 열람 계정은 등록 단추 없음", async ({ page }) => {
   sql(`insert into core.users (email, name, status) values ('vw@test.kr', '열람', 'approved') on conflict do nothing;
        insert into core.memberships (email, workspace_id, area, role) values ('vw@test.kr', 'weiz', 'students', 'viewer') on conflict do nothing;`);
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "vw@test.kr");
   await page.goto("/#/weiz/students");
-  await expect(pick(page)).toHaveValue("manage");
+  await expect(pick(page)).toHaveValue("all"); // 기억한 구분이 없으면 전체
+  await expect(what(page)).toContainText("전체 55명");
+  await pick(page).selectOption("manage");
   await expect(what(page)).toContainText("입시 관리 2명");
   await pick(page).selectOption("special");
   await page.goto("about:blank"); await page.goto("/#/weiz/students"); // 조건 없는 주소(메뉴로 새로 열기)
   await expect(pick(page)).toHaveValue("special");
   await expect(what(page)).toContainText("실전특강 54명");
-  // '전체'는 기억하지 않는다(메뉴로 새로 열면 고른 구분의 지금 학생만). 새로 고침은 주소 조건 그대로(화면_기준 3-0)
+  // '전체'도 기억한다(총괄 결정 12-23). 새로 고침은 주소 조건 그대로(화면_기준 3-0)
   await pick(page).selectOption("all");
   await expect(what(page)).toContainText("전체 55명");
   await page.reload();
   await expect(pick(page)).toHaveValue("all");
   await page.goto("about:blank"); await page.goto("/#/weiz/students"); // 조건 없는 주소로 새로 열기
-  await expect(pick(page)).toHaveValue("special");
+  await expect(pick(page)).toHaveValue("all");
   await pick(page).selectOption("manage");
   await row(page, "영과만").click();
   await expect(page.getByLabel("학생 구분")).toContainText(`입시 ${Y + 2}학년도`);

@@ -170,7 +170,7 @@ test("관리 걷기(1707)", async ({ browser }) => {
   await press(role(ws1e, "성적·모의고사", "열람"));
   await press(role(ws1e, "학생", "없음"));
   await press(dlg.getByRole("button", { name: "저장" }));
-  await toastHas(page, "다음 접속부터 바뀐 권한이 적용됩니다.");
+  await toastHas(page, "바뀐 권한은 바로 적용됩니다");
   await expect(urow).toContainText("열람 1");
   await lp.goto("/#/weiz/home");
   await lp.reload(); await idle(lp);

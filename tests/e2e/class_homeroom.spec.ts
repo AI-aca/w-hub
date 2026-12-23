@@ -4,6 +4,7 @@
 // 자료는 서버 기능으로 넣는다(가상 이름 · 가상 학교, 실제 학생 아님). 파일마다 DB 를 비우고(resetDb) 스스로 만든다.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { auditPrint } from "./print_audit";
 import { API, SIGN, WEB } from "./urls";
 import { seedTermMock } from "./term_mock_seed";
 import { gradeOf } from "../../web/src/shared/core/grade";
@@ -168,4 +169,22 @@ test("반편성 승급 · 유급 후보: 받은 총점에 소수 꼬리가 있�
   await expect(kpi.locator("[data-promo=down]").first()).toHaveText("↓ 유급 가상가3 총점 70.3");
   await expect(page.locator(".content")).not.toContainText("70.3000");
   await page.unroute(API);
+});
+
+// 11월 진단 학생 리포트 인쇄: 학기에 잇지 않은 가상 모의고사 둘(준비의 11월 두 회)을 리포트 기간 0(11월 진단)으로 저장 → 반 전체 인쇄를 A4 로 점검
+test("인쇄물 점검: 11월 진단 학생 리포트 반 전체 인쇄(A4 미리보기)", async ({ page, request }) => {
+  test.setTimeout(240_000);
+  const pv = await call(request, "reportPeriods", { term_id: S.term });
+  const ids = (pv.choices as J[]).map((x) => x.id);
+  expect(ids.length, "학기에 잇지 않은 가상 모의고사 둘").toBe(2);
+  const saved = await call(request, "reportPeriodSave", { term_id: S.term, periods: [{ no: 0, name: "11월 진단", ids }], from: pv.saved ? (pv.periods as J[]).map((p) => ({ no: p.no, ver: p.ver })) : [] });
+  expect(saved.conflict ?? false).toBe(false);
+  await owner(page, `/#/weiz/class/${S.term}/report/${S.cls[0]}/nov`);
+  const all = page.getByRole("button", { name: "반 전체 인쇄·PDF" });
+  await expect(all).toBeVisible({ timeout: 20_000 });
+  await page.evaluate(() => { window.print = () => {}; });
+  await all.click();
+  await expect(page.locator("#paper-print .paper").first()).toBeVisible();
+  await auditPrint(page, `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/print_all`, "A_실전특강_11월진단_반전체");
+  await page.evaluate(() => dispatchEvent(new Event("afterprint")));
 });

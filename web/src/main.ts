@@ -21,6 +21,7 @@ import { stuSlot, visibleStudents } from "./shell/stuslot";
 import { studentSheet } from "./shell/studentreg";
 import { renderGate } from "./shell/gate";
 import { type LoginResp, stopPendingWatch, watchPending } from "./shell/pendwatch";
+import { tellAccessChange, watchAccess } from "./shell/permwatch";
 import { layout, visibleMenus, watchMore } from "./shell/layout";
 import { MENUS } from "./shared/core/menu";
 import { menuDenied } from "./shell/denied";
@@ -173,6 +174,21 @@ function sheetClick(e: MouseEvent): void {
   void quietly(() => open(at, id, to, hash)).finally(() => a.removeAttribute("aria-busy"));
 }
 
+/** 권한이 바뀐 뒤(shell/permwatch.ts — 창으로 돌아올 때 · 403): 메뉴·화면을 새 권한으로 맞춘다(총괄 결정 12-23).
+ *  지금 화면을 더 볼 수 없을 때에만 안내와 함께 홈으로 — 쓰던 글이 있으면 옮기기 전에 묻는다(shared/ui/dialog.ts 떠날 때 묻기). 볼 수 있으면 다시 그리기만 */
+function accessChanged(me: MeResp): void {
+  if (!app) return;
+  if (!me.workspaces.length) { gate({ kind: "noarea", email: me.user.email }); return; }
+  const old = app.me;
+  app.me = me;
+  tellAccessChange(old, me);
+  const r = parseRoute(), inWs = me.workspaces.some((w) => w.id === r.ws);
+  const ok = inWs && (r.menu === "home" || (!!stuTabOf(r) && oneOk(r)) || visibleMenus({ ...app, ws: r.ws }).some((m) => m.key === r.menu));
+  if (ok) { draw(); return; }
+  toast("권한이 바뀌어 이 화면을 더 볼 수 없습니다. 홈으로 옮겼습니다.");
+  replaceHash(href(inWs ? r.ws : me.workspaces[0].id, "home"));
+}
+
 /** 이 학생 주소를 학생 한 명 화면으로 여는가(아니면 그 메뉴 화면 — 입시는 예전 입시 학생 화면, 그 밖은 '못 여는 메뉴') */
 function oneOk(r: Route): boolean {
   const a = { ...app!, ws: r.ws };
@@ -212,6 +228,8 @@ async function boot(): Promise<void> {
   if (studentLinkInUrl()) { studentBoot(root); return; }
   // 만료 알림은 로그인한 화면에서 처음 401 을 받았을 때 한 번만(로그인 화면 뒤에 남은 요청의 401 은 무시)
   setExpiredHandler(() => { if (app) endSession("로그인이 만료되었습니다. 다시 로그인해 주세요."); });
+  // 권한이 바뀌면 화면이 따라온다(창으로 돌아올 때 · 403). 계정을 더 쓸 수 없게 됐으면(차단 등 401) 로그인을 끝낸다
+  watchAccess(() => app?.me ?? null, accessChanged, () => { if (app) endSession("계정 상태가 바뀌었습니다. 다시 로그인해 주세요."); });
   replayToasts();
   token.onChange(() => { if (!token.get()) stopLoops(); }); // 로그아웃·만료: 5초 확인·다시 보내기 등 주기 작업을 모두 멈춤
   window.addEventListener("hashchange", draw);

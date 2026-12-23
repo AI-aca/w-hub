@@ -5,11 +5,12 @@ import { api, ApiError } from "../../shared/core/api";
 import { href, parseRoute, withQ } from "../../shared/core/route";
 import { isAdmMenu } from "../../shared/core/admroute";
 import { stuSlot } from "../../shell/stuslot";
+import { onAccessChange } from "../../shell/permwatch";
 import { stillHere, type StuTab, stuTabHref } from "../../shared/core/sturoute";
 import { errMsg } from "../../shared/ui/ui";
 import type { TableState } from "../../shared/ui/table";
 import { type App, centersOf } from "../../shell/app";
-import { countPicks, countYears, firstPick, firstYear, inYear, type Pick, savedPick, type Track, type TrackDetail, tracksIn, type TrackRow, type YearPick } from "./tracks";
+import { countYears, firstYear, inYear, type Pick, savedPick, type Track, type TrackDetail, tracksIn, type TrackRow, type YearPick } from "./tracks";
 import type { ForeignReg } from "./foreign_reg";
 
 export interface Row extends TrackRow { id: string; name: string; name_no: number; center_id: number | null; school_name: string; entry_year: number | null; status: string; updated_at: string }
@@ -94,13 +95,20 @@ export interface AdmTrack {
 }
 export interface AdmResp { admission: { registered: boolean; target: unknown; tracks: AdmTrack[] } | null }
 
-/** 처음 여는 목록의 구분 = 이 사람이 기억해 둔 구분, 없으면 그 해에 학생이 있는 첫 구분 */
-const defaultPick = (app: App): Pick => savedPick(app.me.user.email, app.ws) || firstPick(countPicks(inYearRows(S.rows)));
+/** 처음 여는 목록의 구분 = 이 사람이 기억해 둔 구분, 없으면 전체(구분 없는 학생도 보이게 — 총괄 결정 12-23) */
+const defaultPick = (app: App): Pick => savedPick(app.me.user.email, app.ws) || "all";
 /** 연도·구분을 처음 열 때의 값으로(올해 · 기억한 구분) */
 export function defaultPicks(app: App): void {
   ({ year: S.year, note: S.yearNote } = firstYear(countYears(S.rows)));
   if (S.tracked) S.pick = defaultPick(app);
 }
+
+// 학생 권한(단계·센터)이 바뀌면 받아 둔 명단을 다시 받는다(넓히면 새 센터 학생이 보이고, 좁히면 빠짐 — 총괄 결정 12-23).
+//   [정보 고치기] 창을 쓰는 중이면 그 창은 그대로 둔다(명단만 다시 받음 — 고치던 글은 S.form 에 남음)
+onAccessChange((old, now) => {
+  const k = (m: typeof old) => JSON.stringify(m.access[S.ws]?.students ?? null);
+  if (S.ws && k(old) !== k(now)) { S.loaded = false; S.err = ""; }
+});
 
 export async function loadList(app: App): Promise<void> {
   S.loading = true;
