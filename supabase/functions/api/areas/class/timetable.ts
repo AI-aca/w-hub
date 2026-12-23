@@ -6,6 +6,9 @@ import { resendOf } from "../../lib/resend.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { hhmm, refsOf, sameVer, termOf, ymdDate } from "../../lib/scope.ts";
 import { fail, numIn, numMsg, str } from "../../lib/util.ts";
+import { seenVer } from "../../lib/seen.ts";
+/** 삭제할 줄을 그사이 다른 분이 고침(시각 · 반 칸 — 반 칸 저장도 줄의 판을 올린다) */
+const DEL_STALE = "그사이 다른 분이 이 줄이나 반 칸을 고쳐 삭제하지 않았습니다. 바뀐 내용을 확인한 뒤 다시 삭제해 주세요.";
 /** 고칠 줄 번호(없으면 새 줄): 빈 값·0 은 새 줄(옛 화면 그대로), 그 밖은 1 이상 정수만(검수 PR #90 중간-1) */
 const rowId = (v: unknown, what: string) => (v == null || v === "" || v === 0 ? 0 : numIn(v, what));
 import { type Change, diffs, logChanges } from "../../lib/class_change.ts";
@@ -136,15 +139,20 @@ export default [
     },
   }),
 
+  /** 시간대 삭제: id · ver(화면이 본 판 — 있으면 견주고 다르면 409). 반 칸도 같이 지워지므로 칸 내용까지 바뀐 내역에 남긴다 */
   defineAction({
     name: "slotDelete", who: { area: "class", need: "editor" },
     run: async ({ tx, ws, body, me }) => {
       const t = await termOf(tx, ws, body.term_id);
       const sid = numIn(body.id, "시간대");
-      const was = await slotRow(tx, sid);
-      const [r] = await tx`delete from class.slots where id = ${sid} and term_id = ${t.id} returning id::int as id`;
+      const [r] = await tx`select id::int as id, ver from class.slots where id = ${sid} and term_id = ${t.id} for update`;
       if (!r) fail("없는 시간대입니다.", 404, "not_found");
-      await logChanges(tx, ws, me.email, [{ course_id: t.course_id, term_id: t.id, target: "slot", kind: "delete", ref_id: r.id, before: was, after: null, label: slotLabel(was) }]);
+      seenVer(r.ver, body.ver, DEL_STALE);
+      const was = await slotRow(tx, sid), wasCells = await cellsSnap(tx, "slot", sid);
+      await tx`delete from class.slots where id = ${sid}`;
+      const base = { course_id: t.course_id, term_id: t.id, ref_id: r.id as number };
+      await logChanges(tx, ws, me.email, [{ ...base, target: "slot", kind: "delete", before: was, after: null, label: slotLabel(was) },
+        ...cellChanges({ ...base, target: "slot_cell" }, slotLabel(was), wasCells, new Map())]);
       await log(tx, me.email, "시간표 요약 삭제", { term_id: t.id, slot_id: r.id }, ws, "class");
       return await termData(tx, t.id);
     },
@@ -217,17 +225,21 @@ export default [
     },
   }),
 
+  /** 회차 삭제: id · ver(시간대 삭제와 같음) */
   defineAction({
     name: "sessionDelete", who: { area: "class", need: "editor" },
     run: async ({ tx, ws, body, me }) => {
       const t = await termOf(tx, ws, body.term_id);
       // 회차 줄을 먼저 잠근다: 성적 칸 저장(recordSave·recordsPaste)도 이 줄을 잠그므로, 성적 확인과 지우기 사이에 성적이 들어와 함께 지워지지 않는다(D1).
-      const [s] = await tx`select id from class.sessions where id = ${numIn(body.id, "회차")} and term_id = ${t.id} for update`;
+      const [s] = await tx`select id, ver from class.sessions where id = ${numIn(body.id, "회차")} and term_id = ${t.id} for update`;
       if (!s) fail("없는 회차입니다.", 404, "not_found");
       if ((await tx`select 1 from class.records where session_id = ${s.id} limit 1`).length) fail("성적이 입력된 회차는 지울 수 없습니다. 성적을 먼저 지우세요.");
-      const was = await sessionRow(tx, s.id as number);
+      seenVer(s.ver, body.ver, DEL_STALE);
+      const was = await sessionRow(tx, s.id as number), wasCells = await cellsSnap(tx, "session", s.id as number);
       const [r] = await tx`delete from class.sessions where id = ${s.id} returning id, on_date::text as on_date`;
-      await logChanges(tx, ws, me.email, [{ course_id: t.course_id, term_id: t.id, target: "session", kind: "delete", session_id: Number(s.id), before: was, after: null, label: sessionLabel(was) }]);
+      const base = { course_id: t.course_id, term_id: t.id, session_id: Number(s.id) };
+      await logChanges(tx, ws, me.email, [{ ...base, target: "session", kind: "delete", before: was, after: null, label: sessionLabel(was) },
+        ...cellChanges({ ...base, target: "session_cell" }, sessionLabel(was), wasCells, new Map())]);
       await log(tx, me.email, "시간표 상세 삭제", { term_id: t.id, session_id: r.id, on_date: r.on_date }, ws, "class");
       return await termData(tx, t.id);
     },

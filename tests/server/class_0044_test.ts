@@ -82,8 +82,17 @@ Deno.test({ name: "특이사항 고치기는 쓴 사람만 · ver 확인 · 확�
   const x = ok200(await W("ne", "incidentSave", b));
   eq(x.ver, I.incVer + 1);
   eq((await W("ne", "incidentCheck", { id: I.inc })).status, 403, "editor 는 확인 못 함");
-  ok200(await W("na", "incidentCheck", { id: I.inc }));
-  eq(ok200(await W("na", "incidentCheck", { id: I.inc })).already, true);
+  const stale = await W("na", "incidentCheck", { id: I.inc, ver: I.incVer });
+  eq([stale.status, stale.json.code], [409, "conflict"], "고치기 전 글을 본 화면은 확인 못 함");
+  eq((await sql`select checked_at from class.incidents where id = ${I.inc}`)[0].checked_at, null, "확인 전 그대로");
+  eq((await W("na", "incidentCheck", { id: I.inc, ver: "가상" })).status, 400, "틀린 판");
+  ok200(await W("na", "incidentCheck", { id: I.inc, ver: x.ver }));
+  eq(ok200(await W("na", "incidentCheck", { id: I.inc, ver: x.ver })).already, true, "이미 확인된 것은 옛 판이어도 그대로(답이 끊긴 뒤 다시 누름)");
+  // 옛 화면(판을 안 보냄)은 전처럼 확인됨
+  const old = ok200(await W("ne", "incidentSave", { course_id: I.c, on_date: today, kind: "수업 운영", level: "normal", class_id: I.Q, body: "가상 옛 화면" }));
+  ok200(await W("ne", "incidentSave", { id: old.id, ver: old.ver, on_date: today, kind: "수업 운영", level: "normal", class_id: I.Q, body: "가상 옛 화면 고침" }));
+  eq(ok200(await W("na", "incidentCheck", { id: old.id })).ver, old.ver + 2);
+  await sql`delete from class.incidents where id = ${old.id}`;
   const r = ok200(await W("na", "notesList", { course_id: I.c }));
   eq(r.admin, true);
   eq([r.incidents[0].kind, r.incidents[0].class_id, r.incidents[0].checked_name], ["건강·안전", null, "가상na"]);

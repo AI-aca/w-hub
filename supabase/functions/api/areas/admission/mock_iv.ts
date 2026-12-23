@@ -20,6 +20,7 @@ import { resendOf } from "../../lib/resend.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { sameVer } from "../../lib/scope.ts";
 import { fail, str } from "../../lib/util.ts";
+import { seenRows } from "../../lib/seen.ts";
 import type { AreaAccess } from "../../lib/perm.ts";
 import { admStudent, AREA, centerIds, isForeign, trackOfWs } from "../../lib/admission_scope.ts";
 import { liveStudents } from "../../lib/student_live.ts";
@@ -192,10 +193,12 @@ export default [
       sameVer(d.ver, b.ver);
       const other = await otherCenterSlots(tx, access!, { day: d.id });
       if (other) fail(`이 날짜에 다른 센터 학생이 든 칸이 ${other}개 있어 지울 수 없습니다. ${OTHER_CENTER}`, 403, "other_center");
-      const [n] = await tx`select count(*)::int as n from admission.mock_interview_slots where day_id = ${d.id}`;
+      // 화면이 본 칸들(slots: [{ id, ver }] — 있으면 견줌): 칸 배정은 날짜의 판을 올리지 않아, 묻는 사이 배정한 학생이 말없이 함께 지워졌다
+      const cur = await tx`select id::int as id, ver from admission.mock_interview_slots where day_id = ${d.id}`;
+      seenRows(cur as unknown as { id: number; ver: number }[], b.slots, "그사이 다른 분이 이 날짜의 학생 배정을 바꿔 삭제하지 않았습니다.");
       await tx`delete from admission.mock_interview_days where id = ${d.id}`;
-      await log(tx, me.email, "모의면접 날짜 지우기", { id: d.id, day_date: d.day_date, slots: n.n }, ws, AREA);
-      return { ok: true, slots_removed: n.n };
+      await log(tx, me.email, "모의면접 날짜 지우기", { id: d.id, day_date: d.day_date, slots: cur.length }, ws, AREA);
+      return { ok: true, slots_removed: cur.length };
     },
   }),
 
