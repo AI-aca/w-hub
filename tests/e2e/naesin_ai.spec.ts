@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Locator, type Page, type Route } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
+import { failShown } from "./toast_kit";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -318,7 +319,7 @@ test("회전 보정 실패 → 멈춤·다시 하기 → 시험지 정보 고치
   await expect(meta.getByLabel("시험지의 학교")).toHaveValue("가상나중");
   await meta.getByLabel("시험지의 학교").fill("");
   await meta.getByRole("button", { name: "고친 정보로 다시 비교" }).click();
-  await expect(page.locator("#toasts").getByText("시험지에서 읽은 칸은 비울 수 없습니다(학교)")).toBeVisible();
+  await expect(failShown(page).filter({ hasText: "시험지에서 읽은 칸은 비울 수 없습니다(학교)" })).toHaveCount(1);
   await expect(meta).toBeVisible();
   await meta.getByLabel("시험지의 학교").fill("가상가중");
   await meta.getByRole("button", { name: "고친 정보로 다시 비교" }).click();
@@ -388,7 +389,7 @@ test("올리기 중간 실패 → 같은 요청 열쇠로 이어 올리기", asy
   await expect(dlg).toContainText(`${year}학년도 가상나중 2학년 2학기 기말 수학, 시험지 1쪽 — 맞습니까?`);
   await dlg.getByRole("button", { name: "맞습니다, 올리기" }).click();
   await expect(dlg).toContainText("올리기가 중간에 멈췄습니다. [맞습니다, 올리기]를 다시 누르면 이어서 올립니다.");
-  await expect(page.locator("#toasts").getByText("파일을 올리지 못했습니다(400). 다시 올려 주세요.")).toBeVisible();
+  await expect(failShown(page).filter({ hasText: "파일을 올리지 못했습니다(400). 다시 올려 주세요." })).toHaveCount(1);
   await dlg.getByRole("button", { name: "맞습니다, 올리기" }).click();
   await expect(page.locator("#toasts").getByText("시험지를 올렸습니다. AI 분석이 진행됩니다.")).toBeVisible();
   await expect(page.getByRole("heading", { name: "다른 분이 분석 중" })).toHaveCount(0);
