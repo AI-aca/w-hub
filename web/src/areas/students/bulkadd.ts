@@ -73,7 +73,9 @@ function admKey(msg: string): Line["admBad"] | null {
   return /지원학교|입시 정보|입시 칸/.test(msg) ? "" : null;
 }
 /** 그 줄을 등록할 센터: [한 명] 탭은 줄의 센터 칸 하나뿐(둘러보기 2), [여러 명] 탭은 줄에서 고르지 않으면 기본 센터 */
-const centerOf = (F: BulkState, l: Line): string => (F.one ? l.center : l.center || F.center);
+const centerOf = (F: BulkState, l: Line): string => (F.one ? l.center : l.center || (F.center === NO_CENTER ? "" : F.center));
+/** [여러 명] 탭 기본 센터의 '(센터 없음)'(전체 센터 권한일 때만). 빈 값은 '아직 고르지 않음'이라 따로 둔다 */
+const NO_CENTER = "none";
 /** 새 줄 — [한 명] 탭은 처음부터 기본 센터(내 학생 권한의 첫 센터)를 줄 칸에 */
 const fresh = (F: { one: boolean; center: string }): Line[] => (F.one ? [{ ...line(), center: F.center }] : [line(), line(), line()]);
 const blank = (l: Line) => !l.name.trim() && !l.school.trim() && !l.grade;
@@ -84,8 +86,10 @@ export interface BulkState { one: boolean; lines: Line[]; center: string; sci: b
 export interface BulkOpt { one?: boolean; sci?: boolean; work?: "manage" | "record"; year?: string; schools?: string[] }
 /** 새 칸 한 벌 — 원본처럼 처음 3줄(한 명 탭은 1줄) */
 export function bulkNew(app: App, o: BulkOpt = {}): BulkState {
-  const center = String(myCenters(app, "students")[0]?.id ?? "");
-  return { one: !!o.one, lines: fresh({ one: !!o.one, center }), center,
+  const cens = myCenters(app, "students"), first = String(cens[0]?.id ?? "");
+  // [여러 명] 탭의 기본 센터는 비워 두고 고르게 한다(첫 센터가 미리 골라져 있어 센터를 안 보고 넣으면 그 센터로 들어가던 것 — 학생 걷기 12-23). 센터가 하나뿐인 계정은 그 센터
+  const center = o.one || cens.length === 1 ? first : "";
+  return { one: !!o.one, lines: fresh({ one: !!o.one, center: first }), center,
     sci: !!o.sci && admWs(app) && can(app, "students", "admin"), year: o.year || admYearOf(null),
     work: app.ws === "yonsei" ? "manage" : o.work ?? (app.route.q.w === "record" ? "record" : "manage"), busy: false, note: "", alive: true, schools: o.schools ?? [] };
 }
@@ -153,8 +157,9 @@ export function bulkForm(app: App, F: BulkState, done: (saved: number, sci: bool
     ${F.one && !oneCenter ? nothing : html`<div style="display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-bottom:10px">
       ${oneCenter ? html`<label style="display:flex;gap:6px;align-items:center"><b style="white-space:nowrap">센터</b>
         <input aria-label="센터" style="max-width:200px;margin:0" .value=${live(cn(F.center ? Number(F.center) : null))} disabled></label>` : F.one ? nothing : html`<label style="display:flex;gap:6px;align-items:center"><b style="white-space:nowrap">기본 센터</b>
-        <select class="sel" aria-label="기본 센터" style="max-width:200px;margin:0" .value=${live(F.center)} @change=${(e: Event) => { F.center = (e.target as HTMLSelectElement).value; if (F.sci) redraw(); }}>
-          ${noCenter ? html`<option value="" ?selected=${!F.center}>(센터 없음)</option>` : nothing}
+        <select class="sel" aria-label="기본 센터" style="max-width:200px;margin:0" .value=${live(F.center)} @change=${(e: Event) => { F.center = (e.target as HTMLSelectElement).value; if (F.sci || F.note) { F.note = ""; redraw(); } }}>
+          <option value="" disabled ?selected=${!F.center}>고르세요</option>
+          ${noCenter ? html`<option value=${NO_CENTER} ?selected=${F.center === NO_CENTER}>(센터 없음)</option>` : nothing}
           ${cens.map((c) => html`<option value=${String(c.id)} ?selected=${F.center === String(c.id)}>${c.name}</option>`)}</select></label>
         <span class="note">줄마다 센터를 따로 고르지 않으면 이 센터로 등록합니다.</span>`}
     </div>`}
@@ -199,6 +204,7 @@ async function send(app: App, F: BulkState, done: (saved: number, sci: boolean, 
   F.note = "";
   const sendL = F.lines.filter((l) => !blank(l) && l.choice !== "skip");
   if (!sendL.length) { F.note = "이름을 한 명 이상 입력하세요."; app.redraw(); return; }
+  if (!F.one && !F.center && sendL.some((l) => !l.center)) { F.note = "기본 센터를 고르세요. 줄마다 센터를 고르지 않은 학생은 기본 센터로 등록합니다."; app.redraw(); return; }
   if (sendL.some((l) => l.same && !l.choice)) { F.note = "같은 학생으로 보이는 줄을 어떻게 할지 먼저 고르세요."; app.redraw(); return; }
   const y = Number(F.year);
   if (F.sci && (!Number.isInteger(y) || y < 2000 || y > 2100)) { F.note = "입시 학년도를 확인하세요(예: 2028)."; app.redraw(); return; }

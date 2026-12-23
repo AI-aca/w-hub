@@ -20,7 +20,7 @@ import { tabSummary } from "../../lib/student_summary.ts";
 
 const COLS = ["name", "name_no", "center_id", "school_name", "entry_year", "student_phone", "parent_phone", "memo"] as const;
 const KO: Record<string, string> = {
-  name: "이름", name_no: "동명 번호", center_id: "센터", school_name: "학교", entry_year: "입학년도",
+  name: "이름", name_no: "동명 번호", center_id: "센터", school_name: "학교", entry_year: "중1 입학 연도", // 정보 카드 · 고치기 창과 같은 이름(12-23 전 기록은 '입학년도' — 화면이 바꿔 읽음)
   student_phone: "학생 연락처", parent_phone: "학부모 연락처", memo: "메모",
 };
 

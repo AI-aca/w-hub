@@ -182,6 +182,54 @@ Deno.test({ name: "같이 쓰기: 같은 학생을 같은 from_ver 로 동시에
     } });
 }});
 
+const pset = async (u: string, sid: string, b: J) => W(u, "classPauseSet", { course_id: I.course, student_id: sid, from_ver: (await enr(sid)).ver, ...b });
+const spans = async (sid: string) => ok200(await W("viewer", "classHistory", { course_id: I.course, student_id: sid })).periods.map((p: J) => [p.start, p.end]);
+Deno.test({ name: "classPauseSet · classHistory: 휴회 넣기(복귀 날 함께 · 비움) · 겹침·붙음·앞날·순서 막기 · 고치기 · 거두기 · 수강 상태 · 바뀐 내역", ...opts, fn: async () => {
+  const L = ok200(await W("viewer", "classHistory", { course_id: I.course, student_id: I.다 }));
+  eq([L.status, L.periods, L.classes.length > 0, typeof L.ver], ["active", [], true, "number"]);
+  eq((await pset("viewer", I.다, { start: "2026-10-05" })).status, 403);
+  const p1 = ok200(await pset("tch", I.다, { start: "2026-10-05", end: "2026-10-20", note: "가상 여행" }));
+  eq([p1.status, p1.periods.map((p: J) => [p.start, p.end, p.note])], ["active", [["2026-10-05", "2026-10-20", "가상 여행"]]]);
+  eq((await moves(I.다)).filter((m) => m[3] === "휴회" || m[3] === "복귀").map((m) => [m[0], m[3]]), [["2026-10-05", "휴회"], ["2026-10-20", "복귀"]]);
+  const p2 = ok200(await pset("tch", I.다, { start: "2026-11-01" }));
+  eq([p2.status, (await enr(I.다)).status], ["paused", "paused"], "복귀 날을 비우면 휴회 중");
+  for (const [b, code] of [[{ start: "2026-10-15", end: "2026-10-18" }, "pause_overlap"], [{ start: "2026-10-20", end: "2026-10-25" }, "pause_overlap"],
+    [{ start: "2026-10-21", end: "2026-10-21" }, "bad_request"], [{ start: "2099-01-01" }, "bad_request"]] as [J, string | undefined][]) {
+    const r = await pset("tch", I.다, b);
+    eq([r.status, r.json.code], [400, code], JSON.stringify(b));
+  }
+  const id1 = p2.periods[0].id, id2 = p2.periods[1].id;
+  eq((await pset("tch", I.다, { id: id1, start: "2026-10-05" })).json.code, "pause_overlap", "앞 기간의 복귀를 비우면 뒤 기간과 겹침");
+  ok200(await pset("tch", I.다, { id: id1, start: "2026-10-06", end: "2026-10-25", note: "가상 고침" }));
+  eq(await spans(I.다), [["2026-10-06", "2026-10-25"], ["2026-11-01", null]]);
+  const back = ok200(await pset("tch", I.다, { id: id2, start: "2026-11-01", end: "2026-11-10" }));
+  eq([back.status, await spans(I.다)], ["active", [["2026-10-06", "2026-10-25"], ["2026-11-01", "2026-11-10"]]], "복귀 날 넣기 = 복귀");
+  ok200(await pset("tch", I.다, { id: id2, start: "2026-11-01", end: "" }));
+  eq((await enr(I.다)).status, "paused", "복귀 날을 지우면 다시 휴회 중");
+  const d = ok200(await pset("tch", I.다, { id: id2, drop: true }));
+  eq([d.status, await spans(I.다)], ["active", [["2026-10-06", "2026-10-25"]]], "거두면 줄이 없어지고 수강 중");
+  eq((await pset("tch", I.다, { id: id2, start: "2026-11-01" })).status, 404, "거둔 휴회는 못 고침");
+  const h = ok200(await W("viewer", "rosterHistory", { course_id: I.course }));
+  const mine = h.rows.filter((r: J) => r.student_id === I.다);
+  ok(["휴회", "휴회 고침", "휴회 거둠"].every((w) => mine.some((r: J) => r.what === w)), mine.map((r: J) => r.what).join(","));
+  eq(mine.find((r: J) => r.what === "휴회 거둠").changes["휴회 기간"], ["2026-11-01 ~ 복귀 전", ""]);
+  ok200(await pset("owner", I.다, { id: id1, drop: true }));
+  eq([await spans(I.다), (await moves(I.다)).filter((m) => m[3] === "휴회" || m[3] === "복귀").length], [[], 0], "다(앞 시험의 입반 · 기타 줄은 그대로)");
+}});
+
+Deno.test({ name: "같이 쓰기: 같은 학생 휴회 넣기를 같은 from_ver 로 동시에 → 하나만 씀", ...opts, fn: async () => {
+  await race(["classPauseSet"], { rounds: 6, ok: 2,
+    setup: async () => (await enr(I.다)).ver,
+    calls: [(v: number) => W("tch", "classPauseSet", { course_id: I.course, student_id: I.다, start: "2026-10-05", from_ver: v }),
+      (v: number) => W("owner", "classPauseSet", { course_id: I.course, student_id: I.다, start: "2026-10-05", from_ver: v })],
+    check: async ([a, b]) => {
+      eq([a.json.conflict === true, b.json.conflict === true].sort(), [false, true]);
+      eq((await sql`select count(*)::int as n from class.class_moves where student_id = ${I.다} and kind = '휴회'`)[0].n, 1);
+      await sql`delete from class.class_moves where student_id = ${I.다} and kind = '휴회'`;
+      await sql`update class.enrollments set status = 'active' where course_id = ${I.course} and student_id = ${I.다}`;
+    } });
+}});
+
 // ---- 담임(0044 · 항목 175): 반편성 칸 지난 반 · 담임(rosterSave 칸 길 · 되돌리기) · homeroomList · homeroomRotate(규칙 넷 — lib/class_homeroom.ts) ----
 // 가상 자료: 과정 '담임 과정', 반 P·Q·R, 강사 가상강사가·나·다(가·나만 시간표 칸), 학생 담1~담7, 모의고사 2096학년도 1차(11월)·2차(11월)·3차(12월).
 //   환산 총점 = 수학 × 1.2(과학 0점). 1차/2차 수학: 담1 80/90 · 담2 90/80 · 담3 100/100 · 담4 50/60 · 담5 70/없음 · 담6 없음 · 담7 50/60

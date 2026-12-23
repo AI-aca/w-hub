@@ -9,8 +9,8 @@ import type { Tx } from "./db.ts";
 import { log } from "./audit.ts";
 
 export const ENROLL_ACTIONS = ["수강생 추가", "수강생 저장"];
-export const STATUS_KO: Record<string, string> = { active: "수강 중", left: "빠짐", paused: "휴회" };
-export type EnrollWhat = "수강 추가" | "반 이동" | "수강 빼기" | "다시 수강" | "수강생 저장" | "휴회" | "복귀";
+export const STATUS_KO: Record<string, string> = { active: "수강 중", left: "그만둠", paused: "휴회" };
+export type EnrollWhat = "수강 추가" | "반 이동" | "수강 빼기" | "다시 수강" | "수강생 저장" | "휴회" | "복귀" | "휴회 고침" | "휴회 거둠";
 
 export async function enrollLog(
   tx: Tx, email: string, ws: string,
@@ -37,7 +37,7 @@ export async function enrollHistory(tx: Tx, ws: string, f: { student_id?: string
              and x.workspace_id = ${ws}) s on true`
     : tx`left join lateral (select null::text as name, null::int as name_no) s on true`;
   // 기록 표에서 먼저 최근 limit 줄만 고른 뒤 사람·학생 이름을 붙인다(이름 찾기를 limit 줄에만)
-  return await tx`
+  const rows = await tx`
     select l.id::int as id, l.at, coalesce(u.name, '') as by_name, coalesce(l.detail->>'what', l.action) as what,
            (l.detail->>'course_id')::int as course_id, coalesce(l.detail->>'course', '') as course,
            l.detail->>'student_id' as student_id, coalesce(s.name, '') as name, coalesce(s.name_no, 0)::int as name_no,
@@ -50,4 +50,10 @@ export async function enrollHistory(tx: Tx, ws: string, f: { student_id?: string
           order by a.at desc, a.id desc limit ${limit}) l
          left join core.users u on u.email = l.email ${who}
     order by l.at desc, l.id desc`;
+  // 그만둔 값 이름은 화면과 같은 '그만둠'(12-23 전 기록은 '빠짐'으로 남아 있어 읽을 때 바꿈)
+  for (const r of rows) {
+    const st = (r.changes as Record<string, [unknown, unknown]> | null)?.["수강 상태"];
+    if (Array.isArray(st)) r.changes["수강 상태"] = st.map((v) => (v === "빠짐" ? STATUS_KO.left : v));
+  }
+  return rows;
 }
