@@ -47,7 +47,7 @@ export function stuPick(app: App, o: { all: Opt[]; list: Opt[]; cur: string; id:
 /** 조건 줄. tab = 화면 키, id = 고른 시험(0 = 이 학년도 시험 없음), centers = 고를 수 있는 센터, past = 과거 자료 줄이 있는지, extra = 학생 고르기 */
 export function mockCond(app: App, o: { tab: string; id: number; centers?: string[]; past?: boolean; grades?: boolean; extra?: TemplateResult; stuLabel?: string }): TemplateResult {
   const list = M.list ?? [];
-  const years = [...new Set([...list.map((e) => e.school_year), ...Array.from({ length: thisYear() + 2 - 2027 }, (_, i) => 2027 + i)])].sort((a, b) => b - a);
+  const years = [...new Set([...(M.year ? [M.year] : []), ...list.map((e) => e.school_year), ...Array.from({ length: thisYear() + 2 - 2027 }, (_, i) => 2027 + i)])].sort((a, b) => b - a);
   const mine = list.filter((e) => e.school_year === M.year).sort((a, b) => a.round - b.round);
   const trend = o.tab === "trend", onlyExam = o.tab === "settings";
   const goExam = (id: number | string) => { location.hash = mockHref(app, id, o.tab); };
@@ -69,7 +69,6 @@ export function mockCond(app: App, o: { tab: string; id: number; centers?: strin
     : centers.length ? centerPick({ name: centers[0] }) : undefined;
   return condBar(app, { center, summary, lead, body: html`
     ${yearSel}
-    ${trend || lead ? nothing : html`<span class="note">이 학년도 시험이 없습니다. 시험은 [시험 목록]에서 만듭니다.</span>`}
     ${onlyExam ? nothing : html`
       ${o.grades === false ? nothing : cf(html`<select class="sel" aria-label="학년" @change=${(e: Event) => setQ(app, () => { M.grade = (e.target as HTMLSelectElement).value; M.stu = ""; })}>
         <option value="" ?selected=${!M.grade}>전체 학년</option>${GRADES.map((g) => html`<option value=${g} ?selected=${g === M.grade}>${g}</option>`)}

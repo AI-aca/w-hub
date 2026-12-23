@@ -34,6 +34,9 @@ export const setupHref = (app: App, courseId = S.courseId): string =>
 /** 빈 자리 뒤에 붙이는 다음 할 일(2절 표 7): 설정 권한이면 [실전특강 설정] 링크, 아니면 요청 안내 — setupLink 와 같은 말 */
 export const setupGo = (app: App, what: string): TemplateResult => (can(app, "class", "admin")
   ? html` <a href=${setupHref(app)}>실전특강 설정</a>에서 ${what}을 넣습니다.` : html` 원장님께 요청하세요.`);
+/** 빈 자리에서 그 단계 화면(지금 학기의 screen — 날짜별 회차 detail · 주간 기록 week · 학생·반편성 roster)으로 가는 링크. 학기가 없으면 글만 */
+export const termGo = (app: App, screen: string, label: string): TemplateResult => (S.termId
+  ? html`<a href=${href(app.ws, "class", String(S.termId), screen)}>${label}</a>` : html`${label}`);
 /** 과정·학기를 만들 수 있는 분(실전특강 설정 = 수업 관리)에게만 그리로 가는 길 */
 const setupLink = (app: App, msg: string): TemplateResult => html`<p class="note mt-empty">${msg}${can(app, "class", "admin")
   ? html` <a href=${setupHref(app)}>실전특강 설정</a>에서 만듭니다.` : " 원장님께 요청하세요."}</p>`;

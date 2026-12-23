@@ -10,7 +10,7 @@ import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
 import { classes, type Curr, loadTerm, S, subjects, termCall, type Week } from "./state";
-import { classCond } from "./cond";
+import { classCond, setupGo } from "./cond";
 import { drafts } from "../../shared/ui/drafts";
 import { grow } from "../../shared/ui/textbox";
 import { viewTabs } from "./inner";
@@ -114,7 +114,7 @@ export function planMain(app: App, cat: Cat): TemplateResult {
         @click=${() => saveField(app, w, s, k, col.name, "important", !imp, imp)}>중요</button>` : imp ? "중요" : "-"}</td>`;
   };
   const grid = !weeks.length || !cols.length || !v.pick
-    ? html`<div class="card"><div class="empty">${!cols.length || !opts.length ? `${cat} 과목이나 반이 없습니다. 실전특강 설정 › 과정·반에서 먼저 넣으세요.` : `주차가 없습니다. ${ed ? "‘+ 주차 추가’를 누르세요." : ""}`}</div></div>`
+    ? html`<div class="card"><div class="empty">${!cols.length || !opts.length ? html`${cat} 과목이나 반이 없습니다.${setupGo(app, "과목·반")}` : `주차가 없습니다. ${ed ? "‘+ 주차 추가’를 누르세요." : ""}`}</div></div>`
     : inputGrid({
       label: `${cat} 진도 표`, cls: "plan", style: "width:100%",
       // 머리 두 줄(rowspan 없이 — 위 줄 빈 칸): 반(과목)마다 진도 · 중요. 주차 [고치기]는 맨 오른쪽(머리 "고치기" — 다른 표와 같은 이름)(짜임 12-20 (1)~(4))

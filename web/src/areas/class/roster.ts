@@ -106,7 +106,7 @@ function addDialog(app: App): void {
       @keydown=${(e: KeyboardEvent) => { if (e.key === "Enter") void search(redraw); }}><button class="btn" @click=${() => search(redraw)}>찾기</button></div>
     <div style="max-height:320px;overflow:auto">${st.rows.length ? st.rows.map((r) => html`<label class="item"><input type="checkbox" .checked=${st.pick.has(r.id)}
       @change=${(e: Event) => { if ((e.target as HTMLInputElement).checked) st.pick.add(r.id); else st.pick.delete(r.id); redraw(); }}>
-      ${r.name}${r.name_no ? ` (${r.name_no})` : ""}<small>${r.school_name} ${cn(r.center_id)}</small></label>`) : html`<div class="note">학생 명부에서 찾습니다. 명부에 없으면 학생 메뉴에서 먼저 등록하세요.</div>`}</div>
+      ${r.name}${r.name_no ? ` (${r.name_no})` : ""}<small>${r.school_name} ${cn(r.center_id)}</small></label>`) : html`<div class="note">학생 명부에서 찾습니다. 명부에 없으면 ${can(app, "students", "editor") ? html`<a href=${href(app.ws, "students", "new", "many")}>학생 여러 명 등록</a>(엑셀 붙여넣기)에서` : "학생 메뉴에서"} 먼저 등록하세요.</div>`}</div>
   </div><div class="df"><span class="note">${st.pick.size}명 선택</span><div class="sp"></div><button class="btn" @click=${close}>취소</button>
     <button class="btn pri" ?disabled=${!st.pick.size || st.busy} @click=${async () => {
       st.busy = true; redraw();

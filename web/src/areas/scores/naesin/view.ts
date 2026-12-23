@@ -5,7 +5,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { thisSchoolYear } from "../../../shared/core/naesin_calc";
 import { paperMark } from "../../../shared/core/naesin_pick";
 import { href, withQ } from "../../../shared/core/route";
-import type { App, View } from "../../../shell/app";
+import { can, type App, type View } from "../../../shell/app";
 import { head } from "../../../shell/layout";
 import { failHere } from "../../../shared/ui/net";
 import { autoPick, ensureWatch, keyOf, loadBoot, loadList, loadMarks, loadSheet, N, resetN, schoolsOf, subjectsOf } from "./state";
@@ -73,7 +73,7 @@ function main(app: App, want: string, cond: TemplateResult): TemplateResult {
     actions: html`${toReport}${logBtn}`,
     save: tab === "input" && N.subject ? naesinSave(app) : undefined,
   });
-  if (!N.subject) return html`${hd}<div class="content"><div class="card"><div class="empty">과목이 없습니다. 과목은 [내신 설정]에서 만듭니다(관리 권한).</div></div></div>`;
+  if (!N.subject) return html`${hd}<div class="content"><div class="card"><div class="empty">과목이 없습니다. ${can(app, "analysis", "admin") ? html`<a class="btn sm" href=${href(app.ws, "naesin", "qsettings")}>내신 설정에서 과목 넣기</a>` : "과목은 내신 설정(관리 권한)에서 만듭니다."}</div></div></div>`;
   if (tab === "stats") return html`${hd}${statsMain(app)}`;
   if (tab === "school") return html`${hd}${schoolMain(app)}`;
   if (tab === "student") return html`${hd}${studentMain(app)}`;
