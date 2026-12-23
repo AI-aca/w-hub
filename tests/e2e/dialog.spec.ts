@@ -348,14 +348,13 @@ for (const [w, h] of [[1440, 900], [390, 844]] as const) {
     await page.evaluate(() => document.documentElement.style.setProperty("--toast-life", "200ms"));
     await page.waitForTimeout(700);
     await expect(t).toBeVisible();
-    // 성공 알림 셋이 한 번에(1초 안) 와도 실패 알림은 밀리지 않음 — 둘까지 보이고 숨는 차례는 성공 알림 먼저(보이는 것 = 실패 알림 · 마지막 성공 알림, 외 2건)
+    // 성공 알림 셋이 한 번에(1초 안) 와도 실패 알림은 밀리지 않음 — 성공 알림은 마지막 하나만 남음(총괄 결정 12-24)
     await page.evaluate(() => document.documentElement.style.setProperty("--toast-life", "4000ms")); // 세는 동안 성공 알림이 시간이 다 되어 빠지지 않게
     await page.evaluate(() => import("/src/shared/ui/ui.ts").then((u) => { for (const m of ["가상 성공 1", "가상 성공 2", "가상 성공 3"]) u.toast(m, "ok"); }));
     await expect(t).toBeVisible();
     await expect(dlg.locator("#toasts .toast:not(.out):not(.more):visible")).toHaveText([/가상 실패/, "가상 성공 3"]);
-    await expect(dlg.locator("#toasts .toast.more")).toHaveText("외 2건");
-    // 성공 알림은 누르면 바로 접힘(숨었던 것이 차례로 보임) — 셋 다 접어 아래 확인이 알림에 가리지 않게
-    for (const m of ["가상 성공 3", "가상 성공 2", "가상 성공 1"]) await dlg.locator("#toasts .toast.ok", { hasText: m }).click();
+    // 성공 알림은 누르면 바로 접힘 — 아래 확인이 알림에 가리지 않게
+    await dlg.locator("#toasts .toast.ok", { hasText: "가상 성공 3" }).click();
     await expect(dlg.locator("#toasts .toast.ok")).toHaveCount(0);
     await expect(dlg.locator("#toasts .toast.more")).toHaveCount(0);
     // 확인 창이 위에 겹치면 알림 상자는 맨 위 창(확인 창)으로 옮겨 가고, 닫히면 돌아온다
