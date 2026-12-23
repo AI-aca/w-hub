@@ -57,8 +57,8 @@ export function materialsMain(app: App): TemplateResult {
   if (!M.rows && !M.loading && !M.err) void load(app);
   // wide = 올리기·고치기·숨기기까지(센터 제한 관리는 숨긴 파일 보기까지만 — 모든 센터가 같이 쓰는 자료, 서버 admWideOnly)
   const admin = can(app, "admission", "admin"), ed = can(app, "admission", "editor"), wide = admin && admWide(app);
-  const kinds = html`<div class="seg" role="tablist" aria-label="자료 종류">${(Object.keys(MAT_KIND_KO) as MatKind[]).map((k) =>
-    html`<button role="tab" aria-selected=${M.kind === k ? "true" : "false"} class=${M.kind === k ? "on" : ""} @click=${() => { M.kind = k; M.ups = []; reset(app); }}>${MAT_KIND_KO[k]}</button>`)}</div>`;
+  const kinds = html`<div class="kindbar" style="margin:0 0 8px"><div class="seg" role="tablist" aria-label="자료 종류">${(Object.keys(MAT_KIND_KO) as MatKind[]).map((k) =>
+    html`<button role="tab" aria-selected=${M.kind === k ? "true" : "false"} class=${M.kind === k ? "on" : ""} @click=${() => { M.kind = k; M.ups = []; reset(app); }}>${MAT_KIND_KO[k]}</button>`)}</div></div>`;
   const all = M.rows ?? [];
   const years = [...new Set(all.map((m) => matYearOf(m.file_name)).filter(Boolean))].sort().reverse();
   const list = all.filter((m) => (!M.year || matYearOf(m.file_name) === M.year) && (!M.school || schoolOf(m) === M.school));
