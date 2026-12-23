@@ -313,7 +313,15 @@ test("[바뀐 내역] 옆 창: 머리 보조 단추·거르기·옛 주소 …/l
   await expect(page.locator("dialog.drawer[open]")).toBeVisible();
 });
 
-test("좁은 화면(390·360): 성적표 보기 창은 화면 가득 · 종이는 폭에 맞춰 줄여 다 보임(잘리지 않음), 성적 추이 그래프는 한 줄에 하나", async ({ page }) => {
+test("좁은 화면(390·360): 성적표 보기 창은 화면 가득 · 종이는 폭에 맞춰 줄여 다 보임(잘리지 않음), 성적 추이 그래프는 한 줄에 하나", async ({ page, request }) => {
+  // 회차가 둘이면 센터 추이도 표만(학생 추이는 mock_report.spec.ts)
+  await page.goto(`/#/weiz/mock/${S.e1}/trend?m=center`);
+  await expect(page.getByTestId("mk-few")).toHaveText("회차가 3개 이상이면 그래프가 함께 나옵니다(지금 2회).");
+  await expect(page.locator(".mtrend table.mk-tr tbody tr")).toHaveCount(2);
+  await expect(page.locator(".mtrend .trc")).toHaveCount(0);
+  // 추이 그래프는 회차 셋부터 — 3차(1차를 복사)를 넣고 본 뒤 끝에 지운다
+  const e3 = (await call(request, S.owner, "mockCreate", { school_year: 2028, round: 3, title: "가상 3차 모의고사", copy_from: S.e1 })).id;
+  await call(request, S.owner, "mockTakerAdd", { id: e3, student_ids: S.ids });
   await open(page, "owner@test.kr", "원장", `/#/weiz/mock/${S.e1}/report`);
   for (const w of [390, 360]) {
     await page.setViewportSize({ width: w, height: 844 });
@@ -333,6 +341,7 @@ test("좁은 화면(390·360): 성적표 보기 창은 화면 가득 · 종이�
     expect(Math.min(...tw), `성적 추이 ${w}px 그래프 너비`).toBeGreaterThanOrEqual(280);
     await snap(page, `f03_성적추이_${w}`, true);
   }
+  await call(request, S.owner, "mockDelete", { id: e3, ver: (await call(request, S.owner, "mockGet", { id: e3 })).exam.ver });
 });
 
 /** 넘침 검사: 페이지·본문이 옆으로 밀리지 않고, 제목은 한 줄, 조건 줄 칸은 화면 안, 주 단추는 화면에 하나 이하 */

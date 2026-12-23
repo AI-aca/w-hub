@@ -282,8 +282,18 @@ test("성적 추이: 학생 표가 원본과 같음 + 반·센터 평균(머리 
     const o = O.trendOrig(data, `${n}\u0001${st.center}`);
     expect(tableTokens(await page.locator(".mtrend table.mk-tr").first().evaluate((e) => e.outerHTML)), `${n} 추이 표`).toEqual(tableTokens(o.table));
   }
+  // 회차가 셋보다 적으면 그래프 없이 표와 안내 한 줄(내신 추이와 같은 규칙 — 원장님 결정 12-22 8번): 1회 · 2회 학생은 표만, 3회 학생은 그래프
+  const rowsOf = (n: string) => data.filter((d: J) => d.ex.students.some((s: J) => s.name === n)).length;
+  expect([rowsOf(NAMES[23]), rowsOf(NAMES[3]), rowsOf(NAMES[0])], "가상 자료의 회차 수").toEqual([1, 2, 3]);
+  const pickStu = async (n: string) => page.getByLabel("학생", { exact: true }).selectOption({ label: `${n} (${tr.students.find((s: J) => labelOf(s) === n).center})` });
+  for (const [n, k] of [[NAMES[23], 1], [NAMES[3], 2]] as const) {
+    await pickStu(n);
+    await expect(page.getByTestId("mk-few")).toHaveText(`회차가 3개 이상이면 그래프가 함께 나옵니다(지금 ${k}회).`);
+    await expect(page.locator(".mtrend .trc")).toHaveCount(0);
+  }
+  await pickStu(NAMES[0]);
   await expect(page.locator(".mtrend .trc")).toHaveCount(12);
-  await page.getByLabel("학생", { exact: true }).selectOption({ label: `${NAMES[3]} (송도)` });
+  await expect(page.getByTestId("mk-few")).toHaveCount(0);
   await shot(page, "57_모의_성적추이_학생");
   // 반: W1반(앞 10명) 환산 평균 = 그 반 학생만으로 다시 계산한 평균
   await page.getByRole("tab", { name: "반", exact: true }).click();
