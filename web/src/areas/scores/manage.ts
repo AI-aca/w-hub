@@ -94,7 +94,7 @@ async function exportExam(e: ExamRow): Promise<void> {
 const DEL = busyFlag();
 async function del(app: App, e: ExamRow): Promise<void> {
   if (DEL.busy) return;
-  if (!(await ask("시험 삭제", `${e.school_year}학년도 ${e.round}차 시험(응시 ${e.takers}명)을 삭제할까요? 지우지 않고 '삭제' 표시만 하므로 응시 줄·점수는 남고, 되살릴 수 있습니다(실전특강 연결은 풀림).`, "삭제"))) return;
+  if (!(await ask("시험 삭제", `${e.school_year}학년도 ${e.round}차 시험(응시 ${e.takers}명)을 삭제할까요? 모든 화면에서 사라지고 실전특강 연결도 풀립니다. 응시 줄·점수 기록은 남지만, 화면에서 되살리는 기능은 없습니다.`, "삭제"))) return;
   await DEL.run(() => app.redraw(), async () => {
     try {
       const s = await api<Sheet>("mockGet", { id: e.id });

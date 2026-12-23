@@ -104,5 +104,6 @@ export function shotNames(): void {
 export async function shot(page: Page, name: string): Promise<void> {
   if (!process.env.SHOTS_DIR) return;
   await page.setViewportSize({ width: 1707, height: 897 });
+  await page.waitForTimeout(500); // 창이 나타나는 움직임이 끝난 뒤(비쳐 보이는 사진이 되지 않게)
   await page.screenshot({ path: `${process.env.SHOTS_DIR}/${name}.png` });
 }
