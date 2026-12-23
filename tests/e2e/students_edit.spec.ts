@@ -143,9 +143,9 @@ test("(c-2) [최신 불러오기]는 서버에 다시 묻는다: 409 뒤 또 바
 });
 
 test("(c-3) 409 뒤 최신 학생을 늦게 받아도(느린 PC) 창 안 글 하나 — 맨 위 빨간 띠가 같이 뜨지 않음", async ({ page, request }) => {
-  const id = await stu(request, "고침마");
+  const id = await stu(request, "고침자");
   await open(page, "owner@test.kr", one(id));
-  await edit(page, "고침마");
+  await edit(page, "고침자");
   const d = dlg(page), box = d.getByTestId("stu-conflict");
   await d.locator('input[name="school_name"]').fill("늦은학교");
   await otherSave(request, id, { memo: "먼저 메모" });
