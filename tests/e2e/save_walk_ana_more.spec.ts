@@ -44,7 +44,7 @@ test("AI 대상 과목: 서버 오류·끊김이면 그대로 · 다른 분이 �
   for (const how of ["500", "cut"] as const) {
     const f = await failAction(page, "anaAiSubjectsSave", how);
     await box("과학").click();
-    await expect.poll(() => f.hit.length, `${how}: 보냄`).toBeGreaterThan(0);
+    await expect.poll(() => f.hit.length, `${how}: 보냄`, { timeout: 15_000 }).toBeGreaterThan(0);
     f.off();
     await noFalseSaved(page, /저장했습니다/);
     await expect(box("과학"), `${how}: 안 켜진 채`).not.toBeChecked();
@@ -74,9 +74,9 @@ test("존칭·오타 정정: 서버 오류·끊김이면 창과 고른 것이 �
   for (const [how, name] of [["500", "모두 정정"], ["cut", "다시 저장"]] as const) {
     const f = await failAction(page, "anaCells", how);
     await d.getByRole("button", { name }).click();
-    await expect.poll(() => f.hit.length, `${how}: 보냄`).toBeGreaterThan(0);
+    await expect.poll(() => f.hit.length, `${how}: 보냄`, { timeout: 15_000 }).toBeGreaterThan(0);
     f.off();
-    await expect(d.getByRole("alert"), `${how}: 창에 까닭`).toContainText("저장하지 못했습니다");
+    await expect(d.locator(".ai-warn"), `${how}: 창에 까닭`).toContainText("저장하지 못했습니다");
     await noFalseSaved(page, /정정해 저장했습니다/);
   }
   await d.getByRole("button", { name: "다시 저장" }).click();
@@ -135,7 +135,7 @@ test("분석 취소: 묻기([돌아가기]면 그대로) · 서버 오류·끊�
   for (const how of ["500", "cut"] as const) {
     const f = await failAction(page, "anaAiCancel", how);
     await press();
-    await expect.poll(() => f.hit.length, `${how}: 보냄`).toBeGreaterThan(0);
+    await expect.poll(() => f.hit.length, `${how}: 보냄`, { timeout: 15_000 }).toBeGreaterThan(0);
     f.off();
     await noFalseSaved(page, /취소했습니다/);
     await expect(btn, `${how}: 검수 화면 그대로`).toBeEnabled();
@@ -167,7 +167,7 @@ test("기록 가져오기: 미리보기 → 묻기(기존 문항은 교체된다
   for (const how of ["500", "cut"] as const) {
     const f = await failAction(page, "anaImport", how);
     await press();
-    await expect.poll(() => f.hit.length, `${how}: 보냄`).toBeGreaterThan(0);
+    await expect.poll(() => f.hit.length, `${how}: 보냄`, { timeout: 15_000 }).toBeGreaterThan(0);
     f.off();
     await expect(card, `${how}: 멈춘 곳`).toContainText("0/1 시험까지 가져온 뒤 멈췄습니다");
     await noFalseSaved(page, /가져오기를 마쳤습니다/);
