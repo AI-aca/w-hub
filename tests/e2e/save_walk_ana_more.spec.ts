@@ -102,7 +102,7 @@ test("AI 검수 → 확정: 초안 저장이 실패한 채 [확정 저장]을 �
   const f = await failAction(page, "anaAiDraft", "500");
   await lv.selectOption("상");
   await expect.poll(() => f.hit.length, "초안 보냄").toBeGreaterThan(0);
-  await expect(rv.getByRole("alert").filter({ hasText: "초안을 저장하지 못했습니다" }), "저장 안 된 것이 화면에 남아 보임").toBeVisible({ timeout: 15_000 });
+  await expect(rv.getByRole("alert").filter({ hasText: "저장 안 됨" }), "저장 안 된 것이 화면에 남아 보임").toBeVisible({ timeout: 15_000 });
   const todo = rv.getByTestId("ai-todo");
   await expect(async () => {
     for (const c of await todo.getByRole("checkbox").all()) if (!(await c.isChecked())) await c.check();

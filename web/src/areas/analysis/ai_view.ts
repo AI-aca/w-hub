@@ -135,7 +135,7 @@ function review(app: App, r: Run, ed: boolean): TemplateResult {
   const noUnit = cols.includes("unit") ? unitGap(r.subject, r.level, r.grade, r.school_year) : "";
   const ro = !ed, j = AIS.got?.job, jobBusy = !!j && ["queued", "running"].includes(j.status);
   return html`<div class="card ai-card" role="region" aria-label="AI 분석 검수"><div class="ch"><h3>AI 분석 검수 · ${title(r)}</h3>
-    <span class="note">${AIS.saving ? "초안 저장 중…" : draftEnd === "bad" ? html`<span class="ai-warn" role="alert">초안을 저장하지 못했습니다. <button class="btn sm" @click=${() => saveDraft(app)}>다시 저장</button></span>` : "고친 것은 초안으로 자동 저장됩니다 · 확정해야 문항 입력에 들어갑니다"}</span></div>
+    <span class="note">${AIS.saving ? "초안 저장 중…" : draftEnd === "bad" ? html`<span class="ai-warn" role="alert">저장 안 됨 <button class="btn sm" @click=${() => saveDraft(app)}>다시 저장</button></span>` : "고친 것은 초안으로 자동 저장됩니다 · 확정해야 문항 입력에 들어갑니다"}</span></div>
     <div class="cb">
     ${unknown.length ? html`<p class="note">시험지에서 확인 못 한 정보: ${unknown.join(", ")}</p>` : nothing}
     ${noUnit ? html`<p class="ai-warn" role="alert" data-testid="ai-unit-empty">${noUnit}</p>` : nothing}
