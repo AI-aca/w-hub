@@ -5,7 +5,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { apiCall, type J, openAs } from "./daily_kit";
 import { diagAccounts, diagPaper, WS } from "./diag_kit";
 import { resetDb } from "./fixtures";
-import { failAction, lastToast, noFalseSaved, sent } from "./save_walk_kit";
+import { between, failAction, lastToast, noFalseSaved, sent } from "./save_walk_kit";
 
 test.describe.configure({ mode: "serial", timeout: 120_000 });
 test.beforeAll(resetDb);
@@ -56,6 +56,23 @@ test("묶음 고치기: 창을 연 사이 다른 분이 문항을 다른 묶음�
   await expect(page.getByTestId("diag-bundles")).toContainText("가상 묶음 가 고침", { timeout: 45_000 });
 });
 
+test("묶음 고치기: 창을 연 사이 다른 분이 이 묶음에 문항을 넣었으면, 내가 다른 문항을 끈 저장이 그 문항을 풀지 않음", async ({ page, request }) => {
+  await openAs(page, "owner@test.kr", url("questions"));
+  await page.getByRole("button", { name: "묶음 1 고치기" }).click();
+  const d = dlg(page, "묶음 1 고치기"), mine = await bundleOf(request, "가상 묶음 가 고침");
+  await expect(d).toBeVisible();
+  const at = async (id: number) => ((await parts(request)).questions as J[]).find((q) => q.id === id)!;
+  const q = await at(S.q[3]);
+  await call(request, "bankQuestionSave", { id: q.id, ver: q.ver, values: { ...q, bundle_id: mine!.id } }); // 문항 창에서 묶음을 고름(묶음의 판은 그대로)
+  await d.getByLabel("1번 묶기").uncheck();
+  await d.getByTestId("diag-b-save").click();
+  await expect(lastToast(page)).toContainText("저장했습니다", { timeout: 15_000 });
+  expect((await at(S.q[3])).bundle_id, "다른 분이 넣은 문항 그대로").toBe(mine!.id);
+  expect((await at(S.q[0])).bundle_id, "내가 끈 문항은 풀림").toBeNull();
+  await page.reload();
+  await expect(page.getByTestId("diag-bundles")).toContainText("가상 묶음 가 고침", { timeout: 45_000 });
+});
+
 test("묶음 삭제: 묻기 · 서버 오류·끊김이면 남음 · 다른 분이 먼저 고쳤으면 지우지 않고 창을 닫아 새 내용을 보임 → 다시 열어 삭제 · 문항은 남음", async ({ page, request }) => {
   await openAs(page, "owner@test.kr", url("questions"));
   const list = page.getByTestId("diag-bundles"), d = dlg(page, "묶음 2 고치기"), ask = dlg(page, "묶음 삭제");
@@ -99,6 +116,13 @@ test("시험지 비우기: 묻기 · 서버 오류·끊김이면 남음 · 그�
   expect((await parts(request)).questions.length, "못 본 문항이 있으면 지우지 않음").toBe(5);
   await expect(d.getByRole("button", { name: "비우기", exact: true }), "취소한 뒤 단추가 살아 있음").toBeEnabled();
   await d.getByRole("button", { name: "취소" }).click();
+  // 다시 받은 뒤 비우기가 닿기 직전에 또 문항이 늘어남 → 서버가 비우지 않음
+  await cell.click();
+  await between(page, "bankPaperClear", () => call(request, "bankQuestionSave", { paper_id: S.pid, client_key: key(), values: { section: "Reading", qtype: "주관형", difficulty: "중", score: 2, title_html: "틈에 더한 가상 문항", answer: "a" } }));
+  await press();
+  await expect(lastToast(page)).toContainText("그사이 다른 분이 이 시험지를 고쳤습니다", { timeout: 15_000 });
+  await noFalseSaved(page, /비웠습니다/);
+  expect((await parts(request)).questions.length, "틈에 늘었으면 비우지 않음").toBe(6);
   await cell.click();
   await press();
   await expect(lastToast(page)).toContainText("시험지를 비웠습니다", { timeout: 15_000 });

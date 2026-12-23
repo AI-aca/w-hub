@@ -181,7 +181,7 @@ async function conflict(q: Q, r: Res): Promise<void> {
 /** 한 번에 적용하는 일(줄 더하기·삭제·옮기기·붙여넣기): 끝나면 시험 한 장을 다시 받는다(문항 자리가 바뀌면 점수 칸 자리도 바뀜) */
 async function whole<T>(app: App, fn: () => Promise<T>, done: string): Promise<T | null> {
   UI.pend++; app.redraw();
-  try { const r = await saving(app, fn); ok(); if (done) toast(done, "ok"); return r; }
+  try { const r = await saving(app, fn); if ((r as { conflict?: boolean } | null)?.conflict) UI.saved = ""; else ok(); if (done) toast(done, "ok"); return r; }
   catch (e) { toast(errMsg(e), "bad"); return null; }
   finally { UI.pend--; await loadSheet(app, M.id, true); }
 }
@@ -236,20 +236,25 @@ export async function delCutoff(app: App, c: Cutoff): Promise<void> {
   if (c.id == null || SET_DEL.busy) return;
   const text = (x: Cutoff) => `'${x.name}'(수학 ${x.math ?? "-"} · 과학 ${x.sci ?? "-"})`;
   if (!(await ask("커트라인 삭제", `커트라인 ${text(c)} 줄을 삭제합니다. 삭제할까요?`, "삭제"))) return;
-  // 지우기 직전에 다시 받아, 그사이 다른 분이 고친 줄이면 지금 값으로 다시 묻는다(서버는 고치기 전 값을 보지 않음 — 저장 걷기 12-24)
+  // 지우기 직전에 다시 받아, 그사이 다른 분이 고친 줄이면 지금 값으로 다시 묻는다. 받은 뒤 지우기까지의 짧은 틈은 본 값(from)을 같이 보내 서버가 막는다(저장 걷기 12-24)
   await SET_DEL.run(() => app.redraw(), async () => {
     let was = text(c);
     for (;;) {
       let now: Cutoff | undefined;
       try { now = (await api<Sheet>("mockGet", { id: M.id })).cutoffs.find((x) => x.id === c.id); } catch (e) { toast(errMsg(e), "bad"); return; }
       if (!now) { toast(`커트라인 ${was} 줄은 이미 삭제되어 있습니다.`); await loadSheet(app, M.id, true); return; }
-      if (text(now) === was) break;
+      if (text(now) === was) {
+        const from = { name: now.name, math: now.math, sci: now.sci };
+        const r = await whole(app, () => api<{ conflict?: boolean }>("mockCutoffDelete", { id: M.id, cutoff_id: c.id, from }), "");
+        if (r?.conflict) continue; // 그 틈에 바뀜 → 다시 받아 지금 값으로 묻는다
+        if (r) toast("삭제했습니다.", "ok");
+        return;
+      }
       const old = was;
       was = text(now);
       await loadSheet(app, M.id, true);
       if (!(await ask("커트라인 삭제", `그사이 다른 분이 ${old} 줄을 ${was}(으)로 고쳤습니다. 이 줄을 삭제할까요?`, "삭제"))) return;
     }
-    await whole(app, () => api("mockCutoffDelete", { id: M.id, cutoff_id: c.id }), "삭제했습니다.");
   });
 }
 /** 커트라인 줄 더하기(이름은 꼭 — 화면의 새 줄에 이름을 넣으면 그때 만든다) */

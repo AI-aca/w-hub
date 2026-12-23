@@ -82,6 +82,12 @@ export default [
       const e = await examOf(tx, ws, b.id, true);
       const rows = await cutRows(tx, e.id), i = rows.findIndex((x) => x.id === cid);
       if (i < 0) return { ok: true, order: rows.map((x) => x.id), ver: e.ver };
+      // from(화면이 본 name·math·sci)을 보내면, 다르면 지우지 않고 지금 줄을 돌려준다(칸 저장과 같은 약속)
+      const from = b.from as Record<string, unknown> | null | undefined;
+      if (from != null) {
+        if (typeof from !== "object" || Array.isArray(from)) fail("화면이 본 줄이 올바르지 않습니다.");
+        if ((["name", "math", "sci"] as const).some((f) => f in from && !sameVal(f, fromOf(f, from[f]), rows[i][f]))) return { ok: true, conflict: true, cutoff: rows[i], ver: e.ver };
+      }
       await setLog(tx, e.id, "cutoff_delete", cutSnap(rows[i], i > 0 ? rows[i - 1].name : ""), null, me.email);
       await tx`delete from assess.cutoffs where id = ${cid}`;
       const order = rows.filter((x) => x.id !== cid).map((x) => x.id);

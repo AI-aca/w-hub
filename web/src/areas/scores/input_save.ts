@@ -164,25 +164,26 @@ export async function grade(app: App, aid: number, g: string): Promise<void> {
 
 /** 응시자 삭제 중: 확인 창 뒤 응답을 기다리는 동안 [삭제]를 다시 누르지 못하게(input.ts ?disabled=${TAKER_DEL.busy}, UX 3차 점검 1) */
 export const TAKER_DEL = busyFlag();
-const cellsOf = (t: Taker) => t.m.filter((x) => x != null).length + t.s.filter((x) => x != null).length;
+/** 점수가 있는 칸(문항 번호 · 점수) — 지울 때 같이 보내, 다시 받은 뒤 지우기까지의 짧은 틈에 바뀐 점수도 서버가 막는다 */
+const cellsOf = (s: Sheet, t: Taker) => (["math", "sci"] as const).flatMap((sb) => s.items[sb].flatMap((it, i) => { const v = (sb === "math" ? t.m : t.s)[i]; return v == null || it.id == null ? [] : [{ item_id: it.id, score: v }]; }));
 /** 응시자 삭제(점수까지 삭제 — 확인 창에 적는다, 화면_기준 4-4). 지운 점수·응시 줄은 [바뀐 내역]에 남는다.
  *  확인한 뒤 지우기 직전에 다시 받아, 그사이 다른 분이 넣은 점수로 칸 수가 달라졌으면 지우지 않고 새 수로 다시 묻는다(저장 걷기, 총괄 승인 12-23) */
 export async function removeTaker(app: App, t: Taker): Promise<void> {
   if (TAKER_DEL.busy) return;
-  let n = cellsOf(t);
-  const askDel = (was?: number) => ask("응시자 삭제", `${was == null ? "" : `그사이 다른 분이 점수를 고쳐 ${was}칸에서 ${n}칸이 되었습니다. `}${labelOf(t)} 학생을 이 시험 응시자에서 삭제합니다. 이 학생의 수학·과학 점수 ${n}칸도 함께 삭제됩니다(지운 점수는 [바뀐 내역]에 남습니다). 삭제할까요?`, "삭제");
+  let seen = cellsOf(M.sheet!, t), n = seen.length;
+  const askDel = (was?: number) => ask("응시자 삭제", `${was == null ? "" : `${was === n ? "그사이 다른 분이 점수를 고쳤습니다. " : `그사이 다른 분이 점수를 고쳐 ${was}칸에서 ${n}칸이 되었습니다. `}`}${labelOf(t)} 학생을 이 시험 응시자에서 삭제합니다. 이 학생의 수학·과학 점수 ${n}칸도 함께 삭제됩니다(지운 점수는 [바뀐 내역]에 남습니다). 삭제할까요?`, "삭제");
   if (!(await askDel())) return;
   await TAKER_DEL.run(() => app.redraw(), async () => {
     try {
       for (;;) {
-        const now = (await api<Sheet>("mockGet", { id: M.id })).takers.find((x) => x.id === t.id);
+        const s = await api<Sheet>("mockGet", { id: M.id }), now = s.takers.find((x) => x.id === t.id);
         if (!now) { toast(`${labelOf(t)} 학생은 이미 응시자에서 삭제되어 있습니다.`); await loadSheet(app, M.id, true); return; }
-        const was = n;
-        n = cellsOf(now);
-        if (n === was) break;
+        const was = n, sig = JSON.stringify(seen);
+        seen = cellsOf(s, now); n = seen.length;
+        if (JSON.stringify(seen) === sig) break;
         await loadSheet(app, M.id, true);
         if (!(await askDel(was))) return;
       }
-      M.sheet = await saving(app, () => api<Sheet>("mockTakerDelete", { id: M.id, attempt_id: t.id })); toast("삭제했습니다.", "ok"); await loadList(app); } catch (e) { toast(errMsg(e), "bad"); }
+      M.sheet = await saving(app, () => api<Sheet>("mockTakerDelete", { id: M.id, attempt_id: t.id, seen })); toast("삭제했습니다.", "ok"); await loadList(app); } catch (e) { toast(errMsg(e), "bad"); if (e instanceof ApiError && e.code === "conflict") await loadSheet(app, M.id, true); }
   });
 }

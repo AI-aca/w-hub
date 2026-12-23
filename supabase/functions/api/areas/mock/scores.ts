@@ -13,6 +13,7 @@ import { checkScore, R9 } from "../../lib/mock_calc.ts";
 import { bump, type Exam, examOf, MOCK_GRADES, sheetOut, type Subj } from "../../lib/mock_data.ts";
 import { trackList, tracksOf } from "../../lib/student_tracks.ts";
 import { setLog } from "../../lib/mock_setup.ts";
+import { seenScores } from "../../lib/seen.ts";
 import { logOpts, logPage, OLD_FIELDS, UNDO_FIELDS, undoWhy } from "../../lib/mock_log.ts";
 import syncActions from "./sync.ts";
 
@@ -232,6 +233,7 @@ export default [
       const e = await examOf(tx, ws, body.id, true);
       const t = await attemptOf(tx, e, body.attempt_id, access!);
       const sc = await tx`select item_id::int as item_id, score::float as score from assess.item_scores where attempt_id = ${t.id} and score is not null`;
+      seenScores(sc as unknown as { item_id: number; score: number }[], body.seen, "그사이 다른 분이 이 학생의 점수를 고쳐 삭제하지 않았습니다. 바뀐 점수를 확인한 뒤 다시 삭제해 주세요."); // 화면이 본 점수 [{ item_id, score }] — 보낸 때만
       // 바뀐 내역(서버 바탕 4 — S2): 응시 줄 한 줄(지우면 응시 줄 번호가 비워지므로 번호·학생·센터·학년을 기록 안에) + 지금처럼 점수 칸마다 한 줄
       const [info] = await tx`select coalesce(c.name, '') as center, coalesce(a.grade_at, '') as grade from assess.attempts a left join org.centers c on c.id = a.center_id where a.id = ${t.id}`;
       await setLog(tx, e.id, "taker_remove", { id: t.id, student_id: t.student_id, keep: !t.student_id, center: info.center, grade: info.grade, n: sc.length }, null, me.email, { attempt_id: t.id });

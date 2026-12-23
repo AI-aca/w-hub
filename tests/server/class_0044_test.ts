@@ -105,7 +105,10 @@ Deno.test({ name: "요청: 쓰기 · 상태(open → review → done) · 답글�
   eq([g.request.status, g.request.by, g.replies.length], ["open", "가상ne", 0]);
   eq((await W("ne", "requestAnswer", { id: q.id, status: "review", ver: q.ver })).status, 403, "editor 는 상태 못 바꿈");
   eq((await W("na", "requestAnswer", { id: q.id, status: "pending", ver: q.ver })).status, 400, "없는 상태");
-  const a = ok200(await W("na", "requestAnswer", { id: q.id, status: "review", ver: q.ver, reply: "가상 답글 하나" }));
+  const one = { id: q.id, status: "review", ver: q.ver, reply: "가상 답글 하나", client_key: "answer-key-0001" };
+  const a = ok200(await W("na", "requestAnswer", one));
+  const a2 = ok200(await W("na", "requestAnswer", one));
+  eq([a2.again, a2.ver], [true, a.ver], "답을 못 받아 다시 보냄: 판이 올랐어도 막히지 않고 답글 하나");
   eq((await W("na", "requestAnswer", { id: q.id, status: "done", ver: q.ver })).status, 409, "낡은 ver");
   ok200(await W("na", "requestAnswer", { id: q.id, status: "done", ver: a.ver }));
   ok200(await W("na", "requestAnswer", { id: q.id, reply: "가상 답글 둘" }));

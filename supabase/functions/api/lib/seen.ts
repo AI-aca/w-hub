@@ -17,6 +17,22 @@ export function seenRows(now: readonly { id: number; ver: number }[], sent: unkn
     const r = (x ?? {}) as Record<string, unknown>;
     return `${numIn(r.id, "화면이 본 줄 번호")}:${numIn(r.ver, "화면이 본 판")}`;
   });
-  const cur = new Set(now.map((x) => `${Number(x.id)}:${Number(x.ver)}`));
+  sameSet(now.map((x) => `${Number(x.id)}:${Number(x.ver)}`), was, msg);
+}
+
+/** 응시 줄의 점수 칸(문항 · 점수, 점수가 있는 칸만). 하나라도 늘거나 줄거나 고쳐졌으면 409 */
+export function seenScores(now: readonly { item_id: number; score: number }[], sent: unknown, msg: string): void {
+  if (sent == null) return;
+  if (!Array.isArray(sent) || sent.length > 1000) fail("화면이 본 점수 목록이 올바르지 않습니다.");
+  const was = (sent as unknown[]).map((x) => {
+    const r = (x ?? {}) as Record<string, unknown>;
+    if (typeof r.score !== "number" || !Number.isFinite(r.score)) fail("화면이 본 점수가 올바르지 않습니다.");
+    return `${numIn(r.item_id, "화면이 본 문항 번호")}:${r.score}`;
+  });
+  sameSet(now.map((x) => `${Number(x.item_id)}:${Number(x.score)}`), was, msg);
+}
+
+function sameSet(now: string[], was: string[], msg: string): void {
+  const cur = new Set(now);
   if (was.length !== cur.size || new Set(was).size !== was.length || was.some((k) => !cur.has(k))) fail(msg, 409, "conflict");
 }

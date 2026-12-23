@@ -100,7 +100,7 @@ export default [
     },
   }),
 
-  /** 요약(요일 틀) 한 줄 저장: 요일·시간 + 반별 칸 */
+  /** 요약(요일 틀) 한 줄 저장: 요일·시간 + 반별 칸. 고칠 때 cells 를 안 보내면 반 칸은 그대로 둔다(칸은 slotCellSave 로 따로 고침) */
   defineAction({
     name: "slotSave", who: { area: "class", need: "editor" },
     run: async ({ tx, ws, body, me }) => {
@@ -108,8 +108,9 @@ export default [
       const wd = numMsg(body.weekday, "요일을 고르세요.", 0);
       if (!Number.isInteger(wd) || wd < 0 || wd > 6) fail("요일을 고르세요.");
       const v = { weekday: wd, start_t: hhmm(body.start_t), end_t: hhmm(body.end_t) };
-      const cells = await cellsOf(tx, ws, t.course_id, body.cells);
       let id = rowId(body.id, "시간대");
+      const given = !id || body.cells !== undefined;
+      const cells = given ? await cellsOf(tx, ws, t.course_id, body.cells) : [];
       let was: Record<string, unknown> | null = null, wasCells = new Map();
       if (id) {
         const [s] = await tx`select ver from class.slots where id = ${id} and term_id = ${t.id} for update`;
@@ -117,7 +118,7 @@ export default [
         sameVer(s.ver, body.ver);
         was = await slotRow(tx, id); wasCells = await cellsSnap(tx, "slot", id);
         await tx`update class.slots set ${tx(v)}, ver = ver + 1 where id = ${id}`;
-        await tx`delete from class.slot_cells where slot_id = ${id}`;
+        if (given) await tx`delete from class.slot_cells where slot_id = ${id}`;
       } else {
         // 다시 보내기(항목 128): 같은 화면 열쇠로 앞서 만든 시간대가 있으면 또 만들지 않는다(lib/resend.ts)
         const rs = await resendOf(tx, ws, "slotSave", body.client_key, me.email);
@@ -158,7 +159,7 @@ export default [
     },
   }),
 
-  /** 상세(날짜별 회차) 저장. 휴강이면 칸 없이 메모만. */
+  /** 상세(날짜별 회차) 저장. 휴강이면 칸 없이 메모만(있던 칸은 비움). 수업 회차를 고칠 때 cells 를 안 보내면 반 칸은 그대로 둔다 */
   defineAction({
     name: "sessionSave", who: { area: "class", need: "editor" },
     run: async ({ tx, ws, body, me }) => {
@@ -169,8 +170,9 @@ export default [
         week_label: str(body.week_label, 30), note: str(body.note, 300), important: body.important === true, mock: kind === "class" && body.mock === true,
         updated_by: me.email,
       };
-      const cells = kind === "holiday" ? [] : await cellsOf(tx, ws, t.course_id, body.cells);
       let id = rowId(body.id, "회차");
+      const given = !id || kind === "holiday" || body.cells !== undefined;
+      const cells = kind === "holiday" || !given ? [] : await cellsOf(tx, ws, t.course_id, body.cells);
       let renamed = 0, was: Record<string, unknown> | null = null, wasCells = new Map(), others: number[] = [];
       if (id) {
         // '같이 바꾸기'면 이 회차와 같은 주차 이름 회차를 회차 번호 순서로 먼저 모두 잠근다. 두 분이 같은 주의 다른 회차를 동시에
@@ -195,11 +197,11 @@ export default [
         }
         // 성적이 입력된 반의 칸은 지우지 않는다(칸을 지우면 그 칸의 성적도 지워지므로 막는다).
         const keep = cells.map((c) => c.class_id);
-        const [hit] = await tx`select k.name from class.records r join class.classes k on k.id = r.class_id
+        const [hit] = !given ? [] : await tx`select k.name from class.records r join class.classes k on k.id = r.class_id
                                where r.session_id = ${id} and not (r.class_id = any(${keep})) limit 1`;
         if (hit) fail(`${hit.name} 칸에 입력된 성적이 있어 비우거나 휴강으로 바꿀 수 없습니다.`);
         await tx`update class.sessions set ${tx(v)}, ver = ver + 1, updated_at = now() where id = ${id}`;
-        await tx`delete from class.session_cells where session_id = ${id} and not (class_id = any(${keep}))`;
+        if (given) await tx`delete from class.session_cells where session_id = ${id} and not (class_id = any(${keep}))`;
       } else {
         const rs = await resendOf(tx, ws, "sessionSave", body.client_key, me.email); // 다시 보내기(항목 128)
         // 처음 것이 그사이 지워졌으면(#168 확인 검수 N4) 새로 만들고 keep 이 열쇠를 새 번호로 덮는다

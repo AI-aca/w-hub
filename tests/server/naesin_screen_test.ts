@@ -184,7 +184,10 @@ Deno.test({ name: "문항 입력 자동 저장: 시험 만들기 · 줄 더하�
   eq(a0.order[0], a0.row.id, "after_id 0 = 맨 위");
   const gone = ok200(await W("ae", "anaRowAdd", { id: e.id, after_id: 999999999, values: { no: "9", content: "끝" } }));
   eq([gone.moved, gone.order.at(-1)], [true, gone.row.id], "위 줄이 없으면 맨 끝 + moved");
-  ok200(await W("ae", "anaRowDelete", { id: e.id, q_id: gone.row.id }));
+  const stale = ok200(await W("ae", "anaRowDelete", { id: e.id, q_id: gone.row.id, from: { no: "9", content: "옛 글" } }));
+  eq([stale.conflict, stale.row.content, stale.ver], [true, "끝", gone.ver], "화면이 본 글과 다르면 지우지 않고 지금 줄");
+  const rd = ok200(await W("ae", "anaRowDelete", { id: e.id, q_id: gone.row.id, from: { no: "9", content: "끝", note: "" } }));
+  eq([rd.conflict, rd.prev_ver, rd.ver], [undefined, gone.ver, gone.ver + 1]);
   ok200(await W("ae", "anaRowDelete", { id: e.id, q_id: a0.row.id }));
   // 칸 하나
   const s0 = ok200(await W("av", "anaSheet", k));

@@ -181,10 +181,14 @@ test("답글 · 상태: 서버 오류·끊김이면 쓴 답글이 남음 → 답
   }
   expect(await replies()).toEqual([]);
   // 서버는 넣었는데 답이 끊김 → 다시 눌러도 답글 하나
+  const before = await call(request, "requestGet", { id });
   const lost = await lostReply(page, "requestAnswer");
   await save.click();
   await expect.poll(() => lost.n, { timeout: 30_000 }).toBe(1);
   await expect(save).toBeEnabled({ timeout: 15_000 });
+  // 다시 누를 때 앞 저장이 아직 안 끝나 새로 받은 것에도 안 보이는 때 → 다시 보내기 열쇠로 서버가 막음
+  let stale = 1;
+  await page.route((u) => u.href.endsWith("/api"), async (r) => ((r.request().postData() ?? "").includes('"action":"requestGet"') && stale-- > 0 ? r.fulfill({ json: before }) : r.fallback()));
   if (await s.getByLabel("답글").inputValue()) await save.click();
   await expect(s.getByLabel("답글"), "저장이 끝나면 답글 칸이 빔").toHaveValue("", { timeout: 15_000 });
   expect(await replies(), "답글 하나").toEqual(["가상 답글 하나"]);

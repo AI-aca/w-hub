@@ -163,13 +163,16 @@ export default [
     },
   }),
 
-  /** 상태 바꾸기 · 답글(admin). 둘 다 주면 한 번에. 상태는 ver 확인 */
+  /** 상태 바꾸기 · 답글(admin). 둘 다 주면 한 번에. 상태는 ver 확인.
+   *  client_key: 답을 못 받아 다시 보낸 것이면(앞 저장이 이미 들어감) 또 쓰지 않고 again — 앞 저장이 판을 올렸으므로 판보다 먼저 본다 */
   defineAction({
     name: "requestAnswer", who: { area: "class", need: "editor" },
     run: async ({ tx, ws, body, me, access }) => {
       if (!isAdmin(me, access)) fail("답글 · 상태는 부원장 · 원장만 바꿉니다.", 403, "forbidden");
       const r = await requestOf(tx, ws, body.id);
       let ver = r.ver as number;
+      const rs = await resendOf(tx, ws, "requestAnswer", body.client_key, me.email);
+      if (rs.had) return { ok: true, again: true, ver };
       if (body.status != null) {
         const st = pick(body.status, STATUSES, "상태를 고르세요.");
         if (st !== r.status) {
@@ -184,6 +187,7 @@ export default [
         await tx`insert into class.request_replies (request_id, body, created_by) values (${r.id}, ${text}, ${me.email})`;
         await log(tx, me.email, "요청 답글", { id: r.id }, ws, "class");
       }
+      await rs.keep(r.id as number);
       return { ok: true, ver };
     },
   }),

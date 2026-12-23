@@ -139,7 +139,9 @@ Deno.test({ name: "시험지: 만들기(진단 시험 한 줄과 함께)·다시
   ok200(await W("ba", "bankPaperRestore", { id: cp.id }));
   // 비우기
   const ver = (await sql`select ver from bank.papers where id = ${a.id}`)[0].ver;
-  const cl = ok200(await W("ba", "bankPaperClear", { id: a.id, ver }));
+  for (const c of [{ q_count: 1, bundle_count: 1 }, { q_count: 2, bundle_count: 0 }]) eq(ok200(await W("ba", "bankPaperClear", { id: a.id, ver, ...c })).conflict, true, "본 수와 다르면 비우지 않음");
+  eq((await sql`select count(*)::int as n from bank.questions where paper_id = ${a.id}`)[0].n, 2, "그대로");
+  const cl = ok200(await W("ba", "bankPaperClear", { id: a.id, ver, q_count: 2, bundle_count: 1 }));
   eq([cl.rows.find((r: J) => r.id === a.id).q_count, cl.rows.find((r: J) => r.id === a.id).bundle_count], [0, 0]);
   eq((await sql`select count(*)::int as n from bank.media where id = ${img}`)[0].n, 1, "파일 줄은 남김");
 }});
@@ -151,6 +153,12 @@ Deno.test({ name: "문항: 번호는 서버가 1부터 · 순서 바꾸기·삭�
   eq(await nos(pid), [1, 2, 3, 4]);
   const b = ok200(await W("ba", "bankBundleSave", { paper_id: pid, client_key: key(), values: { title: "가상 묶음", question_ids: [ids[2], ids[3]], audio_max_play: 2 } }));
   eq(b.bundles[0].linked_nos, "3, 4");
+  // 고치기: 내가 켜고 끈 문항만(add_ids · remove_ids) — 그사이 다른 분이 이 묶음에 넣은 문항(ids[0])은 그대로
+  const bid = b.bundles[0].id, bver = async () => (await sql`select ver from bank.bundles where id = ${bid}`)[0].ver, linked = (r: J) => r.bundles.find((x: J) => x.id === bid).linked_nos;
+  await sql`update bank.questions set bundle_id = ${bid} where id = ${ids[0]}`;
+  eq(linked(ok200(await W("ba", "bankBundleSave", { id: bid, ver: await bver(), values: { title: "가상 묶음", audio_max_play: 2, add_ids: [ids[1]], remove_ids: [ids[2]] } }))), "1, 2, 4");
+  eq(linked(ok200(await W("ba", "bankBundleSave", { id: bid, ver: await bver(), values: { title: "가상 묶음", audio_max_play: 2, add_ids: [], remove_ids: [999999999] } }))), "1, 2, 4", "그사이 지워진 문항은 지나감");
+  eq(linked(ok200(await W("ba", "bankBundleSave", { id: bid, ver: await bver(), values: { title: "가상 묶음", audio_max_play: 2, question_ids: [ids[2], ids[3]] } }))), "3, 4", "옛 화면은 전처럼 통째로");
   // 최대 재생 횟수(검수 Rv274 낮음 3): 1~20 만, 0·빈칸은 1 로 저장(응시도 1번으로 셈) · 21·음수·소수는 거절
   for (const [x, want] of [[0, 1], ["", 1], [" 0 ", 1], [null, 1], [20, 20], ["3", 3]] as [unknown, number][]) {
     const r = ok200(await W("ba", "bankBundleSave", { paper_id: pid, client_key: key(), values: { title: "가상 재생", question_ids: [], audio_max_play: x } }), String(x));
