@@ -59,7 +59,7 @@ Deno.test("7절 계산(손 계산): 주 1회 출결·교재, 태도 = 지적 횟
 });
 
 Deno.test("같은 점수 같은 석차(1,1,3), 과학 과목이 있으면 수학:과학 비율", () => {
-  const out = evaluate({ ...base, records: [R(1, "c", 3, { act_g: "B" })], reviews: [], exam: ex({}), subjectsOf: () => [1] });
+  const out = evaluate({ ...base, records: [R(1, "c", 3, { act_g: "B" }), R(1, "a", 1, { att: "출석" }), R(1, "b", 1, { att: "출석" })] /* 가 · 나는 출석만(점수 그대로 — 기록이 하나도 없으면 석차에서 빠짐) */, reviews: [], exam: ex({}), subjectsOf: () => [1] });
   const ranks = Object.fromEntries(out.list.map((r) => [r.student_id, r.rank]));
   deepStrictEqual([ranks.a, ranks.b], [2, 2], "a·b 같은 점수 → 같은 석차 2");
   const c = out.rows.find((r) => r.student_id === "c")!;
@@ -173,4 +173,35 @@ Deno.test("반 하위 5 작은 반(focusPick, 손 계산 — 원장님 12-22 18�
   deepStrictEqual(ids(focusPick(of({ a: 86, b: 85 }))), ["b"], "2명 반");
   deepStrictEqual(ids(focusPick(of({ a: 70 }))), [], "1명 반: 평균과 같아 없음");
   deepStrictEqual(ids(focusPick(of({ a: 90, b: 70, c: 80, d: null, e: null, f: null }))), ["b"], "점수 없는 줄은 세지 않음(3명 반)");
+});
+
+Deno.test("기록 없음(총괄 12-23): 기록이 하나도 없는 학생은 점수는 그대로 셈하되 석차 · 반 통계에서만 빠진다 — 기록 있는 학생만인 반은 결과가 그대로", () => {
+  // 무작위 반(씨앗 고정): 학생 네 명 모두 기록이 적어도 하나. 가상의 '기록 없는 학생' x 를 넣은 셈과 뺀 셈을 견준다
+  let seed = 12345;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  const pick = <T,>(xs: T[]) => xs[Math.floor(rnd() * xs.length)];
+  for (let t = 0; t < 30; t++) {
+    const four = ["a", "b", "c", "d"];
+    const records = four.flatMap((sid) => [R(1 + Math.floor(rnd() * 4), sid, pick([1, 2, 3]), { att: pick([null, "출석", "지각", "결석"]), hw: pick([null, "A", "B", "C", "D"]), beh: pick([null, 0, 1, 2]), book: pick([null, true]) })]);
+    const reviews = four.filter(() => rnd() < 0.5).map((sid) => V(sid, 1, 1, Math.floor(rnd() * 100)));
+    const exam = ex({ a: { 1: 120 + Math.floor(rnd() * 80) }, c: { 2: Math.floor(rnd() * 200) } });
+    const students = four.map((sid) => ({ student_id: sid, name: sid, name_no: 1 }));
+    const subjectsOf = () => [1, 2, 3];
+    const only = evaluate({ ...base, students, records, reviews, exam, subjectsOf });
+    // 기록 있는 학생만: 모든 학생이 석차 목록에 있고 nrec ≥ 1 (고치기 전 = rows 중 점수 있는 학생 전부)
+    deepStrictEqual(only.list.map((r) => r.student_id).sort(), only.rows.filter((r) => r.final != null).map((r) => r.student_id).sort(), "기록 있는 학생만: 석차 목록 = 점수 있는 학생 전부");
+    if (only.rows.some((r) => r.nrec < 1)) throw new Error("기록 있는 학생의 nrec 가 0");
+    // 기록 없는 학생 x(시간표 과목은 같음 — 감점식이라 점수는 20 근처로 나옴)를 섞은 반
+    const mixed = evaluate({ ...base, students: [...students, { student_id: "x", name: "x", name_no: 1 }], records, reviews, exam, subjectsOf });
+    const x = mixed.rows.find((r) => r.student_id === "x")!;
+    deepStrictEqual([x.nrec, x.rank, mixed.list.some((r) => r.student_id === "x")], [0, 0, false], "기록 없는 학생: nrec 0 · 석차 없음 · 목록에 없음");
+    near(x.final, 20 * 0.6 + 20 * 0.4, "점수 셈은 그대로(출결 · 교재 · 태도 감점식 100점 × 비율 20)");
+    deepStrictEqual(mixed.st, only.st, "반 통계는 x 를 뺀 셈과 같다");
+    deepStrictEqual(mixed.list.map((r) => [r.student_id, r.rank, r.final]), only.list.map((r) => [r.student_id, r.rank, r.final]), "석차 · 최종은 x 를 뺀 셈과 같다");
+    deepStrictEqual(mixed.rows.filter((r) => r.student_id !== "x"), only.rows, "다른 학생 줄은 한 글자도 같다");
+  }
+  // 모의고사만 본 학생 · 복습 테스트만 넣은 학생은 기록 있음(석차에 남음 — 위 7절 시험의 다 · 나와 같은 자리)
+  const o = evaluate({ ...base, records: [], reviews: [V("b", 1, 1, 40, "빼기")], exam: ex({ c: { 1: 200 } }), subjectsOf: () => [1] });
+  deepStrictEqual(o.rows.map((r) => [r.student_id, r.nrec]), [["a", 0], ["b", 1], ["c", 1]]);
+  deepStrictEqual(o.list.map((r) => r.student_id), ["c", "b"]);
 });

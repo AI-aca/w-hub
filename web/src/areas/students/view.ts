@@ -107,7 +107,7 @@ export function studentsView(app: App): View {
   else if (!S.detail && S.detailErr) main = html`${head({ crumb: html`<a href=${toList(app)}>학생</a>`, title: "학생" })}<div class="content">${failHere(S.detailErr, () => void loadDetail(app, sel))}</div>`;
   else if (!S.detail) main = html`<div class="loading">불러오는 중…</div>`;
   else main = detailMain(app); // 고른 연도는 주소에 남아 구분 머리·왼쪽 명단을 정한다
-  return { side, main };
+  return { side, main, solo: !side };
 }
 
 /** 학생 한 명 화면의 왼쪽: [← ○○ 목록](처음 연 목록으로) + 그 목록의 명단(이름 · 학교 한 줄, 칩 없음). 찾기 칸은 이 명단 안에서만.

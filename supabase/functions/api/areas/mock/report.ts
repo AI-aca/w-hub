@@ -10,7 +10,7 @@ import { defineAction } from "../../lib/registry.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
 import { fail } from "../../lib/util.ts";
 import { calc } from "../../lib/mock_calc.ts";
-import { examOf, loadSheet, sheetOut, toCalc } from "../../lib/mock_data.ts";
+import { examOf, loadSheets, sheetOut, toCalc } from "../../lib/mock_data.ts";
 import { yearOf } from "./exams.ts";
 
 const AREA = "scores_mock";
@@ -61,7 +61,10 @@ export async function mockScoresFor(tx: Tx, ws: string, ids: string[]) {
   const want = new Set(ids);
   const exams: Record<string, unknown>[] = [], rows: Record<string, unknown>[] = [];
   // 시험들을 한꺼번에 읽는다(한 연결에 질의를 이어 보내 왕복을 줄임 — 검수 R8kP 중간-2). 계산·결과 순서는 시험 순서 그대로
-  const loaded = await Promise.all(list.map(async (x) => { const e = await examOf(tx, ws, x.id); return { e, sh: await loadSheet(tx, e.id) }; }));
+  //   시험 한 장(문항 · 커트라인 · 응시 줄 · 점수)은 시험 수와 상관없이 질의 5번으로(loadSheets — 시험마다 5번이면 시험 수 × 5 왕복)
+  const es = await Promise.all(list.map((x) => examOf(tx, ws, x.id)));
+  const sheets = await loadSheets(tx, es.map((e) => e.id));
+  const loaded = es.map((e) => ({ e, sh: sheets.get(e.id)! }));
   for (const { e, sh } of loaded) {
     const k = calc(toCalc(e, sh)); // toCalc 는 응시 줄마다 이름 칸을 채우므로 k.rows 순서 = sh.takers 순서
     const conv = k.cols.conv;

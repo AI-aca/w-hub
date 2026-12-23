@@ -32,7 +32,7 @@ interface MockOpt { id: number; school_year: number; round: number; title: strin
 /** term = 이 표를 받은 학기(잇기·풀기는 이 학기로 보낸다) */
 type MockData = { rounds: TermMock[]; mocks: MockOpt[]; term: number };
 // rulesErr = 읽기 실패(알림만 두면 본문이 '불러오는 중…'에 남거나 '회차가 없습니다'로 보인다 — 그 자리에 까닭 + [다시 시도], #161)
-const R = { course: 0, tmTerm: 0, rules: null as Rules | null, form: null as Rules | null, tm: null as MockData | null, tmErr: "", rulesErr: "", saving: false,
+const R = { course: 0, tmTerm: 0, rules: null as Rules | null, used: null as { terms: number; students: number } | null, form: null as Rules | null, tm: null as MockData | null, tmErr: "", rulesErr: "", saving: false,
   /** 새로 이을 모의고사 · 날짜(모의고사에 날짜가 없을 때) · 보내는 중 */
   pick: 0, pickDate: "", tmBusy: false };
 const WL: [string, string][] = [["att", "출결"], ["book", "교재"], ["beh", "태도 점수"], ["act", "발표 점수"], ["hw", "과제"], ["test", "위클리테스트"], ["mock", EV]];
@@ -95,11 +95,40 @@ async function loadRules(app: App): Promise<void> {
   const c = S.courseId;
   R.course = c; R.rules = null; R.form = null; R.rulesErr = "";
   try {
-    const r = (await api<{ rules: Rules }>("rulesGet", { course_id: c })).rules;
+    const g = await api<{ rules: Rules; used?: { terms: number; students: number } }>("rulesGet", { course_id: c });
     if (R.course !== c) return;
-    R.rules = r; R.form = structuredClone(r);
+    R.rules = g.rules; R.form = structuredClone(g.rules); R.used = g.used ?? null;
   } catch (e) { if (R.course === c) R.rulesErr = errMsg(e); }
   app.redraw();
+}
+/** 기준 칸 검사(서버 rulesSave 와 같은 범위): 틀린 칸마다 [묶음 키, 칸 키, 알림 글] */
+const GROUPS: [keyof Rules, string, [string, string][], number][] = [
+  ["weights", "항목 가중치", WL, 100], ["cat_weights", "최종 점수 비율", [["수학", "수학"], ["과학", "과학"]], 100],
+  ["hw_scale", "과제 등급", [["A", "A"], ["B", "B"], ["C", "C"], ["D", "D"]], 100], ["alert", "경보 기준", AL.map(([k, l]) => [k, l]), 100]];
+function badList(f: Rules): [string, string, string][] {
+  const out: [string, string, string][] = [];
+  const chk = (g: string, k: string, v: unknown, max: number, what: string, int = false) => {
+    const n = Number(v);
+    if (!Number.isFinite(n) || n < 0 || n > max || (int && !Number.isInteger(n))) out.push([g, k, `${what} 칸은 ${int ? "" : "0~"}${max}${int ? " 까지의 정수" : " 사이 수"}로 넣어 주세요.`]);
+  };
+  for (const [g, gl, keys, max] of GROUPS) for (const [k, l] of keys) chk(g, k, (f[g] as Record<string, unknown>)[k], max, `${gl} ${l}`);
+  chk("note_penalty", "note_penalty", f.note_penalty, 20, "노트 미흡 감점 1회당");
+  if (f.test_mode === "review" && (!Number.isInteger(Number(f.review_n)) || Number(f.review_n) < 1 || Number(f.review_n) > 20)) out.push(["review_n", "n", "복습 차수 칸은 1~20 사이 정수로 넣어 주세요."]);
+  return out;
+}
+/** 바뀐 기준 묶음 이름과, 다시 계산되는 것을 알리는 확인 글(걸리는 기록이 없으면 빈 글) */
+function recalcAsk(f: Rules, from: Rules): string {
+  const u = R.used;
+  if (!u || !u.students) return "";
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const names = [...GROUPS.filter(([g]) => g !== "alert" && !same(f[g], from[g])).map(([, l]) => l),
+    ...(Number(f.note_penalty) !== Number(from.note_penalty) ? ["노트 미흡 감점"] : []),
+    ...(f.mock_mode !== from.mock_mode || f.act_mode !== from.act_mode || f.test_mode !== from.test_mode ? ["셈 방식"] : []),
+    ...(Number(f.review_n) !== Number(from.review_n) ? ["복습 차수"] : [])];
+  const alert = !same(f.alert, from.alert);
+  if (!names.length && !alert) return "";
+  const what = [names.length ? "평가 점수(과목 종합 · 수학 · 과학 · 최종)" : "", alert ? "경보(위험 학생 목록)" : ""].filter(Boolean).join("와 ");
+  return `바꾼 기준(${[...names, ...(alert ? ["경보 기준"] : [])].join(" · ")})으로 이 과정에 이미 기록이 있는 ${u.terms}개 학기 · 학생 ${u.students}명의 ${what}가 다시 계산됩니다. 지난 평가 · 리포트도 새 기준으로 보입니다. 넣은 기록은 그대로입니다. 바꿀까요?`;
 }
 /** 평가·경보 기준 묶음 저장. from = 화면을 연 때의 기준. 그사이 다른 분이 바꿨으면(409 conflict) 저절로 다시 보내지 않고 묻는다:
  *  바뀐 기준 불러오기(내가 고친 값은 버림) / 취소 = 내 값 남기기(다시 [저장]을 누르면 내 값으로 바뀜) */
@@ -107,6 +136,10 @@ async function saveRules(app: App): Promise<void> {
   // 받은 과정의 기준이 있을 때만(받는 중·실패 중에는 단추도 눌리지 않음). 과정 번호는 받은 과정(R.course)으로 보낸다
   const f = R.form, from = R.rules, c = R.course;
   if (!f || !from || c !== S.courseId || R.saving) return;
+  if (badList(f).length) return; // 틀린 칸이 있으면 단추도 꺼져 있다(다른 길로 불려도 보내지 않음)
+  // 이미 쌓인 평가가 다시 계산되면 먼저 묻는다(총괄 결정 12-23). 걸리는 기록이 없거나(배포 전 서버 포함) 바뀐 것이 없으면 묻지 않는다
+  const why = recalcAsk(f, from);
+  if (why && !(await ask("평가·경보 기준 바꾸기", why, "바꾸기"))) return;
   // 409 뒤 다시 받기·묻기 동안에도 [저장]을 다시 누르지 못하게(UX 3차 점검 3)
   R.saving = true; app.redraw();
   try {
@@ -141,25 +174,28 @@ export function rulesMain(app: App): TemplateResult {
   const ad = can(app, "scores_weekly", "admin");
   const top = (extra?: Partial<Parameters<typeof head>[0]>) => head({ cond: classCond(app), title: "실전특강 설정", tabs: innerTabs(app, "settings"), tab: "rules", save: saveView(app, "rules"), ...extra });
   if (!f) return R.rulesErr ? html`${top()}<div class="content">${failHere(R.rulesErr, () => { R.course = 0; R.rulesErr = ""; app.redraw(); })}</div>` : html`${top()}<div class="loading">불러오는 중…</div>`;
-  const n = (o: Record<string, number>, k: string, max: number, step = "1") => html`<input class="sel" style="width:80px" type="number" min="0" max=${String(max)} step=${step}
-    .value=${live(String(o[k] ?? 0))} ?disabled=${!ad} @input=${(e: Event) => { o[k] = Number((e.target as HTMLInputElement).value); app.redraw(); }}>`;
+  const bads = badList(f), badOf = (g: string, k: string) => bads.find(([x, y]) => x === g && y === k);
+  // 틀린 칸은 빨간 테두리 · aria-invalid · 그 칸 글(아래 '틀린 칸' 줄과 이어짐)
+  const n = (o: Record<string, number>, k: string, max: number, step = "1", g = "") => { const b = g ? badOf(g, k) : undefined; return html`<input class="sel" style=${`width:80px${b ? ";border-color:var(--bad);outline:2px solid var(--bad);outline-offset:-1px" : ""}`} type="number" min="0" max=${String(max)} step=${step}
+    aria-invalid=${b ? "true" : "false"} title=${b ? b[2] : ""} aria-describedby=${b ? "rules-bad-why" : nothing}
+    .value=${live(String(o[k] ?? 0))} ?disabled=${!ad} @input=${(e: Event) => { o[k] = Number((e.target as HTMLInputElement).value); app.redraw(); }}>`; };
   const sum = Math.round(Object.values(f.weights).reduce((a, b) => a + (Number(b) || 0), 0) * 1000) / 1000;
   // 합 100 이 아니면 저장하지 못한다(서버 rulesSave 와 같은 규칙 — 기록표는 비율을 곱해 더한다). 이미 저장된 비율 그대로면 다른 기준은 저장됨
   const kept = !!R.rules && WL.every(([k]) => Number(R.rules!.weights[k]) === Number(f.weights[k]));
-  const sumBad = sum !== 100 && !kept;
+  const sumBad = sum !== 100 && !kept, off = sumBad || bads.length > 0;
   return html`${top({ chips: html`<span class="chip">${S.meta?.courses.find((c) => c.id === S.courseId)?.name ?? ""}</span>`,
-    primary: ad ? html`${sumBad ? html`<span class="note bad" id="rules-sum-why">항목 가중치 합이 100 이어야 저장됩니다(지금 ${sum})</span>` : nothing}<button class="btn pri" ?disabled=${R.saving || sumBad}
-      aria-describedby=${sumBad ? "rules-sum-why" : nothing} @click=${() => void saveRules(app)}>저장</button>` : undefined,
+    primary: ad ? html`${bads.length ? html`<span class="note bad" id="rules-bad-why" role="alert">틀린 칸: ${bads.map(([, , m]) => m).join(" ")}</span>` : sumBad ? html`<span class="note bad" id="rules-sum-why">항목 가중치 합이 100 이어야 저장됩니다(지금 ${sum})</span>` : nothing}<button class="btn pri" ?disabled=${R.saving || off}
+      aria-describedby=${bads.length ? "rules-bad-why" : sumBad ? "rules-sum-why" : nothing} @click=${() => void saveRules(app)}>저장</button>` : undefined,
     actions: html`${ad ? html`<button class="btn" @click=${() => { if (R.rules) R.form = structuredClone(R.rules); app.redraw(); }}>고친 것 취소</button>` : nothing}${classLogButton(app, "rules", async () => { await loadRules(app); await loadTm(app); await loadPeriods(app); })}` })}
   <div class="content"><div class="rules" style="grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr))">
     <div class="card"><div class="ch"><b>항목 가중치</b><span class=${sum === 100 ? "note" : "note bad"}>합 ${sum}${sum === 100 ? "" : " — 100 이어야 함"}</span></div><div class="cb rl">
-      ${WL.map(([k, l]) => html`<label>${l}${n(f.weights, k, 100)}</label>`)}</div></div>
+      ${WL.map(([k, l]) => html`<label>${l}${n(f.weights, k, 100, "1", "weights")}</label>`)}</div></div>
     ${modeCard(app, f, ad)}
-    <div class="card"><div class="ch"><b>경보 기준</b></div><div class="cb rl">${AL.map(([k, l, u]) => html`<label style=${COL}><span style="white-space:nowrap">${l}</span><span style="display:flex;align-items:center;gap:var(--sp-2);white-space:nowrap">${n(f.alert, k, 100)}${u}</span></label>`)}</div></div>
+    <div class="card"><div class="ch"><b>경보 기준</b></div><div class="cb rl">${AL.map(([k, l, u]) => html`<label style=${COL}><span style="white-space:nowrap">${l}</span><span style="display:flex;align-items:center;gap:var(--sp-2);white-space:nowrap">${n(f.alert, k, 100, "1", "alert")}${u}</span></label>`)}</div></div>
     <div class="card"><div class="ch"><b>최종 점수 비율</b><span class="note">${EV} 종합(200점)도 같은 비율</span></div><div class="cb rl">
-      ${["수학", "과학"].map((k) => html`<label>${k}${n(f.cat_weights, k, 100)}</label>`)}</div></div>
-    <div class="card"><div class="ch"><b>과제 등급 → 점수</b></div><div class="cb rl">${["A", "B", "C", "D"].map((k) => html`<label>${k}${n(f.hw_scale, k, 100)}</label>`)}</div></div>
-    <div class="card"><div class="ch"><b>노트 미흡 감점</b></div><div class="cb rl"><label>1회당${n(f as unknown as Record<string, number>, "note_penalty", 20, "0.5")}점</label></div></div>
+      ${["수학", "과학"].map((k) => html`<label>${k}${n(f.cat_weights, k, 100, "1", "cat_weights")}</label>`)}</div></div>
+    <div class="card"><div class="ch"><b>과제 등급 → 점수</b></div><div class="cb rl">${["A", "B", "C", "D"].map((k) => html`<label>${k}${n(f.hw_scale, k, 100, "1", "hw_scale")}</label>`)}</div></div>
+    <div class="card"><div class="ch"><b>노트 미흡 감점</b></div><div class="cb rl"><label>1회당${n(f as unknown as Record<string, number>, "note_penalty", 20, "0.5", "note_penalty")}점</label></div></div>
   </div>
   <div class="note" style="margin-top:10px">위 기준은 [저장]을 눌러야 적용됩니다 · ${R.rules?.updated_at ? html`마지막 저장 ${nw(ymdhm(R.rules.updated_at))} · ${personName(R.rules.updated_by, R.rules.updated_by_name, app.me.user)}` : "아직 저장한 적 없음(기본값)"} · 셈 규칙은 위 [사용 안내]${ad ? "" : " · 보기 전용(평가 관리 권한 없음)"}</div>
   ${termMockCard(app, ad)}
@@ -194,7 +230,12 @@ function termMockCard(app: App, ad: boolean): TemplateResult {
         <td><a href=${href(app.ws, "mock", String(r.assessment_id), "total")} title="모의고사 종합성적으로 갑니다">${mlabel(r.school_year, r.mock_round, r.name)}</a></td>
         <td>${r.on_date ? nw(dlabel(r.on_date)) : html`<span class="note">날짜 없음</span>`}${r.mock_date || !r.on_date ? nothing : html` <span class="note">(학기 칸 날짜)</span>`}</td>
         <td>${ad ? html`<select class="sel" style="min-width:120px;text-align:center;text-align-last:center" aria-label=${`${r.no}회 석차 기준`} ?disabled=${R.tmBusy}
-          @change=${(e: Event) => void tmDo(app, "termMockSave", { id: r.id, ver: r.ver, assessment_id: r.assessment_id, on_date: r.own_date ?? "", rank_basis: (e.target as HTMLSelectElement).value }, "석차 기준을 바꿨습니다.")}>
+          @change=${async (e: Event) => {
+            const el = e.target as HTMLSelectElement, v = el.value, ko = (x: string) => (x === "all" ? "응시자 전체" : "특강 수강생");
+            // 점수가 있는 회는 석차 · 백분위가 다시 계산되므로 묻는다(총괄 결정 12-23)
+            if (r.has && !(await ask("석차 기준 바꾸기", `${r.no}회(${r.name})의 석차 기준을 '${ko(r.rank_basis)}' → '${ko(v)}'(으)로 바꾸면 이 학기 평가 · 리포트에서 이 회의 석차 · 백분위가 다시 계산됩니다. 모의고사 점수는 그대로입니다. 바꿀까요?`, "바꾸기"))) { el.value = r.rank_basis; return; }
+            await tmDo(app, "termMockSave", { id: r.id, ver: r.ver, assessment_id: r.assessment_id, on_date: r.own_date ?? "", rank_basis: v }, "석차 기준을 바꿨습니다.");
+          }}>
           <option value="course" ?selected=${r.rank_basis === "course"}>특강 수강생</option><option value="all" ?selected=${r.rank_basis === "all"}>응시자 전체</option></select>`
           : r.rank_basis === "all" ? "응시자 전체" : "특강 수강생"}</td>
         <td>${r.has ? "있음" : html`<span class="note">아직 없음</span>`}</td>
@@ -208,7 +249,11 @@ function termMockCard(app: App, ad: boolean): TemplateResult {
         <option value="0" ?selected=${!pick}>고르세요</option>${opts.map((m) => html`<option value=${String(m.id)} ?selected=${m.id === R.pick}>${mlabel(m.school_year, m.round, m.title)}${m.date ? ` (${dlabel(m.date)})` : " (날짜 없음)"} · 응시 ${m.takers}명</option>`)}</select></label>
       ${needDate ? html`<label>시험 날<input class="sel" type="date" aria-label="시험 날" .value=${live(R.pickDate)} @input=${(e: Event) => { R.pickDate = (e.target as HTMLInputElement).value; app.redraw(); }}></label>` : nothing}
       <button class="btn" ?disabled=${!pick || R.tmBusy || (needDate && !R.pickDate)}
-        @click=${() => void tmDo(app, "termMockSave", { assessment_id: R.pick, on_date: needDate ? R.pickDate : "" }, "학기에 이었습니다.")}>학기에 잇기</button></div>` : nothing}`;
+        @click=${async () => {
+          // 응시가 있는 모의고사를 이으면 이 학기 평가의 모의고사 몫이 다시 계산되므로 묻는다
+          if (pick && pick.takers && !(await ask("학기에 잇기", `${mlabel(pick.school_year, pick.round, pick.title)}(응시 ${pick.takers}명)을 이 학기에 이으면 이 학기 평가 · 리포트의 모의고사 몫(${EV})이 이 회를 넣어 다시 계산됩니다. 이을까요?`, "잇기"))) return;
+          await tmDo(app, "termMockSave", { assessment_id: R.pick, on_date: needDate ? R.pickDate : "" }, "학기에 이었습니다.");
+        }}>학기에 잇기</button></div>` : nothing}`;
   };
   return html`<div class="card" style="margin-top:12px"><div class="ch"><b>학기 모의고사</b>
     <span class="note">${S.meta?.terms.find((t) => t.id === S.termId)?.name ?? ""} · ${ad ? "잇기·풀기는 바로 바뀜" : "보기 전용(관리 권한이 바꿈)"}</span></div>

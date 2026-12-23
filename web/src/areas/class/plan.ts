@@ -10,7 +10,7 @@ import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
 import { classes, type Curr, loadTerm, S, subjects, termCall, type Week } from "./state";
-import { classCond } from "./cond";
+import { classCond, setupGo } from "./cond";
 import { drafts } from "../../shared/ui/drafts";
 import { grow } from "../../shared/ui/textbox";
 import { viewTabs } from "./inner";
@@ -114,18 +114,19 @@ export function planMain(app: App, cat: Cat): TemplateResult {
         @click=${() => saveField(app, w, s, k, col.name, "important", !imp, imp)}>중요</button>` : imp ? "중요" : "-"}</td>`;
   };
   const grid = !weeks.length || !cols.length || !v.pick
-    ? html`<div class="card"><div class="empty">${!cols.length || !opts.length ? `${cat} 과목이나 반이 없습니다. 실전특강 설정 › 과정·반에서 먼저 넣으세요.` : `주차가 없습니다. ${ed ? "‘+ 주차 추가’를 누르세요." : ""}`}</div></div>`
+    ? html`<div class="card"><div class="empty">${!cols.length || !opts.length ? html`${cat} 과목이나 반이 없습니다.${setupGo(app, "과목·반")}` : `주차가 없습니다. ${ed ? "‘+ 주차 추가’를 누르세요." : ""}`}</div></div>`
     : inputGrid({
       label: `${cat} 진도 표`, cls: "plan", style: "width:100%",
       // 머리 두 줄(rowspan 없이 — 위 줄 빈 칸): 반(과목)마다 진도 · 중요. 주차 [고치기]는 맨 오른쪽(머리 "고치기" — 다른 표와 같은 이름)(짜임 12-20 (1)~(4))
       head: html`<tr><th class="fx" style="left:0;border-bottom:0"></th>${cols.map((c) => html`<th colspan="2">${c.name}</th>`)}${ed ? html`<th style="border-bottom:0"></th>` : nothing}</tr>
-        <tr><th class="fx" style="left:0;min-width:90px">주차</th>${cols.map(() => html`<th class="l" style="text-align:left;min-width:160px">진도</th><th style="width:1%">중요</th>`)}${ed ? html`<th style="width:1%">고치기</th>` : nothing}</tr>`,
+        <tr><th class="fx" style="left:0;min-width:90px">주차</th>${cols.map(() => html`<th class="l" style="min-width:160px">진도</th><th style="width:1%">중요</th>`)}${ed ? html`<th style="width:1%">고치기</th>` : nothing}</tr>`,
       body: html`${weeks.map((w, r) => html`<tr><td class="fx" style="left:0;text-align:center"><b>${w.label}</b></td>
         ${cols.map((c, ci) => cell(w, r, ci, c))}${ed ? html`<td class="c"><button class="btn sm" aria-label=${`${w.label} 고치기`} @click=${() => editWeek(app, cat, w)}>고치기</button></td>` : nothing}</tr>`)}`,
     });
   return html`${head({ cond, title: "진도·계획",
     save: saveView(app, "plan", ed),
-    primary: ed ? html`<button class="btn pri" @click=${() => editWeek(app, cat, null)}>+ 주차 추가</button>` : undefined,
+    // 과목 · 반이 없어 본문이 안내뿐이면 주차를 넣어도 칸이 없다 — 단추를 흐리게(총괄 12-23)
+    primary: ed ? html`<button class="btn pri" ?disabled=${!cols.length || !opts.length} title=${!cols.length || !opts.length ? `${cat} 과목 · 반을 먼저 넣으세요` : ""} @click=${() => editWeek(app, cat, null)}>+ 주차 추가</button>` : undefined,
     actions: classLogButton(app, "plan", () => loadTerm(app, S.termId)) })}
   <div class="content">${grid}</div>`;
 }

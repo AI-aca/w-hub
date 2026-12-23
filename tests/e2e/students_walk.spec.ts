@@ -77,7 +77,7 @@ test("1 목록: 고른 구분 밖 학생 수 + 구분 칩 · 검색은 구분과
   await shot(page, "02_검색_구분칩");
 });
 
-test("2 등록 창: [한 명]은 센터 칸 하나 · 두 탭 처음 값이 같음(내 학생 권한의 첫 센터)", async ({ page }) => {
+test("2 등록 창: [한 명]은 센터 칸 하나(내 학생 권한의 첫 센터) · [여러 명] 기본 센터는 비어 있음(센터가 여럿인 계정)", async ({ page }) => {
   await open(page, `/#/${WS}/students`);
   await page.locator(".head").getByRole("button", { name: "+ 학생 등록" }).click();
   const reg = page.getByRole("dialog", { name: "학생 등록" });
@@ -85,7 +85,7 @@ test("2 등록 창: [한 명]은 센터 칸 하나 · 두 탭 처음 값이 같�
   await expect(reg.getByLabel("센터", { exact: true })).toHaveValue(String(I.c1));
   await shot(page, "03_등록창_한명");
   await reg.getByRole("tab", { name: "여러 명" }).click();
-  await expect(reg.getByLabel("기본 센터")).toHaveValue(String(I.c1));
+  await expect(reg.getByLabel("기본 센터")).toHaveValue("");
 });
 
 test("3 고치기 창: 학년 고르기(저장 = 입학 연도) · 고르기 밖은 '그 밖' + 입학 연도 칸", async ({ page, request }) => {

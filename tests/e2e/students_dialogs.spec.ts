@@ -241,6 +241,7 @@ test("#199-6·7 등록 창: 저장 중 닫으면 '등록하는 중' 물음 · �
   await expect(save).toHaveText("등록");
   await expect(save).toBeInViewport();
   await reg(page).getByLabel("1번째 줄 이름", { exact: true }).fill("늦은등록");
+  await reg(page).getByLabel("기본 센터").selectOption({ index: 2 }); // 기본 센터는 비어 있어 골라야 넣음(0 고르세요 · 1 센터 없음 · 2 첫 센터)
   const h = await holdAction(page, "studentBulkSave");
   await save.click();
   await expect(save).toHaveText("등록 중…");

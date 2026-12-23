@@ -1,0 +1,126 @@
+// 저장 걷기 — 관리: 계정·권한 편집 창 · 기준 자료(강사 편집 창) · 로고 올리기.
+//   동작마다: 넣기 → 새로 고침 → 그대로 · 두 창에서 같은 것을 고침(늦은 쪽은 덮지 않고 안내) · 서버 오류·끊김 때 거짓 저장됨 없음 + 쓴 것 남음.
+//   이미 다른 시험이 보는 것: 강사 편집 창을 연 사이 다른 창이 먼저 바꿈(admin SV2) · 로고 형식 거절(brand) · 원장 보호 거절(admin SV6).
+//   로고 자리는 판(ver) 확인 없이 늦게 올린 그림이 그 자리 그림이 된다(그림 바꾸기라 일부러 — 보고서 표).
+//   자료는 모두 지어낸 가상 자료.
+import { deflateSync } from "node:zlib";
+import { expect, test, type Page } from "@playwright/test";
+import { apiCall, type J, openAs, token } from "./daily_kit";
+import { resetDb } from "./fixtures";
+import { failAction, lastToast, noFalseSaved, secondWindow } from "./save_walk_kit";
+
+test.describe.configure({ mode: "serial", timeout: 120_000 }); // 실패 두 번(500·끊김) + 다시 저장 + 새로 고침을 한 시험에서 하므로 기본 30초로는 모자람
+test.beforeAll(resetDb);
+const S: J = {};
+const call = (rq: import("@playwright/test").APIRequestContext, action: string, body: J = {}) => apiCall(rq, action, body, S.owner, "weiz");
+const EM = "sw-adm-u@test.kr";
+const userOf = async (rq: import("@playwright/test").APIRequestContext) => ((await call(rq, "userList")).users as J[]).find((u) => u.email === EM);
+const userDlg = async (page: Page) => {
+  await page.getByRole("button", { name: "가상걷기계정 고치기" }).click();
+  const d = page.getByRole("dialog", { name: "계정 편집" });
+  await expect(d).toBeVisible();
+  return d;
+};
+
+test("준비: 원장 토큰 · 가상 계정 하나 · 가상 강사 하나(API)", async ({ request }) => {
+  S.owner = await token(request, "owner@test.kr", "원장");
+  await call(request, "userSave", { email: EM, name: "가상걷기계정", status: "approved", memberships: [{ workspace_id: "weiz", area: "students", role: "viewer", center_ids: null }] });
+  await call(request, "staffSave", { name: "가상걷기강사", subjects: ["수학"] });
+});
+
+test("계정 편집: 서버 오류·끊김이면 창이 열린 채 고친 이름이 남고 '저장했습니다' 없음 → 다시 저장 · 새로 고쳐도 그대로", async ({ page, request }) => {
+  await openAs(page, "owner@test.kr", "/#/weiz/admin/users");
+  const d = await userDlg(page);
+  const nm = d.getByLabel("이름 (60자까지)");
+  await nm.fill("가상걷기계정고침");
+  for (const how of ["500", "cut"] as const) {
+    const f = await failAction(page, "userSave", how);
+    await d.getByRole("button", { name: "저장" }).click();
+    await expect.poll(() => f.hit.length).toBeGreaterThan(0);
+    await expect(d.getByTestId("form-error"), `${how}: 창 안 실패 글`).toBeVisible();
+    await noFalseSaved(page, /^저장했습니다/);
+    await expect(d, `${how}: 창이 열린 채`).toBeVisible();
+    await expect(nm, `${how}: 고친 이름 남음`).toHaveValue("가상걷기계정고침");
+    f.off();
+  }
+  expect((await userOf(request)).name, "실패하는 동안 서버는 그대로").toBe("가상걷기계정");
+  await d.getByRole("button", { name: "저장" }).click();
+  await expect(lastToast(page)).toContainText("저장했습니다.");
+  await expect(d).toBeHidden();
+  await page.reload();
+  await expect(page.getByRole("row", { name: /sw-adm-u@test.kr/ })).toContainText("가상걷기계정고침", { timeout: 15_000 });
+});
+
+test("계정 편집: 두 창 — 늦게 저장한 창은 '다른 창이 먼저 바꿨습니다' + [새로 불러오기] · 서버는 먼저 것 · 늦은 창의 고친 값은 칸에", async ({ page, browser, request }) => {
+  await openAs(page, "owner@test.kr", "/#/weiz/admin/users");
+  const b = await secondWindow(browser, "owner@test.kr", "/#/weiz/admin/users");
+  await page.getByRole("button", { name: "가상걷기계정고침 고치기" }).click();
+  await b.getByRole("button", { name: "가상걷기계정고침 고치기" }).click();
+  const da = page.getByRole("dialog", { name: "계정 편집" }), db = b.getByRole("dialog", { name: "계정 편집" });
+  await da.getByLabel("이름 (60자까지)").fill("가상먼저창");
+  await da.getByRole("button", { name: "저장" }).click();
+  await expect(da).toBeHidden();
+  await db.getByLabel("이름 (60자까지)").fill("가상늦은창");
+  await db.getByRole("button", { name: "저장" }).click();
+  await expect(db.getByTestId("user-changed"), "늦은 창에는 안내").toContainText("먼저 바꿨습니다");
+  await expect(db.getByLabel("이름 (60자까지)"), "늦은 창의 고친 값은 칸에 남음").toHaveValue("가상늦은창");
+  expect((await userOf(request)).name, "덮이지 않음").toBe("가상먼저창");
+  await b.context().close();
+});
+
+test("기준 자료(강사 편집): 서버 오류·끊김이면 창이 열린 채 쓴 메모가 남음 → 다시 저장 · 새로 고쳐도 그대로", async ({ page, request }) => {
+  await openAs(page, "owner@test.kr", "/#/weiz/admin/org");
+  await page.locator(".card[data-org=staff]").getByRole("button", { name: "가상걷기강사 고치기" }).click();
+  const d = page.getByRole("dialog", { name: "강사 편집" });
+  const memo = d.getByLabel("비고 · 메모 (500자까지)");
+  await memo.fill("가상 걷기 메모");
+  for (const how of ["500", "cut"] as const) {
+    const f = await failAction(page, "staffSave", how);
+    await d.getByRole("button", { name: "저장" }).click();
+    await expect.poll(() => f.hit.length).toBeGreaterThan(0);
+    await expect(d.getByTestId("form-error"), `${how}: 창 안 실패 글`).toBeVisible();
+    await noFalseSaved(page, /저장했습니다/);
+    await expect(memo, `${how}: 메모 남음`).toHaveValue("가상 걷기 메모");
+    f.off();
+  }
+  const memoOf = async () => ((await call(request, "orgList")).staff as J[]).find((s) => s.name === "가상걷기강사").memo;
+  expect(await memoOf() ?? "").toBe("");
+  await d.getByRole("button", { name: "저장" }).click();
+  await expect(d).toBeHidden();
+  expect(await memoOf()).toBe("가상 걷기 메모");
+  await page.reload();
+  await page.locator(".card[data-org=staff]").getByRole("button", { name: "가상걷기강사 고치기" }).click();
+  await expect(page.getByRole("dialog", { name: "강사 편집" }).getByLabel("비고 · 메모 (500자까지)")).toHaveValue("가상 걷기 메모");
+});
+
+/** 뜻 없는 정사각 PNG(RGBA) */
+function png(w: number): Buffer {
+  const crcT = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const crc = (b: Buffer) => { let c = 0xffffffff; for (const x of b) c = crcT[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const chunk = (t: string, d: Buffer) => { const l = Buffer.alloc(4); l.writeUInt32BE(d.length); const td = Buffer.concat([Buffer.from(t), d]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([l, td, c]); };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(w, 4); ihdr[8] = 8; ihdr[9] = 6;
+  const raw = Buffer.alloc((w * 4 + 1) * w);
+  for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) raw.set((x + y) % 32 < 16 ? [30, 90, 160, 255] : [220, 170, 40, 255], y * (w * 4 + 1) + 1 + x * 4);
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
+}
+
+test("로고 올리기: 서버 오류·끊김이면 실패 알림 · '올림'이 되지 않음(있던 대로) → 다시 올리면 올림 · 새로 고쳐도 그대로", async ({ page }) => {
+  await openAs(page, "owner@test.kr", "/#/weiz/admin/settings");
+  const slot = page.locator('.brand-ws[data-ws="weiz"] .brand-slot[data-slot="doc"]');
+  await expect(slot).toBeVisible({ timeout: 15_000 });
+  const up = () => slot.locator("input[type=file]").setInputFiles({ name: "가상로고.png", mimeType: "image/png", buffer: png(200) });
+  for (const how of ["500", "cut"] as const) {
+    const f = await failAction(page, "brandSave", how);
+    await up();
+    await expect.poll(() => f.hit.length).toBeGreaterThan(0);
+    await expect(lastToast(page), `${how}: 실패 알림`).toHaveClass(/bad/);
+    await noFalseSaved(page, /올렸습니다/);
+    await expect(slot.locator(".chip", { hasText: "올림" }), `${how}: 올림 아님`).toHaveCount(0);
+    f.off();
+  }
+  await up();
+  await expect(lastToast(page)).toContainText("올렸습니다");
+  await expect(slot.locator(".chip", { hasText: "올림" })).toBeVisible();
+  await page.reload();
+  await expect(page.locator('.brand-ws[data-ws="weiz"] .brand-slot[data-slot="doc"] .chip', { hasText: "올림" })).toBeVisible({ timeout: 15_000 });
+});

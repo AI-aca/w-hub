@@ -19,7 +19,7 @@ import { go, href } from "../../shared/core/route";
 import { stuHref } from "../../shared/core/sturoute";
 import { stuName } from "../../shared/ui/stuname";
 import { classes, className, type Enr, loadRoster, S, staffName, subjName } from "./state";
-import { classCond } from "./cond";
+import { classCond, setupGo } from "./cond";
 import { viewTabs } from "./inner";
 import { mockDays } from "./tt_more";
 import { EV } from "../../shared/core/class_words";
@@ -117,7 +117,7 @@ export function syllabusMain(app: App): TemplateResult {
   </section>`;
   return html`${hd}<div class="content">
     ${shown.length ? html`<div style=${`display:grid;grid-template-columns:repeat(auto-fit,minmax(max(min(420px,100%),calc((100% - ${colsOf(shown.length) - 1} * var(--sp-4)) / ${colsOf(shown.length)})),1fr));gap:var(--sp-4)`}>${shown.map(card)}</div>`
-      : html`<div class="card"><div class="empty">${d.subjects.length ? "조건에 맞는 과목이 없습니다." : "과목이 없습니다. 실전특강 설정 › 과정·반에서 먼저 넣으세요."}</div></div>`}
+      : html`<div class="card"><div class="empty">${d.subjects.length ? "조건에 맞는 과목이 없습니다." : html`과목이 없습니다.${setupGo(app, "과목")}`}</div></div>`}
   </div>`;
 }
 
@@ -236,7 +236,7 @@ export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; 
   });
   const sent = rows.filter((r) => sendOf(r.student_id)?.sent_on).length;
   void sent;
-  return html`${rows.length ? html`<div class="card"><div class="tbox"><table class="t wide"><thead><tr><th>학생</th><th>반</th><th>보낸 날</th><th>보낸 사람</th><th style="text-align:left">메모</th></tr></thead><tbody>
+  return html`${rows.length ? html`<div class="card"><div class="tbox"><table class="t wide"><thead><tr><th>학생</th><th>반</th><th>보낸 날</th><th>보낸 사람</th><th>메모</th></tr></thead><tbody>
       ${rows.map((r) => {
         const s = sendOf(r.student_id), on = s?.sent_on ?? "", note = s?.note ?? "";
         const kd = `send:${S.termId}:${o.kind}:${o.k}:${r.student_id}:sent_on`, kn = `send:${S.termId}:${o.kind}:${o.k}:${r.student_id}:note`;

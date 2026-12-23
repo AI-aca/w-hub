@@ -12,7 +12,7 @@ import { drafts } from "../../shared/ui/drafts";
 import { saveState } from "../../shared/ui/save_state";
 import { ask, errMsg, every, loopAlive, openChoice, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
-import { keyArgs, keyStr, loadList, loadMarks } from "./state";
+import { keyArgs, keyStr, loadList, loadMarks, myNextVer } from "./state";
 
 const onPaperInput = (): boolean => { const r = parseRoute(); return r.menu === "naesin" && (r.parts[0] ?? "qinput") === "qinput"; };
 const nowHm = () => new Date().toTimeString().slice(0, 5);
@@ -65,7 +65,7 @@ const PQ = cellQueue<Q>({
     if (r.conflict) throw new Conflict(r);
     D.saved(q.key, q.raw);
     if ((E.paper?.id ?? 0) === q.exam) {
-      if (r.ver != null) E.ver = r.ver;
+      E.ver = myNextVer(E.ver, r.ver);
       if (r.removed && q.qid) {
         const idx = E.rows.findIndex((x) => x.id === q.qid);
         if (idx >= 0) E.rows[idx] = makeBlank(E.rows[idx].no);
@@ -97,7 +97,7 @@ const PQ = cellQueue<Q>({
 });
 
 token.onChange(() => { E.stop?.(); E.stop = null; });
-export const clearPaperQueue = (why: string) => PQ.clear(why);
+export const clearPaperQueue = (why: string) => { dropUnsent(why); PQ.clear(why); };
 export const paperHeld = () => PQ.size;
 
 const ROW_FIELDS = ["no", "form", "source", "qtype", "unit", "difficulty", "variant", "content", "note"] as QField[];
@@ -108,10 +108,20 @@ const tried = new WeakSet<SheetQ>();
 
 /** 글을 썼는데 서버에 아직 없는 새 줄(넣으려 했는데 실패했고 지금 넣는 중도 아님) — 응답을 못 받았으면 서버에는 들어갔을 수도 있다 */
 const lostRows = (): SheetQ[] => E.rows.filter((x) => !x.id && hasContent(x) && tried.has(x) && !adding.has(x));
+/** 시험 만들기(anaEnsure)가 실패해 못 보낸 시험 칸(작성자·총평·비고 — 쓴 글은 D 에 붙잡혀 칸에 남고 [저장 안 됨]으로 다시 보냄). key = 그 글의 시험(옮기면 버리고 알림) */
+const unsent = new Map<string, { f: PaperField; key: string }>();
+function dropUnsent(why: string): void {
+  if (!unsent.size) return;
+  toast(`${why} 저장하지 못한 ${[...unsent.values()].map((x) => fieldLabel(x.f)).join(" · ")} 글을 버렸습니다.`, "bad");
+  for (const k of unsent.keys()) D.drop(k);
+  unsent.clear();
+}
 
 function syncStatus(): void {
   const lost = lostRows().length;
-  if (PQ.size) {
+  if (unsent.size && !PQ.size) {
+    E.failed = true; E.saved = `저장 못 한 시험 칸 ${unsent.size}개 · 머리 오른쪽 [저장 안 됨]을 눌러 다시 보내 주세요(이 탭을 닫거나 새로 고치면 사라집니다)`;
+  } else if (PQ.size) {
     E.failed = true;
     E.saved = PQ.stuck
       ? `저장 못 한 칸 ${PQ.size}개 · 서버 오류 — 머리 오른쪽 [저장 안 됨]을 눌러 다시 보내 주세요`
@@ -126,13 +136,14 @@ function syncStatus(): void {
   }
 }
 export async function retryPaperNow(app: App): Promise<void> {
+  for (const [k, x] of [...unsent]) if (x.key === E.key) await savePaperField(app, x.f, D.value(k, E[x.f]));
   await PQ.retryNow();
   for (const x of lostRows()) await commitBlank(app, E.rows.indexOf(x));
   syncStatus(); app.redraw();
 }
 export const paperSave = (app: App) => saveState(
   E.pend ? "saving" : E.failed || PQ.size ? "failed" : E.saved ? "saved" : "",
-  { detail: E.saved, retry: PQ.size || lostRows().length ? () => void retryPaperNow(app) : undefined },
+  { detail: E.saved, retry: PQ.size || lostRows().length || unsent.size ? () => void retryPaperNow(app) : undefined },
 );
 
 async function onConflict(q: Q, r: CellRes): Promise<void> {
@@ -149,8 +160,7 @@ async function onConflict(q: Q, r: CellRes): Promise<void> {
   } else if (r.paper && isPaperField(q.field)) {
     E.paper = r.paper; E[q.field] = r.paper[q.field] ?? ""; theirs = E[q.field];
   }
-  if (r.ver != null) E.ver = r.ver;
-  q.app.redraw();
+  q.app.redraw(); // 충돌 답의 판은 받지 않는다(내가 쓰지 않은 판 — 30초 확인이 새로 받음)
   const mine = q.raw || "빈칸";
   const a = await choose("다른 분이 먼저 바꿨습니다",
     `${fieldLabel(q.field)} 칸을 다른 분이 "${theirs || "빈칸"}"(으)로 바꿨습니다.\n내가 입력한 값: "${mine}"`,
@@ -188,6 +198,7 @@ export async function openEditor(app: App, keep = false): Promise<void> {
   if (!key) return;
   const t = G.begin();
   if (!keep || E.key !== key) {
+    if (E.key !== key) dropUnsent("다른 시험으로 옮겨");
     E.stop?.(); E.stop = null;
     Object.assign(E, { key, loading: true, err: "", paper: null, rows: [], author: "", comment: "", memo: "", ver: 0, saved: "", failed: false });
     app.redraw();
@@ -226,9 +237,9 @@ function watchStamp(app: App, key: string): void {
 
 export async function ensurePaper(app: App): Promise<number> {
   if (E.paper?.id) return E.paper.id;
-  const r = await api<{ id: number; ver: number }>("anaEnsure", keyArgs());
+  const r = await api<{ id: number; ver: number; created?: boolean }>("anaEnsure", keyArgs());
   if (!E.paper) E.paper = { id: r.id, author: E.author, comment: E.comment, memo: E.memo, ver: r.ver, updated_at: new Date().toISOString(), by_name: app.me.user.name || app.me.user.email };
-  E.ver = r.ver;
+  if (r.created) E.ver = r.ver; // 그사이 다른 분이 만든 시험이면 그분 문항을 아직 모름 — 판을 받지 않아 30초 확인이 새로 받는다
   void loadMarks(app, true);
   void loadList(app, true, false);
   return r.id;
@@ -253,18 +264,26 @@ export async function saveQCell(app: App, qid: number, f: QField, raw: string, b
 
 /** 시험 칸(작성자·총평·비고) 자동 저장 */
 export async function savePaperField(app: App, f: PaperField, raw: string): Promise<void> {
-  const v = raw.trim(), cur = E.paper?.[f] ?? "";
-  if (v === cur && !PQ.has(cKey(0, f))) { D.drop(cKey(0, f)); app.redraw(); return; }
+  const v = raw.trim(), cur = E.paper?.[f] ?? "", k = cKey(0, f);
+  if (v === cur && !PQ.has(k) && !unsent.has(k)) { D.drop(k); app.redraw(); return; }
+  // 다시 그리기 전에 쓴 글을 '보내는 중'으로 붙잡는다(시험 만들기 anaEnsure 보다도 먼저) — 전에는 붙잡기 전에 그려 커서가 떠난 칸이
+  //   빈 값으로 돌아갔고(잠깐 깜빡임), 새 시험 만들기가 실패하면 쓴 총평이 그대로 사라졌다(총괄 12-23 ④)
+  const again = unsent.delete(k); // 앞서 실패해 이미 붙잡혀 있음
+  if (!PQ.has(k) && !again) D.sending(k);
   E.pend++; app.redraw();
+  let sent = false;
   try {
     const id = await ensurePaper(app);
-    const k = cKey(0, f);
     const q: Q = { key: k, app, qid: 0, field: f, label: fieldLabel(f), raw: v, before: PQ.current(k)?.before ?? cur, ...PQ.stamp(), exam: id, fails: 0 };
-    if (!PQ.has(k)) D.sending(k);
+    sent = true;
     const s = await PQ.send(q);
     if (s === "ok") { E.saved = `자동 저장됨 ${nowHm()}`; E.failed = false; void loadMarks(app, true); void loadList(app, true, false); }
     if (s === "offline") { toast("저장하지 못했습니다(연결 끊김·서버 오류). 쓴 값은 보관했다가 다시 보냅니다.", "bad"); PQ.arm(() => { syncStatus(); app.redraw(); }); }
-  } catch (e) { toast(errMsg(e), "bad"); E.failed = true; } finally { E.pend--; syncStatus(); app.redraw(); }
+  } catch (e) {
+    if (!sent) { unsent.set(k, { f, key: E.key }); toast(`${fieldLabel(f)} 칸을 저장하지 못했습니다(${errMsg(e)}). 쓴 글은 칸에 남겨 두었습니다. 머리 오른쪽 [저장 안 됨]을 눌러 다시 보내 주세요.`, "bad"); }
+    else toast(errMsg(e), "bad");
+    E.failed = true;
+  } finally { E.pend--; syncStatus(); app.redraw(); }
 }
 
 /** 화면에만 있는 빈 줄에 값이 들어왔을 때 서버에 줄 추가(anaRowAdd).
@@ -283,7 +302,7 @@ export async function commitBlank(app: App, idx: number): Promise<void> {
     const values: Record<string, string> = {};
     for (const f of ROW_FIELDS) values[f] = String(row[f] ?? "").trim();
     const r = await G.saving(() => api<{ row: SheetQ; order: number[]; ver: number; exists?: boolean }>("anaRowAdd", { id, values, after_id: afterId, client_key: row.ck }), () => void openEditor(app, true));
-    E.ver = r.ver;
+    E.ver = myNextVer(E.ver, r.ver);
     const pos = E.rows.indexOf(row);
     // 이 줄의 '지금' 글(넣는 사이 더 쓴 칸 포함)과 서버 줄이 다른 칸
     const rest = ROW_FIELDS.filter((f) => String(row[f] ?? "").trim() !== String(r.row[f] ?? ""));
@@ -311,7 +330,7 @@ export async function deleteRow(app: App, idx: number): Promise<void> {
   E.pend++; app.redraw();
   try {
     const r = await G.saving(() => api<{ order: number[]; ver: number }>("anaRowDelete", { id: E.paper!.id, q_id: row.id }), () => void openEditor(app, true));
-    E.ver = r.ver;
+    E.ver = myNextVer(E.ver, r.ver);
     const pos = E.rows.findIndex((x) => x.id === row.id);
     if (pos >= 0) E.rows.splice(pos, 1);
     E.saved = `자동 저장됨 ${nowHm()}`;
@@ -327,7 +346,7 @@ export async function moveRowUp(app: App, idx: number): Promise<void> {
   E.pend++; app.redraw();
   try {
     const r = await G.saving(() => api<{ order: number[]; ver: number }>("anaRowMove", { id: E.paper!.id, q_id: cur.id, dir: "up", over: prev.id }), () => void openEditor(app, true));
-    E.ver = r.ver;
+    E.ver = myNextVer(E.ver, r.ver);
     [E.rows[idx - 1], E.rows[idx]] = [cur, prev];
     E.saved = `자동 저장됨 ${nowHm()}`;
   } catch (e) {

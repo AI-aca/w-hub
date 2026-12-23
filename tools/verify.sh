@@ -103,11 +103,13 @@ bash tests/local/db_reset.sh
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q area_multi_test.ts)
 bash tests/local/db_reset.sh
+(cd tests/server && "${DENO[@]}" test -A -q request_fixed_test.ts)
+bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q home_test.ts)
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q names_test.ts)
 bash tests/local/db_reset.sh
-(cd tests/server && "${DENO[@]}" test -A -q mock_calc_test.ts mock_test.ts mock_import_test.ts mock_screen_test.ts)
+(cd tests/server && "${DENO[@]}" test -A -q mock_calc_test.ts mock_test.ts mock_import_test.ts mock_screen_test.ts mock_batch_test.ts)
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q naesin_calc_test.ts naesin_test.ts)
 bash tests/local/db_reset.sh

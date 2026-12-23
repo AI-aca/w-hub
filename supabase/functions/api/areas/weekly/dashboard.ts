@@ -103,7 +103,7 @@ export async function examWorld(tx: Tx, t: { id: number; course_id: number }, gi
   /** 그 회 환산 만점(수학 · 과학) — 모의고사 만점 × 환산 비율 */
   const convMax = (no: number) => { const S = statsOf(no), c = convOf.get(no) ?? { km: 1.2, ks: 2 / 3 }; return { m: (S.mx ?? 0) * c.km, s: (S.sx ?? 0) * c.ks }; };
   return { rules: r, cw, subjects, classes, enr, track, rounds, parts: parts0, scores: scores0, partsOf, partSubjects, keyName, names, course, statsOf, ofEval, convMax,
-    max: (no: number) => statsOf(no).max };
+    max: (no: number) => statsOf(no).max, courseId: t.course_id }; // courseId: classes 를 읽은 과정(evalData 가 반 확인에 씀)
 }
 export type World = Awaited<ReturnType<typeof examWorld>>;
 
@@ -162,8 +162,11 @@ export function evalOf(P: TermPre, students: readonly Record<string, unknown>[],
  *  on: 기준일(반 명단 = 그 날 그 반 학생, 6절). 없으면 upto 가 오늘 전이면 upto, 아니면 오늘.
  *  pre: 같은 학기의 termPre 를 이미 읽었으면 넘긴다(반마다 다시 읽지 않게 — 결과는 같음). */
 export async function evalData(tx: Tx, termId: number, courseId: number, classId: number, o: { upto?: string; on?: string; pre?: TermPre } = {}) {
-  const [k] = await tx`select id from class.classes where id = ${classId} and course_id = ${courseId}`;
-  if (!k) fail("이 과정의 반이 아닙니다.");
+  // 반이 이 과정의 것인지: 같은 과정으로 읽은 pre 가 있으면 그 반 목록(과정의 모든 반 — 숨긴 반 포함, examWorld)에서 본다(반마다 질의 1번을 줄임 — 같은 거래 · 같은 조건).
+  //   pre 가 없거나 다른 과정으로 읽은 것이면 예전처럼 DB 에 묻는다
+  const ok = o.pre && o.pre.world.courseId === courseId ? o.pre.world.classes.some((c) => Number(c.id) === classId)
+    : (await tx`select id from class.classes where id = ${classId} and course_id = ${courseId}`).length > 0;
+  if (!ok) fail("이 과정의 반이 아닙니다.");
   const P = o.pre ?? await termPre(tx, { id: termId, course_id: courseId });
   const W = P.world, tr = W.track, today = todayKST();
   const upto = o.upto ?? "9999-12-31";

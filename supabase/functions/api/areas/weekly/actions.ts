@@ -8,6 +8,7 @@ import { cellOf, courseOf, termOf } from "../../lib/scope.ts";
 import { Fail, fail, numIn, numVal, str, uuidIn } from "../../lib/util.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
 import { EV } from "../../lib/class_words.ts";
+import { RULE_KO, usedBy } from "../../lib/weekly_rules_used.ts";
 import { changeLogReady, logChanges, mustOwnCell, same } from "../../lib/class_change.ts";
 import { classOn, membersOf, pausedOn } from "../../lib/class_on.ts";
 
@@ -188,7 +189,7 @@ export async function statusRows(tx: Tx, t: { id: number; course_id: number }) {
            (select count(*)::int from class.records r where r.session_id = sc.session_id and r.class_id = sc.class_id
               and (r.att is not null or r.book is not null or r.beh is not null or r.nt is not null or r.hw is not null
                    or r.act is not null or r.test is not null or r.mock is not null or r.act_g is not null)) as filled,
-           s.on_date::text as on_date, s.start_t, s.week_label, sc.subject_id::int as subject_id, sc.staff_id
+           s.on_date::text as on_date, s.start_t, s.week_label, s.week_id::int as week_id, sc.subject_id::int as subject_id, sc.staff_id
     from class.session_cells sc join class.sessions s on s.id = sc.session_id
     where s.term_id = ${t.id} and s.kind = 'class'`;
 }
@@ -341,7 +342,8 @@ export default [
 
   defineAction({
     name: "rulesGet", who: { area: "scores_weekly", need: "viewer" },
-    run: async ({ tx, ws, body }) => ({ ok: true, rules: await rules(tx, await courseOf(tx, ws, body.course_id)) }),
+    // used = 이 과정에 이미 쌓인 기록(학기 수 · 학생 수) — 기준을 바꾸면 이 평가 값이 다시 계산된다고 화면이 묻는 데 씀(총괄 결정 12-23)
+    run: async ({ tx, ws, body }) => { const cid = await courseOf(tx, ws, body.course_id); return { ok: true, rules: await rules(tx, cid), used: await usedBy(tx, cid) }; },
   }),
 
   defineAction({
@@ -354,19 +356,20 @@ export default [
       if (body.from != null && JSON.stringify(ruleSet(body.from as Record<string, unknown>)) !== JSON.stringify(was)) {
         fail("화면을 연 뒤에 다른 분이 평가·경보 기준을 바꿨습니다. 새로 불러온 뒤 다시 적용해 주세요.", 409, "conflict");
       }
-      const pick = (src: unknown, keys: string[], max: number) => {
+      // 틀린 칸은 이름으로 알린다(실전특강 걷기 12-23: 어느 칸인지 말하지 않던 것)
+      const pick = (src: unknown, keys: string[], max: number, group = "") => {
         if (src == null || typeof src !== "object" || Array.isArray(src)) fail("설정 값이 올바르지 않습니다.");
         const o = src as Record<string, unknown>, out: Record<string, number> = {};
-        for (const k of keys) { const n = numVal(o[k], "설정 값이 올바르지 않습니다."); if (!Number.isFinite(n) || n < 0 || n > max) fail("설정 값이 올바르지 않습니다."); out[k] = n; }
+        for (const k of keys) { const w = `${group} ${RULE_KO[k] ?? k} 칸은 0~${max} 사이 수로 넣어 주세요.`.trim(), n = numVal(o[k], w); if (!Number.isFinite(n) || n < 0 || n > max) fail(w, 400, "bad_field"); out[k] = n; }
         return out;
       };
-      const weights = pick(body.weights, Object.keys(DEF.weights), 100);
+      const weights = pick(body.weights, Object.keys(DEF.weights), 100, "항목 가중치");
       // 비율 합 = 100(기록표 과목종합은 비율을 곱해 더할 뿐 나누지 않는다 — 총괄 결정). 이미 저장된 합 100 이 아닌 비율은 그대로 두면 받아 준다
       //   (다른 기준만 고칠 때 막히지 않게. 계산은 lib/weekly_eval.ts 가 지금처럼 합으로 나눠 값이 바뀌지 않음)
       const wsum = Math.round(Object.values(weights).reduce((a, b) => a + b, 0) * 1000) / 1000;
       const kept = Object.keys(DEF.weights).every((k) => Number((was.weights as Record<string, unknown>)[k] ?? NaN) === weights[k]);
       if (wsum !== 100 && !kept) fail(`항목 가중치 합이 100 이어야 합니다(지금 ${wsum}). 합을 100 으로 맞춘 뒤 저장해 주세요.`, 400, "weights_sum");
-      const cw = pick(body.cat_weights ?? DEF.cat_weights, ["수학", "과학"], 100);
+      const cw = pick(body.cat_weights ?? DEF.cat_weights, ["수학", "과학"], 100, "최종 점수 비율");
       if (cw["수학"] + cw["과학"] <= 0) fail("수학·과학 비율 합이 0 입니다.");
       // 셈 방식 셋 · 복습 차수(review_n): 보내지 않으면 지금 값 그대로(옛 화면이 보내지 않아도 바뀌지 않게)
       const mode = (k: "mock_mode" | "act_mode" | "test_mode", ok: string[]) => {
@@ -378,9 +381,9 @@ export default [
       const rn = body.review_n == null || body.review_n === "" ? was.review_n : numVal(body.review_n, "복습 테스트 차수가 올바르지 않습니다.");
       if (!Number.isInteger(rn) || rn < 1 || rn > 20) fail("복습 테스트 차수는 1~20 입니다.");
       const v = {
-        course_id: cid, weights: tx.json(weights), hw_scale: tx.json(pick(body.hw_scale, ["A", "B", "C", "D"], 100)),
+        course_id: cid, weights: tx.json(weights), hw_scale: tx.json(pick(body.hw_scale, ["A", "B", "C", "D"], 100, "과제 등급")),
         mock_mode: mode("mock_mode", ["avg", "subject"]), act_mode: mode("act_mode", ["grade", "count"]), test_mode: mode("test_mode", ["review", "week"]), review_n: rn,
-        note_penalty: pick({ p: body.note_penalty }, ["p"], 20).p, alert: tx.json(pick(body.alert, ["drop", "gap", "rep", "days"], 100)),
+        note_penalty: pick({ p: body.note_penalty }, ["p"], 20).p, alert: tx.json(pick(body.alert, ["drop", "gap", "rep", "days"], 100, "경보 기준")),
         mock_default: tx.json(await mockDefaults(tx, cid, body.mock_default)), updated_by: me.email,
         cat_weights: tx.json(cw),
       };

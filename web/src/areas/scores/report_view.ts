@@ -4,6 +4,7 @@
 // 이 파일은 그리기만 한다(이벤트는 평균 칩에서 넘겨받은 함수만). 원본에서 바꾼 것: 이름·센터는 계산 줄이 아니라 명부 학생에서 받는다(D-01).
 import { html, nothing, svg, type TemplateResult } from "lit-html";
 import { type AvgLine, avgList, type Calc, f1, fmax, fp, GRADE_MIN, GRADES, isNum, type MockExam, type Num } from "../../shared/core/mock_calc";
+import { convNa } from "./conv_bad";
 import { CHART_N, chartBar, chartColor, chartPatterns, chartYAxis } from "../../shared/ui/chart";
 
 /** logo = 그 작업공간 출력물 로고(관리 설정 '로고'의 doc 자리, data: 주소). 없으면 글자 표시(W 상자). org = 작업공간 이름(서버가 주는 값 — 머리 그림 설명·꼬리 글) */
@@ -51,7 +52,7 @@ const mark = (w: Who): TemplateResult => (w.logo ? html`<img src=${w.logo} alt=$
 export function reportPages(ex: MockExam, k: Calc, i: number, AVS: AvgLine[], w: Who): TemplateResult {
   const r = k.rows[i];
   const mA = k.mA, sA = k.sA;
-  const val = (key: string) => k.cols[key].v[i], pct = (key: string) => fp(k.cols[key].pct[i], "미응시");
+  const val = (key: string) => k.cols[key].v[i], pct = (key: string) => fp(k.cols[key].pct[i], key === "conv" ? convNa(ex.config, "미응시") : "미응시");
   const head = html`<tr><th rowspan="2" style="width:74px">구분</th><th colspan=${String(mA.length + 1)}>수학</th><th colspan=${String(sA.length + 1)}>과학</th><th rowspan="2">종합</th></tr>
     <tr>${mA.map((a) => html`<th>${a}</th>`)}<th>수학 계</th>${sA.map((a) => html`<th>${a}</th>`)}<th>과학 계</th></tr>`;
   const line = (label: string, arr: string[], cls = "") => html`<tr class=${cls}><th class="rh">${label}</th>${arr.map((x) => html`<td>${x}</td>`)}</tr>`;

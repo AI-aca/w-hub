@@ -28,6 +28,27 @@ export async function accessMap(tx: Tx, me: Me): Promise<AccessMap> {
   return map;
 }
 
+/** 한 작업공간의 내 권한(accessMap(tx, me)[ws] 와 같은 값)과 그 영역이 켜져 있는지(core.workspace_areas.ready)를 질의 한 번에.
+ *  요청마다 DB 에서 새로 읽는다(요청 사이에 기억해 두지 않음 — 권한을 바꾼 바로 다음 요청부터 새 권한). 열림은 따로 돌려준다(권한 값의 꼴은 그대로) */
+export async function wsAccess(tx: Tx, me: Me, ws: string): Promise<{ mine: Record<string, AreaAccess>; ready: Set<string> }> {
+  const mine: Record<string, AreaAccess> = {}, ready = new Set<string>();
+  if (me.is_owner) {
+    for (const a of await tx`select area, ready from core.workspace_areas where workspace_id = ${ws}`) {
+      mine[a.area] = { role: "owner", center_ids: null };
+      if (a.ready === true) ready.add(a.area);
+    }
+    return { mine, ready };
+  }
+  // 권한 줄(memberships)마다 그 영역의 열림을 붙여 읽는다. memberships 의 (workspace_id, area) 는 workspace_areas 를 가리키는 외래 키라 빠지는 줄이 없다
+  for (const m of await tx`select m.area, m.role, m.center_ids, w.ready from core.memberships m
+                           join core.workspace_areas w on w.workspace_id = m.workspace_id and w.area = m.area
+                           where m.email = ${me.email} and m.workspace_id = ${ws}`) {
+    mine[m.area] = { role: m.role as Role, center_ids: m.center_ids ? (m.center_ids as (number | string)[]).map(Number) : null };
+    if (m.ready === true) ready.add(m.area);
+  }
+  return { mine, ready };
+}
+
 /** 영역 권한 검사: 단계가 충분한지. 영역을 여럿 주면 그중 하나라도 되면 통과. 센터 범위는 돌려받은 center_ids 로 각 액션이 거른다. */
 export async function requireArea(tx: Tx, me: Me, ws: string, area: string | string[], need: Need): Promise<AreaAccess> {
   const mine = (await accessMap(tx, me))[ws] ?? {};

@@ -532,6 +532,43 @@ Deno.test({ name: "낮음-1: 학기 자료를 한 번만 읽어(termPre) 계산�
   for (const k of [null, 1, 2, 3]) eq(await focusCalc(tx, t, k, pre), await focusCalc(tx, t, k), `집중관리 k=${k}`);
 }});
 
+Deno.test({ name: "홈이 한 번 읽은 맡은 칸 · 조치 기록을 넘겨도(got) 과목 경보 · 집중관리가 따로 읽은 것과 같음 · pre 로 반 확인해도 평가 같음 · 다른 과정 반은 그대로 거절", ...opts, fn: async () => {
+  const { termPre, evalData } = await import("../../supabase/functions/api/areas/weekly/dashboard.ts");
+  const { alertsCalc, assignOf, focusLight, followsOf } = await import("../../supabase/functions/api/areas/weekly/focus.ts");
+  const tx = sql as unknown as Parameters<typeof termPre>[0], t = { id: I.term as number, course_id: I.course as number };
+  // 조치 기록이 있어야 넘긴 값이 쓰이는지 드러난다: 가상 조치 둘(과목 · 담임)
+  const [e] = await sql`select student_id, class_id::int as class_id from class.enrollments where course_id = ${I.course} and class_id = ${I.cls[0]} limit 1`;
+  const [sb] = await sql`select id::int as id from class.subjects where course_id = ${I.course} order by sort, id limit 1`;
+  const fid = (await sql`insert into class.followups (course_id, term_id, student_id, class_id, subject_id, on_date, kind, body, created_by)
+                         values (${I.course}, ${I.term}, ${e.student_id}, ${e.class_id}, ${sb.id}, current_date, '보충수업', '가상 조치', 'owner@test.kr'),
+                                (${I.course}, ${I.term}, ${e.student_id}, ${e.class_id}, ${null}, current_date, '학생 상담', '가상 담임 조치', 'owner@test.kr')
+                         returning id`).map((r) => r.id);
+  try {
+    const pre = await termPre(tx, t), assign = await assignOf(tx, t.id), follows = await followsOf(tx, t.id);
+    ok(follows.length >= 2, "조치 기록이 있음");
+    eq(await alertsCalc(tx, t, pre, { follows }), await alertsCalc(tx, t, pre), "과목 경보(조치 기록 넘김)");
+    eq(await focusLight(tx, t, pre, { assign, follows }), await focusLight(tx, t, pre), "집중관리 가벼운 길(맡은 칸 · 조치 기록 넘김)");
+    for (const c of I.cls as number[]) {
+      eq(await evalData(tx, t.id, t.course_id, c, { pre }), await evalData(tx, t.id, t.course_id, c), `평가 반 ${c}(pre 로 반 확인)`);
+    }
+    // 다른 과정의 반 · 없는 반: pre 가 있어도 없어도 같은 말로 거절
+    const [other] = await sql`select k.id::int as id from class.classes k where k.course_id <> ${I.course} limit 1`;
+    const why = async (f: () => Promise<unknown>) => { try { await f(); return "통과"; } catch (x) { return String((x as Error).message); } };
+    for (const bad of [...(other ? [other.id as number] : []), 987654321]) {
+      eq(await why(() => evalData(tx, t.id, t.course_id, bad, { pre })), "이 과정의 반이 아닙니다.", `반 ${bad} pre 있음`);
+      eq(await why(() => evalData(tx, t.id, t.course_id, bad)), "이 과정의 반이 아닙니다.", `반 ${bad} pre 없음`);
+    }
+    // 다른 과정으로 읽은 pre 를 잘못 넘기면 그 목록을 믿지 않고 DB 에 묻는다(이 과정의 반은 통과)
+    const [oc] = await sql`select c.id::int as course_id, t.id::int as id from class.courses c join class.terms t on t.course_id = c.id where c.id <> ${I.course} limit 1`;
+    if (oc) {
+      const wrong = await termPre(tx, oc as unknown as { id: number; course_id: number });
+      eq(await why(() => evalData(tx, t.id, t.course_id, I.cls[0], { pre: wrong })), "통과", "다른 과정 pre");
+    }
+  } finally {
+    await sql`delete from class.followups where id = any(${fid}::bigint[])`;
+  }
+}});
+
 const homeDefer = async (u: string, ws = "weiz") => ok200(await call({ action: "homeData", token: T[u], ws, weekly: "defer" }));
 const homeWeekly = async (u: string, ws = "weiz") => ok200(await call({ action: "homeWeekly", token: T[u], ws }));
 /** 화면이 할 일: 늦춘 카드 자리에 homeWeekly 카드를 끼우고(키로), 실전특강 할 일은 '승인 대기' 다음에 넣는다 */
@@ -1017,6 +1054,49 @@ Deno.test({ name: "진행 판(항목 117): 권한 있는 것만 · 재원 학생
   eq((await home("none")).progress, [], "권한 없음 = 진행 판 없음");
   eq((await home("mk")).progress, [], "모의만 = 진행 판 없음(모의는 진행 판에 없음)");
   eq(keys(await home("nae")), ["naesin"], "내신만 = 내신 진행만");
+}});
+
+Deno.test({ name: "답하지 않은 보고·요청(총괄 판단 1): 답할 권한(원장 · 실전특강 관리)에만 · 수 = 보고·요청 화면의 확인 전 + 처리 전 · 줄은 그 글 · 확인 · 처리 완료면 줄어듦", ...opts, fn: async () => {
+  await login("cla@test.kr", "수업관리");
+  ok200(await call({ action: "userSave", token: T.owner, email: "cla@test.kr", status: "approved", memberships: [m("class", "admin")] }));
+  T.cla = await login("cla@test.kr", "수업관리");
+  const day = kst();
+  // 쓰는 사람 = 실전특강 편집(cadm). 요청 둘 · 특이사항 하나
+  const r1 = ok200(await W(T.cadm, "requestSave", { course_id: I.course, on_date: day, kind: "수업 자료", title: "가상 요청 하나", body: "가상", client_key: "home-bd-r1" })).id as number;
+  const r2 = ok200(await W(T.cadm, "requestSave", { course_id: I.course, on_date: day, kind: "물품", title: "가상 요청 둘", body: "가상", client_key: "home-bd-r2" })).id as number;
+  const i1 = ok200(await W(T.cadm, "incidentSave", { course_id: I.course, on_date: day, kind: "기타", level: "urgent", body: "가상 특이사항", client_key: "home-bd-i1" })).id as number;
+  const list = async () => {
+    const d = ok200(await W(T.owner, "notesList", { course_id: I.course }));
+    return (d.incidents as J[]).filter((i) => !i.checked_at).length + (d.requests as J[]).filter((q) => q.status !== "done").length;
+  };
+  const n0 = await list();
+  for (const u of ["owner", "cla"]) {
+    const t = todoOf(await home(u), "board");
+    eq(t.total, n0, `${u}: 홈 수 = 보고·요청 화면 확인 전 + 처리 전`);
+    eq(t.view, undefined, `${u}: 할 일(보기만 아님)`);
+    const it = (t.items as J[]).find((x) => x.go.params.id === r2);
+    ok(it && it.text === "가상 요청 둘" && it.go.screen === "requests" && it.sub.includes("요청 · 접수"), `${u}: 요청 줄 = 그 글 ${JSON.stringify(it)}`);
+    const ii = (t.items as J[]).find((x) => x.go.params.id === i1);
+    ok(ii && ii.go.screen === "incidents" && ii.text === "특이사항 · 기타 · 긴급", `${u}: 특이사항 줄 = 그 글 ${JSON.stringify(ii)}`);
+    ok(t.more.params.term_id && ["todo", "open"].includes(t.more.params.st), "모두 보기 = 그 학기 보고·요청(거른 채)");
+  }
+  for (const u of ["cadm", "tw", "nae"]) eq(todoOf(await home(u), "board").total, -1, `${u}: 답할 권한이 없으면 묶음 없음`);
+  // 답글만(상태 그대로)은 그대로 · 처리 완료 · 확인이면 하나씩 줄어듦
+  const ver = async (id: number) => ok200(await W(T.owner, "requestGet", { id })).request.ver as number;
+  ok200(await W(T.owner, "requestAnswer", { id: r1, ver: await ver(r1), reply: "가상 답" }));
+  eq(todoOf(await home("owner"), "board").total, n0, "답글만 = 처리 전 그대로(화면 '처리 전'과 같음)");
+  ok200(await W(T.owner, "requestAnswer", { id: r1, ver: await ver(r1), status: "done" }));
+  eq([todoOf(await home("owner"), "board").total, await list()], [n0 - 1, n0 - 1], "처리 완료 → 하나 줄어듦 = 화면");
+  ok200(await W(T.cla, "incidentCheck", { id: i1 }));
+  eq([todoOf(await home("cla"), "board").total, await list()], [n0 - 2, n0 - 2], "확인 → 하나 더 줄어듦 = 화면");
+  ok200(await W(T.owner, "requestAnswer", { id: r2, ver: await ver(r2), status: "done" }));
+  eq(todoOf(await home("owner"), "board").total, n0 - 3 > 0 ? n0 - 3 : -1, "다 끝내면(남은 것이 없으면) 묶음 없음");
+}});
+
+Deno.test({ name: "실전특강 미입력 줄의 주 = 주간 기록 주 고르기 글('주차 · MM-DD (요일)', 총괄 판단 3)", ...opts, fn: async () => {
+  const t = todoOf(await home("owner"), "weekly_missing");
+  ok(t.items.length > 0, "미입력 줄이 있어야 뜻이 있다");
+  for (const it of t.items as J[]) ok(/ · \d{2}-\d{2} \([일월화수목금토]\)( · \d{2}-\d{2} \([일월화수목금토]\)( \d{2}:\d{2})?)?$/.test(it.sub) && !/\(\d{4}-\d{2}-\d{2}\)/.test(it.sub), `주 글 꼴: ${it.sub}`);
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); jwks.shutdown(); } });

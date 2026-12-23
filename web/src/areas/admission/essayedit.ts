@@ -60,7 +60,7 @@ export function essayMain(app: App, sid: string, tid: number): TemplateResult {
     <div style="margin-top:12px"><a class="btn" href=${admList(app)}>목록으로</a></div></div></div></div>`;
   if (!d || d.track_id !== tid) return loadingView(app, sid, "자소서", tid);
   const ed = can(app, "admission", "editor"), admin = can(app, "admission", "admin"), p = d.profile, open = d.track_status === "active" && d.student_status === "active";
-  const it = cur(), st = statusOf(curSchool(), p.essay_status); // 최종 제출·반려는 학교마다(지금 보는 학교)
+  const it = cur();
   // 머리 = 학생 한 명 화면 꼴(항목 117 E9): 이름 + 사실 한 줄(글자) · 칩은 상태(입시 학년도 · 지원학교 · 제출 상태 · 잠금)에만 · [← ○○ 목록]
   const sh = stuHead(app, sid, d.student.school_name);
   return html`${head({
@@ -75,8 +75,7 @@ export function essayMain(app: App, sid: string, tid: number): TemplateResult {
     primary: ed ? html`<button class="btn pri" ?disabled=${!!E.busy || !open || !dirty()} @click=${() => save(app)}>${E.busy === "save" ? "저장 중…" : "저장하기"}</button>` : undefined,
     actions: html`${sh.back}<a class="btn" href=${admHref(app.ws, sid, "essay", String(tid), "view")}>보기·PDF</a>
       ${ed && open ? html`<button class="btn" data-act="adm-link-copy" title="학생이 이 링크로 자소서를 씁니다" @click=${() => void copyLink({ track_id: tid })}>학생 링크 복사</button>` : nothing}
-      ${ed ? html`<button class="btn" ?disabled=${!!E.busy || !open} @click=${() => lockToggle(app)}>${p.essay_teacher_lock ? "잠금 풀기" : "선생님 잠금"}</button>` : nothing}
-      ${admin && st === "최종제출" ? html`<button class="btn" title="학생이 다시 고칠 수 있게" ?disabled=${!!E.busy || !open} @click=${() => unlockFinal(app)}>${schools().length > 1 ? `${curSchool()?.name ?? ""} ` : ""}최종 제출 반려</button>` : nothing}`,
+      ${ed ? html`<button class="btn" ?disabled=${!!E.busy || !open} @click=${() => lockToggle(app)}>${p.essay_teacher_lock ? "잠금 풀기" : "선생님 잠금"}</button>` : nothing}`, // [최종 제출 반려]는 머리가 아니라 최종 제출 안내 띠 안(머리 단추가 다섯이면 [저장하기]가 둘째 줄로 내려감 — 원장님 지적 12-23)
   })}<div class="content">
     ${callouts(app, open)}
     ${schoolTabs(schools(), curSchool()?.name ?? "", (n) => { pickSchool(n); app.redraw(); })}
@@ -93,7 +92,8 @@ function callouts(app: App, open: boolean): TemplateResult {
   const d = E.data!, p = d.profile, two = schools().length > 1, cs = curSchool();
   const line = (t: TemplateResult | string, id = "") => html`<div class="callout al-in" role="status" data-testid=${id || nothing}>${t}</div>`;
   const why = statusOf(cs, p.essay_status) === "최종제출"
-    ? line(`${two ? `${cs?.name} 자소서는 학생이 최종 제출해` : "학생이 최종 제출해"} 학생은 더 고칠 수 없습니다${can(app, "admission", "admin") ? "(고치게 하려면 [최종 제출 반려])" : ""}.`)
+    ? line(html`${two ? `${cs?.name} 자소서는 학생이 최종 제출해` : "학생이 최종 제출해"} 학생은 더 고칠 수 없습니다.${can(app, "admission", "admin")
+      ? html` <button class="btn sm" title="학생이 다시 고칠 수 있게" ?disabled=${!!E.busy || !open} @click=${() => unlockFinal(app)}>${two ? `${cs?.name ?? ""} ` : ""}최종 제출 반려</button>` : nothing}`)
     : p.essay_teacher_lock ? line(html`선생님 잠금 — 학생은 읽기만 합니다.${p.essay_lock_note ? html` <span style="white-space:pre-wrap">메모: ${p.essay_lock_note}</span>` : nothing}`)
     : !open ? line("입시 관리를 끝냈거나 보관한 학생이라 볼 수만 있습니다.")
     : !can(app, "admission", "editor") ? line("열람 권한이라 볼 수만 있습니다(고치려면 원장님께 입력 권한 요청).", "essay-viewer")

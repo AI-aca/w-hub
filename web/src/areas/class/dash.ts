@@ -23,8 +23,8 @@ import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
 import { classes, S, today } from "./state";
-import { classCond, EVC, setupGo } from "./cond";
-import { type EvResp, type EvRow, f1, partTag, pvClass, schoolLabel, sg, strengths } from "./evaltext";
+import { classCond, EVC, setupGo, termGo } from "./cond";
+import { type EvResp, type EvRow, f1, noRec, partTag, pvClass, schoolLabel, sg, strengths } from "./evaltext";
 import { subjectBars, trendChart } from "./charts";
 import { weeklyDirty } from "./week_state";
 import { cellSave, classLogButton, saveView } from "./log";
@@ -99,7 +99,7 @@ function sheetSync(): void {
       ${detail(x.app, x.d, rr, x.subj)}</div>`;
   }, {
     className: "ev-sheet",
-    subtitle: () => { const x = SH.ctx, rr = x?.d.rows.find((y) => y.student_id === SH.sid); return x && rr ? html`<b>${x.link(rr)}</b> · ${x.cname} · ${rr.rank}위 / ${x.d.rows.filter((y) => y.final != null).length}명` : ""; },
+    subtitle: () => { const x = SH.ctx, rr = x?.d.rows.find((y) => y.student_id === SH.sid); return x && rr ? html`<b>${x.link(rr)}</b> · ${x.cname} · ${noRec(rr) ? "기록 없음" : `${rr.rank}위 / ${x.d.rows.filter((y) => y.final != null && !noRec(y)).length}명`}` : ""; },
     // 1지망·2지망 칸은 바꾸면 바로 저장(cellSave — 머리 저장 표시·충돌 창)이라 창에 '고친 것'이 남지 않고, 닫아도 저장은 끝까지 된다
     dirty: () => false, leave: null,
     keep: (now) => at(now) && !!parseRoute(now).parts[3],
@@ -139,11 +139,12 @@ type Col = { k: string; l: string; v: (r: EvRow) => number | string | null; num?
 function colsOf(d: EvResp): Col[] {
   const math = d.subjects.filter((s) => s.category === "수학"), sci = d.subjects.filter((s) => s.category === "과학");
   return [
-    { k: "rank", l: "석차", v: (r) => r.rank, num: true }, { k: "name", l: "이름", v: (r) => r.name },
-    ...math.map((s) => ({ k: `s${s.id}`, l: s.name, v: (r: EvRow) => r.sub[s.id] ?? null, num: true })), { k: "math", l: "수학", v: (r) => r.math, num: true },
-    ...sci.map((s) => ({ k: `s${s.id}`, l: s.name, v: (r: EvRow) => r.sub[s.id] ?? null, num: true })), { k: "sci", l: "과학", v: (r) => r.sci, num: true },
-    { k: "ntM", l: "오답노트 미흡", v: (r) => r.ntM, num: true }, { k: "ntS", l: "이론노트 미흡", v: (r) => r.ntS, num: true },
-    { k: "mock", l: `${EV} 환산`, v: (r) => r.mockRecent, num: true }, { k: "final", l: "최종", v: (r) => r.final, num: true },
+    // 기록 없음 학생(noRec): 석차 · 과목 · 최종은 빈 값(화면 '—' · '기록 없음')
+    { k: "rank", l: "석차", v: (r) => noRec(r) ? null : r.rank, num: true }, { k: "name", l: "이름", v: (r) => r.name },
+    ...math.map((s) => ({ k: `s${s.id}`, l: s.name, v: (r: EvRow) => noRec(r) ? null : r.sub[s.id] ?? null, num: true })), { k: "math", l: "수학", v: (r) => noRec(r) ? null : r.math, num: true },
+    ...sci.map((s) => ({ k: `s${s.id}`, l: s.name, v: (r: EvRow) => noRec(r) ? null : r.sub[s.id] ?? null, num: true })), { k: "sci", l: "과학", v: (r) => noRec(r) ? null : r.sci, num: true },
+    { k: "ntM", l: "오답노트 미흡", v: (r) => noRec(r) ? null : r.ntM, num: true }, { k: "ntS", l: "이론노트 미흡", v: (r) => noRec(r) ? null : r.ntS, num: true },
+    { k: "mock", l: `${EV} 환산`, v: (r) => r.mockRecent, num: true }, { k: "final", l: "최종", v: (r) => noRec(r) ? null : r.final, num: true },
     { k: "h1", l: "1지망 판단", v: (r) => r.h1?.m ?? -999 },
   ];
 }
@@ -151,6 +152,7 @@ function colsOf(d: EvResp): Col[] {
 function sorted(d: EvResp, cols: Col[]): EvRow[] {
   const sc = cols.find((c) => c.k === D.sort) ?? cols[0];
   return d.rows.filter((r) => r.final != null).sort((a, b) => {
+    if (noRec(a) !== noRec(b)) return noRec(a) ? 1 : -1; // 기록 없음 학생은 어느 정렬이든 맨 아래
     const x = sc.v(a), y = sc.v(b);
     const c = typeof x === "number" && typeof y === "number" ? x - y : x == null ? 1 : y == null ? -1 : String(x).localeCompare(String(y), "ko");
     return D.desc ? -c : c;
@@ -159,7 +161,7 @@ function sorted(d: EvResp, cols: Col[]): EvRow[] {
 /** 엑셀: 시트 하나(머리 한 줄 + 학생 줄). 1지망 판단은 학교 · 판단 · 안전선과의 차이 세 칸으로 나눔 */
 function exportDash(d: EvResp, cname: string): void {
   const cols = colsOf(d).filter((c) => c.k !== "h1");
-  const rows = sorted(d, colsOf(d)).map((r) => [...cols.map((c) => { const v = c.v(r); return typeof v === "number" ? numFmt(v, c.k === "rank" || c.k === "ntM" || c.k === "ntS" ? "0" : "0.0") : v ?? ""; }),
+  const rows = sorted(d, colsOf(d)).map((r) => [...cols.map((c) => { const v = c.v(r); return typeof v === "number" ? numFmt(v, c.k === "rank" || c.k === "ntM" || c.k === "ntS" ? "0" : "0.0") : c.k === "final" && noRec(r) ? "기록 없음" : v ?? ""; }),
     r.hope1 || "", r.h1?.pv ?? "", numFmt(r.h1?.m ?? null, "0.0")]);
   // 파일 이름 날짜 = 실전특강 화면의 오늘(class/state today — PR 316 에서 한국 날짜 kstDay 로 바뀜)
   downloadXlsx(`실전특강_평가_${cname.replace(/[\\/:*?"<>|]/g, " ").trim()}_${today().replace(/-/g, "")}.xlsx`,
@@ -168,9 +170,9 @@ function exportDash(d: EvResp, cname: string): void {
 }
 
 function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: string, el?: HTMLElement) => void, subj: (id: number | null) => string, redraw: () => void, cls: string, reload: () => void): TemplateResult {
-  const st = d.st, list = d.rows.filter((r) => r.final != null);
+  const st = d.st, list = d.rows.filter((r) => r.final != null && !noRec(r)); // 성적 기록 n명 · 집중 · 안전선 = 기록 있는 학생만(서버 list 와 같게)
   const cw = d.cat_weights ?? {};
-  if (!list.length) return html`<div class="card"><div class="empty">${d.rows.length ? `${cname}에 아직 입력된 성적이 없습니다. 성적 입력에서 기록하면 여기에 바로 반영됩니다.` : `${cname}에 배정된 수강생이 없습니다.`}</div></div>`;
+  if (!list.length) return html`<div class="card"><div class="empty">${d.rows.length ? html`${cname}에 아직 입력된 성적이 없습니다. ${termGo(app, "week", "주간 기록")}에서 기록하면 여기에 바로 반영됩니다.` : html`${cname}에 배정된 수강생이 없습니다. ${termGo(app, "roster", "학생·반편성")}에서 넣습니다.`}</div></div>`;
   const focus = focusPick(list); // 관리 대상 '반 하위 5'와 같은 고르기(작은 반은 반 평균 아래만 — 서버 focusTop 과 한 파일)
   const fset = new Set(focus.map((r) => r.student_id));
   const cols = colsOf(d);
@@ -204,10 +206,11 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
     <tbody>${rows.map((r) => html`<tr class=${r.student_id === pick ? "pick" : ""} data-sid=${r.student_id}>${cols.map((c) => {
       const v = c.v(r);
       if (c.k === "name") return html`<td class="l"><b>${link(r)}</b></td><td class="c">${see(r)}</td><td class="c">${fset.has(r.student_id) ? "집중" : "-"}</td>`;
-      if (c.k === "rank") return html`<td class="num">${v}</td>`;
+      if (c.k === "rank") return html`<td class="num">${v ?? html`<span class="note">—</span>`}</td>`;
+      if (c.k === "final" && noRec(r)) return html`<td class="num"><span class="note">기록 없음</span></td>`;
       if (c.k === "h1") return html`<td style="white-space:nowrap">${h1(r)}</td>`;
       if (c.k === "mock") return html`<td class="num" style="white-space:nowrap">${f1(v as number | null)}${partTag(r.mockPart, r.trend)}</td>`;
-      if (c.k === "ntM" || c.k === "ntS") return html`<td class="num">${v ? html`<b style="color:var(--warn)">${v}</b>` : html`<span class="note">0</span>`}</td>`;
+      if (c.k === "ntM" || c.k === "ntS") return html`<td class="num">${v == null ? html`<span class="note">-</span>` : v ? html`<b style="color:var(--warn)">${v}</b>` : html`<span class="note">0</span>`}</td>`;
       return html`<td class="num">${c.k === "final" ? html`<b>${f1(v as number | null)}</b>` : f1(v as number | null)}</td>`;
     })}</tr>`)}</tbody></table></div></div>`}`;
 }
@@ -247,7 +250,8 @@ function detail(app: App, d: EvResp, r: EvRow, subj: (id: number | null) => stri
   const now = today();
   const weeks = d.weeks.filter((w) => w.from <= now); // 지난 주차까지
   const mini = (l: string, v: number | null, a: number | null) => html`<div><span>${l}</span><b>${f1(v)}</b><em>${v != null && a != null ? sg(v - a) : ""}</em></div>`;
-  return html`<div class="mini4">${mini("최종 종합", r.final, st.final)}${mini("수학", r.math, st.math)}${mini("과학", r.sci, st.sci)}${mini(`${EV} 환산 (최근 3개 회차 · 200)`, r.mockRecent, st.mockRecent)}</div>
+  const nr = noRec(r); // 기록 없음: 최종 · 수학 · 과학은 빈 값('-') — 모의고사 환산은 그대로
+  return html`<div class="mini4">${mini(nr ? "최종 종합 · 기록 없음" : "최종 종합", nr ? null : r.final, st.final)}${mini("수학", nr ? null : r.math, st.math)}${mini("과학", nr ? null : r.sci, st.sci)}${mini(`${EV} 환산 (최근 3개 회차 · 200)`, r.mockRecent, st.mockRecent)}</div>
     <p class="note" style="margin:4px 0 12px">작은 숫자는 반 평균과의 차이${r.mockPart?.length ? html` · 최근 3개 회차에 안 본 과목이 있는 회차(${r.mockPart.map((m) => `${m}회차 ${r.trend.find((t) => t.round === m)?.part?.join("·") ?? ""} 안 봄`).join(", ")})가 있어 그 회차는 본 과목만으로 계산했습니다${partTag(r.mockPart, r.trend)}` : nothing}</p>
     <div class="hope"><label>1지망 ${schoolSel(app, d, r, "hope1", ed)}</label><label>2지망 ${schoolSel(app, d, r, "hope2", ed)}</label>
       <div class="rec"><span class="note">우리 판단 · 지원 가능 (안전선 기준)</span>
@@ -289,7 +293,7 @@ function careLine(app: App, cls: number): TemplateResult {
 /** 390: 학생 카드(석차 · 이름 · 최종 · 수학 · 과학 · 1지망 판단 · 평가 상세 보기). 나머지는 학생 상세 옆 창 */
 function cards(rows: EvRow[], fset: Set<string>, link: (r: EvRow) => TemplateResult | string, see: (r: EvRow) => TemplateResult): TemplateResult {
   return html`<div role="list" aria-label="반 명단">${rows.map((r) => html`<div class="card" role="listitem" data-sid=${r.student_id} style="margin-bottom:var(--sp-3)">
-    <div class="ch"><b>${r.rank}위 ${link(r)}</b>${fset.has(r.student_id) ? html` <span class="chip warn">집중</span>` : nothing}<span style="margin-left:auto">${see(r)}</span></div>
-    <div class="cb"><div>최종 <b>${f1(r.final)}</b> · 수학 ${f1(r.math)} · 과학 ${f1(r.sci)}</div>
+    <div class="ch"><b>${noRec(r) ? "" : `${r.rank}위 `}${link(r)}</b>${fset.has(r.student_id) ? html` <span class="chip warn">집중</span>` : nothing}<span style="margin-left:auto">${see(r)}</span></div>
+    <div class="cb"><div>${noRec(r) ? html`최종 <span class="note">기록 없음</span>` : html`최종 <b>${f1(r.final)}</b> · 수학 ${f1(r.math)} · 과학 ${f1(r.sci)}`}</div>
       <div class="note">1지망 ${r.h1 && r.h1.pv ? html`<span class="chip ${pvClass(r.h1.pv)}">${r.h1.pv}</span> ${r.hope1} ${sg(r.h1.m)}` : "-"}</div></div></div>`)}</div>`;
 }

@@ -12,6 +12,7 @@ import type { App } from "../../shell/app";
 import { calcOf, isPast, labelOf, M, type Sheet, shown, type Taker } from "./state";
 import { stuSees } from "../../shell/studentreg";
 import { stuName } from "../../shared/ui/stuname";
+import { convNa } from "./conv_bad";
 
 const R = { foldM: false, foldS: false, by: "conv", sort: null as null | { key: string; f: "v" | "rk" | "pct"; asc: boolean } };
 const PCT_NOTE = "백분위는 석차 ÷ 응시자 수입니다(작을수록 상위, 예: 3.0% = 상위 3%).";
@@ -53,7 +54,7 @@ export function totalMain(app: App, s: Sheet): TemplateResult {
       </thead>
       <tbody>${shownIdx.length ? shownIdx.map((i, n) => { const t = s.takers[i]; return html`<tr class=${isPast(t) ? "past" : ""}>
         <td class="num">${n + 1}</td><td class="nw">${nameLink(app, t)}</td><td class="nw">${t.center || "-"}</td><td class="nw">${t.grade || "-"}</td>
-        ${vis.map(([key]) => { const c = k.cols[key]; return html`<td class="num ${sumCls(key)}">${f1(c.v[i])}</td><td class="num note">${c.rk[i] ?? "미응시"}</td><td class="num note">${fp(c.pct[i], "미응시")}</td>`; })}</tr>`; })
+        ${vis.map(([key]) => { const c = k.cols[key], na = key === "conv" ? convNa(s.exam, "미응시") : "미응시"; return html`<td class="num ${sumCls(key)}">${f1(c.v[i])}</td><td class="num note">${c.rk[i] ?? na}</td><td class="num note">${fp(c.pct[i], na)}</td>`; })}</tr>`; })
         : html`<tr><td colspan=${4 + vis.length * 3} class="empty">고른 센터·학년에 해당하는 학생이 없습니다. 위 조건 줄에서 [전체 센터]·[전체 학년]을 고르세요.</td></tr>`}
       </tbody></table></div>
     <p class="note" style="margin:var(--sp-2) 0 0">석차·백분위는 전체(전 센터) 기준입니다. 머리글의 [수학]·[과학]을 누르면 영역별 점수를 접거나 펼칩니다. ${PCT_NOTE}</p></div>`;

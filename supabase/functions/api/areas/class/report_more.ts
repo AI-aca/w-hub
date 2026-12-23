@@ -222,7 +222,7 @@ export async function novData(tx: Tx, ws: string, t: { id: number; course_id: nu
   const blank = (s: Record<string, unknown>): Row => ({
     student_id: s.student_id as string, name: s.name as string, name_no: s.name_no as number, comp: {}, sub: {}, math: null, sci: null, final: null, weak: null, rank: 0,
     note: 0, ntM: 0, ntS: 0, ntBy: { m: {}, s: {} }, agg: { att: null, hw: null, test: null, act: 0 }, trend: [], raw: {}, mockMath: null, mockSci: null,
-    mockRecent: null, mock100: 0, mockPart: [],
+    mockRecent: null, mock100: 0, mockPart: [], nrec: 0,
   });
   const nums = (a: (number | null)[]) => a.filter((v): v is number => v != null);
   const rs: (Row & { hope1: string; hope2: string; adm: Adm[] })[] = studs.map((s) => {

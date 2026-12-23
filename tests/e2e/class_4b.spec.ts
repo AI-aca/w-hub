@@ -7,6 +7,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 import { seedTermMock } from "./term_mock_seed";
+import { okIfAsked } from "./ask_ok";
 import { auditPrint } from "./print_audit";
 const PRINT_OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/print_all`;
 
@@ -432,6 +433,7 @@ test("4-A 검수 낮음: 반 0개 → 기준 탭 → 반 추가 → 돌아와도
   await w.fill("25");
   await page.getByLabel("과제", { exact: true }).fill(String(now.weights.hw + now.weights.test - 25));
   await page.getByRole("button", { name: "저장", exact: true }).click();
+  await okIfAsked(page, "평가·경보 기준 바꾸기", "바꾸기");
   const ask = page.locator("dialog[open]", { hasText: "다른 분이 먼저 바꿨습니다" });
   await ask.getByRole("button", { name: "바뀐 기준 불러오기" }).click();
   await expect(w).toHaveValue("33");

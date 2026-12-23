@@ -648,7 +648,7 @@ table.t th{background:var(--th-plain);color:var(--ink2);font-weight:700;font-siz
 /* 눌러서 정렬되는 머리만 손 모양(눌릴 것처럼 생긴 것은 눌린다, 덧붙임 9-9) — 손으로 쓴 표의 머리는 그냥 글 */
 table.t th.sort{cursor:pointer;user-select:none}
 table.t td{height:var(--ctl);padding:var(--sp-dense) var(--sp-3);border-bottom:1px solid var(--tr-line);vertical-align:middle;line-height:1.45;text-align:center}
-table.t :is(th,td):is(.l,[data-wrap]){text-align:left}
+table.t td:is(.l,[data-wrap]){text-align:left}
 /* 화면_기준 4-3: 모든 표 칸의 낱말은 가운데서 꺾지 않는다(소/라·이학생/12 막기). 긴 글 칸만 띄어쓰기에서 줄바꿈.
    표 상자 .tbox: 모든 표는 .tbox 바로 안에 둔다(ui-check 가 막음). 넓은 화면에서는 모양 없는 상자(머리 줄 고정이 .content 기준 그대로),
    화면 1100px 이하에서만 이 상자 안에서 옆으로 밀어 본문(.content)·페이지·카드 밖으로 나가지 않게 한다. 첫 칸 고정은 이 상자 안에서만. */
@@ -670,6 +670,8 @@ a.ov-go{display:block;color:inherit;text-decoration:none;border-radius:var(--r-s
 a.ov-go:hover{background:var(--tr-hover)} a.ov-go:hover .sj{text-decoration:underline}
 a.ov-go:focus-visible{outline:2px solid var(--edit-line);outline-offset:1px}
 table.t tbody tr.click:hover td{background:var(--tr-hover)}
+/* 다른 화면(홈 할 일)에서 가리켜 연 줄(실전특강 보고·요청 특이사항) */
+table.t tbody tr.here td{background:var(--tr-hover)}
 table.t th .sort-ar{color:var(--brand)}
 /* 권한 편집 */
 .perm-ws{border:1px solid var(--line);border-radius:var(--r-l);margin-top:var(--sp-3)}

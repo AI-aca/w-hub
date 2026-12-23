@@ -142,6 +142,28 @@ test("(c-2) [최신 불러오기]는 서버에 다시 묻는다: 409 뒤 또 바
   await expect(d.locator('input[name="school_name"]')).toHaveValue("가상중");
 });
 
+test("(c-3) 409 뒤 최신 학생을 늦게 받아도(느린 PC) 창 안 글 하나 — 맨 위 빨간 띠가 같이 뜨지 않음", async ({ page, request }) => {
+  const id = await stu(request, "고침자");
+  await open(page, "owner@test.kr", one(id));
+  await edit(page, "고침자");
+  const d = dlg(page), box = d.getByTestId("stu-conflict");
+  await d.locator('input[name="school_name"]').fill("늦은학교");
+  await otherSave(request, id, { memo: "먼저 메모" });
+  let slow = false;
+  await page.route(API, async (r) => { // 저장(409) 뒤의 studentGet 만 1.5초 늦춤
+    if (slow && (r.request().postDataJSON() as J | null)?.action === "studentGet") await new Promise((w) => setTimeout(w, 1500));
+    if ((r.request().postDataJSON() as J | null)?.action === "studentSave") slow = true;
+    return r.continue();
+  });
+  await d.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(box, "받는 동안에도 창 안에 까닭").toContainText("받는 중", { timeout: 1000 });
+  await page.waitForTimeout(500); // 공용 띠는 실패 300ms 뒤에 뜬다(net.ts fail)
+  await expect(page.locator("#net .net-band"), "맨 위 빨간 띠 없음").toHaveCount(0);
+  await expect(box.getByRole("button", { name: "최신 불러오기" })).toBeVisible();
+  await expect(page.locator("#net .net-band")).toHaveCount(0);
+  await page.unroute(API);
+});
+
 test("(d) 저장 응답을 기다리는 중에 옮기면 '저장하는 중입니다' [기다리기]·[옮기기] · 옮긴 뒤 결과는 학생 이름 알림(다른 창 오류 줄에 쓰지 않음) · 실패는 [다시 열기]로 보낸 칸 그대로(M1)", async ({ page, request }) => {
   const a = await stu(request, "고침마"), b = await stu(request, "고침바");
   await open(page, "owner@test.kr", one(a));

@@ -229,6 +229,8 @@ test("좁은 화면(390)·150% 확대: 선생님 편집창 · 학생 링크 자�
     const page = await ctx.newPage();
     await open(page, "an-ed@test.kr", edUrl());
     const ta = page.getByRole("textbox", { name: "자소서 글" });
+    // 쓰는 칸을 창 안으로(960x600 에서는 머리 줄 높이 — 글꼴 · 칩 줄 수 — 에 따라 칠한 줄이 창 아래 끝에 걸려 점으로 확인할 줄이 0 이 됐다. 보려는 것은 색 자리)
+    await ta.scrollIntoViewIfNeeded();
     await aligned(ta, `선생님 ${name}`);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${name} 옆으로 밀리지 않음`).toBe(true);
     await ta.evaluate((t: HTMLTextAreaElement) => { t.scrollTop = t.scrollHeight / 2; t.dispatchEvent(new Event("scroll")); });

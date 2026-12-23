@@ -17,9 +17,11 @@ import { naesinCenters } from "../../lib/naesin_scope.ts";
 import { thisSchoolYear } from "../../lib/naesin_calc.ts";
 import { pickYear } from "../../lib/year_pick.ts";
 import { type Go, label, recent } from "../../lib/home_recent.ts";
+import { board, courseTerm } from "../../lib/home_board.ts";
 import { statusRows } from "../weekly/actions.ts";
-import { alertsCalc, assignOf, focusLight, meStaff, mineOf } from "../weekly/focus.ts";
+import { alertsCalc, assignOf, focusLight, followsOf, meStaff, mineOf } from "../weekly/focus.ts";
 import { termPre } from "../weekly/dashboard.ts";
+import { termWeeks } from "../weekly/week.ts";
 import { mockRows } from "../mock/exams.ts";
 import { naesinYears } from "../naesin/exams.ts";
 import { paperList } from "../analysis/papers.ts";
@@ -47,18 +49,16 @@ const MAX_ITEMS = 8, MAX_CARDS = 4, MAX_RECENT = 12;
 /** 할 일 묶음으로 옮겨 그리는 카드(화면 view.ts TODO_CARD 와 같음) — 4장 자르기 셈에서 뺌 */
 const TODO_CARDS = new Set(["pending", "weekly_missing", "weekly_alerts", "weekly_focus", "admission"]);
 const todayKST = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+const WDAY = ["일", "월", "화", "수", "목", "금", "토"];
+/** 'YYYY-MM-DD' → '12-26 (토)' — web shared/ui/ui.ts mdw 와 같은 꼴(주간 기록 주 고르기 '5주 · 12-26 (토)') */
+const mdw = (d: string) => (/^\d{4}-\d{2}-\d{2}$/.test(d) ? `${d.slice(5)} (${WDAY[new Date(`${d}T00:00:00Z`).getUTCDay()]})` : d);
 
 /** 실전특강 기본 학기 — web class/view.ts pickTerm 과 같은 규칙: 사용 중인 첫 과정(없으면 첫 과정)의 학기 중
  *  오늘이 들어 있는 학기 → 이미 시작한 학기 중 가장 늦은 것 → 마지막 학기. 과정·학기 순서는 classMeta 와 같음(sort, id). */
 async function weeklyTerm(tx: Tx, ws: string, today: string) {
   const courses = await tx`select id::int as id, name, active from class.courses where workspace_id = ${ws} order by sort, id`;
   const first = courses.find((c) => c.active) ?? courses[0];
-  if (!first) return null;
-  const ts = await tx`select id::int as id, course_id::int as course_id, name, starts_on::text as starts_on, ends_on::text as ends_on
-                      from class.terms where course_id = ${first.id} order by sort, id`;
-  const t = ts.find((x) => x.starts_on && x.ends_on && x.starts_on <= today && today <= x.ends_on)
-    ?? ts.filter((x) => x.starts_on && x.starts_on <= today).at(-1) ?? ts.at(-1);
-  return t ? { id: t.id as number, course_id: t.course_id as number, name: String(t.name), course: String(first.name) } : null;
+  return first ? await courseTerm(tx, first as { id: number; name: string }, today) : null;
 }
 
 /** 실전특강 세 숫자(미입력·과목 경보·집중관리)와 할 일. 한 번만 계산해 카드·할 일이 같이 쓴다.
@@ -71,8 +71,20 @@ async function weekly(tx: Tx, ws: string, me: Me, acc: AreaAccess, today: string
   const t = await weeklyTerm(tx, ws, today);
   if (!t) return null;
   // 서로 기대지 않는 읽기는 한꺼번에 보낸다(같은 연결에 차례로 쌓임 — 결과 같음, 왕복 기다림만 줄임)
-  const [assign, staffId, pre, clsRows, stRows] = await Promise.all([assignOf(tx, t.id), meStaff(tx, ws, me.email), termPre(tx, t),
-    tx`select id::int as id, name from class.classes where course_id = ${t.course_id}`, statusRows(tx, t)]);
+  //   맡은 칸(assign) · 조치 기록(follows)은 여기서 한 번만 읽어 경보(alertsCalc) · 집중관리(focusLight)에 넘긴다(각자 다시 읽던 2번 — 같은 거래 · 같은 질의라 값이 같다)
+  const [assign, staffId, pre, clsRows, stRows, weeks, follows] = await Promise.all([assignOf(tx, t.id), meStaff(tx, ws, me.email), termPre(tx, t),
+    tx`select id::int as id, name from class.classes where course_id = ${t.course_id}`, statusRows(tx, t), termWeeks(tx, t.id), followsOf(tx, t.id)]);
+  // 미입력 줄의 주 = 주간 기록 주 고르기와 같은 글('5주 · 12-26 (토)' — 주차 이름 · 그 주 첫 수업 날, web class/week.ts lab).
+  //   그 주에 같은 반 · 과목 수업이 둘 이상이면 주 고르기 옆 회차 고르기처럼 회차 날짜 · 시작을 붙인다(sLab)
+  const wkOf = new Map(weeks.map((w) => [w.id, w]));
+  const perWeek = new Map<string, number>();
+  for (const r of stRows) { const k = `${r.week_id}|${r.class_id}|${r.subject_id}`; perWeek.set(k, (perWeek.get(k) ?? 0) + 1); }
+  const weekText = (r: (typeof stRows)[number]) => {
+    const w = r.week_id != null ? wkOf.get(r.week_id) : undefined;
+    const lab = w ? `${w.label}${w.from ? ` · ${mdw(w.from)}` : ""}` : [r.week_label, mdw(r.on_date)].filter(Boolean).join(" · ");
+    const many = w && (perWeek.get(`${r.week_id}|${r.class_id}|${r.subject_id}`) ?? 0) > 1;
+    return many ? `${lab} · ${mdw(r.on_date)}${r.start_t ? ` ${r.start_t}` : ""}` : lab;
+  };
   const mineA = mineOf(assign, staffId);
   const mine = me.is_owner || ROLE_RANK[acc.role] >= ROLE_RANK.admin ? null : mineA;
   const cls = new Map(clsRows.map((r) => [r.id as number, String(r.name)]));
@@ -93,10 +105,10 @@ async function weekly(tx: Tx, ws: string, me: Me, acc: AreaAccess, today: string
   const none = rows.filter((r) => r.filled === 0).sort((a, b) => `${b.on_date}${b.start_t}`.localeCompare(`${a.on_date}${a.start_t}`));
   const part = rows.filter((r) => r.filled > 0 && r.filled < r.total).length;
   // ② 과목 경보: 처리할 경보(대응 대기·기한 경과). 순서는 전체 현황 화면과 같게(기한 경과 먼저, 기한 빠른 것 먼저)
-  const al = (await alertsCalc(tx, t, pre)).alerts.filter((a) => (a.st === "wait" || a.st === "over") && (!mineA || a.staff_id === mineA))
+  const al = (await alertsCalc(tx, t, pre, { follows })).alerts.filter((a) => (a.st === "wait" || a.st === "over") && (!mineA || a.staff_id === mineA))
     .sort((a, b) => (a.st === "over" ? 0 : 1) - (b.st === "over" ? 0 : 1) || a.due.localeCompare(b.due));
   // ③ 집중관리(가장 최근 리포트 구간): 내 담당이면 교사별(맡은 반·과목의 과목 하위 3명), 아니면 반별(반마다 최종 하위 5명). 조치 기록이 없으면 미조치
-  const f = await focusLight(tx, t, pre); // 홈은 가벼운 길(반마다 지원 가능 판단까지 세지 않음 — 고르는 학생은 focusCalc 와 같음)
+  const f = await focusLight(tx, t, pre, { assign, follows }); // 홈은 가벼운 길(반마다 지원 가능 판단까지 세지 않음 — 고르는 학생은 focusCalc 와 같음)
   const fo = mine
     ? f.classes.flatMap((c) => c.subjects.filter((s) => s.staff_id === mine).flatMap((s) => s.items.map((i) => ({
       student_id: String(i.student_id), name: String(i.name), cls: c.name as string, sub: sub.get(s.subject_id) ?? "",
@@ -111,7 +123,7 @@ async function weekly(tx: Tx, ws: string, me: Me, acc: AreaAccess, today: string
     t, mine: !!mine, mineA: !!mineA,
     week: { done: wk.filter((r) => r.filled > 0).length, total: wk.length, mon, sun },
     missing: { n: none.length, part, items: none.slice(0, MAX_ITEMS).map((r): Item => ({
-      text: `${cls.get(r.class_id) ?? ""} ${sub.get(r.subject_id) ?? ""}`.trim(), sub: `${t.course} · ${r.week_label || r.on_date} (${r.on_date})`,
+      text: `${cls.get(r.class_id) ?? ""} ${sub.get(r.subject_id) ?? ""}`.trim(), sub: `${t.course} · ${weekText(r)}`,
       go: { menu: "class", screen: "input", params: { ...P, session_id: r.session_id, class_id: r.class_id } } })) },
     alerts: { n: al.length, over: al.filter((a) => a.st === "over").length, items: al.slice(0, MAX_ITEMS).map((a): Item => ({
       text: `${a.name} · ${sub.get(a.subject_id) ?? ""}`, sub: `${cls.get(a.class_id) ?? ""} · ${a.st === "over" ? "기한 경과" : "대응 대기"}`,
@@ -294,12 +306,14 @@ export default [
       // weekly: "defer" = 실전특강 세 칸은 비워 두고(자리만) homeWeekly 로 따로 받는다(첫 화면을 빨리 — 실전특강 셈이 가장 무거움). 없으면 전처럼 다 센다
       const defer = body.weekly === "defer";
       // 서로 기대지 않는 셈은 한꺼번에 보낸다(같은 연결에 차례로 쌓여 결과는 같고, 왕복 기다림과 계산이 겹침 — 홈 0.5초, 총괄 msg_43f83b5418a0)
-      const [W, adm, pending, roster, nc] = await Promise.all([
+      const boardAdmin = !!A.class && (me.is_owner || ROLE_RANK[A.class.role] >= ROLE_RANK.admin);
+      const [W, adm, pending, roster, nc, bd] = await Promise.all([
         A.scores_weekly && !defer ? weekly(tx, ws, me, A.scores_weekly, today) : null,
         A.admission ? admission(tx, ws, A.admission) : null,
         me.is_owner ? tx`select name, created_at from core.users where status = 'pending' order by created_at, name` : [],
         A.students ? studentsByCenter(tx, ws, A.students) : null,
         A.scores_naesin ? naesinCount(tx, ws, nIds) : null, // 내신 카드·진행 판이 같이 씀(한 번만 셈)
+        boardAdmin ? board(tx, ws, today) : null,
       ]);
       const wcards = A.scores_weekly ? (defer ? WEEKLY_CARDS.map(([key, label, unit]): Card => ({ key, label, value: null, unit, note: "불러오는 중", go: { menu: "class" }, defer: "homeWeekly" })) : weeklyCards(W)) : [];
       // 카드 차례(작업공간 A). 작업공간 B는 영역이 없는 것이 빠져 원장 1 · 일일보고 · 내신 · 기출 · 학생 차례가 된다
@@ -343,11 +357,13 @@ export default [
         const g = adm?.[t.part];
         if (g?.n) todos.push({ key: t.key, title: t.title, total: g.n, items: g.items, more: { menu: "admission", screen: "list", params: { page: t.page, f: t.f } } });
       }
+      // 보고·요청은 답할 권한이 있는 계정에만 세므로 늘 할 일(보기만 없음)
+      if (bd) todos.push({ key: "board", title: "답하지 않은 보고·요청", total: bd.n, items: bd.items, more: bd.more });
       // 할 일은 그 일을 하는 화면의 입력 권한이 있을 때만(H3 총괄 결정). 보기만이면 view — 홈 '현황(보기만)' 묶음으로 내린다(숫자·갈 곳 그대로).
       //   그 일의 저장은 editor: recordSave · followupSave(경보·집중관리 조치) · admEssaySave · admIqAnnotSave · admPassSave. 승인 대기는 원장만 받음
       //   '진단 전 입시 학생'의 진단(admDiagStart diagnose · admForeignSave)은 입시 admin — editor 에게는 보기만(3차 점검 C-1)
       const doer = (area: string, need: "editor" | "admin") => !!A[area] && ROLE_RANK[A[area].role] >= ROLE_RANK[need];
-      for (const t of todos) if (t.key !== "pending" && !doer(t.key.startsWith("weekly_") ? "scores_weekly" : "admission", t.key === "admission" ? "admin" : "editor")) t.view = true;
+      for (const t of todos) if (t.key !== "pending" && t.key !== "board" && !doer(t.key.startsWith("weekly_") ? "scores_weekly" : "admission", t.key === "admission" ? "admin" : "editor")) t.view = true;
       return { ok: true, ws, today, cards, progress, roster: roster && { n: roster.done, parts: roster.parts }, todos, recent: rc };
     },
   }),

@@ -1,0 +1,150 @@
+// 반 옮기기 · 휴회 창 하나(실전특강 · 학생 두 영역이 같이 써서 shell 에 둠)(짜임 문서 실전특강 5절 — 지금 반 카드 · 반 옮기기 · 휴회/복귀). 들어오는 길은 셋이고 모두 이 창 하나를 연다:
+//   실전특강 › 운영 › 학생·반편성의 줄 [반 · 휴회] 단추 · 같은 표의 반 고르기(고른 반을 옮길 반으로 채워 연다) · 학생 한 명 › [실전특강] 탭의 과정 카드.
+// 서버: classHistory(열 때 읽기) · classMove(반 옮기기 — 날짜 기본 오늘, 까닭 승급 · 하락 · 기타는 꼭 고름, 바로잡음) · classPauseSet(휴회 넣기 · 고치기 · 거두기 · 복귀).
+// 휴회 기간 = 시작 날부터 복귀 날 전날까지(평가 · 학생 리포트가 그 기간의 시험 회를 '휴회(셈에서 뺌)'으로 셈 — lib/class_on.ts pausedOn).
+import { html, nothing, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
+import { api } from "../shared/core/api";
+import { kstDay as today } from "../shared/core/kst";
+import { ask, errMsg, openDialog, savingLeave, toast } from "../shared/ui/ui";
+
+interface Move { id: number; on_date: string; from_class: number | null; to_class: number | null; kind: string; note: string; by: string }
+interface Period { id: number; start: string; end: string | null; note: string }
+interface List {
+  course: string; ver: number; class_id: number | null; status: string;
+  classes: { id: number; name: string; active: boolean }[]; moves: Move[]; fixes: [number, number][]; periods: Period[];
+}
+interface Conflict { conflict?: boolean }
+
+const KINDS = ["승급", "하락", "기타"] as const;
+const PAUSE = new Set(["휴회", "복귀"]);
+
+/** 창을 연다. to = 옮길 반을 미리 고름(반편성 표의 반 고르기). onDone = 저장한 뒤 바깥 화면 다시 읽기 */
+export function openMoveDialog(o: { course_id: number; student_id: string; name: string; to?: number | null; tab?: "move" | "pause"; onDone: () => void }): void {
+  let L: List | null = null, err = "", busy = false;
+  let tab: "move" | "pause" = o.tab ?? "move";
+  const mv = { to: o.to == null ? "" : String(o.to), date: today(), kind: "", note: "" };
+  const np = { start: today(), end: "", note: "" };
+  /** 고치는 중인 휴회(줄 번호 → 칸) */
+  let ed: { id: number; start: string; end: string; note: string } | null = null;
+  let redrawRef = () => {};
+  const cname = (id: number | null) => (id == null ? "반 없음" : L?.classes.find((c) => c.id === id)?.name ?? "(지운 반)");
+  const load = async () => {
+    try { L = await api<List>("classHistory", { course_id: o.course_id, student_id: o.student_id }); err = ""; } catch (e) { err = errMsg(e); }
+    redrawRef();
+  };
+  /** 저장 하나: 충돌이면 새로 읽고 알림, 성공이면 새로 읽고 바깥도 */
+  const send = async <T extends Conflict>(action: string, body: Record<string, unknown>, okMsg: string): Promise<boolean> => {
+    if (!L || busy) return false;
+    busy = true; redrawRef();
+    try {
+      const r = await api<T>(action, { course_id: o.course_id, student_id: o.student_id, from_ver: L.ver, ...body });
+      if (r.conflict) { toast("그사이 다른 분이 이 학생의 반 · 휴회를 바꿨습니다. 새로 불러왔으니 확인한 뒤 다시 하세요.", "bad"); await load(); return false; }
+      toast(okMsg, "ok"); o.onDone(); await load(); return true;
+    } catch (e) { toast(errMsg(e), "bad"); return false; } finally { busy = false; redrawRef(); }
+  };
+
+  const card = (l: List): TemplateResult => {
+    const open = l.periods.at(-1)?.end === null ? l.periods.at(-1) : undefined;
+    return html`<div class="card" data-testid="move-now" style="margin-bottom:12px"><div class="cb">
+      <dl class="kv" style="margin:0"><dt>과정</dt><dd>${l.course}</dd><dt>지금 반</dt><dd data-testid="move-now-class">${cname(l.class_id)}</dd>
+      <dt>상태</dt><dd data-testid="move-now-status">${l.status === "paused" ? `휴회 중${open ? ` (${open.start}부터)` : ""}` : l.status === "left" ? "그만둠" : "수강 중"}</dd></dl></div></div>`;
+  };
+  const history = (l: List): TemplateResult => {
+    const gone = new Set(l.fixes.flat());
+    return l.moves.length ? html`<ol class="note" data-testid="move-history" style="margin:6px 0 0;padding-left:18px">${l.moves.map((m) => html`<li style=${gone.has(m.id) ? "text-decoration:line-through" : ""}>
+      ${m.on_date} ${PAUSE.has(m.kind) ? m.kind : m.kind === "입반" ? `${cname(m.to_class)} 입반` : `${cname(m.from_class)} → ${cname(m.to_class)} ${m.kind}`}${m.note ? ` (${m.note})` : ""}${m.by ? ` · ${m.by}` : ""}</li>`)}</ol>`
+      : html`<p class="note" style="margin:6px 0 0">반 이력이 아직 없습니다.</p>`;
+  };
+  /** 바로 앞 반 이동을 바로잡을 수 있는가(서버 classMove 바로잡음과 같은 조건) */
+  const fixable = (l: List): Move | null => {
+    const gone = new Set(l.fixes.flat());
+    const last = l.moves.filter((m) => !PAUSE.has(m.kind) && !gone.has(m.id)).at(-1);
+    return last && last.kind !== "바로잡음" && last.kind !== "입반" && last.from_class != null && last.to_class === l.class_id ? last : null;
+  };
+
+  const moveTab = (l: List): TemplateResult => {
+    const first = l.class_id == null;
+    const opts = l.classes.filter((c) => c.active && c.id !== l.class_id);
+    const fx = fixable(l);
+    return html`<div class="form" data-testid="move-form">
+      <label class="fld"><span>옮길 반</span><select aria-label="옮길 반" .value=${live(mv.to)} @change=${(e: Event) => { mv.to = (e.target as HTMLSelectElement).value; redrawRef(); }}>
+        <option value="" ?selected=${!mv.to}>고르세요</option>${opts.map((c) => html`<option value=${String(c.id)} ?selected=${mv.to === String(c.id)}>${c.name}</option>`)}</select></label>
+      <label class="fld"><span>옮긴 날(이날부터 새 반)</span><input type="date" aria-label="옮긴 날" max=${today()} .value=${live(mv.date)} @input=${(e: Event) => { mv.date = (e.target as HTMLInputElement).value; }}></label>
+      ${first ? html`<p class="note full">반이 없던 학생이라 '입반'으로 남습니다(까닭을 고르지 않음).</p>`
+        : html`<div class="fld full" role="radiogroup" aria-label="까닭"><span>까닭</span><div style="display:flex;gap:14px">${KINDS.map((k) => html`<label class="chk"><input type="radio" name="move-kind"
+          .checked=${live(mv.kind === k)} @change=${() => { mv.kind = k; redrawRef(); }}>${k}</label>`)}</div></div>`}
+      <label class="fld full"><span>메모(선택)</span><input aria-label="옮기기 메모" maxlength="300" .value=${live(mv.note)} @input=${(e: Event) => { mv.note = (e.target as HTMLInputElement).value; }}></label>
+    </div>
+    ${fx ? html`<p class="note" style="margin:10px 0 0">바로 앞 반 이동(${fx.on_date} ${cname(fx.from_class)} → ${cname(fx.to_class)})이 잘못이었으면
+      <button class="lnk" ?disabled=${busy} @click=${async () => {
+        if (await ask("반 이동 바로잡기", `${fx.on_date} ${cname(fx.from_class)} → ${cname(fx.to_class)} 이동을 없던 것으로 하고 ${cname(fx.from_class)}(으)로 되돌릴까요? 두 줄 모두 셈에서 빠지고 이력에는 남습니다.`, "바로잡기")) {
+          await send("classMove", { kind: "바로잡음", on_date: today() }, "바로잡았습니다.");
+        }
+      }}>바로잡기</button></p>` : nothing}`;
+  };
+  const doMove = async (close: () => void) => {
+    if (!L) return;
+    if (!mv.to) return void toast("옮길 반을 고르세요.", "bad");
+    if (!mv.date) return void toast("옮긴 날을 넣으세요.", "bad");
+    if (L.class_id != null && !mv.kind) return void toast("까닭(승급 · 하락 · 기타)을 고르세요.", "bad");
+    if (await send("classMove", { to_class: Number(mv.to), on_date: mv.date, kind: mv.kind || "기타", note: mv.note.trim() }, `${cname(Number(mv.to))}(으)로 옮겼습니다.`)) close();
+  };
+
+  const pauseTab = (l: List): TemplateResult => {
+    const left = l.status === "left";
+    const open = l.periods.at(-1)?.end === null ? l.periods.at(-1)! : null;
+    const row = (p: Period) => ed?.id === p.id
+      ? html`<tr data-testid="pause-edit"><td><input type="date" aria-label="고칠 휴회 시작 날" max=${today()} .value=${live(ed.start)} @input=${(e: Event) => { ed!.start = (e.target as HTMLInputElement).value; }}></td>
+        <td><input type="date" aria-label="고칠 복귀 날" max=${today()} .value=${live(ed.end)} @input=${(e: Event) => { ed!.end = (e.target as HTMLInputElement).value; }}></td>
+        <td><input aria-label="고칠 휴회 메모" maxlength="300" .value=${live(ed.note)} @input=${(e: Event) => { ed!.note = (e.target as HTMLInputElement).value; }}></td>
+        <td style="white-space:nowrap"><button class="btn sm" ?disabled=${busy} @click=${() => { ed = null; redrawRef(); }}>취소</button>
+          <button class="btn sm pri" ?disabled=${busy} @click=${async () => {
+            if (!ed!.start) return void toast("휴회 시작 날을 넣으세요.", "bad");
+            if (await send("classPauseSet", { id: p.id, start: ed!.start, end: ed!.end || null, note: ed!.note.trim() }, "휴회를 고쳤습니다.")) { ed = null; redrawRef(); } // send 가 다시 그린 뒤라 한 번 더
+          }}>저장</button></td></tr>`
+      : html`<tr data-testid="pause-row"><td>${p.start}</td><td>${p.end ?? html`<span class="chip warn">휴회 중</span>`}</td><td>${p.note || "-"}</td>
+        <td style="white-space:nowrap">${left ? "-" : html`<button class="btn sm" aria-label=${`${p.start} 휴회 고치기`} ?disabled=${busy} @click=${() => { ed = { id: p.id, start: p.start, end: p.end ?? "", note: p.note }; redrawRef(); }}>고치기</button>
+          <button class="btn sm" aria-label=${`${p.start} 휴회 거두기`} ?disabled=${busy} @click=${async () => {
+            if (await ask("휴회 거두기", `${p.start} ~ ${p.end ? `${p.end} 복귀` : "복귀 전"} 휴회를 없던 것으로 할까요? 그 기간 시험 회는 다시 결시로 셉니다. 바뀐 내역에는 남습니다.`, "거두기")) {
+              await send("classPauseSet", { id: p.id, drop: true }, "휴회를 거뒀습니다.");
+            }
+          }}>거두기</button>`}</td></tr>`;
+    return html`${l.periods.length ? html`<div class="tbox" style="margin-bottom:12px"><table class="t" data-testid="pause-list"><thead><tr><th>휴회 시작 날</th><th>복귀 날</th><th>메모</th><th></th></tr></thead>
+      <tbody>${l.periods.map(row)}</tbody></table></div>` : html`<p class="note" style="margin:0 0 12px">휴회한 적이 없습니다.</p>`}
+      ${left ? html`<p class="note">그만둔 학생입니다. 반편성 표에서 다시 수강으로 바꾼 뒤 휴회를 넣거나 고치세요.</p>`
+        : open ? html`<div class="form" data-testid="pause-back"><label class="fld"><span>복귀 날(이날부터 다시 셈)</span><input type="date" aria-label="복귀 날" max=${today()} .value=${live(np.end || today())}
+          @input=${(e: Event) => { np.end = (e.target as HTMLInputElement).value; }}></label>
+          <div class="fld" style="align-self:end"><button class="btn" ?disabled=${busy} @click=${async () => {
+            const end = np.end || today();
+            if (await send("classPauseSet", { id: open.id, start: open.start, end, note: open.note }, `${end}부터 복귀했습니다.`)) { np.end = ""; redrawRef(); }
+          }}>복귀</button></div></div>`
+        : html`<div class="form" data-testid="pause-form">
+          <label class="fld"><span>휴회 시작 날</span><input type="date" aria-label="휴회 시작 날" max=${today()} .value=${live(np.start)} @input=${(e: Event) => { np.start = (e.target as HTMLInputElement).value; }}></label>
+          <label class="fld"><span>복귀 날(비우면 아직 휴회 중)</span><input type="date" aria-label="휴회 복귀 날" max=${today()} .value=${live(np.end)} @input=${(e: Event) => { np.end = (e.target as HTMLInputElement).value; }}></label>
+          <label class="fld full"><span>메모(선택)</span><input aria-label="휴회 메모" maxlength="300" .value=${live(np.note)} @input=${(e: Event) => { np.note = (e.target as HTMLInputElement).value; }}></label>
+          <p class="note full">휴회 기간은 시작 날부터 복귀 날 전날까지입니다. 그 기간에 본 적 없는 시험 회는 평가 · 학생 리포트에서 '휴회(셈에서 뺌)'으로 셉니다. 날짜는 오늘까지만 넣을 수 있습니다(복귀 날이 아직 오지 않았으면 비워 두고 그날 [복귀]).</p></div>`}`;
+  };
+  const doPause = async () => {
+    if (!np.start) return void toast("휴회 시작 날을 넣으세요.", "bad");
+    if (await send("classPauseSet", { start: np.start, end: np.end || null, note: np.note.trim() }, "휴회를 넣었습니다.")) { np.end = ""; np.note = ""; redrawRef(); }
+  };
+
+  openDialog("반 옮기기 · 휴회", (close, redraw) => {
+    redrawRef = redraw;
+    const l = L;
+    if (!l) return html`<div class="db">${err ? html`<p role="alert">${err}</p><button class="btn" @click=${() => { err = ""; redraw(); void load(); }}>다시 시도</button>` : html`<div class="loading">불러오는 중…</div>`}</div>
+      <div class="df"><div class="sp"></div><button class="btn" @click=${close}>닫기</button></div>`;
+    const left = l.status === "left";
+    const t = (k: "move" | "pause", label: string) => html`<button role="tab" class=${tab === k ? "on" : ""} aria-selected=${tab === k ? "true" : "false"} @click=${() => { tab = k; redraw(); }}>${label}</button>`;
+    const open = l.periods.at(-1)?.end === null;
+    return html`<div class="db" data-testid="move-dlg"><p style="margin:0 0 8px"><b>${o.name}</b></p>${card(l)}
+      <div class="seg" role="tablist" aria-label="반 · 휴회" style="margin-bottom:10px;max-width:320px">${t("move", "반 옮기기")}${t("pause", "휴회 · 복귀")}</div>
+      ${tab === "move" ? (left ? html`<p class="note">그만둔 학생입니다. 반편성 표에서 다시 수강으로 바꾼 뒤 옮기세요.</p>` : moveTab(l)) : pauseTab(l)}
+      <details style="margin-top:12px"><summary>반 이력 ${l.moves.length}줄</summary>${history(l)}</details></div>
+      <div class="df"><div class="sp"></div><button class="btn" @click=${close}>닫기</button>
+        ${left ? nothing : tab === "move" ? html`<button class="btn pri" ?disabled=${busy} @click=${() => doMove(close)}>${busy ? "저장 중…" : "옮기기"}</button>`
+          : open ? nothing : html`<button class="btn pri" ?disabled=${busy} @click=${doPause}>${busy ? "넣는 중…" : "휴회 넣기"}</button>`}</div>`;
+  }, { size: "m", leave: savingLeave(() => busy) });
+  void load();
+}

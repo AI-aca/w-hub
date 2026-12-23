@@ -22,7 +22,7 @@ import { barsChart, trendFromSeries } from "./charts";
 import { f1, partTag, sg } from "./evaltext";
 import { cellSave, classLogButton, saveView } from "./log";
 import { classes, mdText, S } from "./state";
-import { classCond, condRow, EVC, setupGo } from "./cond";
+import { classCond, condRow, EVC, setupGo, termGo } from "./cond";
 import { weeklyDirty } from "./week_state";
 import { mockFromScores } from "./mockread";
 import { EV } from "../../shared/core/class_words";
@@ -142,9 +142,12 @@ function viewerSpec(app: App, d: Resp, cname: string): ViewerSpec {
   };
 }
 
+/** 리포트 기간이 없을 때 가는 길: 실전특강 설정 › 평가·경보 기준(모의고사 학기에 잇기 · 리포트 기간 직접 정하기) — 설정 권한만 */
+const rulesGo = (app: App): TemplateResult | string => (can(app, "class", "admin")
+  ? html` ${termGo(app, "rules", "평가·경보 기준")}에서 ${EV}를 학기에 잇거나 기간을 직접 정합니다.` : "");
+
 function body(app: App, d: Resp, cid: number, kq: KP): TemplateResult {
-  if (!hasK(d)) return html`<div class="card"><div class="empty">아직 리포트 기간이 없습니다. 학기에 이은 ${EV}가 3회 이상이면 3회씩 한 기간이 저절로 생기고,
-    실전특강 설정 › 평가·경보 기준의 ‘리포트 기간’에서 기간을 직접 정할 수도 있습니다. 지금 학기 ${EV}는 ${d.mockCount}회입니다.</div></div>`;
+  if (!hasK(d)) return html`<div class="card"><div class="empty">아직 리포트 기간이 없습니다. 학기에 이은 ${EV} 3회마다 한 기간이 저절로 생깁니다(지금 ${d.mockCount}회).${rulesGo(app)}</div></div>`;
   const k = d.k, kn = kName(d);
   const ed = can(app, "scores_weekly", "editor"), stuOk = can(app, "students", "viewer");
   if (!d.students.length) return html`<div class="card"><div class="empty">이 반에 수강생이 없습니다.${can(app, "class", "editor") ? html` <a href=${href(app.ws, "class", String(S.termId), "roster")}>학생·반편성</a>에서 반에 넣습니다.` : nothing}</div></div>`;
@@ -275,7 +278,7 @@ export function reportSendMain(app: App, cPart?: string, kPart?: string): Templa
   const hd = hd0(body, [c.name, d && hasK(d) ? `리포트 ${kName(d)}` : ""].filter(Boolean).join(" · "));
   if (R.err) return html`${hd}<div class="content">${failHere(R.err, () => { R.key = ""; R.err = ""; app.redraw(); })}</div>`;
   if (!d || (hasK(d) && !extraOk(d.k))) return html`${hd}<div class="loading">불러오는 중…</div>`;
-  if (!hasK(d)) return html`${hd}<div class="content"><div class="card"><div class="empty">아직 리포트 기간이 없습니다(학기 ${EV} 3회마다 한 기간, 또는 실전특강 설정 › 평가·경보 기준의 ‘리포트 기간’).</div></div></div>`;
+  if (!hasK(d)) return html`${hd}<div class="content"><div class="card"><div class="empty">아직 리포트 기간이 없습니다(학기 ${EV} 3회마다 한 기간).${rulesGo(app)}</div></div></div>`;
   return html`${hd}<div class="content">${sendsTable(app, { kind: "report", k: d.k, cls: c.id, sends: E.sends })}</div>`;
 }
 

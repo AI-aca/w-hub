@@ -26,6 +26,9 @@ export { clearWeekQueue } from "./week_state";
 
 export function weekMain(app: App, parts: string[]): TemplateResult {
   if (W.skey !== statusKey(S.termId)) void loadStatus(app, S.termId);
+  // 입력 현황은 칸 수(n/m)를 보이므로, 받은 뒤 칸을 저장했으면(weeklyDirty — 다른 보기 · 다른 창에서 넣은 것 포함) 들어올 때 새로 받는다(보이는 표는 둔 채).
+  //   다른 보기(주간 입력 · 항목별)는 주차 목록만 쓰므로 저장마다 다시 받지 않는다(걷기 12-23 — 출석을 넣고 입력 현황에 와도 0/3 그대로였다)
+  else if (parts[0] === "fill" && W.st && W.sdirty !== weeklyDirty.n) void loadStatus(app, S.termId, true);
   const st = W.st;
   // 쓰면 바로 저장 글(auto)은 고칠 수 있는 분에게만 — 열람 계정에는 숨김(총괄 12-21)
   const shell = (body: TemplateResult, o: { cond?: TemplateResult; actions?: TemplateResult } = {}) =>

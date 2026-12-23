@@ -81,11 +81,11 @@ export default [
         order by (e.status = 'active' and c.active) desc, c.sort, c.name`;
       const courses: J[] = [];
       for (const e of rows) {
-        const evalRow = seeEval && e.status === "active" && e.class_id != null; // 성적·주말반 화면에 이 학생이 보이는 줄
+        const evalRow = seeEval && e.status !== "left" && e.class_id != null; // 성적·주말반 화면에 이 학생이 보이는 줄(휴회 학생도 명단·평가에 남음 — 짜임 5절 D9)
         if (!seeClass && !evalRow) continue;
         const term = e.term_id as number | null;
         const [t] = term ? await tx`select name from class.terms where id = ${term}` : [];
-        const now = e.status === "active" && e.course_active === true;
+        const now = e.status !== "left" && e.course_active === true;
         const c: J = { course_id: e.course_id, course: e.course, course_active: e.course_active, class_id: e.class_id, class_name: e.class_name,
           status: e.status, now, term_id: term, term: t?.name ?? "", weekly: null };
         if (evalRow) {
@@ -98,7 +98,7 @@ export default [
             const pre = await termPre(tx, { id: term, course_id: e.course_id as number });
             const d = await evalData(tx, term, e.course_id as number, e.class_id as number, { pre });
             const me1 = d.rows.find((x) => x.student_id === sid);
-            if (me1 && me1.final != null) {
+            if (me1 && me1.final != null && me1.nrec > 0) { // 기록 없음(nrec 0)은 평가 없음으로(석차 · 반 통계에서 빠짐)
               ev = { final: me1.final, rank: me1.rank, n: d.st.n, avg: d.st.final, math: me1.math, sci: me1.sci, mock_recent: me1.mockRecent,
                 weak: me1.weak, weak_name: me1.weak != null ? (d.subjects.find((x) => x.id === me1.weak)?.name ?? "") : "" };
             }

@@ -1,0 +1,165 @@
+// 저장이 도는 동안의 누름 · 글이 버려지지 않는가(총괄 task_f36c2d2e3540 — PR 411 의 응시 화면 흠과 같은 꼴을 사이트 전체에서).
+//   서버 저장을 2초 늦춰(느린 연결) 그 사이에 학생 · 선생님이 하던 일을 그대로 한다.
+//   · 온라인 진단 응시: 단답 글 → 곧바로 다음 문항 · 복수 정답 둘 · 한 정답 · 서술형 글 → 곧바로 [제출] — 제출된 답(DB)이 화면에서 한 그대로인가
+//   · 학생 링크 자소서: [저장하기] 뒤 저장이 도는 동안 더 쓴 글이 저장이 끝난 뒤에도 칸에 남는가(고치기 전: 저장한 글로 되돌아가 더 쓴 글이 사라짐)
+//   · 학생 링크 공통과제 답 · 선생님 자소서 편집창: 위와 같음
+// 자료는 모두 가상. 영역은 이 시험 DB 에서만 켠다.
+import { execFileSync } from "node:child_process";
+import { mkdirSync } from "node:fs";
+import { expect as baseExpect, test, type Page } from "@playwright/test";
+import { apiCall, type J, token } from "./daily_kit";
+import { loginAs, prepare, resetDb } from "./fixtures";
+import { testDb } from "./test_db";
+import { API } from "./urls";
+
+const expect = baseExpect.configure({ timeout: 20_000 });
+test.describe.configure({ mode: "serial" });
+test.use({ actionTimeout: 15_000, viewport: { width: 1707, height: 960 } });
+const WS = "yonsei", YR = new Date().getFullYear() + 2;
+const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
+const db = testDb({ max: 1 });
+const S: J = {};
+const NAME = "가상늦음갑", SCH = "가상늦음외고", Q1 = "가상 지원 동기", TAKER = "가상늦음응시";
+const call = (rq: Parameters<typeof token>[0], action: string, body: J = {}) => apiCall(rq, action, body, S.owner, WS);
+const dlg = (page: Page, name: string) => page.getByRole("dialog", { name });
+const idle = (page: Page) => expect(page.locator(".loading")).toHaveCount(0, { timeout: 30_000 });
+const OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/save_race`;
+const maskWs = (page: Page) => page.addStyleTag({ content: ".top .ws-switch [role=tab]{font-size:0}.top .ws-switch [role=tab]::after{font-size:13px}.top .ws-switch [role=tab]:nth-child(1)::after{content:'작업공간 A'}.top .ws-switch [role=tab]:nth-child(2)::after{content:'작업공간 B'}.chip.wsname{font-size:0}.chip.wsname::after{font-size:12px;content:'작업공간 B'}" });
+async function shot(page: Page, name: string) { mkdirSync(OUT, { recursive: true }); await maskWs(page); await page.mouse.move(1, 1); await page.screenshot({ path: `${OUT}/${name}.png` }); }
+/** 이 동작들의 서버 저장을 ms 늦춘다(느린 연결) */
+async function slow(page: Page, actions: string[], ms = 2000) {
+  await page.route(API, async (r) => {
+    const a = /"action":"([^"]+)"/.exec(r.request().postData() ?? "")?.[1] ?? "";
+    if (actions.includes(a)) await new Promise((ok) => setTimeout(ok, ms));
+    await r.continue();
+  });
+}
+
+test.beforeAll(() => {
+  resetDb();
+  sql(`update core.workspace_areas set ready = true where area in ('admission', 'bank', 'scores_diag') and workspace_id = '${WS}'`);
+});
+test.afterAll(async () => { await db.end(); });
+
+test("준비: 가상 학생 하나(지원학교 · 문항 · 공통과제 · 학생 링크) · 시험지 하나(단답 · 복수 정답 · 한 정답 · 서술형) · 입장 코드", async ({ request }) => {
+  S.owner = await token(request, "owner@test.kr", "원장");
+  const cid = ((await call(request, "me")).centers as J[]).find((c) => c.workspace_id === WS)!.id;
+  await call(request, "admEssaySchoolSave", { school_name: SCH, school_year: "", include_spaces: true, questions: [{ label: Q1, content: "가상 문항", limit_chars: 800, details: [] }] });
+  S.sid = (await call(request, "studentSave", { name: NAME, center_id: cid, school_name: "가상중학교" })).id;
+  await call(request, "studentTrackSave", { student_id: S.sid, school_year: YR });
+  S.tid = ((await call(request, "admList")).rows as J[]).find((r) => r.student_id === S.sid)!.track_id;
+  await call(request, "admProfileSave", { track_id: S.tid, target_school: SCH, ver: 0 });
+  await call(request, "admAsgSave", { school_year: YR, sig: "", items: [{ label: "공통과제 1", content: "가상 과제 하나" }] });
+  S.link = (await call(request, "admLink", { track_id: S.tid })).token;
+  const pid = (await call(request, "bankPaperSave", { client_key: `sr${Date.now()}p`, values: { name: "가상 늦음 시험지", classification: "A", target_grade: "중2", time_limit_min: 30 } })).id;
+  for (const [i, v] of [
+    { section: "Reading", qtype: "주관형", difficulty: "중", score: 2, title_html: "가상 단답 질문", answer: "apple" },
+    { section: "Grammar", qtype: "객관형", difficulty: "중", score: 2, title_html: "가상 복수 정답 질문", choices: ["가상 가", "가상 나", "가상 다"], answer: "1,2" },
+    { section: "Vocabulary", qtype: "객관형", difficulty: "하", score: 1, title_html: "가상 한 정답 질문", choices: ["가상 하나", "가상 둘"], answer: "2" },
+    { section: "Writing", qtype: "주관형", difficulty: "상", score: 4, title_html: "가상 서술형 질문", answer: "", model_answer: "가상 모범" },
+  ].entries()) await call(request, "bankQuestionSave", { paper_id: pid, client_key: `sr${Date.now()}q${i}`, values: v });
+  S.code = (await call(request, "diagSessionIssue", { client_key: `sr${Date.now()}c`, paper_id: pid, taker_name: TAKER, grade: "중2", class_name: "" })).code;
+});
+
+test("온라인 진단 응시(답 저장 2초 늦춤): 단답 → 곧바로 넘김 · 복수 정답 둘 · 한 정답 · 서술형 → 곧바로 제출 — 제출된 답 = 한 그대로", async ({ page }) => {
+  test.setTimeout(300_000);
+  await prepare(page);
+  await page.goto("/?diag=1");
+  await page.getByLabel("입장 코드", { exact: true }).fill(S.code);
+  await page.getByLabel("이름", { exact: true }).fill(TAKER);
+  await page.getByRole("button", { name: "입장" }).click();
+  await page.getByRole("region", { name: "응시자 확인" }).getByRole("button", { name: "시험 시작" }).click();
+  await expect(page.getByRole("timer", { name: "남은 시간" })).toBeVisible();
+  await slow(page, ["diagSave"]);
+  const go = (n: number) => page.getByRole("navigation", { name: "문항 번호" }).getByRole("button", { name: new RegExp(`^${n}번`) }).click();
+  await go(1);
+  await page.getByLabel("1번 답").fill("apple");
+  await go(2); // 쓴 바로 뒤 넘김
+  const g2 = page.getByRole("group", { name: /^2번 보기/ });
+  await g2.getByRole("checkbox", { name: /가상 가/ }).check();
+  await g2.getByRole("checkbox", { name: /가상 나/ }).check(); // 첫째 고르기의 저장이 도는 중
+  await go(3);
+  await page.getByRole("radiogroup", { name: "3번 보기" }).getByRole("radio", { name: /가상 둘/ }).check(); // 같은 자리 보기 · 앞 저장이 도는 중
+  await go(4);
+  await page.getByLabel("4번 답").fill("가상 서술형 답입니다. 마지막에 쓴 글.");
+  await page.locator(".dx-bar").getByRole("button", { name: "제출" }).click(); // 저장이 도는 중에 곧바로 제출
+  await page.getByRole("dialog", { name: "제출할까요?" }).getByRole("button", { name: "제출" }).click();
+  await expect(page.getByRole("button", { name: "다음 응시자" })).toBeVisible();
+  const got = await db`select q.no::int as no, s.answer from assess.item_scores s join assess.items i on i.id = s.item_id join bank.questions q on q.id = i.bank_question_id
+    join assess.diag_sessions d on d.attempt_id = s.attempt_id where d.taker_name = ${TAKER} order by q.no`;
+  expect(got.map((r) => [r.no, r.answer]), "제출된 답").toEqual([[1, "apple"], [2, "1,2"], [3, "2"], [4, "가상 서술형 답입니다. 마지막에 쓴 글."]]);
+  const [st] = await db`select a.status from assess.attempts a join assess.diag_sessions d on d.attempt_id = a.id where d.taker_name = ${TAKER}`;
+  expect(st.status).toBe("submitted");
+});
+
+test("학생 링크 자소서(저장 2초 늦춤): [저장하기] 뒤 저장이 도는 동안 더 쓴 글이 저장 뒤에도 칸에 남음", async ({ page }) => {
+  test.setTimeout(300_000);
+  await prepare(page);
+  await page.goto(`/?student=${encodeURIComponent(S.link)}`);
+  await idle(page);
+  await page.getByRole("button", { name: "본인 자소서 쓰기" }).click();
+  const ta = page.getByLabel("자소서 글");
+  await ta.fill("가상 첫 글.");
+  await slow(page, ["stuEssaySave"]);
+  await page.getByRole("button", { name: "저장하기" }).click();
+  await dlg(page, "자소서 저장").getByRole("button", { name: "저장" }).click();
+  await ta.fill("가상 첫 글. 저장 중에 더 쓴 글.");
+  // 더 쓴 글이 남았으므로 '전체 저장 완료'가 아니라, 더 쓴 글은 아직 저장 전이라는 알림
+  await expect(page.locator("#toasts")).toContainText("저장했습니다. 저장하는 동안 더 쓴 글은 아직 저장 전입니다.");
+  await expect(page.locator("#toasts"), "전체 저장 완료로 읽히는 알림 없음").not.toContainText("전체 문항의 저장이 성공적으로 완료되었습니다.");
+  await idle(page);
+  await page.waitForTimeout(1000); // 저장 뒤 다시 읽기까지 그려진 뒤
+  await expect(ta, "저장 중에 더 쓴 글이 남음").toHaveValue("가상 첫 글. 저장 중에 더 쓴 글.");
+  await expect(page.getByText("고침(저장 전)", { exact: true })).toBeVisible();
+  await shot(page, "01_학생자소서_저장중_더쓴글_남음");
+  // 남은 글을 다시 저장하면 서버에도 들어감
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await page.getByRole("button", { name: "저장하기" }).click();
+  await dlg(page, "자소서 저장").getByRole("button", { name: "저장" }).click();
+  await expect(page.locator("#toasts .toast").last()).toContainText("전체 문항의 저장이 성공적으로 완료되었습니다.");
+  await page.reload(); await idle(page);
+  await page.getByRole("button", { name: "본인 자소서 쓰기" }).click();
+  await expect(page.getByLabel("자소서 글")).toHaveValue("가상 첫 글. 저장 중에 더 쓴 글.");
+});
+
+test("학생 링크 공통과제(저장 2초 늦춤): [답 저장하기] 뒤 저장이 도는 동안 더 쓴 답이 남음", async ({ page }) => {
+  test.setTimeout(300_000);
+  await prepare(page);
+  await page.goto(`/?student=${encodeURIComponent(S.link)}`);
+  await idle(page);
+  await page.getByRole("navigation", { name: "학생 메뉴" }).getByRole("button", { name: "과제 및 예상질문 연습" }).click();
+  await page.getByLabel("내 과제 및 예상질문 연습").getByRole("button", { name: "연습하기" }).first().click();
+  const ta = page.getByLabel("공통과제 1 내 답");
+  await ta.fill("가상 과제 답.");
+  await slow(page, ["stuAsgSave"]);
+  await page.getByRole("button", { name: "답 저장하기" }).click();
+  await ta.fill("가상 과제 답. 저장 중에 더 쓴 답.");
+  await expect(page.locator("#toasts")).toContainText("답을 저장했습니다.");
+  await page.waitForTimeout(1000); // 저장 뒤 그려진 뒤
+  await expect(ta, "저장 중에 더 쓴 답이 남음").toHaveValue("가상 과제 답. 저장 중에 더 쓴 답.");
+  await shot(page, "02_학생공통과제_저장중_더쓴답_남음");
+  await expect.poll(async () => (await db`select answer from admission.assignment_answers where track_id = ${S.tid}`).map((x) => x.answer)).toEqual(["가상 과제 답."]);
+});
+
+test("선생님 자소서 편집창(저장 2초 늦춤): [저장하기] 뒤 저장이 도는 동안 더 쓴 글이 남음", async ({ page }) => {
+  test.setTimeout(300_000);
+  await prepare(page);
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: /Google 계정으로 로그인/ })).toBeVisible({ timeout: 60_000 });
+  await loginAs(page, "owner@test.kr", "원장");
+  await page.goto(`/#/${WS}/essay/${S.sid}/${S.tid}`);
+  await idle(page);
+  const ta = page.getByLabel("자소서 글");
+  await expect(ta).toHaveValue("가상 첫 글. 저장 중에 더 쓴 글.");
+  await ta.fill("가상 선생님이 고친 글.");
+  await slow(page, ["admEssaySave"]);
+  await page.locator(".head").getByRole("button", { name: "저장하기" }).click();
+  await dlg(page, "자소서 저장").getByRole("button", { name: "저장" }).click();
+  await ta.fill("가상 선생님이 고친 글. 저장 중에 더 고침.");
+  await expect(page.locator("#toasts")).toContainText("저장했습니다.");
+  await expect.poll(async () => (await db`select count(*)::int as n from admission.essays where track_id = ${S.tid} and content = ${"가상 선생님이 고친 글."}`)[0].n).toBe(1);
+  await idle(page);
+  await page.waitForTimeout(1000); // 저장 뒤 다시 읽기까지 그려진 뒤
+  await expect(ta, "저장 중에 더 쓴 글이 남음").toHaveValue("가상 선생님이 고친 글. 저장 중에 더 고침.");
+  await shot(page, "03_선생님편집창_저장중_더쓴글_남음");
+});

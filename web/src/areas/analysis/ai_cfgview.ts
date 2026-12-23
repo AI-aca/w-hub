@@ -12,7 +12,10 @@ import { accessOf, type App } from "../../shell/app";
 import { A, codesOf, subjectsOf } from "./state";
 import { AIS, loadReady, subjectOff } from "./ai_state";
 
-const C = { busy: false, subj: "", level: "중" as "중" | "고", key: "", notes: null as Record<string, string> | null, err: "" };
+const C = { busy: false, subj: "", level: "중" as "중" | "고", key: "", notes: null as Record<string, string> | null, err: "",
+  /** 쓰는 중이거나 저장하지 못한 글(열쇠 = 과목|학교급|단원). 저장이 실패해도 칸에 남기고 [다시 저장]으로 다시 보낸다 — 전에는 옛 값으로 돌아가 쓴 글이 사라졌다 */
+  draft: {} as Record<string, string>, failed: {} as Record<string, string> };
+const dk = (u: string) => `${C.subj}|${C.level}|${u}`;
 const wideOf = (app: App) => !accessOf(app, "analysis")?.center_ids;
 
 async function saveSubjects(app: App, body: Record<string, unknown>): Promise<void> {
@@ -57,13 +60,16 @@ async function loadNotes(app: App): Promise<void> {
 }
 async function saveNote(app: App, name: string, note: string): Promise<void> {
   if (C.busy) return;
-  if ((C.notes?.[name] ?? "") === note.trim()) return;
+  const k = dk(name);
+  if ((C.notes?.[name] ?? "") === note.trim()) { delete C.draft[k]; delete C.failed[k]; app.redraw(); return; }
   C.busy = true; app.redraw();
   try {
     const r = await api<{ note: string }>("anaUnitNoteSave", { subject: C.subj, level: C.level, name, note });
     if (C.notes) C.notes[name] = r.note;
+    if (C.draft[k] === note) delete C.draft[k];
+    delete C.failed[k];
     toast("단원 설명을 저장했습니다.", "ok");
-  } catch (e) { toast(errMsg(e), "bad"); } finally { C.busy = false; app.redraw(); }
+  } catch (e) { C.draft[k] = note; C.failed[k] = errMsg(e); toast(`${name} 설명을 저장하지 못했습니다. 쓴 글은 칸에 남겨 두었습니다. [다시 저장]을 눌러 주세요.`, "bad"); } finally { C.busy = false; app.redraw(); }
 }
 
 export function unitNotesCard(app: App): TemplateResult {
@@ -81,7 +87,9 @@ export function unitNotesCard(app: App): TemplateResult {
     ${C.err ? html`<p class="ai-warn" role="alert">${C.err}</p>` : nothing}
     ${!units.length ? html`<p class="note">이 과목·학교급의 단원 목록이 비어 있습니다. 위 [선택 목록]에서 단원을 먼저 적어 주세요.</p>` : html`<div class="tbox"><table class="t" aria-label="단원 설명"><thead><tr><th style="width:1%;white-space:nowrap">단원</th><th class="w">설명(AI 가 단원을 고를 때 참고)</th></tr></thead>
       <tbody>${units.map((u) => html`<tr><td style="white-space:nowrap">${u}</td><td data-wrap><input class="sel" style="width:100%" maxlength="500" aria-label=${`${u} 설명`} ?disabled=${!wide || C.busy || !C.notes}
-        .value=${live(C.notes?.[u] ?? "")} @change=${(e: Event) => void saveNote(app, u, (e.target as HTMLInputElement).value)}></td></tr>`)}</tbody></table></div>`}
+        .value=${live(C.draft[dk(u)] ?? C.notes?.[u] ?? "")} aria-invalid=${C.failed[dk(u)] ? "true" : "false"}
+        @input=${(e: Event) => { C.draft[dk(u)] = (e.target as HTMLInputElement).value; }} @change=${(e: Event) => void saveNote(app, u, (e.target as HTMLInputElement).value)}>
+        ${C.failed[dk(u)] ? html`<div class="note" role="alert" style="color:var(--bad);margin-top:4px">저장하지 못했습니다(${C.failed[dk(u)]}). <button class="btn sm" ?disabled=${C.busy} @click=${() => void saveNote(app, u, C.draft[dk(u)] ?? "")}>다시 저장</button></div>` : nothing}</td></tr>`)}</tbody></table></div>`}
     <div class="note" style="margin-top:6px">비워 두면 설명 없이 단원 이름만 보냅니다. 칸을 벗어나면 자동 저장됩니다.</div>`,
   "모든 센터 공통");
 }

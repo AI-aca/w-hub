@@ -47,6 +47,8 @@ export async function focusWin(tx: Tx, termId: number, k: unknown, pre?: TermPre
 /** 집중관리(관리 대상 '반 하위 5') = 그 반에서 최종 점수가 가장 낮은 5명(평가가 있는 학생 중). 반이 5명 이하이면 반 평균보다 낮은 학생만(lib/class_focus.ts, 원장님 12-22 18번) */
 export const focusTop = <T extends { final: number | null }>(list: T[]): T[] => focusPick(list);
 
+/** 같은 요청에서 이미 읽은 맡은 칸 · 조치 기록(focusLight · alertsCalc 가 다시 읽지 않게) */
+export interface Got { assign?: Awaited<ReturnType<typeof assignOf>>; follows?: Awaited<ReturnType<typeof followsOf>> }
 export async function followsOf(tx: Tx, termId: number) {
   return await tx`select f.id::int as id, f.student_id, f.class_id::int as class_id, f.subject_id::int as subject_id, f.staff_id,
                          coalesce(st.name, '') as staff_name, f.on_date::text as on_date, f.kind, f.body, f.alert_key, f.created_by
@@ -93,10 +95,11 @@ export async function focusCalc(tx: Tx, t: { id: number; course_id: number }, k:
 
 /** 홈 숫자용 집중관리(가벼운 길 — 총괄 결정 12-20 홈 속도): focusCalc 와 같은 학생을 고르되, 반마다 evalData(지원 가능 판단 · 통계까지)를 돌리지 않고
  *  학기 평가(evalOf)를 한 번만 센 뒤 반으로 나눈다. 반 · 학생 차례를 evalData 와 같게 두어(반 → 이름 → 같은 이름 번호) 같은 점수일 때 고르는 학생도 같다.
- *  돌려주는 것은 홈이 쓰는 칸만(학생 id · 이름 · 과목 담당). 같은 결과인지는 class_screen_test 가 focusCalc 와 견준다. */
-export async function focusLight(tx: Tx, t: { id: number; course_id: number }, pre: TermPre) {
-  const [{ w }, assign, classes, follows0] = await Promise.all([focusWin(tx, t.id, null, pre), assignOf(tx, t.id),
-    tx`select id::int as id, name from class.classes where course_id = ${t.course_id} and active order by sort, id`, followsOf(tx, t.id)]);
+ *  돌려주는 것은 홈이 쓰는 칸만(학생 id · 이름 · 과목 담당). 같은 결과인지는 class_screen_test 가 focusCalc 와 견준다.
+ *  got: 같은 요청에서 이미 읽은 맡은 칸(assignOf) · 조치 기록(followsOf)을 넘기면 다시 읽지 않는다(홈 — 같은 거래 · 같은 질의라 값이 같다) */
+export async function focusLight(tx: Tx, t: { id: number; course_id: number }, pre: TermPre, got: Got = {}) {
+  const [{ w }, assign, classes, follows0] = await Promise.all([focusWin(tx, t.id, null, pre), got.assign ?? assignOf(tx, t.id),
+    tx`select id::int as id, name from class.classes where course_id = ${t.course_id} and active order by sort, id`, got.follows ?? followsOf(tx, t.id)]);
   const W = pre.world, tr = W.track, today = todayKST();
   const on = w.upto && w.upto < today ? w.upto : today; // evalData(upto) 의 기준일과 같음
   const at = new Map(classes.map((c, i) => [c.id as number, i]));
@@ -133,8 +136,8 @@ function weekTests(P: TermPre): AReview[] {
 }
 
 /** 과목 경보 계산(alertsTerm 화면과 첫 화면이 같이 쓴다): 학기 전체 경보(상태 포함)·경보 기준·회차 칸.
- *  pre 는 첫 화면만 넘긴다(기준·과목·회차·기록·만점을 다시 읽지 않음, 같은 표·같은 조건). */
-export async function alertsCalc(tx: Tx, t: { id: number; course_id: number }, pre?: TermPre) {
+ *  pre 는 첫 화면만 넘긴다(기준·과목·회차·기록·만점을 다시 읽지 않음, 같은 표·같은 조건). got.follows 도 같음(focusLight 와 같은 뜻) */
+export async function alertsCalc(tx: Tx, t: { id: number; course_id: number }, pre?: TermPre, got: Got = {}) {
   const P = pre ?? await termPre(tx, t);
   const r = P.r, W = P.world;
   const a0 = (r.alert ?? {}) as Record<string, number>;
@@ -160,7 +163,7 @@ export async function alertsCalc(tx: Tx, t: { id: number; course_id: number }, p
       return avgCache.get(key)!;
     },
   };
-  const follows = await followsOf(tx, t.id);
+  const follows = got.follows ?? await followsOf(tx, t.id);
   const today = todayKST();
   const alerts = computeAlerts({
     cfg, subjects: P.subjects as unknown as { id: number; name: string; category: string }[], sessions: P.sessions, cells,

@@ -4,6 +4,7 @@ import { API } from "./urls";
 import { testDb } from "./test_db";
 import { closeChecks, type DlgCase, noOverflow, saveChecks } from "./dlg_checks";
 import { seedTermMock } from "./term_mock_seed";
+import { okIfAsked } from "./ask_ok";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -285,6 +286,7 @@ test("평가: 모의 회차 지정 → 성적 입력(칸마다 저장) → 입�
   await page.getByLabel("모의고사", { exact: true }).fill("30"); // 모의 35 → 30, 합 100
   await expect(why).toHaveCount(0);
   await page.getByRole("button", { name: "저장", exact: true }).click();
+  await okIfAsked(page, "평가·경보 기준 바꾸기", "바꾸기"); // 계산 값을 바꾸는 설정은 걸리는 수와 함께 묻는다(12-23)
   await expect(page.locator(".toast", { hasText: "저장했습니다" }).first()).toBeVisible();
   await page.reload();
   await expect(page.locator("label", { hasText: "위클리테스트" }).locator("input")).toHaveValue("30");

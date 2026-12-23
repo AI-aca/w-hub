@@ -119,6 +119,11 @@ function evPage(d: Resp): TemplateResult {
     </div>`;
 }
 
+/** 저장이 끝난 뒤: 보낸 때와 같은 칸만 비운다 — 저장이 도는 동안 더 쓴 글(칸은 잠기지 않음)은 '고침(저장 전)'으로 남는다 */
+function dropSent(cur: Record<string, string>, sent: Record<string, string>): void {
+  for (const [k, v] of Object.entries(sent)) if (cur[k] === v) delete cur[k];
+}
+
 type SaveResp = { ok: boolean; saved?: number; status?: string; conflict?: { writer: string } };
 const lockMsg = (e: unknown) => ((e as { code?: string }).code === "PS_TEACHER_LOCKED"
   ? "[선생님 잠금] 선생님이 자기소개서를 잠가서 저장되지 않았습니다. 작성한 글은 화면에 그대로 있습니다. 필요하면 복사해 두세요. (잠금이 풀리면 다시 저장할 수 있습니다.)" : errMsg(e));
@@ -140,6 +145,7 @@ export async function save(): Promise<void> {
   if (!its.length) { toast("수정한 문항이 없거나 모두 빈 칸이어서 저장할 항목이 없습니다."); return; }
   if (!(await askLines("자소서 저장", lines, "위 상태로 최종 저장하시겠습니까?", "저장"))) return;
   const body = { base: d.base, items: its.map((i) => ({ school: i.school, label: i.label, content: toSave(i) })) };
+  const sent = { ...P.texts }; // 저장 중에 더 쓴 글은 남긴다(보낸 그대로인 칸만 비움 — 12-23 저장 중 글 버림 점검)
   P.busy = "save"; P.st = "saving"; P.stMsg = ""; redraw();
   try {
     let r = await sapi<SaveResp>("stuEssaySave", body);
@@ -149,9 +155,10 @@ export async function save(): Promise<void> {
       P.st = "saving"; redraw();
       r = await sapi<SaveResp>("stuEssaySave", { ...body, force: true });
     }
-    for (const i of all) delete P.texts[i.key];
+    dropSent(P.texts, sent);
     P.st = "saved";
-    toast("전체 문항의 저장이 성공적으로 완료되었습니다.", "ok");
+    // 저장하는 동안 더 쓴 글이 남았으면(보낸 그대로인 칸만 비우므로 남은 것 = 그사이 쓴 글) 그 글까지 저장된 것으로 읽히지 않게
+    toast(Object.keys(P.texts).length ? "저장했습니다. 저장하는 동안 더 쓴 글은 아직 저장 전입니다." : "전체 문항의 저장이 성공적으로 완료되었습니다.", "ok");
     await load();
   } catch (e) { P.st = "failed"; P.stMsg = lockMsg(e); toast(P.stMsg, "bad"); if (refusal(e)) await load(); } finally { P.busy = ""; redraw(); }
 }

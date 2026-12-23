@@ -36,7 +36,8 @@ const toScreen = (s: { target: number; cutoffs: { min: number; label: string }[]
 export function checkScoring(raw: unknown): { target: number; cutoffs: { min: number; label: string }[] } {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const target = Number(r.target);
-  if (r.target === "" || r.target == null || !Number.isFinite(target) || target < 0 || target > 400) fail("목표 점수는 0~400 사이 숫자로 넣으세요.");
+  // 정수만(총괄 결정 12-23: 소수 · 빈 값 · 음수 · 400점 넘는 값은 막는다)
+  if (r.target === "" || r.target == null || !Number.isInteger(target) || target < 0 || target > 400) fail("목표 점수는 0~400 사이 정수로 넣으세요.");
   const list = Array.isArray(r.cutoffs) ? r.cutoffs as Cut[] : [];
   if (list.length < 2 || list.length > 10) fail("구간은 2~10줄이어야 합니다.");
   const out: { min: number; label: string }[] = [];

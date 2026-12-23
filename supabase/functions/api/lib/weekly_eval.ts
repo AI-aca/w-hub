@@ -56,6 +56,9 @@ export interface Row {
   /** 모의 몫(100점 기준 회 평균, 세 과목 공통) */
   mock100: number;
   mockPart: number[];
+  /** 그 학기(upto 까지) 이 학생이 넣은 기록 수 = 주간 기록 줄(셈에 들어간 줄 — 출석만 넣은 줄도 셈) + 복습 테스트 칸 + 본 모의고사 회(빼기 회 제외). 0 = 기록 없음:
+   *  점수는 그대로 셈하지만 석차 · 반 통계(list · st)에서 빠지고 화면은 '기록 없음'(총괄 12-23 — 감점식이라 빈 학생이 20.0 으로 보이던 것) */
+  nrec: number;
 }
 export interface Week { no: number; label: string; from: string; to: string }
 
@@ -101,8 +104,10 @@ export function evaluate(inp: Input) {
     bySub.set(sub, a);
     return a;
   };
+  const recN = new Map<string, number>();
   for (const r of inp.records) {
     if (!ids.has(r.student_id) || r.subject_id == null || !subj.has(r.subject_id) || !weekOf.has(r.session_id)) continue;
+    recN.set(r.student_id, (recN.get(r.student_id) ?? 0) + 1);
     const n = weekOf.get(r.session_id)!, a = take(r.student_id, r.subject_id);
     if (r.att != null) a.attBy.set(n, Math.max(a.attBy.get(n) ?? 0, r.att === "결석" ? 2 : r.att === "지각" ? 1 : 0));
     if (r.book === true) a.bookBy.add(n);
@@ -117,6 +122,7 @@ export function evaluate(inp: Input) {
   for (const x of inp.reviews) if (ids.has(x.student_id) && subj.has(x.subject_id)) {
     const k = `${x.student_id}|${x.subject_id}`;
     rev.set(k, [...(rev.get(k) ?? []), x]);
+    recN.set(x.student_id, (recN.get(x.student_id) ?? 0) + 1);
   }
   const W = Object.fromEntries(Object.entries(rules.weights).map(([k, v]) => [k, Number(v)]));
   const cw = { m: Number(rules.cat_weights[MATH] ?? 60), s: Number(rules.cat_weights[SCI] ?? 40) };
@@ -125,7 +131,7 @@ export function evaluate(inp: Input) {
   const rows: Row[] = inp.students.map((s) => {
     const r: Row = { student_id: s.student_id, name: s.name, name_no: s.name_no, comp: {}, sub: {}, math: null, sci: null, final: null, weak: null, rank: 0,
       note: 0, ntM: 0, ntS: 0, ntBy: { m: {}, s: {} }, agg: { att: null, hw: null, test: null, act: 0 }, trend: [], raw: {}, mockMath: null, mockSci: null,
-      mockRecent: null, mock100: 0, mockPart: [] };
+      mockRecent: null, mock100: 0, mockPart: [], nrec: recN.get(s.student_id) ?? 0 };
     // 시험: 회마다 환산(200). 모의 몫 = 본 회 환산 합 ÷ 2 ÷ 본 회 수(기록표 산식 차례 그대로). 빼기 회는 건너뜀, 본 회가 없으면 0
     let sum = 0, n = 0;
     const areaBy: Record<string, number>[] = []; // 본 회마다 과목 칸 → 100점(mock_mode subject)
@@ -139,6 +145,7 @@ export function evaluate(inp: Input) {
       sum += o.comp; n++;
     }
     r.mock100 = n ? sum / 2 / n : 0;
+    r.nrec += n;
     const att: number[] = [], hw: number[] = [], test: number[] = [], act: number[] = [];
     const mine = new Set([...inp.subjectsOf(s.student_id), ...(acc.get(s.student_id)?.keys() ?? [])]);
     for (const sb of ordered) {
@@ -187,7 +194,7 @@ export function evaluate(inp: Input) {
     r.mockRecent = mean(r.trend.slice(-3).map((t) => t.comp)); r.mockPart = r.trend.slice(-3).filter((t) => t.part).map((t) => t.round);
     return r;
   });
-  const list = rows.filter((r) => r.final != null).sort((a, b) => b.final! - a.final!);
+  const list = rows.filter((r) => r.final != null && r.nrec > 0).sort((a, b) => b.final! - a.final!);
   const finals = list.map((r) => r.final!);
   for (const r of list) r.rank = rankOf(finals, r.final!);
   const avg = (f: (r: Row) => number | null) => mean(list.map(f).filter((v): v is number => v != null));

@@ -49,9 +49,11 @@
 .side :is(.cf-l,.adm-yl,.adm-done),.side .adm-yl small{color:var(--on-brand-2)}
 /* 센터 표시(화면 제목 옆, layout.ts centerPick): 남색으로 채운 굵은 알약. 여럿이면 흰 꺾쇠가 붙은 고르기 */
 /* 센터 표시(총괄 12-19): 남색으로 채우지 않는다. 여럿이면 다른 고르기(select.sel)와 같은 꼴, 하나면 같은 테두리 상자에 이름만(꺾쇠 없음) */
-/* 센터가 하나뿐일 때의 이름(누르지 않음): 테두리 · 흰 바탕 없는 글(고르기 상자 · 단추와 닮지 않게 — 총괄 판정 msg_61bd3f17c784 4, 기준 ③) */
-.hctr{display:inline-flex;align-items:center;height:var(--ctl);padding:0;border:0;background:transparent;color:var(--ink2);font-size:var(--fs-m);font-weight:600;white-space:nowrap;box-sizing:border-box;cursor:default}
-.hctr.pick{padding:0;border:0;background:transparent}
+/* 센터가 하나뿐일 때의 이름(누르지 않음): 남색으로 채운 굵은 칩 — 여러 센터 계정의 고르기 상자와 같은 자리 · 같은 높이(요구 27 '센터는 좀 강조를', 총괄 task_b489edf234f1).
+   고르기(.pick)는 아래에서 바탕 · 여백을 다시 없앤다 */
+/* 센터 이름(누르지 않음): 채운 알약은 옆 누르는 알약과 같은 꼴이라 쓰지 않는다 — 왼쪽 남색 막대 + 남색 굵은 글자 꼬리표(요구 27 강조 · 총괄 msg_bc357a85d27e) */
+.hctr{display:inline-flex;align-items:center;height:var(--ctl);padding:0 0 0 var(--sp-2);border:0;border-left:3px solid var(--brand);border-radius:0;background:transparent;color:var(--brand);font-size:var(--fs-m);font-weight:700;white-space:nowrap;box-sizing:border-box;cursor:default}
+.hctr.pick{padding:0;border:0;border-radius:0;background:transparent;color:var(--ink2);font-weight:600}
 .head .hctr.pick select.sel{width:auto;min-width:calc(var(--sp-7) * 2 + var(--sp-4));height:var(--ctl);cursor:pointer}
 
 /* ── 화면 머리: 본문과 같은 옅은 바탕 위에 놓인다(흰 띠를 따로 두지 않음). 경로(작게) → 제목(22px) → 고르는 칸 줄(흰 판 하나) → 갈래 탭.
@@ -63,7 +65,7 @@
 .hrow{min-height:var(--ctl)}
 /* 고르는 칸 줄(거름 줄): 흰 판 하나 안에 한 줄. 차례는 모든 화면 같게 — 학년도 | 화면 고유 탭(시험 등) | 좁히기(고르기, 이름표) → 찾기 → 더 보기
    (layout.ts condBar 의 first · lead · body). 급이 다르다:
-   - 센터는 거름 줄이 아니라 화면 제목 옆 남색 알약(.hctr). 거름 줄 맨 앞은 학년도(굵은 글자 · 굵은 이름표), 뒤와는 세로 줄로 가른다.
+   - 센터는 거름 줄이 아니라 화면 제목 옆 남색 꼬리표(.hctr — 왼쪽 막대 + 굵은 글자, 채우지 않음). 거름 줄 맨 앞은 학년도(굵은 글자 · 굵은 이름표), 뒤와는 세로 줄로 가른다.
    - 화면 고유 탭(시험처럼 내용을 통째로 바꾸는 것): 밑줄 탭 한 모양. 뒤와는 세로 줄로 가른다.
    - 좁히기(과목·학교급·학교·학년·반영 학기…): 고르기 한 모양 + 흐린 이름표, 보통 굵기 글자 */
 .cond{margin-top:var(--sp-4);background:var(--panel);border:1px solid var(--line);border-radius:var(--r-l);padding:var(--sp-2) var(--sp-3)}
@@ -126,6 +128,12 @@ table.g td.stk :is(input,select){font-weight:700}
 .content>*{max-width:none}
 /* 본문 최대 폭 한 벌(총괄 결정): 머리(제목·거름 줄)와 본문(알약·표)은 1680px 에서 멈추고 왼쪽 정렬 — 아주 넓은 화면에서 줄을 가로로 따라 읽기 어렵지 않게 */
 main.main>:is(.head,.content){max-width:calc(1680px + 2 * var(--sp-6));box-sizing:border-box}
+/* 왼쪽 화면 목록이 없는 첫 화면(홈 · 학생 목록, View.solo)도 본문 폭이 다른 화면과 같게(요구 1 "어디는 화면 너비 넓고 어디는 낮고"): 왼쪽 목록 폭(252, 접어 두었으면 58)의 절반씩을
+   양옆 여백으로 더해 가운데에 둔다(한쪽만 비우면 반토막으로 보임 — 요구 11). 여백이라 굴림 막대는 화면 끝 그대로. 1599 아래는 홈 할 일 세 칸의 글이 잘려 폭을 다 쓴다 */
+@media screen and (min-width:1600px){
+  main.main.solo{--solo-pad:126px} main.main.solo-m{--solo-pad:29px}
+  main.main.solo>:is(.head,.content){padding-left:calc(var(--sp-6) + var(--solo-pad));padding-right:calc(var(--sp-6) + var(--solo-pad));max-width:calc(1680px + 2 * (var(--sp-6) + var(--solo-pad)))}
+}
 @media (max-width:767px){.content{padding:var(--sp-3) var(--sp-4) var(--sp-6)}}
 /* 알림(오른쪽 아래 · 좁은 화면 아래 가운데)이 떠 있으면 그 높이만큼 본문 아래 여백(--toast-room, shared/ui/ui.ts restack) — 맨 아래 [다시 시도] 등을 굴려서 알림 위로 올려 누를 수 있게(총괄 msg_fba9a594d95d) */
 main.main>.content{padding-bottom:calc(var(--sp-7) + var(--toast-room,0px))}
@@ -164,10 +172,11 @@ table.t td{height:46px;padding:var(--sp-dense) var(--sp-4);border-bottom:1px sol
 /* 칸 사이 세로 선: 모든 표(보기 표 · 입력 표)가 같은 옅은 선 하나(총괄 결정 12-19 — 원장님 '어디는 열 구분선이 있고 어디는 없고') */
 main table.t:not(.rp-t):not(.rp-page table) :is(th,td):not(:last-child){border-right:1px solid var(--line2)}
 table.t :is(th,td).l{text-align:center}
-/* 맞춤 규칙 한 곳(총괄 판정 msg_3b47c89607e6): 머리와 칸은 같은 맞춤, 기본 가운데. 긴 글 칸(공용 표 wrap)만 머리도 칸도 왼쪽(th.w) */
-table.t :is(th.w,td[data-wrap]){text-align:left} /* 긴 글 칸은 이름 칸(.l)이어도 칸도 왼쪽 — 머리와 같게(총괄 msg_50e8bd75bd03 문항 관리 질문 칸) */
+/* 맞춤 규칙 한 곳: 머리는 모두 가운데. 긴 글 칸(공용 표 wrap · 비고 · 메모)은 칸 내용만 왼쪽(요구 30 "어떤 건 중앙정렬 어떤 건 좌측정렬", 총괄 task_b489edf234f1 — 앞의 msg_3b47c89607e6 "머리도 왼쪽"을 바꿈) */
+table.t td[data-wrap]{text-align:left}
+main table:is(.t,.g):not(.rp-t):not(.rp-page table) thead th{text-align:center}
 table.g td,table.g td:is(.sum,.tot){text-align:center}
-table.g :is(th,td).l{text-align:left}
+table.g td.l{text-align:left}
 table.t tbody tr:last-child td{border-bottom:0}
 main table.t:not(.rp-t):not(.rp-page table){width:100%}
 main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) :is(th,td){width:1%;white-space:nowrap}
@@ -194,9 +203,8 @@ table.t :is(th,td).act{text-align:center}
 .card>.tbox:first-child>table.t thead th:first-child{border-top-left-radius:var(--r-l)}
 /* 입력 표(table.g): 머리는 목록 표와 같은 흰 바탕 · 흐린 굵은 글자, 칸 사이 세로선은 옅게 */
 table.g thead th,table.g thead .fx,table.g thead tr.av th{background:var(--panel);color:var(--mute);font-weight:600}
-/* 입력 표 맞춤(D — 머리와 칸 같게, 기본 가운데): 칸 안 입력 글자도 가운데. 긴 글 칸(비고 · 문항 내용 — th·td 에 .l)만 머리·내용 모두 왼쪽(입력 글자는 text-align-last 까지 왼쪽 — 위 줄의 가운데를 이겨야 함, 총괄 msg_4d54a2e12db3 (30)) */
+/* 입력 표 맞춤(D — 머리와 칸 같게, 기본 가운데): 칸 안 입력 글자도 가운데. 긴 글 칸(비고 · 문항 내용 — td 에 .l)만 내용 왼쪽, 머리는 가운데(요구 30)(입력 글자는 text-align-last 까지 왼쪽 — 위 줄의 가운데를 이겨야 함, 총괄 msg_4d54a2e12db3 (30)) */
 table.g td.inp :is(input,select){text-align:center;text-align-last:center}
-table.g th.l{text-align:left;padding-left:var(--sp-3)}
 table.g td.l input{text-align:left;text-align-last:left;padding-left:var(--sp-3)}
 table.g td.who1{white-space:nowrap;text-align:center}
 /* 목록 + 요약(.lst): 그 목록의 상태 수(빠른 거름 알약)는 모든 폭에서 표 위 한 줄 */
@@ -224,6 +232,8 @@ div.empty:not(dialog div.empty)::before,.home-none::before{display:none}
 a.lnk:hover{text-decoration:underline}
 /* 머리의 저장 상태 · 건수: 눌리지 않으므로 알약(채운 면)이 아니라 작은 글자 */
 .hsave .savest{background:transparent;box-shadow:none;padding:0;height:auto;font-weight:600}
+/* 단, [저장 안 됨]은 눌러 다시 보내는 단추라 빨간 테두리가 되살아난다(button.savest.bad 가 더 구체적) — 안쪽 여백이 0 이면 둥근 테두리가 첫·끝 글자를 가로질러 잘려 보였다 */
+.hsave button.savest.bad{padding:0 var(--sp-2);height:26px}
 .savest.idle{color:var(--mute)}
 .hcount{font-size:var(--fs-s);font-weight:600;color:var(--mute);white-space:nowrap}
 .chip,html[data-accent="b"] :is(.chip.ok,.chip.warn,.chip.bad,.chip.info):not(.rp-page *,table.mk *){font-weight:600} /* 알약 굵기 한 가지(A) */
@@ -325,6 +335,14 @@ dialog .dh h2{word-break:keep-all;overflow-wrap:break-word}
   main.main>.head>:first-child{margin-top:var(--sp-3)}
   main.main>.head>.cond>:first-child{margin-top:var(--sp-3)}
   main.main>.head>.cond>.cond-lead,main.main>.head:not(:has(.cond-lead))>.tabs{position:sticky;top:0;z-index:var(--z-sticky);margin-left:0;margin-right:0;padding-left:var(--sp-4);padding-right:var(--sp-4);background:var(--bg-main)}
+}
+/* 넓은 화면(768 이상) 머리에 주된 단추가 있으면: 칩이 길어(지원학교 둘 · 리눅스 글꼴) 줄이 넘칠 때 칩 묶음 안에서 줄을 바꾼다 —
+   보조 단추 · 주된 단추는 제목 줄 오른쪽에 그대로(자소서 편집 [저장하기]가 둘째 줄로 내려감, 총괄 12-23). 칩이 짧으면 전과 같은 한 줄.
+   줄을 나눌 때 칩 묶음 폭 = min(200px, 칩 제 폭)(바탕 200 · 최대 제 폭) — 고정 최소 폭(160)이면 짧은 칩(기출 'N문항')이 늘어나 1366 에서 주된 단추가 꺾였고
+   (CI uiux 조건 줄 132→180), 바탕을 칩 하나(min-content)로 두면 한글은 글자마다 끊겨 그 폭이 아주 좁아 단추가 많은 좁은 창(960 · 150%)에서 칩이 좁은 기둥으로 쌓여 머리가 길어졌다(CI admission_annot).
+   남는 폭은 칩 제 폭까지 칩 묶음이, 그 나머지는 빈 칸(.sp)이 받는다 */
+@media (min-width:768px){
+  .hrow:has(.btn.pri)>.hchips{display:flex;flex:1 1 200px;min-width:min-content;max-width:max-content;flex-wrap:wrap;align-items:center;gap:var(--sp-1) var(--sp-2)}
 }
 .thfloat{position:fixed;z-index:var(--z-sticky);pointer-events:none;background:var(--bg-main)}
 .thf-t{padding:var(--sp-1) 0;font-size:var(--fs-m);font-weight:700;color:var(--head)}

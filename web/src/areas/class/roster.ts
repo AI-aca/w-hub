@@ -11,6 +11,7 @@ import { href } from "../../shared/core/route";
 import { gradeOf } from "../../shared/core/grade";
 import { classHomeroomLine, homeroomMain } from "./homeroom";
 import { live } from "lit-html/directives/live.js";
+import { grow } from "../../shared/ui/textbox";
 import { repeat } from "lit-html/directives/repeat.js";
 import { drafts } from "../../shared/ui/drafts";
 import { api } from "../../shared/core/api";
@@ -25,6 +26,7 @@ import { classCond } from "./cond";
 import { BOX_SEL } from "./week_state";
 import { cellSave, classLogButton, heldRaw, saveOnce, saveView, sendingCell } from "./log";
 import { stuSees } from "../../shell/studentreg";
+import { openMoveDialog } from "../../shell/classmove";
 
 const ST_KO: Record<string, string> = { active: "수강 중", paused: "휴회", left: "그만둠" };
 const SC = [["alg", "대수"], ["geo", "기하"], ["com", "조합"]] as const;
@@ -41,18 +43,30 @@ const valOf = (r: Enr, f: F): unknown => f === "class_id" ? r.class_id : f === "
   : f === "prev_class" ? r.prev_class ?? "" : f === "homeroom_staff_id" ? r.homeroom_staff_id ?? null : r.scores[f] ?? null;
 const setVal = (r: Enr, f: F, v: unknown) => {
   if (f === "class_id") r.class_id = v == null || v === "" ? null : Number(v);
-  else if (f === "status") r.status = v === "left" ? "left" : "active";
+  else if (f === "status") r.status = v === "left" ? "left" : v === "paused" ? "paused" : "active";
   else if (f === "note") r.note = String(v ?? "");
   else if (f === "prev_class") r.prev_class = String(v ?? "");
   else if (f === "homeroom_staff_id") r.homeroom_staff_id = v == null || v === "" ? null : String(v);
   else r.scores = { ...r.scores, [f]: v == null || v === "" ? null : Number(v) };
 };
-const show = (f: F, v: unknown): string => v == null || v === "" ? "" : f === "class_id" ? className(Number(v)) || "미배정" : f === "status" ? (v === "left" ? "그만둠" : "수강 중")
+const show = (f: F, v: unknown): string => v == null || v === "" ? "" : f === "class_id" ? className(Number(v)) || "미배정" : f === "status" ? (v === "left" ? "그만둠" : v === "paused" ? "휴회" : "수강 중")
   : f === "homeroom_staff_id" ? staffName(String(v)) || "담임" : String(v);
 
 // 점수·메모 칸: 쓰던 글을 저장될 때까지 보관(앞 칸 저장 응답으로 화면을 다시 그려도 지워지지 않게, shared/ui/drafts.ts)
 const D = drafts();
 const dk = (r: Enr, k: string) => `${S.courseId}:${r.student_id}:${k}`; // 과정마다 따로(같은 학생이 다른 과정에도 있을 수 있음)
+
+/** 반 옮기기 · 휴회 창(shell/classmove.ts — 학생 한 명 실전특강 탭과 같은 창). 저장하면 명단을 다시 읽는다 */
+function openMoves(app: App, r: Enr, to?: number): void {
+  openMoveDialog({ course_id: S.courseId, student_id: r.student_id, name: nameOf(r), to, onDone: () => void loadRoster(app, S.courseId) });
+}
+/** 표의 반 고르기: 반으로 옮기는 것은 날짜 · 까닭을 묻는 창을 거친다(고른 반을 채워 연다 — 고르기 칸은 창에서 저장할 때까지 지금 반 그대로).
+ *  미배정(반 비우기)과 반이 없던 학생의 첫 반(입반 — 까닭이 없음)은 칸 저장 그대로(반 이력에 오늘 한 줄 — 서버 rosterSave). 새 학생 여럿을 표에서 바로 반에 넣는 일을 창이 막지 않게 */
+function pickClass(app: App, r: Enr, v: string): void {
+  if (!v || r.class_id == null) { save(app, r, "class_id", v); return; }
+  app.redraw(); // 고르기 칸을 지금 반으로 되돌려 둔다(창에서 옮기면 명단을 다시 읽어 바뀜)
+  openMoves(app, r, Number(v));
+}
 
 /** 칸 하나 저장. 글 칸(점수·메모)은 raw = 쓴 글, 보낼 값은 숫자·null 로 */
 function save(app: App, r: Enr, f: F, raw: string, done?: { ok: () => void; drop: () => void }): void {
@@ -81,27 +95,73 @@ const saveText = (app: App, r: Enr, f: F, v: string) => {
   save(app, r, f, v, { ok: () => D.saved(k, v), drop: () => D.drop(k) });
 };
 
+type Cand = { id: string; name: string; name_no: number; center_id: number | null; school_name: string };
+/** 붙여넣은 글 → 이름 목록(한 줄에 한 명, 엑셀 열은 첫 칸만, '이름 (2)' = 동명 번호 2). 빈 줄 · 같은 줄은 한 번 */
+export function pasteNames(text: string): { name: string; no: number | null }[] {
+  const out: { name: string; no: number | null }[] = [], seen = new Set<string>();
+  for (const line of text.split(/\r?\n/)) {
+    const cell = line.split("\t")[0].trim();
+    if (!cell) continue;
+    const m = /^(.+?)\s*\((\d+)\)$/.exec(cell);
+    const x = m ? { name: m[1].trim(), no: Number(m[2]) } : { name: cell, no: null };
+    const k = `${x.name}|${x.no ?? ""}`;
+    if (!seen.has(k)) { seen.add(k); out.push(x); }
+  }
+  return out;
+}
+
+/** 학생 추가 창: 찾기(이름 · 학교) + 이름 붙여넣기(여러 줄 → 명부에서 이름마다 차례로 찾아 한 명이면 체크 · 둘 이상이면 고르게 · 없으면 '없음').
+ *  서버는 그대로(rosterCandidates 를 이름마다 하나씩 차례로 — 한꺼번에 쏟지 않음, 총괄 12-23). 새 학생은 만들지 않는다 */
 function addDialog(app: App): void {
-  const st = { q: "", rows: [] as { id: string; name: string; name_no: number; center_id: number | null; school_name: string }[], pick: new Set<string>(), busy: false };
+  const st = { q: "", rows: [] as Cand[], pick: new Set<string>(), busy: false,
+    paste: "", finding: false, done: 0, total: 0, miss: [] as string[], dup: [] as { name: string; n: number }[], dupIds: new Set<string>(), found: 0 };
   const cn = (id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "";
   const search = async (redraw: () => void) => {
-    try { st.rows = (await api<{ rows: typeof st.rows }>("rosterCandidates", { course_id: S.courseId, q: st.q })).rows; } catch (e) { toast(errMsg(e), "bad"); }
+    try { st.rows = (await api<{ rows: Cand[] }>("rosterCandidates", { course_id: S.courseId, q: st.q })).rows; } catch (e) { toast(errMsg(e), "bad"); }
     redraw();
+  };
+  const findPasted = async (redraw: () => void) => {
+    const names = pasteNames(st.paste);
+    if (!names.length) return;
+    Object.assign(st, { finding: true, done: 0, total: names.length, miss: [], dup: [], found: 0 });
+    st.dupIds = new Set();
+    const got = new Map<string, Cand>();
+    redraw();
+    try {
+      for (const x of names) { // 이름마다 하나씩 차례로
+        const rows = (await api<{ rows: Cand[] }>("rosterCandidates", { course_id: S.courseId, q: x.name })).rows
+          .filter((r) => r.name === x.name && (x.no == null || (r.name_no || 1) === x.no));
+        const label = x.no == null ? x.name : `${x.name} (${x.no})`;
+        if (!rows.length) st.miss.push(label);
+        else if (rows.length === 1) { st.pick.add(rows[0].id); st.found++; }
+        else { st.dup.push({ name: label, n: rows.length }); for (const r of rows) st.dupIds.add(r.id); }
+        for (const r of rows) got.set(r.id, r);
+        st.done++; redraw();
+      }
+      st.rows = [...got.values(), ...st.rows.filter((r) => st.pick.has(r.id) && !got.has(r.id))]; // 앞서 찾기로 고른 학생도 목록에 남김
+    } catch (e) { toast(errMsg(e), "bad"); }
+    st.finding = false; redraw();
   };
   const d = openDialog("학생 추가", (close, redraw) => html`<div class="db">
     <div class="bar"><input class="sel" type="search" placeholder="이름·학교" aria-label="학생 찾기" .value=${st.q} @input=${(e: Event) => { st.q = (e.target as HTMLInputElement).value; }}
-      @keydown=${(e: KeyboardEvent) => { if (e.key === "Enter") void search(redraw); }}><button class="btn" @click=${() => search(redraw)}>찾기</button></div>
+      @keydown=${(e: KeyboardEvent) => { if (e.key === "Enter") void search(redraw); }}><button class="btn" ?disabled=${st.finding} @click=${() => search(redraw)}>찾기</button></div>
+    <label class="fld"><span>이름 붙여넣기 — 한 줄에 한 명(엑셀 이름 열 그대로 · 같은 이름은 '이름 (2)')</span>
+      <textarea ${grow()} rows="3" style="width:100%" aria-label="이름 붙여넣기" .value=${live(st.paste)} @input=${(e: Event) => { st.paste = (e.target as HTMLTextAreaElement).value; redraw(); }}></textarea></label>
+    <div class="bar"><button class="btn" ?disabled=${!st.paste.trim() || st.finding} @click=${() => findPasted(redraw)}>${st.finding ? `찾는 중 ${st.done} / ${st.total}` : "명부에서 찾아 고르기"}</button>
+      ${st.total && !st.finding ? html`<span class="note" data-testid="paste-sum">${st.total}명 중 ${st.found}명 골랐습니다${st.dup.length ? ` · 같은 이름 ${st.dup.length}개는 아래에서 고르세요` : ""}</span>` : nothing}</div>
+    ${st.dup.length && !st.finding ? html`<p class="note" data-testid="paste-dup" style="margin:4px 0">같은 이름: ${st.dup.map((x) => `${x.name} ${x.n}명`).join(" · ")}</p>` : nothing}
+    ${st.miss.length && !st.finding ? html`<p class="note bad" data-testid="paste-miss" style="margin:4px 0">없음(명부에 없거나 이미 이 과정에 있음): ${st.miss.join(", ")}</p>` : nothing}
     <div style="max-height:320px;overflow:auto">${st.rows.length ? st.rows.map((r) => html`<label class="item"><input type="checkbox" .checked=${st.pick.has(r.id)}
       @change=${(e: Event) => { if ((e.target as HTMLInputElement).checked) st.pick.add(r.id); else st.pick.delete(r.id); redraw(); }}>
-      ${r.name}${r.name_no ? ` (${r.name_no})` : ""}<small>${r.school_name} ${cn(r.center_id)}</small></label>`) : html`<div class="note">학생 명부에서 찾습니다. 명부에 없으면 학생 메뉴에서 먼저 등록하세요.</div>`}</div>
+      ${r.name}${r.name_no ? ` (${r.name_no})` : ""}${st.dupIds.has(r.id) ? html` <span class="chip warn">같은 이름</span>` : nothing}<small>${r.school_name} ${cn(r.center_id)}</small></label>`) : html`<div class="note">학생 명부에서 찾습니다. 명부에 없으면 ${can(app, "students", "editor") ? html`<a href=${href(app.ws, "students", "new", "many")}>학생 여러 명 등록</a>(엑셀 붙여넣기)에서` : "학생 메뉴에서"} 먼저 등록하세요.</div>`}</div>
   </div><div class="df"><span class="note">${st.pick.size}명 선택</span><div class="sp"></div><button class="btn" @click=${close}>취소</button>
-    <button class="btn pri" ?disabled=${!st.pick.size || st.busy} @click=${async () => {
+    <button class="btn pri" ?disabled=${!st.pick.size || st.busy || st.finding} @click=${async () => {
       st.busy = true; redraw();
       try {
         S.roster = (await saveOnce(app, "roster", () => api<{ rows: Enr[] }>("rosterAdd", { course_id: S.courseId, student_ids: [...st.pick] }))).rows;
         toast(`${st.pick.size}명을 넣었습니다.`, "ok"); close(); app.redraw();
       } catch (e) { toast(errMsg(e), "bad"); st.busy = false; redraw(); }
-    }}>넣기</button></div>`, { leave: savingLeave(() => st.busy) });
+    }}>넣기</button></div>`, { leave: savingLeave(() => st.busy || st.finding) });
   void search(d.redraw);
 }
 
@@ -154,7 +214,7 @@ export function rosterMain(app: App): TemplateResult {
     actions: classLogButton(app, "roster", () => loadRoster(app, S.courseId)) });
   // 명단을 못 받았으면 알림만 두고 '불러오는 중…'에 남지 않고 그 자리에 까닭 + [다시 시도](#161)
   if (!S.roster) return S.rosterErr ? html`${hd()}<div class="content">${failHere(S.rosterErr, () => { S.rosterErr = ""; S.rosterCourse = 0; app.redraw(); })}</div>` : html`${hd()}<div class="loading">불러오는 중…</div>`;
-  const act = S.roster.filter((r) => V.showLeft || r.status === "active");
+  const act = S.roster.filter((r) => V.showLeft || r.status !== "left"); // 휴회 학생은 명단에 남고 휴회 표시(짜임 5절 · D9)
   const q = V.q.trim();
   const all = act.filter((r) => (V.cls === "all" || (V.cls === "none" ? !cls0.some((c) => c.id === r.class_id) : String(r.class_id) === V.cls))
     && (!V.center || r.center_id === V.center) && (!q || r.name.includes(q) || (r.school_name ?? "").includes(q)));
@@ -170,7 +230,7 @@ export function rosterMain(app: App): TemplateResult {
   const body = html`${repeat(rows, (r) => r.student_id, (r, i) => { const n = keep(r, "note"), pv = keep(r, "prev_class"); const hm = heldRaw(qk(r, "homeroom_staff_id")) ?? (r.homeroom_staff_id ?? ""); const cls = heldRaw(qk(r, "class_id")) ?? (r.class_id == null ? "" : String(r.class_id)); return html`<tr class=${r.status === "left" ? "past" : ""}>
     <td class="fx c" style="left:0">${stuName(nameOf(r), toStudent && stuSees(app, r.center_id) ? stuHref(app.ws, "class", r.student_id) : null, { sheet: r.student_id })}</td><td class="c">${cn(r.center_id) || "-"}</td><td class="c">${r.school_name || "-"}</td><td class="c">${gradeOf(r.entry_year) || "-"}</td>
     <td class="c ${busy(r, "class_id")}"><select class="sel" style=${`${BOX_SEL};min-width:96px`} aria-label=${`${nameOf(r)} 반`} ?disabled=${!ed} .value=${live(cls)} data-gr=${i} data-gc=${0} @keydown=${(e: KeyboardEvent) => gridMove(e, i, 0)}
-      @change=${(e: Event) => save(app, r, "class_id", (e.target as HTMLSelectElement).value)}>
+      @change=${(e: Event) => pickClass(app, r, (e.target as HTMLSelectElement).value)}>
       <option value="" ?selected=${!cls}>미배정</option>${classes(true).filter((c) => c.active || c.id === r.class_id).map((c) => html`<option value=${String(c.id)} ?selected=${String(c.id) === cls}>${c.name}</option>`)}</select></td>
     <td class="c ${busy(r, "prev_class")}"><input class="cin" style="width:72px" maxlength="20" placeholder="-" aria-label=${`${nameOf(r)} 지난 반`} ?readonly=${!ed} data-gr=${i} data-gc=${1} .value=${live(pv.v)} @input=${pv.input} @blur=${pv.blur}
       @keydown=${(e: KeyboardEvent) => gridMove(e, i, 1)} @change=${(e: Event) => saveText(app, r, "prev_class", (e.target as HTMLInputElement).value)}></td>
@@ -181,18 +241,18 @@ export function rosterMain(app: App): TemplateResult {
     <td class="c ${busy(r, "note")}"><input class="cin" style="width:100%;text-align:left" aria-label=${`${nameOf(r)} 메모`} ?readonly=${!ed} data-gr=${i} data-gc=${6} .value=${live(n.v)} @input=${n.input} @blur=${n.blur}
       @keydown=${(e: KeyboardEvent) => gridMove(e, i, 6)} @change=${(e: Event) => saveText(app, r, "note", (e.target as HTMLInputElement).value)}></td>
     <td class="c"><span class="chip ${r.status === "active" ? "ok" : ""}" data-st=${r.status}>${ST_KO[r.status] ?? r.status}</span></td>
-    ${ed ? html`<td class="c">${r.status === "left"
+    ${ed ? html`<td class="c">${r.status !== "left" ? html`<button class="btn sm" aria-label=${`반 · 휴회: ${nameOf(r)}`} @click=${() => openMoves(app, r)}>반 · 휴회</button>` : "-"}</td><td class="c">${r.status === "left"
       ? html`<button class="btn sm" aria-label=${`${nameOf(r)} 다시 수강`} @click=${() => save(app, r, "status", "active")}>다시 수강</button>`
-      : r.status === "active" ? html`<button class="btn sm" aria-label=${`${nameOf(r)} 그만둠`} @click=${async () => { if (await ask("그만둠", `${nameOf(r)} 학생을 이 과정에서 그만둠으로 바꿀까요? 바뀐 내역에 남고 [다시 수강]으로 되돌릴 수 있습니다.`, "그만둠")) save(app, r, "status", "left"); }}>그만둠</button>` : "-"}</td>` : nothing}
+      : html`<button class="btn sm" aria-label=${`${nameOf(r)} 그만둠`} @click=${async () => { if (await ask("그만둠", `${nameOf(r)} 학생을 이 과정에서 그만둠으로 바꿀까요? 바뀐 내역에 남고 [다시 수강]으로 되돌릴 수 있습니다.`, "그만둠")) save(app, r, "status", "left"); }}>그만둠</button>`}</td>` : nothing}
   </tr>`; })}`;
   return html`${hd()}
   <div class="content">
     ${classHomeroomLine(app)}
-    ${kpis(S.roster.filter((r) => r.status === "active"))}
+    ${kpis(S.roster.filter((r) => r.status !== "left"))}
     ${rows.length ? inputGrid({
       label: "학생·반편성 표", cls: "roster full",
-      head: html`<tr><th class="fx" style="left:0;border-bottom:0"></th>${[0, 1, 2, 3, 4].map(() => html`<th style="border-bottom:0"></th>`)}<th colspan="4">반편성 시험 점수</th>${[0, 1, 2, ...(ed ? [3] : [])].map(() => html`<th style="border-bottom:0"></th>`)}</tr>
-        <tr>${th("name", "학생")}${th("center", "센터")}<th>학교</th>${th("grade", "학년")}${th("class", "반")}${th("prev", "지난 반")}${SC.map(([k, n]) => th(k, n))}${th("total", "합")}${th("home", "담임")}<th style="min-width:160px;text-align:left">메모</th><th class="c">상태</th>${ed ? html`<th class="c">그만둠</th>` : nothing}</tr>`,
+      head: html`<tr><th class="fx" style="left:0;border-bottom:0"></th>${[0, 1, 2, 3, 4].map(() => html`<th style="border-bottom:0"></th>`)}<th colspan="4">반편성 시험 점수</th>${[0, 1, 2, ...(ed ? [3, 4] : [])].map(() => html`<th style="border-bottom:0"></th>`)}</tr>
+        <tr>${th("name", "학생")}${th("center", "센터")}<th>학교</th>${th("grade", "학년")}${th("class", "반")}${th("prev", "지난 반")}${SC.map(([k, n]) => th(k, n))}${th("total", "합")}${th("home", "담임")}<th style="min-width:160px">메모</th><th class="c">상태</th>${ed ? html`<th class="c">반 · 휴회</th><th class="c">그만둠</th>` : nothing}</tr>`,
       body,
     }) : html`<div class="card"><div class="empty">${act.length ? "조건에 맞는 학생이 없습니다. 조건 줄의 반 · 센터 · 찾기를 바꿔 보세요." : S.roster.length ? "수강 중인 학생이 없습니다. 그만둔 학생은 조건 줄의 ‘그만둔 학생도 보기’로 봅니다." : `수강생이 없습니다. ${ed ? "‘+ 학생 추가’로 학생 명부에서 고르세요." : ""}`}</div></div>`}
     <div class="note" style="margin-top:8px">${ed ? "대수 · 기하 · 조합은 반편성 시험 점수입니다(합은 자동 계산). 위 반 칸의 ↑ 승급 · ↓ 유급은 반편성 합 기준 후보입니다(맨 위 반은 유급만 · 맨 아래 반은 승급만 · 가운데 반은 2명씩). 학년은 학생 명부의 입학 연도로 셉니다. Enter·화살표로 칸을 옮깁니다. 머리글을 누르면 정렬되고, 이름을 누르면 학생 요약이 옆에 열립니다." : "보기 전용입니다. 머리글을 누르면 정렬됩니다."}</div>

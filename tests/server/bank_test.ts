@@ -231,6 +231,10 @@ Deno.test({ name: "학급 목록: 학년 꼴 맞춤 · 차례·미달 · 이름 
   const g1 = s1.grades.find((g: J) => g.grade === "중2");
   eq(g1.rows.map((r: J) => [r.name, r.sort, r.is_below]), [["가상A", 0, false], ["가상B", 1, false], ["가상미달", 2, true]]);
   const [A, B, D] = g1.rows;
+  // 학급마다 그 학년 · 이름으로 남은 진단 응시 수(학년을 통째로 빼기 전 확인 창에 씀)
+  const [{ n: tookA }] = await sql`select count(*)::int as n from assess.attempts a join assess.assessments s on s.id = a.assessment_id where s.kind = 'diag' and a.deleted_at is null and a.class_name = '가상A' and replace(replace(coalesce(a.grade_at, ''), '학년', ''), ' ', '') = '중2'`;
+  eq(g1.rows.map((r: J) => typeof r.taken), ["number", "number", "number"]);
+  eq(A.taken, tookA, "가상A 응시 수");
   const s2 = ok200(await W("ba", "diagClassesSave", { grade: "중2", stamp: g1.stamp, rows: [{ id: B.id, name: "가상A" }, { id: A.id, name: "가상B" }] }));
   const g2 = s2.grades.find((g: J) => g.grade === "중2");
   eq(g2.rows.map((r: J) => [r.id, r.name]), [[B.id, "가상A"], [A.id, "가상B"]], "맞바꾸기 · 미달반 뺌");

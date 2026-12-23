@@ -79,11 +79,13 @@ export function foChips(view: "diag" | "sci"): QChip<Row>[] {
   ];
 }
 
-/** 반별 인원 한 줄(원본 대시보드 위 '전체 N명, A반 N명, …') — 숨긴 학생은 '끝낸 학생도 보기'를 켰을 때만, 학년도는 조건 줄 것 */
+/** 반별 인원 한 줄(원본 대시보드 위 '전체 N명, A반 N명, …' 앞에 '2028학년도 전체 · 반별: ' 이름) — 숨긴 학생은 '끝낸 학생도 보기'를 켰을 때만, 학년도는 조건 줄 것 */
 export function classLine(rows: Row[]): TemplateResult {
   const c = classCounts(rows.map((r) => ({ class_group: r.class_group ?? "", hidden: r.track_status !== "active" || r.student_status !== "active", school_year: r.school_year })),
     !L.withDone, L.year || "전체");
-  return html`<p class="note fo-classes" aria-label="반별 인원" style="margin:0 0 8px">${c.text}</p>`;
+  // 칩(지원학교·학급·검색·한 학생 등, view.ts filtered)으로 좁히기 전 수(base) — 무엇을 센 수인지 앞에 붙여 칩 '전체'와 헷갈리지 않게(총괄 결정)
+  const what = L.year ? `${L.year}학년도 전체 · 반별` : "모든 학년도 · 반별";
+  return html`<p class="note fo-classes" aria-label="반별 인원" style="margin:0 0 8px">${what}: ${c.text}</p>`;
 }
 
 // ── [면접] 보기: 예상질문 칸(iqlist) + 공통과제 상태 · 학급 ─────────────────────────

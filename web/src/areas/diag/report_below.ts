@@ -11,6 +11,7 @@ import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { SECTIONS } from "../../shared/core/diag_calc";
 import { ask } from "../../shared/ui/dialog";
+import { quietly } from "../../shared/ui/net";
 import { redrawViewer, reloadViewer } from "../../shared/ui/paper_viewer";
 import { grow } from "../../shared/ui/textbox";
 import { errMsg, toast, ymdhm } from "../../shared/ui/ui";
@@ -21,9 +22,11 @@ import { type AvgMode, type Comment, commentOf, type Rep, V } from "./report_she
 interface Sug { kind: string; section: string; body: string; why: "teacher" | "changed" }
 interface Hist { id: number; body: string; source: string; why: string; replaced_at: string }
 /** 보기 창 상태: 학생마다 고른 학급 · 받은 성적표 · 고치던 코멘트(열쇠 = 응시 id|kind|section) · AI 제안(아직 안 들어간 글) · 펼친 바뀐 내역 */
-export const R = { cls: new Map<string, string>(), cache: new Map<string, Rep>(), edit: new Map<string, string>(), sug: new Map<string, Sug>(), hist: new Map<string, Hist[] | null>(), busy: false };
+export const R = { cls: new Map<string, string>(), cache: new Map<string, Rep>(), edit: new Map<string, string>(), sug: new Map<string, Sug>(), hist: new Map<string, Hist[] | null>(), err: new Map<string, string>(), aiing: "", busy: false };
+/** R.err·R.aiing 의 열쇠: [AI 로 … 모두 만들기] (칸 열쇠는 응시 id|kind|section) */
+const AI_ALL = "*all";
 /** 학생을 옮기거나 창을 닫을 때 비움(제안은 서버에 없음 — 다시 만들면 됨) */
-export const clearBelow = (): void => { R.edit.clear(); R.sug.clear(); R.hist.clear(); };
+export const clearBelow = (): void => { R.edit.clear(); R.sug.clear(); R.hist.clear(); R.err.clear(); };
 /** 등록 학급을 저장했을 때 목록 줄도 바꾸게(report.ts 가 넣음) */
 export const hooks = { classSaved: (_id: number, _cls: string, _ver: number): void => {} };
 
@@ -77,26 +80,30 @@ export function below(app: App, key: string): TemplateResult {
 async function toggleHist(kk: string, kind: string, section: string): Promise<void> {
   if (R.hist.has(kk)) { R.hist.delete(kk); redrawViewer(); return; }
   R.hist.set(kk, null); redrawViewer();
-  try { R.hist.set(kk, (await api<{ rows: Hist[] }>("diagCommentHistory", { attempt_id: Number(kk.split("|")[0]), kind, section })).rows); }
-  catch (e) { R.hist.delete(kk); toast(errMsg(e), "bad"); }
+  try { R.hist.set(kk, (await quietly(() => api<{ rows: Hist[] }>("diagCommentHistory", { attempt_id: Number(kk.split("|")[0]), kind, section }))).rows); R.err.delete(kk); }
+  catch (e) { R.hist.delete(kk); R.err.set(kk, `바뀐 내역을 불러오지 못했습니다: ${errMsg(e)}`); }
   redrawViewer();
 }
 
 function comments(key: string, r: Rep): TemplateResult {
   const kinds = [{ kind: "overall", section: "", label: "종합" }, ...SECTIONS.map((s) => ({ kind: "section", section: s, label: r.sections.find((x) => x.key === s)?.ko ?? s })), { kind: "note", section: "", label: "기타사항" }];
   const k = (kind: string, section: string) => `${key}|${kind}|${section}`;
-  /** 칸 하나 저장(판 확인). sug = AI 제안을 그대로 넣기 */
+  /** 칸 하나 저장(판 확인). sug = AI 제안을 그대로 넣기.
+   *  실패·충돌은 그 칸 [저장] 바로 아래 글로 알린다(빨강 알림 없음) — 성적표 창의 알림은 창 아래 오른쪽에 떠 아래쪽 칸(기타사항)의 [저장]을 덮어,
+   *  다시 누르려면 알림을 먼저 닫아야 했다(저장 걷기 CI). 창 맨 위 오류 줄과 겹쳐 같은 글이 두 번 보이던 것도 없앰.
+   *  요청은 조용히(quietly) 보낸다 — 공용 연결 띠(맨 위 빨간 띠)가 칸 아래 글과 다른 글로 같이 뜨거나, 느린 PC 에서 앞 차례 글이 띠에 남던 것(12-23 총괄).
+   *  '저장됐는지 모름'(시간 넘김)은 칸 아래 글 자체가 "저장됐을 수 있으니 새로 고침해 확인"이라 알린다(api.ts) */
   const saveOne = async (kind: string, section: string, sug?: Sug) => {
     if (R.busy) return;
     const cur = commentOf(r, kind, section), kk = k(kind, section);
     R.busy = true; redrawViewer();
     try {
-      const x = await api<{ comments: Comment[]; conflict?: boolean }>("diagCommentSave", { attempt_id: Number(key), kind, section, body: sug ? sug.body : R.edit.get(kk) ?? "", ver: cur?.ver ?? 0, ...(sug ? { from_ai: true } : {}) });
+      const x = await quietly(() => api<{ comments: Comment[]; conflict?: boolean }>("diagCommentSave", { attempt_id: Number(key), kind, section, body: sug ? sug.body : R.edit.get(kk) ?? "", ver: cur?.ver ?? 0, ...(sug ? { from_ai: true } : {}) }));
       r.comments = x.comments; R.hist.delete(kk);
-      if (x.conflict) toast("그사이 다른 분이 이 코멘트를 고쳤습니다. 새 글을 보고 다시 해 주세요.", "bad");
-      else { R.edit.delete(kk); if (sug) R.sug.delete(kk); toast(sug ? "AI 제안으로 바꿨습니다. 바꾸기 전 글은 [바뀐 내역]에 있습니다." : "저장했습니다.", "ok"); }
+      if (x.conflict) R.err.set(kk, "그사이 다른 분이 이 코멘트를 고쳤습니다. 새 글을 보고 다시 해 주세요.");
+      else { R.err.delete(kk); R.edit.delete(kk); if (sug) R.sug.delete(kk); toast(sug ? "AI 제안으로 바꿨습니다. 바꾸기 전 글은 [바뀐 내역]에 있습니다." : "저장했습니다.", "ok"); }
       reloadViewer();
-    } catch (e) { toast(errMsg(e), "bad"); } finally { R.busy = false; redrawViewer(); }
+    } catch (e) { R.err.set(kk, errMsg(e)); } finally { R.busy = false; redrawViewer(); }
   };
   /** only = "" 모두 · "overall" · 영역 이름 */
   const ai = async (only: string) => {
@@ -105,31 +112,36 @@ function comments(key: string, r: Rep): TemplateResult {
     const cls = R.cls.get(key) ?? r.chosen;
     if (!(await ask("AI 코멘트 만들기", `${cls ? `‘${cls}’ 학급을 기준으로` : "비교 학급 없이"} 코멘트를 만듭니다. 빈 칸·AI 가 쓴 칸은 새 글로 바꾸고(바꾸기 전 글은 [바뀐 내역]에 남음), 선생님이 쓴 칸은 바꾸지 않고 제안으로 보여 줍니다. 만들까요?`, "만들기"))) return;
     if (R.busy) return;
-    R.busy = true; redrawViewer();
+    // 실패·일부만 만듦 까닭은 그 칸 아래(한 칸) 또는 [모두 만들기] 옆(모두)에 — 빨강 알림·맨 위 띠 없음(saveOne 과 같은 까닭).
+    //   조용히 보내므로 8초 '오래 걸림' 안내가 없다 — 누른 단추가 '만드는 중…'으로 기다림을 보인다
+    const at = only ? want[0] : AI_ALL;
+    R.err.delete(at); R.busy = true; R.aiing = at; redrawViewer();
     try {
-      const x = await api<{ comments: Comment[]; warn?: string; suggest?: Sug[] }>("diagCommentAi", { attempt_id: Number(key), cls, ...(only ? { only } : {}) });
+      const x = await quietly(() => api<{ comments: Comment[]; warn?: string; suggest?: Sug[] }>("diagCommentAi", { attempt_id: Number(key), cls, ...(only ? { only } : {}) }));
       r.comments = x.comments;
       for (const w of want) { R.sug.delete(w); R.hist.delete(w); }
       const sg = x.suggest ?? [];
       for (const g of sg) { const w = k(g.kind, g.section); R.sug.set(w, g); }
       for (const w of want) if (!R.sug.has(w)) R.edit.delete(w); // 바로 들어간 칸만 고치던 글을 버림(제안 칸은 고치던 글 그대로)
-      if (x.warn) toast(x.warn, "bad"); // 일부만 읽었으면 못 만든 칸과 지시문 확인 까닭
+      if (x.warn) R.err.set(at, x.warn); // 일부만 읽었으면 못 만든 칸과 지시문 확인 까닭
       else toast(sg.length ? `AI 코멘트를 만들었습니다. 선생님이 쓴 글이 있거나 그사이 바뀐 ${sg.length}칸은 제안으로 보여 줍니다.` : "AI 코멘트를 만들었습니다.", "ok");
       reloadViewer();
-    } catch (e) { toast(errMsg(e), "bad"); } finally { R.busy = false; redrawViewer(); }
+    } catch (e) { R.err.set(at, errMsg(e)); } finally { R.busy = false; R.aiing = ""; redrawViewer(); }
   };
   const noScore = r.attempt.total == null;
   return html`<div class="diag-row diag-gap"><b>코멘트 고치기</b><div class="sp"></div>
-      <button class="btn" data-testid="diag-comment-ai" ?disabled=${R.busy || noScore} @click=${() => void ai("")}>AI 로 종합·영역 코멘트 모두 만들기</button></div>
+      <button class="btn" data-testid="diag-comment-ai" ?disabled=${R.busy || noScore} @click=${() => void ai("")}>${R.aiing === AI_ALL ? "AI 가 만드는 중…" : "AI 로 종합·영역 코멘트 모두 만들기"}</button></div>
+    ${R.err.has(AI_ALL) ? html`<div class="dr-err dr-err-all" role="alert" data-testid="diag-comment-err-all">${R.err.get(AI_ALL)}</div>` : nothing}
     ${kinds.map((c) => {
       const kk = k(c.kind, c.section), cur = commentOf(r, c.kind, c.section), v = R.edit.get(kk) ?? cur?.body ?? "", dirty = R.edit.has(kk) && v !== (cur?.body ?? "");
       const id = `${c.kind}${c.section ? `-${c.section}` : ""}`, sug = R.sug.get(kk), hist = R.hist.get(kk);
       return html`<div class="dr-edit"><span class="cf-l">${c.label}${cur?.source === "ai" ? html` <span class="chip">AI</span>` : nothing}</span>
         <textarea ${grow()} aria-label=${`${c.label} 코멘트`} data-testid=${`diag-comment-${id}`} maxlength="10000" .value=${live(v)}
           @input=${(e: Event) => { R.edit.set(kk, (e.target as HTMLTextAreaElement).value); redrawViewer(); }}></textarea>
-        <div class="dr-acts"><button class="btn sm" ?disabled=${R.busy || !dirty} @click=${() => void saveOne(c.kind, c.section)}>저장</button>
-          ${c.kind !== "note" ? html`<button class="btn sm" data-testid=${`diag-comment-ai-${id}`} ?disabled=${R.busy || noScore} @click=${() => void ai(c.kind === "overall" ? "overall" : c.section)}>AI 로 다시 만들기</button>` : nothing}
-          <button class="btn sm" data-testid=${`diag-comment-hist-${id}`} aria-expanded=${R.hist.has(kk) ? "true" : "false"} @click=${() => void toggleHist(kk, c.kind, c.section)}>바뀐 내역</button></div>
+        <div class="dr-acts">${c.kind !== "note" ? html`<button class="lnk" data-testid=${`diag-comment-ai-${id}`} ?disabled=${R.busy || noScore} @click=${() => void ai(c.kind === "overall" ? "overall" : c.section)}>${R.aiing === kk ? "AI 가 만드는 중…" : "AI 로 다시 만들기"}</button>` : nothing}
+          <button class="lnk" data-testid=${`diag-comment-hist-${id}`} aria-expanded=${R.hist.has(kk) ? "true" : "false"} @click=${() => void toggleHist(kk, c.kind, c.section)}>바뀐 내역</button>
+          <button class="btn sm pri" ?disabled=${R.busy || !dirty} @click=${() => void saveOne(c.kind, c.section)}>저장</button></div>
+        ${R.err.has(kk) ? html`<div class="dr-err" role="alert" data-testid=${`diag-comment-err-${id}`}>${R.err.get(kk)}</div>` : nothing}
         ${sug ? html`<div class="dr-sug" role="status" data-testid=${`diag-comment-sug-${id}`}><b>AI 제안</b> <span class="note">${sug.why === "teacher" ? "선생님이 쓴 글이 있어 바로 바꾸지 않았습니다." : "AI 를 기다리는 사이 다른 분이 이 칸을 고쳐 바로 바꾸지 않았습니다."}</span>
           <p>${sug.body}</p><div class="diag-row"><button class="btn sm pri" data-testid=${`diag-comment-take-${id}`} ?disabled=${R.busy} @click=${() => void saveOne(c.kind, c.section, sug)}>이 글로 바꾸기</button>
           <button class="btn sm" ?disabled=${R.busy} @click=${() => { R.sug.delete(kk); redrawViewer(); }}>제안 버리기</button></div></div>` : nothing}

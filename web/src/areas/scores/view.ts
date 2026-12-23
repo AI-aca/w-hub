@@ -28,6 +28,7 @@ import { reportActions, reportCond, reportMain, reportPrimary } from "./report";
 import { trendCond, trendMain, trendTabs } from "./trend";
 import { manageMain } from "./manage";
 import { pairCond, pairMain, pairTabs } from "./pair";
+import { convBanner } from "./conv_bad";
 import "./mock.css";
 
 const AREA = "scores_mock";
@@ -119,7 +120,7 @@ export function mockView(app: App): View {
       actions: html`${tab === "report" && s ? reportActions(app, s) : nothing}${tab === "input" || tab === "settings" ? logBtn(app, s) : nothing}${tab === "total" || tab === "rank" ? centerBtn(app, id) : nothing}`,
       save: tab === "input" && s ? mockSave(app) : tab === "settings" && s ? setupSave(app) : undefined,
       cond, tabs: tt?.tabs, tab: tt?.on, tabEnd: tab === "total" && M.pair && s ? pairCond(app, s) : undefined,
-    })}${body}`,
+    })}${tab !== "manage" && tab !== "trend" ? convBanner(s?.exam) : nothing}${body}`,
   };
   markQ("mock", qOf());
   return view;
@@ -135,7 +136,7 @@ function noExam(app: App, tab: string): View {
   markQ("mock", qOf());
   if (tab === "manage" || tab === "trend") return { side: nav(app, tab, 0), main: html`${h}${tab === "trend" ? trendMain(app) : manageMain(app)}` };
   return { side: nav(app, tab, 0), main: html`${h}<div class="content"><div class="card"><div class="empty">
-    ${M.year}학년도 시험이 없습니다.${adm ? html` 오른쪽 위 <b>+ 새 시험 만들기</b>로 만들거나 [시험 목록]에서 엑셀로 가져오세요.` : " 시험은 관리 권한으로 만듭니다."}</div></div></div>` };
+    ${M.year}학년도 시험이 없습니다.${adm ? html` 오른쪽 위 <b>+ 새 시험 만들기</b>로 만들거나 <a href=${mockHref(app, 0, "manage")}>시험 목록</a>에서 엑셀로 가져오세요.` : " 시험은 관리 권한으로 만듭니다."}</div></div></div>` };
 }
 
 /** 왼쪽 = 화면 목록 [입력]·[성적 보기] + 아래 칸 '모의고사 설정'(관리). 시험이 없는 학년도에도 모두 보인다(누르면 그 화면 이름과 안내) */

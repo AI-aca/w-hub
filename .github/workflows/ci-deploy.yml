@@ -87,9 +87,10 @@ jobs:
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A student_tracks_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A student_records_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A area_multi_test.ts)
+          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A request_fixed_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A home_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A names_test.ts)
-          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A mock_calc_test.ts mock_test.ts mock_import_test.ts mock_screen_test.ts)
+          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A mock_calc_test.ts mock_test.ts mock_import_test.ts mock_screen_test.ts mock_batch_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A naesin_calc_test.ts naesin_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A naesin_order_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A naesin_input_test.ts)
@@ -176,7 +177,8 @@ jobs:
         run: |
           bash tests/local/db_reset.sh
           npx playwright install --with-deps chromium
-          (cd tests/local && nohup npx deno run -A serve.ts > /tmp/serve.log 2>&1 &)
+          # 동작 기록(화면에서 누른 쓰기 동작 표 — tools/ui-write-coverage.mjs). Playwright 가 시작할 때 test-results 를 비우므로 밖에 두었다가 옮김
+          (cd tests/local && ACTION_LOG="$RUNNER_TEMP/actions.tsv" nohup npx deno run -A serve.ts > /tmp/serve.log 2>&1 &)
           for i in $(seq 1 30); do curl -sf -X POST localhost:8000/api -d '{"action":"config"}' && break; sleep 1; done
           mkdir -p test-results
           # 첫 묶음이 전체 시험 목록을 남긴다 — e2e-report 가 묶음 결과의 합과 견줌(다르면 빨강). 목록은 결과 폴더 밖($RUNNER_TEMP)에 두었다가 시험 뒤 옮김 — Playwright 가 시작할 때 test-results 를 비움
@@ -187,6 +189,7 @@ jobs:
         run: |
           if [ -f test-results/e2e-results.json ]; then mv test-results/e2e-results.json test-results/e2e-results-s${{ matrix.shard }}.json; fi
           if [ -f "$RUNNER_TEMP/e2e-list.json" ]; then mkdir -p test-results && cp "$RUNNER_TEMP/e2e-list.json" test-results/e2e-list.json; fi
+          if [ -f "$RUNNER_TEMP/actions.tsv" ]; then mkdir -p test-results && cp "$RUNNER_TEMP/actions.tsv" test-results/actions-s${{ matrix.shard }}.tsv; fi
       # Actions 저장 공간을 아끼려고(무료 몫을 다 씀 — 한 번 검사에 약 330MB 가 올라가던 것, 대부분 캡처):
       #   ① 모든 묶음: e2e-report 가 모으는 데 꼭 필요한 것만(묶음 결과 JSON · 첫 묶음의 전체 시험 목록), 1일
       #   ② 실패한 묶음만: 화면 기록 전부(캡처 · 실패 화면 글 · 시험 결과), 1일. 통과한 묶음의 캡처는 올리지 않는다(로컬 npm run verify 가 남김)
@@ -197,6 +200,7 @@ jobs:
           path: |
             test-results/e2e-results-s${{ matrix.shard }}.json
             test-results/e2e-list.json
+            test-results/actions-s${{ matrix.shard }}.tsv
           retention-days: 1
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4

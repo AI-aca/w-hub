@@ -112,8 +112,8 @@ Deno.test({ name: "반 이동: 추가 → 이동 → 다시 이동 → 빼기 �
     ["수강 추가", "실전강사", "2028 영재학교반", { 과정: ["", "2028 영재학교반"] }],
     ["반 이동", "실전강사", "2028 영재학교반", { 반: ["", "W2반"] }],
     ["반 이동", "소라관리", "2028 영재학교반", { 반: ["W2반", "W3반"] }],
-    ["수강 빼기", "실전강사", "2028 영재학교반", { "수강 상태": ["수강 중", "빠짐"] }],
-    ["다시 수강", "실전강사", "2028 영재학교반", { "수강 상태": ["빠짐", "수강 중"], 메모: ["", "다시 옴"] }],
+    ["수강 빼기", "실전강사", "2028 영재학교반", { "수강 상태": ["수강 중", "그만둠"] }],
+    ["다시 수강", "실전강사", "2028 영재학교반", { "수강 상태": ["그만둠", "수강 중"], 메모: ["", "다시 옴"] }],
   ]);
   eq(mine.every((r) => !("email" in r) && r.name === "기록가" && r.course_id === I.course), true, "사람은 이름만(이메일 안 보냄), 학생 이름·과정 번호");
   eq(h.filter((r) => r.student_id === S.기록보).length, 2, "기록보: 수강 추가 · 반 이동");
@@ -218,8 +218,8 @@ Deno.test({ name: "탭 조회 [실전특강]: 과정·반·평가 요약(evalCla
   // 7절(기록표 기준): 기록이 없어도 반 시간표의 과목은 빈 항목 0점으로 계산 — 출결·교재·태도 100 → 과목 종합 20(비율 5·5·10)
   const w2Ev = ok200(await W(T.owner, "evalClass", { term_id: I.term, class_id: I.W2 })), archEv = w2Ev.rows.find((r: J) => r.student_id === S.기록보);
   eq((w2Ev.rows as J[]).filter((r) => r.final != null).map((r) => r.student_id), [S.기록보], "W2반 평가 줄 = 기록보 혼자");
-  eq([arch.now, arch.class_name, arch.weekly.eval?.final, arch.weekly.eval?.final === archEv?.final, arch.weekly.focus.in_focus], [true, "W2반(옛)", 20, true, false],
-    "보관 학생: 수강 줄 그대로(지금 이름), 기록이 없어도 빈 항목 0점으로 계산(evalClass 와 같은 값). W2반은 이 학생 혼자라 반 평균 = 자기 점수 → 집중관리 아님(5명 이하 반은 평균보다 낮은 학생만, 원장님 12-22 18번)");
+  eq([arch.now, arch.class_name, archEv?.final, archEv?.nrec, archEv?.rank, w2Ev.st.n, arch.weekly.eval, arch.weekly.focus.in_focus], [true, "W2반(옛)", 20, 0, 0, 0, null, false],
+    "보관 학생: 수강 줄 그대로(지금 이름). 기록이 없어 점수는 빈 항목 0점으로 셈(20)하되 '기록 없음'(nrec 0) — 석차 · 반 통계에서 빠지고 학생 화면 평가 요약도 없음(총괄 12-23). 집중관리 아님");
   ok200(await save(T.owner, S.기록보, await enr(S.기록보), { status: "left" }));
   const left = ok200(await W(T.owner, "studentClass", { id: S.기록보 })).courses[0];
   eq([left.weekly, left.now, left.status, "hope1" in left], [null, false, "left", false], "빠진 학생: 성적·주말반 화면에 안 보이는 줄이라 평가 묶음·지망 없음, 수강 줄은 보임(수업 화면)");

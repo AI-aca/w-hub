@@ -102,7 +102,7 @@ function calls(): [string, string, string, J, ((j: J) => unknown)?][] {
     ["classTerm Q", "owner", "classTerm", { term_id: tQ }],
     ["weeklyStatus P", "owner", "weeklyStatus", { term_id: tP }, (j) => j.rows.map((r: J) => ({ session_id: r.session_id, class_id: r.class_id, total: r.total, filled: r.filled }))],
     ["weeklyStatus Q", "t1", "weeklyStatus", { term_id: tQ }, (j) => j.rows.map((r: J) => ({ session_id: r.session_id, class_id: r.class_id, total: r.total, filled: r.filled }))],
-    ["rulesGet P", "owner", "rulesGet", { course_id: cP }],
+    ["rulesGet P", "owner", "rulesGet", { course_id: cP }, ({ used: _u, ...j }: J) => j], // 걸리는 학기 · 학생 수 used(바꾸기 확인 창)는 더한 칸
     ["mockMaxList P", "owner", "mockMaxList", { term_id: tP }],
     ["rosterList P", "owner", "rosterList", { course_id: cP }, (j) => ({ ...j, rows: j.rows.map(({ prev_class: _p, homeroom_staff_id: _h, ...r }: J) => r) })], // 지난 반 · 담임(0044, 항목 175)은 더한 칸
     ["alertsTerm P 원장", "owner", "alertsTerm", { term_id: tP }],
@@ -115,8 +115,8 @@ function calls(): [string, string, string, J, ((j: J) => unknown)?][] {
     ["weeklyBackup P", "owner", "weeklyBackup", { term_id: tP }, noHead],
     ["weeklyBackup Q", "owner", "weeklyBackup", { term_id: tQ }, noHead],
   ];
-  // evalClass 에 더한 칸(모의 빼기 화면 — 총괄 결정 12-22): 셈 방식 mock_mode · 빼기 skips · 회차 id · name. 빼고 비교(셈 숫자는 그대로인지 지킴)
-  const oldEval = (j: J) => { const { mock_mode: _m, skips: _s, ...x } = j; return { ...x, on_date: null, rounds: x.rounds.map(({ id: _i, name: _n, ...r }: J) => r) }; };
+  // evalClass 에 더한 칸(모의 빼기 화면 — 총괄 결정 12-22): 셈 방식 mock_mode · 빼기 skips · 회차 id · name. 빼고 비교(셈 숫자는 그대로인지 지킴) · 기록 수 nrec
+  const oldEval = (j: J) => { const { mock_mode: _m, skips: _s, ...x } = j; return { ...x, on_date: null, rows: x.rows.map(({ nrec: _r, ...r }: J) => r), rounds: x.rounds.map(({ id: _i, name: _n, ...r }: J) => r) }; }; // nrec(기록 수 — 총괄 12-23)도 더한 칸
   for (const [ti, t] of w.terms.entries()) {
     for (const c of w.classes[ti]) {
       out.push([`evalClass ${ti}-${c}`, "owner", "evalClass", { term_id: t, class_id: c, on_date: "2026-12-19" }, oldEval]); // 기준일을 정해 둠(없으면 오늘 — 입시 일꾼 보고 12-20). 이 가지의 기준값은 응답 on_date 를 뺀 것이라 빼기도 둠

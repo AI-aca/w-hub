@@ -68,7 +68,7 @@ export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
     }
     if (f === "test" || f === "beh" || f === "nt" || f === "act") {
       // 숫자 칸(주간 입력과 같은 모양 — 총괄 판정 12-20): 횟수 = 0~50 정수(빈 칸 = 0) · 테스트 = 0~100 점(빈 칸 = 안 봄)
-      const int = f !== "test", max = int ? 50 : 100, saved = savedVal(key, v == null || (int && v === 0) ? "" : String(v));
+      const int = f !== "test", max = int ? 50 : 100, saved = savedVal(key, v == null ? "" : String(v));
       return html`<input class="cin" type="number" min="0" max=${max} step=${int ? "1" : "0.1"} inputmode=${int ? "numeric" : "decimal"} placeholder="-" style=${numStyle(key, dis)} ?disabled=${dis}
         .value=${live(held(key) ? RQ.get(key)!.raw : D.value(key, saved))} @input=${D.input(key)} @blur=${D.blur(key, saved)} aria-label=${lab} data-k=${key} data-f=${f} data-gr=${ri} data-gc=${gc}
         @keydown=${(e: KeyboardEvent) => gridMove(e, ri, gc)} @change=${(e: Event) => { const x = (e.target as HTMLInputElement).value.trim(), n = Number(x);

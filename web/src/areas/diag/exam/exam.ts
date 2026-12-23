@@ -12,6 +12,7 @@
 import { html, render, type TemplateResult } from "lit-html";
 import { errMsg, every } from "../../../shared/ui/ui";
 import { getFile } from "../../../shared/core/api";
+import { unbound } from "../../../shared/ui/net";
 import { ANSWERS_KEY, type DiagExamClient, type ExamPaper, SESSION_KEY } from "./types";
 import { entryInit, type EntryState, entryView } from "./entry";
 import { type PaperState, paperView } from "./paper";
@@ -198,7 +199,9 @@ export function mountDiagExam(root: HTMLElement, client: DiagExamClient, opt: Di
       const s = paperS();
       if (!s || s.submitting) return;
       s.answers[qid] = v; dirty = true; keepLocal(s.answers);
-      if (s.paper.questions.find((q) => q.id === qid)?.kind === "choice") void flush();
+      // 고르기 답의 바로 저장은 누른 칸에 묶지 않는다(칸 저장과 같음) — 묶이면 저장이 도는 동안 그 칸이 바쁜 모양이 되어 누름이 버려지는데,
+      //   다음 문항으로 넘어가도 같은 자리 보기는 같은 input 을 다시 써서 다음 문항의 같은 번호 보기를 눌러도 고른 것이 안 남았다(12-23 B 선생님 하루 걷기)
+      if (s.paper.questions.find((q) => q.id === qid)?.kind === "choice") void unbound(flush);
       draw();
     },
     play: async (bid: string) => {
