@@ -24,10 +24,12 @@ const SG = {
   countErr: "",
   cSubj: "", cLevel: "중", cKind: "form" as CodeKind, cText: null as string | null,
   center: null as string | null, busy: false, st: "" as SaveSt, stMsg: "", stale: true,
+  /** 저장 실패 때 같은 저장을 다시 보내기(쓴 글은 cText·center 에 남아 있음) */
+  retry: null as (() => void) | null,
 };
 export const staleSettings = (): void => { SG.stale = true; };
 const nowHm = () => new Date().toTimeString().slice(0, 5);
-export const settingsSave = (_app: App) => saveState(SG.st, { detail: SG.stMsg });
+export const settingsSave = (_app: App) => saveState(SG.st, { detail: SG.stMsg, retry: SG.st === "failed" && SG.retry ? SG.retry : undefined });
 
 /** 센터의 기록 수. 늦게 온 앞 센터 응답은 버린다(새 센터 수를 덮지 않게, #161 두 번째 확인 검수 낮음 7) */
 async function loadCounts(app: App): Promise<void> {
@@ -42,12 +44,12 @@ async function loadCounts(app: App): Promise<void> {
 
 async function run(app: App, fn: () => Promise<void>): Promise<void> {
   if (SG.busy) return;
-  SG.busy = true; SG.st = "saving"; SG.stMsg = ""; app.redraw();
+  SG.busy = true; SG.st = "saving"; SG.stMsg = ""; SG.retry = null; app.redraw();
   try {
     await fn();
     if (SG.st === "saving") { SG.st = "saved"; SG.stMsg = `자동 저장됨 ${nowHm()}`; }
   } catch (e) {
-    SG.st = "failed"; SG.stMsg = errMsg(e);
+    SG.st = "failed"; SG.stMsg = errMsg(e); SG.retry = () => void run(app, fn);
     toast(errMsg(e), "bad");
   } finally { SG.busy = false; app.redraw(); }
 }

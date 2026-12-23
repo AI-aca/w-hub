@@ -591,6 +591,63 @@ test("영어(출처·유형형) 문항 입력: 출처 고르기에 '듣기'가 �
   await expect(main.getByLabel("1번째 줄 출처").locator("option"), "저장된 듣기와 늘 두는 듣기가 겹치지 않음").toHaveText(["", "교과서", "부교재", "듣기"]);
 });
 
+// 총괄 12-23 ④: 저장이 실패해도 쓴 글이 칸에 남고 다시 보낼 수 있다.
+//   새 시험의 총평: 시험 만들기(anaEnsure)가 실패하면 전에는 커서가 떠난 칸이 빈 값으로 돌아가 쓴 총평이 사라졌다
+test("새 시험 총평: 시험 만들기가 실패해도 쓴 글이 남고 [저장 안 됨]으로 다시 보내면 저장 · 새로 고쳐도 그대로", async ({ page }) => {
+  test.setTimeout(90_000);
+  await open(page, "an-ed@test.kr", "input", false);
+  await page.getByRole("group", { name: "시험", exact: true }).getByRole("button", { name: "2학기 기말" }).click();
+  const main = page.locator(".main"), memo = main.getByLabel("문항 분석 총평");
+  await expect(memo).toHaveValue("");
+  let fail = true;
+  await page.route("**/api", async (r) => {
+    if (!fail || !String(r.request().postData() ?? "").includes("\"anaEnsure\"")) return r.fallback();
+    await r.fulfill({ status: 500, json: { ok: false, error: "서버 오류", code: "server" } });
+  });
+  await memo.fill("가상 총평: 시험 만들기 실패 뒤에도 남는 글");
+  await memo.blur();
+  await expect(page.locator(".hsave .savest")).toHaveText("저장 안 됨");
+  await expect(page.locator("#toasts")).toContainText("쓴 글은 칸에 남겨 두었습니다");
+  await page.locator(".main h1").click(); // 다른 곳을 누르고 다시 그려도
+  await expect(memo, "실패해도 쓴 글이 칸에 남음").toHaveValue("가상 총평: 시험 만들기 실패 뒤에도 남는 글");
+  fail = false;
+  await page.locator(".hsave button.savest").click();
+  await expect(page.locator(".hsave .savest")).toHaveText("저장됨", { timeout: 15_000 });
+  await page.unroute("**/api");
+  await page.reload();
+  await page.getByRole("group", { name: "시험", exact: true }).getByRole("button", { name: "2학기 기말" }).click();
+  await expect(page.locator(".main").getByLabel("문항 분석 총평")).toHaveValue("가상 총평: 시험 만들기 실패 뒤에도 남는 글", { timeout: 15_000 });
+});
+
+//   단원 설명(내신 설정): 저장이 실패하면 전에는 옛 값으로 돌아가 쓴 설명이 사라졌다
+test("단원 설명: 저장이 실패해도 쓴 글이 남고 [다시 저장]으로 저장 · 새로 고쳐도 그대로", async ({ page }) => {
+  test.setTimeout(90_000);
+  await open(page, "an-adm@test.kr", "input", false);
+  await page.goto("/#/weiz/naesin/qsettings");
+  const card = page.locator("table[aria-label='단원 설명']");
+  const sel = page.locator(".main .card", { has: card }).locator("select");
+  await sel.first().selectOption("수학"); // 과목(앞 시험이 과목 순서를 바꿈)
+  await sel.nth(1).selectOption("중");
+  const inp = card.getByLabel("[중2] 수와 식 (22개정) 설명", { exact: true });
+  await expect(inp).toBeEnabled({ timeout: 15_000 });
+  let fail = true;
+  await page.route("**/api", async (r) => {
+    if (!fail || !String(r.request().postData() ?? "").includes("\"anaUnitNoteSave\"")) return r.fallback();
+    await r.fulfill({ status: 500, json: { ok: false, error: "서버 오류", code: "server" } });
+  });
+  await inp.fill("가상 단원 설명: 실패 뒤에도 남는 글");
+  await inp.blur();
+  await expect(card.getByRole("alert")).toContainText("저장하지 못했습니다");
+  await expect(inp, "실패해도 쓴 글이 칸에 남음").toHaveValue("가상 단원 설명: 실패 뒤에도 남는 글");
+  await expect(inp).toHaveAttribute("aria-invalid", "true");
+  fail = false;
+  await card.getByRole("button", { name: "다시 저장" }).click();
+  await expect(card.getByRole("alert")).toHaveCount(0, { timeout: 15_000 });
+  await page.unroute("**/api");
+  await page.reload();
+  await expect(page.locator("table[aria-label='단원 설명']").getByLabel("[중2] 수와 식 (22개정) 설명", { exact: true })).toHaveValue("가상 단원 설명: 실패 뒤에도 남는 글", { timeout: 15_000 });
+});
+
 test("영역이 꺼져 있으면 분석 메뉴가 보이지 않는다", async ({ page }) => {
   sql(`update core.workspace_areas set ready = false where workspace_id = 'weiz' and area = 'analysis'`);
   await prepare(page);

@@ -50,6 +50,7 @@ test("준비: 과정·학기·과목 둘·반 둘·주차 둘(수학 줄)·수�
   S.s1 = t.sessions.find((x: J) => x.on_date === "2026-11-07").id;
   S.s2 = t.sessions.find((x: J) => x.on_date === "2026-11-14").id;
   S.w2 = t.weeks.find((x: J) => x.category === "수학" && x.label === "2주차").id;
+  S.w1 = t.weeks.find((x: J) => x.category === "수학" && x.label === "1주차").id;
   for (const [name, cls] of [["가상하나", S.A], ["가상두리", S.A], ["가상세찬", S.B]]) {
     const st = await call(request, "studentSave", { name });
     await call(request, "rosterAdd", { course_id: S.course, student_ids: [st.id] });
@@ -95,6 +96,21 @@ test("왼쪽 목록: 옛 [성적 입력] · [입력 현황] 줄 없이 [주간 �
   await expect(page.getByRole("table", { name: "가상가반 대수 출결 표" })).toBeVisible(LOAD);
 });
 
+// 총괄 12-23(PR 400 사진 확인): 빈 출결에 '출석'을 둘 차례로 고르면 'N명 입력'이 둘 늘어난다(입력 수는 저장 뒤 다시 읽은 표에서 오므로 '저장됨'보다 잠깐 늦을 수 있음)
+test("빈 출결 둘에 차례로 '출석' → 'N명 입력'이 0 에서 2 로 · 새로 고쳐도 그대로", async ({ page }) => {
+  await owner(page, `week/now/${S.A}/${S.alg}/${S.w1}`); // 2주차는 앞 시험이 가상하나 출결을 넣었다
+  const note = page.getByTestId("week-note");
+  await expect(note).toContainText("0/2명 입력", LOAD);
+  for (const n of ["가상하나", "가상두리"]) {
+    const s = page.waitForResponse((r) => r.url() === API && (r.request().postDataJSON() as J | null)?.action === "recordSave");
+    await page.getByLabel(`${n} 출결`, { exact: true }).selectOption("출석");
+    await s;
+  }
+  await expect(note, "둘째 저장 뒤 다시 읽은 표의 입력 수").toContainText("2/2명 입력", LOAD);
+  await page.reload();
+  await expect(page.getByTestId("week-note")).toContainText("2/2명 입력", LOAD);
+});
+
 // 찾기 시험 A37(항목 117): 칸 저장이 끝난 뒤 표를 새로 받는 사이, 고른 값이 '-'(옛 서버 값)로 돌아가 보이던 것.
 //   저장 응답은 왔는데 새 표(weekSheet)가 아직 오지 않은 때를 붙잡아 만든다 — 출결 다음 바로 과제를 고른 꼴(앞 칸 저장 뒤 받는 표가 뒤 칸 저장 전 것)
 test("항목 117 A37: 저장 뒤 새 표를 받는 사이에도 고른 값이 그대로 · 늦게 온 옛 표가 새 값을 덮지 않음", async ({ page }) => {
@@ -129,4 +145,23 @@ test("항목 117 A37: 저장 뒤 새 표를 받는 사이에도 고른 값이 �
   await page.reload();
   await expect(att).toHaveValue("결석", LOAD);
   await expect(hw).toHaveValue("B");
+});
+
+// 총괄 12-23 ①: 횟수 칸에 넣은 0 은 '-'(빈칸)가 아니라 0 으로 보인다(0 도 'N명 입력'에 세므로). 지우면 빈칸('-')으로
+test("횟수 칸: 넣은 0 은 0 으로 보이고 새로 고쳐도 0 · 지우면 빈칸", async ({ page }) => {
+  await owner(page, `week/now/${S.A}/${S.alg}/${S.w2}`);
+  const beh = page.getByLabel("가상두리 태도 지적", { exact: true });
+  await expect(beh).toBeVisible(LOAD);
+  const saved = () => page.waitForResponse((r) => r.url() === API && (r.request().postDataJSON() as J | null)?.action === "recordSave" && (r.request().postDataJSON() as J).field === "beh");
+  let s = saved();
+  await beh.fill("0"); await beh.press("Tab");
+  await s;
+  await expect(beh, "저장 뒤에도 0").toHaveValue("0");
+  await page.reload();
+  await expect(beh, "새로 고쳐도 0 (빈칸 '-' 아님)").toHaveValue("0", LOAD);
+  s = saved();
+  await beh.fill(""); await beh.press("Tab");
+  await s;
+  await page.reload();
+  await expect(beh, "지운 칸은 빈칸").toHaveValue("", LOAD);
 });

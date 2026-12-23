@@ -51,11 +51,12 @@ export function nowView(app: App, sh: Sheet, p: Pick): TemplateResult {
   const chk = (r: Row, ri: number, ci: number, f: "book", on: boolean) => html`<input type="checkbox" .checked=${live(on)} ?disabled=${dis(r)} style=${mark(k(r.student.id, f))}
     aria-invalid=${held(k(r.student.id, f)) ? "true" : "false"} title=${held(k(r.student.id, f)) ? heldTip : ""} aria-label=${`${who(r.student)} ${KO[f]}`} data-k=${k(r.student.id, f)} data-f=${f} data-gr=${ri} data-gc=${ci} @keydown=${mv(ri, ci)}
     @change=${(e: Event) => save(r, f, String((e.target as HTMLInputElement).checked))}>`;
-  // 숫자 칸(총괄 판정 12-20 — 고르기보다 치는 쪽이 빠름, Tab 으로 다음 칸): 횟수(태도 지적 · 노트 미흡 · 발표) = 0~50 정수, 빈 칸 = 0 ·
+  // 숫자 칸(총괄 판정 12-20 — 고르기보다 치는 쪽이 빠름, Tab 으로 다음 칸): 횟수(태도 지적 · 노트 미흡 · 발표) = 0~50 정수, 빈 칸 = 0(셈) ·
+  //   넣은 0 은 0 으로, 빈칸만 '-'(넣은 0 도 'N명 입력'에 들어가므로 보이게 · 지우면 빈칸으로 — 총괄 12-23)
   //   테스트(점수) = 이 수업의 테스트 칸(records.test, 0~100 · 빈 칸은 안 봄 — 평균에서 뺌)
   const num = (r: Row, ri: number, ci: number, f: "beh" | "nt" | "act" | "test") => {
     const int = f !== "test", max = int ? 50 : 100, v = r[f];
-    const key = k(r.student.id, f), saved = savedVal(key, v == null || (int && v === 0) ? "" : String(v));
+    const key = k(r.student.id, f), saved = savedVal(key, v == null ? "" : String(v));
     return html`<input class=${card ? "sel" : "cin"} type="number" min="0" max=${max} step=${int ? "1" : "0.1"} inputmode=${int ? "numeric" : "decimal"} placeholder="-" style=${numStyle(key, dis(r))}
       aria-invalid=${held(key) ? "true" : "false"} ?disabled=${dis(r)} .value=${live(held(key) ? RQ.get(key)!.raw : D.value(key, saved))} @input=${D.input(key)} @blur=${D.blur(key, saved)}
       aria-label=${`${who(r.student)} ${KO[f]}`} data-k=${key} data-f=${f} data-gr=${ri} data-gc=${ci} @keydown=${mv(ri, ci)} @change=${(e: Event) => {
