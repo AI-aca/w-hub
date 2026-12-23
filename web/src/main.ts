@@ -13,6 +13,7 @@ import type { MeResp } from "./shared/core/types";
 import { errMsg, holdToasts, reloadPage, replayToasts, stopLoops, toast } from "./shared/ui/ui";
 import { initNet, quietly } from "./shared/ui/net";
 import { watchStickHeads } from "./shared/ui/stickhead";
+import { watchGridFit } from "./shared/ui/fit";
 import { watchMiniTip } from "./shell/minitip";
 import type { App, View } from "./shell/app";
 import { can, seenCenters } from "./shell/app";
@@ -237,6 +238,7 @@ async function boot(): Promise<void> {
   token.onChange(() => { if (!token.get()) stopLoops(); }); // 로그아웃·만료: 5초 확인·다시 보내기 등 주기 작업을 모두 멈춤
   window.addEventListener("hashchange", draw);
   document.addEventListener("click", sheetClick);
+  watchGridFit(); // 본문 표 상자 높이를 창에 남은 높이로(shared/ui/fit.ts)
   watchStickHeads(); // 좁은 화면에서 쪽을 굴리면 표 머리 줄이 위에 따라옴(항목 117 총괄 051252 고침 8)
   watchMiniTip(); // 접은 왼쪽 목록 아이콘에 올리면 이름을 띄움(shell/minitip.ts)
   watchMore(); // 가로로 넘치는 줄의 '더 있음' 표시(탭 줄 밖 단추 묶음·표 상자도, 117 2절 표 25~28)

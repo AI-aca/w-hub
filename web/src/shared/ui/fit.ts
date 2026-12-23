@@ -69,3 +69,41 @@ class FitDown extends Directive {
 }
 /** 오른쪽 붙박이 칸을 창 높이 안에 맞춘다(위 설명). self = 칸 자체가 격자(면접 예상질문 — 두 칸을 한꺼번에 맞춤) */
 export const fitDown = directive(FitDown);
+
+// ---- 본문 표 상자(.gridwrap) 높이: 창에 남은 높이로(사이트 전체 훑기 12-23 — 표 상자도 굴러가고 본문도 굴러가 두 번 내려야 끝이 보였다) ----
+// 예전 묶음은 CSS 한 값(calc(100vh - 260px))이라 표 위 줄(고르기 · 안내 · 탭)이 그보다 많으면 본문이 같이 굴렀다. 화면에 숫자를 박지 않고 잰다:
+//   본문에 표 상자가 하나 = 그 상자의 최대 높이 = 본문 보이는 높이 − 상자 위치 − 상자 아래 줄 − 본문 아래 여백(본문은 굴러가지 않음).
+//   남는 높이가 MIN 보다 작거나 표 상자가 여럿 = 상자 높이를 묶지 않음(본문째 하나로 굴림 — 긴 화면이 본문째 굴러가는 것은 괜찮다).
+//   창(모달) 안 표 · 767px 아래(좁은 화면은 이미 묶지 않음, frame.css)는 건드리지 않는다. 상자 · 본문의 굴린 자리는 그대로 둔다.
+function fitGrids(): void {
+  const c = document.querySelector<HTMLElement>("main.main>.content");
+  if (!c) return;
+  const all = [...c.querySelectorAll<HTMLElement>(".gridwrap")].filter((g) => !g.closest("dialog") && g.getClientRects().length > 0);
+  if (!all.length) return;
+  if (matchMedia("(max-width:767px)").matches) { for (const g of all) g.style.removeProperty("max-height"); return; }
+  if (all.length > 1) { for (const g of all) g.style.maxHeight = "none"; return; }
+  const g = all[0], keep = g.scrollTop, keepC = c.scrollTop;
+  g.style.maxHeight = "none"; // 제 높이로 펴서 잰다(묶인 높이로 재면 표가 길어져도 늘지 않음)
+  const cr = c.getBoundingClientRect(), gr = g.getBoundingClientRect();
+  const top = gr.top - cr.top + c.scrollTop, bottom = gr.bottom - cr.top + c.scrollTop;
+  let last = bottom;
+  for (const k of c.children) {
+    const r = k.getBoundingClientRect();
+    if (r.height) last = Math.max(last, r.bottom - cr.top + c.scrollTop + (parseFloat(getComputedStyle(k).marginBottom) || 0));
+  }
+  const pad = parseFloat(getComputedStyle(c).paddingBottom) || 0;
+  const h = Math.floor(c.clientHeight - top - (last - bottom) - pad);
+  g.style.maxHeight = h >= MIN ? `${h}px` : "none";
+  g.scrollTop = keep; c.scrollTop = keepC;
+}
+let gridQueued = false;
+function fitGridsLater(): void {
+  if (gridQueued) return;
+  gridQueued = true;
+  requestAnimationFrame(() => { gridQueued = false; fitGrids(); });
+}
+/** 앱을 띄울 때 한 번(main.ts): 화면이 바뀌거나(본문 안 태그가 늘고 줄 때) 창 크기가 바뀌면 표 상자 높이를 다시 잰다 */
+export function watchGridFit(): void {
+  new MutationObserver(() => fitGridsLater()).observe(document.body, { childList: true, subtree: true });
+  addEventListener("resize", () => fitGridsLater());
+}
