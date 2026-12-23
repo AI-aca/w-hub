@@ -18,9 +18,14 @@ async function liveRows(tx: Tx, ws: string, grade?: string): Promise<ClassRow[]>
 }
 async function listOut(tx: Tx, ws: string) {
   const rows = await liveRows(tx, ws);
+  // 학급마다 그 학년 · 그 학급 이름으로 남은 진단 응시 수(학급을 모두 빼는 저장 전에 화면이 묻는 데 씀). 응시는 학급을 이름 글자로 들고 있어 빼도 기록은 그대로다
+  const took = await tx`select a.grade_at, a.class_name, count(*)::int as n from assess.attempts a join assess.assessments s on s.id = a.assessment_id
+    where s.workspace_id = ${ws} and s.kind = 'diag' and a.deleted_at is null and a.class_name <> '' group by a.grade_at, a.class_name`;
+  const taken = new Map<string, number>();
+  for (const t of took) { const k = `${normGrade(t.grade_at as string | null)}|${t.class_name}`; taken.set(k, (taken.get(k) ?? 0) + (t.n as number)); }
   const grades = [...new Set(rows.map((r) => r.grade))].map((g) => {
     const rs = rows.filter((r) => r.grade === g);
-    return { grade: g, stamp: stampOf(rs), rows: rs.map(({ id, name, sort, is_below, ver }) => ({ id, name, sort, is_below, ver })) };
+    return { grade: g, stamp: stampOf(rs), rows: rs.map(({ id, name, sort, is_below, ver }) => ({ id, name, sort, is_below, ver, taken: taken.get(`${g}|${name}`) ?? 0 })) };
   });
   const removed = await tx`select d.id::int as id, d.grade, d.name, d.deleted_at from assess.diag_classes d where d.workspace_id = ${ws} and d.deleted_at is not null
     and not exists (select 1 from assess.diag_classes l where l.workspace_id = d.workspace_id and l.grade = d.grade and l.name = d.name and l.deleted_at is null)

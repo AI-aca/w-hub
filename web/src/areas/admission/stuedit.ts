@@ -10,6 +10,7 @@ import { redraw, ST } from "./studentpage";
 import { blank, canWrite, changed, closePage, count, cur, curSchool, dirty, isFinal, type Item, items, limitOf, name, P, pickSchool, type Resp, save, saved, saveMemo, schools, SPLIT, splitParts, submit, text, toSave } from "./stuessay";
 import { KIND_KO, schoolTabs } from "./essayschools";
 import { grow } from "../../shared/ui/textbox";
+import { fitDown } from "../../shared/ui/fit";
 import { saveState } from "../../shared/ui/save_state";
 import { live } from "lit-html/directives/live.js";
 import { annotRead, layoutAnnots, segsOf } from "./annot_layout";
@@ -84,7 +85,7 @@ function history(d: Resp, it: Item, w: boolean): TemplateResult {
 function side(d: Resp, it: Item): TemplateResult {
   const memo = P.memo ?? d.profile.student_memo, an = d.annotations.filter((a) => a.school_name === it.school && a.question_label === it.label);
   const tabs = [["fb", "선생님 피드백"], ["check", "체크리스트"], ["annot", `첨삭 메모${an.length ? ` ${an.length}` : ""}`]] as const;
-  return html`<div class="ps-side">
+  return html`<div class="ps-side" ${fitDown()}>
     <div class="card" aria-label="학생 메모"><div class="ch"><h3>학생 메모 <span class="note">(기준일: ${d.profile.memo_at ? when(d.profile.memo_at) : "-"})</span></h3></div>
       <div class="cb"><textarea ${grow()} class="ps-ta" maxlength="5000" aria-label="학생 메모 글" placeholder="메모를 입력하세요…" .value=${live(memo)}
         @input=${(e: Event) => { P.memo = (e.target as HTMLTextAreaElement).value; redraw(); }}></textarea>

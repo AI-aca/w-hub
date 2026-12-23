@@ -14,6 +14,7 @@ import type { MeResp } from "./shared/core/types";
 import { errMsg, holdToasts, reloadPage, replayToasts, stopLoops, toast } from "./shared/ui/ui";
 import { initNet, quietly } from "./shared/ui/net";
 import { watchStickHeads } from "./shared/ui/stickhead";
+import { watchGridFit } from "./shared/ui/fit";
 import { watchMiniTip } from "./shell/minitip";
 import type { App } from "./shell/app";
 import { can, seenCenters } from "./shell/app";
@@ -239,6 +240,7 @@ async function boot(): Promise<void> {
   // 나중에 받은 영역 코드가 건 주소 바뀜 듣기보다 그리기가 뒤에 오게(예전처럼 — 영역 코드는 처음부터 실려 그 듣기가 먼저 걸려 있었다)
   onViewLoaded(() => { window.removeEventListener("hashchange", draw); window.addEventListener("hashchange", draw); });
   document.addEventListener("click", sheetClick);
+  watchGridFit(); // 본문 표 상자 높이를 창에 남은 높이로(shared/ui/fit.ts)
   watchStickHeads(); // 좁은 화면에서 쪽을 굴리면 표 머리 줄이 위에 따라옴(항목 117 총괄 051252 고침 8)
   watchMiniTip(); // 접은 왼쪽 목록 아이콘에 올리면 이름을 띄움(shell/minitip.ts)
   watchMore(); // 가로로 넘치는 줄의 '더 있음' 표시(탭 줄 밖 단추 묶음·표 상자도, 117 2절 표 25~28)
