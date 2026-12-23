@@ -44,9 +44,10 @@ async function save(app: App): Promise<void> {
   const had = cur()?.rows ?? [];
   if (!rows.length && !had.length) { toast("학급을 하나 이상 넣어 주세요.", "bad"); return; }
   if (!rows.length) {
-    const n = had.reduce((a, r) => a + (r.taken ?? 0), 0);
+    // taken 은 서버가 센 응시 수. 옛 서버(배포 전)는 주지 않으므로 그때는 있다 없다 말하지 않는다
+    const n = had.reduce((a, r) => a + (r.taken ?? 0), 0), known = had.every((r) => typeof r.taken === "number");
     const msg = `${C.grade} 학년의 학급 ${had.length}개(${had.map((r) => r.name).join(', ')})를 모두 빼면 이 학년이 학급 목록에서 빠집니다. `
-      + (n ? `이 학급들로 남은 응시 기록 ${n}건은 그대로 남지만, 이 학년 응시의 학급 추천 · 학급 평균 비교에 쓸 학급이 없어집니다. ` : "이 학급들로 남은 응시 기록은 없습니다. ")
+      + (!known ? "이 학급들로 남은 응시 기록은 지워지지 않습니다. " : n ? `이 학급들로 남은 응시 기록 ${n}건은 그대로 남지만, 이 학년 응시의 학급 추천 · 학급 평균 비교에 쓸 학급이 없어집니다. ` : "이 학급들로 남은 응시 기록은 없습니다. ")
       + "같은 이름을 다시 넣으면 되살아납니다.";
     if (!(await ask("학년 빼기", msg, "모두 빼고 저장"))) return;
   }
