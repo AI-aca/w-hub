@@ -9,7 +9,7 @@ import { go, href, withQ } from "../../shared/core/route";
 import type { App, View } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
-import { orgGo } from "../../shell/denied";
+import { naesinNeed } from "../../shell/denied";
 import { A, activeSubjects, centerName, keyStr, loadBoot, loadList, loadMarks, type PaperItem, picked, resetA, savePick, schoolOf, schoolsOf, shownSchools } from "./state";
 import { clearPaperQueue, deletePaper, E, ensureStamp, openEditor, paperSave } from "./editor";
 import { openPaperLog } from "./log";
@@ -61,8 +61,8 @@ export async function paperPick(app: App, fn: () => void): Promise<void> {
 
 /** 덜 골랐을 때 본문 안내 한 가지 모양 */
 function guide(app: App): TemplateResult {
-  if (!activeSubjects().length) return html`<div class="card"><div class="empty">이 센터에 사용 중인 과목이 없습니다. ${can(app, "analysis", "admin") ? html`<a class="btn sm" href=${href(app.ws, "naesin", "qsettings")}>내신 설정에서 과목 넣기</a>` : "과목은 내신 설정(관리 권한)에서 만듭니다."}</div></div>`;
-  if (!shownSchools().length) return html`<div class="card"><div class="empty">이 센터에 등록된 학교가 없습니다. ${orgGo(app, "학교를 추가해 주세요", "학교 추가를")}.</div></div>`;
+  const need = naesinNeed(app, !!activeSubjects().length, !!shownSchools().length); // 없는 것(과목 · 학교)을 상자 하나에 모아
+  if (need) return need;
   return html`<div class="card"><div class="empty">조건 줄에서 학교·학년·시험을 고르세요.</div></div>`;
 }
 
@@ -105,7 +105,7 @@ function main(app: App, tab: string, cond: TemplateResult): TemplateResult {
   const body = (t: TemplateResult) => html`${hd}<div class="content ana">${t}</div>`;
   if (tab === "settings") return body(adm ? settingsMain(app)
     : html`<div class="card"><div class="empty">내신 설정은 관리 권한이 있는 분만 쓸 수 있습니다.</div></div>`);
-  if (!A.subject) return body(guide(app));
+  if (!A.subject || !schoolsOf().length) return body(guide(app)); // 학교가 하나라도 있으면(사용 안 함 포함) 목록 · 통계는 그대로 — 남은 시험지가 사라지지 않게
   if (tab === "stats") return body(statsMain(app));
   if (tab === "list") return body(listMain(app, (p: PaperItem, to: OpenTo) => void openFromList(app, p, to)));
   if (!isPicked) return body(guide(app));

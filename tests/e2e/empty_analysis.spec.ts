@@ -7,6 +7,10 @@ test("기출 분석 과목 0개: 편집 선생님은 안내 글, 원장은 [내�
   await login(page, EDITOR);
   await open(page, "naesin/qinput", "기출_편집");
   await expect(page.locator("main.main")).toContainText("과목은 내신 설정(관리 권한)에서 만듭니다.");
+  // 과목 · 학교 안내는 본문 상자 하나에만 — 고르기 줄에는 고르는 것만(총괄 결정 12-24)
+  await expect(page.getByTestId("naesin-need")).toHaveCount(1);
+  await expect(page.getByTestId("naesin-need")).toContainText("학교");
+  await expect(page.locator(".cond")).not.toContainText(/만듭니다|없습니다|내신 설정/);
   await expect(page.locator("main.main").getByRole("link", { name: "내신 설정에서 과목 넣기" })).toHaveCount(0);
   const op = await (await browser.newContext({ baseURL: test.info().project.use.baseURL })).newPage();
   await login(op, OWNER);
