@@ -42,7 +42,8 @@ export function logLines(app: App, L: Fu[], after: () => void): TemplateResult {
       @click=${async () => {
         if (DEL.busy || !(await ask("기록 삭제", `${md(f.on_date)} ${f.kind} 기록을 삭제할까요?`, "삭제"))) return;
         await DEL.run(() => app.redraw(), async () => {
-          try { await track(api("followupDelete", { id: f.id })); fuDirty.n++; toast("삭제했습니다.", "ok"); after(); } catch (e) { toast(errMsg(e), "bad"); }
+          try { await track(api("followupDelete", { id: f.id })); fuDirty.n++; toast("삭제했습니다.", "ok"); after(); }
+          catch (e) { toast(errMsg(e), "bad"); if ((e as { code?: string }).code === "not_found") { fuDirty.n++; after(); } } // 다른 창이 먼저 지움 → 새로 받아 줄도 뺌
         });
       }}>✕</button>` : nothing}</div>`)}</div>`;
 }

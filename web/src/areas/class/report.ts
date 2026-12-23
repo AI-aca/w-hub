@@ -20,7 +20,7 @@ import { can, wsName } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
 import { barsChart, trendFromSeries } from "./charts";
 import { f1, partTag, sg } from "./evaltext";
-import { cellSave, classLogButton, saveView } from "./log";
+import { cellSave, classLogButton, heldRaw, saveView } from "./log";
 import { classes, mdText, S } from "./state";
 import { classCond, condRow, EVC, setupGo, termGo } from "./cond";
 import { weeklyDirty } from "./week_state";
@@ -39,15 +39,24 @@ const R = { key: "", dirty: -1, data: null as Resp | null, err: "", sid: "", all
 interface PlanRow { student_id: string; line: number; title: string; academy: string; home: string; goal: string; ver: number }
 type PlanF = "title" | "academy" | "home" | "goal";
 const PLAN_F: [PlanF, string, number][] = [["title", "제목", 40], ["academy", "학원에서 할 일", 300], ["home", "가정에서 할 일", 300], ["goal", "목표", 120]];
-const E = { key: "", plans: [] as PlanRow[], sends: [] as Send[], err: "" };
-async function loadExtra(app: App, k: number): Promise<void> {
+const E = { key: "", ok: false, plans: [] as PlanRow[], sends: [] as Send[], err: "", wait: Promise.resolve() };
+function loadExtra(app: App, k: number): Promise<void> {
+  if (E.key !== `${S.termId}:${k}`) { E.plans = []; E.sends = []; } // 앞 차수의 계획 · 보낸 날을 이 차수 것처럼 보이지 않게
+  return E.wait = getExtra(app, k);
+}
+async function getExtra(app: App, k: number): Promise<void> {
   const key = `${S.termId}:${k}`;
-  E.key = key; E.err = "";
-  try { const x = await api<{ plans: PlanRow[]; sends: Send[] }>("reportExtra", { term_id: S.termId, k }); if (E.key === key) { E.plans = x.plans; E.sends = x.sends; } }
+  E.key = key; E.ok = false; E.err = "";
+  try { const x = await api<{ plans: PlanRow[]; sends: Send[] }>("reportExtra", { term_id: S.termId, k }); if (E.key === key) { E.plans = x.plans; E.sends = x.sends; E.ok = true; } }
   catch (e) { if (E.key === key) E.err = errMsg(e); }
   app.redraw();
 }
-const extraOk = (k: number) => E.key === `${S.termId}:${k}`;
+const extraOk = (k: number) => E.ok && E.key === `${S.termId}:${k}`;
+/** 계획 · 보낸 날이 올 때까지 기다린다(받는 중이면 그것을, 못 받았으면 다시). 고치기 창과 인쇄가 빈 계획으로 그려지지 않게(저장 걷기 12-23) */
+async function extraReady(app: App, k: number): Promise<boolean> {
+  if (!extraOk(k)) await (E.key === `${S.termId}:${k}` && !E.err ? E.wait : loadExtra(app, k));
+  return extraOk(k);
+}
 const linesOf = (sid: string) => E.plans.filter((p) => p.student_id === sid);
 /** 종이의 실행 계획: 자동 문안 줄(서버 actionPlan) 위에 손으로 적은 칸을 덮는다(적은 칸만). 손으로만 적은 줄은 더한다(3줄까지) */
 function planOf(r: Rep): Plan[] {
@@ -73,8 +82,11 @@ const V = { open: "", pushed: false, after: "", pick: new Set<string>(), pickKey
 const reportHref = (app: App, cid: number, k: KP, o = "") => withQ(href(app.ws, "class", String(S.termId), "report", String(cid), ...kSeg(k)), { o });
 
 /** 리포트 종이(한 학생 3쪽)들만 인쇄 창으로. PDF 는 인쇄 창의 'PDF로 저장'(기존 방법) */
-const printReps = (app: App, d: Resp, cname: string, reps: Rep[]) => printPapers(() => html`${reps.map((r) => d.nov ? novSheet(app, r, cname, d, planOf(r)) : sheet(app, r, cname, d))}`, undefined,
+const printReps = async (app: App, d: Resp, cname: string, reps: Rep[]): Promise<void> => {
+  if (hasK(d) && !(await extraReady(app, d.k))) { toast(`적어 둔 실행 계획을 받지 못해 인쇄하지 않았습니다. 다시 눌러 주세요. ${E.err}`, "bad"); return; }
+  return printPapers(() => html`${reps.map((r) => d.nov ? novSheet(app, r, cname, d, planOf(r)) : sheet(app, r, cname, d))}`, undefined,
   `[학습 성취 분석 리포트] ${reps.length === 1 ? `${reps[0].name}(${cname})` : `${cname} ${reps.length}명`}`);
+};
 
 export function reportMain(app: App, cPart?: string, kPart?: string): TemplateResult {
   const cls = classes();
@@ -171,10 +183,27 @@ function body(app: App, d: Resp, cid: number, kq: KP): TemplateResult {
   </table></div></div>`;
 }
 
+/** 고치기 옆 창의 쓰던 글: 다른 칸의 저장이 끝나 창을 다시 그려도 쓰는 중 · 보내는 중 · 못 보낸 글을 저장된 값으로 되돌리지 않는다(저장 걷기 12-23).
+ *  dirty = 바꿈(change)으로 아직 보내지 않은 글이 있는가(닫을 때 물음) */
+function typing() {
+  const T = new Map<string, string>(), un = new Map<string, string>();
+  const forget = (key: string) => { T.delete(key); un.delete(key); };
+  return {
+    forget,
+    /** empty = 못 보낸 값이 빈 글일 때 보일 글(총평은 비우면 자동 문안) */
+    value: (key: string, saved: string, empty = ""): string => T.get(key) ?? ((heldRaw(key) ?? saved) || empty),
+    input: (key: string, saved: string) => (e: Event) => { const v = (e.target as HTMLTextAreaElement).value; T.set(key, v); un.set(key, saved); },
+    blur: (key: string, saved: string) => () => { if (T.get(key) === saved) forget(key); },
+    sent: (key: string) => { un.delete(key); },
+    done: (key: string, v: string) => { if (T.get(key) === v) T.delete(key); },
+    dirty: (): boolean => [...un].some(([key, saved]) => T.get(key) !== saved),
+  };
+}
+
 /** 총평 고치기(옆 창): 칸을 바꾸면 바로 저장(공용 칸 저장 줄 — from · 충돌 창 · 담당 강사 403 안내 · 저장 표시) */
 function summaryEditor(app: App, r: Rep, k: number, kn: string): void {
   const key = `report:${S.termId}:${r.student_id}:${k}`;
-  let typed: string | null = null; // 칸에 쓰는 중인 글(바꿈 change 로 저장을 보내기 전). 닫거나 옮기면 고친 것으로 묻는다
+  const T = typing(); // 칸에 쓰는 중인 글(총평 · 실행 계획)
   // 총평 칸 저장. from = 보던 저장본(저장본이 없으면 "" — 자동 문안은 저장본이 아님). 빈 글 = 저장본을 지워 자동 문안으로
   const save = (text: string, reset = false, redraw?: () => void): boolean => {
     // 3000자 넘으면 보내지 않고 알림. 칸의 글은 그대로 두어 줄여서 다시 저장할 수 있게(서버도 거절)
@@ -192,18 +221,20 @@ function summaryEditor(app: App, r: Rep, k: number, kn: string): void {
       },
       show: (v) => { const t = String(v ?? ""); return !t ? "자동 문안" : t.length > 60 ? `${t.slice(0, 60)}…` : t; },
       set: (v) => { const t = String(v ?? ""); r.summary.text = t || r.summary.auto; r.summary.saved = !!t; redraw?.(); },
-      drop: () => { weeklyDirty.n++; app.redraw(); redraw?.(); }, // 서버가 막음(담당 강사의 남의 반 학생 등) → 서버 값으로 다시 읽고 칸도 되돌림
+      ok: () => { T.done(key, body); redraw?.(); },
+      drop: () => { T.done(key, body); weeklyDirty.n++; app.redraw(); redraw?.(); }, // 서버가 막음(담당 강사의 남의 반 학생 등) → 서버 값으로 다시 읽고 칸도 되돌림
     });
     return true;
   };
-  openSheet(`${r.name} 리포트 ${kn} 고치기`, (_close, redraw) => html`<div class="db"><div class="rp-sum">
-      <textarea ${grow()} aria-label="총평" .value=${live(r.summary.text)} @input=${(e: Event) => { typed = (e.target as HTMLTextAreaElement).value; }}
-        @change=${(e: Event) => { if (save((e.target as HTMLTextAreaElement).value, false, redraw)) typed = null; }}></textarea>
+  const h = openSheet(`${r.name} 리포트 ${kn} 고치기`, (_close, redraw) => html`<div class="db"><div class="rp-sum">
+      <textarea ${grow()} aria-label="총평" .value=${live(T.value(key, r.summary.text, r.summary.auto))} @input=${T.input(key, r.summary.text)} @blur=${T.blur(key, r.summary.text)}
+        @change=${(e: Event) => { if (save((e.target as HTMLTextAreaElement).value, false, redraw)) T.sent(key); }}></textarea>
       <div class="rp-tools"><span class="note">${r.summary.saved ? "저장된 총평 · 고치면 바로 저장" : "자동 문안 · 고치면 바로 저장"}</span>
-        <button class="btn sm" @click=${() => { typed = null; save("", true, redraw); }}>자동 문안 다시 넣기</button></div></div>
+        <button class="btn sm" @click=${() => { T.forget(key); save("", true, redraw); }}>자동 문안 다시 넣기</button></div></div>
       <p class="note">리포트 1쪽 맨 위 총평 칸에 들어갑니다. 비우고 저장하면 자동 문안으로 돌아갑니다.</p>
-      ${planEditor(app, r, k, redraw)}</div>`,
-    { subtitle: () => `${r.name} · 리포트 ${kn}`, dirty: () => typed !== null && typed !== r.summary.text, leave: null }); // 칸 저장 실패는 창 없이도 알림·저장 표시로 보임(dialog.ts leave 주석) — 학생 상세(dash)와 같게
+      ${planEditor(app, r, k, T, redraw)}</div>`,
+    { subtitle: () => `${r.name} · 리포트 ${kn}`, dirty: T.dirty, leave: null }); // 칸 저장 실패는 창 없이도 알림·저장 표시로 보임(dialog.ts leave 주석) — 학생 상세(dash)와 같게
+  if (!extraOk(k)) void extraReady(app, k).then(h.redraw); // 창은 app.redraw 로 다시 그려지지 않는다 — 계획이 창보다 늦게 오면 적어 둔 칸이 빈칸으로 남았다
 }
 
 
@@ -277,13 +308,14 @@ export function reportSendMain(app: App, cPart?: string, kPart?: string): Templa
   const body = condRow(html`${clsSelect(c.id, (id) => to(id, kq))}${d ? kSelect(d, (k) => to(c.id, k)) : nothing}${E.sends && d && hasK(d) ? sentNote(d.students.length) : nothing}`);
   const hd = hd0(body, [c.name, d && hasK(d) ? `리포트 ${kName(d)}` : ""].filter(Boolean).join(" · "));
   if (R.err) return html`${hd}<div class="content">${failHere(R.err, () => { R.key = ""; R.err = ""; app.redraw(); })}</div>`;
+  if (d && hasK(d) && E.err) return html`${hd}<div class="content">${failHere(E.err, () => { void loadExtra(app, d.k); app.redraw(); })}</div>`;
   if (!d || (hasK(d) && !extraOk(d.k))) return html`${hd}<div class="loading">불러오는 중…</div>`;
   if (!hasK(d)) return html`${hd}<div class="content"><div class="card"><div class="empty">아직 리포트 기간이 없습니다(학기 ${EV} 3회마다 한 기간).${rulesGo(app)}</div></div></div>`;
   return html`${hd}<div class="content">${sendsTable(app, { kind: "report", k: d.k, cls: c.id, sends: E.sends })}</div>`;
 }
 
 /** 고치기 옆 창의 실행 계획(3줄 × 제목 · 학원 · 가정 · 목표). 칸을 옮기면 그 칸만 저장. 빈 칸은 종이에 자동 문안이 그대로 나간다 */
-function planEditor(app: App, r: Rep, k: number, redraw: () => void): TemplateResult {
+function planEditor(app: App, r: Rep, k: number, T: ReturnType<typeof typing>, redraw: () => void): TemplateResult {
   const auto = r.plan;
   const val = (line: number, f: PlanF) => E.plans.find((p) => p.student_id === r.student_id && p.line === line)?.[f] ?? "";
   const put = (line: number, f: PlanF, v: string) => {
@@ -292,8 +324,9 @@ function planEditor(app: App, r: Rep, k: number, redraw: () => void): TemplateRe
     E.plans = E.plans.filter((p) => p.title || p.academy || p.home || p.goal);
   };
   const autoOf = (line: number, f: PlanF) => { const a = auto[line - 1]; return a ? (f === "title" ? a.t : f === "academy" ? a.a : f === "home" ? a.h : a.goal) : ""; };
+  const keyOf = (line: number, f: PlanF) => `rplan:${S.termId}:${r.student_id}:${k}:${line}:${f}`;
   const save = (line: number, f: PlanF, label: string, v: string, before: string) => void cellSave({
-    app, screen: "report", key: `rplan:${S.termId}:${r.student_id}:${k}:${line}:${f}`, label: `${r.name} 실행 계획 ${line} ${label}`, raw: v, before,
+    app, screen: "report", key: keyOf(line, f), label: `${r.name} 실행 계획 ${line} ${label}`, raw: v, before,
     put: async (from) => {
       const x = await api<{ conflict?: boolean; value: unknown }>("reportPlanSave", { term_id: S.termId, student_id: r.student_id, k, line, field: f, value: v, from: String(from ?? "") });
       if (x.conflict) return { conflict: x.value };
@@ -302,13 +335,17 @@ function planEditor(app: App, r: Rep, k: number, redraw: () => void): TemplateRe
     },
     show: (x) => String(x ?? "") || "(빈칸)",
     set: (x) => { put(line, f, String(x ?? "")); redraw(); },
+    ok: () => { T.done(keyOf(line, f), v); redraw(); },
+    drop: () => { T.done(keyOf(line, f), v); redraw(); },
   });
-  return html`<h3 style="margin:var(--sp-5) 0 var(--sp-2)">실행 계획</h3>
+  const hd = html`<h3 style="margin:var(--sp-5) 0 var(--sp-2)">실행 계획</h3>`;
+  if (!extraOk(k)) return html`${hd}${E.err ? failHere(E.err, () => { void extraReady(app, k).then(redraw); redraw(); }) : html`<div class="loading">불러오는 중…</div>`}`;
+  return html`${hd}
     <p class="note">비운 칸은 리포트에 자동 문안이 나갑니다(흐린 글).</p>
     ${[1, 2, 3].map((line) => html`<fieldset class="card" style="padding:var(--sp-3);margin-bottom:var(--sp-3)"><legend class="note">${`${line}줄`}</legend><div class="form">
-      ${PLAN_F.map(([f, label, max]) => { const v = val(line, f); return html`<label class="fld full"><span>${label}</span>
-        <textarea ${grow()} maxlength=${max} aria-label=${`실행 계획 ${line} ${label}`} placeholder=${autoOf(line, f)} .value=${live(v)}
-          @change=${(e: Event) => save(line, f, label, (e.target as HTMLTextAreaElement).value, v)}></textarea></label>`; })}
+      ${PLAN_F.map(([f, label, max]) => { const v = val(line, f), key = keyOf(line, f); return html`<label class="fld full"><span>${label}</span>
+        <textarea ${grow()} maxlength=${max} aria-label=${`실행 계획 ${line} ${label}`} placeholder=${autoOf(line, f)} .value=${live(T.value(key, v))}
+          @input=${T.input(key, v)} @blur=${T.blur(key, v)} @change=${(e: Event) => { T.sent(key); save(line, f, label, (e.target as HTMLTextAreaElement).value, v); }}></textarea></label>`; })}
     </div></fieldset>`)}`;
 }
 
