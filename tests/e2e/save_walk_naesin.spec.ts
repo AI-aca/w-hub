@@ -8,6 +8,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { failAction, lastToast, noFalseSaved, retryFits, shot, shotNames } from "./save_walk_kit";
+import { failShown } from "./toast_kit";
 
 test.describe.configure({ mode: "serial", timeout: 120_000 }); // 실패 두 번(500·끊김) + 다시 저장 + 새로 고침을 한 시험에서 하므로 기본 30초로는 모자람
 test.beforeAll(resetDb);
@@ -72,7 +73,7 @@ test("붙여넣기: 서버 오류·끊김이면 실패 알림 · 저장됨 아�
     const f = await failAction(page, "naesinPaste", how);
     await pasteAt(page, "걷기중 중2 걷기가 점수", "61\n62\n");
     await expect.poll(() => f.hit.length).toBeGreaterThan(0);
-    await expect(lastToast(page), `${how}: 실패 알림`).toHaveClass(/bad/);
+    await expect(failShown(page).first(), `${how}: 실패 알림`).toBeVisible();
     await noFalseSaved(page, /붙여넣어 저장했습니다/);
     expect([await scoreOf(request, "걷기가"), await scoreOf(request, "걷기나")], `${how}: 서버 그대로`).toEqual([71, 88]);
     f.off();
@@ -97,7 +98,7 @@ test("새 줄: 서버 오류·끊김이면 실패 알림 · 새 줄에 고른 �
     const f = await failAction(page, "naesinRowAdd", how);
     await pick();
     await expect.poll(() => f.hit.length).toBeGreaterThan(0);
-    await expect(lastToast(page), `${how}: 실패 알림`).toHaveClass(/bad/);
+    await expect(failShown(page).first(), `${how}: 실패 알림`).toBeVisible();
     await noFalseSaved(page, /저장했습니다/);
     await expect(nr.score, `${how}: 쓴 점수 남음`).toHaveValue("77");
     await expect(cell(page, "걷기다"), `${how}: 줄 안 생김`).toHaveCount(0);

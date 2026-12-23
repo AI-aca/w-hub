@@ -6,7 +6,8 @@ import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
-import { failAction, lastToast, noFalseSaved, retryFits, secondWindow, shot, shotNames } from "./save_walk_kit";
+import { failAction, noFalseSaved, retryFits, secondWindow, shot, shotNames } from "./save_walk_kit";
+import { failShown } from "./toast_kit";
 
 test.describe.configure({ mode: "serial", timeout: 120_000 }); // 실패 두 번(500·끊김) + 다시 저장 + 새로 고침을 한 시험에서 하므로 기본 30초로는 모자람
 test.beforeAll(resetDb);
@@ -98,7 +99,7 @@ test("성적 입력 붙여넣기: 서버 오류·끊김이면 '붙여넣어 저�
     await cell(NAMES[0], "1").focus();
     await paste(page, "7\t6\n5\t4\n");
     await expect.poll(() => f.hit.length, `${how}: 보냄`).toBeGreaterThan(0);
-    await expect(lastToast(page), `${how}: 실패 알림`).toHaveClass(/bad/);
+    await expect(failShown(page).first(), `${how}: 실패 알림`).toBeVisible();
     await noFalseSaved(page, /붙여넣어 저장했습니다/);
     f.off();
   }

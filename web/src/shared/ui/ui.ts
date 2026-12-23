@@ -2,7 +2,8 @@
 import { html, type TemplateResult } from "lit-html";
 // 창 부품은 dialog.ts 한곳(화면_기준 4-6). 옛 자리에서 부르던 화면이 그대로 쓰게 여기서도 내보낸다
 export { ask, busyFlag, openChoice, openDialog, openHelp, openSheet, savingLeave } from "./dialog";
-import { cssMs, dialogError, dialogSaved, leaveDirty, placeToasts, raiseToasts } from "./dialog";
+import { cssMs, dialogError, dialogSaid, dialogSaved, leaveDirty, placeToasts, raiseToasts, topDialog } from "./dialog";
+import { saidIn } from "./dlgerr";
 
 /** 로그아웃·만료로 화면을 다시 불러올 때 그 직전 알림(만료·버린 칸)을 다시 불러온 뒤에도 보이게 잠시 이 창(sessionStorage)에 맡긴다 */
 const HELD = "whub_held_toasts";
@@ -24,7 +25,7 @@ if (typeof window !== "undefined") addEventListener("beforeunload", (e) => { if 
  *  읽히고 눌리게, 가득 창에서는 머리 줄 바로 아래) · 같은 알림이 이어 나면 하나로 합침 · 새 알림이 오면 1초 넘게 앞서 난 보통·성공 알림은 접음(앞 단계 알림이 쌓여 표·그림·창 글을
  *  가리지 않게 — 한 번에 함께 난 알림(오래 걸린 저장 끝 알림 + 화면의 저장 알림 등)은 같이 보임 · 읽고 있는(마우스·커서가 있는) 알림, 실패 알림과 꼭 볼 알림(keep)은 남김) · 둘까지 보이고 넘으면 맨 위에 '외 n건'(가장 오래된 것부터 숨김, 앞 것이 빠지면 다시 보임) · 다른 화면으로 옮기면 옮기게 한 누름 앞에 난 보통·성공·실패 알림은 접음 ·
  *  보통 알림은 남는 시간(--toast-life) 뒤 사라지고 마우스를 올리거나 커서가 있으면 멈춤, 누르면 바로 접힘 · 실패 알림(bad)·꼭 볼 알림(keep)은 같은 화면에서는 [닫기]를 누를 때까지 남음,
- *  창이 열려 있으면 그 창의 오류 줄에도 적음(#156 검수 M-1·L-2) · 성공 알림(ok)은 맨 위 창의 '고친 것'을 지움(저장 뒤 거짓 물음 없게) · 움직임(--dur-*)은 app.css 변수 */
+ *  같은 알림은 한 화면에 하나(총괄 12-24): 창이 열려 있어 그 창의 오류 줄에 보인 실패, 본문이 같은 글을 이미 보이는 알림(role=alert)으로 말하고 있는 실패는 알림 상자에 또 띄우지 않음(단추가 있는 알림·꼭 볼 알림·away 는 늘 알림 상자에만) · 성공 알림(ok)은 맨 위 창의 '고친 것'을 지움(저장 뒤 거짓 물음 없게) · 움직임(--dur-*)은 app.css 변수 */
 const TOAST_MAX = 2;
 const toastTimers = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
 function dropToast(el: HTMLElement, now = false): void {
@@ -46,7 +47,8 @@ export function toast(msg: string, kind: "" | "ok" | "bad" = "", o: ToastOpt = {
   if (holding) { try { const a = JSON.parse(sessionStorage.getItem(HELD) ?? "[]") as unknown[]; a.push([msg, kind]); sessionStorage.setItem(HELD, JSON.stringify(a.slice(-5))); } catch { /* 저장 불가 브라우저 */ } }
   const box = document.getElementById("toasts");
   if (!box) return;
-  if (kind === "bad" && !o.away) dialogError(msg);
+  // 단추가 있거나 꼭 볼 알림은 알림 상자에만, 그 밖의 실패는 창 안에 보였으면 거기에만
+  if (kind === "bad" && !o.away && !o.act && !o.keep && dialogError(msg, (m) => toast(m, "bad"))) return;
   if (kind === "ok" && !o.away) dialogSaved();
   if (!box.matches(":popover-open")) raiseToasts(); // 처음 한 번(맨 위 층에 올림)
   else placeToasts(); // 창 아래 단추 줄이 그 사이 움직였을 수 있어 자리만 다시 잼
@@ -99,8 +101,18 @@ export function toast(msg: string, kind: "" | "ok" | "bad" = "", o: ToastOpt = {
     // 새 알림이 오면 앞 단계의 보통·성공 알림은 접는다(실패·꼭 볼 알림·방금 함께 난 알림은 남김)
     for (const old of live) if (stale(old)) dropToast(old, true);
     restack(box);
+    // 본문이 (곧 다시 그려) 같은 글을 스스로 보이면 이 알림은 거둔다 — 화면에 그려지기 전이라 번쩍이지 않는다
+    if (kind === "bad" && !o.act && !o.keep) requestAnimationFrame(() => { if (el.isConnected && !topDialog() && saidIn(document, msg)) dropToast(el, true); });
   }
   armToast(el);
+}
+/** 실패 띠(net.ts)가 까닭 why 를 말하고 있다 → 같은 글만 적힌 실패 알림과 창 안 오류 줄은 거둔다(띠가 더 자세함: 저장됐는지 모름 · [다시 불러오기]).
+ *  무엇이 실패했는지 앞에 적은 알림('합불 상태 저장 실패: …')은 띠에 없는 말이라 남긴다 */
+export function bandSaid(why: string): void {
+  dialogSaid(why);
+  const box = document.getElementById("toasts");
+  if (!box) return;
+  for (const el of box.querySelectorAll<HTMLElement>(".toast.bad:not(.out):not([data-keep])")) if (!el.querySelector(".toast-act") && el.dataset.msg === why) dropToast(el, true);
 }
 /** 앞서 난 실패 알림 가운데 글이 prefix 로 시작하는 것을 접는다 — 다시 하기가 성공하면 '…하지 못했습니다' 알림이 성공 알림 옆에 남지 않게(항목 150 실제 AI 확인 12-22) */
 export function clearToast(prefix: string): void {

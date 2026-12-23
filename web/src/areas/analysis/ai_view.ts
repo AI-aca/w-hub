@@ -279,7 +279,7 @@ function sumCard(app: App, r: Run, j: Job | null, ed: boolean): TemplateResult {
 }
 /** ④ 총평 작업이 끝남(ai_state tick): 잘 끝났으면 문항 입력을 다시 불러 총평 칸을 보이고, 실패면 카드에 [총평 다시] */
 function summaryDone(app: App, g: GetRes): void {
-  if (g.job?.status === "failed") { toast("총평을 쓰지 못했습니다. [총평 다시]를 눌러 주세요.", "bad"); return; }
+  if (g.job?.status === "failed") { toast("총평을 쓰지 못했습니다", "bad"); return; /* 카드의 같은 글이 보이면 알림은 뜨지 않음(ui.ts) */ }
   clearToast("총평을 쓰지 못했습니다"); // [총평 다시]가 성공하면 앞의 실패 알림을 접음
   resetAi();
   void openEditor(app).then(() => app.redraw());

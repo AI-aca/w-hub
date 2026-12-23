@@ -8,6 +8,7 @@ import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 import { seedTermMock } from "./term_mock_seed";
 import { okIfAsked } from "./ask_ok";
+import { failShown } from "./toast_kit";
 import { auditPrint } from "./print_audit";
 const PRINT_OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/print_all`;
 
@@ -333,7 +334,7 @@ test("학생 리포트: 담당 강사가 맡지 않은 반 학생 총평은 서�
   const ta = page.locator("dialog.sheet .rp-sum textarea");
   await ta.fill("남의 반 총평");
   await ta.press("Tab");
-  await expect(page.locator(".toast.bad", { hasText: "담당하신 반·과목의 칸만 고칠 수 있습니다" })).toBeVisible();
+  await expect(failShown(page).filter({ hasText: "담당하신 반·과목의 칸만 고칠 수 있습니다" })).toHaveCount(1);
   await expect(ta).not.toHaveValue("남의 반 총평"); // 거절되면 칸도 서버 값으로(검수 M-2, live)
 });
 

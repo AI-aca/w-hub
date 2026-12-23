@@ -10,6 +10,7 @@ import { audit } from "./uiux_audit";
 import { diagAccounts, diagPaper, diagTake, WS } from "./diag_kit";
 import { prepare, resetDb } from "./fixtures";
 import { auditPrint } from "./print_audit";
+import { failShown } from "./toast_kit";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -134,7 +135,7 @@ test("성적표: 등록 학급 — 추천과 다르면 묻고, 저장하면 응�
   const r = await row(); // 이 뒤에 다른 분이 고침
   await apiCall(request, "diagAttemptSave", { id: S.a2, ver: r.ver, values: { test_date: r.test_date.slice(0, 10) } }, S.T.de, WS);
   await v.getByTestId("diag-report-class-save").click();
-  await expect(page.locator("#toasts .toast").last()).toContainText("그사이 다른 분이 이 응시 기록을 고쳤습니다");
+  await expect(failShown(page).filter({ hasText: "그사이 다른 분이 이 응시 기록을 고쳤습니다" })).toHaveCount(1);
   expect((await row()).class_name).toBe("가상B반");
 });
 

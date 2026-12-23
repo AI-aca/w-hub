@@ -8,6 +8,7 @@ import { execFileSync } from "node:child_process";
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { countSent, failAction, lastToast, lostReply, noFalseSaved, secondWindow, sent } from "./save_walk_kit";
+import { failShown } from "./toast_kit";
 
 test.describe.configure({ mode: "serial", timeout: 120_000 });
 test.beforeAll(resetDb);
@@ -66,7 +67,7 @@ test("휴회 넣기: 서버 오류·끊김이면 창과 쓴 날이 남고 '넣�
   await expect(d.getByRole("button", { name: "휴회 넣기" })).toBeEnabled({ timeout: 15_000 });
   await d.getByRole("button", { name: "휴회 넣기" }).click();
   await expect(d.getByTestId("pause-row"), "다시 눌러도 휴회 하나").toHaveCount(1, { timeout: 15_000 });
-  S.pauseRetryToast = await page.locator("#toasts .toast").last().innerText();
+  S.pauseRetryToast = await failShown(page).or(page.locator("#toasts .toast")).last().innerText();
   console.log(`[답 끊긴 뒤 다시 휴회 넣기] 알림: ${S.pauseRetryToast}`);
   expect((await hist(request)).periods, "서버도 하나").toHaveLength(1);
   await page.reload();
@@ -113,7 +114,7 @@ test("두 창: 한 창이 반을 옮긴 뒤 다른 창(옮기기 전 화면)이 
   const db = dlg(b);
   await db.getByLabel("휴회 시작 날").fill("2026-06-06");
   await sent(b, "classPauseSet", () => db.getByRole("button", { name: "휴회 넣기" }).click());
-  await expect(b.locator("#toasts .toast.bad").last(), "늦은 창: 안내").toContainText("그사이 다른 분이");
+  await expect(failShown(b).last(), "늦은 창: 안내").toContainText("그사이 다른 분이");
   await noFalseSaved(b, /휴회를 넣었습니다/);
   const h = await hist(request);
   expect([h.class_id, h.periods.length], "서버 = 옮긴 반 · 휴회는 앞의 하나만").toEqual([S.cls[0], 1]);
