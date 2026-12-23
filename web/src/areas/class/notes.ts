@@ -9,6 +9,7 @@ import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { kstDay, kstHm } from "../../shared/core/kst";
 import { clientKey } from "../../shared/core/resend";
+import { markQ, parseRoute, qChanged } from "../../shared/core/route";
 import { busyFlag, errMsg, openDialog, openSheet, savingLeave, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import { grow } from "../../shared/ui/textbox";
@@ -34,7 +35,21 @@ interface Resp { admin: boolean; incidents: Inc[]; requests: Req[] }
 
 /** 받은 목록(과정마다) · 거르기 */
 const N = { course: 0, data: null as Resp | null, err: "", loading: 0,
-  inc: { st: "all" as "all" | "open", lv: "all" as "all" | "urgent", cls: 0 }, req: { st: "all" as "all" | "todo" | "open" | "review" | "done" } };
+  inc: { st: "all" as "all" | "open", lv: "all" as "all" | "urgent", cls: 0 }, req: { st: "all" as "all" | "todo" | "open" | "review" | "done" },
+  /** 주소 ?id= 로 가리킨 특이사항(그 줄을 표시하고 한 번 그 줄까지 굴림) */
+  here: 0, roll: false };
+const REQ_ST = new Set(["all", "todo", "open", "review", "done"]);
+/** 주소 조건(홈 '답하지 않은 보고·요청' — web home/go.ts): ?st= 거름, ?id= 그 글. 읽은 뒤 id 는 주소에서 뺀다(새로 고쳐도 창이 다시 열리지 않게) */
+function readQ(key: "incidents" | "requests"): number {
+  const q = parseRoute().q;
+  if (!qChanged(`class-${key}`, q)) return 0;
+  if (key === "requests" && REQ_ST.has(q.st)) N.req.st = q.st as typeof N.req.st;
+  if (key === "incidents" && (q.st === "open" || q.st === "all")) N.inc.st = q.st;
+  const id = Number(q.id);
+  if (!Number.isInteger(id) || id <= 0) return 0;
+  markQ(`class-${key}`, q.st ? { st: q.st } : {});
+  return id;
+}
 const IST: TableState = { sort: "", desc: false };
 const RST: TableState = { sort: "", desc: false };
 
@@ -48,6 +63,10 @@ async function load(app: App): Promise<void> {
   finally { N.loading = 0; app.redraw(); }
 }
 const reload = (app: App) => { N.course = 0; return load(app); };
+/** 보고·요청을 떠났다가(홈 · 다른 화면) 다시 오면 보이는 목록을 둔 채 새로 받는다 — 그사이 다른 분이 답하거나 상태를 바꿨을 수 있다
+ *  (걷기 12-23: 선생님이 홈에 다녀와도 원장이 끝낸 요청이 '접수'로 남았다. 새로 고쳐야 바뀌었음) */
+let away = false;
+addEventListener("hashchange", () => { const r = parseRoute(); if (r.menu !== "class" || (r.parts[1] !== "incidents" && r.parts[1] !== "requests")) away = true; });
 /** 왼쪽 '보고·요청' 줄 숫자: admin 에게 확인 전 특이사항 수(받아 둔 것이 있을 때만) */
 export function notesBadge(): string {
   if (!N.data?.admin || N.course !== S.courseId) return "";
@@ -56,7 +75,8 @@ export function notesBadge(): string {
 }
 
 function ready(app: App, hd: TemplateResult): TemplateResult | null {
-  if (N.course !== S.courseId && N.loading !== S.courseId) { N.data = null; void load(app); }
+  if (N.course !== S.courseId && N.loading !== S.courseId) { N.data = null; away = false; void load(app); }
+  else if (away && N.data && N.course === S.courseId && !N.loading) { away = false; void load(app); } // 다시 들어옴: 보이는 목록은 둔 채
   if (N.err && N.course === S.courseId) return html`${hd}<div class="content">${failHere(N.err, () => { void reload(app); })}</div>`;
   if (!N.data || N.course !== S.courseId) return html`${hd}<div class="loading">불러오는 중…</div>`;
   return null;
@@ -66,6 +86,8 @@ function ready(app: App, hd: TemplateResult): TemplateResult | null {
 export function incidentsMain(app: App): TemplateResult {
   const ed = can(app, "class", "editor");
   const f = N.inc;
+  const pin = readQ("incidents");
+  if (pin) { N.here = pin; N.roll = true; f.st = "open"; f.lv = "all"; f.cls = 0; } // 가리킨 글이 보이게(확인 전 · 거름 없음)
   const sel = (label: string, cur: string, opts: [string, string][], on: (v: string) => void) => html`<select class="sel" style="flex:none;width:calc(var(--sp-7) * 3 + var(--sp-2))" aria-label=${label}
     @change=${(e: Event) => { on((e.target as HTMLSelectElement).value); app.redraw(); }}>${opts.map(([v, l]) => html`<option value=${v} ?selected=${v === cur}>${l}</option>`)}</select>`;
   const body = cf(html`${sel("상태", f.st, [["all", "모든 상태"], ["open", "확인 전"]], (v) => { f.st = v as typeof f.st; })}
@@ -78,6 +100,7 @@ export function incidentsMain(app: App): TemplateResult {
   if (wait) return wait;
   const d = N.data!;
   const rows = d.incidents.filter((i) => (f.st === "all" || !i.checked_at) && (f.lv === "all" || i.level === "urgent") && (!f.cls || i.class_id === f.cls));
+  if (N.roll) { N.roll = false; requestAnimationFrame(() => document.querySelector("main table.t tbody tr.here")?.scrollIntoView({ block: "center" })); } // 표가 그려진 다음 그림 차례에
   const dash = "-";
   const cols: Col<Inc>[] = [
     { key: "date", label: "날짜", fit: true, value: (i) => i.on_date, cell: (i) => html`<span class="nw">${i.on_date}</span>` },
@@ -97,7 +120,7 @@ export function incidentsMain(app: App): TemplateResult {
   const open = d.incidents.filter((i) => !i.checked_at).length, urgent = d.incidents.filter((i) => !i.checked_at && i.level === "urgent").length;
   return html`${hd}<div class="content">
     <div class="kpis"><div class="kpi"><div class="k">확인 전</div><div class="v">${open}건</div></div><div class="kpi"><div class="k">확인 전 긴급</div><div class="v">${urgent}건</div></div></div>
-    ${rows.length ? html`<div class="card">${table(rows, cols, IST, { redraw: () => app.redraw(), narrow: ["date", "body"], wide: true })}</div>` // 표는 둥근 흰 카드 안(실전특강 표 한 꼴)
+    ${rows.length ? html`<div class="card">${table(rows, cols, IST, { redraw: () => app.redraw(), narrow: ["date", "body"], wide: true, rowCls: (i) => (i.id === N.here ? "here" : "") })}</div>` // 표는 둥근 흰 카드 안(실전특강 표 한 꼴)
       : html`<div class="card"><div class="empty">${d.incidents.length ? "조건에 맞는 기록이 없습니다." : `특이사항이 없습니다.${ed ? " ‘+ 보고 쓰기’로 남깁니다." : ""}`}</div></div>`}
   </div>`;
 }
@@ -143,6 +166,8 @@ function editIncident(app: App, i: Inc | null): void {
 // ── 요청·건의 ────────────────────────────────────────────────────────────────
 export function requestsMain(app: App): TemplateResult {
   const ed = can(app, "class", "editor");
+  const pin = readQ("requests");
+  if (pin) requestAnimationFrame(() => openRequest(app, pin)); // 홈에서 가리킨 요청: 이 화면을 그린 뒤 옆 창으로 연다
   const f = N.req;
   const body = cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="상태" @change=${(e: Event) => { f.st = (e.target as HTMLSelectElement).value as typeof f.st; app.redraw(); }}>
     ${([["all", "모든 상태"], ["todo", "처리 전(접수 · 검토 중)"], ["open", STATUS_KO.open], ["review", STATUS_KO.review], ["done", STATUS_KO.done]] as [string, string][])

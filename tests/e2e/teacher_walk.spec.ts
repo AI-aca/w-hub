@@ -127,51 +127,53 @@ test("1 홈: 할 일 수 = 목록 수 · 누르면 그 자리 · 끝내면 줄�
   await page.goto(`/${m0.href}`);
   // 입력 현황(원장 = 모든 칸): 오늘 이전 주의 칸 중 다 넣지 못한 칸 수(칸 글 'x/y', x < y)
   const stTable = page.getByRole("table", { name: "주간 기록 입력 현황" });
-  await expect(stTable.locator("tbody a").first()).toBeVisible(LOAD);
-  const stN = await stTable.evaluate((t) => {
-    const now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-    let n = 0;
-    for (const tr of Array.from(t.querySelectorAll("tbody tr"))) {
-      const m = /(\d{2})-(\d{2})/.exec(tr.querySelector("td,th")?.textContent ?? "");
-      if (!m) continue;
-      const d = new Date(now.getFullYear(), Number(m[1]) - 1, Number(m[2]));
-      if (d.getTime() - today > 183 * 864e5) d.setFullYear(d.getFullYear() - 1);
-      if (d.getTime() - today < -183 * 864e5) d.setFullYear(d.getFullYear() + 1);
-      if (d.getTime() >= today) continue;
-      for (const a of Array.from(tr.querySelectorAll("a"))) {
-        const r = /(\d+)\/(\d+)/.exec(a.textContent ?? "");
-        if (r && Number(r[1]) < Number(r[2])) n++;
+  const missCount = async () => {
+    await expect(stTable.locator("tbody a").first()).toBeVisible(LOAD);
+    await idle(page);
+    return await stTable.evaluate((t) => {
+      const now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+      let n = 0;
+      for (const tr of Array.from(t.querySelectorAll("tbody tr"))) {
+        const m = /(\d{2})-(\d{2})/.exec(tr.querySelector("td,th")?.textContent ?? "");
+        if (!m) continue;
+        const d = new Date(now.getFullYear(), Number(m[1]) - 1, Number(m[2]));
+        if (d.getTime() - today > 183 * 864e5) d.setFullYear(d.getFullYear() - 1);
+        if (d.getTime() - today < -183 * 864e5) d.setFullYear(d.getFullYear() + 1);
+        if (d.getTime() >= today) continue;
+        for (const a of Array.from(tr.querySelectorAll("a"))) {
+          const r = /(\d+)\/(\d+)/.exec(a.textContent ?? "");
+          if (r && Number(r[1]) === 0 && Number(r[2]) > 0) n++; // 미입력 = 아무도 넣지 않은 칸(home.ts filled === 0)
+        }
       }
-    }
-    return n;
-  });
+      return n;
+    });
+  };
+  const stN = await missCount();
   await shot(page, "00_입력현황_원장");
-  expect(stN, `홈 미입력 ${m0.n} = 입력 현황의 지난 주 덜 넣은 칸 수`).toBe(m0.n);
+  expect(stN, `홈 미입력 ${m0.n} = 입력 현황의 지난 주 아무도 넣지 않은 칸 수`).toBe(m0.n);
   await page.goto(`/#/${A}/home`);
   const first = page.locator('.ht-g[data-key="weekly_missing"] .ht-list a').first();
   const firstText = (await first.innerText()).replace(/\s+/g, " ").trim();
   await shot(page, "01_원장_홈_A");
   await press(first);
   await expect(page).toHaveURL(/\/class\/\d+\/week\//, LOAD);
+  // 판단 3(총괄 12-23): 홈 줄의 주 글 = 주 고르기에서 골라진 글('4주 · 12-19 (토)')
+  const wkPick = (await page.getByLabel("주", { exact: true }).locator("option:checked").innerText()).trim();
+  expect(firstText, "홈 줄의 주 = 주 고르기 글").toContain(wkPick);
   const att = page.locator('select[aria-label$=" 출결"]');
   await expect(att.first()).toBeVisible(LOAD);
   const nAtt = await att.count();
+  // 판단 2(PR 397): 빈 출결에 '출석'만 골라도 기록이 남는다 → 'n/n명 입력' · 홈 미입력 · 입력 현황이 하나 줄어듦
   for (let i = 0; i < nAtt; i++) await pick(att.nth(i), "출석");
   await saved(page);
-  // 찾은 것(판단 표): 빈 출결에 '출석'만 고르면 서버는 빈 값 그대로(빈 출결 = 출석, 항목 117 A37) — 칸은 '0/3명 입력', 홈 미입력도 그대로
-  const note0 = (await page.getByTestId("week-note").innerText()).split("·")[0].trim();
-  const m05 = await todo(page, A, "weekly_missing");
-  STALL.push(`판단: 빈 출결에 '출석'만 모두 고르면 기록이 남지 않아 입력 현황 '${note0}' · 홈 미입력 ${m0.n} → ${m05.n}(그대로)`);
-  await page.goBack();
-  const hw = page.locator('select[aria-label$=" 과제"]');
-  await expect(hw.first()).toBeVisible(LOAD);
-  for (let i = 0; i < nAtt; i++) await pick(hw.nth(i), "A");
-  await saved(page);
   await expect(page.getByTestId("week-note")).toContainText(`${nAtt}/${nAtt}명 입력`, LOAD);
-  await shot(page, "02_미입력_칸_출결넣음");
+  await shot(page, "02_미입력_칸_출석만넣음");
   const m1 = await todo(page, A, "weekly_missing");
-  expect(m1.n, `출결을 넣은 뒤 미입력 ${m0.n} → ${m0.n - 1}`).toBe(m0.n - 1);
-  done("1a. 홈 실전특강 미입력 → 그 칸 → 출결 넣기 → 홈 수 줄어듦", "-", `홈 ${m0.n} = 입력 현황 지난 주 덜 넣은 칸 ${stN} · 누른 줄 '${firstText}' · ${nAtt}명 출결 · 뒤 ${m1.n}`);
+  expect(m1.n, `출석만 넣은 뒤 홈 미입력 ${m0.n} → ${m0.n - 1}`).toBe(m0.n - 1);
+  await page.goto(`/${m1.href}`);
+  await expect.poll(missCount, { ...LOAD, message: "입력 현황도 하나 줄어듦" }).toBe(stN - 1);
+  const stN1 = await missCount();
+  done("1a. 홈 실전특강 미입력 → 그 칸(주 글 같음) → 출석만 넣기 → 홈 · 입력 현황 줄어듦", "-", `홈 ${m0.n} = 입력 현황 ${stN} · 누른 줄 '${firstText}' · 주 고르기 '${wkPick}' · ${nAtt}명 출석 · 뒤 홈 ${m1.n} · 입력 현황 ${stN1}`);
 
   // 1b. 처리할 과목 경보: 홈 수 = 관리 대상 처리할 줄 → 줄의 [기록 남기기] → 저장 → 홈 하나 줄어듦
   const a0 = await todo(page, A, "weekly_alerts");
@@ -238,6 +240,15 @@ test("1 홈: 할 일 수 = 목록 수 · 누르면 그 자리 · 끝내면 줄�
     await idle(tp);
     await shot(tp, "05_센터하나_선생님_홈_B");
     done("1d. B 진단 전 입시 학생: 원장 = 센터 하나 선생님", "-", `${b0.n} = ${bt.n}`);
+    // 1e(총괄 판단 5 — 원장님께 여쭐 것, 사진만): 센터 하나만 맡은 선생님이 실전특강 › 평가 반 명단에서 둘째 센터 학생(가상학생13, 가1반)을 보는가.
+    //   실전특강은 센터로 나누지 않는 짜임 — 고치지 않고 보이는 범위만 남긴다
+    await tp.goto(`/#/${A}/class`);
+    await press(side(tp, "평가"));
+    await expect(tp.locator("main table").first()).toBeVisible(LOAD);
+    await idle(tp);
+    const other = await tp.locator("main table tbody tr", { hasText: "가상학생13" }).count();
+    await shot(tp, "05b_센터하나_선생님_실전특강_평가_가1반");
+    done("1e. 센터 하나 선생님 · 실전특강 평가 반 명단(사진만)", "-", other ? "둘째 센터 학생(가상학생13)이 보임" : "둘째 센터 학생이 보이지 않음");
   } finally { await ctx.close(); }
 });
 
@@ -494,20 +505,30 @@ test("4 보고·요청: 선생님이 올림 → 원장이 답하고 끝냄 → �
     const st0 = (await trow(tp).innerText()).replace(/\s+/g, " ");
     done("4a. 선생님: 요청·건의 쓰기", "-", st0);
 
-    // 4b. 원장 홈: 새 요청이 할 일에 있는가(지금 홈에는 보고·요청 묶음이 없음 — 판단 표)
+    // 4b. 원장 홈(총괄 판단 1): '답하지 않은 보고·요청' 수 = 보고·요청 화면의 처리 전 요청 + 확인 전 특이사항. 선생님(편집) 홈에는 없음
     await login(page, OWNER);
-    await page.goto(`/#/${A}/home`);
-    await idle(page);
-    const homeText = await page.locator(".home-todo, .home").first().innerText();
-    const onHome = /요청|건의|보고/.test(homeText);
-    await shot(page, "13_원장_홈_새요청_뒤");
-    done("4b. 원장 홈: 새 요청이 할 일에 보이는가", "-", onHome ? "홈에 보고·요청 글이 있음" : "홈에 보고·요청 할 일이 없음(판단 표)");
+    const b0 = await todo(page, A, "board");
+    expect(b0.n, "새 요청이 원장 홈 할 일에").toBeGreaterThan(0);
+    await shot(page, "13_원장_홈_답하지않은_보고요청");
+    const kpi = async (tabName: string, k: string) => {
+      await press(tab(page, tabName));
+      const v = page.locator(".kpis .kpi", { hasText: k }).first().locator(".v");
+      await expect(v).toHaveText(/건$/, LOAD);
+      return Number((await v.innerText()).replace(/[^0-9]/g, ""));
+    };
+    await page.goto(`/${b0.href}`);
+    const listN = (await kpi("요청·건의", "처리 전")) + (await kpi("특이사항", "확인 전"));
+    expect(listN, "홈 수 = 처리 전 요청 + 확인 전 특이사항").toBe(b0.n);
+    expect((await todo(tp, A, "board")).n, "올린 선생님(편집) 홈에는 '답하지 않은' 묶음 없음").toBe(0);
+    done("4b. 원장 홈 '답하지 않은 보고·요청' 수 = 화면 처리 전 + 확인 전 · 선생님 홈엔 없음", "-", `홈 ${b0.n} = 화면 ${listN}`);
 
-    // 4c. 원장: 보고·요청에서 열어 진행 중 → 답글 → 처리 완료(끝내기)
-    await page.goto(`/#/${A}/class`);
-    await press(side(page, "보고·요청"));
-    await press(tab(page, "요청·건의"));
-    await press(page.getByRole("link", { name: "가상 요청: 3주차 보강 교실" }));
+    // 4c. 원장: 홈 줄을 누르면 그 요청 옆 창 → 답글 → 처리 완료(끝내기) → 홈 하나 줄어듦
+    await page.goto(`/#/${A}/home`);
+    const item = page.locator('.ht-g[data-key="board"] .ht-list a', { hasText: "가상 요청: 3주차 보강 교실" });
+    await expect(item).toBeVisible(LOAD);
+    await press(item);
+    await expect(page).toHaveURL(/\/class\/\d+\/requests/, LOAD);
+    await expect(dlg(page)).toContainText("가상 요청: 3주차 보강 교실", LOAD);
     await expect(dlg(page).getByRole("combobox", { name: "상태", exact: true }).locator("option").first()).toBeAttached(LOAD);
     const opts = await dlg(page).getByRole("combobox", { name: "상태", exact: true }).locator("option").allInnerTexts();
     await type(dlg(page).getByLabel("답글", { exact: true }), "가상 답: 302호를 씁니다");
@@ -516,15 +537,18 @@ test("4 보고·요청: 선생님이 올림 → 원장이 답하고 끝냄 → �
     await pick(dlg(page).getByRole("combobox", { name: "상태", exact: true }), "done");
     await press(dlg(page).getByRole("button", { name: "저장", exact: true }));
     await expect(dlg(page).locator(".note .chip")).toHaveText("처리 완료", LOAD); // 저장 뒤 창 머리 상태
-    await expect(trow(page)).toContainText("처리 완료", LOAD); // 뒤 목록도 새로 고치지 않고 바뀜
+    await expect(trow(page).filter({ hasNotText: "처리 완료" })).toHaveCount(0, LOAD); // 뒤 목록도 새로 고치지 않고 바뀜(처리 전으로 거른 채면 줄이 빠지고, 아니면 처리 완료)
     await shot(page, "14_원장_요청_답글_처리완료");
     await page.keyboard.press("Escape");
     await page.reload();
     await expect(trow(page)).toContainText("처리 완료", LOAD);
-    done("4c. 원장: 답글 → 상태 처리 완료", "남음", `상태 고르기: ${opts.join(" · ")}`);
+    await expect(dlg(page)).toHaveCount(0); // 새로 고쳐도 창이 다시 열리지 않음(주소의 id 는 읽은 뒤 뺌)
+    const b1 = await todo(page, A, "board");
+    expect(b1.n, `처리 완료 뒤 홈 ${b0.n} → ${b0.n - 1}`).toBe(b0.n - 1);
+    done("4c. 원장: 홈 줄 → 그 요청 → 답글 → 처리 완료 → 홈 줄어듦", "남음", `상태 고르기: ${opts.join(" · ")} · 홈 ${b0.n} → ${b1.n}`);
 
     // 4d. 선생님: 새로 고치면 처리 완료 · 답글이 보임
-    await tp.reload();
+    await tp.goto(`/#/${A}/class`); await press(side(tp, "보고·요청")); await press(tab(tp, "요청·건의")); // 선생님 화면을 다시 엶(위에서 홈을 봄)
     await expect(trow(tp)).toContainText("처리 완료", LOAD);
     await press(tp.getByRole("link", { name: "가상 요청: 3주차 보강 교실" }));
     await expect(dlg(tp)).toContainText("가상 답: 302호를 씁니다", LOAD);
