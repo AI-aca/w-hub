@@ -147,6 +147,7 @@ export async function save(app: App): Promise<boolean> {
     items: its.map((i) => ({ school: i.school, label: i.label, content: toSave(i) })),
     feedback: fbs.map((i) => ({ school: i.school, label: i.label, feedback: fbText(i.key), ver: fbOf(i.key)?.ver ?? 0 })),
   };
+  const sentT = { ...E.texts }, sentF = { ...E.fbs }; // 저장 중에 더 쓴 글은 남긴다(보낸 그대로인 칸만 비움)
   E.busy = "save"; E.st = "saving"; E.stMsg = ""; app.redraw();
   try {
     let r = await api<{ ok: boolean; saved?: number; conflict?: { at: string; writer: string; by_name: string; what: string } }>("admEssaySave", body);
@@ -158,8 +159,8 @@ export async function save(app: App): Promise<boolean> {
       E.st = "saving"; app.redraw();
       r = await api("admEssaySave", { ...body, force: true });
     }
-    for (const i of [...its, ...empty]) delete E.texts[i.key];
-    for (const i of fbs) delete E.fbs[i.key];
+    for (const i of [...its, ...empty]) if (E.texts[i.key] === sentT[i.key]) delete E.texts[i.key];
+    for (const i of fbs) if (E.fbs[i.key] === sentF[i.key]) delete E.fbs[i.key];
     E.st = "saved";
     toast("저장했습니다.", "ok");
     await load(app, d.track_id);
