@@ -556,3 +556,31 @@ test("4 보고·요청: 선생님이 올림 → 원장이 답하고 끝냄 → �
     done("4d. 선생님: 처리 완료 · 답글 보임");
   } finally { await ctx.close(); }
 });
+
+test("5 홈 '답하지 않은 보고·요청'의 특이사항 줄: 누르면 확인 전으로 거른 표에서 그 줄 표시 → [확인] → 홈 줄어듦", async ({ page, request }) => {
+  test.setTimeout(300_000);
+  const A = S.wsA;
+  // 선생님(입력 권한)이 특이사항 하나를 남김(다른 메뉴의 일 — 서버 기능으로). 긴급 · 가1반
+  const tk = await token(request, ED.email, ED.name);
+  const meta = await call(request, tk, "classMeta", {}, A);
+  const course = (meta.courses as J[]).find((c) => c.name === "가상 과정").id;
+  const cls = (meta.classes as J[]).find((k) => k.name === "가1반").id;
+  const inc = await call(request, tk, "incidentSave", { course_id: course, on_date: kstDay(), kind: "건강·안전", level: "urgent", class_id: cls, body: "가상 특이사항: 수업 중 어지럼", client_key: "tw-inc-1" }, A);
+  await login(page, OWNER);
+  const b0 = await todo(page, A, "board");
+  const item = page.locator('.ht-g[data-key="board"] .ht-list a', { hasText: "특이사항 · 건강·안전 · 긴급" });
+  await expect(item).toBeVisible(LOAD);
+  await press(item);
+  await expect(page).toHaveURL(new RegExp(`/class/\\d+/incidents`), LOAD);
+  const here = page.locator("main table.t tbody tr.here");
+  await expect(here).toHaveCount(1, LOAD);
+  await expect(here).toContainText("가상 특이사항: 수업 중 어지럼");
+  await expect(page.getByRole("combobox", { name: "상태", exact: true }).locator("option:checked")).toHaveText("확인 전");
+  expect(new URL(page.url()).hash, "주소의 id 는 읽은 뒤 뺌").not.toContain(`id=${inc.id}`);
+  await shot(page, "16_원장_홈에서_특이사항_줄");
+  await press(here.getByRole("button", { name: /확인$/ }));
+  await expect(page.locator("main table.t tbody tr", { hasText: "가상 특이사항: 수업 중 어지럼" })).toHaveCount(0, LOAD); // 확인 전으로 거른 표에서 빠짐
+  const b1 = await todo(page, A, "board");
+  expect(b1.n, `확인 뒤 홈 ${b0.n} → ${b0.n - 1}`).toBe(b0.n - 1);
+  done("5. 홈 특이사항 줄 → 확인 전 표에서 그 줄 표시 → 확인 → 홈 줄어듦", "-", `홈 ${b0.n} → ${b1.n}`);
+});
