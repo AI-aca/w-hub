@@ -103,6 +103,9 @@ test("26 조건 줄 밖 단추 묶음(자소서 설정 · 적용 학년도 열 �
   await page.setViewportSize({ width: 1280, height: 844 });
   await inCard(1280);
   await shot(page, "06_1280_자소서설정_학년도갈래");
+  // 글꼴이 넓거나 학년도가 더 많아도 카드 안(글자 사이를 벌려 넘치게 해 봄) — 글꼴에 따라 CI 에서만 49px 넘쳤다
+  await seg.evaluate((el) => { for (const b of el.querySelectorAll<HTMLElement>("button")) b.style.letterSpacing = "4px"; });
+  await inCard(1280);
 });
 
 test("끝: 시험 DB 영역 다시 끄기", () => {
