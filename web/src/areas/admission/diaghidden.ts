@@ -10,6 +10,7 @@ import { soleCenter } from "../../shared/ui/table";
 import { failHere } from "../../shared/ui/net";
 import { type App, can, centersOf } from "../../shell/app";
 import { D, L, label, type Reg } from "./state";
+import { stuDrop } from "../../shell/stuslot";
 
 interface HRow { track_id: number; student_id: string; name: string; name_no: number; center_id: number | null; school_year: number; track_status: string; student_status: string; ver: number; hidden_at: string }
 const H = { ws: "", rows: null as HRow[] | null, err: "", busy: 0, seq: 0, loading: false };
@@ -83,6 +84,7 @@ async function toggle(app: App, sid: string, act: Reg[], hide: boolean): Promise
     const r = await api<{ hidden: boolean; tracks: { track_id: number; ver: number }[] }>("admRecordListHide", { hidden: hide, tracks: send.map((x) => ({ track_id: x.id, ver: x.ver ?? 0 })) });
     if (D.id === sid) for (const t of r.tracks) { const g = act.find((x) => x.id === t.track_id); if (g) Object.assign(g, { ver: t.ver, diag_hidden: r.hidden }); }
     L.data = null; hiddenReset(); // 생기부 목록·숨긴 학생 표를 다음에 열 때 새로 읽게
+    if (hide) stuDrop(sid, ["record"]); // 생기부 목록에서 열었으면 왼쪽 명단에서도 바로 뺀다(셋째 찾기 시험 A27 — 다시 보이기는 목록을 다시 열 때 들어옴)
     toast(hide ? `${who} 학생을 생기부 목록에서 숨겼습니다.` : `${who} 학생을 생기부 목록에 다시 보이게 했습니다.`, "ok");
   } catch (e) {
     toast((e as ApiError).status === 409 ? "그사이 다른 선생님이 이 학생의 입시 정보나 등록을 고쳤거나 입시가 끝났습니다. 화면을 새로 고친 뒤 다시 누르세요." : errMsg(e), "bad");

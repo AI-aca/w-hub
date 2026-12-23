@@ -52,3 +52,14 @@ export function visibleStudents(root: ParentNode, isStu: (h: string) => string |
   }
   return out;
 }
+
+/** 처음 연 목록(origin)의 명단에서 학생 하나를 뺀다 — 그 목록에서 빠지게 바꾼 뒤(생기부 목록에서 숨기기 등) 왼쪽 명단이 낡은 명단을 그대로 보이지 않게(셋째 찾기 시험 A27).
+ *  menus = 그 학생이 빠지는 목록의 메뉴 키(처음 연 목록이 다른 메뉴면 그대로). 명단 배열에 붙은 거름(cond·all·tags)은 그대로 둔다 */
+export function stuDrop(sid: string, menus: string[]): void {
+  const l = stuSlot.origin?.list;
+  if (!l || !menus.includes(stuSlot.origin!.menu)) return;
+  for (const a of [l, l.all]) {
+    const i = a ? a.findIndex((r) => r.id === sid) : -1;
+    if (i >= 0) a!.splice(i, 1);
+  }
+}

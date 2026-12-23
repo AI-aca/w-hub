@@ -123,7 +123,7 @@ function passCell(app: App, r: Row, k: PassKey): TemplateResult {
 }
 
 /** 서버에서 링크 값 → 주소(지금 사이트 주소 + ?student=값) */
-export async function linkOf(r: Row, o: { renew?: boolean; sms?: boolean } = {}): Promise<{ url: string; notice: string; until: string; head?: string }> {
+export async function linkOf(r: Pick<Row, "track_id">, o: { renew?: boolean; sms?: boolean } = {}): Promise<{ url: string; notice: string; until: string; head?: string }> {
   const t = await api<{ token: string; notice: string; expires_at?: string; sms_head?: string }>("admLink", { track_id: r.track_id, ...o });
   return { url: essayLink(location.origin + location.pathname, t.token), notice: t.notice, until: ymd(t.expires_at), head: t.sms_head };
 }
@@ -132,7 +132,8 @@ export const untilNote = (until: string) => (until ? ` 이 링크는 ${until}까
 export async function copy(text: string, ok: string): Promise<void> {
   try { await navigator.clipboard.writeText(text); toast(ok, "ok"); } catch { toast("복사하지 못했습니다. 브라우저의 클립보드 권한을 확인해 주세요.", "bad"); }
 }
-export async function copyLink(r: Row): Promise<void> {
+/** 학생 링크 복사 — 합격·링크 표와 자소서·면접 화면 머리(셋째 찾기 시험 A36)가 같이 쓴다 */
+export async function copyLink(r: Pick<Row, "track_id">): Promise<void> {
   try { const l = await linkOf(r); await copy(l.url, "배포용 개별 링크가 복사되었습니다." + untilNote(l.until)); } catch (e) { toast(errMsg(e), "bad"); }
 }
 export async function copySms(app: App, r: Row): Promise<void> {

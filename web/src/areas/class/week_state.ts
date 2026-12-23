@@ -120,7 +120,8 @@ export const RQ = cellQueue<Q>({
   put: async (q) => {
     if (q.t === "rec") {
       const r = await api<{ ver: number; value: unknown }>("recordSave", { session_id: q.sid, class_id: q.cid, student_id: q.st, field: q.f, value: recValue(q.f, q.raw), from: q.before });
-      // 빈 출결에 '출석'을 고르면 서버는 같은 뜻(빈 출결 = 출석)이라 그대로 둔다(값 null). 고른 글은 화면에 남긴다(항목 117 A37)
+      // 빈 출결에 '출석'을 고르면 옛 서버는 같은 뜻(빈 출결 = 출석)이라 그대로 두었다(값 null). 그때도 고른 글은 화면에 남긴다(항목 117 A37).
+      //   지금 서버는 저장한다(셋째 찾기 시험 A37 — 'N명 입력'이 늘게). 서버 함수를 배포하기 전 화면을 위해 남겨 둔다
       if (r.value == null && q.raw !== "") PICKED.set(q.key, q.raw); else PICKED.delete(q.key);
       D.saved(q.key, q.raw); keep(q.key, q.raw); weeklyDirty.n++;
       return r.value;
