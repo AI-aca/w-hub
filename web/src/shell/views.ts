@@ -11,7 +11,7 @@ import type { App, View } from "./app";
 import { head } from "./layout";
 import { homeView } from "../areas/home/view";
 import { after, reloadPage } from "../shared/ui/ui";
-import { whenQuiet } from "../shared/ui/net";
+import { begin, done, whenQuiet } from "../shared/ui/net";
 
 type ViewFn = (app: App) => View;
 const admission = () => import("../areas/admission/view").then((m) => m.admissionView);
@@ -71,7 +71,9 @@ export function viewOf(key: string, then: () => void): ViewFn | "wait" | "fail" 
   if (!asked.has(key)) {
     asked.add(key);
     const hash = location.hash;
-    load(key).then(() => { asked.delete(key); then(); }, () => { asked.delete(key); failed.set(key, hash); then(); });
+    // 받는 동안은 서버 읽기와 같이 띠·8초 안내(net.ts). 못 받은 것은 화면이 스스로 알린다(loadFailed) — 실패 띠는 켜지 않는다
+    const r = begin(() => {}, "viewCode", true);
+    load(key).then(() => { done(r); asked.delete(key); then(); }, () => { done(r); asked.delete(key); failed.set(key, hash); then(); });
   }
   return "wait";
 }

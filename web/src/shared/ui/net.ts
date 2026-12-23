@@ -108,10 +108,11 @@ export function unbound<T>(f: () => T): T {
   try { return f(); } finally { loose = false; }
 }
 
-/** 요청 하나를 시작할 때(api.ts). action = 서버 동작 이름. 돌려받은 값을 done/fail 에 넘긴다. null = 배경 확인 */
-export function begin(abort: () => void, action = ""): Req | null {
+/** 요청 하나를 시작할 때(api.ts). action = 서버 동작 이름. 돌려받은 값을 done/fail 에 넘긴다. null = 배경 확인.
+ *  asRead = 서버 동작이 아니지만 읽기로 친다(shell/views.ts 화면 코드 받기 — 새로 고침 뒤 · 메뉴에 처음 들어갈 때 띠·8초 안내가 서버 읽기와 같게) */
+export function begin(abort: () => void, action = "", asRead = false): Req | null {
   if (inLoop()) return null;
-  const t = now(), read = READS.has(action);
+  const t = now(), read = asRead || READS.has(action);
   started.set(action, (started.get(action) ?? 0) + 1);
   if (hush || fieldChange || QUIET.has(action)) return { el: null, kind: "quiet", read, abort, at: t };
   // 종류(띠 · 8초 안내 · 실패 띠): 방금 누른 것(1초) → 이어받기 → 처음 그리기. 단추를 바쁘게 하는지와는 따로 가른다(아래 act)
