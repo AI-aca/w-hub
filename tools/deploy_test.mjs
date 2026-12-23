@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { whubTmp } from "./tmp.mjs";
 import {
-  EXIT, PROJECT_REF, StopError, UsageError, agentsEsbuildArgs, aliasMismatches, bundleApi, diffMigrations, findBin,
+  EXIT, PROJECT_REF, StopError, UsageError, agentsEsbuildArgs, aliasMismatches, bundleApi, cliMajor, diffMigrations, findBin,
   parseArgs, parseMigrationFiles, parseMigrationList, runPipeline, scrub, sha256, spawnSafe,
 } from "./deploy_lib.mjs";
 
@@ -152,7 +152,7 @@ function fakeRoot({ live = "export default 1;\n", recordLive = true, remote = ["
 /** 가짜 `migration list` 표. bar = 세로선 글자(ASCII | 또는 유니코드 │) */
 const listTable = (localV, remoteV, bar = "|") => `   Local ${bar} Remote ${bar} Time (UTC)\n  -------${bar}--------${bar}-----\n` +
   [...new Set([...localV, ...remoteV])].sort().map((v) => `   ${localV.includes(v) ? v : "    "} ${bar} ${remoteV.includes(v) ? v : "    "} ${bar} ${v}`).join("\n");
-function fakeDeps(fx, { dirty = "", corruptAfterDeploy = false, failPush = false, health = 200, env = {}, leak = null, listOut = null, failDownloadAt = 0, live = null, statusBoard = 0 } = {}) {
+function fakeDeps(fx, { version = "2.0.0-mock", dirty = "", corruptAfterDeploy = false, failPush = false, health = 200, env = {}, leak = null, listOut = null, failDownloadAt = 0, live = null, statusBoard = 0 } = {}) {
   let downloads = 0;
   const calls = [], logs = [], fetches = [];
   const state = { live: fx.live, remote: fx.remote, staged: null, statusBoard: 0 };
@@ -160,7 +160,7 @@ function fakeDeps(fx, { dirty = "", corruptAfterDeploy = false, failPush = false
   const supabase = (args) => {
     calls.push(args.join(" "));
     const k = args.slice(0, 2).join(" ");
-    if (args[0] === "--version") return { status: 0, stdout: "2.0.0-mock\n", stderr: "" };
+    if (args[0] === "--version") return { status: 0, stdout: `${version}\n`, stderr: "" };
     if (k === "migration list") {
       const localV = parseMigrationFiles(readdirSync(join(fx.root, "supabase/migrations")));
       return { status: 0, stdout: listOut ? listOut(localV, state.remote) : listTable(localV, state.remote), stderr: "" };
@@ -236,6 +236,7 @@ test("7단계: 정상 반영 — DB → 함수(단일 묶음) → 64자 대조 �
   assert.deepEqual(order, ["--version", "migration list", "functions download", "db push dry", "db push", "migration list", "functions deploy", "functions download"]);
   const dep = r.calls.find((c) => c.startsWith("functions deploy"));
   assert.match(dep, new RegExp(`--no-verify-jwt .*--project-ref ${PROJECT_REF} --workdir .*whub-deploy-`));
+  assert.match(dep, / --yes$/, "CLI 3.x 는 터미널·에이전트가 아니면 --yes 없이 배포를 멈춤");
   assert.deepEqual(r.state.stagedFiles, ["index.ts"], "스테이징에는 묶은 index.ts 하나만");
   const b = await bundleApi(join(fx.root, "supabase/functions/api"), REAL_IMPORTS);
   assert.equal(sha256(r.state.staged), b.sha256);
@@ -353,6 +354,66 @@ test("migration: 유니코드 │ 표에서도 역방향 드리프트 차단", a
   assert.deepEqual(writes(r.calls), []);
   const ok = await run(fakeRoot(), APPLY, { listOut: (l, rem) => listTable(l, rem, "│") });
   assert.equal(ok.code, EXIT.OK, ok.logs.join("\n"));
+});
+
+// ── CLI 3.x 실제 출력 꼴(supabase/cli v3.4.0 · v3.7.0 소스 그대로 — 가짜 꼴이 아님) ────────────────
+// apps/cli/src/output/glamour-table.ts renderGlamourTable + commands/migration/list/list.format.ts migrationListTableCells 를 옮긴 것.
+//   두 파일은 v3.4.0 ↔ v3.7.0 같음(표 그리기). 칸은 늘 백틱으로 싸고, 빈 칸은 "` `". 터미널이 아니어도 같은 꼴.
+const glamour = (headers, rows) => {
+  const widths = headers.map((h, i) => Math.max(h.length, ...rows.map((r) => (r[i] ?? "").length)));
+  const row = (cells) => "  " + cells.map((c, i) => " " + c.padEnd(widths[i] ?? 0) + " ").join("|");
+  return ["", "  ", row(headers), "  " + widths.map((w) => "-".repeat(w + 2)).join("|"), ...rows.map(row), ""].join("\n") + "\n";
+};
+const v3Rows = (localV, remoteV) => [...new Set([...localV, ...remoteV])].sort().map((v) => ({ local: localV.includes(v) ? v : "", remote: remoteV.includes(v) ? v : "", time: v }));
+const cell = (v) => (v.length > 0 ? `\`${v}\`` : "` `");
+// target-deprecation.ts deprecationLead + aliasMessage(Linked) — --linked 를 쓰면 나오는 경고 한 줄(받는 쪽이 stdout 에 섞여도 읽히는지 본다)
+const V4_WARN = "--linked is deprecated and will be removed in v4. Use --remote instead";
+const v3Table = (localV, remoteV) => `${V4_WARN}\n` + glamour(["Local", "Remote", "Time (UTC)"], v3Rows(localV, remoteV).map((r) => [cell(r.local), cell(r.remote), `\`${r.time}\``]));
+// list.handler.ts: 글 꼴이 아니면 output.success("Migrations listed", { migrations: rows }) → output.layer.ts jsonOutputLayer 가 { ...data, message } 를 한 줄 JSON 으로(대상 칸이 더 붙을 수 있음)
+const v3Json = (localV, remoteV) => JSON.stringify({ migrations: v3Rows(localV, remoteV), message: "Migrations listed", project_ref: PROJECT_REF }) + "\n";
+
+test("migration: CLI 3.4.0 표 — 백틱 칸 · 빈 칸 ` ` · v4 경고 줄", async () => {
+  const out = v3Table(["0001", "0002"], ["0001", "0003"]);
+  assert.match(out, /^ {3}`0002` \| ` ` {4}\| `0002`/m, "빈 칸은 백틱 안 공백");
+  assert.deepEqual(parseMigrationList(out), { local: ["0001", "0002"], remote: ["0001", "0003"] });
+  const ok = await run(fakeRoot(), APPLY, { version: "3.4.0", listOut: v3Table });
+  assert.equal(ok.code, EXIT.OK, ok.logs.join("\n"));
+  assert.equal(ok.report.migrations.applied_last, "0002");
+  const drift = await run(fakeRoot({ remote: ["0001", "0002", "0003"] }), APPLY, { version: "3.4.0", listOut: v3Table });
+  assert.equal(drift.code, EXIT.FAIL);
+  assert.match(drift.report.error, /0003.*역방향/);
+  assert.deepEqual(writes(drift.calls), []);
+});
+
+test("migration: CLI 3.x JSON 꼴(에이전트 환경변수가 있을 때) · stream-json · 꼴이 달라지면 멈춤", async () => {
+  assert.deepEqual(parseMigrationList(v3Json(["0001", "0002"], ["0001", "0003"])), { local: ["0001", "0002"], remote: ["0001", "0003"] });
+  const stream = ['{"type":"log","level":"warn","message":"' + V4_WARN + '"}', JSON.stringify({ type: "result", data: { migrations: v3Rows(["0001"], ["0001"]), message: "Migrations listed" } })].join("\n");
+  assert.deepEqual(parseMigrationList(stream), { local: ["0001"], remote: ["0001"] });
+  const ok = await run(fakeRoot(), [...APPLY, "--update-record"], { version: "3.7.0", listOut: v3Json });
+  assert.equal(ok.code, EXIT.OK, ok.logs.join("\n"));
+  assert.equal(ok.report.migrations.applied_last, "0002");
+  const drift = await run(fakeRoot({ remote: ["0001", "0002", "0003"] }), APPLY, { version: "3.7.0", listOut: v3Json });
+  assert.equal(drift.code, EXIT.FAIL);
+  assert.match(drift.report.error, /0003.*역방향/);
+  assert.deepEqual(writes(drift.calls), []);
+  // migrations 칸이 없는 JSON(다른 꼴) · 깨진 JSON → 번호 0 → fail-closed
+  for (const bad of ['{"message":"Migrations listed"}\n', '{"migrations":\n']) {
+    const r = await run(fakeRoot(), APPLY, { version: "3.4.0", listOut: () => bad });
+    assert.equal(r.code, EXIT.FAIL);
+    assert.match(r.report.error, /해석하지 못했습니다/);
+    assert.deepEqual(writes(r.calls), []);
+  }
+});
+
+test("CLI 판: 글 · JSON 어느 꼴이든 큰 판을 읽고, 4 이상이면 아무것도 하기 전에 멈춤(--linked · --project-ref 없어짐)", async () => {
+  assert.equal(cliMajor("3.4.0\n"), 3);
+  assert.equal(cliMajor('{"version":"3.7.0"}'), 3);
+  assert.equal(cliMajor("2.67.1"), 2);
+  assert.equal(cliMajor("모름"), null);
+  const r = await run(fakeRoot(), APPLY, { version: "4.0.0" });
+  assert.equal(r.code, EXIT.FAIL);
+  assert.match(r.report.error, /3\.x 까지 시험/);
+  assert.deepEqual(r.calls, ["--version"]);
 });
 
 test("7단계: 배포 뒤 다시 내려받기 자체가 실패해도 되돌리기 명령", async () => {

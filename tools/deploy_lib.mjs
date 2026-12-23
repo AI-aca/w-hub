@@ -97,16 +97,43 @@ export function parseMigrationFiles(names) {
   return [...seen.keys()].sort();
 }
 
-/** `supabase migration list --linked` 표 → { local, remote } 번호 목록. 세로선은 ASCII | 와 유니코드 │ 둘 다 */
+/** JSON 글 안에서 { local, remote } 줄이 든 migrations 배열을 찾는다(맨 위 · data/result 아래 어디든) */
+function findMigrationRows(v, depth = 0) {
+  if (!v || typeof v !== "object" || depth > 4) return null;
+  if (Array.isArray(v.migrations) && v.migrations.every((m) => m && typeof m === "object" && ("local" in m || "remote" in m))) return v.migrations;
+  for (const x of Object.values(v)) { const r = findMigrationRows(x, depth + 1); if (r) return r; }
+  return null;
+}
+/**
+ * `supabase migration list --linked` 출력 → { local, remote } 번호 목록. 세 가지 꼴을 읽는다.
+ *   ① 표(CLI 2.x): 세로선은 ASCII | 와 유니코드 │ 둘 다. 칸 = 번호만.
+ *   ② 표(CLI 3.x, apps/cli list.format.ts migrationListTableCells): 칸을 백틱으로 싼다(`0001`, 빈 칸은 ` `).
+ *   ③ JSON(CLI 3.x 가 에이전트 환경변수(CLAUDECODE 등)를 보거나 --output-format json 일 때): {"migrations":[{"local","remote","time"}],"message":…} 한 줄.
+ *      stream-json(줄마다 JSON)도 마지막 결과 줄에서 읽는다. 빈 쪽은 "".
+ * 경고 줄(--linked 가 v4 에서 없어진다는 글 등)은 세로선 · JSON 이 아니라 건너뛴다.
+ */
 export function parseMigrationList(out) {
   const local = [], remote = [];
+  const num = (c) => { const t = String(c ?? "").trim().replace(/^`\s*([^`]*?)\s*`$/, "$1"); return /^\d+$/.test(t) ? t : null; };
+  const add = (l, r) => { const a = num(l), b = num(r); if (a) local.push(a); if (b) remote.push(b); };
   for (const line of String(out).split(/\r?\n/)) {
+    const t = line.trim();
+    if (t.startsWith("{")) {
+      let j = null; try { j = JSON.parse(t); } catch { /* JSON 이 아니면 표 줄로 */ }
+      const rows = j && findMigrationRows(j);
+      if (rows) { for (const m of rows) add(m.local, m.remote); continue; }
+    }
     if (!/[|│]/.test(line)) continue;
-    const [l = "", r = ""] = line.split(/[|│]/).map((c) => c.trim());
-    if (/^\d+$/.test(l)) local.push(l);
-    if (/^\d+$/.test(r)) remote.push(r);
+    const [l = "", r = ""] = line.split(/[|│]/);
+    add(l, r);
   }
   return { local: [...new Set(local)].sort(), remote: [...new Set(remote)].sort() };
+}
+
+/** `supabase --version` 출력(글 · JSON 어느 꼴이든)의 큰 판 번호. 못 읽으면 null */
+export function cliMajor(out) {
+  const m = /(\d+)\.\d+\.\d+/.exec(String(out));
+  return m ? Number(m[1]) : null;
 }
 
 /** 로컬 vs 실서버: 미적용(pending)과 역방향 드리프트(실서버에만 있음) */
@@ -235,6 +262,9 @@ export async function runPipeline(opts, deps) {
     const bin = deps.findSupabase(opts);
     if (!bin) throw new StopError("supabase CLI 를 찾지 못했습니다. --supabase-bin=<경로> 또는 SUPABASE_BIN 으로 알려 주세요(npx 자동 내려받기는 하지 않습니다)");
     report.supabase_version = sb(["--version"], deps.root, "supabase --version").trim();
+    // CLI 3.x 는 --linked · --project-ref 를 받되 'v4 에서 없어짐' 경고를 낸다. 4 이상은 그 플래그가 없으므로 아무것도 하기 전에 멈춘다
+    const major = cliMajor(report.supabase_version);
+    if (major !== null && major >= 4) throw new StopError(`supabase CLI ${report.supabase_version} — 이 도구는 3.x 까지 시험했습니다(4 에서 --linked · --project-ref 가 없어짐). 3.x 로 돌리거나 도구를 먼저 고치세요`);
     const rec = JSON.parse(readFileSync(R(REC), "utf8"));
     const recSha16 = rec?.deploys?.server?.bundle_sha256_16 ?? null;
     const imports = JSON.parse(readFileSync(R(`${API_DIR}/deno.json`), "utf8")).imports ?? {};
@@ -307,7 +337,9 @@ export async function runPipeline(opts, deps) {
         const stage = join(tmp, "stage");
         mkdirSync(join(stage, API_DIR), { recursive: true });
         writeFileSync(join(stage, API_DIR, "index.ts"), next.code);
-        try { sb(["functions", "deploy", FN_NAME, "--no-verify-jwt", "--use-api", "--project-ref", PROJECT_REF, "--workdir", stage], stage, "서버 함수 배포"); }
+        // --yes: CLI 3.x 는 터미널이 아니거나 에이전트가 돌리면 묻지 못해 'Re-run with --yes' 로 멈춘다(shared/functions/deploy.ts requireHostedMutationConsent).
+        //   실서버에 쓰는 승인은 이 도구의 --apply · --confirm-prod · --approval 이 이미 받았다. 2.x 도 같은 전역 --yes 를 받는다
+        try { sb(["functions", "deploy", FN_NAME, "--no-verify-jwt", "--use-api", "--project-ref", PROJECT_REF, "--workdir", stage, "--yes"], stage, "서버 함수 배포"); }
         catch (e) { throw new StopError(`${e.message} — 기존 서버 함수는 그대로입니다. 확인 뒤 --only=fn 으로 다시(백업 ${backup})`); }
         deployed = true;
         report.deployed = true;
